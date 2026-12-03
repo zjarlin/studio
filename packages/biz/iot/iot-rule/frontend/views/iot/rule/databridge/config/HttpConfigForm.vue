@@ -30,6 +30,7 @@
 
 <script lang="ts" setup>
 import { HttpConfig, IoTDataBridgeConfigType } from '../../../../../../shared/index.ts'
+import type { Ref } from 'vue'
 import { useVModel } from '@vueuse/core'
 import { isEmpty } from '@zjarlin/ui-foundation/value/is'
 import KeyValueEditor from './components/KeyValueEditor.vue'

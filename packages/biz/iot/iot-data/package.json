@@ -12,6 +12,14 @@
     "./shared/*": "./shared/*",
     "./frontend/*": "./frontend/*"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
     "vue": "^3.5.0",

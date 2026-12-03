@@ -47,7 +47,7 @@
  * 「同一份声明两次同步是否逐字节相同」的判据读到，所以顺序有意义。
  * 取值格式（`menuRowValues` 已经是同一份实现，直接复用）：
  * `componentName`/`component`/`path`/`icon`/`permission` 用 `?: ''`、
- * `parentId` 用 `(parent?.id ?: 0).toString()`、`visible`/`keepAlive`/`alwaysShow`
+ * `parentId` 用 `(parent?.id ?: 0).toString()`、`visible`/`keepAlive`
  * 用 `(?: true).toString()`。
  *
  * `parentId` 那一条是「归根 → `"0"`」的来源：实测 `update {parentId:null}` 之后
@@ -105,7 +105,7 @@ function propertyOfValueKey(key: string): string {
  */
 const MENU_VALUE_PROPERTIES: readonly string[] = [
   'id', 'name', 'permission', 'type', 'sort', 'parentId', 'path', 'icon',
-  'component', 'componentName', 'visible', 'keepAlive', 'alwaysShow',
+  'component', 'componentName', 'visible', 'keepAlive',
 ]
 
 /** 一次 `record` 的输入：被写的菜单行 + 「这一行上哪些属性被加载过」。 */
@@ -205,7 +205,6 @@ interface MenuValueRow {
   readonly componentName: unknown
   readonly visible: unknown
   readonly keepAlive: unknown
-  readonly alwaysShow: unknown
 }
 
 /**
@@ -231,7 +230,6 @@ function menuRowOf(row: MenuValueRow): MenuRow {
     componentName: optionalTextOf(row.componentName),
     visible: optionalBoolOf(row.visible),
     keepAlive: optionalBoolOf(row.keepAlive),
-    alwaysShow: optionalBoolOf(row.alwaysShow),
   }
 }
 

@@ -8,7 +8,19 @@ export const messages = {
     missingId: '记录缺少主键', remove: '确定删除这条记录？', confirm: '确认', cancel: '取消', retry: '重试',
     metadata: '元数据', metadataTitle: '编辑当前页面元数据', metadataMissing: '没有找到当前资源的元数据登记', metadataInvalid: '元数据必须是 JSON 对象', queryFields: '查询条件',
     metadataCodeMismatch: '元数据 code 必须与当前页面资源一致', save: '保存', saved: '元数据已保存',
-    registrationTitle: '登记数据表', registrationHint: '选一张表，草案会按表结构算好字段与必填，并把权限点先填成「资源编码:动作」的占位；菜单留给你填。',
+    registrationTitle: '登记数据表',
+    // 这句话的任务只有一个：让人第一次打开就知道「登记 = 干了什么」。
+    //
+    // 改前的写法是「选一张表，草案会按表结构算好字段与必填，并把权限点先填成
+    // 『资源编码:动作』的占位；菜单留给你填。」—— 它是给写这个功能的人看的：假设读者
+    // 已经知道「草案」「资源编码」「占位」各指什么，而用户第一次打开页面时这三个词一个都
+    // 不认识（2026-12-02 实测反馈：看不懂这一页是干嘛的）。而且它描述的是**机制**（草案怎么
+    // 算），不是**结果**（我点完之后会得到什么）。
+    //
+    // 现在的顺序：先说结果（多一个能查能增能改能删的数据页、不用写代码）→ 再说动作
+    // （选一行）→ 最后才逐个解释那两个术语（资源编码 = 名字，权限点 = 谁能看谁能改）。
+    // 术语不能删：表单上就写着这两个词，不解释等于把它们留在原地。
+    registrationHint: '登记，是给库里的一张表自动生成一个能查、能加、能改、能删的数据页，不用写代码。选下方任意一行，页面会照着它的字段生成列表和表单；「资源编码」是这张表在系统里的名字；权限点决定谁能看、谁能改。',
     table: '数据表', columnCount: '列数', keyColumn: '主键', registered: '已登记', registrable: '可登记',
     notRegistrable: '不能登记', code: '资源编码', codeRequired: '资源编码不能为空',
     draft: '登记草案', problems: '问题', definition: '资源定义', register: '登记', unregister: '撤销登记',
@@ -31,7 +43,8 @@ export const messages = {
     missingId: 'The record has no primary key', remove: 'Delete this record?', confirm: 'Confirm', cancel: 'Cancel', retry: 'Retry',
     metadata: 'Metadata', metadataTitle: 'Edit page metadata', metadataMissing: 'Metadata registration was not found', metadataInvalid: 'Metadata must be a JSON object', queryFields: 'Query fields',
     metadataCodeMismatch: 'Metadata code must match the current resource', save: 'Save', saved: 'Metadata saved',
-    registrationTitle: 'Register a table', registrationHint: 'Pick a table; the draft derives fields and required rules from the schema and seeds the permissions as "<code>:<action>" placeholders. The menu is yours to decide.',
+    registrationTitle: 'Register a table',
+    registrationHint: 'Registering means turning one database table into a data page you can list, create, edit and delete — without writing any code. Pick a table and the page derives its list and form from the columns; then give it a resource code (the name this table goes by inside the application) and fill in the permissions that decide who may read and who may write. Pick any row below to start.',
     table: 'Table', columnCount: 'Columns', keyColumn: 'Key', registered: 'Registered', registrable: 'Registrable',
     notRegistrable: 'Not registrable', code: 'Resource code', codeRequired: 'Resource code is required',
     draft: 'Draft', problems: 'Problems', definition: 'Definition', register: 'Register', unregister: 'Unregister',

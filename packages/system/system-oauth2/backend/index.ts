@@ -28,6 +28,15 @@
  * 不补 `get` / `create` / `update`（JVM 上它们都是 404，见控制器文件头的表）。
  */
 export { TokenController } from './controller/token-controller.ts'
+export { OAuth2ProtocolController } from './controller/protocol-controller.ts'
+export { OAuth2ProtocolService } from './service/protocol-service.ts'
+export type { TokenExchangeRequest, ProtocolDb } from './service/protocol-service.ts'
+export type {
+  OAuth2TokenResponse,
+  OAuth2ClientRow,
+  OAuth2AccessTokenRow,
+  OAuth2UserInfo,
+} from './model/protocol-model.ts'
 export { TokenReadService, tenantOf } from './service/token-read.ts'
 export type { TokenDb } from './service/token-read.ts'
 export type { TokenConditions, TokenPage, TokenView } from './model/token-model.ts'

@@ -54,11 +54,17 @@ CREATE TABLE infra_file (
 CREATE UNIQUE INDEX uk_infra_file_content_sha256_access
   ON infra_file (content_sha256, public_access) WHERE content_sha256 IS NOT NULL;
 CREATE UNIQUE INDEX uk_infra_file_path ON infra_file (path);
+-- 逐字对齐迁移 common/object-storage/impl-object-storage-sqlite/
+-- V20261216_100000__platform_object_storage.sql。这张表曾经是「迁移链没有它、
+-- 夹具自己建一份」的形状 —— 于是「夹具绿、真 SQLite 上传 500」活了很久
+-- （no such table: platform_object_storage，见该迁移的文件头）。现在有迁移了，
+-- 夹具这份的职责只剩「单包能在不跑全链的情况下快跑」，不再充当建表依据。
 CREATE TABLE platform_object_storage (
-  object_key TEXT PRIMARY KEY, content BLOB NOT NULL,
+  object_key TEXT NOT NULL PRIMARY KEY, content BLOB NOT NULL,
   content_length INTEGER NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT chk_platform_object_storage_content_length CHECK (content_length >= 0)
 );
 CREATE TABLE platform_cache_entry (
   namespace TEXT NOT NULL, cache_key TEXT NOT NULL,

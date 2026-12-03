@@ -13,7 +13,7 @@
 - 两个页面都只写 `v-meta="{ parentName: '系统管理', name: '租户管理' }"`（套餐页同理）：
   页面段按文件位置推导（`system/tenant/index.vue` → `/system/tenant`），`page: true` / `path` /
   `hidden` 这些字段一个都不用写。目录 URL 由 `system-user` 的 `system/user/index.vue` 里
-  `parent: '/system'` 钉住（一个目录只钉一处），本包不参与。表单是列表页内的弹窗，不是独立路由。
+  页面都在 `system/` 文件夹下，`parent` 不需要写、本包不参与。表单是列表页内的弹窗，不是独立路由。
 - 租户列表用 `@zjarlin/ui-foundation/file/download` 导出 Excel，表单用 `@zjarlin/ui-foundation/enum/constants` 取状态枚举。
 - 租户套餐表单额外依赖 `@ui-kit/system-services/system/menu`（`getSimpleMenusList()` 拉菜单树）
   与 `@zjarlin/tree-kit/shared`（把菜单树转成 `el-tree` 可用的节点结构）。

@@ -19,6 +19,13 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.3.1",
     "@zjarlin/config-center": "workspace:*",

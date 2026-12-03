@@ -35,7 +35,12 @@
         </span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('iotAssembly.rawValue')" min-width="120">
+    <!--
+      原始值只在「换算后与原始值不同」时才有信息量：倍率 1 / 偏移 0 / 无字典时两列逐行相同，
+      一排 657.25 并排出现两次只是噪声。整张表都不需要时这一列直接不渲染，
+      需要核对寄存器读数（有倍率、二次项或字典映射）时才出现。
+    -->
+    <el-table-column v-if="showRawColumn" :label="t('iotAssembly.rawValue')" min-width="120">
       <template #default="{ row }">{{ formatSampleValue(row.sample.rawValue) }}</template>
     </el-table-column>
     <el-table-column :label="t('iotAssembly.quality')" width="140">
@@ -58,6 +63,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from '../shared/useAssembly'
 import type { Observation } from '../shared/types'
@@ -85,6 +91,10 @@ const dictionaryLabel = (sample: Observation['sample']) =>
   displaySampleValue(sample.value, dictionaryFor(sample.key), lookupDictType, true)
 const valueText = (sample: Observation['sample']) =>
   dictionaryLabel(sample) ?? formatSampleValue(sample.value)
+/** 是否有任何一行「值」与「原始值」不同：不同才值得多一列（见模板里的说明）。 */
+const showRawColumn = computed(() =>
+  props.rows.some((row) => formatSampleValue(row.sample.rawValue) !== valueText(row.sample))
+)
 </script>
 
 <style scoped>

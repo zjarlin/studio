@@ -11,10 +11,19 @@
     "./frontend/*": "./frontend/*",
     "./layout-plugin": "./frontend/layout/page-agent-contribution.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.3.1",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",

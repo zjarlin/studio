@@ -34,6 +34,20 @@ declare module 'vue' {
     Tooltip: (typeof import('@ui-kit/components/tooltip/Tooltip.vue'))['default']
   }
 
+}
+
+// `ComponentCustomProperties` 必须增强 **`@vue/runtime-core`**，不能增强 `'vue'`。
+//
+// 原因不是风格：`ComponentPublicInstance` 本身就是 `@vue/runtime-core` 里的接口，
+// 它按**同模块**的 `ComponentCustomProperties` 解析。写进 `'vue'` 的块里时，TS 会在
+// `'vue'` 模块作用域里新建一个同名接口 —— 只要整个 program 里没人从 `'vue'` 再导出
+// `@vue/runtime-core` 的 `ComponentCustomProperties`，这两者就是两个符号，增强静默失效。
+// 它的失效还依赖「program 里恰好有谁」：宿主固定 include 的 `global.d.ts` 单独成 program
+// 时是好的，一旦 program 里出现 `vue-i18n`（它自带 `declare module 'vue'` 与
+// `declare module '@vue/runtime-core'` 两个块），解析就落到 `'vue'` 那一支，
+// 症状是模板里的 `$hasPermi` 全部报 TS2339（实测 `iot-alert` 一个包 8 条）。
+// 增强 runtime-core 时两种 program 都稳定 —— 与 vue-i18n 自己的做法一致。
+declare module '@vue/runtime-core' {
   // 编译期把 v-hasPermi / v-hasRole 降级成 v-if 后，模板表达式里用到这两个全局方法。
   export interface ComponentCustomProperties {
     $hasPermi: (values: string[]) => boolean

@@ -18,6 +18,17 @@
     "./controllers": "./backend/controllers.ts",
     "./entities": "./backend/entities-entry.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!backend/tests",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "node --test tests/*.mjs",
     "test:backend": "bun test backend/tests",

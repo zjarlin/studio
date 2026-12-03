@@ -17,6 +17,7 @@
 </template>
 <script lang="ts" setup>
 import { IoTDataBridgeConfigType, KafkaMQConfig } from '../../../../../../shared/index.ts'
+import type { Ref } from 'vue'
 import { useVModel } from '@vueuse/core'
 import { isEmpty } from '@zjarlin/ui-foundation/value/is'
 

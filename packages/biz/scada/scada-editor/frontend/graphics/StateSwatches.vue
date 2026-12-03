@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { stateSwatches } from '@scada-kernel/graphics/state-swatches.mjs'
 import type { SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { ElButton } from 'element-plus'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages'
@@ -18,8 +19,8 @@ const swatches = computed(() => stateSwatches(theme.value))
 
 <template>
     <span class="state-swatches" role="group" :aria-label="t('state')">
-        <button v-for="swatch in swatches" :key="swatch.state" type="button" class="state-swatch"
-            :class="{ active: state === swatch.state }" :style="{ background: swatch.color }"
+        <ElButton v-for="swatch in swatches" :key="swatch.state" class="state-swatch"
+            :class="{ 'is-active': state === swatch.state }" :style="{ '--swatch-color': swatch.color }"
             :aria-pressed="state === swatch.state" :disabled="disabled" :title="t('states.' + swatch.state)"
             :aria-label="t('states.' + swatch.state)" @click="emit('pick', swatch.state)" />
     </span>
@@ -32,25 +33,28 @@ const swatches = computed(() => stateSwatches(theme.value))
     gap: 3px;
 }
 
-/* 圆点而不是带文字的按钮：一排 4 个状态不占宽度。 */
+/* 圆点而不是带文字的按钮：一排 4 个状态不占宽度。
+ *
+ * 色块用 el-button 承载（圆点形态是「按钮的一个形状」，不是另一种控件）：
+ * 这里只覆盖尺寸、圆角与填充色，边框/焦点环/禁用态仍是组件库给的。
+ * 用 `--swatch-color` 变量传递画布调色板的色值，避免在模板里拼一份内联边框颜色。 */
 .state-swatch {
     flex: 0 0 auto;
     width: 16px;
     height: 16px;
+    min-height: 16px;
     padding: 0;
-    border: 1px solid var(--scada-edge);
     border-radius: 50%;
-    background: var(--scada-bg-chip);
-    cursor: pointer;
+    background: var(--swatch-color);
+    border-color: var(--scada-edge);
 }
 
-.state-swatch.active {
+.state-swatch + .state-swatch {
+    margin-left: 0;
+}
+
+.state-swatch.is-active {
     border-color: var(--scada-accent-strong, var(--scada-accent));
     box-shadow: 0 0 0 2px var(--scada-accent-border);
-}
-
-.state-swatch:disabled {
-    opacity: 0.38;
-    cursor: not-allowed;
 }
 </style>

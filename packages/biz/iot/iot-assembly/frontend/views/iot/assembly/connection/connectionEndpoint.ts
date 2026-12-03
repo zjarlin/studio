@@ -77,9 +77,9 @@ export function validConnectionAddress(address: string) {
 /**
  * 网络地址是否可保存：必须有主机，端口可省（省了走驱动默认）。
  *
- * 单独导出是因为「协议已知是 TCP」的那几处（`ModbusTcpParameters`、保存前校验的
- * `TCP_PROTOCOLS` 分支）不需要串口分支，而 `validConnectionAddress` 要按地址形状
- * 自己判 —— 一个函数两种用法会把「串口地址被判成网络地址」这类错留到运行期。
+ * 单独导出是因为保存前校验的 `TCP_PROTOCOLS` 分支不需要串口分支，而
+ * `validConnectionAddress` 要按地址形状自己判 —— 一个函数两种用法会把
+ * 「串口地址被判成网络地址」这类错留到运行期。
  */
 export function validNetworkEndpoint(address: string) {
   const endpoint = networkEndpoint(address)

@@ -36,8 +36,7 @@ CREATE TABLE system_menu (
   component TEXT,
   component_name TEXT,
   visible INTEGER,
-  keep_alive INTEGER,
-  always_show INTEGER
+  keep_alive INTEGER
 );
 CREATE TABLE system_menu_metadata (
   id TEXT PRIMARY KEY,
@@ -102,7 +101,6 @@ export async function insertMenuRow(
     readonly permission?: string | null
     readonly visible?: boolean | null
     readonly keepAlive?: boolean | null
-    readonly alwaysShow?: boolean | null
     readonly createTime?: string
     readonly updateTime?: string | null
     readonly creator?: number | null
@@ -112,8 +110,8 @@ export async function insertMenuRow(
   await query(db, 
     `INSERT INTO system_menu
       (id, create_time, update_time, creator, updater, name, permission, type, sort, parent_id,
-       path, icon, component, component_name, visible, keep_alive, always_show)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       path, icon, component, component_name, visible, keep_alive)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       input.createTime ?? '2026-01-01 00:00:00',
@@ -131,7 +129,6 @@ export async function insertMenuRow(
       input.componentName ?? null,
       input.visible === undefined ? null : Number(input.visible),
       input.keepAlive === undefined ? null : Number(input.keepAlive),
-      input.alwaysShow === undefined ? null : Number(input.alwaysShow),
     ],
   )
 }
@@ -212,7 +209,7 @@ export async function readMenuRow(
 ): Promise<Record<string, unknown> | null> {
   const result = await db.query<Record<string, unknown>>(
     `SELECT id, name, permission, type, sort, parent_id, path, icon, component,
-            component_name, visible, keep_alive, always_show,
+            component_name, visible, keep_alive,
             creator, updater, create_time, update_time
      FROM system_menu WHERE id = ?`,
     [id],

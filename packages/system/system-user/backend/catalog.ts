@@ -206,7 +206,6 @@ export function declarationValues(menu: MenuDeclaration, parentId: number): Reco
     type: String(menu.type),
     visible: String(menu.visible),
     keepAlive: String(menu.keepAlive),
-    alwaysShow: String(menu.alwaysShow),
     permission: menu.permission,
   }
 }
@@ -222,10 +221,9 @@ export function menuRowValues(menu: MenuRow): Record<string, string> {
     icon: menu.icon ?? '',
     sort: String(menu.sort),
     type: String(menu.type),
-    // 三个布尔列在库里可以为 NULL（早期种子没写），Kotlin 侧一律当 `true`。
+    // 两个布尔列在库里可以为 NULL（早期种子没写），Kotlin 侧一律当 `true`。
     visible: String(menu.visible ?? true),
     keepAlive: String(menu.keepAlive ?? true),
-    alwaysShow: String(menu.alwaysShow ?? true),
     permission: menu.permission ?? '',
   }
 }

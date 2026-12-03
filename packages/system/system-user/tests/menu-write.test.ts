@@ -118,8 +118,9 @@ describe('create', () => {
     })
     // 键序是契约：Jimmer 按属性声明序写出，`JSON.stringify` 保序、对拍按字节比。
     // 182 实测（`pv78`，提交 name/type/sort/path/icon 五个标量；`status` 已随列
-    // 删除，迁移 `20261124.120000`）：只有**加载过**的键在，`alwaysShow` /
-    // `component` / `keepAlive` / `permission` / `visible` 都没提交、也就都不出现；
+    // 删除，迁移 `20261124.120000`；`alwaysShow` 随 `system_menu.always_show`
+    // 一起删除，迁移 `20261217.100000`）：只有**加载过**的键在，`component` /
+    // `keepAlive` / `permission` / `visible` 都没提交、也就都不出现；
     // `parent` / `children` 同理。
     expect(Object.keys(view)).toEqual([
       'id', 'createTime', 'updateTime', 'updater', 'creator',

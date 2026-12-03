@@ -51,7 +51,7 @@ export function useLayoutSession() {
 export function useShellLayout() {
   const mobileMenuOpen = ref(false)
   // 断点与「首帧就给出真实视口」都在 `viewport.ts`：登录页（壳外）也要用同一个判据，
-  // 两处各写一份 `matchMedia('(max-width: 767px)')` 时改一处漏一处不会报错。
+  // 两处各写一份 `matchMedia(MOBILE_QUERY)` 时改一处漏一处不会报错。
   const isMobile = useIsMobile()
   const fullscreen = ref(false)
   // 移动端侧栏是覆盖层抽屉，不能沿用桌面折叠：折叠 = 无侧栏，抽屉 = 有侧栏。

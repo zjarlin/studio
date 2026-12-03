@@ -144,9 +144,10 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 - `runtime/driver-mapping.ts` —— 平台 `driverId`（`plc4x:s7` / `S7` / `modbus-tcp`）
   与 plc4x-ts 协议名（`siemens-s7` / `modbus-tcp` …）互认，解析 `connectionString`
   里的 IP、端口、从站号、串口参数；未实现的 OPC UA / MQTT / SLMP 等直接报错。
-- `runtime/address-converter.ts` —— 平台 PLC4X 地址 → plc4x-ts 零基地址
-  （`holding-register:419:REAL{unit-id:7,byte-order:'LITTLE_ENDIAN'}` →
-  `s=7;format=DCBA;holding:418`，`%DB1.DBW0:INT` → `DB1.0`），并生成 `PlcTag`。
+- `runtime/address-converter.ts` —— **薄适配**：真正的换算在
+  `@zjarlin/plc4x-ts/shared` 的 `convertPlc4xAddress()` / `plc4xPointTag()`，
+  这里只补本包的身份规则（`read:<key>` / `write:<key>`）与双向地址。
+  换算规则下沉的理由见 plc4x-ts 的 README「平台 PLC4X 地址 → 驱动地址」。
 - `runtime/plc-runtime.ts` —— 一个 Cordis 上下文 + plc4x-ts 服务，连接惰性建链，
   连接串变化时换连接。
 - `runtime/telemetry-store.ts` —— latest / telemetry / collection-state 写入、
@@ -155,9 +156,14 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
   全失败才指数退避（与 Kotlin `AssemblyRuntime` 一致）。
 - `runtime/leader.ts` —— 选主循环：把 `Db.tryLock` 的「持锁跑完 block」翻译成
   「长期当选 + 退位重试」，见上面「选主」一节。
-- `runtime/operation-worker.ts` —— WRITE 与 INVOKE 步骤编排；读取用平台的
-  `q*raw²+scale*raw+offset` 换算，写入做线性逆运算；plc4x-ts 没有的原生方法调用
-  落 `FAILED` 并写明原因。
+- `runtime/operation-worker.ts` —— WRITE 与 INVOKE 步骤编排；读数与换算都走
+  plc4x-ts 的 `readingOfSample()` / `readingWithEngineering()` / `removeEngineering()`
+  （**不要**在本文件再写一份 `scaledValue()` / `rawValue()`，也不要再写
+  `quality === 'OK' ? applyEngineering(...) : null` 这种三元门控 —— 订阅型与轮询型
+  共用库里那一条）；plc4x-ts 没有的原生方法调用落 `FAILED` 并写明原因。
+- `runtime/sample-conversion.ts` —— 只做**命名映射**（`PropertySample` 的字段），
+  质量码与换算口径都在库里（轮询型 `readingOfSample()`、订阅型 `readingWithEngineering()`）；
+  `sampleOf()` / `readingToSample()` / `toPropertySample()` 三个入口必须给出同一个值。
 
 已知差异：plc4x-ts 没有订阅型事件通道，`events` 绑定暂不启动；历史表不压缩
 （`historyPrecision` 暂未接入），按每次采样写入，不丢点。

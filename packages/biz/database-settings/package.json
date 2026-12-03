@@ -13,6 +13,15 @@
     "./backend/route": "./backend/route.ts",
     "./controllers": "./backend/controllers.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "di.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/grm-db": "workspace:*"

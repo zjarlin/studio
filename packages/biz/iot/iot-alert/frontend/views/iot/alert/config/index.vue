@@ -102,7 +102,8 @@ import {
     RuleOptionService,
     SceneRuleService,
     formatRuleLabel,
-    type AlertConfig
+    type AlertConfig,
+    type SceneRule
 } from '../../../../../shared/index.ts'
 import type { EntityId } from '@zjarlin/ui-foundation/types'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
@@ -147,7 +148,8 @@ const loadRuleNames = async () => {
     const [rules, resolved, legacyRules] = await Promise.all([
         ruleOptionService.list(),
         ruleOptionService.resolve(ruleIds),
-        sceneRuleService.simpleList().catch(() => [])
+        // 同上：`.catch(() => [])` 是 `never[]`，与另外两路的 `SceneRule[]` 合流后整组变 `never[]`。
+        sceneRuleService.simpleList().catch((): SceneRule[] => [])
     ])
     ruleNames.value = {
         ...Object.fromEntries(

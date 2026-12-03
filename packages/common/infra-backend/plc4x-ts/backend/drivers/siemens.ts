@@ -6,6 +6,7 @@ import {
   type PlcAddressDefaults,
 } from "../../shared/address.ts"
 import { PlcError, toPlcError } from "../../shared/errors.ts"
+import { S7_ADDRESS_LIMITS } from "../../shared/plc-point-areas.ts"
 import type { PlcDataType } from "../../shared/types.ts"
 import { intParam } from "./param.ts"
 import type {
@@ -123,6 +124,7 @@ export function parseSiemensAddress(
     const db = Number(withDb[1])
     const byteAddress = Number(withDb[3])
     const bit = withDb[4] === undefined ? undefined : Number(withDb[4])
+    assertOffset(raw, byteAddress)
     assertBit(raw, bit)
     options.areaCode = AREA_CODES.DB
     return createAddress(
@@ -150,6 +152,7 @@ export function parseSiemensAddress(
   const matchedArea = withArea[1] as SiemensArea | "PIW" | "PQW"
   const area: SiemensArea = matchedArea === "PIW" || matchedArea === "PQW" ? "P" : matchedArea
   const offset = (withArea[2] ?? "") === "" ? 0 : Number(withArea[2])
+  assertOffset(raw, offset)
   const bit = withArea[3] === undefined ? undefined : Number(withArea[3])
   assertBit(raw, bit)
   options.areaCode = AREA_CODES[area]
@@ -165,6 +168,21 @@ export function parseSiemensAddress(
     },
     defaults,
   )
+}
+
+/**
+ * 字节偏移上界：S7 数据项里的地址字段是 3 字节的**位**地址（`offset*8 + bit`）。
+ *
+ * 不校验的话 `%M2097151` 之后的地址会被静默截断成另一个点 —— 读回来是别人的值，
+ * 质量还是 good。上界来自 `shared/plc-point-areas.ts`，与界面输入框同一份。
+ */
+function assertOffset(raw: string, offset: number): void {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > S7_ADDRESS_LIMITS.maxOffset) {
+    throw invalidAddress(
+      raw,
+      `字节偏移必须在 0..${S7_ADDRESS_LIMITS.maxOffset}（地址字段 3 字节）：${offset}`,
+    )
+  }
 }
 
 /** 位号必须在 0..7：S7 的位地址是「字节内第几位」，不是「第几个位」。 */
@@ -757,6 +775,14 @@ const SIEMENS_CONNECTION_PARAMETERS: readonly PlcParameterSpec[] = [
   },
 ]
 
+/**
+ * S7 不适用的连接级通用参数：见 `createSiemensDriver()` 里的说明。
+ *
+ * 放在模块级常量而不是内联数组：`siemens-s7` 与 `siemens-s7-200smart` 共用同一份声明，
+ * 两处各写一遍迟早只改一处（`siemens-s7-200smart` 就是新增第二个驱动时漏声明的那类位置）。
+ */
+const SIEMENS_CONNECTION_PARAMETER_EXCLUSIONS: readonly string[] = ["zero-based", "byte-order"]
+
 export interface SiemensDriverOptions {
   readonly protocol: string
   readonly defaultModel: SiemensModel
@@ -780,6 +806,12 @@ export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
     // COTP CR/CC + Setup Communication 两轮请求都在 connect() 里，握手过了说明对端在应答。
     connectionHandshake: true,
     connectionParameters: SIEMENS_CONNECTION_PARAMETERS,
+    // 这两项对 S7 是**恒定值**，界面上给了反而误导：
+    // - `zero-based`：`parseSiemensAddress()` 恒按零基字节地址解析（`DB1.DBW0` 的第 0 字节），
+    //   没有「手册一基」这回事，改不动；
+    // - `byte-order`：S7 线上恒为大端（`ABCD`），连接层虽接受覆盖，但改了就与 PLC 字节序不符，
+    //   读出来的浮点/整数会静默错位。让表单不出现，比让人以为自己能配更安全。
+    connectionParameterExclusions: SIEMENS_CONNECTION_PARAMETER_EXCLUSIONS,
     parseAddress(raw: string, defaults: PlcAddressDefaults): PlcAddress {
       return parseSiemensAddress(raw, defaults, options.defaultModel, options.protocol)
     },

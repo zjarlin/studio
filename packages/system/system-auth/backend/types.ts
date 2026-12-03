@@ -11,7 +11,6 @@ export interface MenuNode {
   readonly icon?: string
   readonly visible?: boolean
   readonly keepAlive?: boolean
-  readonly alwaysShow?: boolean
   readonly type?: number
   readonly sort?: number
   readonly children?: readonly MenuNode[]
@@ -24,13 +23,26 @@ export interface AuthProfileRelation {
   readonly code?: string
 }
 
-/** 个人中心允许自助写回的字段（已规范化）。 */
+/**
+ * 个人中心允许自助写回的字段（已规范化）。
+ *
+ * ## 为什么五个字段全是 `string | null` 而不是 `string`
+ *
+ * JVM 上 `PUT /system/user/profile/update` 是**整行覆盖**：五个列全部进 `SET`，
+ * 请求体里缺席的字段写 `NULL`（实测 `{}` 把 `nickname`/`email`/... 全清成 NULL）。
+ * 也就是说「没提交」与「提交空串」在库里给出同一个结果，没有第三种状态 ——
+ * 那个区分（`undefined` = 不写这一列）在这条端点上根本不存在。
+ *
+ * 所以这里不保留 `undefined`：仓储层拿到的一定是「要写进这一列的值」，
+ * `null` 就是写 NULL。留一个 `undefined` 只会让下一个人以为它是「跳过」。
+ */
 export interface AuthProfileUpdate {
-  readonly nickname: string
-  readonly email: string
-  readonly mobile: string
-  readonly sex: number
-  readonly avatar: string
+  readonly nickname: string | null
+  readonly email: string | null
+  readonly mobile: string | null
+  /** 库里是 `TEXT`：JVM 原样存任何非空白文本（`"abc"` / `"2.5"` / `"true"` 都进库）。 */
+  readonly sex: string | null
+  readonly avatar: string | null
 }
 
 /** 个人中心响应，字段与旧管理端逐字对齐。 */
@@ -154,8 +166,59 @@ export interface AuthRepository {
    */
   findByMobile(mobile: string): Promise<AuthUser | null>
   findById(userId: number): Promise<AuthUser | null>
+  /**
+   * 个人资料这条端点只需要**一行里的一个列**：`tenant_id`。用户不存在得到 `null`。
+   *
+   * 为什么不复用 {@link findById}：那个方法返回的是**认证聚合的读模型**（角色码、
+   * 菜单树、权限快照全部解析完，五六个额外查询），而这条端点只用得上租户。
+   * 更麻烦的是它的失败模式 —— `hydrate()` 会对读坏的列抛错（`requiredInteger`），
+   * 那样一个「角色行有脏数据」的用户会连**改自己昵称**都 500，而 JVM 上是好的。
+   * 收窄到一个标量之后，这条路径的可失败面就只有「查不到这一行」。
+   */
+  profileScopeOf(userId: number): Promise<ProfileScope | null>
+  /**
+   * 个人资料那两列的**同租户**唯一性：哪些列已经被别人占了。
+   *
+   * ## 三条实测口径（`:48099`，逐条改库后看回执）
+   *
+   * | 场景 | JVM |
+   * | --- | --- |
+   * | 同租户里别人的 `mobile` | `1002003001 手机号已经存在` |
+   * | **跨租户**同号（`tenant_id` 2001 vs 2002） | 通过（唯一性带租户） |
+   * | 对方的 `tenant_id` 是 `NULL` | 通过（`NULL` 不等于任何值，SQL 的等值语义） |
+   * | 自己那一行 | 通过（排除 `userId` 自己） |
+   * | 提交的 `tenantId` 是 `null` | **不带租户条件查全表** —— 实测 `admin` 行 `tenant_id` 为
+   *   NULL 时，撞 2001 的行与撞 2002 的行**都**报冲突 |
+   *
+   * 「对方 `tenant_id` 是 NULL 不算冲突」与「自己没有租户要查全表」看起来矛盾，但两条
+   * 都是实测：前者是 `where tenant_id = $1` 在三值逻辑下的自然结果，后者是 Kotlin 那个
+   * `tenantId?.let { … }` 的空值分支（不加条件），不是同一个判据。
+   *
+   * ## 为什么返回**两个布尔**而不是「第一个冲突的列」
+   *
+   * 次序（`email` 先于 `mobile`）是**可见行为**：两者同时撞时 JVM 回
+   * `1002003002 邮箱已经存在`。把它放进仓储等于把业务次序写进 SQL 的列顺序，
+   * 而这个次序在 `service.ts` 的判据表里已经有一份 —— 两份就会漂移。
+   */
+  findProfileDuplicates(
+    userId: number,
+    tenantId: number | null,
+    email: string | null,
+    mobile: string | null,
+  ): Promise<ProfileDuplicates>
   updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean>
   updatePassword(userId: number, passwordHash: string): Promise<boolean>
+}
+
+/** 个人资料写侧要的那一行里的一个标量。 */
+export interface ProfileScope {
+  readonly tenantId: number | null
+}
+
+/** 哪些列已被同租户的别人占用（见 `AuthRepository.findProfileDuplicates`）。 */
+export interface ProfileDuplicates {
+  readonly email: boolean
+  readonly mobile: boolean
 }
 
 /**

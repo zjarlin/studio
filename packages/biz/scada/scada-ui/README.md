@@ -58,14 +58,15 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 | --- | --- | --- |
 | 画面工作台 | `frontend/views/scada/screen/index.vue`（`defineOptions({ name: 'ScadaScreenIndex' })`） | `parentName: '组态'`、`name: '画面工作台'` |
 
-页面锚点：`parentName: '组态'`、`parent: '/scada'`、`name: '画面工作台'`；`keepAlive: false` 属于页面形状，
+页面锚点：`parentName: '组态'`、`name: '画面工作台'`；`keepAlive: false` 属于页面形状，
 写在同一文件的 `defineOptions({ name: 'ScadaScreenIndex', keepAlive: false })` 里。
-`parent` 就是「组态」这个目录的 URL —— 同目录其余页面（`scada-runtime` 三页、`scada-symbols`、
-`scada-3d`）只写 `parentName`，跟着这一行走。**一个目录只钉一处**：两页写不同 `parent` 构建期直接报冲突；
-钉住的那一页要是被删掉，`feature-package-check` 第九条会报出来，不会静默退回拼音
-（退回拼音意味着 `system_menu` 旧目录行认领不到 → 停用，下面所有页面从侧栏消失）。
+「组态」目录的 URL 取文件夹名：本页在 `frontend/views/scada/screen/` 下，所以目录 `/scada`、页面
+`/scada/screen`。同目录其余页面（`scada-runtime`、`scada-symbols`、`scada-3d` 的页面）也都在 `scada/`
+这一层，自动共享 `/scada`，谁都不用写 `parent`。只有页面被拆到**别的顶层文件夹**时，门禁第九条才会
+要求有人用 `parent` 钉住 —— 那种情况才会退回中文名拼音，才是要拦的。
 
-`pages.ts` 只做静态收集，`package.json` 的 `./pages` 导出是页面包发现入口：
+`pages.ts` 只做静态收集（**可选**：不写时 `frontend/views/**` 全量按约定装配），写了就由
+`package.json` 的 `./pages` 导出指向它：
 
 ```ts
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
@@ -117,6 +118,13 @@ createCanvasModule({
 - **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
 - 独立运行态由 `mode=run` 表达（`standalone=1` 自动补齐），进入后隐藏应用外壳与工作台；
   浏览器全屏只在用户手势内申请，深链接进入时保留右上角手动全屏按钮。
+- **运行态必须把 `.workspace-body` 收回单列**：它的默认网格是 `auto minmax(0, 1fr)`
+  （左导航 + 编辑器），而运行态模板里 `WorkspaceExplorer` 是 `v-if` 不渲染，只剩
+  `.editor-surface` 一个子元素 —— 它落进第一列 `auto` 轨道，画布宽度又不是由内容撑出来的，
+  `auto` 求值成 0，于是整块画布宽度归零：只剩空白页与右上角浮条，而设计态一切正常。
+  窄屏（≤767.9px）因为媒体查询改单列反而「看起来正常」，最容易把人往图元/iframe 方向带。
+  规则在 `ProjectWorkspace.css` 的 `.project-workspace--runtime .workspace-body`，
+  门禁在 `ui/test/runtime-workspace-columns-guard.test.mjs`（缺这条规则立刻红）。
 - 「已发布页面」的 `OPEN_SCREEN` 先向宿主解析唯一发布页，再按**已注册路由**跳转（末段标识匹配），
   菜单前缀被移动后仍能命中；未授权 / 未发布 / 歧义 / 无菜单都保留当前运行器并给页内提示。
 

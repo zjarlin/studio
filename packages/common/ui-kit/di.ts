@@ -14,6 +14,7 @@ export {
   ElementPlusCompiletimePlugin,
   HostConfigurationInput,
   HostRequestCompiletimePlugin,
+  HostViewportCompiletimePlugin,
   IconRendererCompiletimePlugin,
   PageCacheCompiletimePlugin,
   SystemServicesCompiletimePlugin

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
+import { ElSelect, ElOption } from 'element-plus'
 import { buildCurl, parseCurl } from '../curl.mjs'
-import type { ApiForm, ApiHeader } from '../composables/use-api-library'
+import type { ApiForm, ApiFolder, ApiHeader } from '../composables/use-api-library'
 import { apiTestUnavailableReason } from '../composables/use-api-library'
 
 // 接口资产编辑器：方法、URL、请求头、请求体与测试变量。
@@ -26,6 +27,8 @@ const props = defineProps<{
   logicRunning?: boolean
   logicResult?: string
   logicError?: string
+  /** 可用文件夹列表，用于「分类文件夹」下拉。 */
+  folders?: ApiFolder[]
 }>()
 const emit = defineEmits<{
   save: []
@@ -209,6 +212,22 @@ watch(visible, (open) => {
       <label>
         名称
         <input v-model="form.name" :disabled="saving" placeholder="例如：告警回调" />
+      </label>
+      <label class="api-form__wide">
+        分类文件夹
+        <ElSelect
+          v-model="form.folderId"
+          placeholder="未分类"
+          :disabled="saving"
+        >
+          <ElOption label="未分类" value="" />
+          <ElOption
+            v-for="folder in folders ?? []"
+            :key="folder.id"
+            :label="folder.name"
+            :value="folder.id"
+          />
+        </ElSelect>
       </label>
       <div class="api-form__field">
         <label>

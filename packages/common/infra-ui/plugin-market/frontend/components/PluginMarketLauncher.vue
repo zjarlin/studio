@@ -217,7 +217,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
   overflow: auto;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.9px) {
   .market-launcher-overlay {
     padding: 12px 8px;
   }

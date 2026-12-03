@@ -2,15 +2,21 @@
 import type { DrawingEventBinding } from '@scada-kernel/graphics/events.mjs'
 import type { ScadaAction, ScadaActionType } from '@scada-kernel/types/scada.ts'
 import { CANVAS_EVENT_TYPES } from '@zjarlin/canvas-kernel/events/event-map'
+import { ElButton, ElOption, ElSelect } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import EventActionEditor from './EventActionEditor.vue'
 import { graphicsMessages } from './messages.ts'
+import PanelInput from './PanelInput.vue'
+import type { ScadaAssetChoice } from './types.ts'
 
 const props = withDefaults(
     defineProps<{
         binding: DrawingEventBinding
         editing: boolean
-        apiAssets?: { code: string; name: string }[]
+        apiAssets?: ScadaAssetChoice[]
+        screens: ScadaAssetChoice[]
+        flows: ScadaAssetChoice[]
+        scripts: ScadaAssetChoice[]
     }>(),
     { apiAssets: () => [] }
 )
@@ -61,40 +67,34 @@ function removeAction(actionIndex: number) {
     )
 }
 
-function text(event: Event) {
-    return (event.target as HTMLInputElement).value
-}
-
-function number(event: Event) {
-    return Number((event.target as HTMLInputElement).value)
+function changeEvent(value: string | number | boolean | undefined) {
+    if (typeof value === 'string') emit('update', { event: value as DrawingEventBinding['event'] })
 }
 </script>
 
 <template>
     <article class="event-binding">
         <div class="event-binding__row">
-            <select :value="binding.event" :disabled="!editing" :aria-label="t('eventType')" @change="
-                emit('update', {
-                    event: text($event) as DrawingEventBinding['event']
-                })
-                ">
-                <option v-for="eventType in CANVAS_EVENT_TYPES" :key="eventType" :value="eventType">
-                    {{ t('events.' + eventType) }}
-                </option>
-            </select>
-            <button type="button" class="danger" :disabled="!editing" @click="emit('remove')">
+            <ElSelect class="event-binding__event" size="small" :model-value="binding.event" :disabled="!editing"
+                :aria-label="t('eventType')" popper-class="scada-select-popper" @change="changeEvent">
+                <ElOption v-for="eventType in CANVAS_EVENT_TYPES" :key="eventType" :value="eventType"
+                    :label="t('events.' + eventType)" />
+            </ElSelect>
+            <ElButton size="small" type="danger" plain :disabled="!editing" @click="emit('remove')">
                 {{ t('removeEvent') }}
-            </button>
+            </ElButton>
         </div>
         <label v-if="binding.event === 'TIMER'" class="event-binding__row">
             {{ t('eventInterval') }}
-            <input type="number" min="100" max="86400000" step="100" :value="binding.intervalMillis ?? 1000"
-                :disabled="!editing" @change="emit('update', { intervalMillis: number($event) })" />
+            <PanelInput type="number" :min="100" :max="86400000" :step="100"
+                :model-value="String(binding.intervalMillis ?? 1000)" :disabled="!editing"
+                @change="(value: string) => emit('update', { intervalMillis: Number(value) })" />
         </label>
         <label v-if="binding.event === 'POINTER_HOLD'" class="event-binding__row">
             {{ t('reactionMillis') }}
-            <input type="number" min="0" max="9999" step="1" :value="binding.reactionMillis ?? 500" :disabled="!editing"
-                @change="emit('update', { reactionMillis: number($event) })" />
+            <PanelInput type="number" :min="0" :max="9999" :step="1"
+                :model-value="String(binding.reactionMillis ?? 500)" :disabled="!editing"
+                @change="(value: string) => emit('update', { reactionMillis: Number(value) })" />
         </label>
         <label v-if="
             ['CLICK', 'DOUBLE_CLICK', 'POINTER_DOWN', 'POINTER_UP', 'POINTER_HOLD'].includes(
@@ -102,15 +102,18 @@ function number(event: Event) {
             )
         " class="event-binding__row">
             {{ t('equivalentKey') }}
-            <input :value="binding.equivalentKey ?? ''" :disabled="!editing"
+            <PanelInput :model-value="binding.equivalentKey ?? ''" :disabled="!editing"
                 :placeholder="t('equivalentKeyPlaceholder')"
-                @change="emit('update', { equivalentKey: text($event) || undefined })" />
+                @change="(value: string) => emit('update', { equivalentKey: value || undefined })" />
         </label>
         <EventActionEditor v-for="(action, actionIndex) in binding.actions" :key="actionIndex" :action="action"
-            :api-assets="apiAssets" :editing="editing" @update="updateAction(actionIndex, $event)"
-            @change-type="changeActionType(actionIndex, $event)" @remove="removeAction(actionIndex)" />
-        <button type="button" :disabled="!editing" @click="addAction">
+            :api-assets="apiAssets" :screens="screens" :flows="flows" :scripts="scripts" :editing="editing"
+            @update="updateAction(actionIndex, $event)" @change-type="changeActionType(actionIndex, $event)"
+            @remove="removeAction(actionIndex)" />
+        <ElButton size="small" :disabled="!editing" @click="addAction">
             {{ t('addAction') }}
-        </button>
+        </ElButton>
     </article>
 </template>
+
+<style scoped src="./event-bindings.css"></style>

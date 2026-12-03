@@ -19,7 +19,7 @@
 | `frontend/graphics/SelectionInspector.vue` `InspectorTabs.vue` `FloatingPropertyForm.vue` `PropertyListEditor.vue` | 检查器与属性表单（浮动/CAD 布局与固定面板两种形态） |
 | `frontend/graphics/ShapeProperties.vue` `ShapeInputSection.vue` `ShapeOutput.vue` `ShapeAppearanceRules.vue` `StateSwatches.vue` `VisibilityConditionEditor.vue` | 形状属性、可写输入、输出投影、外观规则、状态取色、显示条件 |
 | `frontend/graphics/DecorationEditor.vue` `MotionBar.vue` `CapabilityComposer.vue` `SymbolToolbar.vue` `SourceComponentPropsEditor.vue` | 装饰件、运动参数、能力开关组合、图元工具条、组件图元的 props 编辑 |
-| `frontend/graphics/EventBindingsEditor.vue` `EventBindingRow.vue` `EventActionEditor.vue` `HttpActionFields.vue` `DialogActionFields.vue` | 事件绑定与动作字段（HTTP / 弹窗 / 提示） |
+| `frontend/graphics/EventBindingsEditor.vue` `EventBindingRow.vue` `EventActionEditor.vue` `HttpActionFields.vue` `DialogActionFields.vue` `AssetReferenceField.vue` `asset-choices.mjs` | 事件绑定与动作字段（HTTP / 画面 / 流程 / 脚本 / 弹窗 / 提示）；资产引用字段永远是下拉（候选由宿主注入；清单为空时下拉里只剩「手填标识」并提示当前租户还没有这类资产） |
 | `frontend/graphics/RuntimeReadings.vue` `CanvasDataDialog.vue` | 编辑期的运行读数展示与「数据绑定」预览弹窗 |
 | `frontend/graphics/useDrawingWorkspace.ts` `useDrawingInteractionEvents.ts` `useDrawingRuntimeEvents.ts` `useCanvasTheme.ts` `useSelectionBar.ts` | 工作区状态、交互事件、运行事件、主题与选择条的组合式函数 |
 | `frontend/graphics/*.css` | `workbench.css`、`event-bindings.css`、`motion-bar.css`、`selection-bar.css`、`symbol-toolbar.css`；组态皮肤令牌 `scada-theme.css` 归 `@zjarlin/scada-widgets`（本包按别名 `@scada-widgets/graphics/scada-theme.css` 引） |
@@ -31,8 +31,8 @@
 
 `IndustrialLibrary` 的 props：`plugins`、`catalog`、`document`、`documentKey`、`managed`、`mode`、
 `saving`、`readings`、`highlightNode`、`pageData`、`initialCategory`、`layout`（`auto` / `standard` / `cad`）、
-`fill`、`runtimeState`、`formValues`、`connected`、`startupViewName`、`apiAssets`、`industrialScene`、
-`industrialMapping`；emits：`assets`、`action`、`input`、`event`、`save`、`dirty`、`change`、`mode`、
+`fill`、`runtimeState`、`formValues`、`connected`、`startupViewName`、`apiAssets`、`screens`、`flows`、
+`scripts`、`industrialScene`、`industrialMapping`；emits：`assets`、`action`、`input`、`event`、`save`、`dirty`、`change`、`mode`、
 `request`、`startup`、`industrial-scene`、`industrial-mapping`；expose：`markSaved`、`dispatch`、
 `document`、`dirty`、`openDrawing`、`downloadDrawing`、`exportDrawingSvg`。
 

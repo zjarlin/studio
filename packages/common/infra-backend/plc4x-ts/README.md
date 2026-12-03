@@ -259,6 +259,14 @@ interface PlcSample<T> {
 `reconnect`。每个驱动实际接受哪些键由它自己的 `connectionParameters` 声明，`parsePlcUri()` 的报错
 `detail.accepted` 列的就是这份清单（`transportParametersOf()` 与 `CONNECTION_PARAMETERS` 也在其中）。
 
+**例外：有些协议把这两项钉死了，界面不该给下拉。** `siemens-s7` / `siemens-s7-200smart` 声明
+`connectionParameterExclusions: ["zero-based", "byte-order"]` —— `parseSiemensAddress()` 恒按零基
+字节地址解析（`%DB1.DBW0` 的第 0 字节），线上恒为大端 `ABCD`，两项都改不动。URI 侧仍然照旧接受
+这两个键（老连接串不会因为这次收敛读不出来），受影响的是**界面目录**
+（`PlcDriverDescriptor.connectionParameterExclusions` → `iot-driver` 的 `optionsOf()` 把它们从
+「通用参数」块里剔掉）：表单上不出现，就不会让人以为能改。新增协议时如果地址语义是固定的，
+就在驱动上声明同样的排除，不要在前端按协议名再列一张表。
+
 URI 示例（串口是「没有 authority」的三斜杠；Windows 设备名也可以写在 authority 位）：
 
 ```
@@ -301,6 +309,53 @@ modbusFramingOf("modbus-udp")               // "mbap"
 所以「界面上能填多少」与「`parsePlcUri()` 接受多少」是同一个答案。
 
 点位的 `s=N;` 前缀**不受此表限制**（只校验整数）：现场占用保留地址的非标设备仍可按点位点名。
+
+### 串行帧的数据位
+
+同一类「帧格式决定取值」的还有数据位：RTU 帧按 8 位定长，ASCII 帧允许 7 位。
+`transportParametersOf("serial")` 声明四档（5/6/7/8，串口层都能打开），
+而 **Modbus 上哪几档合法**由帧格式回答：
+
+```ts
+MODBUS_SERIAL_DATA_BITS                       // { rtu: ["8"], ascii: ["7", "8"] }
+modbusSerialDataBitsOf("modbus-rtu")           // ["8"]
+modbusSerialDataBitsOf("modbus-ascii-over-tcp")// ["7", "8"]
+modbusSerialDataBitsOf("modbus-tcp")           // undefined（不是串行帧）
+```
+
+平台目录（`iot-driver` 的 `optionsOf()`）据此收窄 `data-bits` 的 `enums`，页面只渲染契约给的取值域；
+`parsePlcUri()` 仍按串口层声明的四档放行 —— 存量连接里写了 5 位也不会在升级后被拒。
+
+### 传输参数里的 `link`：接线方式 vs 链路上的行为
+
+`transportParametersOf("serial")` 的七项里只有四项描述**物理链路怎么接**（波特率 / 数据位 /
+停止位 / 校验位），它们标 `link: true`；建链超时 / 往返超时 / 断链重连对哪种传输都一样，
+不标。
+
+界面据此把串口设备名与这四项放在同一格「串口链路」，超时与重连留在「传输参数」——
+与 TCP/UDP 连接**同一个位置**。若判据写成 `transport === "serial"`，串口连接会把超时
+挪进「串口链路」，于是同一个「建链超时」在 TCP 表单里在「传输参数」、在串口表单里在
+「串口链路」：现场每找一次就浪费一次时间，而两处都对、只是位置不同，最难查。
+
+### 十六进制参数在 URI 里写 `0x`
+
+三菱的 `pc-no` / `module-io` / `monitor-timer` 是 `kind: "hex"`：`coerceParameter()` 按
+`parseInt(text, 16)` 读。因此**格式化必须回到十六进制**，否则「本包写出的串」被自己的解析器
+读回时是另一个数（`parseInt("255", 16) === 597`），日志与回显跟生效值悄悄分叉。
+
+`formatPlcUri()` 通过可选的 `specs` 知道哪些键是 hex：
+
+```ts
+formatPlcUri({
+  driver: "melsec-mc-tcp", host: "10.0.0.5", port: 6000,
+  protocolParams: { "pc-no": 0xff },
+  specs: driverOf("melsec-mc-tcp").connectionParameters,   // ← 不传就按十进制写
+})
+// → "melsec-mc-tcp://10.0.0.5:6000?pc-no=0xff"
+```
+
+扁平的 `connect({ driver, protocolParams })` 入口自己会带上 `driver.connectionParameters`，
+所以 `connection.uri` 一律是往返一致的那种形状；直接调 `formatPlcUri()` 的调用方需要自己传。
 
 ## 字节序
 
@@ -388,6 +443,86 @@ modbusFramingOf("modbus-udp")               // "mbap"
 
 别名：`C→CIO`、`WR→W`、`HR→H`、`AR→A`、`DM→D`、`E→EM`、`TIM→T`。
 目标节点号走连接级 `station`（FINS 的 DA1），**不写进地址文本** —— 换一台 PLC 只改连接配置。
+
+## 平台 PLC4X 地址 → 驱动地址
+
+平台（组态、点表编辑器、Kotlin 时期存量数据）存的地址是 **Apache PLC4X 语法**，
+驱动认的是本包的零基写法。两套记法的换算**由本包负责**（`shared/plc4x-address.ts`）：
+
+```ts
+import { convertPlc4xAddress, plc4xPointTag } from "@zjarlin/plc4x-ts/shared"
+
+convertPlc4xAddress("holding-register:419:REAL{unit-id: 7, byte-order: 'LITTLE_ENDIAN'}", "modbus-tcp")
+// → { address: "s=7;format=DCBA;holding:418", dataType: "float", length: 1, dataFormat: "DCBA" }
+
+convertPlc4xAddress("%DB1.DBW0:INT", "siemens-s7")
+// → { address: "DB1.0", dataType: "int16", length: 1 }
+
+plc4xPointTag({ id: "read:flow", address: "holding-register:1:INT", protocol: "modbus-tcp" })
+// → PlcTag{ id: "read:flow", address: "holding:0", dataType: "int16", access: "readwrite" }
+```
+
+为什么这段换算必须住在库里而不是业务包里：规则（区名、一基/零基、位打包、数据类型别名、
+字节序记法）**只由协议知识决定**，与租户、设备、采集计划无关；放在业务包里，任何别的
+采集入口（试用页、网关、外部 SDK）都得复制一份，而两份副本漂移的症状是「同一个地址在
+两条链路上读出来不是一个值」——没有任何报错。
+
+三条纪律：
+
+1. **协议名必须是规范名**（`siemens-s7` 而不是 `s7`）。平台写法归一是
+   `normalizeProtocolName()` 的职责，这里不猜第二遍。
+2. **方向要显式给**（`"read"` / `"write"`）。输入区与离散输入读得到、写不了，
+   换算在写入方向要直接拒绝，而不是等到设备返回异常码。
+3. **`id` 由调用方带方向**（`read:<key>` / `write:<key>`）。同一台设备的读写地址可能不同，
+   同一个连接上两套 tag 不能同名，否则后注册的会把先注册的覆盖掉。
+
+`PLC_PROTOCOLS` 是内置协议清单的**唯一一份**：`BUILTIN_DRIVERS`、平台驱动目录、
+地址换算三处都从它取，`tests/plc4x-address.test.ts` 断言清单与注册表一条不多一条不少。
+
+## 工程换算与统一读数
+
+平台点位的工程换算 `EU = q·raw² + scale·raw + offset` 也在本包
+（`shared/engineering.ts`、`shared/reading.ts`）：
+
+| 函数 | 用途 |
+| --- | --- |
+| `engineeringOf(point)` | 系数归一；非有限值按缺省处理（`NaN` 的 `scale` 不能让整条点位变成常数 offset） |
+| `applyEngineering(raw, point)` | 读侧换算；非数值原样返回（换算对布尔/字符串没有定义） |
+| `removeEngineering(value, point)` | 写侧逆运算；**二次项不可逆**、`scale === 0` 一律拒绝（推错一支就是把设备设到另一个值） |
+| `readingOfSample(sample, point)` | `PlcSample` → `PlcReading`（值/原始值/质量码/设备时间/错误，失败时值恒为 `null`） |
+| `readingWithEngineering(reading, point)` | 订阅型协议读数（`DeviceReading` 同口径）→ 同一套门控与换算：**质量非 `OK` 置空、`OK` 才换算** |
+
+`PlcTag.scale/bias` 是**协议封装自带的线性换算**（连接层读写时生效），与上面的
+`q/scale/offset` 是两层，不能混做一次 —— 所以 `plc4xPointTag()` 刻意不把工程系数塞进 tag。
+`tests/engineering.test.ts` 与 `tests/plc4x-address.test.ts` 钉住这两层各自的行为。
+
+## 协议词汇表（类型名 / 存储区 / 显示口径）
+
+点位编辑器和驱动目录要回答的几个问题，答案也只在库里各有一份。它们都是**协议事实**，
+不是界面措辞，所以业务侧只渲染、不维护：
+
+| 表 | 位置 | 回答什么 |
+| --- | --- | --- |
+| 类型名 | `shared/types.ts` 的 `PLC_DATA_TYPE_SPECS` | `FLOAT32` / `INT16` / `BOOLEAN` 分别是几字节、解成什么内部类型；`WSTRING` 为何必须拒 |
+| 类型下拉 | `PLC_NUMERIC_TYPE_NAMES` / `PLC_TEXT_TYPE_NAMES` | 新建点位时该给哪几个选项（别名不进下拉，但要能被地址解析认出来） |
+| Modbus 存储区 | `shared/modbus.ts` 的 `MODBUS_AREA_SPECS` | 四个区的中文标题、是不是位区、能不能写、传统引用号起点，以及**驱动短名与读功能码**（`MODBUS_DRIVER_AREAS`） |
+| Modbus 区名归一 | `modbusAreaNameOf()` / `modbusDriverAreaOf()` | 平台规范名、驱动短名、手册数字段（`0/1/3/4`）三者互转 —— 换算与驱动解析都从这里取 |
+| Modbus 显示口径 | `modbusReferenceOf()` / `modbusOffsetOf()` | `pdu0`（零基）/ `pdu1`（一基）/ `modicon`（`40001`）之间怎么换算（**存库永远是 pdu0**） |
+| 字节序 | `shared/byte-order.ts` 的 `PLC_DATA_FORMAT_NAMES` / `dataFormatLabelOf()` | `BIG_ENDIAN` 与 `ABCD` 两套记法的对应关系与中文标题（连接下拉、点位下拉、能力清单共用） |
+| S7 点位区 | `shared/plc-point-areas.ts` 的 `S7_AREA_SPECS` / `S7_ADDRESS_LIMITS` | 哪些区可选、DB 要不要块号、偏移与块号的上界 |
+| 三族设备区 | `shared/plc-areas.ts` 的 `PLC_DEVICE_AREAS` | 三菱/欧姆龙/GE 的区名、位设备/字设备、十六进制编号、别名归一、设备号区间（`PLC_AREA_LIMITS`） |
+
+```ts
+import { modbusReferenceOf, plcDataTypeSpec, plcTypeBytes } from "@zjarlin/plc4x-ts/shared"
+
+plcDataTypeSpec("float32")?.type   // → "float"
+plcTypeBytes("LREAL")              // → 8
+modbusReferenceOf(0, "holding-register", "modicon") // → 40001（只用于显示）
+```
+
+判据：业务包里出现 `['BOOL', 'INT', …]`、`['coil', 'holding-register', …]`、`40001`
+这类**清单**就是缺陷。单个字面量做分支判断没关系（比如「`modbus-strict` 只收 16 位」），
+那一条是平台专属驱动的限制，不是 Modbus 协议事实。
 
 ## 传输与依赖
 
@@ -523,11 +658,18 @@ console.log(hexDump(Uint8Array.from([0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x01, 0
 ```text
 studio/packages/common/infra-backend/plc4x-ts/
 ├── shared/                 # 浏览器可安全 import 的一半：纯类型、纯函数、Zod schema
-│   ├── types.ts            #   PlcDataType / PlcScalar（int64/uint64 走 bigint）
+│   ├── types.ts            #   PlcDataType / PlcScalar + 类型名表（唯一一份）
 │   ├── tag.ts              #   PlcTag、写权限判据、length 校验、scale/bias 换算
 │   ├── address.ts          #   PlcAddress 结构、createAddress、formatAddress
 │   ├── byte-order.ts       #   ABCD/BADC/CDAB/DCBA 与各协议族默认值
 │   ├── quality.ts          #   PlcSample、good/bad 样本、isGood
+│   ├── reading.ts          #   PlcReading、readingOfSample、readingWithEngineering（协议样本/订阅读数 → 统一读数）
+│   ├── engineering.ts      #   q·raw²+scale·raw+offset 的正向/反向换算
+│   ├── protocols.ts        #   PLC_PROTOCOLS（内置协议清单，唯一一份）
+│   ├── plc-areas.ts        #   三菱/欧姆龙/GE 设备区表与设备号区间
+│   ├── plc-point-areas.ts  #   S7 点位区表与地址上界
+│   ├── modbus.ts           #   帧格式/站号区间 + 存储区（含驱动短名/功能码）与显示口径
+│   ├── plc4x-address.ts    #   平台 PLC4X 地址 → 驱动地址 + PlcTag
 │   ├── errors.ts           #   PLC_ERROR_CODES、PlcError、toPlcError
 │   ├── schema.ts           #   点表 / 连接参数 / 样本的 Zod 定义（唯一结构来源）
 │   └── index.ts            #   手动列名的具名导出（禁止 export *）

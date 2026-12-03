@@ -6,10 +6,10 @@
   "sideEffects": false,
   "license": "Apache-2.0",
   "files": [
-    "dist",
-    "volar.d.ts",
+    "AGENTS.md",
     "README.md",
-    "AGENTS.md"
+    "dist",
+    "volar.d.ts"
   ],
   "exports": {
     ".": {

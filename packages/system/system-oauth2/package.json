@@ -30,7 +30,8 @@
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
-    "@zjarlin/system-api": "workspace:*"
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*"
   },
   "peerDependencies": {
     "vue": "^3.5.0",

@@ -11,6 +11,10 @@
  * （READ/WRITE/OBSERVE），本份是编解码能力（DECODE/ENCODE/HEALTH_CHECK）。
  */
 import type { Capability, JsonSchema } from '../../shared/index.ts'
+import { PLC_DATA_FORMAT_NAMES } from '@zjarlin/plc4x-ts/shared'
+
+/** 平台字节序枚举的取值域（库是唯一来源：点位地址与连接参数都用这几个值）。 */
+const BYTE_ORDER_ENUM: readonly string[] = PLC_DATA_FORMAT_NAMES.map((item) => item.name)
 
 const S7_CONFIG_SCHEMA = {
   "type": "object",
@@ -216,12 +220,10 @@ const MODBUS_BINDING_SCHEMA = {
       "type": "string",
       "title": "字节序",
       "description": "多字节数据解析顺序",
-      "enum": [
-        "BIG_ENDIAN",
-        "LITTLE_ENDIAN",
-        "BIG_ENDIAN_BYTE_SWAP",
-        "LITTLE_ENDIAN_BYTE_SWAP"
-      ],
+      // 取值域来自 plc4x-ts：这份 schema 是 Kotlin 静态资源的逐字还原，
+      // 但只有「字节序枚举」这一格允许由库生成 —— 否则库新增写法时这里会
+      // 少一项，前端下拉显示成空、用户随手选一个就把字节序静默改掉。
+      "enum": BYTE_ORDER_ENUM,
       "x-group": "decode"
     },
     "functionCode": {

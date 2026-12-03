@@ -93,6 +93,32 @@ describe("sql.js 上的真实 SQL 语义", () => {
     await db.close()
   })
 
+  /**
+   * ## 零行结果也要有表头
+   *
+   * 判据是「`rows` 与 `columns` 来自同一次执行」：SQL 工作台（`system-dbx`）要用
+   * `columns` 画空结果集的表头。少了它，`select … where 1=0` 在页面上是一张
+   * 什么都没有的白板，用户以为查询失败。
+   *
+   * 这一条同时钉住「`columns` 不是从 `rows[0]` 的键推的」：零行时那条路根本不存在。
+   */
+  test("零行结果仍带列名，重名列各占一位", async () => {
+    const db = await fresh()
+    const empty = await db.query("SELECT id, label FROM widget WHERE 1 = 0")
+    expect(empty.rows).toEqual([])
+    expect(empty.rowCount).toBe(0)
+    expect(empty.columns).toEqual(["id", "label"])
+
+    // `select 1 as a, 2 as a`：对象行只剩最后一个 `a`，列名必须两位都在。
+    const duplicate = await db.query("SELECT 1 AS a, 2 AS a")
+    expect(duplicate.columns).toEqual(["a", "a"])
+
+    // 纯写语句确实没有列：空数组（= 确实没有），不是 `undefined`（= 不知道）。
+    const written = await db.query("UPDATE widget SET label = 'x' WHERE id = 1")
+    expect(written.columns).toEqual([])
+    await db.close()
+  })
+
   test("纯 UPDATE/DELETE 无 RETURNING 时用 affected 判命中，不看 rows.length", async () => {
     const db = await fresh()
     await db.query("INSERT INTO widget (label) VALUES (?), (?)", ["a", "b"])

@@ -43,7 +43,7 @@ export interface EntityRecord extends EntityInput {
  * 放在 `catalog.ts` 里让「驱动域对象」与「驱动域服务契约」分屏，`iot-assembly`
  * 侧则一致地从 `@zjarlin/iot-driver-ui/shared` 取（不深挖到 `./catalog`）。
  */
-export type { Capability, DriverDescriptor, JsonSchema, MappingMode } from './catalog.ts'
+export type { Capability, DriverDescriptor, DriverOption, DriverOptionScope, JsonSchema, MappingMode } from './catalog.ts'
 
 /** 一次健康自检的结果。`status` 保留字符串：驱动侧可以扩展自定义状态。 */
 export interface IotDriverHealthVO {

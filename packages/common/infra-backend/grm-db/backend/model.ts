@@ -373,7 +373,7 @@ function basePropOf(column: DescriptorColumn): NullableCapable {
  * | PostgreSQL 15.19 | `null` | `true` | `null` |
  * | sql.js 1.17 | `null` | `true` | `null` |
  *
- * 这不是理论缺陷：`system_menu.visible` / `keep_alive` / `always_show` 是**可空**
+ * 这不是理论缺陷：`system_menu.visible` / `keep_alive` 是**可空**
  * 布尔列，而 `system-user` 的菜单读侧按「`null` 时整个键不出现」输出协议
  * （`menu-read.test.ts` 有一条用例专门钉这条：三个键必须缺席）。修之前那条用例红。
  *

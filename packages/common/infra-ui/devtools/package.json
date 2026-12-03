@@ -14,6 +14,13 @@
     "./package.json": "./package.json",
     "./visibility": "./frontend/visibility.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",

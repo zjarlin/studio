@@ -41,6 +41,12 @@ class ComponentLibraryToolContribution extends WorkspaceToolContribution {
 export function installAssemblyPanels(ctx: Context): void {
   // 每个页签都是同一套装配工作台（取数、保存、启用采集），只是渲染的 section 面板不同。
   // 「接入」把连接与点位合到同一个实例视角：组件再多只是实例列表多一行，不新增页签。
+  //
+  // `models` 仍然注册，但**详情页不再为它开页签**：能力来源（组件 / 本体模型 /
+  // 私有能力）是同一件事，统一收进「组件」页分块呈现（`ComponentAssembly.vue`）。
+  // 保留这条注册是因为注册表是公开契约 —— 其它宿主（或某个只想要模型库的页面）
+  // 仍可以自己 `useWorkspacePanel('iot.assembly.models')` 挂出来；
+  // 「本包提供哪些 section」与「默认详情页排哪几个页签」是两件事。
   for (const section of [
     'models',
     'components',

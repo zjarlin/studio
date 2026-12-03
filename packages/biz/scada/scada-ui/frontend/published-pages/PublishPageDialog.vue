@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { pageHistory, publishPage, rollbackPage, type PageSummary } from '@scada-host/published-pages/api.ts'
@@ -61,6 +62,7 @@ onBeforeUnmount(() => {
 function open() {
     visible.value = true
     name.value = props.screenName
+    code.value = identifierFromName(props.screenName) || ''
     error.value = ''
     notice.value = ''
 }

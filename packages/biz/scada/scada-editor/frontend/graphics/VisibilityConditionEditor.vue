@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { VisibleSource, VisibleWhen } from '@scada-kernel/graphics/runtime-state.mjs'
 import { formKeyPrefix, isVisibleKey } from '@scada-kernel/graphics/runtime-state.mjs'
+import { ElButton, ElOption, ElSelect } from 'element-plus'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages'
+import PanelInput from './PanelInput.vue'
 
 // 显示条件只编辑「取值来源 + 键 + 比较方式 + 比较值」四个字段，
 // 真正的求值在 runtime-state.mjs；这里不重复实现比较逻辑。
+// 控件统一走 Element Plus：组态工作台里原生 select 会按浏览器配色画出弹层，
+// 深色皮肤下会掉出一块白底，和页面其它控件也不一致。
 const props = defineProps<{
     node: { id?: string; visibleWhen?: VisibleWhen }
     editing: boolean
@@ -25,10 +29,6 @@ const keyHint = computed(() =>
         ? `${formKeyPrefix(props.node.id)}${t('visibilityFormKeyHint')}`
         : ''
 )
-
-function text(event: Event) {
-    return (event.target as HTMLInputElement).value
-}
 
 function readValue(raw: string): boolean | number | string | null {
     const value = raw.trim()
@@ -57,18 +57,18 @@ function clear() {
     if (props.editing) props.update({ visibleWhen: undefined })
 }
 
-function setValue(event: Event) {
-    patch({ value: readValue(text(event)) })
+function setValue(value: string | number | undefined) {
+    patch({ value: readValue(String(value ?? '')) })
 }
 
-function setOperator(event: Event) {
-    patch({ operator: text(event) as VisibleWhen['operator'] })
+function setOperator(value: string | number | boolean | undefined) {
+    if (typeof value === 'string') patch({ operator: value as VisibleWhen['operator'] })
 }
 
-function setSource(event: Event) {
+function setSource(value: string | number | boolean | undefined) {
     const current = condition.value
-    if (!props.editing || !current) return
-    const next = text(event) as VisibleSource
+    if (!props.editing || !current || typeof value !== 'string') return
+    const next = value as VisibleSource
     if (next === source.value) return
     // 键必须按新来源重写：`id#字段` 不是合法状态键，反过来同理。
     const key = isVisibleKey(next, current.key)
@@ -84,45 +84,48 @@ function setSource(event: Event) {
     <section class="visibility-condition">
         <div class="visibility-condition__heading">
             <strong>{{ t('visibility') }}</strong>
-            <button v-if="!condition" type="button" :disabled="!editing" @click="enable">
+            <ElButton v-if="!condition" size="small" type="primary" :disabled="!editing" @click="enable">
                 {{ t('addEvent') }}
-            </button>
-            <button v-else type="button" class="danger" :disabled="!editing" @click="clear">
+            </ElButton>
+            <ElButton v-else size="small" type="danger" plain :disabled="!editing" @click="clear">
                 {{ t('visibilityClear') }}
-            </button>
+            </ElButton>
         </div>
         <p v-if="!condition" class="visibility-condition__hint">{{ t('visibilityHint') }}</p>
         <template v-else>
             <label class="visibility-condition__row">
                 {{ t('visibilitySource') }}
-                <select :value="source" :disabled="!editing" :aria-label="t('visibilitySource')" @change="setSource">
-                    <option value="state">{{ t('visibilitySourceState') }}</option>
-                    <option value="form">{{ t('visibilitySourceForm') }}</option>
-                </select>
+                <ElSelect size="small" :model-value="source" :disabled="!editing" :aria-label="t('visibilitySource')"
+                    popper-class="scada-select-popper" @change="setSource">
+                    <ElOption value="state" :label="t('visibilitySourceState')" />
+                    <ElOption value="form" :label="t('visibilitySourceForm')" />
+                </ElSelect>
             </label>
             <label class="visibility-condition__row">
                 {{ t('visibilityKey') }}
-                <input :value="condition.key" :disabled="!editing" :maxlength="keyLimit" :placeholder="keyHint"
-                    :aria-label="t('visibilityKey')" @change="patch({ key: text($event) })" />
+                <PanelInput :model-value="condition.key" :disabled="!editing" :maxlength="keyLimit"
+                    :placeholder="keyHint" :aria-label="t('visibilityKey')"
+                    @change="(value: string) => patch({ key: value })" />
             </label>
             <label class="visibility-condition__row">
                 {{ t('visibilityOperator') }}
-                <select :value="operator" :disabled="!editing" :aria-label="t('visibilityOperator')"
-                    @change="setOperator">
-                    <option value="truthy">真值</option>
-                    <option value="falsy">假值</option>
-                    <option value="eq">等于</option>
-                    <option value="ne">不等于</option>
-                    <option value="gt">大于</option>
-                    <option value="gte">大于等于</option>
-                    <option value="lt">小于</option>
-                    <option value="lte">小于等于</option>
-                </select>
+                <ElSelect size="small" :model-value="operator" :disabled="!editing"
+                    :aria-label="t('visibilityOperator')" popper-class="scada-select-popper" @change="setOperator">
+                    <ElOption value="truthy" label="真值" />
+                    <ElOption value="falsy" label="假值" />
+                    <ElOption value="eq" label="等于" />
+                    <ElOption value="ne" label="不等于" />
+                    <ElOption value="gt" label="大于" />
+                    <ElOption value="gte" label="大于等于" />
+                    <ElOption value="lt" label="小于" />
+                    <ElOption value="lte" label="小于等于" />
+                </ElSelect>
             </label>
             <label v-if="operator !== 'truthy' && operator !== 'falsy'" class="visibility-condition__row">
                 {{ t('visibilityValue') }}
-                <input :value="condition.value === null ? 'null' : String(condition.value ?? '')" :disabled="!editing"
-                    :aria-label="t('visibilityValue')" @change="setValue" />
+                <PanelInput
+                    :model-value="condition.value === null ? 'null' : String(condition.value ?? '')"
+                    :disabled="!editing" :aria-label="t('visibilityValue')" @change="setValue" />
             </label>
         </template>
     </section>
@@ -133,7 +136,7 @@ function setSource(event: Event) {
     display: grid;
     gap: 4px;
     padding: 6px 0;
-    border-top: 1px solid var(--el-border-color-lighter);
+    border-top: 1px solid var(--scada-edge);
 }
 
 .visibility-condition__heading {
@@ -143,10 +146,15 @@ function setSource(event: Event) {
     gap: 8px;
 }
 
+.visibility-condition__heading strong {
+    color: var(--scada-text-strong);
+    font-size: 11px;
+}
+
 .visibility-condition__hint {
     margin: 0;
     font-size: 11px;
-    color: var(--el-text-color-secondary);
+    color: var(--scada-text-dim);
 }
 
 .visibility-condition__row {
@@ -155,14 +163,13 @@ function setSource(event: Event) {
     align-items: center;
     gap: 6px;
     min-width: 0;
+    margin: 0;
+    font-size: 12px;
+    color: var(--scada-text-dim);
 }
 
-.visibility-condition__row input,
-.visibility-condition__row select {
+.visibility-condition__row :deep(.el-select),
+.visibility-condition__row :deep(.el-input) {
     min-width: 0;
-}
-
-.visibility-condition .danger {
-    color: var(--el-color-danger);
 }
 </style>

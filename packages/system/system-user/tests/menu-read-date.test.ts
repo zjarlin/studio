@@ -41,7 +41,6 @@ const ROW = {
   componentName: null,
   visible: true,
   keepAlive: true,
-  alwaysShow: true,
 }
 
 describe('菜单读侧的时间列：PostgreSQL 的 Date 走本地墙钟', () => {

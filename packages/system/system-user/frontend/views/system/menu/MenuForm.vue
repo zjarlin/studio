@@ -50,15 +50,6 @@
                     这里没有「只在手机显示」的第二套开关（要在列表里临时改，用左侧那一列的开关）。
                 </span>
             </el-form-item>
-            <el-form-item v-if="formData.type !== 3" label="总是显示" prop="alwaysShow">
-                <template #label>
-                    <Tooltip message="选择不是时，当该视图只有一个子视图时，不展示自己，直接展示子视图" title="总是显示" />
-                </template>
-                <el-radio-group v-model="formData.alwaysShow">
-                    <el-radio key="true" :value="true" border>总是</el-radio>
-                    <el-radio key="false" :value="false" border>不是</el-radio>
-                </el-radio-group>
-            </el-form-item>
             <el-form-item v-if="formData.type === 2" label="缓存状态" prop="keepAlive">
                 <template #label>
                     <Tooltip message="选择缓存时，则会被 `keep-alive` 缓存，必须填写「组件名称」字段" title="缓存状态" />
@@ -114,8 +105,7 @@ const formData = ref<MenuFormModel>({
     icon: '',
     component: '',
     componentName: '',
-    keepAlive: true,
-    alwaysShow: true
+    keepAlive: true
 })
 const formRules = reactive({
     name: [{ required: true, message: '视图名称不能为空', trigger: 'blur' }],
@@ -229,8 +219,7 @@ const resetForm = () => {
         icon: '',
         component: '',
         componentName: '',
-        keepAlive: true,
-        alwaysShow: true
+        keepAlive: true
     }
     formRef.value?.resetFields()
 }

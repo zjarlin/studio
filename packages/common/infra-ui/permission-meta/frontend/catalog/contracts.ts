@@ -26,7 +26,6 @@ export interface MenuDeclaration {
    */
   visible: boolean
   keepAlive: boolean
-  alwaysShow: boolean
   permission: string
   /**
    * 这一页渲染在哪个壳里。

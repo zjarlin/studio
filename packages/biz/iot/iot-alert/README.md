@@ -25,7 +25,7 @@
 
 五条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
 这类页面字段（要覆盖就加在各自锚点上）。「物联网」目录的 URL 由 `iot-device` 的
-`iot/assets/index.vue` 里 `parent: '/iot'` 钉住（一个目录只钉一处），页面段按文件位置推导；
+同一层文件夹 `iot/` 决定（`mobile/` → `/mobile` 同理），页面段按文件位置推导；
 `component` 不带包名。
 
 告警记录页的「轨迹」按钮打开详情弹窗，展示生命周期状态、状态转换事件

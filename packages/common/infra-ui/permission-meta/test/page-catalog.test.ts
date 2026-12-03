@@ -72,6 +72,58 @@ describe('页面包的两种目录布局', () => {
   })
 })
 
+describe('约定优于配置：目录即页面包', () => {
+  /** 造一个**没有** `pages.ts`、也没有 `exports['./pages']` 的包，只有 `frontend/views`。 */
+  function barePackage(root: string, name: string, component = 'index') {
+    const pkg = path.join(root, 'node_modules', name)
+    mkdirSync(path.join(pkg, 'frontend/views'), { recursive: true })
+    writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, exports: { '.': './frontend/index.ts' } }))
+    writeFileSync(
+      path.join(pkg, 'frontend/views', `${component}.vue`),
+      `<template><div v-meta="{ name: '${name}', parentName: 'Items' }" /></template>`,
+    )
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { [name]: '1' } }))
+  }
+
+  it('只有 frontend/views、没有 pages.ts 也被发现，入口留空由插件按目录装配', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
+    roots.push(root)
+    barePackage(root, 'bare-page')
+    const packages = discoverPagePackages(root)
+    expect(packages).toHaveLength(1)
+    expect(packages[0]?.name).toBe('bare-page')
+    expect(packages[0]?.entry).toBeUndefined()
+    expect(packages[0]?.views.endsWith(path.join('frontend', 'views'))).toBe(true)
+    // 菜单照样采集得到：锚点来自页面本身，不依赖入口文件。
+    expect(collectMenuCatalog(root, packages).menus.map((menu) => menu.name)).toEqual(['bare-page', 'Items'])
+  })
+
+  it('写了 pages.ts 仍然生效：显式入口可以收窄页面集合', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
+    roots.push(root)
+    barePackage(root, 'narrow-page')
+    const pkg = path.join(root, 'node_modules/narrow-page')
+    writeFileSync(path.join(pkg, 'pages.ts'), 'export const pages = import.meta.glob("./frontend/views/only/**/*.vue")')
+    writeFileSync(
+      path.join(pkg, 'package.json'),
+      JSON.stringify({ name: 'narrow-page', exports: { './pages': './pages.ts' } }),
+    )
+    expect(discoverPagePackages(root)[0]?.entry).toBe(path.join(pkg, 'pages.ts'))
+  })
+
+  it('没有页面目录也没有 pages 的包不是页面包（纯后端包不误报）', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'page-catalog-'))
+    roots.push(root)
+    mkdirSync(path.join(root, 'node_modules/pure-backend/backend'), { recursive: true })
+    writeFileSync(
+      path.join(root, 'node_modules/pure-backend/package.json'),
+      JSON.stringify({ name: 'pure-backend', exports: { '.': './backend/index.ts' } }),
+    )
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'test-host', dependencies: { 'pure-backend': '1' } }))
+    expect(discoverPagePackages(root)).toEqual([])
+  })
+})
+
 describe('依赖与菜单声明', () => {
   it('只扫描显式依赖，不因 node_modules 中存在另一个包就安装它', () => {
     const root = fixture()

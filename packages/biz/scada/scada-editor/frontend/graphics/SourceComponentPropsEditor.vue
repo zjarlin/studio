@@ -2,8 +2,10 @@
 import type { DrawingNode } from '@scada-kernel/graphics/scene.mjs'
 import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { normalizeSymbolConfig } from '@zjarlin/canvas-kernel/plugin/config'
+import { ElButton, ElSwitch } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PanelInput from './PanelInput.vue'
 import type { Field } from './types.ts'
 
 // 组件参数面板：先给「作者声明过的字段」直接渲染输入框，再留一段 JSON 兜底。
@@ -114,17 +116,29 @@ function textOf(field: Field): string {
     return value === undefined || value === null ? '' : String(value)
 }
 
-function setField(field: Field, event: Event) {
+/** 标量字段写回：数字先拦非法值，布尔由开关直接给 true/false。 */
+function setField(field: Field, raw: string) {
     if (!props.editing) return
-    const input = event.target as HTMLInputElement
-    let value: unknown
-    if (field.type === 'boolean') value = input.checked
-    else if (field.type === 'number') {
+    let value: unknown = raw
+    if (field.type === 'number') {
         // 空输入/非法字符经 Number 会变 NaN，写进配置后校验不过；直接忽略这次输入。
-        if (input.value.trim() === '' || !Number.isFinite(Number(input.value))) return
-        value = Number(input.value)
-    } else value = input.value
+        if (raw.trim() === '' || !Number.isFinite(Number(raw))) return
+        value = Number(raw)
+    }
     apply({ ...componentProps(), [field.name]: value })
+}
+
+function setBooleanField(field: Field, value: string | number | boolean) {
+    if (!props.editing) return
+    apply({ ...componentProps(), [field.name]: value === true })
+}
+
+/**
+ * JSON 兜底编辑器：内容由 v-model 走本地草稿，失焦时才解析。
+ * 和事件绑定里的动作值一样，`el-input` 受控，必须保留草稿态，否则边输边被重置。
+ */
+function applyDraftValue(value: string) {
+    draft.value = value
 }
 </script>
 
@@ -137,20 +151,22 @@ function setField(field: Field, event: Event) {
                     {{ field.name }}
                     <em v-if="field.required" class="source-component-props__required">{{ t('required') }}</em>
                 </span>
-                <input v-if="field.type === 'boolean'" type="checkbox" :aria-label="field.name"
-                    :checked="Boolean(valueOf(field))" :disabled="!editing" @change="setField(field, $event)" />
-                <input v-else :type="field.type === 'number' ? 'number' : 'text'" :aria-label="field.name"
-                    :value="textOf(field)" :disabled="!editing" @change="setField(field, $event)" />
+                <ElSwitch v-if="field.type === 'boolean'" size="small" :aria-label="field.name"
+                    :model-value="Boolean(valueOf(field))" :disabled="!editing"
+                    @update:model-value="(value: string | number | boolean) => setBooleanField(field, value)" />
+                <PanelInput v-else :type="field.type === 'number' ? 'number' : 'text'" :aria-label="field.name"
+                    :model-value="textOf(field)" :disabled="!editing"
+                    @change="(value: string) => setField(field, value)" />
             </label>
             <p class="source-component-props__hint">{{ t('fieldsHint') }}</p>
         </template>
         <label class="source-component-props__json">
-            {{ t('title') }}<textarea v-model="draft" :aria-label="t('title')" :readonly="!editing" rows="7"
-                spellcheck="false" />
+            {{ t('title') }}<PanelInput type="textarea" :rows="7" :model-value="draft" :aria-label="t('title')"
+                :readonly="!editing" @change="applyDraftValue" />
         </label>
         <p class="source-component-props__hint">{{ fields.length ? t('fallback') : t('hint') }}</p>
         <p v-if="error" class="source-component-props__error" role="alert">{{ error }}</p>
-        <button type="button" :disabled="!editing" @click="applyDraft">{{ t('apply') }}</button>
+        <ElButton type="primary" :disabled="!editing" @click="applyDraft">{{ t('apply') }}</ElButton>
     </section>
 </template>
 

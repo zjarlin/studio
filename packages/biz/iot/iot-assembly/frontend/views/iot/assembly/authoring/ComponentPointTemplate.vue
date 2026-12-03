@@ -69,16 +69,25 @@ import type { ComponentProperty, DriverDescriptor, ModelDocument } from '../shar
 import type { ComponentPointRow, ComponentPointSchema } from '../assetTypes'
 const props = defineProps<{
   document?: ModelDocument
+  /**
+   * 额外的属性声明（键 → schema），与 `document` 里的属性合并后一起出表。
+   *
+   * 本体协议的模板点位要能点「私有能力」里定义的属性：它们与本体模型的字段同处一个
+   * 无前缀命名空间，在这里分开就是两张表各自少一半，用户得自己在脑子里做并集。
+   * 组件向导不传这一格 —— 组件的能力只来自它自己的物模型。
+   */
+  extraProperties?: Record<string, ComponentPointSchema>
   driver?: DriverDescriptor
 }>()
 const model = defineModel<ComponentProperty[]>({ required: true })
 const { t } = useI18n()
 const rows = computed<ComponentPointRow[]>(() => {
-  if (!props.document) return []
-  const document = JSON.parse(props.document.document) as {
-    properties?: Record<string, ComponentPointSchema>
-  }
-  return Object.entries(document.properties || {}).map(([key, schema]) => ({
+  const fromDocument = props.document
+    ? (JSON.parse(props.document.document) as { properties?: Record<string, ComponentPointSchema> }).properties ?? {}
+    : {}
+  // 私有段在同键时覆盖模型段：与 `composeCoreSections()` 的合并顺序一致。
+  const merged = { ...fromDocument, ...(props.extraProperties ?? {}) }
+  return Object.entries(merged).map(([key, schema]) => ({
     key,
     ...schema,
     title: schema.title || key

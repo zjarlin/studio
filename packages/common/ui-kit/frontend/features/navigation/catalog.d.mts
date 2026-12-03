@@ -12,7 +12,6 @@ export interface MenuRecord {
   componentName?: string
   runtimeResource?: string
   keepAlive?: boolean
-  alwaysShow?: boolean
   createTime?: string
   children?: MenuRecord[]
 }

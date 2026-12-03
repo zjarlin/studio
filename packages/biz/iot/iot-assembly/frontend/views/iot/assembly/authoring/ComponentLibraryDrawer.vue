@@ -39,9 +39,8 @@
         <el-table-column :label="t('iotSetup.modelVersion')" min-width="180">
           <template #default="{ row }">{{ modelTitle(row.modelId) }}</template>
         </el-table-column>
-        <el-table-column :label="t('iotSetup.mapping')" width="90" align="right">
-          <template #default="{ row }">{{ row.protocol?.properties.length ?? 0 }}</template>
-        </el-table-column>
+        <!-- 「模板点位」列删掉了：它的值恒等于物模型属性数，和组件勾选表
+             （`ComponentCatalogTable`）里那一列重复；在抽屉里维护组件时也不靠这个数决策。 -->
         <el-table-column :label="t('iotAssembly.operation')" width="140">
           <template #default="{ row }">
             <el-button link type="primary" @click="edit(row)">{{ t('iotSetup.edit') }}</el-button>

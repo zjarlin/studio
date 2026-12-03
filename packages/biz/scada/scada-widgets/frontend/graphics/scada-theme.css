@@ -278,12 +278,32 @@
  * `.object-properties` 浮层下，也可能被单独预览 / 夹具直接挂载；只写在 workbench 的
  * scoped 样式里，后一种情况会退回 Element Plus 默认浅色表面，深色面板上出现白底控件。
  *
- * 面板里的控件正在从原生 input/select 迁到 el-*（事件绑定、显示条件、交互输入都已迁完），
- * 而组态皮肤是全局 `--scada-*`，不是 Element Plus 的 `--el-*`。不映射的话，深色面板里会
- * 掉出一块 Element Plus 默认浅色控件与浅色下拉弹层。映射只做表面/文字/边框这一层，
- * 主色留给组件库默认值（与本文件的 `.page-panel` 同一判据）。 */
+ * 组态工作台里的控件已经从原生 input/select/button 整体迁到 el-*（属性面板、事件绑定、
+ * 显示条件、工具条、图元条、状态栏、指令弹窗都是），而组态皮肤是全局 `--scada-*`，
+ * 不是 Element Plus 的 `--el-*`。不映射的话，深色工作台里会掉出一块 Element Plus 默认
+ * 浅色控件与浅色下拉弹层（工具条上的图元卡片会变成白底）。
+ *
+ * 所以映射挂在工作台根节点 `.industrial-library` 上，而不是逐个控件覆盖：面板既可能挂在
+ * 它下面，也可能被单独预览，两条路径都写上。只做表面/文字/边框这一层，主色留给组件库
+ * 默认值（与本文件的 `.page-panel` 同一判据）。
+ *
+ * 弹层（el-dialog / el-select 的下拉）会 teleport 到 body，拿不到这里的变量，
+ * 由各自的类名（`.command-dialog` / `.scada-select-popper`）再映射一次。 */
+/* `.canvas-data-panel` 是画布内的运行态数据浮层：它不在工作台 DOM 里（挂在画布组件层），
+ * 同样拿不到 `.industrial-library` 的映射，于是 el-button / el-table 会退回组件库默认浅色。
+ * 按同一条判据补上这个根节点，而不是在 CanvasDataDialog 里逐个控件覆盖。 */
+.industrial-library,
 .selection-inspector,
-.object-properties {
+.object-properties,
+.canvas-data-panel,
+/* 验收夹具 / 组件文档 / 单独预览的页面根。
+ *
+ * 这些页面只挂一个 `DrawingBindingDialog` 或一块面板，没有 `.industrial-library`
+ * 这层根节点，缺映射时里面的 el-button 会掉回 Element Plus 默认浅色（白底 + 灰边）——
+ * 在深色验收截图里就是几颗突兀的白按钮，看上去像「夹具自己没用组件库」。
+ * 夹具给 `#app` 挂这个类即视为组态表面；不要给 `body` / `:root` 加，
+ * 那会把管理后台的其它页面一起改掉。 */
+.scada-preview-root {
   --el-bg-color: var(--scada-bg-panel);
   --el-bg-color-page: var(--scada-bg-panel);
   --el-bg-color-overlay: var(--scada-bg-raised);
@@ -308,4 +328,20 @@
   --el-disabled-bg-color: var(--scada-bg-inset);
   --el-disabled-text-color: var(--scada-text-faint);
   --el-disabled-border-color: var(--scada-border);
+
+  /* `plain` 变体的底色与描边走 `--el-color-<kind>-light-N`（浅色主题的淡色阶）。
+   * 不映射的话，深色工作台上会掉出几块亮底按钮 —— 「删除事件 / 删除动作」在深色面板里
+   * 是一块淡粉底，夹在一排深色控件中间格外像没接线。只映射这些变体实际用到的档位：
+   * -9/-8/-7 是底（含 hover 底），-5/-3 是描边与 hover 描边。
+   * 取值落在 `--scada-*` 上，白天皮肤自动换成对应的浅色阶，不用写两遍。 */
+  --el-color-danger-light-9: var(--scada-bg-danger);
+  --el-color-danger-light-8: var(--scada-bg-danger);
+  --el-color-danger-light-7: var(--scada-bg-danger);
+  --el-color-danger-light-5: var(--scada-danger-border);
+  --el-color-danger-light-3: var(--scada-danger-border);
+  --el-color-primary-light-9: var(--scada-bg-accent);
+  --el-color-primary-light-8: var(--scada-bg-accent);
+  --el-color-primary-light-7: var(--scada-bg-accent);
+  --el-color-primary-light-5: var(--scada-accent-border-strong);
+  --el-color-primary-light-3: var(--scada-accent);
 }

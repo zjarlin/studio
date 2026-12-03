@@ -3,6 +3,7 @@ import { useI18n } from '@scada-host/host/i18n'
 import { invokeProjectApi } from '@scada-host/project-assets/api-polling'
 import type { DrawingBinding } from '@scada-kernel/graphics/scene.mjs'
 import { API_SCRIPT_MAX } from '@scada-kernel/graphics/scene.mjs'
+import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { ApiFieldProbe } from '@zjarlin/online-openapi-ui'
 import { parseValuePath } from '@zjarlin/online-openapi-ui/api-value.mjs'
 import { parse } from '@zjarlin/scada-evaluator/script.mjs'
@@ -35,7 +36,13 @@ const staleLogicPath = computed(
 const pathInvalid = computed(() => Boolean(path.value) && parseValuePath(path.value) === null)
 /** 刚被拒的非法路径原文：不清空就等于「静默不改」，用户会以为写进去了。 */
 const pathRejected = ref('')
-const pathInput = ref<HTMLInputElement>()
+/**
+ * 路径输入框的草稿。el-input 是受控组件：只给 `model-value` 不回写会被逐帧重置；
+ * 而「非法路径」又必须能退回已保存值（不能把半截非法文本留在框里），所以这里持有
+ * 一份草稿，提交成功才让父组件回填，提交失败就把草稿拨回 `path`。
+ */
+const pathDraft = ref(path.value)
+watch(path, (value) => { pathDraft.value = value })
 // 至少一种取值方式：清空路径且没写脚本时给出提示，不让保存后变成「配了却不生效」。
 const incomplete = computed(() => Boolean(api.value) && !path.value.trim() && !script.value.trim())
 
@@ -77,10 +84,11 @@ function changePath(value: string) {
     if (text && !parseValuePath(text)) {
         // 不落库，也不能把非法值留在框里：恢复成已保存的路径并说明原因。
         pathRejected.value = text
-        if (pathInput.value) pathInput.value.value = path.value
+        pathDraft.value = path.value
         return
     }
     pathRejected.value = ''
+    pathDraft.value = text
     patch({ path: text })
 }
 
@@ -129,17 +137,17 @@ function changeScript(value: string) {
             </label>
             <p v-if="hasLogic" class="api-logic-note" data-testid="api-logic-note">
                 该接口配置了调用逻辑，取值路径读的是逻辑产出的变量表（如 <code>total</code>）。
-                <button v-if="staleLogicPath" type="button" :disabled="!editing" data-testid="api-logic-path-fix"
+                <ElButton v-if="staleLogicPath" size="small" :disabled="!editing" data-testid="api-logic-path-fix"
                     @click="changePath('value')">
                     改为 value
-                </button>
+                </ElButton>
             </p>
             <template v-if="mode === 'path'">
                 <label>
                     {{ t('scada.bindingApiPath') }}
-                    <input ref="pathInput" :value="path" :disabled="!editing" maxlength="200"
-                        placeholder="data.trend[0].value"
-                        @change="changePath(($event.target as HTMLInputElement).value)" />
+                    <ElInput v-model="pathDraft" :disabled="!editing" maxlength="200"
+                        placeholder="data.trend[0].value" :aria-label="t('scada.bindingApiPath')"
+                        @change="(value: string) => changePath(value)" />
                     <small v-if="pathInvalid">{{ t('scada.bindingApiPathInvalid') }}</small>
                     <!-- 拒收要显式说一句并保留原路径：静默恢复会让人以为改成功了。 -->
                     <small v-else-if="pathRejected" data-testid="api-path-rejected">
@@ -152,15 +160,17 @@ function changeScript(value: string) {
             </template>
             <label v-else>
                 {{ t('scada.bindingApiScript') }}
-                <textarea :value="script" :disabled="!editing" :maxlength="API_SCRIPT_MAX" rows="6" spellcheck="false"
+                <ElInput type="textarea" :model-value="script" :disabled="!editing" :maxlength="API_SCRIPT_MAX"
+                    :rows="6" spellcheck="false" :aria-label="t('scada.bindingApiScript')"
                     placeholder="total = 0&#10;for i = 0 to Count(data.rows) - 1&#10;  total = total + data.rows[i].value&#10;next&#10;value = total"
-                    @change="changeScript(($event.target as HTMLTextAreaElement).value)" />
+                    @change="(value: string) => changeScript(value)" />
                 <small>{{ t('scada.bindingApiScriptHint') }}</small>
             </label>
             <label>
                 {{ t('scada.bindingApiFreshness') }}
-                <input type="number" min="1000" max="3600000" :value="api.maxAgeMillis" :disabled="!editing"
-                    @change="patch({ maxAgeMillis: Number(($event.target as HTMLInputElement).value) })" />
+                <ElInput type="number" min="1000" max="3600000" :model-value="String(api.maxAgeMillis)"
+                    :disabled="!editing" :aria-label="t('scada.bindingApiFreshness')"
+                    @change="(value: string) => patch({ maxAgeMillis: Number(value) })" />
             </label>
             <p v-if="scriptError" role="alert">{{ t('scada.bindingApiScriptFailed') }}：{{ scriptError }}</p>
             <p v-else-if="incomplete" role="alert">{{ t('scada.bindingApiPathOrScript') }}</p>

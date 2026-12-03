@@ -21,10 +21,17 @@ export interface IotStatisticsSummaryRespVO {
   productCategoryDeviceCounts: Record<string, number>
 }
 
-/** 上下行消息按天聚合；键是时间戳（毫秒）。 */
+/**
+ * 上下行消息按天聚合。
+ *
+ * 形状是**数组**，每项一个单键对象（键 = 时间戳毫秒，值 = 条数）：
+ * 后端直接按 ECharts 的 `[{ts: count}, …]` 序列化，页面用 `.map` / `.find` 读。
+ * 早先声明成 `Record<number, number>` 是错的（那是个对象，没有 `.map` / `.find`），
+ * 页面代码一直在按数组用 —— 这也是该包长期没进任何 tsconfig program 才没被发现的一处。
+ */
 export interface IotStatisticsDeviceMessageSummaryRespVO {
-  upstreamCounts: Record<number, number>
-  downstreamCounts: Record<number, number>
+  upstreamCounts: Array<Record<number, number>>
+  downstreamCounts: Array<Record<number, number>>
 }
 
 export abstract class StatisticsService {

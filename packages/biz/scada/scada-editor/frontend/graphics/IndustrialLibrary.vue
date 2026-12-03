@@ -56,6 +56,7 @@ import {
     watch,
     type Component
 } from 'vue'
+import { ElButton, ElDialog } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import CanvasNavigation from './CanvasNavigation.vue'
 import DrawingCanvas from './DrawingCanvas.vue'
@@ -69,6 +70,7 @@ import SymbolToolbar from './SymbolToolbar.vue'
 import CompositionSaveDialog from './composition/CompositionSaveDialog.vue'
 import { compositionMessages } from './composition/messages.ts'
 import { graphicsMessages } from './messages.ts'
+import type { ScadaAssetChoice } from './types.ts'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents.ts'
 import { useDrawingWorkspace } from './useDrawingWorkspace.ts'
 
@@ -108,7 +110,13 @@ const props = withDefaults(
         /** 启动画面名称：状态栏可点击进入启动画面设置。 */
         startupViewName?: string
         /** 接口资产：事件 HTTP 动作可从 Postman 式配方里选择。 */
-        apiAssets?: { code: string; name: string }[]
+        apiAssets?: ScadaAssetChoice[]
+        /** 画面资产：切换画面动作的下拉候选（当前租户的 SCREEN）。 */
+        screens?: ScadaAssetChoice[]
+        /** 流程资产：运行流程动作的下拉候选（当前租户的 FLOW）。 */
+        flows?: ScadaAssetChoice[]
+        /** 脚本资产：运行脚本动作的下拉候选（当前租户的 SCRIPT）。 */
+        scripts?: ScadaAssetChoice[]
         /** 画面已保存的 3D 场景：打开 3D 预览时回填，避免每次重新生成。 */
         industrialScene?: IndustrialScene
         /** 画面已保存的「图元 → 设备族」覆盖项（只含与默认不同的项）。 */
@@ -125,7 +133,10 @@ const props = withDefaults(
         formValues: () => ({}),
         connected: true,
         startupViewName: '',
-        apiAssets: () => []
+        apiAssets: () => [],
+        screens: () => [],
+        flows: () => [],
+        scripts: () => []
     }
 )
 const emit = defineEmits<{
@@ -464,9 +475,15 @@ const cadLayout = computed(
     () => props.layout === 'cad' || (props.layout !== 'standard' && Boolean(props.initialCategory))
 )
 const paletteOpen = ref(true)
-// 工作台（managed）的画布铺满可视区：页面 1440×900 在宽屏/长屏里留出的上下或左右留白
-// 不再当作「页面外」浪费，而是放大页面、从左上对齐；需要整页检查时仍可点「适应画布」回到 contain。
-const canvasFitMode = computed<'cover' | 'contain'>(() => (props.managed ? 'cover' : 'contain'))
+// 自动适配只分两种情况：
+//   - 设计态（编辑）：铺满可视区（cover），页面四周的舞台留白不浪费，需要整页检查时仍可点「适应画布」；
+//   - 运行态（首屏驾驶舱、发布页、移动端首页）：**整页可见**（contain）。
+// 运行态沿用 cover 会把竖版画面（如 1080×1920 驾驶舱）按长边放大后裁掉大半，
+// 屏幕上只剩标题条和第一行卡片 —— 「首页显示不全」的实际症状就是这样。
+// 运行态的画布是给别人看的业务画面，不能要求他去点「适应画布」才看得见底部。
+const canvasFitMode = computed<'cover' | 'contain'>(() =>
+    props.managed && editing.value ? 'cover' : 'contain'
+)
 // 选择、删除与模式切换共同决定浮动表单生命周期，不占用画布网格列。
 const propertiesOpen = ref(false)
 const propertiesVisible = computed(
@@ -485,7 +502,9 @@ function openNode(id: string) {
     propertiesOpen.value = true
 }
 const inputFile = ref<HTMLInputElement>()
-const commandDialog = ref<HTMLDialogElement>()
+// 指令框用 el-dialog（v-model 控制显隐）：原生 `<dialog>.showModal()` 与组件库的
+// 遮罩、焦点陷阱、Esc 关闭各有一套，混着重叠会出两层遮罩。
+const commandOpen = ref(false)
 const commandText = ref('')
 // 设计器可能先挂载再拿到分类，跟着属性变化重置，保证调色板落在目标分类上。
 watch(
@@ -608,34 +627,26 @@ function setListProperty(property: PropertyContribution, value: unknown[]) {
     }
 }
 
-function setProperty(property: PropertyContribution, event: Event) {
+/**
+ * 属性写回。值由面板控件按类型给全（数字是 number、开关是 boolean、JSON 是原文），
+ * 这里只做「原文 → 配置值」的最后一步校验，不再从 DOM 事件里反推控件类型。
+ */
+function setProperty(property: PropertyContribution, raw: unknown) {
     if (!selected.value || !editing.value) return
-    const input = event.target as HTMLInputElement | HTMLTextAreaElement
-    // 数字属性的空串/非法字符经 Number 会变 NaN，写进配置后校验通不过，直接忽略这次输入。
-    if (
-        property.kind === 'number' &&
-        (input.value.trim() === '' || !Number.isFinite(Number(input.value)))
-    ) {
-        return
-    }
-    let value: unknown
+    let value: unknown = raw
     if (property.kind === 'json') {
         // JSON 属性在面板里是文本：解析失败原样留在框里，只把错误报到面板，不写坏配置。
         try {
-            value = JSON.parse(input.value)
+            value = JSON.parse(String(raw ?? ''))
         } catch {
             error.value = property.label + '：' + t('errors.invalidJson')
             return
         }
-    } else {
-        value =
-            property.kind === 'boolean'
-                ? (input as HTMLInputElement).checked
-                : property.kind === 'number'
-                    ? Number(input.value)
-                    : property.kind === 'select'
-                        ? property.options?.find((option) => String(option.value) === input.value)?.value
-                        : input.value
+    } else if (property.kind === 'number') {
+        // 空串/非法字符经 Number 会变 NaN，写进配置后校验通不过，直接忽略这次输入。
+        const text = String(raw ?? '').trim()
+        if (text === '' || !Number.isFinite(Number(text))) return
+        value = Number(text)
     }
     try {
         const patch = property.apply?.(value, selected.value) ?? {
@@ -824,13 +835,13 @@ function showCommands() {
             2
         )
     }
-    commandDialog.value?.showModal()
+    commandOpen.value = true
 }
 
 function applyCommands() {
     try {
         if (run(JSON.parse(commandText.value))) {
-            commandDialog.value?.close()
+            commandOpen.value = false
         }
     } catch {
         error.value = t('errors.invalidJson')
@@ -895,16 +906,14 @@ function openFile(event: Event) {
                 <h1>{{ t('title') }}</h1>
             </div>
             <div v-if="!managed" class="heading-actions">
-                <button type="button" @click="inputFile?.click()">
-                    {{ t('open') }}
-                </button>
-                <button type="button" @click="exportSvg">{{ t('exportSvg') }}</button>
-                <button type="button" @click="save">{{ t('save') }}</button>
+                <ElButton size="small" @click="inputFile?.click()">{{ t('open') }}</ElButton>
+                <ElButton size="small" @click="exportSvg">{{ t('exportSvg') }}</ElButton>
+                <ElButton size="small" @click="save">{{ t('save') }}</ElButton>
             </div>
         </header>
         <div v-if="error" class="drawing-error" role="alert">
-            <span>{{ t('errorTitle') }} · {{ error }}</span><button type="button" :aria-label="t('close')"
-                @click="error = ''">×</button>
+            <span>{{ t('errorTitle') }} · {{ error }}</span>
+            <ElButton text size="small" :aria-label="t('close')" :title="t('close')" @click="error = ''">×</ElButton>
         </div>
         <div v-if="dataflow.error.value" class="drawing-error" role="alert">{{ te(dataflow.error.value) ?
             t(dataflow.error.value) : dataflow.error.value }}</div>
@@ -933,10 +942,13 @@ function openFile(event: Event) {
             </aside>
             <main class="drawing-main">
                 <div v-if="editing" class="composition-actions">
-                    <button type="button" :disabled="!selectedId" @click="compositionDialog?.open(false)">{{
-                        t('composition.selection') }}</button>
-                    <button type="button" :disabled="!scene.nodes.length && !scene.shapes?.length"
-                        @click="compositionDialog?.open(true)">{{ t('composition.all') }}</button>
+                    <ElButton size="small" :disabled="!selectedId" @click="compositionDialog?.open(false)">
+                        {{ t('composition.selection') }}
+                    </ElButton>
+                    <ElButton size="small" :disabled="!scene.nodes.length && !scene.shapes?.length"
+                        @click="compositionDialog?.open(true)">
+                        {{ t('composition.all') }}
+                    </ElButton>
                 </div>
                 <CompositionSaveDialog ref="compositionDialog" :scene="scene" :catalog="catalog"
                     :selected-id="selectedId" @saved="compositionSaved" />
@@ -952,9 +964,10 @@ function openFile(event: Event) {
                 <div v-if="(!managed || editing) && canvasHint && !hintDismissed" class="canvas-hintbar" role="status">
                     <span class="hint-dot" aria-hidden="true" />
                     <span class="hint-text">{{ canvasHint }}</span>
-                    <button type="button" class="hint-close" :aria-label="t('close')" @click="hintDismissed = true">
+                    <ElButton class="hint-close" text size="small" :aria-label="t('close')" :title="t('close')"
+                        @click="hintDismissed = true">
                         ×
-                    </button>
+                    </ElButton>
                 </div>
                 <div class="canvas-stage" @dragover.prevent @drop.prevent="drop">
                     <DrawingCanvas ref="canvas" :scene="displayScene" :document-key="documentKey"
@@ -975,7 +988,8 @@ function openFile(event: Event) {
                         @close="propertiesOpen = false">
                         <SelectionInspector :key="(selectedShape?.id ?? selected?.id ?? '') + ':inspector'"
                             :node="selected" :shape="selectedShape" :definition="definition" :properties="properties"
-                            :editing="editing" :api-assets="apiAssets" :inspector-components="contributions.inspector"
+                            :editing="editing" :api-assets="apiAssets" :screens="screens" :flows="flows"
+                            :scripts="scripts" :inspector-components="contributions.inspector"
                             :symbol-label="symbolLabel" :initial-tab="inspectorTab" @select-tab="inspectorTab = $event"
                             @update="update" @update-shape="updateShape" @decoration="applyDecoration"
                             @set-list-property="setListProperty" @set-property="setProperty" @fill-canvas="fillCanvas"
@@ -998,21 +1012,17 @@ function openFile(event: Event) {
         </div>
         <RuntimeReadings v-if="managed && !editing && runtimePoints.length" :points="runtimePoints" :readings="readings"
             :highlight-node="highlightNode" />
-        <dialog ref="commandDialog" class="command-dialog" :aria-label="t('commands')">
-            <div class="dialog-heading">
-                <h2>{{ t('commands') }}</h2>
-                <button type="button" :aria-label="t('close')" @click="commandDialog?.close()">×</button>
-            </div>
+        <ElDialog v-model="commandOpen" class="command-dialog" :title="t('commands')"
+            :aria-label="t('commands')" width="min(640px, 90vw)" append-to-body>
             <p>{{ t('commandsHint') }}</p>
-            <textarea v-model="commandText" :aria-label="t('commands')" spellcheck="false" />
+            <ElInput v-model="commandText" type="textarea" :rows="14" resize="vertical" spellcheck="false"
+                :aria-label="t('commands')" :class="{ 'is-invalid': Boolean(error) }" />
             <p v-if="error" class="command-error" role="alert">{{ error }}</p>
-            <div class="dialog-actions">
-                <button type="button" @click="commandDialog?.close()">{{ t('cancel') }}</button><button type="button"
-                    class="primary" @click="applyCommands">
-                    {{ t('apply') }}
-                </button>
-            </div>
-        </dialog>
+            <template #footer>
+                <ElButton @click="commandOpen = false">{{ t('cancel') }}</ElButton>
+                <ElButton type="primary" @click="applyCommands">{{ t('apply') }}</ElButton>
+            </template>
+        </ElDialog>
     </section>
 </template>
 

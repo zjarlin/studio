@@ -65,7 +65,8 @@
   `v-meta:id="'assets'"`。**这个 id 是历史固定值**：后端 `system_menu` 已存该行
   （身份 `@zjarlin/iot-device-ui:assets`），换成「按组件路径推导」会让菜单多出一条新行、旧行失联。
 - 路径**写在页面锚点上**：`path: '/iot/device'`。不是 `/iot/assets` 是既有约定，
-  改路径等于改所有收藏与外部链接。目录 URL 也由本页钉住（`parent: '/iot'`）——
+  改路径等于改所有收藏与外部链接（`/iot/device` 与文件夹名不同，所以这一项必须显式写）。
+  目录 URL 不写：同组页面都在 `iot/` 下，文件夹名就是 `/iot`——
   「物联网」有 5 个包供页面，没人钉就退回拼音、旧目录行停用、目录授权一并失效。
   字段清单见 `studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts`。
 - 路由名来自同文件的 `defineOptions({ name: 'IotAssets' })`。`DeviceWorkspace.vue` 里也写了
@@ -79,7 +80,6 @@
 ```
 pages.ts                              页面入口（glob 收集，见上）
 frontend/cordis-plugin.ts             市场条目 iot/device-workspace（apply 里绑定服务，装=绑/卸=解绑）
-preview.config.ts / PreviewWrapper.vue / link-host-modules.mjs   单组件预览（见后文）
 shared/index.ts                       产品/设备/分类模型、服务接口与采集契约（传输契约取 ui-kit）
 backend/                              HTTP/gRPC/PLC 实现与 `di.ts` 导出点（不再 `@Single` 绑定）
 standalone/                           无后端消费入口：createIotDeviceWorkspace / 本地服务 / 存储适配器
@@ -159,11 +159,11 @@ frontend/views/iot/assets/                 产品与设备切片
   9 页面锚点与目录登记）。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，不要照着翻。
 - 第 9 条判两件事，本包都满足（最近一次实测 `EXIT=0`）：
-  **A 字段必须在注册表里** —— `index.vue` 的 `v-meta` 用了 `parentName` / `parent` / `name` /
+  **A 字段必须在注册表里** —— `index.vue` 的 `v-meta` 用了 `parentName` / `name` /
   `path` / `v-meta:id`，全部登记过；拼错的键（`mobilScreen`）会在这里红。
-  **B 共享目录必须有人钉 URL** —— `物联网` 由 `iot-device`、`iot-alert`、`iot-driver`、
-  `iot-overview`、`iot-rule` 五个包供页面，由本包的 `iot/assets/index.vue` 里
-  `parent: '/iot'` 钉住。**这个 `parent` 不要删**：删了门禁会报「目录『物联网』没人钉 URL」。
+  **B 共享目录能推出唯一 URL** —— `物联网` 由 `iot-device`、`iot-alert`、`iot-driver`、
+  `iot-overview`、`iot-rule` 五个包供页面，页面全在 `iot/` 这一层，所以 `/iot` 由结构决定，
+  不需要 `parent`。只有页面分散到不同顶层文件夹时才需要有人钉。
 
 ## 接口
 
@@ -283,44 +283,41 @@ app.use(
 验收：`ui/scripts/verify-iot-device-standalone.mjs`（6 项断言：一行入口渲染完整功能、
 零后端请求、读路径真的走服务、搜索真的过滤、写路径落进同一份存储、控制台干净）。
 
-## 本地单组件预览（Preview.js）
+## 单组件预览（已移除，2026-12-02）
 
-本包只声明 `peerDependencies`、不装 `node_modules`，而 Preview.js 判定「工程根」用的是
-**离 .vue 最近的 package.json**（就是本包），并在**读取 `preview.config.ts` 之前**用
-`require.resolve('vue', { paths: [根] })` 判断是否 Vue 3。所以缺了宿主依赖时它只会说
-`No compatible workspace detected`，改配置也救不回来。三件东西一起提供才能预览：
+本包曾有三件预览脚手架：`preview.config.ts`、`PreviewWrapper.vue`、`link-host-modules.mjs`。
+现在**全部删除**，不要再加回来。
 
-| 文件 | 作用 |
-|---|---|
-| `link-host-modules.mjs` | 把 `ui/node_modules` 逐条软链进本包 `node_modules`（不安装、不写 lockfile） |
-| `preview.config.ts` | 补齐宿主的 alias / AutoImport / UnoCSS / dedupe / `fs.allow` |
-| `PreviewWrapper.vue` | 补 `main.ts` 里只做一次的事：Element Plus、i18n、全局组件、路由、`@ui-kit` 宿主端口（含空字典/空分页请求） |
+为什么不修而删：
 
-使用步骤：
+1. **它们从来没跑起来过。** 2026-11-25 那次搬迁把包从 `packages/biz/iot-device/` 挪到
+   `packages/biz/iot/iot-device/`（深了一层），`preview.config.ts` 里的 `fileURLToPath` 相对深度
+   没跟着改：`@/` 与 `fs.allow` 指向 `studio/ui/src`、`@ui-kit` 指向 `studio/packages/biz/common/ui-kit`、
+   `@zjarlin/system-dict-ui` / `system-permission` / `i18n` 全部指向不存在的目录。
+   `link-host-modules.mjs` 硬编码 `../../../../ui/node_modules`（实际解析成 `studio/ui/node_modules`），
+   在仓库根跑直接 `没链到 vue，Preview.js 仍然认不出本工程` 退出 1。
+   仓库 2026-11 又切成 hoisted 布局（依赖在仓库根 `node_modules`），它抄的软链策略也一起过期了。
 
-```bash
-# 1) 首次或 ui/node_modules 有增减后跑一次（幂等）
-node studio/packages/biz/iot-device/link-host-modules.mjs
-# 2) VS Code 里打开目标 .vue，点 __PREVIEW__ CodeLens，或右键「Preview.js: Preview」
-```
+2. **零 typecheck 覆盖。** 本包 `tsconfig.json` 只 include `backend/**` 与 `shared/index.ts`；
+   `studio/tsconfig.json` 把本包列进 `exclude`；`ui/tsconfig.json` 的 `include` 也不收。
+   于是这两份配置腐化了好几个提交，**没有任何一道门禁会红**。
 
-注意事项：
+3. **位置反了。** 装配知识归宿主：本仓只有一处落点 —— `ui/scripts/component-shots/`
+   （`Harness.vue` + `mount.ts` + `fixtures/host.ts`，真字典 / 真权限 / 真图标 / 真上传，
+   在 Chromium 里真挂载并出图；`?case=<id>` 选中用例）。
+   在业务包根再手抄一遍 Element Plus、`$hasPermi`、`SYSTEM_SERVICES` 空传输，等于让包反向依赖
+   `ui/` 的目录形状与依赖布局 —— 与 `studio/AGENTS.md`「内核插件跟着能力包走、宿主 `ui/src/` 不留插件清单」同一判据的反面。
 
-- `preview.config.ts` 的 alias 与宿主同顺序带了 `@iot-assembly`（排在 `@iot-device` 之前），
-  因为预览同时充当 out-of-tree 的 `iot-assembly` 组件的宿主，它自己的切片内部 import 走这个别名。
-  但预览**不执行** `installAssemblyPanels()`，所以「组件库」按钮与七个装配页签都不出现
-  —— 那与「市场里没装装配包」是同一种状态，不是坏了。要连页签一起预览，去 `biz/iot-assembly` 开预览。
-- 软链形态的 `node_modules` 靠 `studio/.gitignore` 的 `**/node_modules`（**不带尾斜杠**）忽略；
-  写成 `**/node_modules/` 匹配不到软链，`git status` 会冒出一条 `?? packages/biz/iot-device/node_modules`。
-- **不要**把整个 `ui/node_modules` 软链过来：`ui/node_modules/@zjarlin/iot-device-ui` 指回本包，
-  会形成软链环，Preview.js 的文件观察器报 `ELOOP: too many symbolic links`。
-  脚本对每个条目先 `realpathSync` 解一层，解不开的（宿主里本身是坏自指软链）跳过并告警。
-- 预览没有后端：`PreviewWrapper.vue` 注入的请求实现统一返回空分页，页面显示「暂无数据」属正常。
-- Preview.js 面板自身的 monaco 编辑器会报 `Failed to parse URL from /monaco-editor/min/...`，
-  那是扩展 Pro 客户端（外层 shell 页）的噪声，与被预览页面无关。
-- 页面已不写 `v-hasPermi`（本仓 2026-11-16 全部改成 `v-if="$hasPermi([...])"`），预览 wrapper 里给
-  `$hasPermi` / `$hasRole` 和 `hasPermi` / `hasRole` 指令都是空实现（恒定放行），所以权限相关页面在预览里
-  显示的是「全放行」效果。指令那两条只剩给外部复制进来的页面兜底。
+4. **会进制品。** 本包没有 `files` 白名单，`npm pack` 会把这三件（约 9kB）一起带给跨仓消费方。
+
+需要单组件预览时：
+
+- 想看真实宿主形态 / 截图 → 往 `ui/scripts/component-shots/cases/` 加一条用例（`cases/catalog.mjs`
+  登记元数据、`cases/index.ts` 写挂载），夹具已经备好；`node scripts/component-shots/shoot.mjs <id>` 只出这一张。
+- 端口缺什么就在 `fixtures/host.ts` 里装对应的夹具，**不要**在用例的挂载函数里现写绑定。
+- **不要**把 `preview.config.ts` / `PreviewWrapper.vue` 放回 `packages/**` 包根：`frontend-architecture-check`
+  的规则 A/B 现在没有按文件名的豁免，放回去会直接判红（见 `scripts/frontend-architecture-check/rules.mjs`
+  顶部那段说明与 R5.1 / R5.3 两条回归用例）。
 
 ## 验证
 

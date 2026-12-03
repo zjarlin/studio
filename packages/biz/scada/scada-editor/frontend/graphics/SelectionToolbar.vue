@@ -7,6 +7,7 @@ import {
     toggleDecorationSection
 } from '@scada-kernel/graphics/selection-edit.mjs'
 import type { SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
+import { ElButton } from 'element-plus'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages.ts'
@@ -75,48 +76,48 @@ function pickFill(fill: string) {
     <div class="selection-bar" role="toolbar" :aria-label="t('selectionBar.title')">
         <span class="selection-name" :title="selection.label">{{ selection.label }}</span>
         <span class="selection-divider" aria-hidden="true" />
-        <button type="button" class="selection-button" :aria-pressed="hidden" :disabled="!editing"
+        <ElButton class="selection-button" text size="small" :aria-pressed="hidden" :disabled="!editing"
             :title="hidden ? t('selectionBar.show') : t('selectionBar.hide')"
             :aria-label="hidden ? t('selectionBar.show') : t('selectionBar.hide')" @click="toggleHidden">
             {{ hidden ? '◌' : '◉' }}
-        </button>
-        <button type="button" class="selection-button" :disabled="!editing" :title="t('selectionBar.rotateLeft')"
+        </ElButton>
+        <ElButton class="selection-button" text size="small" :disabled="!editing" :title="t('selectionBar.rotateLeft')"
             :aria-label="t('selectionBar.rotateLeft')" @click="rotate(-90)">
             ↺
-        </button>
-        <button type="button" class="selection-button" :disabled="!editing" :title="t('selectionBar.rotateRight')"
+        </ElButton>
+        <ElButton class="selection-button" text size="small" :disabled="!editing" :title="t('selectionBar.rotateRight')"
             :aria-label="t('selectionBar.rotateRight')" @click="rotate(90)">
             ↻
-        </button>
-        <button type="button" class="selection-button" :disabled="!editing" :title="t('selectionBar.shrink')"
+        </ElButton>
+        <ElButton class="selection-button" text size="small" :disabled="!editing" :title="t('selectionBar.shrink')"
             :aria-label="t('selectionBar.shrink')" @click="scale(0.8)">
             −
-        </button>
-        <button type="button" class="selection-button" :disabled="!editing" :title="t('selectionBar.enlarge')"
+        </ElButton>
+        <ElButton class="selection-button" text size="small" :disabled="!editing" :title="t('selectionBar.enlarge')"
             :aria-label="t('selectionBar.enlarge')" @click="scale(1.25)">
             +
-        </button>
+        </ElButton>
         <span class="selection-divider" aria-hidden="true" />
-        <button v-for="section in sections" :key="section" type="button" class="selection-button"
-            :class="{ active: decorationSectionOn(selection.decoration, section) }"
+        <ElButton v-for="section in sections" :key="section" class="selection-button" text size="small"
+            :class="{ 'is-active': decorationSectionOn(selection.decoration, section) }"
             :aria-pressed="decorationSectionOn(selection.decoration, section)" :disabled="!editing"
             :title="t('selectionBar.' + section)" :aria-label="t('selectionBar.' + section)"
             @click="toggleSection(section)">
             {{ t('selectionBar.' + section) }}
-        </button>
+        </ElButton>
         <span class="selection-divider" aria-hidden="true" />
         <!-- 图元换状态、基本形状换填充：同一位置两种语义，但状态色块与属性面板共用同一个组件。 -->
         <StateSwatches v-if="paletteMode === 'state'" :state="selection.state" :disabled="!editing" @pick="pickState" />
         <span v-else class="selection-swatches" role="group" :aria-label="t('selectionBar.color')">
-            <button v-for="fill in fillSwatches" :key="fill" type="button" class="selection-swatch"
-                :class="{ active: activeFill === fill }" :aria-pressed="activeFill === fill" :disabled="!editing"
-                :style="{ background: fill }" :title="fill" :aria-label="fill" @click="pickFill(fill)" />
+            <ElButton v-for="fill in fillSwatches" :key="fill" class="selection-swatch"
+                :class="{ 'is-active': activeFill === fill }" :aria-pressed="activeFill === fill" :disabled="!editing"
+                :style="{ '--swatch-color': fill }" :title="fill" :aria-label="fill" @click="pickFill(fill)" />
         </span>
         <span class="selection-divider" aria-hidden="true" />
-        <button type="button" class="selection-button is-strong" :title="t('selectionBar.properties')"
+        <ElButton class="selection-button is-strong" text size="small" :title="t('selectionBar.properties')"
             @click="emit('openProperties', 'basic')">
             {{ t('selectionBar.properties') }}
-        </button>
+        </ElButton>
     </div>
 </template>
 

@@ -140,6 +140,17 @@
 - 不做菜单拼接：`OPEN_SCREEN` 只按**已注册路由**跳转，不拼 `/scada/published/<code>`；未授权/未发布/歧义/无菜单
   都保留当前运行器并给页内提示。
 - 不做全屏/水印等宿主外观：由装配壳提供。
+- 绑定向导与运行弹窗里的控件一律来自 Element Plus（`ElDialog` / `ElSelect` / `ElInput` /
+  `ElButton`）：原生 `select` 的弹层由浏览器绘制，深色画面下会掉出一块白底。五条约束：
+  - 不写「类 + 类型」选择器（`.drawing-binding-dialog input` 会盖掉 `.el-input__inner`，
+    需要写原生控件皮肤时用 `:not([class*='el-'])` 排除组件库节点）；
+  - `el-input` 是受控组件，要保留「失焦提交」必须持草稿（见 `DrawingPointBinding` 的
+    `fieldDraft`、`ResourceBindingEditor` 的 `code`/`mode` 草稿），只传 `model-value` 会逐帧被重置；
+  - `el-select` 的空串表示未选（不是 `undefined`），候选项里补 `value=""` 的占位项。
+  - 弹层 teleport 到 body，各自的 `--el-*` 映射写在 `scada-theme.css`（`.drawing-binding-dialog`），
+    新增浮层时把根类名加进那份选择器列表。
+  - `plain` 变体（删除类按钮）的底与描边是 `--el-color-<kind>-light-N` 这些**浅色阶**，
+    光映射 `--el-bg-color` / `--el-border-color` 不够：深色面板里会掉出白底粉边的按钮。
 - 移动端组件由消费宿主统一注册；本页面使用宿主全局安装的 Vant `van-nav-bar`，功能包不直接依赖或安装 Vant。
 
 ## 验收

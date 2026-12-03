@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CardMatrix from '@ui-kit/components/high-level/card-matrix/CardMatrix.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'
 import { useApiLibrary } from '../composables/use-api-library.ts'
 import type { ApiAsset, ApiLibraryPorts } from '../types.ts'
@@ -70,7 +71,13 @@ const {
     filtered,
     openCreate,
     openEdit,
-    save
+    save,
+    folders,
+    selectedFolderId,
+    folderName,
+    selectFolder,
+    createFolder,
+    moveToFolder
 } = useApiLibrary({
     contextId: () => props.contextId,
     assets: () => props.assets,
@@ -82,6 +89,8 @@ const {
 })
 /** 面板根节点：快捷键要靠它判断自己现在是不是可见页签（见 `shortcutBlocked`）。 */
 const libraryRoot = ref<HTMLElement | null>(null)
+/** 新建文件夹对话框里的待输入名称。 */
+const newFolderName = ref('')
 
 /* --------------------------- Cmd/Ctrl+O 导入 curl ---------------------------
  * 在线 Postman 的肌肉记忆是「Cmd+O 打开一条请求」，这里落到「粘贴 curl 建接口」：
@@ -105,6 +114,21 @@ function onShortcut(event: KeyboardEvent) {
     openCurl()
 }
 
+async function handleNewFolder() {
+    if (props.disabled || saving.value) return
+    try {
+      const { value: name } = await ElMessageBox.prompt('请输入文件夹名称', '新建文件夹', {
+        confirmButtonText: '创建',
+        cancelButtonText: '取消',
+        inputErrorMessage: '文件夹名称不能为空'
+      })
+      if (!name || !name.trim()) return
+      createFolder(name.trim())
+    } catch {
+      // 用户点取消或按 Esc
+    }
+  }
+
 onMounted(() => window.addEventListener('keydown', onShortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 
@@ -124,7 +148,11 @@ watch(keyword, () => {
     page.value = 1
 })
 
-const matrix = ref<InstanceType<typeof CardMatrix> | null>(null)
+// `InstanceType<typeof CardMatrix>` 在这里不成立：`CardMatrix` 是 `generic="T"` 的组件，
+// 它的类型是一个**泛型函数**而不是构造签名，`InstanceType` 的约束
+// （`abstract new (...args: any) => any`）对不上，报 TS2344。
+// 这里只需要根 DOM（下面按 `[data-asset-code]` 查卡片），所以按最小结构声明。
+const matrix = ref<{ $el?: unknown } | null>(null)
 // 分栏选中的条目可能在别的页：先翻到它所在的页，再滚到可见处。
 // 只跟选中项与资产数量：跟着当前页 items 走会让用户一翻页就被弹回来。
 watch([() => props.selectedCode, () => filtered.value.length], async ([code]) => {
@@ -145,7 +173,28 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
         <header class="api-library__header">
             <h2>接口库</h2>
             <div class="api-library__actions">
-                <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
+                <ElSelect
+                v-model:value="selectedFolderId"
+                placeholder="全部接口"
+                size="small"
+                @change="selectFolder"
+                class="api-library__folder-select"
+              >
+                <ElOption label="全部接口" :value="null" />
+                <ElOption label="未分类" value="" />
+                <ElOption
+                  v-for="folder in folders"
+                  :key="folder.id"
+                  :label="folder.name"
+                  :value="folder.id"
+                />
+              </ElSelect>
+              <ElButton
+                :disabled="props.disabled || saving"
+                @click="handleNewFolder"
+                size="small"
+              >新建文件夹</ElButton>
+              <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
                 <ElButton v-if="syncAvailable" type="primary" plain
                     :loading="syncBusy"
                     :disabled="disabled || saving || syncBusy"
@@ -158,13 +207,19 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
             </div>
         </header>
         <div class="api-library__summary">
-            <span>共 {{ apis.length }} 个接口资产</span>
+            <span v-if="selectedFolderId === null">共 {{ apis.length }} 个接口资产</span>
+            <span v-else-if="selectedFolderId === ''">未分类：{{ filtered.length }} 个接口</span>
+            <span v-else>{{ folderName(selectedFolderId) }}：{{ filtered.length }} 个接口</span>
             <span v-if="filtered.length !== apis.length">当前筛选命中 {{ filtered.length }} 个</span>
             <span v-if="syncSummary" class="api-library__sync" role="status">{{ syncSummary }}</span>
         </div>
-        <CardMatrix v-if="view.items.length" ref="matrix">
-            <ApiAssetCard v-for="asset in view.items" :key="asset.id" :asset="asset" :disabled="disabled || saving"
-                :selected="asset.code === selectedCode" @edit="openEdit" @remove="remove" />
+        <!-- `CardMatrix` 只接受 `items` + 默认作用域槽（它自己没有 v-for）。 -->
+        <CardMatrix v-if="view.items.length" ref="matrix" :items="view.items" :key-of="(asset) => asset.id"
+            v-slot="{ item: asset }">
+            <ApiAssetCard :asset="asset" :disabled="disabled || saving" :selected="asset.code === selectedCode"
+                :folders="folders"
+                @edit="openEdit" @remove="remove"
+                @move="(folderId) => moveToFolder(asset, folderId)" />
         </CardMatrix>
         <ElEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
         <div v-if="view.pageCount > 1" class="api-library__pager">
@@ -178,8 +233,8 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
         <CurlImportDialog v-model="curlVisible" :refine="ports.refineCurl" @fill="fillFromCurl" />
         <ApiEditDialog v-model="dialogVisible" :form="form" :methods="METHODS" :saving="saving" :testing="testing"
             :test-result="testResult" :test-error="testError" :existing="existing" :logic-editor="logicEditor"
-            :logic-running="logicRunning" :logic-result="logicResult" :logic-error="logicError" @save="save()"
-            @test="save(true)" @test-logic="runLogicTest()" />
+            :logic-running="logicRunning" :logic-result="logicResult" :logic-error="logicError" :folders="folders"
+            @save="save()" @test="save(true)" @test-logic="runLogicTest()" />
     </section>
 </template>
 

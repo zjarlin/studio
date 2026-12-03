@@ -154,7 +154,7 @@ typescript                34      89%   ·    ·
 
 | kind | 目录骨架 | typecheck |
 | --- | --- | --- |
-| `ui` | `frontend/views`、`frontend/components`、`shared/`、`tests/`、`pages.ts` | `vue-tsc -p tsconfig.json` |
+| `ui` | `frontend/views`、`frontend/components`、`frontend/index.ts`、`shared/`、`tests/`（**不生成 `pages.ts`**：页面目录本身就是发现契约） | `vue-tsc -p tsconfig.json` |
 | `ui-backend` | 上面 + `backend/{controller,service,model}`、`exports["./controllers"]` | `tsc -p tsconfig.json && vue-tsc -p tsconfig.ui.json` |
 | `backend` | `backend/{controller,service,model}`、`shared/`、`tests/` | `tsc -p tsconfig.json` |
 | `shared` | `shared/`、`tests/`（`types: []`：三边都能 import） | `tsc -p tsconfig.json` |

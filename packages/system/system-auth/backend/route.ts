@@ -3,7 +3,6 @@ import {
   defineRouteApp,
   queryText,
   receiveJsonBody,
-  receiveObjectBody,
   requireCurrentPrincipal,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -83,19 +82,28 @@ function anonymousDetailOf(summary: string): LegacyRouteDetail & { readonly anon
  * Elysia 的 `detail` 是**单槽**，匿名标注与文档字段必须在**同一份对象**里合并 ——
  * 拆成两处写会让后者整个替换前者，症状是「标了匿名却仍然 401」。
  *
- * ## 请求体：本文件里**两种**通道各管一半
+ * ## 请求体：十一条**全部**走严格通道
  *
- * 三条通道必须分开（见 `platform-http` 的 `receiveObjectBody` 对照表）：
+ * 修前这里把 `login` / `profile/*` 接在 `receiveObjectBody`（旧宿主
+ * `jsonObjectBody()`）上，注释还写着「三条短信端点与它们不同」。实测（`:48099`，
+ * `authch.py`：5 种 `Content-Type` × 7 种体 × 3 条端点）**整个方向是反的** ——
  *
- * | 端点 | JVM 侧 | 这里 | 判据 |
- * | --- | --- | --- | --- |
- * | `login` / `profile/*` | `request.json()`（旧宿主 `jsonObjectBody()`） | `receiveObjectBody` | 空体 → `JSON 格式非法`，字面量 `null` → 交给调用方判 |
- * | `send-sms-code` / `sms-login` / `reset-password` | `call.receive<…Command>()` | `receiveJsonBody` | 空体 / 不带 `Content-Type` / `text/plain` / 字面量 `null` / 数组 → 一律 `400 请求体缺失、格式错误或 Content-Type 不受支持` |
+ * | 端点 | JVM 侧 | 判据 |
+ * | --- | --- | --- |
+ * | `login` / `profile/update` / `profile/update-password` | `call.receive<…>()` | `receiveJsonBody` |
+ * | `send-sms-code` / `sms-login` / `reset-password` | `call.receive<…Command>()` | `receiveJsonBody` |
  *
- * 这条差异**不是**风格问题，是 `/root/wt-probe/sms/p1.py` 逐条打出来的：
- * 三条短信端点用 `text/plain` 提交合法 JSON、或干脆不带头，JVM 回的都是
- * 上面那句固定文案；同一份请求打到 `login` 上则是 200。合成一条通道会让其中
- * 三条端点的文案变掉，而前端按文案分支。
+ * 十二条端点走**同一条**通道。判据是 `request.json()` 与 `call.receive<T>()` 的分界
+ * 不在「哪个 Controller」，而在**那一行 Kotlin 读请求体时调了哪个函数**：
+ * `receive<T>()` 会先看 `Content-Type`（必须是 `application/json`，参数段与大小写
+ * 容忍，`+json` 后缀**不**容忍），再解析；任何一步失败都回 `PlatformWeb.kt` 的
+ * 那一句固定文案。
+ *
+ * 修前的分叉是双向的：同一份 `text/plain` + `{"username":"a","password":"b"}` 打到
+ * `login`，JVM 回 `400 请求体缺失…`、TS 回 `400 登录账号不能为空`（把「请求体通道
+ * 不对」说成了「你没填账号」）；反过来空体在 `runtime-crud` 上 JVM 是
+ * `400 请求必须是 JSON 对象`、`receiveObjectBody` 修前给的是 `JSON 格式非法`。
+ * 两句话都有各自正确的落点，只是**落在这两组端点上时正好相反**。
  *
  * ## 客户端地址
  *
@@ -114,8 +122,8 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
       // 否则同一件事会有两套文案。
       .post(
         '/login',
-        ({ rawBody }) => {
-          const body = receiveObjectBody(rawBody)
+        ({ rawBody, request }) => {
+          const body = jsonBody(rawBody, request)
           return auth.login(body.username, body.password)
         },
         // 匿名：登录页没有令牌，适配器不能对它要求主体。
@@ -147,7 +155,7 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
       .post(
         '/send-sms-code',
         ({ rawBody, request }) => {
-          const body = smsBody(rawBody, request)
+          const body = jsonBody(rawBody, request)
           return sms.sendCode(body.mobile, body.scene, clientIpOf(request) ?? '')
         },
         // 匿名：登录页在**没有令牌**时就要发码（注册场景 22 更是「还没有这个用户」）。
@@ -156,7 +164,7 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
       .post(
         '/sms-login',
         ({ rawBody, request }) => {
-          const body = smsBody(rawBody, request)
+          const body = jsonBody(rawBody, request)
           return sms.login(body.mobile, body.code, clientIpOf(request) ?? '')
         },
         { detail: anonymousDetailOf('短信验证码登录') },
@@ -164,7 +172,7 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
       .post(
         '/reset-password',
         ({ rawBody, request }) => {
-          const body = smsBody(rawBody, request)
+          const body = jsonBody(rawBody, request)
           return sms.resetPassword(
             body.mobile,
             body.code,
@@ -179,14 +187,14 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
 }
 
 /**
- * 三条短信端点的请求体：`call.receive<T>()` 那一套严格判据。
+ * 本文件**十二条端点共用**的请求体判据：`call.receive<T>()` 那一套。
  *
- * 单独一个函数而不是三处 `receiveJsonBody(rawBody, …)`：解析要拿 `Content-Type`，
- * 而它是**头部**而不是 `rawBody` 的一部分 —— 三个调用点各拼一遍，漏一个就会让
- * 那条端点在缺头时从 400 变成 200。名字里带 `sms` 是刻意的：本文件里另有三条
- * 端点走 `receiveObjectBody`，两套判据长得像，混用不会报错、只会悄悄改文案。
+ * 单独一个函数而不是逐条 `receiveJsonBody(rawBody, …)`：解析要拿 `Content-Type`，
+ * 而它是**头部**而不是 `rawBody` 的一部分 —— 调用点各拼一遍，漏一个就会让那条端点
+ * 在缺头时从 400 变成 200。十一条全走同一条通道，所以名字里不再带 `sms`：
+ * 那个名字会让下一个人以为「短信与其它端点不同」。
  */
-function smsBody(
+function jsonBody(
   rawBody: string,
   request: Request,
 ): Readonly<Record<string, unknown>> {
@@ -206,16 +214,16 @@ export function profileRouteApp(auth: AuthenticationServiceImpl): RouteApp {
     app
       .get('/get', () => auth.profile(requireCurrentPrincipal().userId),
         { detail: authDetailOf('读取个人资料') })
-      .put('/update', ({ rawBody }) => auth.updateProfile(
+      .put('/update', ({ rawBody, request }) => auth.updateProfile(
         requireCurrentPrincipal().userId,
-        receiveObjectBody(rawBody),
+        jsonBody(rawBody, request),
       ), { detail: authDetailOf('修改个人资料') })
-      .put('/update-password', ({ context, rawBody }) => auth.updatePassword(
+      .put('/update-password', ({ context, rawBody, request }) => auth.updatePassword(
         requireCurrentPrincipal().userId,
         // 三个参数逐个交给 Service：它要在**同一处**做「新旧相同 → 校验旧口令 →
         // 写新口令 → 撤销当前令牌」这一整串。在路由层拆开会让「旧口令错」与
         // 「新口令不合策略」的报错次序变得依赖参数求值顺序。
-        ...passwordPair(receiveObjectBody(rawBody)),
+        ...passwordPair(jsonBody(rawBody, request)),
         context.accessToken ?? null,
       ), { detail: authDetailOf('修改个人密码') }),
   )

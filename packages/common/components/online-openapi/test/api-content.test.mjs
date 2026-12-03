@@ -38,6 +38,7 @@ const CASES = [
   ['头值带换行', { method: 'GET', url: 'https://example.com/a', headers: { Accept: 'a\nb' } }],
   ['GET 带请求体', { method: 'GET', url: 'https://example.com/a', body: '{}' }],
   ['超长说明', { method: 'GET', url: 'https://example.com/a', description: 'x'.repeat(201) }],
+  ['分类文件夹', { method: 'GET', url: 'https://example.com/a', folderId: 'f1' }],
   ['调用逻辑合法', {
     method: 'GET',
     url: 'https://example.com/a',

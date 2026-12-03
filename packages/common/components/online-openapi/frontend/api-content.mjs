@@ -21,7 +21,7 @@ const API_FORBIDDEN_HEADERS = new Set([
  */
 export function validateApiContent(content) {
   if (!content || typeof content !== 'object' || Array.isArray(content)) throw new Error('接口内容应为对象')
-  const allowed = new Set(['method', 'url', 'headers', 'body', 'description', 'transport', 'params', 'data', 'responseType', 'requestType', 'logic'])
+  const allowed = new Set(['method', 'url', 'headers', 'body', 'description', 'transport', 'params', 'data', 'responseType', 'requestType', 'logic', 'folderId'])
   if (Object.keys(content).some((key) => !allowed.has(key))) throw new Error('接口内容包含未支持字段')
   if (!API_METHODS.has(content.method)) throw new Error('接口方法只支持 GET、POST、PUT、PATCH、DELETE 或 HEAD')
   if (typeof content.url !== 'string' || !content.url.trim() || content.url.length > 2048) {

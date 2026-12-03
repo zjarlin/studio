@@ -2,7 +2,7 @@
 
 一个功能 = 一个包 = 装一个依赖就完整组装。
 
-应用里的页面功能必须整包交付：`package.json` + `pages.ts` + 对应半边的源码目录。页面、composable、
+应用里的页面功能必须整包交付：`package.json` + 页面目录（`frontend/views/`，**不要求 `pages.ts`**）+ 对应半边的源码目录。页面、composable、
 纯函数与测试落在同一个包的 `frontend/views/<切片>/` 内，接口和模型落在包根 `shared/`，实现落在
 `backend/`（历史布局是 `src/views/<切片>/`，门禁仍接受）；跨切片与宿主只认
 `views/<切片>/public.ts` 这份导出面。
@@ -22,11 +22,11 @@
 装 `@zjarlin/iot-device-ui` 并不等于装上告警。换一个宿主（比如本应用）就得把这些目录
 再拼一遍，拼错一处就是白屏或静默不注册。
 
-## 十二条判定
+## 十七条判定
 
 | # | 规则 | 典型坏法 |
 | --- | --- | --- |
-| 1 | 包清单契约：`exports['./pages']` → 包根 `pages.ts`，页面在 `<包>/frontend/views`（历史 `src/views` 也接受） | 入口指到包根之外的 `pages.ts`，`discoverPagePackages` 静默跳过 |
+| 1 | 包清单契约：页面在 `<包>/frontend/views`（历史 `src/views` 也接受）就算页面包；写了 `exports['./pages']` 时它必须指向包内 `pages.ts` | 入口指到包根之外 → 构建期报错；有页面目录却被静默跳过 |
 | 2 | 半成品包：有 `frontend/views`（或历史 `src/views`）就必须有 `package.json` 且导出 pages | 文件搬走了、清单没搬，看着像包实际发现不到 |
 | 3 | 依赖声明：用到 `@ui-kit/*`、别的功能包别名，必须写进本包清单 | 只装这一个包的宿主装不起来 |
 | 4 | 平行目录：`views/<切片>` 用到的同包实现只服务这一个切片 → 搬进切片内 | `frontend/api/iot/alert` 与 `frontend/views/iot/alert` 各一半 |
@@ -34,11 +34,15 @@
 | 6 | 悬空引用：相对路径 / 别名路径必须解析到真实文件 | 搬家后没改 import |
 | 7 | 宿主菜单可达：后端下发的菜单页面，必须由宿主**真的装了**的页面包提供 | 包拆好了，`ui/package.json` 忘了加依赖 → 线上空页 |
 | 8 | 宿主依赖可解析：`ui/package.json` 每条 `file:` 指向 studio 的依赖，目录存在且包名一致 | pin 没跟着升，引用了 studio 里不存在的包 |
-| 9 | 页面锚点字段可解释：`v-meta` 的每个键都必须在 `meta-fields.ts` 注册过；由 ≥2 个包供页面的目录必须有一个页面写 `parent` 钉住 URL | 拼成 `mobilScreen` 不报错、静默不生效；共享目录没人钉 URL → 拆包时滑回拼音、旧目录停用、目录授权丢失 |
+| 9 | 页面锚点字段可解释：`v-meta` 的每个键都必须在 `meta-fields.ts` 注册过；由 ≥2 个包供页面的目录若分布在**不同顶层文件夹**（推不出唯一 URL），必须有一个页面写 `parent` | 拼成 `mobilScreen` 不报错、静默不生效；共享目录跨了文件夹却没人钉 URL → 拆包时滑回拼音、旧目录停用 |
 | 10 | 组态能力包的包级边界：清单契约、跨包相对路径、伸手进别人 `frontend/*`（或历史 `src/*`）、包级成环、模板/样式引用可解析（`boundaries.mjs`） | 组态的能力包（kernel / host / widgets / fbd / cad / editor / agent / flow）一个页面都没有，前 9 条一条都轮不到它们 |
 | 11 | 宿主验收脚本的别名加载器：裸 `node` 起的脚本，闭包里命中 studio 源码别名就必须带 `--import register-dependencies.mjs`（`host-scripts.mjs`） | 拆包后 studio 内部按 `@canvas-kernel/*` 互引，裸 `node` 一进模块就 `ERR_MODULE_NOT_FOUND`，`set -eu` 中断整条流水线 |
 | 12 | 源码里没有旁路页面配置：`pages.config.json` / `pages.config.schema.json` 既不能存在于磁盘，也不能在源码里被引用（`checkNoSidecarPageConfig`） | 把页面字段搬回 JSON 就等于把「改 .vue 没反应」这个坑埋回去；删了文件却留着读取路径更糟——静默走默认值 |
 | 13 | 树操作只有一个实现：扫描范围内的源码不允许手写「父 → 子」分组表、递归建树、挂子节点，必须用 `@zjarlin/tree-kit`（`checkTreeKitUsage`） | 转树在这仓里被手写过六遍，每份都带自己的坑；再写一份就是第七遍 |
+| 14 | 菜单显隐只有一个判据：菜单语义的源码里不允许出现 `mobileHidden` / `hideOnMobile` / `desktopOnly` / `mobileVisible`，也不允许按屏宽 `filter` 菜单（`checkSingleMenuVisibility`） | 给菜单行加第二套显隐 → PC 与移动端从同一份数据算出两种菜单，管理员改 `visible` 没效果 |
+| 15 | 测试文件必须住在自己的 `tests/`（或 `test/` / `__tests__/`），不许与源码同目录（`checkTestPlacement`） | 与源码同目录的测试跟着每一次搬文件改 import；还会被 tsconfig 的通配捞进 program |
+| 16 | 生成物一律不进源码目录，必须落在所属包的 `generated/`（`checkGeneratorsOutsideSource`） | `src/` 里混着生成物 → 「哪些文件能改」只能靠记，下一次生成把手改抹掉 |
+| 17 | 后端半边必须进生成物：包导出 `./controllers` / `./entities` / `./operations` 之一、且在宿主依赖里（`ui` ∪ `backend-ts`），就必须出现在对应的 `generated/*.generated.ts` 里；反过来生成物里的包不能已从依赖删掉（`checkBackendHalves`） | 判据被改窄或改了依赖没重跑生成器时，bun workspaces 的 hoist 会让 `import` 照样解析成功 → 端点静默 404（`system-logger` 丢过四个） |
 
 ### 第 8 条：装得上才算「装一个依赖」
 
@@ -83,28 +87,28 @@ component 的现行状态从仓库里两种真实写法合成：
 | 写什么 | 谁读 | 说明 |
 | --- | --- | --- |
 | `name` / `parentName`（旧名 `group`） | 采集器 | 这页叫什么、挂在哪个中文目录下 |
-| `parent`（钉目录 URL）、`path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` / `alwaysShow` | 采集器 | 页面自己的功能字段，跟着页面走 |
+| `path` / `hidden` / `disabled` / `button` / `permission` / `keepAlive` | 采集器 | 页面自己的功能字段，跟着页面走（`path` 与 `parent` 是逃生口，正常不用写） |
 | `layout`（旧写法 `mobileScreen`） | 采集器 → 路由 `meta` → 宿主 `App.vue` 的 `shellOf` | 这一页渲染在哪个壳里：`admin` / `mobile` / `fullscreen`（不挂壳） |
 | `icon` / `order` | 后端菜单配置 | 采集只在首次生效；管理员界面能改，所以写了会劝删 |
 
 字段「谁读、什么类型」只有 `meta-fields.ts` 一处定义；字段清单看
 [permission-meta 的字段注册表](../../packages/common/infra-ui/permission-meta/README.md#字段注册表)。
 
-目录 URL 是这套设计里唯一需要跨文件协调的东西：它必须写在某个页面的 `parent` 上。
+目录 URL 现在是**约定**，不是需要跨文件协调的东西：页面所在的文件夹名就是目录段
+（`system/` → `/system`，`iot/` → `/iot`，`mobile/` → `/mobile`），页面段取自己的文件位置。
+所以一页只要 `{ name, parentName }`：
 
 ```vue
-<div v-meta="{ parentName: '系统管理', parent: '/system', name: '用户管理' }" />
+<!-- 文件在 frontend/views/system/user/index.vue → /system/user -->
+<div v-meta="{ parentName: '系统管理', name: '用户管理' }" />
 ```
 
-为什么会咬人：URL 一旦由某个页面钉住，那一页跟着它的包一起下线，目录就退回中文名拼音——
-`system_menu` 里旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，
-下面所有页面从侧栏消失。页面本身没坏，但管理员看到的是「功能没了」。本仓的真实分布：
+只有一个例外推不出来：同一个中文目录的页面**分散在不同顶层文件夹**里。那时才需要有人在一页上写
+`parent: '/前缀'` 钉住。写了两处不同值采集器报冲突，不按「后写的赢」处理。
 
-```
-系统管理  /system  10 个包 26 页 153 钮   ← 由 system-user 的 system/user/index.vue 钉住
-基础设施  /infra    4 个包  6 页  31 钮
-物联网    /iot      5 个包  9 页  53 钮
-```
+本仓现状（全部可推）：`系统管理 /system`（10 个包 26 页 153 钮，全在 `system/`）、
+`基础设施 /infra`（`infra/`）、`物联网 /iot`（`iot/`）、`组态 /scada`（`scada/`）、
+`移动端 /mobile`（`mobile/`）。
 
 所以门禁分两半，都要为 0：
 
@@ -114,13 +118,12 @@ component 的现行状态从仓库里两种真实写法合成：
 `parentName`。按钮上的 `v-meta`（没有 `parentName` 且不是文件首个对象）只查前两条——
 按钮写 `permission` 是既有合法写法。
 
-**B. 共享目录必须有人钉 URL。** 由 ≥2 个包供页面的中文目录，必须有一个页面写
-`parent: '/前缀'`；没人写就报错，点名目录 + 包清单 + 页面样例。单包独占的目录不强制——
-包不在，页面也不在，URL 不会漂。多处写了不同 `parent` 报冲突，不按「后写的赢」处理。
+**B. 推不出 URL 的共享目录必须有人钉。** 由 ≥2 个包供页面的中文目录，若那些页面分布在**不同顶层
+文件夹**里（`system/` 与 `admin/` 混着），必须有一个页面写 `parent: '/前缀'`；同文件夹一律放行，
+因为文件夹名已经唯一决定了 URL。单包独占的目录不强制——包不在，页面也不在，URL 不会漂。
 
 验收口径：`node studio/scripts/feature-package-check/cli.mjs .` 为 0 项；再**逐个把某个包从
-宿主依赖里去掉重算**，目录 URL 不变——现在这件事只能靠源码里的 `parent` 保证，
-所以去掉的恰好是钉 URL 的那一页时，门禁会报出来，这正是它存在的理由。
+宿主依赖里去掉重算**，目录 URL 不变——同文件夹的目录由结构保证，跨文件夹的由 `parent` 保证。
 
 ### 第 12 条：页面配置不允许再走旁路
 
@@ -179,6 +182,31 @@ component 的现行状态从仓库里两种真实写法合成：
 两者都不该套这份契约。文件里已经 `from '@zjarlin/tree-kit'` 的也跳过——
 它可能确实要自己控制遍历顺序。
 
+### 第 17 条：接了前端就等于接上后端
+
+「装一个依赖就完备组装」的最后一段是后端：页面能被发现（第 7 条），端点也要能被挂上。
+
+三个生成器（`bundle-controllers` / `bundle-entities` / `bundle-operations`）的判据是
+**「宿主装了的包」= `ui/package.json` ∪ `backend-ts/package.json` 的直接依赖**
+（`backend-ts/scripts/feature-dependencies.ts`）。前端半边与后端半边是同一个包，
+所以接新包只写 `ui/package.json` 一处；纯后端包（没有 `frontend/views`）才只写 `backend-ts`。
+
+这条推导坏起来**是静的**：bun workspaces 会把 `studio/packages/**` 全部 hoist 到根
+`node_modules`，即使生成器漏掉了某个包，`import '@zjarlin/x/controllers'` 也解析得成功。
+症状于是不是报错，而是：
+
+- 前端页面装了、菜单也下发了；
+- 后端三个生成物里没有这个包；
+- 点进去的接口 404，构建、类型检查、单元测试全绿。
+
+`system-logger` 就是这样丢过四个端点。所以门禁盯住两件事，都必须为 0：
+
+1. 装了且导出后端半边的包，必须出现在对应的 `generated/*.generated.ts` 里
+   —— 抓「生成器判据被改窄」与「改了依赖没跑 `bun run bundle:all`」；
+2. 生成物里的包必须仍在宿主依赖里 —— 抓「删了依赖但没重新生成」。
+
+生成物不存在时这条不判定：过期由 `tests/contracts/*-manifest.test.ts` 的逐字比对守。
+
 ## 用法
 
 ```bash
@@ -199,13 +227,16 @@ bash studio/scripts/verify-submodule-pin.sh
 
 ## 新增功能包
 
-1. 建 `studio/packages/biz/<功能>/`：`package.json`（`exports['./pages'] = './pages.ts'`）+
-   `pages.ts`（`import.meta.glob('./frontend/views/**/*.{vue,tsx}')`）+ `frontend/views/<切片>/`
-   （包根**不要**再套一层 `src/`：前端就是 `frontend/`，后端就是 `backend/`，没有的半边不建）；
+1. 建 `studio/packages/biz/<功能>/`：`package.json`（`exports: { './frontend/*': './frontend/*' }`）+
+   `frontend/views/<切片>/`（包根**不要**再套一层 `src/`：前端就是 `frontend/`，后端就是 `backend/`，
+   没有的半边不建）。**不写 `pages.ts`**，页面目录本身就是发现契约；
 2. 切片内自带 `shared/` 契约、`backend/` 实现、`frontend/views/` 页面与测试；对外只经
    `public.ts` 导出页面能力，前端通过 DI 使用 shared 服务；
-3. 宿主 `ui/package.json` 加一条依赖，`vite.config.ts` / `tsconfig.json` 加一条别名
-   （前缀相同的别名必须长的在前；当前产品与设备包别名是 `@iot-device/`）。
+3. 宿主 `ui/package.json` 加一条依赖即可（仓库根 `bun install`）。包带后端半边时再往
+   **不需要**再往 `backend-ts/package.json` 写一次：生成器取 `ui ∪ backend-ts` 的并集。
+   只有纯后端包才写 `backend-ts/package.json`。`workspaces` 是通配模式，
+   不用往里加条目；短别名（`@iot-device/`）只服务**已有**包的简写，不是接新包的前提；
+   包内用相对路径、跨包用包名。
 4. 跑一次本门禁：0 项才算「装一个依赖就完备组装」。
 
 ## 具名入口与「源码目录同名」的区别

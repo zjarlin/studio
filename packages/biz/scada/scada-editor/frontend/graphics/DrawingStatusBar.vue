@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus';
 import { useI18n } from "vue-i18n";
 import { graphicsMessages } from "./messages";
 
@@ -30,14 +31,14 @@ const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
         {{ connected ? t("connected") : t("disconnected") }}
       </span>
       <span class="status-separator" aria-hidden="true">·</span>
-      <button
-        type="button"
+      <ElButton
+        link
         class="status-link"
         :disabled="!editing"
         @click="emit('startup')"
       >
         {{ t("startupView") }}：{{ startupViewName || t("noStartupView") }}
-      </button>
+      </ElButton>
     </div>
   </footer>
 </template>
@@ -85,21 +86,12 @@ const { t } = useI18n({ useScope: "local", messages: graphicsMessages });
 .status-item.online {
   color: var(--scada-ok);
 }
-.drawing-status button {
-  border: 0;
-  background: transparent;
+/* 状态栏里的入口是 el-button（link 形态）：这里只压字号与左右留白，
+ * 边框、背景、悬停色与焦点环交给组件库（否则又会被「类 + 类型」选择器盖回原生按钮）。 */
+.drawing-status .status-link {
+  height: auto;
+  min-height: 0;
   padding: 0 2px;
-  font: inherit;
   font-size: 10px;
-  color: inherit;
-  cursor: pointer;
-}
-.drawing-status button:hover:not(:disabled) {
-  background: transparent;
-  color: var(--scada-text-accent);
-}
-.drawing-status button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 </style>

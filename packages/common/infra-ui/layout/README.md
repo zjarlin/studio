@@ -25,7 +25,8 @@
 | `ShellColumnsSidebar.vue` | 双栏侧栏：左栏一级菜单 + 右栏当前一级的子项；`collapsed` 只留左栏 |
 | `ShellMenuRail.vue` | 双栏左栏：一级菜单按钮，只 emit 选中项 |
 | `menuMode.ts` | 菜单形态与树切分纯函数（形态收敛、一级命中、双栏右列、叶级判定） |
-| `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 租户 / 主题 / 全屏 / 设置 / 页面助手 / 头像（除租户下拉与头像，其余一律 38px 图标按钮；助手只在 `LayoutHeaderAgentContribution` 有贡献时出现，组件与图标都由贡献方给，壳不引图标库） |
+| `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 贡献块（租户 / 插件市场 / 主题）+ 全屏 / 设置 / 页面助手 / 头像。**壳里只写死三个按钮**：全屏（要 `useShellLayout` 的窗口状态）、设置（`emit('openSettings')` 归 `AdminLayout`）、头像（`UserMenu`）；其余入口一律是贡献项（除租户下拉与头像，其余一律 38px 图标按钮；助手只在 `LayoutHeaderAgentContribution` 有贡献时出现，组件与图标都由贡献方给，壳不引图标库） |
+| `ThemeToggle.vue` / `theme-header.ts` | 顶栏主题按钮的组件与它的 `LayoutHeaderContribution`（`id: layout/theme-toggle`，`order: 130`），由 `di.ts` 的内核插件登记（见下节） |
 | `ShellFooter.vue` | 页脚：`footer · © 年份 站点名` |
 | `useShellLayout.ts` | 折叠 / 移动端抽屉 / 全屏状态与三个监听器（组件不各自 addEventListener） |
 | `TagsView.vue` | 页签条（独立的 DOM 结构与滚动逻辑，保持单独文件） |
@@ -90,9 +91,10 @@
 | `布局运行时` | **本包** `frontend/di.ts` | 只提供 `ctx.page` 页面查询接缝（`Page` 的 `getAll` 视图） |
 | `布局扩展` | **本包** `frontend/di.ts` | 把 `virtual:layout-plugins` 的每项注册成市场条目并装载，注册动作落在各自 Fiber 上 |
 | `插件市场入口` | **本包** `frontend/di.ts` | 把市场的 `PluginMarketLauncher` 作为一条 `LayoutHeaderContribution`（`order: 120`）`contribute()` 进容器 |
+| `顶栏主题切换` | **本包** `frontend/di.ts` | 把 `ThemeToggle` 作为一条 `LayoutHeaderContribution`（`order: 130`）`contribute()` 进容器；这条以前是 `ShellHeader.vue` 模板里写死的 `<button>` |
 | `Vant` | **本包** `frontend/di.ts` | 注册移动端组件库并加载一次全局样式（`MobileLayout` 的 `van-tabbar` 底栏约定） |
 
-四个插件都继承 `CompiletimePlugin`，市场卡片直接读类上的 `manifest`。**宿主一行都不用写** ——
+五个插件都继承 `CompiletimePlugin`，市场卡片直接读类上的 `manifest`。**宿主一行都不用写** ——
 `@zjarlin/layout/di` 被 import 就全部生效（`virtual:cordis-plugins` 会自动导入它）。
 
 依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包 peer；
@@ -176,7 +178,7 @@ defineOptions({ name: 'FieldTask', layout: 'mobile' })
 | 问题 | 判据 | 落点 |
 | --- | --- | --- |
 | 这一页的**形状**是后台还是单列 | 页面自己的 `defineOptions({ layout })`（`admin` / `mobile` / `fullscreen`；`v-meta` 是兼容别名） | 路由 `meta.layout` → `useAppShell` 的 `shellOf` |
-| 后台壳在窄屏长什么样 | 视口断点 `MOBILE_QUERY`（`<= 767px`，见 `shell/viewport.ts`） | `AdminLayout` 把侧栏变抽屉、菜单固定单列 |
+| 后台壳在窄屏长什么样 | 视口断点 `MOBILE_QUERY`（`< md`，即 `<= 767.9px`） | `AdminLayout` 把侧栏变抽屉、菜单固定单列 |
 | **登录页**用哪套排版 | 同一个视口断点 | `/login` 一条地址，`LoginRoute.vue` 选双栏或单列 |
 | 进站先落到**哪一页** | 同一个视口断点 + 授权 | `HomeEntry.vue` → `entry-target.mjs`：窄屏且授权里有 `/m/home` 就先看它，否则看授权菜单首页 |
 
@@ -189,9 +191,27 @@ defineOptions({ name: 'FieldTask', layout: 'mobile' })
 `/m/login` 又是单列纵排。现在 `/login` 一条地址、两套排版，`/m/login` 只做兼容跳转
 （保住历史书签里的 `redirect`）。
 
-断点只有一处定义：`frontend/shell/viewport.ts` 的 `MOBILE_QUERY` / `useIsMobile()`。它同时被
-`useShellLayout`（壳内）与登录页（壳外）使用 —— 各写一份
-`matchMedia('(max-width: 767px)')` 时改一处漏一处不会报错，症状是「手机进了壳、登录页却还是双栏」。
+断点常量只有一处定义：**`@zjarlin/ui-kit/shared/viewport`** 的 `MOBILE_QUERY`
+（`(max-width: 767.9px)`）与 `createViewportMobile()`。本包的 `frontend/shell/viewport.ts`
+只是转发 + 一个 `useIsMobile()` 生命周期适配；`useShellLayout`（壳内）、登录页（壳外）、
+入口门（`HomeEntry`）、以及 ui-kit 的 `Descriptions`（读宿主视口端口 `HOST_VIEWPORT`）
+读的都是它 —— 各写一份 `matchMedia('(max-width: 767px)')` 时改一处漏一处不会报错，
+症状是「手机进了壳、登录页却还是双栏」。
+
+`767.9` 不是凑数：它与 UnoCSS `presetWind3` 的 `md` 断点（768）逐字互补。
+
+| 写法 | 生成的媒体查询 | 语义 |
+| --- | --- | --- |
+| `md:grid-cols-2` | `@media (min-width: 768px)` | 宽屏（≥ 768） |
+| `lt-md:hidden` / `max-md:hidden` | `@media (max-width: 767.9px)` | 窄屏（< 768） |
+| `MOBILE_QUERY`（JS） | `matchMedia('(max-width: 767.9px)')` | 必须与上一行完全一致 |
+
+写成 `767` 会让 `767 < w <= 767.9` 出现「CSS 说是桌面、JS 说是手机」的分裂结论
+（分数 DPR、浏览器缩放、Windows 显示缩放下真实存在），症状是壳按手机排版而组件仍按桌面。
+`tests/shell/viewport.test.mjs` 对着仓库里的字面量断言守着这条；**新代码不要写 `@media`
+像素值**，一律用 UnoCSS 变体（`md:` / `lt-md:` / `max-md:` / `sm:` / `lg:` …）。确有非标准
+断点（容器查询、第三方容器的固有宽度）时加 `/* breakpoint-ok: <原因> */` 豁免，
+`bun run --cwd ui check:breakpoints` 会在基线之外拦住新增的私货。
 
 ### 运行态：`mode=run` 不挂壳
 
@@ -312,6 +332,26 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 - 切换只调 `setVisitTenantId(id)` 写会话：它递增 `sessionRevision`，组态画布的 `identityRevision` 随之重连，`KeepAlive` 里的旧实例也一并退场。
 - `pageCacheKey` 里带上了 `getVisitTenantId()`：切租户后页面按新租户重新取数。只加 `watch` 不够——列表、选中项、草稿都是实例级状态，复用实例必串。
 - URL 不再承载项目：组态工作台只在 query 里保留 `tool` / `view` / `dash` / `mode` / `standalone`，租户走请求头 `tenant-id` / `visit-tenant-id`。
+
+## 顶栏主题切换
+
+顶栏的深色 / 浅色按钮是一条普通的 `LayoutHeaderContribution`，不是壳模板里的写死按钮：
+
+| 环节 | 落点 |
+| --- | --- |
+| 声明 | `frontend/shell/extensions.ts` 的 `LayoutHeaderContribution` |
+| 组件 | `frontend/shell/ThemeToggle.vue`（读 `settings.dark`，与设置抽屉、登录页改的是同一份宿主偏好） |
+| 注册 | `frontend/shell/theme-header.ts` 的 `ThemeToggleHeaderContribution`，由 `frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` 在 `apply` 里 `contribute()` |
+| 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(LayoutHeaderContribution)` |
+
+`order = 130`：贡献块内部的顺序是租户 `100` → 插件市场 `120` → 主题 `130`，主题因此落在贡献块末尾、
+写死的全屏 / 设置之前 —— 与改造前模板里的位置逐位一致（`ui/scripts/verify-plugin-market-header.mjs`
+有几何断言，`ui/test/header-theme-contribution.test.ts` 另有「壳里不许再画一遍」的源码断言）。
+
+为什么不让业务包贡献它：主题是**壳自己的**能力（`settings.dark` 属于宿主偏好），不是某个功能包的
+业务入口；本包在 `common`，只有它能在不引入任何业务依赖的前提下装上这个按钮。生命周期仍是
+`@Single(CompiletimePlugin)` + `apply()` —— 主题不随业务包装卸，但**注册方式**与业务贡献完全一致，
+这才是这条扩展点存在的意义。
 
 ## 侧栏右键菜单管理
 

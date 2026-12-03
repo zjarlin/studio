@@ -5,7 +5,7 @@ import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef, type 
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { apiCodeFromName } from '../api-code.mjs'
 import { validateApiContent } from '../api-content.mjs'
-import type { ApiAsset, ApiLibraryPorts } from '../types'
+import type { ApiAsset, ApiFolder, ApiLibraryPorts } from '../types'
 import { openApiContent, openApiOperations, parseOpenApiDocument } from '../openapi.mjs'
 import { hostContentOf, hostDraftsOf, openApiSyncPlan, type ApiSyncDraft } from '../openapi-sync.mjs'
 
@@ -32,6 +32,8 @@ export interface ApiForm {
   testVariables: string
   /** 调用逻辑（TypeScript 源码）：空串表示这个接口只发一次请求、不做加工。 */
   logic: string
+  /** 所属文件夹 id；空串表示未分类。 */
+  folderId: string
 }
 
 export interface ApiLibraryIo {
@@ -90,6 +92,24 @@ export interface ApiLibraryState {
     description?: string
   }) => void
   remove: (asset: ApiAsset) => Promise<void>
+  /** 接口文件夹：id → {name, parentId?}。 */
+  folders: Ref<Record<string, ApiFolder>>
+  /** 当前筛选的文件夹：null 全部，'' 未分类，否则文件夹 id。 */
+  selectedFolderId: Ref<string | null>
+  /** 文件夹显示名称。 */
+  folderName: (folderId: string | null) => string
+  /** 接口所属文件夹 id；空串表示未分类。 */
+  folderIdOf: (asset: ApiAsset) => string | null
+  /** 切换筛选的文件夹。 */
+  selectFolder: (folderId: string | null) => void
+  /** 新建文件夹，返回文件夹 id。 */
+  createFolder: (name: string) => string
+  /** 重命名文件夹。 */
+  renameFolder: (id: string, name: string) => void
+  /** 删除文件夹；有接口引用时返回 false。 */
+  deleteFolder: (id: string) => boolean
+  /** 把接口移到指定文件夹并落库。 */
+  moveToFolder: (asset: ApiAsset, folderId: string | null) => Promise<void>
 }
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
@@ -190,7 +210,8 @@ function emptyForm(): ApiForm {
     headers: [],
     body: '',
     testVariables: '{\n  "value": 1\n}',
-    logic: ''
+    logic: '',
+    folderId: ''
   }
 }
 
@@ -212,6 +233,10 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   const syncAvailable = computed(() => typeof io.ports.fetchOpenApi === 'function')
   // 粘贴 curl：解析结果只回填编辑器，保存入口仍然只有「保存」一处。
   const curlVisible = ref(false)
+  /** 接口文件夹：id → {name, parentId?}。仅前端维护，folderId 随接口资产 content 一并落库。 */
+  const folders = ref<Record<string, ApiFolder>>({})
+  /** 当前选中的文件夹 id：null 表示全部接口，'' 表示未分类，否则为该文件夹下的接口。 */
+  const selectedFolderId = ref<string | null>(null)
   let context = 0
 
   function invalidateContext() {
@@ -231,8 +256,17 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   const apis = computed(() => io.assets().filter((asset) => asset.kind === 'API'))
   const filtered = computed(() => {
     const query = keyword.value.trim().toLowerCase()
-    if (!query) return apis.value
+    const folder = selectedFolderId.value
     return apis.value.filter((asset) => {
+      const assetFolder = folderIdOf(asset)
+      if (folder === null) {
+        // 全部接口：不过滤文件夹
+      } else if (folder === '') {
+        if (assetFolder) return false // 未分类：只显示没有文件夹的
+      } else if (assetFolder !== folder) {
+        return false
+      }
+      if (!query) return true
       const content = asset.content as Record<string, unknown>
       return [asset.code, asset.name, String(content.method ?? ''), String(content.url ?? '')]
         .some((text) => text.toLowerCase().includes(query))
@@ -285,6 +319,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     // 标识留空：填了名称由 `syncCode()` 派生。先给 `api_N` 会让人以为那是可用的标识，
     // 改完名称又被覆盖，中间那一帧的值没有意义。
     form.code = ''
+    form.folderId = selectedFolderId.value === null ? '' : selectedFolderId.value
     dialogVisible.value = true
   }
 
@@ -311,6 +346,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       data: content.data === undefined ? '' : JSON.stringify(content.data, null, 2),
       url: String(content.url ?? ''),
       description: String(content.description ?? ''),
+      folderId: folderIdOf(asset) ?? '',
       headers,
       body: String(content.body ?? ''),
       testVariables: form.testVariables,
@@ -395,9 +431,76 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     // 调用逻辑与「方法 + URL」并存：接口照旧发自己的请求，逻辑把响应加工成变量表。
     // 空串不写字段，避免给每个接口都存一个空逻辑。
     if (form.logic.trim()) payload.logic = { language: 'ts', source: form.logic.trim() }
+    if (form.folderId) payload.folderId = form.folderId
     // 浏览器与 JVM 共用同一份接口协议：保存前就拒绝非法方法、URL、头和体。
     validateApiContent(payload)
     return payload
+  }
+
+
+  /** 接口所属文件夹 id；空串表示未分类。 */
+  function folderIdOf(asset: ApiAsset): string | null {
+    const value = (asset.content as Record<string, unknown>).folderId
+    return typeof value === 'string' ? value : null
+  }
+
+  /** 文件夹显示名称。 */
+  function folderName(folderId: string | null): string {
+    if (!folderId) return '未分类'
+    return folders.value[folderId]?.name ?? folderId
+  }
+
+  /** 切换当前筛选的文件夹：null 全部接口，'' 未分类，否则指定文件夹。 */
+  function selectFolder(folderId: string | null) {
+    selectedFolderId.value = folderId
+  }
+
+  /** 新建文件夹，返回文件夹 id。 */
+  function createFolder(name: string): string {
+    const id = `folder_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
+    folders.value[id] = { id, name: name.trim() }
+    return id
+  }
+
+  /** 重命名文件夹。 */
+  function renameFolder(id: string, name: string) {
+    const folder = folders.value[id]
+    if (folder) folder.name = name.trim()
+  }
+
+  /** 删除文件夹：有接口引用时拒绝并返回 false。 */
+  function deleteFolder(id: string): boolean {
+    if (apis.value.some((asset) => folderIdOf(asset) === id)) return false
+    delete folders.value[id]
+    if (selectedFolderId.value === id) selectedFolderId.value = null
+    return true
+  }
+
+  /** 把接口移到指定文件夹并落库。 */
+  async function moveToFolder(asset: ApiAsset, folderId: string | null) {
+    if (io.disabled() || saving.value) return
+    const current = context
+    saving.value = true
+    try {
+      const content = { ...(asset.content as Record<string, unknown>), folderId: folderId ?? undefined }
+      if (content.folderId === undefined) delete content.folderId
+      validateApiContent(content)
+      const assets = await io.ports.save({
+        id: asset.id,
+        expectedRevision: asset.revision,
+        code: asset.code,
+        name: asset.name,
+        kind: 'API',
+        content
+      })
+      if (current !== context) return
+      io.onAssets(assets)
+      ElMessage.success('已移入文件夹')
+    } catch (error) {
+      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (current === context) saving.value = false
+    }
   }
 
   async function save(test = false) {
@@ -744,6 +847,15 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     logicRunning,
     logicResult,
     logicError,
+    folders,
+    selectedFolderId,
+    folderName,
+    folderIdOf,
+    selectFolder,
+    createFolder,
+    renameFolder,
+    deleteFolder,
+    moveToFolder,
     openImport,
     importOpenApi,
     openCurl,

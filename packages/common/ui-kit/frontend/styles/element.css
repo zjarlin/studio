@@ -26,7 +26,7 @@
   gap: 8px;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.9px) {
   .el-dialog {
     --el-dialog-width: calc(100% - 28px) !important;
   }

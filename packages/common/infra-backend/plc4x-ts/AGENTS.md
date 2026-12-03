@@ -11,6 +11,21 @@
   的协议底层，不能反向依赖任何 `biz/` 包，也不能引入 `vue` / `element-plus` / `elysia`。
 - 不做调度：什么时候采集由调用方（`lib/biz/iot` 的采集器）决定；本包只负责一次读/写能否成功。
 - 不做持久化：样本交给调用方落库，本包不碰数据库、不碰 HTTP 路由。
+- **但「一次采样怎么解释」是本包的**：平台 PLC4X 地址 → 驱动地址（`shared/plc4x-address.ts`）、
+  工程换算 `q·raw²+scale·raw+offset`（`shared/engineering.ts`）、协议样本 → 统一读数
+  （`shared/reading.ts` 的 `readingOfSample()` 与 `readingWithEngineering()`）。
+  这三样只由协议知识决定，与租户/设备/采集计划无关；留在业务包里会让每个采集入口复制一份，
+  而副本漂移的症状是「同一个地址在两条链路上读出来不是一个值」，没有任何报错。
+  业务侧只保留「平台字段叫什么」的命名映射。**「质量非 `OK` 就置空」这条门控也只在本包**：
+  轮询型与订阅型各写过一遍三元表达式，漏判一次就会把失败读数当成功值写进历史。
+- **协议词汇表也在本包，且各只一份**：类型名与字节宽度（`shared/types.ts` 的
+  `PLC_DATA_TYPE_SPECS`）、类型下拉（`PLC_NUMERIC_TYPE_NAMES` / `PLC_TEXT_TYPE_NAMES`）、
+  Modbus 存储区（含**驱动短名与读功能码**，`MODBUS_DRIVER_AREAS`）与「PDU 偏移 / 寄存器编号 /
+  传统引用号」三档显示口径（`shared/modbus.ts`）、字节序两套记法与中文标题
+  （`shared/byte-order.ts` 的 `PLC_DATA_FORMAT_NAMES` / `dataFormatLabelOf()`）、
+  S7 点位区与地址上界（`shared/plc-point-areas.ts`）、三族设备区与设备号区间
+  （`shared/plc-areas.ts`）、字内位号上界（`shared/types.ts` 的 `PLC_WORD_MAX_BIT`）。
+  点位编辑器、驱动目录、地址换算都读这里，**不维护第二份**。
 
 ## 真实依赖入口
 
@@ -104,6 +119,28 @@ docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/infra-backend/plc4x-ts
 ## 不能做的事
 
 - 不要在宿主 `ui/` 或其它 studio 包里复制一份协议实现；本包是唯一实现。
+  界面上「按协议各自成块」的摆放可以留在业务包（哪个字段和哪个字段并排），但**字段集合、
+  取值域、进制、默认值**一律来自 `describeDriverRegistry()` 的 `connectionParameters` /
+  `transportParametersOf()` / `CONNECTION_PARAMETERS`：业务包只决定摆哪儿。
+- 十六进制参数（`kind: "hex"`）在 URI 里必须写 `0x…`。`formatPlcUri()` 靠可选的 `specs`
+  判断哪些键是 hex；自己拼 query 或用扁平入口时都要把它传进去，否则写出的串会被
+  `parsePlcUri()` 读成另一个数（`parseInt("255", 16) === 597`）。
+- 数据位的合法档位由帧格式回答（`modbusSerialDataBitsOf()`），不是在页面上按协议名过滤；
+  站号区间同理（`modbusStationRange()`）。
+- 「这一项是接线方式还是链路上的行为」由声明的 `link` 回答，不是由 `transport === "serial"`：
+  波特率 / 数据位 / 停止位 / 校验位标 `link: true`（界面把它们与串口设备名放在同一格），
+  建链超时 / 往返超时 / 断链重连不标（界面留在「传输参数」，与 TCP 连接同一位置）。
+  用 `transport === "serial"` 一刀切，同一个「建链超时」会在两种连接里出现在两个不同分组。
+  这包括**地址换算、工程换算与读数质量码映射**：业务侧出现第二份 `toPinyin` 式的
+  `convertXxxAddress()` / `scaled()` / `qualityToPlatform()` 就说明该下沉了。
+- 也不要在业务侧再出现一份**协议词汇清单**：`numericTypes`、`modbusAreas`、`s7Areas`、
+  `plcDeviceAreas`、`40001` / `65536` / `2097151` 这类数组或上界，一律从本包的
+  `PLC_DATA_TYPE_SPECS` / `PLC_NUMERIC_TYPE_NAMES` / `MODBUS_AREA_SPECS` / `S7_AREA_SPECS` /
+  `PLC_DEVICE_AREAS` / `PLC_AREA_LIMITS` / `S7_ADDRESS_LIMITS` / `modbusReferenceOf()` 派生。
+  判据是「下拉里的选项」与「地址换算认的写法」必须由同一个常量产生 —— 两份漂移的症状
+  全是静默的：选得到但转换不了、字设备配成 BOOL 读回一段错位数据、地址差一位读错点。
+- 不要在本包另开第二份协议清单：`PLC_PROTOCOLS` 是唯一一份，`BUILTIN_DRIVERS` 与平台目录都从它取，
+  `tests/plc4x-address.test.ts` 断言两者闭合。
 - 不要把 `shared/` 的内容改成依赖 `node:net` / `node:dgram` / `serialport` / `Buffer`——
   前端表单直接复用这些 schema。
 - 不要在本包写 `export *`：`backend/index.ts` 的顶层 `name` / `provide` / `Config` 是 Cordis

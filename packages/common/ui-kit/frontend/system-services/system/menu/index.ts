@@ -18,7 +18,6 @@ export interface MenuVO {
    */
   visible: boolean
   keepAlive: boolean
-  alwaysShow?: boolean
   createTime: Date
 }
 
@@ -44,8 +43,7 @@ const menuWriteData = (data: Partial<MenuWrite>) => {
     component: data.component,
     componentName: data.componentName,
     visible: data.visible,
-    keepAlive: data.keepAlive,
-    alwaysShow: data.alwaysShow
+    keepAlive: data.keepAlive
   }
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 }

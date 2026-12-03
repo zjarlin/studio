@@ -1,0 +1,72 @@
+{
+  "name": "@zjarlin/system-dbx-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SQL 工作台：手写 SQL 的执行端点（只读回滚、写入提交、权限分级）与三栏工作台页面（表树 / 编辑器 / 结果格）。",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts",
+    "./frontend/*": "./frontend/*"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/date-kit": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*"
+  },
+  "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "monaco-editor": "^0.57.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/http": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "monaco-editor": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
+  }
+}

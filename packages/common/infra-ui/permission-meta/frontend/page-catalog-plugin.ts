@@ -6,7 +6,7 @@ import { discoverPagePackages, viewsDirOf, type PagePackage } from './page-packa
 import { collectCatalogSnapshot } from './menu-catalog.ts'
 import { toMenuCatalog } from './catalog/lifecycle.ts'
 import type { CatalogExtension } from './catalog/contracts.ts'
-import { permissionMeta } from './vite.ts'
+import { collectVueFiles, permissionMeta } from './vite.ts'
 
 const publicId = 'virtual:page-catalog'
 const resolvedId = '\0virtual:page-catalog'
@@ -54,14 +54,32 @@ export function pageCatalog(options: PageCatalogOptions = {}): Plugin[] {
         }
         const snapshot = collectCatalogSnapshot(root, packages, hostViews, catalogOptions(options))
         const catalog = toMenuCatalog(snapshot)
-        const imports = packages.map((pkg, index) =>
-          `import { pages as package${index} } from ${JSON.stringify(pkg.entry.replaceAll('\\', '/'))}`,
-        ).join('\n')
+        // 入口可有可无：写了 `pages.ts` 的包用它（可以收窄「哪些文件算页面」），
+        // 没写的按目录约定装配 —— 少一份手抄、也少一种「装了但没注册」的坏法。
+        //
+        // 没写入口的包**在这里就展开成静态 import 表**，不用 `import.meta.glob`：
+        // 虚拟模块里的 glob 只接受 `/` 开头且相对构建根求值，而包目录常在构建根之外
+        // （本仓 `studio/` 是子模块），拼出来的路径会落到错误的位置。文件清单本来就
+        // 在 Node 侧算过一遍（`collectVueFiles`），直接生成逐个 `import()` 最稳。
+        const imports = packages.map((pkg, index) => pkg.entry === undefined
+          ? ''
+          : `import { pages as package${index} } from ${JSON.stringify(pkg.entry.replaceAll('\\', '/'))}`,
+        ).filter((line) => line !== '').join('\n')
         // 前缀必须按包自己的页面目录算：`frontend/views` 的包写成 `src/views` 会让
         // `file.slice(file.lastIndexOf(prefix))` 找不到，组件键变成整条相对路径。
-        const registries = packages.map((pkg, index) =>
-          `[${JSON.stringify(pkg.name)}, package${index}, ${JSON.stringify(`/${viewsDirOf(pkg.views)}/`)}]`,
-        ).join(',\n  ')
+        // 第三项为 `null` 表示 entries 已经是 `component → loader`，不再切前缀。
+        const registries = packages.map((pkg, index) => {
+          if (pkg.entry !== undefined) {
+            const prefix = `/${viewsDirOf(pkg.views)}/`
+            return `[${JSON.stringify(pkg.name)}, package${index}, ${JSON.stringify(prefix)}]`
+          }
+          const entries = collectVueFiles(pkg.views, ['.']).map((relative) => {
+            const component = relative.replace(/\.(vue|tsx)$/, '')
+            const absolute = path.join(pkg.views, relative).replaceAll('\\', '/')
+            return `${JSON.stringify(component)}: () => import(${JSON.stringify(absolute)})`
+          })
+          return `[${JSON.stringify(pkg.name)}, { ${entries.join(', ')} }, null]`
+        }).join(',\n  ')
         return `${imports}
 export const catalog = ${JSON.stringify(catalog)}
 export const metadata = ${JSON.stringify(snapshot.metadata)}
@@ -78,7 +96,9 @@ const owners = new Map()
 const hostOverrides = new Set(${JSON.stringify(options.hostOverrides ?? [])})
 for (const [owner, entries, prefix] of registries) {
   for (const [file, loader] of Object.entries(entries)) {
-    const component = file.slice(file.lastIndexOf(prefix) + prefix.length).replace(/\\.(vue|tsx)$/, '')
+    const component = prefix === null
+      ? file
+      : file.slice(file.lastIndexOf(prefix) + prefix.length).replace(/\\.(vue|tsx)$/, '')
     if (!declared.has(component)) continue
     if (pages[component]) {
       if (owner !== 'application' && owners.get(component) === 'application' && hostOverrides.has(component)) continue
@@ -89,7 +109,12 @@ for (const [owner, entries, prefix] of registries) {
   }
 }
 for (const component of declared) {
-  if (!pages[component]) throw new Error("页面锚点没有通过 /pages 导出: " + component)
+  if (!pages[component]) {
+    throw new Error(
+      "页面锚点不在所属包的 " + component.split('/')[0] + " 页面目录里: " + component +
+      "（检查该包的 frontend/views 布局，或它显式 pages.ts 的 glob 是否收窄过头）",
+    )
+  }
 }
 `
       },

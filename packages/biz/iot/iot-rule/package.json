@@ -13,6 +13,16 @@
     "./controllers": "./backend/controllers.ts",
     "./frontend/*": "./frontend/*"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",

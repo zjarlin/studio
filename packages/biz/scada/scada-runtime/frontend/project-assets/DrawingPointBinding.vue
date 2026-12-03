@@ -7,6 +7,7 @@ import type {
 } from '@scada-kernel/graphics/scene.mjs'
 import { assetQuery } from '@scada-symbols/graphics/asset-history/asset-navigation.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ScadaRuntimeService, type DeviceOptionView, type ScadaResource } from '../../shared/index.ts'
@@ -130,6 +131,45 @@ function bind(key: string) {
     })
 }
 
+
+/**
+ * 绑定字段的「提交语义」草稿。
+ *
+ * `el-input` 是受控组件：只给 `model-value` 不回写会被逐帧重置，出现「敲一个字就消失」；
+ * 而这个面板的提交时机是**失焦/回车**（只有那时才 patch 绑定），不是每次按键 ——
+ * 逐字写回会把撤销栈刷成一片。所以每个字段持有一份草稿，`change` 时提交。
+ *
+ * 用一张表而不是给每个字段各写一个 ref：字段名与 `DrawingBinding` 的键一一对应，
+ * 加字段时只改这张表，不会漏。
+ */
+const fieldDraft = ref<Record<string, string>>({})
+const FIELD_KEYS = ['unit', 'decimals', 'runningValue', 'alarmValue', 'maxAgeMillis'] as const
+watch(
+    () => props.node.binding,
+    (binding) => {
+        if (!binding) {
+            fieldDraft.value = {}
+            return
+        }
+        fieldDraft.value = Object.fromEntries(
+            FIELD_KEYS.map((key) => [key, String(binding[key] ?? '')])
+        ) as Record<string, string>
+    },
+    { immediate: true }
+)
+
+function commitField(key: (typeof FIELD_KEYS)[number], value: string) {
+    fieldDraft.value = { ...fieldDraft.value, [key]: value }
+    if (key === 'decimals' || key === 'maxAgeMillis') {
+        const parsed = Number(value)
+        // 空值/NaN 不写回：半截输入不该把绑定改成 0。
+        if (!Number.isFinite(parsed)) return
+        change({ [key]: parsed })
+        return
+    }
+    change({ [key]: value })
+}
+
 function change(patch: Partial<DrawingBinding>) {
     if (props.node.binding) {
         props.update({ binding: { ...props.node.binding, ...patch } })
@@ -167,8 +207,11 @@ onBeforeUnmount(() => {
         <ElSelect :teleported="false" v-if="deviceBinding !== false" :model-value="node.binding?.key ?? ''"
             :aria-label="t('scada.bindingPoint')" :placeholder="t('scada.bindingPoint')" clearable filterable
             :loading="loading" :disabled="!editing || !deviceId || loading" @change="bind">
-            <ElOption v-if="node.binding && !points.some((p) => p.key === node.binding?.key)" :value="node.binding.key"
-                :label="node.binding.key + ' · ' + t('scada.pointUnavailable')" disabled />
+            <!-- 失效点位补一条候选项：`el-option` 的 value 不接受 undefined，这里先收敛成空串，
+                 反正「没有值」时整条候选都被 v-if 拦掉，不会渲染一个空值项。 -->
+            <ElOption v-if="node.binding?.key && !points.some((p) => p.key === node.binding?.key)"
+                :value="node.binding.key" :label="node.binding.key + ' · ' + t('scada.pointUnavailable')"
+                disabled />
             <ElOption v-for="point in points" :key="point.key" :value="point.key" :label="point.key" />
         </ElSelect>
         <p v-if="error" role="alert">{{ error }}</p>
@@ -178,22 +221,32 @@ onBeforeUnmount(() => {
         <p v-else-if="apis" class="api-empty">{{ t('scada.bindingApiEmpty') }}</p>
         <template v-if="node.binding">
             <label>{{ t('scada.bindingUnit')
-            }}<input :value="node.binding.unit" :disabled="!editing" maxlength="24"
-                    @change="change({ unit: ($event.target as HTMLInputElement).value })" /></label>
+            }}<ElInput :model-value="fieldDraft.unit ?? ''" :disabled="!editing" maxlength="24"
+                    :aria-label="t('scada.bindingUnit')"
+                    @update:model-value="(value: string) => (fieldDraft = { ...fieldDraft, unit: value })"
+                    @change="(value: string) => commitField('unit', value)" /></label>
             <label>{{ t('scada.bindingDecimals')
-            }}<input type="number" min="0" max="6" :value="node.binding.decimals" :disabled="!editing"
-                    @change="change({ decimals: Number(($event.target as HTMLInputElement).value) })" /></label>
+            }}<ElInput type="number" min="0" max="6" :model-value="fieldDraft.decimals ?? ''"
+                    :disabled="!editing" :aria-label="t('scada.bindingDecimals')"
+                    @update:model-value="(value: string) => (fieldDraft = { ...fieldDraft, decimals: value })"
+                    @change="(value: string) => commitField('decimals', value)" /></label>
             <label>{{ t('scada.bindingRunning')
-            }}<input :value="node.binding.runningValue" :disabled="!editing" maxlength="80"
-                    @change="change({ runningValue: ($event.target as HTMLInputElement).value })" /></label>
+            }}<ElInput :model-value="fieldDraft.runningValue ?? ''" :disabled="!editing" maxlength="80"
+                    :aria-label="t('scada.bindingRunning')"
+                    @update:model-value="(value: string) => (fieldDraft = { ...fieldDraft, runningValue: value })"
+                    @change="(value: string) => commitField('runningValue', value)" /></label>
             <label>{{ t('scada.bindingAlarm')
-            }}<input :value="node.binding.alarmValue" :disabled="!editing" maxlength="80"
-                    @change="change({ alarmValue: ($event.target as HTMLInputElement).value })" /></label>
+            }}<ElInput :model-value="fieldDraft.alarmValue ?? ''" :disabled="!editing" maxlength="80"
+                    :aria-label="t('scada.bindingAlarm')"
+                    @update:model-value="(value: string) => (fieldDraft = { ...fieldDraft, alarmValue: value })"
+                    @change="(value: string) => commitField('alarmValue', value)" /></label>
             <label>{{ t('scada.bindingFreshness')
-            }}<input type="number" min="1000" max="3600000" :value="node.binding.maxAgeMillis" :disabled="!editing"
-                    @change="change({ maxAgeMillis: Number(($event.target as HTMLInputElement).value) })" /></label>
-            <button v-if="node.binding.deviceId" type="button" @click="emit('device', node.binding.deviceId)">{{
-                t('scada.inspectBoundDevice') }}</button>
+            }}<ElInput type="number" min="1000" max="3600000" :model-value="fieldDraft.maxAgeMillis ?? ''"
+                    :disabled="!editing" :aria-label="t('scada.bindingFreshness')"
+                    @update:model-value="(value: string) => (fieldDraft = { ...fieldDraft, maxAgeMillis: value })"
+                    @change="(value: string) => commitField('maxAgeMillis', value)" /></label>
+            <ElButton v-if="node.binding.deviceId" @click="emit('device', node.binding.deviceId)">{{
+                t('scada.inspectBoundDevice') }}</ElButton>
         </template>
     </div>
 </template>
@@ -219,13 +272,11 @@ label {
     font-size: 12px;
 }
 
-input,
-button {
-    padding: 6px;
-    border: 1px solid #ffffff22;
-    border-radius: 4px;
-    background: #142334;
-    color: #dce8f3;
+/* 控件是 el-input / el-button：这里不给 input/button 写皮肤。
+ * `.point-binding input` 这类「类 + 类型」选择器优先级高于 `.el-input__inner`，
+ * 会把组件库的输入框整片盖回原生外观。 */
+.point-binding > .el-select + .el-select {
+    margin-top: 0;
 }
 
 p {

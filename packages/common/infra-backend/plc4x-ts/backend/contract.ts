@@ -130,6 +130,19 @@ export interface PlcDriver {
    */
   readonly connectionHandshake?: boolean
   /**
+   * 连接级**通用**参数里，本协议不适用、界面上不该出现的项（按 `CONNECTION_PARAMETERS` 的名字）。
+   *
+   * 为什么需要在协议侧声明而不能由页面按协议名排除：`zero-based` / `byte-order` 这类通用参数
+   * 是**地址语义**，有些协议的地址语法已经把它钉死（S7 的 `%DB1.DBW0` 恒为零基字节地址，
+   * 线上恒为大端 `ABCD`），界面再给一个「地址零基 / 字节序」的下拉只会让人以为能改：
+   * 填了不生效，且没有任何报错。排除清单写在驱动上，页面（以及任何读目录的地方）
+   * 就只渲染真的能改变行为的字段，不必再维护第二张按协议名的排除表。
+   *
+   * 只影响**界面目录**（`PlcDriverDescriptor.connectionParameterExclusions`），不影响 URI 解析：
+   * 老数据里带着 `?zero-based=true` 仍然照常解析，不会因为这次收敛而读不出来。
+   */
+  readonly connectionParameterExclusions?: readonly string[]
+  /**
    * 是否支持协议层认证。现场总线（Modbus / S7 / MC / FINS / SRTP）全部为 `false`：
    * URI 里写了 `?password=` 会得到「该协议不接受认证参数」的明确报错，
    * 而不是被静默丢掉后让人以为「配了密码就安全了」。
@@ -159,6 +172,13 @@ export interface PlcDriverDescriptor {
   readonly supportsAuth: boolean
   /** 建链是否含协议层握手；决定自检能不能报 `UP`（见 `PlcDriver.connectionHandshake`）。 */
   readonly connectionHandshake: boolean
+  /**
+   * 本协议不适用的连接级通用参数（见 `PlcDriver.connectionParameterExclusions`）。
+   *
+   * 目录侧据此把这些项从「通用参数」块里剔掉：它们对本协议是**恒定值**，
+   * 露在表单上只会造成「填了不生效」。
+   */
+  readonly connectionParameterExclusions: readonly string[]
 }
 
 /**

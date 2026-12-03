@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { blockType, dataPorts } from '@scada-kernel/graphics/fbd/model.mjs'
 import type { DrawingCommand, DrawingScene } from '@scada-kernel/graphics/scene.mjs'
+import { ElButton, ElOption, ElSelect } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DataflowResult } from './engine.mjs'
@@ -81,32 +82,34 @@ function connect() {
         <p v-if="!sources.length" class="data-connections-empty" data-testid="fbd-no-source">
             {{ t('noSource') }}
         </p>
-        <label>{{ t('from')
-            }}<select v-model="from" data-testid="fbd-from">
-                <option value="">{{ t('empty') }}</option>
-                <option v-for="node in sources" :key="node.id" :value="node.id">
-                    {{ label(node.id) }}
-                </option>
-            </select></label>
-        <label>{{ t('to')
-            }}<select v-model="to" data-testid="fbd-to">
-                <option value="">{{ t('empty') }}</option>
-                <option v-for="node in targets" :key="node.id" :value="node.id">
-                    {{ label(node.id) }}
-                </option>
-            </select></label>
+        <label>{{ t('from') }}
+            <ElSelect v-model="from" size="small" data-testid="fbd-from" :aria-label="t('from')"
+                popper-class="scada-select-popper">
+                <ElOption value="" :label="t('empty')" />
+                <ElOption v-for="node in sources" :key="node.id" :value="node.id" :label="label(node.id)" />
+            </ElSelect>
+        </label>
+        <label>{{ t('to') }}
+            <ElSelect v-model="to" size="small" data-testid="fbd-to" :aria-label="t('to')"
+                popper-class="scada-select-popper">
+                <ElOption value="" :label="t('empty')" />
+                <ElOption v-for="node in targets" :key="node.id" :value="node.id" :label="label(node.id)" />
+            </ElSelect>
+        </label>
         <p v-if="sources.length && !targets.length" class="data-connections-empty" data-testid="fbd-no-target">
             {{ t('noTarget') }}
         </p>
-        <label>{{ t('port')
-            }}<select v-model="port" data-testid="fbd-port">
-                <option v-for="entry in ports" :key="entry.id" :value="entry.id">
-                    {{ portLabel(entry.id) }} · {{ entry.dataType }}
-                </option>
-            </select></label>
-        <button type="button" data-testid="fbd-connect" :disabled="!from || !to || !port" @click="connect">
+        <label>{{ t('port') }}
+            <ElSelect v-model="port" size="small" data-testid="fbd-port" :aria-label="t('port')"
+                popper-class="scada-select-popper">
+                <ElOption v-for="entry in ports" :key="entry.id" :value="entry.id"
+                    :label="`${portLabel(entry.id)} · ${entry.dataType}`" />
+            </ElSelect>
+        </label>
+        <ElButton size="small" type="primary" data-testid="fbd-connect" :disabled="!from || !to || !port"
+            @click="connect">
             {{ t('connect') }}
-        </button>
+        </ElButton>
         <p v-if="error" class="data-connections-error" role="alert" data-testid="fbd-error">
             {{ error }}
         </p>
@@ -118,10 +121,11 @@ function connect() {
                     result.blocks[line.from.node]?.status === 'good'
                         ? JSON.stringify(result.blocks[line.from.node]?.value)
                         : result.blocks[line.from.node]?.quality ?? '—'
-                    }}</output>
-                <button type="button" :aria-label="t('remove')" @click="apply([{ op: 'remove', id: line.id }])">
+                }}</output>
+                <ElButton text size="small" type="danger" :aria-label="t('remove')" :title="t('remove')"
+                    @click="apply([{ op: 'remove', id: line.id }])">
                     ×
-                </button>
+                </ElButton>
             </li>
         </ul>
     </section>
@@ -154,12 +158,11 @@ label {
     gap: 4px;
 }
 
-select {
+/* 三个下拉都是 el-select：这里只让它占满标签列，皮肤与弹层交给组件库
+ * （`popper-class="scada-select-popper"` 负责深色；原生 select 的弹层是浏览器画的，
+ * 深色面板下会掉出一块白底）。 */
+.data-connections label :deep(.el-select) {
     width: 100%;
-    min-height: 30px;
-    color: var(--scada-text);
-    background: var(--scada-bg-panel);
-    border: 1px solid var(--scada-border-strong);
 }
 
 ul {

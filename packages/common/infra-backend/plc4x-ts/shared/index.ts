@@ -8,10 +8,13 @@
  * 顶层的 `name` / `inject` / `Config` 是插件元数据，被同名导出顶掉会让插件永远 PENDING。
  * 手动列名，多写几行换一个不会静默坏掉的启动。
  */
-export type { PlcDataFormat } from "./byte-order.ts"
+export type { PlcDataFormat, PlcDataFormatName } from "./byte-order.ts"
 export {
   DEFAULT_DATA_FORMATS,
   PLC_DATA_FORMATS,
+  PLC_DATA_FORMAT_NAMES,
+  dataFormatLabelOf,
+  dataFormatOfName,
   isPlcDataFormat,
   parsePlcDataFormat,
 } from "./byte-order.ts"
@@ -30,29 +33,112 @@ export type { PlcErrorCode, PlcErrorInfo, PlcErrorInit } from "./errors.ts"
 export { PLC_ERROR_CODES, PlcError, isTransportLoss, toPlcError } from "./errors.ts"
 
 export type { PlcHealth, PlcHealthStatus } from "./health.ts"
-export type { ModbusFraming, ModbusStationRange } from "./modbus.ts"
+export type {
+  ModbusAreaName,
+  ModbusAreaSpec,
+  ModbusDialect,
+  ModbusDriverArea,
+  ModbusFraming,
+  ModbusStationRange,
+} from "./modbus.ts"
 export {
+  MODBUS_ADDRESS_LIMITS,
+  MODBUS_AREA_NAMES,
+  MODBUS_AREA_SPECS,
+  MODBUS_DIALECTS,
+  MODBUS_DRIVER_AREAS,
   MODBUS_FRAMINGS,
   MODBUS_MBAP_STATION_RANGE,
   MODBUS_PROTOCOL_FRAMINGS,
+  MODBUS_REFERENCE_MAX_OFFSET,
+  MODBUS_SERIAL_DATA_BITS,
   MODBUS_SERIAL_STATION_RANGE,
+  isModbusBitArea,
   isModbusProtocol,
+  isModbusWritableArea,
+  modbusAreaNameOf,
+  modbusAreaSpecOf,
+  modbusDriverAreaOf,
   modbusFramingOf,
+  modbusOffsetOf,
+  modbusReferenceOf,
   modbusStationRange,
+  modbusSerialDataBitsOf,
   modbusStationRangeOf,
 } from "./modbus.ts"
+
+export type { S7AreaSpec, S7PointArea } from "./plc-point-areas.ts"
+export {
+  S7_ADDRESS_LIMITS,
+  S7_AREA_SPECS,
+  S7_POINT_AREAS,
+  s7AreaSpecOf,
+} from "./plc-point-areas.ts"
+
+export type { PlcAreaSpec, PlcDeviceFamily } from "./plc-areas.ts"
+export {
+  PLC_AREA_LIMITS,
+  PLC_DEVICE_AREAS,
+  PLC_DEVICE_FAMILIES,
+  bitOnlyAreasOf,
+  hexAreasOf,
+  plcAreaAliasesOf,
+  plcAreaOf,
+  plcAreaRadixOf,
+  wordOnlyAreasOf,
+} from "./plc-areas.ts"
+
+export type { PlcProtocolName } from "./protocols.ts"
+export { PLC_PROTOCOLS, isPlcProtocolName } from "./protocols.ts"
+
+export type {
+  ConvertedPlcPoint,
+  PlcAddressDirection,
+} from "./plc4x-address.ts"
+export {
+  convertPlc4xAddress,
+  plc4xPointTag,
+  supportsPlc4xPointAddress,
+} from "./plc4x-address.ts"
+
+export type { PlcReading } from "./reading.ts"
+export { readingOfSample, readingWithEngineering } from "./reading.ts"
+
+export type { EngineeringCoefficients, EngineeringTransform } from "./engineering.ts"
+export {
+  IDENTITY_ENGINEERING,
+  applyEngineering,
+  engineeringOf,
+  isIdentityEngineering,
+  removeEngineering,
+} from "./engineering.ts"
 
 export type { PlcQuality, PlcSample, PlcSampleInit } from "./quality.ts"
 export { PLC_QUALITIES, badSample, createSample, goodSample, isGood } from "./quality.ts"
 
 export type {
   PlcDataType,
+  PlcDataTypeSpec,
   PlcNumericDataType,
   PlcScalar,
   PlcValueOf,
   PlcValueTypeMap,
 } from "./types.ts"
-export { NUMERIC_DATA_TYPES, PLC_DATA_TYPES, isNumericDataType, isPlcDataType } from "./types.ts"
+export {
+  NUMERIC_DATA_TYPES,
+  PLC_DATA_TYPES,
+  PLC_DATA_TYPE_SPECS,
+  PLC_NUMERIC_TYPE_NAMES,
+  PLC_TEXT_TYPE_NAMES,
+  PLC_WORD_BITS,
+  PLC_WORD_MAX_BIT,
+  isNumericDataType,
+  isPlcDataType,
+  isPlcNumericTypeName,
+  plcDataTypeOf,
+  plcDataTypeSpec,
+  plcTypeBytes,
+} from "./types.ts"
 
 export type { PlcTag, PlcTagAccess } from "./tag.ts"
 export { PLC_TAG_ACCESS, applyScaling, isWritableTag, removeScaling, tagLength } from "./tag.ts"

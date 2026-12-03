@@ -91,7 +91,15 @@ import type { ModelDocument } from '../shared/types'
 import { latestVersions } from './modelLibrary.mjs'
 const props = defineProps<{
   models: ModelDocument[]
-  selectedId?: string
+  /**
+   * 已选中的本体模型 id。
+   *
+   * `string | null`：契约里 `AssemblyConfiguration.modelId` 是**可空**的
+   * （服务端恒出键、无模型时给 `null`），页面直接把 `config.modelId` 绑进来，
+   * 所以这里必须允许 `null` 而不仅是缺席 —— 写 `selectedId?: string` 会让
+   * `:selected-id="config.modelId"` 报 TS2322。
+   */
+  selectedId?: string | null
   usedIds: string[]
   loading: boolean
   query: string

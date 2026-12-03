@@ -11,6 +11,7 @@ import type {
   PlcWriteRequest,
 } from "../contract.ts"
 import { scalarByteWidth } from "../byte-transform.ts"
+import { PLC_AREA_LIMITS } from "../../shared/plc-areas.ts"
 import { FrameBuilder, FrameReader } from "../frame.ts"
 import type { PlcDataType } from "../../shared/types.ts"
 
@@ -80,8 +81,9 @@ export function parseGeAddress(raw: string, defaults: PlcAddressDefaults = {}): 
   if (!(GE_AREAS as readonly string[]).includes(area)) {
     throw invalidAddress(raw, `不支持的 GE 区：${area}（支持 ${GE_AREAS.join("/")}）`)
   }
-  if (!Number.isSafeInteger(number) || number < 1 || number > 65536) {
-    throw invalidAddress(raw, "GE 地址编号必须在 1..65536")
+  const limits = PLC_AREA_LIMITS.ge
+  if (!Number.isSafeInteger(number) || number < limits.min || number > limits.max) {
+    throw invalidAddress(raw, `GE${limits.label}必须在 ${limits.min}..${limits.max}`)
   }
   return createAddress(
     {

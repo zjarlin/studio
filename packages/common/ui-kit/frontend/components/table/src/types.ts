@@ -24,3 +24,21 @@ export type TableProps = {
   data?: Recordable
   expand?: boolean
 } & Recordable
+
+/**
+ * 分页列表的最小形状（`TableSelectForm.open()` 的取数函数返回值）。
+ *
+ * 不引 `@zjarlin/ui-foundation` 的 `PageResult`：这个组件在 `@zjarlin/ui-kit` 最底层，
+ * 只用到两个字段；形状写在这里，调用方传 `PageResult<T>` 也能结构化兼容。
+ * `total` 允许字符串是后端 `Long` 序列化的实情。
+ */
+export interface TableSelectPage {
+  list?: unknown[]
+  total?: number | string
+}
+
+/** `TableSelectForm.open()` 接受的取数函数。 */
+export type TableSelectLoader = (params: {
+  pageNo: number
+  pageSize: number
+}) => Promise<TableSelectPage>

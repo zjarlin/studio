@@ -200,15 +200,39 @@ test('ApplicationHome 被识别成首页；其余路由不投票', () => {
   assert.deepEqual(result.home, { path: '/home', title: '首页', icon: 'ep:home-filled' })
 })
 
-test('没有按路径命中时路由名退化为 menu:<id>，避免同名菜单互相覆盖', () => {
-  const menus = [{ id: 7, type: 2, path: '/x', name: 'X', component: 'demo/x' }]
+test('路由名是代码锚点：数据行路径变了（管理员改目录 URL）也不退化成 menu:<id>', () => {
+  const menus = [{ id: 7, type: 2, path: '/renamed/x', name: 'X', component: 'demo/x' }]
   const [route] = planMenuRoutes(menus, {
     declarations: declarations([['demo/x', { componentName: 'SomeName' }]]),
-    // 故意不给 componentByPath
+    // 构建期声明里的路径是 /x，数据行被改成 /renamed/x：名字不该跟着 URL 漂。
+    componentByPath: new Map([['/x', 'demo/x']]),
     describePage: describe({ 'demo/x': { kind: 'component' } })
   }).routes
 
-  assert.equal(route.name, 'menu:7')
+  assert.equal(route.path, '/renamed/x')
+  assert.equal(route.name, 'SomeName')
+})
+
+test('同一组件被多条菜单复用时路由名按菜单 id 区分，不互相覆盖', () => {
+  const menus = [
+    { id: 7, type: 2, path: '/x', name: 'X', component: 'demo/x' },
+    { id: 8, type: 2, path: '/y', name: 'Y', component: 'demo/x' }
+  ]
+  const routes = planMenuRoutes(menus, {
+    declarations: declarations([['demo/x', { componentName: 'SomeName' }]]),
+    describePage: describe({ 'demo/x': { kind: 'component' } })
+  }).routes
+
+  assert.deepEqual(routes.map((route) => route.name).sort(), ['menu:7', 'menu:8'])
+})
+
+test('没有构建期声明时退回 menu:<id>（运行期注册的页面没有代码锚点）', () => {
+  const menus = [{ id: 9, type: 2, path: '/agent', name: '页面助手', component: 'runtime/agent' }]
+  const [route] = planMenuRoutes(menus, {
+    describePage: describe({ 'runtime/agent': { kind: 'component' } })
+  }).routes
+
+  assert.equal(route.name, 'menu:9')
 })
 
 test('没有 ApplicationHome 时 home 为 null（壳据此走退化目标）', () => {

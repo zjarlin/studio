@@ -104,8 +104,14 @@ const code = computed(() => view.value.selection?.code ?? '')
   gap: 0;
 }
 
+/* 渲染器的尺寸**由渲染器自己说**：面板只给它「可用的那份空间」，不替它决定主轴尺寸。
+   所以这里是 `flex-basis: auto` 而不是 `0%` —— 后者会把子元素声明的 `height` 整个盖掉
+   （flex 主轴尺寸优先看 `flex-basis`，与 `height` 无关）。真实症状：发布页在独立运行态
+   （`?mode=run`）写的是 `height: 100dvh`，但它是本面板的 flex 子项，`flex-basis: 0%` 让它
+   只剩内容高度 —— 1920×1080 的大屏实测只渲染出 390px 高，其余是空白，而类型检查、
+   构建、单测全绿。`min-height: 0` 保留：让子元素能收缩到父容器里，而不是把父容器顶大。 */
 .cockpit-panel-canvas {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
 }
 

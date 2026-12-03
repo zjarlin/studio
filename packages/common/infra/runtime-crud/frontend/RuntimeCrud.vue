@@ -75,23 +75,15 @@ import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { MetadataDocument, MetadataField } from '../shared/index.ts'
+import type {
+    MetadataDocument,
+    MetadataField,
+    RuntimeSplitOption,
+} from '../shared/index.ts'
 import { createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
-
-/** 左树右表的布局声明（`option.split`）解析后的形状。 */
-interface SplitOption {
-    resource: string
-    labelProp: string
-    valueProp: string
-    filterProp: string
-    query: Row
-    title: string
-    /** 原样的 `search` 声明；解析交给 `split-search.mjs`（纯函数，可单测）。 */
-    search: unknown
-}
 
 const props = defineProps<{ resource: string; metadataEditable?: boolean }>()
 const { t } = useI18n({ useScope: 'local', messages })
@@ -129,7 +121,7 @@ const metadataDocument = ref<MetadataDocument | null>(null)
  * （字典类型/字典项、产品/设备、目录/文件），写一次组件就只有一份布局知识；
  * 每加一对表只加一条 JSON。
  */
-const split = computed<SplitOption | null>(() => {
+const split = computed<RuntimeSplitOption | null>(() => {
     const value = state.metadata?.option?.split
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null
     const option = value as Record<string, unknown>
@@ -226,7 +218,7 @@ function reloadTree() {
  * 知道自己站在哪个视图里 —— 靠 `rows[0].value` 猜前缀会在「搜索结果里第一项
  * 恰好是子项」时猜错，那种错误只在特定关键词下出现。
  */
-function scopeKeyOf(rows: TreeNode[], option: SplitOption, scope: Row, searching: boolean): string | null {
+function scopeKeyOf(rows: TreeNode[], option: RuntimeSplitOption, scope: Row, searching: boolean): string | null {
     if (option.filterProp === '') return null
     const wanted = scope[option.filterProp]
     if (wanted === undefined || wanted === null || wanted === '') return null

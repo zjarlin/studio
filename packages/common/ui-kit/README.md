@@ -124,7 +124,7 @@ import Drawer from '@ui-kit/components/drawer/Drawer.vue'
 | `HOST_DICT` | `getDictOptions`、`getDictMap`、`loadDictOptions`、`resetDict` | `@zjarlin/system-dict-ui/cordis-plugin` |
 | `HOST_USER` | `useUserStore` | `@zjarlin/system-user-ui/cordis-plugin` |
 | `HOST_STORAGE` | `useCache`、`CACHE_KEY` | 本包 `./di` 的 `PageCacheCompiletimePlugin`（`host/storage`，`provide` 阶段） |
-| `HOST_VIEWPORT` | `mobile`：宿主移动端状态的响应式引用，供 `Descriptions` 等切换排版 | 宿主 |
+| `HOST_VIEWPORT` | `mobile`：宿主移动端状态的响应式引用，供 `Descriptions` 等切换排版 | 本包 `./di` 的 `HostViewportCompiletimePlugin`（`host/viewport`，`provide` 阶段）：`matchMedia('(max-width: 767.9px)')`，与 UnoCSS `lt-md:` 逐字一致；卸载 Fiber 时一起摘掉监听 |
 | `HOST_ROUTER` | `router`、`homePage`、`availablePagePaths`、`installMenuRoutes` | 宿主 `RouterCompiletimePlugin` |
 | `HOST_MESSAGE` | 可选；不绑定 `useMessage()` 直接落到 Element Plus | 宿主 |
 | `HOST_ICON_RENDERER` | `renderSVG(icon)`：iconify 集合怎么变 SVG | 本包 `./di` 的 `IconRendererCompiletimePlugin`（`host/icon-renderer`，`provide` 阶段）：值来自 `@purge-icons/generated`，宿主装了 `vite-plugin-purge-icons` 就由它构建期把用到的集合内联进来，没装时退化成 `@iconify/iconify` 的再导出（`renderSVG()` 返回 `null`，`Icon.vue` 保留空 span 等宿主 SVG 管线接管） |

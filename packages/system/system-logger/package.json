@@ -11,6 +11,15 @@
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "vue": "^3.5.0",
     "element-plus": "^2.9.0",

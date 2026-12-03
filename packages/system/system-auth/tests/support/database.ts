@@ -90,7 +90,7 @@ CREATE TABLE system_menu (
   creator INTEGER, updater INTEGER, name TEXT NOT NULL, permission TEXT,
   type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id INTEGER, path TEXT,
   icon TEXT, component TEXT, component_name TEXT,
-  visible INTEGER, keep_alive INTEGER, always_show INTEGER
+  visible INTEGER, keep_alive INTEGER
 );
 CREATE TABLE system_role (
   create_time TEXT NOT NULL, update_time TEXT, id INTEGER PRIMARY KEY,
@@ -143,7 +143,7 @@ CREATE TABLE system_sms_template (
  * 三处**必须**与 sql.js 那份不同，都是真库的硬约束：
  *
  * - `id BIGINT`：19 位雪花编号装不进 `INTEGER`（`value out of range for type integer`）；
- * - `visible / keep_alive / always_show / leaf_flag BOOLEAN`：PG 上必须是真 `boolean`，
+ * - `visible / keep_alive / leaf_flag BOOLEAN`：PG 上必须是真 `boolean`，
  *   否则「传布尔参数」会报 `column is boolean but expression is integer`；
  * - `create_time TIMESTAMP`：`pg` 会把它解析成 `Date`，而 `timestampOf()` 对
  *   `Date` 与字符串都接得住 —— 这条路径因此两侧都覆盖到。
@@ -163,7 +163,7 @@ const POSTGRES_SCHEMA: readonly string[] = [
     creator BIGINT, updater BIGINT, name VARCHAR(255) NOT NULL, permission VARCHAR(255),
     type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id BIGINT, path VARCHAR(255),
     icon VARCHAR(255), component VARCHAR(255), component_name VARCHAR(255),
-    visible BOOLEAN, keep_alive BOOLEAN, always_show BOOLEAN
+    visible BOOLEAN, keep_alive BOOLEAN
   )`,
   `CREATE TABLE system_role (
     create_time TIMESTAMP NOT NULL, update_time TIMESTAMP, id BIGINT PRIMARY KEY,

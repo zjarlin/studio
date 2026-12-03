@@ -95,7 +95,7 @@ CREATE TABLE system_menu (
   updater INTEGER, creator INTEGER, name TEXT NOT NULL, permission TEXT,
   type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id INTEGER, path TEXT,
   icon TEXT, component TEXT, component_name TEXT,
-  visible INTEGER, keep_alive INTEGER, always_show INTEGER
+  visible INTEGER, keep_alive INTEGER
 );
 CREATE TABLE system_menu_metadata (
   id TEXT PRIMARY KEY, application TEXT NOT NULL, menu_id INTEGER NOT NULL UNIQUE,

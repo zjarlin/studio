@@ -99,7 +99,8 @@ export const IotComponentInstance = defineEntity(
  * `iot_assembly_state` —— 装配的当前状态（每个 owner 一条）。
  *
  * 主键是 `owner_id`（指向 `iot_node`，不是独立 id）。`protocol_configuration`
- * 与 `connection_id` 是 V20261107 之后补的列，装配工作台读取本体协议模板用。
+ * 与 `connection_id` 是 V20261107 之后补的列，装配工作台读取本体协议模板用；
+ * `private_model` 是 V20261227 补的私有能力片段（键不带前缀，与本体模型同一命名空间）。
  */
 export const IotAssemblyState = defineEntity(
   'IotAssemblyState',
@@ -111,6 +112,9 @@ export const IotAssemblyState = defineEntity(
     enabled: { type: 'boolean', default: false },
     protocolConfiguration: { type: 'varchar', name: 'protocol_configuration', nullable: true },
     connectionId: { type: 'bigint', name: 'connection_id', nullable: true },
+    // 私有能力（`V20261227` 加的列）：产品/设备自定义、不进模型库的 WoT 片段。
+    // 与 `protocol_configuration` 同一处置 —— 两种方言上都是 TEXT，读到的是 JSON 原文。
+    privateModel: { type: 'varchar', name: 'private_model', nullable: true },
   },
 )
 

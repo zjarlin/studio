@@ -1,5 +1,8 @@
 import type { FinderNode, FinderSlice } from './types'
 
+/** 一栏默认每页条数（约一屏 16 行）。 */
+export const FINDER_PAGE_SIZE: number
+
 export function isExpandable(node: FinderNode): boolean
 export function resolvePath(items: FinderNode[], path: readonly string[]): string[]
 export function buildColumns(items: FinderNode[], path: readonly string[]): FinderSlice[]
@@ -17,3 +20,20 @@ export function moveSelection(
 export function edgeSelection(items: FinderNode[], edge: 'first' | 'last'): string | null
 export function descendSelection(items: FinderNode[], currentId: string | null): string | null
 export function selectedNodes(items: FinderNode[], path: readonly string[]): FinderNode[]
+
+/** 一栏的分页切片；页码越界收敛到 [1, pageCount]。 */
+export function pageSlice(
+  items: FinderNode[],
+  page: number,
+  size?: number
+): {
+  items: FinderNode[]
+  page: number
+  pageCount: number
+  total: number
+  start: number
+  end: number
+}
+
+/** 某条目所在的页序号（1 起）；不在列表里为 0。 */
+export function pageOf(items: FinderNode[], id: string, size?: number): number

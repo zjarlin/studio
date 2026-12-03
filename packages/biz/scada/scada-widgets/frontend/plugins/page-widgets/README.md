@@ -130,6 +130,28 @@ bun x --no-install vue-tsc --noEmit   # 类型
 
 浏览器验收原用宿主 `scripts/scada-page-widgets.e2e.cjs`（Playwright Noble，需先启动宿主或 dev server）（该脚本已于 2026-10-31 随 iot-platform/ui 夹具清理移除）。
 
+### 布局子控件的请求必须真的到宿主手里
+
+`page-crud-layout` / `page-split-layout` 自己不取数，只把子控件（查询栏 / 表格 / 表单）的
+`request` 转给宿主。这条链上**有两处会静默吞掉请求**，症状完全一样（点查询/翻页/取消没反应、
+零报错），所以各有一条门禁：
+
+| 写法 | 后果 | 判据 |
+| --- | --- | --- |
+| `emit('request', { kind, params: { part } })`（漏 `child`） | 宿主 `layoutChildRequest()` 判成「不是布局内部请求」，走布局节点自己那条路，而布局节点不在取数节点表里，请求原地丢弃 | `scada-runtime/tests/layout-widgets.test.mjs` |
+| `@request="forward('form')"`（模板里**调用**工厂） | Vue 编译成 `$event => forward('form')`，每次事件重新调工厂、把返回的 handler 丢掉，`emit` 一次都不执行 | `ui/test/vue-event-handler-factory-guard.test.mjs`（静态，含历史写法自检）+ `ui/scripts/verify-page-crud-layout-cancel.mjs`（行为） |
+
+```bash
+bun run verify:page-crud-layout-cancel   # 静态门禁 + 行为验收，一条命令全跑
+bun run test:vue-handler-factory         # 只跑静态门禁（能认出 2026-12-03 的写法）
+bun run test:page-crud-layout:cancel:browser   # 只跑行为验收（真 Chrome + Playwright）
+```
+
+行为验收只挂 `PageCrudLayout` 本体（`ui/scripts/page-crud-layout-cancel/`），宿主替身按
+`pageDataProvider` 的等价分支开/关表单，于是「新增 → 弹窗打开 → 取消 → 弹窗关闭」和
+「查询 / 刷新 / 翻页」五条请求各自断言，不需要后端。机器上没有 `/opt/google/chrome` 时用
+`CHROMIUM_PATH=<chromium> bun run test:page-crud-layout:cancel:browser`。
+
 桌面 sidecar 的图纸保存与导出回归在父仓 `backend/desktop` 执行 `node --test test/scada-views.test.cjs`。
 
 ## 页面控件入口

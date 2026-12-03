@@ -50,8 +50,25 @@ export const zhCN = {
   emptyLibrary: '组件库还是空的：在「产品」上方的「组件库」里选一种协议和物模型，它就出现在这里。',
   emptyLibraryDrawer: '组件库还是空的：用右上角「新建组件」选一种协议和物模型，保存后即可被任意产品或设备勾选。',
   componentLibrary: '组件库',
-  componentLibraryHint: '组件 = 一种协议 + 一个物模型，租户内复用，不绑定任何产品；产品和设备只勾选它。',
+  componentLibraryHint:
+    '组件 = 一种协议 + 一个物模型，租户内复用，不绑定任何产品；产品和设备只勾选它。组件是物模型的最小单元，同一组件内不能再加第二种协议。',
+  singleProtocolNotice:
+    '一个组件 = 一种协议 + 一个物模型。组件是物模型的最小单元，选定协议后不能再给它加第二种协议；同一台设备要接两种协议，就配两个组件（例：24 米钢化炉 = Modbus 电流组件 + S7 信号组件）。',
   componentLibraryPointer: '新建或编辑组件，请用「产品」上方的组件库入口',
+  coreModel: '本体模型与协议',
+  coreModelHint:
+    '这台设备本身就是一台表（钢化炉 PLC、流量计）时用这一块：选它自己的物模型与协议模板；下面有子设备就做成组件在表格里勾选。',
+  privateAffordances: '私有能力',
+  privateAffordancesHint:
+    '只属于这台产品/设备的属性、动作、事件：不发布进模型库、不出现在别的产品里，键与本体模型的字段同一命名空间（不带前缀）。只加一个不需要协议的私有属性，也可以直接在这里定义。',
+  privateAffordancesConflict: '与本体物模型重名，保存会被拒绝：{keys}',
+  privateParseError: '无法解析当前私有能力：{message}',
+  privateProperties: '属性 ({count})',
+  privateActions: '动作 ({count})',
+  privateEvents: '事件 ({count})',
+  addProperty: '添加属性',
+  addAction: '添加动作',
+  addEvent: '添加事件',
   effectiveModel: '有效物模型',
   effectiveModelHintProduct: '产品没有自己的第二份字段：这里按成套清单里各组件的物模型并集展示，例如钢化炉的「三色灯 · 心跳」是 light.instance1.heartbeat；保存配置后刷新即可更新。',
   effectiveModelHintDevice: '设备实际装配的组件物模型并集；本体字段不带前缀，组件字段带「组件键.实例键.」前缀；保存配置后刷新即可更新。',
@@ -173,8 +190,25 @@ export const en: Record<keyof typeof zhCN, string> = {
   emptyLibrary: 'The component library is empty. Use “Component library” above Products to pick a protocol and thing model.',
   emptyLibraryDrawer: 'The component library is empty. Use “New component” to pick one protocol and one thing model; it can then be selected by any product or device.',
   componentLibrary: 'Component library',
-  componentLibraryHint: 'A component is one protocol plus one thing model, reused tenant-wide and bound to no product; products and devices only select it.',
+  componentLibraryHint:
+    'A component is one protocol plus one thing model, reused tenant-wide and bound to no product; products and devices only select it. A component is the smallest thing-model unit and cannot carry a second protocol.',
+  singleProtocolNotice:
+    'One component = one protocol + one thing model. A component is the smallest thing-model unit: once a protocol is chosen you cannot add a second one. A device that speaks two protocols gets two components (e.g. the 24 m tempering furnace = a Modbus current component + an S7 signal component).',
   componentLibraryPointer: 'Create or edit components from the library above Products',
+  coreModel: 'Core model and protocol',
+  coreModelHint:
+    'Use this block when the device is itself the meter (a furnace PLC, a flow meter): pick its own thing model and protocol template. Sub-devices go in the component table above.',
+  privateAffordances: 'Private capabilities',
+  privateAffordancesHint:
+    'Properties, actions and events that belong only to this product/device: not published to the model library and invisible to other products. Keys live in the same namespace as the core model (no prefix).',
+  privateAffordancesConflict: 'Clashes with the core thing model, so saving will be rejected: {keys}',
+  privateParseError: 'Cannot parse the current private capabilities: {message}',
+  privateProperties: 'Properties ({count})',
+  privateActions: 'Actions ({count})',
+  privateEvents: 'Events ({count})',
+  addProperty: 'Add property',
+  addAction: 'Add action',
+  addEvent: 'Add event',
   effectiveModel: 'Effective thing model',
   effectiveModelHintProduct: 'A product keeps no second copy of fields: this is the union of its bill-of-materials components, e.g. the stack light heartbeat is light.instance1.heartbeat. Save the configuration, then refresh.',
   effectiveModelHintDevice: 'Union of the components actually assembled on this device; core fields have no prefix, component fields use componentKey.instanceKey. Save the configuration, then refresh.',

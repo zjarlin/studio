@@ -148,7 +148,6 @@ export function runtimeResourceMenusOf(menus, resources) {
       type: 1,
       visible: true,
       sort: 9000,
-      alwaysShow: true
     }
     synthetic.set(parentPath, row)
     dirsByPath.set(parentPath, row)

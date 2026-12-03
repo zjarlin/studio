@@ -46,5 +46,5 @@ export {
     useUserStore,
     type HostUserPort, type HostUserProfile, type HostUserStoreLike
 } from './user'
-export { mobile, type HostViewportPort } from './viewport'
+export { createViewportMobile, mobile, type HostViewportPort, type ViewportMobile } from './viewport'
 

@@ -1,0 +1,33 @@
+{
+  // 本包的后端半边；前端页面由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // 宿主 `backend-ts` 开了这一条，功能包不开就会「包内干净、装配处报 TS2379」——
+    // 那类错误只有在把包接进宿主时才现形，反馈链路太长。
+    "exactOptionalPropertyTypes": true,
+    // Controller / Service 用 `@Single` + `@inject`（`@zjarlin/cordis-ext/backend`）。
+    // 两个开关的必要性**不对称**（完整理由见 `system-area/tsconfig.json`）：
+    // - `experimentalDecorators` 必须开：`@inject(TOKEN)` 是参数装饰器。
+    // - `emitDecoratorMetadata` 故意不开：`@inject` 显式写 token 就不需要它，
+    //   而依赖隐式元数据会得到「包内 tsc 通过、宿主 bun 跑起来报 missing metadata」。
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  // **不**把 `shared/**` 列进 include：`shared/api.ts` 是前端半边（`@zjarlin/http/contract`
+  // 的 `RequestClient` 用了 DOM 的 `HeadersInit`，而本 tsconfig 只有 `lib: ESNext`）。
+  // 后端真正要的 `shared/index.ts` 会由 `backend/**` 的 import 自动带进程序。
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

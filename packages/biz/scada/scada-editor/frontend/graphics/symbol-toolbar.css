@@ -20,26 +20,16 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* 分类下拉与搜索框是 Element Plus 控件（el-select / el-input）：这里只给尺寸与位置，
+ * 背景、边框、高度、内边距一律交给组件库 —— 写死这些值会盖掉 `.el-input__wrapper`
+ * 的皮肤，深色主题下就退化成原生输入框的样子。 */
 .symbol-toolbar .symbol-category,
 .symbol-toolbar .symbol-search {
   flex: 0 0 auto;
-  height: 26px;
-  background: var(--scada-bg-input);
-  color: var(--scada-text);
-  border: 1px solid var(--scada-border);
-  border-radius: 5px;
-  padding: 3px 6px;
-  font: inherit;
-  font-size: 11px;
-}
-.symbol-toolbar .symbol-category {
-  max-width: 132px;
+  width: 132px;
 }
 .symbol-toolbar .symbol-search {
   width: clamp(96px, 12vw, 168px);
-}
-.symbol-toolbar .symbol-search::placeholder {
-  color: var(--scada-text-faint);
 }
 .symbol-strip {
   flex: 1 1 auto;
@@ -62,30 +52,23 @@
 .symbol-strip::-webkit-scrollbar-track {
   background: transparent;
 }
+/* 图元卡片是 el-button：卡片形态（横向缩略图 + 名称、可拖拽）由这里补，
+ * 边框、hover 底色、禁用态与焦点环沿用组件库。 */
 .symbol-toolbar .symbol-card {
   flex: 0 0 auto;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 132px;
   height: 40px;
   padding: 2px 6px;
-  border: 1px solid transparent;
   border-radius: 6px;
-  background: var(--scada-button-bg);
-  color: var(--scada-text-strong);
-  font: inherit;
   font-size: 10px;
   cursor: grab;
   white-space: nowrap;
 }
-.symbol-toolbar .symbol-card:hover:not(:disabled) {
-  background: var(--scada-button-hover);
-  border-color: var(--scada-border);
-}
-.symbol-toolbar .symbol-card:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
+.symbol-toolbar .symbol-card + .symbol-card {
+  margin-left: 0;
 }
 .symbol-card svg {
   width: 26px;

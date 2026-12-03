@@ -17,7 +17,14 @@ const props = withDefaults(
     circle?: boolean
     round?: boolean
     plain?: boolean
-    onClick?: ((...args: any[]) => any) | null
+    /**
+     * 点击回调。
+     *
+     * 不要写成 `| null`：模板里 `@click="onClick"` 要的是 `((evt: MouseEvent) => any) | undefined`，
+     * 而 `null` 不在其中（TS2322）。默认值用 `undefined` —— 「没有回调」本来就是「缺席」，
+     * 而不是一个显式的空值。
+     */
+    onClick?: (...args: any[]) => any
   }>(),
   {
     modelValue: false,
@@ -29,7 +36,7 @@ const props = withDefaults(
     circle: false,
     round: false,
     plain: false,
-    onClick: null
+    onClick: undefined
   }
 )
 

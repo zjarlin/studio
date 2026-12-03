@@ -17,6 +17,7 @@ import {
 } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { usePageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
+import { ElButton, ElCheckbox, ElCheckboxGroup, ElOption, ElSelect } from 'element-plus'
 import {
     computed,
     defineAsyncComponent,
@@ -103,7 +104,18 @@ function checkedMapping(value: Record<string, string>): Record<string, Equipment
     return result
 }
 
-function setMapping(code: string, value: string) {
+/**
+ * 图层多选的写回：`el-checkbox-group` 交回的就是「当前勾选的名称集合」。
+ *
+ * 不再写成「按单个名称增删」：那样每个 checkbox 都要自己判断自己是开还是关，
+ * 而组件库的多选组已经算好了结果；照抄它会多一份可能与组件库不一致的状态机。
+ */
+function setLayers(value: (string | number)[] | string | number | boolean | undefined) {
+    // 多选组只会给数组；其它分支只是为了让签名与组件库的联合类型对上。
+    layers.value = Array.isArray(value) ? [...new Set(value.map(String))] : []
+}
+function setMapping(code: string, value: string | number | boolean | undefined) {
+    if (typeof value !== 'string') return
     hint.value = ''
     const next = { ...mapping.value }
     const fallback = mappableSymbols.value.find((item) => item.code === code)?.fallback
@@ -491,25 +503,26 @@ function archive() {
 <template>
     <div class="canvas-agent-actions">
         <input ref="input" hidden type="file" accept=".dxf,.dwg" @change="openCad" />
-        <button type="button" @click="input?.click()">{{ t.importCad }}</button>
-        <button type="button" @click="convert">{{ t.convert }}</button>
-        <button v-if="model || proposal || inspection" type="button" @click="visible = !visible">
+        <ElButton size="small" @click="input?.click()">{{ t.importCad }}</ElButton>
+        <ElButton size="small" type="primary" @click="convert">{{ t.convert }}</ElButton>
+        <ElButton v-if="model || proposal || inspection" size="small" @click="visible = !visible">
             {{ t.preview }}
-        </button>
-        <button v-if="cadArchive || model" type="button" @click="archive">
+        </ElButton>
+        <ElButton v-if="cadArchive || model" size="small" @click="archive">
             {{ t.archive }}
-        </button>
-        <button v-if="originalCad" type="button"
+        </ElButton>
+        <ElButton v-if="originalCad" size="small"
             @click="download(originalCad.name, originalCad, 'application/octet-stream')">
             {{ t.originalCad }}
-        </button>
+        </ElButton>
         <span>{{ t.chatHint }}</span>
     </div>
     <Teleport to="body">
         <section v-if="visible" class="canvas-agent-preview" role="dialog" :aria-label="t.preview"
             @keydown.esc="visible = false">
             <header>
-                <strong>{{ t.preview }}</strong><button type="button" @click="visible = false">{{ t.close }}</button>
+                <strong>{{ t.preview }}</strong>
+                <ElButton text size="small" @click="visible = false">{{ t.close }}</ElButton>
             </header>
             <p>{{ t.local }}</p>
             <p v-if="readingCad" role="status">{{ t.readingCad }}</p>
@@ -518,19 +531,24 @@ function archive() {
             <fieldset v-if="inspection" :disabled="readingCad">
                 <legend>{{ t.layers }} · {{ inspection.units.name }}</legend>
                 <p>{{ t.cadLimit }}</p>
-                <button type="button" @click="layers = inspection.layers.map((layer) => layer.name)">
+                <ElButton size="small" @click="layers = inspection.layers.map((layer) => layer.name)">
                     {{ t.selectAll }}
-                </button>
-                <button type="button" @click="layers = []">{{ t.clearLayers }}</button>
+                </ElButton>
+                <ElButton size="small" @click="layers = []">{{ t.clearLayers }}</ElButton>
                 <div class="cad-layer-list">
-                    <label v-for="layer in inspection.layers" :key="layer.name"><input v-model="layers" type="checkbox"
-                            :value="layer.name" />{{ layer.name }} ({{
-                                layer.entityCount
-                            }})</label>
+                    <!-- 图层多选是 el-checkbox-group：原生 checkbox 在深色弹层里几乎看不见边框，
+                         且与面板里其它开关形态不一致。
+                         多选组把「当前勾选集合」交给 `model-value`，单个候选取值由 `:value` 决定；
+                         `el-checkbox` 自己的 `model-value` 是单个值，多选必须由组承载。 -->
+                    <ElCheckboxGroup :model-value="layers" @update:model-value="setLayers">
+                        <ElCheckbox v-for="layer in inspection.layers" :key="layer.name" :value="layer.name">
+                            {{ layer.name }} ({{ layer.entityCount }})
+                        </ElCheckbox>
+                    </ElCheckboxGroup>
                 </div>
-                <button type="button" :disabled="!layers.length" @click="previewCad">
+                <ElButton size="small" :disabled="!layers.length" @click="previewCad">
                     {{ t.previewCad }}
-                </button>
+                </ElButton>
             </fieldset>
             <p v-if="model" role="status">{{ sceneDirty ? t.sceneDirty : t.sceneSaved }}</p>
             <details v-if="mappableSymbols.length" class="canvas-agent-mapping">
@@ -540,15 +558,15 @@ function archive() {
                 <div class="canvas-agent-mapping-list">
                     <label v-for="item in mappableSymbols" :key="item.code">
                         <span class="code">{{ item.name }}</span>
-                        <select :value="mapping[item.code] ?? item.fallback"
-                            @change="setMapping(item.code, ($event.target as HTMLSelectElement).value)">
-                            <option v-for="type in EQUIPMENT_TYPES" :key="type" :value="type">
-                                {{ type }}{{ type === item.fallback ? ` (${t.mappingDefault})` : '' }}
-                            </option>
-                        </select>
+                        <ElSelect :model-value="mapping[item.code] ?? item.fallback" size="small"
+                            :aria-label="item.name" popper-class="scada-select-popper"
+                            @change="(value) => setMapping(item.code, value)">
+                            <ElOption v-for="type in EQUIPMENT_TYPES" :key="type" :value="type"
+                                :label="type === item.fallback ? `${type} (${t.mappingDefault})` : type" />
+                        </ElSelect>
                     </label>
                 </div>
-                <button type="button" @click="resetMapping">{{ t.mappingReset }}</button>
+                <ElButton size="small" @click="resetMapping">{{ t.mappingReset }}</ElButton>
             </details>
             <details v-if="warnings.length">
                 <summary>{{ t.warnings }} ({{ warnings.length }})</summary>
@@ -562,14 +580,15 @@ function archive() {
             <template v-if="model">
                 <Viewport ref="viewport" :document="model" :selected-id="selected3d" :label="t.preview"
                     @select="selected3d = $event" @error="error = $event" />
-                <button type="button" @click="download('scene.industrial.json', JSON.stringify(model, null, 2))">
+                <ElButton size="small"
+                    @click="download('scene.industrial.json', JSON.stringify(model, null, 2))">
                     {{ t.exportScene }}
-                </button>
-                <button type="button" @click="exportGlb">{{ t.exportGlb }}</button>
+                </ElButton>
+                <ElButton size="small" @click="exportGlb">{{ t.exportGlb }}</ElButton>
             </template>
-            <button v-if="proposal" type="button" :disabled="stale" @click="apply">
+            <ElButton v-if="proposal" size="small" type="primary" :disabled="stale" @click="apply">
                 {{ t.apply }}
-            </button>
+            </ElButton>
         </section>
     </Teleport>
 </template>
@@ -589,18 +608,11 @@ function archive() {
     color: var(--el-text-color-secondary);
 }
 
-button {
-    cursor: pointer;
-    color: var(--el-text-color-primary);
-    background: var(--el-bg-color);
-    border: 1px solid var(--el-border-color);
-    border-radius: 6px;
-    padding: 5px 10px;
-}
-
-button:disabled {
-    opacity: 0.5;
-    cursor: default;
+/* 工具条与预览面板里的按钮都是 el-button：这里只补排布间距，
+ * 不写 `button { 背景/边框/内边距 }` —— 那是「类 + 类型」选择器，
+ * 优先级高于 `.el-button`，会把组件库皮肤整片盖回原生按钮。 */
+.canvas-agent-actions .el-button + .el-button {
+    margin-left: 0;
 }
 
 .canvas-agent-preview {
@@ -668,7 +680,16 @@ button:disabled {
     white-space: nowrap;
 }
 
-.canvas-agent-preview button {
+.canvas-agent-preview .el-button {
     margin: 4px;
+}
+
+.canvas-agent-preview .el-button + .el-button {
+    margin-left: 4px;
+}
+
+.canvas-agent-preview .cad-layer-list .el-checkbox {
+    display: flex;
+    margin: 4px 6px;
 }
 </style>

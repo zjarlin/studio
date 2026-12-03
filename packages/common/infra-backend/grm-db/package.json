@@ -16,6 +16,13 @@
     "./sqlite-file-writer": "./backend/sqlite-file-writer.ts",
     "./fixture-schema": "./backend/fixture-schema.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "backend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

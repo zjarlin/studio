@@ -168,7 +168,10 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
             // 类型不靠断言：`MenuGroupNode` 声明在 `menu-group.d.mts`，`withoutSubtree`
             // 只要求 `{ id, children }`，多带的一位 `path` 原样透传。
             const tree = withoutSubtree(directoryTreeOf(typed), node.menuId)
-            groups.value = [{ id: ROOT_GROUP_ID, name: tr('sidebarMenuAdmin.groupRoot'), children: tree }]
+            // 根节点也要满足 `MenuGroupNode`：它对**每个**节点都要求 `path`
+            // （`groupPathOf()` 就靠这个字段拼绝对路径）。根是「不分组」的哨兵，
+            // 路径给空串，含义与 `groupPathOf(ROOT_GROUP_ID) === ''` 逐字一致。
+            groups.value = [{ id: ROOT_GROUP_ID, name: tr('sidebarMenuAdmin.groupRoot'), path: '', children: tree }]
             selected.value = await currentParentIdOf(node, tree)
         } catch (failure) {
             error.value = `${tr('sidebarMenuAdmin.groupLoadFailed')} ${failure instanceof Error ? failure.message : ''}`.trim()
@@ -198,8 +201,7 @@ export function useSidebarMenuGroup(options: SidebarMenuGroupOptions = {}) {
             parentId: 0,
             sort: (siblings.length + 1) * 10,
             visible: true,
-            keepAlive: true,
-            alwaysShow: true
+            keepAlive: true
         })) as { id?: number | string } | boolean
         const id = typeof created === 'object' && created !== null ? created.id : undefined
         if (id === undefined || id === null) throw new Error(tr('sidebarMenuAdmin.groupFailed'))

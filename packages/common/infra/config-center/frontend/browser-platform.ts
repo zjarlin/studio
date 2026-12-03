@@ -4,7 +4,10 @@ import {
     type SettingsPersistencePort,
     type ShellPlatform
 } from './application.ts'
-import type { BuildConfiguration } from '../shared/index.ts'
+// `BuildConfiguration` 是 `frontend/env.ts` 的构建期形状，**不在** `shared/` 的契约里
+// （`shared/index.ts` 只是 type-only 地引它来判断 `ConfigurationCenterInput`）。
+// 从 `shared` 导入会得到 TS2459「声明在本地但未导出」。
+import type { BuildConfiguration } from './env.ts'
 import { mix } from '@zjarlin/ui-foundation/style/color'
 
 export { registerCustomConfig } from './application.ts'

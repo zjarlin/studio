@@ -16,11 +16,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+  /* el-button 默认带 `margin-left: 12px`（同一行多个按钮时靠它拉开），
+     放进网格后会把第一列顶出边；这里统一归零，间距由 grid gap 负责。 */
 }
-.motion-bar button.active {
-  background: var(--scada-bg-accent);
-  border-color: var(--scada-accent-border);
-  color: var(--scada-text-accent);
+.motion-targets > .el-button {
+  margin-left: 0;
 }
 .motion-mapping,
 .motion-origin {
@@ -37,23 +37,26 @@
 .motion-target-name {
   color: var(--scada-text-accent);
 }
+/* 箭头只是阅读提示：网格里占位会挤掉一个字段，直接不显示。 */
 .motion-mapping > span[aria-hidden] {
   display: none;
 }
 .motion-mapping label,
 .motion-origin label {
+  display: grid;
+  gap: 4px;
   min-width: 0;
 }
-.motion-bar input[type='number'],
-.motion-bar select {
-  width: 100%;
-  min-width: 0;
-}
-.motion-origin .motion-origin-toggle {
+/* 原点开关横向排，压住上面那条纵向网格。 */
+.motion-origin > label.motion-origin-toggle {
+  display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 6px;
 }
-.motion-bar input[type='checkbox'] {
-  margin: 0;
-  accent-color: var(--scada-accent);
+.motion-mapping .el-select,
+.motion-mapping .el-input,
+.motion-origin .el-input {
+  width: 100%;
+  min-width: 0;
 }

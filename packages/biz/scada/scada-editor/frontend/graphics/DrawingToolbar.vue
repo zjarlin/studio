@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { SHAPE_KINDS, type DrawingScene, type ShapeKind } from '@scada-kernel/graphics/scene.mjs'
+import { ElButton, ElOption, ElSelect } from 'element-plus'
 import type { Component } from 'vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -42,14 +43,15 @@ const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
 // 紧凑布局里形状工具收进一个下拉：8 个独立按钮在嵌入式后台里会占掉半行宽度，
 // 而插入形状本质是一次性动作，不需要常驻按钮。非紧凑布局保持原有按钮组。
+//
+// 下拉是不保留选中值的「命令式」用法：`el-select` 里空串等同「没选」，所以用哨兵值
+// `''` 之外的空值无法表达「请选择」占位；这里保留空串作为模型值，选中后立刻清空。
 const shape = ref<ShapeKind | ''>('')
 
-const insertShape = () => {
-    if (!shape.value) {
-        return
-    }
-    emit('addShape', shape.value)
+function insertShape(value: ShapeKind | '') {
     shape.value = ''
+    if (!value) return
+    emit('addShape', value)
 }
 </script>
 
@@ -58,67 +60,70 @@ const insertShape = () => {
         <component v-for="(component, index) in contributions" :key="index" :is="component" :scene="scene"
             :editing="editing" />
         <div v-if="editing" class="tool-group property-tools" :aria-label="t('properties')">
-            <button v-for="tab in ['capabilities', 'color', 'motion', 'basic', 'geometry']" :key="tab" type="button"
-                :disabled="!canCopy" :class="{ active: propertiesOpen && propertyTab === tab }"
+            <ElButton v-for="tab in ['capabilities', 'color', 'motion', 'basic', 'geometry']" :key="tab" text
+                size="small" :class="{ 'is-active': propertiesOpen && propertyTab === tab }" :disabled="!canCopy"
                 :aria-pressed="propertiesOpen && propertyTab === tab" @click="emit('openProperties', tab)">
                 {{ t('tabs.' + tab) }}
-            </button>
+            </ElButton>
         </div>
         <div v-if="!managed" class="tool-group">
-            <button type="button" :class="{ active: editing }" @click="emit('edit')">
+            <ElButton text size="small" :type="editing ? 'primary' : ''" :aria-pressed="editing"
+                @click="emit('edit')">
                 {{ t('edit') }}
-            </button>
-            <button type="button" :class="{ active: !editing }" @click="emit('preview')">
+            </ElButton>
+            <ElButton text size="small" :type="!editing ? 'primary' : ''" :aria-pressed="!editing"
+                @click="emit('preview')">
                 {{ t('preview') }}
-            </button>
+            </ElButton>
         </div>
         <div class="tool-group">
-            <button type="button" :class="{ active: connecting }" :aria-pressed="connecting" :disabled="!editing"
-                :title="t('connectHint')" @click="emit('connect')">
+            <ElButton text size="small" :type="connecting ? 'primary' : ''" :aria-pressed="connecting"
+                :disabled="!editing" :title="t('connectHint')" @click="emit('connect')">
                 {{ t(connecting ? 'connecting' : 'connect') }}
-            </button>
-            <button v-if="editing" type="button" data-testid="fbd-connections" @click="emit('dataConnections')">{{
-                t('dataConnections') }}</button>
-            <button type="button" :disabled="!canCopy || !editing" @click="emit('duplicate')">
+            </ElButton>
+            <ElButton v-if="editing" text size="small" data-testid="fbd-connections"
+                @click="emit('dataConnections')">
+                {{ t('dataConnections') }}
+            </ElButton>
+            <ElButton text size="small" :disabled="!canCopy || !editing" @click="emit('duplicate')">
                 {{ t('copy') }}
-            </button>
-            <button type="button" class="danger" :disabled="!canRemove || !editing" @click="emit('remove')">
+            </ElButton>
+            <ElButton text size="small" type="danger" :disabled="!canRemove || !editing" @click="emit('remove')">
                 {{ t('remove') }}
-            </button>
+            </ElButton>
         </div>
         <div class="tool-group">
-            <button type="button" :disabled="!canUndo || !editing" :title="t('undo')" :aria-label="t('undo')"
+            <ElButton text size="small" :disabled="!canUndo || !editing" :title="t('undo')" :aria-label="t('undo')"
                 @click="emit('undo')">
                 {{ t('undo') }}
-            </button>
-            <button type="button" :disabled="!canRedo || !editing" :title="t('redo')" :aria-label="t('redo')"
+            </ElButton>
+            <ElButton text size="small" :disabled="!canRedo || !editing" :title="t('redo')" :aria-label="t('redo')"
                 @click="emit('redo')">
                 {{ t('redo') }}
-            </button>
+            </ElButton>
         </div>
         <div class="tool-group">
-            <button type="button" @click="emit('fit')">{{ t('fit') }}</button>
-            <button type="button" @click="emit('zoomOut')">{{ t('zoomOut') }}</button>
-            <button type="button" @click="emit('zoomIn')">{{ t('zoomIn') }}</button>
-            <button type="button" :disabled="!editing" @click="emit('commands')">
+            <ElButton text size="small" @click="emit('fit')">{{ t('fit') }}</ElButton>
+            <ElButton text size="small" @click="emit('zoomOut')">{{ t('zoomOut') }}</ElButton>
+            <ElButton text size="small" @click="emit('zoomIn')">{{ t('zoomIn') }}</ElButton>
+            <ElButton text size="small" :disabled="!editing" @click="emit('commands')">
                 {{ t('commands') }}
-            </button>
+            </ElButton>
         </div>
         <div v-if="!compact" class="tool-group" :aria-label="t('shapes.title')">
-            <button v-for="kind in SHAPE_KINDS" :key="kind" type="button" :disabled="!editing" :draggable="editing"
+            <ElButton v-for="kind in SHAPE_KINDS" :key="kind" size="small" :disabled="!editing" :draggable="editing"
                 @dragstart="$event.dataTransfer?.setData('application/x-scada-shape', kind)"
                 @click="emit('addShape', kind)">
                 {{ t('shapes.' + kind) }}
-            </button>
+            </ElButton>
         </div>
         <div v-else class="tool-group" :aria-label="t('shapes.title')">
-            <select v-model="shape" class="shape-select" :aria-label="t('shapes.title')" :title="t('shapes.title')"
-                :disabled="!editing" @change="insertShape">
-                <option value="">{{ t('shapes.title') }}</option>
-                <option v-for="kind in SHAPE_KINDS" :key="kind" :value="kind">
-                    {{ t('shapes.' + kind) }}
-                </option>
-            </select>
+            <ElSelect v-model="shape" class="shape-select" size="small" :placeholder="t('shapes.title')"
+                :aria-label="t('shapes.title')" :title="t('shapes.title')" :disabled="!editing"
+                popper-class="scada-select-popper" @change="insertShape">
+                <ElOption value="" :label="t('shapes.title')" />
+                <ElOption v-for="kind in SHAPE_KINDS" :key="kind" :value="kind" :label="t('shapes.' + kind)" />
+            </ElSelect>
         </div>
     </div>
 </template>
@@ -129,6 +134,9 @@ const insertShape = () => {
     box-sizing: border-box;
 }
 
+/* 工具条只负责排布：控件本身是 el-button / el-select，外观走组件库（含深色令牌）。
+ * 这里不写 `button {}` 这类「类 + 类型」选择器 —— 它的优先级高于 `.el-button`，
+ * 会把组件库的边框、内边距、背景整片盖回去，看上去又变成原生按钮。 */
 .drawing-toolbar {
     min-height: 36px;
     display: flex;
@@ -140,35 +148,9 @@ const insertShape = () => {
     flex-wrap: wrap;
 }
 
-.drawing-toolbar button {
-    border: 1px solid var(--scada-edge-soft);
-    border-radius: 5px;
-    background: var(--scada-button-bg);
-    color: var(--scada-button-text);
-    padding: 7px 10px;
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-    transition:
-        background 0.15s,
-        border-color 0.15s;
-    white-space: nowrap;
-}
-
-.drawing-toolbar button:hover:not(:disabled) {
-    background: var(--scada-button-hover);
-    border-color: var(--scada-accent-border-strong);
-    color: var(--scada-text);
-}
-
-.drawing-toolbar button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-.drawing-toolbar button:disabled {
-    opacity: 0.38;
-    cursor: not-allowed;
+/* el-button 默认带 `margin-left: 12px`（相邻按钮间距），这里已经有 gap，叠出来会顶散网格。 */
+.drawing-toolbar .tool-group > .el-button + .el-button {
+    margin-left: 0;
 }
 
 .tool-group {
@@ -185,18 +167,17 @@ const insertShape = () => {
     padding: 0;
 }
 
-.tool-group button {
-    padding: 5px 7px;
-    border-color: transparent;
-    background: transparent;
+/* 文字按钮的高度跟工具条的行高对齐（el-button 默认 24px 小尺寸 + 5px 内边距会顶高一行）。 */
+.tool-group > .el-button {
+    height: 26px;
+    padding: 0 7px;
 }
 
-.tool-group button.active {
+/* 属性页签的选中态：text 按钮本身没有底色，浅色描边又会被误读成「禁用」，
+ * 这里只补一层与画布一致的选中底色（与组件库的 hover 底同一套令牌）。 */
+.property-tools > .el-button.is-active {
     background: var(--scada-bg-active);
-}
-
-.drawing-toolbar button.danger {
-    color: var(--scada-danger);
+    color: var(--scada-text-accent);
 }
 
 /* 紧凑（嵌入式 CAD）布局：一行工具 + 横向滚动，把高度还给画布。 */
@@ -234,15 +215,8 @@ const insertShape = () => {
     background: transparent;
 }
 
+/* 形状下拉：只限定宽度，皮肤交给组件库。 */
 .shape-select {
-    border: 1px solid var(--scada-edge-soft);
-    border-radius: 5px;
-    background: var(--scada-button-bg);
-    color: var(--scada-button-text);
-    padding: 5px 7px;
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-    max-width: 110px;
+    width: 110px;
 }
 </style>

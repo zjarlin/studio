@@ -183,6 +183,11 @@ bun run build:official
    历史刷成一片），需要即时反映到画布的字段用 `immediate`。
 3. **`el-select` 的空串表示未选**。候选项里补 `value=""` 的占位项，`model-value` 也要收敛成
    `''`；不要用 `undefined`，否则会显示上一项的残留文本。
+4. **面板控件统一组件库 `small` 尺寸**。`el-select` / `el-button` 都写 `size="small"`，
+   `PanelInput` 也默认走 `small`（要更大的地方显式传 `size`）。少写一个的后果不是报错，而是
+   同一个动作行里并排出现 24px 下拉、32px 输入框、24px 按钮——看上去又像「没接组件库」。
+   `verify-inspector-controls.mjs` 有一条断言量同一行三种控件的高度差（≤2px，组件库自身
+   small 口径是输入框 22~24px、下拉与按钮 24px）。
 
 浮层（`el-dialog` / `el-select` 下拉 / 画布内浮层）会 teleport 到 body 或挂在画布组件层里，
 拿不到工作台根节点的 `--el-*` 映射。**新增浮层时把它的根类名加进 `scada-theme.css`**

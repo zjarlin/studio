@@ -1,12 +1,13 @@
 // `@zjarlin/layout` 的内核插件：**壳自己的接线全部住在这里**。
 //
-// 四个插件都只碰「壳」这一层的东西，没有一件是某个应用独有的：
+// 五个插件都只碰「壳」这一层的东西，没有一件是某个应用独有的：
 //
 // | 插件 | 做什么 | 以前在哪 |
 // | --- | --- | --- |
 // | 布局运行时 | 发布 `ctx.page` 页面查询接缝 | 本文件 |
 // | 布局扩展 | 直接把依赖包导出的 `./layout-plugin` 投影成市场条目 | 宿主 `cordis-plugins/layout.ts`（已删除） |
 // | 插件市场入口 | 把市场的 `PluginMarketLauncher` 贡献进 `LayoutHeaderContribution` | 宿主 `cordis-plugins/plugin-market-header.ts`（已删除） |
+// | 主题切换 | 把顶栏的深色/浅色按钮贡献进同一个槽位 | `ShellHeader.vue` 模板里写死的按钮 |
 //
 // Vant 不再由本包注册（以前也是本文件的一个 `CompiletimePlugin`）：那是「主包替业务包装
 // 依赖」，桌面宿主也被迫挂上整套移动组件库。现在归消费它的页面包（`my-page-ui/di`），
@@ -19,7 +20,7 @@
 // 这句话只能由壳来说，市场那边一行都不用加。
 //
 // 宿主侧只剩一句副作用 `import '@zjarlin/layout/di'`（或由 `virtual:cordis-plugins` 自动导入）；
-// 换一个管理后台宿主，这四个插件跟着包走，不用再抄一遍。
+// 换一个管理后台宿主，这五个插件跟着包走，不用再抄一遍。
 import type { Context } from '@deepseek-ai/cordis'
 import {
   CompiletimePlugin,
@@ -31,6 +32,7 @@ import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
 import { pageRuntime } from './page/page-runtime.ts'
 import { LayoutHeaderContribution } from './shell/extensions.ts'
+import { ThemeToggleHeaderContribution } from './shell/theme-header.ts'
 
 /**
  * 页面查询接缝。
@@ -142,5 +144,35 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 
   override apply(root: Context): void {
     root.di.contribute(LayoutHeaderContribution, new PluginMarketHeaderContribution(this.id))
+  }
+}
+
+/**
+ * 顶栏的**主题切换**按钮。
+ *
+ * 这条贡献以前是 `ShellHeader.vue` 模板里写死的一段 `<button>`：同一个槽位，
+ * 租户选择器与市场入口走 `contribute()`、主题按钮却走模板，于是「顶栏加一个入口」
+ * 在代码里有两种写法，文档里的 `LayoutHeaderContribution` 也解释不了它为什么不在容器里。
+ *
+ * 现在它是一条普通贡献（`shell/theme-header.ts`）：壳只按 `order` 渲染，
+ * 主题组件自己读 `settings.dark`（与设置抽屉、登录页同一份宿主偏好）。
+ *
+ * 生命周期仍是 `@Single(CompiletimePlugin)` + `apply()`：主题是壳的内核能力，
+ * 不随任何业务包装卸，所以不需要「可卸载」的语义 —— 但**注册方式**和业务贡献完全一致，
+ * 这才是这条扩展点存在的意义。
+ */
+@Single(CompiletimePlugin)
+export class LayoutHeaderThemeCompiletimePlugin extends CompiletimePlugin {
+  readonly manifest: CompiletimePluginManifest = {
+    name: '顶栏主题切换',
+    description: '在顶栏提供深色 / 浅色模式切换按钮。',
+    category: 'layout'
+  }
+
+  override readonly phase = 'after-app' as const
+  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin]
+
+  override apply(root: Context): void {
+    root.di.contribute(LayoutHeaderContribution, new ThemeToggleHeaderContribution())
   }
 }

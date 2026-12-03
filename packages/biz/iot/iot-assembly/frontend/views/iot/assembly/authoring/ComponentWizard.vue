@@ -12,6 +12,10 @@
             <el-step :title="t('iotSetup.mapping')" />
         </el-steps>
         <el-alert v-if="error" :title="error" type="error" :closable="false" class="error" />
+        <!-- 第一步就把「单组件不可多协议」说清：这个约束决定了后面的建模方式
+             （一台讲两种协议的设备要拆成两个组件），放到报错里才知道就晚了。 -->
+        <el-alert v-if="step === 0" :title="t('iotSetup.singleProtocolNotice')" type="info" :closable="false"
+            class="notice" />
         <ProtocolSelect v-if="step === 0" :drivers="drivers" :model-value="protocol?.driverId"
             @update:model-value="selectProtocol" />
         <template v-else-if="step === 1">
@@ -250,6 +254,10 @@ defineExpose({ saved: () => (saving.value = false), fail: (message: string) => (
 }
 
 .error {
+    margin-bottom: 16px;
+}
+
+.notice {
     margin-bottom: 16px;
 }
 

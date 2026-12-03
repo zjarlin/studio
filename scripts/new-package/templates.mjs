@@ -51,12 +51,15 @@ export const REQUIRED = ['name', 'pascal', 'kebab', 'description', 'title', 'rou
 /** 模板里的占位符 → 由 `scaffold` 一次性渲染；渲染后仍有残留必须失败。 */
 export const PLACEHOLDERS = ['__NAME__', '__DESCRIPTION__', '__SLICE__', '__TITLE__', '__ROUTE__']
 
-const PAGES_TS = `// 页面包入口：一个功能 = 一个包 = 装一个依赖就完整组装。
+const FRONTEND_INDEX_TS = `// 前端半边入口（可选）。
 //
-// {vue,tsx} 由 \`import.meta.glob\` **静态**收集，构建期就知道有哪些页面；
-// 菜单 component 由文件位置推导（页面只写 \`v-meta\` 的 \`parentName\` + \`name\`），
-// 因此这里不需要、也不允许再挂一份路由表或页面清单。
-export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
+// **页面不在这里登记**：宿主按目录约定发现页面 —— 只要包内有 \`frontend/views/\`，
+// 每个 \`.vue\` 都是候选页面，菜单由它的 \`v-meta\` 锚点（\`name\` + \`parentName\`）决定。
+// 装一个依赖就出菜单，不需要手写 \`pages.ts\`，也不需要再挂一份路由表。
+//
+// 这个文件只给「想从包名直接 import 点东西」的调用方留一个稳定出口；
+// 页面内部实现请走 \`包名/frontend/*\`。
+export {}
 `
 
 const VIEW_INDEX_VUE = `<script setup lang="ts">
@@ -316,9 +319,8 @@ const BACKEND_COMPILER_FLAGS = [
 ].join('\n')
 
 const INCLUDE = {
-  ui: ['pages.ts', 'shared/**/*.ts', 'frontend/**/*.ts', 'frontend/**/*.vue', 'tests/**/*.ts'],
+  ui: ['shared/**/*.ts', 'frontend/**/*.ts', 'frontend/**/*.vue', 'tests/**/*.ts'],
   'ui-backend': [
-    'pages.ts',
     'shared/**/*.ts',
     'backend/**/*.ts',
     'frontend/**/*.ts',
@@ -349,7 +351,7 @@ function tsconfigs(kind) {
       flags: BACKEND_COMPILER_FLAGS,
       types: '["bun"]',
       include: kind === 'backend' ? INCLUDE.backend : ['backend/**/*.ts', 'shared/index.ts', 'tests/**/*.ts'],
-      exclude: kind === 'backend' ? ['node_modules', 'dist'] : ['node_modules', 'dist', 'shared/api.ts', 'pages.ts', 'frontend']
+      exclude: kind === 'backend' ? ['node_modules', 'dist'] : ['node_modules', 'dist', 'shared/api.ts', 'frontend']
     })
   }
   if (isUI) {
@@ -358,7 +360,7 @@ function tsconfigs(kind) {
       flags: UI_COMPILER_FLAGS,
       types: '["bun", "vite/client"]',
       include: isBackend
-        ? ['pages.ts', 'shared/**/*.ts', 'frontend/**/*.ts', 'frontend/**/*.vue']
+        ? ['shared/**/*.ts', 'frontend/**/*.ts', 'frontend/**/*.vue']
         : INCLUDE.ui,
       exclude: isBackend ? ['node_modules', 'dist', 'backend'] : ['node_modules', 'dist']
     })
@@ -395,7 +397,9 @@ function manifest(kind, { name, description, title }) {
   const isUI = kind === 'ui' || kind === 'ui-backend'
   const isBackend = kind === 'backend' || kind === 'ui-backend'
   const exports = {}
-  if (isUI) Object.assign(exports, { '.': './pages.ts', './pages': './pages.ts' })
+  // 页面目录本身就是契约（frontend/views 存在即页面包），所以不生成 pages.ts。
+  // "." 指向前端入口，给「想直接 import 组件」的调用方一个稳定出口。
+  if (isUI) Object.assign(exports, { '.': './frontend/index.ts' })
   if (kind === 'backend') Object.assign(exports, { '.': './backend/index.ts' })
   if (kind === 'shared') Object.assign(exports, { '.': './shared/index.ts' })
   if (isBackend) Object.assign(exports, { './backend': './backend/index.ts' })
@@ -509,7 +513,7 @@ export function renderKind(kind, options) {
   }
 
   if (kind === 'ui' || kind === 'ui-backend') {
-    files['pages.ts'] = suffix(PAGES_TS)
+    files['frontend/index.ts'] = suffix(FRONTEND_INDEX_TS)
     files[`frontend/views/${options.slice}/index.vue`] = suffix(VIEW_INDEX_VUE)
     files['shared/api.ts'] = suffix(SHARED_API)
   }

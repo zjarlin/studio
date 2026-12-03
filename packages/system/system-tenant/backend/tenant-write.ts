@@ -339,7 +339,7 @@ const TARGETS: Readonly<Record<TargetKind, TargetProfile>> = {
   menu: {
     entity: MENU_ENTITY,
     writable: [
-      col('alwaysShow', 'bool'), col('component', 'text'), col('componentName', 'text'),
+      col('component', 'text'), col('componentName', 'text'),
       col('icon', 'text'), col('keepAlive', 'bool'), col('name', 'text'), col('path', 'text'),
       col('permission', 'text'), col('sort', 'int'), col('status', 'int'), col('type', 'int'),
       col('visible', 'bool'),

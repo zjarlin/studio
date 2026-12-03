@@ -103,6 +103,10 @@ const props = defineProps<{
 }>()
 
 const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
+// `ProjectDrawing` 暴露的是 getter `savedRevision`（返回 `Ref<string>`），而
+// `defineExpose` 的公开形状会把 ref **解包成裸值**，所以这里拿到的是 `string`。
+// 再加一个 `.value` 就是「在 string 上读 value」（TS2551，也是运行期 undefined）。
+const drawingSavedRevision = computed(() => drawingRef.value?.savedRevision ?? "")
 const {
     workspace,
     views,
@@ -442,7 +446,7 @@ async function importBundle(event: Event) {
                 <slot name="toolbar-extra" />
                 <PublishPageDialog v-if="tool === 'drawing' && selectedView && mode === 'edit'"
                     :screen-code="selectedViewId" :screen-name="selectedView.name"
-                    :state-revision="drawingRef?.getSavedRevision() ?? ''"
+:state-revision="drawingSavedRevision"
                     :disabled="editorDirty || drawingSaving || busy" />
                 <!--
                     「设为驾驶舱」与「发布」是两件事：发布产出可回滚的线上版本，这条只改当前用户的

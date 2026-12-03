@@ -1,14 +1,13 @@
 // 内置的菜单贡献者：把模板里的 v-meta 解释成一棵「名字树」。
 //
 // 一句话规则：**页面的全部事实只写在它自己的 `v-meta` 里，没有任何旁路配置文件。**
-// - 页面锚点：`{ parentName: '物联网', name: '数据桥接' }` 是最小写法。
-// - 要钉死 URL 就写 `path`；要退出侧栏就写 `hidden`；要权限就写 `permission`。
+// - 页面锚点：`{ parentName: '物联网', name: '数据桥接' }` 就是全部 —— 两项。
+// - **URL = 文件位置**：`frontend/views/mobile/home/index.vue` 在「移动端」下 → 目录 `/mobile`、
+//   页面 `/mobile/home`；`iot/assets/index.vue` 在「物联网」下 → `/iot/assets`。改中文菜单名不改 URL。
+// - 要退出侧栏就写 `hidden`；要权限就写 `permission`；`path` / `parent` 是逃生口
+//   （历史地址、或文件夹名表达不出想要的 URL 时才写）。
 //   字段全集见 `meta-fields.ts` 的 `BUILTIN_META_FIELDS`，扩展可以 `registerMetaField()` 加自己的。
-// - 目录 URL 优先取「同一目录下任意页面写的 `parent`」，其次中文名拼音。
-//   这样应用的路由命名空间仍由一个地方决定，而不是散在几十个文件里各抄一遍。
 // - 页面 = 模板最外层那个标记（存量页面都写在最外层，所以 `page: true` 也能省）。
-// - 路径缺省 = 文件位置：`Repair/faultList/index.vue` + `维修管理` → `faultList`。
-//   名字会改、URL 不该跟着改，所以页面根本不看中文名。
 // - 按钮不用写 v-meta：`el-button` 的插槽文案就是名字，同元素上的 `v-hasPermi` 就是权限码。
 //
 // 同一个中文名只能对应一个目录、两条页面推导出同一个 URL，都会直接构建失败而不是静默挑一个 ——
@@ -811,12 +810,12 @@ function rawOf(
   if (fields.parentName !== undefined && fields.parentName.includes('/')) {
     throw new Error(
       `${where}: parentName 是另一个节点的中文名（如 '巡检管理'），不是路径；` +
-        `要给目录钉 URL，就在该目录下任意页面写 parent: '/inspection'`,
+        `目录 URL 取页面所在的文件夹名，想换成别的地址才写 parent: '/inspection'`,
     )
   }
   const name = fields.name
   if (flags.page && name === undefined) {
-    throw new Error(`${file.path}:${lineOf(rec.hit.node)}: 页面 v-meta 必须声明 name（它同时是路径的来源）`)
+    throw new Error(`${file.path}:${lineOf(rec.hit.node)}: 页面 v-meta 必须声明 name（菜单显示名；URL 来自文件位置）`)
   }
   if (flags.directory && name === undefined) {
     throw new Error(`${file.path}:${lineOf(rec.hit.node)}: 目录 v-meta 必须声明 name`)
@@ -949,8 +948,52 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
   }
   const declaredDirPath = (name: string): string | undefined => declaredDirPaths.get(name)?.path
 
+  /**
+   * 目录 URL 的**约定**来源：文件位置。
+   *
+   * 以前只写 `parentName` 时目录取中文名拼音（`移动端` → `/yi-dong-duan`），于是「URL 跟着
+   * 中文名走」—— 改一次菜单名就换一个目录，`system_menu` 里的旧行认领不到、角色授权失效。
+   * 想在源码里钉住它，就得在某一页多写一行 `parent: '/m'`，还得记住「只写一处」的规矩。
+   *
+   * 现在与页面同一条规则：**URL 就是文件位置**。`frontend/views/mobile/home/index.vue`
+   * 的目录是 `mobile/` → `/mobile`，页面是 `home` → `/mobile/home`。于是页面只需要
+   * `{ name, parentName }` 两项，`parent` 退化成「确实无法用目录结构表达」时的逃生口。
+   *
+   * 深度怎么定：目录必须是**每一页的上级**，所以取「最浅那一页的文件夹链减一层」。
+   * `Repair/faultList/index.vue` 的文件夹是 `['Repair','faultList']`，页面自己占掉最后一段，
+   * 剩下的 `['Repair']` 就是目录；`iot/alert/config/index.vue` 与 `iot/assets/index.vue`
+   * 同属「物联网」时，最浅的是 `['iot','assets']`，目录就是 `['iot']`。
+   *
+   * 页面直接躺在根下（`docs/index.vue`）时减完没有前缀 —— 那时确实没有文件夹能表达目录，
+   * 退回中文名拼音；显式 `parent` 永远优先于这条约定。
+   */
+  const dirFolders = new Map<string, string[][]>()
+  for (const raw of raws) {
+    if (!raw.page) continue
+    const dirName = raw.fields.parentName ?? raw.fields.group
+    // 有 `parent` 的目录由父级拼，深度不由文件夹决定，不参与推导。
+    if (dirName === undefined || raw.fields.parent !== undefined) continue
+    const folder = raw.component.split('/').filter((part) => part !== '').slice(0, -1)
+    const known = dirFolders.get(dirName)
+    if (known === undefined) dirFolders.set(dirName, [folder])
+    else known.push(folder)
+  }
+  const folderDirPath = (name: string): string | undefined => {
+    const folders = dirFolders.get(name)
+    if (folders === undefined) return undefined
+    // 目录必须是每一页的严格上级：最浅那页的文件夹链减一层。
+    const depth = Math.min(...folders.map((folder) => folder.length)) - 1
+    if (depth <= 0) return undefined
+    const prefix = folders.find((folder) => folder.length === depth + 1)!.slice(0, depth)
+    // 深度已经保证「每一页都更深」，再核一遍前缀相同，避免把两棵不相干的树并成一个目录。
+    const shared = folders.every((folder) => prefix.every((part, index) => folder[index] === part))
+    if (!shared) return undefined
+    return `/${prefix.map((part) => slugOf(part, '目录路径（文件夹名）')).join('/')}`
+  }
+
   const createDirectory = (name: string, where: string, explicitPath?: string): Draft => {
-    const pinned = explicitPath ?? declaredDirPath(name)
+    // 优先级：显式 `parent` / 目录 `path` > 文件夹位置（约定）> 中文名拼音（兜底）。
+    const pinned = explicitPath ?? declaredDirPath(name) ?? folderDirPath(name)
     const known = dirByName.get(name)
     if (known !== undefined) {
       if (pinned !== undefined) pinDirectory(known, pinned)
@@ -1299,7 +1342,6 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
       type: 1,
       visible: true,
       keepAlive: true,
-      alwaysShow: true,
       permission: '',
       layout: 'admin',
       mobileScreen: false,
@@ -1323,7 +1365,6 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     // （都是「不进侧栏」），所以一并退役 —— 保留它只会让人以为还有「停用但仍显示」。
     visible: fields.hidden !== 'true',
     keepAlive: fields.keepAlive !== 'false',
-    alwaysShow: fields.alwaysShow !== 'false',
     permission: raw.permission,
     // 选壳只对页面有意义：目录/按钮恒为 `admin`（它们没有自己的视口）。
     //

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import type { ShapeInput } from '@scada-kernel/graphics/input.mjs';
+import type { ShapeInput } from '@scada-kernel/graphics/input.mjs'
+import { ElOption, ElSelect, ElSwitch } from 'element-plus'
+
+import PanelInput from './PanelInput.vue'
 
 // 交互输入：运行态点击文本/形状时弹出的受控输入，真实写入目标仍取自 binding。
 // 组件只描述输入控件与安全区，不做写入也不认识设备协议。
@@ -29,9 +32,9 @@ const DEFAULT_INPUT: ShapeInput = {
     confirm: true
 }
 
-function setEnabled(enabled: boolean) {
+function setEnabled(enabled: string | number | boolean) {
     if (!props.editing) return
-    emit('update', enabled ? (props.input ?? { ...DEFAULT_INPUT }) : undefined)
+    emit('update', enabled === true ? (props.input ?? { ...DEFAULT_INPUT }) : undefined)
 }
 
 function commit(patch: Partial<ShapeInput>) {
@@ -49,8 +52,20 @@ function commit(patch: Partial<ShapeInput>) {
     emit('update', next)
 }
 
-function number(key: keyof ShapeInput, event: Event) {
-    commit({ [key]: Number((event.target as HTMLInputElement).value) })
+function number(key: keyof ShapeInput, value: string | number | undefined) {
+    commit({ [key]: Number(value) })
+}
+
+function chooseMode(value: string | number | boolean | undefined) {
+    if (typeof value === 'string') commit({ mode: value as ShapeInput['mode'] })
+}
+
+function chooseValueType(value: string | number | boolean | undefined) {
+    if (typeof value === 'string') commit({ valueType: value as ShapeInput['valueType'] })
+}
+
+function chooseDirection(value: string | number | boolean | undefined) {
+    if (typeof value === 'string') commit({ direction: value as ShapeInput['direction'] })
 }
 </script>
 
@@ -58,59 +73,67 @@ function number(key: keyof ShapeInput, event: Event) {
     <section class="shape-input">
         <strong>{{ t('shapes.inputTitle') }}</strong>
         <label class="shape-toggle">
-            <input type="checkbox" :checked="Boolean(input)" :disabled="!editing || !bound"
-                @change="setEnabled(($event.target as HTMLInputElement).checked)" />
+            <ElSwitch size="small" :model-value="Boolean(input)" :disabled="!editing || !bound"
+                :aria-label="t('shapes.inputEnabled')" @update:model-value="setEnabled" />
             {{ t('shapes.inputEnabled') }}
         </label>
         <p class="shape-hint">{{ t('shapes.inputHint') }}</p>
         <template v-if="input">
             <label>
                 {{ t('shapes.inputMode') }}
-                <select :value="input.mode" :disabled="!editing"
-                    @change="commit({ mode: ($event.target as HTMLSelectElement).value as ShapeInput['mode'] })">
-                    <option value="value">{{ t('shapes.inputMode_value') }}</option>
-                    <option value="slider" :disabled="input.valueType !== 'number'">{{ t('shapes.inputMode_slider') }}
-                    </option>
-                </select>
+                <ElSelect size="small" :model-value="input.mode" :disabled="!editing"
+                    popper-class="scada-select-popper" @change="chooseMode">
+                    <ElOption value="value" :label="t('shapes.inputMode_value')" />
+                    <ElOption value="slider" :disabled="input.valueType !== 'number'"
+                        :label="t('shapes.inputMode_slider')" />
+                </ElSelect>
             </label>
             <label>
                 {{ t('shapes.inputValueType') }}
-                <select :value="input.valueType" :disabled="!editing"
-                    @change="commit({ valueType: ($event.target as HTMLSelectElement).value as ShapeInput['valueType'] })">
-                    <option value="number">{{ t('shapes.inputType_number') }}</option>
-                    <option value="boolean">{{ t('shapes.inputType_boolean') }}</option>
-                    <option value="string">{{ t('shapes.inputType_string') }}</option>
-                </select>
+                <ElSelect size="small" :model-value="input.valueType" :disabled="!editing"
+                    popper-class="scada-select-popper" @change="chooseValueType">
+                    <ElOption value="number" :label="t('shapes.inputType_number')" />
+                    <ElOption value="boolean" :label="t('shapes.inputType_boolean')" />
+                    <ElOption value="string" :label="t('shapes.inputType_string')" />
+                </ElSelect>
             </label>
             <template v-if="input.valueType === 'number'">
-                <label>{{ t('shapes.inputMinimum') }}<input type="number" :value="input.minimum" :disabled="!editing"
-                        @change="number('minimum', $event)" /></label>
-                <label>{{ t('shapes.inputMaximum') }}<input type="number" :value="input.maximum" :disabled="!editing"
-                        @change="number('maximum', $event)" /></label>
-                <label>{{ t('shapes.inputStep') }}<input type="number" min="0.000001" :value="input.step"
-                        :disabled="!editing" @change="number('step', $event)" /></label>
-                <label>{{ t('shapes.inputSafeMinimum') }}<input type="number" :value="input.safeMinimum"
-                        :disabled="!editing" @change="number('safeMinimum', $event)" /></label>
-                <label>{{ t('shapes.inputSafeMaximum') }}<input type="number" :value="input.safeMaximum"
-                        :disabled="!editing" @change="number('safeMaximum', $event)" /></label>
+                <label>{{ t('shapes.inputMinimum') }}<PanelInput type="number"
+                        :model-value="String(input.minimum)" :disabled="!editing"
+                        @change="(value: string) => number('minimum', value)" /></label>
+                <label>{{ t('shapes.inputMaximum') }}<PanelInput type="number"
+                        :model-value="String(input.maximum)" :disabled="!editing"
+                        @change="(value: string) => number('maximum', value)" /></label>
+                <label>{{ t('shapes.inputStep') }}<PanelInput type="number" :min="0.000001"
+                        :model-value="String(input.step)" :disabled="!editing"
+                        @change="(value: string) => number('step', value)" /></label>
+                <label>{{ t('shapes.inputSafeMinimum') }}<PanelInput type="number"
+                        :model-value="String(input.safeMinimum)" :disabled="!editing"
+                        @change="(value: string) => number('safeMinimum', value)" /></label>
+                <label>{{ t('shapes.inputSafeMaximum') }}<PanelInput type="number"
+                        :model-value="String(input.safeMaximum)" :disabled="!editing"
+                        @change="(value: string) => number('safeMaximum', value)" /></label>
             </template>
             <template v-if="input.mode === 'slider'">
                 <label>
                     {{ t('shapes.inputDirection') }}
-                    <select :value="input.direction" :disabled="!editing"
-                        @change="commit({ direction: ($event.target as HTMLSelectElement).value as ShapeInput['direction'] })">
-                        <option value="horizontal">{{ t('shapes.inputDirection_horizontal') }}</option>
-                        <option value="vertical">{{ t('shapes.inputDirection_vertical') }}</option>
-                    </select>
+                    <ElSelect size="small" :model-value="input.direction" :disabled="!editing"
+                        popper-class="scada-select-popper" @change="chooseDirection">
+                        <ElOption value="horizontal" :label="t('shapes.inputDirection_horizontal')" />
+                        <ElOption value="vertical" :label="t('shapes.inputDirection_vertical')" />
+                    </ElSelect>
                 </label>
-                <label>{{ t('shapes.inputTravel') }}<input type="number" min="80" max="1000" :value="input.travel"
-                        :disabled="!editing" @change="number('travel', $event)" /></label>
+                <label>{{ t('shapes.inputTravel') }}<PanelInput type="number" :min="80" :max="1000"
+                        :model-value="String(input.travel)" :disabled="!editing"
+                        @change="(value: string) => number('travel', value)" /></label>
             </template>
-            <label>{{ t('shapes.inputPriority') }}<input type="number" min="0" max="255" :value="input.priority"
-                    :disabled="!editing" @change="number('priority', $event)" /></label>
+            <label>{{ t('shapes.inputPriority') }}<PanelInput type="number" :min="0" :max="255"
+                    :model-value="String(input.priority)" :disabled="!editing"
+                    @change="(value: string) => number('priority', value)" /></label>
             <label class="shape-toggle">
-                <input type="checkbox" :checked="input.confirm" :disabled="!editing"
-                    @change="commit({ confirm: ($event.target as HTMLInputElement).checked })" />
+                <ElSwitch size="small" :model-value="input.confirm" :disabled="!editing"
+                    :aria-label="t('shapes.inputConfirm')"
+                    @update:model-value="(value: string | number | boolean) => commit({ confirm: value === true })" />
                 {{ t('shapes.inputConfirm') }}
             </label>
         </template>
@@ -123,9 +146,11 @@ function number(key: keyof ShapeInput, event: Event) {
     gap: 8px;
 }
 
-.shape-input>label {
+.shape-input > label {
     display: grid;
     gap: 4px;
+    font-size: 12px;
+    color: var(--scada-text-dim);
 }
 
 .shape-hint {
@@ -135,7 +160,7 @@ function number(key: keyof ShapeInput, event: Event) {
 }
 
 .shape-toggle {
-    display: flex;
+    display: flex !important;
     align-items: center;
     gap: 6px;
 }

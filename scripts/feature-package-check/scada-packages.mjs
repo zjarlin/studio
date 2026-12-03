@@ -75,7 +75,8 @@ export const SCADA_PACKAGE_RULES = [
     'graphics/ShapeOutput.vue', 'graphics/ShapeProperties.vue', 'graphics/StateSwatches.vue',
     'graphics/VisibilityConditionEditor.vue', 'graphics/EventBindingsEditor.vue',
     'graphics/EventBindingRow.vue', 'graphics/EventActionEditor.vue', 'graphics/DialogActionFields.vue',
-    'graphics/HttpActionFields.vue',
+    'graphics/HttpActionFields.vue', 'graphics/AssetReferenceField.vue', 'graphics/asset-choices',
+    'graphics/PanelInput.vue',
     // 图元工具条与组件属性表单只服务编辑器（工业图库 / 选择检查器）：留在编辑器，
     // 图元作者包才不会反向依赖编辑器。
     'graphics/SymbolToolbar.vue', 'graphics/SourceComponentPropsEditor.vue',

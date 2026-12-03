@@ -50,3 +50,51 @@ onResolverChange(() => {
 
 export const installMenuRoutes = (menus: readonly unknown[]): void =>
   current().installMenuRoutes(menus)
+
+// ---------------------------------------------------------------------------
+// 移动端锚点：**路由名**，不是 URL
+// ---------------------------------------------------------------------------
+
+/**
+ * 移动端的两个代码锚点。
+ *
+ * 为什么按名字找而不写死地址：移动端页面的目录 URL 属于**运行期菜单配置**（默认由页面所在的
+ * `mobile/` 文件夹推成 `/mobile`，管理员还能在「菜单管理」里改）。源码里再写一份 `/mobile/home`
+ * 就是第二份事实，改一次菜单地址就全线 404。路由名来自页面自己的
+ * `defineOptions({ name })`，改 URL 不受影响。
+ *
+ * 页面改名才需要改这里；改名同时也要改路由名，那是代码锚点该有的成本。
+ */
+export const MOBILE_HOME_ROUTE = 'MobileHome'
+export const MOBILE_ME_ROUTE = 'MyPageMobile'
+
+/**
+ * 已装配路由的路径；该路由名没有注册时返回 `undefined`（不抛错、不猜地址）。
+ *
+ * 每次现取 `current()`（与 `installMenuRoutes` 同一个读法）：宿主可能在模块求值之后才
+ * 绑定 `HOST_ROUTER`，缓存模块级的 `router` 会读到兜底的空路由。
+ */
+export function pathOfRoute(name: string): string | undefined {
+  const host = current().router
+  if (!host.hasRoute(name)) return undefined
+  const path = host.resolve({ name }).path
+  return path === '' ? undefined : path
+}
+
+/** 底栏某一项要去的地址：路由名 → 已装配路径；没装就是 `undefined`（该项不渲染）。 */
+export const mobileTabPath = (routeName: string): string | undefined => pathOfRoute(routeName)
+
+/** 移动首页路径；没装移动端能力包（或该角色没有这一页）时为 `undefined`。 */
+export const mobileHomePathOf = (): string | undefined => pathOfRoute(MOBILE_HOME_ROUTE)
+
+/**
+ * 一个地址是否落在某个已装配路由的**目录**下（含该路由自身）。
+ *
+ * 用于「未知的移动端地址回移动首页」：目录前缀同样来自运行期配置，不能写死 `/m`。
+ */
+export function isUnderRoute(path: string, routeName: string): boolean {
+  const target = pathOfRoute(routeName)
+  if (target === undefined) return false
+  const directory = target.slice(0, target.lastIndexOf('/')) || '/'
+  return path === target || path === directory || path.startsWith(`${directory}/`)
+}

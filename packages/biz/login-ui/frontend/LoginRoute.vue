@@ -5,7 +5,7 @@
 // `localhost:5173` 会先落到桌面版登录，用户得自己改地址；反过来桌面打开别人转发的
 // `/m/login` 又是一屏单列纵排。现在两条地址都落在这里，选哪一套看断点：
 //
-// - 窄屏（`<= 767px`，与 `styles/shell.css` 同一判据，来自 `@zjarlin/layout` 的
+// - 窄屏（`< md`，即 `<= 767.9px`，与 `styles/shell.css` 同一判据，来自 `@zjarlin/layout` 的
 //   `MOBILE_QUERY`）→ `MobileLoginPage`（单列纵排，品牌区 + 圆角表单卡片）；
 // - 其余 → `LoginPage`（双栏欢迎区）。
 //

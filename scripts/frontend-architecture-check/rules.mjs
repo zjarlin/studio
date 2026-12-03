@@ -26,23 +26,22 @@ import { readImports, readCallNames } from './imports.mjs'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'examples', 'artifacts', 'public'])
 /**
- * 宿主装配入口：这些 `.vue` 不是页面，而是「第二个宿主」的 `main.ts`。
+ * 「第二个宿主的 `main.ts`」不放在业务包里 —— 这条以前是按**文件名**豁免的
+ * （包根 `PreviewWrapper.vue` 一律跳过规则 A/B），2026-12-02 整块删除。
  *
- * 预览（Preview.js）、截图夹具、独立演示都必须自己装 Element Plus、路由、i18n 与宿主端口，
- * 并且要往容器里绑一份内存传输层与桩服务——它们扮演的就是宿主自己的角色。
- * 要求它们「把类型搬进 shared」会把宿主的装配知识塞回被预览的业务包，方向正好相反。
- * 判定按文件名与位置，不是按包名：真正的页面不放包根，也不叫 PreviewWrapper。
+ * 为什么删：豁免的判据与它要表达的事对不上。
+ *   1. 落点错了：装配知识归宿主（`ui/src/quickstart/`、`ui/scripts/component-shots/`），
+ *      放进业务包等于让包反向依赖 `ui/` 的目录形状与依赖布局。
+ *   2. 判据太宽：按文件名豁免，任何包根叫 `PreviewWrapper.vue` 的真页面都会被一起放行；
+ *      而 `/examples/` 已被 `SKIP_DIRS` 跳过、`/scripts/fixtures/` 从来不存在，
+ *      剩下唯一在用的是「文件名」那一条。
+ *   3. 它守的那两个文件（`biz/iot/{iot-alert,iot-device}`）实测早就跑不起来：
+ *      包在 `iot/` 子层里，配置里的 `ui/` 相对深度还停在搬迁前，`link-host-modules`
+ *      找 `studio/ui/node_modules`。零 typecheck 覆盖 + 零绿灯，豁免只是在给死代码盖章。
+ *
+ * 需要单组件预览就写进宿主侧（`ui/scripts/**`，不被本门禁的规则 A/B 扫描），
+ * 不要写进 `packages/**` 包根。
  */
-// 文件名按 Pascal 命名（`PreviewWrapper.vue`），但豁免判定不能只认一种拼法：
-// 去掉分隔符再比，`preview-wrapper.vue` 与 `PreviewWrapper.vue` 等价。
-const HOST_BOOTSTRAP_FILES = new Set(['previewwrapper.vue'])
-const HOST_BOOTSTRAP_NAME = (name) => name.toLowerCase().replace(/[-_]/g, '')
-const HOST_BOOTSTRAP_DIRS = ['/examples/', '/scripts/fixtures/']
-function isHostBootstrap(file) {
-  const posix = toPosix(file)
-  if (HOST_BOOTSTRAP_FILES.has(HOST_BOOTSTRAP_NAME(posix.slice(posix.lastIndexOf('/') + 1)))) return true
-  return HOST_BOOTSTRAP_DIRS.some((dir) => posix.includes(dir))
-}
 const SOURCE_RE = /\.(vue|ts|tsx|mts|mjs|js)$/
 /**
  * 测试文件不是交付物：它们会故意写出被拒绝的 import 说明符（`'axios'`、URL、`?raw`）
@@ -218,7 +217,6 @@ export function checkVueTypes(appRoot, options = {}) {
   const TYPE_KINDS = new Set(['InterfaceDeclaration', 'TypeAliasDeclaration', 'EnumDeclaration', 'ClassDeclaration', 'ModuleDeclaration'])
   for (const file of files) {
     if (!file.endsWith('.vue')) continue
-    if (isHostBootstrap(file)) continue
     const text = readFileSync(file, 'utf8')
     for (const block of readTypeScriptBlocks(text)) {
       if (!tsCache.has(block.code)) {
@@ -308,7 +306,6 @@ export function checkVueTransport(appRoot, options = {}) {
   const problems = []
   for (const file of files) {
     if (!file.endsWith('.vue')) continue
-    if (isHostBootstrap(file)) continue
     const text = readFileSync(file, 'utf8')
     for (const block of readTypeScriptBlocks(text)) {
       for (const im of readImports(appRoot, block.code, { line: block.line, file, ts: options.ts })) {
@@ -451,4 +448,4 @@ function dedupe(problems) {
   })
 }
 
-export { walk as walkSourceFiles, toPosix, posixRelative, isHostBootstrap }
+export { walk as walkSourceFiles, toPosix, posixRelative }

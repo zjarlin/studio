@@ -109,6 +109,7 @@ import {
   type AlertConfigFormData,
   type PushRecipient,
   type RuleOption,
+  type SceneRule,
   type TemplateOption
 } from '../../../../../shared/index.ts'
 import type { EntityId } from '@zjarlin/ui-foundation/types'
@@ -193,7 +194,9 @@ const searchRules = async (keyword?: string) => {
 
 // 历史配置里的规则编号来自旧场景联动表，回显名称时补一份旧表数据源。
 const loadLegacyRuleNames = async () => {
-  const rules = await sceneRuleService.simpleList().catch(() => [])
+  // 兜底必须是 `SceneRule[]`：`.catch(() => [])` 会推断出 `never[]`，把 `rules` 收窄成 `never[]`，
+  // 后面 `rule.id` / `rule.name` 就成了「访问 never 的属性」而报错（类型检查此前没收这个包，没人发现）。
+  const rules = await sceneRuleService.simpleList().catch((): SceneRule[] => [])
   legacyRuleNames.value = Object.fromEntries(
     rules.filter((rule) => Boolean(rule.id)).map((rule) => [String(rule.id), rule.name])
   )

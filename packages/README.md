@@ -1,11 +1,11 @@
 # 前端复用包
 
-Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与自己那一半源码目录（`frontend/` 或 `backend/`，多半边都有就都放）；**页面包**额外带一个 `pages.ts`，其余是能力包、构建/工具包或 Node 半边包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
+Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每个包至少有 `package.json` 与自己那一半源码目录（`frontend/` 或 `backend/`，多半边都有就都放）；**页面包**就是带 `frontend/views/` 的那个（**不需要 `pages.ts`**），其余是能力包、构建/工具包或 Node 半边包。应用壳只保留在宿主仓库的 `ui/`，本目录不提供第二套壳。
 
 > 这里不写死包的总数：那种数字每次拆分就过期一次，而没有任何门禁会拦住它（真实的页面包数量由
-> `feature-package-check` 自己数，本次实测 26 个）。要数字就读门禁输出，不要读这段散文。
+> `feature-package-check` 自己数，本次实测 24 个）。要数字就读门禁输出，不要读这段散文。
 
-约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 `pages.ts`、无 Vue）；`common/json-kit`、`common/tree-kit`、`common/date-kit` 与 `common/scalar-kit` 只有 `shared/`（纯函数、零运行时依赖，同样无 `pages.ts`）。
+约定外的形态：`common/plc4x-ts` 只有 Node 两半（`shared/` + `backend/`，无 `frontend/`、无 Vue）；`common/json-kit`、`common/tree-kit`、`common/date-kit` 与 `common/scalar-kit` 只有 `shared/`（纯函数、零运行时依赖）。
 
 - `common/`：与业务数据源无关的基础 UI、平台契约、工具与生成物。
 - `system/`：平台自带的系统域页面与特化组件，如用户、部门、租户、字典、菜单。
@@ -14,11 +14,11 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 ## 全量清单
 
-`宿主` 一列指当前宿主 `ui/package.json` 是否显式安装了该包；`pages.ts` 一列指包内是否有该文件（有即会参与 `pageCatalog()` 的页面发现与菜单采集）。没有 `pages.ts` 的包不会被菜单发现，装上也只作为能力库被 import。
+`宿主` 一列指当前宿主 `ui/package.json` 是否显式安装了该包；`页面` 一列指包内是否有 `frontend/views/` —— **有就参与 `pageCatalog()` 的页面发现与菜单采集，没有就只作为能力库被 import**。`pages.ts` 是可选的收窄入口，不再是发现判据，所以表里不再单列。
 
 ### common —— 通用能力
 
-| 包 | 目录 | 用途 | 关键入口 | 宿主 | `pages.ts` |
+| 包 | 目录 | 用途 | 关键入口 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件（含兜底页 `RouteFallback`）、`@ui-kit/host` 宿主端口与登录/导航装配；纯函数与类型在 `@zjarlin/ui-foundation`，请求层在 `@zjarlin/http`，`utils/`（file-path / permission / dict / devtools）已按领域归还文件、权限、字典与排查工具四个包 | `./components/*`、`./host`、`./hooks/*`、`./features/*` | ✅ | — |
 | `@zjarlin/layout` | `common/layout` | 管理后台布局：侧栏、顶栏、页签、设置抽屉、首页装配态与页面缓存 | `.`、`./*` | ✅ | — |
@@ -46,11 +46,11 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 ### system —— 平台系统域
 
-| 包 | 目录 | 职责 / 页面 | 接口来源 | 宿主 | `pages.ts` |
+| 包 | 目录 | 职责 / 页面 | 接口来源 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | `@ui-kit/system-services/system/{user,dept,role,menu,permission}` | ✅ | ✅ |
 | `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@ui-kit/features/account`、`@zjarlin/system-user-ui` | ✅ | — |
-| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典领域全量：字典类型/数据页面、读模型与 `DICT_TYPE`（`@zjarlin/system-dict-ui/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict-ui/shared`、`/dict`、`/DictTag.vue` | — | ✅ |
+| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典领域**能力包**（页面已迁到 `runtime-crud` 的 Avue 资源）：读模型与 `DICT_TYPE`（`@zjarlin/system-dict-ui/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict-ui/shared`、`/dict`、`/DictTag.vue` | — | — |
 | `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post-ui/shared`（浏览器侧）+ `@zjarlin/system-post-ui/backend`（宿主装配） | — | ✅ |
 | `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | `@ui-kit/system-services/system/tenant*` | ✅ | ✅ |
 | `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | `@ui-kit/system-services/infra/*`、`@ui-kit/system-services/system/{loginLog,operatelog}` | ✅ | ✅ |
@@ -64,7 +64,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 ### biz —— 业务域
 
-| 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | `pages.ts` |
+| 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/iot-device-ui` | `biz/iot-device` | 产品与设备（左产品右设备，含分类维护与详情工作台；契约在 `shared`，实现分 `backend`，前端只走 DI） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-data-ui` | `biz/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点） | `@zjarlin/ui-kit` | ✅ | ✅ |
@@ -97,19 +97,19 @@ peer 依赖其余 11 个）；只装 `@zjarlin/scada-runtime` 就是一套运行
 不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
 所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
 
-**新业务（新的业务域 / 产线 / 行业模块）默认在这里开包，而且先只开最小可用页面**：一个 `pages.ts`、一个 `v-meta` 锚点、一个同切片接口文件即可交付，装一条依赖就出现在侧栏，之后按真实需求往里长。包模板、锚点字段规则、宿主接入三处、后端菜单放行与验收命令见 [biz/README.md](biz/README.md)。
+**新业务（新的业务域 / 产线 / 行业模块）默认在这里开包，而且先只开最小可用页面**：一个 `frontend/views/<切片>/index.vue`（里面只有 `v-meta="{ name, parentName }"`）、一个同切片接口文件即可交付 —— 装一条依赖就出现在侧栏，之后按真实需求往里长。**不写 `pages.ts`**，也不改宿主 alias / paths。包模板、锚点字段规则、宿主接入与验收命令见 [biz/README.md](biz/README.md)。
 
 ## 包的三种形态
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `pages.ts`，页面写在 `frontend/views/**`，宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
-| **能力包** | 无 `pages.ts`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
+| **页面包** | 有 `frontend/views/**`（`pages.ts` 可选），宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
+| **能力包** | 无 `frontend/views/`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
-| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `pages.ts`、无 `frontend/`、不导出 `./pages` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
+| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `frontend/` | `platform-bus`、`platform-http`、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
 
-「纯后端包」这一行是**结构形态**（没有 `frontend/`、没有 `pages.ts`），不是运行环境：`json-kit`、`tree-kit`、
+「纯后端包」这一行是**结构形态**（没有 `frontend/`），不是运行环境：`json-kit`、`tree-kit`、
 `date-kit` 与 `scalar-kit` 的 `shared/` 都可被 Vue 页面直接 import，只是它们自己不拥有任何组件与页面。
 
 ### 包根只有半边，**没有 `src/` 这一层**
@@ -128,9 +128,9 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 带页面的功能包只有一种布局（本仓 47 个包全部如此）：
 
-| 页面位置 | `pages.ts` | `component` 推导 |
+| 页面位置 | 需要 `pages.ts`？ | `component` 推导 |
 | --- | --- | --- |
-| `<包>/frontend/views/**` | `import.meta.glob('./frontend/views/**/*.{vue,tsx}')` | `frontend/views/` 之后去扩展名 |
+| `<包>/frontend/views/**` | 不需要（目录即契约；要收窄集合时才写一行 `import.meta.glob`） | `frontend/views/` 之后去扩展名 |
 
 `permission-meta/frontend/page-packages.ts` 的 `PAGE_VIEWS_DIRS` 仍按 `['src/views', 'frontend/views']` 顺序探测，
 那是给外部存量项目用的兼容分支；**本仓不要再新开 `src/`**。两种布局对后端菜单完全等价：`component` 都是
@@ -138,11 +138,23 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 ## 宿主怎么消费
 
-三条路径必须同时成立，少一条就 `Cannot find module`：
+**接一个新包只需要改依赖**：在 `ui/package.json` 里写 `"@zjarlin/xxx": "workspace:*"`，然后在
+**仓库根** `bun install`（根与 `backend-ts` 的 `workspaces` 都是通配模式，新包自动是工作区成员，
+不用往里加条目）。包带后端半边（导出 `./controllers` / `./entities` / `./operations` 之一）时，
+**不需要**再往 `backend-ts/package.json` 加一次：三个后端生成器的判据是「宿主装了的包」
+= `ui/package.json` ∪ `backend-ts/package.json` 的直接依赖，同一个包的两半不登记两次
+（只有纯后端包才写 `backend-ts`）。推导链断掉不会报错，只会静默 404 ——
+门禁第十七条 `checkBackendHalves` 拦这个。之后：
 
-1. **声明依赖** —— `ui/package.json` 里写 `"@zjarlin/xxx": "workspace:*"`（根 `package.json` 的 `workspaces` 已经覆盖 `studio/packages/*/*`；历史写法 `file:../studio/packages/...` 会逐文件建链，studio 里新增的文件看不见）。
-2. **Vite 别名** —— `ui/vite.config.ts` 的 `resolve.alias` 把 `@ui-kit`、`@scada`、`@iot`、`@iot-alert`、`@iot-assembly`、`@iot-data`、`@iot-driver`、`@iot-overview`、`@iot-rule`、`@studio` 等前缀指到 `studio/packages/*/*/frontend`（纯后端包指 `backend`），让宿主直接吃源码，不依赖包是否产物化。**`@iot-*` 必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前**：字符串前缀相同时，短的那条会把长别名整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，两处必须逐条一致）。
-3. **TS 路径** —— `ui/tsconfig.json` 的 `paths` 与 `studio/tsconfig.json` 的 `paths` 各写一份，供 `vue-tsc` 与编辑器解析（Vite 的 alias 对 TypeScript 不可见）。
+- 页面从 `frontend/views/` 被发现、菜单从 `v-meta` 采集 —— 由 `pageCatalog()` 在构建期完成；
+- 包里导出的东西按**包名**引用（`@zjarlin/xxx/frontend/foo.vue`）—— Node / Vite / `vue-tsc` 都走
+  `node_modules` 软链 + 包的 `exports`，不需要改宿主任何配置文件。
+
+`vite.config.ts` 的 `resolve.alias` 与 `tsconfig.json` 的 `paths` 只服务**短别名**写法（`@ui-kit`、
+`@scada`、`@iot-device`），那是给既有包做简写，**不是接新包的前提**。维护时要记住：**`@iot-*`
+必须排在 `@iot` 之前、`@scada-*` 必须排在 `@scada` 之前** —— 字符串前缀相同时，短的那条会把长别名
+整段吃掉（组态 12 个包的别名见 `ui/vite.config.ts` 与 `studio/scripts/feature-package-check/aliases.mjs`，
+两处必须逐条一致）。
 
 `studio/packages/**` 里的裸依赖（`vue`、`element-plus`、`echarts`…）全部由宿主提供，包只用 `peerDependencies` 声明；`studio/tsconfig.json` 把裸模块回落到 `../ui/node_modules`。**不要在包内安装第二套 Vue / Element Plus。**
 
@@ -150,16 +162,18 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 
 页面能被菜单发现，缺一不可：
 
-1. **被宿主显式依赖** —— 只有出现在 `ui/package.json` 的 **`dependencies`**（不是 `devDependencies`）里的包才会被 `pageCatalog()` 扫描；而且包清单必须导出 `exports['./pages']`，否则发现不了。
-2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ parentName, name }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` 都可省：`page: true` 在 `*.vue` 里是 0 命中，63 个 `v-meta` 文件里只有 5 个保留 `v-meta:id`），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`。`component` 由文件位置推导（页面目录 `frontend/views/` 之后去扩展名），必须能被 `pages.ts` 的 glob 命中，否则报 `页面锚点没有通过 /pages 导出`。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
+1. **被宿主显式依赖** —— 只有出现在 `ui/package.json` 的 **`dependencies`**（不是 `devDependencies`）里的包才会被 `pageCatalog()` 扫描。包里**只要有 `frontend/views/` 就算页面包**，不需要 `exports['./pages']`、也不需要 `pages.ts`。
+2. **页面锚点写在模板最外层** —— 最外层第一个 `v-meta` 元素就是页面锚点，`v-meta="{ parentName, name }"` 即算声明（`componentName` 不用写：取同文件 `defineOptions({ name })`，读不到静态字符串时按组件路径兜底；写进 `v-meta` 会告警）（`page: true` / `v-meta:id` 都可省：`page: true` 在 `*.vue` 里是 0 命中，63 个 `v-meta` 文件里只有 5 个保留 `v-meta:id`），编译期被采集为菜单默认值与权限元数据。锚点不在最外层而又不写 `page: true` 时，该文件被当成「没有页面锚点」而**静默漏页**。硬校验：`parentName`（旧名 `group`）不能含 `/`、页面必须写 `name`。`component` 由文件位置推导（页面目录 `frontend/views/` 之后去扩展名）；写了 `pages.ts` 时必须被它的 glob 命中，否则报「页面锚点不在所属包的页面目录里」。`icon` / `order` **也不要写**：侧栏图标与排序以后端菜单配置为准（管理员界面的图标选择器 + 拖拽排序），写了会告警，值只作为「库里还没有这条菜单」时的首扫默认值。
 
-   **菜单树上的字段都写在这个 `v-meta` 上，没有旁路配置表**：`path` / `hidden` / `button` / `permission` / `alwaysShow` 都加在同一个对象里；而**页面形状**（`layout` / `mobileScreen` / `mobileFooter` / `keepAlive`）写在同文件的 `defineOptions({ … })` 里，`v-meta` 里写仍被采集但 `feature-package-check` 第九条会报（旧写法不该再扩散）。目录 URL 由同目录**某一页**的 `parent`（如 `parent: '/system'`）钉住，其余页面只写 `parentName`；没人钉才退回中文名拼音。目录属于**应用的路由命名空间**：没人钉就会随中文名漂移，`system_menu` 旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 上的目录授权一并失效，挂在下面的页面全部从侧栏消失。写在一页上是刻意的——只有一个落点，钉住那页被删时门禁会报。字段清单只有一处：`common/permission-meta/frontend/catalog/meta-fields.ts`（未登记的键由门禁第九条拦下）。其中 `layout: 'mobile'`（旧写法 `mobileScreen`）**只选壳**（这一页用 `MobileLayout` 还是 `AdminLayout`），不是移动端菜单显隐；菜单显隐任何一端都只认 `hidden`，移动壳要导航条就读 `@zjarlin/layout` 的 `MENU_ITEMS`（与后台侧栏同一份），第二套显隐由门禁第十四条拦下。
+   **菜单树上的字段都写在这个 `v-meta` 上，没有旁路配置表**：`path` / `hidden` / `button` / `permission` 都加在同一个对象里；而**页面形状**（`layout` / `mobileScreen` / `mobileFooter` / `keepAlive`）写在同文件的 `defineOptions({ … })` 里，`v-meta` 里写仍被采集但 `feature-package-check` 第九条会报（旧写法不该再扩散）。**URL 全部由文件位置决定**：目录段取这一组页面共用的文件夹名（`system/` → `/system`、`iot/` → `/iot`、`mobile/` → `/mobile`），页面段取自己的文件/文件夹名，所以页面只写 `name` + `parentName`。改中文菜单名不改 URL，`system_menu` 的目录行与 `role_menu_mapping` 的授权都不会漂。`path` / `parent` 是逃生口：要保住历史地址（`/Repair`）或一个中文目录跨了两棵文件夹树时才写；推不出唯一 URL 且由 ≥2 个包供页面的目录，门禁会要求有人写 `parent`。字段清单只有一处：`common/permission-meta/frontend/catalog/meta-fields.ts`（未登记的键由门禁第九条拦下）。其中 `layout: 'mobile'`（旧写法 `mobileScreen`）**只选壳**（这一页用 `MobileLayout` 还是 `AdminLayout`），不是移动端菜单显隐；菜单显隐任何一端都只认 `hidden`，移动壳要导航条就读 `@zjarlin/layout` 的 `MENU_ITEMS`（与后台侧栏同一份），第二套显隐由门禁第十四条拦下。
 3. **管理员会话同步过一次后端菜单** —— 宿主管员登录时把清单同步到 `/system/menu/metadata/sync`，之后路由与侧栏从后端生效菜单装配。
 
-`pages.ts` 全部是一行 `import.meta.glob`，只有两种写法：
+`pages.ts` 现在是**可选的收窄入口**（23 个包还在用，多数是历史写法），写的时候是一行 `import.meta.glob`：
 
-- 页面包里绝大多数统一写 `./frontend/views/**/*.{vue,tsx}`；
-- 两处例外：`system-user` 只 glob `./frontend/views/system/**/index.vue`（`frontend/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 只 glob `./frontend/views/**/*.vue`（没有 tsx 页面）。
+- 通用写法 `./frontend/views/**/*.{vue,tsx}`；
+- `system-user` 收窄成 `./frontend/views/system/**/index.vue`（`frontend/views/Profile/` 的个人中心由宿主 props 装配，不进页面表），`common/runtime-crud` 收窄成 `./frontend/views/**/*.vue`（没有 tsx 页面）。
+
+新包不需要写它：不写时 `frontend/views/**/*.{vue,tsx}` 全量按约定装配。
 
 组件路径与后端菜单 `component` 字段一一对应。
 

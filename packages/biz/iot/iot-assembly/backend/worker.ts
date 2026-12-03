@@ -16,11 +16,7 @@ export {
   resolvePlcDriver,
 } from '@zjarlin/iot-driver-ui/backend/mapping'
 export type { PlcProtocol, ResolvedDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
-export {
-  AddressConversionError,
-  convertPointAddress,
-  pointToPlcTag,
-} from './runtime/address-converter.ts'
+export { convertPointAddress, pointToPlcTag } from './runtime/address-converter.ts'
 export type { AddressDirection, ConvertedPoint } from './runtime/address-converter.ts'
 export { PlcRuntime } from './runtime/plc-runtime.ts'
 export { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
@@ -61,7 +57,7 @@ export type { CollectionWorkerOptions } from './runtime/collection-worker.ts'
 // 「立即读取设备」复用 worker 会话做同步试读；与 worker 实现同属 node-only 入口，
 // 不进浏览器安全入口 backend/index.ts（plc4x-ts 依赖 node:net / 串口）。
 export { DevicePreviewService } from './runtime/device-preview-service.ts'
-export { sampleOf, scaled } from './runtime/sample-conversion.ts'
+export { sampleOf, readingToSample, toPropertySample } from './runtime/sample-conversion.ts'
 export { OperationWorker } from './runtime/operation-worker.ts'
 export type { OperationWorkerOptions } from './runtime/operation-worker.ts'
 // 选主循环：把 `Db.tryLock` 的「持锁跑完 block」翻译成「长期当选 + 退位重试」。

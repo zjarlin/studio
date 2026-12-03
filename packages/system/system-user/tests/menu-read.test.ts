@@ -69,8 +69,8 @@ async function expectValidationError(
 describe('完整形状', () => {
   test('值为 null 的列整个不出现，但 parentId 恒在', async () => {
     const { db, read } = await harness()
-    // 只填必填列：其余八列（component / path / icon / permission / visible /
-    // keepAlive / alwaysShow / componentName）在库里都是 null。
+    // 只填必填列：其余七列（component / path / icon / permission / visible /
+    // keepAlive / componentName）在库里都是 null。
     await insertMenu(db, { id: 1, name: '设备', type: 1, sort: 1 })
 
     const [view] = await read.findList({ name: null })
@@ -81,7 +81,7 @@ describe('完整形状', () => {
     // `'path' in row` 为真，某些判空写法就此走错分支。
     for (const absent of [
       'component', 'componentName', 'path', 'icon',
-      'permission', 'visible', 'keepAlive', 'alwaysShow', 'parent',
+      'permission', 'visible', 'keepAlive', 'parent',
       // `list` 的行是纯标量：JVM 侧不回 `children`，也不回 `childrenIds`。
       // 带上 `children: []` 会让「先取 list 再自己拼树」的旧代码以为树已拼好。
       'children', 'childrenIds',
@@ -119,12 +119,12 @@ describe('完整形状', () => {
     await insertMenu(db, {
       id: 1, name: '根', type: 1, sort: 1,
       path: '/root', component: 'root/index', componentName: 'RootPage', icon: 'ep:home',
-      permission: 'root:query', visible: true, keepAlive: true, alwaysShow: true,
+      permission: 'root:query', visible: true, keepAlive: true,
     })
     await insertMenu(db, {
       id: 2, name: '子', type: 2, parentId: 1, sort: 1,
       path: '/root/child', component: 'root/child', componentName: 'ChildPage', icon: 'ep:list',
-      permission: 'child:query', visible: true, keepAlive: false, alwaysShow: false,
+      permission: 'child:query', visible: true, keepAlive: false,
     })
 
     // `list`：标量 + parentId，**没有** children。这套顺序照抄 JVM 的属性名序
@@ -133,7 +133,7 @@ describe('完整形状', () => {
     const [root] = await read.findList({ name: null })
     expect(Object.keys(root as object)).toEqual([
       'id', 'createTime', 'updateTime',
-      'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name', 'path', 'permission',
+      'component', 'componentName', 'icon', 'keepAlive', 'name', 'path', 'permission',
       'sort', 'type', 'visible',
       'parentId',
     ])
@@ -143,7 +143,7 @@ describe('完整形状', () => {
     const tree = await read.findTree(null)
     expect(Object.keys(tree[0] as object)).toEqual([
       'id', 'createTime', 'updateTime',
-      'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name', 'path', 'permission',
+      'component', 'componentName', 'icon', 'keepAlive', 'name', 'path', 'permission',
       'sort', 'type', 'visible',
       'children', 'parentId', 'childrenIds',
     ])
@@ -151,7 +151,7 @@ describe('完整形状', () => {
     const child = (tree[0]?.children as readonly MenuNodeView[])[0]
     expect(Object.keys(child as object)).toEqual([
       'id', 'createTime', 'updateTime',
-      'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name', 'path', 'permission',
+      'component', 'componentName', 'icon', 'keepAlive', 'name', 'path', 'permission',
       'sort', 'type', 'visible',
       'parent', 'children', 'parentId', 'childrenIds',
     ])

@@ -20,7 +20,7 @@ CREATE TABLE system_menu (
   creator INTEGER, updater INTEGER, name TEXT NOT NULL, permission TEXT,
   type INTEGER NOT NULL, sort INTEGER NOT NULL, parent_id INTEGER, path TEXT,
   icon TEXT, component TEXT, component_name TEXT,
-  visible INTEGER, keep_alive INTEGER, always_show INTEGER
+  visible INTEGER, keep_alive INTEGER
 );
 CREATE TABLE system_menu_metadata (
   id TEXT PRIMARY KEY,
@@ -59,14 +59,13 @@ export async function insertMenu(
     readonly visible?: boolean | null
     readonly permission?: string | null
     readonly keepAlive?: boolean | null
-    readonly alwaysShow?: boolean | null
   },
 ): Promise<void> {
   await query(db, 
     `INSERT INTO system_menu
       (id, create_time, name, type, sort, parent_id, path, component, component_name,
-       icon, visible, permission, keep_alive, always_show)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       icon, visible, permission, keep_alive)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       '2026-01-01 00:00:00',
@@ -81,7 +80,6 @@ export async function insertMenu(
       input.visible === undefined ? null : Number(input.visible),
       input.permission ?? null,
       input.keepAlive === undefined ? null : Number(input.keepAlive),
-      input.alwaysShow === undefined ? null : Number(input.alwaysShow),
     ],
   )
 }
@@ -100,14 +98,13 @@ export async function readMenu(
   readonly componentName: string | null
   readonly visible: boolean
   readonly keepAlive: boolean
-  readonly alwaysShow: boolean
   readonly permission: string | null
   readonly createTime: string
   readonly updateTime: string | null
 } | null> {
   const result = await db.query<Record<string, unknown>>(
     `SELECT name, type, sort, parent_id, path, component, component_name,
-      visible, keep_alive, always_show, permission, create_time, update_time
+      visible, keep_alive, permission, create_time, update_time
       FROM system_menu WHERE id = ?`,
     [id],
   )
@@ -131,7 +128,6 @@ export async function readMenu(
     // 于是「种子没写这一列」的历史数据在测试里长得像「详情页」—— 与运行期相反。
     visible: row.visible === null || row.visible === undefined ? true : Number(row.visible) !== 0,
     keepAlive: Number(row.keep_alive) !== 0,
-    alwaysShow: Number(row.always_show) !== 0,
     permission: row.permission === null || row.permission === undefined ? null : String(row.permission),
     createTime: String(row.create_time),
     updateTime: row.update_time === null || row.update_time === undefined ? null : String(row.update_time),

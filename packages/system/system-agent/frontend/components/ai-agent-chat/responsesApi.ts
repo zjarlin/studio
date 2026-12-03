@@ -85,3 +85,21 @@ export function createResponsesApi(fetcher: ResponsesApiFetcher) {
 
   return api
 }
+
+/**
+ * 包级默认实例：浏览器直连模型接口，不经过任何后台中转。
+ *
+ * 传输就用 `globalThis.fetch`。这里**不**走 `HOST_REQUEST_CLIENT`：
+ * 那条链路是「打到我们自己的后台」的策略层（`apiBase` 拼接、租户头、401 刷新），
+ * 而 `baseUrl` 是用户自己填的第三方地址，把平台令牌带过去是错的。
+ * 需要在测试里替换网络时用 `createResponsesApi(fetcher)`。
+ *
+ * 包一层而不是直接传 `globalThis.fetch`：需要同时挂 `eventSource`，而 `fetch`
+ * 是全局对象，不能就地加属性（会污染所有调用点）。
+ */
+const browserFetcher: ResponsesApiFetcher = Object.assign(
+  (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init),
+  { eventSource: fetchEventSource },
+)
+
+export const responsesApi = createResponsesApi(browserFetcher)

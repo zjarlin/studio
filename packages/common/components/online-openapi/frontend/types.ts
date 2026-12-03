@@ -17,6 +17,13 @@ export interface ApiAssetWrite {
   content: Record<string, unknown>
 }
 
+/** 接口文件夹：用于给接口资产做分类。id 由前端生成，folderId 存放在资产 content 里并随资产一起落库。 */
+export interface ApiFolder {
+  id: string
+  name: string
+  parentId?: string
+}
+
 /** 一次在线调用的结果：状态码 + 原始响应体（调用方自行解析 JSON 或按文本处理）。 */
 export interface ApiInvocation {
   status: number

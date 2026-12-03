@@ -12,11 +12,14 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { ElIcon } from 'element-plus'
 import { ArrowRight, Document, Folder } from '@element-plus/icons-vue'
 import {
+  FINDER_PAGE_SIZE,
   buildColumns,
   descendSelection,
   edgeSelection,
   isExpandable,
   moveSelection,
+  pageOf,
+  pageSlice,
   resolvePath,
   selectAt
 } from './columns.mjs'
@@ -36,6 +39,16 @@ const props = withDefaults(
     label?: string
     /** 空栏提示；宿主传入已翻译文案。 */
     emptyText?: string
+    /**
+     * 每栏每页条数；`0` 关闭分页（一栏铺到底，靠纵向滚动）。
+     *
+     * 默认开：图元 579 条、模型 99 条时一栏就是几万像素高，栏底的分页条根本看不见，
+     * 「我在这一层第几屏」也就无从判断。16 行在常见视口下刚好一屏放得下。
+     */
+    pageSize?: number
+    /** 分页按钮的可访问名称；宿主传入已翻译文案（与 `emptyText` 同一条约定）。 */
+    pagerPrevLabel?: string
+    pagerNextLabel?: string
     disabled?: boolean
   }>(),
   {
@@ -44,6 +57,9 @@ const props = withDefaults(
     columnWidth: 220,
     label: '',
     emptyText: '',
+    pageSize: FINDER_PAGE_SIZE,
+    pagerPrevLabel: '上一页',
+    pagerNextLabel: '下一页',
     disabled: false
   }
 )
@@ -60,6 +76,27 @@ const scroller = ref<HTMLElement>()
 const innerPath = ref<string[]>([])
 const columns = computed(() => buildColumns(props.items, innerPath.value))
 
+/**
+ * 每栏独立记忆页码（按 `depth`）。
+ *
+ * 不能用「一个全局页码」：上下两层同时分页时，翻第二栏不该把第一栏也翻走 ——
+ * 分栏的语义是「每一列是独立的一屏列表」，和 Finder 原生的每栏独立滚动同构。
+ * 换根节点（`items` 换了一份）时由下面的 watch 重置。
+ */
+const pages = ref<Record<number, number>>({})
+const paging = computed(() => props.pageSize > 0)
+
+/** 一栏的渲染数据：先按当前页切片，再交给模板。空栏不显示分页条。 */
+const views = computed(() =>
+  columns.value.map((column) => {
+    if (!paging.value) {
+      return { ...column, slice: null, rendered: column.items }
+    }
+    const slice = pageSlice(column.items, pages.value[column.depth] ?? 1, props.pageSize)
+    return { ...column, slice, rendered: slice.items }
+  })
+)
+
 function samePath(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
@@ -69,6 +106,9 @@ watch(
   () => props.items,
   () => {
     innerPath.value = resolvePath(props.items, innerPath.value)
+    // 换根（或条目来源变了）之后旧页码没有意义：翻到第 7 页再换一份清单，
+    // 用户会看到一栏「第 7 / 1 页」的空列表。
+    pages.value = {}
   }
 )
 watch(
@@ -79,7 +119,30 @@ watch(
   },
   { immediate: true, deep: true }
 )
+/**
+ * 选中项换到别的页时先把那一页翻出来。
+ *
+ * 顺序不能反：本页没有目标条目时 DOM 里也没有它，`scrollIntoView` 只会静默什么都不做。
+ * 这也是「宿主从右侧列表点进来」能定位到分栏的原因（图元库一栏 16 条、一共三十多页）。
+ */
+function followSelection() {
+  if (!paging.value) return
+  const next = { ...pages.value }
+  let changed = false
+  for (const column of columns.value) {
+    const id = column.selectedId
+    if (!id) continue
+    const target = pageOf(column.items, id, props.pageSize)
+    if (target > 0 && target !== next[column.depth]) {
+      next[column.depth] = target
+      changed = true
+    }
+  }
+  if (changed) pages.value = next
+}
+
 watch(innerPath, async () => {
+  followSelection()
   await nextTick()
   revealLastColumn()
 })
@@ -90,6 +153,11 @@ function revealLastColumn() {
   if (!column) return
   column.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   column.querySelector<HTMLElement>('[data-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+}
+
+/** 翻某一栏的页；越界由 `pageSlice` 收敛，这里只记请求值。 */
+function goToPage(depth: number, page: number) {
+  pages.value = { ...pages.value, [depth]: page }
 }
 
 /** 选中一项；返回是否真的改变了选中路径（重复点同一项不发事件）。 */
@@ -143,17 +211,42 @@ async function onKeydown(event: KeyboardEvent, depth: number, node: FinderNode) 
     case 'ArrowUp': {
       event.preventDefault()
       const delta = event.key === 'ArrowDown' ? 1 : -1
+      const currentIndex = column.items.findIndex((item) => item.id === node.id)
+      // 走到本页第一条/最后一条继续按方向键时自动翻页：分栏一旦分页，
+      // 「方向键到底就停住」会让用户以为这一层只有 16 条。
+      if (paging.value && delta > 0 && currentIndex === column.items.length - 1) {
+        const slice = pageSlice(column.items, pages.value[depth] ?? 1, props.pageSize)
+        if (slice.page < slice.pageCount) {
+          goToPage(depth, slice.page + 1)
+          await nextTick()
+          await applySelection(depth, column.items[currentIndex + 1]?.id ?? null)
+          return
+        }
+      }
+      if (paging.value && delta < 0 && currentIndex === 0) {
+        const slice = pageSlice(column.items, pages.value[depth] ?? 1, props.pageSize)
+        if (slice.page > 1) {
+          goToPage(depth, slice.page - 1)
+          await nextTick()
+          await applySelection(depth, column.items[currentIndex - 1]?.id ?? null)
+          return
+        }
+      }
       await applySelection(depth, moveSelection(column.items, node.id, delta))
       return
     }
     case 'Home':
-    case 'End':
+    case 'End': {
       event.preventDefault()
-      await applySelection(
-        depth,
-        edgeSelection(column.items, event.key === 'End' ? 'last' : 'first')
-      )
+      const id = edgeSelection(column.items, event.key === 'End' ? 'last' : 'first')
+      if (paging.value && id) {
+        // End 落在最后一页、Home 落在第一页：分页之后「列表末尾」在别的页上。
+        pages.value = { ...pages.value, [depth]: pageOf(column.items, id, props.pageSize) }
+        await nextTick()
+      }
+      await applySelection(depth, id)
       return
+    }
     case 'ArrowRight': {
       const childId = descendSelection(column.items, node.id)
       if (childId == null) return
@@ -206,7 +299,7 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   >
     <div ref="scroller" class="finder__scroller">
       <section
-        v-for="column in columns"
+        v-for="column in views"
         :key="column.depth"
         class="finder__column"
         :data-depth="column.depth"
@@ -217,7 +310,7 @@ defineExpose({ focusFirst, selectedPath: innerPath })
         </div>
         <ul class="finder__list" role="listbox" :aria-label="label || undefined">
           <li
-            v-for="(node, index) in column.items"
+            v-for="(node, index) in column.rendered"
             :key="node.id"
             class="finder__item"
             :class="{ 'is-selected': column.selectedId === node.id, 'is-disabled': node.disabled }"
@@ -249,7 +342,47 @@ defineExpose({ focusFirst, selectedPath: innerPath })
           <li v-if="!column.items.length" class="finder__empty" role="presentation">
             {{ emptyText }}
           </li>
+          <!-- 筛选后条目可能一页都放不下：那是「没有匹配」，不是「空目录」，两句要分开。 -->
+          <li
+            v-else-if="!column.rendered.length"
+            class="finder__empty"
+            role="presentation"
+            data-paged-out
+          >
+            {{ emptyText }}
+          </li>
         </ul>
+        <!--
+          分页条常驻栏底：分栏一旦分页，「这一层有多少、我在第几屏」必须一直可见。
+          只画「上一页 / 第几页 / 下一页」三个元素：一栏最窄 220px，ElPagination
+          的完整版（页码按钮 + 跳页 + 条数选择）在这一格里会折成两行。
+        -->
+        <footer v-if="column.slice && column.slice.pageCount > 1" class="finder__pager">
+          <button
+            type="button"
+            class="finder__pager-step"
+            :disabled="column.slice.page <= 1"
+            :aria-label="pagerPrevLabel"
+            data-pager="prev"
+            @click="goToPage(column.depth, column.slice.page - 1)"
+          >
+            ‹
+          </button>
+          <span class="finder__pager-status">
+            {{ column.slice.page }} / {{ column.slice.pageCount }}
+            <small>{{ column.slice.start }}–{{ column.slice.end }}</small>
+          </span>
+          <button
+            type="button"
+            class="finder__pager-step"
+            :disabled="column.slice.page >= column.slice.pageCount"
+            :aria-label="pagerNextLabel"
+            data-pager="next"
+            @click="goToPage(column.depth, column.slice.page + 1)"
+          >
+            ›
+          </button>
+        </footer>
       </section>
       <slot name="trailing" />
     </div>
@@ -294,6 +427,53 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   padding: 4px 0;
   list-style: none;
   outline: none;
+}
+/* 栏底分页条与栏顶标题同一条视觉通道；不参与滚动，翻页永远够得着。 */
+.finder__pager {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+}
+.finder__pager-step {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.finder__pager-step:hover:not(:disabled) {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+.finder__pager-step:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.finder__pager-status {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.finder__pager-status small {
+  color: var(--el-text-color-placeholder);
+  font-size: 10px;
 }
 .finder__item {
   display: flex;

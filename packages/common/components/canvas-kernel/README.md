@@ -190,7 +190,7 @@ export default defineComponent({
 
 可信 Vue 组件无需新增模板解释器。作者 HTML 的图元表达式与业务取值脚本保留（那是编译模型的表达力，不是安全策略）；带脚本的 HTML 图元 iframe 不设 sandbox，见上文「不设安全边界」。DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
 
-[实现、验收证据与限制](../../../docs/finished/html-in-canvas-component-layer/README.md)。消费仓库 `ui/` 下使用 `bun run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a bun run test:html-in-canvas:browser`；浏览器需支持相关 API 的 headed Chrome 环境，本次验收版本为 157.0.8103.78。
+[实现、验收证据与限制](../../../../docs/finished/html-in-canvas-component-layer/README.md)。消费仓库 `ui/` 下使用 `bun run test:html-in-canvas:types` 和 `CHROME_EXECUTABLE=/path/to/chrome xvfb-run -a bun run test:html-in-canvas:browser`；浏览器需支持相关 API 的 headed Chrome 环境，本次验收版本为 157.0.8103.78。
 
 ## 多文件组件源码包
 

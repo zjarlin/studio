@@ -117,7 +117,14 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // `create_time` / `update_time` / `updater` / `creator` 四列都在（前两者是
     // `timestamp without time zone`，后两者 `bigint`），所以五个 trait 齐；
     // 它没有 `deleted`，本计数本来也不含那个 trait。
-    expect(withAudit.length).toBe(21)
+    //
+    // 第 22~23 张是 2026-12-03 补的 `OAuth2Client` / `OAuth2RefreshToken`：
+    // OAuth2 协议端点按 `client_id` / `refresh_token` 查行，而 `db.selects()`
+    // 只认已登记的描述符。两张表的五列在两侧库都实测过（`information_schema`）：
+    // `system_oauth2_client` 有 `create_time` / `update_time` / `updater` / `creator`
+    // 且**没有** `tenant_id`；`system_oauth2_refresh_token` 那四列之外还有可空的
+    // `tenant_id`。两张都没有 `deleted`。
+    expect(withAudit.length).toBe(23)
     expect(SYSTEM_ENTITY_TRAITS.Area).toEqual([])
     expect(SYSTEM_ENTITY_TRAITS.RoleMenuMapping).toEqual([])
   })
@@ -166,8 +173,18 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // 这正是这条反向断言（「反推不会多给」）必须同时守住两个方向的原因。
     expect(tenanted.sort()).toEqual([
       "ApiAccessLog", "ApiErrorLog", "AuthSmsCode", "LoginLog", "Notice", "OAuth2AccessToken",
-      "OperateLog", "SystemDept", "SystemRole", "SystemUser", "UserMessage",
+      "OAuth2RefreshToken", "OperateLog", "SystemDept", "SystemRole", "SystemUser", "UserMessage",
     ])
+    // `OAuth2RefreshToken` 是 2026-12-03 补的第十二张：OAuth2 协议端点
+    // （`/system/oauth2/token`）要按刷新令牌查行，而 `db.selects()` 只认已登记的
+    // 描述符。它的 `tenant_id` 在两侧库里都是 `bigint` + `nullable`（实测
+    // `information_schema`），而 `client_credentials` 签出的行实测就是 `NULL` ——
+    // 所以它挂 `TENANT`，且挂上之后「按租户过滤」对那种行是 `tenant_id = <访问租户>`
+    // 不命中（与 JVM 一致：那种令牌本来就不属于任何租户）。
+    //
+    // `OAuth2Client` **不在**这份清单里：`system_oauth2_client` 两侧库都没有
+    // `tenant_id` 列（实测），挂 `TENANT` 会让任何一次 `select()` 撞
+    // `no such column`。
     // `system_notice_scope.tenant_id` 是 `BIGINT NOT NULL DEFAULT 0`，而 `TENANT`
     // 声明的是**可空** bigint —— 所以它挂不了这个 trait，`tenantId` 留在自有列里。
     // 写成「反推不会多给」的第二个方向：真库有这一列也不代表该反推出这个能力。

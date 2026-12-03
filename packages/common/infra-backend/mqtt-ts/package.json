@@ -10,6 +10,14 @@
     "./backend": "./backend/index.ts",
     "./shared": "./shared/index.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "@zjarlin/device-client-ts": "workspace:*",
     "mqtt": "^5.10.0"

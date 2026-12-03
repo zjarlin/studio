@@ -18,6 +18,12 @@
     "./openapi-sync.mjs": "./frontend/openapi-sync.mjs",
     "./api-code.mjs": "./frontend/api-code.mjs"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

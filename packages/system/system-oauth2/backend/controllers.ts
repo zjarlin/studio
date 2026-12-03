@@ -5,8 +5,10 @@
  * 「装一个包 = 全部 Controller 自动挂上」的右半边就是这一行副作用 import。
  */
 export { TokenController } from './controller/token-controller.ts'
+export { OAuth2ProtocolController } from './controller/protocol-controller.ts'
 
 import { TokenController } from './controller/token-controller.ts'
+import { OAuth2ProtocolController } from './controller/protocol-controller.ts'
 
 /**
  * 本包贡献的 Controller 的**运行时数组**。
@@ -18,4 +20,4 @@ import { TokenController } from './controller/token-controller.ts'
  *
  * 顺序不影响装载（`getAll` 的顺序由模块求值顺序决定，`routeAppsOf` 也不依赖它）。
  */
-export const CONTROLLERS = [TokenController]
+export const CONTROLLERS = [TokenController, OAuth2ProtocolController]

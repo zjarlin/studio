@@ -102,21 +102,21 @@ const ROLE_PROPERTIES: readonly string[] = [
 ]
 
 /**
- * `system_menu` 在角色行里的内联投影：`allScalarFields()` 的全部 14 个标量。
+ * `system_menu` 在角色行里的内联投影：`allScalarFields()` 的全部 13 个标量。
  *
  * 与菜单读侧 `MENU_PROPERTIES` 的差别只有两处，**两处都是契约**：
  * - 这里**没有** `parent` / `parentId`：`fetchPaths = ['menuIds']` 只把 `menus` 关联
  *   加载成实体，没有 fetch 菜单自己的父级，于是 `parent` 键整个不出现
  *   （菜单读侧 `list` 是 `allScalarFields().add("parent")`，两者形状不同）；
- * - 属性顺序按 JVM 的字母序：`alwaysShow, component, componentName, icon,
+ * - 属性顺序按 JVM 的字母序：`component, componentName, icon,
  *   keepAlive, name, path, permission, sort, type, visible`，
  *   前面三个是 `id / createTime / updateTime`（`BaseEntity` 的）。
  *
- * `status` 已随列删除（迁移 `20261124.120000`），所以 15 变 14；菜单也不再需要
- * 字典翻译，`menus` 里只剩标量。
+ * `status` 已随列删除（迁移 `20261124.120000`）、`alwaysShow` 随列删除
+ * （`20261217.100000`），所以 15 变 13；菜单也不再需要字典翻译，`menus` 里只剩标量。
  */
 const ROLE_MENU_PROPERTIES: readonly string[] = [
-  'id', 'createTime', 'updateTime', 'alwaysShow', 'component', 'componentName',
+  'id', 'createTime', 'updateTime', 'component', 'componentName',
   'icon', 'keepAlive', 'name', 'path', 'permission', 'sort', 'type', 'visible',
 ]
 
@@ -179,7 +179,6 @@ interface RoleMenuRow {
   readonly id: unknown
   readonly createTime: unknown
   readonly updateTime: unknown
-  readonly alwaysShow: unknown
   readonly component: unknown
   readonly componentName: unknown
   readonly icon: unknown
@@ -214,7 +213,6 @@ export interface RoleMenuView {
   readonly id: string
   readonly createTime: string
   readonly updateTime?: string
-  readonly alwaysShow?: boolean
   readonly component?: string
   readonly componentName?: string
   readonly icon?: string
@@ -717,7 +715,7 @@ function roleViewOf(
 /**
  * 一行 `system_menu` → 角色行里的内联菜单对象。
  *
- * 键序照抄 JVM 的字母序：`id, createTime, updateTime, alwaysShow, component,
+ * 键序照抄 JVM 的字母序：`id, createTime, updateTime, component,
  * componentName, icon, keepAlive, name, path, permission, sort, type, visible`。
  * 末尾曾经还有 `status` / `status_dictText`，两者随列一起删除
  * （迁移 `20261124.120000`）。
@@ -729,7 +727,6 @@ function roleMenuViewOf(row: RoleMenuRow): RoleMenuView {
     id: String(row.id),
     createTime: dateTimeText(row.createTime) ?? '',
     ...optional('updateTime', dateTimeText(row.updateTime)),
-    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
     ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),

@@ -52,7 +52,7 @@ html.dark {
   --top-header-hover-color: var(--el-bg-color-overlay);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.9px) {
   :root {
     --app-content-padding: 16px;
   }

@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkFeaturePackages, checkGeneratorsOutsideSource, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
+import { checkBackendHalves, checkFeaturePackages, checkGeneratorsOutsideSource, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPackageDelivery, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
 import { checkPackageBoundaries } from './boundaries.mjs'
 import { checkHostScripts } from './host-scripts.mjs'
 import { hostRootFrom, studioRel } from '../lib/packages.mjs'
@@ -30,13 +30,15 @@ const coverage = summarize(appRoot)
 const { problems } = checkFeaturePackages(appRoot)
 
 // `summarize` 覆盖所有带页面目录（`src/views` / `frontend/views`）的包，
-// `checkFeaturePackages` 只深入已合规的包；这里补上「有页面目录但入口不成形」的缺口，
+// `checkFeaturePackages` 只深入已合规的包；这里补上「有页面目录但连清单都没有」的缺口，
 // 避免半成品包静默通过。纯后端包没有页面目录，不会出现在 coverage 里。
+//
+// 注意：`pages` 为 null **不是**缺陷 —— 页面目录本身就是契约（约定优于配置），
+// 没写 `pages.ts` 的包由 `page-catalog` 按目录装配。这里只拦「目录在、清单不在」。
 const reported = new Set(problems.map((p) => p.slice(0, p.search(/[：(:]/))))
 for (const item of coverage) {
-  if (item.pages !== null || reported.has(item.key)) continue
-  const reason = item.name === '(无 package.json)' ? '缺少 package.json' : `package.json 未导出 \`${CONTRACT.pagesExport}\``
-  problems.push(`${item.key}：有 ${item.viewsDirective}/ 但${reason}`)
+  if (item.name !== '(无 package.json)' || reported.has(item.key)) continue
+  problems.push(`${item.key}：有 ${item.viewsDirective}/ 但没有 package.json`)
 }
 
 // 第七条：后端下发的菜单页面必须来自「宿主真的装了」的功能包，否则点进去是空页
@@ -76,6 +78,19 @@ problems.push(...testPlacement.problems)
 const generators = checkGeneratorsOutsideSource(appRoot)
 problems.push(...generators.problems)
 
+// 第十八条：包根不留开发脚手架，制品不含测试与 tsconfig。包按源码发布，`files` 就是交付面；
+// 不写白名单时 `npm pack` 会把 `tests/`、`tsconfig.json` 一起发出去。同一处还拦
+// `PreviewWrapper.vue` 这类「按宿主目录形状解析」的脚手架住进业务包 —— 搬一层就静默失效。
+const delivery = checkPackageDelivery(appRoot)
+problems.push(...delivery.problems)
+
+// 第十七条：装了后端半边就必须进生成物。三个生成器的判据是「宿主装了的包」
+// （`ui` ∪ `backend-ts` 的直接依赖），所以接新包只改 `ui` 那一处；但 bun workspaces
+// 会把成员 hoist 到根 `node_modules` —— 推导链断掉的症状不是解析失败，而是端点静默
+// 不挂（线上 404、构建与类型检查全绿），`system-logger` 就这么丢过四个端点。
+const backendHalves = checkBackendHalves(appRoot)
+problems.push(...backendHalves.problems)
+
 // 第十条：包级边界。上面九条都只认「带页面目录的页面包」，组态的能力包（kernel / host /
 // widgets / fbd / cad / editor / agent / flow）一个页面都没有，一条规则都轮不到它们，
 // 而它们正是最容易坏的三处：清单漂移、跨包相对路径、伸手进别人 `src/`，外加包级成环。
@@ -100,8 +115,10 @@ console.log(
     `（包清单契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用、页面锚点与目录登记 均为 0；页面形状字段都在 \`defineOptions\` 里）；` +
     `组态 ${boundaries.packages} 个功能包的包级边界（清单契约、跨包相对引用、深层 src、包级成环）无问题；` +
     `后端下发的 ${menuCheck.components} 个菜单页面都由已安装的功能包提供，` +
+    `带后端半边的 ${backendHalves.checked} 个包都出现在对应的生成物里（判据 = ui ∪ backend-ts 的直接依赖），` +
     `宿主声明的 studio 依赖全部可解析；` +
     `宿主 ${hostScripts.checked} 条验收脚本里 ${hostScripts.guarded} 条按源码别名解析，全部带别名加载器；` +
     ` ${testPlacement.checked} 个测试文件都放在自己的 \`tests/\` / \`test/\` 目录；` +
+    ` ${delivery.checked} 个包的 \`files\` 白名单都排掉了测试与 tsconfig、包根没有预览脚手架；` +
     `扫描的 ${generators.checked} 个源码文件里没有生成物（\`generated/\` 之外 0 个）。`
 )

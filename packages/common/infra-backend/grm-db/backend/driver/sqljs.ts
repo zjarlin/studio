@@ -446,7 +446,9 @@ async function runQuery<R extends object = Record<string, unknown>>(
     // 但实测 1.16 有这个成员；缺失时报 0 而不是瞎猜行数）。
     const modified = database.getRowsModified?.()
     const rowCount = rows.length > 0 ? rows.length : (modified ?? 0)
-    return { rows: rows as R[], rowCount }
+    // `columns` 与前两行同一个来源：`columnNamesOf` 是从**语句**问来的，不依赖有没有行，
+    // 所以零行结果（`select id from t where 0`）也带表头。
+    return { rows: rows as R[], rowCount, columns }
   } finally {
     statement.free()
   }

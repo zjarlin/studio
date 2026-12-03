@@ -19,7 +19,7 @@ import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
-import { sampleOf, scaled } from './sample-conversion.ts'
+import { sampleOf } from './sample-conversion.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
 
 export interface CollectionWorkerOptions {
@@ -203,13 +203,9 @@ export class CollectionWorker {
           points.forEach((point, index) => {
             const reading = readings[index]
             if (reading === undefined) return
-            const sample = readingToSample(point.id ?? point.key, point.key, reading)
-            samples.push({
-              ...sample,
-              value: sample.quality === 'OK' && typeof sample.value === 'number'
-                ? scaled(sample.value, point)
-                : sample.value,
-            })
+            // 工程换算与质量码映射都在 `readingToSample()` 里（库那一份口径），
+            // 这里不再补一行 `scaled(...)`；早先那样写会让两处口径分叉。
+            samples.push(readingToSample(point, reading))
           })
         } else {
           const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)

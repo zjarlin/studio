@@ -1,12 +1,12 @@
 <template>
     <!-- 搜索 -->
     <!--
-    「基础设施」目录的 URL 写在别的页面（`parent: '/infra'`），本页只写 parentName + name。
-    一个目录里只要有一个页面钉了 URL，整组页面都跟着走；目录的 URL 属于应用的路由命名空间，
-    拆包 / 缺包都不会让它换 URL，system_menu 的旧目录行与目录上的角色授权因此不会失效。
-    本页在菜单树里的字段（path / hidden / permission 等）也写在下面这个 v-meta 里，
-    改本页不会动目录，也不会动别的页面；「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）
-    属于组件选项，写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
+    只写两项：URL 由文件位置决定 —— 本文件在 `frontend/views/infra/file/` 下，所以页面是 `/infra/file`、
+    目录是 `/infra`。同目录页面都在 `infra/` 里，文件夹名就是答案：拆包 / 缺包 / 改中文名都不会换 URL，
+    system_menu 的旧目录行与目录授权因此不会失效。
+    本页在菜单树里的字段（path / hidden / permission 等）加在下面这个 v-meta 里；
+    「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）属于组件选项，
+    写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
   -->
     <ContentWrap v-meta="{ parentName: '基础设施', name: '文件管理' }">
         <el-form class="-mb-15px" :model="queryParams" ref="queryFormRef" :inline="true" label-width="68px">
@@ -63,7 +63,7 @@
             <el-table-column label="上传时间" align="center" prop="createTime" width="180" :formatter="dateFormatter" />
             <el-table-column label="操作" align="center">
                 <template #default="scope">
-                    <el-button link type="primary" @click="copyToClipboard(contentUrl(scope.row.url))">
+                    <el-button link type="primary" @click="copyFileLink(scope.row.url)">
                         复制链接
                     </el-button>
                     <el-button link type="danger" @click="handleDelete(scope.row.id)"
@@ -86,7 +86,7 @@ import type { EntityId } from '@zjarlin/ui-foundation/types/api'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { FileLibraryService, type FileRecord } from '@zjarlin/system-file-ui/shared'
 
-import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
+import { absoluteApiFileUrl, copyTextToClipboard, resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
 import { dateFormatter, fileSizeFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import FileForm from './FileForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
@@ -143,11 +143,32 @@ const openForm = () => {
     formRef.value.open()
 }
 
-/** 复制到剪贴板方法 */
-const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
+/**
+ * 复制文件内容地址。
+ *
+ * 两个都是真实故障点，不是顺手加固：
+ *
+ * 1. **必须复制绝对地址**。`contentUrl()` 给 `<img>` / `<a>` 用的是相对路径
+ *    （`/admin-api/infra/file/content/{id}`），页内加载靠浏览器按当前 origin 解析没问题；
+ *    但复制出去的地址要被粘到新标签页、企业微信或工单里 —— 那里没有「当前文档」，
+ *    相对路径会变成 `water-treatment.lyokm.cn/admin-api/...` 之外的另一个站点路径，
+ *    症状正是「复制了但打不开」。
+ * 2. **失败必须说出口**。`navigator.clipboard` 在非安全上下文（内网 http、IP 直连）
+ *    直接是 undefined，旧写法 `.then(...)` 连 `catch` 都没有，于是「什么都没复制
+ *    却弹复制成功」。`copyTextToClipboard` 内部兜到 `execCommand`，两条都失败才抛。
+ */
+const copyFileLink = async (url?: string | null) => {
+    const link = absoluteApiFileUrl(url)
+    if (link === '') {
+        message.error('这条文件没有可复制的内容地址')
+        return
+    }
+    try {
+        await copyTextToClipboard(link)
         message.success('复制成功')
-    })
+    } catch {
+        message.error('复制失败：请手动选中链接复制')
+    }
 }
 
 /** 删除按钮操作 */

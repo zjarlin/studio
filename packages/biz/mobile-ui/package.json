@@ -5,11 +5,15 @@
   "type": "module",
   "description": "移动端页面功能包（我的 / 编辑资料 / 移动首页）",
   "exports": {
-    ".": "./pages.ts",
-    "./pages": "./pages.ts",
     "./di": "./frontend/di.ts",
     "./frontend/*": "./frontend/*"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "vant": "^4.10.2"
   },

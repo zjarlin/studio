@@ -1,40 +1,18 @@
-import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { onBeforeUnmount, type Ref } from 'vue'
+import { MOBILE_QUERY } from '@zjarlin/ui-kit/shared/viewport'
+import { createViewportMobile } from '@ui-kit/host/viewport'
 
-/**
- * 窄屏断点：**全仓唯一一处**。`styles/shell.css` 的媒体查询与这里必须逐字一致
- * （`@media (max-width: 767px)`），所以样式改动要跟着改这个常量。
- *
- * 为什么把它单独成文件：断点此前同时长在 `useShellLayout`（壳的窗口状态）与
- * 「登录页该渲染哪一套」两处，两处各写一个 `'(max-width: 767px)'` 字面量时，
- * 改一处漏一处不会报错 —— 症状是「手机进了壳，登录页却还是桌面双栏」。
- */
-export const MOBILE_QUERY = '(max-width: 767px)'
+// 断点常量住在 `@zjarlin/ui-kit/shared/viewport`：它是宿主视口端口（`HOST_VIEWPORT`）的
+// 一半，ui-kit 自己的组件（`Descriptions` 的纵向/横向）读的也是它。订阅实现在
+// `@ui-kit/host/viewport`（`createViewportMobile`），由绑定插件与这里共用。
+// 布局包**不再定义第二份字面量** —— 那正是「改一处漏一处、手机进了壳而登录页还是
+// 桌面双栏」的老病因。
+export { MOBILE_MAX_WIDTH, MOBILE_QUERY } from '@zjarlin/ui-kit/shared/viewport'
+export { createViewportMobile, type ViewportMobile } from '@ui-kit/host/viewport'
 
-/**
- * 当前视口是否窄屏（`<= MOBILE_QUERY`）。
- *
- * 首帧就给出真实值：等到 `onMounted` 再改会让桌面偏好（顶部 / 双栏菜单）
- * 在手机上闪一下再退回侧栏。SSR / 单测没有 `window` 时按桌面处理。
- *
- * 监听 `change` 而不是 `resize`：`matchMedia` 的 `change` 只在跨越断点时触发一次，
- * 拖动窗口不会再跑一堆与断点无关的重排回调。
- */
+/** 当前视口是否窄屏（`<= MOBILE_QUERY`），随组件生命周期回收监听器。 */
 export function useIsMobile(): Ref<boolean> {
-  const query =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(MOBILE_QUERY)
-      : undefined
-  const isMobile = ref(query?.matches ?? false)
-
-  const update = () => {
-    isMobile.value = query?.matches ?? false
-  }
-  onMounted(() => {
-    update()
-    query?.addEventListener('change', update)
-  })
-  onBeforeUnmount(() => {
-    query?.removeEventListener('change', update)
-  })
-  return isMobile
+  const { mobile, dispose } = createViewportMobile()
+  onBeforeUnmount(dispose)
+  return mobile
 }

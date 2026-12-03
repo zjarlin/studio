@@ -38,6 +38,7 @@ import type {
   AssemblyView,
   PropertyConfiguration,
 } from '../../shared/index.ts'
+import { hasCapabilities, sectionsOf } from '../../shared/private-model.ts'
 
 /** 组件标识的形状（Kotlin `ThingComponent.init` 的两条正则，逐字相同）。 */
 const COMPONENT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
@@ -76,9 +77,16 @@ export function compileAssemblyPlan(view: AssemblyView): AssemblyPlan {
     throw businessError(400, '设备标识及配置版本不能为空')
   }
 
-  // ② 「本体模型或至少一个组件」—— 空装配就是这一条命中，它是三条端点的共同根因。
+  // ② 「本体模型、或至少一个组件、或至少一条私有能力」—— 空装配就是这一条命中，
+  // 它是三条端点的共同根因。私有能力也算「配置了物模型」：它提供的属性/动作/事件
+  // 与本体模型里那批同处一个无前缀命名空间，点位绑定、告警、组态按完整标识对齐，
+  // 下游没有理由把它们当成两种东西。
+  //
+  // 文案保持 `设备尚未配置物模型` 不变：私有能力本来就是物模型的一种来源，
+  // 而前端按 `msg` 直接展示、运维按它搜日志，改字会让两边的口径对不上。
   const components = configuration.components ?? []
-  if ((configuration.modelId === undefined || configuration.modelId === null) && components.length === 0) {
+  const noModelId = configuration.modelId === undefined || configuration.modelId === null
+  if (noModelId && components.length === 0 && !hasCapabilities(sectionsOf(configuration.privateModel))) {
     throw businessError(400, '设备尚未配置物模型')
   }
 
@@ -192,8 +200,9 @@ export function compileAssemblyPlan(view: AssemblyView): AssemblyPlan {
 // -------------------------------------------------------------------- 组合
 
 /**
- * `ThingModels.compose(core, components)`：本体能力保持原键，组件能力加
- * `组件键.实例键.` 前缀；前缀形状/重复/组合后键冲突都在这里判。
+ * `ThingModels.compose(core, components)`：本体能力保持原键，私有能力同样保持原键
+ * （它与本体模型同处一个无前缀命名空间），组件能力加 `组件键.实例键.` 前缀；
+ * 前缀形状/重复/组合后键冲突都在这里判。
  */
 function composeInteractions(view: AssemblyView): readonly PlanInteraction[] {
   const documents = new Map((view.models ?? []).map((model) => [String(model.id), model.document]))
@@ -205,6 +214,10 @@ function composeInteractions(view: AssemblyView): readonly PlanInteraction[] {
     // 与 `EffectiveModelService.affordancesOf()` 一致。
     result.push(...interactionsOf(documents.get(String(coreId)), ''))
   }
+  // 私有能力并进本体命名空间（无前缀）：合并语义只有一份，见 `shared/private-model.ts`。
+  // 它与本体模型里的同名键由最后那道 `seen` 判据统一报冲突 —— 不复用「静默覆盖」，
+  // 因为覆盖之后页面会安静地只显示一半能力，而模型库里那份并没有消失。
+  result.push(...interactionsOf(view.configuration.privateModel ?? undefined, ''))
   const components = view.configuration.components ?? []
   // `require(components.map { it.prefix }.distinct().size == components.size)`
   const prefixes = new Set<string>()

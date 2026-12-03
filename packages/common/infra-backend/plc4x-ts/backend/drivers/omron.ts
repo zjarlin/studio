@@ -11,9 +11,10 @@ import type {
   PlcWriteRequest,
 } from "../contract.ts"
 import { scalarByteWidth } from "../byte-transform.ts"
+import { PLC_AREA_LIMITS } from "../../shared/plc-areas.ts"
 import { FrameBuilder } from "../frame.ts"
 import type { FrameParser, PlcTransportKind } from "../transport.ts"
-import type { PlcDataType } from "../../shared/types.ts"
+import { PLC_WORD_MAX_BIT, type PlcDataType } from "../../shared/types.ts"
 import type { PlcParameterSpec } from "../../shared/uri.ts"
 import { optionalInt } from "./param.ts"
 
@@ -107,12 +108,13 @@ export function parseOmronAddress(
   }
   const offset = Number(match[2])
   // FINS 的字地址字段是 2 字节，65535 以上发出去会被截断成另一个字。
-  if (!Number.isSafeInteger(offset) || offset > 0xffff) {
-    throw invalidAddress(raw, `欧姆龙字地址必须在 0..65535：${match[2] ?? ""}`)
+  const limits = PLC_AREA_LIMITS.omron
+  if (!Number.isSafeInteger(offset) || offset < limits.min || offset > limits.max) {
+    throw invalidAddress(raw, `欧姆龙${limits.label}必须在 ${limits.min}..${limits.max}：${match[2] ?? ""}`)
   }
   const bit = match[3] === undefined ? undefined : Number(match[3])
-  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > 15)) {
-    throw invalidAddress(raw, `位号必须在 0..15（一个字内的位）：${match[3] ?? ""}`)
+  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > PLC_WORD_MAX_BIT)) {
+    throw invalidAddress(raw, `位号必须在 0..${PLC_WORD_MAX_BIT}（一个字内的位）：${match[3] ?? ""}`)
   }
   return createAddress(
     {

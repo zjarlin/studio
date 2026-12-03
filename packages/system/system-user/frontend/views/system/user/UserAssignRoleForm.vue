@@ -43,7 +43,9 @@ const formData = ref({
   id: -1,
   nickname: '',
   username: '',
-  roleIds: []
+  // 显式声明：`roleIds: []` 会推成 `never[]`，`formData.value.roleIds = await
+  // permission.listUserRoleIds(...)`（`number[]`）就报 TS2322；`v-model` 也会失去类型。
+  roleIds: [] as number[]
 })
 const formRef = ref() // 表单 Ref
 const roleList = ref([] as RoleVO[]) // 角色的列表

@@ -176,6 +176,52 @@ describe('装配计划：开头的两条整体判据', () => {
   })
 })
 
+describe('装配计划：私有能力（不进模型库的那三段）', () => {
+  const PRIVATE = JSON.stringify({
+    properties: { pressure: { type: 'number' } },
+    actions: { purge: { input: { type: 'null' } } },
+  })
+
+  test('只有私有能力、没有本体模型 → 通过（不再报「设备尚未配置物模型」）', () => {
+    // 空装配那条判据的第三个分支：私有能力也算「配置了物模型」。漏了它，
+    // 一台只定义了私有属性的设备在装配页上会被判成空装配，连点位都保存不了。
+    const view = viewOf({
+      modelId: null,
+      privateModel: PRIVATE,
+      properties: [point({ key: 'pressure' })],
+      actions: [action({ key: 'purge', steps: [{ kind: 'DELAY', timeoutMillis: 1000, delayMillis: 10 }] })],
+    }, [])
+    expect(() => compileAssemblyPlan(view)).not.toThrow()
+  })
+
+  test('私有能力全空（三段都没有键）→ 仍然算空装配', () => {
+    // `serializeSections` 存 NULL 的等价物：`{}` / `null` / 空文本都不该让空装配蒙混过关。
+    expect(messageOf(() => compileAssemblyPlan(viewOf({
+      modelId: null, properties: [], connections: [], privateModel: '{}',
+    }, [])))).toBe('设备尚未配置物模型')
+  })
+
+  test('私有能力与本体模型同名 → 组合后的能力标识冲突', () => {
+    // 同名不静默覆盖：覆盖之后页面只会显示一份，另一份仍在模型库里，
+    // 用户会以为「私有属性生效了」而实际跑的是本体那一份。
+    const view = viewOf({
+      modelId: 'model-1',
+      privateModel: JSON.stringify({ properties: { power: { type: 'number' } } }),
+      properties: [point({ key: 'power' })],
+    })
+    expect(messageOf(() => compileAssemblyPlan(view))).toBe('组合后的能力标识冲突')
+  })
+
+  test('私有能力与本体跨段同名 → 合法（属性与事件本就住在不同对象）', () => {
+    const view = viewOf({
+      modelId: 'model-1',
+      privateModel: JSON.stringify({ properties: { alarm: { type: 'number' } } }),
+      properties: [point({ key: 'power' })],
+    })
+    expect(() => compileAssemblyPlan(view)).not.toThrow()
+  })
+})
+
 describe('装配计划：组合规则（ThingModels.compose 的三条 require）', () => {
   test('组件键形状不合法 → 组件键格式不合法', () => {
     const view = viewOf({

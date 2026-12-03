@@ -115,8 +115,8 @@ test('分组目录本身不当作组件目录（high-level 允许 kebab 且不�
 
 test('组件文件名用小写连字符 → 点名', () => {
   const root = fixture()
-  write(root, 'studio/packages/biz/iot/iot-alert/PreviewWrapper.vue', '<template><div /></template>')
-  write(root, 'studio/packages/biz/iot/iot-alert/preview-wrapper.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/demo/PreviewWrapper.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/demo/preview-wrapper.vue', '<template><div /></template>')
   const { problems } = checkNaming(root)
   cleanup()
   assert.equal(problems.length, 1)

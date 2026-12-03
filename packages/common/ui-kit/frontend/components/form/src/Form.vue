@@ -1,6 +1,7 @@
 <script lang="tsx">
 import { computed, defineComponent, onMounted, PropType, ref, unref, watch } from 'vue'
 import { ElCol, ElForm, ElFormItem, ElRow, ElTooltip } from 'element-plus'
+import type { FormInstance } from 'element-plus'
 import { componentMap } from './componentMap'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
@@ -52,7 +53,7 @@ export default defineComponent({
   emits: ['register'],
   setup(props, { slots, expose, emit }) {
     // element form 实例
-    const elFormRef = ref<ComponentRef<typeof ElForm>>()
+    const elFormRef = ref<FormInstance>()
 
     // useForm传入的props
     const outsideProps = ref<FormProps>({})
@@ -111,8 +112,8 @@ export default defineComponent({
       }
     }
 
-    const getElFormRef = (): ComponentRef<typeof ElForm> => {
-      return unref(elFormRef) as ComponentRef<typeof ElForm>
+    const getElFormRef = (): FormInstance => {
+      return unref(elFormRef) as FormInstance
     }
 
     expose({

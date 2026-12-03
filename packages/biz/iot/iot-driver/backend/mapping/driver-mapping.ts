@@ -22,30 +22,23 @@
  * 平台认 `default-unit-identifier`」这类漂移只能靠人对齐。
  */
 import { BUILTIN_DRIVERS } from '@zjarlin/plc4x-ts'
-import { parsePlcDataFormat, parsePlcUri, parsePlcUriShape } from '@zjarlin/plc4x-ts/shared'
-import type { PlcConnectOptionsInput } from '@zjarlin/plc4x-ts/shared'
+import { PLC_PROTOCOLS, parsePlcDataFormat, parsePlcUri, parsePlcUriShape } from '@zjarlin/plc4x-ts/shared'
+import type { PlcDataFormat } from '@zjarlin/plc4x-ts/shared'
+
+import type { PlcConnectOptionsInput, PlcProtocolName } from '@zjarlin/plc4x-ts/shared'
 import type { PlcConnectionSpec } from '../../shared/connection-spec.ts'
 
-/** 与 plc4x-ts `BUILTIN_DRIVERS` 的协议名一一对应。 */
-export const PLC4X_PROTOCOLS = [
-  'modbus-tcp',
-  'modbus-udp',
-  'modbus-rtu',
-  'modbus-rtu-over-tcp',
-  'modbus-ascii',
-  'modbus-ascii-over-tcp',
-  'siemens-s7',
-  'siemens-s7-200smart',
-  'melsec-mc-tcp',
-  'melsec-mc-udp',
-  'melsec-mc-ascii-tcp',
-  'melsec-mc-ascii-udp',
-  'omron-fins-tcp',
-  'omron-fins-udp',
-  'ge-srtp',
-] as const
+/**
+ * 与 plc4x-ts 内置驱动一一对应的协议名清单。
+ *
+ * **唯一一份在库里**（`@zjarlin/plc4x-ts/shared` 的 `PLC_PROTOCOLS`）：驱动目录、
+ * 地址换算、平台下拉三处都从那里取。这里只是按本包的词汇表再导出一次，
+ * 不要在本文件里另抄一份字符串数组 —— 两份清单漂移的症状是「下拉里选得到、
+ * 配了地址却转换不了」，没有任何报错，只是采集一直是 bad。
+ */
+export const PLC4X_PROTOCOLS: readonly string[] = PLC_PROTOCOLS
 
-export type PlcProtocol = (typeof PLC4X_PROTOCOLS)[number]
+export type PlcProtocol = PlcProtocolName
 
 /** 只列能无损换算的别名；`plc4x:` 前缀与大小写在下方的归一化里处理。 */
 const ALIASES: Readonly<Record<string, PlcProtocol>> = {
@@ -131,7 +124,7 @@ export function resolvePlcDriver(
  */
 export function byteOrderToFormat(
   value: string | null | undefined,
-): 'ABCD' | 'BADC' | 'CDAB' | 'DCBA' | undefined {
+): PlcDataFormat | undefined {
   if (value === null || value === undefined || value.trim() === '') return undefined
   const format = parsePlcDataFormat(value)
   if (format === undefined) throw new Error(`未知的字节序：${value}`)

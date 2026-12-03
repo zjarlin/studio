@@ -32,10 +32,11 @@
 //      的字段（`layout` / `mobileScreen` / `mobileFooter` / `keepAlive`）描述的是组件自己的形状，
 //      不许再写进页面锚点：它们的正式位置是同文件的 `defineOptions({ … })`。采集期为了兼容存量
 //      仍然读 `v-meta`，所以不带门禁的话这句「兼容」就是永久事实源，`defineOptions` 里那份永远
-//      没人写。另外由 ≥2 个包供页面的中文
-//      目录，必须有一个页面用 `parent` 钉住 URL：那一页跟着它的包下线就退回中文名拼音，
-//      旧目录行认不到 → 停用、目录上的角色授权丢失、下面的页面从侧栏消失。这是「一个功能一个包」
-//      能不能随时拆的前提——拆包不该改变任何一个 URL。
+//      没人写。
+//      另外，目录 URL 现在由**文件夹名**推导（`mobile/` → `/mobile`），所以「≥2 个包供页面」本身
+//      不再是缺陷。只有那些页面**分散在不同顶层文件夹**（`system/` 与 `admin/` 混着）时 URL 才推
+//      不出来，那时才要求有人用 `parent` 钉住：否则拆包会让目录滑回中文名拼音，旧目录行认不到 →
+//      停用、目录上的角色授权丢失。同一文件夹一律放行 —— 文件夹名已经唯一决定了 URL。
 //  12. 源码里没有旁路页面配置（`checkNoSidecarPageConfig`）：`pages.config.json` /
 //      `pages.config.schema.json` 既不能存在于磁盘，也不能在源码里被引用。那套「宿主目录表 +
 //      各包页面覆盖」曾让「改 .vue 没反应」，已整层删除；留一条死读取路径等于把坑埋回去。
@@ -45,6 +46,15 @@
 //      `@zjarlin/tree-kit`，这些坑只在一个地方踩过并写成了契约。这条拦「又写一份」，
 //      判据只认树语义的标识符（`childrenByParent` / `const buildNode =` / `.children.push(`），
 //      不误伤 AST 遍历与绘图图元。
+//  14. 菜单显隐只有一个判据（`checkSingleMenuVisibility`）：没有 `mobileHidden` 这类第二套开关。
+//  15. 测试文件必须住在 `tests/`（`checkTestPlacement`）；16. 生成物必须落在 `generated/`
+//      （`checkGeneratorsOutsideSource`）。
+//  17. 后端半边必须进生成物（`checkBackendHalves`）：导出 `./controllers` / `./entities` /
+//      `./operations` 之一、且在宿主依赖（`ui` ∪ `backend-ts`）里的包，必须出现在对应的
+//      `generated/*.generated.ts` 里；生成物里的包也不能已从依赖删掉。三个生成器的判据是
+//      这份并集，所以接新包只写 `ui` 一处。但 bun workspaces 会 hoist，推导断掉不报错，
+//      只是端点静默 404（`system-logger` 丢过四个）。这条补上「装一个依赖就完备」的最后一段：
+//      页面能被发现（7）、后端能被挂载（17），两边都从依赖推导。
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
@@ -248,29 +258,35 @@ export function checkFeaturePackages(appRoot, options = {}) {
     if (!manifest) {
       problems.push(
         `${key}：只有 ${views.viewsDirective}/ 没有 package.json。` +
-          `功能必须整包搬（package.json + pages.ts + ${views.viewsDirective}/），否则宿主装上也不会被发现。`
+          `功能必须整包搬（package.json + ${views.viewsDirective}/），否则宿主装上也不会被发现。`
       )
       continue
     }
-    if (!pagesExport) {
-      if (hasViews) {
-        problems.push(`${key}（${manifest.name}）：有 ${views.viewsDirective}/ 但没有导出 \`./pages\`，页面不会被装配。`)
-      }
-      continue
-    }
-    // 规则 1：包清单契约。
-    if (pagesExport !== CONTRACT.pagesExport) {
-      problems.push(`${key}（${manifest.name}）：\`exports['./pages']\` 必须是 \`${CONTRACT.pagesExport}\`（当前 ${pagesExport}）`)
-      continue
-    }
-    const entry = join(dir, CONTRACT.pagesExport)
-    if (!existsSync(entry)) {
-      problems.push(`${key}（${manifest.name}）：${CONTRACT.pagesExport} 不存在`)
-      continue
-    }
+    // 规则 1：包清单契约（约定优于配置）。
+    //
+    // 页面目录存在即页面包 —— 宿主发现与装配都按目录来（`discoverPagePackages` +
+    // page-catalog 内联 glob），不再要求每个包手写一行 `pages.ts` 并把
+    // `exports['./pages']` 指过去。写了就必须指对：入口只允许收窄页面集合
+    // （`system-user` 只认 `views/system/**/index.vue`），不允许指向包外。
     if (!hasViews) {
-      problems.push(`${key}（${manifest.name}）：页面必须落在 ${viewsDirs}（当前两个目录都没有）`)
+      if (pagesExport) {
+        problems.push(
+          `${key}（${manifest.name}）：导出了 \`./pages\`，但页面必须落在 ${viewsDirs}（当前两个目录都没有）`
+        )
+      }
+      // 纯后端包 / 纯能力包：没有页面目录也不导出 pages 是正常形态。
       continue
+    }
+    if (pagesExport !== undefined) {
+      if (pagesExport !== CONTRACT.pagesExport) {
+        problems.push(`${key}（${manifest.name}）：\`exports['./pages']\` 必须是 \`${CONTRACT.pagesExport}\`（当前 ${pagesExport}）`)
+        continue
+      }
+      const entry = join(dir, CONTRACT.pagesExport)
+      if (!existsSync(entry)) {
+        problems.push(`${key}（${manifest.name}）：${CONTRACT.pagesExport} 不存在`)
+        continue
+      }
     }
     discovered.push({ name: manifest.name, dir, key, manifest, viewsDir: views.dir, viewsDirective: views.viewsDirective })
   }
@@ -548,7 +564,9 @@ function collectComponentProviders(appRoot) {
   const installed = readInstalledPackages(appRoot)
   for (const { dir } of collectPackageDirs(packagesRoot)) {
     const manifest = readManifest(dir)
-    if (!manifest?.name || manifest.exports?.['./pages'] !== CONTRACT.pagesExport) continue
+    // 页面归属按**目录**判定（与 page-packages 的发现口径一致）：
+    // 没写 `pages.ts` 的包同样是页面提供方，否则卸载后「菜单还在」查不出来。
+    if (!manifest?.name) continue
     const views = viewsDirOf(dir)
     if (!views) continue
     const viewsDir = views.dir
@@ -755,9 +773,18 @@ export function checkPageAnchorSettings(appRoot) {
         }
         const parentName = fields.parentName ?? fields.group
         if (!parentName) return
-        const entry = dirs.get(parentName) ?? { packages: new Set(), pages: new Set(), pinned: undefined }
+        const entry = dirs.get(parentName) ?? {
+          packages: new Set(),
+          pages: new Set(),
+          pinned: undefined,
+          folders: new Set(),
+        }
         entry.packages.add(key)
         entry.pages.add(component)
+        // 目录 URL 的**约定**来源：页面的文件夹。`mobile/home/index` 的目录是 `mobile`。
+        // 只取第一段：目录必须是每一页的上级，跨包目录（`iot/*`）照样共用第一段。
+        const segments = component.split('/').filter((part) => part !== '')
+        if (segments.length > 1) entry.folders.add(segments[0])
         if (typeof fields.parent === 'string' && fields.parent.startsWith('/')) {
           if (entry.pinned !== undefined && entry.pinned !== fields.parent) {
             problems.push(
@@ -772,18 +799,22 @@ export function checkPageAnchorSettings(appRoot) {
     }
   }
 
-  for (const [name, { packages, pages, pinned }] of [...dirs].sort()) {
-    // 单包独占的目录不会因为拆包漂（包不在，页面也不在），不强制钉 URL。
-    if (packages.size < 2 || pinned !== undefined) continue
+  for (const [name, { packages, pages, pinned, folders }] of [...dirs].sort()) {
+    // 钉了 `parent` 或有 `path` 的目录，URL 是显式写的，不用判。
+    if (pinned !== undefined) continue
+    // 目录 URL 现在取自文件夹：只有「页面分散在互不相干的顶层文件夹」时才推不出来，
+    // 那时才会退回中文名拼音 —— 改一次中文名就换一次目录地址，这是要拦的。
+    if (folders.size <= 1) continue
     const owners = [...packages].sort()
     const pageList = [...pages].sort()
     const sample = pageList.slice(0, 4).map((c) => `\`${c}\``).join('、')
     const more = pageList.length > 4 ? ` 等 ${pageList.length} 个页面` : ''
     problems.push(
-      `目录「${name}」由 ${owners.join('、')} 共 ${owners.length} 个包供页面（${sample}${more}），` +
-        `但没有任何页面用 \`parent\` 钉住它的 URL：不写就退回中文名拼音，` +
-        `system_menu 里按 URL 认领的旧目录行会停用、目录上的角色授权一并丢失，下面的页面从侧栏消失。` +
-        `请在该目录下任意一个页面的 \`v-meta\` 里加 \`parent: '/${name}'\`（换成真实前缀）。`
+      `目录「${name}」的页面分散在 ${[...folders].sort().map((f) => `\`${f}/\``).join('、')} 下` +
+        `（${owners.join('、')} 共 ${owners.length} 个包：${sample}${more}），推不出一个共同的文件夹，` +
+        `URL 会退回中文名拼音 —— 改一次菜单名就换一次地址，system_menu 里的旧目录行会停用、` +
+        `目录上的角色授权一并丢失。把页面收进同一个顶层文件夹，或在该目录下任意一页写 ` +
+        `\`parent: '/<前缀>'\` 钉住它。`
     )
   }
   return { problems }
@@ -1159,6 +1190,99 @@ export function checkGeneratorsOutsideSource(appRoot) {
   return { problems, checked }
 }
 
+// —— 第十八条：包根不留开发脚手架，制品不含测试与 tsconfig ——
+//
+// 两类事故都真的发生过（2026-12-02 清理 `biz/iot/{iot-alert,iot-device}`）：
+//
+//   A. **开发脚手架住进包根**：`preview.config.ts` / `PreviewWrapper.vue` /
+//      `link-host-modules.mjs` 这三件是为了让 Preview.js 能预览单个组件而生的，
+//      它们必须跟着宿主的目录形状（`ui/node_modules`、`ui/src`）与依赖布局走。
+//      放进业务包之后：包搬迁一层就全断（相对路径失效），而且没有任何 tsconfig 收它们
+//      （包 tsconfig 只 include 半边、宿主 tsconfig 的 include 是白名单），
+//      于是坏了几个提交都没人发现，还会被 `npm pack` 带进制品。
+//      装配知识归宿主：`ui/src/quickstart/`、`ui/scripts/component-shots/`。
+//
+//   B. **制品里混进测试与 tsconfig**：包按源码发布（不产物化），所以「发什么」
+//      完全由 `files` 决定；不写 `files` 时 npm 会把 `tests/`、`*.test.ts`、
+//      `tsconfig.json` 一起打进去。跨仓消费方拿到这些东西既没用，又让
+//      「这个包到底交付了什么」变得不可读。
+//
+// 判据都是文件/字段存在性，不看内容。
+const DEV_SCAFFOLD_FILES = [
+  'preview.config.ts',
+  'preview.config.mjs',
+  'PreviewWrapper.vue',
+  'preview-wrapper.vue',
+  'link-host-modules.mjs'
+]
+
+/**
+ * `files` 里的一个正向条目是否会把这个目录打进制品。
+ *
+ * npm 的 `files` 语义：目录名 = 递归整棵子树，`*` / `**` 通配，空串 / `.` = 整包。
+ * 只有「精确到文件、且不在该目录下」的条目才算不覆盖。
+ */
+function sweepsIn(entry, dirName) {
+  const value = entry.replace(/^\/+|\.\/?$/g, '')
+  if (value === '' || value === '.' || value === '*' || value === '**' || value === '**/*') return true
+  const top = dirName.split('/')[0]
+  if (value === top) return true
+  if (value.includes('*')) return true
+  return value.startsWith(`${top}/`)
+}
+
+export function checkPackageDelivery(appRoot) {
+  const problems = []
+  let checked = 0
+  for (const { dir } of collectPackageDirs(join(appRoot, studioRel(appRoot, 'packages')))) {
+    // 只看真实存在的包：没有 package.json 的目录由第 2 条负责报。
+    if (!existsSync(join(dir, 'package.json'))) continue
+    checked += 1
+    for (const scaffold of DEV_SCAFFOLD_FILES) {
+      if (!existsSync(join(dir, scaffold))) continue
+      problems.push(
+        `${toPosix(relativeOf(appRoot, join(dir, scaffold)))}：包根不得放 Preview.js 一类开发脚手架。` +
+          '它们要按宿主的目录形状与依赖布局解析（`ui/node_modules` / `ui/src`），放进业务包会在' +
+          '包搬迁后静默失效（没有 tsconfig 收它们），并被 `npm pack` 带进制品。' +
+          '单组件预览写进宿主侧：`ui/scripts/component-shots/`（用例 + `fixtures/host.ts`）。'
+      )
+    }
+
+    const manifest = readManifest(dir)
+    if (!manifest || manifest.__error) continue
+    const files = manifest.files
+    // 纯后端包 / 能力包同样按源码发布，一律要求白名单；唯一例外是显式声明了
+    // `files` 之外的打包方式（`prepublish` 产物目录）。这里只要求「有白名单」这一件事。
+    if (!Array.isArray(files) || files.length === 0) {
+      problems.push(
+        `${toPosix(relativeOf(appRoot, join(dir, 'package.json')))}：缺少 \`files\` 白名单。` +
+          '本仓的包按源码发布，没写 `files` 时 npm 会把 `tests/`、`*.test.ts`、`tsconfig.json` 一起打进制品；' +
+          '跨仓消费方拿到它们既没用，也让「这个包交付了什么」不可读。写法见 `system-auth`（`["frontend","shared"]`）。'
+      )
+      continue
+    }
+    // 有测试目录时，白名单必须让测试落不进去。两种合格写法：
+    //   A. 正向白名单里根本没有能覆盖到测试目录的条目（`dist` / `frontend` / `README.md` …）；
+    //   B. 显式 `!tests` / `!**/tests` 排掉。
+    // 判据是「会不会被打进去」，不是「有没有写 `!`」—— 精确白名单不需要多余的排除行。
+    for (const dirName of ['tests', 'backend/tests', 'frontend/tests']) {
+      if (!existsSync(join(dir, dirName))) continue
+      const positive = files.filter((entry) => typeof entry === 'string' && !entry.startsWith('!'))
+      const sweptIn = positive.some((entry) => sweepsIn(entry, dirName))
+      const excluded = files.some((entry) => entry === `!${dirName}` || entry === `!${dirName}/` ||
+        entry === `!${dirName}/**` || entry === '!**/tests')
+      if (sweptIn && !excluded) {
+        problems.push(
+          `${toPosix(relativeOf(appRoot, join(dir, 'package.json')))}：\`files\` 没有排除 \`${dirName}/\`。` +
+            '测试不该进制品：它会跟着每一次搬文件改 import，也会让消费方以为这些用例可以在自己仓里跑。' +
+            `写成 \`"!${dirName}"\` 即可（npm 的 \`files\` 支持 \`!\` 前缀）。`
+        )
+      }
+    }
+  }
+  return { problems, checked }
+}
+
 export function checkTestPlacement(appRoot) {
   const problems = []
   let checked = 0
@@ -1176,6 +1300,112 @@ export function checkTestPlacement(appRoot) {
           `与源码同目录的测试会跟着 \`frontend/\` 的每一次搬文件改 import 路径，也会被 tsconfig 的 ` +
           `\`packages/**/*\` 通配捞进 program；搬进测试目录后「源码 / 测试」一眼可辨，` +
           `测试命令也不再依赖源码子目录结构。`
+      )
+    }
+  }
+  return { problems, checked }
+}
+
+// —— 第十七条：装了后端半边，就必须出现在生成物里 ——
+//
+// 三个生成器（`bundle-controllers` / `entities` / `operations`）的判据是
+// 「宿主装了哪些包」= `ui/package.json` ∪ `backend-ts/package.json` 的**直接依赖**，
+// 不认识包名，也不扫 `studio/packages`。所以「装一个依赖」现在只要改 `ui` 一处：
+// 前端半边在，后端半边自动挂上（纯后端包才需要写 `backend-ts`）。
+//
+// 但这条判据坏起来是静的：bun workspaces 会把成员 hoist 到根 `node_modules`，
+// 所以即使某个包被漏掉，`import '@zjarlin/x/controllers'` 照样解析成功 ——
+// 症状不是报错，而是端点静默 404（`system-logger` 就这样丢过四个），
+// 构建、类型检查、其余用例全绿。
+//
+// 这条门禁盯两件事，都必须为 0：
+//   A. 装了（`ui` 或 `backend-ts` 任一处）且导出后端半边的包，必须出现在对应的
+//      生成物里 —— 抓「生成器判据被改窄了」与「生成物过期没重跑」。
+//   B. 生成物里出现的包，必须在宿主依赖里 —— 抓「从依赖里删了包但没重新生成」。
+// 判据只认「导出了后端半边」的包：纯前端包自然不参与。
+const BACKEND_HALF_EXPORTS = ['./controllers', './entities', './operations']
+const BACKEND_MANIFESTS = [
+  { file: 'backend-ts/generated/controllers.generated.ts', list: 'CONTROLLER_PACKAGES', key: './controllers' },
+  { file: 'backend-ts/generated/entities.generated.ts', list: 'ENTITY_PACKAGES', key: './entities' },
+  { file: 'backend-ts/generated/operations.generated.ts', list: 'OPERATION_PACKAGES', key: './operations' }
+]
+
+/** 读一份清单的 `dependencies`；读不到或不是合法 JSON 时返回 null（= 无法判定，不报）。 */
+function dependenciesOf(appRoot, manifestRel) {
+  const file = join(appRoot, manifestRel)
+  if (!existsSync(file)) return null
+  try {
+    return new Set(Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies ?? {}))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 从生成物里取包名清单。
+ *
+ * 不 import 生成物：它是 TS，而这道门禁由裸 `node` 跑（和 studio 其余脚本一样）。
+ * 取的是 `export const XXX_PACKAGES = [ … ] as const` 里的字符串字面量，
+ * 生成器只写这一种形状（`renderManifest` 是唯一写入方）。
+ */
+function generatedPackagesOf(file, listName) {
+  if (!existsSync(file)) return null
+  const source = readFileSync(file, 'utf8')
+  const start = source.indexOf(`export const ${listName}`)
+  if (start < 0) return null
+  const open = source.indexOf('[', start)
+  const close = source.indexOf(']', open)
+  if (open < 0 || close < 0) return null
+  return new Set([...source.slice(open + 1, close).matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]))
+}
+
+export function checkBackendHalves(appRoot) {
+  const problems = []
+  const ui = dependenciesOf(appRoot, 'ui/package.json')
+  const backend = dependenciesOf(appRoot, 'backend-ts/package.json')
+  // 缺任何一侧清单都不判定：单仓形态 / 夹具里可能只放了一半。
+  if (ui === null && backend === null) return { problems, checked: 0 }
+
+  const packagesRoot = studioDir(appRoot, 'packages')
+  if (!existsSync(packagesRoot)) return { problems, checked: 0 }
+
+  // 「装了」= 两处任一声明。这正是生成器的判据，两边必须逐字一致。
+  const installed = new Set([...(ui ?? []), ...(backend ?? [])])
+  const generated = new Map()
+  for (const { file, list, key } of BACKEND_MANIFESTS) {
+    generated.set(key, { file, packages: generatedPackagesOf(join(appRoot, file), list) })
+  }
+
+  let checked = 0
+  for (const { dir } of collectPackageDirs(packagesRoot)) {
+    const manifest = readManifest(dir)
+    if (!manifest?.name || !installed.has(manifest.name)) continue
+    const exported = Object.keys(manifest.exports ?? {})
+    const halves = BACKEND_HALF_EXPORTS.filter((key) => exported.includes(key))
+    if (!halves.length) continue
+    checked += 1
+    for (const key of halves) {
+      const entry = generated.get(key)
+      // 生成物不存在（还没跑过 `bun run bundle:all`）不算缺陷：那条链由
+      // `tests/contracts/*-manifest.test.ts` 的逐字比对守，这里只查「装了就得出现在里面」。
+      if (entry.packages === null) continue
+      if (entry.packages.has(manifest.name)) continue
+      problems.push(
+        `\`${manifest.name}\` 导出 \`${key}\`，宿主也装了它，但 ${entry.file} 里没有这个包：` +
+          `端点会静默不挂（线上表现为 404，构建与类型检查全绿）。` +
+          `多半是生成器判据被改窄，或改了依赖没跑 \`bun run bundle:all\`。`
+      )
+    }
+  }
+
+  // 反方向：生成物里的包必须仍在宿主依赖里，否则是「删了依赖没重新生成」。
+  for (const [key, entry] of generated) {
+    if (entry.packages === null) continue
+    for (const name of entry.packages) {
+      if (installed.has(name)) continue
+      problems.push(
+        `${entry.file} 里的 \`${name}\` 已经不在宿主依赖里（\`ui\` / \`backend-ts\` 都没有）：` +
+          `生成物指向一个没装的模块，跑 \`bun run bundle:all\` 重新生成。`
       )
     }
   }

@@ -8,9 +8,11 @@
  * 不把「没执行」伪装成成功。
  */
 import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
+import { readingWithEngineering, removeEngineering } from '@zjarlin/plc4x-ts/shared'
 import type { ActionBinding, AssemblyView, PropertyConfiguration } from '../../shared/index.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
+import { readingOfSample } from '@zjarlin/plc4x-ts/shared'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
@@ -205,21 +207,18 @@ export class OperationWorker {
     const connection = this.connectionOf(view, point)
     if (this.devices.supports(connection)) {
       const reading = await this.devices.read(connection, String(point.readAddress))
-      return {
-        quality: reading.quality,
-        value: reading.quality === 'OK' && typeof reading.value === 'number'
-          ? scaledValue(reading.value, point)
-          : reading.value,
-      }
+      // 订阅型读数与轮询型共用同一份门控（质量非 OK 置空、OK 才换算），见库的
+      // `readingWithEngineering()` —— 不要在这里再写一次三元表达式。
+      const converted = readingWithEngineering(reading, point)
+      return { quality: converted.quality, value: converted.value }
     }
     const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
     const tag = pointToPlcTag(point, driver.protocol, 'read')
     await this.plc.ensure(connection, [tag])
-    const sample = await this.plc.read(connection, tag.id)
-    return {
-      quality: sample.quality === 'good' ? 'OK' : sample.quality,
-      value: sample.quality === 'good' ? scaledValue(sample.value, point) : null,
-    }
+    // 质量码与工程换算走库里的同一份口径（`readingOfSample()`），
+    // 不要在这里再写一次 `quality === 'good' ? applyEngineering(...) : null`。
+    const sample = readingOfSample(await this.plc.read(connection, tag.id), point)
+    return { quality: sample.quality, value: sample.value }
   }
 
   private connectionOf(view: AssemblyView, point: PropertyConfiguration) {
@@ -227,17 +226,6 @@ export class OperationWorker {
     if (connection === undefined) throw new Error(`点位 ${point.key} 的现场连接不存在`)
     return connection
   }
-}
-
-/** 平台换算：`value = q*raw² + scale*raw + offset`；写侧只支持线性逆运算。 */
-function scaledValue(raw: unknown, point: PropertyConfiguration): unknown {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return raw
-  const q = Number(point.quadratic ?? 0)
-  const scale = Number(point.scale ?? 1)
-  const offset = Number(point.offset ?? 0)
-  if (q === 0 && scale === 1 && offset === 0) return raw
-  const value = q * raw * raw + scale * raw + offset
-  return Number.isFinite(value) ? value : raw
 }
 
 /** 严格读取点位自定义参数里的回执主题：非字符串/超长直接抛错，不让 any 漏进协议层。 */
@@ -251,19 +239,15 @@ function ackAddressOf(parameters: PropertyConfiguration['parameters']): string |
   return value
 }
 
+/**
+ * 写入值 → 设备侧原始值。
+ *
+ * 布尔/字符串不做工程换算（换算只对数值有定义，见 `applyEngineering()`）；
+ * 数值的逆换算只有库那一份（`removeEngineering()`），二次项与零倍率在那里拒绝。
+ */
 function rawValue(value: unknown, point: PropertyConfiguration): PlcScalar {
   if (typeof value === 'boolean' || typeof value === 'string') return value
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new Error(`写入值必须是数字、布尔或字符串：${String(value)}`)
-  }
-  const q = Number(point.quadratic ?? 0)
-  const scale = Number(point.scale ?? 1)
-  const offset = Number(point.offset ?? 0)
-  if (q !== 0) throw new Error('带二次项补偿的点位暂不支持写入')
-  if (scale === 0) throw new Error('点位倍率不能为零')
-  const raw = (value - offset) / scale
-  if (!Number.isFinite(raw)) throw new Error('逆换算结果不是有限数值')
-  return raw
+  return removeEngineering(value, point)
 }
 
 function equivalent(left: unknown, right: unknown): boolean {

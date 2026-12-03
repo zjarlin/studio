@@ -72,6 +72,18 @@ const formConfig = computed(() => ({ ...props.config, source: source.value }))
 // 子控件 ID（`page_0::table`），只带 `part` 的请求会被判成「不是布局内部请求」而
 // 走布局节点自己那条路 —— 布局节点不在取数节点表里，请求原地丢弃，表现为
 // 「点查询/翻页没反应、也不报错」。
+//
+// ## 模板里不能写 `@request="forward('form')"`
+//
+// 那是**第二份**静默丢弃，而且比漏 `child` 更隐蔽：Vue 把 `@request="forward('form')"`
+// 编译成 `$event => forward('form')` —— 每次事件都调一次工厂、再把**返回的 handler
+// 丢掉**，于是请求连 `emit` 都没走到。症状与漏 `child` 一模一样（查询/翻页/取消
+// 全都没反应、零报错），区别只在于「谁把请求吞了」。2026-12-03 实测：画布页
+// 「角色管理（画布）」点新增能弹表单、点取消关不掉，就是这一条。
+//
+// 静态绑定（`const forwardForm = forward('form')` + `@request="forwardForm"`，
+// 或 `v-bind="listeners('form')"`，`PageSplitLayout` 用的是后者）把**handler 本身**
+// 交给子控件，才不会被当成「带参数的模板表达式」重新求值。
 function forward(part: 'filter' | 'query' | 'table' | 'form') {
     return (request: Omit<NodeDataRequest, 'nodeId'>) => {
         emit('request', {
@@ -106,6 +118,12 @@ function refresh() {
         params: { source: source.value, part: 'table', child: nodeId.value + '::table' }
     })
 }
+
+// 四个区域的 handler 在 setup 里固定下来：模板里只接 handler 本身，不接调用表达式。
+const forwardFilter = forward('filter')
+const forwardQuery = forward('query')
+const forwardTable = forward('table')
+const forwardForm = forward('form')
 </script>
 
 <template>
@@ -120,21 +138,21 @@ function refresh() {
         </header>
         <div v-if="config.showFilter === true" class="crud-filter">
             <FilterBar :node="node" :config="filterConfig" :data="filterData" :editing="editing"
-                @request="forward('filter')" />
+                @request="forwardFilter" />
         </div>
         <div class="crud-query">
             <QueryBar :node="node" :config="queryConfig" :data="queryData" :editing="editing"
-                @request="forward('query')" />
+                @request="forwardQuery" />
         </div>
         <div class="crud-table">
             <DataTable :node="node" :config="tableConfig" :data="tableData" :editing="editing"
-                @request="forward('table')" />
+                @request="forwardTable" />
         </div>
         <div v-if="formVisible" class="crud-dialog" role="dialog" :aria-label="String(config.formTitle ?? '编辑数据')">
             <div class="crud-dialog__backdrop" />
             <div class="crud-dialog__panel">
                 <AssetForm :node="node" :config="formConfig" :data="formData" :editing="editing"
-                    @request="forward('form')" />
+                    @request="forwardForm" />
             </div>
         </div>
     </section>

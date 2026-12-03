@@ -35,5 +35,13 @@
     "./core/CanvasSurface.vue": "./frontend/core/CanvasSurface.vue",
     "./core/ComponentLayer.vue": "./frontend/core/ComponentLayer.vue",
     "./layout/dag-layout": "./frontend/layout/dag-layout.mjs"
-  }
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ]
 }

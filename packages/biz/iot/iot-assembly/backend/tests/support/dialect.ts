@@ -63,7 +63,8 @@ CREATE TABLE iot_assembly_state (
   revision TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
   connection_id INTEGER,
-  protocol_configuration TEXT
+  protocol_configuration TEXT,
+  private_model TEXT
 );
 CREATE TABLE iot_connection (
   id INTEGER PRIMARY KEY,
@@ -149,7 +150,8 @@ const POSTGRES_SCHEMA = [
     revision TEXT NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     connection_id BIGINT,
-    protocol_configuration JSONB
+    protocol_configuration JSONB,
+    private_model TEXT
   )`,
   `CREATE TABLE iot_connection (
     id BIGINT PRIMARY KEY,

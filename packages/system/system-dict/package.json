@@ -13,6 +13,14 @@
     "./DictSelect.vue": "./frontend/components/dict-select/DictSelect.vue",
     "./page-components": "./frontend/page-components.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },

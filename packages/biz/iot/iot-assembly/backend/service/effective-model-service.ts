@@ -5,6 +5,7 @@
  *
  * - 先走 `AssemblyViewService.view()`，复用它对资产存在性、图节点与租户的校验；
  * - 本体模型（`configuration.modelId`）的能力键保持原样；
+ * - 私有能力（`configuration.privateModel`）同样不加前缀，紧接在本体之后；
  * - 每个组件实例的能力键加 `组件键.实例键.` 前缀；
  * - 输出 WoT Thing Model 文档：`@context` / `@type` / `title` 加
  *   `properties` / `actions` / `events` 三段，段内键是能力标识、值是原始 schema。
@@ -71,6 +72,13 @@ export class EffectiveModelService {
     if (coreId !== undefined && coreId !== null) {
       const core = documents.get(coreId)
       if (core !== undefined) affordances.push(...affordancesOf(core.document))
+    }
+    // 私有能力：与本体模型的字段同处一个无前缀命名空间，所以这里不加前缀、
+    // 直接接在本体那批之后。顺序（本体在前、私有在后）决定同键时谁生效 ——
+    // 与 `shared/private-model.ts` 的 `composeCoreSections()` 一致。
+    const privateModel = view.configuration.privateModel
+    if (privateModel !== undefined && privateModel !== null) {
+      affordances.push(...affordancesOf(privateModel))
     }
     for (const component of view.configuration.components) {
       const model = documents.get(component.modelId)

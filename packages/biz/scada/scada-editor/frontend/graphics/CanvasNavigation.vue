@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 withDefaults(
   defineProps<{
     zoomOutLabel: string
@@ -18,9 +20,9 @@ defineEmits<{
 
 <template>
   <div class="canvas-navigation">
-    <button type="button" :aria-label="zoomOutLabel" @click="$emit('zoomOut')">−</button>
-    <button type="button" :aria-label="zoomInLabel" @click="$emit('zoomIn')">＋</button>
-    <button v-if="showFit" type="button" :aria-label="fitLabel" @click="$emit('fit')">⤢</button>
+    <ElButton text size="small" :aria-label="zoomOutLabel" :title="zoomOutLabel" @click="$emit('zoomOut')">−</ElButton>
+    <ElButton text size="small" :aria-label="zoomInLabel" :title="zoomInLabel" @click="$emit('zoomIn')">＋</ElButton>
+    <ElButton v-if="showFit" text size="small" :aria-label="fitLabel" :title="fitLabel" @click="$emit('fit')">⤢</ElButton>
   </div>
 </template>
 
@@ -29,6 +31,8 @@ defineEmits<{
 .canvas-navigation * {
   box-sizing: border-box;
 }
+/* 画布右下角的浮动导航：位置与外框归这里，按钮本身是 el-button（text 形态），
+ * 不再重复声明按钮皮肤 —— `.canvas-navigation button` 这类选择器会盖掉 `.el-button`。 */
 .canvas-navigation {
   display: flex;
   gap: 2px;
@@ -41,31 +45,12 @@ defineEmits<{
   border-radius: 7px;
   box-shadow: 0 4px 20px var(--scada-shadow);
 }
-.canvas-navigation button {
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--scada-button-text);
-  padding: 7px 10px;
-  font: inherit;
+.canvas-navigation > .el-button + .el-button {
+  margin-left: 0;
+}
+.canvas-navigation > .el-button {
+  height: 26px;
+  padding: 0 8px;
   font-size: 12px;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-  white-space: nowrap;
-}
-.canvas-navigation button:hover:not(:disabled) {
-  background: var(--scada-button-hover);
-  border-color: var(--scada-accent-border-strong);
-  color: var(--scada-text);
-}
-.canvas-navigation button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.canvas-navigation button:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
 }
 </style>

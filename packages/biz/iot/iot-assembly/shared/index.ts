@@ -16,6 +16,24 @@
 // ---------------------------------------------------------------------------
 
 /**
+ * 私有能力（产品/设备自定、不进模型库的 WoT 片段）的纯逻辑。
+ *
+ * 前后端**共用一份**：页面要按它渲染 affordance 与校验标识，服务端要按它把
+ * 私有能力并进本体命名空间。放在两处各写一遍，症状是「页面显示了、后端不认」。
+ */
+export {
+  PRIVATE_MODEL_SECTIONS,
+  composeCoreSections,
+  coreConflicts,
+  emptySections,
+  hasCapabilities,
+  invalidIdentifiers,
+  sectionsOf,
+  serializeSections,
+} from './private-model.ts'
+export type { SectionBundle, SectionDefinitions } from './private-model.ts'
+
+/**
  * 驱动目录的四份契约对象**定义在驱动包**，这里只再导出。
  *
  * 判据是「谁生产谁定义」：`DriverDescriptor` / `Capability` / `JsonSchema` /
@@ -25,7 +43,14 @@
  *
  * 装配侧 59 处 import 走的是这一层，所以迁移不动任何调用点。
  */
-export type { Capability, DriverDescriptor, JsonSchema, MappingMode } from '@zjarlin/iot-driver-ui/shared'
+export type {
+  Capability,
+  DriverDescriptor,
+  DriverOption,
+  DriverOptionScope,
+  JsonSchema,
+  MappingMode
+} from '@zjarlin/iot-driver-ui/shared'
 
 /**
  * 同上四份的**本地可见**副本。
@@ -99,6 +124,22 @@ export interface AssemblyConfiguration {
   protocol?: ComponentProtocol | null
   /** 设备本体绑定的现场连接；产品模板为空。 */
   connectionId?: string | null
+  /**
+   * 私有能力：本产品/设备自己定义、**不进模型库**的 WoT 片段（`properties` / `actions` / `events`）。
+   *
+   * 为什么是「片段」而不是又一份模型文档：模型库里的每一行都是一个**有版本、可被别的
+   * 产品复用、删除前要查引用**的资产，而私有能力恰恰是「只属于这一台、改了不许影响别人」
+   * 的那部分。把它塞进模型库会让一次现场微调变成一次全租户可见的版本发布，也会在
+   * `availableModels` 里长出一堆只被一台设备用过的条目。
+   *
+   * 键（`properties` 等三段的键）与本体模型同处一个命名空间、**不带前缀**：点位绑定、
+   * 告警与组态按完整标识对齐，私有属性与本体模型的属性在这一层没有区别。与组件组合后的
+   * 冲突由 `assembly-plan` 的「组合后的能力标识冲突」统一兜底。
+   *
+   * JSON 文本而不是对象：它与 `iot_assembly_state.private_model` 那一列一一对应，
+   * 读侧恒出键（无私有能力时为 `null`），与 `modelId` / `protocol` 同一口径。
+   */
+  privateModel?: string | null
 }
 export interface AssemblyView {
   owner: { kind: 'DEVICE' | 'PRODUCT'; id: string }

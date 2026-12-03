@@ -18,13 +18,32 @@
   border-radius: 8px;
 }
 
+/* 定高页面骨架：内容区里「本身要独立滚动」的整页（分栏浏览、工作台、画布）。
+   壳的 `.app-main` / `.app-content` 只有 `min-height`（长表单必须能把壳顶出视口、让整页滚动），
+   于是页面根的 `flex-1` 拿不到确定高度：里面的 `height: 100%` / 百分比分栏会退回内容高度，
+   实测 `.el-splitter` 被撑到 1203px（视口 1000），Finder 分栏只剩顶部一小段、下方全空。
+   这里是「整页定高」的唯一出口，像素一律由 tokens.css 的壳令牌算出来，页面不要再各写一份 calc。
+   用它的页面必须自己保证内容在内部滚动（子级 `min-h-0` + 滚动容器），否则底部会被截断。
+   全屏（large-screen-cockpit 的 `bare`）与流式长页不要用这个类。
+   算式不含 `--app-footer-height`：页脚默认关闭（`showFooter: false`），打开时本类会多出让页脚
+   所需的高度、整页出现几像素滚动，这是有意接受的取舍（否则默认形态会白留 50px）。 */
+.page-viewport {
+  height: calc(100dvh - var(--top-tool-height) - var(--tags-view-height) - var(--app-content-padding) * 2);
+}
+
+/* 页签条可以在设置中心里关掉（`showTagsView`）：那时它不占高度，算式把这 35px 还回来，
+   否则整页底部会白留一条。判据用 `:has()` 看壳里有没有真的渲染出页签条。 */
+.app-main:not(:has(.tags-view)) .page-viewport {
+  height: calc(100dvh - var(--top-tool-height) - var(--app-content-padding) * 2);
+}
+
 .table-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.9px) {
   .page-card {
     padding: 16px;
   }

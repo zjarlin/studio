@@ -13,6 +13,16 @@
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

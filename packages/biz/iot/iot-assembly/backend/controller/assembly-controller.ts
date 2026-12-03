@@ -767,7 +767,33 @@ function configurationOf(body: Readonly<Record<string, unknown>>, origin: Origin
     events: [...bodyArrayOf(body, 'events', (raw) => eventOf(raw, origin))],
     enabled: bodyBool(body, 'enabled', false),
     protocol: protocolOf(optionalBodyObject(body, 'protocol'), origin),
+    // 私有能力：Kotlin 契约里没有这一格（它是本仓新增的能力），所以不走 Jackson 那套
+    // 「非空/可空 String」判据，而是**整体按 JSON 文本**收：可以是字符串（前端原样回传），
+    // 也可以是对象（外部脚本直接写结构）。两路都归一成文本，与列的类型一致。
+    privateModel: privateModelOf(body),
   }
+}
+
+/**
+ * `privateModel`：字符串原样、对象序列化、其余（数字/布尔/数组/null）当「没有」。
+ *
+ * 为什么不拒：这一格是可选增量，老前端与第三方脚本根本不会带它；把它写成
+ * 「形状不对就 400」会让一次装配保存因为一个可选字段整体失败。
+ * 真正的形状问题（键不合法、与本体重名）由 `AssemblyWriteService` 报出，
+ * 那里的文案能指向具体属性名，比一句「请求体格式错误」有用得多。
+ */
+function privateModelOf(body: Readonly<Record<string, unknown>>): string | null {
+  const value = body.privateModel
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed.length === 0 ? null : trimmed
+  }
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    return Object.keys(value as Record<string, unknown>).length === 0
+      ? null
+      : JSON.stringify(value)
+  }
+  return null
 }
 
 /**

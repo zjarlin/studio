@@ -10,12 +10,19 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-3d": "workspace:*",
     "@zjarlin/scada-cad": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/system-agent-ui": "workspace:*",
+    "element-plus": "^2.9.0",
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2"
   }

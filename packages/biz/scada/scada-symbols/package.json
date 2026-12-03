@@ -12,6 +12,14 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "pages.ts",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/scada-evaluator": "workspace:*",
     "@babel/standalone": "7.29.7",

@@ -359,54 +359,115 @@ describe('认证路由：匿名可登录，受保护端点要主体', () => {
   })
 })
 
-describe('认证路由：请求体判据是 request.json() 那一套', () => {
+describe('认证路由：请求体判据是 call.receive<T>() 那一套（严格通道）', () => {
   /**
-   * 这三条与另外两条通道（`receiveJsonBody` / `receiveTextBody`）的答案**不同**，
-   * 是旧协议的实测差异，不是实现瑕疵。具体对照表见 `receiveObjectBody` 的注释。
+   * 十一条端点**全部**走 `receiveJsonBody`（`request.json()` 那一套）。
    *
-   * 本组用例的价值在于把「认证端点用错通道」变成红灯：如果哪天有人把这里换成
-   * `receiveJsonBody`，第一条的文案就会从 `JSON 格式非法` 变成
-   * `请求体缺失、格式错误或 Content-Type 不受支持` —— 前端按文案分支的地方会误判。
+   * 修前这里断言的是**反面** —— `login` / `profile/*` 接在 `receiveObjectBody`
+   * （旧宿主 `jsonObjectBody()`）上，用例还把「空体报 JSON 格式非法」「`text/plain`
+   * 也照样解析」写成了期望值。实测（`:48099`，`authch.py`：5 种 `Content-Type` ×
+   * 7 种体 × 3 条端点）**整个方向是反的**：
+   *
+   * ```
+   * login  ct=application/json raw='{}'                 → 400 登录账号不能为空
+   * login  ct=application/json raw='null' / '[]' / ...  → 400 请求体缺失、格式错误或 Content-Type 不受支持
+   * login  ct=text/plain       raw='{"username":"a"…}'  → 400 请求体缺失、格式错误或 Content-Type 不受支持
+   * login  ct=(不带)            raw='{"username":"a"…}'  → 400 请求体缺失、格式错误或 Content-Type 不受支持
+   * ```
+   *
+   * 也就是**只有**「头正好是 `application/json` 且体是一个对象」才进业务判据；
+   * 其余一切（含空体、`null`、容器、坏 JSON、头不对）都是 `PlatformWeb.kt` 那句
+   * 固定文案。修前 `text/plain` + 合法体在 TS 上回 `400 登录账号不能为空` ——
+   * 把「通道不对」说成了「你没填账号」，前端按文案分支的地方会误判。
+   *
+   * 这组用例的价值在于把「换成另一条通道」变成红灯：文案一旦从固定那句变成
+   * `JSON 格式非法` / `请求必须是 JSON 对象` / 业务文案，就说明接错了函数。
    */
-  test('空体是 JSON 格式非法，不是「请求体缺失」', async () => {
+  const SHAPE = '请求体缺失、格式错误或 Content-Type 不受支持'
+
+  test('头正好 application/json + 对象体 → 进业务判据', async () => {
     const error = await rejectionOf(call(authApp(), '/system/auth/login', {
       method: 'POST',
+      raw: '{}',
+      contentType: 'application/json',
       context: ANONYMOUS,
     }))
-    expect(error.message).toBe('JSON 格式非法')
+    expect(error.message).toBe('登录账号不能为空')
   })
 
-  test('text/plain 也照样解析（receiveObjectBody 不看 Content-Type）', async () => {
-    const result = await call(authApp(), '/system/auth/login', {
+  test('空体是那句固定文案，不是 JSON 格式非法、也不是业务文案', async () => {
+    for (const raw of ['', '   ', '\n\t']) {
+      const error = await rejectionOf(call(authApp(), '/system/auth/login', {
+        method: 'POST',
+        raw,
+        contentType: 'application/json',
+        context: ANONYMOUS,
+      }))
+      expect({ raw, message: error.message }).toEqual({ raw, message: SHAPE })
+    }
+    // 连体都不带
+    const error = await rejectionOf(call(authApp(), '/system/auth/login', {
       method: 'POST',
-      raw: JSON.stringify({ username: 'operator', password: 'secret' }),
-      contentType: 'text/plain',
+      contentType: 'application/json',
       context: ANONYMOUS,
-    })
-    expect(result).toMatchObject({ userId: 7 })
+    }))
+    expect(error.message).toBe(SHAPE)
   })
 
-  test('字面量 null 与非对象都归到「请求必须是 JSON 对象」', async () => {
+  test('头不对一律拒；参数段与大小写容忍，+json 后缀不容忍', async () => {
     const app = authApp()
-    for (const raw of ['null', '[]', '123', '"str"', 'true']) {
+    const body = JSON.stringify({ username: 'operator', password: 'wrong-password' })
+    // 拒的一档。
+    for (const contentType of ['text/plain', 'application/vnd.api+json', 'text/json', '']) {
+      const error = await rejectionOf(call(app, '/system/auth/login', {
+        method: 'POST',
+        raw: body,
+        contentType,
+        context: ANONYMOUS,
+      }))
+      expect({ contentType, message: error.message }).toEqual({ contentType, message: SHAPE })
+    }
+    // 容忍的一档（媒体类型正好是 `application/json`，参数段与大小写无关）：
+    // 错误文案来自**业务层**，不是那句固定文案 —— 这正是「通道对、判据对」的证据。
+    for (const contentType of [
+      'application/json;charset=utf-8',
+      'application/json; charset=UTF-8',
+      'APPLICATION/JSON',
+    ]) {
+      const error = await rejectionOf(call(app, '/system/auth/login', {
+        method: 'POST',
+        raw: body,
+        contentType,
+        context: ANONYMOUS,
+      }))
+      expect({ contentType, message: error.message }).toEqual({
+        contentType,
+        message: '登录失败，账号密码不正确',
+      })
+    }
+  })
+
+  test('字面量 null / 容器 / 坏 JSON 都归到那句固定文案', async () => {
+    const app = authApp()
+    for (const raw of ['null', '[]', '123', '"str"', 'true', '{"username":', '{oops', '{"a":1} trailing']) {
       const error = await rejectionOf(call(app, '/system/auth/login', {
         method: 'POST',
         raw,
         contentType: 'application/json',
         context: ANONYMOUS,
       }))
-      expect({ raw, message: error.message }).toEqual({ raw, message: '请求必须是 JSON 对象' })
+      expect({ raw, message: error.message }).toEqual({ raw, message: SHAPE })
     }
   })
 
-  test('坏 JSON 是 JSON 格式非法', async () => {
-    const error = await rejectionOf(call(authApp(), '/system/auth/login', {
-      method: 'POST',
-      raw: '{"username":',
-      contentType: 'application/json',
-      context: ANONYMOUS,
+  test('profile/update 也是同一条严格通道：text/plain 被拒', async () => {
+    const error = await rejectionOf(call(profileRouteApp(service()), '/system/user/profile/update', {
+      method: 'PUT',
+      raw: JSON.stringify({ nickname: '操作员' }),
+      contentType: 'text/plain',
+      context: AUTHENTICATED,
     }))
-    expect(error.message).toBe('JSON 格式非法')
+    expect(error.message).toBe(SHAPE)
   })
 })
 

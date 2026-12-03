@@ -9,6 +9,12 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",

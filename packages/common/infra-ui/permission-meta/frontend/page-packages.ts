@@ -16,7 +16,17 @@ export type PageViewsDir = (typeof PAGE_VIEWS_DIRS)[number]
 
 export interface PagePackage {
   name: string
-  entry: string
+  /**
+   * 显式页面入口（包根 `pages.ts`）的绝对路径。
+   *
+   * **可选**：约定优于配置 —— 只要包里有 `frontend/views`（或历史 `src/views`），
+   * 它就自动成为页面包，入口由插件按目录内联 glob 生成，不再要求每个包手写
+   * `pages.ts` + `exports['./pages']`。装了依赖、写了 `v-meta` 就有菜单。
+   *
+   * 仍然保留显式入口：它能把「哪些文件算页面」收窄（`system-user` 只认
+   * `views/system` 下的 `index.vue`，同目录下的表单组件不算页面）。
+   */
+  entry?: string
   /** 页面目录绝对路径（`<包根>/frontend/views`，历史布局是 `<包根>/src/views`）。 */
   views: string
 }
@@ -49,22 +59,30 @@ export function discoverPagePackages(root: string): PagePackage[] {
     const definition = JSON.parse(readFileSync(packageFile, 'utf8')) as {
       exports?: Record<string, string | { import?: string; default?: string }>
     }
+    const packageRoot = path.dirname(realpathSync(packageFile))
+    // 页面目录是**第一判据**：`frontend/views`（功能包布局）优先，历史布局 `src/views` 兜底。
+    // 目录存在即页面包，不再要求 `exports['./pages']` —— 「装一个依赖就出现菜单」不该
+    // 依赖每个包手写一行同样内容的 `pages.ts`。
+    const viewsDir = PAGE_VIEWS_DIRS.find((segment) => existsSync(path.join(packageRoot, segment)))
     const exported = definition.exports?.['./pages']
     if (!exported) {
-      return []
+      // 没有显式入口但有页面目录：约定发现。入口留空，由插件按目录内联 glob 生成。
+      return viewsDir === undefined
+        ? []
+        : [{ name, views: path.join(packageRoot, viewsDir) }]
     }
     const target = typeof exported === 'string' ? exported : exported.import ?? exported.default
     if (!target?.startsWith('./')) {
-      throw new Error(`页面包必须导出本地 pages 入口：${name}`)
+      throw new Error(`页面入口必须是包内相对路径（以 ./ 开头）：${name}`)
     }
-    const packageRoot = path.dirname(realpathSync(packageFile))
     const entry = realpathSync(path.resolve(packageRoot, target))
     if (path.relative(packageRoot, entry).startsWith('..')) {
       throw new Error(`页面入口超出包目录：${name}`)
     }
-    // 先 `src/views` 再 `frontend/views`；两者都没有时保持历史默认值，让采集端照旧报
-    // 「页面锚点没有通过 /pages 导出」，而不是在这里悄悄把一个包判成没有页面。
-    const viewsDir = PAGE_VIEWS_DIRS.find((segment) => existsSync(path.join(packageRoot, segment))) ?? PAGE_VIEWS_DIRS[0]
-    return [{ name, entry, views: path.join(packageRoot, viewsDir) }]
+    return [{
+      name,
+      entry,
+      views: path.join(packageRoot, viewsDir ?? PAGE_VIEWS_DIRS[0]),
+    }]
   })
 }

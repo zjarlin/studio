@@ -9,6 +9,13 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@mlightcad/libredwg-web": "0.8.8",
     "@zjarlin/scada-kernel": "workspace:*",

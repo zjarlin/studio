@@ -69,19 +69,44 @@ abstract class HeaderAction extends Contribution {
   abstract readonly component: Component
 }
 
-@Single(HeaderAction)                       // 形态一：模块求值期登记，随宿主进程存活
-class ThemeToggle extends HeaderAction {
-  readonly id = "theme-toggle"
-  readonly component = ThemeToggleButton
+// 形态二：插件 Fiber 内登记，卸载即摘除。市场条目、`./cordis-plugin`、`./layout-plugin`
+// 都是运行期装载的，只能走这条（原因见下一节）。
+class TenantSwitchAction extends HeaderAction {
+  readonly id = "tenant-switch"
+  readonly component = TenantSelect
+  override readonly order = 100
 }
 
-root.di.contribute(HeaderAction, new CleanupAction())   // 形态二：插件 Fiber 内登记，卸载即摘除
+root.di.contribute(HeaderAction, new TenantSwitchAction())
 ```
+
+**前端槽位的真实落点全是形态二**，区别只在「谁在 `apply` 里贡献」：
+
+| 槽位 | 贡献方 | `id` / `order` |
+| --- | --- | --- |
+| 顶栏租户切换器 | `system-tenant/frontend/layout-plugin.ts`（市场条目） | `system-tenant/tenant-selector` / 100 |
+| 顶栏插件市场入口 | `layout/frontend/di.ts` 的 `PluginMarketHeaderCompiletimePlugin` | `plugin-market/header-entry` / 120 |
+| 顶栏主题切换 | `layout/frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` | `layout/theme-toggle` / 130 |
+| 设置页签 | `database-settings/frontend/starter.ts`、`login-ui/frontend/cordis-plugin.ts` … | 各自包名 |
+
+**`Contribution` 子类**用形态一登记的，本仓目前只有后端 —— `@Single(EntityContribution)`
+（`entity-model/backend/entities-contribution.ts`、`iot-device`、`iot-assembly`、
+`scada-asset`、`system-tenant`）。它要求「类在容器构造之前就求值」，所以只能写在
+宿主启动时静态 import 的模块里；前端槽位都是可装卸的，走形态二。
+
+（`@Single(CompiletimePlugin)` 同样是模块求值期登记，但那是**插件清单**的 token，
+不是 `Contribution` 实例 —— 它由组合根一次性 `getAll` 后逐个 `apply()`，与这里的
+「多实现目录」是两件事。）
+
+**形态一不享受 `id` 去重**：`@Single(Token)` 走 Inversify 多绑定，两条同 `id` 的静态贡献
+会**同时留在 `getAll` 里**（实测），只有 `contribute()` 那一侧才立刻抛「贡献重复注册」。
+静态注册时请自己保证 `id` 唯一。
 
 三条约定来自 `Contribution`，消费方不必各自再定一套：
 
-- `id`：同一 token 内唯一。**重复注册立刻抛错**，而不是让后注册者静默覆盖 ——
+- `id`：同一 token 内唯一。`contribute()` 时**重复立刻抛错**，而不是让后注册者静默覆盖 ——
   覆盖的症状是「两个包都装了，界面只出现一个」，从代码里看不出来。
+  （静态 `@Single` 那侧没有这道检查，见上面「形态一不享受 `id` 去重」。）
 - `order`：升序，省略视为 `0`。`useAll()` 已按它排好序，消费方不要再排一次。
 - token 必须是**抽象类**：`interface` 编译后被擦除，`@Single(Token)` / `getAll(Token)` 会直接
   `ReferenceError`。

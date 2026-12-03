@@ -1,4 +1,5 @@
-import { computed, reactive, watch, type Ref } from 'vue'
+import { computed, reactive, ref, watch, type Ref } from 'vue'
+import { isModbusBitArea, isModbusWritableArea } from '@zjarlin/plc4x-ts/shared'
 import type { Affordance, ConnectionConfiguration, PropertyConfiguration } from '../shared/types'
 import {
   defaultAddress,
@@ -129,7 +130,7 @@ export function useModbusMapping(
   }
   function changeArea(row: MappingDraft) {
     if (!row.address) return
-    const bit = ['coil', 'discrete-input'].includes(row.address.area)
+    const bit = isModbusBitArea(row.address.area)
     row.address.dataType = bit
       ? 'BOOL'
       : row.address.dataType === 'BOOL'
@@ -139,7 +140,8 @@ export function useModbusMapping(
       row.address.bitPacked = false
       row.address.bit = undefined
     }
-    if (['input-register', 'discrete-input'].includes(row.address.area)) row.access = 'read'
+    // 只读区由库的 `writable` 判定，不在这里再列一遍区名。
+    if (!isModbusWritableArea(row.address.area)) row.access = 'read'
     commit(row)
   }
   function validate() {

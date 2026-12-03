@@ -1,4 +1,6 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { appConfig, getAccessToken, getTenantId, getVisitTenantId } from '@ui-kit/host'
 // 租户头名取自平台线协议：入站侧（`system-auth` 的 `parseTenantHeaders`）读的是同一个符号。
 import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http/shared'
@@ -174,4 +176,29 @@ export function createAiAgentApi(transport: AiAgentTransport) {
     })
   },
   }
+}
+
+/**
+ * 包级默认实例：沿用历史的 `aiAgentApi.xxx()` 调用形状。
+ *
+ * 每个方法调用时才解析 `HOST_REQUEST_CLIENT`，不缓存 —— 宿主换 `apiBase`、401 刷新、
+ * 演示数据路由都发生在策略层，缓存模块作用域会把它们全部吞掉。
+ * 未装配时直接抛，比 `Cannot read properties of undefined` 好查。
+ *
+ * 需要显式注入传输（单测、独立预览、沙箱）时用 `createAiAgentApi(transport)`，
+ * 不要在这个单例上打补丁。
+ */
+export const aiAgentApi = createAiAgentApi({
+  get: <T = any>(options) => requiredRequest().get<T>(options),
+  post: <T = any>(options) => requiredRequest().post<T>(options),
+  delete: <T = any>(options) => requiredRequest().delete<T>(options),
+  upload: <T = any>(options) => requiredRequest().upload<T>(options),
+})
+
+function requiredRequest(): RequestClient {
+  const client = resolveService<RequestClient>(HOST_REQUEST_CLIENT)
+  if (!client) {
+    throw new Error('[@zjarlin/system-agent-ui] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT')
+  }
+  return client
 }

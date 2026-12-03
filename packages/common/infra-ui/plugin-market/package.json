@@ -12,6 +12,15 @@
     "./package.json": "./package.json",
     "./di": "./frontend/di.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "@deepseek-ai/cordis": "^4.1.0",
     "@zjarlin/cordis-ext": "workspace:*",

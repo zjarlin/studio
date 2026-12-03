@@ -2,6 +2,7 @@
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { resourceFields, type DataSource } from '@scada-kernel/project-assets/data-binding.mjs'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ElButton, ElOption, ElSelect } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ScadaRuntimeService } from '../../shared/index.ts'
 
@@ -24,6 +25,12 @@ const error = ref('')
 let generation = 0
 let disposed = false
 const selectedVisible = computed(() => rows.value.some((row) => String(row[primaryKey.value]) === recordId.value))
+/** 结果形态只有三种：组件库回传的字符串先收敛，再写回与上报。 */
+function changeMode(value: string | number | boolean | undefined) {
+    if (value !== 'field' && value !== 'rows' && value !== 'count') return
+    mode.value = value
+    publish()
+}
 function publish() {
     emit('change', { kind: 'resource', code: code.value, mode: mode.value, field: field.value, recordId: recordId.value })
 }
@@ -74,40 +81,48 @@ onBeforeUnmount(() => { disposed = true; generation++ })
 <template>
     <div class="resource-binding">
         <label>{{ t('scada.bindingResource') }}
-            <select v-model="code" data-testid="binding-resource" @change="chooseResource">
-                <option value="">{{ t('scada.choose') }}</option>
-                <option v-if="code && !resources.some((item) => item.code === code)" :value="code">{{ code }}</option>
-                <option v-for="item in resources" :key="item.code" :value="item.code">{{ item.label }}</option>
-            </select>
+            <ElSelect :model-value="code" data-testid="binding-resource" popper-class="scada-select-popper"
+                :placeholder="t('scada.choose')" @change="(value: string) => { code = value; chooseResource() }">
+                <ElOption value="" :label="t('scada.choose')" />
+                <ElOption v-if="code && !resources.some((item) => item.code === code)" :value="code" :label="code" />
+                <ElOption v-for="item in resources" :key="item.code" :value="item.code" :label="item.label" />
+            </ElSelect>
         </label>
         <label>{{ t('scada.bindingResult') }}
-            <select v-model="mode" data-testid="binding-result" @change="publish">
-                <option value="field">{{ t('scada.bindingResultField') }}</option>
-                <option value="rows">{{ t('scada.bindingResultRows') }}</option>
-                <option value="count">{{ t('scada.bindingResultCount') }}</option>
-            </select>
+            <!-- `mode` 是 `'field' | 'rows' | 'count'` 的联合，而 `el-select` 回传的是宽泛的基础类型：
+                 直接赋值会丢掉联合类型。这里在变更处收口（不在 v-model 上让类型漏过去）。 -->
+            <ElSelect :model-value="mode" data-testid="binding-result" popper-class="scada-select-popper"
+                @change="changeMode">
+                <ElOption value="field" :label="t('scada.bindingResultField')" />
+                <ElOption value="rows" :label="t('scada.bindingResultRows')" />
+                <ElOption value="count" :label="t('scada.bindingResultCount')" />
+            </ElSelect>
         </label>
         <template v-if="mode === 'field'">
             <label>{{ t('scada.bindingRecord') }}
-                <select v-model="recordId" data-testid="binding-record" :disabled="busy || !code" @change="publish">
-                    <option value="">{{ t('scada.choose') }}</option>
-                    <option v-if="recordId && !selectedVisible" :value="recordId">#{{ recordId }}</option>
-                    <option v-for="row in rows" :key="String(row[primaryKey])" :value="String(row[primaryKey])">{{
-                        rowLabel(row) }}</option>
-                </select>
+                <ElSelect :model-value="recordId" data-testid="binding-record" popper-class="scada-select-popper"
+                    :placeholder="t('scada.choose')" :disabled="busy || !code"
+                    @change="(value: string) => { recordId = value; publish() }">
+                    <ElOption value="" :label="t('scada.choose')" />
+                    <ElOption v-if="recordId && !selectedVisible" :value="recordId" :label="'#' + recordId" />
+                    <ElOption v-for="row in rows" :key="String(row[primaryKey])" :value="String(row[primaryKey])"
+                        :label="rowLabel(row)" />
+                </ElSelect>
             </label>
             <div class="binding-pagination">
-                <button type="button" :disabled="page <= 1 || busy" @click="page--">{{ t('scada.bindingPrevious')
-                }}</button>
+                <ElButton :disabled="page <= 1 || busy" @click="page--">{{ t('scada.bindingPrevious')
+                }}</ElButton>
                 <span>{{ page }} · {{ total }}</span>
-                <button type="button" :disabled="page * 20 >= total || busy" @click="page++">{{ t('scada.bindingNext')
-                }}</button>
+                <ElButton :disabled="page * 20 >= total || busy" @click="page++">{{ t('scada.bindingNext')
+                }}</ElButton>
             </div>
             <label>{{ t('scada.bindingField') }}
-                <select v-model="field" data-testid="binding-field" :disabled="busy || !code" @change="publish">
-                    <option value="">{{ t('scada.choose') }}</option>
-                    <option v-for="item in fields" :key="item.key" :value="item.key">{{ item.label }}</option>
-                </select>
+                <ElSelect :model-value="field" data-testid="binding-field" popper-class="scada-select-popper"
+                    :placeholder="t('scada.choose')" :disabled="busy || !code"
+                    @change="(value: string) => { field = value; publish() }">
+                    <ElOption value="" :label="t('scada.choose')" />
+                    <ElOption v-for="item in fields" :key="item.key" :value="item.key" :label="item.label" />
+                </ElSelect>
             </label>
         </template>
         <p v-if="busy" role="status">{{ t('scada.loading') }}</p>

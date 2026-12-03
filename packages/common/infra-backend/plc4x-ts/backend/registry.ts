@@ -97,6 +97,9 @@ export function describeDriver(driver: PlcDriver): PlcDriverDescriptor {
     defaultDataFormat: driver.defaultDataFormat,
     capabilities: driver.capabilities,
     connectionParameters: driver.connectionParameters ?? [],
+    // 空数组而不是 `undefined`：目录侧直接 `includes()`，少一次可选链，
+    // 也避免「声明了但为空」与「没声明」在序列化后变成两种形状。
+    connectionParameterExclusions: [...(driver.connectionParameterExclusions ?? [])],
     supportsAuth: driver.supportsAuth === true,
     connectionHandshake: driver.connectionHandshake === true,
   }

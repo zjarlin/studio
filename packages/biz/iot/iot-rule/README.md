@@ -12,8 +12,8 @@
 | 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
 | 数据桥接 | `frontend/views/iot/rule/databridge/index.vue` | `/iot/rule/databridge` | `IotDataBridge` |
 
-两条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`：「物联网」目录的 URL 由
-`iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住，页面段按文件位置推导，
+两条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`：目录 URL 取文件夹名（`iot/` → `/iot`），
+页面段也按文件位置推导，
 `path` / `hidden` 这类功能字段若要覆盖就加在各自锚点上（本包目前没有需要覆盖的）。
 页面由后端菜单 `component`
 （`iot/rule/engine/index`、`iot/rule/databridge/index`）解析。

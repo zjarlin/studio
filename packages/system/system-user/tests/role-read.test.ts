@@ -149,7 +149,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     // `componentName` 会整个消失，而前端读 `componentName === ''` 的分支永远走不到。
     const workbench = admin.menus.find((menu) => menu.id === '9000000000021') as RoleMenuView
     expect(Object.keys(workbench)).toEqual([
-      'id', 'createTime', 'updateTime', 'alwaysShow', 'component', 'componentName', 'icon',
+      'id', 'createTime', 'updateTime', 'component', 'componentName', 'icon',
       'keepAlive', 'name', 'path', 'permission', 'sort', 'type', 'visible',
     ])
     expect(workbench.component).toBe('scada/graphics/index')
@@ -170,7 +170,7 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
     // 「整行按 null 统一过滤」的写法。
     const query = admin.menus.find((menu) => menu.id === '6201') as RoleMenuView
     expect(Object.keys(query)).toEqual([
-      'id', 'createTime', 'updateTime', 'alwaysShow', 'icon', 'keepAlive', 'name',
+      'id', 'createTime', 'updateTime', 'icon', 'keepAlive', 'name',
       'path', 'permission', 'sort', 'type', 'visible',
     ])
     expect('component' in query).toBe(false)

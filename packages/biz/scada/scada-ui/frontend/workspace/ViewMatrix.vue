@@ -103,8 +103,11 @@ onBeforeUnmount(() => {
                 }}</ElButton>
             </div>
         </header>
-        <CardMatrix v-if="filtered.length">
-            <ContentCard v-for="view in filtered" :key="view.id">
+        <!-- `CardMatrix` 的契约是「给 items，自己在默认作用域槽里画」；它没有 v-for，
+             也不读子节点。按老写法（直接塞 ContentCard）渲染出的是空网格。 -->
+        <CardMatrix v-if="filtered.length" :items="filtered" :key-of="(view) => view.id"
+            v-slot="{ item: view }">
+            <ContentCard>
                 <template #preview>
                     <button class="view-matrix__preview" :disabled="disabled"
                         :aria-label="`${t('scada.openView')} ${view.name}`" @click="$emit('open', view.id)">

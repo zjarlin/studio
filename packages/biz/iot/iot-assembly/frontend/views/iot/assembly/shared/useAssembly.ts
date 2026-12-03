@@ -17,6 +17,7 @@ import {
   type ComponentDefinition
 } from '../../../../../shared/index.ts'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from '../thing-model/modelLibrary.mjs'
+import { PRIVATE_MODEL_SECTIONS, sectionsOf } from '../../../../../shared/private-model.ts'
 
 /**
  * 装配草稿是 HTTP JSON 的镜像，但页面会把响应式代理写回嵌套字段：
@@ -123,20 +124,56 @@ export function useAssembly(owner: WorkspaceOwner) {
     models.value = models.value.filter(model => model.id !== id)
     modelOptions.value = modelOptions.value.filter(model => model.id !== id)
   }
+  /**
+   * 有效能力清单（实时数据、历史点名、接入点位表、动作/事件绑定都按它渲染）。
+   *
+   * 三段来源，顺序即页面里的顺序：
+   *   1. 本体模型（`config.modelId`），键不带前缀；
+   *   2. **私有能力**（`config.privateModel`），同样不带前缀 —— 它与本体模型同处
+   *      一个命名空间，下游（点位键、告警、组态）不该区分两者；
+   *   3. 各组件实例，键带 `组件键.实例键.` 前缀。
+   *
+   * 私有能力直接读 `config.privateModel` 而不是等一次 `effective-model` 请求：
+   * 它是草稿的一部分，用户新加一条私有属性、还没保存时，接入页的点位表就该有这一行。
+   * 解析/合并的判据只有一份（`shared/private-model.ts`），后端走的是同一个函数。
+   */
   const affordances = computed<Affordance[]>(() => {
     const config = configuration.value
     if (!config) return []
-    const instances = [{ modelId: config.modelId, prefix: '' }, ...config.components.map((c) => ({ modelId: c.modelId, prefix: `${c.key}.${c.instanceKey}.` }))]
-    return instances.flatMap(({ modelId, prefix }) => {
-      const model = models.value.find((m) => m.id === modelId)
+    const core = sectionsOf(coreDocument.value)
+    const priv = sectionsOf(config.privateModel ?? null)
+    const sources: { key: string; title: string; kind: Affordance['kind']; schema: Record<string, any> }[] = []
+    for (const section of PRIVATE_MODEL_SECTIONS) {
+      // 本体在前、私有在后：同键时私有那份覆盖，与 `composeCoreSections()` 一致。
+      const merged = { ...core[section], ...priv[section] }
+      const kind = (section === 'properties' ? 'PROPERTY' : section === 'actions' ? 'ACTION' : 'EVENT') as Affordance['kind']
+      for (const [key, schema] of Object.entries(merged)) {
+        sources.push({ key, title: typeof schema.title === 'string' && schema.title ? schema.title : key, kind, schema })
+      }
+    }
+    const components = config.components.flatMap((component) => {
+      const model = models.value.find((m) => m.id === component.modelId)
       if (!model) return []
-      const document = JSON.parse(model.document)
-      return (['properties', 'actions', 'events'] as const).flatMap((section, index) =>
-        Object.entries(document[section] || {}).map(([key, schema]) => ({
-          key: prefix + key, title: (schema as any).title || key,
-          kind: (['PROPERTY', 'ACTION', 'EVENT'] as const)[index], schema: schema as Record<string, any>
-        })))
+      const document = sectionsOf(model.document)
+      const prefix = `${component.key}.${component.instanceKey}.`
+      return PRIVATE_MODEL_SECTIONS.flatMap((section) => {
+        const kind = (section === 'properties' ? 'PROPERTY' : section === 'actions' ? 'ACTION' : 'EVENT') as Affordance['kind']
+        return Object.entries(document[section]).map(([key, schema]) => ({
+          key: prefix + key,
+          title: typeof schema.title === 'string' && schema.title ? schema.title : key,
+          kind,
+          schema,
+        }))
+      })
     })
+    return [...sources, ...components]
+  })
+
+  /** 本体模型文档（私有能力合并前的底稿）；模型未加载时为空。 */
+  const coreDocument = computed(() => {
+    const id = configuration.value?.modelId
+    if (id === undefined || id === null) return undefined
+    return models.value.find((model) => model.id === id)?.document
   })
   /**
    * 组件库是租户级共享的：组件 = 一种协议 + 一个物模型，不挂在当前产品/设备下，

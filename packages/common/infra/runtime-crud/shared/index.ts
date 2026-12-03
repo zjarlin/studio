@@ -79,6 +79,31 @@ export interface MetadataDocument {
   [key: string]: unknown
 }
 
+/**
+ * 左树右表布局（`option.split`）**解析后**的形状。
+ *
+ * 元数据里写的是 `Record<string, unknown>`（Avue 那边不穷举字段），页面把它收窄成
+ * 这个形状才能安全读 `filterProp` / `query`。默认值（`labelProp` → `name`、
+ * `valueProp` → `id`、`filterProp` → `''`）由解析处补，形状本身只描述「已补齐」。
+ *
+ * 住 `shared/` 而不是 `.vue`：它是元数据契约的一半，与 `MetadataDocument` 同级；
+ * 页面内声明会被 `vue-type-declaration` 门禁判违规。
+ */
+export interface RuntimeSplitOption {
+  /** 左树的资源编码（一般就是父表，例如 `dict_type`）。 */
+  resource: string
+  labelProp: string
+  valueProp: string
+  /** 右表按哪个字段过滤；空串 = 不按父节点过滤（只做静态 `query`）。 */
+  filterProp: string
+  /** 左树自己的静态过滤。 */
+  query: Row
+  /** 左树标题（缺省用组件词条「上级分类」）。 */
+  title: string
+  /** 原样的 `search` 声明；解析交给 `frontend/split-search.mjs`。 */
+  search: unknown
+}
+
 /** 资源权限位：写操作前再判一次，无权限不发请求。 */
 export interface RuntimeResourcePermissions {
   read: boolean

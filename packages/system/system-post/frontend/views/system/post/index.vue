@@ -92,7 +92,9 @@ const { t } = useI18n() // 国际化
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+// 显式参数：`ref([])` 推成 `never[]`，`list.value = data.list`（`PostVO[]`）会报 TS2322，
+// 模板里 `row.xxx` 也全都退化成 never。
+const list = ref<PostVO[]>([]) // 列表的数据
 const queryParams = reactive({
     pageNo: 1,
     pageSize: 10,

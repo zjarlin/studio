@@ -8,6 +8,13 @@
     "./shared": "./shared/index.ts",
     "./gates": "./frontend/host/permission.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "shared",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "@zjarlin/plugin-market": "workspace:*"
   },

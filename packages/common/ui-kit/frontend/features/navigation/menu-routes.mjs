@@ -101,6 +101,12 @@ export function planMenuRoutes(menus, options) {
   } = options ?? {}
 
   const rows = flattenMenus(menus)
+  // 每个组件被多少条菜单行引用：只有一个页面锚点时用组件名做路由名，多个时必须按 id 区分。
+  const componentUses = new Map()
+  for (const row of rows.values()) {
+    if (!row.component) continue
+    componentUses.set(row.component, (componentUses.get(row.component) ?? 0) + 1)
+  }
   const routesByPath = new Map()
   const blockedPaths = new Set(reservedPaths)
   const warnings = []
@@ -149,16 +155,18 @@ export function planMenuRoutes(menus, options) {
     }
 
     const declared = declarations.get(component)
-    const byPathComponent = componentByPath.get(path)
     // 选壳：构建期声明优先，退回运行期页面对象；都没有就不写这条 meta（= 后台壳）。
     const layout = shellOf(declared) ?? shellOf(page)
     routesByPath.set(path, {
       path,
-      // 复用同一组件的菜单各有身份，避免后注册页面覆盖先前路由。
-      name:
-        byPathComponent === component
-          ? declared?.componentName || `menu:${row.id}`
-          : `menu:${row.id}`,
+      // 路由名是**代码锚点**（页面 `defineOptions({ name })`），与 URL 无关。
+      //
+      // 以前这里还要求「数据行的路径等于构建期声明的路径」才敢用组件名，于是管理员在
+      // 「菜单管理」里改一次目录地址，路由名就退化成 `menu:17` —— 按名字跳转、按名字
+      // 找移动首页 / 底栏都会失效，而且不报错。URL 属于运行期配置，名字不能跟着它变。
+      //
+      // 唯一保留的退路是「同一组件被多条菜单复用」：那时组件名会撞，只有 id 能区分。
+      name: (componentUses.get(component) ?? 0) > 1 ? `menu:${row.id}` : declared?.componentName || `menu:${row.id}`,
       pageComponent: component,
       // `component` 页面自带 Vue 组件；元数据 / 画布页交给 PageHost 渲染 payload。
       mode: page.kind,

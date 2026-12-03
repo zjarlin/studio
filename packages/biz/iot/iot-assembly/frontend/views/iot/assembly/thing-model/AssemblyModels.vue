@@ -4,8 +4,10 @@
             :initial-document="importDocument" :busy="publishing" :error="error" @publish="publish"
             @cancel="closeEditor" />
         <template v-else>
+            <!-- 嵌进「组件」页后，本面板不再独占一个页签：标题由外层区块给，
+                 这里只保留「当前选中是谁」与操作按钮，避免出现两个同级标题。 -->
             <div class="toolbar">
-                <div class="selection"><strong>{{ t('iotModels.library') }}</strong><span
+                <div class="selection"><span
                         :title="selected ? t('iotModels.unselectHint') : undefined">{{ t('iotModels.current') }}：{{
                             selected ? `${selected.title} · v${selected.version}` : t('iotModels.none')
                         }}</span>
@@ -32,12 +34,13 @@
 <script setup lang="ts">
 import { Upload } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CoreProtocolPanel from '../authoring/CoreProtocolPanel.vue'
 import type { ModelDocument } from '../shared/types.ts'
 import type { AssemblyContext } from '../shared/useAssembly.ts'
 import ModelDocumentEditor from './ModelDocumentEditor.vue'
+import { sectionsOf } from '../../../../../shared/private-model.ts'
 import { mergeModels } from './modelLibrary.mjs'
 import ModelLibraryTable from './ModelLibraryTable.vue'
 import { downloadJsonFile, modelFileName } from './modelTransfer.mjs'
@@ -97,7 +100,16 @@ watch([query, showOld], () => {
     clearTimeout(timer)
     timer = setTimeout(load, 200)
 })
-watch(() => context.view.value?.revision, load, { immediate: true })
+watch(() => context.view.value?.revision, load)
+/**
+ * 嵌进「组件」页之后，本面板不再由装配工作台的 section 切换触发载入 ——
+ * 它和组件勾选表同时在屏上，所以挂载后立刻取一次模型库列表。
+ *
+ * 两条 watch 的分工：`revision` 那条只负责「保存成功后刷新」，首屏由这里补 ——
+ * 装配首屏的 `revision` 是 `undefined` → 首次有值时那条 watch 也会触发一次，
+ * 两次并发由 `token` 去重（后到的请求覆盖前一个，不会出现两份结果）。
+ */
+onMounted(load)
 onBeforeUnmount(() => {
     token++
     clearTimeout(timer)
@@ -149,11 +161,19 @@ async function selectModel(id: string) {
         config.value.components.some((component) =>
             key.startsWith(`${component.key}.${component.instanceKey}.`)
         )
+    // 私有能力不是本体模型的一部分：换物模型只该让「旧物模型那一批」失联，
+    // 私有属性/动作/事件的绑定要原样留着（它们的定义还在 `privateModel` 里）。
+    const privateKeys = new Set(
+        (['properties', 'actions', 'events'] as const).flatMap((section) =>
+            Object.keys(sectionsOf(config.value?.privateModel)[section])
+        )
+    )
+    const corePoint = (key: string) => !componentPoint(key) && !privateKeys.has(key)
     const hasBindings = [
         ...config.value.properties,
         ...config.value.actions,
         ...config.value.events
-    ].some((item) => !componentPoint(item.key))
+    ].some((item) => corePoint(item.key))
     if (!sameKey && (hasBindings || config.value.enabled)) {
         try {
             await ElMessageBox.confirm(t('iotModels.switchConfirm'), t('iotModels.current'), {
@@ -164,9 +184,10 @@ async function selectModel(id: string) {
         }
     }
     if (!sameKey) {
-        config.value.properties = config.value.properties.filter((point) => componentPoint(point.key))
-        config.value.actions = config.value.actions.filter((action) => componentPoint(action.key))
-        config.value.events = config.value.events.filter((event) => componentPoint(event.key))
+        // 保留组件点位与私有能力的绑定，只清「旧本体模型」的那一批。
+        config.value.properties = config.value.properties.filter((point) => !corePoint(point.key))
+        config.value.actions = config.value.actions.filter((action) => !corePoint(action.key))
+        config.value.events = config.value.events.filter((event) => !corePoint(event.key))
         // 本体协议指向旧物模型的属性；换模型后必须重新配置。
         config.value.protocol = null
         config.value.connectionId = null

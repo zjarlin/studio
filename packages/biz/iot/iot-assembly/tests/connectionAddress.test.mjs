@@ -9,10 +9,9 @@ import {
 } from '../frontend/views/iot/assembly/connection/connectionEndpoint.ts'
 import {
   connectionOption,
-  connectionParameter,
   isSerialConnection,
   serialPort,
-  updateConnectionParameter,
+  updateConnectionOption,
   updateSerialPort
 } from '../frontend/views/iot/assembly/connection/connectionParameters.ts'
 import { tunnelTargetError } from '../frontend/views/iot/assembly/connection/tunnelParameters.ts'
@@ -166,21 +165,38 @@ test('SSH 隧道不接受串口目标（判据与连接表单同一份）', () =
 test('参数读写统一到库里的规范名，存量写法只读不写', () => {
   const legacy =
     'modbus-rtu:serial:///dev/ttyUSB0?serial.baud-rate=19200&serial.parity=even&default-unit-identifier=7'
-  // 读：规范名与存量名给同一个值。
-  assert.equal(connectionParameter(legacy, 'baud-rate'), '19200')
-  assert.equal(connectionParameter(legacy, 'parity'), 'even')
-  assert.equal(connectionParameter(legacy, 'unit-id'), '7')
+  // 读：按规范名与按存量名问，得到同一个值。
+  assert.equal(connectionOption(legacy, 'baud-rate'), '19200')
+  assert.equal(connectionOption(legacy, 'serial.baud-rate'), '19200')
+  assert.equal(connectionOption(legacy, 'parity'), 'even')
+  assert.equal(connectionOption(legacy, 'unit-id'), '7')
   assert.equal(connectionOption(legacy, 'default-unit-identifier'), '7')
-  // 没有的键回落到默认值，界面才不会显示空。
-  assert.equal(connectionParameter(legacy, 'stop-bits'), 1)
+  // **不**回落到默认值：默认值只有契约（`DriverOption.defaultValue`）一份，
+  // 页面另存一份就会出现「库里改成 19200，界面还显示 9600」。
+  assert.equal(connectionOption(legacy, 'stop-bits'), null)
 
   // 写：落规范名，并把同义的旧键删掉 —— 两个键并存时「哪个才算」只能靠猜。
-  const written = updateConnectionParameter(legacy, 'baud-rate', 9600)
+  const written = updateConnectionOption(legacy, 'baud-rate', 9600)
   assert.equal(written.includes('serial.baud-rate'), false)
-  assert.equal(connectionParameter(written, 'baud-rate'), '9600')
+  assert.equal(connectionOption(written, 'baud-rate'), '9600')
   // 其它参数一个字不动。
-  assert.equal(connectionParameter(written, 'parity'), 'even')
-  assert.equal(connectionParameter(written, 'unit-id'), '7')
+  assert.equal(connectionOption(written, 'parity'), 'even')
+  assert.equal(connectionOption(written, 'unit-id'), '7')
+})
+
+test('按存量名写也会落到规范名上（所有控件共用一条写路径）', () => {
+  // 早先只有串口表单会删别名；从通用表或协议面板改同一个参数时，
+  // `serial.baud-rate` 与 `baud-rate` 会同时留在串里。
+  const written = updateConnectionOption(
+    'modbus-rtu:///dev/ttyUSB0?serial.baud-rate=19200&unit-id=3',
+    'serial.baud-rate',
+    57600
+  )
+  assert.equal(connectionOption(written, 'baud-rate'), '57600')
+  assert.deepEqual(
+    written.slice(written.indexOf('?') + 1).split('&').sort(),
+    ['baud-rate=57600', 'unit-id=3']
+  )
 })
 
 test('`station` 不当成 Modbus 从站别名（三菱 / FINS 自己的规范名）', () => {

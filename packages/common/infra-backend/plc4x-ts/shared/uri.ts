@@ -80,6 +80,16 @@ export interface PlcParameterSpec {
    * **不再**让每个驱动自己在 `connect()` 里再猜一遍。
    */
   readonly role?: "station"
+  /**
+   * 这一项描述的是**物理链路怎么接**（波特率 / 数据位 / 停止位 / 校验位），
+   * 而不是链路上的行为（建链超时 / 往返超时 / 断链重连）。
+   *
+   * 界面据此把串口设备名与这四项放在同一格「串口链路」—— 它们回答的是同一个问题
+   * 「这条线怎么接」；超时与重连留在「传输参数」块，与 TCP/UDP 连接的位置一致。
+   * 若界面按 `transport === "serial"` 一刀切，串口连接会比 TCP 多占三格，
+   * 而同一个「建链超时」在两种连接里位于两个不同的分组 —— 找一次就浪费一次时间。
+   */
+  readonly link?: boolean
   readonly description?: string
 }
 
@@ -365,7 +375,13 @@ export function coerceParameter(
   }
 }
 
-/** 传输层的通用参数，按 `transportKind` 生成。所有协议共享这一份。 */
+/**
+ * 传输层的通用参数，按 `transportKind` 生成。所有协议共享这一份。
+ *
+ * 串口多出四项接线参数（`link: true`）：界面把它们与设备名放在同一格。
+ * 超时与重连对哪种传输都一样，标 `link` 会让界面在串口下把它们挪进「串口链路」，
+ * 于是同一个参数在 TCP 与串口表单里位于两个不同分组。
+ */
 export function transportParametersOf(kind: "tcp" | "udp" | "serial"): readonly PlcParameterSpec[] {
   const timeouts: readonly PlcParameterSpec[] = [
     {
@@ -400,6 +416,7 @@ export function transportParametersOf(kind: "tcp" | "udp" | "serial"): readonly 
         kind: "int",
         min: 1,
         default: 9600,
+        link: true,
       },
       {
         name: "data-bits",
@@ -408,6 +425,7 @@ export function transportParametersOf(kind: "tcp" | "udp" | "serial"): readonly 
         kind: "enum",
         values: ["5", "6", "7", "8"],
         default: "8",
+        link: true,
       },
       {
         name: "stop-bits",
@@ -416,6 +434,7 @@ export function transportParametersOf(kind: "tcp" | "udp" | "serial"): readonly 
         kind: "enum",
         values: ["1", "2"],
         default: "1",
+        link: true,
       },
       {
         name: "parity",
@@ -424,6 +443,7 @@ export function transportParametersOf(kind: "tcp" | "udp" | "serial"): readonly 
         kind: "enum",
         values: ["none", "even", "odd"],
         default: "none",
+        link: true,
       },
       ...timeouts,
     ]
@@ -903,6 +923,15 @@ export interface PlcUriInput {
   readonly parity?: "none" | "even" | "odd"
   /** 平台层透传参数（`ssh.*` 等），原样写回。 */
   readonly passthrough?: Readonly<Record<string, string>>
+  /**
+   * 协议自己的参数声明（`driver.connectionParameters`）。
+   *
+   * 只用于**序列化**：`kind: "hex"` 的参数必须写成 `0xff` 而不是 `255`，
+   * 否则「本包格式化出来的串」被自己的解析器读回时是另一个数
+   * （`parseInt("255", 16) === 597`），回显串与生效值悄悄分叉。
+   * 不传就按十进制写 —— 向后兼容，但那样的串只对十进制参数可往返。
+   */
+  readonly specs?: readonly PlcParameterSpec[]
   readonly tags?: readonly PlcTag[]
 }
 
@@ -926,9 +955,13 @@ export function formatPlcUri(input: PlcUriInput): string {
   const protocol = normalizeProtocolName(input.driver)
   const query = new URLSearchParams()
 
+  const specs = input.specs ?? []
   for (const [key, value] of Object.entries(input.protocolParams ?? {})) {
     if (value === undefined) continue
-    query.set(key, String(value))
+    // 十六进制参数写成 `0xff`：`coerceParameter()` 对 `kind: "hex"` 按十六进制解析，
+    // 写成十进制 `255` 会被读回 597 —— 回显串就成了另一台设备的配置。
+    const hex = specs.find((spec) => spec.name === key)?.kind === "hex"
+    query.set(key, hex && typeof value === "number" ? `0x${value.toString(16)}` : String(value))
   }
   if (input.baudRate !== undefined) query.set("baud-rate", String(input.baudRate))
   if (input.dataBits !== undefined) query.set("data-bits", String(input.dataBits))

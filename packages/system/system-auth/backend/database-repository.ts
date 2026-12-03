@@ -20,6 +20,8 @@ import type {
     AuthRepository,
     AuthUser,
     MenuNode,
+    ProfileDuplicates,
+    ProfileScope,
 } from './types.ts'
 
 const ADMIN_USER_TYPE = 2
@@ -105,7 +107,6 @@ interface MenuRow {
     readonly icon: string | null
     readonly visible: boolean | number | string | null
     readonly keepAlive: boolean | number | string | null
-    readonly alwaysShow: boolean | number | string | null
     readonly type: unknown
     readonly sort: unknown
     readonly permission: string | null
@@ -136,11 +137,12 @@ const POST_PROPERTIES: readonly string[] = ['id', 'name', 'code', 'sort']
 const DEPT_PROPERTIES: readonly string[] = ['id', 'name', 'sort']
 
 /**
- * 菜单行的投影。**列集合与迁移前逐字相同**（14 列），只是键从列名换成属性名。
+ * 菜单行的投影。**列集合与 `SystemMenu` 声明逐字相同**（13 列，`always_show` 已由
+ * `20261217.100000` 删除），只是键从列名换成属性名。
  */
 const MENU_PROPERTIES: readonly string[] = [
     'id', 'parentId', 'name', 'path', 'component', 'componentName', 'icon',
-    'visible', 'keepAlive', 'alwaysShow', 'type', 'sort', 'permission',
+    'visible', 'keepAlive', 'type', 'sort', 'permission',
 ]
 
 /**
@@ -316,9 +318,10 @@ export class DatabaseAuthRepository implements AuthRepository {
      * 个人中心把可选项删干净时必须真的写回空，而不是保留旧值。
      */
     async updateProfile(userId: number, input: AuthProfileUpdate): Promise<boolean> {
-        // `save` 的 `root: 'UPDATE'` 只写**提交过**的列（`undefined` 的键不进 SET），
-        // 这正是「只写允许自助修改的列」要的形状。缺省（`UPSERT`）才是整行覆盖语义，
-        // 缺的列会被写成 NULL —— 所以这里必须显式给 `root`。
+        // 五个键在 `AuthProfileUpdate` 里都是**必现**的（`string | null`，没有 `undefined`）：
+        // JVM 这条端点是整行覆盖，请求体缺席的字段写 NULL。所以 `root: 'UPDATE'` 与
+        // `root: 'UPSERT'` 在这里给出同一份 SET —— 选 `'UPDATE'` 只是因为语义是「改一行」，
+        // **不要**把它读成「只写提交过的列」（那个区分在本类型里已经不存在了，见 types.ts）。
         //
         // `updateTime` 显式给 `nowUtcText()` 而不是 `CURRENT_TIMESTAMP`：两种方言都对
         // `CURRENT_TIMESTAMP` 有支持，但 `pg` 会交回一个带时区的 `Date`，而本仓所有时间列
@@ -328,18 +331,77 @@ export class DatabaseAuthRepository implements AuthRepository {
             USER_MODEL,
             {
                 id: String(userId),
-                nickname: nullableText(input.nickname),
-                email: nullableText(input.email),
-                mobile: nullableText(input.mobile),
-                // 0 表示「未设置」，与 Kotlin 的 `sex?.trim()?.takeIf(String::isNotEmpty)` 同义：
-                // 写 null 而不是字符串 '0'，前端读回来仍是「未设置」。
-                sex: input.sex === 0 ? null : String(input.sex),
-                avatar: nullableText(input.avatar),
+                nickname: input.nickname,
+                email: input.email,
+                mobile: input.mobile,
+                // 库里 `sex` 是 TEXT，请求体里的原样进库（`'abc'` / `'2.5'` 都行）；
+                // 读侧 `sexOf()` 才是「只认 1/2、其余算未设置」那一层。
+                sex: input.sex,
+                avatar: input.avatar,
                 updateTime: nowUtcText(),
             },
             { root: 'UPDATE' },
         )
         return affected.affected.$total > 0
+    }
+
+    /**
+     * 个人资料写侧只要一个标量：这一行的 `tenant_id`。用户不存在得到 `null`。
+     *
+     * 投影只要两列（`id` + `tenantId`），**不**走 `hydrate()` —— 理由见
+     * `AuthRepository.profileScopeOf` 的声明处（读模型的失败面太宽）。
+     */
+    async profileScopeOf(userId: number): Promise<ProfileScope | null> {
+        const [row] = await this.db
+            .queries<{ readonly id: unknown; readonly tenantId: unknown }>(
+                USER_MODEL,
+                ['id', 'tenantId'],
+            )
+            .range({
+                filters: [{ kind: 'equals', property: 'id', value: String(userId) }],
+                limit: 1,
+            })
+        if (row === undefined) return null
+        return { tenantId: optionalInteger(row.tenantId) }
+    }
+
+    /**
+     * 个人资料那两列的**同租户**唯一性（三条实测口径见 `AuthRepository` 的声明处）。
+     *
+     * 两列各查一次而不是一条 `or`：`or` 只能回答「有没有冲突」，回答不了「是哪一列」，
+     * 而 `email` 与 `mobile` 的业务码不同（`1002003002` / `1002003001`）。
+     *
+     * `tenantId === null` 时**完全不加**租户条件 —— 那是 Kotlin `tenantId?.let { … }`
+     * 的空值分支，不是「`tenant_id is null`」：实测 `admin` 行 `tenant_id` 为 NULL 时，
+     * 撞 2001 的行与撞 2002 的行**都**报冲突。
+     */
+    async findProfileDuplicates(
+        userId: number,
+        tenantId: number | null,
+        email: string | null,
+        mobile: string | null,
+    ): Promise<ProfileDuplicates> {
+        const tenantFilters: FieldFilter[] = tenantId === null
+            ? []
+            : [{ kind: 'equals', property: 'tenantId', value: String(tenantId) }]
+        // 自己那一行不算冲突：实测把库里自己的手机号原样提交回去是 200。
+        const selfFilter: FieldFilter = { kind: 'notEquals', property: 'id', value: String(userId) }
+        const duplicates = async (property: 'email' | 'mobile', value: string | null) => {
+            if (value === null) return false
+            const hits = await this.userPort().range({
+                filters: [
+                    { kind: 'equals', property, value },
+                    selfFilter,
+                    ...tenantFilters,
+                ],
+                limit: 1,
+            })
+            return hits.length > 0
+        }
+        return {
+            email: await duplicates('email', email),
+            mobile: await duplicates('mobile', mobile),
+        }
     }
 
     /**
@@ -585,7 +647,6 @@ function menuNodeOf(row: MenuRow): MenuNode {
         ...(icon === undefined ? {} : { icon }),
         visible: booleanOf(row.visible, true),
         keepAlive: booleanOf(row.keepAlive, true),
-        alwaysShow: booleanOf(row.alwaysShow, false),
         type: requiredInteger(row.type, '菜单类型'),
         sort: requiredInteger(row.sort, '菜单排序'),
         children: [],

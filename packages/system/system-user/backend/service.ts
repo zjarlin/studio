@@ -73,7 +73,6 @@ const MENU_SNAPSHOT_PROPERTIES: readonly string[] = [
   'componentName',
   'visible',
   'keepAlive',
-  'alwaysShow',
 ]
 
 /**
@@ -101,7 +100,6 @@ const MENU_OVERWRITE_PROPERTIES: readonly string[] = [
   'componentName',
   'visible',
   'keepAlive',
-  'alwaysShow',
 ]
 
 /** `system_menu_metadata` 的投影（模型属性名，键序即 `toMetadataRow` 的读法）。 */
@@ -534,7 +532,6 @@ export class MenuCatalogService implements MenuCatalogApi {
         componentName: row.componentName,
         visible: row.visible,
         keepAlive: row.keepAlive,
-        alwaysShow: row.alwaysShow,
       }, ['id'], MENU_OVERWRITE_PROPERTIES)
   }
 
@@ -764,7 +761,6 @@ function toMenuRow(raw: Record<string, unknown>): MenuRow {
     componentName: nullableText(raw.componentName),
     visible: nullableBoolean(raw.visible),
     keepAlive: nullableBoolean(raw.keepAlive),
-    alwaysShow: nullableBoolean(raw.alwaysShow),
   }
 }
 
@@ -802,7 +798,6 @@ function valuesToRow(menuId: number, values: MenuValues): MenuRow {
     componentName: values.componentName ?? '',
     visible: values.visible === 'true',
     keepAlive: values.keepAlive === 'true',
-    alwaysShow: values.alwaysShow === 'true',
   }
 }
 

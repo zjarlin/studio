@@ -334,13 +334,12 @@ function menuConditionsOf(query: URLSearchParams): MenuConditions {
 }
 
 /**
- * `queryFields` 的十二个参数名，与契约 `MODEL:systemMenu` 逐字一致。
+ * `queryFields` 的十一个参数名，与契约 `MODEL:systemMenu` 逐字一致。
  *
  * `pageNo` / `pageSize` **不在**这里：Kotlin 的 `PAGE_QUERY_PARAMETERS` 把它们从
  * 条件里排除（`page` 专属）。
  */
 const MENU_QUERY_PARAMETERS: readonly string[] = [
-  'alwaysShow',
   'component',
   'componentName',
   'icon',
@@ -965,7 +964,7 @@ const DECLARATION_TEXT_FIELDS = [
   'metaId', 'packageName', 'name', 'component', 'componentName', 'path', 'icon', 'permission',
 ] as const
 const DECLARATION_NUMBER_FIELDS = ['sort', 'type'] as const
-const DECLARATION_BOOLEAN_FIELDS = ['visible', 'keepAlive', 'alwaysShow'] as const
+const DECLARATION_BOOLEAN_FIELDS = ['visible', 'keepAlive'] as const
 
 /**
  * 解析前端构建产物 `virtual:page-catalog` 的载荷。

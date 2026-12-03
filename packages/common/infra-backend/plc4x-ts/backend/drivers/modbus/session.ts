@@ -1,4 +1,6 @@
 import { PlcError } from "../../../shared/errors.ts"
+import { MODBUS_ADDRESS_LIMITS } from "../../../shared/modbus.ts"
+import { PLC_WORD_MAX_BIT } from "../../../shared/types.ts"
 import type {
   PlcReadRequest,
   PlcSession,
@@ -122,7 +124,8 @@ export class ModbusSession implements PlcSession {
     request: PlcReadRequest,
   ): Promise<Uint8Array> {
     if (bits <= 0) return new Uint8Array(0)
-    const quantity = Math.min(bits, 2000)
+    // 单帧位上限来自 `shared/modbus.ts`（与点位编辑器的容量校验同一份）。
+    const quantity = Math.min(bits, MODBUS_ADDRESS_LIMITS.maxBitsPerRequest)
     const pdu = new FrameBuilder().u8(functionCode).u16be(offset).u16be(quantity).toBytes()
     const response = await this.call(pdu, functionCode, request)
     const byteCount = response[1] ?? 0
@@ -264,8 +267,11 @@ export function packBits(values: Uint8Array): Uint8Array {
 
 /** 从两个大端字节里取第 `bit` 位（0 = 最低位，与 Modbus 手册一致）。 */
 export function readRegisterBit(register: Uint8Array, bit: number): boolean {
-  if (bit < 0 || bit > 15) {
-    throw new PlcError({ code: "INVALID_ADDRESS", message: `寄存器内位号必须在 0..15：${bit}` })
+  if (bit < 0 || bit > PLC_WORD_MAX_BIT) {
+    throw new PlcError({
+      code: "INVALID_ADDRESS",
+      message: `寄存器内位号必须在 0..${PLC_WORD_MAX_BIT}：${bit}`,
+    })
   }
   const value = ((register[0] ?? 0) << 8) | (register[1] ?? 0)
   return (value & (1 << bit)) !== 0
@@ -273,8 +279,11 @@ export function readRegisterBit(register: Uint8Array, bit: number): boolean {
 
 /** 改写两个大端字节里的第 `bit` 位。 */
 export function writeRegisterBit(register: Uint8Array, bit: number, desired: boolean): Uint8Array {
-  if (bit < 0 || bit > 15) {
-    throw new PlcError({ code: "INVALID_ADDRESS", message: `寄存器内位号必须在 0..15：${bit}` })
+  if (bit < 0 || bit > PLC_WORD_MAX_BIT) {
+    throw new PlcError({
+      code: "INVALID_ADDRESS",
+      message: `寄存器内位号必须在 0..${PLC_WORD_MAX_BIT}：${bit}`,
+    })
   }
   const current = ((register[0] ?? 0) << 8) | (register[1] ?? 0)
   const next = desired ? current | (1 << bit) : current & ~(1 << bit)

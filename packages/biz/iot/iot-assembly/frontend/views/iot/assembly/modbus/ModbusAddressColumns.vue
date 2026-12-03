@@ -2,8 +2,9 @@
     <el-table-column :label="t('iotAssembly.registerArea')" min-width="180">
         <template #default="{ row }"><el-select v-if="row.address" v-model="row.address.area"
                 :aria-label="label(row, 'registerArea')" @change="emit('changeArea', row)">
+                <!-- 标题直接用库的 `label`：区名与标题都是协议词汇，只有这一份（与 S7 / 三族的区下拉同一处置）。 -->
                 <el-option v-for="area in modbusAreas" :key="area.value" :value="area.value"
-                    :label="t(`iotAssembly.areas.${area.value}`)" />
+                    :label="area.label" />
             </el-select>
             <ProtocolAddressInput v-else-if="getBinding(row.property.key)"
                 v-model="getBinding(row.property.key)!.readAddress" :connection="connection(row)"
@@ -26,10 +27,11 @@
                 :disabled="row.address.bitPacked" :aria-label="label(row, 'wireType')" @change="emit('commit', row)">
                 <el-option v-for="type in typesFor(row)" :key="type" :value="type" :label="type" />
             </el-select>
-            <el-input-number v-if="row.address && ['STRING', 'WSTRING'].includes(row.address.dataType)"
+            <el-input-number v-if="row.address && isTextType(row.address.dataType)"
                 v-model="row.address.stringLength" :min="1" :max="250" :precision="0" :controls="false"
                 :aria-label="label(row, 'stringLength')" @change="emit('commit', row)" />
-            <el-input-number v-if="row.address?.bitPacked" v-model="row.address.bit" :min="0" :max="15" :precision="0"
+            <el-input-number v-if="row.address?.bitPacked" v-model="row.address.bit" :min="0" :max="PLC_WORD_MAX_BIT"
+                :precision="0"
                 :controls="false" :aria-label="label(row, 'bitIndex')" @change="emit('commit', row)" />
         </template>
     </el-table-column>
@@ -53,7 +55,20 @@
 import { useI18n } from 'vue-i18n'
 import type { ConnectionConfiguration, DriverDescriptor, PropertyConfiguration } from '../shared/types.ts'
 import ModbusOffsetInput from './ModbusOffsetInput.vue'
-import { modbusAreas, numericTypes, parseModbusOffset, type ModbusDialect } from './protocolAddress.ts'
+import {
+  isTextType,
+  modbusAreas,
+  numericTypes,
+  parseModbusOffset,
+  stringTypes,
+  type ModbusDialect
+} from './protocolAddress.ts'
+import {
+    PLC_WORD_MAX_BIT,
+    isModbusBitArea,
+    isModbusWritableArea,
+    plcDataTypeSpec
+} from '@zjarlin/plc4x-ts/shared'
 import ProtocolAddressInput from './ProtocolAddressInput.vue'
 import type { MappingDraft } from './useModbusMapping.ts'
 const props = defineProps<{
@@ -73,16 +88,22 @@ function changeCount(row: MappingDraft) {
     row.address.array = row.address.count > 1
     emit('commit', row)
 }
+/**
+ * 可选类型：位区只有 BOOL、严格校验驱动只有 16 位无符号、其余按库的类型表。
+ *
+ * `modbus-strict` 的 `['INT', 'UINT']` 是**平台专属驱动**的限制（它只读单点 16 位），
+ * 不是 Modbus 协议事实，所以留在业务侧；类型名本身仍取库里的那批。
+ */
 function typesFor(row: MappingDraft) {
-    if (['coil', 'discrete-input'].includes(row.address?.area || '')) return ['BOOL']
+    if (isModbusBitArea(row.address?.area || '')) return ['BOOL']
     if (connection(row)?.driverId === 'modbus-strict') return ['INT', 'UINT']
-    return [...numericTypes, 'STRING', 'WSTRING']
+    return [...numericTypes, ...stringTypes]
 }
 function canWrite(row: MappingDraft) {
     const link = connection(row)
     return (
         !row.property.schema.readOnly &&
-        ['coil', 'holding-register'].includes(row.address?.area || '') &&
+        isModbusWritableArea(row.address?.area || '') &&
         !!props.drivers
             .find((driver) => driver.driverId === link?.driverId)
             ?.operations.includes('WRITE')

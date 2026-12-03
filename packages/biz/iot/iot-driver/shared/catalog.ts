@@ -69,6 +69,15 @@ export interface DriverOption {
   secret: boolean
   /** 该参数只在某种传输下出现（串口四项）；缺省表示与传输无关。 */
   transport?: string
+  /**
+   * 这一项描述的是**物理链路怎么接**（波特率 / 数据位 / 停止位 / 校验位），
+   * 而不是链路上的行为（建链超时 / 往返超时 / 断链重连）。
+   *
+   * 界面据此把串口设备名与这四项放在同一格：它们回答的是同一个问题「这条线怎么接」。
+   * 超时与重连留在「传输参数」块，与 TCP/UDP 连接的位置一致 —— 同一个参数在
+   * 两种连接里出现在两个不同分组，现场每找一次就浪费一次时间。
+   */
+  link?: boolean
   /** 来自库声明的中文标题；页面优先用它，缺省回落到 i18n 或键名。 */
   title?: string
   /** 数值区间的下界 / 上界（含）。 */
@@ -76,7 +85,38 @@ export interface DriverOption {
   max?: number
   /** 枚举取值域（`parity` 的 `none/even/odd`）。 */
   enums?: string[]
+  /**
+   * 这个参数属于哪一块配置 —— **由它在库里的声明出处决定**，不由页面手写。
+   *
+   * - `protocol`：驱动自己的 `connectionParameters`（机架/槽位、网络号/PC 号、单元号…）。
+   *   这些是「这条协议怎么连」的上下文，协议面板要把它们摆在自己的分组里；
+   * - `transport`：传输层参数（串口四项、建链/往返超时、断链重连）；
+   * - `common`：与协议无关的通用项（`zero-based` / `byte-order`）。
+   *
+   * 早先页面靠「排掉哪些名字」来决定谁显示在通用表里（`runtimeOptions` /
+   * `serialDefaults` 两张排除清单），于是任何一块专属面板上线都要去改那张清单，
+   * 漏改的症状是同一个参数在两张表单里各有一个控件、改一处另一处不生效。
+   *
+   * 缺省按 `protocol` 读：手写目录项（MQTT / OPC UA）本来就只有协议上下文，
+   * 没有传输层/通用项可言，页面因此不必为「老目录项没有这个字段」写第二份判据。
+   */
+  scope?: DriverOptionScope
+  /**
+   * 数值进制：`16` 表示这个参数在 URI 与界面上都按十六进制理解（三菱的 `pc-no` /
+   * `module-io` / `monitor-timer`）。
+   *
+   * 必须从库里搬过来：库的 `coerceParameter()` 对 `kind: "hex"` 按十六进制解析，
+   * 而页面若按十进制显示 `255`，用户看到的值与库里存的值就不是同一个数
+   * （`parseInt("255", 16) = 597`）—— 界面上写着 255、实际发出 597，且没有任何报错。
+   *
+   * 页面据此决定两件事：**控件**（带 `base: 16` 的必须是数字框，哪怕 `type` 写成
+   * `STRING`）与**回写文本**（一律 `0x…`，否则那条串自己读不回来）。
+   */
+  base?: 10 | 16
 }
+
+/** 连接参数所属的配置块（见 {@link DriverOption.scope}）。 */
+export type DriverOptionScope = 'protocol' | 'transport' | 'common'
 
 /**
  * single = 一卡一属性；batch = 编号区间批量；

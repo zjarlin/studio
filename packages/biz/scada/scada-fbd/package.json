@@ -10,11 +10,19 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@baklavajs/core": "2.8.1",
     "@baklavajs/engine": "2.8.1",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
+    "element-plus": "^2.9.0",
     "vue": "^3.5.0",
     "vue-i18n": "^9.10.2"
   }

@@ -29,9 +29,17 @@
                 <ProtocolAddressFields v-model="fields" :connection="connection" :writable="!!writable" />
             </el-form>
             <el-input v-else v-model="raw" type="textarea" :rows="3" :placeholder="placeholder" />
+            <!-- 预览是**该协议规范的地址串**（`%DB1.DBW0:INT` / `D100:INT` / `holding-register:1:INT`），
+                 不是我们的中间表示：现场就是这个写法，能直接对着编程软件核对。
+                 「给驱动的那串」只在排障时才需要，收在下面一行，默认折叠。 -->
             <el-alert v-if="preview.error" :title="preview.error" type="error" :closable="false" class="preview" />
-            <el-form v-else label-width="120px" class="preview"><el-form-item label="协议地址"><el-input
-                        :model-value="preview.address" readonly /></el-form-item></el-form>
+            <el-form v-else label-width="120px" class="preview">
+                <el-form-item :label="t('iotAssembly.connectionAddress')"><el-input
+                        :model-value="preview.address" readonly /></el-form-item>
+                <el-form-item v-if="preview.driverAddress !== preview.address"
+                    :label="t('iotAssembly.driverAddress')"><el-input
+                        :model-value="preview.driverAddress" readonly /></el-form-item>
+            </el-form>
         </div>
         <template #footer><el-button @click="visible = false">取消</el-button><el-button type="primary"
                 :disabled="!!preview.error" @click="apply">确定</el-button></template>
@@ -39,12 +47,15 @@
 </template>
 <script setup lang="ts">
 import { Setting } from '@element-plus/icons-vue'
+import { convertPlc4xAddress, normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { ConnectionConfiguration } from '../shared/types.ts'
 import type { ProtocolAddress } from './protocolAddress.ts'
 import { defaultAddress, parseProtocolAddress, renderProtocolAddress } from './protocolAddress.ts'
 import ProtocolAddressFields from './ProtocolAddressFields.vue'
 
+const { t } = useI18n()
 const props = defineProps<{ connection?: ConnectionConfiguration; disabled?: boolean; placeholder?: string; propertyTitle: string; label: string; writable?: boolean; schema?: Record<string, any> }>()
 const model = defineModel<string | undefined>()
 const visible = ref(false)
@@ -52,19 +63,36 @@ const mode = ref<'structured' | 'raw'>('structured')
 const fields = ref<ProtocolAddress>()
 const raw = ref('')
 const supported = computed(() => !!defaultAddress(props.connection?.protocolCode || ''))
+/**
+ * 预览：地址串 + （必要时）驱动真正收到的那串。
+ *
+ * 第二串只在两者不同时出现（PLC4X 语法 → 驱动写法：`holding-register:1` → `holding:0`、
+ * `%DB1.DBW0` → `DB1.0`）。平时不需要看它 —— 它是排障时「平台地址换算错了吗」的判据，
+ * 而不是配置项。换算失败只警告，不拦保存：某些复杂语法本来就只有驱动认得，
+ * 强拦会把可用的点位挡在门外。
+ */
 const preview = computed(() => {
     if (mode.value === 'raw') {
-        return { address: raw.value.trim(), error: '' }
+        return { address: raw.value.trim(), driverAddress: '', error: '' }
     }
     try {
         if (!fields.value || !props.connection) {
-            throw new Error('请选择连接并配置地址')
+            throw new Error(t('iotAssembly.addressNeedsConnection'))
         }
-        return { address: renderProtocolAddress(fields.value, props.connection.driverId, props.writable), error: '' }
+        const address = renderProtocolAddress(fields.value, props.connection.driverId, props.writable)
+        return { address, driverAddress: driverAddressOf(address), error: '' }
     } catch (error) {
-        return { address: '', error: error instanceof Error ? error.message : String(error) }
+        return { address: '', driverAddress: '', error: error instanceof Error ? error.message : String(error) }
     }
 })
+/** 平台地址 → 驱动地址；协议没有换算实现或语法不认识时返回空串（不显示这一行）。 */
+function driverAddressOf(address: string) {
+    try {
+        return convertPlc4xAddress(address, normalizeProtocolName(props.connection?.protocolCode ?? '')).address
+    } catch {
+        return ''
+    }
+}
 function parse(text: string) {
     const connection = props.connection!
     return parseProtocolAddress(connection.protocolCode, connection.driverId, text)

@@ -37,3 +37,15 @@ export type GeometryKey = 'x' | 'y' | 'width' | 'height' | 'scale' | 'rotation' 
 
 /** 装饰段：直接取内核默认表定义的那三块，避免页面再手写一份字符串联合。 */
 export type DecorationSection = 'background' | 'border' | 'shadow'
+
+/**
+ * 资产引用下拉的一项：只带选择器需要的标识与显示名。
+ *
+ * 事件动作里的 `screenKey` / `flowKey` / `scriptCode` 都要求「当前租户下真实存在的
+ * 资产标识」，作者看不到标识就只能猜。宿主按种类把资产清单交给编辑器，形状收敛成
+ * 这一份，避免每个组件各写一遍 `{ code, name }[]`。
+ */
+export interface ScadaAssetChoice {
+  code: string
+  name: string
+}

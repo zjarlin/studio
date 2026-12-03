@@ -12,6 +12,15 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "node --test 'tests/**/*.test.mjs'"
   },

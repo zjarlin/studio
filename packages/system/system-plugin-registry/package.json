@@ -11,6 +11,16 @@
     "./backend/persistence": "./backend/service/runtime-plugin-persistence.ts",
     "./controllers": "./backend/controllers.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "di.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

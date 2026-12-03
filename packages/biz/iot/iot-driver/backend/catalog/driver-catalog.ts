@@ -33,10 +33,10 @@
  * descriptors。没有第二份拼装逻辑，所以不会出现「静态目录认得 rack、运行期目录不认」。
  */
 import { BUILTIN_DRIVERS, describeDriverRegistry } from '@zjarlin/plc4x-ts'
-import { CONNECTION_PARAMETERS, transportParametersOf } from '@zjarlin/plc4x-ts/shared'
+import { CONNECTION_PARAMETERS, modbusSerialDataBitsOf, transportParametersOf } from '@zjarlin/plc4x-ts/shared'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
 import type { PlcParameterSpec } from '@zjarlin/plc4x-ts/shared'
-import type { DriverDescriptor } from '../../shared/index.ts'
+import type { DriverDescriptor, DriverOptionScope } from '../../shared/index.ts'
 import { PLC4X_PROTOCOLS } from '../mapping/driver-mapping.ts'
 
 type Descriptor = DriverDescriptor
@@ -52,6 +52,10 @@ function descriptor(
   addressExample?: string,
   extra: Partial<Descriptor> = {},
 ): Descriptor {
+  // 手写的 `options`（MQTT / OPC UA 那两条）**也是协议上下文**：它们描述的是
+  // 「这条协议怎么连」，不是传输层或通用项。默认补成 `protocol`，
+  // 免得每条手写项都要重复写一遍同一个标签、还容易漏。
+  const { options: handWritten, ...rest } = extra
   return {
     code, name, driverId,
     operations: [...operations],
@@ -62,8 +66,8 @@ function descriptor(
     // 直接写 `connectionExample` 会把 `string | undefined` 塞进 `string` 位。
     ...(connectionExample === undefined ? {} : { connectionExample }),
     ...(addressExample === undefined ? {} : { addressExample }),
-    options: [],
-    ...extra,
+    options: (handWritten ?? []).map((option) => ({ scope: "protocol" as const, ...option })),
+    ...rest,
   }
 }
 
@@ -195,18 +199,42 @@ const PLC4X_ALIASES: Readonly<Record<string, string>> = { s7: 'siemens-s7' }
  * 串口参数只对 `serial` 显示 —— 页面据此隐藏无关项，不需要再判协议名。
  */
 function optionsOf(driver: PlcDriverDescriptor): DriverDescriptor['options'] {
-  const protocol = (driver.connectionParameters ?? []).map(toOption)
+  const protocol = (driver.connectionParameters ?? []).map((spec) => toOption(spec, "protocol"))
   const transportSpecs = transportParametersOf(driver.transportKind)
-  const shared = CONNECTION_PARAMETERS.map(toOption)
+  // 协议声明「这一项对我恒定、改不动」的通用参数不进表单：S7 的地址恒零基、线上恒大端，
+  // 露出下拉只会让人以为能改，改完不生效还没有任何报错。
+  // 排除清单来自驱动（`driver.connectionParameterExclusions`），页面不持有第二张按协议名的表。
+  const excluded = new Set(driver.connectionParameterExclusions)
+  const shared = CONNECTION_PARAMETERS.filter((spec) => !excluded.has(spec.name)).map((spec) =>
+    // `byte-order` 在库声明里没有 `default`：真正的缺省值随驱动而变
+    // （Modbus 是 CDAB、S7 是 ABCD、GE 是 DCBA）。表单留空时生效的就是驱动默认值，
+    // 所以把**这条驱动的**默认值当成占位提示下发 —— 否则空下拉 +「请选择」会让人
+    // 以为必须选一次，而实际留空已经在用 CDAB 解析。
+    spec.name === "byte-order" && spec.default === undefined
+      ? toOption({ ...spec, default: driver.defaultDataFormat }, "common")
+      : toOption(spec, "common"),
+  )
+  // Modbus 串行帧对数据位有额外限制（RTU 定长 8 位、ASCII 允许 7 位）。这条是**帧格式**
+  // 知识，由库的 `modbusSerialDataBitsOf()` 回答；在这里收窄枚举，页面就完全不需要
+  // 认识「Modbus 只能用哪几档」—— 页面只渲染契约给出的 `enums`。
+  const serialDataBits = modbusSerialDataBitsOf(driver.protocol)
   const serialOnly = driver.transportKind === "serial"
-    ? transportSpecs.map((spec) => ({ ...toOption(spec), transport: "serial" }))
+    ? transportSpecs.map((spec) => ({
+        ...toOption(
+          serialDataBits !== undefined && spec.name === "data-bits" && spec.values !== undefined
+            ? { ...spec, values: spec.values.filter((value) => serialDataBits.includes(value)) }
+            : spec,
+          "transport",
+        ),
+        transport: "serial",
+      }))
     : []
   return [
     ...protocol,
     ...shared,
     ...(driver.transportKind === "serial"
       ? serialOnly
-      : transportSpecs.map(toOption)),
+      : transportSpecs.map((spec) => toOption(spec, "transport"))),
   ]
 }
 
@@ -221,18 +249,37 @@ function optionsOf(driver: PlcDriverDescriptor): DriverDescriptor['options'] {
  * `title` 也搬：它是库给的中文名（`请求 PDU 长度`），页面优先用它，缺省才回落到
  * i18n 词条或键名。三处各写一份标题迟早会漂，而「哪个才是真的」没有判据。
  */
-function toOption(spec: PlcParameterSpec): DriverDescriptor['options'][number] {
+function toOption(
+  spec: PlcParameterSpec,
+  scope: DriverOptionScope,
+): DriverDescriptor['options'][number] {
   return {
     name: spec.name,
     title: spec.title,
     type: optionTypeOf(spec),
     required: spec.required === true,
-    ...(spec.default === undefined ? {} : { defaultValue: String(spec.default) }),
+    // 十六进制默认值同样要带 `0x`：`spec.default` 是**数值**（`0xff` 存成 255），
+    // 写成 `String(255)` 后页面按 hex 读回 597 —— 占位提示与生效值又差一个进制。
+    ...(spec.default === undefined
+      ? {}
+      : {
+          defaultValue:
+            spec.kind === "hex" && typeof spec.default === "number"
+              ? `0x${spec.default.toString(16)}`
+              : String(spec.default),
+        }),
     ...(spec.description === undefined ? {} : { description: spec.description }),
     secret: spec.secret === true,
     ...(spec.min === undefined ? {} : { min: spec.min }),
     ...(spec.max === undefined ? {} : { max: spec.max }),
     ...(spec.values === undefined ? {} : { enums: [...spec.values] }),
+    scope,
+    // 十六进制必须原样搬过来：库按 `parseInt(text, 16)` 解析，页面若按十进制显示，
+    // 界面上写着 255、实际发出 597 —— 差一个进制，且没有任何报错。
+    ...(spec.kind === "hex" ? { base: 16 as const } : {}),
+    // 接线参数（波特率 / 数据位 / 停止位 / 校验位）与链路上的行为（超时 / 重连）分开：
+    // 界面把前者和设备名放在同一格，后者留在「传输参数」。
+    ...(spec.link === true ? { link: true } : {}),
   }
 }
 

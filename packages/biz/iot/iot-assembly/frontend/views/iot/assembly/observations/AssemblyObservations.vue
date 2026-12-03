@@ -30,10 +30,7 @@
                 t('iotAssembly.connectionCount', { running: runningCount, total: connections.length })
                 }}</span>
             <span>{{
-                t('iotAssembly.pointCount', {
-                    received: latest.length,
-                    total: context.configuration.value?.properties.length ?? 0
-                })
+                t('iotAssembly.pointCount', { received: latest.length, total: readablePointCount })
                 }}</span>
             <el-tag :type="badCount ? 'warning' : 'info'" size="small">{{
                 t('iotAssembly.badCount', { count: badCount })
@@ -198,6 +195,17 @@ const runningCount = computed(
         connections.value.filter((row) => row.state === 'RUNNING' || row.state === 'DEGRADED').length
 )
 const badCount = computed(() => latest.value.filter((row) => row.sample.quality !== 'OK').length)
+/**
+ * 点位总数的分母只能是**可读点**，不能是物模型属性总数。
+ *
+ * 只写点（心跳、绿灯、限速这类 `writeOnly` 属性）没有读取地址，永远收不到样本；
+ * 拿 `properties.length` 当分母，会稳定显示「49 / 52」，看上去像丢了三个点，
+ * 而实际是这三个点本来就不该出现在「已收到」这一栏里。判据用绑定上有没有
+ * `readAddress`（只写点没有），不再看物模型 schema —— 页面上渲染的是绑定事实。
+ */
+const readablePointCount = computed(
+    () => (props.context.configuration.value?.properties ?? []).filter((b) => b.readAddress?.trim()).length
+)
 const stateLabel = (state: string) =>
     te(`iotAssembly.states.${state}`) ? t(`iotAssembly.states.${state}`) : state
 const operationState = (state: string) =>

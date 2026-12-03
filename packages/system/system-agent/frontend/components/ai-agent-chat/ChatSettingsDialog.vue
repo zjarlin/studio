@@ -11,7 +11,7 @@
     <el-form label-width="96px" class="ai-agent-settings" @submit.prevent>
       <el-form-item label="Base URL">
         <el-input
-          v-model="draft.baseUrl"
+          v-model="baseUrl"
           placeholder="https://api.openai.com/v1"
           clearable
           autocomplete="off"
@@ -19,7 +19,7 @@
       </el-form-item>
       <el-form-item label="API Key">
         <el-input
-          v-model="draft.apiKey"
+          v-model="apiKey"
           type="password"
           show-password
           placeholder="sk-..."
@@ -27,7 +27,7 @@
         />
       </el-form-item>
       <el-form-item label="默认模型">
-        <el-input v-model="draft.model" placeholder="例如 gpt-5" clearable autocomplete="off" />
+        <el-input v-model="model" placeholder="例如 gpt-5" clearable autocomplete="off" />
       </el-form-item>
     </el-form>
 
@@ -52,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { responsesApi } from './responsesApi'
 import { normalizeResponsesBaseUrl } from './responses.mjs'
 import type { AgentSettings } from './types'
@@ -66,7 +66,15 @@ const emit = defineEmits<{
   save: [settings: AgentSettings]
 }>()
 
-const draft = reactive<AgentSettings>({ ...props.settings })
+// 三个 `ref` 而不是一个 `reactive` 对象：`reactive<AgentSettings>({...})` 在
+// vue-tsc 3.3 + TS 6 下会让模板里 `draft.xxx` 被当成 Ref 解包，报
+// TS2339 `Property 'value' does not exist`（单独一个 SFC 跑能复现，批量跑又消失，
+// 是 Volar 的推导不稳定）。字段各自成 ref 既绕开这个推导，也让 v-model 的目标就是
+// 一个 `Ref<string>`，不再依赖对象属性解包。
+const baseUrl = ref(props.settings.baseUrl)
+const apiKey = ref(props.settings.apiKey)
+const model = ref(props.settings.model)
+
 const testing = ref(false)
 const testResult = ref('')
 const testFailed = ref(false)
@@ -75,23 +83,27 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return
-    Object.assign(draft, props.settings)
+    baseUrl.value = props.settings.baseUrl
+    apiKey.value = props.settings.apiKey
+    model.value = props.settings.model
     testResult.value = ''
     testFailed.value = false
   },
 )
 
 const canSave = computed(
-  () => Boolean(draft.baseUrl.trim() && draft.apiKey.trim() && draft.model.trim()),
+  () => Boolean(baseUrl.value.trim() && apiKey.value.trim() && model.value.trim()),
 )
-const canTest = computed(() => Boolean(draft.baseUrl.trim() && draft.apiKey.trim() && !testing.value))
+const canTest = computed(() =>
+  Boolean(baseUrl.value.trim() && apiKey.value.trim() && !testing.value),
+)
 
 const testConnection = async (): Promise<void> => {
   testing.value = true
   testResult.value = ''
   testFailed.value = false
   try {
-    const count = await responsesApi.testConnection(draft.baseUrl, draft.apiKey.trim())
+    const count = await responsesApi.testConnection(baseUrl.value, apiKey.value.trim())
     testResult.value = `连接成功，可用模型 ${count} 个`
   } catch (error) {
     testFailed.value = true
@@ -104,9 +116,9 @@ const testConnection = async (): Promise<void> => {
 const save = (): void => {
   if (!canSave.value) return
   emit('save', {
-    baseUrl: normalizeResponsesBaseUrl(draft.baseUrl),
-    apiKey: draft.apiKey.trim(),
-    model: draft.model.trim(),
+    baseUrl: normalizeResponsesBaseUrl(baseUrl.value),
+    apiKey: apiKey.value.trim(),
+    model: model.value.trim(),
   })
   emit('update:modelValue', false)
 }

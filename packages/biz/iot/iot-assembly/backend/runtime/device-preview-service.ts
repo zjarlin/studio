@@ -17,7 +17,7 @@ import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
-import { sampleOf, scaled } from './sample-conversion.ts'
+import { sampleOf } from './sample-conversion.ts'
 
 export class DevicePreviewService implements DevicePreview {
   constructor(
@@ -70,13 +70,7 @@ export class DevicePreviewService implements DevicePreview {
       return points.map((point, index) => {
         const reading = readings[index]
         if (reading === undefined) return failure(point, '订阅型设备未返回该点位报文')
-        const sample = readingToSample(point.id ?? point.key, point.key, reading)
-        return {
-          ...sample,
-          value: sample.quality === 'OK' && typeof sample.value === 'number'
-            ? scaled(sample.value, point)
-            : sample.value,
-        }
+        return readingToSample(point, reading)
       })
     }
     const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)

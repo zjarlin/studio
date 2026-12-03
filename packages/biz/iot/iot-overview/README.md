@@ -19,7 +19,7 @@
 | 物联网概览 | `frontend/views/iot/home/index.vue` | `/iot/home` | `IoTHome` |
 
 - 路径**不在页面里写**：`v-meta` 只有 `parentName: '物联网'` + `name: '物联网概览'`，
-  「物联网」目录的 URL 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住（一个目录只钉一处），
+  目录 URL 取文件夹名（`frontend/views/iot/home/` → 目录 `/iot`、页面 `/iot/home`），不需要 `parent`，
   页面段由文件位置推导 —— `iot/home/index` 去掉结尾 `index` 得 `home`，拼成 `/iot/home`。
 - 页面也没有 `v-meta:id`：身份按「包名 + 组件路径」推导（`@zjarlin/iot-overview-ui:iot-home`）。
   不要顺手补 `v-meta:id`。真要钉 URL 或改可见性，`path` / `hidden` / `disabled` / `button` 这些字段
@@ -57,8 +57,9 @@ frontend/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` �
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，不要照着那条命令找脚本。
 - 第 9 条现在判两件事，本包都满足（最近一次实测 `EXIT=0`）：
   A「页面锚点的键必须在 `meta-fields.ts` 注册过」—— `iot/home/index.vue` 的 `v-meta` 只有
-  `parentName` + `name`；B「共享目录必须有人钉 URL」—— 由 `iot-device` 的 `iot/assets/index.vue` 里
-  `parent: '/iot'` 钉住。**不要在这页补 `parent`**：一个目录只钉一处，两处写不同值会直接冲突报错。
+  `parentName` + `name`；B「共享目录的页面都在同一个顶层文件夹时无需钉 URL」—— `物联网` 的页面全在
+  `iot/` 下，文件夹名已经唯一决定 `/iot`。**不要在这页补 `parent`**：推得出 URL 时它是多余的，
+  写两处不同值还会直接冲突报错。
 
 ## 接口
 

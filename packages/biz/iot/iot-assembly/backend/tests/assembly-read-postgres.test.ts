@@ -139,6 +139,7 @@ const SCHEMA: readonly string[] = [
     enabled BOOLEAN NOT NULL DEFAULT FALSE,
     protocol_configuration TEXT,
     connection_id BIGINT,
+    private_model TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `CREATE TABLE iot_connection (

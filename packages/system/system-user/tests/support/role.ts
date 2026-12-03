@@ -60,8 +60,7 @@ CREATE TABLE system_menu (
   component TEXT,
   component_name TEXT,
   visible INTEGER,
-  keep_alive INTEGER,
-  always_show INTEGER
+  keep_alive INTEGER
 );
 CREATE TABLE system_dict_data (
   id INTEGER PRIMARY KEY, dict_type TEXT NOT NULL, label TEXT NOT NULL,
@@ -207,16 +206,14 @@ export interface RoleMenuSeedRow {
   readonly type: number
   readonly visible: boolean
   readonly keepAlive: boolean
-  readonly alwaysShow: boolean
 }
 
 export async function insertRoleMenu(db: Db, row: RoleMenuSeedRow): Promise<void> {
   await query(db, 
     `INSERT INTO system_menu
       (id, create_time, update_time, creator, updater, name, permission, type, sort,
-       parent_id, path, icon, component, component_name, visible, keep_alive,
-       always_show)
-      VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+       parent_id, path, icon, component, component_name, visible, keep_alive)
+      VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.createTime,
@@ -231,7 +228,6 @@ export async function insertRoleMenu(db: Db, row: RoleMenuSeedRow): Promise<void
       row.componentName,
       Number(row.visible),
       Number(row.keepAlive),
-      Number(row.alwaysShow),
     ],
   )
 }
@@ -266,69 +262,69 @@ export const ROLE_1_MENUS: readonly RoleMenuSeedRow[] = [
     id: 9000000000021, name: '组态工作台', createTime: '2026-11-05 13:14:10',
     updateTime: '2026-11-12 08:53:02', component: 'scada/graphics/index', componentName: '',
     path: '/scada/project', permission: '', icon: 'ep:edit-pen', sort: 1, type: 2,
-    visible: false, keepAlive: false, alwaysShow: true,
+    visible: false, keepAlive: false,
   },
   {
     id: 9000000000020, name: '组态', createTime: '2026-11-05 13:14:10',
     updateTime: '2026-11-06 05:32:02', component: '', componentName: '',
     path: '/scada', permission: '', icon: 'ep:monitor', sort: 7, type: 1,
-    visible: true, keepAlive: true, alwaysShow: true,
+    visible: true, keepAlive: true,
   },
   {
     id: 116, name: '接口文档', createTime: '2021-01-05 17:03:48',
     updateTime: '2026-11-13 03:09:43', component: 'infra/metadata/api-docs/index',
     componentName: 'InfraMetadataApiDocs', path: 'api-docs',
     permission: 'GET:/studio/api/openapi/**', icon: 'ep:document', sort: 3, type: 2,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6201, name: '元数据查询', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 1, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6202, name: '元数据新增', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'POST:/infra/metadata/**', icon: '', sort: 2, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6203, name: '元数据修改', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'PUT:/infra/metadata/**', icon: '', sort: 3, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6204, name: '元数据删除', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'DELETE:/infra/metadata/**', icon: '', sort: 4, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6205, name: '元数据校验', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'POST:/infra/metadata/**', icon: '', sort: 5, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6206, name: '元数据预览', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 6, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6207, name: '元数据下载', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-12 16:08:46', component: null, componentName: null,
     path: '', permission: 'GET:/infra/metadata/**', icon: '', sort: 7, type: 3,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
   {
     id: 6200, name: '元数据管理', createTime: '2026-07-13 00:00:00',
     updateTime: '2026-11-13 03:09:43', component: 'infra/metadata/index',
     componentName: 'InfraMetadata', path: 'metadata', permission: 'GET:/infra/metadata/**',
     icon: 'ep:collection', sort: 2, type: 2,
-    visible: false, keepAlive: true, alwaysShow: true,
+    visible: false, keepAlive: true,
   },
 ]
 
@@ -352,7 +348,6 @@ export function roleMenuOf(
     type: 3,
     visible: true,
     keepAlive: true,
-    alwaysShow: true,
     ...overrides,
   }
 }

@@ -515,9 +515,22 @@
 }
 
 .app-content {
+  display: flex;
+  flex-direction: column;
   padding: var(--app-content-padding);
   min-width: 0;
   flex: 1;
+}
+
+/* 内容区是**定高**弹性容器：顶栏与页签条是壳的固定行，正文吃掉剩下的高度。
+   只写 `flex: 1` 时它是 `display: block`，百分比高度与 `flex: 1` 的子元素都无从生效 ——
+   拿不到父高的子元素只能退回自己的 min-height（实测首页驾驶舱只剩画布兜底的 350px，
+   下半屏是空白）。这里补上 `display: flex` + `flex-direction: column`，让「整页一张大屏」
+   这类页面用 `height: 100%` / `flex: 1` 就能吃满内容区。
+   子元素一律 `min-height: 0`：`min-height: auto` 的 flex 子项不会收缩到内容高度以下，
+   会把整页顶出视口（滚轮滚不动的长页面症状）。 */
+.app-content > * {
+  min-height: 0;
 }
 
 .app-content:focus {
@@ -670,7 +683,7 @@
   font-size: 12px;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.9px) {
   .app-sidebar,
   .app-sidebar--columns {
     width: var(--left-menu-max-width);

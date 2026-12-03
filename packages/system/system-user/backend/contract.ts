@@ -22,7 +22,6 @@ export interface MenuDeclaration {
   readonly type: number
   readonly visible: boolean
   readonly keepAlive: boolean
-  readonly alwaysShow: boolean
   readonly permission: string
 }
 
@@ -57,7 +56,6 @@ export interface MenuRow {
   readonly componentName: string | null
   readonly visible: boolean | null
   readonly keepAlive: boolean | null
-  readonly alwaysShow: boolean | null
 }
 
 /** `system_menu_metadata` 的一行。 */

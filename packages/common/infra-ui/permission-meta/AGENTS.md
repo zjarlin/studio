@@ -62,10 +62,12 @@ installPermissionMeta(app, { granted: () => session.permissions })
 - 菜单声明的「名字树」规则（`catalog/menu-extension.ts`）：
   - **名字是事实源，路径只是它的投影**。`parentName`（旧名 `group`）指向树上的任意节点，**可递归多层**；
     目录与页面都可以当父级，不是「只能两层目录」。
-  - **目录 URL 由同目录某一页的 `parent` 钉住**（`parent: '/Repair'`），没人钉才退回中文名拼音
-    （`/wei-xiu-guan-li`）；**页面按文件位置取路径**（`Repair/faultList/index.vue` → `faultList`）。
-    页面**不**用中文名：名字会改，URL 不该跟着改。两页写不同 `parent` 直接构建失败。
-  - **没有旁路配置表**：菜单树上的字段（`path` / `hidden` / `button` / `permission` / `alwaysShow`）
+  - **URL 一律取文件位置**：页面段取自己的文件夹/文件名（`Repair/faultList/index.vue` → `faultList`），
+    目录段取这一组页面共用的文件夹名（`mobile/` → `/mobile`、`iot/` → `/iot`）。所以页面锚点只需
+    `name` + `parentName` 两项；页面/目录**都不用中文名**：名字会改，URL 不该跟着改。
+  - `path` / `parent` 是**逃生口**：保住历史地址（`/Repair`、`/m`）、带参数（`/iot/plugin/detail/:id`）、
+    或一个中文目录跨了两棵文件夹树时才写；两页写不同 `parent` 直接构建失败。
+  - **没有旁路配置表**：菜单树上的字段（`path` / `hidden` / `button` / `permission`）
     写在页面锚点的 `v-meta` 上；**页面形状**（`layout`（旧写法 `mobileScreen`）/ `mobileFooter` /
     `keepAlive`）写在同文件的 `defineOptions({ … })` 里 —— 它们描述组件自己长什么样、会不会被缓存，
     任何拿到组件的代码都该直接读到。`v-meta` 里写这几项采集期仍读（存量不打断），但构建日志会劝迁，
@@ -75,10 +77,10 @@ installPermissionMeta(app, { granted: () => session.permissions })
   - **字段集合是可扩展的注册表，不是白名单**。新增语义时先在 `BUILTIN_META_FIELDS` 加一行（拿到
     类型校验与作用域告警）；第三方页面包用 `registerMetaField()` 加自己的字段，不改采集器。
     未登记字段**不报错**（值原样透传），但会被 `feature-package-check` 拦下 —— 拼错的键在那里红。
-  - **目录不归任何页面包**：目录属于应用的路由命名空间。URL 没人钉就随中文名变 —— `system_menu`
-    旧目录行按 URL 认领不到 → 停用，`role_menu_mapping` 的目录授权一并失效，下面所有页面从侧栏消失。
-    所以由 ≥2 个包供页面的目录必须有页面写 `parent`（门禁第九条 B）；写在一页上是刻意的：
-    只有一个落点，钉住那页被删时门禁会报，不会静默漂移。
+  - **目录不归任何页面包**：目录属于应用的路由命名空间。URL 由文件夹名决定，所以改中文菜单名不会
+    导致 `system_menu` 旧目录行认领不到、目录授权失效。唯一的缺口是「同一中文目录的页面分散在不同
+    顶层文件夹」——那时推不出唯一 URL，门禁第九条 B 才要求有人写 `parent`；页面都在同一文件夹时
+    一律放行（本仓 6 个目录全部如此）。
   - 显式值永远优先，不允许「顺手规范化」成拼音。
     升级本包对存量的验收口径是 **0 URL 漂移、0 metaId 漂移**（269 条菜单 / 9 目录实测）。
   - 页面身份：`v-meta:id` > 组件路径 > 名字拼音。**`v-meta:id` 默认不写**，只有后端已认领该 id 的

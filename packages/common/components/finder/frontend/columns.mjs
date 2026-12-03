@@ -4,6 +4,12 @@
 // 路径 = 从根到最深处选中的 id 序列（`['symbols', 'valve', 'ball-valve']`）。
 // id 只需在同级唯一：解析是逐层按 id 查找，不同分支可以复用同名 id。
 
+/**
+ * 每页条数：一栏一屏大约放得下 18–20 行（行高 30px、1000px 高的内容区）。
+ * 取 16 让常见视口下整栏刚好不需要纵向滚动，栏底还能放下分页条。
+ */
+export const FINDER_PAGE_SIZE = 16
+
 const isNode = (node) => Boolean(node) && typeof node.id === 'string'
 
 function normalizeItems(items) {
@@ -123,4 +129,52 @@ export function selectedNodes(items, path) {
     level = childrenOf(node)
   }
   return nodes
+}
+
+/**
+ * 一栏的分页切片。
+ *
+ * 为什么分栏也要分页：图元库 579 条、模型素材 99 条，一栏就是几万像素高。
+ * 分栏的纵向滚动条虽然在，但那一栏只有 220px 宽 —— 滚动条本身就把能读的行裁掉一截，
+ * 而且用户很难判断「我在这一层的第几屏」。分页把「这一层有多少、我在第几屏」直接写在
+ * 栏底，和右侧卡片矩阵的分页条是同一个心智模型。
+ *
+ * 分页边界落在**本栏渲染顺序**上（`buildColumns` 给出的顺序），不按分组各自分页：
+ * 每页条数会随分组大小浮动，页码也就不再是「第几屏」。
+ *
+ * @param items 本栏节点（已按宿主给的出现顺序排好）
+ * @param page 期望页码，从 1 开始；越界与非数字都收敛到合法页
+ * @param size 每页条数；非法值回落到 `FINDER_PAGE_SIZE`
+ */
+export function pageSlice(items, page, size = FINDER_PAGE_SIZE) {
+  const list = normalizeItems(items)
+  const perPage = Number.isInteger(size) && size > 0 ? size : FINDER_PAGE_SIZE
+  const total = list.length
+  const pageCount = Math.max(1, Math.ceil(total / perPage))
+  const wanted = Number.isFinite(page) ? Math.trunc(page) : 1
+  const current = Math.min(Math.max(1, wanted), pageCount)
+  const start = (current - 1) * perPage
+  return {
+    items: list.slice(start, start + perPage),
+    page: current,
+    pageCount,
+    total,
+    /** 本页第一条在整个列表里的序号（1 起）；空列表为 0。 */
+    start: total === 0 ? 0 : start + 1,
+    end: Math.min(start + perPage, total)
+  }
+}
+
+/**
+ * 某条目的页序号；不在列表里返回 0。
+ *
+ * 宿主用它做「选中项不在当前页时先翻过去」：`revealSelected` 之类的高亮逻辑
+ * 必须先把目标页翻出来，否则查询 DOM 只会静默什么都不做。
+ */
+export function pageOf(items, id, size = FINDER_PAGE_SIZE) {
+  const list = normalizeItems(items)
+  const index = list.findIndex((item) => item.id === id)
+  if (index < 0) return 0
+  const perPage = Number.isInteger(size) && size > 0 ? size : FINDER_PAGE_SIZE
+  return Math.floor(index / perPage) + 1
 }

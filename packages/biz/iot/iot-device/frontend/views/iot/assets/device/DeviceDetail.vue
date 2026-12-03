@@ -43,12 +43,14 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane v-if="modelsPanel" label="模型" name="models" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'models'">
+        <!-- 采集历史紧跟实时数据：两者是同一份数据的两个时间尺度（此刻 / 过去），
+             中间隔着配置页签会让人以为它们是两件不相干的事。 -->
+        <el-tab-pane v-if="historyPanel" label="采集历史" name="history" :disabled="detail?.id == null">
+          <template v-if="activeTab === 'history'">
           <DetailWorkspacePanel
             ref="activePanel"
-            v-if="activeTab === 'models'"
-            panel-key="iot.assembly.models"
+            v-if="activeTab === 'history'"
+            panel-key="iot.assembly.history"
             :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
             :record="detail"
             @refresh="refreshPanel"
@@ -105,18 +107,6 @@
           />
           </template>
         </el-tab-pane>
-        <el-tab-pane v-if="historyPanel" label="采集历史" name="history" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'history'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'history'"
-            panel-key="iot.assembly.history"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane>
       </el-tabs>
     </div>
   </el-dialog>
@@ -152,12 +142,14 @@ const activeTab = ref('basic')
 // `<script setup>` 只自动解包顶层 ref，对象里的 ref 在模板里是「真值对象」，
 // `v-if` 永远成立 —— 页签装上就再也去不掉（卸载后点开是空白面板）。
 const observationsPanel = useWorkspacePanel('iot.assembly.observations')
-const modelsPanel = useWorkspacePanel('iot.assembly.models')
+const historyPanel = useWorkspacePanel('iot.assembly.history')
+// 「模型」不再是独立页签：设备的能力来源（组件 / 本体模型 / 私有能力）是同一件事，
+// 统一在「组件」页里分块呈现（见 `ComponentAssembly.vue`）。注册表的
+// `iot.assembly.models` 仍然存在，兼容其它宿主把它单独挂出来的形态。
 const componentsPanel = useWorkspacePanel('iot.assembly.components')
 const accessPanel = useWorkspacePanel('iot.assembly.access')
 const actionsPanel = useWorkspacePanel('iot.assembly.actions')
 const eventsPanel = useWorkspacePanel('iot.assembly.events')
-const historyPanel = useWorkspacePanel('iot.assembly.history')
 
 const emit = defineEmits<{ success: [id?: EntityId] }>()
 const mode = ref<WorkspaceMode>('view')

@@ -11,6 +11,13 @@
     "./package.json": "./package.json",
     "./shared": "./shared/index.ts"
   },
+  "files": [
+    "package.json",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

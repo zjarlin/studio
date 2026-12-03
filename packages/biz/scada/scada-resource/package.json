@@ -11,6 +11,14 @@
     "./glb/*": "./glb/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "glb",
+    "manifest.json",
+    "svg",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "verify": "node .tools/verify.mjs",
     "parts": "node .tools/check-parts.mjs --prefix ",

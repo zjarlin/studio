@@ -1,11 +1,25 @@
 /* 普通路由内容块不是定高弹性容器，百分比高度会随内容塌缩。
-   这里扣除外壳和内容区留白，将其余可见区域全部交给工作台。 */
+   这里扣除外壳和内容区留白，将其余可见区域全部交给工作台。
+
+   **`flex` 必须是 `0 0 auto`，不能写 `flex: 1`。** 外壳的 `.app-main` 只有
+   `min-height: 100dvh`（长表单必须能把壳顶出视口、让整页滚动），它的高度是
+   「内容大就跟着长」的 auto —— 于是 `flex-basis: 0` 的工作台在内容（模型清单 99 条、
+   图元 118 条）比一屏高时会被 `flex-grow` 撑到内容的自然高度：实测 1760×1165 的
+   视口下工作台高 4608px、整页 4733px，右侧只剩一条空白，想翻页得先把整页滚到底。
+   `0 0 auto` 让 `height` 成为唯一来源，内容再长也只在工作台内部滚动。 */
 .project-workspace {
   position: relative;
   display: flex;
-  flex: 1;
+  flex: 0 0 auto;
   flex-direction: column;
   height: max(
+    360px,
+    calc(
+      100dvh - var(--top-tool-height) - var(--tags-view-height) - var(--app-content-padding) -
+        var(--app-content-padding)
+    )
+  );
+  max-height: max(
     360px,
     calc(
       100dvh - var(--top-tool-height) - var(--tags-view-height) - var(--app-content-padding) -
@@ -20,6 +34,7 @@
 }
 .project-workspace:fullscreen {
   height: 100dvh;
+  max-height: 100dvh;
   min-height: 0;
   border: 0;
 }
@@ -28,6 +43,7 @@
    选择器写到两级类名，避免被下方窄屏媒体查询里的单类名高度覆盖。 */
 .project-workspace.project-workspace--runtime {
   height: 100dvh;
+  max-height: 100dvh;
   min-height: 0;
   border: 0;
 }
@@ -37,6 +53,14 @@
 /* 运行画面按视口自适应，独立运行态下不再出现工作台级滚动条。 */
 .project-workspace--runtime .editor-content {
   overflow: hidden;
+}
+/* 运行态不渲染左侧导航（模板里 `WorkspaceExplorer` 是 v-if），但 `.workspace-body` 仍是
+   `auto minmax(0, 1fr)` 两列：唯一的子元素 `.editor-surface` 落进第一列 `auto` 轨道，
+   而它的内容（canvas-stage 里的 Leafer 画布）宽度不是由内容撑出来的，于是 `auto` 求值成
+   0 —— 整块画布宽度归零，运行态只剩空白页与浮条（窄屏 700px 以下因为媒体查询改单列，
+   反而“看起来正常”，最容易误判成图元问题）。运行态显式收回单列，让编辑器独占全宽。 */
+.project-workspace--runtime .workspace-body {
+  grid-template-columns: minmax(0, 1fr);
 }
 /* 页面设计器只保留一条工作台顶栏：工具切换与标题行在这里只是重复入口，
    全部收掉后画布才能像 IDE/CAD 一样吃满视口。 */
@@ -367,10 +391,14 @@ iframe {
     width: 180px;
   }
 }
-@media (max-width: 767px) {
+@media (max-width: 767.9px) {
   .project-workspace {
-    /* 窄屏仍吃满容器高度；最小高度只兜底状态页，不影响画布。 */
+    /* 窄屏仍吃满容器高度；最小高度只兜底状态页，不影响画布。
+       窄屏上顶栏会折行，`calc` 里的固定令牌不再准确，所以这里换回 `flex: 1`：
+       外壳本来就只有一屏高，让工作台吃掉剩余空间比按令牌硬算更稳。 */
+    flex: 1 1 auto;
     min-height: 360px;
+    max-height: none;
   }
   .workspace-toolbar {
     gap: 8px;

@@ -3,6 +3,8 @@ import type { DrawingDecoration } from '@scada-kernel/graphics/decoration.mjs'
 import { DECORATION_LIMITS } from '@scada-kernel/graphics/decoration.mjs'
 import { DECORATION_DEFAULTS, toggleDecorationSection } from '@scada-kernel/graphics/selection-edit.mjs'
 import { computed } from 'vue'
+import { ElButton, ElSwitch } from 'element-plus'
+import PanelInput from './PanelInput.vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages'
 
@@ -40,28 +42,25 @@ function patchSection(section: (typeof sections)[number], patch: Record<string, 
     commit({ ...(current.value ?? {}), [section]: { ...base, ...patch } })
 }
 
-function number(section: (typeof sections)[number], key: string, event: Event) {
-    const input = event.target as HTMLInputElement
+/** 数值字段：按内核声明的区间钳制，界面不回填被钳制后的值（控件是受控输入，
+ *  提交后文档变化会把规范值推回输入框，非数字在这里直接判非法）。 */
+function number(section: (typeof sections)[number], key: string, raw: string) {
     const [min, max] = DECORATION_LIMITS[key] ?? [-1e9, 1e9]
-    const value = Number(input.value)
+    const value = Number(raw)
     const next = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 0
-    // 输入框显示被钳制后的值，避免界面留着一个保存时会被拒绝的数字。
-    input.value = String(next)
     patchSection(section, { [key]: next })
 }
 
-function color(section: (typeof sections)[number], key: string, event: Event) {
-    const value = (event.target as HTMLInputElement).value.trim()
+function color(section: (typeof sections)[number], key: string, raw: string) {
+    const value = (raw ?? '').trim()
     if (!/^(none|#[0-9a-fA-F]{6})$/.test(value)) return
     patchSection(section, { [key]: value })
 }
 
-function opacity(event: Event) {
-    const input = event.target as HTMLInputElement
+function opacity(raw: string) {
     const [min, max] = DECORATION_LIMITS.opacity
-    const value = Number(input.value)
+    const value = Number(raw)
     const next = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 1
-    input.value = String(next)
     commit({ ...(current.value ?? {}), opacity: next })
 }
 
@@ -75,21 +74,24 @@ function toggleEnabled(on: boolean) {
     <section class="decoration-editor">
         <p class="decoration-hint">{{ t('shapes.decorationHint') }}</p>
         <label class="decoration-toggle is-strong">
-            <input type="checkbox" :checked="enabled" :disabled="!editing"
-                @change="toggleEnabled(($event.target as HTMLInputElement).checked)" />
+            <ElSwitch size="small" :model-value="enabled" :disabled="!editing"
+                :aria-label="t('shapes.decorationEnabled')"
+                @update:model-value="(value: string | number | boolean) => toggleEnabled(value === true)" />
             {{ t('shapes.decorationEnabled') }}
         </label>
         <label class="decoration-field">
             {{ t('shapes.opacity') }}
-            <input type="number" min="0.2" max="1" step="0.05" :value="current?.opacity ?? 1"
-                :disabled="!editing || !enabled" @change="opacity" />
+            <PanelInput type="number" min="0.2" max="1" step="0.05" :aria-label="t('shapes.opacity')"
+                :model-value="String(current?.opacity ?? 1)" :disabled="!editing || !enabled"
+                @change="opacity" />
         </label>
 
         <fieldset v-for="section in sections" :key="section" class="decoration-section">
             <legend>
                 <label class="decoration-toggle">
-                    <input type="checkbox" :checked="Boolean(current?.[section])" :disabled="!editing || !enabled"
-                        @change="toggle(section, ($event.target as HTMLInputElement).checked)" />
+                    <ElSwitch size="small" :model-value="Boolean(current?.[section])"
+                        :disabled="!editing || !enabled" :aria-label="t('shapes.' + section)"
+                        @update:model-value="(value: string | number | boolean) => toggle(section, value === true)" />
                     {{ t('shapes.' + section) }}
                 </label>
             </legend>
@@ -97,73 +99,86 @@ function toggleEnabled(on: boolean) {
                 <template v-if="section === 'background'">
                     <label class="decoration-field">
                         {{ t('shapes.backgroundColor') }}
-                        <input :value="current.background?.color ?? 'none'" :disabled="!editing"
-                            placeholder="#0b1a29 / none" @change="color('background', 'color', $event)" />
+                        <PanelInput :model-value="current.background?.color ?? 'none'" :disabled="!editing"
+                            placeholder="#0b1a29 / none" :aria-label="t('shapes.backgroundColor')"
+                            @change="(value: string) => color('background', 'color', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.backgroundRadius') }}
-                        <input type="number" min="0" max="64" :value="current.background?.radius ?? 8"
-                            :disabled="!editing" @change="number('background', 'radius', $event)" />
+                        <PanelInput type="number" min="0" max="64" :aria-label="t('shapes.backgroundRadius')"
+                            :model-value="String(current.background?.radius ?? 8)" :disabled="!editing"
+                            @change="(value: string) => number('background', 'radius', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.backgroundPadding') }}
-                        <input type="number" min="0" max="32" :value="current.background?.padding ?? 6"
-                            :disabled="!editing" @change="number('background', 'padding', $event)" />
+                        <PanelInput type="number" min="0" max="32" :aria-label="t('shapes.backgroundPadding')"
+                            :model-value="String(current.background?.padding ?? 6)" :disabled="!editing"
+                            @change="(value: string) => number('background', 'padding', value)" />
                     </label>
                 </template>
                 <template v-else-if="section === 'border'">
                     <label class="decoration-field">
                         {{ t('shapes.borderColor') }}
-                        <input :value="current.border?.color ?? '#38bdf8'" :disabled="!editing" placeholder="#38bdf8"
-                            @change="color('border', 'color', $event)" />
+                        <PanelInput :model-value="current.border?.color ?? '#38bdf8'" :disabled="!editing"
+                            placeholder="#38bdf8" :aria-label="t('shapes.borderColor')"
+                            @change="(value: string) => color('border', 'color', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.borderWidth') }}
-                        <input type="number" min="0" max="16" :value="current.border?.width ?? 2" :disabled="!editing"
-                            @change="number('border', 'width', $event)" />
+                        <PanelInput type="number" min="0" max="16" :aria-label="t('shapes.borderWidth')"
+                            :model-value="String(current.border?.width ?? 2)" :disabled="!editing"
+                            @change="(value: string) => number('border', 'width', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.backgroundRadius') }}
-                        <input type="number" min="0" max="64" :value="current.border?.radius ?? 8" :disabled="!editing"
-                            @change="number('border', 'radius', $event)" />
+                        <PanelInput type="number" min="0" max="64" :aria-label="t('shapes.backgroundRadius')"
+                            :model-value="String(current.border?.radius ?? 8)" :disabled="!editing"
+                            @change="(value: string) => number('border', 'radius', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.borderDash') }}
-                        <input type="number" min="0" max="32" :value="current.border?.dash ?? 0" :disabled="!editing"
-                            @change="number('border', 'dash', $event)" />
+                        <PanelInput type="number" min="0" max="32" :aria-label="t('shapes.borderDash')"
+                            :model-value="String(current.border?.dash ?? 0)" :disabled="!editing"
+                            @change="(value: string) => number('border', 'dash', value)" />
                     </label>
                 </template>
                 <template v-else>
                     <label class="decoration-field">
                         {{ t('shapes.shadowColor') }}
-                        <input :value="current.shadow?.color ?? '#000000'" :disabled="!editing" placeholder="#000000"
-                            @change="color('shadow', 'color', $event)" />
+                        <PanelInput :model-value="current.shadow?.color ?? '#000000'" :disabled="!editing"
+                            placeholder="#000000" :aria-label="t('shapes.shadowColor')"
+                            @change="(value: string) => color('shadow', 'color', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.shadowBlur') }}
-                        <input type="number" min="0" max="64" :value="current.shadow?.blur ?? 12" :disabled="!editing"
-                            @change="number('shadow', 'blur', $event)" />
+                        <PanelInput type="number" min="0" max="64" :aria-label="t('shapes.shadowBlur')"
+                            :model-value="String(current.shadow?.blur ?? 12)" :disabled="!editing"
+                            @change="(value: string) => number('shadow', 'blur', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.shadowOffsetX') }}
-                        <input type="number" min="-64" max="64" :value="current.shadow?.x ?? 0" :disabled="!editing"
-                            @change="number('shadow', 'x', $event)" />
+                        <PanelInput type="number" min="-64" max="64" :aria-label="t('shapes.shadowOffsetX')"
+                            :model-value="String(current.shadow?.x ?? 0)" :disabled="!editing"
+                            @change="(value: string) => number('shadow', 'x', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.shadowOffsetY') }}
-                        <input type="number" min="-64" max="64" :value="current.shadow?.y ?? 4" :disabled="!editing"
-                            @change="number('shadow', 'y', $event)" />
+                        <PanelInput type="number" min="-64" max="64" :aria-label="t('shapes.shadowOffsetY')"
+                            :model-value="String(current.shadow?.y ?? 4)" :disabled="!editing"
+                            @change="(value: string) => number('shadow', 'y', value)" />
                     </label>
                     <label class="decoration-field">
                         {{ t('shapes.shadowAlpha') }}
-                        <input type="number" min="0" max="1" step="0.05" :value="current.shadow?.alpha ?? 0.35"
-                            :disabled="!editing" @change="number('shadow', 'alpha', $event)" />
+                        <PanelInput type="number" min="0" max="1" step="0.05" :aria-label="t('shapes.shadowAlpha')"
+                            :model-value="String(current.shadow?.alpha ?? 0.35)" :disabled="!editing"
+                            @change="(value: string) => number('shadow', 'alpha', value)" />
                     </label>
                 </template>
                 <!-- 这里删的是装饰段，不是图元：不能复用「删除对象」的文案。 -->
-                <button type="button" class="decoration-remove" :disabled="!editing" @click="toggle(section, false)">
+                <ElButton class="decoration-remove" size="small" type="danger" plain :disabled="!editing"
+                    @click="toggle(section, false)">
                     {{ t('shapes.removeDecoration') }}
-                </button>
+                </ElButton>
             </template>
         </fieldset>
     </section>
@@ -214,5 +229,6 @@ function toggleEnabled(on: boolean) {
 
 .decoration-remove {
     justify-self: start;
+    margin-left: 0;
 }
 </style>

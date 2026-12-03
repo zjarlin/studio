@@ -7,5 +7,11 @@
   "exports": {
     "./assets.mjs": "./assets.mjs",
     "./script.mjs": "./script.mjs"
-  }
+  },
+  "files": [
+    "package.json",
+    "assets.mjs",
+    "script.mjs",
+    "!**/tsconfig.json"
+  ]
 }

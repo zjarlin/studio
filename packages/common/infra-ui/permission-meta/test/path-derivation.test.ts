@@ -104,19 +104,32 @@ describe('拼音路径', () => {
     expect(slugSegment('维修任务', { root: WORKSPACE_ROOT, what: '页面' })).toBe('wei-xiu-ren-wu')
   })
 
-  it('宿主没装 pinyin-pro 时点名缺什么，并给出两条出路', () => {
+  it('直调 pinyinSlug 时缺 pinyin-pro 会点名缺什么，并给出两条出路', () => {
     const root = host({}, { withPinyin: false })
     expect(() => pinyinSlug('维修管理', { root, what: '目录名（parentName）' })).toThrow(/pinyin-pro/)
     expect(() => pinyinSlug('维修管理', { root, what: '目录名（parentName）' })).toThrow(/显式写 path/)
   })
+
+  it('路径全来自 ASCII 文件夹时不需要 pinyin-pro：约定优先于拼音兜底', () => {
+    const root = host(
+      { 'mobile/home/index.vue': page(meta("parentName: '移动端'", '移动首页')) },
+      { withPinyin: false },
+    )
+    const catalog = collectMenuCatalog(root, [], ['src/views'])
+    expect(catalog.menus.filter((menu) => menu.type !== 3).map((menu) => menu.path).sort()).toEqual([
+      '/mobile',
+      'home',
+    ])
+  })
 })
 
-describe('目录：中文名即路径', () => {
-  it('只写 parentName：目录路径取拼音，页面取文件位置', () => {
+describe('目录：URL 就是文件位置', () => {
+  it('只写 parentName：目录与页面都取文件夹位置，不碰中文名', () => {
     const catalog = catalogOf({ 'Repair/faultList/index.vue': page(meta("parentName: '维修管理'")) })
     const directory = catalog.menus.find((menu) => menu.type === 1)
     const pageMenu = catalog.menus.find((menu) => menu.type === 2)
-    expect(directory).toMatchObject({ name: '维修管理', path: '/wei-xiu-guan-li' })
+    // 目录 = 页面的上级文件夹，`Repair/` → `/Repair`；改中文名不影响 URL。
+    expect(directory).toMatchObject({ name: '维修管理', path: '/Repair' })
     // 页面取文件位置，不取中文名 —— 改名字不该改 URL。
     expect(pageMenu).toMatchObject({ path: 'faultList', component: 'Repair/faultList/index' })
     expect(pageMenu?.parentMetaId).toBe(`directory:${directory?.path}`)
@@ -128,14 +141,14 @@ describe('目录：中文名即路径', () => {
     expect(legacy.menus).toEqual(modern.menus)
   })
 
-  it('parentName 递归三层：目录套目录，路径逐层拼拼音', () => {
+  it('parentName 递归三层：页面直接挂页面下，顶层目录由文件夹决定', () => {
     const catalog = catalogOf({
       'a/index.vue': page(meta("parentName: '运维中心', name: '设备'")),
       'b/index.vue': page(meta("parentName: '设备', name: '巡检'")),
       'c/index.vue': page(meta("parentName: '巡检', name: '路线'")),
     })
     const byName = new Map(catalog.menus.map((menu) => [menu.name, menu]))
-    // 一级：虚拟目录 /yun-wei-zhong-xin（目录按中文名取拼音）
+    // 三页都在根下：没有文件夹能表达目录，退回拼音；页面路径仍是文件名。
     expect(byName.get('运维中心')).toMatchObject({ type: 1, path: '/yun-wei-zhong-xin', parentMetaId: null })
     // 二级：页面「设备」挂在它下面，路径取文件位置 a；目录只有一段，剥掉一层后为空，退回文件名
     expect(byName.get('设备')).toMatchObject({ type: 2, path: 'a' })
@@ -154,6 +167,7 @@ describe('目录：中文名即路径', () => {
       'y/index.vue': page(meta("parentName: '巡检管理'")),
     })
     const byName = new Map(catalog.menus.map((menu) => [menu.name, menu]))
+    // `x/index.vue` 与 `y/index.vue` 都在根下：公共前缀为空，退回拼音（不猜一个错的文件夹）。
     expect(byName.get('运维中心')).toMatchObject({ type: 1, path: '/yun-wei-zhong-xin' })
     expect(byName.get('巡检管理')).toMatchObject({ type: 1, path: 'xun-jian-guan-li' })
     expect(byName.get('巡检管理')?.parentMetaId).toBe('directory:/yun-wei-zhong-xin')
@@ -170,13 +184,14 @@ describe('目录：中文名即路径', () => {
     ).toThrow(/目录声明冲突/)
   })
 
-  it('两个中文名拼音撞到同一路径时直接报错，不静默共用目录', () => {
+  it('两个中文名落到同一路径时直接报错，不静默共用目录', () => {
+    // 路径来自文件夹：两个不同中文名共用 `Repair/` 就会争同一个目录 URL。
     expect(() =>
       catalogOf({
-        'a/index.vue': page(meta("parentName: '维修管理'", '甲')),
-        'b/index.vue': page(meta("parentName: '维休管理'", '乙')),
+        'Repair/a/index.vue': page(meta("parentName: '维修管理'", '甲')),
+        'Repair/b/index.vue': page(meta("parentName: '维保管理'", '乙')),
       }),
-    ).toThrow(/目录声明冲突/)
+    ).toThrow(/目录声明冲突|页面路径重复/)
   })
 
   it('parentName 带「/」视为歧义，要求用 parent 写路径', () => {
@@ -244,12 +259,13 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
     expect(paths).toEqual(['plugin', 'plugin/detail'])
   })
 
-  it('目录按拼音建、页面按文件链剥掉目录段：中文文件夹名也对得上', () => {
+  it('中文文件夹名转拼音，页面按文件链剥掉目录段', () => {
     const catalog = catalogOf({
       '报修/受理/index.vue': page(meta("parentName: '报修管理'", '受理')),
       '报修/受理/待办/index.vue': page(meta("parentName: '报修管理'", '待办')),
     })
-    // 目录 /bao-xiu-guan-li 只有一段：只剥一层，`报修/受理/待办` 保留成 `受理/待办`。
+    // 公共前缀只有 `报修/` 一段 → 目录 /bao-xiu；`报修/受理/待办` 剥一层后保留 `shou-li/dai-ban`。
+    expect(catalog.menus.find((menu) => menu.type === 1)).toMatchObject({ path: '/bao-xiu' })
     const paths = catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()
     expect(paths).toEqual(['shou-li', 'shou-li/dai-ban'])
   })

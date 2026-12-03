@@ -104,6 +104,7 @@ import { computed, reactive, ref } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
+  type EntityId,
   type RuleCompileResult,
   type RuleDsl,
   type RuleFactCatalog,
@@ -130,7 +131,9 @@ const formType = ref<'create' | 'update'>('create')
 const activeStep = ref(0)
 const formRef = ref()
 const catalog = ref<RuleFactCatalog>()
-const currentId = ref<string>()
+// `EntityId`（number | string）—— 草稿 id 由后端给，可能是数字也可能是字符串；
+// 写成 `ref<string>()` 时 `draft.id` 一赋就报「EntityId 不能赋给 string」。
+const currentId = ref<EntityId>()
 const currentVersion = ref(0)
 const validation = ref<RuleCompileResult>()
 const simulation = ref<RuleSimulation>()

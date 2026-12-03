@@ -31,18 +31,6 @@
             />
           </div>
         </el-tab-pane>
-        <el-tab-pane v-if="modelsPanel" label="模型" name="models" :disabled="detail?.id == null">
-          <template v-if="activeTab === 'models'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'models'"
-            panel-key="iot.assembly.models"
-            :owner="{ modelCode: 'iotProduct', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
-          </template>
-        </el-tab-pane>
         <el-tab-pane v-if="componentsPanel" label="组件" name="components" :disabled="detail?.id == null">
           <template v-if="activeTab === 'components'">
           <DetailWorkspacePanel
@@ -86,7 +74,8 @@ const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
 const activeTab = ref('basic')
 // 产品详情的两个页签同样由注册表决定：装配包没装时不该出现两个点开是空白的标签页。
 // 顶层 ref 才会被 `<script setup>` 自动解包；收进对象里 `v-if` 永远为真（见设备详情同一处注释）。
-const modelsPanel = useWorkspacePanel('iot.assembly.models')
+// 「模型」不再是独立页签：能力来源（组件 / 本体模型 / 私有能力）都是同一件事，
+// 统一在「组件」页里分块呈现（见 `ComponentAssembly.vue`）。
 const componentsPanel = useWorkspacePanel('iot.assembly.components')
 
 const emit = defineEmits<{ success: [id?: EntityId] }>()

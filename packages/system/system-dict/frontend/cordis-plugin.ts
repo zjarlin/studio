@@ -121,7 +121,9 @@ export default {
     let hadSession = canLoad()
     ctx.effect(() => {
       const port = auth()
-      if (port === undefined) return
+      // 没有认证端口（独立预览/沙箱）就**不订阅**：effect 体必须返回 disposer，
+      // `return`/`return undefined` 会让 Cordis 的 `SyncEffect` 类型不成立。
+      if (port === undefined) return () => {}
       const stop = watch(
         () => port.sessionRevision.value,
         () => {

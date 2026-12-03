@@ -255,7 +255,7 @@ describe('字段映射', () => {
     const values = declarationValues(declaration({ sort: 7, visible: false }), 42)
     expect(Object.keys(values)).toEqual([
       'componentName', 'name', 'component', 'path', 'parentId', 'icon', 'sort',
-      'type', 'visible', 'keepAlive', 'alwaysShow', 'permission',
+      'type', 'visible', 'keepAlive', 'permission',
     ])
     expect(values['parentId']).toBe('42')
     expect(values['sort']).toBe('7')
@@ -263,11 +263,10 @@ describe('字段映射', () => {
   })
 
   test('菜单行的 NULL 布尔列按 true，NULL 编号按 0', () => {
-    // 早期种子没写 visible / keep_alive / always_show；Kotlin `?: true`。
-    const values = menuRowValues(rowOf({ visible: null, keepAlive: null, alwaysShow: null, parentId: null }))
+    // 早期种子没写 visible / keep_alive；Kotlin `?: true`。
+    const values = menuRowValues(rowOf({ visible: null, keepAlive: null, parentId: null }))
     expect(values['visible']).toBe('true')
     expect(values['keepAlive']).toBe('true')
-    expect(values['alwaysShow']).toBe('true')
     expect(values['parentId']).toBe('0')
   })
 })
@@ -326,7 +325,6 @@ function rowOf(overrides: Partial<MenuRow> = {}): MenuRow {
     componentName: null,
     visible: true,
     keepAlive: true,
-    alwaysShow: true,
     ...overrides,
   }
 }

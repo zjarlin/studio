@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import type { PropertyContribution } from '@zjarlin/canvas-kernel/plugin/types';
-import { computed } from 'vue';
+import type { PropertyContribution } from '@zjarlin/canvas-kernel/plugin/types'
+import { ElButton, ElOption, ElSelect, ElSwitch } from 'element-plus'
+import { computed } from 'vue'
+import PanelInput from './PanelInput.vue'
 
 // 列表配置编辑器：把 kind === 'list' 的属性渲染成可增删、可上下移的配置项，
 // 每项按 itemSchema 递归渲染（列表字段可继续嵌套列表），让控件做到「一切皆配置」。
@@ -83,27 +85,20 @@ function setField(index: number, key: string, value: unknown) {
     commit(items.value.map((item, current) => (current === index ? { ...item, [key]: value } : item)))
 }
 
-/** 表单控件值按字段类型归一化：数字字段输出数字，布尔输出布尔，其余按字符串。 */
-function setFieldFromInput(index: number, field: PropertyContribution, event: Event) {
-    const input = event.target as HTMLInputElement | HTMLSelectElement
-    if (field.kind === 'boolean') {
-        setField(index, field.key, (input as HTMLInputElement).checked)
-        return
-    }
+/** 文本输入：控件给的是字符串，数字字段转成数字，其余原样。 */
+function setTextField(index: number, field: PropertyContribution, value: string) {
     if (field.kind === 'number') {
-        const text = input.value.trim()
+        const text = value.trim()
         setField(index, field.key, text === '' ? 0 : Number(text))
         return
     }
-    if (field.kind === 'select') {
-        setField(
-            index,
-            field.key,
-            field.options?.find((option) => String(option.value) === input.value)?.value ?? input.value
-        )
-        return
-    }
-    setField(index, field.key, input.value)
+    setField(index, field.key, value)
+}
+
+/** 下拉值要按 schema 里声明的原始类型写回，不能一律变成字符串。 */
+function setSelectField(index: number, field: PropertyContribution, value: string | number | boolean | undefined) {
+    const option = field.options?.find((entry) => String(entry.value) === String(value))
+    setField(index, field.key, option?.value ?? value)
 }
 </script>
 
@@ -113,35 +108,46 @@ function setFieldFromInput(index: number, field: PropertyContribution, event: Ev
             <header class="property-list__head">
                 <strong>{{ itemTitle(item, index) }}</strong>
                 <span class="property-list__tools">
-                    <button type="button" title="上移" :disabled="disabled || index === 0" @click="moveItem(index, -1)">
+                    <ElButton size="small" :disabled="disabled || index === 0" :title="'上移'"
+                        :aria-label="'上移第 ' + (index + 1) + ' 项'" @click="moveItem(index, -1)">
                         ↑
-                    </button>
-                    <button type="button" title="下移" :disabled="disabled || index === items.length - 1"
-                        @click="moveItem(index, 1)">
+                    </ElButton>
+                    <ElButton size="small" :disabled="disabled || index === items.length - 1" :title="'下移'"
+                        :aria-label="'下移第 ' + (index + 1) + ' 项'" @click="moveItem(index, 1)">
                         ↓
-                    </button>
-                    <button type="button" title="删除" :disabled="disabled" @click="removeItem(index)">×</button>
+                    </ElButton>
+                    <ElButton size="small" type="danger" plain :disabled="disabled" :title="'删除'"
+                        :aria-label="'删除第 ' + (index + 1) + ' 项'" @click="removeItem(index)">
+                        ×
+                    </ElButton>
                 </span>
             </header>
             <label v-for="field in schema" :key="field.key" class="property-list__field">
                 <span>{{ field.label }}</span>
-                <select v-if="field.kind === 'select'" :value="readField(field, item)" :disabled="disabled"
-                    @change="setFieldFromInput(index, field, $event)">
-                    <option v-for="option in field.options" :key="String(option.value)" :value="option.value">
-                        {{ option.label }}
-                    </option>
-                </select>
-                <input v-else :type="field.kind === 'boolean' ? 'checkbox' : field.kind === 'number' ? 'number' : 'text'
-                    " :value="readField(field, item)" :checked="Boolean(readField(field, item))" :disabled="disabled"
-                    @change="setFieldFromInput(index, field, $event)" />
-                <PropertyListEditor v-if="field.kind === 'list'" :property="field" :value="readField(field, item)"
-                    :disabled="disabled" @change="setField(index, field.key, $event)" />
+                <ElSelect v-if="field.kind === 'select'" size="small" :model-value="readField(field, item) as string"
+                    :disabled="disabled" popper-class="scada-select-popper" :aria-label="field.label"
+                    @change="(value: string | number | boolean | undefined) => setSelectField(index, field, value)">
+                    <ElOption v-for="option in field.options" :key="String(option.value)" :value="option.value"
+                        :label="option.label" />
+                </ElSelect>
+                <template v-else-if="field.kind === 'boolean'">
+                    <ElSwitch size="small" :model-value="Boolean(readField(field, item))" :disabled="disabled"
+                        :aria-label="field.label"
+                        @update:model-value="(value: string | number | boolean) => setField(index, field.key, value === true)" />
+                </template>
+                <PanelInput v-else :type="field.kind === 'number' ? 'number' : 'text'"
+                    :model-value="String(readField(field, item) ?? '')" :disabled="disabled"
+                    :aria-label="field.label"
+                    @change="(value: string) => setTextField(index, field, value)" />
+                <PropertyListEditor v-if="field.kind === 'list'" :property="field"
+                    :value="readField(field, item)" :disabled="disabled"
+                    @change="setField(index, field.key, $event)" />
             </label>
         </div>
         <p v-if="!items.length" class="property-list__empty">未配置，沿用默认</p>
-        <button type="button" class="property-list__add" :disabled="disabled || items.length >= limit" @click="addItem">
+        <ElButton class="property-list__add" size="small" :disabled="disabled || items.length >= limit" @click="addItem">
             + 新增一项
-        </button>
+        </ElButton>
     </div>
 </template>
 
@@ -149,6 +155,7 @@ function setFieldFromInput(index: number, field: PropertyContribution, event: Ev
 .property-list {
     display: grid;
     gap: 6px;
+    min-width: 0;
 }
 
 .property-list__item {
@@ -156,6 +163,7 @@ function setFieldFromInput(index: number, field: PropertyContribution, event: Ev
     border-radius: 4px;
     display: grid;
     gap: 4px;
+    min-width: 0;
     padding: 6px;
 }
 
@@ -171,29 +179,24 @@ function setFieldFromInput(index: number, field: PropertyContribution, event: Ev
     gap: 2px;
 }
 
-.property-list__tools button {
-    background: transparent;
-    border: 1px solid var(--el-border-color, #334155);
-    border-radius: 3px;
-    color: inherit;
-    cursor: pointer;
-    line-height: 1;
-    padding: 1px 5px;
-}
-
-.property-list__tools button:disabled,
-.property-list__add:disabled {
-    cursor: default;
-    opacity: 0.5;
+/* el-button 默认 `margin-left: 12px`，三个工具钮并排会把行头顶宽；间距交给 gap。 */
+.property-list__tools > .el-button {
+    margin-left: 0;
+    padding: 1px 6px;
+    height: auto;
+    line-height: 1.4;
 }
 
 .property-list__field {
     display: grid;
     gap: 2px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--scada-text-dim);
 }
 
-.property-list__field input,
-.property-list__field select {
+.property-list__field .el-select,
+.property-list__field .el-input {
     min-width: 0;
     width: 100%;
 }
@@ -205,11 +208,6 @@ function setFieldFromInput(index: number, field: PropertyContribution, event: Ev
 }
 
 .property-list__add {
-    background: transparent;
-    border: 1px dashed var(--el-border-color, #334155);
-    border-radius: 4px;
-    color: inherit;
-    cursor: pointer;
-    padding: 3px 8px;
+    width: 100%;
 }
 </style>

@@ -7,6 +7,15 @@
     "./shared": "./shared/index.ts",
     "./di": "./frontend/di.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@zjarlin/cordis-ext": "workspace:*"

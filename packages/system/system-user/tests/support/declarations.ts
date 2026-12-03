@@ -24,7 +24,6 @@ export function declaration(overrides: Partial<MenuDeclaration> = {}): MenuDecla
     type: 2,
     visible: true,
     keepAlive: true,
-    alwaysShow: true,
     permission: '',
     ...overrides,
   }
@@ -50,7 +49,6 @@ export function directory(
     type: 1,
     visible: true,
     keepAlive: true,
-    alwaysShow: true,
     permission: '',
   }
 }
@@ -76,7 +74,6 @@ export function button(
     type: 3,
     visible: true,
     keepAlive: true,
-    alwaysShow: true,
     permission,
   }
 }

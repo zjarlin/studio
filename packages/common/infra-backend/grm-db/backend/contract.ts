@@ -35,6 +35,21 @@ import type { NamingOverrides } from './naming.ts'
 export interface DbQueryResult<R extends object = Record<string, unknown>> {
   readonly rows: R[]
   readonly rowCount: number
+  /**
+   * 结果集的列名，**按查询里的列序**（重名列各占一位）。
+   *
+   * 为什么需要它：`rows[0]` 的键序在「零行」时不存在 —— `select id,name from t where
+   * 1=0` 回来是 `{ rows: [], rowCount: 0 }`，调用方拿不到任何列名。要画一张空结果的
+   * 表头（SQL 工作台、导出模板、诊断页都这么用）就只能再猜一次。
+   *
+   * 为什么是**数组**不是 `row[0]` 的 `Object.keys()`：PostgreSQL 允许
+   * `select 1 as a, 2 as a`，`pg` 的 `fields` 会有两位 `a`，而对象行只留最后一个。
+   * 按数组给，调用方自己决定重名怎么办（工作台的取值路径是**按列序拍平**，见
+   * `system-dbx` 的 `rows.ts`）。
+   *
+   * 可选：自定义驱动的实现不填也能工作（那时只是空结果没有表头）。
+   */
+  readonly columns?: readonly string[]
 }
 
 /**

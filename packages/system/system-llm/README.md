@@ -12,11 +12,13 @@
   （`docs/features/ts-backend-migration/migration-ledger.md` 里 `system/agent` 仍是「未开始」）。
 
 所以：`system-agent` 装了就能用；这个包**目前故意没有装进宿主**（不在 `ui/package.json` 的依赖里，
-也不在 `backend-ts/package.json` 的 workspaces 里）。装了它，侧栏会立刻多一个「模型配置」入口，
+也不在 `backend-ts/package.json` 的依赖里）。装了它，侧栏会立刻多一个「模型配置」入口，
 点进去是网络错误 —— 一个装了就坏的菜单，比没有菜单更糟。
 
-迁移完成后再装：给 `ui/package.json` 加一条 `"@zjarlin/system-llm-ui": "file:../studio/packages/system/system-llm"`
-（以及 `backend-ts/package.json` 的 workspaces），跑 `bun run bundle:controllers`，菜单自动出现。
+迁移完成后再装：只改两处依赖即可 —— `ui/package.json` 加一条
+`"@zjarlin/system-llm-ui": "workspace:*"`（页面半边），`backend-ts/package.json` 的 `dependencies`
+也加一条（后端半边）。`workspaces` 是通配模式（`../studio/packages/*/*`），新包自动是工作区成员，
+**不用**再往里加条目；改完跑 `bun install` + `bun run bundle:controllers`，菜单自动出现。
 **不要**为了让页面「先能显示」而给它接假数据或把端点写成可选 —— 那会让「未迁移」这件事不再可见。
 
 ## 页面

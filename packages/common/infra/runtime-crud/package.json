@@ -13,6 +13,15 @@
     "./di": "./shared/api.ts",
     "./registration-controller": "./frontend/registration-controller.mjs"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",

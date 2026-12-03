@@ -25,6 +25,24 @@ defineOptions({ name: 'ApplicationHome' })
 | ------ | --------- | ------- | ---- |
 | `bare` | `boolean` | `false` | 去掉内边距与最小高度，给「整页就是一张大屏」的宿主用 |
 
+## 尺寸契约：渲染器自己决定主轴尺寸
+
+面板给渲染器的容器是 `flex: 1 1 auto` + `min-height: 0`，**不是** `flex: 1`
+（后者的 `flex-basis: 0%` 会盖掉渲染器自己声明的 `height`，因为 flex 主轴尺寸优先看
+`flex-basis`，与子元素的 `height` 无关）。
+
+两个用法因此各自成立：
+
+| 宿主 | 谁提供高度 |
+| --- | --- |
+| 首屏（`.app-content` 定高，`bare`） | 面板的 `height: 100%` |
+| 独立运行态（发布页 `?mode=run`，页面自己写 `height: 100dvh`） | 渲染器自己 |
+
+真实事故（2026-12-02）：这条曾经是 `flex: 1`，1920×1080 的大屏在 `?mode=run` 下只渲染出
+390px 高，下半屏空白 —— 而首屏验收、类型检查、构建全绿（首屏走的是「填满内容区」那条路，
+不依赖子元素声明视口高度）。回归测试：`tests/panel-css.test.mjs`（静态契约）与
+`ui/scripts/verify-published-pages.mjs` 的「独立运行态吃满视口」一条（浏览器实测）。
+
 ## 三种状态
 
 | 状态 | 条件 | 界面 |

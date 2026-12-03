@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, readLiveMenuComponents, summarize } from '../index.mjs'
+import { checkBackendHalves, checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPackageDelivery, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, readLiveMenuComponents, summarize } from '../index.mjs'
 
 const roots = []
 function fixture() {
@@ -83,6 +83,44 @@ test('半成品包：只有 frontend/views 没有 package.json', () => {
   const { problems } = checkFeaturePackages(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /只有 frontend\/views\/ 没有 package\.json/)
+})
+
+test('约定优于配置：有 frontend/views 但不写 pages.ts 也是合规页面包', () => {
+  const root = fixture()
+  // 只写清单与页面目录：没有 `pages.ts`、没有 `exports['./pages']`。
+  // 装一个依赖就出菜单，不该要求每个包手抄一行同样内容的入口文件。
+  write(root, 'studio/packages/biz/demo/package.json', JSON.stringify({
+    name: '@zjarlin/demo-ui',
+    version: '0.0.0',
+    exports: { '.': './frontend/index.ts', './frontend/*': './frontend/*' }
+  }))
+  write(root, 'studio/packages/biz/demo/frontend/index.ts', 'export const x = 1')
+  write(root, 'studio/packages/biz/demo/frontend/views/demo/index.vue', '<template><div /></template>')
+  const { problems } = checkFeaturePackages(root)
+  assert.deepEqual(problems, [])
+  assert.equal(summarize(root).length, 1)
+  assert.equal(summarize(root)[0].pages, null, '没写入口时报告里是 null，而不是被判成缺失')
+})
+
+test('有页面目录却导出 pages 但不落到 pages.ts：仍报错', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', JSON.stringify({
+    name: '@zjarlin/demo-ui',
+    version: '0.0.0',
+    exports: { '.': './pages.ts', './pages': './src/pages.ts' }
+  }))
+  write(root, 'studio/packages/biz/demo/src/pages.ts', pages)
+  write(root, 'studio/packages/biz/demo/frontend/views/demo/index.vue', '<template><div /></template>')
+  const { problems } = checkFeaturePackages(root)
+  assert.ok(problems.some((p) => /必须是 `\.\/pages\.ts`/.test(p)), problems.join('\n'))
+})
+
+test('没有页面目录却导出 pages：报「必须落在 views 下」', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', manifest('@zjarlin/demo-ui'))
+  write(root, 'studio/packages/biz/demo/pages.ts', pages)
+  const { problems } = checkFeaturePackages(root)
+  assert.ok(problems.some((p) => /页面必须落在/.test(p)), problems.join('\n'))
 })
 
 test('包清单契约：页面入口必须在包根 pages.ts', () => {
@@ -344,7 +382,7 @@ test('合规：两包共享「系统管理」，某页用 parent 钉了 URL，�
   assert.deepEqual(checkPageAnchorSettings(root).problems, [])
 })
 
-test('共享目录没有 parent：报出目录名、包名与页面样例', () => {
+test('共享目录的页面在同一个顶层文件夹里：URL 由文件夹决定，不需要 parent', () => {
   const root = fixture()
   anchorPackage(root, 'system-user', '@zjarlin/system-user', [
     ['system/user/index.vue', "parentName: '系统管理', name: '用户管理'"]
@@ -352,11 +390,23 @@ test('共享目录没有 parent：报出目录名、包名与页面样例', () =
   anchorPackage(root, 'system-role', '@zjarlin/system-role', [
     ['system/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
   ])
+  assert.deepEqual(checkPageAnchorSettings(root).problems, [])
+})
+
+test('共享目录的页面分散在不同顶层文件夹：推不出共同 URL，报出目录名、包名与页面样例', () => {
+  const root = fixture()
+  anchorPackage(root, 'system-user', '@zjarlin/system-user', [
+    ['system/user/index.vue', "parentName: '系统管理', name: '用户管理'"]
+  ])
+  // 另一页放在 `admin/` 下：两页没有共同的上级文件夹，目录 URL 会退回中文名拼音。
+  anchorPackage(root, 'system-role', '@zjarlin/system-role', [
+    ['admin/role/index.vue', "parentName: '系统管理', name: '角色管理'"]
+  ])
   const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /目录「系统管理」/)
-  assert.match(problems[0], /system\/role/)
-  assert.match(problems[0], /system-user/)
+  assert.match(problems[0], /admin\//)
+  assert.match(problems[0], /system\//)
   assert.match(problems[0], /parent/)
 })
 
@@ -716,4 +766,167 @@ test('测试文件必须放在 tests/ 目录：源码里的 .spec.ts 同样违�
   const { problems } = checkTestPlacement(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /helper\.spec\.ts/)
+})
+
+// —— 第十八条：包根不留开发脚手架，制品不含测试与 tsconfig ——
+//
+// 两类事故都发生过：`PreviewWrapper.vue` 这类脚手架按宿主目录形状解析，搬进业务包后
+// 既没人 typecheck（包 tsconfig 只 include 半边），又会被 `npm pack` 发出去；
+// 不写 `files` 时 npm 连 `tests/` 和 `tsconfig.json` 一起打包。
+const packagedOk = (root, rel, extra = {}) =>
+  write(root, `studio/packages/biz/${rel}/package.json`,
+    JSON.stringify({ name: `@zjarlin/${rel.replace(/\//g, '-')}-ui`, version: '0.0.0', files: ['package.json', 'frontend', '!tests'], ...extra }))
+
+test('制品交付：包根出现预览脚手架即报（按文件名，不看内容）', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/iot/iot-alert/PreviewWrapper.vue', '<template><div /></template>')
+  write(root, 'studio/packages/biz/iot/iot-alert/package.json',
+    JSON.stringify({ name: '@zjarlin/iot-alert-ui', version: '0.0.0', files: ['package.json', 'frontend'] }))
+  const { problems } = checkPackageDelivery(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /PreviewWrapper\.vue/)
+  assert.match(problems[0], /component-shots/)
+})
+
+test('制品交付：`link-host-modules.mjs` 与 `preview.config.ts` 同样算脚手架', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/iot/iot-device/link-host-modules.mjs', 'export {}\n')
+  write(root, 'studio/packages/biz/iot/iot-device/preview.config.ts', 'export default {}\n')
+  write(root, 'studio/packages/biz/iot/iot-device/package.json',
+    JSON.stringify({ name: '@zjarlin/iot-device-ui', version: '0.0.0', files: ['package.json', 'frontend'] }))
+  const { problems } = checkPackageDelivery(root)
+  assert.equal(problems.length, 2)
+  assert.match(problems[0], /preview\.config\.ts/)
+  assert.match(problems[1], /link-host-modules\.mjs/)
+})
+
+test('制品交付：缺少 files 白名单即报（按源码发布的包必须自己说清交付面）', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', JSON.stringify({ name: '@zjarlin/demo-ui', version: '0.0.0' }))
+  const { problems } = checkPackageDelivery(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /缺少 `files` 白名单/)
+  assert.match(problems[0], /tsconfig\.json/)
+})
+
+test('制品交付：正向白名单会扫进 tests/ 且没排除即报', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/tests/widget.test.ts', 'export {}\n')
+  write(root, 'studio/packages/biz/demo/package.json',
+    JSON.stringify({ name: '@zjarlin/demo-ui', version: '0.0.0', files: ['package.json', '*'] }))
+  const { problems } = checkPackageDelivery(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /没有排除 `tests\/`/)
+  assert.match(problems[0], /"!tests"/)
+})
+
+test('制品交付：精确白名单不覆盖 tests/ 时不必写 `!`；显式排除也通过', () => {
+  const root = fixture()
+  // A. `dist` / `README.md` 这种精确白名单根本扫不到 tests/ —— 不需要多余的 `!tests`。
+  packagedOk(root, 'a')
+  write(root, 'studio/packages/biz/a/tests/widget.test.ts', 'export {}\n')
+  // B. 正向条目覆盖到 tests/ 时，`!tests` 与 `!**/tests` 都算排除。
+  write(root, 'studio/packages/biz/b/tests/widget.test.ts', 'export {}\n')
+  write(root, 'studio/packages/biz/b/package.json',
+    JSON.stringify({ name: '@zjarlin/b-ui', version: '0.0.0', files: ['frontend', '!**/tests'] }))
+  assert.deepEqual(checkPackageDelivery(root).problems, [])
+})
+
+test('制品交付：没有 package.json 的目录不算检查对象（交给第二条报）', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/empty/frontend/index.vue', '<template><div /></template>')
+  assert.deepEqual(checkPackageDelivery(root).problems, [])
+})
+
+// —— 第十七条：装了后端半边，就必须出现在生成物里 ——
+//
+// 三个生成器的判据是「宿主装了哪些包」= `ui/package.json` ∪ `backend-ts/package.json`
+// 的直接依赖。于是接新包只写 `ui` 一处；但这层推导坏起来是静的：bun workspaces 会把
+// 成员 hoist 到根 `node_modules`，漏掉一个包时 `import '@zjarlin/x/controllers'` 照样
+// 解析成功，症状是端点静默 404（`system-logger` 就这样丢过四个）。
+
+const manifestWith = (name, exports) => JSON.stringify({ name, version: '0.0.0', exports })
+
+function backendHalfFixture({ uiDeps, backendDeps, generatedControllers }) {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', manifestWith('@zjarlin/demo-ui', {
+    './pages': './pages.ts',
+    './controllers': './backend/controllers.ts'
+  }))
+  write(root, 'ui/package.json', JSON.stringify({ dependencies: uiDeps }))
+  write(root, 'backend-ts/package.json', JSON.stringify({ dependencies: backendDeps }))
+  write(root, 'backend-ts/generated/controllers.generated.ts',
+    `export const CONTROLLER_PACKAGES = [\n${generatedControllers.map((n) => `  "${n}",`).join('\n')}\n] as const\n`)
+  return root
+}
+
+test('后端半边：只写在 ui 依赖里也算装上，生成物里有它就通过', () => {
+  const root = backendHalfFixture({
+    uiDeps: { '@zjarlin/demo-ui': 'workspace:*' },
+    backendDeps: {},
+    generatedControllers: ['@zjarlin/demo-ui']
+  })
+  const { problems, checked } = checkBackendHalves(root)
+  assert.deepEqual(problems, [])
+  assert.equal(checked, 1)
+})
+
+test('后端半边：装了但生成物里没有 → 报错（生成器判据被改窄 / 忘了重跑）', () => {
+  const root = backendHalfFixture({
+    uiDeps: { '@zjarlin/demo-ui': 'workspace:*' },
+    backendDeps: {},
+    generatedControllers: []
+  })
+  const { problems } = checkBackendHalves(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /@zjarlin\/demo-ui/)
+  assert.match(problems[0], /controllers\.generated\.ts/)
+  assert.match(problems[0], /404/)
+})
+
+test('后端半边：生成物里有、但依赖已删 → 报错（要重新生成）', () => {
+  const root = backendHalfFixture({
+    uiDeps: {},
+    backendDeps: {},
+    generatedControllers: ['@zjarlin/demo-ui']
+  })
+  const { problems } = checkBackendHalves(root)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /已经不在宿主依赖里/)
+  assert.match(problems[0], /bundle:all/)
+})
+
+test('后端半边：纯前端包不参与判定（不需要出现在生成物里）', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/demo/package.json', manifestWith('@zjarlin/demo-ui', {
+    './pages': './pages.ts',
+    './frontend/*': './frontend/*'
+  }))
+  write(root, 'ui/package.json', JSON.stringify({ dependencies: { '@zjarlin/demo-ui': 'workspace:*' } }))
+  write(root, 'backend-ts/package.json', JSON.stringify({ dependencies: {} }))
+  write(root, 'backend-ts/generated/controllers.generated.ts', 'export const CONTROLLER_PACKAGES = []\n')
+  const { problems, checked } = checkBackendHalves(root)
+  assert.deepEqual(problems, [])
+  assert.equal(checked, 0)
+})
+
+test('后端半边：纯后端包只写在 backend-ts 依赖里，同样放行', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/mail/package.json', manifestWith('@zjarlin/mail', {
+    './controllers': './backend/controllers.ts'
+  }))
+  write(root, 'ui/package.json', JSON.stringify({ dependencies: {} }))
+  write(root, 'backend-ts/package.json', JSON.stringify({ dependencies: { '@zjarlin/mail': 'workspace:*' } }))
+  write(root, 'backend-ts/generated/controllers.generated.ts', 'export const CONTROLLER_PACKAGES = [\n  "@zjarlin/mail",\n]\n')
+  assert.deepEqual(checkBackendHalves(root).problems, [])
+})
+
+test('后端半边：生成物还没生成时不判定（那条链由契约用例守）', () => {
+  const root = backendHalfFixture({
+    uiDeps: { '@zjarlin/demo-ui': 'workspace:*' },
+    backendDeps: {},
+    generatedControllers: []
+  })
+  rmSync(join(root, 'backend-ts/generated/controllers.generated.ts'))
+  assert.deepEqual(checkBackendHalves(root).problems, [])
 })

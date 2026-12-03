@@ -38,6 +38,42 @@ export const resolveApiFileUrl = (value?: string | null): string => {
   return `${baseUrl}/${match[1]}${suffix}`
 }
 
+/**
+ * 「复制链接」用的**绝对地址**。
+ *
+ * ## 为什么要单独一个函数
+ *
+ * {@link resolveApiFileUrl} 的返回值是给 `<img src>` / `href` 用的**相对路径**
+ * （`/admin-api/infra/file/content/{id}`）：页面内加载它没问题，因为浏览器会按当前
+ * 文档的 origin 解析。但「复制链接」的语义是把地址交给**别处**——新标签页地址栏、
+ * 企业微信、工单备注。那里没有「当前文档」，相对路径要么被当成搜索词，要么落到
+ * 别的站点上，用户看到的就是「复制了，但打不开」。
+ *
+ * 所以复制前必须补上 origin。这里不读 `location` 的默认值而接受可选 `origin`，
+ * 是为了让这条判据能在 node 里被单测（没有 window）。
+ *
+ * `apiBase` 本来就是绝对地址（跨域部署）时，`resolveApiFileUrl` 已经返回绝对地址，
+ * 这里原样返回，不再二次拼接。
+ */
+export const absoluteApiFileUrl = (value?: string | null, origin?: string): string => {
+  const resolved = resolveApiFileUrl(value)
+  if (resolved === '') {
+    return ''
+  }
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(resolved) || resolved.startsWith('//')) {
+    return resolved
+  }
+  const base = origin ?? (typeof window === 'undefined' ? '' : window.location.origin)
+  if (base === '') {
+    return resolved
+  }
+  try {
+    return new URL(resolved, base).href
+  } catch {
+    return resolved
+  }
+}
+
 const decodePath = (path: string): string => {
   try {
     return decodeURIComponent(path) || '-'

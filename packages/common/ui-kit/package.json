@@ -63,6 +63,15 @@
     "./host/router": "./frontend/host/router.ts",
     "./host/permission": "./frontend/host/permission.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "di.ts",
+    "frontend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",
     "@deepseek-ai/cordis": "^4.1.0",

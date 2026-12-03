@@ -20,7 +20,7 @@ import { useLayoutSession } from './useShellLayout.ts'
  * | 问题 | 判据 | 例子 |
  * | --- | --- | --- |
  * | 这一页的**形状**是单列还是后台 | 页面自己的 `defineOptions({ layout })`（`admin` / `mobile` / `fullscreen`） | 现场作业页写 `layout: 'mobile'` |
- * | 后台壳在窄屏长什么样 | 视口断点（`viewport.ts` 的 `MOBILE_QUERY`） | `AdminLayout` 在 `<= 767px` 把侧栏变成抽屉 |
+ * | 后台壳在窄屏长什么样 | 视口断点（`viewport.ts` 的 `MOBILE_QUERY`） | `AdminLayout` 在 `< md`（`<= 767.9px`）把侧栏变成抽屉 |
  * | 登录页用哪套排版 | 同一个视口断点 | `/login` 一条地址，两套排版 |
  *
  * 以前登录页把设备写进地址（`/m/login`），于是同一台手机打开桌面链接就落错一屏；

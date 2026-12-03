@@ -10,6 +10,14 @@
     "./backend": "./backend/index.ts",
     "./shared": "./shared/index.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "devDependencies": {
     "@types/bun": "^1.4.2",
     "typescript": "6.0.3"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
+
 withDefaults(
   defineProps<{
     expandLabel: string
@@ -32,19 +34,21 @@ defineEmits<{
 
 <template>
   <div class="panel-rail" :class="{ 'is-horizontal': horizontal }">
-    <button
+    <ElButton
       v-if="showExpand"
-      type="button"
+      text
+      size="small"
       :aria-label="expandLabel"
       :title="expandLabel"
       @click="$emit('expand')"
     >
       {{ expandGlyph }}
-    </button>
+    </ElButton>
     <span v-if="summary">{{ summary }}</span>
-    <button
+    <ElButton
       v-if="actionLabel"
-      type="button"
+      text
+      size="small"
       :class="actionClass"
       :aria-label="actionLabel"
       :title="actionLabel"
@@ -52,41 +56,20 @@ defineEmits<{
       @click="$emit('action')"
     >
       {{ actionGlyph }}
-    </button>
+    </ElButton>
   </div>
 </template>
 
 <style scoped>
+/* 折叠导轨：只做排布与竖排文字，按钮是 el-button（text 形态）。
+ * 原来那段 `button { 背景/边框/内边距 }` 是「类 + 类型」选择器，优先级高于 `.el-button`，
+ * 会把组件库皮肤整片盖回去 —— 面板里明明换了组件，看起来还是原生按钮。 */
 .panel-rail,
 .panel-rail * {
   box-sizing: border-box;
 }
-.panel-rail button {
-  border: 1px solid var(--scada-edge-soft);
-  border-radius: 5px;
-  background: var(--scada-button-bg);
-  color: var(--scada-button-text);
-  padding: 7px 10px;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-  white-space: nowrap;
-}
-.panel-rail button:hover:not(:disabled) {
-  background: var(--scada-button-hover);
-  border-color: var(--scada-accent-border-strong);
-  color: var(--scada-text);
-}
-.panel-rail button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.panel-rail button:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
+.panel-rail > .el-button + .el-button {
+  margin-left: 0;
 }
 .panel-rail.properties-rail {
   display: flex;
@@ -96,9 +79,9 @@ defineEmits<{
   align-items: center;
   margin-top: 4px;
 }
-.panel-rail.palette-rail button {
+.panel-rail.palette-rail > .el-button {
   width: 28px;
-  padding: 4px 0;
+  padding: 0;
   font-size: 14px;
 }
 .panel-rail.palette-rail span {
@@ -119,8 +102,6 @@ defineEmits<{
 }
 .panel-rail.properties-rail .rail-action {
   width: 30px;
-  padding: 5px 0;
-  text-align: center;
   font-size: 14px;
 }
 @media (max-width: 850px) {

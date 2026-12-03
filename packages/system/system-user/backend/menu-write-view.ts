@@ -12,15 +12,16 @@
  *
  * ```
  * id, createTime, updateTime, updater, creator,
- * alwaysShow, component, componentName, icon, keepAlive, name, path, permission,
- * sort, status, type, visible,
+ * component, componentName, icon, keepAlive, name, path, permission,
+ * sort, type, visible,
  * parent, children,
  * updaterId, creatorId, parentId, childrenIds,
  * status_dictText
  * ```
  *
- * 前 15 个来自实体声明（`BaseEntity.id`、`BaseDateTime` 的两个时间、
- * `BaseAudit` 的两个审计人，然后是 `SystemMenu` 自己的 12 个标量按字母序）；
+ * 前 14 个来自实体声明（`BaseEntity.id`、`BaseDateTime` 的两个时间、
+ * `BaseAudit` 的两个审计人，然后是 `SystemMenu` 自己的 11 个标量按字母序 ——
+ * `status` 由 `20261124.120000` 删除、`alwaysShow` 由 `20261217.100000` 删除）；
  * `children` 紧跟 `parent`（两个关联的声明序）；后 4 个来自
  * `AssociationJsonCompatibility.AssociationIdPropertyWriter`（按关联声明序追加
  * `<name>Id`）；`status_dictText` 最后，由字典翻译追加。
@@ -64,14 +65,17 @@
  */
 
 /**
- * 菜单行的标量序（`SystemMenu` 的 12 个属性去掉 `id` 与两个时间）。
+ * 菜单行的标量序（`SystemMenu` 的 11 个属性去掉 `id` 与两个时间）。
  *
- * 字母序不是排版选择：它来自 Jimmer 按属性名排序的写出器。`alwaysShow` 在
- * `component` 前、`keepAlive` 在 `name` 前、`visible` 在最后 —— 手写一个「看起来
- * 顺手」的顺序会让按字节对拍全红。
+ * 字母序不是排版选择：它来自 Jimmer 按属性名排序的写出器。`component` 在最前、
+ * `keepAlive` 在 `name` 前、`visible` 在最后 —— 手写一个「看起来顺手」的顺序会让
+ * 按字节对拍全红。
+ *
+ * `alwaysShow` 曾排在最前，随 `system_menu.always_show` 一起删除
+ * （迁移 `20261217.100000`，它是没有任何读侧消费者的死字段）。
  */
 export const MENU_WRITE_SCALARS = [
-  'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name',
+  'component', 'componentName', 'icon', 'keepAlive', 'name',
   'path', 'permission', 'sort', 'type', 'visible',
 ] as const
 

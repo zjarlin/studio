@@ -246,9 +246,8 @@ const COMMON_STATUS_DICT = 'common_status'
  */
 type ScalarKind = 'text' | 'int' | 'long' | 'bool'
 
-/** `system_menu` 自己的 11 个可写标量（`MENU_WRITE_SCALARS` 的同集）。 */
+/** `system_menu` 自己的 10 个可写标量（`MENU_WRITE_SCALARS` 的同集）。 */
 const MENU_SCALAR_KINDS: Readonly<Record<string, ScalarKind>> = {
-  alwaysShow: 'bool',
   component: 'text',
   componentName: 'text',
   icon: 'text',

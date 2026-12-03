@@ -287,10 +287,12 @@ test('R4.3 例外只按 file + rule 收窄，symbol 不同不误放行', () => {
   assert.equal(stale.length, 1)
 })
 
-test('R5.1 宿主装配入口（预览壳）不在规则 A/B 的判定范围内', () => {
+test('R5.1 包根不再有「第二个宿主」豁免：装配知识写进 packages/** 照样判红', () => {
   const root = fixture()
-  // 预览壳自己就是第二个宿主：装端口、绑内存传输层，还要用 @Single 注册桩服务。
-  write(root, 'studio/packages/biz/demo/preview-wrapper.vue', `<script setup lang="ts">
+  // 2026-12-02 之前这条是**按文件名豁免**的（包根 `PreviewWrapper.vue` 跳过规则 A/B）。
+  // 豁免删掉的判据：装配知识归宿主（`ui/src/quickstart/`、`ui/scripts/component-shots/`），
+  // 而按文件名放行会把任何同名真页面一起放过去。
+  write(root, 'studio/packages/biz/demo/PreviewWrapper.vue', `<script setup lang="ts">
 import request from 'axios'
 import { Single } from '@zjarlin/cordis-ext/frontend'
 import { DemoService } from './shared/index.ts'
@@ -302,12 +304,15 @@ class PreviewDemoService implements DemoService {
 request.get({ url: '/x' })
 </script>
 `)
-  assert.deepEqual(checkVueTypes(root, { ts }), [])
-  assert.deepEqual(checkVueTransport(root, { ts }), [])
+  const types = checkVueTypes(root, { ts })
+  const transport = checkVueTransport(root, { ts })
+  // class 声明与 axios import、request.get 调用各报一条：不再有任何豁免。
+  assert.equal(types.length, 1)
+  assert.equal(transport.length, 2)
   cleanup()
 })
 
-test('R5.2 宿主装配豁免只认装配入口本身，同名规则不放过包内页面', () => {
+test('R5.2 普通页面照常各报一条（豁免删除不影响本条的判据）', () => {
   const root = fixture()
   write(root, 'studio/packages/biz/demo/frontend/views/demo/index.vue', `<script setup lang="ts">
 import request from 'axios'
@@ -321,10 +326,11 @@ interface DeviceVO { id: string }
   cleanup()
 })
 
-test('R5.3 宿主装配入口的豁免忽略文件名大小写与连字符（改名后不能静默失效）', () => {
+test('R5.3 文件名的大小写与连字符变体都不再放行（豁免曾按名匹配，现整体删除）', () => {
   const root = fixture()
-  // 组件文件名按约定是 Pascal；豁免名单若只写 `preview-wrapper.vue`，
-  // 一次 `git mv` 就会让这条豁免变成死代码——门禁照样通过，但下一个人以为规则被关掉了。
+  // 以前 `preview-wrapper.vue` / `PreviewWrapper.vue` 两种拼法都豁免；删掉之后
+  // 任何写法都必须判红。这条留着是为了防止有人「顺手恢复一个按文件名的例外」，
+  // 恢复后本用例会先红。
   write(root, 'studio/packages/biz/demo/PreviewWrapper.vue', `<script setup lang="ts">
 import request from 'axios'
 
@@ -337,7 +343,7 @@ import request from 'axios'
 request.get({ url: '/x' })
 </script>
 `)
-  assert.deepEqual(checkVueTransport(root, { ts }), [])
+  assert.equal(checkVueTransport(root, { ts }).length, 4)
   cleanup()
 })
 

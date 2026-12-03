@@ -809,6 +809,38 @@ export function sanitizeHtmlSymbol(source, size) {
   })
 }
 
+/** Vue 全局构建的指纹：`var Vue = …` / `globalThis.Vue = …`。 */
+const SELF_CONTAINED_VUE = /\bvar\s+Vue\s*=|\bglobalThis\.Vue\s*=/
+
+/**
+ * 让自带 Vue 运行时的整包脚本改为 module，以便排在注入的 module 运行时之后执行。
+ *
+ * 为什么必须改：注入的 ECharts 运行时是 module（dev 下 Vite 的 `?worker&url` 固定产出
+ * ESM），module 一律延迟到解析完再按文档顺序跑；classic 却在解析到它时立刻执行。
+ * 源码包产出的作者脚本是 classic，于是它抢在运行时之前跑，报
+ * 「宿主运行时不可用：echarts」——生产构建实测就是这个错。
+ *
+ * 判据是「文档里还没有 module 脚本」。Vue 编译器的产物**本来就是** module（它把
+ * `var Vue = …` 与挂载代码分成两段，靠 classic 顶层声明把 Vue 落到全局），这种文档
+ * 已经满足顺序要求，一个字节都不能动 —— 把它那段 `var Vue` 改成 module，
+ * `globalThis.Vue` 就消失，挂载代码立刻报「Vue 运行时未注入」。
+ *
+ * 带其它 `type` 的块（`importmap` / `application/json` 数据块等）一律不碰。
+ * 只在**生成文档**时改写，落库资产一个字节不动。
+ */
+export function deferAuthorScripts(html) {
+  const text = String(html ?? '')
+  // 已有 module 脚本 = Vue 编译器产物（或作者自己写了 ESM），顺序已经正确。
+  if (/<script\b[^>]*\btype\s*=\s*["']?module["']?/i.test(text)) return text
+  return text.replace(
+    /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi,
+    (match, attrs, body) =>
+      /\btype\s*=/i.test(attrs) || !SELF_CONTAINED_VUE.test(body)
+        ? match
+        : `<script type="module"${attrs}>${body}</script>`
+  )
+}
+
 /**
  * 实时文档的正文：**原样保留**作者写的一切。
  *
@@ -1240,15 +1272,30 @@ export function htmlLiveDocument(input) {
   const buildConfig = buildConfigurationSnapshot(input?.html, input?.buildConfig)
   const storageSnapshot = htmlSymbolStorageSnapshot(input?.storageSnapshot)
   const bridge = `<script>${htmlLiveBridgeScript(buildConfig, storageSnapshot)}</script>`
-  // 宿主运行时按 origin 放行过（旧 CSP），现在整份 CSP 都是 `*`，直接按 URL 注入即可。
+  // 宿主运行时必须是 `type="module"`：这些 URL 由宿主自己的构建产出，而 Vite 在 dev 下把
+  // `?worker&url` 交给浏览器的固定是带 `import` 的 ESM（`worker_file&type=module`，
+  // `worker.format` 拦不住）。用 classic `<script>` 加载它，控制台只会留一句
+  // `Cannot use import statement outside a module`，图元里的 `echarts` 永远「未注入」——
+  // 而生产构建恰好是自包含产物，于是成了「dev 红、build 绿」的假象。
   const runtimeTags = runtimeScripts
-    .map((url) => `<script src="${escapeAttribute(url)}"></script>`)
+    .map((url) => `<script type="module" src="${escapeAttribute(url)}"></script>`)
     .join('')
+  // 有运行时脚本时，正文里的作者脚本也要跟着变成 module。
+  //
+  // 这是**顺序**要求，不是风格偏好：classic 脚本在解析到它时立刻执行，而 module 脚本
+  // 一律推迟到文档解析完再按文档顺序执行。只把运行时改成 module、作者脚本留 classic，
+  // 作者脚本就会抢在运行时之前跑，`globalThis.echarts` 还不存在 —— 生产构建实测报的
+  // 「宿主运行时不可用：echarts」正是这一条。
+  //
+  // 只改**文档文本**，落库的资产一个字节不动：`content.html.source` 里仍是 `<script>`，
+  // 完整性校验（`npm-integrity.mjs` 按字面 `<script>` 抠工厂）不受影响，
+  // 也不会因为这次改动让新老资产的保存形态分叉。
+  const body = runtimeScripts.length ? deferAuthorScripts(live.html) : live.html
   const document =
     `<!doctype html><html><head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${HTML_LIVE_CSP}">` +
     `<style>${style}</style>${bridge}${runtimeTags}</head>` +
-    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${live.html}<script>document.dispatchEvent(new Event('scada:source-body-ready'));</script></body></html>`
+    `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}<script>document.dispatchEvent(new Event('scada:source-body-ready'));</script></body></html>`
   return {
     document,
     scripts: live.scripts,

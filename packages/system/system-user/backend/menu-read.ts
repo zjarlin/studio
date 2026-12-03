@@ -12,7 +12,7 @@
  * 两条从 182 实测出来的**序列化细节**，缺一条就与 JVM 分叉：
  *
  * 1. **值为 `null` 的列整个不出现**（`component` / `componentName` / `path` / `icon` /
- *    `permission` / `visible` / `keepAlive` / `alwaysShow`），但 `parentId` 恒在，
+ *    `permission` / `visible` / `keepAlive`），但 `parentId` 恒在，
  *    值为 `null`。这是 Jimmer 的 `NON_NULL` 序列化 + `parentId` 是平铺标量列的组合结果。
  * 2. **关联属性 `parent` 在 `parent_id` 非 `null` 时一定出现**，值是父级编号的字符串，
  *    而且**不校验父级行是否存在**。这一条是 182 真库上数出来的，不是推理：
@@ -102,7 +102,6 @@ import {
 const MENU_PROPERTIES: readonly string[] = [
   'id', 'createTime', 'updateTime', 'name', 'permission', 'type', 'sort', 'parentId',
   'path', 'icon', 'component', 'componentName', 'visible', 'keepAlive',
-  'alwaysShow',
 ]
 
 /**
@@ -143,7 +142,6 @@ interface MenuReadRow {
   readonly componentName: unknown
   readonly visible: unknown
   readonly keepAlive: unknown
-  readonly alwaysShow: unknown
 }
 
 /**
@@ -191,7 +189,6 @@ export interface MenuView extends MenuHierarchyRow {
   readonly componentName?: string
   readonly visible?: boolean
   readonly keepAlive?: boolean
-  readonly alwaysShow?: boolean
 }
 
 /**
@@ -227,7 +224,6 @@ export interface MenuParentView {
   readonly id: string
   readonly createTime: string
   readonly updateTime: string
-  readonly alwaysShow?: boolean
   readonly component?: string
   readonly componentName?: string
   readonly icon?: string
@@ -259,7 +255,6 @@ export interface MenuCrudView extends MenuHierarchyRow {
   readonly componentName?: string
   readonly visible?: boolean
   readonly keepAlive?: boolean
-  readonly alwaysShow?: boolean
 }
 
 /** `/system/menu/page` 的响应：`total` 是**字符串**（Kotlin `PageResult.total: Long`）。 */
@@ -415,7 +410,6 @@ export class MenuReadService {
    * | `{"name":"流程"}` | 32 行（`ilike '%流程%'`，**不 trim**：`"流程 "` 回 0 行） |
    * | `{"name":123}` | **0 行**（数字被强转成 `"123"` 再当模糊串） |
    * | `{"component":"INFRA"}` | 14 行（大小写不敏感） |
-   * | `{"alwaysShow":1}` / `{"alwaysShow":"true"}` | 925 行（Jackson 宽松强转） |
    * | `{"sort":1.9}` | 按 `1` 过滤（浮点截断）；`{"sort":"2"}` 按 `2` |
    * | `{"parentId":1185}` / `{"updaterId":1}` / `{"creatorId":1}` | **926 行**（id 视图别名被 `supportsEntityCondition()` 跳过） |
    * | `{"children":[]}` / `{"menuIds":[]}` | 926 行（集合同理跳过） |
@@ -522,13 +516,12 @@ const NO_LIMIT = 2147483647
 const MENU_ORDER_BY_ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
 
 /**
- * `queryFields` 的十三个条件（契约 `MODEL:systemMenu`，见 `menu_contract.json`）。
+ * `queryFields` 的十二个条件（契约 `MODEL:systemMenu`，见 `menu_contract.json`）。
  *
  * 运算符与 `errorName` 逐条来自契约，不是猜的：
  *
  * | 参数 | 运算符 | 实测（`pv58`，`wt-jvm-post` / `wt_dept_cmp`） |
  * | --- | --- | --- |
- * | `alwaysShow` | EQ bool | `true` 回 925 行；`1` / `TRUE` → 400 `请求参数 alwaysShow 格式错误` |
  * | `component` / `componentName` / `icon` / `path` / `permission` | EQ text | `abc` 回 0 行（**精确等值**，不是 LIKE） |
  * | `keepAlive` / `visible` | EQ bool | `abc` → 400 `请求参数 keepAlive` / `visible 格式错误` |
  * | `name` | LIKE(ANYWHERE) | `流程` 回 32 行 |
@@ -542,7 +535,6 @@ const MENU_ORDER_BY_ID_DESC: readonly QueryOrder[] = [{ property: 'id', directio
  * - `?pageNo=1&pageNo=2` 是 400 `请求参数 pageNo 格式错误`（委托参数，重复即 400）。
  */
 const MENU_QUERY_FIELDS: readonly QueryFilterSpec[] = [
-  { parameter: 'alwaysShow', property: 'alwaysShow', kind: 'boolean', errorName: 'alwaysShow' },
   { parameter: 'component', property: 'component', kind: 'text', errorName: 'component' },
   { parameter: 'componentName', property: 'componentName', kind: 'text', errorName: 'componentName' },
   { parameter: 'icon', property: 'icon', kind: 'text', errorName: 'icon' },
@@ -568,7 +560,6 @@ const MENU_QUERY_FIELDS: readonly QueryFilterSpec[] = [
  * （id 视图）**不在**这里，它们走 {@link MENU_ENTITY_IGNORED}。
  */
 const MENU_ENTITY_SCALARS: Readonly<Record<string, EntityFilterScalar>> = {
-  alwaysShow: { property: 'alwaysShow', kind: 'boolean' },
   component: { property: 'component', kind: 'text' },
   componentName: { property: 'componentName', kind: 'text' },
   createTime: { property: 'createTime', kind: 'datetime' },
@@ -621,7 +612,7 @@ function menuHierarchyRowOf(row: MenuReadRow): MenuHierarchyRow {
  * 键的**插入顺序**就是 JSON 里的键顺序，照抄 JVM 实测：
  *
  * ```
- * id, createTime, updateTime, alwaysShow, component, componentName, icon, keepAlive,
+ * id, createTime, updateTime, component, componentName, icon, keepAlive,
  * name, path, permission, sort, type, visible, parentId
  * ```
  *
@@ -634,7 +625,6 @@ function menuViewOf(row: MenuReadRow): MenuView {
     id: String(row.id),
     createTime: dateTimeText(row.createTime),
     updateTime: dateTimeText(row.updateTime),
-    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
     ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),
@@ -675,7 +665,6 @@ function menuParentViewOf(row: MenuReadRow): MenuParentView {
     id: String(row.id),
     createTime: dateTimeText(row.createTime),
     updateTime: dateTimeText(row.updateTime),
-    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
     ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),
@@ -704,7 +693,6 @@ function menuCrudViewOf(
     id: String(row.id),
     createTime: dateTimeText(row.createTime),
     updateTime: dateTimeText(row.updateTime),
-    ...optional('alwaysShow', optionalBool(row.alwaysShow)),
     ...optional('component', optionalText(row.component)),
     ...optional('componentName', optionalText(row.componentName)),
     ...optional('icon', optionalText(row.icon)),

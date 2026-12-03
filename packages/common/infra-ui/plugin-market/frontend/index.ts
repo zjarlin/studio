@@ -228,16 +228,21 @@ export class PluginMarket extends Service {
       //   1. 补写本次启动已经产生的变更（登录前装上/卸掉的条目）；
       //   2. 读回库里的状态并恢复。
       // 反过来的话，第 2 步读到的旧行会盖掉第 1 步刚写的 `enabled`。
+      //
+      // effect 体**必须返回 disposer**（`ctx.effect` 的签名是
+      // `() => SyncEffect`，返回 void 是类型错误，也是真的泄漏：闸门订阅不会
+      // 随 fiber 卸载退订）。这里直接把订阅的取消函数当作 effect 的 disposer，
+      // 不再嵌套第二个 `ctx.effect(() => unsubscribe)`。
       let wasOpen = this.registryAllowed();
       const unsubscribe = this.registryGate?.subscribe?.(() => {
         const open = this.registryAllowed();
         if (open && !wasOpen) void this.flushPending().catch(() => undefined);
         wasOpen = open;
       });
-      if (unsubscribe !== undefined) ctx.effect(() => unsubscribe, "plugin-market.registry-gate");
       // 装配时闸门已经开着（演示模式，或宿主在装配前就恢复了会话）：直接补一次，
       // 不依赖订阅者的第一次回调 —— 有些闸门只在真的变化时才通知。
       if (wasOpen) void this.flushPending().catch(() => undefined);
+      return () => unsubscribe?.();
     }, "plugin-market.registry-gate");
     ctx.effect(() => {
       const disposePlugin = ctx.on("internal/plugin", (fiber: Fiber) => {
@@ -631,10 +636,13 @@ export class PluginMarket extends Service {
   }
 
   private async restorePersistedNow(): Promise<void> {
-    if (!this.registryAllowed()) return;
+    // `registryAllowed()` 已经判过 `registry !== undefined`，但那是另一个方法，
+    // 类型收窄跨不过去；这里取一次局部引用，避免 `this.registry.list()` 报「可能为 undefined」。
+    const registry = this.registry;
+    if (registry === undefined || !this.registryAllowed()) return;
     let rows: readonly PluginRegistryEntry[];
     try {
-      rows = await this.registry.list();
+      rows = await registry.list();
     } catch (error) {
       console.warn('[plugin-market] 读取运行期插件注册表失败，继续使用内存状态', error);
       return;

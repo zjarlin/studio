@@ -23,8 +23,7 @@
   <div v-meta="{ parentName: '物联网', name: '插件详情', path: '/iot/plugin/detail/:id', hidden: true }">
   ```
 
-  「物联网」目录的 URL 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住
-  （一个目录只钉一处）。字段清单见
+  「物联网」目录的 URL 由文件夹名决定（`frontend/views/iot/` → `/iot`）。字段清单见
   `studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts`。
 - `iot/plugin/index` 没写 `path`，由文件位置推导：去掉结尾 `index` → `/iot/plugin`。
 - 插件详情必须 `hidden: true`：它不是列表页的第二份入口，只能从行内「查看」跳入。
@@ -78,9 +77,8 @@ frontend/views/iot-driver-binding/           生成后固化的连接配置页�
   `studio/scripts/feature-package-check/README.md`。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在。
 - 第 9 条判两件事，本包都满足（最近一次实测 `EXIT=0`）：A「字段必须在注册表里」——
-  两个 `v-meta` 用的 `parentName` / `name` / `path` / `hidden` 全部登记过；B「共享目录必须有人
-  钉 URL」——`物联网` 由 `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住，
-  本包两页只写 `parentName` 跟着走。
+  两个 `v-meta` 用的 `parentName` / `name` / `path` / `hidden` 全部登记过；B「共享目录推得出
+  唯一 URL」—— `物联网` 的页面都在 `iot/` 这一层，文件夹名就是 `/iot`，本包两页只写 `parentName` 跟着走。
 
 ## 后端半边
 

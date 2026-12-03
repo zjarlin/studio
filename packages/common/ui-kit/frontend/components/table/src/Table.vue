@@ -1,5 +1,6 @@
 <script lang="tsx">
 import { ElTable, ElTableColumn, ElPagination } from 'element-plus'
+import type { TableInstance } from 'element-plus'
 import { defineComponent, PropType, ref, computed, unref, watch, onMounted } from 'vue'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { setIndex } from './helper'
@@ -57,7 +58,7 @@ export default defineComponent({
   },
   emits: ['update:pageSize', 'update:currentPage', 'register', 'selectionChange'],
   setup(props, { attrs, slots, emit, expose }) {
-    const elTableRef = ref<ComponentRef<typeof ElTable>>()
+    const elTableRef = ref<TableInstance>()
 
     // 注册
     onMounted(() => {

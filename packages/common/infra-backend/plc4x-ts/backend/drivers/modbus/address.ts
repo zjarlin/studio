@@ -5,24 +5,41 @@ import {
   type PlcAddressDefaults,
 } from "../../../shared/address.ts"
 import { isPlcDataFormat, type PlcDataFormat } from "../../../shared/byte-order.ts"
+import { PLC_WORD_MAX_BIT } from "../../../shared/types.ts"
+import {
+  MODBUS_AREA_SPECS,
+  MODBUS_DRIVER_AREAS,
+  modbusAreaSpecOf,
+  type ModbusDriverArea,
+} from "../../../shared/modbus.ts"
 
 /**
- * Modbus 功能区。
+ * Modbus 功能区（驱动内部短名）。
  *
  * 用名字而不是「1/2/3/4 区」：现场口头的「3 区」「4 区」与功能码 3/4 的对应关系
  * 在不同厂家的手册里是反的，只有 `holding`/`input` 这种名字不会歧义。
+ *
+ * 短名与读功能码都从 `shared/modbus.ts` 的区表派生：那张表同时被平台地址换算、
+ * 点位编辑器、传统引用号口径使用。这里再抄一份的话，新增区时只改一处，
+ * 症状是「界面能配、驱动解析成另一个区」，而质量仍是 good。
  */
-export const MODBUS_AREAS = ["coil", "discrete", "input", "holding"] as const
+export const MODBUS_AREAS: readonly ModbusArea[] = MODBUS_DRIVER_AREAS
 
-export type ModbusArea = (typeof MODBUS_AREAS)[number]
+export type ModbusArea = ModbusDriverArea
 
 /** 区 ↔ 读功能码。写功能码由 `writeCode` 显式给或按区推导。 */
-const AREA_READ_CODE: Record<ModbusArea, number> = {
-  coil: 1,
-  discrete: 2,
-  input: 4,
-  holding: 3,
-}
+const AREA_READ_CODE: Record<ModbusArea, number> = Object.fromEntries(
+  MODBUS_AREA_SPECS.map((spec) => [spec.driver, spec.readCode]),
+) as Record<ModbusArea, number>
+
+/**
+ * 手册记法的区段起点（`40001` 等）。从共享表的 `referenceBase` 推，
+ * **不要**在这里另写 40001/30001/10001 —— 界面上的「寄存器编号」与驱动解析
+ * 必须同一组数字，差一位的症状是「配了 40001，读的却是 40002」。
+ */
+const MANUAL_DISCRETE = modbusAreaSpecOf("discrete-input")?.referenceBase ?? 0
+const MANUAL_INPUT = modbusAreaSpecOf("input-register")?.referenceBase ?? 0
+const MANUAL_HOLDING = modbusAreaSpecOf("holding-register")?.referenceBase ?? 0
 
 const CODE_AREA: Record<number, ModbusArea> = {
   1: "coil",
@@ -145,9 +162,11 @@ function parseBody(
   }
 
   // 手册写法：区由数字段决定，段内偏移从 0 起（40001 → 0）。
-  if (value >= 40001) return finish("holding", value - 40001, bit, false, 3)
-  if (value >= 30001) return finish("input", value - 30001, bit, false, 4)
-  if (value >= 10001) return finish("discrete", value - 10001, bit, false, 2)
+  if (value >= MANUAL_HOLDING) return finish("holding", value - MANUAL_HOLDING, bit, false, 3)
+  if (value >= MANUAL_INPUT) return finish("input", value - MANUAL_INPUT, bit, false, 4)
+  if (value >= MANUAL_DISCRETE) {
+    return finish("discrete", value - MANUAL_DISCRETE, bit, false, 2)
+  }
   if (value > 9999) throw invalidAddress(raw, "地址超出 Modbus 手册范围（1..49999）")
 
   // 小数段是「设备地址」写法：由功能码/默认值决定区，偏移不减一。
@@ -180,8 +199,8 @@ function finish(
 }
 
 function assertBit(raw: string, bit: number | undefined): void {
-  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > 15)) {
-    throw invalidAddress(raw, "寄存器内位号必须在 0..15")
+  if (bit !== undefined && (!Number.isInteger(bit) || bit < 0 || bit > PLC_WORD_MAX_BIT)) {
+    throw invalidAddress(raw, `寄存器内位号必须在 0..${PLC_WORD_MAX_BIT}`)
   }
 }
 
@@ -239,6 +258,12 @@ export function readCodeFor(area: string | undefined): number {
   return AREA_READ_CODE[(area ?? "holding") as ModbusArea] ?? 3
 }
 
+/** 驱动短名 → 区表条目。短名与平台规范名不是一套（`discrete` vs `discrete-input`）。 */
+const SPEC_BY_DRIVER = new Map(MODBUS_AREA_SPECS.map((spec) => [spec.driver, spec]))
+
 export function isBitArea(area: string | undefined): boolean {
-  return area === "coil" || area === "discrete"
+  // 位区判据来自区表（`bit` 字段）：驱动短名 `discrete` / `coil` 与平台规范名
+  // `discrete-input` 分属两套词汇，两边各写一份区名对的症状是「位区配成 INT
+  // 读回一段错位数据」。
+  return area !== undefined && SPEC_BY_DRIVER.get(area as ModbusArea)?.bit === true
 }

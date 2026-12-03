@@ -12,6 +12,12 @@
 | 文件配置表单（新增/编辑弹窗） | [frontend/views/infra/file-config/FileConfigForm.vue](frontend/views/infra/file-config/FileConfigForm.vue) | 无（由列表页引用） |
 
 - `InfraFile` 支持按文件路径筛选、上传、删除单条与批量删除。预览和下载使用文件记录返回的内容地址，不把文件内容塞进页面内存。
+- 「复制链接」复制的是**绝对地址**（`absoluteApiFileUrl()`），不是页内用的相对路径；写入剪贴板走
+  `copyTextToClipboard()`，`navigator.clipboard` 不可用时兜到 `execCommand`，两条都失败才提示
+  「请手动复制」。两个理由（复制出去要能直接打开 / 内网 http 是非安全上下文）见
+  [frontend/file/file-path.ts](frontend/file/file-path.ts) 与
+  [frontend/file/clipboard.ts](frontend/file/clipboard.ts) 的文件头，回归用例在
+  [tests/copy-link.test.mjs](tests/copy-link.test.mjs)。
 - `InfraFileConfig` 是本包**唯一有争议的页面**：接口为 `GET /infra/file-config/page` 等，
   但后端没有 `infra/file-config` 控制器，点进去必然 404。
   应用侧已在 `V20261105_120000__disable_file_config_menu.sql` 停用其菜单；
@@ -49,7 +55,7 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 
 ```bash
 # 包内（快循环）：sql.js + 手写 DDL 夹具，验判据
-cd studio/packages/system/system-file && bun test tests        # 84 pass / 0 fail
+cd studio/packages/system/system-file && bun test tests        # 130 pass / 0 fail
 cd studio && tsc --noEmit -p packages/system/system-file/tsconfig.json
 
 # 宿主（接线 + 真方言）：八条协议的 HTTP 回路，以及**真 PostgreSQL** 上的对拍

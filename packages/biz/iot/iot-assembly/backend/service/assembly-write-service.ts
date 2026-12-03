@@ -37,6 +37,7 @@ import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
+import { coreConflicts, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
 
 const NODE = 'IotNode'
 const RELATION = 'BaseNodeRelation'
@@ -154,6 +155,12 @@ export class AssemblyWriteService {
       actions: input.actions ?? [],
       events: input.events ?? [],
     }
+    // 私有能力在**落库之前**先判：键形状不合法、或与本体模型同名，都要让保存失败。
+    // 这层判据放在写侧而不是只在前端校验 —— 装配还能从 HTTP 直调保存，而
+    // 「同一段内两个同名能力」在组合时会被静默覆盖，事后从页面上看不出来。
+    const privateSections = sectionsOf(input.privateModel)
+    const invalid = invalidIdentifiers(privateSections)
+    if (invalid.length > 0) throw businessError(400, `私有能力标识不合法：${invalid.join('、')}`)
     await this.db.transaction(async (session) => {
       const manager = session
       const node = await this.ownerNode(manager, kind, id, tenantId)
@@ -181,6 +188,16 @@ export class AssemblyWriteService {
         [input.modelId, ...components.map((component) => component.modelId)],
         tenantId,
       )
+      // 私有能力与本体模型同处一个无前缀命名空间：同名键必须在这里拒绝，
+      // 不能等 `composeInteractions()` 的「组合后的能力标识冲突」——
+      // 那句文案说的是「组件与本体撞了」，而这一条是「你自己给本体起了两个同名属性」。
+      const coreDocument = input.modelId === undefined || input.modelId === null
+        ? null
+        : modelLookup(input.modelId)
+      const conflicts = coreConflicts(coreDocument, input.privateModel)
+      if (conflicts.length > 0) {
+        throw businessError(400, `私有能力与本体物模型重名：${conflicts.join('、')}`)
+      }
       input = {
         ...input,
         properties: instantiateProtocols(kind, input, components, allDrivers(), modelLookup),
@@ -259,11 +276,15 @@ export class AssemblyWriteService {
         ? null
         : JSON.stringify(input.protocol)
       const revision = Number(currentRevision) + 1
+      // 三段都空 → 存 NULL（读侧恒出 `privateModel: null`）；否则按固定段序序列化，
+      // 让「保存后立刻读回」与上一次提交逐字节相同（`useAssembly` 的脏标记靠这个）。
+      const privateModel = serializeSections(privateSections)
       const state = {
         revision,
         enabled: input.enabled === true,
         protocolConfiguration: protocolJson,
         connectionId: bindId(boundCore),
+        privateModel,
       }
       // 存在性直接用开头那次读的结果：本事务里没有任何分支会插 `iot_assembly_state`
       // （只有这里插），再查一次只会拿到同一行。原实现为此多发了一条语句。
@@ -315,6 +336,11 @@ export class AssemblyWriteService {
       ...source.configuration,
       expectedRevision: input.expectedRevision,
       productId: input.productId,
+      // 私有能力是**型号的一部分**：产品上定义的私有属性是「这种型号都有这个点」，
+      // 套用模具时就该整份带过来（点位地址仍留空，由现场在接入页填）。
+      // `...source.configuration` 已经带过来了，这里显式写一次是为了让「有意保留」
+      // 与「顺手漏写」在 diff 上区分开 —— 它曾经真的漏过。
+      privateModel: source.configuration.privateModel ?? null,
       enabled: false,
       components: source.configuration.components.map((component) => {
         // 复制模板时清掉来源的组件 id（那是产品侧的节点号）：`id` 可选，

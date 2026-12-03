@@ -1,20 +1,17 @@
 /**
- * 串口表单的字段与默认值。
+ * 连接地址（PLC4X 风格 URI）的 query 参数在界面上的读写。
+ *
+ * ## 为什么这里有一张别名表，而默认值不在这里
  *
  * 键名用**库里的规范名**（`plc4x-ts` 的 `transportParametersOf()` 与驱动
  * `connectionParameters` 声明的就是这些），不是 Kotlin 时期的 `serial.baud-rate` 那一套。
  * 两套键名同时可读（见 {@link parameterAliases}），但**只写规范名**：否则同一条连接里
  * `serial.baud-rate=9600` 与界面新填的 `baud-rate=19200` 会并存，读哪一个是运气。
+ *
+ * 默认值**不在这张表里**：早先这里有一份 `serialDefaults`（9600 / 8 / 1 / none / 1），
+ * 与库里 `transportParametersOf('serial')` 的 `default` 是同一批数字的两份副本。
+ * 页面现在直接渲染契约给的 `DriverOption.defaultValue`，库改默认值时界面自动跟。
  */
-export const serialDefaults = {
-  'baud-rate': 9600,
-  'data-bits': 8,
-  'stop-bits': 1,
-  parity: 'none',
-  'unit-id': 1
-} as const
-
-export type ConnectionParameter = keyof typeof serialDefaults
 
 /**
  * 规范名 → 存量写法。读的时候按顺序找，写的时候只用规范名并把旧键删掉。
@@ -52,8 +49,8 @@ function splitAddress(address: string) {
  * 只认 `:serial://` 会让新建的连接（草稿来自库里的规范示例）拿不到串口表单：
  * 用户在界面上根本填不了波特率。
  *
- * 串口协议判定不在这里做：调用方（`ConnectionOptions` / `ModbusConnectionParameters`）
- * 已经先按 `protocolCode` 筛过 `modbus-rtu` / `modbus-ascii`，这里只回答「地址长什么样」。
+ * 串口协议判定不在这里做：调用方（`ProtocolParameterPanel` 的串口链路格）已经按
+ * 驱动声明的传输筛过，这里只回答「地址长什么样」。
  * 因此 `modbus-tcp://COM3` 这种错地址会落到串口分支，但那条连接根本不会问到本函数。
  */
 export function isSerialConnection(address: string) {
@@ -94,33 +91,6 @@ export function serialPort(address: string) {
   return windows === null ? decoded : windows[1]!
 }
 
-/** 读参数：先按规范名找，再按存量写法找，都没有才回落到默认值。 */
-export function connectionParameter(address: string, key: ConnectionParameter) {
-  const { options } = splitAddress(address)
-  const canonical = options.get(key)
-  if (canonical !== null) return canonical
-  for (const alias of parameterAliases[key] ?? []) {
-    const legacy = options.get(alias)
-    if (legacy !== null) return legacy
-  }
-  return serialDefaults[key]
-}
-
-/**
- * 写参数：**只写规范名**，并把该参数的存量写法一并删掉。
- *
- * 不删旧键就会同时存在 `serial.baud-rate=9600` 与 `baud-rate=19200`；
- * 后端按「规范名优先」读，但别的地方（例如按字面查 `serial.baud-rate` 的旧代码、
- * 运维肉眼比对）看到的是另一个值 —— 这种「两个值都像真的」最难查。
- */
-export function updateConnectionParameter(address: string, key: ConnectionParameter, value: string | number) {
-  let next = updateConnectionOption(address, key, value)
-  for (const alias of parameterAliases[key] ?? []) {
-    next = updateConnectionOption(next, alias, undefined)
-  }
-  return next
-}
-
 /**
  * 读任意键（不限于串口表单那五个）；认别名、**不**回落到默认值。
  *
@@ -159,13 +129,23 @@ export function connectionTransport(address: string) {
   return schemes.length > 1 ? schemes.at(-1) : undefined
 }
 
+/**
+ * 写一个 query 参数：**只写规范名**，并顺手删掉它的存量写法。
+ *
+ * 不删旧键就会同时存在 `serial.baud-rate=9600` 与 `baud-rate=19200`：后端按规范名读
+ * 得到新值，而运维肉眼、按字面查旧键的脚本看到的是另一个值 —— 「两个值都像真的」
+ * 是最难查的一类现场问题。清理放在这一层，是因为所有控件都从这里写回；
+ * 早先只有串口表单会删别名，于是从通用表改同一个参数就留下了两份。
+ */
 export function updateConnectionOption(address: string, key: string, value: string | number | boolean | undefined) {
   const { base, options } = splitAddress(address)
+  const [canonical = key, ...aliases] = parameterGroupOf(key)
   if (value === undefined || value === '') {
-    options.delete(key)
+    options.delete(canonical)
   } else {
-    options.set(key, String(value))
+    options.set(canonical, String(value))
   }
+  for (const alias of aliases) options.delete(alias)
   const query = options.toString()
   return query ? `${base}?${query}` : base
 }

@@ -2,10 +2,12 @@
 import type { DrawingEventBinding } from '@scada-kernel/graphics/events.mjs'
 import type { DrawingNode, DrawingShape } from '@scada-kernel/graphics/scene.mjs'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
+import { ElButton } from 'element-plus'
 import { toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EventBindingRow from './EventBindingRow.vue'
 import { graphicsMessages } from './messages.ts'
+import type { ScadaAssetChoice } from './types.ts'
 
 const props = withDefaults(
     defineProps<{
@@ -13,7 +15,11 @@ const props = withDefaults(
         editing: boolean
         update: (patch: { eventBindings: DrawingEventBinding[] }) => void
         /** 接口资产：HTTP 动作可引用 Postman 式配方，而不是在节点里散落 URL。 */
-        apiAssets?: { code: string; name: string }[]
+        apiAssets?: ScadaAssetChoice[]
+        /** 画面 / 流程 / 脚本资产：三个动作的标识都由宿主注入候选，作者不必猜。 */
+        screens: ScadaAssetChoice[]
+        flows: ScadaAssetChoice[]
+        scripts: ScadaAssetChoice[]
     }>(),
     { apiAssets: () => [] }
 )
@@ -70,15 +76,16 @@ function updateActions(index: number, actions: ScadaAction[]) {
     <section class="event-bindings">
         <div class="event-bindings__heading">
             <strong>{{ t('eventBindings') }}</strong>
-            <button type="button" :disabled="!editing" @click="addBinding">
+            <ElButton size="small" type="primary" :disabled="!editing" @click="addBinding">
                 {{ t('addEvent') }}
-            </button>
+            </ElButton>
         </div>
         <p v-if="!node.eventBindings?.length" class="event-bindings__empty" :title="t('noEventBindings')">
             {{ t('noEventBindingsShort') }}
         </p>
         <EventBindingRow v-for="(binding, bindingIndex) in node.eventBindings ?? []" :key="node.id + ':' + bindingIndex"
-            :binding="binding" :editing="editing" :api-assets="apiAssets" @update="updateBinding(bindingIndex, $event)"
+            :binding="binding" :editing="editing" :api-assets="apiAssets" :screens="screens" :flows="flows"
+            :scripts="scripts" @update="updateBinding(bindingIndex, $event)"
             @actions="updateActions(bindingIndex, $event)" @remove="removeBinding(bindingIndex)" />
     </section>
 </template>

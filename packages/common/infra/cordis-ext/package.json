@@ -14,6 +14,17 @@
     "./resolver": "./resolver.ts",
     "./container": "./container.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "container.ts",
+    "frontend",
+    "resolver.ts",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

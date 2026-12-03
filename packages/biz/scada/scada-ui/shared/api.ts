@@ -271,7 +271,6 @@ export class HttpScadaWorkshopService extends ScadaWorkshopService {
                 status: 1,
                 visible: true,
                 keepAlive: false,
-                alwaysShow: true,
                 icon: 'ep:document'
             }
         })

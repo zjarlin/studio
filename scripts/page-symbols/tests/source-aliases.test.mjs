@@ -62,7 +62,7 @@ describeIfHost('真实宿主解析到宿主源码根，包内源码可回落到�
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: hostMode })
   assert.equal(
-    withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/PreviewWrapper.vue'),
+    withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/frontend/views/iot/assets/index.vue'),
     'ui/src/router.ts',
   )
 })

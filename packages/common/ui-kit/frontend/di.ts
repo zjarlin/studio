@@ -50,6 +50,10 @@ import "./system-services/services.ts";
 // 「import 了却没人引用」的无用导入。
 export { HostConfigurationInput } from '@zjarlin/config-center/host-configuration';
 export { IconRendererCompiletimePlugin } from "./host-icon-renderer.ts";
+// 视口端口（`HOST_VIEWPORT`）：token 在本包 `shared/viewport.ts`，消费方是本包的
+// `Descriptions`（窄屏纵向排列）。绑定必须跟着包走 —— 以前宿主不绑，真实环境里
+// 读到的永远是兜底 `false`，症状是「手机上描述列表还是横向两列」。
+export { HostViewportCompiletimePlugin } from "./host/viewport-plugin.ts";
 
 /** 供 `apply` 里读端口用的最小内核上下文：只取本文件真正用到的两件事。 */
 type KernelContext = Context;

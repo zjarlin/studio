@@ -166,7 +166,6 @@ CREATE TABLE system_menu (
   update_time TEXT,
   updater INTEGER,
   creator INTEGER,
-  always_show INTEGER,
   component TEXT,
   component_name TEXT,
   icon TEXT,
@@ -720,11 +719,11 @@ export async function seedWriteDatabase(db: Db): Promise<void> {
   await query(
     db,
     `INSERT INTO system_menu
-      (id, create_time, update_time, updater, creator, always_show, component, component_name, icon,
+      (id, create_time, update_time, updater, creator, component, component_name, icon,
        keep_alive, name, path, permission, sort, status, type, visible, parent_id)
-     VALUES (2, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL, NULL,
+     VALUES (2, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL,
        NULL, 'M2', NULL, NULL, 1, 0, 2, NULL, NULL),
-            (3, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL, NULL,
+            (3, '2021-01-05 17:03:48', '2020-01-01 00:00:00', NULL, NULL, NULL, NULL, NULL,
        NULL, 'M3', NULL, NULL, 2, 0, 2, NULL, NULL)`,
   )
   await query(db, 'INSERT INTO system_user_role (user_id, role_id) VALUES (2, 2)')

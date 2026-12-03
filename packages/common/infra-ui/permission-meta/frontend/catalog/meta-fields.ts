@@ -57,8 +57,10 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
   componentName: { type: 'string', summary: '路由记录名的旧写法；现在由 defineOptions({ name }) 推导' },
 
   // ---- 父级与 URL ----
-  parentName: { type: 'string', summary: '父目录的中文名；只写它就会自动建目录' },
-  parent: { type: 'string', summary: '父目录的绝对 URL（钉死目录地址时写在其中一个页面上）' },
+  parentName: { type: 'string', summary: '父目录的中文名；只写它就会自动建目录（URL 取页面所在的文件夹名）' },
+  // 逃生口而不是常规写法：目录 URL 现在取页面所在的文件夹名（`mobile/` → `/mobile`），
+  // 只有「想保住历史地址」或「一个中文目录跨两棵文件夹树」才需要钉。
+  parent: { type: 'string', summary: '父目录的绝对 URL；只在文件夹名表达不出想要的目录地址时才写' },
   path: { type: 'string', summary: '页面/目录的绝对 URL；省略时按文件位置推导' },
 
   // ---- 运行期开关 ----
@@ -73,7 +75,6 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
     summary: 'false = 页面不参与 KeepAlive 缓存。正式位置是同文件 defineOptions({ keepAlive })',
     componentOwned: true,
   },
-  alwaysShow: { type: 'boolean', summary: '目录始终展示（即使只有一个子项）' },
 
   // ---- 布局 ----
   layout: {

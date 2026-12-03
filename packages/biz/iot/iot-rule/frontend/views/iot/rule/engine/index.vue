@@ -145,6 +145,7 @@
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
+  type EntityId,
   type RuleDraft,
   type RuleExecution,
   type RuleLifecycleState,
@@ -164,7 +165,10 @@ const queryFormRef = ref()
 const formRef = ref()
 const evidenceVisible = ref(false)
 const evidenceLoading = ref(false)
-const runningRuleId = ref<string>()
+// `EntityId`（number | string）：草稿 id 由后端给，可能是数字也可能是字符串。
+// 写成 `ref<string>()` 时 `runningRuleId.value = row.id` 就报「EntityId 不能赋给 string」，
+// 与 `RuleEngineForm.vue` 里 `currentId` 同一处根因。
+const runningRuleId = ref<EntityId>()
 const executions = ref<RuleExecution[]>([])
 const queryParams = reactive({
   pageNo: 1,

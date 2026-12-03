@@ -6,6 +6,7 @@ import { normalizeInspectorTab, type InspectorTab } from '@scada-kernel/graphics
 import type { DrawingNode, DrawingShape } from '@scada-kernel/graphics/scene.mjs'
 import type { SymbolDefinition, SymbolState } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { PropertyContribution } from '@zjarlin/canvas-kernel/plugin/types'
+import { ElButton, ElColorPicker, ElOption, ElSelect, ElSwitch } from 'element-plus'
 import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CapabilityComposer from './CapabilityComposer.vue'
@@ -14,6 +15,7 @@ import EventBindingsEditor from './EventBindingsEditor.vue'
 import InspectorTabs from './InspectorTabs.vue'
 import { graphicsMessages } from './messages.ts'
 import MotionBar from './MotionBar.vue'
+import PanelInput from './PanelInput.vue'
 import PropertyListEditor from './PropertyListEditor.vue'
 import ShapeAppearanceRules from './ShapeAppearanceRules.vue'
 import ShapeInputSection from './ShapeInputSection.vue'
@@ -22,6 +24,7 @@ import ShapeProperties from './ShapeProperties.vue'
 import SourceComponentPropsEditor from './SourceComponentPropsEditor.vue'
 import StateSwatches from './StateSwatches.vue'
 import VisibilityConditionEditor from './VisibilityConditionEditor.vue'
+import type { ScadaAssetChoice } from './types.ts'
 
 // 选中对象的属性面板：一个 Tab 一屏，替代原来一路铺到底的抽屉式长表单。
 // 页面只负责把「选中是谁 + 可用属性」传进来；改文档仍走上层的 update/updateShape。
@@ -31,7 +34,15 @@ const props = defineProps<{
     definition?: SymbolDefinition
     properties: PropertyContribution[]
     editing: boolean
-    apiAssets: { code: string; name: string }[]
+    apiAssets: ScadaAssetChoice[]
+    /**
+     * 画面 / 流程 / 脚本资产：交互页的动作字段按这三份候选渲染成下拉。
+     * 必填（可为空数组）而不是可选：漏接线时类型检查会直接报，不会静默退回手填——
+     * 那正是「作者不知道有哪些 key」的老问题。
+     */
+    screens: ScadaAssetChoice[]
+    flows: ScadaAssetChoice[]
+    scripts: ScadaAssetChoice[]
     inspectorComponents: Component[]
     symbolLabel: (code: string) => string
     initialTab?: string
@@ -43,7 +54,11 @@ const emit = defineEmits<{
     updateShape: [patch: Partial<Omit<DrawingShape, 'id' | 'kind'>>]
     decoration: [decoration: DrawingDecoration | undefined]
     setListProperty: [property: PropertyContribution, value: unknown[]]
-    setProperty: [property: PropertyContribution, event: Event]
+    /**
+     * 属性值已经按控件类型归一化（数字是 number、开关是 boolean、JSON 是原文），
+     * 解析与校验留在宿主：组件只负责「用户改成了什么」，不重复实现落盘规则。
+     */
+    setProperty: [property: PropertyContribution, value: unknown]
     fillCanvas: []
     exportSymbol: []
 }>()
@@ -63,8 +78,8 @@ function selectTab(value: string) {
 function toggleColor(enabled: boolean) {
     if (current.value) patch(capabilityPatch(current.value, 'color', enabled))
 }
-function setColor(event: Event) {
-    setColorValue((event.target as HTMLInputElement).value)
+function setColor(value: string) {
+    setColorValue(value)
 }
 function setColorValue(value: string) {
     if (!/^#[0-9a-fA-F]{6}$/.test(value)) return
@@ -84,6 +99,13 @@ function patch(values: Record<string, unknown>, coalesceKey?: string) {
  * JSON 属性以格式化文本呈现：直接读配置，未配置时读默认值。
  * 解析失败不回写配置，输入框保留用户原文，由 setProperty 把错误报到面板。
  */
+/** 下拉属性的当前值：只保留 `el-option` 能承载的标量，其余按「未选」处理。 */
+function selectValue(property: PropertyContribution): string | number | boolean {
+    const value = props.node?.config?.[property.key] ?? property.default
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? value
+        : ''
+}
 function jsonText(property: PropertyContribution): string {
     const value = props.node?.config?.[property.key] ?? property.default ?? null
     try {
@@ -122,15 +144,19 @@ function pickState(state: SymbolState) {
             </div>
             <p v-if="isNode" class="inspector-hint">{{ t('stateHint') }}</p>
             <label class="inspector-toggle">
-                <input type="checkbox" :checked="Boolean(decoration?.color)" :disabled="!editing"
-                    @change="toggleColor(($event.target as HTMLInputElement).checked)" />
+                <ElSwitch size="small" :model-value="Boolean(decoration?.color)" :disabled="!editing"
+                    :aria-label="t('capabilities.colorOverrideEnable')"
+                    @update:model-value="(value: string | number | boolean) => toggleColor(value === true)" />
                 {{ t('capabilities.colorOverrideEnable') }}
             </label>
             <label v-if="decoration?.color">
                 {{ t('capabilities.colorValue') }}
-                <input type="color" :value="decoration.color" :disabled="!editing" @input="setColor" />
-                <input type="text" :aria-label="t('capabilities.colorValue')" :value="decoration.color" maxlength="7"
-                    placeholder="#38bdf8" :disabled="!editing" @change="setColor" />
+                <span class="color-row">
+                    <ElColorPicker :aria-label="t('capabilities.colorValue')" :model-value="decoration.color"
+                        :disabled="!editing" size="small" @change="(value: string | null) => value && setColor(value)" />
+                    <PanelInput :aria-label="t('capabilities.colorValue')" :model-value="decoration.color"
+                        :maxlength="7" placeholder="#38bdf8" :disabled="!editing" @change="setColor" />
+                </span>
             </label>
             <p class="inspector-hint">{{ t('capabilities.colorHint') }}</p>
         </div>
@@ -138,25 +164,28 @@ function pickState(state: SymbolState) {
             <ShapeProperties v-if="shape" section="geometry" :shape="shape" :editing="editing" :t="t"
                 @update="emit('updateShape', $event)" />
             <div v-if="isNode" class="position-fields">
-                <label>X<input type="number" :value="current!.x" :disabled="!editing"
-                        @change="patch({ x: Number(($event.target as HTMLInputElement).value) })" /></label>
-                <label>Y<input type="number" :value="current!.y" :disabled="!editing"
-                        @change="patch({ y: Number(($event.target as HTMLInputElement).value) })" /></label>
+                <label>X<PanelInput type="number" aria-label="X" :model-value="String(current!.x)"
+                        :disabled="!editing"
+                        @change="(value: string) => patch({ x: Number(value) })" /></label>
+                <label>Y<PanelInput type="number" aria-label="Y" :model-value="String(current!.y)"
+                        :disabled="!editing"
+                        @change="(value: string) => patch({ y: Number(value) })" /></label>
             </div>
             <div v-if="isNode" class="position-fields">
                 <label>{{ t('scale')
-                }}<input type="number" min="0.25" max="8" step="0.1" :value="current!.scale" :disabled="!editing"
-                        @change="patch({ scale: Number(($event.target as HTMLInputElement).value) })" /></label>
+                }}<PanelInput type="number" min="0.25" max="8" step="0.1" :aria-label="t('scale')"
+                        :model-value="String(current!.scale)" :disabled="!editing"
+                        @change="(value: string) => patch({ scale: Number(value) })" /></label>
                 <label>{{ t('rotation')
-                }}<input type="number" min="-360" max="360" step="15" :value="current!.rotation"
-                        :disabled="!editing"
-                        @change="patch({ rotation: Number(($event.target as HTMLInputElement).value) })" /></label>
+                }}<PanelInput type="number" min="-360" max="360" step="15" :aria-label="t('rotation')"
+                        :model-value="String(current!.rotation)" :disabled="!editing"
+                        @change="(value: string) => patch({ rotation: Number(value) })" /></label>
             </div>
             <!-- 铺满画布：几何量一次算清（x/y 归零 + 等比缩放），不新增第二份「尺寸」状态。 -->
             <div v-if="isNode" class="position-fields">
-                <button type="button" class="fill-canvas" :disabled="!editing" @click="emit('fillCanvas')">
+                <ElButton class="fill-canvas" :disabled="!editing" @click="emit('fillCanvas')">
                     {{ t('fillCanvas') }}
-                </button>
+                </ElButton>
             </div>
             <p v-if="isNode" class="inspector-hint">{{ t('fillCanvasHint') }}</p>
         </div>
@@ -167,9 +196,10 @@ function pickState(state: SymbolState) {
             </p>
             <label v-if="isNode">
                 {{ t('name') }}
-                <input :value="node!.label" :disabled="!editing" maxlength="100"
-                    @focus="($event.target as HTMLInputElement).select()"
-                    @input="patch({ label: ($event.target as HTMLInputElement).value }, 'label:' + node!.id)" />
+                <!-- 名称逐字提交：画布标题要跟着改，撤销靠合并键压成一步。 -->
+                <PanelInput :model-value="node!.label ?? ''" :disabled="!editing" :maxlength="100"
+                    :aria-label="t('name')" immediate select-on-focus
+                    @change="(value: string) => patch({ label: value }, 'label:' + node!.id)" />
             </label>
             <blockquote v-else>
                 <ShapeProperties section="appearance" :shape="shape!" :editing="editing" :t="t"
@@ -181,24 +211,28 @@ function pickState(state: SymbolState) {
                     :value="(node!.config?.[property.key] ?? property.default) as unknown[]" :disabled="!editing"
                     @change="emit('setListProperty', property, $event)" />
                 <!-- JSON 属性：结构拆不成固定字段，给一段可编辑的 JSON 文本；失焦时校验后写回。 -->
-                <textarea v-else-if="property.kind === 'json'" class="property-json" spellcheck="false"
-                    :readonly="!editing" :value="jsonText(property)" @change="emit('setProperty', property, $event)" />
-                <select v-else-if="property.kind === 'select'" :value="node!.config?.[property.key] ?? property.default"
-                    :disabled="!editing" @change="emit('setProperty', property, $event)">
-                    <option v-for="option in property.options" :key="String(option.value)" :value="option.value"
-                        :selected="String(option.value) === String(node!.config?.[property.key] ?? property.default)
-                            ">
-                        {{ option.label }}
-                    </option>
-                </select>
-                <input v-else :type="property.kind === 'boolean'
-                    ? 'checkbox'
-                    : property.kind === 'binding' || property.kind === 'id'
-                        ? 'text'
-                        : property.kind
-                    " :value="node!.config?.[property.key] ?? property.default"
-                    :checked="Boolean(node!.config?.[property.key] ?? property.default)" :disabled="!editing"
-                    @change="emit('setProperty', property, $event)" />
+                <PanelInput v-else-if="property.kind === 'json'" class="property-json" type="textarea" :rows="8"
+                    :aria-label="property.label" :model-value="jsonText(property)" :readonly="!editing"
+                    @change="(value: string) => emit('setProperty', property, value)" />
+                <!-- `PropertyContribution.default` 是 `unknown`（列表、JSON 都可能用它），
+                     而 `el-select` 的 model-value 只收基础标量。下拉属性按声明收敛成
+                     「选项值 / 空」两种形态：非标量的默认值本来就不会出现在 select 选项里。 -->
+                <ElSelect v-else-if="property.kind === 'select'" :model-value="selectValue(property)"
+                    :disabled="!editing" :aria-label="property.label" popper-class="scada-select-popper"
+                    @change="(value: string | number | boolean | undefined) => emit('setProperty', property, value)">
+                    <ElOption v-for="option in property.options" :key="String(option.value)" :value="option.value"
+                        :label="option.label" />
+                </ElSelect>
+                <ElSwitch v-else-if="property.kind === 'boolean'" :aria-label="property.label"
+                    :model-value="Boolean(node!.config?.[property.key] ?? property.default)" :disabled="!editing"
+                    @update:model-value="
+                        (value: string | number | boolean) => emit('setProperty', property, value === true)
+                    " />
+                <PanelInput v-else :type="property.kind === 'number' ? 'number' : 'text'"
+                    :aria-label="property.label"
+                    :model-value="String(node!.config?.[property.key] ?? property.default ?? '')"
+                    :disabled="!editing"
+                    @change="(value: string) => emit('setProperty', property, value)" />
             </label>
             <component :is="component" v-for="(component, index) in inspectorComponents" :key="index" :node="node"
                 :editing="editing" :update="(value: Partial<DrawingNode>) => emit('update', value)" />
@@ -208,15 +242,16 @@ function pickState(state: SymbolState) {
             <div v-if="isNode && definition" class="port-summary">
                 <span>{{ t('ports') }}</span><b>{{definition.ports.map((port) => port.id).join(' · ')}}</b>
             </div>
-            <button v-if="isNode" type="button" class="export-symbol" @click="emit('exportSymbol')">
+            <ElButton v-if="isNode" class="export-symbol" :disabled="!editing" @click="emit('exportSymbol')">
                 {{ t('exportSymbol') }}
-            </button>
+            </ElButton>
         </div>
 
         <div v-else-if="tab === 'decoration'" class="inspector-body">
             <label class="inspector-toggle">
-                <input type="checkbox" :checked="hidden" :disabled="!editing"
-                    @change="patch({ hidden: ($event.target as HTMLInputElement).checked })" />
+                <ElSwitch size="small" :aria-label="t('shapes.hiddenObject')" :model-value="hidden"
+                    :disabled="!editing"
+                    @update:model-value="(value: string | number | boolean) => patch({ hidden: value === true })" />
                 {{ t('shapes.hiddenObject') }}
             </label>
             <p class="inspector-hint">{{ t('shapes.hiddenHint') }}</p>
@@ -231,7 +266,8 @@ function pickState(state: SymbolState) {
 
         <div v-else-if="tab === 'interaction'" class="inspector-body">
             <VisibilityConditionEditor :node="current!" :editing="editing" :update="patch" />
-            <EventBindingsEditor :node="current!" :editing="editing" :update="patch" :api-assets="apiAssets" />
+            <EventBindingsEditor :node="current!" :editing="editing" :update="patch" :api-assets="apiAssets"
+                :screens="screens" :flows="flows" :scripts="scripts" />
             <ShapeInputSection v-if="hasShapeRuntime" :input="shape!.input" :bound="Boolean(shape!.binding)"
                 :editing="editing" :t="t" @update="emit('updateShape', { input: $event })" />
             <slot name="binding" :node="current" :update="patch" :editing="editing" />
@@ -285,18 +321,15 @@ function pickState(state: SymbolState) {
     gap: 6px;
 }
 
-.property-json {
+/* JSON 属性用组件库的 textarea 承载：外观、聚焦与禁用都交给它，
+   这里只补等宽字体与「不自动换行」的阅读需求（结构化文本按行对齐才好对照）。 */
+.property-json :deep(.el-textarea__inner) {
     min-height: 120px;
-    padding: 6px 8px;
-    border: 1px solid var(--scada-border, #2b3a46);
-    border-radius: 4px;
-    background: var(--scada-bg-sunken, #0b1218);
-    color: var(--scada-text-strong, #d8e7f0);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px;
     line-height: 1.5;
-    resize: vertical;
     white-space: pre;
+    overflow-x: auto;
 }
 
 .inspector-hint {
@@ -334,23 +367,27 @@ function pickState(state: SymbolState) {
     gap: 10px;
 }
 
-.fill-canvas {
+/* 铺满画布占满两列：按钮外观交给 el-button，这里只管网格位置。 */
+.position-fields > .fill-canvas {
     grid-column: 1 / -1;
-    border: 1px solid var(--scada-border);
-    border-radius: 4px;
-    background: var(--scada-bg-input);
-    color: var(--scada-text-strong);
-    padding: 6px 10px;
-    cursor: pointer;
+    margin-left: 0;
+    width: 100%;
 }
 
-.fill-canvas:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
+.color-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
 }
 
-.inspector-body input[type='color'] {
-    height: 38px;
-    padding: 4px;
+/* 色板触发器与文本输入同高：两者并排时高度不一致会显得错位。 */
+.color-row > .el-color-picker {
+    flex: 0 0 auto;
+}
+
+.color-row > .el-input {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 </style>

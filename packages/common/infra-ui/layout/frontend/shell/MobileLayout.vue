@@ -9,6 +9,7 @@ import {
     MobileLayoutContribution,
     MobileNavContribution,
 } from './extensions.ts'
+import { MOBILE_HOME_ROUTE, MOBILE_ME_ROUTE, mobileTabPath } from '@ui-kit/host/router'
 
 // 移动业务壳（现场页）。
 //
@@ -18,8 +19,9 @@ import {
 // 也是它），于是整份应用里「菜单怎么遍历、哪些可见」只有一份实现。
 //
 // 底栏默认关闭：页面显式声明 `mobileFooter: true`（源码 `defineOptions({ mobileFooter: true })`，
-// 由 `router-meta` 采集到 `route.meta`）后，宿主装了 Vant 才渲染默认 `van-tabbar`
-// （`/m/home`、`/m/me`）。这不算「第二套菜单」——它只有两个固定入口，
+// 由 `router-meta` 采集到 `route.meta`）后，宿主装了 Vant 才渲染默认 `van-tabbar`。
+// 两个入口按**路由名**找（`MobileHome` / `MyPageMobile`），不写死 URL：目录地址属于
+// 运行期菜单配置，源码里不该有第二份。这不算「第二套菜单」——它只有两个固定入口，
 // 不读导航树；注册型贡献仍然优先，两者不会同时出现。
 //
 // **本壳不挂 `<KeepAlive>`**（正文是裸 `<RouterView />`）：移动页离开即卸载，现场页的任务态
@@ -28,16 +30,29 @@ import {
 //
 // 于是页面上的 `defineOptions({ keepAlive: false })` 在本壳里是**无操作**：那个声明管的是
 // 后台壳（`AdminLayout` 的 `<KeepAlive>`）进不进缓存，不是「移动端要不要缓存」的开关。
-// 少数移动页（`/m/home`）仍带着 `keepAlive: false`，是从 `v-meta` 原样迁过来的历史值，
+// 少数移动页（`MobileHome`）仍带着 `keepAlive: false`，是从 `v-meta` 原样迁过来的历史值，
 // 写了不报错、也不改变移动端行为；要清掉它得连同采集产物一起重新验收，所以先留着。
 // 真正决定移动端行为的是本文件有没有 `<KeepAlive>` 这一句。
 const route = useRoute()
 const router = useRouter()
 
-const tabs = [
-    { name: 'home', path: '/m/home', icon: 'wap-home-o', label: '主页' },
-    { name: 'me', path: '/m/me', icon: 'contact', label: '我的' },
-] as const
+/**
+ * 默认底栏的两项。
+ *
+ * `path` 现算（`mobileTabPath`）：移动端目录的 URL 由运行期菜单配置决定 —— 管理员改了
+ * 目录地址，底栏要跟着走，而不是把人送进 404。没装那个页面时这一项直接不出现。
+ */
+const defaultTabs = computed(() =>
+    (
+        [
+            { key: 'home', route: MOBILE_HOME_ROUTE, icon: 'wap-home-o', label: '主页' },
+            { key: 'me', route: MOBILE_ME_ROUTE, icon: 'contact', label: '我的' },
+        ] as const
+    ).flatMap((tab) => {
+        const path = mobileTabPath(tab.route)
+        return path === undefined ? [] : [{ key: tab.key, route: tab.route, path, icon: tab.icon, label: tab.label }]
+    }),
+)
 
 /**
  * 一个区域的可见贡献。
@@ -71,11 +86,11 @@ const hasVantTabbar = computed(() => typeof VanTabbar !== 'string')
  * 判据不能合成一条 `||`：合成之后「宿主传了插槽」会连带把注册型贡献也放出来。
  */
 const activeTab = computed(
-    () => tabs.find(tab => tab.path === route.path)?.name ?? tabs[0].name,
+    () => defaultTabs.value.find((tab) => tab.path === route.path)?.key ?? defaultTabs.value[0]?.key,
 )
 
-function navigateToTab(name: string | number) {
-    const tab = tabs.find(item => item.name === name)
+function navigateToTab(key: string | number) {
+    const tab = defaultTabs.value.find((item) => item.key === key)
     if (tab) void router.push(tab.path)
 }
 </script>
@@ -104,9 +119,9 @@ function navigateToTab(name: string | number) {
             <slot name="footer">
                 <component :is="entry.component" v-for="entry in footer" :key="entry.id" :class="entry.className" />
                 <!-- 默认底栏只在没有注册型底栏时才出现，避免两块底栏叠在一起。 -->
-                <component :is="VanTabbar" v-if="!footer.length && hasVantTabbar" :model-value="activeTab" fixed
-                    placeholder safe-area-inset-bottom @change="navigateToTab">
-                    <component :is="VanTabbarItem" v-for="tab in tabs" :key="tab.name" :name="tab.name"
+                <component :is="VanTabbar" v-if="!footer.length && hasVantTabbar && defaultTabs.length"
+                    :model-value="activeTab" fixed placeholder safe-area-inset-bottom @change="navigateToTab">
+                    <component :is="VanTabbarItem" v-for="tab in defaultTabs" :key="tab.key" :name="tab.key"
                         :icon="tab.icon">
                         {{ tab.label }}
                     </component>

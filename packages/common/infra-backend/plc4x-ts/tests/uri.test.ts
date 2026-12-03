@@ -341,8 +341,80 @@ describe("格式化与往返", () => {
     expect(parsePlcUri(uri, driverOf("modbus-rtu")).serialPath).toBe("COM3")
   })
 
+  test("十六进制参数：传声明时写 `0x`，往返是同一个数", () => {
+    /**
+     * `coerceParameter()` 对 `kind: "hex"` 走 `parseInt(text, 16)`：同一个 255，
+     * 不带前缀写成 `255` 会被读回 **597**。所以「格式化 → 解析」这条往返对
+     * 三菱的 `pc-no` / `module-io` / `monitor-timer` 只有带上 `specs` 才成立。
+     *
+     * 不传 `specs` 时保持原行为（十进制写法）—— 那是给只认数值的调用方的兼容路径，
+     * 它不可能对 hex 参数往返，这一点写在 `PlcUriInput.specs` 的注释里。
+     */
+    const driver = driverOf("melsec-mc-tcp")
+    const uri = formatPlcUri({
+      driver: "melsec-mc-tcp",
+      host: "10.0.0.5",
+      port: 6000,
+      protocolParams: { "pc-no": 0xff, "module-io": 0x03ff, "monitor-timer": 0x10 },
+      specs: driver.connectionParameters,
+    })
+    expect(uri).toContain("pc-no=0xff")
+    expect(uri).toContain("module-io=0x3ff")
+    expect(uri).toContain("monitor-timer=0x10")
+    const parsed = parsePlcUri(uri, driver)
+    expect(parsed.protocolParams["pc-no"]).toBe(0xff)
+    expect(parsed.protocolParams["module-io"]).toBe(0x03ff)
+    expect(parsed.protocolParams["monitor-timer"]).toBe(0x10)
+
+    // 不传 `specs`：仍是十进制文本，这里只钉住「不会自己猜一个进制」。
+    const decimal = formatPlcUri({
+      driver: "melsec-mc-tcp",
+      host: "10.0.0.5",
+      port: 6000,
+      protocolParams: { "pc-no": 0xff },
+    })
+    expect(decimal).toContain("pc-no=255")
+  })
+
   test("协议别名在格式化时收敛为规范名", () => {
     expect(formatPlcUri({ driver: "s7", host: "h", port: 102 })).toBe("siemens-s7://h:102")
+  })
+
+  test("十六进制参数写成 0x：传了声明时回显串能被自己读回同一个数", () => {
+    /**
+     * 三菱的 `pc-no` / `module-io` / `monitor-timer` 是 `kind: "hex"`，
+     * `coerceParameter()` 按 `parseInt(text, 16)` 读。写成十进制 `255` 会被读回 597 ——
+     * 回显串（日志、接口）与实际发出去的帧就不是同一台设备的配置。
+     *
+     * 两种调用都要成立：传 `specs` 时写出 `0x…`，不传时保持旧的十进制形状（向后兼容，
+     * 但那样的串只对十进制参数可往返）。
+     */
+    const driver = driverOf("melsec-mc-tcp")
+    const uri = formatPlcUri({
+      driver: "melsec-mc-tcp",
+      host: "10.0.0.5",
+      port: 6000,
+      protocolParams: { "pc-no": 0xff, "module-io": 0x03ff, "monitor-timer": 0x10, "network-no": 1 },
+      specs: driver.connectionParameters,
+    })
+    expect(uri).toBe(
+      "melsec-mc-tcp://10.0.0.5:6000?pc-no=0xff&module-io=0x3ff&monitor-timer=0x10&network-no=1",
+    )
+    const parsed = parsePlcUri(uri, driver)
+    // 往返不丢数：十进制 1 的 `network-no` 仍是 1，十六进制那三项各回各的值。
+    // 用 `toMatchObject` 而不是 `toEqual`：解析会把声明里带 `default` 的参数一并补齐
+    // （`station` 这类没写进串的项也会出现），那是解析器的契约，不是本用例要钉的东西。
+    expect(parsed.protocolParams).toMatchObject({
+      "pc-no": 0xff,
+      "module-io": 0x03ff,
+      "monitor-timer": 0x10,
+      "network-no": 1,
+    })
+
+    // 不传声明：仍按十进制写（老调用方的行为不变）。
+    expect(
+      formatPlcUri({ driver: "melsec-mc-tcp", host: "h", port: 6000, protocolParams: { "pc-no": 255 } }),
+    ).toBe("melsec-mc-tcp://h:6000?pc-no=255")
   })
 })
 
@@ -366,6 +438,18 @@ describe("参数清单", () => {
       "request-timeout-ms",
       "reconnect",
     ])
+  })
+
+  test("只有「这条线怎么接」的四项标 link；超时与重连是链路上的行为，不标", () => {
+    // 界面按 `link` 把串口设备名与这四项放进同一格「串口链路」，
+    // 超时/重连留在「传输参数」—— 与 TCP 连接同一个位置。
+    // 若判据退化成 `transport === "serial"`，串口连接会把超时挪走，
+    // 于是同一个参数在两种连接里位于两个不同分组。
+    const links = transportParametersOf("serial")
+      .filter((item) => item.link === true)
+      .map((item) => item.name)
+    expect(links).toEqual(["baud-rate", "data-bits", "stop-bits", "parity"])
+    expect(transportParametersOf("tcp").some((item) => item.link === true)).toBe(false)
   })
 
   test("每个内置驱动都声明了自己的连接参数，且站号角色只有一份", () => {

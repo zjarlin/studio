@@ -147,8 +147,10 @@
       "@zjarlin/scada-ui/frontend/*": ["./packages/biz/scada/scada-ui/frontend/*"]
     }
   },
-  // 注：packages/biz/iot/iot-device 是生成给宿主的页面包，`@/` 别名与全局类型只在宿主里有意义，
-  // 本地 tsconfig 不检查它们（由各自宿主的 typecheck 负责）。
+  // 注：页面包（`packages/biz/**`、`packages/common/infra/runtime-crud`、`system/system-*` 的
+  // `frontend/`）的 `@/` 别名、自动导入与全局类型只在宿主里有意义，这里不检查它们 ——
+  // 真正的门禁是宿主的 `ui/tsconfig.pages.json`（页面包）与 `ui/tsconfig.studio.json`
+  // （其余全部前端包），两者都在 `bun run --cwd ui typecheck` 里，任一处红了构建就红。
   "include": [
     "packages/**/*.ts",
     "packages/**/*.tsx",
@@ -158,8 +160,13 @@
     "packages/**/*.mjs",
     // 借宿主的全局声明：自动导入的 ref/reactive/useMessage/useI18n、*.vue 组件 shim、
     // import.meta.glob/env（pages.ts 路由发现用到）。原先写的 ../ui/types/env.d.ts 是死路径
-    // （宿主的类型声明在 ui/src/types/），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
-    "../ui/node_modules/vite/client.d.ts",
+    // （宿主的类型声明在 ui/src/env.d.ts），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
+    //
+    // `vite/client` 取**仓库根**那份：2026-11 起 bun workspaces 是 hoisted 布局，`ui/node_modules`
+    // 只剩与根版本冲突的几份副本（实测只有 `vite` / `@types` / `@zjarlin`）。写 `../ui/node_modules/...`
+    // 现在能解析只是巧合（ui 的 vite 8.3.6 确实留了一份），换个人重装就变成
+    // 「整个 program 一个 vite 类型都没有」的静默失效，所以要按布局事实写路径。
+    "../node_modules/vite/client.d.ts",
     "packages/common/ui-kit/frontend/types/auto-imports.d.ts",
     "packages/common/ui-kit/frontend/types/global.d.ts",
     "packages/common/ui-kit/frontend/types/vue-shims.d.ts",
@@ -186,7 +193,9 @@
     // JSON 工具包同样只有 Node 半边（纯函数、零运行时依赖），`types: ["bun"]` 与本文件的
     // `types: ["node"]` 不同；本文件是宿主前端视图，收进来只会得到无关的假错。
     "packages/common/infra/json-kit",
-    // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立）。
+    // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立），
+    // 落点是 `ui/tsconfig.studio.json`；本文件是编辑器视图，exclude 它们只是避免
+    // 根 `tsc`（非 vue-tsc）把 `.vue` 当纯文本解析出一堆假错。
     // 装配壳 scada-ui 仍是本仓本地检查对象：它的 module.ts 是装配契约的唯一实现。
     // 路径按三层布局（`packages/biz/<domain>/<pkg>`）写：写成两层时 tsc 不会报错，
     // 只是这条 exclude 变成不存在的路径被静默忽略，包又悄悄回到 program 里。

@@ -75,7 +75,7 @@
  *
  * | 键 | 写库 | 计入 `data` |
  * | --- | --- | --- |
- * | `alwaysShow` / `component` / `componentName` / `icon` / `keepAlive` / `name` /
+ * | `component` / `componentName` / `icon` / `keepAlive` / `name` /
  *   `path` / `permission` / `sort` / `status` / `type` / `visible` | ✓ | ✓ |
  * | `parent`（`{"id":X}`）→ `parent_id` | ✓ | ✓ |
  * | `parentId`（平铺 id）→ `parent_id` | ✓ | ✓ |
@@ -234,7 +234,6 @@ const ROLE_SCALARS = [
  * `id` 不在表里：它是匹配键，不是待写列。
  */
 const MENU_WRITABLE: readonly (readonly [string, string])[] = [
-  ['alwaysShow', 'always_show'],
   ['component', 'component'],
   ['componentName', 'component_name'],
   ['icon', 'icon'],
@@ -270,7 +269,7 @@ const MENU_COUNTED_ONLY: ReadonlySet<string> = new Set(['createTime', 'updateTim
  * 提交这些列的 `null` 时 JVM **跳过该列**而不是报错（`wp52-B` / `wp63-B`），
  * 因为 Jimmer 的 Draft 里 `null` 表示「不加载这一列」，写库里就不进 SET。
  * 可空列（`component` / `icon` / `path` / `permission` / `component_name` /
- * `visible` / `keep_alive` / `always_show` / `parent_id` / `creator` / `updater`）
+ * `visible` / `keep_alive` / `parent_id` / `creator` / `updater`）
  * 则**真的写 NULL**。
  *
  * 列名与 `\d system_menu` 的 `Nullable` 列逐字核对过（182）。
@@ -334,7 +333,6 @@ interface MappingRow {
  * `UPDATE` 少了列不会报错，只会让「提交了却没落库」看起来像前端没提交。
  */
 const MENU_PROPERTY_OF_COLUMN: Readonly<Record<string, string>> = {
-  always_show: 'alwaysShow',
   component: 'component',
   component_name: 'componentName',
   icon: 'icon',
@@ -1163,7 +1161,7 @@ function menuScalarsOf(record: Readonly<Record<string, unknown>>): {
  *
  * | 列类型 | 收什么 |
  * | --- | --- |
- * | `Boolean?`（`alwaysShow` / `keepAlive` / `visible`） | `true`/`false`、`"true"`/`"false"`（大小写不敏感）、任意整数 |
+ * | `Boolean?`（`keepAlive` / `visible`） | `true`/`false`、`"true"`/`"false"`（大小写不敏感）、任意整数 |
  * | `Int`（`sort` / `status` / `type`） | 数字（浮点截断）、数字字符串；`""`/`"null"` → null（再由 NOT NULL 判据跳过） |
  * | `String?`（其余） | 字符串、数字、布尔；`"null"`/`""` 是**字面量** |
  *
@@ -1185,7 +1183,6 @@ function menuColumnValue(
 
 /** `SystemMenu` 的布尔标量；其余非整型属性一律按文本处理。 */
 const BOOLEAN_MENU_PROPERTIES: ReadonlySet<string> = new Set([
-  'alwaysShow',
   'keepAlive',
   'visible',
 ])

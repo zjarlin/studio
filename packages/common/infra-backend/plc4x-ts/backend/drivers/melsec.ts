@@ -11,6 +11,7 @@ import type {
   PlcWriteRequest,
 } from "../contract.ts"
 import { scalarByteWidth } from "../byte-transform.ts"
+import { PLC_AREA_LIMITS } from "../../shared/plc-areas.ts"
 import { FrameBuilder, asciiToBytes, bytesToAscii, fromHexUpper, toHexUpper } from "../frame.ts"
 import type { FrameParser, PlcTransportKind } from "../transport.ts"
 import type { PlcDataType } from "../../shared/types.ts"
@@ -160,8 +161,9 @@ export function parseMelsecAddress(
   }
   const offset = Number.parseInt(digits, spec.radix)
   // 3E 帧的设备号是 3 字节，超出就发不出去（会被截断成另一个设备号）。
-  if (!Number.isSafeInteger(offset) || offset > 0xffffff) {
-    throw invalidAddress(raw, `${area} 的设备号超出 0..16777215：${digits}`)
+  const limits = PLC_AREA_LIMITS.melsec
+  if (!Number.isSafeInteger(offset) || offset < limits.min || offset > limits.max) {
+    throw invalidAddress(raw, `${area} 的${limits.label}超出 ${limits.min}..${limits.max}：${digits}`)
   }
   return createAddress(
     {

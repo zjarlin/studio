@@ -273,6 +273,11 @@ export class Plc4x extends Service {
       ...(parsed.port === undefined ? {} : { port: parsed.port }),
       ...(parsed.serialPath === undefined ? {} : { serialPath: parsed.serialPath }),
       ...(protocolParams === undefined ? {} : { protocolParams }),
+      // 声明一并传进去：`kind: "hex"` 的参数要写成 `0xff`，否则回显串里的
+      // `pc-no=255` 被 `parsePlcUri()` 读回 597（`parseInt("255", 16)`）。
+      ...(driver.connectionParameters === undefined
+        ? {}
+        : { specs: driver.connectionParameters }),
       zeroBased: parsed.zeroBased,
       ...(parsed.dataFormat === undefined ? {} : { dataFormat: parsed.dataFormat }),
       connectTimeoutMs: parsed.connectTimeoutMs,

@@ -120,6 +120,7 @@ const SCHEMA: readonly string[] = [
     enabled INTEGER NOT NULL DEFAULT 0,
     protocol_configuration TEXT,
     connection_id INTEGER,
+    private_model TEXT,
     updated_at TIMESTAMP
   )`,
   `CREATE TABLE iot_connection (
@@ -461,6 +462,29 @@ describe('装配视图（真 sql.js）', () => {
       expect(view.configuration.connectionId).toBe(CONN_A)
       // `sort` 反着排：先 B 柜（sort=1）再 A 柜（sort=2）。
       expect(view.configuration.connections.map((item) => item.name)).toEqual(['B 柜', 'A 柜'])
+    })
+  })
+
+  test('私有能力：有 private_model 的行读回原文，没有时键仍在、值为 null', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const before = await views.view('device', DEVICE, 7)
+      // 键集是契约的一部分（与 `modelId` / `productId` / `protocol` 同口径）：
+      // 前端 `useAssembly` 的脏标记按整份配置做 JSON 快照比较，少一个键会让
+      // 「刚从库里读回来」的草稿看起来和保存时不一样。
+      expect('privateModel' in before.configuration).toBe(true)
+      expect(before.configuration.privateModel).toBeNull()
+
+      const text = JSON.stringify({
+        properties: { extra: { title: '备用温度', type: 'number' } },
+        events: { trip: { data: { type: 'string' } } },
+      })
+      db.connection().query('UPDATE iot_assembly_state SET private_model = ? WHERE owner_id = ?', [text, OWNER])
+      const after = await views.view('device', DEVICE, 7)
+      // 交出的是 JSON **文本**而不是对象：私有能力与 `protocol` 一样按原文存列，
+      // 前端回写时用同一段文本，保存后立刻变脏的判据才成立。
+      expect(typeof after.configuration.privateModel).toBe('string')
+      expect(JSON.parse(after.configuration.privateModel ?? 'null')).toEqual(JSON.parse(text))
     })
   })
 

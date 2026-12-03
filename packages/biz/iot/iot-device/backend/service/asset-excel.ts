@@ -82,6 +82,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { MODBUS_ADDRESS_LIMITS, MODBUS_MBAP_STATION_RANGE } from '@zjarlin/plc4x-ts/shared'
 import {
   currentTimestamp,
   dictionaryCellOf,
@@ -1305,8 +1306,9 @@ function isRealDate(value: string): boolean {
  * 一行设备的 `config`（`buildImportedDeviceConfig`）。
  *
  * 两种协议各自**只认自己的列**，另一族的列**必须为空**（非空是 400，
- * 文案 `S7 产品不能填写从站ID（当前值：7）`）。端口区间 `1..65535`、
- * 从站 ID `0..255`、起始地址 `0..65535`。
+ * 文案 `S7 产品不能填写从站ID（当前值：7）`）。端口区间 `1..65535`；
+ * 从站 ID 与起始地址的区间取 `@zjarlin/plc4x-ts/shared` 里的
+ * `MODBUS_MBAP_STATION_RANGE` / `MODBUS_ADDRESS_LIMITS`（协议事实只有一份）。
  *
  * `plcType` 走 `iot_s7_plc_type` 的字典归一（value 命中原样，label 命中换 value，
  * 都没命中**原样** —— 于是自定义机型也能导进来，与 JVM 一致）。
@@ -1323,8 +1325,24 @@ function buildImportedDeviceConfig(
       modbus: {
         host: requiredCellWithRow(row, CONNECTION_ADDRESS_TITLE, rowNumber),
         port: optionalIntegerOf(row, PORT_TITLE, rowNumber, 1, 65535),
-        unitId: optionalIntegerOf(row, MODBUS_UNIT_ID_TITLE, rowNumber, 0, 255),
-        baseAddress: optionalIntegerOf(row, MODBUS_BASE_ADDRESS_TITLE, rowNumber, 0, 65535),
+        // 区间来自 plc4x-ts（`MODBUS_MBAP_STATION_RANGE` / `MODBUS_ADDRESS_LIMITS`）：
+        // 设备导入的是 Modbus **TCP** 机型，unit id 是一整字节，地址空间是一整字。
+        // 这里再写一份 `0..255` 的话，库放宽/收紧时导入会把「配了就采不到」的库照收进来，
+        // 而症状要等到现场点表跑起来才出现。
+        unitId: optionalIntegerOf(
+          row,
+          MODBUS_UNIT_ID_TITLE,
+          rowNumber,
+          MODBUS_MBAP_STATION_RANGE.min,
+          MODBUS_MBAP_STATION_RANGE.max,
+        ),
+        baseAddress: optionalIntegerOf(
+          row,
+          MODBUS_BASE_ADDRESS_TITLE,
+          rowNumber,
+          0,
+          MODBUS_ADDRESS_LIMITS.maxOffset,
+        ),
       },
       s7: null,
     }

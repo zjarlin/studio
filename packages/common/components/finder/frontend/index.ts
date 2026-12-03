@@ -1,9 +1,12 @@
 export {
+    FINDER_PAGE_SIZE,
     buildColumns,
     descendSelection,
     edgeSelection,
     isExpandable,
     moveSelection,
+    pageOf,
+    pageSlice,
     resolvePath,
     selectAt,
     selectedNodes

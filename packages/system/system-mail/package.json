@@ -9,6 +9,12 @@
     "./backend": "./backend/index.ts",
     "./operations": "./backend/operations.ts"
   },
+  "files": [
+    "package.json",
+    "backend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

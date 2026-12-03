@@ -129,7 +129,7 @@ export class AssemblyViewService {
 
     // ③ 装配状态（可能没有 —— 那就是一个全新装配）。
     const stateRows = await this.rowsOf<AssemblyStateRow>(STATE, [
-      'revision', 'enabled', 'protocolConfiguration', 'connectionId',
+      'revision', 'enabled', 'protocolConfiguration', 'connectionId', 'privateModel',
     ], { filters: [{ kind: 'equals', property: 'ownerId', value: nodeParam }] })
     const state = stateRows[0]
     const revision = textOrNull(state?.revision) ?? '0'
@@ -436,12 +436,15 @@ export class AssemblyViewService {
       }))
 
     const coreProtocol = asProtocol(parseJson<AssemblyProtocolConfiguration>(state?.protocolConfiguration))
-    // 键集是契约的一部分：`modelId` / `productId` / `protocol` 三个**可空**字段在
-    // Kotlin 侧是 `data class` 的 `val …: T? = null`，Jackson 序列化**恒出键**、值为
-    // `null`。早先这里写成「有值才出键」（`...(x === null ? {} : { x })`），于是
-    // 「设备没有本体模型」这类最常见的情形反而少三个键 —— 形状对、键集错，单看
+    // 私有能力片段：列里存的是 JSON 原文；空串/坏 JSON 一律按「没有私有能力」处理
+    //（与 `parseJson()` 对 `protocol` 的宽容一致 —— 一条坏行不该让整张装配页 500）。
+    const privateModel = parseJson<Record<string, unknown>>(state?.privateModel)
+    // 键集是契约的一部分：`modelId` / `productId` / `protocol` / `privateModel` 四个
+    // **可空**字段在 Kotlin 侧是 `data class` 的 `val …: T? = null`，Jackson 序列化
+    // **恒出键**、值为 `null`。早先这里写成「有值才出键」（`...(x === null ? {} : { x })`），
+    // 于是「设备没有本体模型」这类最常见的情形反而少几个键 —— 形状对、键集错，单看
     // 一条响应看不出来。实测 `GET /iot/device/assembly?id=<无模型设备>`：
-    // JVM `{modelId: null, productId: null, protocol: null}`，TS 三个键全缺。
+    // JVM `{modelId: null, productId: null, protocol: null}`，TS 这三个键全缺。
     const configuration: AssemblyConfiguration = {
       expectedRevision: revision,
       modelId: modelId ?? null,
@@ -454,6 +457,7 @@ export class AssemblyViewService {
       enabled: boolOf(state?.enabled),
       protocol: coreProtocol,
       connectionId: nullText(state?.connectionId),
+      privateModel: privateModel === null ? null : JSON.stringify(privateModel),
     }
     // 顶层键序照 `data class AssemblyView(nodeId, owner, revision, configuration,
     // models, interactions)` 的声明序：JSON 的对象键序对 `JSON.stringify` 之后逐字节

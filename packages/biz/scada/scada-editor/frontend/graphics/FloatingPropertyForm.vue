@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 defineProps<{ title: string; closeLabel: string; moveLabel: string }>()
@@ -78,8 +79,8 @@ onBeforeUnmount(() => observer?.disconnect())
     @wheel.stop
   >
     <header class="floating-property-heading">
-      <button
-        type="button"
+      <ElButton
+        text
         class="floating-property-handle"
         :aria-label="moveLabel"
         :title="moveLabel"
@@ -91,8 +92,8 @@ onBeforeUnmount(() => observer?.disconnect())
         @keydown="keyboard"
       >
         <span aria-hidden="true">⠿</span><strong>{{ title }}</strong>
-      </button>
-      <button type="button" :aria-label="closeLabel" @click="close">×</button>
+      </ElButton>
+      <ElButton text size="small" :aria-label="closeLabel" :title="closeLabel" @click="close">×</ElButton>
     </header>
     <form class="floating-property-body" @submit.prevent><slot /></form>
   </section>
@@ -122,17 +123,22 @@ onBeforeUnmount(() => observer?.disconnect())
   padding: 8px;
   border-bottom: 1px solid var(--scada-edge);
 }
+/* 拖动把手与关闭按钮都是 el-button（text 形态）：
+ * 这里只保留「可拖动」这一行为属性，背景/边框/焦点环归组件库。 */
 .floating-property-heading .floating-property-handle {
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: center;
+  height: auto;
+  min-height: 0;
+  padding: 2px 4px;
+  justify-content: flex-start;
   gap: 8px;
-  background: transparent;
-  border-color: transparent;
   cursor: move;
   touch-action: none;
   text-align: left;
+}
+.floating-property-heading > .el-button + .el-button {
+  margin-left: 0;
 }
 .floating-property-handle strong {
   overflow: hidden;

@@ -12,6 +12,14 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "pages.ts",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-host": "workspace:*",

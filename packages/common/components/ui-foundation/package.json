@@ -38,6 +38,14 @@
     "./enum": "./frontend/enum/index.ts",
     "./enum/constants": "./frontend/enum/constants.ts"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "dayjs": "^1.11.10",
     "pinyin-pro": "^3.29.4",

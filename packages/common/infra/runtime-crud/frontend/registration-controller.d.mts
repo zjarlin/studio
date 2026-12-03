@@ -96,4 +96,11 @@ export function createRegistrationController(
   saveRegisteredDefinition(): Promise<boolean>
   /** 退出编辑模式（只清本地状态，不发请求）。 */
   cancelEditing(): void
+  /**
+   * 编码变化时同步那四位仍是草案占位的权限点前缀。
+   *
+   * 实现一直在 `registration-controller.mjs` 里（页面 `@update:model-value` 直接调它），
+   * 只是这份声明漏了一条 —— 症状是页面报 TS2339「renameCode 不存在于控制器上」。
+   */
+  renameCode(code: string): void
 }

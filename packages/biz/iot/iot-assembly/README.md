@@ -2,20 +2,20 @@
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-assembly-ui": "file:../studio/packages/biz/iot-assembly"`，
-产品/设备详情页的七个装配页签（模型、组件、接入、动作、事件、实时数据、采集历史）、
+产品/设备详情页的六个装配页签（实时数据、采集历史、组件、接入、动作、事件）、
 产品栏上的「组件库」按钮与「接入」里用的协议接入面板就同时到位，不需要再引用包内任何深层文件。
 
 ## 在市场里是热插拔条目
 
 市场条目 `iot/assembly-panels`（`defaultEnabled: true`，**不是** `builtIn`）：它是**功能**
-不是接线，卸掉之后「产品与设备」页面仍然完整可读，只是少了七个页签和组件库入口 ——
+不是接线，卸掉之后「产品与设备」页面仍然完整可读，只是少了六个页签和组件库入口 ——
 那正是用户可能想关掉的东西。
 
 装/卸之所以真的生效，靠的是「页面不 import 本包」这条线：
 
 | 提供物 | 贡献点 | 页面侧 |
 | --- | --- | --- |
-| 七个页签 | `ctx.di.contribute(WorkspacePanelContribution, …)`（id `iot.assembly.<section>`、`props: { section }`） | `useWorkspacePanel(key)` → `ComputedRef<boolean>`，装上有页签、卸掉没页签 |
+| 六个页签 | `ctx.di.contribute(WorkspacePanelContribution, …)`（id `iot.assembly.<section>`、`props: { section }`） | `useWorkspacePanel(key)` → `ComputedRef<boolean>`，装上有页签、卸掉没页签 |
 | 组件库入口 | `ctx.di.contribute(WorkspaceToolContribution, …)`（`order: 60`） | `useWorkspaceTools()` → 按 `order` 排好的按钮列表 |
 
 两者都在 `installAssemblyPanels(ctx)` 里写进容器，绑定挂在**这次装载的 Fiber** 上，
@@ -30,9 +30,14 @@
 **本包不提供任何菜单页面**：`grep -rl 'v-meta=' frontend/` 为空，没有页面锚点，也不会在侧栏
 长出节点。装配是**详情页签**，由「产品与设备」的详情工作台按 `componentKey` 装载：
 
+「模型」不再是独立页签：设备的能力来源（组件 / 本体模型 / 私有能力）是同一件事，
+统一收进「组件」页分块呈现（`ComponentAssembly.vue`）。`iot.assembly.models` 仍然注册 ——
+「本包提供哪些 section」是公开契约，与「默认详情页排哪几个页签」是两件事，别的宿主
+仍可以自己把它挂出来。
+
 | 入口 | 注册键 | 组件 |
 | --- | --- | --- |
-| `installAssemblyPanels()` | `iot.assembly.models` / `components` / `access` / `actions` / `events` / `observations` / `history` | `frontend/views/iot/assembly/AssemblyWorkspace.vue`（按 `section` 渲染不同面板） |
+| `installAssemblyPanels()` | `iot.assembly.components` / `access` / `actions` / `events` / `observations` / `history`（`models` 仍注册，详情页不再开页签） | `frontend/views/iot/assembly/AssemblyWorkspace.vue`（按 `section` 渲染不同面板） |
 | `installAssemblyPanels()` | 工具 `iot.assembly.component-library` | `frontend/views/iot/assembly/authoring/ComponentLibraryTool.vue`（图标按钮 + 抽屉，整块归本包） |
 
 `pages.ts` 仍然 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')`：门禁第 1 条要求
@@ -42,7 +47,7 @@
 宿主**不需要**在 `main.ts` 里手写任何装配代码：`virtual:cordis-plugins` 会发现本包的
 `./cordis-plugin` 入口并登记成市场条目，`apply(ctx)` 负责两件事 ——
 
-1. `installAssemblyPanels(ctx)`：贡献七个页签与组件库入口，绑定归本次 Fiber。
+1. `installAssemblyPanels(ctx)`：贡献六个页签与组件库入口，绑定归本次 Fiber。
    **不要再在 `main.ts` 里调一次** —— 那会让 `contribute()` 撞「贡献重复注册」，
    也让卸载变成假动作；`di` 必须在静态 `inject` 里声明（缺了会在插件构造期抛
    `cannot get property "di" without inject`，症状是整个市场装载中断）；
@@ -113,8 +118,8 @@ frontend/views/iot/ingestion/
   `studio/scripts/feature-package-check/README.md`。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在。
 - 第 9 条判两件事，都与本包无关（最近一次实测 `EXIT=0`）：A「页面锚点的键必须在 `meta-fields.ts`
-  注册过」——本包没有任何 `v-meta`；B「共享目录必须有人钉 URL」——`物联网` 由
-  `iot-device` 的 `iot/assets/index.vue` 里 `parent: '/iot'` 钉住。本包不供菜单页面，天然不参与这两半。
+  注册过」——本包没有任何 `v-meta`；B「共享目录推得出唯一 URL」——`物联网` 的页面全在 `iot/` 文件夹下。
+  本包不供菜单页面，天然不参与这两半。
   **不要给 `frontend/` 里的组件补 `v-meta`**：装了锚点就从「详情页签」变成侧栏菜单项。
 - 目录 URL（`物联网 → /iot`）只影响页面目录，与本包无关：这里没有页面，也就不需要为本包钉任何东西。
 
@@ -178,9 +183,9 @@ node studio/scripts/feature-package-check/cli.mjs
   `ui/scripts/{connection-endpoint,product-template,modbus-mapping,connection-parameters,protocol-address,assembly-i18n}.test.mjs`、
   `./studio/kotlin test -m iot-assembly` —— **这些文件在当前仓库里都不存在**，不要照着跑。
 - 「装上/卸掉」的机器判据在宿主夹具：`cd ui && bun run test:iot-hotplug:browser`
-  （7 项，含「卸掉本包 → 组件库按钮消失、七个页签只剩基本信息、产品数据不受影响」与
+  （7 项，含「卸掉本包 → 组件库按钮消失、六个页签只剩基本信息、产品数据不受影响」与
   「再装回来不刷新即复原」）。这条已经接进 182 流水线，本地也能跑。
 - 界面验收在 182 流水线部署后做（本地可跑静态门禁与轻量检查）：产品/设备详情能进
-  七个页签、组件库能建「协议 + 物模型」组件、接入页能加连接并试读、保存后重进数据一致。
-  负样本不是「显示未注册详情面板」——提供方没装时那七个页签**根本不渲染**（见上文热插拔一节）。
+  六个页签、组件库能建「协议 + 物模型」组件、接入页能加连接并试读、保存后重进数据一致。
+  负样本不是「显示未注册详情面板」——提供方没装时那六个页签**根本不渲染**（见上文热插拔一节）。
   真正会显示「未注册详情面板」的是另一种情况：容器里有这个 key、但 loader 解析不到组件。

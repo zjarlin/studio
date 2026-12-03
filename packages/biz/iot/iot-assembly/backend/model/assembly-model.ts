@@ -17,6 +17,13 @@ export interface AssemblyStateRow {
   readonly enabled: unknown
   readonly protocolConfiguration: unknown
   readonly connectionId: unknown
+  /**
+   * 私有能力 WoT 片段（`V20261227_100000__assembly_private_model.sql` 加的列）。
+   *
+   * PG 上是 `TEXT`、sql.js 上也是 `TEXT`，两种方言都直接拿到 JSON 原文 —— 不需要
+   * 像 `iot_model_document.document` 那样走 `textOf()` 计算列（那一列在 PG 上是 `jsonb`）。
+   */
+  readonly privateModel: unknown
 }
 
 /** `base_node_relation` 的一条 MODEL / PRODUCT 边（本体持有的那一对）。 */

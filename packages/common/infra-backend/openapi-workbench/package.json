@@ -6,6 +6,12 @@
   "exports": {
     ".": "./frontend/index.ts"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

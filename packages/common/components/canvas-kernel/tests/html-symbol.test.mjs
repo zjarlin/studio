@@ -736,11 +736,56 @@ test('宿主运行时脚本进入 head，作者自己的外链脚本同样保留
     runtimeScripts: [runtime]
   })
   // 宿主运行时在 head（早于正文里的作者脚本），作者的脚本原样留在正文。
-  assert.ok(out.document.includes(`<script src="${runtime}"></script>`))
+  //
+  // 必须带 `type="module"`：dev 下这个 URL 是带 `import` 的 ESM，classic 标签会直接
+  // 语法报错，图元里的 `echarts` 永远是「未注入」——而生产产物恰好自包含，
+  // 于是这条只在 dev 上红，最容易被人当成缓存问题。
+  assert.ok(out.document.includes(`<script type="module" src="${runtime}"></script>`))
   assert.ok(out.document.includes('src="https://untrusted.example/x.js"'))
   assert.ok(out.document.indexOf(runtime) < out.document.indexOf('untrusted.example'))
   assert.equal(out.externalScripts, 1)
   assert.equal(out.externalScript, true)
+})
+
+test('注入 module 运行时后，自带 Vue 的源码包脚本同升为 module 以保证执行顺序', () => {
+  const runtime = 'http://127.0.0.1:4173/assets/echarts.min.js'
+  // 源码包产物的形状：Vue 运行时与挂载代码内联在同一段脚本里。
+  const packScript = '<script>var Vue=function(e){return e}({});(function(){var app=Vue.createApp({})})();</script>'
+  const html = '<div id="symbol-vue-root" data-symbol-runtime="echarts"></div>' + packScript
+  const withRuntime = htmlLiveDocument({ html, width: 64, height: 64, runtimeScripts: [runtime] })
+  // classic 脚本立刻执行、module 延迟到解析完再按文档顺序跑。运行时是 module，
+  // 作者脚本若是 classic 就会抢跑（生产实测报「宿主运行时不可用：echarts」）。
+  assert.ok(withRuntime.document.includes('<script type="module">var Vue=function(e){'))
+  // 没有运行时脚本时保持原样：普通 HTML 图元的语义不因这条改动而变。
+  const plain = htmlLiveDocument({ html, width: 64, height: 64 })
+  assert.ok(plain.document.includes('<script>var Vue=function(e){'))
+  assert.equal(plain.document.includes('type="module">var Vue'), false)
+})
+
+test('不升级 Vue 编译器产物：`var Vue` 离了 classic 顶层就落不到全局', () => {
+  // Vue 编译器把 `var Vue = …` 与挂载代码分在两段 classic 脚本里，后者靠前者的顶层
+  // 声明落到 `globalThis`。把它改成 module，`var Vue` 只活在模块作用域，
+  // 挂载脚本会立刻报「Vue 运行时未注入」——所以这种脚本必须保持 classic。
+  const runtime = 'http://127.0.0.1:4173/assets/echarts.min.js'
+  // 真实形状（见 vue-symbol-compiler.mjs 的 `document`）：`var Vue = …` 是 classic，
+  // 挂载代码是 `type="module"`。文档里已经有 module，说明顺序已经正确。
+  const vue =
+    '<div id="symbol-vue-root"></div>' +
+    '<script>var Vue=function(e){return e}({})</script>' +
+    '<script type="module">Vue.createApp({})</script>'
+  const out = htmlLiveDocument({ html: vue, width: 64, height: 64, runtimeScripts: [runtime] })
+  assert.ok(
+    out.document.includes('<script>var Vue=function(e){return e}({})</script>'),
+    '已有 module 脚本的文档必须整体不动'
+  )
+  // 作者自己写的 `application/json` 数据块同样不动。
+  const data = htmlLiveDocument({
+    html: '<div id="symbol-vue-root"></div><script type="application/json">{"a":1}</script>',
+    width: 64,
+    height: 64,
+    runtimeScripts: [runtime]
+  })
+  assert.ok(data.document.includes('<script type="application/json">{"a":1}</script>'))
 })
 
 test('脚本块不进白名单清洗，所以 `<` 比较与模板字符串不被误伤', () => {

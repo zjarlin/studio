@@ -1,5 +1,5 @@
 import Form from './src/Form.vue'
-import { ElForm } from 'element-plus'
+import type { FormInstance } from 'element-plus'
 import type {
   FormSchema,
   FormSetPropsType,
@@ -13,7 +13,9 @@ export interface FormExpose {
   addSchema: (formSchema: FormSchema, index?: number) => void
   setSchema: (schemaProps: FormSetPropsType[]) => void
   formModel: Recordable
-  getElFormRef: () => ComponentRef<typeof ElForm>
+  // `ComponentRef` 不是全局类型（element-plus 也没导出过它），这里用
+  // element-plus 自己的 `FormInstance`；`ElForm` 的实例就是它。
+  getElFormRef: () => FormInstance
 }
 
 /**

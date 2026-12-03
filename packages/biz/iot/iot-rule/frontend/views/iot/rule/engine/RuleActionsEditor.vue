@@ -139,7 +139,7 @@
         </div>
       </template>
 
-      <div v-if="templateVariables.length === 0" class="rule-muted">
+      <div v-if="(templateVariables ?? []).length === 0" class="rule-muted">
         目录未返回模板变量清单，请确认后端已升级；变量仍可手动填写。
       </div>
     </div>

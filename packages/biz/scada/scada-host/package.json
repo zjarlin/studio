@@ -13,6 +13,13 @@
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
   },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "peerDependencies": {
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",

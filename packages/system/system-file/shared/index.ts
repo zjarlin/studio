@@ -78,4 +78,12 @@ export type DirectoryInputElement = HTMLInputElement & {
 
 // 文件地址解析：把存储键 / `/infra/file/content/{id}` 落到本部署的 API 地址上。
 // 它属于文件领域（只回答「这条文件地址怎么访问」），所以在文件包的 shared 导出。
-export { formatStorageObjectPath, resolveApiFileUrl } from '../frontend/file/file-path.ts'
+export {
+  absoluteApiFileUrl,
+  formatStorageObjectPath,
+  resolveApiFileUrl
+} from '../frontend/file/file-path.ts'
+
+// 「复制链接」的读写：非安全上下文里 `navigator.clipboard` 不存在，必须兜底，
+// 且失败要让调用方看见（见该文件头）。
+export { copyTextToClipboard } from '../frontend/file/clipboard.ts'

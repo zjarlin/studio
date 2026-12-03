@@ -18,6 +18,19 @@
     "./standalone": "./standalone/index.ts",
     "./frontend/*": "./frontend/*"
   },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "standalone",
+    "!backend/tests",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
   "scripts": {
     "test": "bun test backend/tests tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"

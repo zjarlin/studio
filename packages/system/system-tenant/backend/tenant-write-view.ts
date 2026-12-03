@@ -298,7 +298,7 @@ function appendUserAssociation(
  *           updaterId, creatorId, parentId, childrenIds, personInChargeId, status_dictText
  * 岗位      id, createTime, updateTime, updater, creator, code, name, remark,
  *           sort, status, updaterId, creatorId, status_dictText
- * 系统菜单  id, createTime, updateTime, updater, creator, alwaysShow, component,
+ * 系统菜单  id, createTime, updateTime, updater, creator, component,
  *           componentName, icon, keepAlive, name, path, permission, sort,
  *           status, type, visible, parent, children,
  *           updaterId, creatorId, parentId, childrenIds, status_dictText
@@ -319,9 +319,9 @@ export const DEPT_ELEMENT_SCALARS = [
 /** 岗位元素（`Post` 的 5 个）。 */
 export const POST_ELEMENT_SCALARS = ['code', 'name', 'remark', 'sort', 'status'] as const
 
-/** 菜单元素（`SystemMenu` 的 13 个；`parent` / `children` 是关联，不在这张表）。 */
+/** 菜单元素（`SystemMenu` 的 12 个；`parent` / `children` 是关联，不在这张表）。 */
 export const MENU_ELEMENT_SCALARS = [
-  'alwaysShow', 'component', 'componentName', 'icon', 'keepAlive', 'name', 'path',
+  'component', 'componentName', 'icon', 'keepAlive', 'name', 'path',
   'permission', 'sort', 'status', 'type', 'visible',
 ] as const
 

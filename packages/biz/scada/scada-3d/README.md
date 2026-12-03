@@ -31,7 +31,7 @@
 | 文字生成 3D | `frontend/views/scada/text-to-3d/index.vue`（`defineOptions({ name: 'ScadaTextTo3dIndex' })`） | `parentName: '组态'`、`name: '文字生成 3D'` |
 
 页面锚点只写 `parentName` + `name`（纯推导：URL 段取文件位置 `text-to-3d`，没有任何显式覆盖）。
-「组态」目录的 URL 由 `scada-ui` 的 `scada/screen/index.vue` 里 `parent: '/scada'` 钉住。
+「组态」目录的 URL 取文件夹名（本页在 `scada/` 下 → `/scada`）。
 菜单由 `pages.ts` 的
 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')` 静态收集，`package.json` 的 `./pages` 导出是发现入口。
 

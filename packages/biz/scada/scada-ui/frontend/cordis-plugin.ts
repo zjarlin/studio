@@ -15,16 +15,24 @@ export default createInjectedPluginMarketRegistration({
     plugin: {
       name: 'scada/canvas',
       apply() {
-        const auth = ctx.get('host:auth').value
+        // `inject` 保证这三个端口在 apply 之前就绪；但 `ctx.get(name)` 的返回类型是
+        // `undefined | …`（服务可能未提供），所以要显式收一次。取不到就是装配错误，
+        // 直接抛 —— 比在下面 `Cannot read properties of undefined` 好查得多。
+        const auth = ctx.get('host:auth')?.value
+        const request = ctx.get('host:request')?.value
+        const configuration = ctx.get('host:configuration')?.value
+        if (!auth || !request || !configuration) {
+          throw new Error('scada/canvas: host:auth / host:request / host:configuration 未绑定')
+        }
         createCanvasModule({
-          request: ctx.get('host:request').value,
+          request,
           identity: () => ({
             tenantId: auth.getVisitTenantId() || auth.getTenantId(),
             userId: String(auth.getSessionState().userId ?? ''),
             accessToken: auth.getAccessToken(),
           }),
           identityRevision: auth.sessionRevision,
-          apiBase: ctx.get('host:configuration').value.appConfig.apiBase,
+          apiBase: configuration.appConfig.apiBase,
           views: createAssetViewStore(),
           workspace: { categoryManager: CategoryManager },
         })

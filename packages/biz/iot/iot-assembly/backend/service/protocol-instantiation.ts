@@ -18,7 +18,7 @@
 import { dsl } from '@ts-grm/core'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { businessError } from '@zjarlin/system-api/backend'
-import type { Db, FieldFilter, OrmSession } from '@zjarlin/grm-db/backend'
+import { textOf, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import type {
   AssemblyConfiguration,
   ComponentInstance,
@@ -27,6 +27,7 @@ import type {
   DriverDescriptor,
   PropertyConfiguration,
 } from '../../shared/index.ts'
+import { sectionsOf } from '../../shared/private-model.ts'
 
 export type AssemblyKind = 'device' | 'product'
 
@@ -70,10 +71,16 @@ export async function loadModelLookup(
 
   const bound = ids.map((id) => bindId(id) ?? id)
   const docFilters: readonly FieldFilter[] = [{ kind: 'oneOf', property: 'id', value: bound }]
+  // `document` 在 PG 上是 `jsonb`、sql.js 上是 TEXT。直接投影裸列时 PG 交回的是
+  // **已解析的对象**，`String(object)` 得到 `"[object Object]"` → `parseDocument()` 解不出
+  // properties → 补点时一律报「属性不在物模型中：<key>」（实测：装配保存 400，
+  // 而模型/组件页看起来一切正常）。所以必须走 `textOf('document')` 计算列，
+  // 与 `assembly-view-service.ts` ⑨ 段、`component-catalog-service.ts` 的 `MODEL_COMPUTED`
+  // 同一条处置 —— 这两处早就有这个 cast，只有这里漏了。
   const docs = await port(db, session)<{ readonly id: unknown; readonly document: unknown }>(
     MODEL,
-    ['id', 'document'],
-  ).list({ filters: docFilters })
+    ['id'],
+  ).list({ filters: docFilters, computed: { document: textOf('document').fn } })
   if (docs.length === 0) return (id) => documents.get(id) ?? null
 
   // 节点侧：未归档 + 租户可见（`tenant_id IS NULL OR tenant_id = :tenantId`）。
@@ -134,6 +141,13 @@ interface Template {
   readonly prefix: string
   readonly label: string
   readonly modelId: string | null | undefined
+  /**
+   * 已解析好的能力文档（本体：模型文档 + 私有片段的合并结果）。
+   *
+   * 组件不给这个字段，仍走 `modelId → model(...)`：组件的能力**只**来自它自己的
+   * 物模型，多一条旁路只会让「这个属性为什么能填」失去唯一解释。
+   */
+  readonly document?: string | null
   readonly owned: (key: string) => boolean
 }
 
@@ -151,6 +165,10 @@ export function instantiateProtocols(
 
   const properties = [...input.properties]
   const componentPrefixes = components.map((component) => `${component.key}.${component.instanceKey}.`)
+  // 私有属性与本体模型的属性同处一个无前缀命名空间，所以协议模板点名时必须看
+  // **合并后**的属性清单：否则「只定义了私有属性、没选本体模型」的设备会在这里
+  // 报「请先为本体选择物模型」，而页面上明明刚填完地址。
+  const coreModelId = input.modelId === undefined || input.modelId === null ? '' : input.modelId
   instantiate(
     kind,
     input,
@@ -159,7 +177,13 @@ export function instantiateProtocols(
       connectionId: input.connectionId,
       prefix: '',
       label: '本体',
-      modelId: input.modelId,
+      modelId: coreModelId,
+      // 只有私有属性、没选本体模型时也要能补点：文档以私有片段为准，
+      // 不让 `instantiate()` 撞「请先为本体选择物模型」。
+      document: mergePrivate(
+        coreModelId.length === 0 ? null : model(coreModelId),
+        input.privateModel,
+      ),
       owned: (key) => componentPrefixes.every((prefix) => !key.startsWith(prefix)),
     },
     properties,
@@ -195,7 +219,7 @@ function instantiate(
   drivers: readonly DriverDescriptor[],
   model: ModelLookup,
 ): void {
-  const { profile, connectionId, prefix, label, modelId, owned } = template
+  const { profile, connectionId, prefix, label, modelId, document: document_, owned } = template
   if (kind === 'product' && connectionId !== null && connectionId !== undefined && connectionId !== '') {
     throw businessError(400, `产品${label}不能绑定现场连接`)
   }
@@ -208,9 +232,9 @@ function instantiate(
   if (driver === undefined || driver.code !== profile.protocolCode) {
     throw businessError(400, `${label}协议驱动未安装或不匹配`)
   }
-  const document = modelId === null || modelId === undefined || modelId === ''
+  const document = document_ ?? (modelId === null || modelId === undefined || modelId === ''
     ? null
-    : model(modelId)
+    : model(modelId))
   if (document === null) throw businessError(400, `请先为${label}选择物模型`)
   const readable = new Set<string>()
   const writable = new Set<string>()
@@ -299,4 +323,20 @@ function parseDocument(document: string): Record<string, { readOnly?: boolean; w
 
 function hasText(value: string | null | undefined): boolean {
   return typeof value === 'string' && value.trim().length > 0
+}
+
+/**
+ * 本体模型 + 私有片段的「合并文档」。
+ *
+ * 为什么返回**文档文本**而不是直接返回属性表：`instantiate()` 还要区分
+ * `readOnly` / `writeOnly` 与已知键，而这三件事都从 `parseDocument()` 那一段读；
+ * 让它在同一份文本上判，就不会出现「属性在白名单里、方向却读不到」的错位。
+ *
+ * 私有段覆盖同名键：与 `composeCoreSections()` 同一条语义（冲突由装配计划拦）。
+ */
+function mergePrivate(core: string | null, privateModel: string | null | undefined): string | null {
+  if (typeof privateModel !== 'string' || privateModel.trim().length === 0) return core
+  const properties = { ...sectionsOf(core).properties, ...sectionsOf(privateModel).properties }
+  if (Object.keys(properties).length === 0) return core
+  return JSON.stringify({ properties })
 }

@@ -156,12 +156,17 @@ test('backend 与 shared 的 program 面向服务端，shared 是零全局的纯
   assert.equal(sh.compilerOptions.experimentalDecorators, undefined)
 })
 
-test('页面包的 exports 与 feature-package-check 的契约一致', () => {
+test('页面包不生成 pages.ts：页面由目录约定发现', () => {
   for (const kind of ['ui', 'ui-backend']) {
-    const exports = JSON.parse(render(kind)['package.json']).exports
-    assert.equal(exports['.'], './pages.ts')
-    assert.equal(exports['./pages'], './pages.ts', 'feature-package-check 认这一条')
+    const files = render(kind)
+    const exports = JSON.parse(files['package.json']).exports
+    assert.equal(exports['.'], './frontend/index.ts')
+    assert.equal(exports['./pages'], undefined, '约定发现：不再要求手写 pages.ts')
     assert.equal(exports['./frontend/*'], './frontend/*')
+    assert.equal(files['pages.ts'], undefined, '生成物里不该再有 pages.ts')
+    assert.ok(files['frontend/index.ts'] !== undefined, 'frontend/index.ts 是可 import 的稳定出口')
+    // 页面文件仍然按切片落在 frontend/views（这才是唯一的页面契约）。
+    assert.ok(Object.keys(files).some((file) => file.startsWith('frontend/views/')), '页面塔按目录约定生成')
   }
   const backendExports = JSON.parse(render('backend')['package.json']).exports
   assert.equal(backendExports['.'], './backend/index.ts')

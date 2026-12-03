@@ -14,11 +14,13 @@
       <slot></slot>
     </el-table>
     <!-- 分页 -->
+    <!-- `pagination` 事件带的是 `{ page, limit }`，不是取数函数：直接把 `getList`
+         绑上去会变成「把事件载荷当函数调」，运行期 TypeError。翻页只重跑上一次那份取数。 -->
     <Pagination
       v-model:limit="queryParams.pageSize"
       v-model:page="queryParams.pageNo"
       :total="total"
-      @pagination="getList"
+      @pagination="reload"
     />
     <template #footer>
       <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
@@ -28,9 +30,11 @@
 </template>
 
 <script lang="ts" setup>
-import { ElTable } from 'element-plus'
+import type { TableInstance } from 'element-plus'
 import Dialog from '../../dialog/Dialog.vue'
 import Pagination from '../../pagination/Pagination.vue'
+// 组件内不声明契约类型（`vue-type-declaration` 门禁）：形状住在同目录 `types.ts`。
+import type { TableSelectLoader } from './types'
 
 defineOptions({ name: 'TableSelectForm' })
 withDefaults(
@@ -40,8 +44,8 @@ withDefaults(
   }>(),
   { modelValue: () => [], title: '选择' }
 )
-const list = ref([]) // 列表的数据
-const total = ref(0) // 列表的总页数
+const list = ref<unknown[]>([]) // 列表的数据
+const total = ref<number | string>(0) // 列表的总条数（后端 `Long` 可能是字符串）
 const loading = ref(false) // 列表的加载中
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false)
@@ -53,7 +57,9 @@ const queryParams = reactive({
 const emits = defineEmits<{
   (e: 'update:modelValue', v: number[]): void
 }>()
-const multipleTableRef = ref<InstanceType<typeof ElTable>>()
+// `InstanceType<typeof ElTable>` 不成立：`ElTable` 是泛型组件，类型不是构造签名（TS2344）。
+// 用 element-plus 导出的 `TableInstance`。
+const multipleTableRef = ref<TableInstance>()
 const multipleSelection = ref<any[]>([])
 const handleSelectionChange = (val: any[]) => {
   multipleSelection.value = val
@@ -70,19 +76,28 @@ const submitForm = () => {
   }
 }
 
-const getList = async (getListFunc: Function) => {
+/** 上一次 `open()` 传入的取数函数：翻页时重跑它，而不是重新 `open()`。 */
+let lastLoader: TableSelectLoader | undefined
+
+const getList = async (getListFunc: TableSelectLoader) => {
   loading.value = true
   try {
     const data = await getListFunc(queryParams)
-    list.value = data.list
-    total.value = data.total
+    list.value = data.list ?? []
+    total.value = data.total ?? 0
   } finally {
     loading.value = false
   }
 }
 
+/** 翻页：沿用上一次的取数函数（`open()` 已经把它记下来了）。 */
+const reload = () => {
+  if (lastLoader) void getList(lastLoader)
+}
+
 /** 打开弹窗 */
-const open = async (getListFunc: Function) => {
+const open = async (getListFunc: TableSelectLoader) => {
+  lastLoader = getListFunc
   dialogVisible.value = true
   await nextTick()
   if (multipleSelection.value.length > 0) {

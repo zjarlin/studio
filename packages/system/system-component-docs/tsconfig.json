@@ -1,0 +1,14 @@
+{
+  // 页面与纯函数由宿主 `ui` 的 `vue-tsc` 检查（与其余页面包同一口径）；
+  // 这里只让编辑器知道这个包里有 TypeScript。
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["frontend/**/*.ts", "frontend/**/*.mjs", "tests/**/*.mjs"]
+}

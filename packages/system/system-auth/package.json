@@ -5,8 +5,13 @@
   "type": "module",
   "description": "浏览器会话、租户身份与 Cordis 认证插件；`backend/` 是认证编排、持久化与旧协议路由（Elysia）。",
   "files": [
+    "package.json",
+    "README.md",
+    "backend",
     "frontend",
-    "shared"
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
   ],
   "exports": {
     ".": "./frontend/session.ts",

@@ -1,5 +1,10 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import {
+  businessError,
+  isValidAvatarUrlReference,
+  LEGACY_BODY_SHAPE_ERROR,
+} from '@zjarlin/system-api/backend'
 import type {
   AuthConfig,
   AuthProfileUpdate,
@@ -16,6 +21,17 @@ import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY } from './ports.ts'
 import { JwtTokenService } from './tokens.ts'
 
 const SUPER_ADMIN_ROLE = 'super_admin'
+
+/**
+ * 个人资料两列的业务码（`UserConstants`，逐字）。
+ *
+ * 不是 `platformError` 的 400 —— 前端按这两个码给不同的 toast（「该手机号已被
+ * 别人使用」要提示去换号，而不是「参数错误」）。码值抄自 `USER_BUSINESS_CODE`，
+ * 但**不从那里 import**：那是 `system-user` 的模型常量，认证包为了两个数字依赖
+ * 整个用户模块，会把「认证能用哪些列」变成跨包耦合。
+ */
+const EMAIL_EXISTS = 1002003002
+const MOBILE_EXISTS = 1002003001
 const LEGACY_CLIENT_WILDCARD = '*:*:*'
 const LEGACY_LOGIN_WILDCARD = '*:*'
 
@@ -130,7 +146,28 @@ export class AuthenticationServiceImpl {
   }
 
   async updateProfile(userId: number, input: unknown): Promise<boolean> {
+    // 六步判据里前五步是纯函数（见 `profileChangesOf`），第六步唯一性要查库 ——
+    // 次序是实测的可见行为，不能为了「一起判」把它挪到前面。
     const changes = profileChangesOf(input)
+    const scope = await this.repository.profileScopeOf(userId)
+    if (scope === null) {
+      throw platformError('notFound', '用户不存在')
+    }
+    // 唯一性按**这一行的 `tenant_id`** 隔离，不是请求头里的访问租户。
+    //
+    // 这一句有实测代价：把 `admin` 的 `tenant_id` 改成 2001，再带 2002 的租户头打
+    // 这条端点，回的是 `500 您无权访问该租户的数据` —— 适配器在更前面就拦了，
+    // 走不到这里。所以「按哪一列的租户查」在能走到的那些请求里，等于
+    // 「登录主体自己的租户」。
+    const duplicates = await this.repository.findProfileDuplicates(
+      userId,
+      scope.tenantId,
+      changes.email,
+      changes.mobile,
+    )
+    // `email` 先于 `mobile`：实测两列同时撞时 JVM 回 `1002003002 邮箱已经存在`。
+    if (duplicates.email) throw businessError(EMAIL_EXISTS, '邮箱已经存在')
+    if (duplicates.mobile) throw businessError(MOBILE_EXISTS, '手机号已经存在')
     const updated = await this.repository.updateProfile(userId, changes)
     if (!updated) {
       throw platformError('notFound', '用户不存在')
@@ -239,61 +276,121 @@ function loginPermissions(user: AuthUser): readonly string[] {
   return user.permissions
 }
 
+/**
+ * 请求体 → 五个待写列。
+ *
+ * ## 三处与「直觉」相反、全部实测（`:48099`，逐条改库后看落值）
+ *
+ * ### 一、`nickname` **不是**必填
+ *
+ * 修前这里写着 `if (nickname.length === 0) throw 用户昵称不能为空`，于是 `{}`、
+ * `{"email":"a@b.c"}`、`{"sex":1}` 全被拒成 400。JVM 一律 **200**：`nickname` 是
+ * 「可清空的可选项」，与 `email` / `avatar` 同一档。`{}` 的落库结果是五列全 **NULL**。
+ *
+ * ### 二、`sex` 不做取值校验 —— 库里它是 `TEXT`
+ *
+ * 修前把 `sex` 读成 `Number` 并只放行 0/1/2，于是 `"abc"` / `"2.5"` / `"true"` 都是 400。
+ * 实测 JVM 全部 **200 并原样进库**（列类型 `text`，不是枚举）：`'abc'`→`abc`、
+ * `'2.5'`→`2.5`、`'true'`→`true`、`'00'`→`00`。只有 `''` / 全空白 → `NULL`。
+ * 唯一被拒的形状是容器（`[]` / `{}`）—— 那是**反序列化**层的事。
+ *
+ * ### 三、`mobile` 只判「trim 后长度为 11」，不判是不是数字
+ *
+ * 修前用 `/^\d{11}$/`，于是 `'1380000000a'` / `'abcdefghijk'` 都是 400。实测 JVM 全
+ * **200** 并原样进库。这条容易读成「宽松」，其实是**判据落错层**：Kotlin 侧那个
+ * `mobile.length != 11` 只查长度，数字形态交给唯一性查询与后续短信发送去撞。
+ *
+ * ## 判据次序（实测两两组合，与键序无关）
+ *
+ * `nickname 长度` → `email 长度` → `email 格式` → `mobile 长度` → `avatar 格式` → `mobile 唯一性`
+ *
+ * 最后一格在**事务里**（要查库），所以它在最后 —— 实测 `mobile` 撞别人的号再配
+ * `avatar:'x'`，JVM 报的是**头像格式**。
+ *
+ * ## 长度用 trim 后的口径
+ *
+ * `' '+'a'*44+'@b.io'+' '`（trim 后 49）通过，`'  '+'a'*46+'@b.io'+'  '`（trim 后 51）
+ * 报 `邮箱长度不能超过 50 个字符`。`' abcdefghijkl '`（trim 后 13）报手机号长度。
+ */
 function profileChangesOf(value: unknown): AuthProfileUpdate {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw platformError('validation', '请求必须是 JSON 对象')
   }
   const body = value as Record<string, unknown>
-  const nickname = profileText(body.nickname, '', '用户昵称不能为空')
-  if (nickname.length === 0) {
-    throw platformError('validation', '用户昵称不能为空')
-  }
-  if (nickname.length > 30) {
+  // 逐列判「能不能读成文本」：容器（`[]` / `{}`）在这一步被拦成协议层那句固定文案
+  // （Jackson 反序列化失败），不是业务文案。
+  const nickname = profileText(body.nickname)
+  // 长度按**码位**数：`'😀'*30` 是 30 个字符却 60 个码元，JVM 报超长 ——
+  // 说明 Kotlin 侧走的是 `String.length`（UTF-16 码元）而不是码位数。
+  if (nickname !== null && nickname.length > 30) {
     throw platformError('validation', '用户昵称长度不能超过 30 个字符')
   }
-  const email = profileText(body.email, '', '邮箱长度不能超过 50 个字符')
-  if (email.length > 50) {
+  const email = profileText(body.email)
+  if (email !== null && email.length > 50) {
     throw platformError('validation', '邮箱长度不能超过 50 个字符')
   }
-  if (email.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (email !== null && !EMAIL_PATTERN.test(email)) {
     throw platformError('validation', '邮箱格式不正确')
   }
-  const mobile = profileText(body.mobile, '', '手机号长度必须 11 位')
-  if (mobile.length > 0 && !/^\d{11}$/.test(mobile)) {
+  const mobile = profileText(body.mobile)
+  if (mobile !== null && mobile.length !== 11) {
     throw platformError('validation', '手机号长度必须 11 位')
   }
-  const avatar = profileText(body.avatar, '', '头像地址格式不正确')
-  if (avatar.length > 0 && !isAvatarReference(avatar)) {
+  const avatar = profileText(body.avatar)
+  // 判据是 Kotlin `AvatarReferenceKt.isValidAvatarUrlReference` —— 它解析用的是
+  // **`java.net.URI`**（严格），不是 `new URL`（宽松）。两者的答案既不是超集也不是
+  // 子集：`http:/x` / `//x` / `http://x_y/a` / `http://x:abc/` 在 `URI` 上是坏地址，
+  // 而 `new URL` 全部放行；反过来 `/a%zz` 是 `URI` 的坏转义，`new URL` 也不管。
+  // 逐点对拍（843 条结构化候选 + 4000 条随机串，与 jar 里的真实实现）见
+  // `@zjarlin/system-api/backend` 的 `legacy-uri.ts`。
+  if (avatar !== null && !isValidAvatarUrlReference(avatar)) {
     throw platformError('validation', '头像地址格式不正确')
   }
-  const sex = body.sex === undefined || body.sex === null || body.sex === '' ? 0 : Number(body.sex)
-  if (!Number.isInteger(sex) || (sex !== 0 && sex !== 1 && sex !== 2)) {
-    throw platformError('validation', '性别只能是未设置、男或女')
-  }
-  return { nickname, email, mobile, sex, avatar }
+  return { nickname, email, mobile, sex: profileText(body.sex), avatar }
 }
 
-function profileText(value: unknown, fallback: string, message: string): string {
+/**
+ * 邮箱格式：`<local>@<domain>`。
+ *
+ * 实测（`:48099`，20 种形状）比「教科书正则」**宽**得多，不要照直觉收紧：
+ *
+ * | 提交 | JVM |
+ * | --- | --- |
+ * | `'a@b..c'` / `'a@b_c.d'` / `'a@b-c.d'` / `'a@b.c!'` / `'a@b.c,d'` | 200 |
+ * | `'é@b.c'`（非 ASCII local） | 200 |
+ * | `'a@@b.c'` / `'a@.b'` / `'@b.c'` / `'a@b.'` / `'.@.'` / `'x y@z.w'` | 400 |
+ *
+ * 也就是它只查「恰好一个 `@`、两侧非空且无空白、`@` 后至少有一个 `.` 且两侧非空」。
+ * 收紧会拒掉真实存量数据（`a@b..c` 这类在旧库里存在）。
+ */
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/**
+ * 读一个文本列：`null` 表示「清空」。
+ *
+ * - 缺键 / `null` / 空串 / 全空白 → `null`（整行覆盖语义下都是写 NULL）
+ * - 字符串 → trim 后返回；trim 后为空 → `null`
+ * - 数字 / 布尔 → **十进制文本**（JVM 上 `nickname:123` 落 `"123"`、`nickname:true` 落 `"true"`、
+ *   `nickname:1.5` 落 `"1.5"` 而不是 `"1"`）
+ * - 容器（`[]` / `{}`）→ 400 固定文案
+ */
+function profileText(value: unknown): string | null {
   if (value === undefined || value === null) {
-    return fallback
+    return null
   }
-  if (typeof value !== 'string') {
-    throw platformError('validation', message)
+  if (typeof value === 'string') {
+    const text = value.trim()
+    return text.length === 0 ? null : text
   }
-  return value.trim()
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : null
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false'
+  }
+  throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
 }
 
-function isAvatarReference(value: string): boolean {
-  if (value.startsWith('/') && !value.startsWith('//')) {
-    return true
-  }
-  try {
-    const url = new URL(value)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname.length > 0
-  } catch {
-    return false
-  }
-}
 
 // Kotlin `UserConstants.MIN_PASSWORD_LENGTH` / `MAX_PASSWORD_LENGTH` = 4 / 16，
 // 报错文案是 `密码长度为 4-16 位`（`UserServiceImpl.requiredPassword()`）。

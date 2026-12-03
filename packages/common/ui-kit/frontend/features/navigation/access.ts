@@ -95,6 +95,8 @@ export const menuAccessPending = computed(
 )
 
 // 登录页、壳入口、个人中心和 404 兜底不依赖菜单授权。
+// `/m` 与 `/m/login` 只保留旧地址兼容（历史书签 / 二维码）；新的移动端目录地址由运行期
+// 菜单配置决定（`MobileHome` 那一页装在哪就是哪），不在这里枚举。
 const ALWAYS_ALLOWED = new Set(['/login', '/m/login', '/m', '/', '/user/profile'])
 
 export const isPathAccessible = (path: string): boolean => {

@@ -7,6 +7,7 @@
 import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { appConfig } from '@ui-kit/host/config'
+import { mobileHomePathOf } from '@ui-kit/host/router'
 import { CaptchaService } from '@zjarlin/captcha/shared'
 // 与桌面版 `../LoginForm.vue` 同一套取法：词条门面来自 `@zjarlin/i18n`，服务用
 // `useService`（可选）—— `injectService` 与 `@ui-kit/locales` 都是已经退役的旧出口，
@@ -94,10 +95,14 @@ const performLogin = async (captchaVerification?: string) => {
         })
         saveUsername()
         if (mounted) {
-            // 窄屏登录成功的落点：守卫深链回跳（redirect 指向 /m/ 下的原目标）时回原地址；
-            // 直接打开 /login 的默认落点是移动首页 /m/home——不能落 '/'（那是入口门，
+            // 窄屏登录成功的落点：守卫深链回跳（redirect 指向移动端页面）时回原地址；
+            // 直接打开 /login 的默认落点是移动首页 —— 不能落 '/'（那是入口门，
             // 会按授权菜单跳到桌面首页，手机上是一屏双栏后台）。
-            await router.replace(safeRedirect(route.query.redirect, '/m/home'))
+            //
+            // 移动首页地址按**路由名**现问（`MobileHome`）：目录 URL 属于运行期菜单配置
+            // （默认由 `mobile/` 文件夹推成 `/mobile`），源码里写死 `/mobile/home` 会在
+            // 管理员改过一次菜单后 404。没装移动端能力包时退回原来的 '/'，由入口门按授权菜单选落点。
+            await router.replace(safeRedirect(route.query.redirect, mobileHomePathOf() ?? '/'))
         }
     } catch (error) {
         // 只在认证端明确要求自己的凭证时加载旧协议；本地交互不能签发它。

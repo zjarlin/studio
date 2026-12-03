@@ -180,7 +180,7 @@ sys:system-foundation → ui-ports(2)
 | --- | --- | --- |
 | `ui-foundation → ui-ports`（悬空） | `frontend/utils/formRules.ts` 的 `../host/i18n`（该路径不存在） | 批次 0 **已删文件**，边消失 |
 | `ui-ports → system-auth / system-dict` | `host/index.ts`、`host/config.ts` 的相对路径；`utils/dict.ts` 的 `features/account/dict.mjs` | 改成 `@zjarlin/system-auth/port`、`@zjarlin/config-center/shared`、`@zjarlin/system-dict/shared`（具名入口，方向不变，见「已知例外」） |
-| `ui-ports → system-foundation` | `shared/system-services.ts` 用 `Token<SystemServices>` 引用 27 个契约目录 | `SYSTEM_SERVICES` 令牌必须与契约同包（否则端口包反向依赖系统域）。**决策：令牌随 `system-foundation` 走**，`ui-ports` 不再导出它；消费方只有 `ui-alert/PreviewWrapper.vue` 与 `ui/test/package-di.test.ts`（都已是相对路径直引） |
+| `ui-ports → system-foundation` | `shared/system-services.ts` 用 `Token<SystemServices>` 引用 27 个契约目录 | `SYSTEM_SERVICES` 令牌必须与契约同包（否则端口包反向依赖系统域）。**决策：令牌随 `system-foundation` 走**，`ui-ports` 不再导出它；消费方只有 `ui/test/package-di.test.ts`（相对路径直引；原 `ui-alert/PreviewWrapper.vue` 已于 2026-12-02 随预览脚手架一起删除） |
 | `ui-navigation → account`、`ui-transport → account` | `useMenuNavigation.ts` 的 `accountState/loadProfile`、`config/axios/index.ts` 的 `createSessionRefresher` | 两者都是**会话编排**（登录态、权限、刷新），不是 UI：随批次 2 一起下沉到 `ui-ports` 的会话端口，`system-auth` 只留「服务端会话存储」；`LoginForm.vue` 这类纯展示才迁 `system-auth` |
 | `ui-compose → dict-tag` | `page-components.ts` 全局注册 `DictTag` | 注册表按名注册，值改为 `system-dict` 的 `TagList`；`page-components.ts` 是 `installPageComponents` 的装配点，允许它依赖 `system-*`（装配壳的固有职责），写进台账 |
 | `ui-form-kit → ui-transport` | `form-create/src/useApiSelect.tsx` 直接 `import request from '../../../http'` | 这是**唯一**让表单包绑死请求单例的地方。改为可选注入（`useService(SYSTEM_SERVICES, { optional: true })` 或 props 传入 fetcher），把边降成可选 peer |
