@@ -396,6 +396,31 @@ Avue 这条渲染路径一直消费它（`runtime-crud/frontend/controller.mjs` 
 **由此得到的验收口径**：画布页接手一张有软删除的表，必须对照 Avue 页数一遍行数——
 「有行」不够，「是同一批行」才算。
 
+### 「有行」要在浏览器里数，不在 HTTP 里数
+
+前三批的验收都止于「接口 200 + `nodes[0].symbol` 对」。这一层挡不住本轮修的三处
+静默失效，因为它们全都长成「接口 200、页面空白」。补上的浏览器判据
+（`ui/scripts/verify-canvas-mail-pages.mjs`）对每张页做三件事：
+
+| 判据 | 红了说明什么 |
+| --- | --- |
+| 表格渲染出的行数 **等于接口返回的行数** | 画布没把行交给表格，或两条路径读的不是同一批行 |
+| 分页请求打到 `<source>/page` 且带 `pageNo` | 布局上抛被原地丢弃（`child` 缺失那类），或来源串错了 |
+| 页面没有错误弹层、控制台无 `pageerror` | 抛错被吞进了别的分支 |
+
+两条写法上的坑记在这里，因为它们各自都是一条**恒绿/恒红**的假判据：
+
+* **不要断言出站 URL 里有 `child`。** `child` 是宿主内部协议
+  （`layoutChildRequest()` 用它把布局节点改写成子控件 id），出站时已被消费掉。
+  写成 URL 断言会恒红。
+* **不要用 `pathname.includes('/runtime-crud/')` 抓请求。** Vite 连源码模块也走
+  HTTP，`/@fs/…/runtime-crud/frontend/api.ts` 同样含这一段。必须
+  `startsWith('/admin-api/runtime-crud/')`，否则每条模块加载都被当成取数，
+  于是「都缺 child」—— 一个假红。
+
+负样本 `CANVAS_MAIL_NEGATIVE=empty-page` 把分页回包的 `list` 清空：三条表格断言
+必须红、其余六条必须仍绿。实测 3 红 / 6 绿，退出码 0 —— 证明这几条断言不是恒绿。
+
 ### 验证口径
 
 | 项 | 命令 / 判据 |
@@ -404,6 +429,7 @@ Avue 这条渲染路径一直消费它（`runtime-crud/frontend/controller.mjs` 
 | 数据来源可读 | `GET /admin-api/runtime-crud/<code>/page` → 200 且有行 |
 | SQLite 全链 | `bun test tests/database/sqlite-bundle.test.ts`（26/26） |
 | 迁移字节冻结 | `bun test tests/database/migration-checksums.test.ts`（10/10） |
+| 画布页真的出数 | `cd ui && bun run verify:canvas-mail-pages`（9/9 + 负样本 3 红 6 绿） |
 
 三批合计 10 张画布页（含既有 `home_overview`），都在 `tenant_id = 0` 的全局发布里，
 菜单按 `scada:page:<code>:view` 授权；超管走 `*:*` 全量放行，不需要角色授权行。
