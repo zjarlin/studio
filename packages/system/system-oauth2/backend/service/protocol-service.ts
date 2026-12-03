@@ -587,8 +587,11 @@ export class OAuth2ProtocolService {
    */
   private async isExpired(expiresTime: unknown): Promise<boolean> {
     const connection = this.db.connection()
+    // `Date` 也要走 {@link wallClockMillisOf}：`pg` 交回来的 `Date` 已经把
+    // 「墙上时间」按**进程本地时区**折成过 epoch，直接用 `getTime()` 是二次换算
+    // （见那个函数的注释，这是本文件最容易写错的一处）。
     const bound = expiresTime instanceof Date
-      ? utcTimestampText(expiresTime.getTime())
+      ? utcTimestampText(wallClockMillisOf(expiresTime))
       : String(expiresTime)
     /**
      * 两个方言两条语句，`::timestamp` 是 PostgreSQL **专有**语法
@@ -910,7 +913,7 @@ export class OAuth2ProtocolService {
       client_id: shaped.clientId,
       scopes: shaped.scopes ?? [],
       access_token: shaped.accessToken,
-      exp: String(Math.floor(epochMillisOf(shaped.expiresTime) / 1000)),
+      exp: String(Math.floor(wallClockMillisOf(shaped.expiresTime) / 1000)),
     }
   }
 
@@ -1554,22 +1557,73 @@ function requireScopeWithin(client: OAuth2ClientRow, scope: string | null): void
 }
 
 /**
- * 一条 `timestamp`（墙上时间，本仓口径是 UTC）→ 毫秒 epoch。
+ * 一条 `timestamp` 的**UTC 墙上时间** → 毫秒 epoch。
  *
- * 三种输入：文本（PG / 夹具交回来的主路径）、`Date`（驱动已解好的情形）、
- * 数字（`sql.js` 在某些路径上会把 `TIMESTAMP` 当数值给）。
+ * ## 这个函数存在的唯一理由：`Date` 那条支路会错 8 小时
  *
- * 解析失败时抛错而不是回 `0`：`0` 是 1970，`exp` 会变成一个「早已过期」的
- * 时间戳，而症状是「`/check-token` 说令牌过期了」—— 与真正的缺陷（解析失败）
- * 差得很远，且下一个读代码的人会去查时钟。
+ * 本仓的时间列在两种方言里都**无时区**（PostgreSQL `timestamp without time zone`、
+ * sql.js `TEXT`），而全仓口径是「存进去的那串数字是 **UTC 墙上时间**」（见
+ * `date-kit` 的 `utcDateTimeTextOfDate`，也与 JVM 容器 `Etc/UTC` 一致）。
+ *
+ * `pg` 把这样一列交给 JS 时**不是**给文本，而是先解析成 `Date` —— 而它用的时区是
+ * **进程本地时区**，不是 UTC。实测（`2030-05-06 07:08:09.9995` 这一行）：
+ *
+ * | 进程 `TZ` | `Date.toISOString()` | `getTime()` | 本地 getter |
+ * | --- | --- | --- | --- |
+ * | `UTC` | `2030-05-06T07:08:09.999Z` | `1904281689999` | `2030-05-06 07:08:09.999` |
+ * | `Asia/Shanghai` | `2030-05-05T23:08:09.999Z` | `**1904252889999**` | `2030-05-06 07:08:09.999` |
+ *
+ * 两行差 **28800000 ms（8 小时）**，而**本地 getter 两行相同**。也就是说
+ * `Date` 里唯一还保真的信息是「本地 getter 读出来的墙上时间」——`getTime()` 与
+ * `toISOString()` 都已经被本地时区折过一次。
+ *
+ * 所以：**要用 `Date.UTC(...)` 把本地 getter 重新拼成 epoch**，那正好是 `pg` 那次
+ * 换算的逆运算，结果与进程时区无关。
+ *
+ * ## 上一版为什么在这里错了
+ *
+ * 上一版写的是 `value.getTime()`，于是同一份代码在 `TZ=UTC` 的容器里对、在
+ * `TZ=Asia/Shanghai` 的开发机/CI 上整体偏 8 小时。更麻烦的是**它不报错**：
+ * 症状是 `/check-token` 的 `exp` 小 28800、以及「刷新令牌明明还有 4 小时却回
+ * `刷新令牌已过期`」—— 看起来像判据写反了，而判据是对的，只是时钟换算错。
+ *
+ * `bun test` 默认进程 `TZ=UTC`，所以夹具用例**测不出**这一档；这条判据只能靠
+ * 真 PG 对拍或显式构造「像 `pg` 那样解的 `Date`」来守（见
+ * `tests/protocol-token.test.ts` 的那条用例）。
+ *
+ * ## 三种输入
+ *
+ * | 输入 | 来源 | 处理 |
+ * | --- | --- | --- |
+ * | `Date` | `pg` 解析过的时间列（**真库主路径**） | 本地 getter → `Date.UTC` |
+ * | 文本 | `sql.js` 交回来的原文、以及本服务自己写的值 | 补 `Z` 后 `Date.parse` |
+ * | 数字 | `sql.js` 某些路径上把 `TIMESTAMP` 当数值给 | 原样 |
+ *
+ * 文本这条**必须显式补 `Z`**：`Date.parse('2030-05-06 07:08:09')`（无 `Z`）在 V8 上
+ * 按**本地时区**解释，那是同一个 8 小时陷阱的另一个入口。
+ *
+ * 解析失败时抛错而不是回 `0`：`0` 是 1970，`exp` 会变成一个「早已过期」的时间戳，
+ * 症状与真正的缺陷（解析失败）差得很远，且下一个读代码的人会去查时钟。
+ *
+ * 导出只为一个回归用例：`sql.js` 永远给**文本**，`Date` 那一支在包内测不到
+ * （`tests/protocol-token.test.ts` 的「exp：Date 支路」）。同 `system-user` 的
+ * `snapshotOf` 那一条。
  */
-function epochMillisOf(value: unknown): number {
-  if (value instanceof Date) return value.getTime()
+export function wallClockMillisOf(value: unknown): number {
+  if (value instanceof Date) {
+    // 逆运算：把「本地 getter 读到的墙上时间」按 UTC 重新拼成 epoch。
+    return Date.UTC(
+      value.getFullYear(),
+      value.getMonth(),
+      value.getDate(),
+      value.getHours(),
+      value.getMinutes(),
+      value.getSeconds(),
+      value.getMilliseconds(),
+    )
+  }
   if (typeof value === 'number') return value
   const text = String(value).replace('T', ' ')
-  // 显式补 `Z`：`Date.parse('2030-05-06 07:08:09')` 在 V8 上按**本地时区**解释，
-  // 而那会让同一枚令牌在不同部署机器上得到不同的 `exp`（差 8 小时），
-  // 且没有任何报错。
   const millis = Date.parse(`${text}Z`)
   if (!Number.isFinite(millis)) {
     throw new Error(`OAuth2：expires_time 的文本无法解析（${String(value)}）`)

@@ -130,17 +130,30 @@ async function expectUpdated(result: unknown): Promise<void> {
 
 describe('/user/get：NON_NULL 序列化 —— 为 NULL 的列缺键', () => {
   /**
-   * 只有 `NOT NULL` 列的用户 → **11 个键**（不是 28，也不是带一堆 `null`）。
+   * 其余可空列全 NULL 的用户 → **11 个键**（不是 28，也不是带一堆 `null`）。
    *
    * 这是整套判据的锚点：上一版实现恒写 28 个键（NULL 时给 `null`），
    * 于是与 JVM 的响应逐字节不同，而前端拿到 `nickname: null` 与拿不到
    * `nickname` 是两回事（前者会把已有值覆盖成空）。
+   *
+   * ## 为什么这一档里 `tenantId` **在**（11 而不是 10）
+   *
+   * 五个 `NOT NULL` 列只给 5 个标量键（`id` / `createTime` / `status` /
+   * `userType` / `username`），加关系四件与 `status_dictText` 是 10。
+   *
+   * 而 `tenant_id` 虽然是**可空列**，这一档却必须有：查询叠的是令牌行的租户
+   * （`READ_ONLY` 是 2002），用户行的 `tenant_id` 不是 2002 就**查不到用户**
+   * （实测：`token 2002` + `user tenant NULL` → `1002003003 用户不存在`）。
+   * 也就是说这一档能被观测到的形态**只能**是「有租户 + 其余全空」。
+   *
+   * 「用户真没有租户」那一格用**令牌租户为 NULL** 才能看到，答案是 **10 键**
+   * （`tenantId` 整个缺键）—— 见本文件「租户取自令牌行」那条用例的第三格。
    */
-  test('只有 NOT NULL 列 → 11 键，且没有 sex / email / nickname 这类键', async () => {
+  test('其余可空列全 NULL → 11 键（含令牌要求的 tenantId），没有 sex / email / nickname 这类键', async () => {
     await replaceUser(harness.db, { id: 1, username: 'plain', nickname: null })
     const info = await infoOf(READ_ONLY)
     expect(Object.keys(info)).toEqual([
-      'id', 'createTime', 'status', 'userType', 'username',
+      'id', 'createTime', 'status', 'tenantId', 'userType', 'username',
       'depts', 'posts', 'deptIds', 'postIds', 'status_dictText',
     ])
     // 逐条点名：这一档里「不该有」的比「该有」的更容易写错。
@@ -696,7 +709,8 @@ describe('/user/update：校验次序（长度 → 格式 → 唯一性）', () 
 
   /** 自己那一行不算撞（`id <> 自己`）。 */
   test('自己那一行不算撞', async () => {
-    await insertUser(harness.db, { id: 1, username: 'u', nickname: 'before', email: 'mine@x.y', mobile: '13800000000' })
+    // `beforeEach` 已经插过 `id=1`，这里要**覆盖**那一行（`insertUser` 会撞主键）。
+    await replaceUser(harness.db, { id: 1, username: 'u', nickname: 'before', email: 'mine@x.y', mobile: '13800000000' })
     await expectUpdated(await putUser(READ_WRITE, JSON.stringify({ email: 'mine@x.y', mobile: '13800000000' })))
   })
 })

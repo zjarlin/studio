@@ -388,7 +388,19 @@ export interface AccessSeedRow {
   readonly tenantId?: number | null
   readonly scopes?: string | null
   readonly userInfo?: string | null
+  /** 相对「现在」的偏移（分钟）。正数 = 未过期。给了 {@link expiresTime} 就忽略它。 */
   readonly expiresInMinutes?: number
+  /**
+   * `expires_time` 的**绝对**文本（`'2030-05-06 07:08:09.999500'`）。
+   *
+   * `exp` 那条判据要能算，所以有一档必须写死绝对时间 —— 用 `now()` 相对偏移
+   * 时断言值随运行时刻漂，只能断言「相差多少秒」，测不出换算错。
+   *
+   * 写成文本而不是 `Date`：本夹具是 sql.js，它交给应用的是**文本**；
+   * `Date` 那一支（`pg` 解过的值）在包内测不到，单独由
+   * `protocol-token.test.ts` 直接调 `wallClockMillisOf` 钉。
+   */
+  readonly expiresTime?: string
 }
 
 export async function insertAccessToken(db: Db, row: AccessSeedRow): Promise<void> {
@@ -404,7 +416,8 @@ export async function insertAccessToken(db: Db, row: AccessSeedRow): Promise<voi
     tenant_id: row.tenantId === undefined ? 2002 : row.tenantId,
     scopes: row.scopes === undefined ? '["user.read","user.write"]' : row.scopes,
     user_info: row.userInfo === undefined ? null : row.userInfo,
-    expires_time: `datetime('now', '${minutes >= 0 ? '+' : '-'}${Math.abs(minutes)} minutes')`,
+    expires_time: row.expiresTime
+      ?? `datetime('now', '${minutes >= 0 ? '+' : '-'}${Math.abs(minutes)} minutes')`,
   })
 }
 

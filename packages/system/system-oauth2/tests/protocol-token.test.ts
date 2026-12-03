@@ -11,6 +11,7 @@
  * 这里只钉结论，不复述理由 —— 理由与实测表在实现那一侧，两处都写会漂。
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { wallClockMillisOf } from '../backend/service/protocol-service.ts'
 import { failureOf, openProtocolHarness, type ProtocolHarness } from './support/protocol-harness.ts'
 import {
   insertAccessToken,
@@ -472,12 +473,20 @@ describe('/check-token：五档', () => {
   })
 
   /**
-   * 命中：回**访问令牌行**（不是布尔、不是用户）。
+   * 命中：回的是**七键的下划线投影**，不是令牌行。
    *
-   * `scopes` / `userInfo` 是 `jsonb`，本仓描述符声明成文本列 —— 读侧必须解一次。
-   * 断言它们是数组 / 对象而不是字符串，正是钉住那一步。
+   * ## 这一条为什么必须逐字钉键序
+   *
+   * 上一版直接回令牌行的驼峰投影，于是**七个键一个都不对**：键名全错、`user_id`
+   * 是数字而不是字符串、多出 `refresh_token` 与 `user_info`、少了 `exp`。
+   * 而 HTTP 是 200、`code` 是 0 —— 症状是「拿 access_token 换元信息」的第三方
+   * 客户端读不到任何字段，而日志里一切正常。
+   *
+   * `scopes` 这一条同时钉两件：`jsonb` 列要解成数组（不是字符串），以及
+   * `null` 要渲染成 `[]` 而不是缺键 / `null`。
    */
-  test('命中 → 回令牌行，两个 jsonb 列已解成数组 / 对象', async () => {
+  test('命中 → 七键下划线投影，键序逐字，null 的 scopes 是空数组', async () => {
+    // `expires_time` 写死一个确定值：`exp` 的判据要能算，不能靠 `now()`。
     await insertAccessToken(harness.db, {
       accessToken: 'at-live',
       clientId: 'default',
@@ -485,12 +494,112 @@ describe('/check-token：五档', () => {
       userType: 2,
       scopes: '["user.read","user.write"]',
       userInfo: '{"nickname":"某人"}',
+      expiresTime: '2030-05-06 07:08:09.999500',
     })
     const data = (await checkToken('client_id=default&client_secret=admin123&token=at-live')) as Record<string, unknown>
-    expect(data.accessToken).toBe('at-live')
-    expect(Number(data.userId)).toBe(3)
+    expect(Object.keys(data)).toEqual([
+      'user_id', 'user_type', 'tenant_id', 'client_id', 'scopes', 'access_token', 'exp',
+    ])
+    // `bigint` 走**字符串**（精确文本），`integer` 走数字。
+    expect(data.user_id).toBe('3')
+    expect(data.user_type).toBe(2)
+    expect(data.tenant_id).toBe('2002')
+    expect(data.client_id).toBe('default')
     expect(data.scopes).toEqual(['user.read', 'user.write'])
-    expect(data.userInfo).toEqual({ nickname: '某人' })
+    expect(data.access_token).toBe('at-live')
+    // 秒级 epoch 的**字符串**；小数秒 `.999500` 截断（不是四舍五入）。
+    expect(data.exp).toBe(String(Math.floor(Date.UTC(2030, 4, 6, 7, 8, 9) / 1000)))
+    // 令牌行上的这两个键**不该出现**（上一版恰恰多出它们）。
+    expect(data).not.toHaveProperty('refresh_token')
+    expect(data).not.toHaveProperty('user_info')
+  })
+
+  /**
+   * `scopes=null` → `[]`、`tenant_id=null` → `null`（**键在**）、`user_id=0` 原样。
+   *
+   * 两处「空值的方向」与别处相反，都不许顺手统一：`scopes` 的 `null` 被渲染成
+   * 空数组，而 `tenant_id` 的 `null` 保留成 `null` 而不是缺键（手写 DTO 的
+   * `Long?` 序列化就是这样）。
+   */
+  test('null 的三条方向：scopes→[]、tenant_id→null、user_id→"0"', async () => {
+    await insertAccessToken(harness.db, {
+      accessToken: 'at-anon',
+      clientId: 'default',
+      userId: 0,
+      userType: 2,
+      tenantId: null,
+      scopes: 'null',
+      expiresTime: '2030-05-06 07:08:09.000000',
+    })
+    const data = (await checkToken('client_id=default&client_secret=admin123&token=at-anon')) as Record<string, unknown>
+    expect(data.user_id).toBe('0')
+    expect(data.tenant_id).toBeNull()
+    expect(data.scopes).toEqual([])
+  })
+
+  /**
+   * `scopes` **不去重、不排序**：`["x","x","y"]` 原样回。
+   *
+   * 去重看起来「更干净」，但那样「客户端登记的范围」与「令牌上的范围」会在
+   * 同一个响应里给出两个值 —— 第三方按 `scopes.length` 判权限时会算错。
+   */
+  test('scopes 不去重不排序', async () => {
+    await insertAccessToken(harness.db, {
+      accessToken: 'at-dup', clientId: 'default', userId: 1, scopes: '["x","x","y"]',
+      expiresTime: '2030-05-06 07:08:09.000000',
+    })
+    const data = (await checkToken('client_id=default&client_secret=admin123&token=at-dup')) as Record<string, unknown>
+    expect(data.scopes).toEqual(['x', 'x', 'y'])
+  })
+
+  /**
+   * **过期令牌 → `401 访问令牌已过期`**（业务码，不是裸 401）。
+   *
+   * 与「令牌不存在」**同码不同文案**：两者都是 401，第三方按码分流到同一处，
+   * 而人读的 `msg` 必须能区分「没有这枚令牌」与「这枚令牌过期了」。
+   */
+  test('过期 → 401 访问令牌已过期', async () => {
+    await insertAccessToken(harness.db, {
+      accessToken: 'at-old', clientId: 'default', userId: 1, expiresInMinutes: -60,
+    })
+    expect(await failureOf(checkToken('client_id=default&client_secret=admin123&token=at-old')))
+      .toEqual({ businessCode: 401, kind: undefined, message: '访问令牌已过期' })
+  })
+
+  /**
+   * `exp` 的**时区陷阱**：`pg` 交回来的 `Date` 必须按「本地 getter 读到的墙上时间」
+   * 折成 UTC epoch，**不能**用 `getTime()`。
+   *
+   * ## 为什么这条用例要显式构造 `Date`
+   *
+   * `bun test` 的进程 `TZ` 是 `UTC`，此时 `getTime()` 与正确算法**结果相同** ——
+   * 夹具（`sql.js`，永远给文本）也测不到这一档。真库上则差 **8 小时**：
+   *
+   * | 进程 `TZ` | `getTime()` | 本地 getter |
+   * | --- | --- | --- |
+   * | `UTC` | `1904281689999` | `2030-05-06 07:08:09.999` |
+   * | `Asia/Shanghai` | `1904252889999`（少 28800 秒） | 同上 |
+   *
+   * `new Date(2030, 4, 6, 7, 8, 9, 999)` 就是「`pg` 在本地时区解出这一列」的形状：
+   * 本地 getter 给出 `2030-05-06 07:08:09.999`，而 `getTime()` 随进程时区漂。
+   * 断言 `exp` 是 `1904281689`（`2030-05-06T07:08:09Z` 的整秒）——
+   * 用 `getTime()` 的实现在 `TZ=Asia/Shanghai` 上会回 `1904252889`。
+   *
+   * 改 `process.env.TZ` 对已建的 `Date` 无效（实测过），所以这里不靠环境变量。
+   */
+  test('exp：Date 支路按墙上时间折 UTC，不用 getTime()', async () => {
+    const wallClock = new Date(2030, 4, 6, 7, 8, 9, 999)
+    // 先把「这一档到底测什么」钉住：本地 getter 给出的是墙上时间。
+    expect([wallClock.getFullYear(), wallClock.getMonth(), wallClock.getDate()])
+      .toEqual([2030, 4, 6])
+    // `Date` 那条支路在夹具里走不到（sql.js 交回的是文本），所以直接调换算函数。
+    expect(wallClockMillisOf(wallClock)).toBe(1904281689999)
+    // 同一格的错法对照：`getTime()` 在 `TZ=Asia/Shanghai` 上是 `1904252889999`。
+    expect(Math.floor(wallClockMillisOf(wallClock) / 1000)).toBe(1904281689)
+    // 文本支路（sql.js 与本服务自己写的值）走同一条换算，且必须补 `Z`。
+    expect(wallClockMillisOf('2030-05-06 07:08:09.999500')).toBe(1904281689999)
+    // `T` 分隔符与无小数秒两种写法同样成立。
+    expect(wallClockMillisOf('2030-05-06T07:08:09')).toBe(1904281689000)
   })
 
   /**
