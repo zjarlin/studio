@@ -8,10 +8,12 @@
  * 故意**不给** `defaultSelection`：它不该在没被选中的情况下顶掉首页默认画面。
  * 没有默认值 = 只有用户显式选它才会生效（`resolveCockpitView` 的规则，有用例守着）。
  */
+import { defineAsyncComponent } from 'vue'
 import { scadaClient } from '@scada-host/workspace/desktop.ts'
 import { CockpitCanvasContribution } from '@zjarlin/large-screen-cockpit'
 import type { CockpitOption } from '@zjarlin/large-screen-cockpit/shared'
-import LiveScreenCanvas from './LiveScreenCanvas.vue'
+
+const LiveScreenCanvas = defineAsyncComponent(() => import('./LiveScreenCanvas.vue'))
 
 export class LiveScreenContribution extends CockpitCanvasContribution {
   readonly id = 'scada/live-screen'

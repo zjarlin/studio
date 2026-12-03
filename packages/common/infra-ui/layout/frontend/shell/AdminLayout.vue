@@ -10,9 +10,8 @@ import { homePage } from '@ui-kit/host/router'
 import { bindScopedService, useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { getSessionState, getVisitTenantId } from '@zjarlin/system-auth/session'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import SettingsDrawer from './SettingsDrawer.vue'
 import TagsView from './TagsView.vue'
 // 壳的四块结构各自一个文件：侧栏（ShellSidebar / ShellColumnsSidebar）/ 顶栏（ShellHeader）/
 // 页脚（ShellFooter）只负责渲染，状态收在本文件与 useShellLayout。
@@ -103,6 +102,8 @@ const {
 // 顶栏也排不开一排一级菜单。这是「这个壳长什么样」，不是第二套菜单显隐。
 const menuMode = computed(() => menuModeForViewport(settings.menuMode, isMobile.value))
 const settingsVisible = ref(false)
+const settingsOpened = ref(false)
+const SettingsDrawer = defineAsyncComponent(() => import('./SettingsDrawer.vue'))
 // 页签状态（身份、固定首页、批量关闭、刷新计数）收在 usePageTabs，布局只渲染。
 const homeTab = computed(() =>
   homePage.value ? { ...homePage.value, title: t(homePage.value.title) } : null
@@ -153,6 +154,7 @@ const cacheablePage = computed(() => {
 const settingsTab = ref('appearance')
 function openSettings(tab = 'appearance') {
   settingsTab.value = tab
+  settingsOpened.value = true
   settingsVisible.value = true
 }
 bindScopedService(OPEN_SETTINGS, openSettings)
@@ -243,7 +245,7 @@ bindScopedService(OPEN_SETTINGS, openSettings)
       </main>
       <ShellFooter v-if="settings.showFooter" :footer="settings.footer" :title="title" />
     </div>
-    <SettingsDrawer v-model="settingsVisible" :initial-section="settingsTab" />
+    <SettingsDrawer v-if="settingsOpened" v-model="settingsVisible" :initial-section="settingsTab" />
     <component
       v-for="contribution of overlayContributions"
       :is="contribution.component"

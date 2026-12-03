@@ -18,7 +18,7 @@ export interface SymbolGroupEntry<T> {
   label: string
   count: number
   items: T[]
-  /** 只有在该分类真的能分（≥2 个设备族）时非空；空数组表示平铺。 */
+  /** 默认只保留有多组的分类；选择器可保留只有一个设备族的分类。 */
   groups: SymbolGroupEntry<T>[]
 }
 
@@ -28,6 +28,8 @@ export function groupSymbols<T extends { category?: string; equipmentType?: stri
   options?: {
     categoryLabel?: (key: string, fallback: string) => string
     equipmentLabel?: (equipment: string, category: string, fallback: string) => string
+    /** 分类选择器也能选中只有一个设备族的路径。 */
+    includeSingleFamily?: boolean
     /** 没有设备族的条目那一格的标题，默认「其他」。 */
     otherLabel?: string
   }

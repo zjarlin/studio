@@ -372,6 +372,31 @@ export function useDrawingWorkspace(
         void nextTick(() => canvas.value?.fit())
     }
 
+    /**
+     * 改整张画面的底色。`undefined` = 回到「跟随主题」。
+     *
+     * 单开一条而不是塞进 `run()` 的绘图指令：底色是**图纸属性**，不是图元操作，不该与
+     * add/update/remove 共享指令词汇（那套指令会被 AI 与导入文件写出来，一放开就等于
+     * 允许外部文件改画布局部外观）。仍然走 `replace()`，所以进撤销栈、会把 `dirty`
+     * 置上、保存后 `saved` 才对齐 —— 与其它编辑动作同一套生命周期。
+     */
+    function setBackground(value: string | undefined) {
+        if (!editing.value) return false
+        try {
+            const { background: _previous, ...rest } = scene.value
+            const next = validateScene(
+                value === undefined ? rest : { ...rest, background: value },
+                catalog()
+            )
+            coalescing = undefined
+            replace(next)
+            return true
+        } catch (cause) {
+            showError(cause)
+            return false
+        }
+    }
+
     function markSaved(document: DrawingScene) {
         saved.value = JSON.stringify(validateScene(document, catalog()))
     }
@@ -411,6 +436,7 @@ export function useDrawingWorkspace(
         applyDocument,
         markSaved,
         run,
+        setBackground,
         add,
         update,
         select,

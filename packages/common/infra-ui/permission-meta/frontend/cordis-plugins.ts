@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
+import { installedDependencyPackages } from './dependency-packages.ts'
 
 const publicId = 'virtual:cordis-plugins'
 const resolvedId = '\0virtual:cordis-plugins'
@@ -14,27 +14,15 @@ interface CordisPluginPackage {
 
 /** 发现宿主直接声明的 Cordis 插件和 DI 入口；不扫描源码目录。 */
 export function discoverCordisPluginPackages(root: string): CordisPluginPackage[] {
-  const manifestPath = path.resolve(root, 'package.json')
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-    dependencies?: Record<string, string>
-  }
-  const require = createRequire(manifestPath)
-  return Object.keys(manifest.dependencies ?? {}).sort().flatMap((name) => {
-    const packageFile = (require.resolve.paths(`${name}/package.json`) ?? [])
-      .map((directory) => path.join(directory, name, 'package.json'))
-      .find(existsSync)
-    if (!packageFile) throw new Error(`依赖未安装：${name}`)
-    const definition = JSON.parse(readFileSync(packageFile, 'utf8')) as {
-      exports?: Record<string, string | { import?: string; default?: string }>
-    }
-    const exported = definition.exports?.['./cordis-plugin']
-    const diExported = definition.exports?.['./di']
+  return installedDependencyPackages(root).flatMap(({ name, file, exports }) => {
+    const exported = exports?.['./cordis-plugin']
+    const diExported = exports?.['./di']
     if (!exported && !diExported) return []
     const target = exported && (typeof exported === 'string' ? exported : exported.import ?? exported.default)
     const diTarget = diExported && (typeof diExported === 'string' ? diExported : diExported.import ?? diExported.default)
     if (target && !target.startsWith('./')) throw new Error(`Cordis 插件必须导出本地入口：${name}`)
     if (diTarget && !diTarget.startsWith('./')) throw new Error(`DI 入口必须导出本地入口：${name}`)
-    const packageRoot = path.dirname(realpathSync(packageFile))
+    const packageRoot = path.dirname(realpathSync(file))
     const entry = target ? realpathSync(path.resolve(packageRoot, target)) : undefined
     const diEntry = diTarget ? realpathSync(path.resolve(packageRoot, diTarget)) : undefined
     if (entry && path.relative(packageRoot, entry).startsWith('..')) {

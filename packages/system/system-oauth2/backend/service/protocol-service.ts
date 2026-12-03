@@ -54,7 +54,7 @@ import {
 } from '../model/protocol-model.ts'
 
 /** 本包需要的最小 `Db` 表面（与 `TokenReadService` 同一条理由，见那里的 `TokenDb`）。 */
-export type ProtocolDb = Pick<Db, 'selects' | 'inserts' | 'updates' | 'connection'>
+export type ProtocolDb = Pick<Db, 'selects' | 'inserts' | 'updates' | 'deletes' | 'connection'>
 
 const CLIENT_MODEL = 'OAuth2Client'
 const ACCESS_TOKEN_MODEL = 'OAuth2AccessToken'
@@ -554,6 +554,7 @@ export class OAuth2ProtocolService {
     }
     // 第 3 档：过期判定。把时钟比较留在库里（见方法注释最后一段）。
     if (await this.isExpired(row.expiresTime)) {
+      await this.purgeExpiredRefreshToken(refreshToken)
       throw businessError(OAUTH2_REFRESH_TOKEN_EXPIRED, '刷新令牌已过期')
     }
     const userId = Number(row.userId)
@@ -574,6 +575,50 @@ export class OAuth2ProtocolService {
       // 复用调用方手里那枚，不轮换。
       refreshToken,
     })
+  }
+
+  /**
+   * 刷新令牌过期时**顺手清掉两行** —— JVM 就是这么做的。
+   *
+   * ## 实测（`:48098`）
+   *
+   * 造一枚 `expires_time='2020-01-01'` 的刷新令牌，再往访问令牌表里挂三行：
+   * 一行 `refresh_token` 对齐且同用户同租户、一行同 `refresh_token` 但**别的用户**、
+   * 一行同 `refresh_token` 但**别的租户**，另加一行**别的** `refresh_token`。
+   * 打一次 `/token?grant_type=refresh_token` 之后：
+   *
+   * | 行 | 结果 |
+   * | --- | --- |
+   * | 刷新令牌表那一行 | **删掉** |
+   * | 同 `refresh_token`（含别的用户、别的租户）| **删掉**（按 `refresh_token` 一把） |
+   * | 别的 `refresh_token` | 留着 |
+   *
+   * 也就是说：**判据只有 `refresh_token` 一列**，不叠 `user_id` / `tenant_id`。
+   *
+   * ## 四档里只有这一档删
+   *
+   * 同一次探针把另外三档也摆了（「没有这一行」/「客户端编号不正确」/「`scope` 过大」
+   * 与「`client_secret` 错」）：**四档一行都没删**。所以这不是「刷新失败就清」，
+   * 是「知道这枚已经过期，把它连同它签出的访问令牌一起收掉」。
+   *
+   * 拿它当「失败就删」的通用清理实现，会让 `client_secret` 写错的调用方把
+   * **别人的**会话一起踢掉 —— 那是一处可被远程触发的登出。
+   *
+   * ## 为什么不是「先删再判」
+   *
+   * 顺序反了会丢掉 `401 刷新令牌已过期` 这个业务码（行没了就走「无效的刷新令牌」）。
+   * 那会让客户端把「该重新拿一枚」误当成「这枚从来不认识我」。
+   *
+   * ## 两条语句、没有事务
+   *
+   * 与 `TokenReadService.remove()` 同一条理由：本包一个模型都没有，
+   * `db.transaction()` 开头就 `requireModels()`。两次 `delete … where` 各自原子，
+   * 而「Refresh 删了、Access 没删」这一格在**已过期**的前提下是无害的
+   * （那几枚访问令牌各自有 `expires_time`，仍然会被 `/check-token` 与 `/user/*` 拒）。
+   */
+  private async purgeExpiredRefreshToken(refreshToken: string): Promise<void> {
+    await this.db.deletes(REFRESH_TOKEN_MODEL).where({ refreshToken })
+    await this.db.deletes(ACCESS_TOKEN_MODEL).where({ refreshToken })
   }
 
   /**

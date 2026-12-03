@@ -94,8 +94,7 @@ const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && 
 /**
  * 分类中文名；未收录的键原样返回。
  *
- * 原样返回是刻意的：用户可以在图元编辑器里把分类改成任意字符串（`maxlength: 40`），
- * 那类分类没有词典可查，显示原文比显示「未知分类」更有用。空串退回 `fallback`。
+ * 历史自定义分类没有词典可查，显示原始名称。空串退回 `fallback`。
  */
 export function categoryLabel(key, fallback = '') {
   const value = text(key)
@@ -189,7 +188,7 @@ export function groupSymbols(items, options = {}) {
         items: category.items,
         // 只有 0 或 1 个子族时不给中间层：一层的分类名已经说明了一切。
         groups:
-          children.length > 1
+          children.length > 1 || (options.includeSingleFamily && children[0]?.key)
             ? children.map((child) => ({
                 ...child,
                 label: child.key ? child.label : otherLabel,

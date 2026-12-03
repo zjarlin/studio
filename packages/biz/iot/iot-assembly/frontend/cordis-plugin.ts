@@ -1,11 +1,9 @@
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
-import { installAssemblyPanels } from './views/iot/assembly/public.ts'
 import { flattenMessages } from '@zjarlin/i18n/flatten'
-import {
-  assemblyMessagesZhCN,
-  modelMessagesZhCN,
-  setupMessagesZhCN,
-} from './views/iot/assembly/public.ts'
+import { installAssemblyPanels } from './views/iot/assembly/install.ts'
+import { zhCN as assemblyMessagesZhCN } from './views/iot/assembly/shared/messages.ts'
+import { zhCN as modelMessagesZhCN } from './views/iot/assembly/shared/modelMessages.ts'
+import { zhCN as setupMessagesZhCN } from './views/iot/assembly/shared/setupMessages.ts'
 import { zhCN as iotIngestionMessages } from './views/iot/ingestion/messages.ts'
 
 /**

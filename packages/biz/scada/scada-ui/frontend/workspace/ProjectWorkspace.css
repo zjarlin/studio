@@ -54,6 +54,18 @@
 .project-workspace--runtime .editor-content {
   overflow: hidden;
 }
+/* 运行态右上角的「全屏 / 退出运行」浮条（`RuntimeControls`，top:12px 高 24px）与
+   页面布局图元自己的工具行必然叠在一起：布局图元的「新增 / 刷新」就长在右上角。
+   实测 1600×1000 下「新增」落在 (1441,19)-(1581,51)、浮条占 (1380,12)-(1588,36)，
+   按钮上半截被浮条接管，点击落不到控件（Playwright: subtree intercepts pointer events），
+   真人点也是点一半没反应。
+
+   由此**只有工作台的运行态**给画布留出这段高度，变量由 `DrawingCanvas` 的
+   `.runtime-page-layer` 读取（`padding-top: var(--scada-runtime-top-inset, 8px)`）。
+   发布页与驾驶舱不放浮条，它们不设这个变量，保持满屏。 */
+.project-workspace--runtime {
+  --scada-runtime-top-inset: 44px;
+}
 /* 运行态不渲染左侧导航（模板里 `WorkspaceExplorer` 是 v-if），但 `.workspace-body` 仍是
    `auto minmax(0, 1fr)` 两列：唯一的子元素 `.editor-surface` 落进第一列 `auto` 轨道，
    而它的内容（canvas-stage 里的 Leafer 画布）宽度不是由内容撑出来的，于是 `auto` 求值成

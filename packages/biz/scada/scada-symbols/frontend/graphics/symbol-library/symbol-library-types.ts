@@ -1,13 +1,22 @@
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 
-// 图元元数据表单：编辑器与 composable 共用这一份结构，只有标识、名称、分类三项可改。
+// 图元元数据表单：分类与设备族组成同一条选择路径。
 export interface SymbolDraftForm {
   id: string
   revision: string
   code: string
   name: string
   category: string
+  equipmentType: string
 }
+
+export interface SymbolCategoryChoice {
+  value: string
+  label: string
+  children?: SymbolCategoryChoice[]
+}
+
+export type SymbolCategoryDisplayName = (category: string, equipmentType?: string) => string | undefined
 
 /**
  * 图元清单的一行（`useSymbolLibrary()` 的 `items`）。

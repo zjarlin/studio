@@ -12,11 +12,13 @@ import {
   folderOptions,
   itemChain,
   itemPath,
+  nodeChain,
   normalizeExplorerTree,
   normalizeFolderName,
   placeItem,
   removeFolder,
-  renameFolder
+  renameFolder,
+  renameSymbolCategory
 } from '../frontend/workspace/explorer-tree.mjs'
 
 const codes = (nodes) => nodes.map((node) => node.id)
@@ -167,7 +169,8 @@ test('buildExplorerNodes：图元根下游离条目按分类分组，分类目�
     tree: placeItem(tree, 'symbols', 's_4', 'f_a'),
     uncategorizedLabel: '未分类'
   })
-  assert.deepEqual(codes(nodes), ['folder:f_a', 'category:泵类', 'category:未分类'])
+  assert.deepEqual(codes(nodes), ['folder:f_a', 'category:泵类', 'category:'])
+  assert.equal(nodes[2].label, '未分类')
   assert.deepEqual(codes(nodes[0].children), ['symbols:s_4'])
   assert.deepEqual(codes(nodes[1].children), ['symbols:s_1', 'symbols:s_2'])
   assert.equal(nodes[1].data.kind, 'category')
@@ -234,6 +237,25 @@ test('buildExplorerNodes：分类展示名缺省时用原始键', () => {
   assert.deepEqual(nodes.map((node) => [node.id, node.label]), [['category:工艺一区', '工艺一区']])
 })
 
+test('分类与设备族改名随布局往返，保留图元路径且不串到含斜杠的分类', () => {
+  const items = [
+    { code: 's_1', label: '矩形池', category: 'custom', group: 'basin', groupLabel: '池体' },
+    { code: 's_2', label: '砂滤罐', category: 'custom', group: 'filter', groupLabel: '过滤' },
+    { code: 's_3', label: '独立图元', category: 'custom/basin' }
+  ]
+  const base = emptyExplorerTree()
+  const renamed = renameSymbolCategory(base, 'category:custom', '  项目图元  ')
+  const withFamily = renameSymbolCategory(renamed, 'category:custom/basin', '项目池体')
+  const withFolder = createFolder(withFamily, 'symbols', { name: '图元档案', id: 'f_archive' }).tree
+  const restored = normalizeExplorerTree(JSON.parse(JSON.stringify(withFolder)))
+  const nodes = buildExplorerNodes({ root: 'symbols', items, tree: restored })
+
+  assert.deepEqual(base.symbolCategoryNames, {})
+  assert.deepEqual(nodes.map((node) => node.label), ['图元档案', '项目图元', 'custom/basin'])
+  assert.deepEqual(nodes[1].children.map((node) => node.label), ['项目池体', '过滤'])
+  assert.deepEqual(nodeChain(nodes, 'symbols:s_1'), ['category:custom', 'category:custom/basin', 'symbols:s_1'])
+})
+
 test('buildExplorerNodes：引用指向已删目录时条目回到根层', () => {
   const tree = placeItem(emptyExplorerTree(), 'apis', 'api_1', 'f_gone')
   const nodes = buildExplorerNodes({
@@ -287,4 +309,34 @@ test('folderChain / itemPath 还原分栏选中路径', () => {
   assert.deepEqual(itemPath(tree, 'views', ''), [])
   assert.equal(folderOfItem(tree, 'views', 'v_1'), 'f_b')
   assert.equal(folderOfItem(tree, 'views', 'v_2'), '')
+})
+
+test('nodeChain 按已渲染的树反查祖先链（目录 / 分类 / 设备族一视同仁）', () => {
+  const tree = placeItem(
+    createFolder(emptyExplorerTree(), 'symbols', { name: '项目图库', id: 'f_lib' }).tree,
+    'symbols',
+    'custom-1',
+    'f_lib'
+  )
+  // 图元根：一个目录 + 一个分类，分类下再分一层设备族。
+  const nodes = buildExplorerNodes({
+    root: 'symbols',
+    tree,
+    items: [
+      { code: 'library', label: '库图元', category: 'library' },
+      { code: 'basin', label: '池体', category: 'treatment', categoryLabel: '处理设备', group: 'basin', groupLabel: '池体' },
+      { code: 'filter', label: '过滤', category: 'treatment', categoryLabel: '处理设备', group: 'filter', groupLabel: '过滤设备' }
+    ]
+  })
+  assert.deepEqual(nodeChain(nodes, 'symbols:basin'), [
+    'category:treatment',
+    'category:treatment/basin',
+    'symbols:basin'
+  ])
+  // 只有一个设备族时不插中间层：分类下直接就是条目。
+  assert.deepEqual(nodeChain(nodes, 'symbols:library'), ['category:library', 'symbols:library'])
+  // 目录里的条目按目录链还原。
+  assert.deepEqual(nodeChain(nodes, 'folder:f_lib'), ['folder:f_lib'])
+  assert.deepEqual(nodeChain(nodes, 'symbols:missing'), [])
+  assert.deepEqual(nodeChain(nodes, ''), [])
 })

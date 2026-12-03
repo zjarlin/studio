@@ -10,10 +10,10 @@
  * 为什么按需载入而不是一次载入：整包 GLB 合计十几 MB，同时建几十上百个
  * geometry 与 WebGL 上下文会直接触发浏览器上限。视口只保留当前这一个。
  */
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { groupModels, modelCatalog } from './models.catalog.mjs'
-import { filterModels, type ModelEntry } from './models.core.mjs'
+import { MODEL_PAGE_SIZE, filterModels, pageModels, pageOfModel, type ModelEntry } from './models.core.mjs'
 import { modelLibraryMessages } from './messages.ts'
 import type { ModelInfo } from './types.ts'
 
@@ -52,6 +52,48 @@ const visible = computed(() =>
     keyword: keyword.value,
     cat: category.value === ALL_CATEGORIES ? '' : category.value
   })
+)
+
+/**
+ * 左侧清单分页。
+ *
+ * 素材 99 条、每条约 42px，不分页时这一列 4156px 高（实测），整个工作台被它撑出
+ * 视口之外：右侧三维视口、右上角统计全都要先滚过一百条素材才看得到。分页把清单
+ * 锁在一屏内，栏底常驻「第几页 / 共几页」。
+ *
+ * 页码只对「筛选后的列表」有意义：改关键字或分类后回到第 1 页（否则会停在
+ * 一个已经没有内容的页上，看起来像筛选结果是空的）。
+ */
+// 初始页跟着外部选中走：分栏点进来的模型可能在第 7 页，首帧就得在可见范围里。
+const firstPage = pageOfModel(visible.value, props.selectedId)
+const page = ref(firstPage > 0 ? firstPage : 1)
+const view = computed(() => pageModels(visible.value, page.value))
+
+watch([keyword, category], () => {
+  page.value = 1
+})
+
+/** 筛选把当前页挤没了（末页删到只剩 2 页时人在第 3 页）：收敛回最后一页。 */
+watch(
+  () => view.value.page,
+  (current) => {
+    if (current !== page.value) page.value = current
+  }
+)
+
+/**
+ * 外部选中（分栏点进来的素材）可能不在当前页：先翻到它所在的页再高亮，
+ * 否则右侧画着它、左侧列表里找不到它。
+ */
+watch(
+  () => props.selectedId,
+  (id) => {
+    if (!id) return
+    activeId.value = id
+    info.value = null
+    const target = pageOfModel(visible.value, id)
+    if (target > 0 && target !== page.value) page.value = target
+  }
 )
 
 /**
@@ -110,21 +152,31 @@ function formatSize(size: readonly number[]) {
     </header>
 
     <div class="model-library__body">
-      <nav class="model-library__list" :aria-label="t('title')">
-        <p v-if="!visible.length" class="model-library__empty">{{ t('empty') }}</p>
-        <button v-for="model in visible" :key="model.id" type="button" class="model-library__item"
-          :class="{ 'is-active': model.id === activeId }"
-          :aria-current="model.id === activeId ? 'true' : undefined" @click="select(model)">
-          <span class="model-library__meta">
-            <strong :title="model.name">{{ model.name }}</strong>
-            <small :title="model.id">{{ model.slug }}</small>
-          </span>
-          <span class="model-library__tags">
-            <span class="model-library__tag">{{ model.category }}</span>
-            <span v-if="!model.listed" class="model-library__tag is-unlisted">{{ t('unlisted') }}</span>
-          </span>
-        </button>
-      </nav>
+      <div class="model-library__column">
+        <nav class="model-library__list" :aria-label="t('title')">
+          <p v-if="!visible.length" class="model-library__empty">{{ t('empty') }}</p>
+          <button v-for="model in view.items" :key="model.id" type="button" class="model-library__item"
+            :class="{ 'is-active': model.id === activeId }"
+            :aria-current="model.id === activeId ? 'true' : undefined" @click="select(model)">
+            <span class="model-library__meta">
+              <strong :title="model.name">{{ model.name }}</strong>
+              <small :title="model.id">{{ model.slug }}</small>
+            </span>
+            <span class="model-library__tags">
+              <span class="model-library__tag">{{ model.category }}</span>
+              <span v-if="!model.listed" class="model-library__tag is-unlisted">{{ t('unlisted') }}</span>
+            </span>
+          </button>
+        </nav>
+        <!-- 一列只有 200–268px：完整分页条（条数选择 + 跳页）在这里会折行，
+             所以只给「上一页 / 页码 / 下一页」，本页区间并进可访问名称。 -->
+        <footer v-if="view.total" class="model-library__pager">
+          <span class="model-library__range">{{ t('range', { start: view.start, end: view.end, total: view.total }) }}</span>
+          <ElPagination v-if="view.pageCount > 1" v-model:current-page="page" :page-size="MODEL_PAGE_SIZE"
+            :total="view.total" :pager-count="5" layout="prev, pager, next" size="small" background
+            :aria-label="t('pager')" />
+        </footer>
+      </div>
 
       <section v-if="selected" class="model-library__detail">
         <header class="model-library__detail-head">
@@ -226,22 +278,75 @@ function formatSize(size: readonly number[]) {
   width: 168px;
 }
 
+/* 显式给一行 `1fr`：只有 `grid-template-columns` 时隐式行是 `auto`，
+   左列会按内容收缩（1440×900 下只有 323px 高、分页条被挤到半屏），
+   而不是吃满 `.model-library__body` 的 629px。 */
 .model-library__body {
   display: grid;
   grid-template-columns: minmax(200px, 268px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   flex: 1 1 auto;
   min-height: 0;
 }
 
+/* 左列 = 可翻页的清单 + 常驻栏底的分页条。清单本身仍可纵向滚动：
+   12 条在 1165px 高的视口里放得下，但窗口被压到 700px 时得有兜底。 */
+.model-library__column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--el-border-color-lighter);
+}
+
 .model-library__list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
   padding-right: 2px;
   overflow-y: auto;
-  border-right: 1px solid var(--el-border-color-lighter);
+}
+
+/* 栏底分页条与栏顶标题同一条视觉通道：不参与滚动，翻页永远够得着。
+   267px 一列里「区间 + 5 个页码」放不进一行：分两行（区间一行、页码一行居中），
+   行高收到 20px，避免一条 46px 的分页条把清单挤掉两条。 */
+.model-library__pager {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 4px;
+  padding: 4px 2px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.model-library__range {
+  color: var(--el-text-color-secondary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* 页码整块独占一行（`flex-basis: 100%`），区间留在上一行左端。 */
+.model-library__pager :deep(.el-pagination) {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
+/* 一列 200–268px：`ElPagination` 缩小到只放 5 个页码，否则整排会溢出到右栏。 */
+.model-library__pager :deep(.el-pagination) {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+.model-library__pager :deep(.el-pagination button),
+.model-library__pager :deep(.el-pager li) {
+  min-width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  font-size: 11px;
 }
 
 .model-library__empty {

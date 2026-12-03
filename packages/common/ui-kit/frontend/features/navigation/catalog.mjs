@@ -183,6 +183,11 @@ export function buildNavigation(menus, availablePaths) {
       if (!isMenuVisible(row)) return []
       const nested = branch(children)
       if (!nested.length && (isDirectory(row) || !available.has(path))) return []
+      if (path === '/iot/alert-center' && nested.length && nested.every(item => !item.children)) {
+        const first = children.find(child => child.row.component === 'iot/rule/engine/index')
+        return [{ path: nested.find(item => item.path === first?.path)?.path ?? nested[0].path,
+          title: row.name, icon: row.icon || 'ep:bell', data: menuData(row) }]
+      }
       return [
         {
           path,

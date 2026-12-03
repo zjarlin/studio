@@ -52,3 +52,30 @@ test('整页图元的下边界按自身高度 + 26 的命中区算', () => {
 test('local 模式（组合内部坐标系）完全不夹取', () => {
   assert.deepEqual(place([node('icon', 5000, 5000)], { local: true }), { x: 5000, y: 5000 })
 })
+
+// 画面底色：图纸属性，不是图元装饰。
+//
+// 它必须能被保存下来（`validateScene` 是**白名单**，不加这一条就会在保存时被悄悄裁掉），
+// 同时又不能顺手把既有画面改成白底 —— 没写这个字段的画面必须原样不带它，
+// 让画布继续跟随主题。这两条合起来才是「可设置、且不改变存量」。
+test('画面底色原样往返，并被归一成小写', () => {
+  const result = validateScene({ ...scene(1440, 900, []), background: '#FFFFFF' }, catalog)
+  assert.equal(result.background, '#ffffff')
+})
+
+test('没声明底色时输出里也不出现这个字段（存量画面继续跟随主题）', () => {
+  const result = validateScene(scene(1440, 900, []), catalog)
+  assert.equal('background' in result, false)
+})
+
+test('底色只收六位十六进制：写 rgba()/渐变/空串一律拒绝', () => {
+  // 允许任意 CSS 颜色就要在画布、SVG 导出、缩略图三处各写一遍解析器，
+  // 而它们不会同时支持同一套语法 —— 那正是「编辑态对、导出后不对」的来源。
+  for (const value of ['red', 'rgba(0,0,0,0.5)', 'linear-gradient(#fff,#000)', '', '#fff']) {
+    assert.throws(
+      () => validateScene({ ...scene(1440, 900, []), background: value }, catalog),
+      /invalidBackground/,
+      `应当拒绝 ${JSON.stringify(value)}`
+    )
+  }
+})

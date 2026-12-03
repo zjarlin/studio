@@ -19,6 +19,9 @@
 
 ## 安装
 
+Studio 宿主通过 `./cordis-plugin` 自动注册异步 CRUD 组件，第一次打开有读取权限的数据页时，
+才加载 Avue 和样式。没有 Cordis 插件发现的宿主可手动安装：
+
 ```ts
 // ui/src/main.ts —— createApp 之后、mount 之前
 import { installRuntimeCrud } from '@zjarlin/runtime-crud-ui/install'
@@ -32,8 +35,7 @@ installRuntimeCrud(app)
 字符串 `data` 会先 `JSON.parse` 再交给 `request`。同时 `Object.assign(window, { Sortable })` 并
 `app.use(Avue, { axios: client })`，样式来自 `@smallwei/avue/dist/index.css`。
 
-宿主接入点：`ui/src/main.ts` 调 `installRuntimeCrud(app)`，`ui/vite.config.ts` 把
-`@zjarlin/runtime-crud-ui` alias 到本包 `frontend/`，`pages.ts` 由 page-catalog 插件收集成路由。
+依赖包的 `pages.ts` 由 page-catalog 插件收集成路由。
 组态侧另有 `studio/packages/biz/scada-runtime/frontend/project-assets/ResourceBindingEditor.vue` 复用同一批
 `/runtime-crud/*` 接口做数据绑定选源。
 

@@ -1,0 +1,15 @@
+{
+  "name": "@zjarlin/startup-skeleton",
+  "version": "0.1.0",
+  "description": "应用挂载前由 Vite 注入的首屏骨架",
+  "type": "module",
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "files": ["frontend"],
+  "exports": {
+    "./vite-plugin": "./frontend/vite.mjs"
+  },
+  "peerDependencies": {
+    "vite": "^7.0.0 || ^8.0.0"
+  }
+}

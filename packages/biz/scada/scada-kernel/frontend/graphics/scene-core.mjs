@@ -95,6 +95,27 @@ export function emptyScene() {
     }
 }
 
+/**
+ * 画面背景：图纸级的底色，不是图元装饰。
+ *
+ * 两种形态，与基本形状的 `fill` 共用同一套取值词汇：
+ * - 不写（`undefined`）= 跟随主题的画布底色（`canvas-theme` 的 `canvasBg`）。
+ *   这是既有画面的行为，不能因为新增这个字段就把它们改成白底。
+ * - 写 `'#rrggbb'` = 这张画面对自己的底色负责；运行态、缩略图、SVG 导出一致。
+ *
+ * 为什么不是「一个铺满全屏的矩形形状」：那会被 `clampShapePosition` 夹进画面、
+ * 被选中/拖拽/删除，还会进对象计数与销毁栈。背景是画面的属性，不是内容。
+ */
+const SCENE_BACKGROUND = /^#[0-9a-fA-F]{6}$/
+
+export function sceneBackground(value) {
+    if (value === undefined) return undefined
+    if (typeof value !== 'string' || !SCENE_BACKGROUND.test(value)) {
+        throw new DrawingError('invalidBackground')
+    }
+    return value.toLowerCase()
+}
+
 // 接口取值的字段路径：只接受 a.b[0].c 这种点/下标访问，不执行任何表达式。
 // `$` 单独出现表示整个响应体（设备点位接口返回裸标量 777 / true），其余 `$name` 仍是普通键。
 // 因此 `$` 由 parseValuePath 单独识别，不会与普通键冲突。
@@ -607,6 +628,9 @@ export function validateScene(value, catalog = [], options = {}) {
         version: 1,
         width: value.width,
         height: value.height,
+        ...(value.background !== undefined
+            ? { background: sceneBackground(value.background) }
+            : {}),
         shapes,
         nodes: value.nodes.map(
             ({
@@ -949,7 +973,11 @@ export function exportSceneSvg(input, catalog = [], options = {}) {
         })
         .join('')
     const shapes = scene.shapes.filter((shape) => !shape.hidden).map(shapeSvg).join('')
-    const background = options.local ? '' : '<rect width="100%" height="100%" fill="#0f1b28"/>'
+    // 画面自己声明了底色就用它；否则沿用深色底座（缩略图与 SVG 导出的既有外观）。
+    // `local` 是组合图元的内嵌渲染：底色由外层画面决定，子场景不铺底。
+    const background = options.local
+        ? ''
+        : `<rect width="100%" height="100%" fill="${scene.background ?? '#0f1b28'}"/>`
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">${background}${lines}${shapes}${nodes}</svg>`
 }
 

@@ -2,11 +2,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  FINDER_PAGE_SIZE,
   buildColumns,
   descendSelection,
   edgeSelection,
   isExpandable,
   moveSelection,
+  pageOf,
+  pageSlice,
   resolvePath,
   selectAt,
   selectedNodes
@@ -158,4 +161,66 @@ test('id 只需同级唯一：不同分支可以复用同一个 id', () => {
   ]
   assert.deepEqual(resolvePath(shared, ['b', 'dup', 'y']), ['b', 'dup', 'y'])
   assert.deepEqual(resolvePath(shared, ['b', 'dup', 'x']), ['b', 'dup'])
+})
+
+// 分栏分页：图元一栏 579 条，不分页就是几万像素高、分页条永远在视口外。
+const many = (count) => Array.from({ length: count }, (_, index) => leaf(`n${index + 1}`))
+
+test('pageSlice 默认每页 16 条，末页只给余数', () => {
+  const items = many(40)
+  const first = pageSlice(items, 1)
+  assert.equal(first.page, 1)
+  assert.equal(first.pageCount, 3)
+  assert.equal(first.total, 40)
+  assert.equal(first.start, 1)
+  assert.equal(first.end, 16)
+  assert.deepEqual(
+    first.items.map((item) => item.id),
+    many(16).map((item) => item.id)
+  )
+  const last = pageSlice(items, 3)
+  assert.equal(last.start, 33)
+  assert.equal(last.end, 40)
+  assert.equal(last.items.length, 8)
+})
+
+test('pageSlice 页码越界收敛，非法页与非法条数回落到合法值', () => {
+  const items = many(20)
+  // 只有 2 页：第 9 页落到第 2 页，第 0/-3 页落到第 1 页。
+  assert.equal(pageSlice(items, 9).page, 2)
+  assert.equal(pageSlice(items, 0).page, 1)
+  assert.equal(pageSlice(items, -3).page, 1)
+  assert.equal(pageSlice(items, Number.NaN).page, 1)
+  assert.equal(pageSlice(items, 1.8).page, 1)
+  // 0 / 负数 / 小数条数都不是「每页 0 条」，回落默认值而不是把列表切空。
+  assert.equal(pageSlice(items, 1, 0).items.length, FINDER_PAGE_SIZE)
+  assert.equal(pageSlice(items, 1, -4).items.length, FINDER_PAGE_SIZE)
+  assert.equal(pageSlice(items, 1, 3.5).items.length, FINDER_PAGE_SIZE)
+  assert.equal(pageSlice(items, 1, 5).items.length, 5)
+})
+
+test('pageSlice 空列表仍是一页，区间显示 0–0', () => {
+  const slice = pageSlice([], 4)
+  assert.deepEqual(slice.items, [])
+  assert.equal(slice.page, 1)
+  assert.equal(slice.pageCount, 1)
+  assert.equal(slice.total, 0)
+  assert.equal(slice.start, 0)
+  assert.equal(slice.end, 0)
+})
+
+test('pageSlice 不接受非数组输入', () => {
+  assert.deepEqual(pageSlice(null, 1).items, [])
+  assert.deepEqual(pageSlice(undefined, 1).items, [])
+})
+
+test('pageOf 给出条目所在页；不在本栏返回 0', () => {
+  const items = many(33)
+  assert.equal(pageOf(items, 'n1'), 1)
+  assert.equal(pageOf(items, 'n16'), 1)
+  assert.equal(pageOf(items, 'n17'), 2)
+  assert.equal(pageOf(items, 'n33'), 3)
+  assert.equal(pageOf(items, 'missing'), 0)
+  assert.equal(pageOf(items, 'n20', 5), 4)
+  assert.equal(pageOf([], 'n1'), 0)
 })

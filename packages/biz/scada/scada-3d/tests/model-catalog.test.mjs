@@ -4,9 +4,12 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  MODEL_PAGE_SIZE,
   buildModelCatalog,
   filterModels,
   groupModels,
+  pageModels,
+  pageOfModel,
   relativePathOf,
   slugOf
 } from '../frontend/graphics/model-library/models.core.mjs'
@@ -147,4 +150,57 @@ test('筛选：关键字同时匹配中文名与文件名，分类为精确匹�
   assert.ok(byCat.every((model) => model.cat === 'valve'))
 
   assert.equal(filterModels(models, { keyword: '   ' }).length, models.length, '纯空白不当作筛选条件')
+})
+
+// 左侧清单分页：99 条素材不分页就是 4156px 高的一列，整页被它撑长。
+const fixtureModels = (count) =>
+  Array.from({ length: count }, (_, index) => ({
+    id: `glb/x/m${index + 1}.glb`,
+    slug: `m${index + 1}`,
+    cat: 'x',
+    category: 'x',
+    name: `模型 ${index + 1}`,
+    listed: true,
+    url: `/m${index + 1}.glb`
+  }))
+
+test('pageModels 默认每页 12 条，末页只给余数', () => {
+  const models = fixtureModels(30)
+  const first = pageModels(models, 1)
+  assert.equal(first.page, 1)
+  assert.equal(first.pageCount, 3)
+  assert.equal(first.total, 30)
+  assert.equal(first.start, 1)
+  assert.equal(first.end, MODEL_PAGE_SIZE)
+  assert.equal(first.items[0].id, 'glb/x/m1.glb')
+  const last = pageModels(models, 3)
+  assert.equal(last.items.length, 6)
+  assert.equal(last.start, 25)
+  assert.equal(last.end, 30)
+})
+
+test('pageModels 页码越界收敛，非法条数回落默认值，空列表仍是一页', () => {
+  const models = fixtureModels(20)
+  assert.equal(pageModels(models, 99).page, 2)
+  assert.equal(pageModels(models, 0).page, 1)
+  assert.equal(pageModels(models, Number.NaN).page, 1)
+  assert.equal(pageModels(models, 1, 0).items.length, MODEL_PAGE_SIZE)
+  assert.equal(pageModels(models, 1, 5).items.length, 5)
+  const empty = pageModels([], 3)
+  assert.deepEqual(empty.items, [])
+  assert.equal(empty.page, 1)
+  assert.equal(empty.pageCount, 1)
+  assert.equal(empty.start, 0)
+  assert.equal(empty.end, 0)
+  assert.deepEqual(pageModels(null, 1).items, [])
+})
+
+test('pageOfModel 给出素材页；不在清单里返回 0', () => {
+  const models = fixtureModels(25)
+  assert.equal(pageOfModel(models, 'glb/x/m1.glb'), 1)
+  assert.equal(pageOfModel(models, 'glb/x/m12.glb'), 1)
+  assert.equal(pageOfModel(models, 'glb/x/m13.glb'), 2)
+  assert.equal(pageOfModel(models, 'glb/x/m25.glb'), 3)
+  assert.equal(pageOfModel(models, 'glb/x/missing.glb'), 0)
+  assert.equal(pageOfModel(models, 'glb/x/m20.glb', 5), 4)
 })

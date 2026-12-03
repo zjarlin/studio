@@ -19,7 +19,10 @@ const zh = {
   none: '无',
   hint: '拖动旋转 · 滚轮缩放 · 右键平移',
   unlistedHint: '该文件不在 specs/targets.json 里，可能是 Blender 的中间产物；仍可预览，但不参与图纸',
-  count: '{count} 个模型 · {listed} 个已登记'
+  count: '{count} 个模型 · {listed} 个已登记',
+  // 左栏分页条：一列只有 200–268px，页码范围常驻一行，分页器只放箭头与页码。
+  range: '{start}–{end} / 共 {total}',
+  pager: '模型清单分页'
 }
 const en: typeof zh = {
   title: 'Model assets',
@@ -42,6 +45,8 @@ const en: typeof zh = {
   none: 'None',
   hint: 'Drag to orbit · Scroll to zoom · Right drag to pan',
   unlistedHint: 'Not listed in specs/targets.json — likely a Blender intermediate. Previewable, but not used by drawings',
-  count: '{count} models · {listed} listed'
+  count: '{count} models · {listed} listed',
+  range: '{start}–{end} of {total}',
+  pager: 'Model list pagination'
 }
 export const modelLibraryMessages = { 'zh-CN': zh, en, 'en-US': en }

@@ -36,7 +36,7 @@ const saveMessageKey = computed(() => {
 })
 watch([visible, () => props.initialSection], ([open]) => {
     if (open) section.value = settingsTabs.value.some(tab => tab.id === props.initialSection) ? props.initialSection : 'appearance'
-})
+}, { immediate: true })
 watch(settingsTabs, tabs => {
     if (section.value !== 'appearance' && !tabs.some(tab => tab.id === section.value)) section.value = 'appearance'
 })

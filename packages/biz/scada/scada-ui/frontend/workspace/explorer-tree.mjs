@@ -3,7 +3,7 @@
 // 四个根（画面 / 图元 / 接口 / 模型素材）共用同一套「目录树 + 条目归属」结构：
 // - 目录是用户自己建的，可以任意嵌套，跟着租户布局（layout.explorer）落库；
 // - 条目本身仍以资产库为唯一事实源，目录里只存 `<code>` 引用；资产被删掉时引用自然失效；
-// - 图元的分类是资产自带的元数据，所以分类目录由数据推导，不可改名，也不落库。
+// - 图元分类目录由资产元数据推导；用户改的显示名称单独保存在租户布局里。
 //
 // 这里不出现任何业务名词：根名、空目录提示、未分类名都由调用方传入。
 // `models` 不进目录树：模型素材是随包发布的静态文件，不是租户资产，没有「归属」可存。
@@ -18,7 +18,8 @@ export function emptyExplorerTree() {
   return {
     version: VERSION,
     folders: { views: [], symbols: [], apis: [], models: [] },
-    placement: { views: {}, symbols: {}, apis: {}, models: {} }
+    placement: { views: {}, symbols: {}, apis: {}, models: {} },
+    symbolCategoryNames: {}
   }
 }
 
@@ -43,6 +44,13 @@ export function normalizeExplorerTree(value) {
       Object.entries(placement)
         .map(([code, folderId]) => [text(code), text(folderId)])
         .filter(([code, folderId]) => code && folderId)
+    )
+  }
+  if (isPlainObject(value.symbolCategoryNames)) {
+    tree.symbolCategoryNames = Object.fromEntries(
+      Object.entries(value.symbolCategoryNames)
+        .map(([id, name]) => [id, normalizeFolderName(name)])
+        .filter(([id, name]) => id.startsWith('category:') && name)
     )
   }
   return tree
@@ -82,7 +90,8 @@ function cloneTree(tree) {
       symbols: { ...tree.placement.symbols },
       apis: { ...tree.placement.apis },
       models: { ...tree.placement.models }
-    }
+    },
+    symbolCategoryNames: { ...tree.symbolCategoryNames }
   }
 }
 
@@ -146,6 +155,18 @@ export function renameFolder(tree, root, folderId, name) {
     throw new Error('duplicate-folder')
   folder.name = normalized
   return next
+}
+
+/** 只保存分类或设备族目录的显示名称，图元的分类与归属仍按原始键解析。 */
+export function renameSymbolCategory(tree, id, name) {
+  const normalized = normalizeFolderName(name)
+  if (!normalized) {
+    throw new Error('empty-folder-name')
+  }
+  return {
+    ...tree,
+    symbolCategoryNames: { ...tree.symbolCategoryNames, [id]: normalized }
+  }
 }
 
 function parentIdOf(folders, id, parentId = '') {
@@ -227,6 +248,31 @@ export function itemPath(tree, root, code) {
   return [...itemChain(tree, root, key).map((id) => `folder:${id}`), `${root}:${key}`]
 }
 
+/**
+ * 节点在分栏里的完整路径（祖先 id 链 + 自己）；不在树里返回空数组。
+ *
+ * 为什么不直接用 `itemPath`：那条只懂「目录层」，而图元条目外面还套着
+ * 分类（`category:<cat>`）与设备族（`category:<cat>/<family>`）两层，
+ * 是**按元数据算出来的**、不落库也不出现在 `tree.placement` 里。用 `itemPath`
+ * 拼出来的路径会直接从根跳到条目，`resolvePath` 在根层找不到那一项就把整条路径
+ * 丢掉（实测：点一个池体图元，左侧三栏瞬间塌回一栏、右侧列表还高亮着）。
+ * 按「已经渲染出来的这棵树」反查祖先链，目录、分类、设备族三种层级一视同仁。
+ */
+export function nodeChain(nodes, id) {
+  const target = text(id)
+  if (!target) return []
+  const walk = (list, trail) => {
+    for (const node of list ?? []) {
+      const next = [...trail, node.id]
+      if (node.id === target) return next
+      const found = walk(node.children, next)
+      if (found) return found
+    }
+    return null
+  }
+  return walk(nodes ?? [], []) ?? []
+}
+
 /** 条目是否真的挂在某个现存目录下（`folder:` 节点才可重命名/删除）。 */
 export function folderOfItem(tree, root, code) {
   const key = text(code)
@@ -254,14 +300,14 @@ export function folderOptions(tree, root, emptyLabel = '') {
  * 已归属某个现存目录的条目出现在该目录里，其余留在根层；
  * 带 `category` 的条目（图元）在根层按分类自动分组。
  *
- * 分类节点的 **id 永远用原始 `category` 键**（`category:treatment`）：它要和「移动到目录」
- * 之后的筛选、URL、用户习惯逐字对齐，换显示名不能改身份。`categoryLabel` 只改 `label`。
+ * 分类节点的 id 由原始 `category` 键生成（`category:treatment`），显示名称不会改变它。
  * 同一分类里若有 ≥2 个非空 `group`，再插入一层设备族目录（`category:treatment/basin`）。
  * 分不分、按什么顺序，全由调用方决定（本文件里的标签与顺序都来自条目自己，不查词典）。
  */
 export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel = '' }) {
   const folders = tree?.folders?.[root] ?? []
   const placement = tree?.placement?.[root] ?? {}
+  const categoryNames = tree?.symbolCategoryNames ?? {}
   const byFolder = new Map()
   const loose = []
   const known = new Set()
@@ -297,15 +343,15 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
     // 按分类归堆；顺序就是条目顺序（调用方已按词典排好），本函数不再排序。
     const groups = new Map()
     for (const item of loose) {
-      const key = text(item.category) || uncategorizedLabel
+      const key = text(item.category).trim()
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(item)
     }
     for (const [name, group] of groups) {
-      // 分类目录不落库：它是资产的元数据，改名要在图元编辑器里改。
+      const id = `category:${categoryIdSegment(name)}`
       const categoryNode = {
-        id: `category:${name}`,
-        label: text(group[0]?.categoryLabel) || name,
+        id,
+        label: categoryNames[id] ?? (text(group[0]?.categoryLabel) || name || uncategorizedLabel),
         expandable: true,
         data: { root, kind: 'category', category: name },
         children: group.map(leaf)
@@ -317,13 +363,16 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
       // 只有一个设备族的分类不插中间层：「阀门 › 阀门」是噪音，不是信息。
       if (families.length > 1) {
         categoryNode.children = [
-          ...families.map((family) => ({
-            id: `category:${name}/${family.key}`,
-            label: family.label,
-            expandable: true,
-            data: { root, kind: 'category', category: name, group: family.key },
-            children: family.items.map(leaf)
-          })),
+          ...families.map((family) => {
+            const familyId = `${id}/${categoryIdSegment(family.key)}`
+            return {
+              id: familyId,
+              label: categoryNames[familyId] ?? family.label,
+              expandable: true,
+              data: { root, kind: 'category', category: name, group: family.key },
+              children: family.items.map(leaf)
+            }
+          }),
           ...ungrouped.map(leaf)
         ]
       }
@@ -333,6 +382,11 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
     nodes.push(...loose.map(leaf))
   }
   return nodes
+}
+
+/** 转义路径分隔符，区分名称含斜杠的分类和设备族。 */
+function categoryIdSegment(key) {
+  return key.replaceAll('%', '%25').replaceAll('/', '%2F')
 }
 
 /** 分类里的设备族：只收非空 `group`，顺序按条目出现顺序（调用方已排好）。 */

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { appConfig } from '@ui-kit/host'
+import { isSourceNpmDependencyName, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
+import { ElAutocomplete, ElButton, ElInput } from 'element-plus'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import HtmlSymbolStage from '../HtmlSymbolStage.vue'
 import type { SymbolSourcePackage } from '../symbol-source-package/index.mjs'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
@@ -34,6 +36,32 @@ let compiledSource = ''
 let compiledHtml = ''
 const npmName = ref('')
 const npmVersion = ref('')
+const npmError = ref('')
+const npmRequest = shallowRef<AbortController>()
+const npmSuggestions = ['element-plus', '@element-plus/icons-vue', '@smallwei/avue', 'dayjs', 'lodash-es', 'axios', 'camelcase']
+const npmText = computed(() => appConfig.locale.startsWith('zh') ? {
+    group: 'npm 依赖',
+    name: 'npm 包名',
+    choose: '选择或输入包名',
+    version: 'npm 版本',
+    latest: '留空使用最新版本',
+    add: '添加 npm 依赖',
+    loading: '正在查询最新版本…',
+    badName: '请输入有效的 npm 包名。Vue 和 ECharts 由工作台提供。',
+    missing: 'npm 没有返回最新版本',
+    retry: '无法获取最新版本，请重试或填写具体版本'
+} : {
+    group: 'npm dependencies',
+    name: 'npm package name',
+    choose: 'Choose or type a package name',
+    version: 'npm version',
+    latest: 'Leave blank for the latest release',
+    add: 'Add npm dependency',
+    loading: 'Looking up the latest version…',
+    badName: 'Enter a valid npm package name. Vue and ECharts are provided by the workspace.',
+    missing: 'npm did not return a release version',
+    retry: 'Could not look up the latest version. Retry or enter a specific version'
+})
 
 const activeFile = computed(() => sourcePackage.value.files.find((file) => file.path === activePath.value))
 const code = computed({
@@ -132,6 +160,10 @@ function schedule() {
     debounce = setTimeout(() => { void preview() }, 200)
 }
 watch(() => props.draft, (draft) => {
+    cancelNpmLookup()
+    npmName.value = ''
+    npmVersion.value = ''
+    npmError.value = ''
     sourcePackage.value = clone(draft.sourcePackage ?? starter())
     activePath.value = sourcePackage.value.entry
     previewEntry.value = sourcePackage.value.entry
@@ -144,7 +176,12 @@ watch(sourcePackage, (value) => {
     schedule()
 }, { deep: true, immediate: true })
 watch([previewEntry, previewLabel, previewValue, previewParameters], schedule)
-onBeforeUnmount(() => { clearTimeout(debounce); revision++ })
+watch([npmName, npmVersion], () => { npmError.value = '' })
+onBeforeUnmount(() => {
+    clearTimeout(debounce)
+    revision++
+    cancelNpmLookup()
+})
 
 function addFile() {
     try {
@@ -159,12 +196,66 @@ function addFile() {
         error.value = cause instanceof Error ? cause.message : String(cause)
     }
 }
-function addDependency() {
+function suggestDependencies(input: string) {
+    const query = input.trim().toLowerCase()
+    return npmSuggestions.filter((name) => name.includes(query)).map((value) => ({ value }))
+}
+
+function cancelNpmLookup() {
+    npmRequest.value?.abort()
+    npmRequest.value = undefined
+}
+
+async function fetchLatestNpmVersion(name: string, signal: AbortSignal): Promise<string> {
+    const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`, {
+        credentials: 'omit',
+        signal
+    })
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
+    }
+    const { version } = await response.json()
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+        throw new Error(npmText.value.missing)
+    }
+    return version
+}
+
+async function addDependency() {
+    if (props.disabled || npmRequest.value) {
+        return
+    }
+    const name = npmName.value.trim()
+    npmError.value = ''
+    if (!isSourceNpmDependencyName(name)) {
+        npmError.value = npmText.value.badName
+        return
+    }
+    const input = npmVersion.value.trim()
+    const lookup = ['', '*', 'latest'].includes(input.toLowerCase())
+    const request = lookup ? new AbortController() : undefined
+    npmRequest.value = request
     try {
-        sourcePackage.value = validateSourcePackage({ ...sourcePackage.value, npmDependencies: { ...sourcePackage.value.npmDependencies, [npmName.value.trim()]: npmVersion.value.trim() } })
+        const version = request
+            ? await fetchLatestNpmVersion(name, AbortSignal.any([request.signal, AbortSignal.timeout(10000)]))
+            : input
+        if (request?.signal.aborted || props.disabled) {
+            return
+        }
+        const npmDependencies = { ...sourcePackage.value.npmDependencies, [name]: version }
+        sourcePackage.value = validateSourcePackage({ ...sourcePackage.value, npmDependencies })
         npmName.value = ''
         npmVersion.value = ''
-    } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
+    } catch (cause) {
+        if (!request?.signal.aborted) {
+            const reason = cause instanceof Error ? cause.message : String(cause)
+            npmError.value = lookup ? `${name}：${npmText.value.retry}（${reason}）` : reason
+        }
+    } finally {
+        if (npmRequest.value === request) {
+            npmRequest.value = undefined
+        }
+    }
 }
 function removeDependency(name: string) {
     const dependencies = { ...sourcePackage.value.npmDependencies }
@@ -183,6 +274,9 @@ function deleteFile() {
     activePath.value = sourcePackage.value.entry
 }
 function collect() {
+    if (npmRequest.value) {
+        throw new Error(npmText.value.loading)
+    }
     try {
         if (!compiler) {
             throw new Error('源码包编译器正在加载，请稍后保存')
@@ -209,7 +303,7 @@ defineExpose({ collect })
 <template>
     <section class="source-package" aria-label="多文件组件编辑器">
         <p class="source-package__hint">Vue / TypeScript / JavaScript / CSS。Vue/ECharts 使用宿主单例；npm
-            依赖必须填精确版本，编译时下载并锁定为离线产物。预览仍在隔离 iframe 中运行。</p>
+            依赖编译时下载并锁定。预览在独立 iframe 中运行。</p>
         <div class="source-package__toolbar">
             <label>入口文件 <select v-model="sourcePackage.entry" :disabled="disabled" aria-label="入口文件">
                     <option v-for="file in entries" :key="file.path" :value="file.path">{{ file.path }}</option>
@@ -221,13 +315,20 @@ defineExpose({ collect })
             <button type="button" :disabled="disabled" @click="addFile">新增文件</button>
             <button type="button" :disabled="disabled" @click="deleteFile">删除当前文件</button>
         </div>
-        <div class="source-package__toolbar" aria-label="npm 依赖">
-            <input v-model="npmName" aria-label="npm 包名" placeholder="camelcase" :disabled="disabled" />
-            <input v-model="npmVersion" aria-label="npm 精确版本" placeholder="8.0.0" :disabled="disabled" />
-            <button type="button" :disabled="disabled" @click="addDependency">添加 npm 依赖</button>
+        <div class="source-package__toolbar" role="group" :aria-label="npmText.group">
+            <ElAutocomplete v-model="npmName" :aria-label="npmText.name" :placeholder="npmText.choose"
+                :fetch-suggestions="suggestDependencies" :debounce="0" :disabled="disabled || !!npmRequest" />
+            <ElInput v-model="npmVersion" :aria-label="npmText.version" :placeholder="npmText.latest"
+                :disabled="disabled || !!npmRequest" style="--el-input-width: 12rem"
+                @keydown.enter.stop.prevent="addDependency" />
+            <ElButton :disabled="disabled || !npmName.trim()" :loading="!!npmRequest" @click="addDependency">
+                {{ npmText.add }}
+            </ElButton>
+            <span v-if="npmRequest" role="status">{{ npmText.loading }}</span>
             <button v-for="(version, name) in sourcePackage.npmDependencies" :key="name" type="button"
                 :disabled="disabled" @click="removeDependency(name)">{{ name }}@{{ version }} ×</button>
         </div>
+        <div v-if="npmError" class="source-package__error" role="alert">{{ npmError }}</div>
         <div v-if="error" class="source-package__error" role="alert">{{ error }}<span v-if="rendered">；保留上次成功预览：{{
             renderedEntry }}</span></div>
         <div class="source-package__split">

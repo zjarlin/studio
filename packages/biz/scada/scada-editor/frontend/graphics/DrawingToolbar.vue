@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { SHAPE_KINDS, type DrawingScene, type ShapeKind } from '@scada-kernel/graphics/scene.mjs'
-import { ElButton, ElOption, ElSelect } from 'element-plus'
+import { ElButton, ElColorPicker, ElOption, ElSelect } from 'element-plus'
 import type { Component } from 'vue'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages'
 
-defineProps<{
+// 取回 props：`backgroundDraft` 要读当前底色做取色器的初值（`props.scene.background`）。
+const props = defineProps<{
     managed: boolean
     editing: boolean
     canUndo: boolean
@@ -37,6 +38,8 @@ const emit = defineEmits<{
     zoomOut: []
     commands: []
     addShape: [kind: ShapeKind]
+    /** 画面底色：`undefined` 表示回到「跟随主题」。 */
+    background: [color: string | undefined]
 }>()
 
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
@@ -47,6 +50,28 @@ const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 // 下拉是不保留选中值的「命令式」用法：`el-select` 里空串等同「没选」，所以用哨兵值
 // `''` 之外的空值无法表达「请选择」占位；这里保留空串作为模型值，选中后立刻清空。
 const shape = ref<ShapeKind | ''>('')
+
+/**
+ * 「画面背景」浮层的开关与草稿色。
+ *
+ * 图元自己的 `decoration.background` 只能涂选中对象的外框 —— 整张画面之前
+ * **没有任何地方**能改底色：`DrawingCanvas` 画的是主题里的 `chrome.canvasBg`，
+ * `exportSceneSvg` 写死 `#0f1b28`。于是浅色业务页放进画布只有「白底深色底」二选一，
+ * 而这件事在界面上无处可改。
+ *
+ * `props.scene.background` 是唯一事实源：没设时取色器显示当前主题画布色，但**不会**
+ * 把它写回文档 —— 点一下取色器就存一份「看起来一样」的底色，之后切主题不再跟随，
+ * 这种「没改却存了」最难排查。
+ */
+const backgroundOpen = ref(false)
+const backgroundDraft = computed<string>({
+    get: () => props.scene.background ?? '#0f1b28',
+    set: (value) => emit('background', value)
+})
+function resetBackground() {
+    emit('background', undefined)
+    backgroundOpen.value = false
+}
 
 function insertShape(value: ShapeKind | '') {
     shape.value = ''
@@ -108,6 +133,20 @@ function insertShape(value: ShapeKind | '') {
             <ElButton text size="small" @click="emit('zoomIn')">{{ t('zoomIn') }}</ElButton>
             <ElButton text size="small" :disabled="!editing" @click="emit('commands')">
                 {{ t('commands') }}
+            </ElButton>
+            <ElButton text size="small" :disabled="!editing" data-testid="screen-background"
+                :class="{ 'is-active': Boolean(scene.background) }" :title="t('screenBackgroundHint')"
+                @click="backgroundOpen = !backgroundOpen">
+                {{ t('screenBackground') }}
+            </ElButton>
+        </div>
+        <div v-if="backgroundOpen && editing" class="tool-group background-tools"
+            :aria-label="t('screenBackgroundTitle')">
+            <span class="background-label">{{ t('screenBackgroundTitle') }}</span>
+            <ElColorPicker v-model="backgroundDraft" size="small"
+                :predefine="['#ffffff', '#f5f7fa', '#0f1b28', '#0b1a2b', '#1e3a5f', '#0d1a29', '#101828', '#111827']" />
+            <ElButton text size="small" :disabled="!scene.background" @click="resetBackground">
+                {{ t('screenBackgroundReset') }}
             </ElButton>
         </div>
         <div v-if="!compact" class="tool-group" :aria-label="t('shapes.title')">

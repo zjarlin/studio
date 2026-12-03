@@ -493,8 +493,12 @@ export const messages = {
   'scada.explorerNameRequired': '请输入目录名称',
   'scada.explorerDuplicate': '同级已有同名目录',
   'scada.explorerEmpty': '（空）',
+  // 分栏分页条的可访问名称：一栏 16 条时图元有三十多页，翻页按钮只画箭头，
+  // 名称必须由宿主给（与 `explorerEmpty` 同一条约定：组件不内置业务文案）。
+  'scada.explorerPagerPrev': '上一页',
+  'scada.explorerPagerNext': '下一页',
   'scada.explorerUncategorized': '未分类',
-  'scada.explorerCategoryReadonly': '分类来自图元元数据，请在图元编辑器里修改',
+  'scada.explorerDirectoryUnavailable': '目录已不可用，请重新打开目录操作',
   'scada.explorerActions': '目录操作',
   'scada.explorerMenuHint': '右键：新建目录 / 重命名 / 移动到目录',
   'scada.explorerCollapse': '收起目录栏',

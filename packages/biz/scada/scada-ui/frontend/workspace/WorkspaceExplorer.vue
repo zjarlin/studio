@@ -8,13 +8,15 @@
   这里只做「把数据摆成树 + 把操作翻译成事件」：读写资产、切工具、存布局都在宿主侧，
   组件本身不碰 HTTP。
 
-  进入画面（工具为 `drawing`）时第二级分栏折起、只留图标栏：画布才是这一屏的主角。
+  进入画面、在画面之间切换都不改折叠状态：折起与否只由用户点图标栏顶部的折叠按钮决定，
+  目录不会因为「点了一下画面」自己消失（找下一张图时最烦的就是它刚收起来又要再点开）。
 -->
 <script setup lang="ts">
 import {
     Box,
     DArrowLeft,
     DArrowRight,
+    EditPen,
     Folder,
     FolderAdd,
     Grid,
@@ -26,7 +28,7 @@ import {
 import { useI18n } from '@scada-host/host/i18n.ts'
 import type { WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
 import type { ScadaResource, ScadaView } from '@scada-host/workspace/view-store.ts'
-import { Finder, type FinderNode } from '@zjarlin/finder'
+import { buildColumns, Finder, selectedNodes, type FinderNode } from '@zjarlin/finder'
 import { IconRail, type IconRailEntry } from '@zjarlin/icon-rail'
 import { flattenGroups, groupSymbols } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import { ElIcon, ElMessageBox } from 'element-plus'
@@ -38,11 +40,12 @@ import {
     createFolder,
     folderChain,
     folderOptions,
-    itemPath,
+    nodeChain,
     normalizeFolderName,
     placeItem,
     removeFolder,
     renameFolder,
+    renameSymbolCategory,
     type ExplorerItem,
     type ExplorerRoot,
     type ExplorerTree
@@ -118,48 +121,22 @@ watch(
     { immediate: true }
 )
 
-// 没有选中画面时（`tool=drawing` 却一张图都没有）不算「在画布里」：空画布旁边更需要目录栏。
-const inCanvas = () => props.tool === 'drawing' && Boolean(props.selectedViewId)
-
 /**
- * 目录栏是否折起。
+ * 目录栏是否折起：**只**由用户点折叠按钮决定。
  *
- * 画布是「画面」这一屏的主角：最宽 460px 的双栏摆在旁边，1440 宽的图纸要缩到六七成才能整张看完。
- * 所以进入画面时收起第二级分栏，只留图标栏——根级导航仍是一下点得到，想找别的画面再展开一次即可；
- * 回到集合页（矩阵 / 工坊 / 变量…）自动展开。
- *
- * 状态由工具与选中画面驱动而不是存偏好：深链接直接进画布，首帧就该是收起的；换浏览器也不残留上一种状态。
+ * 早先的做法是「进入画布 / 画布内换画面就自动收起」，理由是画布该占满这一屏。实际用起来
+ * 恰恰相反：用户正在按目录一张张看画面，每次点完画面目录就自己合上，得再点一次展开才能
+ * 挑下一张，来回两步都花在同一个按钮上。所以自动收起整条去掉，工具、选中画面、深链接
+ * 都不再改动折叠状态（换浏览器也不残留：状态本来就不落库，只是组件内的一次点击）。
  */
-const collapsed = ref(inCanvas())
-watch(
-    () => props.tool,
-    () => {
-        collapsed.value = inCanvas()
-    }
-)
+const collapsed = ref(false)
 
 /**
  * 模型素材没有目录树：素材是随包发布的静态文件，不归属于任何租户目录。
- * 这一根下只保留图标栏，切换过去时直接收起（并且不允许再展开——展开会是一个空分栏）。
+ * 这一根下只保留图标栏（展开也只会是一个空分栏），离开时恢复用户原来的折叠选择。
  */
 const treesless = computed(() => shownRoot.value === 'models')
-watch(
-    treesless,
-    (value) => {
-        // 进模型素材：收起分栏；离开它：按「是否在画布」恢复，不能把上一根的折叠状态带过去。
-        collapsed.value = value ? true : inCanvas()
-    },
-    { immediate: true }
-)
 const showPanel = computed(() => !collapsed.value && !treesless.value)
-// 已在画布里再从分栏换一张画面：选中真的变了才收（草稿确认被取消时 `changeEditor` 不改选中，
-// 这时收起目录栏只会让人以为切换成功了）。收起后想换下一张，再点一次折叠按钮即可。
-watch(
-    () => props.selectedViewId,
-    () => {
-        if (inCanvas()) collapsed.value = true
-    }
-)
 
 /** 折叠按钮：图标栏顶部常驻，展开与收起是同一个位置，不另造第二个入口。 */
 function toggleCollapsed() {
@@ -212,14 +189,19 @@ const nodes = computed<FinderNode[]>(() =>
 
 const path = ref<string[]>([])
 
-/** 外部选中（打开某张画面、切根）时把分栏展开到它那一层；用户自己点目录不改这条路径。 */
+/**
+ * 外部选中（打开某张画面、切根）时把分栏展开到它那一层；用户自己点目录不改这条路径。
+ *
+ * 按**已渲染的树**反查祖先链，而不是按 `tree.placement`（它只知道目录）：
+ * 图元条目的上一层是分类、再上一层可能是设备族，那两层来自资产元数据、不落库。
+ * 用目录链拼出来的路径会缺这两级，`resolvePath` 在根层就断掉 —— 症状是
+ * 点一个图元后左侧分栏从三栏塌回一栏，而右侧列表仍高亮着同一条。
+ */
 function selectionPath(): string[] {
-    if (shownRoot.value === 'views') {
-        return props.selectedViewId ? itemPath(props.tree, 'views', props.selectedViewId) : []
-    }
-    return props.selectedAssetCode
-        ? itemPath(props.tree, shownRoot.value, props.selectedAssetCode)
-        : []
+    const root = shownRoot.value
+    if (root === 'views' && !props.selectedViewId) return []
+    const code = root === 'views' ? props.selectedViewId : props.selectedAssetCode
+    return code ? nodeChain(nodes.value, `${root}:${code}`) : []
 }
 watch(
     [shownRoot, () => props.selectedViewId, () => props.selectedAssetCode],
@@ -261,6 +243,16 @@ function onRootSelect(item: IconRailEntry) {
 
 const dataOf = (node: FinderNode): NodeData | null =>
     node.data && typeof node.data === 'object' ? (node.data as NodeData) : null
+
+function isDirectory(node: FinderNode): boolean {
+    const kind = dataOf(node)?.kind
+    return kind === 'folder' || kind === 'category'
+}
+
+const selectedDirectory = computed(() => {
+    const node = selectedNodes(nodes.value, path.value).at(-1)
+    return node && isDirectory(node) ? node : null
+})
 
 function onSelect(node: FinderNode) {
     const data = dataOf(node)
@@ -335,7 +327,7 @@ const menuItems = computed<ContextMenuItem[]>(() => {
                 : [])
         ]
     }
-    if (data.kind === 'folder') {
+    if (data.kind === 'folder' || data.kind === 'category') {
         return [
             {
                 command: 'folder-create',
@@ -343,24 +335,15 @@ const menuItems = computed<ContextMenuItem[]>(() => {
                 disabled: !manage
             },
             { command: 'folder-rename', label: t('scada.explorerRename'), disabled: !manage },
-            {
-                command: 'folder-delete',
-                label: t('scada.explorerDelete'),
-                disabled: !manage,
-                danger: true,
-                divided: true
-            }
-        ]
-    }
-    if (data.kind === 'category') {
-        return [
-            // 分类来自资产元数据，改名要在图元编辑器里改；这里只提供「在这里新建目录」。
-            {
-                command: 'folder-create',
-                label: t('scada.explorerNewSubfolder'),
-                disabled: !manage
-            },
-            { command: 'category-hint', label: t('scada.explorerCategoryReadonly'), disabled: true }
+            ...(data.kind === 'folder'
+                ? [{
+                    command: 'folder-delete',
+                    label: t('scada.explorerDelete'),
+                    disabled: !manage,
+                    danger: true,
+                    divided: true
+                }]
+                : [])
         ]
     }
     const view = data.root === 'views' ? props.views.find((item) => item.id === data.code) : null
@@ -408,12 +391,11 @@ function handleCommand(command: string) {
         return
     }
     if (command === 'folder-create') {
-        openNameDialog('create', data?.kind === 'folder' ? data.folderId ?? '' : '')
+        openNameDialog(data?.kind === 'folder' ? data.folderId ?? '' : '')
         return
     }
-    if (command === 'folder-rename' && data?.kind === 'folder') {
-        const folder = findFolderName(data.folderId ?? '')
-        openNameDialog('rename', '', data.folderId, folder)
+    if (command === 'folder-rename' && node && isDirectory(node)) {
+        openNameDialog('', node)
         return
     }
     if (command === 'folder-delete' && data?.kind === 'folder') {
@@ -442,54 +424,69 @@ function onBlankContextMenu(event: MouseEvent) {
 
 const nameDialog = ref({
     open: false,
-    mode: 'create' as 'create' | 'rename',
+    root: shownRoot.value,
     parentId: '',
-    folderId: '',
+    target: null as FinderNode | null,
     name: '',
     error: ''
 })
 
-function findFolderName(folderId: string): string {
-    const walk = (folders: ExplorerTree['folders']['views']): string =>
-        folders.reduce((found, folder) => {
-            if (found) return found
-            if (folder.id === folderId) return folder.name
-            return walk(folder.children)
-        }, '')
-    return walk(props.tree.folders[shownRoot.value] ?? [])
-}
-
-function openNameDialog(mode: 'create' | 'rename', parentId = '', folderId = '', name = '') {
-    if (props.disabled || !props.canManage) return
-    nameDialog.value = { open: true, mode, parentId, folderId, name, error: '' }
+function openNameDialog(parentId = '', target: FinderNode | null = null) {
+    if (props.disabled || !props.canManage) {
+        return
+    }
+    nameDialog.value = { open: true, root: shownRoot.value, parentId, target, name: target?.label ?? '', error: '' }
 }
 
 async function submitName() {
     const dialog = nameDialog.value
+    if (props.disabled || !props.canManage || !dialog.open) {
+        return
+    }
     const name = normalizeFolderName(dialog.name)
     if (!name) {
         dialog.error = t('scada.explorerNameRequired')
         return
     }
-    try {
-        if (dialog.mode === 'create') {
-            const result = createFolder(props.tree, shownRoot.value, { name, parentId: dialog.parentId })
-            emit('update:tree', result.tree)
-            // 新目录就在刚展开的那一栏里，选中它让用户可以继续往下建。
-            // 等父级把新树传回来再改 path：watch 会先按旧选中重算，同步写会被它覆盖。
-            await nextTick()
-            path.value = [
-                ...folderChain(props.tree, shownRoot.value, dialog.parentId).map((id) => `folder:${id}`),
-                `folder:${result.folder.id}`
-            ]
-        } else {
-            emit('update:tree', renameFolder(props.tree, shownRoot.value, dialog.folderId, name))
-        }
+    const targetId = dialog.target?.id
+    const parentPath = dialog.parentId ? nodeChain(nodes.value, `folder:${dialog.parentId}`) : []
+    const targetPath = targetId ? nodeChain(nodes.value, targetId) : []
+    const missingTarget = targetId && !targetPath.length
+    const missingParent = dialog.parentId && !parentPath.length
+    if (dialog.root !== shownRoot.value || missingTarget || missingParent) {
+        dialog.error = t('scada.explorerDirectoryUnavailable')
+        return
+    }
+    if (name === dialog.target?.label) {
         dialog.open = false
-    } catch (cause) {
-        const code = cause instanceof Error ? cause.message : ''
-        dialog.error =
-            code === 'duplicate-folder' ? t('scada.explorerDuplicate') : t('scada.explorerNameRequired')
+        return
+    }
+    const siblingPath = targetId ? targetPath.slice(0, -1) : parentPath
+    const siblings = buildColumns(nodes.value, siblingPath).at(-1)?.items ?? []
+    const lowerName = name.toLowerCase()
+    const duplicate = siblings.some((node) =>
+        node.id !== targetId && isDirectory(node) && normalizeFolderName(node.label).toLowerCase() === lowerName
+    )
+    if (duplicate) {
+        dialog.error = t('scada.explorerDuplicate')
+        return
+    }
+    if (dialog.target) {
+        const data = dataOf(dialog.target)
+        const tree = data?.folderId
+            ? renameFolder(props.tree, dialog.root, data.folderId, name)
+            : renameSymbolCategory(props.tree, dialog.target.id, name)
+        emit('update:tree', tree)
+        dialog.open = false
+        return
+    }
+    const result = createFolder(props.tree, dialog.root, { name, parentId: dialog.parentId })
+    emit('update:tree', result.tree)
+    dialog.open = false
+    // 等父级传回新树后再展开，避免被目录检查重置选中项。
+    await nextTick()
+    if (shownRoot.value === dialog.root) {
+        path.value = [...parentPath, `folder:${result.folder.id}`]
     }
 }
 
@@ -575,12 +572,18 @@ function submitMove() {
         <div v-if="showPanel" class="workspace-explorer__panel">
             <header class="workspace-explorer__header">
                 <span class="workspace-explorer__title">{{ rootLabel }}</span>
-                <ElButton text size="small" :icon="FolderAdd" :title="t('scada.explorerNewFolder')"
-                    :aria-label="t('scada.explorerNewFolder')" :disabled="disabled || !canManage"
-                    data-explorer-new-folder @click="openNameDialog('create')" />
+                <div class="shrink-0 whitespace-nowrap">
+                    <ElButton v-if="selectedDirectory" text size="small" :icon="EditPen"
+                        :title="t('scada.explorerRename')" :aria-label="t('scada.explorerRename')"
+                        :disabled="disabled || !canManage" @click="openNameDialog('', selectedDirectory)" />
+                    <ElButton text size="small" :icon="FolderAdd" :title="t('scada.explorerNewFolder')"
+                        :aria-label="t('scada.explorerNewFolder')" :disabled="disabled || !canManage"
+                        data-explorer-new-folder @click="openNameDialog()" />
+                </div>
             </header>
             <div class="workspace-explorer__columns" @contextmenu.self.prevent="onBlankContextMenu">
                 <Finder :items="nodes" :path="path" :label="rootLabel" :empty-text="t('scada.explorerEmpty')"
+                    :pager-prev-label="t('scada.explorerPagerPrev')" :pager-next-label="t('scada.explorerPagerNext')"
                     :disabled="disabled" data-explorer-columns @update:path="path = $event" @select="onSelect"
                     @open="onOpen" @contextmenu="(node, event) => openMenu(event, node)">
                     <template #icon="{ node }">
@@ -597,7 +600,7 @@ function submitMove() {
             </div>
             <footer class="workspace-explorer__footer">
                 <ElButton text size="small" :icon="FolderAdd" :disabled="disabled || !canManage"
-                    data-explorer-new-folder @click="openNameDialog('create')">{{ t('scada.explorerNewFolder') }}
+                    data-explorer-new-folder @click="openNameDialog()">{{ t('scada.explorerNewFolder') }}
                 </ElButton>
                 <span class="workspace-explorer__hint">{{ t('scada.explorerMenuHint') }}</span>
             </footer>
@@ -606,10 +609,10 @@ function submitMove() {
         <WorkspaceContextMenu v-if="menu.open" :x="menu.x" :y="menu.y" :items="menuItems"
             :label="t('scada.explorerActions')" @command="handleCommand" @close="closeMenu" />
 
-        <ElDialog v-model="nameDialog.open" :title="nameDialog.mode === 'create' ? t('scada.explorerNewFolder') : t('scada.explorerRename')
-            " width="min(360px, 92vw)" append-to="body" @closed="nameDialog.error = ''">
+        <ElDialog v-model="nameDialog.open" :title="t(nameDialog.target ? 'scada.explorerRename' : 'scada.explorerNewFolder')"
+            width="min(360px, 92vw)" append-to="body" @closed="nameDialog.error = ''">
             <ElInput v-model="nameDialog.name" :placeholder="t('scada.explorerFolderName')" maxlength="40" clearable
-                autofocus aria-label="目录名称" @keyup.enter="submitName" />
+                autofocus :aria-label="t('scada.explorerFolderName')" @keyup.enter="submitName" />
             <p v-if="nameDialog.error" class="workspace-explorer__error" role="alert">
                 {{ nameDialog.error }}
             </p>

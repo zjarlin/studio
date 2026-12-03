@@ -713,9 +713,26 @@ onBeforeUnmount(() => {
     --console-border-soft: var(--el-border-color-lighter);
     --console-surface: var(--el-bg-color);
     --console-subtle: var(--el-fill-color-extra-light);
-    display: grid;
+    /* 头两段（标题行、运行概览条）固定，只有下方「设备列表 + 详情」吃剩余高度。
+       原来是 grid + 固定 `clamp(620px, calc(100dvh - 236px), 920px)`：在 1165px 高的
+       视口里那个 clamp 算到 920px，加上标题行与概览条共 978px，比可用高度多 43px，
+       于是整块被父级 `.editor-content` 滚走 —— 页头会跟着滚出视口。 */
+    display: flex;
+    /* 父级 `.editor-content` 是横向 flex：不写 `flex: 1` 时本块会按内容收缩，
+       在 1760 宽的视口里只剩 930px，右边留一条空白。 */
+    flex: 1 1 auto;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
     gap: 12px;
     min-width: 0;
+    overflow: hidden;
+}
+
+.device-console > .console-header,
+.device-console > .runtime-band,
+.device-console > .el-alert {
+    flex: 0 0 auto;
 }
 
 .mono {
@@ -907,8 +924,11 @@ h1 {
 .device-layout {
     display: grid;
     grid-template-columns: 264px minmax(0, 1fr);
-    height: clamp(620px, calc(100dvh - 236px), 920px);
-    min-height: 0;
+    flex: 1 1 auto;
+    /* 高度由父级剩余空间决定；`min-height` 只兜底「视口被压得很矮」时左栏还能用。
+       写死 `calc(100dvh - 236px)` 会随标题行折行/提示条出现而算错，正是整页滚动的成因。 */
+    height: auto;
+    min-height: 420px;
     overflow: hidden;
     border: 1px solid var(--console-border);
     border-radius: 4px;

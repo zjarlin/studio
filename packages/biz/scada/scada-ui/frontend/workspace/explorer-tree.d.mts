@@ -19,6 +19,8 @@ export interface ExplorerTree {
     folders: Record<ExplorerRoot, ExplorerFolder[]>
     /** 条目引用；不存在 = 根层。 */
     placement: Record<ExplorerRoot, Record<string, string>>
+    /** 分类与设备族目录的节点 id → 自定义显示名称。 */
+    symbolCategoryNames: Record<string, string>
 }
 
 export interface ExplorerItem {
@@ -64,6 +66,7 @@ export const renameFolder: (
     folderId: string,
     name: string
 ) => ExplorerTree
+export const renameSymbolCategory: (tree: ExplorerTree, id: string, name: string) => ExplorerTree
 export const removeFolder: (
     tree: ExplorerTree,
     root: ExplorerRoot,
@@ -94,4 +97,14 @@ export const folderChain: (tree: ExplorerTree, root: ExplorerRoot, folderId: str
 export const itemChain: (tree: ExplorerTree, root: ExplorerRoot, code: string) => string[]
 /** 分栏选中路径：目录链的 `folder:` 节点 + 条目节点 id。 */
 export const itemPath: (tree: ExplorerTree, root: ExplorerRoot, code: string) => string[]
+/**
+ * 按**已渲染的树**反查节点祖先链（含节点自己）；不在树里返回空数组。
+ *
+ * 与 `itemPath` 的区别：分类（`category:<cat>`）与设备族（`category:<cat>/<family>`）
+ * 来自资产元数据、不落库，`itemPath` 拼出来的路径会缺这两级。
+ */
+export const nodeChain: (
+    nodes: import('@zjarlin/finder').FinderNode[],
+    id: string
+) => string[]
 export const folderOfItem: (tree: ExplorerTree, root: ExplorerRoot, code: string) => string

@@ -193,6 +193,11 @@ export interface DrawingScene {
     version: 1
     width: number
     height: number
+    /**
+     * 画面底色（`#rrggbb`）。不写 = 跟随主题的画布底色。
+     * 是图纸属性而不是一个铺满全屏的矩形：矩形会被选中/拖拽/删除并计入对象数。
+     */
+    background?: string
     nodes: DrawingNode[]
     shapes?: DrawingShape[]
     connections: DrawingConnection[]
@@ -223,6 +228,8 @@ export class DrawingError extends Error {
     constructor(code: string)
 }
 export function emptyScene(): DrawingScene
+/** 校验画面底色：undefined 表示跟随主题，其余必须是六位十六进制。 */
+export function sceneBackground(value: unknown): string | undefined
 /** 接口取值脚本长度上限，与 JVM 校验一致。 */
 export const API_SCRIPT_MAX: number
 export function validateApiBinding(value: unknown): DrawingApiBinding | undefined

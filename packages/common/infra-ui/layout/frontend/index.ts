@@ -1,3 +1,5 @@
+import { defineAsyncComponent } from 'vue'
+
 export { default as PageHost } from './page/PageHost.vue'
 export {
   CanvasPage,
@@ -15,13 +17,13 @@ export {
   type PageView
 } from './page/page.ts'
 export { pageRuntime, PageContributions } from './page/page-runtime.ts'
-export { default as AdminLayout } from './shell/AdminLayout.vue'
+export const AdminLayout = defineAsyncComponent(() => import('./shell/AdminLayout.vue'))
 export { default as AppIcon } from './shell/AppIcon.vue'
 export { default as HomeEntry } from './shell/HomeEntry.vue'
 export { default as Logo } from './shell/Logo.vue'
-export { default as LogoPicker } from './shell/LogoPicker.vue'
-export { default as MobileLayout } from './shell/MobileLayout.vue'
-export { default as SettingsDrawer } from './shell/SettingsDrawer.vue'
+export const LogoPicker = defineAsyncComponent(() => import('./shell/LogoPicker.vue'))
+export const MobileLayout = defineAsyncComponent(() => import('./shell/MobileLayout.vue'))
+export const SettingsDrawer = defineAsyncComponent(() => import('./shell/SettingsDrawer.vue'))
 export { default as ShellFooter } from './shell/ShellFooter.vue'
 export { default as ShellHeader } from './shell/ShellHeader.vue'
 export { default as ShellSidebar } from './shell/ShellSidebar.vue'

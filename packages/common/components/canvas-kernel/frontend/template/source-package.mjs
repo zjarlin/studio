@@ -20,6 +20,11 @@ function canonicalPath(path) {
   )
 }
 
+export function isSourceNpmDependencyName(name) {
+  return /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name) &&
+    !allowedDependencies.has(name) && !name.startsWith('@vue/')
+}
+
 export function validateSourcePackage(value) {
   if (!value || value.version !== 1 || !Array.isArray(value.files) || !Array.isArray(value.dependencies)) {
     throw new SourcePackageError('PACKAGE', '', '需要 version: 1、files 数组与 dependencies 数组')
@@ -69,7 +74,7 @@ export function validateSourcePackage(value) {
       throw new SourcePackageError('DEPENDENCY', '', 'npmDependencies 必须是最多 32 项的精确版本映射')
     }
     for (const [name, version] of Object.entries(npmDependencies)) {
-      if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name) || allowedDependencies.has(name) || name.startsWith('@vue/') ||
+      if (!isSourceNpmDependencyName(name) ||
           typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*)?$/.test(version)) {
         throw new SourcePackageError('DEPENDENCY', '', `npm 依赖 ${name} 必须使用精确版本；Vue/ECharts 使用宿主单例`)
       }

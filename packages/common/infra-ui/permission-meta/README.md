@@ -267,6 +267,15 @@ createApp(App)
 | `wildcard` | `true` | 是否接受通配 `*` |
 | `onDenied` | `remove` | 未授权时 `remove`（换注释节点，等价 `v-if=false`）或 `hide`（`display:none`） |
 
+## 按依赖装配 Vite 插件
+
+`@zjarlin/permission-meta/vite-plugins` 的 `vitePlugins(root)` 接收前端项目目录，可直接放入 Vite 的
+`plugins` 数组。它只读取该目录的 `package.json` 中的直接 `dependencies`，在 Vite 初始化前调用
+这些包的 `./vite-plugin` 默认工厂。没有这个导出就跳过，入口或工厂无效时直接报错。
+
+导出指向包内可由 Node 加载的 ESM 文件，工厂无参数，返回一个 Vite 插件。用于必须在浏览器执行
+应用模块前生效的能力，例如[首屏骨架](../startup-skeleton/README.md)。改动宿主依赖后重启 Vite 或重新构建。
+
 ## 边界
 
 - **不改业务组件渲染逻辑**：只对「写了 `v-meta` / `v-permission-meta` 的标签」动手，其它标签一个字符都不碰。

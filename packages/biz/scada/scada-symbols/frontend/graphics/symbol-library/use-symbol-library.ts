@@ -32,7 +32,7 @@ import {
     flattenSections,
     pageSections
 } from './symbol-page.mjs'
-import type { SymbolDraftForm } from './symbol-library-types'
+import type { SymbolCategoryChoice, SymbolCategoryDisplayName, SymbolDraftForm } from './symbol-library-types'
 
 export interface SymbolLibraryIo {
     assets: () => ScadaResource[]
@@ -40,6 +40,7 @@ export interface SymbolLibraryIo {
     onAssets: (assets: ScadaResource[]) => void
     onDirty: (value: boolean) => void
     onSaving: (value: boolean) => void
+    categoryDisplayName?: SymbolCategoryDisplayName
     /** 编辑对话框里的变更历史面板；恢复版本后由它自己重新取数。 */
     reloadChanges: () => Promise<void> | void
 }
@@ -65,7 +66,8 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         revision: '0',
         code: '',
         name: '',
-        category: '共享图库'
+        category: '共享图库',
+        equipmentType: ''
     })
     const symbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
     const catalog = computed(() => symbols.value.map((asset) => definition(asset)))
@@ -107,6 +109,22 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
             taxonomy.equipmentLabel(equipment, category, fallback)
     }))
     const groups = computed(() => groupSymbols(items.value, groupOptions.value))
+    const categoryChoices = computed<SymbolCategoryChoice[]>(() => {
+        const choices = items.value.map(({ category, equipmentType }) => ({ category, equipmentType }))
+        // 新图元的默认分类可能尚无条目，仍要能回显和重新选中。
+        const { category, equipmentType } = form
+        if (category && !choices.some((item) => item.category === category && item.equipmentType === equipmentType)) {
+            choices.push({ category, equipmentType })
+        }
+        return groupSymbols(choices, { ...groupOptions.value, includeSingleFamily: true }).map((group) => ({
+            value: group.key,
+            label: io.categoryDisplayName?.(group.key) ?? group.label,
+            children: group.groups.filter((family) => family.key).map((family) => ({
+                value: family.key,
+                label: io.categoryDisplayName?.(group.key, family.key) ?? family.label
+            }))
+        }))
+    })
 
     /**
      * 图元矩阵的搜索与分页状态。
@@ -174,7 +192,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
             keyword.value = ''
             page.value = 1
             pageSize.value = SYMBOL_MATRIX_PAGE_SIZE
-            Object.assign(form, { id: '', revision: '0', code: '', name: '', category: '共享图库' })
+            Object.assign(form, { id: '', revision: '0', code: '', name: '', category: '共享图库', equipmentType: '' })
         },
         { flush: 'sync' }
     )
@@ -256,10 +274,10 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         const draft = draftFromSymbol(asset)
         draft.name = asset.name
         draft.category = symbol.category
-        openEditorWith(asset, draft)
+        openEditorWith(asset, draft, symbol.equipmentType)
     }
 
-    function openEditorWith(asset: ScadaResource | null, draft: SymbolDraft) {
+    function openEditorWith(asset: ScadaResource | null, draft: SymbolDraft, equipmentType = '') {
         editorTarget.value = asset
         editorDraft.value = draft
         Object.assign(form, {
@@ -267,7 +285,8 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
             revision: asset?.revision ?? '0',
             code: draft.code,
             name: draft.name,
-            category: draft.category
+            category: draft.category,
+            equipmentType
         })
         editorVisible.value = true
     }
@@ -308,14 +327,17 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         }
         const current = context
         const target = editorTarget.value
+        const definitionContent = { ...content, category: form.category }
+        if (form.equipmentType) {
+            definitionContent.equipmentType = form.equipmentType
+        }
         saving.value = true
         try {
             // 落库前仍要过共享严格校验：在线编辑器不能绕过图元协议。
             validateSymbolDefinition({
-                ...content,
+                ...definitionContent,
                 code: form.code,
-                name: form.name,
-                category: form.category
+                name: form.name
             })
             const state = await saveGlobalSymbol({
                 ...(form.id ? { id: form.id } : {}),
@@ -323,7 +345,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
                 code: form.code,
                 name: form.name,
                 kind: 'SYMBOL',
-                content: { ...content, category: form.category }
+                content: definitionContent
             })
             if (current !== context) return
             io.onAssets(mergeGlobalSymbols(io.assets(), state))
@@ -373,7 +395,8 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
                 Object.assign(form, {
                     revision: restored.revision,
                     name: restored.name,
-                    category: symbol.category
+                    category: symbol.category,
+                    equipmentType: symbol.equipmentType ?? ''
                 })
                 editorTarget.value = restored
                 const draft = draftFromSymbol(restored)

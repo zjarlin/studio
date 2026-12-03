@@ -13,10 +13,12 @@
  * 它不在时可选项列表里也就没有它，此时首屏显示「尚未选择驾驶舱」，
  * 而不是随便挑一份画面顶上 —— 挑错比空着更难发现。
  */
+import { defineAsyncComponent } from 'vue'
 import { HOME_OVERVIEW_CODE, publishedPageOptions } from './options.ts'
 import type { CockpitOption, CockpitSelection } from '@zjarlin/large-screen-cockpit/shared'
 import { CockpitCanvasContribution } from '@zjarlin/large-screen-cockpit'
-import PublishedPageCanvas from './PublishedPageCanvas.vue'
+
+const PublishedPageCanvas = defineAsyncComponent(() => import('./PublishedPageCanvas.vue'))
 
 export class PublishedPageContribution extends CockpitCanvasContribution {
   readonly id = 'scada/published-page'

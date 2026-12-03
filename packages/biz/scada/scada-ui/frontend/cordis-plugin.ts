@@ -1,6 +1,11 @@
+import { defineAsyncComponent } from 'vue'
 import { createInjectedPluginMarketRegistration } from '@zjarlin/plugin-market'
 import { createAssetViewStore, createCanvasModule } from './module.ts'
-import { CategoryManager } from '@iot-device/views/iot/assets/public'
+
+// 配置画布端口时只传组件入口，打开分类管理才需要物联页面实现。
+const CategoryManager = defineAsyncComponent(() =>
+  import('@iot-device/views/iot/assets/public').then((module) => module.CategoryManager)
+)
 
 export default createInjectedPluginMarketRegistration({
   id: 'scada/canvas',

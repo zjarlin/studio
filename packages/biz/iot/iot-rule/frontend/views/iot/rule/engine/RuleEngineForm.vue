@@ -13,16 +13,11 @@
       <el-form ref="formRef" :model="formData" label-position="top" class="rule-form">
         <template v-if="activeStep === 0">
           <div class="rule-grid rule-grid--2">
-            <el-form-item label="规则编码" prop="ruleCode" :rules="[{ required: true, message: '请输入规则编码' }]">
-              <el-input
-                v-model="formData.ruleCode"
-                :disabled="formType === 'update'"
-                maxlength="64"
-                placeholder="例如 device_status_check"
-              />
-            </el-form-item>
             <el-form-item label="规则名称" prop="name" :rules="[{ required: true, message: '请输入规则名称' }]">
               <el-input v-model="formData.name" maxlength="80" placeholder="请输入规则名称" />
+            </el-form-item>
+            <el-form-item label="规则编码" prop="ruleCode" :rules="[{ required: true, message: '请在名称中使用中文、字母或数字' }]">
+              <el-input :model-value="formData.ruleCode" readonly placeholder="填写名称后自动生成" />
             </el-form-item>
           </div>
           <el-form-item label="规则说明">
@@ -100,7 +95,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
@@ -139,6 +135,11 @@ const validation = ref<RuleCompileResult>()
 const simulation = ref<RuleSimulation>()
 const simulationRange = ref<[string, string]>(defaultSimulationRange())
 const formData = reactive<RuleDsl>(defaultRule())
+watch(() => formData.name, (name) => {
+  if (formType.value !== 'create') return
+  const key = identifierFromName(name, 59).toLowerCase()
+  formData.ruleCode = key ? `rule_${key.replace(/^_/, '')}` : ''
+}, { flush: 'sync' })
 
 const title = computed(() => (formType.value === 'create' ? '新增通用规则' : '编辑通用规则'))
 const scopeSources = computed(() => (catalog.value?.sources ?? []).filter((source) => source.code === source.rootFact))

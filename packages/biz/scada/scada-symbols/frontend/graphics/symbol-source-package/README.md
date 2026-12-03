@@ -79,6 +79,8 @@ node --test studio/packages/biz/scada-symbols/tests/*.test.mjs
 
 源码包增加可选字段 `npmDependencies: Record<string, string>`，例如 `{ "camelcase": "8.0.0" }`。
 键为 npm 包根名（支持 scope），值为精确 stable/prerelease 版本；不接受范围、tag、URL 或路径。
+在图元工坊，聚焦 npm 包名框可选常用库，也可以输入其他包。版本留空或填 `*` / `latest` 时，
+点击添加会向 npm 查询最新发布版本，并将查到的具体版本写入源码包；也可直接填写精确版本。
 `import 'package/subpath'` 使用已声明包根的版本；Vue、`@vue/*` 与 ECharts 不允许覆盖宿主单例。
 旧包不必增加此字段，同步 `compileSourcePackage` 仍可编译无 npm 的源码包。
 

@@ -410,11 +410,81 @@ describe('/token：refresh_token 四档', () => {
     }
   })
 
-  /** 过期 → 业务码 `401 刷新令牌已过期`（HTTP 200 的信封，不是 HTTP 401）。 */
-  test('过期 → 401 刷新令牌已过期', async () => {
+  /**
+   * 过期 → 业务码 `401 刷新令牌已过期`（HTTP 200 的信封，不是 HTTP 401），
+   * **并且把两行都清掉**。
+   *
+   * ## 为什么「回对了码」还不够
+   *
+   * JVM 实测（`:48098`）在这一档会顺手删掉两处：
+   *
+   * | 行 | 结果 |
+   * | --- | --- |
+   * | 刷新令牌表那一行 | 删掉 |
+   * | 访问令牌表里**所有** `refresh_token` 对齐的行（含别的用户、别的租户） | 删掉 |
+   * | 别的 `refresh_token` 的行 | 留着 |
+   *
+   * 判据只有 `refresh_token` 一列。而**另外三档（不存在 / 客户端不符 / `scope` 过大 /
+   * `secret` 错）一行都没删** —— 所以这不是「刷新失败就清」，是「知道这枚已经过期，
+   * 把它连同它签出的访问令牌一起收掉」。写成通用清理会让 `client_secret` 写错的
+   * 调用方把**别人的**会话一起踢掉。
+   */
+  test('过期 → 401 刷新令牌已过期，并清掉刷新行与它签出的访问行', async () => {
+    // 四行挂在这一枚上：同用户同租户、别的用户、别的租户；再加一行别的 `refresh_token`。
+    for (const [accessToken, userId, tenantId] of [
+      ['at-same', 7, 2002],
+      ['at-other-user', 9, 2002],
+      ['at-other-tenant', 7, 1000],
+    ] as const) {
+      await insertAccessToken(harness.db, {
+        accessToken, refreshToken: 'rt-expired', clientId: 'default', userId, tenantId,
+      })
+    }
+    await insertAccessToken(harness.db, {
+      accessToken: 'at-untouched', refreshToken: 'rt-unrelated', clientId: 'default', userId: 7,
+    })
+    expect(await rowCountOf(harness.db, 'system_oauth2_access_token')).toBe(5)
+
     expect(await failureOf(token(
       'grant_type=refresh_token&client_id=default&client_secret=admin123&refresh_token=rt-expired',
     ))).toEqual({ businessCode: 401, kind: undefined, message: '刷新令牌已过期' })
+
+    // 刷新行没了。
+    const refreshLeft = await harness.db.connection().query<{ refresh_token: string }>(
+      'select refresh_token from system_oauth2_refresh_token order by refresh_token',
+    )
+    expect(refreshLeft.rows.map((row) => row.refresh_token)).toEqual(['rt-live'])
+    // 三行挂在这一枚上的访问令牌全没了，别的 `refresh_token` 那行留着。
+    const accessLeft = await harness.db.connection().query<{ access_token: string }>(
+      'select access_token from system_oauth2_access_token order by access_token',
+    )
+    expect(accessLeft.rows.map((row) => row.access_token)).toEqual(['at-only', 'at-untouched'])
+  })
+
+  /**
+   * **另外三档一行都不删**。
+   *
+   * 写成「刷新失败就清」会让 `client_secret` 写错的调用方把别人的会话一起踢掉 ——
+   * 一处可被远程触发的登出。
+   */
+  test('不存在 / 客户端不符 / scope 过大 / secret 错 → 一行都不删', async () => {
+    await insertAccessToken(harness.db, {
+      accessToken: 'at-keep', refreshToken: 'rt-live', clientId: 'default', userId: 7,
+    })
+    const before = {
+      refresh: await rowCountOf(harness.db, 'system_oauth2_refresh_token'),
+      access: await rowCountOf(harness.db, 'system_oauth2_access_token'),
+    }
+    for (const query of [
+      'grant_type=refresh_token&client_id=default&client_secret=admin123&refresh_token=rt-nope',
+      'grant_type=refresh_token&client_id=other&client_secret=sec&refresh_token=rt-live',
+      'grant_type=refresh_token&client_id=default&client_secret=WRONG&refresh_token=rt-live',
+      'grant_type=refresh_token&client_id=default&client_secret=admin123&refresh_token=rt-live&scope=other',
+    ]) {
+      expect(await failureOf(token(query))).not.toEqual({ businessCode: 0, kind: undefined, message: '' })
+    }
+    expect(await rowCountOf(harness.db, 'system_oauth2_refresh_token')).toBe(before.refresh)
+    expect(await rowCountOf(harness.db, 'system_oauth2_access_token')).toBe(before.access)
   })
 
   /**

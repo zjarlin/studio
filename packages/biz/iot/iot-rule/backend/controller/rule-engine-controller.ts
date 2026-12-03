@@ -8,7 +8,7 @@
  * `/iot/data-bridge/**` 的菜单已停用，6 条端点整族 reserved，由独立 Controller
  * 认领另一个 routeKey。场景联动 `/iot/scene-rule/**` 属 iot-alert 包（reserved）。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   ApiController,
   defineRouteApp,
@@ -91,8 +91,8 @@ export class RuleEngineController extends ApiController {
     this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
       app
         .get('/catalog', ({ context }) => {
-          const principal = requireLegacyPrincipal(context)
-          return this.service.catalog(principal.tenantId ?? null)
+          requireLegacyPrincipal(context)
+          return this.service.catalog(visitTenantIdOf(context))
         }, { detail: DOCS.catalog })
         .get('/page', ({ context, request }) => {
           requireLegacyPrincipal(context)

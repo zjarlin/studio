@@ -224,6 +224,10 @@ const zh = {
     open: '打开图纸',
     commands: '绘图指令',
     commandsHint: '按公开操作格式填写指令数组；应用前整批校验，失败时保留原图。',
+    screenBackground: '画面背景',
+    screenBackgroundTitle: '画面背景色',
+    screenBackgroundHint: '整张画面的底色（不是某个图元）。不设置就跟随主题画布色。',
+    screenBackgroundReset: '跟随主题',
     apply: '应用指令',
     close: '关闭',
     cancel: '取消',
@@ -862,6 +866,11 @@ const en = {
     },
     open: 'Open drawing',
     commands: 'Drawing commands',
+    screenBackground: 'Background',
+    screenBackgroundTitle: 'Screen background',
+    screenBackgroundHint:
+        'Background of the whole screen (not a single symbol). Leave unset to follow the theme canvas colour.',
+    screenBackgroundReset: 'Follow theme',
     commandsHint:
         'Enter an array of documented operations. The complete batch is validated before applying.',
     apply: 'Apply',

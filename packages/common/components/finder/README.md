@@ -68,6 +68,9 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 | `columnWidth` | `number`       | `220`   | 每栏宽度（px），容器放不下就横向滚动 |
 | `label`       | `string`       | `''`    | 可访问名称                           |
 | `emptyText`   | `string`       | `''`    | 空栏提示                             |
+| `pageSize`    | `number`       | `16`    | 每栏每页条数；`0` 关闭分页           |
+| `pagerPrevLabel` | `string`    | `上一页` | 分页按钮的可访问名称（宿主给文案）   |
+| `pagerNextLabel` | `string`    | `下一页` | 同上                                 |
 | `disabled`    | `boolean`      | `false` | 整块只读                             |
 
 | 事件          | 参数                   | 何时                                      |
@@ -84,9 +87,25 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 | `column-header` | `{ depth, parent }`     | 栏顶工具条（"新建"、"排序"之类）     |
 | `trailing`      | —                       | 最后一栏之后的自定义栏（预览、详情） |
 
+## 分页
+
+每一栏默认按 `pageSize`（16）分页，栏底常驻一条「‹ 第几页 / 共几页 ›」。为什么是分页而不是加长滚动条：
+图元一栏 579 条、模型 99 条时，一栏就是几万像素高 —— 分栏宽度只有 220px，滚动条本身就把能读的行裁掉一截，
+而用户完全看不出「这一层到底有多少、我在第几屏」。分页把这两个数字直接写在栏底，和矩阵页的分页条同构。
+
+- **每栏各自记页码**（按 `depth`）：翻第二栏不会把第一栏翻走。
+- **换根重置**：`items` 换了一份清单（切根、资产重载）后页码回到第 1 页，不会停在「第 7 / 1 页」的空列表上。
+- **跨页选中**：宿主从外部改 `path`（点右侧卡片、打开某张画面）时，组件先把目标项所在的页翻出来，再滚动到它。
+- **键盘跨界**：`↑ ↓` 走到本页第一条/最后一条会接着翻页；`Home / End` 先把首/末页翻过去再选中。
+- **筛选后越界**：页码由 `pageSlice` 收敛到 `[1, pageCount]`，不会出现一栏空白。
+- `pageSize: 0` 关闭分页，退回一栏到底的纵向滚动（例如条目本来就只有几条、想让它一屏排完的宿主）。
+
+纯逻辑在 `frontend/columns.mjs` 的 `pageSlice` / `pageOf`，与组件共用同一份测试。
+
 ## 键盘
 
-`↑ ↓` 在本栏移动（跳过 `disabled`），`← →` 在栏之间移动，`Home / End` 到首尾，`Enter / Space` 触发 `open`。
+`↑ ↓` 在本栏移动（跳过 `disabled`，到页边界自动翻页），`← →` 在栏之间移动，`Home / End` 到首尾，
+`Enter / Space` 触发 `open`。
 漫游 `tabindex`：每栏只有选中项可 Tab 到，避免 20 个图元占 20 个 Tab 位。
 
 ## 与 IconRail 组合（根级 + 分栏）
@@ -118,7 +137,7 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 ## 验证
 
 ```bash
-# 纯逻辑单测（零依赖，不含 DOM）
+# 纯逻辑单测（零依赖，不含 DOM）：栏位推导、路径裁剪、方向键、分页切片与页号
 node --test studio/packages/common/components/finder/tests/columns.test.mjs
 ```
 

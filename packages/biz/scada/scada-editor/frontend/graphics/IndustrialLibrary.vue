@@ -293,6 +293,7 @@ const {
     applyDocument,
     markSaved,
     run,
+    setBackground,
     add,
     update,
     select,
@@ -960,7 +961,7 @@ function openFile(event: Event) {
                     @edit="changeMode('edit')" @preview="preview" @undo="undo" @redo="redo" @connect="toggleConnect"
                     @data-connections="dataConnectionsOpen = !dataConnectionsOpen" @duplicate="duplicate"
                     @remove="remove" @fit="canvas?.fit()" @zoom-in="canvas?.zoom(1.25)" @zoom-out="canvas?.zoom(0.8)"
-                    @commands="showCommands" @add-shape="addShape" />
+                    @commands="showCommands" @add-shape="addShape" @background="setBackground" />
                 <div v-if="(!managed || editing) && canvasHint && !hintDismissed" class="canvas-hintbar" role="status">
                     <span class="hint-dot" aria-hidden="true" />
                     <span class="hint-text">{{ canvasHint }}</span>

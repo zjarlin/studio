@@ -34,3 +34,16 @@ export function filterModels(
   models: readonly ModelEntry[],
   options?: { keyword?: string; cat?: string }
 ): ModelEntry[]
+
+/** 左侧清单每页条数（12）。 */
+export const MODEL_PAGE_SIZE: number
+
+/** 一端清单切片；页码越界/非法条数都会收敛，不回空页。 */
+export function pageModels(
+  models: readonly ModelEntry[],
+  page: number,
+  size?: number
+): { items: ModelEntry[]; page: number; pageCount: number; total: number; start: number; end: number }
+
+/** 某条素材所在页（1 起）；不在列表里为 0。 */
+export function pageOfModel(models: readonly ModelEntry[], id: string, size?: number): number

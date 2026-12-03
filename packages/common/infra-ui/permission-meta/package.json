@@ -47,6 +47,10 @@
       "types": "./dist/cordis-plugins.d.ts",
       "import": "./dist/cordis-plugins.js"
     },
+    "./vite-plugins": {
+      "types": "./dist/vite-plugins.d.ts",
+      "import": "./dist/vite-plugins.js"
+    },
     "./page-packages": {
       "types": "./dist/page-packages.d.ts",
       "import": "./dist/page-packages.js"

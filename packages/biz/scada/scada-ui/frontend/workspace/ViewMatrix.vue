@@ -103,75 +103,93 @@ onBeforeUnmount(() => {
                 }}</ElButton>
             </div>
         </header>
-        <!-- `CardMatrix` 的契约是「给 items，自己在默认作用域槽里画」；它没有 v-for，
-             也不读子节点。按老写法（直接塞 ContentCard）渲染出的是空网格。 -->
-        <CardMatrix v-if="filtered.length" :items="filtered" :key-of="(view) => view.id"
-            v-slot="{ item: view }">
-            <ContentCard>
-                <template #preview>
-                    <button class="view-matrix__preview" :disabled="disabled"
-                        :aria-label="`${t('scada.openView')} ${view.name}`" @click="$emit('open', view.id)">
-                        <img v-if="previews[view.id]?.src" :src="previews[view.id].src"
-                            :alt="`${view.name} · ${t('scada.viewPreview')}`" @error="previewFailed(view.id)" />
-                        <span v-else class="view-matrix__preview-state" :title="previews[view.id]?.error">
-                            <template v-if="previews[view.id]?.error || view.editor !== 'drawing'">
-                                <ElIcon>
-                                    <Picture />
-                                </ElIcon>{{ t('scada.previewUnavailable') }}
-                            </template>
-                            <template v-else>
-                                <ElIcon class="is-loading">
-                                    <Loading />
-                                </ElIcon>{{ t('scada.loadingPreview') }}
-                            </template>
-                        </span>
-                    </button>
-                </template>
-                <strong class="view-matrix__name" :title="view.name">{{ view.name }}</strong>
-                <span class="view-matrix__meta">
-                    <template v-if="view.id === startViewId">
-                        <ElIcon>
-                            <StarFilled />
-                        </ElIcon> {{ t('scada.startupView') }}
+        <!-- 标题行钉在顶部，只有卡片区滚动：画面一多（几十张）时搜索框不该被滚走。 -->
+        <div class="view-matrix__body">
+            <!-- `CardMatrix` 的契约是「给 items，自己在默认作用域槽里画」；它没有 v-for，
+                 也不读子节点。按老写法（直接塞 ContentCard）渲染出的是空网格。 -->
+            <CardMatrix v-if="filtered.length" :items="filtered" :key-of="(view) => view.id"
+                v-slot="{ item: view }">
+                <ContentCard>
+                    <template #preview>
+                        <button class="view-matrix__preview" :disabled="disabled"
+                            :aria-label="`${t('scada.openView')} ${view.name}`" @click="$emit('open', view.id)">
+                            <img v-if="previews[view.id]?.src" :src="previews[view.id].src"
+                                :alt="`${view.name} · ${t('scada.viewPreview')}`" @error="previewFailed(view.id)" />
+                            <span v-else class="view-matrix__preview-state" :title="previews[view.id]?.error">
+                                <template v-if="previews[view.id]?.error || view.editor !== 'drawing'">
+                                    <ElIcon>
+                                        <Picture />
+                                    </ElIcon>{{ t('scada.previewUnavailable') }}
+                                </template>
+                                <template v-else>
+                                    <ElIcon class="is-loading">
+                                        <Loading />
+                                    </ElIcon>{{ t('scada.loadingPreview') }}
+                                </template>
+                            </span>
+                        </button>
                     </template>
-                    <template v-else>{{ view.width }} × {{ view.height }}</template>
-                </span>
-                <template #actions>
-                    <ElButton v-if="previews[view.id]?.error" text :disabled="disabled" @click="loadPreviews">{{
-                        t('scada.retry') }}</ElButton>
-                    <ElDropdown trigger="click" :disabled="disabled" @command="$emit('command', $event, view)">
-                        <ElButton text :disabled="disabled" :aria-label="`${view.name} · ${t('scada.moreActions')}`">{{
-                            t('scada.moreActions') }}</ElButton>
-                        <template #dropdown>
-                            <ElDropdownMenu>
-                                <ElDropdownItem command="rename">{{ t('scada.viewRename') }}</ElDropdownItem>
-                                <ElDropdownItem command="duplicate" :disabled="view.editor !== 'drawing'">{{
-                                    t('scada.viewDuplicate')
-                                }}</ElDropdownItem>
-                                <ElDropdownItem command="startup" :disabled="view.editor !== 'drawing'">{{
-                                    t('scada.setStartupView')
-                                }}</ElDropdownItem>
-                                <ElDropdownItem command="delete" divided>{{
-                                    t('scada.viewDelete')
-                                }}</ElDropdownItem>
-                            </ElDropdownMenu>
+                    <strong class="view-matrix__name" :title="view.name">{{ view.name }}</strong>
+                    <span class="view-matrix__meta">
+                        <template v-if="view.id === startViewId">
+                            <ElIcon>
+                                <StarFilled />
+                            </ElIcon> {{ t('scada.startupView') }}
                         </template>
-                    </ElDropdown>
-                    <ElButton type="primary" plain :disabled="disabled" @click="$emit('open', view.id)">{{
-                        t('scada.openView')
-                    }}</ElButton>
-                </template>
-            </ContentCard>
-        </CardMatrix>
-        <ElEmpty v-else :description="t(keyword.trim() ? 'scada.noMatchingViews' : 'scada.noViews')" />
+                        <template v-else>{{ view.width }} × {{ view.height }}</template>
+                    </span>
+                    <template #actions>
+                        <ElButton v-if="previews[view.id]?.error" text :disabled="disabled" @click="loadPreviews">{{
+                            t('scada.retry') }}</ElButton>
+                        <ElDropdown trigger="click" :disabled="disabled" @command="$emit('command', $event, view)">
+                            <ElButton text :disabled="disabled" :aria-label="`${view.name} · ${t('scada.moreActions')}`">{{
+                                t('scada.moreActions') }}</ElButton>
+                            <template #dropdown>
+                                <ElDropdownMenu>
+                                    <ElDropdownItem command="rename">{{ t('scada.viewRename') }}</ElDropdownItem>
+                                    <ElDropdownItem command="duplicate" :disabled="view.editor !== 'drawing'">{{
+                                        t('scada.viewDuplicate')
+                                    }}</ElDropdownItem>
+                                    <ElDropdownItem command="startup" :disabled="view.editor !== 'drawing'">{{
+                                        t('scada.setStartupView')
+                                    }}</ElDropdownItem>
+                                    <ElDropdownItem command="delete" divided>{{
+                                        t('scada.viewDelete')
+                                    }}</ElDropdownItem>
+                                </ElDropdownMenu>
+                            </template>
+                        </ElDropdown>
+                        <ElButton type="primary" plain :disabled="disabled" @click="$emit('open', view.id)">{{
+                            t('scada.openView')
+                        }}</ElButton>
+                    </template>
+                </ContentCard>
+            </CardMatrix>
+            <ElEmpty v-else :description="t(keyword.trim() ? 'scada.noMatchingViews' : 'scada.noViews')" />
+        </div>
     </section>
 </template>
 
 <style scoped>
+/* 画面矩阵：标题行固定，只有卡片区滚动。
+   父级 `.editor-content` 已经是定高（`flex: 1; min-height: 0`），这里要同时给出
+   `min-height: 0` 与 `height: 100%`：只写 `flex: 1; overflow: auto` 时，
+   内容比一屏高就由父级滚动 —— 标题和搜索框一起被滚走，翻到第二屏就不知道自己在看什么。
+   `overflow: hidden` 交给内层 `.view-matrix__body`，工具行才能一直钉在顶部。 */
 .view-matrix {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
+    min-height: 0;
+    height: 100%;
     padding: 20px;
+    overflow: hidden;
+}
+
+.view-matrix__body {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
 }
 

@@ -12,19 +12,30 @@ import {
   Single,
   type CompiletimePluginManifest
 } from '@zjarlin/cordis-ext/frontend'
-import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
-import Vant from 'vant'
-import 'vant/lib/index.css'
+import { createVueEffectPlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
+import { defineAsyncComponent } from 'vue'
+
+const vantComponents = {
+  VanButton: 'Button',
+  VanCellGroup: 'CellGroup',
+  VanDialog: 'Dialog',
+  VanField: 'Field',
+  VanIcon: 'Icon',
+  VanNavBar: 'NavBar',
+  VanTabbar: 'Tabbar',
+  VanTabbarItem: 'TabbarItem',
+  VanUploader: 'Uploader'
+} as const
+
+async function loadVant() {
+  const [vant] = await Promise.all([import('vant'), import('vant/lib/index.css')])
+  return vant
+}
 
 /**
  * Vant 移动端组件库。
  *
- * 移动业务壳与个人中心的页面都写 `<van-*>`，「Vant 已 `app.use`」是这些页面的**前提**。
- * 消费方都有 `resolveComponent` 探测（未注册时优雅降级/不渲染），所以本插件卸载
- * （插件市场下架本包）不会让移动壳崩掉——只是默认底栏消失，与探测语义一致。
- *
- * `createVuePlugin` 自带 `inject: ['vue-app']`：不需要 `dependsOn`，那个插件由宿主提供，
- * 而「装进应用」只依赖服务名，不依赖类身份。
+ * 保留移动壳的 `resolveComponent` 契约，首次渲染 Vant 组件时才加载库和样式。
  */
 @Single(CompiletimePlugin)
 export class VantCompiletimePlugin extends CompiletimePlugin {
@@ -37,6 +48,10 @@ export class VantCompiletimePlugin extends CompiletimePlugin {
   override readonly phase = 'after-app' as const
 
   override async apply(root: Context): Promise<void> {
-    await root.plugin(createVuePlugin(this.id, Vant))
+    await root.plugin(createVueEffectPlugin(this.id, ({ app }) => {
+      for (const [name, exportName] of Object.entries(vantComponents)) {
+        app.component(name, defineAsyncComponent(async () => (await loadVant())[exportName]))
+      }
+    }))
   }
 }

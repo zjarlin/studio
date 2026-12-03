@@ -213,15 +213,17 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
             <span v-if="filtered.length !== apis.length">当前筛选命中 {{ filtered.length }} 个</span>
             <span v-if="syncSummary" class="api-library__sync" role="status">{{ syncSummary }}</span>
         </div>
-        <!-- `CardMatrix` 只接受 `items` + 默认作用域槽（它自己没有 v-for）。 -->
-        <CardMatrix v-if="view.items.length" ref="matrix" :items="view.items" :key-of="(asset) => asset.id"
-            v-slot="{ item: asset }">
-            <ApiAssetCard :asset="asset" :disabled="disabled || saving" :selected="asset.code === selectedCode"
-                :folders="folders"
-                @edit="openEdit" @remove="remove"
-                @move="(folderId) => moveToFolder(asset, folderId)" />
-        </CardMatrix>
-        <ElEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
+        <div class="api-library__matrix">
+            <!-- `CardMatrix` 只接受 `items` + 默认作用域槽（它自己没有 v-for）。 -->
+            <CardMatrix v-if="view.items.length" ref="matrix" :items="view.items" :key-of="(asset) => asset.id"
+                v-slot="{ item: asset }">
+                <ApiAssetCard :asset="asset" :disabled="disabled || saving" :selected="asset.code === selectedCode"
+                    :folders="folders"
+                    @edit="openEdit" @remove="remove"
+                    @move="(folderId) => moveToFolder(asset, folderId)" />
+            </CardMatrix>
+            <ElEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
+        </div>
         <div v-if="view.pageCount > 1" class="api-library__pager">
             <span class="api-library__range">
                 第 {{ view.start }}–{{ view.end }} 条 / 共 {{ view.total }} 条
@@ -239,6 +241,10 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
 </template>
 
 <style scoped>
+/* 接口库：工具行 / 统计行 / 分页条固定，只有卡片矩阵滚动。
+   原来整块 `overflow: auto` —— 接口一多，翻到第二屏时「新建接口」「同步后端 OpenAPI」
+   已经滚出视口，而它们恰恰是这一屏的主要动作。父级（工作台 `.workshop-panel__body`）
+   已经是定高，这里把剩余高度交给内层的 `.api-library__matrix`。 */
 .api-library {
     display: flex;
     flex-direction: column;
@@ -246,6 +252,12 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     height: 100%;
     min-height: 0;
     padding: 20px;
+    overflow: hidden;
+}
+
+.api-library__matrix {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
 }
 
@@ -307,6 +319,7 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
 .api-library__pager {
     display: flex;
     flex-wrap: wrap;
+    flex: 0 0 auto;
     gap: 10px;
     justify-content: flex-end;
     align-items: center;

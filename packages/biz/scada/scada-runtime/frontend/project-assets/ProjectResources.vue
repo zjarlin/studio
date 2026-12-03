@@ -1207,11 +1207,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 变量/函数页：工具行与提示条固定，两个栏各自滚动。
+   原来整块 `overflow: auto`，变量一多（或点开「变量点表」提示条变高）时
+   工具栏跟着滚出视口 —— 想新建/搜索得先滚回顶部。父级 `.editor-content`
+   已经是定高（`flex: 1; min-height: 0`），这里把高度显式摊给内部两栏。 */
 .project-resources {
+    display: flex;
     width: 100%;
     min-width: 0;
     height: 100%;
-    overflow: auto;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
     padding: 16px;
 }
 
@@ -1253,11 +1260,26 @@ onBeforeUnmount(() => {
     font-size: 12px;
 }
 
+/* 两栏吃满剩余高度并各自纵向滚动：左列表翻到第 40 个变量时，
+   右边的表单不该跟着一起滚走（正在编辑的字段就在手里）。 */
 .resource-columns {
     display: grid;
     grid-template-columns: minmax(180px, 30%) minmax(280px, 1fr);
     gap: 24px;
+    flex: 1 1 auto;
+    min-height: 0;
     margin-top: 16px;
+    overflow: hidden;
+}
+
+.resource-list {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.resource-form {
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .resource-list button {

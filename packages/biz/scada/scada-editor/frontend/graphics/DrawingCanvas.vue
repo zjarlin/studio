@@ -735,7 +735,8 @@ function draw() {
             new Rect({
                 width: props.scene.width,
                 height: props.scene.height,
-                fill: chrome.canvasBg,
+                // 画面自己声明了底色就用它；没声明时跟随主题（既有画面的行为不变）。
+                fill: props.scene.background ?? chrome.canvasBg,
                 hittable: false
             })
         )
@@ -1210,6 +1211,15 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
 }
 
 /* 运行态的页面布局图元：按容器像素铺满，不参与画布缩放与网格。 */
+/* 运行态的页面布局图元按容器像素铺满。
+   `--scada-runtime-top-inset` 由**宿主**给：画面工作台的运行态在右上角浮一条
+   「全屏 / 退出运行」（`RuntimeControls`，top:12px 高 24px），而页面布局图元的
+   工具行天生也在右上角 —— 两者必然叠。实测 1600×1000：「新增」「刷新」落在
+   (1441,19)-(1581,51)，浮条占 (1380,12)-(1588,36)，按钮上半截被浮条接管，
+   点击落不到控件（Playwright 报 subtree intercepts pointer events），真人点也是
+   点一半没反应。浮条是工作台外壳的东西，画布不该反过来假定它存在：发布页
+   （`PublishedPage`）与大屏驾驶舱（`LiveScreenCanvas`）根本不放浮条，写死 44px
+   只会白缩水，所以只认宿主给的变量，缺省仍是 8px。 */
 .runtime-page-layer {
     position: absolute;
     inset: 0;
@@ -1217,6 +1227,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     flex-direction: column;
     gap: 8px;
     padding: 8px;
+    padding-top: var(--scada-runtime-top-inset, 8px);
     overflow: auto;
 }
 

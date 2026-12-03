@@ -1,7 +1,9 @@
+import { defineAsyncComponent } from 'vue'
 import { SettingsTabContribution } from '@zjarlin/layout'
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import { t } from '@zjarlin/i18n/host'
-import LoginSettingsTab from './LoginSettingsTab.vue'
+
+const LoginSettingsTab = defineAsyncComponent(() => import('./LoginSettingsTab.vue'))
 
 /**
  * 登录页设置页签。

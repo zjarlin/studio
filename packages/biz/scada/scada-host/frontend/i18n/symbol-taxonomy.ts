@@ -6,8 +6,7 @@
 // 工作台分栏）都依赖本包，所以接线只写这一处，不各写一遍 `te()`。
 //
 // 优先级：当前语言的词条 → 词典默认中文 → 原始键。原始键是刻意的兜底 ——
-// 用户可以在图元编辑器里把分类改成任意字符串（`maxlength: 40`），那种分类没有
-// 词典可查，显示原文比显示「未知分类」有用。
+// 历史自定义分类没有词典可查，直接显示原始名称。
 import {
   categoryLabel as dictionaryCategoryLabel,
   equipmentLabel as dictionaryEquipmentLabel

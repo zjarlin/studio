@@ -1,3 +1,6 @@
+/** 左侧清单每页条数：一屏大约放得下 12 条（每条两行 + 分类标签），留出分页条后取 12。 */
+export const MODEL_PAGE_SIZE = 12
+
 /**
  * 模型素材目录的纯函数部分：不碰 `import.meta.glob`，也不读磁盘。
  *
@@ -105,4 +108,42 @@ export function filterModels(models, { keyword = '', cat = '' } = {}) {
     if (!needle) return true
     return model.name.toLowerCase().includes(needle) || model.slug.toLowerCase().includes(needle)
   })
+}
+
+/**
+ * 左侧清单的分页切片。
+ *
+ * 模型素材有 99 条（每个模型两行名称 + 分类标签，一屏只放得下 12 条左右）：
+ * 不分页时这一列是四千多像素高，整页被它撑长，右侧三维视口跟着滚出视口。
+ * 分页把「共多少、在第几屏」写在栏底，和右侧卡片矩阵的分页条是同一个心智模型。
+ *
+ * 边界落在**筛选后的列表**上（`filterModels` 的输出），所以改关键字/分类后
+ * 页码要回到第 1 页由调用方负责 —— 这里只保证「给的页码越界时收敛，不返回空白页」。
+ */
+export function pageModels(models, page, size = MODEL_PAGE_SIZE) {
+  const list = Array.isArray(models) ? models : []
+  const perPage = Number.isInteger(size) && size > 0 ? size : MODEL_PAGE_SIZE
+  const total = list.length
+  const pageCount = Math.max(1, Math.ceil(total / perPage))
+  const wanted = Number.isFinite(page) ? Math.trunc(page) : 1
+  const current = Math.min(Math.max(1, wanted), pageCount)
+  const start = (current - 1) * perPage
+  return {
+    items: list.slice(start, start + perPage),
+    page: current,
+    pageCount,
+    total,
+    /** 本页第一条在整个列表里的序号（1 起）；空列表为 0。 */
+    start: total === 0 ? 0 : start + 1,
+    end: Math.min(start + perPage, total)
+  }
+}
+
+/** 某条素材所在的页序号（1 起）；不在列表里为 0。 */
+export function pageOfModel(models, id, size = MODEL_PAGE_SIZE) {
+  const list = Array.isArray(models) ? models : []
+  const index = list.findIndex((model) => model.id === id)
+  if (index < 0) return 0
+  const perPage = Number.isInteger(size) && size > 0 ? size : MODEL_PAGE_SIZE
+  return Math.floor(index / perPage) + 1
 }

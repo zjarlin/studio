@@ -18,5 +18,6 @@ export class SourcePackageError extends Error {
   constructor(code: string, file: string, message: string, line?: number, column?: number)
 }
 export const SOURCE_PACKAGE_LIMITS: Readonly<{ files: number; fileBytes: number; totalBytes: number }>
+export function isSourceNpmDependencyName(name: string): boolean
 export function validateSourcePackage(value: unknown): SymbolSourcePackage
 export function resolvePackageImport(sourcePackage: SymbolSourcePackage, importer: string, specifier: string): { kind: 'runtime' | 'file' | 'npm'; id: string }

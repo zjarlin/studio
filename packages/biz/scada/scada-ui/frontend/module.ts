@@ -3,7 +3,7 @@
 import { configureCanvasModule, type CanvasModuleHost } from '@scada-host/api/http'
 import { htmlScriptEngine } from '@scada-kernel/runtime/html-script-engine.mjs'
 import { registerSymbolComponents } from '@scada-widgets/graphics/symbol-components.mjs'
-import { PROCESS_VALUE_COMPONENTS } from '@scada-widgets/plugins/process-instruments'
+import { PROCESS_VALUE_COMPONENTS } from '@scada-widgets/plugins/process-instruments/components.ts'
 import type { CanvasPlugin } from '@zjarlin/canvas-kernel/plugin/types'
 import { setHtmlScriptEngine } from '@zjarlin/canvas-kernel/template/html-symbol'
 

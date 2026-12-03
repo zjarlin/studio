@@ -120,3 +120,16 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 `ui/artifacts/workspace-explorer/{explorer.png,explorer-collapsed.png}`、`checks.json` 12 条 `passed: true`、`errors: []`。
 验收页同时补了 `@scada-host` / `@zjarlin/finder` / `@zjarlin/icon-rail` 三条源码别名 —— 脚本是 `configFile: false`，
 缺了它们整个页面白屏（表现为「图标栏 0 项」）。
+
+## 反转：不再进入画面就折起（2026-12-03）
+
+上一节的做法在真实使用里被用户否掉了（原话「点完画面，不要自动收起来目录」）：用户按目录
+一张张点画面时，每点一张分栏就自己合上，得再点一次折叠按钮才能挑下一张 —— 收集画面这一屏
+的「画布尽量宽」抵不过「目录一直关着」的代价。
+
+现行规则：**折叠与否只由图标栏顶部的折叠按钮决定**。工具切换、画面选中、深链接进入画布都不再
+改动折叠态；「模型素材」根没有目录树，仍然只留图标栏，离开时回到用户原来的选择。
+实现是删掉 `inCanvas()` 与三个 watcher（`tool` / `treesless` / `selectedViewId`），
+`collapsed` 退化成一次点击的局部状态。证据：`ui/scripts/verify-workspace-explorer.mjs`
+15/15 PASS，其中两条改为「进入画面不自动折起」「画布内换画面仍展开、折叠按钮可手动收起/展开」。
+

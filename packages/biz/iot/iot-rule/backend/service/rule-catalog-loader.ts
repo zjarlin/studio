@@ -39,19 +39,21 @@ async function loadTargets(
   propertiesByNode: ReadonlyMap<string, readonly string[]>,
 ): Promise<RuleCatalogTarget[]> {
   const productBinding = d.bindings()
+  const productType = productBinding.add('iot_product')
   const productTenant = tenantClause(productBinding, tenantId)
   const productRows = await db.query<Row>(
     `SELECT ${d.idColumn('n.id', 'id')}, `
     + `COALESCE(p.name, p.product_key, ${d.idColumn('p.id')}) AS name `
     + `FROM iot_node n `
     + `JOIN iot_product p ON p.id = n.source_id AND p.deleted = 0 `
-    + `WHERE n.source_type = ${productBinding.add('iot_product')} AND n.archived = FALSE `
+    + `WHERE n.source_type = ${productType} AND n.archived = FALSE `
     + `AND ${productTenant('n')} `
     + `ORDER BY p.name LIMIT 500`,
     productBinding.bindings,
   )
 
   const deviceBinding = d.bindings()
+  const deviceType = deviceBinding.add('iot_device')
   const deviceTenant = tenantClause(deviceBinding, tenantId)
   const deviceRows = await db.query<Row>(
     `SELECT ${d.idColumn('n.id', 'id')}, `
@@ -61,7 +63,7 @@ async function loadTargets(
     + `JOIN iot_device d ON d.id = n.source_id AND d.deleted = 0 `
     + `LEFT JOIN base_node_relation r ON r.from_node_id = n.id AND r.relation = 'PRODUCT' `
     + `LEFT JOIN iot_node pn ON pn.id = r.to_node_id `
-    + `WHERE n.source_type = ${deviceBinding.add('iot_device')} AND n.archived = FALSE `
+    + `WHERE n.source_type = ${deviceType} AND n.archived = FALSE `
     + `AND ${deviceTenant('n')} `
     + `ORDER BY d.name LIMIT 2000`,
     deviceBinding.bindings,
