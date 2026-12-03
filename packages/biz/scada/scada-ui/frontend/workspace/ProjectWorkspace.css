@@ -106,9 +106,14 @@
 .editor-content {
   overflow: auto;
 }
+/* 设备工作台自己就是定高容器：`height: 100%` 吃满编辑器剩余高度，内部再按
+   标题行 / 概览条 / 左栏与详情分配。这里**不能再写 `min-height: 520px`**——
+   1366×700 时 `.editor-content` 只有 470px，520 的地板把整块顶出父级，
+   页头与底部一起被滚走（实测整页文档高 700、内容高 520 > 470）。
+   短视口下该缩的是内部各区（左栏 240px 地板、列表各自滚动），不是整块。 */
 .editor-content :deep(.device-console) {
   height: 100%;
-  min-height: 520px;
+  min-height: 0;
 }
 /* 顶栏与标题行必须是单行弹性容器：早前与提示文案共用一条规则，
    只设了 margin/行高却没设 display:flex，子元素各自换行，

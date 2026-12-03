@@ -924,11 +924,24 @@ h1 {
 .device-layout {
     display: grid;
     grid-template-columns: 264px minmax(0, 1fr);
+    /* 只有列定义时隐式行是 `auto`：行高按内容长（左栏 210 + 详情头/摘要/页签），
+       而本块已被 flex 压到 344px，多出的 58px 被 `overflow: hidden` 直接裁掉——
+       左栏底部与详情页签一起消失，且没有滚动条提示还有内容。
+       显式 `minmax(0, 1fr)` 把行锁在本块高度内，两个子项各自 `min-height: 0` +
+       内层 `overflow: auto`，于是溢出发生在该滚的那一块里。 */
+    grid-template-rows: minmax(0, 1fr);
     flex: 1 1 auto;
     /* 高度由父级剩余空间决定；`min-height` 只兜底「视口被压得很矮」时左栏还能用。
-       写死 `calc(100dvh - 236px)` 会随标题行折行/提示条出现而算错，正是整页滚动的成因。 */
+       写死 `calc(100dvh - 236px)` 会随标题行折行/提示条出现而算错，正是整页滚动的成因。
+
+       这个兜底不能取 420px：运行概览条在窄窗（≤1180px）会折成三行、涨到 138px，
+       标题行 + 概览条 + 间距已占掉 194px，1024×768 下剩余空间只有 344px。420 的地板
+       会让本块比父级还高——整块被 `.device-console` 的 `overflow: hidden` 从底部裁掉
+       76px，设备列表最后几行既滚不到也点不到（实测 console 614px / 可用 538px）。
+       240px 是左栏「标题 42 + 搜索 48 + 至少 3 行设备」的最小可用高度，再矮就该让
+       内层各自滚动，而不是把整块顶出视口。 */
     height: auto;
-    min-height: 420px;
+    min-height: 240px;
     overflow: hidden;
     border: 1px solid var(--console-border);
     border-radius: 4px;
@@ -982,8 +995,12 @@ h1 {
     box-shadow: 0 0 0 1px var(--console-border-soft) inset;
 }
 
+/* 列表是全栏唯一可压缩的一段：栏顶 42 + 搜索 48 + 底部分页 44 = 134，
+   240px 的左栏地板只给列表留下 106px（约 2 行）。这里若写 120px，
+   整栏最小高度变成 254px > 240px，短视口下栏底分页会被栏边裁掉 12px 且滚不到
+   （1280×600 实测 rail scrollHeight 255 / clientHeight 243）。 */
 .device-list {
-    min-height: 120px;
+    min-height: 90px;
     flex: 1;
     overflow-y: auto;
 }
@@ -1084,6 +1101,10 @@ h1 {
     min-width: 0;
     min-height: 0;
     flex-direction: column;
+    /* 详情是右栏唯一的定高容器：标题行 / 摘要条 / 提示条固定，页签内容自己滚。
+       `overflow: hidden` 只是兜底裁剪——真要把固定段挤出可用高度，说明上面又多了一块
+       固定件，应该在固定段里处理，而不是让整页滚。 */
+    overflow: hidden;
 }
 
 .detail-header {
@@ -1411,9 +1432,13 @@ h1 {
     font-size: 22px;
 }
 
+/* 未选中设备时的空态：`min-height: 400px` 在 1024×768 下比右栏可用高度（342px）还大，
+   整块被 `.device-detail` 裁掉 58px，底部的空态文案跟着消失。空态占满剩余高度即可，
+   不需要一个比自己容器还高的地板。 */
 .device-detail> :deep(.el-empty) {
-    flex: 1;
-    min-height: 400px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
 }
 
 .dialog-description {
@@ -1497,6 +1522,8 @@ h1 {
 
     .device-layout {
         grid-template-columns: minmax(0, 1fr);
+        /* 窄屏改成上下两段、整块允许随内容长：这里不能沿用单行 1fr。 */
+        grid-template-rows: auto auto;
         height: auto;
         max-height: none;
     }

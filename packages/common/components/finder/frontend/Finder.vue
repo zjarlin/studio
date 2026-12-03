@@ -407,13 +407,15 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   overflow-x: auto;
   overflow-y: hidden;
 }
+/* 栏本身不滚动、由列表滚动：分页条和栏顶标题都在这层里，若整栏滚动，
+   窗口一矮（900px 视口下每栏 663px 够用，768px 只剩 531px 就不够了）分页条会被
+   内容顶到看不见的地方——而它正是「这一层还有没有下一页」的唯一提示。 */
 .finder__column {
   flex: 0 0 var(--finder-column-width, 220px);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   border-right: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
 }
@@ -422,9 +424,12 @@ defineExpose({ focusFirst, selectedPath: innerPath })
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .finder__list {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0;
   padding: 4px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   list-style: none;
   outline: none;
 }

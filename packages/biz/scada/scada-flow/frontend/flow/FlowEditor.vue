@@ -444,6 +444,10 @@ defineExpose({ save, execute, openFlow })
 .flow-editor {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr) 280px;
+    /* 只有列定义时隐式行是 `auto`：三栏都被内容撑高（左栏节点调色板 487px），
+       在 1280×600 里比可用高度多 157px。父级已经定高，多出来的部分被裁掉且没有滚动条，
+       左栏最后两组节点点不到。显式 1fr 把行锁在可用高度内，三栏各自滚动。 */
+    grid-template-rows: minmax(0, 1fr);
     gap: 12px;
     height: 100%;
     min-height: 0;
@@ -451,6 +455,9 @@ defineExpose({ save, execute, openFlow })
 
 .flow-editor__palette,
 .flow-editor__properties {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     border: 1px solid var(--el-border-color);
     border-radius: 6px;
     padding: 10px;
@@ -524,8 +531,12 @@ defineExpose({ save, execute, openFlow })
 
 .flow-editor__canvas {
     position: relative;
-    flex: 1;
-    min-height: 460px;
+    flex: 1 1 auto;
+    /* 460px 是「一屏能画下五六个节点」的经验值，但它比 1280×600 里等到的剩余高度
+       （330px）还大：整块被父级裁掉 157px，画布底部连同属性面板一起滚不到。
+       改成 200px 兜底：1280×500 时三栏工具栏后只剩 230px，240 的地板仍会溢出 37px；
+       200px 是画布仍能放下起点节点与一条连线的下限。 */
+    min-height: 200px;
     border: 1px solid var(--el-border-color);
     border-radius: 6px;
     overflow: hidden;

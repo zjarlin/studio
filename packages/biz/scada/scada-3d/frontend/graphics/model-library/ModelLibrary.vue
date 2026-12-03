@@ -424,6 +424,8 @@ function formatSize(size: readonly number[]) {
 
 .model-library__detail {
   display: flex;
+  grid-row: 1;
+  grid-column: 2;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
@@ -493,8 +495,14 @@ function formatSize(size: readonly number[]) {
   font-size: 11px;
 }
 
+/* 右栏空态就地占住第 1 行第 2 列。
+   写成 `grid-column: 1 / -1` 会与左列抢第 1 行，自动排布把它挤到**隐式第 2 行**：
+   显式行 1fr 只剩 323px（.model-library__body 是 629px），分页条被顶到半屏，
+   左列明明占满一行却只画了半行高。网格里只有两个格子，两个子元素都显式定位。 */
 .model-library__placeholder {
-  grid-column: 1 / -1;
+  grid-row: 1;
+  grid-column: 2;
   align-self: center;
+  margin: 0;
 }
 </style>

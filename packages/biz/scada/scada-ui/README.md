@@ -117,6 +117,17 @@ createCanvasModule({
   早先的实现直接 `throw`，异常被 `performChange` 写成 `operationError`，编辑区整块变成红色错误页，
   图元工坊/接口库也一起进不去（工坊没挂载，资产缓存又被租户切换清空，于是左侧目录停在「（空）」）。
   判据是纯函数 `query-sync.mjs` 的 `missingRequestedView()`，单测在 `tests/query-sync.test.mjs`。
+- **每个工具页只在自己内部滚动，整页不滚**：工作台根已定高（`ProjectWorkspace.css` 的
+  `flex: 0 0 auto` + `height: calc(100dvh - …)`），工具页再各自把「标题/工具行/分页条」固定、
+  中间列表滚。三处容易复发的地方：①被定高且要内部滚动的网格必须显式
+  `grid-template-rows: minmax(0, 1fr)`（只写列定义时隐式行是 `auto`，按内容长，多出的部分被
+  `overflow: hidden` 静默裁掉）；②`min-height` 地板不能大于可用高度（设备左栏 240、设备列表 90、
+  流程画布 200 是「还能用」的下限；以前 420/460/520 在 1024×768、1280×600、1366×700 各溢出一次）；
+  ③Finder 每栏是「栏不滚、列表滚」，分页条 `flex: 0 0 auto` 常驻栏底 —— 整栏滚动时分页条会被
+  内容顶到看不见的地方。形状由 `ui/test/workspace-height-guard.test.mjs` 守，含负样本自检。
+- 左侧 Finder 每栏按 16 条分页（`Finder` 的 `pageSize`），栏底常驻「‹ 第几页 / 共几页 ›」：
+  图元一栏 579 条、模型 99 条时不加长滚动条。每栏独立页码、换根重置、跨页选中先翻页、
+  `↑↓` 到页边界自动翻页，纯逻辑与用例在 `common/components/finder`。
 - **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
 - 独立运行态由 `mode=run` 表达（`standalone=1` 自动补齐），进入后隐藏应用外壳与工作台；
   浏览器全屏只在用户手势内申请，深链接进入时保留右上角手动全屏按钮。
