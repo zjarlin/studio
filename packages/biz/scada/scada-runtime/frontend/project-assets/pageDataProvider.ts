@@ -319,18 +319,30 @@ export function createPageDataStore(service: ScadaPageDataService) {
         // 这条只属于 `iot-*` 专用的左树右表语义，通用资源不做隐式收窄
         // （通用资源的联动一律走配置的 `binds`，不猜字段名）。
         const selectedProductId = isIotPageSource(kind) ? String(categoryBySource.get(source) ?? '') : ''
+        // 列定义：节点手写优先，没写就用来源登记声明（`runtime-crud/<code>/metadata`）。
+        // 排序与行归一化必须看到**同一份**列，否则点一个登记里存在、手抄里没有的列会排不动。
+        //
+        // 这一份必须取在拼 `params` **之前**：`base` 与 `columns` 是同一份合并结果的两半，
+        // 读节点原始配置只能拿到手写的那一半 —— 登记声明的 `deleted: 0` 会整条漏掉。
+        const nodeConfig = await configOf(_nodeId)
+        /**
+         * 静态过滤（登记的 `option.base`，典型是 `{"deleted": 0}`）排在**用户条件之前**，
+         * 让用户填的值能覆盖它 —— 与 Avue 那条路径的顺序一致（`{...search, ...base, ...scope}`）。
+         *
+         * 不接这一位时画布页与 Avue 页看到的是不同的行：同一份登记，Avue 只见未删除、
+         * 画布连已删的一起列。而两边都显示「成功」，没有报错可查。
+         */
+        const declaredBase = baseDefaultsOf(source, nodeConfig)
         // 绑定参数最后合并：它来自控件间联动，比来源级条件更具体。
         const params: Record<string, unknown> = {
             pageNo,
             pageSize,
+            ...declaredBase,
             ...(queryBySource.get(source) ?? {}),
             ...overrides,
             ...(kind === 'device' && selectedProductId ? { productId: selectedProductId } : {}),
             ...boundOf(_nodeId).params
         }
-        // 列定义：节点手写优先，没写就用来源登记声明（`runtime-crud/<code>/metadata`）。
-        // 排序与行归一化必须看到**同一份**列，否则点一个登记里存在、手抄里没有的列会排不动。
-        const nodeConfig = await configOf(_nodeId)
         const columns = resolveColumns(source, nodeConfig)
         // 排序跟查询条件同一层：翻页时不能丢（否则点第 2 页又回到默认顺序），
         // 也不能被 overrides 里的空值抹掉（`resolveSortQuery` 取消排序时给的是空对象）。
@@ -633,11 +645,34 @@ export function createPageDataStore(service: ScadaPageDataService) {
             }
             return
         }
+        /**
+         * 新增时把静态过滤并进提交体（更新时不带 —— 与 Avue 的 `createBody()` 同一条判据：
+         * 过滤列本来也不可改，带上它只会把「当前页的范围」写进别的行）。
+         *
+         * 不合并的后果不是报错：库若没有默认值就 409，有默认值但值不是登记声明的那个时，
+         * 新行建出来立刻被自己的过滤条件藏起来 —— 用户点保存，列表里什么都不多。
+         */
         if (mode === 'edit' && id !== null) {
             await service.update(kind, { ...values, id }, config)
         } else {
-            await service.create(kind, values, config)
+            await service.create(kind, { ...baseDefaultsOf(source, config), ...values }, config)
         }
+    }
+
+    /**
+     * 登记声明的静态过滤（`option.base`），只取标量。
+     *
+     * 与 `page-widgets.mjs` 的 `normalizeSourceBase()` 同一判据，但这里拿的是**合并后**的
+     * 节点配置（`configOf()` 已经把登记提升进 `base`），所以两处不会各算一份。
+     */
+    function baseDefaultsOf(_source: string, config: Record<string, unknown>): Record<string, unknown> {
+        const result: Record<string, unknown> = {}
+        for (const [key, value] of Object.entries((config.base as Record<string, unknown>) ?? {})) {
+            if (value !== undefined && value !== null && typeof value !== 'object') {
+                result[key] = value
+            }
+        }
+        return result
     }
 
     async function removeAsset(source: string, id: string | number | null, config: Record<string, unknown>) {

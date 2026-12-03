@@ -255,3 +255,41 @@ test('内置来源仍然按原名解析（回落没把内置那两条吃掉）',
   assert.equal(device.label, '设备')
   assert.ok(device.queryFields.length > 0, 'device 的默认查询字段不能被空来源顶掉')
 })
+
+/**
+ * `option.base`：登记里声明的**静态过滤**（典型是 `{"deleted": 0}`）。
+ *
+ * Avue 那条渲染路径早就消费它（`runtime-crud/frontend/controller.mjs` 的 `select()`），
+ * 而画布这条路此前把它整条丢掉：描述符只带列/查询/表单/写路径，`base` 不在其中。
+ *
+ * 症状不是报错，而是**删掉的行还在列表里**、以及新建出来的行立刻被自己的过滤条件藏起来。
+ * 39 张表有 `deleted` 列，其中 20 张是「`NOT NULL` 且无库默认值」；任何一张做成画布页
+ * 都会踩到，而邮件三页恰好都没有这一列，所以第三批看不到它。
+ */
+test('option.base：登记里的静态过滤必须进描述符，且手写优先', () => {
+  const descriptor = descriptorFromResourceOption({
+    title: '告警配置',
+    column: [{ prop: 'name', label: '配置名称' }],
+    base: { deleted: 0 }
+  })
+  assert.deepEqual(descriptor.base, { deleted: 0 })
+
+  // 没手写 → 用登记那一份，否则画布页看不见「已删除」这一维。
+  const merged = withMetaConfig({ source: 'iot_alert_config' }, { sourceDescriptor: descriptor })
+  assert.deepEqual(merged.base, { deleted: 0 })
+
+  // 手写了 → 尊重手写（同一张表可能有一页要看回收站）。
+  const explicit = withMetaConfig({ source: 'x', base: { deleted: 1 } }, { sourceDescriptor: descriptor })
+  assert.deepEqual(explicit.base, { deleted: 1 })
+
+  // 登记里没有 → 节点配置不出现这一位（不能凭空造一个过滤条件）。
+  const bare = descriptorFromResourceOption({ title: 'x', column: [{ prop: 'a', label: 'A' }] })
+  assert.equal(bare.base, undefined)
+  assert.equal(withMetaConfig({ source: 'x' }, { sourceDescriptor: bare }).base, undefined)
+
+  // 脏值不穿过：只认「普通对象」，数组 / 字符串 / null 一律当没有。
+  for (const dirty of [undefined, null, '', 'deleted=0', [], 0]) {
+    const clean = descriptorFromResourceOption({ title: 'x', column: [{ prop: 'a', label: 'A' }], base: dirty })
+    assert.equal(clean.base, undefined, `base=${JSON.stringify(dirty)} 不该进描述符`)
+  }
+})

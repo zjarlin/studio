@@ -201,6 +201,47 @@ function normalizeSourceFields(list) {
 }
 
 /**
+ * 静态过滤归一：登记里的 `option.base`（典型是 `{"deleted": 0}`）。
+ *
+ * ## 为什么这一位必须存在
+ *
+ * Avue 那条渲染路径早就消费它（`runtime-crud/frontend/controller.mjs` 的 `select()`：
+ * `state.base = cleanFilter(metadata.option.base)`，随后每次查询都带上、新建时并进
+ * 提交体）。画布这条路此前把它整条丢掉，于是同一份登记在两条渲染路径上**结果不同**：
+ *
+ * | 场景 | Avue 页 | 画布页（改前） |
+ * | --- | --- | --- |
+ * | 列表 | 只见 `deleted = 0` | **连已删的也列出来** |
+ * | 删除 | 逻辑删（`deleted = 1`） | 行删完了还赖在列表里 |
+ * | 新建 | 提交体带 `deleted: 0` | 靠库默认值；库没默认值时 409 |
+ *
+ * 39 张表有 `deleted` 列，其中 20 张是「`NOT NULL` 且无库默认值」——
+ * 任何一张做成画布页都会踩到。这一位不是新语义，是把**已有**的登记声明接上。
+ *
+ * ## 只认「普通对象」
+ *
+ * 数组 / 字符串 / 数字 / `null` 一律当没有：它们套进查询串只会造出无意义的条件，
+ * 而静默接受一个坏 `base` 比忽略它更难查（条件生效了，但生效的不是登记人想的那个）。
+ * 返回新对象，不改调用方的 `option`。
+ */
+export function normalizeSourceBase(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined
+  }
+  const result = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const name = text(key)
+    // 只收标量：对象/数组作为等值过滤在两种方言上的语义完全不同（jsonb vs text），
+    // 不在这里猜，交回登记人用具体列表达。
+    if (!name) continue
+    if (value === undefined || value === null) continue
+    if (typeof value === 'object') continue
+    result[name] = value
+  }
+  return Object.keys(result).length ? result : undefined
+}
+
+/**
  * 写路径归一：**只认站内绝对路径**，动词只认宿主 `RequestClient` 真有的三个。
  *
  * 与 `scada-runtime/shared/page-source.mjs` 的 `normalizeWritePath()` 同一判据，
@@ -435,6 +476,7 @@ export function descriptorFromResourceOption(option, fallbackLabel = '') {
     })
   }
   const writePath = normalizeSourceWritePath(option?.writePath)
+  const base = normalizeSourceBase(option?.base)
   const descriptor = {
     label: text(option?.title, fallbackLabel),
     listTitle: text(option?.title, fallbackLabel),
@@ -442,7 +484,8 @@ export function descriptorFromResourceOption(option, fallbackLabel = '') {
     columns,
     requiredFields,
     fields,
-    ...(writePath ? { writePath } : {})
+    ...(writePath ? { writePath } : {}),
+    ...(base ? { base } : {})
   }
   // 一列都没有的登记（`option.column` 为空）不算描述：交给调用方按「没配」处理，
   // 否则空描述会占住「资产声明的来源描述」这个位置，把回落顺序整条堵死。
@@ -476,6 +519,14 @@ export function withMetaConfig(config = {}, meta) {
   if (config?.writePath === undefined) {
     const declared = normalizeSourceWritePath(meta?.sourceDescriptor?.writePath)
     if (declared) result.writePath = declared
+  }
+  // 静态过滤与写路径同一层：节点显式配了就尊重节点（同一张表可能有一页要看回收站，
+  // 即 `base: {deleted: 1}`），没配才用登记里那一条。
+  //
+  // 不接这一位时画布页与 Avue 页看到的是**不同的行**，而两边都显示「成功」。
+  if (config?.base === undefined) {
+    const declared = normalizeSourceBase(meta?.sourceDescriptor?.base)
+    if (declared) result.base = declared
   }
   return result
 }

@@ -1,0 +1,135 @@
+// 登记的静态过滤（`option.base`）必须在画布这条链路上真的生效。
+//
+// 判据来自 Avue 那条路径已有一条同名用例（`runtime-crud/tests/controller.test.mjs`
+// 的「`option.base` 是页面事实」）：每次查询都带上、新建时并进提交体、更新时不带。
+// 画布这条路此前整条丢掉它，于是同一份登记在两条渲染路径上给出**不同的行**，
+// 而两边都显示「成功」—— 39 张表有 `deleted` 列，其中 20 张无库默认值，
+// 邮件三页恰好都没有这一列，所以第三批验收看不到它。
+//
+// 这里断言的是**发给 service 的请求体**，不是中间状态：`declaredBase` 算对了
+// 但没进 `params` 时，界面症状与「登记里没有 base」完全一样。
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { createPageDataStore } from '../frontend/project-assets/pageDataProvider.ts'
+
+/** 一个只记录请求的 service：不碰网络、不碰 Vue。 */
+function recordingService(metadata) {
+    const calls = []
+    return {
+        calls,
+        page(kind, params) {
+            calls.push({ call: 'page', kind, params })
+            return Promise.resolve({ list: [], total: 0 })
+        },
+        metadata(kind) {
+            calls.push({ call: 'metadata', kind })
+            return Promise.resolve(metadata)
+        },
+        categories() {
+            return Promise.resolve([])
+        },
+        create(kind, data, config) {
+            calls.push({ call: 'create', kind, data, config })
+            return Promise.resolve({})
+        },
+        update(kind, data, config) {
+            calls.push({ call: 'update', kind, data, config })
+            return Promise.resolve({})
+        },
+        remove(kind, id, config) {
+            calls.push({ call: 'remove', kind, id, config })
+            return Promise.resolve()
+        }
+    }
+}
+
+/** 一条登记声明，形状与 `/runtime-crud/<code>/metadata` 的响应一致。 */
+const ALERT_CONFIG_METADATA = {
+    code: 'iot_alert_config',
+    option: {
+        title: '告警配置',
+        base: { deleted: 0 },
+        column: [
+            { prop: 'id', label: '编号', type: 'input' },
+            { prop: 'name', label: '配置名称', type: 'input' }
+        ]
+    },
+    permissions: { read: true, create: true, update: true, delete: true }
+}
+
+const TABLE = { id: 'table', symbol: 'page-asset-table', config: { source: 'iot_alert_config' } }
+
+test('登记里的 base 进了列表请求，且用户条件能覆盖它', async () => {
+    const service = recordingService(ALERT_CONFIG_METADATA)
+    const store = createPageDataStore(service)
+    store.register([TABLE])
+
+    await store.ensure('table')
+    const first = service.calls.filter((call) => call.call === 'page').at(-1)
+    assert.equal(first.params.deleted, 0, '登记声明的 deleted: 0 必须进查询串')
+
+    // 用户显式搜索 `deleted: 1`（回收站视图）：用户的输入优先，与 Avue 的
+    // `{...search, ...base}` 同一条顺序。
+    await store.handle({
+        nodeId: 'table',
+        kind: 'query',
+        params: { source: 'iot_alert_config', query: { deleted: 1 } }
+    })
+    const second = service.calls.filter((call) => call.call === 'page').at(-1)
+    assert.equal(second.params.deleted, 1, '用户条件必须能覆盖登记里的静默默认')
+})
+
+test('新建时把 base 并进提交体，更新时不带', async () => {
+    const service = recordingService(ALERT_CONFIG_METADATA)
+    const store = createPageDataStore(service)
+    store.register([TABLE])
+    await store.ensure('table')
+
+    // 新建：过滤值是「这一页的事实」，不提交它，建出来的行立刻被自己的条件藏起来。
+    await store.runAction({
+        nodeId: 'table',
+        kind: 'action',
+        params: {
+            source: 'iot_alert_config',
+            action: 'submit',
+            payload: { values: { name: '一级告警' }, mode: 'create' }
+        }
+    })
+    const created = service.calls.filter((call) => call.call === 'create').at(-1)
+    // 判据只钉 `base` 这一半：表单本身会把每个字段铺一个空串（`formDefaults`），
+    // 那是既有的整表单提交形状，与这一位无关。
+    assert.equal(created.data.deleted, 0, '新建必须带上登记的静态过滤')
+    assert.equal(created.data.name, '一级告警')
+
+    // 更新：不把「当前页的范围」写进别的行（与 Avue 的 `createBody()` 同一条判据）。
+    await store.runAction({
+        nodeId: 'table',
+        kind: 'action',
+        params: {
+            source: 'iot_alert_config',
+            action: 'submit',
+            payload: { values: { name: '改过的' }, mode: 'edit', id: 7 }
+        }
+    })
+    const updated = service.calls.filter((call) => call.call === 'update').at(-1)
+    assert.equal(updated.data.deleted, undefined, '更新不该把页面范围写进别的行')
+    assert.equal(updated.data.name, '改过的')
+    assert.equal(updated.data.id, 7)
+})
+
+test('登记里没有 base 时，请求里也不凭空造一个', async () => {
+    const service = recordingService({
+        code: 'mail_account',
+        option: { title: '邮件账号', column: [{ prop: 'mail', label: '邮箱' }] },
+        permissions: { read: true, create: true, update: true, delete: true }
+    })
+    const store = createPageDataStore(service)
+    store.register([
+        { id: 'table', symbol: 'page-asset-table', config: { source: 'mail_account' } }
+    ])
+    await store.ensure('table')
+    const call = service.calls.filter((item) => item.call === 'page').at(-1)
+    assert.equal(call.params.deleted, undefined)
+    assert.deepEqual(Object.keys(call.params).sort(), ['pageNo', 'pageSize'])
+})

@@ -357,6 +357,45 @@ CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EX
 必须包含一条「打开页面看表格有没有行」，只看 HTTP 200 与 `nodes[0].symbol` 会全绿。
 新增判据在撤掉修复后会立刻变红（`layout-widgets.test.mjs` 4 条、`page-table-columns.test.mjs` 2 条）。
 
+### 画布起来了，行数也对，也不等于看到的是同一批行
+
+上一条说的是「表格空着」。这一条更隐蔽：**表格有行，但行不对**。
+
+登记里的 `option.base`（典型是 `{"deleted": 0}`）是「这一页只谈哪些行」的静态声明。
+Avue 这条渲染路径一直消费它（`runtime-crud/frontend/controller.mjs` 的 `select()`：
+`state.base = cleanFilter(metadata.option.base)`，随后**每次查询都带上**、新建时并进提交体）。
+画布这条路此前把它整条丢掉：
+
+| 场景 | Avue 页 | 画布页（改前） |
+| --- | --- | --- |
+| 列表 | 只见 `deleted = 0` | **连已删的也列出来** |
+| 删除后 | 逻辑删，行从列表消失 | 行标成 `deleted = 1` 还赖在列表里 |
+| 新建 | 提交体带 `deleted: 0` | 靠库默认值；无默认值时 409 |
+
+39 张表有 `deleted` 列，其中 20 张是「`NOT NULL` 且无库默认值」——
+任何一张做成画布页都会踩到，而两边都显示「成功」，没有报错可查。邮件三页
+（`mail_account` / `mail_template` / `mail_log`）恰好都没有这一列，所以第三批验收看不见它；
+下一批 IoT 页（`iot_alert_config` / `iot_push_recipient` / `iot_fault_alarm`）会全部踩到。
+
+修法不是新语义，是把**已有**的登记声明接上，两处判据与 Avue 逐条对齐：
+
+| 位置 | 行为 |
+| --- | --- |
+| `page-widgets.mjs` 的 `descriptorFromResourceOption()` | 登记 `option.base` 归一后进描述符（只收标量，只认普通对象） |
+| `page-widgets.mjs` 的 `withMetaConfig()` | 节点手写优先：节点配了自己的 `base`（如同一张表另开一页看回收站）就不被登记覆盖 |
+| `pageDataProvider.ts` 的 `fetchList()` | `declaredBase` 排在用户条件**之前**（`{...base, ...query}`），用户能覆盖 |
+| `pageDataProvider.ts` 的 `saveAsset()` | 只有新建并进提交体，更新不带（同 Avue 的 `createBody()`） |
+
+`fetchList()` 里有一处顺序是**硬要求**：`configOf(_nodeId)` 必须取在拼 `params` 之前。
+`base` 与 `columns` 是同一份合并结果的两半，读节点原始配置只能拿到手写的那一半，
+登记声明的 `deleted: 0` 会整条漏掉。
+
+新增判据：`page-table-columns.test.mjs` 1 条（描述符）、`page-base-defaults.test.mjs` 3 条
+（列表 / 新建与更新 / 没有 base 时不凭空造）。撤掉任一处的修复即变红。
+
+**由此得到的验收口径**：画布页接手一张有软删除的表，必须对照 Avue 页数一遍行数——
+「有行」不够，「是同一批行」才算。
+
 ### 验证口径
 
 | 项 | 命令 / 判据 |
