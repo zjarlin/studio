@@ -342,6 +342,21 @@ CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EX
 第三批的三条画布菜单与 avue 页刻意用不同路径（`/scada/mail-account-page` vs
 `/system/mail-account`），谁都不会把谁盖掉。
 
+### 画布起来了，也不等于数据在
+
+菜单对了、快照在、画布也画出来了，表格仍可能是空的，而且**三个缺陷全都不报错**。
+十张画布页在 2026-12-03 一起中招，成因都在 `page-crud-layout` 与宿主之间：
+
+| 缺陷 | 症状 | 判据 |
+| --- | --- | --- |
+| 登记声明是异步到的，`resolvePageSource()` 在到货前 `throw` | 整屏空白（错误从 `QueryBar` 的 `setup` 冒出去，Vue 连兄弟节点一起卸载） | 未到货时回落**空来源**，不许抛 |
+| 布局读 `data[nodeId + '::table']`（旧形状） | 画布正常，表格 0 行、列全空、「共 0 条」 | 必须读 `data.children[part]`（与 `page-split-layout` 同一形状） |
+| 请求不带 `child` | 查询 / 翻页 / 刷新点了没反应 | 宿主 `layoutChildRequest()` 要求 `part` **和** `child` 同时存在才改写请求 |
+
+三处的共同点与前文「菜单必须真的能打开」一样：**失败是静默的**。所以验收口径里
+必须包含一条「打开页面看表格有没有行」，只看 HTTP 200 与 `nodes[0].symbol` 会全绿。
+新增判据在撤掉修复后会立刻变红（`layout-widgets.test.mjs` 4 条、`page-table-columns.test.mjs` 2 条）。
+
 ### 验证口径
 
 | 项 | 命令 / 判据 |
