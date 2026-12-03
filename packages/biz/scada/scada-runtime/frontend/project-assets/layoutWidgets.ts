@@ -80,11 +80,17 @@ export function layoutChildNodes(node: {
     // | `rowKey` | `DataTable` 认行 | 行主键按 `id` 兜底，主键不是 `id` 的登记选中态会错行 |
     // | `treeParentKey` | `DataTable` 收父子 | 树表退化成平铺，「部门」这种自引用表看不层级 |
     // | `writePath` | `AssetForm` / `pageDataProvider` 写侧 | 写动作回落 `runtime-crud`，绕过业务端点的不变量 |
+    // | `base` | `pageDataProvider` 取数 / `saveAsset` | 登记的静态过滤被节点手写覆盖，或反过来；两条渲染路径读到不同的行 |
     //
-    // 这三项都写在**布局节点**上（属性面板只给布局暴露它们，子控件不可见），
+    // 这四项都写在**布局节点**上（属性面板只给布局暴露它们，子控件不可见），
     // 不往下传就是「面板里配了、运行时没生效」。
+    //
+    // `base` 是最后加上的那一位，加它之前这里**只手传三个键**：于是节点上写的
+    // `base`（「这一页要看回收站」`{deleted: 1}`）永远到不了表格子控件，
+    // 而子控件拿不到它就会去用登记里那一条 —— 面板里配了、运行时按登记的走，
+    // 界面不报错、行数也对，只是「配的那句没生效」。
     const inherited: Record<string, unknown> = {}
-    for (const key of ['rowKey', 'treeParentKey', 'writePath'] as const) {
+    for (const key of ['rowKey', 'treeParentKey', 'writePath', 'base'] as const) {
         if (config[key] !== undefined) inherited[key] = config[key]
     }
     return layoutParts(node.symbol, config).map((part) => {

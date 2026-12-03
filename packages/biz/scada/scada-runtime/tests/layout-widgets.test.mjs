@@ -10,8 +10,9 @@
 // | `rowKey` | 表格按 `id` 兜底认行，主键不是 `id` 的登记选中态错行 |
 // | `treeParentKey` | 树表退化成平铺（`system_dept` 这种自引用表看不出层级） |
 // | `writePath` | 写动作回落 `runtime-crud`，绕过业务端点的不变量 |
+// | `base` | 节点手写的静态过滤到不了表格子控件，运行时按**登记里**那条走 |
 //
-// 这三条都是**静默**失效，所以必须有判据钉住。
+// 这四条都是**静默**失效，所以必须有判据钉住。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -19,9 +20,15 @@ import { layoutChildNodes, layoutParts } from '../frontend/project-assets/layout
 
 const layoutNode = (config) => ({ id: 'page_0', symbol: 'page-crud-layout', config })
 
-test('布局把自己那三项配置传给每一个子控件', () => {
+test('布局把自己那四项配置传给每一个子控件', () => {
     const writePath = { create: '/system/dept/create', update: '/system/dept/update' }
-    const config = { source: 'system_dept', rowKey: 'id', treeParentKey: 'parentId', writePath }
+    const config = {
+        source: 'system_dept',
+        rowKey: 'id',
+        treeParentKey: 'parentId',
+        writePath,
+        base: { deleted: 1 }
+    }
     const children = layoutChildNodes(layoutNode(config))
     assert.deepEqual(
         children.map((child) => child.part),
@@ -32,14 +39,20 @@ test('布局把自己那三项配置传给每一个子控件', () => {
         assert.equal(view.config.rowKey, 'id', `${part} 丢了 rowKey`)
         assert.equal(view.config.treeParentKey, 'parentId', `${part} 丢了 treeParentKey`)
         assert.deepEqual(view.config.writePath, writePath, `${part} 丢了 writePath`)
+        // `base` 是「这一页只看哪些行」。它漏传时症状最像「配了没生效」：
+        // 面板上写着回收站视图，运行起来仍是登记里那条 `deleted: 0`。
+        assert.deepEqual(view.config.base, { deleted: 1 }, `${part} 丢了 base`)
     }
 })
 
-test('没配置的三项不凭空出现（子控件该吃来源登记里的默认值）', () => {
+test('没配置的四项不凭空出现（子控件该吃来源登记里的默认值）', () => {
     for (const { view } of layoutChildNodes(layoutNode({ source: 'system_post' }))) {
         assert.equal('rowKey' in view.config, false)
         assert.equal('treeParentKey' in view.config, false)
         assert.equal('writePath' in view.config, false)
+        // 节点没写 `base` 时不能补一个 `{}`：空对象在 `withMetaConfig()` 里
+        // 会被当成「节点显式配了」，于是登记里那条 `deleted: 0` 也一起被按掉。
+        assert.equal('base' in view.config, false)
     }
 })
 
