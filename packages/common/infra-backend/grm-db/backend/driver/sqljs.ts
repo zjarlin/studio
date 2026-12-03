@@ -13,6 +13,7 @@ import type {
 } from '../contract.ts'
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
+import { repairNullsKeywordOf } from '../order-executor.ts'
 
 /**
  * sql.js 驱动需要的三个类型从**本入口**再导出。
@@ -248,6 +249,8 @@ function connectionOn(input: {
       entityManager: ctx.entityManager,
       filterManager: ctx.filterManager,
       strategy: strategy.namingStrategy,
+      // 与 PG 驱动同一条：上游的 `nulls first/last` 少了前导空格（见 `order-executor.ts`）。
+      executorCreator: repairNullsKeywordOf as never,
     })
 
   return {

@@ -213,7 +213,30 @@ const TIMESTAMP_PROBE: ModelDescriptor = {
   },
 }
 
-const DESCRIPTORS = [USER_ROLE, ORDER_PROBE, MIXED, JSON_PROBE, RAW_PROBE, TIMESTAMP_PROBE]
+/**
+ * 可空排序列的探针表：`NULL` 在两个方言上默认排的位置**相反**。
+ *
+ * | 方向 | PostgreSQL（= JVM 基准） | SQLite 默认 |
+ * | --- | --- | --- |
+ * | `asc`  | NULL 在**最后** | NULL 在**最前** |
+ * | `desc` | NULL 在**最前** | NULL 在**最后** |
+ *
+ * 运行期 CRUD 的 `?orderBy=` 是调用方给的**任意可读列**（登记里的业务列绝大多数
+ * 可空），所以这条直接决定「同一个请求在服务端与单机包上是不是同一页」。
+ * 期望值一律按 PG 写 —— 它是 JVM 基准所在的那一侧。
+ */
+const NULL_ORDER_PROBE: ModelDescriptor = {
+  name: 'PageNullOrderProbe',
+  tableName: 'page_null_order_probe',
+  columns: {
+    id: { type: 'varchar', name: 'id', primary: true },
+    note: { type: 'varchar', name: 'note', nullable: true },
+  },
+}
+
+const DESCRIPTORS = [
+  USER_ROLE, ORDER_PROBE, MIXED, JSON_PROBE, RAW_PROBE, TIMESTAMP_PROBE, NULL_ORDER_PROBE,
+]
 
 const DDL_PG = `
 drop table if exists page_user_role_probe;
@@ -260,6 +283,12 @@ create table page_timestamp_probe (
   happen_at timestamp,
   primary key (id)
 );
+drop table if exists page_null_order_probe;
+create table page_null_order_probe (
+  id varchar(255) not null,
+  note varchar(255),
+  primary key (id)
+);
 `
 
 const DDL_SQLITE = `
@@ -299,6 +328,11 @@ create table page_raw_probe (
 create table page_timestamp_probe (
   id text not null,
   happen_at text,
+  primary key (id)
+);
+create table page_null_order_probe (
+  id text not null,
+  note text,
   primary key (id)
 );
 `
@@ -468,6 +502,68 @@ async function expectNumericOrder(db: Db): Promise<void> {
     limit: 3,
   })
   expect(asc.rows.map((row) => row.revision)).toEqual(['1', '2', '9'])
+}
+
+/**
+ * `NULL` 的排序位置**必须两个方言同形**，且判据是 PostgreSQL 的默认。
+ *
+ * ## 这条用例存在的理由
+ *
+ * `?orderBy=` 是运行期 CRUD 与契约 CRUD 的公开参数，可排的列由**登记**决定 ——
+ * 而登记里的业务列绝大多数可空（`description` / `remark` / `handler_name` …）。
+ * 两种交付形态（生产 PG、单机包 SQLite）在这个参数上给出不同的第一页内容，
+ * 而这不是理论差异 —— 实测（`:48200` 的 PG 与 `:48211` 的 SQLite，同一份登记、
+ * 同一份数据）：`?orderBy=description&orderDirection=asc`
+ *
+ * ```
+ * PG     → [('…02','a-desc'), ('…01','b-desc'), ('…00', NULL), ('…03', NULL)]
+ * SQLite → [('…00', NULL), ('…03', NULL), ('…02','a-desc'), ('…01','b-desc')]
+ * ```
+ *
+ * ## 判据为什么按 PG 写
+ *
+ * JVM 基准就跑在 PG 上，改 PG 一侧等于让全量对拍先红一次再重新定基线；
+ * 而「NULL 最大」是 SQL 标准里 PG / Oracle / DB2 的共同选择，SQLite 才是少数派。
+ *
+ * ## 这条用例在 sql.js 上是**唯一**能抓住「忘了写 `nulls`」的断言
+ *
+ * 去掉 `renderOrderClause()` / `nullsPlacementOf()` 之后，PG 一侧仍然全绿
+ * （默认本来就是它），**只有** sql.js 这一侧会红。所以本函数在两边都要跑 ——
+ * 只写在 PG 那组等于一条恒真的断言。
+ */
+async function expectNullOrdering(db: Db): Promise<void> {
+  await db.inserts(NULL_ORDER_PROBE.name).values([
+    { id: 'n0', note: null },
+    { id: 'n1', note: 'b' },
+    { id: 'n2', note: 'a' },
+    { id: 'n3', note: null },
+  ])
+
+  const order = async (direction: 'asc' | 'desc'): Promise<readonly (string | undefined)[]> => {
+    const page = await db.pages<{ readonly id: string; readonly note: string | null }>(
+      NULL_ORDER_PROBE.name,
+    ).page({
+      properties: ['id', 'note'],
+      orders: [{ property: 'note', direction }],
+      limit: 10,
+    })
+    // 同值（两个 NULL、以及唯一的 'a' / 'b'）之间不约定次序 —— 只钉**相对位置**：
+    // `null` 的最后一个下标与第一个非 null 的下标。SQL 不保证并列项的内部顺序，
+    // 把 `n0` 与 `n3` 的先后写进断言会让这条用例在换索引 / 换执行计划时假红。
+    return page.rows.map((row) => (row.note === null ? null : row.note) ?? undefined)
+  }
+
+  const asc = await order('asc')
+  expect(asc.length).toBe(4)
+  // PG：`a`、`b` 在前，两个 NULL 在后。
+  expect(asc.slice(0, 2)).toEqual(['a', 'b'])
+  expect(asc.slice(2).every((value) => value === undefined)).toBe(true)
+
+  const desc = await order('desc')
+  expect(desc.length).toBe(4)
+  // PG：两个 NULL 在前，`b`、`a` 在后。
+  expect(desc.slice(0, 2).every((value) => value === undefined)).toBe(true)
+  expect(desc.slice(2)).toEqual(['b', 'a'])
 }
 
 /** 四种条件形状 + 六种字段类型的投影。 */
@@ -755,6 +851,12 @@ describe('按描述符分页读（PostgreSQL）', () => {
     await expectNumericOrder(db)
   })
 
+  // 这条在 PG 上是**同义改写**（默认就是 NULLS LAST/FIRST），真正会红的是 sql.js 一侧
+  // —— 但仍然两边都跑：只写在 sql.js 那组的话，PG 侧的 `nulls` 被删掉没人发现。
+  test('可空列的 NULL 位置按 PostgreSQL 语义', async () => {
+    await expectNullOrdering(db)
+  })
+
   test('四种条件形状与六种列类型的投影', async () => {
     await expectFiltersAndTypes(db)
   })
@@ -807,6 +909,11 @@ describe('按描述符分页读（sql.js）', () => {
 
   test('排序按原始列而不是 cast 后的别名（属性名 == 列名）', async () => {
     await expectNumericOrder(db)
+  })
+
+  // sql.js（SQLite）默认把 NULL 当最小 —— **不写 `nulls` 时这条必须红**。
+  test('可空列的 NULL 位置按 PostgreSQL 语义（SQLite 默认相反）', async () => {
+    await expectNullOrdering(db)
   })
 
   test('四种条件形状与六种列类型的投影', async () => {

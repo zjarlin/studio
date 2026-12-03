@@ -1,6 +1,7 @@
 import type { SqlClient } from '@ts-grm/core'
 import type { Db } from './index.ts'
 import type { OrmSession } from './contract.ts'
+import { nullsPlacementOf } from './order.ts'
 
 /**
  * 读侧端口。
@@ -179,12 +180,23 @@ interface ReadQueryOptions {
 interface ReadModelOrder {
   readonly path: string
   readonly desc?: boolean
+  /**
+   * `NULL` 排哪一端（`'FIRST'` / `'LAST'`）。
+   *
+   * **必须显式给**，理由见 `order.ts`：PG 与 SQLite 的默认方向相反，不给的话
+   * 同一个 `order` 声明在两个交付方言上排出的行序不同。
+   */
+  readonly nulls: 'FIRST' | 'LAST'
 }
 
 /** 把端口的排序声明翻成 ts-grm 的 `ModelOrder`。空数组回 `undefined`（不挂 ORDER BY）。 */
 function ordersOf(order: readonly ReadOrder[] | undefined): readonly ReadModelOrder[] | undefined {
   if (order === undefined || order.length === 0) return undefined
-  return order.map((item) => ({ path: item.property, desc: item.direction === 'desc' }))
+  return order.map((item) => ({
+    path: item.property,
+    desc: item.direction === 'desc',
+    nulls: nullsPlacementOf(item.direction),
+  }))
 }
 
 /** 组 `find*` 的选项：只放真正有值的键（`exactOptionalPropertyTypes` 下这也更省心）。 */

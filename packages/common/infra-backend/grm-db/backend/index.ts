@@ -113,6 +113,20 @@ export type { PageDeps, PageOrder, PagePort, PageQuery, PageResult } from './pag
 export { renderTableFilters, escapeLikeValue } from './table-filter.ts'
 export type { RelatedRelation, RenderedWhere, TableFilter, TableFilterDeps } from './table-filter.ts'
 export { projectionOfDescriptor, doubleQuoted } from './projection.ts'
+/**
+ * 排序的方言归一（`NULL` 排哪一端）。四个先生成 `ORDER BY` 的出口共用这一份判据，
+ * 理由与实测见 `backend/order.ts`。
+ */
+export { nullsPlacementOf, renderOrderClause } from './order.ts'
+export type { OrderDirection } from './order.ts'
+/**
+ * 上游 `NULLS FIRST/LAST` 渲染缺陷的归一化包装（`executorCreator` 的实现）。
+ *
+ * 为什么导出来：宿主要在**自己的**组合根上，给 `db.reads()` / `db.queries()` 之外的
+ * 客户端（例如 `ts-grm-migrate` 直接建的）也包一层时要用到它；驱动内部那两处
+ * 是默认装上，不是唯一入口。判据与实测见 `backend/order-executor.ts`。
+ */
+export { repairNullsKeyword, repairNullsKeywordOf } from './order-executor.ts'
 export { databaseNowOf } from './clock.ts'
 export type {
   QueryComputedBuilder,

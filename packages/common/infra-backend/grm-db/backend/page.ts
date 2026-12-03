@@ -1,4 +1,5 @@
 import { placeholderOf, type DbDialect, type DbStrategy, type PlaceholderStyle } from './contract.ts'
+import { renderOrderClause } from './order.ts'
 import { projectionOfDescriptor, requireDescriptor } from './projection.ts'
 import { renderTableFilters, type RelatedTable, type TableFilter } from './table-filter.ts'
 
@@ -170,8 +171,13 @@ export function createPagePort<Row>(deps: PageDeps, modelName: string): PagePort
        * 给表加限定之后 `"revision"` 只可能解析成列，别名不参与。
        * 表名用 `quoteOf()` 的输出（与 `from` 子里那一份逐字相同，否则限定名会对不上）。
        */
+      //
+      // `nulls last/first` 由 {@link renderOrderClause} 统一给（判据见 `order.ts`：
+      // PG 把 NULL 当最大、SQLite 当最小 —— 不写显式子句时**同一个 `?orderBy=`
+      // 请求在服务端与单机包上返回不同的第一页）。列引用已带表名限定，子句只加
+      // 方向与 NULL 位置。
       const orders = (query.orders ?? []).map(
-        (order) => `${table}.${columnOf(order.property)} ${order.direction === 'desc' ? 'desc' : 'asc'}`,
+        (order) => renderOrderClause(`${table}.${columnOf(order.property)}`, order.direction),
       )
       const orderBy = orders.length === 0 ? '' : ` order by ${orders.join(', ')}`
       /**

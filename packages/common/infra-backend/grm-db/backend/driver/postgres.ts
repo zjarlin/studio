@@ -9,6 +9,7 @@ import type {
 } from '../contract.ts'
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
+import { repairNullsKeywordOf } from '../order-executor.ts'
 
 /**
  * 会话时区钉在 **UTC** —— 这一条不是风格，是「同一行数据在两侧必须同值」的判据载体。
@@ -224,6 +225,9 @@ function connectionOnPool(input: {
         entityManager: ctx.entityManager,
         filterManager: ctx.filterManager,
         strategy: strategy.namingStrategy,
+        // 上游把 `nulls first/last` 与前一段方向之间的空格丢了（见 `order-executor.ts`）。
+        // 这是语句出库的最后一道，四个 `ORDER BY` 出口全过它。
+        executorCreator: repairNullsKeywordOf as never,
       }),
 
     async query<R extends object = Record<string, unknown>>(
@@ -252,6 +256,9 @@ function connectionOnPool(input: {
               entityManager: ctx.entityManager,
               filterManager: ctx.filterManager,
               strategy: strategy.namingStrategy,
+              // 事务会话是**另一个**客户端，必须同样包一层：漏了的话
+              // 「同一份排序在事务里报语法错、在池上正常」。
+              executorCreator: repairNullsKeywordOf as never,
             })
         const value = await fn(sql === undefined ? { query } : { sql, query })
         await session.query('COMMIT')

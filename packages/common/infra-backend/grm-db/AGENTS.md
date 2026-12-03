@@ -144,6 +144,25 @@ zod 的 `.object()` 默认**剥掉**未声明的键。所以漏声明 `location`
 本文件里的裸 SQL 不违背「业务代码零裸 SQL」：内省语句没有可移植写法（`pragma` 不是 SQL 标准，
 PG 也没有 `pragma`），而这里没有业务。
 
+## 两处方言归一：都不许在调用点各写一份
+
+| 归一 | 文件 | 为什么必须在包里 |
+| --- | --- | --- |
+| `like` / `ilike` 的 `escape '\\'` | `backend/like.ts` | SQLite 默认不认反斜杠、PG 默认认 —— 同一份模式两侧给不同结果 |
+| `ORDER BY` 的 `nulls first/last` | `backend/order.ts` + `backend/order-executor.ts` | PG 把 NULL 当最大、SQLite 当最小 —— 同一个 `?orderBy=` 两侧给不同第一页 |
+
+`order.ts` 是**判据**（照 PG），`order-executor.ts` 是**兜底**：上游
+`@ts-grm/sql` 0.0.13 / 0.0.14 渲染 `nulls first/last` 时丢了一个前导空格
+（`ascnulls last`），两个方言都报语法错，而报错指不到这里 —— sqlite 形态上
+**连登录都 500**。所以在 `executorCreator`（上游官方扩展点）上包一层，三条执行入口全过。
+
+- 四个 `ORDER BY` 出口（`page` / `select` / `read` / `query`）都走 `order.ts` 的同一份判据，
+  不许在调用点另写一份。
+- 上游补上空格之后，`order-executor.ts` 与两个驱动里的那一行可以整块删掉，
+  调用方一行不改。删之前先看 `tests/order-executor.test.ts` 仍然绿的判据是什么。
+- 不要在 `node_modules` 里手改：`bun install` 之后补丁消失，症状是「本地绿、CI 红」
+  （本轮实测过一次：`dist/index.mjs` 被改过、`dist/index.cjs` 没有）。
+
 ## 与 `system-database` 的分工
 
 | 阶段 | 谁 | 用什么 |

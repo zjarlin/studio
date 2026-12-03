@@ -2,6 +2,7 @@ import { dsl, ExpressionOrder, type AnyModel, type Predicate, type SqlClient } f
 import type { DbDialect } from './contract.ts'
 import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
 import { renderFilters, type FieldFilter, type RenderContext } from './filter.ts'
+import { nullsPlacementOf } from './order.ts'
 import { textOf } from './text.ts'
 import type { ReadOrder } from './read.ts'
 
@@ -202,10 +203,12 @@ export function createQueryPortOnClient<Row>(
         q.where(predicate ?? extra)
       }
       for (const order of options.orders ?? []) {
+        // `NULL` 的位置显式给（判据见 `order.ts`）：`'UNSPECIFIED'` 会让两种
+        // 方言各用各的默认 —— PG 把 NULL 当最大、SQLite 当最小。
         q.orderBy(new ExpressionOrder(
           table[order.property] as never,
           order.direction === 'desc',
-          'UNSPECIFIED',
+          nullsPlacementOf(order.direction),
         ))
       }
       // `q.select()` 的 map 重载要求每个值是 `SelectionLike`（带 `__type()`），

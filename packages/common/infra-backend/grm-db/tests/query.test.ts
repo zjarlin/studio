@@ -5,6 +5,7 @@ import { postgresDriver } from '../backend/driver/postgres.ts'
 import { SYSTEM_POST_PROBE_DESCRIPTOR } from './support/models.ts'
 import { openPostgres, openSqlJs } from './support/harness.ts'
 import { BIG_ID, POST_DDL_PG, POST_DDL_SQLITE, seedPosts } from './support/post-fixture.ts'
+import { expectNullableOrdering } from './support/null-order.ts'
 
 /**
  * 谓词读端口（`db.queries()`）的**双方言**验收。
@@ -171,6 +172,12 @@ describe('谓词读端口（PostgreSQL）', () => {
   test('计算列 notNullFlagOf：不读原文也算得出 0/1', async () => {
     await expectComputed(db)
   })
+
+  // `query.ts` 用 `ExpressionOrder(..., nulls)`，不写时是 `'UNSPECIFIED'` ——
+  // 那会让两种方言各用各的默认（判据见 `support/null-order.ts`）。
+  test('排序的 NULL 位置按 PostgreSQL 语义', async () => {
+    await expectQueryNullOrdering(db)
+  })
 })
 
 describe('谓词读端口（sql.js）', () => {
@@ -198,7 +205,25 @@ describe('谓词读端口（sql.js）', () => {
   test('计算列 notNullFlagOf：不读原文也算得出 0/1', async () => {
     await expectComputed(db)
   })
+
+  test('排序的 NULL 位置按 PostgreSQL 语义（SQLite 默认相反）', async () => {
+    await expectQueryNullOrdering(db)
+  })
 })
+
+/**
+ * `query.ts` 的 `ExpressionOrder(..., nullsPlacementOf(...))` 有没有真的传下去。
+ *
+ * `remark` 不在 `PROPERTIES` 里 —— 排序用的是模型属性（`table[order.property]`），
+ * 不是投影别名，所以「未投影的列也能排」顺带被这条守住。
+ */
+async function expectQueryNullOrdering(db: Db): Promise<void> {
+  const port = queries(db)
+  await expectNullableOrdering(async (direction) => {
+    const rows = await port.list({ orders: [{ property: 'remark', direction }] })
+    return rows.map((row) => row.code)
+  })
+}
 
 describe('谓词读端口的装载期守卫', () => {
   let opened: Awaited<ReturnType<typeof openSqlJs>>

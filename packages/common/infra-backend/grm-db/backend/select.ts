@@ -1,5 +1,6 @@
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
 import { descriptorOfModelNamed } from './model.ts'
+import { renderOrderClause } from './order.ts'
 import { projectionOfDescriptor } from './projection.ts'
 
 /**
@@ -175,10 +176,12 @@ export function createSelectPort<Row>(
    * `ORDER BY` 的方向由 {@link SelectOrder.direction} 决定，列名仍从描述符取 ——
    * 功能包写的永远是属性名。
    *
-   * `NULLS FIRST/LAST` **不显式给**：`revision` / `tenant_id` 这类排序列在 DDL 里
-   * 都是 `NOT NULL`，而两种方言对含 NULL 的列默认方向不同（PG 认为 NULL 最大、
-   * SQLite 认为最小）。给一条「只对含 NULL 列才有意义」的显式子句会让读者以为
-   * 这里有排序语义要守，而真正的判据是「排序列非空」—— 那条由表的约束保证。
+   * `NULLS FIRST/LAST` **一律显式给**（{@link renderOrderClause}，判据见
+   * `order.ts`）。本端口当前的两个调用点（`system_user_role` 形状的边表）排序列
+   * 确实都是 `NOT NULL`，所以这条子句在今天不影响结果 —— 但这张表是**描述符驱动**
+   * 的：换一张可空列的表来排，不写子句就会让 PG 与 SQLite 给出相反的次序，
+   * 而那是同一条 SQL、同一个 `?orderBy=`。把「排序列非空」当隐含前提，
+   * 等于把正确性押在调用方身上；显式写出来才与另外三个出口同一份判据。
    */
   const run = async (
     clause: string,
@@ -213,8 +216,10 @@ export function createSelectPort<Row>(
      * `order by "roleId"` 只能解析到别名，两种写法给同一份结果 —— 用那种表写断言，
      * 改坏实现也全绿（实测）。`tests/select.test.ts` 的 `ORDER_PROBE` 就是为此存在的。
      */
+    //
+    // `nulls last/first` 由 {@link renderOrderClause} 统一给（判据见 `order.ts`）。
     const orders = (options.orders ?? []).map(
-      (order) => `${table}.${columnOf(order.property)} ${order.direction === 'desc' ? 'desc' : 'asc'}`,
+      (order) => renderOrderClause(`${table}.${columnOf(order.property)}`, order.direction),
     )
     const limit = options.limit === undefined
       ? ''

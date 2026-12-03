@@ -7,6 +7,7 @@ import { Db } from '../backend/index.ts'
 import { SystemPostProbe } from './support/models.ts'
 import { openPostgres, openSqlJs } from './support/harness.ts'
 import { BIG_ID, POST_DDL_PG, POST_DDL_SQLITE, seedPosts } from './support/post-fixture.ts'
+import { expectNullableOrdering } from './support/null-order.ts'
 
 /**
  * 读侧端口的**双方言**验收。
@@ -52,6 +53,12 @@ describe('读侧端口（PostgreSQL）', () => {
   test('all / where / first / page / range', async () => {
     await expectReads(db)
   })
+
+  // 可空列的 NULL 位置：PG 上是同义改写（默认就是这样），真正会红的是 sql.js 一侧
+  // —— 仍然两边都跑，否则 PG 侧漏写 `nulls` 没人发现（判据见 `support/null-order.ts`）。
+  test('排序的 NULL 位置按 PostgreSQL 语义', async () => {
+    await expectReadRangeNullOrdering(db)
+  })
 })
 
 describe('读侧端口（sql.js）', () => {
@@ -74,6 +81,10 @@ describe('读侧端口（sql.js）', () => {
 
   test('all / where / first / page / range', async () => {
     await expectReads(db)
+  })
+
+  test('排序的 NULL 位置按 PostgreSQL 语义（SQLite 默认相反）', async () => {
+    await expectReadRangeNullOrdering(db)
   })
 })
 
@@ -177,6 +188,24 @@ async function expectReads(db: Db): Promise<void> {
   const unordered = await reads.page({ pageSize: -1 })
   expect(unordered.rows).toHaveLength(3)
   expect(unordered.totalRowCount).toBe(3)
+}
+
+/**
+ * `read.ts` 的 `ordersOf()` 有没有把 `nulls` 交给 ts-grm。
+ *
+ * 走 `range()` 而不是 `page()`：`page()` 在「不限量」那一支会绕到 `findRange`，
+ * 两条路径最终都过 `ordersOf()`，但 `range()` 是最短的一条 —— 这里要验的是排序
+ * 声明本身，不是分页折算。`remark` 不在视图里：排序列不必进投影，SQL 完全允许。
+ */
+async function expectReadRangeNullOrdering(db: Db): Promise<void> {
+  const reads = db.reads(PostSummary)
+  await expectNullableOrdering(async (direction) => {
+    const rows = (await reads.range({
+      limit: 10,
+      order: [{ property: 'remark', direction }],
+    })) as unknown as Summary[]
+    return rows.map((row) => row.code)
+  })
 }
 
 describe('同进程多份内存库互不顶替', () => {
