@@ -781,6 +781,14 @@ export class RuntimeCrud implements RuntimeCrudApi {
       appendFilter(resource, conditions, key, raw)
     }
     const order = fieldOf(resource, query.orderBy ?? resource.id, '排序字段非法')
+    /**
+     * 排序也不许落在不可读的列上：`?orderBy=password` 会把行按口令排出全序，
+     * 配合翻页就能逐页读数（OUTER JOIN 到自己的表、再按位置取字符的老办法同样适用）。
+     * 只靠「不回显」拦不住这件事 —— 顺序本身就是信息。
+     */
+    if (!order.read) {
+      throw platformError('validation', `${order.prop} 不可读，不能用作排序字段`)
+    }
     const direction = (query.orderDirection ?? 'asc').toLowerCase()
     if (direction !== 'asc' && direction !== 'desc') {
       throw platformError('validation', '排序方向非法')
@@ -1591,6 +1599,22 @@ function appendFilter(
   if (operator === undefined) {
     conditions.push({ kind: 'equals', property: field.prop, value: parseQueryValue(field, raw) })
     return
+  }
+  /**
+   * **不可读的列只能等值匹配。**
+   *
+   * `storage.read: false` 的语义是「能写不能读」（口令、SMTP 密钥）。值不回显还不足以
+   * 守住它：`__like` / `__gte` / `__lte` 是**可逐字符二分**的探针 ——
+   * `?password__like=hu` 命中就是「前缀是 hu」，`__gte` 按字典序再切一刀，
+   * 一列口令几十次请求就能猜出来，而 `read: false` 在回包里连键都不出现，运维看不出
+   * 有人在试。`__in` 是批量等值（它不泄漏「别人那行的值」，只确认「这个值在不在」），
+   * 与单值等值同一档，放行。
+   *
+   * 迁移前的 JVM 对四个后缀一律 `400 未登记查询字段`，所以这里的口径**不窄于**它：
+   * 等值在两侧都成立，后缀是 TS 的扩展，扩展不该顺手把不可读列打开。
+   */
+  if (!field.read && operator !== 'in') {
+    throw platformError('validation', `${prop} 不可读，只支持等值过滤`)
   }
   if (operator === 'like') {
     if (field.type !== 'string' && field.type !== 'datetime') {

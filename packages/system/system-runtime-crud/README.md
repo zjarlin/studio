@@ -158,9 +158,21 @@ const resources = await runtime.resources(context)
 
 `storage.create` / `storage.update` 是写入白名单，metadata 会转换成 `addDisabled` / `editDisabled`。
 `storage.read` 是**另一条轴**（缺省 `true`）：`false` 表示这一列能写不能读 —— 口令、密钥这类列必须能提交，
-但永不回显。它在两处同时生效：`projectedPropsOf()` 不把这一列交给端口投影，`normalizeRow()` 连键都不产生
-（写成 `{ password: null }` 仍然是「这个字段存在」的信号）。`metadata` 里该列**保留**（表单要能填），
-只是打上 Avue 的 `showColumn: false`，表格不给它留一列；主键永远可读，因为它是 `rowKey`。
+但永不回显。它在三处同时生效：
+
+| 位置 | 行为 | 为什么 |
+| --- | --- | --- |
+| `projectedPropsOf()` | 这一列不进 SELECT 投影 | 不取就不泄漏（脱敏成 `****` 仍泄漏长度与是否为空） |
+| `normalizeRow()` | 连**键**都不产生 | `{ password: null }` 仍然是「这个字段存在」的信号 |
+| `appendFilter()` / `orderBy` | 只允许**等值**（含批量等值 `__in`）；`__like` / `__gte` / `__lte` / 排序一律 400 | 那三个后缀是**逐字符二分**的探针，`orderBy` 把全序直接交出去 —— 不回显不等于读不到 |
+
+第三条是 2026-12-03 补的（本轮缺陷）：前两条做对了，但 `?password__like=hu` 照样能问出
+「前缀是不是 hu」、`?orderBy=password` 能配合翻页逐页读数，而列表页看起来完全正常。
+等值这一档保留，是因为迁移前的 JVM 就这么用（`?password=hunter2` 回 200），
+且它只回答「这个值在不在」，不给出前缀与顺序。
+
+`metadata` 里该列**保留**（表单要能填），只是打上 Avue 的 `showColumn: false`，表格不给它留一列；
+主键永远可读，因为它是 `rowKey`。
 `storage.generate`（缺省 `false`）只对 `long` 主键有意义：`true` 表示「库侧不生成，请宿主的
 `RuntimeCrudIdGenerator` 补值」。它**不**能从 `create: false` 推出 —— 那一句只表示「客户端提交不了」，
 库自增主键（`orders.id` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`）同样 `create: false`，

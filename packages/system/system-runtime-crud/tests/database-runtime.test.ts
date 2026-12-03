@@ -1107,6 +1107,75 @@ describe('读侧隐藏与主键发号', () => {
     expect(page.list[0]).not.toHaveProperty('password')
   })
 
+  /**
+   * `read: false` 的列**只能等值过滤**。
+   *
+   * ## 为什么这条不能只靠「不回显」
+
+   * 回包里连 `password` 这个键都没有，看上去已经安全了。但查询参数本身是一条通道：
+   *
+   * ```
+   * ?password__like=hu        → 命中 ⇒ 口令前缀是 hu
+   * ?password__gte=h          → 按字典序二分
+   * ?password__in=a,b,c       → 批量确认
+   * ?orderBy=password         → 一次把全序排出来
+   * ```
+   *
+   * 三种后缀配合翻页，几十次请求就能把口令逐字符读出来；而列表页显示完全正常
+   * （这一列压根不显示），日志里也只是一串 200 —— 正是「看不见的泄漏」。
+   *
+   * 所以判据是：等值可用（迁移前的 JVM 就是这么用的），后缀与排序一律 400。
+   * 写这些用例的目的是让「哪天有人出于方便把 `read` 检查挪走」变红。
+   */
+  test('storage.read:false 的列：等值可用，可二分的三个后缀拒绝', async () => {
+    const runtime = await withSnowflake({ next: () => '9101' })
+    const context = signedIn(['GET:/snowflake', 'POST:/snowflake'])
+    await runtime.create('SnowflakeRecord', context, {
+      host: 'smtp.example.com', password: 'hunter2', createTime: '2026-11-22 10:00:00',
+    })
+
+    // 等值：保留（JVM 同口径；「这个值在不在」不等于「读出这个值」）。
+    const exact = await runtime.page('SnowflakeRecord', context, { password: 'hunter2' }) as {
+      readonly total: string
+    }
+    expect(exact.total).toBe('1')
+
+    // 三个**可二分**的后缀必须 400 —— 每一条都是逐字符读出口令的一块拼图。
+    for (const suffix of ['__like', '__gte', '__lte']) {
+      let failed: unknown
+      await runtime
+        .page('SnowflakeRecord', context, { [`password${suffix}`]: 'hu' })
+        .catch((error: unknown) => { failed = error })
+      expect({ suffix, failed: failed !== undefined }).toEqual({ suffix, failed: true })
+    }
+
+    // `__in` 是**批量等值**，与上面那条单值等值同一档（它只回答「这个值在不在」，
+    // 不给出顺序、也不给出前缀），所以放行 —— 判据是「等值可用」，不是「后缀全关」。
+    const batch = await runtime.page('SnowflakeRecord', context, {
+      password__in: 'nope,hunter2',
+    }) as { readonly total: string }
+    expect(batch.total).toBe('1')
+  })
+
+  test('storage.read:false 的列不能用作 orderBy', async () => {
+    const runtime = await withSnowflake({ next: () => '9102' })
+    const context = signedIn(['GET:/snowflake', 'POST:/snowflake'])
+    await runtime.create('SnowflakeRecord', context, {
+      host: 'h', password: 'p1', createTime: '2026-11-22 10:00:00',
+    })
+    let failed: unknown
+    await runtime
+      .page('SnowflakeRecord', context, { orderBy: 'password' })
+      .catch((error: unknown) => { failed = error })
+    expect(failed).toBeDefined()
+
+    // 反例：可读列照样能排（不要把整条 orderBy 关掉）。
+    const ordered = await runtime.page('SnowflakeRecord', context, { orderBy: 'host' }) as {
+      readonly total: string
+    }
+    expect(ordered.total).toBe('1')
+  })
+
   test('metadata 保留隐藏列（表单要能填），但打上 showColumn:false', async () => {
     const runtime = await withSnowflake({ next: () => '1' })
     const metadata = await runtime.metadata('SnowflakeRecord', signedIn(['GET:/snowflake'])) as {
