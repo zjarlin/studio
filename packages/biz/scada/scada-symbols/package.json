@@ -23,6 +23,7 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "assert": "2.1.0",
+    "@element-plus/icons-vue": "^2.3.1",
     "element-plus": "^2.9.0",
     "monaco-editor": "^0.57.0",
     "typescript": "6.0.3",

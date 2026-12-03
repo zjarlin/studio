@@ -29,7 +29,10 @@ const props = withDefaults(
         variant?: 'inline' | 'page'
         /** 左侧分栏选中的条目：在右侧列表里高亮同一条并滚到可见处。 */
         selectedCode?: string
-        /** 空态文案；整页工坊传「没有匹配的图元」，画布侧栏用默认的「尚未导入」。 */
+        /**
+         * 空态文案。默认「尚未导入」用于画布侧栏；整页工坊按状态换词：
+         * 库里没有图元时仍是这一句，有图元但没命中时才说「没有匹配的图元」。
+         */
         emptyDescription?: string
     }>(),
     { variant: 'inline', selectedCode: '', groups: () => [], emptyDescription: '尚未导入全局图元' }

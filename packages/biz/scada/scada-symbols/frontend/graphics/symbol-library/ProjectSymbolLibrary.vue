@@ -27,6 +27,16 @@ const emit = defineEmits<{
 }>()
 
 const fileInput = ref<HTMLInputElement>()
+/**
+ * 空态文案：两种空白是两件事，不能共用一句话。
+ *
+ * 库里一条图元都没有（还没导入、或全被归档）时说「尚未导入」；有图元但这一词没命中时
+ * 说「没有匹配」。混用会让人以为图元被删了 —— 搜索框就摆在页头，两种空白挨得很近，
+ * 文案错了就是一次误以为的丢数据。
+ */
+const emptyDescription = computed(() =>
+    symbols.value.length ? '没有匹配的图元' : '尚未导入全局图元'
+)
 // 模板图元在工坊里要能一眼辨认：它们有 template 配方，参数可按节点覆盖。
 const templateCount = computed(
     () => catalog.value.filter((symbol) => Boolean(symbol.template?.source)).length
@@ -118,7 +128,7 @@ watch(
              找一类只能靠搜索，翻到第几屏只由页码决定。 -->
         <SymbolLibraryList class="symbol-workshop__list" variant="page" :items="view.items"
             :groups="view.sections" :catalog="catalog" :disabled="disabled" :busy="saving"
-            :selected-code="selectedCode" empty-description="没有匹配的图元" @edit="openEditor" @archive="archive" />
+            :selected-code="selectedCode" :empty-description="emptyDescription" @edit="openEditor" @archive="archive" />
         <div v-if="view.pageCount > 1" class="symbol-workshop__pager">
             <span class="symbol-workshop__range">第 {{ view.start }}–{{ view.end }} 条 / 共 {{ view.total }} 条</span>
             <!-- `aria-label` 是给验收脚本定位用的锚点：分页条与接口库的分页条同页出现时，
