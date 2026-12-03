@@ -1,15 +1,31 @@
 /**
- * `/iot/fault-alarm` 与 `/iot/alarm-lifecycle` 的旧协议路由。
+ * `/iot/alarm-lifecycle` 的旧协议路由。
  *
- * JVM 基线：`IotFaultAlarmController`（通用 CRUD 的 page）+ `IotFaultAlarmOperationController`
- * 的 `/process` + `AlarmLifecycleController` 的 `/detail` `/acknowledge` `/recover`。
- * `/process` 与 `/statistics` 仍由 `CONTRACT:iotFaultAlarmOperation` 的契约内核注册
- * （`service/fault-alarm-operation.ts` 有逐条实测的 JVM 判据），本 Controller 不再重复装 ——
- * 两个都注册会让 `routeAppsOf()` 在装配期抛端点冲突。
+ * JVM 基线：`AlarmLifecycleController` 的 `/detail` `/acknowledge` `/recover`。
+ *
+ * ## `/iot/fault-alarm/page` **不在这里**
+ *
+ * 它曾经在这里（`AlarmRepository.page()`），2026-12-03 交回
+ * `system-contract-crud` 的契约内核。原因是手写版有三处与 JVM 不符，而契约内核
+ * 三处都对 —— 逐条实测（同库 `wt_imp_jvm`，48099 JVM ↔ 48200 TS）：
+ *
+ * | 口径 | 手写版（已删） | JVM | 契约内核 |
+ * | --- | --- | --- | --- |
+ * | `pageSize` 上限 | `min(max(n,1), 100)` | 无上限，`101` 就回 101 行 | 无上限 ✓ |
+ * | `pageSize=-1`/`0` | 钳成 1 行 | 回全量（194 行） | 回全量 ✓ |
+ * | 逻辑删除 | `deleted = 0` | `deleted <> 1` | `deleted <> 1` ✓ |
+ * | 租户 | **没有这一条** | `tenant_id = <访问租户>` | 同 ✓ |
+ * | `device.categories` / `categoryIds` | 摘不出来 | 两个键都在 | 都在 ✓ |
+ *
+ * 手写版那四条缺陷里「租户」那条是越权读。所以这一条端点不再手写，
+ * 由 `contract-spec.ts` 的 `HANDLED_ELSEWHERE` 放行给通用 CRUD。
+ *
+ * 另外两条**仍然**由契约内核注册，也不在本文件：
+ * `POST /iot/fault-alarm/process` 与 `GET /iot/fault-alarm/statistics`
+ * （`CONTRACT:iotFaultAlarmOperation`，实现在 `service/fault-alarm-operation.ts`）。
  * class 常量池还有 `/iot/fault-alarm/report/**` 四族（前端无调用，登记 reserved）。
  *
- * 两个 routeKey 各自一个 `@Single(ApiController)`：`routeAppsOf` 按 routeKey 认领，
- * 同 key 不能有两个类；不同 key 拆类互不干扰。
+ * `routeAppsOf` 按 routeKey 认领，同 key 不能有两个类。
  */
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import {
@@ -21,13 +37,11 @@ import {
 } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
-  legacyOptionalInt,
   legacySingleParameter,
   requireLegacyPrincipal,
 } from '@zjarlin/system-api/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import type { FaultAlarmPageQuery } from '../../shared/index.ts'
 import { AlarmRepository } from '../service/alarm-repository.ts'
 
 const FAULT_ROUTE_KEY = '/iot/fault-alarm'
@@ -37,7 +51,6 @@ const ALARM_TAG = '告警中心'
 const REPORT_TAG = '告警报表'
 
 const DOCS = {
-  page: { summary: '分页查询故障告警', tags: [ALARM_TAG] },
   records: { summary: '查询告警上报记录（预留）', tags: [REPORT_TAG] },
   target: { summary: '查询告警上报指标（预留）', tags: [REPORT_TAG] },
   reportStatistics: { summary: '查询告警统计（预留）', tags: [REPORT_TAG] },
@@ -57,21 +70,21 @@ function reportReserved(): readonly RouteSpec[] {
   ]
 }
 
+/**
+ * `/iot/fault-alarm` 上**只剩** JVM 有、前端不调用的 report 族四条。
+ *
+ * `/page` 已交回 `system-contract-crud`（理由见文件头），`/process` 与
+ * `/statistics` 归 `CONTRACT:iotFaultAlarmOperation`。所以这个类不注入任何
+ * 服务 —— 它只负责让那四条 reserved 路径在接口库的清单里出现。
+ */
 @Single(ApiController)
 export class FaultAlarmController extends ApiController {
   readonly routeKey = FAULT_ROUTE_KEY
   readonly routeApp: RouteApp<HttpContext>
 
-  constructor(@inject(AlarmRepository) private readonly store: AlarmRepository) {
+  constructor() {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
-      app
-        .get('/page', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.page(pageQueryOf(new URL(request.url).searchParams))
-        }, { detail: DOCS.page }),
-      reportReserved(),
-    )
+    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) => app, reportReserved())
   }
 }
 
@@ -110,24 +123,3 @@ function bodyOf(body: { readonly alarmId?: unknown }): string {
   return legacyIdentifier(body.alarmId === undefined || body.alarmId === null ? null : String(body.alarmId), 'alarmId')
 }
 
-function pageQueryOf(query: URLSearchParams): FaultAlarmPageQuery {
-  // exactOptionalPropertyTypes：可选键只有拿到真实值时才出现，不能显式赋 undefined。
-  const deviceCode = text(query, 'deviceCode')
-  const deviceName = text(query, 'deviceName')
-  const ruleName = text(query, 'ruleName')
-  const alarmLevel = text(query, 'alarmLevel')
-  const processStatus = text(query, 'processStatus') as FaultAlarmPageQuery['processStatus']
-  return {
-    pageNo: legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo') ?? 1,
-    pageSize: legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize') ?? 10,
-    ...(deviceCode === undefined ? {} : { deviceCode }),
-    ...(deviceName === undefined ? {} : { deviceName }),
-    ...(ruleName === undefined ? {} : { ruleName }),
-    ...(alarmLevel === undefined ? {} : { alarmLevel }),
-    ...(processStatus === undefined ? {} : { processStatus }),
-  }
-}
-
-function text(query: URLSearchParams, name: string): string | undefined {
-  return legacySingleParameter(query, name) ?? undefined
-}

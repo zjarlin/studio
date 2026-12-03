@@ -26,7 +26,12 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import { legacyIdentifier, legacySingleParameter, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
+import {
+  legacyIdentifier,
+  legacyOptionalInt,
+  legacySingleParameter,
+  type LegacyRouteDetail,
+} from '@zjarlin/system-api/backend'
 import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { BindingPageService } from '../service/binding-page-service.ts'
 
@@ -122,9 +127,17 @@ export class IngestionRoutes {
     return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/page', ({ request, context }) => {
         const query = searchParamsOf(request)
+        /**
+         * `pageNo` / `pageSize` 走 `legacyOptionalInt()`，**不是** `Number()`。
+         *
+         * 判据来自 JVM 实测（48099）：`?pageNo=abc` 是 `400 请求参数 pageNo 格式错误`，
+         * `?pageSize=abc` 同理。上一版用 `Number()` + `Number.isFinite` 把它们静默
+         * 吞成「没传」—— 于是 `?pageNo=abc` 回全量首页而不是 400，而这类请求正是
+         * 前端拼参数出错时的形状（「筛选没生效」没有人会去看）。
+         */
         const page = {
-          pageNo: optionalIntOf(query.get('pageNo')),
-          pageSize: optionalIntOf(query.get('pageSize')),
+          pageNo: legacyOptionalInt(query.get('pageNo'), 'pageNo'),
+          pageSize: legacyOptionalInt(query.get('pageSize'), 'pageSize'),
           ownerNodeId: query.get('ownerNodeId'),
         }
         return kind === 'connection'
@@ -188,10 +201,4 @@ export class IngestionApiController extends ApiController {
 
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams
-}
-
-function optionalIntOf(value: string | null): number | null {
-  if (value === null || value.trim().length === 0) return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
 }

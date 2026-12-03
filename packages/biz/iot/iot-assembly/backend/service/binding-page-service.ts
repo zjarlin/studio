@@ -134,7 +134,13 @@ export class BindingPageService {
     query: BindingPageQuery,
     tenantId: number | null,
   ): Promise<{ readonly rows: readonly Row[]; readonly total: number }> {
-    const filters: FieldFilter[] = [{ kind: 'equals', property: 'deleted', value: 0 }]
+    /**
+     * `deleted <> 1`，**不是** `= 0`。
+     *
+     * 与 `system-contract-crud` 的 `TABLE_SCOPE` 是同一条实测（真实库里存在
+     * `deleted = 2` / `3` 的行，它们不是已删除）。写在 `= 0` 会让这些绑定整行消失。
+     */
+    const filters: FieldFilter[] = [{ kind: 'notEquals', property: 'deleted', value: 1 }]
     if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: tenantId })
     if (query.ownerNodeId) {
       filters.push({
@@ -144,14 +150,35 @@ export class BindingPageService {
       })
     }
     const port: QueryPort<Row> = this.db.queries<Row>(model, properties)
-    const total = await port.count({ filters })
     const { pageNo, pageSize } = normalizedPage(query)
+    /**
+     * 四个分支的**顺序**是判据的一部分，不是风格。
+     *
+     * 与 JVM `PersistentCrudOperations.page` 逐条对齐（48099 实测，`/iot/driver-binding`）：
+     *
+     * | 请求 | JVM | 分支 |
+     * | --- | --- | --- |
+     * | `pageSize=-1` / `0` / `INT_MAX` | 全量、**忽略 pageNo**（`pageNo=0/-3/5` 都回全量） | ① 不限量 |
+     * | `pageNo=0`（分页态） | `{list: [], total: "0"}` —— **不计数** | ② 负页 |
+     * | `pageNo=1&pageSize=-2` | `400 offset is too big` | ③ 非法页宽 |
+     * | 其余 | `count` + `range` | ④ 普通 |
+     *
+     * 三处曾经都不对：`pageNo=0` 抛 400（应空页）、`pageSize=-2` 抛 500
+     * （`range` 收到负 limit）、不限量分支先 `count` 再 `list`（多一趟且
+     * `pageNo` 会被 `normalizedPage()` 拦下）。第 ② 条**不计数**这一点也有实测：
+     * JVM 回 `total: "0"` 而不是真实行数。
+     */
     if (UNLIMITED.has(pageSize)) {
-      return { rows: await port.list({ filters, orders: ID_DESC }), total }
+      const rows = await port.list({ filters, orders: ID_DESC })
+      return { rows, total: rows.length }
     }
-    // `pageNo < 1`：`normalizedPage()` 已经先抛了 400，这一条保留是为了与
-    // 「将来放宽 normalizedPage」时的口径一致（空页而不是负 offset）。
-    if (pageNo < 1) return { rows: [], total }
+    if (pageNo < 1) {
+      return { rows: [], total: 0 }
+    }
+    if (pageSize < -1) {
+      throw platformError('validation', 'offset is too big')
+    }
+    const total = await port.count({ filters })
     const rows = await port.range({
       filters,
       orders: ID_DESC,
@@ -296,13 +323,15 @@ export interface BindingPage<T> {
   readonly total: string
 }
 
+/**
+ * 缺省值：`pageNo ?: 1` / `pageSize ?: 10`（Kotlin 的 `CrudController°page` 那两个 `?:`）。
+ *
+ * **不在这里做校验**：`pageNo < 1` 与 `pageSize < -1` 都是**语义分支**而不是参数错
+ * （前者回空页、后者回 400 `offset is too big`），塞进这里会把它们压成同一个 400。
+ * 「不是整数」那一类已经在 Controller 的 `legacyOptionalInt` 里 400 掉了。
+ */
 function normalizedPage(query: BindingPageQuery): { readonly pageNo: number; readonly pageSize: number } {
-  const pageNo = query.pageNo ?? 1
-  const pageSize = query.pageSize ?? 10
-  if (!Number.isInteger(pageNo) || pageNo < 1 || !Number.isInteger(pageSize)) {
-    throw platformError('validation', '分页参数无效')
-  }
-  return { pageNo, pageSize }
+  return { pageNo: query.pageNo ?? 1, pageSize: query.pageSize ?? 10 }
 }
 
 /**

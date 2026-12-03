@@ -1,21 +1,26 @@
 /**
- * 告警记录与生命周期的持久化：`AlarmRecordQueries` / `AlarmLifecycleQueries` /
+ * 告警生命周期与通知回执的持久化：`AlarmLifecycleQueries` /
  * `AlarmLifecycleService` 的 TS 对应。
  *
  * 关键口径（javap 抽取）：
- * - 分页只返回嵌套 `device { deviceKey, name, address, categories[] }` 与 `processor`；
- *   展平到 `deviceCode / deviceName / categoryIds / ...` 由 `shared/api.ts:370-380` 做。
  * - `detail` 聚合 `iot_alarm_lifecycle_event` 轨迹与 `iot_notify_delivery` 回执。
  *   `event_id` 是 TEXT，按 `CAST(alarm.id AS TEXT)` 关联。
  * - `acknowledge` / `recover` 写 `iot_fault_alarm` 状态并记 `iot_alarm_lifecycle_event`，
  *   事件类型取 JVM 常量 `STATE_CHANGE` / `ACK` / `MANUAL_RECOVER`。
+ *
+ * ## 这里**没有** `page()`
+ *
+ * `/iot/fault-alarm/page` 曾经是本类的一个手写 `SELECT … LIMIT`（2026-12-03 删除）。
+ * 它少了三件 JVM 有的事：`pageSize` 上限被硬编码成 100、逻辑删除条件写成
+ * `deleted = 0`（JVM 是 `deleted <> 1`）、**完全没有租户条件**。第三条是越权读。
+ * 现在那条端点由 `system-contract-crud` 的契约内核按 `MODEL:iotFaultAlarm` 生成，
+ * 本类只留「契约推不出来的那几件事」（生命周期事件、回执、跨表状态流转）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import type {
   AlarmLifecycleDetail,
   DeliveryReceiptView,
-  FaultAlarmPageQuery,
   FaultAlarmRecord,
   LifecycleEventView,
 } from '../../shared/index.ts'
@@ -25,136 +30,12 @@ import { alertSql, type AlertSql } from '../sql.ts'
 type AlarmDbConnection = Pick<Db, 'connection' | 'query' | 'transaction'>
 type Row = Record<string, unknown>
 
-/** 与 `shared/api.ts:357-367` 的期望一致：后端交嵌套 device，前端再展平。 */
-type AlarmListRow = Omit<FaultAlarmRecord, 'categoryIds' | 'categoryNames'> & {
-  device?: {
-    id: string
-    deviceKey?: string
-    name?: string
-    address?: string
-    categories?: Array<{ id: string; name?: string }>
-  } | null
-}
-
 @Single()
 export class AlarmRepository {
   private readonly dialect: AlertSql
 
   constructor(@inject(GRM_DB) private readonly db: AlarmDbConnection) {
     this.dialect = alertSql(db)
-  }
-
-  async page(query: FaultAlarmPageQuery): Promise<{ list: AlarmListRow[]; total: number }> {
-    const d = this.dialect
-    const b = d.bindings()
-    const conditions: string[] = ['a.deleted = 0']
-    if (query.deviceCode !== undefined && query.deviceCode !== '') {
-      conditions.push(`d.device_key LIKE ${b.add(`%${escapeLike(query.deviceCode)}%`)} ESCAPE '\\'`)
-    }
-    if (query.deviceName !== undefined && query.deviceName !== '') {
-      conditions.push(`d.name LIKE ${b.add(`%${escapeLike(query.deviceName)}%`)} ESCAPE '\\'`)
-    }
-    if (query.ruleName !== undefined && query.ruleName !== '') {
-      conditions.push(`a.rule_name LIKE ${b.add(`%${escapeLike(query.ruleName)}%`)} ESCAPE '\\'`)
-    }
-    if (query.alarmLevel !== undefined && query.alarmLevel !== '') {
-      conditions.push(`a.alarm_level = ${b.add(query.alarmLevel)}`)
-    }
-    if (query.processStatus !== undefined) {
-      conditions.push(`a.process_status = ${b.add(query.processStatus)}`)
-    }
-    const where = conditions.join(' AND ')
-    const pageSize = Math.min(Math.max(query.pageSize, 1), 100)
-    const offset = (Math.max(query.pageNo, 1) - 1) * pageSize
-
-    const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('a.id')}, ${d.idColumn('a.device_id', 'device_id')}, `
-      + `${d.idColumn('a.processor_id', 'processor_id')}, a.rule_name, a.alarm_level, `
-      + `a.alarm_status, `
-      + `a.alarm_content, a.alarm_time, a.process_status, a.process_description, a.process_time, `
-      + `${d.idColumn('d.id', 'dev_id')}, d.device_key, d.name AS dev_name, d.address, `
-      + `u.username, u.nickname, u.realname, u.mobile `
-      + `FROM iot_fault_alarm a `
-      + `LEFT JOIN iot_device d ON d.id = a.device_id `
-      + `LEFT JOIN system_users u ON u.id = a.processor_id `
-      + `WHERE ${where} `
-      + `ORDER BY a.alarm_time DESC `
-      + `LIMIT ${b.add(pageSize)} OFFSET ${b.add(offset)}`,
-      b.bindings,
-    )
-    const count = await this.db.query<{ readonly n: unknown }>(
-      `SELECT COUNT(*) AS n FROM iot_fault_alarm a `
-      + `LEFT JOIN iot_device d ON d.id = a.device_id `
-      + `WHERE ${conditions.join(' AND ')}`,
-      b.bindings.slice(0, -2),
-    )
-    const ids = rows.map((row) => String(row.id))
-    const categories = await this.categoriesOf(ids)
-
-    const list = rows.map((row): AlarmListRow => {
-      const deviceId = nullableText(row.device_id)
-      const processorId = nullableText(row.processor_id)
-      // exactOptionalPropertyTypes：可选键有值才出现，不显式赋 undefined。
-      const device = deviceId === null ? null : {
-        id: deviceId,
-        ...(nullableText(row.device_key) === null ? {} : { deviceKey: String(row.device_key) }),
-        ...(nullableText(row.dev_name) === null ? {} : { name: String(row.dev_name) }),
-        ...(nullableText(row.address) === null ? {} : { address: String(row.address) }),
-        categories: categories.get(deviceId) ?? [],
-      }
-      const processor = processorId === null ? undefined : {
-        id: processorId,
-        ...(nullableText(row.username) === null ? {} : { username: String(row.username) }),
-        ...(nullableText(row.nickname) === null ? {} : { nickname: String(row.nickname) }),
-        ...(nullableText(row.realname) === null ? {} : { realname: String(row.realname) }),
-        ...(nullableText(row.mobile) === null ? {} : { mobile: String(row.mobile) }),
-      }
-      const processStatusText = nullableText(row.process_status)
-      const alarmTime = this.dialect.timeText(row.alarm_time)
-      const processTime = this.dialect.timeText(row.process_time)
-      return {
-        id: String(row.id),
-        ...(device === null ? {} : { device }),
-        ...(processor === undefined ? {} : { processor }),
-        ...(nullableText(row.rule_name) === null ? {} : { ruleName: String(row.rule_name) }),
-        ...(nullableText(row.alarm_level) === null ? {} : { alarmLevel: String(row.alarm_level) }),
-        ...(nullableText(row.alarm_status) === null ? {} : { alarmStatus: String(row.alarm_status) }),
-        ...(nullableText(row.alarm_content) === null ? {} : { alarmContent: String(row.alarm_content) }),
-        ...(alarmTime === null ? {} : { alarmTime }),
-        ...(processStatusText === null ? {} : {
-          processStatus: processStatusText as NonNullable<FaultAlarmRecord['processStatus']>,
-        }),
-        ...(nullableText(row.process_description) === null ? {} : {
-          processDescription: String(row.process_description),
-        }),
-        ...(processTime === null ? {} : { processTime }),
-      }
-    })
-    return { list, total: Number(count.rows[0]?.n ?? 0) }
-  }
-
-  /** 分类来自设备-分类关联，不是 iot_fault_alarm 的列。 */
-  private async categoriesOf(alarmIds: readonly string[]): Promise<Map<string, Array<{ id: string; name?: string }>>> {
-    const result = new Map<string, Array<{ id: string; name?: string }>>()
-    if (alarmIds.length === 0) return result
-    const d = this.dialect
-    const b = d.bindings()
-    const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('a.device_id', 'device_id')}, ${d.idColumn('c.id', 'category_id')}, c.name `
-      + `FROM iot_fault_alarm a `
-      + `JOIN base_node_relation r ON r.from_node_id = a.device_id AND r.relation = 'CATEGORY' `
-      + `JOIN iot_device_category c ON c.id = r.to_node_id `
-      + `WHERE a.id IN (${b.many(alarmIds)})`,
-      b.bindings,
-    )
-    for (const row of rows) {
-      const deviceId = String(row.device_id)
-      const list = result.get(deviceId) ?? []
-      const name = nullableText(row.name)
-      list.push({ id: String(row.category_id), ...(name === null ? {} : { name }) })
-      result.set(deviceId, list)
-    }
-    return result
   }
 
   async process(id: string, description: string, operatorId: string): Promise<boolean> {

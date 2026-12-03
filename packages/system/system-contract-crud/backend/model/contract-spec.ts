@@ -472,10 +472,21 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   // 那一整批）。把它交回契约路由让「18 个模型的写侧只有一份实现」这条判据成立。
   iotDriverBinding: ['/page'],
   iotThingBinding: ['/page'],
-  // `iot-alert` 的 `FaultAlarmController` 自己注册了 `/page`；通用 CRUD 再装一次
-  // 会在 routeAppsOf 的端点判据里直接抛冲突（同一 `GET /iot/fault-alarm/page`）。
-  // 只剔 `/page`：`/process` 是手写操作、本包本来就不管，其余端点照常由本包提供。
-  iotFaultAlarm: ['/page'],
+  // `iotFaultAlarm` **曾经**在这里（手写 `FaultAlarmController` 注册了 `/page`）。
+  // 2026-12-03 收回：手写版有三处与 JVM 不符，而契约内核这三处都是对的 ——
+  //
+  // | 口径 | 手写版 | JVM（同库实测 `wt_imp_jvm`） |
+  // | --- | --- | --- |
+  // | `pageSize` 上限 | `min(max(n,1), 100)`，`-1`/`0` 掉到 1 | 无上限；`-1`/`0`/`INT_MAX` 回全量 |
+  // | 逻辑删除 | `deleted = 0` | `deleted <> 1`（`deleted=2`/`3` 的行**可见**） |
+  // | 租户 | **没有这一条**（越权读全租户） | `tenant_id = <访问租户>` |
+  //
+  // 前一条的症状是「翻页永远只有 100 条」，第二条是「删了两遍的行凭空出现」，
+  // 第三条是越权。三条都只有一份正确实现，就在 `ContractReadService` 里 ——
+  // 手写一份「差不多的」是这三处缺陷的共同来源，所以不再保留这一档。
+  //
+  // `/process` 与 `/statistics` 从来不在本包（它们是 `CONTRACT:iotFaultAlarmOperation`
+  // 的契约操作，由 `iot-alert` 的 `operations.ts` 注册），这里剔不剔都一样。
   // `system-file` 的 `fileRouteApp()` 已经注册了这八条（`route.ts:574-646`）。
   // 契约只声明了 `PAGE`，所以这张表目前**不改变任何结果** —— 它存在是为了
   // 「将来契约给 `storedFile` 补上 `DELETE` 时，不会与本包的通用删除撞车」。

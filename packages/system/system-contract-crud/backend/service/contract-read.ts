@@ -133,7 +133,7 @@ export class ContractReadService {
     tenantId: number | null,
   ): Promise<ContractPage> {
     const filters: readonly TableFilter[] = [
-      ...filtersOf(spec, conditions),
+      ...filtersOf(spec, conditions, tenantId),
       ...scopeFiltersOf(spec, tenantId),
     ]
     const orders = ordersOf(spec)
@@ -179,7 +179,7 @@ export class ContractReadService {
     }
     const rows = await this.rows(
       spec,
-      [...filtersOf(spec, conditions), ...scopeFiltersOf(spec, tenantId)],
+      [...filtersOf(spec, conditions, tenantId), ...scopeFiltersOf(spec, tenantId)],
       undefined,
       NO_LIMIT,
       0,
@@ -268,7 +268,7 @@ export class ContractReadService {
   ): Promise<readonly Record<string, unknown>[]> {
     const rows = await this.rows(
       spec,
-      [...filtersOf(spec, conditions), ...scopeFiltersOf(spec, tenantId)],
+      [...filtersOf(spec, conditions, tenantId), ...scopeFiltersOf(spec, tenantId)],
       ordersOf(spec),
       NO_LIMIT,
       0,

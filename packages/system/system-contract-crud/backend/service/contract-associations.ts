@@ -220,10 +220,28 @@ class AssociationBuilder {
       const id = row[idProperty]
       if (id === null || id === undefined) return
       const target = byId.get(String(id))
-      // 查不到就**不产出对象**：JVM 在关联目标被逻辑删除时给 `null`（Key 恒在），
-      // 但这里不给 —— 我们的 `rowOf` 只在 `extras` 有值时才写这一位，而
-      // 「给了 `undefined`」会让 `rowOf` 落到「没列也不是 id 视图 ⇒ skip」分支。
-      if (target === undefined) return
+      /**
+       * 查不到时**必须显式把 id 视图压成 `null`**，不能只是「不产出对象」。
+       *
+       * JVM 的 `@IdView` 与它的对象是**同一次 fetch** 的产物：关联目标不可见
+       * （被逻辑删除 / 别的租户 / 外键指向不存在的行）时，`device` 与 `deviceId`
+       * **一起**变成 `null`。实测（48099，同库，`/iot/fault-alarm/page` 与 `/get`
+       * 同结论）：
+       *
+       * | 行 | `device_id` | 设备状态 | JVM `device` | JVM `deviceId` |
+       * | --- | --- | --- | --- | --- |
+       * | `5550000000000000216` | `5550000000000000215` | `tenant_id = 3000` | 缺席 | **`null`** |
+       * | `5550000000000000212` | `5550000000000000211` | `deleted = 1` | 缺席 | **`null`** |
+       * | `2126829607911641088` | `999999999999997` | 行不存在 | 缺席 | **`null`** |
+       *
+       * 只跳过对象会让 `rowOf()` 照原样把库里的外键交出去 —— 前端拿到一个
+       * 「有 id 但取不到对象」的悬空引用，而它按 `deviceId ? 查详情 : 不查` 分支，
+       * 于是对一条**已经看不见的设备**发请求（越权探测面）。27 行真实数据上命中。
+       */
+      if (target === undefined) {
+        extras[index] = { ...extras[index], [idProperty]: null }
+        return
+      }
       extras[index] = { ...extras[index], [property]: view(target) }
     })
     // `fault-alarm` 的 `device` 多两个键（`categories` / `categoryIds`）。
@@ -239,13 +257,25 @@ class AssociationBuilder {
     devices: ReadonlyMap<string, Row>,
   ): Promise<void> {
     const deviceIds = uniqueIds(rows.map((row) => row.deviceId))
+    /**
+     * **没有映射行时也要落两个空数组**，不能直接 return。
+     *
+     * JVM 的 `device` 对象上 `categories` / `categoryIds` **恒在**（没有分类时是
+     * `[]`）—— 实测 178 行 `/iot/fault-alarm/page` 与 `/get` 里，带 `device` 的
+     * 每一行两个键都在，缺键的行数 **0**。
+     *
+     * 提前返回的症状只有一种，但很隐蔽：设备刚好没有分类的那几行，`device` 里少两个
+     * 键而其余行的都有 —— 前端按 `device.categories?.map(...) ?? []` 写才不炸，
+     * 而它一旦写成 `device.categories.map(...)` 就只在这些行上 500。
+     */
     if (deviceIds.length === 0) return
     const mappings = await this.db
       .selects<Row>(ASSOCIATION_MODELS.deviceCategoryMapping, ['deviceId', 'categoryId'])
       .whereIn('deviceId', deviceIds)
-    if (mappings.length === 0) return
     const categoryIds = uniqueIds(mappings.map((row) => row.categoryId))
-    const categories = await this.rowsById(ASSOCIATION_MODELS.iotDeviceCategory, categoryIds)
+    const categories = categoryIds.length === 0
+      ? new Map<string, Row>()
+      : await this.rowsById(ASSOCIATION_MODELS.iotDeviceCategory, categoryIds)
     const byDevice = new Map<string, string[]>()
     for (const mapping of mappings) {
       const deviceId = String(mapping.deviceId)

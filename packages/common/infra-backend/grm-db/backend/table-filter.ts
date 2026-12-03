@@ -27,6 +27,47 @@ import { placeholderOf, type DbDialect, type PlaceholderStyle } from './contract
  * `likePattern()` 启发式不参与，否则输入 `\%` 与 `\` 会拼出同一个模式。
  */
 
+/**
+ * 一段「关联表」的规格：子查询里那张表的**已加引号表名**、它自己的条件、
+ * 以及它拿哪一列去对主线行的外键。
+ *
+ * ## 为什么表名与条件都由调用方给，本文件不自己查描述符
+ *
+ * 「这张关联表的 `deleted` / `tenant_id` 口径是什么」是**逐表声明**的事实
+ * （`declaration.ts` 的 `ASSOCIATION_SCOPE` 记着为什么不能按列名推）。让它留在
+ * 调用方，`table-filter.ts` 就仍然是「只渲染、不判断」的那一层 —— 同一个文件名
+ * 在两种方言上产出的 SQL 形状一致，可以由一份用例钉住。
+ *
+ * ## `conditions` 里的属性名是**关联表**的属性名
+ *
+ * 不是主线表的。渲染时用 `relationDeps`（列名解析到关联表的描述符）去翻 ——
+ * 主线表的 `columnOf` 用不了，那会拼出「关联表上不存在的列」。
+ */
+export interface RelatedRelation {
+  /**
+   * 关联表的**描述符模型名**（`descriptorOfModelNamed()` 的口径，不是表名）。
+   *
+   * ## 为什么给模型名而不是表名 + 列名解析器
+   *
+   * 「模型名 → 表名 + 列名」这件事只有 `grm-db` 说得清：描述符在运行期登记，
+   * 表名与列名由 `strategy` 引号策略决定。契约层只该说「去查哪个模型、按哪些条件」，
+   * 让它在自己的文件里引一份 `quoteIdentifier` 就是把**方言知识**复制出第二份。
+   *
+   * 解析走 {@link TableFilterDeps.relationOf}（`page.ts` 用描述符实现）。
+   */
+  readonly model: string
+  /**
+   * 关联表自己的条件（逻辑删除 / 租户 / 用户给的那一条）。
+   * 属性名是**关联表**的属性名。
+   *
+   * 空数组是合法的：关联表两列可见性都没有时（`iot_device_category`），
+   * 这段就是空串。**但不能整段没有** —— 少了可见性就是越权读。
+   */
+  readonly conditions: readonly TableFilter[]
+  /** 关联表拿哪一列去对主线行（**关联表**的模型属性名，通常是主键 `id`）。 */
+  readonly targetProperty: string
+}
+
 /** 一条条件。`property` 是**模型属性名**（驼峰），列名由描述符给。 */
 export type TableFilter =
   | {
@@ -139,6 +180,48 @@ export type TableFilter =
     readonly property: string
     readonly value: unknown
   }
+  | {
+    /**
+     * **关联表上的条件**（`exists (select 1 from 关联表 where 外键 = 本表.主键 and …)`）。
+     *
+     * ## 为什么需要这一位
+     *
+     * 契约的 `queryFields` 里可以写**嵌套路径**：`/iot/fault-alarm` 有
+     * `device.name`（参数名 `deviceName`）与 `device.deviceKey`（`deviceCode`）。
+     * 这两个参数在 JVM 上是**真的会过滤**的（48099 实测：`?deviceName=%25` 回 19 行、
+     * `?deviceCode=%25` 回 10 行，与手算的关联可见行数逐个相等），而
+     * {@link TableFilter} 原来的七种形状都只能落在**本表**的列上。
+     *
+     * 没有这一位时的退路是「静默跳过这个参数」—— 那会让
+     * 「筛选没生效」变成无声的：`?deviceName=不存在的设备` 回全量而不是 0 行。
+     *
+     * ## 语义：`exists`，不是 `join`
+     *
+     * 用 `exists` 而不是 `join` 有三条直接理由：
+     *
+     * - 一个告警只挂一个设备，`join` 不会让行数翻倍 —— 但那是**这一张**表的巧合。
+     *   推广到「一对多关联」时 `join` 会静默复制行，而 `total` 也跟着翻倍；
+     * - `count(*)` 那条语句与 `select` 那条语句共用同一段 `where`（见 `page.ts`），
+     *   `exists` 不需要在 `from` 里多挂一张表，两条语句的字形仍然一致；
+     * - 关联行不存在（外键为 `NULL` 或指向已删行）时 `join` + `where` 会**丢掉**
+     *   主线行，而 JVM 的语义是「过滤条件不满足 ⇒ 不命中」，两者对 `inner join`
+     *   恰好同结果。但 `exists` 让这条判据在 SQL 里显式，不依赖 `join` 种类。
+     *
+     * ## 两个表都要带**自身可见性**
+     *
+     * `where` 由调用方拼（它知道这张关联表的 `deleted` / `tenant_id` 口径，
+     * 见 `declaration.ts` 的 `ASSOCIATION_SCOPE`），本文件只负责套一层 `exists`。
+     * 少了关联侧的可见性就是越权读：`?deviceName=` 能把别的租户的设备名当过滤条件。
+     *
+     * 实测（`wt_imp_jvm`，`?deviceName=%25` = 19 行）同时要求 `d.deleted <> 1`
+     * 与 `d.tenant_id = 2002` —— 只去掉后者会变 24 行。
+     */
+    readonly kind: 'related'
+    /** 关联表的**已加引号表名**与它的 `where`（子查询里的那张表，别名由渲染层给）。 */
+    readonly relation: RelatedRelation
+    /** 本表拿哪一列去关联（**模型属性名**，通常是主键）。 */
+    readonly property: string
+  }
 
 /** 渲染一条条件需要的能力。与 `SelectDeps` 同形，但不需要 `run()`。 */
 export interface TableFilterDeps {
@@ -146,6 +229,20 @@ export interface TableFilterDeps {
   columnOf(property: string): string
   placeholder(): PlaceholderStyle
   dialect(): DbDialect
+  /**
+   * 关联表模型名 → 「表名 + 该表的列名解析器」。只在渲染 `related` 时用到。
+   *
+   * 做成**可选**：`renderTableFilters()` 的绝大多数调用方（`page.ts` 的普通分页、
+   * 各功能包的等值筛选）一条 `related` 都不会遇到，逼它们实现一个恒抛的函数是
+   * 噪音。省略时遇到 `related` 会显式抛错 —— 那比「悄悄少一个 exists」安全。
+   */
+  relationOf?(model: string): RelatedTable
+}
+
+/** 一张关联表的渲染面：`table` 已加引号，`columnOf` 翻该表自己的属性名。 */
+export interface RelatedTable {
+  readonly table: string
+  columnOf(property: string): string
 }
 
 /** 一段可直接拼进 `where` 的条件：`sql` 里只有列名与占位符，值全在 `params`。 */
@@ -171,13 +268,46 @@ export function renderTableFilters(
   deps: TableFilterDeps,
 ): RenderedWhere | undefined {
   if (filters.length === 0) return undefined
-  const style = deps.placeholder()
   const params: unknown[] = []
-  const slot = (value: unknown): string => {
+  /**
+   * 占位符分配器**必须只有一个**，嵌套子查询与主语句共用。
+   *
+   * 各自一个计数器会拼出两段都从 `$1` 开始的 SQL，而参数数组是拼接成一维的 ——
+   * 于是子查询的 `$1` 绑到主语句的第一个参数。症状不是一个明显的报错，
+   * 而是「条件看起来生效了但行数不对」，所以这一位做成显式参数而不是各处 new。
+   */
+  const slot = slotAllocator(deps.placeholder(), params)
+  const clauses = filters.map((filter): string => renderOne(filter, deps, slot))
+  return { sql: clauses.join(' and '), params }
+}
+
+/** 占位符分配器：推一个参数进 `params`，回它这一次的占位符。 */
+type Slot = (value: unknown) => string
+
+/**
+ * 造一个**共享**的参数槽位分配器。
+ *
+ * `params` 由调用方持有：嵌套子查询渲染完之后主语句还要往里推，两边必须看同一个
+ * 数组的同一个长度（见 {@link renderTableFilters} 里那段注释）。
+ */
+function slotAllocator(style: PlaceholderStyle, params: unknown[]): Slot {
+  return (value: unknown): string => {
     params.push(value)
     return placeholderOf(style, params.length)
   }
-  const clauses = filters.map((filter): string => {
+}
+
+/**
+ * 一条条件 → 一段 SQL 片段。
+ *
+ * 抽成独立函数是为了让 `related` 能**递归**调用它：子查询的 `where` 用的是一套
+ * 不同的 `deps`（列名来自关联表的描述符），而槽位分配器必须是同一个。
+ */
+function renderOne(filter: TableFilter, deps: TableFilterDeps, slot: Slot): string {
+  {
+    if (filter.kind === 'related') {
+      return relatedClause(filter, deps, slot)
+    }
     if (filter.kind === 'oneOf') {
       if (filter.values.length === 0) return '1 = 0'
       const slots = filter.values.map((value) => slot(value)).join(', ')
@@ -211,9 +341,62 @@ export function renderTableFilters(
     if (filter.kind === 'equals') return `${column} = ${slot(filter.value)}`
     if (filter.kind === 'notEquals') return `${column} <> ${slot(filter.value)}`
     return `${column} ${filter.kind === 'gte' ? '>=' : '<='} ${slot(filter.value)}`
-  })
-  return { sql: clauses.join(' and '), params }
+  }
 }
+
+/**
+ * 关联条件 → `exists (select 1 from <关联表> where <关联表>.target = <本表>.property and …)`。
+ *
+ * ## 别名为什么必须给
+ *
+ * 子查询里若不写别名，`device_id` 这类两侧同名的列会**静默**解析成子查询自己那张表
+ * 的列（SQL 的最内层作用域优先），于是「外键对主键」这一条退化成恒真。
+ * 别名让两侧的限定无歧义，也让读 SQL 的人一眼看出这是哪张表。
+ *
+ * ## `count(*)` 那条语句为什么可以直接套用
+ *
+ * 子查询是自足的（只引用它自己的表与它自己的条件），所以同一段 `where` 文本
+ * 在 `select …` 与 `select count(*) as total …` 上都成立 —— 不需要像 `join` 那样
+ * 在两条语句里同步 `from` 子句。
+ */
+function relatedClause(filter: Extract<TableFilter, { kind: 'related' }>, deps: TableFilterDeps, slot: Slot): string {
+  const relation = filter.relation
+  const table = deps.relationOf?.(relation.model)
+  if (table === undefined) {
+    throw new Error(
+      `grm-db: 条件里引用了关联模型 "${relation.model}"，但这一层没有提供 relationOf()。`
+      + '嵌套 queryFields（如 ?deviceName=）需要它把模型名翻成表名与列名 —— '
+      + '省略它的症状是这条过滤条件静默不生效。',
+    )
+  }
+  /**
+   * 子查询内层的 `deps`：**同一个**占位符风格与方言，只有列名解析换了个表。
+   *
+   * 不能直接把关联表的 `columnOf` 塞给 `renderTableFilters()` —— 那会用一个新的
+   * 槽位分配器（从 `$1` 起），与主线语句的计数撞车（见 `renderTableFilters()`）。
+   * 所以这里手动渲染内层条件，只借 `renderOne()` 的分支逻辑。
+   */
+  const inner: TableFilterDeps = {
+    columnOf: table.columnOf,
+    placeholder: () => deps.placeholder(),
+    dialect: () => deps.dialect(),
+  }
+  // 关联表一侧与主线行之间的连接条件：`别名.目标列 = 主表.本列`。
+  const join = `${RELATED_ALIAS}.${table.columnOf(relation.targetProperty)}`
+    + ` = ${deps.columnOf(filter.property)}`
+  const extra = relation.conditions.map((condition) => renderOne(condition, inner, slot))
+  const where = [join, ...extra].join(' and ')
+  return `exists (select 1 from ${table.table} ${RELATED_ALIAS} where ${where})`
+}
+
+/**
+ * 子查询里关联表的别名。
+ *
+ * 固定成一个短名而不是「按层递增」：本包目前只有一层关联（嵌套路径最多两段），
+ * 一层以上还没有实测判据，写死比猜一个递归编号更安全 —— 真要两层时这一位会
+ * 变成一个显式参数，而不是「看起来支持了其实撞名」。
+ */
+const RELATED_ALIAS = 'zr'
 
 /** `cast(col as text)` 恒加，理由与 `contains` 那一支逐字相同（见那里）。 */
 function castOf(deps: TableFilterDeps, property: string): string {

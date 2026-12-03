@@ -935,11 +935,15 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // `system_users` 的 `password` 在**关联对象里是有**的（JVM 没做脱敏，照抄）。
     expect(processor.password).toBe('pwd')
     expect(row.processorId).toBe(ASSOC.user)
-    // `fault-alarm` 的 device 多两个键，但它们只在这一趟真查到分类边时才出 ——
-    // 本夹具没建映射行，所以两位都缺席（`fillDeviceCategories` 在
-    // `mappings.length === 0` 时整个不落键）。
-    expect(Object.keys(device)).not.toContain('categories')
-    expect(Object.keys(device)).not.toContain('categoryIds')
+    // `fault-alarm` 的 device 多两个键，两个**恒在**：本夹具没建分类映射行，
+    // 于是一位是空数组（不是缺席）。
+    //
+    // 这一格曾经钉错了方向：旧断言写「没建映射 ⇒ 两位都缺席」，而真库实测
+    // （48099，178 行 `/page` + 逐条 `/get`）带 `device` 的行**没有一行**缺这两个键 ——
+    // 没有分类的设备回的是 `"categories": [], "categoryIds": []`。缺键的症状是
+    // 「设备恰好没有分类的那几行，`device` 里少两个键」。
+    expect(device.categories).toEqual([])
+    expect(device.categoryIds).toEqual([])
   })
 
   test('`processor` 是**整份**用户 DTO（23 键），不是「用得上那几个」', async () => {
@@ -1148,9 +1152,17 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     expect([...ids].sort()).toEqual([ASSOC.recipient])
 
     const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmOtherTenant, 2002), 'iotFaultAlarm(other tenant)')
-    // 关联目标在别的租户：对象不产出，但 `deviceId`（有列的 id 视图）仍然是它。
+    // 关联目标在别的租户：对象**与它的 id 视图一起**变成 `null`。
+    //
+    // 这一格是 2026-12-03 被真库对拍推翻的（48099，同库 `wt_imp_jvm`，三条独立证据）：
+    // `5550000000000000216`（设备租户 3000）/ `5550000000000000212`（设备 `deleted=1`）/
+    // `2126829607911641088`（设备行不存在）的 `deviceId` 在 JVM 上**都是 `null`**。
+    // 上一版断言的是 `deviceId` 保留外键原值 —— 那是 TS 自己的形状，不是 JVM 的。
+    //
+    // 为什么必须对齐：`deviceId` 存在而 `device` 缺席时，前端按
+    // `deviceId ? 查详情 : 跳过` 分支，会对一条**已经看不见的设备**发请求。
     expect('device' in alarm).toBe(false)
-    expect(alarm.deviceId).toBe(ASSOC.deviceOtherTenant)
+    expect(alarm.deviceId).toBeNull()
   })
 
   test('`deleted=1` 的关联行**不**被投影（此前是整条过滤静默失效）', async () => {
@@ -1172,10 +1184,11 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     expect(ids).not.toContain(ASSOC.recipientDeleted)
 
     const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmDeletedDevice, 2002), 'iotFaultAlarm(deleted device)')
-    // 对象不产出；但有列的 id 视图（`deviceId`，`bigint` 列）**照常**给出外键原值 ——
-    // 与 JVM 在「关联目标被逻辑删除」时的形状一致（Key 在、对象不在，见下一条 describe）。
+    // 对象不产出，且有列的 id 视图（`deviceId`）也压成 `null` ——
+    // JVM 的 `@IdView` 与对象是同一次 fetch 的产物，关联不可见时两者一起为 `null`
+    // （真库实测见上一条用例的注释）。
     expect('device' in alarm).toBe(false)
-    expect(alarm.deviceId).toBe(ASSOC.deviceDeleted)
+    expect(alarm.deviceId).toBeNull()
 
     const command = rowOrFail(
       await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLogDeletedThingModel, 2002),

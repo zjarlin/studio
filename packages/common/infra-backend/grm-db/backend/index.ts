@@ -111,7 +111,7 @@ export type { SelectCriteria, SelectDeps, SelectOptions, SelectOrder, SelectPort
 export { createPagePort } from './page.ts'
 export type { PageDeps, PageOrder, PagePort, PageQuery, PageResult } from './page.ts'
 export { renderTableFilters, escapeLikeValue } from './table-filter.ts'
-export type { RenderedWhere, TableFilter, TableFilterDeps } from './table-filter.ts'
+export type { RelatedRelation, RenderedWhere, TableFilter, TableFilterDeps } from './table-filter.ts'
 export { projectionOfDescriptor, doubleQuoted } from './projection.ts'
 export { databaseNowOf } from './clock.ts'
 export type {

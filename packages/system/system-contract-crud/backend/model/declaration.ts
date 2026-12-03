@@ -34,6 +34,7 @@
 
 import type { DescriptorColumn, ModelDescriptor } from '@zjarlin/grm-db/backend'
 import type { TableColumn } from '../service/contract-schema.ts'
+import { legacyDateText } from '@zjarlin/system-api/backend'
 import { columnNameOf } from './contract-spec.ts'
 
 /** 一列的声明：`bigint` / `varchar` / `integer` / `boolean` / `double precision`。 */
@@ -492,16 +493,21 @@ function dateTimeOf(value: unknown): string | undefined {
 }
 
 /** `date` 列 → `yyyy-MM-dd`（不换算儒略历：关联对象里没有历史日期）。 */
+/**
+ * `date` 列 → `yyyy-MM-dd`，**复用 `system-api` 的混合历换算**。
+ *
+ * 自己写一遍 `getFullYear()/getMonth()/getDate()` 会让 `processor.entryDate`
+ * 在 1582-10-15 之前与 JVM 差 4~10 天（真库实测：`1148-08-18` 在 JVM 上回
+ * `1148-08-25`）。根因在 JDBC 层（`LocalDate` 只有公历、而 PostgreSQL 的 `date`
+ * 在 1582 之前用儒略历解释），复刻方式与逐格证据都在
+ * `system-api/backend/legacy-rows.ts` 的 `legacyDateText()` 上。
+ *
+ * 这一位**不该**是本包的第二份实现 —— 读取 `date` 列的判据只有一份。
+ */
 function dateOf(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return undefined
-    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
-    return `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-  }
-  const raw = String(value).trim()
-  if (raw.length === 0) return undefined
-  return raw.slice(0, 10)
+  if (typeof value === 'string' && value.trim().length === 0) return undefined
+  return legacyDateText(value)
 }
 
 /**

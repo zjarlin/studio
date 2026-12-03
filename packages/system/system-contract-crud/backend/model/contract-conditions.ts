@@ -36,6 +36,7 @@ import {
   type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec, QueryField } from './contract-spec.ts'
+import { ASSOCIATION_MODELS, ASSOCIATION_SCOPE } from './declaration.ts'
 
 /** `page` / 六别名 / 导出共用的条件输入形状（`?k=v` 展开）。 */
 export type Conditions = Readonly<Record<string, readonly string[]>>
@@ -57,16 +58,34 @@ export function conditionsOf(query: URLSearchParams): Conditions {
  * 顺序**就是契约里的声明序**：两个参数都非法时先报靠前的那个（实测
  * `?sort=abc&status=abc` 与反过来都报 `sort`，因为契约里 `sort` 在前）。
  *
- * 嵌套路径（`/iot/fault-alarm` 的 `device.name` / `device.deviceKey`）**跳过**：
- * 它们走关联表，需要一个 `exists (select …)` 子查询，而 `TableFilter` 没有那种形状。
- * 跳过之后 `?deviceName=x` 只在 JVM 上过滤、在 TS 上不过滤 —— 这是**已知偏离**，
- * 记在 `migration-ledger.md`（而不是静默按属性名拼一个不存在的列，那会 500）。
+ * ## 嵌套路径（`device.name` / `device.deviceKey`）走 `related`
+ *
+ * 它们不是本表的列，所以拼不出等值条件。JVM 上这两个参数**真的会过滤**
+ * （48099 实测：`?deviceName=%25` 回 19 行、`?deviceCode=%25` 回 10 行，
+ * 与「关联可见行数」逐个相等），语义是
+ * `exists (select 1 … from iot_device where id = 本行.device_id and <该表可见性> and <条件>)`。
+ *
+ * 所以它们翻成 `TableFilter.related`：「关联目标模型 + 该表的可见性条件 + 目标列」。
+ * 表名与列名由 `grm-db` 按描述符解析（本文件不碰方言）。
+ *
+ * **关联侧的可见性与主表同源**（`ASSOCIATION_SCOPE`，逐表声明）：只加用户给的那一条
+ * 会让 `?deviceName=` 变成跨租户探测（拿别的租户的设备名当过滤条件）；
+ * 实测这一条必须加上 —— 去掉 `d.tenant_id = 2002` 后 `?deviceName=%25` 从 19 行变 24 行。
  */
-export function filtersOf(spec: ContractCrudSpec, conditions: Conditions): readonly TableFilter[] {
+export function filtersOf(
+  spec: ContractCrudSpec,
+  conditions: Conditions,
+  tenantId: number | null,
+): readonly TableFilter[] {
   const simple: QueryFilterSpec[] = []
   const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
+  const nestedFilters: TableFilter[] = []
   for (const field of spec.queryFields) {
-    if (field.propertyName.includes('.')) continue
+    if (field.propertyName.includes('.')) {
+      const nested = nestedFilterOf(spec, field, conditions, tenantId)
+      if (nested !== undefined) nestedFilters.push(nested)
+      continue
+    }
     const target = desiredPropertyOf(spec, field.propertyName)
     if (target === null) continue
     if (field.operator === 'BETWEEN' || field.operator === 'TIME_RANGE') {
@@ -81,7 +100,16 @@ export function filtersOf(spec: ContractCrudSpec, conditions: Conditions): reado
       errorName: field.parameterName,
     })
   }
-  const filters: TableFilter[] = [...tableFiltersOf(parameterFilters(conditions, simple))]
+  // 嵌套路径的条件**排在前面**：契约里 `device.*` 两条声明在最末，但 JVM 的
+  // `where(...)` 链是按「先简单后嵌套」拼的 —— 顺序不影响结果，只影响 SQL 可读性
+  // 与「同一份期望 SQL 能不能逐字对照」，所以照 JVM 那个次序。
+  //
+  // `like` 这一支要**换形状**（`contains` → `containsRaw`），理由见
+  // {@link unescapedLike}。
+  const filters: TableFilter[] = [
+    ...nestedFilters,
+    ...tableFiltersOf(parameterFilters(conditions, simple)).map(unescapedLike),
+  ]
   for (const range of ranges) {
     const property = desiredPropertyOf(spec, range.field.propertyName)
     if (property === null) continue
@@ -204,6 +232,144 @@ function kindOf(field: QueryField): QueryFilterSpec['kind'] {
  */
 function desiredPropertyOf(spec: ContractCrudSpec, propertyName: string): string | null {
   return spec.columnTypes.has(propertyName) ? propertyName : null
+}
+
+/**
+ * 嵌套 `queryFields`（`device.name`）→ 一条 `related` 条件。
+ *
+ * 三件事都在这里定：
+ *
+ * | 问题 | 答法 |
+ * | --- | --- |
+ * | `device` 去查哪张表 | 契约 `deviceId.referenceTargetModelCode = 'iotDevice'` → `ASSOCIATION_MODELS` |
+ * | 本表拿哪一列去关联 | 挂 `referencePropertyName = 'device'` 的那个属性（`deviceId`） |
+ * | 关联表自己要不要可见性 | `ASSOCIATION_SCOPE`，与读侧投影同一份 |
+ *
+ * ## 为什么关联列名从 `deviceId` 上读，而不是把 `device` 拼成 `device_id`
+ *
+ * 「`device` → `iotDevice`」按名字猜在这 17 个模型里恰好都对，但
+ * `processor` → `systemUser`、`connectionBindingId` → 无目标这两条猜不出来
+ * （`contract-spec.ts` 的 `referenceTarget` 注释记着同一条）。所以走契约的
+ * 那两位显式字段，与本包读侧投影用的是**同一份**来源。
+ *
+ * ## 关联表不在这 11 张视图里的情形：显式跳过
+ *
+ * `ASSOCIATION_MODELS` 只有读侧真会投影的那 11 张。别的关联目标（例如某个模型
+ * 指向 `iotProduct`）没有登记描述符，`grm-db` 到渲染期才会报「没有对应的描述符」——
+ * 那是一条 500，而不是「这个参数不支持」。所以这里先查一次表，
+ * 查不到就**不生成条件**（等同「这一位不过滤」），并保持与 JVM 对齐的判据：
+ * 目前只有 `iotFaultAlarm` 有嵌套 `queryFields`，它的目标 `iotDevice` 在表里。
+ */
+function nestedFilterOf(
+  spec: ContractCrudSpec,
+  field: QueryField,
+  conditions: Conditions,
+  tenantId: number | null,
+): TableFilter | undefined {
+  const [relationProperty, relatedProperty] = field.propertyName.split('.', 2)
+  if (relationProperty === undefined || relatedProperty === undefined) return undefined
+  // 关联目标与承载外键的属性都从契约读（理由见本函数的文档注释）。
+  const targetModelName = spec.referenceTargets.get(relationProperty)
+  if (targetModelName === undefined) return undefined
+  const relationModel = ASSOCIATION_MODELS[targetModelName as keyof typeof ASSOCIATION_MODELS]
+  if (relationModel === undefined) return undefined
+  const foreignKey = foreignKeyOf(spec, relationProperty)
+  if (foreignKey === null) return undefined
+
+  /**
+   * 参数强转**复用主表那一支**：把同一个 `QueryFilterSpec` 交给
+   * `parameterFilters()`，只是 `property` 换成关联表的属性名。
+   *
+   * 这样 `?deviceName=` 与 `?name=` 在「空串跳过」「`%` 不转义」「类型错报什么文案」
+   * 上逐字同源 —— 自己写一遍 `text()` 分支的话，两条通道的判据就会各走各的，
+   * 而症状是「同一个参数名在两个端点上给出不同行数」，没有报错。
+   */
+  const narrowed = parameterFilters(conditions, [{
+    parameter: field.parameterName,
+    property: relatedProperty,
+    kind: kindOf(field),
+    errorName: field.parameterName,
+  }])
+  if (narrowed.length === 0) return undefined
+  const raw = narrowed[0]
+  if (raw === undefined) return undefined
+  /**
+   * `LIKE` 这一支要换掉 `contains` 的形状。
+   *
+   * `parameterFilters()` 对 `kind: 'like'` 交的是 `contains`（**转义** `%` / `_`），
+   * 那是给旧协议手写模块准备的（用户输入里的 `%` 是字面量）。而契约驱动的
+   * `queryFields` 实测**不转义**：JVM `?deviceName=%25` 回 19 行
+   * （= 关联可见且 `name is not null` 的行数），`?deviceName=_ev` 回 8 行
+   * （`_` 当单字符通配）。同一族的主表条件（`filtersOf` 的简单支）也走
+   * `contains`，但那一支的错误已经存在且是**另一件事**（记在台账里）——
+   * 这里只把新写的嵌套这一支按实测口径做对，不顺手改主表那一支。
+   */
+  const condition: TableFilter | undefined = raw.kind === 'contains'
+    ? { kind: 'containsRaw', property: raw.property, value: `%${String(raw.value)}%` }
+    : tableFiltersOf([raw])[0]
+  if (condition === undefined) return undefined
+
+  const scope = ASSOCIATION_SCOPE[relationModel]
+  const scoped: TableFilter[] = []
+  // 关联侧的可见性与读侧投影**同一份**口径（`ASSOCIATION_SCOPE`，逐表声明）。
+  // 缺这一层时 `?deviceName=` 会拿别的租户 / 已删设备的名称当过滤条件。
+  if (scope !== undefined && scope.deleted !== null) {
+    scoped.push({ kind: 'notEquals', property: scope.deleted, value: 1 })
+  }
+  if (scope !== undefined && scope.tenant !== null && tenantId !== null) {
+    scoped.push({ kind: 'equals', property: scope.tenant, value: String(tenantId) })
+  }
+  return {
+    kind: 'related',
+    property: foreignKey,
+    relation: { model: relationModel, conditions: [condition, ...scoped], targetProperty: 'id' },
+  }
+}
+
+/**
+ * 把 `parameterFilters()` 交的 `contains` 换成 `containsRaw`。
+ *
+ * ## 为什么要换：契约驱动 CRUD 的 `?param=` **不转义通配符**
+ *
+ * `contains`（`table-filter.ts`）会把用户输入里的 `%` / `_` 转义成字面量，
+ * 那是给**旧协议手写模块**准备的判据（`?name=%` 在岗部门那些模块上确实是字面量）。
+ * 而契约驱动的 18 个模型在 JVM 上**不转义** —— 逐条实测（48099，同库）：
+ *
+ * | 请求 | JVM | `contains`（转义）会给出 |
+ * | --- | --- | --- |
+ * | `/iot/protocol?name=%` | **30**（= `name is not null` 的行数） | 0 |
+ * | `/iot/protocol?name=_` | **30** | 0 |
+ * | `/iot/fault-alarm?ruleName=%` | **5**（= `rule_name is not null` 的行数） | 0 |
+ * | `/iot/fault-alarm?alarmContent=%` | **121** | 0 |
+ *
+ * 也就是说「筛选没生效」这件事在旧形状下不是变成「不过滤」，而是变成
+ * 「恒 0 行」—— 用户看到空列表，没有任何报错。
+ *
+ * ## 为什么在这里换、不去改 `parameterFilters()`
+ *
+ * 那个函数由**十二个手写模块**共用，它们的实测判据是「字面量」。改它会一口气
+ * 改掉十二个模块的语义，而判据完全不同源。所以只在本包的调用点换形状。
+ */
+function unescapedLike(filter: TableFilter): TableFilter {
+  if (filter.kind !== 'contains') return filter
+  return { kind: 'containsRaw', property: filter.property, value: `%${filter.value}%` }
+}
+
+/**
+ * 契约里「指向 `relationProperty` 这个对象」的外键属性名（`device` → `deviceId`）。
+ *
+ * 判据是 `referencePropertyName === relationProperty && 有列`：`device` 自己两位都是
+ * `null`，指向它的是 `deviceId`（`referenceTargetModelCode: 'iotDevice'` +
+ * `referencePropertyName: 'device'`）。没有列的（例如 `categories`）跳过 ——
+ * 复合主键关联表上的过滤是另一件事，还没有实测判据。
+ */
+function foreignKeyOf(spec: ContractCrudSpec, relationProperty: string): string | null {
+  for (const property of spec.properties) {
+    if (property.referenceProperty !== relationProperty) continue
+    if (!spec.columnTypes.has(property.name)) continue
+    return property.name
+  }
+  return null
 }
 
 /**

@@ -1,6 +1,6 @@
 import { placeholderOf, type DbDialect, type DbStrategy, type PlaceholderStyle } from './contract.ts'
 import { projectionOfDescriptor, requireDescriptor } from './projection.ts'
-import { renderTableFilters, type TableFilter } from './table-filter.ts'
+import { renderTableFilters, type RelatedTable, type TableFilter } from './table-filter.ts'
 
 /**
  * 按**描述符**分页读的端口（计数 + 投影 + 条件 + 排序 + 限量 / 偏移）。
@@ -105,8 +105,9 @@ export interface PagePort<Row> {
  */
 export function createPagePort<Row>(deps: PageDeps, modelName: string): PagePort<Row> {
   const descriptor = requireDescriptor(modelName)
-  const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
-  const table = quote(descriptor.tableName)
+  const quoteOf = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
+  /** 本表表名（已加引号）。与 `relationOf()` 里的同一份引号策略。 */
+  const table = quoteOf(descriptor.tableName)
 
   const columnOf = (property: string): string => {
     const column = descriptor.columns[property]
@@ -116,17 +117,46 @@ export function createPagePort<Row>(deps: PageDeps, modelName: string): PagePort
         + '属性名写的是模型属性（驼峰），不是列名 —— 拼错的症状是 SQL 里出现不存在的列。',
       )
     }
-    return quote(column.name)
+    return quoteOf(column.name)
+  }
+
+  /**
+   * 关联表模型名 → 表名 + 列名解析器（`related` 条件用）。
+   *
+   * 表名走与本表**同一份** `strategy().keywordStrategy.quoteIdentifier`：
+   * 两处各引一次会把「哪些词要加引号」变成两份判定表，而实测过那种分叉
+   * （见 `contract.ts` 的 `strategy` 注释）。
+   *
+   * 关联表也**可以是本表自己**（自关联）。这里不特判 —— 描述符按名字查，
+   * 同名时 `requireDescriptor()` 回的仍是同一份，于是子查询与本表用同一个表名，
+   * 别名（`zr`）把它们分开。
+   */
+  const relationOf = (modelName: string): RelatedTable => {
+    const related = requireDescriptor(modelName)
+    return {
+      table: quoteOf(related.tableName),
+      columnOf(property: string): string {
+        const column = related.columns[property]
+        if (column === undefined) {
+          throw new Error(
+            `grm-db: 关联模型 ${modelName} 没有属性 "${property}"，无法构造关联条件。`
+            + '属性名写的是模型属性（驼峰），不是列名。',
+          )
+        }
+        return quoteOf(column.name)
+      },
+    }
   }
 
   return {
     async page(query) {
       assertPageQuery(modelName, query)
-      const projection = projectionOfDescriptor(descriptor, query.properties, quote)
+      const projection = projectionOfDescriptor(descriptor, query.properties, quoteOf)
       const where = renderTableFilters(query.filters ?? [], {
         columnOf,
         placeholder: () => deps.placeholder(),
         dialect: () => deps.dialect(),
+        relationOf,
       })
       const clause = where === undefined ? '' : ` where ${where.sql}`
       const params = where?.params ?? []
@@ -138,7 +168,7 @@ export function createPagePort<Row>(deps: PageDeps, modelName: string): PagePort
        * **文本**，`99` 会排在 `105` 前面。
        *
        * 给表加限定之后 `"revision"` 只可能解析成列，别名不参与。
-       * 表名用 `quote()` 的输出（与 `from` 子里那一份逐字相同，否则限定名会对不上）。
+       * 表名用 `quoteOf()` 的输出（与 `from` 子里那一份逐字相同，否则限定名会对不上）。
        */
       const orders = (query.orders ?? []).map(
         (order) => `${table}.${columnOf(order.property)} ${order.direction === 'desc' ? 'desc' : 'asc'}`,

@@ -153,37 +153,18 @@ describe('告警生命周期三态流转', () => {
 })
 
 describe('告警记录分页', () => {
-  test('列表行透出 alarm_status 供「告警状态」列展示', async () => {
-    const calls: Call[] = []
-    const db = {
-      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        calls.push({ sql, params })
-        if (sql.includes('SELECT COUNT(*) AS n')) return { rows: [{ n: 1 }], rowCount: 1 }
-        if (sql.includes('JOIN base_node_relation')) return { rows: [], rowCount: 0 }
-        return {
-          rows: [{
-            id: ALARM_ID,
-            device_id: null,
-            processor_id: null,
-            rule_name: 'temp_high',
-            alarm_level: '3',
-            alarm_status: 'ACKNOWLEDGED',
-            alarm_content: '1号泵温度过高',
-            alarm_time: new Date('2026-12-02T05:00:00.000Z'),
-            process_status: 'PENDING',
-            process_description: null,
-            process_time: null,
-          }],
-          rowCount: 1,
-        }
-      },
-    }
-    const store = new AlarmRepository(db as never)
-    const page = await store.page({ pageNo: 1, pageSize: 10 })
-    expect(page.list).toHaveLength(1)
-    expect(page.list[0]?.alarmStatus).toBe('ACKNOWLEDGED')
-    const listQuery = calls.find((call) => call.sql.includes('ORDER BY a.alarm_time'))!
-    expect(listQuery.sql).toContain('a.alarm_status')
+  /**
+   * `/iot/fault-alarm/page` **不再**是本包的手写实现（2026-12-03 交回
+   * `system-contract-crud` 的契约内核），所以这里不再有「手写 SQL 里有没有
+   * `a.alarm_status`」这条断言 —— 那个字段由契约 `MODEL:iotFaultAlarm` 的
+   * `properties` 决定，投影清单在 `contract-rows.ts` 的 `IOT_FAULT_ALARM` 里。
+   *
+   * 交回的理由是手写版三处与 JVM 不符（`pageSize` 上限 100、`deleted = 0`、
+   * 无租户条件），逐条实测记在 `alarm-controller.ts` 的文件头。
+   * 契约侧的分页与投影判据由 `system-contract-crud/tests` 覆盖；
+   * 本条用例保留在这里是为了让「本包不管分页」这件事有一个显式的落点。
+   */
+  test('分页已交回契约内核，本包不再持有该实现', () => {
+    expect(typeof (AlarmRepository.prototype as unknown as Record<string, unknown>).page).toBe('undefined')
   })
 })
