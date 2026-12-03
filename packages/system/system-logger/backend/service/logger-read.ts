@@ -365,7 +365,17 @@ const API_ERROR_LOG_PROPERTIES: readonly string[] = [
   'processUserId',
 ]
 
-const SPECS: Readonly<Record<LoggerModelCode, LoggerSpec>> = {
+/**
+ * 四份元数据。
+ *
+ * **`export` 只为了用例能验证「声明被运行时消费了」**（`tests/logger-read.test.ts`
+ * 的「两份声明各管一半」一组）：那一组在同一个对象上临时改一条声明、断言行为随之
+ * 改变，然后在 `finally` 里改回去。用法例去改声明，是因为「改源码再跑」这种
+ * 反向验证**不能在 CI 里重跑**；而这条纪律（声明必须被消费）本身值得常驻看守。
+ *
+ * 业务代码仍只经由 {@link LoggerReadService} 使用它 —— 别处不要 import。
+ */
+export const SPECS: Readonly<Record<LoggerModelCode, LoggerSpec>> = {
   operateLog: {
     modelName: OPERATE_LOG_MODEL,
     contract: 'operateLog',
@@ -385,7 +395,11 @@ const SPECS: Readonly<Record<LoggerModelCode, LoggerSpec>> = {
     queryFields: LOGIN_LOG_QUERY_FIELDS,
     entitySpec: LOGIN_LOG_ENTITY_SPEC,
     requiredIds: [['userId', 'userId']],
-    inlineUsers: [],
+    // 契约 `fetchPaths` 里有 `user.nickname` / `user.realname` / `user.userType` /
+    // `user.username` / `userId` —— 和 api-access-log **同一份**。这里早先是空数组，
+    // 于是 `/system/login-log/{get,page,list-by-condition}` 的每一行都缺 `user`
+    // 整个对象（键都不出现），而 JVM 回 9 键的整行用户（含 `password`）。
+    inlineUsers: [['user', 'userId']],
   },
   apiAccessLog: {
     modelName: API_ACCESS_LOG_MODEL,
@@ -413,6 +427,50 @@ const SPECS: Readonly<Record<LoggerModelCode, LoggerSpec>> = {
       ['processUser', 'processUserId'],
     ],
   },
+}
+
+/**
+ * `requiredIds` 的 id 列名集合 —— 读侧每行都要问「这个 id 视图该不该归零」。
+ *
+ * **不另写一份清单**：每次**现算**，唯一真源是 {@link SPECS}。
+ * 不能写成模块级常量：那是一次快照，把声明与行为之间隔了一层（改了 `SPECS`
+ * 行为不变，症状与「声明根本没被读」一模一样 —— 两种失败不该长得一样）。
+ */
+function requiredIdsOf(model: LoggerModelCode): ReadonlySet<string> {
+  return new Set(SPECS[model].requiredIds.map(([, idProperty]) => idProperty))
+}
+
+/**
+ * `inlineUsers` 的外键列名集合（同样**现算**，理由见 {@link requiredIdsOf}）。
+ *
+ * 与 {@link REQUIRED_IDS} 是**两份独立的声明**，各自管一件事：
+ *
+ * | 声明 | 管什么 |
+ * | --- | --- |
+ * | `inlineUsers` | 这个关联要不要取行、要不要内联成对象 |
+ * | `requiredIds` | 取不到时 id 视图写 `null`（而不是整键消失 / 保留原值） |
+ *
+ * 早先 `viewsOf()` 把它们一起写死成 `row.userId`，于是两份声明谁改了都不生效。
+ */
+function inlineKeysOf(model: LoggerModelCode): ReadonlySet<string> {
+  return new Set(SPECS[model].inlineUsers.map(([, idProperty]) => idProperty))
+}
+
+/**
+ * 这一批行要取回哪些用户外键 —— 由 `inlineUsers` 决定，**不是**硬编码 `row.userId`。
+ *
+ * 返回值是去重后的外键值，交给 {@link LoggerReadService.userRowsOf} 一条 `oneOf` 取回。
+ * `inlineUsers: []` 时回空数组 ⇒ 不查用户表 ⇒ 视图里整键缺席。
+ */
+function inlineSourceIds(
+  model: LoggerModelCode,
+  rows: readonly Record<string, unknown>[],
+): readonly unknown[] {
+  const foreignKeys = SPECS[model].inlineUsers.map(([, idProperty]) => idProperty)
+  if (foreignKeys.length === 0) {
+    return []
+  }
+  return rows.flatMap((row) => foreignKeys.map((key) => row[key]))
 }
 
 /**
@@ -561,7 +619,20 @@ export class LoggerReadService {
     return this.db.queries<Record<string, unknown>>(spec.modelName, spec.properties)
   }
 
-  /** 行 → 协议形状。四个模型各一支，共用一次用户行查询。 */
+  /**
+   * 行 → 协议形状。
+   *
+   * 三件事全部**从 `SPECS` 推导**，不再按模型硬编码：
+   *
+   * 1. 要取哪些用户行 —— {@link inlineSourceIds}（`inlineUsers` 的外键列名）；
+   * 2. id 视图取不到时是 `null` 还是原值 —— {@link REQUIRED_IDS}（`requiredIds`）；
+   * 3. 视图函数本身只按各模型的**键序**手写（键序是协议的一部分，不适合表驱动）。
+   *
+   * 这条「声明必须被消费」是 2026-12-03 一个真缺陷的产物：那两个字段早先只是
+   * 注释的载体，`viewsOf()` 里按模型写死了 `row.userId` / `row.processUserId`。
+   * 于是把 `loginLog.inlineUsers` 改成 `[]` 时行为**一点没变** —— 一份看着像
+   * 判据、实际没被任何代码读的声明，比没有声明更危险：它让人以为反向验证过了。
+   */
   private async viewsOf<M extends LoggerModelCode>(
     model: M,
     rows: readonly Record<string, unknown>[],
@@ -569,21 +640,28 @@ export class LoggerReadService {
     if (rows.length === 0) {
       return []
     }
+    const required = requiredIdsOf(model)
+    const inlined = inlineKeysOf(model)
     switch (model) {
       case 'operateLog':
         return (rows as unknown as readonly OperateLogRow[]).map(operateLogViewOf)
-      case 'loginLog':
-        return (rows as unknown as readonly LoginLogRow[]).map(loginLogViewOf)
+      case 'loginLog': {
+        const users = await this.userRowsOf(inlineSourceIds(model, rows))
+        return (rows as unknown as readonly LoginLogRow[]).map(
+          (row) => loginLogViewOf(row, users, required, inlined),
+        )
+      }
       case 'apiAccessLog': {
-        const users = await this.userRowsOf(rows.map((row) => row.userId))
-        return (rows as unknown as readonly ApiAccessLogRow[]).map((row) => apiAccessLogViewOf(row, users))
+        const users = await this.userRowsOf(inlineSourceIds(model, rows))
+        return (rows as unknown as readonly ApiAccessLogRow[]).map(
+          (row) => apiAccessLogViewOf(row, users, required, inlined),
+        )
       }
       case 'apiErrorLog': {
-        const users = await this.userRowsOf([
-          ...rows.map((row) => row.userId),
-          ...rows.map((row) => row.processUserId),
-        ])
-        return (rows as unknown as readonly ApiErrorLogRow[]).map((row) => apiErrorLogViewOf(row, users))
+        const users = await this.userRowsOf(inlineSourceIds(model, rows))
+        return (rows as unknown as readonly ApiErrorLogRow[]).map(
+          (row) => apiErrorLogViewOf(row, users, required, inlined),
+        )
       }
     }
   }
@@ -772,8 +850,20 @@ export function operateLogViewOf(row: OperateLogRow): OperateLogView {
   }
 }
 
-/** 一行 `system_login_log` → 读视图。`userId` **恒在**（`fetchPaths` 点名）。 */
-export function loginLogViewOf(row: LoginLogRow): LoginLogView {
+/**
+ * 一行 `system_login_log` → 读视图。
+ *
+ * 两个与 `user` 相关的键**恒在**（`fetchPaths` 点了 `user.*` 与 `userId`）：
+ * `user` 取不到时**键缺席**，而 `userId` 取不到时**写 `null`**。
+ * 见 {@link associationIdViewOf} 为什么这两条是同一个判据。
+ */
+export function loginLogViewOf(
+  row: LoginLogRow,
+  users: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+  required: ReadonlySet<string> = requiredIdsOf('loginLog'),
+  inlined: ReadonlySet<string> = inlineKeysOf('loginLog'),
+): LoginLogView {
+  const user = associationIdViewOf(row.userId, users, required, inlined, 'userId')
   return {
     id: String(row.id),
     createTime: dateTimeText(row.createTime) ?? '',
@@ -787,7 +877,10 @@ export function loginLogViewOf(row: LoginLogRow): LoginLogView {
     ...optional('userAgent', optionalText(row.userAgent)),
     ...optional('userIp', optionalText(row.userIp)),
     ...optional('username', optionalText(row.username)),
-    userId: optionalText(row.userId) ?? null,
+    ...optional('user', user.view),
+    // 类型上 `userId` 是 `fetchPaths` 点名的恒在键，运行时由 `requiredIds` 决定 ——
+    // 两者只会在「契约改了、SPECS 没跟」时分叉，而那种状态**必须**能被探针看见。
+    ...associationIdFields('userId', user.id) as { userId: string | null },
   }
 }
 
@@ -795,7 +888,10 @@ export function loginLogViewOf(row: LoginLogRow): LoginLogView {
 export function apiAccessLogViewOf(
   row: ApiAccessLogRow,
   users: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+  required: ReadonlySet<string> = requiredIdsOf('apiAccessLog'),
+  inlined: ReadonlySet<string> = inlineKeysOf('apiAccessLog'),
 ): ApiAccessLogView {
+  const user = associationIdViewOf(row.userId, users, required, inlined, 'userId')
   return {
     id: String(row.id),
     createTime: dateTimeText(row.createTime) ?? '',
@@ -817,8 +913,8 @@ export function apiAccessLogViewOf(
     ...optional('traceId', optionalText(row.traceId)),
     ...optional('userAgent', optionalText(row.userAgent)),
     ...optional('userIp', optionalText(row.userIp)),
-    ...optional('user', inlineUserOf(row.userId, users)),
-    userId: optionalText(row.userId) ?? null,
+    ...optional('user', user.view),
+    ...associationIdFields('userId', user.id) as { userId: string | null },
   }
 }
 
@@ -826,7 +922,11 @@ export function apiAccessLogViewOf(
 export function apiErrorLogViewOf(
   row: ApiErrorLogRow,
   users: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+  required: ReadonlySet<string> = requiredIdsOf('apiErrorLog'),
+  inlined: ReadonlySet<string> = inlineKeysOf('apiErrorLog'),
 ): ApiErrorLogView {
+  const user = associationIdViewOf(row.userId, users, required, inlined, 'userId')
+  const processUser = associationIdViewOf(row.processUserId, users, required, inlined, 'processUserId')
   return {
     id: String(row.id),
     createTime: dateTimeText(row.createTime) ?? '',
@@ -850,22 +950,87 @@ export function apiErrorLogViewOf(
     ...optional('traceId', optionalText(row.traceId)),
     ...optional('userAgent', optionalText(row.userAgent)),
     ...optional('userIp', optionalText(row.userIp)),
-    ...optional('user', inlineUserOf(row.userId, users)),
-    ...optional('processUser', inlineUserOf(row.processUserId, users)),
-    userId: optionalText(row.userId) ?? null,
-    processUserId: optionalText(row.processUserId) ?? null,
+    ...optional('user', user.view),
+    ...optional('processUser', processUser.view),
+    ...associationIdFields('userId', user.id) as { userId: string | null },
+    ...associationIdFields('processUserId', processUser.id) as { processUserId: string | null },
   }
 }
 
-/** 外键 → 内联用户行；`null` 或查不到时返回 `undefined`（于是整键省略）。 */
-function inlineUserOf(
+/**
+ * 一个「关联 id 视图」键的写法：`undefined` ⇒ **整键不出现**，其余（含 `null`）照写。
+ *
+ * 键在不在是判据的一半：`operateLog`（`requiredIds: []`）在 `user_id` 为 `NULL` 时
+ * 响应里**没有** `userId` 键，而 `loginLog` 同时给出 `userId: null`。
+ */
+function associationIdFields<K extends string>(
+  key: K,
+  value: string | null | undefined,
+): { [P in K]?: string | null } {
+  return value === undefined ? {} : ({ [key]: value } as { [P in K]: string | null })
+}
+
+/**
+ * 外键 → **一对**值：内联对象（取不到时 `undefined`）与 id 视图（取不到时 `null`）。
+ *
+ * 为什么两件事必须由同一个函数给出：JVM 的 `@IdView` 与它的对象是**同一次 fetch**
+ * 的产物（Jimmer 的 `AssociationIdPropertyWriter`），所以「对象出不出」与
+ * 「`userId` 是原值还是 `null`」是**同一个判据**，不是两条规则。
+ *
+ * ## 实测真值表（`:48099` 与 `:48200` 都指 `wt_imp_jvm`）
+ *
+ * | 行 | `user` | `userId` |
+ * | --- | --- | --- |
+ * | 外键指向可见用户（同租户 / **跨租户**都算可见） | 9 键对象 | `"1"` |
+ * | 外键指向**不存在的行** | 缺席 | **`null`** |
+ * | 外键本身 `NULL` | 缺席 | `null` |
+ *
+ * 第二行是这条函数存在的唯一理由：早先 `userId` 直接交回库里的外键，于是
+ * 「指向已删除 / 从未存在过的用户」时前端拿到一个**悬空引用**（`userId: "999…997"`，
+ * 而对象取不到），它按 `userId ? 查详情 : 不查` 分支就会对一条看不见的用户发请求。
+ * `/system/login-log`、`/infra/api-access-log`、`/infra/api-error-log` 三个模型同病，
+ * 实测 252 的两份库里都能造出来。
+ *
+ * 第三行（外键 `NULL`）本来 `optionalText()` 也给 `null`，所以它不构成缺陷 ——
+ * 但两行一起写在这里，「`userId` 恒在」这句话才完整。
+ *
+ * 第四行是**对照组**（`operateLog`，`requiredIds: []`）：`user_id` 为 `NULL` 时
+ * **整键不出现**，为悬空值时**保留原值**。它挡住「把归零逻辑顺手加到所有外键上」。
+ *
+ * ## 为什么 `required` 与 `idProperty` 是参数而不是查表
+ *
+ * 这一层一共只有三个调用点，都在同一个文件里；传参让「这个外键属于哪个 id 列」
+ * 在调用点一眼可见，也让它**不可能**忘记传（缺一个 TS 就报错）。反过来写
+ * `REQUIRED_IDS[model]` 就需要调用点自己知道模型 —— 而这三个函数本来就只服务
+ * 一个模型。
+ */
+function associationIdViewOf(
   foreignKey: unknown,
   users: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
-): Readonly<Record<string, unknown>> | undefined {
+  /** `SPECS[model].requiredIds` 里的 id 列名集合 —— 不在里面的键**整键不出现**。 */
+  required: ReadonlySet<string>,
+  /** `SPECS[model].inlineUsers` 的外键列名集合 —— 不在里面的外键**不内联对象**。 */
+  inlined: ReadonlySet<string>,
+  /** 这个外键对应的 id 视图列名（`userId` / `processUserId`）。 */
+  idProperty: string,
+): { readonly view: Readonly<Record<string, unknown>> | undefined
+  readonly id: string | null | undefined } {
+  // 两份声明各管一半，谁也不替谁兜底：
+  //  - `inlined` 管「这个关联要不要 fetch」—— 没 fetch 时 `userId` 就只是**普通标量列**
+  //    （Jimmer 里那甚至不是 `@IdView`），于是原值照回、不归零；
+  //  - `required` 管「值为空时键的形态」—— 点了就写 `null`，没点就整键消失。
+  const requiredId = required.has(idProperty)
   if (foreignKey === null || foreignKey === undefined) {
-    return undefined
+    return { view: undefined, id: requiredId ? null : undefined }
   }
-  return users.get(String(foreignKey))
+  const key = String(foreignKey)
+  if (!inlined.has(idProperty)) {
+    // 没声明内联 ⇒ 这一列不在 `fetchPaths` 里 ⇒ 交回库里的原值（对照：operateLog）。
+    return { view: undefined, id: key }
+  }
+  const view = users.get(key)
+  // 内联了却取不到 = 关联不可见（行不存在 / 已删）⇒ id 视图归零。
+  return { view, id: view === undefined ? null : key }
 }
 
 /**

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
-import { LoggerReadService } from '../backend/service/logger-read.ts'
+import { LoggerReadService, SPECS as SPECS_FOR_TESTS } from '../backend/service/logger-read.ts'
 import {
   insertApiAccessLogs,
   insertApiErrorLogs,
@@ -261,6 +261,179 @@ describe('fetchPaths：user.* 内联', () => {
     await insertApiAccessLogs(db, [{ id: 1, applicationName: 'catalog-app', resultCode: 0 }])
     const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
     expect(row).not.toHaveProperty('user')
+  })
+})
+
+/**
+ * `/system/login-log` 的 `user` 内联 —— 契约 `fetchPaths` 里**有** `user.*`
+ * （与 `apiAccessLog` 逐字相同），而本包里那一格的 `inlineUsers` 早先是空数组。
+ *
+ * 症状是**整个对象**缺席（不只是字段少）：每一行的响应里没有 `user` 键，
+ * 而 JVM 回 9 键的整行用户。前端「登录日志」表格按 `user.nickname` 渲染，
+ * 于是那一列恒空，而 HTTP 200、`code == 0`。
+ */
+describe('login-log 的 user 内联与 id 视图', () => {
+  test('userId 有值时内联整行用户（含 password，照抄 JVM）', async () => {
+    const { db, read } = await harness()
+    await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
+    await insertLoginLogs(db, [
+      { id: 1, logType: 1, result: 0, username: 'admin', userId: 9 },
+    ])
+    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const user = row.user as Record<string, unknown> | undefined
+    expect(user).toBeDefined()
+    expect(user?.username).toBe('admin')
+    expect(user?.nickname).toBe('管理员')
+    // JVM 内联的是 Jimmer 实体而不是 `/system/user/get` 的投影 —— 它有 password。
+    expect(user).toHaveProperty('password')
+    // `userId` 与对象是**同一次 fetch** 的产物：对象在，id 就在（字符串）。
+    expect(row.userId).toBe('9')
+  })
+
+  test('userId 为 NULL → user 键缺席、userId 写 null（两条不同的默认）', async () => {
+    const { db, read } = await harness()
+    await insertLoginLogs(db, [{ id: 1, logType: 1, result: 0, username: 'admin' }])
+    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    expect(row).not.toHaveProperty('user')
+    expect(row).toHaveProperty('userId')
+    expect(row.userId).toBeNull()
+  })
+
+  test('外键**悬空**（指向不存在的用户）→ user 缺席、userId 归 null', async () => {
+    // 这是 `associationIdViewOf()` 存在的唯一理由。早先 `userId` 直接交回库里的
+    // 外键，于是前端拿到一个悬空引用（`userId: "999999999997"` 而对象取不到），
+    // 它按 `userId ? 查详情 : 不查` 分支就会对一条看不见的用户发请求。
+    const { db, read } = await harness()
+    await insertLoginLogs(db, [
+      { id: 1, logType: 1, result: 0, username: 'ghost', userId: 999_999_999_997 },
+    ])
+    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    expect(row).not.toHaveProperty('user')
+    expect(row.userId).toBeNull()
+  })
+
+  test('外键指向**别的租户**的用户 → 照样内联（JVM 对 user 不做租户过滤）', async () => {
+    // `ASSOCIATION_SCOPE.systemUser`（本仓 `system-contract-crud`）记的是同一条：
+    // `system_users` 是唯一「有 tenant_id 列、却在 JVM 上不按它过滤」的关联目标。
+    const { db, read } = await harness()
+    await insertUser(db, { id: 42, username: 'cross', nickname: '跨租户', tenantId: 3000 })
+    await insertLoginLogs(db, [
+      { id: 1, logType: 1, result: 0, username: 'cross', userId: 42, tenantId: 1 },
+    ])
+    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const user = row.user as Record<string, unknown> | undefined
+    expect(user).toBeDefined()
+    expect(user?.tenantId).toBe('3000')
+    expect(row.userId).toBe('42')
+  })
+
+  test('page 与 list-by-condition 也走同一条内联（不是只有 /get）', async () => {
+    const { db, read } = await harness()
+    await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
+    await insertLoginLogs(db, [
+      { id: 1, logType: 1, result: 0, username: 'admin', userId: 9 },
+      { id: 2, logType: 1, result: 0, username: 'ghost', userId: 999_999_999_997 },
+    ])
+    const page = asRecord((await read.findPage('loginLog', 1, 10, {}, 1)) ?? {})
+    const list = page.list as readonly Record<string, unknown>[]
+    const byId = new Map(list.map((row) => [String(row.id), row]))
+    expect(byId.get('1')?.user).toBeDefined()
+    expect(byId.get('1')?.userId).toBe('9')
+    expect(byId.get('2')).not.toHaveProperty('user')
+    expect(byId.get('2')?.userId).toBeNull()
+
+    const conditional = await read.findListByCondition('loginLog', {}, 1)
+    const conditionalById = new Map(conditional.map((row) => [String(row.id), asRecord(row)]))
+    expect(conditionalById.get('1')?.user).toBeDefined()
+    expect(conditionalById.get('2')?.userId).toBeNull()
+  })
+})
+
+describe('两份声明各管一半：装声明被运行时消费', () => {
+  test('`inlineUsers` 只经 SPECS 生效：把 loginLog 的声明清空，`user` 立刻整键消失', async () => {
+    // 这条用例守的是**声明被消费**，不是行为本身：
+    // 2026-12-03 之前的 `viewsOf()` 按模型写死了 `row.userId`，`SPECS.inlineUsers`
+    // 一个地方都没读 —— 改声明行为不变，于是「反向验证过」是假的。
+    // 这里直接把 SPECS 的那一条换成 `[]`（同一个对象，只在用例里改），
+    // 断言 `user` 键消失、`userId` 仍在（`requiredIds` 没动）。
+    const { db, read } = await harness()
+    await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
+    await insertLoginLogs(db, [{ id: 1, logType: 1, result: 0, username: 'admin', userId: 9 }])
+    const before = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    expect(before.user).toBeDefined()
+    expect(before.userId).toBe('9')
+
+    const mutated = SPECS_FOR_TESTS.loginLog
+    const original = mutated.inlineUsers
+    try {
+      ;(mutated as { inlineUsers: readonly (readonly [string, string])[] }).inlineUsers = []
+      const after = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+      expect(after).not.toHaveProperty('user')
+      expect(after.userId).toBe('9')
+    } finally {
+      ;(mutated as { inlineUsers: readonly (readonly [string, string])[] }).inlineUsers = original
+    }
+  })
+
+  test('`requiredIds` 只管「值为空时键的形态」：清空它，`userId: null` 变成整键消失', async () => {
+    // 两条声明的分工（实测真值表见 `associationIdViewOf()` 的注释）：
+    //   `inlineUsers` 管「这个关联要不要 fetch」→ 决定对象出不出、取不到时归不归零；
+    //   `requiredIds`  只管「值为空时写 null 还是整键消失」。
+    // 所以清空 `requiredIds` **不该**影响悬空外键（那仍归零），只影响 `NULL` 那一格。
+    const { db, read } = await harness()
+    await insertLoginLogs(db, [
+      { id: 1, logType: 1, result: 0, username: 'ghost', userId: 999_999_999_997 },
+      { id: 2, logType: 1, result: 0, username: 'nobody', userId: null },
+    ])
+    const beforeIdle = asRecord((await read.findOne('loginLog', '2', 1)) ?? {})
+    expect(beforeIdle).toHaveProperty('userId')
+    expect(beforeIdle.userId).toBeNull()
+
+    const mutated = SPECS_FOR_TESTS.loginLog
+    const original = mutated.requiredIds
+    try {
+      ;(mutated as { requiredIds: readonly (readonly [string, string])[] }).requiredIds = []
+      // `NULL` 那一格：从 `null` 变整键消失。
+      const nullCase = asRecord((await read.findOne('loginLog', '2', 1)) ?? {})
+      expect(nullCase).not.toHaveProperty('userId')
+      expect(nullCase).not.toHaveProperty('user')
+      // 悬空那一格**不变**：仍归零（归零是 `inlineUsers` 的判据，不是这一份的）。
+      const danglingCase = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+      expect(danglingCase).not.toHaveProperty('user')
+      expect(danglingCase).toHaveProperty('userId')
+      expect(danglingCase.userId).toBeNull()
+    } finally {
+      ;(mutated as { requiredIds: readonly (readonly [string, string])[] }).requiredIds = original
+    }
+  })
+})
+
+describe('api-access-log / api-error-log 的 id 视图也归零', () => {
+  test('api-access-log：外键悬空 → user 缺席、userId 归 null', async () => {
+    const { db, read } = await harness()
+    await insertApiAccessLogs(db, [
+      { id: 1, applicationName: 'catalog-app', resultCode: 0, userId: 999_999_999_997 },
+    ])
+    const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
+    expect(row).not.toHaveProperty('user')
+    expect(row.userId).toBeNull()
+  })
+
+  test('api-error-log：两个外键各自独立归零', async () => {
+    const { db, read } = await harness()
+    await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
+    await insertApiErrorLogs(db, [
+      {
+        id: 1, applicationName: 'catalog-app',
+        userId: 9, processUserId: 999_999_999_996,
+      },
+    ])
+    const row = asRecord((await read.findOne('apiErrorLog', '1', 1)) ?? {})
+    // 一个能取到、一个取不到 —— 两个 id 视图必须给出**两种**答案。
+    expect(row.user).toBeDefined()
+    expect(row.userId).toBe('9')
+    expect(row).not.toHaveProperty('processUser')
+    expect(row.processUserId).toBeNull()
   })
 })
 

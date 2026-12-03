@@ -452,6 +452,12 @@ export interface ApiErrorLogSeed {
   readonly processStatus?: number
   readonly tenantId?: number
   readonly deleted?: number
+  /**
+   * `fetchPaths` 里点了两道用户关联（`user.*` 与 `processUser.*`），是两个**独立**的
+   * 外键。这个字段早先缺失，于是种子里写了 `userId` 也被静默丢掉 —— 症状是
+   * 「想验的格根本没被种上」，而断言照样绿。
+   */
+  readonly userId?: number | null
   readonly processUserId?: number | null
   readonly createTime?: string
 }
@@ -495,7 +501,7 @@ export async function insertApiErrorLogs(
         null,
         null,
         null,
-        null,
+        row.userId ?? null,
         row.processUserId ?? null,
       ],
     )
