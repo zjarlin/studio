@@ -185,3 +185,25 @@ test('回放帧的 eventId 来自 outbox 自增 id，不是时间戳兜底', () 
   assert.equal(frame.eventId, '617')
   assert.match(frame.eventId, /^\d+$/)
 })
+
+test('通知策略定向帧可被解析，且 eventId 非数字（调用方必须跳过游标写入）', () => {
+  // channel=4 的帧沿用告警事件 type，才能复用同一个弹窗入口；靠 notifyDelivery
+  // 与全局广播区分。eventId 带 `:notify:<userId>`，不能作为 lastEventId 传给 outbox。
+  const frame = parseAlarmFrame(event('iot.fault-alarm.created', {
+    eventId: 'evt-9:notify:1',
+    level: 5,
+    channel: 4,
+    notifyDelivery: true,
+    alarmLevel: 5,
+    alarmContent: '模板渲染后的正文',
+    title: '告警通知'
+  }))
+  assert.equal(frame.kind, 'alarm')
+  assert.equal(frame.type, 'iot.fault-alarm.created')
+  assert.equal(frame.payload.notifyDelivery, true)
+  assert.equal(frame.payload.alarmContent, '模板渲染后的正文')
+  assert.equal(frame.eventId, 'evt-9:notify:1')
+  assert.doesNotMatch(frame.eventId, /^\d+$/)
+  // 普通告警帧不带这个标记：前端据此决定要不要推进游标。
+  assert.equal(parseAlarmFrame(event('iot.fault-alarm.created', { id: 11 })).payload.notifyDelivery, undefined)
+})

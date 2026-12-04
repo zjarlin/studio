@@ -173,6 +173,8 @@ export interface ResolveResult {
     channel: number
     recipient: string
     message: string
+    /** 渠道行的模板编码（可带 sms:/mail:/notify: 前缀）；宿主发送器据此取标题、账号与服务商模板编号。 */
+    templateCode?: string | null
     repeatIntervalSeconds?: number | null
   }>
   suppressed: boolean

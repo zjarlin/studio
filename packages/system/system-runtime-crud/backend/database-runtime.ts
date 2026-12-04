@@ -840,7 +840,25 @@ export class RuntimeCrud implements RuntimeCrudApi {
     for (const [key, raw] of filters) {
       appendFilter(resource, conditions, key, raw)
     }
-    const order = fieldOf(resource, query.orderBy ?? resource.id, '排序字段非法')
+    /**
+     * 默认排序来自资源定义的 `option.defaultSort`（{prop, order}），显式
+     * `orderBy` / `orderDirection` 查询参数始终优先。此前前端 Avue 只把这个键
+     * 透传成表头箭头，不动首屏数据（Element Plus 初始化默认排序不发 sort-change），
+     * 后端也就一直按主键升序 —— 记录类页面因此总是 oldest-first。
+     *
+     * `prop` 是列 prop（驼峰，如 createTime），不是物理列名；fieldOf() 按 prop 找。
+     */
+    const fallback = isJsonObject(resource.option.defaultSort)
+      ? resource.option.defaultSort
+      : undefined
+    const fallbackProp = typeof fallback?.prop === 'string' ? fallback.prop : undefined
+    const fallbackDirection = fallback?.order === 'desc' ? 'desc' : 'asc'
+    const explicitOrder = typeof query.orderBy === 'string' && query.orderBy.length > 0
+    const order = fieldOf(
+      resource,
+      explicitOrder ? query.orderBy : (fallbackProp ?? resource.id),
+      '排序字段非法',
+    )
     /**
      * 排序也不许落在不可读的列上：`?orderBy=password` 会把行按口令排出全序，
      * 配合翻页就能逐页读数（OUTER JOIN 到自己的表、再按位置取字符的老办法同样适用）。
@@ -849,7 +867,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
     if (!order.read) {
       throw platformError('validation', `${order.prop} 不可读，不能用作排序字段`)
     }
-    const direction = (query.orderDirection ?? 'asc').toLowerCase()
+    const direction = (query.orderDirection ?? (explicitOrder ? 'asc' : fallbackDirection)).toLowerCase()
     if (direction !== 'asc' && direction !== 'desc') {
       throw platformError('validation', '排序方向非法')
     }

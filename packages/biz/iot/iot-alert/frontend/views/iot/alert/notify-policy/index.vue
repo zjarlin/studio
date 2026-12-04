@@ -293,9 +293,11 @@ function templateOptionsFor(channel: NotifyPolicyChannel) {
   const prefix = TEMPLATE_PREFIX[channel.channel]
   if (!prefix) return []
   const options = (templateChoices.value[channel.channel] ?? [])
-    // alarm_notify 是站内信外壳模板（content={{content}}），由发送器最外层包装用，
-    // 不能选作渠道正文模板，否则正文会变成字面量 {{content}}。
-    .filter((item) => item.status === 1 && item.code !== 'alarm_notify')
+    // 只列启用模板。alarm_notify 虽然发送器也当外壳用，但 resolve 侧 render()
+    // 已把 {{content}} 替换成告警正文（见 notify-resolve-service.ts），选它不会
+    // 落字面量；它还是当前库里唯一启用的站内信模板，不能在这里排除，
+    // 否则站内信渠道的下拉永远为空。
+    .filter((item) => item.status === 1)
     .map((item) => ({
       value: `${prefix}:${item.code}`,
       label: `${item.name || item.code}（${item.code}）`
@@ -401,8 +403,8 @@ function onChannelChange(channel: NotifyPolicyChannel) {
 }
 
 function addChannel() {
-  // templateCode 留空时站内信直接用 ${alarmContent}（规则告警正文）；alarm_notify 只是外壳模板，
-  // 已从下拉里过滤，不能选作正文模板。
+  // templateCode 留空时站内信直接用 ${alarmContent}（规则告警正文）；
+  // 显式选 alarm_notify 效果相同：resolve 会把 {{content}} 渲染成同一份正文。
   form.value.channels.push({ level: 3, channel: 3, templateCode: null })
 }
 

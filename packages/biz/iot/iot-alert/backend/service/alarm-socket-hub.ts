@@ -35,6 +35,8 @@ type Socket = AlarmSocketConnection
 
 interface Connection {
   readonly tenantId: number | null
+  /** 登录用户编号：通知策略的 WebSocket 渠道按收件人定向推送时要按它筛选。 */
+  readonly userId: number | null
   subscribed: boolean
 }
 
@@ -63,20 +65,29 @@ export class AlarmSocketHub {
   constructor(private readonly verifier: AlarmTokenVerifier) {}
 
   /** upgrade 阶段校验 token；失败返回 false，宿主据此拒绝握手。 */
-  async authenticate(token: string | null): Promise<{ tenantId: number | null } | null> {
+  async authenticate(token: string | null): Promise<{ tenantId: number | null; userId: number | null } | null> {
     if (token === null || token === '') return null
     try {
       const claims = await this.verifier.verifyAccess(token)
-      return { tenantId: normalizeTenant(claims.principal.tenantId) }
+      return {
+        tenantId: normalizeTenant(claims.principal.tenantId),
+        // 旧实现只回 tenantId，把 userId 丢了 —— 广播能按租户隔离，却没有
+        // 「按收件人定向推」的依据（连接表里没存用户）。这里补回来。
+        userId: normalizeTenant(claims.principal.userId),
+      }
     } catch {
       return null
     }
   }
 
-  add(socket: Socket, tenantId: number | null): void {
+  add(socket: Socket, tenantId: number | null, userId: number | null = null): void {
     const subscribed = this.pendingSubscriptions.get(socket) === true
     this.pendingSubscriptions.delete(socket)
-    this.connections.set(socket, { tenantId: normalizeTenant(tenantId), subscribed })
+    this.connections.set(socket, {
+      tenantId: normalizeTenant(tenantId),
+      userId: normalizeTenant(userId),
+      subscribed,
+    })
     if (subscribed) {
       socket.send(this.frame({ type: `${ALARM_TOPIC}.subscribed`, payload: { subscribed: true } }))
     }
@@ -140,6 +151,29 @@ export class AlarmSocketHub {
       // 否则同租户也会被严格不等判成跨租户，弹窗静默丢失。
       if (eventTenant !== null && connection.tenantId !== null
         && connection.tenantId !== eventTenant) continue
+      if (socket.readyState !== 1) continue
+      socket.send(frame)
+      sent += 1
+    }
+    return sent
+  }
+
+  /**
+   * 按收件人用户编号定向推送（通知策略 channel=4 的落点）。
+   *
+   * 帧格式与 `broadcast()` 完全一样，只把筛选条件换成「用户编号相等」；
+   * 不要求已订阅，与 `replayTo()` 同口径 —— 刚连上还没来得及发订阅帧的
+   * 浏览器也应该收到策略投给它的通知。返回实际送达的连接数，0 表示
+   * 该用户当前不在线（调用方据此把回执标成 FAILED，而不是假 SENT）。
+   */
+  sendToUser(
+    userId: number,
+    event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
+  ): number {
+    const frame = this.frame(event)
+    let sent = 0
+    for (const [socket, connection] of this.connections) {
+      if (connection.userId !== userId) continue
       if (socket.readyState !== 1) continue
       socket.send(frame)
       sent += 1

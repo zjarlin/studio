@@ -94,7 +94,16 @@ export class NotifyResolveService {
         // 提示 INFO 告警上也会把站内信计划发出去。
         if (Number(channel.level) !== Number(event.level)) continue
         for (const member of members) {
-          const recipient = await this.resolveContact(member, channel.channel, event.tenantId ?? null)
+          // ROLE 成员必须展开成具体用户：旧实现把角色 id 当 memberId 传给
+          // resolveContact，于是 channel=1/2 去 `system_role` 查不存在的 mobile/email
+          // 直接 SQL 报错，channel=3/4 则把「角色 id」当成用户 id 写站内信。
+          // `contact_override` 是单一联系方式，展开没有意义，保持原样直投。
+          const targets = member.memberType === 'ROLE'
+            && (member.contactOverride === null || member.contactOverride === undefined || member.contactOverride === '')
+            ? await this.roleMembers(member.memberId)
+            : [member]
+          for (const target of targets) {
+          const recipient = await this.resolveContact(target, channel.channel, event.tenantId ?? null)
           if (recipient === null || recipient === '') continue
           const template = await this.templateContent(channel.templateCode, channel.channel)
           // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
@@ -117,8 +126,10 @@ export class NotifyResolveService {
             channel: channel.channel,
             recipient,
             message,
+            templateCode: channel.templateCode ?? null,
             repeatIntervalSeconds: policy.repeatIntervalSeconds ?? null,
           })
+          }
         }
       }
     }
@@ -161,6 +172,25 @@ export class NotifyResolveService {
   }
 
   /** JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。 */
+  /** ROLE 成员展开成 USER 成员；`system_user_role` 是芋道的角色-用户关联表。 */
+  private async roleMembers(roleId: string): Promise<NotifyGroupMember[]> {
+    const d = this.dialect
+    const b = d.bindings()
+    const { rows } = await this.db.query<Record<string, unknown>>(
+      d.sql(`SELECT ${d.idColumn('user_id', 'user_id')} FROM system_user_role `
+        + `WHERE ${d.idEquals('role_id', roleId, b)} ORDER BY user_id`),
+      b.bindings,
+    )
+    return rows.map((row) => ({
+      id: String(row.user_id),
+      groupId: '',
+      memberType: 'USER' as const,
+      memberId: String(row.user_id),
+      channel: null,
+      contactOverride: null,
+    }))
+  }
+
   private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
     if (member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== '') {
       return member.contactOverride
@@ -197,6 +227,10 @@ export class NotifyResolveService {
             : 'system_notify_template'
     } else if (channel === 1) {
       table = 'system_sms_template'
+    } else if (channel === 2) {
+      // 无前缀的邮件编码此前会落进默认的 system_notify_template，导致策略选了
+      // 邮件模板却渲染出站内信正文（或取不到模板回退到兜底文案）。
+      table = 'system_mail_template'
     }
     const b = d.bindings()
     const { rows } = await this.db.query<Record<string, unknown>>(

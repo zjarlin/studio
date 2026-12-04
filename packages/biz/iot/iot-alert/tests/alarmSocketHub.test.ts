@@ -16,7 +16,7 @@ import {
 import { ALARM_SUBSCRIBE_TYPE, ALARM_TOPIC } from '../backend/socket-protocol.ts'
 
 class FakeSocket implements AlarmSocketConnection {
-  readonly readyState = 1
+  readyState = 1
   readonly sent: string[] = []
   send(data: string): void { this.sent.push(data) }
   close(): void { /* 单测不模拟关闭态 */ }
@@ -42,7 +42,8 @@ describe('告警 WS：鉴权与连接管理', () => {
     expect(await hub.authenticate(null)).toBeNull()
     expect(await hub.authenticate('')).toBeNull()
     expect(await hub.authenticate('bad')).toBeNull()
-    expect(await hub.authenticate('valid')).toEqual({ tenantId: 7 })
+    // 通知策略 channel=4 要按收件人定向推，鉴权结果必须同时带回 userId。
+    expect(await hub.authenticate('valid')).toEqual({ tenantId: 7, userId: 1 })
   })
 
   test('add / remove 维护连接数，remove 幂等', () => {
@@ -105,6 +106,98 @@ describe('告警 WS：帧协议', () => {
     hub.handleMessage(socket, 'not-json')
     hub.handleMessage(socket, JSON.stringify({ type: 'other', content: '{}' }))
     expect(socket.sent).toHaveLength(0)
+  })
+})
+
+/**
+ * 通知策略 channel=4 的定向推送。与 `broadcast()` 的区别只有筛选条件：
+ * 这里按登录用户编号投递，不要求订阅（刚连上还没发订阅帧也该收到通知），
+ * 返回送达连接数，0 表示用户离线 —— 发送器据此标 FAILED 而不是假 SENT。
+ */
+describe('告警 WS：通知策略定向推送', () => {
+  const delivery = {
+    type: 'iot.fault-alarm.created',
+    payload: {
+      eventId: 'evt-9:notify:1',
+      level: 5,
+      channel: 4,
+      notifyDelivery: true,
+      alarmLevel: 5,
+      alarmContent: '模板渲染后的正文',
+      title: '告警通知',
+    },
+  }
+
+  test('只推给目标用户，不推给同租户的其他用户与匿名连接', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const mine = new FakeSocket()
+    const other = new FakeSocket()
+    const anonymous = new FakeSocket()
+    hub.add(mine, 7, 1)
+    hub.add(other, 7, 2)
+    hub.add(anonymous, 7) // 没带 userId 的旧调用点仍可编译，但不该收到定向帧
+
+    expect(hub.sendToUser(1, delivery)).toBe(1)
+    expect(mine.sent).toHaveLength(1)
+    expect(other.sent).toHaveLength(0)
+    expect(anonymous.sent).toHaveLength(0)
+  })
+
+  test('不要求已订阅；未订阅的目标连接也收到，且不影响广播订阅状态', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const socket = new FakeSocket()
+    hub.add(socket, 7, 1)
+    expect(hub.sendToUser(1, delivery)).toBe(1)
+    expect(socket.sent).toHaveLength(1)
+    // 定向推送不能把连接悄悄标成 subscribed，否则后续全局告警会多推一份。
+    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' }, tenantId: 7 })).toBe(0)
+    expect(socket.sent).toHaveLength(1)
+  })
+
+  test('已订阅的目标连接同样收到，且帧格式与前端 parseAlarmFrame 一致', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const socket = new FakeSocket()
+    hub.add(socket, 7, 1)
+    hub.handleMessage(socket, subscribeFrame(true))
+    expect(hub.sendToUser(1, delivery)).toBe(1)
+
+    const frames = parsed(socket)
+    const frame = frames.at(-1)!
+    expect(frame.type).toBe('app-event')
+    const event = JSON.parse(frame.content) as {
+      topic: string
+      type: string
+      payload: Record<string, unknown>
+    }
+    expect(event.topic).toBe(ALARM_TOPIC)
+    expect(event.type).toBe('iot.fault-alarm.created')
+    // 前端靠这个标记区分「策略定向投递」与「全局告警广播」，不推进重连游标。
+    expect(event.payload.notifyDelivery).toBe(true)
+    expect(event.payload.alarmContent).toBe('模板渲染后的正文')
+    expect(event.payload.title).toBe('告警通知')
+  })
+
+  test('用户离线 / 连接已关闭 / 被 remove 后返回 0，不产生任何帧', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const closed = new FakeSocket()
+    hub.add(closed, 7, 1)
+    closed.readyState = 3
+    const removed = new FakeSocket()
+    hub.add(removed, 7, 1)
+    hub.remove(removed)
+
+    expect(hub.sendToUser(1, delivery)).toBe(0)
+    expect(closed.sent).toHaveLength(0)
+    expect(hub.sendToUser(999, delivery)).toBe(0)
+    expect(removed.sent).toHaveLength(0)
+  })
+
+  test('userId 传字符串数字时仍能匹配（JWT 里可能是字符串）', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const socket = new FakeSocket()
+    hub.add(socket, 7, '1' as never)
+    expect(hub.sendToUser(1, delivery)).toBe(1)
+    expect(socket.sent).toHaveLength(1)
   })
 })
 

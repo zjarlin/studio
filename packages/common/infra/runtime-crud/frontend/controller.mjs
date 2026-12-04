@@ -12,6 +12,25 @@ export function cleanRow(value) {
 }
 
 /**
+ * 资源定义的 `option.defaultSort` 用后端口径 `{prop, order:'asc'|'desc'}`；
+ * Avue 透传给 Element Plus 的 `default-sort` 只认 `ascending` / `descending`。
+ *
+ * 不能原样透传：`orderBy()` 的判据是 `reverse === 'descending' ? -1 : 1`，
+ * `'desc'` 会落进 **1（升序）**，于是后端已按 createTime desc 排好的记录，
+ * 在浏览器里被客户端又翻回 oldest-first —— 肉眼看起来就是「迁移没生效」。
+ * 显式排序走 `sort-change`，不经过这里。
+ */
+export function avueDefaultSortOf(metadata) {
+  const raw = metadata?.option?.defaultSort
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  if (typeof raw.prop !== 'string' || raw.prop === '') return undefined
+  const order = raw.order === 'desc'
+    ? 'descending'
+    : raw.order === 'asc' ? 'ascending' : undefined
+  return order === undefined ? undefined : { prop: raw.prop, order }
+}
+
+/**
  * 元数据/页面给的过滤条件：只丢掉空值，**保留 `0` 与 `false`**。
  *
  * 与 `cleanSearch` 同一条判据（空串/null 不成条件），但独立成函数：过滤条件
@@ -81,6 +100,57 @@ function pageTotal(value) {
 }
 
 /**
+ * 登记成 `dynamic` 却没有配 `children.column` 的列，按 JSON 文本处理。
+ *
+ * Avue 的 dynamic 组件在弹窗挂载时执行 `initData()`，对 `modelValue` 的每个元素
+ * `Object.assign` 写 `$cellEdit` / `$index`。存量 JSON 列（邮件/短信模板的 `params`、
+ * 维保工单的 `itemChecklist` 等）是 JVM 时代的字符串数组，例如 `["code","name"]`；
+ * 字符串不能挂属性，于是打开编辑弹窗就抛 `Cannot create property '$cellEdit' on
+ * string 'code'`，Promise 没人接，弹窗卡在打开态。
+ *
+ * 这些列也都没有子列配置，dynamic 本身渲染不出可编辑的字段。统一退化成 JSON
+ * 文本框：列表装载时 stringify 成文本，提交时 parse 回数组/对象，后端 `type:'json'`
+ * 的写入口径不变（仍然 `JSON.stringify` 数组）。
+ */
+export function jsonTextColumns(metadata) {
+  const columns = metadata?.option?.column
+  if (!Array.isArray(columns)) return []
+  return columns
+    .filter((column) => column && typeof column === 'object'
+      && column.type === 'dynamic' && !column.children?.column)
+    .map((column) => column.prop)
+    .filter((prop) => typeof prop === 'string' && prop.length > 0)
+}
+
+export function rowsForEditing(rows, props) {
+  if (props.length === 0) return rows
+  return rows.map((row) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return row
+    let next = row
+    for (const prop of props) {
+      const value = row[prop]
+      if (value === null || value === undefined || typeof value === 'string') continue
+      if (next === row) next = { ...row }
+      next[prop] = JSON.stringify(value)
+    }
+    return next
+  })
+}
+
+export function valuesForSaving(row, props) {
+  for (const prop of props) {
+    const value = row[prop]
+    if (typeof value !== 'string' || value.trim() === '') continue
+    try {
+      row[prop] = JSON.parse(value)
+    } catch {
+      // 保留原文，后端 json 字段会给出「必须是合法 JSON」的校验错误。
+    }
+  }
+  return row
+}
+
+/**
  * 新增提交体：上下文（`option.base` + 左树范围）兜底，行里的值优先。
  *
  * 为什么需要兜底而不是简单 `{...context, ...row}`：Avue 是**整表单提交**，
@@ -136,7 +206,7 @@ export function createController(service, state, messages) {
         ...state.sort, pageNo: state.page.currentPage, pageSize: state.page.pageSize
       })
       if (resource !== resourceRevision || query !== queryRevision) { return }
-      state.rows = result.list
+      state.rows = rowsForEditing(result.list, jsonTextColumns(state.metadata))
       // 后端 `total` 是 Kotlin Long 序列化出的字符串，`state.page.total` 会经 avue-crud
       // 直接进 `ElPagination`；Element Plus 用 `typeof total !== 'number'` 判「没传」，
       // 收到字符串就静默吞掉整条分页栏。`Number()` 对 `undefined` 给 NaN，也要挡掉。
@@ -175,7 +245,7 @@ export function createController(service, state, messages) {
       // 而是这一页的上下文，新增时它必须落到库里（否则字典项变成没有归属的行）。
       // 行自己的值优先 —— 用户能改的字段以表单为准。更新不带这两份条件：
       // 过滤列在新行里不可改，带上反而会把「当前范围」写进别人那一行。
-      const cleanForm = cleanRow(row)
+      const cleanForm = valuesForSaving(cleanRow(row), jsonTextColumns(state.metadata))
       const data = action === 'create'
         ? createBody(state.base, state.scope, cleanForm)
         : cleanForm

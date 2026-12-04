@@ -104,7 +104,7 @@ import type {
     MetadataField,
     RuntimeSplitOption,
 } from '../shared/index.ts'
-import { createController, initialState, type Row } from './controller.mjs'
+import { avueDefaultSortOf, createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
@@ -195,11 +195,28 @@ const selectedSearchFields = computed<string[]>({
 })
 const option = computed(() => {
     const base = state.metadata?.option
+    // 后端口径的 `asc`/`desc` 不能直接给 Element Plus：它只认 `ascending`/`descending`，
+    // `desc` 会被当成升序，把后端排好的倒序在客户端翻回去（见 controller.mjs 注释）。
+    const defaultSort = avueDefaultSortOf(state.metadata ?? undefined)
+    // 没配子列的 dynamic 列在 Avue 里既渲染不出可编辑字段，又会把存量 JSON 数组的
+    // 字符串元素当对象写 `$cellEdit`，打开编辑弹窗即抛 TypeError（见 controller.mjs）。
+    // 这里只改展示形态；controller 负责装载时 stringify、提交时 parse，后端口径不变。
+    const rawColumns = base?.column
+    const columns = Array.isArray(rawColumns)
+        ? rawColumns.map((column) => {
+            const item = column as Record<string, unknown>
+            if (item?.type !== 'dynamic' || (item.children as Record<string, unknown> | undefined)?.column) return column
+            return { ...item, type: 'textarea', minRows: 3, span: item.span ?? 24 }
+        })
+        : undefined
     return {
         searchSpan: 6,
         searchMenuSpan: 6,
         searchMenuPosition: 'left',
         ...base,
+        // 必须放在 `...base` 之后：覆盖元数据里的后端口径原值。
+        ...(defaultSort === undefined ? {} : { defaultSort }),
+        ...(columns === undefined ? {} : { column: columns }),
         title: '',
         // 新增需要「归属」：有没有范围是**数据**（`state.scope`），不是「树上高亮了谁」。
         // 用后者会让「搜索视图里没高亮」顺手把新增也关掉，而右表其实还在某个类型下。
