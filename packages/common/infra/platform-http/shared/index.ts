@@ -378,6 +378,27 @@ export function jsonNumberValue(value: unknown): number | undefined {
 }
 
 /**
+ * 「保真数字」标记（{@link parseJsonPreservingNumbers} 的产物）→ **原文 token**。
+ *
+ * 与 {@link jsonNumberValue} 的分工：那个回答「这个值在数值上是什么」（判据用），
+ * 这个回答「这个值在原文里写的是什么」（转文本用）。两件事在 DTO 里是分开的：
+ * `Integer` / `Double` 字段要数值，`String` 字段拿到同一个数字 token 时 Jackson
+ * 给的是**token 原文**（`{"port": 2121000000000000009}` 读进 `port: String` 是
+ * `"2121000000000000009"`）。
+ *
+ * 只认**标记本身**（`JSON.rawJSON` 产物的原型是 `null`、只有一个 `rawJSON` 串），
+ * 不认普通对象 —— 一个真的存成 `{"rawJSON":"9"}` 的 jsonb 文档不能被当成标记，
+ * 否则读侧会把用户数据当成框架元信息。
+ */
+export function jsonTokenText(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  if (Object.getPrototypeOf(value) !== null) return undefined
+  if (!Object.prototype.hasOwnProperty.call(value, 'rawJSON')) return undefined
+  const raw = (value as { rawJSON?: unknown }).rawJSON
+  return typeof raw === 'string' ? raw : undefined
+}
+
+/**
  * **请求体**里的整数原文保真（旁表）：解析结果**形状不变**，原文记在旁边。
  *
  * ## 为什么请求侧需要它

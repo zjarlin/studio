@@ -75,7 +75,13 @@
  * 而不是校验器里的第 N 条规则。
  */
 
-import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import {
+  platformError,
+  stringifyJsonPreservingIntegers,
+  userIdOf,
+  visitTenantIdOf,
+  type HttpContext,
+} from '@zjarlin/platform-http/shared'
 import { inject, multiInject, Single } from '@zjarlin/cordis-ext/backend'
 import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
@@ -1301,7 +1307,7 @@ function arrayColumnOf(
     throw platformError('validation', '请求体格式错误')
   }
   if (property.arrayItemType === 'object') {
-    return JSON.stringify(raw)
+    return stringifyJsonPreservingIntegers(raw)
   }
   if (property.arrayItemType === 'string') {
     const values = legacyBodyTextArray(body, property.name)
@@ -1327,5 +1333,10 @@ function objectColumnOf(
   if (typeof raw !== 'object') {
     throw platformError('validation', '请求体格式错误')
   }
-  return JSON.stringify(raw)
+  // **不能**用朴素 `JSON.stringify`：请求体是 `receiveCrudWriteBody` 用
+  // `parseJsonPreservingIntegers()` 解析的 —— 19 位整数在**值**上已经舍过，
+  // 原文记在旁表里。朴素序列化会把 `{"id":2121000000000000009}` 写成 `…000`，
+  // 而 JVM 落库的是原文（Jackson 按 number token 写）。保真序列化从旁表取原文，
+  // 只在「两种写法不同」时换成 `JSON.rawJSON`，普通值一个字节都不变。
+  return stringifyJsonPreservingIntegers(raw)
 }

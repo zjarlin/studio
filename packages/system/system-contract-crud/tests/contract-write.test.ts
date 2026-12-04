@@ -545,7 +545,11 @@ describe('绑定表的写侧：jsonb 配置列与 `capabilityKey` 缺席', () =>
       id, status: 0, ownerNodeId: '9302',
     })).toBe(1)
     const stored = await storedRow(spec, id, ['configuration', 'status'])
-    expect(stored?.configuration).toEqual({ transport: 'TCP', endpoint: 'tcp://1.2.3.4:1' })
+    // `jsonb` 列在描述符上是 `readAs: 'text'`（投影拼 `cast(列 as text)`，理由见
+    // `contract-catalog.ts` 的 `descriptorOf`）：这里读回的是**库渲染的原文**，
+    // 而不是驱动解析过的对象。判据仍是「那一列原样」，只是形状是文本。
+    expect(JSON.parse(String(stored?.configuration)))
+      .toEqual({ transport: 'TCP', endpoint: 'tcp://1.2.3.4:1' })
     expect(Number(stored?.status)).toBe(0)
   }, 60_000)
 

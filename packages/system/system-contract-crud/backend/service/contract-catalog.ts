@@ -200,6 +200,11 @@ export function descriptorOf(
       // 对 DTO 读侧**没有影响**：`dateTimeText()` 对文本同样截到秒，两种输入
       // 给出同一个 `yyyy-MM-dd HH:mm:ss`（实测 `/system/user/page` 改前改后一致）。
       ...(isTemporalColumn(column.dataType) ? { readAs: 'text' as const } : {}),
+      // `jsonb` 同理，但丢的不是毫秒而是**整数原文**：驱动先 `JSON.parse`，
+      // `2121000000000000009` 当场舍成 `…000`，而 JVM（Jackson 的 `Object` /
+      // `Long` 通道）给的是原文。`cast(列 as text)` 交回库渲染的文本，
+      // 读侧再用 `parseJsonPreservingNumbers()` 解回来（`contract-rows.ts`）。
+      ...(isJsonColumn(column.dataType) ? { readAs: 'text' as const } : {}),
     }
   }
   return {
@@ -223,6 +228,11 @@ export function descriptorOf(
  *
  * `bigint` 保持 `bigint`：投影会自动 `cast(… as text)`，19 位编号不丢精度。
  */
+/** 库侧是不是 JSON 列（`jsonb` / `json`）。判据与 {@link descriptorTypeOf} 同一行。 */
+function isJsonColumn(dataType: string): boolean {
+  return dataType.toLowerCase().includes('json')
+}
+
 function isTemporalColumn(dataType: string): boolean {
   const text = dataType.toLowerCase()
   return text.includes('timestamp') || text === 'date' || text.includes('time')

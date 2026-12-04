@@ -35,10 +35,22 @@
 import type { DescriptorColumn, ModelDescriptor } from '@zjarlin/grm-db/backend'
 import type { TableColumn } from '../service/contract-schema.ts'
 import { legacyDateText } from '@zjarlin/system-api/backend'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import { columnNameOf } from './contract-spec.ts'
 
 /** 一列的声明：`bigint` / `varchar` / `integer` / `boolean` / `double precision`。 */
 type ColumnKind = DescriptorColumn['type']
+
+/**
+ * 一列的声明值：类型，或「类型 + 若干标记」。
+ *
+ * 标记是**并列**的（`['varchar', 'nullable', 'text']`），不是「一个修饰位」：
+ * 可空列同时要按文本读的场合真实存在（`iot_device.config`）。
+ */
+type ColumnMark = 'nullable' | 'primary' | 'text'
+
+/** 单列声明：类型，或类型加标记。 */
+type ColumnSpecValue = ColumnKind | readonly [ColumnKind, ...ColumnMark[]]
 
 /**
  * `属性名 → 列类型` 的小 DSL。
@@ -52,17 +64,23 @@ type ColumnKind = DescriptorColumn['type']
  * `descriptorTypeOf`），`varchar` 让两种方言都交回原文，读侧再格式化。
  */
 function columnsOf(
-  spec: Readonly<Record<string, ColumnKind | readonly [ColumnKind, 'nullable'] | readonly [ColumnKind, 'primary']>>,
+  spec: Readonly<Record<string, ColumnSpecValue>>,
 ): Readonly<Record<string, DescriptorColumn>> {
   const columns: Record<string, DescriptorColumn> = {}
   for (const [property, value] of Object.entries(spec)) {
     const kind: ColumnKind = Array.isArray(value) ? value[0] : value
-    const mark = Array.isArray(value) ? value[1] : undefined
+    const marks = Array.isArray(value) ? value.slice(1) : []
     columns[property] = {
       type: kind,
       name: columnNameOf(property),
-      ...(mark === 'nullable' ? { nullable: true } : {}),
-      ...(mark === 'primary' ? { primary: true } : {}),
+      ...(marks.includes('nullable') ? { nullable: true } : {}),
+      ...(marks.includes('primary') ? { primary: true } : {}),
+      // `text` 不是「列类型」，是**读侧取法**：投影拼 `cast(列 as text)`。
+      // PG 的 `jsonb` 列必须走它 —— 驱动会先 `JSON.parse`，19 位整数在那一刻
+      // 就舍了（`2121000000000000009` → `…000`），而 JVM（Jackson 的 `Long` /
+      // `Object` 通道）给的是原文。这条与 `runtime-crud` 的 `datetime` / `json`
+      // 是同一件事（见 `database-runtime.ts` 的 `descriptorOf()`），判据只有一条。
+      ...(marks.includes('text') ? { readAs: 'text' as const } : {}),
     }
   }
   return columns
@@ -233,8 +251,10 @@ export function associationDescriptors(): readonly ModelDescriptor[] {
         serialNumber: ['varchar', 'nullable'],
         topologyLimitCurrent: ['double precision', 'nullable'],
         videoUrl: ['varchar', 'nullable'],
-        config: ['varchar', 'nullable'],
-        displayConfig: ['varchar', 'nullable'],
+        // 两列在 PG 上是 `jsonb`：`readAs: 'text'` 让投影拼 `cast(… as text)`，
+        // 19 位整数才不会在驱动 `JSON.parse` 那一步被舍（见 {@link columnsOf}）。
+        config: ['varchar', 'nullable', 'text'],
+        displayConfig: ['varchar', 'nullable', 'text'],
         // 逻辑删除列在**描述符里必须有**：关联过滤要用它拼条件，而 `selects()` 的
         // 条件只能写描述符声明过的属性（未声明的属性是显式拒绝，不是「当没给」）。
         deleted: 'integer',
@@ -265,10 +285,11 @@ export function associationDescriptors(): readonly ModelDescriptor[] {
         name: ['varchar', 'nullable'],
         type: 'varchar',
         unit: ['varchar', 'nullable'],
-        protocolSpec: ['varchar', 'nullable'],
-        eventSpec: ['varchar', 'nullable'],
-        serviceSpec: ['varchar', 'nullable'],
-        propertySpec: ['varchar', 'nullable'],
+        // 四个同为 PG `jsonb`，理由同 `iot_device.config`。
+        protocolSpec: ['varchar', 'nullable', 'text'],
+        eventSpec: ['varchar', 'nullable', 'text'],
+        serviceSpec: ['varchar', 'nullable', 'text'],
+        propertySpec: ['varchar', 'nullable', 'text'],
       }),
     },
     {
@@ -407,7 +428,10 @@ type Row = Readonly<Record<string, unknown>>
 /** `null` / `undefined` → 键缺席；有值 → 十进制文本（保留空串）。 */
 function text(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined
-  return String(value)
+  // 保真标记（`JSON.rawJSON`）的 `String()` 会抛 `TypeError: No default value`
+  // —— 它的原型是 `null`。而数字 token 读进 `String` 字段时 Jackson 给的是原文，
+  // 所以这一档本来就该取 token。
+  return jsonTokenText(value) ?? String(value)
 }
 
 /**
@@ -418,13 +442,19 @@ function text(value: unknown): string | undefined {
  * {@link deviceConfigOf}）走的是后者。
  */
 function nullableText(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value)
+  if (value === null || value === undefined) return null
+  return jsonTokenText(value) ?? String(value)
 }
 
 /** 数字（`numeric` 交字符串、`double precision` 交 number，两种都收）。 */
 function numberOf(value: unknown): number | undefined {
   if (value === null || value === undefined) return undefined
-  const parsed = typeof value === 'number' ? value : Number(String(value).trim())
+  // 标记上 `String()` / `Number()` 都会抛（理由同上）。这一档在 JVM 上是 `Double`，
+  // 取原文再转数值正是要对齐的形状。
+  const token = jsonTokenText(value)
+  const parsed = token !== undefined
+    ? Number(token)
+    : typeof value === 'number' ? value : Number(String(value).trim())
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
@@ -450,7 +480,8 @@ function numberOf(value: unknown): number | undefined {
  */
 function doubleOf(value: unknown): number | 'Infinity' | '-Infinity' | 'NaN' | undefined {
   if (value === null || value === undefined) return undefined
-  const text = typeof value === 'number' ? String(value) : String(value).trim()
+  const token = jsonTokenText(value)
+  const text = token ?? (typeof value === 'number' ? String(value) : String(value).trim())
   const parsed = Number(text)
   if (Number.isNaN(parsed) && text !== 'NaN') return undefined
   if (!Number.isFinite(parsed)) {
@@ -524,7 +555,12 @@ function jsonOf(value: unknown): unknown {
   const trimmed = value.trim()
   if (trimmed.length === 0 || trimmed === 'null') return undefined
   try {
-    return JSON.parse(trimmed)
+    // **不能**用 `JSON.parse`：本包的关联目标里那几列在 PG 上是 `jsonb`，
+    // `readAs: 'text'` 之后交回的是库渲染的原文，19 位整数一过 `JSON.parse`
+    // 就舍成附近另一个数，而 JVM 的 `Object` / `String` 通道给的是原文。
+    // 保真解析只标记「两种写法不同」的 token，普通 `1` 仍是 `number`，
+    // 下面 `numberOf()` / `intOf()` 的数值判据不受影响。
+    return parseJsonPreservingNumbers(trimmed)
   } catch {
     return undefined
   }

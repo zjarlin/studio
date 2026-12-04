@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { isJsonObject, parseJsonText, stripJsonDirectives } from "../shared/index.ts"
+import { hasJsonDirectives, isJsonObject, parseJsonText, stripJsonDirectives } from "../shared/index.ts"
 
 /**
  * 这些断言针对的是**迁移后的行为等价**，不是 happy path：
@@ -82,5 +82,39 @@ describe("isJsonObject", () => {
     expect(isJsonObject("x")).toBe(false)
     expect(isJsonObject(0)).toBe(false)
     expect(isJsonObject(undefined)).toBe(false)
+  })
+})
+
+/**
+ * `stripJsonDirectives` 的**身份**语义（不是「内容相同」）。
+ *
+ * 这条不是洁癖：`jsonb` 列的 19 位整数原文靠 `WeakMap<父容器, 槽位>` 记着
+ * （`@zjarlin/platform-http/shared` 的 `stringifyJsonPreservingIntegers`）。
+ * 上一次这里一律 `Object.fromEntries(...)` 重建整棵树，于是**没有** `$index` 的
+ * 正常提交也会把 `2121000000000000009` 写成 `…000` —— 缺陷只在空表 + 19 位编号上现形。
+ */
+describe("stripJsonDirectives 保持身份", () => {
+  test("没有 `$` 键的树原样交回（同一引用，不是同内容的新对象）", () => {
+    const tree = { a: { b: [1, { c: 2 }] } }
+    expect(stripJsonDirectives(tree)).toBe(tree)
+    expect(stripJsonDirectives(tree).a).toBe(tree.a)
+    expect((stripJsonDirectives(tree) as typeof tree).a.b).toBe(tree.a.b)
+  })
+
+  test("只有真要剥的那一层被重建，未受影响子树保持身份", () => {
+    const keep = { deep: [1, 2] }
+    const tree = { $index: 0, keep, other: 1 }
+    const out = stripJsonDirectives(tree) as Record<string, unknown>
+    expect(out).not.toBe(tree as unknown)
+    expect(out.$index).toBeUndefined()
+    expect(out.keep).toBe(keep)
+  })
+
+  test("`hasJsonDirectives` 递归到数组元素与嵌套值；纯数据树为假", () => {
+    expect(hasJsonDirectives({ a: 1, b: { c: [2, 3] } })).toBe(false)
+    expect(hasJsonDirectives([{ a: 1 }, { $id: 2 }])).toBe(true)
+    expect(hasJsonDirectives({ a: { b: { $cellEdit: true } } })).toBe(true)
+    expect(hasJsonDirectives("text")).toBe(false)
+    expect(hasJsonDirectives(null)).toBe(false)
   })
 })

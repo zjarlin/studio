@@ -11,6 +11,7 @@ import {
   javaDoubleText,
   jsonNumberValue,
   jsonSourceFidelityAvailable,
+  jsonTokenText,
   parseJsonPreservingIntegers,
   parseJsonPreservingNumbers,
   parseJsonTextPreservingNumbers,
@@ -198,6 +199,24 @@ describe("JSON 数字保真", () => {
     expect(parsed.status).toBe(404)
     expect(parsed.head).toEqual([0, 255, 16])
     expect(parsed.ratio).toBe(2.5)
+  })
+
+  test("jsonTokenText 取原文 token；真对象 `{rawJSON:\"9\"}` 不被误认", () => {
+    const marked = parseJsonPreservingNumbers("2121000000000000009")
+    // 标记的原型是 `null`：`String()` / `Number()` 会抛 `TypeError: No default value`，
+    // 所以取原文只能走这一个函数。
+    expect(jsonTokenText(marked)).toBe("2121000000000000009")
+    // 普通 `number` / 字符串 / `null` 都不是标记。
+    expect(jsonTokenText(9)).toBeUndefined()
+    expect(jsonTokenText("2121000000000000009")).toBeUndefined()
+    expect(jsonTokenText(null)).toBeUndefined()
+    // 真库里存成 `{"rawJSON":"9"}` 的文档（原型是 `Object.prototype`）**不是**标记：
+    // 认错会把用户数据当框架元信息。
+    expect(jsonTokenText(JSON.parse('{"rawJSON":"9"}'))).toBeUndefined()
+    expect(jsonTokenText(parseJsonPreservingNumbers('{"rawJSON":"9"}'))).toBeUndefined()
+    // 保真解析出来的容器与普通数字同样不是标记（只有「写法不同」的那一档才是）。
+    expect(jsonTokenText(parseJsonPreservingNumbers('{"a":1}'))).toBeUndefined()
+    expect(jsonTokenText(parseJsonPreservingNumbers("1"))).toBeUndefined()
   })
 
   test("jsonNumberValue 从标记里取回数值（判据用）", () => {

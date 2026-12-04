@@ -36,6 +36,7 @@
  */
 
 import { dateTimeText, optional, optionalInt } from '@zjarlin/system-api/backend'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import type { ContractCrudSpec, ContractProperty } from './contract-spec.ts'
 
 /** 一行原始数据：属性名 → 库交回的值。 */
@@ -330,7 +331,10 @@ function asJsonObject(value: unknown): Row | undefined {
     const trimmed = value.trim()
     if (trimmed.length === 0 || trimmed === 'null') return undefined
     try {
-      parsed = JSON.parse(trimmed)
+      // **不能**用 `JSON.parse`：`jsonb` 列现在走 `readAs: 'text'`（见
+      // `contract-catalog.ts` 的 `descriptorOf`），交回的是库渲染的原文，
+      // 19 位整数一过 `JSON.parse` 就舍成附近另一个数，而 JVM 给的是原文。
+      parsed = parseJsonPreservingNumbers(trimmed)
     } catch {
       return undefined
     }
@@ -342,12 +346,22 @@ function asJsonObject(value: unknown): Row | undefined {
 /** 数字（`numeric` 交字符串、`int` 交 number，两种都收）；判不出来给 `undefined`。 */
 function numberOf(value: unknown): number | undefined {
   if (value === null || value === undefined) return undefined
-  const parsed = typeof value === 'number' ? value : Number(String(value).trim())
+  // 保真标记（`JSON.rawJSON`）的原型是 `null`：`String()` / `Number()` 都会抛
+  // `TypeError: No default value`。这一档在 JVM 上是 `Double` / `Integer`，
+  // 取原文再转数值正是要对齐的形状。
+  const token = jsonTokenText(value)
+  const parsed = token !== undefined
+    ? Number(token)
+    : typeof value === 'number' ? value : Number(String(value).trim())
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
 /** 非空文本；`null` / 非标量 → `null`（DTO 的 `String?` 槽位）。 */
 function textOrNull(value: unknown): string | null {
+  // 数字 token 读进 `String` 字段时 Jackson 给的是**原文**（`2121000000000000009`），
+  // 而标记上 `String()` 会抛 —— 所以先取 token。
+  const token = jsonTokenText(value)
+  if (token !== undefined) return token
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return null
@@ -532,7 +546,9 @@ export function structuredOf(value: unknown): unknown {
   const text = value.trim()
   if (!(text.startsWith('[') || text.startsWith('{'))) return value
   try {
-    return JSON.parse(text)
+    // **不能**用 `JSON.parse`：见 `asJsonObject` 的注释 —— `jsonb` 列走
+    // `readAs: 'text'`，原文里的 19 位整数一过朴素解析就换了一个数。
+    return parseJsonPreservingNumbers(text)
   } catch {
     return value
   }

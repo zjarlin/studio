@@ -72,7 +72,7 @@ import {
   dateTimeText as dateTimeTextOf,
   timeText as timeTextOf,
 } from '@zjarlin/date-kit/shared'
-import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
+import { hasJsonDirectives, isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
 import { trimmedOrNull } from '@zjarlin/scalar-kit/shared'
 import {
   classifyDbWriteFailureOf,
@@ -95,7 +95,9 @@ import {
 } from '@zjarlin/grm-db/shared'
 import {
   isPlatformError,
+  parseJsonPreservingNumbers,
   platformError,
+  stringifyJsonPreservingIntegers,
   userIdOf,
   type HttpContext,
 } from '@zjarlin/platform-http/shared'
@@ -1867,7 +1869,14 @@ function parseWriteValue(field: RuntimeField, value: unknown): unknown {
       throw platformError('validation', `${field.prop} 必须是布尔值`)
     }
     case 'json':
-      return JSON.stringify(stripJsonDirectives(value))
+      // **有指令键才剥离**：`stripJsonDirectives` 会重建容器，而 `jsonb` 列的 19 位
+      // 整数原文记在 `WeakMap<父容器, 槽位>`（`stringifyJsonPreservingIntegers`）里 ——
+      // 重建后的容器不在表里，无 `$index` 的普通提交就会把 `…009` 写成 `…000`。
+      // 请求体是 `receiveObjectBody` → `parseJsonPreservingIntegers` 解出来的，
+      // 所以这一支的树**本来**带旁表；只要别把它换掉就够。
+      return stringifyJsonPreservingIntegers(
+        hasJsonDirectives(value) ? stripJsonDirectives(value) : value,
+      )
     case 'string':
     case 'datetime':
       if (typeof value !== 'string') {
@@ -1936,6 +1945,22 @@ function normalizeRow(
   return result
 }
 
+/**
+ * JSON 列的**读侧**解析：保真（19 位整数原文）+ 与 `parseJsonText()` 同一条失败口径。
+ *
+ * 为什么不直接换来 `parseJsonText` 的实现：`json-kit` 声明「零运行时依赖」，而
+ * 保真解析的旁表在 `@zjarlin/platform-http/shared`（线协议层）。把依赖倒过来会
+ * 让浏览器那一半也拖上整个平台层。所以这里只复刻**错误文案**这一处（一行），
+ * 解析本身用保真版本。
+ */
+function jsonOfColumn(text: string): unknown {
+  try {
+    return parseJsonPreservingNumbers(text)
+  } catch (error) {
+    throw new Error('JSON 数据格式非法', { cause: error })
+  }
+}
+
 function normalizeRowValue(field: RuntimeField, value: unknown): unknown {
   if (value === null || value === undefined) {
     return null
@@ -1946,7 +1971,15 @@ function normalizeRowValue(field: RuntimeField, value: unknown): unknown {
     case 'boolean':
       return typeof value === 'boolean' ? value : Number(value) !== 0
     case 'json':
-      return typeof value === 'string' ? parseJsonText(value) : value
+      // 描述符给 JSON 列挂了 `readAs: 'text'`（见 `descriptorOf`），投影拼
+      // `cast(列 as text)` —— 交回来的是**库渲染的原文**。用保真解析：19 位整数
+      // 在 `JSON.parse` 那一刻会被舍成附近另一个数，而 JVM 的 `Object` 通道给原文。
+      //
+      // 坏 JSON 的错误形状与 `parseJsonText()` **逐字相同**（`JSON 数据格式非法`，
+      // 带 `cause`）：那一层不能换成保真解析（`json-kit` 是零依赖包，而旁表在
+      // `platform-http` 里），所以在这里复刻它的失败口径，而不是让它变成 500 的
+      // `SyntaxError`。两种方言、两条读路径因此仍然给同一句话。
+      return typeof value === 'string' ? jsonOfColumn(value) : value
     case 'decimal':
       return decimalText(value)
     case 'datetime':

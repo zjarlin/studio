@@ -112,8 +112,11 @@ export const IotDevice = defineEntity(
     industryType: { type: 'varchar', nullable: true },
     areaId: { type: 'bigint', nullable: true },
     address: { type: 'varchar', nullable: true },
-    config: { type: 'varchar', nullable: true },
-    displayConfig: { type: 'varchar', nullable: true },
+    // PG 侧是 `jsonb`：不 cast 的话驱动先 `JSON.parse`，19 位整数在那一刻就舍了
+    // （`2121000000000000009` → `…000`）。`readAs: 'text'` 让投影变成
+    // `cast(列 as text)`，读侧拿原文再走 `parseJsonPreservingNumbers()`。
+    config: { type: 'varchar', nullable: true, readAs: 'text' },
+    displayConfig: { type: 'varchar', nullable: true, readAs: 'text' },
     videoUrl: { type: 'varchar', nullable: true },
     image: { type: 'varchar', nullable: true },
     status: { type: 'integer' },
@@ -208,10 +211,12 @@ export const IotThingModel = defineEntity(
     name: { type: 'varchar', nullable: true },
     type: { type: 'varchar' },
     unit: { type: 'varchar', nullable: true },
-    protocolSpec: { type: 'varchar', nullable: true },
-    eventSpec: { type: 'varchar', nullable: true },
-    serviceSpec: { type: 'varchar', nullable: true },
-    propertySpec: { type: 'varchar', nullable: true },
+    // 四个同为 PG `jsonb`：理由与 `IotDevice.config` 相同（`serviceSpec.value`
+    // 走的是 JVM 的 `Object` 通道，19 位整数要逐字还原）。
+    protocolSpec: { type: 'varchar', nullable: true, readAs: 'text' },
+    eventSpec: { type: 'varchar', nullable: true, readAs: 'text' },
+    serviceSpec: { type: 'varchar', nullable: true, readAs: 'text' },
+    propertySpec: { type: 'varchar', nullable: true, readAs: 'text' },
   },
 )
 

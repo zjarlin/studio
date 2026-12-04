@@ -62,7 +62,8 @@ import {
   type EntityFilterSpec,
   type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { jsonTokenText, platformError } from '@zjarlin/platform-http/shared'
+import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import type {
   AreaView,
   AssetConditions,
@@ -1279,7 +1280,7 @@ export function normalizeDeviceConfig(value: unknown): DeviceConfigView | undefi
     modbus: modbus === undefined
       ? null
       : {
-        host: optionalText(modbus.host) ?? null,
+        host: jsonTextOf(modbus.host),
         port: scalarText(modbus.port),
         unitId: scalarText(modbus.unitId),
         baseAddress: scalarText(modbus.baseAddress),
@@ -1287,9 +1288,9 @@ export function normalizeDeviceConfig(value: unknown): DeviceConfigView | undefi
     s7: s7 === undefined
       ? null
       : {
-        ip: optionalText(s7.ip) ?? null,
+        ip: jsonTextOf(s7.ip),
         port: scalarText(s7.port),
-        plcType: optionalText(s7.plcType) ?? null,
+        plcType: jsonTextOf(s7.plcType),
       },
   }
 }
@@ -1354,7 +1355,7 @@ export function normalizeDisplayConfig(value: unknown): DisplayConfigView | unde
         y: numberOf(three.y) ?? null,
         z: numberOf(three.z) ?? null,
         angle: numberOf(three.angle) ?? null,
-        moduleName: optionalText(three.moduleName) ?? null,
+        moduleName: jsonTextOf(three.moduleName),
       },
     ...extra,
   }
@@ -1367,14 +1368,14 @@ function normalizeThingModelProtocolSpec(value: unknown): ThingModelProtocolSpec
   const modbus = jsonObjectOf(parsed.modbus)
   const s7 = jsonObjectOf(parsed.s7)
   return {
-    modbus: modbus === undefined ? null : { offset: optionalInt(modbus.offset) ?? null },
+    modbus: modbus === undefined ? null : { offset: jsonIntOf(modbus.offset) ?? null },
     s7: s7 === undefined
       ? null
       : {
-        area: optionalText(s7.area) ?? null,
-        areaNumber: optionalInt(s7.areaNumber) ?? null,
-        byteOffset: optionalInt(s7.byteOffset) ?? null,
-        bitOffset: optionalInt(s7.bitOffset) ?? null,
+        area: jsonTextOf(s7.area),
+        areaNumber: jsonIntOf(s7.areaNumber) ?? null,
+        byteOffset: jsonIntOf(s7.byteOffset) ?? null,
+        bitOffset: jsonIntOf(s7.bitOffset) ?? null,
       },
   }
 }
@@ -1831,7 +1832,8 @@ function distinctText(values: readonly unknown[]): readonly string[] {
  */
 function doubleOf(value: unknown): AssetFiniteNumber | undefined {
   if (value === null || value === undefined) return undefined
-  const text = typeof value === 'number' ? String(value) : String(value).trim()
+  const token = jsonTokenText(value)
+  const text = token ?? (typeof value === 'number' ? String(value) : String(value).trim())
   const parsed = Number(text)
   if (Number.isNaN(parsed) && text !== 'NaN') return undefined
   // 非有限数走字符串：`NaN` 与 `±Infinity` 三条都在这一支。
@@ -1849,7 +1851,14 @@ function doubleOf(value: unknown): AssetFiniteNumber | undefined {
  */
 function numberOf(value: unknown): number | undefined {
   if (value === null || value === undefined) return undefined
-  const parsed = typeof value === 'number' ? value : Number(String(value).trim())
+  // 保真标记（`JSON.rawJSON`）上 `String()` / `Number()` 都会抛
+  // `TypeError: No default value` —— 它的原型是 `null`，没有 `toString`。
+  // 而这一档在 JVM 上本来就是 `Double`，所以取原文再转数值正是要对齐的形状
+  // （`2121000000000000009` → `2.121e18`）。
+  const token = jsonTokenText(value)
+  const parsed = token !== undefined
+    ? Number(token)
+    : typeof value === 'number' ? value : Number(String(value).trim())
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
@@ -1858,10 +1867,30 @@ function intOf(value: unknown): number | undefined {
   return optionalInt(value)
 }
 
+/**
+ * **JSON 原文里**的文本字段 → 可空字符串。
+ *
+ * `optionalText()` 在保真标记（`JSON.rawJSON`）上会抛 `TypeError: No default value`
+ * —— 它的原型是 `null`。而这一档在 JVM 上是「数字 token 读进 `String` 字段」，
+ * 给的就是 token 原文，所以这里先取原文。
+ */
+function jsonTextOf(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  return jsonTokenText(value) ?? String(value)
+}
+
+/** **JSON 原文里**的整数字段 → 数值（标记先取原文，理由同 {@link jsonTextOf}）。 */
+function jsonIntOf(value: unknown): number | undefined {
+  const token = jsonTokenText(value)
+  return optionalInt(token ?? value)
+}
+
 /** 可空标量 → 可空字符串（`502` → `"502"`，`null` 保持 `null`）。 */
 function scalarText(value: unknown): string | null {
   if (value === null || value === undefined) return null
-  return String(value)
+  // 数字 token 在 JVM 上读进 `String` 字段时是**原文**（Jackson 取 token text），
+  // 19 位整数不能经 `number` 中转，也不能 `String(标记)`（那会抛）。
+  return jsonTokenText(value) ?? String(value)
 }
 
 /** JSON 列「没有值」：`null` / `undefined` / 空白串 / `"null"`。 */
@@ -1884,12 +1913,20 @@ function jsonObjectOf(value: unknown): Readonly<Record<string, unknown>> | undef
   if (typeof value === 'string') {
     const text = value.trim()
     if (text.length === 0 || text === 'null') return undefined
+    // **不能**用 `JSON.parse`：这些列在 PG 上是 `jsonb`，`readAs: 'text'` 之后
+    // 交回的是库自己的渲染文本，其中 19 位整数一过 `JSON.parse` 就舍成附近另一个数
+    // （`2121000000000000009` → `2121000000000000000`），而 JVM（Jackson 的
+    // `Long` / `Object` 通道）给的是原文 —— 那是值错，不是格式差异。
+    // 保真解析只把「两种写法不同」的 token 换成 `JSON.rawJSON` 标记，
+    // 普通 `1` 仍是 `number`，下面 `numberOf()` / `optionalInt()` 的判据不受影响。
     try {
-      parsed = JSON.parse(text)
+      parsed = parseJsonPreservingNumbers(text)
     } catch {
       return undefined
     }
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  // 标记（`JSON.rawJSON`）不是容器：一个数字列不该被当成「对象」而给出 `{}`。
+  if (jsonTokenText(parsed) !== undefined) return undefined
   return parsed as Readonly<Record<string, unknown>>
 }

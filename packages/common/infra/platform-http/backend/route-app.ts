@@ -1118,7 +1118,12 @@ export function receiveObjectBody(raw: string): Readonly<Record<string, unknown>
   }
   let value: unknown
   try {
-    value = JSON.parse(trimmed)
+    // **保真解析**（不是 `JSON.parse`）：形状与朴素解析完全一致（19 位整数仍是
+    // 舍过的 `number`），原文记在旁表里 —— 于是 `jsonb` 列落库时
+    // `stringifyJsonPreservingIntegers()` 能把 `2121000000000000009` 逐字节写回去。
+    // 用朴素解析的话，「请求里带 19 位编号」的字段（运行时 CRUD 的任何 JSON 列、
+    // 关联对象的 `{id}`）在这一步就静默换了一个数，而响应看起来完全正常。
+    value = parseJsonPreservingIntegers(trimmed)
   } catch {
     throw platformValidationError("JSON 格式非法")
   }

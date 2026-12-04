@@ -8,6 +8,7 @@ import {
   NOT_HANDLED,
   rawRouteResponse,
   receiveJsonBody,
+  receiveObjectBody,
   receiveTextBody,
   requirePrincipalOf,
   ROUTE_BUSINESS_CODE,
@@ -273,6 +274,25 @@ describe("请求体判据（两条旧协议路径）", () => {
     const loose = receiveTextBody(body)
     expect(exactIntegerTextAt(loose, "id")).toBe(id)
     expect(exactIntegerTextAt(loose.nested, "big")).toBe("2121000000000000009")
+  })
+
+  /**
+   * `receiveObjectBody` 是运行期 CRUD / 数据库设置 / 插件注册表的**唯一**入口
+   * （`POST /runtime-crud/:code/create` 一类）。它此前用朴素 `JSON.parse`，
+   * 于是 `{"configuration":{"port":2121000000000000009}}` 在这一步已经把 19 位
+   * 整数舍成 `…000` —— 落库的 `jsonb` 就带了错值，而响应看起来正常。
+   */
+  test("receiveObjectBody 也要保 19 位整数原文（旁表）", () => {
+    const id = "8120000000000000123"
+    const big = "2121000000000000009"
+    const body = receiveObjectBody(`{"configuration":{"port":${big}},"deviceId":${id}}`)
+    expect(typeof body.deviceId).toBe("number")
+    expect(exactIntegerTextAt(body, "deviceId")).toBe(id)
+    expect(exactIntegerTextAt(body.configuration as Record<string, unknown>, "port")).toBe(big)
+    // 文案与分支不能顺手改坏：坏 JSON 仍是 `JSON 格式非法`，非对象仍是「必须是 JSON 对象」。
+    expect(() => receiveObjectBody("{oops")).toThrow("JSON 格式非法")
+    expect(() => receiveObjectBody("[1]")).toThrow("请求必须是 JSON 对象")
+    expect(() => receiveObjectBody("")).toThrow("请求必须是 JSON 对象")
   })
 
   test("Elysia 的 body 恒为 undefined —— 处理器必须用 rawBody", async () => {
