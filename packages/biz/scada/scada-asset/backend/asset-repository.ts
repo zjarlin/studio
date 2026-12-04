@@ -690,7 +690,7 @@ export class ScadaAssetRepository {
   async deviceIdsOf(session: AssetSession, tenantId: number): Promise<Set<string>> {
     const tenant = session.placeholder(1)
     const result = await session.session.query<{ id: unknown }>(
-      `SELECT d.id FROM iot_device d JOIN iot_node n ON n.source_type='iot_device' AND n.source_id=d.id`
+      `SELECT CAST(d.id AS TEXT) AS id FROM iot_device d JOIN iot_node n ON n.source_type='iot_device' AND n.source_id=d.id`
       + ` WHERE d.deleted=0 AND n.archived=false AND (n.tenant_id IS NULL OR n.tenant_id=${tenant})`,
       [tenantId],
     )

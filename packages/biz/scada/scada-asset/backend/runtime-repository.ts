@@ -419,7 +419,7 @@ export class RuntimeSession {
   async variableExists(assetId: string, tenantId: number): Promise<boolean> {
     const at = (index: number): string => this.placeholder(index)
     const result = await this.session.query<{ id: unknown }>(
-      `SELECT id FROM iot_scada_asset WHERE id=${at(1)} AND tenant_id=${at(2)} AND kind='VARIABLE'`,
+      `SELECT CAST(id AS TEXT) AS id FROM iot_scada_asset WHERE id=${at(1)} AND tenant_id=${at(2)} AND kind='VARIABLE'`,
       [assetId, tenantId],
     )
     return result.rows.length > 0
