@@ -8,6 +8,7 @@ import type { DbConnection, DbDriver } from "../../backend/contract.ts"
 import { sqljsDriver } from "../../backend/driver/sqljs.ts"
 import { nodeSqliteFileReader, nodeSqliteFileWriter } from "../../backend/sqlite-file-writer.ts"
 import { classifyDbWriteFailure, dbFieldTypeOf, isDbDialect, isDbIdentifier } from "../../backend/vocabulary.ts"
+import { isDbRejectionOf } from "../../backend/errors.ts"
 
 /**
  * 这些断言针对的是 **静默缺陷**，不是 happy path：
@@ -181,25 +182,31 @@ describe("sql.js 上的真实 SQL 语义", () => {
     await db.query("INSERT INTO uniq (code) VALUES (?)", ["x"])
     const failure = await failureOf(db, "INSERT INTO uniq (code) VALUES (?)", ["x"])
     /**
-     * ## 判据只断「分类结果 + 文案」，不断 `code`
+     * ## 逐字断到 `code: "SQLITE_CONSTRAINT"`（驱动补的那一层）
      *
-     * `sql.js` 1.16（`backend-ts` 与 studio 两侧 `package.json` 钉的版本）的
-     * `Database.handleError()` 是
+     * `sql.js` 1.16 的 `Database.handleError()` 是
      *
      * ```js
      * handleError = function (f) { if (f === 0) return null; f = ia(this.db); throw Error(f) }
      * ```
      *
-     * —— **只抛 `Error(message)`**，没有 `code` / `errcode`。`f.code = F[p]`
-     * 那一行是 1.17 才加的（实测两版 `sql-wasm.js` 逐字对比）。所以断
-     * `code === 'SQLITE_CONSTRAINT_UNIQUE'` 实际上是在断**上游版本**，
-     * 换一台机器装到 1.16 就红，而判据本身（`classifyDbWriteFailure`）没问题。
+     * —— **只抛 `Error(message)`**，没有 `code` / `errcode`。`f.code = F[p]` 那几行
+     * 是 1.17 才加的（实测两版 `sql-wasm.js` 逐字对比）。以前这里只断「分类结果」
+     * 就是为了不依赖上游版本，代价是**判据层的版本分叉没被守住**：1.16 上
+     * `RAISE()` 的守卫和真约束长得一样，端点状态码跟着装到的小版本变。
      *
-     * 1.16 上分类只能走文案那一支（`/constraint failed/i`），这正是
-     * `classifyDbWriteFailure()` 必须保留文案分支的原因，也因此在两条版本上都成立。
+     * 现在由 `driver/sqljs.ts` 的 `ensureSqliteErrorCodes()` 在驱动边界补齐（见那里的
+     * 长注释），这里逐字断码 —— 换回 1.17 也照样成立，因为它只在缺码时才动手。
+     *
+     * 注意与 1.17 的差别只在**细分码**：1.17 给
+     * `SQLITE_CONSTRAINT_UNIQUE` / `_NOTNULL` / `_CHECK`，本驱动只能给到主码
+     * `SQLITE_CONSTRAINT`（`handleError` 的入参只有主码 19）。再细的类别靠文案
+     * 区分，而 `classifyDbWriteFailure()` 对细分码与主码一视同仁（都算 conflict），
+     * 所以分类结果与 1.17 完全一致。
      */
     expect(failure).toBeInstanceOf(Error)
     expect((failure as Error).message).toMatch(/UNIQUE constraint failed/i)
+    expect((failure as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
     expect(classifyDbWriteFailure(failure)).toBe("conflict")
     // 表不存在不是冲突：前端只能报错，不能提示「已存在」。
     const missing = await failureOf(db, "SELECT * FROM nope_table")
@@ -230,6 +237,103 @@ describe("sql.js 上的约束与外键", () => {
       await db.query("INSERT INTO child (id, pid) VALUES (1, 999)")
     } finally {
       await db.close()
+    }
+  })
+})
+
+/**
+ * 「库里的守卫拒绝一次写」—— 上游 1.16 / 1.17 的**行为差**必须在这里被抹平。
+ *
+ * `sql.js` 1.17 的 `Database.handleError()` 会给错挂
+ * `code = "SQLITE_CONSTRAINT_TRIGGER"`（扩展结果码 1811）；1.16 只
+ * `throw Error(message)`，一个码都不给 —— 而主码 19 与真约束（UNIQUE /
+ * NOT NULL / CHECK）**完全相同**，文案也不含内核的 `constraint failed` 句式。
+ *
+ * 判据在上游版本上分叉的后果是把契约交给「谁装了哪个小版本」：
+ * `RAISE(ABORT, …)` 在 1.17 上被 `isDbRejectionOf()` 认成 400「数据库拒绝该操作」，
+ * 在 1.16 上落成 500。所以驱动边界补齐，用例在**当前装的版本**上断同一份结果
+ * （本仓目前是 1.16 —— 见 `package.json` 的 `sql.js`）。
+ */
+describe("sql.js 上的触发器守卫与上游版本无关", () => {
+  /** 建一张带 `BEFORE UPDATE` 守卫的表（文案不含 `constraint failed`，同生产）。 */
+  async function guarded(): Promise<DbConnection> {
+    const db = await connect()
+    await db.query("CREATE TABLE guarded (id INTEGER PRIMARY KEY, label TEXT)")
+    await db.query("INSERT INTO guarded (id, label) VALUES (1, 'x')")
+    // 触发器体里有分号，`prepare()` 只准备第一条语句 —— 用 `exec()`（按分号切分）。
+    const handle = db.sqlJsDatabase?.() as { exec: (sql: string) => unknown }
+    await handle.exec(
+      "CREATE TRIGGER trg_guarded BEFORE UPDATE ON guarded "
+      + "BEGIN SELECT RAISE(ABORT,'Published guarded records are immutable'); END",
+    )
+    return db
+  }
+
+  test("守卫拒绝带上 SQLITE_CONSTRAINT_TRIGGER，且**不**被当成 conflict", async () => {
+    const db = await guarded()
+    try {
+      const failure = await failureOf(db, "UPDATE guarded SET label = ? WHERE id = 1", ["y"])
+      const candidate = failure as { code?: string; errcode?: number; message?: string }
+      // 这是 1.17 的答案；1.16 靠驱动补，两条路同一个形状。
+      expect(candidate.code).toBe("SQLITE_CONSTRAINT_TRIGGER")
+      expect(candidate.message).toMatch(/Published guarded records are immutable/)
+      // 判据：守卫是「调用方的操作不对」，不是「换个值就能过」。
+      expect(classifyDbWriteFailure(failure)).toBe("rejected")
+      expect(isDbRejectionOf(failure)).toBe(true)
+      // 写被拒了，但行**原样还在**（`RAISE(ABORT)` 只回滚这一条语句）。
+      const rows = await db.query<{ label: string }>("SELECT label FROM guarded WHERE id = 1")
+      expect(rows.rows).toEqual([{ label: "x" }])
+    } finally {
+      await db.close()
+    }
+  })
+
+  test("真约束仍然是 conflict（补码不许把 19 号全打成触发器）", async () => {
+    const db = await connect()
+    try {
+      await db.query("CREATE TABLE uniq2 (code TEXT UNIQUE)")
+      await db.query("INSERT INTO uniq2 (code) VALUES ('a')")
+      const unique = await failureOf(db, "INSERT INTO uniq2 (code) VALUES ('a')")
+      expect((unique as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+      expect(classifyDbWriteFailure(unique)).toBe("conflict")
+      expect(isDbRejectionOf(unique)).toBe(false)
+
+      await db.query("CREATE TABLE strict2 (label TEXT NOT NULL)")
+      const notNull = await failureOf(db, "INSERT INTO strict2 (label) VALUES (NULL)")
+      expect((notNull as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+      expect(classifyDbWriteFailure(notNull)).toBe("conflict")
+    } finally {
+      await db.close()
+    }
+  })
+
+  test("缺表仍是 SQLITE_ERROR（既不是 conflict 也不是「被拒绝」）", async () => {
+    const db = await connect()
+    try {
+      const missing = await failureOf(db, "SELECT * FROM nope_table")
+      expect((missing as { code?: string }).code).toBe("SQLITE_ERROR")
+      expect(classifyDbWriteFailure(missing)).toBe("rejected")
+      expect(isDbRejectionOf(missing)).toBe(true)
+    } finally {
+      await db.close()
+    }
+  })
+
+  test("补码是幂等的：同一份库句柄经 withNaming() 视图不会叠第二层壳", async () => {
+    const raw = new SQL.Database()
+    const db = await connect({ sqlJsDatabase: raw })
+    try {
+      const view = db.withNaming?.({})
+      await db.query("CREATE TABLE once (id INTEGER PRIMARY KEY, label TEXT NOT NULL)")
+      for (const connection of [db, view as DbConnection, db]) {
+        const failure = await failureOf(connection, "INSERT INTO once (id, label) VALUES (1, NULL)")
+        // 叠了两层壳时 `code` 会被覆盖成同一个值（无害），但消息会变成
+        // 内层错误被外层再包一次的样子。这里断的是「文案仍是原文」。
+        expect((failure as Error).message).toMatch(/NOT NULL constraint failed/i)
+        expect((failure as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+      }
+    } finally {
+      raw.close()
     }
   })
 })

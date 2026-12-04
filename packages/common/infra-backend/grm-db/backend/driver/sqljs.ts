@@ -162,6 +162,103 @@ function sqlValueOf(value: unknown): unknown {
 }
 
 /**
+ * sql.js 的 `handleError()` 在 **1.16 与 1.17 上不是同一个东西**，这里把缺的那半边补上。
+ *
+ * 实测两版 `sql-wasm.js`（逐字对比 + 真跑）：
+ *
+ * | 版本 | `handleError(code)` 的实现 | 抛出的错 |
+ * | --- | --- | --- |
+ * | 1.17 | `p = Ec(db); f = Error(msg); f.code = F[p]; f.errcode = p` | `{ code: "SQLITE_CONSTRAINT_TRIGGER", errcode: 1811 }` |
+ * | 1.16 | `f = ia(db); throw Error(f)` | `{ message }` —— **没有任何码** |
+ *
+ * 后果不是「少一个诊断字段」，而是**判据**：`RAISE(ABORT, …)` 的守卫触发器
+ * 在 1.16 上与普通唯一冲突（也都是主码 19）长得一模一样，上层
+ * `isDbRejectionOf()` 只能看到一句英文/中文文案，于是同一件事在 PG 上 400、
+ * 在 sqlite 上 500 —— 正是 `grm-db/backend/errors.ts` 里
+ * 「库里的守卫拒绝一次写，三个实现给了三个答案」要收口的那一格。
+ *
+ * 而**版本不该决定契约**：`sql.js` 装在谁的机器上、`bun.lock` 解析到哪个
+ * 小版本，不该让端点回不同的状态码。所以这里在驱动边界补齐，向上游要两个
+ * 东西：主结果码（`handleError` 的入参，1.16 也有）与文案。
+ *
+ * ## 为什么能可靠区分「触发器拒绝」与「真约束」
+ *
+ * SQLite 内核产生的约束错误文案是**固定句式**（`UNIQUE constraint failed: …`、
+ * `NOT NULL constraint failed: …`、`CHECK constraint failed: …`、
+ * `FOREIGN KEY constraint failed`）—— 主码 19 + 这个句式 ⇒ 真约束。
+ * `RAISE()` 抛的是**作者写的原文**，不经过内核那套句式 ⇒ 触发器。
+ * 唯一的不确定情形是作者把 `RAISE` 的文案写成含 `constraint failed` 的句子；
+ * 本仓的守卫文案（`Published rule versions are immutable` 一类）都不是，
+ * 判错时的症状也只是「这条回到 409/500」，不会把数据写坏。
+ *
+ * ## 为什么给句柄挂 `handleError` 而不是在 catch 里猜
+ *
+ * 主码只出现在 `handleError(code)` 的入参里 —— 1.16 既不导出
+ * `_sqlite3_extended_errcode`，也不把码写进错误对象，事后无法反查
+ * （实测：`Object.keys(err)` 为空，`sql-wasm.js` 里连 `extended_errcode`
+ * 这个标识符都不存在）。所以只能在顺手的地方截一次。
+ *
+ * 挂载是**幂等**的，且 1.17 上原样放行（错上已有 `code` 就不动）——
+ * 以后升级版本不需要回来删这段，它自己退化成空操作。同一份库句柄被
+ * `withNaming()` 复用时会命中 `WeakSet`，不会叠第二层壳。
+ */
+const SQLITE_ERROR = 1
+const SQLITE_CONSTRAINT = 19
+/** `SQLITE_CONSTRAINT_TRIGGER` 的扩展结果码（1811 = 19 | (7 << 8)）。 */
+const SQLITE_CONSTRAINT_TRIGGER_ERRCODE = 1811
+/** SQLite 内核产生的约束文案句式；不匹配它的 19 号错来自 `RAISE()`。 */
+const KERNEL_CONSTRAINT_MESSAGE = /constraint failed/i
+
+const codePatchedDatabases = new WeakSet<object>()
+
+function ensureSqliteErrorCodes(database: SqlJsDatabase): void {
+  const key = database as unknown as object
+  if (codePatchedDatabases.has(key)) return
+  const target = database as unknown as {
+    handleError?: (this: unknown, code: number) => unknown
+  }
+  const original = target.handleError
+  if (typeof original !== 'function') return
+  target.handleError = function (this: unknown, code: number) {
+    try {
+      return original.call(this, code)
+    } catch (error) {
+      throw sqliteErrorWithCode(error, code)
+    }
+  }
+  codePatchedDatabases.add(key)
+}
+
+/**
+ * 给「只有文案」的 sql.js 错误补上与 1.17 同形的 `code`（必要时补 `errcode`）。
+ *
+ * 已带 `code` 的原样返回：上游比我们更权威，绝不覆盖。
+ * 补不出的情形（主码既不是 1 也不是 19）也原样返回 —— 宁可少一个字段，
+ * 也不编一个不存在的码。
+ */
+function sqliteErrorWithCode(error: unknown, primaryCode: number): unknown {
+  if (typeof error !== 'object' || error === null) return error
+  const candidate = error as { code?: unknown; errcode?: unknown; message?: unknown }
+  if (candidate.code !== undefined || typeof candidate.errcode === 'number') return error
+  const message = String(candidate.message ?? '')
+  if (primaryCode === SQLITE_CONSTRAINT) {
+    if (KERNEL_CONSTRAINT_MESSAGE.test(message)) {
+      Object.assign(candidate, { code: 'SQLITE_CONSTRAINT' })
+      return error
+    }
+    // 不设 `errcode` 以外的东西：`code` 是判据用的名字，`errcode` 只有这条路
+    // 能给出确切值（SQLITE_CONSTRAINT_TRIGGER 恒为 1811）。
+    Object.assign(candidate, { code: 'SQLITE_CONSTRAINT_TRIGGER', errcode: SQLITE_CONSTRAINT_TRIGGER_ERRCODE })
+    return error
+  }
+  if (primaryCode === SQLITE_ERROR) {
+    Object.assign(candidate, { code: 'SQLITE_ERROR' })
+    return error
+  }
+  return error
+}
+
+/**
  * 每个内存库一份「已被占用的锁键」。
  *
  * 见 `connectionOn()` 里 `tryLock` 的注释：按**库句柄**分而不是按连接对象分，
@@ -244,6 +341,10 @@ function connectionOn(input: {
   readonly ownsDatabase: boolean
 }): DbConnection {
   const { database, tsGrmDriver, strategy, persist, ownsDatabase } = input
+  // 见 `ensureSqliteErrorCodes()`：1.16 的 `handleError` 不挂码，判据会分叉。
+  // 放在这里而不是 `connect()` 里：`withNaming()` 也会走这条路，两条入口都要补，
+  // 而函数本身按库句柄幂等（`WeakSet`），叠不到第二层。
+  ensureSqliteErrorCodes(database)
 
   const sqlOf = (ctx: DbOpenContext) =>
     newSqlClient(tsGrmDriver, {
