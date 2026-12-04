@@ -7,6 +7,7 @@ import {
   tableColumnsOf,
   tableNamesOf,
   tableSchemaOf,
+  tableSchemasOf,
   type TableColumn,
 } from '../backend/index.ts'
 import { openPostgres, openSqlJs } from './support/harness.ts'
@@ -198,6 +199,32 @@ describe('表结构内省（sql.js）', () => {
     })
   })
 
+  /**
+   * 批量路径必须与逐表路径给出**同一份事实**。
+   *
+   * `/runtime-crud/tables` 走批量（PG 上一条查询，见 `tableSchemasOf()` 的注释），
+   * 而登记草案、写侧描述符仍走逐表 `tableSchemaOf()`。两条路径一旦分叉，
+   * 症状是「清单说这张表能登记、点进去草案说不能」—— 本仓已经踩过一次
+   * （`iot_scada_state`），所以这里逐表比对，而不是只断批量那份自己想断言的。
+   */
+  test('全库批量内省 ≡ 逐表内省（同一份事实）', async () => {
+    const all = await tableSchemasOf(probe.db.connection())
+    const names = all.map((schema) => schema.table)
+    // 批量拿到的表清单与 `tableNamesOf()` 同序同集（批量是它的消费者）。
+    expect(names).toEqual([...(await tableNamesOf(probe.db.connection()))])
+    for (const schema of all) {
+      expect(schema).toEqual(await tableSchemaOf(probe.db.connection(), schema.table))
+    }
+    // 夹具里那两张表确实在，而且形状没被批量路径丢掉。
+    const probeShape = all.find((schema) => schema.table === 'introspect_probe')
+    expect(probeShape?.primaryKey).toBe('id')
+    expect(probeShape?.generatedKey).toBe(true)
+    const composite = all.find((schema) => schema.table === 'introspect_composite')
+    // 复合主键：批量路径**也**必须留空（挑一列当主键就是静默写错行）。
+    expect(composite?.primaryKey).toBeUndefined()
+    expect(composite?.columns.filter((column) => column.primary)).toHaveLength(2)
+  })
+
   test('表名清单排除 sqlite 内部表（`sqlite_sequence` 不能当成用户表）', async () => {
     const names = await tableNamesOf(probe.db.connection())
     expect(names).toContain('introspect_probe')
@@ -344,6 +371,25 @@ describe('表结构内省（PostgreSQL）', () => {
 
   test('表不存在 ⇒ 空列而不是抛错（`information_schema` 只是查不到行）', async () => {
     expect(await tableColumnsOf(probe.db.connection(), 'no_such_probe')).toEqual([])
+  })
+
+  /**
+   * 见 sql.js 那一条的同名用例：批量与逐表必须同形。PG 侧的批量走的是
+   * **一条** `information_schema.columns`（投影与逐表共用同一个常量），
+   * 所以这条同时守住「常量被谁改了都一致」。
+   */
+  test('全库批量内省 ≡ 逐表内省（同一份事实）', async () => {
+    const all = await tableSchemasOf(probe.db.connection())
+    expect(all.map((schema) => schema.table))
+      .toEqual([...(await tableNamesOf(probe.db.connection()))])
+    for (const schema of all) {
+      expect(schema).toEqual(await tableSchemaOf(probe.db.connection(), schema.table))
+    }
+    // `referencedTable` / `integerWidth` / `generatedAlways` 这三条最容易被
+    // 「换个查询形状」悄悄丢掉，夹具里逐条点名。
+    const pid = all.find((schema) => schema.table === 'introspect_probe')
+    expect(pid?.columns.find((column) => column.name === 'id')?.generatedAlways).toBe(true)
+    expect(pid?.columns.find((column) => column.name === 'id')?.integerWidth).toBe(64)
   })
 
   test('表名清单只含当前 schema 的 BASE TABLE', async () => {

@@ -77,7 +77,6 @@ import { trimmedOrNull } from '@zjarlin/scalar-kit/shared'
 import {
   classifyDbWriteFailureOf,
   isDbRejectionOf,
-  tableNamesOf,
   tableSchemaOf,
   tableSchemasOf,
   type Db,

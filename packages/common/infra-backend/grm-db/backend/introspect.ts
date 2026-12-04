@@ -330,7 +330,7 @@ async function postgresColumnsOf(
   table: string,
 ): Promise<readonly TableColumn[]> {
   const result = await connection.query<PostgresColumnRow>(
-    POSTGRES_COLUMN_PROJECTION
+    'select c.column_name, ' + POSTGRES_COLUMN_FIELDS
     + ' from information_schema.columns c'
     + ' where c.table_schema = current_schema() and c.table_name = $1'
     + ' order by c.ordinal_position',
@@ -350,7 +350,7 @@ async function postgresColumnsByTable(
   connection: Pick<DbConnection, 'query'>,
 ): Promise<Map<string, readonly TableColumn[]>> {
   const result = await connection.query<PostgresColumnRow & { table_name: unknown }>(
-    POSTGRES_COLUMN_PROJECTION
+    'select c.table_name, c.column_name, ' + POSTGRES_COLUMN_FIELDS
     + ' from information_schema.columns c'
     + ' where c.table_schema = current_schema()'
     + ' order by c.table_name, c.ordinal_position',
@@ -381,8 +381,13 @@ interface PostgresColumnRow {
  * 列的投影。两条调用路径**共用这一份** —— 一处改了两处一起改，
  * 不会出现「清单与草案对同一张表给出两种判据」。
  */
-const POSTGRES_COLUMN_PROJECTION =
-  'select c.column_name, c.data_type, c.is_nullable, c.column_default,'
+/**
+ * 列字段（**不含** `select` 前缀与 `c.table_name`）：单表路径不需要表名，
+ * 全库路径需要在最前面加 `c.table_name` 用来分组。两条路径共用这一份字段表，
+ * 谁也不许自己再写一份 `data_type` 列表 —— 那样「主键怎么判」立刻有两条来源。
+ */
+const POSTGRES_COLUMN_FIELDS =
+  'c.data_type, c.is_nullable, c.column_default,'
   + " c.is_identity, c.identity_generation, c.udt_name as column_type,"
   + ' exists ('
   + '   select 1 from information_schema.table_constraints tc'
