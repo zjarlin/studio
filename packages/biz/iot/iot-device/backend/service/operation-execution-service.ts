@@ -97,7 +97,7 @@ export class OperationExecutionService {
 
     return await this.db.transaction(async (session) => {
       const tenantRow = await session.query<{ readonly tenant_id: unknown }>(
-        this.sql('SELECT tenant_id FROM iot_node WHERE CAST(id AS TEXT) = ?'),
+        this.sql('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_node WHERE CAST(id AS TEXT) = ?'),
         [node],
       )
       const tenant = tenantRow.rows[0]?.tenant_id ?? null

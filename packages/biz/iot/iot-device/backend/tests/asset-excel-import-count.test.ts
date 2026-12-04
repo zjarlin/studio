@@ -341,4 +341,36 @@ describe('设备导入的返回值 = Jimmer `getTotalAffectedRowCount()`', () =>
       await fixture.dispose()
     }
   })
+
+  test('更新已有设备时，装配 revision 保留 19 位整数精度', async () => {
+    const fixture = await openDatabase()
+    try {
+      await importDevices(fixture, [rowOf('精度设备', 'precision-device', '变电站')])
+      const nodeRows = await fixture.db.connection().query<{ id: unknown }>(
+        `SELECT id FROM iot_node WHERE source_type = 'iot_device'
+         AND source_id = (SELECT id FROM iot_device WHERE device_key = ?)`,
+        ['precision-device'],
+      )
+      const nodeId = nodeRows.rows[0]?.id
+      expect(nodeId).toBeDefined()
+      await fixture.db.connection().query(
+        'UPDATE iot_assembly_state SET revision = ?, enabled = ? WHERE owner_id = ?',
+        ['9007199254740993', 1, nodeId],
+      )
+
+      await fixture.excel.importDevice(
+        workbookOf([rowOf('精度设备', 'precision-device', '变电站')]),
+        true,
+        contextOf(2002),
+      )
+
+      const revisionRows = await fixture.db.connection().query<{ revision: unknown }>(
+        `SELECT CAST(revision AS TEXT) AS revision FROM iot_assembly_state WHERE owner_id = ?`,
+        [nodeId],
+      )
+      expect(String(revisionRows.rows[0]?.revision)).toBe('9007199254740994')
+    } finally {
+      await fixture.dispose()
+    }
+  })
 })

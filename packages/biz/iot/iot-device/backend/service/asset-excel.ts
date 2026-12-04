@@ -899,10 +899,9 @@ export class AssetExcelService {
     const node = await this.nodeOfSource(session, 'iot_device', deviceId)
     if (node === undefined) return
     const existing = await session.query<{ revision?: unknown }>(
-      `select revision from iot_assembly_state where owner_id = ${this.placeholder(1)}`,
+      `select CAST(revision AS TEXT) AS revision from iot_assembly_state where owner_id = ${this.placeholder(1)}`,
       [node.id],
     )
-    const revision = Number(existing.rows[0]?.revision ?? 0) || 0
     if (existing.rows.length === 0) {
       await session.query(
         `insert into iot_assembly_state(owner_id, revision, enabled)`
@@ -911,10 +910,12 @@ export class AssetExcelService {
       )
       return
     }
+    const currentRevision = BigInt(textOf(existing.rows[0]?.revision) ?? '0')
+    const nextRevision = (currentRevision + 1n).toString()
     await session.query(
       `update iot_assembly_state set revision = ${this.placeholder(1)}, enabled = false`
       + ` where owner_id = ${this.placeholder(2)}`,
-      [revision + 1, node.id],
+      [nextRevision, node.id],
     )
   }
 
