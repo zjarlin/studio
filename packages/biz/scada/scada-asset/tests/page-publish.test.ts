@@ -647,9 +647,8 @@ describe('发布之后读侧能读回同一份快照', () => {
  *
  * 三句在 sql.js 上验不到，而它们都是发布写侧的核心：
  *
- * 1. `INSERT … payload=$8::jsonb` —— 方言分叉那一支只在 PG 上走。写错的表现是
- *    `22P02 invalid input syntax for type json` 或 `42804 column "payload" is of
- *    type jsonb but expression is of type text`，而 sql.js 的裸 `?` 永远是绿的。
+ * 1. `INSERT … payload=$8` —— PostgreSQL 要验证未知参数能按目标列推导成 `jsonb`，
+ *    而 sql.js 的 `TEXT` 列走同一条参数化语句；两方言不能只靠内存假库覆盖。
  * 2. `pg_advisory_xact_lock(hashtextextended($1,0))` —— 发布与图纸保存共用的那把锁
  *    在 SQLite 上**直接 return**（`PageSession.lockAggregate`），一次都不会被执行。
  *    语法错、函数签名错、或者把它放在事务外，三种缺陷在 sql.js 上都是全绿。
@@ -660,8 +659,8 @@ describe('发布之后读侧能读回同一份快照', () => {
 const pgUrl = process.env.TS_PG_URL
 const pgSuite = pgUrl === undefined ? describe.skip : describe
 
-pgSuite('publish / rollback：PostgreSQL 真库（`$8::jsonb` 与聚合锁）', () => {
-  test('发布三版 + 回滚：`::jsonb` 那一支成立，版本号精确递增', async () => {
+pgSuite('publish / rollback：PostgreSQL 真库（JSON 参数与聚合锁）', () => {
+  test('发布三版 + 回滚：JSON 参数按目标列落库，版本号精确递增', async () => {
     const handle = await openScadaPostgres(pgUrl!, postgresDriver)
     opened.push(handle)
     const { db } = handle
@@ -672,7 +671,7 @@ pgSuite('publish / rollback：PostgreSQL 真库（`$8::jsonb` 与聚合锁）', 
     await seedPublishable(db)
 
     // 总计三次写，每次都过一遍 `lockAggregate`（PG 上真发 advisory lock）与
-    // `payload=$8::jsonb`。
+    // `payload=$8` 的目标列类型推导。
     const first = await pages.publish(contextOf(), publishOf({ name: 'v1' }))
     expect(first.revision).toBe('1')
     const second = await pages.publish(contextOf(), publishOf({ name: 'v2', expectedRevision: '1' }))

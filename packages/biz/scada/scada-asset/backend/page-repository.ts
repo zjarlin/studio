@@ -59,14 +59,14 @@ import type {
  * | --- | --- |
  * | `connection` 之外的会话入口 | 不开自己事务：见 {@link ScadaPageRepository.sessionOf} —— 锁、读、写必须在**资产库那一条**事务上 |
  * | `selectsIn` | 事务内取 `MAX(revision)`：走池上的 `selects()` 会读到另一个快照，于是 `nextRevision` 与 `append` 之间可以插进一版 |
- * | `connection` | 取方言与占位符风格（`payload` 在 PG 上要 `?::jsonb`，sql.js 上是裸 `?`） |
+ * | `connection` | 取事务连接的方言与占位符风格，并发 advisory lock 只在 PostgreSQL 上执行 |
  * | `queries` / `selects` | 池上的纯读（`read` / `history` / `resolve`），与事务无关 |
  * | `queriesIn` | 回滚补齐图元（`PageSession.symbolsOf`）：读图元与写快照必须同一会话 |
  *
- * **`insertsIn` 故意不在名单里**：`payload` 是 JSON 列，`InsertPort` 的每一列都是
- * 占位符绑定，没有「让列参与表达式」的位置（`?::jsonb` 写不出来）。所以
- * {@link ScadaPageRepository.appendRelease} 走 `session.query()` + 一个方言分叉，
- * 与 `asset-repository.insertAsset()` 同一处置。
+ * **`insertsIn` 故意不在名单里**：发布写侧还要把列顺序与不可变快照的单条 INSERT
+ * 固定在同一处，便于和 Kotlin 的发布事务逐句对照。所以
+ * {@link ScadaPageRepository.appendRelease} 走 `session.query()`，与
+ * `asset-repository.insertAsset()` 同一处置。
  */
 export type ScadaAssetDbConnection = Pick<
   Db,
@@ -162,7 +162,7 @@ export class PageSession {
     return placeholderOf(this.db.connection().placeholder, index)
   }
 
-  /** 库里当前的方言 —— 只有「`payload` 要不要 `::jsonb`」这一处分叉读它。 */
+  /** 库里当前的方言；PostgreSQL 事务锁需要用到。 */
   get dialect(): string {
     return this.db.connection().dialect
   }
@@ -257,10 +257,9 @@ export class PageSession {
   /**
    * 追加一行发布（`INSERT INTO iot_scada_page_release …`）。
    *
-   * 走 `session.query()` 而不是 `insertsIn().values()`：`payload` 是 JSON 列，
-   * PostgreSQL 上要 `?::jsonb` 才能从文本参数落进 `jsonb`，而 `InsertPort` 只做
-   * 占位符绑定（没有「让列参与表达式」的位置）。与 `asset-repository.insertAsset()`
-   * 同一处置，理由也同一句。
+   * 走 `session.query()` 而不是 `insertsIn().values()`：发布快照的列序和单条 INSERT
+   * 需要在事务里保持可见，并与 `asset-repository.insertAsset()` 共用参数化 SQL 的
+   * 写法。
    *
    * `operatorId` 可空：Kotlin 传的是 `context.current.principal?.userId`，
    * 系统任务（无主体）写进去的是 `NULL`。
@@ -272,7 +271,7 @@ export class PageSession {
     readonly payload: string
   }): Promise<void> {
     const at = (index: number): string => this.placeholder(index)
-    const json = this.dialect === 'sqlite' ? at(8) : `${at(8)}::jsonb`
+    const json = at(8)
     await this.session.query(
       'INSERT INTO iot_scada_page_release'
       + '(tenant_id,code,revision,name,screen_code,published_at,operator_id,payload)'
