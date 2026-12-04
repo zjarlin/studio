@@ -7,7 +7,7 @@ import {
   validateModelValues,
   type LowcodeContractSource,
 } from '../backend/index.ts'
-import { modelOfDescriptor } from '@zjarlin/grm-db/backend'
+import { useModelDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
 
 /**
  * `LowcodeContractResolver` 的**端口协议**测试。
@@ -21,6 +21,38 @@ import { modelOfDescriptor } from '@zjarlin/grm-db/backend'
  * 「部署后改了契约但校验还是旧的」——它在单测里只表现为一个 Map 命中，
  * 在真部署里表现为「字段改了、400 还是旧的」，中间隔着一次发布。
  */
+
+/**
+ * 按 **owner** 登记一份描述符，返回幂等的卸载函数。
+ *
+ * ## 为什么不能用 `modelOfDescriptor(...)`（2026-12-04 实测的跨文件污染）
+ *
+ * `modelOfDescriptor` 的缓存只有**名字**一个键（`BUILT_MODELS.get(name)` 命中就返回），
+ * 而它服务的是**静态**实体 —— 那些名字在一个进程里只对应一份结构。
+ *
+ * 用例里就不成立了：本文件为了验「`className` 能对上就给默认值豁免」，登记了一份
+ * **三列**的最小 `OperateLog`；同一进程里 `system-logger` 的用例要的是**真实**的
+ * 十五列 `OperateLog`。后者撞上缓存，拿到的是那份三列影子，于是：
+ *
+ * ```
+ * grm-db: 模型 OperateLog 没有属性 createTime, updateTime, updater, … 无法声明投影
+ * ```
+ *
+ * 症状只在**两个包一起跑**时出现（`bun test system-api/tests system-logger/tests`：
+ * 232 pass / 29 fail），单独跑各自全绿 —— 正是 ts-grm 那份全局 Map 只进不出的典型表现。
+ *
+ * `useModelDescriptors(owner, …)` 是既有的、专门为这件事存在的入口（低代码动态表
+ * 用的就是它）：按 owner 分组、返回 disposer、`descriptorOfModelNamed()` 先查这些
+ * 分组。用它登记之后，本文件不再往 `BUILT_MODELS` 里塞影子。
+ *
+ * 模型本身不建：这里只验「描述符投影」这一层（`defaultedPropertiesOf` 与
+ * `defaultedPropertiesOfClass` 都只读描述符），而 `modelOfDescriptor` 还会往
+ * ts-grm 的模块级 `ALL_MODEL_MAP` 里塞一份 —— 那条 Map 连 owner 都没有。
+ */
+function owned(name: string, descriptors: readonly ModelDescriptor[]): { release: () => void } {
+  const release = useModelDescriptors(`system-api-tests/${name}`, descriptors)
+  return { release }
+}
 
 /**
  * 一份最小契约 JSON。
@@ -199,9 +231,10 @@ describe('契约的校验语义（与上面同一份属性表）', () => {
     expect(() => validateModelValues(contract, 'CREATE', new Map()))
       .toThrow('字段 deleted 不能为空；字段 action 不能为空')
 
-    // 登记一份同名模型，让 `className` 能对上（装配层 `registerGrmModels()` 的
-    // 效果在这里用一条最小描述符复现）。
-    modelOfDescriptor({
+    // 登记一份同名**描述符**，让 `className` 能对上。用 owner 分组而不是
+    // `modelOfDescriptor()`：后者会把这份三列影子留在进程级 `BUILT_MODELS` 里，
+    // 把同进程 `system-logger` 的真实 15 列 `OperateLog` 挡住（见 `owned()` 的注释）。
+    const { release } = owned('operate-log-defaulted', [{
       name: 'OperateLog',
       tableName: 'system_operate_log',
       columns: {
@@ -209,23 +242,27 @@ describe('契约的校验语义（与上面同一份属性表）', () => {
         deleted: { type: 'integer', name: 'deleted', default: 0 },
         action: { type: 'varchar', name: 'action' },
       },
-    })
-    // 换个来源实例重新解释（缓存是**进程级**的，同一个 resolver 不会重算）。
-    const withModel = await new LowcodeContractResolver(sourceOf(route)).requireModel('operateLog')
-    expect([...withModel.defaulted]).toEqual(['deleted'])
-    // `deleted` 有默认值 ⇒ 只报 action 一条。
-    expect(() => validateModelValues(withModel, 'CREATE', new Map()))
-      .toThrow('字段 action 不能为空')
-    // 提交了真值（`deleted: 1`）也不报（JVM 上 200，回显 1、库里写 0）。
-    expect(() => validateModelValues(
-      withModel,
-      'CREATE',
-      new Map<string, unknown>([['deleted', 1], ['action', '/x']]),
-    )).not.toThrow()
-    // UPDATE 阶段**不**享受默认值豁免（Kotlin `hasDefaultValue` 首行就是
-    // `if (phase == UPDATE) return false`）：显式把必填列清空仍然要报。
-    expect(() => validateModelValues(withModel, 'UPDATE', new Map([['deleted', null]])))
-      .toThrow('字段 deleted 不能为空')
+    }])
+    try {
+      // 换个来源实例重新解释（resolver 的缓存是**实例级**的，同一个 resolver 不会重算）。
+      const withModel = await new LowcodeContractResolver(sourceOf(route)).requireModel('operateLog')
+      expect([...withModel.defaulted]).toEqual(['deleted'])
+      // `deleted` 有默认值 ⇒ 只报 action 一条。
+      expect(() => validateModelValues(withModel, 'CREATE', new Map()))
+        .toThrow('字段 action 不能为空')
+      // 提交了真值（`deleted: 1`）也不报（JVM 上 200，回显 1、库里写 0）。
+      expect(() => validateModelValues(
+        withModel,
+        'CREATE',
+        new Map<string, unknown>([['deleted', 1], ['action', '/x']]),
+      )).not.toThrow()
+      // UPDATE 阶段**不**享受默认值豁免（Kotlin `hasDefaultValue` 首行就是
+      // `if (phase == UPDATE) return false`）：显式把必填列清空仍然要报。
+      expect(() => validateModelValues(withModel, 'UPDATE', new Map([['deleted', null]])))
+        .toThrow('字段 deleted 不能为空')
+    } finally {
+      release()
+    }
   })
 
   test('`defaultedPropertiesOf` 从模型描述符投影，只认带 default 的列', () => {
@@ -233,27 +270,33 @@ describe('契约的校验语义（与上面同一份属性表）', () => {
     // 最小描述符登记一个模型，验证「投影规则」本身。
     // 「`OperateLog.deleted` 的 default 真的是 0」由真库用例守 ——
     // `system-logger/tests/logger-write.test.ts` 的 `create {}` 文案里没有 `deleted`。
-    modelOfDescriptor({
-      name: 'ProbeDefaulted',
-      tableName: 'probe_defaulted',
-      columns: {
-        id: { type: 'bigint', name: 'id', primary: true },
-        deleted: { type: 'integer', name: 'deleted', default: 0 },
-        name: { type: 'varchar', name: 'name' },
+    const { release } = owned('probe-defaulted', [
+      {
+        name: 'ProbeDefaulted',
+        tableName: 'probe_defaulted',
+        columns: {
+          id: { type: 'bigint', name: 'id', primary: true },
+          deleted: { type: 'integer', name: 'deleted', default: 0 },
+          name: { type: 'varchar', name: 'name' },
+        },
       },
-    })
-    // 只回带 `default` 的列；没有默认值的列不进集合。
-    expect([...defaultedPropertiesOf('ProbeDefaulted')]).toEqual(['deleted'])
-    // 一个 default 都没有时回**空集**而不是 `undefined`（调用方直接传第四参）。
-    modelOfDescriptor({
-      name: 'ProbeUndefaulted',
-      tableName: 'probe_undefaulted',
-      columns: {
-        id: { type: 'bigint', name: 'id', primary: true },
-        deleted: { type: 'integer', name: 'deleted' },
+      {
+        name: 'ProbeUndefaulted',
+        tableName: 'probe_undefaulted',
+        columns: {
+          id: { type: 'bigint', name: 'id', primary: true },
+          deleted: { type: 'integer', name: 'deleted' },
+        },
       },
-    })
-    expect([...defaultedPropertiesOf('ProbeUndefaulted')]).toEqual([])
+    ])
+    try {
+      // 只回带 `default` 的列；没有默认值的列不进集合。
+      expect([...defaultedPropertiesOf('ProbeDefaulted')]).toEqual(['deleted'])
+      // 一个 default 都没有时回**空集**而不是 `undefined`（调用方直接传第四参）。
+      expect([...defaultedPropertiesOf('ProbeUndefaulted')]).toEqual([])
+    } finally {
+      release()
+    }
     // 模型名拼错要响亮：返回空集会变成「多报一句必填」的静默分叉。
     expect(() => defaultedPropertiesOf('NoSuchModel')).toThrow(
       '模型 "NoSuchModel" 没有对应的描述符',
