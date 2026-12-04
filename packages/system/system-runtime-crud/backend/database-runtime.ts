@@ -79,6 +79,7 @@ import {
   isDbRejectionOf,
   tableNamesOf,
   tableSchemaOf,
+  tableSchemasOf,
   type Db,
   type DbConnection,
   type OrmSession,
@@ -656,10 +657,12 @@ export class RuntimeCrud implements RuntimeCrudApi {
    *
    * ## 判据
    *
-   * 一次 `tableNamesOf()` + 逐表 `tableSchemaOf()`。逐表内省在 `wt_fresh_probe`
-   * 上是 151 次 `information_schema` 查询（约 60ms），可以接受；不做的优化是
-   * 「一次查全库的列」—— 那要把 `information_schema.columns` 全表拉回来再分组，
-   * 省下的是往返次数，付出的是「用户只是想看一张表」时也要拉全部列。
+   * 一次 `tableSchemasOf()`（PG 上是**一条** `information_schema.columns` 查询，
+   * 按表名分组；SQLite 上没有网络往返，逐表 `pragma`）。
+   *
+   * 早先是逐表 `tableSchemaOf()`，本机 151 张表约 60ms，看着可以接受 —— 但那是
+   * **本机**往返：验收库在另一台机器上时每条 ~26ms，158 张表实测 **4.1–4.3s**，
+   * 而这是用户点「登记资源」的第一个页面。改成一条查询后同一台机器 183ms。
    *
    * 只回答「能不能」，不回答「该不该」：`registrable: false` 的表（视图 / 无主键 /
    * 复合主键）在清单里仍然列出并给出 `reason`，因为「这张表为什么不能登记」
@@ -674,10 +677,9 @@ export class RuntimeCrud implements RuntimeCrudApi {
     const registered = new Map(
       (await this.resourceDefinitions()).map((resource) => [resource.table, resource.code]),
     )
-    const names = await tableNamesOf(connection)
     const tables = []
-    for (const name of names) {
-      const schema = await tableSchemaOf(connection, name)
+    for (const schema of await tableSchemasOf(connection)) {
+      const name = schema.table
       /**
        * 判据**只有一处**：{@link registrationProblemsOf} 的 `error`。
        *
