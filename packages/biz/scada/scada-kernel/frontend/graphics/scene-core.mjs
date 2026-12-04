@@ -40,6 +40,7 @@ const identifier = (value) =>
 const finite = (value, min, max) =>
     typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 const color = (value) => typeof value === 'string' && /^(none|#[0-9a-fA-F]{6})$/.test(value)
+const MAX_CONNECTIONS = 1000
 export const APPEARANCE_OPERATORS = ['lt', 'lte', 'eq', 'gte', 'gt', 'between']
 const ANIMATION_TARGETS = {
     scale: [0.05, 8],
@@ -563,7 +564,7 @@ export function validateScene(value, catalog = [], options = {}) {
     fail(!value || value.version !== 1, 'invalidDocument')
     fail(!finite(value.width, 320, 8192) || !finite(value.height, 240, 8192), 'invalidDocument')
     fail(!Array.isArray(value.nodes) || !Array.isArray(value.connections), 'invalidDocument')
-    fail(value.nodes.length > 500 || value.connections.length > 1000, 'tooManyObjects')
+    fail(value.nodes.length > 500 || value.connections.length > MAX_CONNECTIONS, 'tooManyObjects')
     fail(value.shapes !== undefined && !Array.isArray(value.shapes), 'invalidDocument')
     fail((value.shapes?.length ?? 0) + value.nodes.length > 500, 'tooManyObjects')
     const ids = new Set()
@@ -808,6 +809,19 @@ export function applyDrawingCommands(scene, commands, catalog = []) {
                 )
                 break
             }
+            case 'resize': {
+                // 改画布尺寸：新增 1400×840 / 1040×640 这类整页级图元时，
+                // 1440×900 的默认画布装不下第二颗 —— `clampNodePosition` 会把它夹回
+                // 左上角，与第一颗整块重叠。落点算法（`composition/placement.mjs`）
+                // 先算「需要多大」，再用这条指令把画布撑开，两者合成一个事务。
+                fail(
+                    !finite(command.width, 320, 8192) || !finite(command.height, 240, 8192),
+                    'invalidDocument'
+                )
+                next.width = command.width
+                next.height = command.height
+                break
+            }
             case 'connect': {
                 next.connections.push({
                     id: command.id,
@@ -815,6 +829,17 @@ export function applyDrawingCommands(scene, commands, catalog = []) {
                     from: command.from,
                     to: command.to
                 })
+                break
+            }
+            case 'disconnect': {
+                fail(
+                    !Array.isArray(command.ids) || !command.ids.length || command.ids.length > MAX_CONNECTIONS,
+                    'invalidCommands'
+                )
+                const existing = new Set(next.connections.map((line) => line.id))
+                const ids = new Set(command.ids)
+                fail([...ids].some((id) => !existing.has(id)), 'missingConnection')
+                next.connections = next.connections.filter((line) => !ids.has(line.id))
                 break
             }
             default:

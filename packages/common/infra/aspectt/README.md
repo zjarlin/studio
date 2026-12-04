@@ -40,7 +40,7 @@ TypeScript 的切面引擎，对标 JVM 生态的 **AspectJ**：用**切入点�
 ### 包分隔符为什么不是 `.`
 
 AspectJ 用 `.` 分隔包（`com.acme.service.ComponentController`）。本仓的包名本身就是一个
-标识（`@zjarlin/iot-assembly-ui`），里面带 `/` 与 `-`，用 `.` 会与「类名.成员名」撞车。
+标识（`@zjarlin/iot-device-ui`），里面带 `/` 与 `-`，用 `.` 会与「类名.成员名」撞车。
 所以定：**`包名:类名.成员名`**，`:` 之前是包；不带 `:` 就是只看类名。
 好处是 `explainPointcut` 输出的包名与 `package.json` 的 `name` 逐字一致，抄进 grep 就能定位。
 

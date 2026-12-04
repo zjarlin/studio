@@ -29,7 +29,7 @@
  * ## 包分隔符为什么不是 `.`
  *
  * AspectJ 用 `.` 分隔包（`com.acme.service.ComponentController`）。TS 世界里
- * 包名本身就是一个标识（`@zjarlin/iot-assembly-ui`），里面带 `/` 与 `-`，
+ * 包名本身就是一个标识（`@zjarlin/iot-device-ui`），里面带 `/` 与 `-`，
  * 用 `.` 当分隔符会与「类名.成员名」的写法撞在一起。所以本包定：
  * **`包名:类名.成员名`**，`:` 之前是包、之后是类；不带 `:` 就是只看类名。
  * 这是与 AspectJ **唯一**的语法差别，且它带来一个好处：`explainPointcut`
@@ -85,7 +85,7 @@ export class PointcutSyntaxError extends Error {
  * 解析切入点表达式。
  *
  * ```ts
- * parsePointcut("execution(* @zjarlin/iot-assembly-ui:*Controller.save(..)) && !marked('Audited')")
+ * parsePointcut("execution(* @zjarlin/iot-device-ui:*Controller.save(..)) && !marked('Audited')")
  * ```
  * 包名里可以有 `/` `-` `.`，所以类名段必须一直读到 `(`、`)`、空白、`&&`、`||`
  * 或末尾，再按「最后一个 `:` 之前是包」切。

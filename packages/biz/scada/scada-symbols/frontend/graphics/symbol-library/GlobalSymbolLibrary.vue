@@ -7,15 +7,25 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ProjectSymbolLibrary from './ProjectSymbolLibrary.vue'
 import { mergeGlobalSymbols } from './global-symbols.ts'
+import type { SymbolCategoryDisplayName } from './symbol-library-types.ts'
 
 const props = withDefaults(
-    defineProps<{ assets?: ScadaResource[]; disabled?: boolean; selectedCode?: string }>(),
+    defineProps<{
+        assets?: ScadaResource[]
+        disabled?: boolean
+        selectedCode?: string
+        /** 「打开这条图元」的请求（分栏点图元即编辑），带自增序号见 `ProjectSymbolLibrary`。 */
+        openSymbol?: { code: string; seq: number }
+        categoryDisplayName?: SymbolCategoryDisplayName
+    }>(),
     { assets: () => [], selectedCode: '' }
 )
 const emit = defineEmits<{
     assets: [assets: ScadaResource[]]
     dirty: [value: boolean]
     saving: [value: boolean]
+    /** 打开图元的请求已处理：宿主清空它，避免组件重挂载时再弹一次。 */
+    opened: [seq: number]
 }>()
 const { t } = useI18n({ useScope: 'global' })
 const { hasPermi } = usePermission()
@@ -73,9 +83,16 @@ onBeforeUnmount(() => { request++ })
             <ElAlert v-if="error" :title="error" type="error" :closable="false">
                 <ElButton :disabled="loading" @click="load">{{ t('scada.globalSymbolsRetry') }}</ElButton>
             </ElAlert>
+            <!--
+                打开请求原样透传，**不**在 `key` 里带它：`epoch` 是「换了身份 / 权限就整块重建」，
+                把一次性请求混进去会让每次点击都重建整个工坊（丢搜索词、重排分页）。
+                `ProjectSymbolLibrary` 自己按序号去重，只有它知道清单到没到。
+            -->
             <ProjectSymbolLibrary v-if="loaded" :key="epoch" variant="page" :assets="assets"
-                :disabled="disabled || loading" :selected-code="selectedCode" @assets="update"
-                @dirty="emit('dirty', $event)" @saving="emit('saving', $event)" />
+                :disabled="disabled || loading" :selected-code="selectedCode" :open-symbol="openSymbol"
+                :category-display-name="categoryDisplayName" @assets="update"
+                @dirty="emit('dirty', $event)" @saving="emit('saving', $event)"
+                @opened="emit('opened', $event)" />
             <p v-else-if="loading">{{ t('scada.globalSymbolsLoading') }}</p>
         </template>
     </section>

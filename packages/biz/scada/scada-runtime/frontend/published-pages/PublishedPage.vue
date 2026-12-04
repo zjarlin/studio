@@ -20,7 +20,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ProjectDrawing from '../project-assets/ProjectDrawing.vue'
 import { homeOpenTarget } from './component-events.mjs'
 
-const props = defineProps<{ code: string }>()
+const props = defineProps<{ code?: string; screen?: string; embedded?: boolean }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -46,13 +46,22 @@ async function load() {
     error.value = ''
     loading.value = false
     if (!active.value) return
-    if (!/^[a-z][a-z0-9_-]{0,63}$/.test(props.code)) {
+    if (!props.screen && !/^[a-z][a-z0-9_-]{0,63}$/.test(props.code ?? '')) {
         error.value = t('scada.pageChoose')
         return
     }
     loading.value = true
     try {
-        const result = await readPage(props.code)
+        let code = props.code
+        if (props.screen) {
+            const resolution = await resolvePage(props.screen)
+            if (sequence !== current) return
+            if (resolution.status !== 'RESOLVED' || !resolution.target) throw new Error(t(
+                resolution.status === 'AMBIGUOUS' ? 'scada.pageTargetAmbiguous' : 'scada.pageTargetUnavailable'))
+            code = resolution.target.code
+        }
+        if (!code) throw new Error(t('scada.pageChoose'))
+        const result = await readPage(code)
         pageViewState(result)
         if (current === sequence) release.value = result
     } catch (cause) {
@@ -140,7 +149,7 @@ function handleComponentEvent(payload: unknown) {
     void router.push(target)
 }
 
-watch([() => props.code, canvasIdentityRevision()], () => void load(), {
+watch([() => props.code, () => props.screen, canvasIdentityRevision()], () => void load(), {
     immediate: true
 })
 // 即便菜单误开了 KeepAlive，隐藏页面也卸载运行器，停止轮询、动画和订阅。
@@ -164,7 +173,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section class="published-page" :class="{ 'is-runtime': runPresentation }" :aria-busy="loading">
+    <section class="published-page" :class="{ 'is-runtime': runPresentation, 'is-embedded': embedded }" :aria-busy="loading">
         <p v-if="navigationNotice" class="published-page-notice" role="status" aria-live="polite">
             {{ navigationNotice }}
         </p>
@@ -197,6 +206,8 @@ onBeforeUnmount(() => {
     height: 100dvh;
     min-height: 0;
 }
+
+.published-page.is-embedded { height: 100%; min-height: 0; overflow: auto; }
 
 .published-page :deep(.project-drawing) {
     flex: 1;

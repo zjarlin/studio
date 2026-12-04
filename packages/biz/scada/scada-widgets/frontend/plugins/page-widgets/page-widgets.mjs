@@ -13,6 +13,7 @@ export const PAGE_WIDGET_SYMBOLS = {
   assetForm: 'page-asset-form',
   // 布局图元：把「左树右表」「查询 + 分页表格」这类常见结构做成可拖拽的页面骨架。
   splitLayout: 'page-split-layout',
+  screenTabs: 'page-screen-tabs',
   crudLayout: 'page-crud-layout'
 }
 
@@ -179,7 +180,7 @@ function normalizeSourceFields(list) {
       continue
     }
     seen.add(key)
-    const type = ['text', 'number', 'boolean', 'select', 'date', 'datetime'].includes(item?.type)
+    const type = ['text', 'password', 'number', 'boolean', 'select', 'date', 'datetime'].includes(item?.type)
       ? item.type
       : 'text'
     const maxLength = Math.trunc(Number(item?.maxLength))
@@ -372,7 +373,7 @@ export function resolvePageSource(source, config = {}) {
 const AVUE_FIELD_TYPES = {
   input: 'text',
   textarea: 'text',
-  password: 'text',
+  password: 'password',
   number: 'number',
   inputNumber: 'number',
   rate: 'number',
@@ -409,6 +410,25 @@ function dicOptionsOf(column) {
   )
 }
 
+const RESOURCE_SEARCH_OPERATORS = new Set(['like', 'gte', 'lte', 'in'])
+
+/** 只在发送时给查询键附加登记的操作符，表单仍以原字段名保存查询值。 */
+export function resourcePageSearch(query = {}, descriptor) {
+  const operators = new Map(
+    (Array.isArray(descriptor?.queryFields) ? descriptor.queryFields : [])
+      .filter((field) => RESOURCE_SEARCH_OPERATORS.has(field?.searchOperator))
+      .map((field) => [field.key, field.searchOperator])
+  )
+  return Object.fromEntries(Object.entries(query).flatMap(([key, raw]) => {
+    const value = typeof raw === 'string' ? raw.trim() : raw
+    if (value === '' || value === undefined || value === null) {
+      return []
+    }
+    const operator = operators.get(key)
+    return [[operator ? `${key}__${operator}` : key, value]]
+  }))
+}
+
 /**
  * 运行期资源的 `option` → 页面控件的来源描述。
  *
@@ -440,7 +460,8 @@ export function descriptorFromResourceOption(option, fallbackLabel = '') {
     }
     const label = text(item?.label, key)
     const options = dicOptionsOf(item)
-    const hidden = item?.hide === true || item?.display === false
+    const type = fieldTypeOf(item)
+    const hidden = item?.hide === true || item?.display === false || type === 'password'
     if (!hidden) {
       columns.push({
         key,
@@ -457,10 +478,10 @@ export function descriptorFromResourceOption(option, fallbackLabel = '') {
         label,
         placeholder: '请输入' + label,
         type: options.length ? 'select' : 'text',
-        options
+        options,
+        ...(RESOURCE_SEARCH_OPERATORS.has(item.searchOperator) ? { searchOperator: item.searchOperator } : {})
       })
     }
-    const type = fieldTypeOf(item)
     const required = Array.isArray(item?.rules) && item.rules.some((rule) => rule?.required === true)
     if (required) {
       requiredFields.push(key)
@@ -609,8 +630,8 @@ export function resolveQueryFields(source, config = {}) {
     key: field.key,
     label: field.label,
     placeholder: field.placeholder ?? '',
-    type: 'text',
-    options: []
+    type: field.type ?? 'text',
+    options: field.options ?? []
   }))
 }
 
@@ -1400,7 +1421,7 @@ export function formCreateRules(source, config = {}) {
   return resolvePageSource(source, config).fields.map((field) => {
     const type = field.type === 'number'
       ? 'inputNumber'
-      : field.type === 'select' || Array.isArray(field.options)
+      : field.type === 'select'
         ? 'select'
         : field.type === 'boolean'
           ? 'switch'
@@ -1426,6 +1447,9 @@ export function formCreateRules(source, config = {}) {
     }
     if (type === 'input') {
       rule.props.clearable = true
+      if (field.type === 'password') {
+        rule.props.type = 'password'
+      }
       if (field.maxLength) {
         rule.props.maxlength = field.maxLength
         rule.props.showWordLimit = true
@@ -1667,6 +1691,10 @@ export function buildPageRequest(nodeId, source, kind, params = {}, config = {})
  */
 export const PAGE_WIDGET_DEFINITIONS = [
   {
+    code: PAGE_WIDGET_SYMBOLS.screenTabs, name: '子画面页签', category: '页面', width: 960, height: 600, ports: [],
+    parts: [{ id: 'frame', d: 'M 1 1 H 959 V 599 H 1 Z M 1 40 H 959', fill: 'body', stroke: 'outline', strokeWidth: 2 }]
+  },
+  {
     code: PAGE_WIDGET_SYMBOLS.categoryTree,
     name: '分类树',
     category: '页面',
@@ -1700,12 +1728,17 @@ export const PAGE_WIDGET_DEFINITIONS = [
     code: PAGE_WIDGET_SYMBOLS.queryBar,
     name: '查询栏',
     category: '页面',
-    width: 520,
-    height: 96,
+    // 760×140 是**实测**的下限，不是随手填的：一个查询栏最少是
+    // 「两个字段（标签 + 输入框）+ 查询 + 重置」，Element Plus 一行放不下的部分会换行，
+    // 520×96 时按钮被裁成半截（画布上看得见、点不着）。
+    // 宽度再窄就要自己改宽度；高度不再自动长，因为图元尺寸是画布上的显式几何。
+    width: 760,
+    height: 140,
     ports: [],
     parts: [
-      { id: 'frame', d: 'M 2 2 H 518 V 94 H 2 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
-      { id: 'fields', d: 'M 14 40 H 190 M 206 40 H 382 M 398 40 H 506', fill: 'none', stroke: 'outline', strokeWidth: 1 }
+      { id: 'frame', d: 'M 2 2 H 758 V 138 H 2 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
+      { id: 'fields', d: 'M 14 44 H 210 M 226 44 H 430 M 446 44 H 690', fill: 'none', stroke: 'outline', strokeWidth: 1 },
+      { id: 'actions', d: 'M 500 96 H 592 M 600 96 H 690', fill: 'none', stroke: 'outline', strokeWidth: 1 }
     ]
   },
   {

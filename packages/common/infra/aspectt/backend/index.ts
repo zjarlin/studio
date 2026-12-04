@@ -59,7 +59,7 @@ const APPLIED = new WeakMap<object, Applied>()
 export interface ApplyAspectsOptions extends WeaveOptions {
   /** 切面来源。缺省 {@link processAspectRegistry}。 */
   readonly registry?: AspectRegistry
-  /** 实例所在包名（`@zjarlin/iot-assembly-ui`），`execution(* pkg:Class.m(..))` 用。 */
+  /** 实例所在包名（`@zjarlin/iot-device-ui`），`execution(* pkg:Class.m(..))` 用。 */
   readonly packageName?: string
   /** 类名覆盖；缺省取 `instance.constructor.name`，匿名对象必须显式给。 */
   readonly className?: string

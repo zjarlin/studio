@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateScene } from '../frontend/graphics/scene.mjs'
+import { applyDrawingCommands, validateScene } from '../frontend/graphics/scene.mjs'
 
 // 节点落位的夹取规则：小图标要给右下角名称标签留位置（144×145 的标签框），
 // 而整页级图元（1024×640 的多文件源码包）比标签框宽得多，右/下边界必须按图元自身尺寸算。
@@ -77,5 +77,30 @@ test('底色只收六位十六进制：写 rgba()/渐变/空串一律拒绝', ()
       /invalidBackground/,
       `应当拒绝 ${JSON.stringify(value)}`
     )
+  }
+})
+
+// ---- resize：画布尺寸也是一条绘图指令 ----
+//
+// 整页级图元（1400×840）放不进 1440×900 的默认画布，「撑开画布 + 加图元」必须是
+// **同一个** `applyDrawingCommands` 批次：分两次写会出现一帧错位，撤销一次也只回退一半。
+test('resize 撑开画布后，落点不再被夹回左上角', () => {
+  const big = { code: 'split', name: '左树右表', width: 1400, height: 840, ports: [] }
+  const first = { id: 'a', symbol: 'split', x: 20, y: 20, scale: 1, rotation: 0, label: '', state: 'idle' }
+  const second = { id: 'b', symbol: 'split', x: 20, y: 880, scale: 1, rotation: 0, label: '', state: 'idle' }
+  const result = applyDrawingCommands(
+    { version: 1, width: 1440, height: 900, nodes: [first], connections: [] },
+    [{ op: 'resize', width: 1420, height: 1746 }, { op: 'add', node: second }],
+    [big]
+  )
+  assert.equal(result.width, 1420)
+  assert.equal(result.height, 1746)
+  assert.equal(result.nodes[1].y, 880, '撑开画布之后 y 必须原样保留')
+})
+
+test('resize 超出 320..8192 / 240..8192 直接拒绝', () => {
+  const base = { version: 1, width: 1440, height: 900, nodes: [], connections: [] }
+  for (const [width, height] of [[319, 900], [1440, 239], [8193, 900], [1440, 8193]]) {
+    assert.throws(() => applyDrawingCommands(base, [{ op: 'resize', width, height }]), /invalidDocument/)
   }
 })

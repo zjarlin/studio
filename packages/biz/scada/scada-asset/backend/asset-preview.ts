@@ -27,7 +27,7 @@
  *
  * `observations` 必须是真的设备采样 —— 求值器只消费快照，它自己不发请求。
  * 拿到快照的唯一途径是 `iot-assembly` 的 `TelemetryQueryService.latest()`，
- * 而 `scada-asset` **不依赖** `@zjarlin/iot-assembly-ui`（两个包互不依赖，
+ * 而 `scada-asset` **不依赖** `@zjarlin/iot-device-ui`（两个包互不依赖，
  * 让「组态」与「装配」保持可分别交付）。
  *
  * 所以这里声明一个端口（{@link TELEMETRY_LATEST}），宿主在组合根把它绑成

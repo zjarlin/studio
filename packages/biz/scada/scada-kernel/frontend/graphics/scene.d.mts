@@ -221,8 +221,10 @@ export type DrawingCommand =
         id: string
         patch: Partial<Omit<DrawingNode, 'id' | 'symbol'>>
     }
+    | { op: 'resize'; width: number; height: number }
     | { op: 'remove'; id: string }
     | { op: 'connect'; kind?: 'data'; id: string; from: DrawingEndpoint; to: DrawingEndpoint }
+    | { op: 'disconnect'; ids: string[] }
 export class DrawingError extends Error {
     code: string
     constructor(code: string)

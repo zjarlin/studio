@@ -10,6 +10,10 @@
 
   进入画面、在画面之间切换都不改折叠状态：折起与否只由用户点图标栏顶部的折叠按钮决定，
   目录不会因为「点了一下画面」自己消失（找下一张图时最烦的就是它刚收起来又要再点开）。
+
+  单击一条条目就是「打开它」：画面直接进画布，图元弹图元编辑器（与画布上点节点同一语义）。
+  选中态只负责高亮；「打开」另发一条事件，因为选中没变化时 `Finder` 不再发 `select`，
+  用户关掉编辑器再点同一条会静默无反应。
 -->
 <script setup lang="ts">
 import {
@@ -77,6 +81,8 @@ const emit = defineEmits<{
     'update:tree': [tree: ExplorerTree]
     selectView: [id: string]
     selectAsset: [code: string]
+    /** 打开一条图元：宿主据此弹出图元编辑器（与画布上点节点同一动作）。 */
+    openSymbol: [code: string]
     selectTool: [tool: WorkspaceTool, tab?: WorkshopTab]
     viewCommand: [command: 'rename' | 'duplicate' | 'delete', view: ScadaView]
     create: []
@@ -131,12 +137,31 @@ watch(
  */
 const collapsed = ref(false)
 
-/**
- * 模型素材没有目录树：素材是随包发布的静态文件，不归属于任何租户目录。
- * 这一根下只保留图标栏（展开也只会是一个空分栏），离开时恢复用户原来的折叠选择。
- */
-const treesless = computed(() => shownRoot.value === 'models')
-const showPanel = computed(() => !collapsed.value && !treesless.value)
+const showPanel = computed(() => !collapsed.value)
+const modelRoot = computed(() => shownRoot.value === 'models')
+const modelEntries = ref<ExplorerItem[]>([])
+const modelLoadError = ref('')
+watch(
+    modelRoot,
+    async (active) => {
+        if (!active || modelEntries.value.length) {
+            return
+        }
+        try {
+            const { modelCatalog } = await import('@scada-3d/graphics/model-library/models.catalog.mjs')
+            modelEntries.value = modelCatalog.map((model) => ({
+                code: model.id,
+                label: model.name,
+                category: model.cat,
+                categoryLabel: model.category
+            }))
+            modelLoadError.value = ''
+        } catch (cause) {
+            modelLoadError.value = cause instanceof Error ? cause.message : String(cause)
+        }
+    },
+    { immediate: true }
+)
 
 /** 折叠按钮：图标栏顶部常驻，展开与收起是同一个位置，不另造第二个入口。 */
 function toggleCollapsed() {
@@ -157,8 +182,7 @@ const entries = computed<ExplorerItem[]>(() => {
             disabled: view.editor !== 'drawing'
         }))
     }
-    // 模型素材来自素材包，不在租户资产里：这一根没有条目（分栏本来就收起）。
-    if (shownRoot.value === 'models') return []
+    if (modelRoot.value) return modelEntries.value
     const kind = shownRoot.value === 'symbols' ? 'SYMBOL' : 'API'
     const list = (props.assets ?? []).filter((asset) => asset.kind === kind)
     // 资产种类是 `API`；`HTTP_REQUEST` 是事件动作类型，拿它过滤只会得到空列表。
@@ -204,7 +228,7 @@ function selectionPath(): string[] {
     return code ? nodeChain(nodes.value, `${root}:${code}`) : []
 }
 watch(
-    [shownRoot, () => props.selectedViewId, () => props.selectedAssetCode],
+    [shownRoot, () => props.selectedViewId, () => props.selectedAssetCode, modelEntries],
     () => {
         path.value = selectionPath()
     },
@@ -269,7 +293,11 @@ function onSelect(node: FinderNode) {
 function onOpen(node: FinderNode) {
     const data = dataOf(node)
     // 目录双击不展开第二层，选中已经足够（分栏本来就会展开下一栏）。
-    if (!data || data.kind === 'item') onSelect(node)
+    if (!data) return
+    onSelect(node)
+    // 双击 / Enter 与单击同义：图元直接弹编辑器。单击那条走 `rowBindings`，
+    // 因为「已经选中后再点同一行」不会产生 `select` 事件。
+    if (data.kind === 'item' && data.root === 'symbols' && data.code) emit('openSymbol', data.code)
 }
 
 function iconOf(node: FinderNode) {
@@ -277,6 +305,7 @@ function iconOf(node: FinderNode) {
     if (!data) return Folder
     if (data.kind === 'folder' || data.kind === 'category') return Folder
     if (data.root === 'views') return Picture
+    if (data.root === 'models') return Box
     return data.root === 'symbols' ? Grid : Link
 }
 
@@ -295,6 +324,9 @@ const menu = ref<{ open: boolean; x: number; y: number; node: FinderNode | null 
 const menuData = computed(() => (menu.value.node ? dataOf(menu.value.node) : null))
 
 function openMenu(event: MouseEvent | Event, node: FinderNode | null) {
+    if (modelRoot.value) {
+        return
+    }
     const pointer = event as MouseEvent
     menu.value = { open: true, x: pointer.clientX ?? 0, y: pointer.clientY ?? 0, node }
 }
@@ -414,10 +446,13 @@ function handleCommand(command: string) {
     }
 }
 
-/** 空白处右键：定位到根栏对应的容器（事件来自分栏外层，没有具体节点）。 */
+/** 以点击的分栏为准；左栏即使已有选中项，其空白处仍属于根目录。 */
 function onBlankContextMenu(event: MouseEvent) {
     if (props.disabled) return
-    openMenu(event, null)
+    const column = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-depth]') : null
+    const depth = Number(column?.dataset.depth ?? 0)
+    const parent = depth > 0 ? selectedNodes(nodes.value, path.value)[depth - 1] : null
+    openMenu(event, parent ?? null)
 }
 
 /* ── 目录的新建 / 重命名 / 删除 ─────────────────────────────────────────── */
@@ -543,14 +578,72 @@ function submitMove() {
     emit('update:tree', placeItem(props.tree, shownRoot.value, dialog.code, dialog.folderId))
     dialog.open = false
 }
+
+const dragged = ref<NodeData | null>(null)
+const dropTarget = ref('')
+
+function clearDrag() {
+    dragged.value = null
+    dropTarget.value = ''
+}
+
+function rowBindings(node: FinderNode) {
+    const data = dataOf(node)
+    if (!data || modelRoot.value || props.disabled) return {}
+    if (data.kind === 'item' && data.code) {
+        // 图元的「单击即打开」挂在这一行上，而不是依赖 `select`：`Finder` 在选中
+        // 没有变化时不发事件，用户关掉编辑器再点同一条会以为坏了。拖拽是按下+移动，
+        // 不产生 click，所以与整理目录的拖放不冲突。
+        const code = data.code
+        const open = data.root === 'symbols' ? () => emit('openSymbol', code) : undefined
+        if (!props.canManage) return open ? { onClick: open } : {}
+        return {
+            draggable: true,
+            onDragstart(event: DragEvent) {
+                if (!event.dataTransfer) return
+                dragged.value = data
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('application/x-workspace-item', node.id)
+            },
+            onDragend: clearDrag,
+            ...(open ? { onClick: open } : {})
+        }
+    }
+    // 目录的拖放是整理动作：没有管理权限时整条都不要（图元条目那条已在上面的分支返回）。
+    if (!props.canManage) return {}
+    const folderId = data.folderId
+    if (data.kind !== 'folder' || !folderId) return {}
+    function movable() {
+        const source = dragged.value
+        return source?.root === shownRoot.value && source.root === data?.root && source.code &&
+            props.tree.placement[source.root]?.[source.code] !== folderId ? source.code : ''
+    }
+    return {
+        class: { 'workspace-folder-target': dropTarget.value === node.id },
+        onDragover(event: DragEvent) {
+            if (!movable() || !event.dataTransfer) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+            dropTarget.value = node.id
+        },
+        onDragleave() { dropTarget.value = '' },
+        onDrop(event: DragEvent) {
+            const code = movable()
+            clearDrag()
+            if (!code) return
+            event.preventDefault()
+            emit('update:tree', placeItem(props.tree, shownRoot.value, code, folderId))
+        }
+    }
+}
 </script>
 
 <template>
-    <aside class="workspace-explorer" :class="{ 'is-collapsed': collapsed || treesless }"
+    <aside class="workspace-explorer" :class="{ 'is-collapsed': collapsed }"
         :aria-label="t('scada.explorerLabel')">
         <div class="workspace-explorer__rail">
             <!-- 折叠是纯布局动作：workspace 忙/只读时（disabled）也照样能用，所以不跟 disabled 联动。 -->
-            <button v-if="!treesless" type="button" class="workspace-explorer__collapse"
+            <button type="button" class="workspace-explorer__collapse"
                 :title="t(collapsed ? 'scada.explorerExpand' : 'scada.explorerCollapse')"
                 :aria-label="t(collapsed ? 'scada.explorerExpand' : 'scada.explorerCollapse')"
                 :aria-expanded="!collapsed" data-explorer-collapse @click="toggleCollapsed">
@@ -572,7 +665,7 @@ function submitMove() {
         <div v-if="showPanel" class="workspace-explorer__panel">
             <header class="workspace-explorer__header">
                 <span class="workspace-explorer__title">{{ rootLabel }}</span>
-                <div class="shrink-0 whitespace-nowrap">
+                <div v-if="!modelRoot" class="shrink-0 whitespace-nowrap">
                     <ElButton v-if="selectedDirectory" text size="small" :icon="EditPen"
                         :title="t('scada.explorerRename')" :aria-label="t('scada.explorerRename')"
                         :disabled="disabled || !canManage" @click="openNameDialog('', selectedDirectory)" />
@@ -581,10 +674,11 @@ function submitMove() {
                         data-explorer-new-folder @click="openNameDialog()" />
                 </div>
             </header>
-            <div class="workspace-explorer__columns" @contextmenu.self.prevent="onBlankContextMenu">
-                <Finder :items="nodes" :path="path" :label="rootLabel" :empty-text="t('scada.explorerEmpty')"
+            <div class="workspace-explorer__columns" @contextmenu.prevent="onBlankContextMenu">
+                <ElAlert v-if="modelRoot && modelLoadError" :title="modelLoadError" type="error" :closable="false" />
+                <Finder v-else :items="nodes" :path="path" :label="rootLabel" :empty-text="t('scada.explorerEmpty')"
                     :pager-prev-label="t('scada.explorerPagerPrev')" :pager-next-label="t('scada.explorerPagerNext')"
-                    :disabled="disabled" data-explorer-columns @update:path="path = $event" @select="onSelect"
+                    :disabled="disabled" :row-bindings="rowBindings" data-explorer-columns @update:path="path = $event" @select="onSelect"
                     @open="onOpen" @contextmenu="(node, event) => openMenu(event, node)">
                     <template #icon="{ node }">
                         <ElIcon>
@@ -598,7 +692,7 @@ function submitMove() {
                     </template>
                 </Finder>
             </div>
-            <footer class="workspace-explorer__footer">
+            <footer v-if="!modelRoot" class="workspace-explorer__footer">
                 <ElButton text size="small" :icon="FolderAdd" :disabled="disabled || !canManage"
                     data-explorer-new-folder @click="openNameDialog()">{{ t('scada.explorerNewFolder') }}
                 </ElButton>
@@ -625,9 +719,11 @@ function submitMove() {
         <ElDialog v-model="moveDialog.open" :title="t('scada.explorerMoveTo')" width="min(380px, 92vw)"
             append-to="body">
             <p class="workspace-explorer__move-target">{{ moveDialog.label }}</p>
-            <ElSelect v-model="moveDialog.folderId" style="width: 100%">
+            <ElSelect v-model="moveDialog.folderId" class="w-full" filterable
+                :placeholder="t('scada.explorerSearchFolders')" :aria-label="t('scada.explorerSearchFolders')"
+                :no-match-text="t('scada.explorerNoMatchingFolders')">
                 <ElOption v-for="option in moveOptions" :key="option.id || 'root'" :value="option.id"
-                    :label="`${'　'.repeat(option.depth)}${option.label}`" :disabled="option.disabled" />
+                    :label="option.label" :disabled="option.disabled" />
             </ElSelect>
             <template #footer>
                 <ElButton @click="moveDialog.open = false">{{ t('scada.cancel') }}</ElButton>
@@ -640,6 +736,10 @@ function submitMove() {
 </template>
 
 <style scoped>
+.workspace-explorer__columns :deep(.workspace-folder-target) {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: -2px;
+}
 .workspace-explorer {
     display: flex;
     min-width: 0;

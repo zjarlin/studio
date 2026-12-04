@@ -91,7 +91,7 @@ function paginate(rows: EntityRecord[], params: Record<string, unknown>): PageRe
  *
  * 刻意**不**假装自己有后端能力：
  *   * 没有租户、权限、审计字段，那些是后端的事；
- *   * `getIotDeviceAssembly` 固定返回空 revision —— 装配（协议/点位）由 `iot-assembly` 提供，
+ *   * `getIotDeviceAssembly` 固定返回空 revision —— 装配（协议与点位）由宿主的装配服务提供，
  *     它没有被装进来时这里也不该编一个假版本号出来；
  *   * `applyIotDeviceProduct` 直接改设备的 `productId`：没有装配层时的等价语义，
  *     设备的归属就是它自己的一个字段；

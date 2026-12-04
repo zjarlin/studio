@@ -1,8 +1,21 @@
 <script setup lang="ts">
 // 页面控件的统一外观：深色面板、标题栏与状态提示，避免每个控件各写一套样式。
-defineProps<{
+import { computed } from 'vue'
+
+const props = defineProps<{
   /** 控件种类钩子：供宿主与 E2E 精确定位，不参与业务逻辑。 */
   kind?: string
+  /**
+   * 面板底色。
+   *
+   * 空串＝跟随主题（`--scada-widget-bg`）。平铺到画布上的页面控件各自是一块面板，
+   * 每一块都会盖住「画面背景」—— 所以底色必须是**每个图元自己的**配置项，
+   * 否则一旦页面由多颗图元拼成，「整张画面改背景」就永远看不见效果。
+   * 填 `transparent` 即透出画面背景。
+   */
+  background?: string
+  /** 边框：与底色同理，整页铺满时要去掉边框才能和画面背景连成一片。 */
+  border?: string
   title?: string
   subtitle?: string
   status?: string
@@ -14,6 +27,23 @@ defineProps<{
    */
   compact?: boolean
 }>()
+
+/**
+ * 只覆盖**显式配置过**的属性。
+ *
+ * `undefined` 而不是空对象：不配置时 `style` 完全缺席，CSS 里的
+ * `var(--scada-widget-bg)` 与 `1px solid var(--scada-widget-border)` 照常生效 ——
+ * 一旦给 `background: ''`，内联样式会把主题色顶掉（空值算非法值，浏览器丢掉声明，
+ * 表面上一样，但「跟随主题」就不再是「不写」而是「写了个空」）。
+ */
+const panelStyle = computed(() => {
+  const style: Record<string, string> = {}
+  const background = props.background?.trim()
+  if (background) style.background = background
+  const border = props.border?.trim()
+  if (border) style.border = border
+  return Object.keys(style).length ? style : undefined
+})
 </script>
 
 <template>
@@ -22,6 +52,7 @@ defineProps<{
     :class="{ 'page-panel--compact': compact }"
     :data-page-widget="kind ?? ''"
     :data-page-status="status ?? 'idle'"
+    :style="panelStyle"
   >
     <header v-if="title || subtitle" class="page-panel__head">
       <strong>{{ title }}</strong>

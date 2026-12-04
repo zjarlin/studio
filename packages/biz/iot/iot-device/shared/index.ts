@@ -189,3 +189,5 @@ export const IOT_DEVICE_SERVICE_TOKEN = Symbol.for(
 export const ACQUISITION_TOKEN = Symbol.for(
   ACQUISITION,
 ) as ServiceToken<AcquisitionService>
+
+export * from './assembly.ts'

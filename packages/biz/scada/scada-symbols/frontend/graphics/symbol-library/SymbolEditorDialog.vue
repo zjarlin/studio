@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { getGlobalSymbolChanges } from '@scada-host/api/scadaApi.ts'
+import { useI18n } from '@scada-host/host/i18n.ts'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
-import { ElMessage } from 'element-plus'
+import { ElCascader, ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import AssetChanges from '../asset-history/AssetChanges.vue'
 import AssetReferences from '../asset-history/AssetReferences.vue'
 import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
 import type { SymbolDraft } from '../symbol-editor/symbol-draft-types.ts'
 import { symbolRecipePackage } from '../symbol-editor/symbol-sfc-recipe.mjs'
-import type { SymbolDraftForm } from './symbol-library-types.ts'
+import type { SymbolCategoryChoice, SymbolDraftForm } from './symbol-library-types.ts'
 
 // 全局图元的唯一编辑入口：元数据、绘制（静态/模板/HTML/图表/组件/SVG）和引用历史同在一个对话框。
 // 之前「编辑」只改名称、「绘制」另开一个窗口，同一份图元要在两个弹窗之间来回；现在一次保存。
@@ -17,6 +18,7 @@ const props = defineProps<{
     form: SymbolDraftForm
     draft: SymbolDraft | null
     assets: ScadaResource[]
+    categoryChoices: SymbolCategoryChoice[]
     disabled?: boolean
     saving?: boolean
 }>()
@@ -27,6 +29,25 @@ const emit = defineEmits<{
 }>()
 
 const editor = ref<InstanceType<typeof SymbolDraftEditor>>()
+const { t } = useI18n()
+const categoryPicker = { checkStrictly: true, checkOnClickLeaf: true }
+const categoryPath = computed(() => {
+    const { category, equipmentType } = props.form
+    return equipmentType ? [category.trim(), equipmentType] : [category.trim()]
+})
+
+function selectCategory(value: unknown) {
+    if (!Array.isArray(value) || typeof value[0] !== 'string') {
+        return
+    }
+    const category = props.categoryChoices.find((choice) => choice.value === value[0])
+    if (!category) {
+        return
+    }
+    props.form.category = category.value
+    props.form.equipmentType = category.children?.find((choice) => choice.value === value[1])?.value ?? ''
+}
+
 const changes = ref<InstanceType<typeof AssetChanges>>()
 // 引用与变更历史默认收起：编辑图元时先给几何空间，需要时再展开。
 const detail = ref<HTMLDetailsElement>()
@@ -149,8 +170,10 @@ function save() {
             <ElFormItem label="名称">
                 <ElInput v-model="form.name" maxlength="80" />
             </ElFormItem>
-            <ElFormItem label="分类">
-                <ElInput v-model="form.category" maxlength="40" />
+            <ElFormItem :label="t('scada.symbolCategory')">
+                <ElCascader :model-value="categoryPath" :options="categoryChoices" :props="categoryPicker"
+                    :placeholder="t('scada.symbolCategoryPlaceholder')" class="w-full"
+                    @update:model-value="selectCategory" />
             </ElFormItem>
             <!-- 图元定义尺寸就是图元盒子与实时 iframe 的宽度：128×128 的图元放到 1440×900
            画面上必然留一大片边，铺满需要这个尺寸本身够大（16–1024）。 -->

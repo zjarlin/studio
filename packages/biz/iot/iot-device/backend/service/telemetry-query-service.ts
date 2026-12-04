@@ -1,0 +1,860 @@
+/**
+ * 装配运行时的五条只读查询：`latest` / `status` / `history-page` / `events` /
+ * `operations`，对应 Kotlin `TelemetryQueries` + `OperationStore.history()`。
+ *
+ * 入口统一走 `AssemblyViewService.ownerNodeId()`（资产存在性 + 归档 + 租户），
+ * 所以这里只处理「拿到 nodeId 之后」的时序与状态查询。
+ *
+ * ## 端口能表达什么、不能表达什么
+ *
+ * 谓词读端口（`db.queries()`）只有判据 + 排序 + 区间，所以本文件分成两类：
+ *
+ * | 读 | 走哪条 | 为什么 |
+ * | --- | --- | --- |
+ * | `latest` / `events` / `operations` / `history` / `history-page` | `queries()` | 判据都是等值、`oneOf`、`>=`、`<`，端口全覆盖 |
+ * | `statistics` / `bucketStatistics` | 裸 SQL（`db.query()`） | 需要 `COUNT/MIN/MAX/AVG` + `GROUP BY` + 分桶表达式；端口没有聚合入口 |
+ *
+ * 聚合那两条**故意**保留裸 SQL：拆成「把窗口内的行全读回 JS 再算」在 31 天窗口上
+ * 是几十万行的一次传输（`/history-page` 一页只有 20 条，总数却可能是几十万），
+ * 而分桶表达式本身是方言函数（PG 的 `extract(epoch …)` / sql.js 的 `julianday`），
+ * 判据层表达不了。两处的方言分支与理由都写在各自的方法上。
+ *
+ * ## 跨方言要点
+ *
+ * - PG 的 `sampled_at` 等是 `timestamptz`，`pg` 交 `Date`；sql.js 写的是整数
+ *   毫秒，读回 number。读侧统一经 {@link isoText} 转 ISO 字符串，
+ *   前端 `new Date(value)` 两种方言都能解析。
+ * - `value` / `raw_value` / `data` / `input` / `result` 在 PG 是 JSONB（驱动直接
+ *   parse 成对象）、sql.js 是 TEXT；{@link jsonValue} 两种形状都收。
+ * - 所有编号列由描述符判成 `bigint` 并自动 `cast(… as text)`，调用点不写 CAST。
+ * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
+ *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
+ */
+import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
+import {
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOptions,
+} from '@zjarlin/grm-db/backend'
+import { bindId } from '@zjarlin/entity-model/backend'
+import { platformError } from '@zjarlin/platform-http/shared'
+import type {
+  AssemblyEventView,
+  AssemblyHistoryPage,
+  ConnectionStatusView,
+  Observation,
+  OperationRecord,
+  PropertySample,
+  PropertyConfiguration,
+  AssemblyView,
+} from '../../shared/assembly.ts'
+import { AssemblyViewService } from './assembly-view-service.ts'
+import { compileAssemblyPlan } from './assembly-plan.ts'
+import { greaterThan, lessThan } from './value-predicates.ts'
+
+/**
+ * 设备同步试读端口。
+ *
+ * 采集 worker 持有真实的 PLC / MQTT 会话，但它的实现依赖 `node:net` / 串口，
+ * 不能从浏览器安全入口导出。因此这里只声明端口：HTTP 侧持有类型、worker 侧
+ * 在进程启动时注入实现，浏览器进程内后端形态没有 worker 时退化为读采样快照。
+ */
+export interface DevicePreview {
+  /** 真读一组点位；返回样本按入参 points 顺序，每条都带 key。 */
+  read(view: AssemblyView, points: readonly PropertyConfiguration[]): Promise<readonly PropertySample[]>
+}
+
+/**
+ * `DevicePreview` 的 DI token。
+ *
+ * 它**必须**在调用期解析（`resolveService`），不能做构造注入 —— 这是宿主真实
+ * 绑定顺序决定的：`GRM_DB` 先绑，采集 worker 的预览端口只有「同进程跑 worker」
+ * 的形态才后绑。用 `@inject` 会让 `getAll(ApiController)` 在预览端口缺席时整体
+ * 抛出（整站 404）；用 `@optionalInject` 会被 `InversifyBackend` 的 eager 单例
+ * 实例化钉死成 `undefined`（端口到了也不回头）。两种都是静默缺陷。
+ *
+ * 未在当前进程启动 worker 时，`/read` 读取最近的采样快照。
+ */
+export const DEVICE_PREVIEW: unique symbol = Symbol.for('zjarlin.iot.device-preview')
+
+/**
+ * 本服务要的连接面。
+ *
+ * 三项，各有不可替代的用处：
+ *
+ * - `queries()` —— 谓词读端口，五个列表查询都走它；
+ * - `dialect()` —— 时间参数与分桶表达式的方言分支（见文件头）；
+ * - `query()` —— `statistics` / `bucketStatistics` 的两条聚合语句（端口没有聚合入口）。
+ *
+ * `query()` 是**读**用的，所以这里不收 `writes()` / `transaction()`：这个服务
+ * 从来不改一行。
+ */
+export interface TelemetryDbConnection extends Pick<Db, 'queries' | 'dialect' | 'query'> {}
+
+const LATEST = 'IotAggregateLatest'
+const TELEMETRY = 'IotAggregateTelemetry'
+const COLLECTION_STATE = 'IotConnectionCollectionState'
+const EVENT = 'IotObservedEvent'
+const OPERATION = 'IotOperation'
+const CONNECTION = 'IotConnection'
+const RELATION = 'BaseNodeRelation'
+const STATE = 'IotAssemblyState'
+const NODE = 'IotNode'
+
+const USES_CONNECTION_EDGE = 'USES_CONNECTION'
+
+/** Kotlin `TelemetryQueries.events(owner, after, 200)` 的硬编码上限。 */
+const EVENT_LIMIT = 200
+/** Kotlin `OperationStore.history()` 的硬编码上限。 */
+const OPERATION_LIMIT = 200
+/** `/history-page` 默认窗口 24 小时（`/history` 是 1 小时，别混用）。 */
+const DEFAULT_WINDOW_MILLIS = 24 * 60 * 60 * 1000
+/** `/history` 是 1 小时窗口（`/history-page` 是 24 小时，别混用）。 */
+const HISTORY_WINDOW_MILLIS = 60 * 60 * 1000
+const MAX_WINDOW_MILLIS = 31 * 24 * 60 * 60 * 1000
+const DEFAULT_HISTORY_LIMIT = 200
+const MINUTE_MILLIS = 60_000
+const DAY_MILLIS = 24 * 60 * 60 * 1000
+/** `/status` 的 STALE 判据：超过 2 分钟没轮询就算「掉线」。 */
+const STALE_MILLIS = 120_000
+
+/** `iot_aggregate_telemetry` / `iot_aggregate_latest` 共用的样本投影。 */
+const SAMPLE_PROPERTIES = [
+  'sampledAt', 'propertyId', 'identifier', 'value', 'rawValue', 'quality', 'sourceTime', 'error',
+] as const
+
+@Single()
+export class TelemetryQueryService {
+  private readonly db: TelemetryDbConnection
+
+  constructor(
+    @inject(GRM_DB) connection: Db,
+    @inject(AssemblyViewService) private readonly views: AssemblyViewService,
+  ) {
+    this.db = connection
+  }
+
+  /**
+   * 采集 worker 的真读端口 —— **调用期**解析，构造期不碰。
+   *
+   * 理由见 {@link DEVICE_PREVIEW}：它是一个「可能没有」的宿主端口，而构造注入
+   * 的两种写法（`@inject` / `@optionalInject`）在宿主真实绑定顺序下都会变成
+   * 静默缺陷（整站 404，或者永远 undefined）。`resolveService` 每次都问当前容器，
+   * 所以「先起 HTTP、后起 worker」与「只有 HTTP」两种形态都得到确定的语义。
+   */
+  private get devicePreview(): DevicePreview | undefined {
+    return resolveService(DEVICE_PREVIEW)
+  }
+
+  /** `GET /iot/{kind}/assembly/latest?id=` → `Observation[]`。 */
+  async latest(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+  ): Promise<readonly Observation[]> {
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const rows = await this.rowsOf<SampleRow>(LATEST, ['propertyId', ...SAMPLE_PROPERTIES], {
+      filters: [{ kind: 'equals', property: 'deviceNodeId', value: nodeParam }],
+      orders: [{ property: 'identifier', direction: 'asc' }],
+    })
+    // 原 SQL 的 `innerJoin iot_node p on p.id = l.propertyId AND p.archived = false`：
+    // 点位节点被归档就不出现。判据在 `iot_node` 上，只能另查一次 —— 交互实例
+    // 自己没有租户列，归属由 owner 决定（owner 已在入口校验），所以这里**不带租户**。
+    const alive = await this.unarchivedNodeIds(rows.map((row) => String(row.propertyId)))
+    return rows
+      .filter((row) => alive.has(String(row.propertyId)))
+      .map((row) => observationOf(row, String(row.propertyId)))
+  }
+
+  /**
+   * `POST /iot/{kind}/assembly/read?id=&component=` → `PropertySample[]`。
+   *
+   * 对应 Kotlin `DeviceOperations.preview()`：按 component 选点后租真实会话读一次。
+   * 进程内 worker 存在时经注入的 {@link DevicePreview} 端口真读设备；没有 worker 的
+   * 形态（浏览器内嵌后端）退化为读最近采样快照——已有 latest 的点位照常回传，
+   * 其余以 `WAITING` + 明确 error 告知「没有试读值」。绝不把「没读到」伪装成 `OK`。
+   */
+  async preview(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+    component: string | null,
+  ): Promise<readonly PropertySample[]> {
+    if (kind !== 'device') {
+      throw platformError('validation', '真实试读仅适用于设备，产品模板请使用离线校验')
+    }
+    const view = await this.views.view(kind, id, tenantId)
+    // Kotlin `DeviceOperations.preview()` 的第一句是 `reader.plan(view)`，而那一句会
+    // 先撞 `DevicePlans.compile` 的 `require(core != null || components.isNotEmpty())`。
+    // 少了它，空装配在这里走「可读点位为 0 → 返回空数组」这条路，于是：
+    //
+    // - `POST /assembly/read`            JVM `400 设备尚未配置物模型` / 本仓 200 `[]`
+    // - `GET /thing/properties/<key>`    JVM 同一句 400     / 本仓 `400 属性 x 不属于…`
+    //
+    // 三条端点（`read` / `thing/properties` / `thing/actions`）共用本方法，所以
+    // 校验补在这里一处，错误顺序与文案就一起对齐了。
+    compileAssemblyPlan(view)
+    const points = view.configuration.properties ?? []
+    const components = view.configuration.components ?? []
+    const prefixes = components.map((item) => `${item.key}.${item.instanceKey}.`)
+    const readable = (point: { readonly key: string; readonly readAddress?: string | null }): boolean =>
+      typeof point.readAddress === 'string' && point.readAddress.trim().length > 0
+
+    let selected: ReadonlySet<string> | null = null
+    if (component !== null) {
+      const slot = component.trim()
+      if (slot.length === 0 || slot === 'core') {
+        const keys = points.filter((point) => readable(point) && prefixes.every((prefix) => !point.key.startsWith(prefix)))
+          .map((point) => point.key)
+        if (keys.length === 0) throw platformError('validation', '本体尚未配置可读点位')
+        selected = new Set(keys)
+      } else {
+        if (!components.some((item) => `${item.key}.${item.instanceKey}` === slot)) {
+          throw platformError('validation', '组件不属于当前设备')
+        }
+        const prefix = `${slot}.`
+        const keys = points.filter((point) => point.key.startsWith(prefix) && readable(point))
+          .map((point) => point.key)
+        if (keys.length === 0) throw platformError('validation', '组件尚未配置可读点位')
+        selected = new Set(keys)
+      }
+    }
+
+    const readablePoints = selected === null ? points.filter(readable) : points.filter((point) => selected.has(point.key))
+    // 有 worker 运行时就真连设备读一次；这是「立即读取设备」按钮的本意。
+    if (this.devicePreview !== undefined && readablePoints.length > 0) {
+      return await this.devicePreview.read(view, readablePoints)
+    }
+    // 无 worker（浏览器内嵌后端）时退化为最近采样快照，绝不把旧值伪装成刚读到。
+    const samples = await this.latest(kind, id, tenantId)
+    const byKey = new Map(samples.map((observation) => [observation.sample.key, observation.sample]))
+    return readablePoints.map((point) => byKey.get(point.key) ?? {
+      propertyId: point.id ?? point.key,
+      key: point.key,
+      value: null,
+      rawValue: null,
+      quality: 'WAITING',
+      error: '当前宿主未接入设备采集运行时，暂无试读值',
+    })
+  }
+
+  /**
+   * `GET /iot/{kind}/assembly/status?id=` → `ConnectionStatusView[]`。
+   *
+   * Kotlin 的 `effective_state` 别名落到 data class 的 `state` 字段；四级判定
+   * （DISABLED → WAITING → STALE → 存储状态）原来在 SQL 的 `CASE` 里算。
+   *
+   * 现在挪到 JS：`CASE` 的四个分支里有两个是**跨两行**的比较（装配的 `enabled`
+   * 与连接的 `enabled`、采集状态的 `configurationRevision` 与装配的 `revision`），
+   * 而原 SQL 为此要 `CONNECTION ⋈ RELATION ⋈ STATE ⋈ COLLECTION_STATE` 四表 join。
+   * 段数与行数都在「一台设备几条连接」这个量级上，读四段再判比分四次 join 便宜
+   * 也更好读。分支顺序逐条照抄原 `CASE`。
+   */
+  async status(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+  ): Promise<readonly ConnectionStatusView[]> {
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+
+    // ① USES_CONNECTION 边：这台设备用了哪些连接。
+    const edges = await this.rowsOf<{ readonly toNodeId: unknown }>(RELATION, ['toNodeId'], {
+      filters: [
+        { kind: 'equals', property: 'fromNodeId', value: nodeParam },
+        { kind: 'equals', property: 'relation', value: USES_CONNECTION_EDGE },
+      ],
+    })
+    const connectionIds = [...new Set(edges.map((edge) => String(edge.toNodeId)))]
+    if (connectionIds.length === 0) return []
+
+    // ② 装配状态：原 SQL 的 `innerJoin iot_assembly_state a`（没有这一行就整条不出现）。
+    const stateRows = await this.rowsOf<{ readonly revision: unknown; readonly enabled: unknown }>(
+      STATE,
+      ['revision', 'enabled'],
+      { filters: [{ kind: 'equals', property: 'ownerId', value: nodeParam }] },
+    )
+    const assembly = stateRows[0]
+    if (assembly === undefined) return []
+    const assemblyEnabled = boolOf(assembly.enabled)
+    const revision = String(assembly.revision ?? '')
+
+    // ③ 连接行：按名字排（原 SQL 的 `ORDER BY c.name`）。
+    const connections = await this.rowsOf<{ readonly id: unknown; readonly name: unknown; readonly enabled: unknown }>(
+      CONNECTION,
+      ['id', 'name', 'enabled'],
+      {
+        filters: [{ kind: 'oneOf', property: 'id', value: connectionIds }],
+        orders: [{ property: 'name', direction: 'asc' }],
+      },
+    )
+
+    // ④ 采集状态：`leftJoin`，所以「没有这行」是正常形态（等价于原 SQL 里的 `s.* IS NULL`）。
+    const states = await this.rowsOf<{
+      readonly connectionId: unknown
+      readonly configurationRevision: unknown
+      readonly nextPollAt: unknown
+      readonly lastAttemptAt: unknown
+      readonly lastSuccessAt: unknown
+      readonly state: unknown
+      readonly error: unknown
+    }>(COLLECTION_STATE, [
+      'connectionId', 'configurationRevision', 'nextPollAt',
+      'lastAttemptAt', 'lastSuccessAt', 'state', 'error',
+    ], { filters: [{ kind: 'oneOf', property: 'connectionId', value: connectionIds }] })
+    const stateOf = new Map(states.map((row) => [String(row.connectionId), row]))
+
+    const cutoff = Date.now() - STALE_MILLIS
+    const views: ConnectionStatusView[] = []
+    for (const connection of connections) {
+      const connectionId = String(connection.id)
+      const collection = stateOf.get(connectionId)
+      // `nextPollAt` 在 PG 上是 timestamptz、sql.js 上是整数毫秒，用 {@link epochMillisOf}
+      // 归一成毫秒再比 —— 与 `timeValue()` 那一套参数口径无关（这里不往 SQL 传时间）。
+      const nextPollAt = epochMillisOf(collection?.nextPollAt)
+      const effective = !assemblyEnabled || !boolOf(connection.enabled)
+        ? 'DISABLED'
+        : collection === undefined
+          || collection.connectionId === null
+          || collection.connectionId === undefined
+          || String(collection.configurationRevision ?? '') !== revision
+          ? 'WAITING'
+          // 「没有下一轮时刻」按 STALE 处理：采集循环没写过 next_poll_at 等于没在跑。
+          : nextPollAt === null || nextPollAt < cutoff ? 'STALE' : String(collection.state ?? '')
+      const lastAttemptAt = isoText(collection?.lastAttemptAt)
+      const lastSuccessAt = isoText(collection?.lastSuccessAt)
+      const error = nullText(collection?.error)
+      views.push({
+        connectionId,
+        state: effective,
+        ...(lastAttemptAt === null ? {} : { lastAttemptAt }),
+        ...(lastSuccessAt === null ? {} : { lastSuccessAt }),
+        ...(error === null ? {} : { error }),
+      })
+    }
+    return views
+  }
+
+  /**
+   * `GET /iot/{kind}/assembly/history-page` → `{ list, total }`。
+   *
+   * Kotlin `propertyKey` 过滤的是 `identifier`（不是 property_id），空串按不过滤；
+   * 同一条判据同时用于 count 与列表，避免 total 与行数打架。
+   *
+   * 右开区间（`sampledAt < to`）走 {@link lessThan}：`lte(to - 1)` 只在整数毫秒列上
+   * 等价，而 PG 这列是 `timestamptz`（见 `value-predicates.ts` 文件头）。
+   */
+  async historyPage(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+    query: {
+      from?: string | null
+      to?: string | null
+      pageNo?: number | null
+      pageSize?: number | null
+      propertyKey?: string | null
+    },
+  ): Promise<AssemblyHistoryPage> {
+    const end = query.to ? new Date(query.to) : new Date()
+    const start = query.from ? new Date(query.from) : new Date(end.getTime() - DEFAULT_WINDOW_MILLIS)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())
+      || start.getTime() >= end.getTime() || end.getTime() - start.getTime() > MAX_WINDOW_MILLIS) {
+      throw platformError('validation', '查询范围须大于零且不超过 31 天')
+    }
+    const pageNo = query.pageNo ?? 1
+    const pageSize = query.pageSize ?? 10
+    if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > 100000
+      || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw platformError('validation', '分页参数无效')
+    }
+
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const property = query.propertyKey?.trim() ? query.propertyKey.trim() : null
+    const filters: FieldFilter[] = [
+      { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
+      { kind: 'gte', property: 'sampledAt', value: this.timeValue(start.getTime()) },
+      // 右开区间的另一半：`< to` 由谓词构造器给（判据层没有这一支）。
+      ...(property === null ? [] : [{ kind: 'equals', property: 'identifier', value: property } as const]),
+    ]
+    const options: QueryOptions = {
+      filters,
+      where: lessThan('sampledAt', this.timeValue(end.getTime())),
+    }
+    const port = this.db.queries<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES])
+    const total = await port.count(options)
+    // `total` 是**数字**：Kotlin `ObservationPage(val list, val total: Long)`，Jackson 序列化
+    // 成 JSON number。早先这里写成 `String(total)`，实测
+    // `GET /iot/{device,product}/assembly/history-page` 回 `"total":"0"` 而 JVM 回 `0`
+    // —— 类型从数字变成字符串，前端 `Number(data.total)` 侥幸能算，但
+    // 「`total === 0` 就隐藏分页」这类判断在严格比较下会失效。
+    //
+    // 与 CRUD 分页那条约定**不冲突**：`pages().page()` 的 `total` 是
+    // `cast(count(*) as text)` 出来的十进制字符串（PG 的 `bigint` 精度），那是
+    // 平台级分页的既有口径；本域这条走 `queries().count()`，端口给的是 `Number`。
+    if (total === 0) return { list: [], total: 0 }
+    const rows = await port.range({
+      ...options,
+      orders: [
+        { property: 'sampledAt', direction: 'desc' },
+        { property: 'id', direction: 'desc' },
+      ],
+      limit: pageSize,
+      offset: (pageNo - 1) * pageSize,
+    })
+    return { list: rows.map((row) => observationOf(row)), total }
+  }
+
+  /**
+   * `GET /iot/{kind}/assembly/history?id=&from=&to=&propertyId=&limit=` → `Observation[]`。
+   *
+   * Kotlin `TelemetryQueries.history()`：默认 1 小时窗口、最多 31 天、limit 1..1000，
+   * `propertyId` 是交互节点 id（与 `/history-page` 的 `propertyKey` 不同）。
+   */
+  async history(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+    query: {
+      from?: string | null
+      to?: string | null
+      propertyId?: string | null
+      limit?: number | null
+    },
+  ): Promise<readonly Observation[]> {
+    const { start, end } = this.rangeOf(query.from, query.to, HISTORY_WINDOW_MILLIS)
+    const limit = query.limit ?? DEFAULT_HISTORY_LIMIT
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+      throw platformError('validation', '查询条数须为 1 至 1000')
+    }
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const propertyParam = cleanId(query.propertyId)
+    const rows = await this.rowsOf<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES], {
+      filters: [
+        { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
+        { kind: 'gte', property: 'sampledAt', value: this.timeValue(start.getTime()) },
+        ...(propertyParam === null
+          ? []
+          : [{ kind: 'equals', property: 'propertyId', value: bindId(propertyParam) ?? propertyParam } as const]),
+      ],
+      where: lessThan('sampledAt', this.timeValue(end.getTime())),
+      orders: [
+        { property: 'sampledAt', direction: 'desc' },
+        { property: 'id', direction: 'desc' },
+      ],
+    })
+    // `limit` 交给 `range()` 而不是 `list()`：原 SQL 的 `.limit()` 是 LIMIT 子句，
+    // 在结果集上截断，而不是「取全部再切」。
+    return rows.slice(0, limit).map((row) => observationOf(row))
+  }
+
+  /**
+   * `GET /iot/{kind}/assembly/statistics?id=&from=&to=` → `PropertyStatistics[]`。
+   *
+   * **裸 SQL**：需要 `COUNT/MIN/MAX/AVG` 四个聚合 + `GROUP BY identifier`，谓词读端口
+   * 只有「取哪些列 / 怎么排 / 怎么筛」，没有聚合与分组入口（`query.ts` 的
+   * `computed` 只算**同一行内**的表达式，`count()` 只回一个总数）。
+   *
+   * 替代方案是「把窗口内所有行读回 JS 再算」，在 31 天窗口上是几十万行 —— 而
+   * 这个端点的产物只有「每个点位一行」。所以保留 SQL，但两件事仍然收住：
+   * 列名与表名照抄模型属性对应的物理列（同一张表、同一份命名），参数走占位符
+   * （不拼串），方言差异集中在 {@link numericValueSql} 一处。
+   */
+  async statistics(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+    query: { from?: string | null; to?: string | null },
+  ): Promise<readonly PropertyStatistics[]> {
+    const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const numeric = this.numericValueSql('t')
+    const rows = await this.db.query<StatisticsRow>(
+      `SELECT t.identifier AS identifier,`
+      + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
+      + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value,`
+      + ` MIN(t.sampled_at) AS first_at, MAX(t.sampled_at) AS last_at`
+      + ` FROM iot_aggregate_telemetry t`
+      + ` WHERE CAST(t.device_node_id AS TEXT) = ${this.placeholder(1)}`
+      + ` AND t.sampled_at >= ${this.placeholder(2)} AND t.sampled_at < ${this.placeholder(3)}`
+      + ` GROUP BY t.identifier ORDER BY t.identifier ASC`,
+      [nodeParam, this.timeValue(start.getTime()), this.timeValue(end.getTime())],
+    )
+    return rows.rows.map((row) => ({
+      key: text(row.identifier),
+      count: Number(row.counted ?? 0),
+      ...(numberOrNull(row.min_value) === null ? {} : { min: numberOrNull(row.min_value)! }),
+      ...(numberOrNull(row.max_value) === null ? {} : { max: numberOrNull(row.max_value)! }),
+      ...(numberOrNull(row.avg_value) === null ? {} : { average: numberOrNull(row.avg_value)! }),
+      ...(isoText(row.first_at) === null ? {} : { firstAt: isoText(row.first_at)! }),
+      ...(isoText(row.last_at) === null ? {} : { lastAt: isoText(row.last_at)! }),
+    }))
+  }
+
+  /**
+   * `GET /iot/{kind}/assembly/statistics/buckets?id=&propertyId=&from=&to=&bucketMillis=`
+   * → `BucketStatistics[]`。桶起点按窗口起点向下取整，跨方言一致。
+   *
+   * 同 {@link statistics}：聚合 + `GROUP BY` 让端口表达不了，保留裸 SQL。桶起点
+   * 表达式里的两个常量（窗口起点、桶宽）由调用方校验后再插值 —— 它们是**数字**
+   * 而不是文本，插进去不构成注入面（`Number.isInteger` 已经把非法值挡在上面）。
+   */
+  async bucketStatistics(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+    query: {
+      propertyId?: string | null
+      from?: string | null
+      to?: string | null
+      bucketMillis?: number | null
+    },
+  ): Promise<readonly BucketStatistics[]> {
+    const propertyParam = cleanId(query.propertyId)
+    if (propertyParam === null) throw platformError('validation', 'propertyId 不能为空')
+    const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
+    const bucketMillis = query.bucketMillis ?? MINUTE_MILLIS
+    if (!Number.isInteger(bucketMillis) || bucketMillis < 1000 || bucketMillis > DAY_MILLIS) {
+      throw platformError('validation', '分桶宽度须在 1 秒至 24 小时之间')
+    }
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const numeric = this.numericValueSql('t')
+    const epoch = this.epochMillisSql('t', 'sampled_at')
+    const startMillis = start.getTime()
+    const bucketExpr = `(((${epoch}) - ${startMillis}) / ${bucketMillis}) * ${bucketMillis} + ${startMillis}`
+    const rows = await this.db.query<BucketRow>(
+      `SELECT t.identifier AS identifier, ${bucketExpr} AS bucket_at,`
+      + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
+      + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value`
+      + ` FROM iot_aggregate_telemetry t`
+      + ` WHERE CAST(t.device_node_id AS TEXT) = ${this.placeholder(1)}`
+      + ` AND CAST(t.property_id AS TEXT) = ${this.placeholder(2)}`
+      + ` AND t.sampled_at >= ${this.placeholder(3)} AND t.sampled_at < ${this.placeholder(4)}`
+      + ` GROUP BY t.identifier, ${bucketExpr} ORDER BY ${bucketExpr} ASC`,
+      [
+        nodeParam,
+        bindId(propertyParam) ?? propertyParam,
+        this.timeValue(startMillis),
+        this.timeValue(end.getTime()),
+      ],
+    )
+    return rows.rows.map((row) => ({
+      key: text(row.identifier),
+      bucketAt: Number(row.bucket_at ?? 0),
+      count: Number(row.counted ?? 0),
+      ...(numberOrNull(row.min_value) === null ? {} : { min: numberOrNull(row.min_value)! }),
+      ...(numberOrNull(row.max_value) === null ? {} : { max: numberOrNull(row.max_value)! }),
+      ...(numberOrNull(row.avg_value) === null ? {} : { average: numberOrNull(row.avg_value)! }),
+    }))
+  }
+
+  /** `GET /iot/{kind}/assembly/events?id=&after=` → `AssemblyEventView[]`。 */
+  async events(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+    after?: string | null,
+  ): Promise<readonly AssemblyEventView[]> {
+    const cursor = after === null || after === undefined || after.trim().length === 0 ? 0 : Number(after)
+    if (!Number.isSafeInteger(cursor) || cursor < 0 || (after !== null && after !== undefined && !/^\d+$/.test(after.trim()))) {
+      throw platformError('validation', '事件游标无效')
+    }
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const rows = await this.rowsOf<EventRow>(EVENT, [
+      'id', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
+    ], {
+      filters: [
+        { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
+      ],
+      // 游标是**严格大于**：`>= cursor` 会把游标那条反复返回，`after=<最后一条>`
+      // 的轮询永远推不动。谓词构造器给 `<` / `>`（见 `value-predicates.ts`）。
+      // 传十进制字符串：两方言都能按 bigint 列的 affinity 解析，不用 PG 专有的 `::bigint`。
+      where: greaterThan('id', String(cursor)),
+      orders: [{ property: 'id', direction: 'asc' }],
+    })
+    return rows.slice(0, EVENT_LIMIT).map((row) => ({
+      id: text(row.id),
+      key: text(row.interactionKey),
+      source: text(row.source),
+      ...(isoText(row.sourceTime) === null ? {} : { sourceTime: isoText(row.sourceTime)! }),
+      receivedAt: isoText(row.receivedAt) ?? '',
+      data: jsonValue(row.data),
+    }))
+  }
+
+  /** `GET /iot/{kind}/assembly/operations?id=` → `OperationRecord[]`。 */
+  async operations(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: number | null,
+  ): Promise<readonly OperationRecord[]> {
+    const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const rows = await this.rowsOf<OperationRow>(OPERATION, [
+      'id', 'requestKey', 'kind', 'interactionKey', 'state', 'input', 'result', 'createdAt', 'completedAt',
+    ], {
+      filters: [{ kind: 'equals', property: 'deviceNodeId', value: nodeParam }],
+      orders: [{ property: 'createdAt', direction: 'desc' }],
+    })
+    return rows.slice(0, OPERATION_LIMIT).map((row) => ({
+      id: text(row.id),
+      requestKey: text(row.requestKey),
+      kind: text(row.kind),
+      key: text(row.interactionKey),
+      state: text(row.state),
+      input: jsonValue(row.input),
+      result: jsonValue(row.result),
+      createdAt: isoText(row.createdAt) ?? '',
+      ...(isoText(row.completedAt) === null ? {} : { completedAt: isoText(row.completedAt)! }),
+    }))
+  }
+
+  /** 统计/历史共用窗口校验：必须正区间且不超过 31 天；默认窗口各端点不同。 */
+  private rangeOf(
+    from: string | null | undefined,
+    to: string | null | undefined,
+    defaultWindowMillis: number,
+  ): { readonly start: Date; readonly end: Date } {
+    const end = to ? new Date(to) : new Date()
+    const start = from ? new Date(from) : new Date(end.getTime() - defaultWindowMillis)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())
+      || start.getTime() >= end.getTime() || end.getTime() - start.getTime() > MAX_WINDOW_MILLIS) {
+      throw platformError('validation', '查询范围须大于零且不超过 31 天')
+    }
+    return { start, end }
+  }
+
+  /** 入口校验（资产存在性 + 归档 + 租户）→ 图节点 id（已绑成精确字符串）。 */
+  private async nodeOf(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<string> {
+    return bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
+  }
+
+  /**
+   * 一条读：`queries(模型名, 属性名)` 的 `list()`。
+   *
+   * 收成一个方法只为让调用点只写判据：属性名与模型名的口径、投影里 `bigint` 的
+   * `cast(… as text)` 都由端口给（见 `grm-db/backend/query.ts`），调用点不再出现
+   * 一个列名或一句手写 cast。
+   */
+  private async rowsOf<Row>(
+    model: string,
+    properties: readonly string[],
+    options: QueryOptions = {},
+  ): Promise<readonly Row[]> {
+    return await this.db.queries<Row>(model, properties).list(options)
+  }
+
+  /** 这批节点里**未归档**的那些 id（`innerJoin iot_node … archived = false`）。 */
+  private async unarchivedNodeIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) return new Set()
+    const rows = await this.rowsOf<{ readonly id: unknown }>(NODE, ['id'], {
+      filters: [{ kind: 'oneOf', property: 'id', value: ids }],
+      where: (table) => (table.archived as { eq(value: unknown): unknown }).eq(false) as never,
+    })
+    return new Set(rows.map((row) => String(row.id)))
+  }
+
+  /**
+   * 第 `index`（从 1 开始）个占位符。
+   *
+   * 裸 SQL 的两条聚合语句要自己数占位符：PG 是 `$1`，sql.js 是 `?`。手写会得到
+   * 「换个方言全是语法错」——`db.query()` 直通驱动、不做风格转换。
+   */
+  private placeholder(index: number): string {
+    return this.db.dialect() === 'postgres' ? `$${index}` : '?'
+  }
+
+  /** Kotlin `Connection.numericValueSql`：仅数值 JSON 参与 min/max/avg。 */
+  private numericValueSql(alias: string): string {
+    if (this.db.dialect() === 'sqlite') {
+      return `CASE WHEN json_valid(${alias}.value) AND json_type(${alias}.value) IN ('integer','real') `
+        + `THEN CAST(json_extract(${alias}.value,'$') AS REAL) END`
+    }
+    return `CASE WHEN jsonb_typeof(${alias}.value)='number' THEN (${alias}.value #>> '{}')::double precision END`
+  }
+
+  /** Kotlin `Connection.epochMillisSql`：`bucket_at` 用 UTC 毫秒，跨方言一致。 */
+  private epochMillisSql(alias: string, column: string): string {
+    const value = `${alias}.${column}`
+    if (this.db.dialect() === 'sqlite') {
+      return `CASE WHEN typeof(${value})='text' THEN CAST(ROUND((julianday(${value}) - 2440587.5) * 86400000) AS INTEGER) `
+        + `ELSE CAST(${value} AS INTEGER) END`
+    }
+    return `(extract(epoch from ${value}) * 1000)::bigint`
+  }
+
+  /** PG 用 ISO 字符串、sql.js 用整数毫秒，与两种方言的列物理类型对齐。 */
+  private timeValue(millis: number): string | number {
+    return this.db.dialect() === 'sqlite' ? millis : new Date(millis).toISOString()
+  }
+}
+
+// ------------------------------------------------------------------ 行形状
+
+/**
+ * `iot_aggregate_latest` / `iot_aggregate_telemetry` 的一行。
+ *
+ * 键名是**模型属性名**（`queries()` 的口径）。`id` 只有 telemetry 有
+ * （`latest` 把 `propertyId` 当 id 用，见 {@link observationOf} 的第二个参数）。
+ */
+interface SampleRow {
+  readonly id?: unknown
+  readonly sampledAt: unknown
+  readonly propertyId: unknown
+  readonly identifier: unknown
+  readonly value: unknown
+  readonly rawValue: unknown
+  readonly quality: unknown
+  readonly sourceTime: unknown
+  readonly error: unknown
+}
+
+interface EventRow {
+  readonly id: unknown
+  readonly interactionKey: unknown
+  readonly source: unknown
+  readonly sourceTime: unknown
+  readonly receivedAt: unknown
+  readonly data: unknown
+}
+
+interface OperationRow {
+  readonly id: unknown
+  readonly requestKey: unknown
+  readonly kind: unknown
+  readonly interactionKey: unknown
+  readonly state: unknown
+  readonly input: unknown
+  readonly result: unknown
+  readonly createdAt: unknown
+  readonly completedAt: unknown
+}
+
+/** 两条聚合语句的行（键名是下面 SQL 里的 `AS` 别名）。 */
+interface StatisticsRow {
+  readonly identifier: unknown
+  readonly counted: unknown
+  readonly min_value: unknown
+  readonly max_value: unknown
+  readonly avg_value: unknown
+  readonly first_at: unknown
+  readonly last_at: unknown
+}
+
+interface BucketRow {
+  readonly identifier: unknown
+  readonly bucket_at: unknown
+  readonly counted: unknown
+  readonly min_value: unknown
+  readonly max_value: unknown
+  readonly avg_value: unknown
+}
+
+/** Kotlin `PropertyStatistics` / `BucketStatistics` 的 JSON 形状。 */
+export interface PropertyStatistics {
+  readonly key: string
+  readonly count: number
+  readonly min?: number
+  readonly max?: number
+  readonly average?: number
+  readonly firstAt?: string
+  readonly lastAt?: string
+}
+
+export interface BucketStatistics {
+  readonly key: string
+  readonly bucketAt: number
+  readonly count: number
+  readonly min?: number
+  readonly max?: number
+  readonly average?: number
+}
+
+function cleanId(value: string | null | undefined): string | null {
+  return value === null || value === undefined || value.trim().length === 0 ? null : value
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function boolOf(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 't' || value === 'true'
+}
+
+/**
+ * 一行样本 → `Observation`。
+ *
+ * `id` 缺省时取 `propertyId`：`iot_aggregate_latest` 的主键就是 `property_id`，
+ * 原 SQL 也是 `CAST(l.propertyId AS TEXT) AS id` 再加一列同名值。
+ */
+function observationOf(row: SampleRow, fallbackId?: string): Observation {
+  const sourceTime = epochMillisOf(row.sourceTime)
+  const propertyId = text(row.propertyId)
+  const error = nullText(row.error)
+  return {
+    id: row.id === undefined ? (fallbackId ?? propertyId) : text(row.id),
+    sampledAt: isoText(row.sampledAt) ?? '',
+    sample: {
+      propertyId,
+      key: text(row.identifier),
+      value: jsonValue(row.value),
+      rawValue: jsonValue(row.rawValue),
+      quality: text(row.quality),
+      ...(sourceTime === null ? {} : { sourceTimeMillis: sourceTime }),
+      ...(error === null ? {} : { error }),
+    },
+  }
+}
+
+/** 任意方言的时间列 → ISO-8601；解析不出来时回退原文，让前端 `new Date` 自己判断。 */
+function isoText(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString()
+  }
+  if (typeof value === 'number') {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date.toISOString()
+  }
+  const textValue = String(value).trim()
+  if (textValue.length === 0) return null
+  if (/^\d+$/.test(textValue)) {
+    const date = new Date(Number(textValue))
+    return Number.isNaN(date.getTime()) ? null : date.toISOString()
+  }
+  const date = new Date(textValue)
+  return Number.isNaN(date.getTime()) ? textValue : date.toISOString()
+}
+
+function epochMillisOf(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.getTime()
+  const textValue = String(value).trim()
+  if (/^\d+$/.test(textValue)) return Number(textValue)
+  const parsed = Date.parse(textValue)
+  return Number.isNaN(parsed) ? null : parsed
+}
+
+/** JSONB/sql.js TEXT → 对象。Kotlin 写 `null` 时列里是字符串 `"null"`。 */
+function jsonValue(value: unknown): unknown {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return null
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    return trimmed
+  }
+}
+
+function text(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function nullText(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
+}

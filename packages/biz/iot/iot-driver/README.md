@@ -106,7 +106,7 @@ frontend/views/iot-driver-binding/           生成后固化的连接配置页�
 前端永远从 `shared/` 取类型。所以本包的一条出口叫 `./backend` 就足够 —— 再拆
 `shared/` + `backend/` 两半只会让「装配侧从哪儿拿目录」多一种选择。
 
-`iot-assembly` 从本包的 `./backend/catalog` 与 `./backend/mapping` 取，**不**从 `./backend`
+`iot-device` 的装配从本包的 `./backend/catalog` 与 `./backend/mapping` 取，**不**从 `./backend`
 取：前者是数据、后者带 Controller，装配包的读服务不该把 HTTP 装配拖进来。
 
 ### `/iot/driver` 八条端点
@@ -123,12 +123,12 @@ frontend/views/iot-driver-binding/           生成后固化的连接配置页�
 | GET | `/iot/driver/match?protocolKey=` | 能力清单 + 协议名归一化 |
 
 `capabilities` 与 `capability-list` 同源不同形，两条都留：前端 `shared/api.ts` 调后者、
-`iot-assembly` 的接入面板调前者，改一边会掉线。标题也刻意不同（「协议编解码能力清单」
+`iot-device` 的接入面板调前者，改一边会掉线。标题也刻意不同（「协议编解码能力清单」
 vs「驱动能力列表」），否则接口库里是两张一模一样的卡片。
 
 ### 试连为什么要一个端口（`PLC_PROBE`）而不是 `resolveService(Symbol.for('plc'))`
 
-实测（`iot-assembly/backend/runtime/plc-runtime.ts:36-43`）：`Plc4x` 起在
+实测（`iot-device/backend/runtime/plc-runtime.ts`）：`Plc4x` 起在
 `PlcRuntime` 自己的 `Context.isolate('plc')` 域里，**从不进宿主 `root.di`**。
 所以「HTTP 侧按服务名取 plc」恒为 `undefined` —— 那条分支永远走不到，症状是
 「试连永远报『当前进程没有装载 plc 服务』」，看起来像部署问题。

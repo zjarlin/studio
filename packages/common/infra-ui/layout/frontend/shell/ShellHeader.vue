@@ -63,6 +63,7 @@ const emit = defineEmits<{
   openSettings: []
   /** 顶部菜单选中：id 是菜单落点（完整路由或外链），由壳负责跳转。 */
   select: [id: string]
+  contextmenu: [item: NavigationItem, event: MouseEvent]
 }>()
 
 const isTopMenu = computed(() => props.menuMode === 'top' && !props.isMobile)
@@ -86,7 +87,8 @@ const home = computed(() => ({
         <Logo v-if="settings.showLogo" class="app-header-logo" :collapsed="false" />
         <nav class="app-header-menu" :aria-label="t('app.navigation')">
           <NavigationMenu mode="horizontal" tone="header" :items="menuItems" :active-id="routePath"
-            @select="(id: string) => emit('select', id)">
+            @select="(id: string) => emit('select', id)"
+            @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)">
             <template #icon="{ item }">
               <ElIcon :size="16">
                 <component :is="iconFor(item.icon)" />

@@ -169,10 +169,8 @@ export const DICT_TYPE = {
   SYSTEM_SMS_TEMPLATE_TYPE: 'system_sms_template_type',
   SYSTEM_SMS_SEND_STATUS: 'system_sms_send_status',
   SYSTEM_SMS_RECEIVE_STATUS: 'system_sms_receive_status',
-  SYSTEM_OAUTH2_GRANT_TYPE: 'system_oauth2_grant_type',
   SYSTEM_MAIL_SEND_STATUS: 'system_mail_send_status',
   SYSTEM_NOTIFY_TEMPLATE_TYPE: 'system_notify_template_type',
-  SYSTEM_SOCIAL_TYPE: 'system_social_type',
 
   // ========== 设备模块 ==========
   ENABLE_STATUS: 'enable_status',

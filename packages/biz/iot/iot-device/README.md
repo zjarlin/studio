@@ -1,109 +1,18 @@
 # 产品与设备功能包（@zjarlin/iot-device-ui）
 
-本包是唯一的产品与设备功能包，同时提供产品、设备、分类和采集契约。接口、模型、服务 token 只在 `shared/`；HTTP 传输契约复用 `@zjarlin/http/contract` 的 `RequestClient`，不在包内镜像；API 默认实现在 `shared/api.ts`（适配器本体 `shared/http-service.ts`），Cordis、gRPC、PLC 实现在 `backend/`；Vue 页面直接注入 `shared/` 定义的服务，不能直接 import `backend/`。
+在宿主的 `ui/package.json` 里声明 `@zjarlin/iot-device-ui`（`workspace:*`）即可装上「物联网 → 产品与设备」。
+页面锚点是 `iot/assets/index`，路由是 `/iot/device`。同一包还提供物模型与组件库、设备装配、协议接入、实时数据、采集历史、动作和事件。
 
-一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
-`"@zjarlin/iot-device-ui": "file:../studio/packages/biz/iot-device"`，
-「物联网 → 产品与设备」（左产品树、右设备列表，含分类维护与详情工作台）就完整可用，
-不需要再引用包内任何深层文件。
+- `frontend/views/iot/assets/`：产品树、设备列表、分类与详情工作台，见[页面说明](frontend/views/iot/assets/README.md)。
+- `frontend/views/iot/assembly/` 与 `ingestion/`：装配与接入的详情面板，见[装配工作台](frontend/views/iot/assembly/README.md)。
+- `shared/index.ts` 与 `shared/assembly.ts`：目录、装配与接入的页面契约；请求复用 `@zjarlin/http/contract`。
+- `backend/controller/`、`backend/service/` 与 `backend/runtime/`：接口、业务服务与采集、指令执行，见[装配后端](backend/assembly.md)。
 
-包名是 `@zjarlin/iot-device-ui`，目录是 `packages/biz/iot-device`；页面 `component`
-（`iot/assets/index`）与 URL 保持不变，包名变化只影响宿主依赖和元数据包身份。
+市场 ID `iot/device-workspace` 与 `iot/assembly-panels` 各自保留。前者控制产品与设备页及其目录服务；后者通过 `./di` 登记同包的详情页签与组件库。页签和按钮随装配条目的 Fiber 启停，现有启停记录继续适用。
 
-## 采集边界
+worker 的选主、采集调度、数据落库、指令执行和关停由本包负责。服务端 `./backend/worker` 提供 `attachWorker(ctx, options)`（与 REST 共享服务和会话）和 `startWorker(db, options)`（独立进程）。默认后端随 REST 启动；本地只联调接口时可设 `IOT_WORKER_ENABLED=false`。PLC 通讯由 `plc4x-ts` 完成，MQTT 和 OPC UA 由各自的协议包完成。
 
-`shared/index.ts` 定义 `IotDeviceService`、产品/设备/分类模型、`PointRef`、
-`PlcSample` 和服务 token。
-
-**服务的生命周期归插件市场 Fiber，不归 `@Single`。** `frontend/cordis-plugin.ts` 的
-`apply(ctx)` 里 `ctx.di.bindInstance(IOT_DEVICE_SERVICE_TOKEN, new HttpIotDeviceService(request))`：
-装 = 绑、卸 = 解绑。`shared/api.ts` 已退化为「默认实现从哪来」的导出点，不再声明 provider ——
-`@Single` 是启动期全局清单，与 Fiber 无关，用它注册会让「市场里卸载」只剩标签变化。
-
-页面用 `useService(token, { reactive: true })` 判断「服务在不在」（返回 `ComputedRef`，随装卸重算）；
-不带 `reactive` 的 `useService` 只在 `setup` 读一次，卸载后仍握着失效实例。前端不引入
-`@deepseek-ai/cordis`、`@zjarlin/http` 或任何 `backend/*`。
-
-`backend/local.ts`、`backend/remote.ts`、`backend/provider.ts` 是实现入口。宿主在后端装配
-实现，再由宿主统一装载 Inversify/Cordis DI 与 Vue 桥接插件。业务服务不逐个调用
-`app.provide()`。
-
-`shared/api.ts` 是本包唯一的注解 provider 入口，由宿主依赖发现器显式导入；它不是源码扫描，也不需要为每个服务额外写空 Cordis 插件。`cordis-ext` 会统一 `getAll` 遍历注解 provider，再按 shared token 的服务名调用 `ctx.provide`。
-
-前端只保留这条 DI 边界；实现可以是本地 PLC、宿主 HTTP 服务、gRPC 客户端，或宿主自己构造
-的 `AcquisitionService`。
-
-**本包只剩一个功能、一个切片、一个页面**。原来同包的其它功能都已各自成包，
-装不装是明确的决定：
-
-| 功能 | 现归属 |
-| --- | --- |
-| 设备遥测数据 | `@zjarlin/iot-data-ui`（`iot-device-data/index`，无菜单锚点，只打 `/iot/device-data` 三个读接口） |
-| 物联网概览 | `@zjarlin/iot-overview-ui`（`iot/home/index`，自带按需 echarts） |
-| 装配工作台 / 协议接入 | `@zjarlin/iot-assembly-ui`（无菜单页面，只有详情页签 SPI） |
-| 驱动插件 / 连接配置 | `@zjarlin/iot-driver-ui`（`iot/plugin/index`、`iot/plugin/detail/index`） |
-| 告警配置 / 记录 / 接收人 | `@zjarlin/iot-alert-ui` |
-| 规则引擎 / 数据桥接 | `@zjarlin/iot-rule-ui` |
-| 维修 / 保养 / 巡检 / 抄表 | `@zjarlin/iot-workorder-ui`（历史资产，后端与菜单均已退役） |
-
-装配能力仍**由 `iot-assembly` 提供**，但本包不再 import 它：设备详情的七个页签
-（模型/组件/接入/动作/事件/实时数据/采集历史）与产品详情的两个页签（模型/组件）
-都由它的 `installAssemblyPanels()` 注册进 `DetailWorkspacePanel/registry`，本包用
-`useWorkspacePanel('iot.assembly.<section>')` 读容器决定画不画。所以「装没装装配包」
-是运行期事实，不是构建期常量。
-
-## 页面
-
-一个切片、一个页面，带 `v-meta`（后端菜单 `component` 装载），
-`pages.ts` 用 `import.meta.glob('./frontend/views/**/*.{vue,tsx}')` 收集，宿主不写第二份路由表：
-
-| 页面 | 组件路径（相对包根） | 路径 | 路由记录名（`defineOptions({ name })`） |
-| --- | --- | --- | --- |
-| 产品与设备 | `frontend/views/iot/assets/index.vue` | `/iot/device`（包配置覆盖） | `IotAssets` |
-
-- 唯一一条 `v-meta` 是 `parentName: '物联网'` + `name: '产品与设备'`，另外带一个
-  `v-meta:id="'assets'"`。**这个 id 是历史固定值**：后端 `system_menu` 已存该行
-  （身份 `@zjarlin/iot-device-ui:assets`），换成「按组件路径推导」会让菜单多出一条新行、旧行失联。
-- 路径**写在页面锚点上**：`path: '/iot/device'`。不是 `/iot/assets` 是既有约定，
-  改路径等于改所有收藏与外部链接（`/iot/device` 与文件夹名不同，所以这一项必须显式写）。
-  目录 URL 不写：同组页面都在 `iot/` 下，文件夹名就是 `/iot`——
-  「物联网」有 5 个包供页面，没人钉就退回拼音、旧目录行停用、目录授权一并失效。
-  字段清单见 `studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts`。
-- 路由名来自同文件的 `defineOptions({ name: 'IotAssets' })`。`DeviceWorkspace.vue` 里也写了
-  同名 `defineOptions`，那是内部编排容器，不产生第二条路由记录。
-- 「设备遥测数据」已不在本包：它是 `@zjarlin/iot-data-ui` 的页面
-  （`iot-device-data/index`，无 `v-meta`、无菜单入口，只打 `/iot/device-data` 三个读接口），
-  与本包零共享代码。详见该包 README。
-
-## 目录结构
-
-```
-pages.ts                              页面入口（glob 收集，见上）
-frontend/cordis-plugin.ts             市场条目 iot/device-workspace（apply 里绑定服务，装=绑/卸=解绑）
-shared/index.ts                       产品/设备/分类模型、服务接口与采集契约（传输契约取 ui-kit）
-backend/                              HTTP/gRPC/PLC 实现与 `di.ts` 导出点（不再 `@Single` 绑定）
-standalone/                           无后端消费入口：createIotDeviceWorkspace / 本地服务 / 存储适配器
-frontend/views/iot/assets/                 产品与设备切片
-  index.vue                           页面锚点（v-meta：物联网 / 产品与设备 + id 'assets'）
-  DeviceWorkspace.vue                 左产品树 + 右设备列表的编排容器（分类抽屉、组件库入口、详情弹窗）
-  public.ts                           SPI：IotAssets / CategoryManager / ProductDetail / DeviceDetail
-  category/                           CategoryManager + CategoryForm + category-source（产品/设备同一份实现）
-  product/                            ProductDetail（全屏详情工作台）+ ProductForm
-  device/                             DeviceDetail（七页签）+ DeviceForm
-  asset-tree.mjs / .d.mts             资产树纯函数：toRows / categoryIdsOf / productTree / deviceQuery / deviceStatusTag…
-  detail-workspace.css                详情工作台双滚动条修复（模块级样式，弹窗在组件作用域外）
-  README.md                           切片实现说明
-```
-
-- `frontend/views/` 下只有一个切片目录 `iot/assets/`，公开入口只有 `assets/public.ts`。
-- `public.ts` 的导出面只有四个组件：`IotAssets`、`CategoryManager`、`ProductDetail`、`DeviceDetail`。
-  产品、设备和分类接口统一从 `shared/IotDeviceService` 注入，不在 `frontend/` 保留第二套 API。
-  宿主此刻只用到一处：`ui/src/main.ts` 从 `@iot-device/views/iot/assets/public` 取 `CategoryManager`，
-  注入组态画布的筛选栏图元（`workspace.categoryManager`）。`DeviceWorkspace` 打开分类抽屉、
-  产品/设备详情时用的是切片内部的相对路径，不经别名。
-- 分类维护不放独立页面/路由：`DeviceWorkspace` 的抽屉按 `kind` 复用同一个 `CategoryManager`。
-- `asset-tree.mjs` 是纯函数模块（无 import、无副作用），但**当前没有测试文件**；
-  想单测先补 `asset-tree.test.mjs`，再写进「验证」一节，不要凭空引用不存在的脚本。
+驱动目录、物联网概览、设备遥测查询、告警中心、规则引擎等仍是独立功能。后端装配入口不进入浏览器代码；`./standalone` 继续用于无后端消费。
 
 ## 产品/设备标识：前端派生、后端透传
 
@@ -134,25 +43,9 @@ frontend/views/iot/assets/                 产品与设备切片
 - 宿主与其它切片只能从 `views/iot/assets/public` 取能力；不得直引
   `category/CategoryManager.vue`、`product/ProductDetail.vue` 这类内部文件
   （门禁第 5 条判跨切片/跨包直连）。
-- **与装配包之间已经没有编译期引用**：组件库入口（按钮 + 抽屉 + 打开状态）整块搬到
-  `iot-assembly` 的 `ComponentLibraryTool.vue`，由它注册进工作台工具栏，本包只查表渲染
-  `<component :is="tool.component">`；七个装配页签同理走 `useWorkspacePanel`
-  （两者读的都是容器里的 `WorkspaceToolContribution` / `WorkspacePanelContribution` 贡献点）。
-  于是 `peerDependencies` 里那条 `"@zjarlin/iot-assembly-ui"` 已经删掉 —— 留着会把
-  「本包装不装得上装配包」变成假的编译期约束，而真实关系是「装了就多两个东西，卸了就少两个」。
-  宿主 `ui/package.json` 仍要把 `@zjarlin/iot-assembly-ui` 写成 `file:` 依赖才能让市场发现它，
-  但那是宿主的选择，不是本包的前提。（`@iot-assembly` 这个别名在 `ui/vite.config.ts` 里仍要
-  排在 `@iot-device` 之前，`iot-assembly` 自己的切片内部 import 才解析得到。）
-- 依赖只声明 `peerDependencies`（`vue ^3.5`、`vue-i18n`、`vue-router`、`element-plus` /
-  `@element-plus/icons-vue`、`@vueuse/core`、`pinyin-pro`、`@zjarlin/ui-kit`、
-  `@zjarlin/cordis-ext`、`@zjarlin/plugin-market`），不自带 `node_modules`。
-  AG Grid 之类只被装配切片用，不在本包清单里；`standalone/` 只引 `system-dict` 与
-  `system-permission` 的 `shared` token 类型，不引入它们的运行时实现。
-- 宿主别名 `@iot-device` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、`studio/tsconfig.json`
-  三份都写了）。同前缀的 `@iot-alert` / `@iot-rule` / `@iot-assembly` / `@iot-overview` /
-  `@iot-driver` 必须全部排在 `@iot-device` 之前：字符串前缀相同时短的那条会把
-  `@iot-assembly/...` 吃成 `@iot-device` 下的子路径。（`@iot-workorder` 已随该包退役，
-  只在历史配置里出现过，不要再加回来。）
+- 装配面板与组件库通过容器贡献点装入详情工作台，工作台不直接依赖面板组件或驱动。
+- `@iot-device` 指向 `frontend/`；宿主所用页面路径与装配接口保持稳定。
+
 - 门禁在仓库根跑一次：`node studio/scripts/feature-package-check/cli.mjs`，九条判定的口径见
   `studio/scripts/feature-package-check/README.md`（1 包清单契约、2 半成品包、3 依赖声明、
   4 平行目录、5 跨切片/跨包直连、6 悬空引用、7 宿主菜单可达、8 宿主依赖可解析、
@@ -187,7 +80,7 @@ HTTP 路由只定义在 `backend/http-service.ts`。宿主的 `cordisPlugins()` 
 `./di` 仍在，但它只导出实现类，不产生绑定：给「不跑市场、装完不卸」的宿主直接用。
 
 - 详情页签的接口（模型/组件/接入/动作/事件/实时数据/采集历史）不在本包：它们由
-  `@iot-assembly` 的 `installAssemblyPanels()` 注册（设备七页签、产品两页签），接口见该包 README。
+  装配市场条目注册，接口见[装配后端](backend/assembly.md)。
   没装该包（或市场里把它卸掉）时这些页签**不渲染** —— 不是显示「未注册详情面板」：那句话是
   「有人想要这个页签但没注册」的信号，而这里的实情是「这个功能没装」，两者给的下一步不同。
 - `/iot/device-data` 的三个读接口不归本包：调用方在 `@zjarlin/iot-data-ui`
@@ -339,14 +232,12 @@ cd ui && bun run test:catalog   # 跑共享的 page-catalog 扫描器测试（pe
 与 `ui-kit` 的 `access.test.ts`），不是本包的锚点快照：它能证明「`v-meta` + 包配置」的解析规则没坏，
 不能证明本包这两条页面的名字/路径没被人改过。要后者只能看 diff 与 182 上的实际菜单。
 
-- 用例在 `backend/tests/`（DI 装配）与 `tests/`（分类树投影、标识透传），都用 Bun runner：
+- 包内单测覆盖设备目录、标识、装配、运行时及协议配置（仓库根执行）。
 
   ```bash
-  cd studio/packages/biz/iot/iot-device && bun test backend/tests tests
-  # 实测 50 pass / 0 fail（含 asset-key.test.ts 六条：标识列只透传、不派生、显式 null 落 NULL）
+  bun run --cwd studio/packages/biz/iot/iot-device test
   ```
 
-  `asset-tree.mjs` 仍没有测试文件，别凭空引用它的用例。
 - `ui/scripts/verify-retired-route.mjs` 的夹具菜单里有 `iot/assets/index`，但它验的是
   **宿主兜底路由**（旧收藏进来不落 404 卡片，需要 `ui/dist`，在 182 跑），
   不是「产品与设备」这个页面本身。不要拿它的通过当本包的界面证据。

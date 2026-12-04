@@ -29,9 +29,11 @@ const source = computed(() => String(props.config.source ?? 'product'))
  * 表单是**唯一**需要它的一等消费者：没有登记时字段表只能来自手抄配置，
  * 于是「登记里必填、画布上不校验」这类分叉会一路静默到写库失败。
  */
-const effectiveConfig = computed(() =>
-    withMetaConfig(props.config, { sourceDescriptor: props.data?.sourceDescriptor })
-)
+const effectiveConfig = computed<Record<string, unknown>>((previous) => {
+    const next = withMetaConfig(props.config, { sourceDescriptor: props.data?.sourceDescriptor })
+    // 画布刷新会重建配置对象。字段没改时保留引用，避免表单重建控件并清掉用户的输入。
+    return previous && JSON.stringify(next) === JSON.stringify(previous) ? previous : next
+})
 const form = computed(() => (props.data?.form as Record<string, unknown>) ?? {})
 const visible = computed(() => form.value.visible === true)
 const mode = computed(() => (form.value.mode === 'edit' ? 'edit' : 'create'))
@@ -116,8 +118,15 @@ function cancel() {
 </script>
 
 <template>
-    <PagePanel kind="asset-form" :title="String(config.title ?? '资产表单') + (mode === 'edit' ? ' · 编辑' : ' · 新建')"
-        :status="String(data?.status ?? (visible ? 'ready' : 'idle'))" :error="data?.error ? String(data.error) : ''">
+    <!--
+        平铺到画布上时，表单是一块**按需出现**的面板：没有打开新增/编辑之前它不该占一块地方 ——
+        那样整页上会永远挂着一个「从列表选择『新增』或『编辑』后在此填写」的空框。
+        设计态仍要渲染：编排页面时要能看到它、能选中它、能调位置与大小。
+    -->
+    <PagePanel v-if="editing === true || visible" kind="asset-form" :background="String(config.panelBackground ?? '')"
+        :border="String(config.panelBorder ?? '')"
+        :title="String(config.title ?? '资产表单') + (mode === 'edit' ? ' · 编辑' : ' · 新建')"
+        :status="String(data?.status ?? (visible ? 'ready' : 'idle'))" :error="String(form.error || data?.error || '')">
         <p v-if="!visible" class="form-hint">从列表选择「新增」或「编辑」后在此填写。</p>
         <FormCreate v-else :model-value="values" :rule="rules" :option="option" :disabled="editing === true"
             @update:model-value="updateValues" @submit="submit" />

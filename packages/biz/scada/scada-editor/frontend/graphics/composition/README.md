@@ -25,3 +25,18 @@
 `compositionLayers(scene, catalog, {hasComponent?})` 只创建渲染副本，返回分层场景、父实例映射和带路径的诊断。缺失依赖、未注册组件、损坏子场景、包含环及超限只占位当前分支；正常兄弟继续展开，源文档不修改。无法解析的连接从渲染副本省略并报告。此容错不放宽保存校验。
 
 测试：在 182 隔离目录运行 `node --test studio/packages/biz/scada-kernel/tests/*.test.mjs studio/packages/biz/scada-editor/tests/*.test.mjs`。浏览器和后端证据另见 feature 文档；模型测试不代表这些验收已通过。
+
+## `runtime-page.mjs`：运行态页面控件怎么摆
+
+同目录的 `runtime-page.mjs` 不属于复合图元协议，它只回答「运行态把一颗页面控件画在哪儿」。
+两个判据都是**真浏览器里才暴露的单位错误**，所以被抽成纯函数并带用例
+（`../../../../tests/runtime-page.test.mjs`）：
+
+| 判据 | 错误写法 | 症状 | 正确写法 |
+| --- | --- | --- | --- |
+| 定位 | `left: 20%` / `width: 100%` | 容器是 `cover` 自动适配，页面矩形与容器矩形不同比例时控件越往右下偏得越多 | `viewport.x + node.x × viewport.scale` 换算成像素 |
+| 缩放 | `width = 760 × 1.98` | 盒子被拉大、盒里仍是自然像素（输入框 160px、字号 14px），760×140 铺成 1169×215 —— 看起来像一张被拉宽的截图 | 盒子铺**声明尺寸**、缩放只放 `transform: scale(...)`，`transform-origin: 0 0` |
+
+- `runtimePageStyle(node, natural, viewport)`：返回 `left/top/width/height/transform`。
+- `isRuntimePageNode(node, pageCodes, compositionParents)`：运行态是否由这一层接管（组合图元内部的子控件不接管，否则同一份配置会出现两套控件）。
+- `shouldSkipCanvasParts(editing, symbol, pageCodes)`：运行态跳过画布上的静态 parts（否则那张缩略图会压在真实 DOM 底下，表现为「改了画面背景看不见」）；设计态必须画，那是图元在画布上可选、可拖的外观。

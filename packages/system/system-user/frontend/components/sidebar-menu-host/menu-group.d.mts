@@ -1,15 +1,3 @@
-/** 对话框里「不分组 / 主类目」这一项的 id。 */
-export declare const ROOT_GROUP_ID: 'root'
-
-/** 运行期资源不分组时的上级：空串 = 顶层（摘掉 `menu.parentPath`）。 */
-export declare const DEFAULT_RESOURCE_PARENT: string
-
-/** 一段分组地址是否可用；可用返回 `null`，否则返回错误文案。 */
-export declare function groupPathError(segment: string): string | null
-
-/** 一段分组地址 → 根目录 path（以 `/` 开头）。 */
-export declare function toRootPath(segment: string): string
-
 /**
  * 把运行期资源的 `definition` 文本改成挂在 `parentPath`（绝对路径）目录下。
  * 传空值等于摘掉 `menu.parentPath`。旧键 `menu.parent` 会被清掉。

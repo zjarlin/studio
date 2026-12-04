@@ -196,7 +196,12 @@ const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTa
     type: 'info'
   }
 
+type Expression = RuleDraft['dsl']['when']['predicate']
+const missingField = (expr: Expression): boolean => expr.type === 'GROUP'
+  ? Boolean(expr.children?.some(missingField)) : !expr.left?.trim()
+const needsField = (dsl: RuleDraft['dsl']) => dsl.when.type === 'CONDITION' && missingField(dsl.when.predicate)
 const conditionSummary = (dsl: RuleDraft['dsl']) => {
+  if (needsField(dsl)) return '触发条件未完成：请选择采集属性'
   if (dsl.when.type === 'AGGREGATE') {
     return `${dsl.when.source} · ${dsl.when.window?.duration ?? '-'} · ${dsl.when.having?.metric ?? '-'} ${dsl.when.having?.operator ?? ''} ${dsl.when.having?.value ?? ''}`
   }
@@ -229,6 +234,7 @@ const resetQuery = () => {
 const openForm = (type: 'create' | 'update', id?: string) => formRef.value?.open(type, id)
 
 const handleValidate = async (row: RuleDraft) => {
+  if (needsField(row.dsl)) return formRef.value?.open('update', row.id, 1)
   const result = await engineService.validate(row.id)
   if (result.valid) message.success('DSL 校验通过')
   else message.error(result.issues[0]?.message ?? 'DSL 校验失败')
@@ -236,6 +242,7 @@ const handleValidate = async (row: RuleDraft) => {
 }
 
 const handlePublish = async (row: RuleDraft) => {
+  if (needsField(row.dsl)) return formRef.value?.open('update', row.id, 1)
   try {
     await message.confirm('发布后将生成不可变版本并开始周期评估，是否继续？')
     const version = await engineService.publish(row.id, row.version)

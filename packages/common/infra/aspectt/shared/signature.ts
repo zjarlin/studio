@@ -43,7 +43,7 @@ export type AspectMemberKind = 'method' | 'property'
 export interface AspectMember {
   /** 声明这个成员的类的名字（`ComponentController`）。 */
   readonly className: string
-  /** 声明这个成员的类所在模块的包名（`@zjarlin/iot-assembly-ui`），可省略。 */
+  /** 声明这个成员的类所在模块的包名（`@zjarlin/iot-device-ui`），可省略。 */
   readonly packageName?: string
   /** 成员名（`list` / `save`）。属性访问也走这里。 */
   readonly name: string
@@ -71,7 +71,7 @@ export function memberLabelOf(member: AspectMember): string {
   return `${member.className}.${member.name}`
 }
 
-/** 全限定名（带包名）：`@zjarlin/iot-assembly-ui:ComponentController.list`。 */
+/** 全限定名（带包名）：`@zjarlin/iot-device-ui:ComponentController.list`。 */
 export function memberQualifiedNameOf(member: AspectMember): string {
   const head = member.packageName === undefined ? member.className : `${member.packageName}:${member.className}`
   return `${head}.${member.name}`

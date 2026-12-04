@@ -1,5 +1,6 @@
 export const messages = {
   'zh-CN': {
+    columns: '表格列', fieldKey: '字段标识', fieldLabel: '显示名称', visible: '显示', order: '顺序', up: '上移', down: '下移',
     resource: '数据资源', choose: '请选择数据资源', empty: '暂无可访问的数据资源',
     splitTitle: '上级分类', splitEmpty: '没有可选的上级',
     splitSearchPlaceholder: '搜索分类或条目', splitSearchEmpty: '没有匹配的分类或条目',
@@ -35,6 +36,7 @@ export const messages = {
     saveRegistration: '保存定义', editing_started: '已读回这份登记，改完点保存', saved_done: '定义已保存'
   },
   'en-US': {
+    columns: 'Table columns', fieldKey: 'Field key', fieldLabel: 'Display name', visible: 'Visible', order: 'Order', up: 'Move up', down: 'Move down',
     resource: 'Data resource', choose: 'Choose a data resource', empty: 'No accessible data resources',
     splitTitle: 'Parent', splitEmpty: 'No parent available',
     splitSearchPlaceholder: 'Search categories or entries', splitSearchEmpty: 'No matching category or entry',

@@ -66,10 +66,9 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/iot-device-ui` | `biz/iot-device` | 产品与设备（左产品右设备，含分类维护与详情工作台；契约在 `shared`，实现分 `backend`，前端只走 DI） | `@zjarlin/iot-assembly-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-device-ui` | `biz/iot/iot-device` | 产品与设备、分类、物模型、装配、协议接入与采集运行时 | `@zjarlin/iot-driver-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-data-ui` | `biz/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点） | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-overview-ui` | `biz/iot-overview` | 物联网概览（统计数字 + 趋势图表，按需注册 echarts） | `@zjarlin/ui-kit` | ✅ | ✅ |
-| `@zjarlin/iot-assembly-ui` | `biz/iot-assembly` | 装配工作台（模型/组件/连接/地址映射/动作/事件/实时数据/采集历史）+ 协议接入字段编辑 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动插件列表/详情（上传、重载、试读）+ 驱动连接配置 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-rule-ui` | `biz/iot-rule` | 规则引擎（条件/动作/模拟）+ 数据桥接 | `@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/scada-kernel` | `biz/scada-kernel` | 组态场景模型、图元目录与纯协议（零 Vue / 零 HTTP / 零路由） | `@zjarlin/canvas-kernel` | ✅ | — |

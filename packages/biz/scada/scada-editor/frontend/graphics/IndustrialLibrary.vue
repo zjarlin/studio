@@ -69,6 +69,7 @@ import SelectionInspector from './SelectionInspector.vue'
 import SymbolToolbar from './SymbolToolbar.vue'
 import CompositionSaveDialog from './composition/CompositionSaveDialog.vue'
 import { compositionMessages } from './composition/messages.ts'
+import ConnectionBatchDialog from './connections/ConnectionBatchDialog.vue'
 import { graphicsMessages } from './messages.ts'
 import type { ScadaAssetChoice } from './types.ts'
 import { useDrawingInteractionEvents } from './useDrawingInteractionEvents.ts'
@@ -298,6 +299,7 @@ const {
     update,
     select,
     toggleConnect,
+    connectMany,
     remove,
     duplicate,
     undo,
@@ -307,6 +309,24 @@ const {
     exportSvg,
     exportSymbol
 } = useDrawingWorkspace(t, () => catalog.value, props.managed, te)
+const connectionBatch = ref<'add' | 'remove'>()
+watch(editing, (enabled) => {
+    if (!enabled) {
+        connectionBatch.value = undefined
+    }
+})
+
+function openConnectionBatch(action: 'add' | 'remove') {
+    connecting.value = false
+    sourceId.value = ''
+    error.value = ''
+    connectionBatch.value = action
+}
+
+function disconnectMany(ids: string[]) {
+    return run([{ op: 'disconnect', ids }])
+}
+
 const interactions = useDrawingInteractionEvents({
     active: () => !editing.value,
     scene: () => scene.value,
@@ -315,6 +335,7 @@ const interactions = useDrawingInteractionEvents({
 watch(
     () => props.document,
     (document) => {
+        connectionBatch.value = undefined
         if (!document) return
         try {
             resetScene(document)
@@ -490,13 +511,30 @@ const propertiesOpen = ref(false)
 const propertiesVisible = computed(
     () => editing.value && propertiesOpen.value && Boolean(selected.value || selectedShape.value)
 )
+/**
+ * 从调色板放下图元时不要顺手弹属性面板。
+ *
+ * 面板是浮层，正好压在画布右半边：整页级图元（1400×840 的左树右表）落进去，
+ * 看上去就是「放了一颗，但只露出左边一条」。作者这一刻要看的是**它放下来了没有**，
+ * 而不是立刻改它的名称。单击画布上已有对象（`openNode`）仍照常弹面板。
+ */
+let suppressInspectorOnce = false
 watch(
     [() => selected.value?.id ?? selectedShape.value?.id, editing],
     ([id, isEditing]) => {
+        if (suppressInspectorOnce) {
+            suppressInspectorOnce = false
+            propertiesOpen.value = false
+            return
+        }
         propertiesOpen.value = Boolean(id && isEditing)
     },
     { immediate: true }
 )
+function addFromPalette(code: string) {
+    suppressInspectorOnce = true
+    add(code)
+}
 function openNode(id: string) {
     if (!id || !editing.value || connecting.value) return
     if (selectedId.value !== id) select(id)
@@ -805,6 +843,8 @@ function drop(event: DragEvent) {
     const position = canvas.value.point(event.clientX, event.clientY)
     // 按图元实际尺寸居中落点：页面控件等非 128×128 图元不再偏向拖放位置左上角。
     const { width, height } = findSymbol(code, catalog.value)
+    // 拖放同样不弹属性面板：面板浮在落点旁边，会盖住刚放下的那颗。
+    suppressInspectorOnce = true
     add(code, { x: position.x - width / 2, y: position.y - height / 2 })
 }
 
@@ -933,7 +973,8 @@ function openFile(event: Event) {
                     <SymbolToolbar :groups="categoryGroups" :catalog="catalog" :total="catalog.length"
                         :active-category="category" :filter="filter" :summary="activeCategorySummary"
                         :all-categories="categories" :editing="editing" :collapsible="cadLayout"
-                        @update:filter="filter = $event" @select="selectCategory" @add="add" @drag="drag"
+                        @update:filter="filter = $event" @select="selectCategory" @add="addFromPalette"
+                        @drag="drag"
                         @collapse="paletteOpen = false" />
                     <component v-for="component in contributions.leftPanel" :key="slotComponentKey(component)"
                         :is="component" :scene="scene" :editing="editing" />
@@ -956,9 +997,10 @@ function openFile(event: Event) {
                 <DrawingToolbar v-if="!managed || editing" :managed="Boolean(managed)" :editing="editing"
                     :can-undo="Boolean(past.length)" :can-redo="Boolean(future.length)" :connecting="connecting"
                     :can-copy="Boolean(selected || selectedShape)" :can-remove="Boolean(selected || selectedShape)"
-                    :scene="scene" :contributions="contributions.toolbar" :compact="cadLayout"
+                    :scene="scene" :selected-id="selectedId" :contributions="contributions.toolbar" :compact="cadLayout"
                     :property-tab="inspectorTab" :properties-open="propertiesVisible" @open-properties="openProperties"
                     @edit="changeMode('edit')" @preview="preview" @undo="undo" @redo="redo" @connect="toggleConnect"
+                    @batch-connect="openConnectionBatch('add')" @batch-disconnect="openConnectionBatch('remove')"
                     @data-connections="dataConnectionsOpen = !dataConnectionsOpen" @duplicate="duplicate"
                     @remove="remove" @fit="canvas?.fit()" @zoom-in="canvas?.zoom(1.25)" @zoom-out="canvas?.zoom(0.8)"
                     @commands="showCommands" @add-shape="addShape" @background="setBackground" />
@@ -1013,6 +1055,9 @@ function openFile(event: Event) {
         </div>
         <RuntimeReadings v-if="managed && !editing && runtimePoints.length" :points="runtimePoints" :readings="readings"
             :highlight-node="highlightNode" />
+        <ConnectionBatchDialog v-if="editing && connectionBatch" :action="connectionBatch" :scene="scene"
+            :catalog="catalog" :selected-id="selectedId" :error="error" :add="connectMany" :remove="disconnectMany"
+            @closed="connectionBatch = undefined" />
         <ElDialog v-model="commandOpen" class="command-dialog" :title="t('commands')"
             :aria-label="t('commands')" width="min(640px, 90vw)" append-to-body>
             <p>{{ t('commandsHint') }}</p>

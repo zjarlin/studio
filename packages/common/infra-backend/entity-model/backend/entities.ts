@@ -494,123 +494,6 @@ export const AuthSmsCode = defineEntity("AuthSmsCode", "system_sms_code", [
 })
 
 /**
- * `system_oauth2_access_token` —— OAuth2 访问令牌。
- *
- * ## 为什么它在实体清单里，而这张表的端点却是手写的
- *
- * 两件事：**读它**（`/system/oauth2-token/page`）需要描述符与一份列声明 ——
- * `grm-db` 的 `pages()` 按描述符拼投影，而描述符只能从实体声明投影出来
- * （`modelOfDescriptor` 见 `grm-db/backend/model.ts` 文件头）；
- * **它的端点**由 `system-oauth2` 的 `TokenController` 手写，因为它那三条端点的
- * 判据与通用 CRUD 相反（分页参数必填、查询条件全忽略、删除恒回 `true`），
- * 见 `system-oauth2/backend/service/token-read.ts` 文件头的实测表。
- *
- * ## 列按 `information_schema` 逐列对齐
- *
- * 十四个列，`client_id` / `access_token` / `refresh_token` / `expires_time` /
- * `user_id` / `user_type` / `create_time` 都是 `NOT NULL`；`tenant_id` /
- * `update_time` / `updater` / `creator` / `user_info` / `scopes` 可空。
- *
- * 三个**故意**的选择：
- *
- * | 列 | 声明成 | 为什么 |
- * | --- | --- | --- |
- * | `scopes` / `user_info` | `simple-json` | 库里的 `jsonb`，响应里是 JSON 值。声明成 `varchar` 也能读（`grm-db` 投影成 `cast(… as text)`），但 `simple-json` 让「这是一段 JSON」成为声明本身 |
- * | `expires_time` | `varchar` | 与全仓其余时间列同一口径（`CREATE_TIME` 也是 `varchar`）：写侧传 `yyyy-MM-dd HH:mm:ss` 文本，读侧按文本取，不经过 `Date`（那会丢微秒） |
- * | `user_type` | `integer` | 库里是 `integer`，不是 `bigint` |
- *
- * 不套 `SNOWFLAKE_ID` 的原因：它的 `id` 是 `BIGINT` 但**没有** `nextval` /
- * identity（建表 SQL 里是裸 `INTEGER NOT NULL PRIMARY KEY`，与 `AuthSmsCode` 同形），
- * 发号由应用侧做。套上那个 trait 会让「新建」路径以为库会补值。
- */
-export const OAuth2AccessToken = defineEntity(
-  "OAuth2AccessToken",
-  "system_oauth2_access_token",
-  [...BASE_AUDIT, TENANT],
-  {
-    accessToken: { type: "varchar" },
-    refreshToken: { type: "varchar" },
-    clientId: { type: "varchar" },
-    scopes: { type: "simple-json", nullable: true },
-    userInfo: { type: "simple-json", nullable: true },
-    userId: { type: "bigint" },
-    userType: { type: "integer" },
-    expiresTime: { type: "varchar" },
-  },
-)
-
-/**
- * `system_oauth2_client`：OAuth2 客户端登记。
- *
- * 补这一条的起因是 **OAuth2 协议端点**（`/system/oauth2/token` 等五条）
- * 要按 `client_id` 查这一行 —— 而 `db.selects()` / `db.inserts()` 只认
- * **已登记的描述符**（见 `grm-db/backend/model.ts` 的文件头）。没有这份声明，
- * 那五条端点第一次调用就会抛「没有这个模型」，症状看起来像「路由没挂上」。
- *
- * ## 四个 `jsonb` 列都声明成 `simple-json` 且 `nullable`
- *
- * 实测（`wt_asset_cmp_ts` / `wt_imp_jvm` 两侧一致）：五行里有三行的
- * `authorized_grant_types` 与 `scopes` 都是 `NULL`，另两行是 `["g"]` / `["s"]`
- * 这种一元素数组。声明成 `nullable: false` 会让读那些行时抛「列是 null」，
- * 而 JVM 上它是正常可读的（`null` 参与 `grantSupported()` 判定为
- * 「不支持任何 grant」）。
- *
- * ## `secret` 是 `nullable`，且**不能**在读取侧补默认值
- *
- * 实测：`cid1` 的 `secret` 是 `NULL`，而用它的 `client_id` 打
- * `check-token` 回 `1002020006 无效 client_secret: ******` —— 也就是说
- * `NULL` 参与比较且永不相等。补一个 `''` 默认值会让「没设密钥的客户端」
- * 变成「空密钥即可通过」，那是一条越权。
- */
-export const OAuth2Client = defineEntity(
-  "OAuth2Client",
-  "system_oauth2_client",
-  [...BASE_AUDIT],
-  {
-    clientId: { type: "varchar" },
-    name: { type: "varchar" },
-    logo: { type: "varchar" },
-    description: { type: "varchar", nullable: true },
-    status: { type: "integer" },
-    secret: { type: "varchar", nullable: true },
-    accessTokenValiditySeconds: { type: "integer" },
-    refreshTokenValiditySeconds: { type: "integer" },
-    redirectUris: { type: "simple-json", nullable: true },
-    authorizedGrantTypes: { type: "simple-json", nullable: true },
-    scopes: { type: "simple-json", nullable: true },
-    autoApproveScopes: { type: "simple-json", nullable: true },
-    authorities: { type: "simple-json", nullable: true },
-    resourceIds: { type: "simple-json", nullable: true },
-    additionalInformation: { type: "varchar", nullable: true },
-  },
-)
-
-/**
- * `system_oauth2_refresh_token`：刷新令牌。
- *
- * 与 `OAuth2AccessToken` 分开登记而不是复用同一份：两张表的列不同
- * （这张没有 `user_info` / `access_token`，有 `refresh_token` 做主键位），
- * 而 `refresh_token` 这条 grant 要按它查行 —— 复用会让「查刷新令牌」
- * 变成「查访问令牌表里的 refresh_token 列」，而那两处的内容不一定同步
- * （实测 `client_credentials` 签出的两行都写了，但历史行未必）。
- *
- * `tenant_id` 可空：`client_credentials` 签出的行实测 `tenant_id` 是 `NULL`。
- */
-export const OAuth2RefreshToken = defineEntity(
-  "OAuth2RefreshToken",
-  "system_oauth2_refresh_token",
-  [...BASE_AUDIT, TENANT],
-  {
-    refreshToken: { type: "varchar" },
-    clientId: { type: "varchar" },
-    scopes: { type: "simple-json", nullable: true },
-    userId: { type: "bigint" },
-    userType: { type: "integer" },
-    expiresTime: { type: "varchar" },
-  },
-)
-
-/**
  * 全部实体，按登记顺序。
  *
  * `registerGrmModels()` 用这份清单一次建模型（宿主的 `backend-ts/src/app/grm-models.ts`）。
@@ -914,9 +797,6 @@ export const SYSTEM_ENTITIES = [
   ApiErrorLog,
   UserMessage,
   NotifyTemplate,
-  OAuth2AccessToken,
-  OAuth2Client,
-  OAuth2RefreshToken,
   Notice,
   NoticeScope,
 ] as const

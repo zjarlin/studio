@@ -57,9 +57,61 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 - `previewComponent: true` 让控件在设计态也挂载，用于所见即所得预览；设计态不接指针事件，节点选择与拖拽仍由 Leafer 编辑器负责。
 - 运行态才派发变更动作；取数类请求在设计态同样执行，便于预览真实数据。
 
+## 页面 = 多颗图元，不是一颗大图元
+
+页面**不是**「一个 `page-crud-layout` 铺满整页」，而是「查询栏 + 数据表格 + 新增按钮 + 资产表单」
+这样的**多颗独立图元**：每颗都能单独选中、单独调位置与尺寸、单独配来源与列，
+`page-crud-layout` / `page-split-layout` 只是其中一种**可选骨架**（内部组合同一批控件）。
+
+判据（也是「像不像一张假图」的判据）：
+
+| | 单颗大图元 | 多颗图元 |
+| --- | --- | --- |
+| 画布上能选中查询栏吗 | 不能，它是布局组件内部 DOM | 能，它自己就是一颗节点 |
+| 能只挪动表格吗 | 不能 | 能 |
+| 运行态的控件是 DOM 还是图片 | 图片（静态 parts）压在 DOM 上 | 只有 DOM，没有中间那张图 |
+| 换布局 | 换整页 | 换/去掉那一颗 |
+
+迁移 `V20261229_100000__compose_page_screens.sql`（PostgreSQL / SQLite 各一份）把种子里的
+十张页面按**它们自己的配置**展开：`showFilter` 才有筛选栏、`showCreate !== false` 才有新增按钮、
+`writePath` 非空才有表单。`home_overview` 不动 —— 它是 `custom_home_overview` 源码包图元，
+本来就该是一颗。
+
+运行态的实现见 `scada-editor/frontend/graphics/DrawingCanvas.vue` 的 `.runtime-page-layer`：
+**全部**页面控件（`PAGE_WIDGET_CODES` 与表单图元）都挂真实 Vue 组件、按画布坐标 × 视口缩放定位，
+画布上不再叠画它们的静态 parts（否则就是「一张假图压在表格底下」）。
+
+### 每颗图元都有自己的面板底色与边框
+
+平铺之后每颗图元各是一块面板，**任何一块不透明白底都会吃掉那一角的画面背景**。
+所以 `panelBackground` / `panelBorder` 不是布局图元独有的属性，而是**所有页面控件共有**：
+
+| 值 | 含义 |
+| --- | --- |
+| 留空 | 跟随主题（`--scada-widget-bg` / `1px solid var(--scada-widget-border)`），**不写内联样式** |
+| `transparent` | 透出画面背景（整页铺满时最常用） |
+| `none`（边框） | 无边框，与相邻面板连成一片 |
+| 任意 CSS 色值 | 该块面板的底色 |
+
+「留空」与「写一个和主题同色的值」不是一回事：前者是真正的「不覆盖」，主题换了它跟着换。
+实现上是 `PagePanel.vue` 的 `panelStyle` —— 只有显式配置过才产出 `style` 对象。
+
+整张画面的背景则是另一层：工具栏「画面背景」→ 取色器 → 保存，落 `scadaDrawing.background`；
+「跟随主题」把它清回 `null`（字段消失），不是存一份看起来一样的颜色。
+浏览器验收：
+
+- `ui/scripts/verify-screen-background.mjs` —— 画面背景入口、落库、跟随主题、面板底色透明化、
+  运行态真的透出背景、非法值拒绝（10/10）。
+- `ui/scripts/verify-composed-pages.mjs` —— 十张页面在**设计态**是 4 颗 / 2 颗独立可选中图元、
+  内容不被裁切；调色板「页面」分类有 10 个控件（含左树右表 / 查询分页表格）；
+  运行态是真实 DOM（表格 10 行、输入→查询→1 行、重置回 10 行、点新增出 12 字段表单）；
+  运行态的缩放是**等比 `scale()`** 而不是把盒子拉大；只读日志页只有 2 颗且无写入口；
+  全程无运行期报错（28/28）。
+
 ## 配置属性（一切皆配置）
 
 - 通用：`source`（`product` / `device`，决定接口与未配置时的默认字段）、`title`。
+- 通用外观（**每个平铺图元都有**）：`panelBackground`（面板底色，留空跟随主题、`transparent` 透出画面背景）、`panelBorder`（面板边框，留空跟随主题、`none` 无边框）。
 - 分类树：`subtitle`、`tree`（**左侧树数据**：`{ id, label, parentId }` 列表，配了就不再请求接口分类树；`id`/`parentId` 是 `kind: 'id'` 字段，字符串与数字都合法，统一按字符串归一化）。
 - 查询栏：`queryFields`（**查询条件**：`{ key, label, placeholder, type, options[] }` 列表，查询区域按它循环渲染；`type` 为 `select` 时用 `options` 渲染下拉，无选项自动回落文本框；留空沿用来源默认字段）。
 - 数据表格：`rowIndex`（显示行号）、`pagination`（显示分页）、`columns`（表格列：`{ key, label, width }` 列表，`width` 为 0 表示自适应；支持 `product.name` 这类路径字段）、`actions`（行内动作：`{ action, label }` 列表，留空不出操作列）。
@@ -153,6 +205,19 @@ bun run test:page-crud-layout:cancel:browser   # 只跑行为验收（真 Chrome
 `CHROMIUM_PATH=<chromium> bun run test:page-crud-layout:cancel:browser`。
 
 桌面 sidecar 的图纸保存与导出回归在父仓 `backend/desktop` 执行 `node --test test/scada-views.test.cjs`。
+
+## 查询栏的宽度与按钮位置
+
+查询栏的声明几何是 **760 × 140**（`page-widgets.mjs` 的 `PAGE_WIDGET_DEFINITIONS`），
+那是「两个字段 + 查询 + 重置」的实测下限。三字段页（`post-page` / `role-page` /
+`tenant-page`）在这条宽度下**必然换行** —— 实测要 1000px 才排得下一行，
+把查询栏本身加宽不是答案：图元几何是画布上的显式尺寸，用户可能已经按 760 摆好位置。
+
+换行本身不是缺陷，缺陷是按钮组跟着第三个字段掉到**下一行的左端**，看起来像「按钮被挤掉了」。
+`QueryBar.vue` 给 `.query-actions` 加了 `margin-left: auto`：单行时靠右，与生成页的表单
+按钮位置一致；换行时落在最后一行的右端，不会顶在输入框旁边。
+`ui/scripts/verify-composed-pages.mjs` 用真实 DOM 量「按钮组右端离面板右端 0–40px」
+「按钮底部不越过面板底部」两件事守这条。
 
 ## 页面控件入口
 

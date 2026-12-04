@@ -36,7 +36,7 @@ import type { CanvasPlugin, EventPayload, NodeDataRequest } from '@zjarlin/canva
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { defineAsyncComponent, h, inject, provide, computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
     ScadaAssetService,
     ScadaPageDataService,
@@ -188,7 +188,23 @@ const emit = defineEmits<{
     request: [request: unknown]
     'component-event': [event: { nodeId: string; event: string; args: unknown[] }]
     startup: []
+    /** 画布尺寸（未保存时也算）：顶栏标签读它，而不是资产 profile。 */
+    size: [value: { width: number; height: number }]
 }>()
+
+// 每个子画面拥有独立的运行器；引用链仅沿当前嵌套分支传递。
+const ancestors = inject<() => string[]>('scada:screen-ancestors', () => [])
+const path = () => [...ancestors(), props.viewId]
+provide('scada:screen-ancestors', path)
+const draftChild = defineAsyncComponent(() => import('./ProjectDrawing.vue'))
+const releasedChild = defineAsyncComponent(() => import('../published-pages/PublishedPage.vue'))
+provide('scada:embedded-screen', (child: { screen: string }) => {
+    if (path().includes(child.screen)) return h('p', { role: 'alert' }, '子画面存在循环引用')
+    if (props.publishedState) return h(releasedChild, { screen: child.screen, embedded: true })
+    return h(draftChild, { viewId: child.screen, mode: 'run', plugins: props.plugins,
+        onScreen: (key: string) => emit('screen', key), onRequest: (request: unknown) => emit('request', request),
+        onComponentEvent: (event: { nodeId: string; event: string; args: unknown[] }) => emit('component-event', event) })
+})
 
 function dispatchEvent(type: CanvasEventType, nodeId: string, value?: unknown) {
     if (props.mode !== 'run') return
@@ -263,6 +279,18 @@ watch(
     { immediate: true }
 )
 const draft = ref<DrawingScene>()
+/**
+ * 当前图纸的实际画布尺寸。
+ *
+ * 顶栏那行 `1440 × 900` 读的是**资产 profile**，它只在保存时随 `withDrawingContent`
+ * 同步。画布被撑开（往页面里放大图元，`resize` 指令）到保存之前，标签就会一直停在
+ * 旧尺寸 —— 用户看到的是「画布明明变高了，右上角还写着 1440×900」。这里把草稿里的
+ * 真实尺寸上抛给宿主，未保存时也显示对的数。
+ */
+const draftSize = computed(() => {
+    const scene = draft.value ?? document.value
+    return scene ? { width: scene.width, height: scene.height } : undefined
+})
 /**
  * 画面随图纸一起保存的 3D 场景，界面上可配置（图元→设备族映射、CAD 覆盖、自然语言生成），
  * 也可由页面助手（`convert_drawing_to_3d` / `preview_industrial_scene`）产出。
@@ -409,7 +437,7 @@ async function handlePageRequest(request: NodeDataRequest) {
             ElMessage.error(cause instanceof Error ? cause.message : String(cause))
             return
         }
-        emit('request', { action: 'form-submit', request })
+        emit('request', { action: 'form-submit', viewId: props.viewId, request })
         return
     }
     // 布局内部子控件的请求改写成子控件 ID，走同一套页面控件处理。
@@ -577,6 +605,9 @@ const catalog = computed(() =>
 // 2D 图纸与 3D 场景任一处未保存都算脏：宿主据此阻止切画面/重载。
 const anyDirty = computed(() => drawingDirty.value || industrialDirty.value)
 watch(anyDirty, (value) => emit('dirty', value), { immediate: true })
+watch(draftSize, (value) => {
+    if (value) emit('size', value)
+}, { immediate: true })
 watch(saving, (value) => emit('saving', value), { immediate: true })
 const screenAsset = computed(() =>
     resources.value.find((asset) => asset.kind === 'SCREEN' && asset.code === props.viewId)

@@ -483,11 +483,69 @@ export interface RuntimeCrudApi {
 export const RUNTIME_CRUD_ID_GENERATOR: unique symbol =
   Symbol.for('zjarlin.runtime-crud.id-generator') as never
 
+/**
+ * 登记表的**外部变更**探测周期。
+ *
+ * ## 它挡的是什么（实测，2026-12-04 双实例）
+ *
+ * 本类的三份缓存（`resourceCache` / `resourceListCache` / `descriptors`）都是**进程内**的，
+ * 只会被本进程自己的写路径刷新。多实例共用同一个 PostgreSQL 时，实例 A 登记的编码
+ * 在实例 B 里**永远**看不到 —— 不是慢一拍，是直到 B 重启：
+ *
+ * ```
+ * A: PUT /runtime-crud/runtime_resource/update {code: rt_cache_probe, definition: …加一列 flag}
+ * A: GET /runtime-crud/rt_cache_probe/metadata   → column = [id, note, flag]
+ * B: GET /runtime-crud/rt_cache_probe/metadata   → column = [id, note]        ← 旧定义
+ * B: GET /runtime-crud/resources                 → 24 条，没有 A 刚登记的编码
+ * B: GET /runtime-crud/tables                    → 那张表仍标 registered: false
+ * ```
+ *
+ * 症状是最难查的那一类：B 按旧列集合作答，用户在新实例上加的列「有时在、有时不在」；
+ * 而 `/tables` 说「没登记」会让管理员再登记一遍，撞唯一约束。
+ *
+ * ## 为什么是「指纹 + TTL」而不是「每次请求都重读」
+ *
+ * 重读整份登记表（100 行 × 3 KB 的 definition）每秒每实例要几百 KB，而登记表是
+ * 人手工维护的、一天也改不了几次。取一秒的间隔换「外部改动 ≤ 1 秒可见」，
+ * 这买卖是对的 —— 而且这条读与 `/resources` 走的是同一份 `db.queries()` 端口，
+ * 不引入第二种读法（本包后端仍然没有一处裸 SQL）。
+ *
+ * 判据只认**变化**，不认时间：TTL 只决定「什么时候去看一眼」，看的结果与上一份相同
+ * 就什么都不做。所以「没改动」的那一秒不会把任何缓存抖掉。
+ *
+ * 快照存的是 `code` + `definition` 的**原文**，不是哈希也不是 `count(*)`：等长改写在
+ * 哈希里看得见，在计数里完全看不见，而 `type: "input"` → `type: "textarea"` 正是
+ * 最常见的编辑（长度一模一样）。
+ *
+ * ## 为什么只在 PostgreSQL 上开
+ *
+ * sqlite 是单机打包形态（`DB_DIALECT=sqlite`，一个进程 + 一个文件），不存在第二个
+ * 写者 —— 给它加一条**每请求都要跑**的语句只是把「不可能发生的事」验一遍。
+ * 同理也没有为 sqlite 编一份弱指纹（`sum(length(...))` 这类会漏掉等长改写）。
+ */
+const REGISTRY_STAMP_TTL_MS = 1_000
+
 /** 从 runtime_resource 登记表执行受权限与租户约束的 CRUD。 */
 @Single()
 export class RuntimeCrud implements RuntimeCrudApi {
   private readonly resourceCache = new Map<string, RuntimeResourceDefinition>()
   private resourceListCache: readonly RuntimeResourceDefinition[] | undefined
+  /**
+   * 上一次看到的登记表指纹与它的有效期（见 {@link REGISTRY_STAMP_TTL_MS}）。
+   *
+   * `undefined` 表示「还没看过」——首次读取时只记录、不清缓存：那一刻缓存本来就是空的，
+   * 清一次只会白跑 `republishDescriptors()`。
+   */
+  private registrySnapshot:
+    | { readonly entries: readonly string[]; readonly expiresAt: number }
+    | undefined
+  /**
+   * 正在飞的那一次快照读取。
+   *
+   * 没有它，TTL 到期那一秒里同时进来的 20 个请求会各发一条全表读（`pg` 池 `max = 5`
+   * 时其中 15 个在排队）—— 缓存失效本身制造了一次小尖峰。有它，同一时刻只有一条。
+   */
+  private registrySnapshotPending: Promise<void> | undefined
   /**
    * 已登记的运行期描述符：资源编码 → 描述符。
    *
@@ -1005,7 +1063,68 @@ export class RuntimeCrud implements RuntimeCrudApi {
     return resource
   }
 
+  /**
+   * 别处（另一个实例 / 直接写库的运维）改了登记表吗？改了就丢掉本进程的三份缓存。
+   *
+   * 判据与理由见 {@link REGISTRY_STAMP_TTL_MS}。四条实现约束：
+   *
+   * 1. **失败不抛**。这是缓存新鲜度的旁路，不是业务请求的一部分 —— 数据库一时抖动
+   *    不该让「本来能读的列表」变成 500。读不到就把有效期推后跳过这一轮，
+   *    避免在库不可用时把每条请求都拖成一次失败查询。
+   * 2. **只清缓存，不重建**。`clearCache()` 是「下次读时重新拉」的语义；如果在这里
+   *    顺手把登记表重建一遍，就变成「每秒必读一次整表 + 每秒重登记一次描述符」，
+   *    而那正是 TTL 想避免的开销。
+   * 3. **清缓存走 `clearCache()`**，不手写：它同时摘 `resourceListCache` 与描述符，
+   *    并且会 `republishDescriptors()`（删掉的那条编码的描述符必须跟着消失，
+   *    否则「登记没了、描述符还在」会让写入路径继续认一张已被撤销的表）。
+   * 4. **并发去重**。TTL 到期那一秒同时进来的 N 个请求只让一条去读
+   *    （{@link registrySnapshotPending}），其余等它。
+   */
+  private async refreshIfRegistryChanged(): Promise<void> {
+    // sqlite 单机形态不存在第二个写者（见 {@link REGISTRY_STAMP_TTL_MS}）。
+    if (this.db.dialect() !== 'postgres') return
+    if (this.registrySnapshot !== undefined && this.registrySnapshot.expiresAt > Date.now()) return
+    // 同一时刻只让一条请求去读（见 {@link registrySnapshotPending}）。
+    this.registrySnapshotPending ??= this.readRegistrySnapshot().finally(() => {
+      this.registrySnapshotPending = undefined
+    })
+    await this.registrySnapshotPending
+  }
+
+  /**
+   * 读一次登记表快照并与上一份比对；变了就丢掉三份缓存。
+   *
+   * 走 `db.queries()`（登记表有**静态**模型），不走裸 SQL —— 本包后端不出现直接
+   * `query()` 调用，这条约束由 README 与本文件的方言表共同守着。
+   */
+  private async readRegistrySnapshot(): Promise<void> {
+    try {
+      const rows = await this.db
+        .queries<{ readonly code?: unknown; readonly definition?: unknown }>(
+          REGISTRY_MODEL,
+          ['code', 'definition'],
+        )
+        .list({ orders: [{ property: 'code', direction: 'asc' }] })
+      const entries = rows.map((row) => `${typeof row.code === 'string' ? row.code : ''}\u0001${typeof row.definition === 'string' ? row.definition : ''}`)
+      const previous = this.registrySnapshot
+      this.registrySnapshot = { entries, expiresAt: Date.now() + REGISTRY_STAMP_TTL_MS }
+      // 首次取到快照时不清缓存：那一刻缓存可能是刚被本进程写路径刷过的正确状态。
+      if (previous !== undefined && !sameEntries(previous.entries, entries)) {
+        this.clearCache()
+      }
+    } catch {
+      // 见约束 1：跳过这一轮，但把有效期推后 —— 库不可用时不该让每条请求各撞一次。
+      if (this.registrySnapshot !== undefined) {
+        this.registrySnapshot = {
+          entries: this.registrySnapshot.entries,
+          expiresAt: Date.now() + REGISTRY_STAMP_TTL_MS,
+        }
+      }
+    }
+  }
+
   private async findResource(code: string): Promise<RuntimeResourceDefinition | undefined> {
+    await this.refreshIfRegistryChanged()
     const cached = this.resourceCache.get(code)
     if (cached !== undefined) {
       return cached
@@ -1033,6 +1152,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
   }
 
   private async resourceDefinitions(): Promise<readonly RuntimeResourceDefinition[]> {
+    await this.refreshIfRegistryChanged()
     if (this.resourceListCache !== undefined) {
       return this.resourceListCache
     }
@@ -1155,6 +1275,15 @@ export class RuntimeCrud implements RuntimeCrudApi {
       this.clearCache()
     }
   }
+}
+
+/** 两个快照是否逐条相同（长度不同即不同；顺序由 `order by code` 钉住）。 */
+function sameEntries(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false
+  }
+  return true
 }
 
 /**

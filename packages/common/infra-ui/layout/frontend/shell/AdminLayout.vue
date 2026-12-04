@@ -220,6 +220,7 @@ bindScopedService(OPEN_SETTINGS, openSettings)
         @toggle-fullscreen="toggleFullscreen"
         @open-settings="openSettings()"
         @select="(id: string) => router.push(id)"
+        @contextmenu="openContextMenu"
       />
 
       <TagsView

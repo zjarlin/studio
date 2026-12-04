@@ -43,6 +43,7 @@ const props = withDefaults(
          * width 只按宽度铺满。显式调用 fit() 始终是 contain，用于「适应画布」。
          */
         fitMode?: 'contain' | 'cover' | 'width'
+        fitGap?: number
     }>(),
     { selectedId: '', fitMode: 'contain' }
 )
@@ -175,7 +176,8 @@ function applyFit(mode: 'contain' | 'cover' | 'width') {
         viewportHeight: height,
         contentWidth: props.width,
         contentHeight: props.height,
-        mode
+        mode,
+        gap: props.fitGap
     })
     app.tree.zoomLayer.set({ scaleX: view.scale, scaleY: view.scale, x: view.x, y: view.y })
     emitViewport()
@@ -288,7 +290,7 @@ watch(
     }
 )
 watch(
-    () => props.fitMode,
+    [() => props.fitMode, () => props.fitGap],
     () => autoFit()
 )
 watch(

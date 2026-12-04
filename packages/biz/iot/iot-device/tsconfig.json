@@ -5,7 +5,7 @@
   // - `backend/{local,provider,remote}.ts`：采集插件实现，依赖 `plc4x-ts`
   //   （`node:net` / 串口），属浏览器插件半边，由宿主 `ui` 的 `vue-tsc` 检查。
   // - `backend/tests/packed-types.ts`：验证**打包后**的类型出口，要求包已 publish
-  //   到可解析位置（用例本身用 `bun test` 跑，不走 tsc）。
+  //   到可解析位置。旧目录的装配夹具只由 Bun 执行；随包归并的装配后端用例纳入类型检查。
   // - `shared/api.ts` / `shared/http-service.ts`：前端 API 默认实现，需要
   //   `@zjarlin/http` 与 DOM 类型环境。
   //
@@ -36,6 +36,9 @@
     "backend/local.ts",
     "backend/provider.ts",
     "backend/remote.ts",
-    "backend/tests/**"
+    "backend/tests/packed-types.ts",
+    "backend/tests/asset-excel-catalog.test.ts",
+    "backend/tests/device-di.test.ts",
+    "backend/tests/providers.test.ts"
   ]
 }

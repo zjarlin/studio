@@ -109,22 +109,6 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
             taxonomy.equipmentLabel(equipment, category, fallback)
     }))
     const groups = computed(() => groupSymbols(items.value, groupOptions.value))
-    const categoryChoices = computed<SymbolCategoryChoice[]>(() => {
-        const choices = items.value.map(({ category, equipmentType }) => ({ category, equipmentType }))
-        // 新图元的默认分类可能尚无条目，仍要能回显和重新选中。
-        const { category, equipmentType } = form
-        if (category && !choices.some((item) => item.category === category && item.equipmentType === equipmentType)) {
-            choices.push({ category, equipmentType })
-        }
-        return groupSymbols(choices, { ...groupOptions.value, includeSingleFamily: true }).map((group) => ({
-            value: group.key,
-            label: io.categoryDisplayName?.(group.key) ?? group.label,
-            children: group.groups.filter((family) => family.key).map((family) => ({
-                value: family.key,
-                label: io.categoryDisplayName?.(group.key, family.key) ?? family.label
-            }))
-        }))
-    })
 
     /**
      * 图元矩阵的搜索与分页状态。
@@ -172,6 +156,22 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
     // 唯一编辑入口：新建、导入、编辑都打开同一个图形编辑器，落在对应模式页。
     const editorTarget = ref<ScadaResource | null>(null)
     const editorDraft = ref<SymbolDraft | null>(null)
+    const categoryChoices = computed<SymbolCategoryChoice[]>(() => {
+        const choices = items.value.map(({ category, equipmentType }) => ({ category, equipmentType }))
+        // 新图元的默认分类可能尚无条目，切换后仍可选回。
+        const initialCategory = editorDraft.value?.category.trim()
+        if (initialCategory && !choices.some((item) => item.category.trim() === initialCategory)) {
+            choices.push({ category: initialCategory, equipmentType: '' })
+        }
+        return groupSymbols(choices, { ...groupOptions.value, includeSingleFamily: true }).map((group) => ({
+            value: group.key,
+            label: io.categoryDisplayName?.(group.key) ?? group.label,
+            children: group.groups.filter((family) => family.key).map((family) => ({
+                value: family.key,
+                label: io.categoryDisplayName?.(group.key, family.key) ?? family.label
+            }))
+        }))
+    })
 
     // 租户或组件生命周期改变后，旧异步结果不得写入新会话的界面。
     watch(
@@ -327,9 +327,11 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         }
         const current = context
         const target = editorTarget.value
-        const definitionContent = { ...content, category: form.category }
+        const definitionContent: Record<string, unknown> = { ...content, category: form.category }
         if (form.equipmentType) {
             definitionContent.equipmentType = form.equipmentType
+        } else {
+            delete definitionContent.equipmentType
         }
         saving.value = true
         try {
@@ -494,6 +496,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
 
     return {
         form,
+        categoryChoices,
         editorVisible,
         recycleVisible,
         saving,

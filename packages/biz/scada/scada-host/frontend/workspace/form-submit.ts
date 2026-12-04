@@ -3,6 +3,7 @@
 import { canvasWorkspaceCapabilities, type FormSubmitPayload } from './capabilities'
 
 type DrawingRequestPayload = {
+  viewId?: string
   action?: unknown
   request?: { nodeId?: unknown; params?: Record<string, unknown> }
 }
@@ -25,7 +26,7 @@ export function formSubmitPayload(
   const params = request?.request?.params ?? {}
   // 值表缺失按空表单处理：提交事件本身仍然成立，宿主据此可以给出「必填未填」之类的业务反馈。
   const values = isRecord(params.values) ? params.values : {}
-  return { viewId, nodeId, values, params }
+  return { viewId: request?.viewId ?? viewId, nodeId, values, params }
 }
 
 /**

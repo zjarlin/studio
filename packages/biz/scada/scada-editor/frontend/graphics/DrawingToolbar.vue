@@ -16,6 +16,8 @@ const props = defineProps<{
     canCopy: boolean
     canRemove: boolean
     scene: DrawingScene
+    /** 当前选中的对象 id（图元或形状）；只用于判断画面背景是否被面板盖住。 */
+    selectedId?: string
     contributions: Component[]
     /** 嵌入式宿主（IDE/CAD 布局）：全部工具压成一行，窄屏横向滚动而不是换行吃画布高度。 */
     compact?: boolean
@@ -30,6 +32,8 @@ const emit = defineEmits<{
     undo: []
     redo: []
     connect: []
+    batchConnect: []
+    batchDisconnect: []
     dataConnections: []
     duplicate: []
     remove: []
@@ -68,6 +72,21 @@ const backgroundDraft = computed<string>({
     get: () => props.scene.background ?? '#0f1b28',
     set: (value) => emit('background', value)
 })
+/**
+ * 当前选中的图元是否自带不透明面板底色。
+ *
+ * 判据只看「有没有」而不估算遮挡面积：`decoration.background` 是整块面板的填充，
+ * 只要它不是 `transparent`，选中的那颗图元就在画面背景之上。要精确判断「背景还露不露」
+ * 得做几何求交，而这里的用途只是给作者一句解释，不值那份复杂度。
+ */
+const panelCoversBackground = computed(() => {
+    const decoration = (props.scene.nodes.find((node) => node.id === props.selectedId)?.decoration
+        ?? props.scene.shapes?.find((shape) => shape.id === props.selectedId)?.decoration) as
+        { background?: string } | undefined
+    const fill = decoration?.background
+    return typeof fill === 'string' && fill.length > 0 && fill !== 'transparent' && fill !== 'none'
+})
+
 function resetBackground() {
     emit('background', undefined)
     backgroundOpen.value = false
@@ -105,6 +124,14 @@ function insertShape(value: ShapeKind | '') {
             <ElButton text size="small" :type="connecting ? 'primary' : ''" :aria-pressed="connecting"
                 :disabled="!editing" :title="t('connectHint')" @click="emit('connect')">
                 {{ t(connecting ? 'connecting' : 'connect') }}
+            </ElButton>
+            <ElButton v-if="editing" text size="small" :disabled="scene.nodes.length < 2"
+                @click="emit('batchConnect')">
+                {{ t('batchConnections.add') }}
+            </ElButton>
+            <ElButton v-if="editing" text size="small" type="danger" :disabled="!scene.connections.length"
+                @click="emit('batchDisconnect')">
+                {{ t('batchConnections.remove') }}
             </ElButton>
             <ElButton v-if="editing" text size="small" data-testid="fbd-connections"
                 @click="emit('dataConnections')">
@@ -148,6 +175,9 @@ function insertShape(value: ShapeKind | '') {
             <ElButton text size="small" :disabled="!scene.background" @click="resetBackground">
                 {{ t('screenBackgroundReset') }}
             </ElButton>
+            <!-- 选中一颗自带面板底色的图元时，画面背景被它整块盖住：颜色改了但画布上看不出，
+                 作者会以为取色器没接线。这里就地解释，并把「往哪改」直接说出来。 -->
+            <span v-if="panelCoversBackground" class="background-covered">{{ t('screenBackgroundCovered') }}</span>
         </div>
         <div v-if="!compact" class="tool-group" :aria-label="t('shapes.title')">
             <ElButton v-for="kind in SHAPE_KINDS" :key="kind" size="small" :disabled="!editing" :draggable="editing"
@@ -257,5 +287,13 @@ function insertShape(value: ShapeKind | '') {
 /* 形状下拉：只限定宽度，皮肤交给组件库。 */
 .shape-select {
     width: 110px;
+}
+/* 「面板底色盖住了画面背景」这句解释：与取色器同一行，颜色比正文弱一档，
+   它在说的是「你看到的没变是正常的」，不该抢工具栏的注意力。 */
+.background-covered {
+    max-width: 460px;
+    color: var(--scada-text-faint);
+    font-size: 10px;
+    line-height: 1.3;
 }
 </style>

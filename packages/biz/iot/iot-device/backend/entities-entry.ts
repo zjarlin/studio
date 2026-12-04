@@ -1,6 +1,4 @@
 /** `./entities` 出口：宿主实体自动发现（约定见 `@zjarlin/entity-model/backend/entities-entry.ts`）。 */
-export { IOT_DEVICE_ENTITIES as ENTITIES } from './entities.ts'
-
 /**
  * 副作用登记：本包的实体贡献类（{@link IotDeviceEntityContribution}）。
  *
@@ -10,9 +8,9 @@ export { IOT_DEVICE_ENTITIES as ENTITIES } from './entities.ts'
  * `root.di.getAll(EntityContribution)` 自然取得到；不需要宿主再维护一份
  * `import 'xxx/entity-contributions'` 的清单。
  */
-import { IotDeviceEntityContribution } from './entities-contribution.ts'
+import { IotDeviceEntityContribution, IOT_ENTITIES } from './entities-contribution.ts'
 
-export { IotDeviceEntityContribution }
+export { IotDeviceEntityContribution, IOT_ENTITIES as ENTITIES }
 
 /** 本包贡献的实体类清单（无容器时的兜底路径，见 `entityContributionsFromProviders`）。 */
 export const CONTRIBUTIONS = [IotDeviceEntityContribution] as const

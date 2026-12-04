@@ -74,7 +74,8 @@ function refresh() {
 </script>
 
 <template>
-    <PagePanel kind="category-tree" :title="String(config.title ?? '产品')" :subtitle="String(config.subtitle ?? '')"
+    <PagePanel kind="category-tree" :background="String(config.panelBackground ?? '')"
+        :border="String(config.panelBorder ?? '')" :title="String(config.title ?? '产品')" :subtitle="String(config.subtitle ?? '')"
         :status="String(configured.length ? 'ready' : data?.status ?? 'idle')"
         :error="data?.error ? String(data.error) : ''">
         <div class="tree-tools">

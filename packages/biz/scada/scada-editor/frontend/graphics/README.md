@@ -19,6 +19,8 @@ import IndustrialLibrary from './graphics/IndustrialLibrary.vue'
 
 编辑动作的唯一可见入口是 `DrawingToolbar.vue`：连线、复制/删除对象、撤销重做、适应画布、缩放、绘图指令和基本形状。连线依次选择带端口的起点和终点图元，Escape 或「取消连线」退出。编辑态不再在属性栏、状态栏或浮动缩放控件重复提供这些动作。运行态才显示浮动缩放控件。`DrawingStatusBar.vue` 只显示对象/连线数量、连接状态和启动画面设置；工程保存由宿主工具栏读取公开的 `document()` 后提交。
 
+工具栏的[批量连线与批量删除](./connections/)支持一对多、依次串联和筛选勾选；新增或删除一批都可一次撤销。
+
 工具栏和侧栏不再演示过程仪表计数，也不提供水处理示例、图库总览或整图模板入口；插件的通用 `leftPanel` / `toolbar` 插槽仍可供实际业务能力使用。
 
 `scene.mjs` 是与 Vue、DOM 无关的公开 API。类型在 `scene.d.mts`，图元类型在 `catalog.d.mts`。
@@ -40,6 +42,10 @@ const svg = exportSceneSvg(scene, catalog)
 ```
 
 - `add`：放置一个图元，默认 `scale=1`、`rotation=0`、`state=idle`。
+- `resize`：改画布尺寸（`width` 320..8192 / `height` 240..8192）。它与 `add` 常在同一批里出现：
+  1400×840 的整页图元放不进 1440×900 的默认画布，`validateScene` 会把落点夹回左上角
+  与上一颗重叠；正确的写法是 `[resize, add]` 一次提交（落点先由
+  `composition/placement.mjs` 的 `freeSpotOf` + `canvasForSpot` 算出），撤销一次就整批回退。
 - `update`：只修改 `x/y/scale/rotation/label/state/binding`。
 - `connect`：以图元 ID 和端口 ID 连线；节点移动、旋转与缩放后端点随之变化。
 - `remove`：删除节点或连线；删除节点会一并移除其连线。
@@ -213,7 +219,7 @@ bun run build:official
 `IndustrialLibrary` 在传入 `initialCategory` 时进入页面设计器模式，合入 micro-admin 的画布体验但复用同一套画布与图元协议：
 
 - 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
-- 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + 可横向滚动的图元卡片），画布独占其下整宽；图元条可收成一行摘要。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
+- 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + **两行折行**的图元卡片，超过两行纵向滚动），画布独占其下整宽；图元条可收成一行摘要。这里曾经是单行横滚：`页面` 分类有 10 个控件，最后两个恰好是「查询分页表格」`page-crud-layout` 与「左树右表」`page-split-layout`，1600 视口下落在 x=1501 / x=1605 被推出右边界，而滚动条只有 4px 高 —— 于是「高阶布局图元根本不在调色板里」成了必然误判。折行上限 86px（两行 40px 卡片 + 间距），不挤占画布高度（实测画布 y/h 不变）；`ui/scripts/verify-composed-pages.mjs` 逐卡片量矩形守这条，不看滚动条。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
 - 设计态单击图元打开浮动表单，顶部「可组合属性 / 颜色 / 动画 / 元素属性 / 空间位置」始终可操作；图元的状态（idle/running/alarm/offline）是「换哪一档强调色」，落在**颜色**页首行，与工具条共用 `StateSwatches.vue`（色值取 `symbolPalette(state, theme)`，切主题同步变化），不再出现在「元素属性」里；同页的「启用覆盖颜色」开启后会顶掉状态色（`decoration.color` 覆盖 `accent`），运行态则由点位读数改写 `state`；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
 - 缩放计算在 `canvas-kernel/frontend/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
 
@@ -287,6 +293,7 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 
 - `ProjectSymbolLibrary.vue` 只做布局与事件转发；`use-symbol-library.ts` 负责导入、编辑、保存、历史恢复、归档、回收站分页与切换租户时的旧响应丢弃。
 - `SymbolLibraryList.vue` 只展示图元缩略图与「编辑 / 归档」，缩略图走 `SymbolPreview.vue` → `SymbolParts.vue`，不复制 SVG 渲染。**没有独立的「绘制」入口**：编辑即绘制。
+- `SymbolLibraryCard.vue` 在 `page` 变体（工坊网格）里**整张卡片可点**：点预览图、点名称、点分类副标题都会打开同一个 `SymbolEditorDialog`。早先只有右下角 10px 的「编辑」小字能点，而预览图占了卡片上半部分 —— 用户点卡片毫无反应。实现上不给卡片再套一层 `role="button"` 容器（里面已有两个真按钮，会形成嵌套可聚焦控件），而是把 `@click` 挂在卡片根元素上；动作区自己 `@click.stop`，点「归档」只弹确认框。`inline` 变体（画布侧栏 22px 一行）不整卡可点：那里点名称是想选中，不是想改图元。
 - `SymbolEditorDialog.vue` 是唯一编辑入口：元数据（标识/名称/分类）、`SymbolDraftEditor.vue` 的四种模式、以及折叠的引用关系与变更历史都在同一个对话框里，一次保存同时提交元数据与内容。
 - `SymbolRecycleDialog.vue` 只做分页列表与恢复事件。
 - HTTP 统一走 `scada-host/frontend/api/scadaApi.ts` 的 `saveScadaAsset/archiveScadaAsset/restoreScadaAsset/getArchivedScadaAssets/getAssetChanges/getAssetChange`，组件内不直接拼 `/iot/scada-asset/*`。

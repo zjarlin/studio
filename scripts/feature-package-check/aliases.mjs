@@ -4,7 +4,6 @@ export const DEFAULT_ALIASES = [
   // 功能包源码别名（一个功能一个包）
   ['@iot-alert/', 'studio/packages/biz/iot/iot-alert/frontend/'],
   ['@iot-rule/', 'studio/packages/biz/iot/iot-rule/frontend/'],
-  ['@iot-assembly/', 'studio/packages/biz/iot/iot-assembly/frontend/'],
   ['@iot-overview/', 'studio/packages/biz/iot/iot-overview/frontend/'],
   ['@iot-driver/', 'studio/packages/biz/iot/iot-driver/frontend/'],
   ['@iot-data/', 'studio/packages/biz/iot/iot-data/frontend/'],
@@ -95,7 +94,6 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],
   ['@iot-rule/', '@zjarlin/iot-rule-ui'],
-  ['@iot-assembly/', '@zjarlin/iot-assembly-ui'],
   ['@iot-overview/', '@zjarlin/iot-overview-ui'],
   ['@iot-driver/', '@zjarlin/iot-driver-ui'],
   ['@iot-data/', '@zjarlin/iot-data-ui'],

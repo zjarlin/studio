@@ -1,8 +1,7 @@
 /**
  * 分栏浏览的四个根：画面 / 图元 / 接口 / 模型素材。
  *
- * `models` 没有租户目录（素材随包发布），但仍在名单里：图标栏与「当前根」共用一个
- * 联合类型，少一项会让 `shownRoot = 'models'` 这类赋值在模板里报错。
+ * 模型素材的分类目录来自素材包。
  */
 export const EXPLORER_ROOTS: readonly ['views', 'symbols', 'apis', 'models']
 export type ExplorerRoot = (typeof EXPLORER_ROOTS)[number]
@@ -41,7 +40,6 @@ export interface ExplorerItem {
 export interface ExplorerFolderOption {
     id: string
     label: string
-    depth: number
 }
 
 export const emptyExplorerTree: () => ExplorerTree
@@ -67,6 +65,7 @@ export const renameFolder: (
     name: string
 ) => ExplorerTree
 export const renameSymbolCategory: (tree: ExplorerTree, id: string, name: string) => ExplorerTree
+export const symbolCategoryNodeId: (category: string, equipmentType?: string) => string
 export const removeFolder: (
     tree: ExplorerTree,
     root: ExplorerRoot,

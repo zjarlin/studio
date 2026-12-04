@@ -15,6 +15,7 @@ import {
 } from '@scada-host/workspace/scada-asset-cache.ts'
 import type { ScadaResource } from '@scada-host/workspace/view-store.ts'
 import { apiLibraryAssets } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
+import type { SymbolCategoryDisplayName } from '@scada-symbols/graphics/symbol-library/symbol-library-types.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { ApiLibraryPanel, type ApiLibraryPorts } from '@zjarlin/online-openapi-ui'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
@@ -37,10 +38,21 @@ const props = defineProps<{
     apiLibrary?: boolean
     /** 左侧分栏选中的图元/接口标识：对应页签滚到并高亮该条。 */
     selectedCode?: string
+    /**
+     * 分栏要求打开某个图元的编辑器（点图元即打开）。
+     *
+     * 带 `seq` 而不是只有 `code`：同一条图元再点一次（编辑器已关闭）也必须重新打开，
+     * 只比标识的话第二次点击看不出变化。序号还在面板重挂载之间（切工具再回来、
+     * 换租户后 `generation` 变化）保持有效 —— 那是「请求」而不是「状态」。
+     */
+    openSymbol?: { code: string; seq: number }
+    categoryDisplayName?: SymbolCategoryDisplayName
 }>()
 const emit = defineEmits<{
     dirty: [value: boolean]
     saving: [value: boolean]
+    /** 分栏发来的「打开图元」已处理：宿主据此清空请求。 */
+    opened: [seq: number]
 }>()
 // AI 整理是宿主能力：agentCode 与端点都归 backend，页面只说「把这段 curl 变结构化」。
 const workshopService = useService(ScadaWorkshopService)
@@ -194,11 +206,13 @@ watch(
         <div v-show="tab === 'symbols'" class="workshop-panel__body">
             <ElAlert v-if="symbolLibrary === false" type="info" :closable="false" title="当前宿主未提供共享图库。" />
             <GlobalSymbolLibrary v-else :assets="assets" :disabled="disabled" :selected-code="selectedCode"
-                @assets="applySymbolLibraryAssets" @dirty="setDirty('symbols', $event)" @saving="onSaving" />
+                :open-symbol="openSymbol" :category-display-name="categoryDisplayName"
+                @assets="applySymbolLibraryAssets" @dirty="setDirty('symbols', $event)" @saving="onSaving"
+                @opened="emit('opened', $event)" />
         </div>
         <!-- 只在访问过之后才挂载：见 `modelsVisited` 的注释。 -->
         <div v-if="modelsVisited" v-show="tab === 'models'" class="workshop-panel__body">
-            <ModelLibrary />
+            <ModelLibrary :selected-id="tab === 'models' ? selectedCode : undefined" />
         </div>
         <div v-show="tab === 'apis'" class="workshop-panel__body" :aria-busy="loading">
             <ElAlert v-if="apiLibrary === false || error" type="error" :closable="false"

@@ -3,20 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 产品与设备功能包：产品与设备（左产品树 / 右设备列表、分类维护、详情工作台）的唯一实现；可装进宿主市场热插拔，也可 `app.use(createIotDeviceWorkspace())` 独立消费（无后端）",
+  "description": "IoT 产品与设备功能包：产品、设备、分类、物模型、组件装配、协议接入和采集运行时",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
     "./shared/*": "./shared/*",
-    "./di": "./shared/api.ts",
+    "./di": "./frontend/di.ts",
     "./backend": "./backend/index.ts",
     "./backend/*": "./backend/*",
     "./controllers": "./backend/controllers.ts",
     "./entities": "./backend/entities-entry.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./standalone": "./standalone/index.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./backend/worker": "./backend/worker.ts"
   },
   "files": [
     "package.json",
@@ -32,41 +33,91 @@
     "!**/tsconfig.json"
   ],
   "scripts": {
-    "test": "bun test backend/tests tests",
+    "test": "bun test backend/tests tests && node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0",
     "typescript": "6.0.3"
   },
   "peerDependencies": {
-    "@zjarlin/http": "workspace:*",
-    "vue": "^3.5.0",
-    "vue-i18n": "^9.10.2",
-    "vue-router": "^4.4.5",
-    "element-plus": "^2.9.0",
     "@element-plus/icons-vue": "^2.3.1",
     "@vueuse/core": "^10.9.0",
-    "pinyin-pro": "^3.29.4",
-    "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*",
-    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/system-permission": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "ag-grid-community": "32.3.9",
+    "ag-grid-vue3": "32.3.9",
+    "element-plus": "^2.9.0",
+    "pinyin-pro": "^3.29.4",
+    "vue": "^3.5.0",
+    "vue-i18n": "^9.10.2",
+    "vue-router": "^4.4.5"
   },
   "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@ts-grm/core": "0.0.13",
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/device-client-ts": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/iot-driver-ui": "workspace:*",
+    "@zjarlin/json-kit": "workspace:*",
+    "@zjarlin/mqtt-ts": "workspace:*",
+    "@zjarlin/opcua-ts": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/plc4x-ts": "workspace:*",
+    "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/system-contract-crud": "workspace:*",
+    "@zjarlin/system-file-ui": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@element-plus/icons-vue": {
+      "optional": true
+    },
+    "@vueuse/core": {
+      "optional": true
+    },
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    },
+    "@zjarlin/system-dict-ui": {
+      "optional": true
+    },
+    "@zjarlin/system-permission": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "ag-grid-community": {
+      "optional": true
+    },
+    "ag-grid-vue3": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "pinyin-pro": {
+      "optional": true
+    },
     "vue": {
       "optional": true
     },
@@ -74,36 +125,6 @@
       "optional": true
     },
     "vue-router": {
-      "optional": true
-    },
-    "element-plus": {
-      "optional": true
-    },
-    "@element-plus/icons-vue": {
-      "optional": true
-    },
-    "@vueuse/core": {
-      "optional": true
-    },
-    "pinyin-pro": {
-      "optional": true
-    },
-    "@zjarlin/ui-kit": {
-      "optional": true
-    },
-    "@zjarlin/plugin-market": {
-      "optional": true
-    },
-    "@zjarlin/plc4x-ts": {
-      "optional": true
-    },
-    "@zjarlin/i18n": {
-      "optional": true
-    },
-    "@zjarlin/system-dict-ui": {
-      "optional": true
-    },
-    "@zjarlin/system-permission": {
       "optional": true
     }
   }

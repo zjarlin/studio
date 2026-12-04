@@ -15,7 +15,9 @@ import {
 import { defaultSymbolLabel, repairSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
 import { findSymbol, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { canvasForSpot, freeSpotOf } from './composition/placement.mjs'
 import { onBeforeRouteLeave } from 'vue-router'
+import { drawingPorts, type ConnectionPair } from './connections/batch-connections.ts'
 
 type Translator = (key: string) => string
 
@@ -24,6 +26,33 @@ function newId(prefix: string) {
     const bytes = crypto.getRandomValues(new Uint8Array(12))
     return prefix + '-' + Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')
 }
+/**
+ * 一个画布对象的**声明尺寸**。
+ *
+ * 节点本身不存 width/height（几何来自图元定义，随目录更新），形状才有。所以顺序是
+ * 「形状自带尺寸 → 目录里的定义 → 调用方给的兜底」。兜底只用于「目录里查不到这个
+ * symbol」的坏数据，不能反过来当成通用默认值 —— 那会让大图元的占位被当成小的。
+ */
+function sizeOf(
+    object: { symbol?: string; width?: number; height?: number },
+    entries: readonly SymbolDefinition[],
+    fallback: { width?: number; height?: number }
+) {
+    if (Number(object.width) > 0 && Number(object.height) > 0) {
+        return { width: Number(object.width), height: Number(object.height) }
+    }
+    const entry = object.symbol === undefined
+        ? undefined
+        : entries.find((item) => item.code === object.symbol)
+    if (entry !== undefined && Number(entry.width) > 0 && Number(entry.height) > 0) {
+        return { width: Number(entry.width), height: Number(entry.height) }
+    }
+    return {
+        width: Number(fallback.width) || 1,
+        height: Number(fallback.height) || 1
+    }
+}
+
 export interface DrawingCanvasHandle {
     fit(): void
     zoom(factor: number): void
@@ -111,27 +140,91 @@ export function useDrawingWorkspace(
         }
     }
 
+    /**
+     * 「加一颗图元」的完整指令批次：落点被画布夹走时，先把画布撑开。
+     *
+     * 为什么不是无条件撑开：`clampNodePosition` 只在该夹的时候才夹。判据交给内核自己算
+     * 一遍（`applyDrawingCommands` 是纯函数，不产生历史记录），落点被挪动才补一条
+     * `resize`。这样「拖到边上被贴回界内」还是「画布长大」，与既有手感一致，
+     * 而真正装不下的整页图元（1400×840 放进 1440×900）会得到该有的画布。
+     *
+     * 两条指令必须同一批提交：分两次写有一帧错位，撤销一次也只回退一半。
+     */
+    function placeCommand(
+        node: Pick<DrawingNode, 'id' | 'symbol' | 'x' | 'y'> & Partial<DrawingNode>,
+        spot: { x: number; y: number }
+    ): DrawingCommand[] {
+        const add: DrawingCommand = { op: 'add', node }
+        const size = sizeOf(node, catalog(), findSymbol(node.symbol ?? '', catalog()))
+        const clampKeeps = (() => {
+            try {
+                const preview = applyDrawingCommands(scene.value, [add], catalog())
+                const placed = preview.nodes.find((item) => item.id === node.id)
+                return placed !== undefined && placed.x === spot.x && placed.y === spot.y
+            } catch {
+                // 校验失败交给 `run()` 报同一条错，这里不吞也不放大。
+                return true
+            }
+        })()
+        if (clampKeeps) {
+            return [add]
+        }
+        const canvasSize = canvasForSpot({ spot: { ...spot, ...size }, scene: scene.value })
+        if (canvasSize.grown) {
+            return [{ op: 'resize', width: canvasSize.width, height: canvasSize.height }, add]
+        }
+        // 已到 8192 上限：撑不开了，落点只能被夹（`run()` 里仍会照常放下）。
+        return [add]
+    }
+
     function add(code: string, position?: { x: number; y: number }) {
         if (!editing.value) {
             return
         }
-        const offset = (scene.value.nodes.length % 5) * 24
         const id = newId('node')
         const definition = findSymbol(code, catalog())
-        const command: DrawingCommand = {
-            op: 'add',
-            node: {
-                id,
-                symbol: code,
-                ...(definition.composition ? { symbolSnapshot: JSON.parse(JSON.stringify(definition)) } : {}),
-                // 项目图元没有 symbols.<code> 词条，默认名称取图元自己的名称。
-                label: defaultSymbolLabel(code, findSymbol(code, catalog()), t, hasKey),
-                x: Math.round(position?.x ?? 180 + offset),
-                y: Math.round(position?.y ?? 140 + offset)
-            }
+        // 落点必须**不和已有图元重叠**。
+        //
+        // 早先是 `180 + n*24 / 140 + n*24` 的步进：24px 对 128 见方的小图元勉强够，
+        // 但对「查询分页表格」(1040×640) 与「左树右表」(1400×840) 等于原地叠加 ——
+        // 连点两下只看得见最后一颗，用户会以为「另一个没加上」，而在运行态那就是
+        // 「一坨东西强行充当画面」。判据见 `composition/placement.mjs`：矩形相交就
+        // 右排，行尾换行。
+        const spot = freeSpotOf({
+            candidate: position ?? { x: 180, y: 140 },
+            size: definition,
+            occupied: [...scene.value.nodes, ...(scene.value.shapes ?? [])].map((node) => {
+                // 画布节点**不存** width/height（尺寸来自图元定义），所以这里必须按
+                // 各自的 symbol 回查目录。用新图元的尺寸兜底会让「大盖小」的判定失效：
+                // 早先就是这么写的，于是 1400×840 的左树右表被 1040×640 的表格盖住
+                // 仍然算「不重叠」。
+                const own = sizeOf(node, catalog(), definition)
+                return {
+                    x: Number(node.x) || 0,
+                    y: Number(node.y) || 0,
+                    width: own.width,
+                    height: own.height
+                }
+            }),
+            scene: scene.value
+        })
+        const node: Pick<DrawingNode, 'id' | 'symbol' | 'x' | 'y'> & Partial<DrawingNode> = {
+            id,
+            symbol: code,
+            ...(definition.composition ? { symbolSnapshot: JSON.parse(JSON.stringify(definition)) } : {}),
+            // 项目图元没有 symbols.<code> 词条，默认名称取图元自己的名称。
+            label: defaultSymbolLabel(code, findSymbol(code, catalog()), t, hasKey),
+            x: spot.x,
+            y: spot.y
         }
-        if (run([command])) {
+        const commands = placeCommand(node, spot)
+        if (run(commands)) {
             selectedId.value = id
+            // 画布刚被撑开（装不下这颗图元），旧视口一定看不全 —— 取一次 contain，
+            // 让整张新画布（连同刚放下的这颗）一眼可见。作者此刻关心的就是「它加上了吗」。
+            if (commands.some((command) => command.op === 'resize')) {
+                void nextTick(() => canvas.value?.fit())
+            }
         }
     }
 
@@ -177,26 +270,33 @@ export function useDrawingWorkspace(
             sourceId.value = id
             return
         }
-        const fromPorts = nodeSymbol(from, catalog()).ports
-        const toPorts = nodeSymbol(to, catalog()).ports
-        const fromPort = fromPorts.find((port) => port.id === 'out') || fromPorts[0]
-        const toPort = toPorts.find((port) => port.id === 'in') || toPorts[0]
+        const symbols = catalog()
+        const fromPort = drawingPorts(from, symbols).from
+        const toPort = drawingPorts(to, symbols).to
         if (!fromPort || !toPort) {
             showError(new DrawingError('missingPort'))
             return
         }
-        const changed = run([
-            {
-                op: 'connect',
-                id: newId('line'),
-                from: { node: from.id, port: fromPort.id },
-                to: { node: to.id, port: toPort.id }
-            }
-        ])
+        const changed = connectMany([{
+            from: { node: from.id, port: fromPort },
+            to: { node: to.id, port: toPort }
+        }])
         if (changed) {
             connecting.value = false
             sourceId.value = ''
         }
+    }
+
+    function connectMany(pairs: readonly ConnectionPair[]) {
+        if (!pairs.length) {
+            return false
+        }
+        const commands: DrawingCommand[] = pairs.map((pair) => ({
+            op: 'connect',
+            id: newId('line'),
+            ...pair
+        }))
+        return run(commands)
     }
 
     function toggleConnect() {
@@ -229,18 +329,35 @@ export function useDrawingWorkspace(
             }
             return
         }
-        if (!selected.value) {
+        // 先收窄成局部常量：`selected.value` 在下面的 map 回调里会被 TS 重新当成可空。
+        const current = selected.value
+        if (!current) {
             return
         }
         const id = newId('node')
-        const node = {
-            ...selected.value,
-            id,
-            x: selected.value.x + 32,
-            y: selected.value.y + 32
-        }
-        if (run([{ op: 'add', node }])) {
+        // 复制同样要走「不重叠」：`+32` 对 1040×640 的页面布局图元等于原地叠一份，
+        // 用户看到的是「按了复制没反应」（实际是选中的还是上面那颗）。
+        const spot = freeSpotOf({
+            candidate: { x: current.x + 32, y: current.y + 32 },
+            size: findSymbol(current.symbol, catalog()),
+            occupied: [...scene.value.nodes, ...(scene.value.shapes ?? [])].map((object) => {
+                const own = sizeOf(object, catalog(), findSymbol(current.symbol, catalog()))
+                return {
+                    x: Number(object.x) || 0,
+                    y: Number(object.y) || 0,
+                    width: own.width,
+                    height: own.height
+                }
+            }),
+            scene: scene.value
+        })
+        const node = { ...current, id, x: spot.x, y: spot.y }
+        const commands = placeCommand(node, spot)
+        if (run(commands)) {
             selectedId.value = id
+            if (commands.some((command) => command.op === 'resize')) {
+                void nextTick(() => canvas.value?.fit())
+            }
         }
     }
 
@@ -441,6 +558,7 @@ export function useDrawingWorkspace(
         update,
         select,
         toggleConnect,
+        connectMany,
         remove,
         duplicate,
         undo,

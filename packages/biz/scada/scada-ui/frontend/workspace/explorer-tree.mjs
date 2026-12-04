@@ -6,9 +6,7 @@
 // - 图元分类目录由资产元数据推导；用户改的显示名称单独保存在租户布局里。
 //
 // 这里不出现任何业务名词：根名、空目录提示、未分类名都由调用方传入。
-// `models` 不进目录树：模型素材是随包发布的静态文件，不是租户资产，没有「归属」可存。
-// 它仍留在根名单里，是为了让 `shownRoot` 的类型与图标栏共用同一个联合类型；
-// 对应分区始终为空，侧栏在这个根下只显示图标栏。
+// 模型素材按素材包分类生成只读目录，不使用租户布局中的目录与归属。
 export const EXPLORER_ROOTS = ['views', 'symbols', 'apis', 'models']
 const VERSION = 1
 const MAX_NAME = 40
@@ -280,16 +278,17 @@ export function folderOfItem(tree, root, code) {
   return tree?.placement?.[root]?.[key] ?? ''
 }
 
-/** 「移动到目录」下拉的扁平列表：带缩进层级，顺序与分栏一致。 */
+/** 「移动到目录」按分栏顺序列出完整路径，方便搜索和区分同名目录。 */
 export function folderOptions(tree, root, emptyLabel = '') {
-  const options = [{ id: '', label: emptyLabel, depth: 0 }]
-  const walk = (folders, depth) => {
+  const options = [{ id: '', label: emptyLabel }]
+  const walk = (folders, parentPath) => {
     for (const folder of folders) {
-      options.push({ id: folder.id, label: folder.name, depth })
-      walk(folder.children, depth + 1)
+      const path = [...parentPath, folder.name]
+      options.push({ id: folder.id, label: path.join(' / ') })
+      walk(folder.children, path)
     }
   }
-  walk(tree.folders[root] ?? [], 0)
+  walk(tree.folders[root] ?? [], [])
   return options
 }
 
@@ -298,16 +297,16 @@ export function folderOptions(tree, root, emptyLabel = '') {
  *
  * `items` 是当前根的条目（`{ code, label, category?, categoryLabel?, group?, groupLabel?, disabled? }`），
  * 已归属某个现存目录的条目出现在该目录里，其余留在根层；
- * 带 `category` 的条目（图元）在根层按分类自动分组。
+ * 图元和模型素材在根层按分类自动分组。
  *
  * 分类节点的 id 由原始 `category` 键生成（`category:treatment`），显示名称不会改变它。
  * 同一分类里若有 ≥2 个非空 `group`，再插入一层设备族目录（`category:treatment/basin`）。
  * 分不分、按什么顺序，全由调用方决定（本文件里的标签与顺序都来自条目自己，不查词典）。
  */
 export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel = '' }) {
-  const folders = tree?.folders?.[root] ?? []
-  const placement = tree?.placement?.[root] ?? {}
-  const categoryNames = tree?.symbolCategoryNames ?? {}
+  const folders = root === 'models' ? [] : (tree?.folders?.[root] ?? [])
+  const placement = root === 'models' ? {} : (tree?.placement?.[root] ?? {})
+  const categoryNames = root === 'symbols' ? (tree?.symbolCategoryNames ?? {}) : {}
   const byFolder = new Map()
   const loose = []
   const known = new Set()
@@ -339,7 +338,7 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
     children: [...folder.children.map(folderNode), ...(byFolder.get(folder.id) ?? []).map(leaf)]
   })
   const nodes = folders.map(folderNode)
-  if (root === 'symbols') {
+  if (root === 'symbols' || root === 'models') {
     // 按分类归堆；顺序就是条目顺序（调用方已按词典排好），本函数不再排序。
     const groups = new Map()
     for (const item of loose) {
@@ -348,7 +347,7 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
       groups.get(key).push(item)
     }
     for (const [name, group] of groups) {
-      const id = `category:${categoryIdSegment(name)}`
+      const id = symbolCategoryNodeId(name)
       const categoryNode = {
         id,
         label: categoryNames[id] ?? (text(group[0]?.categoryLabel) || name || uncategorizedLabel),
@@ -364,7 +363,7 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
       if (families.length > 1) {
         categoryNode.children = [
           ...families.map((family) => {
-            const familyId = `${id}/${categoryIdSegment(family.key)}`
+            const familyId = symbolCategoryNodeId(name, family.key)
             return {
               id: familyId,
               label: categoryNames[familyId] ?? family.label,
@@ -385,8 +384,10 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
 }
 
 /** 转义路径分隔符，区分名称含斜杠的分类和设备族。 */
-function categoryIdSegment(key) {
-  return key.replaceAll('%', '%25').replaceAll('/', '%2F')
+export function symbolCategoryNodeId(category, equipmentType = '') {
+  const segment = (key) => key.replaceAll('%', '%25').replaceAll('/', '%2F')
+  const categoryId = `category:${segment(category)}`
+  return equipmentType ? `${categoryId}/${segment(equipmentType)}` : categoryId
 }
 
 /** 分类里的设备族：只收非空 `group`，顺序按条目出现顺序（调用方已排好）。 */

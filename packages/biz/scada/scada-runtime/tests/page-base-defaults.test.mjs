@@ -11,7 +11,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { createPageDataStore } from '../frontend/project-assets/pageDataProvider.ts'
+import { createPageDataStore, seedPageWidgets, toCanvasPageData } from '../frontend/project-assets/pageDataProvider.ts'
+import { collectLayoutChildren } from '../frontend/project-assets/layoutWidgets.ts'
 
 /** 一个只记录请求的 service：不碰网络、不碰 Vue。 */
 function recordingService(metadata) {
@@ -132,4 +133,39 @@ test('登记里没有 base 时，请求里也不凭空造一个', async () => {
     const call = service.calls.filter((item) => item.call === 'page').at(-1)
     assert.equal(call.params.deleted, undefined)
     assert.deepEqual(Object.keys(call.params).sort(), ['pageNo', 'pageSize'])
+})
+
+test('画布布局的查询栏拿到登记字段，查询和翻页保留声明的模糊条件', async () => {
+    const source = 'example_role'
+    const service = recordingService({
+        code: source,
+        option: {
+            column: [
+                { prop: 'name', label: '名称', search: true, searchOperator: 'like' },
+                { prop: 'status', label: '状态', search: true, searchOperator: 'eq' }
+            ]
+        }
+    })
+    const nodes = [{ id: 'layout', symbol: 'page-crud-layout', config: { source } }]
+    const store = createPageDataStore(service)
+    await seedPageWidgets(store, nodes, collectLayoutChildren(nodes))
+
+    const { sourceDescriptor } = toCanvasPageData(store)['layout::query']
+    assert.deepEqual(sourceDescriptor.queryFields.map((field) => field.key), ['name', 'status'])
+    assert.equal(service.calls.filter((entry) => entry.call === 'metadata').length, 1)
+
+    await store.handle({
+        nodeId: 'layout::query', kind: 'query', params: { source, query: { name: ' 管理 ', status: 0 } }
+    })
+    await store.handle({
+        nodeId: 'layout::table', kind: 'query', params: { source, pageNo: 2, pageSize: 10 }
+    })
+    assert.deepEqual(service.calls.filter((entry) => entry.call === 'page').at(-1).params, {
+        pageNo: 2, pageSize: 10, name__like: '管理', status: 0
+    })
+
+    await store.handle({ nodeId: 'layout::query', kind: 'reset', params: { source } })
+    assert.deepEqual(service.calls.filter((entry) => entry.call === 'page').at(-1).params, {
+        pageNo: 1, pageSize: 10
+    })
 })

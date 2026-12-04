@@ -22,7 +22,7 @@ assert.deepEqual(inspect('defineModel<string>({required:true})').required, ['mod
 assert.deepEqual(inspect("defineModel<string>('document',{required:true}); defineModel<boolean>('visible',{default:false})").required, ['document'])
 const slots = inspectInputContract({ entry: 'Slots.vue', files: [{ path: 'Slots.vue', content: '<template><slot/><slot name="footer">fallback</slot><slot :name="selected"/></template>' }] }, ts, vue).slots
 assert.deepEqual(slots.map(slot => [slot.name, slot.hasFallback]), [['default', false], ['footer', true], [null, false]])
-const file = 'studio/packages/biz/iot/iot-assembly/frontend/views/iot/assembly/modbus/ModbusOffsetInput.vue'
+const file = 'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusOffsetInput.vue'
 const actual = inspectInputContract({ entry: file, files: [{ path: file, content: fs.readFileSync(path.join(root, file), 'utf8') }] }, ts, vue)
 assert.deepEqual(actual.required, ['address', 'dialect', 'label'])
 assert.equal(actual.status, 'requires-runtime-inputs')

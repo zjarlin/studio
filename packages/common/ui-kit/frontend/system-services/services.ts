@@ -12,20 +12,15 @@ import { createMenuApi } from './system/menu/index.ts'
 import { createNoticeApi } from './system/notice/index.ts'
 import { createNotifyMessageApi } from './system/notify/message/index.ts'
 import { createNotifyTemplateApi } from './system/notify/template/index.ts'
-import { createOAuth2ClientApi } from './system/oauth2/client.ts'
-import { createOAuth2TokenApi } from './system/oauth2/token.ts'
 import { createOperateLogApi } from './system/operatelog/index.ts'
 import { createRoleApi } from './system/role/index.ts'
 import { createSmsChannelApi } from './system/sms/sms-channel/index.ts'
 import { createSmsLogApi } from './system/sms/sms-log/index.ts'
 import { createSmsTemplateApi } from './system/sms/sms-template/index.ts'
-import { createSocialClientApi } from './system/social/client/index.ts'
-import { createSocialUserApi } from './system/social/user/index.ts'
 import { createTenantApi } from './system/tenant/index.ts'
 import { createTenantPackageApi } from './system/tenant-package/index.ts'
 import { createUserApi } from './system/user/index.ts'
 import { createProfileApi } from './system/user/profile.ts'
-import { createUserSocialApi } from './system/user/socialUser.ts'
 import type { SystemTransport } from './transport.ts'
 
 /** 装配参数：传输实例由宿主显式提供，服务不读取全局单例。 */
@@ -44,8 +39,6 @@ export type NoticeService = ReturnType<typeof createNoticeApi>
 export type NotifyMessageService = ReturnType<typeof createNotifyMessageApi>
 export type NotifyTemplateService = ReturnType<typeof createNotifyTemplateApi>
 export type OperateLogService = ReturnType<typeof createOperateLogApi>
-export type OAuth2ClientService = ReturnType<typeof createOAuth2ClientApi>
-export type OAuth2TokenService = ReturnType<typeof createOAuth2TokenApi>
 /**
  * 授权（角色-菜单 / 数据范围 / 用户-角色）**不在**这里。
  *
@@ -59,13 +52,10 @@ export type RoleService = ReturnType<typeof createRoleApi>
 export type SmsChannelService = ReturnType<typeof createSmsChannelApi>
 export type SmsLogService = ReturnType<typeof createSmsLogApi>
 export type SmsTemplateService = ReturnType<typeof createSmsTemplateApi>
-export type SocialClientService = ReturnType<typeof createSocialClientApi>
-export type SocialUserService = ReturnType<typeof createSocialUserApi>
 export type TenantService = ReturnType<typeof createTenantApi>
 export type TenantPackageService = ReturnType<typeof createTenantPackageApi>
 export type UserService = ReturnType<typeof createUserApi>
 export type ProfileService = ReturnType<typeof createProfileApi>
-export type UserSocialService = ReturnType<typeof createUserSocialApi>
 
 /** 尚未迁入自治功能包的旧页面接口。 */
 export interface SystemServices {
@@ -80,19 +70,14 @@ export interface SystemServices {
   readonly notifyMessage: NotifyMessageService
   readonly notifyTemplate: NotifyTemplateService
   readonly operateLog: OperateLogService
-  readonly oAuth2Client: OAuth2ClientService
-  readonly oAuth2Token: OAuth2TokenService
   readonly role: RoleService
   readonly smsChannel: SmsChannelService
   readonly smsLog: SmsLogService
   readonly smsTemplate: SmsTemplateService
-  readonly socialClient: SocialClientService
-  readonly socialUser: SocialUserService
   readonly tenant: TenantService
   readonly tenantPackage: TenantPackageService
   readonly user: UserService
   readonly profile: ProfileService
-  readonly userSocial: UserSocialService
 }
 
 /** 仅为旧页面装配服务，复用本次传入的 transport。 */
@@ -109,19 +94,14 @@ export function createSystemServices(options: SystemServiceOptions): SystemServi
     notifyMessage: createNotifyMessageApi(options.transport),
     notifyTemplate: createNotifyTemplateApi(options.transport),
     operateLog: createOperateLogApi(options.transport),
-    oAuth2Client: createOAuth2ClientApi(options.transport),
-    oAuth2Token: createOAuth2TokenApi(options.transport),
     role: createRoleApi(options.transport),
     smsChannel: createSmsChannelApi(options.transport),
     smsLog: createSmsLogApi(options.transport),
     smsTemplate: createSmsTemplateApi(options.transport),
-    socialClient: createSocialClientApi(options.transport),
-    socialUser: createSocialUserApi(options.transport),
     tenant: createTenantApi(options.transport),
     tenantPackage: createTenantPackageApi(options.transport),
     user: createUserApi(options.transport),
     profile: createProfileApi(options.transport),
-    userSocial: createUserSocialApi(options.transport),
   }
 }
 

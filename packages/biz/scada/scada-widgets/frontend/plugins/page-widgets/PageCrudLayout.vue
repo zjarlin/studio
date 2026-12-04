@@ -124,10 +124,24 @@ const forwardFilter = forward('filter')
 const forwardQuery = forward('query')
 const forwardTable = forward('table')
 const forwardForm = forward('form')
+
+/**
+ * 面板外观：底色与边框。留空即不写内联样式，交给 CSS 的 `--scada-widget-*`，
+ * 这样「跟随主题」是真正的「不覆盖」，而不是覆盖成一个与主题相同的值。
+ */
+const panelStyle = computed(() => {
+    const style: Record<string, string> = {}
+    const background = String(props.config.panelBackground ?? '').trim()
+    if (background) style.background = background
+    const border = String(props.config.panelBorder ?? '').trim()
+    if (border) style.border = border
+    return Object.keys(style).length ? style : undefined
+})
 </script>
 
 <template>
-    <section class="crud-layout" data-page-widget="crud-layout" :data-page-status="status">
+    <section class="crud-layout" data-page-widget="crud-layout" :data-page-status="status"
+        :style="panelStyle">
         <header class="crud-toolbar">
             <strong class="crud-title">{{ title }}</strong>
             <span class="crud-spacer" />
@@ -140,10 +154,8 @@ const forwardForm = forward('form')
             <FilterBar :node="node" :config="filterConfig" :data="filterData" :editing="editing"
                 @request="forwardFilter" />
         </div>
-        <div class="crud-query">
-            <QueryBar :node="node" :config="queryConfig" :data="queryData" :editing="editing"
-                @request="forwardQuery" />
-        </div>
+        <QueryBar class="crud-query" :node="node" :config="queryConfig" :data="queryData" :editing="editing"
+            @request="forwardQuery" />
         <div class="crud-table">
             <DataTable :node="node" :config="tableConfig" :data="tableData" :editing="editing"
                 @request="forwardTable" />
@@ -191,8 +203,9 @@ const forwardForm = forward('form')
 }
 
 .crud-filter,
-.crud-query {
+.crud-layout > .crud-query {
     flex: none;
+    height: auto;
 }
 
 .crud-table {
@@ -223,6 +236,7 @@ const forwardForm = forward('form')
 
 .crud-dialog__panel {
     max-height: 90%;
+    overflow: auto;
     position: relative;
     width: min(460px, 90%);
 }

@@ -33,6 +33,25 @@ const emit = defineEmits<{
     archive: [asset: ScadaResource]
 }>()
 
+/**
+ * 点卡片本体 = 编辑（打开图元编辑器）。
+ *
+ * 早先只有右下角那个 10px 的「编辑」小字能点，而预览图占了整块上半部分 ——
+ * 用户的第一反应是点卡片，点完毫无反应，那一屏的抱怨就是这个。
+ *
+ * 只给 `page` 变体（工坊网格）：`inline` 是画布侧栏的一行（22px 高），
+ * 点名称是想选中而不是想改图元，那里仍然只认按钮。
+ *
+ * 事件挂在 `ContentCard` 的根元素上（Vue 的 attr / 事件透传），不额外包一层 DOM：
+ * 包裹层要可点就得挂 `role="button"` / `tabindex`，而它里面已经有两个真按钮 ——
+ * 容器再声明按钮语义会在无障碍树里形成嵌套可聚焦控件。键盘与读屏本来就走
+ * 右下角那个真的「编辑」按钮，鼠标用户点卡片任意位置也都能打开。
+ */
+function activate() {
+    if (props.variant !== 'page' || props.disabled || props.busy) return
+    emit('edit', props.item.asset)
+}
+
 /** 副标题：中文分类名（＋设备族）。原始键只作为未收录分类的兜底。 */
 const subtitle = computed(() => {
     const item = props.item
@@ -44,7 +63,8 @@ const subtitle = computed(() => {
 
 <template>
     <ContentCard :compact="variant === 'inline'" class="symbol-card"
-        :class="[`symbol-card--${variant}`, { 'is-selected': selected }]" :data-asset-code="item.asset.code">
+        :class="[`symbol-card--${variant}`, { 'is-selected': selected }]" :data-asset-code="item.asset.code"
+        @click="activate">
         <template #preview>
             <div class="symbol-list__preview">
                 <SymbolPreview :code="item.asset.code" :catalog="catalog" />
@@ -58,9 +78,11 @@ const subtitle = computed(() => {
             </small>
         </div>
         <template #actions>
-            <div class="symbol-list__actions">
+            <!-- 动作区自己接管点击：不加 .stop 时点「归档」会先冒泡触发一次编辑。 -->
+            <div class="symbol-list__actions" @click.stop @keydown.stop>
                 <ElButton link :disabled="disabled || busy" @click="emit('edit', item.asset)">编辑</ElButton>
-                <ElButton link type="danger" :disabled="disabled || busy" @click="emit('archive', item.asset)">归档
+                <ElButton link type="danger" :disabled="disabled || busy" @click="emit('archive', item.asset)">
+                    归档
                 </ElButton>
             </div>
         </template>
@@ -169,5 +191,14 @@ const subtitle = computed(() => {
 
 .symbol-card--page .symbol-list__actions .el-button {
     font-size: 11px;
+}
+
+/* 工坊网格整卡可点：给出可点的手型；禁用 / 保存中时收回，别让只读态看着能点。 */
+.symbol-card--page {
+    cursor: pointer;
+}
+
+.symbol-card--page:has(.el-button.is-disabled) {
+    cursor: default;
 }
 </style>

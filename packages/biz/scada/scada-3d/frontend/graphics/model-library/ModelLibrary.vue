@@ -71,7 +71,7 @@ const view = computed(() => pageModels(visible.value, page.value))
 
 watch([keyword, category], () => {
   page.value = 1
-})
+}, { flush: 'sync' })
 
 /** 筛选把当前页挤没了（末页删到只剩 2 页时人在第 3 页）：收敛回最后一页。 */
 watch(
@@ -88,9 +88,13 @@ watch(
 watch(
   () => props.selectedId,
   (id) => {
-    if (!id) return
+    if (!id || !modelCatalog.some((model) => model.id === id)) return
     activeId.value = id
     info.value = null
+    if (!visible.value.some((model) => model.id === id)) {
+      keyword.value = ''
+      category.value = ALL_CATEGORIES
+    }
     const target = pageOfModel(visible.value, id)
     if (target > 0 && target !== page.value) page.value = target
   }

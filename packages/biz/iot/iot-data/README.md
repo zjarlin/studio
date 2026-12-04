@@ -55,7 +55,7 @@ shared/index.ts                         泛型服务契约与 DI token
 `ref` / `reactive` / `onMounted` 与 `ContentWrap` / `Pagination` / `Dialog` / `Icon` 来自宿主的
 AutoImport 与全局组件注册，不是本包的裸依赖，所以不进清单（与 `iot-device` 的处理一致）。
 
-不声明 `echarts` / `ag-grid` / `@zjarlin/iot-assembly-ui` / `@ui-kit/system-services`：本包一个都不用。
+不声明 `echarts` / `ag-grid` / `@ui-kit/system-services`：本包一个都不用。
 
 ## 接口
 

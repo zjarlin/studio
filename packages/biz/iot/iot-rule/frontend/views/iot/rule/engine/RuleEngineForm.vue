@@ -168,12 +168,12 @@ const selectedDeviceIds = computed({
   }
 })
 
-const open = async (type: 'create' | 'update', id?: string) => {
+const open = async (type: 'create' | 'update', id?: string, step = 0) => {
   visible.value = true
   loading.value = true
   formType.value = type
   currentId.value = id
-  activeStep.value = 0
+  activeStep.value = step
   validation.value = undefined
   simulation.value = undefined
   catalog.value = await engineService.catalog()

@@ -3,7 +3,7 @@
  *
  * ## 为什么必须是端口，而不是在 HTTP 侧 `resolveService(Symbol.for('plc'))`
  *
- * 实测（`iot-assembly/backend/runtime/plc-runtime.ts:36-43`）：`Plc4x` 实例是在
+ * 实测（`iot-device/backend/runtime/plc-runtime.ts`）：`Plc4x` 实例是在
  * **它自己的 `Context` 隔离域**里起的 ——
  *
  * ```ts

@@ -17,6 +17,8 @@ export const messages = {
   ...symbolTaxonomyMessages,
   // 分类里没声明设备族的条目：一旦该分类分了子族，它们要有落脚处。
   'scada.symbolsNoFamily': '其他',
+  'scada.symbolCategory': '分类',
+  'scada.symbolCategoryPlaceholder': '选择分类或设备族',
   'scada.globalSymbolsDenied': '当前角色未获图元菜单权限',
   'scada.globalSymbolsLoading': '正在加载共享图库…',
   'scada.globalSymbolsRetry': '重试',
@@ -488,6 +490,8 @@ export const messages = {
   'scada.explorerDelete': '删除目录',
   'scada.explorerDeleteHint': '只删除这一层组织，子目录与条目会提升到上一级。',
   'scada.explorerMoveTo': '移动到目录…',
+  'scada.explorerSearchFolders': '搜索目录名称或路径',
+  'scada.explorerNoMatchingFolders': '没有匹配的目录',
   'scada.explorerRootLevel': '根目录（不归类）',
   'scada.explorerFolderName': '目录名称',
   'scada.explorerNameRequired': '请输入目录名称',

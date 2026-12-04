@@ -138,7 +138,8 @@ onBeforeUnmount(stopTimer)
 </script>
 
 <template>
-    <PagePanel kind="filter-bar" compact :title="String(config.title ?? '')" :status="status" :error="error">
+    <PagePanel kind="filter-bar" compact :background="String(config.panelBackground ?? '')"
+        :border="String(config.panelBorder ?? '')" :title="String(config.title ?? '')" :status="status" :error="error">
         <div class="filter-bar">
             <TreeCascader v-if="settings.showCategory" :model-value="categoryId" class="filter-bar__category"
                 data-filter-bar="category" :options="categoryOptions" placeholder="全部分类" aria-label="按分类筛选"

@@ -18,9 +18,6 @@
           <el-tab-pane :label="t('profile.info.resetPwd')" name="resetPwd">
             <ResetPwd />
           </el-tab-pane>
-          <!-- <el-tab-pane :label="t('profile.info.userSocial')" name="userSocial">
-            <UserSocial v-model:activeName="activeName" />
-          </el-tab-pane> -->
         </el-tabs>
       </div>
     </el-card>
@@ -30,7 +27,6 @@
 import BasicInfo from './components/BasicInfo.vue'
 import ProfileUser from './components/ProfileUser.vue'
 import ResetPwd from './components/ResetPwd.vue'
-import UserSocial from './components/UserSocial.vue'
 
 const { t } = useI18n()
 defineOptions({ name: 'Profile' })

@@ -207,7 +207,7 @@ function pickState(state: SymbolState) {
             </blockquote>
             <label v-for="property in isNode ? properties : []" :key="property.key" class="property-item">
                 {{ property.label }}
-                <PropertyListEditor v-if="property.kind === 'list'" :property="property"
+                <PropertyListEditor v-if="property.kind === 'list'" :property="property" :screens="screens"
                     :value="(node!.config?.[property.key] ?? property.default) as unknown[]" :disabled="!editing"
                     @change="emit('setListProperty', property, $event)" />
                 <!-- JSON 属性：结构拆不成固定字段，给一段可编辑的 JSON 文本；失焦时校验后写回。 -->

@@ -16,7 +16,7 @@ const symbol = (code, category, equipmentType = '') => ({ code, category, equipm
 test('分类中文名：词典键翻译，未收录原样返回，空串退回 fallback', () => {
   assert.equal(categoryLabel('treatment'), '处理设备')
   assert.equal(categoryLabel('valves'), '阀门')
-  // 用户可以在图元编辑器里把分类改成任意字符串，没有词典可查时显示原文比「未知分类」有用。
+  // 历史自定义分类没有词典可查，显示原始名称。
   assert.equal(categoryLabel('工艺一区'), '工艺一区')
   // 库里现存一条 `category: '页面'`：中文键原样透传，不会被当成未收录再包一层。
   assert.equal(categoryLabel('页面'), '页面')
@@ -85,6 +85,14 @@ test('groupSymbols：没有设备族的条目在能分时落进「其他」，�
     ]
   )
   assert.equal(flattenGroups(groups).length, 3)
+})
+
+test('分类选择器可回显单个设备族，列表默认仍保持平铺', () => {
+  const assets = [symbol('v1', 'valves', 'valve'), symbol('p1', '页面')]
+  const [valves, pages] = groupSymbols(assets, { includeSingleFamily: true })
+  assert.deepEqual(valves.groups.map(({ key, label }) => [key, label]), [['valve', '阀门']])
+  assert.deepEqual(pages.groups, [])
+  assert.deepEqual(groupSymbols(assets)[0].groups, [])
 })
 
 test('groupSymbols：分类顺序固定，未收录分类排在后面', () => {

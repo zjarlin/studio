@@ -31,6 +31,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CanvasDataDialog from './CanvasDataDialog.vue'
 import { compositionGeometry, compositionLayers } from './composition/render-scene.mjs'
+import { isRuntimePageNode, runtimePageStyle, shouldSkipCanvasParts } from './composition/runtime-page.mjs'
 
 import CanvasSurface from '@canvas-kernel/core/CanvasSurface.vue'
 import type { DrawingDecoration } from '@scada-kernel/graphics/decoration.mjs'
@@ -48,7 +49,7 @@ import {
 import { resolveSymbolComponent } from '@scada-widgets/graphics/symbol-components.mjs'
 import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runtime.mjs'
 import { FORM_WIDGET_CODES } from '@scada-widgets/plugins/form-widgets/form-widgets.mjs'
-import { PAGE_LAYOUT_CODES } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
+import { PAGE_WIDGET_CODES } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
 import { symbolPalette, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { CanvasSurfaceHandle } from '@zjarlin/canvas-kernel/core/types'
 import {
@@ -182,9 +183,14 @@ const viewport = ref({ x: 0, y: 0, scale: 1 })
 const geometryVersion = ref(0)
 const registryVersion = ref(0)
 const unsubscribeRegistry = subscribeRegistry(() => registryVersion.value++)
-// 业务页层：布局图元与运行态表单图元都按容器像素渲染，不跟随画布缩放。
-// 表单控件被 fit 缩放后会比生成页小一圈（实测行高 36px vs 41px），所以两者同一层。
-const pageLayerCodes = new Set<string>([...PAGE_LAYOUT_CODES, ...FORM_WIDGET_CODES])
+// 业务页层：**全部**页面控件（布局、查询栏、表格、树、按钮、表单）都按原生像素渲染，
+// 只按画布坐标定位，不跟着 fit 缩放。
+//
+// 为什么不是只放布局：页面可以由「查询栏 + 分页表格 + 左树 + 按钮」这些独立图元拼出来，
+// 那才是 code-in-database 的目标形态（每个控件都是一个可单独配置、可单独复用的图元）。
+// 只把布局放进来，等于承认「一页只能是一颗大图元」。而控件被 fit 缩放后，
+// Element Plus 的行高会从 41px 掉到 36px，和生成页对不上，所以它们统一放这一层。
+const pageLayerCodes = new Set<string>([...PAGE_WIDGET_CODES, ...FORM_WIDGET_CODES])
 const composition = computed(() => {
     void registryVersion.value
     return compositionLayers(props.scene, props.catalog, { hasComponent: key => !!resolveSymbolComponent(key) })
@@ -261,7 +267,6 @@ const componentNodes = computed(() =>
         ? mountedNodes.value
         : mountedNodes.value.filter((item) => (!pageLayerCodes.has(String(item.node.symbol)) || composition.value.parents.has(item.node.id)))
 )
-
 // 表单在设计态或组合图元中仍走组件层；同层含表单时保留 DOM，避免原生光栅化接管控件。
 function componentRenderer(nodes: readonly { node: { symbol: string } }[]): 'auto' | 'dom' {
     return nodes.some((item) => FORM_WIDGET_CODES.includes(item.node.symbol)) ? 'dom' : 'auto'
@@ -498,11 +503,9 @@ const sharedPeers = computed(() => {
     return out
 })
 
-/** 运行态铺满容器的布局图元：与画布层同源，只是不走画布缩放。 */
+/** 运行态的页面图元（全部页面控件与表单图元）：与画布层同源，只是不走画布缩放。 */
 const runtimeLayoutNodes = computed(() =>
-    props.editing
-        ? []
-        : mountedNodes.value.filter((item) => pageLayerCodes.has(String(item.node.symbol)) && !composition.value.parents.has(item.node.id))
+    props.editing ? [] : mountedNodes.value.filter((item) => isRuntimePageNode(item.node, pageLayerCodes, composition.value.parents))
 )
 const renderDisposers: Array<() => void> = []
 let renderGeneration = 0
@@ -740,33 +743,33 @@ function draw() {
                 hittable: false
             })
         )
-        const grid: string[] = []
-        for (let x = 0; x <= props.scene.width; x += 40) {
-            grid.push(`M ${x} 0 L ${x} ${props.scene.height}`)
+        if (props.editing) {
+            const grid: string[] = []
+            for (let x = 0; x <= props.scene.width; x += 40) {
+                grid.push(`M ${x} 0 L ${x} ${props.scene.height}`)
+            }
+            for (let y = 0; y <= props.scene.height; y += 40) {
+                grid.push(`M 0 ${y} L ${props.scene.width} ${y}`)
+            }
+            world.add(
+                new Path({
+                    path: grid.join(' '),
+                    stroke: chrome.grid,
+                    strokeWidth: 1,
+                    hittable: false
+                })
+            )
+            world.add(
+                new Rect({
+                    width: props.scene.width,
+                    height: props.scene.height,
+                    stroke: chrome.pageBorder,
+                    strokeWidth: 1,
+                    strokeAlign: 'inside',
+                    hittable: false
+                })
+            )
         }
-        for (let y = 0; y <= props.scene.height; y += 40) {
-            grid.push(`M 0 ${y} L ${props.scene.width} ${y}`)
-        }
-        world.add(
-            new Path({
-                path: grid.join(' '),
-                stroke: chrome.grid,
-                strokeWidth: 1,
-                hittable: false
-            })
-        )
-        // 网格只覆盖页面尺寸；工作区留白必须能看出是「页面外」，
-        // 否则同色背景下网格在页面边缘突然消失，会被当成漏画。
-        world.add(
-            new Rect({
-                width: props.scene.width,
-                height: props.scene.height,
-                stroke: chrome.pageBorder,
-                strokeWidth: 1,
-                strokeAlign: 'inside',
-                hittable: false
-            })
-        )
         for (const layer of composition.value.layers) {
             const world = layer.parentId ? objects.get(layer.parentId) : rootWorld
             if (!world) continue
@@ -866,6 +869,13 @@ function draw() {
             }
             for (const node of layer.scene.nodes) {
                 if (node.runtimeHidden || (!props.editing && (node.hidden || blockType(node)))) {
+                    continue
+                }
+                // 运行态的页面控件由 `.runtime-page-layer` 用真实 Vue 组件渲染，
+                // 画布上再画一份静态 parts 就会变成「一张假图压在表格下面」：
+                // 它既没有事件，也把画面背景与图层关系盖住（用户看到的「像一张图元」）。
+                // 设计态仍要画：那是未挂载 DOM 时的缩略图与命中区。
+                if (shouldSkipCanvasParts(props.editing, node.symbol, pageLayerCodes)) {
                     continue
                 }
                 const ghost = props.editing && node.hidden === true
@@ -1126,6 +1136,16 @@ watch(registryVersion, draw)
 watch(() => [props.highlightNode, props.showFill], draw)
 // 宿主切主题（html 上的类变化）时重画，画布与 CSS 令牌同帧换色。
 watch(theme, draw)
+/**
+ * 运行态页面控件的定位：**按图元的声明尺寸铺盒子，再整体 scale**。
+ *
+ * 为什么不是百分比、也不是把缩放乘进 width/height，见
+ * `composition/runtime-page.mjs` 的文件头（两处都是真浏览器里才暴露的单位错误）。
+ */
+function runtimeNodeStyle(item: (typeof runtimeLayoutNodes.value)[number]) {
+    return runtimePageStyle(item, { width: item.width, height: item.height }, viewport.value)
+}
+
 // 浮动工具条要按视口换算屏幕坐标；把 viewport 暴露出去，父层不必自己监听事件。
 defineExpose({ fit, zoom, point, redraw: draw, viewport })
 </script>
@@ -1141,6 +1161,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     <div v-if="composition.layers.length > 1 && !editing" class="composition-runtime-notice" role="status">{{
         compositionText('compositionPending') }}</div>
     <CanvasSurface ref="canvas" :width="scene.width" :height="scene.height" :editing="editing" :label="label"
+        :fit-gap="editing ? undefined : 0" :style="editing ? undefined : { backgroundColor: scene.background ?? canvasPalette(theme).canvasBg }"
         :selected-id="selectedId" :fit-mode="fitMode" @ready="draw" @event="dispatch" @viewport="viewport = $event"
         @select="(id) => emit('select', id)" @open="(id) => emit('open', id)" @reshape="updateConnections"
         @commit="commitGeometry" />
@@ -1153,16 +1174,19 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
         :host-storage="htmlHostStorage" :storage-scope="htmlStorageScope" :context-key="htmlContextKey"
         :renderer="sourceRenderer" :continuous="sourceContinuous" @event="dispatch" @pointer="onLivePointer" />
     <!--
-    运行态的页面布局图元是「业务页」而不是画布预览：跟着 zoomLayer 走会被 fit 缩放，
-    同一套 Element Plus 组件放在这里就比生成页小一圈（实测行高 36px vs 41px）。
-    这里把它们从缩放里摘出来，按容器实际像素铺满——控件本身、配置、取数请求都不变，
-    变化只有「谁来给这块区域定位」。
+    运行态的页面图元（布局、查询栏、表格、按钮、表单）是「业务页」而不是画布预览：
+    跟着 zoomLayer 走会被 fit 缩放，同一套 Element Plus 组件放在这里就比生成页小一圈
+    （实测行高 36px vs 41px）。这里把它们从缩放里摘出来，按画布坐标 × 视口缩放定位 ——
+    控件本身、配置、取数请求都不变，变化只有「谁来给这块区域定位」。
   -->
     <div v-if="runtimeLayoutNodes.length" class="runtime-page-layer">
-        <div v-for="item in runtimeLayoutNodes" :key="item.node.id" class="runtime-page-node"
-            :data-component-node="item.node.id" :data-component-symbol="item.node.symbol">
-            <component :is="item.component" :node="item.node" :config="item.node.config" :data="item.data"
-                :editing="editing" v-bind="runtimeListeners(item)" />
+        <div class="runtime-page-stage">
+            <div v-for="item in runtimeLayoutNodes" :key="item.node.id" class="runtime-page-node"
+                :data-component-node="item.node.id" :data-component-symbol="item.node.symbol"
+                :style="runtimeNodeStyle(item)">
+                <component :is="item.component" :node="item.node" :config="item.node.config" :data="item.data"
+                    :editing="editing" v-bind="runtimeListeners(item)" />
+            </div>
         </div>
     </div>
     <div ref="dataDialogHost" class="runtime-data-dialog-layer" :class="{ 'is-open': dataDialogNodes.length }">
@@ -1210,10 +1234,9 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     pointer-events: auto;
 }
 
-/* 运行态的页面布局图元：按容器像素铺满，不参与画布缩放与网格。 */
-/* 运行态的页面布局图元按容器像素铺满。
+/* 运行态的页面图元（布局 / 查询栏 / 表格 / 按钮 / 表单）：按容器像素定位，不参与画布缩放。
    `--scada-runtime-top-inset` 由**宿主**给：画面工作台的运行态在右上角浮一条
-   「全屏 / 退出运行」（`RuntimeControls`，top:12px 高 24px），而页面布局图元的
+   「全屏 / 退出运行」（`RuntimeControls`，top:12px 高 24px），而页面图元的
    工具行天生也在右上角 —— 两者必然叠。实测 1600×1000：「新增」「刷新」落在
    (1441,19)-(1581,51)，浮条占 (1380,12)-(1588,36)，按钮上半截被浮条接管，
    点击落不到控件（Playwright 报 subtree intercepts pointer events），真人点也是
@@ -1223,16 +1246,28 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
 .runtime-page-layer {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 8px;
-    padding-top: var(--scada-runtime-top-inset, 8px);
-    overflow: auto;
+    padding: 0;
+    /* 运行态右上角有一条「全屏 / 退出运行」浮条，页面控件自己的工具行也在右上角。
+       约定由宿主给这个变量（工作台给 44px，发布页与大屏不给），控件整体下移避让；
+       缺省 0 时行为与发布页一致 —— 画布不该反过来假定浮条存在。 */
+    padding-top: var(--scada-runtime-top-inset, 0px);
+    overflow: hidden;
+    /* 这一层盖住整张画布：让它整体吃事件，画布上其它图元（泵、阀、管线）就再也点不到。
+       只有控件自己的矩形接收指针，其余区域透传给下面的 Leafer 画布。 */
+    pointer-events: none;
+}
+
+.runtime-page-stage {
+    position: absolute;
+    inset: 0;
 }
 
 .runtime-page-node {
-    flex: 1;
-    min-height: 0;
+    position: absolute;
+    box-sizing: border-box;
+    /* 变换原点是左上角：`left/top` 给的是图元在世界坐标里的左上角，
+       缩放必须从这里长出去，否则会按盒子中心放大、整体偏移。 */
+    transform-origin: 0 0;
+    pointer-events: auto;
 }
 </style>

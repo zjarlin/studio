@@ -50,6 +50,7 @@ const props = withDefaults(
     pagerPrevLabel?: string
     pagerNextLabel?: string
     disabled?: boolean
+    rowBindings?: (node: FinderNode) => Record<string, unknown>
   }>(),
   {
     items: () => [],
@@ -312,6 +313,7 @@ defineExpose({ focusFirst, selectedPath: innerPath })
           <li
             v-for="(node, index) in column.rendered"
             :key="node.id"
+            v-bind="rowBindings?.(node)"
             class="finder__item"
             :class="{ 'is-selected': column.selectedId === node.id, 'is-disabled': node.disabled }"
             role="option"
@@ -322,7 +324,7 @@ defineExpose({ focusFirst, selectedPath: innerPath })
             :tabindex="itemTabindex(column, node, index)"
             @click="selectNode(column.depth, node)"
             @dblclick="activate(column.depth, node)"
-            @contextmenu.prevent="onContextMenu($event, column.depth, node)"
+            @contextmenu.stop.prevent="onContextMenu($event, column.depth, node)"
             @keydown="onKeydown($event, column.depth, node)"
           >
             <span class="finder__glyph">

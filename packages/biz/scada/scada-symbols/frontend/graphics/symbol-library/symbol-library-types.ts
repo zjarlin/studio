@@ -10,7 +10,7 @@ export interface SymbolDraftForm {
   equipmentType: string
 }
 
-export interface SymbolCategoryChoice {
+export type SymbolCategoryChoice = {
   value: string
   label: string
   children?: SymbolCategoryChoice[]

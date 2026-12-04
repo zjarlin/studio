@@ -74,6 +74,8 @@
 左侧分栏（`scada-ui` 的 `WorkspaceExplorer`）用的是同一份分组：分类节点 id 仍用原始键
 （`category:treatment`），只把 `label` 换成中文；能分的分类下再插一层设备族节点。
 
+图元编辑里的「分类」从图库已有的分类和设备族中级联选择，工作台内随目录重命名更新显示。选一级只保存分类；选二级同时保存设备族。新建仍默认选中「项目图库」。
+
 ## 搜索与分页
 
 579 个图元铺成一屏网格时找一类只能靠滚动，所以整页工坊多了一条检索与分页：
@@ -123,6 +125,20 @@
 | --- | --- | --- |
 | 共享图库 | `frontend/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
 | 组件库 | `frontend/views/scada/catalog/index.vue`（`defineOptions({ name: 'ScadaSymbolCatalog' })`） | `parentName: '组态'`、`name: '组件库'` |
+
+卡片交互：`SymbolLibraryCard.vue` 的 `page` 变体（工坊网格）整张卡片可点 ——
+点预览图、点名称、点分类副标题都等于「编辑」，打开的就是右下角「编辑」按钮打开的那个
+`SymbolEditorDialog`。动作区自带 `@click.stop`，点「归档」只弹确认框。
+`inline` 变体（画布侧栏 22px 一行）不整卡可点：那里点名称是想选中，不是想改图元。
+浏览器用例 `ui/scripts/verify-symbol-library.mjs` 的「点卡片本体即打开编辑器，点「归档」不会误开编辑器」
+守住这两条（8 条全部通过）。
+
+左侧分栏里的图元（`WorkspaceExplorer`）单击也会打开同一个编辑器：宿主发
+`open-symbol: { code, seq }`，`ProjectSymbolLibrary` 按序号去重、等图元清单到达后再开，
+处理完回 `opened` 让宿主清空请求。同一条再点一次会带新的 `seq`，所以关掉编辑器后还能再打开；
+双击不会并排开两个对话框。
+浏览器用例在 `ui/scripts/verify-workshop-symbols.mjs`（真实 `WorkshopPanel` + `WorkspaceExplorer`，
+8 条里含「关掉再点同一条」「换一条则对话框换成新图元」「清单重新加载期间点条目请求不丢」）。
 
 两张页面的分工：**共享图库**是图元工坊的入口（新建 / 导入 / 编辑 / 归档 / 回收站），
 **组件库**是同一份图元的只读说明书（选中一个就能复制走它的最小可用 SFC）。

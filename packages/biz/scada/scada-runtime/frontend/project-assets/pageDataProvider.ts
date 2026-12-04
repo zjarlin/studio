@@ -16,6 +16,7 @@ import {
     resolveFilterBarConfig,
     resolveSortQuery,
     resolveTreeNodes,
+    resourcePageSearch,
     validateFormValues,
     withMetaConfig
 } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
@@ -259,7 +260,12 @@ export function createPageDataStore(service: ScadaPageDataService) {
         const merged = withMetaConfig(config, { sourceDescriptor: descriptor })
         // 登记声明同步进节点状态：表格/查询/表单三个控件都从 `data.sourceDescriptor` 取，
         // 只有一处合并，三个控件看到的就是同一份列。
-        state(nodeId).sourceDescriptor = descriptor
+        const kind = sourceOfKind(source)
+        for (const node of nodes.values()) {
+            if (sourceOfKind(String(node.config?.source ?? 'product')) === kind) {
+                state(node.id).sourceDescriptor = descriptor
+            }
+        }
         return merged
     }
 
@@ -338,7 +344,7 @@ export function createPageDataStore(service: ScadaPageDataService) {
             pageNo,
             pageSize,
             ...declaredBase,
-            ...(queryBySource.get(source) ?? {}),
+            ...resourcePageSearch(queryBySource.get(source), nodeConfig.sourceDescriptor),
             ...overrides,
             ...(kind === 'device' && selectedProductId ? { productId: selectedProductId } : {}),
             ...boundOf(_nodeId).params
@@ -469,7 +475,7 @@ export function createPageDataStore(service: ScadaPageDataService) {
             delete byNode[key]
         }
         for (const node of list) {
-            if (!PAGE_WIDGET_CODES.includes(node.symbol)) continue
+            if (node.symbol === PAGE_WIDGET_SYMBOLS.screenTabs || !PAGE_WIDGET_CODES.includes(node.symbol)) continue
             // 布局图元本身由 layoutDataProvider 维护区域，避免两套状态互相覆盖。
             if (PAGE_LAYOUT_CODES.includes(node.symbol)) continue
             nodes.set(node.id, node)
@@ -854,16 +860,19 @@ export async function seedPageWidgets(
 ) {
     store.register(list, layoutChildren)
     const targets = [...list, ...layoutChildren].filter(
-        (node) => PAGE_WIDGET_CODES.includes(node.symbol) && !PAGE_LAYOUT_CODES.includes(node.symbol)
+        (node) => node.symbol !== PAGE_WIDGET_SYMBOLS.screenTabs && PAGE_WIDGET_CODES.includes(node.symbol) && !PAGE_LAYOUT_CODES.includes(node.symbol)
     )
     if (!targets.length) {
         return
     }
-    const categoryTargets = targets.filter(
+    const initialTargets = targets.filter(
         (node) =>
-            node.symbol === PAGE_WIDGET_SYMBOLS.categoryTree || node.symbol === PAGE_WIDGET_SYMBOLS.filterBar
+            node.symbol === PAGE_WIDGET_SYMBOLS.categoryTree || node.symbol === PAGE_WIDGET_SYMBOLS.filterBar ||
+            (node.symbol === PAGE_WIDGET_SYMBOLS.queryBar && !targets.some(
+                (table) => table.symbol === PAGE_WIDGET_SYMBOLS.assetTable && table.config?.source === node.config?.source
+            ))
     )
-    await Promise.all(categoryTargets.map((node) => store.ensure(node.id)))
+    await Promise.all(initialTargets.map((node) => store.ensure(node.id)))
     const sources = [...new Set(targets.map((node) => String(node.config?.source ?? 'product')))]
     for (const source of sources) {
         const anchor = targets.find((node) => String(node.config?.source ?? 'product') === source) ?? targets[0]

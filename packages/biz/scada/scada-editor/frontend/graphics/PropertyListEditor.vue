@@ -9,6 +9,7 @@ import PanelInput from './PanelInput.vue'
 // 组件只产出新的配置数组，不直接回写文档，交由属性面板统一校验与落盘。
 
 const props = defineProps<{
+    screens?: { code: string; name: string }[]
     property: PropertyContribution
     value?: unknown
     disabled?: boolean
@@ -124,7 +125,11 @@ function setSelectField(index: number, field: PropertyContribution, value: strin
             </header>
             <label v-for="field in schema" :key="field.key" class="property-list__field">
                 <span>{{ field.label }}</span>
-                <ElSelect v-if="field.kind === 'select'" size="small" :model-value="readField(field, item) as string"
+                <ElSelect v-if="field.optionSource === 'screens'" filterable :disabled="disabled" :aria-label="field.label"
+                    :model-value="String(readField(field, item) ?? '')" @change="(value: string) => setField(index, field.key, value)">
+                    <ElOption v-for="screen in screens" :key="screen.code" :value="screen.code" :label="screen.name" />
+                </ElSelect>
+                <ElSelect v-else-if="field.kind === 'select'" size="small" :model-value="readField(field, item) as string"
                     :disabled="disabled" popper-class="scada-select-popper" :aria-label="field.label"
                     @change="(value: string | number | boolean | undefined) => setSelectField(index, field, value)">
                     <ElOption v-for="option in field.options" :key="String(option.value)" :value="option.value"
@@ -139,7 +144,7 @@ function setSelectField(index: number, field: PropertyContribution, value: strin
                     :model-value="String(readField(field, item) ?? '')" :disabled="disabled"
                     :aria-label="field.label"
                     @change="(value: string) => setTextField(index, field, value)" />
-                <PropertyListEditor v-if="field.kind === 'list'" :property="field"
+                <PropertyListEditor v-if="field.kind === 'list'" :property="field" :screens="screens"
                     :value="readField(field, item)" :disabled="disabled"
                     @change="setField(index, field.key, $event)" />
             </label>

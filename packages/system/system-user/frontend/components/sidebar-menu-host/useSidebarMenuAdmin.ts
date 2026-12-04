@@ -7,10 +7,8 @@ import type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from '
 
 export interface SidebarMenuAdminOptions {
   /** 编辑与新建都复用视图管理的同一个表单，宿主只负责打开它。 */
-  onEditMenu?: (menuId: number) => void
+  onEditMenu?: (target: SidebarMenuTarget) => void
   onCreateMenu?: (parentId: number) => void
-  /** 「移入分组 / 新建分组并移入」：宿主打开分组弹窗，命令本身在那边发。 */
-  onGroupMenu?: (target: SidebarMenuTarget) => void
   /**
    * 新建/编辑成功后刷新宿主侧栏。
    *
@@ -45,25 +43,16 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
 
   const canUpdate = () => checkPermi(['system:menu:update'])
   const canCreate = () => checkPermi(['system:menu:create'])
-  // 运行期资源的写权限是它自己登记的那一位（`runtime_resource:update`），
-  // 与 `system:menu:*` 是两套：把它们混成一个判据，管理员会被要求「有菜单权限」
-  // 才能给资源分组，而两者在后台是分开授的。
   const canWriteRuntimeResource = () => checkPermi(['runtime_resource:update'])
-
-  /**
-   * 这条节点能不能用「菜单域」的写命令。
-   *
-   * 系统菜单看 `menuId`（数字主键），运行期资源看 `runtimeResource`（字符串身份）——
-   * 后者在 `system_menu` 里没有行，`update` / `change-parent` 会回 400「树节点不存在」，
-   * 所以它的编辑/分组走资源登记自己的写通道（`runtime_resource` 的 update）。
-   */
-  const isSystemMenu = (node: SidebarMenuTarget) => Number.isSafeInteger(node.menuId)
-  const isRuntimeResource = (node: SidebarMenuTarget) => Boolean(node.runtimeResource)
+  const isSystemMenu = (node: SidebarMenuTarget) =>
+    !node.runtimeResource && Number.isSafeInteger(node.menuId)
 
   const items = computed<SidebarContextMenuItem[]>(() => {
     const entries: SidebarContextMenuItem[] = []
     const node = target.value
-    const editAllowed = canUpdate() && node !== undefined && isSystemMenu(node)
+    const editAllowed = node !== undefined && (node.runtimeResource
+      ? canWriteRuntimeResource()
+      : isSystemMenu(node) && canUpdate())
     if (editAllowed) {
       entries.push({
         key: 'edit',
@@ -82,17 +71,6 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
         key: 'create-child',
         label: tr('sidebarMenuAdmin.createChild'),
         icon: 'ep:folder-add'
-      })
-    }
-    // 分组对两类节点都成立，但走的是两条不同的写通道（见 `useSidebarMenuGroup`）。
-    const groupAllowed = node !== undefined
-      && (isRuntimeResource(node) ? canWriteRuntimeResource() : canUpdate())
-    if (groupAllowed) {
-      entries.push({
-        key: 'move-to-group',
-        label: tr('sidebarMenuAdmin.moveToGroup'),
-        icon: 'ep:folder-opened',
-        divided: entries.length > 0
       })
     }
     return entries
@@ -124,13 +102,12 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
     close()
     if (!node) return
     if (key === 'edit') {
-      if (node.menuId) options.onEditMenu?.(node.menuId)
+      options.onEditMenu?.(node)
     } else if (key === 'create-sibling') {
       if (node.menuId) options.onCreateMenu?.(node.menuParentId ?? 0)
     } else if (key === 'create-child') {
       if (node.menuId) options.onCreateMenu?.(node.menuId)
-    } else if (key === 'move-to-group') {
-      options.onGroupMenu?.(node)
+
     }
   }
 

@@ -31,18 +31,30 @@
 .symbol-toolbar .symbol-search {
   width: clamp(96px, 12vw, 168px);
 }
+/* 图元条：**折行**而不是单行横滚。
+ *
+ * 单行横滚在宽屏上看起来没问题，但「页面」分类有 10 个控件，最后两个恰好是
+ * 「查询分页表格」`page-crud-layout` 与「左树右表」`page-split-layout` —— 实测
+ * 1600 视口下它们落在 x=1501 与 x=1605，整体被推出右边界；而滚动条只有 4px 高、
+ * 近乎不可见，于是「高阶布局图元根本不在调色板里」成了必然的误判。
+ * 折行两行 + 纵向滚动，任何分类的第一屏都能看见全部标题；超过两行才滚动。 */
 .symbol-strip {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: center;
   gap: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* 两行卡片（40px × 2 + 间距 4px）+ 余量：更多图元时纵向滚动，不把工作台撑高。 */
+  max-height: 86px;
   scrollbar-width: thin;
   padding-bottom: 2px;
 }
 .symbol-strip::-webkit-scrollbar {
+  width: 4px;
   height: 4px;
 }
 .symbol-strip::-webkit-scrollbar-thumb {

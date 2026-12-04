@@ -28,7 +28,7 @@
 - 产品：`GET page` / `GET get` / `GET simple-list` / `POST create` / `PUT update` /
   `DELETE delete`
 - 设备：`GET page` / `GET get` / `POST create` / `PUT update` / `DELETE delete` /
-  `POST assembly/apply-product`（`GET assembly` 已移交 `iot-assembly` 的完整装配视图）
+  `POST assembly/apply-product`（`GET assembly` 由[装配后端](assembly.md)提供）
 - 两个分类：`GET tree` / `GET get` / `POST create` / `PUT update` / `DELETE delete` /
   `DELETE delete-list` / `PUT move` / `PUT change-parent`；设备分类另有 `GET simple-list`
 
@@ -41,7 +41,7 @@
    `from_node_id`→`to_node_id` 直接是分类 id。`change-parent` / `move` 只增删这条边。
 2. **`iot_device.product_id` 是遗留列**，实体侧走视图 `iot_device_product_link`（底层是
    `base_node_relation` 的 `PRODUCT` 边）。本包读侧认遗留列、写侧同时维护遗留列与关系边，
-   不依赖 `iot_node` 的 UUID 映射（那属于 `iot-assembly` 域，不在本轮迁移范围）。
+   不依赖 `iot_node` 的 UUID 映射（那属于同包装配服务）。
 3. **装配 `revision` 是派生值**：由「当前产品编号 + 更新时间」译出，只用于让前端
    「新建设备归入产品」这条链路的乐观锁自洽。真正的装配状态（`iot_assembly_state`）不迁。
 4. **产品/设备按租户隔离**：`page` / `get` / `simple-list` 与设备回显的产品名一律带

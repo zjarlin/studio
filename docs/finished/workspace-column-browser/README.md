@@ -133,3 +133,41 @@ Node v22.23.3 / npm 10.9.9，Chrome `156.0.8078.47`（headless，经 `xvfb-run -
 `collapsed` 退化成一次点击的局部状态。证据：`ui/scripts/verify-workspace-explorer.mjs`
 15/15 PASS，其中两条改为「进入画面不自动折起」「画布内换画面仍展开、折叠按钮可手动收起/展开」。
 
+## 追加：分栏里单击图元就打开编辑器（2026-12-03）
+
+同一轮反馈里还有一句「点图元，要能弹出编辑」。此前在分栏里点一条图元只做两件事：
+切到「图元工坊」页签、把右侧那张卡片高亮；编辑器要再点一次卡片或右下角那个 10px 的
+「编辑」小字才会出来。而同一屏里点一张画面是**直接进画布**的 —— 同一个目录里两种
+单击语义，用户点图元时会以为「点了没反应」。
+
+现行规则：**单击一条图元即打开 `SymbolEditorDialog`**，与画布上点节点弹属性面板同一语义。
+实现要点（都在 `scada-ui` / `scada-symbols` 两个包内，宿主无新配置）：
+
+- `WorkspaceExplorer` 新增 `openSymbol(code)` 事件，挂在分栏行的 `click` 上而不是 `select`：
+  `Finder` 在选中没有变化时不再发 `select`，用户关掉编辑器再点同一条会静默无反应。
+  `open`（双击 / Enter）也只发这一条，因此双击不会并排开出两个对话框。
+- 宿主（`ProjectWorkspace`）把它翻译成 `{ code, seq }` 传给 `WorkshopPanel` →
+  `GlobalSymbolLibrary` → `ProjectSymbolLibrary`。带自增序号而不是只有标识，是为了让
+  「同一条再点一次」也能重新打开；工坊处理完回 `opened` 让宿主清空请求，
+  于是换工具再回来（组件重挂载）不会凭空再弹一次。
+- 图元清单是异步来的：`ProjectSymbolLibrary` 的监听里带 `symbols`，而 `GlobalSymbolLibrary`
+  在清单就绪前不挂载它 —— 请求先作为 prop 停在上游，清单到齐、组件挂载时立刻消费。
+  所以「切到别的工具再回来、分栏已从缓存里立刻有行、工坊还在重新拉清单」这段窗口里点条目
+  也不会丢：请求等着，不是被空列表吞掉。去掉上游那一条 `:open-symbol` 透传，这条就红。
+- 「切到图元工坊」这一步与分栏的 `select-tool` 共用同一个 Promise（`ensureWorkshop`）：
+  同一次点击的两条路径各自调 `changeTool` 会弹两次未保存确认，而 `confirmReload()` 有
+  互斥，第二次直接返回 false，后一条路径会静默什么都不做。
+- 编辑器已经开在同一条图元上时不再重开：双击会连发多条请求，重开等于把用户刚改的
+  草稿按库里的旧内容重置（症状是「刚打的字自己没了」）。
+
+证据：
+
+| 用例 | 结果 |
+| --- | --- |
+| `ui/scripts/verify-workshop-symbols.mjs`（真实 `WorkshopPanel` + 真实 `WorkspaceExplorer`） | 8/8 PASS，新增「点分栏里的图元：弹出这条图元的编辑器」（含「关掉再点同一条」「重复请求不改草稿」「换一条则对话框换成新图元」）与「图元清单重新加载期间点条目：请求不丢」（清单延迟 1.5s，断开上游透传即变红） |
+| `ui/scripts/verify-workspace-explorer.mjs` | 15/15 PASS，「点条目把选中、页签与『打开编辑器』都发出去」含「再点同一行仍要发打开请求」 |
+| `ui/scripts/verify-symbol-library.mjs` / `verify-symbol-paging.mjs` | 8/8、17/17 PASS（回归） |
+| 真实环境（182 dev 后端 + 租户 2002） | 单击目录里的图元 → 弹「编辑全局图元」，标识/名称/分类正确；关掉再点仍能重开；双击只出一个对话框；带未保存修改时切工坊只弹一次确认；左侧目录始终展开 |
+
+截图：`ui/artifacts/workshop-symbols/{3-selected.png,6-explorer-open-editor.png}`。
+

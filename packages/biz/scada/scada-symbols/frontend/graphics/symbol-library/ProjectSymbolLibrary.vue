@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import SymbolEditorDialog from './SymbolEditorDialog.vue'
 import SymbolLibraryList from './SymbolLibraryList.vue'
 import SymbolRecycleDialog from './SymbolRecycleDialog.vue'
+import type { SymbolCategoryDisplayName } from './symbol-library-types.ts'
 import { useSymbolLibrary } from './use-symbol-library.ts'
 
 // 全局图元的唯一入口：列表、导入、编辑（含绘制）和回收站。
@@ -17,6 +18,14 @@ const props = withDefaults(
         variant?: 'inline' | 'page'
         /** 左侧分栏选中的图元标识：列表里高亮同一条。 */
         selectedCode?: string
+        /**
+         * 「打开这条图元」的请求（分栏点图元即编辑）。
+         *
+         * 带自增 `seq` 而不是只有标识：同一条图元再点一次（编辑器已经关掉）也必须
+         * 重新打开，只比标识看不出第二次点击与上一次的差别。
+         */
+        openSymbol?: { code: string; seq: number }
+        categoryDisplayName?: SymbolCategoryDisplayName
     }>(),
     { variant: 'inline', selectedCode: '' }
 )
@@ -24,6 +33,8 @@ const emit = defineEmits<{
     assets: [assets: ScadaResource[]]
     dirty: [value: boolean]
     saving: [value: boolean]
+    /** 一条打开请求已经处理过（无论找没找到、开没开）：宿主据此清空请求。 */
+    opened: [seq: number]
 }>()
 
 const fileInput = ref<HTMLInputElement>()
@@ -44,6 +55,7 @@ const templateCount = computed(
 const editorDialog = ref<InstanceType<typeof SymbolEditorDialog>>()
 const {
     form,
+    categoryChoices,
     editorVisible,
     recycleVisible,
     saving,
@@ -78,6 +90,7 @@ const {
     onAssets: (assets) => emit('assets', assets),
     onDirty: (value) => emit('dirty', value),
     onSaving: (value) => emit('saving', value),
+    categoryDisplayName: (category, equipmentType) => props.categoryDisplayName?.(category, equipmentType),
     reloadChanges: () => editorDialog.value?.reloadChanges()
 })
 
@@ -97,6 +110,38 @@ watch(
         // 翻页后本页卡片在下一帧才渲染出来，列表的滚动逻辑要等它。
         await nextTick()
     }
+)
+
+/**
+ * 「点分栏里的图元 → 弹出编辑器」。
+ *
+ * 请求由宿主以 `{ code, seq }` 传进来，`seq` 每次点击都递增：只比标识的话，
+ * 「关掉编辑器再点同一条」看不出差别。处理完回一条 `opened` 让宿主清空请求，
+ * 于是换工具再回来（组件重挂载）不会凭空再弹一次。
+ *
+ * 上游 `GlobalSymbolLibrary` 只在图元清单就绪后才挂载本组件（`v-if="loaded"`），
+ * 所以这里「找不到这条」只可能是它已经不在库里（归档 / 换了租户），按消费处理；
+ * 留着不消费会让每次清单变化都重试一遍并静默积压。
+ */
+let handledSeq = 0
+watch(
+    () => [props.openSymbol?.seq ?? 0, props.openSymbol?.code ?? '', symbols.value] as const,
+    ([seq, code]) => {
+        if (!seq || seq === handledSeq) return
+        // 先记账再开：`openEditor()` 对不合法的图元（历史脏数据、缺部件）会抛，
+        // 那也算这条请求处理完了，否则列表每变一次就重试一遍、反复报同一个错。
+        handledSeq = seq
+        try {
+            const asset = symbols.value.find((item) => item.code === code)
+            // 编辑器已经开在这条上就不再重开：双击会连发三条请求，重开等于把
+            // 用户刚改的草稿按库里的旧内容重置一遍（表现为「刚打的字自己没了」）。
+            if (asset && !(editorVisible.value && form.code === asset.code)) openEditor(asset)
+        } finally {
+            // 打不开也要回执：宿主留着请求的话，换工具再回来会重挂载并再试一遍。
+            emit('opened', seq)
+        }
+    },
+    { immediate: true, flush: 'post' }
 )
 </script>
 
@@ -163,7 +208,8 @@ watch(
     </details>
 
     <SymbolEditorDialog ref="editorDialog" v-model="editorVisible" :form="form" :draft="editorDraft" :assets="assets"
-        :disabled="disabled" :saving="saving" @save="saveDraft" @restore="restoreVersion" />
+        :category-choices="categoryChoices" :disabled="disabled" :saving="saving"
+        @save="saveDraft" @restore="restoreVersion" />
     <SymbolRecycleDialog v-model="recycleVisible" :items="archived" :total="archivedTotal" :page="archivedPage"
         :busy="recycleBusy" :error="recycleError" :disabled="disabled" :saving="saving" @page="loadArchived"
         @restore="restore" />

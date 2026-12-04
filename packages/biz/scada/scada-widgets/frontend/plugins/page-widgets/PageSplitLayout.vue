@@ -122,10 +122,24 @@ function refresh() {
         params: { source: source, part: 'table', child: nodeId + '::table' }
     })
 }
+
+/**
+ * 面板外观：底色与边框。留空即不写内联样式，交给 CSS 的 `--scada-widget-*`，
+ * 这样「跟随主题」是真正的「不覆盖」，而不是覆盖成一个与主题相同的值。
+ */
+const panelStyle = computed(() => {
+    const style: Record<string, string> = {}
+    const background = String(props.config.panelBackground ?? '').trim()
+    if (background) style.background = background
+    const border = String(props.config.panelBorder ?? '').trim()
+    if (border) style.border = border
+    return Object.keys(style).length ? style : undefined
+})
 </script>
 
 <template>
-    <section class="split-layout" data-page-widget="split-layout" :data-page-status="status">
+    <section class="split-layout" data-page-widget="split-layout" :data-page-status="status"
+        :style="panelStyle">
         <aside class="split-layout__left" :style="{ width: leftWidth + 'px' }">
             <CategoryTree :node="treeView" :config="treeConfig" :data="treeData" :editing="editing"
                 v-bind="treeListeners()" />

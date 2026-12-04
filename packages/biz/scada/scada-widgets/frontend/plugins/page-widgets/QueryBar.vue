@@ -61,7 +61,8 @@ function reset() {
 </script>
 
 <template>
-    <PagePanel kind="query-bar" :title="String(config.title ?? '查询')" :status="String(data?.status ?? 'idle')"
+    <PagePanel v-if="items.length || editing" kind="query-bar" :background="String(config.panelBackground ?? '')"
+        :border="String(config.panelBorder ?? '')" :title="String(config.title ?? '查询')" :status="String(data?.status ?? 'idle')"
         :error="data?.error ? String(data.error) : ''">
         <!-- form 只是布局壳：绝不能让回车/点击触发浏览器原生提交。 -->
         <ElForm class="query-grid" label-width="auto" @submit.prevent>
@@ -99,6 +100,16 @@ function reset() {
 
 .query-field {
     width: 160px;
+}
+
+/* 按钮组永远落在**最后一行的右端**。
+ *
+ * 三字段页（post-page / role-page / tenant-page）在 1040 宽的画面上，760 宽的查询栏
+ * 装不下「三字段 + 查询 + 重置」，必然换行。默认它跟在第三个字段右边、落在下一行的
+ * 左端 —— 看起来像「按钮被挤掉了」。`margin-left: auto` 把它推到右端，与生成页的
+ * 表单按钮位置一致；单行时同样靠右，不会顶着最后一个输入框。 */
+.query-actions {
+    margin-left: auto;
 }
 
 .query-actions :deep(.el-form-item__content) {

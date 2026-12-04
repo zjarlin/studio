@@ -4,6 +4,7 @@
             <el-button link @click="controller.select(resource)">{{ t('retry') }}</el-button>
         </el-alert>
         <div v-if="state.metadata?.permissions.read" class="runtime-crud__toolbar">
+            <h2 v-if="state.metadata.option?.title" class="m-0 text-lg font-semibold">{{ state.metadata.option.title }}</h2>
             <el-button v-if="metadataEditable" :icon="Setting" :loading="metadataLoading" @click="openMetadataEditor">
                 {{ t('metadata') }}
             </el-button>
@@ -51,6 +52,25 @@
         <el-dialog v-model="metadataDialogVisible" :title="t('metadataTitle')" width="min(1000px, 92vw)"
             destroy-on-close>
             <el-alert v-if="metadataError" :title="metadataError" type="error" :closable="false" show-icon />
+            <el-tabs>
+            <el-tab-pane :label="t('columns')" :disabled="!metadataDocument">
+                <el-table :data="queryFields" row-key="prop" max-height="50vh">
+                    <el-table-column prop="prop" :label="t('fieldKey')" min-width="130" />
+                    <el-table-column :label="t('fieldLabel')" min-width="160">
+                        <template #default="{ row }"><el-input v-model="row.label" :aria-label="`${t('fieldLabel')} ${row.prop}`" @input="writeDocument" /></template>
+                    </el-table-column>
+                    <el-table-column :label="t('visible')" width="100">
+                        <template #default="{ row }"><el-switch :model-value="!row.hide" :aria-label="`${t('visible')} ${row.prop}`" @change="row.hide = !row.hide; writeDocument()" /></template>
+                    </el-table-column>
+                    <el-table-column :label="t('order')" width="110">
+                        <template #default="{ $index }">
+                            <el-button link :icon="ArrowUp" :title="t('up')" :aria-label="t('up')" :disabled="$index === 0" @click="moveColumn($index, -1)" />
+                            <el-button link :icon="ArrowDown" :title="t('down')" :aria-label="t('down')" :disabled="$index === queryFields.length - 1" @click="moveColumn($index, 1)" />
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </el-tab-pane>
+            <el-tab-pane :label="t('queryFields')" :disabled="!metadataDocument">
             <el-form v-if="queryFields.length" label-position="top" class="runtime-crud__metadata-form">
                 <el-form-item :label="t('queryFields')">
                     <el-checkbox-group v-model="selectedSearchFields">
@@ -60,8 +80,12 @@
                     </el-checkbox-group>
                 </el-form-item>
             </el-form>
+            </el-tab-pane>
+            <el-tab-pane label="JSON">
             <el-input v-model="metadataText" type="textarea" :rows="24" spellcheck="false"
                 @input="syncMetadataDocument" />
+            </el-tab-pane>
+            </el-tabs>
             <template #footer>
                 <el-button @click="metadataDialogVisible = false">{{ t('cancel') }}</el-button>
                 <el-button type="primary" :loading="metadataSaving" @click="saveMetadata">{{ t('save') }}</el-button>
@@ -70,7 +94,7 @@
     </section>
 </template>
 <script setup lang="ts">
-import { Refresh, Search, Setting } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Refresh, Search, Setting } from '@element-plus/icons-vue'
 import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -172,7 +196,11 @@ const selectedSearchFields = computed<string[]>({
 const option = computed(() => {
     const base = state.metadata?.option
     return {
+        searchSpan: 6,
+        searchMenuSpan: 6,
+        searchMenuPosition: 'left',
         ...base,
+        title: '',
         // 新增需要「归属」：有没有范围是**数据**（`state.scope`），不是「树上高亮了谁」。
         // 用后者会让「搜索视图里没高亮」顺手把新增也关掉，而右表其实还在某个类型下。
         addBtn: state.metadata?.permissions.create === true
@@ -351,7 +379,21 @@ async function openMetadataEditor() {
     }
 }
 
+function writeDocument() {
+    metadataText.value = JSON.stringify(metadataDocument.value, null, 2)
+}
+
+function moveColumn(index: number, delta: number) {
+    const fields = queryFields.value
+    const field = fields[index]
+    if (!field || index + delta < 0 || index + delta >= fields.length) return
+    fields.splice(index, 1)
+    fields.splice(index + delta, 0, field)
+    writeDocument()
+}
+
 function syncMetadataDocument() {
+    metadataDocument.value = null
     try {
         const next: unknown = JSON.parse(metadataText.value)
         if (isMetadataDocument(next)) {
@@ -403,9 +445,11 @@ async function remove(row: Row, index: number, done: () => void) {
 <style scoped>
 .runtime-crud__toolbar {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
     margin-bottom: 8px;
 }
+.runtime-crud__toolbar .el-button { margin-inline-start: auto; }
 
 .runtime-crud__metadata-form {
     margin-bottom: 12px;

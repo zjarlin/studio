@@ -1,12 +1,4 @@
-/**
- * 本包贡献的 Controller 清单（`@Single(ApiController)` 的登记入口）。
- *
- * 宿主对这个子路径做**副作用 import**，见 `backend-ts/scripts/bundle-controllers.ts`。
- *
- * 四个类对应四条前缀（`/iot/product`、`/iot/device`、`/iot/product-category`、
- * `/iot/device-category`）。路由体只有一份（`AssetRoutes`），四个薄壳各自认领
- * 其中一个 `routeKey` —— `ApiController.routeKey` 是单个字符串。
- */
+/** 产品、设备与装配的 Controller 由同一个 `./controllers` 出口登记。 */
 export {
   AssetRoutes,
   DeviceCategoryController,
@@ -22,13 +14,47 @@ import {
   ProductController,
 } from './controller/asset-controller.ts'
 
-/**
- * 本包贡献的 Controller 的**运行时数组**（顺序不影响装载，见
- * `routeAppsOf` 的说明）。
- */
+export { ComponentController } from './controller/component-controller.ts'
+export {
+  CERTIFICATE_KINDS,
+  MAX_CERTIFICATE_BYTES,
+  OpcUaCertificateController,
+} from './controller/opcua-certificate-controller.ts'
+export {
+  AssemblyDeviceController,
+  AssemblyProductController,
+  AssemblyRoutes,
+} from './controller/assembly-controller.ts'
+export {
+  DriverBindingController,
+  IngestionApiController,
+  IngestionRoutes,
+  ThingBindingController,
+} from './controller/ingestion-controller.ts'
+
+import { ComponentController } from './controller/component-controller.ts'
+import { OpcUaCertificateController } from './controller/opcua-certificate-controller.ts'
+import {
+  AssemblyDeviceController,
+  AssemblyProductController,
+} from './controller/assembly-controller.ts'
+import {
+  DriverBindingController,
+  IngestionApiController,
+  ThingBindingController,
+} from './controller/ingestion-controller.ts'
+
+/** 运行时装载和契约检查共用这份清单。 */
 export const CONTROLLERS = [
   ProductController,
   DeviceController,
   ProductCategoryController,
   DeviceCategoryController,
+  ComponentController,
+  AssemblyDeviceController,
+  AssemblyProductController,
+  DriverBindingController,
+  ThingBindingController,
+  IngestionApiController,
+  OpcUaCertificateController,
 ]

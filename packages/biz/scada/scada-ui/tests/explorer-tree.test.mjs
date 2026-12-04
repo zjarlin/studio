@@ -123,13 +123,17 @@ test('placeItem 遇到不存在的目录回到根层', () => {
   assert.equal(placeItem(placed, 'apis', '', 'f_a').placement.apis.api_1, 'f_a')
 })
 
-test('folderOptions 按树的深度给出缩进', () => {
+test('移动目标以完整路径区分不同分支下的同名目录', () => {
   const a = createFolder(emptyExplorerTree(), 'views', { name: 'A', id: 'f_a' })
-  const b = createFolder(a.tree, 'views', { name: 'B', parentId: 'f_a', id: 'f_b' })
-  assert.deepEqual(folderOptions(b.tree, 'views', '未分类'), [
-    { id: '', label: '未分类', depth: 0 },
-    { id: 'f_a', label: 'A', depth: 0 },
-    { id: 'f_b', label: 'B', depth: 1 }
+  const b = createFolder(a.tree, 'views', { name: 'B', id: 'f_b' })
+  const c = createFolder(b.tree, 'views', { name: '归档', parentId: 'f_a', id: 'f_c' })
+  const d = createFolder(c.tree, 'views', { name: '归档', parentId: 'f_b', id: 'f_d' })
+  assert.deepEqual(folderOptions(d.tree, 'views', '未分类'), [
+    { id: '', label: '未分类' },
+    { id: 'f_a', label: 'A' },
+    { id: 'f_c', label: 'A / 归档' },
+    { id: 'f_b', label: 'B' },
+    { id: 'f_d', label: 'B / 归档' }
   ])
 })
 

@@ -1,0 +1,222 @@
+/**
+ * IoT 采集与指令执行。选主锁同时保护采集和遗留指令重排，避免两个实例重复写库、
+ * 重复向设备下发指令。待命实例会重试接班，仍可用进程本地的会话提供试读。
+ */
+import type { Db } from '@zjarlin/grm-db/backend'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
+import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
+import type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
+import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
+import type { WorkerOptions } from '../../shared/worker-options.ts'
+import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import type { DevicePreview } from '../service/telemetry-query-service.ts'
+import { CollectionWorker } from './collection-worker.ts'
+import { DevicePreviewService } from './device-preview-service.ts'
+import { DEFAULT_LEADER_RETRY_MILLIS, LeaderLoop } from './leader.ts'
+import { OperationWorker } from './operation-worker.ts'
+import { PlcRuntime } from './plc-runtime.ts'
+import { RuntimeTelemetryStore } from './telemetry-store.ts'
+import {
+  DEFAULT_RETENTION_DAYS,
+  DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS,
+  startRetention,
+} from './retention.ts'
+
+export interface StartWorkerOptions extends WorkerOptions {
+  /** 内嵌形态传入 REST 使用的同一个服务；独立形态可用已有 Db 创建。 */
+  readonly views?: AssemblyViewService
+  /** OPC UA 的证书引用由调用方提供的凭证存储兑现。 */
+  readonly certificateStore?: OpcUaCertificateStore
+}
+
+/** 迁移期与 Kotlin 共用这个锁键，确保只有一方执行采集和设备指令。 */
+export const COLLECTION_LOCK_KEY = 'iot.assembly.runtime'
+
+/** 主进程持有它，退出时先停 worker 再停 HTTP / 关连接。 */
+export interface WorkerHandle {
+  /**
+   * 启动那一刻的角色：`leader` = 已当选并在跑采集；`standby` = 没抢到锁，
+   * 正在按重试间隔等接班。
+   *
+   * 它只描述**启动时**的结论。之后接班不会改它 —— 启动早就结束了，改它只会让
+   * 调用方误以为「启动结论还能变」。
+   */
+  readonly role: 'leader' | 'standby'
+  /**
+   * 启动时（已当选时）从遗留 RUNNING 重新排回 PENDING 的操作条数；`standby` 恒为 0。
+   *
+   * 从实例**不做**这件事（见文件头），所以它的 0 是「没做过」，不是「做过且为 0」。
+   */
+  readonly requeued: number
+  /**
+   * 「立即读取设备」的真读端口：与采集循环共用同一批 PLC/MQTT 会话。
+   * 由主进程绑进容器（`DEVICE_PREVIEW`），避免为一次试读新建连接。
+   */
+  readonly preview: DevicePreview
+  /**
+   * 试连端口（`/iot/driver/test` 的落点）。
+   *
+   * 与 `preview` 同一形态、同一理由：`Plc4x` 实例起在 `PlcRuntime` 自己的
+   * `Context.isolate('plc')` 域里，宿主容器里**没有**这个服务，所以 HTTP 侧
+   * 「按服务名取 plc」恒为 `undefined`。要试连只能由持实例的这一侧把它交出来。
+   *
+   * 它**不**共享连接池（`Plc4x.probe()` 每次新建传输并关掉）：试连的对象是
+   * 一条尚不存在于装配里的地址，复用会话会让「测通了但用的是上一次的 socket」
+   * 成为可能。
+   */
+  probe(uri: string): Promise<PlcHealth>
+  /** 幂等：停止循环、释放采集计划与 PLC 连接。 */
+  dispose(): Promise<void>
+}
+
+/**
+ * 在**已有 `Db`** 上启动 worker，不接管连接的所有权（关闭仍由宿主负责）。
+ *
+ * `views` 缺席时用同一个 `Db` 现造（独立进程）；给了就与宿主共用同一个读侧服务。
+ * 进程级信号处理不在这里注册，交给生命周期的拥有者（插件或 standalone 入口）。
+ *
+ * ## 会话与清理为什么**先于**选主就绪
+ *
+ * `PlcRuntime` / `DeviceClientRuntime` 是纯本地资源（一个 plc4x 实例、一张会话表），
+ * 打开它们不会碰数据库、不会轮询设备。所以它们先起：从实例也可能随时接到「立即
+ * 读取设备」的请求（`/read` 经 `DEVICE_PREVIEW` 走同一批会话），若等到当选才起，
+ * 上线初期的试读就只能退化成读快照。
+ *
+ * 采集循环与指令领单才属于选主任期：它们会写库，多跑一份就是重复数据。
+ *
+ * 保留期清理**不选主**：它每条语句独立，删的是已过期分区/行，重复执行只会多一次
+ * 空转（Kotlin 侧它也是独立 Starter，没有 `DatabaseLock`）。反过来说，
+ * 让它跟着选主走会有一个副作用：从实例期间完全没人清理，而多实例部署恰恰是
+ * 「历史攒得最快」的形态。
+ */
+export async function startWorker(db: Db, options: StartWorkerOptions = {}): Promise<WorkerHandle> {
+  const logger = options.logger ?? console
+  const views = options.views ?? new AssemblyViewService(db)
+  // 采集写库与保留期清理直接吃 `grm-db` 的连接原语（参数化 SQL + 事务），
+  // 由两个运行时组件自行收窄到各自需要的连接面。
+  const store = new RuntimeTelemetryStore(db)
+  const retryIntervalMillis = options.collectionRetryDelayMillis ?? DEFAULT_LEADER_RETRY_MILLIS
+
+  let plc: PlcRuntime | undefined
+  let devices: DeviceClientRuntime | undefined
+  let leader: LeaderLoop<number> | undefined
+  let retention: ReturnType<typeof startRetention> | undefined
+  try {
+    const activePlc = plc = await PlcRuntime.open({ timeoutMs: options.plcTimeoutMs })
+    const activeDevices = devices = createDeviceClientRuntime(options.certificateStore)
+    const collection = new CollectionWorker(views, store, activePlc, activeDevices, {
+      tickIntervalMs: options.collectionTickMs,
+    })
+    const operations = new OperationWorker(views, store, activePlc, activeDevices, {
+      batchSize: options.operationBatch,
+      pollIntervalMs: options.operationPollMs,
+    })
+    const preview = new DevicePreviewService(activePlc, activeDevices)
+
+    const sweepInterval = options.retentionSweepIntervalMillis === undefined
+      ? DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS
+      : options.retentionSweepIntervalMillis
+    retention = sweepInterval === null
+      ? undefined
+      : startRetention(db, {
+        retentionDays: options.retentionDays ?? DEFAULT_RETENTION_DAYS,
+        sweepIntervalMillis: sweepInterval,
+        // 失败走 error：它通常意味着权限或表结构问题，运维要能按级别筛出来。
+        log: (level, message, detail) => {
+          if (level === 'error') logger.error(message, detail)
+          else logger.info(message, detail)
+        },
+      })
+
+    const activeLeader = leader = new LeaderLoop<number>(db, COLLECTION_LOCK_KEY, {
+      // 每个任期都做：上个进程遗留的 RUNNING 指令排回 PENDING。必须落在锁里，
+      // 否则从实例会把在位实例正在下发的指令抢回队列（见文件头）。
+      setup: async () => await store.requeueRunning(),
+      run: async (requeued, tenure) => {
+        logger.info('IoT worker 已当选，开始采集', {
+          database: db.dialect(),
+          collectionTickMs: collection.tickIntervalMs,
+          operationPollMs: operations.pollIntervalMs,
+          retryIntervalMillis,
+          ...(requeued > 0 ? { requeued } : {}),
+        })
+        if (requeued > 0) logger.info('已重新排队上次遗留的在途操作', { count: requeued })
+        let lastCollection = 0
+        while (!tenure.stopped) {
+          try {
+            const now = Date.now()
+            if (now - lastCollection >= collection.tickIntervalMs) {
+              await collection.tick()
+              lastCollection = now
+            }
+            await operations.tick()
+          } catch (error) {
+            // 单轮失败不退出：可能是某台 PLC 掉线，下一轮会自己重试。
+            logger.error('worker 本轮执行失败', { error: errorMessage(error) })
+          }
+          await tenure.sleep(Math.min(250, operations.pollIntervalMs))
+        }
+      },
+      retryIntervalMillis,
+      onError: (error) => {
+        // 走到这里的都是**当选之后**的错误：setup 抛错（比如 requeue 那条 UPDATE
+        // 撞上表结构问题）或驱动在 block 里失败。记一条并重试。
+        logger.error('采集选主任期异常，稍后重试', { error: errorMessage(error) })
+      },
+    })
+    activeLeader.start()
+    // `first` 只在**首次结论**上 settle：当选给 requeued 条数，落选给 null。
+    // 首次之前的致命错误（例如驱动没实现 tryLock）在这里抛出去，
+    // 让配置问题在启动路径上现形，而不是变成一条日志。
+    const requeued = await activeLeader.first
+    const role: 'leader' | 'standby' = requeued === null ? 'standby' : 'leader'
+    if (role === 'standby') {
+      logger.warn('未取得采集选主锁，本实例待命', {
+        lock: COLLECTION_LOCK_KEY,
+        database: db.dialect(),
+        retryIntervalMillis,
+      })
+    }
+
+    let disposal: Promise<void> | undefined
+    return {
+      role,
+      requeued: requeued ?? 0,
+      preview,
+      probe: (uri: string) => activePlc.probe(uri),
+      dispose() {
+        disposal ??= (async () => {
+          // 先退位再停清理：退位会等在途的一轮收尾（`collection` 的任务在里面被
+          // abort），之后才不会再有人拿这条连接写语句。
+          await activeLeader.stop()
+          await retention?.dispose()
+          await collection.dispose()
+          await activeDevices.dispose()
+          await activePlc.dispose()
+        })()
+        return disposal
+      },
+    }
+  } catch (error) {
+    // 走到这里时清理与采集可能已经起了，必须一起停，
+    // 否则抛错返回之后仍有一个循环在后台跑。
+    await leader?.stop()
+    await retention?.dispose()
+    await devices?.dispose()
+    await plc?.dispose()
+    throw error
+  }
+}
+
+/** MQTT 与 OPC UA 客户端随 worker 创建，凭证存储只交给 OPC UA。 */
+export function createDeviceClientRuntime(certificateStore?: OpcUaCertificateStore): DeviceClientRuntime {
+  return new DeviceClientRuntime([
+    createMqttDeviceClient(),
+    createOpcUaDeviceClient(certificateStore),
+  ])
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}

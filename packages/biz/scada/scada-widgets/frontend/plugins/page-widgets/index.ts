@@ -10,6 +10,7 @@ import DataTable from './DataTable.vue'
 import FilterBar from './FilterBar.vue'
 import PageCrudLayout from './PageCrudLayout.vue'
 import PageSplitLayout from './PageSplitLayout.vue'
+import ScreenTabs from './ScreenTabs.vue'
 import QueryBar from './QueryBar.vue'
 import {
     COLUMN_TYPES,
@@ -45,6 +46,42 @@ const sourceProperty: PropertyContribution = {
     kind: 'text',
     default: 'product'
 }
+
+/**
+ * 面板底色。
+ *
+ * 每个页面图元都是一块自带 `--scada-widget-bg` 的面板；这一层底色会盖住「画面背景」，
+ * 于是用户改了整张画面的背景色却看不出来 —— 把底色做成一等配置项，才能
+ * 「画面背景 + 面板」分别控制。**平铺的每个控件都要有它**（不只是布局图元）：
+ * 页面一旦由多颗图元拼成，任意一块不透明白底都会吃掉那一角的画面背景。
+ *
+ * 留空＝跟随主题（深色 `#0b1620` / 浅色 `#ffffff`，与页面控件一致）；
+ * 填 `transparent` 就透出画面背景。属性面板里是文本控件（Element Plus 的
+ * 取色器不能表达 `transparent` 这种关键字，而它正是整页铺满时最常用的值）。
+ */
+const panelBackgroundProperty: PropertyContribution = {
+    key: 'panelBackground',
+    label: '面板底色（留空跟随主题）',
+    kind: 'text',
+    default: ''
+}
+
+/**
+ * 面板边框。
+ *
+ * 页面由多颗图元拼成时，每颗图元自带一圈边框 —— 若整页要「铺成一张连续的工作台」，
+ * 边框就得能各自去掉。留空＝跟随主题的 `1px solid var(--scada-widget-border)`；
+ * 填 `none` 即无边框。
+ */
+const panelBorderProperty: PropertyContribution = {
+    key: 'panelBorder',
+    label: '面板边框（留空跟随主题，none 即无边框）',
+    kind: 'text',
+    default: ''
+}
+
+/** 平铺图元共有的外观项：底色与边框必须各自可配，否则整页背景永远被面板盖住。 */
+const panelAppearanceProperties: PropertyContribution[] = [panelBackgroundProperty, panelBorderProperty]
 
 /** 列类型的中文标签：功能列在面板里要显示人话，不能暴露 `selection` 这种机器值。 */
 const COLUMN_TYPE_LABELS: Record<string, string> = {
@@ -440,6 +477,7 @@ const rowIndexProperty: PropertyContribution = {
 /** 查询分页表格：查询在上、表格与分页在下的常见增删改查布局。 */
 const CRUD_LAYOUT_PROPERTIES: PropertyContribution[] = [
     pageTitleProperty,
+    ...panelAppearanceProperties,
     sourceProperty,
     showCreateProperty,
     ...layoutFilterProperties,
@@ -477,7 +515,15 @@ function defineSymbol(
 export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
     id: 'page-widgets',
     symbols: [
+        defineSymbol(PAGE_WIDGET_SYMBOLS.screenTabs, ScreenTabs, [{
+            key: 'tabs', label: '子画面页签', kind: 'list', default: [], itemLabelKey: 'label',
+            itemSchema: [
+                { key: 'label', label: '标题', kind: 'text', default: '' },
+                { key: 'screen', label: '目标画面', kind: 'text', optionSource: 'screens', default: '' }
+            ]
+        }]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.categoryTree, CategoryTree, [
+            ...panelAppearanceProperties,
             sourceProperty,
             linkSourceProperty,
             { key: 'title', label: '标题', kind: 'text', default: '产品' },
@@ -487,6 +533,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
         ]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.filterBar, FilterBar, filterBarProperties),
         defineSymbol(PAGE_WIDGET_SYMBOLS.queryBar, QueryBar, [
+            ...panelAppearanceProperties,
             sourceProperty,
             { key: 'title', label: '标题', kind: 'text', default: '查询' },
             queryFieldsProperty,
@@ -504,6 +551,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
             bindsProperty
         ]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.assetTable, DataTable, [
+            ...panelAppearanceProperties,
             sourceProperty,
             { key: 'title', label: '标题', kind: 'text', default: '数据列表' },
             { key: 'rowIndex', label: '显示行号', kind: 'boolean', default: true },
@@ -518,6 +566,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
             bindsProperty
         ]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.assetForm, AssetForm, [
+            ...panelAppearanceProperties,
             sourceProperty,
             { key: 'title', label: '标题', kind: 'text', default: '资产表单' },
             // 表单是写动作的**发起方**（提交时把值交给宿主），所以写路径也要在这里
@@ -527,6 +576,7 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
         defineSymbol(PAGE_WIDGET_SYMBOLS.crudLayout, PageCrudLayout, CRUD_LAYOUT_PROPERTIES),
         defineSymbol(PAGE_WIDGET_SYMBOLS.splitLayout, PageSplitLayout, [
             pageTitleProperty,
+            ...panelAppearanceProperties,
             { key: 'mainTitle', label: '右侧标题', kind: 'text', default: '设备列表' },
             { key: 'leftTitle', label: '左栏标题', kind: 'text', default: '产品' },
             leftWidthProperty,

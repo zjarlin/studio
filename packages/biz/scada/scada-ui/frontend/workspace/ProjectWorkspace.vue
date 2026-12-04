@@ -40,6 +40,7 @@ import RuntimeControls from './RuntimeControls.vue'
 import RuntimeEntryPanel from './RuntimeEntryPanel.vue'
 import { openDrawingScreen as navigateDrawingScreen } from './screen-navigation.mjs'
 import { useProjectWorkspace } from './useProjectWorkspace.ts'
+import { symbolCategoryNodeId } from './explorer-tree.mjs'
 import ViewMatrix from './ViewMatrix.vue'
 import WorkshopPanel from './WorkshopPanel.vue'
 import WorkspaceExplorer from './WorkspaceExplorer.vue'
@@ -103,6 +104,15 @@ const props = defineProps<{
 }>()
 
 const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
+/**
+ * 当前图纸的实际画布尺寸（来自编辑器草稿，未保存时也准）。
+ *
+ * 顶栏标签原先读 `selectedView.width/height`，那是**资产 profile**，只在保存图纸时
+ * 由 `withDrawingContent` 同步。往页面里放一颗 1400×840 的图元会把画布撑到 1580×1662，
+ * 而保存之前标签一直写着 1440×900 —— 看上去像「画布变了但尺寸没变」。
+ * 切换画面时清空，让标签先回到该画面的 profile，再由编辑器上报真实尺寸。
+ */
+const canvasSize = ref<{ width: number; height: number }>()
 // `ProjectDrawing` 暴露的是 getter `savedRevision`（返回 `Ref<string>`），而
 // `defineExpose` 的公开形状会把 ref **解包成裸值**，所以这里拿到的是 `string`。
 // 再加一个 `.value` 就是「在 string 上读 value」（TS2551，也是运行期 undefined）。
@@ -169,23 +179,93 @@ const {
     async () => (await drawingRef.value?.save()) ?? false
 )
 
+// 切画面时先清空：新画面的 profile 才是它的初始尺寸，不能让上一张的草稿尺寸留着。
+watch(selectedViewId, () => {
+    canvasSize.value = undefined
+})
+
 /** 分栏里选中的图元/接口标识；右侧工坊据此高亮同一条，两边不会各指一个。 */
 const explorerAsset = ref('')
+function symbolCategoryDisplayName(category: string, equipmentType?: string) {
+    return explorerTree.value.symbolCategoryNames[symbolCategoryNodeId(category, equipmentType)]
+}
+
+/** 正在进行的「切到工作台」：同一次点击的两条路径共用它，未保存确认只弹一次。 */
+let workshopSwitch: Promise<boolean> | null = null
+
+function switchWorkshop(target: WorkshopTab): Promise<boolean> {
+    const pending = changeTool('workshop', target)
+        .then(() => tool.value === 'workshop' && workshopTab.value === target)
+        .finally(() => {
+            if (workshopSwitch === pending) workshopSwitch = null
+        })
+    workshopSwitch = pending
+    return pending
+}
 
 /**
- * 分栏的根切换：把「画面 / 图元工坊 / 接口库」翻译成既有的工具与页签状态，
- * 未保存确认、URL 同步都复用 changeTool，不新开一套导航协议。
+ * 切到「图元工坊」的某个页签，并发的两次入口共用同一个切换过程。
+ *
+ * 同一次点击既会发 `select-tool`（分栏的选中语义）又会发 `open-symbol`（打开编辑器），
+ * 两条都要落到这里。各自调一次 `changeTool` 会让未保存确认弹两次：`confirmReload()`
+ * 有「已有一个确认框在等」的互斥，第二次直接返回 false，于是后一条路径静默什么都不做。
+ * 共用同一个 Promise 之后，确认框只有一个，结论也只有一个。
+ *
+ * 返回是否真的停在目标页签：用户在未保存确认里点「取消」时是 false，调用方据此
+ * 放弃「打开图元」这个后续动作，而不是攒着等下一次进工作台再弹。
  */
+function ensureWorkshop(tab?: WorkshopTab): Promise<boolean> {
+    const target = tab ?? workshopTab.value
+    // 图元/接口的条目来自租户资产库；只在真的要显示它们时才拉。
+    // 两个根共用同一份清单，任一能力可用都要拉：只开接口库的宿主也该看到条目。
+    // 放在「已经在目标页签」之前：上一次拉取失败时（`loaded` 仍是 false），
+    // 再点一次图标栏/条目就是用户的重试动作，不能因为页签没变就跳过。
+    if ((capabilities.symbolLibrary || capabilities.apiLibrary) && !scadaAssetsState.loaded)
+        void loadScadaAssets().catch(() => undefined)
+    if (tool.value === 'workshop' && workshopTab.value === target) return Promise.resolve(true)
+    const current = workshopSwitch
+    if (!current) return switchWorkshop(target)
+    // 已经有一次切换在跑（同一次点击的另一条路径）：等它结束。落到本页签就算成功；
+    // 落到别的页签就再切一次 —— 用户点的是图元，不能停在「接口库」上。
+    // 它被取消（未保存确认里点了「取消」）就直接放弃：再切一次会把同一个确认框
+    // 又弹一遍，用户会觉得点了取消没生效。
+    return current.then((accepted) => {
+        if (!accepted) return false
+        return tool.value === 'workshop' && workshopTab.value === target ? true : switchWorkshop(target)
+    })
+}
+
+/** 分栏的根切换：把「画面 / 图元工坊 / 接口库」翻译成既有的工具与页签状态。 */
 function handleExplorerTool(value: WorkspaceTool, tab?: WorkshopTab) {
     if (value === 'workshop') {
-        // 图元/接口的条目来自租户资产库；只在真的要显示它们时才拉。
-        // 两个根共用同一份清单，任一能力可用都要拉：只开接口库的宿主也该看到条目。
-        if (capabilities.symbolLibrary || capabilities.apiLibrary)
-            void loadScadaAssets().catch(() => undefined)
-        void changeTool('workshop', tab)
+        void ensureWorkshop(tab)
         return
     }
     void changeTool(value)
+}
+
+/**
+ * 分栏里点了图元：切到图元工坊并打开它的编辑器。
+ *
+ * 与「画布上点节点弹属性面板」同一语义 —— 单击就是动作，不是先选中再双击。
+ * 请求带一个自增序号：同一条图元再点一次（编辑器已关掉）也必须能再打开，
+ * 而只比 `code` 的话第二次点击看不出差别。
+ */
+const explorerOpen = ref<{ code: string; seq: number }>({ code: '', seq: 0 })
+let explorerOpenSeq = 0
+/**
+ * 双击会在两次 `click` 之后再补一条 `dblclick`，于是同一个标识连发三条请求。
+ * 这里不去重：三条都带新序号，而工坊那边「编辑器已经开在同一条上」时会跳过，
+ * 所以只会真的打开一次，既不会并排两个对话框，也不会把刚打开、正在改的草稿重置。
+ */
+async function openExplorerSymbol(code: string) {
+    explorerAsset.value = code
+    if (!(await ensureWorkshop('symbols'))) return
+    explorerOpen.value = { code, seq: ++explorerOpenSeq }
+}
+/** 工坊处理完一条打开请求就把它清掉：换工具再回来时组件会重挂载，留着会凭空再弹一次。 */
+function symbolOpened(seq: number) {
+    if (explorerOpen.value.seq === seq) explorerOpen.value = { code: '', seq: 0 }
 }
 
 /** 打开画面时清掉资产选中：分栏高亮跟着当前编辑对象走，不留下上一次点过的图元。 */
@@ -503,6 +583,7 @@ async function importBundle(event: Event) {
                 :symbol-library="capabilities.symbolLibrary" :api-library="capabilities.apiLibrary"
                 :selected-asset-code="explorerAsset" :assets="scadaAssetsState.assets" @update:tree="setExplorerTree"
                 @select-asset="explorerAsset = $event" @select-view="openExplorerView" @select-tool="handleExplorerTool"
+                @open-symbol="openExplorerSymbol"
                 @view-command="viewCommand" @create="openDialog('viewCreate')" @recycle="openArchivedViews" />
             <div class="editor-surface">
                 <!-- 集合页的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
@@ -512,9 +593,12 @@ async function importBundle(event: Event) {
                             tool === 'drawing' ? selectedView?.name ?? t('scada.views') : t(toolLabels[tool])
                         }}</strong>
                     </div>
+                    <!-- 优先读草稿里的真实画布尺寸：资产 profile 只在保存时同步，
+                         画布被撑开（放了大图元）到保存之前，标签会一直停在旧尺寸。 -->
                     <span v-if="selectedView && tool === 'drawing'" class="view-dimensions"
                         :title="selectedView.assetId ? t('scada.assetId') + ': ' + selectedView.assetId : ''">{{
-                            selectedView.width }} × {{ selectedView.height }}</span>
+                            canvasSize?.width ?? selectedView.width }} × {{ canvasSize?.height ?? selectedView.height
+                        }}</span>
                 </header>
                 <!-- 地址栏里的画面不在当前租户：已退回本租户默认画面，这里只说清发生了什么，
                      正文照常渲染（切租户后原来的实现会整块变成红色错误页，工坊也一起打不开）。
@@ -576,7 +660,8 @@ async function importBundle(event: Event) {
                     <WorkshopPanel v-else-if="tool === 'workshop'" :key="'workshop:' + generation" :tab="workshopTab"
                         :disabled="controlsDisabled" :symbol-library="capabilities.symbolLibrary"
                         :api-library="capabilities.apiLibrary" :selected-code="explorerAsset"
-                        @dirty="editorDirty = $event" @saving="drawingSaving = $event" />
+                        :open-symbol="explorerOpen" :category-display-name="symbolCategoryDisplayName"
+                        @opened="symbolOpened" @dirty="editorDirty = $event" @saving="drawingSaving = $event" />
                     <RuntimeEntryPanel v-else-if="tool === 'run-link'" :view-id="selectedViewId"
                         :view-name="selectedView?.name ?? ''" @open="enterRuntime" />
                     <ElEmpty v-else-if="!selectedView" :description="t('scada.createViewHint')" />
@@ -588,6 +673,7 @@ async function importBundle(event: Event) {
                         :connected="desktopState.connected" :startup-view-name="startupView?.name ?? ''"
                         @dirty="editorDirty = $event" @saving="drawingSaving = $event"
                         @restored="reloadWorkspace(false)" @mode="changeMode" @device="inspectDevice"
+                        @size="canvasSize = $event"
                         @screen="openDrawingScreen" @startup="openStartupSettings" @request="handleDrawingRequest" />
                 </div>
                 <footer v-if="tool !== 'drawing'" class="editor-status">

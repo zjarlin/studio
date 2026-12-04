@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { checkPermi } from '@ui-kit/host'
+import { checkPermi, message } from '@ui-kit/host'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import {
     ElButton,
@@ -28,7 +28,7 @@ import {
     withMetaConfig
 } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
-import type { ColumnMeta } from './types.ts'
+import type { ColumnMeta, RowAction } from './types.ts'
 
 // 数据表格控件：列与行内动作都来自节点配置（未配置才回落到来源默认列）；
 // 只渲染宿主给的 rows，动作上抛给宿主执行。
@@ -250,8 +250,22 @@ function changePageSize(pageSize: number) {
     })
 }
 
-function runAction(action: { action: string; label?: string }, row: unknown) {
+async function runAction(action: RowAction, row: unknown) {
     if (props.editing === true) return
+    if (action.action === 'delete' || action.confirm) {
+        try {
+            if (action.action === 'delete') {
+                await message.delConfirm(action.confirm)
+            } else if (action.confirm) {
+                await message.confirm(action.confirm)
+            }
+        } catch (error) {
+            if (error === 'cancel' || error === 'close') {
+                return
+            }
+            throw error
+        }
+    }
     emit('request', {
         kind: 'action',
         params: {
@@ -264,7 +278,8 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
 </script>
 
 <template>
-    <PagePanel kind="asset-table" :title="String(config.title ?? '数据列表')" :status="String(data?.status ?? 'idle')"
+    <PagePanel kind="asset-table" :background="String(config.panelBackground ?? '')" :border="String(config.panelBorder ?? '')"
+        :title="String(config.title ?? '数据列表')" :status="String(data?.status ?? 'idle')"
         :error="data?.error ? String(data.error) : ''">
         <!-- 树形行必须给 row-key，否则 Element Plus 不会按 id 分组，展开与选中都会串行。 -->
         <ElTable :data="rows" class="data-table" highlight-current-row :row-class-name="rowClassName"
@@ -296,7 +311,8 @@ function runAction(action: { action: string; label?: string }, row: unknown) {
             <ElTableColumn v-if="rowActions.inline.length || rowActions.more.length" label="操作" width="150"
                 fixed="right">
                 <template #default="{ row }">
-                    <ElButton v-for="action in rowActions.inline" :key="action.action" link type="primary"
+                    <ElButton v-for="action in rowActions.inline" :key="action.action" link
+                        :type="action.action === 'delete' ? 'danger' : 'primary'"
                         :disabled="editing === true" @click.stop="runAction(action, row)">
                         {{ action.label ?? action.action }}
                     </ElButton>
