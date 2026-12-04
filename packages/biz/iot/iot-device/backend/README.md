@@ -17,23 +17,22 @@
 前端半边（`frontend/**`、`shared/http-service.ts` 的 `HttpIotDeviceService`、`pages.ts`）**不改**：
 它本来就用 `@inject(HOST_REQUEST_CLIENT)` 打 `/admin-api/iot/**`，这条路径现在由本包接住。
 
-## 实现范围（前端实际调用为准）
+## 实现范围
 
-`shared/index.ts` 的 `IotDeviceService` 定义了 44 个方法，页面只调用 29 个。这里实现那
-29 个用到的端点；其余在 Controller 里**不注册**，打过去由 `LegacyHttpApplication` 统一回
-404 `请求地址不存在` —— 与迁移前「Kotlin 独占接口不存在」表现一致。
+`shared/index.ts` 的 `IotDeviceService` 定义了 44 个方法；四个 Controller 已把它们对应的
+CRUD、树图和别名全部注册。当前路由数量由 `backend/tests/route-metadata.test.ts` 固定：
+产品与设备各 21 条，产品分类与设备分类各 18 条。
 
-已实现（前端真正依赖）：
+- 产品、设备：`page` / `get` / `list-by-condition` / `create` / `upsert` / `update` /
+  `delete` / `delete-list` / `tree` / `graph` / `move` / `change-parent`，以及六个
+  `SIMPLE_LIST` 别名；产品与设备各自还提供 `export-excel`、`get-import-template`、`import`。
+- 产品分类、设备分类：同一组 CRUD、树图和六个 `SIMPLE_LIST` 别名；分类没有 Excel 端点，
+  因为契约没有 `excel` 段。
+- 设备装配：`POST assembly/apply-product` 由本包提供，`GET assembly` 及其它装配读写由
+  [装配后端](assembly.md)提供。
 
-- 产品：`GET page` / `GET get` / `GET simple-list` / `POST create` / `PUT update` /
-  `DELETE delete`
-- 设备：`GET page` / `GET get` / `POST create` / `PUT update` / `DELETE delete` /
-  `POST assembly/apply-product`（`GET assembly` 由[装配后端](assembly.md)提供）
-- 两个分类：`GET tree` / `GET get` / `POST create` / `PUT update` / `DELETE delete` /
-  `DELETE delete-list` / `PUT move` / `PUT change-parent`；设备分类另有 `GET simple-list`
-
-未实现（前端未调用，保持 404）：`*-category/page`、`*-category/simple-list`（产品侧）、
-`list-by-condition` 全族、六个 `SIMPLE_LIST` 别名、`upsert`（四者）、`delete-list`（产品/设备）。
+四个基址的路由都由 `AssetRoutes` 工厂生成，业务实现集中在读侧 `GrmAssetReadService`、
+写侧 `GrmAssetWriteService` 与 Excel 服务；不再用“前端暂时没调用”作为未注册端点的理由。
 
 ## 三处必须照库来的事实
 
