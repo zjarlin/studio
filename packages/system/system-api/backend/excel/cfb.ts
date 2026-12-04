@@ -17,7 +17,14 @@
  *    MiniFAT + MiniStream（另一套扇区链）。把流补齐到 4096 的整数倍，它就永远走
  *    常规扇区 —— 少写两套结构与一条分支。
  * 2. **扇区分配顺序**：`header`（含前 109 个 SAT 扇区号）→ 流扇区 → SAT 扇区 →
- *    目录扇区。`xlrd` 会按 `header.difat` 去找 SAT，顺序错了它读到的是流里的字节。
+ *    DIFAT 扇区 → 目录扇区。`xlrd` / POI 会按 `header.difat` 去找 SAT，顺序错了它
+ *    读到的是流里的字节。
+ * 3. **SAT 超过 109 个扇区就必须写 DIFAT 扩展**：头里只有 109 个位置，一个 SAT 扇区
+ *    指 128 个扇区，于是流一旦超过 `109 × 128 × 512 ≈ 7 MB`，多出来的 SAT 扇区号
+ *    只能放在 DIFAT 扇区里。漏写这一段的症状是**文件本身是坏的**，而按声明长度
+ *    自己扫记录的读侧毫无察觉：POI 抛
+ *    `IndexOutOfBoundsException: Index 521 out of bounds for length 109`
+ *    （实测 `export-access-log` 34 MB / 522 个 SAT 扇区）。
  *
  * ## 与 `writeZip` 的分工
  *
@@ -46,7 +53,12 @@ const MINI_CUTOFF = 4096
 const END_OF_CHAIN = 0xfffffffe
 const FREE_SECTOR = 0xffffffff
 const FAT_SECTOR = 0xfffffffd
+const DIFAT_SECTOR = 0xfffffffc
 const NO_STREAM = 0xffffffff
+/** 头里直接放的下 SAT 扇区号个数（MS-CFB 2.2：`header.difat` 的前 109 项）。 */
+const HEADER_DIFAT_ENTRIES = 109
+/** 一个 DIFAT 扇区里放 SAT 扇区号的个数（最后一项是下一个 DIFAT 扇区号）。 */
+const DIFAT_ENTRIES_PER_SECTOR = SECTOR / 4 - 1
 
 /** 目录项类型（MS-CFB 2.6.1）。 */
 const TYPE_STORAGE = 1
@@ -89,15 +101,28 @@ export function writeCfb(streams: readonly CfbStream[]): Uint8Array {
   }
   const streamSectors = sector
 
-  // SAT 需要多少扇区：一个 SAT 扇区能指 128 个扇区；SAT 自身与目录也要占。
+  // SAT 需要多少扇区：一个 SAT 扇区能指 128 个扇区；SAT 自身、DIFAT 扇区与目录也要占。
+  //
+  // 三项互相依赖（SAT 要能指到 DIFAT、DIFAT 要能指到 SAT），所以迭代到不动点；
+  // 每轮都只会让 satCount / difatCount 变大，必然收敛。
   let satCount = 0
-  let total = streamSectors + 1 // +1 = 目录扇区
-  while (total > satCount * 128) {
-    satCount += 1
-    total += 1
+  let difatCount = 0
+  for (;;) {
+    const neededDifat = satCount <= HEADER_DIFAT_ENTRIES
+      ? 0
+      : Math.ceil((satCount - HEADER_DIFAT_ENTRIES) / DIFAT_ENTRIES_PER_SECTOR)
+    const total = streamSectors + satCount + neededDifat + 1 // +1 = 目录扇区
+    const neededSat = Math.ceil(total / 128)
+    if (neededSat === satCount && neededDifat === difatCount) {
+      break
+    }
+    satCount = neededSat
+    difatCount = neededDifat
   }
   const satStart = sector
   sector += satCount
+  const difatStart = difatCount === 0 ? END_OF_CHAIN : sector
+  sector += difatCount
   const dirStart = sector
   const dirCount = 1
   sector += dirCount
@@ -112,6 +137,9 @@ export function writeCfb(streams: readonly CfbStream[]): Uint8Array {
   })
   for (let index = 0; index < satCount; index += 1) {
     fat[satStart + index] = FAT_SECTOR
+  }
+  for (let index = 0; index < difatCount; index += 1) {
+    fat[difatStart + index] = DIFAT_SECTOR
   }
   fat[dirStart] = END_OF_CHAIN
 
@@ -152,16 +180,34 @@ export function writeCfb(streams: readonly CfbStream[]): Uint8Array {
   headerView.setUint32(0x38, MINI_CUTOFF, true)
   headerView.setUint32(0x3c, END_OF_CHAIN, true)  // 没有 MiniFAT
   headerView.setUint32(0x40, 0, true)
-  headerView.setUint32(0x44, END_OF_CHAIN, true)  // 没有 DIFAT 扩展
-  headerView.setUint32(0x48, 0, true)
-  // 前 109 个 SAT 扇区号，其余填 FREE。只有一个 SAT 扇区时其余全是 FREE。
-  for (let index = 0; index < 109; index += 1) {
-    headerView.setUint32(0x4c + index * 4, index < satCount ? satStart + index : FREE_SECTOR, true)
+  headerView.setUint32(0x44, difatCount === 0 ? END_OF_CHAIN : difatStart, true)
+  headerView.setUint32(0x48, difatCount, true)
+  // 前 109 个 SAT 扇区号，其余填 FREE。SAT 多于 109 个扇区时，多出来的那部分写在
+  // DIFAT 扇区里（见下面的 `difatBytes`）。
+  for (let index = 0; index < HEADER_DIFAT_ENTRIES; index += 1) {
+    const satSector = index < satCount && index < HEADER_DIFAT_ENTRIES ? satStart + index : FREE_SECTOR
+    headerView.setUint32(0x4c + index * 4, satSector, true)
   }
 
   const fatBytes = new Uint8Array(fat.length * 4)
   const fatView = new DataView(fatBytes.buffer)
   fat.forEach((value, index) => fatView.setUint32(index * 4, value, true))
+
+  // DIFAT 扩展：每个扇区 127 个 SAT 扇区号 + 指向下一个 DIFAT 扇区的指针。
+  const difatBytes = new Uint8Array(difatCount * SECTOR)
+  for (let block = 0; block < difatCount; block += 1) {
+    const blockView = new DataView(difatBytes.buffer, block * SECTOR, SECTOR)
+    for (let slot = 0; slot < DIFAT_ENTRIES_PER_SECTOR; slot += 1) {
+      const satIndex = HEADER_DIFAT_ENTRIES + block * DIFAT_ENTRIES_PER_SECTOR + slot
+      blockView.setUint32(
+        slot * 4,
+        satIndex < satCount ? satStart + satIndex : FREE_SECTOR,
+        true,
+      )
+    }
+    const next = block + 1 < difatCount ? difatStart + block + 1 : END_OF_CHAIN
+    blockView.setUint32(DIFAT_ENTRIES_PER_SECTOR * 4, next, true)
+  }
 
   const out = new Uint8Array(SECTOR + totalSectors * SECTOR)
   out.set(header, 0)
@@ -172,6 +218,8 @@ export function writeCfb(streams: readonly CfbStream[]): Uint8Array {
   }
   out.set(fatBytes, cursor)
   cursor += fatBytes.length
+  out.set(difatBytes, cursor)
+  cursor += difatBytes.length
   out.set(dirBytes, cursor)
   return out
 }

@@ -368,6 +368,107 @@ describe('自往返：两种容器产出同一个 SheetContent', () => {
   })
 })
 
+describe('CFB 的 DIFAT 扩展：超过 109 个 SAT 扇区时必须写出来', () => {
+  /**
+   * 这条用例是 `export-access-log` 的实测缺陷转出来的（2026-12-04）。
+   *
+   * 头里只有 109 个位置放 SAT 扇区号，一个 SAT 扇区指 128 个扇区 —— 所以流一旦超过
+   * `109 × 128 × 512 ≈ 7 MB`，多出来的 SAT 扇区号只能放在 DIFAT 扇区链里。修前
+   * `writeCfb` 把它们**直接写成 `FREE_SECTOR`**，也从不产出 DIFAT 扇区，于是文件
+   * 本身是坏的：
+   *
+   * ```
+   * java.lang.IndexOutOfBoundsException: Index 521 out of bounds for length 109
+   * ```
+   *
+   * （POI 读 `export-access-log` 34 MB / 522 个 SAT 扇区时抛的就是这一句。）
+   *
+   * 判据不看「我们自己能不能读」—— 修前 `readCfb` 也照样读得出来，因为它按 FAT
+   * 顺着链走、根本不查 DIFAT。这里直接按 MS-CFB 2.2 / 2.5 校验**头与 DIFAT 扇区**。
+   */
+  const SECTOR = 512
+  const FREE = 0xffffffff
+  const END = 0xfffffffe
+  const DIFAT_SECTOR = 0xfffffffc
+  const readU32 = (bytes: Uint8Array, offset: number): number =>
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true)
+
+  // 8 MB 的流 → satCount ≈ 130，必然跨过 109 这个坎。
+  const DATA_LENGTH = 8 * 1024 * 1024
+
+  test('SAT 多于 109 个扇区 → 头里给 DIFAT 起点、扇区里逐项列出剩余 SAT', () => {
+    const data = new Uint8Array(DATA_LENGTH)
+    for (let index = 0; index < data.length; index += 1) {
+      data[index] = index % 251
+    }
+    const bytes = writeCfb([{ name: 'Workbook', data }])
+
+    const satCount = readU32(bytes, 0x2c)
+    const dirStart = readU32(bytes, 0x30)
+    const difatStart = readU32(bytes, 0x44)
+    const difatCount = readU32(bytes, 0x48)
+
+    expect(satCount).toBeGreaterThan(109)
+    expect(difatCount).toBe(Math.ceil((satCount - 109) / 127))
+    expect(difatStart).not.toBe(END)
+    expect(difatStart).not.toBe(FREE)
+    // 目录扇区排在 DIFAT 之后。
+    expect(dirStart).toBeGreaterThan(difatStart)
+
+    // 头里 109 项 = 连续的 SAT 扇区号；再往后是 FREE（不是「指向不存在的扇区」）。
+    const headerSat: number[] = []
+    for (let index = 0; index < 109; index += 1) {
+      headerSat.push(readU32(bytes, 0x4c + index * 4))
+    }
+    expect(new Set(headerSat).size).toBe(109)
+    expect(headerSat.every((value) => value !== FREE && value !== END)).toBe(true)
+    for (let index = 0; index + 1 < headerSat.length; index += 1) {
+      expect(headerSat[index + 1]!).toBe(headerSat[index]! + 1)
+    }
+
+    // DIFAT 扇区链：逐项列出剩下的 SAT 扇区号，最后一项指向下一个 DIFAT 扇区（或 END）。
+    const collected: number[] = []
+    let block = difatStart
+    for (let step = 0; step < difatCount; step += 1) {
+      const at = SECTOR + block * SECTOR
+      for (let slot = 0; slot < 127; slot += 1) {
+        const value = readU32(bytes, at + slot * 4)
+        if (value !== FREE) {
+          collected.push(value)
+        }
+      }
+      block = readU32(bytes, at + 127 * 4)
+    }
+    expect(block).toBe(END)
+    expect(collected.length).toBe(satCount - 109)
+    const expected = Array.from({ length: satCount - 109 }, (_, index) => headerSat[108]! + 1 + index)
+    expect(collected).toEqual(expected)
+
+    // FAT 里这些扇区都必须标成 DIFAT 扇区，否则读侧会把它们当成普通数据扇区。
+    const fatStart = headerSat[0]!
+    const fatAt = (sector: number): number => readU32(bytes, SECTOR + fatStart * SECTOR + sector * 4)
+    for (let index = 0; index < difatCount; index += 1) {
+      expect(fatAt(difatStart + index)).toBe(DIFAT_SECTOR)
+    }
+    for (let index = 0; index < satCount; index += 1) {
+      expect(fatAt(headerSat[0]! + index)).toBe(0xfffffffd)
+    }
+
+    // 自读仍然要拿回原字节（`readCfb` 走 FAT 链，不查 DIFAT；这条是防回归）。
+    const stream = workbookStreamOf(readCfb(bytes))
+    expect(stream).toBeDefined()
+    expect(stream!.length).toBeGreaterThanOrEqual(DATA_LENGTH)
+    expect(stream!.subarray(0, DATA_LENGTH)).toEqual(data)
+  })
+
+  test('SAT 不多于 109 个扇区 → 不产出 DIFAT 扇区（不回退到「总是写一段空的」）', () => {
+    const bytes = writeCfb([{ name: 'Workbook', data: new Uint8Array(1024 * 1024) }])
+    expect(readU32(bytes, 0x2c)).toBeLessThanOrEqual(109)
+    expect(readU32(bytes, 0x44)).toBe(END)
+    expect(readU32(bytes, 0x48)).toBe(0)
+  })
+})
+
 describe('readWorkbookSheets：全部工作表 + 隐藏位（两种容器同一套判据）', () => {
   /**
    * 两张表：可见的数据表 + 隐藏的 `_import_options` 形状（无表头、值从第 1 行起）。
