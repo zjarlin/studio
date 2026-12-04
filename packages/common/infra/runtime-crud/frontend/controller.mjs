@@ -31,6 +31,49 @@ export function avueDefaultSortOf(metadata) {
 }
 
 /**
+ * Avue 在 `dicData` 里用 `===` 找字典项（`utils/util.mjs` 的 `findNode`），而后端
+ * `long` 列经 `normalizeRow()` 回的是字符串（`database-runtime.ts` 的 `longText()`）。
+ * 元数据里把 `dicData[].value` 写成数字时，`1 === '1'` 为假，列表单元格与编辑弹窗
+ * 都会回退显示原始数字（`状态=0`、`模板类型=1`、`投递渠道=4`）。
+ *
+ * 权威修正在后端 `metadata()` 出口（`database-runtime.ts`）：那里有已解析的字段类型，
+ * 且 `storage` 在下发前已被剥掉。这里是第二道防线——元数据若从仍带 `storage` 的路径
+ * 直接喂给 Avue，同样按 long 列归一化。只改展示口径：提交值仍是字符串，
+ * `parseWriteValue()` 的 `canonicalLong()` 本来就收；不改 `storage`，也不碰非 long 列
+ * （字符串列里 `value:1` 可能真的是业务字符串）。不修改传入对象：编辑器持有同一份引用。
+ */
+export function avueLongDictionaries(option) {
+  const columns = option?.column
+  if (!Array.isArray(columns)) return option
+  let touched = false
+  const normalized = columns.map((column) => {
+    if (!column || typeof column !== 'object' || column.storage?.type !== 'long') return column
+    let next = column
+    if (Array.isArray(column.dicData)) {
+      let changed = false
+      const dicData = column.dicData.map((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+        if (typeof item.value === 'number' && Number.isFinite(item.value)) {
+          changed = true
+          return { ...item, value: String(item.value) }
+        }
+        return item
+      })
+      if (changed) {
+        next = { ...next, dicData }
+        touched = true
+      }
+    }
+    if (typeof column.value === 'number' && Number.isFinite(column.value)) {
+      next = { ...next, value: String(column.value) }
+      touched = true
+    }
+    return next
+  })
+  return touched ? { ...option, column: normalized } : option
+}
+
+/**
  * 元数据/页面给的过滤条件：只丢掉空值，**保留 `0` 与 `false`**。
  *
  * 与 `cleanSearch` 同一条判据（空串/null 不成条件），但独立成函数：过滤条件

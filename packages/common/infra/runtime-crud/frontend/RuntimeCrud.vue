@@ -104,7 +104,7 @@ import type {
     MetadataField,
     RuntimeSplitOption,
 } from '../shared/index.ts'
-import { avueDefaultSortOf, createController, initialState, type Row } from './controller.mjs'
+import { avueDefaultSortOf, avueLongDictionaries, createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
@@ -213,10 +213,13 @@ const option = computed(() => {
         searchSpan: 6,
         searchMenuSpan: 6,
         searchMenuPosition: 'left',
-        ...base,
-        // 必须放在 `...base` 之后：覆盖元数据里的后端口径原值。
+        // 兜底：元数据若带 storage，把 long 列的字典值统一成字符串（见 controller.mjs）。
+        // 正常路径由后端 metadata() 出口按字段类型归一化，那里才是权威修正。
+        // dynamic → textarea 的展示修正也在这一份 columns 里；不要再展开原始 columns
+        // 把它盖掉。
+        ...avueLongDictionaries(columns === undefined ? base : { ...base, column: columns }),
+        // 必须放在元数据之后：覆盖元数据里的后端口径原值。
         ...(defaultSort === undefined ? {} : { defaultSort }),
-        ...(columns === undefined ? {} : { column: columns }),
         title: '',
         // 新增需要「归属」：有没有范围是**数据**（`state.scope`），不是「树上高亮了谁」。
         // 用后者会让「搜索视图里没高亮」顺手把新增也关掉，而右表其实还在某个类型下。

@@ -789,6 +789,17 @@ export class RuntimeCrud implements RuntimeCrudApi {
       if (!isJsonObject(group) || !Array.isArray(group.column)) continue
       normalizeColumnTypes(group.column, resource.fields)
     }
+    // Avue 在 `dicData` 里用 `===` 找 label，而 long 列经 `normalizeRowValue()` 回的是
+    // 字符串。登记里把字典 value / 默认值写成数字时，列表与编辑弹窗都会退回裸数字。
+    // `storage` 已在上面剥掉，浏览器无从知道哪列是 long，只能在出口按字段类型归一化。
+    const longProps = new Set(resource.fields
+      .filter((field) => field.type === 'long')
+      .map((field) => field.prop))
+    normalizeLongDictionaryValues(columns, longProps)
+    for (const group of Array.isArray(option.group) ? option.group : []) {
+      if (!isJsonObject(group) || !Array.isArray(group.column)) continue
+      normalizeLongDictionaryValues(group.column, longProps)
+    }
     for (const field of resource.fields) {
       const column = columns.find((item) => isJsonObject(item) && item.prop === field.prop)
       if (!isJsonObject(column)) {
@@ -2272,6 +2283,41 @@ function normalizeColumnTypes(
     }
     const children = isJsonObject(item.children) ? item.children.column : undefined
     if (Array.isArray(children)) normalizeColumnTypes(children, fields)
+  }
+}
+
+/**
+ * 把 long 列的字典值 / 默认值收敛成字符串，位置在 `metadata()` 出口。
+ *
+ * 为什么不放在前端：出口的 `stripStorage()` 会把 `storage` 整棵删掉，浏览器拿不到
+ * `storage.type`，无从判断哪列是 long；登记原文里 `dicData[].value: 1` 数字与页面
+ * 读回的 `'1'` 字符串，`findNode()` 的 `===` 判据必然落空。
+ *
+ * 只动 `dicData` 与 `value` 两个渲染字段；`storage` / `rules` / `format` 原样保留。
+ * 子表列（`children.column`）和 `group[].column` 里同名属性也走同一份 long 属性集。
+ */
+function normalizeLongDictionaryValues(
+  columns: readonly unknown[],
+  longProps: ReadonlySet<string>,
+): void {
+  for (const item of columns) {
+    if (!isJsonObject(item)) continue
+    if (longProps.has(String(item.prop))) {
+      if (typeof item.value === 'number' && Number.isFinite(item.value)) {
+        item.value = String(item.value)
+      }
+      if (Array.isArray(item.dicData)) {
+        item.dicData = item.dicData.map((entry) =>
+          isJsonObject(entry) && typeof entry.value === 'number' && Number.isFinite(entry.value)
+            ? { ...entry, value: String(entry.value) }
+            : entry)
+      }
+    }
+    // Avue 的 `children` 两种写法都在用：直接数组（`EXAMPLE_RESOURCE`）与 `{column:[]}`。
+    const children = isJsonObject(item.children)
+      ? item.children.column
+      : Array.isArray(item.children) ? item.children : undefined
+    if (Array.isArray(children)) normalizeLongDictionaryValues(children, longProps)
   }
 }
 
