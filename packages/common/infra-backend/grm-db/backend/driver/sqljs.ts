@@ -5,6 +5,7 @@ import type {
   DbDriver,
   DbOpenContext,
   DbQueryResult,
+  LockHold,
   SqliteFileReader,
   SqliteFileWriter,
   SqlJsDatabase,
@@ -329,6 +330,30 @@ function connectionOn(input: {
         return await block()
       } finally {
         held.delete(key)
+      }
+    },
+
+    /**
+     * 单文件嵌入式库的长期占位：进程内键集合里的一个键。
+     *
+     * `alive()` 恒 `true`：进程内的键只会在本进程退出时消失，而那时没有谁来问。
+     * 多实例部署不会用这个方言（见 `tryLock` 的注释），所以「另一个进程也来抢」这件事
+     * 在这里不存在，退化成一个普通集合是**正确**的，不是省事。
+     */
+    async holdLock(key: string): Promise<LockHold | null> {
+      let held = sqlJsLocks.get(database)
+      if (held === undefined) {
+        held = new Set<string>()
+        sqlJsLocks.set(database, held)
+      }
+      if (held.has(key)) return null
+      held.add(key)
+      const keys = held
+      return {
+        alive: async () => keys.has(key),
+        release: async () => {
+          keys.delete(key)
+        },
       }
     },
 

@@ -6,6 +6,7 @@ import type {
   DbDriver,
   DbOpenContext,
   DbQueryResult,
+  LockHold,
 } from '../contract.ts'
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
@@ -213,6 +214,14 @@ function connectionOnPool(input: {
 }): DbConnection {
   const { pool, pgDriver, strategy } = input
   const ownsPool = input.ownsPool ?? true
+  /**
+   * 本连接对象发出的长期占位。
+   *
+   * `close()` 要先把它们逐个 `release()` 再 `pool.end()`：`pg` 的 `end()` 不会
+   * 回收仍被 `connect()` 占着的会话，于是「池关了、锁还在」—— 另一个实例抢不到，
+   * 而本进程已经不打算再用那个号。见 `holdLock` 末尾的注释。
+   */
+  const holds = new Set<LockHold>()
 
   return {
     driver: 'postgres',
@@ -335,6 +344,77 @@ function connectionOnPool(input: {
       }
     },
 
+    /**
+     * 长期占住一把 advisory lock，直到 `release()` 或池关闭。
+     *
+     * 与 {@link tryLock} 的唯一区别是**语义**，实现几乎相同 —— 都是「要一条专属会话」。
+     * 但两者不能合并：
+     *
+     * - `tryLock` 的会话在 `block` 结束时就归还，锁跟着释放；
+     * - `holdLock` 的会话**一直握着不还**，因为锁的有效性绑在那条会话上。还回池里
+     *   等于把「这个号是我用的」这件事挂到一条「下次谁都可能拿到」的连接上 ——
+     *   症状正是本能力要解决的那个：另一个实例立刻抢到同一号。
+     *
+     * 所以这里刻意**不** `session.release()`：只有 `release()`（关停路径）或池 `end()`
+     * 才放。代价是池里长期少一条连接 —— 实例数 × 1，而 `max` 是 5，可接受；
+     * 不可接受的是反过来（号被抢），那是主键冲突。
+     *
+     * 会话被数据库端掐掉（管理员 `pg_terminate_backend`、连接被网络断开）时锁自动释放，
+     * 但本进程并不知情，会继续用那个号发号 —— 于是又撞。所以 `release()` 之外还提供
+     * `isAlive()` 之外的东西是不必要的：宿主每 `instanceSlotLeaseMillis` 心跳一次
+     * （`SELECT 1`），拿到 `false` 就走「重新申请槽位」的路径。心跳在这里实现成
+     * 句柄上的 `alive()`，让宿主不必知道「锁是怎么实现的」。
+     */
+    async holdLock(key: string): Promise<LockHold | null> {
+      const session = await pool.connect()
+      try {
+        const locked = await session.query<{ locked: boolean }>(
+          'SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',
+          [key],
+        )
+        if (locked.rows[0]?.locked !== true) {
+          session.release()
+          return null
+        }
+      } catch (error) {
+        session.release()
+        throw error
+      }
+      const relinquish = async (): Promise<void> => {
+        try {
+          await session.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', [key])
+        } catch {
+          // 解锁失败（会话已死）不抛：调用方在关停路径上，原始错误更值得看。
+        } finally {
+          session.release()
+        }
+      }
+      let relinquished = false
+      const hold: LockHold = {
+        async alive(): Promise<boolean> {
+          if (relinquished) return false
+          try {
+            // 会话级锁断连即消失，所以「这条会话还能跑语句」就是「锁还在」的判据。
+            await session.query('SELECT 1')
+            return true
+          } catch {
+            return false
+          }
+        },
+        async release(): Promise<void> {
+          if (relinquished) return
+          relinquished = true
+          await relinquish()
+        },
+      }
+      // 池关闭时必须先放锁再 `end()`：`pg` 的 `pool.end()` 只对**已归还**的连接
+      // 生效，仍被 `connect()` 占着的会话会被直接丢弃 → 数据库端过一会儿才回收，
+      // 而这段时间里这把锁还是「活的」，另一个实例抢不到。
+      // 实测症状：`dispose()` 之后 `alive()` 仍 `true`（池里那条会话还没断）。
+      holds.add(hold)
+      return hold
+    },
+
     /** 启动门禁：池是惰性的，这一句才真正验证连接串与认证。 */
     async ping() {
       await pool.query('SELECT 1')
@@ -343,6 +423,11 @@ function connectionOnPool(input: {
     async close() {
       // 视图不关池（见 `withNaming`）。
       if (!ownsPool) return
+      // 先放长期占位：`end()` 不会回收仍被 `connect()` 占着的会话（见 `holds`）。
+      for (const hold of [...holds]) {
+        await hold.release()
+      }
+      holds.clear()
       await pool.end()
     },
   }

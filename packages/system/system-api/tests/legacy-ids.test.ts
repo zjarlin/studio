@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { LegacyIdGenerator, legacyBodyId } from '../backend/legacy-ids.ts'
+import {
+  LegacyIdGenerator,
+  SLOT_COUNT,
+  SLOT_LOCK_KEY_PREFIX,
+  UNASSIGNED_SLOT,
+  claimInstanceSlot,
+  legacyBodyId,
+  type SlotLockPort,
+} from '../backend/legacy-ids.ts'
 
 describe('LegacyIdGenerator', () => {
   test('生成的 id 落在 Number.MAX_SAFE_INTEGER 以内，且是十进制字符串', () => {
@@ -53,6 +61,112 @@ describe('LegacyIdGenerator', () => {
     } finally {
       Date.now = realNow
     }
+  })
+})
+
+describe('实例槽位：两个进程的 id 不能撞（2026-12-04 实测缺陷）', () => {
+  /**
+   * 修前（30 位秒 + 22 位序列、纯进程内）两个实例共用同一份 PostgreSQL 时，
+   * 各自从序列 0 起算，**同一秒内必然发出同一批 id**。实测 80 次 `role/create`
+   * 成功 40 次，另外 40 次是 `duplicate key`。
+   *
+   * 这里用两个生成器模拟两个实例：抢到不同槽位之后，同一秒内发出的 id 必须不相交。
+   */
+  test('不同槽位、同一秒，两个生成器的 id 集合不相交', () => {
+    const a = new LegacyIdGenerator(0)
+    const b = new LegacyIdGenerator(1)
+    const idsA = new Set(Array.from({ length: 500 }, () => a.next()))
+    const idsB = new Set(Array.from({ length: 500 }, () => b.next()))
+    expect(idsA.size).toBe(500)
+    expect(idsB.size).toBe(500)
+    // 这一条就是那个缺陷的反面：修前两个生成器产出的 500 个 id **完全相同**。
+    const shared = [...idsA].filter((id) => idsB.has(id))
+    expect(shared).toEqual([])
+  })
+
+  test('未分配槽位与 0 号槽位互不相同（「忘了申请」不能撞到真实例）', () => {
+    const unassigned = new LegacyIdGenerator()
+    const zero = new LegacyIdGenerator(0)
+    expect(unassigned.instanceSlot).toBe(UNASSIGNED_SLOT)
+    const a = new Set(Array.from({ length: 200 }, () => unassigned.next()))
+    const b = new Set(Array.from({ length: 200 }, () => zero.next()))
+    expect([...a].filter((id) => b.has(id))).toEqual([])
+  })
+
+  test('槽位越界 / 非整数一律拒（写错位宽会让 id 溢出安全整数）', () => {
+    expect(() => new LegacyIdGenerator(-1)).toThrow('实例槽位必须是')
+    expect(() => new LegacyIdGenerator(SLOT_COUNT)).toThrow('实例槽位必须是')
+    expect(() => new LegacyIdGenerator(1.5)).toThrow('实例槽位必须是')
+  })
+
+  test('发过号之后不能再换槽位（换了会让已落库那批与新的区间重叠）', () => {
+    const generator = new LegacyIdGenerator()
+    generator.next()
+    expect(() => generator.useInstanceSlot(3)).toThrow('发号器已经开始发号')
+    // 一次都没发时换得了。
+    const fresh = new LegacyIdGenerator()
+    fresh.useInstanceSlot(3)
+    expect(fresh.instanceSlot).toBe(3)
+  })
+
+  test('槽位 63 不能通过 useInstanceSlot 抢到（它留给「未分配」）', () => {
+    expect(() => new LegacyIdGenerator().useInstanceSlot(UNASSIGNED_SLOT)).toThrow('实例槽位必须是')
+  })
+
+  test('id 仍然落在安全整数内（槽位与序列一起算进来之后）', () => {
+    const generator = new LegacyIdGenerator(SLOT_COUNT - 2)
+    for (let index = 0; index < 100; index += 1) {
+      const id = generator.next()
+      expect(Number.isSafeInteger(Number(id))).toBe(true)
+      expect(String(Number(id))).toBe(id)
+    }
+  })
+})
+
+describe('claimInstanceSlot：按 0..62 顺序抢，全满返回 null', () => {
+  /** 一份假端口：记住谁被占了，模拟 advisory lock 的「有人在用」。 */
+  const portOf = (taken: Set<number>) => {
+    const locked: string[] = []
+    const port: SlotLockPort = {
+      async holdLock(key) {
+        locked.push(key)
+        const slot = Number(key.slice(SLOT_LOCK_KEY_PREFIX.length))
+        if (taken.has(slot)) return null
+        taken.add(slot)
+        return {
+          alive: async () => true,
+          release: async () => {
+            taken.delete(slot)
+          },
+        }
+      },
+    }
+    return { port, locked }
+  }
+
+  test('空表拿到 0 号，键的形状是固定前缀 + 槽位号', async () => {
+    const taken = new Set<number>()
+    const { port, locked } = portOf(taken)
+    const lease = await claimInstanceSlot(port)
+    expect(lease?.slot).toBe(0)
+    expect(locked).toEqual([`${SLOT_LOCK_KEY_PREFIX}0`])
+    await lease!.release()
+  })
+
+  test('0 与 1 被占 → 拿到 2；release 之后 0 号能再被抢到', async () => {
+    const taken = new Set<number>([0, 1])
+    const { port } = portOf(taken)
+    const lease = await claimInstanceSlot(port)
+    expect(lease?.slot).toBe(2)
+    await lease!.release()
+    const reuse = await claimInstanceSlot(portOf(new Set<number>()).port)
+    expect(reuse?.slot).toBe(0)
+  })
+
+  test('62 个全占 → null（不退到未分配槽位，宿主据此拒绝启动）', async () => {
+    const taken = new Set<number>(Array.from({ length: SLOT_COUNT - 1 }, (_, index) => index))
+    const { port } = portOf(taken)
+    expect(await claimInstanceSlot(port)).toBeNull()
   })
 })
 

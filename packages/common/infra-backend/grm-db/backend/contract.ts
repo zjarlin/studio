@@ -230,8 +230,44 @@ export interface DbConnection {
    * 「当作拿到锁了」。
    */
   tryLock?<T>(key: string, block: () => Promise<T>): Promise<T | null>
+  /**
+   * 长期占住一把同名锁，直到 `hold.release()` 或连接关闭。
+   *
+   * ## 为什么非得有它（`tryLock` 不够）
+   *
+   * `tryLock` 的语义是「跑完 block 就放」——它适合「一轮清理」「一次同步」。
+   * 而**实例身份**（主键发号器的槽位）要在整个进程生命周期里占着：占一会儿就放，
+   * 下一个实例立刻能抢到同一号，于是两个进程又撞号。
+   *
+   * 用 `tryLock` 包住整个进程生命周期是另一条路，但那样调用方要写
+   * `await tryLock(key, () => new Promise(() => {}))` —— 一个永不 resolve 的 promise
+   * 会拖住 `tryLock` 的 `finally`，也就永远不解锁，且进程正常退出时没有释放点。
+   *
+   * ## 语义
+   *
+   * - 拿到：返回一个 `release()` 幂等的句柄；
+   * - 拿不到：返回 `null`（**不等待**，与 `tryLock` 一致）；
+   * - 连接 `close()` 时自动释放（进程崩溃时由数据库自己回收会话）。
+   *
+   * PostgreSQL 实现要拿**一条专属会话**并一直持有它：会话级 advisory lock 绑在
+   * 那条连接上，跟着会话生死。sql.js 是进程内集合，没有什么可「持有」的，
+   * 返回一个从集合里摘掉键的句柄即可。
+   */
+  holdLock?(key: string): Promise<LockHold | null>
   /** 关闭连接；sql.js 配置了文件位置时，关闭前先完成最后一次持久化。 */
   close(): Promise<void>
+}
+
+/**
+ * `holdLock()` 拿到的句柄。
+ *
+ * `release()` 必须幂等（关停路径可能被调多次）；`alive()` 让宿主能发现
+ * 「数据库端把这条会话掐了」——那时锁已经没了，再继续用同一个号就会撞，
+ * 必须回到「重新申请槽位」的路径，而不是等到某次插入才以 500 现形。
+ */
+export interface LockHold {
+  release(): Promise<void>
+  alive(): Promise<boolean>
 }
 
 /** 构造 SqlClient 需要的共享状态。 */

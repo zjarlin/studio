@@ -138,6 +138,81 @@ describe('tryLock（PostgreSQL，两条独立连接 = 两个实例）', () => {
   })
 })
 
+describe('holdLock（PostgreSQL，实例槽位用的长期占位）', () => {
+  let first: Awaited<ReturnType<typeof openPostgres>>
+  let second: Awaited<ReturnType<typeof openPostgres>>
+
+  beforeAll(async () => {
+    first = await openPostgres({ database: PG_DATABASE })
+    second = await openPostgres({ database: PG_DATABASE })
+  })
+  afterAll(async () => {
+    await first.dispose()
+    await second.dispose()
+  })
+
+  test('占住期间第二个实例拿不到，release 后立刻能拿到', async () => {
+    // 这是本能力存在的唯一理由：主键发号器的槽位必须在**整个进程生命周期**里占住。
+    // 用 `tryLock` 表达不了 —— 它的 block 一返回就放锁，下一个实例立刻抢到同一号。
+    const hold = await first.db.holdLock('probe.slot')
+    expect(hold).not.toBeNull()
+    try {
+      expect(await second.db.holdLock('probe.slot')).toBeNull()
+      // 占着的时候 `alive()` 为真。宿主靠它发现「数据库端把会话掐了」。
+      expect(await hold!.alive()).toBe(true)
+    } finally {
+      await hold!.release()
+    }
+    const again = await second.db.holdLock('probe.slot')
+    expect(again).not.toBeNull()
+    await again!.release()
+  })
+
+  test('release 幂等（关停路径会被调多次）', async () => {
+    const hold = await first.db.holdLock('probe.slot.idempotent')
+    expect(hold).not.toBeNull()
+    await hold!.release()
+    await hold!.release()
+    // 释放之后再问 `alive()` 是 false，不是抛错。
+    expect(await hold!.alive()).toBe(false)
+  })
+
+  test('持有时 `pg_locks` 里能看到这条会话（占位不是「以为占了」）', async () => {
+    const key = 'probe.slot.observable'
+    const hold = await first.db.holdLock(key)
+    expect(hold).not.toBeNull()
+    try {
+      const { rows } = await first.db.connection().query<{ n: unknown }>(
+        `select count(*) as n from pg_locks
+          where locktype = 'advisory'
+            and database = (select oid from pg_database where datname = current_database())
+            and ((classid::bigint << 32) | objid::bigint)
+                = (hashtextextended($1, 0) & x'ffffffffffffffff'::bigint)`,
+        [key],
+      )
+      expect(Number(rows[0]?.n)).toBe(1)
+    } finally {
+      await hold!.release()
+    }
+  })
+
+  test('持有者把连接池关掉 → 第二个实例能接管（进程崩溃后的回收路径）', async () => {
+    // 进程崩溃时宿主没有机会 `release()`，锁的正确回收靠「会话结束即释放」。
+    // 这条用例模拟的是那个形态：`dispose()` 等于进程消失。
+    const crashed = await openPostgres({ database: PG_DATABASE })
+    const hold = await crashed.db.holdLock('probe.slot.crash')
+    expect(hold).not.toBeNull()
+    expect(await second.db.holdLock('probe.slot.crash')).toBeNull()
+
+    await crashed.dispose()
+    expect(await hold!.alive()).toBe(false)
+
+    const taken = await second.db.holdLock('probe.slot.crash')
+    expect(taken).not.toBeNull()
+    await taken!.release()
+  })
+})
+
 describe('tryLock（sql.js，同一份内存库的两个连接对象）', () => {
   let opened: Awaited<ReturnType<typeof openSqlJs>>
 

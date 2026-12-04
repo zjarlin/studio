@@ -28,6 +28,7 @@ import { createSelectPort, type SelectPort } from './select.ts'
 import { createPagePort, type PagePort } from './page.ts'
 import { useModelDescriptors, ownedDescriptorCount } from './model.ts'
 import type { View } from '@ts-grm/core'
+import type { LockHold } from './contract.ts'
 
 export type {
   DbConnectOptions,
@@ -36,6 +37,7 @@ export type {
   DbDriver,
   DbOpenContext,
   DbSession,
+  LockHold,
   OrmSession,
   PlaceholderStyle,
   WriteStatement,
@@ -1239,6 +1241,30 @@ export class Db extends Service {
     // 这条端口存在的理由。
     const run = lock as (key: string, block: () => Promise<T>) => Promise<T | null>
     return await run.call(connection, key, block)
+  }
+
+  /**
+   * 长期占住一把锁，直到 `hold.release()` 或连接关闭。
+   *
+   * 存在的理由只有一条：**实例身份**（主键发号器的槽位）要在整个进程生命周期里占着。
+   * `tryLock` 是「跑完就放」，占一会儿就放会让下一个实例立刻抢到同一号，两个进程又撞号。
+   *
+   * 与 `tryLock` 的分工写清楚：能用一个 block 表达完的事用 `tryLock`（采集 tick、
+   * 保留期清理、菜单同步）；「我活着这段期间别让别人用这个号」用这里。
+   *
+   * 驱动不实现时同样**抛错**而不是静默返回 `null`：静默返回会让宿主以为「没抢到」，
+   * 于是它退回 `UNASSIGNED_SLOT` —— 而那个值在多实例下就是撞号。装配缺失必须响亮。
+   */
+  async holdLock(key: string, driver?: string): Promise<LockHold | null> {
+    const connection = this.connection(driver ?? this.config.driver)
+    const hold = connection.holdLock
+    if (hold === undefined) {
+      throw new Error(
+        `grm-db: 驱动 "${connection.driver}" 没有实现 holdLock，无法长期占住跨进程锁。`
+        + '请改用实现了该成员的驱动（postgres / sqljs 都已实现）。',
+      )
+    }
+    return await hold.call(connection, key)
   }
 
   /** 重新生成过滤器快照并重建客户端（模型集合变化后调用）。 */

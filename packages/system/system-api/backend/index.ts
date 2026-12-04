@@ -24,7 +24,17 @@ export {
   SIMPLE_LIST_ALIASES,
 } from './legacy-routes.ts'
 export type { CrudOperation, LegacyCrudMetadata, LegacyExcelSpec, LegacyRouteDetail } from './legacy-routes.ts'
-export { LegacyIdGenerator, legacyBodyId, legacyIdGenerator } from './legacy-ids.ts'
+export {
+  LegacyIdGenerator,
+  legacyBodyId,
+  legacyIdGenerator,
+  SLOT_BITS,
+  SLOT_COUNT,
+  SLOT_LOCK_KEY_PREFIX,
+  UNASSIGNED_SLOT,
+  claimInstanceSlot,
+} from './legacy-ids.ts'
+export type { SlotLease, SlotLockPort } from './legacy-ids.ts'
 export {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyBool,
