@@ -193,7 +193,9 @@ export class RuntimeTelemetryStore {
           now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
           JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
           sample.quality,
-          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+            ? null
+            : this.timeValue(sample.sourceTimeMillis),
           clip(sample.error),
           this.id(view.nodeId),
         ])
@@ -213,7 +215,9 @@ export class RuntimeTelemetryStore {
           this.id(sample.propertyId), this.id(view.nodeId), now, sample.key,
           JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
           sample.quality,
-          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+            ? null
+            : this.timeValue(sample.sourceTimeMillis),
           clip(sample.error),
         ])
       }
@@ -294,7 +298,9 @@ export class RuntimeTelemetryStore {
           now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
           JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
           sample.quality,
-          sample.sourceTimeMillis === undefined ? null : this.timeValue(sample.sourceTimeMillis),
+          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+            ? null
+            : this.timeValue(sample.sourceTimeMillis),
           clip(sample.error),
           this.id(view.nodeId),
         ])
@@ -413,7 +419,7 @@ function jsonValue(value: unknown): unknown {
   }
 }
 
-function clip(value: string | undefined): string | null {
+function clip(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null
   return value.slice(0, 1000)
 }

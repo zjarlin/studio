@@ -58,6 +58,8 @@ export interface GrmDescriptorColumn {
   readonly nullable?: boolean
   readonly primary?: boolean
   readonly default?: string | number | boolean
+  /** 读侧当文本取（`cast(<列> as text)`）。逐字对齐 `grm-db` 的同名位。 */
+  readonly readAs?: "text"
 }
 
 /**
@@ -135,5 +137,6 @@ function columnOf(prop: string, spec: ColumnSpec): GrmDescriptorColumn {
     ...(spec.nullable === true ? { nullable: true } : {}),
     ...(spec.primary === true ? { primary: true } : {}),
     ...(spec.default === undefined ? {} : { default: spec.default }),
+    ...(spec.readAs === undefined ? {} : { readAs: spec.readAs }),
   }
 }

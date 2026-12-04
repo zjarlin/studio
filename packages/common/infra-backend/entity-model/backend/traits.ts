@@ -54,6 +54,18 @@ export interface ColumnSpec {
   readonly nullable?: boolean
   readonly primary?: boolean
   readonly default?: ColumnDefault
+  /**
+   * 读侧把这一列**当文本取**（投影成 `cast(<列> as text)`），而不是让驱动先解析。
+   *
+   * 与 `grm-db` 的 `DescriptorColumn.readAs` 是同一件事、同一份判据。需要它是因为
+   * `type` 只能描述「绑定到什么」，描述不了「物理列上有几位小数」：
+   * `pg` 把 `timestamptz` 解析成 JS `Date` 时**只有毫秒精度**，而库里的值可能有
+   * 微秒（`…:00.123456`）。那是信息丢失，任何后置补零都补不回来。
+   *
+   * 声明成 `varchar` 而物理列是 `timestamp` 的那些列（本仓的低代码时间列、
+   * 装配运行时的 `sampled_at` / `source_time` / `received_at` …）是它的使用者。
+   */
+  readonly readAs?: "text"
 }
 
 /** trait 的稳定标识。会落进 JSON（低代码编辑器靠它判断「这列能不能关」），改名等于改协议。 */

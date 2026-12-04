@@ -12,6 +12,8 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
 import type { AssemblyOperationInput, OperationRecord } from '../../shared/assembly.ts'
+import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
+import { instantText } from '../../shared/instant-text.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
 const NODE = 'IotNode'
@@ -178,22 +180,11 @@ function operationOf(row: Record<string, unknown>): OperationRecord {
     state: text(row.state),
     input: jsonValue(row.input),
     result: jsonValue(row.result),
-    createdAt: isoText(row.created_at),
-    ...(row.completed_at === null || row.completed_at === undefined
-      ? {}
-      : { completedAt: isoText(row.completed_at) }),
+    createdAt: instantText(row.created_at) ?? '',
+    // 恒出键（`DeviceOperationRecord.completedAt: Instant?`）：未完成时是 `null`。
+    // 早先这里「有值才出键」，于是 `POST` 刚建的 PENDING 记录直接少一个键。
+    completedAt: instantText(row.completed_at),
   }
-}
-
-function isoText(value: unknown): string {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString()
-  const raw = text(value)
-  if (/^\d+$/.test(raw)) {
-    const parsed = new Date(Number(raw))
-    return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString()
-  }
-  const parsed = new Date(raw)
-  return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString()
 }
 
 function truthy(value: unknown): boolean {
@@ -204,15 +195,13 @@ function text(value: unknown): string {
   return value === null || value === undefined ? '' : String(value)
 }
 
+/**
+ * 操作记录里的 `input` / `result` 是 `jsonb`。原文保真与遥测那条同一份实现
+ * （19 位整数不能经 JS `number`），差别只在 SW：这里已经在 SQL 里
+ * `CAST(input AS TEXT)`，读到的是原文。
+ */
 function jsonValue(value: unknown): unknown {
-  if (typeof value !== 'string') return value ?? null
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return null
-  try {
-    return JSON.parse(trimmed)
-  } catch {
-    return trimmed
-  }
+  return parseJsonPreservingNumbers(value)
 }
 
 function currentTimestampMillis(): number {

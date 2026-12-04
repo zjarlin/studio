@@ -22,6 +22,8 @@ export interface EntityColumn {
   /** 省略 = `NOT NULL`（与 SQL DDL 一致）。 */
   readonly nullable?: boolean
   readonly default?: ColumnDefault
+  /** 读侧当文本取（见 `ColumnSpec.readAs`）。 */
+  readonly readAs?: "text"
 }
 
 /**
@@ -150,6 +152,7 @@ function resolveColumn(prop: string, spec: ColumnSpec): EntityColumn {
     ...(spec.primary === true ? { primary: true } : {}),
     ...(spec.nullable === true ? { nullable: true } : {}),
     ...(spec.default === undefined ? {} : { default: spec.default }),
+    ...(spec.readAs === undefined ? {} : { readAs: spec.readAs }),
   }
 }
 
@@ -159,6 +162,12 @@ function sameColumn(left: EntityColumn, right: EntityColumn): boolean {
     && left.primary === right.primary
     && left.nullable === right.nullable
     && left.default === right.default
+    // `readAs` 不参与 trait 反推：trait 的列声明里没有它（也没人会给
+    // `create_time` 单独挂「按文本读」），而把它算进来会让「某实体给自己的
+    // 一列加了 readAs」被误判成「这一列不再来自那个 trait」，症状是 trait 被
+    // 拆成自有列 —— 那是 `descriptorOf` 的可逆性断言要抓的东西，不是这里。
+    // 真正需要比它的是 `sameDescriptor()`（运行期 CRUD 的重新登记判据）。
+    && left.readAs === right.readAs
 }
 
 /**
@@ -264,6 +273,7 @@ function toColumnSpec(prop: string, column: EntityColumn): ColumnSpec {
     ...(column.primary === true ? { primary: true } : {}),
     ...(column.nullable === true ? { nullable: true } : {}),
     ...(column.default === undefined ? {} : { default: column.default }),
+    ...(column.readAs === undefined ? {} : { readAs: column.readAs }),
   }
 }
 
@@ -273,6 +283,7 @@ const KNOWN_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "primary",
   "nullable",
   "default",
+  "readAs",
 ])
 
 const KNOWN_COLUMN_TYPES: ReadonlySet<string> = new Set([

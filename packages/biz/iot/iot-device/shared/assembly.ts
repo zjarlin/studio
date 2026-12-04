@@ -147,12 +147,28 @@ export interface AssemblyView {
   interactions: { id: string; key: string; kind: string }[]
 }
 export interface Affordance { key: string; title: string; kind: 'PROPERTY' | 'ACTION' | 'EVENT'; schema: Record<string, any> }
+/**
+ * 一次采样。
+ *
+ * `sourceTimeMillis` 与 `error` 在**协议响应里恒出键**：Kotlin `PropertySample`
+ * 的两个 `Long?` / `String?` 位在 Jackson 里恒序列化（无值时是 `null`）。服务端
+ * 出参一律补齐这两个键（`null` 也是值），而**构造**这一侧保持可选：采集 worker
+ * 手里就是「没有源时间戳 / 没有错误」，逼它写 `null` 只是噪声。
+ *
+ * 也就是说：这个类型的 `?` 描述的是**写入侧**，读侧的两条查询（`observationOf()`）
+ * 负责把键补满。两侧都读这一份类型，不要另抄一个「wire 形状」——两份形状的
+ * 分叉不会报错，只会让某一条端点在某个分支上少一个键（正是这一轮修掉的缺陷）。
+ */
 export interface PropertySample {
   propertyId: string; key: string; value: unknown; rawValue: unknown; quality: string
-  sourceTimeMillis?: number | undefined; error?: string | undefined
+  sourceTimeMillis?: number | null; error?: string | null
 }
 export interface Observation { id: string; sampledAt: string; sample: PropertySample }
-export interface OperationRecord { id: string; requestKey: string; kind: string; key: string; state: string; input: unknown; result: unknown; createdAt: string; completedAt?: string }
+/**
+ * 一次写/调用记录。`completedAt` 恒出键（未完成时 `null`），见 {@link PropertySample}。
+ * `createdAt` 来自 `Instant`，按 JVM `Instant.toString()` 的形状给出。
+ */
+export interface OperationRecord { id: string; requestKey: string; kind: string; key: string; state: string; input: unknown; result: unknown; createdAt: string; completedAt: string | null }
 
 /**
  * 绑定表上与 JVM 响应**一一对应**的那些键。
@@ -303,21 +319,32 @@ export interface AssemblyModelQuery {
   limit?: number
 }
 
-/** 单条现场连接的运行状态；`state` 是后端枚举（RUNNING / DEGRADED / DISABLED …）。 */
+/**
+ * 单条现场连接的运行状态；`state` 是后端枚举（RUNNING / DEGRADED / DISABLED …）。
+ *
+ * `lastAttemptAt` / `lastSuccessAt` / `error` 三个可空位**恒出键**（见
+ * {@link PropertySample}）。
+ */
 export interface ConnectionStatusView {
   connectionId: string
   state: string
-  lastSuccessAt?: string
-  error?: string
+  lastAttemptAt: string | null
+  lastSuccessAt: string | null
+  error: string | null
 }
 
-/** 装配事件流：`id` 递增，客户端用 `after` 做增量拉取。 */
+/**
+ * 装配事件流：`id` 递增，客户端用 `after` 做增量拉取。
+ *
+ * `sourceTime` 恒出键（`Instant?`，无源时间戳时 `null`）。
+ */
 export interface AssemblyEventView {
   id: string
   key: string
   source: string
   data: unknown
   receivedAt: string
+  sourceTime: string | null
 }
 
 /** 采集历史的一页；`total` 可能是 Long 序列化后的字符串。 */

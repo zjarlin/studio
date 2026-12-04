@@ -66,12 +66,21 @@ async function readFirstChunkAndCancel(response: Response): Promise<string> {
   return new TextDecoder().decode(value)
 }
 
+/**
+ * 事件的夹具。
+ *
+ * `sourceTime` 恒出键（JVM `AssemblyEventView.sourceTime: Instant?` 在 Jackson 里
+ * 无值时也给 `null`）—— 所以它**不是**可选位，类型上是 `string | null`。写成
+ * `sourceTime: null` 而不是省略：省略在类型上编译不过，正是这一轮把「键集」写进
+ * 类型的好处。
+ */
 const EVENT = (id: string, key: string, data: unknown): AssemblyEventView => ({
   id,
   key,
   source: 'mqtt',
   data,
   receivedAt: '2026-01-01T00:00:00Z',
+  sourceTime: null,
 })
 
 test('事件按 SSE 报文格式发出，`data` 只放事件的 data 字段', async () => {

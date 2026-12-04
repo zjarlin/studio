@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import {
   Area,
+  BASE_ENTITY,
+  defineEntity,
   descriptorOf,
+  entityFromDescriptor,
   grmModelOf,
   grmModelsOf,
   grmModelOfDescriptor,
@@ -99,5 +102,54 @@ describe("EntityDefinition → ts-grm 模型描述", () => {
 
   test("grmModelsOf 与逐个投影结果相同", () => {
     expect(grmModelsOf(SYSTEM_ENTITIES)).toEqual(SYSTEM_ENTITIES.map((entity) => grmModelOf(entity)))
+  })
+})
+
+/**
+ * `readAs: 'text'` 必须**整条链**都活着：`defineEntity → descriptorOf → toColumnSpec →
+ * grmModelOf → GrmDescriptorColumn`。
+ *
+ * 这条为什么值得单独一组：它是**跨四个文件的透传**，任何一处漏写都**不会报错**——
+ * 编译通过、模型建得成、SQL 也发得出去，只是那一列退回裸投影，于是
+ * `pg` 把 `timestamptz` 解析成只有毫秒精度的 `Date`（库里是微秒）。
+ * 症状是时间字段第 4~6 位静默消失，而**每一条**用例都还是绿的。
+ *
+ * 实测出处：`wt_tele_probe`，JVM `Instant.toString()` 给 `…:00.449170Z`，
+ * 不加 `readAs` 的一侧给 `…:00.449Z`。
+ */
+describe("readAs: 'text' 的整条透传链", () => {
+  const probe = defineEntity("ReadAsProbe", "read_as_probe", [], {
+    id: { type: "bigint", primary: true },
+    happenAt: { type: "varchar", name: "happen_at", readAs: "text" },
+    plain: { type: "varchar" },
+  })
+
+  test("defineEntity 保留 readAs", () => {
+    expect(probe.columns.happenAt?.readAs).toBe("text")
+    expect(probe.columns.plain?.readAs).toBeUndefined()
+  })
+
+  test("descriptorOf ∘ entityFromDescriptor 是恒等（readAs 不丢）", () => {
+    const descriptor = descriptorOf(probe)
+    expect(descriptor.columns.happenAt?.readAs).toBe("text")
+    expect(entityFromDescriptor(descriptor)).toEqual(probe)
+  })
+
+  test("grmModelOf 把 readAs 传给 GrmDescriptorColumn（不然 grm-db 不会 cast）", () => {
+    const grm = grmModelOf(probe)
+    expect(grm.columns.happenAt?.readAs).toBe("text")
+    // 没有 readAs 的列不能凭空长出来：多一处 cast 会让那一列变成文本，
+    // 数值比较 / 排序统统换语义（PostgreSQL 上 `'10' < '9'`）。
+    expect(grm.columns.plain?.readAs).toBeUndefined()
+  })
+
+  test("trait 展开的列不会因为 readAs 被误判成「不再来自那个 trait」", () => {
+    // `sameColumn()` 刻意**不**比 `readAs`（trait 的声明里没有它）。若把它算进去，
+    // 「给 trait 列加一个 readAs」会让整列被当成自有列重复展开 —— 症状是
+    // `defineEntity` 报「自有列 x 与 trait 列重名」，而实际只改了一个读法位。
+    const withTrait = defineEntity("ReadAsTraitProbe", "read_as_trait_probe", [...BASE_ENTITY], {
+      name: { type: "varchar", nullable: true },
+    })
+    expect(descriptorOf(withTrait).traits).toEqual(BASE_ENTITY.map((t) => t.code))
   })
 })

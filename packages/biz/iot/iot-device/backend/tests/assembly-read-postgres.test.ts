@@ -659,3 +659,90 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     })
   })
 })
+
+/**
+ * 三条**协议形状**断言在 **PostgreSQL** 上的那一半。
+ *
+ * sql.js 那份（`assembly-read-sqljs.test.ts`）验的是同一条判据，但它天然过 —— 那
+ * 边的时间列本来就是文本、`value` 本来就是 TEXT。**真正会丢东西的是 PG**：
+ *
+ * | 列 | 不加 `readAs: 'text'` 时 | 加了之后 |
+ * | --- | --- | --- |
+ * | `sampled_at TIMESTAMPTZ` | `pg` 解析成 `Date`，只剩毫秒 | `::text` 保留微秒 |
+ * | `value JSONB` | `pg` 解析成 JS 对象，19 位整数被舍 | `::text` 是原文 |
+ *
+ * 所以这组是「`readAs` 到底有没有生效」的**唯一**有效证据 —— 三条断言在 sql.js 上
+ * 无论 `readAs` 有没有透传都会绿。
+ */
+describe.skipIf(url === undefined)('协议形状：键集恒出 / JSON 数字 / 时间精度（真 PostgreSQL）', () => {
+  test('latest：`sourceTimeMillis` / `error` 无值时也出键（null 也是值）', async () => {
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const observations = await telemetry.latest('device', DEVICE, 7)
+      const sample = observations[0]?.sample
+      expect(Object.hasOwn(sample as object, 'sourceTimeMillis')).toBe(true)
+      expect(Object.hasOwn(sample as object, 'error')).toBe(true)
+      expect(sample?.sourceTimeMillis).toBeNull()
+      expect(sample?.error).toBeNull()
+      expect(Object.keys(sample as object)).toEqual([
+        'propertyId', 'key', 'value', 'rawValue', 'quality', 'sourceTimeMillis', 'error',
+      ])
+    })
+  })
+
+  test('latest：19 位整数与 `1.50` 走 JVM 的写法（Long 精确、Double 归一）', async () => {
+    await withFixture(async (fixture) => {
+      await insert(fixture, 'iot_aggregate_latest', {
+        property_id: RPM, device_node_id: OWNER, sampled_at: new Date(AT[0]).toISOString(),
+        identifier: 'rpm',
+        // `value` / `raw_value` 是真 JSONB 列：驱动不 cast 时这里是 JS 对象（原文已丢）。
+        value: '9223372036854775807',
+        raw_value: '1.50',
+        quality: 'OK',
+      })
+      const { db } = fixture
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const observations = await telemetry.latest('device', DEVICE, 7)
+      const rpm = observations.find((item) => item.sample.key === 'rpm')
+      // `Long` 原样；`1.50` 过 `Double` 之后是 `1.5`（与 JVM `:48271` 实测一致）。
+      expect(JSON.stringify(rpm?.sample.value)).toBe('9223372036854775807')
+      expect(JSON.stringify(rpm?.sample.rawValue)).toBe('1.5')
+    })
+  })
+
+  test('latest：库里有微秒时 `sampledAt` 保留 6 位（不加 readAs 只有 3 位）', async () => {
+    await withFixture(async (fixture) => {
+      // `…000.449170`：这是 `wt_tele_probe` 上实测过的形状。
+      await insert(fixture, 'iot_aggregate_latest', {
+        property_id: RPM, device_node_id: OWNER,
+        sampled_at: '2026-12-04T03:57:09.449170Z',
+        identifier: 'rpm', value: '1', raw_value: '1', quality: 'OK',
+      })
+      const { db } = fixture
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const observations = await telemetry.latest('device', DEVICE, 7)
+      const rpm = observations.find((item) => item.sample.key === 'rpm')
+      expect(rpm?.sampledAt).toBe('2026-12-04T03:57:09.449170Z')
+    })
+  })
+
+  test('statistics：`min/max/average` 是可计算的 number；`firstAt/lastAt` 是 Instant 形状', async () => {
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const rows = await telemetry.statistics('device', DEVICE, 7, {
+        from: new Date(AT[0]).toISOString(),
+        to: new Date(AT[2] + 1).toISOString(),
+      })
+      const flow = rows.find((row) => row.key === 'flow')
+      // 普通 `number`（见 `statistics()` 的注释）：`.0` 那一位 JS 写不出来，已知偏离；
+      // 但「拿到的是不是能直接算的数」必须成立 —— 这条正是 `rawJSON` 标记会打破的。
+      expect(flow?.min).toBe(10)
+      expect(Number.isFinite(flow?.min as number)).toBe(true)
+      expect(JSON.stringify({ min: flow?.min })).toBe('{"min":10}')
+      // 聚合里 `MIN/MAX(timestamptz)` 必须**先求极值再转文本**：直接对文本求
+      // `MIN` 依赖 `::text` 的定宽格式，换个时区偏移就排错。
+      expect(flow?.firstAt).toBe(new Date(AT[0]).toISOString().replace('.000Z', 'Z'))
+      expect(flow?.lastAt).toBe(new Date(AT[2]).toISOString().replace('.000Z', 'Z'))
+    })
+  })
+})

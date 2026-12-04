@@ -176,12 +176,17 @@ export const IotAggregateLatest = defineEntity(
   {
     propertyId: { type: 'bigint', primary: true, name: 'property_id' },
     deviceNodeId: { type: 'bigint', name: 'device_node_id' },
-    sampledAt: { type: 'varchar', name: 'sampled_at' },
+    // 四个时间 / JSON 列都 `readAs: 'text'`，三个理由都在映射到 JVM 的那一层：
+    // 时间列是 `timestamptz`，`pg` 解析成 `Date` 只有毫秒精度，而 Kotlin 的
+    // `Instant` 给 6 位（`…:00.123456Z`）；JSON 列必须拿到 `jsonb::text` 原文，
+    // `JSON.parse` 会把 19 位整数舍成附近的另一个数（`9223372036854775807` →
+    // `…776000`），这不是格式差异，是**值错**。
+    sampledAt: { type: 'varchar', name: 'sampled_at', readAs: 'text' },
     identifier: { type: 'varchar' },
-    value: { type: 'varchar', nullable: true },
-    rawValue: { type: 'varchar', name: 'raw_value', nullable: true },
+    value: { type: 'varchar', nullable: true, readAs: 'text' },
+    rawValue: { type: 'varchar', name: 'raw_value', nullable: true, readAs: 'text' },
     quality: { type: 'varchar' },
-    sourceTime: { type: 'varchar', name: 'source_time', nullable: true },
+    sourceTime: { type: 'varchar', name: 'source_time', nullable: true, readAs: 'text' },
     error: { type: 'varchar', nullable: true },
   },
 )
@@ -198,15 +203,15 @@ export const IotAggregateTelemetry = defineEntity(
   [],
   {
     id: { type: 'varchar', primary: true },
-    sampledAt: { type: 'varchar', name: 'sampled_at' },
+    sampledAt: { type: 'varchar', name: 'sampled_at', readAs: 'text' },
     propertyId: { type: 'bigint', name: 'property_id' },
     deviceNodeId: { type: 'bigint', name: 'device_node_id' },
     configurationRevision: { type: 'varchar', name: 'configuration_revision' },
     identifier: { type: 'varchar' },
-    value: { type: 'varchar', nullable: true },
-    rawValue: { type: 'varchar', name: 'raw_value', nullable: true },
+    value: { type: 'varchar', nullable: true, readAs: 'text' },
+    rawValue: { type: 'varchar', name: 'raw_value', nullable: true, readAs: 'text' },
     quality: { type: 'varchar' },
-    sourceTime: { type: 'varchar', name: 'source_time', nullable: true },
+    sourceTime: { type: 'varchar', name: 'source_time', nullable: true, readAs: 'text' },
     error: { type: 'varchar', nullable: true },
   },
 )
@@ -220,9 +225,11 @@ export const IotConnectionCollectionState = defineEntity(
     deviceNodeId: { type: 'bigint', primary: true, name: 'device_node_id' },
     connectionId: { type: 'bigint', name: 'connection_id' },
     configurationRevision: { type: 'varchar', name: 'configuration_revision' },
-    lastAttemptAt: { type: 'varchar', name: 'last_attempt_at', nullable: true },
-    lastSuccessAt: { type: 'varchar', name: 'last_success_at', nullable: true },
-    nextPollAt: { type: 'varchar', name: 'next_poll_at' },
+    // 三个时间列同样按文本读：`status` 把它们原样交给前端（`Instant?`），
+    // 而 `nextPollAt` 还要与 `Date.now()` 比 —— 读侧自己解析文本，精度不丢。
+    lastAttemptAt: { type: 'varchar', name: 'last_attempt_at', nullable: true, readAs: 'text' },
+    lastSuccessAt: { type: 'varchar', name: 'last_success_at', nullable: true, readAs: 'text' },
+    nextPollAt: { type: 'varchar', name: 'next_poll_at', readAs: 'text' },
     failures: { type: 'integer' },
     state: { type: 'varchar' },
     error: { type: 'varchar', nullable: true },
@@ -239,9 +246,9 @@ export const IotObservedEvent = defineEntity(
     deviceNodeId: { type: 'bigint', name: 'device_node_id' },
     interactionKey: { type: 'varchar', name: 'interaction_key' },
     source: { type: 'varchar' },
-    sourceTime: { type: 'varchar', name: 'source_time', nullable: true },
-    receivedAt: { type: 'varchar', name: 'received_at' },
-    data: { type: 'varchar', nullable: true },
+    sourceTime: { type: 'varchar', name: 'source_time', nullable: true, readAs: 'text' },
+    receivedAt: { type: 'varchar', name: 'received_at', readAs: 'text' },
+    data: { type: 'varchar', nullable: true, readAs: 'text' },
   },
 )
 
@@ -260,10 +267,10 @@ export const IotOperation = defineEntity(
     kind: { type: 'varchar' },
     interactionKey: { type: 'varchar', name: 'interaction_key' },
     state: { type: 'varchar' },
-    input: { type: 'varchar', nullable: true },
-    result: { type: 'varchar', nullable: true },
-    createdAt: { type: 'varchar', name: 'created_at' },
-    completedAt: { type: 'varchar', name: 'completed_at', nullable: true },
+    input: { type: 'varchar', nullable: true, readAs: 'text' },
+    result: { type: 'varchar', nullable: true, readAs: 'text' },
+    createdAt: { type: 'varchar', name: 'created_at', readAs: 'text' },
+    completedAt: { type: 'varchar', name: 'completed_at', nullable: true, readAs: 'text' },
   },
 )
 

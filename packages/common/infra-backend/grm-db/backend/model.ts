@@ -649,7 +649,12 @@ export function viewOfDescriptor(
   }
   // 逐类型决定的投影；`bigint` 走 `textOf`（`cast(… as text)`），其余直投影。
   const textProperties = new Set(
-    properties.filter((property) => descriptor.columns[property]?.type === 'bigint'),
+    properties.filter((property) => {
+      const column = descriptor.columns[property]
+      // 与 `query.ts` 的 `projectionOf()` 逐字同口径（两处必须一起改，
+      // 否则同一个属性在 `findMany` 与 `createQuery` 两条读路径上一个精确一个舍入）。
+      return column?.type === 'bigint' || column?.readAs === 'text'
+    }),
   )
 
   /**

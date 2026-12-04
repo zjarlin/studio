@@ -8,6 +8,11 @@ import {
   VISIT_TENANT_HEADER,
   hasAnyGrant,
   isPlatformError,
+  javaDoubleText,
+  jsonNumberValue,
+  jsonSourceFidelityAvailable,
+  parseJsonPreservingNumbers,
+  parseJsonTextPreservingNumbers,
   isSuccessCode,
   platformError,
   requirePrincipal,
@@ -140,5 +145,70 @@ describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
     // 出站与入站两侧现在都从这里取，改这个值会让两侧**一起**静默落到默认租户。
     expect(TENANT_HEADER).toBe("tenant-id")
     expect(VISIT_TENANT_HEADER).toBe("visit-tenant-id")
+  })
+})
+
+/**
+ * JSON 数字保真：**协议形状**，不是某个功能包的私事。
+ *
+ * 这组断言钉的是 `wt_tele_probe` 上实测出来的 JVM 写出口径（同一份库、两边对拍），
+ * 每一条都对应一处曾经把值写错的形状：
+ *
+ * - 19 位整数经 `JSON.parse` 会被舍到**附近另一个数**（值错，不是格式差异）；
+ * - 小数在 JVM 侧一律过 `Double` 再按 `Double.toString()` 写，所以 `1.50` 变 `1.5`、
+ *   `100.000` 变 `100.0`、`0.0000001` 变 `1.0E-7`，而「原文照搬」这三条全错；
+ * - 反过来，**能原样当 `number` 用**的数字绝不能包成标记：标记是不透明对象，
+ *   会让 `code === 0`、`toEqual({head:[0,255,16]})` 这类判据静默失效。
+ */
+describe("JSON 数字保真", () => {
+  test("整数 token 按原文保留（Long / BigInteger 都是精确的）", () => {
+    expect(jsonSourceFidelityAvailable()).toBe(true)
+    expect(JSON.stringify(parseJsonPreservingNumbers("9223372036854775807")))
+      .toBe("9223372036854775807")
+    expect(JSON.stringify(parseJsonPreservingNumbers("-9223372036854775808")))
+      .toBe("-9223372036854775808")
+    expect(JSON.stringify(parseJsonPreservingNumbers("123456789012345678901234567890")))
+      .toBe("123456789012345678901234567890")
+  })
+
+  test("小数按 Double.toString() 写，不是原文：1.50 → 1.5、100.000 → 100.0", () => {
+    expect(JSON.stringify(parseJsonPreservingNumbers("1.50"))).toBe("1.5")
+    expect(JSON.stringify(parseJsonPreservingNumbers("2.5000"))).toBe("2.5")
+    expect(JSON.stringify(parseJsonPreservingNumbers("100.000"))).toBe("100.0")
+    expect(JSON.stringify(parseJsonPreservingNumbers("20.0"))).toBe("20.0")
+    expect(JSON.stringify(parseJsonPreservingNumbers("1.2345678901234567890123")))
+      .toBe("1.2345678901234567")
+  })
+
+  test("科学计数法：JDK 用大写 E、尾数必带小数位", () => {
+    expect(javaDoubleText(1e-7)).toBe("1.0E-7")
+    expect(javaDoubleText(1e-6)).toBe("1.0E-6")
+    expect(javaDoubleText(1e7)).toBe("1.0E7")
+    expect(javaDoubleText(0.0009999)).toBe("9.999E-4")
+    expect(javaDoubleText(1e6)).toBe("1000000.0")
+    expect(javaDoubleText(0.001)).toBe("0.001")
+  })
+
+  test("能原样往返的数字**不**打标记：判据与断言照常", () => {
+    const parsed = parseJsonPreservingNumbers('{"code":0,"status":404,"head":[0,255,16],"ratio":2.5}') as Record<string, unknown>
+    expect(parsed.code).toBe(0)
+    expect(parsed.status).toBe(404)
+    expect(parsed.head).toEqual([0, 255, 16])
+    expect(parsed.ratio).toBe(2.5)
+  })
+
+  test("jsonNumberValue 从标记里取回数值（判据用）", () => {
+    const marked = JSON.parse('{"rawJSON":"404"}') as object
+    expect(jsonNumberValue(marked)).toBe(404)
+    expect(jsonNumberValue(404)).toBe(404)
+    expect(jsonNumberValue("404")).toBeUndefined()
+    expect(jsonNumberValue(null)).toBeUndefined()
+  })
+
+  test("parseJsonTextPreservingNumbers 对非 JSON 正文宽容：回原串、空串给 null", () => {
+    expect(parseJsonTextPreservingNumbers("ok")).toBe("ok")
+    expect(parseJsonTextPreservingNumbers("")).toBeNull()
+    expect(JSON.stringify(parseJsonTextPreservingNumbers('{"v":9223372036854775807}')))
+      .toBe('{"v":9223372036854775807}')
   })
 })

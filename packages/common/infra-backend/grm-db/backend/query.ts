@@ -179,7 +179,13 @@ export function createQueryPortOnClient<Row>(
     )
   }
   const textProperties = new Set(
-    properties.filter((property) => descriptor.columns[property]?.type === 'bigint'),
+    properties.filter((property) => {
+      const column = descriptor.columns[property]
+      // `readAs: 'text'` 与 `bigint` 都是「这一列必须按文本取」，理由不同：
+      // 前者是驱动会把 `timestamptz` 解析成只有毫秒精度的 `Date`（库里有微秒），
+      // 后者是 19 位编队过 JS `number` 就已经舍入。两处都必须在 SQL 侧解决。
+      return column?.type === 'bigint' || column?.readAs === 'text'
+    }),
   )
   /** 投影键集合：`computed` 的重名守卫要用（见 `build()` 里那条 throw）。 */
   const declaredProperties = new Set(properties)

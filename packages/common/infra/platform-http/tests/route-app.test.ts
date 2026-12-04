@@ -14,7 +14,7 @@ import {
   routeAppsOf,
   type RouteApp,
 } from "../backend/route-app.ts"
-import { isPlatformError, platformError } from "../shared/index.ts"
+import { isPlatformError, parseJsonPreservingNumbers, platformError } from "../shared/index.ts"
 
 /**
  * 用例里的登录主体。
@@ -892,5 +892,46 @@ describe("ApiController.routeApp 不能是带初始值的字段（会遮住子�
     expect(new FieldController().routeApp?.routes).toHaveLength(1)
     // 字段写法**应该**有自有属性：那是子类自己的声明，不是基类强加的。
     expect(Object.hasOwn(new FieldController(), "routeApp")).toBe(true)
+  })
+})
+
+/**
+ * 数字保真要**穿过适配器**才算成立。
+ *
+ * 这一条是本轮踩到的真缺陷：处理器里 `parseJsonPreservingNumbers()` 把数字包成
+ * `JSON.rawJSON` 标记，Elysia 写出的正文是对的；但 `RouteApp.handle` 把那段正文
+ * 读回来时会**再解析一次**（为了信封与错误标记），朴素 `JSON.parse` 在那一步把标记
+ * 变成普通 `number` —— 19 位整数于是回到 `9223372036854776000`。
+ *
+ * 单测「处理器返回什么」抓不到它（那条路径确实是对的），必须从 `handle()` 出去看。
+ * 所以这里断言的是**返回值里的数字**，而不是某个内部函数。
+ */
+describe("数字保真穿过适配器", () => {
+  test("19 位整数与 `20.0` 经 handle() 出来仍是原文（不被重新解析舍掉）", async () => {
+    const app = defineRouteApp("/probe", (elysia) =>
+      elysia.get("/numbers", () => ({
+        big: parseJsonPreservingNumbers("9223372036854775807"),
+        float: parseJsonPreservingNumbers("20.0"),
+        ratio: parseJsonPreservingNumbers("1.50"),
+      })),
+    )
+    const payload = await call(app, "/probe/numbers")
+    // 用序列化后的字节断言：`toEqual` 对 `rawJSON` 标记是不透明对象，比不出原文。
+    expect(JSON.stringify(payload))
+      .toBe('{"big":9223372036854775807,"float":20.0,"ratio":1.5}')
+  })
+
+  test("错误信封的 status / businessCode 在保真解析后仍能被认出来", async () => {
+    // 回归点：`errorPayloadOfPayload()` 用 `typeof status === 'number'` 判形状。
+    // 保真解析会把 `404` 变成 `{rawJSON:"404"}`，直接判就会漏 —— 症状是**错误体被
+    // 当成普通返回**，客户端拿到 HTTP 200 里塞着一条错误信息。
+    const app = defineRouteApp("/probe", (elysia) =>
+      elysia.get("/boom", () => {
+        throw Object.assign(new Error("请求资源不存在"), { status: 404, kind: "notFound" })
+      }),
+    )
+    const error = await call(app, "/probe/boom").catch((caught: unknown) => caught)
+    expect(isPlatformError(error)).toBe(true)
+    expect((error as { status: number }).status).toBe(404)
   })
 })

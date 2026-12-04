@@ -52,6 +52,12 @@ import type {
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'
 import { greaterThan, lessThan } from './value-predicates.ts'
+// JSON 原文保真与 `Instant.toString()` 形状都放在 `shared/`：它们是**协议形状**，
+// 前端要靠同一份判据判断「这个时间串能不能 `new Date`」「这个数字是不是被舍过」。
+// 两处各写一份的后果不是多几行，是同一行在服务端与前端看起来不同（实测过：
+// `sampledAt` 在服务端给微秒、前端只认毫秒）。
+import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
+import { instantText } from '../../shared/instant-text.ts'
 
 /**
  * 设备同步试读端口。
@@ -321,15 +327,15 @@ export class TelemetryQueryService {
           ? 'WAITING'
           // 「没有下一轮时刻」按 STALE 处理：采集循环没写过 next_poll_at 等于没在跑。
           : nextPollAt === null || nextPollAt < cutoff ? 'STALE' : String(collection.state ?? '')
-      const lastAttemptAt = isoText(collection?.lastAttemptAt)
-      const lastSuccessAt = isoText(collection?.lastSuccessAt)
-      const error = nullText(collection?.error)
       views.push({
         connectionId,
         state: effective,
-        ...(lastAttemptAt === null ? {} : { lastAttemptAt }),
-        ...(lastSuccessAt === null ? {} : { lastSuccessAt }),
-        ...(error === null ? {} : { error }),
+        // `ConnectionStatus` 的三个可空位在 Jackson 里**恒出键**：`null` 是
+        // 「从未尝试 / 从未成功 / 无错误」的正常值，缺席则会让前端分不清
+        // 「这个连接没跑过」与「后端没给这个字段」。实测同一份库上 JVM 恒出三键。
+        lastAttemptAt: isoText(collection?.lastAttemptAt),
+        lastSuccessAt: isoText(collection?.lastSuccessAt),
+        error: nullText(collection?.error),
       })
     }
     return views
@@ -473,7 +479,10 @@ export class TelemetryQueryService {
       `SELECT t.identifier AS identifier,`
       + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
       + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value,`
-      + ` MIN(t.sampled_at) AS first_at, MAX(t.sampled_at) AS last_at`
+      // `MIN/MAX` 先按**时刻**求极值，再转文本：直接对文本求 MIN 会依赖
+      // `timestamptz::text` 的固定宽度格式（小数位数可变），排序规则与时刻
+      // 只在同一时区偏移下巧合一致。转文本是给 {@link isoText} 拿回微秒真值。
+      + ` CAST(MIN(t.sampled_at) AS TEXT) AS first_at, CAST(MAX(t.sampled_at) AS TEXT) AS last_at`
       + ` FROM iot_aggregate_telemetry t`
       + ` WHERE CAST(t.device_node_id AS TEXT) = ${this.placeholder(1)}`
       + ` AND t.sampled_at >= ${this.placeholder(2)} AND t.sampled_at < ${this.placeholder(3)}`
@@ -483,6 +492,18 @@ export class TelemetryQueryService {
     return rows.rows.map((row) => ({
       key: text(row.identifier),
       count: Number(row.counted ?? 0),
+      // 三个统计量在这里是**普通 `number`**，不是「原样保真的数字 token」。
+      //
+      // 代价是整数值少一个 `.0`：Kotlin 的 `Double` 写 `20.0`，而 JS 只能写 `20`
+      // （`JSON.stringify(20)` 恒是 `"20"`）。要写出 `.0` 只能把值换成
+      // `JSON.rawJSON("20.0")` 那种**不透明标记**，而这个字段的类型是 `number` ——
+      // 标记进去之后 `Number.isFinite(min)` 是 `false`、比较与算术全变 `NaN`，
+      // 类型契约与运行时形状就此分叉，且**静默**：实测本仓 `tests/` 里
+      // `expect(rows[0]?.min).toBe(10)` 当场变红，那正是「取值的一方必须知道
+      // 手里是标记」的证据。
+      //
+      // 所以这里选「值相等、写法不同」，与 `displayConfig` 的 `1.0` vs `1` 同一类：
+      // 前端 `new Date()` / `Number()` 解析后完全一致，只有逐字节对拍看得见。
       ...(numberOrNull(row.min_value) === null ? {} : { min: numberOrNull(row.min_value)! }),
       ...(numberOrNull(row.max_value) === null ? {} : { max: numberOrNull(row.max_value)! }),
       ...(numberOrNull(row.avg_value) === null ? {} : { average: numberOrNull(row.avg_value)! }),
@@ -542,6 +563,7 @@ export class TelemetryQueryService {
       key: text(row.identifier),
       bucketAt: Number(row.bucket_at ?? 0),
       count: Number(row.counted ?? 0),
+      // 同 {@link statistics}：普通 `number`（`.0` 那一位 JS 写不出来，已知偏离）。
       ...(numberOrNull(row.min_value) === null ? {} : { min: numberOrNull(row.min_value)! }),
       ...(numberOrNull(row.max_value) === null ? {} : { max: numberOrNull(row.max_value)! }),
       ...(numberOrNull(row.avg_value) === null ? {} : { average: numberOrNull(row.avg_value)! }),
@@ -576,7 +598,8 @@ export class TelemetryQueryService {
       id: text(row.id),
       key: text(row.interactionKey),
       source: text(row.source),
-      ...(isoText(row.sourceTime) === null ? {} : { sourceTime: isoText(row.sourceTime)! }),
+      // 同 `observationOf`：`ObservedEvent.sourceTime: Instant?` 在 Jackson 里恒出键。
+      sourceTime: isoText(row.sourceTime),
       receivedAt: isoText(row.receivedAt) ?? '',
       data: jsonValue(row.data),
     }))
@@ -604,7 +627,8 @@ export class TelemetryQueryService {
       input: jsonValue(row.input),
       result: jsonValue(row.result),
       createdAt: isoText(row.createdAt) ?? '',
-      ...(isoText(row.completedAt) === null ? {} : { completedAt: isoText(row.completedAt)! }),
+      // `DeviceOperationRecord.completedAt: Instant?` 恒出键（未完成时是 `null`）。
+      completedAt: isoText(row.completedAt),
     }))
   }
 
@@ -792,7 +816,6 @@ function boolOf(value: unknown): boolean {
 function observationOf(row: SampleRow, fallbackId?: string): Observation {
   const sourceTime = epochMillisOf(row.sourceTime)
   const propertyId = text(row.propertyId)
-  const error = nullText(row.error)
   return {
     id: row.id === undefined ? (fallbackId ?? propertyId) : text(row.id),
     sampledAt: isoText(row.sampledAt) ?? '',
@@ -802,30 +825,26 @@ function observationOf(row: SampleRow, fallbackId?: string): Observation {
       value: jsonValue(row.value),
       rawValue: jsonValue(row.rawValue),
       quality: text(row.quality),
-      ...(sourceTime === null ? {} : { sourceTimeMillis: sourceTime }),
-      ...(error === null ? {} : { error }),
+      // 键集是契约的一部分：Kotlin `PropertySample` 的 `sourceTimeMillis: Long?`
+      // 与 `error: String?` 在 Jackson 里**恒出键**、无值时是 `null`。早先这里
+      // 写成「有值才出键」，于是最常见的「采集正常、无错误」那一行反而少两个键
+      //（`sourceTimeMillis` 在没有源时间戳时也缺）—— 形状看起来对、键集错。
+      // 实测（`wt_tele_probe` 同一份库，JVM `:48271` / TS `:48262`）：
+      // `latest` 上 3 行里 2 行少 `error`、3 行少 `sourceTimeMillis`。
+      sourceTimeMillis: sourceTime,
+      error: nullText(row.error),
     },
   }
 }
 
-/** 任意方言的时间列 → ISO-8601；解析不出来时回退原文，让前端 `new Date` 自己判断。 */
+/**
+ * 任意方言的时间列 → **`Instant.toString()` 形状**（不是 `toISOString()`）。
+ *
+ * 两处差别都是信息问题：整秒时 JDK 不给 `.000`；库里有微秒时 JDK 给 6 位而
+ * `Date` 只有毫秒。判据与格式化都在 `shared/instant-text.ts`，前端用同一份。
+ */
 function isoText(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString()
-  }
-  if (typeof value === 'number') {
-    const date = new Date(value)
-    return Number.isNaN(date.getTime()) ? null : date.toISOString()
-  }
-  const textValue = String(value).trim()
-  if (textValue.length === 0) return null
-  if (/^\d+$/.test(textValue)) {
-    const date = new Date(Number(textValue))
-    return Number.isNaN(date.getTime()) ? null : date.toISOString()
-  }
-  const date = new Date(textValue)
-  return Number.isNaN(date.getTime()) ? textValue : date.toISOString()
+  return instantText(value)
 }
 
 function epochMillisOf(value: unknown): number | null {
@@ -838,17 +857,19 @@ function epochMillisOf(value: unknown): number | null {
   return Number.isNaN(parsed) ? null : parsed
 }
 
-/** JSONB/sql.js TEXT → 对象。Kotlin 写 `null` 时列里是字符串 `"null"`。 */
+/**
+ * JSONB 原文 / sql.js TEXT → 对象，**数字按原文 token 保留**。
+ *
+ * 只 `JSON.parse` 会让 19 位整数被舍到附近另一个数（`9223372036854775807` →
+ * `9223372036854776000`），而 Kotlin 侧（Jackson 读 `jsonb`）是原样搬运的。
+ * 那不是格式差异，是值错 —— 一条点位值、一次写入的入参都可能落在这上面。
+ *
+ * 走 `shared/json-fidelity.ts`：它把每个数字 token 换成 `JSON.rawJSON` 标记，
+ * 序列化时原样写回。**前提是读侧已把这一列投影成文本**（`readAs: 'text'`），
+ * 驱动若先把 `jsonb` 解析成 JS 对象，原文就已经没了、补不回来。
+ */
 function jsonValue(value: unknown): unknown {
-  if (value === null || value === undefined) return null
-  if (typeof value !== 'string') return value
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return null
-  try {
-    return JSON.parse(trimmed)
-  } catch {
-    return trimmed
-  }
+  return parseJsonPreservingNumbers(value)
 }
 
 function text(value: unknown): string {

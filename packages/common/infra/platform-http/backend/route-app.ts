@@ -17,8 +17,13 @@ import {
   isHeadRequest,
   originalMethodOf,
 } from "./request-facts.ts"
-import { isPlatformError } from "../shared/index.ts"
-import { isRawRouteResponse, rawRouteResponse } from "../shared/index.ts"
+import {
+  isPlatformError,
+  isRawRouteResponse,
+  jsonNumberValue,
+  parseJsonTextPreservingNumbers,
+  rawRouteResponse,
+} from "../shared/index.ts"
 
 /** 字节端点的「原样返回」形状，定义在 `shared` 里（适配器那一层也要用它）。 */
 export type { RawRouteResponse } from "../shared/index.ts"
@@ -657,7 +662,12 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
         // 交回适配器：它按声明表区分「路径不存在」(404 信封) 与「方法不对」(405 空体)。
         return NOT_HANDLED
       }
-      const payload = text.length === 0 ? null : parseJson(text)
+      // **保真解析**：处理器写出的正文里，19 位整数与 `20.0` 这类数字 token 的原文
+      // 只有在这次「读回来」时不经过 JS 数值才能留住（见 `shared` 的
+      // `parseJsonPreservingNumbers`）。这里换成保真版不是「顺手升级」：
+      // 不带它时上游 `JSON.rawJSON` 标记到达这一层就丢，客户端看到的是被舍过的数
+      // —— 实测 `9223372036854775807` 变 `9223372036854776000`。
+      const payload = text.length === 0 ? null : parseJsonTextPreservingNumbers(text)
       const failure = errorPayloadOfPayload(payload)
       if (failure !== undefined && failure.kind === ROUTE_MISS_KIND) {
         // 交回适配器：它按声明表区分「路径不存在」(404 信封) 与「方法不对」(405 空体)。
@@ -923,26 +933,23 @@ function isNotFound(response: Response, text: string): boolean {
   return !contentType.includes("json") && text.trim() === "NOT_FOUND"
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    // 处理器返回了字符串（`return "ok"`）：Elysia 原样写出，这里保持字符串。
-    return text
-  }
-}
-
 function errorPayloadOfPayload(payload: unknown): RouteErrorPayload | undefined {
   if (payload === null || typeof payload !== "object") return undefined
   const candidate = (payload as Record<string, unknown>)[ROUTE_ERROR_MARK]
   if (candidate === null || typeof candidate !== "object") return undefined
-  const { kind, status, message, businessCode } = candidate as Record<string, unknown>
-  if (typeof kind !== "string" || typeof status !== "number" || typeof message !== "string") {
+  const { kind, message } = candidate as Record<string, unknown>
+  // 数字判据一律走 `jsonNumberValue()`：载荷是**线上原文解析回来的**，`status` 与
+  // `businessCode` 可能还是 `{ rawJSON: "404" }` 标记（见 `parseJsonTextPreservingNumbers`）。
+  // 直接 `typeof === "number"` 会让整条错误信封认不出来 —— 症状是错误体被当成普通
+  // 返回、`NOT_HANDLED` 变成一次 200，而用例里手工传 `{status: 404}` 的那条仍然绿。
+  const status = jsonNumberValue((candidate as Record<string, unknown>).status)
+  const businessCode = jsonNumberValue((candidate as Record<string, unknown>).businessCode)
+  if (typeof kind !== "string" || status === undefined || typeof message !== "string") {
     return undefined
   }
-  return typeof businessCode === "number"
-    ? { kind, status, message, businessCode }
-    : { kind, status, message }
+  return businessCode === undefined
+    ? { kind, status, message }
+    : { kind, status, message, businessCode }
 }
 
 /**

@@ -730,3 +730,96 @@ describe('运行时查询（真 sql.js）', () => {
   })
 })
 
+/**
+ * 三条**协议形状**断言（键集 / JSON 数字 / 时间精度）。
+ *
+ * 它们都不是「算错了」而是「答得看不出错」：响应看起来完全正常，只有和 JVM 那份
+ * 逐字节比才露出差别。而**单看一条响应永远发现不了** —— 所以这里的判据写成
+ * 「键在不在」「串是什么」，而不是「值对不对」。
+ *
+ * 实测出处（`wt_tele_probe`，同一份库，JVM `:48271` ↔ TS `:48262`）：
+ *
+ * | 端点 | JVM | 修前 TS |
+ * | --- | --- | --- |
+ * | `latest` 的 `sample` | `sourceTimeMillis: null` / `error: null` 恒在 | 两个键都缺 |
+ * | `latest` 的 `value`（19 位整数） | `9223372036854775807` | `9223372036854776000` |
+ * | `latest` 的 `sampledAt`（库里有微秒） | `…:09.449170Z` | `…:09.449Z` |
+ */
+describe('协议形状：键集恒出 / JSON 数字 / 时间精度（真 sql.js）', () => {
+  test('latest：`sourceTimeMillis` 与 `error` 无值时也出键（null 也是值）', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const telemetry = new TelemetryQueryService(db, views)
+      const observations = await telemetry.latest('device', DEVICE, 7)
+      const sample = observations[0]?.sample
+      // `Object.hasOwn` 而不是 `in`：后者会命中原型链上的同名键（`error` 不巧就有）。
+      expect(Object.hasOwn(sample as object, 'sourceTimeMillis')).toBe(true)
+      expect(Object.hasOwn(sample as object, 'error')).toBe(true)
+      expect(sample?.sourceTimeMillis).toBeNull()
+      expect(sample?.error).toBeNull()
+      // 键集也要能逐字节比：JVM 的 `sample` 恒是这七个键、这个顺序。
+      expect(Object.keys(sample as object)).toEqual([
+        'propertyId', 'key', 'value', 'rawValue', 'quality', 'sourceTimeMillis', 'error',
+      ])
+    })
+  })
+
+  test('latest：19 位整数与 `20.0` 按原文出（不是被 double 舍过的值）', async () => {
+    await withFixture(async ({ db }) => {
+      // `value` / `raw_value` 在这里是 TEXT（sql.js），读侧 `readAs: 'text'` 拿到的
+      // 就是这段原文 —— 与 PG 上 `jsonb::text` 同一条路。
+      await insertFor(db, `INSERT INTO iot_aggregate_latest(
+        property_id, device_node_id, sampled_at, identifier, value, raw_value, quality
+      ) VALUES (?,?,?,?,?,?,?)`, [
+        RPM, OWNER, 1_800_000_000_000, 'rpm', '9223372036854775807', '20.0', 'OK',
+      ])
+      const views = new AssemblyViewService(db)
+      const telemetry = new TelemetryQueryService(db, views)
+      const observations = await telemetry.latest('device', DEVICE, 7)
+      const rpm = observations.find((item) => item.sample.key === 'rpm')
+      // 序列化后的字节才是判据：`toEqual` 对 `rawJSON` 标记是不透明对象，比不出原文。
+      expect(JSON.stringify(rpm?.sample.value)).toBe('9223372036854775807')
+      // `20.0` 在 JVM 侧过 `Double` 仍是 `20.0`（`100.000` 才会变 `100.0`）。
+      expect(JSON.stringify(rpm?.sample.rawValue)).toBe('20.0')
+    })
+  })
+
+  test('statistics：`min/max/average` 是**可计算的 number**（不是不透明标记），时间是 Instant 形状', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const telemetry = new TelemetryQueryService(db, views)
+      const rows = await telemetry.statistics('device', DEVICE, 7, {
+        from: new Date(1_800_000_000_000).toISOString(),
+        to: new Date(1_800_000_120_001).toISOString(),
+      })
+      const flow = rows.find((row) => row.key === 'flow')
+      // 统计量是**普通 number**（不是 `rawJSON` 标记）：取值方要能直接 `Number.isFinite`
+      // 与比较。代价是整数值少一个 `.0`（`20.0` → `20`），那是已知偏离 ——
+      // 详见 `telemetry-query-service.ts` 的 `statistics()` 注释。
+      expect(flow?.min).toBe(10)
+      expect(Number.isFinite(flow?.min as number)).toBe(true)
+      expect(JSON.stringify({ min: flow?.min })).toBe('{"min":10}')
+      // 时间字段则必须是 JVM 形状：sql.js 存整数毫秒，`isoText()` 走「整数文本」分支，
+      // 整秒**不带** `.000`（`Date#toISOString()` 会给）。
+      expect(flow?.firstAt).not.toContain('.000Z')
+      expect(flow?.firstAt).toBe(new Date(1_800_000_000_000).toISOString().replace('.000Z', 'Z'))
+      expect(flow?.lastAt).toBe(new Date(1_800_000_120_000).toISOString().replace('.000Z', 'Z'))
+    })
+  })
+
+  test('history：库里有微秒/整秒两种时刻时，`sampledAt` 按 JDK 形状给', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const telemetry = new TelemetryQueryService(db, views)
+      const rows = await telemetry.history('device', DEVICE, 7, {
+        from: new Date(1_800_000_000_000).toISOString(),
+        to: new Date(1_800_000_120_001).toISOString(),
+      })
+      // sql.js 侧存的是整数毫秒：整秒 → 无 `.000`；`…060000` 同理。
+      for (const row of rows) {
+        expect(row.sampledAt).not.toContain('.000Z')
+        expect(row.sampledAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
+      }
+    })
+  })
+})
