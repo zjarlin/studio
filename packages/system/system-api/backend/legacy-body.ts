@@ -63,7 +63,7 @@
  * TS 用 `Number()` 会得 `NaN` —— 记为有意偏离。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextOf, parseJsonPreservingIntegers, platformError } from '@zjarlin/platform-http/shared'
 import { coerceDateTime, localDateOf } from './legacy-conditions.ts'
 
 /**
@@ -127,7 +127,7 @@ export function receiveCrudWriteBody(raw: string): Readonly<Record<string, unkno
   }
   let value: unknown
   try {
-    value = JSON.parse(trimmed)
+    value = parseJsonPreservingIntegers(trimmed)
   } catch {
     throw bodyShapeError()
   }
@@ -172,10 +172,19 @@ export function legacyBodyText(
   // Jackson 的 `String` 反序列化收字符串、数字与**布尔**；容器（数组 / 对象）抛。
   // 布尔与数字都走 `String.valueOf`：`true` → `"true"`、`1.0` → `"1.0"`。
   //
-  // 已知偏离：JVM 用的是 JSON 里的**原始 token 文本**（`1e21` → `"1e21"`、
-  // `1.0` → `"1.0"`、`123456789012345678901` 原样 21 位）。TS 侧 `JSON.parse`
-  // 已经把 token 变成 `number`，原文丢了 —— 只能给 `String(raw)` 的规范化结果。
-  // 记账在 `migration-ledger.md`，不为它去改写 JSON 解析器。
+  // 请求体解析层（`parseJsonPreservingIntegers`）把「经 `number` 中转会变」的
+  // **整数** token 换成了 `ExactIntegerText` 标记，这里取它的十进制原文 ——
+  // `{"productKey":2120767884497321984}` 因此落库就是那串 19 位（Jackson 的
+  // `StringDeserializer` 收数字时用的正是原始 token 文本）。
+  //
+  // **剩下**的已知偏离只在「非整数写法」上：`1e21` → `"1e+21"`、`1.0` → `"1"`、
+  // `1.50` → `"1.5"`。那三个 token 经 `number` 中转后原文已经丢了，补不回来；
+  // 台账记着偏离，不为它们去改写解析器的数值路径（`1.0` 与 `1` 在 JS 里是同一个值，
+  // 要保区分只能把整个解析层换成 token 流）。
+  const exact = exactIntegerTextOf(raw)
+  if (exact !== undefined) {
+    return exact
+  }
   if (typeof raw === 'number' || typeof raw === 'boolean') {
     return String(raw)
   }
@@ -285,6 +294,11 @@ function integerTextOf(
   const raw = body[key]
   if (raw === null) {
     return null
+  }
+  // 请求体解析层的保真标记：那是精确的整数原文（见 `parseJsonPreservingIntegers`）。
+  const exact = exactIntegerTextOf(raw)
+  if (exact !== undefined) {
+    return exact
   }
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
@@ -574,6 +588,11 @@ export function legacyBodyTextArray(
       return element
     }
     // 布尔与数字走 `String.valueOf`；容器抛（Jackson 无法把对象读成 String）。
+    // 保真标记给的是**原始 token 文本**，与 Jackson 的 `StringDeserializer` 同口径。
+    const exact = exactIntegerTextOf(element)
+    if (exact !== undefined) {
+      return exact
+    }
     if (typeof element === 'number' || typeof element === 'boolean') {
       return String(element)
     }

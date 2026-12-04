@@ -52,7 +52,13 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
-import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import {
+  exactIntegerTextOf,
+  platformError,
+  userIdOf,
+  visitTenantIdOf,
+  type HttpContext,
+} from '@zjarlin/platform-http/shared'
 import {
   currentTimestamp,
   dateTimeText,
@@ -1363,6 +1369,10 @@ export function categoryIdsOf(body: Readonly<Record<string, unknown>>): readonly
     if (value === null) return []
     if (!Array.isArray(value)) throw platformError('validation', '请求体格式错误')
     return value.map((item) => {
+      // 请求体解析层的保真标记（见 `parseJsonPreservingIntegers`）：19 位编号必须
+      // 用原文，退回 `number` 会指向另一行。
+      const exact = exactIntegerTextOf(item)
+      if (exact !== undefined) return exact
       if (typeof item === 'number' && Number.isFinite(item)) return String(Math.trunc(item))
       if (typeof item === 'string' && item.length > 0) return item
       throw platformError('validation', '请求体格式错误')

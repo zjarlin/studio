@@ -71,7 +71,7 @@
  * 注意 `updater` 空对象是 200 而 `creator` 空对象是 500：**不是笔误**，成因就是上面那条
  * 「写不写」。判据跟着「这一列到底有没有被用」走，而不是跟着类型走。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextOf, platformError } from '@zjarlin/platform-http/shared'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyDateTime,
@@ -663,6 +663,17 @@ function associationIdsOf(raw: unknown, property: string, scalar: boolean): read
   if (raw === null) return []
   if (!Array.isArray(raw)) throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
   return raw.map((element) => {
+    // 请求体解析层的保真标记要按**数字**（不是对象）处理：`JSON.rawJSON` 的产物是
+    // 不透明对象，落到下面「对象元素」那一支会被当成 `{id: undefined}` → 500，
+    // 而 JVM 给它的是 400（`Cannot deserialize value of type IotThingModel from Number`）。
+    if (exactIntegerTextOf(element) !== undefined) {
+      if (!scalar) throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+      const exact = legacyBodyLong({ element }, 'element')
+      if (exact === undefined || exact === null) {
+        throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+      }
+      return exact
+    }
     if (typeof element === 'string' || typeof element === 'number') {
       // 标量元素只对 `categoryIds` 合法：`thingModels: ["1"]` 在 JVM 上是 400
       // （`Cannot deserialize value of type IotThingModel from String`）。

@@ -377,6 +377,125 @@ export function jsonNumberValue(value: unknown): number | undefined {
   return undefined
 }
 
+/**
+ * **请求体**里的整数精度还原：把「经 `number` 中转会变形」的整数字面量换成不透明标记。
+ *
+ * ## 为什么请求侧与响应侧都要这一条
+ *
+ * 响应侧的原文保真是 {@link parseJsonPreservingNumbers}（库里的 JSONB 原文 → 逐字节
+ * 写回去）。请求侧是**反方向**的同一个问题，但后果更重：
+ *
+ * | 提交 | `JSON.parse` 之后 | 后果 |
+ * | --- | --- | --- |
+ * | `{"id":8120000000000000123}` | `8120000000000000000` | 主键指向**另一个 id**：`create` 落下另一行、`upsert` 把别的行改了、`list-by-condition` 查错行 |
+ * | `{"id":2120767884497321984}` | `2120767884497322000` | 同上 |
+ * | `{"config":{"a":2120767884497321984}}` | `{a: 2120767884497322000}` | 落进 `jsonb` 列的原文已经变形 |
+ *
+ * 白名单式地「只修 id 字段」不够：雪花号会出现在主键、`*Ids`、`jsonb` 内嵌文档、
+ * `creatorId` 等任何位置，而**每一处都要求原文**。所以判据只有一条、放在最上游：
+ * 凡是「整数写法 + 经 `number` 中转会变」的 token，一律换成 {@link ExactIntegerText}
+ * 标记。
+ *
+ * ## 为什么是标记而不是字符串
+ *
+ * 换成十进制字符串会改变**落库形态**：`{"config":{"a":2126…984}}` 会存成
+ * `{"config":{"a":"2126…984"}}` —— 那是比精度更严重的差异（`jsonb` 列的类型契约变了，
+ * 前端读到的也是字符串）。标记的 `toJSON()` 还原成**数字字面量**，所以：
+ *
+ * - `JSON.stringify(body)`（落 `jsonb` 列、写日志、回包）逐字节等于原文；
+ * - 下游读取器用 {@link exactIntegerTextOf} 取原文，字符串列 / `Long` 列也拿到精确值。
+ *
+ * ## 判据的三条
+ *
+ * 1. token 原文匹配 `^-?\d+$`（`1.0` / `1e21` 不是整数 token，不碰）；
+ * 2. `!Number.isSafeInteger(value)`（安全整数经 `number` 中转本来就不变）；
+ * 3. 运行期有 `JSON.rawJSON`（没有就原样返回 —— 精度已在 `JSON.parse` 里丢了，
+ *    补不回来的情况下不要产生一半新形状）。
+ *
+ * 注意**不能**顺手把 `1.0 → 1` 也修掉：那是已知偏离（`JSON.stringify(1.0) === "1"`），
+ * 而它在请求侧会让 `{"config":{"x":1.0}}` 的落库形态与 JVM 不同 —— 与它相比，
+ * 「19 位整数被舍成另一个数」是数据错误，这一条是排版差异。
+ */
+export function parseJsonPreservingIntegers(text: string): unknown {
+  const raw = rawJsonFactory()
+  if (raw === null) return JSON.parse(text)
+  return JSON.parse(text, exactIntegerReviver())
+}
+
+/**
+ * reviver：只把**不安全的整数字面量**换成其原文（字符串形态）。
+ *
+ * 与 {@link jacksonNumberText} 的分工：那个回答「JVM 会把这个数字写成什么」
+ * （小数按 `Double.toString` 归一），这个回答「原文是哪一串」（请求侧不能改原文）。
+ */
+function exactIntegerReviver() {
+  return function reviver(
+    this: unknown,
+    _key: string,
+    node: unknown,
+    context?: JsonSourceContext,
+  ): unknown {
+    if (typeof node !== 'number') return node
+    if (Number.isSafeInteger(node)) return node
+    const source = context?.source
+    if (typeof source !== 'string' || !/^-?\d+$/.test(source)) return node
+    return new ExactIntegerText(source)
+  }
+}
+
+/**
+ * 请求体里的一个**原文保真整数**（{@link parseJsonPreservingIntegers} 的产物）。
+ *
+ * 它是一个类而不是 `JSON.rawJSON()` 的返回值，因为需要**同时**满足两件事：
+ * `JSON.stringify` 还原数字字面量（落 `jsonb`）、`String(value)` 给出十进制原文
+ * （`legacyBodyLong` / `textOf` 那条路）。`JSON.rawJSON()` 的产物没有 `toString`，
+ * `String(marker)` 会抛 `TypeError: No default value`。
+ *
+ * 键序：`toJSON()` 在原型上，所以 `Object.keys(标记)` 是空的 —— 这对「未知键静默跳过」
+ * 的那些读侧很重要（否则 `{"config":{…}}` 里凭空多一个 `rawJSON` 键）。
+ */
+export class ExactIntegerText {
+  readonly #text: string
+
+  constructor(text: string) {
+    this.#text = text
+  }
+
+  /** 十进制原文（负数带 `-`，不带 `+`）。 */
+  toString(): string {
+    return this.#text
+  }
+
+  valueOf(): number {
+    return Number(this.#text)
+  }
+
+  toJSON(): unknown {
+    const factory = rawJsonFactory()
+    return factory === null ? this.#text : factory(this.#text)
+  }
+}
+
+/**
+ * 从「可能被 {@link parseJsonPreservingIntegers} 标记过」的值取**十进制原文**。
+ *
+ * 普通 `number`（安全整数）给 `String(value)`；标记给原文；其余 `undefined`。
+ * 这是所有请求侧读取器改写的唯一入口 —— 读侧读 JSONB 时**不该**用它
+ * （那边的原文来自 {@link parseJsonPreservingNumbers}）。
+ */
+export function exactIntegerTextOf(value: unknown): string | undefined {
+  // 只有**标记**给原文。普通 `number` 一律 `undefined`：它可能是 `112.9`（调用方要按
+  // 截断处理）也可能是已被舍过的 19 位（原文已经没了）。让这里「顺手给个文本」会
+  // 把两件事混成一件 —— 实测代价是 `coerceIntegerText` 在 `112.9` 上 `BigInt()` 抛。
+  if (value instanceof ExactIntegerText) return value.toString()
+  return undefined
+}
+
+/** `value` 是不是 {@link ExactIntegerText} 标记（判据用，不做类型断言）。 */
+export function isExactIntegerText(value: unknown): value is ExactIntegerText {
+  return value instanceof ExactIntegerText
+}
+
 /** 运行期是否具备 `JSON.rawJSON`（以及 reviver 的 `source` 访问）。 */
 export function jsonSourceFidelityAvailable(): boolean {
   return rawJsonFactory() !== null

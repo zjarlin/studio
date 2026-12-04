@@ -21,6 +21,7 @@ import {
   isPlatformError,
   isRawRouteResponse,
   jsonNumberValue,
+  parseJsonPreservingIntegers,
   parseJsonTextPreservingNumbers,
   rawRouteResponse,
 } from "../shared/index.ts"
@@ -1027,7 +1028,7 @@ export function receiveJsonBody(
   }
   let value: unknown
   try {
-    value = JSON.parse(raw)
+    value = parseJsonPreservingIntegers(raw)
   } catch {
     throw bodyShapeError()
   }
@@ -1060,7 +1061,7 @@ export function receiveTextBody(raw: string): Readonly<Record<string, unknown>> 
   }
   let value: unknown
   try {
-    value = JSON.parse(trimmed)
+    value = parseJsonPreservingIntegers(trimmed)
   } catch {
     throw platformValidationError("JSON 格式非法")
   }

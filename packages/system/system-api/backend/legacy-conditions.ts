@@ -23,7 +23,7 @@
  * 结论相反，只有实现里分开放才守得住。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextOf, platformError } from '@zjarlin/platform-http/shared'
 
 export const INTEGER_TEXT = /^[+-]?\d+$/
 
@@ -94,6 +94,16 @@ export function coerceIntegerText(raw: unknown, bits: 32 | 64): IntegerCoercion 
   const max = bits === 32 ? 2n ** 31n - 1n : 2n ** 63n - 1n
   const bounded = (parsed: bigint): IntegerCoercion =>
     parsed < min || parsed > max ? { kind: 'invalid' } : { kind: 'value', text: parsed.toString() }
+  // 请求体解析层（`parseJsonPreservingIntegers`）把「经 `number` 中转会变」的**整数**
+  // 字面量换成了标记：那是精确的原文，直接进制，不要再退回 `number`（19 位会舍）。
+  //
+  // 标记**只**出现在整数 token 上（判据在 `exactIntegerReviver` 里：`^-?\d+$`），
+  // 但这条分支仍按整数写法再判一次 —— `exactIntegerTextOf()` 对普通 `number` 也给
+  // 十进制文本（`112.9`），那是「截断」那一支的事，不能在这里 `BigInt`。
+  const exact = exactIntegerTextOf(raw)
+  if (exact !== undefined) {
+    return bounded(BigInt(exact))
+  }
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
       return { kind: 'invalid' }
@@ -169,6 +179,11 @@ export function coerceBoolean(raw: unknown): BooleanCoercion {
  */
 export function textOf(value: unknown): string | null {
   if (typeof value === 'string') return value
+  // Jackson 的 `StringDeserializer` 收数字时给的是**原始 token 的十进制文本**
+  // （`{"productKey":2120767884497321984}` 落库那一串 19 位）。标记给的正是原文，
+  // 而 `number` 分支只能是「本来就是安全整数」的那些。
+  const exact = exactIntegerTextOf(value)
+  if (exact !== undefined) return exact
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   if (typeof value === 'boolean') return String(value)
   return null
