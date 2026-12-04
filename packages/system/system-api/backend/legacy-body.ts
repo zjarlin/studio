@@ -63,7 +63,7 @@
  * TS 用 `Number()` 会得 `NaN` —— 记为有意偏离。
  */
 
-import { exactIntegerTextOf, parseJsonPreservingIntegers, platformError } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt, parseJsonPreservingIntegers, platformError } from '@zjarlin/platform-http/shared'
 import { coerceDateTime, localDateOf } from './legacy-conditions.ts'
 
 /**
@@ -158,6 +158,13 @@ function present(body: Readonly<Record<string, unknown>>, key: string): boolean 
 export function legacyBodyText(
   body: Readonly<Record<string, unknown>>,
   key: string,
+  /**
+   * 这个位置在**请求体原文**里的整数 token（{@link exactIntegerTextAt} 的结果）。
+   *
+   * 旁表方案只有「父容器 + 槽位」才查得到原文；把元素包成 `{ value }` 再调本函数的
+   * 地方（数组元素、内联对象）必须把原文**顺带传进来**，否则那一路退回舍过的 `number`。
+   */
+  exactText?: string | undefined,
 ): string | null | undefined {
   if (!present(body, key)) {
     return undefined
@@ -173,15 +180,16 @@ export function legacyBodyText(
   // 布尔与数字都走 `String.valueOf`：`true` → `"true"`、`1.0` → `"1.0"`。
   //
   // 请求体解析层（`parseJsonPreservingIntegers`）把「经 `number` 中转会变」的
-  // **整数** token 换成了 `ExactIntegerText` 标记，这里取它的十进制原文 ——
+  // **整数** token 原文记在旁表里，这里按 (body, key) 取回来 ——
   // `{"productKey":2120767884497321984}` 因此落库就是那串 19 位（Jackson 的
   // `StringDeserializer` 收数字时用的正是原始 token 文本）。
   //
+  // 调用方传了 `exactText` 就用它（数组元素 / 内联对象那条路自己查表）。
   // **剩下**的已知偏离只在「非整数写法」上：`1e21` → `"1e+21"`、`1.0` → `"1"`、
   // `1.50` → `"1.5"`。那三个 token 经 `number` 中转后原文已经丢了，补不回来；
   // 台账记着偏离，不为它们去改写解析器的数值路径（`1.0` 与 `1` 在 JS 里是同一个值，
   // 要保区分只能把整个解析层换成 token 流）。
-  const exact = exactIntegerTextOf(raw)
+  const exact = exactText ?? exactIntegerTextAt(body, key)
   if (exact !== undefined) {
     return exact
   }
@@ -195,8 +203,10 @@ export function legacyBodyText(
 export function legacyBodyInt(
   body: Readonly<Record<string, unknown>>,
   key: string,
+  /** 同 {@link legacyBodyText} 的 `exactText`（数组元素 / 内联对象那条路要传）。 */
+  exactText?: string | undefined,
 ): number | null | undefined {
-  const text = integerTextOf(body, key, true)
+  const text = integerTextOf(body, key, true, exactText)
   if (text === undefined || text === null) {
     return text
   }
@@ -216,8 +226,10 @@ export function legacyBodyInt(
 export function legacyBodyLong(
   body: Readonly<Record<string, unknown>>,
   key: string,
+  /** 同 {@link legacyBodyText} 的 `exactText`（数组元素 / 内联对象那条路要传）。 */
+  exactText?: string | undefined,
 ): string | null | undefined {
-  const text = integerTextOf(body, key, true)
+  const text = integerTextOf(body, key, true, exactText)
   if (text === undefined || text === null) {
     return text
   }
@@ -252,8 +264,10 @@ export function legacyBodyLong(
 export function legacyBodyLongStrict(
   body: Readonly<Record<string, unknown>>,
   key: string,
+  /** 同 {@link legacyBodyText} 的 `exactText`（数组元素 / 内联对象那条路要传）。 */
+  exactText?: string | undefined,
 ): string | null | undefined {
-  const text = integerTextOf(body, key, false)
+  const text = integerTextOf(body, key, false, exactText)
   if (text === undefined || text === null) {
     return text
   }
@@ -287,6 +301,7 @@ function integerTextOf(
   body: Readonly<Record<string, unknown>>,
   key: string,
   nullLiteral: boolean,
+  exactText: string | undefined,
 ): string | null | undefined {
   if (!present(body, key)) {
     return undefined
@@ -295,8 +310,9 @@ function integerTextOf(
   if (raw === null) {
     return null
   }
-  // 请求体解析层的保真标记：那是精确的整数原文（见 `parseJsonPreservingIntegers`）。
-  const exact = exactIntegerTextOf(raw)
+  // 旁表里的原文（见 `parseJsonPreservingIntegers`）：19 位整数经 `number` 中转
+  // 会变成另一个 id，只有原文才指得回同一行。
+  const exact = exactText ?? exactIntegerTextAt(body, key)
   if (exact !== undefined) {
     return exact
   }
@@ -413,7 +429,9 @@ export function legacyBodyRef(
   if (typeof id === 'string' && (id.trim().length === 0 || id.trim() === 'null')) {
     throw new Error(`请求体 ${key} 的 id 读不出主键，无法构造关联实体`)
   }
-  return legacyBodyLong({ id }, 'id') ?? null
+  // 内层 `id` 的原文按 **(那个对象, "id")** 从旁表取：`{"parent":{"id":2120767884497321984}}`
+  // 里 19 位 id 经 `number` 中转会指向另一行。
+  return legacyBodyLong(record, 'id') ?? null
 }
 
 /**
@@ -580,7 +598,7 @@ export function legacyBodyTextArray(
   if (!Array.isArray(raw)) {
     throw bodyShapeError()
   }
-  return raw.map((element) => {
+  return raw.map((element, index) => {
     if (element === null) {
       return null
     }
@@ -588,8 +606,9 @@ export function legacyBodyTextArray(
       return element
     }
     // 布尔与数字走 `String.valueOf`；容器抛（Jackson 无法把对象读成 String）。
-    // 保真标记给的是**原始 token 文本**，与 Jackson 的 `StringDeserializer` 同口径。
-    const exact = exactIntegerTextOf(element)
+    // 旁表里按 **(数组, 下标)** 取**原始 token 文本**，与 Jackson 的
+    // `StringDeserializer` 同口径。
+    const exact = exactIntegerTextAt(raw, index)
     if (exact !== undefined) {
       return exact
     }
@@ -626,9 +645,10 @@ export function legacyBodyLongArray(
   if (!Array.isArray(raw)) {
     throw bodyShapeError()
   }
-  return raw.map((element) => {
-    // 复用 `Long?` 那一整套（截断 / trim / 范围 / null 字面量）：包成 `{value}` 再取。
-    const parsed = legacyBodyLong({ value: element }, 'value')
+  return raw.map((element, index) => {
+    // 复用 `Long?` 那一整套（截断 / trim / 范围 / null 字面量）：包成 `{value}` 再取，
+    // 原文按 **(数组, 下标)** 从旁表取（19 位 id 经 `number` 中转会指向另一行）。
+    const parsed = legacyBodyLong({ value: element }, 'value', exactIntegerTextAt(raw, index))
     return parsed ?? null
   })
 }

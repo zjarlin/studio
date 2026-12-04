@@ -14,7 +14,12 @@ import {
   routeAppsOf,
   type RouteApp,
 } from "../backend/route-app.ts"
-import { isPlatformError, parseJsonPreservingNumbers, platformError } from "../shared/index.ts"
+import {
+  exactIntegerTextAt,
+  isPlatformError,
+  parseJsonPreservingNumbers,
+  platformError,
+} from "../shared/index.ts"
 
 /**
  * 用例里的登录主体。
@@ -242,6 +247,32 @@ describe("请求体判据（两条旧协议路径）", () => {
     // 空体：严格那条 400，宽容那条「不带条件」。
     expect(() => receiveJsonBody("", "application/json")).toThrow()
     expect(receiveTextBody("")).toEqual({})
+  })
+
+  /**
+   * 这一条钉的**不是**解析器，而是**通道**：把 `receiveJsonBody` / `receiveTextBody`
+   * 里那句 `parseJsonPreservingIntegers` 换回朴素 `JSON.parse`，它会立刻变红。
+   *
+   * 为什么必须单独一条：`shared.test.ts` 里的用例直接调解析器，通道被换掉它们
+   * 照样绿 —— 而缺陷恰恰出在「调用点忘了换」（实测这个假绿踩过一次）。
+   */
+  test("两条接收通道都要保 19 位整数原文（形状不变，原文走旁表）", () => {
+    const id = "8120000000000000123"
+    const body = `{"id":${id},"nested":{"big":2121000000000000009},"list":[${id}]}`
+
+    const strict = receiveJsonBody(body, "application/json")
+    // 形状必须是朴素解析的形状：19 位整数仍是那个舍过的 `number`。
+    // 这一条同时是「207 处 `typeof x === 'object'` 判据不会翻」的证据。
+    expect(typeof strict.id).toBe("number")
+    expect(strict.id).toBe(8120000000000000000)
+    // 原文由旁表按 (父容器, 槽位) 给出，各层各记各的。
+    expect(exactIntegerTextAt(strict, "id")).toBe(id)
+    expect(exactIntegerTextAt(strict.nested, "big")).toBe("2121000000000000009")
+    expect(exactIntegerTextAt(strict.list, 0)).toBe(id)
+
+    const loose = receiveTextBody(body)
+    expect(exactIntegerTextAt(loose, "id")).toBe(id)
+    expect(exactIntegerTextAt(loose.nested, "big")).toBe("2121000000000000009")
   })
 
   test("Elysia 的 body 恒为 undefined —— 处理器必须用 rawBody", async () => {

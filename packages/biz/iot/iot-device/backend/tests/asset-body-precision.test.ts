@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { parseJsonPreservingIntegers } from '@zjarlin/platform-http/shared'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { receiveJsonBody } from '@zjarlin/platform-http/backend'
+import { exactIntegerTextAt, isPlatformError } from '@zjarlin/platform-http/shared'
 import {
   DEVICE_FIELDS,
   PRODUCT_FIELDS,
@@ -16,7 +16,8 @@ import { categoryIdsOf } from '../service/grm-asset-write.ts'
  *
  * `asset-body-rules.test.ts` 钉的是**判据表**（哪种形状 400 / 500），全部用
  * 手写的 `number` / `string` 构造 body。这一份钉的是**另一个维度**：
- * 同一个判据在「解析层给了保真标记」之后是否还走同一条路。
+ * 同一个判据在「解析层把原文记进旁表」之后是否还走同一条路，以及写侧有没有
+ * 把旁表查上。
  *
  * 缺陷形状（同一份库 `wt_tele_probe` 实测）：
  *
@@ -27,17 +28,21 @@ import { categoryIdsOf } from '../service/grm-asset-write.ts'
  * JVM → 关联到 8120000000000000302    TS（修前）→ 关联到 …300
  * ```
  *
- * 标记是**不透明对象**（`ExactIntegerText`），所以探索性代码里最容易出的两个错
- * 都在这份用例里被钉住：
+ * ## 三件事各钉一层
  *
- * 1. `associationIdsOf` 把它当「对象元素」→ 500（JVM 对 `thingModels:[19位数字]` 是 400）；
- * 2. `readAssetBody` 的 `id` 走 `String(coerced)`，若读取层给的是被舍过的
- *    `number`，主键就静默指向另一行。
+ * 1. `readAssetBody` 的 `id` 走 `String(coerced)`：读取层若拿到被舍过的
+ *    `number`，主键就静默指向另一行 —— 所以 `legacyBodyLong(body, 'id')` 必须
+ *    按 (body, 'id') 查旁表；
+ * 2. 关联集合的元素是**数组下标槽位**，不能退回 `number`；同时**不能**因为
+ *    查到原文就把协议形状判成「对象」（`thingModels:[19位数字]` 在 JVM 上是 400，
+ *    按对象判会变成 500）；
+ * 3. `config` / `displayConfig` 落 `jsonb` 靠序列化，`JSON.stringify` 看不到旁表
+ *    —— 必须走 `stringifyJsonPreservingIntegers`，否则内嵌的 19 位数字静默损坏。
  */
 
-/** 走真实入口：原文 → 请求体（与控制器里 `receiveJsonBody` 同一个解析器）。 */
+/** 走真实入口：与控制器里那句 `receiveJsonBody(rawBody, content-type)` 同一条通道。 */
 function bodyOf(json: string): Readonly<Record<string, unknown>> {
-  return parseJsonPreservingIntegers(json) as Readonly<Record<string, unknown>>
+  return receiveJsonBody(json, 'application/json')
 }
 
 function read(
@@ -63,8 +68,9 @@ describe('产品/设备的 `id`：数字形态的 19 位编号保真', () => {
   test('产品 create 的 `id` 给原文（不是被舍过的邻近值）', () => {
     const body = bodyOf('{"id":8120000000000000101,"name":"n1"}')
     expect(read(PRODUCT_FIELDS, body).id).toBe('8120000000000000101')
-    // 朴素解析会给 8120000000000000000 —— 那就是「落到另一行」。
-    expect(String(JSON.parse('{"id":8120000000000000101}').id)).toBe('8120000000000000000')
+    // 值本身仍是朴素解析的形状（协议形状不变），原文只在旁表里。
+    expect(body.id).toBe(8120000000000000000)
+    expect(exactIntegerTextAt(body, 'id')).toBe('8120000000000000101')
   })
 
   test('设备 create 的 `id` 同样保真', () => {
@@ -84,7 +90,7 @@ describe('产品/设备的 `id`：数字形态的 19 位编号保真', () => {
 describe('关联集合的元素：数字形态的 19 位编号', () => {
   test('`thingModels: [19位数字]` 是 400（JVM 的判据），不是 500', () => {
     // JVM：`Cannot deserialize value of type IotThingModel from Number` → 400。
-    // 标记是不透明对象，若先按「对象元素」分支走会得到 500（实测踩过这一格）。
+    // 查询旁表**不改**协议形状判据：元素仍是数字，仍落到「标量元素给对象数组」那一支。
     const body = bodyOf('{"id":8120000000000000101,"thingModels":[8120000000000000302]}')
     expect400(() => read(PRODUCT_FIELDS, body))
   })
@@ -108,14 +114,22 @@ describe('关联集合的元素：数字形态的 19 位编号', () => {
   })
 })
 
-describe('jsonb 列（`config`）：内嵌的 19 位数字逐字落库', () => {
-  test('`config` 里的 19 位数字在 `JSON.stringify` 后仍是原数字字面量', () => {
+describe('jsonb 列（`config` / `displayConfig`）：内嵌的 19 位数字逐字落库', () => {
+  test('`config` 里的 19 位数字在落库文本里仍是原数字字面量', () => {
     // 换成字符串会改变落库形态（`{"big":"2126…"}`），那是比精度更严重的差异 ——
-    // 标记的 `toJSON()` 还原成数字字面量就是为了这一条。
+    // `stringifyJsonPreservingIntegers` 用 `JSON.rawJSON` 还原成数字字面量就是为了这一条。
     const body = bodyOf('{"id":8120000000000000101,"config":{"big":2121000000000000009}}')
     const config = read(DEVICE_FIELDS, body).values.config
     expect(typeof config).toBe('string')
     expect(config).toBe('{"big":2121000000000000009}')
+    // 对照组：朴素序列化在这条路上会静默损坏（这就是「必须走保真序列化」的证据）。
+    expect(JSON.stringify(body.config)).toBe('{"big":2121000000000000000}')
+  })
+
+  test('`displayConfig` 的对象形态同样保真', () => {
+    const body = bodyOf('{"displayConfig":{"big":2121000000000000009,"n":1}}')
+    expect(read(DEVICE_FIELDS, body).values.displayConfig)
+      .toBe('{"big":2121000000000000009,"n":1}')
   })
 
   test('`displayConfig` 的字符串形态不受影响（那条路本来就没有数字 token）', () => {

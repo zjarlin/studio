@@ -71,7 +71,11 @@
  * 注意 `updater` 空对象是 200 而 `creator` 空对象是 500：**不是笔误**，成因就是上面那条
  * 「写不写」。判据跟着「这一列到底有没有被用」走，而不是跟着类型走。
  */
-import { exactIntegerTextOf, platformError } from '@zjarlin/platform-http/shared'
+import {
+  exactIntegerTextAt,
+  platformError,
+  stringifyJsonPreservingIntegers,
+} from '@zjarlin/platform-http/shared'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyDateTime,
@@ -342,7 +346,10 @@ export function readAssetBody(
     const spec = fields[property]
     if (spec === undefined) continue
     const kind = spec.looseOnCreate === true && options.looseCreator === true ? 'refLoose' : spec.kind
-    const coerced = coerceField(kind, raw, property, options)
+    // 19 位整数：`coerceField` 内部把值包成 `{ [property]: raw }` 再交给
+    // `legacyBody*`，那个包壳对象不在旁表里 —— 所以**在这里**按 (body, property)
+    // 取一次原文再传下去。少这一步的症状是「主键指向另一行」，静默且可测。
+    const coerced = coerceField(kind, raw, property, options, exactIntegerTextAt(body, property))
     if (spec.column === 'id') {
       id = coerced === null || coerced === undefined ? undefined : String(coerced)
       continue
@@ -382,6 +389,8 @@ function coerceField(
   raw: unknown,
   property: string,
   options: ReadAssetOptions,
+  /** 这个属性在**请求体原文**里的整数 token（旁表查询结果），见调用点注释。 */
+  exactText?: string | undefined,
 ): unknown {
   const single = { [property]: raw }
   switch (kind) {
@@ -392,27 +401,27 @@ function coerceField(
       if (typeof raw === 'object' && raw !== null) {
         throw platformError('validation', `请求参数 ${property} 必须是字符串`)
       }
-      return legacyBodyText(single, property)
+      return legacyBodyText(single, property, exactText)
     case 'int':
-      return legacyBodyInt(single, property)
+      return legacyBodyInt(single, property, exactText)
     case 'intIgnored': {
       // 判形状、不落值：`deleted` 由 `delete` 端点写，`create` / `update` 上的提交值被
       // Jimmer 的 `@LogicalDeleted` 与 DraftInterceptor 覆盖（实测 `deleted:1` 落库仍是 0）。
-      return legacyBodyInt(single, property)
+      return legacyBodyInt(single, property, exactText)
     }
     case 'longIgnored':
       // 同上：`tenantId` 恒写上下文租户（实测提交 9999 落库仍是 2002）。
-      return legacyBodyLong(single, property)
+      return legacyBodyLong(single, property, exactText)
     case 'long':
-      return legacyBodyLong(single, property)
+      return legacyBodyLong(single, property, exactText)
     case 'idView':
-      return legacyBodyLongStrict(single, property)
+      return legacyBodyLongStrict(single, property, exactText)
     case 'idViewIgnored':
       // `updaterId` 与 `creatorId` 是同一份 `@IdView` 形状，但**写不写**不同：
       // `creatorId` 会改 `creator` 列，`updaterId` 提交什么都不改（`updater` 由
       // DraftInterceptor 用上下文用户覆盖 —— 实测 `updaterId:888` 落库仍是 `1`）。
       // 判据（`""` / `"null"` 是 400）照 `idView` 走，只是不落值。
-      return legacyBodyLongStrict(single, property)
+      return legacyBodyLongStrict(single, property, exactText)
     case 'dateTime':
       return legacyBodyDateTime(single, property)
     case 'dateTimeIgnored': {
@@ -546,7 +555,7 @@ function associationIdOfLoose(raw: unknown, property: string, loose: boolean): s
     if (loose) return null
     throw new Error(`请求体 ${property} 缺少 id，无法构造关联实体`)
   }
-  return legacyBodyLong({ id }, 'id') ?? null
+  return legacyBodyLong(record, 'id') ?? null
 }
 
 /** 只判形状（`updater` 用：它不落库，但形状错了仍然是 400）。 */
@@ -572,14 +581,16 @@ function assertReferenceShape(raw: unknown, property: string): void {
  */
 function assertReferenceIdReadable(raw: unknown): void {
   if (raw === null) return
-  const inner = (raw as Readonly<Record<string, unknown>>).id
+  const record = raw as Readonly<Record<string, unknown>>
+  const inner = record.id
   const absent =
     inner === undefined ||
     inner === null ||
     (typeof inner === 'string' && (inner.trim().length === 0 || inner.trim() === 'null'))
   if (absent) return
   // `Long` 通道：只判「读不出就 400」，返回值不用（这一列不落值）。
-  legacyBodyLong({ id: inner }, 'id')
+  // 传**内层对象**而不是 `{ id: inner }` 包壳：旁表按父容器引用查，包壳查不到原文。
+  legacyBodyLong(record, 'id')
 }
 
 /** 从已经过 {@link assertReferenceShape} 的对象里取 id；读不出就是 500。 */
@@ -595,7 +606,8 @@ function referenceIdOf(raw: unknown, property: string): string | null {
     throw new Error(`请求体 ${property} 的 id 读不出主键，无法构造关联实体`)
   }
   // 内层 id 仍然是 `Long?`（`{"id":1.9}` → `1`，实测）。
-  return legacyBodyLong({ id }, 'id') ?? null
+  // 同样传**内层对象本身**，让旁表按 (record, "id") 取到 19 位原文。
+  return legacyBodyLong(record, 'id') ?? null
 }
 
 /**
@@ -607,7 +619,9 @@ function referenceIdOf(raw: unknown, property: string): string | null {
  */
 function configTextOf(raw: unknown, property: string): string | null {
   if (raw === null) return null
-  if (typeof raw === 'object' && !Array.isArray(raw)) return JSON.stringify(raw)
+  // 旁表里记着内层 19 位整数的原文，`JSON.stringify` 看不到 —— 用保真序列化，
+  // 否则 `{"config":{"big":2121000000000000009}}` 会落成 `…000`（静默损坏）。
+  if (typeof raw === 'object' && !Array.isArray(raw)) return stringifyJsonPreservingIntegers(raw)
   throw platformError('validation', `请求参数 ${property} 必须是对象`)
 }
 
@@ -619,7 +633,7 @@ function configTextOf(raw: unknown, property: string): string | null {
  */
 function displayConfigTextOf(raw: unknown, property: string): string | null {
   if (raw === null) return null
-  if (typeof raw === 'object' && !Array.isArray(raw)) return JSON.stringify(raw)
+  if (typeof raw === 'object' && !Array.isArray(raw)) return stringifyJsonPreservingIntegers(raw)
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (trimmed.length === 0) {
@@ -662,23 +676,21 @@ function parseJsonObject(text: string): Readonly<Record<string, unknown>> | unde
 function associationIdsOf(raw: unknown, property: string, scalar: boolean): readonly string[] {
   if (raw === null) return []
   if (!Array.isArray(raw)) throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-  return raw.map((element) => {
-    // 请求体解析层的保真标记要按**数字**（不是对象）处理：`JSON.rawJSON` 的产物是
-    // 不透明对象，落到下面「对象元素」那一支会被当成 `{id: undefined}` → 500，
-    // 而 JVM 给它的是 400（`Cannot deserialize value of type IotThingModel from Number`）。
-    if (exactIntegerTextOf(element) !== undefined) {
-      if (!scalar) throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-      const exact = legacyBodyLong({ element }, 'element')
-      if (exact === undefined || exact === null) {
-        throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  return raw.map((element, index) => {
+    // 19 位编号的**数字**元素：旁表按 (数组, 下标) 给原文。
+    // 判据仍按数字走 —— 原文只影响取值，不改判「数字 vs 对象」的协议形状。
+    if (typeof element === 'number') {
+      const exact = exactIntegerTextAt(raw, index)
+      if (exact !== undefined) {
+        if (!scalar) throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+        return exact
       }
-      return exact
     }
     if (typeof element === 'string' || typeof element === 'number') {
       // 标量元素只对 `categoryIds` 合法：`thingModels: ["1"]` 在 JVM 上是 400
       // （`Cannot deserialize value of type IotThingModel from String`）。
       if (!scalar) throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
-      const parsed = legacyBodyLong({ element }, 'element')
+      const parsed = legacyBodyLong({ element }, 'element', exactIntegerTextAt(raw, index))
       if (parsed === undefined || parsed === null) {
         throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
       }
@@ -703,7 +715,7 @@ function associationIdsOf(raw: unknown, property: string, scalar: boolean): read
       || (typeof id === 'string' && (id.trim().length === 0 || id.trim() === 'null'))) {
       throw new Error('关联集合的元素缺少主键，无法构造目标实体')
     }
-    const parsed = legacyBodyLong({ id }, 'id')
+    const parsed = legacyBodyLong(record, 'id')
     if (parsed === undefined || parsed === null) {
       throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
     }

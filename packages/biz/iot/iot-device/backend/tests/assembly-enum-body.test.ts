@@ -3,6 +3,7 @@ import {
   receiveIndexedBody,
   sourceAt,
 } from '../controller/assembly-controller.ts'
+import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
 
 /**
  * `call.receive<AssemblyConfiguration>()` 里两处**枚举**位置的判据。
@@ -85,5 +86,45 @@ describe('请求体形状与平台层同一句文案', () => {
     expect(() => receiveIndexedBody('42', 'application/json')).toThrow('请求体缺失')
     expect(() => receiveIndexedBody('{}', 'text/plain')).toThrow('请求体缺失')
     expect(() => receiveIndexedBody('{bad', 'application/json')).toThrow('请求体缺失')
+  })
+})
+
+/**
+ * 装配写侧的 19 位整数：`modelId` / `id` / `connectionId` 都是 `String` 位置。
+ *
+ * Jackson 的 `StringDeserializer` 收数字时用 **JSON 原始 token 文本**，所以
+ * `{"modelId":2120767884497321984}` 在 JVM 上读到的是那串 19 位。修前这里走
+ * `String(number)`，得到 `2120767884497322000` —— 一个指不回任何模型的键，
+ * 症状是「装配保存成功但模型关联丢了」。
+ *
+ * 两次解析出两棵树的坑也钉在这里：`receiveIndexedBody` 必须与旁表**同一次**解析，
+ * 否则 `exactIntegerTextAt(内层对象, 'modelId')` 永远是 `undefined`。
+ */
+describe('装配写侧：19 位整数按原文取值', () => {
+  test('内层对象的 `modelId` 原文可从旁表 / 原文索引取到', () => {
+    const { parsed, origin } = PUT(
+      '{"components":[{"modelId":2120767884497321984,"id":8120000000000000123}]}',
+    )
+    const root = parsed as Record<string, any>
+    const component = (root.components as Record<string, unknown>[])[0]!
+    // 值本身仍是朴素解析的形状（协议形状不变）。
+    expect(component.modelId).toBe(2120767884497322000)
+    // 原文：旁表与原文索引（同一棵树上的两份索引）都可查。
+    expect(exactIntegerTextAt(component, 'modelId')).toBe('2120767884497321984')
+    expect(sourceAt(origin, component, 'modelId')).toBe('2120767884497321984')
+    expect(sourceAt(origin, component, 'id')).toBe('8120000000000000123')
+  })
+
+  test('枚举序号判据不受影响：`kind: 1` 收、`kind: 1.0` 400', () => {
+    // 这一条守着「两份索引挂在同一次解析上」：换成两次解析时 `sourceAt` 恒 undefined，
+    // 于是合法的 `kind: 1` 会被判成 400（修这一版之前踩过的形状）。
+    const ok = PUT('{"components":[{"actions":[{"key":"a","steps":[{"kind":1}]}]}]}')
+    const okRoot = ok.parsed as Record<string, any>
+    const step = ((okRoot.components[0].actions[0].steps) as Record<string, unknown>[])[0]!
+    expect(sourceAt(ok.origin, step, 'kind')).toBe('1')
+    const bad = PUT('{"components":[{"actions":[{"key":"a","steps":[{"kind":1.0}]}]}]}')
+    const badRoot = bad.parsed as Record<string, any>
+    const badStep = ((badRoot.components[0].actions[0].steps) as Record<string, unknown>[])[0]!
+    expect(sourceAt(bad.origin, badStep, 'kind')).toBe('1.0')
   })
 })

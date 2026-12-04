@@ -41,7 +41,13 @@ import {
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import {
+  parseJsonWithNumberSources,
+  platformError,
+  visitTenantIdOf,
+  type HttpContext,
+  type NumberSources,
+} from '@zjarlin/platform-http/shared'
 import type {
   ActionBinding,
   ActionStep,
@@ -866,30 +872,12 @@ export function receiveIndexedBody(
   raw: string,
   contentType: string | null,
 ): { readonly body: Readonly<Record<string, unknown>>; readonly origin: OriginalSlots } {
-  // 前置三档交给平台层判：它们与 Jackson 的文案完全一致，重复实现容易走偏。
+  // 前置三档（Content-Type / 空体 / 非对象顶层）交给平台层判：文案与 Jackson 完全一致。
   receiveJsonBody(raw, contentType)
-  const slots = new WeakMap<object, Map<string, string>>()
-  const arrays = new WeakSet<object>()
-  const parsed: unknown = JSON.parse(raw, function (this: unknown, key: string, value: unknown, context?: { source?: string }) {
-    const parent = this
-    if (parent !== null && typeof parent === 'object') {
-      if (Array.isArray(parent)) {
-        arrays.add(parent)
-      }
-      if (typeof value === 'number' && context?.source !== undefined) {
-        const slot = Array.isArray(parent) ? String(parent.indexOf(value)) : key
-        let map = slots.get(parent)
-        if (map === undefined) {
-          map = new Map()
-          slots.set(parent, map)
-        }
-        map.set(slot, context.source)
-      }
-    }
-    return value
-  } as never)
+  // 一次解析同时拿「值」与「每个数字 token 的原文」：两棵独立的树会让 WeakMap 对不上。
+  const { value, sources } = parseJsonWithNumberSources(raw)
   // `receiveJsonBody` 已经保证是对象（不是数组、不是标量）。
-  return { body: parsed as Readonly<Record<string, unknown>>, origin: { slots, arrays } }
+  return { body: value as Readonly<Record<string, unknown>>, origin: sources }
 }
 
 /**
@@ -918,12 +906,17 @@ export function receiveIndexedBody(
  * 于是「父容器 → { 槽位 → 原文 }」可以照实记：对象槽位是键名，数组槽位是下标。
  * 同一字段出现在不同层级（`steps[0].kind` 与 `condition.kind`）各记各的。
  */
-export interface OriginalSlots {
-  /** 父容器 → 槽位 → 原文。 */
-  readonly slots: WeakMap<object, ReadonlyMap<string, string>>
-  /** 数组父容器的槽位必须能当数组下标用（`"0"` 而不是 `"kind"`）。 */
-  readonly arrays: WeakSet<object>
-}
+/**
+ * 装配写侧的**原文索引**：`父容器 → 槽位 → JSON 数字原文`。
+ *
+ * 现在直接复用平台层的 {@link NumberSources}（`parseJsonWithNumberSources` 一次解析
+ * 同时交回「值」和「索引」）。早先这里是自己 `JSON.parse` 一份 —— 那会得到**两棵
+ * 不同的树**，`WeakMap` 的键永远对不上，19 位主键原文也就拿不到。
+ *
+ * 索引记的是**每一个**数字 token，不只 19 位：枚举序号要区分 `1`（`IntNode`）与
+ * `1.0`（`DoubleNode`），而两者在值上是同一个 `number`。
+ */
+export type OriginalSlots = NumberSources
 
 /** 沿「父容器 + 槽位」取一次原文；不是数字或形态不符就 `undefined`。 */
 export function sourceAt(origin: OriginalSlots | undefined, parent: unknown, slot: string): string | undefined {

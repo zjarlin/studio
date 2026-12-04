@@ -44,7 +44,7 @@
  * 「JSON 里必须有这个键」—— 有默认值时 Jackson 走的是另一个构造器。
  */
 
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt, platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 export { assemblyOwnerAssetId, assemblyOwnerText, assemblyOwnerTextOf } from '../assembly-id.ts'
 
 /** `PlatformWeb.kt` 的 `respondRequestBodyError()` 文案，逐字（与 `legacy-body.ts` 同源）。 */
@@ -67,15 +67,21 @@ function isPlainObject(value: unknown): value is Readonly<Record<string, unknown
  * 缺键或 `null` → 400；数字/布尔**接受**并转文本（`key: 1` → `"1"`，Jackson 的
  * `StringDeserializer` 行为）；数组/对象 → 400。
  */
-export function requiredBodyText(body: Readonly<Record<string, unknown>>, field: string): string {
+export function requiredBodyText(
+  body: Readonly<Record<string, unknown>>,
+  field: string,
+  exactText?: string | undefined,
+): string {
   const value = body[field]
   if (typeof value === 'string') {
     return value
   }
   if (typeof value === 'number' || typeof value === 'boolean') {
-    // 与 `legacyBodyText` 同一条偏离：JVM 用的是 JSON 里的**原始 token 文本**
-    // （`1.0` → `"1.0"`），TS 的 `JSON.parse` 已经把 token 变成 number，原文丢了。
-    return String(value)
+    // Jackson 的 `StringDeserializer` 收数字时用的是 **JSON 原始 token 文本**：
+    // `{"modelId":2120767884497321984}` 读到的是那串 19 位，而 `String(number)`
+    // 会给 `2120767884497322000` —— 一个指不回任何模型的主键。原文由调用点提供
+    // （旁表 / 原文索引），拿不到时才退回 `String(value)`（`1.0` → `"1"` 那条已知偏离）。
+    return exactText ?? exactIntegerTextAt(body, field) ?? String(value)
   }
   throw assemblyBodyShapeError()
 }
@@ -89,6 +95,7 @@ export function requiredBodyText(body: Readonly<Record<string, unknown>>, field:
 export function optionalBodyText(
   body: Readonly<Record<string, unknown>>,
   field: string,
+  exactText?: string | undefined,
 ): string | null {
   const value = body[field]
   if (value === undefined || value === null) {
@@ -98,7 +105,8 @@ export function optionalBodyText(
     return value
   }
   if (typeof value === 'number' || typeof value === 'boolean') {
-    return String(value)
+    // 同 {@link requiredBodyText}：19 位主键必须用原文。
+    return exactText ?? exactIntegerTextAt(body, field) ?? String(value)
   }
   throw assemblyBodyShapeError()
 }
@@ -127,7 +135,7 @@ export function optionalTextField<F extends string>(
 export function bodyArrayOf<T>(
   body: Readonly<Record<string, unknown>>,
   field: string,
-  element: (value: unknown) => T,
+  element: (value: unknown, index: number) => T,
 ): readonly T[] {
   const value = body[field]
   if (value === undefined) {
@@ -136,7 +144,7 @@ export function bodyArrayOf<T>(
   if (!Array.isArray(value)) {
     throw assemblyBodyShapeError()
   }
-  return value.map(element)
+  return value.map((item, index) => element(item, index))
 }
 
 /** Kotlin **可空**嵌套 `data class` 属性：缺键与 `null` 都回 `null`，非对象 400。 */

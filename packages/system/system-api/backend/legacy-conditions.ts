@@ -23,7 +23,7 @@
  * 结论相反，只有实现里分开放才守得住。
  */
 
-import { exactIntegerTextOf, platformError } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt, platformError } from '@zjarlin/platform-http/shared'
 
 export const INTEGER_TEXT = /^[+-]?\d+$/
 
@@ -89,20 +89,30 @@ export type IntegerCoercion =
  * 规范成十进制字符串而不是 `number`：`Long` 主键会越过 2^53，走 `Number` 就丢精度。
  * 二进制位宽只影响范围判断。
  */
-export function coerceIntegerText(raw: unknown, bits: 32 | 64): IntegerCoercion {
+export function coerceIntegerText(
+  raw: unknown,
+  bits: 32 | 64,
+  /**
+   * 这个位置在**请求体原文**里的整数 token（`exactIntegerTextAt(父容器, 槽位)`）。
+   *
+   * 只有显式查过旁表的位置才拿得到原文 —— 读侧所有调用点都是
+   * 「`Object.entries(...)` 里的 (容器, 键名)」或「数组 + 下标」，所以都传得进来。
+   * 不传 = 退回 `number`（19 位会舍，与修复前同行为）。
+   */
+  exactText?: string | undefined,
+): IntegerCoercion {
   const min = bits === 32 ? -(2n ** 31n) : -(2n ** 63n)
   const max = bits === 32 ? 2n ** 31n - 1n : 2n ** 63n - 1n
   const bounded = (parsed: bigint): IntegerCoercion =>
     parsed < min || parsed > max ? { kind: 'invalid' } : { kind: 'value', text: parsed.toString() }
   // 请求体解析层（`parseJsonPreservingIntegers`）把「经 `number` 中转会变」的**整数**
-  // 字面量换成了标记：那是精确的原文，直接进制，不要再退回 `number`（19 位会舍）。
+  // 字面量原文记在旁表里：直接进制，不要再退回 `number`（19 位会舍）。
   //
-  // 标记**只**出现在整数 token 上（判据在 `exactIntegerReviver` 里：`^-?\d+$`），
-  // 但这条分支仍按整数写法再判一次 —— `exactIntegerTextOf()` 对普通 `number` 也给
-  // 十进制文本（`112.9`），那是「截断」那一支的事，不能在这里 `BigInt`。
-  const exact = exactIntegerTextOf(raw)
-  if (exact !== undefined) {
-    return bounded(BigInt(exact))
+  // 旁表**只**记整数 token（判据在 `exactIntegerReviver` 里：`^-?\d+$`），
+  // 所以这里可以放心 `BigInt`；没查到就是没记（普通数字 / 字符串 / 非法值），
+  // 走下面原有的分支。
+  if (exactText !== undefined) {
+    return bounded(BigInt(exactText))
   }
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) {
@@ -177,13 +187,12 @@ export function coerceBoolean(raw: unknown): BooleanCoercion {
  * 中文 400。**不 trim**：`{"name":"部 "}` 在真库上回 0 行，trim 掉就回 9 行 ——
  * 那是把「用户搜不到」变成「用户搜到了别的」。
  */
-export function textOf(value: unknown): string | null {
+export function textOf(value: unknown, exactText?: string | undefined): string | null {
   if (typeof value === 'string') return value
   // Jackson 的 `StringDeserializer` 收数字时给的是**原始 token 的十进制文本**
-  // （`{"productKey":2120767884497321984}` 落库那一串 19 位）。标记给的正是原文，
-  // 而 `number` 分支只能是「本来就是安全整数」的那些。
-  const exact = exactIntegerTextOf(value)
-  if (exact !== undefined) return exact
+  // （`{"productKey":2120767884497321984}` 落库那一串 19 位）。只有显式查过旁表的
+  // 调用点才拿得到它，`number` 分支只能是「本来就是安全整数」的那些。
+  if (exactText !== undefined) return exactText
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)
   if (typeof value === 'boolean') return String(value)
   return null
@@ -632,9 +641,11 @@ export function entityConditions(
       }
       continue
     }
+    // 键值对来自**同一棵**解析树，所以原文可以按 (condition, name) 从旁表取。
+    const exact = exactIntegerTextAt(condition, name)
     const scalar = spec.scalars[name]
     if (scalar !== undefined) {
-      const predicate = entityScalarPredicate(scalar, name, raw, dialect)
+      const predicate = entityScalarPredicate(scalar, name, raw, dialect, exact)
       if (predicate !== null) {
         clauses.push(predicate.sql)
         params[`entity_${name}`] = predicate.value
@@ -643,7 +654,7 @@ export function entityConditions(
     }
     const ignored = spec.ignored[name]
     if (ignored !== undefined) {
-      assertIgnoredShape(ignored, name, raw)
+      assertIgnoredShape(ignored, name, raw, exact)
     }
   }
   return conditionClauseOf(clauses, params)
@@ -654,12 +665,14 @@ export function entityScalarPredicate(
   name: string,
   raw: unknown,
   dialect: string,
+  /** `exactIntegerTextAt(condition, name)`：19 位整数的原文（没有就是 `undefined`）。 */
+  exactText?: string | undefined,
 ): EntityPredicate | null {
   /** 这一条条件的参数名：用属性名，重复属性不会出现（`Object.entries` 的键唯一）。 */
   const parameter = `entity_${name}`
   switch (scalar.kind) {
     case 'text': {
-      const text = textOf(raw) ?? invalidParameter(name)
+      const text = textOf(raw, exactText) ?? invalidParameter(name)
       // `value.isBlank()` 在 Kotlin 侧就是「不参与查询」；空串与全空白都走这支。
       if (text.trim().length === 0) {
         return null
@@ -668,7 +681,7 @@ export function entityScalarPredicate(
     }
     case 'int':
     case 'long': {
-      const coerced = coerceIntegerText(raw, scalar.kind === 'int' ? 32 : 64)
+      const coerced = coerceIntegerText(raw, scalar.kind === 'int' ? 32 : 64, exactText)
       if (coerced.kind === 'absent') {
         return null
       }
@@ -785,8 +798,13 @@ export function jsonArrayLiteral(raw: unknown, name: string, element: 'string' |
     throw platformError('validation', `请求参数 ${name} 格式错误`)
   }
   const normalized: unknown[] = []
-  for (const item of raw) {
-    normalized.push(element === 'long' ? longElementOf(item, name) : stringElementOf(item, name))
+  for (const [index, item] of raw.entries()) {
+    // 旁表按 **(数组, 下标)** 取整数 token 原文：`[8120000000000000101]` 这种
+    // 19 位编号经 `number` 中转会变，而 `List<Long>` / `List<String>` 都要求原文。
+    const exact = exactIntegerTextAt(raw, index)
+    normalized.push(
+      element === 'long' ? longElementOf(item, name, exact) : stringElementOf(item, name, exact),
+    )
   }
   return JSON.stringify(normalized)
 }
@@ -801,9 +819,9 @@ export function jsonArrayLiteral(raw: unknown, name: string, element: 'string' |
  *   都回 0 行），所以这里保留成 `null` 而不是报错；
  * - 布尔 / 对象 / 数组 → 400（实测 `{"menuIds":[true]}` 是 400）。
  */
-function longElementOf(item: unknown, name: string): number | null {
+function longElementOf(item: unknown, name: string, exactText?: string | undefined): number | null {
   if (item === null) return null
-  const coerced = coerceIntegerText(item, 64)
+  const coerced = coerceIntegerText(item, 64, exactText)
   if (coerced.kind === 'invalid') {
     throw platformError('validation', `请求参数 ${name} 格式错误`)
   }
@@ -831,10 +849,13 @@ function longElementOf(item: unknown, name: string): number | null {
  * - `null` 进 `ArrayList` 成为 `null`（库里 `[null]` 能被 `[null]` 命中）。
  * - 对象 / 数组 → 400（实测 `{"websites":[{"a":1}]}` 与 `[["a"]]` 都是 400）。
  */
-function stringElementOf(item: unknown, name: string): string | null {
+function stringElementOf(item: unknown, name: string, exactText?: string | undefined): string | null {
   if (item === null) return null
   if (typeof item === 'string') return item
   if (typeof item === 'boolean') return String(item)
+  // 整数 token 的原文优先（`8120000000000000101` 走 `String(number)` 会变）；
+  // 小数 / 指数写法仍是有意偏离，见 {@link numberTokenText}。
+  if (exactText !== undefined) return exactText
   if (typeof item === 'number') return numberTokenText(item)
   throw platformError('validation', `请求参数 ${name} 格式错误`)
 }
@@ -875,8 +896,8 @@ function canonicalLongSet(raw: unknown, name: string): string {
     throw platformError('validation', `请求参数 ${name} 格式错误`)
   }
   const values = new Set<bigint>()
-  for (const element of raw) {
-    const coerced = coerceIntegerText(element, 64)
+  for (const [index, element] of raw.entries()) {
+    const coerced = coerceIntegerText(element, 64, exactIntegerTextAt(raw, index))
     // `null` 元素会进 HashSet，导致永不相等；`absent` 之外的非法值都是 400。
     if (coerced.kind === 'absent') {
       throw platformError('validation', `请求参数 ${name} 格式错误`)
@@ -915,10 +936,15 @@ function canonicalLongSetSql(column: string, dialect: string): string {
 }
 
 /** 不参与过滤的键的形状校验；形状合法就什么都不做。 */
-function assertIgnoredShape(kind: IgnoredKind, name: string, raw: unknown): void {
+function assertIgnoredShape(
+  kind: IgnoredKind,
+  name: string,
+  raw: unknown,
+  exactText?: string | undefined,
+): void {
   if (kind === 'long') {
     // 与参与过滤的整型同一套强转，只是结果被丢掉。
-    if (coerceIntegerText(raw, 64).kind !== 'value') {
+    if (coerceIntegerText(raw, 64, exactText).kind !== 'value') {
       throw platformError('validation', `请求参数 ${name} 格式错误`)
     }
     return
@@ -927,13 +953,13 @@ function assertIgnoredShape(kind: IgnoredKind, name: string, raw: unknown): void
     if (!Array.isArray(raw)) {
       throw platformError('validation', `请求参数 ${name} 格式错误`)
     }
-    for (const element of raw) {
+    for (const [index, element] of raw.entries()) {
       // `List<long>`（**原始类型**，不是 `List<Long>`）的元素是 `null` 时 Jackson 抛
       // `Cannot map \`null\` into type \`long\``，归一成形状错误。
       // 182 实测：`{"deptIds":[null]}` / `{"menuIds":[null]}` / `{"childrenIds":[null]}`
       // 全是 400；而 `longset`（`Set<Long>`，见 `canonicalLongSet`）的 `[null]` 是 200
       // —— 两者**不能**统一，差在 Java 侧的元素类型是原始类型还是包装类型。
-      if (element === null || coerceIntegerText(element, 64).kind === 'invalid') {
+      if (element === null || coerceIntegerText(element, 64, exactIntegerTextAt(raw, index)).kind === 'invalid') {
         throw platformError('validation', `请求参数 ${name} 格式错误`)
       }
     }
@@ -1436,9 +1462,10 @@ export function entityFilters(
       }
       continue
     }
+    const exact = exactIntegerTextAt(condition, name)
     const scalar = spec.scalars[name]
     if (scalar !== undefined) {
-      const filter = entityFilterOf(scalar, name, raw)
+      const filter = entityFilterOf(scalar, name, raw, exact)
       // `undefined` = `value.isBlank()` 那种「提交了但不参与查询」（Kotlin 侧
       // `text` 分支的 `if (text.isBlank()) return null`）。
       if (filter !== undefined) {
@@ -1448,7 +1475,7 @@ export function entityFilters(
     }
     const ignored = spec.ignored[name]
     if (ignored !== undefined) {
-      assertIgnoredShape(ignored, name, raw)
+      assertIgnoredShape(ignored, name, raw, exact)
     }
   }
   return filters
@@ -1464,10 +1491,11 @@ function entityFilterOf(
   scalar: EntityFilterScalar,
   name: string,
   raw: unknown,
+  exactText?: string | undefined,
 ): FieldFilter | undefined {
   switch (scalar.kind) {
     case 'text': {
-      const text = textOf(raw) ?? invalidParameter(name)
+      const text = textOf(raw, exactText) ?? invalidParameter(name)
       // `value.isBlank()` 在 Kotlin 侧就是「不参与查询」。**不能**折成空串 `contains`
       // —— 那会生成 `like '%%'`，虽然结果相同，但 WHERE 上多了一条、`total` 的口径
       // 也就跟着换了一条路径才能对上。
@@ -1478,7 +1506,7 @@ function entityFilterOf(
     }
     case 'int':
     case 'long': {
-      const coerced = coerceIntegerText(raw, scalar.kind === 'int' ? 32 : 64)
+      const coerced = coerceIntegerText(raw, scalar.kind === 'int' ? 32 : 64, exactText)
       if (coerced.kind === 'absent') {
         return undefined
       }

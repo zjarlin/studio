@@ -378,9 +378,9 @@ export function jsonNumberValue(value: unknown): number | undefined {
 }
 
 /**
- * **请求体**里的整数精度还原：把「经 `number` 中转会变形」的整数字面量换成不透明标记。
+ * **请求体**里的整数原文保真（旁表）：解析结果**形状不变**，原文记在旁边。
  *
- * ## 为什么请求侧与响应侧都要这一条
+ * ## 为什么请求侧需要它
  *
  * 响应侧的原文保真是 {@link parseJsonPreservingNumbers}（库里的 JSONB 原文 → 逐字节
  * 写回去）。请求侧是**反方向**的同一个问题，但后果更重：
@@ -392,108 +392,229 @@ export function jsonNumberValue(value: unknown): number | undefined {
  * | `{"config":{"a":2120767884497321984}}` | `{a: 2120767884497322000}` | 落进 `jsonb` 列的原文已经变形 |
  *
  * 白名单式地「只修 id 字段」不够：雪花号会出现在主键、`*Ids`、`jsonb` 内嵌文档、
- * `creatorId` 等任何位置，而**每一处都要求原文**。所以判据只有一条、放在最上游：
- * 凡是「整数写法 + 经 `number` 中转会变」的 token，一律换成 {@link ExactIntegerText}
- * 标记。
+ * `creatorId` 等任何位置，而**每一处都要求原文**。所以判据只有一条、放在最上游。
  *
- * ## 为什么是标记而不是字符串
+ * ## 为什么记在**旁表**，而不是把值换成标记对象（2026-12-04 实测推翻的上一版）
  *
- * 换成十进制字符串会改变**落库形态**：`{"config":{"a":2126…984}}` 会存成
- * `{"config":{"a":"2126…984"}}` —— 那是比精度更严重的差异（`jsonb` 列的类型契约变了，
- * 前端读到的也是字符串）。标记的 `toJSON()` 还原成**数字字面量**，所以：
+ * 上一版把 19 位整数换成不透明标记对象（`JSON.rawJSON()` 或自定义类）。它在
+ * 「只读 `Long` 列」的端点上是对的，但**任何一处「这个值是不是容器」的判据都会翻**：
+ * 全仓有 **207 处** `typeof x === 'object'`，判的是「对象进文本列 → 400」
+ * 「关联必须是对象」这类**协议形状**。标记对它们一律呈现为「对象」，于是同一份
+ * 请求体在 JVM 与 TS 上给出不同状态码 —— 实测（同一份库 `wt_tele_probe`，
+ * `:48271` ↔ `:48262`，14 种列 × 值组合）：
  *
- * - `JSON.stringify(body)`（落 `jsonb` 列、写日志、回包）逐字节等于原文；
- * - 下游读取器用 {@link exactIntegerTextOf} 取原文，字符串列 / `Long` 列也拿到精确值。
+ * | 提交 | JVM | 标记方案 | 旁表方案 |
+ * | --- | --- | --- | --- |
+ * | `device/create {"ratedCurrent":8120000000000000123}` | 200，落 `8.12e+18` | **400**（回归） | 200，同 JVM |
+ * | `product/create {"name":8120000000000000123}` | 200，落那串 19 位 | **400**（回归） | 200，落 19 位 |
+ * | `device/create {"latitude":8120000000000000123}` | 500（PG 收不下） | **400** | 500，同 JVM |
+ *
+ * 「让 207 处判据逐个认识标记」不是可选项：那是一张**永远补不全**的清单，而漏一处
+ * 的症状是「特定列的特定输入」回错状态码 —— 比精度本身更难查。所以标记**不在值上**：
+ *
+ * - 解析结果与朴素解析**完全同形**（19 位整数仍是那个舍过的 `number`），
+ *   所有类型判据、所有 `JSON.stringify` 落库路径**一行都不用改**；
+ * - 原文记在 {@link integerTextTable}（`WeakMap<父容器, Map<槽位, 原文>>`），
+ *   谁需要精确值谁就问 {@link exactIntegerTextAt}。
+ *
+ * 代价是**只有显式查过表的地方**拿到精确值。这比「静默改变全仓类型判据」好：
+ * 一个没接上的读取器表现为「这一列仍用舍过的值」（与修复前同症状、可测），
+ * 而不是「另一列的协议形状变了」（症状在别处、不可测）。
  *
  * ## 判据的三条
  *
  * 1. token 原文匹配 `^-?\d+$`（`1.0` / `1e21` 不是整数 token，不碰）；
  * 2. `!Number.isSafeInteger(value)`（安全整数经 `number` 中转本来就不变）；
- * 3. 运行期有 `JSON.rawJSON`（没有就原样返回 —— 精度已在 `JSON.parse` 里丢了，
- *    补不回来的情况下不要产生一半新形状）。
- *
- * 注意**不能**顺手把 `1.0 → 1` 也修掉：那是已知偏离（`JSON.stringify(1.0) === "1"`），
- * 而它在请求侧会让 `{"config":{"x":1.0}}` 的落库形态与 JVM 不同 —— 与它相比，
- * 「19 位整数被舍成另一个数」是数据错误，这一条是排版差异。
+ * 3. 运行期 reviver 拿得到 `context.source`（拿不到就退化成朴素解析 —— 原文已经
+ *    没了，不产生一半新形状）。
  */
 export function parseJsonPreservingIntegers(text: string): unknown {
-  const raw = rawJsonFactory()
-  if (raw === null) return JSON.parse(text)
-  return JSON.parse(text, exactIntegerReviver())
+  if (!integerTextFidelityAvailable()) return JSON.parse(text)
+  return JSON.parse(text, exactIntegerReviver(null))
 }
 
 /**
- * reviver：只把**不安全的整数字面量**换成其原文（字符串形态）。
+ * 数字 token 的原文索引：`父容器 → 槽位 → 原文`，**所有**数字 token 都记。
  *
- * 与 {@link jacksonNumberText} 的分工：那个回答「JVM 会把这个数字写成什么」
- * （小数按 `Double.toString` 归一），这个回答「原文是哪一串」（请求侧不能改原文）。
+ * ## 与旁表（{@link exactIntegerTextAt}）的分工
+ *
+ * 两者是同一棵树上的两份索引，判据不同：
+ *
+ * | 索引 | 记什么 | 谁用 |
+ * | --- | --- | --- |
+ * | 旁表 `integerTextTable` | 只有「经 `number` 中转会变」的整数 token | 落库取值（19 位主键、`jsonb` 内嵌号） |
+ * | 本索引 | **每一个**数字 token（`1` / `1.0` / `1e0` / 19 位） | 区分 `IntNode` 与 `DoubleNode` 的地方（枚举序号：`{"kind":1}` 收、`{"kind":1.0}` 400） |
+ *
+ * 为什么不让需要「所有 token」的那一侧自己去 `JSON.parse`：两次解析出来的是
+ * **两棵不同的树**，`WeakMap` 的键对不上（`assembly-controller.ts` 的
+ * `receiveIndexedBody` 踩过，注释还写在那里）。所以必须同一次解析、同时交回。
  */
-function exactIntegerReviver() {
+export interface NumberSources {
+  /** 父容器 → 槽位 → 原文（数组槽位是**下标字符串**）。 */
+  readonly slots: WeakMap<object, ReadonlyMap<string, string>>
+  /** 数组父容器（槽位必须能当数组下标用）。 */
+  readonly arrays: WeakSet<object>
+}
+
+/** {@link parseJsonPreservingIntegers} 的「带原文索引」版本；一次解析、两份索引。 */
+export function parseJsonWithNumberSources(text: string): {
+  readonly value: unknown
+  readonly sources: NumberSources
+} {
+  const sources: NumberSources = {
+    slots: new WeakMap<object, ReadonlyMap<string, string>>(),
+    arrays: new WeakSet<object>(),
+  }
+  if (!integerTextFidelityAvailable()) {
+    return { value: JSON.parse(text), sources }
+  }
+  return { value: JSON.parse(text, exactIntegerReviver(sources)), sources }
+}
+
+/**
+ * 父容器 → 槽位 → **整数原文**。只有「经 `number` 中转会变」的整数字面量在里面。
+ *
+ * 键是**父容器引用**（对象或数组），所以整棵树被 GC 掉时索引跟着走，不会泄漏、
+ * **也不会跨请求**：这是它比「值 → 原文」那张全局表更硬的地方（后者会把前一个请求
+ * 的原文套到后一个请求里恰好舍成同一个 `number` 的字面量上 —— 数据损坏，不是 400）。
+ */
+const integerTextTable = new WeakMap<object, Map<string, string>>()
+
+/**
+ * reviver：只**记录**不安全整数字面量的原文，返回值原样交回。
+ *
+ * `this` 是**重建后的父容器**、且自底向上调用，所以「父容器 + 槽位」在解析当刻
+ * 就能算准：对象槽位是键名（reviver 的 `key`），数组槽位是下标
+ * （`Array.prototype.indexOf`，reviver 不给下标）。整棵树与它的索引因此天然对齐 ——
+ * 不需要第二次解析，也不会踩「两次 `JSON.parse` 出来的对象是两个引用、`WeakMap`
+ * 对不上」那个坑（本仓在 `assembly-controller.ts` 的 `receiveIndexedBody` 踩过，
+ * 注释就写在那里）。
+ */
+function exactIntegerReviver(sources: NumberSources | null) {
   return function reviver(
     this: unknown,
-    _key: string,
+    key: string,
     node: unknown,
     context?: JsonSourceContext,
   ): unknown {
     if (typeof node !== 'number') return node
-    if (Number.isSafeInteger(node)) return node
     const source = context?.source
-    if (typeof source !== 'string' || !/^-?\d+$/.test(source)) return node
-    return new ExactIntegerText(source)
+    if (typeof source !== 'string') return node
+    const parent = this
+    if (parent === null || typeof parent !== 'object') return node
+    // 槽位就是 reviver 的 `key`：对象里是属性名，数组里是**下标字符串**。
+    // 不要用 `parent.indexOf(node)` 代替 —— 相邻的两个 19 位编号可能舍成同一个
+    // `number`（`[8120000000000000101, 8120000000000000101]` 与舍到同一值的一对），
+    // 那时 `indexOf` 会给第一个下标，后一个槽位就永远查不到原文。
+    const slot = key
+    if (sources !== null) {
+      // 「所有数字 token」那一份：枚举序号判据要用（`1` 与 `1.0` 在值上看不出差别）。
+      if (Array.isArray(parent)) sources.arrays.add(parent)
+      let all = sources.slots.get(parent)
+      if (all === undefined) {
+        all = new Map()
+        sources.slots.set(parent, all)
+      }
+      ;(all as Map<string, string>).set(slot, source)
+    }
+    // 「经 number 会变」的那一份：落库取值要用。判据见
+    // {@link parseJsonPreservingIntegers} 上方的三条。
+    if (Number.isSafeInteger(node) || !/^-?\d+$/.test(source)) return node
+    let slots = integerTextTable.get(parent)
+    if (slots === undefined) {
+      slots = new Map()
+      integerTextTable.set(parent, slots)
+    }
+    slots.set(slot, source)
+    return node
   }
 }
 
 /**
- * 请求体里的一个**原文保真整数**（{@link parseJsonPreservingIntegers} 的产物）。
+ * 从「**解析出来的父容器** + 槽位」取原文 —— 请求侧读取器拿精确值的唯一入口。
  *
- * 它是一个类而不是 `JSON.rawJSON()` 的返回值，因为需要**同时**满足两件事：
- * `JSON.stringify` 还原数字字面量（落 `jsonb`）、`String(value)` 给出十进制原文
- * （`legacyBodyLong` / `textOf` 那条路）。`JSON.rawJSON()` 的产物没有 `toString`，
- * `String(marker)` 会抛 `TypeError: No default value`。
+ * 两个参数正好是大多数读取器已有的东西：`legacyBodyLong(body, 'id')` 的 `body` 与
+ * `'id'`、`Object.entries(condition)` 的 `condition` 与键名、数组元素的父数组与下标。
  *
- * 键序：`toJSON()` 在原型上，所以 `Object.keys(标记)` 是空的 —— 这对「未知键静默跳过」
- * 的那些读侧很重要（否则 `{"config":{…}}` 里凭空多一个 `rawJSON` 键）。
+ * ## 为什么没有「只按值反查」的入口（实测否决过）
+ *
+ * 拿一个裸 `number` 去全局表里查原文，有两条致命性质：**跨请求污染**（前一个请求的
+ * 原文套到后一个请求里恰好舍成同一个数的字面量上）与**同树歧义**（两个相距 < 1024
+ * 的 19 位编号舍成同一个 `number`）。两条都是**数据损坏**，不是 400。槽位索引
+ * 天然没有这两个问题。
+ *
+ * `undefined` 表示「这个位置不是 19 位整数字面量」—— 调用方必须退回既有判据
+ * （`String(value)` / `Math.trunc(value)` / 400），**不要**猜。
  */
-export class ExactIntegerText {
-  readonly #text: string
-
-  constructor(text: string) {
-    this.#text = text
-  }
-
-  /** 十进制原文（负数带 `-`，不带 `+`）。 */
-  toString(): string {
-    return this.#text
-  }
-
-  valueOf(): number {
-    return Number(this.#text)
-  }
-
-  toJSON(): unknown {
-    const factory = rawJsonFactory()
-    return factory === null ? this.#text : factory(this.#text)
-  }
+export function exactIntegerTextAt(parent: unknown, slot: string | number): string | undefined {
+  if (parent === null || typeof parent !== 'object') return undefined
+  return integerTextTable.get(parent)?.get(String(slot))
 }
 
 /**
- * 从「可能被 {@link parseJsonPreservingIntegers} 标记过」的值取**十进制原文**。
+ * 把「旁表记着原文」的那棵树写成 JSON 文本，**19 位整数还原成原文**。
  *
- * 普通 `number`（安全整数）给 `String(value)`；标记给原文；其余 `undefined`。
- * 这是所有请求侧读取器改写的唯一入口 —— 读侧读 JSONB 时**不该**用它
- * （那边的原文来自 {@link parseJsonPreservingNumbers}）。
+ * ## 为什么需要它（`JSON.stringify` 会把旁表绕过去）
+ *
+ * 旁表方案的代价是「形状不变」：`config` / `displayConfig` 这类 `jsonb` 列靠
+ * `JSON.stringify(body)` 落库，函数只看得到舍过的 `number`，旁表在这条路上等于不存在。
+ * 实测（`wt_tele_probe`）：`{"displayConfig":{"big":2121000000000000009}}` 在 JVM 上
+ * 落 `…009`，只用 `JSON.stringify` 会落 `…000` —— 静默的数据损坏，比 400 更坏。
+ *
+ * 这里用 `JSON.stringify` 的 replacer 把槽位对上旁表：命中且「朴素写法 ≠ 原文」
+ * 时返回 `JSON.rawJSON(原文)`，让 19 位整数按数字字面量写出去（不是字符串 ——
+ * `jsonb` 列里类型必须是 number，JVM 侧按 `jsonb_typeof = 'number'` 查询）。
+ *
+ * ## 边界
+ *
+ * - 运行期没有 `JSON.rawJSON`（老 Node）→ 回退成 `JSON.stringify(value)`，
+ *   与修复前同行为（旁表本来就记不到原文，两者一致）；
+ * - 走 replacer 时**不要去查 `toJSON` 过渡对象**：`Date` 之类会被 `toJSON` 换成字符串，
+ *   那时 `this` 已经是 `{...}` 的临时对象，旁表查不到 → 原样写。这是正确结果。
  */
-export function exactIntegerTextOf(value: unknown): string | undefined {
-  // 只有**标记**给原文。普通 `number` 一律 `undefined`：它可能是 `112.9`（调用方要按
-  // 截断处理）也可能是已被舍过的 19 位（原文已经没了）。让这里「顺手给个文本」会
-  // 把两件事混成一件 —— 实测代价是 `coerceIntegerText` 在 `112.9` 上 `BigInt()` 抛。
-  if (value instanceof ExactIntegerText) return value.toString()
-  return undefined
+export function stringifyJsonPreservingIntegers(value: unknown): string {
+  const rawJson = rawJsonFactory()
+  if (rawJson === null || !integerTextFidelityAvailable()) {
+    return JSON.stringify(value) ?? 'null'
+  }
+  const text = JSON.stringify(value, function replacer(this: unknown, key: string, node: unknown) {
+    if (typeof node !== 'number' || Number.isSafeInteger(node)) return node
+    const parent = this
+    if (parent === null || typeof parent !== 'object') return node
+    const original = integerTextTable.get(parent)?.get(key)
+    if (original === undefined) return node
+    // 两种写法一致就写普通数字：`rawJSON` 的对象对 `toEqual` / `typeof` 仍是不透明对象，
+    // 能在不必要时避免它是没有代价的。
+    if (JSON.stringify(node) === original) return node
+    return rawJson(original)
+  })
+  return text ?? 'null'
 }
 
-/** `value` 是不是 {@link ExactIntegerText} 标记（判据用，不做类型断言）。 */
-export function isExactIntegerText(value: unknown): value is ExactIntegerText {
-  return value instanceof ExactIntegerText
+let sourceAvailability: boolean | undefined
+
+/**
+ * 请求体解析层是否**真的**记下了原文（判据用）。
+ *
+ * `false` 表示运行期 reviver 拿不到 `context.source`（老 Node / 老 Bun），
+ * 此时旁表恒空、{@link exactIntegerTextAt} 一律 `undefined`（= 与修复前同行为）。
+ */
+export function integerTextFidelityAvailable(): boolean {
+  if (sourceAvailability !== undefined) return sourceAvailability
+  // 判据只有一处：拿一个数字试一次。比「有没有 `JSON.rawJSON`」准确 ——
+  // 本方案**不需要** `rawJSON`（值不改形状），只需要 reviver 的第三参。
+  try {
+    let seen: string | undefined
+    const probe = (_key: string, node: unknown, context?: JsonSourceContext): unknown => {
+      if (typeof node === 'number') seen = context?.source
+      return node
+    }
+    JSON.parse('-1', probe as never)
+    sourceAvailability = typeof seen === "string"
+  } catch {
+    sourceAvailability = false
+  }
+  return sourceAvailability
 }
 
 /** 运行期是否具备 `JSON.rawJSON`（以及 reviver 的 `source` 访问）。 */

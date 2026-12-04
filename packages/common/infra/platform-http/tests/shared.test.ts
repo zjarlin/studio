@@ -14,8 +14,8 @@ import {
   parseJsonPreservingIntegers,
   parseJsonPreservingNumbers,
   parseJsonTextPreservingNumbers,
-  exactIntegerTextOf,
-  isExactIntegerText,
+  exactIntegerTextAt,
+  stringifyJsonPreservingIntegers,
   isSuccessCode,
   platformError,
   requirePrincipal,
@@ -214,41 +214,53 @@ describe("JSON 数字保真", () => {
     expect(JSON.stringify(parseJsonTextPreservingNumbers('{"v":9223372036854775807}')))
       .toBe('{"v":9223372036854775807}')
   })
+})
 
 /**
  * 请求侧的**反方向**：`JSON.parse` 把 19 位整数读成邻近值，于是
  * `{"id":8120000000000000123}` 指向**另一行**（`create` 落下另一行、
  * `upsert` 把别的行改了、`list-by-condition` 查错行）。
  *
- * 判据放在最上游（三条接收通道），下游读取器用 `exactIntegerTextOf` 取原文。
- * 这一组钉的是**判据本身**：红就说明标记没产生，或产物的 `toJSON` / `toString`
- * 不再与原文字面量同形 —— 两种退化都会让落库值与被查的主键各偏一半。
+ * ## 判据：解析结果**形状不变**，原文记在旁边（旁表）
+ *
+ * 上一版（提交 `7e7ddfc3`）把 19 位整数换成不透明标记对象，被同一份库的对拍
+ * 实测推翻：全仓 207 处 `typeof x === 'object'` 判的是「对象进文本列 → 400」
+ * 这类**协议形状**，标记对它们一律呈现为「对象」，于是
+ * `{"name":8120000000000000123}` 在 JVM 上 200、在 TS 上 400。
+ *
+ * 所以这里是旁表：`parseJsonPreservingIntegers` 的输出与 `JSON.parse` **完全同形**
+ * （19 位整数仍是舍过的 `number`），原文用 `(父容器, 槽位)` 取。
+ *
+ * 这一组钉三件事，红任何一条都说明数据损坏会回来：
+ *
+ * 1. **形状不变**（否则 207 处判据会翻，症状在别的列上）；
+ * 2. **原文取得到**（否则主键指向另一行）；
+ * 3. **保真序列化**（`jsonb` 列靠它，`JSON.stringify` 看不到旁表）。
  */
 describe("请求体整数保真（parseJsonPreservingIntegers）", () => {
-  test("19 位整数换成标记，且 JSON.stringify 还原成数字字面量（不是字符串）", () => {
-    expect(jsonSourceFidelityAvailable()).toBe(true)
+  test("形状与朴素 `JSON.parse` 逐键相同：19 位整数仍是舍过的 number", () => {
     const parsed = parseJsonPreservingIntegers('{"id":8120000000000000123}') as Record<string, unknown>
-    // 关键：**不是** `"8120000000000000123"`。落 jsonb 列、回包都靠这一点。
-    expect(JSON.stringify(parsed)).toBe('{"id":8120000000000000123}')
-    expect(typeof parsed.id).toBe("object")
-    expect(isExactIntegerText(parsed.id)).toBe(true)
-    expect(exactIntegerTextOf(parsed.id)).toBe("8120000000000000123")
+    // 形状必须与朴素解析一致 —— 这是「207 处容器判据不会翻」的全部依据。
+    expect(parsed.id).toBe(8120000000000000000)
+    expect(typeof parsed.id).toBe("number")
+    expect(Object.keys(parsed)).toEqual(["id"])
+    // 原文只有通过 (父容器, 槽位) 才拿得到。
+    expect(exactIntegerTextAt(parsed, "id")).toBe("8120000000000000123")
   })
 
-  test("安全整数、小数、布尔、字符串都原样（标记只给「经 number 会变」的整数 token）", () => {
+  test("安全整数、小数、布尔、字符串都不记原文（判据只认不安全整数 token）", () => {
     const parsed = parseJsonPreservingIntegers(
       '{"a":0,"b":9007199254740991,"c":1.5,"d":"8120000000000000123","e":true,"f":null,"g":-1}',
     ) as Record<string, unknown>
     expect(parsed.a).toBe(0)
     expect(parsed.b).toBe(9007199254740991)
     expect(parsed.c).toBe(1.5)
-    // 字符串形态**不**变标记：那是调用方明确发的字符串，落库就该校验成字符串。
     expect(parsed.d).toBe("8120000000000000123")
     expect(parsed.e).toBe(true)
     expect(parsed.f).toBeNull()
     expect(parsed.g).toBe(-1)
     for (const key of ["a", "b", "c", "d", "e", "f", "g"]) {
-      expect(exactIntegerTextOf(parsed[key])).toBeUndefined()
+      expect(exactIntegerTextAt(parsed, key)).toBeUndefined()
     }
   })
 
@@ -257,51 +269,72 @@ describe("请求体整数保真（parseJsonPreservingIntegers）", () => {
     const parsed = parseJsonPreservingIntegers(
       '{"a":-9223372036854775808,"b":123456789012345678901}',
     ) as Record<string, unknown>
-    expect(JSON.stringify(parsed))
-      .toBe('{"a":-9223372036854775808,"b":123456789012345678901}')
-    expect(exactIntegerTextOf(parsed.a)).toBe("-9223372036854775808")
-    expect(exactIntegerTextOf(parsed.b)).toBe("123456789012345678901")
+    expect(exactIntegerTextAt(parsed, "a")).toBe("-9223372036854775808")
+    expect(exactIntegerTextAt(parsed, "b")).toBe("123456789012345678901")
   })
 
-  test("嵌套对象与数组元素同样保真（雪花号会出现在任何一层）", () => {
+  test("嵌套对象与数组元素按 (父容器, 槽位) 各自保真", () => {
     const parsed = parseJsonPreservingIntegers(
       '{"config":{"big":2121000000000000009},"ids":[8120000000000000123,1],"rows":[{"id":8120000000000000124}]}',
     ) as Record<string, unknown>
-    expect(JSON.stringify(parsed)).toBe(
-      '{"config":{"big":2121000000000000009},"ids":[8120000000000000123,1],"rows":[{"id":8120000000000000124}]}',
+    const config = parsed.config as Record<string, unknown>
+    const ids = parsed.ids as unknown[]
+    const rows = parsed.rows as Record<string, unknown>[]
+    expect(exactIntegerTextAt(config, "big")).toBe("2121000000000000009")
+    expect(exactIntegerTextAt(ids, 0)).toBe("8120000000000000123")
+    expect(exactIntegerTextAt(ids, 1)).toBeUndefined()
+    expect(exactIntegerTextAt(rows[0], "id")).toBe("8120000000000000124")
+  })
+
+  test("相邻两个舍成同一个 number 的槽位各记各的（槽位是 reviver 的 key，不是 indexOf）", () => {
+    // 这两个字面量经 `number` 中转后**可能**是同一个值。用 `indexOf` 取槽位时，
+    // 后一个会被记到下标 0 上，`ids[1]` 就永远查不到原文 —— 那是「同树歧义」，
+    // 数据损坏而不是 400。用 reviver 给的 key 就没有这个面。
+    const parsed = parseJsonPreservingIntegers(
+      '{"ids":[8120000000000000123,8120000000000000123]}',
+    ) as Record<string, unknown>
+    const ids = parsed.ids as unknown[]
+    expect(exactIntegerTextAt(ids, 0)).toBe("8120000000000000123")
+    expect(exactIntegerTextAt(ids, 1)).toBe("8120000000000000123")
+    const mixed = parseJsonPreservingIntegers(
+      '{"ids":[8120000000000000128,8120000000000000129]}',
+    ) as Record<string, unknown>
+    const mixedIds = mixed.ids as unknown[]
+    if (mixedIds[0] === mixedIds[1]) {
+      // 舍成同一个 `number` 的情形：两个槽位仍各有各的原文。
+      expect(exactIntegerTextAt(mixedIds, 0)).toBe("8120000000000000128")
+      expect(exactIntegerTextAt(mixedIds, 1)).toBe("8120000000000000129")
+    }
+  })
+
+  test("保真序列化：jsonb 列落库时 19 位整数还原成数字字面量（不是字符串）", () => {
+    const parsed = parseJsonPreservingIntegers(
+      '{"config":{"big":2121000000000000009,"n":1,"s":"2121000000000000009","arr":[8120000000000000123]}}',
     )
-    const config = parsed.config as Record<string, unknown>
-    expect(exactIntegerTextOf(config.big)).toBe("2121000000000000009")
-    expect(exactIntegerTextOf((parsed.ids as unknown[])[0])).toBe("8120000000000000123")
-    expect(exactIntegerTextOf((parsed.ids as unknown[])[1])).toBeUndefined()
-    expect(exactIntegerTextOf(((parsed.rows as unknown[])[0] as Record<string, unknown>).id))
-      .toBe("8120000000000000124")
+    expect(stringifyJsonPreservingIntegers(parsed)).toBe(
+      '{"config":{"big":2121000000000000009,"n":1,"s":"2121000000000000009","arr":[8120000000000000123]}}',
+    )
+    // 对照组：朴素 `JSON.stringify` 在这条路上会静默损坏。
+    expect(JSON.stringify(parsed)).toContain('"big":2121000000000000000')
   })
 
-  test("标记对 `Object.keys` 不可见 —— 否则「未知键静默跳过」的读侧会凭空多一个键", () => {
-    const parsed = parseJsonPreservingIntegers('{"config":{"big":8120000000000000123}}') as Record<string, unknown>
-    const config = parsed.config as Record<string, unknown>
-    expect(Object.keys(config)).toEqual(["big"])
-    expect(Object.entries(config).map(([key]) => key)).toEqual(["big"])
-    // `structuredClone` 之类的深拷贝按「可枚举自有键」走，标记会退化成 `{}`。
-    // 这不是缺陷（请求体在同一进程内不拷贝），但值得钉住：它决定了「不要在
-    // 解析之后 clone 请求体」这条纪律。写成断言是为了让下一个人一眼看到。
-    expect(JSON.stringify(structuredClone(config))).toBe('{"big":{}}')
-  })
-
-  test("`exactIntegerTextOf` 只认标记：普通 number 一律 undefined", () => {
-    // 这条是踩过的坑：早先它对 `112.9` 也给 `"112.9"`，于是
-    // `coerceIntegerText` 在整数分支里 `BigInt("112.9")` 当场抛。
-    expect(exactIntegerTextOf(112.9)).toBeUndefined()
-    expect(exactIntegerTextOf(112)).toBeUndefined()
-    expect(exactIntegerTextOf("8120000000000000123")).toBeUndefined()
-    expect(exactIntegerTextOf(null)).toBeUndefined()
-    expect(exactIntegerTextOf(undefined)).toBeUndefined()
+  test("`exactIntegerTextAt` 只认旁表：非容器、未知槽位、裸值一律 undefined", () => {
+    const parsed = parseJsonPreservingIntegers('{"a":8120000000000000123}') as Record<string, unknown>
+    const a = parsed.a
+    // 裸值没有「父容器」，查不到 —— 这是有意**没有**「按值反查」入口的理由：
+    // 那张全局表会跨请求污染，也会在同树里歧义（相邻两个 id 舍到同一个 number）。
+    expect(exactIntegerTextAt(a, "a")).toBeUndefined()
+    expect(exactIntegerTextAt(null, "a")).toBeUndefined()
+    expect(exactIntegerTextAt(undefined, "a")).toBeUndefined()
+    expect(exactIntegerTextAt(parsed, "b")).toBeUndefined()
+    // 不同请求的两棵树互不相干。
+    const other = parseJsonPreservingIntegers('{"a":8120000000000000999}') as Record<string, unknown>
+    expect(exactIntegerTextAt(other, "a")).toBe("8120000000000000999")
+    expect(exactIntegerTextAt(parsed, "a")).toBe("8120000000000000123")
   })
 
   test("坏 JSON 抛（接收通道据此回 400，不是静默给空对象）", () => {
     expect(() => parseJsonPreservingIntegers("{oops")).toThrow()
     expect(() => parseJsonPreservingIntegers("")).toThrow()
   })
-})
 })
