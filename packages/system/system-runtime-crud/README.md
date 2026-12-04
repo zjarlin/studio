@@ -130,7 +130,13 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 资源定义按 code 做进程内缓存。通过 `runtime_resource` 资源自身修改 definition 后，事务提交会主动回写缓存；
 宿主若绕过运行时 CRUD 直接写登记表，必须在提交后调用 `RuntimeCrud.clearCache(code)`，否则新字段不会立即生效。
 
+`GET /tables`（「登记资源」的第一个页面）走 `tableSchemasOf()`：PostgreSQL 上是**一条**
+`information_schema.columns` 查询再按表名分组，SQLite 上逐表 `pragma`。早先是逐表
+`tableSchemaOf()`，本机 151 张表约 60ms 看着没问题，验收库在另一台机器上时每条往返
+~26ms、158 张表实测 4.1–4.3s。**不要**为了「少写一条 SQL」把它改回逐表。
+
 **多实例（仅 PostgreSQL）**：`/resources` 与 `/metadata` 前面会按 `REGISTRY_STAMP_TTL_MS = 1_000`
+读一次登记表快照：`/resources` 与 `/metadata` 前面会按 `REGISTRY_STAMP_TTL_MS = 1_000`
 读一次登记表快照（`code` + `definition` 原文，不是哈希；`input` → `textarea` 是等长改写），
 与上一份不同就 `clearCache()` + 重发描述符。所以**另一个实例**改登记表，本实例 ≤ 1 秒可见，
 不必重启，也不必手动 `clearCache`。同一时刻只有一条请求去读（TTL 不制造尖峰），读失败只跳过这一轮、

@@ -120,9 +120,19 @@ zod 的 `.object()` 默认**剥掉**未声明的键。所以漏声明 `location`
 
 ## 表结构内省：`introspect.ts`（方言分支只此一处）
 
-`tableNamesOf()` / `tableColumnsOf()` / `tableSchemaOf()` 回答「库里有什么表、一张表长什么样」。
-两个消费者：契约驱动 CRUD（`system-contract-crud` 的 18 个基址）与运行期 CRUD 的**零代码登记**
-（`system-runtime-crud` 的 `/tables` 与 `/registration/draft`）。
+`tableNamesOf()` / `tableColumnsOf()` / `tableSchemaOf()` / `tableSchemasOf()` 回答「库里有什么表、
+一张表长什么样」。两个消费者：契约驱动 CRUD（`system-contract-crud` 的 18 个基址）与运行期 CRUD 的
+**零代码登记**（`system-runtime-crud` 的 `/tables` 与 `/registration/draft`）。
+
+**要一次拿全库就用 `tableSchemasOf()`，不要自己 `for (name of tableNamesOf()) tableSchemaOf()`。**
+2026-12-04 实测：逐表在本机 151 张表约 60ms，验收库在另一台机器上时每条往返 ~26ms，
+158 张表 **4.1–4.3s** —— 而那是「点登记资源」的第一个页面。PG 侧它是一条
+`information_schema.columns` 再分组，SQLite 侧仍逐表（进程内 `pragma`，没有往返）。
+`tests/introspect.test.ts` 两个方言各有一条「批量 ≡ 逐表」逐表 `toEqual`：
+**加字段（例如新的 `referencedTable` 那种）时两条路径共用 `POSTGRES_COLUMN_FIELDS`，
+不要各写一份 `select` 列表** —— 漏一列的后果是「清单说库里没这张表」，
+2026-12-04 真的发生过（`cea91772`：批量路径没有 `select c.table_name`，158 张表全部 0 列、
+草案全部 `table-missing`），而 HTTP 全是 200，页面照样能开。
 
 **不要再在功能包里写第二份内省。** 2026-12 之前它只存在 `system-contract-crud`，两处各写一份的
 代价不是「多几个文件」：`information_schema` 与 `pragma` 的类型词表不同，两份归一化迟早分叉，
