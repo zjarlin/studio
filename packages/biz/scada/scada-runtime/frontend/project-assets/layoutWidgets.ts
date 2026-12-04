@@ -1,6 +1,7 @@
 import {
     PAGE_LAYOUT_CODES,
-    PAGE_WIDGET_SYMBOLS
+    PAGE_WIDGET_SYMBOLS,
+    usesCrudLayoutRegions
 } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
 import type { NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
 
@@ -53,7 +54,9 @@ export function layoutParts(
     config: Record<string, unknown> = {}
 ): LayoutChild['part'][] {
     const filter: LayoutChild['part'][] = config.showFilter === true ? ['filter'] : []
-    if (symbol === PAGE_WIDGET_SYMBOLS.crudLayout) return [...filter, 'query', 'table', 'form']
+    if (symbol === PAGE_WIDGET_SYMBOLS.crudLayout) {
+        return usesCrudLayoutRegions(config) ? [] : [...filter, 'query', 'table', 'form']
+    }
     if (symbol === PAGE_WIDGET_SYMBOLS.splitLayout) {
         return ['tree', ...filter, 'query', 'table', 'form']
     }

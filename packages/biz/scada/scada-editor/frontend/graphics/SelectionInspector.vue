@@ -15,6 +15,7 @@ import EventBindingsEditor from './EventBindingsEditor.vue'
 import InspectorTabs from './InspectorTabs.vue'
 import { graphicsMessages } from './messages.ts'
 import MotionBar from './MotionBar.vue'
+import IdentifierInput from './IdentifierInput.vue'
 import PanelInput from './PanelInput.vue'
 import PropertyListEditor from './PropertyListEditor.vue'
 import ShapeAppearanceRules from './ShapeAppearanceRules.vue'
@@ -205,9 +206,9 @@ function pickState(state: SymbolState) {
                 <ShapeProperties section="appearance" :shape="shape!" :editing="editing" :t="t"
                     @update="emit('updateShape', $event)" />
             </blockquote>
-            <label v-for="property in isNode ? properties : []" :key="property.key" class="property-item">
+            <label v-for="property in isNode ? properties.filter(p => p.key !== 'modelStateKey') : []" :key="property.key" class="property-item">
                 {{ property.label }}
-                <PropertyListEditor v-if="property.kind === 'list'" :property="property" :screens="screens"
+                <PropertyListEditor v-if="property.kind === 'list'" :property="property" :screens="screens" :source="String(node!.config?.source ?? 'product')" :node-id="node!.id"
                     :value="(node!.config?.[property.key] ?? property.default) as unknown[]" :disabled="!editing"
                     @change="emit('setListProperty', property, $event)" />
                 <!-- JSON 属性：结构拆不成固定字段，给一段可编辑的 JSON 文本；失焦时校验后写回。 -->
@@ -228,6 +229,10 @@ function pickState(state: SymbolState) {
                     @update:model-value="
                         (value: string | number | boolean) => emit('setProperty', property, value === true)
                     " />
+                <IdentifierInput v-else-if="property.optionSource && property.optionSource !== 'screens'" :kind="property.optionSource"
+                    :source="String(node!.config?.source ?? 'product')" :node-id="node!.id" :label="property.label"
+                    :model-value="String(node!.config?.[property.key] ?? property.default ?? '')" :disabled="!editing"
+                    @change="emit('setProperty', property, $event)" />
                 <PanelInput v-else :type="property.kind === 'number' ? 'number' : 'text'"
                     :aria-label="property.label"
                     :model-value="String(node!.config?.[property.key] ?? property.default ?? '')"
@@ -270,7 +275,6 @@ function pickState(state: SymbolState) {
                 :screens="screens" :flows="flows" :scripts="scripts" />
             <ShapeInputSection v-if="hasShapeRuntime" :input="shape!.input" :bound="Boolean(shape!.binding)"
                 :editing="editing" :t="t" @update="emit('updateShape', { input: $event })" />
-            <slot name="binding" :node="current" :update="patch" :editing="editing" />
         </div>
 
         <div v-else class="inspector-body">
@@ -279,7 +283,12 @@ function pickState(state: SymbolState) {
             <ShapeOutput v-if="hasShapeRuntime && shape!.kind === 'text' && shape!.binding" :output="shape!.output"
                 :font-size="shape!.fontSize" :decimals="shape!.binding.decimals" :editing="editing" :t="t"
                 @update="emit('updateShape', { output: $event })" />
-            <p v-if="!hasShapeRuntime" class="inspector-hint">{{ t('shapes.decorationHint') }}</p>
+            <slot name="binding" :node="current" :update="patch" :editing="editing" />
+            <label v-for="property in properties.filter(p => p.key === 'modelStateKey')" :key="property.key" v-show="isNode">
+                {{ property.label }}
+                <PanelInput :disabled="!editing" :aria-label="property.label" :model-value="String(node?.config?.[property.key] ?? '')"
+                    @change="emit('setProperty', property, $event)" />
+            </label>
         </div>
     </div>
 </template>

@@ -613,7 +613,7 @@ const printProperties = [...common, text('label', '按钮文字', '打印报表'
 const exportProperties = [...common, text('label', '按钮文字', '导出数据')]
 const fullscreenProperties = [...common]
 const ackProperties = [...common, text('label', '按钮文字', '确认报警'), text('countText', '未确认数', '3'), color('warnColor', '铃铛颜色', '#e6a23c'), color('stopColor', '计数底色', '#e74c3c')]
-const submitProperties = [...common, boolean('submitted', '已提交', false), text('label', '按钮文字', '提交'), text('doneText', '完成文字', '已提交'), color('okColor', '完成颜色', '#18a058')]
+const submitProperties = [...common, boolean('submitted', '未绑定时已提交', false), text('modelStateKey', '已提交状态绑定（画面状态键）', ''), text('label', '按钮文字', '提交'), text('doneText', '完成文字', '已提交'), color('okColor', '完成颜色', '#18a058')]
 
 const powerProperties = [
   ...common,

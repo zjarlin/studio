@@ -470,7 +470,17 @@ const baseDisplayScene = computed<DrawingScene>(() =>
             })
         }
 )
-const displayScene = computed(() => editing.value ? baseDisplayScene.value : dataflowPresentation(baseDisplayScene.value, dataflow.result.value, (status) => t('runtime.' + status)))
+const displayScene = computed(() => {
+    if (editing.value) return baseDisplayScene.value
+    const projected = dataflowPresentation(baseDisplayScene.value, dataflow.result.value, (status) => t('runtime.' + status))
+    return { ...projected, nodes: projected.nodes.map(node => {
+        if (node.symbol !== 'button-submit') return node
+        const key = String(node.config?.modelStateKey ?? '')
+        const value = key ? props.runtimeState[key] : node.value
+        if (!key && value == null) return node
+        return { ...node, config: { ...node.config, submitted: value === true || value === 1 || value === 'true' } }
+    }) }
+})
 function changeMode(mode: 'edit' | 'run') {
     if (props.managed) {
         emit('mode', mode)

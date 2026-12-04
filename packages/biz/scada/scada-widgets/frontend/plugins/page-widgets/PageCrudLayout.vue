@@ -6,6 +6,7 @@ import AssetForm from './AssetForm.vue'
 import DataTable from './DataTable.vue'
 import FilterBar from './FilterBar.vue'
 import QueryBar from './QueryBar.vue'
+import { usesCrudLayoutRegions } from './page-widgets.mjs'
 
 // 「查询 + 分页表格」布局：常见增删改查页面的上半查询、下半表格。
 // 布局本身不取数，只组合已有的查询栏/表格/表单控件，并把每个请求标注所属区域。
@@ -17,6 +18,7 @@ const props = defineProps<{
     editing?: boolean
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
+const linked = computed(() => usesCrudLayoutRegions(props.config))
 
 const source = computed(() => String(props.config.source ?? 'device'))
 // 与「左树右表」同一份宿主契约：宿主把「本布局的子控件数据」按区域放在
@@ -26,7 +28,6 @@ const source = computed(() => String(props.config.source ?? 'device'))
 // 铺平子控件状态的旧形状，早已被 `children` 取代。读不到的直接后果不是报错，而是
 // 表格永远空：列没了、行没了、分页显示「共 0 条」，整张页面看起来像「查不到数据」。
 // 实测症状：十张画布页打开后表格全空、也没有任何 console 错误。
-const data = computed(() => (props.data ?? {}) as Record<string, unknown>)
 const nodeId = computed(() => String(props.node?.id ?? ''))
 const childData = computed(() => (props.data?.children as Record<string, unknown>) ?? {})
 const regionOf = (part: string) => {
@@ -141,32 +142,43 @@ const panelStyle = computed(() => {
 
 <template>
     <section class="crud-layout" data-page-widget="crud-layout" :data-page-status="status"
-        :style="panelStyle">
-        <header class="crud-toolbar">
-            <strong class="crud-title">{{ title }}</strong>
-            <span class="crud-spacer" />
-            <ElButton v-if="config.showCreate !== false" type="primary" :disabled="editing === true" @click="create">
-                新增
-            </ElButton>
-            <ElButton :disabled="editing === true" @click="refresh">刷新</ElButton>
-        </header>
-        <div v-if="config.showFilter === true" class="crud-filter">
-            <FilterBar :node="node" :config="filterConfig" :data="filterData" :editing="editing"
-                @request="forwardFilter" />
-        </div>
-        <QueryBar class="crud-query" :node="node" :config="queryConfig" :data="queryData" :editing="editing"
-            @request="forwardQuery" />
-        <div class="crud-table">
-            <DataTable :node="node" :config="tableConfig" :data="tableData" :editing="editing"
-                @request="forwardTable" />
-        </div>
-        <div v-if="formVisible" class="crud-dialog" role="dialog" :aria-label="String(config.formTitle ?? '编辑数据')">
-            <div class="crud-dialog__backdrop" />
-            <div class="crud-dialog__panel">
-                <AssetForm :node="node" :config="formConfig" :data="formData" :editing="editing"
-                    @request="forwardForm" />
+        :class="{ 'crud-layout--preview': linked && editing }" :style="panelStyle">
+        <section v-if="!linked || $slots.search || editing" class="crud-search" data-page-region="search" aria-label="搜索区">
+            <template v-if="linked">
+                <strong v-if="editing">搜索区</strong>
+                <slot name="search" />
+            </template>
+            <template v-else>
+                <FilterBar v-if="config.showFilter === true" :node="node" :config="filterConfig" :data="filterData"
+                    :editing="editing" @request="forwardFilter" />
+                <QueryBar class="crud-query" :node="node" :config="queryConfig" :data="queryData"
+                    :editing="editing" @request="forwardQuery" />
+            </template>
+        </section>
+        <section class="crud-content" data-page-region="content" aria-label="内容区">
+            <header v-if="!linked || $slots.toolbar || editing" class="crud-toolbar">
+                <template v-if="linked">
+                    <strong v-if="editing">内容区</strong>
+                    <span class="crud-spacer" />
+                    <slot name="toolbar" />
+                </template>
+                <template v-else>
+                    <strong class="crud-title">{{ title }}</strong>
+                    <span class="crud-spacer" />
+                    <ElButton v-if="config.showCreate !== false" type="primary" :disabled="editing === true" @click="create">
+                        新增
+                    </ElButton>
+                    <ElButton :disabled="editing === true" @click="refresh">刷新</ElButton>
+                </template>
+            </header>
+            <slot v-if="linked" name="content" />
+            <div v-else class="crud-table">
+                <DataTable :node="node" :config="tableConfig" :data="tableData" :editing="editing"
+                    @request="forwardTable" />
             </div>
-        </div>
+        </section>
+        <AssetForm v-if="!linked && formVisible" :node="node" :config="formConfig" :data="formData" :editing="editing"
+            @request="forwardForm" />
     </section>
 </template>
 
@@ -202,10 +214,20 @@ const panelStyle = computed(() => {
     flex: 1;
 }
 
-.crud-filter,
-.crud-layout > .crud-query {
+.crud-search {
     flex: none;
+}
+
+.crud-search > .crud-query {
     height: auto;
+}
+
+.crud-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
 }
 
 .crud-table {
@@ -213,32 +235,14 @@ const panelStyle = computed(() => {
     min-height: 0;
 }
 
-.crud-dialog {
-    align-items: center;
-    bottom: 0;
-    display: flex;
-    justify-content: center;
-    left: 0;
-    position: absolute;
-    right: 0;
-    top: 0;
-    z-index: 20;
+.crud-layout--preview > section {
+    border: 1px dashed var(--scada-widget-border);
+    border-radius: 4px;
+    padding: 6px 10px;
 }
 
-.crud-dialog__backdrop {
-    background: rgb(0 0 0 / 45%);
-    bottom: 0;
-    left: 0;
-    position: absolute;
-    right: 0;
-    top: 0;
-}
-
-.crud-dialog__panel {
-    max-height: 90%;
-    overflow: auto;
-    position: relative;
-    width: min(460px, 90%);
+.crud-layout--preview > .crud-search {
+    height: 176px;
 }
 </style>
 <style src="../../graphics/scada-theme.css" />

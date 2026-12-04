@@ -22,7 +22,6 @@ const captcha = useService(CaptchaService, { optional: true })
 const props = withDefaults(defineProps<{
     showTenant?: boolean
     rememberAccount?: boolean
-    initialAccount?: { username: string; password: string } | null
 }>(), {
     showTenant: false,
     rememberAccount: true
@@ -41,15 +40,8 @@ const readUsername = () => {
     }
 }
 const rememberedUsername = readUsername()
-const username = rememberedUsername || props.initialAccount?.username || ''
-const initialPassword = props.initialAccount?.username === username ? props.initialAccount.password : ''
-const credentials = reactive({ username, password: initialPassword, tenantId: '' })
+const credentials = reactive({ username: rememberedUsername, password: '', tenantId: '' })
 const remember = ref(Boolean(rememberedUsername))
-watch(() => credentials.username, () => {
-    if (credentials.password === initialPassword) {
-        credentials.password = ''
-    }
-}, { once: true })
 const busy = ref(false)
 const errorMessage = ref('')
 const challenge = ref<'local' | 'server' | null>(null)

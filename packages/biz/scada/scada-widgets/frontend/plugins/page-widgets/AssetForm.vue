@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { FormCreate } from '../form-create'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
-import { computed, reactive, watch } from 'vue'
 import {
-    formCreateRules,
+    ElAlert, ElButton, ElCol, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber,
+    ElOption, ElRow, ElSelect, ElSwitch, type FormInstance, type FormItemRule
+} from 'element-plus'
+import { computed, ref, useId, watch } from 'vue'
+import {
+    assetFormFields,
     formDefaults,
     normalizeFormValues,
-    validateFormValues,
+    validateAssetFormField,
     withMetaConfig
 } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
 
-// 资产表单控件：来源字段映射为 form-create rule，渲染成画布里的动态表单。
-// 校验在控件层先给出即时反馈，提交后仍由宿主与服务端复核。
 const props = defineProps<{
     node: SymbolNodeView
     config: Record<string, unknown>
@@ -21,144 +22,159 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
+interface AssetField {
+    key: string
+    label: string
+    type: 'text' | 'password' | 'number' | 'boolean' | 'select' | 'date' | 'datetime'
+    required?: boolean
+    readonly?: boolean
+    maxLength?: number
+    options?: Array<{ label: string; value: string }>
+}
+
 const source = computed(() => String(props.config.source ?? 'product'))
-/**
- * 节点配置 + 来源登记声明：表单字段、必填、只读位全都从这一份配置派生。
- *
- * 登记声明来自 `runtime-crud/<code>/metadata`，宿主拆好后放进 `data.sourceDescriptor`。
- * 表单是**唯一**需要它的一等消费者：没有登记时字段表只能来自手抄配置，
- * 于是「登记里必填、画布上不校验」这类分叉会一路静默到写库失败。
- */
 const effectiveConfig = computed<Record<string, unknown>>((previous) => {
     const next = withMetaConfig(props.config, { sourceDescriptor: props.data?.sourceDescriptor })
-    // 画布刷新会重建配置对象。字段没改时保留引用，避免表单重建控件并清掉用户的输入。
+    // 画布刷新会重建配置对象；配置没变时保留引用和用户草稿。
     return previous && JSON.stringify(next) === JSON.stringify(previous) ? previous : next
 })
 const form = computed(() => (props.data?.form as Record<string, unknown>) ?? {})
 const visible = computed(() => form.value.visible === true)
 const mode = computed(() => (form.value.mode === 'edit' ? 'edit' : 'create'))
-const errors = computed(() => (Array.isArray(form.value.errors) ? form.value.errors : []) as string[])
 const saving = computed(() => form.value.saving === true)
-const rules = computed(() => formCreateRules(source.value, effectiveConfig.value))
+const title = computed(() => String(props.config.title ?? '资产表单') + (mode.value === 'edit' ? ' · 编辑' : ' · 新建'))
+const background = computed(() => String(props.config.panelBackground ?? '').trim())
+const border = computed(() => String(props.config.panelBorder ?? '').trim())
+const error = computed(() => String(form.value.error || props.data?.error || ''))
+const errors = computed(() => Array.isArray(form.value.errors) ? form.value.errors : [])
+const fields = computed<AssetField[]>(() => assetFormFields(source.value, effectiveConfig.value, mode.value))
+const formRef = ref<FormInstance>()
+const formId = useId()
+const values = ref<Record<string, string | number | boolean | null>>({})
 
-// 初值也用同一份配置：登记里写了 `defaultFrom` 的字段（状态、租户）必须有落点，
-// 否则表单第一帧是空的，用户一提交就把后端默认值覆盖成空串。
-const values = reactive<Record<string, unknown>>(formDefaults(source.value, effectiveConfig.value))
-const localErrors = reactive<string[]>([])
-
-// 来源或登记声明变化（切来源、登记刚拉到）都要重算默认值：
-// 只盯 `source` 会让「登记后到」的画面永远停在空表单上。
-watch([source, effectiveConfig], ([next, config]) => {
-    Object.assign(values, formDefaults(next, config))
-}, { immediate: true })
-
-watch(
-    () => form.value.values,
-    (injected) => {
-        Object.assign(
-            values,
-            formDefaults(source.value, effectiveConfig.value),
-            normalizeFormValues(source.value, injected ?? {}, effectiveConfig.value)
-        )
-    },
-    { deep: true, immediate: true }
-)
-
-const option = computed(() => ({
-    form: {
-        className: 'asset-form-create',
-        labelPosition: 'top',
-        labelWidth: 'auto'
-    },
-    row: { gutter: 12 },
-    col: { span: 12 },
-    submitBtn: {
-        innerText: '保存',
-        type: 'primary',
-        loading: saving.value,
-        disabled: props.editing === true
-    },
-    // 「取消」不是清空表单：保留宿主的 cancel 动作，避免 resetFields 悄悄改掉表单值。
-    resetBtn: {
-        show: true,
-        innerText: '取消',
-        disabled: props.editing === true,
-        click: () => cancel()
-    }
-}))
-
-function updateValues(value: Record<string, unknown>) {
-    Object.assign(values, value)
-}
-
-function submit(formData?: Record<string, unknown>) {
-    if (props.editing === true) return
-    if (formData) {
-        Object.assign(values, formData)
-    }
-    const payload = normalizeFormValues(source.value, values, effectiveConfig.value)
-    localErrors.splice(0, localErrors.length, ...validateFormValues(source.value, values, effectiveConfig.value))
-    if (localErrors.length) {
+watch([visible, mode, () => form.value.id, effectiveConfig], () => {
+    if (!visible.value) {
         return
     }
-    emit('request', {
-        kind: 'action',
-        params: {
-            source: source.value,
-            action: 'submit',
-            payload: { mode: mode.value, values: payload, id: form.value.id ?? null }
+    const injected = form.value.values as Record<string, unknown> | undefined
+    values.value = injected && Object.keys(injected).length
+        ? normalizeFormValues(source.value, injected, effectiveConfig.value, mode.value)
+        : formDefaults(source.value, effectiveConfig.value)
+    formRef.value?.clearValidate()
+}, { immediate: true })
+
+const controls = {
+    text: ElInput,
+    password: ElInput,
+    number: ElInputNumber,
+    boolean: ElSwitch,
+    select: ElSelect,
+    date: ElDatePicker,
+    datetime: ElDatePicker
+}
+
+function controlProps(field: AssetField) {
+    const date = field.type === 'date' || field.type === 'datetime'
+    const picker = date || field.type === 'select'
+    return {
+        disabled: field.readonly === true,
+        placeholder: (picker ? '请选择' : '请输入') + field.label,
+        ...(field.type === 'number' ? { controlsPosition: 'right' } : { clearable: true }),
+        ...(field.type === 'password' ? { type: 'password', showPassword: true } : {}),
+        ...(picker ? { popperClass: 'scada-select-popper' } : {}),
+        ...(date ? { type: field.type, valueFormat: field.type === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss' } : {}),
+        ...(field.maxLength ? { maxlength: field.maxLength, showWordLimit: true } : {}),
+        ...(field.type === 'boolean' ? {} : { style: { width: '100%' } })
+    }
+}
+
+function fieldRule(field: AssetField): FormItemRule | undefined {
+    if (field.readonly) {
+        return undefined
+    }
+    return {
+        required: field.required,
+        trigger: ['blur', 'change'],
+        validator: (_rule, value) => {
+            const invalid = validateAssetFormField(field, value)
+            return invalid ? new Error(invalid) : true
+        }
+    }
+}
+
+async function submit() {
+    if (!visible.value || saving.value || !formRef.value || props.editing) {
+        return
+    }
+    await formRef.value.validate((valid) => {
+        if (valid && visible.value && !saving.value) {
+            emit('request', {
+                kind: 'action',
+                params: {
+                    source: source.value,
+                    action: 'submit',
+                    payload: { values: { ...values.value } }
+                }
+            })
         }
     })
 }
 
 function cancel() {
-    if (props.editing === true) return
-    emit('request', { kind: 'action', params: { source: source.value, action: 'cancel' } })
+    if (visible.value && !saving.value) {
+        emit('request', { kind: 'action', params: { source: source.value, action: 'cancel' } })
+    }
 }
 </script>
 
 <template>
-    <!--
-        平铺到画布上时，表单是一块**按需出现**的面板：没有打开新增/编辑之前它不该占一块地方 ——
-        那样整页上会永远挂着一个「从列表选择『新增』或『编辑』后在此填写」的空框。
-        设计态仍要渲染：编排页面时要能看到它、能选中它、能调位置与大小。
-    -->
-    <PagePanel v-if="editing === true || visible" kind="asset-form" :background="String(config.panelBackground ?? '')"
-        :border="String(config.panelBorder ?? '')"
-        :title="String(config.title ?? '资产表单') + (mode === 'edit' ? ' · 编辑' : ' · 新建')"
-        :status="String(data?.status ?? (visible ? 'ready' : 'idle'))" :error="String(form.error || data?.error || '')">
-        <p v-if="!visible" class="form-hint">从列表选择「新增」或「编辑」后在此填写。</p>
-        <FormCreate v-else :model-value="values" :rule="rules" :option="option" :disabled="editing === true"
-            @update:model-value="updateValues" @submit="submit" />
-        <ul v-if="visible && (localErrors.length || errors.length)" class="form-errors" role="alert">
-            <li v-for="item in (localErrors.length ? localErrors : errors)" :key="item">{{ item }}</li>
-        </ul>
+    <PagePanel v-if="editing" kind="asset-form" :title="String(config.title ?? '资产表单')"
+        :background="background" :border="border">
+        <p class="asset-form-hint">从列表选择「新增」或「修改」后打开表单。</p>
     </PagePanel>
+    <ElDialog v-else :model-value="visible" :title="title" width="min(800px, calc(100% - 32px))"
+        class="page-asset-form-dialog" :style="{ background: background || undefined, border: border || undefined }"
+        align-center append-to-body destroy-on-close :close-on-click-modal="false"
+        :close-on-press-escape="!saving" :show-close="!saving" :before-close="cancel">
+        <div class="asset-form-body" data-page-widget="asset-form">
+            <ElAlert v-if="error || errors.length" type="error" :title="error || errors.join('；')"
+                :closable="false" show-icon class="asset-form-error" />
+            <ElForm v-if="visible" :id="formId" ref="formRef" :model="values" :disabled="saving"
+                label-width="96px" label-position="right" scroll-to-error @submit.prevent="submit">
+                <ElRow :gutter="20">
+                    <ElCol v-for="field in fields" :key="field.key" :xs="24" :sm="12">
+                        <ElFormItem :prop="[field.key]" :label="field.label" :rules="fieldRule(field)">
+                            <component :is="controls[field.type]" v-model="values[field.key]" v-bind="controlProps(field)">
+                                <template v-if="field.type === 'select'" #default>
+                                    <ElOption v-for="item in field.options" :key="item.value" :label="item.label"
+                                        :value="item.value" />
+                                </template>
+                            </component>
+                        </ElFormItem>
+                    </ElCol>
+                </ElRow>
+            </ElForm>
+        </div>
+        <template #footer>
+            <ElButton :disabled="saving" @click="cancel">取消</ElButton>
+            <ElButton type="primary" native-type="submit" :form="formId" :loading="saving">保存</ElButton>
+        </template>
+    </ElDialog>
 </template>
 
 <style scoped>
-.form-hint {
+.asset-form-hint {
     color: var(--scada-widget-muted);
     margin: 6px 0 0;
 }
 
-.asset-form-create :deep(.el-form-item) {
-    margin-bottom: 10px;
+.asset-form-body {
+    max-height: calc(100dvh - 128px);
+    overflow: auto;
+    padding-inline: 10px;
 }
 
-.asset-form-create :deep(.el-form-item__label) {
-    color: var(--scada-widget-muted);
-    line-height: 20px;
-    padding-bottom: 2px;
-}
-
-.asset-form-create :deep(.fc-form-footer) {
-    margin-top: 2px;
-}
-
-.form-errors {
-    color: var(--scada-danger);
-    margin: 6px 0 0;
-    padding-left: 18px;
+.asset-form-error {
+    margin-bottom: 16px;
 }
 </style>

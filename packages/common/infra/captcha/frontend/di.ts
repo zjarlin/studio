@@ -15,7 +15,6 @@ import { newChallenge } from '../backend/challenge.ts'
  * 挑战算法本身仍在 `backend/challenge.ts`：它是无副作用的纯函数，放哪半边都能被
  * 单测直接调用，不构成后端依赖。
  */
-@Single(CaptchaService)
 export class LocalCaptchaService extends CaptchaService {
     private readonly lifetime = new AbortController()
     readonly dialog = SliderDialog
@@ -37,9 +36,11 @@ export class CaptchaCompiletimePlugin extends CompiletimePlugin {
     }
 
     override readonly phase = 'before-app' as const
+    override readonly enabled = import.meta.env?.VITE_CAPTCHA_ENABLED !== 'false'
 
     override apply(root: Context): void {
-        const service = root.di.get(LocalCaptchaService)
+        const service = new LocalCaptchaService()
         root.effect(() => () => service.dispose())
+        root.di.bindInstance(CaptchaService, service)
     }
 }

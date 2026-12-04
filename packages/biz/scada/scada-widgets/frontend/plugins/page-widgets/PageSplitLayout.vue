@@ -167,13 +167,8 @@ const panelStyle = computed(() => {
                     <DataTable :node="tableView" :config="tableConfig" :data="tableData" :editing="editing"
                         v-bind="crudListeners('table')" />
                 </div>
-                <div v-if="formVisible" class="split-main__dialog" role="dialog" aria-label="编辑数据">
-                    <div class="split-main__backdrop" />
-                    <div class="split-main__panel">
-                        <AssetForm :node="formView" :config="formConfig" :data="formData" :editing="editing"
-                            v-bind="crudListeners('form')" />
-                    </div>
-                </div>
+                <AssetForm v-if="formVisible" :node="formView" :config="formConfig" :data="formData" :editing="editing"
+                    v-bind="crudListeners('form')" />
             </section>
         </main>
     </section>
@@ -248,31 +243,5 @@ const panelStyle = computed(() => {
     min-height: 0;
 }
 
-.split-main__dialog {
-    align-items: center;
-    bottom: 0;
-    display: flex;
-    justify-content: center;
-    left: 0;
-    position: absolute;
-    right: 0;
-    top: 0;
-    z-index: 20;
-}
-
-.split-main__backdrop {
-    background: rgb(0 0 0 / 45%);
-    bottom: 0;
-    left: 0;
-    position: absolute;
-    right: 0;
-    top: 0;
-}
-
-.split-main__panel {
-    max-height: 90%;
-    position: relative;
-    width: min(460px, 90%);
-}
 </style>
 <style src="../../graphics/scada-theme.css" />

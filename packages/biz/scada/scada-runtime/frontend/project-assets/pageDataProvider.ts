@@ -4,6 +4,7 @@ import {
     PAGE_SWITCH_ACTION,
     PAGE_WIDGET_CODES,
     PAGE_WIDGET_SYMBOLS,
+    assetFormWriteBody,
     formDefaults,
     formValuesFromRow,
     normalizeFormValues,
@@ -774,14 +775,21 @@ export function createPageDataStore(service: ScadaPageDataService) {
         }
         const form = current.form
         if (action === 'submit') {
+            if (!form.visible || form.saving) {
+                return byNode
+            }
+            const mode = form.mode
+            const id = form.id
             const values = normalizeFormValues(
                 source,
                 (detail.values as Record<string, unknown>) ?? form.values,
-                actionConfig
+                actionConfig,
+                mode
             ) as Record<string, unknown>
-            const mode = detail.mode === 'edit' ? 'edit' : 'create'
-            const id = (detail.id as string | number) ?? form.id
-            const errors = validateFormValues(source, values, actionConfig) as string[]
+            const errors = validateFormValues(source, values, actionConfig, mode) as string[]
+            if (mode === 'edit' && (id === null || id === '')) {
+                errors.push('修改缺少资产标识')
+            }
             if (errors.length) {
                 applyFormToSource(source, { ...form, errors, values, error: '' })
                 return byNode
@@ -794,7 +802,8 @@ export function createPageDataStore(service: ScadaPageDataService) {
                     saving: true,
                     error: ''
                 })
-                await saveAsset(source, mode, id, values, actionConfig)
+                const body = assetFormWriteBody(source, values, actionConfig, mode)
+                await saveAsset(source, mode, id, body, actionConfig)
                 applyFormToSource(source, emptyForm())
                 // 新增/编辑后回到第 1 页：数据总量可能已变化，停在旧页码同样会误导。
                 await refreshTablesOfSource(source, true)

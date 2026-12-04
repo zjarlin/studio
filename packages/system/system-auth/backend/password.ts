@@ -1,5 +1,8 @@
 import type { PasswordHasher, PasswordVerifier } from './types.ts'
 
+/** 内置管理员的登录名。 */
+export const ADMIN_USERNAME = 'admin'
+
 /**
  * 口令校验/摘要的**端口**，不在这里实现。
  *

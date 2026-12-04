@@ -23,12 +23,12 @@ function select(value: string | number | boolean | undefined) {
 }
 
 function changeTarget(value: string | undefined) {
-    emit('update', { target: (value ?? '').trim() ? value : undefined })
+    emit('update', { target: (value ?? '').trim() })
 }
 </script>
 
 <template>
-    <ElSelect size="small" :model-value="action.apiKey ?? ''" :disabled="!editing"
+    <ElSelect filterable size="small" :model-value="action.apiKey ?? ''" :disabled="!editing"
         :aria-label="t('actionApiAsset')" popper-class="scada-select-popper" @change="select">
         <ElOption value="" :label="t('actionApiDirect')" />
         <ElOption v-for="api in apiAssets" :key="api.code" :value="api.code"
@@ -36,7 +36,12 @@ function changeTarget(value: string | undefined) {
     </ElSelect>
     <PanelInput v-if="!action.apiKey" :model-value="action.target ?? ''" :disabled="!editing"
         :placeholder="t('actionHttpTarget')" @change="changeTarget" />
-    <span v-else class="http-action__hint">{{ t('actionApiPick') }}</span>
+    <label v-else class="http-action__hint">
+        {{ t('actionResponseLogic') }}
+        <PanelInput type="textarea" :rows="5" :maxlength="2000" :model-value="action.expression ?? ''"
+            :disabled="!editing" :aria-label="t('actionResponseLogic')"
+            @change="value => emit('update', { expression: value.trim() || undefined })" />
+    </label>
 </template>
 
 <style scoped>

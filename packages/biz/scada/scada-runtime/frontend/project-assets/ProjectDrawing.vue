@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { identifierOptions } from '@scada-editor/graphics/identifier-options'
 import IndustrialLibrary from '@scada-editor/graphics/IndustrialLibrary.vue'
 import { useDrawingRuntimeEvents } from '@scada-editor/graphics/useDrawingRuntimeEvents.ts'
 import { useI18n } from '@scada-host/host/i18n.ts'
-import { disposeApiPolling, fetchApiValues, type ApiBindings, type ApiNodeValue } from '@scada-host/project-assets/api-polling.ts'
+import { runApiLogic } from '@scada-host/project-assets/api-logic.ts'
+import { invokeSymbolApi, disposeApiPolling, fetchApiValues, type ApiBindings, type ApiNodeValue } from '@scada-host/project-assets/api-polling.ts'
 import { scadaClient, type ScadaResource, type VariableReading } from '@scada-host/workspace/desktop.ts'
 import {
     ASSET_LIMIT_BYTES,
@@ -23,13 +25,13 @@ import {
     type DrawingReading
 } from '@scada-kernel/graphics/runtime.mjs'
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import { fetchDataBindings } from '@scada-kernel/project-assets/data-binding.mjs'
+import { fetchDataBindings, resourceFields } from '@scada-kernel/project-assets/data-binding.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
 import AssetChanges from '@scada-symbols/graphics/asset-history/AssetChanges.vue'
 import AssetReferences from '@scada-symbols/graphics/asset-history/AssetReferences.vue'
 import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
-import { PAGE_WIDGET_SYMBOLS } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
+import { PAGE_WIDGET_SYMBOLS, pageSourceOptions, isBuiltinPageSource, resolveColumns, resolveQueryFields } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
 import { validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import type { CanvasPlugin, EventPayload, NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
@@ -99,11 +101,27 @@ async function executePluginActions(actions: ScadaAction[]) {
                 emit('screen', action.screenKey)
                 return
             } else if (action.type === 'HTTP_REQUEST') {
-                await runtimeService.action({
-                    type: action.type,
-                    ...(action.apiKey ? { apiKey: action.apiKey } : { target: action.target }),
-                    value: action.value ?? null
-                })
+                if (!action.apiKey) {
+                    await runtimeService.action({ type: action.type, target: action.target, value: action.value ?? null })
+                    continue
+                }
+                const params = action.value ?? {}
+                if (typeof params !== 'object' || Array.isArray(params)) throw new Error('接口参数必须是对象')
+                const logic = action.expression?.trim() || apiAssets.value.find(api => api.code === action.apiKey)?.logic
+                const ctx = logic ? JSON.parse(JSON.stringify({ viewId: props.viewId, state: drawingState.value,
+                    forms: formValues.value, readings: readings.value })) : undefined
+                const current = () => !disposed && props.mode === 'run' && props.viewId === context.viewId && loadSequence === context.sequence && pollSequence === context.poll
+                const data = await invokeSymbolApi(action.apiKey, params)
+                if (!current()) return
+                if (logic && !(data instanceof Blob)) {
+                    const { variables } = await runApiLogic(logic, { data, body: JSON.stringify(data) ?? '', vars: { ...params, ctx } })
+                    if (!current()) return
+                    const patch = variables.state
+                    if (patch !== undefined) {
+                        if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('state 必须是画面状态键值表')
+                        runtimeState.merge(patch as Parameters<typeof runtimeState.merge>[0])
+                    }
+                }
             } else if (['WRITE_DEVICE', 'SET_VARIABLE'].includes(action.type)) {
                 await runtimeService.action({
                     type: action.type,
@@ -279,6 +297,21 @@ watch(
     { immediate: true }
 )
 const draft = ref<DrawingScene>()
+provide(identifierOptions, async (kind, source, nodeId) => {
+    if (kind === 'nodes' || kind === 'tables') {
+        return (draft.value?.nodes ?? []).filter(node => node.id !== nodeId &&
+            (kind !== 'tables' || node.symbol === PAGE_WIDGET_SYMBOLS.assetTable))
+            .map(node => ({ value: node.id, label: node.label || node.id }))
+    }
+    if (kind === 'resources') {
+        const options = pageSourceOptions()
+        const resources = await runtimeService.resources()
+        return [...options, ...resources.map(item => ({ value: item.code, label: item.label }))]
+    }
+    const fields = isBuiltinPageSource(source) ? [...resolveColumns(source), ...resolveQueryFields(source)]
+        : resourceFields(await runtimeService.resourceMetadata(source))
+    return fields.map((item: { key: string; label: string }) => ({ value: item.key, label: item.label }))
+})
 /**
  * 当前图纸的实际画布尺寸。
  *

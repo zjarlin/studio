@@ -28,6 +28,7 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'local', messages: graphicsMessages })
 
 function emptyAction(type: ScadaActionType = 'SHOW_MESSAGE'): ScadaAction {
+    if (type === 'HTTP_REQUEST') return { type, target: '' }
     if (type === 'DELAY') return { type, delayMillis: 1000 }
     if (type === 'SET_STATE') return { type, stateKey: '', operator: 'toggle' }
     if (type === 'SHOW_MESSAGE') return { type, message: '' }

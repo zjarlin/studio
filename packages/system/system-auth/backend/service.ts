@@ -16,7 +16,7 @@ import type {
   PermissionInfoResponse,
   UserProfileResponse,
 } from './types.ts'
-import { lenientVerifier } from './password.ts'
+import { ADMIN_USERNAME, lenientVerifier } from './password.ts'
 import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY } from './ports.ts'
 import { JwtTokenService } from './tokens.ts'
 
@@ -63,6 +63,7 @@ const LEGACY_LOGIN_WILDCARD = '*:*'
 export class AuthenticationServiceImpl {
   private readonly password: PasswordVerifier
   private readonly hasher: PasswordHasher
+  private readonly verifyAdminLoginPasswordOverride: AuthConfig['verifyAdminLoginPasswordOverride']
   readonly tokens: JwtTokenService
 
   constructor(
@@ -83,19 +84,27 @@ export class AuthenticationServiceImpl {
     this.tokens = new JwtTokenService(config)
     this.password = lenientVerifier(crypto)
     this.hasher = crypto
+    this.verifyAdminLoginPasswordOverride = config.verifyAdminLoginPasswordOverride
   }
 
   async login(username: unknown, password: unknown): Promise<LoginResponse> {
     const normalizedUsername = requiredText(username, '登录账号不能为空')
     const normalizedPassword = requiredText(password, '密码不能为空')
     const user = await this.repository.findByUsername(normalizedUsername)
-    if (user === null || !await this.password.verify(normalizedPassword, user.password)) {
+    if (user === null || !await this.verifyLoginPassword(user, normalizedPassword)) {
       throw platformError('validation', '登录失败，账号密码不正确')
     }
     if (user.status !== 1) {
       throw platformError('validation', '登录失败，账号被禁用')
     }
     return this.issue(user)
+  }
+
+  private async verifyLoginPassword(user: AuthUser, password: string): Promise<boolean> {
+    if (user.username === ADMIN_USERNAME && this.verifyAdminLoginPasswordOverride !== undefined) {
+      return this.verifyAdminLoginPasswordOverride(password)
+    }
+    return this.password.verify(password, user.password)
   }
 
   async refresh(refreshToken: unknown): Promise<LoginResponse> {

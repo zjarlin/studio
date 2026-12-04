@@ -18,12 +18,10 @@ import { useIsMobile } from '@zjarlin/layout'
 import LoginPage from './LoginPage.vue'
 import MobileLoginPage from './mobile/MobileLoginPage.vue'
 
-defineProps<{ initialAccount?: { username: string; password: string } | null }>()
-
 const isMobile = useIsMobile()
 </script>
 
 <template>
-  <MobileLoginPage v-if="isMobile" :initial-account="initialAccount" />
-  <LoginPage v-else :initial-account="initialAccount" />
+  <MobileLoginPage v-if="isMobile" />
+  <LoginPage v-else />
 </template>

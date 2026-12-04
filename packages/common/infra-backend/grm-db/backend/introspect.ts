@@ -176,7 +176,16 @@ export async function tableSchemaOf(
   connection: Pick<DbConnection, 'dialect' | 'query' | 'strategy'>,
   table: string,
 ): Promise<TableSchema> {
-  const columns = await tableColumnsOf(connection, table)
+  return schemaOfTable(table, await tableColumnsOf(connection, table))
+}
+
+/**
+ * 列清单 → {@link TableSchema}。单表与全库两条路径**共用这一份**：
+ * 「主键怎么判」只该有一处，两边各写一份的后果是同一张表在清单里
+ * `registrable: true`、在草案里却是 `false`（本仓已经踩过一次，见
+ * `registrableTables()` 的注释）。
+ */
+function schemaOfTable(table: string, columns: readonly TableColumn[]): TableSchema {
   const primary = columns.filter((column) => column.primary)
   // 复合主键：`primaryKey` 留空。运行期 CRUD 的 `model()`/描述符只有一个 `idKey`，
   // 表达不了复合主键 —— 调用方（登记入口）要把「这张表表达不了」说出去，
@@ -188,6 +197,35 @@ export async function tableSchemaOf(
     primaryKey: single?.name,
     generatedKey: single?.generated ?? false,
   }
+}
+
+/**
+ * 一次内省连接上**全部**表。
+ *
+ * ## 为什么需要批量（真库实测，2026-12-04）
+ *
+ * 逐表 `tableSchemaOf()` 在**本机**库上 151 张表约 60ms，看着可以接受；但那是
+ * 每条语句本机往返的数字。生产/验收库在另一台机器上时每条往返 ~26ms，158 张表
+ * 就是 **4.2s** —— 而这条路径的调用方是 `/runtime-crud/tables`（「零代码登记」的
+ * 入口页），用户点进去要等 4 秒。
+ *
+ * PostgreSQL 侧改成**一条** `information_schema.columns` 查询（实测 183ms 拿到全部
+ * 158 张表、约 2000 列）再按表名分组。SQLite 是进程内 sql.js，`pragma` 本来就没有
+ * 网络往返，走逐表即可 —— 不为它编第二条分组逻辑。
+ *
+ * 语义与逐表路径**必须完全一致**，`tests/introspect.test.ts` 逐表比对。
+ */
+export async function tableSchemasOf(
+  connection: Pick<DbConnection, 'dialect' | 'query' | 'strategy'>,
+): Promise<readonly TableSchema[]> {
+  const names = await tableNamesOf(connection)
+  if (connection.dialect === 'sqlite') {
+    const schemas: TableSchema[] = []
+    for (const name of names) schemas.push(await tableSchemaOf(connection, name))
+    return schemas
+  }
+  const columnsByTable = await postgresColumnsByTable(connection)
+  return names.map((table) => schemaOfTable(table, columnsByTable.get(table) ?? []))
 }
 
 /** 一个连接上**全部**用户表的名字（按名排序）。 */
@@ -291,77 +329,115 @@ async function postgresColumnsOf(
   connection: Pick<DbConnection, 'query'>,
   table: string,
 ): Promise<readonly TableColumn[]> {
-  const result = await connection.query<{
-    column_name: unknown
-    data_type: unknown
-    is_nullable: unknown
-    column_default: unknown
-    is_identity: unknown
-    identity_generation: unknown
-    is_primary: unknown
-    column_type: unknown
-    referenced_table: unknown
-  }>(
-    'select c.column_name, c.data_type, c.is_nullable, c.column_default,'
-    + " c.is_identity, c.identity_generation, c.udt_name as column_type,"
-    + ' exists ('
-    + '   select 1 from information_schema.table_constraints tc'
-    + '   join information_schema.key_column_usage kcu'
-    + '     on kcu.constraint_name = tc.constraint_name'
-    + '    and kcu.constraint_schema = tc.constraint_schema'
-    + "   where tc.constraint_type = 'PRIMARY KEY'"
-    + '     and tc.table_schema = current_schema() and tc.table_name = c.table_name'
-    + '     and kcu.column_name = c.column_name'
-    + ' ) as is_primary,'
-    // 「主键同时是外键」的引用目标：一条子查询取**第一个**（本仓的子类型表都是
-    // 单列外键，全库 19 张，见 `TableColumn.referencedTable` 的注释）。
-    //   为什么不用 `information_schema`：它对 `confrelid` 这层不暴露表名，
-    //   还要再 join 一次 `constraint_column_usage`，而那一层在多列外键上会给出
-    //   笛卡尔积；`pg_constraint` 的 `confrelid::regclass` 一句就够。
-    + ' ('
-    + '   select conf.relname::text'
-    + '   from pg_constraint fk'
-    + '   join pg_class conf on conf.oid = fk.confrelid'
-    + '   join pg_attribute fa'
-    + '     on fa.attrelid = fk.conrelid and fa.attname = c.column_name'
-    + '   where fk.contype = \'f\''
-    + '     and fk.connamespace = current_schema()::regnamespace'
-    + '     and fk.conrelid = (current_schema() || \'.\' || c.table_name)::regclass'
-    + '     and array_length(fk.conkey, 1) = 1'
-    + '     and fa.attnum = fk.conkey[1]'
-    + '   limit 1'
-    + ' ) as referenced_table'
+  const result = await connection.query<PostgresColumnRow>(
+    POSTGRES_COLUMN_PROJECTION
     + ' from information_schema.columns c'
     + ' where c.table_schema = current_schema() and c.table_name = $1'
     + ' order by c.ordinal_position',
     [table],
   )
-  return result.rows.map((row) => {
-    const identity = String(row.is_identity).toUpperCase() === 'YES'
-    const generation = String(row.identity_generation ?? '').toUpperCase()
-    const columnDefault = row.column_default === null || row.column_default === undefined
-      ? null
-      : String(row.column_default)
-    // `nextval(...)` 是 PG 的串行（`serial` / `bigserial`）与手工 sequence 的形态：
-    // 语义与 identity 相同（库侧生成），登记侧的处置也相同。
-    const sequence = columnDefault !== null && /^nextval\(/i.test(columnDefault.trim())
-    const dataType = String(row.data_type)
-    const integerWidth = integerWidthOf(dataType)
-    const referenced = row.referenced_table === null || row.referenced_table === undefined
-      ? null
-      : String(row.referenced_table)
-    return {
-      name: String(row.column_name),
-      dataType,
-      nullable: String(row.is_nullable).toUpperCase() === 'YES',
-      default: columnDefault,
-      primary: row.is_primary === true || String(row.is_primary).toLowerCase() === 'true',
-      generated: identity || sequence,
-      generatedAlways: identity && generation === 'ALWAYS',
-      ...(integerWidth === undefined ? {} : { integerWidth }),
-      ...(referenced === null ? {} : { referencedTable: referenced }),
-    }
-  })
+  return result.rows.map(postgresColumnOf)
+}
+
+/**
+ * 一次取出全库的列并按表名分组（{@link tableSchemasOf} 用）。
+ *
+ * 投影与 {@link postgresColumnsOf} **逐字相同**（同一个常量），差别只在
+ * `where` 少一个 `table_name = $1`。两份 SQL 各写一份的话，「主键怎么判」
+ * 就有两条路径，而这正是本文件开头要消掉的那类分叉。
+ */
+async function postgresColumnsByTable(
+  connection: Pick<DbConnection, 'query'>,
+): Promise<Map<string, readonly TableColumn[]>> {
+  const result = await connection.query<PostgresColumnRow & { table_name: unknown }>(
+    POSTGRES_COLUMN_PROJECTION
+    + ' from information_schema.columns c'
+    + ' where c.table_schema = current_schema()'
+    + ' order by c.table_name, c.ordinal_position',
+  )
+  const byTable = new Map<string, TableColumn[]>()
+  for (const row of result.rows) {
+    const name = String(row.table_name)
+    const list = byTable.get(name)
+    if (list === undefined) byTable.set(name, [postgresColumnOf(row)])
+    else list.push(postgresColumnOf(row))
+  }
+  return byTable
+}
+
+interface PostgresColumnRow {
+  readonly column_name: unknown
+  readonly data_type: unknown
+  readonly is_nullable: unknown
+  readonly column_default: unknown
+  readonly is_identity: unknown
+  readonly identity_generation: unknown
+  readonly is_primary: unknown
+  readonly column_type: unknown
+  readonly referenced_table: unknown
+}
+
+/**
+ * 列的投影。两条调用路径**共用这一份** —— 一处改了两处一起改，
+ * 不会出现「清单与草案对同一张表给出两种判据」。
+ */
+const POSTGRES_COLUMN_PROJECTION =
+  'select c.column_name, c.data_type, c.is_nullable, c.column_default,'
+  + " c.is_identity, c.identity_generation, c.udt_name as column_type,"
+  + ' exists ('
+  + '   select 1 from information_schema.table_constraints tc'
+  + '   join information_schema.key_column_usage kcu'
+  + '     on kcu.constraint_name = tc.constraint_name'
+  + '    and kcu.constraint_schema = tc.constraint_schema'
+  + "   where tc.constraint_type = 'PRIMARY KEY'"
+  + '     and tc.table_schema = current_schema() and tc.table_name = c.table_name'
+  + '     and kcu.column_name = c.column_name'
+  + ' ) as is_primary,'
+  // 「主键同时是外键」的引用目标：一条子查询取**第一个**（本仓的子类型表都是
+  // 单列外键，全库 19 张，见 `TableColumn.referencedTable` 的注释）。
+  //   为什么不用 `information_schema`：它对 `confrelid` 这层不暴露表名，
+  //   还要再 join 一次 `constraint_column_usage`，而那一层在多列外键上会给出
+  //   笛卡尔积；`pg_constraint` 的 `confrelid::regclass` 一句就够。
+  + ' ('
+  + '   select conf.relname::text'
+  + '   from pg_constraint fk'
+  + '   join pg_class conf on conf.oid = fk.confrelid'
+  + '   join pg_attribute fa'
+  + '     on fa.attrelid = fk.conrelid and fa.attname = c.column_name'
+  + '   where fk.contype = \'f\''
+  + '     and fk.connamespace = current_schema()::regnamespace'
+  + '     and fk.conrelid = (current_schema() || \'.\' || c.table_name)::regclass'
+  + '     and array_length(fk.conkey, 1) = 1'
+  + '     and fa.attnum = fk.conkey[1]'
+  + '   limit 1'
+  + ' ) as referenced_table'
+
+/** 一行的投影 → {@link TableColumn}。单表与全库两条路径共用。 */
+function postgresColumnOf(row: PostgresColumnRow): TableColumn {
+  const identity = String(row.is_identity).toUpperCase() === 'YES'
+  const generation = String(row.identity_generation ?? '').toUpperCase()
+  const columnDefault = row.column_default === null || row.column_default === undefined
+    ? null
+    : String(row.column_default)
+  // `nextval(...)` 是 PG 的串行（`serial` / `bigserial`）与手工 sequence 的形态：
+  // 语义与 identity 相同（库侧生成），登记侧的处置也相同。
+  const sequence = columnDefault !== null && /^nextval\(/i.test(columnDefault.trim())
+  const dataType = String(row.data_type)
+  const integerWidth = integerWidthOf(dataType)
+  const referenced = row.referenced_table === null || row.referenced_table === undefined
+    ? null
+    : String(row.referenced_table)
+  return {
+    name: String(row.column_name),
+    dataType,
+    nullable: String(row.is_nullable).toUpperCase() === 'YES',
+    default: columnDefault,
+    primary: row.is_primary === true || String(row.is_primary).toLowerCase() === 'true',
+    generated: identity || sequence,
+    generatedAlways: identity && generation === 'ALWAYS',
+    ...(integerWidth === undefined ? {} : { integerWidth }),
+    ...(referenced === null ? {} : { referencedTable: referenced }),
+  }
 }
 
 /**

@@ -1,10 +1,8 @@
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
 import type { SystemAuthDbConnection } from './connection.ts'
+import { ADMIN_USERNAME } from './password.ts'
 import type { PasswordHasher } from './types.ts'
-
-/** 管理员账号的登录名（`system_users.username`）。 */
-const ADMIN_USERNAME = 'admin'
 
 /**
  * `system_users` 的模型名（`grm-db` 的 `modelNamed()` 口径）。

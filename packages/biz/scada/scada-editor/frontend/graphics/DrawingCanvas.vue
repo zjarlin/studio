@@ -49,7 +49,7 @@ import {
 import { resolveSymbolComponent } from '@scada-widgets/graphics/symbol-components.mjs'
 import { vueSymbolRuntimeScripts } from '@scada-widgets/graphics/symbol-vue-runtime.mjs'
 import { FORM_WIDGET_CODES } from '@scada-widgets/plugins/form-widgets/form-widgets.mjs'
-import { PAGE_WIDGET_CODES } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
+import { PAGE_WIDGET_CODES, resolveCrudLayoutRegions } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
 import { symbolPalette, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { CanvasSurfaceHandle } from '@zjarlin/canvas-kernel/core/types'
 import {
@@ -507,6 +507,23 @@ const sharedPeers = computed(() => {
 const runtimeLayoutNodes = computed(() =>
     props.editing ? [] : mountedNodes.value.filter((item) => isRuntimePageNode(item.node, pageLayerCodes, composition.value.parents))
 )
+const runtimePage = computed(() => {
+    const items = runtimeLayoutNodes.value
+    const byId = new Map(items.map((item) => [item.node.id, item]))
+    const { layouts, used } = resolveCrudLayoutRegions(items.map((item) => item.node))
+    const slots = new Map<string, Record<string, (typeof items)[number]>>()
+    for (const [id, regions] of layouts) {
+        const children: Record<string, (typeof items)[number]> = {}
+        for (const [name, nodeId] of Object.entries(regions as Record<string, string>)) {
+            const child = byId.get(nodeId)
+            if (child) {
+                children[name] = child
+            }
+        }
+        slots.set(id, children)
+    }
+    return { roots: items.filter((item) => !used.has(item.node.id)), slots }
+})
 const renderDisposers: Array<() => void> = []
 let renderGeneration = 0
 let unmounted = false
@@ -1181,11 +1198,19 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
   -->
     <div v-if="runtimeLayoutNodes.length" class="runtime-page-layer">
         <div class="runtime-page-stage">
-            <div v-for="item in runtimeLayoutNodes" :key="item.node.id" class="runtime-page-node"
+            <div v-for="item in runtimePage.roots" :key="item.node.id" class="runtime-page-node"
                 :data-component-node="item.node.id" :data-component-symbol="item.node.symbol"
                 :style="runtimeNodeStyle(item)">
                 <component :is="item.component" :node="item.node" :config="item.node.config" :data="item.data"
-                    :editing="editing" v-bind="runtimeListeners(item)" />
+                    :editing="editing" v-bind="runtimeListeners(item)">
+                    <template v-for="(child, area) in runtimePage.slots.get(item.node.id)" #[area]>
+                        <div :data-page-slot="area" :data-component-node="child.node.id"
+                            :data-component-symbol="child.node.symbol">
+                            <component :is="child.component" :node="child.node" :config="child.node.config"
+                                :data="child.data" :editing="editing" v-bind="runtimeListeners(child)" />
+                        </div>
+                    </template>
+                </component>
             </div>
         </div>
     </div>
@@ -1269,5 +1294,15 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
        缩放必须从这里长出去，否则会按盒子中心放大、整体偏移。 */
     transform-origin: 0 0;
     pointer-events: auto;
+}
+
+/* 表单自己挂到弹层，画布上的空锚点不挡住查询栏与表格。 */
+.runtime-page-node[data-component-symbol='page-asset-form'] {
+    pointer-events: none;
+}
+
+[data-page-slot='content'] {
+    flex: 1;
+    min-height: 0;
 }
 </style>

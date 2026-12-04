@@ -85,7 +85,7 @@ export interface PropertyContribution {
    * 统一按字符串归一化，避免同一份配置因为写入方式不同而校验失败。
    */
   /** 列表项的标题字段名；缺省取项内第一个文本字段。 */
-  optionSource?: 'screens'
+  optionSource?: 'screens' | 'resources' | 'fields' | 'nodes' | 'tables'
   itemLabelKey?: string
   /** 列表项上限；缺省 50，避免配置面板写出体量失控的图纸。 */
   maxItems?: number

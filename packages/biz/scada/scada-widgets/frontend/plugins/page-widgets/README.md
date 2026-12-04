@@ -9,7 +9,7 @@
 - `page-widgets.mjs`：**唯一事实源**。页面控件的数据来源目录（产品/设备）、查询字段、列定义与表单字段（含必填与长度约束）、`PAGE_WIDGET_SYMBOLS`、资产动作目录 `PAGE_ASSET_ACTIONS`、纯函数（查询归一化、分页摘要、分类树归一化与筛选、行归一化、表单默认值/按行取值/归一化/校验、请求协议）以及六个图元的几何定义 `PAGE_WIDGET_DEFINITIONS`。不引用 Vue，不访问网络。
 - `page-widgets.mjs` 的**配置层**：`resolveQueryFields` / `resolveColumns` / `resolveRowActions` / `resolveTreeNodes` 统一「节点配置优先、未配置回落来源默认」；`normalizeQueryFields` / `normalizeColumns` / `normalizeActions` / `normalizeTreeItems` / `buildTreeFromItems` 负责去重、补默认与扁平项组装成树（父缺失、自引用、成环上提为根，不丢配置项）。查询区域与表格列就是按这份配置循环渲染出来的。
 - `index.ts`：在几何定义上挂 Vue 组件与属性面板，导出 `PAGE_WIDGETS_PLUGIN`。
-- `CategoryTree.vue`、`FilterBar.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。`AssetForm` 用 form-create 按来源字段渲染，先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
+- `CategoryTree.vue`、`FilterBar.vue`、`QueryBar.vue`、`ActionButton.vue`、`DataTable.vue`、`AssetForm.vue`：控件组件；只读消费 `data`，通过 `request` 事件上抛意图。`AssetForm` 按来源字段渲染 Element Plus 表单，先在本地校验必填、数字与长度，提交后仍由宿主与服务端复核。
 - `PagePanel.vue`：控件统一外观（面板、标题、状态与错误提示；取色来自 `graphics/scada-theme.css` 的 `--scada-widget-*` 令牌，深色与白天皮肤共用同一份组件），并输出 `data-page-widget`、`data-page-status` 钩子。
 - `page-filter-bar.test.mjs`：筛选栏的配置归一化与分类树归一化测试（纯函数，`node --test` 直接跑）。
 
@@ -78,8 +78,16 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 本来就该是一颗。
 
 运行态的实现见 `scada-editor/frontend/graphics/DrawingCanvas.vue` 的 `.runtime-page-layer`：
-**全部**页面控件（`PAGE_WIDGET_CODES` 与表单图元）都挂真实 Vue 组件、按画布坐标 × 视口缩放定位，
-画布上不再叠画它们的静态 parts（否则就是「一张假图压在表格底下」）。
+普通页面控件按画布坐标定位，分配了布局区域的控件随布局排版，表单打开时在视口居中。
+三条路径都挂真实 Vue 组件，画布上不再叠画它们的静态 parts。
+
+### 查询分页表格：搜索区和内容区
+
+拖入「查询分页表格」布局图元。在属性面板填入同一画面已有的节点 ID：搜索区填「查询栏」，
+内容区填「数据表格」和可选的「操作按钮」。配置分别为 `searchNode`、`contentNode`、`toolbarNode`。
+设计态仍可独立选择和编辑这几颗图元；运行态按区域摆放，数据和行内动作仍归原图元。
+需要新增或编辑时，在画面保留同来源的资产表单，点按钮后在视口居中打开。
+三个引用都留空时，旧布局仍使用内置的查询栏和表格。默认租户画面提供一个带区域引用的示例。
 
 ### 每颗图元都有自己的面板底色与边框
 
@@ -102,11 +110,9 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 
 - `ui/scripts/verify-screen-background.mjs` —— 画面背景入口、落库、跟随主题、面板底色透明化、
   运行态真的透出背景、非法值拒绝（10/10）。
-- `ui/scripts/verify-composed-pages.mjs` —— 十张页面在**设计态**是 4 颗 / 2 颗独立可选中图元、
-  内容不被裁切；调色板「页面」分类有 10 个控件（含左树右表 / 查询分页表格）；
-  运行态是真实 DOM（表格 10 行、输入→查询→1 行、重置回 10 行、点新增出 12 字段表单）；
-  运行态的缩放是**等比 `scale()`** 而不是把盒子拉大；只读日志页只有 2 颗且无写入口；
-  全程无运行期报错（28/28）。
+- `bun run test:composed-pages:browser`（`ui/`）检查设计态仍可独立选择控件，运行态可以
+  查询、重置和打开表单。租户页另验布局图元的区域位置、保存请求和保存后的列表刷新；
+  保存请求由脚本截获，以便在共享验收环境运行。
 
 ## 配置属性（一切皆配置）
 
@@ -119,7 +125,10 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 - 筛选栏：`filterCategorySource`（`product`/`device`/`none`）、`filterKeywordPlaceholder`、`showFilterCategory`、`showFilterKeyword`、`showFilterManage`、`filterManageAction`、`filterDebounce`（详见上节）。
 - 布局里的筛选行默认**不出现**：`page-crud-layout` / `page-split-layout` 要打开 `showFilter: true` 才会渲染筛选行，既有画面不会因为升级多一行。
 - 联动：源控件 `binds`（`{ port, to, input, map }`）；表格与查询栏另有 `metaRules`（命中时替换自身渲染的列/查询字段）。见下节「控件间联动」。
-- 资产表单：`source`、`title`；表单 rule 由来源字段生成并经 form-create 渲染，打开状态、字段值与错误由宿主的 `data.form` 提供（`{ visible, mode, id, values, errors, saving, error }`）。
+- 资产表单：`source`、`title`；运行时用 Element Plus 弹窗、表单和栅格，宽屏两列，窄屏一列。
+  `data.form` 提供打开状态、初值、保存状态与服务端错误。表单按新增和编辑各自的字段显隐与禁用位执行；
+  保存只写可编辑字段，空数字、日期、枚举按 `null` 提交。资源登记可以声明 `emptyValue: null`，也可以用
+  `writeProp` 指明定制业务写路径收取的字段名（例如租户套餐的读列 `packageId`、写字段 `tenantPackageId`）。
 
 以上列表属性都由 `PropertyContribution.kind === 'list'` 驱动：`canvas-kernel` 的 `config.mjs` 按 `itemSchema` 裁剪每项并补默认值，`graphics/PropertyListEditor.vue` 提供增删、上下移与递归嵌套渲染，因此**改配置不需要改 `page-widgets.mjs`**。标识类字段（分类 `id` / `parentId`）用 `kind: 'id'`：字符串与数字都合法，避免同一份配置因为接口返回数字、面板写入字符串而校验失败。
 
@@ -156,6 +165,17 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 - 列声明带 `options` 时用 `columnDisplayValue(column, value)` 展示标签；未配置或未命中回落原值。
 
 ## 验证
+
+租户画布修复验收（2026-12-04）：okm182 TeamCity agent 隔离目录，Bun 1.4.2。
+
+- `ui/`：`CHROMIUM_PATH=/usr/bin/chromium bun run test:page-crud-layout:cancel:browser` 退出码 0，
+  Chromium 8 项通过，覆盖视口居中、双栏及窄屏折行、必填校验、保存、取消和分页。
+- `backend-ts/`：`bun run test --test-name-pattern '空库能跑完全部迁移'` 退出码 0，
+  SQLite 全链回放通过，核对默认租户画布草稿、发布快照及套餐字段。隔离后端实际调用
+  `POST /system/tenant/create`、`PUT /system/tenant/update` 均成功，列表回读联系人且过期时间为 `null`。
+- `backend-ts/`：用临时 PostgreSQL 16.15，设置 `DB_DIALECT=postgres`、`DATABASE_URL` 后执行
+  `bun --env-file=../.env --env-file=../.env.dev src/cli.ts migrate`，退出码 0，执行 460 条迁移。
+  回查默认发布快照和草稿均含 CRUD 区域，套餐写字段为 `tenantPackageId`。
 
 在父仓 `ui` 执行：
 

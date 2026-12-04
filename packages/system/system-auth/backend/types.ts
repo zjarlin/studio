@@ -235,9 +235,10 @@ export interface AuthTokenConfig {
   readonly JWT_REFRESH_TOKEN_SECONDS: number
 }
 
-/** 认证服务编排所需配置：令牌五项 + 缺租户时的回落值。 */
+/** 认证服务编排所需配置：令牌、默认租户与可选的管理员应急登录校验。 */
 export interface AuthConfig extends AuthTokenConfig {
   readonly DEFAULT_TENANT_ID: number
+  readonly verifyAdminLoginPasswordOverride?: ((password: string) => boolean) | undefined
 }
 
 /**

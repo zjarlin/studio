@@ -189,7 +189,8 @@
  * 作用域只到 .page-panel：画布外的管理后台继续用 element-plus 自己的默认皮肤，不受影响。
  * 映射只做表面/文字/边框这一层，主色留给 element-plus 默认值，避免深色下主按钮对比度掉下来。
  */
-.page-panel {
+.page-panel,
+.page-asset-form-dialog {
   --el-bg-color: var(--scada-widget-bg);
   --el-bg-color-page: var(--scada-widget-bg);
   --el-bg-color-overlay: var(--scada-widget-head);

@@ -6,11 +6,8 @@
 // 1. **不能用百分比定位**。容器是 `cover` 自动适配（铺满、左上对齐、超出裁掉），
 //    页面矩形的缩放比与偏移都不等于容器的 0,0/100%。用百分比时画布背景与控件各走
 //    一套几何，窗口比例与画面比例不同就会整体偏移，越往右下偏得越多。
-// 2. **不能把缩放乘进 width/height**。那样盒子被拉大、盒里的内容仍是自然像素
-//    （输入框 160px、字号 14px），于是 760×140 的查询栏在运行态铺成 1169×215，
-//    查出一大片空白 —— 看起来就是「一张被拉宽的截图」，而不是同一套界面被放大。
-//    正确做法是按**声明尺寸**铺盒子，再整体 `scale(own × viewScale)`，并把
-//    `transform-origin` 定在左上角（否则会按盒子中心放大、整体偏移）。
+// 2. 放大的是节点占据的区域，而不是管理界面的字号。宽屏给表格更多排版空间；
+//    缩小时仍整体缩放，以免小视口挤坏已设计好的布局。
 //
 // 本模块只做纯计算：不读 DOM、不碰 Vue、不依赖视口实现。
 
@@ -41,12 +38,14 @@ export function runtimePageStyle(node, natural, viewport) {
   const own = Number(node?.scale) || 1
   const width = Number(natural?.width) || 0
   const height = Number(natural?.height) || 0
+  const scale = own * viewScale
+  const layoutScale = Math.max(1, scale)
   return {
     left: `${(Number(view.x) || 0) + (Number(node?.x) || 0) * viewScale}px`,
     top: `${(Number(view.y) || 0) + (Number(node?.y) || 0) * viewScale}px`,
-    width: `${width}px`,
-    height: `${height}px`,
-    transform: `scale(${own * viewScale})`
+    width: `${width * layoutScale}px`,
+    height: `${height * layoutScale}px`,
+    transform: `scale(${Math.min(1, scale)})`
   }
 }
 

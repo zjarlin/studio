@@ -14,6 +14,7 @@ import ScreenTabs from './ScreenTabs.vue'
 import QueryBar from './QueryBar.vue'
 import {
     COLUMN_TYPES,
+    CRUD_LAYOUT_REGIONS,
     MAX_INLINE_ACTIONS,
     PAGE_BINDING_INPUTS,
     PAGE_BINDING_PORTS,
@@ -42,6 +43,7 @@ import {
  */
 const sourceProperty: PropertyContribution = {
     key: 'source',
+    optionSource: 'resources',
     label: '数据来源（runtime_resource 编码）',
     kind: 'text',
     default: 'product'
@@ -100,6 +102,7 @@ const FILTER_CATEGORY_LABELS: Record<string, string> = {
 /** 树选中后要过滤哪张列表：布局里填表格图元 ID，平铺场景可留空（退回同来源联动）。 */
 const linkSourceProperty: PropertyContribution = {
     key: 'linkSource',
+    optionSource: 'tables',
     label: '联动列表节点 ID',
     kind: 'text',
     default: ''
@@ -113,7 +116,7 @@ const queryFieldsProperty: PropertyContribution = {
     default: [],
     itemLabelKey: 'label',
     itemSchema: [
-        { key: 'key', label: '字段', kind: 'text', default: '' },
+        { key: 'key', label: '字段', optionSource: 'fields', kind: 'text', default: '' },
         { key: 'label', label: '名称', kind: 'text', default: '' },
         { key: 'placeholder', label: '占位提示', kind: 'text', default: '' },
         { key: 'type', label: '控件', kind: 'select', default: 'text', options: QUERY_FIELD_TYPES.map(toOption) },
@@ -143,7 +146,7 @@ const columnsProperty: PropertyContribution = {
     default: [],
     itemLabelKey: 'label',
     itemSchema: [
-        { key: 'key', label: '字段', kind: 'text', default: '' },
+        { key: 'key', label: '字段', optionSource: 'fields', kind: 'text', default: '' },
         { key: 'label', label: '标题', kind: 'text', default: '' },
         // 功能列：`selection` 多选、`expand` 展开行。它们不取行字段（`key` 仍必填，用作标识）。
         {
@@ -164,7 +167,7 @@ const columnsProperty: PropertyContribution = {
         { key: 'switchAction', label: '开关动作名', kind: 'text', default: '' },
         { key: 'switchOn', label: '开关-开的值', kind: 'text', default: '1' },
         { key: 'switchOff', label: '开关-关的值', kind: 'text', default: '0' },
-        { key: 'switchDisabledFrom', label: '禁用判据字段', kind: 'text', default: '' },
+        { key: 'switchDisabledFrom', label: '禁用判据字段', optionSource: 'fields', kind: 'text', default: '' },
         {
             key: 'options',
             label: '枚举选项',
@@ -243,7 +246,7 @@ const bindsProperty: PropertyContribution = {
     itemLabelKey: 'to',
     itemSchema: [
         { key: 'port', label: '触发', kind: 'select', default: 'row', options: PAGE_BINDING_PORTS.map((value) => bindingOption(BINDING_PORT_LABELS, value)) },
-        { key: 'to', label: '目标控件 ID', kind: 'text', default: '' },
+        { key: 'to', label: '目标控件 ID', optionSource: 'nodes', kind: 'text', default: '' },
         {
             key: 'input',
             label: '目标端口',
@@ -285,7 +288,7 @@ const metaRulesProperty: PropertyContribution = {
             default: [],
             itemLabelKey: 'field',
             itemSchema: [
-                { key: 'field', label: '字段', kind: 'text', default: '' },
+                { key: 'field', label: '字段', optionSource: 'fields', kind: 'text', default: '' },
                 { key: 'equals', label: '等于', kind: 'text', default: '' }
             ]
         },
@@ -296,7 +299,7 @@ const metaRulesProperty: PropertyContribution = {
             default: [],
             itemLabelKey: 'label',
             itemSchema: [
-                { key: 'key', label: '字段', kind: 'text', default: '' },
+                { key: 'key', label: '字段', optionSource: 'fields', kind: 'text', default: '' },
                 { key: 'label', label: '标题', kind: 'text', default: '' },
                 { key: 'width', label: '宽度', kind: 'number', default: 0 }
             ]
@@ -308,7 +311,7 @@ const metaRulesProperty: PropertyContribution = {
             default: [],
             itemLabelKey: 'label',
             itemSchema: [
-                { key: 'key', label: '字段', kind: 'text', default: '' },
+                { key: 'key', label: '字段', optionSource: 'fields', kind: 'text', default: '' },
                 { key: 'label', label: '名称', kind: 'text', default: '' },
                 { key: 'placeholder', label: '占位提示', kind: 'text', default: '' }
             ]
@@ -434,6 +437,7 @@ const writePathProperty: PropertyContribution = {
 /** 行主键：树形行与多选都按它认行；未配置按 `id`（与 `runtime_resource` 的默认主键一致）。 */
 const rowKeyProperty: PropertyContribution = {
     key: 'rowKey',
+    optionSource: 'fields',
     label: '行主键字段',
     kind: 'text',
     default: 'id'
@@ -447,6 +451,7 @@ const rowKeyProperty: PropertyContribution = {
  */
 const treeParentProperty: PropertyContribution = {
     key: 'treeParentKey',
+    optionSource: 'fields',
     label: '树形上级字段（留空即普通表格）',
     kind: 'text',
     default: ''
@@ -478,6 +483,9 @@ const rowIndexProperty: PropertyContribution = {
 const CRUD_LAYOUT_PROPERTIES: PropertyContribution[] = [
     pageTitleProperty,
     ...panelAppearanceProperties,
+    { key: CRUD_LAYOUT_REGIONS.search.property, label: '搜索区 · 查询栏节点 ID', kind: 'text', default: '' },
+    { key: CRUD_LAYOUT_REGIONS.toolbar.property, label: '内容区 · 操作按钮节点 ID', kind: 'text', default: '' },
+    { key: CRUD_LAYOUT_REGIONS.content.property, label: '内容区 · 数据表格节点 ID', kind: 'text', default: '' },
     sourceProperty,
     showCreateProperty,
     ...layoutFilterProperties,

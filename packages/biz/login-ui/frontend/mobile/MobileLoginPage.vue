@@ -8,8 +8,6 @@ import { resolveAssetUrl, settings } from '@ui-kit/host/config'
 import MobileLoginForm from '@ui-kit/features/account/mobile/MobileLoginForm.vue'
 import type { LoginConfiguration } from '../../../../common/infra/config-center/frontend/login.mjs'
 
-const props = defineProps<{ initialAccount?: { username: string; password: string } | null }>()
-
 const configuration = computed(() => settings.login)
 
 // 与 LoginPresentation.vue 同一套明暗墨色规则：浅色背景配深字，反之配浅字。
@@ -68,7 +66,6 @@ const colors = computed(() => {
           {{ configuration.formDescription }}
         </p>
         <MobileLoginForm
-          :initial-account="initialAccount"
           :show-tenant="configuration.showTenant"
           :remember-account="configuration.rememberAccount"
         />

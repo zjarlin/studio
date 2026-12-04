@@ -28,6 +28,39 @@ export const PAGE_LAYOUT_CODES = [
 /** 布局图元内部的区域；请求与数据都按区域区分。 */
 export const PAGE_LAYOUT_PARTS = ['tree', 'filter', 'query', 'table', 'form']
 
+/** CRUD 布局可以把画布上已有的节点放进固定区域，节点自身仍负责数据和动作。 */
+export const CRUD_LAYOUT_REGIONS = {
+  search: { property: 'searchNode', symbol: PAGE_WIDGET_SYMBOLS.queryBar },
+  toolbar: { property: 'toolbarNode', symbol: PAGE_WIDGET_SYMBOLS.actionButton },
+  content: { property: 'contentNode', symbol: PAGE_WIDGET_SYMBOLS.assetTable }
+}
+
+export function usesCrudLayoutRegions(config) {
+  return Object.values(CRUD_LAYOUT_REGIONS).some(({ property }) => text(config?.[property]) !== '')
+}
+
+/** 只接收同一画面上类型匹配的节点；每个节点只由第一个引用它的布局渲染。 */
+export function resolveCrudLayoutRegions(nodes) {
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const used = new Set()
+  const layouts = new Map()
+  for (const layout of nodes) {
+    if (layout.symbol !== PAGE_WIDGET_SYMBOLS.crudLayout || !usesCrudLayoutRegions(layout.config)) {
+      continue
+    }
+    const regions = {}
+    for (const [region, { property, symbol }] of Object.entries(CRUD_LAYOUT_REGIONS)) {
+      const id = text(layout.config?.[property])
+      if (!used.has(id) && byId.get(id)?.symbol === symbol) {
+        regions[region] = id
+        used.add(id)
+      }
+    }
+    layouts.set(layout.id, regions)
+  }
+  return { layouts, used }
+}
+
 /**
  * 请求种类。
  *
@@ -192,6 +225,12 @@ function normalizeSourceFields(list) {
       required: item?.required === true,
       // 只读字段（如按名称派生的标识）由服务端决定值，表单只展示。
       readonly: item?.readonly === true,
+      addDisplay: item?.addDisplay !== false,
+      editDisplay: item?.editDisplay !== false,
+      addDisabled: item?.addDisabled === true,
+      editDisabled: item?.editDisabled === true,
+      writeProp: text(item?.writeProp),
+      ...(item?.emptyValue === null ? { emptyValue: null } : {}),
       maxLength: Number.isFinite(maxLength) && maxLength > 0 ? maxLength : undefined,
       options: type === 'select' ? normalizeFieldOptions(item?.options) : [],
       // 默认值只透传显式声明，交给 formDefaults 决定空值回落。
@@ -367,7 +406,7 @@ export function resolvePageSource(source, config = {}) {
  * 登记里的 `type` 是**渲染词表**（`input` / `select` / `datetime` / `dynamic`…），
  * 契约里的是**语义词表**（`text` / `number` / `select` / `date` / `datetime` / `boolean`）。
  * 两者只共享 `datetime` 一个词，所以必须显式翻译：把 `input` 原样塞进 `fields[].type`
- * 会让 `formCreateRules` 走进「都不是」的兜底分支，把那列渲染成文本框 ——
+ * 会让表单把那列退回成文本框 ——
  * 编号列写成文本框还能接受，`date` 列写成文本框就再也改不回来了。
  */
 const AVUE_FIELD_TYPES = {
@@ -443,7 +482,7 @@ export function resourcePageSearch(query = {}, descriptor) {
  * | --- | --- | --- |
  * | `display: false` / `hide: true` | 不进表格列 | 逻辑删除位、口令列不该占一列 |
  * | `search: true` | 进查询字段 | 登记人已经声明了「这列可搜」 |
- * | `addDisabled` / `editDisabled` | 表单字段只读 | 主键与派生标识由服务端决定 |
+ * | `addDisplay` / `editDisplay` / `addDisabled` / `editDisabled` | 新增、编辑分别控制显隐与只读 | 主键与派生标识由服务端决定 |
  * | `rules[].required` | 表单必填 | 登记侧的必填是唯一可信来源 |
  * | `dicData` | 枚举选项 | 表格翻译人话、表单渲染下拉 |
  */
@@ -491,8 +530,13 @@ export function descriptorFromResourceOption(option, fallbackLabel = '') {
       label,
       type,
       ...(required ? { required: true } : {}),
-      // 两个禁用位任一成立就当只读：新增与编辑的可见性不同，但表单只有一套控件。
-      ...(item?.addDisabled === true || item?.editDisabled === true ? { readonly: true } : {}),
+      addDisplay: item?.addDisplay !== false,
+      editDisplay: item?.editDisplay !== false,
+      addDisabled: item?.addDisabled === true || item?.disabled === true,
+      editDisabled: item?.editDisabled === true || item?.disabled === true,
+      ...(item?.value === undefined ? {} : { defaultValue: item.value }),
+      ...(text(item?.writeProp) ? { writeProp: text(item.writeProp) } : {}),
+      ...(item?.emptyValue === null ? { emptyValue: null } : {}),
       ...(options.length ? { options } : {})
     })
   }
@@ -1333,160 +1377,93 @@ export function normalizePagePayload(source, payload, columns, config = {}) {
   }
 }
 
-/**
- * 表单值归一化：只保留该来源声明的字段，去空白并对数字字段做类型转换。
- * 未知字段直接丢弃，避免脏数据写进业务接口。
- */
-export function normalizeFormValues(source, values = {}, config = {}) {
-  const descriptor = resolvePageSource(source, config)
-  const normalized = {}
-  for (const field of descriptor.fields) {
-    const raw = values?.[field.key]
-    if (raw === undefined || raw === null) {
-      normalized[field.key] = ''
-      continue
-    }
-    if (field.type === 'number') {
-      const text = String(raw).trim()
-      // 非法数字保留原文，交给校验报错；空值按未填写处理。
-      if (text === '') {
-        normalized[field.key] = ''
-      } else {
-        normalized[field.key] = Number.isFinite(Number(text)) ? Number(text) : text
-      }
-      continue
-    }
-    if (field.type === 'boolean') {
-      normalized[field.key] = raw === true || raw === 'true' || raw === 1 || raw === '1'
-      continue
-    }
-    normalized[field.key] = String(raw).trim()
+/** 只显示当前操作允许填写或查看的字段。 */
+export function assetFormFields(source, config = {}, mode = 'create') {
+  const edit = mode === 'edit'
+  return resolvePageSource(source, config).fields
+    .filter((field) => (edit ? field.editDisplay : field.addDisplay) !== false)
+    .map((field) => ({
+      ...field,
+      readonly: field.readonly === true || (edit ? field.editDisabled : field.addDisabled) === true
+    }))
+}
+
+const NULLABLE_CONTROLS = new Set(['number', 'select', 'date', 'datetime'])
+
+function assetFormValue(field, raw) {
+  if (field.type === 'boolean') {
+    return raw === true || raw === 'true' || raw === 1 || raw === '1'
   }
-  return normalized
+  const value = String(raw ?? '').trim()
+  if (value === '' && (NULLABLE_CONTROLS.has(field.type) || field.emptyValue === null)) {
+    return null
+  }
+  if (field.type === 'number' && Number.isFinite(Number(value))) {
+    return Number(value)
+  }
+  return value
+}
+
+/** 表单只保留当前操作声明的键；数字、日期和枚举的空值统一用 null。 */
+export function normalizeFormValues(source, values = {}, config = {}, mode = 'create') {
+  return Object.fromEntries(assetFormFields(source, config, mode).map((field) => [
+    field.key,
+    assetFormValue(field, values?.[field.key])
+  ]))
+}
+
+export function validateAssetFormField(field, raw) {
+  if (field.readonly) {
+    return ''
+  }
+  const value = assetFormValue(field, raw)
+  if (value === '' || value === null) {
+    return field.required ? field.label + '不能为空' : ''
+  }
+  if (field.type === 'number' && typeof value !== 'number') {
+    return field.label + '必须是数字'
+  }
+  if (field.maxLength && String(value).length > field.maxLength) {
+    return field.label + '长度不能超过 ' + field.maxLength
+  }
+  return ''
 }
 
 /** 表单校验：必填与长度约束，返回中文错误列表（空数组表示通过）。 */
-export function validateFormValues(source, values = {}, config = {}) {
-  const descriptor = resolvePageSource(source, config)
-  const normalized = normalizeFormValues(source, values, config)
-  const errors = []
-  for (const field of descriptor.fields) {
-    const value = normalized[field.key]
-    const empty = value === '' || value === undefined || value === null
-    // 只读字段的值由服务端派生（如按名称生成的产品/设备标识），用户改不动它，
-    // 所以「必填」与「长度」都不该成为他修不了的红字。
-    if (field.readonly) continue
-    if (field.required && empty) {
-      errors.push(field.label + '不能为空')
-      continue
-    }
-    if (empty) {
-      continue
-    }
-    if (field.type === 'number' && typeof value !== 'number') {
-      errors.push(field.label + '必须是数字')
-      continue
-    }
-    if (field.maxLength && String(value).length > field.maxLength) {
-      errors.push(field.label + '长度不能超过 ' + field.maxLength)
-    }
-  }
-  return errors
+export function validateFormValues(source, values = {}, config = {}, mode = 'create') {
+  return assetFormFields(source, config, mode)
+    .map((field) => validateAssetFormField(field, values?.[field.key]))
+    .filter(Boolean)
 }
 
-/** 新建表单的初始值：字段默认值优先，其余为空串，保证受控输入不出现 undefined。 */
+/** 新建时采用登记值，保留 0 与 false。 */
 export function formDefaults(source, config = {}) {
-  const descriptor = resolvePageSource(source, config)
-  return Object.fromEntries(
-    descriptor.fields.map((field) => [field.key, field.defaultValue ?? ''])
-  )
+  return Object.fromEntries(assetFormFields(source, config).map((field) => [
+    field.key,
+    assetFormValue(field, field.defaultValue)
+  ]))
 }
 
 /** 从列表行提取表单值：只取该来源声明的字段。 */
 export function formValuesFromRow(source, row = {}, config = {}) {
-  const descriptor = resolvePageSource(source, config)
-  return Object.fromEntries(
-    descriptor.fields.map((field) => {
-      const value = row?.[field.key]
-      return [field.key, value === undefined || value === null ? '' : value]
-    })
-  )
+  return normalizeFormValues(source, row, config, 'edit')
 }
 
 /**
- * 画布表单控件使用 form-create 渲染。
- * 字段取来源契约，校验与提交仍由页面控件和宿主完成。
+ * 只提交当前操作的可写字段。登记列名与业务接口不同的，在配置了业务写路径时才翻译。
  */
-export function formCreateRules(source, config = {}) {
-  return resolvePageSource(source, config).fields.map((field) => {
-    const type = field.type === 'number'
-      ? 'inputNumber'
-      : field.type === 'select'
-        ? 'select'
-        : field.type === 'boolean'
-          ? 'switch'
-          : field.type === 'date' || field.type === 'datetime'
-            ? 'datePicker'
-            : 'input'
-    const rule = {
-      type,
-      field: field.key,
-      title: field.label,
-      props: {
-        placeholder:
-          type === 'select'
-            ? '请选择' + field.label
-            : type === 'datePicker'
-              ? '请选择' + field.label
-              : '请输入' + field.label,
-        // 只读字段（按名称派生的标识）一律禁用控件：值仍随表单提交，但拦得住手工输入。
-        // 放在同一个 `props` 对象里 —— 写成第二个 `props:` 键会被后者覆盖，症状是
-        // 「配置了只读却还能改」，而这类缺陷在构建期没有任何提示。
-        ...(field.readonly ? { disabled: true } : {})
-      }
-    }
-    if (type === 'input') {
-      rule.props.clearable = true
-      if (field.type === 'password') {
-        rule.props.type = 'password'
-      }
-      if (field.maxLength) {
-        rule.props.maxlength = field.maxLength
-        rule.props.showWordLimit = true
-      }
-    }
-    if (type === 'inputNumber') {
-      rule.props.controlsPosition = 'right'
-    }
-    if (type === 'select') {
-      rule.props.clearable = true
-      rule.options = (field.options ?? []).map((option) => ({
-        label: option.label,
-        value: option.value
-      }))
-    }
-    if (type === 'datePicker') {
-      rule.props.type = field.type
-      rule.props.valueFormat = field.type === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss'
-      rule.props.clearable = true
-    }
-    const validate = []
-    // 只读字段的值不由用户决定（后端派生），「必填」对它没有意义。
-    if (field.required && !field.readonly && type !== 'switch') {
-      validate.push({ required: true, message: field.label + '不能为空', trigger: ['blur', 'change'] })
-    }
-    if (field.maxLength && !field.readonly) {
-      validate.push({
-        max: field.maxLength,
-        message: field.label + '长度不能超过 ' + field.maxLength,
-        trigger: ['blur', 'change']
-      })
-    }
-    if (validate.length) {
-      rule.validate = validate
-    }
-    return rule
-  })
+export function assetFormWriteBody(source, values, config, mode) {
+  const action = mode === 'edit' ? 'update' : 'create'
+  const businessWrite = normalizeSourceWritePath(config?.writePath)?.[action]
+  return Object.fromEntries(assetFormFields(source, config, mode)
+    .filter((field) => !field.readonly && Object.hasOwn(values, field.key))
+    .map((field) => {
+      const key = (businessWrite && field.writeProp) || field.key
+      const raw = assetFormValue(field, values[field.key])
+      // 接口收本地日期时间，T 分隔也能保留库读回的秒小数。
+      const value = field.type === 'datetime' && typeof raw === 'string' ? raw.replace(' ', 'T') : raw
+      return [key, value]
+    }))
 }
 
 /* ---------- 控件间绑定：把「谁触发谁、传什么值」做成配置 ---------- */

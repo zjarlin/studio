@@ -420,7 +420,7 @@ watch(visible, (open) => {
       </p>
       <p class="api-logic__hint">
         作用域：<code>input.data</code> 解析后的响应体、<code>input.body</code> 原始文本、
-        <code>input.vars</code> 本次占位符变量；<code>await api(code, vars)</code> 调别的接口（最多 8 次）、
+        <code>input.vars</code> 本次占位符变量；画布点击调用时，<code>input.vars.ctx</code> 含当前画面的 state、forms 和 readings 快照，返回 <code>{ state: { 键: 值 } }</code> 更新画面状态；<code>await api(code, vars)</code> 调别的接口（最多 8 次）、
         <code>log(...)</code> 打日志。不能 import / export，也没有 fetch 与 DOM。
       </p>
       <div class="api-logic__editor">

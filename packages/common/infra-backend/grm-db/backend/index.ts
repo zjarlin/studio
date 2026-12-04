@@ -158,6 +158,7 @@ export {
   tableColumnsOf,
   tableNamesOf,
   tableSchemaOf,
+  tableSchemasOf,
 } from './introspect.ts'
 export type { SchemaConnection, TableColumn, TableSchema } from './introspect.ts'
 

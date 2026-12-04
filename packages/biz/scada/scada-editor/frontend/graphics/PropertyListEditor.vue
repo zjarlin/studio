@@ -2,6 +2,7 @@
 import type { PropertyContribution } from '@zjarlin/canvas-kernel/plugin/types'
 import { ElButton, ElOption, ElSelect, ElSwitch } from 'element-plus'
 import { computed } from 'vue'
+import IdentifierInput from './IdentifierInput.vue'
 import PanelInput from './PanelInput.vue'
 
 // 列表配置编辑器：把 kind === 'list' 的属性渲染成可增删、可上下移的配置项，
@@ -9,6 +10,8 @@ import PanelInput from './PanelInput.vue'
 // 组件只产出新的配置数组，不直接回写文档，交由属性面板统一校验与落盘。
 
 const props = defineProps<{
+    source: string
+    nodeId: string
     screens?: { code: string; name: string }[]
     property: PropertyContribution
     value?: unknown
@@ -140,11 +143,14 @@ function setSelectField(index: number, field: PropertyContribution, value: strin
                         :aria-label="field.label"
                         @update:model-value="(value: string | number | boolean) => setField(index, field.key, value === true)" />
                 </template>
-                <PanelInput v-else :type="field.kind === 'number' ? 'number' : 'text'"
+                <IdentifierInput v-else-if="field.optionSource" :kind="field.optionSource"
+                    :source="source" :node-id="nodeId" :label="field.label" :disabled="disabled"
+                    :model-value="String(readField(field, item) ?? '')" @change="setField(index, field.key, $event)" />
+                <PanelInput v-else-if="field.kind !== 'list'" :type="field.kind === 'number' ? 'number' : 'text'"
                     :model-value="String(readField(field, item) ?? '')" :disabled="disabled"
                     :aria-label="field.label"
                     @change="(value: string) => setTextField(index, field, value)" />
-                <PropertyListEditor v-if="field.kind === 'list'" :property="field" :screens="screens"
+                <PropertyListEditor v-if="field.kind === 'list'" :property="field" :screens="screens" :source="source" :node-id="nodeId"
                     :value="readField(field, item)" :disabled="disabled"
                     @change="setField(index, field.key, $event)" />
             </label>
