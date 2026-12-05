@@ -892,6 +892,7 @@
         "@zjarlin/cordis-ext": "workspace:*",
         "@zjarlin/http": "workspace:*",
         "@zjarlin/plugin-market": "workspace:*",
+        "@zjarlin/system-dict-ui": "workspace:*",
         "@zjarlin/ui-kit": "workspace:*",
         "axios": "1.9.0",
         "element-plus": "^2.9.0",

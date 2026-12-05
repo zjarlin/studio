@@ -97,9 +97,10 @@ export class NotifyResolveService {
           // ROLE 成员必须展开成具体用户：旧实现把角色 id 当 memberId 传给
           // resolveContact，于是 channel=1/2 去 `system_role` 查不存在的 mobile/email
           // 直接 SQL 报错，channel=3/4 则把「角色 id」当成用户 id 写站内信。
-          // `contact_override` 是单一联系方式，展开没有意义，保持原样直投。
-          const targets = member.memberType === 'ROLE'
-            && (member.contactOverride === null || member.contactOverride === undefined || member.contactOverride === '')
+          // 覆盖值按渠道分列：ROLE 成员只有「当前渠道」有覆盖时才直投（覆盖值不属于任何
+          // 具体用户），否则展开成 USER 成员，让每个用户用自己的资料或自己的覆盖值。
+          const hasOverride = this.overrideOf(member, channel.channel) !== null
+          const targets = member.memberType === 'ROLE' && !hasOverride
             ? await this.roleMembers(String(member.memberId))
             : [member]
           for (const target of targets) {
@@ -174,7 +175,46 @@ export class NotifyResolveService {
     return from <= to ? hour >= from && hour < to : hour >= from || hour < to
   }
 
+  /** 当前渠道的覆盖值；空串按未配置处理。 */
+  private overrideOf(member: NotifyGroupMember, channel: number): string | null {
+    if (channel !== 1 && channel !== 2) return null
+    const value = channel === 1 ? member.mobileOverride : member.emailOverride
+    if (value === null || value === undefined) return null
+    const text = String(value).trim()
+    return text === '' ? null : text
+  }
+
   /** JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。 */
+  /**
+   * 联系方式覆盖只对短信（1）/ 邮件（2）生效，且按渠道分列：
+   * 短信取 `mobileOverride`，邮件取 `emailOverride`。两列都留空时回退到用户资料。
+   *
+   * 站内信（3）/ WebSocket（4）不读覆盖值，必须按 USER 成员的 `memberId` 直投：发送器用
+   * `Number(plan.recipient)` 校验并定向，把 `994269153@qq.com` 传过去只会得到 NaN，
+   * 于是两条渠道都落「收件人不是有效用户编号」而投递失败（截图里的现象）。
+   * ROLE 成员即使带了覆盖也没有确定的用户编号，这两种渠道跳过。
+   */
+  private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
+    if (channel === 3 || channel === 4) {
+      return member.memberType === 'USER' && member.memberId !== '' && member.memberId !== null
+        ? String(member.memberId)
+        : null
+    }
+    const override = this.overrideOf(member, channel)
+    if (override !== null) return override
+    const d = this.dialect
+    const b = d.bindings()
+    const table = member.memberType === 'ROLE' ? 'system_role' : 'system_users'
+    const column = channel === 1 ? 'mobile' : 'email'
+    const where = d.idEquals('id', String(member.memberId), b)
+    const { rows } = await this.db.query<Record<string, unknown>>(
+      `SELECT ${column} AS contact FROM ${table} WHERE ${where} LIMIT 1`,
+      b.bindings,
+    )
+    const value = rows[0]?.contact
+    return value === null || value === undefined ? null : String(value)
+  }
+
   /** ROLE 成员展开成 USER 成员；`system_user_role` 是芋道的角色-用户关联表。 */
   private async roleMembers(roleId: string): Promise<NotifyGroupMember[]> {
     const d = this.dialect
@@ -190,33 +230,21 @@ export class NotifyResolveService {
       memberType: 'USER' as const,
       memberId: String(row.user_id),
       channel: null,
-      contactOverride: null,
+      mobileOverride: null,
+      emailOverride: null,
     }))
-  }
-
-  private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
-    if (member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== '') {
-      return member.contactOverride
-    }
-    const d = this.dialect
-    const b = d.bindings()
-    const table = member.memberType === 'ROLE' ? 'system_role' : 'system_users'
-    const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : 'id'
-    const where = d.idEquals('id', String(member.memberId), b)
-    const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT ${column} AS contact FROM ${table} WHERE ${where} LIMIT 1`,
-      b.bindings,
-    )
-    const value = rows[0]?.contact
-    return value === null || value === undefined ? null : String(value)
   }
 
   /** JVM `NotifyContactResolver.templateContent(code)`：按前缀路由三张模板表。 */
   private async templateContent(code: string | null | undefined, channel: number): Promise<string> {
-    // 站内信渠道没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
+    // 站内信（3）/ WebSocket（4）没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
+    // WebSocket 必须走这一支：它的帧正文就是投递回执里的 message，用旧的「告警事件：id，级别 n」
+    // 兜底会丢掉规则算出的 alarmContent，和实时告警弹窗/告警记录里的正文对不上。
     // 注意 alarm_notify 是系统内置的「外壳模板」（content={{content}}），不是正文模板，
     // 这里即使被误选也会经下面的 render 解析成 alarmContent，不会落字面量。
-    const fallback = channel === 3 ? '${alarmContent}' : '告警事件：${eventId}，级别 ${level}'
+    const fallback = channel === 3 || channel === 4
+      ? '${alarmContent}'
+      : '告警事件：${eventId}，级别 ${level}'
     if (code === null || code === undefined || code === '') return fallback
     const d = this.dialect
     let table = 'system_notify_template'
@@ -245,15 +273,21 @@ export class NotifyResolveService {
 }
 
 /**
- * 渠道正文模板渲染。两套占位符共用同一份 variables：
+ * 渠道正文模板渲染。三套占位符共用同一份 variables：
  * - `${ident}` / `${a.b}`：策略正文模板语法（JVM `render` 原口径）；
- * - `{{ident}}`：站内信外壳模板 `alarm_notify` 的语法，误选为正文模板时也能解析。
+ * - `{{ident}}`：站内信外壳模板 `alarm_notify` 的语法，误选为正文模板时也能解析；
+ * - `{ident}`：测试弹窗与运营商短信模板里常见的写法。
+ *
+ * 单花括号这一支不能省：前端 `template-test.mjs` 的 `templateParamsOf()` 与这里的
+ * `templateParamsOf()` 都认三种语法并会为 `{deviceName}` 生成输入框/网关参数，
+ * 若正文渲染只认前两种，用户填了值也替换不掉（邮件正文里残留 `{deviceName}`）。
+ * 顺序保证 `{{x}}` 先被第二支整段吃掉，不会被拆成两个 `{x}`。
  * 未提供的 key 原样保留，与 JVM `render` 的容错口径一致。
  */
 export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}/g,
-    (whole: string, dollarKey: string | undefined, braceKey: string | undefined) => {
-      const key = dollarKey ?? braceKey
+  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g,
+    (whole: string, dollarKey: string | undefined, braceKey: string | undefined, singleKey: string | undefined) => {
+      const key = dollarKey ?? braceKey ?? singleKey
       if (key === undefined) return whole
       const value = variables[key]
       return value === undefined || value === null ? whole : String(value)
