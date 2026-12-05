@@ -257,12 +257,18 @@ export class LocalIotDeviceService implements IotDeviceService {
     return true
   }
 
-  /** 产品树上的数量徽标：后端把 `deviceCount` 算在行上，本地按同一份快照现算。 */
+  /**
+   * 产品树上的数量徽标与副行统计。
+   *
+   * 后端把 `deviceCount` 与 `devices[]` 都按同一组设备算在行上，本地也必须同源：
+   * 只改 `deviceCount` 而保留快照里那份 `devices` 副本，删掉设备后产品行会继续显示
+   * 已不存在的设备，在线数也就跟着错。
+   */
   private withDeviceCount(rows: EntityRecord[]): EntityRecord[] {
-    return rows.map((row) => ({
-      ...row,
-      deviceCount: this.snapshot.devices.filter((device) => sameId(device.productId, row.id)).length
-    }))
+    return rows.map((row) => {
+      const devices = this.snapshot.devices.filter((device) => sameId(device.productId, row.id))
+      return { ...row, devices, deviceCount: devices.length }
+    })
   }
 
   /**

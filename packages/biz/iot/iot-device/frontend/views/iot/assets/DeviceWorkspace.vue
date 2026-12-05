@@ -74,8 +74,18 @@
                     @node-click="selectProduct">
                     <template #default="{ data }">
                         <span class="product-node" :class="{ 'product-node--active': data.id === productId }">
-                            <span class="product-node__name" :title="data.name">{{ data.name }}</span>
-                            <span class="product-node__badge">{{ deviceCountOf(data) }}</span>
+                            <span class="product-node__text">
+                                <span class="product-node__name" :title="data.name">{{ data.name }}</span>
+                                <!-- 型号与协议只在有值时出副行，避免每行挂一条没有内容的占位。 -->
+                                <span v-if="data.subtitle" class="product-node__subtitle"
+                                    :title="data.subtitle">{{ data.subtitle }}</span>
+                            </span>
+                            <!--
+                              有 devices[] 时给「在线 / 总数」；只有 deviceCount 时退回台数。
+                              0 台走前者，显示「0 / 0 在线」，不再与「没有数据」同形。
+                            -->
+                            <span v-if="data.deviceStats || deviceCountOf(data)" class="product-node__badge">{{
+                                data.deviceStats || deviceCountOf(data) }}</span>
                             <!--
                 产品行只有编辑与删除：物模型、连接、点位、试读都收在「编辑」工作台里，
                 行上再给一份就是同一动作两处可点。按钮常驻并带可见轮廓与文字提示，
@@ -254,6 +264,8 @@ import {
     lastOnlineText,
     nextProductSelection,
     productCountLabel,
+    productDeviceStats,
+    productSubtitle,
     resolveTargetProduct,
     selectionWhenFiltered,
     toRows
@@ -308,7 +320,12 @@ const productRows = computed<ProductNode[]>(() => {
     const scope = categoryScope(productCategories.value, productCategoryId.value)
     return toRows(products.value)
         .filter((row) => !scope || categoryIdsOf(row).some((id) => scope.has(id)))
-        .map((row) => ({ ...row, children: undefined }))
+        .map((row) => ({
+            ...row,
+            children: undefined,
+            subtitle: productSubtitle(row),
+            deviceStats: productDeviceStats(row)
+        }))
 })
 
 /**
@@ -844,12 +861,28 @@ watch(service, (next) => {
     min-width: 0;
 }
 
-.product-node__name {
+.product-node__text {
     flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+}
+
+.product-node__name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 副行是同一行的补充信息：比正文小一档，超宽同样省略，不把行撑成两行换行。 */
+.product-node__subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
 }
 
 .product-node__badge {
@@ -857,6 +890,17 @@ watch(service, (next) => {
     color: var(--el-text-color-secondary);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 有副行的产品行给到 40px：el-tree 默认 22px 只能放下一行文字，
+ * 副行会被压成和名字同一行。留出内边距后两行都读得清，行高仍低于两倍默认值太多。
+ */
+:deep(.el-tree-node__content) {
+    height: auto;
+    min-height: 40px;
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 /*

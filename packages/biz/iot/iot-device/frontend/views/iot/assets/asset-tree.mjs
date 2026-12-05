@@ -259,3 +259,37 @@ function shortDate(time) {
   const pad = (value) => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
+
+/**
+ * 产品行副行的文案：型号与默认协议。
+ *
+ * 两者都取自产品行的既有投影（`model` / `protocol.name`），不需要新的后端字段。
+ * 只缺一项时只显示那一项，都缺时返回空串，调用方据此不渲染副行，
+ * 避免每行挂一条「— · —」占高度又没有信息量。
+ */
+export function productSubtitle(row) {
+  const parts = []
+  const model = String(row?.model ?? '').trim()
+  const protocol = String(row?.protocol?.name ?? '').trim()
+  if (model) parts.push(model)
+  if (protocol) parts.push(protocol)
+  return parts.join(' · ')
+}
+
+/**
+ * 产品行的设备与在线数。
+ *
+ * 返回 `undefined` 表示这一行**没有设备计数可读**（独立形态以外、后端没给
+ * `devices` 数组）。有数组时按元素的 `deviceStatus` 精确统计 `ONLINE`，
+ * 与设备表的连接状态列同一判据：`on` / `online` 等历史值不算在线。
+ *
+ * 0 台是真实数据，必须显示成「0 / 0」，不能和「没有数据」长得一样 ——
+ * 评审里的判据就是「0 台与无数据不可区分」。
+ */
+export function productDeviceStats(row) {
+  const devices = row?.devices
+  if (!Array.isArray(devices)) return undefined
+  const total = devices.length
+  const online = devices.filter((device) => device?.deviceStatus === 'ONLINE').length
+  return `${online} / ${total} 在线`
+}
