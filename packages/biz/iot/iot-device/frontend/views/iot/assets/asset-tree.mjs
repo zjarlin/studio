@@ -79,7 +79,7 @@ export function productNodes(products, { categoryIds, keyword } = {}) {
  * 产品是右栏的唯一上下文：没选产品时不应发请求。设备分类与关键词只作为筛选条件，
  * 空值必须省略，避免后端把它当成 `= ''` 匹配。
  */
-export function deviceQuery({ productId, categoryId, keyword, status, pageNo = 1, pageSize = 10 } = {}) {
+export function deviceQuery({ productId, categoryId, keyword, deviceStatus, pageNo = 1, pageSize = 10 } = {}) {
   if (productId === undefined || productId === null || productId === '') return null
   const query = { pageNo, pageSize, productId: String(productId) }
   const text = String(keyword ?? '').trim()
@@ -87,17 +87,28 @@ export function deviceQuery({ productId, categoryId, keyword, status, pageNo = 1
   if (categoryId !== undefined && categoryId !== null && categoryId !== '') {
     query.categoryId = String(categoryId)
   }
-  if (status !== undefined && status !== null && status !== '') query.status = status
+  // 连接状态筛选，不是启用状态 `status`：两者在业务上回答不同问题。
+  if (deviceStatus !== undefined && deviceStatus !== null && deviceStatus !== '') {
+    query.deviceStatus = String(deviceStatus)
+  }
   return query
 }
 
 /**
  * 切换产品时的选择状态：产品变了才清空右栏关键词与筛选，
  * 重复点同一个产品不应该把用户已经设好的筛选重置掉。
+ *
+ * 连接状态也属于右栏筛选：换产品时一起清空，否则上一个产品的「在线」筛选
+ * 会悄悄带到新产品的设备列表里，看起来像新产品的设备缺失。
  */
 export function nextProductSelection(state, productId) {
   if (state.productId === productId) return state
-  return { productId, deviceKeyword: '', deviceCategoryId: '' }
+  return {
+    productId,
+    deviceKeyword: '',
+    deviceCategoryId: '',
+    deviceConnectionStatus: ''
+  }
 }
 
 /**
@@ -205,6 +216,18 @@ const CONNECTION_STATUS = {
   HEARTBEAT_LOST: { text: '心跳丢失', type: 'warning' },
   DATA_ABNORMAL: { text: '数据异常', type: 'danger' }
 }
+
+/**
+ * 连接状态筛选项：只列运行时真正写入的四个枚举值，顺序按「正常 → 掉线」。
+ *
+ * 不把真库里的 `online` / `on` 历史值列进来：它们在前端显示成「未知」，
+ * 给他一个可选的「未知」会让人以为后端能稳定筛出同一批行，而实际筛的是
+ * 精确字符串。未知行的数量看首页统计，不在这个下拉里制造第二套口径。
+ */
+export const DEVICE_CONNECTION_OPTIONS = Object.entries(CONNECTION_STATUS).map(([value, meta]) => ({
+  value,
+  label: meta.text,
+}))
 
 /**
  * 设备行的连接状态，精确大小写匹配四个枚举名。

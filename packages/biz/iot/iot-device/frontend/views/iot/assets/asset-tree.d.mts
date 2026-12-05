@@ -32,7 +32,7 @@ export interface DeviceQueryParams {
     productId: string
     deviceName?: string
     categoryId?: string
-    status?: string | number
+    deviceStatus?: string
     /** 直接作为请求参数对象传给接口层。 */
     [key: string]: unknown
 }
@@ -41,15 +41,22 @@ export interface DeviceQueryInput {
     productId?: string | number | null
     categoryId?: string | number | null
     keyword?: string | null
-    status?: string | number | null
+    deviceStatus?: string | null
     pageNo?: number
     pageSize?: number
+}
+
+/** 连接状态筛选的一项：`value` 是后端精确匹配的枚举名。 */
+export interface DeviceConnectionOption {
+    value: string
+    label: string
 }
 
 export interface ProductSelectionState {
     productId: string
     deviceKeyword: string
     deviceCategoryId: string
+    deviceConnectionStatus: string
 }
 
 export interface StatusTag {
@@ -70,6 +77,7 @@ export function productTree(
     options?: { categoryIds?: Set<string> | null; keyword?: string | null }
 ): ProductNode[]
 export function deviceQuery(input?: DeviceQueryInput): DeviceQueryParams | null
+export const DEVICE_CONNECTION_OPTIONS: readonly DeviceConnectionOption[]
 export function nextProductSelection(
     state: ProductSelectionState,
     productId: string

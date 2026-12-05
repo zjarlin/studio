@@ -503,14 +503,26 @@ function pageSizeOf(query: URLSearchParams): number {
 const PRODUCT_QUERY_PARAMETERS: readonly string[] = ['name', 'categoryId', 'model']
 
 /**
- * 设备 `page` / 六个别名的查询参数，逐字照契约 `MODEL:iotDevice.queryFields`：
- * `deviceName`（→ `name` LIKE）、`serialNumber`（EQ）、`categoryId`（走
- * `device_category_mapping`）、`productId`（走视图 `iot_device_product_link`）。
+ * 设备 `page` / 六个别名的查询参数。
  *
- * **没有 `status`**：契约里没有这个查询字段，传了也不参与过滤（实测
- * `?status=0` 回的行数与不传相同）。
+ * 前四项逐字照契约 `MODEL:iotDevice.queryFields`：`deviceName`（→ `name` LIKE）、
+ * `serialNumber`（EQ）、`categoryId`（走 `device_category_mapping`）、`productId`
+ * （走视图 `iot_device_product_link`）。旧契约的 `queryFields` 只有这四项，**没有**
+ * `deviceStatus`；因此下一条是明确的 TS 侧扩展，不是旧分页参数的原样复刻。
+ *
+ * `deviceStatus` 是连接状态筛选（`ONLINE` / `OFFLINE` / `HEARTBEAT_LOST` /
+ * `DATA_ABNORMAL`），依据是 `iot-workorder` 已经按这个参数名调用 `/iot/device/page`
+ * 的既有用法；`iot-overview` 的 `deviceStatusCount` 也用同一列做分组。旧 JVM 只遍历
+ * 契约里的 `queryFields`，同一参数在那边会被静默忽略。它不是启用状态 `status`
+ * （`common_status`），两者不能合并：现场要筛的是「哪台掉线」，而启用状态回答的是
+ * 「这台在系统里有没有启用」。
+ *
+ * `status` 仍然不在这里：契约没有这个查询字段，传了也不参与过滤（实测
+ * `?status=0` 回的行数与不传相同）。要按启用状态筛，走 `list-by-condition`。
  */
-const DEVICE_QUERY_PARAMETERS: readonly string[] = ['deviceName', 'serialNumber', 'categoryId', 'productId']
+const DEVICE_QUERY_PARAMETERS: readonly string[] = [
+  'deviceName', 'serialNumber', 'categoryId', 'productId', 'deviceStatus',
+]
 
 function productConditionsOf(query: URLSearchParams): AssetConditions {
   return conditionsOf(query, PRODUCT_QUERY_PARAMETERS)

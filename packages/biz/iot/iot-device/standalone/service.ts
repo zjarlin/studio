@@ -291,9 +291,17 @@ export class LocalIotDeviceService implements IotDeviceService {
   /**
    * 设备列表的筛选语义。
    *
-   * 三个键来自 `asset-tree.mjs` 的 `deviceQuery()`：`productId`（右栏唯一上下文）、
-   * `deviceName`（关键词）、`categoryId`（筛选）。注意关键词的键名是 `deviceName`，
-   * 而行的字段是 `name` —— 直接按等值比较会让「搜索设备名称」永远返回空表。
+   * 四个键来自 `asset-tree.mjs` 的 `deviceQuery()`：`productId`（右栏唯一上下文）、
+   * `deviceName`（关键词）、`categoryId`（筛选）、`deviceStatus`（连接状态筛选）。
+   * 注意关键词的键名是 `deviceName`，而行的字段是 `name` —— 直接按等值比较会让
+   * 「搜索设备名称」永远返回空表。
+   *
+   * `deviceStatus` 必须大小写原样比较：真库里 `ONLINE` 与历史值 `online` / `on`
+   * 是不同字符串，前端下拉只列四个枚举名，本地实现不能顺手归一，否则独立形态
+   * 与后端的筛选口径会对不上。
+   *
+   * `status` 仍按既有语义处理启用状态，供 `list-by-condition` 这类入口使用；
+   * 它与 `deviceStatus` 是两个不同的问题。
    */
   private deviceRows(params: Record<string, unknown>): EntityRecord[] {
     const keyword = keywordOf(params.deviceName ?? params.name ?? params.keyword)
@@ -306,6 +314,9 @@ export class LocalIotDeviceService implements IotDeviceService {
       }
       if (params.status !== undefined && params.status !== null && text(params.status) !== '') {
         if (text(row.status) !== text(params.status)) return false
+      }
+      if (params.deviceStatus !== undefined && params.deviceStatus !== null && text(params.deviceStatus) !== '') {
+        if (text(row.deviceStatus) !== text(params.deviceStatus)) return false
       }
       if (!keyword) return true
       return keywordOf(row.name).includes(keyword)

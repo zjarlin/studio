@@ -205,6 +205,9 @@ const PRODUCT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
 const DEVICE_QUERY_FIELDS: readonly QueryFilterSpec[] = [
   { parameter: 'deviceName', property: 'name', kind: 'like', errorName: 'deviceName' },
   { parameter: 'serialNumber', property: 'serialNumber', kind: 'text', errorName: 'serialNumber' },
+  // 连接状态：与 `iot-overview` 的 `deviceStatusCount` 同一列、同一四个枚举值。
+  // 大小写原样比较（真库里有 `on` / `online` 历史值），不在这里归一。
+  { parameter: 'deviceStatus', property: 'deviceStatus', kind: 'text', errorName: 'deviceStatus' },
 ]
 
 /**

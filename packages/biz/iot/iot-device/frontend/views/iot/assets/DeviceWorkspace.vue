@@ -127,6 +127,16 @@
                 </el-button>
             </header>
             <div class="assets-pane__filters">
+                <!--
+                  连接状态筛选与启用状态不是同一个问题：这里筛的是运行时写入的
+                  ONLINE / OFFLINE / HEARTBEAT_LOST / DATA_ABNORMAL，不是 common_status。
+                  清空后省略参数，后端按原口径返回全部连接状态。
+                -->
+                <el-select v-model="deviceConnectionStatus" class="assets-pane__status-filter" clearable
+                    placeholder="全部状态" aria-label="按连接状态筛选">
+                    <el-option v-for="item in deviceConnectionOptions" :key="item.value" :label="item.label"
+                        :value="item.value" />
+                </el-select>
                 <!-- 与产品栏同一个级联器：换的只是数据源与筛选归属，控件实现不复制。 -->
                 <TreeCascader v-model="deviceCategoryId" class="assets-pane__filter" :options="deviceCategoryTree"
                     aria-label="按设备分类筛选" />
@@ -261,6 +271,7 @@ import {
     deviceCountLabel,
     deviceQuery as buildDeviceQuery,
     deviceStatusTag,
+    DEVICE_CONNECTION_OPTIONS,
     lastOnlineText,
     nextProductSelection,
     productCountLabel,
@@ -285,6 +296,9 @@ const productCategories = ref<TreeNode[]>([])
 const deviceCategories = ref<TreeNode[]>([])
 const productCategoryId = ref<string>('')
 const deviceCategoryId = ref<string>('')
+// 连接状态筛选：空串表示「全部状态」，参数会从请求里省略。
+const deviceConnectionStatus = ref<string>('')
+const deviceConnectionOptions = DEVICE_CONNECTION_OPTIONS
 const productKeyword = ref('')
 const deviceKeyword = ref('')
 const productId = ref<string>('')
@@ -361,7 +375,9 @@ const deviceCountText = computed(() => deviceCountLabel(deviceTotal.value))
  * 两者任一非空都要给「没有符合筛选的产品」，不能把「筛掉了」说成「还没有产品」。
  */
 const productFiltered = computed(() => !!productKeyword.value.trim() || !!productCategoryId.value)
-const deviceFiltered = computed(() => !!deviceKeyword.value.trim() || !!deviceCategoryId.value)
+const deviceFiltered = computed(
+    () => !!deviceKeyword.value.trim() || !!deviceCategoryId.value || !!deviceConnectionStatus.value
+)
 
 const deviceCountOf = (row: Record<string, any>) => {
     const count = row.deviceCount
@@ -428,6 +444,7 @@ async function loadDevices() {
         productId: productId.value,
         categoryId: deviceCategoryId.value,
         keyword: deviceKeyword.value,
+        deviceStatus: deviceConnectionStatus.value,
         pageNo: deviceQuery.pageNo,
         pageSize: deviceQuery.pageSize
     })
@@ -513,7 +530,12 @@ function scheduleDeviceReload() {
 
 function selectProduct(row: ProductNode) {
     const state = nextProductSelection(
-        { productId: productId.value, deviceKeyword: deviceKeyword.value, deviceCategoryId: deviceCategoryId.value },
+        {
+            productId: productId.value,
+            deviceKeyword: deviceKeyword.value,
+            deviceCategoryId: deviceCategoryId.value,
+            deviceConnectionStatus: deviceConnectionStatus.value
+        },
         row.id
     )
     if (state === undefined) return
@@ -522,6 +544,7 @@ function selectProduct(row: ProductNode) {
     selectedProductName.value = row.name
     deviceKeyword.value = state.deviceKeyword
     deviceCategoryId.value = state.deviceCategoryId
+    deviceConnectionStatus.value = state.deviceConnectionStatus
     // 选中也可能来自代码，树的高亮只跟点击走，这里显式同步一次。
     productTreeRef.value?.setCurrentKey?.(state.productId)
     if (changed) reloadDevices()
@@ -531,6 +554,7 @@ function selectProduct(row: ProductNode) {
 // 否则用户一敲关键词，右侧设备就被清空，看起来像数据丢了。
 // 关键词走 input 事件而不是 watch：切换产品时程序化清空关键词不该再打一次请求。
 watch(deviceCategoryId, reloadDevices)
+watch(deviceConnectionStatus, reloadDevices)
 onBeforeUnmount(() => {
     if (productKeywordTimer) clearTimeout(productKeywordTimer)
     if (deviceKeywordTimer) clearTimeout(deviceKeywordTimer)
@@ -562,6 +586,7 @@ function clearProductFilters() {
 function clearDeviceFilters() {
     deviceKeyword.value = ''
     deviceCategoryId.value = ''
+    deviceConnectionStatus.value = ''
     reloadDevices()
 }
 
@@ -836,6 +861,15 @@ watch(service, (next) => {
     flex: 0 1 150px;
     min-width: 110px;
     width: 150px;
+}
+
+/*
+ * 连接状态下拉比分类级联窄一点：它的选项是四个固定短词，
+ * 不需要为面包屑留 150px。与搜索框同一条「先让搜索框让位」的规则。
+ */
+.assets-pane__status-filter {
+    flex: 0 0 116px;
+    width: 116px;
 }
 
 /*
