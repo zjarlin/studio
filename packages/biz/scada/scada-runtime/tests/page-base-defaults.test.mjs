@@ -87,6 +87,13 @@ test('新建时把 base 并进提交体，更新时不带', async () => {
     store.register([TABLE])
     await store.ensure('table')
 
+    // 提交前必须先打开表单：`submit` 只在表单可见时生效（防止后台重复提交）。
+    // 这也与界面上的真实顺序一致 —— 用户点「新增」→ 填表 → 点保存。
+    await store.runAction({
+        nodeId: 'table',
+        kind: 'action',
+        params: { source: 'iot_alert_config', action: 'create' }
+    })
     // 新建：过滤值是「这一页的事实」，不提交它，建出来的行立刻被自己的条件藏起来。
     await store.runAction({
         nodeId: 'table',
@@ -94,7 +101,7 @@ test('新建时把 base 并进提交体，更新时不带', async () => {
         params: {
             source: 'iot_alert_config',
             action: 'submit',
-            payload: { values: { name: '一级告警' }, mode: 'create' }
+            payload: { values: { name: '一级告警' } }
         }
     })
     const created = service.calls.filter((call) => call.call === 'create').at(-1)
@@ -104,13 +111,19 @@ test('新建时把 base 并进提交体，更新时不带', async () => {
     assert.equal(created.data.name, '一级告警')
 
     // 更新：不把「当前页的范围」写进别的行（与 Avue 的 `createBody()` 同一条判据）。
+    // 编辑同样先进入表单（带行），再提交 —— `id` 由表单携带，不从提交体里猜。
+    await store.runAction({
+        nodeId: 'table',
+        kind: 'action',
+        params: { source: 'iot_alert_config', action: 'edit', payload: { row: { id: 7 } } }
+    })
     await store.runAction({
         nodeId: 'table',
         kind: 'action',
         params: {
             source: 'iot_alert_config',
             action: 'submit',
-            payload: { values: { name: '改过的' }, mode: 'edit', id: 7 }
+            payload: { values: { name: '改过的' } }
         }
     })
     const updated = service.calls.filter((call) => call.call === 'update').at(-1)

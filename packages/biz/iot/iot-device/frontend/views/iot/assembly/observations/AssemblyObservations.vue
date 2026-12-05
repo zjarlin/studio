@@ -96,6 +96,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyOperationKind, Observation, OperationRecord } from '../shared/types.ts'
+import type { ConnectionStatusView } from '../../../../../shared/assembly.ts'
 import type { AssemblyContext } from '../shared/useAssembly.ts'
 import AssemblySamples from './AssemblySamples.vue'
 import { AUTO_REFRESH_INTERVAL_MS, remainingSeconds } from './refreshCountdown.mjs'
@@ -109,9 +110,10 @@ const autoRefresh = ref(true),
     refreshedAt = ref('')
 const latest = ref<Observation[]>([]),
     records = ref<OperationRecord[]>([])
-const status = ref<
-    { connectionId: string; state: string; lastSuccessAt?: string; error?: string }[]
->([])
+// 用后端契约 `ConnectionStatusView` 而不是手写近似形状：那边的可空位是「恒出键、
+// 无值时为 null」，写 `?: string` 会在 `context.status()` 返回处直接类型不符，
+// 而且会让模板把 null 当成 undefined 用（`formatSampleTime(null)` 与不传是两回事）。
+const status = ref<ConnectionStatusView[]>([])
 const events = ref<
     { id: string; key: string; source: string; data: unknown; receivedAt: string }[]
 >([])

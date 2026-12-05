@@ -18,6 +18,16 @@ export interface State {
 }
 export function cleanRow<T>(value: T): T
 export function initialState(): State
+/**
+ * 资源定义里 `option.defaultSort` 是后端口径 `{prop, order:'asc'|'desc'}`，而 Avue 透传给
+ * Element Plus 的 `default-sort` 只认 `ascending` / `descending`。无法转换时返回 `undefined`。
+ */
+export function avueDefaultSortOf(metadata: Metadata | null | undefined): { prop: string; order: 'ascending' | 'descending' } | undefined
+/**
+ * 把 `storage.type === 'long'` 的列字典值归一化成字符串：后端 bigint 以字符串回传，
+ * 不归一化时 Avue 的选择框会显示成原始数字。不修改传入对象，返回新的 option。
+ */
+export function avueLongDictionaries(option: Record<string, unknown> | undefined): Record<string, unknown> | undefined
 export function createController(service: import('../shared/index.ts').RuntimeCrudService, state: State, messages: Record<string, string>): {
   select(code: string): Promise<void>; load(): Promise<void>; dispose(): void
   /** 设置左树选中的范围；`{}` = 不按上级过滤。切换后回到第一页，并松开「只看这一行」。 */

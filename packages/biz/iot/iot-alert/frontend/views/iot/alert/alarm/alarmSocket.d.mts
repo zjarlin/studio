@@ -23,6 +23,21 @@ export interface AlarmEventPayload {
   alarmContent?: string
   alarmTime?: string
   processStatus?: string
+  /**
+   * `channel=4` 的定向通知投递标记：由 `runtime-notify-channel-sender` 的 WebSocket 通道写入，
+   * 前端据此把这条与全局告警广播区分开（不推进重连游标、正文用模板渲染结果）。
+   */
+  notifyDelivery?: boolean
+  /** 定向通知的标题（同 `channel=4` 投递，缺省时前端回落成「告警通知」）。 */
+  title?: string
+  /** 定向通知的正文（与 `alarmContent` 同值，保留两种取值口径）。 */
+  content?: string
+  /** 通道编号：`4` = 站内 WebSocket 定向投递。 */
+  channel?: number | string
+  /** 告警级别别名（后端定向投递同时写 `level` 与 `alarmLevel`）。 */
+  level?: string | number | null
+  /** 事件编号（定向投递用它防止与全局广播游标互相污染）。 */
+  eventId?: string
 }
 
 export type AlarmFrame =
