@@ -111,14 +111,15 @@ export class NotifyResolveService {
           // 否则 iot_notify_delivery.message 与 system_user_message.content 都会落字面量 {{content}}。
           const fallbackText = `告警事件：${event.eventId}，级别 ${event.level}`
           const alarmContent = event.variables?.alarmContent ?? fallbackText
-          const message = render(template, {
+          const variables = {
             ...(event.variables ?? {}),
             eventId: event.eventId,
             level: String(event.level),
             ...event.labels,
             alarmContent,
             content: alarmContent,
-          })
+          }
+          const message = render(template, variables)
           plans.push({
             eventId: event.eventId,
             policyId: policy.id === undefined ? '' : String(policy.id),
@@ -127,6 +128,8 @@ export class NotifyResolveService {
             recipient,
             message,
             templateCode: channel.templateCode ?? null,
+            // 阿里云 TemplateParam 只认正文里声明的变量；渲染后的 message 不能替代它。
+            templateParams: templateParamsOf(template, variables),
             repeatIntervalSeconds: policy.repeatIntervalSeconds ?? null,
           })
           }
@@ -255,6 +258,26 @@ export function render(template: string, variables: Readonly<Record<string, unkn
       const value = variables[key]
       return value === undefined || value === null ? whole : String(value)
     })
+}
+
+/**
+ * 短信渠道送服务商的 TemplateParam：只取正文里实际出现的占位符，值一律字符串化
+ * （阿里云要求 TemplateParam 的值是字符串，多余键反而可能被判模板非法）。
+ * 这里比 `render()` 多认单花括号 —— 运营商模板普遍用 `${x}`，老模板也有 `{x}`。
+ */
+export function templateParamsOf(
+  template: string,
+  variables: Readonly<Record<string, unknown>>,
+): Record<string, string> {
+  const params: Record<string, string> = {}
+  const pattern = /\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g
+  for (const match of template.matchAll(pattern)) {
+    const key = match[1] ?? match[2] ?? match[3]
+    if (key === undefined || Object.prototype.hasOwnProperty.call(params, key)) continue
+    const value = variables[key]
+    params[key] = value === undefined || value === null ? '' : String(value)
+  }
+  return params
 }
 
 function jsonIds(value: unknown): string[] {

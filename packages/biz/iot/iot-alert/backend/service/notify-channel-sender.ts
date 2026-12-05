@@ -33,12 +33,31 @@ type SenderDb = Pick<Db, 'connection' | 'query'>
 @Single()
 export class DefaultNotifyChannelSender implements NotifyChannelSender {
   private readonly dialect: AlertSql
+  /**
+   * 真投递实现由宿主在 HostPorts 阶段用 `setDelegate()` 注入（见本方法注释）。
+   *
+   * 为什么是「可变 delegate」而不是让宿主 `bindInstance(DefaultNotifyChannelSender, runtime)`
+   * 替换绑定：容器桥接的 `publishDecoratedProviders()` 在**每次** `bindInstance` 时都会把
+   * 依赖已满足的 `@Single` 服务 `container.get()` 出来实例化并缓存。宿主注入 `GRM_DB`
+   * 的那一刻（before-app），`NotificationDispatcher` / `NotifyTemplateTestService` 就已
+   * 被实例化，并把当时的 `DefaultNotifyChannelSender` 单例引用冻在字段里；宿主晚一步
+   * 替换绑定，已构造的消费者不会重新注入 —— 症状就是策略投递与模板测试都拿到默认实现，
+   * 邮件/短信报「渠道未装配」。这与 `NotifySocketPort.setHub()` 是同一个时序问题：
+   * 用同一个稳定实例的字段承载晚到的实现，就能绕开绑定顺序。
+   */
+  private delegate: NotifyChannelSender | null = null
 
   constructor(@inject(GRM_DB) private readonly db: SenderDb) {
     this.dialect = alertSql(db)
   }
 
+  /** 宿主注入真投递实现；传 null 退回本类的默认（未装配）行为。 */
+  setDelegate(delegate: NotifyChannelSender | null): void {
+    this.delegate = delegate
+  }
+
   async send(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
+    if (this.delegate !== null) return this.delegate.send(plan, tenantId)
     if (plan.channel === 1) {
       return { ok: false, externalId: null, error: '短信渠道未装配：宿主需实现短信发送器' }
     }

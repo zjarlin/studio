@@ -175,6 +175,12 @@ export interface ResolveResult {
     message: string
     /** 渠道行的模板编码（可带 sms:/mail:/notify: 前缀）；宿主发送器据此取标题、账号与服务商模板编号。 */
     templateCode?: string | null
+    /**
+     * 短信渠道送服务商的 TemplateParam（键为正文占位符名，值为字符串）。
+     * 测试发送传弹窗填的值，告警投递传事件变量；不传时网关收到 `{}`，
+     * 阿里云会以 `isv.SMS_TEMPLATE_ILLEGAL` 拒绝。
+     */
+    templateParams?: Readonly<Record<string, unknown>>
     repeatIntervalSeconds?: number | null
   }>
   suppressed: boolean

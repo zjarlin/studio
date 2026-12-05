@@ -38,7 +38,14 @@
                     @row-update="controller.update" @row-del="remove" @search-change="controller.search"
                     @search-reset="controller.reset" @sort-change="controller.sort"
                     @current-change="controller.current" @size-change="controller.size"
-                    @refresh-change="controller.load" />
+                    @refresh-change="controller.load">
+                    <!-- menu-before 是 Avue 的操作列前置插槽：追加按钮而不覆盖自带的编辑/删除/查看。 -->
+                    <template #menu-before="{ row }">
+                        <el-button v-if="testSend" link type="primary" @click="openTestSend(row)">
+                            {{ t('testSend') }}
+                        </el-button>
+                    </template>
+                </avue-crud>
             </div>
         </div>
         <avue-crud v-else-if="state.metadata?.permissions.read" :key="resource" v-model="form"
@@ -46,7 +53,13 @@
             @row-save="controller.save" @row-update="controller.update" @row-del="remove"
             @search-change="controller.search" @search-reset="controller.reset"
             @sort-change="controller.sort" @current-change="controller.current"
-            @size-change="controller.size" @refresh-change="controller.load" />
+            @size-change="controller.size" @refresh-change="controller.load">
+            <template #menu-before="{ row }">
+                <el-button v-if="testSend" link type="primary" @click="openTestSend(row)">
+                    {{ t('testSend') }}
+                </el-button>
+            </template>
+        </avue-crud>
         <el-empty v-else-if="state.metadata" :description="t('denied')" />
 
         <el-dialog v-model="metadataDialogVisible" :title="t('metadataTitle')" width="min(1000px, 92vw)"
@@ -91,6 +104,38 @@
                 <el-button type="primary" :loading="metadataSaving" @click="saveMetadata">{{ t('save') }}</el-button>
             </template>
         </el-dialog>
+
+        <!-- 测试发送：字段由 option.testSend 声明，参数名从该行模板提取；端点走真投递链路。 -->
+        <el-dialog v-model="testDialogVisible" :title="t('testSend')" width="min(560px, 92vw)"
+            destroy-on-close>
+            <el-alert v-if="testError" :title="testError" type="error" :closable="false" show-icon />
+            <el-form v-if="testRow" label-position="top" class="runtime-crud__test-form">
+                <el-form-item :label="testSend?.recipientLabel ?? t('recipient')">
+                    <el-input v-model="testRecipient" :placeholder="testSend?.recipientPlaceholder" clearable />
+                </el-form-item>
+                <el-form-item :label="t('templateContent')">
+                    <el-input :model-value="String(testRow.content ?? '')" type="textarea" :rows="4" readonly />
+                </el-form-item>
+                <el-form-item v-for="param in testParams" :key="param" :label="`${t('param')} {${param}}`">
+                    <el-input v-model="testValues[param]" :placeholder="`${t('param')} ${param}`" />
+                </el-form-item>
+                <el-alert v-if="testResult"
+                    :title="testResult.ok ? t('testSent') : t('testFailed')"
+                    :type="testResult.ok ? 'success' : 'error'" :closable="false" show-icon>
+                    <template #default>
+                        <div>{{ testResult.rendered }}</div>
+                        <div v-if="testResult.error">{{ testResult.error }}</div>
+                        <div v-if="testResult.externalId">ID: {{ testResult.externalId }}</div>
+                    </template>
+                </el-alert>
+            </el-form>
+            <template #footer>
+                <el-button @click="testDialogVisible = false">{{ t('cancel') }}</el-button>
+                <el-button type="primary" :loading="testLoading" @click="submitTestSend">
+                    {{ t('confirm') }}
+                </el-button>
+            </template>
+        </el-dialog>
     </section>
 </template>
 <script setup lang="ts">
@@ -106,6 +151,8 @@ import type {
 } from '../shared/index.ts'
 import { avueDefaultSortOf, avueLongDictionaries, createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
+import { templateParamsOf, testSendOf } from './template-test.mjs'
+import { requireRequestClient } from './transport.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
 
@@ -119,6 +166,26 @@ const controller = createController(service, state, {
     failed: t('failed'), invalid: t('invalid'), denied: t('denied'), missingId: t('missingId')
 })
 const metadataEditable = computed(() => props.metadataEditable === true && state.metadata?.metadataEditable !== false)
+
+/**
+ * 测试发送：只有元数据声明了 `option.testSend` 的资源才追加按钮。
+ * 配置与参数名都在纯函数里解析，这里只留弹窗状态与请求。
+ */
+const testSend = computed(() => testSendOf(state.metadata ?? undefined))
+const testDialogVisible = ref(false)
+const testRow = ref<Row | null>(null)
+const testRecipient = ref('')
+const testParams = ref<string[]>([])
+const testValues = reactive<Record<string, string>>({})
+const testLoading = ref(false)
+const testError = ref('')
+const testResult = ref<{
+    ok: boolean
+    externalId: string | null
+    error: string | null
+    rendered: string
+} | null>(null)
+
 const metadataDialogVisible = ref(false)
 const metadataLoading = ref(false)
 const metadataSaving = ref(false)
@@ -247,6 +314,51 @@ watch(keyword, () => {
     searchTimer = setTimeout(() => { searchTimer = null; void loadTree() }, SEARCH_DEBOUNCE)
 })
 onBeforeUnmount(() => { cancelSearch(); controller.dispose() })
+
+function openTestSend(row: Row) {
+    testRow.value = row
+    testRecipient.value = ''
+    testParams.value = templateParamsOf(row)
+    for (const key of Object.keys(testValues)) delete testValues[key]
+    for (const param of testParams.value) testValues[param] = ''
+    testError.value = ''
+    testResult.value = null
+    testDialogVisible.value = true
+}
+
+async function submitTestSend() {
+    const config = testSend.value
+    const row = testRow.value
+    if (config === null || row === null) return
+    if (testRecipient.value.trim() === '') {
+        testError.value = t('recipientRequired')
+        return
+    }
+    testLoading.value = true
+    testError.value = ''
+    testResult.value = null
+    try {
+        // 请求客户端的 baseURL 已含管理端前缀，与其它页面包一样只写相对路径。
+        testResult.value = await requireRequestClient().post<{
+            ok: boolean
+            externalId: string | null
+            error: string | null
+            rendered: string
+        }>({
+            url: '/iot/notify-template/test-send',
+            data: {
+                channel: config.channel,
+                code: row.code,
+                recipient: testRecipient.value,
+                params: { ...testValues },
+            },
+        })
+    } catch (error) {
+        testError.value = error instanceof Error ? error.message : String(error)
+    } finally {
+        testLoading.value = false
+    }
+}
 
 function cancelSearch() {
     if (searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null }

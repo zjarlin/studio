@@ -2,8 +2,8 @@
  * 真投递版通知渠道发送器：把「通知策略里配的渠道 + 模板 + 通知组人员」真正投出去。
  *
  * 本包的 `DefaultNotifyChannelSender` 只有站内信是真落库，短信/邮件是硬编码 FAILED，
- * WebSocket 是假 SENT。这里在宿主用 `bindInstance(DefaultNotifyChannelSender, ...)` 替换
- * 它（先解绑旧绑定），四档各自闭环：
+ * WebSocket 是假 SENT。宿主拿到 `DefaultNotifyChannelSender` 单例后 `setDelegate(this)`
+ * 注入本实现（不用 bindInstance 替换绑定 —— 提前实例化的消费者会冻住旧引用），四档各自闭环：
  *
  * | 渠道 | 落地 |
  * | --- | --- |
@@ -99,6 +99,16 @@ function jsonSlot(d: AlertSql, slot: string): string {
 function clip(value: string | null, max = 240): string | null {
   if (value === null) return null
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`
+}
+
+/** DeliveryPlan 的参数可能来自告警变量（数字/对象），网关 TemplateParam 一律要字符串。 */
+function stringParamsOf(value: Readonly<Record<string, unknown>> | undefined): Record<string, string> {
+  if (value === undefined || value === null) return {}
+  const params: Record<string, string> = {}
+  for (const [key, item] of Object.entries(value)) {
+    params[key] = item === undefined || item === null ? '' : String(item)
+  }
+  return params
 }
 
 /** `templateCode` 带前缀时按前缀分表；无前缀时按渠道号补（与 resolve 的兜底同口径）。 */
@@ -291,8 +301,11 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       error = `邮件账号未配置或不完整：请在「邮件账号」菜单里填 SMTP 服务器、端口与发件邮箱${meta?.accountId ? `（模板指定的账号 ${meta.accountId} 不存在）` : ''}`
     } else {
       try {
+        // 发件人显示名优先取邮件模板的 nickname；模板没填才回退到账号的「用户名」
+        // （账号 username 是可自定义的发件人名称，不是 SMTP 认证名 —— 认证名在
+        //  smtp-client 里固定用 account.mail 原值）。
         const result = await sendSmtpMail(
-          { ...account, nickname: account.nickname ?? meta?.nickname ?? null },
+          { ...account, nickname: meta?.nickname ?? account.username ?? null },
           { to: plan.recipient, subject: title, text: plan.message },
         )
         messageId = result.messageId
@@ -327,6 +340,8 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
     const meta = ref.table === 'system_sms_template' ? await this.smsTemplateMeta(ref.rawCode) : null
     const channel = await this.smsChannel(meta?.channelId ?? null)
     const userId = await this.userIdOfMobile(plan.recipient)
+    // 阿里云 TemplateParam 要求值为字符串；告警变量里可能是数字或对象。
+    const templateParams = stringParamsOf(plan.templateParams)
 
     let gateway: SmsGatewayResult
     if (channel === null) {
@@ -342,7 +357,7 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
         content: plan.message,
         apiTemplateId: meta?.apiTemplateId ?? null,
         templateCode: ref.rawCode || null,
-        templateParams: {},
+        templateParams,
       })
     }
 
@@ -353,6 +368,7 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       templateCode: ref.rawCode || null,
       templateId: meta?.id ?? null,
       templateType: meta?.type ?? null,
+      templateParams,
       apiTemplateId: meta?.apiTemplateId ?? null,
       channelId: channel?.id ?? null,
       channelCode: channel?.code ?? null,
@@ -453,6 +469,7 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
     readonly templateCode: string | null
     readonly templateId: string | null
     readonly templateType: number | null
+    readonly templateParams: Readonly<Record<string, string>>
     readonly apiTemplateId: string | null
     readonly channelId: string | null
     readonly channelCode: string | null
@@ -468,7 +485,9 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       b.add(entry.channelId), b.add(clip(entry.channelCode)),
       b.add(entry.templateId), b.add(clip(entry.templateCode)), b.add(entry.templateType),
       // template_content / template_params / api_send_* 在 PG 上分别是 VARCHAR(255) / JSONB。
-      b.add(clip(entry.content)), jsonSlot(d, b.add('{}')), b.add(clip(entry.apiTemplateId)),
+      b.add(clip(entry.content)),
+      jsonSlot(d, b.add(JSON.stringify(entry.templateParams))),
+      b.add(clip(entry.apiTemplateId)),
       b.add(entry.recipient), b.add(entry.userId), b.add(ADMIN_USER_TYPE),
       b.add(ok ? SEND_SUCCESS : SEND_FAILURE), d.nowExpr(),
       b.add(clip(entry.gateway.apiSendCode)), b.add(clip(entry.gateway.apiSendMsg)),

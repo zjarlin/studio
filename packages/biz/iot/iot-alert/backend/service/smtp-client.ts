@@ -23,9 +23,16 @@ export interface SmtpAccount {
   readonly port: number
   readonly sslEnable: boolean
   readonly starttlsEnable: boolean
+  /**
+   * SMTP 认证用户名：**固定取账号的邮箱字段原值**（`account.mail`）。
+   * 163 / QQ / 大多数国内邮箱的 AUTH 用户名就是完整邮箱地址，不是短名；
+   * 这里保留字段是为了让调用方显式传入同一份值，避免两处各填一份漂移。
+   */
   readonly username: string | null
   readonly password: string | null
+  /** 发件邮箱，同时是 SMTP 认证用户名与 MAIL FROM 的权威来源。 */
   readonly mail: string
+  /** 发件人显示名（From 头里的名字），与认证用户名无关。 */
   readonly nickname: string | null
 }
 
@@ -113,12 +120,16 @@ async function authenticate(socket: Transport, caps: readonly string[], account:
   if (authLine === undefined) {
     throw new Error('SMTP 服务器未声明 AUTH，但账号配置了用户名（拒绝明文发送凭据）')
   }
+  // 认证用户名一律用邮箱字段原值（account.mail）：163 / QQ 等国内邮箱的
+  // SMTP 登录名就是完整邮箱地址，不能用简短用户名，否则服务端回 550/535。
+  // account.username 只作发件人显示名的候选，不参与 AUTH。
+  const authUser = account.mail
   if (authLine.includes('PLAIN')) {
-    await command(socket, `AUTH PLAIN ${base64Of(`\u0000${account.username}\u0000${account.password ?? ''}`)}`, [235])
+    await command(socket, `AUTH PLAIN ${base64Of(`\u0000${authUser}\u0000${account.password ?? ''}`)}`, [235])
     return
   }
   await command(socket, 'AUTH LOGIN', [334])
-  await command(socket, base64Of(account.username ?? ''), [334])
+  await command(socket, base64Of(authUser), [334])
   await command(socket, base64Of(account.password ?? ''), [235])
 }
 
@@ -131,11 +142,39 @@ function dotStuff(text: string): string {
   return text.split(CRLF).map((line) => (line.startsWith('.') ? `.${line}` : line)).join(CRLF)
 }
 
+/** 富文本编辑器产出的 content 是 HTML；告警文案也可能是纯文本，按标签判定走哪条分支。 */
+function looksLikeHtml(text: string): boolean {
+  return /<\/?[a-zA-Z][^>]*>/.test(text)
+}
+
+/** 把 HTML 富文本剥成可读纯文本，供 multipart/alternative 的 text/plain 部分使用。 */
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** 按 76 列折行（base64 每行的 RFC 2045 上限）。 */
+function base64Body(text: string): string {
+  return base64Of(text).replace(/(.{1,76})/g, `$1${CRLF}`).trimEnd()
+}
+
 function buildMessage(account: SmtpAccount, message: SmtpMessage, messageId: string): string {
   const from = account.nickname !== null && account.nickname !== ''
     ? `${encodeHeader(account.nickname)} <${account.mail}>`
     : `<${account.mail}>`
-  const encodedBody = base64Of(message.text).replace(/(.{1,76})/g, `$1${CRLF}`).trimEnd()
   const headers = [
     `From: ${from}`,
     `To: <${message.to}>`,
@@ -143,12 +182,29 @@ function buildMessage(account: SmtpAccount, message: SmtpMessage, messageId: str
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
+  ]
+  if (!looksLikeHtml(message.text)) {
+    headers.push('Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64')
+    return dotStuff(headers.join(CRLF) + CRLF + CRLF + base64Body(message.text)) + CRLF + '.' + CRLF
+  }
+  // 富文本：multipart/alternative 同时给 HTML 版（客户端渲染段落/换行）与纯文本版
+  // （剥掉标签）。boundary 用唯一后缀，避免正文里恰好出现同样字符串把分片截断。
+  const boundary = `----=_Notify_${messageId.replace(/[^A-Za-z0-9]/g, '')}`
+  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`)
+  const parts = [
+    `--${boundary}`,
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
     '',
-    encodedBody,
+    base64Body(htmlToPlainText(message.text)),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    base64Body(message.text),
+    `--${boundary}--`,
   ].join(CRLF)
-  return dotStuff(headers) + CRLF + '.' + CRLF
+  return dotStuff(headers.join(CRLF) + CRLF + CRLF + parts) + CRLF + '.' + CRLF
 }
 
 function openPlain(host: string, port: number): Promise<Socket> {
@@ -230,7 +286,9 @@ export async function sendSmtpMail(account: SmtpAccount, message: SmtpMessage): 
       caps = await ehlo(socket, account.host)
     }
 
-    if (account.username !== null && account.username !== '') {
+    // 有密码就认证：认证用户名固定用 account.mail（必然存在），
+    // 不再受 username 是否填写影响 —— 有的账号只填邮箱 + 授权码，username 留空。
+    if (account.password !== null && account.password !== '') {
       await authenticate(socket, caps, account)
     }
     await command(socket, `MAIL FROM:<${account.mail}>`, [250])
