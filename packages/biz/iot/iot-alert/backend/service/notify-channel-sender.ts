@@ -33,12 +33,31 @@ type SenderDb = Pick<Db, 'connection' | 'query'>
 @Single()
 export class DefaultNotifyChannelSender implements NotifyChannelSender {
   private readonly dialect: AlertSql
+  /**
+   * 真投递实现由宿主在 HostPorts 阶段用 `setDelegate()` 注入（见本方法注释）。
+   *
+   * 为什么是「可变 delegate」而不是让宿主 `bindInstance(DefaultNotifyChannelSender, runtime)`
+   * 替换绑定：容器桥接的 `publishDecoratedProviders()` 在**每次** `bindInstance` 时都会把
+   * 依赖已满足的 `@Single` 服务 `container.get()` 出来实例化并缓存。宿主注入 `GRM_DB`
+   * 的那一刻（before-app），`NotificationDispatcher` / `NotifyTemplateTestService` 就已
+   * 被实例化，并把当时的 `DefaultNotifyChannelSender` 单例引用冻在字段里；宿主晚一步
+   * 替换绑定，已构造的消费者不会重新注入 —— 症状就是策略投递与模板测试都拿到默认实现，
+   * 邮件/短信报「渠道未装配」。这与 `NotifySocketPort.setHub()` 是同一个时序问题：
+   * 用同一个稳定实例的字段承载晚到的实现，就能绕开绑定顺序。
+   */
+  private delegate: NotifyChannelSender | null = null
 
   constructor(@inject(GRM_DB) private readonly db: SenderDb) {
     this.dialect = alertSql(db)
   }
 
+  /** 宿主注入真投递实现；传 null 退回本类的默认（未装配）行为。 */
+  setDelegate(delegate: NotifyChannelSender | null): void {
+    this.delegate = delegate
+  }
+
   async send(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
+    if (this.delegate !== null) return this.delegate.send(plan, tenantId)
     if (plan.channel === 1) {
       return { ok: false, externalId: null, error: '短信渠道未装配：宿主需实现短信发送器' }
     }
@@ -71,7 +90,13 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
           + `tenant_id, user_id, type, source_id, urgent_status, title, content, params, read_status, read_time) `
           + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(userId)},${b.add(userId)},`
           + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(null)},${b.add(null)},`
-          + `${b.add('告警通知')},${b.add(content)},${b.add(JSON.stringify({ content: plan.message }))},`
+          // PG 上 content 是 VARCHAR(255)、params 是 JSONB：模板渲染出的告警正文会
+          // 撑爆前者（22001），JS 字符串直接绑后者会报 42804。SQLite 侧两列是 TEXT，
+          // 只需截断、不需要 cast。占位符由 b.add 生成，jsonSlot 只追加 ::jsonb，
+          // 与 alarm-event-outbox / notify-repository 的写法一致，不会和 d.sql() 的
+          // 裸 ? 改写冲突。
+          + `${b.add('告警通知')},${b.add(clip(content))},`
+          + `${jsonSlot(d, b.add(JSON.stringify({ content: plan.message })))},`
           // `read_status` 在 PG 上是 boolean（NOT NULL DEFAULT false），SQLite 上是
           // INTEGER。绑定 JS false 让两种方言各自落成正确类型；写裸 0 会在 PG 上报
           // 「字段 read_status 的类型为 boolean, 但表达式的类型为 integer」。
@@ -111,6 +136,16 @@ export function renderNotifyTemplate(template: string, params: Readonly<Record<s
       const value = params[key]
       return value === undefined || value === null ? '' : String(value)
     })
+}
+
+/** PG 的 JSON 列是 jsonb，字符串参数必须显式 `::jsonb`；SQLite 是 TEXT，原样绑定。 */
+function jsonSlot(d: AlertSql, slot: string): string {
+  return d.isSqlite ? slot : `${slot}::jsonb`
+}
+
+/** `system_user_message.content` 在 PG 上是 VARCHAR(255)，模板渲染结果需要截断。 */
+function clip(value: string, max = 240): string {
+  return value.length <= max ? value : `${value.slice(0, max - 1)}…`
 }
 
 function errorMessage(error: unknown): string {

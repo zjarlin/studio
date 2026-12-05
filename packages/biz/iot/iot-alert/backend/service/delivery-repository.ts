@@ -111,6 +111,10 @@ export class DeliveryRepository {
         channel: Number(row.channel ?? 0),
         recipient: String(row.recipient ?? ''),
         message: String(row.message ?? ''),
+        // 投递回执表既没有 template_code 列也没有 level 列：重试时拿不到原始模板编码，
+        // 且这里回填的 level 恒为 0。宿主发送器只按 (policyId, channel) 回查渠道行补上，
+        // 不能把 level 加进 WHERE（渠道行的 level 通常是 1/3/5，否则永远查不到）。
+        templateCode: null,
         ...(row.repeat_interval_seconds === null || row.repeat_interval_seconds === undefined
           ? {}
           : { repeatIntervalSeconds: Number(row.repeat_interval_seconds) }),

@@ -214,11 +214,23 @@ export class HttpNotifyPolicyService extends NotifyPolicyService {
             })
         }
         const url = channel === 1 ? '/system/sms-template/page' : '/system/notify-template/page'
-        const page = await this.request.get<{ list?: PolicyTemplateOption[] }>({
+        const page = await this.request.get<{ list?: Array<Record<string, unknown>> }>({
             url,
             params: { pageNo: 1, pageSize: MAX_PAGE_SIZE }
         })
-        return (page?.list ?? []).filter((item) => Boolean(item?.code))
+        // 与邮件分支同口径：通用 CRUD 也可能把 status 按长整型交回十进制字符串，
+        // 页面用 `status === 1` 硬判，这里统一收敛成 number，避免整页模板被过滤光。
+        return (page?.list ?? []).flatMap((row) => {
+            const code = row.code === undefined || row.code === null ? '' : String(row.code)
+            if (code.length === 0) return []
+            const name = row.name === undefined || row.name === null ? '' : String(row.name)
+            const status = Number(row.status)
+            return [{
+                code,
+                name,
+                status: Number.isFinite(status) ? status : 0
+            } satisfies PolicyTemplateOption]
+        })
     }
 
     createSilence(data: SilenceInput) {

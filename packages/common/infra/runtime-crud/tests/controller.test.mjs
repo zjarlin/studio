@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanRow, initialState, createController } from '../frontend/controller.mjs'
+import { avueDefaultSortOf, avueLongDictionaries, cleanRow, initialState, createController } from '../frontend/controller.mjs'
 const metadata = (code = 'records', permissions = {}) => ({ code, option: { rowKey: 'key', column: [{ prop: 'name' }] }, permissions: { read: true, create: true, update: true, delete: true, ...permissions } })
 /**
  * 桩服务：形状就是 `shared/index.ts` 的 `RuntimeCrudService`。
@@ -294,4 +294,53 @@ test('focus 一次请求同时给范围与主键：不让右表先出整页再�
   // 新增时只带范围，不带主键：新行的主键是它自己的。
   await c.save({ name: 'new' })
   assert.deepEqual(calls.find((call) => call.call === 'create').data, { dictType: 'common_status', name: 'new' })
+})
+
+test('元数据 defaultSort 的 asc/desc 必须翻译成 Element Plus 的 ascending/descending', () => {
+  // Element Plus 的 orderBy() 只把字符串 'descending' 当倒序；'desc' 落进升序，
+  // 会把后端已经排好的倒序在客户端翻回去。
+  const meta = (defaultSort) => ({ code: 'records', option: { defaultSort }, permissions: { read: true } })
+  assert.deepEqual(avueDefaultSortOf(meta({ prop: 'createTime', order: 'desc' })), { prop: 'createTime', order: 'descending' })
+  assert.deepEqual(avueDefaultSortOf(meta({ prop: 'name', order: 'asc' })), { prop: 'name', order: 'ascending' })
+  for (const raw of [undefined, null, {}, { prop: 'name' }, { order: 'desc' }, { prop: '', order: 'desc' }, { prop: 'name', order: 'DESC' }]) {
+    assert.equal(avueDefaultSortOf(meta(raw)), undefined, `非法 defaultSort ${JSON.stringify(raw)} 应被忽略`)
+  }
+})
+
+test('long 列的字典值与默认值必须转成字符串：否则 Avue === 匹配不到后端字符串', () => {
+  const status = {
+    prop: 'status', type: 'select', value: 1,
+    dicData: [{ label: '启用', value: 1 }, { label: '停用', value: 0 }],
+    storage: { column: 'status', type: 'long' }
+  }
+  const channelCode = {
+    prop: 'channelCode', type: 'select',
+    dicData: [{ label: '阿里云', value: 'ALIYUN' }],
+    storage: { column: 'channel_code', type: 'string' }
+  }
+  const option = { title: '短信模板', column: [status, channelCode] }
+  const result = avueLongDictionaries(option)
+
+  assert.deepEqual(result.column[0].dicData, [
+    { label: '启用', value: '1' }, { label: '停用', value: '0' }
+  ])
+  assert.equal(result.column[0].value, '1')
+  assert.equal(result.column[1], channelCode, '非 long 列不能被改写')
+  assert.deepEqual(option.column[0], status, '元数据编辑器持有的对象不能被就地修改')
+})
+
+test('字典归一化不能吞掉字符串形态的值、函数字典或没有列的元数据', () => {
+  const dicFn = () => [{ label: '任意', value: 9 }]
+  const mixed = {
+    column: [{
+      prop: 'state', type: 'select', value: 'PENDING',
+      dicData: [{ label: '待发送', value: 'PENDING' }, { label: '数字串', value: '10' }],
+      storage: { column: 'state', type: 'long' }
+    }, { prop: 'dynamic', dicData: dicFn, storage: { column: 'd', type: 'long' } }]
+  }
+  assert.equal(avueLongDictionaries(mixed), mixed, '无需改写时保持原对象')
+  assert.deepEqual(avueLongDictionaries({ column: [{ prop: 'x', storage: { type: 'long' }, value: 0 }] }).column[0].value, '0')
+  const noColumn = { title: '空表' }
+  assert.equal(avueLongDictionaries(noColumn), noColumn)
+  assert.equal(avueLongDictionaries(undefined), undefined)
 })

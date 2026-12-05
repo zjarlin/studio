@@ -6,9 +6,16 @@
  */
 export { NotifyPolicyController } from './controller/notify-policy-controller.ts'
 export { FaultAlarmController, AlarmLifecycleController } from './controller/alarm-controller.ts'
+export { NotifyTemplateTestController } from './controller/notify-template-test-controller.ts'
 
 import { NotifyPolicyController } from './controller/notify-policy-controller.ts'
 import { FaultAlarmController, AlarmLifecycleController } from './controller/alarm-controller.ts'
+import { NotifyTemplateTestController } from './controller/notify-template-test-controller.ts'
 
 /** 给宿主用例逐类求值用（`typeof X === 'function'`），不参与装载顺序。 */
-export const CONTROLLERS = [NotifyPolicyController, FaultAlarmController, AlarmLifecycleController]
+export const CONTROLLERS = [
+  NotifyPolicyController,
+  FaultAlarmController,
+  AlarmLifecycleController,
+  NotifyTemplateTestController,
+]

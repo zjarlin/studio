@@ -44,3 +44,19 @@ export type { OutboxDb, OutboxEvent } from './service/alarm-event-outbox.ts'
 export { MAX_ATTEMPTS, NotificationDispatcher } from './service/notification-dispatcher.ts'
 export type { DispatchSummary, RetrySummary } from './service/notification-dispatcher.ts'
 export type { NotifyEvent } from './service/notify-resolve-service.ts'
+// 渠道发送器：Dispatcher / NotifyTemplateTestService 注入的是 `DefaultNotifyChannelSender`
+// 这个**类 token**。宿主拿到它的单例后 `setDelegate(runtime)` 注入真实现 —— 不能用
+// bindInstance 替换绑定：消费者在 GRM_DB 绑定那一刻就被容器提前实例化并冻住了旧引用，
+// 晚替换绑定不会重新注入（见 `notify-channel-sender.ts` 的 delegate 注释）。
+// 顺带把告警域的 SQL 方言适配导出去，宿主发送器写发送记录时与平台同口径。
+export { DefaultNotifyChannelSender } from './service/notify-channel-sender.ts'
+export type { NotifyChannelSender, SendResult } from './service/notify-channel-sender.ts'
+export type { DeliveryPlan } from './service/delivery-repository.ts'
+export { alertSql } from './sql.ts'
+export type { AlertBindings, AlertSql } from './sql.ts'
+// 真投递版发送器与它的 WS 端口：宿主从 `@zjarlin/iot-alert-ui/backend` 取这两个符号，
+// 在 HostPorts 阶段 `DefaultNotifyChannelSender.setDelegate(new RuntimeNotifyChannelSender(...))`；
+// holder 在 HostPorts 阶段建好、HostServer 建好 AlarmSocketHub 后 setHub() 回填。
+export { RuntimeNotifyChannelSender } from './service/runtime-notify-channel-sender.ts'
+export { NOTIFY_SOCKET_PORT, NotifySocketPort } from './service/notify-socket-port.ts'
+export type { NotifySocketTarget } from './service/notify-socket-port.ts'

@@ -908,6 +908,68 @@ describe('资源登记与 metadata', () => {
     expect(metadata.option.group[0]?.column.map((column) => column.type)).toEqual(['input'])
   })
 
+  test('metadata 把 long 列的数字字典值转成字符串，Avue 才能显示名称', async () => {
+    await db.query('INSERT INTO runtime_resource (code, definition) VALUES (?, ?)', [
+      'LongDicRecord',
+      JSON.stringify({
+        code: 'LongDicRecord',
+        table: 'example_record',
+        id: 'id',
+        permissions: { read: 'GET:/example-record', create: '', update: '', delete: '' },
+        option: {
+          title: '字典显示',
+          column: [
+            { prop: 'id', type: 'input', storage: { column: 'id', type: 'long', create: false, update: false } },
+            {
+              prop: 'serial',
+              type: 'select',
+              value: 1,
+              dicData: [{ label: '启用', value: 1 }, { label: '停用', value: 0 }],
+              storage: { column: 'serial', type: 'long', nullable: false },
+              children: [{ prop: 'serial', type: 'select', value: 2, dicData: [{ label: '子项', value: 2 }] }],
+            },
+            {
+              prop: 'name',
+              type: 'select',
+              value: 1,
+              dicData: [{ label: '字符串业务值', value: 1 }],
+              storage: { column: 'name', type: 'string', nullable: true },
+            },
+          ],
+          group: [{
+            label: '分组',
+            column: [{ prop: 'serial', type: 'select', value: 0, dicData: [{ label: '停用', value: 0 }] }],
+          }],
+        },
+      }),
+    ])
+    type DicColumn = {
+      readonly value?: number | string
+      readonly dicData?: readonly { readonly label: string; readonly value: number | string }[]
+      readonly children?: readonly DicColumn[]
+    }
+    const metadata = await runtime.metadata(
+      'LongDicRecord',
+      signedIn(['GET:/example-record']),
+    ) as {
+      readonly option: {
+        readonly column: readonly (DicColumn & { readonly prop: string })[]
+        readonly group: readonly { readonly column: readonly DicColumn[] }[]
+      }
+    }
+    const serial = metadata.option.column.find((column) => column.prop === 'serial')!
+    expect(serial.value).toBe('1')
+    expect(serial.dicData).toEqual([{ label: '启用', value: '1' }, { label: '停用', value: '0' }])
+    expect(serial.children?.[0]?.value).toBe('2')
+    expect(serial.children?.[0]?.dicData).toEqual([{ label: '子项', value: '2' }])
+    expect(metadata.option.group[0]?.column[0]?.value).toBe('0')
+    expect(metadata.option.group[0]?.column[0]?.dicData).toEqual([{ label: '停用', value: '0' }])
+    // 字符串列的数字 value 可能是真实业务值，不能顺手改口径。
+    const name = metadata.option.column.find((column) => column.prop === 'name')!
+    expect(name.value).toBe(1)
+    expect(name.dicData).toEqual([{ label: '字符串业务值', value: 1 }])
+  })
+
   test('未登记的运行时资源返回 404', async () => {
     await expectPlatformError(
       runtime.page('MissingResource', signedIn(['GET:/example-record']), {}),

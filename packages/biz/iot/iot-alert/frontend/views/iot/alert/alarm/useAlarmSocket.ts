@@ -84,7 +84,12 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
   const showAlarm = (text: string) => {
     const frame = parseAlarmFrame(text)
     if (!frame) return
-    if (frame.kind === 'alarm') {
+    // 通知策略 channel=4 的定向投递：正文是策略模板渲染后的内容，与全局告警
+    // 广播是两条独立消息。它不参与游标去重，也不能把 eventId 写进
+    // sessionStorage —— 那个值会作为 lastEventId 传给后端 outbox 补发，
+    // 非数字游标会让重连时从头回放全部历史事件。
+    const notifyDelivery = frame.kind === 'alarm' && frame.payload.notifyDelivery === true
+    if (frame.kind === 'alarm' && !notifyDelivery) {
       // 即使关掉弹窗也推进游标：重新开启提醒时不会补一堆旧告警。
       if (!isFreshEvent(frame.eventId, lastEventId)) return
       if (frame.eventId !== undefined) {
@@ -93,7 +98,12 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       }
     }
     if (frame.kind !== 'alarm' || !notifyEnabled()) return
-    const { title, message } = alarmNotificationText(frame)
+    const { title, message } = notifyDelivery
+      ? {
+          title: String(frame.payload.title ?? '告警通知'),
+          message: String(frame.payload.alarmContent ?? frame.payload.content ?? '收到一条通知')
+        }
+      : alarmNotificationText(frame)
     ElNotification({
       title,
       message,
