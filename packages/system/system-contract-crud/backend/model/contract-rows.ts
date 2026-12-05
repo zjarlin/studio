@@ -264,6 +264,10 @@ export function writeKeyOrderOf(spec: ContractCrudSpec): readonly string[] {
  * 这张表因此逐条手写、逐条实测 —— 与 `KEY_ORDER` 同一个性质。
  */
 const DTO_NORMALIZERS: Readonly<Record<string, Readonly<Record<string, (value: unknown) => unknown>>>> = {
+  /** `IotDriverBinding.configuration` 是裸 `Object`：标量也按 JSON 原值透传。 */
+  iotDriverBinding: {
+    configuration: jsonAnyOf,
+  },
   /**
    * `iot_thing_model` 的四个 `*Spec`。
    *
@@ -278,6 +282,18 @@ const DTO_NORMALIZERS: Readonly<Record<string, Readonly<Record<string, (value: u
     eventSpec: emptyDtoOf,
     propertySpec: emptyDtoOf,
   },
+}
+
+/** 任意 JSON 列的原文 → 标量 / 数组 / 对象；历史非法文本保留原值。 */
+function jsonAnyOf(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  const text = value.trim()
+  if (text.length === 0) return null
+  try {
+    return parseJsonPreservingNumbers(text)
+  } catch {
+    return value
+  }
 }
 
 /**

@@ -101,6 +101,33 @@ describe('描述符：jsonb 列按文本读（投影 cast）', () => {
 })
 
 describe('序列化：库里原文 → 响应字节', () => {
+  test('`iotDriverBinding.configuration` 保留任意 JSON 标量形状', () => {
+    const spec = specOf(
+      partialSpecOf({
+        path: '/iot/driver-binding',
+        modelCode: 'iotDriverBinding',
+        className: 'IotDriverBinding',
+        properties: [
+          { name: 'id', type: 'string', format: 'int64', identifier: true },
+          { name: 'configuration', type: 'object' },
+          { name: 'deleted', type: 'integer', format: 'int32' },
+          { name: 'tenantId', type: 'string', format: 'int64' },
+        ],
+      }),
+      [
+        column('id', 'bigint', { nullable: false, primary: true }),
+        column('configuration', 'jsonb'),
+        column('deleted', 'integer', { nullable: false }),
+        column('tenant_id', 'bigint'),
+      ],
+    )
+
+    expect(rowOf(spec, { id: '1', configuration: '1' }).configuration).toBe(1)
+    expect(rowOf(spec, { id: '2', configuration: '"zz"' }).configuration).toBe('zz')
+    expect(rowOf(spec, { id: '3', configuration: '[1,2]' }).configuration).toEqual([1, 2])
+    expect(rowOf(spec, { id: '4', configuration: 'legacy-text' }).configuration).toBe('legacy-text')
+  })
+
   test('`structuredOf` 认识保真标记，未登记的列原样交给 JSON.stringify 也是原文', () => {
     const parsed = structuredOf(`{"big":${BIG}}`) as Record<string, unknown>
     expect(JSON.stringify(parsed)).toBe(`{"big":${BIG}}`)
