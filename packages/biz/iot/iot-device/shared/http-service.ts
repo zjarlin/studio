@@ -25,8 +25,17 @@ export class HttpIotDeviceService implements IotDeviceService {
     return this.request.delete<boolean>({ url, params: { id } })
   }
 
+  /**
+   * 批量删除的查询参数必须是**重复键** `?ids=1&ids=2`。
+   *
+   * 后端照 JVM 的 `List<Long>` 反序列化判据：逗号不是分隔符，`?ids=1,2` 是 400。
+   * 宿主 axios 的 `qs.stringify({ allowDots: true })` 会把数组展开成 `ids[0]=1`，
+   * 同样读不到值；这里直接在 URL 上拼重复键，避开全局序列化配置。
+   */
   private deleteMany(url: string, ids: EntityId[]): Promise<boolean> {
-    return this.request.delete<boolean>({ url, params: { ids: ids.join(',') } })
+    const query = new URLSearchParams()
+    for (const id of ids) query.append('ids', String(id))
+    return this.request.delete<boolean>({ url: `${url}?${query.toString()}` })
   }
 
   readonly getIotProductPage = (params: Record<string, unknown>) => this.request.get({ url: '/iot/product/page', params })

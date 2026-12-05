@@ -141,7 +141,24 @@
                 :image-size="88">
                 <span class="assets-pane__hint">用右上角「新增设备」把它加到这个产品下</span>
             </el-empty>
-            <el-table v-else v-loading="deviceLoading" :data="deviceRows" class="assets-pane__body" height="100%">
+            <!--
+              批量操作只在当前页内成立：选中集合随「换产品 / 换筛选 / 翻页」清空，
+              避免用户勾了第 1 页、翻到第 3 页后按一次删除却把看不见的行也删掉。
+            -->
+            <div v-if="deviceRows.length" class="assets-pane__bulk">
+                <span class="assets-pane__bulk-count">已选 {{ checkedDeviceIds.length }} 台</span>
+                <el-button size="small" type="danger" plain :disabled="!checkedDeviceIds.length"
+                    :loading="batchRemoving" @click="removeCheckedDevices">
+                    <el-icon class="mr-5px">
+                        <Delete />
+                    </el-icon>批量删除
+                </el-button>
+            </div>
+            <!-- 首次进入时还没有行，但加载指示要在表格里出现，否则右栏是一片空白。 -->
+            <el-table v-if="deviceRows.length || deviceLoading" ref="deviceTableRef" v-loading="deviceLoading"
+                :data="deviceRows"
+                class="assets-pane__body" height="100%" row-key="id" @selection-change="onDeviceSelectionChange">
+                <el-table-column type="selection" width="46" />
                 <el-table-column label="设备名称" min-width="200" show-overflow-tooltip>
                     <template #default="{ row }">
                         <span class="device-name">{{ row.name }}</span>
@@ -268,6 +285,7 @@ const deviceQuery = reactive({ pageNo: 1, pageSize: 10 })
 const productTreeRef = ref()
 const productDetailRef = ref()
 const deviceDetailRef = ref()
+const deviceTableRef = ref()
 // 服务是**可装卸**的：市场里装上/卸掉提供方时，容器里的绑定随之变化。
 // 不带 `reactive` 的 `useService` 只在 setup 读一次，拿到的实现会在卸载后失效而页面察觉不到，
 // 所以这里用 `{ reactive: true }` 的形态；每次生效变化都重新走一遍取数。
@@ -311,6 +329,9 @@ const selectedProduct = computed(() =>
  */
 const selectedProductName = ref('')
 const deviceRows = computed(() => toRows(devices.value))
+/** 当前页勾选的设备编号；只保存字符串，避免 bigint 走 Number 丢精度。 */
+const checkedDeviceIds = ref<string[]>([])
+const batchRemoving = ref(false)
 const productCountText = computed(() => productCountLabel(productRows.value.length, productMatchedTotal.value))
 /** 关键词命中数超过实际拿到的行数：说明后端还有没显示出来的产品。 */
 const productTruncated = computed(() => productMatchedTotal.value > products.value.length)
@@ -393,6 +414,8 @@ async function loadDevices() {
         pageNo: deviceQuery.pageNo,
         pageSize: deviceQuery.pageSize
     })
+    // 数据集要变了：先把勾选清掉，删除按钮不能继续对上一批行生效。
+    clearDeviceSelection()
     if (!query) {
         devices.value = []
         deviceTotal.value = 0
@@ -405,6 +428,49 @@ async function loadDevices() {
         deviceTotal.value = Number(page.total ?? 0)
     } finally {
         deviceLoading.value = false
+    }
+}
+
+/** el-table 的勾选回调：只留编号。 */
+function onDeviceSelectionChange(rows: Record<string, any>[]) {
+    checkedDeviceIds.value = rows.map((row) => String(row.id))
+}
+
+function clearDeviceSelection() {
+    checkedDeviceIds.value = []
+    deviceTableRef.value?.clearSelection?.()
+}
+
+/**
+ * 批量删除当前页勾选的设备。
+ *
+ * 确认文案带数量，和分类维护的「删除选中的 N 个」同一手感；按钮与单条删除共用
+ * `deleteIotDeviceList`，请求参数形状见 `shared/http-service.ts` 的注释。
+ * 删除后重新取当前页，页码若因删空而越界，回退到最后一页。
+ */
+async function removeCheckedDevices() {
+    if (!service.value || !checkedDeviceIds.value.length) return
+    const ids = [...checkedDeviceIds.value]
+    const confirmed = await ElMessageBox.confirm(
+        `删除选中的 ${ids.length} 台设备？历史数据保留。`,
+        '批量删除设备'
+    ).then(() => true, () => false)
+    if (!confirmed) return
+    batchRemoving.value = true
+    try {
+        await service.value.deleteIotDeviceList(ids)
+        ElMessage.success(`已删除 ${ids.length} 台设备`)
+        await loadDevices()
+        // 删除可能把当前页删空（例如最后一页整页删掉）。用后端返回的总数判断，
+        // 不再拿「总数减本次数量」预估 —— 别的会话可能同时删了行，预估会停在空页。
+        while (deviceQuery.pageNo > 1 && !deviceRows.value.length && deviceTotal.value > 0) {
+            deviceQuery.pageNo -= 1
+            await loadDevices()
+        }
+        // 全删光时页码也回到起点，下次新增设备不会落在越界页上。
+        if (!deviceTotal.value && deviceQuery.pageNo !== 1) deviceQuery.pageNo = 1
+    } finally {
+        batchRemoving.value = false
     }
 }
 
@@ -712,6 +778,20 @@ watch(service, (next) => {
 .assets-pane__blank {
     flex: 1 1 auto;
     min-height: 0;
+}
+
+.assets-pane__bulk {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.assets-pane__bulk-count {
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .assets-pane__hint {
