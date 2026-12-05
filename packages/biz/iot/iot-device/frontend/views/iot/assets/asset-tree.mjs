@@ -119,19 +119,37 @@ export function resolveTargetProduct(explicit, currentProductId) {
  *
  * 关键词/分类只是「哪些产品显示在树里」的筛选条件，不该顺手把右侧设备列表清空；
  * 只有该产品真的不存在了（被删除），才丢弃选中。
+ *
+ * ## 关键词搜索为什么不能沿用「不在列表里就丢弃」
+ *
+ * 关键词改由服务端按 `name` 过滤后，返回的 `products` 只是命中行。当前选中的产品
+ * 名称不含关键词时不会出现在这一页里，但它仍然存在，右侧设备列表也没有理由清空。
+ * 所以关键词非空时保留选中，由调用方按编号单独补名称；清空关键词后回到正常列表，
+ * 再按「是否命中」判断。分类筛选不经过这里（`productRows` 只是前端投影），不受影响。
  */
-export function selectionWhenFiltered(products, productId) {
+export function selectionWhenFiltered(products, productId, { keyword } = {}) {
   if (productId === undefined || productId === null || productId === '') return ''
+  if (String(keyword ?? '').trim()) return String(productId)
   const exists = toRows(products).some((row) => row.id === String(productId))
   return exists ? String(productId) : ''
 }
 
-/** 产品栏标题右侧的数量：筛选时显示「命中 / 全部」，否则只显示总数。 */
-export function productCountLabel(visible, total) {
+/**
+ * 产品栏标题右侧的数量。
+ *
+ * 两个数字不能互相顶替：
+ * - `visible`：当前树里真正渲染出来的行数（服务端关键词 + 前端分类子树筛选后）；
+ * - `matched`：后端按关键词命中的总数（`page.total`）。
+ *
+ * 以前这里把「返回数组的长度」当总数，列表被 `pageSize` 截断时会把 200 说成
+ * 「你有 200 个产品」，用户既看不到第 201 个，也没有任何提示。现在命中数大于
+ * 实际行数时明写「已截断」，让用户知道还有没显示出来的行。
+ */
+export function productCountLabel(visible, matched) {
   const shown = Number(visible) || 0
-  const all = Number(total) || 0
-  if (!all) return ''
-  return shown === all ? `${all} 个产品` : `${shown} / ${all}`
+  const hits = Number(matched) || 0
+  if (!hits) return ''
+  return shown === hits ? `${hits} 个产品` : `${shown} / ${hits}（已截断）`
 }
 
 /** 设备栏标题右侧的数量。 */
@@ -168,9 +186,76 @@ export function productTree(products, { categoryIds, keyword } = {}) {
   return productNodes(products, { categoryIds, keyword })
 }
 
-/** 设备行的状态展示：只区分启用/停用，界面不暴露内部isy状态码。 */
+/**
+ * 设备行的启用状态：`common_status` 字典是 0 关闭 / 1 开启。
+ *
+ * 这个字段回答「这台设备在系统里有没有被启用」，不回答「现场连没连上」。
+ * 连接状态在 `deviceStatus`，见 {@link deviceConnectionStatusTag}。
+ */
 export function deviceStatusTag(status) {
   if (status === 1 || status === '1') return { text: '启用', type: 'success' }
   if (status === 0 || status === '0') return { text: '停用', type: 'info' }
   return { text: '', type: 'info' }
+}
+
+/** 只有这四个值是运行时写入的枚举名，大小写不同就是别的值（真库里有 `on` / `online`）。 */
+const CONNECTION_STATUS = {
+  ONLINE: { text: '在线', type: 'success' },
+  OFFLINE: { text: '离线', type: 'info' },
+  HEARTBEAT_LOST: { text: '心跳丢失', type: 'warning' },
+  DATA_ABNORMAL: { text: '数据异常', type: 'danger' }
+}
+
+/**
+ * 设备行的连接状态，精确大小写匹配四个枚举名。
+ *
+ * 不 `toUpperCase()`：真库里 `on` / `online` 与 `ONLINE` 并存，
+ * `iot-overview` 的计数把它们算进「未知」也是这个判据。前端顺手归一，
+ * 会让列表的「在线」数量与首页统计对不上。缺失或未知值回退为「未知」，
+ * 空串不渲染标签，避免每一行都挂一个没有信息量的灰块。
+ */
+export function deviceConnectionStatusTag(status) {
+  if (status === undefined || status === null || status === '') {
+    return { text: '', type: 'info' }
+  }
+  return CONNECTION_STATUS[String(status)] ?? { text: '未知', type: 'info' }
+}
+
+/**
+ * 「最后上线」列的展示值。
+ *
+ * 来源只能是设备的 `onlineTime`（库注释：最后上线时间）。`activeTime` 是设备激活
+ * 时间，`offlineTime` 是最后离线时间，两者都不回答「最后一次连上是什么时候」，
+ * 拿来顶替会把一个从没上线的设备显示成「刚上报过」。
+ *
+ * 它表达的是「系统最后一次确认这台设备连上」，不是当前连接状态：
+ * 离线设备的最后上线时间仍然有意义，正是判断掉了多久的依据。
+ *
+ * 用仓库统一的 `formatPast` 手感：10 秒内「刚刚」、1 分钟内「N 秒前」、
+ * 1 小时内「N 分钟前」、24 小时内「N 小时前」、3 天内「N 天前」，再久直接给日期。
+ * 这里不 import `@zjarlin/ui-foundation`，因为 `.mjs` 规则文件会被 node --test
+ * 直接加载，而那个包是前端运行时依赖；纯函数留在本地，边界由测试钉住。
+ */
+export function lastOnlineText(value, now = Date.now()) {
+  if (value === undefined || value === null || value === '') return ''
+  const parsed = value instanceof Date ? value.getTime() : new Date(String(value)).getTime()
+  if (Number.isNaN(parsed)) return ''
+  const diff = now - parsed
+  if (diff < 0) {
+    // 设备时钟比服务端快时会出现未来时间：照日期显示，不编「0 秒前」。
+    return shortDate(parsed)
+  }
+  if (diff < 10_000) return '刚刚'
+  if (diff < 60_000) return `${Math.floor(diff / 1000)} 秒前`
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
+  if (diff < 259_200_000) return `${Math.floor(diff / 86_400_000)} 天前`
+  return shortDate(parsed)
+}
+
+/** 超过三天的日期只给到分钟，表格列宽有限，秒没有信息量。 */
+function shortDate(time) {
+  const date = new Date(time)
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }

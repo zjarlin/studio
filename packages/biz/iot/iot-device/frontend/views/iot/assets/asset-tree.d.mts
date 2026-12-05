@@ -54,7 +54,7 @@ export interface ProductSelectionState {
 
 export interface StatusTag {
     text: string
-    type: 'success' | 'info'
+    type: 'success' | 'info' | 'warning' | 'danger'
 }
 
 export function toRows(list: unknown): AssetRow[]
@@ -78,7 +78,13 @@ export function resolveTargetProduct(
     explicit: unknown,
     currentProductId?: string | number | null
 ): string
-export function selectionWhenFiltered(products: unknown, productId?: string | null): string
-export function productCountLabel(visible: unknown, total: unknown): string
+export function selectionWhenFiltered(
+    products: unknown,
+    productId?: string | null,
+    options?: { keyword?: string | null }
+): string
+export function productCountLabel(visible: unknown, matched: unknown): string
 export function deviceCountLabel(total: unknown): string
 export function deviceStatusTag(status: unknown): StatusTag
+export function deviceConnectionStatusTag(status: unknown): StatusTag
+export function lastOnlineText(value: unknown, now?: number): string

@@ -47,12 +47,20 @@
                 <!-- 产品与设备共用同一个分类级联器：分类有层级，控件只维护一份。 -->
                 <TreeCascader v-model="productCategoryId" class="assets-pane__filter" :options="productCategoryTree"
                     aria-label="按产品分类筛选" />
-                <el-input v-model="productKeyword" clearable placeholder="搜索产品名称" />
+                <el-input v-model="productKeyword" clearable placeholder="搜索产品名称" @input="scheduleProductReload"
+                    @keyup.enter="reloadProducts" @clear="reloadProducts" />
                 <!-- 分类是产品的筛选字段，不是独立菜单：维护入口与筛选器同一行，不进第二行。 -->
                 <el-button class="assets-pane__filter-link" text :icon="Setting" aria-label="管理产品分类"
                     @click="openCategory('product')" />
             </div>
             <el-scrollbar v-loading="productLoading" class="assets-pane__body">
+                <!--
+                  截断提示必须压在这些空态之前：
+                  有命中但拿不全时，下面那句「还没有产品」是假的；先让用户知道「还有更多」。
+                -->
+                <div v-if="productTruncated" class="assets-pane__truncated">
+                    仅显示前 {{ products.length }} 个，共 {{ productMatchedTotal }} 个，请用搜索缩小范围
+                </div>
                 <!-- 与右栏一致：筛掉的和本来就没有是两件事，给的下一步也不同。 -->
                 <el-empty v-if="!productRows.length && productFiltered" description="没有符合筛选的产品" :image-size="72">
                     <el-button size="small" @click="clearProductFilters">清空筛选条件</el-button>
@@ -61,8 +69,9 @@
                 <el-empty v-else-if="!productRows.length" description="还没有产品" :image-size="72">
                     <span class="assets-pane__hint">用右上角「新增产品」创建第一个</span>
                 </el-empty>
-                <el-tree v-else ref="productTreeRef" :data="productRows" :expand-on-click-node="false" highlight-current
-                    node-key="id" :props="{ label: 'name', children: 'children' }" @node-click="selectProduct">
+                <el-tree v-if="productRows.length" ref="productTreeRef" :data="productRows" :expand-on-click-node="false"
+                    highlight-current node-key="id" :props="{ label: 'name', children: 'children' }"
+                    @node-click="selectProduct">
                     <template #default="{ data }">
                         <span class="product-node" :class="{ 'product-node--active': data.id === productId }">
                             <span class="product-node__name" :title="data.name">{{ data.name }}</span>
@@ -97,6 +106,7 @@
                 <div class="assets-pane__title">
                     <strong>设备</strong>
                     <span v-if="selectedProduct" class="assets-pane__subject">{{ selectedProduct.name }}</span>
+                    <span v-else-if="selectedProductName" class="assets-pane__subject">{{ selectedProductName }}</span>
                     <span v-else class="assets-pane__subject assets-pane__subject--muted">未选择产品</span>
                     <span v-if="deviceCountText" class="assets-pane__count">{{ deviceCountText }}</span>
                 </div>
@@ -138,7 +148,33 @@
                         <small v-if="row.serialNumber" class="device-name__serial">{{ row.serialNumber }}</small>
                     </template>
                 </el-table-column>
-                <el-table-column label="状态" width="90" align="center">
+                <!--
+                  连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的四态），
+                  后者来自 status（common_status 字典）。合成一列会让「启用但掉线」的设备
+                  看起来一切正常，现场要找的恰好是这一台。
+                -->
+                <el-table-column label="连接状态" width="112" align="center">
+                    <template #default="{ row }">
+                        <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
+                            :type="deviceConnectionStatusTag(row.deviceStatus).type">
+                            {{ deviceConnectionStatusTag(row.deviceStatus).text }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <!--
+                  列名只能是「最后上线」：数据源是 onlineTime（库注释：最后上线时间）。
+                  activeTime 是设备激活时间、offlineTime 是最后离线时间，都不能顶替；
+                  真正的「最后上报时刻」要读采集点位的最近采样，属于后端补字段，
+                  本轮不拿别的列伪装。
+                -->
+                <el-table-column label="最后上线" width="140">
+                    <template #default="{ row }">
+                        <span class="device-last-online" :title="row.onlineTime || '暂无上线记录'">
+                            {{ lastOnlineText(row.onlineTime) || '—' }}
+                        </span>
+                    </template>
+                </el-table-column>
+                <el-table-column label="启用状态" width="92" align="center">
                     <template #default="{ row }">
                         <el-tag v-if="deviceStatusTag(row.status).text" size="small"
                             :type="deviceStatusTag(row.status).type">
@@ -194,9 +230,11 @@ import {
     categoryIdsOf,
     categoryTreeOptions,
     categoryScope,
+    deviceConnectionStatusTag,
     deviceCountLabel,
     deviceQuery as buildDeviceQuery,
     deviceStatusTag,
+    lastOnlineText,
     nextProductSelection,
     productCountLabel,
     resolveTargetProduct,
@@ -221,6 +259,10 @@ const deviceCategoryId = ref<string>('')
 const productKeyword = ref('')
 const deviceKeyword = ref('')
 const productId = ref<string>('')
+// 后端按当前关键词命中的产品总数（`page.total`）。不能用返回数组的长度顶替 ——
+// 列表按 pageSize 截断时那个长度会小得多，标题于是把「我拿到了 200 条」
+// 说成「你只有 200 个」。
+const productMatchedTotal = ref(0)
 const deviceTotal = ref(0)
 const deviceQuery = reactive({ pageNo: 1, pageSize: 10 })
 const productTreeRef = ref()
@@ -237,22 +279,49 @@ const workspaceTools = useWorkspaceTools()
 const productCategoryTree = computed(() => categoryTreeOptions(productCategories.value))
 const deviceCategoryTree = computed(() => categoryTreeOptions(deviceCategories.value))
 
+/**
+ * 产品树的行。
+ *
+ * 关键词由后端按 `name` 过滤（产品可能上千条，前端的全量列表根本装不下）；
+ * 分类仍是前端按「选中分类及其子分类」筛 —— 后端 `categoryId` 是同列等值比较，
+ * 不展开子树，改用它会让「选父分类看整支」的既有语义悄悄改变。
+ */
 const productRows = computed<ProductNode[]>(() => {
     const scope = categoryScope(productCategories.value, productCategoryId.value)
-    const text = productKeyword.value.trim().toLowerCase()
     return toRows(products.value)
         .filter((row) => !scope || categoryIdsOf(row).some((id) => scope.has(id)))
-        .filter((row) => !text || row.name.toLowerCase().includes(text))
         .map((row) => ({ ...row, children: undefined }))
 })
 
+/**
+ * 当前选中的产品。
+ *
+ * 关键词搜索后 `products` 只装命中行，选中产品可能不在里面；这时用
+ * `selectedProductName` 补名称，右栏标题不能变成「未选择产品」。
+ */
 const selectedProduct = computed(() =>
     products.value.find((row) => String(row.id) === productId.value)
 )
+/**
+ * 选中产品的显示名称。
+ *
+ * 关键词搜索后 `products` 只装命中行，选中产品可能不在里面；右栏标题不能因此
+ * 变回「未选择产品」。这里只保存文本，不把整行回填进树，避免「未命中的行」
+ * 混进筛选结果与截断计数。
+ */
+const selectedProductName = ref('')
 const deviceRows = computed(() => toRows(devices.value))
-const productCountText = computed(() => productCountLabel(productRows.value.length, products.value.length))
+const productCountText = computed(() => productCountLabel(productRows.value.length, productMatchedTotal.value))
+/** 关键词命中数超过实际拿到的行数：说明后端还有没显示出来的产品。 */
+const productTruncated = computed(() => productMatchedTotal.value > products.value.length)
 const deviceCountText = computed(() => deviceCountLabel(deviceTotal.value))
 /** 两栏各自的「是否带筛选」：决定空态给「清空筛选」还是「新增」。 */
+/**
+ * 产品栏是否处在筛选态。
+ *
+ * 关键词与分类都会改变树里有哪些行：关键词由后端按 `name` 过滤，分类在前端按子树过滤。
+ * 两者任一非空都要给「没有符合筛选的产品」，不能把「筛掉了」说成「还没有产品」。
+ */
 const productFiltered = computed(() => !!productKeyword.value.trim() || !!productCategoryId.value)
 const deviceFiltered = computed(() => !!deviceKeyword.value.trim() || !!deviceCategoryId.value)
 
@@ -261,21 +330,57 @@ const deviceCountOf = (row: Record<string, any>) => {
     return count === undefined || count === null || Number(count) === 0 ? '' : String(count)
 }
 
+/**
+ * 产品树请求序号：连续输入关键词时旧响应可能晚于新响应到达，
+ * 若不丢旧响应，用户会看到上一次关键词的结果。
+ */
+let productRequestSeq = 0
+
 async function loadProducts() {
     if (!service.value) return
+    const seq = ++productRequestSeq
     productLoading.value = true
     try {
-        const page = await service.value.getIotProductPage({ pageNo: 1, pageSize: 200 })
+        const keyword = productKeyword.value.trim()
+        const page = await service.value.getIotProductPage({
+            pageNo: 1,
+            pageSize: PRODUCT_PAGE_SIZE,
+            ...(keyword ? { name: keyword } : {})
+        })
+        if (seq !== productRequestSeq) return
         products.value = page.list ?? []
-        // 只有产品真的不在了才丢弃选中；重新载入不该把用户当前看的设备列表清空。
-        const kept = selectionWhenFiltered(products.value, productId.value)
+        productMatchedTotal.value = Number(page.total ?? products.value.length)
+        // 关键词非空时命中的行可能不含当前选中产品，但它仍然存在：
+        // selectionWhenFiltered 保留选中，名称在这里按 id 单独补一次。
+        const kept = selectionWhenFiltered(products.value, productId.value, { keyword })
+        if (kept && !selectedProduct.value) {
+            await refreshSelectedProductName(kept, seq)
+        }
         if (!kept && productId.value) {
             productId.value = ''
+            selectedProductName.value = ''
             devices.value = []
             deviceTotal.value = 0
         }
     } finally {
-        productLoading.value = false
+        if (seq === productRequestSeq) productLoading.value = false
+    }
+}
+
+/**
+ * 按编号补取被关键词隐藏的选中产品名称。
+ *
+ * 只补名称，不把整行塞回 `products`：那会让筛选后的树里多出一行「没命中」的产品，
+ * 也会让截断计数失真。补取失败时保留旧名称，不把右栏标题清空。
+ */
+async function refreshSelectedProductName(id: string, seq: number) {
+    if (!service.value) return
+    try {
+        const row = await service.value.getIotProduct(id)
+        if (seq !== productRequestSeq) return
+        selectedProductName.value = String(row?.name ?? id)
+    } catch {
+        if (seq === productRequestSeq) selectedProductName.value ||= id
     }
 }
 
@@ -303,8 +408,12 @@ async function loadDevices() {
     }
 }
 
+/** 产品树一次取多少行。超过这个数由标题上的「已截断」与关键词搜索共同兜住。 */
+const PRODUCT_PAGE_SIZE = 200
+
 // 设备关键词与产品关键词保持同一种手感：边输边查，不用先点按钮或回车。
 // 停顿 300ms 才发请求，连续输入只打一次后端；回车/清空立即生效。
+let productKeywordTimer: ReturnType<typeof setTimeout> | undefined
 let deviceKeywordTimer: ReturnType<typeof setTimeout> | undefined
 
 function reloadDevices() {
@@ -327,6 +436,7 @@ function selectProduct(row: ProductNode) {
     if (state === undefined) return
     const changed = state.productId !== productId.value
     productId.value = state.productId
+    selectedProductName.value = row.name
     deviceKeyword.value = state.deviceKeyword
     deviceCategoryId.value = state.deviceCategoryId
     // 选中也可能来自代码，树的高亮只跟点击走，这里显式同步一次。
@@ -339,12 +449,31 @@ function selectProduct(row: ProductNode) {
 // 关键词走 input 事件而不是 watch：切换产品时程序化清空关键词不该再打一次请求。
 watch(deviceCategoryId, reloadDevices)
 onBeforeUnmount(() => {
+    if (productKeywordTimer) clearTimeout(productKeywordTimer)
     if (deviceKeywordTimer) clearTimeout(deviceKeywordTimer)
 })
+
+/**
+ * 产品关键词搜索：只重拉左侧树，不重置右栏。
+ *
+ * 选中产品被关键词筛掉时保留上下文（`selectionWhenFiltered` 只在产品真被删除时丢弃），
+ * 否则用户一敲关键词，右侧设备列表就被清空，看起来像数据丢了。
+ */
+function reloadProducts() {
+    if (productKeywordTimer) clearTimeout(productKeywordTimer)
+    productKeywordTimer = undefined
+    loadProducts()
+}
+
+function scheduleProductReload() {
+    if (productKeywordTimer) clearTimeout(productKeywordTimer)
+    productKeywordTimer = setTimeout(reloadProducts, 300)
+}
 
 function clearProductFilters() {
     productKeyword.value = ''
     productCategoryId.value = ''
+    reloadProducts()
 }
 
 function clearDeviceFilters() {
@@ -475,6 +604,7 @@ async function bootstrap() {
     if (!productId.value && productRows.value.length) {
         await nextTick()
         productId.value = productRows.value[0].id
+        selectedProductName.value = productRows.value[0].name
         await loadDevices()
     }
 }
@@ -485,6 +615,7 @@ onMounted(bootstrap)
 watch(service, (next) => {
     if (!next) return
     productId.value = ''
+    selectedProductName.value = ''
     devices.value = []
     deviceTotal.value = 0
     bootstrap()
@@ -533,6 +664,17 @@ watch(service, (next) => {
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 12px;
+}
+
+.assets-pane__truncated {
+    margin: 0 0 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--el-color-warning-dark-2);
+    background: var(--el-color-warning-light-9);
+    border: 1px solid var(--el-color-warning-light-7);
+    border-radius: 4px;
 }
 
 .assets-pane__head-actions {
@@ -685,6 +827,12 @@ watch(service, (next) => {
 .product-node__action:focus-visible {
     outline: 2px solid var(--el-color-primary);
     outline-offset: 1px;
+}
+
+.device-last-online {
+    color: var(--el-text-color-secondary);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
 }
 
 .device-name__serial {
