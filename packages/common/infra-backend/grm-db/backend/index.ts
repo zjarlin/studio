@@ -56,6 +56,7 @@ export {
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
+export { installRawSql, type RawSqlClient, type RawSqlExecutor } from './raw-sql.ts'
 /*
  * `save` 一族：把「一次写」做成与上游 `SqlClient.save` 同形的一个入口。
  *

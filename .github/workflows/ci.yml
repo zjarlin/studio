@@ -46,5 +46,11 @@ jobs:
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
+      # 项目指令预算门禁：每个 cwd 的 AGENTS.md 合并链必须装得进 Codex 的
+      # `project_doc_max_bytes`（默认 32768 字节）；超出部分是**从尾部静默丢弃**且不报错，
+      # 症状是 Agent 读过了文件却在某个包里违反它自己的规则，而 typecheck / 测试全绿。
+      - name: Check AGENTS.md budget
+        run: bun run check:agents
+
       - name: Test TypeScript utilities
         run: bun run test:openapi-workbench && bun run typecheck

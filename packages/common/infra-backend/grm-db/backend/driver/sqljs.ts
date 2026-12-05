@@ -15,6 +15,7 @@ import type {
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 import { repairNullsKeywordOf } from '../order-executor.ts'
+import { installRawSql, type RawSqlExecutor } from '../raw-sql.ts'
 
 /**
  * sql.js 驱动需要的三个类型从**本入口**再导出。
@@ -346,14 +347,14 @@ function connectionOn(input: {
   // 而函数本身按库句柄幂等（`WeakSet`），叠不到第二层。
   ensureSqliteErrorCodes(database)
 
-  const sqlOf = (ctx: DbOpenContext) =>
-    newSqlClient(tsGrmDriver, {
+  const sqlOf = (ctx: DbOpenContext, rawExecutor?: RawSqlExecutor) =>
+    installRawSql(newSqlClient(tsGrmDriver, {
       entityManager: ctx.entityManager,
       filterManager: ctx.filterManager,
       strategy: strategy.namingStrategy,
       // 与 PG 驱动同一条：上游的 `nulls first/last` 少了前导空格（见 `order-executor.ts`）。
       executorCreator: repairNullsKeywordOf as never,
-    })
+    }), rawExecutor)
 
   return {
     driver: 'sqljs',
@@ -385,7 +386,17 @@ function connectionOn(input: {
           // 事务内的写不在这里落盘：`commit` 之后统一写一次。
           return await runQuery<R>(database, text, params)
         }
-        const session = ctx === undefined ? { query } : { sql: sqlOf(ctx), query }
+        const session = ctx === undefined
+          ? { query }
+          : {
+              sql: sqlOf(ctx, {
+                executeStatement: async (text, args) => {
+                  const statement = new BetterSqliteCompatStatement(database, text)
+                  return statement.raw().all(args.map((arg) => arg.value))
+                },
+              }),
+              query,
+            }
         const value = await fn(session)
         database.exec('commit')
         await commitIfNeeded(persist, 'commit')
