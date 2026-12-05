@@ -100,7 +100,8 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 `text/event-stream`；对应的路由元数据、动作输出和 SSE 取消路径由
 `backend/tests/properties-endpoint.test.ts` 与 `backend/tests/events-endpoint.test.ts`
 锁定。事件流消费已落库的 `iot_observed_event`；subscription 型事件绑定由 worker
-通过协议原生事件通道写入该表（当前 OPC UA），MQTT / plc4x 仍不支持原生结构化事件。
+通过协议原生事件通道写入该表（当前 OPC UA），condition 型事件由 worker 按绑定周期
+读取条件点位并在上升沿写入，MQTT / plc4x 仍不支持原生结构化事件。
 `write` / `invoke` 不在 HTTP 请求里直接下发：幂等领单 + 校验通过后保持 `PENDING`，
 由下面的纯 TS worker 领走、真调用 plc4x-ts 后回写 `SUCCEEDED` / `FAILED`。
 `read`（试读）仍返回 `iot_aggregate_latest` 的最近采样，未采集到标 `WAITING`。
@@ -172,8 +173,11 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 
 事件能力边界：`EventBinding.subscription` 由支持原生结构化事件的协议启动订阅
 （当前 OPC UA，经 `EventNotifier`）；MQTT / plc4x 没有原生结构化事件通道，不建
-无意义会话，也不把轮询值伪装成事件。`EventBinding.condition` 依赖规则引擎，暂未
-接入。历史表按点位 `historyPrecision` 做压缩，任务结束与静默超时会提交尾部点。
+无意义会话，也不把轮询值伪装成事件。`EventBinding.condition` 在采集侧按
+`intervalMillis` 读取一个点位，质量 `OK` 才比较，且只在 `false → true` 的上升沿
+写 `iot_observed_event`（来源 `POLLING`）；首次满足与质量恢复后的首个满足只建立
+基准。规则引擎的 EVENT 触发（遥测落库后的事件总线）是另一条链路，不承担条件边沿
+判定。历史表按点位 `historyPrecision` 做压缩，任务结束与静默超时会提交尾部点。
 
 ## 文件
 

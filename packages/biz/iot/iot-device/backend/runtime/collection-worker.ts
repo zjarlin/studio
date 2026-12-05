@@ -10,8 +10,9 @@
  * 而设备离线/改版前的最后一段正是排查故障最想看的那段。
  *
  * 事件绑定分两类处理：`subscription` 型走协议原生事件通道（当前 OPC UA），
- * 与轮询任务并行、共用同一 `AbortSignal`；`condition` 型依赖规则引擎，尚未接入，
- * 只记录一条明确的未启动原因，不把它伪装成协议事件。
+ * `condition` 型在采集侧按事件周期读取一个点位，随后用 `false → true` 的上升沿
+ * 产生事件。两者与轮询任务并行、共用同一 `AbortSignal`，最终都写
+ * `iot_observed_event`。
  *
  * 协议不支持结构化事件（plc4x / MQTT）时不建无意义会话，也不退化成轮询值。
  */
@@ -24,12 +25,12 @@ import type {
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
-import type { DeviceEvent } from '@zjarlin/device-client-ts/shared'
 import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
+import { ConditionEventLatchImpl, conditionMatches } from './condition-events.ts'
 
 export interface CollectionWorkerOptions {
   readonly tickIntervalMs?: number | undefined
@@ -192,31 +193,38 @@ export class CollectionWorker {
     ])
   }
 
-  /** 条件触发型事件需要规则引擎，当前只报告未启动，不用轮询值伪造事件。 */
+  /** 只报告无法启动的事件；条件事件缺少可读点位或连接时同样明确告警。 */
   private warnUnsupportedEvents(
     view: AssemblyView,
     connections: readonly ConnectionConfiguration[],
   ): void {
     for (const event of view.configuration.events) {
-      if (event.condition === undefined) continue
-      console.warn(`[iot-worker] 事件 ${event.key} 使用条件触发，规则引擎尚未接入，事件绑定未启动`)
-    }
-    for (const event of view.configuration.events) {
-      if (event.subscription === undefined) continue
-      const connection = connectionOfEvent(connections, event)
-      if (connection === undefined) {
-        console.warn(`[iot-worker] 事件 ${event.key} 的连接不存在或已停用，事件绑定未启动`)
+      if (event.subscription !== undefined) {
+        const connection = connectionOfEvent(connections, event)
+        if (connection === undefined) {
+          console.warn(`[iot-worker] 事件 ${event.key} 的连接不存在或已停用，事件绑定未启动`)
+          continue
+        }
+        if (this.devices.supportsEvents(connection)) continue
+        console.warn(
+          `[iot-worker] 协议 ${connection.driverId || connection.protocolCode} 不支持原生事件，`
+          + `事件 ${event.key} 未启动`,
+        )
         continue
       }
-      if (this.devices.supportsEvents(connection)) continue
-      console.warn(
-        `[iot-worker] 协议 ${connection.driverId || connection.protocolCode} 不支持原生事件，`
-        + `事件 ${event.key} 未启动`,
-      )
+      if (event.condition === undefined) continue
+      const point = propertyOfCondition(view, event)
+      if (point === undefined) {
+        console.warn(`[iot-worker] 事件 ${event.key} 的条件属性不存在，事件绑定未启动`)
+        continue
+      }
+      if (connectionOfProperty(connections, point) === undefined) {
+        console.warn(`[iot-worker] 事件 ${event.key} 的条件属性连接不存在或已停用，事件绑定未启动`)
+      }
     }
   }
 
-  /** 为每条可用的订阅型事件建立独立任务；条件事件与不支持的协议已在上一步报告。 */
+  /** 为每条事件建立独立任务：订阅型走协议通道，条件型按事件周期读点位。 */
   private eventTasks(
     view: AssemblyView,
     connections: readonly ConnectionConfiguration[],
@@ -224,12 +232,115 @@ export class CollectionWorker {
   ): Promise<void>[] {
     const tasks: Promise<void>[] = []
     for (const event of view.configuration.events) {
-      if (event.subscription === undefined) continue
-      const connection = connectionOfEvent(connections, event)
-      if (connection === undefined || !this.devices.supportsEvents(connection)) continue
-      tasks.push(this.pollEventBinding(view, connection, event, signal))
+      if (event.subscription !== undefined) {
+        const connection = connectionOfEvent(connections, event)
+        if (connection === undefined || !this.devices.supportsEvents(connection)) continue
+        tasks.push(this.pollEventBinding(view, connection, event, signal))
+        continue
+      }
+      if (event.condition === undefined) continue
+      const point = propertyOfCondition(view, event)
+      if (point === undefined) continue
+      const connection = connectionOfProperty(connections, point)
+      if (connection === undefined) continue
+      tasks.push(this.pollConditionEvent(view, connection, point, event, signal))
     }
     return tasks
+  }
+
+  /**
+   * 条件事件按自己的周期读取一个点位，只在上升沿写事件。
+   *
+   * 读数与轮询采集共用 {@link readPoints()}，因此工程换算、质量码和协议分支不会
+   * 出现第二套口径。质量不是 `OK` 时把边沿状态重置为未知；首次满足只建立基准。
+   * 读取或比较失败按指数退避重试，连续失败只记录一次告警，恢复后重新允许告警。
+   */
+  private async pollConditionEvent(
+    view: AssemblyView,
+    connection: ConnectionConfiguration,
+    point: AssemblyView['configuration']['properties'][number],
+    event: EventBinding,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const condition = event.condition
+    if (condition === undefined) return
+    const latch = new ConditionEventLatchImpl()
+    let failures = 0
+    let failureReported = false
+    let nextReadAt = Date.now()
+
+    while (!signal.aborted) {
+      await delay(Math.max(0, nextReadAt - Date.now()), signal)
+      if (signal.aborted) return
+      try {
+        const read = await this.readPoints(connection, [point])
+        const sample = read.samples[0]
+        // 读取失败时 `readPoints()` 已经给出失败样本；不能先比较再检查错误，
+        // 否则混入的旧值可能让边沿状态提前翻转，恢复后凭一次满足误触发。
+        if (read.connectionError !== undefined) {
+          latch.observe(null)
+          failures = Math.min(failures + 1, 8)
+          if (!failureReported) {
+            console.warn(
+              `[iot-worker] 条件事件 ${event.key} 读取失败（连接 ${connection.id ?? connection.name}）：`
+              + read.connectionError,
+            )
+            failureReported = true
+          }
+          nextReadAt = Date.now() + this.conditionBackoff(event.intervalMillis, failures)
+          continue
+        }
+        let matches: boolean | null = null
+        if (sample?.quality === 'OK') {
+          try {
+            matches = conditionMatches(condition, sample.value)
+          } catch (error) {
+            // 条件本身不合法（例如对文本做大小比较）不会随重试自行恢复；
+            // 停止这条绑定，等配置改版后由新任务重新校验，避免永久空转。
+            console.warn(
+              `[iot-worker] 条件事件 ${event.key} 的比较条件不合法，事件绑定未启动：`
+              + errorMessage(error),
+            )
+            return
+          }
+        }
+        const triggered = latch.observe(matches)
+        failures = 0
+        failureReported = false
+        nextReadAt = Date.now() + Math.max(1, event.intervalMillis)
+        if (triggered && sample !== undefined) {
+          const accepted = await this.appendEventWithRetry(
+            view,
+            event,
+            'POLLING',
+            sample.value,
+            sample.sourceTimeMillis,
+            signal,
+          )
+          if (!accepted) return
+        }
+      } catch (error) {
+        if (signal.aborted) return
+        latch.observe(null)
+        failures = Math.min(failures + 1, 8)
+        if (!failureReported) {
+          console.warn(
+            `[iot-worker] 条件事件 ${event.key} 读取失败（连接 ${connection.id ?? connection.name}）：`
+            + errorMessage(error),
+          )
+          failureReported = true
+        }
+        nextReadAt = Date.now() + this.conditionBackoff(event.intervalMillis, failures)
+      }
+    }
+  }
+
+  /** 条件读取失败后的退避，至少一个观察周期，最长一分钟。 */
+  private conditionBackoff(intervalMillis: number, failures: number): number {
+    return Math.min(
+      MAX_BACKOFF_MS,
+      Math.max(Math.max(1, intervalMillis), 1_000 * (1 << Math.min(failures, 6))),
+    )
   }
 
   /**
@@ -261,7 +372,14 @@ export class CollectionWorker {
           address: subscription.address,
           fields: subscription.fields,
         }, async (deviceEvent) => {
-          const accepted = await this.appendEventWithRetry(view, event, source, deviceEvent, signal)
+          const accepted = await this.appendEventWithRetry(
+            view,
+            event,
+            source,
+            deviceEvent.data,
+            deviceEvent.sourceTimeMillis,
+            signal,
+          )
           if (!accepted) stale = true
         })
         failures = 0
@@ -298,7 +416,8 @@ export class CollectionWorker {
     view: AssemblyView,
     event: EventBinding,
     source: string,
-    deviceEvent: DeviceEvent,
+    data: unknown,
+    sourceTimeMillis: number | null | undefined,
     signal: AbortSignal,
   ): Promise<boolean> {
     for (let attempt = 1; attempt <= EVENT_WRITE_ATTEMPTS; attempt += 1) {
@@ -306,10 +425,8 @@ export class CollectionWorker {
         return await this.store.appendObservedEvent(view, {
           key: event.key,
           source,
-          data: deviceEvent.data,
-          ...(deviceEvent.sourceTimeMillis === undefined
-            ? {}
-            : { sourceTimeMillis: deviceEvent.sourceTimeMillis }),
+          data,
+          ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
         })
       } catch (error) {
         if (signal.aborted) return true
@@ -324,6 +441,62 @@ export class CollectionWorker {
       }
     }
     return true
+  }
+
+  /**
+   * 读取一组点位，轮询采集与条件事件共用。
+   *
+   * 读取失败时为尚未得到样本的点位补上同一条质量码，调用方据此更新采集状态或
+   * 重置条件边沿；异常只以 `connectionError` 返回，不让一个连接打挂整个 worker。
+   */
+  private async readPoints(
+    connection: ConnectionConfiguration,
+    points: readonly AssemblyView['configuration']['properties'][number][],
+  ): Promise<{
+    readonly samples: PropertySample[]
+    readonly connectionError: string | undefined
+  }> {
+    const samples: PropertySample[] = []
+    let connectionError: string | undefined
+    let failureQuality = 'CONNECTION_ERROR'
+    try {
+      if (this.devices.supports(connection)) {
+        // MQTT 这类订阅型协议：会话订阅主题后取最新报文，按装配换算求工程值。
+        const addresses = points.map((point) => point.readAddress ?? '')
+        const readings = await this.devices.readMany(connection, addresses)
+        points.forEach((point, index) => {
+          const reading = readings[index]
+          if (reading === undefined) return
+          // 工程换算与质量码映射都在 `readingToSample()` 里（库那一份口径），
+          // 这里不再补一行 `scaled(...)`；早先那样写会让两处口径分叉。
+          samples.push(readingToSample(point, reading))
+        })
+      } else {
+        failureQuality = 'PLC_INIT_FAILED'
+        const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
+        const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
+        const session = await this.plc.ensure(connection, tags)
+        failureQuality = 'PLC_READ_FAILED'
+        for (const [index, tag] of tags.entries()) {
+          const point = points[index]
+          if (point === undefined) continue
+          samples.push(sampleOf(point, await session.read(tag.id)))
+        }
+      }
+    } catch (error) {
+      connectionError = errorMessage(error)
+      for (const point of points.slice(samples.length)) {
+        samples.push({
+          propertyId: point.id ?? point.key,
+          key: point.key,
+          value: null,
+          rawValue: null,
+          quality: failureQuality,
+          error: connectionError,
+        })
+      }
+    }
+    return { samples, connectionError }
   }
 
   private async pollConnection(
@@ -344,46 +517,9 @@ export class CollectionWorker {
     while (!signal.aborted) {
       await delay(Math.max(0, nextPollAt - Date.now()), signal)
       if (signal.aborted) return
-      const samples: PropertySample[] = []
-      let connectionError: string | undefined
-      let failureQuality = 'CONNECTION_ERROR'
-      try {
-        if (this.devices.supports(connection)) {
-          // MQTT 这类订阅型协议：会话订阅主题后取最新报文，按装配换算求工程值。
-          const addresses = points.map((point) => point.readAddress ?? '')
-          const readings = await this.devices.readMany(connection, addresses)
-          points.forEach((point, index) => {
-            const reading = readings[index]
-            if (reading === undefined) return
-            // 工程换算与质量码映射都在 `readingToSample()` 里（库那一份口径），
-            // 这里不再补一行 `scaled(...)`；早先那样写会让两处口径分叉。
-            samples.push(readingToSample(point, reading))
-          })
-        } else {
-          failureQuality = 'PLC_INIT_FAILED'
-          const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-          const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
-          const session = await this.plc.ensure(connection, tags)
-          failureQuality = 'PLC_READ_FAILED'
-          for (const [index, tag] of tags.entries()) {
-            const point = points[index]
-            if (point === undefined) continue
-            samples.push(sampleOf(point, await session.read(tag.id)))
-          }
-        }
-      } catch (error) {
-        connectionError = errorMessage(error)
-        for (const point of points.slice(samples.length)) {
-          samples.push({
-            propertyId: point.id ?? point.key,
-            key: point.key,
-            value: null,
-            rawValue: null,
-            quality: failureQuality,
-            error: connectionError,
-          })
-        }
-      }
+      const read = await this.readPoints(connection, points)
+      const samples = read.samples
+      const connectionError = read.connectionError
       const healthy = samples.filter((sample) => sample.quality === 'OK').length
       failures = healthy > 0 ? 0 : Math.min(failures + 1, this.options.maxRetries ?? 20)
       const interval = failures === 0
@@ -404,6 +540,28 @@ function connectionOfEvent(
   if (event.connectionId === undefined) return undefined
   return connections.find(
     (connection) => connection.id === event.connectionId || connection.name === event.connectionId,
+  )
+}
+
+/** 条件事件引用的点位；键不唯一时与采集侧一致，取配置中的第一条。 */
+function propertyOfCondition(
+  view: AssemblyView,
+  event: EventBinding,
+): AssemblyView['configuration']['properties'][number] | undefined {
+  const key = event.condition?.propertyKey
+  if (key === undefined) return undefined
+  return view.configuration.properties.find(
+    (point) => point.key === key && typeof point.readAddress === 'string' && point.readAddress.trim() !== '',
+  )
+}
+
+/** 点位所属的已启用连接；连接 id 或名称都可以写在 `connectionId` 里。 */
+function connectionOfProperty(
+  connections: readonly ConnectionConfiguration[],
+  point: AssemblyView['configuration']['properties'][number],
+): ConnectionConfiguration | undefined {
+  return connections.find(
+    (connection) => connection.id === point.connectionId || connection.name === point.connectionId,
   )
 }
 

@@ -4,11 +4,11 @@ import type {
   DeviceEvent,
   DeviceEventSubscription,
 } from '@zjarlin/device-client-ts/backend'
-import type { AssemblyView, ConnectionConfiguration, EventBinding } from '../../shared/assembly.ts'
+import type { AssemblyView, ConnectionConfiguration, EventBinding, PropertyConfiguration } from '../../shared/assembly.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
 import type { PlcRuntime } from '../runtime/plc-runtime.ts'
-import type { ActiveAssembly, RuntimeTelemetryStore } from '../runtime/telemetry-store.ts'
+import type { ActiveAssembly, CollectionCheckpoint, RuntimeTelemetryStore } from '../runtime/telemetry-store.ts'
 
 /**
  * 采集 worker 的事件任务接线。
@@ -16,7 +16,8 @@ import type { ActiveAssembly, RuntimeTelemetryStore } from '../runtime/telemetry
  * 这里不碰真实 OPC UA：`DeviceClientRuntime` 用最小假实现替代，只回答 worker
  * 真正会问的四件事——支持不支持事件、建订阅、连接是否还在、关闭。断言落在
  * 「有没有为正确的连接建订阅」「回调有没有带 revision 视图交给 store」
- * 「abort 后取消函数有没有被调用」，以及条件事件和协议不支持时**不**建订阅。
+ * 「abort 后取消函数有没有被调用」；条件事件则断言周期读取、工程换算、
+ * 上升沿落库、失败重置与取消后不再读取，以及它**不**建协议订阅。
  *
  * `tickIntervalMs` 设为 0 是为了把运行期调度单独交给用例控制；worker 自己的
  * 1 秒 tick 间隔不应决定测试要不要 sleep。
@@ -45,6 +46,13 @@ interface StoredEvent {
   readonly key: string
   readonly source: string
   readonly data: unknown
+  readonly sourceTimeMillis?: number | null
+}
+
+interface Reading {
+  readonly value: unknown
+  readonly rawValue: unknown
+  readonly quality: string
   readonly sourceTimeMillis?: number
 }
 
@@ -52,7 +60,19 @@ function active(): ActiveAssembly {
   return { nodeId: '10', deviceId: 'device-1', tenantId: 7, revision: '12' }
 }
 
-function view(events: readonly EventBinding[], connections: readonly ConnectionConfiguration[] = [CONNECTION]): AssemblyView {
+function view(
+  events: readonly EventBinding[],
+  connections: readonly ConnectionConfiguration[] = [CONNECTION],
+  property: PropertyConfiguration = {
+    id: 'p1',
+    key: 'pressure',
+    connectionId: 'c-opcua',
+    readAddress: 'ns=2;s=P',
+    scale: 1,
+    offset: 0,
+    quadratic: 0,
+  },
+): AssemblyView {
   return {
     owner: { kind: 'DEVICE', id: 'device-1' },
     nodeId: '10',
@@ -65,7 +85,7 @@ function view(events: readonly EventBinding[], connections: readonly ConnectionC
       components: [],
       connectionId: null,
       connections,
-      properties: [{ id: 'p1', key: 'pressure', connectionId: 'c-opcua', readAddress: 'ns=2;s=P', scale: 1, offset: 0, quadratic: 0 }],
+      properties: [property],
       actions: [],
       events: [...events],
     },
@@ -83,6 +103,22 @@ function subscriptionEvent(key: string): EventBinding {
   }
 }
 
+function futureCheckpoint(): CollectionCheckpoint {
+  return { connectionId: 'c-opcua', nextPollAt: Date.now() + 60_000, failures: 0 }
+}
+
+function conditionEvent(
+  key: string,
+  value: unknown,
+  operator = 'GREATER',
+): EventBinding {
+  return {
+    key,
+    condition: { propertyKey: 'pressure', operator, value },
+    intervalMillis: 10,
+  }
+}
+
 interface Harness {
   readonly worker: CollectionWorker
   readonly storeCalls: StoredEvent[]
@@ -96,14 +132,27 @@ function harness(options: {
   /** 逐次决定落库结果；抛出的错误模拟数据库瞬时失败。 */
   readonly appendResult?: (attempt: number) => boolean | Error
   readonly connections?: readonly ConnectionConfiguration[]
-}): Harness {
+  /** 条件点位；默认为倍率 1、偏移 0 的 pressure。 */
+  readonly property?: PropertyConfiguration
+  /** 轮询任务的检查点；把 nextPollAt 推到未来可让条件任务独占读取序列。 */
+  readonly checkpoint?: CollectionCheckpoint
+  /**
+   * 条件读取结果；按调用次序返回，用尽后重复最后一项。元素是 Error 时模拟
+   * 协议读取异常，其余按读数返回。
+   */
+  readonly readings?: readonly (Reading | Error)[]
+}): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
-  const target = view(options.events, options.connections)
+  const target = view(options.events, options.connections, options.property)
   let appendAttempt = 0
+  let readAttempt = 0
+  const readCalls = { count: 0 }
   const store = {
     active: async () => [active()],
-    checkpoints: async () => new Map(),
+    checkpoints: async () => options.checkpoint === undefined
+      ? new Map()
+      : new Map([[options.checkpoint.connectionId, options.checkpoint]]),
     append: async () => true,
     appendObservedEvent: async (current: Pick<AssemblyView, 'nodeId' | 'revision'>, event: StoredEvent) => {
       appendAttempt += 1
@@ -128,8 +177,15 @@ function harness(options: {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
     supportsEvents: () => options.supportsEvents ?? true,
     isConnected: () => true,
-    readMany: async (_connection: ConnectionConfiguration, addresses: readonly string[]) =>
-      addresses.map(() => ({ value: 1, rawValue: 1, quality: 'OK' })),
+    readMany: async (_connection: ConnectionConfiguration, addresses: readonly string[]) => {
+      readAttempt += 1
+      const reading = options.readings?.[Math.min(readAttempt - 1, (options.readings.length ?? 1) - 1)]
+      if (reading instanceof Error) throw reading
+      // 轮询任务与条件任务共用读取接口；只统计条件任务的单点读取，
+      // 否则测试检查点不会干扰断言，但 dispose 之后轮询永远不读会让计数失去意义。
+      if (addresses.length === 1 && addresses[0] === 'ns=2;s=P') readCalls.count += 1
+      return addresses.map(() => reading ?? { value: 1, rawValue: 1, quality: 'OK' })
+    },
     subscribeEvents: async (
       connection: ConnectionConfiguration,
       subscription: DeviceEventSubscription,
@@ -148,11 +204,11 @@ function harness(options: {
   } as unknown as DeviceClientRuntime
   const worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0, maxRetries: 1 })
 
-  return { worker, storeCalls, eventCalls }
+  return { worker, storeCalls, eventCalls, readCalls }
 }
 
-async function waitFor(condition: () => boolean, message: string): Promise<void> {
-  const deadline = Date.now() + 2_000
+async function waitFor(condition: () => boolean, message: string, timeoutMillis = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMillis
   while (!condition()) {
     if (Date.now() > deadline) throw new Error(`等待超时：${message}`)
     await Bun.sleep(10)
@@ -191,17 +247,159 @@ describe('CollectionWorker 事件订阅', () => {
     expect(eventCalls[0]?.cancelled).toBe(1)
   })
 
-  test('条件触发事件不建协议订阅（规则引擎未接入）', async () => {
-    const condition: EventBinding = {
-      key: 'high-pressure',
-      condition: { propertyKey: 'pressure', operator: 'GREATER', value: 1 },
-      intervalMillis: 1_000,
-    }
-    const { worker, eventCalls } = harness({ events: [condition] })
+  test('条件触发事件读取点位并在上升沿落库，不建协议订阅', async () => {
+    const condition = conditionEvent('high-pressure', 20)
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      property: {
+        id: 'p1',
+        key: 'pressure',
+        connectionId: 'c-opcua',
+        readAddress: 'ns=2;s=P',
+        scale: 2,
+        offset: 1,
+        quadratic: 0,
+      },
+      readings: [
+        { value: 4, rawValue: 4, quality: 'OK', sourceTimeMillis: 1_900_000_000_000 },
+        { value: 10, rawValue: 10, quality: 'OK', sourceTimeMillis: 1_900_000_000_100 },
+      ],
+    })
     await worker.tick()
-    await Bun.sleep(50)
+    await waitFor(() => storeCalls.length === 1, '条件事件落库')
     expect(eventCalls).toHaveLength(0)
+    expect(storeCalls).toEqual([{
+      view: { nodeId: '10', revision: '12' },
+      key: 'high-pressure',
+      source: 'POLLING',
+      data: 21,
+      sourceTimeMillis: 1_900_000_000_100,
+    }])
     await worker.dispose()
+  })
+
+  test('条件持续满足只触发一次，质量失败重置后再出现上升沿才再次触发', async () => {
+    const condition = conditionEvent('high-pressure', 20)
+    const { worker, storeCalls } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      readings: [
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 30, rawValue: 30, quality: 'OK' },
+        { value: 40, rawValue: 40, quality: 'OK' },
+        { value: null, rawValue: null, quality: 'TIMEOUT' },
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 30, rawValue: 30, quality: 'OK' },
+      ],
+    })
+    await worker.tick()
+    await waitFor(() => storeCalls.length === 2, '质量失败后的上升沿')
+    expect(storeCalls[1]?.data).toBe(30)
+    await worker.dispose()
+  })
+
+  test('条件事件落库守卫返回 false 后任务结束', async () => {
+    const condition = conditionEvent('high-pressure', 20)
+    const { worker, storeCalls } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      readings: [
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 30, rawValue: 30, quality: 'OK' },
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 30, rawValue: 30, quality: 'OK' },
+      ],
+      appendAccepted: false,
+    })
+    await worker.tick()
+    await waitFor(() => storeCalls.length === 1, '首次触发被守卫拒绝')
+    await Bun.sleep(120)
+    expect(storeCalls).toHaveLength(1)
+    await worker.dispose()
+  })
+
+  test('比较条件非法时停止该绑定并告警，不无限重试', async () => {
+    const condition = conditionEvent('bad-condition', 20)
+    const { worker, readCalls, storeCalls } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      property: {
+        id: 'p1',
+        key: 'pressure',
+        connectionId: 'c-opcua',
+        readAddress: 'ns=2;s=P',
+        scale: 1,
+        offset: 0,
+        quadratic: 0,
+      },
+      readings: [{ value: 'RUN', rawValue: 'RUN', quality: 'OK' }],
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => {
+      logged.push(args)
+    }
+    try {
+      await worker.tick()
+      await waitFor(
+        () => logged.some((args) => String(args[0]).includes('比较条件不合法')),
+        '非法条件告警',
+      )
+      const count = readCalls.count
+      await Bun.sleep(80)
+      expect(readCalls.count).toBe(count)
+      expect(storeCalls).toHaveLength(0)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
+  test('dispose 取消条件事件任务并等待退出', async () => {
+    const condition = conditionEvent('high-pressure', 20)
+    const { worker, readCalls } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      readings: [{ value: 10, rawValue: 10, quality: 'OK' }],
+    })
+    await worker.tick()
+    await waitFor(() => readCalls.count > 0, '条件事件开始读取')
+    await worker.dispose()
+    const count = readCalls.count
+    await Bun.sleep(50)
+    expect(readCalls.count).toBe(count)
+  })
+
+  test('条件事件读取失败后按退避重试，不影响订阅型事件', async () => {
+    const condition = conditionEvent('high-pressure', 20)
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [condition, subscriptionEvent('alarm')],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      readings: [
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 10, rawValue: 10, quality: 'OK' },
+        new Error('socket closed'),
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 30, rawValue: 30, quality: 'OK' },
+      ],
+    })
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      await worker.tick()
+      await waitFor(() => storeCalls.length === 1, '条件事件恢复后触发', 3_500)
+      expect(eventCalls).toHaveLength(1)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
   })
 
   test('协议不支持原生事件时不建订阅', async () => {
