@@ -2,7 +2,8 @@
 
 把 `/iot/product` / `/iot/device` / `/iot/product-category` / `/iot/device-category`
 四条 REST 路由从 Kotlin 迁到 TypeScript。迁移前这四条由 Kotlin 独占、TS 宿主一条都不
-注册，于是侧栏能显示「产品与设备」但点进去数据接口全 404。
+注册，于是侧栏能显示「产品与设备」但点进去数据接口全 404；现在四条资产链和装配
+工作台的 `thing/**` 子资源均由 TypeScript 路由接住。
 
 ## 分层
 

@@ -94,7 +94,13 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 `PROPERTY|ACTION|EVENT` 交互 + `INTERACTION` 绑定的点位/动作/事件配置。
 所有雪花号 `CAST(... AS TEXT)`，避免 sql.js 精度丢失。
 
-`/thing/**` 子资源（属性值直读/写入、动作调用、SSE 事件订阅）仍未迁移，保持 404。
+`/thing/**` 子资源已经迁移：属性值直读/写入、动作调用和 SSE 事件订阅分别由
+`AssemblyRoutes` 的 `thing/properties`、`thing/actions`、`thing/events` 路由提供。
+属性读写与动作调用保持 Kotlin 的裸值/204/409 语义，事件订阅返回原始
+`text/event-stream`；对应的路由元数据、动作输出和 SSE 取消路径由
+`backend/tests/properties-endpoint.test.ts` 与 `backend/tests/events-endpoint.test.ts`
+锁定。事件流目前只消费已落库的 `iot_observed_event`，协议连接本身仍不主动推送
+订阅型事件（见下方已知差异）。
 `write` / `invoke` 不在 HTTP 请求里直接下发：幂等领单 + 校验通过后保持 `PENDING`，
 由下面的纯 TS worker 领走、真调用 plc4x-ts 后回写 `SUCCEEDED` / `FAILED`。
 `read`（试读）仍返回 `iot_aggregate_latest` 的最近采样，未采集到标 `WAITING`。
