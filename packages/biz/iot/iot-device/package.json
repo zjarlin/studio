@@ -64,6 +64,7 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
+    "ajv": "6.15.0",
     "@ts-grm/core": "0.0.13",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/device-client-ts": "workspace:*",

@@ -31,6 +31,8 @@ import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
 import { ConditionEventLatchImpl, conditionMatches } from './condition-events.ts'
+import { eventDataSchemasOf } from '../service/assembly-plan.ts'
+import { EventSchemaError, validateEventData } from './event-schema.ts'
 
 export interface CollectionWorkerOptions {
   readonly tickIntervalMs?: number | undefined
@@ -185,8 +187,17 @@ export class CollectionWorker {
     if (!view.configuration.enabled || view.revision !== active.revision) return
     const checkpoints = await this.store.checkpoints(view.nodeId, view.revision)
     const connections = view.configuration.connections.filter((item) => item.enabled)
+    // 事件 data schema 来自「组合后的能力清单」，与试读 / TD 导出共用同一份组合规则。
+    // 这里不跑 `compileAssemblyPlan()`：它会把「没有模型」的视图判成不可采集，
+    // 从而改变旧 worker 的行为。组合冲突时只放弃 schema 校验并告警，轮询继续。
+    let eventSchemas: ReadonlyMap<string, string> = new Map()
+    try {
+      eventSchemas = eventDataSchemasOf(view)
+    } catch (error) {
+      console.warn(`[iot-worker] 设备 ${active.deviceId} 的事件 data schema 无法组合，已跳过校验：${errorMessage(error)}`)
+    }
     this.warnUnsupportedEvents(view, connections)
-    const eventTasks = this.eventTasks(view, connections, signal)
+    const eventTasks = this.eventTasks(view, connections, eventSchemas, signal)
     await Promise.all([
       ...connections.map((connection) => this.pollConnection(view, connection, checkpoints, signal)),
       ...eventTasks,
@@ -228,6 +239,7 @@ export class CollectionWorker {
   private eventTasks(
     view: AssemblyView,
     connections: readonly ConnectionConfiguration[],
+    eventSchemas: ReadonlyMap<string, string>,
     signal: AbortSignal,
   ): Promise<void>[] {
     const tasks: Promise<void>[] = []
@@ -235,7 +247,7 @@ export class CollectionWorker {
       if (event.subscription !== undefined) {
         const connection = connectionOfEvent(connections, event)
         if (connection === undefined || !this.devices.supportsEvents(connection)) continue
-        tasks.push(this.pollEventBinding(view, connection, event, signal))
+        tasks.push(this.pollEventBinding(view, connection, event, eventSchemas.get(event.key), signal))
         continue
       }
       if (event.condition === undefined) continue
@@ -243,7 +255,7 @@ export class CollectionWorker {
       if (point === undefined) continue
       const connection = connectionOfProperty(connections, point)
       if (connection === undefined) continue
-      tasks.push(this.pollConditionEvent(view, connection, point, event, signal))
+      tasks.push(this.pollConditionEvent(view, connection, point, event, eventSchemas.get(event.key), signal))
     }
     return tasks
   }
@@ -260,6 +272,7 @@ export class CollectionWorker {
     connection: ConnectionConfiguration,
     point: AssemblyView['configuration']['properties'][number],
     event: EventBinding,
+    eventSchema: string | undefined,
     signal: AbortSignal,
   ): Promise<void> {
     const condition = event.condition
@@ -309,9 +322,10 @@ export class CollectionWorker {
         failureReported = false
         nextReadAt = Date.now() + Math.max(1, event.intervalMillis)
         if (triggered && sample !== undefined) {
-          const accepted = await this.appendEventWithRetry(
+          const accepted = await this.appendValidatedEvent(
             view,
             event,
+            eventSchema,
             'POLLING',
             sample.value,
             sample.sourceTimeMillis,
@@ -355,6 +369,7 @@ export class CollectionWorker {
     view: AssemblyView,
     connection: ConnectionConfiguration,
     event: EventBinding,
+    eventSchema: string | undefined,
     signal: AbortSignal,
   ): Promise<void> {
     const subscription = event.subscription
@@ -372,9 +387,10 @@ export class CollectionWorker {
           address: subscription.address,
           fields: subscription.fields,
         }, async (deviceEvent) => {
-          const accepted = await this.appendEventWithRetry(
+          const accepted = await this.appendValidatedEvent(
             view,
             event,
+            eventSchema,
             source,
             deviceEvent.data,
             deviceEvent.sourceTimeMillis,
@@ -400,6 +416,35 @@ export class CollectionWorker {
       const backoff = Math.min(MAX_BACKOFF_MS, 1_000 * (1 << Math.min(failures, 6)))
       await delay(backoff, signal)
     }
+  }
+
+  /**
+   * 先按物模型 `data` schema 校验，再写事件。
+   *
+   * 校验失败只丢弃这一条事件并告警：它是现场数据或模型配置的问题，重试不会让同一份
+   * 数据变成合法。订阅与条件边沿都继续工作，避免一条坏事件让整台设备的事件流停摆。
+   * 与旧 Kotlin `observeThingEvent()` 的 `outputSchema?.let { validateValue(...) }`
+   * 同一判据；schema 缺失时直接放行，所以这里返回的 true/false 仍只表示装配守卫。
+   */
+  private async appendValidatedEvent(
+    view: AssemblyView,
+    event: EventBinding,
+    eventSchema: string | undefined,
+    source: string,
+    data: unknown,
+    sourceTimeMillis: number | null | undefined,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    try {
+      validateEventData(event.key, eventSchema, data)
+    } catch (error) {
+      if (error instanceof EventSchemaError) {
+        console.warn(`[iot-worker] 事件 ${event.key} 未写入：${error.message}`)
+        return true
+      }
+      throw error
+    }
+    return await this.appendEventWithRetry(view, event, source, data, sourceTimeMillis, signal)
   }
 
   /**

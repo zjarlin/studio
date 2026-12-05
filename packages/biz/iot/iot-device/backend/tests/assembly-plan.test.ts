@@ -31,7 +31,7 @@ import type {
   ModelDocument,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
-import { compileAssemblyPlan } from '../service/assembly-plan.ts'
+import { compileAssemblyPlan, eventDataSchemasOf } from '../service/assembly-plan.ts'
 
 // ------------------------------------------------------------------ 夹具
 
@@ -513,5 +513,61 @@ describe('装配计划：一份自洽的配置全绿', () => {
     expect(plan.interactions.find((item) => item.key === 'power')).toMatchObject({ readable: true, writable: true })
     expect(plan.interactions.find((item) => item.key === 'energy')).toMatchObject({ readable: true, writable: false })
     expect(plan.interactions.find((item) => item.key === 'setpoint')).toMatchObject({ readable: false, writable: true })
+  })
+})
+
+describe('事件 data schema 组合（采集 worker 的校验输入）', () => {
+  const SCHEMA = { type: 'object', required: ['code'], properties: { code: { type: 'string' } } }
+
+  test('本体事件只取 events.<key>.data，不带标题等外层字段', () => {
+    const doc = JSON.stringify({
+      title: '电表',
+      events: {
+        alarm: { title: '报警', data: SCHEMA },
+        bare: { title: '无数据定义' },
+      },
+    })
+    const schemas = eventDataSchemasOf(viewOf({ modelId: 'model-1' }, [
+      { id: 'model-1', key: 'meter', version: 1, title: '电表', document: doc },
+    ]))
+    expect([...schemas.keys()]).toEqual(['alarm'])
+    expect(JSON.parse(schemas.get('alarm')!)).toEqual(SCHEMA)
+  })
+
+  test('组件事件带组件键前缀，私有事件保持无前缀', () => {
+    const coreDoc = JSON.stringify({ title: '电表', events: { alarm: { data: SCHEMA } } })
+    const componentDoc = JSON.stringify({ title: '灯', events: { fault: { data: { type: 'string' } } } })
+    const view = viewOf({
+      components: [{ key: 'light', instanceKey: 'i1', title: '灯', modelId: 'model-2' }],
+      privateModel: JSON.stringify({ events: { local: { data: { type: 'number' } } } }),
+    }, [
+      { id: 'model-1', key: 'meter', version: 1, title: '电表', document: coreDoc },
+      { id: 'model-2', key: 'light', version: 1, title: '灯', document: componentDoc },
+    ])
+    const schemas = eventDataSchemasOf(view)
+    expect([...schemas.keys()].sort()).toEqual(['alarm', 'light.i1.fault', 'local'])
+    expect(JSON.parse(schemas.get('light.i1.fault')!)).toEqual({ type: 'string' })
+  })
+
+  test('data 不是对象的事件不进表；组合冲突仍然抛错', () => {
+    const doc = JSON.stringify({
+      events: { bad: { data: 'text' }, list: { data: [] }, ok: { data: SCHEMA } },
+    })
+    const schemas = eventDataSchemasOf(viewOf({ modelId: 'model-1' }, [
+      { id: 'model-1', key: 'meter', version: 1, title: '电表', document: doc },
+    ]))
+    expect([...schemas.keys()]).toEqual(['ok'])
+
+    const conflict = viewOf({
+      modelId: 'model-1',
+      privateModel: JSON.stringify({ events: { alarm: { data: SCHEMA } } }),
+    }, [
+      { id: 'model-1', key: 'meter', version: 1, title: '电表', document: JSON.stringify({ events: { alarm: { data: SCHEMA } } }) },
+    ])
+    expect(messageOf(() => eventDataSchemasOf(conflict))).toBe('组合后的能力标识冲突')
+  })
+
+  test('没有模型文档时不抛错，返回空表', () => {
+    expect([...eventDataSchemasOf(viewOf({ modelId: null, properties: [], connections: [] }, [])).keys()]).toEqual([])
   })
 })

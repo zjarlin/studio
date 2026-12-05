@@ -200,6 +200,35 @@ export function compileAssemblyPlan(view: AssemblyView): AssemblyPlan {
 // -------------------------------------------------------------------- 组合
 
 /**
+ * 事件标识 → 物模型 `data` schema 原文。
+ *
+ * 采集 worker 只需要这一小段，不应为了校验而要求整份装配通过所有写侧判据：
+ * 例如「没有模型」的视图在旧 worker 里本来可以继续轮询，不能因为新增 schema 校验
+ * 就变成整台设备停采。因此这里只复用技能组合，不调用 `compileAssemblyPlan()`。
+ *
+ * 组合本身非法（组件键重复、能力标识冲突）时仍会抛错；worker 捕获后跳过本次校验
+ * 并留下告警，采集任务继续运行。`data` 缺失的事件不会进入返回表，调用方按
+ * 「没有 schema 就放行」处理。
+ */
+export function eventDataSchemasOf(view: AssemblyView): ReadonlyMap<string, string> {
+  const schemas = new Map<string, string>()
+  for (const interaction of composeInteractions(view)) {
+    if (interaction.kind !== 'EVENT') continue
+    let definition: unknown
+    try {
+      definition = JSON.parse(interaction.schema)
+    } catch {
+      continue
+    }
+    if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) continue
+    const data = (definition as Record<string, unknown>).data
+    if (data === null || data === undefined || typeof data !== 'object' || Array.isArray(data)) continue
+    schemas.set(interaction.key, JSON.stringify(data))
+  }
+  return schemas
+}
+
+/**
  * `ThingModels.compose(core, components)`：本体能力保持原键，私有能力同样保持原键
  * （它与本体模型同处一个无前缀命名空间），组件能力加 `组件键.实例键.` 前缀；
  * 前缀形状/重复/组合后键冲突都在这里判。

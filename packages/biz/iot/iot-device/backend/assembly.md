@@ -101,7 +101,8 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 `backend/tests/properties-endpoint.test.ts` 与 `backend/tests/events-endpoint.test.ts`
 锁定。事件流消费已落库的 `iot_observed_event`；subscription 型事件绑定由 worker
 通过协议原生事件通道写入该表（当前 OPC UA），condition 型事件由 worker 按绑定周期
-读取条件点位并在上升沿写入，MQTT / plc4x 仍不支持原生结构化事件。
+读取条件点位并在上升沿写入，MQTT / plc4x 仍不支持原生结构化事件。两类事件在落库前
+都按物模型 `events.<key>.data` 做 JSON Schema Draft 7 校验（`runtime/event-schema.ts`）。
 `write` / `invoke` 不在 HTTP 请求里直接下发：幂等领单 + 校验通过后保持 `PENDING`，
 由下面的纯 TS worker 领走、真调用 plc4x-ts 后回写 `SUCCEEDED` / `FAILED`。
 `read`（试读）仍返回 `iot_aggregate_latest` 的最近采样，未采集到标 `WAITING`。
@@ -178,6 +179,18 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 写 `iot_observed_event`（来源 `POLLING`）；首次满足与质量恢复后的首个满足只建立
 基准。规则引擎的 EVENT 触发（遥测落库后的事件总线）是另一条链路，不承担条件边沿
 判定。历史表按点位 `historyPrecision` 做压缩，任务结束与静默超时会提交尾部点。
+
+事件数据校验：两类事件写入前都执行 `validateEventData()`，schema 取自组合后的
+`events.<key>.data`（与 Kotlin `EventObservation.kt` 的
+`definition.outputSchema?.let { ThingModels.validateValue(it, data) }` 同口径）：
+
+- 事件没有 `data`，或 `data` 是空串 / `{}` → 放行，保持旧行为；
+- 数据不符合 schema → **只丢弃这一条事件**并记录 warning，订阅与条件任务继续运行。
+  条件事件在比较后推进边沿状态，坏数据被丢弃后要等下一次 `false → true` 才再次触发
+  （旧 Kotlin 整条流重入会重置基准，这是有意的差异，避免同一坏数据反复尝试）；
+- 组件能力按组合后的前缀 `组件键.实例键.事件键` 查 schema，私有能力保持无前缀；
+- 技能组合本身冲突（组件键重复、能力标识冲突）时 worker 只告警并跳过本轮校验，
+  轮询采集照常运行，不让校验失败把整台设备停采。
 
 ## 文件
 

@@ -4,7 +4,7 @@ import type {
   DeviceEvent,
   DeviceEventSubscription,
 } from '@zjarlin/device-client-ts/backend'
-import type { AssemblyView, ConnectionConfiguration, EventBinding, PropertyConfiguration } from '../../shared/assembly.ts'
+import type { AssemblyView, ConnectionConfiguration, EventBinding, ModelDocument, PropertyConfiguration } from '../../shared/assembly.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
 import type { PlcRuntime } from '../runtime/plc-runtime.ts'
@@ -72,6 +72,8 @@ function view(
     offset: 0,
     quadratic: 0,
   },
+  models: readonly ModelDocument[] = [],
+  modelId: string | null = null,
 ): AssemblyView {
   return {
     owner: { kind: 'DEVICE', id: 'device-1' },
@@ -80,7 +82,7 @@ function view(
     configuration: {
       expectedRevision: '12',
       enabled: true,
-      modelId: null,
+      modelId,
       productId: null,
       components: [],
       connectionId: null,
@@ -89,7 +91,7 @@ function view(
       actions: [],
       events: [...events],
     },
-    models: [],
+    models: [...models],
     interactions: [],
   } as unknown as AssemblyView
 }
@@ -100,6 +102,17 @@ function subscriptionEvent(key: string): EventBinding {
     connectionId: 'c-opcua',
     subscription: { address: 'ns=2;s=Events', fields: ['Message', 'Time'] },
     intervalMillis: 1_000,
+  }
+}
+
+/** 一份只含单个事件 `data` schema 的本体模型文档。 */
+function modelDocument(key: string, data: unknown): ModelDocument {
+  return {
+    id: 'model-1',
+    key: 'meter',
+    version: 1,
+    title: '电表',
+    document: JSON.stringify({ title: '电表', events: { [key]: { data } } }),
   }
 }
 
@@ -141,10 +154,20 @@ function harness(options: {
    * 协议读取异常，其余按读数返回。
    */
   readonly readings?: readonly (Reading | Error)[]
+  /** 本体模型文档；事件 data schema 从这些文档的组合结果里取。 */
+  readonly models?: readonly ModelDocument[]
+  /** 本体模型 id；与 `models` 一起指定，模拟已配置物模型的设备。 */
+  readonly modelId?: string | null
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
-  const target = view(options.events, options.connections, options.property)
+  const target = view(
+    options.events,
+    options.connections,
+    options.property,
+    options.models,
+    options.modelId ?? null,
+  )
   let appendAttempt = 0
   let readAttempt = 0
   const readCalls = { count: 0 }
@@ -451,6 +474,101 @@ describe('CollectionWorker 事件订阅', () => {
     expect(storeCalls).toHaveLength(1)
     expect(eventCalls[0]?.cancelled).toBe(0)
     await worker.dispose()
+  })
+
+  test('订阅事件符合物模型 data schema 时正常落库', async () => {
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      models: [modelDocument('alarm', { type: 'object', required: ['Message'], properties: { Message: { type: 'string' } } })],
+      modelId: 'model-1',
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+    await eventCalls[0]!.listener({ data: { Message: '过载' }, sourceTimeMillis: 1_900_000_000_000 })
+    expect(storeCalls).toEqual([{
+      view: { nodeId: '10', revision: '12' },
+      key: 'alarm',
+      source: 'opcua',
+      data: { Message: '过载' },
+      sourceTimeMillis: 1_900_000_000_000,
+    }])
+    await worker.dispose()
+  })
+
+  test('订阅事件不符合 schema 时丢弃并告警，后续合法事件仍落库', async () => {
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      models: [modelDocument('alarm', { type: 'object', required: ['Message'], properties: { Message: { type: 'string' } } })],
+      modelId: 'model-1',
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => {
+      logged.push(args)
+    }
+    try {
+      await worker.tick()
+      await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+      await eventCalls[0]!.listener({ data: { Message: 42 } })
+      expect(storeCalls).toHaveLength(0)
+      expect(logged.some((args) => String(args[0]).includes('事件 alarm 未写入')
+        && String(args[0]).includes('/Message'))).toBe(true)
+      // 坏事件没有终止订阅，随后一条合法事件照常落库。
+      await eventCalls[0]!.listener({ data: { Message: '恢复' } })
+      expect(storeCalls).toHaveLength(1)
+      expect(storeCalls[0]?.data).toEqual({ Message: '恢复' })
+      expect(eventCalls[0]?.cancelled).toBe(0)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
+  test('没有 data schema 时仍正常落库，保持旧行为', async () => {
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      models: [{ id: 'model-1', key: 'meter', version: 1, title: '电表', document: JSON.stringify({ title: '电表', events: { alarm: { title: '报警' } } }) }],
+      modelId: 'model-1',
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+    await eventCalls[0]!.listener({ data: { anything: 'ok' } })
+    expect(storeCalls).toHaveLength(1)
+    await worker.dispose()
+  })
+
+  test('条件触发事件上升沿数据不符合 schema 时不落库', async () => {
+    const condition = conditionEvent('high-pressure', 20)
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: 60_000 }],
+      checkpoint: futureCheckpoint(),
+      models: [modelDocument('high-pressure', { type: 'number', minimum: 100 })],
+      modelId: 'model-1',
+      readings: [
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 30, rawValue: 30, quality: 'OK' },
+        { value: 10, rawValue: 10, quality: 'OK' },
+        { value: 120, rawValue: 120, quality: 'OK' },
+      ],
+    })
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      await worker.tick()
+      await waitFor(() => storeCalls.length === 1, '回落后的合法上升沿')
+      // 第一次上升沿（30）被 schema 丢弃；回落后再次上升的 120 才落库。
+      expect(storeCalls).toHaveLength(1)
+      expect(storeCalls[0]?.key).toBe('high-pressure')
+      expect(storeCalls[0]?.data).toBe(120)
+      expect(eventCalls).toHaveLength(0)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
   })
 
   test('事件落库持续失败只做有限重试，记录错误后继续订阅', async () => {
