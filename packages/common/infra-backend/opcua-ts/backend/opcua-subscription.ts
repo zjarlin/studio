@@ -24,6 +24,7 @@ import {
   type ClientSubscription,
   type ClientMonitoredItem,
   type DataValue,
+  type StatusCode,
 } from 'node-opcua-client'
 import { resolveNodeId } from 'node-opcua-nodeid'
 import type { DeviceEvent, DeviceEventSubscription, DeviceReading } from '@zjarlin/device-client-ts/shared'
@@ -41,6 +42,12 @@ function statusText(status: { toString(): string } | undefined): string {
 function isGood(status: { value: number } | undefined): boolean {
   if (status === undefined) return true
   return status.value === StatusCodes.Good.value || statusText(status) === 'OK'
+}
+
+/** 建项结果必须为 Good；Bad 时 node-opcua 已发出 err 并移除监听器，不能报告成功。 */
+function assertMonitoredStatus(status: StatusCode | undefined, address: string, kind: string): void {
+  if (status === undefined || status.isGood()) return
+  throw new Error(`OPC UA ${kind}监控项创建失败（${address}）：${status.toString()}`)
 }
 
 /** 把 node-opcua 的 DataValue 归一成平台 DeviceReading（与直读口径一致）。 */
@@ -61,10 +68,27 @@ export function dataValueToReading(dv: DataValue | undefined): DeviceReading {
 
 export class OpcUaSubscriptionManager {
   private subscription: ClientSubscription | undefined
+  private creatingSubscription: Promise<ClientSubscription> | undefined
+  private disposed = false
+  /** 远端终止或非 Good 状态后置位；本地对象即使还在也不能再被复用。 */
+  private remoteFailed = false
   private readonly observed = new Map<string, ClientMonitoredItem>()
+  private readonly observing = new Map<string, Promise<ClientMonitoredItem>>()
   private readonly cache = new Map<string, DeviceReading>()
 
   constructor(private readonly session: ClientSession) {}
+
+  /**
+   * 订阅整体是否仍可用。
+   *
+   * `false` 包括本地关闭、subscription 已 terminated、以及收到非 Good 的
+   * `status_changed`（典型是 BadTimeout 导致服务端删除订阅）。调用方看到 false
+   * 后应关闭整个会话并重建：旧监控项已绑定在不存在的订阅上，单换 subscription
+   * 无法恢复这些绑定。
+   */
+  isOperational(): boolean {
+    return !this.disposed && !this.remoteFailed
+  }
 
   /** 会话内最新值；未订阅或首帧未到时返回 undefined，由 read 走直读兜底。 */
   cached(address: string): DeviceReading | undefined {
@@ -79,30 +103,62 @@ export class OpcUaSubscriptionManager {
   /**
    * 为点位建立数据变化监控项；重复地址跳过，避免 ensure 每轮重建监控项。
    * 首个监控项建立时才懒建 subscription。
+   *
+   * 并发调用可能同时看到「地址尚未订阅」：in-flight Promise 按地址缓存在
+   * `observing` 里，后到的调用复用同一次 monitor()，不会给同一地址建两个监控项。
    */
   async observe(addresses: readonly string[]): Promise<void> {
-    const fresh = addresses.filter((address) => address.trim() !== '' && !this.observed.has(address))
-    if (fresh.length === 0) return
-    const sub = await this.ensureSubscription()
-    for (const address of fresh) {
-      const item = await sub.monitor(
-        { nodeId: resolveNodeId(address), attributeId: AttributeIds.Value },
-        { samplingInterval: 0, queueSize: 1, discardOldest: true },
-        TimestampsToReturn.Both,
-      )
-      item.on('changed', (dataValue: DataValue) => {
-        this.cache.set(address, dataValueToReading(dataValue))
-      })
-      item.on('err', (message: string) => {
-        this.cache.set(address, {
-          value: null,
-          rawValue: null,
-          quality: 'BAD',
-          error: `监控项错误：${message}`,
-        })
-      })
-      this.observed.set(address, item)
+    await Promise.all(
+      addresses
+        .filter((address) => address.trim() !== '')
+        .map(async (address) => await this.observeOne(address)),
+    )
+  }
+
+  private async observeOne(address: string): Promise<ClientMonitoredItem> {
+    const existing = this.observed.get(address)
+    if (existing !== undefined) return existing
+    const creating = this.observing.get(address)
+    if (creating !== undefined) return await creating
+
+    const creatingItem = this.createObservedItem(address)
+    this.observing.set(address, creatingItem)
+    try {
+      return await creatingItem
+    } finally {
+      if (this.observing.get(address) === creatingItem) this.observing.delete(address)
     }
+  }
+
+  private async createObservedItem(address: string): Promise<ClientMonitoredItem> {
+    const sub = await this.ensureSubscription()
+    const item = await sub.monitor(
+      { nodeId: resolveNodeId(address), attributeId: AttributeIds.Value },
+      { samplingInterval: 0, queueSize: 1, discardOldest: true },
+      TimestampsToReturn.Both,
+    )
+    try {
+      assertMonitoredStatus(item.statusCode, address, '数据变化')
+      if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
+    } catch (error) {
+      // CreateMonitoredItems 已成功但管理器/会话在途中关闭：先终止新项，再报错，
+      // 不能把它缓存到一个已经失效的会话上。
+      await item.terminate().catch(() => undefined)
+      throw error
+    }
+    item.on('changed', (dataValue: DataValue) => {
+      this.cache.set(address, dataValueToReading(dataValue))
+    })
+    item.on('err', (message: string) => {
+      this.cache.set(address, {
+        value: null,
+        rawValue: null,
+        quality: 'BAD',
+        error: `监控项错误：${message}`,
+      })
+    })
+    this.observed.set(address, item)
+    return item
   }
 
   /** 直读结果回填缓存，保证首帧与订阅推送走同一条读路径。 */
@@ -128,12 +184,28 @@ export class OpcUaSubscriptionManager {
       { samplingInterval: 0, filter, queueSize: 100, discardOldest: true },
       TimestampsToReturn.Neither,
     )
+    try {
+      assertMonitoredStatus(item.statusCode, address, '事件')
+      if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
+    } catch (error) {
+      await item.terminate().catch(() => undefined)
+      throw error
+    }
     item.on('changed', (eventFields: Variant[]) => {
       const data: Record<string, unknown> = {}
       fields.forEach((field, index) => {
         data[field] = neutralValue(eventFields[index]?.value)
       })
-      void onEvent({ data })
+      const sourceTimeMillis = sourceTimeOf(fields, eventFields)
+      // 事件回调可能是同步函数、async 函数，也可能直接抛错；EventEmitter 不会等待
+      // Promise。用 `then` 把调用本身也放进异步链，同步抛错和 rejected promise 都会
+      // 落到同一个 catch，避免一次落库失败升级成进程级未处理异常。
+      void Promise.resolve()
+        .then(() => onEvent({
+          data,
+          ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
+        }))
+        .catch(() => undefined)
     })
     let cancelled = false
     return async () => {
@@ -145,16 +217,40 @@ export class OpcUaSubscriptionManager {
 
   /** 会话关闭时调用：terminate 整个 subscription，连带所有监控项。 */
   async dispose(): Promise<void> {
-    this.observed.clear()
-    this.cache.clear()
+    this.disposed = true
+    const creating = this.creatingSubscription
     const sub = this.subscription
+    this.creatingSubscription = undefined
     this.subscription = undefined
+    this.observed.clear()
+    this.observing.clear()
+    this.cache.clear()
     if (sub !== undefined) await sub.terminate().catch(() => undefined)
+    // 建订与关闭并发时，建出来的 subscription 也必须被终止，不能只丢掉引用。
+    if (creating !== undefined) {
+      await creating.then((pending) => pending.terminate()).catch(() => undefined)
+    }
   }
 
+  /**
+   * 会话级唯一 subscription 的懒创建。
+   *
+   * `createSubscription2()` 是异步的，多个事件绑定会在同一 tick 并发进来。
+   * 只检查 `this.subscription` 会让每次并发都建一条，管理器只保留最后一条，
+   * 前面那些监控项就失去本地终止入口。这里缓存创建中的 Promise，所有调用者
+   * 共用一次 CreateSubscription。
+   */
   private async ensureSubscription(): Promise<ClientSubscription> {
+    if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
     if (this.subscription !== undefined) return this.subscription
-    const sub = await this.session.createSubscription2({
+    if (this.creatingSubscription !== undefined) {
+      // 等待方可能在 dispose()/远端终止之后才恢复执行，必须重新检查状态。
+      const pending = await this.creatingSubscription
+      if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
+      return pending
+    }
+
+    const creating = this.session.createSubscription2({
       requestedPublishingInterval: PUBLISHING_INTERVAL_MS,
       requestedLifetimeCount: 240,
       requestedMaxKeepAliveCount: 12,
@@ -162,7 +258,50 @@ export class OpcUaSubscriptionManager {
       publishingEnabled: true,
       priority: 10,
     })
-    this.subscription = sub
-    return sub
+    this.creatingSubscription = creating
+    try {
+      const sub = await creating
+      if (!this.isOperational()) {
+        // dispose() 已经拿走了创建中的 Promise，由它负责终止；这里只拒绝新监控项。
+        throw new Error('OPC UA 订阅已关闭')
+      }
+      this.watchSubscription(sub)
+      this.subscription = sub
+      return sub
+    } finally {
+      if (this.creatingSubscription === creating) this.creatingSubscription = undefined
+    }
   }
+
+  /**
+   * subscription 级健康监听。
+   *
+   * node-opcua 收到 BadTimeout 等状态变化时会先终止服务端订阅，再发
+   * `status_changed`；`terminated` 随后也会到。两个信号都归一成 `remoteFailed`，
+   * 让下一轮 worker 健康检查看到 `isConnected()` 为 false 并重建会话。
+   *
+   * 这里只标记状态，不自行 terminate：关闭顺序统一交给 `dispose()`，避免和
+   * node-opcua 发布引擎的终止流程互相重入。
+   */
+  private watchSubscription(sub: ClientSubscription): void {
+    sub.on('status_changed', (status: StatusCode) => {
+      if (status.isGood()) return
+      this.remoteFailed = true
+      this.cache.clear()
+    })
+    sub.on('terminated', () => {
+      this.remoteFailed = true
+      this.cache.clear()
+    })
+  }
+}
+
+/** 从标准事件字段 `Time` 取协议时间；缺失或不是 Date 时留空，由落库侧保持 NULL。 */
+function sourceTimeOf(fields: readonly string[], values: readonly Variant[]): number | undefined {
+  const index = fields.indexOf('Time')
+  if (index < 0) return undefined
+  const value = values[index]?.value
+  if (!(value instanceof Date)) return undefined
+  const millis = value.getTime()
+  return Number.isFinite(millis) ? millis : undefined
 }

@@ -1,0 +1,319 @@
+import { describe, expect, test } from 'bun:test'
+import { StatusCodes, type ClientSession } from 'node-opcua-client'
+import type { Variant } from 'node-opcua-variant'
+import { OpcUaSubscriptionManager } from '../backend/opcua-subscription.ts'
+
+/**
+ * 订阅管理器的纯单元测试。
+ *
+ * OPC UA 的真实 EventNotifier 验收需要服务器与证书；这里只锁住两件不依赖网络、
+ * 却最容易静默出错的事：标准 `Time` 字段是否归一到 `sourceTimeMillis`，以及
+ * EventEmitter 不等待 Promise 时，事件回调的同步抛错 / 异步 rejection 是否被消费。
+ * 另外验证取消句柄幂等、`dispose()` 只终止一次整个 subscription。
+ */
+
+class FakeMonitoredItem {
+  private changed: ((values: readonly Variant[]) => void) | undefined
+  terminateCalls = 0
+  /** 建项结果；Bad 时 node-opcua 不会再用它推送值或事件。 */
+  statusCode = StatusCodes.Good
+
+  on(event: 'changed', handler: (values: readonly Variant[]) => void): this
+  on(event: 'err', handler: (message: string) => void): this
+  on(event: string, handler: ((values: readonly Variant[]) => void) | ((message: string) => void)): this {
+    if (event === 'changed') this.changed = handler as (values: readonly Variant[]) => void
+    return this
+  }
+
+  emit(values: readonly Variant[]): void {
+    this.changed?.(values)
+  }
+
+  async terminate(): Promise<void> {
+    this.terminateCalls += 1
+  }
+}
+
+class FakeSubscription {
+  readonly items: FakeMonitoredItem[] = []
+  readonly filters: unknown[] = []
+  readonly monitoredNodes: unknown[] = []
+  private enterMonitor: (() => void) | undefined
+  private continueMonitor: (() => void) | undefined
+  private holdIsActive = false
+  private readonly listeners = new Map<string, (...args: unknown[]) => void>()
+  terminateCalls = 0
+  /** 下一次 monitor() 返回的建项状态，用来模拟服务端拒绝建项。 */
+  nextStatusCode = StatusCodes.Good
+
+  on(event: string, handler: (...args: unknown[]) => void): this {
+    this.listeners.set(event, handler)
+    return this
+  }
+
+  emitStatus(status: typeof StatusCodes.BadTimeout): void {
+    this.listeners.get('status_changed')?.(status, undefined)
+  }
+
+  emitTerminated(): void {
+    this.listeners.get('terminated')?.()
+  }
+
+  /** 让下一次 monitor() 停在建项途中，便于并发用例同时进入去重窗口。 */
+  holdNextMonitor(): { entered: Promise<void>; release: () => void } {
+    this.holdIsActive = true
+    const entered = new Promise<void>((resolve) => {
+      this.enterMonitor = resolve
+    })
+    return {
+      entered,
+      release: () => {
+        this.continueMonitor?.()
+        this.continueMonitor = undefined
+      },
+    }
+  }
+
+  async monitor(
+    itemToMonitor: { nodeId?: unknown },
+    parameters: { filter?: unknown },
+  ): Promise<FakeMonitoredItem> {
+    this.monitoredNodes.push(itemToMonitor.nodeId)
+    if (this.holdIsActive && this.enterMonitor !== undefined) {
+      const hold = this.enterMonitor
+      this.enterMonitor = undefined
+      hold()
+      await new Promise<void>((resolve) => {
+        this.continueMonitor = resolve
+      })
+      this.holdIsActive = false
+    }
+    this.filters.push(parameters.filter)
+    const item = new FakeMonitoredItem()
+    item.statusCode = this.nextStatusCode
+    this.items.push(item)
+    return item
+  }
+
+  async terminate(): Promise<void> {
+    this.terminateCalls += 1
+  }
+}
+
+function manager(): {
+  manager: OpcUaSubscriptionManager
+  subscription: FakeSubscription
+  created: () => number
+} {
+  const subscription = new FakeSubscription()
+  let created = 0
+  const session = {
+    createSubscription2: async () => {
+      created += 1
+      return subscription
+    },
+  } as unknown as ClientSession
+  return {
+    manager: new OpcUaSubscriptionManager(session),
+    subscription,
+    created: () => created,
+  }
+}
+
+function variant(value: unknown): Variant {
+  return { value } as Variant
+}
+
+describe('OpcUaSubscriptionManager 事件订阅', () => {
+  test('按声明顺序映射字段，并把 Time=Date 归一为 sourceTimeMillis', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const sourceTime = new Date('2026-12-05T08:30:00.123Z')
+    const seen: unknown[] = []
+    const cancel = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message', 'Severity', 'Time'] },
+      (event) => {
+        seen.push(event)
+      },
+    )
+
+    subscription.items[0]!.emit([variant('泵过载'), variant(500), variant(sourceTime)])
+    await Bun.sleep(0)
+
+    expect(seen).toEqual([{
+      data: { Message: '泵过载', Severity: 500, Time: sourceTime.getTime() },
+      sourceTimeMillis: sourceTime.getTime(),
+    }])
+    await cancel()
+  })
+
+  test('事件回调同步抛错或异步拒绝都被消费，不升级为未处理异常', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const unhandled: unknown[] = []
+    const handler = (reason: unknown): void => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', handler)
+    try {
+      let calls = 0
+      const cancel = await subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: ['Message'] },
+        () => {
+          calls += 1
+          if (calls === 1) throw new Error('同步失败')
+          return Promise.reject(new Error('异步失败'))
+        },
+      )
+
+      subscription.items[0]!.emit([variant('第一条')])
+      subscription.items[0]!.emit([variant('第二条')])
+      await Bun.sleep(20)
+
+      expect(calls).toBe(2)
+      expect(unhandled).toEqual([])
+      await cancel()
+    } finally {
+      process.off('unhandledRejection', handler)
+    }
+  })
+
+  test('取消句柄重复调用只终止一次，且不影响整个 subscription', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const cancel = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+    )
+
+    await cancel()
+    await cancel()
+
+    expect(subscription.items[0]?.terminateCalls).toBe(1)
+    expect(subscription.terminateCalls).toBe(0)
+    await subscriptionManager.dispose()
+  })
+
+  test('并发事件订阅只创建一条 subscription，避免监控项失去本地终止入口', async () => {
+    const { manager: subscriptionManager, subscription, created } = manager()
+    const cancels = await Promise.all([
+      subscriptionManager.subscribeEvents({ address: 'ns=2;s=EventsA', fields: [] }, () => undefined),
+      subscriptionManager.subscribeEvents({ address: 'ns=2;s=EventsB', fields: [] }, () => undefined),
+      subscriptionManager.subscribeEvents({ address: 'ns=2;s=EventsC', fields: [] }, () => undefined),
+    ])
+
+    expect(created()).toBe(1)
+    expect(subscription.items).toHaveLength(3)
+    await Promise.all(cancels.map(async (cancel) => await cancel()))
+    expect(subscription.items.map((item) => item.terminateCalls)).toEqual([1, 1, 1])
+  })
+
+  test('同地址并发 observe 只建一个监控项', async () => {
+    const { manager: subscriptionManager, subscription, created } = manager()
+    const gate = subscription.holdNextMonitor()
+    const first = subscriptionManager.observe(['ns=2;s=Temperature'])
+    await gate.entered
+    const second = subscriptionManager.observe(['ns=2;s=Temperature'])
+    gate.release()
+    await Promise.all([first, second])
+
+    expect(created()).toBe(1)
+    expect(subscription.items).toHaveLength(1)
+    expect(subscriptionManager.observedAddresses()).toEqual(['ns=2;s=Temperature'])
+  })
+
+  test('关闭发生在建订途中时，建出来的 subscription 仍会被终止', async () => {
+    const { subscription } = manager()
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const session = {
+      createSubscription2: async () => {
+        await gate
+        return subscription
+      },
+    } as unknown as ClientSession
+    const held = new OpcUaSubscriptionManager(session)
+    const subscribing = held.subscribeEvents({ address: 'ns=2;s=Events', fields: [] }, () => undefined)
+    await Bun.sleep(0)
+    const closing = held.dispose()
+    release?.()
+    await closing
+    await expect(subscribing).rejects.toThrow(/已关闭/)
+    expect(subscription.terminateCalls).toBe(1)
+  })
+
+  test('dispose() 清理缓存并终止整个 subscription 一次', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    await subscriptionManager.observe(['ns=2;s=Temperature'])
+    expect(subscriptionManager.observedAddresses()).toEqual(['ns=2;s=Temperature'])
+
+    subscriptionManager.put('ns=2;s=Temperature', { value: 1, rawValue: 1, quality: 'OK' })
+    expect(subscriptionManager.cached('ns=2;s=Temperature')).toBeDefined()
+
+    await subscriptionManager.dispose()
+
+    expect(subscriptionManager.cached('ns=2;s=Temperature')).toBeUndefined()
+    expect(subscriptionManager.observedAddresses()).toEqual([])
+    expect(subscription.terminateCalls).toBe(1)
+  })
+})
+
+describe('OpcUaSubscriptionManager 远端健康', () => {
+  test('status_changed 非 Good 后 isOperational=false，且不再复用已失效订阅', async () => {
+    const { manager: subscriptionManager, subscription, created } = manager()
+    await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message'] },
+      () => undefined,
+    )
+
+    subscription.emitStatus(StatusCodes.BadTimeout)
+
+    expect(subscriptionManager.isOperational()).toBe(false)
+    await expect(
+      subscriptionManager.subscribeEvents({ address: 'ns=2;s=Events2', fields: [] }, () => undefined),
+    ).rejects.toThrow(/已关闭/)
+    expect(created()).toBe(1)
+  })
+
+  test('subscription terminated 后 isOperational=false，缓存清空', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    await subscriptionManager.observe(['ns=2;s=Temperature'])
+    subscriptionManager.put('ns=2;s=Temperature', { value: 42, rawValue: 42, quality: 'OK' })
+
+    // 本项目不启用 TransferSubscriptions；Good 状态保持可用，terminated 才置失效。
+    subscription.emitStatus(StatusCodes.Good)
+    expect(subscriptionManager.isOperational()).toBe(true)
+
+    subscription.emitTerminated()
+    expect(subscriptionManager.isOperational()).toBe(false)
+    expect(subscriptionManager.cached('ns=2;s=Temperature')).toBeUndefined()
+  })
+
+  test('建项结果为 Bad 时明确失败，不缓存监控项，也不假装订阅成功', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    subscription.nextStatusCode = StatusCodes.BadNodeIdUnknown
+
+    await expect(
+      subscriptionManager.subscribeEvents({ address: 'ns=2;s=Missing', fields: [] }, () => undefined),
+    ).rejects.toThrow(/监控项创建失败.*BadNodeIdUnknown/)
+
+    await expect(subscriptionManager.observe(['ns=2;s=Missing'])).rejects.toThrow(/监控项创建失败/)
+    expect(subscriptionManager.observedAddresses()).toEqual([])
+  })
+
+  test('关闭发生在 monitor() 返回之前：新监控项被终止，订阅调用拒绝', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const gate = subscription.holdNextMonitor()
+    const subscribing = subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+    )
+    await gate.entered
+    const closing = subscriptionManager.dispose()
+    gate.release()
+    await closing
+
+    await expect(subscribing).rejects.toThrow(/已关闭/)
+    expect(subscription.items[0]?.terminateCalls).toBe(1)
+    expect(subscription.terminateCalls).toBe(1)
+  })
+})

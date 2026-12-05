@@ -99,8 +99,8 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 属性读写与动作调用保持 Kotlin 的裸值/204/409 语义，事件订阅返回原始
 `text/event-stream`；对应的路由元数据、动作输出和 SSE 取消路径由
 `backend/tests/properties-endpoint.test.ts` 与 `backend/tests/events-endpoint.test.ts`
-锁定。事件流目前只消费已落库的 `iot_observed_event`，协议连接本身仍不主动推送
-订阅型事件（见下方已知差异）。
+锁定。事件流消费已落库的 `iot_observed_event`；subscription 型事件绑定由 worker
+通过协议原生事件通道写入该表（当前 OPC UA），MQTT / plc4x 仍不支持原生结构化事件。
 `write` / `invoke` 不在 HTTP 请求里直接下发：幂等领单 + 校验通过后保持 `PENDING`，
 由下面的纯 TS worker 领走、真调用 plc4x-ts 后回写 `SUCCEEDED` / `FAILED`。
 `read`（试读）仍返回 `iot_aggregate_latest` 的最近采样，未采集到标 `WAITING`。
@@ -170,8 +170,10 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
   质量码与换算口径都在库里（轮询型 `readingOfSample()`、订阅型 `readingWithEngineering()`）；
   `sampleOf()` / `readingToSample()` / `toPropertySample()` 三个入口必须给出同一个值。
 
-已知差异：plc4x-ts 没有订阅型事件通道，`events` 绑定暂不启动；历史表不压缩
-（`historyPrecision` 暂未接入），按每次采样写入，不丢点。
+事件能力边界：`EventBinding.subscription` 由支持原生结构化事件的协议启动订阅
+（当前 OPC UA，经 `EventNotifier`）；MQTT / plc4x 没有原生结构化事件通道，不建
+无意义会话，也不把轮询值伪装成事件。`EventBinding.condition` 依赖规则引擎，暂未
+接入。历史表按点位 `historyPrecision` 做压缩，任务结束与静默超时会提交尾部点。
 
 ## 文件
 

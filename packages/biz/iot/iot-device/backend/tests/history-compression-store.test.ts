@@ -72,6 +72,17 @@ function memoryDb(): { db: OperationDb; raw: Database } {
     error TEXT,
     PRIMARY KEY (device_node_id, connection_id)
   )`)
+  raw.run(`CREATE TABLE iot_observed_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_node_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    configuration_revision TEXT NOT NULL,
+    interaction_key TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_time TIMESTAMP,
+    received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    data TEXT
+  )`)
   raw.run(`INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (1, 11, 7, 'DEVICE', 0)`)
   raw.run(`INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (1, '5', 1)`)
 
@@ -333,5 +344,117 @@ describe('遥测落库事件（EVENT 规则触发源）', () => {
     } finally {
       clearTelemetrySampleListeners()
     }
+  })
+})
+
+describe('协议原生事件落库（iot_observed_event）', () => {
+  test('写入事件保留协议时间、data 与节点租户', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const sourceTimeMillis = BASE + 12_345
+
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: { Severity: 500, Message: '泵过载' },
+      sourceTimeMillis,
+    })).toBe(true)
+
+    const row = raw.query('SELECT * FROM iot_observed_event').get() as {
+      device_node_id: number
+      tenant_id: number
+      configuration_revision: string
+      interaction_key: string
+      source: string
+      source_time: number
+      data: string
+    }
+    expect(row).toMatchObject({
+      device_node_id: 1,
+      tenant_id: 7,
+      configuration_revision: '5',
+      interaction_key: 'alarm',
+      source: 'opcua',
+      source_time: sourceTimeMillis,
+    })
+    expect(JSON.parse(row.data)).toEqual({ Severity: 500, Message: '泵过载' })
+  })
+
+  test('协议没给事件时间时 source_time 留 NULL，不用接收时间顶替', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: { Severity: 1 },
+    })).toBe(true)
+
+    const row = raw.query('SELECT source_time, received_at FROM iot_observed_event').get() as {
+      source_time: number | null
+      received_at: number
+    }
+    expect(row.source_time).toBeNull()
+    expect(row.received_at).toEqual(expect.any(Number))
+  })
+
+  test('改版、停用、归档三种守卫都拒绝事件写入', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const target = view('5')
+
+    raw.run("UPDATE iot_assembly_state SET revision = '6' WHERE owner_id = 1")
+    expect(await store.appendObservedEvent(target, {
+      key: 'alarm',
+      source: 'opcua',
+      data: { step: 'revision' },
+    })).toBe(false)
+
+    raw.run("UPDATE iot_assembly_state SET revision = '5', enabled = 0 WHERE owner_id = 1")
+    expect(await store.appendObservedEvent(target, {
+      key: 'alarm',
+      source: 'opcua',
+      data: { step: 'disabled' },
+    })).toBe(false)
+
+    raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
+    raw.run('UPDATE iot_node SET archived = 1 WHERE id = 1')
+    expect(await store.appendObservedEvent(target, {
+      key: 'alarm',
+      source: 'opcua',
+      data: { step: 'archived' },
+    })).toBe(false)
+
+    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(0)
+  })
+
+  test('PostgreSQL 方言的守卫读取带 FOR UPDATE OF s，锁住装配状态行', async () => {
+    const { db } = memoryDb()
+    const statements: string[] = []
+    // 只断言 SQL 形状：真实 PG 并发时序需要独立库与两个事务，本地 SQLite 无法证明。
+    const store = new RuntimeTelemetryStore({
+      dialect: () => 'postgres',
+      query: async () => ({ rows: [], rowCount: 0 }),
+      transaction: async (work) => {
+        const session = {
+          query: async (text: string) => {
+            statements.push(text)
+            if (/^\s*SELECT/i.test(text)) return { rows: [{ '?column?': 1 }], rowCount: 1 }
+            return { rows: [], rowCount: 1 }
+          },
+          get sql(): never {
+            throw new Error('本用例只检查 SQL 形状')
+          },
+        } as unknown as OrmSession
+        return await work(session)
+      },
+    } as OperationDb)
+
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: { Severity: 1 },
+    })).toBe(true)
+    expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s/)
   })
 })

@@ -12,10 +12,12 @@
  * 端点/安全策略的精确匹配属于协议语义（例如 OPC UA 不得因找不到端点就降级
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
  */
-import { supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
+import { supportsEvents, supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
 import type {
   DeviceClient,
   DeviceConnectionLike,
+  DeviceEvent,
+  DeviceEventSubscription,
   DeviceInvocation,
   DeviceInvocationResult,
   DeviceReading,
@@ -60,6 +62,22 @@ export class DeviceClientRuntime {
   /** 分派用：这条连接是否归非 plc4x 运行时处理。 */
   supports(connection: DeviceConnectionLike): boolean {
     return this.clientOf(connection) !== undefined
+  }
+
+  /**
+   * 该连接是否声明了原生结构化事件能力。
+   *
+   * 只看客户端声明，不建链：采集 worker 用它决定「该不该为这条装配启动事件任务」，
+   * 不该让一条不支持的连接因为事件绑定而先建一次无用的会话。
+   */
+  supportsEvents(connection: DeviceConnectionLike): boolean {
+    return this.clientOf(connection)?.supportsEvents === true
+  }
+
+  /** 某连接当前会话是否仍可用；没有会话或已断开时返回 false。 */
+  isConnected(connection: DeviceConnectionLike): boolean {
+    const id = connection.id ?? connection.name
+    return this.managed.get(id)?.session.isConnected() ?? false
   }
 
   /**
@@ -166,6 +184,27 @@ export class DeviceClientRuntime {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持服务端方法调用`)
     }
     return await session.invoke(request)
+  }
+
+  /**
+   * 结构化事件订阅；不支持的协议明确抛错，不退化成轮询或静默成功。
+   *
+   * 能力判断放在 `ensure()` **之前**：客户端没声明事件能力时不该先建一条没有
+   * 用处的会话，否则采集 worker 的「不支持」分支会留下一个多余的连接。
+   */
+  async subscribeEvents(
+    connection: DeviceConnectionLike,
+    subscription: DeviceEventSubscription,
+    onEvent: (event: DeviceEvent) => void | Promise<void>,
+  ): Promise<() => Promise<void>> {
+    if (!this.supportsEvents(connection)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
+    }
+    const session = await this.ensure(connection, [])
+    if (!supportsEvents(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
+    }
+    return await session.subscribeEvents(subscription, onEvent)
   }
 
   async close(id: string): Promise<void> {

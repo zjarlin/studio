@@ -8,6 +8,7 @@ export function createOpcUaDeviceClient(certificateStore?: OpcUaCertificateStore
   return {
     driverIds: ['opcua'],
     supportsInvoke: true,
+    supportsEvents: true,
     createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession {
       return new OpcUaSession(connection, timeoutMs, certificateStore)
     },

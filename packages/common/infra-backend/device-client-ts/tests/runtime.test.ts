@@ -3,6 +3,8 @@ import { DeviceClientRuntime } from '../backend/runtime.ts'
 import type {
   DeviceClient,
   DeviceConnectionLike,
+  DeviceEvent,
+  DeviceEventSubscription,
   DeviceReading,
   DeviceSession,
 } from '../shared/contract.ts'
@@ -27,10 +29,14 @@ class FakeSession implements DeviceSession {
   connected = false
   closed = false
   readonly subscriptions: string[][] = []
+  readonly eventSubscriptions: DeviceEventSubscription[] = []
+  readonly eventCancels = { count: 0 }
+  private eventListener: ((event: DeviceEvent) => void | Promise<void>) | undefined
 
   constructor(
     private readonly gate?: Deferred<void>,
     private readonly failConnect = false,
+    private readonly events = false,
   ) {}
 
   async connect(): Promise<void> {
@@ -55,6 +61,26 @@ class FakeSession implements DeviceSession {
     return this.connected && !this.closed
   }
 
+  async subscribeEvents(
+    subscription: DeviceEventSubscription,
+    onEvent: (event: DeviceEvent) => void | Promise<void>,
+  ): Promise<() => Promise<void>> {
+    if (!this.events) throw new Error('不支持')
+    this.eventSubscriptions.push(subscription)
+    this.eventListener = onEvent
+    let cancelled = false
+    return async () => {
+      if (cancelled) return
+      cancelled = true
+      this.eventCancels.count += 1
+      this.eventListener = undefined
+    }
+  }
+
+  emit(event: DeviceEvent): void {
+    void this.eventListener?.(event)
+  }
+
   async close(): Promise<void> {
     this.closed = true
   }
@@ -67,10 +93,11 @@ class FakeClient implements DeviceClient {
   constructor(
     private readonly gate?: Deferred<void>,
     private readonly failFirst = false,
+    readonly supportsEvents = false,
   ) {}
 
   createSession(_connection: DeviceConnectionLike, _timeoutMs: number): DeviceSession {
-    const session = new FakeSession(this.gate, this.failFirst && this.sessions.length === 0)
+    const session = new FakeSession(this.gate, this.failFirst && this.sessions.length === 0, this.supportsEvents)
     this.sessions.push(session)
     return session
   }
@@ -100,7 +127,7 @@ describe('DeviceClientRuntime 并发建链', () => {
     gate.resolve()
     const sessions = await Promise.all(calls)
     expect(new Set(sessions).size).toBe(1)
-    expect(client.sessions[0].subscriptions).toEqual([['a', 'b']])
+    expect(client.sessions[0]?.subscriptions).toEqual([['a', 'b']])
   })
 
   test('连接参数变化会关闭旧会话并新建', async () => {
@@ -127,7 +154,7 @@ describe('DeviceClientRuntime 并发建链', () => {
     await expect(pending).rejects.toThrow(/已关闭/)
     await closing
     expect(client.sessions).toHaveLength(1)
-    expect(client.sessions[0].closed).toBe(true)
+    expect(client.sessions[0]?.closed).toBe(true)
 
     const next = await runtime.ensure(connection(), ['a'])
     expect(next).not.toBe(client.sessions[0])
@@ -154,7 +181,7 @@ describe('DeviceClientRuntime 并发建链', () => {
 
     expect(written).toBe(collected)
     expect(client.sessions).toHaveLength(1)
-    expect(client.sessions[0].subscriptions).toEqual([['a', 'b'], ['c']])
+    expect(client.sessions[0]?.subscriptions).toEqual([['a', 'b'], ['c']])
   })
 
   test('会话不支持回执时明确抛错，不退化成发布成功', async () => {
@@ -164,5 +191,95 @@ describe('DeviceClientRuntime 并发建链', () => {
     await expect(
       runtime.writeAndWait(connection(), 'a', 1, { ackAddress: 'device/ack' }),
     ).rejects.toThrow(/不支持写入回执/)
+  })
+})
+
+describe('DeviceClientRuntime 事件订阅', () => {
+  test('事件订阅复用采集会话，回调到达时按原样交给调用方', async () => {
+    const client = new FakeClient(undefined, false, true)
+    const runtime = new DeviceClientRuntime([client])
+    expect(runtime.supportsEvents(connection())).toBe(true)
+
+    const seen: DeviceEvent[] = []
+    const cancel = await runtime.subscribeEvents(
+      connection(),
+      { address: 'ns=2;s=Events', fields: ['Message', 'Time'] },
+      (event) => {
+        seen.push(event)
+      },
+    )
+
+    expect(client.sessions).toHaveLength(1)
+    expect(client.sessions[0]?.eventSubscriptions).toEqual([
+      { address: 'ns=2;s=Events', fields: ['Message', 'Time'] },
+    ])
+    const event = { data: { Message: '过载', Time: 1_900_000_000_000 }, sourceTimeMillis: 1_900_000_000_000 }
+    client.sessions[0]?.emit(event)
+    expect(seen).toEqual([event])
+
+    await cancel()
+    await cancel()
+    expect(client.sessions[0]?.eventCancels.count).toBe(1)
+  })
+
+  test('客户端没声明事件能力时明确抛错，且不建链', async () => {
+    const client = new FakeClient()
+    const runtime = new DeviceClientRuntime([client])
+
+    expect(runtime.supportsEvents(connection())).toBe(false)
+    await expect(
+      runtime.subscribeEvents(connection(), { address: 'a', fields: [] }, () => undefined),
+    ).rejects.toThrow(/不支持结构化事件订阅/)
+    expect(client.sessions).toHaveLength(0)
+  })
+
+  test('关闭会话会清空连接探测结果，下一次 ensure 会重建', async () => {
+    const client = new FakeClient()
+    const runtime = new DeviceClientRuntime([client])
+    await runtime.ensure(connection(), ['a'])
+    expect(runtime.isConnected(connection())).toBe(true)
+
+    await runtime.close('c1')
+    expect(runtime.isConnected(connection())).toBe(false)
+    const next = await runtime.ensure(connection(), ['a'])
+    expect(next).not.toBe(client.sessions[0])
+  })
+
+  test('会话自行报告远端失效后，isConnected=false 且下一次 ensure 重建', async () => {
+    const client = new FakeClient()
+    const runtime = new DeviceClientRuntime([client])
+    const first = await runtime.ensure(connection(), ['a'])
+    expect(runtime.isConnected(connection())).toBe(true)
+
+    // 模拟协议层收到 connection_lost / subscription terminated：本地句柄还在，
+    // 但它已不能再接收数据，运行时必须依据 isConnected() 主动重建。
+    ;(first as FakeSession).connected = false
+    expect(runtime.isConnected(connection())).toBe(false)
+    const second = await runtime.ensure(connection(), ['a'])
+
+    expect(second).not.toBe(first)
+    expect((first as FakeSession).closed).toBe(true)
+    expect(client.sessions).toHaveLength(2)
+  })
+})
+
+describe('DeviceClientRuntime 关闭时清理事件订阅', () => {
+  test('close(id) 关闭会话，协议会话负责终止挂在它上面的监控项', async () => {
+    const client = new FakeClient(undefined, false, true)
+    const runtime = new DeviceClientRuntime([client])
+    const cancel = await runtime.subscribeEvents(
+      connection(),
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+    )
+
+    const session = client.sessions[0]
+    expect(session?.closed).toBe(false)
+    await runtime.close('c1')
+    expect(session?.closed).toBe(true)
+    // 显式取消仍可重复调用，且不因会话已经关闭而抛错。
+    await cancel()
+    await cancel()
+    expect(session?.eventCancels.count).toBe(1)
   })
 })

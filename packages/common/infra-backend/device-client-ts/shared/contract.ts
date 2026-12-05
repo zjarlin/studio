@@ -10,8 +10,9 @@
  * `PropertySample` 类型——样本适配由业务包完成。
  *
  * INVOKE / EVENTS 是**独立的可选能力**：只有支持的协议（OPC UA）才实现
- * `DeviceInvokable` / 订阅事件，用 `supportsInvoke()` 类型守卫探测。DeviceSession
- * 本身保持最小集，不因为某一个协议多了能力就给所有协议加空方法。
+ * `DeviceInvokable` / `DeviceEventSource`，分别用 `supportsInvoke()` / `supportsEvents()`
+ * 类型守卫探测。DeviceSession 本身保持最小集，不因为某一个协议多了能力就给所有协议
+ * 加空方法。
  */
 /** 订阅型点位的一次读取结果；`quality` 与平台 `PropertySample` 同口径。 */
 export interface DeviceReading {
@@ -42,6 +43,8 @@ export interface DeviceClient {
   readonly driverIds: readonly string[]
   /** 该客户端创建的会话是否支持服务端方法调用；缺省 false。 */
   readonly supportsInvoke?: boolean
+  /** 该客户端创建的会话是否支持结构化事件订阅；缺省 false。 */
+  readonly supportsEvents?: boolean
   createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession
 }
 
@@ -111,4 +114,19 @@ export interface DeviceEventSubscription {
 /** 一次结构化事件；`data` 的键对应订阅时声明的字段名。 */
 export interface DeviceEvent {
   readonly data: Record<string, unknown>
+  /** 协议提供的事件时间；缺失时落库侧保持 `source_time` 为 NULL，不用接收时间顶替。 */
+  readonly sourceTimeMillis?: number
+}
+
+/** 可选能力：结构化事件订阅。协议包应返回可重复调用的取消函数。 */
+export interface DeviceEventSource {
+  subscribeEvents(
+    subscription: DeviceEventSubscription,
+    onEvent: (event: DeviceEvent) => void | Promise<void>,
+  ): Promise<() => Promise<void>>
+}
+
+/** 类型守卫：会话是否支持结构化事件订阅。 */
+export function supportsEvents(session: DeviceSession): session is DeviceSession & DeviceEventSource {
+  return typeof (session as DeviceSession & Partial<DeviceEventSource>).subscribeEvents === 'function'
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "OPC UA 订阅型设备协议实现（READ/WRITE/INVOKE + cert:// 信任列表）。只依赖细粒度 node-opcua-* 包，通用契约在 @zjarlin/device-client-ts。",
+  "description": "OPC UA 订阅型设备协议实现（READ/WRITE/INVOKE/OBSERVE/EVENTS + cert:// 信任列表）。只依赖细粒度 node-opcua-* 包，通用契约在 @zjarlin/device-client-ts。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",

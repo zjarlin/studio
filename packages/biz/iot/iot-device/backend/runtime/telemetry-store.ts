@@ -264,6 +264,61 @@ export class RuntimeTelemetryStore {
   }
 
   /**
+   * 写入一条协议原生事件。
+   *
+   * 守卫与 `append()` 同口径：装配仍在同一 `revision`、`enabled` 为真、设备节点
+   * 未归档。订阅回调是异步的，取消与改版之间必然有一段在途窗口，迟到的回调
+   * 不能写进新装配的事件流。
+   *
+   * `source_time` 取协议给的时间；缺失时留 NULL，不拿接收时间顶替 —— 两者语义
+   * 不同，混用会让「设备离线期间补发的事件」看起来像刚发生。`received_at` 由
+   * 数据库默认值填，避免客户端时钟影响游标之外的排序。
+   *
+   * 跨方言：SQLite 的 `data` 是 TEXT、时间是毫秒整数；PG 的 `data` 是 JSONB、
+   * 时间是 `timestamptz`。bigint 主键由数据库 IDENTITY/AUTOINCREMENT 生成，
+   * 这里不传 `id`，也不把返回的 19 位号转 Number。
+   */
+  async appendObservedEvent(
+    view: Pick<AssemblyView, 'nodeId' | 'revision'>,
+    event: {
+      readonly key: string
+      readonly source: string
+      readonly data: unknown
+      readonly sourceTimeMillis?: number | null
+    },
+  ): Promise<boolean> {
+    return await this.db.transaction(async (session) => {
+      // PG 默认 READ COMMITTED：守卫 SELECT 与 INSERT 之间，装配改版事务可能提交。
+      // `FOR UPDATE OF s` 锁住 state 行，改版更新会在本事务提交后才继续，事件不会
+      // 以旧 revision 混入新装配。SQLite 的事务写入本身串行，不需要也不支持该子句。
+      const current = await session.query<Record<string, unknown>>(this.sql(
+        `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
+        + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
+        + `AND s.enabled = ? AND n.archived = ?`
+        + (this.isSqlite ? '' : ' FOR UPDATE OF s'),
+      ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
+      if (current.rows.length === 0) return false
+
+      const sourceTime = event.sourceTimeMillis === undefined || event.sourceTimeMillis === null
+        ? null
+        : this.timeValue(event.sourceTimeMillis)
+      await session.query(this.sql(
+        `INSERT INTO iot_observed_event(device_node_id,tenant_id,configuration_revision,interaction_key,source,source_time,data) `
+        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ${this.jsonParam()})`,
+      ), [
+        this.id(view.nodeId),
+        this.id(view.nodeId),
+        view.revision,
+        event.key,
+        event.source,
+        sourceTime,
+        JSON.stringify(bigintSafe(event.data) ?? null),
+      ])
+      return true
+    })
+  }
+
+  /**
    * 只写历史表（不碰 latest、不更新采集状态），供任务收尾时补写压缩缓冲的尾部点。
    *
    * 为什么不复用 `append()`：那会把 latest 用旧采样覆盖一遍（设备已离线，这些点
@@ -422,4 +477,21 @@ function jsonValue(value: unknown): unknown {
 function clip(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null
   return value.slice(0, 1000)
+}
+
+/**
+ * 事件 data 来自协议归一值，正常只含 JSON 标量；`BigInt` 仍可能由上层注入。
+ * `JSON.stringify` 遇到 BigInt 会直接抛错，这里统一转十进制字符串，保持 64 位精度。
+ */
+function bigintSafe(value: unknown): unknown {
+  if (typeof value === 'bigint') return value.toString()
+  if (Array.isArray(value)) return value.map(bigintSafe)
+  if (value === null || typeof value !== 'object') return value ?? null
+  // 只处理普通 JSON 容器；Date 等协议对象应已在 `neutralValue` 里变成标量。
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, bigintSafe(entry)]),
+  )
 }

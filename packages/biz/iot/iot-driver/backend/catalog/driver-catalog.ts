@@ -125,8 +125,8 @@ const INSTALLED: readonly Descriptor[] = [
       ],
     }),
   descriptor('opcua', 'OPC UA', 'opcua',
-    // 阶段 2 放开 INVOKE（OPC UA Call Service 已实现）；OBSERVE/EVENTS 待后续阶段。
-    ['READ', 'WRITE', 'INVOKE'], ['tcp'], 'tcp',
+    // OBSERVE（Value 监控）/ EVENTS（EventNotifier）已由 opcua-ts 的会话订阅管理器接入。
+    ['READ', 'WRITE', 'INVOKE', 'OBSERVE', 'EVENTS'], ['tcp'], 'tcp',
     'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature',
     {
       // 连接页按这份清单渲染；凭证模型已从 Kotlin Milo 的 JKS 换成 node-opcua 的 PEM。

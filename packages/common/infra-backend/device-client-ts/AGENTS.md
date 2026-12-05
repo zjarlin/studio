@@ -23,10 +23,11 @@
   `supportsInvoke()` / `supportsEvents()` 类型守卫，客户端用 `DeviceClient.supportsInvoke`
   / `supportsEvents` 声明；都不进 DeviceSession 最小集。
   OBSERVE 不改方法集：`subscribe(addresses)` 仍属最小集，支持的会话在其中建监控项、让
-  read 从推送缓存取最新值；客户端用 `DeviceClient.supportsObserve` 声明。
+  read 从推送缓存取最新值。
 - `backend/runtime.ts`：`DeviceClientRuntime`，按连接 id 管会话，连接串/驱动变化时重建，
   会话失活在下一轮 ensure 时重建，读操作可批量，写操作不重放。
-  `invoke()` / `subscribeEvents()` 建会话后探测能力守卫，不支持就明确抛错，不静默成功。
+  `invoke()` 建会话后探测能力守卫；`subscribeEvents()` 先用 `supportsEvents(connection)`
+  看客户端声明，再建会话并复核会话守卫。不支持就明确抛错、不额外建链，也不静默成功。
 
 ## 不能做的事
 

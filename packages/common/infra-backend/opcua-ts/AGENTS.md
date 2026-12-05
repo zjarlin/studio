@@ -45,14 +45,24 @@
   （独立接口，不进 DeviceSession 最小集），用 `constructEventFilter(fields)` 建 EventFilter，
   `attributeId: AttributeIds.EventNotifier`，事件回调是 `on('changed', Variant[])`（**不是** `on('event')`），
   按字段名顺序 `neutralValue` 映射成 Record。返回的取消函数 terminate 单个监控项，不影响 OBSERVE。
-- `createOpcUaDeviceClient()` 标 `supportsInvoke/supportsObserve/supportsEvents: true`；
+- `createOpcUaDeviceClient()` 标 `supportsInvoke: true` 与 `supportsEvents: true`；
+  OBSERVE 由 `subscribe(addresses)` 承担，没有独立的 `supportsObserve` 标志。
   descriptor 声明 READ/WRITE/INVOKE/OBSERVE/EVENTS。
+
+## 远端健康与建项失败
+
+- **远端健康是 `isConnected()` 的一部分**：`OpcUaSession` 监听 client `connection_lost`、
+  session `session_closed` / `keepalive_failure`；`OpcUaSubscriptionManager` 监听
+  subscription `status_changed`（非 Good，典型 `BadTimeout`）与 `terminated`。
+  任一出现后 `isConnected()` 为 false，worker 关闭旧会话并重建，绝不复用已终止订阅。
+- **建项结果为 Bad 必须当失败**：`CreateMonitoredItems` 返回 Bad 时 node-opcua 已同步发出
+  `err` 并移除监听器，事后挂 `changed` 只会得到「建订成功但永远收不到事件」。Value 与
+  Event 两条路径都检查 `item.statusCode`，Bad 时 terminate 新项并抛错。
+- 事件订阅的自愈仍由 worker 的退避重连驱动（collection-worker 的 `pollEventBinding`）；
+  这里保证它能看到失效状态，不负责自行重连。
 
 ## 不能做的事
 
 - 不要在通用包 device-client-ts 里塞 OPC UA 专属语义（端点匹配、安全策略、NodeId）。
 - 不要把 EVENTS/INVOKE 塞进 DeviceSession 最小集：它们是独立可选接口 + 类型守卫
   （supportsEvents / supportsInvoke），不支持的协议不应被迫实现空方法。
-- 事件订阅的断线自愈依赖 worker 的退避重连（collection-worker 的 `pollEventBinding`）；
-  会话断开时 node-opcua 会 terminate 监控项，但本地 `isConnected()` 只看标志位——
-  彻底的自愈重建需后续在 runtime 层做会话活性探测，本阶段不伪造该能力。

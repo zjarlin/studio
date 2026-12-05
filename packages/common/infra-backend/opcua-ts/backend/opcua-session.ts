@@ -1,6 +1,8 @@
 /**
  * OPC UA 设备会话：实现通用 DeviceSession 最小集（connect / subscribe / read /
- * write / isConnected / close）。
+ * write / isConnected / close），并额外实现两个可选能力：INVOKE（Call Service）
+ * 与 EVENTS（EventNotifier 订阅）。OBSERVE 不扩展方法集，仍由 subscribe(addresses)
+ * 建立 Value 监控、read() 优先取订阅缓存。
  *
  * 只 import 细粒度包（node-opcua-client / node-opcua-nodeid / node-opcua-certificate-manager
  * 等），不 import umbrella `node-opcua`——后者在模块顶层执行 findPackageRoot(import.meta.dirname)，
@@ -13,6 +15,9 @@ import type {
   DeviceSession,
   DeviceReading,
   DeviceConnectionLike,
+  DeviceEvent,
+  DeviceEventSource,
+  DeviceEventSubscription,
   DeviceInvokable,
   DeviceInvocation,
   DeviceInvocationResult,
@@ -27,17 +32,27 @@ import { parseOpcUaConnection, POLICY_URIS, type OpcUaSecuritySettings } from '.
 import { neutralValue, variantOptionsFor, argumentVariantOptions, type NodeValue } from '../shared/node-values.ts'
 import type { OpcUaCertificateStore } from '../shared/certificate-store.ts'
 import { preparePki } from './opcua-certificates.ts'
+import { OpcUaSubscriptionManager } from './opcua-subscription.ts'
 
 function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
 }
 
-export class OpcUaSession implements DeviceSession, DeviceInvokable {
+export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEventSource {
   private client: OPCUAClient | undefined
   private session: ClientSession | undefined
+  private subscriptions: OpcUaSubscriptionManager | undefined
   private readonly settings: OpcUaSecuritySettings
   private connected = false
   private closed = false
+  /**
+   * 远端链路已被客户端观测到断开或会话被服务端关闭。
+   *
+   * node-opcua 的重连策略设为 `maxRetry: 0`，不会自愈；这个标志让
+   * `isConnected()` 不再只信本地建链时的布尔值，采集 worker 下一轮就能看到
+   * 失效并走 `close()` + `ensure()` 重建。
+   */
+  private remoteUnavailable = false
 
   constructor(
     private readonly connection: DeviceConnectionLike,
@@ -81,9 +96,13 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable {
     const client = OPCUAClient.create(clientOptions as never)
     this.client = client
     try {
+      this.watchClient(client)
       await client.connect(s.endpointUrl)
       await this.assertEndpointMatches(s, wantedMode)
-      this.session = await client.createSession()
+      const session = await client.createSession()
+      this.session = session
+      this.watchSession(session)
+      this.subscriptions = new OpcUaSubscriptionManager(session)
       this.connected = true
     } catch (error) {
       await client.disconnect().catch(() => undefined)
@@ -113,36 +132,52 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable {
     }
   }
 
-  /** subscribe 在 OPC UA 阶段 1 是空操作：采集周期由 worker 驱动，read 走会话直读。 */
-  async subscribe(_addresses: readonly string[]): Promise<void> {
-    if (!this.connected || this.session === undefined) throw new Error('OPC UA 会话尚未连接')
+  /** 订阅点位：把地址交给会话级监控管理器，变化值留在缓存供后续 read 复用。 */
+  async subscribe(addresses: readonly string[]): Promise<void> {
+    const subscriptions = this.requireSubscriptions()
+    await subscriptions.observe(addresses)
   }
 
-  /** 批量读：返回顺序与入参一致；每个失败点单独产出错误样本，不让一处坏点拖垮整批。 */
+  /** 批量读：优先取订阅缓存，未命中时直读并回填；返回顺序与入参一致。 */
   async read(addresses: readonly string[]): Promise<readonly DeviceReading[]> {
-    const session = this.requireSession()
+    const subscriptions = this.requireSubscriptions()
     if (addresses.length === 0) return []
-    const nodes = addresses.map((address) => ({
+    const cached = addresses.map((address) => subscriptions.cached(address))
+    const missing = addresses.filter((_, index) => cached[index] === undefined)
+    if (missing.length === 0) {
+      return cached.map((reading) => reading ?? { value: null, rawValue: null, quality: 'NO_DATA' })
+    }
+    const session = this.requireSession()
+    const nodes = missing.map((address) => ({
       nodeId: resolveNodeId(address),
       attributeId: AttributeIds.Value,
     }))
     const values = await session.read(nodes, TimestampsToReturn.Both)
-    return addresses.map((address, index) => {
+    const fresh = new Map<string, DeviceReading>()
+    missing.forEach((address, index) => {
       const dv = values[index]
       if (dv === undefined) {
-        return { value: null, rawValue: null, quality: 'NO_DATA', error: '读取未返回数据值' }
+        fresh.set(address, { value: null, rawValue: null, quality: 'NO_DATA', error: '读取未返回数据值' })
+        return
       }
       const quality = statusText(dv.statusCode)
       if (dv.statusCode?.value !== StatusCodes.Good.value && quality !== 'OK' && quality !== 'Good (0x00000000)') {
-        return { value: null, rawValue: null, quality, error: `读取失败：${quality}` }
+        fresh.set(address, { value: null, rawValue: null, quality, error: `读取失败：${quality}` })
+        return
       }
       const sourceTimestamp = dv.sourceTimestamp?.getTime()
-      return {
+      fresh.set(address, {
         value: neutralValue(dv.value?.value),
         rawValue: dv.value?.value,
         quality: 'OK',
         ...(sourceTimestamp === undefined ? {} : { sourceTimeMillis: sourceTimestamp }),
-      }
+      })
+    })
+    for (const [address, reading] of fresh) subscriptions.put(address, reading)
+    return addresses.map((address, index) => cached[index] ?? fresh.get(address) ?? {
+      value: null,
+      rawValue: null,
+      quality: 'NO_DATA',
     })
   }
 
@@ -203,23 +238,80 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable {
     }
   }
 
+  /**
+   * 结构化事件订阅（OPC UA EventNotifier）。只对支持事件的服务器/节点有效，
+   * 失败向上抛出；返回的取消函数只终止本次监控项，并由运行时在任务退出时调用。
+   */
+  async subscribeEvents(
+    subscription: DeviceEventSubscription,
+    onEvent: (event: DeviceEvent) => void | Promise<void>,
+  ): Promise<() => Promise<void>> {
+    const subscriptions = this.requireSubscriptions()
+    return await subscriptions.subscribeEvents(subscription, onEvent)
+  }
+
   isConnected(): boolean {
-    return this.connected && !this.closed
+    return this.connected
+      && !this.closed
+      && !this.remoteUnavailable
+      && (this.subscriptions?.isOperational() ?? false)
   }
 
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true
     this.connected = false
+    const subscriptions = this.subscriptions
+    this.subscriptions = undefined
+    await subscriptions?.dispose().catch(() => undefined)
     await this.session?.close().catch(() => undefined)
     await this.client?.disconnect().catch(() => undefined)
     this.session = undefined
     this.client = undefined
   }
 
+  private requireSubscriptions(): OpcUaSubscriptionManager {
+    this.requireSession()
+    const subscriptions = this.subscriptions
+    if (subscriptions === undefined) throw new Error('OPC UA 会话尚未连接')
+    return subscriptions
+  }
+
   private requireSession(): ClientSession {
     if (this.closed || this.session === undefined) throw new Error('设备会话已关闭')
+    if (this.remoteUnavailable) throw new Error('OPC UA 远端链路已断开')
     return this.session
+  }
+
+  /**
+   * 客户端级断链监听。
+   *
+   * `connection_lost` 是 node-opcua 在 secure channel 断开时发的权威信号；
+   * `connection_reestablished` 只有在 `maxRetry > 0` 时才会出现，当前配置不会
+   * 自愈，所以只标记不可用，由上层重建。
+   */
+  private watchClient(client: OPCUAClient): void {
+    client.on('connection_lost', () => {
+      this.remoteUnavailable = true
+      this.connected = false
+    })
+  }
+
+  /**
+   * 会话级关闭/保活失败监听。
+   *
+   * `session_closed` 包括服务端主动关闭与超时；`keepalive_failure` 是保活请求
+   * 失败后 node-opcua 自己认为网络中断。两者任一出现都应让本地会话作废。
+   */
+  private watchSession(session: ClientSession): void {
+    session.on('session_closed', () => {
+      this.remoteUnavailable = true
+      this.connected = false
+    })
+    session.on('keepalive_failure', () => {
+      this.remoteUnavailable = true
+      this.connected = false
+    })
   }
 }
 
