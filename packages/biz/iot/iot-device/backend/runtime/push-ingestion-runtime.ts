@@ -1,0 +1,406 @@
+/**
+ * 推送接入运行时：对齐 `iot_driver_binding` 里的 MQTT 推送连接，常驻消费原始帧
+ * （旧 JVM `PushIngestionRuntime`）。
+ *
+ * ## 与采集 worker 分开的原因
+ *
+ * 采集 worker 由 `iot_assembly_state.enabled` 驱动，推送接入由绑定表驱动；旧 JVM
+ * 也因此给它们两把锁（`iot.assembly.runtime` / `iot.push-ingestion.runtime`），
+ * 并在 `IOT_COLLECTION_ENABLED=false` 时仍允许推送接入运行。这里沿用同一分层：
+ * 本运行时自己拿 `LeaderLoop`，不和采集共用锁，避免「停采集就把推送接入也停了」。
+ *
+ * ## 对齐语义
+ *
+ * - 每秒查询一次期望集合：绑定 + 设备都 `deleted=0`、绑定 `status=1`、
+ *   `transport=MQTT`、`endpoint LIKE 'mqtt:%'`、`subscribeTopics` 是数组；
+ * - 变更检测用 `configuration` 原文比较（旧实现没有 revision 列）；
+ * - 每个绑定的配置与连接串/主题决定一条消费任务；配置变了取消旧任务再起新的；
+ * - 单帧处理失败只记日志，不中断订阅；会话失败按 `min(60s, 1s << failures)`
+ *   退避重建，失败次数封顶 6；
+ * - 取消时只释放本任务的帧消费者；连接在不再被任何任务使用时才关闭。
+ */
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { Db } from '@zjarlin/grm-db/backend'
+import { LeaderLoop, type LeaderTenure } from './leader.ts'
+import { PushIngestionService } from './push-ingestion-service.ts'
+
+/** 单实例锁键；与旧 JVM 同名，迁移期只允许一方运行。 */
+export const PUSH_INGESTION_LOCK_KEY = 'iot.push-ingestion.runtime'
+
+const DEFAULT_TICK_MILLIS = 1_000
+const DEFAULT_RETRY_MILLIS = 1_000
+const MAX_FAILURES = 6
+const MAX_BACKOFF_MILLIS = 60_000
+/** 推送接入的连接超时固定 15 秒（旧 JVM 同值，不读绑定配置）。 */
+const CONNECTION_TIMEOUT_MILLIS = 15_000
+
+/** 一条启用中的推送绑定。 */
+export interface PushBinding {
+  readonly id: string
+  readonly ownerNodeId: string
+  readonly connectionString: string
+  readonly topics: readonly string[]
+  /** 配置原文；任何字段变化都要重建任务。 */
+  readonly fingerprint: string
+}
+
+/** 运行时需要的连接面：读取绑定表 + 集群锁。 */
+export interface PushIngestionDb extends Pick<Db, 'dialect' | 'query' | 'transaction' | 'tryLock'> {}
+
+export interface PushIngestionRuntimeOptions {
+  readonly tickIntervalMs?: number | undefined
+  readonly retryIntervalMillis?: number | undefined
+  readonly logger?: Pick<Console, 'info' | 'warn' | 'error'>
+  /** 注入给测试替换的运行时；缺省用 `startWorker` 相同的 MQTT + OPC UA 客户端。 */
+  readonly devices?: DeviceClientRuntime
+}
+
+interface RunningTask {
+  readonly fingerprint: string
+  readonly controller: AbortController
+  /** 先建对象再赋 `done`：`consume()` 要用 `task` 之外的字段，`.finally()` 又要回写。 */
+  done: Promise<void>
+  readonly connectionId: string
+}
+
+export interface PushIngestionHandle {
+  readonly role: 'leader' | 'standby'
+  dispose(): Promise<void>
+}
+
+/**
+ * 启动推送接入。返回的 `role` 只表示**启动时**是否拿到锁，与采集 worker 同语义。
+ *
+ * 独立实例（测试）可以直接 `new PushIngestionRuntime(...)` 后调 `tick()`，
+ * 不经过 `LeaderLoop`：本类把「对齐一轮」与「持锁常驻」分开，正是为了能测前者。
+ */
+export class PushIngestionRuntime {
+  private readonly tasks = new Map<string, RunningTask>()
+  /** 启动过的连接 id；任务停下后仍留一轮，供 `closeUnused()` 关闭。 */
+  private readonly knownConnections = new Set<string>()
+  private readonly devices: DeviceClientRuntime
+  private readonly ingestion: PushIngestionService
+  private ticking = false
+
+  constructor(
+    private readonly db: PushIngestionDb,
+    private readonly options: PushIngestionRuntimeOptions = {},
+  ) {
+    this.devices = options.devices ?? new DeviceClientRuntime([])
+    this.ingestion = new PushIngestionService(db)
+  }
+
+  get tickIntervalMs(): number {
+    return this.options.tickIntervalMs ?? DEFAULT_TICK_MILLIS
+  }
+
+  /** 对齐一轮期望集合；不可重入。 */
+  async tick(): Promise<void> {
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      const wanted = new Map((await this.pushBindings()).map((binding) => [binding.id, binding]))
+      // 1) 配置变化或被删/停用的任务先停；与旧实现同序：取消在启动之前。
+      for (const [id, task] of [...this.tasks]) {
+        if (wanted.get(id)?.fingerprint === task.fingerprint) continue
+        await this.stopTask(id, task)
+      }
+      // 2) 新配置起任务。
+      for (const binding of wanted.values()) {
+        if (this.tasks.has(binding.id)) continue
+        this.start(binding)
+      }
+      // 3) 关闭不再被任何任务使用的连接。
+      await this.closeUnused()
+    } finally {
+      this.ticking = false
+    }
+  }
+
+  /** 停止全部任务并关闭会话。 */
+  async dispose(): Promise<void> {
+    await Promise.all([...this.tasks.entries()].map(([id, task]) => this.stopTask(id, task)))
+    this.tasks.clear()
+    await this.devices.dispose()
+  }
+
+  /** 读取期望集合；SQL 按方言处理 JSON 字段。 */
+  async pushBindings(): Promise<readonly PushBinding[]> {
+    const jsonText = this.db.dialect() === 'sqlite'
+      ? 'json_extract(b.configuration, \'$.transport\')'
+      : "b.configuration->>'transport'"
+    const endpointText = this.db.dialect() === 'sqlite'
+      ? 'json_extract(b.configuration, \'$.endpoint\')'
+      : "b.configuration->>'endpoint'"
+    const topicsArray = this.db.dialect() === 'sqlite'
+      ? "json_type(b.configuration, '$.subscribeTopics') = 'array'"
+      : "jsonb_typeof(b.configuration->'subscribeTopics') = 'array'"
+    // `text()` 让 SQLite 的 TEXT 与 PG 的 jsonb 都交出同一份原文；这是变更检测的
+    // 唯一依据，不能让驱动按方言给出不同形状（对象 vs 字符串）。
+    const configurationExpr = this.db.dialect() === 'sqlite'
+      ? 'b.configuration'
+      : 'b.configuration::text'
+    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+      `SELECT CAST(b.id AS TEXT) AS id, CAST(b.owner_node_id AS TEXT) AS owner_node_id, `
+      + `${configurationExpr} AS configuration `
+      + `FROM iot_driver_binding b JOIN iot_device d ON d.id = b.owner_node_id `
+      + `WHERE b.deleted = ? AND b.status = ? AND d.deleted = ? `
+      + `AND ${jsonText} = ? AND ${endpointText} LIKE ? AND ${topicsArray} ORDER BY b.id`,
+    ), [0, 1, 0, 'MQTT', 'mqtt:%'])
+    const bindings: PushBinding[] = []
+    for (const row of rows.rows) {
+      const raw = text(row.configuration)
+      // 一条绑定配置损坏不能拖垮整个 tick：跳过它并告警，其余绑定照常收敛。
+      let configuration: Record<string, unknown>
+      try {
+        configuration = parseConfiguration(raw)
+      } catch (error) {
+        this.options.logger?.warn('MQTT 推送绑定配置无效，已跳过', {
+          binding: text(row.id),
+          error: errorMessage(error),
+        })
+        continue
+      }
+      const topics = topicsOf(configuration.subscribeTopics)
+      const connectionString = stringOrEmpty(configuration.endpoint)
+      if (connectionString === '' || topics.length === 0) continue
+      bindings.push({
+        id: text(row.id),
+        ownerNodeId: text(row.owner_node_id),
+        connectionString,
+        topics,
+        fingerprint: raw,
+      })
+    }
+    return bindings
+  }
+
+  private start(binding: PushBinding): void {
+    const controller = new AbortController()
+    const connectionId = `push:${binding.id}`
+    this.knownConnections.add(connectionId)
+    const task: RunningTask = {
+      fingerprint: binding.fingerprint,
+      controller,
+      connectionId,
+      done: Promise.resolve(),
+    }
+    task.done = this.consume(binding, connectionId, controller.signal)
+      .catch((error) => {
+        this.options.logger?.warn('MQTT 推送接入任务结束', { binding: binding.id, error: errorMessage(error) })
+      })
+      .finally(() => {
+        if (this.tasks.get(binding.id)?.controller === controller) this.tasks.delete(binding.id)
+      })
+    this.tasks.set(binding.id, task)
+  }
+
+  private async stopTask(id: string, task: RunningTask): Promise<void> {
+    if (this.tasks.get(id) === task) this.tasks.delete(id)
+    task.controller.abort()
+    await task.done
+  }
+
+  /**
+   * 单连接消费循环。
+   *
+   * 与旧实现一致：会话/订阅失败才退避，单帧解码/写库失败只记日志。帧回调不抛
+   * 异常（内部 catch），所以 `subscribeFrames()` 返回的取消函数只在任务被取消、
+   * 会话断线时生效。
+   */
+  private async consume(binding: PushBinding, connectionId: string, signal: AbortSignal): Promise<void> {
+    const connection = {
+      id: connectionId,
+      name: connectionId,
+      driverId: 'mqtt',
+      protocolCode: 'mqtt',
+      connectionString: binding.connectionString,
+      timeoutMillis: CONNECTION_TIMEOUT_MILLIS,
+    }
+    let failures = 0
+    while (!signal.aborted) {
+      let cancel: (() => Promise<void>) | undefined
+      try {
+        const subscription = await this.devices.subscribeFrames(connection, binding.topics, async (frame) => {
+          try {
+            await this.ingestion.ingestConnection(
+              binding.id,
+              frame.channel,
+              new TextDecoder().decode(frame.payload),
+              'TEXT',
+              frame.attributes,
+            )
+          } catch (error) {
+            // 单帧失败不重试、不中断订阅：下一个报文可能就恢复正常。
+            this.options.logger?.warn('MQTT 报文处理失败', {
+              binding: binding.id,
+              channel: frame.channel,
+              error: errorMessage(error),
+            })
+          }
+        }, signal)
+        cancel = subscription.cancel
+        failures = 0
+        // 协议侧流结束（断线/会话关闭）或任务被取消时落定；前者需要重建会话，
+        // 后者由 `signal.aborted` 直接退出。
+        const outcome = await subscription.closed
+        if (signal.aborted) return
+        if (outcome.failed) {
+          throw outcome.error instanceof Error ? outcome.error : new Error(String(outcome.error))
+        }
+      } catch (error) {
+        if (signal.aborted) return
+        await this.devices.close(connectionId).catch(() => undefined)
+        failures = Math.min(failures + 1, MAX_FAILURES)
+        this.options.logger?.warn('MQTT 接入订阅中断', {
+          binding: binding.id,
+          failures,
+          error: errorMessage(error),
+        })
+      } finally {
+        await cancel?.().catch(() => undefined)
+      }
+      if (signal.aborted) return
+      await sleep(backoffMillis(failures), signal)
+    }
+  }
+
+  /**
+   * 关闭本轮已停下、且不再被任何任务占用的连接。
+   *
+   * 会话 id 与绑定 id 一一对应（`push:<bindingId>`）；已停任务在 `stopTask()` 里
+   * 从 `tasks` 删除，所以这里只需对「上一轮见过、这一轮不再出现」的 id 关闭会话。
+   * 直接遍历 `tasks` 永远没有 stale 项，等于什么也不做 —— 泄漏的会话会一直连着
+   * 旧 broker，配置迁移后仍在往旧连接订阅。
+   */
+  private async closeUnused(): Promise<void> {
+    const inUse = new Set([...this.tasks.values()].map((task) => task.connectionId))
+    for (const id of [...this.knownConnections]) {
+      if (inUse.has(id)) continue
+      this.knownConnections.delete(id)
+      await this.devices.close(id).catch(() => undefined)
+    }
+  }
+
+  /** PG 的 `QueryRunner` 不替换 `?`；SQLite 原样。 */
+  private sql(statement: string): string {
+    if (this.db.dialect() === 'sqlite') return statement
+    let index = 0
+    return statement.replace(/\?/g, () => `$${++index}`)
+  }
+}
+
+/**
+ * `subscribeFrames()` 的取消函数只在任务结束/断线后才需要等待；它返回后消费循环
+ * 已经退出，所以这里用 `AbortSignal` 和「取消函数」二选一等待。
+ *
+ * 目前 `DeviceClientRuntime.subscribeFrames()` 的取消函数是幂等的，重复调用安全。
+ */
+function backoffMillis(failures: number): number {
+  // 与旧实现同式：1s << failures，封顶 60s；失败 0 次（正常结束）也至少等 1s。
+  const shift = Math.min(failures, 6)
+  return Math.min(MAX_BACKOFF_MILLIS, DEFAULT_RETRY_MILLIS * 2 ** shift)
+}
+
+function sleep(millis: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, millis)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function parseConfiguration(raw: string): Record<string, unknown> {
+  if (raw.trim() === '') throw new Error('推送绑定配置为空')
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('推送绑定配置不是 JSON 对象')
+    }
+    return parsed as Record<string, unknown>
+  } catch (error) {
+    // 单条绑定配置损坏不能拖垮整个 tick：旧实现也只会让这一行解码失败。
+    throw new Error(`推送绑定配置不是有效 JSON：${errorMessage(error)}`)
+  }
+}
+
+function topicsOf(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter((item) => item !== '')
+}
+
+function stringOrEmpty(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function text(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * 持锁常驻：每秒 tick 一次，直到 `stop()`。
+ *
+ * 与采集 worker 同用 `LeaderLoop`：锁在整段运行期一直握着，进程死亡后另一个
+ * 实例下一次尝试即可接班；没拿到锁也继续重试。
+ */
+export async function startPushIngestion(
+  db: PushIngestionDb,
+  options: PushIngestionRuntimeOptions = {},
+): Promise<PushIngestionHandle> {
+  const runtime = new PushIngestionRuntime(db, options)
+  const logger = options.logger ?? console
+  const loop = new LeaderLoop<number>(db, PUSH_INGESTION_LOCK_KEY, {
+    setup: async () => 0,
+    run: async (_state, tenure) => {
+      logger.info('MQTT 推送接入已当选', { database: db.dialect(), tickMillis: runtime.tickIntervalMs })
+      await runTenure(runtime, tenure, logger)
+    },
+    retryIntervalMillis: options.retryIntervalMillis ?? DEFAULT_RETRY_MILLIS,
+    onError: (error) => logger.error('MQTT 推送接入任期异常，稍后重试', { error: errorMessage(error) }),
+  })
+  loop.start()
+  const first = await loop.first
+  let disposal: Promise<void> | undefined
+  return {
+    role: first === null ? 'standby' : 'leader',
+    dispose() {
+      disposal ??= (async () => {
+        await loop.stop()
+        await runtime.dispose()
+      })()
+      return disposal
+    },
+  }
+}
+
+async function runTenure(
+  runtime: PushIngestionRuntime,
+  tenure: LeaderTenure,
+  logger: Pick<Console, 'info' | 'warn' | 'error'>,
+): Promise<void> {
+  while (!tenure.stopped) {
+    try {
+      await runtime.tick()
+    } catch (error) {
+      // 单轮对齐失败（例如绑定表正被迁移）不退出任期：退出会让锁释放、另一个
+      // 实例接手同样失败的数据，表现为两个进程反复抢锁却都起不来。
+      logger.error('MQTT 推送接入本轮对齐失败', { error: errorMessage(error) })
+    }
+    await tenure.sleep(runtime.tickIntervalMs)
+  }
+}

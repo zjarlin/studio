@@ -35,6 +35,16 @@ export {
 } from './catalog.ts'
 export { genericSchemas, listCapabilities } from './catalog.ts'
 export {
+  TelemetryInputError,
+  decodeJsonTelemetry,
+  decodePayloadText,
+  pathAt,
+  type JsonTelemetryConfig,
+  type JsonTelemetryEvent,
+  type JsonTelemetryMapping,
+  type JsonTimestampUnit,
+} from './mapping/json-telemetry.ts'
+export {
   PLC4X_PROTOCOLS,
   UnsupportedDriverError,
   byteOrderToFormat,

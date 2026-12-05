@@ -16,6 +16,7 @@ import { DevicePreviewService } from './device-preview-service.ts'
 import { DEFAULT_LEADER_RETRY_MILLIS, LeaderLoop } from './leader.ts'
 import { OperationWorker } from './operation-worker.ts'
 import { PlcRuntime } from './plc-runtime.ts'
+import { startPushIngestion } from './push-ingestion-runtime.ts'
 import { RuntimeTelemetryStore } from './telemetry-store.ts'
 import {
   DEFAULT_RETENTION_DAYS,
@@ -66,6 +67,13 @@ export interface WorkerHandle {
    * 成为可能。
    */
   probe(uri: string): Promise<PlcHealth>
+  /**
+   * 推送接入（MQTT 原始帧）启动时是否拿到 `iot.push-ingestion.runtime` 锁。
+   *
+   * 与采集 `role` **分开**：两者是两把锁，可以出现「本实例采推送、别实例采集」。
+   * 关闭推送接入（`IOT_PUSH_INGESTION_ENABLED=false`）时是 `disabled`。
+   */
+  readonly pushIngestion: 'leader' | 'standby' | 'disabled'
   /** 幂等：停止循环、释放采集计划与 PLC 连接。 */
   dispose(): Promise<void>
 }
@@ -101,6 +109,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   let plc: PlcRuntime | undefined
   let devices: DeviceClientRuntime | undefined
   let leader: LeaderLoop<number> | undefined
+  let push: Awaited<ReturnType<typeof startPushIngestion>> | undefined
   let retention: ReturnType<typeof startRetention> | undefined
   try {
     const activePlc = plc = await PlcRuntime.open({ timeoutMs: options.plcTimeoutMs })
@@ -166,6 +175,14 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       },
     })
     activeLeader.start()
+    // 推送接入与采集**独立选主**：旧 JVM 就是两把锁，且 `IOT_COLLECTION_ENABLED=false`
+    // 时推送接入仍运行。锁键不同，所以同一实例可能同时当选，也可能只当选一边。
+    if (options.pushIngestionEnabled !== false) {
+      push = await startPushIngestion(db, {
+        logger,
+        devices: activeDevices,
+      })
+    }
     // `first` 只在**首次结论**上 settle：当选给 requeued 条数，落选给 null。
     // 首次之前的致命错误（例如驱动没实现 tryLock）在这里抛出去，
     // 让配置问题在启动路径上现形，而不是变成一条日志。
@@ -183,6 +200,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     return {
       role,
       requeued: requeued ?? 0,
+      pushIngestion: push?.role ?? 'disabled',
       preview,
       probe: (uri: string) => activePlc.probe(uri),
       dispose() {
@@ -190,6 +208,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
           // 先退位再停清理：退位会等在途的一轮收尾（`collection` 的任务在里面被
           // abort），之后才不会再有人拿这条连接写语句。
           await activeLeader.stop()
+          await push?.dispose()
           await retention?.dispose()
           await collection.dispose()
           await activeDevices.dispose()
@@ -202,6 +221,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     // 走到这里时清理与采集可能已经起了，必须一起停，
     // 否则抛错返回之后仍有一个循环在后台跑。
     await leader?.stop()
+    await push?.dispose()
     await retention?.dispose()
     await devices?.dispose()
     await plc?.dispose()

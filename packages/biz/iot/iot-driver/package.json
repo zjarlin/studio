@@ -11,6 +11,7 @@
     "./backend": "./backend/index.ts",
     "./backend/catalog": "./backend/catalog.ts",
     "./backend/mapping": "./backend/mapping.ts",
+    "./backend/json-telemetry": "./backend/mapping/json-telemetry.ts",
     "./controllers": "./backend/controllers.ts",
     "./di": "./shared/api.ts",
     "./frontend/*": "./frontend/*"

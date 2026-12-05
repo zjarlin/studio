@@ -10,12 +10,16 @@ export { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 export type {
   DeviceClient,
   DeviceConnectionLike,
+  DeviceFrame,
+  DeviceFrameSource,
+  DeviceFrameSubscription,
   DeviceReading,
   DeviceSession,
   DeviceWriteAckOptions,
   DeviceWriteAcknowledged,
   DeviceWriteResult,
 } from '@zjarlin/device-client-ts/shared'
+export { FrameConsumer, FRAME_QUEUE_CAPACITY, MessageInbox, readingOf } from '../shared/message-inbox.ts'
 export type {
   BrokerSettings,
   TopicAddress,

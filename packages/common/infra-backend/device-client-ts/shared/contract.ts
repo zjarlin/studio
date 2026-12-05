@@ -9,10 +9,15 @@
  * NO_DATA / RETAINED / STALE / INVALID_VALUE / 具体错误码），但本包不认识
  * `PropertySample` 类型——样本适配由业务包完成。
  *
- * INVOKE / EVENTS 是**独立的可选能力**：只有支持的协议（OPC UA）才实现
- * `DeviceInvokable` / `DeviceEventSource`，分别用 `supportsInvoke()` / `supportsEvents()`
- * 类型守卫探测。DeviceSession 本身保持最小集，不因为某一个协议多了能力就给所有协议
- * 加空方法。
+ * INVOKE / EVENTS / FRAMES 是**独立的可选能力**：只有支持的协议才实现
+ * `DeviceInvokable` / `DeviceEventSource` / `DeviceFrameSource`，分别用
+ * `supportsInvoke()` / `supportsEvents()` / `supportsFrames()` 类型守卫探测。
+ * DeviceSession 本身保持最小集，不因为某一个协议多了能力就给所有协议加空方法。
+ *
+ * FRAMES 与 EVENTS 是两件事：EVENTS 是协议归一后的结构化事件（字段名由订阅声明
+ * 决定，OPC UA 原生 EventNotification 走这条），FRAMES 是未解码的原始报文
+ * （MQTT 的每条 PUBLISH、通道主题与字节载荷，编解码由入站服务决定）。把原始帧塞进
+ * `DeviceEventSource` 会让事件绑定运行时误以为「这条连接支持结构化事件」。
  */
 /** 订阅型点位的一次读取结果；`quality` 与平台 `PropertySample` 同口径。 */
 export interface DeviceReading {
@@ -45,6 +50,8 @@ export interface DeviceClient {
   readonly supportsInvoke?: boolean
   /** 该客户端创建的会话是否支持结构化事件订阅；缺省 false。 */
   readonly supportsEvents?: boolean
+  /** 该客户端创建的会话是否支持原始帧流；缺省 false。 */
+  readonly supportsFrames?: boolean
   createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession
 }
 
@@ -129,4 +136,43 @@ export interface DeviceEventSource {
 /** 类型守卫：会话是否支持结构化事件订阅。 */
 export function supportsEvents(session: DeviceSession): session is DeviceSession & DeviceEventSource {
   return typeof (session as DeviceSession & Partial<DeviceEventSource>).subscribeEvents === 'function'
+}
+
+/**
+ * 一帧未解码的原始报文。
+ *
+ * `channel` 是协议侧的主题/通道名（MQTT 为实际命中的主题），`attributes` 保留协议
+ * 元数据（MQTT 是 `receivedAt` 与 `retained`，均为字符串，与旧 JVM 帧流同形）。
+ */
+export interface DeviceFrame {
+  readonly channel: string
+  readonly payload: Uint8Array
+  readonly attributes: Record<string, string>
+}
+
+/**
+ * 可选能力：原始帧流。
+ *
+ * `frames()` 每调用一次就是一个独立消费者：只收到调用之后到达的帧，消费者之间
+ * 互不覆盖。返回的可迭代对象在被 `return()`/`throw()` 取消时必须释放自己的队列，
+ * 并且**不能**顺手退订主题——同一条连接上通常还有点位采集在等这些主题的最新帧。
+ */
+export interface DeviceFrameSource {
+  frames(topics: readonly string[], signal?: AbortSignal): AsyncIterable<DeviceFrame>
+}
+
+/** 一次原始帧订阅的句柄：`closed` 在协议侧流结束时落定。 */
+export interface DeviceFrameSubscription {
+  /** 停止消费并等待消费循环退出；幂等。 */
+  cancel(): Promise<void>
+  /**
+   * 消费循环的终局。`failed=false` 表示协议侧流正常结束（断线/关闭），
+   * `failed=true` 携带导致结束的异常（包括单帧回调抛出）。
+   */
+  readonly closed: Promise<{ readonly failed: false } | { readonly failed: true; readonly error: unknown }>
+}
+
+/** 类型守卫：会话是否支持原始帧流。 */
+export function supportsFrames(session: DeviceSession): session is DeviceSession & DeviceFrameSource {
+  return typeof (session as DeviceSession & Partial<DeviceFrameSource>).frames === 'function'
 }

@@ -6,6 +6,7 @@ import { MqttSession } from './mqtt-session.ts'
 export function createMqttDeviceClient(): DeviceClient {
   return {
     driverIds: ['mqtt'],
+    supportsFrames: true,
     createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession {
       const settings = parseBrokerSettings(connection)
       return new MqttSession({

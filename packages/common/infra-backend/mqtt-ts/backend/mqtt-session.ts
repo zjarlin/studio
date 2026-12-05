@@ -11,17 +11,19 @@ import { connect, type MqttClient } from 'mqtt'
 import type {
   DeviceSession,
   DeviceReading,
+  DeviceFrame,
+  DeviceFrameSource,
   DeviceWriteAckOptions,
   DeviceWriteAcknowledged,
   DeviceWriteResult,
 } from '@zjarlin/device-client-ts/shared'
 import type { BrokerSettings } from '../shared/broker-settings.ts'
-import { MessageInbox, readingOf } from '../shared/message-inbox.ts'
+import { MessageInbox, FrameConsumer, readingOf } from '../shared/message-inbox.ts'
 import { parseTopicAddress, payloadOf } from '../shared/topic-address.ts'
 
 const MAX_PAYLOAD_BYTES = 1_048_576
 
-export class MqttSession implements DeviceSession, DeviceWriteAcknowledged {
+export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, DeviceFrameSource {
   private readonly inbox = new MessageInbox()
   private readonly subscribed = new Set<string>()
   /** 写操作串行化：同一会话的回执不会串到另一条写指令上。 */
@@ -101,6 +103,81 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged {
         return { quality: 'TIMED_OUT', error: this.closed ? '会话已关闭' : '等待设备回执超时' }
       }
       return { quality: 'OK' }
+    })
+  }
+
+  /**
+   * 原始帧流：每个调用者一条独立的有界队列。
+   *
+   * 主题允许 `+` / `#`，所以**不能**走 `parseTopicAddress()`（那是点位地址，
+   * 明确拒绝通配符）。订阅复用同一份 `subscribed` 记录：取消一个消费者只移除
+   * 它自己的队列，不退订主题 —— 同连接上可能还有点位采集在等这些主题的最新帧。
+   * 会话关闭或断线时由 `MessageInbox.fail()` 统一中断全部消费者。
+   */
+  frames(topics: readonly string[], signal?: AbortSignal): AsyncIterable<DeviceFrame> {
+    const normalized = normalizeTopics(topics)
+    const inbox = this.inbox
+    const consumer = inbox.listen()
+    let started = false
+    let closed = false
+    const close = (): void => {
+      if (closed) return
+      closed = true
+      inbox.remove(consumer)
+    }
+    const session = this
+    const iterable: AsyncIterable<DeviceFrame> = {
+      async *[Symbol.asyncIterator](): AsyncGenerator<DeviceFrame, void, unknown> {
+        if (started) throw new Error('MQTT 原始帧流不能被重复消费')
+        started = true
+        const onAbort = (): void => close()
+        signal?.addEventListener('abort', onAbort, { once: true })
+        try {
+          await session.subscribeTopics(normalized)
+          while (!closed) {
+            if (signal?.aborted === true) return
+            const frame = await consumer.next(signal)
+            yield {
+              channel: frame.topic,
+              payload: frame.payload,
+              attributes: {
+                receivedAt: String(frame.receivedAt),
+                retained: String(frame.retained),
+              },
+            }
+          }
+        } catch (error) {
+          if (closed || signal?.aborted === true || (error as { name?: string }).name === 'AbortError') return
+          throw error
+        } finally {
+          signal?.removeEventListener('abort', onAbort)
+          close()
+        }
+      },
+    }
+    return iterable
+  }
+
+  /** 原始报文主题的订阅：允许通配符，其它校验与点位订阅一致。 */
+  private async subscribeTopics(topics: readonly string[]): Promise<void> {
+    await this.connect()
+    const client = this.client
+    if (client === undefined) throw new Error('MQTT 客户端未就绪')
+    const missing = topics.filter((topic) => !this.subscribed.has(topic))
+    if (missing.length === 0) return
+    await new Promise<void>((resolve, reject) => {
+      client.subscribe(missing, { qos: this.settings.qos }, (error, granted) => {
+        if (error !== null && error !== undefined) {
+          reject(error)
+          return
+        }
+        if (granted?.some((item) => item.qos === 128) === true) {
+          reject(new Error('Broker 拒绝订阅主题'))
+          return
+        }
+        for (const topic of missing) this.subscribed.add(topic)
+        resolve()
+      })
     })
   }
 
@@ -193,4 +270,18 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged {
       client.once('error', onError)
     })
   }
+}
+
+/** 原始帧主题校验：非空、无空字符、去重后不得为空；允许 `+` / `#` 通配符。 */
+function normalizeTopics(topics: readonly string[]): readonly string[] {
+  if (topics.length === 0) throw new Error('MQTT 订阅主题不能为空')
+  const normalized: string[] = []
+  for (const raw of topics) {
+    const topic = raw.trim()
+    if (topic === '' || topic.includes('\u0000')) {
+      throw new Error('MQTT 订阅主题不能为空或包含空字符')
+    }
+    if (!normalized.includes(topic)) normalized.push(topic)
+  }
+  return normalized
 }

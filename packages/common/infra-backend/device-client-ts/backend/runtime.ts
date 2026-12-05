@@ -12,12 +12,14 @@
  * 端点/安全策略的精确匹配属于协议语义（例如 OPC UA 不得因找不到端点就降级
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
  */
-import { supportsEvents, supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
+import { supportsEvents, supportsFrames, supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
 import type {
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,
   DeviceEventSubscription,
+  DeviceFrame,
+  DeviceFrameSubscription,
   DeviceInvocation,
   DeviceInvocationResult,
   DeviceReading,
@@ -205,6 +207,73 @@ export class DeviceClientRuntime {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
     }
     return await session.subscribeEvents(subscription, onEvent)
+  }
+
+  /**
+   * 该连接是否声明了原始帧流能力。与 `supportsEvents` 同样只看客户端声明、不建链：
+   * 推送接入运行时按绑定表筛选，没有帧能力的协议不该先被建一次无用会话。
+   */
+  supportsFrames(connection: DeviceConnectionLike): boolean {
+    return this.clientOf(connection)?.supportsFrames === true
+  }
+
+  /**
+   * 订阅原始帧流；每一帧交给 `onFrame`。
+   *
+   * 返回 `cancel()` 与 `closed`：`cancel()` 停止消费并等待消费循环退出，
+   * `closed` 在协议侧流自然结束（断线/会话关闭）时也落定。调用方**必须**用
+   * `closed` 判断「连接真的断了」，否则会把「取消成功」误当成「订阅中断」而无谓重连。
+   *
+   * 能力判断在 `ensure()` **之前**，理由同 `subscribeEvents()`。取消只结束本次
+   * 消费并释放它自己的队列，会话本身保留给同连接上的点位采集；会话的关闭由
+   * 推送运行时在「不再被任何绑定使用」时显式 `close(id)`。
+   */
+  async subscribeFrames(
+    connection: DeviceConnectionLike,
+    topics: readonly string[],
+    onFrame: (frame: DeviceFrame) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<DeviceFrameSubscription> {
+    if (!this.supportsFrames(connection)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持原始帧订阅`)
+    }
+    const session = await this.ensure(connection, [])
+    if (!supportsFrames(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持原始帧订阅`)
+    }
+    const controller = new AbortController()
+    const abort = (): void => controller.abort()
+    if (signal?.aborted === true) controller.abort()
+    else signal?.addEventListener('abort', abort, { once: true })
+    const iterator = session.frames(topics, controller.signal)[Symbol.asyncIterator]()
+    let stopping = false
+    const pump = (async () => {
+      try {
+        while (!stopping) {
+          const next = await iterator.next()
+          if (next.done === true) return
+          // 单帧处理失败由调用方决定是否记录；这里不吞异常，异常会结束消费并交给
+          // 调用方按退避重建。
+          await onFrame(next.value)
+        }
+      } finally {
+        stopping = true
+        await iterator.return?.(undefined).catch(() => undefined)
+        signal?.removeEventListener('abort', abort)
+      }
+    })()
+    const closed = pump.then(
+      () => ({ failed: false as const }),
+      (error: unknown) => ({ failed: true as const, error }),
+    )
+    return {
+      cancel: async () => {
+        stopping = true
+        controller.abort()
+        await closed
+      },
+      closed,
+    }
   }
 
   async close(id: string): Promise<void> {
