@@ -100,7 +100,7 @@ export class NotifyResolveService {
           // `contact_override` 是单一联系方式，展开没有意义，保持原样直投。
           const targets = member.memberType === 'ROLE'
             && (member.contactOverride === null || member.contactOverride === undefined || member.contactOverride === '')
-            ? await this.roleMembers(member.memberId)
+            ? await this.roleMembers(String(member.memberId))
             : [member]
           for (const target of targets) {
           const recipient = await this.resolveContact(target, channel.channel, event.tenantId ?? null)

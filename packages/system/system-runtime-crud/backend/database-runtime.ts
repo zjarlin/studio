@@ -865,10 +865,14 @@ export class RuntimeCrud implements RuntimeCrudApi {
       : undefined
     const fallbackProp = typeof fallback?.prop === 'string' ? fallback.prop : undefined
     const fallbackDirection = fallback?.order === 'desc' ? 'desc' : 'asc'
+    // 别名条件不会把 `query.orderBy` 收窄成 `string`（它是一个索引访问的结果，
+    // `noUncheckedIndexedAccess` 下仍带 `undefined`），所以这里把判据与取值合成一次。
     const explicitOrder = typeof query.orderBy === 'string' && query.orderBy.length > 0
+      ? query.orderBy
+      : undefined
     const order = fieldOf(
       resource,
-      explicitOrder ? query.orderBy : (fallbackProp ?? resource.id),
+      explicitOrder ?? fallbackProp ?? resource.id,
       '排序字段非法',
     )
     /**

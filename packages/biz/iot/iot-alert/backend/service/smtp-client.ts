@@ -219,7 +219,7 @@ function openPlain(host: string, port: number): Promise<Socket> {
       socket.setTimeout(0)
       resolve(socket)
     })
-    socket.once('error', (error) => {
+    socket.once('error', (error: Error) => {
       clearTimeout(timer)
       reject(error)
     })
@@ -238,7 +238,7 @@ function openTls(host: string, port: number): Promise<TLSSocket> {
       socket.setTimeout(0)
       resolve(socket)
     })
-    socket.once('error', (error) => {
+    socket.once('error', (error: Error) => {
       clearTimeout(timer)
       reject(error)
     })
@@ -258,7 +258,7 @@ function upgrade(socket: Socket, host: string): Promise<TLSSocket> {
       secure.setTimeout(0)
       resolve(secure)
     })
-    secure.once('error', (error) => {
+    secure.once('error', (error: Error) => {
       clearTimeout(timer)
       reject(error)
     })
