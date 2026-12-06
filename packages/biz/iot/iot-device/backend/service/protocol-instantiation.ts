@@ -61,7 +61,7 @@ export async function loadModelLookup(
   db: Pick<Db, 'queries' | 'queriesIn'>,
   session: OrmSession | null,
   modelIds: readonly (string | null | undefined)[],
-  tenantId: number | null,
+  tenantId: string | null,
 ): Promise<ModelLookup> {
   const ids = [...new Set(modelIds)].filter(
     (id): id is string => typeof id === 'string' && id.trim().length > 0,

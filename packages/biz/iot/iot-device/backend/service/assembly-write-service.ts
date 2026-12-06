@@ -149,7 +149,7 @@ export class AssemblyWriteService {
     kind: Kind,
     id: string,
     input: AssemblyConfiguration,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<AssemblyView> {
     input = {
       ...input,
@@ -363,7 +363,7 @@ export class AssemblyWriteService {
   }
 
   /** `POST /iot/{kind}/assembly/stop`：停用采集并自增 revision（Kotlin `AssemblyWriter.stop()`）。 */
-  async stop(kind: Kind, id: string, tenantId: number | null): Promise<AssemblyView> {
+  async stop(kind: Kind, id: string, tenantId: string | null): Promise<AssemblyView> {
     await this.db.transaction(async (session) => {
       const manager = session
       const node = await this.ownerNode(manager, kind, id, tenantId)
@@ -390,7 +390,7 @@ export class AssemblyWriteService {
     kind: Kind,
     id: string,
     input: { readonly productId: string; readonly expectedRevision: string },
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<AssemblyView> {
     if (kind !== 'device') throw businessError(400, '产品模板只能应用到设备')
     const source = await this.views.view('product', input.productId, tenantId)
@@ -444,7 +444,7 @@ export class AssemblyWriteService {
     manager: OrmSession,
     kind: Kind,
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<string> {
     const sourceEntity = kind === 'device' ? 'IotDevice' : 'IotProduct'
     const sourceTable = kind === 'device' ? 'iot_device' : 'iot_product'
@@ -481,7 +481,7 @@ export class AssemblyWriteService {
   private async resolveComponents(
     manager: OrmSession,
     values: readonly ComponentInstance[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly ResolvedComponent[]> {
     const slots = new Set<string>()
     const resolved: ResolvedComponent[] = []
@@ -540,7 +540,7 @@ export class AssemblyWriteService {
   private async catalogsOf(
     manager: OrmSession,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<ReadonlyMap<string, CatalogEntry>> {
     const entries = new Map<string, CatalogEntry>()
     if (ids.length === 0) return entries
@@ -592,7 +592,7 @@ export class AssemblyWriteService {
     manager: OrmSession,
     owner: string,
     values: readonly ResolvedComponent[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly string[]> {
     const previousRows = await this.rowsOf<{ readonly toNodeId: unknown }>(manager, RELATION, ['toNodeId'], {
       filters: [
@@ -648,7 +648,7 @@ export class AssemblyWriteService {
     manager: OrmSession,
     owner: string,
     values: readonly ConnectionConfiguration[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<Map<string, string>> {
     const localIds = new Set<string>()
     const result = new Map<string, string>()
@@ -696,7 +696,7 @@ export class AssemblyWriteService {
     manager: OrmSession,
     id: string,
     kind: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<string | null> {
     const rows = await this.rowsOf<{ readonly id: unknown }>(manager, NODE, ['id'], {
       filters: [
@@ -721,7 +721,7 @@ export class AssemblyWriteService {
     components: readonly ResolvedComponent[],
     input: AssemblyConfiguration,
     connectionIds: ReadonlyMap<string, string>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<void> {
     const owners = [owner, ...componentNodes]
     // 原实现是一条 `r inner join iot_interaction_instance i on i.id = r.to_node_id` 的语句，
@@ -960,14 +960,18 @@ export class AssemblyWriteService {
     manager: OrmSession,
     kind: string,
     owner: string | null,
-    fallbackTenantId: number | null,
+    fallbackTenantId: string | null,
   ): Promise<string> {
     let tenantId = fallbackTenantId
     if (owner !== null) {
       const rows = await this.db.queriesIn<NodeOwnerRow>(manager, NODE, ['tenantId']).list({
         filters: [{ kind: 'equals', property: 'id', value: bindId(owner) ?? owner }],
       })
-      tenantId = rows.length === 0 ? fallbackTenantId : numberOr(rows[0]!.tenantId, fallbackTenantId ?? 0)
+      // 保留既有语义：owner 自己就是共享节点（`tenant_id IS NULL`）时回填 `'0'`，
+      // 而不是把新节点也做成共享。19 位租户仍按 grm 的文本投影原样继承。
+      tenantId = rows.length === 0
+        ? fallbackTenantId
+        : textOrNull(rows[0]!.tenantId) ?? (fallbackTenantId === null ? '0' : fallbackTenantId)
     }
     const id = legacyIdGenerator.next()
     const bound = bindId(id) ?? String(id)

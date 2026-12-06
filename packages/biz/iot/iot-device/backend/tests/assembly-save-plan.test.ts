@@ -329,7 +329,7 @@ async function saveRoundTrip(
     expectedRevision: view.revision,
     enabled: false,
     ...over,
-  } as never, 7)
+  } as never, '7')
 }
 
 describe('保存：有模型或组件时编译完整计划（真 sql.js）', () => {

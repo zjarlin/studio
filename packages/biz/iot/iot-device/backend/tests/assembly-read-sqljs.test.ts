@@ -613,9 +613,55 @@ describe('装配视图（真 sql.js）', () => {
           intervalMillis: 5_000,
         }],
         enabled: false,
-      }, 7)).rejects.toThrow('事件源地址不能为空：alarm')
+      }, '7')).rejects.toThrow('事件源地址不能为空：alarm')
       // 校验发生在事务前，revision 不能被推进。
-      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      expect((await views.view('device', DEVICE, '7')).revision).toBe('3')
+    })
+  })
+
+  test('保存：新建交互节点继承 19 位租户，回填不经过 Number 舍入', async () => {
+    await withFixture(async ({ db, raw }) => {
+      // 只验图节点继承租户这一条：19 位租户先写进 owner，保存时新建一条属性与
+      // 它的绑定节点。修前 `createNode()` 把 owner 的 `tenant_id` 交给 `numberOr()`，
+      // 于是落库的是 `2080523674778288000` —— 视图下一次按原租户读就找不到这些节点。
+      const tenant = '2080523674778288136'
+      await insertFor(db, 'UPDATE iot_node SET tenant_id = ? WHERE id = ?', [tenant, OWNER])
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, tenant)
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        modelId: null,
+        // 夹具里的产品节点仍挂在租户 7；这条只验新建交互节点继承租户，
+        // 产品引用置空可以避免把「产品节点可见性」混进同一条用例。
+        productId: null,
+        protocol: null,
+        connectionId: null,
+        components: [],
+        connections: [],
+        properties: [{
+          key: 'pressure', connectionId: '', scale: 1, offset: 0, quadratic: 0,
+        }],
+        actions: [],
+        events: [],
+        enabled: false,
+      }, tenant)
+      expect(saved.revision).toBe('4')
+
+      // 直接读原文：本条保存新建的属性与绑定节点都必须继承完整 19 位租户。
+      // 修前它们会落成 `2080523674778288000`，随后按原租户查交互与绑定时整批消失。
+      // 夹具里既有租户 7 的交互节点，所以按租户文本过滤，只取本次新建的这两行。
+      const nodes = raw.exec(
+        `SELECT CAST(id AS TEXT) AS id, kind, CAST(tenant_id AS TEXT) AS tenant FROM iot_node
+         WHERE kind IN ('PROPERTY','BINDING') AND CAST(tenant_id AS TEXT) = ?
+         ORDER BY kind`,
+        [tenant],
+      )
+      expect(nodes[0]?.values.map((row) => [row[1], row[2]])).toEqual([
+        ['BINDING', tenant],
+        ['PROPERTY', tenant],
+      ])
     })
   })
 
@@ -646,10 +692,10 @@ describe('装配视图（真 sql.js）', () => {
           condition: { propertyKey: 'power', operator: '>', value: 1 },
         }],
         enabled: false,
-      }, 7)
+      }, '7')
       expect(saved.revision).toBe('9007199254740995')
 
-      const stopped = await write.stop('device', DEVICE, 7)
+      const stopped = await write.stop('device', DEVICE, '7')
       expect(stopped.revision).toBe('9007199254740996')
       expect(stopped.configuration.enabled).toBe(false)
     })
