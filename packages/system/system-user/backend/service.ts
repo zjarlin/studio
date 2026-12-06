@@ -8,7 +8,10 @@ import {
   declarationValues,
   legacyMenusOf,
   menuRowValues,
+  menuRowUrl,
+  normalizeComponent,
   ownKeyOfMetadataRow,
+  resolveMenuUrl,
   stableMenuId,
   trimSlashes,
   validateCatalog,
@@ -29,6 +32,7 @@ import { MENU_CATALOG_LOCK, type MenuCatalogLock } from './lock.ts'
 /** 目录 / 页面 / 按钮，与 `catalog.ts` 同一套常量。 */
 const TYPE_DIRECTORY = 1
 const TYPE_PAGE = 2
+const TYPE_BUTTON = 3
 
 /** 同步后一行的「父级 + 状态」，用来在多轮保活里推进。 */
 type SettledEntry = readonly [parentId: number, isMenu: boolean]
@@ -220,6 +224,7 @@ export class MenuCatalogService implements MenuCatalogApi {
       ownKeyByMenuId.set(state.menuId, ownKeyOfMetadataRow(state.id))
     }
 
+    const declarationUrls = declarationUrlsOf(catalog)
     const identities = await this.resolveIdentities(catalog, existing, states, statesByMenuId, ownKeyByMenuId)
 
     const present = new Set<string>()
@@ -271,9 +276,16 @@ export class MenuCatalogService implements MenuCatalogApi {
         // 刚写进去的行就是「当前库值」，后续同批声明（以及重复行清理）必须看到它。
         existing.set(menuId, valuesToRow(menuId, effective))
       }
-      // 元数据已接管某行后，同 component/路径/父级的旧行就是种子或外部写入留下的重复；
-      // 不合并的话，同步只维护自己那行，另一行会永久留在侧栏。
-      await this.removeDuplicateMenus(session, declaration, menuId, parentId, existing, claimedMenuIds)
+      // 元数据已接管某行后，同地址的旧行就是种子或外部写入留下的残留；不清理的话，
+      // 前端 `planMenuRoutes` 会把两条同址路由一起停用（`多个菜单使用同一路径`）。
+      await this.removeDuplicateMenus(
+        session,
+        declaration,
+        menuId,
+        declarationUrls.get(declaration.metaId) ?? '',
+        existing,
+        claimedMenuIds,
+      )
       // 记录本次同步后的父子与状态。判断目录是否还有孩子时必须用它，不能用 existing：
       // existing 是同步前的快照，页面刚被改挂到新目录时旧 parent_id 还在，会把旧目录
       // 判成「还有孩子」而保活，结果侧栏留下一个点不开的空壳目录。
@@ -354,6 +366,9 @@ export class MenuCatalogService implements MenuCatalogApi {
     ownKeyByMenuId: Map<number, string>,
   ): Promise<Map<string, number>> {
     const identities = new Map<string, number>()
+    // 页面认领要「component + 完整 URL」两条一起比（见 `matchesLegacyPage`）：
+    // 只比父子相对路径比不出地址 —— 声明是 `published`、库里可能是 `/scada/published`。
+    const declarationUrls = declarationUrlsOf(catalog)
     let pending = sortedByType(catalog.menus)
     while (pending.length > 0) {
       const ready = pending.filter((menu) => menu.parentMetaId === null || identities.has(menu.parentMetaId))
@@ -365,7 +380,8 @@ export class MenuCatalogService implements MenuCatalogApi {
         const identity = `${catalog.application}:${declaration.metaId}`
         const state = states.get(identity)
         const parentId = declaration.parentMetaId === null ? 0 : (identities.get(declaration.parentMetaId) ?? 0)
-        const legacy = legacyMenusOf(declaration, existing, ownKeyByMenuId, parentId)
+        const declarationUrl = declarationUrls.get(declaration.metaId) ?? ''
+        const legacy = legacyMenusOf(declaration, existing, ownKeyByMenuId, parentId, declarationUrl)
         if (state === undefined && legacy.length > 1) {
           throw platformError('validation', `菜单声明匹配到多个旧菜单：${declaration.metaId}`)
         }
@@ -391,8 +407,8 @@ export class MenuCatalogService implements MenuCatalogApi {
   /**
    * 只处理与声明占据**同一地址**、且没有元数据接管的旧菜单行；合并角色授权后删除。
    *
-   * 判据是「同路径 + 同父级」，**不看 `component`**。这一点与 `matchesLegacyPage()`
-   * 必须分开，两者回答的是不同问题：
+   * 判据是「**同完整 URL**」，不看 `component`、也不比 `parent_id` 是否相等。这一点与
+   * `matchesLegacyPage()` 必须分开，两者回答的是不同问题：
    *
    * - `matchesLegacyPage()`：「这一行是不是这条声明的**同一个**页面」（认领旧行用）；
    *   换包会改 component，所以它认不到 —— 那是正确的，认错等于把别人的行接管了。
@@ -412,6 +428,16 @@ export class MenuCatalogService implements MenuCatalogApi {
    * **不动目录与按钮**：目录靠 URL 认领，按钮靠父级+文案认领，
    * 同址残留只出现在页面（`type = 2`）。
    *
+   * ## 为什么比完整 URL 而不是 `parent_id`
+   *
+   * 地址相同的两个页面不一定挂在同一个父级行上。实测形态（`aio_studio_dev` 首轮
+   * 全链迁移后的状态）：种子里有一棵 `文件管理` 目录树，它的子页 `文件列表` 是
+   * `parent + path = (文件管理行, file)`；而源码声明直接挂根级、`path = infra/file`。
+   * 两条路由的完整地址都是 `/infra/file`。按 `parent_id` 比时它们不相等，残留行
+   * 永远不会被清理，前端 `planMenuRoutes` 就把 `/infra/file` 整个停用。
+   *
+   * 只比完整 URL 也不会误删：完整 URL 相同 = 同一前端地址，路由里只能挂一条。
+   *
    * 「有子菜单的异常行不动」：只删授权不删菜单会留下一个点不开的空壳，
    * 而连带删子树等于替用户做了他没要求的破坏。
    */
@@ -419,27 +445,79 @@ export class MenuCatalogService implements MenuCatalogApi {
     session: MenuCatalogDbSession,
     declaration: MenuDeclaration,
     keeperId: number,
-    parentId: number,
+    declarationUrl: string,
     existing: Map<number, MenuRow>,
     claimedMenuIds: ReadonlySet<number>,
   ): Promise<void> {
     // 只有页面参与：目录靠 URL 认领、按钮靠父级+文案认领，重复行问题只出现在页面。
     if (declaration.type !== TYPE_PAGE) return
-    const path = trimSlashes(declaration.path)
+    // 声明地址解析不出来时无从判断「同址」，宁可不清理也不误删。
+    if (declarationUrl === '') return
     const duplicates = [...existing.values()].filter((menu) => menu.id !== keeperId
       && menu.type === TYPE_PAGE
       && !claimedMenuIds.has(menu.id)
-      && trimSlashes(menu.path ?? '') === path
-      && (menu.parentId ?? 0) === parentId)
+      && menuRowUrl(menu, existing) === declarationUrl)
     for (const duplicate of duplicates) {
-      // 有子菜单的异常行不动，避免只删授权不删菜单。
-      const hasChildren = await this.db
+      // 这里要**全部**孩子（按钮要逐条改挂），所以走 `list()` 而不是带 `limit` 的 `range()`。
+      const children = await this.db
         .queriesIn<{ readonly id: unknown }>(session, MENU_MODEL, ['id'])
-        .range({
+        .list({
           filters: [{ kind: 'equals', property: 'parentId', value: String(duplicate.id) }],
-          limit: 1,
         })
-      if (hasChildren.length > 0) continue
+      // 「菜单目录」组行（`type=2`、`component` 为空）不是页面，只是分组壳。
+      // 它的真页面已经被认领到同一地址上（`keeperId` 有组件），所以它现在的孩子
+      // 全是「曾经藏在它下面」的重复入口。孩子改挂到保留行、壳本身删掉即可 ——
+      // 地址不变、授权与子菜单一条不丢。
+      const shell = normalizeComponent(duplicate.component ?? '') === ''
+      if (children.length > 0) {
+        // 页面的孩子只有按钮（页内权限点）时，按钮跟着页面一起改挂到保留行：
+        // 授权、权限码、文案一条不丢。这既包括「菜单目录」壳行（`component` 为空），
+        // 也包括与保留行同址的历史种子页面 —— 实测形态是 2021 年的种子行
+        // `文件列表`、`文件配置`，它们各自带 2 / 5 个按钮挂在保留行同一地址上。
+        if (!shell) {
+          const nonButtons = await this.db
+            .queriesIn<{ readonly id: unknown }>(session, MENU_MODEL, ['id'])
+            .range({
+              filters: [
+                { kind: 'equals', property: 'parentId', value: String(duplicate.id) },
+                { kind: 'notEquals', property: 'type', value: String(TYPE_BUTTON) },
+              ],
+              limit: 1,
+            })
+          // 有**子页面**的页面不动：那是另一个页面挂在这条下面，
+          // 连带删子树等于替用户做了他没要求的破坏。
+          if (nonButtons.length > 0) continue
+        }
+        // 孩子往哪挂，取决于「这条重复行是不是一个分组壳」：
+        //
+        // - **壳行**（`type=2` + 空 `component`，例如种子的 1243「文件管理」）：
+        //   它下面挂着的是**其它兄弟页面**（1090 文件列表、1237 文件配置），
+        //   「文件管理」这个路径段只是它们的共同前缀，不是某一页的孩子。
+        //   所以孩子一律**上提到壳的父级**（`/infra`），保持各自的相对路径 ——
+        //   挂到保留行下面会把「文件配置」缩进成「文件列表」的子菜单，侧栏里多一层。
+        // - **同址的历史页面行**：孩子按定义只有按钮（上面 `nonButtons` 已经挡掉
+        //   带子页面的情形），按钮跟着页面走，挂到保留行。
+        //
+        // 两种情况都不能把保留行自己改挂到自己身上，那会写出一条自环的父级。
+        const targetParentId = shell ? String(duplicate.parentId ?? 0) : String(keeperId)
+        const adopted = children
+          .map((row) => Number(row.id))
+          .filter((id) => Number.isFinite(id) && id !== keeperId)
+          .map((id) => String(id))
+        if (adopted.length > 0) {
+          await this.db
+            .updatesIn(session, MENU_MODEL)
+            .whereIn('id', adopted)
+            .set({ parentId: targetParentId })
+          // 同一批里排在后面的声明（`sortedByType` 保证页面先于按钮）还要靠这份快照
+          // 认领按钮 / 算地址 —— 写成旧值会让刚上提的兄弟页面看起来仍挂在壳下面，
+          // 于是它的按钮认领不到、地址也解析成 `/a/b/c`。
+          for (const id of adopted) {
+            const row = existing.get(Number(id))
+            if (row !== undefined) existing.set(Number(id), { ...row, parentId: Number(targetParentId) })
+          }
+        }
+      }
       // 授权先并入保留行（原先那条 `INSERT … SELECT … WHERE NOT EXISTS` 的
       // 差集语义）；再删重复行的授权与菜单，避免顺序问题。
       //
@@ -695,13 +773,42 @@ function decideOverrides(
   }
   if (current !== undefined) {
     // 没有元数据行但是有自己的值：这些值就是人工改过的。
+    //
+    // `parentId` 例外，而且必须是例外：这一行是**刚被认领的旧行**（按地址/组件接管
+    // 种子数据）时，它的父级还是历史位置（实测：`/infra/file` 的真页面原先挂在
+    // 「菜单目录」组行下）。把它当人工覆盖会让声明里算出来的新父级永远写不进去 ——
+    // 菜单留在旧位置、组行删掉后变成孤儿，侧栏里点不到。
+    // 父级是**声明与目录结构**的产物，和显隐/名称/排序不是一类，不参与覆盖捕获。
     const overrides: Record<string, string> = {}
     for (const [key, value] of Object.entries(current)) {
+      if (key === 'parentId') continue
       if (defaults[key] !== value) overrides[key] = value
     }
     return overrides
   }
   return {}
+}
+
+/**
+ * 每条声明的完整 URL（`metaId` → 去掉首尾斜杠的地址）。
+ *
+ * 目录可以嵌套、父级可能排在自己后面，而 `resolveMenuUrl` 是递归解析的，
+ * 所以这里给它一份「按 metaId 查声明」的查找表，顺序无关 —— 单层循环即可。
+ *
+ * 解析不出来（父级悬空、相对路径挂在根级）时得到空串：调用方据此退化为
+ * 「只在 component 唯一命中时认领」，绝不拿空串去跟库行做等值比较
+ * （否则所有解析失败的声明都会互相认领）。
+ */
+function declarationUrlsOf(catalog: MenuCatalog): Map<string, string> {
+  const byMetaId = new Map(catalog.menus.map((menu) => [menu.metaId, menu]))
+  const urls = new Map<string, string>()
+  for (const menu of catalog.menus) {
+    urls.set(menu.metaId, resolveMenuUrl(menu.path, menu.parentMetaId, (parentMetaId) => {
+      const parent = byMetaId.get(String(parentMetaId))
+      return parent === undefined ? undefined : { path: parent.path, parent: parent.parentMetaId }
+    }))
+  }
+  return urls
 }
 
 /** 按 `type` 升序：目录先落（按钮要等父级），同类型保持原顺序（`Array.sort` 自 2019 起稳定）。 */

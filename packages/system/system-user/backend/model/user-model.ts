@@ -338,7 +338,18 @@ export const MAX_PASSWORD_LENGTH = 16
 /** `UserConstants.MAX_NICKNAME_LENGTH`。 */
 export const MAX_NICKNAME_LENGTH = 30
 
-/** `UserConstants.PROTECTED_ADMIN_USERNAME`：级联删用户时唯一豁免的那个账号。 */
+/**
+ * `UserConstants.PROTECTED_ADMIN_USERNAME`：级联删用户时唯一豁免的那个账号。
+ *
+ * 这是 JVM 常量表里**协议层的缺省值**，与 `system-auth` 的
+ * `DEFAULT_ADMIN_USERNAME` 同值。真实判据在 `dept-write.ts` 里从容器取
+ * （宿主按 `.env` 的 `ADMIN_USERNAME` 绑），这里只用来兜底并避免
+ * `'admin'` 在业务代码里再散落一次。
+ *
+ * 不从 `@zjarlin/system-auth/backend` import 那个常量：本文件是**模型层**，
+ * 只描述「数据长什么样」，引入认证后端的整条 barrel 会让一个纯类型文件的
+ * 求值图多出 Elysia 与口令端口。
+ */
 export const PROTECTED_ADMIN_USERNAME = 'admin'
 
 /** `common_status` 与 `system_user_sex` 两个字典码。 */

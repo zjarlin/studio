@@ -261,9 +261,74 @@ export function matchesLegacyDirectory(menu: MenuDeclaration, row: MenuRow): boo
     && (row.parentId === null || row.parentId === 0)
 }
 
-/** 页面：component 相同；`views/` 前缀与 `.vue` 后缀不算差异。 */
-export function matchesLegacyPage(menu: MenuDeclaration, row: MenuRow): boolean {
-  return row.type === TYPE_PAGE && normalizeComponent(row.component ?? '') === menu.component
+/**
+ * 页面：component 相同、**且完整 URL 相同**。
+ *
+ * 只比 component 不够：`scada/published/index` 是参数化页面，被「已发布页面」与 10 条
+ * 「（画布）」菜单共用，靠路由末段的画面 code 区分。按 component 认领会让 11 条声明
+ * 一起指向同一行，同步直接抛「菜单声明匹配到多个旧菜单」。
+ *
+ * `views/` 前缀与 `.vue` 后缀不算差异（见 `normalizeComponent`）；URL 的比较由调用方
+ * 用 `resolveMenuUrl()` 各自的父级链算好后传进来。
+ */
+export function matchesLegacyPage(
+  menu: MenuDeclaration,
+  row: MenuRow,
+  declarationUrl: string,
+  rowUrl: string,
+): boolean {
+  return row.type === TYPE_PAGE
+    && normalizeComponent(row.component ?? '') === menu.component
+    && rowUrl !== ''
+    && rowUrl === declarationUrl
+}
+
+/**
+ * 把「相对路径 + 父级」解析成完整 URL（去掉首尾斜杠）；解析不出来返回空串。
+ *
+ * 判据与前端 `planMenuRoutes` 的 `resolveMenuPath` 同源：拒绝 `?` `#` `\\`、
+ * 带协议的、以及含 `.` / `..` 段的路径；绝对路径原样取用，相对路径拼在父级之后。
+ *
+ * `lookup` 由调用方按自己的数据源给：声明侧按 `parentMetaId` 查声明表，
+ * 库行侧按 `parentId` 查同步前的整表快照。找不到父级（悬空行）或父级链成环时
+ * 返回空串 —— 这种残行降级为「认不到」，而不是「认错」。
+ */
+export function resolveMenuUrl(
+  path: string,
+  parentKey: string | number | null,
+  lookup: (key: string | number) => { readonly path: string | null; readonly parent: string | number | null } | undefined,
+): string {
+  const resolve = (
+    currentPath: string,
+    currentParent: string | number | null,
+    visited: ReadonlySet<string | number>,
+  ): string => {
+    if (!currentPath) return ''
+    if (/[?#\\]/.test(currentPath) || currentPath.includes('://')) return ''
+    if (currentPath.split('/').some((part) => part === '..' || part === '.')) return ''
+    if (currentPath.startsWith('/')) return trimSlashes(currentPath)
+    if (currentParent === null || visited.has(currentParent)) return ''
+    const parent = lookup(currentParent)
+    if (parent === undefined) return ''
+    const parentUrl = resolve(parent.path ?? '', parent.parent, new Set([...visited, currentParent]))
+    if (parentUrl === '') return ''
+    return trimSlashes(`${parentUrl}/${currentPath}`)
+  }
+  return resolve(path, parentKey, new Set())
+}
+
+/**
+ * 同步前整表快照里某条库行的完整 URL。
+ *
+ * 库行的父级边是 `parent_id`（不是 `parentMetaId`），所以这里按 id 查快照，
+ * 而 `parentId = 0` / `null` 都当根级（与 `declarationValues` 落库时一致）。
+ * 悬空父级与成环都返回空串 —— 这种残行降级为「认不到地址」，不会被当成同址而误删。
+ */
+export function menuRowUrl(row: MenuRow, existing: ReadonlyMap<number, MenuRow>): string {
+  return resolveMenuUrl(row.path ?? '', row.parentId ?? null, (parentId) => {
+    const parent = existing.get(Number(parentId))
+    return parent === undefined ? undefined : { path: parent.path, parent: parent.parentId ?? null }
+  })
 }
 
 /**
@@ -324,7 +389,7 @@ export function uniqueOrNone<TRow>(candidates: readonly TRow[]): readonly TRow[]
  * | 类型 | 首选 | 兜底 |
  * | --- | --- | --- |
  * | 目录 | URL 相同且在根级 | 无（URL 就是目录的身份） |
- * | 页面 | component 相同 | 页内身份相同（包内路径改过、但写了 `v-meta:id`） |
+ * | 页面 | component 唯一命中时直接认；共用组件时 component + 完整 URL | 页内身份相同（包内路径改过、但写了 `v-meta:id`） |
  * | 按钮 | 页内身份相同 | 文案 + 权限码 + **同一父级**（早期种子数据没有元数据行） |
  */
 export function legacyMenusOf(
@@ -332,14 +397,29 @@ export function legacyMenusOf(
   existing: ReadonlyMap<number, MenuRow>,
   ownKeyByMenuId: ReadonlyMap<number, string>,
   parentId: number,
+  declarationUrl: string,
 ): readonly MenuRow[] {
   const ownKey = ownKeyOfDeclaration(menu)
   const rows = [...existing.values()]
+  /** 库行的完整 URL：父级按**同步前的整表快照**解析，悬空/成环时为空串。 */
+  const rowUrlOf = (row: MenuRow): string => menuRowUrl(row, existing)
   if (menu.type === TYPE_DIRECTORY) {
     return rows.filter((row) => matchesLegacyDirectory(menu, row))
   }
   if (menu.type === TYPE_PAGE) {
-    const strong = rows.filter((row) => matchesLegacyPage(menu, row))
+    const sameComponent = rows.filter((row) => row.type === TYPE_PAGE
+      && normalizeComponent(row.component ?? '') === menu.component)
+    // 组件在本次构建里唯一（页面表按 component 建索引），所以「全库只有一行用这个组件」
+    // 时它就是同一页 —— 地址对不上只说明这一行挂在历史位置：实测形态是种子把页面藏在
+    // `菜单目录` 组行下面（`/infra/log/api-access-log`），或组行自己占着声明地址
+    // （`/infra/file/file` 之于 `/infra/file`）。认领它、地址由同步改回来，侧栏才不会
+    // 多出第二条指向同一组件的入口。
+    if (sameComponent.length === 1) return sameComponent
+    // 多行共用组件 = 参数化页面的兄弟路由（见 `matchesLegacyPage`）：只有**地址**能把它们
+    // 分开，所以按「component + 完整 URL」两条一起比。解析不出声明地址时无从比对，
+    // 宁可当新菜单，也不能整批 400。
+    if (declarationUrl === '') return []
+    const strong = sameComponent.filter((row) => matchesLegacyPage(menu, row, declarationUrl, rowUrlOf(row)))
     if (strong.length > 0) return strong
     return uniqueOrNone(rows.filter((row) => ownKeyByMenuId.get(row.id) === ownKey))
   }
