@@ -26,7 +26,12 @@ export {
  * （`GRM_DB` 的 token 在 `grm-db`，两边各自收窄，交叉验证靠这个别名）。
  */
 export { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
-export { lenientVerifier, type PasswordPort } from './password.ts'
+export {
+  ADMIN_USERNAME,
+  DEFAULT_ADMIN_USERNAME,
+  lenientVerifier,
+  type PasswordPort,
+} from './password.ts'
 export { AuthenticationServiceImpl } from './service.ts'
 /**
  * 三条短信认证端点背后的服务（`AuthSmsServiceImpl.kt` 的同构翻译）。

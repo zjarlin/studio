@@ -59,13 +59,13 @@ interface Harness {
   persistedCount(): number
 }
 
-async function openHarness(seedPassword: string): Promise<Harness> {
+async function openHarness(seedPassword: string, username = 'admin'): Promise<Harness> {
   const database = await openAuthSqlite()
   opened.push(database)
   await query(
     database.db,
     'INSERT INTO system_users (id, create_time, username, password, update_time, status) VALUES (?, ?, ?, ?, ?, ?)',
-    [1, '2026-01-01 00:00:00', 'admin', seedPassword, '2026-01-01 00:00:00', 1],
+    [1, '2026-01-01 00:00:00', username, seedPassword, '2026-01-01 00:00:00', 1],
   )
 
   // 只把门禁真正会读的四项交出去。收窄到 `BootstrapPasswordDatabase` 而不是整个
@@ -96,7 +96,7 @@ async function openHarness(seedPassword: string): Promise<Harness> {
  */
 async function run(
   harness: Harness,
-  config: { ADMIN_BOOTSTRAP_PASSWORD?: string },
+  config: { ADMIN_BOOTSTRAP_PASSWORD?: string; ADMIN_USERNAME?: string },
   hasher: (plain: string) => Promise<string>,
 ): Promise<Awaited<ReturnType<typeof ensureBootstrapAdminPassword>>> {
   return await ensureBootstrapAdminPassword(harness.db, config, {
@@ -107,12 +107,16 @@ async function run(
   })
 }
 
-async function readPassword(db: Db): Promise<string | null> {
+async function readPasswordOf(db: Db, username: string): Promise<string | null> {
   const result = await db.connection().query<{ password: string | null }>(
     'SELECT password FROM system_users WHERE username = ?',
-    ['admin'],
+    [username],
   )
   return result.rows[0]?.password ?? null
+}
+
+async function readPassword(db: Db): Promise<string | null> {
+  return await readPasswordOf(db, 'admin')
 }
 
 async function readUpdateTime(db: Db): Promise<string | null> {
@@ -277,5 +281,45 @@ describe('管理员初始凭据门禁', () => {
 
     expect(injected).toBe(true)
     expect(await readPassword(harness.database.db)).toBe(RACING_PASSWORD)
+  })
+
+  // ── 管理员登录名可配置（2026-12-06 生产改名 admin → zjarlin）─────────────
+  //
+  // 这一组钉的是「改库之后服务能不能起来」这件事本身：门禁原先按常量 `'admin'`
+  // 找行，改名之后查不到就抛「管理员账号不存在，拒绝启动」—— 构建与类型全绿，
+  // 只有真启动才会现形。所以用例必须同时覆盖「新名字找得到」与「旧名字找不到时
+  // 报错文案带上当前登录名」两条。
+  test('ADMIN_USERNAME 指向改名后的管理员：门禁按新名字读行', async () => {
+    const harness = await openHarness(PUBLIC_ADMIN_PASSWORD_HASHES[0], 'zjarlin')
+
+    await expect(run(harness, {
+      ADMIN_USERNAME: 'zjarlin',
+      ADMIN_BOOTSTRAP_PASSWORD: 'private-pass-2026',
+    }, async () => 'hashed-private-password')).resolves.toBe('replaced')
+
+    // 写进去的是**这一行**，不是「碰巧也叫 admin 的另一行」。
+    expect(await readPasswordOf(harness.database.db, 'zjarlin')).toBe('hashed-private-password')
+  })
+
+  test('ADMIN_USERNAME 改名之后库还是 admin：拒绝启动，且文案点名当前登录名', async () => {
+    const harness = await openHarness(PUBLIC_ADMIN_PASSWORD_HASHES[0], 'admin')
+
+    await expect(run(harness, {
+      ADMIN_USERNAME: 'zjarlin',
+      ADMIN_BOOTSTRAP_PASSWORD: 'private-pass-2026',
+    }, async () => 'unused')).rejects.toThrow('zjarlin')
+
+    expect(await readPasswordOf(harness.database.db, 'admin')).toBe(PUBLIC_ADMIN_PASSWORD_HASHES[0])
+    expect(harness.persistedCount()).toBe(0)
+  })
+
+  test('ADMIN_USERNAME 缺席时按 admin 走（历史部署行为不变）', async () => {
+    const harness = await openHarness(PUBLIC_ADMIN_PASSWORD_HASHES[1], 'admin')
+
+    await expect(run(harness, {
+      ADMIN_BOOTSTRAP_PASSWORD: 'private-pass-2026',
+    }, async () => 'hashed-private-password')).resolves.toBe('replaced')
+
+    expect(await readPasswordOf(harness.database.db, 'admin')).toBe('hashed-private-password')
   })
 })
