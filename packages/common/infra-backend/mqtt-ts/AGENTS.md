@@ -20,13 +20,25 @@ MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-c
 
 - `./shared`：类型与纯函数。`DeviceClient` / `DeviceSession` / `DeviceConnectionLike` /
   `DeviceReading` 由 `@zjarlin/device-client-ts` 定义，本包仅重导出；MQTT 专有的
-  主题地址与报文解析在 `topic-address.ts`、`message-inbox.ts`、`broker-settings.ts`。
+  主题地址、报文收件箱与事件解码在 `topic-address.ts`、`message-inbox.ts`、
+  `event-data.ts`、`broker-settings.ts`。
+- `./backend` 里的 `mqtt-event-subscription.ts` 把主题报文变成 `DeviceEvent`：
+  `address` 是主题过滤器，`fields` 是 JSON 顶层字段投影（空数组表示整条对象）。
+  retained 报文跳过；坏 JSON / 非对象 / 空报文只丢当前帧；`onDiscard` 抛错也不能
+  中断订阅。19 位整数原文经 `@zjarlin/json-kit/shared` 的旁表保留，字段投影时
+  `copyIntegerText()` 随字段复制，否则新父容器会让精度静默退回舍入值。
 - `./backend`（等同包根）：`MqttSession` / `createMqttDeviceClient`，以及从通用包重导出的
   `DeviceClientRuntime`。这一半依赖 `mqtt`，只能由 Node/Bun 进程导入，浏览器产物不得引用。
 
 ## 不能做的事
 
-- 不要在业务包里再写一份 MQTT 连接串、主题指针或报文质量语义；本包是唯一实现。
+- 不要在业务包里再写一份 MQTT 连接串、主题指针、主题过滤器匹配或报文质量语义；
+  本包是唯一实现。`topicMatches()` 按 MQTT 的层级规则匹配：`+` 恰配一层，
+  `#` 只能是末尾并匹配零到多层。同一连接上的多个消费者必须各自过滤，不能把
+  别的主题的报文当成自己的数据。
+- 不要绕过 `frames().ready`：SUBSCRIBE 被 Broker 接受之前到达的帧不能交付，
+  否则被拒绝的建订会先写事件、后报失败。队列积压要提升为会话失效
+  （`isConnected() === false`），让运行时重建连接，不能留下静默停摆的订阅。
 - 不要把 `shared/` 改成依赖 `mqtt` 或 `node:*`；它是浏览器可导入的纯半边。
 - 不要在本包里 import `@zjarlin/iot-assembly-ui` 或其它 `biz` 包；依赖方向是 `biz → common`。
 - 不要让消费方把平台样本类型传进来；适配发生在业务侧的 `sample-conversion.ts`。

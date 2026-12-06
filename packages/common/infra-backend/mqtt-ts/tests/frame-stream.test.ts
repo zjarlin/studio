@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { FrameConsumer, FRAME_QUEUE_CAPACITY, MessageInbox, type MessageFrame } from '../shared/message-inbox.ts'
+import { FrameConsumer, FRAME_QUEUE_CAPACITY, MessageInbox, topicMatches, type MessageFrame } from '../shared/message-inbox.ts'
 
 /**
  * 原始帧的多消费者队列：钉住「每消费者独立、只收新帧、满队列只断自己」。
@@ -95,6 +95,17 @@ describe('MessageInbox 帧消费', () => {
 })
 
 describe('FrameConsumer 队列语义', () => {
+  test('队列溢出会通知会话失效，避免静默停摆', () => {
+    const consumer = new FrameConsumer(['plant/alarm'])
+    const failures: Error[] = []
+    consumer.onOverflow((error) => { failures.push(error) })
+    for (let index = 0; index < FRAME_QUEUE_CAPACITY + 1; index += 1) {
+      consumer.offer(frame('plant/alarm', String(index)))
+    }
+    expect(failures).toHaveLength(1)
+    expect(failures[0]?.message).toContain('消费积压')
+  })
+
   test('满队列后 offer 不再保留帧', () => {
     const consumer = new FrameConsumer()
     for (let index = 0; index < FRAME_QUEUE_CAPACITY + 5; index += 1) {
@@ -108,5 +119,31 @@ describe('FrameConsumer 队列语义', () => {
     const pending = consumer.next()
     consumer.stop()
     await expect(pending).rejects.toThrow('MQTT 帧订阅已结束')
+  })
+})
+
+describe('MQTT 主题过滤器', () => {
+  test('`+` 恰配一层，`#` 只允许末尾且匹配零到多层', () => {
+    expect(topicMatches('plant/+/alarm', 'plant/a/alarm')).toBe(true)
+    expect(topicMatches('plant/+/alarm', 'plant/a/b/alarm')).toBe(false)
+    expect(topicMatches('+/alarm', 'a/b/alarm')).toBe(false)
+    expect(topicMatches('plant/#', 'plant')).toBe(true)
+    expect(topicMatches('plant/#', 'plant/a/b')).toBe(true)
+    expect(topicMatches('plant/#', 'planters/a')).toBe(false)
+    expect(topicMatches('#', 'anything/at/all')).toBe(true)
+    expect(topicMatches('a/b', 'a/b/c')).toBe(false)
+    expect(topicMatches('a/b', 'a/b')).toBe(true)
+  })
+
+  test('每消费者只投递匹配主题的帧，不把别的主题当自己的数据', async () => {
+    const inbox = new MessageInbox()
+    const alarm = inbox.listen(['plant/+/alarm'])
+    const telemetry = inbox.listen(['plant/+/telemetry'])
+    inbox.accept(frame('plant/a/telemetry', '{"temperature":21}'))
+    inbox.accept(frame('plant/a/alarm', '{"code":"E1"}'))
+    expect(new TextDecoder().decode((await alarm.next()).payload)).toBe('{"code":"E1"}')
+    expect(new TextDecoder().decode((await telemetry.next()).payload)).toBe('{"temperature":21}')
+    inbox.remove(alarm)
+    inbox.remove(telemetry)
   })
 })

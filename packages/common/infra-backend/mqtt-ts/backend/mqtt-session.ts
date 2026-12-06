@@ -11,6 +11,9 @@ import { connect, type MqttClient } from 'mqtt'
 import type {
   DeviceSession,
   DeviceReading,
+  DeviceEvent,
+  DeviceEventSource,
+  DeviceEventSubscription,
   DeviceFrame,
   DeviceFrameSource,
   DeviceWriteAckOptions,
@@ -18,12 +21,13 @@ import type {
   DeviceWriteResult,
 } from '@zjarlin/device-client-ts/shared'
 import type { BrokerSettings } from '../shared/broker-settings.ts'
-import { MessageInbox, FrameConsumer, readingOf } from '../shared/message-inbox.ts'
+import { MessageInbox, FrameConsumer, readingOf, type DeviceFrameStream } from '../shared/message-inbox.ts'
 import { parseTopicAddress, payloadOf } from '../shared/topic-address.ts'
+import { subscribeMqttEvents } from './mqtt-event-subscription.ts'
 
 const MAX_PAYLOAD_BYTES = 1_048_576
 
-export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, DeviceFrameSource {
+export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, DeviceFrameSource, DeviceEventSource {
   private readonly inbox = new MessageInbox()
   private readonly subscribed = new Set<string>()
   /** 写操作串行化：同一会话的回执不会串到另一条写指令上。 */
@@ -114,10 +118,17 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
    * 它自己的队列，不退订主题 —— 同连接上可能还有点位采集在等这些主题的最新帧。
    * 会话关闭或断线时由 `MessageInbox.fail()` 统一中断全部消费者。
    */
-  frames(topics: readonly string[], signal?: AbortSignal): AsyncIterable<DeviceFrame> {
+  frames(topics: readonly string[], signal?: AbortSignal): DeviceFrameStream {
     const normalized = normalizeTopics(topics)
     const inbox = this.inbox
-    const consumer = inbox.listen()
+    // 同一连接可能同时承载点位采集、写回执与多条事件绑定；消费者必须只收自己
+    // 订阅的主题，否则别的主题的 JSON 会被当成事件或遥测数据。
+    const consumer = inbox.listen(normalized, { admitted: false })
+    // 队列积压只打断这个消费者，但它已经不再收帧；把积压提升为会话失效，让
+    // `DeviceClientRuntime` 的健康检查重建整条连接，而不是留下一条静默停摆的订阅。
+    consumer.onOverflow((error) => {
+      if (this.inbox.error === undefined) this.inbox.fail(error)
+    })
     let started = false
     let closed = false
     const close = (): void => {
@@ -125,15 +136,27 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
       closed = true
       inbox.remove(consumer)
     }
+    let readyResolve!: () => void
+    let readyReject!: (error: unknown) => void
+    const ready = new Promise<void>((resolve, reject) => {
+      readyResolve = resolve
+      readyReject = reject
+    })
     const session = this
-    const iterable: AsyncIterable<DeviceFrame> = {
+    const iterable: DeviceFrameStream = {
+      ready,
       async *[Symbol.asyncIterator](): AsyncGenerator<DeviceFrame, void, unknown> {
         if (started) throw new Error('MQTT 原始帧流不能被重复消费')
         started = true
         const onAbort = (): void => close()
         signal?.addEventListener('abort', onAbort, { once: true })
         try {
+          // 握手成功之前到达的帧不能交付：`subscribeEvents()` 必须在建订成功后才
+          // 返回，回调也不能早于那个时刻。先开闸再建订会让握手期报文漏出去，
+          // 所以顺序固定为「建订 → 开闸 → ready」。
           await session.subscribeTopics(normalized)
+          consumer.admit()
+          readyResolve()
           while (!closed) {
             if (signal?.aborted === true) return
             const frame = await consumer.next(signal)
@@ -147,6 +170,7 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
             }
           }
         } catch (error) {
+          readyReject(error)
           if (closed || signal?.aborted === true || (error as { name?: string }).name === 'AbortError') return
           throw error
         } finally {
@@ -156,6 +180,20 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
       },
     }
     return iterable
+  }
+
+  /**
+   * 结构化事件订阅：主题上的 JSON 报文按 `fields` 投影成 `DeviceEvent.data`。
+   *
+   * 复用 `frames()` 的独立消费者队列，所以取消一条事件订阅不会退订主题，也不会
+   * 影响同会话的点位采集或推送接入。保留消息与坏报文在事件层丢弃；接收时间不冒充
+   * `sourceTimeMillis`，缺失时落库保持 NULL。
+   */
+  async subscribeEvents(
+    subscription: DeviceEventSubscription,
+    onEvent: (event: DeviceEvent) => void | Promise<void>,
+  ): Promise<() => Promise<void>> {
+    return await subscribeMqttEvents(this, subscription, onEvent)
   }
 
   /** 原始报文主题的订阅：允许通配符，其它校验与点位订阅一致。 */

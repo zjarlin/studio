@@ -5,6 +5,7 @@
  */
 export { MqttSession } from './mqtt-session.ts'
 export { createMqttDeviceClient } from './mqtt-client.ts'
+export { subscribeMqttEvents, type MqttEventSubscriptionOptions } from './mqtt-event-subscription.ts'
 // 运行时与四个通用契约从 device-client-ts 重导出，保持消费方 import 路径不变。
 export { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 export type {
@@ -19,7 +20,7 @@ export type {
   DeviceWriteAcknowledged,
   DeviceWriteResult,
 } from '@zjarlin/device-client-ts/shared'
-export { FrameConsumer, FRAME_QUEUE_CAPACITY, MessageInbox, readingOf } from '../shared/message-inbox.ts'
+export { FrameConsumer, FRAME_QUEUE_CAPACITY, MessageInbox, readingOf, type DeviceFrameStream } from '../shared/message-inbox.ts'
 export type {
   BrokerSettings,
   TopicAddress,

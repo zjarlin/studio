@@ -13,6 +13,17 @@
 import type { DeviceFrame, DeviceReading } from '@zjarlin/device-client-ts/shared'
 import { valueAt, type TopicAddress } from './topic-address.ts'
 
+/**
+ * 原始帧流句柄：除可迭代的帧之外，还暴露「协议订阅是否建立完成」。
+ *
+ * 事件订阅必须先知道 SUBSCRIBE 是否被 Broker 接受，才能决定 `subscribeEvents()`
+ * 是成功返回还是拒绝。首帧不能承担这个信号：空闲主题可能很久没有报文。
+ * 帧流实现应在 `subscribeTopics()` 成功后 resolve，在任何建订失败时 reject。
+ */
+export interface DeviceFrameStream extends AsyncIterable<DeviceFrame> {
+  readonly ready: Promise<void>
+}
+
 export interface MessageFrame {
   readonly topic: string
   readonly payload: Uint8Array
@@ -31,17 +42,49 @@ export const FRAME_QUEUE_CAPACITY = 1024
  */
 export class FrameConsumer {
   private readonly buffered: MessageFrame[] = []
+  private readonly filters: readonly string[]
   private pending:
     | { readonly resolve: (frame: MessageFrame) => void; readonly reject: (error: unknown) => void }
     | undefined
   private failure: Error | undefined
   private closed = false
+  private admitting: boolean
+  private overflowListener: ((error: Error) => void) | undefined
 
-  /** 投递一帧；队列满时进入失败态并丢弃后续帧。 */
+  /**
+   * `filters` 是 MQTT 主题过滤器，只投递匹配的帧。
+   *
+   * 同一连接上的所有 PUBLISH 都会进 `MessageInbox.accept()`；消费者若不按自己的
+   * 订阅过滤，就会把别的主题（点位采集、写回执、另一条事件绑定）当成自己的数据。
+   * 空数组表示接收全部主题，供只关心「所有报文」的内部测试使用。
+   */
+  constructor(filters: readonly string[] = [], options: { readonly admitted?: boolean } = {}) {
+    this.filters = filters
+    this.admitting = options.admitted ?? true
+  }
+
+  /**
+   * 开闸后才允许 `next()` 交付帧。`frames()` 在 SUBSCRIBE 被 Broker 接受前
+   * 已经注册消费者，此时到达的报文属于握手期；不能假装订阅已成功而先回调。
+   */
+  admit(): void {
+    this.admitting = true
+    this.deliver()
+  }
+
+  /** 队列溢出时通知会话失效；只保留第一个监听者。 */
+  onOverflow(listener: (error: Error) => void): void {
+    this.overflowListener = listener
+  }
+
+  /** 投递一帧；主题不匹配时直接忽略，队列满时进入失败态并丢弃后续帧。 */
   offer(frame: MessageFrame): void {
     if (this.failure !== undefined || this.closed) return
+    if (this.filters.length > 0 && !this.filters.some((filter) => topicMatches(filter, frame.topic))) return
     if (this.buffered.length >= FRAME_QUEUE_CAPACITY) {
-      this.fail(new Error('MQTT 消费积压，采集订阅已中断'))
+      const error = new Error('MQTT 消费积压，采集订阅已中断')
+      this.fail(error)
+      this.overflowListener?.(error)
       return
     }
     this.buffered.push(frame)
@@ -68,7 +111,7 @@ export class FrameConsumer {
 
   async next(signal?: AbortSignal): Promise<MessageFrame> {
     if (this.failure !== undefined) throw this.failure
-    const frame = this.buffered.shift()
+    const frame = this.admitting ? this.buffered.shift() : undefined
     if (frame !== undefined) return frame
     if (this.closed) throw new Error('MQTT 帧订阅已结束')
     if (signal?.aborted === true) throw abortError()
@@ -103,7 +146,7 @@ export class FrameConsumer {
       pending.reject(this.failure)
       return
     }
-    const frame = this.buffered.shift()
+    const frame = this.admitting ? this.buffered.shift() : undefined
     if (frame !== undefined) {
       this.pending = undefined
       pending.resolve(frame)
@@ -139,9 +182,9 @@ export class MessageInbox {
     return this.failure
   }
 
-  /** 注册一个独立消费者；只收到调用之后的新帧，不补发 latest 里的旧帧。 */
-  listen(): FrameConsumer {
-    const consumer = new FrameConsumer()
+  /** 注册一个独立消费者；只收到调用之后、且匹配 `filters` 的新帧，不补发 latest。 */
+  listen(filters: readonly string[] = [], options: { readonly admitted?: boolean } = {}): FrameConsumer {
+    const consumer = new FrameConsumer(filters, options)
     this.consumers.add(consumer)
     return consumer
   }
@@ -212,6 +255,26 @@ export class MessageInbox {
       waiter.resolve(frame)
     }
   }
+}
+
+/**
+ * MQTT 主题过滤器匹配：`+` 匹配恰好一层，`#` 只允许作为末尾并匹配零到多层。
+ *
+ * 订阅 `plant/#` 必须收到 `plant` 本身，这是 MQTT 规范对 `#` 的定义；`+` 不跨层级，
+ * 所以 `+/alarm` 不能命中 `a/b/alarm`。这里按 `/` 切分后逐段比较，不做字符串前缀
+ * 匹配 —— 前缀匹配会让 `plant/#` 收到 `planters/x`，也会让 `a/+` 收到 `a/b/c`。
+ */
+export function topicMatches(filter: string, topic: string): boolean {
+  const filterLevels = filter.split('/')
+  const topicLevels = topic.split('/')
+  for (let index = 0; index < filterLevels.length; index += 1) {
+    const level = filterLevels[index]
+    if (level === '#') return index === filterLevels.length - 1
+    if (index >= topicLevels.length) return false
+    if (level === '+') continue
+    if (level !== topicLevels[index]) return false
+  }
+  return filterLevels.length === topicLevels.length
 }
 
 function isFreshAck(frame: MessageFrame | undefined, sinceMillis: number): boolean {
