@@ -194,14 +194,14 @@ export class ConnectionSettingsService implements DatabaseConnectionApi {
   }
 
   /** 账号当前有效性的最小读：一行用户 + 它的角色码。 */
-  private async accountOf(userId: number): Promise<{ tenantId: number; status: number; roles: readonly string[] } | null> {
+  private async accountOf(userId: number): Promise<{ tenantId: string; status: number; roles: readonly string[] } | null> {
     // 编号以**字符串**绑定：`system_users.id` 是 `bigint`，传 JS `number` 在 sql.js 上
     // 会先舍入；协议层给的 `userId` 也是 19 位整数 `Number()` 回来的。
     const [row] = await this.db.queries<{ tenantId: unknown; status: unknown }>(USER_MODEL, USER_PROPERTIES).list({
       filters: [{ kind: 'equals', property: 'id', value: String(userId) }],
     })
     if (row === undefined) return null
-    const tenantId = integerOf(row.tenantId)
+    const tenantId = positiveDecimalTextOf(row.tenantId)
     if (tenantId === null) return null
     const roleIds = await this.roleIdsOf(userId)
     const roles = roleIds.length === 0
@@ -232,9 +232,29 @@ export class ConnectionSettingsService implements DatabaseConnectionApi {
   }
 }
 
-/** `bigint` 读回来是字符串、`integer` 是数字；两种都要接住，非法值回 `null`。 */
+/** 小整数列（例如 `status`）读回来是数字；非法值回 `null`。 */
 function integerOf(value: unknown): number | null {
-  if (value === null || value === undefined) return null
-  const parsed = Number(value)
-  return Number.isSafeInteger(parsed) ? parsed : null
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim())
+    return Number.isSafeInteger(parsed) ? parsed : null
+  }
+  return null
+}
+
+/**
+ * 租户号收敛为**正十进制文本**。
+ *
+ * PostgreSQL 的 `bigint` 经驱动读回来是字符串，19 位值一旦经过 `Number()` 就会
+ * 落到相邻整数上；这里只识别十进制文本，不做数值换算。SQLite 若返回安全整数，
+ * 再用 `String()` 转文本是精确的；超出安全范围或格式非法一律拒绝。
+ */
+function positiveDecimalTextOf(value: unknown): string | null {
+  if (typeof value === 'bigint') return value > 0n ? value.toString() : null
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null
+  }
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  return /^[1-9]\d*$/.test(text) ? text : null
 }

@@ -23,7 +23,8 @@ export type ConnectionSettingsDb = Pick<Db, 'queries' | 'selects'>
  * 而这条复核每次打开数据库设置页都会跑。
  */
 export interface DatabaseConnectionAccount {
-  readonly tenantId: number
+  /** 十进制文本：租户号在 PostgreSQL 上是 `bigint`，不允许经过 `Number()` 舍入。 */
+  readonly tenantId: string
   readonly status: number
   readonly roles: readonly string[]
 }
@@ -75,8 +76,8 @@ export interface DatabaseConnectionApi {
 export interface DatabaseDeployment {
   /** 覆盖文件的绝对路径（`:memory:` 形态也走它，写不进去就报错）。 */
   readonly file: string
-  /** 宿主租户；只有它自己的超级管理员可以改实例级配置。 */
-  readonly ownerTenant: number
+  /** 宿主租户的十进制文本；只有它自己的超级管理员可以改实例级配置。 */
+  readonly ownerTenant: string
   /** 部署配置描述（没有覆盖时页面显示的「当前连接」）。 */
   readonly view: ConnectionView
   /** 启动时读到的覆盖（`null` = 用部署配置）。 */

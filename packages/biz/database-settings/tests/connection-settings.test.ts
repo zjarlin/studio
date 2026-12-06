@@ -51,13 +51,13 @@ const DESCRIPTORS: readonly ModelDescriptor[] = [
 ]
 
 const SCHEMA = `
-CREATE TABLE system_users (id INTEGER PRIMARY KEY, tenant_id INTEGER, status INTEGER);
+CREATE TABLE system_users (id INTEGER PRIMARY KEY, tenant_id TEXT, status INTEGER);
 CREATE TABLE system_role (id INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE system_user_role (user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (user_id, role_id));
 `
 
-/** 宿主租户；只有它自己的超级管理员可以改实例级配置。 */
-const OWNER = 2002
+/** 宿主租户；刻意取 19 位值，守住授权比较不能经过 `Number()` 舍入。 */
+const OWNER = '9223372036854775807'
 /**
  * 管理员编号。
  *
@@ -134,7 +134,7 @@ async function seedAccount(
   db: DbService,
   account: {
     readonly id: number
-    readonly tenantId: number
+    readonly tenantId: string
     readonly status: number
     readonly roles: readonly (readonly [number, string])[]
   },
@@ -242,8 +242,10 @@ describe('三条端点的三道闸门', () => {
     for (const context of [
       { principal: principalOf({ roles: ['tenant_admin'] }) },
       { principal: principalOf({ roles: [] }), visitTenantId: OWNER },
-      { principal: principalOf(), visitTenantId: 7 },
-      { principal: principalOf({ tenantId: 7 }), visitTenantId: 7 },
+      { principal: principalOf(), visitTenantId: '7' },
+      { principal: principalOf({ tenantId: '7' }), visitTenantId: '7' },
+      // 19 位宿主租户的相邻值：`Number()` 会把两者舍入成同一个 double，必须拒绝。
+      { principal: principalOf({ tenantId: '9223372036854775806' }), visitTenantId: OWNER },
     ] satisfies HttpContext[]) {
       const error = await call('GET', context).catch((thrown: unknown) => thrown)
       expect(isPlatformError(error) && error.kind).toBe('authorization')
@@ -271,7 +273,7 @@ describe('三条端点的三道闸门', () => {
     await db.connection().query('UPDATE system_users SET status = 1 WHERE id = ?', [ADMIN_ID])
 
     // ③ 账号被挪到别的租户（令牌里的 tenantId 是旧的）。
-    await db.connection().query('UPDATE system_users SET tenant_id = 7 WHERE id = ?', [ADMIN_ID])
+    await db.connection().query('UPDATE system_users SET tenant_id = ? WHERE id = ?', ['9223372036854775806', ADMIN_ID])
     await expect(authorize()).rejects.toThrow('无权管理数据库连接')
     await db.connection().query('UPDATE system_users SET tenant_id = ? WHERE id = ?', [OWNER, ADMIN_ID])
 
