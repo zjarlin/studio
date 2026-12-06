@@ -12,6 +12,7 @@
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
+import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 import { emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
@@ -312,7 +313,7 @@ export class RuntimeTelemetryStore {
         event.key,
         event.source,
         sourceTime,
-        JSON.stringify(bigintSafe(event.data) ?? null),
+        stringifyEventData(event.data),
       ])
       return true
     })
@@ -480,18 +481,23 @@ function clip(value: string | null | undefined): string | null {
 }
 
 /**
- * 事件 data 来自协议归一值，正常只含 JSON 标量；`BigInt` 仍可能由上层注入。
- * `JSON.stringify` 遇到 BigInt 会直接抛错，这里统一转十进制字符串，保持 64 位精度。
+ * 序列化事件 data，同时保留原值里的 JSON 数字原文。
+ *
+ * 不能先把对象递归复制一遍再 `JSON.stringify`：`parseJsonPreservingNumbers()` 产的
+ * `JSON.rawJSON` 标记原型是 `null`，复制会把它变成普通对象；`parseJsonPreservingIntegers()`
+ * 把原文记在「父容器 + 槽位」的旁表里，复制后的父容器不在表中，19 位整数就退回舍入值。
+ * 因此这里直接对原树序列化，只在 replacer 里处理 BigInt 与旁表命中的整数字面量。
  */
-function bigintSafe(value: unknown): unknown {
-  if (typeof value === 'bigint') return value.toString()
-  if (Array.isArray(value)) return value.map(bigintSafe)
-  if (value === null || typeof value !== 'object') return value ?? null
-  // 只处理普通 JSON 容器；Date 等协议对象应已在 `neutralValue` 里变成标量。
-  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
-    return value
-  }
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, bigintSafe(entry)]),
-  )
+function stringifyEventData(value: unknown): string {
+  const rawJson = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON
+  const text = JSON.stringify(value, function replacer(this: unknown, key: string, node: unknown) {
+    if (typeof node === 'bigint') return node.toString()
+    if (typeof node !== 'number' || Number.isSafeInteger(node) || rawJson === undefined) return node
+    const parent = this
+    if (parent === null || typeof parent !== 'object') return node
+    const original = exactIntegerTextAt(parent, key)
+    if (original === undefined || JSON.stringify(node) === original) return node
+    return rawJson(original)
+  })
+  return text ?? 'null'
 }

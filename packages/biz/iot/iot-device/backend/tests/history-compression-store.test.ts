@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
+import { parseJsonPreservingIntegers, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import {
   clearTelemetrySampleListeners,
@@ -426,6 +427,46 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     })).toBe(false)
 
     expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(0)
+  })
+
+  test('事件 data 的 19 位整数按原文落库，不因 BigInt 归一复制而舍入', async () => {
+    // 两种输入形状都不能丢原文：`parseJsonPreservingNumbers()` 给的是 `JSON.rawJSON`
+    // 标记，`parseJsonPreservingIntegers()` 把原文记在原父容器的旁表里。若先把 data
+    // 递归复制再序列化，标记会变成普通对象、旁表也会因为父容器身份改变而失效。
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const big = '2080523674778288136'
+
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: parseJsonPreservingNumbers(`{"nested":{"id":${big}}}`),
+    })).toBe(true)
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: parseJsonPreservingIntegers(`{"nested":{"id":${big}}}`),
+    })).toBe(true)
+
+    const rows = raw.query('SELECT data FROM iot_observed_event ORDER BY id').all() as { data: string }[]
+    expect(rows.map((row) => row.data)).toEqual([
+      `{"nested":{"id":${big}}}`,
+      `{"nested":{"id":${big}}}`,
+    ])
+  })
+
+  test('事件 data 里的 BigInt 仍按十进制字符串写入', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: { nested: { id: 2080523674778288136n } },
+    })).toBe(true)
+
+    const row = raw.query('SELECT data FROM iot_observed_event').get() as { data: string }
+    expect(row.data).toBe('{"nested":{"id":"2080523674778288136"}}')
   })
 
   test('PostgreSQL 方言的守卫读取带 FOR UPDATE OF s，锁住装配状态行', async () => {
