@@ -74,7 +74,7 @@ export class ContractOperationController extends ApiController {
   /** 本 Controller 不贡献单条路由（每条操作一个基址，见 {@link routeApps}）。 */
   override readonly routeApp: RouteApp<HttpContext> | undefined = undefined
 
-  override readonly routeApps: readonly RouteApp<HttpContext>[]
+  declare readonly routeApps: readonly RouteApp<HttpContext>[]
 
   constructor(
     @inject(ContractCatalogHolder) snapshot: ContractCatalogHolder,

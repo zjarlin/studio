@@ -105,7 +105,7 @@ export class ContractCrudController extends ApiController {
   override readonly routeApp: RouteApp<HttpContext> | undefined = undefined
 
   /** 十七个基址的路由模块，顺序 = 契约清单顺序。 */
-  override readonly routeApps: readonly RouteApp<HttpContext>[]
+  declare readonly routeApps: readonly RouteApp<HttpContext>[]
 
   constructor(
     @inject(ContractCatalogHolder) private readonly snapshot: ContractCatalogHolder,
