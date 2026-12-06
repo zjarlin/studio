@@ -157,6 +157,14 @@ export class OpcUaSubscriptionManager {
         error: `监控项错误：${message}`,
       })
     })
+    // `err` 只说明这一帧读失败，监控项仍可能活着；`terminated` 才是服务端删项
+    // 或本地主动终止。后者必须让会话失效，否则 `read()` 会一直命中最后一次缓存，
+    // 现场表现为「数值冻结但连接诊断正常」。主动关闭时 `disposed` 已置位，
+    // 这里不会再改变健康判据。
+    item.on('terminated', () => {
+      if (this.disposed) return
+      this.markRemoteFailed()
+    })
     this.observed.set(address, item)
     return item
   }
@@ -207,7 +215,15 @@ export class OpcUaSubscriptionManager {
         }))
         .catch(() => undefined)
     })
+    // 监控项级远端终止必须让整个会话失效：node-opcua 在服务端删除监控项时只对
+    // 这个 item 发 terminated，subscription 仍可能是 Good。只靠 subscription 级
+    // 信号会让 worker 一直等一条不会再来事件的订阅。主动取消先置 `cancelled`，
+    // 因此 terminate() 触发的同名事件不会把同会话的其它绑定一起判死。
     let cancelled = false
+    item.on('terminated', () => {
+      if (cancelled) return
+      this.markRemoteFailed()
+    })
     return async () => {
       if (cancelled) return
       cancelled = true
@@ -286,13 +302,22 @@ export class OpcUaSubscriptionManager {
   private watchSubscription(sub: ClientSubscription): void {
     sub.on('status_changed', (status: StatusCode) => {
       if (status.isGood()) return
-      this.remoteFailed = true
-      this.cache.clear()
+      this.markRemoteFailed()
     })
     sub.on('terminated', () => {
-      this.remoteFailed = true
-      this.cache.clear()
+      this.markRemoteFailed()
     })
+  }
+
+  /**
+   * 订阅或任一监控项在本地关闭之外失效。
+   *
+   * 只置状态并清缓存，不自行 terminate：关闭顺序统一交给 `dispose()`，避免和
+   * node-opcua 发布引擎的终止流程互相重入。
+   */
+  private markRemoteFailed(): void {
+    this.remoteFailed = true
+    this.cache.clear()
   }
 }
 

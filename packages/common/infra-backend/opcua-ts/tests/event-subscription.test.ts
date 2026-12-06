@@ -14,14 +14,17 @@ import { OpcUaSubscriptionManager } from '../backend/opcua-subscription.ts'
 
 class FakeMonitoredItem {
   private changed: ((values: readonly Variant[]) => void) | undefined
+  private terminated: (() => void) | undefined
   terminateCalls = 0
   /** 建项结果；Bad 时 node-opcua 不会再用它推送值或事件。 */
   statusCode = StatusCodes.Good
 
   on(event: 'changed', handler: (values: readonly Variant[]) => void): this
   on(event: 'err', handler: (message: string) => void): this
-  on(event: string, handler: ((values: readonly Variant[]) => void) | ((message: string) => void)): this {
+  on(event: 'terminated', handler: () => void): this
+  on(event: string, handler: ((values: readonly Variant[]) => void) | ((message: string) => void) | (() => void)): this {
     if (event === 'changed') this.changed = handler as (values: readonly Variant[]) => void
+    if (event === 'terminated') this.terminated = handler as () => void
     return this
   }
 
@@ -29,8 +32,14 @@ class FakeMonitoredItem {
     this.changed?.(values)
   }
 
+  /** 模拟 node-opcua 的 `_terminate_and_emit()`：终止时总会发出 `terminated`。 */
+  emitTerminated(): void {
+    this.terminated?.()
+  }
+
   async terminate(): Promise<void> {
     this.terminateCalls += 1
+    this.emitTerminated()
   }
 }
 
@@ -203,6 +212,62 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     expect(subscription.items).toHaveLength(3)
     await Promise.all(cancels.map(async (cancel) => await cancel()))
     expect(subscription.items.map((item) => item.terminateCalls)).toEqual([1, 1, 1])
+  })
+
+  test('单个事件监控项被远端终止后，管理器不再报告健康', async () => {
+    const { manager: subscriptionManager, subscription, created } = manager()
+    await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message'] },
+      () => undefined,
+    )
+
+    // 服务端删除监控项时 node-opcua 只对这一个 item 发 terminated，subscription
+    // 本身仍可能是 Good。若这里继续报告健康，worker 会永远等一条不会再来事件的订阅。
+    subscription.items[0]!.emitTerminated()
+
+    expect(subscriptionManager.isOperational()).toBe(false)
+    await expect(
+      subscriptionManager.subscribeEvents({ address: 'ns=2;s=Events2', fields: [] }, () => undefined),
+    ).rejects.toThrow(/已关闭/)
+    expect(created()).toBe(1)
+  })
+
+  test('数据变化监控项被远端终止后，缓存清空且会话不再健康', async () => {
+    const { manager: subscriptionManager, subscription, created } = manager()
+    await subscriptionManager.observe(['ns=2;s=Temperature'])
+    subscriptionManager.put('ns=2;s=Temperature', { value: 21, rawValue: 21, quality: 'OK' })
+
+    // 数据监控项被服务端删除时同样只有 item 级 terminated；若管理器继续健康，
+    // 点位会一直返回最后一次缓存值，现场表现为「数值冻结但连接看着正常」。
+    subscription.items[0]!.emitTerminated()
+
+    expect(subscriptionManager.isOperational()).toBe(false)
+    expect(subscriptionManager.cached('ns=2;s=Temperature')).toBeUndefined()
+    await expect(
+      subscriptionManager.observe(['ns=2;s=Pressure']),
+    ).rejects.toThrow(/已关闭/)
+    expect(created()).toBe(1)
+  })
+
+  test('主动取消一个事件订阅不会把同会话的其它事件订阅一起判死', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const first = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=EventsA', fields: ['Message'] },
+      () => undefined,
+    )
+    const second = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=EventsB', fields: ['Message'] },
+      () => undefined,
+    )
+
+    // 取消会走 node-opcua 的 terminate()，它同样发出 terminated；这是主动关闭，
+    // 不能把同会话上的另一个事件绑定一起判成远端失效。
+    await first()
+
+    expect(subscriptionManager.isOperational()).toBe(true)
+    expect(subscription.items[0]?.terminateCalls).toBe(1)
+    expect(subscription.items[1]?.terminateCalls).toBe(0)
+    await second()
   })
 
   test('同地址并发 observe 只建一个监控项', async () => {
