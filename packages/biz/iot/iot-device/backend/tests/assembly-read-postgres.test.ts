@@ -609,7 +609,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       expect(observations).toHaveLength(1)
       expect(observations[0]?.sample.key).toBe('flow')
       expect(observations[0]?.sample.value).toBe(12.5)
@@ -620,7 +620,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const first = await telemetry.history('device', DEVICE, 7, {
+      const first = await telemetry.history('device', DEVICE, '7', {
         from: new Date(AT[0]).toISOString(),
         to: new Date(AT[1]).toISOString(),
       })
@@ -635,7 +635,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const page = await telemetry.historyPage('device', DEVICE, 7, {
+      const page = await telemetry.historyPage('device', DEVICE, '7', {
         from: new Date(AT[0]).toISOString(),
         to: new Date(AT[2] + 1).toISOString(),
         pageNo: 1,
@@ -652,7 +652,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const rows = await telemetry.statistics('device', DEVICE, 7, {
+      const rows = await telemetry.statistics('device', DEVICE, '7', {
         from: new Date(AT[0]).toISOString(),
         to: new Date(AT[2] + 1).toISOString(),
       })
@@ -669,7 +669,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const buckets = await telemetry.bucketStatistics('device', DEVICE, 7, {
+      const buckets = await telemetry.bucketStatistics('device', DEVICE, '7', {
         propertyId: FLOW,
         from: new Date(AT[0]).toISOString(),
         to: new Date(AT[2] + 1).toISOString(),
@@ -685,7 +685,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const status = await telemetry.status('device', DEVICE, 7)
+      const status = await telemetry.status('device', DEVICE, '7')
       expect(status.map((item) => item.connectionId)).toEqual([CONN_A, CONN_B])
       expect(status[0]?.state).toBe('STALE')
       expect(status[1]?.state).toBe('WAITING')
@@ -711,7 +711,7 @@ describe.skipIf(url === undefined)('协议形状：键集恒出 / JSON 数字 / 
   test('latest：`sourceTimeMillis` / `error` 无值时也出键（null 也是值）', async () => {
     await withFixture(async ({ db }) => {
       const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       const sample = observations[0]?.sample
       expect(Object.hasOwn(sample as object, 'sourceTimeMillis')).toBe(true)
       expect(Object.hasOwn(sample as object, 'error')).toBe(true)
@@ -735,7 +735,7 @@ describe.skipIf(url === undefined)('协议形状：键集恒出 / JSON 数字 / 
       })
       const { db } = fixture
       const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       const rpm = observations.find((item) => item.sample.key === 'rpm')
       // `Long` 原样；`1.50` 过 `Double` 之后是 `1.5`（与 JVM `:48271` 实测一致）。
       expect(JSON.stringify(rpm?.sample.value)).toBe('9223372036854775807')
@@ -753,7 +753,7 @@ describe.skipIf(url === undefined)('协议形状：键集恒出 / JSON 数字 / 
       })
       const { db } = fixture
       const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       const rpm = observations.find((item) => item.sample.key === 'rpm')
       expect(rpm?.sampledAt).toBe('2026-12-04T03:57:09.449170Z')
     })
@@ -762,7 +762,7 @@ describe.skipIf(url === undefined)('协议形状：键集恒出 / JSON 数字 / 
   test('statistics：`min/max/average` 是可计算的 number；`firstAt/lastAt` 是 Instant 形状', async () => {
     await withFixture(async ({ db }) => {
       const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
-      const rows = await telemetry.statistics('device', DEVICE, 7, {
+      const rows = await telemetry.statistics('device', DEVICE, '7', {
         from: new Date(AT[0]).toISOString(),
         to: new Date(AT[2] + 1).toISOString(),
       })

@@ -770,7 +770,7 @@ describe('运行时查询（真 sql.js）', () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       expect(observations).toHaveLength(1)
       expect(observations[0]?.sample.key).toBe('flow')
       expect(observations[0]?.sample.value).toBe(12.5)
@@ -784,7 +784,7 @@ describe('运行时查询（真 sql.js）', () => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
       // 第一条：窗口正好覆盖前两条（`>= 1_800_000_000_000` 且 `< 1_800_000_060_000`）。
-      const first = await telemetry.history('device', DEVICE, 7, {
+      const first = await telemetry.history('device', DEVICE, '7', {
         from: new Date(1_800_000_000_000).toISOString(),
         to: new Date(1_800_000_060_000).toISOString(),
       })
@@ -799,7 +799,7 @@ describe('运行时查询（真 sql.js）', () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const page = await telemetry.historyPage('device', DEVICE, 7, {
+      const page = await telemetry.historyPage('device', DEVICE, '7', {
         from: new Date(1_800_000_000_000).toISOString(),
         to: new Date(1_800_000_120_001).toISOString(),
         pageNo: 1,
@@ -822,14 +822,14 @@ describe('运行时查询（真 sql.js）', () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const filled = await telemetry.historyPage('device', DEVICE, 7, {
+      const filled = await telemetry.historyPage('device', DEVICE, '7', {
         from: new Date(1_800_000_000_000).toISOString(),
         to: new Date(1_800_000_120_001).toISOString(),
         propertyKey: 'flow',
       })
       expect(typeof filled.total).toBe('number')
       // 空结果那支：窗口挪到数据之外。
-      const empty = await telemetry.historyPage('device', DEVICE, 7, {
+      const empty = await telemetry.historyPage('device', DEVICE, '7', {
         from: new Date(1_900_000_000_000).toISOString(),
         to: new Date(1_900_000_060_000).toISOString(),
       })
@@ -863,12 +863,12 @@ describe('运行时查询（真 sql.js）', () => {
       }
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const rows = await telemetry.events('device', DEVICE, 7, '9007199254740993')
+      const rows = await telemetry.events('device', DEVICE, '7', '9007199254740993')
       // 严格大于：游标那条本身不返回；之前那条也不返回。
       expect(rows.map((row) => row.id)).toEqual(['9007199254740995'])
       expect(rows.map((row) => row.key)).toEqual(['after'])
       // 空游标等价于 `0`，三条都在。
-      const all = await telemetry.events('device', DEVICE, 7, null)
+      const all = await telemetry.events('device', DEVICE, '7', null)
       expect(all.map((row) => row.id)).toEqual(events.map(([id]) => id))
     })
   })
@@ -880,9 +880,9 @@ describe('运行时查询（真 sql.js）', () => {
     await withFixture(async ({ db }) => {
       const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
       for (const cursor of ['abc', '-1', '1.5', '12x']) {
-        await expect(telemetry.events('device', DEVICE, 7, cursor)).rejects.toThrow('事件游标无效')
+        await expect(telemetry.events('device', DEVICE, '7', cursor)).rejects.toThrow('事件游标无效')
       }
-      await expect(telemetry.events('device', DEVICE, 8, 'abc')).rejects.toThrow('事件游标无效')
+      await expect(telemetry.events('device', DEVICE, '8', 'abc')).rejects.toThrow('事件游标无效')
     })
   })
 
@@ -890,7 +890,7 @@ describe('运行时查询（真 sql.js）', () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const status = await telemetry.status('device', DEVICE, 7)
+      const status = await telemetry.status('device', DEVICE, '7')
       // 两条连接都按名字排（A 柜、B 柜）。B 柜没有采集状态行 → WAITING。
       expect(status.map((item) => item.connectionId)).toEqual([CONN_A, CONN_B])
       expect(status[0]?.state).toBe('STALE')
@@ -903,7 +903,7 @@ describe('运行时查询（真 sql.js）', () => {
       db.connection().query('UPDATE iot_assembly_state SET enabled = 0 WHERE owner_id = ?', [OWNER])
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const status = await telemetry.status('device', DEVICE, 7)
+      const status = await telemetry.status('device', DEVICE, '7')
       expect(status.map((item) => item.state)).toEqual(['DISABLED', 'DISABLED'])
     })
   })
@@ -929,7 +929,7 @@ describe('协议形状：键集恒出 / JSON 数字 / 时间精度（真 sql.js�
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       const sample = observations[0]?.sample
       // `Object.hasOwn` 而不是 `in`：后者会命中原型链上的同名键（`error` 不巧就有）。
       expect(Object.hasOwn(sample as object, 'sourceTimeMillis')).toBe(true)
@@ -954,7 +954,7 @@ describe('协议形状：键集恒出 / JSON 数字 / 时间精度（真 sql.js�
       ])
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const observations = await telemetry.latest('device', DEVICE, 7)
+      const observations = await telemetry.latest('device', DEVICE, '7')
       const rpm = observations.find((item) => item.sample.key === 'rpm')
       // 序列化后的字节才是判据：`toEqual` 对 `rawJSON` 标记是不透明对象，比不出原文。
       expect(JSON.stringify(rpm?.sample.value)).toBe('9223372036854775807')
@@ -967,7 +967,7 @@ describe('协议形状：键集恒出 / JSON 数字 / 时间精度（真 sql.js�
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const rows = await telemetry.statistics('device', DEVICE, 7, {
+      const rows = await telemetry.statistics('device', DEVICE, '7', {
         from: new Date(1_800_000_000_000).toISOString(),
         to: new Date(1_800_000_120_001).toISOString(),
       })
@@ -990,7 +990,7 @@ describe('协议形状：键集恒出 / JSON 数字 / 时间精度（真 sql.js�
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const telemetry = new TelemetryQueryService(db, views)
-      const rows = await telemetry.history('device', DEVICE, 7, {
+      const rows = await telemetry.history('device', DEVICE, '7', {
         from: new Date(1_800_000_000_000).toISOString(),
         to: new Date(1_800_000_120_001).toISOString(),
       })

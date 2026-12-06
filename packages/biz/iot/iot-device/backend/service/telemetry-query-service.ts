@@ -158,7 +158,7 @@ export class TelemetryQueryService {
   async latest(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly Observation[]> {
     const nodeParam = await this.nodeOf(kind, id, tenantId)
     const rows = await this.rowsOf<SampleRow>(LATEST, ['propertyId', ...SAMPLE_PROPERTIES], {
@@ -185,7 +185,7 @@ export class TelemetryQueryService {
   async preview(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     component: string | null,
   ): Promise<readonly PropertySample[]> {
     if (kind !== 'device') {
@@ -261,7 +261,7 @@ export class TelemetryQueryService {
   async status(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly ConnectionStatusView[]> {
     const nodeParam = await this.nodeOf(kind, id, tenantId)
 
@@ -354,7 +354,7 @@ export class TelemetryQueryService {
   async historyPage(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     query: {
       from?: string | null
       to?: string | null
@@ -421,7 +421,7 @@ export class TelemetryQueryService {
   async history(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     query: {
       from?: string | null
       to?: string | null
@@ -470,7 +470,7 @@ export class TelemetryQueryService {
   async statistics(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     query: { from?: string | null; to?: string | null },
   ): Promise<readonly PropertyStatistics[]> {
     const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
@@ -524,7 +524,7 @@ export class TelemetryQueryService {
   async bucketStatistics(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     query: {
       propertyId?: string | null
       from?: string | null
@@ -575,7 +575,7 @@ export class TelemetryQueryService {
   async events(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     after?: string | null,
   ): Promise<readonly AssemblyEventView[]> {
     const cursor = eventCursorOf(after)
@@ -610,7 +610,7 @@ export class TelemetryQueryService {
   async operations(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly OperationRecord[]> {
     const nodeParam = await this.nodeOf(kind, id, tenantId)
     const rows = await this.rowsOf<OperationRow>(OPERATION, [
@@ -649,7 +649,7 @@ export class TelemetryQueryService {
   }
 
   /** 入口校验（资产存在性 + 归档 + 租户）→ 图节点 id（已绑成精确字符串）。 */
-  private async nodeOf(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<string> {
+  private async nodeOf(kind: 'device' | 'product', id: string, tenantId: string | null): Promise<string> {
     return bindId(await this.views.ownerNodeId(kind, id, tenantId)) ?? ''
   }
 
