@@ -45,14 +45,14 @@ export class NotifyRepository {
   async listPolicies(): Promise<NotifyPolicy[]> {
     const d = this.sql
     const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, `
+      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, `
       + `status, ${d.jsonText('match_conditions')} AS match_conditions, `
       + `${d.jsonText('effective_window')} AS effective_window, `
       + `repeat_interval_seconds, ${d.idColumn('escalation_policy_id', 'escalation_policy_id')} `
       + `FROM iot_notify_policy ORDER BY id`,
     )
     const channels = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id')}, ${d.idColumn('policy_id', 'policy_id')}, level, channel, template_code `
+      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('policy_id', 'policy_id')}, level, channel, template_code `
       + `FROM iot_notify_policy_channel ORDER BY policy_id, level, id`,
     )
     const byPolicy = new Map<string, NotifyPolicyChannel[]>()
@@ -113,7 +113,7 @@ export class NotifyRepository {
           `INSERT INTO iot_notify_policy(name,status,match_conditions,effective_window,`
           + `repeat_interval_seconds,escalation_policy_id,created_at,updated_at) `
           + `VALUES (${name},${status},${jsonSlot(d, match)},${jsonSlot(d, window)},`
-          + `${repeat},${escalation},${nowSql},${nowSql}) RETURNING id`,
+          + `${repeat},${escalation},${nowSql},${nowSql}) RETURNING ${d.idColumn('id', 'id')}`,
           b.bindings,
         )
         resolvedId = String(inserted.rows[0]?.id ?? '')
@@ -170,7 +170,7 @@ export class NotifyRepository {
   async listGroups(): Promise<NotifyGroup[]> {
     const d = this.sql
     const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, status `
+      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, status `
       + `FROM iot_notify_group ORDER BY id`,
     )
     return rows.map((row) => ({
@@ -192,7 +192,7 @@ export class NotifyRepository {
       const inserted = await this.db.query<{ readonly id: unknown }>(
         d.sql(
           `INSERT INTO iot_notify_group(name,description,status,created_at,updated_at) `
-          + `VALUES (${name},${description},${status},${d.nowExpr()},${d.nowExpr()}) RETURNING id`,
+          + `VALUES (${name},${description},${status},${d.nowExpr()},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
         ),
         b.bindings,
       )
@@ -228,7 +228,7 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id')}, ${d.idColumn('group_id', 'group_id')}, member_type, `
+        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('group_id', 'group_id')}, member_type, `
         + `${d.idColumn('member_id', 'member_id')}, channel, contact_override `
         + `FROM iot_notify_group_member WHERE ${d.idEquals('group_id', groupId, b)} ORDER BY id`,
       ),
@@ -256,7 +256,7 @@ export class NotifyRepository {
       const inserted = await this.db.query<{ readonly id: unknown }>(
         d.sql(
           `INSERT INTO iot_notify_group_member(group_id,member_type,member_id,channel,contact_override,created_at) `
-          + `VALUES (${groupId},${memberType},${memberId},${channel},${override},${d.nowExpr()}) RETURNING id`,
+          + `VALUES (${groupId},${memberType},${memberId},${channel},${override},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
         ),
         b.bindings,
       )
@@ -292,7 +292,7 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id')}, ${d.idColumn('group_id', 'group_id')}, member_type, `
+        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('group_id', 'group_id')}, member_type, `
         + `${d.idColumn('member_id', 'member_id')}, channel, contact_override `
         + `FROM iot_notify_group_member WHERE group_id IN (${b.many(groupIds)}) ORDER BY group_id, id`,
       ),
@@ -313,7 +313,7 @@ export class NotifyRepository {
   async listSilences(): Promise<SilenceView[]> {
     const d = this.sql
     const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id')}, ${d.jsonText('matcher')} AS matcher, starts_at, ends_at, reason, status `
+      `SELECT ${d.idColumn('id', 'id')}, ${d.jsonText('matcher')} AS matcher, starts_at, ends_at, reason, status `
       + `FROM iot_notify_silence ORDER BY id`,
     )
     return rows.map((row) => ({
@@ -334,7 +334,7 @@ export class NotifyRepository {
         `INSERT INTO iot_notify_silence(matcher,starts_at,ends_at,reason,status,created_at) `
         + `VALUES (${jsonSlot(d, b.add(JSON.stringify(input.matcher ?? {})))},`
         + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(input.reason)},`
-        + `1,${d.nowExpr()}) RETURNING id`,
+        + `1,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )
@@ -416,7 +416,7 @@ export class NotifyRepository {
         + `repeat_interval_seconds,state,attempts,created_at) `
         + `VALUES (${b.add(plan.tenantId)},${b.add(plan.eventId)},${b.add(plan.policyId)},`
         + `${b.add(plan.channel)},${b.add(plan.recipient)},${b.add(plan.message)},`
-        + `${b.add(plan.repeatIntervalSeconds)},'PENDING',0,${d.nowExpr()}) RETURNING id`,
+        + `${b.add(plan.repeatIntervalSeconds)},'PENDING',0,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )

@@ -14,10 +14,12 @@
  * ## 鉴权与参数
  *
  * 每个 handler 先 `requireLegacyPrincipal(context)` 再读请求体 / 参数；匿名打
- * 写端点在 JVM 上是 401，不能先读体泄露端点存在性。id 用 `legacyIdentifier`
- * 保持十进制字符串，19 位雪花号不经 number。
+ * 写端点在 JVM 上是 401，不能先读体泄露端点存在性。查询参数 id 用
+ * `legacyIdentifier` 保持十进制字符串；请求体里的主键在进入仓储前按旁表原文
+ * 归一，19 位雪花号不经 `number`。保存类端点返回显式 JSON 响应，避免 Elysia
+ * 把数字形态的字符串再解析成 `number`。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   ApiController,
   defineRouteApp,
@@ -25,6 +27,9 @@ import {
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
 import {
+  jsonResponse,
+  LEGACY_BODY_SHAPE_ERROR,
+  legacyBodyLong,
   legacyIdentifier,
   legacySingleParameter,
   requireLegacyPrincipal,
@@ -90,9 +95,10 @@ export class NotifyPolicyController extends ApiController {
           requireLegacyPrincipal(context)
           return this.store.listPolicies()
         }, { detail: DOCS.list })
-        .post('/save', ({ context, rawBody, request }) => {
+        .post('/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.savePolicy(json<NotifyPolicy>(rawBody, request.headers.get('content-type')))
+          const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
+          return jsonResponse(await this.store.savePolicy(policyOf(body)))
         }, { detail: DOCS.save })
         .delete('/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -122,9 +128,11 @@ export class NotifyPolicyController extends ApiController {
           requireLegacyPrincipal(context)
           return this.store.listSilences()
         }, { detail: DOCS.silences })
-        .post('/silence', ({ context, rawBody, request }) => {
+        .post('/silence', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.createSilence(json<SilenceInput>(rawBody, request.headers.get('content-type')))
+          return jsonResponse(await this.store.createSilence(
+            json<SilenceInput>(rawBody, request.headers.get('content-type')),
+          ))
         }, { detail: DOCS.silenceCreate })
         .put('/silence', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
@@ -139,9 +147,12 @@ export class NotifyPolicyController extends ApiController {
           requireLegacyPrincipal(context)
           return this.store.listGroups()
         }, { detail: DOCS.groups })
-        .post('/group/save', ({ context, rawBody, request }) => {
+        .post('/group/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.saveGroup(json<NotifyGroup>(rawBody, request.headers.get('content-type')))
+          const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
+          return jsonResponse(await this.store.saveGroup(
+            normalizeLongFields(body, ['id']) as unknown as NotifyGroup,
+          ))
         }, { detail: DOCS.groupSave })
         .delete('/group/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -151,9 +162,15 @@ export class NotifyPolicyController extends ApiController {
           requireLegacyPrincipal(context)
           return this.store.listMembers(idOf(request, 'groupId'))
         }, { detail: DOCS.members })
-        .post('/group/member/save', ({ context, rawBody, request }) => {
+        .post('/group/member/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.saveMember(json<NotifyGroupMember>(rawBody, request.headers.get('content-type')))
+          const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
+          return jsonResponse(await this.store.saveMember({
+            ...body,
+            id: optionalLong(body, 'id') ?? undefined,
+            groupId: requiredLong(body, 'groupId'),
+            memberId: requiredLong(body, 'memberId'),
+          } as unknown as NotifyGroupMember))
         }, { detail: DOCS.memberSave })
         .delete('/group/member/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -165,6 +182,51 @@ export class NotifyPolicyController extends ApiController {
 
 function json<T>(rawBody: unknown, contentType: string | null): T {
   return receiveJsonBody(typeof rawBody === 'string' ? rawBody : '', contentType) as T
+}
+
+/**
+ * 策略保存请求体：两个主键在交给仓储前归一成十进制字符串。
+ *
+ * `receiveJsonBody()` 的解析结果形状不变，19 位整数的原文只记在旁表里；
+ * 直接把它当 `NotifyPolicy` 用会让仓储读到舍过的 `number`。渠道行按整组
+ * 替换保存，提交的渠道行 `id` 不参与读写。
+ */
+function policyOf(body: Readonly<Record<string, unknown>>): NotifyPolicy {
+  return normalizeLongFields(body, ['id', 'escalationPolicyId']) as unknown as NotifyPolicy
+}
+
+/**
+ * 把指定的 `Long` 槽位归一成十进制字符串；缺键保持缺键，显式 `null` 保持 `null`。
+ *
+ * `legacyBodyLong()` 同时负责负数、正号、空白与 64 位范围判据，和旧协议的
+ * Jackson 反序列化口径一致。
+ */
+function normalizeLongFields(
+  body: Readonly<Record<string, unknown>>,
+  fields: readonly string[],
+): Record<string, unknown> {
+  const normalized: Record<string, unknown> = { ...body }
+  for (const field of fields) {
+    const value = legacyBodyLong(body, field)
+    if (value !== undefined) {
+      normalized[field] = value
+    }
+  }
+  return normalized
+}
+
+/** 可选 `Long` 主键：缺键与显式 `null` 都读作「没有」。 */
+function optionalLong(body: Readonly<Record<string, unknown>>, field: string): string | null | undefined {
+  return legacyBodyLong(body, field)
+}
+
+/** 必填 `Long` 主键：缺键与显式 `null` 都是请求体形状错误。 */
+function requiredLong(body: Readonly<Record<string, unknown>>, field: string): string {
+  const value = legacyBodyLong(body, field)
+  if (value === undefined || value === null) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return value
 }
 
 function idOf(request: Request, name: string): string {

@@ -43,7 +43,7 @@ export class DeliveryRepository {
         + `repeat_interval_seconds,state,attempts,created_at) `
         + `VALUES (${b.add(tenantId)},${b.add(plan.eventId)},${b.add(plan.policyId)},`
         + `${b.add(plan.channel)},${b.add(plan.recipient)},${b.add(plan.message)},`
-        + `${b.add(plan.repeatIntervalSeconds ?? null)},'PENDING',0,${d.nowExpr()}) RETURNING id`,
+        + `${b.add(plan.repeatIntervalSeconds ?? null)},'PENDING',0,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )

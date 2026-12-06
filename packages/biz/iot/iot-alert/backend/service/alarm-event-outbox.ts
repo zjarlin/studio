@@ -42,7 +42,7 @@ export class AlarmEventOutbox {
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
-        + `${jsonParam(d, b.add(JSON.stringify(event.payload)))},${d.nowExpr()}) RETURNING id`,
+        + `${jsonParam(d, b.add(JSON.stringify(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )
@@ -57,7 +57,7 @@ export class AlarmEventOutbox {
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
-        + `${jsonParam(d, b.add(JSON.stringify(event.payload)))},${d.nowExpr()}) RETURNING id`,
+        + `${jsonParam(d, b.add(JSON.stringify(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )
