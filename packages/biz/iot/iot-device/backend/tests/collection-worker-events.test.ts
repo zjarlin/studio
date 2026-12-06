@@ -4,6 +4,7 @@ import type {
   DeviceEvent,
   DeviceEventSubscription,
 } from '@zjarlin/device-client-ts/backend'
+import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import type { AssemblyView, ConnectionConfiguration, EventBinding, ModelDocument, PropertyConfiguration } from '../../shared/assembly.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -62,6 +63,8 @@ interface EventCall {
   readonly listener: (event: DeviceEvent) => void | Promise<void>
   readonly signal: AbortSignal | undefined
   cancelled: number
+  /** 模拟协议侧终止监控项；只结束这一条订阅，不改变连接级状态。 */
+  readonly expire: () => void
 }
 
 interface StoredEvent {
@@ -186,6 +189,8 @@ function harness(options: {
   /** 记录采集任务传给装配视图的租户，证明运行时没有把它转回 JS number。 */
   readonly viewTenants?: Array<string | number | null>
   readonly activeAssembly?: ActiveAssembly
+  /** 事件订阅建立后的连接状态；测试用它模拟服务端终止事件监控项。 */
+  readonly isConnected?: () => boolean
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
@@ -244,7 +249,7 @@ function harness(options: {
   const devices = {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
     supportsEvents: () => options.supportsEvents ?? true,
-    isConnected: () => true,
+    isConnected: () => options.isConnected?.() ?? true,
     readMany: async (_connection: ConnectionConfiguration, addresses: readonly string[]) => {
       readAttempt += 1
       const reading = options.readings?.[Math.min(readAttempt - 1, (options.readings.length ?? 1) - 1)]
@@ -259,14 +264,21 @@ function harness(options: {
       subscription: DeviceEventSubscription,
       listener: (event: DeviceEvent) => void | Promise<void>,
       signal?: AbortSignal,
-    ) => {
-      const call: EventCall = { connection, subscription, listener, signal, cancelled: 0 }
+    ): Promise<DeviceEventSubscriptionHandle> => {
+      let expire!: () => void
+      const closed = new Promise<void>((resolve) => {
+        expire = resolve
+      })
+      const call: EventCall = { connection, subscription, listener, signal, cancelled: 0, expire }
       eventCalls.push(call)
       let cancelled = false
-      return async () => {
-        if (cancelled) return
-        cancelled = true
-        call.cancelled += 1
+      return {
+        cancel: async () => {
+          if (cancelled) return
+          cancelled = true
+          call.cancelled += 1
+        },
+        closed,
       }
     },
     close: async () => undefined,
@@ -346,6 +358,53 @@ describe('CollectionWorker 事件订阅', () => {
 
     await worker.dispose()
     expect(eventCalls[0]?.cancelled).toBe(1)
+  })
+
+  test('远端事件监控项失效后取消旧订阅并重建，dispose 再取消新订阅', async () => {
+    // OPC UA 服务重启等情况下，会话会因事件监控项终止而失效。监控项绑定在旧
+    // 会话上，worker 必须发现断连、取消旧句柄并重新建订，不能只等一个永远不会
+    // 再回调的订阅。健康检查周期 1 秒，首次重建另经 2 秒指数退避。
+    let connected = true
+    const { worker, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      isConnected: () => connected,
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '首次订阅建立')
+
+    connected = false
+    await waitFor(() => eventCalls[0]?.cancelled === 1, '失效订阅被取消', 5_000)
+    // 服务端恢复后，重建出来的订阅必须继续存活；否则测试会把“建好即取消”
+    // 误当成恢复成功。
+    connected = true
+    await waitFor(() => eventCalls.length === 2, '远端订阅恢复后重建', 5_000)
+    expect(eventCalls[1]?.cancelled).toBe(0)
+    expect(eventCalls[1]?.subscription).toEqual(eventCalls[0]?.subscription)
+
+    await worker.dispose()
+    expect(eventCalls[1]?.cancelled).toBe(1)
+  })
+
+  test('订阅句柄终止后即使连接已重建为健康也重建事件订阅', async () => {
+    // 点位轮询可能先发现旧会话失效并重建连接，随后事件任务看到的连接级状态
+    // 已经是健康的新会话；旧事件监控项却仍绑在已终止的旧订阅上。worker 必须
+    // 以订阅句柄自身的 `closed` 为准，不能只靠 `isConnected()`。
+    let connected = true
+    const { worker, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      isConnected: () => connected,
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '首次订阅建立')
+
+    // 模拟其它任务重建连接：连接级状态保持健康，只有旧订阅失效。
+    eventCalls[0]!.expire()
+    await waitFor(() => eventCalls.length === 2, '订阅终止后重建', 5_000)
+    expect(eventCalls[0]?.cancelled).toBe(1)
+    expect(eventCalls[1]?.cancelled).toBe(0)
+
+    await worker.dispose()
+    expect(eventCalls[1]?.cancelled).toBe(1)
   })
 
   test('条件触发事件读取点位并在上升沿落库，不建协议订阅', async () => {

@@ -14,6 +14,7 @@ import type {
   DeviceFrame,
   DeviceFrameSource,
 } from '@zjarlin/device-client-ts/shared'
+import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import { mqttEventDataOf, mqttEventSelectionOf, retainedFrameOf } from '../shared/event-data.ts'
 import type { DeviceFrameStream } from '../shared/message-inbox.ts'
 
@@ -50,7 +51,7 @@ export async function subscribeMqttEvents(
   subscription: DeviceEventSubscription,
   onEvent: (event: DeviceEvent) => void | Promise<void>,
   options: MqttEventSubscriptionOptions = {},
-): Promise<() => Promise<void>> {
+): Promise<DeviceEventSubscriptionHandle> {
   const selection = mqttEventSelectionOf(subscription.address, subscription.fields)
   const controller = new AbortController()
   const external = options.signal
@@ -156,24 +157,30 @@ export async function subscribeMqttEvents(
     await closed
     // 外部取消不是建订失败：调用方本来就要停，不能让它变成一个未捕获异常。
     if (external?.aborted === true) {
-      return async () => {
-        await closeIterator()
-        await closed
+      return {
+        cancel: async () => {
+          await closeIterator()
+          await closed
+        },
+        closed,
       }
     }
     throw error
   }
 
-  return async () => {
-    if (cancelled) return
-    cancelled = true
-    stopping = true
-    stop()
-    external?.removeEventListener('abort', onExternalAbort)
-    // 先关迭代器再等消费循环：只依赖 `return()` 的帧源靠这一步才会放行挂起的
-    // `next()`，否则 `await closed` 会一直等到调用方的下一条报文或断线。
-    await closeIterator()
-    await closed
+  return {
+    cancel: async () => {
+      if (cancelled) return
+      cancelled = true
+      stopping = true
+      stop()
+      external?.removeEventListener('abort', onExternalAbort)
+      // 先关迭代器再等消费循环：只依赖 `return()` 的帧源靠这一步才会放行挂起的
+      // `next()`，否则 `await closed` 会一直等到调用方的下一条报文或断线。
+      await closeIterator()
+      await closed
+    },
+    closed,
   }
 }
 

@@ -27,7 +27,12 @@ import {
   type StatusCode,
 } from 'node-opcua-client'
 import { resolveNodeId } from 'node-opcua-nodeid'
-import type { DeviceEvent, DeviceEventSubscription, DeviceReading } from '@zjarlin/device-client-ts/shared'
+import type {
+  DeviceEvent,
+  DeviceEventSubscription,
+  DeviceReading,
+} from '@zjarlin/device-client-ts/shared'
+import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import { neutralValue } from '../shared/node-values.ts'
 
 const PUBLISHING_INTERVAL_MS = 250
@@ -86,6 +91,13 @@ export function dataValueToReading(dv: DataValue | undefined): DeviceReading {
   }
 }
 
+interface EventSubscriptions {
+  cancel(): Promise<void>
+  readonly closed: Promise<void>
+  /** 会话关闭或 subscription 级失效时，管理器主动结束所有事件订阅。 */
+  readonly closeAll?: () => void
+}
+
 export class OpcUaSubscriptionManager {
   private subscription: ClientSubscription | undefined
   private creatingSubscription: Promise<ClientSubscription> | undefined
@@ -95,6 +107,8 @@ export class OpcUaSubscriptionManager {
   private readonly observed = new Map<string, ClientMonitoredItem>()
   private readonly observing = new Map<string, Promise<ClientMonitoredItem>>()
   private readonly cache = new Map<string, DeviceReading>()
+  /** 事件订阅的终止广播器；项级 terminated 只结束对应订阅。 */
+  private readonly eventSubscriptions = new Set<EventSubscriptions>()
 
   constructor(private readonly session: ClientSession) {}
 
@@ -201,7 +215,7 @@ export class OpcUaSubscriptionManager {
   async subscribeEvents(
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
-  ): Promise<() => Promise<void>> {
+  ): Promise<DeviceEventSubscriptionHandle> {
     const address = subscription.address
     if (address.trim() === '') throw new Error('OPC UA 事件订阅缺少事件源地址')
     const fields = subscription.fields.length > 0 ? [...subscription.fields] : [...DEFAULT_EVENT_FIELDS]
@@ -241,20 +255,41 @@ export class OpcUaSubscriptionManager {
     // 信号会让 worker 一直等一条不会再来事件的订阅。主动取消先置 `cancelled`，
     // 因此 terminate() 触发的同名事件不会把同会话的其它绑定一起判死。
     let cancelled = false
+    let finish!: () => void
+    const closed = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const handle: EventSubscriptions = {
+      cancel: async () => {
+        if (cancelled) return
+        cancelled = true
+        this.eventSubscriptions.delete(handle)
+        finish()
+        await item.terminate().catch(() => undefined)
+      },
+      closed,
+      closeAll: () => {
+        if (cancelled) return
+        cancelled = true
+        this.eventSubscriptions.delete(handle)
+        finish()
+      },
+    }
+    this.eventSubscriptions.add(handle)
     item.on('terminated', () => {
       if (cancelled) return
+      cancelled = true
+      this.eventSubscriptions.delete(handle)
+      finish()
       this.markRemoteFailed()
     })
-    return async () => {
-      if (cancelled) return
-      cancelled = true
-      await item.terminate().catch(() => undefined)
-    }
+    return handle
   }
 
   /** 会话关闭时调用：terminate 整个 subscription，连带所有监控项。 */
   async dispose(): Promise<void> {
     this.disposed = true
+    for (const handle of [...this.eventSubscriptions]) handle.closeAll?.()
     const creating = this.creatingSubscription
     const sub = this.subscription
     this.creatingSubscription = undefined
@@ -339,6 +374,9 @@ export class OpcUaSubscriptionManager {
   private markRemoteFailed(): void {
     this.remoteFailed = true
     this.cache.clear()
+    // subscription 级失效会让所有监控项一起失去投递；通知每条事件订阅自行
+    // 退避重建，而不是等采集 worker 的连接级健康检查碰巧发现。
+    for (const handle of [...this.eventSubscriptions]) handle.closeAll?.()
   }
 }
 

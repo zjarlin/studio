@@ -143,7 +143,7 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     const { manager: subscriptionManager, subscription } = manager()
     const sourceTime = new Date('2026-12-05T08:30:00.123Z')
     const seen: unknown[] = []
-    const cancel = await subscriptionManager.subscribeEvents(
+    const handle = await subscriptionManager.subscribeEvents(
       { address: 'ns=2;s=Events', fields: ['Message', 'Severity', 'Time'] },
       (event) => {
         seen.push(event)
@@ -157,7 +157,7 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
       data: { Message: '泵过载', Severity: 500, Time: sourceTime.getTime() },
       sourceTimeMillis: sourceTime.getTime(),
     }])
-    await cancel()
+    await handle.cancel()
   })
 
   test('事件回调同步抛错或异步拒绝都被消费，不升级为未处理异常', async () => {
@@ -169,7 +169,7 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     process.on('unhandledRejection', handler)
     try {
       let calls = 0
-      const cancel = await subscriptionManager.subscribeEvents(
+      const handle = await subscriptionManager.subscribeEvents(
         { address: 'ns=2;s=Events', fields: ['Message'] },
         () => {
           calls += 1
@@ -184,7 +184,7 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
 
       expect(calls).toBe(2)
       expect(unhandled).toEqual([])
-      await cancel()
+      await handle.cancel()
     } finally {
       process.off('unhandledRejection', handler)
     }
@@ -192,13 +192,13 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
 
   test('取消句柄重复调用只终止一次，且不影响整个 subscription', async () => {
     const { manager: subscriptionManager, subscription } = manager()
-    const cancel = await subscriptionManager.subscribeEvents(
+    const handle = await subscriptionManager.subscribeEvents(
       { address: 'ns=2;s=Events', fields: [] },
       () => undefined,
     )
 
-    await cancel()
-    await cancel()
+    await handle.cancel()
+    await handle.cancel()
 
     expect(subscription.items[0]?.terminateCalls).toBe(1)
     expect(subscription.terminateCalls).toBe(0)
@@ -207,7 +207,7 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
 
   test('并发事件订阅只创建一条 subscription，避免监控项失去本地终止入口', async () => {
     const { manager: subscriptionManager, subscription, created } = manager()
-    const cancels = await Promise.all([
+    const handles = await Promise.all([
       subscriptionManager.subscribeEvents({ address: 'ns=2;s=EventsA', fields: [] }, () => undefined),
       subscriptionManager.subscribeEvents({ address: 'ns=2;s=EventsB', fields: [] }, () => undefined),
       subscriptionManager.subscribeEvents({ address: 'ns=2;s=EventsC', fields: [] }, () => undefined),
@@ -215,26 +215,55 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
 
     expect(created()).toBe(1)
     expect(subscription.items).toHaveLength(3)
-    await Promise.all(cancels.map(async (cancel) => await cancel()))
+    await Promise.all(handles.map(async (handle) => await handle.cancel()))
     expect(subscription.items.map((item) => item.terminateCalls)).toEqual([1, 1, 1])
   })
 
-  test('单个事件监控项被远端终止后，管理器不再报告健康', async () => {
+  test('单个事件监控项被远端终止后，管理器不再报告健康且句柄 closed 落定', async () => {
     const { manager: subscriptionManager, subscription, created } = manager()
-    await subscriptionManager.subscribeEvents(
+    const handle = await subscriptionManager.subscribeEvents(
       { address: 'ns=2;s=Events', fields: ['Message'] },
       () => undefined,
     )
+    let closed = false
+    void handle.closed.then(() => {
+      closed = true
+    })
 
     // 服务端删除监控项时 node-opcua 只对这一个 item 发 terminated，subscription
     // 本身仍可能是 Good。若这里继续报告健康，worker 会永远等一条不会再来事件的订阅。
     subscription.items[0]!.emitTerminated()
+    await Bun.sleep(0)
 
+    expect(closed).toBe(true)
     expect(subscriptionManager.isOperational()).toBe(false)
     await expect(
       subscriptionManager.subscribeEvents({ address: 'ns=2;s=Events2', fields: [] }, () => undefined),
     ).rejects.toThrow(/已关闭/)
     expect(created()).toBe(1)
+  })
+
+  test('subscription 级远端失效会同时结束所有事件订阅句柄', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const first = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=EventsA', fields: ['Message'] },
+      () => undefined,
+    )
+    const second = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=EventsB', fields: ['Message'] },
+      () => undefined,
+    )
+    let closed = 0
+    void first.closed.then(() => { closed += 1 })
+    void second.closed.then(() => { closed += 1 })
+
+    // subscription 被服务端终止时，所有监控项一起失去投递。每条事件绑定都要
+    // 立刻看到自己的句柄终止，才能各自退避重建，而不是等连接级健康检查。
+    subscription.emitTerminated()
+    await Bun.sleep(0)
+
+    expect(closed).toBe(2)
+    expect(subscriptionManager.isOperational()).toBe(false)
   })
 
   test('数据变化监控项被远端终止后，缓存清空且会话不再健康', async () => {
@@ -267,12 +296,12 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
 
     // 取消会走 node-opcua 的 terminate()，它同样发出 terminated；这是主动关闭，
     // 不能把同会话上的另一个事件绑定一起判成远端失效。
-    await first()
+    await first.cancel()
 
     expect(subscriptionManager.isOperational()).toBe(true)
     expect(subscription.items[0]?.terminateCalls).toBe(1)
     expect(subscription.items[1]?.terminateCalls).toBe(0)
-    await second()
+    await second.cancel()
   })
 
   test('同地址并发 observe 只建一个监控项', async () => {

@@ -125,18 +125,35 @@ export interface DeviceEvent {
   readonly sourceTimeMillis?: number
 }
 
-/** 可选能力：结构化事件订阅。协议包应返回可重复调用的取消函数。 */
+/**
+ * 一次事件订阅的句柄。
+ *
+ * `closed` 表示这条订阅在协议侧已经不能再交付事件。它与连接级健康状态不是
+ * 一回事：同一条连接上的点位轮询先重建了失效会话时，连接会重新变成健康，
+ * 但旧订阅仍绑在旧会话上。采集任务必须看这里，不能只看 `isConnected()`。
+ */
+export interface DeviceEventSubscriptionHandle {
+  /** 停止订阅并等待协议侧清算；幂等。 */
+  cancel(): Promise<void>
+  /** 订阅终止时落定；正常取消也视为终止，不再重抛。 */
+  readonly closed: Promise<void>
+}
+
+/** 可选能力：结构化事件订阅。 */
 export interface DeviceEventSource {
   /**
    * `signal` 是调用方的生命周期信号。协议在**建订阶段**收到取消时必须立刻结束
    * 并按取消返回，而不是等 Broker / 服务端超时；建订完成后再取消仍以返回的
-   * 取消函数为准。
+   * 句柄为准。
+   *
+   * 取消必须让 `closed` 落定。正常取消、协议侧流结束与远端终止都只走一次清理，
+   * 调用方可以安全地重复调用 `cancel()`。
    */
   subscribeEvents(
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
     signal?: AbortSignal,
-  ): Promise<() => Promise<void>>
+  ): Promise<DeviceEventSubscriptionHandle>
 }
 
 /** 类型守卫：会话是否支持结构化事件订阅。 */

@@ -22,6 +22,7 @@ import type {
   DeviceInvocation,
   DeviceInvocationResult,
 } from '@zjarlin/device-client-ts/shared'
+import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import { OPCUAClient, AttributeIds, TimestampsToReturn, StatusCodes, MessageSecurityMode } from 'node-opcua-client'
 import type { ClientSession } from 'node-opcua-client'
 import { resolveNodeId } from 'node-opcua-nodeid'
@@ -251,8 +252,8 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
     signal?: AbortSignal,
-  ): Promise<() => Promise<void>> {
-    if (abortRequested(signal)) return async () => undefined
+  ): Promise<DeviceEventSubscriptionHandle> {
+    if (abortRequested(signal)) return idleEventSubscription()
     const subscriptions = this.requireSubscriptions()
     const pending = subscriptions.subscribeEvents(subscription, onEvent)
     if (signal === undefined) return await pending
@@ -264,10 +265,10 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     })
     let outcome:
       | { readonly cancelled: true }
-      | { readonly cancelled: false; readonly cancel: () => Promise<void> }
+      | { readonly cancelled: false; readonly handle: DeviceEventSubscriptionHandle }
     try {
       outcome = await Promise.race([
-        pending.then((cancel) => ({ cancelled: false as const, cancel })),
+        pending.then((handle) => ({ cancelled: false as const, handle })),
         aborted,
       ])
     } finally {
@@ -276,18 +277,18 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     if (outcome.cancelled === true) {
       // 建订可能仍在进行；等它完成后终止监控项，避免取消之后留下一条订阅。
       void pending.then(
-        (cancel) => cancel().catch(() => undefined),
+        (handle) => handle.cancel().catch(() => undefined),
         () => undefined,
       )
-      return async () => undefined
+      return idleEventSubscription()
     }
-    const cancel = outcome.cancel
+    const handle = outcome.handle
     // 建订完成后、调用方拿到句柄前取消：立刻终止刚建立的监控项。
     if (abortRequested(signal)) {
-      await cancel()
-      return async () => undefined
+      await handle.cancel()
+      return idleEventSubscription()
     }
-    return cancel
+    return handle
   }
 
   isConnected(): boolean {
@@ -352,6 +353,14 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
       this.remoteUnavailable = true
       this.connected = false
     })
+  }
+}
+
+/** 建链阶段就被取消时的空事件句柄：没有留下监控项。 */
+function idleEventSubscription(): DeviceEventSubscriptionHandle {
+  return {
+    cancel: async () => undefined,
+    closed: Promise.resolve(),
   }
 }
 

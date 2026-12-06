@@ -26,6 +26,7 @@ import type {
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import { readingToSample } from './sample-conversion.ts'
 import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
@@ -401,10 +402,11 @@ export class CollectionWorker {
     const writing = new Set<Promise<void>>()
 
     while (!signal.aborted) {
-      let cancel: (() => Promise<void>) | undefined
+      let handle: DeviceEventSubscriptionHandle | undefined
       let stale = false
+      let expired = false
       try {
-        cancel = await this.devices.subscribeEvents(connection, {
+        handle = await this.devices.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
         }, (deviceEvent) => {
@@ -429,9 +431,16 @@ export class CollectionWorker {
           return write
         }, signal)
         failures = 0
-        while (!signal.aborted && !stale) {
-          if (!this.devices.isConnected(connection)) break
-          await delay(EVENT_HEALTH_INTERVAL_MS, signal)
+        while (!signal.aborted && !stale && !expired) {
+          // 订阅句柄是这条事件的真实生命周期。只看连接级健康有一个竞态：
+          // 点位轮询先发现旧会话失效并重建连接后，`isConnected()` 会重新变成
+          // true，但本订阅仍绑在已终止的旧监控项上，事件会静默停收。
+          const outcome = await Promise.race([
+            handle.closed.then(() => 'closed' as const),
+            delay(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
+          ])
+          if (outcome === 'closed') expired = true
+          else if (!this.devices.isConnected(connection)) break
         }
       } catch (error) {
         if (signal.aborted) return
@@ -439,7 +448,7 @@ export class CollectionWorker {
           `[iot-worker] 订阅事件 ${event.key} 失败（连接 ${connectionName}）：${errorMessage(error)}`,
         )
       } finally {
-        await cancel?.().catch(() => undefined)
+        await handle?.cancel().catch(() => undefined)
         // 已经开始的写入不受取消中断；等它们结束再让任务收尾，确保 `dispose()`
         // 返回后不会再有旧装配事件落库。取消后的新回调不会再进入写库路径。
         if (writing.size > 0) await Promise.all([...writing])

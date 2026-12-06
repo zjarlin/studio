@@ -278,7 +278,7 @@ describe('MQTT 结构化事件订阅', () => {
   test('空闲主题也能建订返回，之后到达的报文逐条回调', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
-    const cancel = await subscribeMqttEvents(
+    const subscription = await subscribeMqttEvents(
       source,
       { address: 'plant/+/alarm', fields: ['code', 'severity'] },
       (event) => { events.push(event) },
@@ -289,20 +289,20 @@ describe('MQTT 结构化事件订阅', () => {
     loop.push(frame('plant/a/alarm', { code: 'E1', severity: 3, ignored: true }))
     await waitFor(() => events.length === 1, '首条事件')
     expect(events[0]).toEqual({ data: { code: 'E1', severity: 3 } })
-    await cancel()
+    await subscription.cancel()
     expect(loop.finished).toBe(true)
   })
 
   test('空字段返回整条 JSON 对象', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
-    const cancel = await subscribeMqttEvents(source, { address: 'plant/alarm', fields: [] }, (event) => {
+    const subscription = await subscribeMqttEvents(source, { address: 'plant/alarm', fields: [] }, (event) => {
       events.push(event)
     })
     source.nextLoop().push(frame('plant/alarm', { code: 'E1', detail: { pressure: 3 } }))
     await waitFor(() => events.length === 1, '整条事件')
     expect(events[0]?.data).toEqual({ code: 'E1', detail: { pressure: 3 } })
-    await cancel()
+    await subscription.cancel()
   })
 
   test('retained 帧跳过，不把旧保留消息当新事件', async () => {
@@ -310,7 +310,7 @@ describe('MQTT 结构化事件订阅', () => {
     const events: DeviceEvent[] = []
     const discarded: string[] = []
     const options: MqttEventSubscriptionOptions = { onDiscard: (reason) => { discarded.push(reason) } }
-    const cancel = await subscribeMqttEvents(
+    const subscription = await subscribeMqttEvents(
       source,
       { address: 'plant/alarm', fields: [] },
       (event) => { events.push(event) },
@@ -322,14 +322,14 @@ describe('MQTT 结构化事件订阅', () => {
     await waitFor(() => events.length === 1, '新事件')
     expect(events[0]?.data).toEqual({ code: 'NEW' })
     expect(discarded.some((message) => message.includes('retained'))).toBe(true)
-    await cancel()
+    await subscription.cancel()
   })
 
   test('非法 JSON / 非对象 / 空报文 / 非法 UTF-8 不断开订阅', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
     const discarded: string[] = []
-    const cancel = await subscribeMqttEvents(
+    const subscription = await subscribeMqttEvents(
       source,
       { address: 'plant/alarm', fields: [] },
       (event) => { events.push(event) },
@@ -352,14 +352,14 @@ describe('MQTT 结构化事件订阅', () => {
     await waitFor(() => events.length === 1, '坏帧后的事件')
     expect(events[0]?.data).toEqual({ code: 'GOOD' })
     expect(discarded.length).toBe(4)
-    await cancel()
+    await subscription.cancel()
   })
 
   test('事件回调抛错只记录，下一条继续回调', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
     const discarded: string[] = []
-    const cancel = await subscribeMqttEvents(
+    const subscription = await subscribeMqttEvents(
       source,
       { address: 'plant/alarm', fields: [] },
       (event) => {
@@ -374,20 +374,20 @@ describe('MQTT 结构化事件订阅', () => {
     await waitFor(() => events.length === 2, '两条回调')
     expect(events[1]?.data).toEqual({ code: 'GOOD' })
     expect(discarded.some((message) => message.includes('落库失败'))).toBe(true)
-    await cancel()
+    await subscription.cancel()
   })
 
   test('取消幂等且返回后不再回调', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
-    const cancel = await subscribeMqttEvents(source, { address: 'plant/alarm', fields: [] }, (event) => {
+    const subscription = await subscribeMqttEvents(source, { address: 'plant/alarm', fields: [] }, (event) => {
       events.push(event)
     })
     const loop = source.nextLoop()
     loop.push(frame('plant/alarm', { code: 'ONE' }))
     await waitFor(() => events.length === 1, '取消前事件')
-    await cancel()
-    await cancel()
+    await subscription.cancel()
+    await subscription.cancel()
     loop.push(frame('plant/alarm', { code: 'TWO' }))
     await Bun.sleep(10)
     expect(events.map((event) => (event.data as { code: string }).code)).toEqual(['ONE'])
@@ -398,21 +398,21 @@ describe('MQTT 结构化事件订阅', () => {
     const source = new FakeFrameSource()
     const first: DeviceEvent[] = []
     const second: DeviceEvent[] = []
-    const cancelFirst = await subscribeMqttEvents(source, { address: 'plant/a', fields: [] }, (event) => {
+    const firstSubscription = await subscribeMqttEvents(source, { address: 'plant/a', fields: [] }, (event) => {
       first.push(event)
     })
-    const cancelSecond = await subscribeMqttEvents(source, { address: 'plant/b', fields: [] }, (event) => {
+    const secondSubscription = await subscribeMqttEvents(source, { address: 'plant/b', fields: [] }, (event) => {
       second.push(event)
     })
     expect(source.requested).toEqual([['plant/a'], ['plant/b']])
     const [firstLoop, secondLoop] = source.loops
-    await cancelFirst()
+    await firstSubscription.cancel()
     firstLoop!.push(frame('plant/a', { code: 'A' }))
     secondLoop!.push(frame('plant/b', { code: 'B' }))
     await waitFor(() => second.length === 1, '另一个消费者仍工作')
     expect(first).toHaveLength(0)
     expect(second[0]?.data).toEqual({ code: 'B' })
-    await cancelSecond()
+    await secondSubscription.cancel()
   })
 
   test('帧源建订失败会让 subscribeEvents 拒绝，并释放迭代器', async () => {
@@ -428,16 +428,16 @@ describe('MQTT 结构化事件订阅', () => {
     const source = new ManualReadyFrameSource()
     let settled = false
     const subscribing = subscribeMqttEvents(source, { address: 'plant/alarm', fields: [] }, () => undefined)
-      .then((cancel) => {
+      .then((handle) => {
         settled = true
-        return cancel
+        return handle
       })
     await Bun.sleep(10)
     expect(settled).toBe(false)
     source.resolveReady()
-    const cancel = await subscribing
+    const subscription = await subscribing
     expect(settled).toBe(true)
-    await cancel()
+    await subscription.cancel()
   })
 
   test('真实帧源的 ready 依赖首次 next 时不会死锁', async () => {
@@ -448,7 +448,7 @@ describe('MQTT 结构化事件订阅', () => {
     const subscribing = subscribeMqttEvents(source, { address: 'plant/alarm', fields: [] }, (event) => {
       events.push(event)
     })
-    const cancel = await Promise.race([
+    const subscription = await Promise.race([
       subscribing,
       Bun.sleep(500).then(() => {
         throw new Error('事件订阅在建订阶段死锁')
@@ -459,7 +459,7 @@ describe('MQTT 结构化事件订阅', () => {
     source.nextLoop().push(frame('plant/alarm', { code: 'AFTER_READY' }))
     await waitFor(() => events.length === 1, '建订后首条事件')
     expect(events[0]?.data).toEqual({ code: 'AFTER_READY' })
-    await cancel()
+    await subscription.cancel()
   })
 
   test('ready 之前到达的帧不会提前回调', async () => {
@@ -475,13 +475,13 @@ describe('MQTT 结构化事件订阅', () => {
     await Bun.sleep(10)
     expect(events).toHaveLength(0)
     source.resolveReady()
-    const cancel = await subscribing
+    const subscription = await subscribing
     await waitFor(() => events.length === 1, '握手成功后补交的早期帧')
     expect(events[0]?.data).toEqual({ code: 'EARLY' })
     loop.push(frame('plant/alarm', { code: 'LATE' }))
     await waitFor(() => events.length === 2, '握手后事件')
     expect(events[1]?.data).toEqual({ code: 'LATE' })
-    await cancel()
+    await subscription.cancel()
   })
 
   test('握手挂起时取消也会关闭只依赖 return() 的迭代器', async () => {
@@ -496,8 +496,8 @@ describe('MQTT 结构化事件订阅', () => {
     )
     await Bun.sleep(5)
     controller.abort()
-    const cancel = await subscribing
-    await cancel()
+    const subscription = await subscribing
+    await subscription.cancel()
     expect(source.returnCalls).toBeGreaterThan(0)
   })
 
@@ -514,20 +514,20 @@ describe('MQTT 结构化事件订阅', () => {
     )
     await Bun.sleep(10)
     controller.abort()
-    const cancel = await Promise.race([
+    const subscription = await Promise.race([
       subscribing,
       Bun.sleep(500).then(() => {
         throw new Error('取消后仍在等待建订')
       }),
     ])
-    await cancel()
+    await subscription.cancel()
   })
 
   test('外部信号取消后不再回调后续帧', async () => {
     const source = new FakeFrameSource()
     const controller = new AbortController()
     const events: DeviceEvent[] = []
-    const cancel = await subscribeMqttEvents(
+    const subscription = await subscribeMqttEvents(
       source,
       { address: 'plant/alarm', fields: [] },
       (event) => { events.push(event) },
@@ -537,7 +537,7 @@ describe('MQTT 结构化事件订阅', () => {
     loop.push(frame('plant/alarm', { code: 'BEFORE' }))
     await waitFor(() => events.length === 1, '取消前事件')
     controller.abort()
-    await cancel()
+    await subscription.cancel()
     loop.push(frame('plant/alarm', { code: 'AFTER' }))
     await Bun.sleep(10)
     expect(events.map((event) => (event.data as { code: string }).code)).toEqual(['BEFORE'])
@@ -553,16 +553,16 @@ describe('MQTT 结构化事件订阅', () => {
       () => undefined,
       { signal: controller.signal },
     )
-    const cancel = await subscribing
+    const subscription = await subscribing
     controller.abort()
-    await cancel()
+    await subscription.cancel()
     expect(source.returnCalls).toBeGreaterThan(0)
   })
 
   test('诊断回调抛错不会中断后续事件', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
-    const cancel = await subscribeMqttEvents(
+    const subscription = await subscribeMqttEvents(
       source,
       { address: 'plant/alarm', fields: [] },
       (event) => { events.push(event) },
@@ -577,14 +577,14 @@ describe('MQTT 结构化事件订阅', () => {
     loop.push(frame('plant/alarm', { code: 'GOOD' }))
     await waitFor(() => events.length === 1, '诊断失败后的合法事件')
     expect(events[0]?.data).toEqual({ code: 'GOOD' })
-    await cancel()
+    await subscription.cancel()
   })
 
   test('字段投影仍保留 19 位整数原文，可直接按原文字面量落库', async () => {
     const source = new FakeFrameSource()
     const big = '2080523674778288136'
     const events: DeviceEvent[] = []
-    const cancel = await subscribeMqttEvents(source, { address: 'plant/alarm', fields: ['id'] }, (event) => {
+    const subscription = await subscribeMqttEvents(source, { address: 'plant/alarm', fields: ['id'] }, (event) => {
       events.push(event)
     })
     // 用原文 token 构造报文：`JSON.stringify` 会把 Number 舍入值写成附近另一个数。
@@ -597,6 +597,6 @@ describe('MQTT 结构化事件订阅', () => {
     const data = events[0]?.data as Record<string, unknown>
     expect(Object.hasOwn(data, 'other')).toBe(false)
     expect(stringifyJsonPreservingIntegers(data)).toBe(`{"id":${big}}`)
-    await cancel()
+    await subscription.cancel()
   })
 })

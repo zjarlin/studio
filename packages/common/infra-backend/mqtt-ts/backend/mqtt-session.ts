@@ -20,6 +20,7 @@ import type {
   DeviceWriteAcknowledged,
   DeviceWriteResult,
 } from '@zjarlin/device-client-ts/shared'
+import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import type { BrokerSettings } from '../shared/broker-settings.ts'
 import { MessageInbox, FrameConsumer, readingOf, type DeviceFrameStream } from '../shared/message-inbox.ts'
 import { parseTopicAddress, payloadOf } from '../shared/topic-address.ts'
@@ -193,7 +194,7 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
     signal?: AbortSignal,
-  ): Promise<() => Promise<void>> {
+  ): Promise<DeviceEventSubscriptionHandle> {
     return await subscribeMqttEvents(this, subscription, onEvent, signal === undefined ? {} : { signal })
   }
 

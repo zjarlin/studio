@@ -13,6 +13,7 @@
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
  */
 import { supportsEvents, supportsFrames, supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
+import type { DeviceEventSubscriptionHandle } from '../shared/contract.ts'
 import type {
   DeviceClient,
   DeviceConnectionLike,
@@ -54,6 +55,14 @@ function abortRequested(signal: AbortSignal | undefined): boolean {
 }
 /** 并发改版/关闭时最多重试次数，防止极端竞态下死循环。 */
 const MAX_ENSURE_ATTEMPTS = 3
+
+/** 事件订阅在「建链阶段就被取消」时的空句柄：没有留下监控项或消费者。 */
+function idleEventSubscription(): DeviceEventSubscriptionHandle {
+  return {
+    cancel: async () => undefined,
+    closed: Promise.resolve(),
+  }
+}
 
 /** 帧订阅在「建链阶段就被取消」时的空句柄：消费循环从未启动，`closed` 已正常落定。 */
 function idleFrameSubscription(): DeviceFrameSubscription {
@@ -217,11 +226,11 @@ export class DeviceClientRuntime {
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
     signal?: AbortSignal,
-  ): Promise<() => Promise<void>> {
+  ): Promise<DeviceEventSubscriptionHandle> {
     if (!this.supportsEvents(connection)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
     }
-    if (abortRequested(signal)) return async () => undefined
+    if (abortRequested(signal)) return idleEventSubscription()
     // 建链可能与取消同时发生：只检查 `ensure()` 前后两个点不够，内部
     // `connect()` 永不落定时调用方连句柄都拿不到。取消只放弃本次事件订阅，
     // 不关闭共享会话：同一条连接上的点位采集可能正需要它。
@@ -230,13 +239,13 @@ export class DeviceClientRuntime {
     if (session === undefined) {
       // 迟到的建链仍可能失败；吞掉它，避免无人消费的 rejection。
       void pending.catch(() => undefined)
-      return async () => undefined
+      return idleEventSubscription()
     }
     if (!supportsEvents(session)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
     }
     // 建链成功后、建订启动前再核对一次：`abort` 可能恰好发生在竞速落定与这里之间。
-    if (abortRequested(signal)) return async () => undefined
+    if (abortRequested(signal)) return idleEventSubscription()
     // 协议层建订（如 OPC UA `CreateMonitoredItems`）可能自己忽略外部 signal 并挂起。
     // 把这段也纳入竞速：调用方取消后立即拿到句柄；迟到的订阅一旦成功就立刻终止，
     // 失败则吞掉，避免留下一条没人消费的监控项。
@@ -245,15 +254,15 @@ export class DeviceClientRuntime {
     const handle = await this.awaitOrCancel(subscribing, signal)
     if (handle === undefined) {
       void subscribing.then(
-        (cancel) => cancel().catch(() => undefined),
+        (late) => late.cancel().catch(() => undefined),
         () => undefined,
       )
-      return async () => undefined
+      return idleEventSubscription()
     }
     // 竞速胜出但建订落定前信号已取消：句柄已经拿到，直接终止本次订阅。
     if (abortRequested(signal)) {
-      await handle()
-      return async () => undefined
+      await handle.cancel()
+      return idleEventSubscription()
     }
     return handle
   }
