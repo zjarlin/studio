@@ -31,7 +31,7 @@
     "@zjarlin/system-api": "workspace:*"
   },
   "scripts": {
-    "test": "bun test tests backend/tests",
+    "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {

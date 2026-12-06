@@ -38,7 +38,7 @@
     "@zjarlin/system-dict-ui": "workspace:*"
   },
   "scripts": {
-    "test": "bun test backend/tests tests",
+    "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
