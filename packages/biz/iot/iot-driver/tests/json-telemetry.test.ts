@@ -135,6 +135,30 @@ describe('decodeJsonTelemetry', () => {
     expect(events[0]?.thingIdentifier).toBe('temperature')
   })
 
+  test('值里超出安全整数范围的数字保留 JSON 原文（Jackson 精确整数口径）', () => {
+    const payload = '{"timestamp":"1724428800","points":[{"address":"point005","value":2080523674778288136}]}'
+    const events = decodeJsonTelemetry(payload, BASE)
+    expect(events).toHaveLength(1)
+    expect(JSON.stringify(events[0]?.value)).toBe('2080523674778288136')
+
+    const nested = '{"timestamp":"1724428800","points":[{"address":"point005","value":{"serial":2080523674778288136,"samples":[2080523674778288136]}}]}'
+    const nestedEvents = decodeJsonTelemetry(nested, BASE)
+    expect(JSON.stringify(nestedEvents[0]?.value))
+      .toBe('{"serial":2080523674778288136,"samples":[2080523674778288136]}')
+  })
+
+  test('浮点写法按 Jackson 的 Double 口径归一（20.0 不丢小数位）', () => {
+    const payload = '{"timestamp":"1724428800","points":[{"address":"point005","value":20.0}]}'
+    const events = decodeJsonTelemetry(payload, BASE)
+    expect(JSON.stringify(events[0]?.value)).toBe('20.0')
+  })
+
+  test('数字时间戳溢出时仍按验证错误拒绝，不因为保真标记抛 TypeError', () => {
+    const payload = '{"timestamp":99999999999999999999,"points":[]}'
+    expect(() => decodeJsonTelemetry(payload, BASE, 0))
+      .toThrow('时间字段超出安全整数范围: 99999999999999999999')
+  })
+
   test('记录路径不是数组时明确报错', () => {
     expect(() => decodeJsonTelemetry(JSON.stringify({ points: {} }), BASE))
       .toThrow('遥测记录路径不是数组')

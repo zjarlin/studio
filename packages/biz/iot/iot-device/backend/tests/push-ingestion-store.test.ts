@@ -167,6 +167,42 @@ describe('PushIngestionService 落库', () => {
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(2)
   })
 
+  test('属性值里的 19 位整数按 JSON 数字原文落库（历史与 latest 都不舍入）', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const service = new PushIngestionService(db)
+    const payload = '{"ts":1724428800000,"points":[{"source":"point005","value":2080523674778288136}]}'
+    const result = await service.ingestConnection('21', 'topic', payload)
+    expect(result.accepted).toBe(1)
+
+    const history = raw.query('SELECT value FROM iot_telemetry').get() as { value: string }
+    expect(history.value).toBe('2080523674778288136')
+    const latest = raw.query('SELECT value FROM iot_telemetry_latest').get() as { value: string }
+    expect(latest.value).toBe('2080523674778288136')
+  })
+
+  test('属性值里的嵌套对象与数组同样保留 19 位整数原文', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const service = new PushIngestionService(db)
+    const payload = '{"ts":1724428800000,"points":[{"source":"point005","value":{"serial":2080523674778288136,"samples":[2080523674778288136]}}]}'
+    expect((await service.ingestConnection('21', 'topic', payload)).accepted).toBe(1)
+
+    const history = raw.query('SELECT value FROM iot_telemetry').get() as { value: string }
+    expect(history.value).toBe('{"serial":2080523674778288136,"samples":[2080523674778288136]}')
+  })
+
+  test('属性值里的 20.0 按 Jackson Double 写法落库（不丢小数位）', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const service = new PushIngestionService(db)
+    const payload = '{"ts":1724428800000,"points":[{"source":"point005","value":20.0}]}'
+    expect((await service.ingestConnection('21', 'topic', payload)).accepted).toBe(1)
+
+    const history = raw.query('SELECT value FROM iot_telemetry').get() as { value: string }
+    expect(history.value).toBe('20.0')
+  })
+
   test('属性不属于物模型时拒绝且不写库', async () => {
     const { db, raw } = memoryDb()
     seed(raw)

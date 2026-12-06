@@ -8,7 +8,13 @@
  *
  * 路径语法与旧实现一致：去掉开头的 `$`、`.`，去掉末尾的 `[*]`，再按 `.` 切段。
  * 这不是 RFC 6901（`#` 指针）那套——绑定表单的路径选择器产出的是这种点号路径。
+ *
+ * 值里的数字按旧实现的 Jackson 口径保真：整数是 `Long` / `BigInteger`（精确），
+ * 小数按 `Double` 写出。这里复用平台唯一的保真解析，避免在功能包里再造一套
+ * 「哪些 token 要保留原文」的判据。
  */
+
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 
 /**
  * 「输入不合法」而非「服务端故障」的解码错误。
@@ -199,7 +205,11 @@ function parseRoot(payload: Uint8Array | string): unknown {
   // 非法 JSON 则保持普通错误（JacksonException 在旧实现里落到 500）。
   if (text.trim() === '') return undefined
   try {
-    return JSON.parse(text)
+    // 旧实现用 Jackson `readTree`，整数是 `Long` / `BigInteger`，不经 double。
+    // 普通 `JSON.parse` 会把 19 位整数舍成附近另一个数，落库后就是值错；
+    // 这里用平台唯一的保真解析（普通数字仍是 `number`，只有两种写法不同的 token
+    // 才换成 `JSON.rawJSON` 标记），后续 `JSON.stringify` 会按原文写回。
+    return parseJsonPreservingNumbers(text)
   } catch {
     throw new Error('遥测报文不是有效 JSON')
   }
@@ -207,7 +217,9 @@ function parseRoot(payload: Uint8Array | string): unknown {
 
 function resolveTimestamp(root: unknown, config: JsonTelemetryConfig, nowMillis: number): number {
   const raw = config.timestampPath === undefined ? undefined : pathAt(root, config.timestampPath)
-  const text = raw === undefined || raw === null ? '' : String(raw).trim()
+  // 保真标记（`JSON.rawJSON`）的原型是 `null`，`String()` 会抛 `TypeError`；
+  // 旧实现从 Jackson 节点取的是 token 原文，所以这里先取原文再转文本。
+  const text = raw === undefined || raw === null ? '' : (jsonTokenText(raw) ?? String(raw)).trim()
   if (text === '') return nowMillis
   switch (config.timestampUnit ?? 'SECONDS') {
     case 'SECONDS':

@@ -250,6 +250,19 @@ describe('PushIngestionRuntime', () => {
       quality: 'OK',
     })
 
+    // 帧载荷是原始字节：19 位整数不能在建链之前的 UTF-8 解码/JSON 解析上丢精度。
+    const precise = new TextEncoder().encode(
+      '{"ts":1724428800000,"points":[{"source":"point005","value":2080523674778288136}]}',
+    )
+    await subscription.onFrame({
+      channel: 'devices/11/report',
+      payload: precise,
+      attributes: { receivedAt: '2', retained: 'false' },
+    })
+    const latest = raw.query("SELECT value FROM iot_telemetry_latest WHERE identifier = 'property-05'")
+      .get() as { value: string }
+    expect(latest.value).toBe('2080523674778288136')
+
     // 同一份配置再 tick 一次：不重建订阅（旧实现按 fingerprint 收敛）。
     await runtime.tick()
     await Bun.sleep(10)
