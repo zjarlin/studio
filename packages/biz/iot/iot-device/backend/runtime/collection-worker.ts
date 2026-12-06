@@ -386,6 +386,18 @@ export class CollectionWorker {
     // 事件的来源字段取协议码（缺失时退回 driverId），与运行时诊断/协议能力同名。
     const source = connection.protocolCode || connection.driverId
     let failures = 0
+    /**
+     * 已经进入落库的回调。
+     *
+     * 协议回调与订阅取消不在同一个同步边界上：取消返回时，一条事件可能已经通过
+     * `abort` 检查、正卡在数据库调用里。任务收尾若不等它，`dispose()` 先返回、
+     * 写入后落库，旧装配就会在停止之后多出一条事件。这里登记到本次订阅的集合，
+     * 取消时先终止监控项，再等这些已开始的写入结束。
+     *
+     * 取消之后新到的回调仍会经过 `appendValidatedEvent()` 的首个 `signal.aborted`
+     * 检查直接返回，不会新增数据库写入。
+     */
+    const writing = new Set<Promise<void>>()
 
     while (!signal.aborted) {
       let cancel: (() => Promise<void>) | undefined
@@ -394,8 +406,8 @@ export class CollectionWorker {
         cancel = await this.devices.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
-        }, async (deviceEvent) => {
-          const accepted = await this.appendValidatedEvent(
+        }, (deviceEvent) => {
+          const write = this.appendValidatedEvent(
             view,
             event,
             eventSchema,
@@ -403,8 +415,17 @@ export class CollectionWorker {
             deviceEvent.data,
             deviceEvent.sourceTimeMillis,
             signal,
-          )
-          if (!accepted) stale = true
+          ).then((accepted) => {
+            if (!accepted) stale = true
+          }).catch((error) => {
+            // 回调由协议层异步投递，没有调用方接这个 rejection；吞掉并留下诊断，
+            // 不让一条坏事件变成进程级未处理异常。
+            console.error(`[iot-worker] 事件 ${event.key} 落库回调失败：${errorMessage(error)}`)
+          }).finally(() => {
+            writing.delete(write)
+          })
+          writing.add(write)
+          return write
         }, signal)
         failures = 0
         while (!signal.aborted && !stale) {
@@ -418,6 +439,9 @@ export class CollectionWorker {
         )
       } finally {
         await cancel?.().catch(() => undefined)
+        // 已经开始的写入不受取消中断；等它们结束再让任务收尾，确保 `dispose()`
+        // 返回后不会再有旧装配事件落库。取消后的新回调不会再进入写库路径。
+        if (writing.size > 0) await Promise.all([...writing])
       }
       if (signal.aborted || stale) return
       failures = Math.min(failures + 1, 8)

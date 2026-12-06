@@ -34,6 +34,23 @@ const CONNECTION: ConnectionConfiguration = {
   enabled: true,
 }
 
+/** 一个可由用例放行/失败的异步闸门。 */
+interface Deferred<T> {
+  readonly promise: Promise<T>
+  resolve(value: T): void
+  reject(error: unknown): void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 interface EventCall {
   readonly connection: ConnectionConfiguration
   readonly subscription: DeviceEventSubscription
@@ -159,6 +176,8 @@ function harness(options: {
   readonly models?: readonly ModelDocument[]
   /** 本体模型 id；与 `models` 一起指定，模拟已配置物模型的设备。 */
   readonly modelId?: string | null
+  /** 事件落库的闸门；给了就表示数据库调用已经进入、但尚未返回。 */
+  readonly appendGate?: Deferred<boolean>
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
@@ -180,6 +199,7 @@ function harness(options: {
     append: async () => true,
     appendObservedEvent: async (current: Pick<AssemblyView, 'nodeId' | 'revision'>, event: StoredEvent) => {
       appendAttempt += 1
+      if (options.appendGate !== undefined) return await options.appendGate.promise
       const result = options.appendResult?.(appendAttempt)
       if (result instanceof Error) throw result
       storeCalls.push({
@@ -495,6 +515,41 @@ describe('CollectionWorker 事件订阅', () => {
     await waitFor(() => eventCalls[0]!.cancelled === 1, '守卫拒绝后取消订阅')
     expect(storeCalls).toHaveLength(1)
     await worker.dispose()
+  })
+
+  test('dispose 等待已经开始的落库，返回后不会再晚到一条事件', async () => {
+    // 取消与回调不是原子的：一条事件可能已经通过 abort 检查、正卡在数据库调用里。
+    // 修前 worker 收尾不等这个写入，dispose 先返回、写入后完成，旧装配在停止后
+    // 仍会多出一条事件；规则/告警可能在停机之后被它触发。
+    const gate = deferred<boolean>()
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      appendGate: gate,
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+    const writing = eventCalls[0]!.listener({ data: { Message: '停机中的事件' } })
+    let disposed = false
+    const disposal = worker.dispose().then(() => {
+      disposed = true
+    })
+    // 给取消与任务收尾一点时间：写入还挂在数据库上，dispose 不能先返回。
+    await Bun.sleep(50)
+    expect(disposed).toBe(false)
+
+    gate.resolve(true)
+    await writing
+    await disposal
+    expect(disposed).toBe(true)
+
+    // 取消后新到的回调不再进入写库路径。
+    const late = Promise.resolve(eventCalls[0]!.listener({ data: { Message: '停机之后' } }))
+    expect(await Promise.race([
+      late.then(() => 'callback' as const),
+      Bun.sleep(100).then(() => 'timeout' as const),
+    ])).toBe('callback')
+    expect(storeCalls).toHaveLength(0)
   })
 
   test('任务取消后迟到的协议回调不再落库', async () => {
