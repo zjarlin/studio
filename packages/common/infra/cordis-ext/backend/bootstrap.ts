@@ -85,13 +85,30 @@ export async function applyCompiletimePlugins(
    * 显式传入是给**用例与诊断**用的：`@Single` 的登记表是**进程级**的，同一个
    * `bun test` 进程里跑多组夹具会互相看见对方的探针类，其中「重名插件」那组夹具
    * 一进 `getAll` 就会让排序抛 id 冲突 —— 报错来自别的文件，与被测行为无关。
+   *
+   * 这个参数不能写成默认值 `root.di.getAll(...)`：默认参数在函数体之前求值，
+   * 没装桥时会先抛 `TypeError`，把下面那条可诊断的错误盖掉。
    */
-  plugins: Iterable<CompiletimePlugin<any, any>> = root.di.getAll(CompiletimePlugin),
+  plugins?: Iterable<CompiletimePlugin<any, any>>,
 ): Promise<readonly CompiletimePlugin<any, any>[]> {
+  // 每个节点都声明 `di`：它会在自己的子 fiber 里运行，而 Cordis 只有在 Fiber 声明了
+  // 服务依赖之后才允许读 `ctx.di`。没有桥时继续往下走会得到「cannot get property
+  // "di" without inject」，或者更糟——纤维永远 PENDING。这里先给出可诊断的失败。
+  if (root.get('di', false) === undefined) {
+    throw new Error('applyCompiletimePlugins() 需要先安装 DI 桥；请先调用 createCompiletimeContext()')
+  }
+
   const applied: CompiletimePlugin<any, any>[] = []
-  for (const plugin of resolveCompiletimePluginOrder(plugins)) {
+  for (const plugin of resolveCompiletimePluginOrder(
+    plugins ?? root.di.getAll(CompiletimePlugin),
+  )) {
     if (!plugin.shouldApply()) continue
-    await plugin.apply(root)
+    // 拓扑顺序原样保留，但每个节点变成真正的 Cordis 子 fiber：
+    // - `apply` 里登记的 effect / 端口绑定归这个节点所有，可单独卸载；
+    // - 根 fiber 卸载时 Cordis 按创建顺序逆序回收，依赖方先于被依赖方；
+    // - `ctx.registry` 能直接看到每个节点，不再是「同一根上下文里排队调函数」。
+    const fiber = root.plugin(plugin.toCordisPlugin({ inject: ['di'] }))
+    await fiber
     applied.push(plugin)
   }
   return applied

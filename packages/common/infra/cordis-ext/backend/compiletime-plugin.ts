@@ -196,11 +196,16 @@ export abstract class CompiletimePlugin<
 
   /**
    * 转成 Cordis 对象插件；闭包保留当前实例，避免 Cordis 调用解构后的方法时丢失 this。
+   *
+   * `inject` 由调用方决定：`applyCompiletimePlugins()` 会传 `['di']`，因为每个节点
+   * 都在自己的子 fiber 里运行，而 `ctx.di` 只有在 Fiber 声明了该依赖后才可读。
+   * 直接 `ctx.plugin(plugin.toCordisPlugin())` 的用例不读 DI 时可以不传。
    */
-  toCordisPlugin(): CordisPlugin<Config> {
+  toCordisPlugin(options: { readonly inject?: readonly string[] } = {}): CordisPlugin<Config> {
     const plugin = this;
     return {
       name: plugin.id,
+      ...(options.inject === undefined ? {} : { inject: [...options.inject] }),
       apply(ctx: Context, config: Config) {
         return plugin.apply(ctx as Ctx, config);
       },

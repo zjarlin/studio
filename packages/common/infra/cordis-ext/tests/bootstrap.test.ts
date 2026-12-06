@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
+import type { Token } from '../backend/tokens.ts'
 import {
   CompiletimePlugin,
   InversifyBackend,
@@ -79,6 +80,17 @@ describe('前后端同构的启动面', () => {
     }
   })
 
+  test('没装 DI 桥时给出可诊断的错误，而不是先崩在默认参数上', async () => {
+    const root = new Context()
+    try {
+      await expect(applyFromBackend(root, [])).rejects.toThrow(
+        'applyCompiletimePlugins() 需要先安装 DI 桥',
+      )
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
   test('按 phase 顺序执行，与登记顺序无关', async () => {
     class Final extends Probe {
       readonly manifest = { id: 'test/final', name: 'final', description: 'final 阶段探针' }
@@ -133,6 +145,100 @@ describe('前后端同构的启动面', () => {
     } finally {
       await root.fiber.dispose()
     }
+  })
+
+  test('每个节点是真正的 Cordis 子 fiber：注册表可见、绑定随节点卸载、互不越权', async () => {
+    const order: string[] = []
+    const firstPort: Token<string> = Symbol('test/first-port')
+    const secondPort: Token<string> = Symbol('test/second-port')
+    let secondTx: Token<string> | undefined
+
+    class First extends CompiletimePlugin {
+      readonly manifest = { id: 'test/node-first', name: 'first', description: '先装的节点' }
+      override readonly phase: CompiletimePluginPhase = 'provide'
+
+      override apply(root: Context): void {
+        order.push('apply:first')
+        root.di.bindInstance(firstPort, 'first')
+        root.effect(() => () => { order.push('dispose:first') })
+      }
+    }
+    class Second extends CompiletimePlugin {
+      readonly manifest = { id: 'test/node-second', name: 'second', description: '依赖前者的节点' }
+      override readonly phase: CompiletimePluginPhase = 'provide'
+      override readonly dependsOn = [First]
+
+      override apply(root: Context): void {
+        // 前者在自己的 fiber 里绑定的端口仍然可读：先卸载的永远是依赖方。
+        order.push(`apply:second:${root.di.get(firstPort)}`)
+        secondTx = Symbol('test/second-port')
+        root.di.bindInstance(secondTx, 'second')
+        root.effect(() => () => { order.push('dispose:second') })
+      }
+    }
+
+    const root = await createFromBackend(InversifyBackend)
+    const children: { name: string; state: number; dispose: () => Promise<void> }[] = []
+    const off = root.on('internal/plugin', (fiber: { name: string; state: number; dispose: () => Promise<void> }) => {
+      if (fiber.name.startsWith('test/node-')) children.push(fiber)
+    })
+    try {
+      const plugins = await applyFromBackend(root, [new Second(), new First()])
+      expect(plugins.map((plugin) => plugin.id)).toEqual(['test/node-first', 'test/node-second'])
+      off()
+
+      // 每个节点在 Cordis 注册表里各有一条活 fiber，不是「同一根上下文里排队调函数」。
+      // 2 = ACTIVE；事件顺序即拓扑顺序。
+      expect(children.map((fiber) => [fiber.name, fiber.state])).toEqual([
+        ['test/node-first', 2],
+        ['test/node-second', 2],
+      ])
+      expect(root.registry.size).toBeGreaterThanOrEqual(2)
+
+      await children[0]!.dispose()
+      expect(order).toEqual(['apply:first', 'apply:second:first', 'dispose:first'])
+      // 关键判据：节点自己的绑定随它一起消失，而兄弟节点的仍在。
+      // 这正是「所有节点共用根 fiber」做不到的部分 —— 那时第一次卸载会摘掉全部端口。
+      expect(root.di.get(firstPort, { optional: true })).toBeUndefined()
+      expect(root.di.get(secondTx!)).toBe('second')
+      expect(children[0]!.state).toBe(4)
+
+      await children[1]!.dispose()
+      expect(order).toEqual(['apply:first', 'apply:second:first', 'dispose:first', 'dispose:second'])
+      expect(root.di.get(secondTx!, { optional: true })).toBeUndefined()
+    } finally {
+      off()
+      await root.fiber.dispose()
+    }
+  })
+
+  test('根卸载按创建顺序逆序回收：依赖方先于被依赖方', async () => {
+    const order: string[] = []
+
+    class Base extends CompiletimePlugin {
+      readonly manifest = { id: 'test/dispose-base', name: 'base', description: '被依赖的节点' }
+      override readonly phase: CompiletimePluginPhase = 'provide'
+
+      override apply(root: Context): void {
+        root.effect(() => () => { order.push('dispose:base') })
+      }
+    }
+    class Dependent extends CompiletimePlugin {
+      readonly manifest = { id: 'test/dispose-dependent', name: 'dependent', description: '依赖方' }
+      override readonly phase: CompiletimePluginPhase = 'provide'
+      override readonly dependsOn = [Base]
+
+      override apply(root: Context): void {
+        root.effect(() => () => { order.push('dispose:dependent') })
+      }
+    }
+
+    const root = await createFromBackend(InversifyBackend)
+    await applyFromBackend(root, [new Dependent(), new Base()])
+    await root.fiber.dispose()
+    // 只断言相对顺序：两条清理可以并发，但「依赖方先卸」不能反过来。
+    expect(order.indexOf('dispose:dependent')).toBeGreaterThanOrEqual(0)
+    expect(order.indexOf('dispose:dependent')).toBeLessThan(order.indexOf('dispose:base'))
   })
 
   test('shouldApply() 为假的插件不 apply，也不出现在返回清单里', async () => {

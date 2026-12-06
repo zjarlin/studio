@@ -138,7 +138,10 @@ Vue 侧用 `useAll(token)` 取全部实现：返回 `ComputedRef<readonly T[]>`�
 ## 启动同构面：`createCompiletimeContext` + `applyCompiletimePlugins`
 
 「建根 → 装桥 → 排序 → 复核 → 逐个 `apply()`」这五步**只有一份实现**，在
-`backend/bootstrap.ts`（只依赖 Cordis 类型，不碰 Vue；`frontend/index.ts` 转出同一对函数）：
+`backend/bootstrap.ts`（只依赖 Cordis 类型，不碰 Vue；`frontend/index.ts` 转出同一对函数）。
+`applyCompiletimePlugins()` 会为每个节点建一条真正的子 fiber（`inject: ['di']`），
+所以 `ctx.registry` 能看到每个启动阶段，节点自己的端口绑定与 effect 也能随节点单独卸载；
+根 fiber 卸载时 Cordis 按创建顺序逆序回收，依赖方先于被依赖方。
 
 ```ts
 // UI 宿主：ui/src/quickstart/application.ts
