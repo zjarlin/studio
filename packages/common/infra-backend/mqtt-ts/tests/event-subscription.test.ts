@@ -145,6 +145,39 @@ class FrameLoop implements AsyncIterator<DeviceFrame, void> {
   }
 }
 
+/**
+ * 只实现 `return()` 的帧源：不监听 `abort`，也不因信号自行结束。
+ *
+ * `DeviceFrameSource` 契约要求可迭代对象在 `return()` / `throw()` 时释放队列。
+ * 取消路径若只依赖 abort，这类实现会永远留一个挂起的 `next()`。
+ */
+class ReturnOnlyFrameSource implements DeviceFrameSource {
+  returnCalls = 0
+  private pending: Deferred<IteratorResult<DeviceFrame, void>> | undefined
+
+  constructor(private readonly ready: Promise<void> = Promise.resolve()) {}
+
+  frames(): DeviceFrameStream {
+    const source = this
+    return {
+      ready: this.ready,
+      [Symbol.asyncIterator]: () => ({
+        async next() {
+          const pending = deferred<IteratorResult<DeviceFrame, void>>()
+          source.pending = pending
+          return await pending.promise
+        },
+        async return() {
+          source.returnCalls += 1
+          source.pending?.resolve({ value: undefined, done: true })
+          source.pending = undefined
+          return { value: undefined, done: true }
+        },
+      }),
+    }
+  }
+}
+
 async function waitFor(condition: () => boolean, message: string, timeoutMillis = 1_000): Promise<void> {
   const deadline = Date.now() + timeoutMillis
   while (!condition()) {
@@ -451,6 +484,23 @@ describe('MQTT 结构化事件订阅', () => {
     await cancel()
   })
 
+  test('握手挂起时取消也会关闭只依赖 return() 的迭代器', async () => {
+    const ready = deferred<void>()
+    const source = new ReturnOnlyFrameSource(ready.promise)
+    const controller = new AbortController()
+    const subscribing = subscribeMqttEvents(
+      source,
+      { address: 'plant/alarm', fields: [] },
+      () => undefined,
+      { signal: controller.signal },
+    )
+    await Bun.sleep(5)
+    controller.abort()
+    const cancel = await subscribing
+    await cancel()
+    expect(source.returnCalls).toBeGreaterThan(0)
+  })
+
   test('外部信号在建订挂起时取消会立即结束，不等待 ready', async () => {
     // 真实 broker 不可达时 `ready` 可能一直不落定；调用方停机/重新配置时
     // 必须能取消一个尚未返回的订阅。
@@ -492,6 +542,21 @@ describe('MQTT 结构化事件订阅', () => {
     await Bun.sleep(10)
     expect(events.map((event) => (event.data as { code: string }).code)).toEqual(['BEFORE'])
     expect(loop.finished).toBe(true)
+  })
+
+  test('取消时释放只依赖 return() 的帧迭代器', async () => {
+    const source = new ReturnOnlyFrameSource()
+    const controller = new AbortController()
+    const subscribing = subscribeMqttEvents(
+      source,
+      { address: 'plant/alarm', fields: [] },
+      () => undefined,
+      { signal: controller.signal },
+    )
+    const cancel = await subscribing
+    controller.abort()
+    await cancel()
+    expect(source.returnCalls).toBeGreaterThan(0)
   })
 
   test('诊断回调抛错不会中断后续事件', async () => {

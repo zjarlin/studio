@@ -130,6 +130,23 @@ export async function subscribeMqttEvents(
   // 因原始 rejection 重复抛出。
   const closed = pump.catch(() => undefined)
 
+  /**
+   * 主动关闭帧迭代器。
+   *
+   * `DeviceFrameSource` 契约把「被 `return()` 时释放队列」写成实现方义务，但取消
+   * 路径不能假设每个实现都监听 `abort`：真实 `MqttSession.frames()` 会，别的
+   * 实现可能只靠 `return()`。这里显式调用一次，并吞掉关闭异常 —— 迭代器已经
+   * 失效时关闭失败不该把调用方的取消变成错误。
+   */
+  const closeIterator = async (): Promise<void> => {
+    if (iterator.return === undefined) return
+    try {
+      await iterator.return()
+    } catch {
+      // 关闭失败的队列已不可挽回；取消仍应正常返回。
+    }
+  }
+
   try {
     await untilAborted(ready, controller.signal)
   } catch (error) {
@@ -140,6 +157,7 @@ export async function subscribeMqttEvents(
     // 外部取消不是建订失败：调用方本来就要停，不能让它变成一个未捕获异常。
     if (external?.aborted === true) {
       return async () => {
+        await closeIterator()
         await closed
       }
     }
@@ -152,6 +170,9 @@ export async function subscribeMqttEvents(
     stopping = true
     stop()
     external?.removeEventListener('abort', onExternalAbort)
+    // 先关迭代器再等消费循环：只依赖 `return()` 的帧源靠这一步才会放行挂起的
+    // `next()`，否则 `await closed` 会一直等到调用方的下一条报文或断线。
+    await closeIterator()
     await closed
   }
 }
