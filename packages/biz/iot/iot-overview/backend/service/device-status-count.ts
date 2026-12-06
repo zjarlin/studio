@@ -81,7 +81,8 @@ export const deviceStatusCount: ContractOperationHandler = async (
  */
 async function countOf(
   db: Pick<ContractOperationDb, 'pages'>,
-  tenantId: number | null,
+  // 租户号是 bigint：上下文给的是十进制文本，比较前不得经过 `Number()`。
+  tenantId: string | null,
   status: string | null,
 ): Promise<number> {
   const filters: TableFilter[] = [{ kind: 'notEquals', property: 'deleted', value: 1 }]
