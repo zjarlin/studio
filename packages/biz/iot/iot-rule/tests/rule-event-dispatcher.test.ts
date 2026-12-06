@@ -215,7 +215,7 @@ describe('事件载荷保真', () => {
   })
 
   test('BigInt 与嵌套旁表同样归一，嵌套原文仍按十进制文本保留', () => {
-    const data = parseJsonPreservingIntegers('{"nested":{"id":2080523674778288136},"items":[1,2]}')
+    const data = parseJsonPreservingIntegers('{"nested":{"id":2080523674778288136},"items":[1,2]}') as Record<string, unknown>
     const facts = eventFactValues('alarm', {
       ...data,
       big: 2080523674778288136n,

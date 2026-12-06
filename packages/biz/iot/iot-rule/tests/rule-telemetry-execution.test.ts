@@ -5,10 +5,7 @@
  * 求值为 false；这里用 fake DB 走完 catalog → compiler → run，断言遥测进入 facts。
  */
 import { describe, expect, test } from 'bun:test'
-import {
-  clearAlarmEventListeners,
-  subscribeAlarmEvents,
-} from '@zjarlin/iot-alert-ui/backend'
+import { subscribeAlarmEvents } from '@zjarlin/iot-alert-ui/backend'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
@@ -37,13 +34,14 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
   transactionQueries: Array<{ readonly sql: string; readonly params: readonly unknown[] }>
   recoveredEvents: Row[]
   emittedEvents: Row[]
+  stop: () => void
 } {
   const seen: string[] = []
   const seenParams: unknown[][] = []
   const transactionQueries: Array<{ sql: string; params: readonly unknown[] }> = []
   const recoveredEvents: Row[] = []
   const emittedEvents: Row[] = []
-  const stop = subscribeAlarmEvents((event) => emittedEvents.push(event as Row))
+  const stop = subscribeAlarmEvents((event) => emittedEvents.push(event as unknown as Row))
   const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
   const document = JSON.stringify({
     properties: { temperature: { title: '温度', type: 'number' } },

@@ -30,6 +30,10 @@
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
+  "scripts": {
+    "test": "bun test tests backend/tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
     "vue": "^3.5.0",

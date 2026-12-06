@@ -24,7 +24,6 @@ const catalog: FactCatalogView = {
     ...compilerCatalogView().facts,
     {
       code: 'device.telemetry.temperature',
-      name: '温度',
       dataType: 'NUMBER',
       sourceType: 'TELEMETRY',
       rootFact: 'device',

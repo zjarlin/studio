@@ -14,6 +14,14 @@ export {
   type RuleObservedEvent,
   type RuleEventDispatchResult,
 } from './service/rule-event-dispatcher.ts'
+export {
+  attachRuleEventRuntime,
+  type AttachRuleEventRuntimeOptions,
+  type RuleEventDispatchPort,
+  type RuleEventErrorReporter,
+  type RuleEventRuntimeAttachment,
+  type RuleEventRuntimeLogger,
+} from './service/rule-event-runtime.ts'
 export { ruleFactCatalog, compilerCatalogView, eventFactValues } from './service/rule-catalog.ts'
 export { loadRuleFactCatalog } from './service/rule-catalog-loader.ts'
 export { evaluate, evaluateExpression, evaluateCondition } from './service/rule-evaluator.ts'
