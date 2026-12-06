@@ -244,6 +244,8 @@ export const IotObservedEvent = defineEntity(
   {
     id: { type: 'bigint', primary: true },
     deviceNodeId: { type: 'bigint', name: 'device_node_id' },
+    tenantId: { type: 'bigint', name: 'tenant_id', nullable: true },
+    configurationRevision: { type: 'varchar', name: 'configuration_revision' },
     interactionKey: { type: 'varchar', name: 'interaction_key' },
     source: { type: 'varchar' },
     sourceTime: { type: 'varchar', name: 'source_time', nullable: true, readAs: 'text' },
