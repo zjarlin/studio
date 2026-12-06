@@ -340,6 +340,43 @@ describe('PushIngestionRuntime', () => {
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
   })
 
+  test('非法 UTF-8 帧只告警，不写成有效遥测，也不覆盖 latest', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const devices = new FakeDevices()
+    const warnings: string[] = []
+    const runtime = new PushIngestionRuntime(db, {
+      devices: devices as unknown as DeviceClientRuntime,
+      logger: {
+        info: () => undefined,
+        warn: (message) => warnings.push(String(message)),
+        error: () => undefined,
+      },
+    })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    const subscription = devices.subscriptions[0]!
+    const prefix = new TextEncoder().encode(
+      '{"ts":1724428800000,"points":[{"source":"point005","value":"',
+    )
+    const suffix = new TextEncoder().encode('"}]}')
+    const malformed = new Uint8Array([...prefix, 0xff, ...suffix])
+    await subscription.onFrame({ channel: 'devices/11/report', payload: malformed, attributes: {} })
+    expect(subscription.cancelled).toBe(false)
+    expect(warnings).toContain('MQTT 报文处理失败')
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(0)
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry_latest').get() as { n: number }).n).toBe(0)
+
+    // 坏帧不能留下残余状态；下一条合法帧仍按原文写入，最新值没有被 U+FFFD 污染。
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect((raw.query('SELECT quality, value FROM iot_telemetry_latest').get() as {
+      readonly quality: string
+      readonly value: string
+    })).toEqual({ quality: 'OK', value: '12.5' })
+  })
+
   test('配置解析失败只跳过该绑定，不影响同一轮其它绑定收敛', async () => {
     const { db, raw } = memoryDb()
     seed(raw)

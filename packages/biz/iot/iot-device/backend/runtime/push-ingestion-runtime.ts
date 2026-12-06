@@ -33,6 +33,7 @@ const MAX_FAILURES = 6
 const MAX_BACKOFF_MILLIS = 60_000
 /** 推送接入的连接超时固定 15 秒（旧 JVM 同值，不读绑定配置）。 */
 const CONNECTION_TIMEOUT_MILLIS = 15_000
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
 
 /** 一条启用中的推送绑定。 */
 export interface PushBinding {
@@ -207,6 +208,11 @@ export class PushIngestionRuntime {
    * 与旧实现一致：会话/订阅失败才退避，单帧解码/写库失败只记日志。帧回调不抛
    * 异常（内部 catch），所以 `subscribeFrames()` 返回的取消函数只在任务被取消、
    * 会话断线时生效。
+   *
+   * `TEXT` 载荷在进入入站服务前按严格 UTF-8 解码。旧 JVM 的 `decodeToString()`
+   * 会把非法序列替换成 U+FFFD，失去「这是坏报文」的信号，替换后的字符串只要
+   * 仍是合法 JSON 就会被当成正常遥测写成 `OK`。这里让坏字节走帧级失败分支：
+   * 记日志、丢当前帧、不覆盖历史与 latest，订阅继续消费后续报文。
    */
   private async consume(binding: PushBinding, connectionId: string, signal: AbortSignal): Promise<void> {
     const connection = {
@@ -223,10 +229,13 @@ export class PushIngestionRuntime {
       try {
         const subscription = await this.devices.subscribeFrames(connection, binding.topics, async (frame) => {
           try {
+            // 解码放在 `try` 内：非法 UTF-8 与坏 JSON、写库失败同一处置，
+            // 都属于单帧数据问题，不能打断整条推送订阅。
+            const payload = strictUtf8Decoder.decode(frame.payload)
             await this.ingestion.ingestConnection(
               binding.id,
               frame.channel,
-              new TextDecoder().decode(frame.payload),
+              payload,
               'TEXT',
               frame.attributes,
             )
