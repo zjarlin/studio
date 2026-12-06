@@ -1255,6 +1255,31 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     ])
   })
 
+  test('listByCondition 对 `sceneRuleIds` 不生成 WHERE：数组过滤回全量', async () => {
+    // 真库上夹具有三条 `iotAlertConfig`。`sceneRuleIds` 虽然对应 `scene_rule_ids
+    // jsonb` 列，JVM 实体没有映射这一列，构造时按无列 `List<long>` 只校验形状。
+    // 修复前这里会拿 `[]` / `[1]` 去比 jsonb，回 0 行。
+    const spec = specOf(harness.catalog, 'iotAlertConfig')
+    const baseline = await harness.read.listByCondition(spec, {}, 2002)
+    expect(baseline).toHaveLength(3)
+    const empty = await harness.read.listByCondition(spec, { sceneRuleIds: [] }, 2002)
+    expect(empty.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
+    const one = await harness.read.listByCondition(spec, { sceneRuleIds: [1] }, 2002)
+    expect(one.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
+  })
+
+  test('listByCondition 对关联属性显式 null 不生成 WHERE', async () => {
+    // JVM 在 34 个关联位置上实测 `{"…":null}` 回 200 与全量。纯判据层的
+    // `contract-filters.test.ts` 已钉住返回空判据；这里再走一次真实 PostgreSQL，
+    // 防止渲染层把空判据错误地变成 `IS NULL`。
+    const spec = specOf(harness.catalog, 'iotAlertConfig')
+    const baseline = await harness.read.listByCondition(spec, {}, 2002)
+    const updaterNull = await harness.read.listByCondition(spec, { updater: null }, 2002)
+    const creatorNull = await harness.read.listByCondition(spec, { creator: null }, 2002)
+    expect(updaterNull.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
+    expect(creatorNull.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
+  })
+
   test('simpleList **不下发** ORDER BY：不抛错、条数对、集合对（不断言顺序）', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     const rows = await harness.read.simpleList(spec, {}, 2002)

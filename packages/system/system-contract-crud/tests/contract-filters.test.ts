@@ -12,7 +12,7 @@
  * | --- | --- | --- |
  * | `iotDriverBinding.configuration` / `iotThingBinding.configuration` | `jsonAny` / `jsonEquals` | 前者该收 `1`、后者该 400；猜反一处就有一处静默错 |
  * | `iotDeviceEvent.deviceId` / `iotDeviceData.deviceId` | `longStrict` / `long` | `"null"` 该 400 的变成跳过（筛选没生效，无声） |
- * | `iotAlertConfig.receiveTypes` / `sceneRuleIds` | 都有 `jsonb` 列 | 见下面「已知偏离 ①」 |
+ * | `iotAlertConfig.receiveTypes` / `sceneRuleIds` | 都有 `jsonb` 列 | 前者过滤、后者按无列 `List<long>` 跳过；见下面「两处容易按表结构猜反的属性」 |
  * | `mailLog.params` / `mailTemplate.params` | `LinkedHashMap` / `List<String>` | 同名属性、判据相反 |
  *
  * 所以期望表是**逐模型逐属性**列出来的（17 个模型、261 个契约属性），而不是
@@ -39,11 +39,11 @@
  * 「有列 + `type`」唯一确定的那些）；它们若与 JVM 的真实意图不符，症状同样是
  * 「筛选没生效」而不是报错，所以修之前要先把那 5 个模型的读侧 500 解决掉。
  *
- * ## 已知偏离 ①：`iotAlertConfig.sceneRuleIds`
+ * ## 两处容易按表结构猜反的属性
  *
- * 库里有 `scene_rule_ids jsonb` 列，`filterKindOf()` 因此判成 `jsonArray`
- * （会过滤、整体 `null` 跳过）。但 JVM 实测是 `List<long>`（原始类型）落在
- * **没有映射列**的属性上：
+ * `iotAlertConfig.sceneRuleIds` 库里有 `scene_rule_ids jsonb` 列，但 JVM 实体没有
+ * 映射这一列，而是把它当无列的 `List<long>` 关联 id 视图。因此 `list-by-condition`
+ * 只校验数组形状、不生成 WHERE，与 `pushRecipientIds` 逐格同形：
  *
  * ```
  * {"sceneRuleIds":[]}   → 200，回全量 25 行（不过滤）
@@ -51,20 +51,11 @@
  * {"sceneRuleIds":null} → 400 `请求体格式错误`
  * ```
  *
- * 与 `pushRecipientIds`（同样 `ArrayList<long>`、同样无列）**逐格同形**。
- * 本轮只加用例、不改源码，所以下面按**当前实现**断言，并用 ⚠️ 标出来 ——
- * 目的是让这条偏离可被 grep 到，而不是把它固化成「对的」。
+ * 判据由 `FILTER_KIND_OVERRIDES` 显式指名，不能按「库里有列」推成 `jsonArray`。
  *
- * ## 已知偏离 ②：`association` 遇 `null`
- *
- * `filterOf()` 的 `association` 分支写的是「能读成对象就跳过」：
- * `raw !== null && typeof raw === 'object' && !Array.isArray(raw)`。于是
- * `{"updater":null}` 落到 `invalidParameter()` → 400。
- *
- * 文件头那张表自己写的是「收对象 / `null`，**不过滤**」，JVM 实测也是 200 + 全量
- * （`updater` / `creator` / `device` / `processor` / `account` / `template` /
- * `thingModel` / `protocol` 共 34 个位置，`null` 一律 200）。所以这里有一处
- * 实现与自家注释相反 —— 同样用 ⚠️ 标出、按当前行为断言。
+ * 关联属性（`updater` / `creator` / `device` / `processor` / `account` / `template` /
+ * `thingModel` / `protocol`）都接受对象或显式 `null`，两者都不生成 WHERE。JVM 在
+ * 34 个位置上实测 `{"…":null}` 回 200 与全量；标量、数组才是 400。
  *
  * ## 为什么不连库
  *
@@ -163,7 +154,7 @@ const EXPECTED_FILTER_KINDS: Readonly<Record<string, ContractFilterKind>> = {
   'iotAlertConfig.smsTemplateCode': 'text',
   'iotAlertConfig.mailTemplateCode': 'text',
   'iotAlertConfig.notifyTemplateCode': 'text',
-  'iotAlertConfig.sceneRuleIds': 'jsonArray', // ⚠️ 见文件头「已知偏离 ①」：库里真有此列 ⇒ 这里推成 jsonArray，JVM 实测是 longlist 语义
+  'iotAlertConfig.sceneRuleIds': 'longlist', // 库里虽有 jsonb 列，JVM 实体未映射它：按无列 List<long> 处理
   'iotAlertConfig.pushRecipients': 'associationlist', // 无列的关联列表：`[]`/null 跳过、元素必须是对象
   'iotAlertConfig.pushRecipientIds': 'longlist', // 无列的 List<long>（原始类型）：只校验形状，整体 null 是 400
   // ── iotDeviceCommandLog（16 个契约属性）
@@ -745,18 +736,14 @@ describe('请求体 → 判据（contractFiltersOf）', () => {
       expect400(() => filters('iotAlertConfig', { updater: true }), '请求参数 updater 格式错误')
     })
 
-    test('⚠️ 已知偏离 ②：`null` 当前是 400，而文件头与 JVM 实测都是「不过滤」', () => {
+    test('`null` 不过滤', () => {
       // JVM 台账：`{"updater":null}` 回 200 + 全量 25 行（`updater` / `creator` /
       // `device` / `processor` / `account` / `template` / `thingModel` / `protocol`
-      // 共 34 个位置一律如此）。本实现的 `association` 分支是
-      // `raw !== null && typeof raw === 'object'`，`null` 落到 `invalidParameter()`。
-      //
-      // 断言当前行为，是为了让这条偏离能被打到；源码改成
-      // `raw === null || (typeof raw === 'object' && !Array.isArray(raw))` 之后，
-      // 这三行应改为 `expect(...).toEqual([])`。
-      expect400(() => filters('iotAlertConfig', { updater: null }), '请求参数 updater 格式错误')
-      expect400(() => filters('iotAlertConfig', { creator: null }), '请求参数 creator 格式错误')
-      expect400(() => filters('iotDeviceEvent', { device: null }), '请求参数 device 格式错误')
+      // 共 34 个位置一律如此）。这组成对样本同时钉住「`null` 放行、`true` 拒绝」，
+      // 防止把 `null` 与其余假值一起判成形状错误。
+      expect(filters('iotAlertConfig', { updater: null })).toEqual([])
+      expect(filters('iotAlertConfig', { creator: null })).toEqual([])
+      expect(filters('iotDeviceEvent', { device: null })).toEqual([])
     })
   })
 
@@ -921,20 +908,17 @@ describe('请求体 → 判据（contractFiltersOf）', () => {
       expect400(() => filters('mailLog', { params: [] }), '请求参数 params 格式错误')
     })
 
-    test('⚠️ 已知偏离 ①：`sceneRuleIds` 这里真的过滤，JVM 实测是 skip', () => {
+    test('`sceneRuleIds` 按无列 List<long> 处理：数组不过滤，整体 null 是 400', () => {
       // JVM 台账（`iotAlertConfig`，25 行基线）：
       //   `{"sceneRuleIds":[]}` / `[1]`  → 200，回全量 25 行（不过滤）
       //   `{"sceneRuleIds":null}`        → 400 `请求体格式错误`
       // 与 `pushRecipientIds`（同样 `ArrayList<long>`、同样无列）逐格同形。
-      // 本实现按「库里有 jsonb 列」判成 `jsonArray`，于是这两格都反了。
-      // 源码修好后这三行应改为：`toEqual([])` / `toEqual([])` / `请求体格式错误`。
-      expect(filters('iotAlertConfig', { sceneRuleIds: [] })).toEqual([
-        { kind: 'jsonArray', property: 'sceneRuleIds', value: '[]' },
-      ])
-      expect(filters('iotAlertConfig', { sceneRuleIds: [1] })).toEqual([
-        { kind: 'jsonArray', property: 'sceneRuleIds', value: '[1]' },
-      ])
-      expect(filters('iotAlertConfig', { sceneRuleIds: null })).toEqual([])
+      expect(filters('iotAlertConfig', { sceneRuleIds: [] })).toEqual([])
+      expect(filters('iotAlertConfig', { sceneRuleIds: [1] })).toEqual([])
+      expect400(
+        () => filters('iotAlertConfig', { sceneRuleIds: null }),
+        '请求体格式错误',
+      )
     })
   })
 

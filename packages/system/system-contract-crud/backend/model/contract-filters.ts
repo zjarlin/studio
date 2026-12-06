@@ -15,7 +15,7 @@
  * | `type: object` | 无列（`device` / `processor`） | 同上（关联） |
  * | `type: object` | 有 `jsonb` 列但类型是 `Object`（`iotDriverBinding.configuration`） | **任意 JSON 都收**、按 `jsonb` 等值过滤 |
  * | `type: array` + `arrayItemType: integer` | 有 `jsonb` 列（`receiveTypes`） | `List<Integer>`：`[]` 命中 0 行、整体 `null` 跳过 |
- * | 同上 | 无列（`sceneRuleIds`） | `List<long>`（**原始类型**）：整体 `null` 是 **400** |
+ * | 同上 | 无列（`pushRecipientIds`） | `List<long>`（**原始类型**）：整体 `null` 是 **400** |
  * | `type: array` + `arrayItemType: object` | 有 `jsonb` 列（`triggers`） | `List<对象>`：整体比较 |
  * | 同上 | 无列（`pushRecipients`） | `List<关联>`：`[]` / `null` 跳过、元素必须是对象 |
  * | `type: integer` + `int64` | 有列，且是 id 视图（`deviceId`） | `@IdView long`：`"null"` / `""` 是 400 |
@@ -24,7 +24,9 @@
  * 十二种判据全部来自**实测**（1320 次请求，`/tmp/entitykinds.json`），推导规则
  * 逐属性验证过：OAuth2 退役前的 18 个模型的每一个属性（当前受管 17 个），按本节这张表算出来的 `kind` 与实测一致。
  *
- * ## 唯一的例外：`iotDriverBinding.configuration`
+ * ## 两处显式例外
+ *
+ * ### `iotDriverBinding.configuration`
  *
  * 它有 `jsonb` 列、契约 `type: object`，但库列对应的 Java 类型是**裸 `Object`**
  * （不是 `LinkedHashMap`，也不是某个实体 Draft）。三条实测：
@@ -38,7 +40,24 @@
  * 所以它是「**任意 JSON 的 `jsonb` 等值**」——比 `jsonEquals` 宽一格（后者要求
  * 提交值必须是对象），比 `skip` 窄一格（它会真的过滤）。这一支按模型码 + 属性名
  * 显式点名，不按「有列 + `type: object`」推 —— 推的话会把 `mailLog.params`
- * 一起放宽，而它实测是**只收对象**的（`{"params":1}` 是 400）。
+ * 一起放宽，而它实测是**只收对象**的（`{"params":1}` 是 400）。它和
+ * `sceneRuleIds` 一起住在 {@link FILTER_KIND_OVERRIDES}，避免同一类逐属性例外
+ * 散成两张机制不同的表。
+ *
+ * ### `iotAlertConfig.sceneRuleIds`
+ *
+ * 迁移 `V20261118_130000__iot_alert_config_rule_ids.sql` 给表加了 `scene_rule_ids`
+ * `jsonb` 列，但 JVM 的 `list-by-condition` 仍把这个属性当作无列的 `List<long>`
+ * （原始类型）处理。三项实测：
+ *
+ * ```text
+ * {"sceneRuleIds":[]}   → 200，回全量 25 行（不过滤）
+ * {"sceneRuleIds":[1]}  → 200，回全量 25 行（不过滤）
+ * {"sceneRuleIds":null} → 400 `请求体格式错误`
+ * ```
+ *
+ * 这条不能按「有列 + `arrayItemType: integer`」推成 `jsonArray`：那样 `[]` 和
+ * `[1]` 会真的过滤，整体 `null` 又会静默跳过，三个可观测结果全部与 JVM 相反。
  *
  * ## `%` / `_` **不转义**
  *
@@ -105,15 +124,20 @@ export type ContractFilterKind =
   | 'associationlist'
 
 /**
- * 唯一一个「任意 JSON 的 `jsonb` 等值」属性。
+ * 无法由「契约类型 + 有没有列 + 是否 id 视图」唯一还原的 JVM 判据。
  *
- * 键是模型码，值是属性名 —— 写成两层而不是 `Set<'iotDriverBinding.configuration'>`，
- * 是因为 `iotThingBinding.configuration` 长得**一模一样**（同为 `type: object`、
- * 同在 `jsonb` 列上），但它实测是 `LinkedHashMap`（`{"configuration":1}` 是 400）。
- * 用 `模型码 + 属性名` 才能把两者分开。
+ * 每一条都是实测结论，且相邻属性长得**一模一样**，按规则推一定会误伤：
+ *
+ * | 属性 | 覆盖成 | 为什么 |
+ * | --- | --- | --- |
+ * | `iotDriverBinding.configuration` | `jsonAny` | 库列是裸 `Object`，任意 JSON 都收；`iotThingBinding.configuration` 同列同契约，却是 `LinkedHashMap`（`1` 是 400） |
+ * | `iotAlertConfig.sceneRuleIds` | `longlist` | 库里的 `scene_rule_ids` 没被 JVM 实体映射，仍按无列 `List<long>` 只校验形状 |
+ *
+ * 键是 `模型码.属性名`，不能只写属性名 —— 上表每一对都能证明「按名字猜」会错。
  */
-const CONFIGURATION_ANY_JSON: Readonly<Record<string, string>> = {
-  iotDriverBinding: 'configuration',
+const FILTER_KIND_OVERRIDES: Readonly<Record<string, ContractFilterKind>> = {
+  'iotAlertConfig.sceneRuleIds': 'longlist',
+  'iotDriverBinding.configuration': 'jsonAny',
 }
 
 /**
@@ -121,8 +145,11 @@ const CONFIGURATION_ANY_JSON: Readonly<Record<string, string>> = {
  *
  * 判据只有三样输入：契约的 `type` / `format` / `arrayItemType`、库侧有没有这一列、
  * 以及「它是不是某个关联的 id 视图」（契约 `referencePropertyName`）。
+ * 无法由这三样唯一还原的 JVM 行为写在 {@link FILTER_KIND_OVERRIDES} 里。
  */
 export function filterKindOf(spec: ContractCrudSpec, property: ContractProperty): ContractFilterKind {
+  const overridden = FILTER_KIND_OVERRIDES[`${spec.modelCode}.${property.name}`]
+  if (overridden !== undefined) return overridden
   const has = spec.columnTypes.has(property.name)
   if (property.type === 'integer') {
     // id 视图是**原始类型** `long`（Jimmer 的 `@IdView`），顶层的
@@ -141,7 +168,6 @@ export function filterKindOf(spec: ContractCrudSpec, property: ContractProperty)
     return 'boolean'
   }
   if (property.type === 'object') {
-    if (CONFIGURATION_ANY_JSON[spec.modelCode] === property.name) return 'jsonAny'
     if (!has) return 'association'
     // `updater` / `creator` 是 `bigint` 列上的 `@ManyToOne`：有列但不过滤。
     const columnType = (spec.columnTypes.get(property.name) ?? '').toLowerCase()
@@ -212,9 +238,11 @@ function filterOf(
   const kind = filterKindOf(spec, property)
   if (kind === 'skip') return undefined
   if (kind === 'association') {
-    // 只校验「能读成对象」：实测 `{"updater":{}}` / `{"updater":{"id":999999999}}`
-    // 都回全量（不过滤），而 `{"updater":1}` 是 400。
-    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) return undefined
+    // 关联对象只在提交有效对象时才算“不过滤”。实测 `{"updater":null}` 也回 200
+    // 与全量 25 行 —— Jackson 允许把关联位置写成 `null`，此时同样不生成 WHERE。
+    // 只有标量、数组或字符串这类错形状才是 400。
+    if (raw === null) return undefined
+    if (typeof raw === 'object' && !Array.isArray(raw)) return undefined
     invalidParameter(name)
   }
   if (kind === 'associationlist') {
@@ -298,8 +326,9 @@ function filterOf(
       return { kind: 'jsonArray', property: name, value: literal }
     }
     case 'longlist': {
-      // `List<long>` 落在**没有列**的契约属性上（`sceneRuleIds` / `pushRecipientIds`）：
-      // JVM 的 `supportsEntityCondition` 跳过它，于是 `[]` / `[1]` 都回全量。
+      // `List<long>` 的两种来源都走这一支：一是契约属性确实没有列
+      // （`pushRecipientIds`），二是 JVM 实体没有映射库里的列（`sceneRuleIds`）。
+      // JVM 的 `supportsEntityCondition` 跳过它们，于是 `[]` / `[1]` 都回全量。
       // 形状仍然校验：`[null]` / `[true]` / 非数组都是 400。
       if (!Array.isArray(raw)) invalidParameter(name)
       jsonArrayLiteral(raw, name, 'long')

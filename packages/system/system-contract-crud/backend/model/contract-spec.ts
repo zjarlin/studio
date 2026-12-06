@@ -98,15 +98,16 @@ export interface ContractProperty {
    *
    * 这一位决定 `POST list-by-condition` 上这个属性的判据（见 `contract-filters.ts`）：
    *
-   * | `arrayItemType` | 库里有列时 | 库里有列时 |
+   * | `arrayItemType` | 库里有列时 | 库里无列时 |
    * | --- | --- | --- |
-   * | `integer` | `jsonb` 有序等值（`receiveTypes` / `sceneRuleIds`） | `longlist`：整体 `null` 是 400 |
+   * | `integer` | `jsonb` 有序等值（`receiveTypes`） | `longlist`：整体 `null` 是 400 |
    * | `string` | 同上（`toMails` / `scopes` / `redirectUris`…） | 同上（`null` 是 200 跳过） |
    * | `object` | 同上（`triggers` / `actions`） | `associationlist`：允许 `null` 与数组 |
    *
-   * 没有这一位就只能「按有没有列」猜，而 `sceneRuleIds`（有列）与
+   * 没有这一位就只能「按有没有列」猜，而 `sceneRuleIds`（有列但实体未映射）与
    * `pushRecipientIds`（无列）在契约里长得**一模一样**（都是 `array` + `null`），
-   * 猜错的症状是「整体 `null` 该 400 的变成了 200」。
+   * 猜错的症状是「整体 `null` 该 400 的变成了 200」。前者由
+   * `contract-filters.ts` 的显式覆盖表兜住。
    */
   readonly arrayItemType: string | null
 }
