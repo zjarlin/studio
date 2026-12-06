@@ -6,6 +6,7 @@
  * 用 `?` 占位符所以一直绿，必须在这里显式按 numbered 方言断言。
  */
 import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { AlarmRepository } from '../backend/service/alarm-repository.ts'
 
 const ALARM_ID = '2122953578135658496'
@@ -149,6 +150,106 @@ describe('告警生命周期三态流转', () => {
     expect(await store.recover(ALARM_ID, '1001')).toBe(false)
     expect(calls.some((call) => call.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
     expect(calls.some((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))).toBe(false)
+  })
+})
+
+describe('告警生命周期 detail：租户隔离', () => {
+  /**
+   * 旧 JVM `AlarmLifecycleQueries.detail` 的判据（`4c2d826a` 版源码）：
+   * 访问租户存在时追加 `AND (tenant_id IS NULL OR tenant_id=?)`。
+   * TS 迁移曾漏掉这一条，导致按告警 id 可读别的租户的详情与轨迹。
+   *
+   * 用 `bun:sqlite` 跑真实 SQL，而不是断言 SQL 片段：占位符改写、CAST
+   * 与 NULL 的三值语义都要一起证明。
+   */
+  function memoryDb(): Database {
+    const db = new Database(':memory:')
+    db.exec(`
+      CREATE TABLE iot_fault_alarm (
+        id INTEGER PRIMARY KEY, tenant_id BIGINT, alarm_status TEXT,
+        firing_since TIMESTAMP, clear_since TIMESTAMP, ack_by INTEGER, ack_at TIMESTAMP,
+        last_notified_at TIMESTAMP, recover_time TIMESTAMP
+      );
+      CREATE TABLE iot_alarm_lifecycle_event (
+        id INTEGER PRIMARY KEY, tenant_id BIGINT, alarm_id INTEGER, event_type TEXT,
+        from_state TEXT, to_state TEXT, actor_id INTEGER, note TEXT, occurred_at TIMESTAMP
+      );
+      CREATE TABLE iot_notify_delivery (
+        id INTEGER PRIMARY KEY, tenant_id INTEGER, event_id TEXT, channel INTEGER,
+        recipient TEXT, state TEXT, attempts INTEGER, sent_at TIMESTAMP, error TEXT,
+        created_at TIMESTAMP
+      );
+    `)
+    return db
+  }
+
+  function repository(db: Database): AlarmRepository {
+    const grm = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(grm as never),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const statement = db.prepare(sql)
+        return { rows: statement.all(...(params as never[])) as Record<string, unknown>[], rowCount: 0 }
+      },
+    }
+    return new AlarmRepository(grm as never)
+  }
+
+  /** 同一告警 id 下，三种租户归属各一行；轨迹与回执只挂在别的租户那行。 */
+  function seededDb(): Database {
+    const db = memoryDb()
+    db.exec(`
+      INSERT INTO iot_fault_alarm (id, tenant_id, alarm_status) VALUES
+        (1, 2002, 'ACTIVE'), (2, 3000, 'ACTIVE'), (3, NULL, 'ACTIVE');
+      INSERT INTO iot_alarm_lifecycle_event (id, tenant_id, alarm_id, event_type, from_state, to_state, occurred_at)
+        VALUES (11, 2002, 1, 'STATE_CHANGE', NULL, 'ACTIVE', '2026-11-30 05:00:00'),
+               (22, 3000, 2, 'STATE_CHANGE', NULL, 'ACTIVE', '2026-11-30 05:00:00'),
+               (33, NULL, 3, 'STATE_CHANGE', NULL, 'ACTIVE', '2026-11-30 05:00:00');
+      INSERT INTO iot_notify_delivery (id, tenant_id, event_id, channel, state, attempts)
+        VALUES (111, 2002, '1', 4, 'SENT', 1),
+               (222, 3000, '2', 4, 'SENT', 1);
+    `)
+    return db
+  }
+
+  test('本租户的告警可见，轨迹与回执一并返回', async () => {
+    const detail = await repository(seededDb()).detail('1', '2002')
+    expect(detail.alarmId).toBe('1')
+    expect(detail.alarmStatus).toBe('ACTIVE')
+    expect(detail.events.map((event) => event.id)).toEqual(['11'])
+    expect(detail.deliveries.map((receipt) => receipt.id)).toEqual(['111'])
+  })
+
+  test('别的租户的告警必须当成不存在：不返回状态，也不泄漏轨迹与回执', async () => {
+    const detail = await repository(seededDb()).detail('2', '2002')
+    expect(detail).toEqual({ alarmId: '2', events: [], deliveries: [] })
+  })
+
+  test('tenant_id 为 NULL 的历史告警对任何访问租户可见（与 JVM 一致）', async () => {
+    const detail = await repository(seededDb()).detail('3', '2002')
+    expect(detail.alarmStatus).toBe('ACTIVE')
+    expect(detail.events.map((event) => event.id)).toEqual(['33'])
+  })
+
+  test('访问租户为空时不加租户条件（单租户部署）', async () => {
+    const detail = await repository(seededDb()).detail('2', null)
+    expect(detail.alarmStatus).toBe('ACTIVE')
+    expect(detail.events.map((event) => event.id)).toEqual(['22'])
+  })
+
+  test('19 位租户号按十进制字符串比较，不经过 Number', async () => {
+    const db = memoryDb()
+    db.exec(`
+      INSERT INTO iot_fault_alarm (id, tenant_id, alarm_status)
+        VALUES (9, 9007199254740993, 'ACTIVE'), (10, 9007199254740992, 'ACTIVE');
+    `)
+    const detail = await repository(db).detail('9', '9007199254740993')
+    expect(detail.alarmStatus).toBe('ACTIVE')
+    const other = await repository(db).detail('10', '9007199254740993')
+    expect(other.alarmStatus).toBeUndefined()
   })
 })
 

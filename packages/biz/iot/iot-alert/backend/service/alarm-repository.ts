@@ -25,7 +25,7 @@ import type {
   LifecycleEventView,
 } from '../../shared/index.ts'
 import { emitAlarmEvent } from '../socket-event-bus.ts'
-import { alertSql, type AlertSql } from '../sql.ts'
+import { alertSql, type AlertBindings, type AlertSql } from '../sql.ts'
 
 type AlarmDbConnection = Pick<Db, 'connection' | 'query' | 'transaction'>
 type Row = Record<string, unknown>
@@ -78,19 +78,30 @@ export class AlarmRepository {
     return result.rowCount > 0
   }
 
-  async detail(alarmId: string): Promise<AlarmLifecycleDetail> {
+  /**
+   * 告警详情。租户口径照 JVM `AlarmLifecycleQueries.detail`：
+   * 访问租户存在时，只认本租户的行或 `tenant_id IS NULL` 的历史行；
+   * 访问租户为空（未启用多租户）时不加租户条件。
+   *
+   * `allowsNullTenantOf()` 返回三个参数槽，因此必须与 `idEquals` 共用同一个
+   * `AlertBindings`，否则 PostgreSQL 的 `$n` 会与参数数组错位。
+   */
+  async detail(alarmId: string, tenantId: string | null = null): Promise<AlarmLifecycleDetail> {
     const d = this.dialect
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('id', 'id')}, alarm_status, firing_since, clear_since, `
       + `${d.idColumn('ack_by', 'ack_by')}, ack_at, last_notified_at, recover_time `
-      + `FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, b)}`,
+      + `FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, b)}`
+      + `${allowsNullTenantOf(tenantId, d, b)}`,
       b.bindings,
     )
     const row = rows[0]
     if (row === undefined) {
       return { alarmId, events: [], deliveries: [] }
     }
+    // 从属表只在该告警对本访问租户可见后才查：事件表的 tenant_id 允许为空，
+    // 不能拿它单独做守卫，否则会漏掉「行已隐藏但轨迹仍按 alarm_id 返回」。
     const eventBinding = d.bindings()
     const eventRows = await this.db.query<Row>(
       `SELECT ${d.idColumn('id', 'id')}, event_type, from_state, to_state, `
@@ -217,6 +228,22 @@ export class AlarmRepository {
       b.bindings,
     )
   }
+}
+
+/**
+ * 跨租户读守卫：`AND (tenant_id IS NULL OR tenant_id = ?)`。
+ *
+ * `tenantId` 为 null 时不追加条件（单租户部署与 JVM 的 `tenant != null` 判据一致）。
+ * SQLite 侧把两边都 cast 成文本比较，避免 19 位编号经过驱动后变 double。
+ * 非十进制租户号直接给恒假谓词，绝不把原文拼进 SQL。
+ */
+function allowsNullTenantOf(tenantId: string | null, d: AlertSql, b: AlertBindings): string {
+  if (tenantId === null) return ''
+  if (!/^\d+$/.test(tenantId)) return ' AND 1 = 0'
+  const placeholder = b.add(tenantId)
+  return d.isSqlite
+    ? ` AND (tenant_id IS NULL OR CAST(tenant_id AS TEXT) = ${placeholder})`
+    : ` AND (tenant_id IS NULL OR tenant_id = ${placeholder}::bigint)`
 }
 
 function escapeLike(value: string): string {

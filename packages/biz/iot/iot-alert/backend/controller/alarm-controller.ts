@@ -27,7 +27,7 @@
  *
  * `routeAppsOf` 按 routeKey 认领，同 key 不能有两个类。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   ApiController,
   defineRouteApp,
@@ -99,7 +99,7 @@ export class AlarmLifecycleController extends ApiController {
       app
         .get('/detail', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.detail(idOf(request, 'alarmId'))
+          return this.store.detail(idOf(request, 'alarmId'), tenantOf(context))
         }, { detail: DOCS.detail })
         .post('/acknowledge', ({ context, rawBody, request }) => {
           const principal = requireLegacyPrincipal(context)
@@ -121,5 +121,14 @@ function idOf(request: Request, name: string): string {
 
 function bodyOf(body: { readonly alarmId?: unknown }): string {
   return legacyIdentifier(body.alarmId === undefined || body.alarmId === null ? null : String(body.alarmId), 'alarmId')
+}
+
+/**
+ * 本次请求实际访问的租户号。`HttpContext` 上没有 `tenantId` 字段，统一用
+ * `visitTenantIdOf()`（全仓唯一口径）从 `visitTenantId` / `principal.tenantId` 取。
+ */
+function tenantOf(context: HttpContext): string | null {
+  const tenant = visitTenantIdOf(context)
+  return tenant === null || tenant === undefined ? null : String(tenant)
 }
 
