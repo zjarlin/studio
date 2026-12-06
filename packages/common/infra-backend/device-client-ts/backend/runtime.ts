@@ -277,7 +277,8 @@ export class DeviceClientRuntime {
         pending.then((value) => ({ cancelled: false as const, value })),
         aborted,
       ])
-      return outcome.cancelled ? undefined : outcome.value
+      if (outcome.cancelled === false) return outcome.value
+      return undefined
     } finally {
       signal.removeEventListener('abort', onAbort)
     }
@@ -333,7 +334,7 @@ export class DeviceClientRuntime {
       } finally {
         signal.removeEventListener('abort', onAbort)
       }
-      if (outcome.cancelled) {
+      if (outcome.cancelled === true) {
         // 不关闭可能刚建好的会话：它可能正被同连接上的点位采集使用。取消只放弃
         // 本次帧消费；会话的关闭由「不再被任何任务使用」的所有者显式 `close(id)`。
         void pending.catch(() => undefined)

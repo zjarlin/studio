@@ -273,7 +273,7 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     } finally {
       signal.removeEventListener('abort', onAbort)
     }
-    if (outcome.cancelled) {
+    if (outcome.cancelled === true) {
       // 建订可能仍在进行；等它完成后终止监控项，避免取消之后留下一条订阅。
       void pending.then(
         (cancel) => cancel().catch(() => undefined),

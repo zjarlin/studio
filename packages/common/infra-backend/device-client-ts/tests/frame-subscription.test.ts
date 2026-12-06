@@ -284,7 +284,7 @@ describe('DeviceClientRuntime.subscribeFrames 建链阶段取消', () => {
 
   test('建链阶段取消不关闭同连接上点位采集正在使用的会话', async () => {
     const gate = deferred<void>()
-    const client = new GatedClient(gate)
+    const client = new GatedClient(gate.promise)
     const runtime = new DeviceClientRuntime([client])
 
     // 采集任务先发起建链（与推送接入共用同一个连接 id）。
@@ -307,9 +307,9 @@ describe('DeviceClientRuntime.subscribeFrames 建链阶段取消', () => {
 })
 
 /** 可控制的建链闸门：与 `runtime.test.ts` 的 `Deferred` 同一用途。 */
-function deferred(): { readonly promise: Promise<void>; resolve(): void } {
-  let resolve!: () => void
-  const promise = new Promise<void>((done) => { resolve = done })
+function deferred<T>(): { readonly promise: Promise<T>; resolve(value: T): void } {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
   return { promise, resolve }
 }
 
