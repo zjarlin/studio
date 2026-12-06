@@ -88,6 +88,12 @@ test('新建时把 base 并进提交体，更新时不带', async () => {
     await store.ensure('table')
 
     // 新建：过滤值是「这一页的事实」，不提交它，建出来的行立刻被自己的条件藏起来。
+    // 表单未打开时 `submit` 按设计直接忽略；先走与界面按钮相同的 `create` 动作。
+    await store.runAction({
+        nodeId: 'table',
+        kind: 'action',
+        params: { source: 'iot_alert_config', action: 'create' }
+    })
     await store.runAction({
         nodeId: 'table',
         kind: 'action',
@@ -104,6 +110,15 @@ test('新建时把 base 并进提交体，更新时不带', async () => {
     assert.equal(created.data.name, '一级告警')
 
     // 更新：不把「当前页的范围」写进别的行（与 Avue 的 `createBody()` 同一条判据）。
+    await store.runAction({
+        nodeId: 'table',
+        kind: 'action',
+        params: {
+            source: 'iot_alert_config',
+            action: 'edit',
+            payload: { row: { id: 7, name: '原值' } }
+        }
+    })
     await store.runAction({
         nodeId: 'table',
         kind: 'action',
