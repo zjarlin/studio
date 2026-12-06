@@ -1,0 +1,233 @@
+/**
+ * 保存期现场连接校验（Kotlin `AssemblyWriter.save()` 的离线部分）。
+ *
+ * 字节码 `963..1001` 与 `1040..1406` 是同一个条件：装配启用且连接启用时，
+ * 先按 `driverId` 查 `client.protocols()` 比较 `code`，再调 `client.validate()`
+ * （plc4x 的 `getDriverForUrl()` + 逐点 `prepareTag()`，MQTT 的
+ * `BrokerSettings` + `TopicAddress.parse()`，OPC UA 的端点 + `NodeId.parse()`）。
+ *
+ * 停用草稿整段跳过。下面只钉「离线可判定」的判据；真实建链与读写属于采集 worker。
+ */
+import { describe, expect, test } from 'bun:test'
+import { validateConnection } from '../service/connection-validation.ts'
+import type { AssemblyPlan } from '../service/assembly-plan.ts'
+import type { AssemblyConfiguration, ConnectionConfiguration } from '../../shared/assembly.ts'
+
+function planOf(
+  properties: AssemblyConfiguration['properties'],
+  actions: AssemblyConfiguration['actions'] = [],
+  events: AssemblyConfiguration['events'] = [],
+): AssemblyPlan {
+  return {
+    configuration: {
+      expectedRevision: '3',
+      modelId: 'model-1',
+      productId: null,
+      components: [],
+      connections: [],
+      properties,
+      actions,
+      events,
+      enabled: true,
+    },
+    interactions: [],
+  }
+}
+
+function connectionOf(over: Partial<ConnectionConfiguration> = {}): ConnectionConfiguration {
+  return {
+    id: 'conn-1',
+    name: 'A 柜',
+    driverId: 'plc4x:modbus-tcp',
+    protocolCode: 'modbus-tcp',
+    connectionString: 'modbus-tcp://127.0.0.1:502',
+    timeoutMillis: 5000,
+    intervalMillis: 5000,
+    enabled: true,
+    ...over,
+  }
+}
+
+function messageOf(work: () => void): string {
+  try {
+    work()
+  } catch (error) {
+    return (error as { message?: string }).message ?? ''
+  }
+  throw new Error('期望抛错，但调用成功了')
+}
+
+describe('协议码检查：与地址准备同一条件', () => {
+  test('目录里同 driverId 的声明 code 与 protocolCode 一致 → 通过', () => {
+    expect(() => validateConnection(connectionOf(), planOf([]))).not.toThrow()
+  })
+
+  test('协议码与目录声明不一致 → 拒绝，点名连接', () => {
+    expect(messageOf(() => validateConnection(
+      connectionOf({ name: 'B 柜', protocolCode: 's7' }),
+      planOf([]),
+    ))).toBe('驱动未安装或协议不匹配：B 柜')
+  })
+
+  test('历史写法 MODBUS_TCP 与目录 code 不逐字相等 → 与 JVM 一样拒绝', () => {
+    // JVM 用 `DeviceProtocol.code == protocolCode`，大小写不归一。前端写入的是
+    // `driver.code`（规范小写名），历史大写码只在建链 URL 里出现时不进这一步。
+    expect(messageOf(() => validateConnection(
+      connectionOf({ protocolCode: 'MODBUS_TCP' }),
+      planOf([]),
+    ))).toBe('驱动未安装或协议不匹配：A 柜')
+  })
+
+  test('目录里没有该 driverId → 协议码比较放行，随后报驱动未安装', () => {
+    expect(messageOf(() => validateConnection(
+      connectionOf({ driverId: 'plc4x:ab-eth', protocolCode: 'ab-eth' }),
+      planOf([]),
+    ))).toBe('驱动未安装或协议不匹配：A 柜')
+  })
+})
+
+describe('plc4x 离线地址准备', () => {
+  test('modbus 连接与合法地址通过（不建链）', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: '40001',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(() => validateConnection(connectionOf(), plan)).not.toThrow()
+  })
+
+  test('未安装的驱动 → 驱动未安装或协议不匹配：<连接名>', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: '40001',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      name: '备用柜', driverId: 'plc4x:ab-eth', protocolCode: 'ab-eth',
+    }), plan))).toBe('驱动未安装或协议不匹配：备用柜')
+  })
+
+  test('连接串不是该协议的合法 URL → 保存期拒绝', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: '40001',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      connectionString: 'not-a-url',
+    }), plan))).toMatch(/URL|主机/)
+  })
+
+  test('绑定到该连接的点位地址语法错 → 保存期报地址原文', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'holding-register:abc',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf(), plan))).toContain('holding-register:abc')
+  })
+
+  test('同一属性的写地址非法也参与校验（读写各自 prepareTag）', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: '40001', writeAddress: 'holding-register:abc',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf(), plan))).toContain('holding-register:abc')
+  })
+
+  test('其它连接上的错误地址不影响本条连接', () => {
+    const plan = planOf([
+      { key: 'power', connectionId: 'conn-1', readAddress: '40001', scale: 1, offset: 0, quadratic: 0 },
+      { key: 'broken', connectionId: 'conn-2', readAddress: 'holding-register:abc', scale: 1, offset: 0, quadratic: 0 },
+    ])
+    expect(() => validateConnection(connectionOf(), plan)).not.toThrow()
+  })
+
+  test('只校验属性地址；动作与事件地址由调用/建订时解析（与 JVM 同边界）', () => {
+    const plan = planOf([], [{
+      key: 'reset', connectionId: 'conn-1', objectAddress: 'holding-register:abc',
+      argumentKeys: [], steps: [],
+    }], [{
+      key: 'alarm', connectionId: 'conn-1', intervalMillis: 1000,
+      subscription: { address: 'holding-register:abc', fields: ['code'] },
+    }])
+    expect(() => validateConnection(connectionOf(), plan)).not.toThrow()
+  })
+})
+
+describe('订阅型连接的离线地址准备', () => {
+  test('MQTT：连接串与主题地址合法 → 通过', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'device/state#/temperature',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(() => validateConnection(connectionOf({
+      name: 'Broker', driverId: 'mqtt', protocolCode: 'mqtt',
+      connectionString: 'mqtt:tcp://127.0.0.1:1883',
+    }), plan)).not.toThrow()
+  })
+
+  test('MQTT：主题带通配符 → 保存期拒绝', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'device/+/state',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      name: 'Broker', driverId: 'mqtt', protocolCode: 'mqtt',
+      connectionString: 'mqtt:tcp://127.0.0.1:1883',
+    }), plan))).toMatch(/通配符/)
+  })
+
+  test('MQTT：连接串协议错 → 保存期拒绝', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'device/state',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      name: 'Broker', driverId: 'mqtt', protocolCode: 'mqtt',
+      connectionString: 'tcp://127.0.0.1:1883',
+    }), plan))).toMatch(/mqtt:tcp/)
+  })
+
+  test('MQTT：协议码错误 → 由目录比较拒绝（不在第二层重复判）', () => {
+    // JVM 的 `BrokerSettings` 只按 `driverId` 判 MQTT；协议码比较是
+    // `AssemblyWriter` 按 `DeviceProtocol.code` 完成的前一层。
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'device/state',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      name: 'Broker', driverId: 'mqtt', protocolCode: 's7',
+      connectionString: 'mqtt:tcp://127.0.0.1:1883',
+    }), plan))).toBe('驱动未安装或协议不匹配：Broker')
+  })
+
+  test('OPC UA：NodeId 与端点合法 → 通过', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'ns=2;s=Power',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(() => validateConnection(connectionOf({
+      name: 'UA', driverId: 'opcua', protocolCode: 'opcua',
+      connectionString: 'opc.tcp://127.0.0.1:4840',
+    }), plan)).not.toThrow()
+  })
+
+  test('OPC UA：把 Modbus 地址填进 NodeId → 保存期就报，不等采集', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: '40001',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      name: 'UA', driverId: 'opcua', protocolCode: 'opcua',
+      connectionString: 'opc.tcp://127.0.0.1:4840',
+    }), plan))).toContain('40001')
+  })
+
+  test('OPC UA：端点 scheme 错 → 保存期拒绝', () => {
+    const plan = planOf([{
+      key: 'power', connectionId: 'conn-1', readAddress: 'ns=2;s=Power',
+      scale: 1, offset: 0, quadratic: 0,
+    }])
+    expect(messageOf(() => validateConnection(connectionOf({
+      name: 'UA', driverId: 'opcua', protocolCode: 'opcua',
+      connectionString: 'http://127.0.0.1:4840',
+    }), plan))).toMatch(/opc\.tcp/)
+  })
+})

@@ -7,7 +7,8 @@
  *
  * 与 Kotlin 的差异（有意为之，且不影响前端契约）：
  * - 不实现 PG advisory lock / FOR UPDATE；事务与 revision 校验已挡住常规并发写。
- * - 不实现 `client.validate()` 的设备试读；TS 宿主没有设备运行时。
+ * - 保存期只做 JVM `client.validate()` 的**离线**那一半（驱动/协议码/地址解析）。
+ *   真实建链与试读属于采集 worker，HTTP 进程不为了保存装配去连现场设备。
  * - 不实现协议模板自动补点：前端保存时提交的是**完整** configuration（含
  *   properties/actions/events），数据此时已由前端向导展开，无需再展开一次。
  * - 连接内容变更时不给其它引用该连接的装配自增 revision（Kotlin 会做），
@@ -37,6 +38,7 @@ import type {
 import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'
+import { validateConnection } from './connection-validation.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
 import { coreConflicts, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
@@ -280,7 +282,7 @@ export class AssemblyWriteService {
             ? []
             : [{ id: modelId, key: '', version: 1, title: '', document }]
         })
-        compileAssemblyPlan({
+        const plan = compileAssemblyPlan({
           owner: { kind: kind === 'device' ? 'DEVICE' : 'PRODUCT', id },
           nodeId: node,
           revision: nextRevision(currentRevision),
@@ -288,6 +290,16 @@ export class AssemblyWriteService {
           models: planModels,
           interactions: [],
         })
+
+        // Kotlin 字节码 `963..1406`：只有「装配启用且该连接启用」时才比较协议码，
+        // 并在同一条件内调 `client.validate()` 做离线地址准备。停用草稿整段跳过。
+        // 两者都不建链；真实建链、读写与重连属于采集 worker。
+        if (input.enabled === true) {
+          for (const connection of input.connections) {
+            if (connection.enabled !== true) continue
+            validateConnection(connection, plan)
+          }
+        }
       }
 
       if (input.enabled === true) {

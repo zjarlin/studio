@@ -11,3 +11,4 @@
 export { OpcUaSession } from './opcua-session.ts'
 export { createOpcUaDeviceClient } from './opcua-client.ts'
 export { preparePki, parsePemBlocks } from './opcua-certificates.ts'
+export { parseNodeId } from './node-id.ts'

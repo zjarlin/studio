@@ -149,6 +149,8 @@ const SCHEMA: readonly string[] = [
 ]
 
 const OWNER = '2080523674778290001'
+const PRODUCT = '2080523674778290009'
+const PRODUCT_NODE = '2080523674778290010'
 const MODEL = '2080523674778290002'
 const CONN = '2080523674778290003'
 const DEVICE = '2080523674778290004'
@@ -221,11 +223,16 @@ function edge(fixture: Fixture, from: string, to: string, relation: string, sort
  */
 function seed(fixture: Fixture): void {
   insert(fixture, 'iot_device', { id: DEVICE, deleted: 0 })
+  insert(fixture, 'iot_product', { id: PRODUCT, deleted: 0 })
   insert(fixture, 'iot_node', {
     id: OWNER, kind: 'DEVICE', source_type: 'iot_device', source_id: DEVICE,
     tenant_id: 7, archived: 0,
   })
   insert(fixture, 'iot_node', { id: MODEL, kind: 'MODEL', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_node', {
+    id: PRODUCT_NODE, kind: 'PRODUCT', source_type: 'iot_product', source_id: PRODUCT,
+    tenant_id: 7, archived: 0,
+  })
   insert(fixture, 'iot_node', { id: CONN, kind: 'CONNECTION', tenant_id: 7, archived: 0 })
   insert(fixture, 'iot_model_document', {
     id: MODEL, model_key: 'meter', version: 1, title: '电表',
@@ -254,7 +261,7 @@ function seed(fixture: Fixture): void {
     configuration: JSON.stringify({ intervalMillis: 1000, subscription: { address: 'ns=2;s=Alarm', fields: ['code'] } }),
   })
   insert(fixture, 'iot_connection', {
-    id: CONN, name: 'A 柜', driver_id: 'plc4x:modbus-tcp', protocol_code: 'MODBUS_TCP',
+    id: CONN, name: 'A 柜', driver_id: 'plc4x:modbus-tcp', protocol_code: 'modbus-tcp',
     connection_string: 'tcp://127.0.0.1:502', timeout_millis: 5000, interval_millis: 5000, enabled: 1,
   })
 
@@ -374,6 +381,37 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
       // 「属性连接不存在」不同；保留现文案，用例只钉「确实拒绝了且未推进 revision」。
       expect(message).toMatch(/连接/)
       expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('启用采集但连接驱动未安装 → 事务内拒绝，revision 不推进', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const configuration = await roundTripConfiguration(fixture)
+      const message = await messageOf(() => saveRoundTrip(fixture, {
+        enabled: true,
+        // `enabled=true` 的判据顺序与 JVM 一致：先要求产品，再校验连接。
+        productId: PRODUCT,
+        connections: [{ ...configuration.connections[0]!, driverId: 'plc4x:ab-eth', protocolCode: 'ab-eth' }],
+      }))
+      // Kotlin 在 `reader.plan()` 之后逐条校验启用连接；这里同样报在保存期。
+      expect(message).toBe('驱动未安装或协议不匹配：A 柜')
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('停用草稿整段跳过协议码与地址检查（与 JVM 字节码同一条件）', async () => {
+    await withFixture(async (fixture) => {
+      const configuration = await roundTripConfiguration(fixture)
+      // 同一个 `driverId` 但协议码不匹配，且地址是非法 Modbus 地址：
+      // 装配停用时 JVM 在 `963..1001` 的条件里整段跳过，草稿仍可保存。
+      const saved = await saveRoundTrip(fixture, {
+        enabled: false,
+        connections: [{ ...configuration.connections[0]!, protocolCode: 's7' }],
+        properties: [{ ...configuration.properties[0]!, readAddress: 'holding-register:abc' }],
+      })
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.enabled).toBe(false)
     })
   })
 
