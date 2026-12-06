@@ -627,17 +627,24 @@ describe('装配视图（真 sql.js）', () => {
       const views = new AssemblyViewService(db)
       const write = new AssemblyWriteService(db, views)
       const before = await views.view('device', DEVICE, 7)
-      // 只验 revision 自增：把协议模板与组件清空，避免把驱动目录/模型校验混进这条用例。
+      // 只验 revision 自增：去掉模型、协议模板与组件，避免把驱动目录/模型校验混进这条用例。
+      // JVM 在 `enabled=false` 且三类交互全空时抛「请先配置物模型」，所以留一条
+      // 条件事件草稿；它同时让这次保存走 Kotlin 允许的草稿分支。
       const saved = await write.save('device', DEVICE, {
         ...before.configuration,
         expectedRevision: '9007199254740994',
+        modelId: null,
         protocol: null,
         connectionId: null,
         components: [],
         connections: [],
         properties: [],
         actions: [],
-        events: [],
+        events: [{
+          key: 'draft.alarm',
+          intervalMillis: 1000,
+          condition: { propertyKey: 'power', operator: '>', value: 1 },
+        }],
         enabled: false,
       }, 7)
       expect(saved.revision).toBe('9007199254740995')

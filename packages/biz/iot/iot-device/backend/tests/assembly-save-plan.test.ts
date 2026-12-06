@@ -1,0 +1,466 @@
+/**
+ * 装配保存的**计划编译**与请求体默认值。
+ *
+ * 这两组判据此前都只在 JVM 上成立，TS 各偏了一个方向：
+ *
+ * | 位置 | JVM | 修前 TS |
+ * | --- | --- | --- |
+ * | 保存时有本体模型 / 组件 | 先 `reader.plan()` → `DevicePlans.compile()` | 不编译，结构性错误能落库 |
+ * | 保存时既无模型也无组件 | 允许草稿（带点位/动作/事件也行） | 允许（这一条本来就对） |
+ * | `EventBinding.intervalMillis` 缺省 | `1000` | `0`，随后被计划编译判成非法 |
+ * | `ConnectionConfiguration` 三个缺省 | `5000 / 5000 / true` | `0 / 0 / false` |
+ *
+ * JVM 证据来自容器内 `application.jar` 的 `iot-assembly-jvm` 与 `device-runtime-jvm`：
+ * `AssemblyWriter.save()` 在写图之后按 `models.isNotEmpty()` 调 `reader.plan()`，
+ * `EventBinding` 的合成默认构造器把 `intervalMillis` 写成 `1000L`，
+ * `ConnectionConfiguration` 把它那两个周期写成 `5000L`、`enabled` 写成 `iconst_1`。
+ *
+ * ## 为什么分两组
+ *
+ * 第一组直接打**真 sql.js** 与 `AssemblyWriteService.save()`，证明事务里真的抛错并回滚；
+ * 第二组只打 HTTP 反序列化函数，证明缺键真的落成 JVM 默认值。前者不能证明后者
+ * （缺键在抵达 service 前已经被补成 0），后者也不能证明前者（编译可能根本没接线）。
+ */
+import initSqlJs from 'sql.js'
+import { describe, expect, test } from 'bun:test'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { grmModelOf } from '@zjarlin/entity-model/backend'
+import {
+  Db,
+  namingOverridesOfDescriptors,
+  splitModelsOfDescriptors,
+  type ModelDescriptor,
+} from '@zjarlin/grm-db/backend'
+import { connectionOf, eventOf, receiveIndexedBody } from '../controller/assembly-controller.ts'
+import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import { AssemblyWriteService } from '../service/assembly-write-service.ts'
+import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
+import { IOT_DEVICE_ENTITIES } from '../entities.ts'
+
+const DESCRIPTORS: readonly ModelDescriptor[] = [
+  ...IOT_ASSEMBLY_ENTITIES.map(grmModelOf),
+  ...IOT_DEVICE_ENTITIES.map(grmModelOf),
+]
+
+/**
+ * 只建保存路径真会碰到的表；列与最终迁移一致，避免「用例里对、真应用 500」。
+ *
+ * `iot_assembly_state.revision` 用 TEXT：sql.js 的 INTEGER 会把 19 位雪花号舍成
+ * double，本组只需要一个小 revision，但列类型仍按迁移（`bigint` 由端口做 cast）。
+ */
+const SCHEMA: readonly string[] = [
+  `CREATE TABLE iot_node (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    source_type TEXT,
+    source_id INTEGER,
+    tenant_id INTEGER,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP
+  )`,
+  `CREATE TABLE base_node_relation (
+    id INTEGER PRIMARY KEY,
+    create_time TIMESTAMP,
+    update_time TIMESTAMP,
+    graph_id INTEGER,
+    graph_version INTEGER NOT NULL DEFAULT 1,
+    from_node_id INTEGER NOT NULL,
+    to_node_id INTEGER NOT NULL,
+    relation TEXT NOT NULL,
+    slot TEXT NOT NULL DEFAULT '',
+    sort INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE iot_device (
+    id INTEGER PRIMARY KEY,
+    deleted INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE iot_product (
+    id INTEGER PRIMARY KEY,
+    deleted INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE iot_model_document (
+    id INTEGER PRIMARY KEY,
+    model_key TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    document TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    created_at TIMESTAMP
+  )`,
+  `CREATE TABLE iot_component_catalog (
+    id INTEGER PRIMARY KEY,
+    component_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    protocol_configuration TEXT NOT NULL,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP
+  )`,
+  `CREATE TABLE iot_component_instance (
+    id INTEGER PRIMARY KEY,
+    component_key TEXT NOT NULL,
+    instance_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    catalog_id INTEGER,
+    archived INTEGER NOT NULL DEFAULT 0,
+    protocol_configuration TEXT
+  )`,
+  `CREATE TABLE iot_assembly_state (
+    owner_id INTEGER PRIMARY KEY,
+    revision TEXT NOT NULL DEFAULT '0',
+    enabled INTEGER NOT NULL DEFAULT 0,
+    protocol_configuration TEXT,
+    connection_id INTEGER,
+    private_model TEXT,
+    updated_at TIMESTAMP
+  )`,
+  `CREATE TABLE iot_connection (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    driver_id TEXT NOT NULL,
+    protocol_code TEXT NOT NULL,
+    connection_string TEXT NOT NULL,
+    timeout_millis INTEGER NOT NULL DEFAULT 5000,
+    interval_millis INTEGER NOT NULL DEFAULT 5000,
+    enabled INTEGER NOT NULL DEFAULT 1
+  )`,
+  `CREATE TABLE iot_interaction_instance (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    identifier TEXT NOT NULL
+  )`,
+  `CREATE TABLE iot_interaction_binding (
+    id INTEGER PRIMARY KEY,
+    read_address TEXT,
+    write_address TEXT,
+    scale REAL,
+    offset_value REAL,
+    quadratic REAL,
+    configuration TEXT
+  )`,
+  `CREATE TABLE iot_aggregate_latest (
+    property_id INTEGER PRIMARY KEY,
+    device_node_id INTEGER,
+    sampled_at INTEGER,
+    identifier TEXT,
+    value TEXT,
+    raw_value TEXT,
+    quality TEXT
+  )`,
+]
+
+const OWNER = '2080523674778290001'
+const MODEL = '2080523674778290002'
+const CONN = '2080523674778290003'
+const DEVICE = '2080523674778290004'
+const PROPERTY = '2080523674778290005'
+const PROPERTY_BINDING = '2080523674778290006'
+const EVENT = '2080523674778290007'
+const EVENT_BINDING = '2080523674778290008'
+
+const MODEL_DOC = JSON.stringify({
+  '@context': 'https://www.w3.org/2022/wot/td/v1.1',
+  '@type': 'tm:ThingModel',
+  title: '电表',
+  properties: { power: { type: 'number' } },
+  events: { alarm: { data: { type: 'object', properties: { code: { type: 'string' } } } } },
+})
+
+interface Fixture {
+  readonly raw: InstanceType<Awaited<ReturnType<typeof initSqlJs>>['Database']>
+  readonly db: Db
+  readonly dispose: () => Promise<void>
+}
+
+async function openDatabase(): Promise<Fixture> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: {
+      sqlJsDatabase: raw,
+      naming: namingOverridesOfDescriptors(DESCRIPTORS),
+    },
+  })
+  const db = root.grmDb
+  const { models } = splitModelsOfDescriptors(DESCRIPTORS)
+  db.registerModels('iot-assembly-save-tests', models)
+  await db.ready()
+  // sql.js 的 `prepare()` 只跑串里的第一条，建表必须逐条发。
+  for (const statement of SCHEMA) await db.connection().query(statement)
+  return { raw, db, dispose: async () => { await fiber.dispose() } }
+}
+
+let edgeSequence = 1
+
+function insert(fixture: Fixture, table: string, values: Readonly<Record<string, unknown>>): void {
+  const columns = Object.keys(values)
+  const placeholders = columns.map(() => '?').join(',')
+  fixture.raw.run(
+    `INSERT INTO ${table}(${columns.join(',')}) VALUES (${placeholders})`,
+    columns.map((column) => values[column] as never),
+  )
+}
+
+function edge(fixture: Fixture, from: string, to: string, relation: string, sort = 0): void {
+  insert(fixture, 'base_node_relation', {
+    id: `91${String(edgeSequence++).padStart(17, '0')}`,
+    graph_version: 1,
+    from_node_id: from,
+    to_node_id: to,
+    relation,
+    slot: '',
+    sort,
+  })
+}
+
+/**
+ * 一台**结构完整**的设备：模型、一条启用连接、一条可读点位、一条订阅事件。
+ *
+ * 每个计划编译用例只把其中一项改坏，于是「抛的是这一句」能精确定位到那条判据。
+ */
+function seed(fixture: Fixture): void {
+  insert(fixture, 'iot_device', { id: DEVICE, deleted: 0 })
+  insert(fixture, 'iot_node', {
+    id: OWNER, kind: 'DEVICE', source_type: 'iot_device', source_id: DEVICE,
+    tenant_id: 7, archived: 0,
+  })
+  insert(fixture, 'iot_node', { id: MODEL, kind: 'MODEL', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_node', { id: CONN, kind: 'CONNECTION', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_model_document', {
+    id: MODEL, model_key: 'meter', version: 1, title: '电表',
+    document: MODEL_DOC, digest: 'save-plan',
+  })
+  insert(fixture, 'iot_assembly_state', {
+    owner_id: OWNER, revision: '3', enabled: 0,
+  })
+
+  // 交互实例与绑定都只是图身份；保存计划读的是本次提交的 configuration，
+  // 这两行在这里是「上一次保存留下的」等价物。
+  insert(fixture, 'iot_node', { id: PROPERTY, kind: 'PROPERTY', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_node', { id: PROPERTY_BINDING, kind: 'BINDING', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_node', { id: EVENT, kind: 'EVENT', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_node', { id: EVENT_BINDING, kind: 'BINDING', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_interaction_instance', { id: PROPERTY, identifier: 'power', kind: 'PROPERTY' })
+  insert(fixture, 'iot_interaction_instance', { id: EVENT, identifier: 'alarm', kind: 'EVENT' })
+  insert(fixture, 'iot_interaction_binding', {
+    id: PROPERTY_BINDING, read_address: '40001', write_address: null,
+    scale: 1, offset_value: 0, quadratic: 0,
+    configuration: JSON.stringify({ pointType: 'NUMERIC' }),
+  })
+  insert(fixture, 'iot_interaction_binding', {
+    id: EVENT_BINDING, read_address: null, write_address: null,
+    scale: 1, offset_value: 0, quadratic: 0,
+    configuration: JSON.stringify({ intervalMillis: 1000, subscription: { address: 'ns=2;s=Alarm', fields: ['code'] } }),
+  })
+  insert(fixture, 'iot_connection', {
+    id: CONN, name: 'A 柜', driver_id: 'plc4x:modbus-tcp', protocol_code: 'MODBUS_TCP',
+    connection_string: 'tcp://127.0.0.1:502', timeout_millis: 5000, interval_millis: 5000, enabled: 1,
+  })
+
+  edge(fixture, OWNER, MODEL, 'MODEL')
+  edge(fixture, OWNER, CONN, 'USES_CONNECTION')
+  edge(fixture, OWNER, PROPERTY, 'PROPERTY')
+  edge(fixture, OWNER, EVENT, 'EVENT')
+  edge(fixture, PROPERTY_BINDING, PROPERTY, 'INTERACTION')
+  edge(fixture, PROPERTY_BINDING, CONN, 'CONNECTION')
+  edge(fixture, EVENT_BINDING, EVENT, 'INTERACTION')
+  edge(fixture, EVENT_BINDING, CONN, 'CONNECTION')
+}
+
+async function messageOf(work: () => Promise<unknown>): Promise<string> {
+  try {
+    await work()
+  } catch (error) {
+    return (error as { message?: string }).message ?? ''
+  }
+  throw new Error('期望抛错，但调用成功了')
+}
+
+async function withFixture(work: (fixture: Fixture) => Promise<void>): Promise<void> {
+  const fixture = await openDatabase()
+  try {
+    seed(fixture)
+    await work(fixture)
+  } finally {
+    await fixture.dispose()
+  }
+}
+
+/** 读侧回读的一份**可直接保存**的配置：去掉库里带出的节点号，保留业务值。 */
+async function roundTripConfiguration(fixture: Fixture): Promise<Awaited<ReturnType<AssemblyViewService['view']>>['configuration']> {
+  const views = new AssemblyViewService(fixture.db)
+  const view = await views.view('device', DEVICE, 7)
+  const configuration = view.configuration
+  return {
+    ...configuration,
+    // `properties[].id` / `connections[].id` 是图节点号，保存路径按 `draft:`
+    // 前缀区分新建；这里统一去掉，避免把上一次保存的节点号当成「已有连接」。
+    properties: configuration.properties.map((property, index) => ({
+      ...property,
+      connectionId: `conn-${index + 1}`,
+    })),
+    connections: configuration.connections.map((connection, index) => ({
+      ...connection,
+      id: `conn-${index + 1}`,
+    })),
+    // 事件的 `connectionId` 也指向图节点号；保存路径按本地 `conn-N` 重建连接。
+    events: configuration.events.map((event) => ({ ...event, connectionId: 'conn-1' })),
+  }
+}
+
+async function saveRoundTrip(
+  fixture: Fixture,
+  over: Record<string, unknown> = {},
+): Promise<Awaited<ReturnType<AssemblyWriteService['save']>>> {
+  const views = new AssemblyViewService(fixture.db)
+  const configuration = await roundTripConfiguration(fixture)
+  const write = new AssemblyWriteService(fixture.db, views)
+  const view = await views.view('device', DEVICE, 7)
+  return write.save('device', DEVICE, {
+    ...configuration,
+    expectedRevision: view.revision,
+    enabled: false,
+    ...over,
+  } as never, 7)
+}
+
+describe('保存：有模型或组件时编译完整计划（真 sql.js）', () => {
+  test('结构完整 → 保存成功，事件周期按 1000 读回', async () => {
+    await withFixture(async (fixture) => {
+      const saved = await saveRoundTrip(fixture)
+      expect(saved.revision).toBe('4')
+      const event = saved.configuration.events[0]!
+      expect(event.intervalMillis).toBe(1000)
+      expect(event.subscription).toEqual({ address: 'ns=2;s=Alarm', fields: ['code'] })
+    })
+  })
+
+  test('订阅与条件同时给 → 事务内编译失败，revision 不推进', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const configuration = await roundTripConfiguration(fixture)
+      const message = await messageOf(() => saveRoundTrip(fixture, {
+        events: [{
+          ...configuration.events[0]!,
+          condition: { propertyKey: 'power', operator: '>', value: 1 },
+        }],
+      }))
+      expect(message).toBe('事件必须选择原生订阅或触发条件')
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('事件观察周期越界 → 事务内编译失败，revision 不推进', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const configuration = await roundTripConfiguration(fixture)
+      const message = await messageOf(() => saveRoundTrip(fixture, {
+        events: [{ ...configuration.events[0]!, intervalMillis: 99 }],
+      }))
+      expect(message).toBe('事件观察周期不合法')
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('点位引用了不存在的连接 → 事务内编译失败，revision 不推进', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const configuration = await roundTripConfiguration(fixture)
+      const message = await messageOf(() => saveRoundTrip(fixture, {
+        properties: [{ ...configuration.properties[0]!, connectionId: 'draft:missing' }],
+      }))
+      // 这条判据由「连接映射」先命中（保存路径重建连接时），文案与 JVM 的
+      // 「属性连接不存在」不同；保留现文案，用例只钉「确实拒绝了且未推进 revision」。
+      expect(message).toMatch(/连接/)
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('无模型、无组件，点位/动作/事件全空 → 拒绝（JVM 最后一条守卫）', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const message = await messageOf(() => saveRoundTrip(fixture, {
+        modelId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [],
+      }))
+      // Kotlin 字节码 `1671..1746`：`!enabled && properties.empty && actions.empty && events.empty`
+      // 抛「请先配置物模型」；这条排在 enabled 可读点位检查之后。
+      expect(message).toBe('请先配置物模型')
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('无模型、无组件、只带一条事件草稿 → 允许保存（Kotlin 的草稿分支）', async () => {
+    await withFixture(async (fixture) => {
+      const saved = await saveRoundTrip(fixture, {
+        modelId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        // 草稿事件不要求连接与能力项；JVM 在这一支跳过 `reader.plan()`。
+        events: [{
+          key: 'draft.alarm',
+          intervalMillis: 1000,
+          condition: { propertyKey: 'power', operator: '>', value: 1 },
+        }],
+      })
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.events).toHaveLength(1)
+      // 草稿不满足计划编译，但保存本身必须成功；`enabled` 仍为 false。
+      expect(saved.configuration.enabled).toBe(false)
+    })
+  })
+})
+
+describe('请求体默认值：逐条对齐 JVM 的合成默认构造器', () => {
+  const parse = (text: string) => receiveIndexedBody(text, 'application/json')
+
+  test('事件缺 intervalMillis → 1000；显式 0 原样保留', () => {
+    const { body, origin } = parse(JSON.stringify({
+      events: [
+        { key: 'a', subscription: { address: 'ns=2;s=A' } },
+        { key: 'b', subscription: { address: 'ns=2;s=B' }, intervalMillis: 0 },
+      ],
+    }))
+    const events = body.events as readonly unknown[]
+    expect(eventOf(events[0], origin).intervalMillis).toBe(1000)
+    expect(eventOf(events[1], origin).intervalMillis).toBe(0)
+  })
+
+  test('事件显式 99 / 86400001 原样保留（范围由计划编译判，不在反序列化阶段）', () => {
+    const { body, origin } = parse(JSON.stringify({
+      events: [
+        { key: 'a', subscription: { address: 'x' }, intervalMillis: 99 },
+        { key: 'b', subscription: { address: 'y' }, intervalMillis: 86_400_001 },
+      ],
+    }))
+    const events = body.events as readonly unknown[]
+    expect(eventOf(events[0], origin).intervalMillis).toBe(99)
+    expect(eventOf(events[1], origin).intervalMillis).toBe(86_400_001)
+  })
+
+  test('连接缺三个字段 → 5000 / 5000 / true；显式值覆盖默认', () => {
+    const { body, origin } = parse(JSON.stringify({
+      connections: [
+        { name: 'A', driverId: 'plc4x:modbus-tcp', protocolCode: 'MODBUS_TCP', connectionString: 'tcp://a' },
+        {
+          name: 'B', driverId: 'plc4x:modbus-tcp', protocolCode: 'MODBUS_TCP',
+          connectionString: 'tcp://b', timeoutMillis: 1000, intervalMillis: 2000, enabled: false,
+        },
+      ],
+    }))
+    const connections = body.connections as readonly unknown[]
+    expect(connectionOf(connections[0], origin)).toMatchObject({
+      timeoutMillis: 5000, intervalMillis: 5000, enabled: true,
+    })
+    expect(connectionOf(connections[1], origin)).toMatchObject({
+      timeoutMillis: 1000, intervalMillis: 2000, enabled: false,
+    })
+  })
+})

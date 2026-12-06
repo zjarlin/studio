@@ -822,9 +822,11 @@ function componentOf(raw: unknown, origin: OriginalSlots): ComponentInstance {
 
 /**
  * `ConnectionConfiguration`：`name` / `driverId` / `protocolCode` / `connectionString`
- * 非空；`timeoutMillis` / `intervalMillis` / `enabled` 有默认值（`0` / `0` / `false`）。
+ * 非空；`timeoutMillis` / `intervalMillis` / `enabled` 的 Kotlin 默认值分别是
+ * `5000` / `5000` / `true`（`AssemblyModels.kt` 的合成默认构造器，字节码里是
+ * 两个 `ldc2_w 5000L` 与 `iconst_1`）。
  */
-function connectionOf(raw: unknown, origin: OriginalSlots): ConnectionConfiguration {
+export function connectionOf(raw: unknown, origin: OriginalSlots): ConnectionConfiguration {
   const value = bodyElement(raw)
   return {
     ...optionalTextField(value, 'id'),
@@ -832,9 +834,9 @@ function connectionOf(raw: unknown, origin: OriginalSlots): ConnectionConfigurat
     driverId: requiredBodyText(value, 'driverId'),
     protocolCode: requiredBodyText(value, 'protocolCode'),
     connectionString: requiredBodyText(value, 'connectionString'),
-    timeoutMillis: bodyInteger(value, 'timeoutMillis', 0),
-    intervalMillis: bodyInteger(value, 'intervalMillis', 0),
-    enabled: bodyBool(value, 'enabled', false),
+    timeoutMillis: bodyInteger(value, 'timeoutMillis', 5000),
+    intervalMillis: bodyInteger(value, 'intervalMillis', 5000),
+    enabled: bodyBool(value, 'enabled', true),
   }
 }
 
@@ -1028,9 +1030,9 @@ function actionOf(raw: unknown, origin: OriginalSlots): ActionBinding {
 
 /**
  * `EventBinding`：`key` 与 `subscription.address` 非空；`subscription.fields`
- * **有默认值**（实测缺了是 200），`condition` / `intervalMillis` 也有。
+ * **有默认值**（实测缺了是 200），`condition` / `intervalMillis`（默认 1000）也有。
  */
-function eventOf(raw: unknown, origin: OriginalSlots): EventBinding {
+export function eventOf(raw: unknown, origin: OriginalSlots): EventBinding {
   const value = bodyElement(raw)
   const subscription = optionalBodyObject(value, 'subscription')
   const condition = conditionOf(optionalBodyObject(value, 'condition'), origin)
@@ -1048,7 +1050,9 @@ function eventOf(raw: unknown, origin: OriginalSlots): EventBinding {
         },
       }),
     ...(condition === undefined ? {} : { condition }),
-    intervalMillis: bodyInteger(value, 'intervalMillis', 0),
+    // Kotlin `EventBinding.intervalMillis: Long = 1000`。缺键必须落 1000；写成 0 会
+    // 在保存后的完整计划编译里被 `事件观察周期不合法` 拒掉，与 JVM 的保存语义分叉。
+    intervalMillis: bodyInteger(value, 'intervalMillis', 1000),
   }
 }
 

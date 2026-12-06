@@ -32,9 +32,11 @@ import type {
   ComponentInstance,
   ComponentProtocol,
   ConnectionConfiguration,
+  ModelDocument,
 } from '../../shared/assembly.ts'
 import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
+import { compileAssemblyPlan } from './assembly-plan.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
 import { coreConflicts, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
@@ -257,6 +259,37 @@ export class AssemblyWriteService {
         manager, node, componentNodes, components, input, connectionIds, tenantId,
       )
 
+      // Kotlin `AssemblyWriter.save()` 在写完图数据、状态落库之前，以「本次保存有本体
+      // 模型或至少一个组件」为条件跑一次 `reader.plan()`；这一步与 `enabled` 无关，
+      // 停用草稿同样要过完整计划校验。Kotlin 允许「无模型、无组件、但带点位/动作/事件」
+      // 的草稿，所以不能改成无条件的 `compileAssemblyPlan()`。编译抛错时外层事务整体
+      // 回滚，revision 保持原值。
+      if (
+        (input.modelId !== undefined && input.modelId !== null)
+        || components.length > 0
+      ) {
+        const planModelIds = [...new Set([
+          input.modelId,
+          ...components.map((component) => component.modelId),
+        ])].filter((modelId): modelId is string => typeof modelId === 'string' && modelId.length > 0)
+        // 计划编译只读 `document`；`key` / `version` / `title` 由读侧负责展示，
+        // 这里不为了三个不参与判据的字段再发一轮查询。
+        const planModels: ModelDocument[] = planModelIds.flatMap((modelId) => {
+          const document = modelLookup(modelId)
+          return document === null
+            ? []
+            : [{ id: modelId, key: '', version: 1, title: '', document }]
+        })
+        compileAssemblyPlan({
+          owner: { kind: kind === 'device' ? 'DEVICE' : 'PRODUCT', id },
+          nodeId: node,
+          revision: nextRevision(currentRevision),
+          configuration: input,
+          models: planModels,
+          interactions: [],
+        })
+      }
+
       if (input.enabled === true) {
         const activeConnections = new Set<string>()
         input.connections.forEach((connection, index) => {
@@ -279,6 +312,17 @@ export class AssemblyWriteService {
       const boundCore = coreConnection === null ? null : connectionIds.get(coreConnection) ?? null
       if (coreConnection !== null && boundCore === null) {
         throw businessError(400, '本体连接不在当前装配中')
+      }
+
+      // Kotlin `AssemblyWriter` 字节码 `1671..1746`：停用且三类交互全空时连草稿都不算，
+      // 直接拒绝。这条判据排在 enabled 可读点位检查之后、返回视图之前。
+      if (
+        input.enabled !== true
+        && (input.properties ?? []).length === 0
+        && (input.actions ?? []).length === 0
+        && (input.events ?? []).length === 0
+      ) {
+        throw businessError(400, '请先配置物模型')
       }
 
       const protocolJson = input.protocol === undefined || input.protocol === null

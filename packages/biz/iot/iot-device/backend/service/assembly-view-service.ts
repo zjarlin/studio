@@ -399,7 +399,7 @@ export class AssemblyViewService {
           ...(parsed ?? {}),
           key,
           ...(connectionId === null ? {} : { connectionId }),
-          intervalMillis: numberOr(parsed?.intervalMillis, 5000),
+          intervalMillis: numberOr(parsed?.intervalMillis, 1000),
         } as EventBinding)
       }
     }
