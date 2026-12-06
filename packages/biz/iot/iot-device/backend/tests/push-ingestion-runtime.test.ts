@@ -2,7 +2,8 @@ import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { DeviceClientRuntime, DeviceConnectionLike } from '@zjarlin/device-client-ts/backend'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { DeviceConnectionLike } from '@zjarlin/device-client-ts/backend'
 import type { DeviceFrame, DeviceFrameSubscription } from '@zjarlin/device-client-ts/shared'
 import {
   PUSH_INGESTION_LOCK_KEY,
@@ -403,6 +404,45 @@ describe('PushIngestionRuntime', () => {
     // 推送接入看起来正常，却永远收不到数据。运行时的单轮 catch 会记录并在
     // 下一轮重试，修复数据后自动恢复。
     await expect(runtime.pushBindings()).rejects.toThrow()
+  })
+
+  test('建链挂起时 dispose 不被卡住：取消在 connect 阶段立刻返回', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    // 用真实 `DeviceClientRuntime`：它的建链取消语义才是这里要证明的东西。
+    // MQTT 会话的 `connect()` 会等 TCP/TLS/SUBACK（生产超时 15 秒），停推送时
+    // 不能一直等旧 broker；`dispose()` 必须能在挂起的建链上直接返回。
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const connectCalls: number[] = []
+    const session = {
+      async connect() {
+        connectCalls.push(1)
+        await gate
+      },
+      async subscribe() {},
+      async read() { return [] },
+      async write() {},
+      isConnected() { return true },
+      async close() {},
+      async *frames() { yield* [] },
+    }
+    const devices = new DeviceClientRuntime([{
+      driverIds: ['mqtt'],
+      supportsFrames: true,
+      createSession: () => session,
+    }])
+    const runtime = new PushIngestionRuntime(db, { devices })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => connectCalls.length === 1, '建链开始')
+
+    const disposed = await Promise.race([
+      runtime.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(disposed).toBe('done')
+    release()
   })
 
   test('锁键与旧 JVM 一致，dispose 释放设备运行时', async () => {

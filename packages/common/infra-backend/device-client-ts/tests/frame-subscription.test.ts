@@ -188,3 +188,141 @@ async function waitFor(predicate: () => boolean): Promise<void> {
   }
   throw new Error('等待条件超时')
 }
+
+/**
+ * 建链阶段取消的回归夹具：`connect()` 挂起，直到用例显式放行。
+ *
+ * 真实的 MQTT `connect()` 会等 TCP/TLS/SUBACK，最长 15 秒；如果取消只能等到
+ * 它自己结束，改配置或停推送时就会出现「已经点了停止，任务还在等旧 broker」。
+ */
+class GatedSession extends FakeSession {
+  framesCalls = 0
+
+  constructor(private readonly gate: Promise<void>) {
+    super()
+  }
+
+  override async connect(): Promise<void> {
+    await this.gate
+  }
+
+  override async *frames(
+    topics: readonly string[],
+    signal?: AbortSignal,
+  ): AsyncGenerator<DeviceFrame, void, unknown> {
+    this.framesCalls += 1
+    yield* super.frames(topics, signal)
+  }
+}
+
+/** 让「本应立刻返回」的路径在一个确定的上限内失败，而不是挂住整个测试进程。 */
+function timeoutAfter(millis: number, message: string): Promise<never> {
+  return new Promise((_, reject) => {
+    setTimeout(() => reject(new Error(message)), millis)
+  })
+}
+
+describe('DeviceClientRuntime.subscribeFrames 建链阶段取消', () => {
+  test('信号已经取消时直接返回，不建链也不启动帧消费', async () => {
+    const sessions: FakeSession[] = []
+    const runtime = new DeviceClientRuntime([{
+      driverIds: ['fake'],
+      supportsFrames: true,
+      createSession: () => {
+        const session = new FakeSession()
+        sessions.push(session)
+        return session
+      },
+    }])
+    const controller = new AbortController()
+    controller.abort()
+
+    const subscription = await runtime.subscribeFrames(
+      CONNECTION,
+      ['a/#'],
+      () => undefined,
+      controller.signal,
+    )
+
+    expect(sessions).toHaveLength(0)
+    expect(await subscription.closed).toEqual({ failed: false })
+    await subscription.cancel()
+    await runtime.dispose()
+  })
+
+  test('建链挂起时取消会立刻返回，且放行后也不会启动帧消费', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const session = new GatedSession(gate)
+    const runtime = new DeviceClientRuntime([client(session)])
+    const controller = new AbortController()
+
+    const subscribing = runtime.subscribeFrames(
+      CONNECTION,
+      ['a/#'],
+      () => undefined,
+      controller.signal,
+    )
+    controller.abort()
+
+    // 修复前这里会一直等 `connect()`；真实场景是等满 15 秒连接超时。
+    const subscription = await Promise.race([
+      subscribing,
+      timeoutAfter(500, '建链阶段取消没有立刻返回'),
+    ])
+    expect(session.framesCalls).toBe(0)
+    expect(await subscription.closed).toEqual({ failed: false })
+
+    // 放行旧建链：迟到的会话不能反过来启动消费。
+    release()
+    await Bun.sleep(10)
+    expect(session.framesCalls).toBe(0)
+    // 取消只放弃本次帧消费，不替调用方关闭可能已被同连接其它任务复用的会话。
+    expect(session.closed).toBe(false)
+    await runtime.dispose()
+  })
+
+  test('建链阶段取消不关闭同连接上点位采集正在使用的会话', async () => {
+    const gate = deferred<void>()
+    const client = new GatedClient(gate)
+    const runtime = new DeviceClientRuntime([client])
+
+    // 采集任务先发起建链（与推送接入共用同一个连接 id）。
+    const collecting = runtime.ensure(CONNECTION, ['a'])
+    // 推送接入随后在同一连接上订阅帧，随后被取消。
+    const controller = new AbortController()
+    const subscribing = runtime.subscribeFrames(CONNECTION, ['a/#'], () => undefined, controller.signal)
+    controller.abort()
+    const subscription = await subscribing
+    expect(await subscription.closed).toEqual({ failed: false })
+
+    gate.resolve()
+    const session = await collecting
+    // 采集拿到的是仍然可用的会话：帧订阅取消没有把别人正在用的连接掐掉。
+    expect(runtime.isConnected(CONNECTION)).toBe(true)
+    expect(session.isConnected()).toBe(true)
+    expect(session).toBe(client.sessions[0])
+    await runtime.dispose()
+  })
+})
+
+/** 可控制的建链闸门：与 `runtime.test.ts` 的 `Deferred` 同一用途。 */
+function deferred(): { readonly promise: Promise<void>; resolve(): void } {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+class GatedClient implements DeviceClient {
+  readonly driverIds = ['fake']
+  readonly supportsFrames = true
+  readonly sessions: FakeSession[] = []
+
+  constructor(private readonly gate: Promise<void>) {}
+
+  createSession(): DeviceSession {
+    const session = new GatedSession(this.gate)
+    this.sessions.push(session)
+    return session
+  }
+}

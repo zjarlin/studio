@@ -40,6 +40,8 @@ interface PendingSession {
   readonly signature: string
   readonly generation: number
   readonly promise: Promise<DeviceSession>
+  /** 这次建链对应的会话；`close()` 直接关它，让挂起的 `connect()` 尽快落定。 */
+  readonly session: DeviceSession
 }
 
 const DEFAULT_TIMEOUT_MS = 3_000
@@ -50,6 +52,14 @@ function abortRequested(signal: AbortSignal | undefined): boolean {
 }
 /** 并发改版/关闭时最多重试次数，防止极端竞态下死循环。 */
 const MAX_ENSURE_ATTEMPTS = 3
+
+/** 帧订阅在「建链阶段就被取消」时的空句柄：消费循环从未启动，`closed` 已正常落定。 */
+function idleFrameSubscription(): DeviceFrameSubscription {
+  return {
+    cancel: async () => undefined,
+    closed: Promise.resolve({ failed: false as const }),
+  }
+}
 
 export class DeviceClientRuntime {
   private readonly clients = new Map<string, DeviceClient>()
@@ -139,8 +149,9 @@ export class DeviceClientRuntime {
 
       const generation = this.generationOf(id)
       const timeoutMs = connection.timeoutMillis > 0 ? connection.timeoutMillis : DEFAULT_TIMEOUT_MS
-      const creating = this.createSession(id, client, connection, timeoutMs, signature, generation, addresses)
-      this.pending.set(id, { signature, generation, promise: creating })
+      const session = client.createSession(connection, timeoutMs)
+      const creating = this.createSession(id, client, session, signature, generation, addresses)
+      this.pending.set(id, { signature, generation, promise: creating, session })
       try {
         return await creating
       } finally {
@@ -210,41 +221,64 @@ export class DeviceClientRuntime {
     }
     if (abortRequested(signal)) return async () => undefined
     // 建链可能与取消同时发生：只检查 `ensure()` 前后两个点不够，内部
-    // `connect()` 永不落定时调用方连句柄都拿不到。
+    // `connect()` 永不落定时调用方连句柄都拿不到。取消只放弃本次事件订阅，
+    // 不关闭共享会话：同一条连接上的点位采集可能正需要它。
     const pending = this.ensure(connection, [])
-    if (signal !== undefined) {
-      let onAbort = (): void => undefined
-      const aborted = new Promise<{ readonly cancelled: true }>((resolve) => {
-        onAbort = (): void => resolve({ cancelled: true })
-        signal.addEventListener('abort', onAbort, { once: true })
-      })
-      let outcome: { readonly cancelled: true } | { readonly cancelled: false; readonly session: DeviceSession }
-      try {
-        outcome = await Promise.race([
-          pending.then((session) => ({ cancelled: false as const, session })),
-          aborted,
-        ])
-      } finally {
-        signal.removeEventListener('abort', onAbort)
-      }
-      if (outcome.cancelled) {
-        // 等 `ensure()` 落定后清掉可能刚建好的会话，避免取消之后还留着一条连接。
-        void pending.then(
-          (session) => session.close().catch(() => undefined),
-          () => undefined,
-        )
-        return async () => undefined
-      }
-      if (!supportsEvents(outcome.session)) {
-        throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
-      }
-      return await outcome.session.subscribeEvents(subscription, onEvent, signal)
+    const session = await this.awaitOrCancel(pending, signal)
+    if (session === undefined) {
+      // 迟到的建链仍可能失败；吞掉它，避免无人消费的 rejection。
+      void pending.catch(() => undefined)
+      return async () => undefined
     }
-    const session = await pending
     if (!supportsEvents(session)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
     }
-    return await session.subscribeEvents(subscription, onEvent)
+    // 建链成功后、建订启动前再核对一次：`abort` 可能恰好发生在竞速落定与这里之间。
+    if (abortRequested(signal)) return async () => undefined
+    // 协议层建订（如 OPC UA `CreateMonitoredItems`）可能自己忽略外部 signal 并挂起。
+    // 把这段也纳入竞速：调用方取消后立即拿到句柄；迟到的订阅一旦成功就立刻终止，
+    // 失败则吞掉，避免留下一条没人消费的监控项。
+    const subscribing = session.subscribeEvents(subscription, onEvent, signal)
+    if (signal === undefined) return await subscribing
+    const handle = await this.awaitOrCancel(subscribing, signal)
+    if (handle === undefined) {
+      void subscribing.then(
+        (cancel) => cancel().catch(() => undefined),
+        () => undefined,
+      )
+      return async () => undefined
+    }
+    // 竞速胜出但建订落定前信号已取消：句柄已经拿到，直接终止本次订阅。
+    if (abortRequested(signal)) {
+      await handle()
+      return async () => undefined
+    }
+    return handle
+  }
+
+  /**
+   * 让任意 promise 与取消信号竞速；取消时返回 `undefined`，否则返回原结果。
+   *
+   * 只负责「调用方等不等」，不会取消底层 promise。建订/建链的迟到清理由调用方
+   * 根据值的类型决定，避免在这里误关共享资源。
+   */
+  private async awaitOrCancel<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
+    if (signal === undefined) return await pending
+    if (abortRequested(signal)) return undefined
+    let onAbort = (): void => undefined
+    const aborted = new Promise<{ readonly cancelled: true }>((resolve) => {
+      onAbort = (): void => resolve({ cancelled: true })
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+    try {
+      const outcome = await Promise.race([
+        pending.then((value) => ({ cancelled: false as const, value })),
+        aborted,
+      ])
+      return outcome.cancelled ? undefined : outcome.value
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+    }
   }
 
   /**
@@ -275,10 +309,43 @@ export class DeviceClientRuntime {
     if (!this.supportsFrames(connection)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持原始帧订阅`)
     }
-    const session = await this.ensure(connection, [])
+    if (abortRequested(signal)) return idleFrameSubscription()
+    // 建链可能与取消同时发生：只检查 `ensure()` 前后两个点不够，内部
+    // `connect()` 永不落定时调用方连句柄都拿不到。这与 `subscribeEvents()`
+    // 同一条取消语义：建链阶段被取消后立即返回，迟到会话不启动消费，也不被
+    // 本次取消关闭（同连接上的采集任务可能正需要它）。
+    const pending = this.ensure(connection, [])
+    let session: DeviceSession
+    if (signal !== undefined) {
+      let onAbort = (): void => undefined
+      const aborted = new Promise<{ readonly cancelled: true }>((resolve) => {
+        onAbort = (): void => resolve({ cancelled: true })
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+      let outcome: { readonly cancelled: true } | { readonly cancelled: false; readonly session: DeviceSession }
+      try {
+        outcome = await Promise.race([
+          pending.then((value) => ({ cancelled: false as const, session: value })),
+          aborted,
+        ])
+      } finally {
+        signal.removeEventListener('abort', onAbort)
+      }
+      if (outcome.cancelled) {
+        // 不关闭可能刚建好的会话：它可能正被同连接上的点位采集使用。取消只放弃
+        // 本次帧消费；会话的关闭由「不再被任何任务使用」的所有者显式 `close(id)`。
+        void pending.catch(() => undefined)
+        return idleFrameSubscription()
+      }
+      session = outcome.session
+    } else {
+      session = await pending
+    }
     if (!supportsFrames(session)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持原始帧订阅`)
     }
+    // 建链完成后、消费启动前再次核对：`abort` 可能恰好发生在竞速落定与这里之间。
+    if (abortRequested(signal)) return idleFrameSubscription()
     const controller = new AbortController()
     const abort = (): void => controller.abort()
     if (signal?.aborted === true) controller.abort()
@@ -318,7 +385,16 @@ export class DeviceClientRuntime {
     // 先提升代际：建链中的 promise 在写入 managed 前会校验并自我作废。
     this.generations.set(id, this.generationOf(id) + 1)
     const pending = this.pending.get(id)
-    if (pending !== undefined) await pending.promise.catch(() => undefined)
+    if (pending !== undefined) {
+      // 主动关闭在途会话，让协议的 connect() 尽快落定。等待它建完再关，会把
+      // 「停 worker / 改配置」挂到 DNS 或半开 TCP 的超时上；代际已经提升，
+      // 迟到的会话会自我作废，不会回填到 managed。
+      await pending.session.close().catch(() => undefined)
+      // 建链可能刚好成功、pending 尚未清理：同一会话已进 managed，也要摘掉，
+      // 否则下一次 isConnected() 读到的是一条已关闭的旧会话。
+      if (this.managed.get(id)?.session === pending.session) this.managed.delete(id)
+      return
+    }
     const current = this.managed.get(id)
     if (current === undefined) return
     this.managed.delete(id)
@@ -361,13 +437,11 @@ export class DeviceClientRuntime {
   private async createSession(
     id: string,
     client: DeviceClient,
-    connection: DeviceConnectionLike,
-    timeoutMs: number,
+    session: DeviceSession,
     signature: string,
     generation: number,
     addresses: readonly string[],
   ): Promise<DeviceSession> {
-    const session = client.createSession(connection, timeoutMs)
     try {
       await session.connect()
       // close() 可能发生在建链途中；此时不得把新会话交出去。

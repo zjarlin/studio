@@ -31,12 +31,17 @@ class FakeSession implements DeviceSession {
   readonly subscriptions: string[][] = []
   readonly eventSubscriptions: DeviceEventSubscription[] = []
   readonly eventCancels = { count: 0 }
+  readonly eventEntry = deferred<void>()
   private eventListener: ((event: DeviceEvent) => void | Promise<void>) | undefined
 
   constructor(
     private readonly gate?: Deferred<void>,
     private readonly failConnect = false,
     private readonly events = false,
+    /** 订阅阶段忽略外部 signal：模拟真实 OPC UA 只在拿到句柄后取消。 */
+    private readonly ignoreEventSignal = false,
+    /** 建订闸门；给了就表示建链成功后订阅仍会挂起一段。 */
+    private readonly eventGate?: Deferred<void>,
   ) {}
 
   async connect(): Promise<void> {
@@ -67,7 +72,9 @@ class FakeSession implements DeviceSession {
     signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
     if (!this.events) throw new Error('不支持')
-    if (signal?.aborted === true) return async () => undefined
+    this.eventEntry.resolve()
+    if (!this.ignoreEventSignal && signal?.aborted === true) return async () => undefined
+    if (this.eventGate !== undefined) await this.eventGate.promise
     this.eventSubscriptions.push(subscription)
     this.eventListener = onEvent
     let cancelled = false
@@ -96,10 +103,18 @@ class FakeClient implements DeviceClient {
     private readonly gate?: Deferred<void>,
     private readonly failFirst = false,
     readonly supportsEvents = false,
+    private readonly ignoreEventSignal = false,
+    private readonly eventGate?: Deferred<void>,
   ) {}
 
   createSession(_connection: DeviceConnectionLike, _timeoutMs: number): DeviceSession {
-    const session = new FakeSession(this.gate, this.failFirst && this.sessions.length === 0, this.supportsEvents)
+    const session = new FakeSession(
+      this.gate,
+      this.failFirst && this.sessions.length === 0,
+      this.supportsEvents,
+      this.ignoreEventSignal,
+      this.eventGate,
+    )
     this.sessions.push(session)
     return session
   }
@@ -161,6 +176,32 @@ describe('DeviceClientRuntime 并发建链', () => {
     const next = await runtime.ensure(connection(), ['a'])
     expect(next).not.toBe(client.sessions[0])
     expect(next.isConnected()).toBe(true)
+  })
+
+  test('close 主动中止在途建链：不挂到连接超时，也不留下已关闭的会话', async () => {
+    const gate = deferred<void>()
+    const client = new FakeClient(gate)
+    const runtime = new DeviceClientRuntime([client])
+
+    const pending = runtime.ensure(connection(), ['a'])
+    // 建链一直挂着（真实场景是 DNS 或半开 TCP）；close 必须立刻放行它，
+    // 而不是等协议的 connectTimeout。
+    const closing = runtime.close('c1')
+    expect(await Promise.race([
+      closing.then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])).toBe('done')
+    // 在途会话已经被主动关闭：协议侧会据此结束 connect。
+    expect(client.sessions[0]?.closed).toBe(true)
+    expect(runtime.isConnected(connection())).toBe(false)
+
+    gate.resolve()
+    await expect(pending).rejects.toThrow(/已关闭/)
+    expect(runtime.isConnected(connection())).toBe(false)
+
+    const next = await runtime.ensure(connection(), ['a'])
+    expect(next).not.toBe(client.sessions[0])
+    await runtime.dispose()
   })
 
   test('建链失败会清理状态，下一次 ensure 可以重试', async () => {
@@ -252,6 +293,70 @@ describe('DeviceClientRuntime 事件订阅', () => {
     expect(client.sessions).toHaveLength(1)
     expect(client.sessions[0]?.eventSubscriptions).toHaveLength(0)
     await cancel()
+  })
+
+  test('建链阶段被取消不关闭同连接上点位采集正在使用的会话', async () => {
+    const gate = deferred<void>()
+    // 真实 OPC UA 的 `subscribeEvents()` 不把 signal 交给监控项创建，取消只在
+    // 拿到句柄后生效；这一条正好覆盖「建链刚 success、协议层还在建订」的窗口。
+    const client = new FakeClient(gate, false, true, true)
+    const runtime = new DeviceClientRuntime([client])
+
+    // 采集任务先发起建链；推送/事件任务随后在同一连接上建订，并被取消。
+    const collecting = runtime.ensure(connection(), ['a'])
+    const controller = new AbortController()
+    const subscribing = runtime.subscribeEvents(
+      connection(),
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+      controller.signal,
+    )
+    controller.abort()
+    const cancel = await subscribing
+    await cancel()
+
+    gate.resolve()
+    const shared = await collecting
+    // 取消事件订阅只放弃本次建订，不应把采集正在用的连接掐掉。
+    expect(runtime.isConnected(connection())).toBe(true)
+    expect(shared.isConnected()).toBe(true)
+    expect(shared).toBe(client.sessions[0])
+    await runtime.dispose()
+  })
+
+  test('建链成功但建订挂起时取消：迟到的协议订阅被终止，会话留给采集', async () => {
+    const eventGate = deferred<void>()
+    // 真实 OPC UA：`connect()` 已成功，`CreateMonitoredItems` 仍在服务端排队。
+    const client = new FakeClient(undefined, false, true, true, eventGate)
+    const runtime = new DeviceClientRuntime([client])
+    const collecting = runtime.ensure(connection(), ['a'])
+    await collecting
+    const controller = new AbortController()
+    const subscribing = runtime.subscribeEvents(
+      connection(),
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+      controller.signal,
+    )
+
+    // 确定性等到运行时真正进入协议层建订，再取消；否则用例可能测成「建订前取消」。
+    await client.sessions[0]?.eventEntry.promise
+    controller.abort()
+    // 建订挂起期间取消：调用方立即拿到不可再用的取消函数，不等待服务端。
+    const cancel = await Promise.race([
+      subscribing,
+      Bun.sleep(500).then(() => { throw new Error('建订阶段取消没有立刻返回') }),
+    ])
+    expect(client.sessions[0]?.eventCancels.count).toBe(0)
+
+    eventGate.resolve()
+    await cancel()
+    // 迟到的监控项必须被终止，不能取消之后还留着一条不会被消费的订阅。
+    await Bun.sleep(10)
+    expect(client.sessions[0]?.eventCancels.count).toBe(1)
+    // 同一个会话仍在服务采集：取消事件订阅不该关掉共享连接。
+    expect(runtime.isConnected(connection())).toBe(true)
+    await runtime.dispose()
   })
 
   test('关闭会话会清空连接探测结果，下一次 ensure 会重建', async () => {
