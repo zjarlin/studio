@@ -39,6 +39,11 @@ export {
 } from './socket-event-bus.ts'
 // 断线重连按 outbox id 补发；规则包声明 DI 注入并写库。
 export { AlarmEventOutbox } from './service/alarm-event-outbox.ts'
+// 独立进程的规则运行时工厂需要按构造器显式装配通知链；这些仓储不依赖容器。
+export { AlarmRepository } from './service/alarm-repository.ts'
+export { DeliveryRepository } from './service/delivery-repository.ts'
+export { NotifyRepository } from './service/notify-repository.ts'
+export { NotifyResolveService } from './service/notify-resolve-service.ts'
 export type { OutboxDb, OutboxEvent } from './service/alarm-event-outbox.ts'
 // 规则动作的输出侧：通知派发器与摘要类型。
 export { MAX_ATTEMPTS, NotificationDispatcher } from './service/notification-dispatcher.ts'

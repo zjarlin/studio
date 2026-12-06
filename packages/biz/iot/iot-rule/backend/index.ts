@@ -15,6 +15,12 @@ export {
   type RuleEventDispatchResult,
 } from './service/rule-event-dispatcher.ts'
 export {
+  createRuleRuntime,
+  type CreateRuleRuntimeOptions,
+  type RuleRuntime,
+  type RuleRuntimeDb,
+} from './service/rule-runtime-factory.ts'
+export {
   attachRuleEventRuntime,
   type AttachRuleEventRuntimeOptions,
   type RuleEventDispatchPort,
