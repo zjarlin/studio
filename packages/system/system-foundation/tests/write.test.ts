@@ -37,8 +37,8 @@ afterEach(async () => {
 
 /** 已登录的 `HttpContext`：三个模块都没有 `tenant_id` 列，租户不参与任何条件。 */
 const ADMIN: HttpContext = {
-  principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
-  visitTenantId: 2002,
+  principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
+  visitTenantId: '2002',
 }
 
 interface Harness {

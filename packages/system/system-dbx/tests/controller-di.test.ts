@@ -59,7 +59,7 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
 
 /** 超管的真实快照形状（`permissions: ['*:*']` + `roles: ['super_admin']`）。 */
 const adminContext: HttpContext = {
-  principal: principal({ userId: 1, permissions: ['*:*'], roles: ['super_admin'], tenantId: 2002 }),
+  principal: principal({ userId: 1, permissions: ['*:*'], roles: ['super_admin'], tenantId: '2002' }),
 }
 
 describe('/system/dbx 的 DI 装配', () => {
