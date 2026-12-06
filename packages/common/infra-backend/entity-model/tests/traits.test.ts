@@ -86,17 +86,18 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
       BASE_AUDIT.every((trait) => trait.code in Object.fromEntries(
         traitsOf(entity.columns).map((found) => [found.code, true]),
       )))
-    // 实测：只有 17 张业务表是全审计（`BASE_AUDIT` 的五个 trait 一个不少 ——
+    // 实测：30 张表里 20 张是全审计（`BASE_AUDIT` 的五个 trait 一个不少 ——
     // `id` + `createTime` + `updateTime` + `updater` + `creator`）；
-    // Area / MenuMetadata / LowcodeRuntimeContract / RuntimeResource / 四张映射表都没有。
+    // Area / MenuMetadata / LowcodeRuntimeContract / RuntimeResource / 四张映射表 /
+    // NoticeScope 都没有。
     //
     // ## 这个数字为什么要跟着实体清单涨
     //
     // `BASE_AUDIT` **不含** `LOGICAL_DELETED`（见 `traits.ts` 的 `BASE_AUDIT` 定义），
-    // 所以「有没有 `deleted`」不影响本计数 —— 第 9~13 张（`StoredFile` + 四张 SMS 表）
+    // 所以「有没有 `deleted`」不影响本计数 —— `StoredFile` 与四张 SMS 表
     // 就是这种形态：五个 trait 齐、但没有 `deleted`。
     //
-    // 第 14~17 张是四张日志表（`system_operate_log` / `system_login_log` /
+    // 四张日志表是（`system_operate_log` / `system_login_log` /
     // `infra_api_access_log` / `infra_api_error_log`）。它们的列集合**不是**照最初
     // 的建表语句抄的：迁移链里 `V1004__logger_joined_inheritance.sql` 把公共列搬进了
     // `system_log_record`（JOINED 继承），随后 `V20260716_153000__undo_logger_joined_inheritance.sql`
@@ -108,23 +109,16 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // 去看一眼真表到底有哪些列。上面那段落差（JOINED → undo）正是这条断言抓到过的
     // 一类真实漂移 —— 只按 `CREATE TABLE` 字面量抄会漏掉 `deleted` / `tenant_id`。
     //
-    // 第 18~20 张是 `system/message` 的三张（`Notice` / `UserMessage` /
+    // `system/message` 的三张是（`Notice` / `UserMessage` /
     // `NotifyTemplate`）：真库实测四张表里只有 `system_notice_scope` 不齐
     // 五 trait —— 它的 `creator` / `updater` 是 `varchar(64)`、`create_time` /
     // `update_time` 是 `NOT NULL`，一个都套不上 `AUDIT_STAFF` / `UPDATE_TIME`
     // （见 `entities.ts` 的 `NoticeScope` 注释）。
-    // 第 21 张是 `OAuth2AccessToken`（`system_oauth2_access_token`）：真库实测
-    // `create_time` / `update_time` / `updater` / `creator` 四列都在（前两者是
-    // `timestamp without time zone`，后两者 `bigint`），所以五个 trait 齐；
-    // 它没有 `deleted`，本计数本来也不含那个 trait。
-    //
-    // 第 22~23 张是 2026-12-03 补的 `OAuth2Client` / `OAuth2RefreshToken`：
-    // OAuth2 协议端点按 `client_id` / `refresh_token` 查行，而 `db.selects()`
-    // 只认已登记的描述符。两张表的五列在两侧库都实测过（`information_schema`）：
-    // `system_oauth2_client` 有 `create_time` / `update_time` / `updater` / `creator`
-    // 且**没有** `tenant_id`；`system_oauth2_refresh_token` 那四列之外还有可空的
-    // `tenant_id`。两张都没有 `deleted`。
-    expect(withAudit.length).toBe(23)
+    // OAuth2 的三个描述符已随 `system-oauth2` 功能包退役（第一百零九轮）。
+    // 历史 `system_oauth2_*` 表仍然保留，但 `db.selects()` 不再有对应实体，
+    // 所以本计数从 23 降回 20；保留计数断言是为了让实体清单的增删都必须
+    // 解释清楚：新增一条审计实体就要重数真库列，删除一条也要说明退役范围。
+    expect(withAudit.length).toBe(20)
     expect(SYSTEM_ENTITY_TRAITS.Area).toEqual([])
     expect(SYSTEM_ENTITY_TRAITS.RoleMenuMapping).toEqual([])
   })
@@ -157,11 +151,11 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     expect(SYSTEM_ENTITY_TRAITS.SystemConfig?.map((t) => t.code)).not.toContain("logicalDeleted")
   })
 
-  test("租户只有这十一张表有，反推不会多给", () => {
+  test("租户只有这十张表有，反推不会多给", () => {
     const tenanted = Object.entries(SYSTEM_ENTITY_TRAITS)
       .filter(([, traits]) => traits.some((t) => t.code === "tenant"))
       .map(([name]) => name)
-    // 第四张是 `AuthSmsCode`（`system_sms_code`）：它是 SMS 域里**唯一**带
+    // `AuthSmsCode`（`system_sms_code`）是 SMS 域里**唯一**带
     // `tenant_id` 的表 —— 渠道 / 模板 / 日志三张的 PG DDL 都没有那一列，所以
     // 它们不挂 `TENANT`（挂了任何 `select()` 都会撞 `no such column`）。
     //
@@ -172,19 +166,11 @@ describe("审计字段可组合：不再是一份固定的 BaseEntity", () => {
     // 的形状会把它们判成「无租户」，于是日志端点少一层隔离而**不会报错** ——
     // 这正是这条反向断言（「反推不会多给」）必须同时守住两个方向的原因。
     expect(tenanted.sort()).toEqual([
-      "ApiAccessLog", "ApiErrorLog", "AuthSmsCode", "LoginLog", "Notice", "OAuth2AccessToken",
-      "OAuth2RefreshToken", "OperateLog", "SystemDept", "SystemRole", "SystemUser", "UserMessage",
+      "ApiAccessLog", "ApiErrorLog", "AuthSmsCode", "LoginLog", "Notice", "OperateLog",
+      "SystemDept", "SystemRole", "SystemUser", "UserMessage",
     ])
-    // `OAuth2RefreshToken` 是 2026-12-03 补的第十二张：OAuth2 协议端点
-    // （`/system/oauth2/token`）要按刷新令牌查行，而 `db.selects()` 只认已登记的
-    // 描述符。它的 `tenant_id` 在两侧库里都是 `bigint` + `nullable`（实测
-    // `information_schema`），而 `client_credentials` 签出的行实测就是 `NULL` ——
-    // 所以它挂 `TENANT`，且挂上之后「按租户过滤」对那种行是 `tenant_id = <访问租户>`
-    // 不命中（与 JVM 一致：那种令牌本来就不属于任何租户）。
-    //
-    // `OAuth2Client` **不在**这份清单里：`system_oauth2_client` 两侧库都没有
-    // `tenant_id` 列（实测），挂 `TENANT` 会让任何一次 `select()` 撞
-    // `no such column`。
+    // OAuth2 的三个描述符已随功能包退役，历史表仍保留；原先的
+    // `OAuth2AccessToken` / `OAuth2RefreshToken` 不再出现在这份清单里。
     // `system_notice_scope.tenant_id` 是 `BIGINT NOT NULL DEFAULT 0`，而 `TENANT`
     // 声明的是**可空** bigint —— 所以它挂不了这个 trait，`tenantId` 留在自有列里。
     // 写成「反推不会多给」的第二个方向：真库有这一列也不代表该反推出这个能力。
