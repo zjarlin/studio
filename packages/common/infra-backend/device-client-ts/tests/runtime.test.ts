@@ -207,6 +207,31 @@ describe('DeviceClientRuntime 并发建链', () => {
     await runtime.dispose()
   })
 
+  test('close 后旧的永不落定建链不再挡住同 id 的下一次 ensure', async () => {
+    // 旧实现只关会话、不摘 `pending`。真实网络里 `connect()` 可能永远不落定，
+    // 于是下一次 ensure 仍去 `await` 旧 promise，采集任务重建与 `dispose()`
+    // 再次挂住。关会话只是让这次连接尽快结束，摘表项才是让运行时能往前走。
+    const stalled = deferred<void>()
+    const client = new FakeClient(stalled)
+    const runtime = new DeviceClientRuntime([client])
+
+    const first = runtime.ensure(connection(), ['a'])
+    expect(client.sessions).toHaveLength(1)
+    await runtime.close('c1')
+    // 第一次建链仍在等协议闸门，但运行时不能再把新调用排在它后面。
+    const second = runtime.ensure(connection(), ['a'])
+    expect(client.sessions).toHaveLength(2)
+
+    // 放行旧建链：它必须按代际作废，不能覆盖新会话。
+    stalled.resolve()
+    await expect(first).rejects.toThrow(/已关闭/)
+    const session = await second
+    expect(session).toBe(client.sessions[1] as FakeSession)
+    expect(client.sessions[0]?.closed).toBe(true)
+    expect(client.sessions[1]?.closed).toBe(false)
+    await runtime.dispose()
+  })
+
   test('协议关闭挂起时 close 仍然立即返回，不把停机挂在关闭钩子上', async () => {
     const client = new FakeClient()
     const runtime = new DeviceClientRuntime([client])

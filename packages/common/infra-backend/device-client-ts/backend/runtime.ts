@@ -390,6 +390,11 @@ export class DeviceClientRuntime {
    * 关闭 secure channel / 断开客户端）。停机与改配置不能被这些钩子无限拖住：
    * 状态先移除，`isConnected()` 立即为 false，迟到的建链按代际自我作废；协议
    * 关闭只负责释放网络资源，失败与超时都不再阻塞调用方。
+   *
+   * 在途建链必须同时从 `pending` 摘除。只关会话不够：`connect()` 若永不落定，
+   * 旧 promise 会一直留在表里，同 id 的下一次 `ensure()` 仍去 `await` 它，停机
+   * 刚修好的路径又被原样挂住。摘除后旧的 `ensure()` 由代际校验拒绝，新的
+   * `ensure()` 直接建新会话。
    */
   async close(id: string): Promise<void> {
     // 先提升代际：建链中的 promise 在写入 managed 前会校验并自我作废。
@@ -398,6 +403,9 @@ export class DeviceClientRuntime {
     const current = this.managed.get(id)
     // 建链可能刚好成功、pending 尚未清理：同一会话可能同时在两处登记。
     if (current !== undefined) this.managed.delete(id)
+    // `ensure()` 的 finally 只在 promise 仍是表里那一项时才删；这里先摘掉，
+    // 迟到的旧建链就不会再覆盖新一轮的状态。
+    if (pending !== undefined && this.pending.get(id) === pending) this.pending.delete(id)
     const session = pending?.session ?? current?.session
     if (session === undefined) return
     this.detachSession(session)
