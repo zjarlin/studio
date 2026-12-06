@@ -129,12 +129,12 @@ export class AlarmLifecycleController extends ApiController {
         .post('/acknowledge', ({ context, rawBody, request }) => {
           const principal = requireLegacyPrincipal(context)
           const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
-          return this.store.acknowledge(bodyOf(body), String(principal.userId))
+          return this.store.acknowledge(bodyOf(body), String(principal.userId), tenantOf(context))
         }, { detail: DOCS.acknowledge })
         .post('/recover', ({ context, rawBody, request }) => {
           const principal = requireLegacyPrincipal(context)
           const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
-          return this.store.recover(bodyOf(body), String(principal.userId))
+          return this.store.recover(bodyOf(body), String(principal.userId), tenantOf(context))
         }, { detail: DOCS.recover }),
     )
   }

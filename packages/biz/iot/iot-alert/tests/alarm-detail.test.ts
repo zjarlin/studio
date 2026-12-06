@@ -273,7 +273,7 @@ describe('告警生命周期 detail：租户隔离', () => {
       CREATE TABLE iot_fault_alarm (
         id INTEGER PRIMARY KEY, tenant_id BIGINT, alarm_status TEXT,
         firing_since TIMESTAMP, clear_since TIMESTAMP, ack_by INTEGER, ack_at TIMESTAMP,
-        last_notified_at TIMESTAMP, recover_time TIMESTAMP
+        last_notified_at TIMESTAMP, recover_time TIMESTAMP, update_time TIMESTAMP
       );
       CREATE TABLE iot_alarm_lifecycle_event (
         id INTEGER PRIMARY KEY, tenant_id BIGINT, alarm_id INTEGER, event_type TEXT,
@@ -297,7 +297,14 @@ describe('告警生命周期 detail：租户隔离', () => {
       }),
       query: async (sql: string, params: readonly unknown[] = []) => {
         const statement = db.prepare(sql)
-        return { rows: statement.all(...(params as never[])) as Record<string, unknown>[], rowCount: 0 }
+        // 写语句没有返回行，`all()` 给空数组；rowCount 必须按 changes() 取，
+        // 否则「本租户确认成功」这条断言永远看到 0，而真实库已经改了行。
+        const rows = sql.trimStart().toUpperCase().startsWith('SELECT')
+          ? statement.all(...(params as never[]))
+          : []
+        if (!sql.trimStart().toUpperCase().startsWith('SELECT')) statement.run(...(params as never[]))
+        const changed = db.query('SELECT changes() AS n').get() as { n: number }
+        return { rows: rows as Record<string, unknown>[], rowCount: changed.n }
       },
     }
     return new AlarmRepository(grm as never)
@@ -343,6 +350,45 @@ describe('告警生命周期 detail：租户隔离', () => {
     const detail = await repository(seededDb()).detail('2', null)
     expect(detail.alarmStatus).toBe('ACTIVE')
     expect(detail.events.map((event) => event.id)).toEqual(['22'])
+  })
+
+  test('确认别的租户的告警返回 false，且不改状态、不写轨迹', async () => {
+    const db = seededDb()
+    const store = repository(db)
+    expect(await store.acknowledge('2', '1001', '2002')).toBe(false)
+    const row = db.query('SELECT alarm_status FROM iot_fault_alarm WHERE id = 2').get() as { alarm_status: string }
+    expect(row.alarm_status).toBe('ACTIVE')
+    expect((db.query('SELECT COUNT(*) AS n FROM iot_alarm_lifecycle_event WHERE alarm_id = 2').get() as { n: number }).n)
+      .toBe(1)
+  })
+
+  test('恢复别的租户的告警返回 false，且不改状态、不写轨迹', async () => {
+    const db = seededDb()
+    const store = repository(db)
+    expect(await store.recover('2', '1001', '2002')).toBe(false)
+    const row = db.query('SELECT alarm_status FROM iot_fault_alarm WHERE id = 2').get() as { alarm_status: string }
+    expect(row.alarm_status).toBe('ACTIVE')
+    expect((db.query('SELECT COUNT(*) AS n FROM iot_alarm_lifecycle_event WHERE alarm_id = 2').get() as { n: number }).n)
+      .toBe(1)
+  })
+
+  test('本租户仍可确认与恢复，NULL 租户历史行也可操作（与 detail 同一口径）', async () => {
+    const db = seededDb()
+    const store = repository(db)
+    expect(await store.acknowledge('1', '1001', '2002')).toBe(true)
+    expect(await store.acknowledge('3', '1001', '2002')).toBe(true)
+    const tenantOne = db.query('SELECT alarm_status FROM iot_fault_alarm WHERE id = 1').get() as { alarm_status: string }
+    const nullTenant = db.query('SELECT alarm_status FROM iot_fault_alarm WHERE id = 3').get() as { alarm_status: string }
+    expect(tenantOne.alarm_status).toBe('ACKNOWLEDGED')
+    expect(nullTenant.alarm_status).toBe('ACKNOWLEDGED')
+  })
+
+  test('写侧访问租户为空时不加租户条件（单租户部署）', async () => {
+    const db = seededDb()
+    const store = repository(db)
+    expect(await store.recover('2', '1001', null)).toBe(true)
+    const row = db.query('SELECT alarm_status FROM iot_fault_alarm WHERE id = 2').get() as { alarm_status: string }
+    expect(row.alarm_status).toBe('RECOVERED')
   })
 
   test('19 位租户号按十进制字符串比较，不经过 Number', async () => {

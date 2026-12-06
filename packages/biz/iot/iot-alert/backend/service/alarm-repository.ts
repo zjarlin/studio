@@ -7,6 +7,7 @@
  *   `event_id` 是 TEXT，按 `CAST(alarm.id AS TEXT)` 关联。
  * - `acknowledge` / `recover` 写 `iot_fault_alarm` 状态并记 `iot_alarm_lifecycle_event`，
  *   事件类型取 JVM 常量 `STATE_CHANGE` / `ACK` / `MANUAL_RECOVER`。
+ *   写侧与 `detail` 共用同一条租户守卫：跨租户的告警按不存在处理。
  *
  * ## 这里**没有** `page()`
  *
@@ -153,12 +154,20 @@ export class AlarmRepository {
     }
   }
 
-  async acknowledge(alarmId: string, operatorId: string): Promise<boolean> {
-    return this.transition(alarmId, 'ACKNOWLEDGED', 'ACK', operatorId, false)
+  async acknowledge(
+    alarmId: string,
+    operatorId: string,
+    tenantId: string | null = null,
+  ): Promise<boolean> {
+    return this.transition(alarmId, 'ACKNOWLEDGED', 'ACK', operatorId, false, tenantId)
   }
 
-  async recover(alarmId: string, operatorId: string): Promise<boolean> {
-    return this.transition(alarmId, 'RECOVERED', 'MANUAL_RECOVER', operatorId, true)
+  async recover(
+    alarmId: string,
+    operatorId: string,
+    tenantId: string | null = null,
+  ): Promise<boolean> {
+    return this.transition(alarmId, 'RECOVERED', 'MANUAL_RECOVER', operatorId, true, tenantId)
   }
 
   /**
@@ -172,12 +181,16 @@ export class AlarmRepository {
     eventType: string,
     operatorId: string,
     recover: boolean,
+    tenantId: string | null,
   ): Promise<boolean> {
     const d = this.dialect
     const changed = await this.db.connection().transaction(async (session) => {
       const read = d.bindings()
+      // 与 detail 同一条租户守卫：跨租户的告警按「不存在」处理，读和写都加，
+      // 否则知道 id 的调用者仍能改别的租户的状态并写生命周期轨迹。
       const before = await session.query<Row>(
-        `SELECT alarm_status FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, read)}`,
+        `SELECT alarm_status FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, read)}`
+        + `${allowsNullTenantOf(tenantId, d, read)}`,
         read.bindings,
       )
       const current = before.rows[0]
@@ -195,7 +208,8 @@ export class AlarmRepository {
         : ''
       const updated = await session.query(
         `UPDATE iot_fault_alarm SET alarm_status=${stateSlot}${ack}${extra}, `
-        + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`,
+        + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`
+        + `${allowsNullTenantOf(tenantId, d, b)}`,
         b.bindings,
       )
       if (updated.rowCount > 0) {
