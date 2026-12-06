@@ -105,14 +105,86 @@ export class AlertSql {
   }
 
   /**
+   * 无时区 `timestamp` 列 → UTC 墙钟文本（PG 专用）。
+   *
+   * `pg` 驱动把 `timestamp without time zone` 按 **Node 进程本地时区** 解析成
+   * `Date`，而 JVM（JDBC + `Etc/UTC`）按 UTC 墙钟解释。带 `TIMESTAMPTZ` 的列不受
+   * 影响，因为驱动拿到的是绝对时刻。凡是读这一类列的地方都改成投影本函数给出的
+   * 文本，再由 `timeText()` / `instantTextOf()` 统一格式化。
+   *
+   * `to_char` 只按库里的字段值格式化，不读会话时区；`U` 前缀给 6 位微秒，
+   * 与 `Instant.toString()` 的微秒形状一致。SQLite 的 `TIMESTAMP` 是弱类型，
+   * 保持原列由业务侧处理整数毫秒与文本两种存储形态。
+   */
+  timestampText(column: string): string {
+    if (this.isSqlite) return column
+    return `to_char(${column}, 'YYYY-MM-DD HH24:MI:SS.US') AS ${column}`
+  }
+
+  /**
    * 时间值归一化：SQLite 的通知表是毫秒整数、`iot_alarm_lifecycle_event.occurred_at`
    * 是秒级 `CURRENT_TIMESTAMP` 字符串，PG 给 Date。读侧统一转 ISO 文本。
+   *
+   * 无时区 `timestamp` 的 PG 列必须先经 {@link timestampText} 投影成文本，否则
+   * `Date` 已经带上了进程时区偏移，这里无从还原。
    */
   timeText(value: unknown): string | null {
     if (value === null || value === undefined) return null
     if (value instanceof Date) return value.toISOString()
     if (typeof value === 'number') return new Date(value).toISOString()
     return String(value)
+  }
+
+  /**
+   * 无时区 `timestamp` 文本 → `Instant.toString()` 形状。
+   *
+   * 只用于 {@link timestampText} 的投影结果（PG `to_char(… 'US')` 给
+   * `2026-11-30 00:00:01.234567`，没有时区标签）。按 UTC 墙钟解释，
+   * 与冻结 Kotlin（JVM UTC + JDBC）同值。
+   *
+   * 一律拒绝 `Date`：`pg` 返回的 `Date` 已经带上了进程时区偏移，无法还原墙钟。
+   * SQLite 的 `TIMESTAMP` 是毫秒整数或文本，不会走这一支；SQLite 的历史调用仍用
+   * `timeText()`。丢掉这条守卫会让「忘记用 {@link timestampText} 投影」静默通过。
+   */
+  instantTextOfBare(value: unknown): string | null {
+    if (value === null || value === undefined) return null
+    if (value instanceof Date) throw new TypeError(`无时区 timestamp 必须先经 timestampText 投影：${value.toISOString()}`)
+    if (typeof value === 'number') return Number.isFinite(value) ? this.formatInstantText(value, 3, 0) : null
+    const text = String(value).trim()
+    if (text.length === 0) return null
+    if (/^-?\d+$/.test(text)) {
+      const millis = Number(text)
+      return Number.isFinite(millis) ? this.formatInstantText(millis, 3, 0) : text
+    }
+    const bare = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?$/.exec(text)
+    if (bare === null) return text
+    const [, year, month, day, hour, minute, second, fraction = ''] = bare
+    const millis = Number((fraction + '000').slice(0, 3))
+    const parsed = Date.UTC(Number(year), Number(month) - 1, Number(day),
+      Number(hour), Number(minute), Number(second), millis)
+    if (!Number.isFinite(parsed)) return text
+    const nanosecond = Number((fraction + '000000000').slice(0, 9))
+    return this.formatInstantText(parsed, fraction.length, nanosecond)
+  }
+
+  /**
+   * `Instant.toString()` 形状（与 iot-device 的 formatter 同口径）。
+   *
+   * 整秒不写小数；秒以下按 3 位组或 6 位组，不剥尾零。`fractionDigits` 是原文
+   * 位数（0 表示没有小数），`nanosecond` 是原文右补到 9 位的纳秒值。
+   * 报表服务对带偏移的 ISO 文本也复用这一份，避免两处格式化漂移。
+   */
+  formatInstantText(epochMillis: number, fractionDigits: number, nanosecond: number): string {
+    const date = new Date(epochMillis)
+    if (Number.isNaN(date.getTime())) return ''
+    const base = `${pad4(date.getUTCFullYear())}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`
+      + `T${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}:${pad2(date.getUTCSeconds())}`
+    const millisPart = pad3(date.getUTCMilliseconds())
+    const microsPart = fractionDigits >= 4 ? pad3(Math.floor(nanosecond / 1000) % 1000) : '000'
+    if (fractionDigits === 0 || (millisPart === '000' && microsPart === '000')) return `${base}Z`
+    const micros = millisPart + microsPart
+    if (micros.slice(3) === '000') return `${base}.${micros.slice(0, 3)}Z`
+    return `${base}.${micros}Z`
   }
 
   /** JSON 列值归一化：PG 可能给对象，sql.js 给文本。 */
@@ -155,4 +227,16 @@ export class AlertSql {
 
 export function alertSql(db: AlertSqlConnection): AlertSql {
   return new AlertSql(db)
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function pad3(value: number): string {
+  return String(value).padStart(3, '0')
+}
+
+function pad4(value: number): string {
+  return String(value).padStart(4, '0')
 }

@@ -98,6 +98,111 @@ describe('告警生命周期 detail：PG 方言', () => {
   })
 })
 
+describe('告警详情：PostgreSQL 无时区时间列', () => {
+  /**
+   * `recover_time` 在 PG 是 `timestamp without time zone`。`pg` 驱动会按 Node
+   * 进程本地时区把它解析成 `Date`，而冻结 Kotlin（JVM UTC + JDBC）按 UTC
+   * 墙钟解释。若直接读 `Date`，`TZ=Asia/Shanghai` 部署下恢复时间会早 8 小时。
+   *
+   * 断言两件事：SQL 用 `to_char` 投影 UTC 文本（不把 `Date` 交给 JS），
+   * 以及同一份库值在三种进程时区下输出完全一致。
+   */
+  function recoverTimeDb(value: string): {
+    store: AlarmRepository
+    calls: Call[]
+  } {
+    const calls: Call[] = []
+    const db = {
+      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        calls.push({ sql, params })
+        if (sql.includes('FROM iot_alarm_lifecycle_event')) return { rows: [], rowCount: 0 }
+        if (sql.includes('FROM iot_notify_delivery')) return { rows: [], rowCount: 0 }
+        return {
+          rows: [{
+            id: ALARM_ID,
+            alarm_status: 'RECOVERED',
+            firing_since: new Date('2026-11-30T05:00:00.000Z'),
+            clear_since: null,
+            ack_by: null,
+            ack_at: null,
+            last_notified_at: null,
+            recover_time: value,
+          }],
+          rowCount: 1,
+        }
+      },
+      transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(db as never),
+    }
+    return { store: new AlarmRepository(db as never), calls }
+  }
+
+  test('recover_time 用 to_char 投影，输出保留微秒的 Instant 形状', async () => {
+    const { store, calls } = recoverTimeDb('2026-11-30 00:00:01.234567')
+    const detail = await store.detail(ALARM_ID)
+    expect(calls[0]!.sql).toContain("to_char(recover_time, 'YYYY-MM-DD HH24:MI:SS.US') AS recover_time")
+    expect(calls[0]!.sql).not.toMatch(/SELECT[^;]*,\s*recover_time\s*,/)
+    expect(detail.recoverTime).toBe('2026-11-30T00:00:01.234567Z')
+    // 生命周期列是 TIMESTAMPTZ，仍按绝对时刻输出。
+    expect(detail.firingSince).toBe('2026-11-30T05:00:00.000Z')
+  })
+
+  test('输出与进程时区无关', async () => {
+    const previous = process.env.TZ
+    try {
+      for (const zone of ['UTC', 'Asia/Shanghai', 'America/New_York']) {
+        process.env.TZ = zone
+        const { store } = recoverTimeDb('2026-11-30 00:00:01.234567')
+        expect((await store.detail(ALARM_ID)).recoverTime).toBe('2026-11-30T00:00:01.234567Z')
+      }
+    } finally {
+      if (previous === undefined) delete process.env.TZ
+      else process.env.TZ = previous
+    }
+  })
+
+  test('忘记 to_char 投影、直接把 Date 交给出口会明确失败', async () => {
+    // `pg` 把无时区 timestamp 解析成 Date 时已带上进程时区偏移，无法还原墙钟。
+    // 这里模拟「有人把 recover_time 改回裸列」的回归，要求响亮失败而不是静默偏 8 小时。
+    const calls: Call[] = []
+    const db = {
+      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        calls.push({ sql, params })
+        if (sql.includes('FROM iot_alarm_lifecycle_event')) return { rows: [], rowCount: 0 }
+        if (sql.includes('FROM iot_notify_delivery')) return { rows: [], rowCount: 0 }
+        return {
+          rows: [{
+            id: ALARM_ID,
+            alarm_status: 'RECOVERED',
+            firing_since: null,
+            clear_since: null,
+            ack_by: null,
+            ack_at: null,
+            last_notified_at: null,
+            recover_time: new Date('2026-11-30T00:10:01.234Z'),
+          }],
+          rowCount: 1,
+        }
+      },
+      transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(db as never),
+    }
+    const store = new AlarmRepository(db as never)
+    await expect(store.detail(ALARM_ID)).rejects.toThrow('timestampText')
+  })
+
+  test('整毫秒给 3 位、整秒不带小数', async () => {
+    for (const [value, expected] of [
+      ['2026-11-30 00:00:01.234', '2026-11-30T00:00:01.234Z'],
+      ['2026-11-30 00:00:01.000000', '2026-11-30T00:00:01Z'],
+      ['2026-11-30 00:00:01.200000', '2026-11-30T00:00:01.200Z'],
+    ] as const) {
+      const { store } = recoverTimeDb(value)
+      expect((await store.detail(ALARM_ID)).recoverTime).toBe(expected)
+    }
+  })
+})
+
 describe('告警生命周期三态流转', () => {
   function fakeLifecycleDb(currentState: string | null): { store: AlarmRepository; calls: Call[] } {
     const calls: Call[] = []

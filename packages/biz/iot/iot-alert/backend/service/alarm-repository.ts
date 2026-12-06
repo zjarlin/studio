@@ -90,8 +90,10 @@ export class AlarmRepository {
     const d = this.dialect
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
+      // `recover_time` 是 `timestamp without time zone`，必须投影成 UTC 文本；
+      // 其余生命周期列是 `TIMESTAMPTZ`，驱动给的是绝对时刻，保持原列即可。
       `SELECT ${d.idColumn('id', 'id')}, alarm_status, firing_since, clear_since, `
-      + `${d.idColumn('ack_by', 'ack_by')}, ack_at, last_notified_at, recover_time `
+      + `${d.idColumn('ack_by', 'ack_by')}, ack_at, last_notified_at, ${d.timestampText('recover_time')} `
       + `FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, b)}`
       + `${allowsNullTenantOf(tenantId, d, b)}`,
       b.bindings,
@@ -145,7 +147,7 @@ export class AlarmRepository {
       ackBy: nullableText(row.ack_by),
       ackAt: this.dialect.timeText(row.ack_at),
       lastNotifiedAt: this.dialect.timeText(row.last_notified_at),
-      recoverTime: this.dialect.timeText(row.recover_time),
+      recoverTime: this.dialect.instantTextOfBare(row.recover_time),
       events,
       deliveries,
     }

@@ -142,8 +142,8 @@ export class AlarmReportService {
     const pageWhere = this.filterSql(query, fromMillis, toMillis, true, pageBinding)
     const offset = (query.pageNo - 1) * query.pageSize
     const pageSql = d.sql(
-      `SELECT ${d.idColumn('id', 'id')}, ${this.timestampText('alarm_time')}, `
-      + `${this.timestampText('recover_time')}, metric_code, metric_name, `
+      `SELECT ${d.idColumn('id', 'id')}, ${d.timestampText('alarm_time')}, `
+      + `${d.timestampText('recover_time')}, metric_code, metric_name, `
       + `alarm_level, alarm_type, alarm_content, process_status, ${d.idColumn('device_id', 'device_id')} `
       + `FROM iot_fault_alarm WHERE ${pageWhere} ORDER BY ${orderBy} LIMIT ${pageBinding.add(query.pageSize)} OFFSET ${pageBinding.add(offset)}`,
     )
@@ -416,18 +416,6 @@ export class AlarmReportService {
     return this.epochMillis(column)
   }
 
-  /**
-   * 记录查询的时间列投影。
-   *
-   * PG 用 `to_char` 直接输出 UTC 墙钟文本（`text_ts` 无时区，`to_char` 只按字段值
-   * 格式化，不受会话时区影响），保留 6 位微秒 —— 这是 `Instant.toString()` 在
-   * 微秒非整毫秒时的真实形状，也是冻结 Kotlin 的响应。SQLite 保持原列，由
-   * `instantTextOf()` 处理整数毫秒与文本两种存储形态。
-   */
-  private timestampText(column: string): string {
-    if (this.dialect.isSqlite) return column
-    return `to_char(${column}, 'YYYY-MM-DD HH24:MI:SS.US') AS ${column}`
-  }
 }
 
 /** 一条已裁剪的告警行，供统计聚合使用。 */
@@ -509,17 +497,17 @@ function instantTextOf(value: unknown, d: AlertSql): string | null {
   if (value instanceof Date) {
     // `pg` 对无时区的 `timestamp` 直接给 `Date`，它的毫秒部分是库里的真值。
     // 早先传 `0` 让整秒以外的行都少了一段：`…01.234` 被写成 `…01Z`。
-    return Number.isNaN(value.getTime()) ? null : formatInstantText(value.getTime(), 3, 0)
+    return Number.isNaN(value.getTime()) ? null : d.formatInstantText(value.getTime(), 3, 0)
   }
   if (typeof value === 'number') {
-    return Number.isFinite(value) ? formatInstantText(value, 3, 0) : null
+    return Number.isFinite(value) ? d.formatInstantText(value, 3, 0) : null
   }
   const text = String(value).trim()
   if (text.length === 0) return null
   // sql.js 的 `TIMESTAMP` 可能是整数毫秒。
   if (/^-?\d+$/.test(text)) {
     const millis = Number(text)
-    return Number.isFinite(millis) ? formatInstantText(millis, 3, 0) : text
+    return Number.isFinite(millis) ? d.formatInstantText(millis, 3, 0) : text
   }
   const matched = INSTANT_PATTERN.exec(text)
   if (matched === null) return d.timeText(value)
@@ -538,35 +526,11 @@ function instantTextOf(value: unknown, d: AlertSql): string | null {
     + `.${(fraction + '000').slice(0, 3)}${zoneSuffix}`
   const epochMillis = Date.parse(withFraction)
   if (Number.isNaN(epochMillis)) return d.timeText(value)
-  return formatInstantText(epochMillis, fractionDigits, nanosecond)
+  return d.formatInstantText(epochMillis, fractionDigits, nanosecond)
 }
 
 /** PG `timestamp` / ISO / PG `timestamptz::text` 的三种偏移写法。 */
 const INSTANT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:(Z)|([+-]\d{2}(?::?\d{2})?))?$/
-
-/**
- * `Instant.toString()` 形状。
- *
- * 与 JDK 的两条实测对齐：整秒不写小数；秒以下按 3 位组或 6 位组，不剥尾零。
- * `fractionDigits` 是原文位数（0 表示没有小数），`nanosecond` 是原文右补到
- * 9 位的纳秒值 —— 第 4~6 位只能从这里取，`Date` 只有毫秒。
- */
-function formatInstantText(epochMillis: number, fractionDigits: number, nanosecond: number): string {
-  const date = new Date(epochMillis)
-  if (Number.isNaN(date.getTime())) return ''
-  const base = `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1, 2)}-${pad(date.getUTCDate(), 2)}`
-    + `T${pad(date.getUTCHours(), 2)}:${pad(date.getUTCMinutes(), 2)}:${pad(date.getUTCSeconds(), 2)}`
-  const millisPart = pad(date.getUTCMilliseconds(), 3)
-  const microsPart = fractionDigits >= 4 ? pad(Math.floor(nanosecond / 1000) % 1000, 3) : '000'
-  if (fractionDigits === 0 || (millisPart === '000' && microsPart === '000')) return `${base}Z`
-  const micros = millisPart + microsPart
-  if (micros.slice(3) === '000') return `${base}.${micros.slice(0, 3)}Z`
-  return `${base}.${micros}Z`
-}
-
-function pad(value: number, width: number): string {
-  return String(value).padStart(width, '0')
-}
 
 /** Kotlin `compareBy` 的简单字符串序；`localeCompare` 会随 ICU 区域改变结果。 */
 function compareText(left: string, right: string): number {
