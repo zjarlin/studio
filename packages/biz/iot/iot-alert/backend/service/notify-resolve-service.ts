@@ -13,7 +13,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt, jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import type {
   NotifyGroupMember,
   NotifyPolicy,
@@ -261,7 +261,7 @@ export function render(template: string, variables: Readonly<Record<string, unkn
       const key = dollarKey ?? braceKey
       if (key === undefined) return whole
       const value = variables[key]
-      return value === undefined || value === null ? whole : String(value)
+      return value === undefined || value === null ? whole : variableText(variables, key)
     })
 }
 
@@ -280,9 +280,23 @@ export function templateParamsOf(
     const key = match[1] ?? match[2] ?? match[3]
     if (key === undefined || Object.prototype.hasOwnProperty.call(params, key)) continue
     const value = variables[key]
-    params[key] = value === undefined || value === null ? '' : String(value)
+    params[key] = value === undefined || value === null ? '' : variableText(variables, key)
   }
   return params
+}
+
+/**
+ * 模板变量的文本形态。
+ *
+ * `/dispatch` 请求体经 `parseJsonPreservingIntegers()`：19 位整数在值上已经舍过，
+ * 原文只记在「父容器 + 槽位」旁表里。直接 `String(value)` 会让短信模板参数与
+ * 渲染正文都拿到 `…8000`；这里先查旁表。读侧若交来 `JSON.rawJSON` 标记（库里
+ * 的 jsonb 原文），`String(标记)` 会抛 `TypeError`，所以也先取 token 原文。
+ */
+function variableText(variables: Readonly<Record<string, unknown>>, key: string): string {
+  return exactIntegerTextAt(variables, key)
+    ?? jsonTokenText(variables[key])
+    ?? String(variables[key])
 }
 
 /**
