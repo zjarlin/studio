@@ -73,6 +73,10 @@ function descriptor(
 
 const READ_OBSERVE = ['READ', 'OBSERVE']
 const READ_WRITE_OBSERVE = ['READ', 'WRITE', 'OBSERVE']
+// MQTT 的事件能力来自 `@zjarlin/mqtt-ts` 的主题报文订阅（`DeviceEventSource`），
+// 与点位的 READ/WRITE/OBSERVE 独立；装配页按 `operations.includes('EVENTS')`
+// 筛选可用连接，漏掉这一项会让新建事件绑定在界面上选不到这条连接。
+const MQTT_OPERATIONS = ['READ', 'WRITE', 'OBSERVE', 'EVENTS']
 
 /**
  * 内置驱动（对应 `DeviceClientRegistry.defaults()`，去掉已由 PLC4X 声明的 opcua 之外的重复）。
@@ -107,7 +111,7 @@ const INSTALLED: readonly Descriptor[] = [
     'http-json:http://127.0.0.1:8080', '/sensor#/temperature'),
   descriptor('mtconnect', 'MTConnect current', 'mtconnect', READ_OBSERVE, ['http', 'https'], 'http',
     'mtconnect:http://127.0.0.1:5000', '/current#demo-machine/position:DOUBLE'),
-  descriptor('mqtt', 'MQTT', 'mqtt', READ_WRITE_OBSERVE, ['tcp', 'ssl'], 'tcp',
+  descriptor('mqtt', 'MQTT', 'mqtt', MQTT_OPERATIONS, ['tcp', 'ssl'], 'tcp',
     'mqtt:tcp://127.0.0.1:1883?protocol-version=3.1.1&qos=1&max-age-ms=10000', 'device/state#/temperature',
     {
       subscriptionBased: true,
