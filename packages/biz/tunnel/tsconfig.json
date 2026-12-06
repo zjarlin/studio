@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  // 与 `@zjarlin/memory-ui` 同一条安排：`frontend/api.ts` 用 `@zjarlin/http`（DOM 类型）、
+  // `frontend/cordis-plugin.ts` 用市场运行时（`window`/Vue 导出），两者由宿主 `ui` 的
+  // `vue-tsc -p tsconfig.pages.json` 覆盖；本文件只管「能在 Bun 里跑的那半边」。
+  "exclude": ["node_modules", "frontend/api.ts", "frontend/cordis-plugin.ts"]
+}
