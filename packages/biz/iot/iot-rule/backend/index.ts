@@ -11,9 +11,10 @@ export {
 export {
   RuleEventDispatcher,
   type RuleTelemetryEvent,
+  type RuleObservedEvent,
   type RuleEventDispatchResult,
 } from './service/rule-event-dispatcher.ts'
-export { ruleFactCatalog, compilerCatalogView } from './service/rule-catalog.ts'
+export { ruleFactCatalog, compilerCatalogView, eventFactValues } from './service/rule-catalog.ts'
 export { loadRuleFactCatalog } from './service/rule-catalog-loader.ts'
 export { evaluate, evaluateExpression, evaluateCondition } from './service/rule-evaluator.ts'
 export { RuleEngineController, DataBridgeController } from './controller/rule-engine-controller.ts'

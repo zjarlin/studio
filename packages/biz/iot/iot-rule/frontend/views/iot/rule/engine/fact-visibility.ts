@@ -5,7 +5,7 @@
  * - 未选作用对象（对全部设备生效）时，身份字段用于按编码/名称/产品编号批量筛选；
  * - 选了具体对象后身份已经锁定，不再把身份字段当条件；
  * - 产品来源只保留产品本体与可聚合遥测，不混入设备身份字段；
- * - 遥测属性按所选节点挂载的 properties 收窄。
+ * - 遥测属性与事件事实按所选节点挂载的 properties 收窄。
  */
 import type {
   RuleCatalogTarget,
@@ -16,6 +16,7 @@ import type {
 
 const IDENTITY_FACT_CODES = new Set(['device.code', 'device.name', 'device.productId'])
 const TELEMETRY_PREFIX = 'device.telemetry.'
+const EVENT_PREFIX = 'device.event.'
 
 export interface FactVisibilityInput {
   readonly facts: readonly RuleFactDefinition[]
@@ -43,14 +44,20 @@ export function visibleFacts(input: FactVisibilityInput): RuleFactDefinition[] {
       if (source?.code === 'product') return false
       if (selectedIds.length > 0) return false
     }
-    if (fact.sourceType === 'TELEMETRY' && allowedCodes !== null && !allowedCodes.has(fact.code)) return false
+    if ((fact.sourceType === 'TELEMETRY' || fact.sourceType === 'EVENT')
+      && allowedCodes !== null && !allowedCodes.has(fact.code)) return false
     return true
   })
 }
 
-/** 同名遥测属性（不同模型/组件实例）带 identifier 后缀，避免下拉里出现多个「温度」。 */
+/** 同名遥测属性或事件字段（不同模型/组件实例）带 identifier 后缀，避免下拉重名。 */
 export function factLabel(fact: RuleFactDefinition): string {
-  if (fact.sourceType !== 'TELEMETRY' || !fact.code.startsWith(TELEMETRY_PREFIX)) return fact.name
-  const identifier = fact.code.slice(TELEMETRY_PREFIX.length)
+  const prefix = fact.sourceType === 'TELEMETRY'
+    ? TELEMETRY_PREFIX
+    : fact.sourceType === 'EVENT' && fact.code.startsWith(EVENT_PREFIX)
+      ? EVENT_PREFIX
+      : null
+  if (prefix === null || !fact.code.startsWith(prefix)) return fact.name
+  const identifier = fact.code.slice(prefix.length)
   return identifier === fact.name ? fact.name : `${fact.name}（${identifier}）`
 }

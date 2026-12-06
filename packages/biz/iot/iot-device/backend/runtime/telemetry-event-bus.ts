@@ -1,13 +1,13 @@
 /**
- * 遥测采集事件总线（进程内）：`RuntimeTelemetryStore.append()` 成功落库后发一批点位，
- * 规则引擎据此实现 `EVENT` 触发模式。
+ * 遥测采集事件总线（进程内）：`RuntimeTelemetryStore.append()` 与
+ * `appendObservedEvent()` 成功落库后各发一条事件，规则引擎据此实现 `EVENT` 触发模式。
  *
  * 只用 Set + 同步回调，不带定时器也不持有 Db：采集 worker 在独立进程里运行时，
  * 事件只在**本进程**可见；多实例部署由各实例各自消费自己的采集事件，规则执行
  * 的幂等键（rule_code + device + ACTIVE 告警）负责兜底重复。
  *
  * 与 `iot-alert` 的 `socket-event-bus.ts` 同一取舍：emit 端没有订阅者时是 no-op，
- * 单个监听器抛错不能回滚已经写进 latest / history 的采样。
+ * 单个监听器抛错不能回滚已经写进 latest / history / observed_event 的样本。
  */
 export interface TelemetrySampleEvent {
   /** `iot_node.id`；规则执行按图节点定位设备，与 `scope.targets[].deviceIds` 同口径。 */
@@ -20,14 +20,39 @@ export interface TelemetrySampleEvent {
   readonly atMillis: number
 }
 
-type Listener = (event: TelemetrySampleEvent) => void
+/**
+ * 一条已提交的采集事件。
+ *
+ * 只在 `appendObservedEvent()` 的事务提交且守卫通过后发出；schema 校验失败、
+ * 装配改版/停用/归档、取消均不产生该事件。字段全部取自同一事务的写入结果，
+ * 调用方不能拿采集视图里的旧副本替代。
+ */
+export interface ObservedEventCommitted {
+  /** `iot_observed_event.id` 的十进制文本；19 位编号不经过 JS number。 */
+  readonly eventId: string
+  /** `iot_node.id`；规则执行按图节点定位设备。 */
+  readonly nodeId: string
+  readonly deviceId: string
+  /** `iot_node.tenant_id` 的十进制文本；19 位编号保持字符串。 */
+  readonly tenantId: string | null
+  readonly key: string
+  readonly source: string
+  /** 协议事件源时间；缺失时为 `null`，与接收时间不是同一个概念。 */
+  readonly sourceTimeMillis: number | null
+  /** 数据库写入行的接收时间，取自 `INSERT ... RETURNING received_at`。 */
+  readonly receivedAtMillis: number
+  readonly data: unknown
+}
 
-const listeners = new Set<Listener>()
+type TelemetryListener = (event: TelemetrySampleEvent) => void
+type ObservedListener = (event: ObservedEventCommitted) => void
+
+const telemetryListeners = new Set<TelemetryListener>()
+const observedListeners = new Set<ObservedListener>()
 
 /** 采集落库成功后调用；无订阅者时不做任何事。 */
 export function emitTelemetrySampleEvent(event: TelemetrySampleEvent): void {
-  if (listeners.size === 0) return
-  for (const listener of listeners) {
+  for (const listener of [...telemetryListeners]) {
     try {
       listener(event)
     } catch {
@@ -36,12 +61,33 @@ export function emitTelemetrySampleEvent(event: TelemetrySampleEvent): void {
   }
 }
 
-export function subscribeTelemetrySampleEvents(listener: Listener): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export function subscribeTelemetrySampleEvents(listener: TelemetryListener): () => void {
+  telemetryListeners.add(listener)
+  return () => telemetryListeners.delete(listener)
+}
+
+/** 事件落库提交后调用；无订阅者时不做任何事。 */
+export function emitObservedEventCommitted(event: ObservedEventCommitted): void {
+  for (const listener of [...observedListeners]) {
+    try {
+      listener(event)
+    } catch {
+      // 下游规则执行失败不能让已经提交的事件被误认为未发生；由订阅方记录日志。
+    }
+  }
+}
+
+export function subscribeObservedEventCommitted(listener: ObservedListener): () => void {
+  observedListeners.add(listener)
+  return () => observedListeners.delete(listener)
 }
 
 /** 仅供测试夹具清理订阅表，生产代码不调用。 */
 export function clearTelemetrySampleListeners(): void {
-  listeners.clear()
+  telemetryListeners.clear()
+}
+
+/** 仅供测试夹具清理订阅表，生产代码不调用。 */
+export function clearObservedEventListeners(): void {
+  observedListeners.clear()
 }

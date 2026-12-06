@@ -15,7 +15,7 @@ import type { Db } from '@zjarlin/grm-db/backend'
 import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
-import { emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
+import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
 
 export interface ActiveAssembly {
   readonly nodeId: string
@@ -41,6 +41,19 @@ export interface ClaimedOperation {
   readonly key: string
   readonly revision: string
   readonly input: unknown
+}
+
+/** 一条已提交事件；字段来自同一事务的守卫行与 INSERT RETURNING。 */
+export interface AppendObservedEventResult {
+  readonly eventId: string
+  readonly nodeId: string
+  readonly deviceId: string
+  readonly tenantId: string | null
+  readonly key: string
+  readonly source: string
+  readonly sourceTimeMillis: number | null
+  readonly receivedAtMillis: number
+  readonly data: unknown
 }
 
 /**
@@ -283,11 +296,16 @@ export class RuntimeTelemetryStore {
    *
    * `source_time` 取协议给的时间；缺失时留 NULL，不拿接收时间顶替 —— 两者语义
    * 不同，混用会让「设备离线期间补发的事件」看起来像刚发生。`received_at` 由
-   * 数据库默认值填，避免客户端时钟影响游标之外的排序。
+   * 数据库默认值填，避免客户端时钟影响游标之外的排序；这里用 `RETURNING` 读回，
+   * 使“已提交”事件携带的是数据库时间而不是进程时间。
    *
    * 跨方言：SQLite 的 `data` 是 TEXT、时间是毫秒整数；PG 的 `data` 是 JSONB、
    * 时间是 `timestamptz`。bigint 主键由数据库 IDENTITY/AUTOINCREMENT 生成，
-   * 这里不传 `id`，也不把返回的 19 位号转 Number。
+   * 这里不传 `id`，返回时也不把 19 位号转 Number。
+   *
+   * 返回值在守卫失败时为 `null`；成功时只在事务提交后才会由调用方发出总线事件，
+   * 因此下游规则看不到回滚行。`payload` 是写入前的原值，用于规则事实；它不是
+   * JSON 文本，19 位整数原文由 {@link stringifyEventData} 负责落库保真。
    */
   async appendObservedEvent(
     view: Pick<AssemblyView, 'nodeId' | 'revision'>,
@@ -297,25 +315,31 @@ export class RuntimeTelemetryStore {
       readonly data: unknown
       readonly sourceTimeMillis?: number | null
     },
-  ): Promise<boolean> {
-    return await this.db.transaction(async (session) => {
+  ): Promise<AppendObservedEventResult | null> {
+    const outcome = await this.db.transaction(async (session) => {
       // PG 默认 READ COMMITTED：守卫 SELECT 与 INSERT 之间，装配改版事务可能提交。
       // `FOR UPDATE OF s` 锁住 state 行，改版更新会在本事务提交后才继续，事件不会
       // 以旧 revision 混入新装配。SQLite 的事务写入本身串行，不需要也不支持该子句。
+      //
+      // 守卫查询一并取回精确租户文本与设备标识：后者不能从 `view.owner` 推，
+      // 产品级装配没有单一设备，而事件行只挂在设备节点上。
       const current = await session.query<Record<string, unknown>>(this.sql(
-        `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
+        `SELECT CAST(n.tenant_id AS TEXT) AS tenant_id, CAST(n.source_id AS TEXT) AS device_id `
+        + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
         + `AND s.enabled = ? AND n.archived = ?`
         + (this.isSqlite ? '' : ' FOR UPDATE OF s'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
-      if (current.rows.length === 0) return false
+      const owner = current.rows[0]
+      if (owner === undefined) return null
 
       const sourceTime = event.sourceTimeMillis === undefined || event.sourceTimeMillis === null
         ? null
         : this.timeValue(event.sourceTimeMillis)
-      await session.query(this.sql(
+      const inserted = await session.query<Record<string, unknown>>(this.sql(
         `INSERT INTO iot_observed_event(device_node_id,tenant_id,configuration_revision,interaction_key,source,source_time,data) `
-        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ${this.jsonParam()})`,
+        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ${this.jsonParam()}) `
+        + `RETURNING CAST(id AS TEXT) AS id, received_at`,
       ), [
         this.id(view.nodeId),
         this.id(view.nodeId),
@@ -325,8 +349,24 @@ export class RuntimeTelemetryStore {
         sourceTime,
         stringifyEventData(event.data),
       ])
-      return true
+      const row = inserted.rows[0]
+      if (row === undefined) throw new Error('事件写入未返回生成行')
+      return {
+        eventId: text(row.id),
+        nodeId: view.nodeId,
+        deviceId: text(owner.device_id),
+        tenantId: textOrNull(owner.tenant_id),
+        key: event.key,
+        source: event.source,
+        sourceTimeMillis: event.sourceTimeMillis ?? null,
+        receivedAtMillis: epochMillis(row.received_at) ?? Date.now(),
+        data: event.data,
+      } satisfies AppendObservedEventResult
     })
+    // transaction() 成功返回即已提交。事件总线在提交后发出，避免规则看到回滚行；
+    // 订阅方抛错由总线吞掉，不能把已提交事件变成调用方的失败。
+    if (outcome !== null) emitObservedEventCommitted(outcome)
+    return outcome
   }
 
   /**

@@ -132,6 +132,167 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     expect(catalog.diagnostics?.providerFactCount).toBe(5)
   })
 
+  test('物模型 events 生成事件与载荷字段事实，组件事件带实例前缀', async () => {
+    const eventDocument = JSON.stringify({
+      properties: { temperature: { title: '温度', type: 'number' } },
+      events: {
+        alarm: {
+          title: '报警',
+          data: {
+            type: 'object',
+            required: ['Severity'],
+            properties: { Severity: { type: 'integer' }, Message: { type: 'string' } },
+          },
+        },
+      },
+    })
+    const componentEventDocument = JSON.stringify({
+      events: { fault: { title: '故障', data: { Level: { type: 'boolean' } } } },
+    })
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('JOIN iot_model_document m') && sql.includes('COMPONENT')) {
+        return [{ node_id: '2001', component_key: 'motor', instance_key: 'main', document: componentEventDocument }]
+      }
+      if (sql.includes('JOIN iot_model_document m')) {
+        return [{ node_id: '2001', document: eventDocument }]
+      }
+      if (sql.includes('FROM iot_aggregate_latest l') || sql.includes('iot_observed_event e')) return []
+      if (sql.includes('JOIN iot_product')) return [{ id: '1001', name: '污水泵产品' }]
+      return [{ id: '2001', name: '1号泵', parent_id: '1001' }]
+    })
+    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+
+    const alarm = catalog.facts.find((fact) => fact.code === 'device.event.alarm')
+    expect(alarm).toMatchObject({ name: '报警', dataType: 'BOOLEAN', sourceType: 'EVENT', aggregatable: false })
+    expect(alarm?.allowedWindows).toEqual([])
+    expect(catalog.facts.find((fact) => fact.code === 'device.event.alarm.Severity')).toMatchObject({
+      dataType: 'NUMBER',
+      sourceType: 'EVENT',
+    })
+    expect(catalog.facts.find((fact) => fact.code === 'device.event.alarm.Message')?.dataType).toBe('STRING')
+    // `required` / `properties` / `type` 是 schema 关键字，不能变成可选事实。
+    expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm.required')).toBe(false)
+    expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm.properties')).toBe(false)
+
+    expect(catalog.facts.some((fact) => fact.code === 'device.event.motor.main.fault')).toBe(true)
+    expect(catalog.facts.some((fact) => fact.code === 'device.event.motor.main.fault.Level')).toBe(true)
+
+    const device = catalog.targets.find((target) => target.id === '2001')
+    expect(device?.properties).toContain('device.event.alarm')
+    expect(device?.properties).toContain('device.event.motor.main.fault')
+    const eventProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'observed-event')
+    expect(eventProvider?.factCount).toBe(5)
+    expect(eventProvider?.details.definedEventCount).toBe(2)
+    // 遥测 provider 只数遥测，不能把事件事实也算进去。
+    const telemetryProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'thing-model-telemetry')
+    expect(telemetryProvider?.factCount).toBe(1)
+  })
+
+  test('已观测事件补齐物模型未声明的事件键，并按设备节点租户收窄', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY,
+        source_id INTEGER,
+        source_type TEXT,
+        tenant_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL,
+        to_node_id INTEGER NOT NULL,
+        relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY,
+        component_key TEXT,
+        instance_key TEXT
+      );
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER PRIMARY KEY,
+        identifier TEXT NOT NULL,
+        value TEXT
+      );
+      CREATE TABLE iot_observed_event (
+        id INTEGER PRIMARY KEY,
+        device_node_id INTEGER NOT NULL,
+        interaction_key TEXT NOT NULL
+      );
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        device_key TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        product_key TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO iot_node(id, source_id, source_type, tenant_id, archived) VALUES
+        (1, 11, 'iot_device', 9223372036854775807, 0),
+        (2, 12, 'iot_device', 9223372036854775806, 0),
+        (3, 13, 'iot_device', NULL, 0);
+      INSERT INTO iot_device(id, name, device_key) VALUES
+        (11, '1号泵', 'pump-1'),
+        (12, '2号泵', 'pump-2'),
+        (13, '全局泵', 'pump-3');
+      INSERT INTO iot_observed_event(id, device_node_id, interaction_key) VALUES
+        (10, 1, 'legacy_alarm'),
+        (11, 2, 'adjacent_alarm'),
+        (12, 3, 'global_alarm'),
+        (13, 1, 'legacy_alarm');
+    `)
+    const db = {
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const statement = raw.prepare(sql)
+        const rows = statement.all(...(params as never[])) as Row[]
+        return { rows, rowCount: rows.length }
+      },
+    }
+    try {
+      const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never), '9223372036854775807')
+      const codes = catalog.facts.map((fact) => fact.code)
+      expect(codes).toContain('device.event.legacy_alarm')
+      expect(codes).toContain('device.event.global_alarm')
+      expect(codes).not.toContain('device.event.adjacent_alarm')
+      // 历史事件必须挂到真正发生过它的设备节点，选中该设备后前端才看得到。
+      // 历史事件补到真正发生过它的设备节点上；相邻租户不可见。
+      const own = catalog.targets.find((target) => target.id === '1')
+      expect(own).toBeDefined()
+      expect(own?.properties).toContain('device.event.legacy_alarm')
+      expect(own?.properties).not.toContain('device.event.global_alarm')
+      expect(catalog.targets.find((target) => target.id === '2')).toBeUndefined()
+      expect(codes).toContain('device.event.global_alarm')
+      expect(codes).not.toContain('device.event.adjacent_alarm')
+      const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
+      expect(provider?.details.observedEventKeyCount).toBe(2)
+      expect(provider?.factCount).toBe(2)
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('已观测事件表读取失败时不让目录 500，物模型事件仍保留', async () => {
+    const eventDocument = JSON.stringify({ events: { alarm: { data: { Severity: { type: 'integer' } } } } })
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('iot_observed_event')) throw new Error('relation "iot_observed_event" does not exist')
+      if (sql.includes('JOIN iot_model_document m') && sql.includes('COMPONENT')) return []
+      if (sql.includes('JOIN iot_model_document m')) return [{ node_id: '2001', document: eventDocument }]
+      if (sql.includes('FROM iot_aggregate_latest l')) return []
+      if (sql.includes('JOIN iot_product')) return []
+      return [{ id: '2001', name: '1号泵', parent_id: null }]
+    })
+    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm')).toBe(true)
+    const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
+    expect(provider?.error).toContain('iot_observed_event')
+    expect(provider?.details.observedEventKeyCount).toBe(0)
+  })
+
   test('图节点读取失败时保留基础事实与已加载事实，只把错误写进 diagnostics', async () => {
     const db = {
       connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),

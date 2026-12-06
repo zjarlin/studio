@@ -491,7 +491,8 @@ export class CollectionWorker {
    * 记录错误并返回 true，让订阅继续接收后续事件：终止整条订阅只会丢掉更多事件。
    *
    * 返回 false 只表示 revision / enabled / archived 守卫拒绝（`stale`），调用方
-   * 应结束旧装配的订阅。
+   * 应结束旧装配的订阅。成功写入时 `appendObservedEvent()` 已在事务提交后发出
+   * 总线事件，这里不重复转发。
    */
   private async appendEventWithRetry(
     view: AssemblyView,
@@ -505,12 +506,13 @@ export class CollectionWorker {
       // 每次尝试前都检查：等待退避期间任务可能已被取消，不能在取消后补写。
       if (signal.aborted) return true
       try {
-        return await this.store.appendObservedEvent(view, {
+        const committed = await this.store.appendObservedEvent(view, {
           key: event.key,
           source,
           data,
           ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
         })
+        return committed !== null
       } catch (error) {
         if (signal.aborted) return true
         if (attempt >= EVENT_WRITE_ATTEMPTS) {

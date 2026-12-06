@@ -11,7 +11,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
-import { TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
+import { eventFactValues, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
 import { RuleEngineService } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
 
@@ -21,6 +21,19 @@ export interface RuleTelemetryEvent {
   readonly tenantId: string | null
   readonly identifiers: readonly string[]
   readonly atMillis: number
+}
+
+/** 一条已提交的采集事件；形状与 `iot-device` 的总线事件一致，不产生包依赖。 */
+export interface RuleObservedEvent {
+  readonly eventId: string
+  readonly nodeId: string
+  readonly deviceId: string
+  readonly tenantId: string | null
+  readonly key: string
+  readonly source: string
+  readonly sourceTimeMillis: number | null
+  readonly receivedAtMillis: number
+  readonly data: unknown
 }
 
 export interface RuleEventDispatchResult {
@@ -68,6 +81,50 @@ export class RuleEventDispatcher {
           mode: 'EVENT',
           nodeIds: [event.nodeId],
           limit: 20,
+          tenantId: event.tenantId,
+        })
+        executed += 1
+      } catch (error) {
+        failed += 1
+        onError?.(error, String(version.id))
+      }
+    }
+    return { scanned: versions.length, executed, failed }
+  }
+
+  /**
+   * 一条 `iot_observed_event` 提交后触发规则。
+   *
+   * 与遥测触发分开：事件事实是本次事件的载荷，不能复用 `device.telemetry.*` 的
+   * latest 事实，否则规则会读回旧采样而不是事件内容。只执行勾选了 EVENT、且条件/
+   * 过滤引用了该事件事实的当前发布版本；`facts` 只在本次 run 生效。
+   */
+  async dispatchObserved(
+    event: RuleObservedEvent,
+    onError?: (error: unknown, versionId: string) => void,
+  ): Promise<RuleEventDispatchResult> {
+    if (event.nodeId === '' || event.key.trim() === '') {
+      return { scanned: 0, executed: 0, failed: 0 }
+    }
+    const facts = eventFactValues(event.key, event.data)
+    const versions = await this.store.activeVersions(event.tenantId)
+    let executed = 0
+    let failed = 0
+    for (const version of versions) {
+      const dsl = version.dsl as RuleDsl | null
+      if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('EVENT')) continue
+      // 只跑引用了该事件事实（事件本身或其载荷字段）的规则。
+      const fields = referencedFields(dsl as RuleDsl)
+      if (!Object.keys(facts).some((code) => fields.has(code))) continue
+      try {
+        await this.engine.run({
+          versionId: String(version.id),
+          from: '',
+          to: '',
+          mode: 'EVENT',
+          nodeIds: [event.nodeId],
+          limit: 20,
+          facts,
           tenantId: event.tenantId,
         })
         executed += 1

@@ -29,7 +29,7 @@ const dsl: RuleDsl = {
   testSamples: [],
 }
 
-function harness(value: string, activeAlarmId?: string): {
+function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): {
   service: RuleEngineService
   captured: Array<{ readonly facts: Row; readonly matched: boolean }>
   seen: string[]
@@ -45,7 +45,10 @@ function harness(value: string, activeAlarmId?: string): {
   const emittedEvents: Row[] = []
   const stop = subscribeAlarmEvents((event) => emittedEvents.push(event as Row))
   const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
-  const document = JSON.stringify({ properties: { temperature: { title: '温度', type: 'number' } } })
+  const document = JSON.stringify({
+    properties: { temperature: { title: '温度', type: 'number' } },
+    events: { alarm: { title: '报警', data: { Severity: { type: 'integer' } } } },
+  })
   const db = {
     connection: () => ({
       dialect: 'postgres' as const,
@@ -90,8 +93,9 @@ function harness(value: string, activeAlarmId?: string): {
       return { rows: [], rowCount: 0 }
     },
   }
+  const activeDsl = dslOverride ?? dsl
   const store = {
-    version: async () => ({ id: 'v1', ruleCode: 'temp_high', name: '温度过高', dsl }),
+    version: async () => ({ id: 'v1', ruleCode: activeDsl.ruleCode, name: activeDsl.name, dsl: activeDsl }),
     saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
       captured.push({ facts: input.facts, matched: input.matched })
       return input
@@ -141,6 +145,55 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
     expect(countSql).toContain('rule_code = $1')
     expect(countSql).toContain('device_id = $2')
     expect(seenParams[countIndex]).toEqual(['temp_high', '2001'])
+  })
+})
+
+describe('事件事实覆盖（一次性）', () => {
+  const eventDsl: RuleDsl = {
+    dslVersion: '1.0',
+    ruleCode: 'event_rule',
+    name: '报警事件规则',
+    scope: { rootFact: 'device' },
+    when: {
+      type: 'CONDITION',
+      source: 'device',
+      predicate: { type: 'CONDITION', left: 'device.event.alarm.Severity', operator: 'GT', right: 300 },
+    },
+    then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+    triggerModes: ['EVENT'],
+    testSamples: [],
+  }
+
+  test('本次 run 的事件事实覆盖 latest；下一次普通 EVENT 不继承', async () => {
+    const h = harness('60', undefined, eventDsl)
+    const facts = { 'device.event.alarm': true, 'device.event.alarm.Severity': 500 }
+    const input = { versionId: 'v1', from: '', to: '', mode: 'EVENT', nodeIds: ['3001'] } as const
+
+    const first = await h.service.run({ ...input, facts })
+    // 事件载荷 Severity=500 > 300，规则命中；设备 latest 里的 temperature=60 与条件无关。
+    expect(first.executions[0]?.matched).toBe(true)
+    expect(h.captured[0]?.facts).toMatchObject({
+      'device.event.alarm': true,
+      'device.event.alarm.Severity': 500,
+      'device.telemetry.temperature': 60,
+    })
+
+    const second = await h.service.run(input)
+    // 第二次没有事件覆盖：事件事实不应从任何 latest 表继承，条件求值为 null。
+    expect(second.executions[0]?.matched).toBe(false)
+    expect(h.captured[1]?.facts).not.toHaveProperty('device.event.alarm')
+    expect(h.captured[1]?.facts).not.toHaveProperty('device.event.alarm.Severity')
+    expect(h.captured[1]?.facts['device.telemetry.temperature']).toBe(60)
+  })
+
+  test('事件事实不写回 latest，也不改变遥测事实', async () => {
+    const h = harness('60', undefined, eventDsl)
+    await h.service.run({
+      versionId: 'v1', from: '', to: '', mode: 'EVENT', nodeIds: ['3001'],
+      facts: { 'device.event.alarm.Severity': 500 },
+    })
+    // 没有任何 INSERT 指向 iot_aggregate_latest；事件事实只是执行期覆盖。
+    expect(h.transactionQueries.some((q) => q.sql.includes('iot_aggregate_latest'))).toBe(false)
   })
 })
 

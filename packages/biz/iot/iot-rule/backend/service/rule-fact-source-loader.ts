@@ -14,17 +14,31 @@
 import type { Db } from '@zjarlin/grm-db/backend'
 import type { RuleFactDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../sql.ts'
-import { EQUALITY_OPERATORS, NUMERIC_OPERATORS, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
+import {
+  EQUALITY_OPERATORS,
+  eventDefinitionsOf,
+  eventFactsOf,
+  NUMERIC_OPERATORS,
+  TELEMETRY_CODE_PREFIX,
+  type EventDefinition,
+} from './rule-catalog.ts'
 
 type CatalogDb = Pick<Db, 'query'>
 type Row = Record<string, unknown>
 
 export interface ThingModelFactSnapshot {
   readonly facts: readonly RuleFactDefinition[]
-  /** nodeId → 该节点实际挂载的事实码。 */
+  /** 事件事实：键是事件标识，值是物模型定义；用于本次执行的事实展开。 */
+  readonly eventDefinitions: ReadonlyMap<string, EventDefinition>
+  /** nodeId → 该节点实际挂载的属性/事件事实码。 */
   readonly propertiesByNode: ReadonlyMap<string, readonly string[]>
   readonly definedPropertyCount: number
+  readonly definedEventCount: number
   readonly observedIdentifierCount: number
+  /** 已观测事件键数量；目录加载器合并历史事件后附加，物模型读取本身不填。 */
+  readonly observedEventCount?: number
+  /** 历史事件读取失败的原因；物模型读取本身不填，目录加载器附加后据此报诊断。 */
+  readonly observedEventError?: string | null
   readonly error: string | null
 }
 
@@ -81,8 +95,10 @@ export async function loadThingModelFacts(
     )).rows
 
     const byCode = new Map<string, RuleFactDefinition>()
+    const eventDefinitions = new Map<string, EventDefinition>()
     const properties = new Map<string, Set<string>>()
     let definedPropertyCount = 0
+    let definedEventCount = 0
 
     const collect = (nodeId: string, document: unknown, prefix: string): void => {
       const parsed = parseProperties(document, prefix)
@@ -90,6 +106,14 @@ export async function loadThingModelFacts(
       for (const property of parsed) {
         if (!byCode.has(property.code)) byCode.set(property.code, toFact(property))
         addProperty(properties, nodeId, property.code)
+      }
+      // 事件定义沿用组件前缀：`motor.main.alarm` 与属性一样按完整标识对齐。
+      for (const definition of eventDefinitionsOf(document)) {
+        const key = prefix === '' ? definition.key : `${prefix}.${definition.key}`
+        const namespaced = { ...definition, key }
+        definedEventCount += 1
+        if (!eventDefinitions.has(key)) eventDefinitions.set(key, namespaced)
+        for (const eventFact of eventFactsOf([namespaced])) addProperty(properties, nodeId, eventFact.code)
       }
     }
 
@@ -120,17 +144,21 @@ export async function loadThingModelFacts(
     }
 
     return {
-      facts: [...byCode.values()],
+      facts: [...byCode.values(), ...eventFactsOf([...eventDefinitions.values()])],
+      eventDefinitions,
       propertiesByNode: new Map([...properties].map(([nodeId, codes]) => [nodeId, [...codes]])),
       definedPropertyCount,
+      definedEventCount,
       observedIdentifierCount: observedRows.length,
       error: null,
     }
   } catch (error) {
     return {
       facts: [],
+      eventDefinitions: new Map(),
       propertiesByNode: new Map(),
       definedPropertyCount: 0,
+      definedEventCount: 0,
       observedIdentifierCount: 0,
       error: error instanceof Error ? error.message : String(error),
     }

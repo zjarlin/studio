@@ -845,11 +845,22 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
       await update(fixture, 'iot_node', { tenant_id: tenant }, { id: OWNER })
       const store = new RuntimeTelemetryStore(fixture.db)
       const view = { nodeId: OWNER, revision: '3' }
-      expect(await store.appendObservedEvent(view, {
+      const committed = await store.appendObservedEvent(view, {
         key: 'alarm',
         source: 'opcua',
         data: { Severity: 1, Message: 'low pressure' },
-      })).toBe(true)
+      })
+      expect(committed).toMatchObject({
+        nodeId: OWNER,
+        tenantId: tenant,
+        key: 'alarm',
+        source: 'opcua',
+        sourceTimeMillis: null,
+        data: { Severity: 1, Message: 'low pressure' },
+      })
+      expect(typeof committed?.eventId).toBe('string')
+      expect(committed?.eventId).not.toBe('')
+      expect(committed?.receivedAtMillis).toEqual(expect.any(Number))
       const { rows } = await fixture.db.connection().query<Record<string, unknown>>(
         'SELECT CAST(device_node_id AS TEXT) AS node_id, CAST(tenant_id AS TEXT) AS tenant_id, '
         + 'configuration_revision, interaction_key, source, data::text AS data '
@@ -866,16 +877,16 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
       await update(fixture, 'iot_assembly_state', { revision: 4 }, { owner_id: OWNER })
       expect(await store.appendObservedEvent(view, {
         key: 'alarm', source: 'opcua', data: { stale: true },
-      })).toBe(false)
+      })).toBeNull()
       await update(fixture, 'iot_assembly_state', { revision: 3, enabled: false }, { owner_id: OWNER })
       expect(await store.appendObservedEvent(view, {
         key: 'alarm', source: 'opcua', data: { disabled: true },
-      })).toBe(false)
+      })).toBeNull()
       await update(fixture, 'iot_assembly_state', { enabled: true }, { owner_id: OWNER })
       await update(fixture, 'iot_node', { archived: true }, { id: OWNER })
       expect(await store.appendObservedEvent(view, {
         key: 'alarm', source: 'opcua', data: { archived: true },
-      })).toBe(false)
+      })).toBeNull()
       const after = await fixture.db.connection().query<{ readonly n: string }>(
         'SELECT COUNT(*)::text AS n FROM iot_observed_event',
       )

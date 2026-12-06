@@ -99,6 +99,86 @@ describe('EVENT 事件触发派发', () => {
     expect(errors).toEqual(['v-bad'])
   })
 
+  test('已提交事件只跑引用事件事实或其载荷字段的 EVENT 规则，并携带本次事实', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-payload', dsl: dsl(['EVENT'], 'device.event.alarm.Severity') },
+      { id: 'v-other-event', dsl: dsl(['EVENT'], 'device.event.pressure') },
+      { id: 'v-telemetry-only', dsl: dsl(['EVENT'], 'device.telemetry.temperature') },
+      { id: 'v-schedule', dsl: dsl(['SCHEDULE'], 'device.event.alarm') },
+    ])
+    const result = await dispatcher.dispatchObserved({
+      eventId: '9007199254740993',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: '2080523674778288136',
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: 1_900_000_000_000,
+      receivedAtMillis: 1_900_000_000_100,
+      data: { Severity: 500, Message: '泵过载' },
+    })
+
+    expect(result).toEqual({ scanned: 5, executed: 2, failed: 0 })
+    expect(runs.map((run) => run.versionId)).toEqual(['v-event', 'v-payload'])
+    for (const run of runs) {
+      expect(run.mode).toBe('EVENT')
+      expect(run.nodeIds).toEqual(['3001'])
+      expect(run.tenantId).toBe('2080523674778288136')
+      expect(run.facts).toEqual({
+        'device.event.alarm': true,
+        'device.event.alarm.Severity': 500,
+        'device.event.alarm.Message': '泵过载',
+      })
+    }
+  })
+
+  test('事件无节点、空键或载荷不是对象时安全退化为只声明事件发生', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-payload', dsl: dsl(['EVENT'], 'device.event.alarm.Severity') },
+    ])
+    const input = {
+      eventId: '1',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: 'not-an-object',
+    }
+    expect(await dispatcher.dispatchObserved({ ...input, nodeId: '' }))
+      .toEqual({ scanned: 0, executed: 0, failed: 0 })
+    expect(await dispatcher.dispatchObserved({ ...input, key: '  ' }))
+      .toEqual({ scanned: 0, executed: 0, failed: 0 })
+    expect(await dispatcher.dispatchObserved(input)).toEqual({ scanned: 2, executed: 1, failed: 0 })
+    expect(runs[0]?.facts).toEqual({ 'device.event.alarm': true })
+  })
+
+  test('单条事件规则失败不影响其他规则，并回传版本编号', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-good', dsl: dsl(['EVENT'], 'device.event.alarm.Severity') },
+    ], ['v-bad'])
+    const errors: string[] = []
+    const result = await dispatcher.dispatchObserved({
+      eventId: '1',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: { Severity: 500 },
+    }, (_error, versionId) => errors.push(versionId))
+    expect(result).toEqual({ scanned: 2, executed: 1, failed: 1 })
+    expect(runs).toHaveLength(2)
+    expect(errors).toEqual(['v-bad'])
+  })
+
   test('事件租户原样传给版本查询和规则执行，19 位编号不经过 number', async () => {
     const { dispatcher, runs, tenantQueries } = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
     await dispatcher.dispatch({ ...event, tenantId: LARGE_TENANT })

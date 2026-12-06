@@ -240,6 +240,13 @@ export class RuleEngineService {
     limit?: number
     /** EVENT 触发时只复判发生变化的图节点；不传表示扫描作用对象全量。 */
     nodeIds?: readonly string[]
+    /**
+     * 只对本次执行生效的事实覆盖，用于“一条已提交事件触发规则”。
+     *
+     * 覆盖不会写回任何 latest 行，也不会进入下一次 run；后续普通 EVENT 仍只读
+     * `iot_aggregate_latest`。`facts` 由 `RuleEventDispatcher` 从已提交事件的载荷生成。
+     */
+    facts?: Readonly<Record<string, unknown>> | undefined
     /** 访问/触发租户；空值只允许执行 NULL 全局版本，匹配 JVM 后台任务。 */
     tenantId?: string | null
   }): Promise<RunResult> {
@@ -265,6 +272,7 @@ export class RuleEngineService {
       true,
       input.nodeIds,
       tenantId,
+      input.facts,
     )
     const executions: RuleExecution[] = []
     let alarmsCreated = 0
@@ -564,6 +572,7 @@ export class RuleEngineService {
     withBaseline: boolean,
     nodeIds: readonly string[] = [],
     tenantId: string | null = null,
+    factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
   ): Promise<EvaluationContext[]> {
     const d = this.dialect
     const b = d.bindings()
@@ -640,6 +649,8 @@ export class RuleEngineService {
         'device.name': String(row.name ?? ''),
         'device.productId': String(row.product_id ?? ''),
         ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
+        // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
+        ...(factOverride ?? {}),
       },
       items: [] as EvaluationItem[],
       baselineItems: [] as EvaluationItem[],

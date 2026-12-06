@@ -5,8 +5,11 @@ import { parseJsonPreservingIntegers, parseJsonPreservingNumbers } from '@zjarli
 import { mqttEventDataOf, mqttEventSelectionOf } from '@zjarlin/mqtt-ts/shared'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import {
+  clearObservedEventListeners,
   clearTelemetrySampleListeners,
+  subscribeObservedEventCommitted,
   subscribeTelemetrySampleEvents,
+  type ObservedEventCommitted,
   type TelemetrySampleEvent,
 } from '../runtime/telemetry-event-bus.ts'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
@@ -97,7 +100,8 @@ function memoryDb(tenantId: string = '7'): { db: OperationDb; raw: Database } {
     dialect: () => 'sqlite',
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
       const statement = raw.query(text)
-      if (/^\s*select/i.test(text)) {
+      // `INSERT ... RETURNING` 也要取回生成行，不能只按 SELECT 前缀判断。
+      if (/^\s*select/i.test(text) || /\breturning\b/i.test(text)) {
         const rows = statement.all(...(params as never[])) as R[]
         return { rows, rowCount: rows.length }
       }
@@ -432,12 +436,23 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     const store = new RuntimeTelemetryStore(db)
     const sourceTimeMillis = BASE + 12_345
 
-    expect(await store.appendObservedEvent(view(), {
+    const committed = await store.appendObservedEvent(view(), {
       key: 'alarm',
       source: 'opcua',
       data: { Severity: 500, Message: '泵过载' },
       sourceTimeMillis,
-    })).toBe(true)
+    })
+    expect(committed).toMatchObject({
+      nodeId: '1',
+      deviceId: '11',
+      tenantId: '7',
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis,
+      data: { Severity: 500, Message: '泵过载' },
+    })
+    expect(typeof committed?.eventId).toBe('string')
+    expect(committed?.receivedAtMillis).toEqual(expect.any(Number))
 
     const row = raw.query('SELECT * FROM iot_observed_event').get() as {
       device_node_id: number
@@ -463,11 +478,13 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     const { db, raw } = memoryDb()
     const store = new RuntimeTelemetryStore(db)
 
-    expect(await store.appendObservedEvent(view(), {
+    const committed = await store.appendObservedEvent(view(), {
       key: 'alarm',
       source: 'opcua',
       data: { Severity: 1 },
-    })).toBe(true)
+    })
+    expect(committed).not.toBeNull()
+    expect(committed?.sourceTimeMillis).toBeNull()
 
     const row = raw.query('SELECT source_time, received_at FROM iot_observed_event').get() as {
       source_time: number | null
@@ -487,14 +504,14 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { step: 'revision' },
-    })).toBe(false)
+    })).toBeNull()
 
     raw.run("UPDATE iot_assembly_state SET revision = '5', enabled = 0 WHERE owner_id = 1")
     expect(await store.appendObservedEvent(target, {
       key: 'alarm',
       source: 'opcua',
       data: { step: 'disabled' },
-    })).toBe(false)
+    })).toBeNull()
 
     raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
     raw.run('UPDATE iot_node SET archived = 1 WHERE id = 1')
@@ -502,7 +519,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { step: 'archived' },
-    })).toBe(false)
+    })).toBeNull()
 
     expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(0)
   })
@@ -519,12 +536,12 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: parseJsonPreservingNumbers(`{"nested":{"id":${big}}}`),
-    })).toBe(true)
+    })).not.toBeNull()
     expect(await store.appendObservedEvent(view(), {
       key: 'alarm',
       source: 'opcua',
       data: parseJsonPreservingIntegers(`{"nested":{"id":${big}}}`),
-    })).toBe(true)
+    })).not.toBeNull()
 
     const rows = raw.query('SELECT data FROM iot_observed_event ORDER BY id').all() as { data: string }[]
     expect(rows.map((row) => row.data)).toEqual([
@@ -547,7 +564,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'mqtt',
       data,
-    })).toBe(true)
+    })).not.toBeNull()
 
     const row = raw.query('SELECT data, source_time FROM iot_observed_event').get() as {
       data: string
@@ -566,10 +583,69 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { nested: { id: 2080523674778288136n } },
-    })).toBe(true)
+    })).not.toBeNull()
 
     const row = raw.query('SELECT data FROM iot_observed_event').get() as { data: string }
     expect(row.data).toBe('{"nested":{"id":"2080523674778288136"}}')
+  })
+
+  test('事件提交后发总线一条；守卫拒绝不发，监听器抛错不影响已提交结果', async () => {
+    clearObservedEventListeners()
+    try {
+      const { db, raw } = memoryDb()
+      const store = new RuntimeTelemetryStore(db)
+      const events: ObservedEventCommitted[] = []
+      const offBad = subscribeObservedEventCommitted(() => { throw new Error('listener failed') })
+      const offGood = subscribeObservedEventCommitted((event) => events.push(event))
+      try {
+        const committed = await store.appendObservedEvent(view(), {
+          key: 'alarm',
+          source: 'opcua',
+          data: { Severity: 500 },
+        })
+        expect(committed).not.toBeNull()
+        expect(events).toEqual([committed!])
+
+        // 三种守卫都拒绝写入：没有新行，也不能发出“已提交”事件。
+        raw.run("UPDATE iot_assembly_state SET revision = '6' WHERE owner_id = 1")
+        expect(await store.appendObservedEvent(view(), {
+          key: 'alarm', source: 'opcua', data: { stale: true },
+        })).toBeNull()
+        raw.run("UPDATE iot_assembly_state SET revision = '5', enabled = 0 WHERE owner_id = 1")
+        expect(await store.appendObservedEvent(view(), {
+          key: 'alarm', source: 'opcua', data: { disabled: true },
+        })).toBeNull()
+        raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
+        raw.run('UPDATE iot_node SET archived = 1 WHERE id = 1')
+        expect(await store.appendObservedEvent(view(), {
+          key: 'alarm', source: 'opcua', data: { archived: true },
+        })).toBeNull()
+        expect(events).toHaveLength(1)
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(1)
+      } finally {
+        offBad()
+        offGood()
+      }
+    } finally {
+      clearObservedEventListeners()
+    }
+  })
+
+  test('事件总线退订后不再收到已提交事件', async () => {
+    clearObservedEventListeners()
+    try {
+      const { db } = memoryDb()
+      const store = new RuntimeTelemetryStore(db)
+      const seen: string[] = []
+      const unsubscribe = subscribeObservedEventCommitted((event) => seen.push(event.eventId))
+      unsubscribe()
+      expect(await store.appendObservedEvent(view(), {
+        key: 'alarm', source: 'opcua', data: { step: 1 },
+      })).not.toBeNull()
+      expect(seen).toEqual([])
+    } finally {
+      clearObservedEventListeners()
+    }
   })
 
   test('PostgreSQL 方言的守卫读取带 FOR UPDATE OF s，锁住装配状态行', async () => {
@@ -583,7 +659,12 @@ describe('协议原生事件落库（iot_observed_event）', () => {
         const session = {
           query: async (text: string) => {
             statements.push(text)
-            if (/^\s*SELECT/i.test(text)) return { rows: [{ '?column?': 1 }], rowCount: 1 }
+            if (/^\s*SELECT/i.test(text)) {
+              return { rows: [{ tenant_id: '7', device_id: '11' }], rowCount: 1 }
+            }
+            if (/INSERT INTO iot_observed_event/i.test(text)) {
+              return { rows: [{ id: '9007199254740993', received_at: '2026-12-06 10:00:00+00' }], rowCount: 1 }
+            }
             return { rows: [], rowCount: 1 }
           },
           get sql(): never {
@@ -594,11 +675,15 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       },
     } as OperationDb)
 
-    expect(await store.appendObservedEvent(view(), {
+    const committed = await store.appendObservedEvent(view(), {
       key: 'alarm',
       source: 'opcua',
       data: { Severity: 1 },
-    })).toBe(true)
+    })
+    expect(committed?.eventId).toBe('9007199254740993')
+    expect(committed?.tenantId).toBe('7')
+    expect(committed?.sourceTimeMillis).toBeNull()
+    expect(committed?.receivedAtMillis).toBe(Date.parse('2026-12-06T10:00:00Z'))
     expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s/)
   })
 })

@@ -8,7 +8,12 @@ import type { AssemblyView, ConnectionConfiguration, EventBinding, ModelDocument
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
 import type { PlcRuntime } from '../runtime/plc-runtime.ts'
-import type { ActiveAssembly, CollectionCheckpoint, RuntimeTelemetryStore } from '../runtime/telemetry-store.ts'
+import type {
+  ActiveAssembly,
+  AppendObservedEventResult,
+  CollectionCheckpoint,
+  RuntimeTelemetryStore,
+} from '../runtime/telemetry-store.ts'
 
 /**
  * 采集 worker 的事件任务接线。
@@ -212,8 +217,19 @@ function harness(options: {
         data: event.data,
         ...(event.sourceTimeMillis === undefined ? {} : { sourceTimeMillis: event.sourceTimeMillis }),
       })
-      if (result !== undefined) return result
-      return options.appendAccepted ?? true
+      const accepted = result ?? options.appendAccepted ?? true
+      if (!accepted) return null
+      return {
+        eventId: String(10_000 + appendAttempt),
+        nodeId: current.nodeId,
+        deviceId: 'device-1',
+        tenantId: '7',
+        key: event.key,
+        source: event.source,
+        sourceTimeMillis: event.sourceTimeMillis ?? null,
+        receivedAtMillis: Date.now(),
+        data: event.data,
+      } satisfies AppendObservedEventResult
     },
     flushHistory: () => [],
     appendHistory: async () => true,

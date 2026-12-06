@@ -67,6 +67,12 @@ const FACTS: readonly RuleFactDefinition[] = [
 /** 与 JVM `ThingModelTelemetryFactProvider.CODE_PREFIX` 一致。 */
 export const TELEMETRY_CODE_PREFIX = 'device.telemetry.'
 
+/**
+ * 事件事实前缀。与遥测分开命名：事件是离散发生，latest 是连续采样，
+ * 同一条事件既不能伪装成新采样，也不能让普通 EVENT 规则在事件结束后继续命中。
+ */
+export const EVENT_CODE_PREFIX = 'device.event.'
+
 export const NUMERIC_OPERATORS: readonly RuleComparisonOperator[] = NUMERIC
 export const EQUALITY_OPERATORS = ALL
 
@@ -86,7 +92,7 @@ export function ruleFactCatalog(): RuleFactCatalog {
     actions: ACTIONS.map((action) => ({ ...action, parameterSchema: { ...action.parameterSchema } })),
     targets: [],
     diagnostics: {
-      providerCount: 3,
+      providerCount: 4,
       commonFactCount: FACTS.length,
       providerFactCount: 0,
       targetCount: 0,
@@ -115,6 +121,17 @@ export function ruleFactCatalog(): RuleFactCatalog {
           targetCount: 0,
           details: { note: '作用对象来自 iot_node + iot_product / iot_device 图节点' },
         },
+        {
+          domain: 'observed-event',
+          sourceCount: 0,
+          factCount: 0,
+          actionCount: 0,
+          targetCount: 0,
+          details: {
+            note: '事件事实来自物模型 events.<key> 与已观测 iot_observed_event；'
+              + '仅在事件提交后的本次规则执行中有效',
+          },
+        },
       ],
     },
     templateVariables: [
@@ -142,4 +159,122 @@ export function factCatalogView(catalog: RuleFactCatalog): FactCatalogView {
     sources: catalog.sources,
     actions: catalog.actions.map((action) => action.type),
   }
+}
+
+/**
+ * 事件配置：一份模型文档里 `events.<key>` 的 `data` schema 与标题。
+ *
+ * 只解析出“这个事件存在、载荷有哪些字段”，用于目录声明与本次执行的事实展开。
+ * 真正的写入前校验仍在 `iot-device` 的 `eventDataSchemasOf()`；这里不复制 schema
+ * 校验器，避免两个包对同一份物模型给出不同结论。
+ */
+export interface EventDefinition {
+  readonly key: string
+  readonly name: string
+  readonly dataSchema: Record<string, unknown> | null
+}
+
+/** 把一份物模型文档的事件段收成清单；文档或 schema 坏掉时按“没有事件”处理。 */
+export function eventDefinitionsOf(document: unknown): readonly EventDefinition[] {
+  const root = parseJsonObject(document)
+  if (root === null) return []
+  const events = root.events
+  if (events === null || typeof events !== 'object' || Array.isArray(events)) return []
+  const out: EventDefinition[] = []
+  for (const [key, value] of Object.entries(events as Record<string, unknown>)) {
+    if (key.trim() === '' || value === null || typeof value !== 'object' || Array.isArray(value)) continue
+    const spec = value as Record<string, unknown>
+    const data = spec.data
+    const dataSchema = data !== null && typeof data === 'object' && !Array.isArray(data)
+      ? data as Record<string, unknown>
+      : null
+    out.push({
+      key,
+      name: typeof spec.title === 'string' && spec.title.trim() !== '' ? spec.title : key,
+      dataSchema,
+    })
+  }
+  return out
+}
+
+/** 事件键 → 目录事实。一次事件本身是布尔值，载荷字段从 `data` 属性展开。 */
+export function eventFactsOf(definitions: readonly EventDefinition[]): readonly RuleFactDefinition[] {
+  const out: RuleFactDefinition[] = []
+  for (const definition of definitions) {
+    const prefix = `${EVENT_CODE_PREFIX}${definition.key}`
+    out.push(fact(prefix, definition.name, 'BOOLEAN', 'EVENT', 'device', ALL, {
+      description: `${definition.name}（本次事件发生）`,
+      aggregatable: false,
+      allowedWindows: [],
+      costLevel: 'HIGH',
+    }))
+    if (definition.dataSchema === null) continue
+    for (const [field, fieldSchema] of eventSchemaFields(definition.dataSchema)) {
+      const dataType = eventFieldType(fieldSchema)
+      out.push(fact(`${prefix}.${field}`, field, dataType, 'EVENT', 'device',
+        dataType === 'NUMBER' ? NUMERIC_OPERATORS : EQUALITY_OPERATORS, {
+          description: `${definition.name}（本次事件字段 ${field}）`,
+          aggregatable: false,
+          allowedWindows: [],
+          costLevel: 'HIGH',
+        }))
+    }
+  }
+  return out
+}
+
+/** 把一次已提交事件展开成扁平事实：事件本身为 true，对象载荷按字段展开。 */
+export function eventFactValues(key: string, data: unknown): Record<string, unknown> {
+  const base = `${EVENT_CODE_PREFIX}${key}`
+  const facts: Record<string, unknown> = { [base]: true }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return facts
+  for (const [field, value] of Object.entries(data as Record<string, unknown>)) {
+    facts[`${base}.${field}`] = value
+  }
+  return facts
+}
+
+/**
+ * 事件 `data` 的载荷字段。
+ *
+ * 编辑器保存的是标准 JSON Schema（`{ type: 'object', properties: { … } }`），
+ * 但旧模型也可能把字段直接平铺在 `data` 下。两种形状都按顶层字段展开；
+ * `required` / `type` 等关键字不是载荷字段。嵌套对象仍作为一个字段，避免
+ * 生成目录里没有对应执行期取值的深层假路径。
+ */
+function eventSchemaFields(schema: Record<string, unknown>): readonly [string, unknown][] {
+  const properties = schema.properties
+  const source = properties !== null && typeof properties === 'object' && !Array.isArray(properties)
+    ? properties as Record<string, unknown>
+    : schema
+  return Object.entries(source).filter(([field]) =>
+    field.trim() !== ''
+    && field !== 'type'
+    && field !== 'required'
+    && field !== 'properties'
+    && field !== 'additionalProperties',
+  )
+}
+
+function eventFieldType(value: unknown): RuleFactDefinition['dataType'] {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return 'STRING'
+  const type = String((value as Record<string, unknown>).type ?? '').toLowerCase()
+  if (['number', 'integer', 'float', 'double', 'decimal', 'long'].includes(type)) return 'NUMBER'
+  if (type === 'boolean') return 'BOOLEAN'
+  return 'STRING'
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> | null {
+  if (value === null || value === undefined) return null
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    if (value.trim() === '') return null
+    try {
+      parsed = JSON.parse(value) as unknown
+    } catch {
+      return null
+    }
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  return parsed as Record<string, unknown>
 }

@@ -2,14 +2,15 @@
  * 为规则目录填充动态事实与作用对象（产品/设备图节点）。
  *
  * - 遥测事实由 `rule-fact-source-loader.ts` 从物模型/已观测点位读取；
+ * - 已观测事件补齐物模型未声明的事件键，并按发生节点挂回事件事实；
  * - targets 的 id 用 `iot_node.id`（雪花图身份），properties 只列该节点挂载的事实码；
  * - device 的 parentId 走 `base_node_relation` 的 PRODUCT 边；
- * - 两路读取各自降级：失败只写 diagnostics，不让 `/catalog` 变成 500。
+ * - 各来源独立降级：失败只写 diagnostics，不让 `/catalog` 变成 500。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
 import type { RuleCatalogTarget, RuleFactCatalog } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../sql.ts'
-import { ruleFactCatalog } from './rule-catalog.ts'
+import { eventFactsOf, ruleFactCatalog } from './rule-catalog.ts'
 import { loadThingModelFacts, type ThingModelFactSnapshot } from './rule-fact-source-loader.ts'
 
 type CatalogDb = Pick<Db, 'connection' | 'query'>
@@ -22,14 +23,92 @@ export async function loadRuleFactCatalog(
 ): Promise<RuleFactCatalog> {
   const base = ruleFactCatalog()
   const facts = await loadThingModelFacts(db, d, tenantId)
+  // 已观测事件可能来自旧版本模型或私有能力：即便当前物模型文档里没有声明，
+  // 事件行本身证明这个键存在。为它补一条“事件是否发生”的事实，避免规则编辑器
+  // 在历史事件上出现“能写但目录不认识”的分叉。
+  //
+  // 必须先于 `loadTargets()` 合并：作用对象的 properties 是前端按设备收窄事实的
+  // 唯一依据，后补的节点能力不会回填到已经建好的 targets 里。
+  let observedEvents: ReadonlyMap<string, readonly string[]> = new Map()
+  let observedEventError: string | null = null
+  try {
+    observedEvents = await loadObservedEventDefinitions(db, d, tenantId)
+  } catch (error) {
+    // 事件表尚未迁移或权限不足时，物模型里已声明的事件事实仍然可用；
+    // 但失败不能静默，否则“历史事件补齐”整段消失也看不出原因。
+    observedEventError = error instanceof Error ? error.message : String(error)
+  }
+  const observedKeys = new Set<string>()
+  const eventDefinitions = new Map(facts.eventDefinitions)
+  for (const keys of observedEvents.values()) {
+    for (const key of keys) {
+      observedKeys.add(key)
+      if (!eventDefinitions.has(key)) eventDefinitions.set(key, { key, name: key, dataSchema: null })
+    }
+  }
+  // 历史事件也要挂回真正发生过它的设备节点：否则选中该设备后，前端按
+  // `targets[].properties` 收窄会把这条事件藏掉，规则只能对全部设备生效。
+  const propertiesByNode = new Map(
+    [...facts.propertiesByNode].map(([nodeId, codes]) => [nodeId, [...codes]] as const),
+  )
+  for (const [nodeId, keys] of observedEvents) {
+    const codes = new Set(propertiesByNode.get(nodeId) ?? [])
+    for (const key of keys) {
+      const definition = eventDefinitions.get(key)
+      if (definition === undefined) continue
+      for (const eventFact of eventFactsOf([definition])) codes.add(eventFact.code)
+    }
+    propertiesByNode.set(nodeId, [...codes])
+  }
+  const withObserved = {
+    ...facts,
+    facts: [...facts.facts, ...eventFactsOf([...eventDefinitions.values()])
+      .filter((item) => !facts.facts.some((existing) => existing.code === item.code))],
+    eventDefinitions,
+    propertiesByNode,
+    observedEventCount: observedKeys.size,
+    observedEventError,
+  }
   let targets: RuleCatalogTarget[] = []
   let targetError: string | null = null
   try {
-    targets = await loadTargets(db, d, tenantId, facts.propertiesByNode)
+    targets = await loadTargets(db, d, tenantId, withObserved.propertiesByNode)
   } catch (error) {
     targetError = error instanceof Error ? error.message : String(error)
   }
-  return withCatalog(base, facts, targets, targetError)
+  return withCatalog(base, withObserved, targets, targetError)
+}
+
+/**
+ * 已观测事件键，按设备节点归并。
+ *
+ * 不拉整条事件流，只取发生过的 `(节点, 事件键)` 组合；目录只需要知道某个节点
+ * 曾出现过哪些事件，避免历史事件越多、目录查询越慢。
+ */
+async function loadObservedEventDefinitions(
+  db: CatalogDb,
+  d: RuleSql,
+  tenantId: string | null,
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const b = d.bindings()
+  const tenant = tenantClause(b, tenantId)
+  const { rows } = await db.query<Row>(
+    `SELECT DISTINCT ${d.idColumn('e.device_node_id', 'device_node_id')}, `
+    + `e.interaction_key AS interaction_key FROM iot_observed_event e `
+    + `JOIN iot_node n ON n.id = e.device_node_id `
+    + `WHERE ${tenant('n')} ORDER BY e.interaction_key LIMIT 500`,
+    b.bindings,
+  )
+  const byNode = new Map<string, string[]>()
+  for (const row of rows) {
+    const nodeId = nullableText(row.device_node_id)
+    const key = nullableText(row.interaction_key)
+    if (nodeId === null || key === null || key.trim() === '') continue
+    const keys = byNode.get(nodeId)
+    if (keys === undefined) byNode.set(nodeId, [key])
+    else if (!keys.includes(key)) keys.push(key)
+  }
+  return byNode
 }
 
 async function loadTargets(
@@ -109,19 +188,32 @@ function withCatalog(
     diagnostics: {
       ...diagnostics,
       providerCount: diagnostics.providers.length,
-      providerFactCount: facts.facts.length,
+      providerFactCount: facts.facts.filter((fact) => fact.sourceType !== 'ENTITY_PROPERTY').length,
       targetCount: targets.length,
       providers: diagnostics.providers.map((provider) => {
         if (provider.domain === 'thing-model-telemetry') {
           return {
             ...provider,
-            factCount: facts.facts.length,
+            factCount: facts.facts.filter((fact) => fact.sourceType === 'TELEMETRY').length,
             details: {
               ...provider.details,
               definedPropertyCount: facts.definedPropertyCount,
               observedIdentifierCount: facts.observedIdentifierCount,
             },
             ...(facts.error === null ? {} : { error: facts.error }),
+          }
+        }
+        if (provider.domain === 'observed-event') {
+          const eventFacts = facts.facts.filter((fact) => fact.sourceType === 'EVENT')
+          return {
+            ...provider,
+            factCount: eventFacts.length,
+            details: {
+              ...provider.details,
+              definedEventCount: facts.definedEventCount,
+              observedEventKeyCount: facts.observedEventCount ?? 0,
+            },
+            ...(facts.observedEventError === null ? {} : { error: facts.observedEventError }),
           }
         }
         if (provider.domain === 'asset-graph') {

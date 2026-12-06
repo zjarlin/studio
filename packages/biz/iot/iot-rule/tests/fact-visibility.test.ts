@@ -29,11 +29,22 @@ const facts: RuleFactDefinition[] = [
   fact('device.productId'),
   fact('device.telemetry.temperature', 'TELEMETRY', '温度'),
   fact('device.telemetry.pump1.temperature', 'TELEMETRY', '温度'),
+  fact('device.event.alarm', 'EVENT', '报警'),
+  fact('device.event.alarm.Severity', 'EVENT', '级别'),
+  fact('device.event.pump1.fault', 'EVENT', '故障'),
+  fact('device.event.pump1.fault.Level', 'EVENT', '等级'),
 ]
 
 const targets: RuleCatalogTarget[] = [
-  { id: '9001', type: 'device', name: '1号泵', properties: ['device.telemetry.pump1.temperature'] },
-  { id: '9002', type: 'product', name: 'P-1', properties: ['device.telemetry.temperature'] },
+  {
+    id: '9001', type: 'device', name: '1号泵',
+    properties: [
+      'device.telemetry.pump1.temperature',
+      'device.event.pump1.fault',
+      'device.event.pump1.fault.Level',
+    ],
+  },
+  { id: '9002', type: 'product', name: 'P-1', properties: ['device.telemetry.temperature', 'device.event.alarm'] },
 ]
 
 describe('事实字段下拉', () => {
@@ -56,6 +67,20 @@ describe('事实字段下拉', () => {
     expect(codes).toContain('device.status')
     expect(codes).toContain('device.telemetry.pump1.temperature')
     expect(codes).not.toContain('device.telemetry.temperature')
+    expect(codes).toContain('device.event.pump1.fault')
+    expect(codes).toContain('device.event.pump1.fault.Level')
+    expect(codes).not.toContain('device.event.alarm')
+    expect(codes).not.toContain('device.event.alarm.Severity')
+  })
+
+  test('事件事实与遥测一样按所选产品挂载能力收窄', () => {
+    const codes = visibleFacts({
+      facts, sources, currentSource: 'device', catalogTargets: targets,
+      selectedTargets: { productIds: ['9002'], deviceIds: [] },
+    }).map((item) => item.code)
+    expect(codes).toContain('device.telemetry.temperature')
+    expect(codes).toContain('device.event.alarm')
+    expect(codes).not.toContain('device.event.pump1.fault')
   })
 
   test('产品来源保留设备状态供聚合、不混入设备身份字段', () => {
@@ -69,8 +94,9 @@ describe('事实字段下拉', () => {
     expect(codes).not.toContain('device.productId')
   })
 
-  test('同名遥测显示 identifier 后缀区分', () => {
+  test('同名遥测与事件字段显示 identifier 后缀区分', () => {
     expect(factLabel(fact('device.telemetry.pump1.temperature', 'TELEMETRY', '温度'))).toBe('温度（pump1.temperature）')
+    expect(factLabel(fact('device.event.pump1.fault', 'EVENT', '故障'))).toBe('故障（pump1.fault）')
     expect(factLabel(fact('device.status'))).toBe('device.status')
   })
 })
