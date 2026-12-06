@@ -100,9 +100,10 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
 `text/event-stream`；对应的路由元数据、动作输出和 SSE 取消路径由
 `backend/tests/properties-endpoint.test.ts` 与 `backend/tests/events-endpoint.test.ts`
 锁定。事件流消费已落库的 `iot_observed_event`；subscription 型事件绑定由 worker
-通过协议原生事件通道写入该表（当前 OPC UA），condition 型事件由 worker 按绑定周期
-读取条件点位并在上升沿写入，MQTT / plc4x 仍不支持原生结构化事件。两类事件在落库前
-都按物模型 `events.<key>.data` 做 JSON Schema Draft 7 校验（`runtime/event-schema.ts`）。
+通过协议原生事件通道写入该表（OPC UA 的 EventNotifier、MQTT 主题上的 JSON 报文），
+condition 型事件由 worker 按绑定周期读取条件点位并在上升沿写入，plc4x 仍不支持
+原生结构化事件。两类事件在落库前都按物模型 `events.<key>.data` 做 JSON Schema
+Draft 7 校验（`runtime/event-schema.ts`）。
 `write` / `invoke` 不在 HTTP 请求里直接下发：幂等领单 + 校验通过后保持 `PENDING`，
 由下面的纯 TS worker 领走、真调用 plc4x-ts 后回写 `SUCCEEDED` / `FAILED`。
 `read`（试读）仍返回 `iot_aggregate_latest` 的最近采样，未采集到标 `WAITING`。
@@ -173,8 +174,11 @@ Controller 全部 `@Single(ApiController)`；Service 全部 `@Single()` + `@inje
   `sampleOf()` / `readingToSample()` / `toPropertySample()` 三个入口必须给出同一个值。
 
 事件能力边界：`EventBinding.subscription` 由支持原生结构化事件的协议启动订阅
-（当前 OPC UA，经 `EventNotifier`）；MQTT / plc4x 没有原生结构化事件通道，不建
-无意义会话，也不把轮询值伪装成事件。`EventBinding.condition` 在采集侧按
+（OPC UA 经 `EventNotifier`；MQTT 的 `address` 是主题过滤器，`fields` 是 JSON
+顶层字段投影，空列表表示整条报文）。MQTT 的 retained 报文跳过，坏 JSON / 非对象 /
+空报文只丢当前帧、不终止订阅；普通报文没有协议时间，落库的 `source_time` 保持
+`NULL`，不用接收时间冒充设备事件时间。plc4x 没有原生结构化事件通道，不建无意义
+会话，也不把轮询值伪装成事件。`EventBinding.condition` 在采集侧按
 `intervalMillis` 读取一个点位，质量 `OK` 才比较，且只在 `false → true` 的上升沿
 写 `iot_observed_event`（来源 `POLLING`）；首次满足与质量恢复后的首个满足只建立
 基准。规则引擎的 EVENT 触发（遥测落库后的事件总线）是另一条链路，不承担条件边沿
