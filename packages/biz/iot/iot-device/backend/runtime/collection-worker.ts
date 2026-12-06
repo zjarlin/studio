@@ -39,6 +39,8 @@ import { EventSchemaError, validateEventData } from './event-schema.ts'
 export interface CollectionWorkerOptions {
   readonly tickIntervalMs?: number | undefined
   readonly maxRetries?: number
+  /** 单条事件绑定允许排队的落库任务上限；超限结束该绑定并重建，防止慢库撑爆内存。 */
+  readonly eventQueueLimit?: number
 }
 
 interface RunningTask {
@@ -65,6 +67,14 @@ const EVENT_HEALTH_INTERVAL_MS = 1_000
 const EVENT_WRITE_ATTEMPTS = 3
 /** 事件落库重试的基础间隔，按指数退避且可被 AbortSignal 打断。 */
 const EVENT_WRITE_RETRY_MS = 100
+/**
+ * 单条事件绑定的落库队列上限。
+ *
+ * OPC UA 的 EventEmitter 不会等待异步回调，数据库持续变慢时事件会继续进入
+ * worker。没有上限的串行队列会把内存和已接收事件一起拖到进程崩溃。超限时
+ * 结束这条订阅、按既有退避重建，故障至少可见且不会无声涨到无界。
+ */
+const EVENT_QUEUE_LIMIT = 1_000
 
 export class CollectionWorker {
   private readonly tasks = new Map<string, RunningTask>()
@@ -400,34 +410,81 @@ export class CollectionWorker {
      * 检查直接返回，不会新增数据库写入。
      */
     const writing = new Set<Promise<void>>()
+    /**
+     * 同一事件绑定的串行落库队列。
+     *
+     * OPC UA 的 `EventEmitter` 不等待异步回调：连续事件会在同一 tick 进入
+     * `onEvent`。直接并行写库时，协议层得不到背压，慢数据库会堆叠无界事务；
+     * 事务完成先后还会让事件落库顺序与到达顺序相反。这里让后一条等前一条
+     * 提交后再开始，重试与守卫语义保持不变。不同事件绑定各有自己的队列，
+     * 互不阻塞。
+     */
+    let writeTail: Promise<void> = Promise.resolve()
+    let queuedWrites = 0
+    const queueLimit = this.options.eventQueueLimit ?? EVENT_QUEUE_LIMIT
+    if (!Number.isSafeInteger(queueLimit) || queueLimit <= 0) {
+      throw new RangeError(`事件队列上限必须是正整数：${String(queueLimit)}`)
+    }
 
     while (!signal.aborted) {
       let handle: DeviceEventSubscriptionHandle | undefined
       let stale = false
       let expired = false
+      // 队列超限时主动结束本条订阅的健康等待，不等到下一秒的健康检查。
+      let expireNow!: () => void
+      const expiredSignal = new Promise<void>((resolve) => { expireNow = resolve })
       try {
         handle = await this.devices.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
         }, (deviceEvent) => {
-          const write = this.appendValidatedEvent(
-            view,
-            event,
-            eventSchema,
-            source,
-            deviceEvent.data,
-            deviceEvent.sourceTimeMillis,
-            signal,
-          ).then((accepted) => {
-            if (!accepted) stale = true
-          }).catch((error) => {
-            // 回调由协议层异步投递，没有调用方接这个 rejection；吞掉并留下诊断，
-            // 不让一条坏事件变成进程级未处理异常。
-            console.error(`[iot-worker] 事件 ${event.key} 落库回调失败：${errorMessage(error)}`)
-          }).finally(() => {
-            writing.delete(write)
-          })
+          // 先接住这一次回调，再把写库接到串行队列尾部。队列在本次订阅内跨
+          // 事件共享；`writing` 仍逐条登记，任务收尾要等所有已排队写入结束。
+          //
+          // 回调返回这个 Promise，协议层愿意等待时就能把慢写反馈回去；即使
+          // 协议不等待（OPC UA EventEmitter），worker 自己的队列仍保证顺序与
+          // 有界并发。返回值不与 `writeTail` 绑定：后一条不必等前一条的
+          // 诊断处理器跑完，只需等它提交。
+          if (queuedWrites >= queueLimit) {
+            expired = true
+            expireNow()
+            console.warn(
+              `[iot-worker] 事件 ${event.key} 的落库队列排队超过上限 ${queueLimit}，`
+              + '结束当前订阅并退避重建',
+            )
+            return Promise.resolve()
+          }
+          queuedWrites += 1
+          let write!: Promise<void>
+          write = writeTail
+            .then(async () => {
+              try {
+                const accepted = await this.appendValidatedEvent(
+                  view,
+                  event,
+                  eventSchema,
+                  source,
+                  deviceEvent.data,
+                  deviceEvent.sourceTimeMillis,
+                  signal,
+                )
+                if (!accepted) stale = true
+              } finally {
+                queuedWrites -= 1
+              }
+            })
+            .catch((error) => {
+              // 回调由协议层异步投递，没有调用方接这个 rejection；吞掉并留下诊断，
+              // 不让一条坏事件变成进程级未处理异常。
+              console.error(`[iot-worker] 事件 ${event.key} 落库回调失败：${errorMessage(error)}`)
+            })
+            .finally(() => {
+              writing.delete(write)
+            })
+          // 登记必须在回调同步阶段完成。若等到队列轮到自己才登记，取消返回瞬间
+          // `writing` 可能还是空的，任务收尾会漏掉已经排队但尚未开始的写入。
           writing.add(write)
+          writeTail = write
           return write
         }, signal)
         failures = 0
@@ -437,9 +494,10 @@ export class CollectionWorker {
           // true，但本订阅仍绑在已终止的旧监控项上，事件会静默停收。
           const outcome = await Promise.race([
             handle.closed.then(() => 'closed' as const),
+            expiredSignal.then(() => 'expired' as const),
             delay(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
           ])
-          if (outcome === 'closed') expired = true
+          if (outcome === 'closed' || outcome === 'expired') expired = true
           else if (!this.devices.isConnected(connection)) break
         }
       } catch (error) {
@@ -451,6 +509,9 @@ export class CollectionWorker {
         await handle?.cancel().catch(() => undefined)
         // 已经开始的写入不受取消中断；等它们结束再让任务收尾，确保 `dispose()`
         // 返回后不会再有旧装配事件落库。取消后的新回调不会再进入写库路径。
+        // 已排队的写入在同步回调里就登记进 `writing`，但取消后才轮到的队列项
+        // 会看到 `signal.aborted` 并由 `appendValidatedEvent()` 直接返回；这里
+        // 等的是「已经进入队列的写入」全部结束，避免 dispose 先返回。
         if (writing.size > 0) await Promise.all([...writing])
       }
       if (signal.aborted || stale) return

@@ -186,6 +186,15 @@ function harness(options: {
   readonly modelId?: string | null
   /** 事件落库的闸门；给了就表示数据库调用已经进入、但尚未返回。 */
   readonly appendGate?: Deferred<boolean>
+  /**
+   * 第 n 次事件落库前先等待的闸门，放行后仍按正常路径提交。
+   * 用于制造「前一条仍挂在数据库、后一条已到达」的顺序。
+   */
+  readonly appendWaitGates?: readonly Deferred<boolean>[]
+  /** 每次进入 store 的事件落库时回调，用来断言排队是否真的串行。 */
+  readonly onAppend?: (attempt: number, event: StoredEvent) => void
+  /** 单绑定事件落库队列上限；缺省用生产常量。 */
+  readonly eventQueueLimit?: number
   /** 记录采集任务传给装配视图的租户，证明运行时没有把它转回 JS number。 */
   readonly viewTenants?: Array<string | number | null>
   readonly activeAssembly?: ActiveAssembly
@@ -212,6 +221,9 @@ function harness(options: {
     append: async () => true,
     appendObservedEvent: async (current: Pick<AssemblyView, 'nodeId' | 'revision'>, event: StoredEvent) => {
       appendAttempt += 1
+      options.onAppend?.(appendAttempt, event)
+      const waitGate = options.appendWaitGates?.[appendAttempt - 1]
+      if (waitGate !== undefined) await waitGate.promise
       if (options.appendGate !== undefined) return await options.appendGate.promise
       const result = options.appendResult?.(appendAttempt)
       if (result instanceof Error) throw result
@@ -283,7 +295,11 @@ function harness(options: {
     },
     close: async () => undefined,
   } as unknown as DeviceClientRuntime
-  const worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0, maxRetries: 1 })
+  const worker = new CollectionWorker(views, store, plc, devices, {
+    tickIntervalMs: 0,
+    maxRetries: 1,
+    ...(options.eventQueueLimit === undefined ? {} : { eventQueueLimit: options.eventQueueLimit }),
+  })
 
   return { worker, storeCalls, eventCalls, readCalls }
 }
@@ -618,19 +634,63 @@ describe('CollectionWorker 事件订阅', () => {
     await worker.dispose()
   })
 
+  test('同一事件绑定内的回调按到达顺序串行落库，后一条等前一条提交', async () => {
+    // OPC UA 的 EventEmitter 不等待异步回调：连续两条事件会在同一 tick 进入
+    // worker。若 worker 直接并行写库，慢数据库下不仅没有背压，落库顺序也会
+    // 由事务完成先后决定，而不是事件到达顺序。串行队列必须让第二条等到第一条
+    // resolve 之后才进入 store。
+    const first = deferred<boolean>()
+    const second = deferred<boolean>()
+    const entered: string[] = []
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      appendWaitGates: [first, second],
+      onAppend: (_attempt, event) => { entered.push(String((event.data as { Message: string }).Message)) },
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+    // 两条回调都在第一条落库完成前投递，模拟协议突发。
+    const one = eventCalls[0]!.listener({ data: { Message: 'first' } })
+    const two = eventCalls[0]!.listener({ data: { Message: 'second' } })
+    await Bun.sleep(20)
+    expect(storeCalls.map((entry) => entry.data)).toEqual([])
+    expect(entered).toEqual(['first'])
+
+    first.resolve(true)
+    await one
+    await waitFor(() => storeCalls.length === 1, '第一条提交')
+    expect(storeCalls[0]?.data).toEqual({ Message: 'first' })
+    expect(storeCalls.map((entry) => entry.data)).toEqual([{ Message: 'first' }])
+
+    second.resolve(true)
+    await two
+    await waitFor(() => storeCalls.length === 2, '第二条提交')
+    expect(storeCalls.map((entry) => entry.data)).toEqual([
+      { Message: 'first' },
+      { Message: 'second' },
+    ])
+    expect(entered).toEqual(['first', 'second'])
+    await worker.dispose()
+  })
+
   test('dispose 等待已经开始的落库，返回后不会再晚到一条事件', async () => {
     // 取消与回调不是原子的：一条事件可能已经通过 abort 检查、正卡在数据库调用里。
     // 修前 worker 收尾不等这个写入，dispose 先返回、写入后完成，旧装配在停止后
     // 仍会多出一条事件；规则/告警可能在停机之后被它触发。
     const gate = deferred<boolean>()
+    const entered = deferred<void>()
     const { worker, storeCalls, eventCalls } = harness({
       events: [subscriptionEvent('alarm')],
       appendGate: gate,
+      onAppend: () => { entered.resolve() },
     })
     await worker.tick()
     await waitFor(() => eventCalls.length === 1, '订阅建立')
 
     const writing = eventCalls[0]!.listener({ data: { Message: '停机中的事件' } })
+    // 串行队列会把这次写入推迟到微任务；先确认它真的进入数据库，再模拟停机。
+    await entered.promise
     let disposed = false
     const disposal = worker.dispose().then(() => {
       disposed = true
@@ -651,6 +711,69 @@ describe('CollectionWorker 事件订阅', () => {
       Bun.sleep(100).then(() => 'timeout' as const),
     ])).toBe('callback')
     expect(storeCalls).toHaveLength(0)
+  })
+
+  test('单绑定排队超过上限时结束旧订阅，不让慢数据库把内存队列撑成无界', async () => {
+    // 协议回调不受 worker 控制。如果数据库长期卡住、事件持续到达，串行队列会
+    // 无限增长。超限后不能静默丢事件，也不能继续堆；结束这条绑定，走现有退避
+    // 重建路径，让故障在订阅重建与日志里可见。
+    const first = deferred<boolean>()
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      appendWaitGates: [first],
+      eventQueueLimit: 2,
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => { logged.push(args) }
+    try {
+      await worker.tick()
+      await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+      const writes = [
+        eventCalls[0]!.listener({ data: { Message: 'first' } }),
+        eventCalls[0]!.listener({ data: { Message: 'second' } }),
+        eventCalls[0]!.listener({ data: { Message: 'third' } }),
+      ]
+      await waitFor(() => eventCalls[0]!.cancelled === 1, '超限后取消旧订阅')
+      expect(logged.some((args) => String(args[0]).includes('排队超过上限'))).toBe(true)
+      first.resolve(true)
+      await Promise.all(writes)
+      // 上限 2：first 与 second 已获准排队，third 被拒绝且未进入存储层。
+      expect(storeCalls.map((entry) => entry.data)).toEqual([
+        { Message: 'first' },
+        { Message: 'second' },
+      ])
+      await worker.dispose()
+    } finally {
+      console.warn = originalWarn
+    }
+  })
+
+  test('取消时已排队但尚未开始的事件不会在停机之后落库', async () => {
+    // 串行队列让第二条等待第一条；若停机发生在第一条仍未提交时，第二条已经
+    // 通过回调同步阶段，但还没有进入数据库。取消后它必须在队列轮到自己时看到
+    // `signal.aborted` 并直接返回，不能等停机返回后又写一条旧装配事件。
+    const first = deferred<boolean>()
+    const entered: string[] = []
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      appendWaitGates: [first],
+      onAppend: (_attempt, event) => { entered.push(String((event.data as { Message: string }).Message)) },
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+    const one = eventCalls[0]!.listener({ data: { Message: 'first' } })
+    const two = eventCalls[0]!.listener({ data: { Message: 'queued-after-abort' } })
+    await waitFor(() => entered.length === 1, '第一条进入数据库')
+    const disposal = worker.dispose()
+    first.resolve(true)
+    await one
+    await disposal
+    await two
+    expect(storeCalls.map((entry) => entry.data)).toEqual([{ Message: 'first' }])
+    expect(entered).toEqual(['first'])
   })
 
   test('任务取消后迟到的协议回调不再落库', async () => {
