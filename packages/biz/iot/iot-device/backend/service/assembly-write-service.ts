@@ -155,6 +155,15 @@ export class AssemblyWriteService {
       actions: input.actions ?? [],
       events: input.events ?? [],
     }
+    // 原生事件必须有非空事件源地址。OPC UA 的 EventNotifier 与 MQTT 主题都拒绝空地址，
+    // 放过去只会在运行期按退避反复重试，页面却显示「已保存」。这里在写侧直接给 400，
+    // 让配置错误停在保存动作上，而不是变成一个永不成功的后台任务。
+    for (const event of input.events) {
+      const subscription = event.subscription
+      if (subscription !== undefined && subscription !== null && subscription.address.trim() === '') {
+        throw businessError(400, `事件源地址不能为空：${event.key}`)
+      }
+    }
     // 私有能力在**落库之前**先判：键形状不合法、或与本体模型同名，都要让保存失败。
     // 这层判据放在写侧而不是只在前端校验 —— 装配还能从 HTTP 直调保存，而
     // 「同一段内两个同名能力」在组合时会被静默覆盖，事后从页面上看不出来。
@@ -275,7 +284,7 @@ export class AssemblyWriteService {
       const protocolJson = input.protocol === undefined || input.protocol === null
         ? null
         : JSON.stringify(input.protocol)
-      const revision = Number(currentRevision) + 1
+      const revision = nextRevision(currentRevision)
       // 三段都空 → 存 NULL（读侧恒出 `privateModel: null`）；否则按固定段序序列化，
       // 让「保存后立刻读回」与上一次提交逐字节相同（`useAssembly` 的脏标记靠这个）。
       const privateModel = serializeSections(privateSections)
@@ -306,7 +315,7 @@ export class AssemblyWriteService {
       const stateRows = await this.rowsOf<StateRow>(manager, STATE, ['revision'], {
         filters: [{ kind: 'equals', property: 'ownerId', value: nodeParam }],
       })
-      const revision = Number(textOrNull(stateRows[0]?.revision) ?? '0') + 1
+      const revision = nextRevision(textOrNull(stateRows[0]?.revision) ?? '0')
       // 没有 state 行时这条更新命中 0 行 —— 与 Kotlin 的 `update … where owner_id = ?` 同义。
       await this.db.updatesIn(manager, STATE).where({ ownerId: nodeParam }).set({ enabled: false, revision })
     })
@@ -989,6 +998,18 @@ function nextInstanceKey(key: string, used: ReadonlySet<string>): string {
   let index = 1
   while (used.has(`${key}.instance${index}`)) index++
   return `instance${index}`
+}
+
+/**
+ * 装配 revision 自增：全程在十进制字符串 / BigInt 域完成。
+ *
+ * `iot_assembly_state.revision` 是 `bigint`，19 位雪花号经过 `Number()` 会先舍入
+ * 再绑定（`entity-model/backend/write.ts` 的 `bindId` 已把这条纪律写死）。这里
+ * 如果写成 `Number(current) + 1`，越过 2^53 后会出现「保存成功但 revision 没变」，
+ * 乐观锁下一次比较仍命中旧值，两个并发保存都能过。
+ */
+function nextRevision(current: string): string {
+  return (BigInt(current) + 1n).toString()
 }
 
 function cleanId(value: string | null | undefined): string | null {

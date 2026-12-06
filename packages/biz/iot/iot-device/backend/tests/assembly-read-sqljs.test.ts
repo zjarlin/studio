@@ -35,6 +35,7 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
@@ -566,6 +567,70 @@ describe('装配视图（真 sql.js）', () => {
       expect(connections.map((item) => item.name)).toEqual(['A 柜', 'B 柜'])
       // 租户 8 看不到这两个（它们挂在租户 7 的节点上）。
       expect(await new AssemblyViewService(db).availableConnections(8)).toEqual([])
+    })
+  })
+
+  /**
+   * 19 位 revision 的保存与停用。
+   *
+   * `iot_assembly_state.revision` 是 `bigint`。修前 `save()` 与 `stop()` 都写成
+   * `Number(currentRevision) + 1`，越过 2^53 后先舍入再绑定：`9007199254740994`
+   * 保存后读回还是 `9007199254740994`，下一次乐观锁比较仍命中旧值。这条用例
+   * 直接走真 SQLite 端口，钉住「加一之后精确是 19 位原文 + 1」。
+   */
+  test('保存：原生事件空地址在写侧返回 400，且不落库', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, 7)
+      await expect(write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        protocol: null,
+        connectionId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [{
+          key: 'alarm',
+          connectionId: CONN_A,
+          subscription: { address: '   ', fields: [] },
+          intervalMillis: 5_000,
+        }],
+        enabled: false,
+      }, 7)).rejects.toThrow('事件源地址不能为空：alarm')
+      // 校验发生在事务前，revision 不能被推进。
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
+  test('保存与停用：19 位 revision 精确加一，不经过 Number 舍入', async () => {
+    await withFixture(async ({ db }) => {
+      await insertFor(db, 'UPDATE iot_assembly_state SET revision = ? WHERE owner_id = ?', [
+        '9007199254740994', OWNER,
+      ])
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, 7)
+      // 只验 revision 自增：把协议模板与组件清空，避免把驱动目录/模型校验混进这条用例。
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '9007199254740994',
+        protocol: null,
+        connectionId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [],
+        enabled: false,
+      }, 7)
+      expect(saved.revision).toBe('9007199254740995')
+
+      const stopped = await write.stop('device', DEVICE, 7)
+      expect(stopped.revision).toBe('9007199254740996')
+      expect(stopped.configuration.enabled).toBe(false)
     })
   })
 })

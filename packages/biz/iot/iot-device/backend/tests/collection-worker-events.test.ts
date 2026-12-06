@@ -441,6 +441,27 @@ describe('CollectionWorker 事件订阅', () => {
     }
   })
 
+  test('原生订阅地址为空时跳过该绑定，不建订阅也不重试', async () => {
+    // 历史数据可能存着空地址；协议层一定拒绝，worker 不能为此按指数退避无限重建。
+    const empty = subscriptionEvent('alarm')
+    empty.subscription = { address: '   ', fields: [] }
+    const { worker, eventCalls } = harness({ events: [empty] })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => {
+      logged.push(args)
+    }
+    try {
+      await worker.tick()
+      await Bun.sleep(80)
+      expect(eventCalls).toHaveLength(0)
+      expect(logged.some((args) => String(args[0]).includes('原生订阅地址为空'))).toBe(true)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
   test('协议不支持原生事件时不建订阅', async () => {
     const mqttConnection: ConnectionConfiguration = {
       ...CONNECTION,
