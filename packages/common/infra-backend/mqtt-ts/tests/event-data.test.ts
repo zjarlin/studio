@@ -64,9 +64,16 @@ describe('MQTT 事件报文解码', () => {
 
   test('坏 UTF-8 不会被当成有效事件', () => {
     const selection = mqttEventSelectionOf('plant/alarm', [])
-    // 单个 0xFF 不是合法 UTF-8 起始字节；TextDecoder 默认替换为 U+FFFD，
-    // 替换后仍可能解析成字符串，但它不是 JSON 对象，必须拒绝。
+    // 单个 0xFF 不是合法 UTF-8 起始字节，必须直接拒绝。
     expect(mqttEventDataOf(new Uint8Array([0xff]), selection)).toBeUndefined()
+    // 这条报文有合法 JSON 外壳，只有字符串里含非法字节。若解码器宽松替换，
+    // 它会变成 `{"code":"�"}` 并被当成完整事件；严格解码必须丢弃整帧。
+    const malformed = new Uint8Array([
+      ...encoder.encode('{"code":"'),
+      0xff,
+      ...encoder.encode('"}'),
+    ])
+    expect(mqttEventDataOf(malformed, selection)).toBeUndefined()
   })
 
   test('retained 属性只认字符串 true', () => {

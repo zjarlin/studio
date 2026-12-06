@@ -11,6 +11,7 @@ export interface TopicAddress {
 }
 
 const MAX_PAYLOAD_BYTES = 1_048_576
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
 
 export function parseTopicAddress(raw: string): TopicAddress {
   const text = raw.trim()
@@ -44,7 +45,7 @@ export function valueAt(payload: Uint8Array, address: TopicAddress): unknown {
   if (payload.byteLength === 0) throw new Error('MQTT 空报文')
   let root: unknown
   try {
-    root = JSON.parse(new TextDecoder().decode(payload))
+    root = JSON.parse(strictUtf8Decoder.decode(payload))
   } catch {
     throw new Error('MQTT 报文不是有效 JSON')
   }

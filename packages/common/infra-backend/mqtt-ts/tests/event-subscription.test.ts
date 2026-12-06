@@ -292,7 +292,7 @@ describe('MQTT 结构化事件订阅', () => {
     await cancel()
   })
 
-  test('非法 JSON / 非对象 / 空报文不断开订阅', async () => {
+  test('非法 JSON / 非对象 / 空报文 / 非法 UTF-8 不断开订阅', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
     const discarded: string[] = []
@@ -306,10 +306,19 @@ describe('MQTT 结构化事件订阅', () => {
     loop.push(frame('plant/alarm', 'not json'))
     loop.push(frame('plant/alarm', '[1,2]'))
     loop.push({ channel: 'plant/alarm', payload: new Uint8Array(), attributes: { retained: 'false' } })
+    loop.push({
+      channel: 'plant/alarm',
+      payload: new Uint8Array([
+        ...new TextEncoder().encode('{"code":"'),
+        0xff,
+        ...new TextEncoder().encode('"}'),
+      ]),
+      attributes: { retained: 'false' },
+    })
     loop.push(frame('plant/alarm', { code: 'GOOD' }))
     await waitFor(() => events.length === 1, '坏帧后的事件')
     expect(events[0]?.data).toEqual({ code: 'GOOD' })
-    expect(discarded.length).toBe(3)
+    expect(discarded.length).toBe(4)
     await cancel()
   })
 

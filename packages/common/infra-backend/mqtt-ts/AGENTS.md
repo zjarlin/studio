@@ -24,9 +24,12 @@ MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-c
   `event-data.ts`、`broker-settings.ts`。
 - `./backend` 里的 `mqtt-event-subscription.ts` 把主题报文变成 `DeviceEvent`：
   `address` 是主题过滤器，`fields` 是 JSON 顶层字段投影（空数组表示整条对象）。
-  retained 报文跳过；坏 JSON / 非对象 / 空报文只丢当前帧；`onDiscard` 抛错也不能
-  中断订阅。19 位整数原文经 `@zjarlin/json-kit/shared` 的旁表保留，字段投影时
+  retained 报文跳过；坏 JSON / 非对象 / 空报文 / 非法 UTF-8 只丢当前帧；`onDiscard`
+  抛错也不能中断订阅。19 位整数原文经 `@zjarlin/json-kit/shared` 的旁表保留，字段投影时
   `copyIntegerText()` 随字段复制，否则新父容器会让精度静默退回舍入值。
+- 报文按 UTF-8 严格解码：事件与点位读取都拒绝非法字节，不能靠 `U+FFFD` 替换后
+  继续当合法 JSON。事件路径返回 `undefined` 丢弃当前帧；点位读取路径返回
+  `INVALID_VALUE`，错误文案仍为「MQTT 报文不是有效 JSON」。
 - `./backend`（等同包根）：`MqttSession` / `createMqttDeviceClient`，以及从通用包重导出的
   `DeviceClientRuntime`。这一半依赖 `mqtt`，只能由 Node/Bun 进程导入，浏览器产物不得引用。
 

@@ -12,7 +12,8 @@
  * 1. retained 报文跳过。保留消息是 Broker 在订阅时立即重放的旧值，不是新事件；
  *    把它当事件会让每次重连都补写一条「历史上发生过」的事件。
  * 2. 非 JSON、非对象、空报文都视为坏数据。订阅继续消费后续报文，不因单条坏帧
- *    把整条事件通道停掉。
+ *    把整条事件通道停掉。非法 UTF-8 同样只丢当前帧：先用严格解码拒绝坏字节，
+ *    避免替换字符把坏报文洗成「合法」事件。
  * 3. `sourceTimeMillis` 只来自协议显式时间。普通 MQTT 报文没有时间戳，接收时间
  *    不能冒充设备事件时间；缺失时保持 undefined，让落库侧保留 `source_time=NULL`。
  */
@@ -20,6 +21,7 @@
 import { copyIntegerText, parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 
 const MAX_PAYLOAD_BYTES = 1_048_576
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
 
 /** MQTT 事件订阅的归一化结果；`topic` 已 trim，`fields` 已去重且保序。 */
 export interface MqttEventSelection {
@@ -59,7 +61,7 @@ export function mqttEventDataOf(payload: Uint8Array, selection: MqttEventSelecti
   try {
     // 19 位整数在普通 `JSON.parse` 后会被舍到附近另一个数。旁表方案保持解析结果
     // 与朴素解析同形，原文由落库序列化在「父容器 + 槽位」上取回。
-    decoded = parseJsonPreservingIntegers(new TextDecoder().decode(payload))
+    decoded = parseJsonPreservingIntegers(strictUtf8Decoder.decode(payload))
   } catch {
     return undefined
   }
