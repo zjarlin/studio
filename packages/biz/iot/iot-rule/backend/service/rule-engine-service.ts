@@ -689,14 +689,16 @@ function parseJson(value: unknown): unknown {
 }
 
 /**
- * 保真解析的数字标记 → 十进制文本；普通数字、字符串与容器结构保持原形。
+ * 保真解析的数字标记 → 规则事实值；普通数字、字符串与容器结构保持原形。
  *
- * `JSON.rawJSON` 标记的原型为 null，`String()` 会抛出 `TypeError`。规则求值器用
- * 十进制文本比较；把它在这里转成字符串，既保住原文，也让规则执行记录可正常序列化。
+ * `JSON.rawJSON` 标记的原型为 null，`String()` 会抛出 `TypeError`，不能直接进入
+ * 执行 facts。超出 JS 安全整数范围的整数保留十进制文本；其余整数与浮点回落到
+ * `number`。小数标记通常只来自 JVM `Double.toString()` 与 JS 写法的差异
+ * （例如 `20.0`），数值本身已是双精度，不需要因此改变事实的形状。
  */
 function exactJsonValue(value: unknown): unknown {
   const token = jsonTokenText(value)
-  if (token !== undefined) return token
+  if (token !== undefined) return exactJsonNumber(token)
   if (Array.isArray(value)) return value.map((item) => exactJsonValue(item))
   if (value !== null && typeof value === 'object') {
     const normalized: Record<string, unknown> = {}
@@ -707,6 +709,18 @@ function exactJsonValue(value: unknown): unknown {
   }
   if (typeof value === 'bigint') return value.toString()
   return value
+}
+
+/** 数字 token → 安全整数或浮点的 `number`；只有超出安全范围的整数保留原文。 */
+function exactJsonNumber(token: string): number | string {
+  if (/^-?\d+$/.test(token)) {
+    const integer = BigInt(token)
+    const maxSafeInteger = BigInt(Number.MAX_SAFE_INTEGER)
+    if (integer >= -maxSafeInteger && integer <= maxSafeInteger) return Number(token)
+    return token
+  }
+  const value = Number(token)
+  return Number.isFinite(value) ? value : token
 }
 
 function findAction(compiled: CompiledRule, id: string) {

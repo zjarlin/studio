@@ -184,6 +184,14 @@ describe('告警写侧的数值原文', () => {
 })
 
 describe('遥测最新值的数字化原文', () => {
+  test('普通小数保持 number 形状，不因 JVM 的 20.0 写法改成字符串', async () => {
+    const { service, captured } = harness('20.0')
+    await service.run({ versionId: 'v1', from: '', to: '', mode: 'SCHEDULE' })
+
+    expect(captured[0]?.facts['device.telemetry.temperature']).toBe(20)
+    expect(typeof captured[0]?.facts['device.telemetry.temperature']).toBe('number')
+  })
+
   test('SQLite TEXT 里的 19 位整数进入 facts 与告警写入时仍是原文', async () => {
     const raw = new Database(':memory:')
     raw.exec(`
