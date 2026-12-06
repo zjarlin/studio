@@ -52,6 +52,7 @@
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/scada-asset": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   }
 }

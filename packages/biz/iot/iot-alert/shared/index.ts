@@ -443,6 +443,66 @@ export interface FaultAlarmRecord {
   processTime?: string
 }
 
+/**
+ * 告警报表里的一行（Kotlin `AlarmRecord`）。
+ *
+ * 全部 `Long` 字段是十进制字符串：平台 Jackson 给 `Long` 注册了
+ * `ToStringSerializer`，19 位雪花号与 `total` 都走同一套序列化器。
+ * 时间字段是 `Instant.toString()` 形状（整秒不带 `.000`）。
+ */
+export interface AlarmRecordView {
+  readonly id: string
+  readonly alarmTime: string | null
+  readonly recoverTime: string | null
+  readonly metricCode: string | null
+  readonly metricName: string | null
+  readonly level: string | null
+  readonly type: string | null
+  readonly content: string | null
+  readonly processStatus: string | null
+  readonly deviceId: string | null
+}
+
+/** `GET /iot/fault-alarm/report/records` 的响应（Kotlin `AlarmRecordPage`）。 */
+export interface AlarmRecordPageView {
+  readonly list: readonly AlarmRecordView[]
+  readonly total: string
+}
+
+/** 统计里的一个时间桶（Kotlin `AlarmCountBucket`）。 */
+export interface AlarmCountBucketView {
+  readonly bucketAt: string
+  readonly count: string
+}
+
+/** `GET /iot/fault-alarm/report/statistics` 的响应（Kotlin `AlarmReport`）。 */
+export interface AlarmReportView {
+  readonly total: string
+  readonly durationMillis: string
+  readonly peakBucketAt: string | null
+  readonly peakCount: string
+  readonly buckets: readonly AlarmCountBucketView[]
+}
+
+/** 按位号分组的统计（Kotlin `MetricAlarmReport`）。 */
+export interface AlarmMetricReportView {
+  readonly metricCode: string
+  readonly metricName: string | null
+  readonly total: string
+  readonly durationMillis: string
+  readonly peakBucketAt: string | null
+  readonly peakCount: string
+}
+
+/** 一条告警 → 画面图元定位（Kotlin `AlarmTarget`）。 */
+export interface AlarmTargetView {
+  /** 画面资产标识（`asset.code`）。 */
+  readonly viewId: string
+  readonly viewName: string
+  readonly nodeId: string
+  readonly nodeLabel: string
+}
+
 export interface FaultAlarmPageQuery {
   pageNo: number
   pageSize: number
