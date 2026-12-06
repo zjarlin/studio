@@ -556,7 +556,7 @@ function conditionsOf(query: URLSearchParams, parameters: readonly string[]): As
  * `graphVersion` 走 `legacyOptionalInt`（重复键 400、非整数 400），并且**必须大于 0**
  * —— 库上有 `CHECK (graph_version > 0)`，Kotlin 侧在解析处就拦成 400，这里照抄。
  */
-function graphQueryOf(request: Request, tenantId: number | null): GraphQuery {
+function graphQueryOf(request: Request, tenantId: string | null): GraphQuery {
   const query = searchParamsOf(request)
   const versionValue = legacyOptionalInt(legacySingleParameter(query, 'graphVersion'), 'graphVersion')
   // `null` = 没给这个参数（`legacyOptionalInt` 对缺席回 null）。0 / 负数都是显式非法值。
@@ -584,7 +584,7 @@ function graphQueryOf(request: Request, tenantId: number | null): GraphQuery {
  *   重复键，元素里再按逗号拆（Kotlin `toTree()` 自己 `flatMap { it.split(',') }`）。
  *   这里**两种形状都收**：`?nodeTypeFlow=A&nodeTypeFlow=B` 与 `?nodeTypeFlow=A,B`。
  */
-function treeQueryOf(request: Request, tenantId: number | null): GraphTreeQuery {
+function treeQueryOf(request: Request, tenantId: string | null): GraphTreeQuery {
   const query = searchParamsOf(request)
   const keyword = legacySingleParameter(query, 'keyword')
   const nodeTypeFlow = query.getAll('nodeTypeFlow')

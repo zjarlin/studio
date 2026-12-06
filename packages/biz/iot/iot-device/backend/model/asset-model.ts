@@ -441,7 +441,8 @@ export interface GraphQuery {
   readonly graphId?: string
   readonly graphVersion?: number
   readonly relation?: string
-  readonly tenantId?: number | null
+  /** 租户号的十进制文本；19 位值不得经过 `Number()`。 */
+  readonly tenantId?: string | null
 }
 
 /** `GET …/tree` 的查询参数（图参数 + 两个投影参数）。 */

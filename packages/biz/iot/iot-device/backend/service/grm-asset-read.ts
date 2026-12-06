@@ -401,7 +401,7 @@ export class GrmAssetReadService {
     pageNo: number,
     pageSize: number,
     conditions: AssetConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<AssetPage<ProductView>> {
     return this.page<ProductRow, ProductView>(
       PRODUCT,
@@ -423,7 +423,7 @@ export class GrmAssetReadService {
    * `2126533990593286144`（`id desc` 的末行），HTTP 200、`code: 0`，前端只会觉得
    * 「点详情打开的是别的产品」。
    */
-  async productGet(id: string, tenantId: number | null = null): Promise<ProductView | null> {
+  async productGet(id: string, tenantId: string | null = null): Promise<ProductView | null> {
     const filters: FieldFilter[] = [
       { kind: 'equals', property: 'id', value: id },
       ...productFilters({}, tenantId),
@@ -442,7 +442,7 @@ export class GrmAssetReadService {
    */
   async productSimpleList(
     conditions: AssetConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<readonly ProductView[]> {
     const rows = await this.list<ProductRow>(PRODUCT, PRODUCT_PROPERTIES, productFilters(conditions, tenantId))
     return await decorateProducts(this.db, rows, tenantId)
@@ -450,7 +450,7 @@ export class GrmAssetReadService {
 
   async productListByCondition(
     body: Readonly<Record<string, unknown>>,
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<readonly ProductView[]> {
     const rows = await this.list<ProductRow>(
       PRODUCT,
@@ -467,7 +467,7 @@ export class GrmAssetReadService {
     pageNo: number,
     pageSize: number,
     conditions: AssetConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<AssetPage<DeviceView>> {
     return this.page<DeviceRow, DeviceView>(
       DEVICE,
@@ -480,7 +480,7 @@ export class GrmAssetReadService {
   }
 
   /** `GET …/device/get?id=` —— `id` 为什么要显式拼，见 `productGet()` 的注释。 */
-  async deviceGet(id: string, tenantId: number | null = null): Promise<DeviceView | null> {
+  async deviceGet(id: string, tenantId: string | null = null): Promise<DeviceView | null> {
     const filters: FieldFilter[] = [
       { kind: 'equals', property: 'id', value: id },
       ...(await this.deviceFilters({}, tenantId)),
@@ -491,7 +491,7 @@ export class GrmAssetReadService {
 
   async deviceSimpleList(
     conditions: AssetConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<readonly DeviceView[]> {
     const rows = await this.list<DeviceRow>(DEVICE, DEVICE_PROPERTIES, await this.deviceFilters(conditions, tenantId))
     return await decorateDevices(this.db, rows, tenantId)
@@ -499,7 +499,7 @@ export class GrmAssetReadService {
 
   async deviceListByCondition(
     body: Readonly<Record<string, unknown>>,
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<readonly DeviceView[]> {
     const rows = await this.list<DeviceRow>(
       DEVICE,
@@ -703,7 +703,7 @@ export class GrmAssetReadService {
    */
   private async deviceFilters(
     conditions: AssetConditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly FieldFilter[]> {
     const filters: FieldFilter[] = [...parameterFilters(conditions, DEVICE_QUERY_FIELDS)]
     const categoryId = associationParameterOf(conditions, 'categoryId')
@@ -773,7 +773,7 @@ export class GrmAssetReadService {
 async function decorateProducts(
   db: Db,
   rows: readonly ProductRow[],
-  tenantId: number | null = null,
+  tenantId: string | null = null,
 ): Promise<readonly ProductView[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => String(row.id))
@@ -874,7 +874,7 @@ async function decorateProducts(
 async function decorateDevices(
   db: Db,
   rows: readonly DeviceRow[],
-  tenantId: number | null = null,
+  tenantId: string | null = null,
 ): Promise<readonly DeviceView[]> {
   if (rows.length === 0) return []
   const ids = rows.map((row) => String(row.id))
@@ -1599,7 +1599,7 @@ async function loadByIds<RowT>(
  * 租户这一条最容易漏：`r368S7P` 名下 5 台设备 `tenant_id` 全是 `NULL`，JVM 说
  * `deviceCount: 0`，而对拍工具第一轮就是从这里分出叉的。
  */
-function deviceAssociationFilters(tenantId: number | null): readonly FieldFilter[] {
+function deviceAssociationFilters(tenantId: string | null): readonly FieldFilter[] {
   return tenantId === null ? [NOT_DELETED] : [NOT_DELETED, { kind: 'equals', property: 'tenantId', value: String(tenantId) }]
 }
 
@@ -1662,7 +1662,7 @@ async function linkIdsOf(
 async function loadDevicesOfProducts(
   db: Db,
   productIds: readonly string[],
-  tenantId: number | null = null,
+  tenantId: string | null = null,
 ): Promise<ReadonlyMap<string, readonly DeviceBriefView[]>> {
   const result = new Map<string, DeviceBriefView[]>()
   if (productIds.length === 0) return result
@@ -1757,7 +1757,7 @@ function deviceBriefViewOf(row: DeviceRow): DeviceBriefView {
  * 顺序不含语义，但保持「查询条件在前、固定条件在后」与本文件其余几处一致，
  * 便于把生成的 SQL 与用例里的期望对照。
  */
-function productFilters(conditions: AssetConditions, tenantId: number | null): readonly FieldFilter[] {
+function productFilters(conditions: AssetConditions, tenantId: string | null): readonly FieldFilter[] {
   const filters: FieldFilter[] = [...parameterFilters(conditions, PRODUCT_QUERY_FIELDS)]
   filters.push(NOT_DELETED)
   if (tenantId !== null) filters.push({ kind: 'equals', property: 'tenantId', value: String(tenantId) })

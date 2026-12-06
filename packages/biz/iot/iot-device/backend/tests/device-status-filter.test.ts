@@ -172,7 +172,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
   test('`ONLINE` 只回当前租户、未删除的大写行', async () => {
     const fixture = await openDatabase()
     try {
-      const page = await fixture.read.devicePage(1, 10, { deviceStatus: ['ONLINE'] }, 2002)
+      const page = await fixture.read.devicePage(1, 10, { deviceStatus: ['ONLINE'] }, '2002')
       // 读侧一致按 `id desc` 排序（与 JVM 的分页口径同一条）。
       expect(idsOf(page)).toEqual(['1006', '1001'])
       expect(page.total).toBe('2')
@@ -184,7 +184,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
   test('历史小写 `online` 按原样匹配，不与 `ONLINE` 合并', async () => {
     const fixture = await openDatabase()
     try {
-      const page = await fixture.read.devicePage(1, 10, { deviceStatus: ['online'] }, 2002)
+      const page = await fixture.read.devicePage(1, 10, { deviceStatus: ['online'] }, '2002')
       expect(idsOf(page)).toEqual(['1003'])
     } finally {
       await fixture.dispose()
@@ -199,7 +199,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
         productId: [PRODUCT_ID],
         categoryId: [CATEGORY_ID],
       }
-      const page = await fixture.read.devicePage(1, 10, conditions, 2002)
+      const page = await fixture.read.devicePage(1, 10, conditions, '2002')
       // 1006 是产品 9002、没有分类；1004 已删除；1005 属于别的租户。
       expect(idsOf(page)).toEqual(['1001'])
     } finally {
@@ -214,7 +214,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
         deviceStatus: ['HEARTBEAT_LOST'],
         deviceName: ['心跳'],
       }
-      const page = await fixture.read.devicePage(1, 10, conditions, 2002)
+      const page = await fixture.read.devicePage(1, 10, conditions, '2002')
       expect(idsOf(page)).toEqual(['1002'])
     } finally {
       await fixture.dispose()
@@ -224,7 +224,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
   test('不传状态时当前租户的未删除行都在，已删除与其他租户永不出现', async () => {
     const fixture = await openDatabase()
     try {
-      const page = await fixture.read.devicePage(1, 10, {}, 2002)
+      const page = await fixture.read.devicePage(1, 10, {}, '2002')
       expect(idsOf(page)).toEqual(['1006', '1003', '1002', '1001'])
       expect(page.total).toBe('4')
     } finally {
@@ -235,7 +235,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
   test('未知状态返回空页，不会退化成不过滤', async () => {
     const fixture = await openDatabase()
     try {
-      const page = await fixture.read.devicePage(1, 10, { deviceStatus: ['UNKNOWN'] }, 2002)
+      const page = await fixture.read.devicePage(1, 10, { deviceStatus: ['UNKNOWN'] }, '2002')
       expect(page.list).toEqual([])
       expect(page.total).toBe('0')
     } finally {
