@@ -41,7 +41,7 @@ import { compileAssemblyPlan } from './assembly-plan.ts'
 import { validateConnection } from './connection-validation.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
-import { coreConflicts, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
+import { coreConflicts, hasCapabilities, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
 
 const NODE = 'IotNode'
 const RELATION = 'BaseNodeRelation'
@@ -328,11 +328,17 @@ export class AssemblyWriteService {
 
       // Kotlin `AssemblyWriter` 字节码 `1671..1746`：停用且三类交互全空时连草稿都不算，
       // 直接拒绝。这条判据排在 enabled 可读点位检查之后、返回视图之前。
+      //
+      // 私有能力也算「配置了物模型」：`compileAssemblyPlan()` 的同一档判据已经把
+      // `privateModel` 算进去（见 `assembly-plan.ts` ②），这里若只数三类绑定，就会
+      // 出现「只有私有属性、没有点位/动作/事件」的合法模板被保存侧拦下、而计划编译
+      // 会放行的分叉。判据只有一份来源，两处显式引用同一个函数。
       if (
         input.enabled !== true
         && (input.properties ?? []).length === 0
         && (input.actions ?? []).length === 0
         && (input.events ?? []).length === 0
+        && !hasCapabilities(privateSections)
       ) {
         throw businessError(400, '请先配置物模型')
       }

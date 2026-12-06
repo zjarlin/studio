@@ -433,6 +433,44 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+  test('无模型、无组件、只有一条私有属性 → 允许保存（私有能力也算物模型）', async () => {
+    await withFixture(async (fixture) => {
+      // 修复前的分叉：`compileAssemblyPlan()` 把私有能力算进「配置了物模型」，
+      // 保存侧的最后一条守卫却只数三类绑定 —— 于是一个只有私有属性的产品模板
+      // 在计划编译放行后仍被「请先配置物模型」拒绝，且没有任何绑定可以补。
+      const saved = await saveRoundTrip(fixture, {
+        modelId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [],
+        privateModel: JSON.stringify({ properties: { flow: { type: 'number' } } }),
+      })
+      expect(saved.revision).toBe('4')
+      expect(JSON.parse(saved.configuration.privateModel ?? 'null')).toEqual({
+        properties: { flow: { type: 'number' } },
+      })
+    })
+  })
+
+  test('私有片段是空对象 → 仍按「请先配置物模型」拒绝', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const message = await messageOf(() => saveRoundTrip(fixture, {
+        modelId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [],
+        privateModel: '{}',
+      }))
+      expect(message).toBe('请先配置物模型')
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+    })
+  })
+
   test('无模型、无组件、只带一条事件草稿 → 允许保存（Kotlin 的草稿分支）', async () => {
     await withFixture(async (fixture) => {
       const saved = await saveRoundTrip(fixture, {
