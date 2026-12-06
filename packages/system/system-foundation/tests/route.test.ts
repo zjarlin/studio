@@ -183,7 +183,7 @@ function configModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB
 
 /** 不带请求体的 `GET`；`query` 用原始串拼接，便于构造重复键与空值。 */
 /** 用例里的登录主体（路由层只判「有没有」，不判角色）。 */
-const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0, accessToken: null }
+const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
 async function get(
   app: RouteApp,

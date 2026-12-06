@@ -39,7 +39,7 @@ import {
 const principal: LoginPrincipal = {
   userId: 7,
   userType: 1,
-  tenantId: 3,
+  tenantId: "3",
   permissions: ["iot:read"],
   roles: ["operator"],
 }
@@ -85,14 +85,14 @@ describe("平台错误", () => {
 
 describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
   test("visitTenantIdOf 优先 visitTenantId，其次主体租户，都没有得到 null", () => {
-    expect(visitTenantIdOf({ principal, visitTenantId: 9 })).toBe(9)
-    expect(visitTenantIdOf({ principal })).toBe(3)
+    expect(visitTenantIdOf({ principal, visitTenantId: "9" })).toBe("9")
+    expect(visitTenantIdOf({ principal })).toBe("3")
     expect(visitTenantIdOf({ principal: null })).toBeNull()
     expect(visitTenantIdOf({})).toBeNull()
     // `??` 把 null 当「没给」，回落到主体租户；要跨到「无租户」得显式写 0 之类，
     // 这一条钉住语义，避免以后有人改成 `||` 或 `in` 判断把 0 也当缺省。
-    expect(visitTenantIdOf({ principal, visitTenantId: null })).toBe(3)
-    expect(visitTenantIdOf({ principal, visitTenantId: 0 })).toBe(0)
+    expect(visitTenantIdOf({ principal, visitTenantId: null })).toBe("3")
+    expect(visitTenantIdOf({ principal, visitTenantId: "0" })).toBe("0")
   })
 
   test("userIdOf 未登录是 null", () => {
@@ -123,7 +123,7 @@ describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
   })
 
   test("HttpContext 是普通对象，跨 JSON 边界不丢字段", () => {
-    const context: HttpContext = { principal, visitTenantId: 3, accessToken: "t" }
+    const context: HttpContext = { principal, visitTenantId: "3", accessToken: "t" }
     const roundTripped = JSON.parse(JSON.stringify(context)) as HttpContext
     expect(roundTripped).toEqual(context)
   })

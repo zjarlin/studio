@@ -53,8 +53,8 @@ afterEach(async () => {
 /** 已登录的 HttpContext（182 上的 admin 是 `userId = 1`、`tenantId = 2002`）。 */
 function adminContext(): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
-    visitTenantId: 2002,
+    principal: { userId: 1, userType: 2, tenantId: "2002", permissions: [], roles: [] },
+    visitTenantId: "2002",
   }
 }
 

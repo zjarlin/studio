@@ -317,7 +317,7 @@ describe('area 路由', () => {
    * 职责边界与生产装配一致。
    */
   /** 用例里的登录主体：只要有 `userId` / `tenantId`，路由层就放行。 */
-  const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0, accessToken: null }
+  const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
   function call(
     app: RouteApp,

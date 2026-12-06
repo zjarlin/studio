@@ -443,9 +443,9 @@ describe("适配器层：没进路由的请求也要有日志", () => {
         request: new Request("http://localhost/admin-api/system/dept/list"),
         status: 403,
         kind: "permission",
-        context: { principal: { userId: 7, tenantId: 2002 } },
+        context: { principal: { userId: 7, tenantId: "2002" } },
       })
-      expect(entries[0]?.fields).toMatchObject({ userId: 7, tenantId: 2002 })
+      expect(entries[0]?.fields).toMatchObject({ userId: 7, tenantId: "2002" })
     } finally {
       release()
     }

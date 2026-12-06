@@ -7,7 +7,7 @@ import type { LegacyRouteModule, LegacyRouteRequest, SystemRequestContextResolve
 
 const ANONYMOUS: HttpContext = {
   principal: null,
-  visitTenantId: 2002,
+  visitTenantId: "2002",
   accessToken: null,
 }
 
@@ -15,11 +15,11 @@ const AUTHENTICATED: HttpContext = {
   principal: {
     userId: 7,
     userType: 1,
-    tenantId: 2002,
+    tenantId: "2002",
     permissions: ['orders:read'],
     roles: ['operator'],
   },
-  visitTenantId: 2002,
+  visitTenantId: "2002",
   accessToken: 'access-token',
 }
 

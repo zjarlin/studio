@@ -29,7 +29,7 @@ import {
  * 都必须带主体，否则会在进处理器之前拿到 401。缺省给它是为了让这些用例
  * 继续只测自己那一件事（协议形状 / 错误通道），而不是每条都写一遍身份。
  */
-const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0 }
+const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0" }
 
 /**
  * 一个最小的功能包后端：只用一个 `new Elysia()`，没有手写路由表。

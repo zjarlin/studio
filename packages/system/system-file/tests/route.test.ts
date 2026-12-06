@@ -195,7 +195,7 @@ interface CallInit {
 }
 
 /** 用例里的登录主体（路由层只判「有没有」）。 */
-const AUTHORIZED = { principal: { userId: 1, tenantId: 0 }, visitTenantId: 0, accessToken: null }
+const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
 /**
  * 发一条请求。
