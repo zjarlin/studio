@@ -84,8 +84,8 @@ function optionalText(value: string | null): string | undefined {
 /**
  * 本次请求的访问租户，统一为十进制字符串。
  *
- * `visitTenantIdOf()` 的平台类型当前是 `number | null`；这里仍先转字符串，
- * 避免规则包内部在租户号上出现任何 `Number()`，并为后续平台类型升级留出口。
+ * `visitTenantIdOf()` 已直接返回十进制字符串；这里保留一次显式归一，
+ * 让规则包内部只接触字符串租户，不在任何入口出现 `Number()`。
  * 未登录由 `requireLegacyPrincipal()` 先拦，走到这里只会是已登录请求。
  */
 function tenantOf(context: HttpContext): string | null {

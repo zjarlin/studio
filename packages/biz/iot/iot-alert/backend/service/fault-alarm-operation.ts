@@ -225,7 +225,7 @@ function trimmedDescriptionOf(raw: string): string {
 async function findAlarm(
   db: Pick<ContractOperationDb, 'pages'>,
   id: string,
-  tenantId: number | null,
+  tenantId: string | null,
 ): Promise<{ readonly processStatus: unknown } | null> {
   const filters: TableFilter[] = [
     { kind: 'equals', property: 'id', value: id },
@@ -245,7 +245,7 @@ async function findAlarm(
 /** 一次计数：`deleted <> 1` + 租户，`status` 为 `null` 时不带状态条件。 */
 async function countOf(
   db: Pick<ContractOperationDb, 'pages'>,
-  tenantId: number | null,
+  tenantId: string | null,
   status: string | null,
 ): Promise<string> {
   const filters: TableFilter[] = [{ kind: 'notEquals', property: 'deleted', value: 1 }]

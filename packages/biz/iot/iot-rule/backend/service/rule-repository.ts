@@ -1,8 +1,9 @@
 /**
- * 规则引擎读侧：`/iot/general-rule-engine/page` 与 `/get` 两条。
+ * 规则引擎定义表的读侧：`/iot/general-rule-engine/page` 与 `/get` 两条。
  *
- * 本批只交这两条——`NotifyPolicyService.ruleOptions()` 与 `RuleOptionService.list()/resolve()`
- * 都依赖它们。其余 11 条规则端点与 `/iot/data-bridge/**` 由 Controller 的 reserved 占位。
+ * `NotifyPolicyService.ruleOptions()` 与 `RuleOptionService.list()/resolve()` 都依赖它们。
+ * 其余规则引擎端点已在 `rule-engine-service.ts` 与 `rule-engine-controller.ts` 实现；
+ * 只有已停用的 `/iot/data-bridge/**` 六条仍由独立 Controller 登记为 reserved。
  *
  * 表映射（`iot_rule_definition`）：
  * - `draft_dsl` 是 JSONB（SQLite 为带 `CHECK(json_valid)` 的 TEXT），读侧取文本再解析；

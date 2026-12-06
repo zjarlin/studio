@@ -19,7 +19,7 @@ import {
 /** 一条告警行的假数据。 */
 interface AlarmRow {
   readonly id: string
-  readonly tenantId: number | null
+  readonly tenantId: string | null
   readonly deleted: number | null
   readonly processStatus: string | null
 }
@@ -73,7 +73,7 @@ function fakeDb(rows: readonly AlarmRow[]): { db: ContractOperationDb; recorder:
   return { db, recorder }
 }
 
-function contextOf(tenantId: number | null, userId: number | null = 1): never {
+function contextOf(tenantId: string | null, userId: number | null = 1): never {
   return { principal: userId === null ? null : { userId }, visitTenantId: tenantId } as never
 }
 
@@ -83,21 +83,21 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
   test('形状错赢过「描述为空」（Jackson 比 service 的第一句更早）', async () => {
     const { db } = fakeDb([])
     // `{"id":"abc","processDescription":"  "}` 在 JVM 上是 body shape，不是「描述不能为空」。
-    await expect(processFaultAlarm(db, contextOf(2002), { id: 'abc', processDescription: '  ' }))
+    await expect(processFaultAlarm(db, contextOf('2002'), { id: 'abc', processDescription: '  ' }))
       .rejects.toThrow(BODY_SHAPE)
     // `processor: {}` 同样：反序列化 DTO 时就炸。
-    await expect(processFaultAlarm(db, contextOf(2002), {
+    await expect(processFaultAlarm(db, contextOf('2002'), {
       id: '1', processDescription: '  ', processor: {},
     })).rejects.toThrow(BODY_SHAPE)
   })
 
   test('形状都对，才轮到「描述不能为空」与长度上限', async () => {
     const { db, recorder } = fakeDb([])
-    await expect(processFaultAlarm(db, contextOf(2002), { id: '1', processDescription: '' }))
+    await expect(processFaultAlarm(db, contextOf('2002'), { id: '1', processDescription: '' }))
       .rejects.toThrow('处理描述不能为空')
-    await expect(processFaultAlarm(db, contextOf(2002), { id: '1', processDescription: '  ' }))
+    await expect(processFaultAlarm(db, contextOf('2002'), { id: '1', processDescription: '  ' }))
       .rejects.toThrow('处理描述不能为空')
-    await expect(processFaultAlarm(db, contextOf(2002), {
+    await expect(processFaultAlarm(db, contextOf('2002'), {
       id: '1', processDescription: 'x'.repeat(1001),
     })).rejects.toThrow('处理描述长度不能超过 1000 个字符')
     // 三条都在业务查询之前：没有任何 update 发出。
@@ -106,9 +106,9 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
 
   test('描述是标量（数字/布尔）时转文本后用，不 400', async () => {
     const { db, recorder } = fakeDb([
-      { id: '1', tenantId: 2002, deleted: 0, processStatus: null },
+      { id: '1', tenantId: '2002', deleted: 0, processStatus: null },
     ])
-    await processFaultAlarm(db, contextOf(2002), { id: '1', processDescription: 123 })
+    await processFaultAlarm(db, contextOf('2002'), { id: '1', processDescription: 123 })
     expect(recorder.updates[0]?.set?.['processDescription']).toBe('123')
   })
 
@@ -116,18 +116,18 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
     // 这条是核心回归：`JSON.parse` 会把 2126811930165989376 读成邻近值，
     // 于是 JVM 200 / TS 1052014000。`receiveOperationBody` 保留原文之后才对。
     const id = '2126811930165989376'
-    const { db, recorder } = fakeDb([{ id, tenantId: 2002, deleted: 0, processStatus: null }])
-    await processFaultAlarm(db, contextOf(2002), { id, processDescription: 'x' })
+    const { db, recorder } = fakeDb([{ id, tenantId: '2002', deleted: 0, processStatus: null }])
+    await processFaultAlarm(db, contextOf('2002'), { id, processDescription: 'x' })
     expect(recorder.updates.length).toBe(1)
     expect(recorder.updates[0]?.where).toEqual({ id })
   })
 
   test('行不存在 / 已处理 两条业务码', async () => {
     const { db } = fakeDb([])
-    await expect(processFaultAlarm(db, contextOf(2002), { id: '1', processDescription: 'x' }))
+    await expect(processFaultAlarm(db, contextOf('2002'), { id: '1', processDescription: 'x' }))
       .rejects.toThrow('IoT 故障告警不存在')
-    const processed = fakeDb([{ id: '1', tenantId: 2002, deleted: 0, processStatus: 'PROCESSED' }])
-    await expect(processFaultAlarm(processed.db, contextOf(2002), { id: '1', processDescription: 'x' }))
+    const processed = fakeDb([{ id: '1', tenantId: '2002', deleted: 0, processStatus: 'PROCESSED' }])
+    await expect(processFaultAlarm(processed.db, contextOf('2002'), { id: '1', processDescription: 'x' }))
       .rejects.toThrow('IoT 故障告警已处理')
     // 已处理的行也不再发 update。
     expect(processed.recorder.updates.length).toBe(0)
@@ -135,23 +135,38 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
 
   test('`deleted = 1` 的行当不存在（判据是 `<> 1`，不是 `= 0`）', async () => {
     // `deleted = 2/3` 在真库里存在且可见，所以不能写成 `= 0`。
-    const hidden = fakeDb([{ id: '1', tenantId: 2002, deleted: 1, processStatus: null }])
-    await expect(processFaultAlarm(hidden.db, contextOf(2002), { id: '1', processDescription: 'x' }))
+    const hidden = fakeDb([{ id: '1', tenantId: '2002', deleted: 1, processStatus: null }])
+    await expect(processFaultAlarm(hidden.db, contextOf('2002'), { id: '1', processDescription: 'x' }))
       .rejects.toThrow('IoT 故障告警不存在')
-    const visible = fakeDb([{ id: '1', tenantId: 2002, deleted: 2, processStatus: null }])
-    await processFaultAlarm(visible.db, contextOf(2002), { id: '1', processDescription: 'x' })
+    const visible = fakeDb([{ id: '1', tenantId: '2002', deleted: 2, processStatus: null }])
+    await processFaultAlarm(visible.db, contextOf('2002'), { id: '1', processDescription: 'x' })
     expect(visible.recorder.updates.length).toBe(1)
   })
 
   test('别的租户的行当不存在', async () => {
-    const { db } = fakeDb([{ id: '1', tenantId: 3000, deleted: 0, processStatus: null }])
-    await expect(processFaultAlarm(db, contextOf(2002), { id: '1', processDescription: 'x' }))
+    const { db } = fakeDb([{ id: '1', tenantId: '3000', deleted: 0, processStatus: null }])
+    await expect(processFaultAlarm(db, contextOf('2002'), { id: '1', processDescription: 'x' }))
       .rejects.toThrow('IoT 故障告警不存在')
   })
 
+  test('19 位租户按十进制文本精确命中：相邻租户不串号', async () => {
+    const tenantId = '9223372036854775807'
+    const adjacent = '9223372036854775806'
+    const { db, recorder } = fakeDb([
+      { id: '1', tenantId, deleted: 0, processStatus: null },
+      { id: '2', tenantId: adjacent, deleted: 0, processStatus: null },
+    ])
+    // `processFaultAlarm` 在「行不存在」前是同步抛出，不能用 `.rejects` 链在返回值上。
+    expect(() => processFaultAlarm(db, contextOf(tenantId), { id: '2', processDescription: 'x' }))
+      .toThrow('IoT 故障告警不存在')
+    expect(recorder.updates.length).toBe(0)
+    await processFaultAlarm(db, contextOf(tenantId), { id: '1', processDescription: 'x' })
+    expect(recorder.updates.length).toBe(1)
+  })
+
   test('落库列：状态、trim 后的描述、处理器、审计列', async () => {
-    const { db, recorder } = fakeDb([{ id: '1', tenantId: 2002, deleted: 0, processStatus: null }])
-    await processFaultAlarm(db, contextOf(2002, 42), { id: '1', processDescription: '  原文  ' })
+    const { db, recorder } = fakeDb([{ id: '1', tenantId: '2002', deleted: 0, processStatus: null }])
+    await processFaultAlarm(db, contextOf('2002', 42), { id: '1', processDescription: '  原文  ' })
     const set = recorder.updates[0]?.set as Record<string, unknown>
     expect(set['processStatus']).toBe('PROCESSED')
     // 描述 trim（`processDescription.trim()`）。
@@ -166,8 +181,8 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
   })
 
   test('给了 processor 就用它的 id（不走当前用户）', async () => {
-    const { db, recorder } = fakeDb([{ id: '1', tenantId: 2002, deleted: 0, processStatus: null }])
-    await processFaultAlarm(db, contextOf(2002, 42), {
+    const { db, recorder } = fakeDb([{ id: '1', tenantId: '2002', deleted: 0, processStatus: null }])
+    await processFaultAlarm(db, contextOf('2002', 42), {
       id: '1', processDescription: 'x', processor: { id: 777 },
     })
     expect(recorder.updates[0]?.set?.['processorId']).toBe('777')
@@ -186,14 +201,14 @@ describe('faultAlarmStatistics：分项之和 ≠ total', () => {
   test('NULL / 空串的 process_status 只计入 total', async () => {
     // 真库实测 180 = 0 + 0 + 30 + 150 个 NULL —— 这个不等式是**正确**行为。
     const { db } = fakeDb([
-      { id: '1', tenantId: 2002, deleted: 0, processStatus: 'PENDING' },
-      { id: '2', tenantId: 2002, deleted: 0, processStatus: 'PROCESSING' },
-      { id: '3', tenantId: 2002, deleted: 0, processStatus: 'PROCESSED' },
-      { id: '4', tenantId: 2002, deleted: 0, processStatus: null },
-      { id: '5', tenantId: 2002, deleted: 0, processStatus: '' },
-      { id: '6', tenantId: 2002, deleted: 0, processStatus: 'nonsense' },
+      { id: '1', tenantId: '2002', deleted: 0, processStatus: 'PENDING' },
+      { id: '2', tenantId: '2002', deleted: 0, processStatus: 'PROCESSING' },
+      { id: '3', tenantId: '2002', deleted: 0, processStatus: 'PROCESSED' },
+      { id: '4', tenantId: '2002', deleted: 0, processStatus: null },
+      { id: '5', tenantId: '2002', deleted: 0, processStatus: '' },
+      { id: '6', tenantId: '2002', deleted: 0, processStatus: 'nonsense' },
     ])
-    const view = await faultAlarmStatistics(db, contextOf(2002), {}) as Record<string, string>
+    const view = await faultAlarmStatistics(db, contextOf('2002'), {}) as Record<string, string>
     expect(view).toEqual({
       pendingCount: '1',
       processedCount: '1',
@@ -208,30 +223,47 @@ describe('faultAlarmStatistics：分项之和 ≠ total', () => {
   test('**键序是字母序**（Jackson 开了 SORT_PROPERTIES_ALPHABETICALLY）', async () => {
     // 与 `DeviceStatusCountView` 的声明序**相反**，两边都照抄。
     const { db } = fakeDb([])
-    const view = await faultAlarmStatistics(db, contextOf(2002), {})
+    const view = await faultAlarmStatistics(db, contextOf('2002'), {})
     expect(Object.keys(view as object))
       .toEqual(['pendingCount', 'processedCount', 'processingCount', 'totalCount'])
   })
 
   test('`deleted = 2/3` 的行计入（判据 `<> 1`）', async () => {
     const { db } = fakeDb([
-      { id: '1', tenantId: 2002, deleted: 2, processStatus: 'PROCESSED' },
-      { id: '2', tenantId: 2002, deleted: 3, processStatus: 'PROCESSED' },
-      { id: '3', tenantId: 2002, deleted: 1, processStatus: 'PROCESSED' },
+      { id: '1', tenantId: '2002', deleted: 2, processStatus: 'PROCESSED' },
+      { id: '2', tenantId: '2002', deleted: 3, processStatus: 'PROCESSED' },
+      { id: '3', tenantId: '2002', deleted: 1, processStatus: 'PROCESSED' },
     ])
-    const view = await faultAlarmStatistics(db, contextOf(2002), {}) as Record<string, string>
+    const view = await faultAlarmStatistics(db, contextOf('2002'), {}) as Record<string, string>
     expect(view['processedCount']).toBe('2')
     expect(view['totalCount']).toBe('2')
   })
 
   test('别的租户的行不计入', async () => {
     const { db } = fakeDb([
-      { id: '1', tenantId: 2002, deleted: 0, processStatus: 'PROCESSED' },
-      { id: '2', tenantId: 3000, deleted: 0, processStatus: 'PROCESSED' },
+      { id: '1', tenantId: '2002', deleted: 0, processStatus: 'PROCESSED' },
+      { id: '2', tenantId: '3000', deleted: 0, processStatus: 'PROCESSED' },
     ])
-    const view = await faultAlarmStatistics(db, contextOf(2002), {}) as Record<string, string>
+    const view = await faultAlarmStatistics(db, contextOf('2002'), {}) as Record<string, string>
     expect(view['processedCount']).toBe('1')
     expect(view['totalCount']).toBe('1')
+  })
+
+  test('19 位租户统计：相邻租户的行不计入', async () => {
+    const tenantId = '9223372036854775807'
+    const adjacent = '9223372036854775806'
+    const { db } = fakeDb([
+      { id: '1', tenantId, deleted: 0, processStatus: 'PROCESSED' },
+      { id: '2', tenantId: adjacent, deleted: 0, processStatus: 'PROCESSED' },
+      { id: '3', tenantId, deleted: 0, processStatus: 'PENDING' },
+    ])
+    const view = await faultAlarmStatistics(db, contextOf(tenantId), {}) as Record<string, string>
+    expect(view).toEqual({
+      pendingCount: '1',
+      processedCount: '1',
+      processingCount: '0',
+      totalCount: '2',
+    })
   })
 
   test('匿名 401（这条端点在契约里是 authenticated: true）', async () => {
