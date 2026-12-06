@@ -39,6 +39,7 @@ import {
 } from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
+import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import type {
   AssemblyEventView,
   AssemblyHistoryPage,
@@ -577,8 +578,8 @@ export class TelemetryQueryService {
     tenantId: number | null,
     after?: string | null,
   ): Promise<readonly AssemblyEventView[]> {
-    const cursor = after === null || after === undefined || after.trim().length === 0 ? 0 : Number(after)
-    if (!Number.isSafeInteger(cursor) || cursor < 0 || (after !== null && after !== undefined && !/^\d+$/.test(after.trim()))) {
+    const cursor = eventCursorOf(after)
+    if (cursor === null) {
       throw platformError('validation', '事件游标无效')
     }
     const nodeParam = await this.nodeOf(kind, id, tenantId)
@@ -710,6 +711,20 @@ export class TelemetryQueryService {
   private timeValue(millis: number): string | number {
     return this.db.dialect() === 'sqlite' ? millis : new Date(millis).toISOString()
   }
+}
+
+/**
+ * 事件 id 是 bigint 雪花号，游标必须保留十进制字符串。
+ *
+ * 修前 `Number(after)` 之后又要求 `Number.isSafeInteger`：19 位 id 超过 2^53，
+ * 任何合法游标都被判成无效，SSE 从第一条事件之后开始 400 并关流。这里复用
+ * JVM Long 的字符与范围判据，只接受非负十进制串，并返回规范化字符串。
+ */
+function eventCursorOf(after: string | null | undefined): string | null {
+  const textValue = after === null || after === undefined ? '' : after.trim()
+  if (textValue === '') return '0'
+  if (!/^\d+$/.test(textValue)) return null
+  return javaLongOrNullOf(textValue)
 }
 
 // ------------------------------------------------------------------ 行形状

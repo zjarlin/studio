@@ -772,6 +772,40 @@ describe('运行时查询（真 sql.js）', () => {
     })
   })
 
+  test('events：19 位游标不被判无效，且严格大于不重放', async () => {
+    // `iot_observed_event.id` 是 bigint 雪花号。修前 `events(after)` 先 `Number(after)`
+    // 再要求 `Number.isSafeInteger(cursor)`：19 位 id 超过 2^53，任何合法游标都会被
+    // 判成「事件游标无效」。SSE 首轮用 `0` 能查出事件，推进到第一条 19 位 id 后，
+    // 下一次轮询就 400 并关流。
+    await withFixture(async ({ db }) => {
+      // 三条 19 位 id：游标之前、正好等于游标、下一条应返回的事件。
+      // sql.js 的 INTEGER 列按 64 位整数存，只有绑定值仍是字符串时才不会被
+      // 驱动提前转成双精度。
+      const events = [
+        ['9007199254740991', 'before'],
+        ['9007199254740993', 'cursor'],
+        ['9007199254740995', 'after'],
+      ] as const
+      for (const [id, key] of events) {
+        await insertFor(db, `INSERT INTO iot_observed_event(
+          id, device_node_id, tenant_id, configuration_revision,
+          interaction_key, source, received_at
+        ) VALUES (?,?,?,?,?,?,?)`, [
+          id, OWNER, 7, '3', key, 'mqtt', 1_800_000_000_000,
+        ])
+      }
+      const views = new AssemblyViewService(db)
+      const telemetry = new TelemetryQueryService(db, views)
+      const rows = await telemetry.events('device', DEVICE, 7, '9007199254740993')
+      // 严格大于：游标那条本身不返回；之前那条也不返回。
+      expect(rows.map((row) => row.id)).toEqual(['9007199254740995'])
+      expect(rows.map((row) => row.key)).toEqual(['after'])
+      // 空游标等价于 `0`，三条都在。
+      const all = await telemetry.events('device', DEVICE, 7, null)
+      expect(all.map((row) => row.id)).toEqual(events.map(([id]) => id))
+    })
+  })
+
   test('status：ENABLED + 未改版 + next_poll_at 过期 → STALE；停用 → DISABLED', async () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
