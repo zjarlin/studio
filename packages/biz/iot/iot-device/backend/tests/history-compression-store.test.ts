@@ -648,10 +648,11 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     }
   })
 
-  test('PostgreSQL 方言的守卫读取带 FOR UPDATE OF s，锁住装配状态行', async () => {
+  test('PostgreSQL 方言的守卫同时锁住装配状态与设备节点', async () => {
     const { db } = memoryDb()
     const statements: string[] = []
     // 只断言 SQL 形状：真实 PG 并发时序需要独立库与两个事务，本地 SQLite 无法证明。
+    // `s` 挡改版，`n` 挡设备归档；缺少 `n` 时触发器更新节点行不会与事件事务互斥。
     const store = new RuntimeTelemetryStore({
       dialect: () => 'postgres',
       query: async () => ({ rows: [], rowCount: 0 }),
@@ -684,6 +685,40 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     expect(committed?.tenantId).toBe('7')
     expect(committed?.sourceTimeMillis).toBeNull()
     expect(committed?.receivedAtMillis).toBe(Date.parse('2026-12-06T10:00:00Z'))
-    expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s/)
+    expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s, n/)
+  })
+
+  test('SQLite 方言的守卫不带 FOR UPDATE', async () => {
+    const { db } = memoryDb()
+    const statements: string[] = []
+    const store = new RuntimeTelemetryStore({
+      dialect: () => 'sqlite',
+      query: async () => ({ rows: [], rowCount: 0 }),
+      transaction: async (work) => {
+        const session = {
+          query: async (text: string) => {
+            statements.push(text)
+            if (/^\s*SELECT/i.test(text)) {
+              return { rows: [{ tenant_id: '7', device_id: '11' }], rowCount: 1 }
+            }
+            if (/INSERT INTO iot_observed_event/i.test(text)) {
+              return { rows: [{ id: '9007199254740993', received_at: 1 }], rowCount: 1 }
+            }
+            return { rows: [], rowCount: 1 }
+          },
+          get sql(): never {
+            throw new Error('本用例只检查 SQL 形状')
+          },
+        } as unknown as OrmSession
+        return await work(session)
+      },
+    } as OperationDb)
+
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'opcua',
+      data: { Severity: 1 },
+    })).not.toBeNull()
+    expect(statements[0]).not.toMatch(/FOR UPDATE/i)
   })
 })

@@ -33,6 +33,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { Client } from 'pg'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
 import {
   Db,
@@ -40,12 +41,13 @@ import {
   splitModelsOfDescriptors,
   type Db as DbConnection,
   type ModelDescriptor,
+  type OrmSession,
 } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
-import { RuntimeTelemetryStore } from '../runtime/telemetry-store.ts'
+import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 
@@ -836,6 +838,94 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
       )
       expect(state.rows[0]?.state).toBe('RUNNING')
       expect(await store.claimOperations(10)).toEqual([])
+    })
+  })
+
+  test('appendObservedEvent() 与设备归档共享节点行锁', async () => {
+    await withFixture(async (fixture) => {
+      const db = fixture.db
+      let releaseGuard!: () => void
+      const release = new Promise<void>((resolve) => { releaseGuard = resolve })
+
+      // 先建好第二条连接，避免把 TCP / 认证耗时误当成行锁等待。归档事务必须
+      // 事先在线，才能用「短窗口内是否完成」区分 `FOR UPDATE OF s` 与 `s, n`。
+      const archiveClient = new Client({ connectionString: url })
+      await archiveClient.connect()
+      let eventWrite: ReturnType<RuntimeTelemetryStore['appendObservedEvent']> | undefined
+      let archive: Promise<unknown> | undefined
+      let guardReleased = false
+      const releaseOnce = () => {
+        if (guardReleased) return
+        guardReleased = true
+        releaseGuard()
+      }
+
+      try {
+        let guardHeld!: () => void
+        const held = new Promise<void>((resolve) => { guardHeld = resolve })
+
+        // 包装生产 `Db` 的事务会话：守卫 SELECT 正常执行，INSERT 前停住，让第二条
+        // 已连接的会话尝试归档同一节点。这里不复写守卫 SQL，因此把生产 SQL 改回
+        // 只锁 `s` 时，归档会越过守卫提交，`settledEarly` 变真，用例必然失败。
+        let statementCount = 0
+        const wrapped: OperationDb = {
+          dialect: () => db.dialect(),
+          query: (text: string, params?: readonly unknown[]) => db.query(text, params),
+          transaction: async <T>(work: (session: OrmSession) => Promise<T>, driver?: string) =>
+            await db.transaction(async (session) => {
+              const paused = {
+                async query<R extends object = Record<string, unknown>>(
+                  text: string,
+                  params?: readonly unknown[],
+                ) {
+                  const result = await session.query<R>(text, params)
+                  statementCount += 1
+                  if (statementCount === 1) {
+                    guardHeld()
+                    await release
+                  }
+                  return result
+                },
+                get sql(): never {
+                  throw new Error('本用例只透传 query()')
+                },
+              } as unknown as OrmSession
+              return await work(paused)
+            }, driver),
+        }
+        const store = new RuntimeTelemetryStore(wrapped)
+        eventWrite = store.appendObservedEvent({ nodeId: OWNER, revision: '3' }, {
+          key: 'alarm', source: 'opcua', data: { Severity: 1 },
+        })
+
+        await held
+        // 第二条连接：模拟设备删除触发器把同一节点的 `archived` 置真。
+        let archiveSettled = false
+        archive = archiveClient.query(
+          'UPDATE iot_node SET archived = true WHERE id = $1', [OWNER],
+        ).then((result) => {
+          archiveSettled = true
+          return result
+        })
+        const settledEarly = await Promise.race([
+          archive.then(() => true),
+          Bun.sleep(300).then(() => false),
+        ])
+        // 先放行再断言：旧 SQL 下事件事务也必须结束，否则失败路径会把测试挂死。
+        releaseOnce()
+        expect(await eventWrite).toMatchObject({ nodeId: OWNER })
+        await archive
+        expect(settledEarly).toBe(false)
+        expect(archiveSettled).toBe(true)
+        expect(await store.appendObservedEvent({ nodeId: OWNER, revision: '3' }, {
+          key: 'alarm', source: 'opcua', data: { Severity: 2 },
+        })).toBeNull()
+      } finally {
+        releaseOnce()
+        if (eventWrite !== undefined) await eventWrite.catch(() => undefined)
+        if (archive !== undefined) await archive.catch(() => undefined)
+        await archiveClient.end()
+      }
     })
   })
 

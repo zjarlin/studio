@@ -317,9 +317,11 @@ export class RuntimeTelemetryStore {
     },
   ): Promise<AppendObservedEventResult | null> {
     const outcome = await this.db.transaction(async (session) => {
-      // PG 默认 READ COMMITTED：守卫 SELECT 与 INSERT 之间，装配改版事务可能提交。
-      // `FOR UPDATE OF s` 锁住 state 行，改版更新会在本事务提交后才继续，事件不会
-      // 以旧 revision 混入新装配。SQLite 的事务写入本身串行，不需要也不支持该子句。
+      // PG 默认 READ COMMITTED：守卫 SELECT 与 INSERT 之间，装配改版或设备归档事务
+      // 可能提交。`FOR UPDATE OF s, n` 同时锁住装配状态与设备节点：改版和归档都要
+      // 等本事务提交，事件不会以旧 revision 或已归档设备混入新装配。只锁 `s` 不够：
+      // 设备删除先改 `iot_device`，再由触发器把 `iot_node.archived` 置真，它不经过
+      // `s` 的行锁。SQLite 的事务写入本身串行，不需要也不支持该子句。
       //
       // 守卫查询一并取回精确租户文本与设备标识：后者不能从 `view.owner` 推，
       // 产品级装配没有单一设备，而事件行只挂在设备节点上。
@@ -328,7 +330,7 @@ export class RuntimeTelemetryStore {
         + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
         + `AND s.enabled = ? AND n.archived = ?`
-        + (this.isSqlite ? '' : ' FOR UPDATE OF s'),
+        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
       const owner = current.rows[0]
       if (owner === undefined) return null
