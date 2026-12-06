@@ -469,6 +469,25 @@ async function withFixture(work: (fixture: Fixture) => Promise<void>): Promise<v
   }
 }
 
+/** 只改一列；值仍走 `$n` 绑定，避免把 19 位租户写成 SQL 字面量。 */
+async function update(
+  fixture: Fixture,
+  table: string,
+  values: Readonly<Record<string, unknown>>,
+  where: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  const setColumns = Object.keys(values)
+  const whereColumns = Object.keys(where)
+  const setClause = setColumns.map((column, index) => `${column} = $${index + 1}`).join(', ')
+  const whereClause = whereColumns
+    .map((column, index) => `${column} = $${setColumns.length + index + 1}`)
+    .join(' AND ')
+  await fixture.db.connection().query(
+    `UPDATE ${table} SET ${setClause} WHERE ${whereClause}`,
+    [...setColumns.map((column) => values[column]), ...whereColumns.map((column) => where[column])],
+  )
+}
+
 describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
   test('本体：模型 / 产品 / 状态 / 协议 / 两条连接按边上的 sort 排', async () => {
     await withFixture(async ({ db }) => {
@@ -508,6 +527,19 @@ describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
       expect(rpm?.offset).toBe(2)
       expect(rpm?.quadratic).toBe(0.1)
       expect(rpm?.historyPrecision).toBe(1)
+    })
+  })
+
+  test('19 位租户以十进制文本命中装配视图，相邻租户仍不可见', async () => {
+    // 采集与写指令运行时把 `CAST(tenant_id AS TEXT)` 的结果原样传进来。这条在 PG 上
+    // 守住的是两件事：字符串参数与 BIGINT 列的精确比较，以及租户谓词不漏到相邻值。
+    await withFixture(async (fixture) => {
+      const tenant = '2080523674778288136'
+      await update(fixture, 'iot_node', { tenant_id: tenant }, { id: OWNER })
+      const service = new AssemblyViewService(fixture.db)
+      expect((await service.view('device', DEVICE, tenant)).nodeId).toBe(OWNER)
+      await expect(service.view('device', DEVICE, '2080523674778288137'))
+        .rejects.toThrow('资产尚未建立图身份或无权访问')
     })
   })
 

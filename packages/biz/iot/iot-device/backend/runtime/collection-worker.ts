@@ -14,7 +14,8 @@
  * 产生事件。两者与轮询任务并行、共用同一 `AbortSignal`，最终都写
  * `iot_observed_event`。
  *
- * 协议不支持结构化事件（plc4x / MQTT）时不建无意义会话，也不退化成轮询值。
+ * 协议不支持结构化事件（当前仅 `plc4x-ts`）时不建无意义会话，也不退化成轮询值；
+ * MQTT 已声明 `supportsEvents: true`，走同一条事件订阅路径。
  */
 import type {
   AssemblyView,
