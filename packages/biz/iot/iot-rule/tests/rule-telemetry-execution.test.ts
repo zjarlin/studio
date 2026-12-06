@@ -146,6 +146,42 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
   })
 })
 
+describe('告警写侧的数值原文', () => {
+  test('命中条件后 metric_value / threshold_value 使用精确十进制，不经 Number() 舍入', async () => {
+    // 事件载荷在 `iot-device` 里按十进制原文保留；19 位值超出双精度范围。
+    const highPrecision: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: {
+          type: 'CONDITION',
+          left: 'device.event.alarm.Severity',
+          operator: 'GT',
+          right: '9007199254740992',
+        },
+      },
+      triggerModes: ['EVENT'],
+    }
+    const h = harness('60', undefined, highPrecision)
+    const result = await h.service.run({
+      versionId: 'v1',
+      from: '',
+      to: '',
+      mode: 'EVENT',
+      facts: { 'device.event.alarm.Severity': '9007199254740993' },
+    })
+    expect(result.alarmsCreated).toBe(1)
+    const insert = h.transactionQueries.find((query) => query.sql.includes('INSERT INTO iot_fault_alarm'))
+    expect(insert).toBeDefined()
+    // 列顺序：..., metric_name, metric_value, process_status, ... threshold_value, ...
+    // 2026-12-02 的 TS 直译把两个值放在 result.facts 上读取，但 evaluator 只回顶层，
+    // 结果两列恒为空串。这里直接锁绑定参数，防止再次退化成空值或双精度。
+    expect(insert?.params).toContain('9007199254740993')
+    expect(insert?.params).toContain('9007199254740992')
+  })
+})
+
 describe('事件事实覆盖（一次性）', () => {
   const eventDsl: RuleDsl = {
     dslVersion: '1.0',

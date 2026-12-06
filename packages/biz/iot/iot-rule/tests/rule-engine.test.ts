@@ -166,6 +166,61 @@ describe('S3 规则求值器：比较算子与表达式组', () => {
     expect(() => evaluateExpression({ type: 'GROUP', groupOperator: 'NOT', children: [] }, {})).toThrow()
   })
 
+  test('数值比较不经 Number()：19 位整数、浮点误差与科学计数法保持精确', () => {
+    // 两个相邻 19 位整数在双精度里相等；精确比较必须区分。
+    expect(evaluateCondition('a', 'GT', '9007199254740992', undefined, { a: '9007199254740993' })).toBe(true)
+    expect(evaluateCondition('a', 'EQ', '9007199254740992', undefined, { a: '9007199254740993' })).toBe(false)
+    expect(evaluateCondition('a', 'LT', '9223372036854775807', undefined, { a: '9223372036854775806' })).toBe(true)
+    // 0.1 + 0.2 的双精度结果确实大于 0.3；精确比较保留这个事实。
+    expect(evaluateCondition('a', 'GT', 0.3, undefined, { a: 0.1 + 0.2 })).toBe(true)
+    expect(evaluateCondition('a', 'EQ', '0.30', undefined, { a: '0.3000' })).toBe(true)
+    // 指数形式与定点形式是同一个值；前导零、正号与 -0 也按数值规范化。
+    expect(evaluateCondition('a', 'EQ', '1e3', undefined, { a: '1000.000' })).toBe(true)
+    expect(evaluateCondition('a', 'EQ', '+2', undefined, { a: '002' })).toBe(true)
+    expect(evaluateCondition('a', 'EQ', 0, undefined, { a: '-0.0' })).toBe(true)
+    // 非十进制文本仍不参与数值比较，避免把 'ONLINE' 当成 0 或无穷。
+    expect(evaluateCondition('a', 'GT', 1, undefined, { a: 'ONLINE' })).toBe(false)
+    expect(evaluateCondition('a', 'GT', 1, undefined, { a: '12px' })).toBe(false)
+  })
+
+  test('条件命中的精确值进入 facts，供告警列保留原文', () => {
+    const compiled = compiler.compile(conditionDsl('GT', '9007199254740992'))
+    const matched = evaluate(compiled, context({ 'device.telemetry.temperature': '9007199254740993' }))
+    expect(matched.matched).toBe(true)
+    // 顶层是旧数值投影（双精度）；告警写侧读取的是 facts 里的精确文本。
+    expect(matched.facts.actualValue).toBe('9007199254740993')
+    expect(matched.facts.expectedValue).toBe('9007199254740992')
+    expect(matched.actualValue).toBe(9007199254740992)
+  })
+
+  test('聚合阈值比较按精确十进制，不用浮点差误判', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCH_RATIO', operator: 'EQ', value: 0.1 },
+    }
+    const compiled = compiler.compile(dsl)
+    const result = evaluate(compiled, {
+      ...context({}),
+      items: [
+        // 命中 1 / 总 10；JS 里 1 / 10 仍为 0.1，这里锁定规范化的十进制表示。
+        { id: '1', name: 'a', facts: { temperature: 90 }, samples: [] },
+        ...Array.from({ length: 9 }, (_, index) => ({
+          id: String(index + 2),
+          name: `b${index}`,
+          facts: { temperature: 60 },
+          samples: [],
+        })),
+      ],
+    })
+    expect(result.matched).toBe(true)
+    expect(result.facts.actualValue).toBe('0.1')
+    expect(result.facts.expectedValue).toBe('0.1')
+  })
+
   test('完整 evaluate：CONDITION 命中/未命中与 reason', () => {
     const compiled = compiler.compile(conditionDsl('GT', 80))
     expect(evaluate(compiled, context({ 'device.telemetry.temperature': 95 })).matched).toBe(true)

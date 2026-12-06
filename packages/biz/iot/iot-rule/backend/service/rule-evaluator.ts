@@ -16,6 +16,7 @@ import type {
   RuleWhenDsl,
 } from '../../shared/index.ts'
 import type { CompiledRule } from './rule-compiler.ts'
+import { compareDecimal, decimalTextOf, parseDecimal } from './rule-number.ts'
 
 export interface EvaluationItem {
   readonly id: string
@@ -48,6 +49,9 @@ export interface EvaluationResult {
   readonly facts: Readonly<Record<string, unknown>>
 }
 
+/** 顶层数值投影只接受 `number | string`；`bigint` 不允许再转成 `number`。 */
+type ProjectableValue = number | string
+
 const MAX_SAMPLE_GAP_MS = 60_000
 
 /** 旧 DSL 的可选字段会以 null 落到 JSON：null 与 undefined 一样视为未配置。 */
@@ -71,9 +75,11 @@ export function evaluate(compiled: CompiledRule, context: EvaluationContext): Ev
   if (dsl.when.type === 'CONDITION') {
     const matched = evaluateExpression(dsl.when.predicate, context.facts)
     const leaf = singleLeaf(dsl.when.predicate)
+    const actual = projectInput(leaf?.left === undefined ? undefined : resolveFact(leaf.left, context.facts))
+    const expected = projectInput(leaf?.right === undefined ? undefined : resolveRight(leaf.right, context.facts))
     return result(matched, matched ? '条件满足' : '条件不满足', context.facts, {
-      ...(leaf?.left === undefined ? {} : { actual: resolveFact(leaf.left, context.facts) }),
-      ...(leaf?.right === undefined ? {} : { expected: leaf.right }),
+      ...(actual === undefined ? {} : { actual }),
+      ...(expected === undefined ? {} : { expected }),
     })
   }
   return evaluateAggregate(dsl.when, context)
@@ -123,14 +129,17 @@ export function evaluateCondition(
     case 'CONTAINS': return fact !== null && fact !== undefined && String(fact).includes(String(resolvedRight ?? ''))
     case 'NOT_CONTAINS': return fact !== null && fact !== undefined && !String(fact).includes(String(resolvedRight ?? ''))
     default: {
-      const a = toNumber(fact)
-      const b = toNumber(resolvedRight)
-      if (a === null || b === null) return false
+      // 19 位设备编号、长整型事件字段与高精度小数都可能是十进制文本。先转
+      // JavaScript `number` 会把相邻值舍成同一个双精度数，规则因此漏报或误报。
+      const left = parseDecimal(fact)
+      const right = parseDecimal(resolvedRight)
+      if (left === null || right === null) return false
+      const comparison = compareDecimal(left, right)
       switch (operator) {
-        case 'GT': return a > b
-        case 'GE': return a >= b
-        case 'LT': return a < b
-        case 'LE': return a <= b
+        case 'GT': return comparison > 0
+        case 'GE': return comparison >= 0
+        case 'LT': return comparison < 0
+        case 'LE': return comparison <= 0
         default: return false
       }
     }
@@ -173,9 +182,19 @@ function evaluateAggregate(when: RuleWhenDsl, context: EvaluationContext): Evalu
     facts.baselineAvailable = true
     facts.baselineKind = when.baseline?.kind ?? 'PREVIOUS_PERIOD'
   }
-  const expected = Number(having.value)
-  const matched = compareByOperator(current, expected, having.operator)
-  return result(matched, matched ? '聚合条件满足' : '聚合条件不满足', facts, { actual: current, expected })
+  // 聚合指标是计数或比值，最终仍以十进制文本参与比较：这样阈值 `0.1` 与
+  // 计算出的 `0.10000000000000002` 不会被双精度误差误判成相等。
+  const expected = parseDecimal(having.value)
+  const actual = parseDecimal(current)
+  const matched = expected === null || actual === null
+    ? false
+    : compareByOperator(compareDecimal(actual, expected), having.operator)
+  return result(
+    matched,
+    matched ? '聚合条件满足' : '聚合条件不满足',
+    facts,
+    { actual: current, expected: typeof having.value === 'string' ? having.value : String(having.value) },
+  )
 }
 
 function aggregateOf(metric: RuleAggregateMetric, matched: number, total: number, ratio: number): number {
@@ -185,14 +204,15 @@ function aggregateOf(metric: RuleAggregateMetric, matched: number, total: number
   return ratio
 }
 
-function compareByOperator(a: number, b: number, operator: RuleComparisonOperator): boolean {
+/** 聚合阈值比较只接收已经精确解析出的十进制结果。 */
+function compareByOperator(comparison: number, operator: RuleComparisonOperator): boolean {
   switch (operator) {
-    case 'EQ': return a === b
-    case 'NE': return a !== b
-    case 'GT': return a > b
-    case 'GE': return a >= b
-    case 'LT': return a < b
-    case 'LE': return a <= b
+    case 'EQ': return comparison === 0
+    case 'NE': return comparison !== 0
+    case 'GT': return comparison > 0
+    case 'GE': return comparison >= 0
+    case 'LT': return comparison < 0
+    case 'LE': return comparison <= 0
     default: return false
   }
 }
@@ -245,20 +265,25 @@ function resolveFact(path: string, facts: Readonly<Record<string, unknown>>): un
 }
 
 function resolveRight(value: unknown, facts: Readonly<Record<string, unknown>>): unknown {
-  if (typeof value === 'string' && value.includes('.')) return resolveFact(value, facts)
+  // `right` 含点时按字段路径解析，但十进制字面量本身也含点（`0.30`、`1.5`）。
+  // 若把它当路径，去 facts 里查 `0.30` 只会得到 undefined，阈值条件恒假。
+  // 纯十进制文本必须优先当字面量；真正的字段路径（`device.threshold`）不以
+  // 数字开头，两者不会冲突。
+  if (typeof value === 'string' && value.includes('.') && parseDecimal(value) === null) {
+    return resolveFact(value, facts)
+  }
   return value
 }
 
 function compareEquality(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
-  if (isNumberLike(a) && isNumberLike(b)) return toNumber(a) === toNumber(b)
+  const left = parseDecimal(a)
+  const right = parseDecimal(b)
+  if (left !== null && right !== null) return compareDecimal(left, right) === 0
   return String(a ?? '') === String(b ?? '')
 }
 
-function isNumberLike(value: unknown): boolean {
-  return typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
-}
-
+/** 给旧的数值投影接口保留有限数；精确文本走 `facts.actualValue` / `expectedValue`。 */
 function toNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value === 'string' && value.trim() !== '') {
@@ -272,13 +297,39 @@ function result(
   matched: boolean,
   reason: string,
   facts: Readonly<Record<string, unknown>>,
-  extra: { readonly actual?: unknown; readonly expected?: unknown } = {},
+  extra: { readonly actual?: ProjectableValue; readonly expected?: ProjectableValue } = {},
 ): EvaluationResult {
+  // 告警写入与执行记录读取的是 `facts`，不是顶层投影。把精确十进制文本放进
+  // facts，`iot_fault_alarm.metric_value` / `threshold_value` 才能保留 19 位
+  // 原文；顶层字段仍保留旧数值形态，避免改坏只读模拟的既有消费者。
+  const actualText = valueTextOf(extra.actual)
+  const expectedText = valueTextOf(extra.expected)
+  const exactFacts = {
+    ...facts,
+    ...(actualText === undefined ? {} : { actualValue: actualText }),
+    ...(expectedText === undefined ? {} : { expectedValue: expectedText }),
+  }
   return {
     matched,
     reason,
-    facts,
+    facts: exactFacts,
     actualValue: extra.actual === undefined ? null : toNumber(extra.actual),
     expectedValue: extra.expected === undefined ? null : toNumber(extra.expected),
   }
+}
+
+/** 数值一律用精确十进制文本；非数值标量保留原字符串，空值不下发。 */
+function valueTextOf(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  const decimal = decimalTextOf(value)
+  if (decimal !== null) return decimal
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') return String(value)
+  return undefined
+}
+
+/** 顶层接口只保留历史数值投影；`bigint` 与对象值不再进入这里。 */
+function projectInput(value: unknown): ProjectableValue | undefined {
+  if (typeof value === 'number' || typeof value === 'string') return value
+  return undefined
 }
