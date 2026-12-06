@@ -75,7 +75,7 @@ export function conditionsOf(query: URLSearchParams): Conditions {
 export function filtersOf(
   spec: ContractCrudSpec,
   conditions: Conditions,
-  tenantId: number | null,
+  tenantId: string | null,
 ): readonly TableFilter[] {
   const simple: QueryFilterSpec[] = []
   const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
@@ -147,7 +147,7 @@ export function filtersOf(
  */
 export function scopeFiltersOf(
   spec: ContractCrudSpec,
-  tenantId: number | null,
+  tenantId: string | null,
 ): readonly TableFilter[] {
   const filters: TableFilter[] = []
   // `deleted <> 1`（不是 `= 0`，也不是 `is null or <> 1`）：理由见
@@ -264,7 +264,7 @@ function nestedFilterOf(
   spec: ContractCrudSpec,
   field: QueryField,
   conditions: Conditions,
-  tenantId: number | null,
+  tenantId: string | null,
 ): TableFilter | undefined {
   const [relationProperty, relatedProperty] = field.propertyName.split('.', 2)
   if (relationProperty === undefined || relatedProperty === undefined) return undefined

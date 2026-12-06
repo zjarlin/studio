@@ -66,7 +66,7 @@ export async function associationViewsOf(
   db: AssociationDb,
   spec: ContractCrudSpec,
   rows: readonly Row[],
-  tenantId: number | null,
+  tenantId: string | null,
 ): Promise<readonly Readonly<Record<string, unknown>>[]> {
   const builder = new AssociationBuilder(db, spec, tenantId)
   return builder.build(rows)
@@ -85,7 +85,7 @@ class AssociationBuilder {
   constructor(
     private readonly db: AssociationDb,
     private readonly spec: ContractCrudSpec,
-    private readonly tenantId: number | null,
+    private readonly tenantId: string | null,
   ) {}
 
   async build(rows: readonly Row[]): Promise<readonly Readonly<Record<string, unknown>>[]> {
@@ -438,7 +438,7 @@ function associationProjectionOf(
 function inScope(
   row: Row,
   scope: { readonly deleted: string | null; readonly tenant: string | null } | undefined,
-  tenantId: number | null,
+  tenantId: string | null,
 ): boolean {
   if (scope === undefined) return true
   if (scope.deleted !== null) {

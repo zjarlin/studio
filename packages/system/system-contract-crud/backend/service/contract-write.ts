@@ -921,7 +921,7 @@ export class ContractWriteService {
   private async existingOf(
     spec: ContractCrudSpec,
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<{ readonly id: string; readonly createTime: string; readonly tenantId: string | null } | undefined> {
     const properties: string[] = ['id']
     if (spec.columnTypes.has('createTime')) properties.push('createTime')
@@ -951,7 +951,7 @@ export class ContractWriteService {
   private async visibleIdsOf(
     spec: ContractCrudSpec,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly string[]> {
     const properties: string[] = ['id']
     if (spec.deletedProperty !== null && spec.columnTypes.has(spec.deletedProperty)) {
@@ -1002,7 +1002,7 @@ export class ContractWriteService {
   private async guardTenant(
     spec: ContractCrudSpec,
     rowTenant: string | null,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<void> {
     if (spec.tenantProperty === null) return
     if (tenantId === null) return

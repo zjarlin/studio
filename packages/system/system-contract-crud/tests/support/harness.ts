@@ -33,10 +33,10 @@ import {
 
 /** 探针令牌对应的主体（JVM `/tmp/tok.txt`）。 */
 export const ADMIN_USER_ID = 1
-export const ADMIN_TENANT_ID = 2002
+export const ADMIN_TENANT_ID = '2002'
 
 /** 已登录的上下文。 */
-export function adminContext(tenantId: number | null = ADMIN_TENANT_ID): HttpContext {
+export function adminContext(tenantId: string | null = ADMIN_TENANT_ID): HttpContext {
   return {
     principal: { userId: ADMIN_USER_ID, userType: 2, tenantId, permissions: [], roles: [] },
     visitTenantId: tenantId,
@@ -44,7 +44,7 @@ export function adminContext(tenantId: number | null = ADMIN_TENANT_ID): HttpCon
 }
 
 /** 别个租户的上下文（跨租户写用例）。 */
-export function otherTenantContext(tenantId = 3000): HttpContext {
+export function otherTenantContext(tenantId = '3000'): HttpContext {
   return adminContext(tenantId)
 }
 

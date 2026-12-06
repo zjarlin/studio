@@ -44,7 +44,7 @@ import {
 } from '../backend/index.ts'
 import type { ContractCrudCatalog } from '../backend/index.ts'
 import { loadContractCrudCatalog } from '../backend/service/contract-catalog.ts'
-import { adminContext, specOf } from './support/harness.ts'
+import { adminContext, otherTenantContext, specOf } from './support/harness.ts'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
 
 // ------------------------------------------------------------------ 夹具
@@ -453,7 +453,7 @@ describe('GET /export-excel：11 列（= exportColumns），每行由 SPI 投影
 
   test('租户隔离：别的租户的告警不出现在导出里', async () => {
     // 夹具里四行全是 2002。用 3000 的上下文导出应当 0 行。
-    const file = await excel.export({ ...adminContext(), visitTenantId: 3000, principal: { ...adminContext().principal!, tenantId: 3000 } }, specOf(catalog, 'iotFaultAlarm'), {})
+    const file = await excel.export(otherTenantContext(), specOf(catalog, 'iotFaultAlarm'), {})
     expect(decodeFirst(file.bytes).rows).toEqual([])
   })
 })
@@ -463,7 +463,7 @@ describe('GET /export-excel：11 列（= exportColumns），每行由 SPI 投影
 describe('POST /import：判据 + 强转 + 落库', () => {
   /** 一次导入前的行数（用于断言「有没有真写库」）。 */
   async function countAlarms(): Promise<number> {
-    const page = await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, {}, 2002)
+    const page = await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, {}, '2002')
     return page.list.length
   }
 
@@ -494,7 +494,7 @@ describe('POST /import：判据 + 强转 + 落库', () => {
     // `mailTemplate` / `oauth2Client` 的 `status`，而 JVM 实测 `/iot/fault-alarm/page`
     // 的键里也没有 `_dictText`（`['createTime','deviceId','id','processorId','tenantId','updateTime']`）。
     // 所以这里只能按**值**断言，不能按 label。
-    const page = await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: ['导入一'] }, 2002)
+    const page = await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: ['导入一'] }, '2002')
     const row = page.list[0]
     expect(row?.alarmLevel).toBe('SERIOUS')
     expect(Object.keys(row ?? {})).not.toContain('alarmLevel_dictText')
@@ -598,7 +598,7 @@ describe('POST /import：判据 + 强转 + 落库', () => {
     // 两行都没落库：`before` 不变，且「合法的一行」确实找不到。
     expect(await countAlarms()).toBe(before)
     const leftover = await read.page(
-      specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: ['合法的一行'] }, 2002,
+      specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: ['合法的一行'] }, '2002',
     )
     expect(leftover.list).toEqual([])
   })
@@ -612,11 +612,11 @@ describe('POST /import：判据 + 强转 + 落库', () => {
       [['批量一'], ['批量二'], ['批量三']],
     )
     expect(await excel.import(adminContext(), specOf(catalog, 'iotFaultAlarm'), bytes, false)).toBe(3)
-    const page = await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: ['批量一'] }, 2002)
+    const page = await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: ['批量一'] }, '2002')
     const first = page.list[0]?.createTime
     expect(typeof first).toBe('string')
     for (const title of ['批量二', '批量三']) {
-      const row = (await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: [title] }, 2002)).list[0]
+      const row = (await read.page(specOf(catalog, 'iotFaultAlarm'), 1, -1, { alarmContent: [title] }, '2002')).list[0]
       expect(row?.createTime).toBe(first)
     }
   })

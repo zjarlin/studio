@@ -501,7 +501,7 @@ describe('分页的四条分支（顺序即语义）', () => {
   test('pageSize ∈ {-1, 0, 2147483647} → 全量，total 是全量行数（字符串）', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     for (const pageSize of [-1, 0, 2147483647]) {
-      const page = await harness.read.page(spec, 1, pageSize, {}, 2002)
+      const page = await harness.read.page(spec, 1, pageSize, {}, '2002')
       // `total` 是**十进制字符串**：`Int.MAX_VALUE`、`-1`、`0` 三个「不限」取值
       // 走的是 `rows.length` 而不是库侧 count，形状仍必须与真分页一致。
       expect(page.total).toBe('5')
@@ -515,14 +515,14 @@ describe('分页的四条分支（顺序即语义）', () => {
   test('pageNo < 1 → 空页 {list: [], total: "0"}', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     for (const pageNo of [0, -1, -100]) {
-      const page = await harness.read.page(spec, pageNo, 10, {}, 2002)
+      const page = await harness.read.page(spec, pageNo, 10, {}, '2002')
       expect(page).toEqual({ list: [], total: '0' })
     }
   })
 
   test('pageSize < -1 → 400 `offset is too big`（文案照抄 JVM）', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
-    const error = await harness.read.page(spec, 1, -2, {}, 2002).catch((thrown: unknown) => thrown)
+    const error = await harness.read.page(spec, 1, -2, {}, '2002').catch((thrown: unknown) => thrown)
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toBe('offset is too big')
     // `platformError('validation', …)` 的 kind 决定 HTTP 400；只断言文案会让
@@ -534,27 +534,27 @@ describe('分页的四条分支（顺序即语义）', () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     // `pageNo<1` 命中在 `pageSize<-1` **之前**：同一个 `-2` 配 `pageNo=0` 是空页，
     // 配 `pageNo=1` 是 400（上一条）。这两条相互矛盾的实测只可能由这一个顺序同时满足。
-    expect(await harness.read.page(spec, 0, -2, {}, 2002)).toEqual({ list: [], total: '0' })
+    expect(await harness.read.page(spec, 0, -2, {}, '2002')).toEqual({ list: [], total: '0' })
     // 而「不限量」那一支又在 `pageNo<1` **之前**：`-1` 配 `pageNo=0` 回全量。
-    const full = await harness.read.page(spec, 0, -1, {}, 2002)
+    const full = await harness.read.page(spec, 0, -1, {}, '2002')
     expect(full.total).toBe('5')
     expect(full.list).toHaveLength(5)
   })
 
   test('真分页：total 是字符串，list 长度 = min(pageSize, 剩余)', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
-    const first = await harness.read.page(spec, 1, 2, {}, 2002)
+    const first = await harness.read.page(spec, 1, 2, {}, '2002')
     expect(first.total).toBe('5')
     expect(first.list.map((row) => row.id)).toEqual([ID.deviceData2, ID.deviceData4])
-    const second = await harness.read.page(spec, 2, 2, {}, 2002)
+    const second = await harness.read.page(spec, 2, 2, {}, '2002')
     expect(second.total).toBe('5')
     expect(second.list.map((row) => row.id)).toEqual([ID.deviceData0, ID.deviceData3])
     // 最后一页只剩 1 行 —— `min(pageSize, 剩余)` 的那一半。
-    const third = await harness.read.page(spec, 3, 2, {}, 2002)
+    const third = await harness.read.page(spec, 3, 2, {}, '2002')
     expect(third.total).toBe('5')
     expect(third.list).toHaveLength(1)
     // 越过末页：空列表但 total 仍是真实值（不是 `'0'`）。
-    const beyond = await harness.read.page(spec, 99, 2, {}, 2002)
+    const beyond = await harness.read.page(spec, 99, 2, {}, '2002')
     expect(beyond.total).toBe('5')
     expect(beyond.list).toEqual([])
   })
@@ -563,10 +563,10 @@ describe('分页的四条分支（顺序即语义）', () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     // 2147483647 是不限量，2147483646 不是 —— 差一格的判据必须钉住，
     // 否则「pageSize 很大 ⇒ 不限量」这条错误直觉会让 total 的来源从库变成 rows.length。
-    const page = await harness.read.page(spec, 1, 2147483646, {}, 2002)
+    const page = await harness.read.page(spec, 1, 2147483646, {}, '2002')
     expect(page.total).toBe('5')
     expect(page.list).toHaveLength(5)
-    const huge = await harness.read.page(spec, 1, 9999999999999, {}, 2002)
+    const huge = await harness.read.page(spec, 1, 9999999999999, {}, '2002')
     expect(huge.total).toBe('5')
     expect(huge.list).toHaveLength(5)
   })
@@ -575,7 +575,7 @@ describe('分页的四条分支（顺序即语义）', () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     // `(1e15 - 1) * 10 = 1e16 > Number.MAX_SAFE_INTEGER`：`offsetOf()` 把它钳到
     // `NO_LIMIT`。钳的是 offset 而不是分支 —— 所以 `total` 仍由库给出。
-    const page = await harness.read.page(spec, 1e15, 10, {}, 2002)
+    const page = await harness.read.page(spec, 1e15, 10, {}, '2002')
     expect(page.total).toBe('5')
     expect(page.list).toEqual([])
   })
@@ -585,7 +585,7 @@ describe('分页的四条分支（顺序即语义）', () => {
 
 describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   test('iotProtocol：全列填满时键序与白名单逐位相等', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, 2002), 'iotProtocol')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, '2002'), 'iotProtocol')
     // `config` 排在 `name` **之前**（契约里它在 `deleted` 之后），这一位次只有
     // 对着实测抄才对：按契约声明序会得到 `name, protocolKey, …, config`。
     expect(Object.keys(row)).toEqual([...measuredKeyOrder('iotProtocol')])
@@ -595,7 +595,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('iotAlertConfig：出 pushRecipients 但**不出** sceneRules', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, 2002), 'iotAlertConfig')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, '2002'), 'iotAlertConfig')
     const keys = Object.keys(row)
     // 契约里 `sceneRules` 有、`fetchPaths` 里没有 —— 于是 JVM 不取、响应里整键缺席。
     // 白名单里它排在 `pushRecipients` 之前，所以期望值是「白名单减去它」。
@@ -607,7 +607,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('iotFaultAlarm：关联对象**前置**于它的 id 视图', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
     const keys = Object.keys(row)
     expect(keys).toEqual([...measuredKeyOrder('iotFaultAlarm')])
     // 最反直觉的一位：`… device, processor, deviceId, processorId`，而不是
@@ -618,7 +618,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('mailLog：`account` / `template` 前置，`accountId` / `templateId` 收尾', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, 2002), 'mailLog')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, '2002'), 'mailLog')
     const keys = Object.keys(row)
     expect(keys).toEqual([...measuredKeyOrder('mailLog')])
     expect(keys.indexOf('params')).toBeLessThan(keys.indexOf('account'))
@@ -628,7 +628,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('mailAccount：`password` 有列、契约也有，但响应里**恒不出现**', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailAccount'), ID.mailAccount, 2002), 'mailAccount')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailAccount'), ID.mailAccount, '2002'), 'mailAccount')
     // 库里那一列是 `pw`（见夹具），JVM 的 DTO 没声明它。
     expect(Object.keys(row)).toEqual([...measuredKeyOrder('mailAccount')])
     expect(Object.keys(row)).not.toContain('password')
@@ -636,7 +636,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('iotDeviceCommandLog：契约有 `deviceId`，响应里连 `device` 带 `deviceId` 都没有', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLog, 2002), 'iotDeviceCommandLog')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLog, '2002'), 'iotDeviceCommandLog')
     const keys = Object.keys(row)
     expect(keys).toEqual([...measuredKeyOrder('iotDeviceCommandLog')])
     // 夹具里 `deviceId` **有值**（`ASSOC.device`），所以这两位缺席不是「值为空」，
@@ -648,7 +648,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('iotProtocolField：`protocolId` 有列有值，响应里仍然没有它', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocolField'), ID.protocolField, 2002), 'iotProtocolField')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocolField'), ID.protocolField, '2002'), 'iotProtocolField')
     const keys = Object.keys(row)
     expect(keys).toEqual([...measuredKeyOrder('iotProtocolField')])
     expect(keys).not.toContain('protocol')
@@ -656,7 +656,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
   })
 
   test('storedFile：计算列 `url` 恒在最后一位', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'storedFile'), ID.storedFile, 2002), 'storedFile')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'storedFile'), ID.storedFile, '2002'), 'storedFile')
     const keys = Object.keys(row)
     expect(keys).toEqual([...measuredKeyOrder('storedFile')])
     expect(keys[keys.length - 1]).toBe('url')
@@ -678,7 +678,7 @@ describe('响应键序（KEY_ORDER 是实测白名单）', () => {
 
 describe('类型收口（按契约类型，不按库类型）', () => {
   test('bigint → 十进制字符串，19 位编号不丢精度', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, 2002), 'iotProtocol')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, '2002'), 'iotProtocol')
     expect(typeof row.id).toBe('string')
     // 逐字节相等 —— 一旦过了 `number`，末几位会变成 `…992`（`2^53 = 9007199254740992`）。
     expect(row.id).toBe(BIG_ID)
@@ -691,7 +691,7 @@ describe('类型收口（按契约类型，不按库类型）', () => {
   })
 
   test('契约 int32 属性 → number（`mailAccount.port`）', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailAccount'), ID.mailAccount, 2002), 'mailAccount')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailAccount'), ID.mailAccount, '2002'), 'mailAccount')
     // 按**列类型**（`integer`）收口会让它变成 `"465"`；判据是契约的 `format: int32`。
     expect(row.port).toBe(465)
     expect(typeof row.port).toBe('number')
@@ -700,7 +700,7 @@ describe('类型收口（按契约类型，不按库类型）', () => {
   test('时间列 → `yyyy-MM-dd HH:mm:ss`：无小数、无时区', async () => {
     // 库里那一列是 `2024-01-02 03:04:05.987654`（夹具），响应必须截到秒；
     // 直出 `Date` 会被 `JSON.stringify` 成 ISO 且带时区（与 JVM 差 8 小时）。
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, 2002), 'iotProtocol')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, '2002'), 'iotProtocol')
     expect(row.createTime).toBe(T)
     expect(row.updateTime).toBe(T)
     expect(String(row.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
@@ -710,30 +710,30 @@ describe('类型收口（按契约类型，不按库类型）', () => {
   })
 
   test('boolean 列 → true / false（不是 0/1、不是 "t"）', async () => {
-    const on = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, 2002), 'iotProtocol')
+    const on = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, '2002'), 'iotProtocol')
     expect(on.builtin).toBe(true)
     expect(typeof on.builtin).toBe('boolean')
-    const off = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), ID.protocolSparse, 2002), 'iotProtocol(sparse)')
+    const off = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), ID.protocolSparse, '2002'), 'iotProtocol(sparse)')
     expect(off.builtin).toBe(false)
-    const file = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'storedFile'), ID.storedFile, 2002), 'storedFile')
+    const file = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'storedFile'), ID.storedFile, '2002'), 'storedFile')
     expect(file.publicAccess).toBe(true)
-    const account = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailAccount'), ID.mailAccount, 2002), 'mailAccount')
+    const account = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailAccount'), ID.mailAccount, '2002'), 'mailAccount')
     expect(account.sslEnable).toBe(true)
     expect(account.starttlsEnable).toBe(false)
   })
 
   test('jsonb 列 → 已解析的结构（不是 JSON 字符串）', async () => {
-    const alert = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, 2002), 'iotAlertConfig')
+    const alert = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, '2002'), 'iotAlertConfig')
     expect(alert.receiveTypes).toEqual([1, 2])
     expect(alert.sceneRuleIds).toEqual([7])
-    const log = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, 2002), 'mailLog')
+    const log = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, '2002'), 'mailLog')
     expect(log.params).toEqual({ k: 'v' })
     expect(log.toMails).toEqual(['a@x'])
     expect(log.ccMails).toEqual([])
   })
 
   test('`text` 列存的 JSON 原样透传（`iotProtocol.config` 是 text，不是 jsonb）', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, 2002), 'iotProtocol')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, '2002'), 'iotProtocol')
     // 这一列在库里是 `text`，原文就是它该被交出去的东西 —— 解析了反而是契约变更。
     expect(row.config).toBe('{"a":1}')
   })
@@ -743,7 +743,7 @@ describe('类型收口（按契约类型，不按库类型）', () => {
 
 describe('id 视图与 null 的两种处置', () => {
   test('普通标量给 null 时**键缺席**（`iotProtocol.description` / `config`）', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), ID.protocolSparse, 2002), 'iotProtocol(sparse)')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), ID.protocolSparse, '2002'), 'iotProtocol(sparse)')
     const keys = Object.keys(row)
     // 两列在库里都是 NULL（夹具没给），于是整键不出现 —— `'x' in row` 是前端分支。
     expect(keys).not.toContain('description')
@@ -754,7 +754,7 @@ describe('id 视图与 null 的两种处置', () => {
   })
 
   test('无列的 id 视图恒给 `[]`（`pushRecipientIds`），不缺席也不 null', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfigNoEdges, 2002), 'iotAlertConfig')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfigNoEdges, '2002'), 'iotAlertConfig')
     // `pushRecipientIds` 在库里**没有列**（`columnTypes.has()` 为假），值由关联投影算出来；
     // 一条边都没有时是与 Jimmer 非空集合 DTO 同形的 `[]`。
     expect(row.pushRecipientIds).toEqual([])
@@ -774,7 +774,7 @@ describe('id 视图与 null 的两种处置', () => {
     // 这在前端不是审美问题：`row.protocolSpec.s7.bitOffset` 从 `undefined` 变 `null`，
     // `?? null` 与直接取会走到不同分支。
     const sparse = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'iotThingModel'), ID.thingModelSparse, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'iotThingModel'), ID.thingModelSparse, '2002'),
       'iotThingModel(sparse)',
     )
     expect(sparse.protocolSpec).toEqual({
@@ -789,7 +789,7 @@ describe('id 视图与 null 的两种处置', () => {
     expect(Object.keys(sparse)).not.toContain('eventSpec')
 
     const noisy = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'iotThingModel'), ID.thingModelNoisy, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'iotThingModel'), ID.thingModelNoisy, '2002'),
       'iotThingModel(noisy)',
     )
     // 顶层未知键 `top` 丢、`modbus` 里的未知键 `zzz` 丢、`s7` 里的 `extra` 丢。
@@ -813,7 +813,7 @@ describe('id 视图与 null 的两种处置', () => {
     // 而 `cellOf()` 对 `null` 回 `ABSENT` 哨兵（「普通标量缺席」的语义）⇒ 键缺席。
     // 修法在 `rowOf()`：`cellOf()` 给出 `ABSENT` 而属性是 id 视图时，仍写 `null`
     // （`array` 给 `[]`）。
-    const log = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLogNoIds, 2002), 'mailLog(no ids)')
+    const log = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLogNoIds, '2002'), 'mailLog(no ids)')
     expect(log.accountId).toBeNull()
     expect(log.templateId).toBeNull()
     expect(Object.keys(log)).toContain('accountId')
@@ -836,7 +836,7 @@ describe('id 视图与 null 的两种处置', () => {
     // （契约有 `deviceId`，但 `fetchPaths` 没有 `device.*`），所以这里只证明
     // 「没被上面的修复顺手带出来」。
     const command = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLogNoIds, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLogNoIds, '2002'),
       'iotDeviceCommandLog(no ids)',
     )
     expect(Object.keys(command)).not.toContain('deviceId')
@@ -852,7 +852,7 @@ describe('id 视图与 null 的两种处置', () => {
 describe('计算列 storedFile.url', () => {
   test('url = `/infra/file/content/<id>`，而库里没有这一列', async () => {
     const spec = specOf(harness.catalog, 'storedFile')
-    const row = rowOrFail(await harness.read.findOne(spec, ID.storedFile, 2002), 'storedFile')
+    const row = rowOrFail(await harness.read.findOne(spec, ID.storedFile, '2002'), 'storedFile')
     expect(row.url).toBe(`/infra/file/content/${ID.storedFile}`)
     // 三件事一起钉：库里没列、投影清单里没有它、放在读侧算。
     expect(spec.columnTypes.has('url')).toBe(false)
@@ -866,14 +866,14 @@ describe('计算列 storedFile.url', () => {
 describe('`_dictText`（读侧查不到给空串）', () => {
   test('查得到给 label，查不到给 `\'\'`（不是缺键）', async () => {
     const enabled = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'mailTemplate'), ID.mailTemplateEnabled, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'mailTemplate'), ID.mailTemplateEnabled, '2002'),
       'mailTemplate(status=1)',
     )
     // `common_status` 种子：0 → 关闭、1 → 开启。
     expect(enabled.status_dictText).toBe('开启')
 
     const unknown = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'mailTemplate'), ID.mailTemplateUnknown, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'mailTemplate'), ID.mailTemplateUnknown, '2002'),
       'mailTemplate(status=99)',
     )
     // 字典里只有 0/1。JVM 的读侧 DTO 这里给**空串**，写侧给**整键缺席** —— 两条
@@ -885,7 +885,7 @@ describe('`_dictText`（读侧查不到给空串）', () => {
 
   test('`_dictText` 恒在**最后**一位；契约里带 `dictionaryCode` 但白名单外的属性没有它', async () => {
     const enabled = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'mailTemplate'), ID.mailTemplateEnabled, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'mailTemplate'), ID.mailTemplateEnabled, '2002'),
       'mailTemplate(status=1)',
     )
     const keys = Object.keys(enabled)
@@ -895,9 +895,9 @@ describe('`_dictText`（读侧查不到给空串）', () => {
     // 反过来：`iotFaultAlarm` 的四个属性在契约里都有 `dictionaryCode`，但 JVM 的
     // ResponseFetcher 没翻译它们 ⇒ 响应里一个 `_dictText` 都没有。按契约推会凭空
     // 多出四个键，而「响应里多一个键」在前端是 `'x_dictText' in row` 由 false 变 true。
-    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
     expect(Object.keys(alarm).filter((key) => key.endsWith('_dictText'))).toEqual([])
-    const protocol = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, 2002), 'iotProtocol')
+    const protocol = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocol'), BIG_ID, '2002'), 'iotProtocol')
     expect(Object.keys(protocol).filter((key) => key.endsWith('_dictText'))).toEqual([])
   })
 })
@@ -906,7 +906,7 @@ describe('`_dictText`（读侧查不到给空串）', () => {
 
 describe('关联投影（按 fetchPaths，一趟 in）', () => {
   test('iotFaultAlarm：device + processor 与 deviceId / processorId 同时出现', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
     const device = row.device as Record<string, unknown>
     const processor = row.processor as Record<string, unknown>
     expect(device.id).toBe(ASSOC.device)
@@ -939,7 +939,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // 后果不止「少几个键」：导出 `负责人` 列写的是
     // `realname ?: nickname ?: username`，而 `realname` 根本没被选出来 ——
     // 三级回退在真实数据上永远从第二级开始，导出的名字是错的。
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
     const processor = row.processor as Record<string, unknown>
     // 键集：22 个读侧键里，本夹具只填了 7 列，其余列 NULL ⇒ 键缺席。
     // 所以断言的是「列声明了、值给了就出」，以及**顺序**：
@@ -962,7 +962,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // 这条与 `device` 那两条**判据相反**，不是不一致：`processor_id` 由
     // `/iot/fault-alarm/process` 从令牌里取，不来自请求体，所以「按外键直取」
     // 不构成越权；`device_id` 则来自业务数据本身。
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmOtherTenantProcessor, 2002), 'iotFaultAlarm')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmOtherTenantProcessor, '2002'), 'iotFaultAlarm')
     // 主表行（租户 2002）看得见 —— 它自己没有跨租户问题。
     expect(row.id).toBe(ID.faultAlarmOtherTenantProcessor)
     // 而 `processor` 指向租户 3000 的用户，**仍然出**：
@@ -982,7 +982,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // —— 三个子键静默消失，前端 `config.modbus.port ?? 502` 会拿到默认值而不是
     // 「没配」。这条与 `protocolSpec` 那条是同一个判据在两层嵌套上的两个面：
     // 强类型 DTO 槽位一律「键恒在」。
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
     const config = (row.device as Record<string, unknown>).config as Record<string, unknown>
     expect(config).toEqual({
       modbus: { host: 'h', port: null, unitId: null, baseAddress: null },
@@ -994,7 +994,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
   })
 
   test('iotDeviceCommandLog：响应里没有 device（契约有、fetchPaths 没有）', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLog, 2002), 'iotDeviceCommandLog')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLog, '2002'), 'iotDeviceCommandLog')
     expect('device' in row).toBe(false)
     expect('deviceId' in row).toBe(false)
     // 同一张表的 `thingModel` 在，且只取 `fetchPaths` 里列出的那几位
@@ -1008,14 +1008,14 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
   })
 
   test('iotProtocolField：没有 protocol / protocolId（两者都不在 fetchPaths 里）', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocolField'), ID.protocolField, 2002), 'iotProtocolField')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotProtocolField'), ID.protocolField, '2002'), 'iotProtocolField')
     expect('protocol' in row).toBe(false)
     // 这一张比 command-log 更极端：`protocolId` 有列、有值、契约也声明了，仍然不出现。
     expect('protocolId' in row).toBe(false)
   })
 
   test('mailLog：`account` / `template` / `template.account` 三层一次取回', async () => {
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, 2002), 'mailLog')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, '2002'), 'mailLog')
     const account = row.account as Record<string, unknown>
     const template = row.template as Record<string, unknown>
     expect(account.host).toBe('smtp.x')
@@ -1046,7 +1046,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // 在「嵌套进 mail-log」里键缺席（走这个函数）。前端按 `'accountId' in t`
     // 分支时表现为两个页面行为不一致。
     const withAccount = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'mailLog'), ID.mailLog, '2002'),
       'mailLog',
     )
     const template = withAccount.template as Record<string, unknown>
@@ -1065,7 +1065,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
       await harness.read.findOne(
         specOf(harness.catalog, 'mailLog'),
         '1810000000000000099',
-        2002,
+        '2002',
       ),
       'mailLog(sparse template)',
     )
@@ -1081,14 +1081,14 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     const read = ContractReadService.of(countingDb(database.db, counter))
     const spec = specOf(harness.catalog, 'iotFaultAlarm')
 
-    await read.findOne(spec, ID.faultAlarm, 2002)
+    await read.findOne(spec, ID.faultAlarm, '2002')
     // 一次 get：1 趟 count+rows（`pages`）+ device / processor / device-category 各一趟。
     expect(counter.pages).toBe(1)
     expect(counter.selects).toBe(3)
 
     const beforePages = counter.pages
     const beforeSelects = counter.selects
-    const page = await read.page(spec, 1, 50, {}, 2002)
+    const page = await read.page(spec, 1, 50, {}, '2002')
     // 这一页里有 6 行（3 行共用同一批关联、1 行只有 `deleted=1` 的设备、
     // 1 行只有别的租户的设备、1 行双 NULL）。逐行查会是 6×2 起；一趟 `in` 就还是 3。
     expect(page.list.length).toBeGreaterThanOrEqual(6)
@@ -1114,7 +1114,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     for (const model of [ASSOCIATION_MODELS.iotDevice, ASSOCIATION_MODELS.systemUser]) {
       expect(descriptorOfModelNamed(model)).toBeDefined()
     }
-    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, 2002), 'iotFaultAlarm')
+    const row = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
     expect((row.device as Record<string, unknown>).id).toBe(ASSOC.device)
     expect((row.processor as Record<string, unknown>).id).toBe(ASSOC.user)
   })
@@ -1124,7 +1124,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
 
 describe('关联可见性（逻辑删除 + 租户）', () => {
   test('租户隔离生效：别的租户的推送对象 / 设备不出现在结果里', async () => {
-    const alert = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, 2002), 'iotAlertConfig')
+    const alert = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, '2002'), 'iotAlertConfig')
     const ids = (alert.pushRecipients as readonly Record<string, unknown>[]).map((item) => item.id)
     // 三条边都挂在同一行上、目标行的租户分别是 2002 / 3000 / 2002：
     // 别的租户那一条必须被滤掉，否则 `/get` 会把别人的接收人一起返回（越权读）。
@@ -1135,7 +1135,7 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     // 顺序是库返回序（中间表的 `selects` 没有 ORDER BY），所以按集合断言。
     expect([...ids].sort()).toEqual([ASSOC.recipient])
 
-    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmOtherTenant, 2002), 'iotFaultAlarm(other tenant)')
+    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmOtherTenant, '2002'), 'iotFaultAlarm(other tenant)')
     // 关联目标在别的租户：对象**与它的 id 视图一起**变成 `null`。
     //
     // 这一格是 2026-12-03 被真库对拍推翻的（48099，同库 `wt_imp_jvm`，三条独立证据）：
@@ -1163,11 +1163,11 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     // 四张带 `deleted` 的关联表全覆盖：`iot_device`（fault-alarm 的 `device`）/
     // `iot_thing_model`（command-log 的 `thingModel`）/ `iot_push_recipient` /
     // `iot_scene_rule`（后者见下一条用例）。
-    const alert = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, 2002), 'iotAlertConfig')
+    const alert = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotAlertConfig'), ID.alertConfig, '2002'), 'iotAlertConfig')
     const ids = (alert.pushRecipients as readonly Record<string, unknown>[]).map((item) => item.id)
     expect(ids).not.toContain(ASSOC.recipientDeleted)
 
-    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmDeletedDevice, 2002), 'iotFaultAlarm(deleted device)')
+    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarmDeletedDevice, '2002'), 'iotFaultAlarm(deleted device)')
     // 对象不产出，且有列的 id 视图（`deviceId`）也压成 `null` ——
     // JVM 的 `@IdView` 与对象是同一次 fetch 的产物，关联不可见时两者一起为 `null`
     // （真库实测见上一条用例的注释）。
@@ -1175,7 +1175,7 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     expect(alarm.deviceId).toBeNull()
 
     const command = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLogDeletedThingModel, 2002),
+      await harness.read.findOne(specOf(harness.catalog, 'iotDeviceCommandLog'), ID.commandLogDeletedThingModel, '2002'),
       'iotDeviceCommandLog(deleted thingModel)',
     )
     expect('thingModel' in command).toBe(false)
@@ -1190,7 +1190,7 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     const spec: ContractCrudSpec = { ...base, fetchPaths: [...base.fetchPaths, 'sceneRules.id'] }
     const rows: readonly Record<string, unknown>[] = [{ id: ID.alertConfigSceneEdges }]
 
-    const sameTenant = await associationViewsOf(database.db, spec, rows, 2002)
+    const sameTenant = await associationViewsOf(database.db, spec, rows, '2002')
     const ids = (sameTenant[0]?.sceneRules as readonly Record<string, unknown>[]).map((item) => item.id)
     // 存在的那条在；别的租户的不在；`deleted=1` 那条也不在（见上一条）。
     expect(ids).toContain(ASSOC.sceneRule)
@@ -1214,7 +1214,7 @@ describe('关联可见性（逻辑删除 + 租户）', () => {
     expect(other).toBeNull()
     // 一个 `deleted = 1` 的主表行在 `/get` 里也不可见（夹具里没有这样的行，
     // 所以用「不存在的 id」的对照：回 `null` 而不是抛 404）。
-    expect(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), '1810000000000000999', 2002)).toBeNull()
+    expect(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), '1810000000000000999', '2002')).toBeNull()
   })
 })
 
@@ -1229,7 +1229,7 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
   test('page 用 `defaultOrders`（iotDeviceData 是 uploadTime DESC）', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     expect(ordersOf(spec)).toEqual([{ property: 'uploadTime', direction: 'desc' }])
-    const page = await harness.read.page(spec, 1, 10, {}, 2002)
+    const page = await harness.read.page(spec, 1, 10, {}, '2002')
     expect(page.list.map((row) => row.id)).toEqual(BY_UPLOAD_TIME)
     // 列的插入序与 `uploadTime` 序是**反的**（夹具刻意如此），所以这条断言
     // 不可能被「恰好按 id 或按物理序返回」蒙对。
@@ -1245,7 +1245,7 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     // 而同表的 `GET /page` 回 `0101 0402 0403 0401`（uploadTime DESC）。
     // 两者不同源，所以「跑通任一条」都不能证明另一条对。
     const spec = specOf(harness.catalog, 'iotDeviceData')
-    const rows = await harness.read.listByCondition(spec, {}, 2002)
+    const rows = await harness.read.listByCondition(spec, {}, '2002')
     expect(rows.map((row) => row.id)).toEqual(BY_ID_DESC)
     // 反证：若它错用了 `ordersOf(spec)`，序列会等于 `BY_UPLOAD_TIME`。
     expect(rows.map((row) => row.id)).not.toEqual(BY_UPLOAD_TIME)
@@ -1260,11 +1260,11 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     // jsonb` 列，JVM 实体没有映射这一列，构造时按无列 `List<long>` 只校验形状。
     // 修复前这里会拿 `[]` / `[1]` 去比 jsonb，回 0 行。
     const spec = specOf(harness.catalog, 'iotAlertConfig')
-    const baseline = await harness.read.listByCondition(spec, {}, 2002)
+    const baseline = await harness.read.listByCondition(spec, {}, '2002')
     expect(baseline).toHaveLength(3)
-    const empty = await harness.read.listByCondition(spec, { sceneRuleIds: [] }, 2002)
+    const empty = await harness.read.listByCondition(spec, { sceneRuleIds: [] }, '2002')
     expect(empty.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
-    const one = await harness.read.listByCondition(spec, { sceneRuleIds: [1] }, 2002)
+    const one = await harness.read.listByCondition(spec, { sceneRuleIds: [1] }, '2002')
     expect(one.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
   })
 
@@ -1273,16 +1273,16 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     // `contract-filters.test.ts` 已钉住返回空判据；这里再走一次真实 PostgreSQL，
     // 防止渲染层把空判据错误地变成 `IS NULL`。
     const spec = specOf(harness.catalog, 'iotAlertConfig')
-    const baseline = await harness.read.listByCondition(spec, {}, 2002)
-    const updaterNull = await harness.read.listByCondition(spec, { updater: null }, 2002)
-    const creatorNull = await harness.read.listByCondition(spec, { creator: null }, 2002)
+    const baseline = await harness.read.listByCondition(spec, {}, '2002')
+    const updaterNull = await harness.read.listByCondition(spec, { updater: null }, '2002')
+    const creatorNull = await harness.read.listByCondition(spec, { creator: null }, '2002')
     expect(updaterNull.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
     expect(creatorNull.map((row) => row.id)).toEqual(baseline.map((row) => row.id))
   })
 
   test('simpleList **不下发** ORDER BY：不抛错、条数对、集合对（不断言顺序）', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
-    const rows = await harness.read.simpleList(spec, {}, 2002)
+    const rows = await harness.read.simpleList(spec, {}, '2002')
     // 顺序即库返回序（两种方言不同），协议上不承诺 —— 所以只断言集合。
     // 这一条的价值在于：`simpleList` 若被「顺手」加上 `ordersOf(spec)`，前端那六个
     // 别名端点的顺序就从「库序」变成「契约序」，而那是一次静默的行为变更。
@@ -1309,16 +1309,16 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     // 夹具里 `status = 1` 的有三行：迁移种子的 `15`、`#…028`、以及关联目标那一行
     // `1830…020`。另外两行是 99 / 0 —— 判据是「只回 status=1 的」，不是「只回一行」。
     const enabled = [SEED_MAIL_TEMPLATE, ID.mailTemplateEnabled, ASSOC.mailTemplate].sort()
-    const rows = await harness.read.simpleList(spec, {}, 2002)
+    const rows = await harness.read.simpleList(spec, {}, '2002')
     expect(rows.map((row) => row.id)).toEqual(enabled)
     // 对照组：`status = 1` 之外的两行（99 / 0）一行都不在。
     expect(rows.map((row) => row.id)).not.toContain(ID.mailTemplateUnknown)
     expect(rows.map((row) => row.id)).not.toContain(ID.mailTemplateDisabled)
 
     // 查询参数一律忽略：给 `status=0`（那两行的值）仍是同一份结果。
-    const ignored = await harness.read.simpleList(spec, { status: ['0'] }, 2002)
+    const ignored = await harness.read.simpleList(spec, { status: ['0'] }, '2002')
     expect(ignored.map((row) => row.id)).toEqual(enabled)
-    const ignoredByCode = await harness.read.simpleList(spec, { code: ['C9'] }, 2002)
+    const ignoredByCode = await harness.read.simpleList(spec, { code: ['C9'] }, '2002')
     expect(ignoredByCode.map((row) => row.id)).toEqual(enabled)
   })
 
@@ -1329,7 +1329,7 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
       id: ID.mailTemplateSecond, createTime: T, updateTime: T, code: 'C2', content: 'b',
       name: 'n', status: 1, title: 'ti',
     })
-    const rows = await harness.read.simpleList(specOf(harness.catalog, 'mailTemplate'), {}, 2002)
+    const rows = await harness.read.simpleList(specOf(harness.catalog, 'mailTemplate'), {}, '2002')
     // `15` < `#…028` < `#…033` < `1830…020`：四行的 id 升序。
     expect(rows.map((row) => row.id)).toEqual([
       SEED_MAIL_TEMPLATE, ID.mailTemplateEnabled, ID.mailTemplateSecond, ASSOC.mailTemplate,
@@ -1345,7 +1345,7 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     expect(ordersOf(specOf(harness.catalog, 'iotFaultAlarm'))).toEqual([{ property: 'id', direction: 'desc' }])
     // 兜底那一条也要在真库上成立：两条同 `uploadTime` 之外无排序的模型里，
     // 后插的 id 更大 ⇒ `id DESC` 先回它。
-    const rows = await harness.read.listByCondition(specOf(harness.catalog, 'iotFaultAlarm'), {}, 2002)
+    const rows = await harness.read.listByCondition(specOf(harness.catalog, 'iotFaultAlarm'), {}, '2002')
     const ids = rows.map((row) => String(row.id))
     expect(ids).toEqual([...ids].sort((left, right) => (left < right ? 1 : left > right ? -1 : 0)))
   })

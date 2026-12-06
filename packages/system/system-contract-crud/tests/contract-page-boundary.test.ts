@@ -21,7 +21,7 @@ import { openContractPostgres, type ContractDatabase } from './support/postgres.
 
 const ALARM = 'iotFaultAlarm'
 const T = '2024-01-01 00:00:00'
-const TENANT = 2002
+const TENANT = '2002'
 
 /** 造 12 行告警：`pageSize` 的边界要在 10 / 100 / 101 / 120 附近才算测到。 */
 const ROWS = 12

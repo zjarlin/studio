@@ -42,8 +42,8 @@ const OPERATION: ContractOperationSpec = {
 
 /** 已登录的管理员。鉴权在 handler 的第一行，必须先过。 */
 const ADMIN: HttpContext = {
-  principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
-  visitTenantId: 2002,
+  principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
+  visitTenantId: '2002',
 }
 
 /**

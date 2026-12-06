@@ -130,7 +130,7 @@ export class ContractReadService {
     pageNo: number,
     pageSize: number,
     conditions: Conditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<ContractPage> {
     const filters: readonly TableFilter[] = [
       ...filtersOf(spec, conditions, tenantId),
@@ -171,7 +171,7 @@ export class ContractReadService {
   async simpleList(
     spec: ContractCrudSpec,
     conditions: Conditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
     const semantics = SIMPLE_LIST_SEMANTICS[spec.modelCode]
     if (semantics !== undefined) {
@@ -211,7 +211,7 @@ export class ContractReadService {
   private async handWrittenSimpleList(
     spec: ContractCrudSpec,
     semantics: { readonly property: string; readonly equals: number },
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
     const rows = await this.rows(
       spec,
@@ -230,7 +230,7 @@ export class ContractReadService {
   async findOne(
     spec: ContractCrudSpec,
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<Record<string, unknown> | null> {
     const rows = await this.rows(
       spec,
@@ -264,7 +264,7 @@ export class ContractReadService {
   async exportList(
     spec: ContractCrudSpec,
     conditions: Conditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
     const rows = await this.rows(
       spec,
@@ -309,7 +309,7 @@ export class ContractReadService {
   async listByCondition(
     spec: ContractCrudSpec,
     condition: Readonly<Record<string, unknown>>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
     const rows = await this.rows(
       spec,
@@ -351,7 +351,7 @@ export class ContractReadService {
   private async viewsOf(
     spec: ContractCrudSpec,
     rows: readonly Row[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
     if (rows.length === 0) return []
     const associations = await associationViewsOf(this.db, spec, rows, tenantId)

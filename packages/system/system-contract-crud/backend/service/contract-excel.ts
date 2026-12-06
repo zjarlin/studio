@@ -225,7 +225,7 @@ export class ContractExcelService {
    * 导出要的正是「页面看到的值」，而 `page` 已经把它算完了。再走一遍原始行会让
    * `storedFile.url` 那类计算列在导出里消失。
    */
-  private rowSource(spec: ContractCrudSpec, tenantId: number | null): ExcelRowSource {
+  private rowSource(spec: ContractCrudSpec, tenantId: string | null): ExcelRowSource {
     return {
       list: async (conditions) => {
         const page = await this.read.page(spec, 1, -1, conditions, tenantId)
@@ -235,7 +235,7 @@ export class ContractExcelService {
   }
 
   /** 导出给 `customExport = true` 的那条行来源：原文、不归一（见 `ContractReadService.exportList`）。 */
-  private rawRowSource(spec: ContractCrudSpec, tenantId: number | null): ExcelRowSource {
+  private rawRowSource(spec: ContractCrudSpec, tenantId: string | null): ExcelRowSource {
     return {
       list: async (conditions) => await this.read.exportList(spec, conditions, tenantId),
     }
