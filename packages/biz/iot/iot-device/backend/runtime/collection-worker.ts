@@ -397,7 +397,7 @@ export class CollectionWorker {
             signal,
           )
           if (!accepted) stale = true
-        })
+        }, signal)
         failures = 0
         while (!signal.aborted && !stale) {
           if (!this.devices.isConnected(connection)) break

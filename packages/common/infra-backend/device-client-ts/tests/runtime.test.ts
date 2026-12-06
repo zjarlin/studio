@@ -64,8 +64,10 @@ class FakeSession implements DeviceSession {
   async subscribeEvents(
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
     if (!this.events) throw new Error('不支持')
+    if (signal?.aborted === true) return async () => undefined
     this.eventSubscriptions.push(subscription)
     this.eventListener = onEvent
     let cancelled = false
@@ -231,6 +233,25 @@ describe('DeviceClientRuntime 事件订阅', () => {
       runtime.subscribeEvents(connection(), { address: 'a', fields: [] }, () => undefined),
     ).rejects.toThrow(/不支持结构化事件订阅/)
     expect(client.sessions).toHaveLength(0)
+  })
+
+  test('建链期间被取消时不启动协议订阅，也不留下会话', async () => {
+    const gate = deferred<void>()
+    const client = new FakeClient(gate, false, true)
+    const runtime = new DeviceClientRuntime([client])
+    const controller = new AbortController()
+    const subscribing = runtime.subscribeEvents(
+      connection(),
+      { address: 'a', fields: [] },
+      () => undefined,
+      controller.signal,
+    )
+    controller.abort()
+    // `ensure()` 还没建完链就被取消：不能等它结束再返回。
+    const cancel = await subscribing
+    expect(client.sessions).toHaveLength(1)
+    expect(client.sessions[0]?.eventSubscriptions).toHaveLength(0)
+    await cancel()
   })
 
   test('关闭会话会清空连接探测结果，下一次 ensure 会重建', async () => {

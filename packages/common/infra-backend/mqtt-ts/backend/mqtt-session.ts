@@ -192,8 +192,9 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
   async subscribeEvents(
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
-    return await subscribeMqttEvents(this, subscription, onEvent)
+    return await subscribeMqttEvents(this, subscription, onEvent, signal === undefined ? {} : { signal })
   }
 
   /** 原始报文主题的订阅：允许通配符，其它校验与点位订阅一致。 */

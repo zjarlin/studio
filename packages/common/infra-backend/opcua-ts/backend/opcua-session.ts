@@ -38,6 +38,11 @@ function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
 }
 
+/** 读 `aborted` 走函数边界：`await` 期间信号可能变化，不能被 TS 的收窄固定成 false。 */
+function abortRequested(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
+}
+
 export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEventSource {
   private client: OPCUAClient | undefined
   private session: ClientSession | undefined
@@ -245,9 +250,44 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
   async subscribeEvents(
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
+    if (abortRequested(signal)) return async () => undefined
     const subscriptions = this.requireSubscriptions()
-    return await subscriptions.subscribeEvents(subscription, onEvent)
+    const pending = subscriptions.subscribeEvents(subscription, onEvent)
+    if (signal === undefined) return await pending
+    // 建订可能与取消同时发生：服务端无响应时不能只靠监控项创建自己超时。
+    let onAbort = (): void => undefined
+    const aborted = new Promise<{ readonly cancelled: true }>((resolve) => {
+      onAbort = (): void => resolve({ cancelled: true })
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+    let outcome:
+      | { readonly cancelled: true }
+      | { readonly cancelled: false; readonly cancel: () => Promise<void> }
+    try {
+      outcome = await Promise.race([
+        pending.then((cancel) => ({ cancelled: false as const, cancel })),
+        aborted,
+      ])
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+    }
+    if (outcome.cancelled) {
+      // 建订可能仍在进行；等它完成后终止监控项，避免取消之后留下一条订阅。
+      void pending.then(
+        (cancel) => cancel().catch(() => undefined),
+        () => undefined,
+      )
+      return async () => undefined
+    }
+    const cancel = outcome.cancel
+    // 建订完成后、调用方拿到句柄前取消：立刻终止刚建立的监控项。
+    if (abortRequested(signal)) {
+      await cancel()
+      return async () => undefined
+    }
+    return cancel
   }
 
   isConnected(): boolean {

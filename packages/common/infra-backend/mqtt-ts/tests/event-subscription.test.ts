@@ -442,6 +442,49 @@ describe('MQTT 结构化事件订阅', () => {
     await cancel()
   })
 
+  test('外部信号在建订挂起时取消会立即结束，不等待 ready', async () => {
+    // 真实 broker 不可达时 `ready` 可能一直不落定；调用方停机/重新配置时
+    // 必须能取消一个尚未返回的订阅。
+    const source = new ManualReadyFrameSource()
+    const controller = new AbortController()
+    const subscribing = subscribeMqttEvents(
+      source,
+      { address: 'plant/alarm', fields: [] },
+      () => undefined,
+      { signal: controller.signal },
+    )
+    await Bun.sleep(10)
+    controller.abort()
+    const cancel = await Promise.race([
+      subscribing,
+      Bun.sleep(500).then(() => {
+        throw new Error('取消后仍在等待建订')
+      }),
+    ])
+    await cancel()
+  })
+
+  test('外部信号取消后不再回调后续帧', async () => {
+    const source = new FakeFrameSource()
+    const controller = new AbortController()
+    const events: DeviceEvent[] = []
+    const cancel = await subscribeMqttEvents(
+      source,
+      { address: 'plant/alarm', fields: [] },
+      (event) => { events.push(event) },
+      { signal: controller.signal },
+    )
+    const loop = source.nextLoop()
+    loop.push(frame('plant/alarm', { code: 'BEFORE' }))
+    await waitFor(() => events.length === 1, '取消前事件')
+    controller.abort()
+    await cancel()
+    loop.push(frame('plant/alarm', { code: 'AFTER' }))
+    await Bun.sleep(10)
+    expect(events.map((event) => (event.data as { code: string }).code)).toEqual(['BEFORE'])
+    expect(loop.finished).toBe(true)
+  })
+
   test('诊断回调抛错不会中断后续事件', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []

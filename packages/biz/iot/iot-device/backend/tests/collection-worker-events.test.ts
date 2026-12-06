@@ -38,6 +38,7 @@ interface EventCall {
   readonly connection: ConnectionConfiguration
   readonly subscription: DeviceEventSubscription
   readonly listener: (event: DeviceEvent) => void | Promise<void>
+  readonly signal: AbortSignal | undefined
   cancelled: number
 }
 
@@ -213,8 +214,9 @@ function harness(options: {
       connection: ConnectionConfiguration,
       subscription: DeviceEventSubscription,
       listener: (event: DeviceEvent) => void | Promise<void>,
+      signal?: AbortSignal,
     ) => {
-      const call: EventCall = { connection, subscription, listener, cancelled: 0 }
+      const call: EventCall = { connection, subscription, listener, signal, cancelled: 0 }
       eventCalls.push(call)
       let cancelled = false
       return async () => {
@@ -259,6 +261,20 @@ describe('CollectionWorker 事件订阅', () => {
 
     await worker.dispose()
     expect(call.cancelled).toBe(1)
+  })
+
+  test('协议订阅收到采集任务的生命周期信号，dispose 时该信号已 abort', async () => {
+    // 建订阶段可能挂很久（Broker 不可达 / 服务端无响应）。worker 的取消必须先
+    // 通过 signal 传到协议层，而不是等协议自己超时。
+    const { worker, eventCalls } = harness({ events: [subscriptionEvent('alarm')] })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+    const signal = eventCalls[0]?.signal
+    expect(signal).toBeDefined()
+    expect(signal?.aborted).toBe(false)
+    await worker.dispose()
+    expect(signal?.aborted).toBe(true)
+    expect(eventCalls[0]?.cancelled).toBe(1)
   })
 
   test('dispose 会取消所有事件订阅，并等待任务退出', async () => {

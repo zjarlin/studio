@@ -127,9 +127,15 @@ export interface DeviceEvent {
 
 /** 可选能力：结构化事件订阅。协议包应返回可重复调用的取消函数。 */
 export interface DeviceEventSource {
+  /**
+   * `signal` 是调用方的生命周期信号。协议在**建订阶段**收到取消时必须立刻结束
+   * 并按取消返回，而不是等 Broker / 服务端超时；建订完成后再取消仍以返回的
+   * 取消函数为准。
+   */
   subscribeEvents(
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>>
 }
 

@@ -43,6 +43,11 @@ interface PendingSession {
 }
 
 const DEFAULT_TIMEOUT_MS = 3_000
+
+/** 读 `aborted` 走函数边界：`await` 期间信号可能变化，不能被 TS 的收窄固定成 false。 */
+function abortRequested(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
+}
 /** 并发改版/关闭时最多重试次数，防止极端竞态下死循环。 */
 const MAX_ENSURE_ATTEMPTS = 3
 
@@ -198,11 +203,44 @@ export class DeviceClientRuntime {
     connection: DeviceConnectionLike,
     subscription: DeviceEventSubscription,
     onEvent: (event: DeviceEvent) => void | Promise<void>,
+    signal?: AbortSignal,
   ): Promise<() => Promise<void>> {
     if (!this.supportsEvents(connection)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
     }
-    const session = await this.ensure(connection, [])
+    if (abortRequested(signal)) return async () => undefined
+    // 建链可能与取消同时发生：只检查 `ensure()` 前后两个点不够，内部
+    // `connect()` 永不落定时调用方连句柄都拿不到。
+    const pending = this.ensure(connection, [])
+    if (signal !== undefined) {
+      let onAbort = (): void => undefined
+      const aborted = new Promise<{ readonly cancelled: true }>((resolve) => {
+        onAbort = (): void => resolve({ cancelled: true })
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+      let outcome: { readonly cancelled: true } | { readonly cancelled: false; readonly session: DeviceSession }
+      try {
+        outcome = await Promise.race([
+          pending.then((session) => ({ cancelled: false as const, session })),
+          aborted,
+        ])
+      } finally {
+        signal.removeEventListener('abort', onAbort)
+      }
+      if (outcome.cancelled) {
+        // 等 `ensure()` 落定后清掉可能刚建好的会话，避免取消之后还留着一条连接。
+        void pending.then(
+          (session) => session.close().catch(() => undefined),
+          () => undefined,
+        )
+        return async () => undefined
+      }
+      if (!supportsEvents(outcome.session)) {
+        throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
+      }
+      return await outcome.session.subscribeEvents(subscription, onEvent, signal)
+    }
+    const session = await pending
     if (!supportsEvents(session)) {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持结构化事件订阅`)
     }
