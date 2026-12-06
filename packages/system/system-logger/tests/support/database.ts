@@ -308,7 +308,7 @@ export interface OperateLogSeed {
   readonly subType: string
   readonly type: string
   readonly extra?: string | null
-  readonly tenantId?: number
+  readonly tenantId?: string | number
   readonly deleted?: number
   readonly userId?: number | null
   readonly userIp?: string | null
@@ -356,7 +356,7 @@ export interface LoginLogSeed {
   readonly logType: number
   readonly result: number
   readonly username?: string | null
-  readonly tenantId?: number
+  readonly tenantId?: string | number
   readonly deleted?: number
   readonly userId?: number | null
   readonly createTime?: string
@@ -397,7 +397,7 @@ export interface ApiAccessLogSeed {
   readonly applicationName: string
   readonly resultCode: number
   readonly duration?: number
-  readonly tenantId?: number
+  readonly tenantId?: string | number
   readonly deleted?: number
   readonly userId?: number | null
   readonly createTime?: string
@@ -450,7 +450,7 @@ export interface ApiErrorLogSeed {
   readonly id: number
   readonly applicationName: string
   readonly processStatus?: number
-  readonly tenantId?: number
+  readonly tenantId?: string | number
   readonly deleted?: number
   /**
    * `fetchPaths` 里点了两道用户关联（`user.*` 与 `processUser.*`），是两个**独立**的

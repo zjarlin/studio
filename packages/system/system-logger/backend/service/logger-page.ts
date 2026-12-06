@@ -98,7 +98,7 @@ export class LoggerPageService {
     pageNo: number,
     pageSize: number,
     conditions: LoggerConditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<{ readonly list: readonly OperateLogPageRow[]; readonly total: string }> {
     const page = await this.read.pageRows('operateLog', pageNo, pageSize, conditions, tenantId)
     return {
@@ -124,7 +124,7 @@ export class LoggerPageService {
     pageNo: number,
     pageSize: number,
     conditions: LoggerConditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<{ readonly list: readonly LoginLogPageRow[]; readonly total: string }> {
     const page = await this.read.pageRows('loginLog', pageNo, pageSize, conditions, tenantId)
     const labels = await this.loginResultLabelsOf()

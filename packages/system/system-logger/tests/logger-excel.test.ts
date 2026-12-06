@@ -81,8 +81,8 @@ async function harness(): Promise<Harness> {
 /** 一次导入的上下文：用户 1、租户 2002（与 JVM 实测的落库值一致）。 */
 function admin(): HttpContext {
   return {
-    principal: principal({ userId: 1, tenantId: 2002 }),
-    visitTenantId: 2002,
+    principal: principal({ userId: 1, tenantId: '2002' }),
+    visitTenantId: '2002',
   }
 }
 
@@ -234,7 +234,7 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
       { id: 1000000003, action: 'c', bizId: 3, subType: 's3', type: 't', tenantId: 1 },
       { id: 1000000004, action: 'd', bizId: 4, subType: 's4', type: 't', tenantId: 2002, deleted: 1 },
     ])
-    const decoded = decode(await excel.export('operateLog', {}, 2002))
+    const decoded = decode(await excel.export('operateLog', {}, '2002'))
     // 只剩第 1、2 行（别的租户 + 已逻辑删都不出现），且 2 在前。
     expect(decoded.rows.map((row) => row[7])).toEqual(['s2', 's1'])
     // `tenantId = null` 是「没有租户上下文」→ 不加租户条件，仍过滤 `deleted`。
@@ -248,7 +248,7 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
     await insertLoginLogs(db, [
       { id: 1000000011, logType: 100, result: 0, username: 'admin', tenantId: 2002, userId: 1 },
     ])
-    const decoded = decode(await excel.export('loginLog', {}, 2002))
+    const decoded = decode(await excel.export('loginLog', {}, '2002'))
     expect(decoded.rows[0]?.[5]).toBe('100')
     expect(decoded.rows[0]?.[6]).toBe('admin')
     expect(decoded.rows[0]?.[7]).toBe('0')
@@ -259,7 +259,7 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
     await insertApiAccessLogs(db, [
       { id: 1000000021, applicationName: 'wt', resultCode: 0, duration: 42, tenantId: 2002 },
     ])
-    const decoded = decode(await excel.export('apiAccessLog', {}, 2002))
+    const decoded = decode(await excel.export('apiAccessLog', {}, '2002'))
     // 夹具的 begin/end 是 `2026-11-01 10:00:00` / `…:01`；导出**不**换成 ISO 的 `T`。
     expect(decoded.rows[0]?.[11]).toBe('2026-11-01 10:00:00')
     expect(decoded.rows[0]?.[12]).toBe('2026-11-01 10:00:01')
@@ -273,13 +273,13 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
       { id: 1000000022, applicationName: 'wt2', resultCode: 0, tenantId: 2002 },
     ])
     // 只给一端 = 不过滤（JVM 实测，见 `betweenFilters` 的注释）。
-    expect(decode(await excel.export('apiAccessLog', { beginTime: ['2026-11-01 10:00:01'] }, 2002)).rows)
+    expect(decode(await excel.export('apiAccessLog', { beginTime: ['2026-11-01 10:00:01'] }, '2002')).rows)
       .toHaveLength(2)
     // 两端都给、且区间把两行都排除掉 → 0 行。
     expect(decode(await excel.export('apiAccessLog', {
       beginTime: ['2027-01-01 00:00:00'],
       beginTimeEnd: ['2027-01-02 00:00:00'],
-    }, 2002)).rows).toHaveLength(0)
+    }, '2002')).rows).toHaveLength(0)
   })
 
   test('导出走的是 `pageRows(1, -1)`：不写 1000 行空样式，也不截断', async () => {
@@ -292,7 +292,7 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
       type: 't',
       tenantId: 2002,
     })))
-    const decoded = decode(await excel.export('operateLog', {}, 2002))
+    const decoded = decode(await excel.export('operateLog', {}, '2002'))
     expect(decoded.rows).toHaveLength(120)
   })
 })
@@ -516,7 +516,7 @@ describe('导出的行与导入的行可往返（同一批列）', () => {
     await insertLoginLogs(db, [
       { id: 1000000011, logType: 100, result: 0, username: 'admin', tenantId: 2002, userId: 1 },
     ])
-    const exported = decode(await excel.export('loginLog', {}, 2002))
+    const exported = decode(await excel.export('loginLog', {}, '2002'))
     // 回填成一份导入文件（导出原样导回）。
     const file = writeWorkbook('roundtrip.xls', [{
       name: '登录日志',

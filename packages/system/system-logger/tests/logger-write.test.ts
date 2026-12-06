@@ -51,9 +51,10 @@ async function harness(): Promise<Harness> {
 
 /** 只带 principal 的上下文；`visitTenantId` 显式给，四张表的读都靠它。 */
 function contextOf(userId: number, tenantId: number): HttpContext {
+  const tenantText = String(tenantId)
   return {
-    principal: { userId, userType: 1, tenantId, permissions: [], roles: ['super_admin'] },
-    visitTenantId: tenantId,
+    principal: { userId, userType: 1, tenantId: tenantText, permissions: [], roles: ['super_admin'] },
+    visitTenantId: tenantText,
     accessToken: 'token',
   }
 }
@@ -102,7 +103,7 @@ describe('create：必填文案顺序 = 契约属性序', () => {
       creator: { id: 999 },
     })
     const id = String(created.id)
-    const row = (await read.findOne('operateLog', id, 1)) ?? {}
+    const row = (await read.findOne('operateLog', id, '1')) ?? {}
     expect(row).toMatchObject({ action: 'delete', bizId: '7', subType: '用户', type: 'system' })
     // `creator` 不在读视图里，直接查库核对被覆盖成 1（不是提交的 999）。
     const { rows } = await db.connection().query<{ creator: unknown }>(
@@ -240,7 +241,7 @@ describe('delete / delete-list：逻辑删', () => {
     // 却与 JVM 分叉的一行代码。
     expect(rows[0]?.update_time).toBe(BEFORE_DELETE_UPDATE_TIME)
     // 读视图里它已经消失。
-    expect(await read.findOne('operateLog', '5', 1)).toBeNull()
+    expect(await read.findOne('operateLog', '5', '1')).toBeNull()
     expect(await write.delete('operateLog', '5', ADMIN)).toBe(false)
   })
 
@@ -359,7 +360,7 @@ describe('page-list：operate-log 的 extra 12 键恒在', () => {
       },
     ])
     const pages = new LoggerPageService(read, db)
-    const page = await pages.findOperateLogPage(1, 10, {}, 1)
+    const page = await pages.findOperateLogPage(1, 10, {}, '1')
     const extra = page.list[0]?.extra as Record<string, unknown> | undefined
     expect(extra).toBeDefined()
     // Kotlin 的 DTO 有默认值：库里缺哪个键就补哪个（`params` / `attributes` 是 `{}`，

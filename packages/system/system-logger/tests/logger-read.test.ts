@@ -55,11 +55,11 @@ describe('operate-log：page 的排序、租户与逻辑删', () => {
       { id: 2, action: 'update', bizId: 2, subType: '乙', type: 'system' },
       { id: 3, action: 'delete', bizId: 3, subType: '丙', type: 'system' },
     ])
-    const page = await read.findPage('operateLog', 1, 10, {}, 1)
+    const page = await read.findPage('operateLog', 1, 10, {}, '1')
     expect(page.list.map((row) => row.id)).toEqual(['3', '2', '1'])
     expect(page.total).toBe('3')
     // 六个别名走 `list()`（无 ORDER BY）：sql.js 回插入序，与 page 的 DESC 相反。
-    const aliases = await read.findSimpleList('operateLog', {}, 1)
+    const aliases = await read.findSimpleList('operateLog', {}, '1')
     expect(aliases.map((row) => row.id)).toEqual(['1', '2', '3'])
   })
 
@@ -69,7 +69,7 @@ describe('operate-log：page 的排序、租户与逻辑删', () => {
       { id: 1, action: 'a', bizId: 1, subType: 's', type: 't', tenantId: 1 },
       { id: 2, action: 'b', bizId: 2, subType: 's', type: 't', tenantId: 2 },
     ])
-    const page = await read.findPage('operateLog', 1, 10, {}, 1)
+    const page = await read.findPage('operateLog', 1, 10, {}, '1')
     expect(page.list.map((row) => row.id)).toEqual(['1'])
     expect(page.total).toBe('1')
     // `tenantId = null` 是「没有租户上下文」→ **不加**租户条件（与 JVM 的
@@ -78,14 +78,29 @@ describe('operate-log：page 的排序、租户与逻辑删', () => {
     expect(all.list.map((row) => row.id)).toEqual(['2', '1'])
   })
 
+  test('19 位租户以十进制文本直接命中，相邻租户不串号', async () => {
+    const { db, read } = await harness()
+    const tenant = '9223372036854775807'
+    await insertOperateLogs(db, [
+      { id: 1, action: 'a', bizId: 1, subType: 's', type: 't', tenantId: tenant },
+      { id: 2, action: 'b', bizId: 2, subType: 's', type: 't', tenantId: '9223372036854775806' },
+    ])
+    const page = await read.findPage('operateLog', 1, 10, {}, tenant)
+    expect(page.list.map((row) => row.id)).toEqual(['1'])
+    expect(page.total).toBe('1')
+    const one = await read.findOne('operateLog', '1', tenant)
+    expect(one?.tenantId).toBe(tenant)
+    expect(await read.findOne('operateLog', '2', tenant)).toBeNull()
+  })
+
   test('每一条读都带 deleted <> 1：逻辑删掉的行 get 回 null、也不进 page', async () => {
     const { db, read } = await harness()
     await insertOperateLogs(db, [
       { id: 1, action: 'a', bizId: 1, subType: 's', type: 't' },
       { id: 2, action: 'b', bizId: 2, subType: 's', type: 't', deleted: 1 },
     ])
-    expect(await read.findOne('operateLog', '2', 1)).toBeNull()
-    const page = await read.findPage('operateLog', 1, 10, {}, 1)
+    expect(await read.findOne('operateLog', '2', '1')).toBeNull()
+    const page = await read.findPage('operateLog', 1, 10, {}, '1')
     expect(page.list.map((row) => row.id)).toEqual(['1'])
     expect(page.total).toBe('1')
   })
@@ -95,7 +110,7 @@ describe('operate-log：空值的键是否出现', () => {
   test('普通标量为空 → 整键不出现（extra / requestMethod / userIp 三个都缺）', async () => {
     const { db, read } = await harness()
     await insertOperateLogs(db, [{ id: 1, action: 'a', bizId: 1, subType: 's', type: 't' }])
-    const row = asRecord((await read.findOne('operateLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('operateLog', '1', '1')) ?? {})
     expect(Object.keys(row).sort()).toEqual([
       'action', 'bizId', 'createTime', 'id', 'subType', 'tenantId', 'type', 'updateTime',
     ])
@@ -103,7 +118,7 @@ describe('operate-log：空值的键是否出现', () => {
     await insertOperateLogs(db, [
       { id: 2, action: 'b', bizId: 2, subType: 's', type: 't', extra: '{"result":true}' },
     ])
-    const withExtra = asRecord((await read.findOne('operateLog', '2', 1)) ?? {})
+    const withExtra = asRecord((await read.findOne('operateLog', '2', '1')) ?? {})
     expect(withExtra.extra).toBe('{"result":true}')
   })
 
@@ -112,7 +127,7 @@ describe('operate-log：空值的键是否出现', () => {
     await insertOperateLogs(db, [
       { id: 1, action: 'a', bizId: 1, subType: 's', type: 't', userId: 9 },
     ])
-    const row = asRecord((await read.findOne('operateLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('operateLog', '1', '1')) ?? {})
     for (const absent of ['deleted', 'updater', 'creator']) {
       expect(row).not.toHaveProperty(absent)
     }
@@ -130,7 +145,7 @@ describe('page 的分页矩阵', () => {
       { id: 2, action: 'b', bizId: 2, subType: 's', type: 't' },
     ])
     for (const size of [-1, 0, 2_147_483_647]) {
-      const page = await read.findPage('operateLog', 1, size, {}, 1)
+      const page = await read.findPage('operateLog', 1, size, {}, '1')
       expect(page.total).toBe('2')
       expect(page.list).toHaveLength(2)
     }
@@ -139,9 +154,9 @@ describe('page 的分页矩阵', () => {
   test('pageNo < 1 回空页（先判它，再判 pageSize < -1）', async () => {
     const { db, read } = await harness()
     await insertOperateLogs(db, [{ id: 1, action: 'a', bizId: 1, subType: 's', type: 't' }])
-    expect(await read.findPage('operateLog', 0, 10, {}, 1)).toEqual({ list: [], total: '0' })
+    expect(await read.findPage('operateLog', 0, 10, {}, '1')).toEqual({ list: [], total: '0' })
     // `pageSize = -2` 单独是**校验错**，但与 `pageNo = 0` 一起时先回空页。
-    expect(await read.findPage('operateLog', 0, -2, {}, 1)).toEqual({ list: [], total: '0' })
+    expect(await read.findPage('operateLog', 0, -2, {}, '1')).toEqual({ list: [], total: '0' })
   })
 
   test('pageSize < -1 是校验错（文案与 JVM 一致）', async () => {
@@ -149,7 +164,7 @@ describe('page 的分页矩阵', () => {
     await insertOperateLogs(db, [{ id: 1, action: 'a', bizId: 1, subType: 's', type: 't' }])
     let thrown: unknown = null
     try {
-      await read.findPage('operateLog', 1, -2, {}, 1)
+      await read.findPage('operateLog', 1, -2, {}, '1')
     } catch (error) {
       thrown = error
     }
@@ -164,7 +179,7 @@ describe('page 的分页矩阵', () => {
       { id: 1, action: 'a', bizId: 1, subType: 's', type: 't' },
       { id: 2, action: 'b', bizId: 2, subType: 's', type: 't' },
     ])
-    expect(await read.findPage('operateLog', 99, 2, {}, 1)).toEqual({ list: [], total: '2' })
+    expect(await read.findPage('operateLog', 99, 2, {}, '1')).toEqual({ list: [], total: '2' })
   })
 })
 
@@ -175,7 +190,7 @@ describe('login-log / api-access-log / api-error-log：同一份读引擎，各�
       { id: 1, logType: 1, result: 0, username: 'admin' },
       { id: 2, logType: 1, result: 1, username: 'admin' },
     ])
-    const page = await read.findPage('loginLog', 1, 10, {}, 1)
+    const page = await read.findPage('loginLog', 1, 10, {}, '1')
     expect(page.list.map((row) => row.result)).toEqual([1, 0])
     expect(page.list.map((row) => row.id)).toEqual(['2', '1'])
   })
@@ -186,7 +201,7 @@ describe('login-log / api-access-log / api-error-log：同一份读引擎，各�
       { id: 1, applicationName: 'catalog-app', resultCode: 0 },
       { id: 2, applicationName: 'catalog-app', resultCode: 500 },
     ])
-    const page = await read.findPage('apiAccessLog', 1, 10, {}, 1)
+    const page = await read.findPage('apiAccessLog', 1, 10, {}, '1')
     expect(page.total).toBe('2')
     expect(page.list.map((row) => row.resultCode)).toEqual([500, 0])
     expect(page.list[0]?.duration).toBe(12)
@@ -197,7 +212,7 @@ describe('login-log / api-access-log / api-error-log：同一份读引擎，各�
     await insertApiErrorLogs(db, [
       { id: 1, applicationName: 'catalog-app', processStatus: 0 },
     ])
-    const row = asRecord((await read.findOne('apiErrorLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('apiErrorLog', '1', '1')) ?? {})
     expect(row.processStatus).toBe(0)
     // `processUserId` 在 `fetchPaths` 里点过名，所以它**恒在**：取不到关联时仍写
     // `null`（Jimmer 的 `AssociationIdPropertyWriter`）。这与「普通标量为空整键
@@ -214,7 +229,7 @@ describe('fetchPaths：user.* 内联', () => {
     await insertApiAccessLogs(db, [
       { id: 1, applicationName: 'catalog-app', resultCode: 0, userId: 9 },
     ])
-    const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('apiAccessLog', '1', '1')) ?? {})
     const user = row.user as Record<string, unknown> | undefined
     expect(user).toBeDefined()
     expect(user?.username).toBe('admin')
@@ -240,7 +255,7 @@ describe('fetchPaths：user.* 内联', () => {
     await insertApiAccessLogs(db, [
       { id: 1, applicationName: 'catalog-app', resultCode: 0, userId: 9 },
     ])
-    const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('apiAccessLog', '1', '1')) ?? {})
     const user = row.user as Record<string, unknown>
     expect(Object.keys(user)).toEqual([
       'id',
@@ -259,7 +274,7 @@ describe('fetchPaths：user.* 内联', () => {
   test('userId 为空时不内联（键不出现，不是 null）', async () => {
     const { db, read } = await harness()
     await insertApiAccessLogs(db, [{ id: 1, applicationName: 'catalog-app', resultCode: 0 }])
-    const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('apiAccessLog', '1', '1')) ?? {})
     expect(row).not.toHaveProperty('user')
   })
 })
@@ -279,7 +294,7 @@ describe('login-log 的 user 内联与 id 视图', () => {
     await insertLoginLogs(db, [
       { id: 1, logType: 1, result: 0, username: 'admin', userId: 9 },
     ])
-    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
     const user = row.user as Record<string, unknown> | undefined
     expect(user).toBeDefined()
     expect(user?.username).toBe('admin')
@@ -293,7 +308,7 @@ describe('login-log 的 user 内联与 id 视图', () => {
   test('userId 为 NULL → user 键缺席、userId 写 null（两条不同的默认）', async () => {
     const { db, read } = await harness()
     await insertLoginLogs(db, [{ id: 1, logType: 1, result: 0, username: 'admin' }])
-    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
     expect(row).not.toHaveProperty('user')
     expect(row).toHaveProperty('userId')
     expect(row.userId).toBeNull()
@@ -307,7 +322,7 @@ describe('login-log 的 user 内联与 id 视图', () => {
     await insertLoginLogs(db, [
       { id: 1, logType: 1, result: 0, username: 'ghost', userId: 999_999_999_997 },
     ])
-    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
     expect(row).not.toHaveProperty('user')
     expect(row.userId).toBeNull()
   })
@@ -320,7 +335,7 @@ describe('login-log 的 user 内联与 id 视图', () => {
     await insertLoginLogs(db, [
       { id: 1, logType: 1, result: 0, username: 'cross', userId: 42, tenantId: 1 },
     ])
-    const row = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
     const user = row.user as Record<string, unknown> | undefined
     expect(user).toBeDefined()
     expect(user?.tenantId).toBe('3000')
@@ -334,7 +349,7 @@ describe('login-log 的 user 内联与 id 视图', () => {
       { id: 1, logType: 1, result: 0, username: 'admin', userId: 9 },
       { id: 2, logType: 1, result: 0, username: 'ghost', userId: 999_999_999_997 },
     ])
-    const page = asRecord((await read.findPage('loginLog', 1, 10, {}, 1)) ?? {})
+    const page = asRecord((await read.findPage('loginLog', 1, 10, {}, '1')) ?? {})
     const list = page.list as readonly Record<string, unknown>[]
     const byId = new Map(list.map((row) => [String(row.id), row]))
     expect(byId.get('1')?.user).toBeDefined()
@@ -342,7 +357,7 @@ describe('login-log 的 user 内联与 id 视图', () => {
     expect(byId.get('2')).not.toHaveProperty('user')
     expect(byId.get('2')?.userId).toBeNull()
 
-    const conditional = await read.findListByCondition('loginLog', {}, 1)
+    const conditional = await read.findListByCondition('loginLog', {}, '1')
     const conditionalById = new Map(conditional.map((row) => [String(row.id), asRecord(row)]))
     expect(conditionalById.get('1')?.user).toBeDefined()
     expect(conditionalById.get('2')?.userId).toBeNull()
@@ -359,7 +374,7 @@ describe('两份声明各管一半：装声明被运行时消费', () => {
     const { db, read } = await harness()
     await insertUser(db, { id: 9, username: 'admin', nickname: '管理员' })
     await insertLoginLogs(db, [{ id: 1, logType: 1, result: 0, username: 'admin', userId: 9 }])
-    const before = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+    const before = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
     expect(before.user).toBeDefined()
     expect(before.userId).toBe('9')
 
@@ -367,7 +382,7 @@ describe('两份声明各管一半：装声明被运行时消费', () => {
     const original = mutated.inlineUsers
     try {
       ;(mutated as { inlineUsers: readonly (readonly [string, string])[] }).inlineUsers = []
-      const after = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+      const after = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
       expect(after).not.toHaveProperty('user')
       expect(after.userId).toBe('9')
     } finally {
@@ -385,7 +400,7 @@ describe('两份声明各管一半：装声明被运行时消费', () => {
       { id: 1, logType: 1, result: 0, username: 'ghost', userId: 999_999_999_997 },
       { id: 2, logType: 1, result: 0, username: 'nobody', userId: null },
     ])
-    const beforeIdle = asRecord((await read.findOne('loginLog', '2', 1)) ?? {})
+    const beforeIdle = asRecord((await read.findOne('loginLog', '2', '1')) ?? {})
     expect(beforeIdle).toHaveProperty('userId')
     expect(beforeIdle.userId).toBeNull()
 
@@ -394,11 +409,11 @@ describe('两份声明各管一半：装声明被运行时消费', () => {
     try {
       ;(mutated as { requiredIds: readonly (readonly [string, string])[] }).requiredIds = []
       // `NULL` 那一格：从 `null` 变整键消失。
-      const nullCase = asRecord((await read.findOne('loginLog', '2', 1)) ?? {})
+      const nullCase = asRecord((await read.findOne('loginLog', '2', '1')) ?? {})
       expect(nullCase).not.toHaveProperty('userId')
       expect(nullCase).not.toHaveProperty('user')
       // 悬空那一格**不变**：仍归零（归零是 `inlineUsers` 的判据，不是这一份的）。
-      const danglingCase = asRecord((await read.findOne('loginLog', '1', 1)) ?? {})
+      const danglingCase = asRecord((await read.findOne('loginLog', '1', '1')) ?? {})
       expect(danglingCase).not.toHaveProperty('user')
       expect(danglingCase).toHaveProperty('userId')
       expect(danglingCase.userId).toBeNull()
@@ -414,7 +429,7 @@ describe('api-access-log / api-error-log 的 id 视图也归零', () => {
     await insertApiAccessLogs(db, [
       { id: 1, applicationName: 'catalog-app', resultCode: 0, userId: 999_999_999_997 },
     ])
-    const row = asRecord((await read.findOne('apiAccessLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('apiAccessLog', '1', '1')) ?? {})
     expect(row).not.toHaveProperty('user')
     expect(row.userId).toBeNull()
   })
@@ -428,7 +443,7 @@ describe('api-access-log / api-error-log 的 id 视图也归零', () => {
         userId: 9, processUserId: 999_999_999_996,
       },
     ])
-    const row = asRecord((await read.findOne('apiErrorLog', '1', 1)) ?? {})
+    const row = asRecord((await read.findOne('apiErrorLog', '1', '1')) ?? {})
     // 一个能取到、一个取不到 —— 两个 id 视图必须给出**两种**答案。
     expect(row.user).toBeDefined()
     expect(row.userId).toBe('9')
@@ -444,7 +459,7 @@ describe('findListByCondition：空条件等于全量、id DESC', () => {
       { id: 1, action: 'a', bizId: 1, subType: 's', type: 't' },
       { id: 2, action: 'b', bizId: 2, subType: 's', type: 't' },
     ])
-    const rows = await read.findListByCondition('operateLog', {}, 1)
+    const rows = await read.findListByCondition('operateLog', {}, '1')
     expect(rows.map((row) => row.id)).toEqual(['2', '1'])
   })
 
@@ -455,9 +470,9 @@ describe('findListByCondition：空条件等于全量、id DESC', () => {
       { id: 2, action: 'update user', bizId: 1, subType: 's', type: 't' },
       { id: 3, action: 'delete post', bizId: 2, subType: 's', type: 't' },
     ])
-    const byLike = await read.findListByCondition('operateLog', { action: 'delete' }, 1)
+    const byLike = await read.findListByCondition('operateLog', { action: 'delete' }, '1')
     expect(byLike.map((row) => row.id)).toEqual(['3', '1'])
-    const byEq = await read.findListByCondition('operateLog', { bizId: 1 }, 1)
+    const byEq = await read.findListByCondition('operateLog', { bizId: 1 }, '1')
     expect(byEq.map((row) => row.id)).toEqual(['2', '1'])
   })
 })
@@ -474,7 +489,7 @@ describe('page-list 的字典翻译（login-log）', () => {
     await insertUser(db, { id: 1, username: 'admin', nickname: '管理员' })
     const { LoggerPageService } = await import('../backend/service/logger-page.ts')
     const pages = new LoggerPageService(new LoggerReadService(db), db)
-    const page = await pages.findLoginLogPage(1, 10, {}, 1)
+    const page = await pages.findLoginLogPage(1, 10, {}, '1')
     const byId = new Map(page.list.map((row) => [String(row.id), row]))
     // `result` 过字典：`0 → 成功`、`1 → 失败`；字典里没有的 `9` 回**原文**（不是空串、
     // 不是 `null`）—— Kotlin 是 `labels[value] ?: value.toString()`。

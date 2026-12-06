@@ -496,7 +496,7 @@ export class LoggerReadService {
     pageNo: number,
     pageSize: number,
     conditions: LoggerConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<LoggerPage<LoggerViewOf<M>>> {
     const page = await this.pageRows(model, pageNo, pageSize, conditions, tenantId)
     return {
@@ -517,7 +517,7 @@ export class LoggerReadService {
     pageNo: number,
     pageSize: number,
     conditions: LoggerConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<LoggerRowPage<LoggerRowOf<M>>> {
     const filters = this.filtersOf(model, conditions, tenantId)
     const port = this.port(model)
@@ -548,7 +548,7 @@ export class LoggerReadService {
   async findSimpleList<M extends LoggerModelCode>(
     model: M,
     conditions: LoggerConditions = {},
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<readonly LoggerViewOf<M>[]> {
     const rows = await this.port(model).list({ filters: this.filtersOf(model, conditions, tenantId) })
     return await this.viewsOf(model, rows) as readonly LoggerViewOf<M>[]
@@ -563,7 +563,7 @@ export class LoggerReadService {
   async findListByCondition<M extends LoggerModelCode>(
     model: M,
     condition: Readonly<Record<string, unknown>>,
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<readonly LoggerViewOf<M>[]> {
     const spec = SPECS[model]
     const filters = [...entityFilters(condition, spec.entitySpec), ...this.scopeFilters(model, tenantId)]
@@ -575,7 +575,7 @@ export class LoggerReadService {
   async findOne<M extends LoggerModelCode>(
     model: M,
     id: string,
-    tenantId: number | null = null,
+    tenantId: string | null = null,
   ): Promise<LoggerViewOf<M> | null> {
     // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度）。
     const filters: FieldFilter[] = [
@@ -592,7 +592,7 @@ export class LoggerReadService {
   private filtersOf(
     model: LoggerModelCode,
     conditions: LoggerConditions,
-    tenantId: number | null,
+    tenantId: string | null,
   ): readonly FieldFilter[] {
     const spec = SPECS[model]
     return [
@@ -605,7 +605,7 @@ export class LoggerReadService {
   }
 
   /** 每条读都带的两个条件：逻辑删除 + 租户。 */
-  private scopeFilters(model: LoggerModelCode, tenantId: number | null): readonly FieldFilter[] {
+  private scopeFilters(model: LoggerModelCode, tenantId: string | null): readonly FieldFilter[] {
     // `model` 目前不参与：四张表**都**有 `deleted` 与 `tenant_id`（见 `contract.ts`）。
     // 参数留着是为了「将来某张表少一列」时改一处就够 —— 而
     // `tests/` 有一条用例断言四个模型的读都带这两条。
@@ -719,8 +719,8 @@ function userRowOf(row: Readonly<Record<string, unknown>>): Readonly<Record<stri
   return projected
 }
 
-/** 租户条件（`bigint` 列，值是 number：租户编号远小于 2^53）。 */
-function tenantFilter(tenantId: number): FieldFilter {
+/** 租户条件（`bigint` 列，值是十进制文本：19 位编号不经过 JavaScript number）。 */
+function tenantFilter(tenantId: string): FieldFilter {
   return { kind: 'equals', property: 'tenantId', value: tenantId }
 }
 

@@ -203,7 +203,7 @@ export class LoggerExcelService {
   async export(
     model: LoggerModelCode,
     conditions: LoggerConditions,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<ExcelFile> {
     const { spec, plan, dictionary } = await this.plan(model)
     return exportExcel(spec, plan, {
@@ -236,7 +236,7 @@ export class LoggerExcelService {
    * `operations.page(1, -1, conditions)`。先查好再传进来会让「导出用的条件」
    * 与「`/page` 用的条件」有机会分叉（最典型：导出忘了租户条件）。
    */
-  private rowSource(model: LoggerModelCode, visitTenantId: number | null): ExcelRowSource {
+  private rowSource(model: LoggerModelCode, visitTenantId: string | null): ExcelRowSource {
     return {
       list: async (conditions) => {
         const page = await this.read.pageRows(
