@@ -3,6 +3,8 @@
  * 并把执行范围收窄到发生变化的图节点。单条失败不影响同批其他规则。
  */
 import { describe, expect, test } from 'bun:test'
+import { parseJsonPreservingIntegers, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { eventFactValues } from '../backend/service/rule-catalog.ts'
 import { RuleEventDispatcher, type RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
@@ -36,6 +38,7 @@ const event: RuleTelemetryEvent = {
 function harness(
   versions: ReadonlyArray<{ readonly id: string; readonly dsl: RuleDsl }>,
   failIds: readonly string[] = [],
+  delayMs = 0,
 ): {
   dispatcher: RuleEventDispatcher
   runs: Array<Record<string, unknown>>
@@ -49,6 +52,7 @@ function harness(
     {
       activeVersions: async (tenantId: string | null) => {
         tenantQueries.push(tenantId)
+        if (delayMs > 0) await Bun.sleep(delayMs)
         return versions
       },
     } as never,
@@ -186,5 +190,112 @@ describe('EVENT 事件触发派发', () => {
     expect(runs).toHaveLength(1)
     expect(runs[0]?.tenantId).toBe(LARGE_TENANT)
     expect(typeof runs[0]?.tenantId).toBe('string')
+  })
+})
+
+describe('事件载荷保真', () => {
+  test('JSON.rawJSON 标记只生成载荷字段，不暴露 rawJSON 伪字段', () => {
+    const data = parseJsonPreservingNumbers('{"id":2080523674778288136,"ok":500}')
+    const facts = eventFactValues('alarm', data)
+    expect(facts).toEqual({
+      'device.event.alarm': true,
+      'device.event.alarm.id': '2080523674778288136',
+      'device.event.alarm.ok': 500,
+    })
+  })
+
+  test('19 位整数旁表原文进入事实；普通字段与字符串保持原形', () => {
+    const data = parseJsonPreservingIntegers('{"id":2080523674778288136,"message":"泵过载"}')
+    const facts = eventFactValues('alarm', data)
+    expect(facts).toEqual({
+      'device.event.alarm': true,
+      'device.event.alarm.id': '2080523674778288136',
+      'device.event.alarm.message': '泵过载',
+    })
+  })
+
+  test('BigInt 与嵌套旁表同样归一，嵌套原文仍按十进制文本保留', () => {
+    const data = parseJsonPreservingIntegers('{"nested":{"id":2080523674778288136},"items":[1,2]}')
+    const facts = eventFactValues('alarm', {
+      ...data,
+      big: 2080523674778288136n,
+    })
+    expect(facts).toEqual({
+      'device.event.alarm': true,
+      'device.event.alarm.nested': { id: '2080523674778288136' },
+      'device.event.alarm.items': [1, 2],
+      'device.event.alarm.big': '2080523674778288136',
+    })
+    expect(() => JSON.stringify(facts)).not.toThrow()
+  })
+})
+
+describe('已提交事件重复投递', () => {
+  const input = {
+    eventId: '9007199254740993',
+    nodeId: '3001',
+    deviceId: '2001',
+    tenantId: '2080523674778288136',
+    key: 'alarm',
+    source: 'opcua',
+    sourceTimeMillis: null,
+    receivedAtMillis: 1,
+    data: { Severity: 500 },
+  } as const
+
+  test('同一 eventId 顺序重放复用首次结论，不再查询版本或执行规则', async () => {
+    const { dispatcher, runs, tenantQueries } = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+    const first = await dispatcher.dispatchObserved(input)
+    const second = await dispatcher.dispatchObserved(input)
+    expect(second).toEqual(first)
+    expect(tenantQueries).toHaveLength(1)
+    expect(runs).toHaveLength(1)
+  })
+
+  test('同一 eventId 并发投递共享一次在途执行', async () => {
+    const { dispatcher, runs, tenantQueries } = harness(
+      [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }],
+      [],
+      10,
+    )
+    const [first, second] = await Promise.all([
+      dispatcher.dispatchObserved(input),
+      dispatcher.dispatchObserved(input),
+    ])
+    expect(first).toEqual(second)
+    expect(tenantQueries).toHaveLength(1)
+    expect(runs).toHaveLength(1)
+  })
+
+  test('不同 eventId 仍分别执行', async () => {
+    const { dispatcher, runs } = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+    await dispatcher.dispatchObserved(input)
+    await dispatcher.dispatchObserved({ ...input, eventId: '9007199254740994' })
+    expect(runs).toHaveLength(2)
+  })
+
+  test('失败结论同样折叠，重复投递不会放大执行记录', async () => {
+    const { dispatcher, runs, errors } = harness(
+      [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }],
+      ['v-bad'],
+    )
+    const first = await dispatcher.dispatchObserved(input, (_error, versionId) => errors.push(versionId))
+    const second = await dispatcher.dispatchObserved(input, (_error, versionId) => errors.push(versionId))
+    expect(second).toEqual(first)
+    expect(first).toEqual({ scanned: 1, executed: 0, failed: 1 })
+    expect(runs).toHaveLength(1)
+    expect(errors).toEqual(['v-bad'])
+  })
+
+  test('已完成结论只保留有界窗口，淘汰的最旧编号可再次执行', async () => {
+    const { dispatcher, runs } = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+    // 写入比 4096 条上限多一条，最早的编号应被淘汰，最后一条仍在窗口内。
+    for (let index = 0; index <= 4096; index += 1) {
+      await dispatcher.dispatchObserved({ ...input, eventId: String(index + 1) })
+    }
+    await dispatcher.dispatchObserved({ ...input, eventId: '4097' })
+    expect(runs).toHaveLength(4097)
+    await dispatcher.dispatchObserved({ ...input, eventId: '1' })
+    expect(runs).toHaveLength(4098)
   })
 })

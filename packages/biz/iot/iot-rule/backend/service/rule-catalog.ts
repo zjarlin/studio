@@ -12,6 +12,7 @@ import type {
   RuleFactSourceDefinition,
 } from '../../shared/index.ts'
 import type { FactCatalogView } from './rule-compiler.ts'
+import { exactIntegerTextAt, jsonTokenText } from '@zjarlin/platform-http/shared'
 
 const ALL: readonly RuleComparisonOperator[] = [
   'EQ', 'NE', 'GT', 'GE', 'LT', 'LE', 'IN', 'NOT_IN', 'CONTAINS', 'NOT_CONTAINS', 'IS_NULL', 'IS_NOT_NULL',
@@ -223,15 +224,55 @@ export function eventFactsOf(definitions: readonly EventDefinition[]): readonly 
   return out
 }
 
-/** 把一次已提交事件展开成扁平事实：事件本身为 true，对象载荷按字段展开。 */
+/**
+ * 把一次已提交事件展开成扁平事实：事件本身为 true，对象载荷按字段展开。
+ *
+ * 事件载荷可能来自两条保真解析路径：
+ * - `parseJsonPreservingNumbers()` 把不能由普通 number 精确表示的 token 包成
+ *   `JSON.rawJSON` 标记；
+ * - `parseJsonPreservingIntegers()` 保持值为 number，把原文记在父容器的旁表里。
+ *
+ * 落库侧按原 JSON 语义写出数字，规则侧若把标记当普通对象展开，就会产生
+ * `rawJSON` 假字段；若直接使用舍入后的 number，19 位整数又会与库里的值分叉。
+ * 这里逐层取回两种原文并统一成十进制文本；普通 number 与字符串保持原形。
+ * 顶层容器不整体克隆，保证旁表仍能按「父容器 + 槽位」查到原文。
+ */
 export function eventFactValues(key: string, data: unknown): Record<string, unknown> {
   const base = `${EVENT_CODE_PREFIX}${key}`
   const facts: Record<string, unknown> = { [base]: true }
   if (data === null || typeof data !== 'object' || Array.isArray(data)) return facts
   for (const [field, value] of Object.entries(data as Record<string, unknown>)) {
-    facts[`${base}.${field}`] = value
+    facts[`${base}.${field}`] = eventPayloadFactValue(data, field, value)
   }
   return facts
+}
+
+/**
+ * 事件载荷字段的规则侧取值。
+ *
+ * `jsonTokenText()` 只认真正的 `JSON.rawJSON` 标记（原型为 null 且只有一个字符串
+ * `rawJSON` 属性），普通业务对象即使恰好带 `rawJSON` 键也不会被误认。
+ * 旁表原文只在父容器身份不变时才查得到，所以递归时必须把当前容器与槽位
+ * 一起传下来。BigInt 落库是十进制字符串，事实侧也必须转成字符串，否则规则
+ * 执行记录在 `JSON.stringify()` 时会直接失败。
+ */
+function eventPayloadFactValue(parent: object, slot: string | number, value: unknown): unknown {
+  if (typeof value === 'bigint') return value.toString()
+  const token = jsonTokenText(value)
+  if (token !== undefined) return token
+  const exactInteger = exactIntegerTextAt(parent, slot)
+  if (exactInteger !== undefined) return exactInteger
+  if (Array.isArray(value)) {
+    return value.map((item, index) => eventPayloadFactValue(value, index, item))
+  }
+  if (value !== null && typeof value === 'object') {
+    const normalized: Record<string, unknown> = {}
+    for (const [field, item] of Object.entries(value as Record<string, unknown>)) {
+      normalized[field] = eventPayloadFactValue(value, field, item)
+    }
+    return normalized
+  }
+  return value
 }
 
 /**

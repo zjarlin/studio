@@ -42,8 +42,25 @@ export interface RuleEventDispatchResult {
   readonly failed: number
 }
 
+/** 进程内已提交事件的保留上限；只用于重复投递折叠，不承担持久化游标职责。 */
+const OBSERVED_DISPATCH_CACHE_LIMIT = 4096
+
 @Single()
 export class RuleEventDispatcher {
+  /**
+   * 同一进程内已处理事件的结论与在途派发。
+   *
+   * 总线是同步回调，但消费方会 `void dispatcher.dispatchObserved(...)`，于是同一
+   * `eventId` 的两次投递可能并发进入。这里用两类表分别承担：
+   * - `inFlightObserved` 让并发重复投递共享一次执行；
+   * - `completedObserved` 让稍后重放直接复用结论，不再碰规则库与设备上下文。
+   *
+   * 这是**进程内 at-most-once**，不是跨重启、跨实例的精确一次。进程重启或换实例
+   * 后仍可能重复，告警自身 `rule_code + device + ACTIVE` 幂等仍负责最终兜底。
+   */
+  private readonly inFlightObserved = new Map<string, Promise<RuleEventDispatchResult>>()
+  private readonly completedObserved = new Map<string, RuleEventDispatchResult>()
+
   constructor(
     @inject(RuleStore) private readonly store: RuleStore,
     @inject(RuleEngineService) private readonly engine: RuleEngineService,
@@ -106,6 +123,38 @@ export class RuleEventDispatcher {
     if (event.nodeId === '' || event.key.trim() === '') {
       return { scanned: 0, executed: 0, failed: 0 }
     }
+    // 主键来自数据库 RETURNING，正常路径恒为十进制文本。空编号仍按原逻辑执行，
+    // 只是不把它塞进去重表，避免所有异常调用共享同一个空键而互相吞掉。
+    const eventId = event.eventId.trim()
+    if (eventId === '') {
+      return await this.dispatchObservedOnce(event, onError)
+    }
+    const completed = this.completedObserved.get(eventId)
+    if (completed !== undefined) {
+      return completed
+    }
+    const pending = this.inFlightObserved.get(eventId)
+    if (pending !== undefined) {
+      return await pending
+    }
+    const dispatch = this.dispatchObservedOnce(event, onError)
+      .then((result) => {
+        this.completedObserved.set(eventId, result)
+        this.trimObservedCache()
+        return result
+      })
+      .finally(() => {
+        this.inFlightObserved.delete(eventId)
+      })
+    this.inFlightObserved.set(eventId, dispatch)
+    return await dispatch
+  }
+
+  /** 单次派发主体；去重表只包在这里，避免递归调用时再次命中自身。 */
+  private async dispatchObservedOnce(
+    event: RuleObservedEvent,
+    onError?: (error: unknown, versionId: string) => void,
+  ): Promise<RuleEventDispatchResult> {
     const facts = eventFactValues(event.key, event.data)
     const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
@@ -134,6 +183,15 @@ export class RuleEventDispatcher {
       }
     }
     return { scanned: versions.length, executed, failed }
+  }
+
+  /** 只淘汰已完成结论；在途 Promise 由 `finally` 自己摘除，不会被这里误伤。 */
+  private trimObservedCache(): void {
+    while (this.completedObserved.size > OBSERVED_DISPATCH_CACHE_LIMIT) {
+      const oldest = this.completedObserved.keys().next()
+      if (oldest.done === true) return
+      this.completedObserved.delete(oldest.value)
+    }
   }
 }
 
