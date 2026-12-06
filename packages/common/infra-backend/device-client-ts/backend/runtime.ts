@@ -45,6 +45,8 @@ interface PendingSession {
 }
 
 const DEFAULT_TIMEOUT_MS = 3_000
+/** 停机时给协议关闭钩子的上限；超过后只放弃等待，不改变会话已失效的状态。 */
+const DEFAULT_CLOSE_TIMEOUT_MS = 1_000
 
 /** 读 `aborted` 走函数边界：`await` 期间信号可能变化，不能被 TS 的收窄固定成 false。 */
 function abortRequested(signal: AbortSignal | undefined): boolean {
@@ -381,24 +383,48 @@ export class DeviceClientRuntime {
     }
   }
 
+  /**
+   * 关闭某连接；会话状态同步摘除，协议关闭在后台收尾。
+   *
+   * 真实协议的 `close()` 也可能挂住（MQTT 等 TCP 的 `client.end` 回调、OPC UA
+   * 关闭 secure channel / 断开客户端）。停机与改配置不能被这些钩子无限拖住：
+   * 状态先移除，`isConnected()` 立即为 false，迟到的建链按代际自我作废；协议
+   * 关闭只负责释放网络资源，失败与超时都不再阻塞调用方。
+   */
   async close(id: string): Promise<void> {
     // 先提升代际：建链中的 promise 在写入 managed 前会校验并自我作废。
     this.generations.set(id, this.generationOf(id) + 1)
     const pending = this.pending.get(id)
-    if (pending !== undefined) {
-      // 主动关闭在途会话，让协议的 connect() 尽快落定。等待它建完再关，会把
-      // 「停 worker / 改配置」挂到 DNS 或半开 TCP 的超时上；代际已经提升，
-      // 迟到的会话会自我作废，不会回填到 managed。
-      await pending.session.close().catch(() => undefined)
-      // 建链可能刚好成功、pending 尚未清理：同一会话已进 managed，也要摘掉，
-      // 否则下一次 isConnected() 读到的是一条已关闭的旧会话。
-      if (this.managed.get(id)?.session === pending.session) this.managed.delete(id)
-      return
-    }
     const current = this.managed.get(id)
-    if (current === undefined) return
-    this.managed.delete(id)
-    await current.session.close().catch(() => undefined)
+    // 建链可能刚好成功、pending 尚未清理：同一会话可能同时在两处登记。
+    if (current !== undefined) this.managed.delete(id)
+    const session = pending?.session ?? current?.session
+    if (session === undefined) return
+    this.detachSession(session)
+  }
+
+  /**
+   * 协议会话关闭的兜底：调用即返回，超时只记一次警告。
+   *
+   * 关闭的最终状态由会话自己维护；这里不把失败往上抛，调用方已经明确在停机或
+   * 改配置，不能让一次清理失败挡住后续任务。
+   */
+  private detachSession(session: DeviceSession): void {
+    // 用 async 包一层：协议 `close()` 同步抛错时也只变成被吞掉的 rejection，
+    // 不会从 `close(id)` 漏给调用方。
+    const closing = (async () => {
+      try {
+        await session.close()
+      } catch {
+        // 停机清理失败不改变「会话已从运行时摘除」这个事实。
+      }
+    })()
+    const timer = setTimeout(() => {
+      console.warn('[device-client] 协议会话关闭超时，继续释放运行时')
+    }, DEFAULT_CLOSE_TIMEOUT_MS)
+    // 不要因为兜底计时器让进程多活一个超时窗口。
+    if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref()
+    void closing.finally(() => clearTimeout(timer))
   }
 
   async dispose(): Promise<void> {

@@ -28,6 +28,8 @@ function deferred<T>(): Deferred<T> {
 class FakeSession implements DeviceSession {
   connected = false
   closed = false
+  /** 协议关闭的闸门；给了就表示 `close()` 不会立刻落定。 */
+  closeGate: Deferred<void> | undefined
   readonly subscriptions: string[][] = []
   readonly eventSubscriptions: DeviceEventSubscription[] = []
   readonly eventCancels = { count: 0 }
@@ -92,6 +94,7 @@ class FakeSession implements DeviceSession {
 
   async close(): Promise<void> {
     this.closed = true
+    if (this.closeGate !== undefined) await this.closeGate.promise
   }
 }
 
@@ -202,6 +205,22 @@ describe('DeviceClientRuntime 并发建链', () => {
     const next = await runtime.ensure(connection(), ['a'])
     expect(next).not.toBe(client.sessions[0])
     await runtime.dispose()
+  })
+
+  test('协议关闭挂起时 close 仍然立即返回，不把停机挂在关闭钩子上', async () => {
+    const client = new FakeClient()
+    const runtime = new DeviceClientRuntime([client])
+    const session = await runtime.ensure(connection(), ['a'])
+    // 真实 MQTT 的 `client.end()` 回调、OPC UA 关闭 secure channel 都可能不落定。
+    ;(session as FakeSession).closeGate = deferred<void>()
+    const closing = runtime.close('c1')
+    expect(await Promise.race([
+      closing.then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])).toBe('done')
+    // 会话已经从运行时摘除，后续读写不会复用它。
+    expect(runtime.isConnected(connection())).toBe(false)
+    ;(session as FakeSession).closeGate?.resolve()
   })
 
   test('建链失败会清理状态，下一次 ensure 可以重试', async () => {
