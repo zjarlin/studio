@@ -20,6 +20,7 @@ import {
   emitAlarmEvent,
   NotificationDispatcher,
 } from '@zjarlin/iot-alert-ui/backend'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import { normalizeAlertLevel } from '@zjarlin/iot-alert-ui/shared'
 import type {
   RuleCompileResult,
@@ -676,12 +677,36 @@ function nullableText(value: unknown): string | null {
 }
 
 function parseJson(value: unknown): unknown {
-  if (typeof value !== 'string') return value ?? null
+  if (typeof value !== 'string') return exactJsonValue(value ?? null)
   try {
-    return JSON.parse(value) as unknown
+    // `iot_aggregate_latest.value` 在 PG 上是 jsonb，读侧已投影成文本；SQLite 也是
+    // TEXT。普通 `JSON.parse` 会把 19 位整数先舍成相邻的双精度值，规则比较再精确
+    // 也拿不到原文。保真解析只把“经 number 中转会变”的数字换成标记，普通数字不变。
+    return exactJsonValue(parseJsonPreservingNumbers(value))
   } catch {
     return value
   }
+}
+
+/**
+ * 保真解析的数字标记 → 十进制文本；普通数字、字符串与容器结构保持原形。
+ *
+ * `JSON.rawJSON` 标记的原型为 null，`String()` 会抛出 `TypeError`。规则求值器用
+ * 十进制文本比较；把它在这里转成字符串，既保住原文，也让规则执行记录可正常序列化。
+ */
+function exactJsonValue(value: unknown): unknown {
+  const token = jsonTokenText(value)
+  if (token !== undefined) return token
+  if (Array.isArray(value)) return value.map((item) => exactJsonValue(item))
+  if (value !== null && typeof value === 'object') {
+    const normalized: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      normalized[key] = exactJsonValue(item)
+    }
+    return normalized
+  }
+  if (typeof value === 'bigint') return value.toString()
+  return value
 }
 
 function findAction(compiled: CompiledRule, id: string) {

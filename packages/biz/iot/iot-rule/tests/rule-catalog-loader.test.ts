@@ -454,4 +454,28 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       raw.close()
     }
   })
+
+  test('未声明物模型的观测点位按原始 JSON 数字推断类型，不把高精度整数误标成文本', async () => {
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('FROM iot_aggregate_latest l')) {
+        return [
+          { device_node_id: '2001', identifier: 'counter', value: '9007199254740993' },
+          { device_node_id: '2001', identifier: 'serial', value: '"9007199254740993"' },
+          { device_node_id: '2001', identifier: 'ratio', value: '20.5' },
+          { device_node_id: '2001', identifier: 'enabled', value: 'true' },
+        ]
+      }
+      return []
+    })
+    const facts = await loadThingModelFacts(db as never, ruleSql(db as never), null)
+
+    // 原始 token 是数字，即便保真后进入规则事实会变成十进制文本，目录仍要给出数值算子。
+    const counter = facts.facts.find((fact) => fact.code === 'device.telemetry.counter')
+    expect(counter?.dataType).toBe('NUMBER')
+    expect(counter?.operators).toContain('GT')
+    // 显式写成 JSON 字符串的高精度整数仍按文本建模。
+    expect(facts.facts.find((fact) => fact.code === 'device.telemetry.serial')?.dataType).toBe('STRING')
+    expect(facts.facts.find((fact) => fact.code === 'device.telemetry.ratio')?.dataType).toBe('NUMBER')
+    expect(facts.facts.find((fact) => fact.code === 'device.telemetry.enabled')?.dataType).toBe('BOOLEAN')
+  })
 })

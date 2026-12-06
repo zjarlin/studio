@@ -5,6 +5,7 @@
  * 求值为 false；这里用 fake DB 走完 catalog → compiler → run，断言遥测进入 facts。
  */
 import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { subscribeAlarmEvents } from '@zjarlin/iot-alert-ui/backend'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
@@ -179,6 +180,144 @@ describe('告警写侧的数值原文', () => {
     // 结果两列恒为空串。这里直接锁绑定参数，防止再次退化成空值或双精度。
     expect(insert?.params).toContain('9007199254740993')
     expect(insert?.params).toContain('9007199254740992')
+  })
+})
+
+describe('遥测最新值的数字化原文', () => {
+  test('SQLite TEXT 里的 19 位整数进入 facts 与告警写入时仍是原文', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        device_key TEXT,
+        status INTEGER,
+        product_id INTEGER,
+        tenant_id INTEGER,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY,
+        source_type TEXT,
+        source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0,
+        tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL,
+        to_node_id INTEGER NOT NULL,
+        relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY,
+        component_key TEXT,
+        instance_key TEXT
+      );
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL,
+        identifier TEXT NOT NULL,
+        value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      CREATE TABLE iot_fault_alarm (
+        id INTEGER PRIMARY KEY,
+        create_time INTEGER,
+        update_time INTEGER,
+        tenant_id INTEGER,
+        deleted INTEGER NOT NULL DEFAULT 0,
+        alarm_content TEXT,
+        alarm_level TEXT,
+        alarm_status TEXT,
+        alarm_time INTEGER,
+        alarm_type TEXT,
+        metric_code TEXT,
+        metric_name TEXT,
+        metric_value TEXT,
+        process_status TEXT,
+        rule_code TEXT,
+        rule_name TEXT,
+        threshold_value TEXT,
+        trigger_source TEXT,
+        device_id INTEGER,
+        firing_since INTEGER,
+        dedup_key TEXT
+      );
+      CREATE TABLE iot_alarm_lifecycle_event (
+        tenant_id INTEGER,
+        alarm_id INTEGER,
+        event_type TEXT,
+        from_state TEXT,
+        to_state TEXT,
+        note TEXT,
+        occurred_at INTEGER
+      );
+      CREATE TABLE platform_alarm_event_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        type TEXT,
+        payload TEXT,
+        created_at INTEGER
+      );
+      INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"integer"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '9007199254740993');
+    `)
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+    const highPrecision: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.telemetry.reading', operator: 'GT', right: '9007199254740992' },
+      },
+      triggerModes: ['MANUAL'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: highPrecision.ruleCode, name: highPrecision.name, dsl: highPrecision }),
+      saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
+        captured.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { append: async () => '501' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({ versionId: 'v1', from: '', to: '', mode: 'MANUAL' })
+
+      const alarm = raw.query('SELECT metric_value, threshold_value FROM iot_fault_alarm').get() as Row | null
+      expect(result.alarmsCreated).toBe(1)
+      expect(captured[0]?.matched).toBe(true)
+      expect(captured[0]?.facts['device.telemetry.reading']).toBe('9007199254740993')
+      expect(captured[0]?.facts.actualValue).toBe('9007199254740993')
+      expect(captured[0]?.facts.expectedValue).toBe('9007199254740992')
+      expect(alarm).toEqual({ metric_value: '9007199254740993', threshold_value: '9007199254740992' })
+    } finally {
+      raw.close()
+    }
   })
 })
 

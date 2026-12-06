@@ -12,6 +12,7 @@
  * 并在 diagnostics 里如实报错，不让 `/catalog` 变成 500。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import type { RuleFactDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../sql.ts'
 import {
@@ -139,7 +140,7 @@ export async function loadThingModelFacts(
       byCode.set(code, toFact({
         code,
         name: identifier,
-        dataType: inferDataType(parseJson(row.value)),
+        dataType: inferObservedDataType(row.value),
       }))
     }
 
@@ -224,6 +225,27 @@ function inferDataType(value: unknown): RuleFactDefinition['dataType'] {
   if (typeof value === 'number') return 'NUMBER'
   if (typeof value === 'boolean') return 'BOOLEAN'
   return 'STRING'
+}
+
+/**
+ * 已观测点位的原始 JSON 值 → 事实类型。
+ *
+ * 高精度整数经保真解析后会变成十进制文本（`JSON.rawJSON` 标记不能直接进入执行
+ * facts）。若这里只按解析后的 `typeof` 判断，一个未写进物模型的 19 位计数会被
+ * 误标成 `STRING`，规则编辑器就不会给出数值算子。原始 token 是数字时才归为
+ * `NUMBER`；JSON 字符串仍是 `STRING`。
+ */
+function inferObservedDataType(value: unknown): RuleFactDefinition['dataType'] {
+  if (typeof value === 'string') {
+    try {
+      const parsed = parseJsonPreservingNumbers(value)
+      if (jsonTokenText(parsed) !== undefined) return 'NUMBER'
+      return inferDataType(parsed)
+    } catch {
+      return 'STRING'
+    }
+  }
+  return inferDataType(value)
 }
 
 /** 与 JVM `wotType()` 的映射一致：数值类型归一为 NUMBER，文本归一为 STRING。 */
