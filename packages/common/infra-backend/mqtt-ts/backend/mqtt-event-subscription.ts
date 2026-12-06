@@ -68,9 +68,9 @@ export async function subscribeMqttEvents(
   const pump = (async () => {
     const ready = (frames as Partial<DeviceFrameStream>).ready
     const first = iterator.next()
-    // `Promise.all` 同时挂上两个拒绝处理器：建订失败时 `ready` 与 `next()` 会一起
-    // 失败，不会留下未处理的 rejection。`ready` 立即成功时也要等首帧到达，避免
-    // 空闲主题的事件订阅占着循环空转。
+    // `Promise.all` 同时挂上两个拒绝处理器，建订失败时 `ready` 与 `next()` 一起
+    // 失败也不会留下未处理的 rejection。代价是建订成功后仍要等首帧到达才进入循环；
+    // 空闲主题的订阅会一直停在第一个 await，取消时由 abort 打断 `next()`。
     let next = (await Promise.all([first, ready ?? Promise.resolve()]))[0]
     while (!stopping) {
       if (next.done === true) return
