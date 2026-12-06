@@ -238,22 +238,44 @@ export function eventFactValues(key: string, data: unknown): Record<string, unkn
  * 事件 `data` 的载荷字段。
  *
  * 编辑器保存的是标准 JSON Schema（`{ type: 'object', properties: { … } }`），
- * 但旧模型也可能把字段直接平铺在 `data` 下。两种形状都按顶层字段展开；
- * `required` / `type` 等关键字不是载荷字段。嵌套对象仍作为一个字段，避免
- * 生成目录里没有对应执行期取值的深层假路径。
+ * 但旧模型也可能把字段直接平铺在 `data` 下。声明了 `properties` 时只认这一层；
+ * 没有 `properties` 时才把非关键字的顶层键当作旧格式字段。标量 schema（例如
+ * 条件事件常用的 `{ type: 'number', minimum: 100 }`）因此只会声明“事件发生”，
+ * 不会把 `minimum` 之类约束误生成成永远取不到的载荷事实。嵌套对象仍作为一个
+ * 字段，避免生成目录里没有对应执行期取值的深层假路径。
  */
 function eventSchemaFields(schema: Record<string, unknown>): readonly [string, unknown][] {
   const properties = schema.properties
-  const source = properties !== null && typeof properties === 'object' && !Array.isArray(properties)
-    ? properties as Record<string, unknown>
-    : schema
-  return Object.entries(source).filter(([field]) =>
-    field.trim() !== ''
-    && field !== 'type'
-    && field !== 'required'
-    && field !== 'properties'
-    && field !== 'additionalProperties',
-  )
+  if (properties !== null && typeof properties === 'object' && !Array.isArray(properties)) {
+    return Object.entries(properties as Record<string, unknown>).filter(([field]) => isEventFieldName(field))
+  }
+  return Object.entries(schema).filter(([field]) => isEventFieldName(field))
+}
+
+/**
+ * JSON Schema 关键字及 WoT / 编辑器扩展不是载荷字段。
+ *
+ * `unit` 与 `x-*` 是常见的 schema 注解，也不能成为规则下拉里的假字段。
+ */
+const EVENT_SCHEMA_KEYWORDS = new Set([
+  '$comment', '$defs', '$id', '$ref', '$schema',
+  'additionalItems', 'additionalProperties', 'allOf', 'anyOf',
+  'const', 'contains', 'contentEncoding', 'contentMediaType', 'contentSchema',
+  'default', 'definitions', 'dependencies', 'dependentRequired', 'dependentSchemas',
+  'deprecated', 'description', 'else', 'enum', 'examples', 'exclusiveMaximum',
+  'exclusiveMinimum', 'format', 'if', 'items', 'maxContains', 'maximum', 'maxItems',
+  'maxLength', 'maxProperties', 'minContains', 'minimum', 'minItems', 'minLength',
+  'minProperties', 'multipleOf', 'not', 'nullable', 'oneOf', 'pattern',
+  'patternProperties', 'prefixItems', 'properties', 'propertyNames', 'readOnly',
+  'required', 'then', 'title', 'type', 'unevaluatedItems', 'unevaluatedProperties',
+  'uniqueItems', 'unit', 'writeOnly',
+])
+
+function isEventFieldName(field: string): boolean {
+  return field.trim() !== ''
+    && !EVENT_SCHEMA_KEYWORDS.has(field)
+    && !field.startsWith('x-')
+    && !field.startsWith('legacy:')
 }
 
 function eventFieldType(value: unknown): RuleFactDefinition['dataType'] {

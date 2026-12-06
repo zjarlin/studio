@@ -188,6 +188,83 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     expect(telemetryProvider?.factCount).toBe(1)
   })
 
+  test('事件 data 只展开真实载荷字段，标量约束与 schema 注解不生成事实', async () => {
+    // 条件事件沿用 Kotlin 的标量载荷（上升沿直接发布工程值），因此
+    // `{ type: 'number', minimum: 100 }` 只能提供“事件发生”，不能提供 `.minimum`。
+    const scalarDocument = JSON.stringify({
+      events: {
+        highPressure: {
+          title: '高压',
+          data: {
+            type: 'number',
+            minimum: 100,
+            maximum: 300,
+            unit: 'kPa',
+            description: '压力上限',
+            'x-widget': 'slider',
+          },
+        },
+      },
+    })
+    // 旧模型的扁平 data 仍要识别真实字段，同时过滤标题、扩展与约束关键字。
+    const flatDocument = JSON.stringify({
+      events: {
+        legacy: {
+          title: '旧事件',
+          data: {
+            Code: { type: 'string' },
+            Alert: { type: 'boolean' },
+            title: '不是载荷字段',
+            description: '不是载荷字段',
+            'legacy:definition': { name: '旧扩展' },
+          },
+        },
+      },
+    })
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('JOIN iot_model_document m') && sql.includes('COMPONENT')) return []
+      if (sql.includes('JOIN iot_model_document m')) {
+        return [
+          { node_id: '2001', document: scalarDocument },
+          { node_id: '2002', document: flatDocument },
+        ]
+      }
+      if (sql.includes('FROM iot_aggregate_latest l') || sql.includes('iot_observed_event e')) return []
+      if (sql.includes('JOIN iot_product')) return []
+      return [
+        { id: '2001', name: '1号泵', parent_id: null },
+        { id: '2002', name: '2号泵', parent_id: null },
+      ]
+    })
+    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const codes = catalog.facts.map((fact) => fact.code)
+
+    expect(codes).toContain('device.event.highPressure')
+    expect(codes).not.toContain('device.event.highPressure.minimum')
+    expect(codes).not.toContain('device.event.highPressure.maximum')
+    expect(codes).not.toContain('device.event.highPressure.unit')
+    expect(codes).not.toContain('device.event.highPressure.description')
+    expect(codes).not.toContain('device.event.highPressure.x-widget')
+
+    expect(codes).toContain('device.event.legacy')
+    expect(codes).toContain('device.event.legacy.Code')
+    expect(codes).toContain('device.event.legacy.Alert')
+    expect(codes).not.toContain('device.event.legacy.title')
+    expect(codes).not.toContain('device.event.legacy.description')
+    expect(codes).not.toContain('device.event.legacy.legacy:definition')
+
+    const scalarDevice = catalog.targets.find((target) => target.id === '2001')
+    expect(scalarDevice?.properties).toEqual(['device.event.highPressure'])
+    const flatDevice = catalog.targets.find((target) => target.id === '2002')
+    expect(flatDevice?.properties).toEqual([
+      'device.event.legacy',
+      'device.event.legacy.Code',
+      'device.event.legacy.Alert',
+    ])
+    const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
+    expect(provider?.factCount).toBe(4)
+  })
+
   test('已观测事件补齐物模型未声明的事件键，并按设备节点租户收窄', async () => {
     const raw = new Database(':memory:')
     raw.exec(`
