@@ -806,6 +806,19 @@ describe('运行时查询（真 sql.js）', () => {
     })
   })
 
+  test('events：非法游标在资产与租户查询之前失败', async () => {
+    // 游标校验必须先于 `nodeOf()`：否则一个坏游标会先触发资产查询，跨租户请求
+    // 还会先走到资产存在性分支，最终返回的错误与「游标无效」不同。租户 8 在这里
+    // 是哨兵：若顺序写反，错误会变成「资产尚未建立图身份或无权访问」。
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      for (const cursor of ['abc', '-1', '1.5', '12x']) {
+        await expect(telemetry.events('device', DEVICE, 7, cursor)).rejects.toThrow('事件游标无效')
+      }
+      await expect(telemetry.events('device', DEVICE, 8, 'abc')).rejects.toThrow('事件游标无效')
+    })
+  })
+
   test('status：ENABLED + 未改版 + next_poll_at 过期 → STALE；停用 → DISABLED', async () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
