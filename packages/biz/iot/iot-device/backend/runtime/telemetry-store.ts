@@ -146,6 +146,10 @@ export class RuntimeTelemetryStore {
   /**
    * `TelemetryStore.append()`：revision 守卫 + history/latest/状态三张表同事务。
    * 返回 false 表示装配已改版或停用，调用方应结束这条采集任务。
+   *
+   * 守卫查询顺带取回 `tenant_id` 的十进制文本：事件要在事务提交后携带租户，
+   * 而 19 位编号在 SQLite 驱动里读成 JS number 会先舍入。返回值只在
+   * `accepted` 为真时带租户，守卫失败时事件绝不能发出。
    */
   async append(
     view: AssemblyView,
@@ -171,13 +175,17 @@ export class RuntimeTelemetryStore {
     // 静默超时也强制提交：设备停发且不再来新采样时，尾部点不能一直留在内存里。
     const expired = this.flushExpired(view, nowMillis)
 
-    const accepted = await this.db.transaction(async (session) => {
+    const outcome = await this.db.transaction(async (session): Promise<{
+      readonly accepted: boolean
+      readonly tenantId: string | null
+    }> => {
       const current = await session.query<Record<string, unknown>>(this.sql(
-        `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
+        `SELECT CAST(n.tenant_id AS TEXT) AS tenant_id `
+        + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
         + `AND s.enabled = ? AND n.archived = ?`,
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
-      if (current.rows.length === 0) return false
+      if (current.rows.length === 0) return { accepted: false, tenantId: null }
 
       const now = this.timeValue(nowMillis)
       // 历史表只写压缩后的点（本批保留点 + 静默超时补交的尾部点）。
@@ -245,23 +253,23 @@ export class RuntimeTelemetryStore {
         this.id(view.nodeId), this.id(connectionId), view.revision, now,
         healthy > 0 ? now : null, this.timeValue(nextPollAt), failures, state, clip(error),
       ])
-      return true
+      return { accepted: true, tenantId: textOrNull(current.rows[0]?.tenant_id) }
     })
     // 只在事务提交成功后发事件：revision 守卫失败时这批采样根本没落库，不能触发规则。
     // 用可选链兼容测试夹具里未声明 owner 的旧视图；产品级装配没有单一设备可定位。
-    if (accepted) {
+    if (outcome.accepted) {
       const identifiers = [...new Set(samples.map((sample) => sample.key))]
       if (identifiers.length > 0) {
         emitTelemetrySampleEvent({
           nodeId: view.nodeId,
           deviceId: view.owner?.kind === 'DEVICE' ? view.owner.id : '',
-          tenantId: null,
+          tenantId: outcome.tenantId,
           identifiers,
           atMillis: nowMillis,
         })
       }
     }
-    return accepted
+    return outcome.accepted
   }
 
   /**
@@ -446,6 +454,10 @@ export class RuntimeTelemetryStore {
 
 function text(value: unknown): string {
   return value === null || value === undefined ? '' : String(value)
+}
+
+function textOrNull(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
 }
 
 function numberOrNull(value: unknown): number | null {

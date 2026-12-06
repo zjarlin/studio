@@ -76,7 +76,7 @@ export class AlarmEventOutbox {
    */
   async replay(
     lastEventId: string | null,
-    tenantId: number | null,
+    tenantId: string | null,
     limit = 200,
   ): Promise<OutboxEvent[]> {
     const d = this.dialect
@@ -85,7 +85,8 @@ export class AlarmEventOutbox {
     const conditions = [`id > ${b.add(cursor)}`]
     if (tenantId !== null) conditions.push(`tenant_id = ${b.add(tenantId)}`)
     const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, tenant_id, event_type, ${d.jsonText('payload')} AS payload, created_at `
+      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_type, `
+      + `${d.jsonText('payload')} AS payload, created_at `
       + `FROM iot_alarm_event_outbox WHERE ${conditions.join(' AND ')} `
       + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
@@ -101,7 +102,7 @@ export class AlarmEventOutbox {
         payload: { ...d.jsonValue(row.payload), eventId: String(row.id) },
         ...(row.tenant_id === null || row.tenant_id === undefined
           ? {}
-          : { tenantId: Number(row.tenant_id) }),
+          : { tenantId: String(row.tenant_id) }),
       },
     }))
   }

@@ -13,7 +13,8 @@ export interface TelemetrySampleEvent {
   /** `iot_node.id`；规则执行按图节点定位设备，与 `scope.targets[].deviceIds` 同口径。 */
   readonly nodeId: string
   readonly deviceId: string
-  readonly tenantId: number | null
+  /** 节点租户的十进制文本；19 位编号不能经过 JS number。 */
+  readonly tenantId: string | null
   /** 本批实际写入 latest 的点位标识；对应事实码 `device.telemetry.<identifier>`。 */
   readonly identifiers: readonly string[]
   readonly atMillis: number

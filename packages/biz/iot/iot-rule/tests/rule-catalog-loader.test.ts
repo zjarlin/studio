@@ -6,6 +6,8 @@
  * 以及读取失败时只降级 diagnostics 不让 /catalog 变成 500。
  */
 import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { loadThingModelFacts } from '../backend/service/rule-fact-source-loader.ts'
 import { loadRuleFactCatalog } from '../backend/service/rule-catalog-loader.ts'
 import { ruleSql } from '../backend/sql.ts'
 
@@ -161,5 +163,57 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.temperature')).toBe(false)
     const telemetryProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'thing-model-telemetry')
     expect(telemetryProvider?.error).toContain('iot_model_document')
+  })
+
+  test('已观测点位按设备节点租户收窄：只取本租户与 NULL 全局节点', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY,
+        tenant_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL,
+        to_node_id INTEGER NOT NULL,
+        relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY,
+        component_key TEXT,
+        instance_key TEXT
+      );
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER PRIMARY KEY,
+        identifier TEXT NOT NULL,
+        value TEXT
+      );
+      INSERT INTO iot_node(id, tenant_id, archived) VALUES
+        (1, 9223372036854775807, 0),
+        (2, 9223372036854775806, 0),
+        (3, NULL, 0);
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value) VALUES
+        (1, 'own_point', '1'),
+        (2, 'adjacent_point', '2'),
+        (3, 'global_point', '3');
+    `)
+    const db = {
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const statement = raw.prepare(sql)
+        return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
+      },
+    }
+    try {
+      const facts = await loadThingModelFacts(db as never, ruleSql(db as never), '9223372036854775807')
+      expect(facts.facts.map((fact) => fact.code)).toEqual([
+        'device.telemetry.own_point',
+        'device.telemetry.global_point',
+      ])
+      expect(facts.observedIdentifierCount).toBe(2)
+    } finally {
+      raw.close()
+    }
   })
 })

@@ -64,13 +64,13 @@ export class RuleEngineService {
     this.dialect = ruleSql(db)
   }
 
-  async catalog(tenantId: number | null = null): Promise<RuleFactCatalog> {
+  async catalog(tenantId: string | null = null): Promise<RuleFactCatalog> {
     return await loadRuleFactCatalog(this.db, this.dialect, tenantId)
   }
 
   /** 校验/编译必须看到当前库里的物模型属性，否则动态字段会被误判为未知事实。 */
-  private async compilerFor(): Promise<RuleCompiler> {
-    return this.compiler.withCatalog(factCatalogView(await this.catalog()))
+  private async compilerFor(tenantId: string | null): Promise<RuleCompiler> {
+    return this.compiler.withCatalog(factCatalogView(await this.catalog(tenantId)))
   }
 
   async page(params: {
@@ -78,16 +78,17 @@ export class RuleEngineService {
     pageSize: number
     keyword?: string
     status?: RuleLifecycleState
+    tenantId?: string | null
   }): Promise<{ list: RuleDraft[]; total: number }> {
     return await this.repository.page(params)
   }
 
-  async get(id: string): Promise<RuleDraft | null> {
-    return await this.repository.get(id)
+  async get(id: string, tenantId: string | null = null): Promise<RuleDraft | null> {
+    return await this.repository.get(id, tenantId)
   }
 
-  async create(dsl: RuleDsl): Promise<RuleDraft> {
-    const validation = (await this.compilerFor()).validate(dsl)
+  async create(dsl: RuleDsl, tenantId: string | null = null): Promise<RuleDraft> {
+    const validation = (await this.compilerFor(tenantId)).validate(dsl)
     if (!validation.valid) throw validationError(firstError(validation))
     const created = await this.store.create({
       ruleCode: dsl.ruleCode,
@@ -95,15 +96,20 @@ export class RuleEngineService {
       description: dsl.description ?? null,
       dsl,
       validation,
-      tenantId: null,
+      tenantId,
       creator: null,
     })
     if (created === null) throw new Error('规则创建失败')
     return created
   }
 
-  async update(id: string, dsl: RuleDsl, expectedVersion: number): Promise<RuleDraft> {
-    const validation = (await this.compilerFor()).validate(dsl)
+  async update(
+    id: string,
+    dsl: RuleDsl,
+    expectedVersion: number,
+    tenantId: string | null = null,
+  ): Promise<RuleDraft> {
+    const validation = (await this.compilerFor(tenantId)).validate(dsl)
     if (!validation.valid) throw validationError(firstError(validation))
     const updated = await this.store.update({
       id,
@@ -114,19 +120,25 @@ export class RuleEngineService {
       validation,
       expectedVersion,
       updater: null,
+      tenantId,
     })
     if (updated === null) throw new Error('规则不存在')
     return updated
   }
 
-  async validate(id: string | null, dsl: RuleDsl | null): Promise<RuleCompileResult> {
-    const compiler = await this.compilerFor()
+  async validate(
+    id: string | null,
+    dsl: RuleDsl | null,
+    tenantId: string | null = null,
+  ): Promise<RuleCompileResult> {
+    const compiler = await this.compilerFor(tenantId)
     if (dsl !== null) return compiler.validate(dsl)
     if (id === null) throw new Error('模拟必须提供 DSL 或规则编号')
-    const draft = await this.get(id)
+    const draft = await this.get(id, tenantId)
     if (draft === null) throw new Error('规则不存在')
     const result = compiler.validate(draft.dsl)
-    await this.store.saveValidation(id, result)
+    const saved = await this.store.saveValidation(id, result, tenantId)
+    if (!saved) throw new Error('规则不存在')
     return result
   }
 
@@ -136,13 +148,15 @@ export class RuleEngineService {
     from: string
     to: string
     limit?: number
+    tenantId?: string | null
   }): Promise<RuleSimulation> {
-    const source = input.dsl ?? (input.ruleId === undefined ? null : await this.get(input.ruleId))
+    const tenantId = input.tenantId ?? null
+    const source = input.dsl ?? (input.ruleId === undefined ? null : await this.get(input.ruleId, tenantId))
     if (source === null) throw new Error('模拟必须提供 DSL 或规则编号')
     const dsl = 'dsl' in source ? source.dsl : source
-    const compiler = await this.compilerFor()
+    const compiler = await this.compilerFor(tenantId)
     const compiled = compiler.compile(dsl)
-    const contexts = await this.loadContexts(compiled, input.from, input.to, input.limit ?? 50, false)
+    const contexts = await this.loadContexts(compiled, input.from, input.to, input.limit ?? 50, false, [], tenantId)
     const started = Date.now()
     const evidence: RuleSimulation['evidence'] = []
     let matched = 0
@@ -167,12 +181,18 @@ export class RuleEngineService {
     }
   }
 
-  async publish(id: string, expectedVersion: number): Promise<RuleVersion> {
-    const draft = await this.get(id)
+  async publish(
+    id: string,
+    expectedVersion: number,
+    tenantId: string | null = null,
+  ): Promise<RuleVersion> {
+    // 发布只允许当前租户自己的草稿：NULL 全局行可读，但不能被任意租户重新发布。
+    if (tenantId === null) throw new Error('规则不存在')
+    const draft = await this.get(id, tenantId)
     if (draft === null) throw new Error('规则不存在')
     if (draft.version !== expectedVersion) throw new Error('规则草稿已更新，请重新校验')
     // 目录里的物模型属性可能增减，发布时用当前目录重新校验，不沿用旧快照的结论。
-    const compiler = await this.compilerFor()
+    const compiler = await this.compilerFor(tenantId)
     const validation = compiler.validate(draft.dsl)
     if (!validation.valid) throw validationError(firstError(validation))
     const compiled = compiler.compile(draft.dsl)
@@ -184,31 +204,31 @@ export class RuleEngineService {
       ruleCode: draft.ruleCode,
       name: draft.name,
       publishedBy: null,
-      tenantId: null,
+      tenantId,
     })
     if (published === null) throw new Error('规则发布失败')
     const { dsl: _dsl, queryPlan: _queryPlan, ...view } = published
     return view
   }
 
-  async enable(id: string): Promise<RuleDraft | null> {
-    return await this.store.updateStatus(id, 'PUBLISHED')
+  async enable(id: string, tenantId: string | null = null): Promise<RuleDraft | null> {
+    return await this.store.updateStatus(id, 'PUBLISHED', tenantId)
   }
 
-  async disable(id: string): Promise<RuleDraft | null> {
-    return await this.store.updateStatus(id, 'DISABLED')
+  async disable(id: string, tenantId: string | null = null): Promise<RuleDraft | null> {
+    return await this.store.updateStatus(id, 'DISABLED', tenantId)
   }
 
-  async delete(id: string): Promise<boolean> {
-    return await this.store.softDelete(id)
+  async delete(id: string, tenantId: string | null = null): Promise<boolean> {
+    return await this.store.softDelete(id, tenantId)
   }
 
-  async versions(id: string): Promise<RuleVersion[]> {
-    return await this.store.versions(id)
+  async versions(id: string, tenantId: string | null = null): Promise<RuleVersion[]> {
+    return await this.store.versions(id, tenantId)
   }
 
-  async executions(id: string, limit: number): Promise<RuleExecution[]> {
-    return await this.store.executions(id, limit)
+  async executions(id: string, limit: number, tenantId: string | null = null): Promise<RuleExecution[]> {
+    return await this.store.executions(id, limit, tenantId)
   }
 
   /** `POST /run`：按 versionId 执行已发布规则，mode 为 EVENT/SCHEDULE/MANUAL。 */
@@ -220,8 +240,11 @@ export class RuleEngineService {
     limit?: number
     /** EVENT 触发时只复判发生变化的图节点；不传表示扫描作用对象全量。 */
     nodeIds?: readonly string[]
+    /** 访问/触发租户；空值只允许执行 NULL 全局版本，匹配 JVM 后台任务。 */
+    tenantId?: string | null
   }): Promise<RunResult> {
-    const version = await this.store.version(input.versionId)
+    const tenantId = input.tenantId ?? null
+    const version = await this.store.version(input.versionId, tenantId)
     if (version === null) throw new Error('规则尚未发布')
     const mode = input.mode ?? 'MANUAL'
     // DSL 里勾的触发模式是真实开关：周期任务只会调起勾了 SCHEDULE 的规则，
@@ -233,8 +256,16 @@ export class RuleEngineService {
     if (Array.isArray(modes) && modes.length > 0 && !modes.includes(mode)) {
       throw new Error(`规则未启用触发模式：${mode}`)
     }
-    const compiled = (await this.compilerFor()).compile(version.dsl as RuleDsl)
-    const contexts = await this.loadContexts(compiled, input.from, input.to, input.limit ?? 50, true, input.nodeIds)
+    const compiled = (await this.compilerFor(tenantId)).compile(version.dsl as RuleDsl)
+    const contexts = await this.loadContexts(
+      compiled,
+      input.from,
+      input.to,
+      input.limit ?? 50,
+      true,
+      input.nodeIds,
+      tenantId,
+    )
     const executions: RuleExecution[] = []
     let alarmsCreated = 0
     let alarmsRecovered = 0
@@ -331,11 +362,13 @@ export class RuleEngineService {
     const d = this.dialect
     const tenantId = version.tenantId ?? context.tenantId ?? null
     const b = d.bindings()
+    // 告警归属必须与规则的有效租户完全一致：A 租户的同规则回落不能恢复
+    // B 租户的活动告警，历史 NULL 行也不能被非空租户顺手认领。
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, alarm_status FROM iot_fault_alarm `
         + `WHERE rule_code = ${b.add(version.ruleCode)} AND device_id = ${b.add(deviceId)} `
-        + `AND deleted = 0 `
+        + `AND deleted = 0 AND ${d.exactTenantOf('iot_fault_alarm', tenantId, b)} `
         + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
       ),
       b.bindings,
@@ -345,7 +378,7 @@ export class RuleEngineService {
     const events: Array<{
       type: 'iot.fault-alarm.recovered'
       payload: Record<string, unknown>
-      tenantId?: number | null
+      tenantId?: string | null
     }> = []
     await this.db.connection().transaction(async (session) => {
       for (const row of rows) {
@@ -355,10 +388,14 @@ export class RuleEngineService {
           ? 'ACTIVE'
           : String(row.alarm_status)
         const ub = d.bindings()
+        // UPDATE 与 SELECT 共用同一条精确租户谓词：即使两次读取之间行被改写，
+        // 也不能跨租户命中。绑定顺序与 SQL 文本保持一致：id → 租户。
+        const idSlot = d.idEquals('id', alarmId, ub)
+        const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, ub)
         const updated = await session.query(
           d.sql(
             `UPDATE iot_fault_alarm SET alarm_status='RECOVERED', recover_time=${d.nowExpr()}, `
-            + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, ub)} `
+            + `update_time=${d.nowExpr()} WHERE ${idSlot} AND ${tenantSlot} `
             + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
           ),
           ub.bindings,
@@ -378,7 +415,7 @@ export class RuleEngineService {
         const event: {
           type: 'iot.fault-alarm.recovered'
           payload: Record<string, unknown>
-          tenantId?: number | null
+          tenantId?: string | null
         } = {
           type: 'iot.fault-alarm.recovered',
           payload: {
@@ -389,7 +426,7 @@ export class RuleEngineService {
             deviceName: context.rootObjectName,
             alarmContent: note,
           },
-          ...(tenantId === null || tenantId === undefined ? {} : { tenantId: Number(tenantId) }),
+          ...(tenantId === null || tenantId === undefined ? {} : { tenantId: String(tenantId) }),
         }
         const eventId = await this.outbox.appendInSession(session, event)
         // 实时帧与 outbox 回放帧必须带同一个稳定 eventId（outbox 自增 id），
@@ -423,8 +460,12 @@ export class RuleEngineService {
     // 两个值必须进同一个 RuleBindings：PG 的 numbered 占位符各自从 $1 开始，
     // 分别 new 会得到两个 $1，device_id 实际拿 ruleCode 比较，幂等判断永远失效。
     const b = d.bindings()
+    // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
+    // 活动告警不能挡住 B 租户创建同规则同设备的告警。
+    const tenantId = version.tenantId ?? context.tenantId ?? null
     const ruleCodeSlot = b.add(version.ruleCode)
     const deviceIdSlot = b.add(deviceId)
+    const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, b)
     // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
     // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
     // - `/iot/alarm-lifecycle/recover` 把 alarm_status 改成 RECOVERED。
@@ -434,7 +475,7 @@ export class RuleEngineService {
       d.sql(
         `SELECT COUNT(*) AS n FROM iot_fault_alarm `
         + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
-        + `AND deleted = 0 `
+        + `AND deleted = 0 AND ${tenantSlot} `
         + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL) `
         + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
       ),
@@ -453,7 +494,6 @@ export class RuleEngineService {
     const level = normalizeAlertLevel(findAction(compiled, actionId)?.params?.level)
     // 契约内核按 tenant_id 查行（`processFaultAlarm`）：旧规则版本可能没带租户，
     // 此时用设备所属租户兜底，否则告警会变成「谁都处理不了」的孤儿行。
-    const tenantId = version.tenantId ?? context.tenantId ?? null
     await this.db.connection().transaction(async (session) => {
       const b = d.bindings()
       await session.query(
@@ -494,7 +534,7 @@ export class RuleEngineService {
         alarmLevel: level,
         alarmContent: message,
       },
-      ...(tenantId === null ? {} : { tenantId: Number(tenantId) }),
+      ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
     }
     // 实时帧带 outbox 自增 id 作 eventId；回放帧由 outbox.replay() 注入同一个 id，
     // 两端一致浏览器才能跨刷新去重，不会把历史告警反复弹出来。
@@ -523,11 +563,13 @@ export class RuleEngineService {
     limit: number,
     withBaseline: boolean,
     nodeIds: readonly string[] = [],
+    tenantId: string | null = null,
   ): Promise<EvaluationContext[]> {
     const d = this.dialect
     const b = d.bindings()
-    // 参数必须按 SQL 出现顺序加入：JOIN(1) → WHERE 作用对象 → LIMIT。
+    // 参数必须按 SQL 出现顺序加入：JOIN(1) → 租户 → WHERE 作用对象 → LIMIT。
     const sourceType = b.add('iot_device')
+    const tenantPredicate = d.allowsNullTenantOf(tenantId, 'd', b)
     const selection = compiled.dsl.scope.targets
     const deviceParams = (selection?.deviceIds ?? []).map((id) => b.add(id))
     const productParams = (selection?.productIds ?? []).map((id) => b.add(id))
@@ -557,7 +599,7 @@ export class RuleEngineService {
       + `${d.idColumn('d.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
       + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
-      + `WHERE d.deleted = 0${scopePredicate}${eventPredicate} ORDER BY d.id LIMIT ${rowLimit}`,
+      + `WHERE d.deleted = 0 AND ${tenantPredicate}${scopePredicate}${eventPredicate} ORDER BY d.id LIMIT ${rowLimit}`,
       b.bindings,
     )
     void from

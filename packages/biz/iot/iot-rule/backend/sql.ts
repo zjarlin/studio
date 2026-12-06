@@ -76,6 +76,38 @@ export class RuleSql {
       : `${column} = ${placeholder}::bigint`
   }
 
+  /**
+   * 写侧/告警链路的精确归属谓词：只命中与访问租户完全相等的行。
+   *
+   * 空租户只命中 NULL 行；非十进制租户恒假且不绑定参数。SQLite 用 CAST
+   * 文本比较，19 位租户号不经过 JavaScript 的 Number。
+   */
+  exactTenantOf(alias: string, tenant: string | null, b: RuleBindings): string {
+    const column = `${alias}.tenant_id`
+    if (tenant === null) return `${column} IS NULL`
+    if (!/^\d+$/.test(tenant)) return '1 = 0'
+    const placeholder = b.add(tenant)
+    return this.isSqlite
+      ? `${column} IS NOT NULL AND CAST(${column} AS TEXT) = ${placeholder}`
+      : `${column} IS NOT NULL AND ${column} = ${placeholder}::bigint`
+  }
+
+  /**
+   * 规则定义的读取谓词：当前租户的行 + 历史全局（NULL）行。
+   *
+   * 与旧 JVM `tenant_id IS NULL OR tenant_id IS NOT DISTINCT FROM ?` 同义。
+   * 空租户只读全局行；非十进制租户直接恒假，避免字符串被当作可比较值。
+   * 新建和发布不经过此谓词，始终写入当前租户，防止全局行被任意租户改写。
+   */
+  allowsNullTenantOf(tenant: string | null, alias: string, b: RuleBindings): string {
+    if (tenant === null) return `${alias}.tenant_id IS NULL`
+    if (!/^\d+$/.test(tenant)) return '1 = 0'
+    const placeholder = b.add(tenant)
+    return this.isSqlite
+      ? `(${alias}.tenant_id IS NULL OR CAST(${alias}.tenant_id AS TEXT) = ${placeholder})`
+      : `(${alias}.tenant_id IS NULL OR ${alias}.tenant_id = ${placeholder}::bigint)`
+  }
+
   nowExpr(): string {
     return this.isSqlite ? "(unixepoch('subsec') * 1000)" : 'now()'
   }

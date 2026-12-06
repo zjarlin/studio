@@ -60,7 +60,9 @@ export class RuleScheduler {
     this.running = true
     try {
       const result = await this.db.tryLock(RULE_SCHEDULER_LOCK_KEY, async () => {
-        const versions = await this.store.activeVersions()
+        // 后台任务没有请求上下文，租户为 null：只处理全局/NULL 租户版本，
+        // 与旧 JVM `RuleScheduledJob` 一致；按租户循环需另立规格。
+        const versions = await this.store.activeVersions(null)
         let executed = 0
         let failed = 0
         for (const version of versions) {
@@ -73,6 +75,7 @@ export class RuleScheduler {
               to: '',
               mode: 'SCHEDULE',
               limit: 50,
+              tenantId: null,
             })
             executed += 1
           } catch (error) {

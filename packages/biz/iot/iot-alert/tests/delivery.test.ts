@@ -13,6 +13,9 @@ import { NotificationDispatcher, MAX_ATTEMPTS } from '../backend/service/notific
 import { AlarmEventOutbox } from '../backend/service/alarm-event-outbox.ts'
 import type { DeliveryPlan } from '../backend/service/delivery-repository.ts'
 
+/** 超过 JS 安全整数的租户号；经过 `Number()` 会丢掉末位。 */
+const LARGE_TENANT = '9223372036854775807'
+
 function memoryDb(): Database {
   const db = new Database(':memory:')
   db.exec(`
@@ -114,7 +117,7 @@ describe('S4 断线补发（outbox）', () => {
       await outbox.append({
         type: i === 1 ? 'iot.fault-alarm.created' : 'iot.fault-alarm.updated',
         payload: { alarmId: `a${i}` },
-        ...(i === 2 ? { tenantId: 7 } : {}),
+        ...(i === 2 ? { tenantId: '7' } : {}),
       })
     }
     const all = await outbox.replay(null, null)
@@ -131,9 +134,59 @@ describe('S4 断线补发（outbox）', () => {
     expect(afterFirst).toHaveLength(2)
     expect(afterFirst[0]?.event.payload.alarmId).toBe('a2')
 
-    const tenantOnly = await outbox.replay('0', 7)
+    const tenantOnly = await outbox.replay('0', '7')
     expect(tenantOnly).toHaveLength(1)
     expect(tenantOnly[0]?.event.payload.alarmId).toBe('a2')
+    expect(tenantOnly[0]?.event.tenantId).toBe('7')
+  })
+
+  test('19 位租户：append 与 replay 都直接绑定字符串，回放事件原样保留租户', async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = []
+    const grm = {
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: async (sql: string, params: unknown[]) => {
+        calls.push({ sql, params })
+        if (/^\s*INSERT/i.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 }
+        return {
+          rows: [{
+            id: '1',
+            tenant_id: LARGE_TENANT,
+            event_type: 'iot.fault-alarm.created',
+            payload: JSON.stringify({ alarmId: 'large' }),
+            created_at: 0,
+          }],
+          rowCount: 1,
+        }
+      },
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    }
+    const outbox = new AlarmEventOutbox(grm as never)
+
+    await outbox.append({ type: 'iot.fault-alarm.created', payload: { alarmId: 'large' }, tenantId: LARGE_TENANT })
+    expect(calls[0]?.params[0]).toBe(LARGE_TENANT)
+    expect(typeof calls[0]?.params[0]).toBe('string')
+
+    const replayed = await outbox.replay('0', LARGE_TENANT, 50)
+    expect(calls[1]?.sql).toContain('tenant_id = ?')
+    expect(calls[1]?.params).toEqual(['0', LARGE_TENANT, 50])
+    expect(typeof calls[1]?.params[1]).toBe('string')
+    expect(replayed[0]?.event.tenantId).toBe(LARGE_TENANT)
+    expect(replayed[0]?.event.payload.eventId).toBe('1')
+  })
+
+  test('19 位租户：真实 SQLite 往返后回放租户仍是原文', async () => {
+    const db = outboxDb()
+    const outbox = outboxServices(db)
+    await outbox.append({
+      type: 'iot.fault-alarm.created',
+      payload: { alarmId: 'large' },
+      tenantId: LARGE_TENANT,
+    })
+
+    const replayed = await outbox.replay('0', LARGE_TENANT)
+    expect(replayed).toHaveLength(1)
+    expect(replayed[0]?.event.tenantId).toBe(LARGE_TENANT)
   })
 
   test('非法 lastEventId 从头回放，limit 生效', async () => {

@@ -40,7 +40,7 @@ const ALLOWED_WINDOWS = ['PT5M', 'PT15M', 'PT1H', 'PT6H', 'P1D']
 export async function loadThingModelFacts(
   db: CatalogDb,
   d: RuleSql,
-  tenantId: number | null,
+  tenantId: string | null,
 ): Promise<ThingModelFactSnapshot> {
   try {
     const tenantBinding = d.bindings()
@@ -69,10 +69,15 @@ export async function loadThingModelFacts(
       componentBinding.bindings,
     )).rows
 
+    const observedBinding = d.bindings()
+    const observedTenant = tenantClause(observedBinding, tenantId)
     const observedRows = (await db.query<Row>(
       `SELECT ${d.idColumn('l.device_node_id', 'device_node_id')}, `
       + `l.identifier AS identifier, ${d.jsonText('l.value')} AS value `
-      + `FROM iot_aggregate_latest l`,
+      + `FROM iot_aggregate_latest l `
+      + `JOIN iot_node n ON n.id = l.device_node_id `
+      + `WHERE ${observedTenant('n')}`,
+      observedBinding.bindings,
     )).rows
 
     const byCode = new Map<string, RuleFactDefinition>()
@@ -133,10 +138,11 @@ export async function loadThingModelFacts(
 }
 
 /** JVM 的 `tenant_id IS NULL OR tenant_id IS NOT DISTINCT FROM ?`，SQLite 同样可用。 */
-function tenantClause(b: RuleBindings, tenantId: number | null): (alias: string) => string {
+function tenantClause(b: RuleBindings, tenantId: string | null): (alias: string) => string {
   if (tenantId === null) return (alias) => `${alias}.tenant_id IS NULL`
+  if (!/^\d+$/.test(tenantId)) return () => '1 = 0'
   const placeholder = b.add(tenantId)
-  return (alias) => `(${alias}.tenant_id IS NULL OR ${alias}.tenant_id = ${placeholder})`
+  return (alias) => `(${alias}.tenant_id IS NULL OR CAST(${alias}.tenant_id AS TEXT) = ${placeholder})`
 }
 
 function parseProperties(document: unknown, prefix: string): DefinedProperty[] {

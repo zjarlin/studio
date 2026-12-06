@@ -81,6 +81,18 @@ function optionalText(value: string | null): string | undefined {
   return value === null ? undefined : value
 }
 
+/**
+ * 本次请求的访问租户，统一为十进制字符串。
+ *
+ * `visitTenantIdOf()` 的平台类型当前是 `number | null`；这里仍先转字符串，
+ * 避免规则包内部在租户号上出现任何 `Number()`，并为后续平台类型升级留出口。
+ * 未登录由 `requireLegacyPrincipal()` 先拦，走到这里只会是已登录请求。
+ */
+function tenantOf(context: HttpContext): string | null {
+  const tenantId = visitTenantIdOf(context)
+  return tenantId === null ? null : String(tenantId)
+}
+
 @Single(ApiController)
 export class RuleEngineController extends ApiController {
   readonly routeKey = RULE_ROUTE_KEY
@@ -92,7 +104,7 @@ export class RuleEngineController extends ApiController {
       app
         .get('/catalog', ({ context }) => {
           requireLegacyPrincipal(context)
-          return this.service.catalog(visitTenantIdOf(context))
+          return this.service.catalog(tenantOf(context))
         }, { detail: DOCS.catalog })
         .get('/page', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -102,18 +114,22 @@ export class RuleEngineController extends ApiController {
           return this.service.page({
             pageNo: legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo') ?? 1,
             pageSize: legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize') ?? 10,
+            tenantId: tenantOf(context),
             ...(keyword === undefined ? {} : { keyword }),
             ...(statusText === undefined ? {} : { status: statusText as RuleLifecycleState }),
           })
         }, { detail: DOCS.page })
         .get('/get', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.service.get(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
+          return this.service.get(
+            legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'),
+            tenantOf(context),
+          )
         }, { detail: DOCS.get })
         .post('/create', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = jsonBody<{ readonly dsl: RuleDsl }>(rawBody, request)
-          return this.service.create(body.dsl)
+          return this.service.create(body.dsl, tenantOf(context))
         }, { detail: DOCS.create })
         .put('/update', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
@@ -125,11 +141,15 @@ export class RuleEngineController extends ApiController {
             legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'),
             body.dsl,
             Number(body.expectedVersion),
+            tenantOf(context),
           )
         }, { detail: DOCS.update })
         .delete('/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.service.delete(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
+          return this.service.delete(
+            legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'),
+            tenantOf(context),
+          )
         }, { detail: DOCS.remove })
         // `validate` 双形态：id 查询参数优先；否则用 body 里的 dsl。
         .post('/validate', ({ context, rawBody, request }) => {
@@ -138,17 +158,20 @@ export class RuleEngineController extends ApiController {
           const body = typeof rawBody === 'string' && rawBody.length > 0
             ? jsonBody<{ readonly dsl?: RuleDsl }>(rawBody, request)
             : {}
-          return this.service.validate(idText ?? null, body.dsl ?? null)
+          return this.service.validate(idText ?? null, body.dsl ?? null, tenantOf(context))
         }, { detail: DOCS.validate })
         .post('/simulate', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          return this.service.simulate(jsonBody<{
-            readonly dsl?: RuleDsl
-            readonly ruleId?: string
-            readonly from: string
-            readonly to: string
-            readonly limit?: number
-          }>(rawBody, request))
+          return this.service.simulate({
+            ...jsonBody<{
+              readonly dsl?: RuleDsl
+              readonly ruleId?: string
+              readonly from: string
+              readonly to: string
+              readonly limit?: number
+            }>(rawBody, request),
+            tenantId: tenantOf(context),
+          })
         }, { detail: DOCS.simulate })
         .post('/publish', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -156,19 +179,29 @@ export class RuleEngineController extends ApiController {
           return this.service.publish(
             legacyIdentifier(legacySingleParameter(query, 'id'), 'id'),
             legacyOptionalInt(legacySingleParameter(query, 'expectedVersion'), 'expectedVersion') ?? 0,
+            tenantOf(context),
           )
         }, { detail: DOCS.publish })
         .post('/enable', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.service.enable(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
+          return this.service.enable(
+            legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'),
+            tenantOf(context),
+          )
         }, { detail: DOCS.enable })
         .post('/disable', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.service.disable(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
+          return this.service.disable(
+            legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'),
+            tenantOf(context),
+          )
         }, { detail: DOCS.disable })
         .get('/versions', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.service.versions(legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'))
+          return this.service.versions(
+            legacyIdentifier(legacySingleParameter(queryOf(request), 'id'), 'id'),
+            tenantOf(context),
+          )
         }, { detail: DOCS.versions })
         .get('/executions', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -176,6 +209,7 @@ export class RuleEngineController extends ApiController {
           return this.service.executions(
             legacyIdentifier(legacySingleParameter(query, 'id'), 'id'),
             legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? 100,
+            tenantOf(context),
           )
         }, { detail: DOCS.executions })
         .post('/run', ({ context, rawBody, request }) => {
@@ -191,6 +225,7 @@ export class RuleEngineController extends ApiController {
             to: legacySingleParameter(query, 'to') ?? '',
             ...(mode === undefined ? {} : { mode }),
             limit: legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? bodyLimit ?? 50,
+            tenantId: tenantOf(context),
           })
         }, { detail: DOCS.run }),
     )

@@ -192,6 +192,8 @@ export interface RuleDraft {
   dsl: RuleDsl
   validation?: RuleCompileResult
   publishedVersion?: number
+  /** 规则所属租户；NULL 表示历史全局行，非空租户可读但不可改写。 */
+  tenantId?: string | null
   createTime: string
   updateTime: string
 }

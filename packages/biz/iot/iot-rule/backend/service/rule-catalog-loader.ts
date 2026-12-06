@@ -18,7 +18,7 @@ type Row = Record<string, unknown>
 export async function loadRuleFactCatalog(
   db: CatalogDb,
   d: RuleSql,
-  tenantId: number | null = null,
+  tenantId: string | null = null,
 ): Promise<RuleFactCatalog> {
   const base = ruleFactCatalog()
   const facts = await loadThingModelFacts(db, d, tenantId)
@@ -35,7 +35,7 @@ export async function loadRuleFactCatalog(
 async function loadTargets(
   db: CatalogDb,
   d: RuleSql,
-  tenantId: number | null,
+  tenantId: string | null,
   propertiesByNode: ReadonlyMap<string, readonly string[]>,
 ): Promise<RuleCatalogTarget[]> {
   const productBinding = d.bindings()
@@ -88,10 +88,11 @@ async function loadTargets(
 }
 
 /** 与 JVM `tenant_id IS NULL OR tenant_id IS NOT DISTINCT FROM ?` 等价，且 SQLite 可用。 */
-function tenantClause(b: RuleBindings, tenantId: number | null): (alias: string) => string {
+function tenantClause(b: RuleBindings, tenantId: string | null): (alias: string) => string {
   if (tenantId === null) return (alias) => `${alias}.tenant_id IS NULL`
+  if (!/^\d+$/.test(tenantId)) return () => '1 = 0'
   const placeholder = b.add(tenantId)
-  return (alias) => `(${alias}.tenant_id IS NULL OR ${alias}.tenant_id = ${placeholder})`
+  return (alias) => `(${alias}.tenant_id IS NULL OR CAST(${alias}.tenant_id AS TEXT) = ${placeholder})`
 }
 
 function withCatalog(

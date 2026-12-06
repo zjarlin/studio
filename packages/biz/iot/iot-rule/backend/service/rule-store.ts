@@ -57,7 +57,7 @@ export class RuleStore {
       ),
       b.bindings,
     )
-    return await this.get(id)
+    return await this.get(id, input.tenantId)
   }
 
   async update(input: {
@@ -69,9 +69,13 @@ export class RuleStore {
     validation: RuleCompileResult
     expectedVersion: number | null
     updater: string | null
+    /** 访问租户；写侧只允许改本租户行，NULL 历史行不在此处被借用。 */
+    tenantId: string | null
   }): Promise<RuleDraft | null> {
     const id = input.id
-    const current = await this.get(id)
+    // 读取可见集包含 NULL 全局行；写侧必须在进入乐观锁比较前先按精确归属
+    // 过滤，否则全局行的版本号会被拿来和本租户请求比较，报错语义也不对。
+    const current = await this.getOwned(id, input.tenantId)
     if (current === null) return null
     if (input.expectedVersion !== null && current.version !== input.expectedVersion) {
       throw new Error('规则草稿已更新，请重新校验')
@@ -85,31 +89,43 @@ export class RuleStore {
     const dslSlot = jsonParam(d, b.add(JSON.stringify(input.dsl)))
     const validationSlot = jsonParam(d, b.add(JSON.stringify(input.validation)))
     const updaterSlot = b.add(input.updater)
-    const where = d.idEquals('id', id, b)
-    await this.db.query(
+    const idSlot = d.idEquals('id', id, b)
+    const tenantSlot = d.exactTenantOf('iot_rule_definition', input.tenantId, b)
+    const result = await this.db.query(
       d.sql(
         `UPDATE iot_rule_definition SET rule_code=${codeSlot}, name=${nameSlot}, `
         + `description=${descSlot}, status='DRAFT', draft_version=draft_version+1, `
         + `draft_dsl=${dslSlot}, validation=${validationSlot}, `
-        + `updater=${updaterSlot}, update_time=${d.nowExpr()} WHERE ${where}`,
+        + `updater=${updaterSlot}, update_time=${d.nowExpr()} `
+        + `WHERE ${idSlot} AND ${tenantSlot}`,
       ),
       b.bindings,
     )
-    return await this.get(id)
+    // 全局 NULL 行对非空租户可读但不可写：UPDATE 命中 0 行时必须报「不存在」，
+    // 不能回读仍然可见的旧行，让调用方误以为保存成功。
+    if (result.rowCount === 0) return null
+    return await this.get(id, input.tenantId)
   }
 
-  async saveValidation(id: string, validation: RuleCompileResult): Promise<void> {
+  async saveValidation(
+    id: string,
+    validation: RuleCompileResult,
+    tenantId: string | null,
+  ): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
     const validationSlot = jsonParam(d, b.add(JSON.stringify(validation)))
     const validSlot = b.add(validation.valid ? 1 : 0)
-    const where = d.idEquals('id', id, b)
-    await this.db.query(
+    const idSlot = d.idEquals('id', id, b)
+    const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
+    const where = `${idSlot} AND ${tenantSlot}`
+    const result = await this.db.query(
       d.sql(`UPDATE iot_rule_definition SET validation=${validationSlot}, `
         + `status=CASE WHEN ${validSlot} = 1 THEN 'VALIDATED' ELSE 'DRAFT' END, `
         + `update_time=${d.nowExpr()} WHERE ${where}`),
       b.bindings,
     )
+    return result.rowCount > 0
   }
 
   async publish(input: {
@@ -122,17 +138,26 @@ export class RuleStore {
     publishedBy: string | null
     tenantId: string | null
   }): Promise<RuleVersionRow | null> {
+    // 空租户不得发布：全局 NULL 定义可被读取，但不能由无上下文任务生成新版本
+    // 再挂到自身名下；已有全局版本只能通过迁移/历史数据保留。
+    if (input.tenantId === null) return null
     const d = this.dialect
     const versionId = nextId()
+    let claimed = false
     await this.db.connection().transaction(async (session) => {
       const b = d.bindings()
       const versionSlot = b.add(input.version)
-      const where = d.idEquals('id', input.id, b)
-      await session.query(
+      const idSlot = d.idEquals('id', input.id, b)
+      const tenantSlot = d.exactTenantOf('iot_rule_definition', input.tenantId, b)
+      const updated = await session.query(
         d.sql(`UPDATE iot_rule_definition SET status='PUBLISHED', published_version=${versionSlot}, `
-          + `update_time=${d.nowExpr()} WHERE ${where}`),
+          + `update_time=${d.nowExpr()} WHERE ${idSlot} AND ${tenantSlot}`),
         b.bindings,
       )
+      // 定义不属于当前租户（或已被删除/不存在）时不能插入版本行：版本的外键
+      // 只校验 id 存在，不校验租户，单靠后续读侧守卫拦不住这次跨租户发布。
+      if (updated.rowCount === 0) return
+      claimed = true
       const ib = d.bindings()
       await session.query(
         d.sql(
@@ -145,34 +170,54 @@ export class RuleStore {
         ib.bindings,
       )
     })
-    return await this.version(versionId)
+    if (!claimed) return null
+    return await this.version(versionId, input.tenantId)
   }
 
-  async updateStatus(id: string, status: RuleLifecycleState): Promise<RuleDraft | null> {
+  async updateStatus(
+    id: string,
+    status: RuleLifecycleState,
+    tenantId: string | null,
+  ): Promise<RuleDraft | null> {
     const d = this.dialect
     const b = d.bindings()
     const statusSlot = b.add(status)
-    const where = d.idEquals('id', id, b)
-    await this.db.query(
-      d.sql(`UPDATE iot_rule_definition SET status=${statusSlot}, update_time=${d.nowExpr()} WHERE ${where}`),
+    const idSlot = d.idEquals('id', id, b)
+    const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
+    const result = await this.db.query(
+      d.sql(`UPDATE iot_rule_definition SET status=${statusSlot}, update_time=${d.nowExpr()} `
+        + `WHERE ${idSlot} AND ${tenantSlot}`),
       b.bindings,
     )
-    return await this.get(id)
+    if (result.rowCount === 0) return null
+    return await this.get(id, tenantId)
   }
 
-  async softDelete(id: string): Promise<boolean> {
+  async softDelete(id: string, tenantId: string | null): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const where = d.idEquals('id', id, b)
+    const idSlot = d.idEquals('id', id, b)
+    const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
     const result = await this.db.query(
-      d.sql(`UPDATE iot_rule_definition SET deleted=1, status='ARCHIVED', update_time=${d.nowExpr()} WHERE ${where}`),
+      d.sql(`UPDATE iot_rule_definition SET deleted=1, status='ARCHIVED', update_time=${d.nowExpr()} `
+        + `WHERE ${idSlot} AND ${tenantSlot}`),
       b.bindings,
     )
     return result.rowCount > 0
   }
 
-  async activeVersions(): Promise<RuleVersionRow[]> {
+  /**
+   * 当前租户与 NULL 全局行的已发布版本。
+   *
+   * 空租户只取 NULL 行，匹配旧 JVM 周期任务在无请求上下文时的行为；
+   * 非空租户额外看到共享版本。版本行必须与所属定义同租户（NULL 对 NULL、
+   * 非空对同一非空），历史上定义与版本错位的行一律隐藏，避免把别人的
+   * 版本当成本租户发布物执行。
+   */
+  async activeVersions(tenantId: string | null = null): Promise<RuleVersionRow[]> {
     const d = this.dialect
+    const b = d.bindings()
+    const tenantSlot = pairedVersionTenant(d, 'v', 'd', tenantId, b)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, `
       + `v.version AS version, v.rule_code AS rule_code, v.name AS name, `
@@ -182,33 +227,45 @@ export class RuleStore {
       + `FROM iot_rule_version v JOIN iot_rule_definition d `
       + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE d.status='PUBLISHED' AND d.deleted=0 AND d.published_version=v.version `
+      + `AND ${tenantSlot} `
       + `ORDER BY v.published_at DESC`,
+      b.bindings,
     )
     return rows.map(versionOf)
   }
 
-  async version(id: string): Promise<RuleVersionRow | null> {
+  async version(id: string, tenantId: string | null = null): Promise<RuleVersionRow | null> {
     const d = this.dialect
     const b = d.bindings()
+    const idSlot = d.idEquals('v.id', id, b)
+    const tenantSlot = pairedVersionTenant(d, 'v', 'd', tenantId, b)
     const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('rule_id', 'rule_id')}, version, rule_code, name, `
-      + `${d.jsonText('dsl')} AS dsl, ${d.jsonText('compiled')} AS compiled, `
-      + `${d.idColumn('published_by', 'published_by')}, `
-      + `${d.idColumn('tenant_id', 'tenant_id')}, published_at `
-      + `FROM iot_rule_version WHERE ${d.idEquals('id', id, b)}`,
+      `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, `
+      + `v.version, v.rule_code, v.name, `
+      + `${d.jsonText('v.dsl')} AS dsl, ${d.jsonText('v.compiled')} AS compiled, `
+      + `${d.idColumn('v.published_by', 'published_by')}, `
+      + `${d.idColumn('v.tenant_id', 'tenant_id')}, v.published_at `
+      + `FROM iot_rule_version v JOIN iot_rule_definition d `
+      + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
+      + `WHERE ${idSlot} AND ${tenantSlot}`,
       b.bindings,
     )
     const row = rows[0]
     return row === undefined ? null : versionOf(row)
   }
 
-  async versions(ruleId: string): Promise<RuleVersion[]> {
+  async versions(ruleId: string, tenantId: string | null = null): Promise<RuleVersion[]> {
     const d = this.dialect
     const b = d.bindings()
+    const ruleSlot = d.idEquals('v.rule_id', ruleId, b)
+    const tenantSlot = pairedVersionTenant(d, 'v', 'd', tenantId, b)
     const { rows } = await this.db.query<Row>(
-      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('rule_id', 'rule_id')}, version, rule_code, name, `
-      + `${d.idColumn('published_by', 'published_by')}, published_at `
-      + `FROM iot_rule_version WHERE ${d.idEquals('rule_id', ruleId, b)} ORDER BY version DESC`,
+      `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, v.version, `
+      + `v.rule_code, v.name, ${d.idColumn('v.published_by', 'published_by')}, `
+      + `${d.idColumn('v.tenant_id', 'tenant_id')}, v.published_at `
+      + `FROM iot_rule_version v JOIN iot_rule_definition d `
+      + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
+      + `WHERE ${ruleSlot} AND ${tenantSlot} ORDER BY v.version DESC`,
       b.bindings,
     )
     return rows.map((row) => ({
@@ -266,16 +323,25 @@ export class RuleStore {
     }
   }
 
-  async executions(ruleId: string, limit: number): Promise<RuleExecution[]> {
+  async executions(ruleId: string, limit: number, tenantId: string | null = null): Promise<RuleExecution[]> {
     const d = this.dialect
     const b = d.bindings()
+    const ruleSlot = d.idEquals('v.rule_id', ruleId, b)
+    // 执行记录自身、所属版本、所属定义都按访问租户取可见集合；再把版本与定义
+    // 对齐成同租户，避免历史错位行通过执行记录旁路泄漏执行结果。
+    const executionTenant = tenantWhere(d, 'e.tenant_id', tenantId, b)
+    const versionTenant = tenantWhere(d, 'v.tenant_id', tenantId, b)
+    const definitionTenant = pairedVersionTenant(d, 'v', 'd', tenantId, b)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('e.id')} AS id, ${d.idColumn('e.rule_version_id', 'rule_version_id')}, `
       + `${d.idColumn('e.episode_id', 'episode_id')}, e.trigger_mode, e.matched, e.evaluated_at, `
       + `e.duration_millis, e.root_object_id, e.root_object_name, ${d.jsonText('e.facts')} AS facts, `
       + `${d.jsonText('e.evidence')} AS evidence, ${d.jsonText('e.action_results')} AS action_results `
-      + `FROM iot_rule_execution e JOIN iot_rule_version v ON ${d.idColumn('e.rule_version_id')} = ${d.idColumn('v.id')} `
-      + `WHERE ${d.idEquals('v.rule_id', ruleId, b)} ORDER BY e.evaluated_at DESC LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      + `FROM iot_rule_execution e JOIN iot_rule_version v `
+      + `ON ${d.idColumn('e.rule_version_id')} = ${d.idColumn('v.id')} `
+      + `JOIN iot_rule_definition d ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
+      + `WHERE ${ruleSlot} AND ${executionTenant} AND ${versionTenant} AND ${definitionTenant} `
+      + `ORDER BY e.evaluated_at DESC LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
     )
     return rows.map((row) => ({
@@ -293,14 +359,36 @@ export class RuleStore {
     }))
   }
 
-  private async get(id: string): Promise<RuleDraft | null> {
+  /** 读侧回读：本租户 + NULL 全局行，供 get 与写后回显使用。 */
+  private async get(id: string, tenantId: string | null = null): Promise<RuleDraft | null> {
     const d = this.dialect
     const b = d.bindings()
+    // 绑定顺序必须与 SQL 文本一致：WHERE 先 id，再租户。
+    const idSlot = d.idEquals('id', id, b)
+    const tenantSlot = d.allowsNullTenantOf(tenantId, 'iot_rule_definition', b)
+    return await this.getWithPredicate(idSlot, tenantSlot, b)
+  }
+
+  /** 写侧回读：与 UPDATE 使用同一条精确归属，不回退到 NULL 全局行。 */
+  private async getOwned(id: string, tenantId: string | null): Promise<RuleDraft | null> {
+    const d = this.dialect
+    const b = d.bindings()
+    const idSlot = d.idEquals('id', id, b)
+    const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
+    return await this.getWithPredicate(idSlot, tenantSlot, b)
+  }
+
+  /**
+   * 同一份 SELECT 只换租户谓词，避免读侧与写侧的回读列集合分叉。
+   * 谓词必须由调用方用同一个 bindings 生成，保证 PG 的 $n 与参数顺序一致。
+   */
+  private async getWithPredicate(idSlot: string, tenantSlot: string, b: RuleBindings): Promise<RuleDraft | null> {
+    const d = this.dialect
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('id', 'id')}, rule_code, name, description, status, draft_version, `
       + `${d.jsonText('draft_dsl')} AS draft_dsl, ${d.jsonText('validation')} AS validation, `
-      + `published_version, create_time, update_time FROM iot_rule_definition `
-      + `WHERE deleted=0 AND ${d.idEquals('id', id, b)}`,
+      + `published_version, ${d.idColumn('tenant_id', 'tenant_id')}, create_time, update_time FROM iot_rule_definition `
+      + `WHERE deleted=0 AND ${idSlot} AND ${tenantSlot}`,
       b.bindings,
     )
     const row = rows[0]
@@ -315,6 +403,7 @@ export class RuleStore {
       ...(description === null ? {} : { description }),
       status: String(row.status ?? 'DRAFT') as RuleLifecycleState,
       version: Number(row.draft_version ?? 1),
+      tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
       dsl: parseJson(row.draft_dsl) as RuleDraft['dsl'],
       ...(validation === null ? {} : { validation }),
       ...(publishedVersion === null ? {} : { publishedVersion }),
@@ -331,6 +420,51 @@ function nextId(): string {
 
 function jsonParam(d: RuleSql, placeholder: string): string {
   return d.isSqlite ? placeholder : `${placeholder}::jsonb`
+}
+
+/**
+ * 版本与所属定义的联合租户谓词。
+ *
+ * 非空租户只接受「定义与版本都等于该租户」或「两者都为 NULL」；
+ * 空租户只接受两者都为 NULL。历史错位（租户版本挂在全局定义上，
+ * 或全局版本挂在租户定义上）一律不成立，避免读取侧把不同归属的
+ * 两行拼成一条可见版本。
+ */
+function pairedVersionTenant(
+  d: RuleSql,
+  versionAlias: string,
+  definitionAlias: string,
+  tenantId: string | null,
+  b: RuleBindings,
+): string {
+  const versionColumn = `${versionAlias}.tenant_id`
+  const definitionColumn = `${definitionAlias}.tenant_id`
+  if (tenantId === null) {
+    return `${versionColumn} IS NULL AND ${definitionColumn} IS NULL`
+  }
+  if (!/^\d+$/.test(tenantId)) return '1 = 0'
+  const versionPlaceholder = b.add(tenantId)
+  // SQLite 的 `?` 每个占位符只能消费一个参数，不能复用同一个占位符；
+  // PG 的 `$n` 可以复用，因此只在 SQLite 下追加第二个绑定。
+  const definitionPlaceholder = d.isSqlite ? b.add(tenantId) : versionPlaceholder
+  const equality = d.isSqlite
+    ? `CAST(${versionColumn} AS TEXT) = ${versionPlaceholder} AND CAST(${definitionColumn} AS TEXT) = ${definitionPlaceholder}`
+    : `${versionColumn} = ${versionPlaceholder}::bigint AND ${definitionColumn} = ${versionPlaceholder}::bigint`
+  return `((${versionColumn} IS NULL AND ${definitionColumn} IS NULL) OR (${equality}))`
+}
+
+/**
+ * 版本类读侧谓词：非空租户看「本租户 + NULL 全局」，空租户只看 NULL 行。
+ *
+ * 非法租户号返回恒假，避免绑定成错误形状；字符串比较不经过 Number。
+ */
+function tenantWhere(d: RuleSql, column: string, tenantId: string | null, b: RuleBindings): string {
+  if (tenantId === null) return `${column} IS NULL`
+  if (!/^\d+$/.test(tenantId)) return '1 = 0'
+  const placeholder = b.add(tenantId)
+  return d.isSqlite
+    ? `(${column} IS NULL OR CAST(${column} AS TEXT) = ${placeholder})`
+    : `(${column} IS NULL OR ${column} = ${placeholder}::bigint)`
 }
 
 function versionOf(row: Row): RuleVersionRow {

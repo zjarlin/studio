@@ -124,7 +124,8 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
     const deviceSql = seen.find((sql) => sql.includes('FROM iot_device d'))
     expect(deviceSql).toContain('CAST(d.id AS TEXT)')
     expect(deviceSql).not.toContain('CAST(device_id AS TEXT)')
-    const latestSql = seen.find((sql) => sql.includes('WHERE') && sql.includes('iot_aggregate_latest'))
+    // 目录侧也会读 iot_aggregate_latest；用执行路径独有的节点列别名收窄选择器。
+    const latestSql = seen.find((sql) => sql.includes('l.device_node_id') && !sql.includes('JOIN iot_node'))
     expect(latestSql).toContain('IN ($')
   })
 

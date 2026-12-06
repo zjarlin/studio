@@ -14,7 +14,13 @@ import { ALARM_TOPIC } from '../socket-protocol.ts'
 
 /** JWT 校验端口：由宿主把 system-auth 的 verifyAccess 绑进来。 */
 export interface AlarmTokenVerifier {
-  verifyAccess(token: string): Promise<{ readonly principal: { readonly userId: number; readonly tenantId?: number | null } }>
+  verifyAccess(token: string): Promise<{
+    readonly principal: {
+      readonly userId: number
+      /** JWT 侧可能按字符串签发；租户号必须原样保留，不能经过 `Number()`。 */
+      readonly tenantId?: string | number | null
+    }
+  }>
 }
 
 /**
@@ -34,7 +40,7 @@ export interface AlarmSocketConnection {
 type Socket = AlarmSocketConnection
 
 interface Connection {
-  readonly tenantId: number | null
+  readonly tenantId: string | null
   /** 登录用户编号：通知策略的 WebSocket 渠道按收件人定向推送时要按它筛选。 */
   readonly userId: number | null
   subscribed: boolean
@@ -46,7 +52,7 @@ const SUBSCRIBE_TYPE = 'iot.fault-alarm.subscribe'
 export interface AlarmEvent {
   readonly type: 'iot.fault-alarm.created' | 'iot.fault-alarm.updated' | 'iot.fault-alarm.recovered'
   readonly payload: Readonly<Record<string, unknown>>
-  readonly tenantId?: number | null
+  readonly tenantId?: string | null
 }
 
 export class AlarmSocketHub {
@@ -65,7 +71,7 @@ export class AlarmSocketHub {
   constructor(private readonly verifier: AlarmTokenVerifier) {}
 
   /** upgrade 阶段校验 token；失败返回 false，宿主据此拒绝握手。 */
-  async authenticate(token: string | null): Promise<{ tenantId: number | null; userId: number | null } | null> {
+  async authenticate(token: string | null): Promise<{ tenantId: string | null; userId: number | null } | null> {
     if (token === null || token === '') return null
     try {
       const claims = await this.verifier.verifyAccess(token)
@@ -73,19 +79,19 @@ export class AlarmSocketHub {
         tenantId: normalizeTenant(claims.principal.tenantId),
         // 旧实现只回 tenantId，把 userId 丢了 —— 广播能按租户隔离，却没有
         // 「按收件人定向推」的依据（连接表里没存用户）。这里补回来。
-        userId: normalizeTenant(claims.principal.userId),
+        userId: normalizeUserId(claims.principal.userId),
       }
     } catch {
       return null
     }
   }
 
-  add(socket: Socket, tenantId: number | null, userId: number | null = null): void {
+  add(socket: Socket, tenantId: string | null, userId: number | null = null): void {
     const subscribed = this.pendingSubscriptions.get(socket) === true
     this.pendingSubscriptions.delete(socket)
     this.connections.set(socket, {
       tenantId: normalizeTenant(tenantId),
-      userId: normalizeTenant(userId),
+      userId: normalizeUserId(userId),
       subscribed,
     })
     if (subscribed) {
@@ -147,8 +153,8 @@ export class AlarmSocketHub {
     const eventTenant = normalizeTenant(event.tenantId)
     for (const [socket, connection] of this.connections) {
       if (!connection.subscribed) continue
-      // JWT 里的 tenantId 可能是字符串，规则版本里是数字；两侧都归一后再比，
-      // 否则同租户也会被严格不等判成跨租户，弹窗静默丢失。
+      // 连接与事件两侧都保留十进制字符串再比。19 位租户若先转 Number，
+      // 相邻两个租户会舍入成同一个值，跨租户事件就会静默串到别人的弹窗。
       if (eventTenant !== null && connection.tenantId !== null
         && connection.tenantId !== eventTenant) continue
       if (socket.readyState !== 1) continue
@@ -190,8 +196,13 @@ export class AlarmSocketHub {
   }
 }
 
-function normalizeTenant(value: unknown): number | null {
+function normalizeTenant(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
-  const tenant = Number(value)
-  return Number.isFinite(tenant) ? tenant : null
+  return String(value)
+}
+
+function normalizeUserId(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const userId = Number(value)
+  return Number.isFinite(userId) ? userId : null
 }

@@ -18,7 +18,7 @@ import { RuleStore } from './rule-store.ts'
 export interface RuleTelemetryEvent {
   readonly nodeId: string
   readonly deviceId: string
-  readonly tenantId: number | null
+  readonly tenantId: string | null
   readonly identifiers: readonly string[]
   readonly atMillis: number
 }
@@ -44,7 +44,7 @@ export class RuleEventDispatcher {
     if (event.nodeId === '' || changed.size === 0) {
       return { scanned: 0, executed: 0, failed: 0 }
     }
-    const versions = await this.store.activeVersions()
+    const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
     let failed = 0
     for (const version of versions) {
@@ -68,6 +68,7 @@ export class RuleEventDispatcher {
           mode: 'EVENT',
           nodeIds: [event.nodeId],
           limit: 20,
+          tenantId: event.tenantId,
         })
         executed += 1
       } catch (error) {

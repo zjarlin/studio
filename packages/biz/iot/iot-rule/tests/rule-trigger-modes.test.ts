@@ -66,6 +66,7 @@ describe('周期复判调度器', () => {
 
   test('只执行勾选了 SCHEDULE 的已发布版本', async () => {
     const runs: Array<Record<string, unknown>> = []
+    const tenantQueries: Array<string | null> = []
     const db = {
       tryLock: async (key: string, block: () => Promise<unknown>) => {
         expect(key).toBe(RULE_SCHEDULER_LOCK_KEY)
@@ -74,13 +75,20 @@ describe('周期复判调度器', () => {
     }
     const scheduler = new RuleScheduler(
       db as never,
-      { activeVersions: async () => versions } as never,
+      {
+        activeVersions: async (tenantId: string | null) => {
+          tenantQueries.push(tenantId)
+          return versions
+        },
+      } as never,
       { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
     )
     const result = await scheduler.tick()
     expect(result).toEqual({ scanned: 3, executed: 1, failed: 0, skipped: false })
+    // 后台任务没有请求上下文，只能扫描历史全局版本；执行也必须沿用同一租户口径。
+    expect(tenantQueries).toEqual([null])
     expect(runs).toHaveLength(1)
-    expect(runs[0]).toMatchObject({ versionId: 'v-schedule', mode: 'SCHEDULE' })
+    expect(runs[0]).toMatchObject({ versionId: 'v-schedule', mode: 'SCHEDULE', tenantId: null })
   })
 
   test('activeVersions 只返回每条规则的当前发布版本', async () => {

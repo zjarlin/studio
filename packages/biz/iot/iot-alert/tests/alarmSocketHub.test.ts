@@ -15,6 +15,10 @@ import {
 } from '../backend/socket-event-bus.ts'
 import { ALARM_SUBSCRIBE_TYPE, ALARM_TOPIC } from '../backend/socket-protocol.ts'
 
+/** 超过 JS 安全整数的租户号；相邻两个值经过 `Number()` 会落到同一个双精度数。 */
+const LARGE_TENANT = '9223372036854775807'
+const ADJACENT_LARGE_TENANT = '9223372036854775806'
+
 class FakeSocket implements AlarmSocketConnection {
   readyState = 1
   readonly sent: string[] = []
@@ -29,6 +33,13 @@ const verifier = {
   },
 }
 
+const largeTenantVerifier = {
+  async verifyAccess(token: string) {
+    if (token !== 'valid') throw new Error('bad token')
+    return { principal: { userId: 1, tenantId: LARGE_TENANT } }
+  },
+}
+
 const subscribeFrame = (subscribed = true) =>
   JSON.stringify({ type: ALARM_SUBSCRIBE_TYPE, content: JSON.stringify({ subscribed }) })
 
@@ -37,20 +48,25 @@ function parsed(socket: FakeSocket): Array<{ type: string; content: string }> {
 }
 
 describe('告警 WS：鉴权与连接管理', () => {
-  test('空令牌 / 校验失败返回 null，有效令牌解析出租户', async () => {
+  test('空令牌 / 校验失败返回 null，有效令牌解析出字符串租户', async () => {
     const hub = new AlarmSocketHub(verifier)
     expect(await hub.authenticate(null)).toBeNull()
     expect(await hub.authenticate('')).toBeNull()
     expect(await hub.authenticate('bad')).toBeNull()
     // 通知策略 channel=4 要按收件人定向推，鉴权结果必须同时带回 userId。
-    expect(await hub.authenticate('valid')).toEqual({ tenantId: 7, userId: 1 })
+    expect(await hub.authenticate('valid')).toEqual({ tenantId: '7', userId: 1 })
+  })
+
+  test('19 位租户鉴权后仍以字符串返回，不经过 Number 舍入', async () => {
+    const hub = new AlarmSocketHub(largeTenantVerifier)
+    expect(await hub.authenticate('valid')).toEqual({ tenantId: LARGE_TENANT, userId: 1 })
   })
 
   test('add / remove 维护连接数，remove 幂等', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
     expect(hub.size).toBe(0)
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     expect(hub.size).toBe(1)
     hub.remove(socket)
     hub.remove(socket)
@@ -63,7 +79,7 @@ describe('告警 WS：鉴权与连接管理', () => {
     // 宿主 open() 里 await verifyAccess 期间，浏览器 onopen 已经发出订阅帧。
     hub.handleMessage(socket, subscribeFrame(true))
     expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' } })).toBe(0)
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' } })).toBe(1)
     const frames = parsed(socket)
     expect(frames).toHaveLength(2)
@@ -76,7 +92,7 @@ describe('告警 WS：帧协议', () => {
   test('ping 回 pong 字符串', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     hub.handleMessage(socket, 'ping')
     expect(socket.sent).toEqual(['pong'])
   })
@@ -84,7 +100,7 @@ describe('告警 WS：帧协议', () => {
   test('订阅帧回 subscribed 确认，格式与前端 parseAlarmFrame 一致', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     hub.handleMessage(socket, subscribeFrame(true))
     const frames = parsed(socket)
     expect(frames).toHaveLength(1)
@@ -102,7 +118,7 @@ describe('告警 WS：帧协议', () => {
   test('非法 JSON / 非订阅帧被忽略，不产生输出', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     hub.handleMessage(socket, 'not-json')
     hub.handleMessage(socket, JSON.stringify({ type: 'other', content: '{}' }))
     expect(socket.sent).toHaveLength(0)
@@ -133,9 +149,9 @@ describe('告警 WS：通知策略定向推送', () => {
     const mine = new FakeSocket()
     const other = new FakeSocket()
     const anonymous = new FakeSocket()
-    hub.add(mine, 7, 1)
-    hub.add(other, 7, 2)
-    hub.add(anonymous, 7) // 没带 userId 的旧调用点仍可编译，但不该收到定向帧
+    hub.add(mine, '7', 1)
+    hub.add(other, '7', 2)
+    hub.add(anonymous, '7') // 没带 userId 的旧调用点仍可编译，但不该收到定向帧
 
     expect(hub.sendToUser(1, delivery)).toBe(1)
     expect(mine.sent).toHaveLength(1)
@@ -146,18 +162,18 @@ describe('告警 WS：通知策略定向推送', () => {
   test('不要求已订阅；未订阅的目标连接也收到，且不影响广播订阅状态', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7, 1)
+    hub.add(socket, '7', 1)
     expect(hub.sendToUser(1, delivery)).toBe(1)
     expect(socket.sent).toHaveLength(1)
     // 定向推送不能把连接悄悄标成 subscribed，否则后续全局告警会多推一份。
-    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' }, tenantId: 7 })).toBe(0)
+    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' }, tenantId: '7' })).toBe(0)
     expect(socket.sent).toHaveLength(1)
   })
 
   test('已订阅的目标连接同样收到，且帧格式与前端 parseAlarmFrame 一致', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7, 1)
+    hub.add(socket, '7', 1)
     hub.handleMessage(socket, subscribeFrame(true))
     expect(hub.sendToUser(1, delivery)).toBe(1)
 
@@ -180,10 +196,10 @@ describe('告警 WS：通知策略定向推送', () => {
   test('用户离线 / 连接已关闭 / 被 remove 后返回 0，不产生任何帧', () => {
     const hub = new AlarmSocketHub(verifier)
     const closed = new FakeSocket()
-    hub.add(closed, 7, 1)
+    hub.add(closed, '7', 1)
     closed.readyState = 3
     const removed = new FakeSocket()
-    hub.add(removed, 7, 1)
+    hub.add(removed, '7', 1)
     hub.remove(removed)
 
     expect(hub.sendToUser(1, delivery)).toBe(0)
@@ -195,7 +211,7 @@ describe('告警 WS：通知策略定向推送', () => {
   test('userId 传字符串数字时仍能匹配（JWT 里可能是字符串）', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7, '1' as never)
+    hub.add(socket, '7', '1' as never)
     expect(hub.sendToUser(1, delivery)).toBe(1)
     expect(socket.sent).toHaveLength(1)
   })
@@ -205,11 +221,11 @@ describe('告警 WS：事件源联通', () => {
   test('未订阅的连接收不到广播；订阅后收到 app-event 告警帧', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     expect(hub.broadcast({
       type: 'iot.fault-alarm.created',
       payload: { alarmId: '42', alarmLevel: '5' },
-      tenantId: 7,
+      tenantId: '7',
     })).toBe(0)
     expect(socket.sent).toHaveLength(0)
 
@@ -217,7 +233,7 @@ describe('告警 WS：事件源联通', () => {
     expect(hub.broadcast({
       type: 'iot.fault-alarm.created',
       payload: { alarmId: '42', alarmLevel: '5' },
-      tenantId: 7,
+      tenantId: '7',
     })).toBe(1)
     const frames = parsed(socket)
     const alarmFrame = frames.at(-1)!
@@ -232,27 +248,40 @@ describe('告警 WS：事件源联通', () => {
     expect(event.payload.alarmId).toBe('42')
   })
 
-  test('租户编号字符串与数字混用时仍能推送', () => {
+  test('19 位租户广播：连接与事件字符串相等时送达', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, '7' as never)
+    hub.add(socket, LARGE_TENANT)
     hub.handleMessage(socket, subscribeFrame(true))
     expect(hub.broadcast({
       type: 'iot.fault-alarm.created',
       payload: { alarmId: '42' },
-      tenantId: 7,
+      tenantId: LARGE_TENANT,
     })).toBe(1)
+  })
+
+  test('19 位租户只差 1 时仍按字符串隔离，不会误投给相邻租户', () => {
+    const hub = new AlarmSocketHub(verifier)
+    const socket = new FakeSocket()
+    hub.add(socket, LARGE_TENANT)
+    hub.handleMessage(socket, subscribeFrame(true))
+    expect(hub.broadcast({
+      type: 'iot.fault-alarm.created',
+      payload: { alarmId: '42' },
+      tenantId: ADJACENT_LARGE_TENANT,
+    })).toBe(0)
+    expect(parsed(socket)).toHaveLength(1) // 只有订阅确认，没有告警帧
   })
 
   test('租户隔离：事件租户与连接租户不同则不推送', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     hub.handleMessage(socket, subscribeFrame(true))
     expect(hub.broadcast({
       type: 'iot.fault-alarm.recovered',
       payload: { alarmId: '42' },
-      tenantId: 99,
+      tenantId: '99',
     })).toBe(0)
     expect(parsed(socket)).toHaveLength(1) // 只有订阅确认，没有告警帧
   })
@@ -261,7 +290,7 @@ describe('告警 WS：事件源联通', () => {
     clearAlarmEventListeners()
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, 7)
+    hub.add(socket, '7')
     hub.handleMessage(socket, subscribeFrame(true))
     const unsubscribe = subscribeAlarmEvents((event) => hub.broadcast(event))
 

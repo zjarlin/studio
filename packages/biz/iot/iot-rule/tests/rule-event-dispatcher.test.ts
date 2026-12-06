@@ -6,6 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { RuleEventDispatcher, type RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
+const LARGE_TENANT = '9223372036854775807'
+
 function dsl(modes: string[], field = 'device.telemetry.temperature'): RuleDsl {
   return {
     dslVersion: '1.0',
@@ -38,11 +40,18 @@ function harness(
   dispatcher: RuleEventDispatcher
   runs: Array<Record<string, unknown>>
   errors: string[]
+  tenantQueries: Array<string | null>
 } {
   const runs: Array<Record<string, unknown>> = []
   const errors: string[] = []
+  const tenantQueries: Array<string | null> = []
   const dispatcher = new RuleEventDispatcher(
-    { activeVersions: async () => versions } as never,
+    {
+      activeVersions: async (tenantId: string | null) => {
+        tenantQueries.push(tenantId)
+        return versions
+      },
+    } as never,
     {
       run: async (input: Record<string, unknown>) => {
         runs.push(input)
@@ -50,7 +59,7 @@ function harness(
       },
     } as never,
   )
-  return { dispatcher, runs, errors }
+  return { dispatcher, runs, errors, tenantQueries }
 }
 
 describe('EVENT 事件触发派发', () => {
@@ -88,5 +97,14 @@ describe('EVENT 事件触发派发', () => {
     expect(result).toEqual({ scanned: 2, executed: 1, failed: 1 })
     expect(runs).toHaveLength(2)
     expect(errors).toEqual(['v-bad'])
+  })
+
+  test('事件租户原样传给版本查询和规则执行，19 位编号不经过 number', async () => {
+    const { dispatcher, runs, tenantQueries } = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
+    await dispatcher.dispatch({ ...event, tenantId: LARGE_TENANT })
+    expect(tenantQueries).toEqual([LARGE_TENANT])
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.tenantId).toBe(LARGE_TENANT)
+    expect(typeof runs[0]?.tenantId).toBe('string')
   })
 })

@@ -23,7 +23,7 @@ import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
  *
  * 两者都只有「跑完数行数」才看得见，所以这里跑真 SQLite（`bun:sqlite` 内存库）。
  */
-function memoryDb(): { db: OperationDb; raw: Database } {
+function memoryDb(tenantId: string = '7'): { db: OperationDb; raw: Database } {
   const raw = new Database(':memory:')
   raw.run(`CREATE TABLE iot_node (
     id INTEGER PRIMARY KEY,
@@ -85,7 +85,10 @@ function memoryDb(): { db: OperationDb; raw: Database } {
     received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
     data TEXT
   )`)
-  raw.run(`INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (1, 11, 7, 'DEVICE', 0)`)
+  raw.run(
+    `INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (1, 11, ?, 'DEVICE', 0)`,
+    [tenantId],
+  )
   raw.run(`INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (1, '5', 1)`)
 
   // `OperationDb` 的 `dialect` 是**方法**（`grm-db` 的 `Db.dialect()`）；`query()`
@@ -315,10 +318,45 @@ describe('遥测落库事件（EVENT 规则触发源）', () => {
         expect(await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)).toBe(true)
         expect(events).toHaveLength(1)
         expect(events[0]).toMatchObject({ nodeId: '1', deviceId: '', identifiers: ['flow', 'level'] })
-        expect(events[0]?.tenantId).toBeNull()
+        expect(events[0]?.tenantId).toBe('7')
 
         // 视图改版：守卫返回 false，这一批没有落库，也不能触发规则。
         expect(await store.append(view('new-revision'), 'c1', samples(1, 1), Date.now(), 0)).toBe(false)
+        expect(events).toHaveLength(1)
+      } finally {
+        unsubscribe()
+      }
+    } finally {
+      clearTelemetrySampleListeners()
+    }
+  })
+
+  test('事件携带 19 位租户十进制文本；停用或归档的守卫失败都不发', async () => {
+    // 19 位编号不能在 SQLite 驱动里先读成 JS number：`2080523674778288136`
+    // 经 Number 会变成 `2080523674778288000`，规则会按另一个租户去匹配。
+    // 事件里的租户只认守卫查询的 `CAST(... AS TEXT)` 结果。
+    clearTelemetrySampleListeners()
+    try {
+      const tenant = '2080523674778288136'
+      const { db, raw } = memoryDb(tenant)
+      const store = new RuntimeTelemetryStore(db)
+      const events: TelemetrySampleEvent[] = []
+      const unsubscribe = subscribeTelemetrySampleEvents((event) => events.push(event))
+      try {
+        expect(await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)).toBe(true)
+        expect(events).toHaveLength(1)
+        expect(events[0]?.tenantId).toBe(tenant)
+        expect(typeof events[0]?.tenantId).toBe('string')
+
+        // 停用：守卫失败，这批采样没有落库，也不能触发规则。
+        raw.run('UPDATE iot_assembly_state SET enabled = 0 WHERE owner_id = 1')
+        expect(await store.append(view(), 'c1', samples(1, 1), Date.now(), 0)).toBe(false)
+        expect(events).toHaveLength(1)
+
+        // 归档：同样不能发事件。
+        raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
+        raw.run('UPDATE iot_node SET archived = 1 WHERE id = 1')
+        expect(await store.append(view(), 'c1', samples(2, 1), Date.now(), 0)).toBe(false)
         expect(events).toHaveLength(1)
       } finally {
         unsubscribe()
