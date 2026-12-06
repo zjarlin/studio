@@ -42,14 +42,14 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 /** 工程权限。 */
 const ENGINEER = ['scada:engineering:access']
 /** 普通查看者：没有工程权限、也没有图元菜单权限。 */
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[], tenantId: number | null = TENANT): HttpContext {
+function contextOf(permissions: readonly string[], tenantId: string | null = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -94,7 +94,7 @@ function api(
 async function seed(
   db: Db,
   asset: ScadaAssetView,
-  tenantId: number = TENANT,
+  tenantId: string = TENANT,
   deleted = 0,
 ): Promise<void> {
   await insertAsset(db, {
@@ -130,7 +130,7 @@ async function seedArchivedDefaults(db: Db, count = KOTLIN_DEFAULTS.length): Pro
 /** 本租户 `kind='API' AND deleted=0` 的行数与全部 code（升序）。 */
 async function liveApisOf(
   db: Db,
-  tenantId: number = TENANT,
+  tenantId: string = TENANT,
 ): Promise<{ count: number; codes: string[] }> {
   const result = await query<{ code: unknown }>(
     db,
@@ -142,7 +142,7 @@ async function liveApisOf(
 }
 
 /** 状态行的修订；行不存在时回 `null`。 */
-async function revisionOf(db: Db, tenantId: number = TENANT): Promise<unknown> {
+async function revisionOf(db: Db, tenantId: string = TENANT): Promise<unknown> {
   const result = await query<{ revision: unknown }>(
     db,
     'SELECT revision FROM iot_scada_state WHERE tenant_id = ?',

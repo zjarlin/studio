@@ -44,8 +44,8 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 /** 权限里带工程码：能看所有发布页、能看发布历史。 */
 const ENGINEER = httpContext(principal({ userId: 1, tenantId: TENANT, permissions: ['scada:engineering:access'] }))
 
@@ -224,6 +224,32 @@ describe('read：租户版本与全局回退', () => {
     // 这里是 `read()` 的返回值，它来自 payload 的原文（`revision` 是字符串）；
     // 下一组用例检查的是**列**上的 CAST 路径。
     expect(release.revision).toBe(String(revision))
+  })
+
+  test('19 位租户不丢精度：当前版本候选的 tenantId 是写进去的十进制文本', async () => {
+    const { db, pages } = await harness()
+    const largeTenant = '9223372036854775807'
+    const context = httpContext(principal({
+      userId: 1,
+      tenantId: largeTenant,
+      permissions: ['scada:engineering:access'],
+    }))
+    await insertRelease(db, {
+      tenantId: largeTenant,
+      code: 'line_a',
+      revision: 1,
+      name: '大租户线',
+      screenCode: 'line_a',
+      publishedAt: 1,
+      assets: [screenAsset('line_a', '681510160000000003')],
+    })
+    const release = await pages.read(context, 'line_a')
+    expect(release.name).toBe('大租户线')
+    // 直接走 `currentReleases()` 的列投影：这里过去经 `numberOf()` 会变成
+    // `9223372036854776000`，随后按错误租户回查快照。
+    const candidates = await new ScadaPageRepository(db).currentReleases(largeTenant)
+    expect(candidates.map((page) => page.tenantId)).toEqual([largeTenant])
+    expect(candidates[0]?.summary.name).toBe('大租户线')
   })
 })
 

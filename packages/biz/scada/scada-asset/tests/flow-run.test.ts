@@ -72,8 +72,8 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 /** 工程权限（Kotlin `scada:engineering:access`）。 */
 const ENGINEER = ['scada:engineering:access'] as const
 /** 通配码。 */
@@ -81,7 +81,7 @@ const WILDCARD = ['*:*'] as const
 /** 普通查看者：能看资产、不能跑流程（流程可能写设备）。 */
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[] = ENGINEER, tenantId: number | null = TENANT): HttpContext {
+function contextOf(permissions: readonly string[] = ENGINEER, tenantId: string | null = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -185,7 +185,7 @@ async function seed(
   code: string,
   kind: string,
   content: Record<string, unknown>,
-  options: { tenantId?: number; revision?: number } = {},
+  options: { tenantId?: string; revision?: number } = {},
 ): Promise<void> {
   await insertAsset(db, {
     id,
@@ -237,7 +237,7 @@ async function seedFlow(
   code: string,
   nodes: readonly Record<string, unknown>[],
   connections: readonly Record<string, unknown>[] = [],
-  options: { id?: string; tenantId?: number } = {},
+  options: { id?: string; tenantId?: string } = {},
 ): Promise<void> {
   await seed(db, options.id ?? `9100000001`, code, 'FLOW', flowOf(nodes, connections), {
     tenantId: options.tenantId ?? TENANT,

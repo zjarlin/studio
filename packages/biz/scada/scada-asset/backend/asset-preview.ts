@@ -74,7 +74,7 @@ import { ScadaAssetService } from './asset-service.ts'
  * 所以这里的窄化点与求值器完全一致，不多也不少。
  */
 export interface ScadaTelemetryLatest {
-  latest(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<readonly unknown[]>
+  latest(kind: 'device' | 'product', id: string, tenantId: string | null): Promise<readonly unknown[]>
 }
 
 /**

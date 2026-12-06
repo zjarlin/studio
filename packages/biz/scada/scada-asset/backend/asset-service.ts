@@ -85,6 +85,7 @@ import {
 } from '@zjarlin/platform-http/shared'
 import {
   ARCHIVABLE_ASSET_KINDS,
+  GLOBAL_TENANT_ID,
   type ScadaArchivedAssetPage,
   type ScadaAssetChangePage,
   type ScadaAssetState,
@@ -1201,8 +1202,8 @@ export class ScadaAssetService {
         previous = await this.readSymbolsState(session)
       } else {
         await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
-        await this.repository.lockAggregate(session, tenantLockKey(tenantId as number))
-        previous = await this.readState(session, tenantId as number)
+        await this.repository.lockAggregate(session, tenantLockKey(tenantId as string))
+        previous = await this.readState(session, tenantId as string)
       }
       if (builtIns.length > 0) {
         // 自带内置图元的包**整包不可导入**，而不是静默跳过它们：跳过会让用户以为
@@ -1412,7 +1413,7 @@ export class ScadaAssetService {
     previous: ScadaAssetState,
     bundle: ScadaBundle,
     overwrite: boolean,
-    tenantId: number | null,
+    tenantId: string | null,
     operatorId: number | null,
     deviceSet: () => Promise<ReadonlySet<string>>,
   ): Promise<ScadaBundleResult> {
@@ -1491,7 +1492,7 @@ export class ScadaAssetService {
           content: asset.content,
         },
         current,
-        symbolsOnly ? 0 : (tenantId as number),
+        symbolsOnly ? GLOBAL_TENANT_ID : (tenantId as string),
         operatorId,
         allocatedIds.get(asset.code),
       )
@@ -1525,9 +1526,9 @@ export class ScadaAssetService {
       Object.assign(layout, bundle.layout)
     }
     if (created > 0) {
-      await this.repository.updateStateLayoutAndAdvance(session, tenantId as number, JSON.stringify(layout))
+      await this.repository.updateStateLayoutAndAdvance(session, tenantId as string, JSON.stringify(layout))
     }
-    return { created, skipped, state: await this.readState(session, tenantId as number) }
+    return { created, skipped, state: await this.readState(session, tenantId as string) }
   }
 
   /**
@@ -1589,7 +1590,7 @@ export class ScadaAssetService {
         await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
         previous = await this.readSymbolsState(session)
       } else {
-        previous = await this.lockedState(session, tenantId as number)
+        previous = await this.lockedState(session, tenantId as string)
       }
       let devices: Promise<ReadonlySet<string>> | null = null
       const deviceSet = (): Promise<ReadonlySet<string>> => (devices ??= tenantId === null
@@ -1659,7 +1660,7 @@ export class ScadaAssetService {
       // `if (input.kind == "SYMBOL") 0L else tenant()` 的前半句一致。
       // 做成入参而不是在 `persist` 里读 `kind`：非图元支随 `PUT /resource` 落地时，
       // 它要在**那里**取租户上下文，取不到就 403 —— 那件事不该藏在写库助手里面。
-      const saved = await this.persist(session, input, existing, 0, operatorId)
+      const saved = await this.persist(session, input, existing, GLOBAL_TENANT_ID, operatorId)
       const symbols = replacingAsset(previous.assets, saved)
       return (await this.symbolSaveState(context, session, symbols)).assets.filter(isSymbol)
     })
@@ -1772,7 +1773,7 @@ export class ScadaAssetService {
         return global ? this.symbolSaveState(context, session, previous.assets) : previous
       }
       // `tenant_id` 由 kind 决定（图元记 0），与 `persist()` 里那一句同源。
-      const saved = await this.persist(session, input, existing, global ? 0 : tenantId, operatorId)
+      const saved = await this.persist(session, input, existing, global ? GLOBAL_TENANT_ID : tenantId, operatorId)
       if (global) {
         // 不回表重读图元：`replacing()` 把新写入的那条插到正确位置上，
         // 与「回表按 name,id 排」结果相同，但省掉一次整库 JSON 解析
@@ -1826,7 +1827,7 @@ export class ScadaAssetService {
       }
       // `tenantId` 传 0：图元不属于任何业务租户，历史行的 `tenant_id` 记 0
       // （Kotlin `if (kind == "SYMBOL") 0L else tenant()`，这一支恒为前者）。
-      await this.archive(session, existing, 0, operatorId)
+      await this.archive(session, existing, GLOBAL_TENANT_ID, operatorId)
       // 归档之后重读目录（Kotlin `symbolState(connection)`）：返回给前端的必须是
       // 删完之后的那一份，不能靠「在本地的旧数组里剔一条」—— 免得漏掉别人刚种的图元。
       const state = await this.readSymbolsState(session)
@@ -1889,7 +1890,7 @@ export class ScadaAssetService {
       await this.repository.restoreAsset(session, id)
       await this.recordChange(session, {
         assetId: id,
-        tenantId: 0,
+        tenantId: GLOBAL_TENANT_ID,
         code: archived.code,
         name: archived.name,
         kind: archived.kind,
@@ -2064,7 +2065,7 @@ export class ScadaAssetService {
    * `expectedStateRevision` 传 `"0"` 就过）。建行会顺手推进一次语义上并不存在的
    * 「第一次初始化」。
    */
-  async publishedState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
+  async publishedState(session: AssetSession, tenantId: string): Promise<ScadaAssetState> {
     await this.repository.lockAggregate(session, tenantLockKey(tenantId))
     return await this.readState(session, tenantId)
   }
@@ -2283,7 +2284,7 @@ export class ScadaAssetService {
    */
   private async readState(
     session: AssetSession,
-    tenantId: number,
+    tenantId: string,
     symbols?: readonly ScadaAssetView[],
   ): Promise<ScadaAssetState> {
     const state = await this.repository.stateOf(session, tenantId)
@@ -2312,7 +2313,7 @@ export class ScadaAssetService {
    *    `revision` 与库里的资产对不上。
    * 3. 然后才读快照 —— 读在插入之前会让第一次的 `initialized` 变成 `false`。
    */
-  private async lockedState(session: AssetSession, tenantId: number): Promise<ScadaAssetState> {
+  private async lockedState(session: AssetSession, tenantId: string): Promise<ScadaAssetState> {
     await this.repository.lockAggregate(session, SYMBOL_LOCK_KEY)
     await this.repository.lockAggregate(session, tenantLockKey(tenantId))
     await this.repository.ensureStateRow(session, tenantId)
@@ -2405,7 +2406,7 @@ export class ScadaAssetService {
     session: AssetSession,
     input: ScadaResourceSave,
     existing: ScadaAssetView | null,
-    tenantId: number,
+    tenantId: string,
     operatorId: number | null,
     allocatedId?: string,
   ): Promise<ScadaAssetView> {
@@ -2743,7 +2744,7 @@ export class ScadaAssetService {
     session: AssetSession,
     row: {
       readonly assetId: string
-      readonly tenantId: number
+      readonly tenantId: string
       readonly code: string
       readonly name: string
       readonly kind: string
@@ -2762,7 +2763,7 @@ export class ScadaAssetService {
       assetId: row.assetId,
       // 图元恒记 0（调用方已经传了 0，这里再钉一次是 Kotlin 那一句的逐字照抄：
       // `if (kind == "SYMBOL") 0L else tenant()`）。
-      tenantId: row.kind === 'SYMBOL' ? 0 : row.tenantId,
+      tenantId: row.kind === 'SYMBOL' ? GLOBAL_TENANT_ID : row.tenantId,
       code: row.code,
       name: row.name,
       kind: row.kind,
@@ -2791,7 +2792,7 @@ export class ScadaAssetService {
   private async archive(
     session: AssetSession,
     asset: ScadaAssetView,
-    tenantId: number,
+    tenantId: string,
     operatorId: number | null,
   ): Promise<void> {
     await this.repository.archiveAsset(session, asset.id)
@@ -3313,7 +3314,7 @@ function isSymbol(asset: ScadaAssetView): boolean {
 }
 
 /** `iot.scada:<tenant>` —— 每个租户一把聚合锁。 */
-function tenantLockKey(tenantId: number): string {
+function tenantLockKey(tenantId: string): string {
   return `iot.scada:${tenantId}`
 }
 
@@ -3483,7 +3484,7 @@ function screenSaveOf(view: Readonly<Record<string, unknown>>): ScadaResourceSav
   return { expectedRevision: '0', code, name, kind: 'SCREEN', content: { ...view } }
 }
 
-function requireTenant(context: HttpContext): number {
+function requireTenant(context: HttpContext): string {
   const tenantId = visitTenantIdOf(context)
   if (tenantId === null) {
     throw platformError('authorization', '资产需要明确的租户上下文')

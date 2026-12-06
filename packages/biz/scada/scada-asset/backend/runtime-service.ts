@@ -206,7 +206,7 @@ export class ScadaRuntimeService {
    * 让两条路径各自抄一遍「读资产 / 读配置 / 读采样」的次序就等于给判定次序
    * 两个落点 —— 而这份文件的全部价值就是「次序只在这一处」。
    */
-  private async viewOf(tenantId: number, now: number): Promise<ScadaRuntimeView> {
+  private async viewOf(tenantId: string, now: number): Promise<ScadaRuntimeView> {
     return this.repository.transact(async (session) => {
       await session.lockAggregate(tenantLockKey(tenantId))
       const assets = await session.assets(tenantId)
@@ -314,7 +314,7 @@ function statusOf(
  * 与 `asset-service.ts` 的同名函数产出一致的键：发布（资产库写侧）与配置提交
  * 锁的是**同一把**租户锁，所以「发布新画面」与「改采集周期」不会交错进行。
  */
-function tenantLockKey(tenantId: number): string {
+function tenantLockKey(tenantId: string): string {
   return `iot.scada:${tenantId}`
 }
 
@@ -421,7 +421,7 @@ function longOrNegativeOne(text: string): string {
  * 一个没带租户头的请求是客户端问题，回 500 会让监控把它算成服务端故障。
  * 与 `ScadaPageService` 的同名判据一致（那里 Kotlin 就是 403）。
  */
-function requireTenant(context: HttpContext): number {
+function requireTenant(context: HttpContext): string {
   const tenantId = visitTenantIdOf(context)
   if (tenantId === null) {
     throw platformError('authorization', '运行态需要租户上下文')

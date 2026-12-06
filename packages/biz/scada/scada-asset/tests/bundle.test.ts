@@ -58,13 +58,13 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 3003
-const OTHER_TENANT = 3001
+const TENANT = '3003'
+const OTHER_TENANT = '3001'
 const ENGINEER_PERMISSIONS = ['scada:engineering:access'] as const
 
 function contextOf(
   permissions: readonly string[] = ENGINEER_PERMISSIONS,
-  tenantId: number | null = TENANT,
+  tenantId: string | null = TENANT,
 ): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }

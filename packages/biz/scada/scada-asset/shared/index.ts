@@ -56,7 +56,7 @@ export interface ScadaPageRelease {
  */
 export interface ScadaPageCurrent {
   /** 这一版所在的租户：当前租户，或 `GLOBAL_TENANT_ID`（全局回退）。 */
-  readonly tenantId: number
+  readonly tenantId: string
   readonly summary: ScadaPageSummary
 }
 
@@ -141,7 +141,7 @@ export const PAGE_CODE_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/
  */
 
 /** 全局版本所在的租户号。 */
-export const GLOBAL_TENANT_ID = 0
+export const GLOBAL_TENANT_ID = '0'
 
 /**
  * 一个位号的运行读数。

@@ -199,7 +199,7 @@ export class PageSession {
    * `MAX()` 回一行 `0`，这里回零行 —— 由调用方 `?? 0` 兜住，一行代码的差别，
    * 换来的是不必为一句 SQL 再开一个端口。
    */
-  async maxRevisionOf(tenantId: number, code: string): Promise<string> {
+  async maxRevisionOf(tenantId: string, code: string): Promise<string> {
     const rows = await this.db
       .selectsIn<ReleaseRow>(this.session, RELEASE_MODEL, ['revision'])
       .list(
@@ -217,7 +217,7 @@ export class PageSession {
    * 事务会话上。取不到回 `null`：404 那一句文案属于 service（与
    * `archivedAssetOf` 同一处置 —— 仓库只回答「取到了什么」）。
    */
-  async releaseOf(tenantId: number, code: string, revision: string): Promise<ScadaPageRelease | null> {
+  async releaseOf(tenantId: string, code: string, revision: string): Promise<ScadaPageRelease | null> {
     const rows = await this.db
       .selectsIn<ReleaseRow>(this.session, RELEASE_MODEL, [...RELEASE_PROPERTIES, 'payload'])
       .list({ kind: 'equals', match: { tenantId, code, revision } }, { limit: 1 })
@@ -265,7 +265,7 @@ export class PageSession {
    * 系统任务（无主体）写进去的是 `NULL`。
    */
   async appendRelease(row: {
-    readonly tenantId: number
+    readonly tenantId: string
     readonly release: ScadaPageRelease
     readonly operatorId: number | null
     readonly payload: string
@@ -345,7 +345,7 @@ export class ScadaPageRepository {
 
   /** 按 `code` 取**某个租户**的发布行（含 payload），修订号降序、取第一条。 */
   private async latestReleaseOf(
-    tenantId: number,
+    tenantId: string,
     code: string,
   ): Promise<ScadaPageRelease | null> {
     const rows = await this.listReleases(
@@ -362,7 +362,7 @@ export class ScadaPageRepository {
    * `ORDER BY revision DESC LIMIT 1` 而不是 `MAX(revision)` + 二次查询：
    * 后者在两次查询之间可能插进一版，回的 payload 与 revision 会对不上。
    */
-  async latestRelease(tenantId: number, code: string): Promise<ScadaPageRelease | null> {
+  async latestRelease(tenantId: string, code: string): Promise<ScadaPageRelease | null> {
     return await this.latestReleaseOf(tenantId, code)
   }
 
@@ -386,7 +386,7 @@ export class ScadaPageRepository {
    * 代价是多一次往返 —— 只在「租户没发布过」时发生，而那正是全局回退的窄路径。
    */
   async latestGlobalRelease(
-    tenantId: number,
+    tenantId: string,
     code: string,
   ): Promise<ScadaPageRelease | null> {
     const own = await this.latestReleaseOf(tenantId, code)
@@ -422,7 +422,7 @@ export class ScadaPageRepository {
    * 「按入口图纸 id 匹配」那一支，那时再按 `(tenant, code, revision)` 单独取
    * （见 {@link releaseAt}）。
    */
-  async currentReleases(tenantId: number): Promise<readonly ScadaPageCurrent[]> {
+  async currentReleases(tenantId: string): Promise<readonly ScadaPageCurrent[]> {
     const orders = [
       { property: 'code', direction: 'asc' as const },
       { property: 'revision', direction: 'desc' as const },
@@ -457,7 +457,7 @@ export class ScadaPageRepository {
       // 顺序已经把「租户优先、修订降序」放在前面，第一条就是当前版本。
       if (current.has(code)) continue
       current.set(code, {
-        tenantId: numberOf(row.tenantId),
+        tenantId: row.tenantId === null || row.tenantId === undefined ? '' : String(row.tenantId),
         summary: {
           code,
           name: textOf(row.name),
@@ -484,7 +484,7 @@ export class ScadaPageRepository {
    * 原实现那句 `CAST(revision AS TEXT) = ?`。
    */
   async releaseAt(
-    tenantId: number,
+    tenantId: string,
     code: string,
     revision: string,
   ): Promise<ScadaPageRelease | null> {
@@ -497,7 +497,7 @@ export class ScadaPageRepository {
   }
 
   /** 发布历史摘要：只回标量，不下载历史 payload。上限 100 条（Kotlin 同口径）。 */
-  async history(tenantId: number, code: string): Promise<ScadaPageSummary[]> {
+  async history(tenantId: string, code: string): Promise<ScadaPageSummary[]> {
     const rows = await this.listReleases(
       { tenantId, code },
       { orders: [{ property: 'revision', direction: 'desc' }], limit: HISTORY_LIMIT },

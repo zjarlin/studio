@@ -225,7 +225,7 @@ export class ScadaFlowService {
     outputs: Record<string, unknown>,
     logs: ScadaFlowRunLog[],
     assets: readonly ScadaAssetView[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<string> {
     switch (type) {
       case 'INJECT': {
@@ -343,7 +343,7 @@ export class ScadaFlowService {
     assets: readonly ScadaAssetView[],
     scriptCode: string,
     values: Readonly<Record<string, unknown>>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<unknown> {
     const script = assets.find((item) => item.kind === 'SCRIPT' && item.code === scriptCode)
     if (script === undefined) {
@@ -426,7 +426,7 @@ export class ScadaFlowService {
   /** 一批设备的采样（`observations[deviceId]`），端口缺席时给空表。 */
   private async observationsOf(
     devices: ReadonlySet<string>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<Record<string, unknown[]>> {
     const telemetry = this.telemetry
     if (telemetry === undefined || devices.size === 0) return {}

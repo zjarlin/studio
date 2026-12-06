@@ -49,12 +49,12 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 const ENGINEER = ['scada:engineering:access']
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[] = ENGINEER, tenantId: number = TENANT): HttpContext {
+function contextOf(permissions: readonly string[] = ENGINEER, tenantId: string = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -119,7 +119,7 @@ async function seed(
     readonly kind: string
     readonly content: Record<string, unknown>
     readonly revision?: number
-    readonly tenantId?: number
+    readonly tenantId?: string
   },
 ): Promise<void> {
   await insertAsset(db, {
@@ -134,7 +134,7 @@ async function seed(
 }
 
 /** `iot_scada_state` 的当前事实。 */
-async function stateOf(db: Db, tenantId: number = TENANT): Promise<{
+async function stateOf(db: Db, tenantId: string = TENANT): Promise<{
   readonly revision: number
   readonly layout: unknown
   readonly nextRunAt: unknown
@@ -165,7 +165,7 @@ async function stateOf(db: Db, tenantId: number = TENANT): Promise<{
 }
 
 /** 一行资产的当前库内事实（按 code 取第一行）。 */
-async function rowOf(db: Db, code: string, tenantId: number = TENANT): Promise<{
+async function rowOf(db: Db, code: string, tenantId: string = TENANT): Promise<{
   readonly revision: unknown
   readonly deleted: unknown
   readonly name: unknown
@@ -372,7 +372,7 @@ describe('PUT /drawings：内联图元快照必须先对回库里的真实版本
       id: '681511170000000903',
       code: 'custom_valve',
       kind: 'SYMBOL',
-      tenantId: 0,
+      tenantId: '0',
       content: {
         category: '工艺',
         width: 64,
@@ -768,7 +768,7 @@ describe('PUT /drawings：落库后果', () => {
       id: '681511170000001202',
       code: 'centrifugal-pump',
       kind: 'SYMBOL',
-      tenantId: 0,
+      tenantId: '0',
       content: { category: '图元' },
     })
     const saved = await assets.saveDrawings(contextOf(), saveOf([screenOf('a')]))

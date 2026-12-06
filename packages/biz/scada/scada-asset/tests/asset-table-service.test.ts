@@ -38,12 +38,12 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 const ENGINEER = ['scada:engineering:access']
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[] = ENGINEER, tenantId: number = TENANT): HttpContext {
+function contextOf(permissions: readonly string[] = ENGINEER, tenantId: string = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -92,7 +92,7 @@ function internalRow(code: string, name = code, value = '1'): string {
   return row({ 0: code, 1: name, 2: 'number', 3: '内部', 4: value })
 }
 
-async function revisionOf(db: Db, tenantId: number = TENANT): Promise<number> {
+async function revisionOf(db: Db, tenantId: string = TENANT): Promise<number> {
   const result = await query<{ revision: number }>(
     db, 'SELECT revision FROM iot_scada_state WHERE tenant_id = ?', [tenantId],
   )

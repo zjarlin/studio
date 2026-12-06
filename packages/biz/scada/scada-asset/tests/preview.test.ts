@@ -58,12 +58,12 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 const ENGINEER = ['scada:engineering:access'] as const
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[] = ENGINEER, tenantId: number | null = TENANT): HttpContext {
+function contextOf(permissions: readonly string[] = ENGINEER, tenantId: string | null = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -204,7 +204,7 @@ async function seed(
   code: string,
   kind: string,
   content: Record<string, unknown>,
-  options: { tenantId?: number; revision?: number } = {},
+  options: { tenantId?: string; revision?: number } = {},
 ): Promise<void> {
   await insertAsset(db, {
     id,

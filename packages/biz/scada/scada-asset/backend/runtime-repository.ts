@@ -292,7 +292,7 @@ export class RuntimeSession {
    * 未出现的列由库侧 `DEFAULT` 填（`revision=0`、`interval_millis=1000`、
    * `layout='{}'`……），这正是 `expectedRevision: '0'` 能命中的原因。
    */
-  async ensureStateRow(tenantId: number): Promise<void> {
+  async ensureStateRow(tenantId: string): Promise<void> {
     await this.db.upsertsIn(this.session, STATE_MODEL).values({ tenantId }, ['tenantId'], [])
   }
 
@@ -322,7 +322,7 @@ export class RuntimeSession {
    * `expectedRevision` 由调用方保证已是「十进制字符串或 `-1`」—— `toLongOrNull() ?: -1`
    * 的等价物在 service 里，因为那是**入参解析**而不是持久化语义。
    */
-  async configure(tenantId: number, input: ScadaRuntimeConfiguration): Promise<number> {
+  async configure(tenantId: string, input: ScadaRuntimeConfiguration): Promise<number> {
     const at = (index: number): string => this.placeholder(index)
     const result = await this.session.query(
       `UPDATE iot_scada_state SET enabled=${at(1)},interval_millis=${at(2)},`
@@ -347,7 +347,7 @@ export class RuntimeSession {
   }
 
   /** 运行配置；没有这一行时回 `null`（Kotlin `settings()` 的 `singleOrNull()`）。 */
-  async settings(tenantId: number): Promise<ScadaRuntimeSettings | null> {
+  async settings(tenantId: string): Promise<ScadaRuntimeSettings | null> {
     const rows = await this.db
       .queriesIn<StateRow>(this.session, STATE_MODEL, STATE_PROPERTIES)
       .list({ filters: [{ kind: 'equals', property: 'tenantId', value: tenantId }] })
@@ -369,7 +369,7 @@ export class RuntimeSession {
    * `iot_scada_page_release.revision` 上验的）。原实现那句
    * `cast(configuration_revision as text) = ?` 因此不需要了 —— 它还会让索引失效。
    */
-  async latest(tenantId: number, configurationRevision: string): Promise<Map<string, ScadaVariableSample>> {
+  async latest(tenantId: string, configurationRevision: string): Promise<Map<string, ScadaVariableSample>> {
     const rows = await this.db
       .queriesIn<LatestRow>(this.session, LATEST_MODEL, LATEST_PROPERTIES)
       .list({
@@ -416,7 +416,7 @@ export class RuntimeSession {
    * 走裸 SQL 而不是 `queriesIn(ASSET_MODEL)`：这一句只回一个 `id`，用描述符会把
    * `content`（几十 KB 的 JSON）一起拖出来 —— 而这里连它有没有都不关心。
    */
-  async variableExists(assetId: string, tenantId: number): Promise<boolean> {
+  async variableExists(assetId: string, tenantId: string): Promise<boolean> {
     const at = (index: number): string => this.placeholder(index)
     const result = await this.session.query<{ id: unknown }>(
       `SELECT CAST(id AS TEXT) AS id FROM iot_scada_asset WHERE id=${at(1)} AND tenant_id=${at(2)} AND kind='VARIABLE'`,
@@ -498,7 +498,7 @@ export class RuntimeSession {
    * 三条排序都写属性名，方向由端口拼 —— 且**顺序会进响应**（`stableSort` 只保证
    * 相同的 kind 内按 name 排），所以三列一个都不能少。
    */
-  async assets(tenantId: number): Promise<RuntimeAsset[]> {
+  async assets(tenantId: string): Promise<RuntimeAsset[]> {
     const rows = await this.db
       .queriesIn<AssetRow>(this.session, ASSET_MODEL, ASSET_PROPERTIES)
       .list({

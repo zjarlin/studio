@@ -216,7 +216,7 @@ export class ScadaPageService {
    */
   private async nextRevision(
     session: PageSession,
-    tenantId: number,
+    tenantId: string,
     code: string,
     expected: string,
   ): Promise<string> {
@@ -231,7 +231,7 @@ export class ScadaPageService {
   /** 体积判据 + 落库（Kotlin `append()`）。两句必须在同一处：量的是即将写下去的那份字节。 */
   private async append(
     session: PageSession,
-    tenantId: number,
+    tenantId: string,
     release: ScadaPageRelease,
     operatorId: number | null,
   ): Promise<void> {
@@ -436,7 +436,7 @@ async function pageAssets(state: ScadaAssetState, screenCode: string): Promise<S
  * 第 2 步单独判主体、而不是用「空权限集」代替：`?? []` 会把「会话坏了」伪装成
  * 「权限不够」，两者的排查方向完全不同（与 `asset-service.authorizeWrite` 同一条）。
  */
-function requireEngineeringTenant(context: HttpContext): number {
+function requireEngineeringTenant(context: HttpContext): string {
   const tenantId = requireTenant(context, '资产需要明确的租户上下文')
   const principal = context.principal
   if (principal === undefined || principal === null) {
@@ -539,7 +539,7 @@ function requireEngineering(context: HttpContext, message: string): void {
 }
 
 /** 租户上下文：`visitTenantId` 优先，缺了就是 403（Kotlin 同一句文案）。 */
-function requireTenant(context: HttpContext, message: string): number {
+function requireTenant(context: HttpContext, message: string): string {
   const tenantId = visitTenantIdOf(context)
   if (tenantId === null) {
     throw platformError('authorization', message)

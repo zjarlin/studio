@@ -37,8 +37,8 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 
 /**
  * 一个**没有任何权限码**的普通查看者。
@@ -72,7 +72,7 @@ async function seedVariable(
   db: Db,
   options: {
     readonly id?: string
-    readonly tenantId?: number
+    readonly tenantId?: string
     readonly kind?: string
     readonly deleted?: number
   } = {},

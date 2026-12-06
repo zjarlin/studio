@@ -44,7 +44,7 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
+const TENANT = '2002'
 
 /** 一条夹具连接 + 真正由容器装配出来的 Controller。 */
 async function harness(): Promise<{
@@ -349,7 +349,7 @@ describe('GET /symbols/archived：图元回收站分页', () => {
   test('两个参数齐全 → 200；缺 pageNo / pageSize → 各自的「不能为空」', async () => {
     const { db, controller } = await harness()
     await insertAsset(db, {
-      id: '681511170000000601', tenantId: 0, code: 'valve', name: 'valve',
+      id: '681511170000000601', tenantId: '0', code: 'valve', name: 'valve',
       kind: 'SYMBOL', content: {}, deleted: 1,
     })
     // 注意：**没有** `kind`。有它反而是缺陷（Kotlin 那里是字面量）。
@@ -370,7 +370,7 @@ describe('GET /symbols/archived：图元回收站分页', () => {
     const { db, controller } = await harness()
     // `insertAsset` 不写 `update_time`（真库里批量删除时它就是同一秒），所以
     // 实际排序是 `id DESC` 兜底 —— 与「同一秒删除」那种真实形状同一条路径。
-    for (const [index, tenantId] of [0, TENANT, 2003].entries()) {
+    for (const [index, tenantId] of ['0', TENANT, '2003'].entries()) {
       await insertAsset(db, {
         id: `68151117000000061${index}`, tenantId, code: `s${index}`, name: `s${index}`,
         kind: 'SYMBOL', content: {}, deleted: 1,
@@ -404,7 +404,7 @@ describe('GET /symbols/archived：图元回收站分页', () => {
 describe('GET /symbols/changes：图元变更历史', () => {
   test('不带 assetId 是全部图元（200），`assetId` 可选', async () => {
     const { db, controller } = await harness()
-    for (const [index, tenantId] of [0, 2003].entries()) {
+    for (const [index, tenantId] of ['0', '2003'].entries()) {
       await insertChange(db, {
         id: `68151117000000062${index}`, assetId: `68151117000000006${index}`, tenantId,
         code: `s${index}`, name: `s${index}`, kind: 'SYMBOL', revision: index + 1,
@@ -445,7 +445,7 @@ describe('GET /symbols/changes/:changeId：段号是 5', () => {
   test('取到图元的某一版内容快照', async () => {
     const { db, controller } = await harness()
     await insertChange(db, {
-      id: '681511170000000631', assetId: '681511170000000060', tenantId: 0,
+      id: '681511170000000631', assetId: '681511170000000060', tenantId: '0',
       code: 'valve', name: 'valve', kind: 'SYMBOL', revision: 3,
       contentSnapshot: { category: '图元', path: 'M0 0' }, changedAt: '2026-11-20 10:00:00',
     })
@@ -497,7 +497,7 @@ describe('GET /symbols/changes/:changeId：段号是 5', () => {
 describe('GET /symbols：图元目录读侧', () => {
   test('200，回图元数组（不是信封里的对象）：跨租户、按 name 排序', async () => {
     const { db, controller } = await harness()
-    for (const [index, tenantId] of [0, TENANT].entries()) {
+    for (const [index, tenantId] of ['0', TENANT].entries()) {
       await insertAsset(db, {
         id: `68151117000000051${index}`, tenantId, code: `s${index}`,
         // 用 ASCII 名字而不是中文：SQLite 的 `ORDER BY` 按**字节**比 UTF-8，
@@ -531,7 +531,7 @@ describe('GET /symbols：图元目录读侧', () => {
   test('不要租户上下文：没有租户的会话也能读', async () => {
     const { db, controller } = await harness()
     await insertAsset(db, {
-      id: '681511170000000521', tenantId: 0, code: 'valve', name: '阀门',
+      id: '681511170000000521', tenantId: '0', code: 'valve', name: '阀门',
       kind: 'SYMBOL', content: {},
     })
     // `tenantId: null` 表示「没有租户」；`/state` 在同样的会话上会 403。
@@ -895,7 +895,7 @@ describe('POST /symbols/delete 与 /symbols/restore：请求体判据', () => {
   test('delete：两个字段齐全 → 200，回剩下的图元数组', async () => {
     const { db, controller } = await harness()
     await insertAsset(db, {
-      id: '681511170000000601', tenantId: 0, code: 'custom_valve', name: '阀门',
+      id: '681511170000000601', tenantId: '0', code: 'custom_valve', name: '阀门',
       kind: 'SYMBOL', content: {}, revision: 2,
     })
     const left = await send(controller, 'POST', '/symbols/delete', {
@@ -920,7 +920,7 @@ describe('POST /symbols/delete 与 /symbols/restore：请求体判据', () => {
     const { db, controller } = await harness()
     // 归档内容必须是**合法**图元：恢复会把它再过一遍 `validateSymbolContent()`。
     await insertAsset(db, {
-      id: '681511170000000602', tenantId: 0, code: 'custom_valve', name: '阀门',
+      id: '681511170000000602', tenantId: '0', code: 'custom_valve', name: '阀门',
       kind: 'SYMBOL', content: symbolBody().content as Record<string, unknown>,
       revision: 3, deleted: 1,
     })

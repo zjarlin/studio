@@ -50,12 +50,12 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 const ENGINEER = ['scada:engineering:access']
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[], tenantId: number | null = TENANT): HttpContext {
+function contextOf(permissions: readonly string[], tenantId: string | null = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -96,7 +96,7 @@ async function expectPlatformError(
 async function seedArchived(
   db: Db,
   asset: ScadaAssetView,
-  options: { tenantId?: number; deleted?: boolean } = {},
+  options: { tenantId?: string; deleted?: boolean } = {},
 ): Promise<void> {
   await insertAsset(db, {
     id: asset.id,
@@ -114,7 +114,7 @@ async function seedArchived(
 async function seedLive(
   db: Db,
   asset: ScadaAssetView,
-  tenantId: number = TENANT,
+  tenantId: string = TENANT,
 ): Promise<void> {
   await seedArchived(db, asset, { tenantId, deleted: false })
 }
@@ -137,7 +137,7 @@ function assetOf(
 }
 
 /** 本租户某一 kind 的活行数。 */
-async function countOf(db: Db, kind: string, tenantId: number = TENANT): Promise<number> {
+async function countOf(db: Db, kind: string, tenantId: string = TENANT): Promise<number> {
   const result = await query<{ count: unknown }>(
     db,
     'SELECT COUNT(*) AS count FROM iot_scada_asset WHERE tenant_id = ? AND kind = ? AND deleted = 0',
@@ -146,7 +146,7 @@ async function countOf(db: Db, kind: string, tenantId: number = TENANT): Promise
   return Number(result.rows[0]?.count)
 }
 
-async function revisionOf(db: Db, tenantId: number = TENANT): Promise<number | null> {
+async function revisionOf(db: Db, tenantId: string = TENANT): Promise<number | null> {
   const result = await query<{ revision: unknown }>(
     db,
     'SELECT revision FROM iot_scada_state WHERE tenant_id = ?',
@@ -156,7 +156,7 @@ async function revisionOf(db: Db, tenantId: number = TENANT): Promise<number | n
   return value === undefined ? null : Number(value)
 }
 
-async function layoutOf(db: Db, tenantId: number = TENANT): Promise<Record<string, unknown>> {
+async function layoutOf(db: Db, tenantId: string = TENANT): Promise<Record<string, unknown>> {
   const result = await query<{ layout: unknown }>(
     db,
     'SELECT layout FROM iot_scada_state WHERE tenant_id = ?',
@@ -319,7 +319,7 @@ describe('POST /restore-resource：八种 kind 各恢复一遍', () => {
     // 恢复记 **UPDATE**（不是 CREATE）：资产身份没变，只是重新可见。
     expect(changes[0]).toMatchObject({ code: 'v_a', action: 'UPDATE' })
     expect(Number(changes[0]!.revision)).toBe(8)
-    expect(Number(changes[0]!.tenant_id)).toBe(TENANT)
+    expect(String(changes[0]!.tenant_id)).toBe(TENANT)
   })
 })
 

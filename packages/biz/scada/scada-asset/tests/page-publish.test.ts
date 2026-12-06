@@ -55,13 +55,13 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 const ENGINEER_PERMISSIONS = ['scada:engineering:access'] as const
 
 function contextOf(
   permissions: readonly string[] = ENGINEER_PERMISSIONS,
-  tenantId: number | null = TENANT,
+  tenantId: string | null = TENANT,
 ): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
@@ -143,7 +143,7 @@ async function seedPublishable(db: Db): Promise<void> {
     kind: 'VARIABLE', content: { unit: 'm' },
   })
   await insertAsset(db, {
-    id: symbolId, tenantId: 0, code: 'custom_pump', name: '泵',
+    id: symbolId, tenantId: '0', code: 'custom_pump', name: '泵',
     kind: 'SYMBOL', content: { category: '工艺', parts: [], ports: [], signals: [] },
   })
   await insertAsset(db, {
@@ -193,7 +193,7 @@ describe('publish：快照范围只含入口图纸 + 引用的图元 / 位号', 
       kind: 'VARIABLE', content: { unit: 'm' },
     })
     await insertAsset(db, {
-      id: '9000002005', tenantId: 0, code: 'custom_unused', name: '未引用图元',
+      id: '9000002005', tenantId: '0', code: 'custom_unused', name: '未引用图元',
       kind: 'SYMBOL', content: { category: '工艺', parts: [], ports: [], signals: [] },
     })
 
@@ -334,7 +334,7 @@ describe('publish：快照范围只含入口图纸 + 引用的图元 / 位号', 
     const { db, pages } = await harness()
     // 撑体积靠一个**被引用**的图元：判据要落在「即将写下去的那份 payload」上。
     await insertAsset(db, {
-      id: '9000002030', tenantId: 0, code: 'custom_bulk', name: 'bulk',
+      id: '9000002030', tenantId: '0', code: 'custom_bulk', name: 'bulk',
       kind: 'SYMBOL',
       content: { category: '图元', parts: [], ports: [], signals: [], pad: 'x'.repeat(17 * 1024 * 1024) },
     })
@@ -530,7 +530,7 @@ describe('rollback：再发一版，不是删版本', () => {
     // 一个「历史快照」：画面引用了 `custom_pump`，但快照里**没有**它的定义
     // （早期版本把内置图元写在前端代码里）。
     await insertAsset(db, {
-      id: '9000002050', tenantId: 0, code: 'custom_pump', name: '泵',
+      id: '9000002050', tenantId: '0', code: 'custom_pump', name: '泵',
       kind: 'SYMBOL', content: { category: '工艺', parts: [], ports: [], signals: [] },
     })
     await insertRelease(db, {
@@ -707,7 +707,7 @@ pgSuite('publish / rollback：PostgreSQL 真库（JSON 参数与聚合锁）', (
       new ScadaAssetService(new ScadaAssetRepository(db)),
     )
     await insertAsset(db, {
-      id: '9000004001', tenantId: 0, code: 'custom_bulk', name: 'bulk',
+      id: '9000004001', tenantId: '0', code: 'custom_bulk', name: 'bulk',
       kind: 'SYMBOL',
       content: { category: '图元', parts: [], ports: [], signals: [], pad: 'x'.repeat(17 * 1024 * 1024) },
     })

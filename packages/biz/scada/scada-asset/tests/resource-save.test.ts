@@ -46,8 +46,8 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 /** 工程权限。 */
 const ENGINEER = ['scada:engineering:access']
 /** 图元菜单权限（不是工程权限）。 */
@@ -55,7 +55,7 @@ const SYMBOL_EDITOR = ['scada:symbol:access']
 /** 普通查看者。 */
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[], tenantId: number | null = TENANT): HttpContext {
+function contextOf(permissions: readonly string[], tenantId: string | null = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -110,7 +110,7 @@ function saveOf(
   }
 }
 
-async function seed(db: Db, asset: ScadaAssetView, tenantId: number = TENANT): Promise<void> {
+async function seed(db: Db, asset: ScadaAssetView, tenantId: string = TENANT): Promise<void> {
   await insertAsset(db, {
     id: asset.id,
     tenantId,
@@ -123,7 +123,7 @@ async function seed(db: Db, asset: ScadaAssetView, tenantId: number = TENANT): P
 }
 
 /** 本租户某一 kind 的活行数。 */
-async function countOf(db: Db, kind: string, tenantId: number = TENANT): Promise<number> {
+async function countOf(db: Db, kind: string, tenantId: string = TENANT): Promise<number> {
   const result = await query<{ count: unknown }>(
     db,
     'SELECT COUNT(*) AS count FROM iot_scada_asset WHERE tenant_id = ? AND kind = ? AND deleted = 0',
@@ -133,7 +133,7 @@ async function countOf(db: Db, kind: string, tenantId: number = TENANT): Promise
 }
 
 /** 状态行的修订。 */
-async function revisionOf(db: Db, tenantId: number = TENANT): Promise<number | null> {
+async function revisionOf(db: Db, tenantId: string = TENANT): Promise<number | null> {
   const result = await query<{ revision: unknown }>(
     db,
     'SELECT revision FROM iot_scada_state WHERE tenant_id = ?',

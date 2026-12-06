@@ -179,7 +179,7 @@ export class AssetSession {
    */
   async recordChange(row: {
     readonly assetId: string
-    readonly tenantId: number
+    readonly tenantId: string
     readonly code: string
     readonly name: string
     readonly kind: string
@@ -264,7 +264,7 @@ export class ScadaAssetRepository {
    */
   async stateOf(
     session: AssetSession,
-    tenantId: number,
+    tenantId: string,
   ): Promise<{ readonly revision: string; readonly layout: Record<string, unknown> } | null> {
     const rows = await this.db
       .queriesIn<StateRow>(session.session, STATE_MODEL, STATE_PROPERTIES)
@@ -275,7 +275,7 @@ export class ScadaAssetRepository {
   }
 
   /** 确保本租户有状态行（`INSERT … ON CONFLICT DO NOTHING`，Kotlin `lockedState` 的第一句）。 */
-  async ensureStateRow(session: AssetSession, tenantId: number): Promise<void> {
+  async ensureStateRow(session: AssetSession, tenantId: string): Promise<void> {
     // `upsertsIn().values({ tenantId }, ['tenantId'], [])` 生成的是
     // `insert … on conflict (tenant_id) do nothing` —— 覆盖名单为空即「已存在则不动」。
     // 它比手写 SQL 好的一点：列名由描述符给，`upsert.ts` 会在构造期拒绝拼错的属性。
@@ -288,7 +288,7 @@ export class ScadaAssetRepository {
    * 排除 `kind='SYMBOL'`：图元是跨租户共享的全局目录，由 {@link symbols} 单独取。
    * 两者在响应里是**拼起来**的（非图元在前、图元在后），顺序会进前端目录树。
    */
-  async assetsOf(session: AssetSession, tenantId: number): Promise<ScadaAssetView[]> {
+  async assetsOf(session: AssetSession, tenantId: string): Promise<ScadaAssetView[]> {
     const rows = await this.db
       .queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
       .list({
@@ -324,7 +324,7 @@ export class ScadaAssetRepository {
    */
   async apiContentOf(
     session: AssetSession,
-    tenantId: number,
+    tenantId: string,
     code: string,
   ): Promise<Record<string, unknown> | null> {
     const rows = await this.db
@@ -360,7 +360,7 @@ export class ScadaAssetRepository {
    */
   async occupiedApisOf(
     session: AssetSession,
-    tenantId: number,
+    tenantId: string,
   ): Promise<{ readonly codes: ReadonlySet<string>; readonly names: ReadonlySet<string> }> {
     const rows = await this.db
       .queriesIn<{ readonly code?: unknown; readonly name?: unknown }>(
@@ -479,7 +479,7 @@ export class ScadaAssetRepository {
   async archivedPage(
     session: AssetSession,
     kind: string,
-    tenantId: number | null,
+    tenantId: string | null,
     pageNo: number,
     pageSize: number,
   ): Promise<ScadaArchivedAssetPage> {
@@ -561,7 +561,7 @@ export class ScadaAssetRepository {
   async changesPage(
     session: AssetSession,
     kind: 'tenant' | 'symbols',
-    tenantId: number | null,
+    tenantId: string | null,
     assetId: string | null,
     pageNo: number,
     pageSize: number,
@@ -609,7 +609,7 @@ export class ScadaAssetRepository {
   async versionOf(
     session: AssetSession,
     kind: 'tenant' | 'symbols',
-    tenantId: number | null,
+    tenantId: string | null,
     assetId: string,
     changeId: string,
   ): Promise<ChangeRow | null> {
@@ -657,7 +657,7 @@ export class ScadaAssetRepository {
    * **只按 `tenant_id` 更新**，不回读、不判命中行数：Kotlin 就是一句裸 `UPDATE`。
    * 状态行由 `lockedState()` 里的 `INSERT … ON CONFLICT DO NOTHING` 保证存在。
    */
-  async advance(session: AssetSession, tenantId: number): Promise<void> {
+  async advance(session: AssetSession, tenantId: string): Promise<void> {
     const tenant = session.placeholder(1)
     await session.session.query(
       `UPDATE iot_scada_state SET revision=revision+1,next_run_at=0,run_token=NULL,lease_until=0`
@@ -687,7 +687,7 @@ export class ScadaAssetRepository {
    * （它们属于 `iot-device` / `iot-assembly` 两个功能包），为一次两表 JOIN 去
    * 声明实体等于把别的功能包的表结构复制一份。
    */
-  async deviceIdsOf(session: AssetSession, tenantId: number): Promise<Set<string>> {
+  async deviceIdsOf(session: AssetSession, tenantId: string): Promise<Set<string>> {
     const tenant = session.placeholder(1)
     const result = await session.session.query<{ id: unknown }>(
       `SELECT CAST(d.id AS TEXT) AS id FROM iot_device d JOIN iot_node n ON n.source_type='iot_device' AND n.source_id=d.id`
@@ -748,7 +748,7 @@ export class ScadaAssetRepository {
   async archivedAssetOf(
     session: AssetSession,
     symbolsOnly: boolean,
-    tenantId: number | null,
+    tenantId: string | null,
     assetId: string,
   ): Promise<ScadaAssetView | null> {
     const port = this.db.queriesIn<AssetRow>(session.session, ASSET_MODEL, ASSET_PROPERTIES)
@@ -879,7 +879,7 @@ export class ScadaAssetRepository {
     session: AssetSession,
     asset: {
       readonly id: string
-      readonly tenantId: number
+      readonly tenantId: string
       readonly code: string
       readonly name: string
       readonly kind: string
@@ -924,7 +924,7 @@ export class ScadaAssetRepository {
    * 派生数据（`views` / `navigation` 由资产推导），推进聚合修订会让运行态
    * 白重算一轮，而它读到的资产并没有变。
    */
-  async updateLayout(session: AssetSession, tenantId: number, layout: string): Promise<void> {
+  async updateLayout(session: AssetSession, tenantId: string, layout: string): Promise<void> {
     const at = (index: number): string => session.placeholder(index)
     await session.session.query(
       `UPDATE iot_scada_state SET layout=${this.jsonParam(session, 1)} WHERE tenant_id=${at(2)}`,
@@ -949,7 +949,7 @@ export class ScadaAssetRepository {
    */
   async updateStateLayoutAndAdvance(
     session: AssetSession,
-    tenantId: number,
+    tenantId: string,
     layout: string,
   ): Promise<void> {
     const at = (index: number): string => session.placeholder(index)

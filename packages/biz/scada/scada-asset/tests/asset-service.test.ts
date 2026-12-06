@@ -53,14 +53,14 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 /** 工程权限：能改本租户的全部资产。 */
 const ENGINEER = ['scada:engineering:access']
 /** 普通查看者：能读状态，但不能删。 */
 const VIEWER: readonly string[] = []
 
-function contextOf(permissions: readonly string[], tenantId: number = TENANT): HttpContext {
+function contextOf(permissions: readonly string[], tenantId: string = TENANT): HttpContext {
   return httpContext(principal({ userId: 7, tenantId, permissions }))
 }
 
@@ -206,7 +206,7 @@ function control(code: string, id: string, mode: string, tags: readonly unknown[
   }
 }
 
-async function seed(db: Db, asset: ScadaAssetView, tenantId: number = TENANT): Promise<void> {
+async function seed(db: Db, asset: ScadaAssetView, tenantId: string = TENANT): Promise<void> {
   await insertAsset(db, {
     id: asset.id,
     tenantId,
@@ -723,7 +723,7 @@ describe('archived：回收站分页', () => {
    */
   async function insertArchived(
     db: Db,
-    row: { id: string; tenantId: number; code: string; kind: string; updateTime: string; revision?: number },
+    row: { id: string; tenantId: string; code: string; kind: string; updateTime: string; revision?: number },
   ): Promise<void> {
     await query(
       db,
@@ -1226,7 +1226,7 @@ describe('changes：变更历史分页', () => {
     })
     // 图元是全局目录（`tenant_id=0`），而恢复它会影响所有租户 —— 「谁改过」必须人人可见。
     await insertChange(db, {
-      id: '681511170000000733', assetId: '681511170000000064', tenantId: 0,
+      id: '681511170000000733', assetId: '681511170000000064', tenantId: '0',
       code: 'centrifugal-pump', name: '离心泵', kind: 'SYMBOL', revision: 1,
       changedAt: '2026-11-20 10:00:02',
     })
@@ -1468,7 +1468,7 @@ describe('version：某一版的内容快照', () => {
   test('图元那一支：图元历史能取，非图元历史取不到（按 kind 分叉）', async () => {
     const { db, assets } = await harness()
     await insertChange(db, {
-      id: '681511170000000851', assetId: '681511170000000064', tenantId: 0,
+      id: '681511170000000851', assetId: '681511170000000064', tenantId: '0',
       code: 'centrifugal-pump', name: '离心泵', kind: 'SYMBOL', revision: 2,
       contentSnapshot: { category: '图元' }, changedAt: '2026-11-20 10:00:00',
     })

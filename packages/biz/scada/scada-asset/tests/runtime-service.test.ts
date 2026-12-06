@@ -35,8 +35,8 @@ afterEach(async () => {
   }
 })
 
-const TENANT = 2002
-const OTHER_TENANT = 2001
+const TENANT = '2002'
+const OTHER_TENANT = '2001'
 /** 只要租户上下文就够了：运行态视图**不要**求工程权限。 */
 const VIEWER = httpContext(principal({ userId: 1, tenantId: TENANT, permissions: [] }))
 
@@ -216,6 +216,27 @@ describe('view：状态五态', () => {
 })
 
 describe('view：采样与资产的筛选', () => {
+  test('19 位租户按十进制文本精确命中设置与采样', async () => {
+    const { db, runtime } = await harness()
+    const largeTenant = '9223372036854775807'
+    const context = httpContext(principal({ userId: 1, tenantId: largeTenant, permissions: [] }))
+    await insertAsset(db, {
+      id: '681511170000000091', tenantId: largeTenant, code: 'nh3n', name: 'nh3n',
+      kind: 'VARIABLE', content: {},
+    })
+    await insertState(db, {
+      tenantId: largeTenant, enabled: true, revision: 3, intervalMillis: 5000, lastRunAt: 1_000_000,
+    })
+    await insertLatest(db, {
+      assetId: '681511170000000091', tenantId: largeTenant, configurationRevision: 3,
+      value: 1.25, sampledAt: 999_000, recordedAt: 1_000_000,
+    })
+    const view = await runtime.view(context, 1_008_000)
+    expect(view.revision).toBe('3')
+    expect(view.values).toHaveLength(1)
+    expect(view.values[0]).toMatchObject({ value: 1.25, quality: 'GOOD' })
+  })
+
   test('只有 VARIABLE 进 values；画面/函数/图元都不进', async () => {
     const { db, runtime } = await harness()
     await insertAsset(db, {

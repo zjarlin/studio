@@ -461,7 +461,7 @@ function rewritePlaceholders(db: Db, text: string): string {
 
 /** 一条发布行（夹具原始形状；`payload` 是**原文**）。 */
 export interface ReleaseSeedRow {
-  readonly tenantId: number
+  readonly tenantId: string
   readonly code: string
   readonly revision: number
   readonly name: string
@@ -504,7 +504,7 @@ export async function insertRelease(db: Db, row: ReleaseSeedRow): Promise<void> 
 export interface ChangeSeedRow {
   readonly id: string
   readonly assetId: string
-  readonly tenantId: number
+  readonly tenantId: string
   readonly code: string
   readonly name: string
   readonly kind: string
@@ -548,7 +548,7 @@ export async function insertChange(db: Db, row: ChangeSeedRow): Promise<void> {
 /** 一条图元/画面资产。`id` 用字符串传，夹具里不经 JS number。 */
 export interface AssetSeedRow {
   readonly id: string
-  readonly tenantId: number
+  readonly tenantId: string
   readonly code: string
   readonly name: string
   readonly kind: string
@@ -703,7 +703,7 @@ export function releaseOf(row: ReleaseSeedRow): ScadaPageRelease {
 
 /** `iot_scada_state` 一行（运行配置 + 租约）。 */
 export interface StateSeedRow {
-  readonly tenantId: number
+  readonly tenantId: string
   readonly revision?: number
   readonly enabled?: boolean
   readonly intervalMillis?: number
@@ -730,7 +730,7 @@ export interface DeviceSeedRow {
   /** 装配节点是否已从树上摘下（`iot_node.archived`）。 */
   readonly archived?: boolean
   /** 装配节点的租户；`null` 表示平台级设备（所有租户都能引用）。 */
-  readonly tenantId?: number | null
+  readonly tenantId?: string | null
 }
 
 /**
@@ -751,7 +751,7 @@ export async function insertDevice(db: Db, row: DeviceSeedRow): Promise<void> {
       // 节点 id 只要唯一即可（真实库是雪花号；夹具里用 `设备号 + 1` 这种可读的数）。
       row.id + 1,
       row.id,
-      row.tenantId === undefined ? 2002 : row.tenantId,
+      row.tenantId === undefined ? '2002' : row.tenantId,
       row.archived ?? false ? 1 : 0,
     ],
   )
@@ -766,7 +766,7 @@ export interface HistorySeedRow {
    * `asset_id` 判据永远对不上 —— 而那看起来像「过滤没生效」。
    */
   readonly assetId: string | number
-  readonly tenantId?: number
+  readonly tenantId?: string
   readonly configurationRevision?: number | string
   readonly sampledAt?: number | null
   /** 毫秒时间戳；时间窗判据就是拿它比的。 */
@@ -793,7 +793,7 @@ export async function insertHistory(db: Db, row: HistorySeedRow): Promise<void> 
     [
       row.id,
       row.assetId,
-      row.tenantId ?? 2002,
+      row.tenantId ?? '2002',
       row.configurationRevision ?? 1,
       row.sampledAt ?? null,
       row.recordedAt,
@@ -828,7 +828,7 @@ export async function insertState(db: Db, row: StateSeedRow): Promise<void> {
 /** `iot_scada_variable_latest` 一行。`value` 用 JSON 原文写入（与生产写侧一致）。 */
 export interface LatestSeedRow {
   readonly assetId: string
-  readonly tenantId: number
+  readonly tenantId: string
   readonly configurationRevision: number
   readonly value?: unknown
   readonly quality?: string
