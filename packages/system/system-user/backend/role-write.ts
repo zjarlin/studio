@@ -673,7 +673,7 @@ export class RoleWriteService {
   }
 
   /** 回读整行；读不到说明租户过滤把它挡了，显式报错而不是静默回 `null`。 */
-  private async readBack(id: string, tenantId: number | null): Promise<RoleView> {
+  private async readBack(id: string, tenantId: string | null): Promise<RoleView> {
     const view = await this.read.findOne(id, tenantId)
     if (view === null) {
       throw businessError(ROLE_NOT_EXISTS, '角色不存在')
@@ -688,7 +688,7 @@ export class RoleWriteService {
    * 也照样 400）。先查守卫行：查不到就是 `角色不存在`，所以在 `update` 上
    * 改一个不存在的 id 得到的是「角色不存在」而不是「超级管理员不允许修改」。
    */
-  private async requireMutable(id: string, tenantId: number | null): Promise<void> {
+  private async requireMutable(id: string, tenantId: string | null): Promise<void> {
     const guard = await this.guardRole(id, tenantId)
     if (guard === null) {
       throw businessError(ROLE_NOT_EXISTS, '角色不存在')
@@ -710,7 +710,7 @@ export class RoleWriteService {
    */
   private async validateDeletable(
     guards: readonly RoleGuardRow[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<void> {
     if (guards.some((guard) => String(guard.code) === SUPER_ADMIN_ROLE)) {
       throw businessError(ROLE_SUPER_ADMIN_CANNOT_DELETE, '超级管理员角色不允许删除')
@@ -736,7 +736,7 @@ export class RoleWriteService {
    * 语义比「顺手修好它」重要：修了会让同一个 `delete` 在两端给出不同结果，
    * 而那种差异只在脏数据上暴露。
    */
-  private async countAssignedUsers(roleIds: readonly string[], tenantId: number | null): Promise<number> {
+  private async countAssignedUsers(roleIds: readonly string[], tenantId: string | null): Promise<number> {
     // `innerJoin` 换成「取边 → 再按主键读主行」，与 `system-auth` 的
     // `database-repository.ts` 同一处置：`grm-db` 的端口没有 Join 入口，
     // 而这一个计数要的只是「(边表命中的) 用户里，租户条件成立的有几个」。
@@ -772,7 +772,7 @@ export class RoleWriteService {
     return hitIds.filter((id) => existing.has(id)).length
   }
 
-  private async guardRole(id: string, tenantId: number | null): Promise<RoleGuardRow | null> {
+  private async guardRole(id: string, tenantId: string | null): Promise<RoleGuardRow | null> {
     const [guard] = await this.guardRoles([id], tenantId)
     return guard ?? null
   }
@@ -786,7 +786,7 @@ export class RoleWriteService {
    */
   private async guardRoles(
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly RoleGuardRow[]> {
     if (ids.length === 0) {
       return []
@@ -844,7 +844,7 @@ function roleColumnsOf(input: {
   readonly updater: string | null | undefined
   readonly scalars: Readonly<Record<string, unknown>>
   readonly updateTime: string
-  readonly tenantId: number | null
+  readonly tenantId: string | null
 }): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
   for (const [column, property] of Object.entries(ROLE_PROPERTY_OF_COLUMN)) {
@@ -876,7 +876,7 @@ function roleColumnsOf(input: {
  * `{ tenantId: undefined }` —— 后者在 TypeORM 的 criteria 里会被当成
  * 「这一列没有条件」，虽然结果相同，但读代码时要多绕一步才能确认。
  */
-function tenantCriteria(tenantId: number | null): Record<string, string> {
+function tenantCriteria(tenantId: string | null): Record<string, string> {
   return tenantId === null ? {} : { tenantId: String(tenantId) }
 }
 

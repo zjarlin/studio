@@ -38,11 +38,11 @@ const SIGNED_IN: HttpContext = {
   principal: principal({
     userId: 1,
     userType: 1,
-    tenantId: 2002,
+    tenantId: '2002',
     permissions: [],
     roles: ['super_admin'],
   }),
-  visitTenantId: 2002,
+  visitTenantId: '2002',
   accessToken: 'access-token',
 }
 
@@ -207,7 +207,7 @@ describe('list-role-menus', () => {
 
   test('租户过滤：带 2001 头查 2002 的角色 → 角色不存在', async () => {
     const { service } = await open()
-    const other: HttpContext = { ...SIGNED_IN, visitTenantId: 2001 }
+    const other: HttpContext = { ...SIGNED_IN, visitTenantId: '2001' }
     expect(await rejectionOf(service.listRoleMenuIds(other, '155'))).toEqual({
       kind: 'business:1002002000',
       message: '角色不存在',
@@ -334,7 +334,7 @@ describe('assign-role-menu', () => {
 
   test('跨租户的角色改不到（且报角色不存在，不是 403）', async () => {
     const { db, service } = await open()
-    const other: HttpContext = { ...SIGNED_IN, visitTenantId: 2001 }
+    const other: HttpContext = { ...SIGNED_IN, visitTenantId: '2001' }
     expect(await rejectionOf(service.assignRoleMenus(other, { roleId: '155', menuIds: ['4032'] })))
       .toEqual({ kind: 'business:1002002000', message: '角色不存在' })
     expect((await roleMenuRowsOf(db.db, 155)).sort()).toEqual([...ROLE_155_MENUS_PHYS].sort())
@@ -644,7 +644,7 @@ describe('路由层的协议判据', () => {
   test('匿名先 401，不会先报请求体错误', async () => {
     const { app } = await open()
     // 反过来就能用错误文案探出「这个端点读不读请求体」，也就探出了它存在。
-    const anonymous: HttpContext = { principal: null, visitTenantId: 2002, accessToken: null }
+    const anonymous: HttpContext = { principal: null, visitTenantId: '2002', accessToken: null }
     const error = await rejectionOf(call(app, '/system/permission/assign-role-menu', {
       method: 'POST',
       raw: '{bad',

@@ -445,7 +445,7 @@ export class PermissionService {
    * `transaction { … }` 内调，但 `findRoleRequired` 自己用的是池上的
    * `sqlClient.createQuery`，两者在 Jimmer 里也是两条语句）。照抄，不额外收紧。
    */
-  private async requireRole(roleId: string, tenantId: number | null): Promise<void> {
+  private async requireRole(roleId: string, tenantId: string | null): Promise<void> {
     const rows = await this.db
       .queries<{ readonly id: unknown }>(ROLE_MODEL, ['id'])
       .range({ filters: tenantScoped('id', roleId, tenantId), limit: 1 })
@@ -455,7 +455,7 @@ export class PermissionService {
   }
 
   /** `findUserRequired`：同 {@link requireRole}，业务码换成 `1002003003`。 */
-  private async requireUser(userId: string, tenantId: number | null): Promise<void> {
+  private async requireUser(userId: string, tenantId: string | null): Promise<void> {
     const rows = await this.db
       .queries<{ readonly id: unknown }>(USER_MODEL, ['id'])
       .range({ filters: tenantScoped('id', userId, tenantId), limit: 1 })
@@ -476,7 +476,7 @@ export class PermissionService {
    */
   private async validateRolesRequired(
     roleIds: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<void> {
     if (roleIds.length === 0) {
       return
@@ -624,7 +624,7 @@ async function touchRow(
 }
 
 /** 租户条件：`null` = 不带租户头（超级管理员视角），不过滤。 */
-function tenantCriteria(tenantId: number | null): Readonly<Record<string, string>> {
+function tenantCriteria(tenantId: string | null): Readonly<Record<string, string>> {
   return tenantId === null ? {} : { tenantId: String(tenantId) }
 }
 
@@ -633,13 +633,13 @@ function tenantCriteria(tenantId: number | null): Readonly<Record<string, string
  *
  * 用 `equals` + **字符串**值：主键会到 19 位（`2125187798097678336`），
  * 经 `number` 中转就指不回同一行；端口对 `bigint` 列按描述符比较，字符串参数
- * 由驱动按列类型解析，两种方言都精确。租户编号在 32 位以内，但这里统一用
- * 字符串 —— 混用两种写法只会让人以为其中一个有精度问题。
+ * 由驱动按列类型解析，两种方言都精确。租户编号同样按十进制字符串传递，
+ * 与主键保持同一套精度口径。
  */
 function tenantScoped(
   property: string,
   value: string,
-  tenantId: number | null,
+  tenantId: string | null,
 ): readonly FieldFilter[] {
   const filters: FieldFilter[] = [{ kind: 'equals', property, value }]
   return tenantId === null

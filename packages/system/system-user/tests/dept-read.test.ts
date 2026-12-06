@@ -224,9 +224,9 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
         VALUES ('2026-01-01 00:00:00', NULL, 900, 1, 1, '别的租户', 2001, 1,
                 0, 1, NULL, NULL, NULL, 1)`,
     )
-    expect((await read.findSimpleList({}, 2002)).map((row) => row.id)).toHaveLength(12)
-    expect((await read.findSimpleList({}, 2001)).map((row) => row.id)).toEqual(['900'])
-    expect(await read.findSimpleList({}, 9999)).toEqual([])
+    expect((await read.findSimpleList({}, '2002')).map((row) => row.id)).toHaveLength(12)
+    expect((await read.findSimpleList({}, '2001')).map((row) => row.id)).toEqual(['900'])
+    expect(await read.findSimpleList({}, '9999')).toEqual([])
     // `null` 租户**不加**条件 —— 与 Kotlin `tenantCondition()` 的 `?: return null` 一致。
     expect((await read.findSimpleList({}, null)).map((row) => row.id)).toHaveLength(13)
   })
@@ -325,8 +325,8 @@ describe('get', () => {
 
   test('租户不匹配同样回 null', async () => {
     const { read } = await harness()
-    expect(await read.findOne('103', 2001)).toBeNull()
-    expect(await read.findOne('103', 2002)).not.toBeNull()
+    expect(await read.findOne('103', '2001')).toBeNull()
+    expect(await read.findOne('103', '2002')).not.toBeNull()
   })
 })
 
@@ -542,9 +542,9 @@ describe('POST list-by-condition（buildCondition 路径）', () => {
 
   test('tenantId 参与过滤，但当前租户条件仍叠加', async () => {
     const { read } = await harness()
-    expect(await read.findListByCondition({ tenantId: 2002 }, 2002)).toHaveLength(12)
+    expect(await read.findListByCondition({ tenantId: 2002 }, '2002')).toHaveLength(12)
     // 条件说 9999、租户说 2002 → 交集为空。
-    expect(await read.findListByCondition({ tenantId: 9999 }, 2002)).toEqual([])
+    expect(await read.findListByCondition({ tenantId: 9999 }, '2002')).toEqual([])
   })
 })
 
@@ -658,8 +658,8 @@ describe('tree / breadcrumb（findAllBlocking + withChildren 路径）', () => {
 
   test('tree / breadcrumb 同样受租户过滤', async () => {
     const { read } = await harness()
-    expect(await read.findTree(null, 2001)).toEqual([])
+    expect(await read.findTree(null, '2001')).toEqual([])
     // 租户下没有这棵树 → 面包屑同样报不存在（不是空数组）。
-    await expectValidationError(read.findBreadcrumb('113', 2001), '树节点不存在: 113')
+    await expectValidationError(read.findBreadcrumb('113', '2001'), '树节点不存在: 113')
   })
 })

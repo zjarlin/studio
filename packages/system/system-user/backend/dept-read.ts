@@ -340,7 +340,7 @@ export class DeptReadService {
    */
   async findSimpleList(
     conditions: DeptConditions = {},
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly DeptView[]> {
     const filters = parameterFilters(conditions, DEPT_QUERY_FIELDS)
     const rows = await this.deptRows(filters, [], visitTenantId)
@@ -375,7 +375,7 @@ export class DeptReadService {
     pageNo: number,
     pageSize: number,
     conditions: DeptConditions = {},
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<DeptPage> {
     const filters = parameterFilters(conditions, DEPT_QUERY_FIELDS)
     if (pageSize === -1 || pageSize === 0 || pageSize === NO_LIMIT) {
@@ -420,7 +420,7 @@ export class DeptReadService {
    */
   async findListByCondition(
     condition: Readonly<Record<string, unknown>>,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly DeptView[]> {
     const rows = await this.deptRows(
       entityFilters(condition, DEPT_ENTITY_SPEC),
@@ -431,7 +431,7 @@ export class DeptReadService {
   }
 
   /** `get?id=`：形状与 `list` 的行相同；不存在时回 `null`（不是 404）。 */
-  async findOne(id: string, visitTenantId: number | null = null): Promise<DeptView | null> {
+  async findOne(id: string, visitTenantId: string | null = null): Promise<DeptView | null> {
     // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度），
     // 端口把它原样绑到 `cast(id as text) = cast($1 as text)` 两侧 —— 两种方言都精确。
     const rows = await this.deptRows(
@@ -453,7 +453,7 @@ export class DeptReadService {
    */
   async findTree(
     keyword: string | null,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly DeptTreeNode[]> {
     const trimmed = keyword === null ? null : keyword.trim()
     const needle = trimmed !== null && trimmed.length > 0 ? trimmed : null
@@ -464,7 +464,7 @@ export class DeptReadService {
   /** `breadcrumb`：根 → 叶，`children` 清空（于是 `leafFlag` 一律 `true`）。 */
   async findBreadcrumb(
     nodeId: string,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<DeptBreadcrumb> {
     const nodes = await this.treeRows(visitTenantId)
     const breadcrumb = withDeptChildren(buildDeptBreadcrumb(nodes, nodeId))
@@ -483,7 +483,7 @@ export class DeptReadService {
    * `withChildren` 重建，重建只搬运已有字段，**不会再查一次字典** —— 那种设计会让
    * 「`tree` 的 `status_dictText` 少了」成为一个只在改字段顺序时才暴露的缺陷。
    */
-  private async treeRows(visitTenantId: number | null): Promise<readonly DeptTreeRow[]> {
+  private async treeRows(visitTenantId: string | null): Promise<readonly DeptTreeRow[]> {
     const rows = await this.deptRows([], DEPT_ORDER_BY_SORT, visitTenantId)
     if (rows.length === 0) {
       return []
@@ -580,7 +580,7 @@ export class DeptReadService {
   private deptRows(
     filters: readonly FieldFilter[],
     orders: readonly QueryOrder[] = [],
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
     page?: { readonly limit: number; readonly offset?: number },
   ): Promise<DeptRow[]> {
     const port = this.port()
@@ -592,7 +592,7 @@ export class DeptReadService {
   }
 
   /** 与 {@link deptRows} **同一份 WHERE** 的计数（这是 `findPage` 的 `total` 口径）。 */
-  private deptCount(filters: readonly FieldFilter[], visitTenantId: number | null): Promise<number> {
+  private deptCount(filters: readonly FieldFilter[], visitTenantId: string | null): Promise<number> {
     return this.port().count({ filters: withTenant(filters, visitTenantId) })
   }
 
@@ -609,12 +609,13 @@ export class DeptReadService {
 /**
  * 追加租户判据。
  *
- * 用 `equals` + **数字**值（`tenant_id` 是 `bigint` 但租户编号在 32 位以内，
- * 见 `platform-http` 的 `visitTenantId` 声明）；`null` 表示「不过滤、看全部」。
+ * 用 `equals` + **十进制字符串**值：`tenant_id` 是 `bigint`，走 `Number` 中转
+ * 会在 19 位编号上丢失精度；端口把字符串按列类型绑定，两种方言都精确。
+ * `null` 表示「不过滤、看全部」。
  */
 function withTenant(
   filters: readonly FieldFilter[],
-  visitTenantId: number | null,
+  visitTenantId: string | null,
 ): readonly FieldFilter[] {
   return visitTenantId === null
     ? filters

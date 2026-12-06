@@ -298,7 +298,7 @@ export class DeptTreeWriteService {
     session: MenuCatalogDbSession,
     nodeId: string,
     parentId: string | null,
-    tenant: number | null,
+    tenant: string | null,
   ): Promise<void> {
     // 租户条件必须带上：`visit-tenant-id: 2001` 打 2002 的行在 JVM 上是
     // `树节点不存在`（校验阶段就查不到），但这里的 UPDATE 也不该跨租户改行。
@@ -324,7 +324,7 @@ export class DeptTreeWriteService {
    */
   private async treeRows(
     session: MenuCatalogDbSession,
-    tenant: number | null,
+    tenant: string | null,
   ): Promise<readonly DeptHierarchyRow[]> {
     // `queriesIn(session, …)` 而不是池上的 `queries(…)`：事务内的读必须落在同一
     // 会话上，池上的读等于另开一条连接，看不到未提交的写。

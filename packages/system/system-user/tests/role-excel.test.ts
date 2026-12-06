@@ -95,8 +95,8 @@ async function harness(): Promise<Harness> {
 /** 一次导入的上下文：用户 1、租户 2002（与 182 实测的落库值一致）。 */
 function admin(): HttpContext {
   return {
-    principal: principal({ userId: 1, tenantId: 2002 }),
-    visitTenantId: 2002,
+    principal: principal({ userId: 1, tenantId: '2002' }),
+    visitTenantId: '2002',
   }
 }
 
@@ -420,8 +420,8 @@ describe('export-excel：六列数据（customExport 的投影）', () => {
   test('租户条件：`visitTenantId` 传别的租户时回 0 行', async () => {
     const { excel } = await harness()
     // 种子四行 `tenant_id` 都是 2002；传 2001 就一条都不该出。
-    expect(decode(await excel.export({}, 2001)).rows).toEqual([])
-    expect(decode(await excel.export({}, 2002)).rows.length).toBe(4)
+    expect(decode(await excel.export({}, '2001')).rows).toEqual([])
+    expect(decode(await excel.export({}, '2002')).rows.length).toBe(4)
   })
 
   test('导出列与契约 `exportColumns` 逐个同名（`roleExportProperties`）', async () => {

@@ -134,7 +134,7 @@ export class RoleExcelService {
   /** `GET /system/role/export-excel`：六列数据（`customExport` 的投影）。 */
   async export(
     conditions: RoleConditions,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<ExcelFile> {
     const { spec, plan, dictionary } = await this.plan()
     return exportExcel(spec, plan, {
@@ -187,7 +187,7 @@ export class RoleExcelService {
   }
 
   /** 导出与模板都要的行来源（`operations.page(1, -1, conditions).list`）。 */
-  private rowSource(visitTenantId: number | null): ExcelRowSource {
+  private rowSource(visitTenantId: string | null): ExcelRowSource {
     return {
       list: async (conditions) => {
         const rows = await this.read.findExportRows(conditions, visitTenantId)
@@ -309,7 +309,7 @@ export class RoleExcelService {
   private async existingByCode(
     session: OrmSession,
     code: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<string | undefined> {
     const filters: FieldFilter[] = [{ kind: 'equals', property: 'code', value: code }]
     if (tenantId !== null) {

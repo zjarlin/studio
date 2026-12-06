@@ -222,7 +222,7 @@ export class UserExcelService {
    * 而 `CrudExcelDictionaryImpl` 过滤 `status = 1`。所以 `_import_options`
    * 是 3 列而不是 4 列 —— 这一格很容易被「四列字典列都该有下拉」的直觉写错。
    */
-  async importTemplate(visitTenantId: number | null = null): Promise<ExcelFile> {
+  async importTemplate(visitTenantId: string | null = null): Promise<ExcelFile> {
     const { spec, plan, columns } = await this.plan(visitTenantId)
     return importTemplate(spec, plan, { templateColumns: columns })
   }
@@ -235,7 +235,7 @@ export class UserExcelService {
    */
   async export(
     conditions: Readonly<Record<string, readonly string[]>>,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<ExcelFile> {
     const { spec, plan, dictionary, columns } = await this.plan(visitTenantId)
     return exportExcel(spec, plan, {
@@ -268,7 +268,7 @@ export class UserExcelService {
    *
    * 契约缺 `excel` 段是部署事故（不是「这个模型没有 Excel 能力」），抛 500。
    */
-  private async plan(visitTenantId: number | null): Promise<{
+  private async plan(visitTenantId: string | null): Promise<{
     readonly spec: NonNullable<ReturnType<typeof excelSpecOf>>
     readonly plan: ReturnType<typeof planOf>
     readonly dictionary: ExcelDictionarySnapshot
@@ -335,7 +335,7 @@ export class UserExcelService {
    * （`toIdsByName`），于是同名的部门/角色天然落成 `List<Long>` 长度 > 1 ——
    * `singleOrNull()` 在导入时把它判成「名称不唯一」。
    */
-  private async loadCatalog(visitTenantId: number | null): Promise<UserCatalog> {
+  private async loadCatalog(visitTenantId: string | null): Promise<UserCatalog> {
     const [departments, roles] = await Promise.all([
       this.catalogRows(DEPT_MODEL, visitTenantId),
       this.catalogRows(ROLE_MODEL, visitTenantId),
@@ -348,7 +348,7 @@ export class UserExcelService {
 
   private catalogRows(
     model: string,
-    visitTenantId: number | null,
+    visitTenantId: string | null,
   ): Promise<readonly { readonly id: unknown; readonly name: unknown }[]> {
     const filters: FieldFilter[] = visitTenantId === null
       ? []
@@ -359,7 +359,7 @@ export class UserExcelService {
   }
 
   /** 导出的行来源（见 `UserReadService.findExportRows` 的差异表）。 */
-  private rowSource(visitTenantId: number | null): ExcelRowSource {
+  private rowSource(visitTenantId: string | null): ExcelRowSource {
     return {
       list: async (conditions) => {
         const rows = await this.read.findExportRows(conditions, visitTenantId)
@@ -550,7 +550,7 @@ export class UserExcelService {
   private async existingByUsername(
     session: OrmSession,
     usernames: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<ReadonlyMap<string, { readonly id: string; readonly password: string | null }>> {
     if (usernames.length === 0) {
       return new Map()
@@ -740,7 +740,7 @@ function toImportedUser(
   rowNumber: number,
   dictionary: ExcelDictionarySnapshot,
   catalog: UserCatalog,
-  tenantId: number | null,
+  tenantId: string | null,
 ): ImportedUser {
   // ① `启用状态`：字典归一 → 必须能转整数 → 必须 0/1。三句话三层，顺序不可换
   //    （实测 `zzz` 报「必须是有效字典值」、`2` 报「只能填写 0 或 1」）。

@@ -729,7 +729,7 @@ export class UserWriteService {
   private async deleteVisible(
     session: OrmSession,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<boolean> {
     const visible = await this.visibleIdsOf(session, ids, tenantId)
     if (visible.length === 0) {
@@ -942,7 +942,7 @@ export class UserWriteService {
     parsed: ParsedUserBody,
     id: string,
     now: string,
-    tenantId: number | null,
+    tenantId: string | null,
     password: string | null,
   ): Record<string, unknown> {
     const row: Record<string, unknown> = {
@@ -1130,7 +1130,7 @@ export class UserWriteService {
   private async findStored(
     session: OrmSession,
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<{ readonly id: string; readonly password: string | null } | null> {
     const filters = tenantId === null
       ? [{ kind: 'equals' as const, property: 'id', value: id }]
@@ -1154,7 +1154,7 @@ export class UserWriteService {
   private async visibleIdsOf(
     session: OrmSession,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly string[]> {
     const filters = tenantId === null
       ? [{ kind: 'oneOf' as const, property: 'id', value: [...ids] }]
@@ -1321,7 +1321,7 @@ export function parseStatusCommand(
 function patchOf(
   parsed: ParsedUserBody,
   now: string,
-  tenantId: number | null,
+  tenantId: string | null,
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = { updateTime: now }
   for (const [name, value] of parsed.scalars) {

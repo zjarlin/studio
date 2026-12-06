@@ -102,8 +102,8 @@ async function harness(): Promise<Harness> {
 /** 一次导入的上下文：用户 1、租户 2002（与 182 实测的落库值一致）。 */
 function admin(): HttpContext {
   return {
-    principal: principal({ userId: 1, tenantId: 2002 }),
-    visitTenantId: 2002,
+    principal: principal({ userId: 1, tenantId: '2002' }),
+    visitTenantId: '2002',
   }
 }
 
@@ -262,7 +262,7 @@ describe('模板：13 列 + 示例行 + 隐藏的 _import_options', () => {
 describe('导出：15 列，行来源是通用 page', () => {
   test('15 列标题（`用户状态` 与 `现住址` 与模板不同名），10 列带 `*`', async () => {
     const { excel } = await harness()
-    const file = await excel.export({}, 2002)
+    const file = await excel.export({}, '2002')
     expect(file.fileName).toBe('用户数据.xls')
     expect(decode(file).headers).toEqual([
       '*账号', '*姓名', '*联系方式', '*性别', '*身份证号', '工号', '*入职日期',
@@ -280,7 +280,7 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('8 行全出（租户 2002 的 7 行 + 租户 2001 的 1 行被滤掉），`id DESC`', async () => {
     const { excel } = await harness()
-    const decoded = decode(await excel.export({}, 2002))
+    const decoded = decode(await excel.export({}, '2002'))
     // 夹具里 `othertenant` 的 tenant_id = 2001，所以导出只有 7 行。
     expect(decoded.rows.length).toBe(7)
     // `id DESC`（= `USER_ORDER_BY_ID_DESC`，与 `/page` 同一个排序）：
@@ -294,7 +294,7 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('性别/状态用**库里的字典**（status = 1）：`sex = 1` 翻不成「男」', async () => {
     const { excel } = await harness()
-    const decoded = decode(await excel.export({}, 2002))
+    const decoded = decode(await excel.export({}, '2002'))
     const flat02 = decoded.rows.find((row) => row[COL.username] === 'flat02')
     // 夹具里 `system_user_sex` 那唯一一行的 status 是 0 → 查不到 label → 回原值。
     // 而 `/get` 的 `sex_dictText` 是「男」（静态目录 ∪ deleted = 0）—— 两处不同源。
@@ -305,7 +305,7 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('字典外的 `sex = zzz` 回原值（不是空单元格）', async () => {
     const { excel } = await harness()
-    const decoded = decode(await excel.export({}, 2002))
+    const decoded = decode(await excel.export({}, '2002'))
     expect(decoded.rows.find((row) => row[COL.username] === 'zz910')?.[COL.sex]).toBe('zzz')
   })
 
@@ -323,7 +323,7 @@ describe('导出：15 列，行来源是通用 page', () => {
   test('字典外的 `status = 9` 回退后仍是**数字格**（不是文本格）', async () => {
     const { db, excel } = await harness()
     await query(db, "UPDATE system_users SET status = 9 WHERE username = 'zz910'")
-    const file = await excel.export({}, 2002)
+    const file = await excel.export({}, '2002')
     const types = collectCellTypes(file.bytes)
     const content = readWorkbookSheet(file.bytes)
     const dataIndex = content.rows.findIndex((row) => row.values.get(COL.username) === 'zz910')
@@ -337,7 +337,7 @@ describe('导出：15 列，行来源是通用 page', () => {
   /** 对照组：字典命中的 `status = 1` 是 label「开启」，**本来就该是文本格**。 */
   test('字典命中的 `status = 1` 是 label，写成**文本格**（对照）', async () => {
     const { excel } = await harness()
-    const file = await excel.export({}, 2002)
+    const file = await excel.export({}, '2002')
     const types = collectCellTypes(file.bytes)
     const content = readWorkbookSheet(file.bytes)
     const dataIndex = content.rows.findIndex((row) => row.values.get(COL.username) === 'admin')
@@ -347,7 +347,7 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('现住址 = `currentArea.name` + `detailAddress` 用**空串**相连', async () => {
     const { excel } = await harness()
-    const decoded = decode(await excel.export({}, 2002))
+    const decoded = decode(await excel.export({}, '2002'))
     const flat02 = decoded.rows.find((row) => row[COL.username] === 'flat02')
     // 夹具 `system_area.id = 1` 的 name 是「中国」，库里 `flat02.detail_address` 是
     // 「深圳市南山区」→ 直接拼接（**不是** `", "`）。
@@ -359,7 +359,7 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('所属部门 / 人员角色用 `", "` 连接，名字为 NULL 的跳过', async () => {
     const { excel } = await harness()
-    const decoded = decode(await excel.export({}, 2002))
+    const decoded = decode(await excel.export({}, '2002'))
     const multi01 = decoded.rows.find((row) => row[COL.username] === 'multi01')
     // 夹具：部门 101/105/103（名字都非空）、角色 1/2。
     // 边表顺序是 101,105,103 —— 导出走的是 `viewsOf` 的 `IN` 返回序（不排序），
@@ -372,7 +372,7 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('`_import_options` 只有 2 列（部门 + 角色），`用户状态` 匹配不上模板的 `启用状态`', async () => {
     const { excel } = await harness()
-    const file = await excel.export({}, 2002)
+    const file = await excel.export({}, '2002')
     // 这一格是 `withTemplateOptions()` 按 `normalizedTitle` 匹配的直接结果：
     // `*所属部门` / `*人员角色` 匹配得上模板列（带 options），`用户状态` 匹配不上
     // `启用状态` → 导出这一列没有下拉。
@@ -387,12 +387,12 @@ describe('导出：15 列，行来源是通用 page', () => {
 
   test('条件走契约 `queryFields`：`sex=1` 命中 1 行（EQ）', async () => {
     const { excel } = await harness()
-    expect(decode(await excel.export({ sex: ['1'] }, 2002)).rows.map((row) => row[COL.username]))
+    expect(decode(await excel.export({ sex: ['1'] }, '2002')).rows.map((row) => row[COL.username]))
       .toEqual(['flat02'])
     // `username` 是 LIKE：`?username=flat` 命中 flat01/flat02。
-    expect(decode(await excel.export({ username: ['flat'] }, 2002)).rows.length).toBe(2)
+    expect(decode(await excel.export({ username: ['flat'] }, '2002')).rows.length).toBe(2)
     // `deptId` 不在契约里 → 忽略（回全表，不是过滤后）。
-    expect(decode(await excel.export({ deptId: ['101'] }, 2002)).rows.length).toBe(7)
+    expect(decode(await excel.export({ deptId: ['101'] }, '2002')).rows.length).toBe(7)
   })
 })
 

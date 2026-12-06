@@ -48,9 +48,9 @@ afterEach(async () => {
 })
 
 /** 已登录的 HttpContext；`visitTenantId` 与种子里的 `tenant_id = 2002` 一致。 */
-function adminContext(visitTenantId: number | null = 2002): HttpContext {
+function adminContext(visitTenantId: string | null = '2002'): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
+    principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
     visitTenantId,
   }
 }

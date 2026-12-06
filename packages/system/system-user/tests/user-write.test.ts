@@ -43,9 +43,9 @@ afterEach(async () => {
 })
 
 /** 已登录主体：`userId = 1`，被访问租户 2002（与种子的 `tenant_id` 一致）。 */
-function adminContext(visitTenantId: number | null = 2002): HttpContext {
+function adminContext(visitTenantId: string | null = '2002'): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
+    principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
     visitTenantId,
   }
 }
@@ -299,7 +299,7 @@ describe('create：落库列与响应', () => {
       username: 'zw111', password: 'abcd1234', status: 1, userType: 1,
       nickname: '昵称', depts: [{ id: 101 }],
     }) as { readonly id: string }
-    const fetched = await read.findOne(created.id, 2002)
+    const fetched = await read.findOne(created.id, '2002')
     expect(JSON.stringify(created)).toBe(JSON.stringify(fetched))
     expect(created).not.toHaveProperty('updater')
     expect(created).not.toHaveProperty('creator')
@@ -333,6 +333,22 @@ describe('create：落库列与响应', () => {
     const row = await userRow(db, created.id)
     expect(Number(row?.tenant_id)).toBe(2002)
     expect(created).toHaveProperty('tenantId')
+  })
+
+  test('19 位租户按十进制字符串落库，相邻租户不串读', async () => {
+    const bigintTenant = '9223372036854775807'
+    const neighborTenant = '9223372036854775806'
+    const { db, read, write } = await harness()
+    const created = await write.create(adminContext(bigintTenant), {
+      username: 'zz905', password: 'abcd1234', status: 1, userType: 1,
+    }) as { readonly id: string }
+    // 先证明数据库里存的是原文，再证明过滤器没有在 JS 侧把它转成同一枚浮点数。
+    const stored = await query<{ readonly tenant: unknown }>(
+      db, 'SELECT CAST(tenant_id AS TEXT) AS tenant FROM system_users WHERE id = ?', [created.id],
+    )
+    expect(stored.rows[0]?.tenant).toBe(bigintTenant)
+    expect(await read.findOne(created.id, bigintTenant)).not.toBeNull()
+    expect(await read.findOne(created.id, neighborTenant)).toBeNull()
   })
 
   test('提交 id 就用它（create {"id":5,…}）', async () => {
@@ -448,7 +464,7 @@ describe('upsert', () => {
     const { read, write } = await harness()
     const id = await makeUser(write, 'zz923')
     const upserted = await write.upsert(adminContext(), { id, username: 'zz923', status: 1, userType: 1, nickname: 'N2' })
-    expect(JSON.stringify(upserted)).toBe(JSON.stringify(await read.findOne(id, 2002)))
+    expect(JSON.stringify(upserted)).toBe(JSON.stringify(await read.findOne(id, '2002')))
   })
 })
 

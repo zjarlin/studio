@@ -342,7 +342,7 @@ export class RoleReadService {
    */
   async findSimpleList(
     conditions: RoleConditions = {},
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly RoleView[]> {
     const filters = withTenant(parameterFilters(conditions, ROLE_QUERY_FIELDS), visitTenantId)
     const rows = await this.roleRows(filters)
@@ -382,7 +382,7 @@ export class RoleReadService {
     pageNo: number,
     pageSize: number,
     query: RolePageQuery,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<RolePage> {
     const filters = this.pageFilters(query, visitTenantId)
     if (UNLIMITED_PAGE_SIZES.has(pageSize)) {
@@ -436,7 +436,7 @@ export class RoleReadService {
    */
   async findExportRows(
     conditions: RoleConditions = {},
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly RoleRow[]> {
     const filters = withTenant(parameterFilters(conditions, ROLE_QUERY_FIELDS), visitTenantId)
     return await this.roleRows(filters, ROLE_ORDER_BY_ID_DESC)
@@ -460,7 +460,7 @@ export class RoleReadService {
    */
   async findListByCondition(
     condition: Readonly<Record<string, unknown>>,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly RoleView[]> {
     const filters = withTenant(entityFilters(condition, ROLE_ENTITY_SPEC), visitTenantId)
     const rows = await this.roleRows(filters, ROLE_ORDER_BY_ID_DESC)
@@ -468,7 +468,7 @@ export class RoleReadService {
   }
 
   /** `get?id=`：形状与 `list` 的行相同；不存在时回 `null`（不是 404）。 */
-  async findOne(id: string, visitTenantId: number | null = null): Promise<RoleView | null> {
+  async findOne(id: string, visitTenantId: string | null = null): Promise<RoleView | null> {
     const rows = await this.roleRows(
       withTenant([{ kind: 'equals', property: 'id', value: id }], visitTenantId),
       [],
@@ -501,7 +501,7 @@ export class RoleReadService {
    */
   private pageFilters(
     query: RolePageQuery,
-    visitTenantId: number | null,
+    visitTenantId: string | null,
   ): readonly FieldFilter[] {
     const filters: FieldFilter[] = []
     const name = trimmedOrNull(query.name)
@@ -655,12 +655,13 @@ export class RoleReadService {
 /**
  * 追加租户判据。
  *
- * 用 `equals` + **数字**值（`tenant_id` 是 `bigint` 但租户编号在 32 位以内，
- * 见 `platform-http` 的 `visitTenantId` 声明）；`null` 表示「不过滤、看全部」。
+ * 用 `equals` + **十进制字符串**值：`tenant_id` 是 `bigint`，走 `Number` 中转
+ * 会在 19 位编号上丢失精度；端口把字符串按列类型绑定，两种方言都精确。
+ * `null` 表示「不过滤、看全部」。
  */
 function withTenant(
   filters: readonly FieldFilter[],
-  visitTenantId: number | null,
+  visitTenantId: string | null,
 ): readonly FieldFilter[] {
   return visitTenantId === null
     ? filters

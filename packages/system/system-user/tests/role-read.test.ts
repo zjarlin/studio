@@ -259,9 +259,9 @@ describe('list 一族（六个 SIMPLE_LIST 别名共用）', () => {
   test('租户过滤：visitTenantId 为 null 看全部，非 null 且不匹配回空', async () => {
     const { read } = await harness()
     expect(await read.findSimpleList({}, null)).toHaveLength(4)
-    expect(await read.findSimpleList({}, 2002)).toHaveLength(4)
+    expect(await read.findSimpleList({}, '2002')).toHaveLength(4)
     // 真库实测 `visit-tenant-id: 2001` 三个端点都回空 —— 数据都在 2002 下。
-    expect(await read.findSimpleList({}, 2001)).toEqual([])
+    expect(await read.findSimpleList({}, '2001')).toEqual([])
   })
 })
 
@@ -380,8 +380,8 @@ describe('get', () => {
     for (const id of ['999999', '0', '-1', '9223372036854775807', '2080523674778288146']) {
       expect(await read.findOne(id)).toBeNull()
     }
-    expect(await read.findOne('1', 2002)).not.toBeNull()
-    expect(await read.findOne('1', 2001)).toBeNull()
+    expect(await read.findOne('1', '2002')).not.toBeNull()
+    expect(await read.findOne('1', '2001')).toBeNull()
   })
 })
 

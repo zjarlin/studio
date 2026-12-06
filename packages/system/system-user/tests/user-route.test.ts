@@ -34,16 +34,16 @@ import type { ExcelFile } from '@zjarlin/system-api/backend'
  */
 function admin(): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
-    visitTenantId: 2002,
+    principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
+    visitTenantId: '2002',
   }
 }
 
 interface Calls {
-  readonly simpleList: (number | null)[]
-  readonly page: { pageNo: number; pageSize: number; query: unknown; tenant: number | null }[]
-  readonly one: { id: string; tenant: number | null }[]
-  readonly listByCondition: { body: unknown; tenant: number | null }[]
+  readonly simpleList: (string | null)[]
+  readonly page: { pageNo: number; pageSize: number; query: unknown; tenant: string | null }[]
+  readonly one: { id: string; tenant: string | null }[]
+  readonly listByCondition: { body: unknown; tenant: string | null }[]
   readonly create: unknown[]
   readonly upsert: unknown[]
   readonly update: unknown[]
@@ -51,8 +51,8 @@ interface Calls {
   readonly updateStatus: unknown[]
   readonly remove: string[]
   readonly deleteList: (readonly string[])[]
-  readonly exportConditions: { conditions: unknown; tenant: number | null }[]
-  readonly importTemplate: (number | null)[]
+  readonly exportConditions: { conditions: unknown; tenant: string | null }[]
+  readonly importTemplate: (string | null)[]
   readonly importUpload: { bytes: number; updateSupport: boolean }[]
 }
 
@@ -64,19 +64,19 @@ function recording() {
     exportConditions: [], importTemplate: [], importUpload: [],
   }
   const read = {
-    async findSimpleList(tenant: number | null) {
+    async findSimpleList(tenant: string | null) {
       calls.simpleList.push(tenant)
       return []
     },
-    async findPage(pageNo: number, pageSize: number, query: unknown, tenant: number | null) {
+    async findPage(pageNo: number, pageSize: number, query: unknown, tenant: string | null) {
       calls.page.push({ pageNo, pageSize, query, tenant })
       return { list: [], total: '0' }
     },
-    async findOne(id: string, tenant: number | null) {
+    async findOne(id: string, tenant: string | null) {
       calls.one.push({ id, tenant })
       return null
     },
-    async findListByCondition(body: unknown, tenant: number | null) {
+    async findListByCondition(body: unknown, tenant: string | null) {
       calls.listByCondition.push({ body, tenant })
       return []
     },
@@ -112,11 +112,11 @@ function recording() {
     },
   }
   const excel = {
-    async export(conditions: unknown, tenant: number | null) {
+    async export(conditions: unknown, tenant: string | null) {
       calls.exportConditions.push({ conditions, tenant })
       return excelFileOf('用户数据.xls')
     },
-    async importTemplate(tenant: number | null) {
+    async importTemplate(tenant: string | null) {
       calls.importTemplate.push(tenant)
       return excelFileOf('用户导入模板.xls')
     },
@@ -231,8 +231,8 @@ describe('/system/user 的端点表', () => {
     expect((template as { response: Response }).response.headers.get('content-disposition'))
       .toBe("attachment; filename*=UTF-8''%E7%94%A8%E6%88%B7%E5%AF%BC%E5%85%A5%E6%A8%A1%E6%9D%BF.xls")
     // 导出条件是**全量透传**：`username` 原样进服务，租户来自上下文。
-    expect(calls.exportConditions).toEqual([{ conditions: { username: ['zm'] }, tenant: 2002 }])
-    expect(calls.importTemplate).toEqual([2002])
+    expect(calls.exportConditions).toEqual([{ conditions: { username: ['zm'] }, tenant: '2002' }])
+    expect(calls.importTemplate).toEqual(['2002'])
   })
 
   test('`POST /import` 的装配缺失排在**上传判据之后**（先撞 6 步，不是 404）', async () => {
@@ -277,7 +277,7 @@ describe('/system/user 的参数解析', () => {
     const { calls, app } = recording()
     await call(app, '/system/user/simple-list', { query: 'status=0&pageNo=99&status=abc' })
     await call(app, '/system/user/list-all-simple')
-    expect(calls.simpleList).toEqual([2002, 2002])
+    expect(calls.simpleList).toEqual(['2002', '2002'])
   })
 
   test('page 的六个条件 + 两个分页参数按序交给服务', async () => {
@@ -296,7 +296,7 @@ describe('/system/user 的参数解析', () => {
         deptId: '101',
         roleId: '1',
       },
-      tenant: 2002,
+      tenant: '2002',
     }])
   })
 
@@ -331,7 +331,7 @@ describe('/system/user 的参数解析', () => {
   test('`get?id=` 走 legacyIdentifier：缺键 400 / 空串 400', async () => {
     const { calls, app } = recording()
     await call(app, '/system/user/get', { query: 'id=2125187632598831104' })
-    expect(calls.one).toEqual([{ id: '2125187632598831104', tenant: 2002 }])
+    expect(calls.one).toEqual([{ id: '2125187632598831104', tenant: '2002' }])
     await expectValidation(call(app, '/system/user/get'), '请求参数 id 不能为空')
     await expectValidation(call(app, '/system/user/get', { query: 'id=' }), '请求参数 id 格式错误')
   })
@@ -375,9 +375,9 @@ describe('/system/user 的两条请求体通道', () => {
     await call(app, '/system/user/list-by-condition', { method: 'POST', rawBody: '' })
     await call(app, '/system/user/list-by-condition', { method: 'POST', rawBody: 'null' })
     expect(calls.listByCondition).toEqual([
-      { body: { username: 'dz' }, tenant: 2002 },
-      { body: {}, tenant: 2002 },
-      { body: {}, tenant: 2002 },
+      { body: { username: 'dz' }, tenant: '2002' },
+      { body: {}, tenant: '2002' },
+      { body: {}, tenant: '2002' },
     ])
   })
 
@@ -403,7 +403,7 @@ describe('/system/user 的两条请求体通道', () => {
       await call(app, '/system/user/create', {
         method: 'POST',
         rawBody: '{bad json',
-        context: { visitTenantId: 2002 } as HttpContext,
+        context: { visitTenantId: '2002' } as HttpContext,
       })
     } catch (error) {
       thrown = error

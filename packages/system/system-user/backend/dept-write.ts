@@ -636,7 +636,7 @@ export class DeptWriteService {
   private async deleteVisible(
     session: MenuCatalogDbSession,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<boolean> {
     const visible = await this.visibleIdsOf(session, ids, tenantId)
     if (visible.length === 0) {
@@ -671,7 +671,7 @@ export class DeptWriteService {
   private async assertWriteAccess(
     session: MenuCatalogDbSession,
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<void> {
     if (tenantId === null) {
       return
@@ -690,7 +690,7 @@ export class DeptWriteService {
   private async idsOf(
     session: MenuCatalogDbSession,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly string[]> {
     // 事务内的读必须落在同一会话上：池上的 `queries(…)` 等于另开一条连接，
     // 看不到本事务未提交的写（与两个树写侧同一处置）。
@@ -710,7 +710,7 @@ export class DeptWriteService {
   private visibleIdsOf(
     session: MenuCatalogDbSession,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly string[]> {
     return this.idsOf(session, ids, tenantId)
   }
@@ -752,7 +752,7 @@ export class DeptWriteService {
   private async cascadeDeleteUsers(
     session: MenuCatalogDbSession,
     deptIds: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<void> {
     // `system_user_dept` 是复合主键表，建不出 ts-grm 模型 → 走 `selectsIn()`。
     const memberships = await this.db
@@ -1387,7 +1387,7 @@ function scalarOf(
  */
 function deptColumnsOf(
   scalars: ReadonlyMap<string, unknown>,
-  tenantId: number | null,
+  tenantId: string | null,
 ): readonly (readonly [string, unknown])[] {
   const entries: (readonly [string, unknown])[] = []
   for (const [name, value] of scalars) {
@@ -1405,7 +1405,7 @@ function deptColumnsOf(
 /** 写响应用的标量集：与 {@link deptColumnsOf} 同一份取值，只是不做 `null` 折叠。 */
 function deptViewScalarsOf(
   scalars: ReadonlyMap<string, unknown>,
-  tenantId: number | null,
+  tenantId: string | null,
 ): ReadonlyMap<string, unknown> {
   return new Map(deptColumnsOf(scalars, tenantId))
 }
@@ -1435,7 +1435,7 @@ function deptViewScalarsOf(
 function deptPatchOf(
   parsed: ParsedDeptBody,
   now: string,
-  tenantId: number | null,
+  tenantId: string | null,
   userId: number | null,
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = { updateTime: now }

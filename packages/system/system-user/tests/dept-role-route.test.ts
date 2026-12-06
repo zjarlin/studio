@@ -33,8 +33,8 @@ import {
  */
 
 interface DeptCalls {
-  readonly simpleList: { conditions: unknown; tenant: number | null }[]
-  readonly page: { pageNo: number; pageSize: number; conditions: unknown; tenant: number | null }[]
+  readonly simpleList: { conditions: unknown; tenant: string | null }[]
+  readonly page: { pageNo: number; pageSize: number; conditions: unknown; tenant: string | null }[]
   readonly one: string[]
   readonly tree: (string | null)[]
   readonly breadcrumb: string[]
@@ -55,11 +55,11 @@ function recordingDept() {
     create: [], upsert: [], update: [], remove: [], deleteList: [],
   }
   const read = {
-    async findSimpleList(conditions: unknown, tenant: number | null) {
+    async findSimpleList(conditions: unknown, tenant: string | null) {
       calls.simpleList.push({ conditions, tenant })
       return []
     },
-    async findPage(pageNo: number, pageSize: number, conditions: unknown, tenant: number | null) {
+    async findPage(pageNo: number, pageSize: number, conditions: unknown, tenant: string | null) {
       calls.page.push({ pageNo, pageSize, conditions, tenant })
       return { list: [], total: '0' }
     },
@@ -125,8 +125,8 @@ function recordingDept() {
 
 function admin(): HttpContext {
   return {
-    principal: principal({ userId: 1, tenantId: 2002, roles: ['super_admin'] }),
-    visitTenantId: 2002,
+    principal: principal({ userId: 1, tenantId: '2002', roles: ['super_admin'] }),
+    visitTenantId: '2002',
     accessToken: 'token',
   }
 }
@@ -235,7 +235,7 @@ describe('部门路由：别名与参数', () => {
       expect(await call(app, `/system/dept${alias}`)).toEqual([])
     }
     expect(calls.simpleList.length).toBe(6)
-    expect(calls.simpleList[0]?.tenant).toBe(2002)
+    expect(calls.simpleList[0]?.tenant).toBe('2002')
   })
 
   test('八个条件参数各取第一个值，`name[]` 也参与', async () => {
@@ -259,7 +259,7 @@ describe('部门路由：别名与参数', () => {
     const app = deptRouteApp(read, write)
     await call(app, '/system/dept/page')
     expect(calls.page[0]).toEqual({
-      pageNo: 1, pageSize: 10, conditions: {}, tenant: 2002,
+      pageNo: 1, pageSize: 10, conditions: {}, tenant: '2002',
     })
 
     // `?pageNo=abc&status=abc` 报 pageNo（委托参数先于条件）
@@ -497,7 +497,7 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
 
 interface RoleCalls {
   readonly simpleList: unknown[]
-  readonly page: { pageNo: number; pageSize: number; query: unknown; tenant: number | null }[]
+  readonly page: { pageNo: number; pageSize: number; query: unknown; tenant: string | null }[]
   readonly one: string[]
   readonly listByCondition: unknown[]
   readonly create: unknown[]
@@ -517,7 +517,7 @@ function recordingRole() {
       calls.simpleList.push(conditions)
       return []
     },
-    async findPage(pageNo: number, pageSize: number, query: unknown, tenant: number | null) {
+    async findPage(pageNo: number, pageSize: number, query: unknown, tenant: string | null) {
       calls.page.push({ pageNo, pageSize, query, tenant })
       return { list: [], total: '0' }
     },
@@ -557,9 +557,9 @@ function recordingRole() {
 
 /** Excel 服务的记录式替身：只证明路由把参数原样交给了服务。 */
 interface ExcelCalls {
-  readonly export: { conditions: unknown; tenant: number | null }[]
+  readonly export: { conditions: unknown; tenant: string | null }[]
   importTemplate: number
-  readonly import: { size: number; updateSupport: boolean; tenant: number | null }[]
+  readonly import: { size: number; updateSupport: boolean; tenant: string | null }[]
 }
 
 function recordingExcel() {
@@ -576,7 +576,7 @@ function recordingExcel() {
       calls.importTemplate += 1
       return { fileName: 'Role导入模板.xls', bytes: templateBytes }
     },
-    async export(conditions: unknown, tenant: number | null) {
+    async export(conditions: unknown, tenant: string | null) {
       calls.export.push({ conditions, tenant })
       return { fileName: 'role.xls', bytes: templateBytes }
     },
@@ -739,7 +739,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
       .toBe("attachment; filename*=UTF-8''Role%E5%AF%BC%E5%85%A5%E6%A8%A1%E6%9D%BF.xls")
     // 导出条件是**全量透传**（不是六/七个别名那五个）：`pageNo` 这类无关键也照传。
     expect(excelCalls.export[0]?.conditions).toEqual({ code: ['super'] })
-    expect(excelCalls.export[0]?.tenant).toBe(2002)
+    expect(excelCalls.export[0]?.tenant).toBe('2002')
     expect(excelCalls.importTemplate).toBe(1)
   })
 
@@ -871,7 +871,7 @@ describe('角色路由：page 的解析次序是契约', () => {
     const app = roleRouteApp(read, write)
     await call(app, '/system/role/page')
     expect(calls.page[0]).toEqual({
-      pageNo: 1, pageSize: 10, tenant: 2002,
+      pageNo: 1, pageSize: 10, tenant: '2002',
       query: { name: null, code: null, status: null, createTimeStart: null, createTimeEnd: null },
     })
 

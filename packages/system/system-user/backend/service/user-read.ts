@@ -471,7 +471,7 @@ export class UserReadService {
     pageNo: number,
     pageSize: number,
     query: UserPageQuery,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<UserPage> {
     const filters = await this.pageFilters(query, visitTenantId)
     if (pageSize === -1 || pageSize === 0 || pageSize === NO_LIMIT) {
@@ -513,7 +513,7 @@ export class UserReadService {
    * 把任一行的 `status` 改成 0 它立刻从列表里消失（实测 `wt10` / `tn03` / `qd01` /
    * `cu01` / `probeB` / `ups01` 这六个 `status != 1` 的用户都不在 139 行里）。
    */
-  async findSimpleList(visitTenantId: number | null = null): Promise<readonly UserSimpleView[]> {
+  async findSimpleList(visitTenantId: string | null = null): Promise<readonly UserSimpleView[]> {
     const filters = withTenant(
       [{ kind: 'equals', property: 'status', value: ENABLED_STATUS }],
       visitTenantId,
@@ -535,7 +535,7 @@ export class UserReadService {
    * 不存在时回 `null`（不是 404）—— 实测 `?id=888001`（另一个租户的用户）回
    * `{code:0, data:null}`。
    */
-  async findOne(id: string, visitTenantId: number | null = null): Promise<UserView | null> {
+  async findOne(id: string, visitTenantId: string | null = null): Promise<UserView | null> {
     // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度）。
     const rows = await this.userRows(
       withTenant([{ kind: 'equals', property: 'id', value: id }], visitTenantId),
@@ -560,7 +560,7 @@ export class UserReadService {
    */
   async findListByCondition(
     condition: Readonly<Record<string, unknown>>,
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly UserView[]> {
     const rows = await this.userRows(
       withTenant(entityFilters(condition, USER_ENTITY_SPEC), visitTenantId),
@@ -579,7 +579,7 @@ export class UserReadService {
    */
   private async pageFilters(
     query: UserPageQuery,
-    visitTenantId: number | null,
+    visitTenantId: string | null,
   ): Promise<readonly FieldFilter[]> {
     const filters: FieldFilter[] = []
     // ① `createTime` 闭区间（`queryDateTimeRange` 已经把两段解析成 `yyyy-MM-dd HH:mm:ss`）。
@@ -637,7 +637,7 @@ export class UserReadService {
    */
   private async findDepartmentTreeIds(
     rootId: string,
-    visitTenantId: number | null,
+    visitTenantId: string | null,
   ): Promise<ReadonlySet<string>> {
     const result = new Set<string>()
     const roots = await this.db
@@ -746,7 +746,7 @@ export class UserReadService {
    */
   async findExportRows(
     conditions: Readonly<Record<string, readonly string[]>> = {},
-    visitTenantId: number | null = null,
+    visitTenantId: string | null = null,
   ): Promise<readonly UserRow[]> {
     const filters = withTenant(parameterFilters(conditions, USER_QUERY_FIELDS), visitTenantId)
     return await this.userRows(filters, USER_ORDER_BY_ID_DESC)
@@ -758,7 +758,7 @@ export class UserReadService {
    * 与 {@link findOne} 的差别只有失败语义：这里查不到要抛业务错误
    * `1002003003 用户不存在`，`findOne` 回 `null`。两条都是 Kotlin 的原文。
    */
-  async findResponseRequired(id: string, visitTenantId: number | null): Promise<UserView> {
+  async findResponseRequired(id: string, visitTenantId: string | null): Promise<UserView> {
     const view = await this.findOne(id, visitTenantId)
     if (view === null) {
       throw userNotExists()
@@ -1202,12 +1202,13 @@ function trimmed(value: string | null): string | null {
 /**
  * 追加租户判据。
  *
- * 用 `equals` + **数字**值（`tenant_id` 是 `bigint` 但租户编号在 32 位以内，
- * 见 `platform-http` 的 `visitTenantId` 声明）；`null` 表示「不过滤、看全部」。
+ * 用 `equals` + **十进制字符串**值：`tenant_id` 是 `bigint`，走 `Number` 中转
+ * 会在 19 位编号上丢失精度；端口把字符串按列类型绑定，两种方言都精确。
+ * `null` 表示「不过滤、看全部」。
  */
 function withTenant(
   filters: readonly FieldFilter[],
-  visitTenantId: number | null,
+  visitTenantId: string | null,
 ): readonly FieldFilter[] {
   return visitTenantId === null
     ? filters

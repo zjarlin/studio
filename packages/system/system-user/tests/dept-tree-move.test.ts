@@ -38,9 +38,9 @@ afterEach(async () => {
 })
 
 /** 已登录的 HttpContext；`visitTenantId` 与种子里的 `tenant_id = 2002` 一致。 */
-function adminContext(visitTenantId: number | null = 2002): HttpContext {
+function adminContext(visitTenantId: string | null = '2002'): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
+    principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
     visitTenantId,
   }
 }
@@ -421,10 +421,10 @@ describe('change-parent', () => {
     // （校验阶段用的是同租户的整棵树，那一行根本不在结果里）。
     await query(db, 'UPDATE system_dept SET tenant_id = 2001 WHERE id = 105')
     // 105 现在是 2001 唯一的行；101 不在 2001 的树里，所以只能归根。
-    expect(await write.changeParent(adminContext(2001), { nodeId: 105, parentId: null })).toBe(true)
+    expect(await write.changeParent(adminContext('2001'), { nodeId: 105, parentId: null })).toBe(true)
     // 换个方向：用 2002 的身份打 2001 的那一行。
     await expectValidationError(
-      write.changeParent(adminContext(2002), { nodeId: 105, parentId: null }),
+      write.changeParent(adminContext('2002'), { nodeId: 105, parentId: null }),
       '树节点不存在: 105',
     )
   })

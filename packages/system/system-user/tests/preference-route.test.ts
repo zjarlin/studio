@@ -39,11 +39,11 @@ function service() {
   return { stub, calls }
 }
 
-const ANONYMOUS: HttpContext = { principal: null, visitTenantId: 2002, accessToken: null }
+const ANONYMOUS: HttpContext = { principal: null, visitTenantId: '2002', accessToken: null }
 
 const SIGNED_IN: HttpContext = {
-  principal: principal({ userId: 7, userType: 1, tenantId: 2002, permissions: [], roles: ['operator'] }),
-  visitTenantId: 2002,
+  principal: principal({ userId: 7, userType: 1, tenantId: '2002', permissions: [], roles: ['operator'] }),
+  visitTenantId: '2002',
   accessToken: 'access-token',
 }
 

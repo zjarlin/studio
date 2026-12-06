@@ -253,7 +253,7 @@ function searchParamsOf(request: Request): URLSearchParams {
  * `context` 可能整个缺失（功能包的用例直接调 `handle` 时只传一部分字段），
  * `visitTenantIdOf` 对 `undefined` 与 `null` 一视同仁。
  */
-function tenantOf(context: HttpContext | undefined): number | null {
+function tenantOf(context: HttpContext | undefined): string | null {
   return visitTenantIdOf(context ?? {})
 }
 
