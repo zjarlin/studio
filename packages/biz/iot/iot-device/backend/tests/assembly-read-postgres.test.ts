@@ -45,6 +45,7 @@ import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
+import { RuntimeTelemetryStore } from '../runtime/telemetry-store.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 
@@ -775,6 +776,106 @@ describe.skipIf(url === undefined)('协议形状：键集恒出 / JSON 数字 / 
       // `MIN` 依赖 `::text` 的定宽格式，换个时区偏移就排错。
       expect(flow?.firstAt).toBe(new Date(AT[0]).toISOString().replace('.000Z', 'Z'))
       expect(flow?.lastAt).toBe(new Date(AT[2]).toISOString().replace('.000Z', 'Z'))
+    })
+  })
+})
+
+/**
+ * 运行时写侧与事件写入的真 PostgreSQL 守卫。
+ *
+ * 这些方法走的是裸 SQL（`CAST(... AS TEXT)`、`FOR UPDATE OF s`、`?::jsonb`），
+ * sql.js 用例无法发现 `$n` 错位、`BIGINT` 比较或 `RETURNING` 形状的问题。夹具
+ * 复用上面的建表语句；每例都从同一份种子开始，避免行的 identity 序列互相影响。
+ */
+describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => {
+  test('active() 交出 19 位租户的十进制文本，并排除停用与归档', async () => {
+    await withFixture(async (fixture) => {
+      const tenant = '2080523674778288136'
+      await update(fixture, 'iot_node', { tenant_id: tenant }, { id: OWNER })
+      const store = new RuntimeTelemetryStore(fixture.db)
+      const active = await store.active()
+      const item = active.find((row) => row.nodeId === OWNER)
+      expect(item?.tenantId).toBe(tenant)
+      expect(typeof item?.tenantId).toBe('string')
+      expect(item?.revision).toBe('3')
+
+      await update(fixture, 'iot_assembly_state', { enabled: false }, { owner_id: OWNER })
+      expect(await store.active()).toEqual([])
+      await update(fixture, 'iot_assembly_state', { enabled: true }, { owner_id: OWNER })
+      await update(fixture, 'iot_node', { archived: true }, { id: OWNER })
+      expect(await store.active()).toEqual([])
+    })
+  })
+
+  test('claimOperations() 交出 19 位租户文本，并把 PENDING 原子置 RUNNING', async () => {
+    await withFixture(async (fixture) => {
+      const tenant = '2080523674778288136'
+      await update(fixture, 'iot_node', { tenant_id: tenant }, { id: OWNER })
+      await insert(fixture, 'iot_operation', {
+        device_node_id: OWNER,
+        tenant_id: tenant,
+        request_key: 'write-1',
+        request_digest: 'digest-1',
+        configuration_revision: '3',
+        kind: 'WRITE',
+        interaction_key: 'flow',
+        state: 'PENDING',
+        input: JSON.stringify({ value: 12.5 }),
+      })
+      const store = new RuntimeTelemetryStore(fixture.db)
+      const claimed = await store.claimOperations(10)
+      expect(claimed).toHaveLength(1)
+      expect(claimed[0]?.tenantId).toBe(tenant)
+      expect(typeof claimed[0]?.tenantId).toBe('string')
+      const state = await fixture.db.connection().query<{ readonly state: string }>(
+        "SELECT state FROM iot_operation WHERE request_key = 'write-1'",
+      )
+      expect(state.rows[0]?.state).toBe('RUNNING')
+      expect(await store.claimOperations(10)).toEqual([])
+    })
+  })
+
+  test('appendObservedEvent() 守卫成功时写 JSONB 与租户，守卫失败时不落行', async () => {
+    await withFixture(async (fixture) => {
+      const tenant = '2080523674778288136'
+      await update(fixture, 'iot_node', { tenant_id: tenant }, { id: OWNER })
+      const store = new RuntimeTelemetryStore(fixture.db)
+      const view = { nodeId: OWNER, revision: '3' }
+      expect(await store.appendObservedEvent(view, {
+        key: 'alarm',
+        source: 'opcua',
+        data: { Severity: 1, Message: 'low pressure' },
+      })).toBe(true)
+      const { rows } = await fixture.db.connection().query<Record<string, unknown>>(
+        'SELECT CAST(device_node_id AS TEXT) AS node_id, CAST(tenant_id AS TEXT) AS tenant_id, '
+        + 'configuration_revision, interaction_key, source, data::text AS data '
+        + 'FROM iot_observed_event ORDER BY id',
+      )
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.node_id).toBe(OWNER)
+      expect(rows[0]?.tenant_id).toBe(tenant)
+      expect(rows[0]?.configuration_revision).toBe('3')
+      expect(rows[0]?.interaction_key).toBe('alarm')
+      expect(rows[0]?.source).toBe('opcua')
+      expect(JSON.parse(String(rows[0]?.data))).toEqual({ Message: 'low pressure', Severity: 1 })
+
+      await update(fixture, 'iot_assembly_state', { revision: 4 }, { owner_id: OWNER })
+      expect(await store.appendObservedEvent(view, {
+        key: 'alarm', source: 'opcua', data: { stale: true },
+      })).toBe(false)
+      await update(fixture, 'iot_assembly_state', { revision: 3, enabled: false }, { owner_id: OWNER })
+      expect(await store.appendObservedEvent(view, {
+        key: 'alarm', source: 'opcua', data: { disabled: true },
+      })).toBe(false)
+      await update(fixture, 'iot_assembly_state', { enabled: true }, { owner_id: OWNER })
+      await update(fixture, 'iot_node', { archived: true }, { id: OWNER })
+      expect(await store.appendObservedEvent(view, {
+        key: 'alarm', source: 'opcua', data: { archived: true },
+      })).toBe(false)
+      const after = await fixture.db.connection().query<{ readonly n: string }>(
+        'SELECT COUNT(*)::text AS n FROM iot_observed_event',
+      )
+      expect(after.rows[0]?.n).toBe('1')
     })
   })
 })
