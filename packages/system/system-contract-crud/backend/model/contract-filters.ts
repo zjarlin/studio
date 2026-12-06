@@ -22,7 +22,7 @@
  * | `type: integer` + `int64` | 有列，不是 id 视图（`protocolId`） | `Long`：`"null"` / `""` 跳过 |
  *
  * 十二种判据全部来自**实测**（1320 次请求，`/tmp/entitykinds.json`），推导规则
- * 逐属性验证过：18 个模型的每一个属性，按本节这张表算出来的 `kind` 与实测一致。
+ * 逐属性验证过：OAuth2 退役前的 18 个模型的每一个属性（当前受管 17 个），按本节这张表算出来的 `kind` 与实测一致。
  *
  * ## 唯一的例外：`iotDriverBinding.configuration`
  *

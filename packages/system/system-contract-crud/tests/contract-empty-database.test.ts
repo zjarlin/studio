@@ -26,8 +26,8 @@
  *
  * | 用例 | 库里有什么 | 期望 |
  * | --- | --- | --- |
- * | 空库 | 什么都没有 | 18 条 skipped，理由点**契约表** |
- * | 只有契约表、没有 MODEL 行 | `lowcode_runtime_contract`（空表）+ 模型已注册 | 18 条 skipped，理由点**契约行** |
+ * | 空库 | 什么都没有 | 17 条 skipped，理由点**契约表** |
+ * | 只有契约表、没有 MODEL 行 | `lowcode_runtime_contract`（空表）+ 模型已注册 | 17 条 skipped，理由点**契约行** |
  * | 同理但模型**没**注册 | 同上（少了 `registerModels`） | **抛** —— 装配事故不在「不抛」的范围内 |
  *
  * 第二条是**对照组**：它证明第一条走的是「表不存在」那条提前返回，而不是碰巧
@@ -72,7 +72,7 @@ afterAll(async () => {
 }, 60_000)
 
 describe('装配期的失败口径：不抛', () => {
-  test('空库：18 条全部进 skipped，理由点契约表本身', async () => {
+  test('空库：17 条全部进 skipped，理由点契约表本身', async () => {
     const { db, fiber } = await emptyConnection()
     opened.push(fiber)
 
@@ -87,7 +87,7 @@ describe('装配期的失败口径：不抛', () => {
     }
   }, 60_000)
 
-  test('契约表在但一行 MODEL 都没有：18 条进 skipped，理由点契约行', async () => {
+  test('契约表在但一行 MODEL 都没有：17 条进 skipped，理由点契约行', async () => {
     // 契约行要读得到，`grmContractSource()` 就必须有模型（`db.queries()` 只认模型）。
     // 生产里这一位由 `registerGrmModels()` 一并注册，见 `backend-ts/src/app/grm-models.ts`。
     const { db, fiber } = await emptyConnection(true)
@@ -117,7 +117,7 @@ describe('装配期的失败口径：不抛', () => {
    *
    * 两种形态隔着一条线：库的状态（空库 / 迁移没跑）是部署节奏问题，跳过就是了；
    * 而「模型没注册」是**装配代码漏了**（`registerGrmModels()` 少一张表），
-   * 跳过会让它永远静默 —— 症状是「18 个端点全 404 而日志说契约缺失」，
+   * 跳过会让它永远静默 —— 症状是「全部受管端点 404 而日志说契约缺失」，
    * 排查方向完全错。所以这一条断言的是抛，且错误文案点模型名。
    */
   test('契约表在、模型却没注册：抛（装配事故，不该被 skipped 吞掉）', async () => {

@@ -7,7 +7,7 @@
  * 实现，而它读的信息只有三样：**契约**（`required` / `createWritable` / `updateWritable`）、
  * **实体元数据**（哪一列 NOT NULL、哪一列有 `@Default`）、**调用上下文**（谁、哪个租户）。
  * 这三样在本仓分别是 `ContractCrudSpec`（运行期内省出来的）与 `HttpContext` ——
- * 于是「18 个模块的写侧」可以折叠成**一份**实现，不再是 18 份手写。
+ * 于是「17 个模块的写侧」可以折叠成**一份**实现，不再是 17 份手写。
  *
  * ```
  * body →（按契约类型强转，Jackson 口径）→ values
@@ -180,7 +180,7 @@ const CROSS_TENANT_MESSAGE = '您无权操作其他租户的数据'
  *
  * 与读侧同样用**类自身**做 DI token（页面契约已被前端 HTTP 适配器占用，
  * 共用会让容器出现两个绑定）。`catalog` 由宿主的编译期插件装成快照传进来 ——
- * 它同时是「哪 18 个模型由本包接管」与「每张表的列事实」的唯一来源。
+ * 它同时是「哪 17 个模型由本包接管」与「每张表的列事实」的唯一来源。
  */
 @Single()
 export class ContractWriteService {
@@ -192,7 +192,7 @@ export class ContractWriteService {
    * 两个依赖都从容器取：`GRM_DB` 是连接，`ContractCatalogHolder` 是**惰性**的
    * 目录快照（它的 getter 才读模块级缓存，构造期读会固化成空 —— 见
    * `contract-snapshot.ts` 的 `required()`）。所以在构造期**只能**把它存下来，
-   * 不能在这里 `snapshot.catalog`，否则装配期一口气 18 个基址全没了。
+   * 不能在这里 `snapshot.catalog`，否则装配期一口气 17 个基址全没了。
    */
   constructor(
     @inject(GRM_DB) private readonly db: ContractWriteDb,
@@ -833,7 +833,7 @@ export class ContractWriteService {
    * 契约校验。
    *
    * `defaulted` 必须**自己给**：`LowcodeContractResolver` 用契约的 `className`
-   * 去静态实体表里找默认值，而这 18 张表没有静态实体 → 它会给出空集 →
+   * 去静态实体表里找默认值，而这 17 张表没有静态实体 → 它会给出空集 →
    * `deleted` 被判成必填 → `create {}` 的文案凭空多一句 `字段 deleted 不能为空`
    * （JVM 实测没有）。本包的 `spec.defaultedColumns` 来自真库
    * `information_schema.column_default`，但**它比实体注解窄**：`iot_protocol.deleted`

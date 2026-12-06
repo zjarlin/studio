@@ -95,7 +95,6 @@ const ID = {
   mailTemplateDisabled: '1810000000000000032',
   /** 第二条 `status = 1` 的模板：判 `id ASC` 需要两行以上才看得出。 */
   mailTemplateSecond: '1810000000000000033',
-  oauth2Client: '1810000000000000030',
   protocolField: '1810000000000000031',
   /** 关联目标是 `deleted=1` 的设备的告警。 */
   faultAlarmDeletedDevice: '1810000000000000040',
@@ -302,14 +301,6 @@ async function seed(): Promise<void> {
   await insert('mailTemplate', {
     id: ID.mailTemplateDisabled, createTime: T, updateTime: T, code: 'C0', content: 'b',
     name: 'n', status: 0, title: 'ti',
-  })
-  await insert('oauth2Client', {
-    id: ID.oauth2Client, createTime: T, updateTime: T, accessTokenValiditySeconds: 100,
-    additionalInformation: '{}', authorities: '["a"]', clientId: 'cid',
-    authorizedGrantTypes: '["g"]', description: 'd', autoApproveScopes: '[]', logo: 'l',
-    name: 'n', refreshTokenValiditySeconds: 200, secret: 's',
-    // 42 也不在字典里 → `status_dictText: ''`。
-    status: 42, redirectUris: '[]', resourceIds: '[]', scopes: '[]',
   })
   await insert('iotProtocolField', {
     id: ID.protocolField, createTime: T, updateTime: T, deleted: 0,
@@ -901,13 +892,6 @@ describe('`_dictText`（读侧查不到给空串）', () => {
     expect(keys).toEqual([...measuredKeyOrder('mailTemplate'), 'status_dictText'])
     expect(keys[keys.length - 1]).toBe('status_dictText')
 
-    const client = rowOrFail(
-      await harness.read.findOne(specOf(harness.catalog, 'oauth2Client'), ID.oauth2Client, 2002),
-      'oauth2Client(status=42)',
-    )
-    expect(Object.keys(client)).toEqual([...measuredKeyOrder('oauth2Client'), 'status_dictText'])
-    expect(client.status_dictText).toBe('')
-
     // 反过来：`iotFaultAlarm` 的四个属性在契约里都有 `dictionaryCode`，但 JVM 的
     // ResponseFetcher 没翻译它们 ⇒ 响应里一个 `_dictText` 都没有。按契约推会凭空
     // 多出四个键，而「响应里多一个键」在前端是 `'x_dictText' in row` 由 false 变 true。
@@ -1124,9 +1108,9 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // `useDescriptors()` 里登记（分两次会被「整组替换」语义吞掉前者）。
     // 判据有三半，缺一条就可能是「用例自己垫了一份」而不是「生产装配能用」：
     // 1. 关联读能跑通（本文件**没有**任何手工 `useDescriptors`）；
-    // 2. 登记的描述符数量 = 18 张主表 + 11 张关联目标表；
+    // 2. 登记的描述符数量 = 17 张主表 + 11 张关联目标表；
     // 3. 关联描述符的名字确实在登记表里（不是被 `selects()` 当成静态实体蒙到）。
-    expect(database.db.inspect().runtimeDescriptors).toBeGreaterThanOrEqual(18 + 11)
+    expect(database.db.inspect().runtimeDescriptors).toBeGreaterThanOrEqual(17 + 11)
     for (const model of [ASSOCIATION_MODELS.iotDevice, ASSOCIATION_MODELS.systemUser]) {
       expect(descriptorOfModelNamed(model)).toBeDefined()
     }
@@ -1345,7 +1329,6 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     // 写侧的 `db.inserts()` / 读侧的 `db.pages()` 用的是同一个名字，两处口径
     // 分叉的症状是「这个模型读得到、写不进去」（或反过来）。
     expect(modelNameOf(specOf(harness.catalog, 'iotProtocol'))).toBe('ContractIotProtocol')
-    expect(modelNameOf(specOf(harness.catalog, 'oauth2Client'))).toBe('ContractOAuth2Client')
     expect(modelNameOf(specOf(harness.catalog, 'mailLog'))).toBe('ContractMailLog')
   })
 })

@@ -30,7 +30,7 @@
  *
  * ## 列名：驼峰 → 蛇形，**没有**例外
  *
- * 本轮 18 个模型逐列对过 `information_schema`，驼峰转蛇形以后全部命中。
+ * 本轮（OAuth2 退役后 17 个模型）逐列对过 `information_schema`，驼峰转蛇形以后全部命中。
  * 反过来说，**判断某属性有没有列，不能看契约的 `type`**：
  *
  * - 契约 `type: object` / `array` 的属性有一半**确实是真列**
@@ -248,7 +248,7 @@ const UNIMPLEMENTED: ReadonlySet<CrudOperation> = new Set()
 /**
  * 「契约 `path` 推不出表名」的两张表（见文件头）。
  *
- * 键是 `path`，值是真实表名。**只放推不出来的**：把 18 张都写进来，等于让
+ * 键是 `path`，值是真实表名。**只放推不出来的**：把 17 张都写进来，等于让
  * 「推导规则」只在没人用的路径上生效，而它恰恰是这个文件最该被相信的部分。
  */
 const TABLE_OVERRIDES: ReadonlyMap<string, string> = new Map([
@@ -307,12 +307,11 @@ export const TABLE_SCOPE: Readonly<Record<string, {
   iotSceneRule: { deleted: 'deleted', tenant: 'tenantId' },
   iotThingBinding: { deleted: 'deleted', tenant: 'tenantId' },
   iotThingModel: { deleted: 'deleted', tenant: null },
-  // 邮件 / OAuth2 / 文件：Kotlin 侧没有 `@LogicalDeleted`，也没有 `tenant_id` 列。
+  // 邮件 / 文件：Kotlin 侧没有 `@LogicalDeleted`，也没有 `tenant_id` 列。
   // 删除是**物理删**（实测 `/system/mail-account/delete` 那一行从库里消失）。
   mailAccount: { deleted: null, tenant: null },
   mailLog: { deleted: null, tenant: null },
   mailTemplate: { deleted: null, tenant: null },
-  oauth2Client: { deleted: null, tenant: null },
   storedFile: { deleted: null, tenant: null },
 }
 
@@ -364,7 +363,6 @@ export const CONTRACT_CRUD_MODELS: readonly string[] = [
   'mailAccount',
   'mailLog',
   'mailTemplate',
-  'oauth2Client',
   // `/infra/file` 只有 `PAGE` 一条通用端点（其余八条是 `system-file` 手写的上传/下载）。
   // 它进这份清单是为了「让契约而不是人决定端点表」这条判据在文件模块上也成立 ——
   // 少这一行，`/infra/file/page` 就得再手写一遍分页边界。
@@ -469,7 +467,7 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   //
   // 曾经这三条在这里，理由写着「`iot-assembly` 已经注册了」—— 那是事实，
   // 但它是**手写实现**，而手写版抄漏了 JVM 的业务校验（`专有编解码能力不存在`
-  // 那一整批）。把它交回契约路由让「18 个模型的写侧只有一份实现」这条判据成立。
+  // 那一整批）。把它交回契约路由让「17 个模型的写侧只有一份实现」这条判据成立。
   iotDriverBinding: ['/page'],
   iotThingBinding: ['/page'],
   // `iotFaultAlarm` **曾经**在这里（手写 `FaultAlarmController` 注册了 `/page`）。
@@ -516,7 +514,6 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
  * | `thingModel.{accessMode,dataType,type,unit}` | 四个都有 | **没有** |
  * | `iotRule.status` | `common_status` | **没有** |
  * | `mailTemplate.status` | `common_status` | **有** |
- * | `oauth2Client.status` | `common_status` | **有** |
  *
  * 差别不在契约里，在**读侧的 Fetcher**：JVM 只对那些在 `ResponseFetcher` 里
  * 被显式翻译过的属性补 `_dictText`。照 `dictionaryCode` 推会让上表前四行
@@ -527,10 +524,9 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
  */
 export const DICT_TEXT_PROPERTIES: Readonly<Record<string, readonly string[]>> = {
   mailTemplate: ['status'],
-  oauth2Client: ['status'],
 }
 
-/** `common_status`：上面两个白名单属性共用的字典码。 */
+/** `common_status`：上面白名单属性共用的字典码。 */
 export const DICT_TEXT_DICTIONARY = 'common_status'
 
 /**
@@ -554,7 +550,7 @@ export function tableNameOf(path: string): string {
  *
  * 只处理「小写/数字 → 大写」这一种边界，与 `grm-db` 的 `snakeCase()` 同一口径。
  * 不用那个函数是因为它是 `grm-db` 的内部实现（是否导出会给本包带来一条
- * 对内部细节的依赖），而这条规则只有四行、且有 18 个模型的真库对照守着。
+ * 对内部细节的依赖），而这条规则只有四行、且有 17 个模型的真库对照守着。
  */
 export function columnNameOf(property: string): string {
   let out = ''

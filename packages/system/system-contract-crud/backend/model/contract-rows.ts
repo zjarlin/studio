@@ -5,12 +5,12 @@
  *
  * 这个文件原先写的是「键序 = 契约 `properties` 的声明序」，理由是「契约的
  * `properties` 就是 Jimmer 的 `allScalarFields()` 顺序」。**那条推理是错的**，
- * 本轮把 18 个模型逐行插库再 `GET /xxx/get` 读回 `Object.keys`（探针
+ * OAuth2 退役前把 18 个模型逐行插库再 `GET /xxx/get` 读回 `Object.keys`（探针
  * `/tmp/keyprobe3.py`，结果 `/tmp/keyorder_full.json`）之后发现两处系统性偏差：
  *
  * | 偏差 | 具体 |
  * | --- | --- |
- * | 三个键**恒不出现** | `updater` / `creator` / `deleted` —— 18 个模型全部实测，尽管它们在契约里有 `type`、库里也有列 |
+ * | 三个键**恒不出现** | `updater` / `creator` / `deleted` —— 18 个模型全部实测（其中 OAuth2 已退役），尽管它们在契约里有 `type`、库里也有列 |
  * | 关联对象**前置**于它的 id 视图 | `… device, processor, deviceId, processorId`（不是 `device, deviceId, processor, processorId`） |
  * | `_dictText` 恒**最后** | 与「先写全部标量、最后补字典翻译」一致 |
  * | 个别模型有特殊位次 | `iotAlertConfig` 的 `sceneRules` 排在 `pushRecipients` 之前；`iotDeviceCommandLog` 响应里**没有** `device` / `deviceId`（契约有，但 `fetchPaths` 里没有它，JVM 就不输出） |
@@ -45,7 +45,7 @@ export type Row = Readonly<Record<string, unknown>>
 /**
  * **实测**的响应键序（`/get`、`page`、六个别名、`list-by-condition` 共用一套）。
  *
- * 来源：18 个模型各插一行（全列填非空值）→ `GET /xxx/get?id=` → 读 `Object.keys`。
+ * 来源：OAuth2 退役前的 18 个模型各插一行（全列填非空值）→ `GET /xxx/get?id=` → 读 `Object.keys`。
  * 三个模型当时拿不到，用单独探针补齐（`iotThingBinding` / `iotDriverBinding` /
  * `iotSceneRule` 是后补的；`iotRule` 的 `/get` 在 JVM 上恒 500，所以按契约声明序
  * 剔除三列给出；`storedFile` 的 `/get` 是 404，键序取它的 `page`）。
@@ -130,11 +130,6 @@ export const KEY_ORDER: Readonly<Record<string, readonly string[]>> = {
     'id', 'createTime', 'updateTime', 'code', 'content', 'name', 'nickname', 'remark', 'status',
     'title', 'params', 'account', 'accountId',
   ],
-  oauth2Client: [
-    'id', 'createTime', 'updateTime', 'accessTokenValiditySeconds', 'additionalInformation',
-    'authorities', 'clientId', 'authorizedGrantTypes', 'description', 'autoApproveScopes', 'logo',
-    'name', 'refreshTokenValiditySeconds', 'secret', 'status', 'redirectUris', 'resourceIds', 'scopes',
-  ],
   storedFile: [
     'id', 'createTime', 'updateTime', 'name', 'path', 'size', 'type', 'publicAccess',
     'contentSha256', 'url',
@@ -146,7 +141,7 @@ export const KEY_ORDER: Readonly<Record<string, readonly string[]>> = {
  *
  * `updater` / `creator` 是 `@ManyToOne(Staff)` + `@IdView`，JVM 的 `ResponseFetcher`
  * 只取标量与白名单里的关联，这两条都没进；`deleted` 是 `@LogicalDeleted`，
- * Jimmer 在 DTO 投影时把它剥掉。18 个模型逐行实测（各插一行读回），全部如此。
+ * Jimmer 在 DTO 投影时把它剥掉。18 个模型逐行实测（各插一行读回；OAuth2 已退役），全部如此。
  *
  * 写侧响应里前两个**会**出现（`modifiedEntity` 走的是另一套 DTO），所以这张表
  * 只给读侧用，别拿去修剪写响应。

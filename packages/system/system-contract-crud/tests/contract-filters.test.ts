@@ -15,7 +15,7 @@
  * | `iotAlertConfig.receiveTypes` / `sceneRuleIds` | 都有 `jsonb` 列 | 见下面「已知偏离 ①」 |
  * | `mailLog.params` / `mailTemplate.params` | `LinkedHashMap` / `List<String>` | 同名属性、判据相反 |
  *
- * 所以期望表是**逐模型逐属性**列出来的（18 个模型、281 个契约属性），而不是
+ * 所以期望表是**逐模型逐属性**列出来的（17 个模型、261 个契约属性），而不是
  * 「挑几个代表」。表里每一行都是一条实测口径：猜错的症状是「这一位静默不过滤」，
  * 在前端表现为「筛选没生效」—— 没有报错、没有日志、没有 500。
  *
@@ -424,27 +424,6 @@ const EXPECTED_FILTER_KINDS: Readonly<Record<string, ContractFilterKind>> = {
   'mailTemplate.params': 'jsonArray', // 与 mailLog.params 同名，但这里是 List<String>（jsonb 列）
   'mailTemplate.account': 'association',
   'mailTemplate.accountId': 'longStrict', // 同上
-  // ── oauth2Client（20 个契约属性）
-  'oauth2Client.id': 'long',
-  'oauth2Client.createTime': 'datetime',
-  'oauth2Client.updateTime': 'datetime',
-  'oauth2Client.updater': 'association',
-  'oauth2Client.creator': 'association',
-  'oauth2Client.accessTokenValiditySeconds': 'int',
-  'oauth2Client.additionalInformation': 'text',
-  'oauth2Client.authorities': 'jsonArray',
-  'oauth2Client.clientId': 'text',
-  'oauth2Client.authorizedGrantTypes': 'jsonArray',
-  'oauth2Client.description': 'text',
-  'oauth2Client.autoApproveScopes': 'jsonArray',
-  'oauth2Client.logo': 'text',
-  'oauth2Client.name': 'text',
-  'oauth2Client.refreshTokenValiditySeconds': 'int',
-  'oauth2Client.secret': 'text',
-  'oauth2Client.status': 'int',
-  'oauth2Client.redirectUris': 'jsonArray',
-  'oauth2Client.resourceIds': 'jsonArray',
-  'oauth2Client.scopes': 'jsonArray',
   // ── storedFile（12 个契约属性）
   // ⚠️ 整段「按规则推」：这条基址在 JVM 上**没有** `list-by-condition`（404），
   // 所以 `url: skip` 是按「契约有、库里无列」推出来的，不是实测回来的。
@@ -470,14 +449,14 @@ const ALL_KINDS: readonly ContractFilterKind[] = [
 ]
 
 describe('逐属性判据（filterKindOf）', () => {
-  test('期望表覆盖 18 个模型 × 每一个契约属性：不多一个、也不少一个', () => {
-    expect(catalog.size).toBe(18)
+  test('期望表覆盖 17 个模型 × 每一个契约属性：不多一个、也不少一个', () => {
+    expect(catalog.size).toBe(17)
     const seen = new Set<string>()
     for (const modelCode of catalog.keys()) {
       const contract = spec(modelCode)
       const keys = contract.properties.map((property) => `${modelCode}.${property.name}`)
       // 数量先对一遍：属性表本身变了（契约升级）时，这条会先红，
-      // 而不是让下面那条 `toEqual` 甩出一份 281 行的 diff。
+      // 而不是让下面那条 `toEqual` 甩出一份 261 行的 diff。
       expect(keys.length).toBe(
         Object.keys(EXPECTED_FILTER_KINDS).filter((key) => key.startsWith(`${modelCode}.`)).length,
       )
@@ -485,8 +464,8 @@ describe('逐属性判据（filterKindOf）', () => {
     }
     // 反向：期望表里不能有「库里不存在的属性」（改名 / 删列后残留的行）。
     expect([...seen].sort()).toEqual(Object.keys(EXPECTED_FILTER_KINDS).sort())
-    // 281 是「当前契约快照」的实测行数；它变了说明契约动了，值得看一眼。
-    expect(seen.size).toBe(281)
+    // 261 是「当前契约快照」的实测行数；它变了说明契约动了，值得看一眼。
+    expect(seen.size).toBe(261)
   })
 
   test('每一格的 kind 与期望表一致', () => {

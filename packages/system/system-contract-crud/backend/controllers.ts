@@ -10,7 +10,7 @@
  * | `ContractCrudController` | `MODEL:*` 的 `enabledOperations`（九条标准 CRUD） | 本包的通用读/写/Excel |
  * | `ContractOperationController` | `MODEL:*` 的 `customOperations` + `CONTRACT:*` 的 `operations` | **拥有那张表的包**（注册内核） |
  *
- * 分成两个而不是一个：前者的端点表由 `enabledOperations` 裁剪、基址是 18 张表各自的
+ * 分成两个而不是一个：前者的端点表由 `enabledOperations` 裁剪、基址是 17 张表各自的
  * 前缀；后者的基址是**每条操作自己的绝对路径**、且「契约有但内核没有」时必须 404。
  * 两套判据没有共同点，合成一个类会让「哪条端点存在」变成两个分支的交互结果。
  * 理由逐条见两个 controller 的文件头。

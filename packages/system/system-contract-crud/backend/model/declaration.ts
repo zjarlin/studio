@@ -4,7 +4,7 @@
  *
  * ## 为什么本包要自己声明一遍表，而不是 import 别处的实体
  *
- * 18 个契约模型的关联目标只有八张表（`iot_device` / `iot_thing_model` /
+ * 17 个契约模型的关联目标只有八张表（`iot_device` / `iot_thing_model` /
  * `system_users` / `system_mail_account` / `system_mail_template` /
  * `iot_push_recipient` / `iot_scene_rule` / `iot_device_category`），它们**已经**
  * 在 `@zjarlin/iot-device-ui` 与 `@zjarlin/entity-model` 里声明过了。但那两份

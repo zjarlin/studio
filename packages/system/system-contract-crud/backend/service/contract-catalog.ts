@@ -172,7 +172,7 @@ export async function loadContractCrudCatalog(
     db.useDescriptors(CONTRACT_CRUD_DESCRIPTOR_OWNER, all)
   }
   // 自定义操作在**同一趟**里读：它同样只依赖契约表，而分成两次读会让「契约表刚建好、
-  // 目录读完了、操作还没读」的窗口期里出现「18 个基址有端点、自定义操作全 404」。
+  // 目录读完了、操作还没读」的窗口期里出现「17 个基址有端点、自定义操作全 404」。
   const operations = await loadContractOperations(db)
   return { catalog, descriptors: all, skipped, operations }
 }

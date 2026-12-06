@@ -1,10 +1,10 @@
 /**
- * 契约驱动的**通用 CRUD 路由**：一个 Controller 挂 18 个基址。
+ * 契约驱动的**通用 CRUD 路由**：一个 Controller 挂 17 个基址。
  *
- * ## 为什么是一个类而不是十八个
+ * ## 为什么是一个类而不是十七个
  *
  * 每个基址的端点表都由**契约**决定（`endpointsOf(spec)`），而规格来自
- * `CONTRACT_CATALOG` 那份快照。十八个薄壳类每个只会写一行
+ * `CONTRACT_CATALOG` 那份快照。十七个薄壳类每个只会写一行
  * `this.routeApps.push(defineRouteApp(spec.path, …))`，除了让 `routeKey` 说得通
  * 之外没有任何逻辑 —— 而每加一个受管模型就要加一个类、改一次 `CONTROLLERS`。
  * `ApiController.routeApps` 的注释里记着同一条判断（`system-message` 的四条基址、
@@ -13,7 +13,7 @@
  * ## 端点表由契约给，不由人写
  *
  * ```ts
- * for (const spec of catalog.values())      // 18 个受管模型
+ * for (const spec of catalog.values())      // 17 个受管模型
  *   for (const endpoint of endpointsOf(spec))  // 契约 enabledOperations 裁剪后的那些
  *     app[method](`${spec.path}${suffix}`, handler)
  * ```
@@ -86,7 +86,7 @@ const DEFAULT_PAGE_NO = 1
 const DEFAULT_PAGE_SIZE = 10
 
 /**
- * 十八个基址的通用 CRUD。
+ * 十七个基址的通用 CRUD。
  *
  * `routeKey` 只作诊断标识（真正的基址在 `routeApps` 里，一个 spec 一条）：
  * 它的值是 `CONTRACT_CRUD`，不会与任何真实路径前缀冲突。
@@ -101,10 +101,10 @@ export class ContractCrudController extends ApiController {
    */
   readonly routeKey = CONTRACT_CRUD_ROUTE_KEY
 
-  /** 本 Controller 不贡献单条路由（十八个基址在 {@link routeApps} 里）。 */
+  /** 本 Controller 不贡献单条路由（十七个基址在 {@link routeApps} 里）。 */
   override readonly routeApp: RouteApp<HttpContext> | undefined = undefined
 
-  /** 十八个基址的路由模块，顺序 = 契约清单顺序。 */
+  /** 十七个基址的路由模块，顺序 = 契约清单顺序。 */
   override readonly routeApps: readonly RouteApp<HttpContext>[]
 
   constructor(
@@ -281,7 +281,7 @@ export const CONTRACT_CRUD_ROUTE_KEY = '/contract-crud'
  * 接口库的分栏名。
  *
  * 三条规则，按顺序命中：`/iot/*` 归「物联网」，`/system/mail-*` 归「邮件」，
- * `/infra/*` 归「基础设施」。**不按基址末段**：那会让侧边栏变成 18 个分栏
+ * `/infra/*` 归「基础设施」。**不按基址末段**：那会让侧边栏变成 17 个分栏
  * （`protocol` / `protocol-field` / `thing-model`…），而它们本来就是同一个领域。
  */
 function tagOf(spec: ContractCrudSpec): string {
