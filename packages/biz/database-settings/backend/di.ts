@@ -6,7 +6,7 @@
  * 请求是 axios、fetch 还是内存桩。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/frontend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/ui-kit/shared/http'
+import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   DATABASE_SETTINGS_PATH,
   DatabaseSettingsService,
@@ -21,14 +21,27 @@ export class HttpDatabaseSettingsServiceImpl extends DatabaseSettingsService {
   }
 
   load(signal?: AbortSignal) {
-    return this.request.get<ConnectionSettings>({ url: DATABASE_SETTINGS_PATH, mode: 'api', signal })
+    return this.request.get<ConnectionSettings>({
+      url: DATABASE_SETTINGS_PATH,
+      mode: 'api',
+      ...(signal === undefined ? {} : { signal })
+    })
   }
 
   save(input: ConnectionInput, signal?: AbortSignal) {
-    return this.request.put<ConnectionSettings>({ url: DATABASE_SETTINGS_PATH, mode: 'api', signal, data: input })
+    return this.request.put<ConnectionSettings>({
+      url: DATABASE_SETTINGS_PATH,
+      mode: 'api',
+      data: input,
+      ...(signal === undefined ? {} : { signal })
+    })
   }
 
   reset(signal?: AbortSignal) {
-    return this.request.delete<ConnectionSettings>({ url: DATABASE_SETTINGS_PATH, mode: 'api', signal })
+    return this.request.delete<ConnectionSettings>({
+      url: DATABASE_SETTINGS_PATH,
+      mode: 'api',
+      ...(signal === undefined ? {} : { signal })
+    })
   }
 }

@@ -4,7 +4,7 @@
   // 本配置没有 `@zjarlin/http/contract` 与 `@ui-kit/*` 的 paths）
   // 由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
   "compilerOptions": {
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM"],
     "target": "ES2022",
     "module": "Preserve",
     "moduleDetection": "force",

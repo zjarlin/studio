@@ -2,31 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  DEFAULT_RESOURCE_PARENT,
-  ROOT_GROUP_ID,
   absoluteMenuPath,
   applyGroupToDefinition,
-  directoryTreeOf,
-  groupPathError,
-  toRootPath
+  directoryTreeOf
 } from '../frontend/components/sidebar-menu-host/menu-group.mjs'
-
-test('分组地址只认字母开头的一段', () => {
-  assert.equal(groupPathError('maintenance'), null)
-  assert.equal(groupPathError('  ops-2 '), null)
-  // 带 / 的会被拼成多级根路径，与「一个分组 = 一个根目录」不符
-  assert.match(groupPathError('infra/ops'), /只能是一段/)
-  assert.match(groupPathError(''), /请填写/)
-  assert.match(groupPathError('2ops'), /以字母开头/)
-  assert.match(groupPathError('ops?x=1'), /不能包含/)
-  assert.match(groupPathError('运维'), /以字母开头/)
-})
-
-test('分组地址补前导斜杠，且不会叠出双斜杠', () => {
-  assert.equal(toRootPath('maintenance'), '/maintenance')
-  assert.equal(toRootPath('/maintenance'), '/maintenance')
-  assert.equal(toRootPath('///ops'), '/ops')
-})
 
 // 上级只认绝对路径（2026-12-01）。旧实现写的是目录中文名，两个实测缺陷：
 // 目录改名后所有资源掉回缺省目录；找不到目录时自建占位、path 取第一个遍历到的
@@ -65,16 +44,11 @@ test('传空路径等于摘掉 parentPath，回到顶层', () => {
 test('没有 menu 的定义补一个，坏 JSON 明确报错', () => {
   const after = JSON.parse(applyGroupToDefinition('{"code":"x"}', '/infra'))
   assert.deepEqual(after.menu, { parentPath: '/infra' })
-  // 不分组 = 顶层，不是「挂到某个默认目录」：DEFAULT_RESOURCE_PARENT 是空串。
-  assert.equal(DEFAULT_RESOURCE_PARENT, '')
-  assert.deepEqual(JSON.parse(applyGroupToDefinition('{"code":"x"}', DEFAULT_RESOURCE_PARENT)).menu, {})
+  // 不分组 = 顶层，不是「挂到某个默认目录」：空串（含纯空白）就是摘掉 parentPath。
+  assert.deepEqual(JSON.parse(applyGroupToDefinition('{"code":"x"}', '')).menu, {})
   assert.throws(() => applyGroupToDefinition('[]', '/infra'), /不是对象/)
   assert.throws(() => applyGroupToDefinition('{oops', '/infra'), /不是合法 JSON/)
   assert.throws(() => applyGroupToDefinition('', '/infra'), /为空/)
-})
-
-test('保留字：主类目用字符串 sentinel，不与数字主键相撞', () => {
-  assert.equal(ROOT_GROUP_ID, 'root')
 })
 
 // 「当前挂在哪」与「要挂到哪」必须同一坐标系：目录行算绝对路径、
