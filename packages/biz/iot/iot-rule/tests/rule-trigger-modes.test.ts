@@ -76,6 +76,7 @@ describe('周期复判调度器', () => {
     const scheduler = new RuleScheduler(
       db as never,
       {
+        scheduledTenants: async () => [null],
         activeVersions: async (tenantId: string | null) => {
           tenantQueries.push(tenantId)
           return versions
@@ -85,10 +86,36 @@ describe('周期复判调度器', () => {
     )
     const result = await scheduler.tick()
     expect(result).toEqual({ scanned: 3, executed: 1, failed: 0, skipped: false })
-    // 后台任务没有请求上下文，只能扫描历史全局版本；执行也必须沿用同一租户口径。
     expect(tenantQueries).toEqual([null])
     expect(runs).toHaveLength(1)
     expect(runs[0]).toMatchObject({ versionId: 'v-schedule', mode: 'SCHEDULE', tenantId: null })
+  })
+
+  test('全局版本在每个设备租户各执行一次，租户版本只在本租户执行', async () => {
+    const LARGE = '9223372036854775807'
+    const OTHER = '9223372036854775806'
+    const runs: Array<Record<string, unknown>> = []
+    const scheduler = new RuleScheduler(
+      { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
+      {
+        scheduledTenants: async () => [LARGE, OTHER],
+        activeVersions: async (tenantId: string | null) => {
+          const global = { id: 'v-global', tenantId: null, dsl: { triggerModes: ['SCHEDULE'] } }
+          if (tenantId === LARGE) {
+            return [global, { id: 'v-tenant', tenantId: LARGE, dsl: { triggerModes: ['SCHEDULE'] } }]
+          }
+          return [global]
+        },
+      } as never,
+      { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
+    )
+    const result = await scheduler.tick()
+    expect(result).toEqual({ scanned: 3, executed: 3, failed: 0, skipped: false })
+    expect(runs.map((run) => [run.versionId, run.tenantId])).toEqual([
+      ['v-global', LARGE],
+      ['v-tenant', LARGE],
+      ['v-global', OTHER],
+    ])
   })
 
   test('activeVersions 只返回每条规则的当前发布版本', async () => {
@@ -109,7 +136,7 @@ describe('周期复判调度器', () => {
     const runs: unknown[] = []
     const scheduler = new RuleScheduler(
       { tryLock: async () => null } as never,
-      { activeVersions: async () => versions } as never,
+      { scheduledTenants: async () => [null], activeVersions: async () => versions } as never,
       { run: async (input: unknown) => { runs.push(input) } } as never,
     )
     const result = await scheduler.tick()
@@ -121,7 +148,7 @@ describe('周期复判调度器', () => {
     const errors: string[] = []
     const scheduler = new RuleScheduler(
       { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
-      { activeVersions: async () => [{ id: 'v1', dsl: { triggerModes: ['SCHEDULE'] } }, { id: 'v2', dsl: { triggerModes: ['SCHEDULE'] } }] } as never,
+      { scheduledTenants: async () => [null], activeVersions: async () => [{ id: 'v1', dsl: { triggerModes: ['SCHEDULE'] } }, { id: 'v2', dsl: { triggerModes: ['SCHEDULE'] } }] } as never,
       {
         run: async (input: { versionId: string }) => {
           if (input.versionId === 'v1') throw new Error('规则执行失败')

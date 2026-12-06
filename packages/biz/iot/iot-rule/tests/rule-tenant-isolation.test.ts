@@ -49,6 +49,13 @@ function memoryDb(): Database {
       tenant_id INTEGER,
       UNIQUE(rule_id, version)
     );
+    CREATE TABLE iot_device (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      device_key TEXT,
+      tenant_id INTEGER,
+      deleted INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE iot_rule_execution (
       id INTEGER PRIMARY KEY,
       rule_version_id INTEGER NOT NULL REFERENCES iot_rule_version(id),
@@ -265,6 +272,31 @@ describe('规则版本与所属定义一致', () => {
       expect((await store.versions('2', LARGE_TENANT)).map((item) => item.id).sort()).toEqual(['11'])
       expect((await store.versions('2', null)).map((item) => item.id)).toEqual(['11'])
       expect((await store.activeVersions(null)).map((item) => item.id)).toEqual(['11'])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('周期任务只枚举真实存在的租户，不把错位版本带进扫描集合', async () => {
+    const db = memoryDb()
+    try {
+      insertDefinition(db, { id: '1', tenantId: LARGE_TENANT, status: 'PUBLISHED', publishedVersion: 1 })
+      insertDefinition(db, { id: '2', tenantId: null, status: 'PUBLISHED', publishedVersion: 1 })
+      insertVersion(db, { id: '10', ruleId: '1', tenantId: LARGE_TENANT })
+      insertVersion(db, { id: '11', ruleId: '2', tenantId: null })
+      // 历史错位：租户版本挂在全局定义上；不能因为它多枚举出一个租户。
+      insertVersion(db, { id: '12', ruleId: '2', tenantId: ADJACENT_TENANT, version: 2 })
+      const { store } = services(db)
+
+      db.run(`INSERT INTO iot_device(id, name, tenant_id) VALUES (1, '本租户设备', ?), (2, '相邻租户设备', ?)`,
+        [LARGE_TENANT, ADJACENT_TENANT])
+      expect(await store.scheduledTenants()).toEqual([ADJACENT_TENANT, LARGE_TENANT])
+      db.run(`INSERT INTO iot_device(id, name, tenant_id) VALUES (3, '历史全局设备', NULL)`)
+      expect(await store.scheduledTenants()).toEqual([null, ADJACENT_TENANT, LARGE_TENANT])
+      expect((await store.activeVersions(null)).map((item) => item.id)).toEqual(['11'])
+      expect((await store.activeVersions(LARGE_TENANT)).map((item) => item.id).sort()).toEqual(['10', '11'])
+      // 相邻租户只看到 NULL 全局版本 11；错位版本 12 不能出现。
+      expect((await store.activeVersions(ADJACENT_TENANT)).map((item) => item.id)).toEqual(['11'])
     } finally {
       db.close()
     }

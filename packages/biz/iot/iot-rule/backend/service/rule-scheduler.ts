@@ -60,30 +60,46 @@ export class RuleScheduler {
     this.running = true
     try {
       const result = await this.db.tryLock(RULE_SCHEDULER_LOCK_KEY, async () => {
-        // 后台任务没有请求上下文，租户为 null：只处理全局/NULL 租户版本，
-        // 与旧 JVM `RuleScheduledJob` 一致；按租户循环需另立规格。
-        const versions = await this.store.activeVersions(null)
+        // 后台任务没有请求上下文，必须按租户分别扫描：全局版本在每个设备租户下
+        // 各执行一次，租户专属版本只在本租户执行。只扫 NULL 会让租户规则与租户
+        // 设备永远不参与复判。
+        const tenants = await this.store.scheduledTenants()
+        const executedGlobal = new Set<string>()
+        const executedTenant = new Set<string>()
+        let scanned = 0
         let executed = 0
         let failed = 0
-        for (const version of versions) {
-          const dsl = version.dsl as RuleDsl | null
-          if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('SCHEDULE')) continue
-          try {
-            await this.engine.run({
-              versionId: String(version.id),
-              from: '',
-              to: '',
-              mode: 'SCHEDULE',
-              limit: 50,
-              tenantId: null,
-            })
-            executed += 1
-          } catch (error) {
-            failed += 1
-            this.onError?.(error, String(version.id))
+        for (const tenantId of tenants) {
+          const versions = await this.store.activeVersions(tenantId)
+          scanned += versions.length
+          for (const version of versions) {
+            const versionId = String(version.id)
+            const dsl = version.dsl as RuleDsl | null
+            if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('SCHEDULE')) continue
+            // 全局版本会出现在每个非空租户的可见集里，必须按租户各跑一次；
+            // 去重键带执行租户，否则会吞掉其他租户的全局规则分支。
+            const isGlobal = version.tenantId === null || version.tenantId === undefined
+            const dedupeKey = `${tenantId ?? ''}:${versionId}`
+            const dedupe = isGlobal ? executedGlobal : executedTenant
+            if (dedupe.has(dedupeKey)) continue
+            dedupe.add(dedupeKey)
+            try {
+              await this.engine.run({
+                versionId,
+                from: '',
+                to: '',
+                mode: 'SCHEDULE',
+                limit: 50,
+                tenantId,
+              })
+              executed += 1
+            } catch (error) {
+              failed += 1
+              this.onError?.(error, versionId)
+            }
           }
         }
-        return { scanned: versions.length, executed, failed }
+        return { scanned, executed, failed }
       })
       return result === null
         ? { scanned: 0, executed: 0, failed: 0, skipped: true }

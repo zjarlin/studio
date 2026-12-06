@@ -234,6 +234,52 @@ export class RuleStore {
     return rows.map(versionOf)
   }
 
+  /**
+   * 周期任务要扫描的租户集合。
+   *
+   * 全局规则必须在每个设备租户下各执行一次，否则 `tenantId = NULL` 只能扫到
+   * NULL 租户设备，租户设备永远不参与复判。集合由两部分并集组成：
+   * 已发布租户版本的所属租户，以及仍有未删除设备的租户。
+   *
+   * 历史库可能仍有 `tenant_id IS NULL` 的设备，它们也要自己的 NULL 槽位；
+   * NULL 与两个非空租户并存时，全局规则会分别在 NULL 与每个租户下执行。
+   * 版本行与所属定义必须同租户，和 `activeVersions()` 保持同一一致性守卫。
+   */
+  async scheduledTenants(): Promise<Array<string | null>> {
+    const d = this.dialect
+    const b = d.bindings()
+    // SQLite 不接受 `SELECT DISTINCT expr AS alias ... ORDER BY alias` 这种组合，
+    // 排序放在派生表外，PG 与 SQLite 走同一条语句形状。
+    const { rows } = await this.db.query<Row>(
+      `SELECT tenant_id FROM (`
+      + `SELECT DISTINCT ${d.isSqlite ? 'CAST(v.tenant_id AS TEXT)' : 'v.tenant_id'} AS tenant_id `
+      + `FROM iot_rule_version v JOIN iot_rule_definition d `
+      + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
+      + `WHERE d.status='PUBLISHED' AND d.deleted=0 AND d.published_version=v.version `
+      + `AND v.tenant_id IS NOT NULL AND v.tenant_id = d.tenant_id `
+      + `UNION `
+      + `SELECT DISTINCT ${d.isSqlite ? 'CAST(x.tenant_id AS TEXT)' : 'x.tenant_id'} AS tenant_id `
+      + `FROM iot_device x WHERE x.deleted = 0`
+      + `) t ORDER BY tenant_id`,
+      b.bindings,
+    )
+    const tenants: string[] = []
+    let includeNull = false
+    for (const row of rows) {
+      const value = row.tenant_id
+      if (value === null || value === undefined) {
+        includeNull = true
+        continue
+      }
+      const text = String(value)
+      // 租户号只来自数据库十进制列；异常形状跳过，不能让它变成非法租户谓词。
+      if (/^\d+$/.test(text) && !tenants.includes(text)) tenants.push(text)
+    }
+    // 排序放在 JS 侧，PG 与 SQLite 对 NULL 的默认次序不同，执行顺序不应分叉。
+    tenants.sort()
+    return includeNull || tenants.length === 0 ? [null, ...tenants] : tenants
+  }
+
   async version(id: string, tenantId: string | null = null): Promise<RuleVersionRow | null> {
     const d = this.dialect
     const b = d.bindings()
