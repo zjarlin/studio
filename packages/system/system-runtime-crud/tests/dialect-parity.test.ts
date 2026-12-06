@@ -47,7 +47,7 @@ afterEach(async () => {
   }
 })
 
-function signedIn(permissions: readonly string[], tenantId = 7): HttpContext {
+function signedIn(permissions: readonly string[], tenantId = '7'): HttpContext {
   return {
     principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [] }),
     visitTenantId: tenantId,
@@ -167,7 +167,7 @@ async function expectSameAcrossDialects(fixture: RuntimeDatabase, runtime: Runti
 
   // 别的租户改不动这一行：条件是主键 + 访问租户，不命中就是 404。
   const crossTenant = await runtime
-    .update('ExampleRecord', signedIn(['PUT:/example-record'], 9), { id: createdId, amount: '9' })
+    .update('ExampleRecord', signedIn(['PUT:/example-record'], '9'), { id: createdId, amount: '9' })
     .catch((error: unknown) => error)
   expect(isPlatformError(crossTenant) && crossTenant.kind).toBe('notFound')
 

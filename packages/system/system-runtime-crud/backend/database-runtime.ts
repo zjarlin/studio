@@ -1691,7 +1691,7 @@ function requirePrincipal(context: HttpContext) {
   return context.principal
 }
 
-function visitTenantOf(context: HttpContext): number | null {
+function visitTenantOf(context: HttpContext): string | null {
   return context.visitTenantId ?? null
 }
 

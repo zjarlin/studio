@@ -39,8 +39,8 @@ import {
 function signedIn(
   permissions: readonly string[],
   options: {
-    readonly tenantId?: number
-    readonly visitTenantId?: number
+    readonly tenantId?: string
+    readonly visitTenantId?: string
     /**
      * 角色。
      *
@@ -51,7 +51,7 @@ function signedIn(
     readonly roles?: readonly string[]
   } = {},
 ): HttpContext {
-  const tenantId = options.tenantId ?? 7
+  const tenantId = options.tenantId ?? '7'
   return {
     principal: principal({ userId: 1, userType: 1, tenantId, permissions, roles: [...(options.roles ?? [])] }),
     visitTenantId: options.visitTenantId ?? tenantId,
@@ -244,7 +244,7 @@ describe('权限与租户边界', () => {
         principal: principal({
           userId: 1,
           userType: 1,
-          tenantId: 7,
+          tenantId: '7',
           permissions: ['GET:/example-record'],
           roles: [],
         }),
@@ -296,7 +296,7 @@ describe('分页、筛选与排序', () => {
   test('只返回访问租户的行，且 total 是精确十进制字符串', async () => {
     const result = await runtime.page(
       'ExampleRecord',
-      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
       {},
     ) as { readonly list: readonly { id: string }[]; readonly total: string }
     expect(result.total).toBe('3')
@@ -308,7 +308,7 @@ describe('分页、筛选与排序', () => {
   test('缺省按主键升序、页大小 10', async () => {
     const result = await runtime.page(
       'ExampleRecord',
-      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
       {},
     ) as { readonly list: readonly { id: string }[] }
     expect(result.list.map((row) => row.id)).toEqual(['row-1', 'row-2', 'row-3'])
@@ -317,7 +317,7 @@ describe('分页、筛选与排序', () => {
   test('排序方向与页大小生效，total 不受分页影响', async () => {
     const result = await runtime.page(
       'ExampleRecord',
-      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
       { orderBy: 'serial', orderDirection: 'desc', pageNo: '1', pageSize: '2' },
     ) as { readonly list: readonly { id: string }[]; readonly total: string }
     expect(result.list.map((row) => row.id)).toEqual(['row-3', 'row-2'])
@@ -327,7 +327,7 @@ describe('分页、筛选与排序', () => {
   test('第二页只回剩下的行', async () => {
     const result = await runtime.page(
       'ExampleRecord',
-      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
       { orderBy: 'serial', orderDirection: 'asc', pageNo: '2', pageSize: '2' },
     ) as { readonly list: readonly { id: string }[] }
     expect(result.list.map((row) => row.id)).toEqual(['row-3'])
@@ -336,7 +336,7 @@ describe('分页、筛选与排序', () => {
   test('等值筛选按列类型规范化后命中', async () => {
     const result = await runtime.page(
       'ExampleRecord',
-      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
       { name: '示例 2', amount: '2.5000' },
     ) as { readonly list: readonly { id: string }[] }
     expect(result.list.map((row) => row.id)).toEqual(['row-2'])
@@ -345,7 +345,7 @@ describe('分页、筛选与排序', () => {
   test('$ 前缀的参数不进条件', async () => {
     const result = await runtime.page(
       'ExampleRecord',
-      signedIn(['GET:/example-record'], { visitTenantId: 9 }),
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
       { $ignored: '不会进入条件' },
     ) as { readonly total: string }
     expect(result.total).toBe('3')
@@ -470,7 +470,7 @@ describe('写入', () => {
   test('新增生成字符串主键，租户由服务端注入，只读字段被忽略', async () => {
     const created = await runtime.create(
       'ExampleRecord',
-      signedIn(['POST:/example-record'], { visitTenantId: 11 }),
+      signedIn(['POST:/example-record'], { visitTenantId: '11' }),
       {
         id: '客户端伪造主键',
         name: '新增记录',
@@ -561,7 +561,7 @@ describe('写入', () => {
     )
     await runtime.update(
       'ExampleRecord',
-      signedIn(['PUT:/example-record'], { visitTenantId: 13 }),
+      signedIn(['PUT:/example-record'], { visitTenantId: '13' }),
       // `readonlyValue` 随整表单提交：`storage.update = false` 时忽略，不报错也不改。
       { id: 'row-1', amount: '2.5000', readonlyValue: '尝试覆盖只读值' },
     )
@@ -579,7 +579,7 @@ describe('写入', () => {
     await expectPlatformError(
       runtime.update(
         'ExampleRecord',
-        signedIn(['PUT:/example-record'], { visitTenantId: 99 }),
+        signedIn(['PUT:/example-record'], { visitTenantId: '99' }),
         { id: 'row-1', amount: '9' },
       ),
       'notFound',
@@ -593,14 +593,14 @@ describe('写入', () => {
       ['row-1', 13, '示例', '1.00', '1'],
     )
     await expectPlatformError(
-      runtime.delete('ExampleRecord', signedIn(['DELETE:/example-record'], { visitTenantId: 99 }), 'row-1'),
+      runtime.delete('ExampleRecord', signedIn(['DELETE:/example-record'], { visitTenantId: '99' }), 'row-1'),
       'notFound',
     )
     expect(await rowCount(db, 'example_record')).toBe(1)
 
     expect(await runtime.delete(
       'ExampleRecord',
-      signedIn(['DELETE:/example-record'], { visitTenantId: 13 }),
+      signedIn(['DELETE:/example-record'], { visitTenantId: '13' }),
       'row-1',
     )).toBe(true)
     expect(await rowCount(db, 'example_record')).toBe(0)
@@ -1114,7 +1114,7 @@ describe('缓存与动态实体', () => {
 
   test('多张运行期描述符共存，且同连接上的静态模型不被冲掉', async () => {
     for (const resource of [EXAMPLE_RESOURCE, UNBOUND_RESOURCE, DECIMAL_RESOURCE]) {
-      await runtime.page(resource.code, signedIn(['*:*'], { visitTenantId: 7 }), {})
+      await runtime.page(resource.code, signedIn(['*:*'], { visitTenantId: '7' }), {})
     }
     // 三张运行期表都登记上了……
     for (const code of ['ExampleRecord', 'UnboundRecord', 'DecimalRecord']) {
@@ -1374,7 +1374,7 @@ describe('服务端补技术列（storage.default / defaultFrom）', () => {
 
   test('声明了补值 ⇒ 客户端只交业务列也能写进去', async () => {
     const runtime = await withTechColumns()
-    const context = signedIn(['GET:/tech', 'POST:/tech', 'PUT:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const context = signedIn(['GET:/tech', 'POST:/tech', 'PUT:/tech'], { tenantId: '42', visitTenantId: '42' })
     const created = await runtime.create('TechColumnRecord', context, { label: '泵一' }) as Record<string, unknown>
 
     // 四位都补上了，而且形状正确。
@@ -1396,7 +1396,7 @@ describe('服务端补技术列（storage.default / defaultFrom）', () => {
 
   test('客户端提交了就不覆盖（表单上那个输入框不能是摆设）', async () => {
     const runtime = await withTechColumns()
-    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: '42', visitTenantId: '42' })
     // `status` 是**唯一**一列「客户端能提交 + 服务端声明了默认值」——用它才测得到
     // 那个顺序。`version` 是 `create: false`：客户端连提交都提交不了（`writableFields`
     // 直接把它滤掉），拿它测这条等于测了个空。
@@ -1414,7 +1414,7 @@ describe('服务端补技术列（storage.default / defaultFrom）', () => {
     // 于是「写进去的 ≠ 读回来的」。这条用例钉住那一档，不必再起一张 DATE 表：
     // 判据是纯函数，直接从 `metadata` 之外的地方测不到，所以用两列同表验证。
     const runtime = await withTechColumns()
-    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: '42', visitTenantId: '42' })
     const created = await runtime.create('TechColumnRecord', context, { label: '日期形状' }) as Record<string, unknown>
     // 默认那一列是 `datetime`（`createTime` 的 `type: 'datetime'`）⇒ 带时分秒。
     expect(String(created.createTime)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)
@@ -1435,7 +1435,7 @@ describe('服务端补技术列（storage.default / defaultFrom）', () => {
 
   test('没声明补值的列行为逐字不变（既有 14 条登记一条都没写过这两位）', async () => {
     const runtime = await withTechColumns()
-    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: 42, visitTenantId: 42 })
+    const context = signedIn(['GET:/tech', 'POST:/tech'], { tenantId: '42', visitTenantId: '42' })
     const created = await runtime.create('TechColumnRecord', context, { label: '原样' }) as Record<string, unknown>
     // `label` 既没有 default 也没有 defaultFrom、又没提交 ⇒ 就是一个普通可空列，落 NULL。
     const stored = await db.query<{ label: string | null }>(

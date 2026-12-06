@@ -41,8 +41,8 @@ afterEach(async () => {
 /** 已登录的 HttpContext。岗位没有 `tenant_id` 列，`visitTenantId` 不参与任何条件。 */
 function adminContext(): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: [] },
-    visitTenantId: 2002,
+    principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: [] },
+    visitTenantId: '2002',
   }
 }
 

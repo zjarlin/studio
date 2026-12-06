@@ -42,8 +42,8 @@ afterEach(async () => {
 /** 已登录的超管（租户 2002）。 */
 function adminContext(): HttpContext {
   return {
-    principal: { userId: 1, userType: 2, tenantId: 2002, permissions: [], roles: ['super_admin'] },
-    visitTenantId: 2002,
+    principal: { userId: 1, userType: 2, tenantId: '2002', permissions: [], roles: ['super_admin'] },
+    visitTenantId: '2002',
   }
 }
 
@@ -342,8 +342,8 @@ describe('`PUT /{base}/update`：返回受影响行数', () => {
   test('`notifyTemplate/update`：平台级表（无租户列），换租户也能改', async () => {
     const { db, write } = await harness()
     const otherTenant: HttpContext = {
-      principal: { userId: 1, userType: 2, tenantId: 9999, permissions: [], roles: [] },
-      visitTenantId: 9999,
+      principal: { userId: 1, userType: 2, tenantId: '9999', permissions: [], roles: [] },
+      visitTenantId: '9999',
     }
     expect(await write.update('notifyTemplate', otherTenant, { id: '3001', name: 'NM2' })).toBe(1)
     expect((await templateRow(db, '3001'))?.name).toBe('NM2')

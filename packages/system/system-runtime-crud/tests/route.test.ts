@@ -23,8 +23,8 @@ import type { RuntimeCrud, RuntimeCrudApi } from '../backend/database-runtime.ts
  * 这里只测协议，所以 facade 是记录实现。
  */
 const SIGNED_IN: HttpContext = {
-  principal: principal({ userId: 7, userType: 1, tenantId: 2002, permissions: [], roles: ['operator'] }),
-  visitTenantId: 2002,
+  principal: principal({ userId: 7, userType: 1, tenantId: '2002', permissions: [], roles: ['operator'] }),
+  visitTenantId: '2002',
   accessToken: 'access-token',
 }
 

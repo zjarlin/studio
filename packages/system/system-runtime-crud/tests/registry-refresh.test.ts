@@ -106,8 +106,8 @@ function fakeDb(input: {
 
 function signedIn(permissions: readonly string[]): HttpContext {
   return {
-    principal: principal({ userId: 1, userType: 1, tenantId: 7, permissions, roles: [] }),
-    visitTenantId: 7,
+    principal: principal({ userId: 1, userType: 1, tenantId: '7', permissions, roles: [] }),
+    visitTenantId: '7',
   }
 }
 
