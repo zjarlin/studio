@@ -11,6 +11,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { stringifyJsonPreservingIntegers } from '@zjarlin/platform-http/shared'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { AlarmEvent } from './alarm-socket-hub.ts'
 
@@ -31,7 +32,12 @@ export class AlarmEventOutbox {
     this.dialect = alertSql(db)
   }
 
-  /** 在给定事务 session 里写 outbox。session 由调用方从 `db.connection().transaction()` 拿。 */
+  /**
+   * 在给定事务 session 里写 outbox。session 由调用方从 `db.connection().transaction()` 拿。
+   *
+   * 载荷来自规则上下文，可能带着 19 位设备号或告警号。保真序列化让这类整数按
+   * 原文写进 `jsonb`，与浏览器随后从 `replay()` 拿到的值逐字节一致。
+   */
   async appendInSession(
     session: Pick<Db, 'query'>,
     event: AlarmEvent,
@@ -42,7 +48,7 @@ export class AlarmEventOutbox {
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
-        + `${jsonParam(d, b.add(JSON.stringify(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
+        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )
@@ -57,7 +63,7 @@ export class AlarmEventOutbox {
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
-        + `${jsonParam(d, b.add(JSON.stringify(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
+        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     )

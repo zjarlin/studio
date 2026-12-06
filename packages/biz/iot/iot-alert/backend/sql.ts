@@ -7,6 +7,7 @@
  * 与 `iot-assembly/backend/sql.ts` 同口径（不跨包依赖，告警域自己持有一份）。
  */
 import { placeholderOf, type Db, type DbDialect } from '@zjarlin/grm-db/backend'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 
 export type AlertSqlConnection = Pick<Db, 'connection'>
 
@@ -70,7 +71,7 @@ export class AlertSql {
     return out
   }
 
-  /** JSON 参数：PG 显式 `::jsonb`，SQLite 裸 `?`（业务先 JSON.stringify）。 */
+  /** JSON 参数：PG 显式 `::jsonb`，SQLite 裸 `?`（业务侧写库前使用保真序列化）。 */
   jsonParam(): string {
     return this.isSqlite ? '?' : '?::jsonb'
   }
@@ -116,26 +117,38 @@ export class AlertSql {
 
   /** JSON 列值归一化：PG 可能给对象，sql.js 给文本。 */
   jsonValue(value: unknown): Record<string, unknown> {
-    if (value === null || value === undefined) return {}
-    if (typeof value === 'object') return value as Record<string, unknown>
-    try {
-      const parsed: unknown = JSON.parse(String(value))
-      return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? parsed as Record<string, unknown>
-        : {}
-    } catch {
-      return {}
-    }
+    const parsed = this.jsonTextValue(value)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {}
   }
 
   jsonList(value: unknown): unknown[] {
-    if (Array.isArray(value)) return value
-    if (typeof value !== 'string') return []
+    const parsed = this.jsonTextValue(value)
+    return Array.isArray(parsed) ? parsed : []
+  }
+
+  /**
+   * JSON 文本 → 保真值。
+   *
+   * `jsonValue()` / `jsonList()` 的读侧都把原文解析成 JS 值，再用普通
+   * `JSON.stringify()` 送进响应或规则匹配 —— 19 位整数在这一步会再次舍入。
+   * `parseJsonPreservingNumbers()` 把超出安全整数范围的整数 token 记成
+   * `JSON.rawJSON` 标记，信封序列化时按原文写回。
+   *
+   * 标记只在不安全整数上出现，普通整数/浮点仍是普通 `number`，因此调用方的
+   * 数值判据要保持 `jsonNumberValue()`，字符串判据要保持 `jsonTokenText()`
+   * （见 `notify-resolve-service` 与 `alarm-event-outbox`）。
+   */
+  private jsonTextValue(value: unknown): unknown {
+    if (value === null || value === undefined) return null
+    if (typeof value !== 'string') return value
+    const text = value.trim()
+    if (text.length === 0) return null
     try {
-      const parsed: unknown = JSON.parse(value)
-      return Array.isArray(parsed) ? parsed : []
+      return parseJsonPreservingNumbers(text)
     } catch {
-      return []
+      return null
     }
   }
 }

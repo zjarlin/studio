@@ -23,6 +23,11 @@ export interface AlarmEventPayload {
   alarmContent?: string
   alarmTime?: string
   processStatus?: string
+  /** 通知策略 channel=4 的定向投递标记；这类帧不推进重连游标。 */
+  notifyDelivery?: boolean
+  /** 定向投递的可选标题与正文，兼容模板渲染结果。 */
+  title?: string
+  content?: string
 }
 
 export type AlarmFrame =

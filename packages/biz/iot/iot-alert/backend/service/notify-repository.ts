@@ -7,6 +7,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { jsonTokenText, stringifyJsonPreservingIntegers } from '@zjarlin/platform-http/shared'
 import type {
   NotifyGroup,
   NotifyGroupMember,
@@ -76,7 +77,7 @@ export class NotifyRepository {
         tenantId: nullableText(row.tenant_id),
         name: String(row.name ?? ''),
         status: Number(row.status ?? 0),
-        matchConditions: this.sql.jsonValue(row.match_conditions),
+        matchConditions: groupIdsAsText(this.sql.jsonValue(row.match_conditions)),
         effectiveWindow: row.effective_window === null || row.effective_window === undefined
           ? null
           : this.sql.jsonValue(row.effective_window),
@@ -92,17 +93,25 @@ export class NotifyRepository {
     return all.filter((policy) => policy.status === 1)
   }
 
+  /**
+   * 保存通知策略。
+   *
+   * 两个 JSON 列必须用保真序列化：控制器交给这里的对象来自
+   * `receiveJsonBody()`，19 位整数在值上已经舍过，原文只记在旁表里。
+   * 普通 `JSON.stringify()` 会把 `{"groupIds":[2080523674778288136]}` 静默写成
+   * `…000`，随后 `membersOfGroups()` 查不到任何成员，通知计划为空。
+   */
   async savePolicy(policy: NotifyPolicy): Promise<string> {
     const d = this.sql
     return this.db.connection().transaction(async (session) => {
       const b = d.bindings()
       const name = b.add(policy.name)
       const status = b.add(policy.status)
-      const match = b.add(JSON.stringify(policy.matchConditions ?? {}))
+      const match = b.add(stringifyJsonPreservingIntegers(policy.matchConditions ?? {}))
       const window = b.add(
         policy.effectiveWindow === null || policy.effectiveWindow === undefined
           ? null
-          : JSON.stringify(policy.effectiveWindow),
+          : stringifyJsonPreservingIntegers(policy.effectiveWindow),
       )
       const repeat = b.add(policy.repeatIntervalSeconds ?? null)
       const escalation = b.add(policy.escalationPolicyId ?? null)
@@ -318,7 +327,7 @@ export class NotifyRepository {
     )
     return rows.map((row) => ({
       id: String(row.id),
-      matcher: this.sql.jsonValue(row.matcher),
+      matcher: groupIdsAsText(this.sql.jsonValue(row.matcher)),
       startsAt: this.sql.timeText(row.starts_at) ?? '',
       endsAt: this.sql.timeText(row.ends_at) ?? '',
       reason: String(row.reason ?? ''),
@@ -326,13 +335,14 @@ export class NotifyRepository {
     }))
   }
 
+  /** 静默匹配器同样要保留请求体里的 19 位整数原文（理由见 `savePolicy()`）。 */
   async createSilence(input: SilenceInput): Promise<string> {
     const d = this.sql
     const b = d.bindings()
     const inserted = await this.db.query<{ readonly id: unknown }>(
       d.sql(
         `INSERT INTO iot_notify_silence(matcher,starts_at,ends_at,reason,status,created_at) `
-        + `VALUES (${jsonSlot(d, b.add(JSON.stringify(input.matcher ?? {})))},`
+        + `VALUES (${jsonSlot(d, b.add(stringifyJsonPreservingIntegers(input.matcher ?? {})))},`
         + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(input.reason)},`
         + `1,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
@@ -346,7 +356,7 @@ export class NotifyRepository {
     const b = d.bindings()
     const updated = await this.db.query(
       d.sql(
-        `UPDATE iot_notify_silence SET matcher=${jsonSlot(d, b.add(JSON.stringify(input.matcher ?? {})))}, `
+        `UPDATE iot_notify_silence SET matcher=${jsonSlot(d, b.add(stringifyJsonPreservingIntegers(input.matcher ?? {})))}, `
         + `starts_at=${b.add(input.startsAt)}, ends_at=${b.add(input.endsAt)}, reason=${b.add(input.reason)} `
         + `WHERE ${d.idEquals('id', id, b)}`,
       ),
@@ -427,6 +437,38 @@ export class NotifyRepository {
 /** PG 的 JSON 绑定要 `::jsonb`；占位符已由 bindings 生成，只需在片段后追加 cast。 */
 function jsonSlot(d: AlertSql, placeholderText: string): string {
   return d.isSqlite ? placeholderText : `${placeholderText}::jsonb`
+}
+
+/**
+ * 响应 DTO 边界把 `groupIds` 收敛成十进制字符串数组。
+ *
+ * 库内历史行可能是 JSON 数字 token，甚至越过 JS 安全整数范围。即使仓储用
+ * `parseJsonPreservingNumbers()` 把原文保真到响应正文，浏览器读回时仍会用
+ * `JSON.parse()` 把这个数字舍成附近另一个值。`groupIds` 是前端会选择、编辑并
+ * 回传的业务主键，因此必须在 DTO 边界改成字符串；其余任意 JSON 字段保持原形状。
+ */
+function groupIdsAsText(value: Record<string, unknown>): Record<string, unknown> {
+  const groupIds = value.groupIds
+  if (!Array.isArray(groupIds)) return value
+  return {
+    ...value,
+    groupIds: groupIds.flatMap((item) => {
+      const id = decimalIdText(item)
+      return id === null ? [] : [id]
+    }),
+  }
+}
+
+/** 保真数字标记 / 字符串 / 安全整数 → 十进制原文；其它形状不冒充主键。 */
+function decimalIdText(value: unknown): string | null {
+  const token = jsonTokenText(value)
+  if (token !== undefined) return /^\d+$/.test(token) ? token : null
+  if (typeof value === 'string') {
+    const text = value.trim()
+    return /^\d+$/.test(text) ? text : null
+  }
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value)
+  return null
 }
 
 function nullableText(value: unknown): string | null {

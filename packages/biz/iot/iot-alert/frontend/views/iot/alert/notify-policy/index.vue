@@ -243,6 +243,7 @@ import {
   type SilenceInput,
   type SilenceView
 } from '../../../../../shared/index.ts'
+import { stringIdsOf } from '../notify-identifiers.ts'
 
 defineOptions({ name: 'NotifyPolicyPage' })
 
@@ -257,7 +258,7 @@ const formVisible = ref(false)
 const formRef = ref()
 const form = ref<NotifyPolicy>(emptyPolicy())
 const selectedRuleCodes = ref<string[]>([])
-const selectedGroupIds = ref<number[]>([])
+const selectedGroupIds = ref<string[]>([])
 const repeatInterval = ref<number | undefined>()
 const formTitle = computed(() => (form.value.id ? '编辑通知策略' : '新增通知策略'))
 const silenceVisible = ref(false)
@@ -268,7 +269,7 @@ const silenceTitle = computed(() => (editingSilenceId.value ? '编辑静默窗�
 
 // 候选项：规则编码 + 通知组 + 各渠道模板。编辑历史策略时，把已选但不在候选里的值补进去，避免回显丢失。
 const ruleChoices = ref<Array<{ ruleCode: string; name: string }>>([])
-const groupChoices = ref<Array<{ id: number; name: string }>>([])
+const groupChoices = ref<Array<{ id: string; name: string }>>([])
 const templateChoices = ref<Record<number, Array<{ code: string; name: string; status: number }>>>({})
 const ruleCodeOptions = computed(() => {
   const options = ruleChoices.value.map((item) => ({ ruleCode: item.ruleCode, name: item.name }))
@@ -367,9 +368,18 @@ async function loadSilences() {
 }
 
 function openForm(row?: NotifyPolicy) {
-  form.value = row ? JSON.parse(JSON.stringify(row)) : emptyPolicy()
+  // 只复制表单会改动的层级。`structuredClone()` / JSON 往返都不能用于整份策略：
+  // `match` 等任意 JSON 子树里的 19 位整数是保真标记，复制会丢原文或直接抛错。
+  form.value = row
+    ? {
+        ...row,
+        matchConditions: { ...row.matchConditions },
+        effectiveWindow: row.effectiveWindow ? { ...row.effectiveWindow } : row.effectiveWindow,
+        channels: row.channels.map((channel) => ({ ...channel }))
+      }
+    : emptyPolicy()
   selectedRuleCodes.value = (form.value.matchConditions.ruleCodes as string[] | undefined)?.map(String) ?? []
-  selectedGroupIds.value = (form.value.matchConditions.groupIds as (string | number)[] | undefined)?.map(Number) ?? []
+  selectedGroupIds.value = stringIdsOf(form.value.matchConditions.groupIds)
   repeatInterval.value = form.value.repeatIntervalSeconds ?? undefined
   formVisible.value = true
   void loadChoices()
@@ -385,7 +395,7 @@ async function loadChoices() {
       .then((groups) => {
         groupChoices.value = (groups ?? [])
           .filter((item) => item.status === 1)
-          .map((item) => ({ id: Number(item.id), name: item.name }))
+          .map((item) => ({ id: String(item.id), name: item.name }))
       })
       .catch(() => {}),
     // 三种渠道各有自己的模板表；WebSocket 无模板。
@@ -412,7 +422,7 @@ function buildConditions(): Record<string, unknown> {
   const conditions: Record<string, unknown> = { ...form.value.matchConditions }
   if (selectedRuleCodes.value.length) conditions.ruleCodes = [...selectedRuleCodes.value]
   else delete conditions.ruleCodes
-  if (selectedGroupIds.value.length) conditions.groupIds = selectedGroupIds.value.map(Number)
+  if (selectedGroupIds.value.length) conditions.groupIds = [...selectedGroupIds.value]
   else delete conditions.groupIds
   return conditions
 }
@@ -472,7 +482,8 @@ async function runPreview() {
 
 function openSilence(row?: SilenceView) {
   editingSilenceId.value = row?.id ?? null
-  editingMatcher.value = row ? JSON.parse(JSON.stringify(row.matcher ?? {})) : {}
+  // 浅复制一层即可：页面只改 `ruleCode`，其余 matcher 子树保持原文标记。
+  editingMatcher.value = row ? { ...row.matcher } : {}
   silence.value = row
     ? {
         reason: row.reason,

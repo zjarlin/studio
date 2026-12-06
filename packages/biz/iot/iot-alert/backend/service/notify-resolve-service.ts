@@ -13,6 +13,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
 import type {
   NotifyGroupMember,
   NotifyPolicy,
@@ -68,9 +69,13 @@ export class NotifyResolveService {
     const inhibited = inhibits.some((rule) =>
       this.matches(rule.source, event)
       && activeAlarms.some((alarm) =>
-        this.matches(rule.target, { ...event, labels: alarmLabelsOf(alarm), level: Number(alarm.alarmLevel ?? event.level) })
+        this.matches(rule.target, {
+          ...event,
+          labels: alarmLabelsOf(alarm),
+          level: numericValue(alarm.alarmLevel ?? event.level),
+        })
         && rule.equalLabels.every((key) =>
-          String(event.labels?.[String(key)] ?? '') === String(alarmLabelsOf(alarm)[String(key)] ?? '')),
+          textValue(event.labels?.[textValue(key)] ?? '') === textValue(alarmLabelsOf(alarm)[textValue(key)] ?? '')),
       ),
     )
     if (inhibited) {
@@ -144,18 +149,18 @@ export class NotifyResolveService {
     const level = conditions.level
     if (level !== undefined && level !== null) {
       const accepted = Array.isArray(level) ? level : [level]
-      if (!accepted.some((value) => Number(value) === event.level)) return false
+      if (!accepted.some((value) => numericValue(value) === event.level)) return false
     }
     const ruleCodes = conditions.ruleCodes
     if (ruleCodes !== undefined && ruleCodes !== null) {
-      const accepted = Array.isArray(ruleCodes) ? ruleCodes.map(String) : [String(ruleCodes)]
+      const accepted = Array.isArray(ruleCodes) ? ruleCodes.map(textValue) : [textValue(ruleCodes)]
       const code = event.labels?.ruleCode ?? event.variables?.ruleCode
-      if (code === undefined || !accepted.includes(String(code))) return false
+      if (code === undefined || !accepted.includes(textValue(code))) return false
     }
     const match = conditions.match
     if (match !== undefined && match !== null && typeof match === 'object' && !Array.isArray(match)) {
       for (const [key, expected] of Object.entries(match as Record<string, unknown>)) {
-        if (String(event.labels?.[key] ?? '') !== String(expected)) return false
+        if (textValue(event.labels?.[key] ?? '') !== textValue(expected)) return false
       }
     }
     return true
@@ -167,8 +172,8 @@ export class NotifyResolveService {
     const start = window.startHour
     const end = window.endHour
     if (start === undefined || end === undefined) return true
-    const from = Number(start)
-    const to = Number(end)
+    const from = numericValue(start)
+    const to = numericValue(end)
     if (!Number.isFinite(from) || !Number.isFinite(to)) return true
     const hour = new Date().getHours()
     return from <= to ? hour >= from && hour < to : hour >= from || hour < to
@@ -280,25 +285,50 @@ export function templateParamsOf(
   return params
 }
 
+/**
+ * `groupIds` 可能来自请求体（数组）或旧库里的 JSON 文本。
+ *
+ * 读侧交给这里的值已经过 `parseJsonPreservingNumbers()`：19 位整数是
+ * `JSON.rawJSON` 标记，`String(标记)` 会抛 `TypeError: No default value`。
+ * 先用 `jsonTokenText()` 取原文，再按十进制判据过滤。
+ */
 function jsonIds(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String).filter((id) => /^\d+$/.test(id))
+  if (Array.isArray(value)) {
+    return value.map(textValue).filter((id) => /^\d+$/.test(id))
+  }
   if (typeof value !== 'string') return []
   try {
-    const parsed: unknown = JSON.parse(value)
+    // 旧行可能把整个数组再编码成文本；这一支同样要保真，否则 19 位整数
+    // 会在普通 `JSON.parse()` 时舍成附近另一个值。
+    const parsed: unknown = parseJsonPreservingNumbers(value)
     return Array.isArray(parsed)
-      ? parsed.map(String).filter((id) => /^\d+$/.test(id))
+      ? parsed.map(textValue).filter((id) => /^\d+$/.test(id))
       : []
   } catch {
     return []
   }
 }
 
+/** 保真数字标记 → 原文，其余值按 JS 字符串规则。 */
+function textValue(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  return jsonTokenText(value) ?? String(value)
+}
+
+/** 保真数字标记 → 数值，普通值走 `Number()`。 */
+function numericValue(value: unknown): number {
+  const token = jsonTokenText(value)
+  return token === undefined ? Number(value) : Number(token)
+}
+
 function alarmLabelsOf(row: Record<string, unknown>): Record<string, string> {
   const dedupKey = row.dedupKey
   if (dedupKey === null || dedupKey === undefined) return {}
-  const parsed = typeof dedupKey === 'string' ? JSON.parse(dedupKey) as unknown : dedupKey
+  const parsed = typeof dedupKey === 'string'
+    ? parseJsonPreservingNumbers(dedupKey)
+    : dedupKey
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
   return Object.fromEntries(
-    Object.entries(parsed as Record<string, unknown>).map(([key, value]) => [key, String(value)]),
+    Object.entries(parsed as Record<string, unknown>).map(([key, value]) => [key, textValue(value)]),
   )
 }

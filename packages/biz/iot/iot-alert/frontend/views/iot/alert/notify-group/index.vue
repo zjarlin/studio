@@ -123,6 +123,7 @@ import {
   type NotifyGroupMember,
   type NotifyMemberType
 } from '../../../../../shared/index.ts'
+import { positiveDecimalIdText } from '../notify-identifiers.ts'
 
 defineOptions({ name: 'NotifyGroupPage' })
 
@@ -146,7 +147,7 @@ const currentGroup = ref<NotifyGroup | null>(null)
 const editingMemberId = ref<EntityId | undefined>(undefined)
 const memberForm = ref({
   memberType: 'ROLE' as NotifyMemberType,
-  memberId: undefined as number | undefined,
+  memberId: undefined as string | undefined,
   contactOverride: ''
 })
 
@@ -154,8 +155,14 @@ const memberForm = ref({
 const memberIdOptions = computed(() => {
   const isUser = memberForm.value.memberType === 'USER'
   const options = isUser
-    ? userOpts.value.map((item) => ({ id: Number(item.id), label: `${item.nickname}（#${item.id}）` }))
-    : roleOpts.value.map((item) => ({ id: Number(item.id), label: `${item.name}（${item.code ?? item.id}）` }))
+    ? userOpts.value.flatMap((item) => {
+      const id = positiveDecimalIdText(item.id)
+      return id === undefined ? [] : [{ id, label: `${item.nickname}（#${id}）` }]
+    })
+    : roleOpts.value.flatMap((item) => {
+      const id = positiveDecimalIdText(item.id)
+      return id === undefined ? [] : [{ id, label: `${item.name}（${item.code ?? id}）` }]
+    })
   const current = memberForm.value.memberId
   if (current && !options.some((option) => option.id === current)) {
     options.unshift({ id: current, label: `#${current}（历史数据，请核对）` })
@@ -173,9 +180,10 @@ function memberTypeLabel(type: NotifyMemberType): string {
 
 /** 表格里把成员 ID 反查为昵称/角色名，便于核对（历史数据回退显示 ID）。 */
 function memberLabel(row: NotifyGroupMember): string {
-  const id = Number(row.memberId)
+  const id = positiveDecimalIdText(row.memberId)
+  if (id === undefined) return '#（非法编号）'
   const pool = row.memberType === 'USER' ? userOpts.value : roleOpts.value
-  const found = pool.find((item) => Number(item.id) === id)
+  const found = pool.find((item) => positiveDecimalIdText(item.id) === id)
   const name = found
     ? ('nickname' in found ? found.nickname : found.name)
     : undefined
@@ -277,7 +285,7 @@ function editMember(row: NotifyGroupMember) {
   editingMemberId.value = row.id
   memberForm.value = {
     memberType: row.memberType,
-    memberId: Number(row.memberId),
+    memberId: positiveDecimalIdText(row.memberId),
     contactOverride: row.contactOverride ?? ''
   }
 }
@@ -286,7 +294,7 @@ async function submitMember() {
   const groupId = currentGroup.value?.id
   if (!groupId) return
   const memberId = memberForm.value.memberId
-  if (!memberId || memberId <= 0) {
+  if (memberId === undefined) {
     message.warning('请选择成员')
     return
   }
