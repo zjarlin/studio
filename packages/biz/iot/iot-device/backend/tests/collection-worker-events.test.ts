@@ -476,6 +476,19 @@ describe('CollectionWorker 事件订阅', () => {
     await worker.dispose()
   })
 
+  test('任务取消后迟到的协议回调不再落库', async () => {
+    // 取消返回后，协议层可能还会把一条已排队的事件交给旧回调；任务已经停止，
+    // 就不能再往旧装配里写。这里在 dispose 之后手动调用回调来钉住守卫。
+    const { worker, storeCalls, eventCalls } = harness({ events: [subscriptionEvent('alarm')] })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+    const call = eventCalls[0]!
+    await worker.dispose()
+    expect(call.signal?.aborted).toBe(true)
+    await call.listener({ data: { Message: '取消后的迟到事件' } })
+    expect(storeCalls).toHaveLength(0)
+  })
+
   test('事件落库一次瞬时失败后重试成功，订阅不被打断', async () => {
     const { worker, storeCalls, eventCalls } = harness({
       events: [subscriptionEvent('alarm')],

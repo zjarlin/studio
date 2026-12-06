@@ -435,6 +435,9 @@ export class CollectionWorker {
     sourceTimeMillis: number | null | undefined,
     signal: AbortSignal,
   ): Promise<boolean> {
+    // 协议层建订/取消与回调投递不是同一原子步骤：取消返回后仍可能有一条已排队
+    // 的事件进入回调。任务已经停止时不再写库，避免旧装配在停止后才落一条事件。
+    if (signal.aborted) return true
     try {
       validateEventData(event.key, eventSchema, data)
     } catch (error) {
@@ -466,6 +469,8 @@ export class CollectionWorker {
     signal: AbortSignal,
   ): Promise<boolean> {
     for (let attempt = 1; attempt <= EVENT_WRITE_ATTEMPTS; attempt += 1) {
+      // 每次尝试前都检查：等待退避期间任务可能已被取消，不能在取消后补写。
+      if (signal.aborted) return true
       try {
         return await this.store.appendObservedEvent(view, {
           key: event.key,
