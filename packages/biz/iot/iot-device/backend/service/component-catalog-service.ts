@@ -101,7 +101,7 @@ export class ComponentCatalogService {
   // ---------------------------------------------------------------- 读
 
   /** `GET /iot/component?keyword=`。 */
-  async list(keyword: string | null, tenantId: number | null): Promise<readonly ComponentDefinitionView[]> {
+  async list(keyword: string | null, tenantId: string | null): Promise<readonly ComponentDefinitionView[]> {
     // 原实现是一条 `catalog inner join node left join MODEL 边` 的语句。谓词端口没有
     // join 入口，所以拆成「可见组件 → MODEL 边」两段，`leftJoin` 的语义由第二段
     // 查不到时 `modelId` 缺席表达。
@@ -153,7 +153,7 @@ export class ComponentCatalogService {
     keyword: string | null,
     latestOnly: boolean,
     limit: number,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly ModelDocumentView[]> {
     const trimmed = keyword?.trim() ?? ''
     const cap = clampLimit(limit)
@@ -182,7 +182,7 @@ export class ComponentCatalogService {
   }
 
   /** `GET /iot/component/models/{id}`。 */
-  async model(id: string, tenantId: number | null): Promise<ModelDocumentView> {
+  async model(id: string, tenantId: string | null): Promise<ModelDocumentView> {
     const bound = bindId(id) ?? id
     const rows = await this.rowsOf<ModelRow>(null, MODEL, MODEL_PROPERTIES, {
       filters: [{ kind: 'equals', property: 'id', value: bound }],
@@ -241,7 +241,7 @@ export class ComponentCatalogService {
    *
    * 台账第 91 条记了这条偏离与它的影响面。
    */
-  async publishModel(input: ModelPublishInput, tenantId: number | null): Promise<ModelDocumentView> {
+  async publishModel(input: ModelPublishInput, tenantId: string | null): Promise<ModelDocumentView> {
     // ① 键格式（**先于**文档）：与物模型文档里的键同一条规则，服务端唯一判定处。
     const key = (input.key ?? '').trim()
     if (!MODEL_KEY_PATTERN.test(key) || key !== (input.key ?? '')) {
@@ -299,7 +299,7 @@ export class ComponentCatalogService {
    * 与组件删除不同：引用数是 `base_node_relation(relation='MODEL')` 的入边，
    * 且共享模型（tenant_id NULL）只允许所属租户删（这里tenantId 为空时不拦）。
    */
-  async removeModel(id: string, tenantId: number | null): Promise<{ readonly deleted: true }> {
+  async removeModel(id: string, tenantId: string | null): Promise<{ readonly deleted: true }> {
     await this.db.transaction(async (session) => {
       const node = bindId(id) ?? id
       // ① 节点行：未归档 + 租户可见，取 `tenantId` 一列判「共享」。
@@ -324,7 +324,7 @@ export class ComponentCatalogService {
   }
 
   /** `POST /iot/component` —— 新建/更新组件定义。 */
-  async save(input: ComponentSaveInput, tenantId: number | null): Promise<ComponentDefinitionView> {
+  async save(input: ComponentSaveInput, tenantId: string | null): Promise<ComponentDefinitionView> {
     const protocol = input.protocol
     const driver = protocol?.driverId?.trim() ?? ''
     if (driver.length === 0) throw businessError(400, '请选择组件协议')
@@ -409,7 +409,7 @@ export class ComponentCatalogService {
   }
 
   /** `DELETE /iot/component/{id}` —— 仍被引用则拒绝，否则软删节点。 */
-  async remove(id: string, tenantId: number | null): Promise<{ readonly deleted: true }> {
+  async remove(id: string, tenantId: string | null): Promise<{ readonly deleted: true }> {
     await this.db.transaction(async (session) => {
       const node = bindId(id) ?? id
       const owned = await this.rowsOf<{ readonly id: unknown }>(session, NODE, ['id'], {
@@ -459,7 +459,7 @@ export class ComponentCatalogService {
   private async visibleNodeIds(
     session: OrmSession | null,
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<ReadonlySet<string>> {
     if (ids.length === 0) return new Set()
     const rows = await this.rowsOf<{ readonly id: unknown }>(session, NODE, ['id'], {
@@ -470,7 +470,7 @@ export class ComponentCatalogService {
   }
 
   /** 单组件读取（保存后回读用），带 MODEL 边与租户过滤。 */
-  private async componentById(id: string, tenantId: number | null): Promise<ComponentDefinitionView> {
+  private async componentById(id: string, tenantId: string | null): Promise<ComponentDefinitionView> {
     const bound = bindId(id) ?? id
     const rows = await this.rowsOf<{
       readonly id: unknown
@@ -495,7 +495,7 @@ export class ComponentCatalogService {
   }
 
   /** 取模型行（含 modelKey / title / document），供 save 校验点位与派生 key。 */
-  private async modelRow(session: OrmSession, id: string, tenantId: number | null): Promise<ModelRow> {
+  private async modelRow(session: OrmSession, id: string, tenantId: string | null): Promise<ModelRow> {
     const bound = bindId(id) ?? id
     const rows = await this.rowsOf<ModelRow>(session, MODEL, MODEL_PROPERTIES, {
       filters: [{ kind: 'equals', property: 'id', value: bound }],
@@ -519,7 +519,7 @@ export class ComponentCatalogService {
    * 共享模型的版本号不能与租户模型的版本号混在一条序列上，否则同一 `model_key`
    * 会在两个 scope 里各跳各的号。Kotlin 原文是 `tenant_id IS NOT DISTINCT FROM ?`。
    */
-  private async latestVersion(session: OrmSession, candidate: string, tenantId: number | null): Promise<number> {
+  private async latestVersion(session: OrmSession, candidate: string, tenantId: string | null): Promise<number> {
     if (candidate.length === 0 || !MODEL_KEY_PATTERN.test(candidate)) return 0
     const tenantClause = tenantId === null ? 'n.tenant_id IS NULL' : 'n.tenant_id = ' + this.placeholder(2)
     const rows = await session.query<{ readonly latest: unknown }>(
@@ -584,7 +584,7 @@ export class ComponentCatalogService {
   private async modelsLatest(
     keyword: string | null,
     limit: number,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<readonly ModelDocumentView[]> {
     const params: unknown[] = []
     const p = (value: unknown): string => {

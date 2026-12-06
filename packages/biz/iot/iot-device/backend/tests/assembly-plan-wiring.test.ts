@@ -67,20 +67,20 @@ describe('空装配下三条端点都先撞「设备尚未配置物模型」', (
   test('ThingDescriptionService.describe()（= GET /assembly/description）', async () => {
     // `effective` 传 `null`：判据必须在用到它**之前**就抛，否则这条会以 TypeError 绿。
     const service = new ThingDescriptionService(views as never, null as never)
-    expect(await messageOf(() => service.describe('device', 'dev-1', 7, 'http://x'))).toBe('设备尚未配置物模型')
+    expect(await messageOf(() => service.describe('device', 'dev-1', '7', 'http://x'))).toBe('设备尚未配置物模型')
   })
 
   test('TelemetryQueryService.preview()（= POST /assembly/read）', async () => {
     // 第二个参数是 `db`：判据在取数之前，所以传 `null` 也应当照抛。
     const service = new TelemetryQueryService(null as never, views as never)
-    expect(await messageOf(() => service.preview('device', 'dev-1', 7, null))).toBe('设备尚未配置物模型')
+    expect(await messageOf(() => service.preview('device', 'dev-1', '7', null))).toBe('设备尚未配置物模型')
   })
 
   test('产品那一条也先撞 400（产品导出 TD 的拒绝文案在 plan 之后）', async () => {
     // Kotlin 的顺序：`require(owner.kind == DEVICE)` 在前，所以产品仍然是
     // 「产品请导出物模型…」。这一条守着「别把 plan 校验提到产品判据之前」。
     const service = new ThingDescriptionService(views as never, null as never)
-    expect(await messageOf(() => service.describe('product', 'p-1', 7, 'http://x')))
+    expect(await messageOf(() => service.describe('product', 'p-1', '7', 'http://x')))
       .toBe('产品请导出物模型，设备实例才能导出 Thing Description')
   })
 })

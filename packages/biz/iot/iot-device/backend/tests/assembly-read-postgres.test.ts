@@ -492,7 +492,7 @@ async function update(
 describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
   test('本体：模型 / 产品 / 状态 / 协议 / 两条连接按边上的 sort 排', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       expect(view.owner).toEqual({ kind: 'DEVICE', id: DEVICE })
       expect(view.nodeId).toBe(OWNER)
       // `revision` 是 BIGINT，端口投影成文本 —— 与 `Number()` 无关的那一支。
@@ -508,7 +508,7 @@ describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
 
   test('组件：归档的与缺 MODEL 边的都不出现', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       expect(view.configuration.components).toHaveLength(1)
       const [component] = view.configuration.components
       expect(component?.key).toBe('pump')
@@ -519,7 +519,7 @@ describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
 
   test('点位键：`组件键.实例键.` 前缀在 PG 上也由 JS 拼出（不是 SQL 的 `||`）', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       const keys = view.configuration.properties.map((point) => point.key).sort()
       expect(keys).toEqual(['flow', 'pump.pump1.rpm'])
       const rpm = view.configuration.properties.find((point) => point.key === 'pump.pump1.rpm')
@@ -546,7 +546,7 @@ describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
 
   test('models：`document` 经 `jsonb::text` 交出 JSON 字符串（不是 `[object Object]`）', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       const ids = view.models.map((model) => model.id).sort()
       expect(ids).toEqual([MODEL, COMPONENT_MODEL].sort())
       const waterTank = view.models.find((model) => model.id === MODEL)
@@ -562,10 +562,10 @@ describe.skipIf(url === undefined)('组件库（真 PostgreSQL）', () => {
   test('list：MODEL 边回填 modelId，中文关键字走 LOWER(...) LIKE', async () => {
     await withFixture(async ({ db }) => {
       const service = new ComponentCatalogService(db)
-      const all = await service.list(null, 7)
+      const all = await service.list(null, '7')
       expect(all).toHaveLength(1)
       expect(all[0]?.modelId).toBe(COMPONENT_MODEL)
-      expect((await service.list('水', 7)).map((item) => item.id)).toEqual([CATALOG])
+      expect((await service.list('水', '7')).map((item) => item.id)).toEqual([CATALOG])
     })
   })
 
@@ -579,14 +579,14 @@ describe.skipIf(url === undefined)('组件库（真 PostgreSQL）', () => {
       //
       // 断言里刻意同时钉 `key`（证明别名对）与 `referenceCount`（证明子查询的
       // 判据与参数都落在该落的位置）。
-      const latest = await service.models(null, true, 50, 7)
+      const latest = await service.models(null, true, 50, '7')
       const waterTank = latest.find((model) => model.key === 'waterTank')
       expect(waterTank?.version).toBe(2)
       // `pump` 的入边：CATALOG 与 COMPONENT 未归档 + DEAD_COMPONENT 已归档 → 2。
       const pump = latest.find((model) => model.key === 'pump')
       expect(pump?.referenceCount).toBe(2)
       // 关键字分支也要走一遍：它 add 两个占位符，会挤动后面的编号。
-      const filtered = await service.models('水泵', true, 50, 7)
+      const filtered = await service.models('水泵', true, 50, '7')
       expect(filtered.map((model) => model.key)).toEqual(['pump'])
     })
   })
@@ -596,10 +596,10 @@ describe.skipIf(url === undefined)('组件库（真 PostgreSQL）', () => {
       const service = new ComponentCatalogService(db)
       // `tenantId !== null` 时外层也带租户判据。写错成第二段 `WHERE` 会
       // `near "WHERE": syntax error`（sql.js errcode 1，PG 是 42601）。
-      const latest = await service.models(null, true, 50, 7)
+      const latest = await service.models(null, true, 50, '7')
       expect(latest.length).toBeGreaterThan(0)
       // 租户 8 看不到租户 7 的模型（共享的那批也没有）。
-      expect(await service.models(null, true, 50, 8)).toEqual([])
+      expect(await service.models(null, true, 50, '8')).toEqual([])
     })
   })
 })

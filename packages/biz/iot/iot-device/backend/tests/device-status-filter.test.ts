@@ -269,7 +269,7 @@ describe('设备 page 的查询参数白名单', () => {
         _pageNo: number,
         _pageSize: number,
         conditions: AssetConditions,
-        _tenantId: number | null,
+        _tenantId: string | null,
       ): Promise<AssetPage<DeviceView>> => {
         captured = conditions
         return { list: [], total: '0' }
@@ -281,8 +281,8 @@ describe('设备 page 的查询参数白名单', () => {
       'http://contract.test/iot/device/page?pageNo=1&pageSize=10&deviceStatus=ONLINE&status=0',
     )
     const context: HttpContext = {
-      principal: { userId: 1, userType: 0, tenantId: 2002, permissions: [], roles: [] },
-      visitTenantId: 2002,
+      principal: { userId: 1, userType: 0, tenantId: '2002', permissions: [], roles: [] },
+      visitTenantId: '2002',
     }
     await routes.deviceRouteApp.handle({
       request,

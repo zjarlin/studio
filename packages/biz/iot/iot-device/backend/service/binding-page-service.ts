@@ -132,7 +132,7 @@ export class BindingPageService {
     model: string,
     properties: readonly string[],
     query: BindingPageQuery,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<{ readonly rows: readonly Row[]; readonly total: number }> {
     /**
      * `deleted <> 1`，**不是** `= 0`。
@@ -188,7 +188,7 @@ export class BindingPageService {
     return { rows, total }
   }
 
-  async driverPage(query: BindingPageQuery, tenantId: number | null): Promise<BindingPage<ConnectionBinding>> {
+  async driverPage(query: BindingPageQuery, tenantId: string | null): Promise<BindingPage<ConnectionBinding>> {
     const { rows, total } = await this.pageRows<DriverBindingRow>(
       DRIVER,
       DRIVER_PROPERTIES,
@@ -211,7 +211,7 @@ export class BindingPageService {
     }
   }
 
-  async thingPage(query: BindingPageQuery, tenantId: number | null): Promise<BindingPage<ThingBinding>> {
+  async thingPage(query: BindingPageQuery, tenantId: string | null): Promise<BindingPage<ThingBinding>> {
     const { rows, total } = await this.pageRows<ThingBindingRow>(
       THING,
       THING_PROPERTIES,

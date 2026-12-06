@@ -451,7 +451,7 @@ async function withFixture(work: (fixture: Fixture) => Promise<void>): Promise<v
 describe('装配视图（真 sql.js）', () => {
   test('本体：模型 / 产品 / 状态 / 协议 / 两条连接按边上的 sort 排', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       expect(view.owner).toEqual({ kind: 'DEVICE', id: DEVICE })
       expect(view.nodeId).toBe(OWNER)
       expect(view.revision).toBe('3')
@@ -469,7 +469,7 @@ describe('装配视图（真 sql.js）', () => {
   test('私有能力：有 private_model 的行读回原文，没有时键仍在、值为 null', async () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
-      const before = await views.view('device', DEVICE, 7)
+      const before = await views.view('device', DEVICE, '7')
       // 键集是契约的一部分（与 `modelId` / `productId` / `protocol` 同口径）：
       // 前端 `useAssembly` 的脏标记按整份配置做 JSON 快照比较，少一个键会让
       // 「刚从库里读回来」的草稿看起来和保存时不一样。
@@ -481,7 +481,7 @@ describe('装配视图（真 sql.js）', () => {
         events: { trip: { data: { type: 'string' } } },
       })
       db.connection().query('UPDATE iot_assembly_state SET private_model = ? WHERE owner_id = ?', [text, OWNER])
-      const after = await views.view('device', DEVICE, 7)
+      const after = await views.view('device', DEVICE, '7')
       // 交出的是 JSON **文本**而不是对象：私有能力与 `protocol` 一样按原文存列，
       // 前端回写时用同一段文本，保存后立刻变脏的判据才成立。
       expect(typeof after.configuration.privateModel).toBe('string')
@@ -491,7 +491,7 @@ describe('装配视图（真 sql.js）', () => {
 
   test('组件：归档的与缺 MODEL 边的都不出现，连接边缺席时 connectionId 不出现在响应里', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       expect(view.configuration.components).toHaveLength(1)
       const [component] = view.configuration.components
       expect(component?.key).toBe('pump')
@@ -505,7 +505,7 @@ describe('装配视图（真 sql.js）', () => {
 
   test('点位键：本体不带前缀、组件带 `键.实例键.` 前缀；绑定字段逐项回填', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       const keys = view.configuration.properties.map((point) => point.key).sort()
       // 这一条钉的是原来那条 SQL 的 `CASE … || …` 拼接：改成 JS 拼前缀之后
       // 「组件点位少了前缀」的症状是保存回去时被当成本体点位（数据错位）。
@@ -528,7 +528,7 @@ describe('装配视图（真 sql.js）', () => {
 
   test('interactions：按 kind / identifier 排，key 与 properties 里的键一致', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       const keys = view.interactions.map((item) => item.key)
       // `identifier` 升序：`flow` < `rpm`。
       expect(keys).toEqual(['flow', 'pump.pump1.rpm'])
@@ -538,7 +538,7 @@ describe('装配视图（真 sql.js）', () => {
 
   test('models：本体 + 组件的模型去重后各出现一次', async () => {
     await withFixture(async ({ db }) => {
-      const view = await new AssemblyViewService(db).view('device', DEVICE, 7)
+      const view = await new AssemblyViewService(db).view('device', DEVICE, '7')
       const ids = view.models.map((model) => model.id).sort()
       expect(ids).toEqual([MODEL, COMPONENT_MODEL].sort())
       const waterTank = view.models.find((model) => model.id === MODEL)
@@ -571,7 +571,7 @@ describe('装配视图（真 sql.js）', () => {
       // `资产尚未建立图身份或无权访问`（真库实测 `:48099`：跨租户、图节点缺席、节点归档
       // 三种输入给同一句）。前端据此区分「选错设备」（`产品或设备不存在`）与
       // 「这个设备的图还没建/无权看」（去装配页保存一次或换账号），两句不能合并。
-      await expect(service.view('device', DEVICE, 8)).rejects.toThrow('资产尚未建立图身份或无权访问')
+      await expect(service.view('device', DEVICE, '8')).rejects.toThrow('资产尚未建立图身份或无权访问')
     })
   })
 
@@ -596,7 +596,7 @@ describe('装配视图（真 sql.js）', () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
       const write = new AssemblyWriteService(db, views)
-      const before = await views.view('device', DEVICE, 7)
+      const before = await views.view('device', DEVICE, '7')
       await expect(write.save('device', DEVICE, {
         ...before.configuration,
         expectedRevision: '3',
@@ -672,7 +672,7 @@ describe('装配视图（真 sql.js）', () => {
       ])
       const views = new AssemblyViewService(db)
       const write = new AssemblyWriteService(db, views)
-      const before = await views.view('device', DEVICE, 7)
+      const before = await views.view('device', DEVICE, '7')
       // 只验 revision 自增：去掉模型、协议模板与组件，避免把驱动目录/模型校验混进这条用例。
       // JVM 在 `enabled=false` 且三类交互全空时抛「请先配置物模型」，所以留一条
       // 条件事件草稿；它同时让这次保存走 Kotlin 允许的草稿分支。
@@ -706,27 +706,27 @@ describe('组件库（真 sql.js）', () => {
   test('list：MODEL 边回填 modelId，关键字走 anyContains', async () => {
     await withFixture(async ({ db }) => {
       const service = new ComponentCatalogService(db)
-      const all = await service.list(null, 7)
+      const all = await service.list(null, '7')
       expect(all).toHaveLength(1)
       expect(all[0]?.modelId).toBe(COMPONENT_MODEL)
       expect(all[0]?.key).toBe('pump')
 
       // 中文关键字：`anyContains` 的 `ilike` 在 sql.js 上是 `LIKE`（ASCII 大小写
       // 不敏感），中文要逐字命中。
-      expect((await service.list('水', 7)).map((item) => item.id)).toEqual([CATALOG])
-      expect(await service.list('没有这个', 7)).toEqual([])
+      expect((await service.list('水', '7')).map((item) => item.id)).toEqual([CATALOG])
+      expect(await service.list('没有这个', '7')).toEqual([])
     })
   })
 
   test('models / model：按版本号与标题排，referenceCount 只数未归档的入边', async () => {
     await withFixture(async ({ db }) => {
       const service = new ComponentCatalogService(db)
-      const models = await service.models(null, false, 50, 7)
+      const models = await service.models(null, false, 50, '7')
       // title 升序：'waterTank' 的中文标题是「水箱」、'pump' 是「水泵」。
       // 两方言的排序规则在中文上一致（码元序），这里只钉「两条都在」。
       expect(models.map((model) => model.id).sort()).toEqual([MODEL, COMPONENT_MODEL].sort())
 
-      const pump = await service.model(COMPONENT_MODEL, 7)
+      const pump = await service.model(COMPONENT_MODEL, '7')
       // `pump` 的入边三条：CATALOG（组件定义）、COMPONENT（组件实例）、
       // DEAD_COMPONENT（已归档的组件实例）。`archived = false` 的是前两条 ——
       // 这一条钉的是 `referenceCount()` 的 `ref_owner.archived = false`：
@@ -746,7 +746,7 @@ describe('组件库（真 sql.js）', () => {
       await insertFor(db, 'INSERT INTO iot_node(id, kind, tenant_id, archived) VALUES (?, ?, ?, ?)',
         ['2080523674778288170', 'MODEL', 7, 0])
       const service = new ComponentCatalogService(db)
-      const latest = await service.models(null, true, 50, 7)
+      const latest = await service.models(null, true, 50, '7')
       const waterTank = latest.filter((model) => model.key === 'waterTank')
       expect(waterTank).toHaveLength(1)
       expect(waterTank[0]?.version).toBe(3)

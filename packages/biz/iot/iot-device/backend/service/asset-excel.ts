@@ -263,7 +263,7 @@ export class AssetExcelService {
   /** `GET /iot/product/export-excel`：7 列，`description` 去尾「。」。 */
   async exportProduct(
     conditions: Readonly<Record<string, readonly string[]>>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<ExcelFile> {
     const { spec, plan, dictionary } = await this.productPlan()
     return exportExcel(spec, plan, {
@@ -292,7 +292,7 @@ export class AssetExcelService {
   // ---------------------------------------------------------------- 设备
 
   /** `GET /iot/device/get-import-template`：13 列 + 第 2 行示例值 + `_import_options`。 */
-  async deviceImportTemplate(tenantId: number | null): Promise<ExcelFile> {
+  async deviceImportTemplate(tenantId: string | null): Promise<ExcelFile> {
     const { spec, plan, columns } = await this.devicePlan(tenantId)
     return importTemplate(spec, plan, { templateColumns: columns })
   }
@@ -300,7 +300,7 @@ export class AssetExcelService {
   /** `GET /iot/device/export-excel`：8 列投影 + `_import_options`（2 列）。 */
   async exportDevice(
     conditions: Readonly<Record<string, readonly string[]>>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<ExcelFile> {
     const { spec, plan, dictionary, columns } = await this.devicePlan(tenantId)
     return exportExcel(spec, plan, {
@@ -350,7 +350,7 @@ export class AssetExcelService {
    */
   private productRowSource(
     conditions: Readonly<Record<string, readonly string[]>>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): ExcelRowSource {
     return {
       list: async (current) => {
@@ -446,7 +446,7 @@ export class AssetExcelService {
   private async findProductByKey(
     session: OrmSession,
     key: string | null,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<{ readonly id: string } | undefined> {
     if (key === null || key.length === 0) return undefined
     const rows = await this.db.queriesIn<{ id: unknown }>(session, PRODUCT, ['id']).list({
@@ -462,7 +462,7 @@ export class AssetExcelService {
 
   // ---------------------------------------------------------------- 设备的规划与读写
 
-  private async devicePlan(tenantId: number | null): Promise<{
+  private async devicePlan(tenantId: string | null): Promise<{
     readonly spec: NonNullable<ReturnType<typeof excelSpecOf>>
     readonly plan: ReturnType<typeof planOf>
     readonly dictionary: ExcelDictionarySnapshot
@@ -486,7 +486,7 @@ export class AssetExcelService {
   /** 设备的行来源：`operations.page(1, -1, conditions).list`（不带租户 —— 见下）。 */
   private deviceRowSource(
     conditions: Readonly<Record<string, readonly string[]>>,
-    tenantId: number | null,
+    tenantId: string | null,
   ): ExcelRowSource {
     return {
       list: async (current) => {
@@ -816,7 +816,7 @@ export class AssetExcelService {
     session: OrmSession,
     deviceId: string,
     productId: string | null,
-    tenantId: number | null,
+    tenantId: string | null,
   ): Promise<number> {
     const deviceNode = await this.nodeOfSource(session, 'iot_device', deviceId)
     if (deviceNode === undefined) {
@@ -942,7 +942,7 @@ export class AssetExcelService {
    *   `模型 UserMessage 没有属性 "deleted"`，而错的是通知而不是导入本身。
    */
   private async publishDeviceImportNotice(
-    tenantId: number | null,
+    tenantId: string | null,
     userId: string | null,
     importedDeviceCount: number,
     updateSupport: boolean,
@@ -968,7 +968,7 @@ export class AssetExcelService {
 
   // ---------------------------------------------------------------- 目录与字典
 
-  private async loadDeviceCatalog(tenantId: number | null): Promise<DeviceCatalog> {
+  private async loadDeviceCatalog(tenantId: string | null): Promise<DeviceCatalog> {
     // 分类是 `BaseNode`（无 `tenant_id` 列），所以这一条**不带租户判据** —— 与 JVM
     // 的 `TenantFilter` 一致：那是 `KShardingFilter<BaseTenant>`，`IotDeviceCategory`
     // 根本不实现 `BaseTenant`，谓词加不上去。
@@ -1024,7 +1024,7 @@ export class AssetExcelService {
    * 为空时 `checkNotNull(protocol.protocolType)` 会抛，但那条查询 `where` 已经把
    * 空协议的产品筛掉了，所以到不了那一句）。
    */
-  private async importableProducts(tenantId: number | null): Promise<readonly ProductRow[]> {
+  private async importableProducts(tenantId: string | null): Promise<readonly ProductRow[]> {
     const products = await this.db.queries<ProductRow>(PRODUCT, ['id', 'name', 'model', 'protocolId']).list({
       filters: [
         NOT_DELETED,
@@ -1173,7 +1173,7 @@ function deviceValues(device: ImportedDevice, userId: string | null): Record<str
 function productImportValues(
   row: ExcelRecord,
   userId: string | null,
-  tenantId: number | null,
+  tenantId: string | null,
 ): Record<string, unknown> {
   const values: Record<string, unknown> = {
     createTime: currentTimestamp(),

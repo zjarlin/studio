@@ -58,7 +58,7 @@ export class EffectiveModelService {
    * `tenantId` 为 `visit-tenant-id`（缺省时由登录主体租户补齐）。资产不属于当前
    * 租户时由 `views.view()` 抛 403，与装配页其它端点同一口径。
    */
-  async document(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<string> {
+  async document(kind: 'device' | 'product', id: string, tenantId: string | null): Promise<string> {
     const view = await this.views.view(kind, id, tenantId)
     const title = await this.titleOf(kind, id)
     const documents = new Map<string, ModelDocument>(

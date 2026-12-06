@@ -278,7 +278,7 @@ function multipartOf(parts: readonly { readonly name: string; readonly fileName?
   return { body, contentType: `multipart/form-data; boundary=${boundary}` }
 }
 
-const AUTHENTICATED = { principal: principal({ userId: 1, tenantId: 2002 }) }
+const AUTHENTICATED = { principal: principal({ userId: 1, tenantId: '2002' }) }
 
 async function upload(
   controller: OpcUaCertificateController,

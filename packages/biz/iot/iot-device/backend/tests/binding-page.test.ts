@@ -205,7 +205,7 @@ afterAll(async () => {
 
 describe('driver-binding 分页（真 sql.js）', () => {
   test('键集与键序：JVM 实测的 9 个键，一个不多一个不少', async () => {
-    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, '2002')
     // 按 `id DESC`：B 在 A 前面。
     expect(page.total).toBe('2')
     expect(page.list.map((row) => Object.keys(row))).toEqual([
@@ -219,13 +219,13 @@ describe('driver-binding 分页（真 sql.js）', () => {
   })
 
   test('编号列是十进制字符串（19 位雪花号不经 JS number）', async () => {
-    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, '2002')
     expect(page.list.map((row) => row.id)).toEqual([DRIVER_B, DRIVER_A])
     expect(page.list[1]!.ownerNodeId).toBe('5')
   })
 
   test('时间截到秒：库里的微秒不出现，也不是 Date 的 toString()', async () => {
-    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, '2002')
     // 库里是 `07:11:49.07076`，响应里只有秒。
     expect(page.list[0]!.createTime).toBe('2026-11-30 07:11:49')
     expect(page.list[1]!.createTime).toBe('2026-11-30 06:58:23')
@@ -233,7 +233,7 @@ describe('driver-binding 分页（真 sql.js）', () => {
   })
 
   test('configuration 标量原样透传，不折叠成 {}', async () => {
-    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, '2002')
     // 修复前这里两条都是 `{}`：`"zz"` 被当成「非对象」丢掉，`{}` 与「没有配置」
     // 在前端不可分辨，而它们其实是**有值但形状不同**。
     expect(page.list[0]!.configuration).toBe('zz')
@@ -242,7 +242,7 @@ describe('driver-binding 分页（真 sql.js）', () => {
 
   test('租户过滤：别的租户的行不出现，但 total 是同一份判据', async () => {
     const all = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, null)
-    const mine = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const mine = await fixture!.service.driverPage({ pageNo: 1, pageSize: 20 }, '2002')
     // 两行都是 2002，所以条数相同 —— 这条钉的是「不给租户时也不漏行」。
     expect(all.total).toBe('2')
     expect(mine.total).toBe('2')
@@ -251,7 +251,7 @@ describe('driver-binding 分页（真 sql.js）', () => {
 
 describe('thing-binding 分页（真 sql.js）', () => {
   test('键集与键序：关联对象排在它的 id 视图之前，connectionBindingId 在 ownerNodeId 之后', async () => {
-    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, '2002')
     expect(page.total).toBe('2')
     const withModel = page.list.find((row) => row.id === THING)!
     expect(Object.keys(withModel)).toEqual([
@@ -264,7 +264,7 @@ describe('thing-binding 分页（真 sql.js）', () => {
   })
 
   test('嵌套 thingModel 与 /iot/thing-model/get 逐字段相同（四个 *Spec 各自归一）', async () => {
-    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, '2002')
     const model = page.list.find((row) => row.id === THING)!.thingModel as Record<string, unknown>
     expect(Object.keys(model)).toEqual([
       'id', 'createTime', 'accessMode', 'dataType', 'description', 'identifier',
@@ -285,7 +285,7 @@ describe('thing-binding 分页（真 sql.js）', () => {
   })
 
   test('关联目标被逻辑删除：thingModel 缺席，thingModelId 是 null（键仍在）', async () => {
-    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, '2002')
     const orphan = page.list.find((row) => row.id === THING_ORPHAN)!
     expect('thingModel' in orphan).toBe(false)
     // 关键：不是原 id。交原 id 等于「把一条不可见的外键当成可见」——
@@ -297,12 +297,12 @@ describe('thing-binding 分页（真 sql.js）', () => {
   })
 
   test('configuration 是数组时原样透传（不折叠、不摊平）', async () => {
-    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, '2002')
     expect(page.list.find((row) => row.id === THING_ORPHAN)!.configuration).toEqual([])
   })
 
   test('租户过滤：别的租户的绑定不出现', async () => {
-    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, 2002)
+    const page = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, '2002')
     expect(page.list.map((row) => row.id)).not.toContain('8810000000000000048')
     expect(page.total).toBe('2')
     const everything = await fixture!.service.thingPage({ pageNo: 1, pageSize: 20 }, null)

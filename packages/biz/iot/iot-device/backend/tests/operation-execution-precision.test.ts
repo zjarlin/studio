@@ -48,7 +48,7 @@ test('操作 claim 以文本保留高位 tenant_id', async () => {
   }
   const service = new OperationExecutionService(db as never, views as never)
 
-  await service.execute('device', '9007199254740995', 2002, 'WRITE', {
+  await service.execute('device', '9007199254740995', '2002', 'WRITE', {
     expectedRevision: '1',
     key: 'temperature',
     value: 1,

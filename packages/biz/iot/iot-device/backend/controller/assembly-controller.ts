@@ -590,7 +590,7 @@ export function eventStream(
   telemetry: TelemetryQueryService,
   kind: 'device' | 'product',
   id: string,
-  tenantId: number | null,
+  tenantId: string | null,
   key: string,
   initialCursor: string,
 ): Response {

@@ -31,7 +31,7 @@ export class ThingDescriptionService {
   async describe(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     baseUrl: string,
   ): Promise<Record<string, unknown>> {
     if (kind !== 'device') {

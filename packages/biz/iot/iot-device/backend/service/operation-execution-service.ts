@@ -52,7 +52,7 @@ export class OperationExecutionService {
   async execute(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: string | null,
     operation: OperationKind,
     input: AssemblyOperationInput,
   ): Promise<OperationRecord> {
