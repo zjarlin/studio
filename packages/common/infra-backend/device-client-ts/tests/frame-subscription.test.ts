@@ -15,6 +15,17 @@ import type {
  * 会在每次改配置后立刻重连一次旧 broker，日志看起来像设备抖动。
  */
 
+describe('Node 入口导出', () => {
+  test('backend 入口与 shared 入口同样暴露帧能力守卫与类型', async () => {
+    const backend = await import('../backend/index.ts')
+    const shared = await import('../shared/index.ts')
+    // 协议包与运行时都从 `backend` 入口取守卫；只导出事件能力会让调用方误以为
+    // 帧能力不存在，或在类型层被迫深入 `shared/contract.ts`。
+    expect(backend.supportsFrames).toBe(shared.supportsFrames)
+    expect(typeof backend.supportsFrames).toBe('function')
+  })
+})
+
 const CONNECTION: DeviceConnectionLike = {
   id: 'c1',
   name: 'c1',
