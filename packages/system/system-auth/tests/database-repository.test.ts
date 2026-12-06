@@ -86,17 +86,17 @@ async function openRepository(
     db,
     `INSERT INTO system_users (create_time, update_time, id, tenant_id, status, username, nickname, user_type)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['2026-01-01 00:00:00', null, 1, 2002, 1, 'admin', '管理员', 2],
+    ['2026-01-01 00:00:00', null, 1, '2002', 1, 'admin', '管理员', 2],
   )
   await query(
     db,
     `INSERT INTO system_role (create_time, update_time, id, code, name, status, tenant_id, sort)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ['2026-01-01 00:00:00', null, 1, 'super_admin', '超级管理员', 1, 2002, 1],
+    ['2026-01-01 00:00:00', null, 1, 'super_admin', '超级管理员', 1, '2002', 1],
   )
   await query(db, 'INSERT INTO system_user_role (user_id, role_id) VALUES (?, ?)', [1, 1])
 
-  return { repository: new DatabaseAuthRepository(db, 2002), database: opened0 }
+  return { repository: new DatabaseAuthRepository(db, '2002'), database: opened0 }
 }
 
 /**

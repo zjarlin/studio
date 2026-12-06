@@ -142,7 +142,7 @@ export function requireCurrentPrincipal(): NonNullable<HttpContext["principal"]>
 }
 
 /** 当前访问租户：`visitTenantId` 优先，回落主体租户，都没有得到 `null`。 */
-export function currentVisitTenantId(): number | null {
+export function currentVisitTenantId(): string | null {
   const context = currentHttpContext()
   if (context === undefined) return null
   const visit = context.visitTenantId

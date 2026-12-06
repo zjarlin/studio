@@ -341,8 +341,8 @@ export interface RouteAppRequest<Ctx extends RouteHttpContext = RouteHttpContext
  * 直接把自己的上下文传进来即可。
  */
 export interface RouteHttpContext {
-  readonly principal?: { readonly userId: number; readonly tenantId?: number | null } | null | undefined
-  readonly visitTenantId?: number | null | undefined
+  readonly principal?: { readonly userId: number; readonly tenantId?: string | null } | null | undefined
+  readonly visitTenantId?: string | null | undefined
 }
 
 /**

@@ -95,11 +95,15 @@ export const PLATFORM_ERROR_MESSAGES = {
  *
  * `userId` 用 `number` 而不是 bigint：JS 的安全整数上限是 2^53-1，
  * 平台的自增主键远小于它；用 bigint 会让 JSON 序列化与 Eden 类型都变复杂。
+ *
+ * `tenantId` 反过来必须是**十进制字符串**：租户号在 PostgreSQL 上是 `bigint`，
+ * 线上已出现 19 位线程号。它只参与等值过滤与令牌载荷，不参与算术，因此不能在
+ * 这一层收窄成 `number` —— 那会在 `Number()` 时舍入，静默落到另一个合法租户。
  */
 export interface LoginPrincipal {
   readonly userId: number
   readonly userType: number
-  readonly tenantId?: number | null
+  readonly tenantId?: string | null
   readonly permissions: readonly string[]
   readonly roles: readonly string[]
 }
@@ -128,12 +132,12 @@ export interface HttpContext {
    * 就把两者当同一件事（见 `visitTenantIdOf` / `userIdOf`），类型上没必要更严。
    */
   readonly principal?: LoginPrincipal | null | undefined
-  readonly visitTenantId?: number | null | undefined
+  readonly visitTenantId?: string | null | undefined
   readonly accessToken?: string | null | undefined
 }
 
 /** 取本次调用实际访问的租户；两者都没有时返回 `null`（而不是 `undefined`，便于 `=== null` 判断）。 */
-export function visitTenantIdOf(context: HttpContext): number | null {
+export function visitTenantIdOf(context: HttpContext): string | null {
   return context.visitTenantId ?? context.principal?.tenantId ?? null
 }
 
@@ -214,7 +218,7 @@ export const ANONYMOUS_CONTEXT: HttpContext = Object.freeze({
 export function principal(input: {
   userId: number
   userType?: number
-  tenantId?: number | null
+  tenantId?: string | null
   permissions?: Iterable<string>
   roles?: Iterable<string>
 }): LoginPrincipal {
@@ -260,7 +264,7 @@ export function asRawResponse(payload: unknown): RawResponsePayload | undefined 
 /** 造一个已登录的 `HttpContext`（服务端内部调用、测试用）。 */
 export function httpContext(
   principalInput: LoginPrincipal,
-  options: { visitTenantId?: number | null; accessToken?: string | null } = {},
+  options: { visitTenantId?: string | null; accessToken?: string | null } = {},
 ): HttpContext {
   return {
     principal: principalInput,

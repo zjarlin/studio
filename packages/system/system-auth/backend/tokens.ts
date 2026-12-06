@@ -127,7 +127,7 @@ export class JwtTokenService {
       principal: {
         userId: requiredSafeInteger(payload.userId, '令牌缺少用户编号'),
         userType: requiredSafeInteger(payload.userType, '令牌缺少用户类型'),
-        tenantId: optionalSafeInteger(payload.tenantId),
+        tenantId: optionalDecimalText(payload.tenantId, '令牌租户编号无效'),
         permissions: requiredStringArray(payload.permissions),
         roles: requiredStringArray(payload.roles),
       },
@@ -158,9 +158,18 @@ function requiredSafeInteger(value: unknown, message: string): number {
   return number
 }
 
-function optionalSafeInteger(value: unknown): number | null {
+/**
+ * 令牌里的租户号必须是十进制文本。
+ *
+ * 新旧令牌过渡期仍会收到历史上按 JSON 数字签发的租户号；安全整数范围内的
+ * 数字可以无损转成文本，超出范围则拒绝 —— 已舍入的数字无法还原，继续使用会
+ * 把请求放进另一个合法租户。新签发的令牌始终写字符串。
+ */
+function optionalDecimalText(value: unknown, message: string): string | null {
   if (value === undefined || value === null) return null
-  return requiredSafeInteger(value, '令牌租户编号无效')
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) return value
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
+  throw platformError('authentication', message)
 }
 
 function requiredStringArray(value: unknown): string[] {

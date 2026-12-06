@@ -435,6 +435,24 @@ describe("适配器层：没进路由的请求也要有日志", () => {
     }
   })
 
+  test("匿名请求仍记访问租户：租户头是排障线索，不是身份", () => {
+    const entries: { fields: Record<string, unknown> }[] = []
+    const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
+    try {
+      logRejectedRequest({
+        request: new Request("http://localhost/admin-api/nope"),
+        status: 404,
+        kind: "routeMiss",
+        context: { principal: null, visitTenantId: "9223372036854775807" },
+      })
+      expect(entries[0]?.fields.userId).toBeUndefined()
+      // 19 位租户号保持原文：日志若先转 number 会指向另一个合法租户。
+      expect(entries[0]?.fields.tenantId).toBe("9223372036854775807")
+    } finally {
+      release()
+    }
+  })
+
   test("有主体时记 userId / tenantId（跨租户越权排障的第一格）", () => {
     const entries: { fields: Record<string, unknown> }[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })

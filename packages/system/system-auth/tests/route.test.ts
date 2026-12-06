@@ -36,7 +36,7 @@ const CONFIG: AuthConfig = {
   JWT_AUDIENCE: 'zjarlin-test-audience',
   JWT_ACCESS_TOKEN_SECONDS: 600,
   JWT_REFRESH_TOKEN_SECONDS: 1200,
-  DEFAULT_TENANT_ID: 2002,
+  DEFAULT_TENANT_ID: '2002',
 }
 
 const USER: AuthUser = {
@@ -46,7 +46,7 @@ const USER: AuthUser = {
   // 而本包的后端半边也会被测试与前端构建图加载 —— 见 `backend/password.ts`）。
   password: 'encoded:secret',
   nickname: '操作员',
-  tenantId: 2002,
+  tenantId: '2002',
   userType: 1,
   status: 1,
   roles: ['operator'],
@@ -134,17 +134,17 @@ function authApp(auth: AuthenticationServiceImpl = service()): RouteApp {
   return authRouteApp(auth, SMS.api)
 }
 
-const ANONYMOUS: HttpContext = { principal: null, visitTenantId: 2002, accessToken: null }
+const ANONYMOUS: HttpContext = { principal: null, visitTenantId: '2002', accessToken: null }
 
 const AUTHENTICATED: HttpContext = {
   principal: {
     userId: 7,
     userType: 1,
-    tenantId: 2002,
+    tenantId: '2002',
     permissions: ['orders:read'],
     roles: ['operator'],
   },
-  visitTenantId: 2002,
+  visitTenantId: '2002',
   accessToken: 'access-token',
 }
 

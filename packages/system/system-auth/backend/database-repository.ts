@@ -10,6 +10,7 @@ import { saveNamed } from '@zjarlin/grm-db/backend'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
 import {
     boolOr,
+    longText,
     safeIntegerOf,
     trimmedOrNull,
     trimmedTextOrUndefined,
@@ -192,7 +193,7 @@ export class DatabaseAuthRepository implements AuthRepository {
     constructor(
         @inject(GRM_DB) private readonly db: SystemAuthDbConnection,
         /** 用户没有 `tenant_id` 时的回落值（Kotlin `DEFAULT_TENANT_ID` 同一来源）。 */
-        @inject(AUTH_DEFAULT_TENANT_ID) private readonly defaultTenantId: number,
+        @inject(AUTH_DEFAULT_TENANT_ID) private readonly defaultTenantId: string,
     ) { }
 
     async findByUsername(username: string): Promise<AuthUser | null> {
@@ -268,7 +269,7 @@ export class DatabaseAuthRepository implements AuthRepository {
             ...(row.createTime === null ? {} : { createTime: timestampOf(row.createTime) }),
             depts: departments.map((department) => department.name ?? ''),
             deptIds: departments.map((department) => String(department.id)),
-            tenantId: optionalInteger(row.tenantId) ?? this.defaultTenantId,
+            tenantId: longText(row.tenantId) ?? this.defaultTenantId,
             userType: ADMIN_USER_TYPE,
             status: requiredInteger(row.status, '用户状态'),
             roles: roleCodes,
@@ -362,7 +363,7 @@ export class DatabaseAuthRepository implements AuthRepository {
                 limit: 1,
             })
         if (row === undefined) return null
-        return { tenantId: optionalInteger(row.tenantId) }
+        return { tenantId: longText(row.tenantId) }
     }
 
     /**
@@ -377,13 +378,13 @@ export class DatabaseAuthRepository implements AuthRepository {
      */
     async findProfileDuplicates(
         userId: number,
-        tenantId: number | null,
+        tenantId: string | null,
         email: string | null,
         mobile: string | null,
     ): Promise<ProfileDuplicates> {
         const tenantFilters: FieldFilter[] = tenantId === null
             ? []
-            : [{ kind: 'equals', property: 'tenantId', value: String(tenantId) }]
+            : [{ kind: 'equals', property: 'tenantId', value: tenantId }]
         // 自己那一行不算冲突：实测把库里自己的手机号原样提交回去是 200。
         const selfFilter: FieldFilter = { kind: 'notEquals', property: 'id', value: String(userId) }
         const duplicates = async (property: 'email' | 'mobile', value: string | null) => {

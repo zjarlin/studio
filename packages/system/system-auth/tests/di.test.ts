@@ -37,12 +37,12 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const root = new Context()
   await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, database.db)
-  root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, 4242)
+  root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, '4242')
   return { root, db: database.db }
 }
 
 /** 一行最小用户：只有登录路径会读的列。 */
-async function seedUser(db: Db, tenantId: number | null): Promise<void> {
+async function seedUser(db: Db, tenantId: string | null): Promise<void> {
   await query(
     db,
     `INSERT INTO system_users (id, create_time, username, password, status, tenant_id)
@@ -65,7 +65,7 @@ describe('/system/auth 的 DI 装配', () => {
 
   test('注入的连接就是宿主绑的那条：读到的是真库里的行', async () => {
     const { root, db } = await harness()
-    await seedUser(db, 2002)
+    await seedUser(db, '2002')
 
     const user = await root.di.get(DatabaseAuthRepository).findByUsername('operator')
     expect(user?.userId).toBe(7)
@@ -82,9 +82,9 @@ describe('/system/auth 的 DI 装配', () => {
     await seedUser(db, null)
 
     const user = await root.di.get(DatabaseAuthRepository).findByUsername('operator')
-    // 4242 是上面 `bindInstance(AUTH_DEFAULT_TENANT_ID, 4242)` 绑的，不是 2002 ——
+    // '4242' 是上面 `bindInstance(AUTH_DEFAULT_TENANT_ID, '4242')` 绑的，不是 2002 ——
     // 若宿主仍手工 `new DatabaseAuthRepository(db, config.DEFAULT_TENANT_ID)`，
     // 这条断言会读到那个常量而不是容器里的值。
-    expect(user?.tenantId).toBe(4242)
+    expect(user?.tenantId).toBe('4242')
   })
 })

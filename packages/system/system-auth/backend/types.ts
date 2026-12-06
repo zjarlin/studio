@@ -49,7 +49,7 @@ export interface AuthProfileUpdate {
 export interface UserProfileResponse {
   readonly id: number
   readonly username: string
-  readonly tenantId: number
+  readonly tenantId: string
   readonly nickname: string
   readonly email: string
   readonly mobile: string
@@ -79,7 +79,7 @@ export interface AuthUser {
   readonly createTime?: string | number
   readonly depts?: readonly string[]
   readonly deptIds?: readonly string[]
-  readonly tenantId: number
+  readonly tenantId: string
   readonly userType: number
   readonly status: number
   /** 认证与权限计算使用的角色编码。 */
@@ -115,7 +115,7 @@ export interface PermissionInfoResponse {
     readonly avatar: string
     readonly depts: string[]
     readonly deptIds: string[]
-    readonly tenantId: number
+    readonly tenantId: string
   }
   readonly roles: string[]
   readonly permissions: string[]
@@ -202,7 +202,7 @@ export interface AuthRepository {
    */
   findProfileDuplicates(
     userId: number,
-    tenantId: number | null,
+    tenantId: string | null,
     email: string | null,
     mobile: string | null,
   ): Promise<ProfileDuplicates>
@@ -212,7 +212,7 @@ export interface AuthRepository {
 
 /** 个人资料写侧要的那一行里的一个标量。 */
 export interface ProfileScope {
-  readonly tenantId: number | null
+  readonly tenantId: string | null
 }
 
 /** 哪些列已被同租户的别人占用（见 `AuthRepository.findProfileDuplicates`）。 */
@@ -237,7 +237,7 @@ export interface AuthTokenConfig {
 
 /** 认证服务编排所需配置：令牌、默认租户与可选的管理员应急登录校验。 */
 export interface AuthConfig extends AuthTokenConfig {
-  readonly DEFAULT_TENANT_ID: number
+  readonly DEFAULT_TENANT_ID: string
   readonly verifyAdminLoginPasswordOverride?: ((password: string) => boolean) | undefined
 }
 

@@ -205,22 +205,25 @@ function pathOf(request: Request): string {
 }
 
 /**
- * 登录主体：只取两个数字。
+ * 登录主体：只取用户编号与租户号。
  *
  * 不记 `accessToken`（它是凭据）。匿名路由上 `principal` 为空，此时退回
- * `context.tenantId`（适配器给的匿名上下文里带租户号）。
+ * `context.visitTenantId`（适配器给的匿名上下文里带访问租户）。
+ *
+ * 租户号按十进制字符串收录：19 位租户号经过 `number` 会舍入，日志若写成
+ * 另一个数，跨租户排障会直接查错对象。
  */
 function principalFieldsOf(context: unknown): Record<string, unknown> {
   if (context === null || typeof context !== "object") return {}
   const principal = (context as { principal?: unknown }).principal
-  const tenantId = (context as { tenantId?: unknown }).tenantId
+  const tenantId = (context as { visitTenantId?: unknown }).visitTenantId
   if (principal === null || typeof principal !== "object") {
-    return typeof tenantId === "number" ? { tenantId } : {}
+    return typeof tenantId === "string" ? { tenantId } : {}
   }
   const record = principal as { userId?: unknown; tenantId?: unknown }
   return {
     ...(typeof record.userId === "number" ? { userId: record.userId } : {}),
-    ...(typeof record.tenantId === "number" ? { tenantId: record.tenantId } : {}),
+    ...(typeof record.tenantId === "string" ? { tenantId: record.tenantId } : {}),
   }
 }
 

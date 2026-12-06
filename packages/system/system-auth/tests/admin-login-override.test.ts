@@ -14,7 +14,7 @@ function createAuth(
     userId: 1,
     username: 'admin',
     password: DATABASE_PASSWORD,
-    tenantId: 1,
+    tenantId: '1',
     userType: 2,
     status: 1,
     roles: [],
@@ -24,7 +24,7 @@ function createAuth(
   return new AuthenticationServiceImpl(
     repository,
     {
-      DEFAULT_TENANT_ID: 1,
+      DEFAULT_TENANT_ID: '1',
       JWT_SECRET: 'fixture-secret-for-admin-override-tests',
       JWT_ISSUER: 'test',
       JWT_AUDIENCE: 'test',

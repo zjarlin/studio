@@ -38,7 +38,7 @@ const CONFIG: AuthConfig = {
   JWT_AUDIENCE: 'zjarlin-test-audience',
   JWT_ACCESS_TOKEN_SECONDS: 600,
   JWT_REFRESH_TOKEN_SECONDS: 1200,
-  DEFAULT_TENANT_ID: 2002,
+  DEFAULT_TENANT_ID: '2002',
 }
 
 const PASSWORDS: PasswordVerifier & PasswordHasher = {
@@ -55,7 +55,7 @@ const USER: AuthUser = {
   username: 'operator',
   password: 'encoded:secret',
   nickname: '操作员',
-  tenantId: 2002,
+  tenantId: '2002',
   userType: 1,
   status: 1,
   roles: ['operator'],
@@ -71,13 +71,13 @@ const USER: AuthUser = {
 function repository(
   options: {
     exists?: boolean
-    tenantId?: number | null
+    tenantId?: string | null
     duplicates?: ProfileDuplicates
   } = {},
-): AuthRepository & { writes: AuthProfileUpdate[]; probes: { tenantId: number | null; email: string | null; mobile: string | null }[] } {
+): AuthRepository & { writes: AuthProfileUpdate[]; probes: { tenantId: string | null; email: string | null; mobile: string | null }[] } {
   const writes: AuthProfileUpdate[] = []
-  const probes: { tenantId: number | null; email: string | null; mobile: string | null }[] = []
-  const tenantId = options.tenantId === undefined ? 2002 : options.tenantId
+  const probes: { tenantId: string | null; email: string | null; mobile: string | null }[] = []
+  const tenantId = options.tenantId === undefined ? '2002' : options.tenantId
   return {
     writes,
     probes,
@@ -95,7 +95,7 @@ function repository(
     },
     async findProfileDuplicates(
       _userId: number,
-      tenant: number | null,
+      tenant: string | null,
       email: string | null,
       mobile: string | null,
     ): Promise<ProfileDuplicates> {
@@ -285,10 +285,10 @@ describe('个人资料写回：唯一性（业务码，HTTP 200）', () => {
   })
 
   test('唯一性按**这一行**的 tenant_id 查，不是请求头', async () => {
-    const repo = repository({ tenantId: 2001 })
+    const repo = repository({ tenantId: '2001' })
     await service(repo).updateProfile(USER.userId, { mobile: '13800000000', email: 'a@b.c' })
     expect((repo as unknown as { probes: unknown[] }).probes).toEqual([
-      { tenantId: 2001, email: 'a@b.c', mobile: '13800000000' },
+      { tenantId: '2001', email: 'a@b.c', mobile: '13800000000' },
     ])
   })
 
@@ -302,7 +302,7 @@ describe('个人资料写回：唯一性（业务码，HTTP 200）', () => {
     const repo = repository()
     await service(repo).updateProfile(USER.userId, {})
     expect((repo as unknown as { probes: unknown[] }).probes).toEqual([
-      { tenantId: 2002, email: null, mobile: null },
+      { tenantId: '2002', email: null, mobile: null },
     ])
   })
 })

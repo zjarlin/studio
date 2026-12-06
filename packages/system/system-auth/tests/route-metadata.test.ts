@@ -39,7 +39,7 @@ const CONFIG: AuthConfig = {
   JWT_AUDIENCE: 'zjarlin-test-audience',
   JWT_ACCESS_TOKEN_SECONDS: 600,
   JWT_REFRESH_TOKEN_SECONDS: 1200,
-  DEFAULT_TENANT_ID: 2002,
+  DEFAULT_TENANT_ID: '2002',
 }
 
 const USER: AuthUser = {
@@ -47,7 +47,7 @@ const USER: AuthUser = {
   username: 'operator',
   password: 'encoded:secret',
   nickname: '操作员',
-  tenantId: 2002,
+  tenantId: '2002',
   userType: 1,
   status: 1,
   roles: ['operator'],

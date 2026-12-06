@@ -13,12 +13,12 @@ const LEGACY_CLIENT_WILDCARD = '*:*:*'
 
 /** 在业务处理前解析两个租户请求头，非法值立即收敛为 400。 */
 export function parseTenantHeaders(headers: Headers): {
-  readonly tenantId: number | null
-  readonly visitTenantId: number | null
+  readonly tenantId: string | null
+  readonly visitTenantId: string | null
 } {
   return {
-    tenantId: parseInteger(headers.get(TENANT_HEADER), TENANT_HEADER),
-    visitTenantId: parseInteger(headers.get(VISIT_TENANT_HEADER), VISIT_TENANT_HEADER),
+    tenantId: parseDecimal(headers.get(TENANT_HEADER), TENANT_HEADER),
+    visitTenantId: parseDecimal(headers.get(VISIT_TENANT_HEADER), VISIT_TENANT_HEADER),
   }
 }
 
@@ -87,7 +87,13 @@ function canSwitchTenant(principal: LoginPrincipal): boolean {
     || principal.permissions.includes(LEGACY_CLIENT_WILDCARD)
 }
 
-function parseInteger(value: string | null, name: string): number | null {
+/**
+ * 租户请求头保留十进制原文。
+ *
+ * 不能先转 `number` 再校验安全整数：19 位租户号本身合法，经过 `Number()` 才失真。
+ * 这里只拒绝非十进制文本，大小范围交给数据库 `bigint` 列判断。
+ */
+function parseDecimal(value: string | null, name: string): string | null {
   const normalized = value?.trim()
   if (normalized === undefined || normalized.length === 0) {
     return null
@@ -95,9 +101,5 @@ function parseInteger(value: string | null, name: string): number | null {
   if (!/^-?\d+$/.test(normalized)) {
     throw platformError('validation', `请求头 ${name} 必须是整数`)
   }
-  const number = Number(normalized)
-  if (!Number.isSafeInteger(number)) {
-    throw platformError('validation', `请求头 ${name} 必须是整数`)
-  }
-  return number
+  return normalized
 }
