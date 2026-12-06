@@ -807,13 +807,16 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
     })
   })
 
-  test('claimOperations() 交出 19 位租户文本，并把 PENDING 原子置 RUNNING', async () => {
+  test('claimOperations() 交出设备节点租户文本，并把 PENDING 原子置 RUNNING', async () => {
     await withFixture(async (fixture) => {
+      // 两处租户故意不同：claimOperations() 取的是 `iot_node.tenant_id`，不是操作行
+      // 创建时的 `iot_operation.tenant_id` 快照。两边写成同一个值会让列名写错也通过。
       const tenant = '2080523674778288136'
+      const operationTenant = '2080523674778288137'
       await update(fixture, 'iot_node', { tenant_id: tenant }, { id: OWNER })
       await insert(fixture, 'iot_operation', {
         device_node_id: OWNER,
-        tenant_id: tenant,
+        tenant_id: operationTenant,
         request_key: 'write-1',
         request_digest: 'digest-1',
         configuration_revision: '3',
@@ -826,6 +829,7 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
       const claimed = await store.claimOperations(10)
       expect(claimed).toHaveLength(1)
       expect(claimed[0]?.tenantId).toBe(tenant)
+      expect(claimed[0]?.tenantId).not.toBe(operationTenant)
       expect(typeof claimed[0]?.tenantId).toBe('string')
       const state = await fixture.db.connection().query<{ readonly state: string }>(
         "SELECT state FROM iot_operation WHERE request_key = 'write-1'",
