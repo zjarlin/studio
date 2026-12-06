@@ -194,11 +194,16 @@ export class RuntimeTelemetryStore {
       readonly accepted: boolean
       readonly tenantId: string | null
     }> => {
+      // PG 默认 READ COMMITTED：守卫 SELECT 与后续写入之间，装配改版或设备归档事务
+      // 可能提交。`FOR UPDATE OF s, n` 同时锁住装配状态与设备节点，使二者都要等本
+      // 事务提交；只锁 `s` 挡不住归档 —— 设备删除先改 `iot_device`，再由触发器把
+      // `iot_node.archived` 置真，不经过装配状态行。SQLite 的写事务本身串行。
       const current = await session.query<Record<string, unknown>>(this.sql(
         `SELECT CAST(n.tenant_id AS TEXT) AS tenant_id `
         + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
-        + `AND s.enabled = ? AND n.archived = ?`,
+        + `AND s.enabled = ? AND n.archived = ?`
+        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
       if (current.rows.length === 0) return { accepted: false, tenantId: null }
 
@@ -384,10 +389,13 @@ export class RuntimeTelemetryStore {
   async appendHistory(view: AssemblyView, samples: readonly PropertySample[]): Promise<boolean> {
     if (samples.length === 0) return true
     return await this.db.transaction(async (session) => {
+      // 与 `append()` 同一条锁：收尾补写的是旧 revision 的尾部点，更不能在改版或
+      // 归档已经提交之后才落进历史表。SQLite 的写事务本身串行，不需要该子句。
       const current = await session.query<Record<string, unknown>>(this.sql(
         `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
-        + `AND n.archived = ?`,
+        + `AND n.archived = ?`
+        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
       ), [view.nodeId, view.revision, this.bool(false)])
       // 注意这里**不**校验 `enabled`：任务是被「停用」取消的，停用前的采样仍然有效，
       // 不该因为它刚好被停用就把最后一段历史丢掉。只挡改版（revision 变化）。

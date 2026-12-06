@@ -175,6 +175,10 @@ const SCHEMA: readonly string[] = [
     configuration JSONB NOT NULL DEFAULT '{}',
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  // 生产 `append()` 在 PG 上先调分区函数；本组夹具是普通表，不需要真实分区。
+  // 建一个同签名 no-op，避免把「夹具缺函数」误报成写入路径失败。
+  `CREATE OR REPLACE FUNCTION iot_ensure_aggregate_partition(sample_time TIMESTAMPTZ)
+   RETURNS void LANGUAGE plpgsql AS $$ BEGIN END $$`,
   `CREATE TABLE iot_aggregate_latest (
     property_id BIGINT PRIMARY KEY,
     device_node_id BIGINT NOT NULL,
@@ -926,6 +930,113 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
         if (archive !== undefined) await archive.catch(() => undefined)
         await archiveClient.end()
       }
+    })
+  })
+
+  test('append() / appendHistory() 与设备归档、装配改版共享行锁', async () => {
+    await withFixture(async (fixture) => {
+      const db = fixture.db
+      const target = {
+        nodeId: OWNER,
+        revision: '3',
+        configuration: { enabled: true, connections: [], properties: [], events: [] },
+      } as unknown as Parameters<RuntimeTelemetryStore['append']>[0]
+      const batch = [{
+        propertyId: FLOW, key: 'flow', value: 1, rawValue: 1, quality: 'OK' as const,
+        sourceTimeMillis: Date.now(),
+      }]
+
+      // 每轮都新建第二条连接并预先连好：冷建链耗时会被误读成「被锁住」。归档 /
+      // 改版事务必须已经在线，300ms 内是否完成才能区分锁粒度。
+      const runAgainstContender = async (
+        contender: (client: Client) => Promise<unknown>,
+        write: (store: RuntimeTelemetryStore) => Promise<unknown>,
+      ): Promise<{ readonly settledEarly: boolean; readonly written: unknown }> => {
+        const client = new Client({ connectionString: url })
+        await client.connect()
+        let releaseGuard!: () => void
+        const release = new Promise<void>((resolve) => { releaseGuard = resolve })
+        let guardHeld!: () => void
+        const held = new Promise<void>((resolve) => { guardHeld = resolve })
+        let statementCount = 0
+        const wrapped: OperationDb = {
+          dialect: () => db.dialect(),
+          query: (text: string, params?: readonly unknown[]) => db.query(text, params),
+          transaction: async <T>(work: (session: OrmSession) => Promise<T>, driver?: string) =>
+            await db.transaction(async (session) => {
+              const paused = {
+                async query<R extends object = Record<string, unknown>>(
+                  text: string,
+                  params?: readonly unknown[],
+                ) {
+                  const result = await session.query<R>(text, params)
+                  statementCount += 1
+                  if (statementCount === 1) {
+                    guardHeld()
+                    await release
+                  }
+                  return result
+                },
+                get sql(): never {
+                  throw new Error('本用例只透传 query()')
+                },
+              } as unknown as OrmSession
+              return await work(paused)
+            }, driver),
+        }
+        const store = new RuntimeTelemetryStore(wrapped)
+        let writeResult: Promise<unknown> | undefined
+        let raced: Promise<unknown> | undefined
+        let released = false
+        const releaseOnce = () => {
+          if (released) return
+          released = true
+          releaseGuard()
+        }
+        try {
+          writeResult = write(store)
+          await held
+          let settled = false
+          raced = contender(client).then((result) => {
+            settled = true
+            return result
+          })
+          const settledEarly = await Promise.race([
+            raced.then(() => true),
+            Bun.sleep(300).then(() => false),
+          ])
+          // 先放行再断言：旧 SQL 下写入也必须结束，否则失败路径会把测试挂死。
+          releaseOnce()
+          const written = await writeResult
+          await raced
+          return { settledEarly, written }
+        } finally {
+          releaseOnce()
+          if (writeResult !== undefined) await writeResult.catch(() => undefined)
+          if (raced !== undefined) await raced.catch(() => undefined)
+          await client.end()
+        }
+      }
+
+      const archive = await runAgainstContender(
+        (client) => client.query('UPDATE iot_node SET archived = true WHERE id = $1', [OWNER]),
+        (store) => store.append(target, CONN_A, batch, Date.now(), 0),
+      )
+      expect(archive.written).toBe(true)
+      expect(archive.settledEarly).toBe(false)
+      expect(await new RuntimeTelemetryStore(db).append(target, CONN_A, batch, Date.now(), 0)).toBe(false)
+
+      // 归档后再复位节点，单独验证 appendHistory()：它不校验 enabled，仍必须挡住改版。
+      await update(fixture, 'iot_node', { archived: false }, { id: OWNER })
+      const history = await runAgainstContender(
+        (client) => client.query(
+          'UPDATE iot_assembly_state SET revision = revision + 1 WHERE owner_id = $1', [OWNER],
+        ),
+        (store) => store.appendHistory(target, batch),
+      )
+      expect(history.written).toBe(true)
+      expect(history.settledEarly).toBe(false)
+      expect(await new RuntimeTelemetryStore(db).appendHistory(target, batch)).toBe(false)
     })
   })
 

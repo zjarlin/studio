@@ -688,6 +688,43 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s, n/)
   })
 
+  test('PostgreSQL 方言的 append() / appendHistory() 守卫也同时锁两行', async () => {
+    const statements: string[] = []
+    const store = new RuntimeTelemetryStore({
+      dialect: () => 'postgres',
+      query: async () => ({ rows: [], rowCount: 0 }),
+      transaction: async (work) => {
+        const session = {
+          query: async (text: string) => {
+            statements.push(text)
+            if (/^\s*SELECT/i.test(text)) {
+              return { rows: [{ tenant_id: '7' }], rowCount: 1 }
+            }
+            return { rows: [], rowCount: 1 }
+          },
+          get sql(): never {
+            throw new Error('本用例只检查 SQL 形状')
+          },
+        } as unknown as OrmSession
+        return await work(session)
+      },
+    } as OperationDb)
+
+    expect(await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)).toBe(true)
+    expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s, n/)
+    statements.length = 0
+    expect(await store.appendHistory(view(), samples(0, 1))).toBe(true)
+    expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s, n/)
+  })
+
+  test('SQLite 方言的 append() / appendHistory() 仍能正常写入', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    expect(await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)).toBe(true)
+    expect(await store.appendHistory(view(), samples(1, 1))).toBe(true)
+    expect(historyCount(raw, 'flow')).toBeGreaterThan(0)
+  })
+
   test('SQLite 方言的守卫不带 FOR UPDATE', async () => {
     const { db } = memoryDb()
     const statements: string[] = []
