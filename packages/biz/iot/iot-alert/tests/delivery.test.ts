@@ -253,6 +253,52 @@ describe('S4 投递状态机', () => {
     expect(String(messages[0]?.content)).toContain('温度过高')
   })
 
+  test('retry：回执租户原文直接传给发送器，19 位不经过 Number', async () => {
+    const sends: Array<{ plan: DeliveryPlan; tenantId: string | null }> = []
+    const grm = {
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: async (sql: string) => {
+        if (/FROM iot_notify_delivery/i.test(sql)) {
+          return {
+            rows: [{
+              id: '41',
+              tenant_id: LARGE_TENANT,
+              event_id: 'evt-large',
+              policy_id: '7',
+              channel: 3,
+              recipient: '88',
+              message: '温度过高',
+              repeat_interval_seconds: null,
+              attempts: 1,
+            }],
+            rowCount: 1,
+          }
+        }
+        return { rows: [], rowCount: 1 }
+      },
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    }
+    const sender = {
+      send: async (plan: DeliveryPlan, tenantId: string | null) => {
+        sends.push({ plan, tenantId })
+        return { ok: true, externalId: 'retry-ok', error: null }
+      },
+    }
+    const store = new DeliveryRepository(grm as never)
+    const dispatcher = new NotificationDispatcher(
+      {} as never,
+      store,
+      sender,
+      new AlarmRepository(grm as never),
+    )
+
+    await dispatcher.retryPending(10)
+    expect(sends).toHaveLength(1)
+    expect(sends[0]?.tenantId).toBe(LARGE_TENANT)
+    expect(typeof sends[0]?.tenantId).toBe('string')
+  })
+
   test('retry：失败保持 PENDING 且 attempts 递增，达到 5 次标 FAILED 放弃', async () => {
     const db = memoryDb()
     const { store, dispatcher } = services(db)

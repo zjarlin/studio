@@ -102,13 +102,13 @@ export class NotificationDispatcher {
     let retried = 0
     let abandoned = 0
     const notified = new Set<string>()
-    for (const { id, plan, attempts } of pending) {
+    for (const { id, tenantId, plan, attempts } of pending) {
       if (attempts >= MAX_ATTEMPTS) {
         await this.store.markDeliveryFailed(id, `重试超过 ${MAX_ATTEMPTS} 次，已放弃`)
         abandoned += 1
         continue
       }
-      const result = await this.safeSend(plan, null)
+      const result = await this.safeSend(plan, tenantId)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
         notified.add(plan.eventId)

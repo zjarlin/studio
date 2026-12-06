@@ -20,6 +20,7 @@ export type DeliveryPlan = ResolveResult['plans'][number]
 
 export interface PendingDelivery {
   readonly id: string
+  readonly tenantId: string | null
   readonly plan: DeliveryPlan
   readonly attempts: number
 }
@@ -103,6 +104,7 @@ export class DeliveryRepository {
     )
     return rows.map((row) => ({
       id: String(row.id),
+      tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
       attempts: Number(row.attempts ?? 0),
       plan: {
         eventId: String(row.event_id ?? ''),
