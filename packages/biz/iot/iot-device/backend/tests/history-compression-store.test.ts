@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { parseJsonPreservingIntegers, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { mqttEventDataOf, mqttEventSelectionOf } from '@zjarlin/mqtt-ts/shared'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import {
   clearTelemetrySampleListeners,
@@ -453,6 +454,31 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       `{"nested":{"id":${big}}}`,
       `{"nested":{"id":${big}}}`,
     ])
+  })
+
+  test('MQTT 事件投影后的 19 位整数仍按原文落库', async () => {
+    // 覆盖完整的一跳：原始报文 → MQTT 字段投影 → 事件落库。投影会新建父容器，
+    // 若旁表没有随字段复制，数据库里就会是 `JSON.parse` 舍入后的另一个数。
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const big = '2080523674778288136'
+    const selection = mqttEventSelectionOf('plant/alarm', ['id'])
+    const data = mqttEventDataOf(new TextEncoder().encode(`{"id":${big},"other":1}`), selection)
+
+    expect(data).toBeDefined()
+    expect(await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'mqtt',
+      data,
+    })).toBe(true)
+
+    const row = raw.query('SELECT data, source_time FROM iot_observed_event').get() as {
+      data: string
+      source_time: number | null
+    }
+    expect(row.data).toBe(`{"id":${big}}`)
+    // MQTT 报文没有协议事件时间，接收时间不能顶替成 source_time。
+    expect(row.source_time).toBeNull()
   })
 
   test('事件 data 里的 BigInt 仍按十进制字符串写入', async () => {
