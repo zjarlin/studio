@@ -34,12 +34,20 @@ interface NodeTableLike {
 }
 
 /**
+ * 判据里的租户：请求上下文给 number，采集/写指令运行时给十进制文本。
+ *
+ * 文本形态不能在这里转回 number —— 19 位租户会先舍入；两种方言都把字符串参数
+ * 与整型列直接比较（`grm-db` 的 `equals` 也按同一口径传递）。
+ */
+export type TenantIdLike = number | string | null
+
+/**
  * 未归档，且（租户为 `NULL` 或等于当前租户）。
  *
  * `tenantId === null` 时**不加租户条件**：Kotlin 的可空 `tenantId` 在那一侧表示
  * 「不过滤」，退化成 `IS NULL` 会让平台级节点整批消失。
  */
-export function nodeVisible(tenantId: number | null): QueryPredicateBuilder {
+export function nodeVisible(tenantId: TenantIdLike): QueryPredicateBuilder {
   return (table) => {
     const typed = table as unknown as NodeTableLike
     if (tenantId === null) return typed.archived.eq(false) as never
@@ -77,7 +85,7 @@ export function nodeNotArchived(): QueryPredicateBuilder {
  * 于是同一 `model_key` 在两个 scope 里出现两组互相跳号的版本（Kotlin 原文就是
  * `tenant_id IS NOT DISTINCT FROM ?`，而 `?` 为 null 时它等价于 `IS NULL`）。
  */
-export function nodeOfTenant(tenantId: number | null): QueryPredicateBuilder {
+export function nodeOfTenant(tenantId: TenantIdLike): QueryPredicateBuilder {
   return (table) => {
     const typed = table as unknown as NodeTableLike
     if (tenantId === null) {

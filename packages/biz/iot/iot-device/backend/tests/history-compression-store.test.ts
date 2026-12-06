@@ -306,6 +306,45 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
   })
 })
 
+describe('运行时租户文本（19 位精度）', () => {
+  test('active() 返回十进制文本租户，不经过 JS number', async () => {
+    // 采集任务的租户会一路传到 AssemblyViewService.view()，那里决定设备节点能否
+    // 被这条任务看见。19 位租户被 Number() 舍入后，视图会按另一个租户查，
+    // 现场表现为「装配明明启用，采集却 0 行返回」。
+    const tenant = '2080523674778288136'
+    const { db } = memoryDb(tenant)
+    const store = new RuntimeTelemetryStore(db)
+    const active = await store.active()
+    expect(active).toHaveLength(1)
+    expect(active[0]?.tenantId).toBe(tenant)
+    expect(typeof active[0]?.tenantId).toBe('string')
+  })
+
+  test('claimOperations() 返回十进制文本租户，并原样供后续执行', async () => {
+    const tenant = '2080523674778288136'
+    const { db, raw } = memoryDb(tenant)
+    raw.run(`CREATE TABLE iot_operation (
+      id INTEGER PRIMARY KEY,
+      device_node_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      request_key TEXT NOT NULL,
+      configuration_revision TEXT,
+      kind TEXT NOT NULL,
+      interaction_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      input TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    )`)
+    raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
+      kind, interaction_key, state, input) VALUES (9, 1, ?, 'r1', '5', 'WRITE', 'flow', 'PENDING', '{"key":"flow","value":1}')`, [tenant])
+    const store = new RuntimeTelemetryStore(db)
+    const claimed = await store.claimOperations(10)
+    expect(claimed).toHaveLength(1)
+    expect(claimed[0]?.tenantId).toBe(tenant)
+    expect(typeof claimed[0]?.tenantId).toBe('string')
+  })
+})
+
 describe('遥测落库事件（EVENT 规则触发源）', () => {
   test('append 提交后发一批点位；revision 守卫失败不发', async () => {
     clearTelemetrySampleListeners()

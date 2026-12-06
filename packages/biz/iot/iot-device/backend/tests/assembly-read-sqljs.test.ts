@@ -549,6 +549,20 @@ describe('装配视图（真 sql.js）', () => {
     })
   })
 
+  test('19 位租户以十进制文本命中装配视图，相邻租户仍不可见', async () => {
+    // 采集与写指令运行时从 `CAST(tenant_id AS TEXT)` 取租户，再把它交给
+    // `AssemblyViewService.view()`。这条验证字符串参数在 sql.js 上仍按整数列精确比较：
+    // 舍入成相邻值会让装配任务按别人的租户查节点，症状是“视图突然 400”。
+    await withFixture(async ({ db }) => {
+      const tenant = '2080523674778288136'
+      await insertFor(db, 'UPDATE iot_node SET tenant_id = ? WHERE id = ?', [tenant, OWNER])
+      const service = new AssemblyViewService(db)
+      expect((await service.view('device', DEVICE, tenant)).nodeId).toBe(OWNER)
+      await expect(service.view('device', DEVICE, '2080523674778288137'))
+        .rejects.toThrow('资产尚未建立图身份或无权访问')
+    })
+  })
+
   test('租户不对：400 资产尚未建立图身份或无权访问，且不留半个视图', async () => {
     await withFixture(async ({ db }) => {
       const service = new AssemblyViewService(db)

@@ -248,6 +248,48 @@ describe('PushIngestionService 落库', () => {
     expect(history.tenant_id).toBe(7)
   })
 
+  test('MQTT 入站把 19 位绑定租户原样写入历史与 latest', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const tenant = '2080523674778288136'
+    raw.run('UPDATE iot_driver_binding SET tenant_id = ? WHERE id = 21', [tenant])
+    const service = new PushIngestionService(db)
+    expect((await service.ingestConnection('21', 'topic', PAYLOAD)).accepted).toBe(1)
+
+    const history = raw.query('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_telemetry').get() as {
+      tenant_id: string
+    }
+    expect(history.tenant_id).toBe(tenant)
+    const latest = raw.query('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_telemetry_latest').get() as {
+      tenant_id: string
+    }
+    expect(latest.tenant_id).toBe(tenant)
+  })
+
+  test('HTTP 入站把 19 位设备节点租户原样写入，不降级成 NULL', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const tenant = '2080523674778288136'
+    raw.run('UPDATE iot_node SET tenant_id = ? WHERE id = 51', [tenant])
+    const service = new PushIngestionService(db)
+    expect((await service.ingest({
+      sourceNodeKey: 'device-1',
+      channel: 'devices/11/report',
+      payload: PAYLOAD,
+      payloadEncoding: 'TEXT',
+      attributes: {},
+    })).accepted).toBe(1)
+
+    const history = raw.query('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_telemetry').get() as {
+      tenant_id: string
+    }
+    expect(history.tenant_id).toBe(tenant)
+    const latest = raw.query('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_telemetry_latest').get() as {
+      tenant_id: string
+    }
+    expect(latest.tenant_id).toBe(tenant)
+  })
+
   test('HTTP 入站找不到设备时明确报错', async () => {
     const { db, raw } = memoryDb()
     seed(raw)

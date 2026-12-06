@@ -66,7 +66,8 @@ export interface PushIngestionResult {
 /** 一条「设备 → 绑定」路由；`connectionBindingId` 是写库时的 binding_id。 */
 interface IngestionRoute {
   readonly deviceId: string
-  readonly tenantId: number | null
+  /** 设备节点租户的十进制文本；19 位编号在写库前不能经过 JS number。 */
+  readonly tenantId: string | null
   readonly connectionBindingId: string
   readonly thingModelId: string
   readonly capabilityKey: string | null
@@ -145,7 +146,7 @@ export class PushIngestionService {
     }
     const routes = await this.routesByOwner(
       String(row.owner_node_id),
-      row.tenant_id === null || row.tenant_id === undefined ? null : Number(row.tenant_id),
+      textOrNull(row.tenant_id),
       connectionBindingId,
     )
     return await this.ingestRoutes(routes, channel, payload, payloadEncoding, attributes)
@@ -206,7 +207,7 @@ export class PushIngestionService {
    */
   private async routesByOwner(
     ownerNodeId: string,
-    tenantId: number | null,
+    tenantId: string | null,
     connectionBindingId?: string,
   ): Promise<readonly IngestionRoute[]> {
     const rows = await this.db.query<Record<string, unknown>>(this.sql(
@@ -241,16 +242,20 @@ export class PushIngestionService {
     })
   }
 
-  /** `iot_node` 里设备节点的租户；没有节点时回退 null（旧实现同）。 */
-  private async tenantOfNode(deviceId: string): Promise<number | null> {
+  /**
+   * `iot_node` 里设备节点的租户；没有节点时回退 null（旧实现同）。
+   *
+   * 租户以 `CAST(... AS TEXT)` 取回并原样交给写库参数：19 位编号一旦经过
+   * JS number 会先舍入，旧实现的安全整数判断还会把它降级成 NULL，导致
+   * HTTP 入站的遥测行失去租户归属。
+   */
+  private async tenantOfNode(deviceId: string): Promise<string | null> {
     const rows = await this.db.query<Record<string, unknown>>(this.sql(
       `SELECT CAST(n.tenant_id AS TEXT) AS tenant_id FROM iot_node n `
       + `WHERE n.source_type = ? AND CAST(n.source_id AS TEXT) = ? AND n.archived = ? ORDER BY n.id LIMIT 1`,
     ), ['iot_device', deviceId, this.bool(false)])
-    const value = rows.rows[0]?.tenant_id
-    if (value === null || value === undefined || value === '') return null
-    const parsed = Number(value)
-    return Number.isSafeInteger(parsed) ? parsed : null
+    const value = textOrNull(rows.rows[0]?.tenant_id)
+    return value === null || value === '' ? null : value
   }
 
   /** 物模型里 `type='1'`（属性）的标识集合；事件/服务标识不能当遥测写。 */
@@ -441,6 +446,11 @@ function jsonObject(value: unknown): Record<string, unknown> {
 
 function text(value: unknown): string {
   return value === null || value === undefined ? '' : String(value)
+}
+
+/** 保留数据库投影的十进制原文；空值不在这里改写，由调用方按语义决定。 */
+function textOrNull(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value)
 }
 
 function stringOrNull(value: unknown): string | null {

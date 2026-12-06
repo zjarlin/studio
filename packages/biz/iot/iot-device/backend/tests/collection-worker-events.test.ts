@@ -74,8 +74,8 @@ interface Reading {
   readonly sourceTimeMillis?: number
 }
 
-function active(): ActiveAssembly {
-  return { nodeId: '10', deviceId: 'device-1', tenantId: 7, revision: '12' }
+function active(tenantId: string = '7'): ActiveAssembly {
+  return { nodeId: '10', deviceId: 'device-1', tenantId, revision: '12' }
 }
 
 function view(
@@ -178,6 +178,9 @@ function harness(options: {
   readonly modelId?: string | null
   /** 事件落库的闸门；给了就表示数据库调用已经进入、但尚未返回。 */
   readonly appendGate?: Deferred<boolean>
+  /** 记录采集任务传给装配视图的租户，证明运行时没有把它转回 JS number。 */
+  readonly viewTenants?: Array<string | number | null>
+  readonly activeAssembly?: ActiveAssembly
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
@@ -192,7 +195,7 @@ function harness(options: {
   let readAttempt = 0
   const readCalls = { count: 0 }
   const store = {
-    active: async () => [active()],
+    active: async () => [options.activeAssembly ?? active()],
     checkpoints: async () => options.checkpoint === undefined
       ? new Map()
       : new Map([[options.checkpoint.connectionId, options.checkpoint]]),
@@ -215,7 +218,12 @@ function harness(options: {
     flushHistory: () => [],
     appendHistory: async () => true,
   } as unknown as RuntimeTelemetryStore
-  const views = { view: async () => target } as unknown as AssemblyViewService
+  const views = {
+    view: async (_kind: string, _id: string, tenantId: string | number | null) => {
+      options.viewTenants?.push(tenantId)
+      return target
+    },
+  } as unknown as AssemblyViewService
   const plc = { close: async () => undefined } as unknown as PlcRuntime
   const devices = {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
@@ -281,6 +289,24 @@ describe('CollectionWorker 事件订阅', () => {
 
     await worker.dispose()
     expect(call.cancelled).toBe(1)
+  })
+
+  test('采集任务把 19 位租户以十进制文本交给装配视图', async () => {
+    // `active()` 的租户来自 `CAST(tenant_id AS TEXT)`。若在运行时又转回 number，
+    // 19 位编号会先舍入，视图按另一个租户查节点，采集任务仍会“正常”空转。
+    const tenant = '2080523674778288136'
+    const tenants: Array<string | number | null> = []
+    const { worker } = harness({
+      events: [],
+      viewTenants: tenants,
+      checkpoint: futureCheckpoint(),
+      activeAssembly: active(tenant),
+    })
+    await worker.tick()
+    await waitFor(() => tenants.length === 1, '采集视图读取')
+    expect(tenants[0]).toBe(tenant)
+    expect(typeof tenants[0]).toBe('string')
+    await worker.dispose()
   })
 
   test('协议订阅收到采集任务的生命周期信号，dispose 时该信号已 abort', async () => {

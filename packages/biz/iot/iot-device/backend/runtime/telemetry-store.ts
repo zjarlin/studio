@@ -20,7 +20,8 @@ import { emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
 export interface ActiveAssembly {
   readonly nodeId: string
   readonly deviceId: string
-  readonly tenantId: number | null
+  /** 设备节点租户的十进制文本；19 位编号在这里不能经过 JS number。 */
+  readonly tenantId: string | null
   readonly revision: string
 }
 
@@ -34,7 +35,8 @@ export interface ClaimedOperation {
   readonly id: string
   readonly nodeId: string
   readonly deviceId: string
-  readonly tenantId: number | null
+  /** 设备节点租户的十进制文本；写指令执行要按同一租户解析装配视图。 */
+  readonly tenantId: string | null
   readonly kind: string
   readonly key: string
   readonly revision: string
@@ -124,7 +126,7 @@ export class RuntimeTelemetryStore {
     return rows.rows.map((row) => ({
       nodeId: text(row.node_id),
       deviceId: text(row.device_id),
-      tenantId: numberOrNull(row.tenant_id),
+      tenantId: textOrNull(row.tenant_id),
       revision: text(row.revision) || '0',
     }))
   }
@@ -394,7 +396,7 @@ export class RuntimeTelemetryStore {
           id: text(row.id),
           nodeId: text(row.node_id),
           deviceId: text(row.device_id),
-          tenantId: numberOrNull(row.tenant_id),
+          tenantId: textOrNull(row.tenant_id),
           kind: text(row.kind),
           key: text(row.interaction_key),
           revision: text(row.revision),
@@ -458,12 +460,6 @@ function text(value: unknown): string {
 
 function textOrNull(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
-}
-
-function numberOrNull(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : null
 }
 
 function epochMillis(value: unknown): number | null {

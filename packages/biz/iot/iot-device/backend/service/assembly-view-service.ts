@@ -64,7 +64,7 @@ import type {
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
 import { assemblyOwnerAssetId } from '../assembly-id.ts'
-import { nodeNotArchived, nodeVisible } from './graph-visibility.ts'
+import { nodeNotArchived, nodeVisible, type TenantIdLike } from './graph-visibility.ts'
 
 /**
  * 读侧要的连接面。
@@ -123,7 +123,7 @@ export class AssemblyViewService {
    * `GET /iot/{kind}/assembly?id=`。`kind` 决定资产表，`tenantId` 来自请求上下文。
    * 资产不属于当前租户时抛 403（Kotlin `AuthorizationException` / `ValidationException`）。
    */
-  async view(kind: 'device' | 'product', id: string, tenantId: number | null): Promise<AssemblyView> {
+  async view(kind: 'device' | 'product', id: string, tenantId: TenantIdLike): Promise<AssemblyView> {
     const nodeId = await this.ownerNodeId(kind, id, tenantId)
     const nodeParam = bindId(nodeId) ?? nodeId
 
@@ -488,7 +488,7 @@ export class AssemblyViewService {
    * `in (…)` 会先把整张图读出来。也正因为过滤要**先于**上限生效，这里不能把
    * `limit 1000` 交给 SQL，而是过滤之后再切（原 SQL 的 join 就在 limit 之前）。
    */
-  async availableConnections(tenantId: number | null): Promise<readonly ConnectionConfiguration[]> {
+  async availableConnections(tenantId: TenantIdLike): Promise<readonly ConnectionConfiguration[]> {
     const rows = await this.rowsOf<ConnectionRow>(CONNECTION, CONNECTION_PROPERTIES, {
       orders: [{ property: 'name', direction: 'asc' }],
     })
@@ -524,7 +524,7 @@ export class AssemblyViewService {
   async ownerNodeId(
     kind: 'device' | 'product',
     id: string,
-    tenantId: number | null,
+    tenantId: TenantIdLike,
   ): Promise<string> {
     const sourceEntity = kind === 'device' ? 'IotDevice' : 'IotProduct'
     const sourceTable = kind === 'device' ? 'iot_device' : 'iot_product'
@@ -590,7 +590,7 @@ export class AssemblyViewService {
   }
 
   /** 这批节点里**租户可见且未归档**的那些 id（`nodeVisible()` 的判据）。 */
-  private async visibleNodeIds(ids: readonly string[], tenantId: number | null): Promise<ReadonlySet<string>> {
+  private async visibleNodeIds(ids: readonly string[], tenantId: TenantIdLike): Promise<ReadonlySet<string>> {
     if (ids.length === 0) return new Set()
     const rows = await this.rowsOf<{ readonly id: unknown }>(NODE, ['id'], {
       filters: [{ kind: 'oneOf', property: 'id', value: ids }],
