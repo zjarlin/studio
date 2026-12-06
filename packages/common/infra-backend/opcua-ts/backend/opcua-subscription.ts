@@ -50,6 +50,26 @@ function assertMonitoredStatus(status: StatusCode | undefined, address: string, 
   throw new Error(`OPC UA ${kind}监控项创建失败（${address}）：${status.toString()}`)
 }
 
+/**
+ * 事件过滤器逐子句的结果。
+ *
+ * 建项整体 `statusCode` 为 Good 时，服务端仍可能在 `EventFilterResult` 里逐个
+ * 标记选择子句无法解析（典型是字段名拼错）。此时监控项照样建立、事件照样推送，
+ * 只有坏字段恒为 null；不能把这种情况报告成订阅成功。
+ */
+function assertEventFilterResult(filterResult: unknown, fields: readonly string[], address: string): void {
+  if (filterResult === undefined || filterResult === null) return
+  const selectClauseResults = (filterResult as { readonly selectClauseResults?: unknown }).selectClauseResults
+  if (!Array.isArray(selectClauseResults)) return
+  const failures = selectClauseResults.flatMap((status, index) => {
+    if (status === undefined || status === null || isGood(status as { value: number })) return []
+    return [`${fields[index] ?? `#${index}`}=${statusText(status as { toString(): string })}`]
+  })
+  if (failures.length > 0) {
+    throw new Error(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
+  }
+}
+
 /** 把 node-opcua 的 DataValue 归一成平台 DeviceReading（与直读口径一致）。 */
 export function dataValueToReading(dv: DataValue | undefined): DeviceReading {
   if (dv === undefined) return { value: null, rawValue: null, quality: 'NO_DATA', error: '订阅未返回数据值' }
@@ -194,6 +214,7 @@ export class OpcUaSubscriptionManager {
     )
     try {
       assertMonitoredStatus(item.statusCode, address, '事件')
+      assertEventFilterResult(item.filterResult, fields, address)
       if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
     } catch (error) {
       await item.terminate().catch(() => undefined)

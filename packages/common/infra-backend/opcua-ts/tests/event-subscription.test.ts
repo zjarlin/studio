@@ -18,6 +18,8 @@ class FakeMonitoredItem {
   terminateCalls = 0
   /** 建项结果；Bad 时 node-opcua 不会再用它推送值或事件。 */
   statusCode = StatusCodes.Good
+  /** 服务端逐子句的过滤结果，整体 statusCode 为 Good 时也可能有 Bad 子句。 */
+  filterResult: unknown = undefined
 
   on(event: 'changed', handler: (values: readonly Variant[]) => void): this
   on(event: 'err', handler: (message: string) => void): this
@@ -54,6 +56,8 @@ class FakeSubscription {
   terminateCalls = 0
   /** 下一次 monitor() 返回的建项状态，用来模拟服务端拒绝建项。 */
   nextStatusCode = StatusCodes.Good
+  /** 下一次 monitor() 返回的过滤结果，用来模拟个别选择子句解析失败。 */
+  nextFilterResult: unknown = undefined
 
   on(event: string, handler: (...args: unknown[]) => void): this {
     this.listeners.set(event, handler)
@@ -100,6 +104,7 @@ class FakeSubscription {
     this.filters.push(parameters.filter)
     const item = new FakeMonitoredItem()
     item.statusCode = this.nextStatusCode
+    item.filterResult = this.nextFilterResult
     this.items.push(item)
     return item
   }
@@ -351,6 +356,46 @@ describe('OpcUaSubscriptionManager 远端健康', () => {
     subscription.emitTerminated()
     expect(subscriptionManager.isOperational()).toBe(false)
     expect(subscriptionManager.cached('ns=2;s=Temperature')).toBeUndefined()
+  })
+
+  test('建项整体为 Good、个别选择子句为 Bad 时明确失败并终止监控项', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    subscription.nextFilterResult = {
+      selectClauseResults: [StatusCodes.Good, StatusCodes.BadNodeIdUnknown, StatusCodes.Good],
+      selectClauseDiagnosticInfos: [],
+      whereClauseResult: { elementResults: [], elementDiagnosticInfos: [] },
+    }
+
+    await expect(
+      subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: ['Message', 'Missing', 'Severity'] },
+        () => undefined,
+      ),
+    ).rejects.toThrow(/事件字段.*Missing.*BadNodeIdUnknown/)
+
+    expect(subscription.items).toHaveLength(1)
+    expect(subscription.items[0]?.terminateCalls).toBe(1)
+    expect(subscriptionManager.isOperational()).toBe(true)
+  })
+
+  test('选择子句结果全为 Good 时正常建订', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    subscription.nextFilterResult = {
+      selectClauseResults: [StatusCodes.Good, StatusCodes.Good],
+      selectClauseDiagnosticInfos: [],
+      whereClauseResult: { elementResults: [], elementDiagnosticInfos: [] },
+    }
+
+    const seen: unknown[] = []
+    await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message', 'Severity'] },
+      (event) => { seen.push(event) },
+    )
+
+    subscription.items[0]!.emit([variant('泵过载'), variant(500)])
+    await Bun.sleep(0)
+    expect(seen).toHaveLength(1)
+    expect(subscription.items[0]?.terminateCalls).toBe(0)
   })
 
   test('建项结果为 Bad 时明确失败，不缓存监控项，也不假装订阅成功', async () => {
