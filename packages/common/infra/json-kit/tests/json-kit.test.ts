@@ -96,9 +96,10 @@ describe("isJsonObject", () => {
 describe("stripJsonDirectives 保持身份", () => {
   test("没有 `$` 键的树原样交回（同一引用，不是同内容的新对象）", () => {
     const tree = { a: { b: [1, { c: 2 }] } }
-    expect(stripJsonDirectives(tree)).toBe(tree)
-    expect(stripJsonDirectives(tree).a).toBe(tree.a)
-    expect((stripJsonDirectives(tree) as typeof tree).a.b).toBe(tree.a.b)
+    const same = stripJsonDirectives(tree) as typeof tree
+    expect(same).toBe(tree)
+    expect(same.a).toBe(tree.a)
+    expect(same.a.b).toBe(tree.a.b)
   })
 
   test("只有真要剥的那一层被重建，未受影响子树保持身份", () => {

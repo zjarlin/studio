@@ -7,7 +7,7 @@
 
 - **只有 `shared/` 半边**：零运行时依赖，Node / Bun / 浏览器三边都能直接 import。
   没有 `backend/`、没有 `frontend/`、没有 `pages.ts`。
-- **只做与领域无关的 JSON 能力**：解析、判形、剥指令键。
+- **只做与领域无关的 JSON 能力**：解析、判形、剥指令键、整数字面量原文保真。
 - **不做资源定义校验**：`objectOf(value, label)`、`optionalText`、`booleanValue` 这类
   「某字段必须是对象 / 必须是非空字符串」的规则属于调用方的领域语义，留在调用方，
   不要搬进来把本包变成垃圾桶。
@@ -38,6 +38,37 @@ if (!isJsonObject(definition)) {
 const stored = JSON.stringify(stripJsonDirectives(input))
 ```
 
+## 整数字面量原文保真（旁表）
+
+JSON 里超过 `Number.MAX_SAFE_INTEGER` 的整数 token（典型是 19 位业务主键）经 `JSON.parse`
+会变成附近另一个 `number`。本包用**旁表**保留原文，解析结果与朴素 `JSON.parse` **同形**：
+
+```ts
+import {
+  copyIntegerText,
+  exactIntegerTextAt,
+  parseJsonPreservingIntegers,
+  stringifyJsonPreservingIntegers,
+} from '@zjarlin/json-kit/shared'
+
+const body = parseJsonPreservingIntegers(`{"id":2080523674778288136}`) as Record<string, unknown>
+exactIntegerTextAt(body, 'id') // '2080523674778288136'
+stringifyJsonPreservingIntegers(body) // '{"id":2080523674778288136}'
+```
+
+- 原文记在 `WeakMap<父容器, Map<槽位, 原文>>` 里，只能通过「父容器 + 槽位」取，
+  **没有按裸值反查的入口**：跨请求污染与同树歧义都会造成数据损坏。
+- `parseJsonWithNumberSources()` 一次解析同时交回全部数字 token 的原文索引，供需要区分
+  `1` 与 `1.0` 字面量的调用方使用；两份索引必须来自同一次解析，不能各自 `JSON.parse`。
+- **投影/复制对象树会换掉父容器**：从解析树挑字段拼新对象时，逐字段调用
+  `copyIntegerText(source, target, slot)`，否则 19 位整数会静默退回舍入值。
+- 落库不要直接 `JSON.stringify()` 一棵旁表树：走 `stringifyJsonPreservingIntegers()`，
+  它用 `JSON.rawJSON` 把原文写回数字字面量。运行期没有 `JSON.rawJSON` 时回退为朴素序列化。
+- 门的开关：`integerTextFidelityAvailable()` / `jsonSourceFidelityAvailable()` 只在测试与
+  能力探测里用，业务代码不要靠它们分支。
+
+HTTP 请求体层继续从 `@zjarlin/platform-http/shared` 导入同名兼容导出；真正的实现只在本包。
+
 ## 生命周期与错误
 
 - 无状态、无生命周期、无连接、无缓存：任何时刻都可以在任意边调用。
@@ -67,6 +98,8 @@ docker exec ts-bun-dev sh -c "cd /w/studio/packages/system/system-runtime-crud &
 ## 不能做的事
 
 - 不要把资源定义校验、字段类型判断、业务必填规则搬进来：本包不认识表、租户、权限。
+- 不要在这棵树被复制之后指望旁表还跟着走：旁表按父容器身份索引，深拷贝、展开、
+  结构化克隆都会让原文消失。要么按槽位 `copyIntegerText()`，要么保留原容器。
 - 不要 import `@zjarlin/platform-http` / `@zjarlin/grm-db` / `elysia` / `vue`：
   本包是零依赖的纯函数层，加依赖就失去「三边都能用」的唯一价值。
 - 不要为了「统一入口」再加一层 1:1 转发包装：`parseJsonText` 本身已经是语义 API。
