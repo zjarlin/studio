@@ -372,6 +372,144 @@ describe('CollectionWorker 事件订阅', () => {
     expect(eventCalls[0]?.cancelled).toBe(1)
   })
 
+  test('同一事件源、同一字段列表的多个绑定共享一条协议订阅，各自落库', async () => {
+    // OPC UA 每条 EventNotifier 监控都有独立的发布请求；同一任务里为每个绑定
+    // 各建一条订阅，会把服务端默认事件队列打满并让内存增长。共享条件必须同时
+    // 包含连接、事件源地址与字段顺序：只按地址合并且悄悄取并集，会让后一个
+    // 绑定的 data schema 按错了字段集合作业。
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm'), subscriptionEvent('alarm-copy')],
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '同源绑定合并为一条订阅')
+    const call = eventCalls[0]!
+    expect(call.subscription).toEqual({ address: 'ns=2;s=Events', fields: ['Message', 'Time'] })
+
+    await call.listener({ data: { Message: '两次触发', Time: 1 } })
+    await waitFor(() => storeCalls.length === 2, '两个绑定各写一条事件')
+    expect(storeCalls.map((entry) => entry.key).sort()).toEqual(['alarm', 'alarm-copy'])
+    expect(storeCalls[0]?.data).toEqual({ Message: '两次触发', Time: 1 })
+    await worker.dispose()
+    expect(call.cancelled).toBe(1)
+  })
+
+  test('事件源相同但字段列表不同仍分别建订阅', async () => {
+    // 字段选择决定 EventFilter 与回调 data 的形状。合并后只保留其中一份字段，
+    // 另一个绑定的物模型 schema 会把合法事件当缺字段丢掉。字段顺序也参与身份，
+    // 因为回调按声明顺序映射字段。
+    const other: EventBinding = {
+      key: 'alarm-other-fields',
+      connectionId: 'c-opcua',
+      subscription: { address: 'ns=2;s=Events', fields: ['Message', 'Severity'] },
+      intervalMillis: 1_000,
+    }
+    const { worker, eventCalls } = harness({
+      events: [subscriptionEvent('alarm'), other],
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 2, '字段不同分别建订阅')
+    expect(eventCalls.map((call) => call.subscription.fields)).toEqual([
+      ['Message', 'Time'],
+      ['Message', 'Severity'],
+    ])
+    await worker.dispose()
+    expect(eventCalls.every((call) => call.cancelled === 1)).toBe(true)
+  })
+
+  test('共享订阅的队列超限时整组退避重建，恢复后两个绑定都继续接收', async () => {
+    // 共享订阅下，一个绑定的队列满不能永久停掉该绑定；只丢那一条又违背
+    // 「不静默丢事件」。整组取消后按既有退避重建，两个绑定同时恢复。
+    //
+    // 重建必须等旧订阅已接住的写入全部提交：新订阅可能立刻收到新事件，若旧
+    // 写入仍挂在数据库上，同一绑定就会在新订阅的回调里看到错误的排队计数。
+    const first = deferred<boolean>()
+    const second = deferred<boolean>()
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm'), subscriptionEvent('alarm-copy')],
+      appendWaitGates: [first, second],
+      eventQueueLimit: 2,
+    })
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      await worker.tick()
+      await waitFor(() => eventCalls.length === 1, '共享订阅建立')
+
+      const writes = [
+        eventCalls[0]!.listener({ data: { Message: 'first' } }),
+        eventCalls[0]!.listener({ data: { Message: 'second' } }),
+        eventCalls[0]!.listener({ data: { Message: 'third' } }),
+      ]
+      await waitFor(() => eventCalls[0]!.cancelled === 1, '队列超限后取消旧订阅')
+      // 旧写入仍挂着时，旧回调再次到达不能再接；它们属于被截断的旧订阅。
+      await eventCalls[0]!.listener({ data: { Message: 'after-expire' } })
+      first.resolve(true)
+      second.resolve(true)
+      await Promise.all(writes)
+      // 上限 2：前两条已获准排队，第三条被拒绝；每个绑定各写两条。
+      expect(storeCalls.map((entry) => entry.data)).toEqual([
+        { Message: 'first' },
+        { Message: 'first' },
+        { Message: 'second' },
+        { Message: 'second' },
+      ])
+      await waitFor(() => eventCalls.length === 2, '退避后重建共享订阅', 5_000)
+      expect(eventCalls[1]?.cancelled).toBe(0)
+      await eventCalls[1]!.listener({ data: { Message: 'after-rebuild' } })
+      await waitFor(() => storeCalls.length === 6, '重建后两个绑定都接收')
+      expect(storeCalls.slice(4).map((entry) => entry.data)).toEqual([
+        { Message: 'after-rebuild' },
+        { Message: 'after-rebuild' },
+      ])
+      await worker.dispose()
+    } finally {
+      console.warn = originalWarn
+    }
+  })
+
+  test('订阅句柄终止后，旧回调在重建前也不会再落库', async () => {
+    // 协议取消返回与回调投递不是原子步骤。旧订阅已因句柄终止退出时，worker
+    // 会等待在途写入再退避重建；这段窗口里若旧回调仍被接住，就会让旧装配多写
+    // 一条事件，甚至在下一轮订阅建立后混进来。离开本轮时必须先封住回调口。
+    const gate = deferred<boolean>()
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      appendWaitGates: [gate],
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+    const call = eventCalls[0]!
+    const first = call.listener({ data: { Message: 'first' } })
+    call.expire()
+    await waitFor(() => call.cancelled === 1, '旧订阅取消')
+    // 取消已返回、在途写入尚未提交：这个迟到回调必须直接丢弃。
+    const late = call.listener({ data: { Message: 'late' } })
+    gate.resolve(true)
+    await first
+    await late
+    expect(storeCalls.map((entry) => entry.data)).toEqual([{ Message: 'first' }])
+    await worker.dispose()
+  })
+
+  test('共享订阅的一条绑定守卫拒绝时，另一条绑定继续落库', async () => {
+    // revision 守卫的拒绝只对一条绑定适用：同一任务里两个绑定使用同一视图，
+    // 正常情况下都会拒绝；这里让第一次返回 false、后续成功，证明结束订阅的
+    // 决定来自所有绑定都拒绝，而不是任一条拒绝就掐掉共享句柄。
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('alarm'), subscriptionEvent('alarm-copy')],
+      appendResult: (attempt) => attempt !== 1,
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '共享订阅建立')
+    await eventCalls[0]!.listener({ data: { Message: '守卫' } })
+    await waitFor(() => storeCalls.length === 2, '两条绑定各尝试一次')
+    // 夹具在守卫返回前就记录了尝试；一个绑定拿到 null 只把整组标记为 stale。
+    // 另一条的写入已经接住并提交，不会被中途丢弃；之后整组订阅退出，不再重建。
+    expect(storeCalls.map((entry) => entry.key).sort()).toEqual(['alarm', 'alarm-copy'])
+    await waitFor(() => eventCalls[0]!.cancelled === 1, '守卫拒绝后结束共享订阅', 5_000)
+    await worker.dispose()
+  })
+
   test('dispose 会取消所有事件订阅，并等待任务退出', async () => {
     const { worker, eventCalls } = harness({ events: [subscriptionEvent('alarm')] })
     await worker.tick()

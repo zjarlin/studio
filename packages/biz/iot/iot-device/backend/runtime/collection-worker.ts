@@ -267,7 +267,14 @@ export class CollectionWorker {
     }
   }
 
-  /** 为每条事件建立独立任务：订阅型走协议通道，条件型按事件周期读点位。 */
+  /**
+   * 为每条事件建立任务：订阅型按「连接 + 事件源 + 字段」合并，条件型按周期读点位。
+   *
+   * 同一台设备常把同一 OPC UA 事件源拆成多个语义事件（例如报警与维修通知）。
+   * 每条绑定各建一个 EventNotifier 监控项时，协议层会向服务端申请多个发布队列，
+   * 事件密集时先打满服务端默认队列，再让客户端内存增长。这里只合并身份完全相同的
+   * 声明，字段集合与顺序不同仍分别订阅，避免改变回调数据形状。
+   */
   private eventTasks(
     view: AssemblyView,
     connections: readonly ConnectionConfiguration[],
@@ -275,13 +282,17 @@ export class CollectionWorker {
     signal: AbortSignal,
   ): Promise<void>[] {
     const tasks: Promise<void>[] = []
+    const subscriptions = new Map<string, { connection: ConnectionConfiguration; events: EventBinding[] }>()
     for (const event of view.configuration.events) {
       if (event.subscription !== undefined) {
         // 与 `warnUnsupportedEvents()` 同一条判据：空地址不建订阅，避免无效重连。
         if (event.subscription.address.trim() === '') continue
         const connection = connectionOfEvent(connections, event)
         if (connection === undefined || !this.devices.supportsEvents(connection)) continue
-        tasks.push(this.pollEventBinding(view, connection, event, eventSchemas.get(event.key), signal))
+        const identity = subscriptionIdentity(connection, event)
+        const existing = subscriptions.get(identity)
+        if (existing === undefined) subscriptions.set(identity, { connection, events: [event] })
+        else existing.events.push(event)
         continue
       }
       if (event.condition === undefined) continue
@@ -290,6 +301,9 @@ export class CollectionWorker {
       const connection = connectionOfProperty(connections, point)
       if (connection === undefined) continue
       tasks.push(this.pollConditionEvent(view, connection, point, event, eventSchemas.get(event.key), signal))
+    }
+    for (const group of subscriptions.values()) {
+      tasks.push(this.pollEventSubscription(view, group.connection, group.events, eventSchemas, signal))
     }
     return tasks
   }
@@ -392,59 +406,67 @@ export class CollectionWorker {
   }
 
   /**
-   * 订阅一条事件绑定，直到任务取消、装配改版或会话断开。
+   * 订阅一组身份相同的事件绑定，直到任务取消、装配改版或会话断开。
+   *
+   * 组内每个绑定仍有自己的物模型 schema 与串行落库队列。schema 失败只丢弃当前
+   * 绑定的这一条；队列超限或 revision 守卫拒绝是整组的背压/失效信号，结束当前
+   * 共享订阅，但所有已接住的写入先按绑定顺序提交，再由外层决定重建或退出。
    *
    * 建订失败按指数退避重试；会话断开（例如 OPC UA 服务重启）也走同一条重建路径，
    * 因为监控项绑定在旧会话上，不能继续等一个已经失效的订阅。`appendObservedEvent()`
-   * 返回 false 表示 revision / enabled / archived 守卫已拒绝写入，此时直接结束本次
-   * 订阅，迟到的回调也不会污染新装配。
+   * 返回 false 表示 revision / enabled / archived 守卫已拒绝写入，整组旧装配订阅
+   * 随即退出；已经接住的其它绑定写入仍会提交完，不会被中途截断。
    */
-  private async pollEventBinding(
+  private async pollEventSubscription(
     view: AssemblyView,
     connection: ConnectionConfiguration,
-    event: EventBinding,
-    eventSchema: string | undefined,
+    events: readonly EventBinding[],
+    eventSchemas: ReadonlyMap<string, string>,
     signal: AbortSignal,
   ): Promise<void> {
-    const subscription = event.subscription
-    if (subscription === undefined) return
+    const first = events[0]
+    const subscription = first?.subscription
+    if (first === undefined || subscription === undefined) return
     const connectionName = connection.id ?? connection.name
     // 事件的来源字段取协议码（缺失时退回 driverId），与运行时诊断/协议能力同名。
     const source = connection.protocolCode || connection.driverId
-    let failures = 0
-    /**
-     * 已经进入落库的回调。
-     *
-     * 协议回调与订阅取消不在同一个同步边界上：取消返回时，一条事件可能已经通过
-     * `abort` 检查、正卡在数据库调用里。任务收尾若不等它，`dispose()` 先返回、
-     * 写入后落库，旧装配就会在停止之后多出一条事件。这里登记到本次订阅的集合，
-     * 取消时先终止监控项，再等这些已开始的写入结束。
-     *
-     * 取消之后新到的回调仍会经过 `appendValidatedEvent()` 的首个 `signal.aborted`
-     * 检查直接返回，不会新增数据库写入。
-     */
-    const writing = new Set<Promise<void>>()
-    /**
-     * 同一事件绑定的串行落库队列。
-     *
-     * OPC UA 的 `EventEmitter` 不等待异步回调：连续事件会在同一 tick 进入
-     * `onEvent`。直接并行写库时，协议层得不到背压，慢数据库会堆叠无界事务；
-     * 事务完成先后还会让事件落库顺序与到达顺序相反。这里让后一条等前一条
-     * 提交后再开始，重试与守卫语义保持不变。不同事件绑定各有自己的队列，
-     * 互不阻塞。
-     */
-    let writeTail: Promise<void> = Promise.resolve()
-    let queuedWrites = 0
     const queueLimit = this.options.eventQueueLimit ?? EVENT_QUEUE_LIMIT
     if (!Number.isSafeInteger(queueLimit) || queueLimit <= 0) {
       throw new RangeError(`事件队列上限必须是正整数：${String(queueLimit)}`)
     }
+    /**
+     * 组内每个绑定的独立状态。
+     *
+     * `writing` 逐条登记已经进入数据库的写入，取消出口要等它们结束；`writeTail`
+     * 保证同一绑定的事件按到达顺序提交。共享订阅只负责把同一协议回调复制给每个
+     * 绑定，不把它们的队列串成一条，否则一个绑定的排队会阻塞另一个绑定。
+     *
+     * 队列超限属于整组的背压信号：只丢掉越界的那一条会让该绑定在慢库恢复后
+     * 永久停收，只停一个绑定又会让另一绑定继续堆。因此一旦任一队列达到上限，
+     * 整组取消当前订阅、等已接住的写入收尾，再按指数退避重建；所有绑定同时恢复。
+     */
+    const members = events.map((event) => ({
+      event,
+      eventSchema: eventSchemas.get(event.key),
+      writing: new Set<Promise<void>>(),
+      writeTail: Promise.resolve(),
+      queuedWrites: 0,
+    }))
+    let failures = 0
 
     while (!signal.aborted) {
       let handle: DeviceEventSubscriptionHandle | undefined
       let stale = false
       let expired = false
-      // 队列超限时主动结束本条订阅的健康等待，不等到下一秒的健康检查。
+      /**
+       * 本轮订阅是否仍可接收回调。
+       *
+       * 协议取消返回后仍可能把已排队的旧回调交进来；只检查任务级 `signal` 不够，
+       * 订阅重建期间信号一直没 abort。离开本轮时先置 false，再取消句柄，确保旧
+       * 订阅的迟到事件不会混进下一轮的新订阅。
+       */
+      let live = true
+      // 队列超限时主动结束整组订阅的健康等待，不等到下一秒的健康检查。
       let expireNow!: () => void
       const expiredSignal = new Promise<void>((resolve) => { expireNow = resolve })
       try {
@@ -452,58 +474,64 @@ export class CollectionWorker {
           address: subscription.address,
           fields: subscription.fields,
         }, (deviceEvent) => {
-          // 先接住这一次回调，再把写库接到串行队列尾部。队列在本次订阅内跨
-          // 事件共享；`writing` 仍逐条登记，任务收尾要等所有已排队写入结束。
-          //
-          // 回调返回这个 Promise，协议层愿意等待时就能把慢写反馈回去；即使
-          // 协议不等待（OPC UA EventEmitter），worker 自己的队列仍保证顺序与
-          // 有界并发。返回值不与 `writeTail` 绑定：后一条不必等前一条的
-          // 诊断处理器跑完，只需等它提交。
-          if (queuedWrites >= queueLimit) {
+          // 本轮已经结束或越过背压上限时，旧订阅的回调一律丢弃。
+          if (!live || signal.aborted) return undefined
+          // 先检查所有绑定的队列，避免同一个协议事件只投给一半绑定。任一队列
+          // 达到上限就结束整组订阅，等背压恢复后所有绑定一起重建。
+          if (members.some((member) => member.queuedWrites >= queueLimit)) {
             expired = true
             expireNow()
             console.warn(
-              `[iot-worker] 事件 ${event.key} 的落库队列排队超过上限 ${queueLimit}，`
-              + '结束当前订阅并退避重建',
+              `[iot-worker] 事件 ${events.map((event) => event.key).join('、')} 的落库队列`
+              + `排队超过上限 ${queueLimit}，结束当前订阅并退避重建`,
             )
-            return Promise.resolve()
+            return undefined
           }
-          queuedWrites += 1
-          let write!: Promise<void>
-          write = writeTail
-            .then(async () => {
-              try {
-                const accepted = await this.appendValidatedEvent(
-                  view,
-                  event,
-                  eventSchema,
-                  source,
-                  deviceEvent.data,
-                  deviceEvent.sourceTimeMillis,
-                  signal,
-                )
-                if (!accepted) stale = true
-              } finally {
-                queuedWrites -= 1
-              }
-            })
-            .catch((error) => {
-              // 回调由协议层异步投递，没有调用方接这个 rejection；吞掉并留下诊断，
-              // 不让一条坏事件变成进程级未处理异常。
-              console.error(`[iot-worker] 事件 ${event.key} 落库回调失败：${errorMessage(error)}`)
-            })
-            .finally(() => {
-              writing.delete(write)
-            })
-          // 登记必须在回调同步阶段完成。若等到队列轮到自己才登记，取消返回瞬间
-          // `writing` 可能还是空的，任务收尾会漏掉已经排队但尚未开始的写入。
-          writing.add(write)
-          writeTail = write
-          return write
+          const writes: Promise<void>[] = []
+          for (const member of members) {
+            // 每条绑定各自串行落库。协议层愿意等待时，`Promise.all` 会把慢写
+            // 反馈回去；即使协议不等待（OPC UA EventEmitter），每条绑定自己的
+            // 队列仍保证顺序与有界并发。
+            member.queuedWrites += 1
+            let write!: Promise<void>
+            write = member.writeTail
+              .then(async () => {
+                // 任务取消后不再写旧装配；取消出口会等已经接住的写入结束。
+                if (signal.aborted) return
+                try {
+                  const accepted = await this.appendValidatedEvent(
+                    view,
+                    member.event,
+                    member.eventSchema,
+                    source,
+                    deviceEvent.data,
+                    deviceEvent.sourceTimeMillis,
+                    signal,
+                  )
+                  if (!accepted) stale = true
+                } finally {
+                  member.queuedWrites -= 1
+                }
+              })
+              .catch((error) => {
+                // 回调由协议层异步投递，没有调用方接这个 rejection；吞掉并留下
+                // 诊断，不让一条坏事件变成进程级未处理异常。
+                console.error(`[iot-worker] 事件 ${member.event.key} 落库回调失败：${errorMessage(error)}`)
+              })
+              .finally(() => {
+                member.writing.delete(write)
+              })
+            // 登记必须在回调同步阶段完成。若等到队列轮到自己才登记，取消返回瞬间
+            // `writing` 可能还是空的，任务收尾会漏掉已经排队但尚未开始的写入。
+            member.writing.add(write)
+            member.writeTail = write
+            writes.push(write)
+          }
+          return Promise.all(writes).then(() => undefined)
         }, signal)
         failures = 0
         while (!signal.aborted && !stale && !expired) {
-          // 订阅句柄是这条事件的真实生命周期。只看连接级健康有一个竞态：
+          // 订阅句柄是这组绑定的真实生命周期。只看连接级健康有一个竞态：
           // 点位轮询先发现旧会话失效并重建连接后，`isConnected()` 会重新变成
           // true，但本订阅仍绑在已终止的旧监控项上，事件会静默停收。
           const outcome = await Promise.race([
@@ -517,16 +545,17 @@ export class CollectionWorker {
       } catch (error) {
         if (signal.aborted) return
         console.warn(
-          `[iot-worker] 订阅事件 ${event.key} 失败（连接 ${connectionName}）：${errorMessage(error)}`,
+          `[iot-worker] 订阅事件 ${events.map((event) => event.key).join('、')} 失败`
+          + `（连接 ${connectionName}）：${errorMessage(error)}`,
         )
       } finally {
+        // 先挡旧回调，再取消句柄；顺序反过来会留下一个「取消期间仍接收」的窗口。
+        live = false
         await handle?.cancel().catch(() => undefined)
         // 已经开始的写入不受取消中断；等它们结束再让任务收尾，确保 `dispose()`
         // 返回后不会再有旧装配事件落库。取消后的新回调不会再进入写库路径。
-        // 已排队的写入在同步回调里就登记进 `writing`，但取消后才轮到的队列项
-        // 会看到 `signal.aborted` 并由 `appendValidatedEvent()` 直接返回；这里
-        // 等的是「已经进入队列的写入」全部结束，避免 dispose 先返回。
-        if (writing.size > 0) await Promise.all([...writing])
+        const writing = members.flatMap((member) => [...member.writing])
+        if (writing.length > 0) await Promise.all(writing)
       }
       if (signal.aborted || stale) return
       failures = Math.min(failures + 1, 8)
@@ -699,6 +728,26 @@ export class CollectionWorker {
       if (!accepted) return
     }
   }
+}
+
+/**
+ * 协议订阅的身份：连接、事件源地址与字段列表都相同才可共享一条监控。
+ *
+ * 字段顺序也参与身份：`DeviceEvent.data` 按声明顺序映射，交换字段会让下游按
+ * 错误的键读值。不要在这里把字段并集塞给共享订阅；一个绑定只声明 `Message`、
+ * 另一个声明 `Severity` 时，合并后的结构会改变两边 schema 的判据。
+ */
+function subscriptionIdentity(
+  connection: ConnectionConfiguration,
+  event: EventBinding,
+): string {
+  const subscription = event.subscription
+  if (subscription === undefined) return ''
+  return JSON.stringify([
+    connection.id ?? connection.name,
+    subscription.address,
+    subscription.fields,
+  ])
 }
 
 /** 事件绑定的连接 id 可能写成连接节点 id 或名称，两者都接受。 */
