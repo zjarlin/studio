@@ -72,7 +72,9 @@
  * 「写不写」。判据跟着「这一列到底有没有被用」走，而不是跟着类型走。
  */
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { exactIntegerTextAt, stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
+import { exactIntegerTextAt, jsonTokenText, stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
+import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
+import { displayConfigShapeOf } from './display-config-shape.ts'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyDateTime,
@@ -627,10 +629,25 @@ function configTextOf(raw: unknown, property: string): string | null {
  *
  * 与 {@link configTextOf} 的差别是实测的：`displayConfig: '{"twoDimensional":{"x":2}}'`
  * 在 JVM 上是 200 并落成一个真对象。空串 / `'null'` / `'abc'` / `'[1,2]'` 全 400。
+ *
+ * ## 落库的是 tagged 展开之后的复合对象
+ *
+ * JVM 在反序列化时就走 `IotDeviceDisplayConfigDeserializer`：`{"type":"2d",...}`
+ * 落库后是 `{"twoDimensional":{...},"threeDimensional":null}`，`type` 键不会留下。
+ * 所以这里不是「原样落文本」，而是先 {@link displayConfigShapeOf} 展开，再保真序列化。
+ *
+ * 字符串输入同样要展开：JVM 的 `unwrapLegacyString()` 先把文本解成 JsonNode，
+ * 然后走**同一个** tagged 判定；对象与字符串两条路的落库形状一致。
+ *
+ * 解析字符串时用 {@link parseJsonPreservingNumbers} 而不是 `JSON.parse`：扩展字段里的
+ * 19 位整数（`{"aaa":2121000000000000009}`）必须逐字落库，`JSON.parse` 会舍成
+ * `…000`。保真标记在 `JSON.stringify` 里仍写数字字面量，不影响 `type` 的字符串判定。
  */
 function displayConfigTextOf(raw: unknown, property: string): string | null {
   if (raw === null) return null
-  if (typeof raw === 'object' && !Array.isArray(raw)) return stringifyJsonPreservingIntegers(raw)
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return stringifyJsonPreservingIntegers(displayConfigShapeOf(raw as Readonly<Record<string, unknown>>))
+  }
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (trimmed.length === 0) {
@@ -640,8 +657,7 @@ function displayConfigTextOf(raw: unknown, property: string): string | null {
     if (parsed === undefined) {
       throw platformError('validation', `请求参数 ${property} 必须是 JSON 对象`)
     }
-    // 原样落（不是二次 `JSON.stringify`）：落到 `jsonb` 列上反正会被重新解析。
-    return raw
+    return stringifyJsonPreservingIntegers(displayConfigShapeOf(parsed))
   }
   throw platformError('validation', `请求参数 ${property} 必须是 JSON 对象`)
 }
@@ -649,11 +665,14 @@ function displayConfigTextOf(raw: unknown, property: string): string | null {
 function parseJsonObject(text: string): Readonly<Record<string, unknown>> | undefined {
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = parseJsonPreservingNumbers(text)
   } catch {
     return undefined
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+  // 保真数字标记（`JSON.rawJSON`）在 `typeof` 下也是对象：顶层 `"2121000000000000009"`
+  // 必须判成「不是对象」，否则会被当成 `{rawJSON: …}` 落库。
+  if (jsonTokenText(parsed) !== undefined) return undefined
   return parsed as Readonly<Record<string, unknown>>
 }
 

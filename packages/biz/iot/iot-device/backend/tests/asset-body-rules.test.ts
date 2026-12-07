@@ -298,14 +298,19 @@ describe('设备的两个 JSON 列判据不同', () => {
   })
 
   test('`displayConfig` 收对象，也收能 parse 成对象的字符串', () => {
+    // 落库前按 JVM 的反序列化补全复合形状：两个已知键恒出、子对象四键恒出。
     expect(read(DEVICE_FIELDS, { displayConfig: { twoDimensional: { x: 2 } } }).values.displayConfig)
-      .toBe('{"twoDimensional":{"x":2}}')
+      .toBe('{"twoDimensional":{"x":2,"y":null,"height":null,"width":null},"threeDimensional":null}')
     expect(read(DEVICE_FIELDS, { displayConfig: '{"twoDimensional":{"x":2}}' }).values.displayConfig)
-      .toBe('{"twoDimensional":{"x":2}}')
+      .toBe('{"twoDimensional":{"x":2,"y":null,"height":null,"width":null},"threeDimensional":null}')
     // 空串 / 不是对象 / 数组 全 400。
     for (const raw of ['', '  ', 'abc', '[1,2]']) {
       expect400(() => read(DEVICE_FIELDS, { displayConfig: raw }))
     }
+    // 顶层 19 位整数文本：保真解析会把它包成 `JSON.rawJSON`（`typeof` 仍是 object），
+    // 必须判成「不是对象」，不能落成 `{rawJSON: …}`。`"x"` 同理。
+    expect400(() => read(DEVICE_FIELDS, { displayConfig: '2121000000000000009' }))
+    expect400(() => read(DEVICE_FIELDS, { displayConfig: '"x"' }))
   })
 })
 

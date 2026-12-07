@@ -79,6 +79,7 @@ import type {
   DeviceProductView,
   DeviceView,
   DisplayConfigView,
+  DeviceDisplayCoordinate,
   GraphPayload,
   GraphQuery,
   GraphRelationView,
@@ -93,6 +94,7 @@ import {
   projectCategoryTree,
   type CategoryNodeRow,
 } from './category-tree.ts'
+import { displayConfigShapeOf, type DisplayConfigShape } from './display-config-shape.ts'
 import { filterGraphTree, projectGraphTree, type GraphNodeRow, type GraphTreeNodeView } from './graph-tree.ts'
 import '../model/asset-relations.ts'
 
@@ -1428,37 +1430,74 @@ export function normalizeDeviceConfig(value: unknown): DeviceConfigView | undefi
  *
  * `twoDimensional` 的键序是 `x, y, height, width`（`height` 在 `width` 前 ——
  * 照 DTO 的字段声明序，不是字典序）。
+ *
+ * ## tagged 形状（`{"type":"2d"}` / `{"type":"3d"}`）
+ *
+ * 新写入的行在入库前已经由 `displayConfigShapeOf()` 展开，但库里可能还有历史行或
+ * 外部直接写进来的 tagged 文本。JVM 读回时同样走反序列化器，把 tagged 形状当成
+ * 对应的复合对象，所以这里也调同一个函数。
+ *
+ * 与写侧的唯一差别是**校验失败的处理**：读到坏形状（例如 `{"type":"4d"}`）时 JVM
+ * 在反序列化阶段抛错、整个请求 500。`grm-asset-read` 的既有纪律是「坏数据不炸读」
+ * （`normalizeDeviceConfig` 同样宽松），所以这里吞掉异常并退回 `undefined`。
+ * 写侧仍然严格 400，不会让新的坏数据再进来。
+ *
+ * 非有限数（`"NaN"` / `"Infinity"` / `"-Infinity"`）：写侧把它们存成同形字符串，
+ * `numberOf()` 对这几个字符串会给 `undefined`，于是键变成 `null`，与 JVM 的
+ * `Double.NaN` 经 `jsonb` 读回成字符串的**值**不一致。这里先按字符串认回，
+ * 让读回形状与 JVM 的 `{"x":"NaN"}` 一致（`:48099` 实测）。
  */
 export function normalizeDisplayConfig(value: unknown): DisplayConfigView | undefined {
   const parsed = jsonObjectOf(value)
   if (parsed === undefined) return undefined
-  const two = jsonObjectOf(parsed.twoDimensional)
-  const three = jsonObjectOf(parsed.threeDimensional)
+  let shape: DisplayConfigShape
+  try {
+    shape = displayConfigShapeOf(parsed)
+  } catch {
+    // 坏 tagged 值只影响这一列：JVM 在这里 500，但读侧已有行不应让整个 `get` 失败。
+    return undefined
+  }
+  const two = shape.twoDimensional
+  const three = shape.threeDimensional
   const extra: Record<string, unknown> = {}
-  for (const [key, item] of Object.entries(parsed)) {
+  for (const [key, item] of Object.entries(shape)) {
     if (key === 'twoDimensional' || key === 'threeDimensional') continue
     extra[key] = item
   }
   return {
-    twoDimensional: two === undefined
+    twoDimensional: two === null
       ? null
       : {
-        x: numberOf(two.x) ?? null,
-        y: numberOf(two.y) ?? null,
-        height: numberOf(two.height) ?? null,
-        width: numberOf(two.width) ?? null,
+        x: displayCoordinateOf(two.x),
+        y: displayCoordinateOf(two.y),
+        height: displayCoordinateOf(two.height),
+        width: displayCoordinateOf(two.width),
       },
-    threeDimensional: three === undefined
+    threeDimensional: three === null
       ? null
       : {
-        x: numberOf(three.x) ?? null,
-        y: numberOf(three.y) ?? null,
-        z: numberOf(three.z) ?? null,
-        angle: numberOf(three.angle) ?? null,
+        x: displayCoordinateOf(three.x),
+        y: displayCoordinateOf(three.y),
+        z: displayCoordinateOf(three.z),
+        angle: displayCoordinateOf(three.angle),
         moduleName: jsonTextOf(three.moduleName),
       },
     ...extra,
   }
+}
+
+/**
+ * 一个展示坐标：有限数 → `number`，`"NaN"` / `"Infinity"` / `"-Infinity"` 原样字符串，
+ * 其余（`null` / 非数字 / 空串）→ `null`。
+ *
+ * 这三个字符串来自写侧的 `javaDoubleOfString()`：JVM 的 `Double` 经 `jsonb` 往返后
+ * 就是字符串，TS 若不认回来会把它们读成 `null`（值丢失）。
+ */
+function displayCoordinateOf(value: unknown): DeviceDisplayCoordinate {
+  const text = jsonTokenText(value)
+  const candidate = text ?? value
+  if (candidate === 'NaN' || candidate === 'Infinity' || candidate === '-Infinity') return candidate
+  return numberOf(candidate) ?? null
 }
 
 /** `protocolSpec`：`modbus` / `s7` 两键恒在，未知键丢。`null` → `undefined`（键缺席）。 */

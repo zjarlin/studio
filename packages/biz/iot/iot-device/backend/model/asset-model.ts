@@ -199,26 +199,38 @@ export interface DeviceConfigView {
   readonly s7: DeviceS7ConfigView | null
 }
 
-/** `displayConfig.twoDimensional`：四键恒在，数值是 float（`1` → `1.0`）。 */
+/**
+ * `displayConfig` 的一个坐标：有限数是 `number`，非有限数是 JVM 读回时的字符串。
+ *
+ * `{"type":"2d","x":"NaN"}` 在 JVM 上收下并写成 `Double.NaN`；`jsonb` 读回时
+ * Jackson 把 `NaN` 渲染成**字符串**（`:48099` 实测 `{"x":"NaN"}`）。`Infinity` /
+ * `-Infinity` 同理。TS 侧沿用这个形状：写侧把这些字符串原样收下，读侧认回字符串。
+ */
+export type DeviceDisplayCoordinate = number | 'NaN' | 'Infinity' | '-Infinity' | null
+
+/** `displayConfig.twoDimensional`：四键恒在，有限数值是 `number`。 */
 export interface DeviceTwoDimensionalView {
-  readonly x: number | null
-  readonly y: number | null
-  readonly height: number | null
-  readonly width: number | null
+  readonly x: DeviceDisplayCoordinate
+  readonly y: DeviceDisplayCoordinate
+  readonly height: DeviceDisplayCoordinate
+  readonly width: DeviceDisplayCoordinate
 }
 
 /** `displayConfig.threeDimensional`：五键恒在。 */
 export interface DeviceThreeDimensionalView {
-  readonly x: number | null
-  readonly y: number | null
-  readonly z: number | null
-  readonly angle: number | null
+  readonly x: DeviceDisplayCoordinate
+  readonly y: DeviceDisplayCoordinate
+  readonly z: DeviceDisplayCoordinate
+  readonly angle: DeviceDisplayCoordinate
   readonly moduleName: string | null
 }
 
 /**
  * `displayConfig`：`twoDimensional` / `threeDimensional` 两键**在前且恒在**，
  * **未知顶层键保留在后面**（与 `config` 不同 —— 那个丢未知键）。
+ *
+ * 库里的 tagged 形状（`{"type":"2d"}` / `{"type":"3d"}`）在读出前就折叠成这个形状，
+ * `type` 键不会出现在视图里 —— 与 JVM 反序列化器的行为一致。
  */
 export interface DisplayConfigView {
   readonly twoDimensional: DeviceTwoDimensionalView | null

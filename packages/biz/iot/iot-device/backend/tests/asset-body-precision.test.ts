@@ -128,14 +128,16 @@ describe('jsonb 列（`config` / `displayConfig`）：内嵌的 19 位数字逐�
   })
 
   test('`displayConfig` 的对象形态同样保真', () => {
+    // 复合形状补全后，扩展字段 `big` 仍必须逐字写成 19 位数字字面量：
+    // `displayConfigShapeOf()` 会重建容器，原文要靠 `copyIntegerText` 搬到新容器上。
     const body = bodyOf('{"displayConfig":{"big":2121000000000000009,"n":1}}')
     expect(read(DEVICE_FIELDS, body).values.displayConfig)
-      .toBe('{"big":2121000000000000009,"n":1}')
+      .toBe('{"twoDimensional":null,"threeDimensional":null,"big":2121000000000000009,"n":1}')
   })
 
-  test('`displayConfig` 的字符串形态不受影响（那条路本来就没有数字 token）', () => {
-    const body = bodyOf('{"displayConfig":"{\\"twoDimensional\\":{\\"x\\":2}}"}')
+  test('`displayConfig` 的字符串形态：同样补全复合形状，且 19 位原文不丢', () => {
+    const body = bodyOf('{"displayConfig":"{\\"twoDimensional\\":{\\"x\\":2},\\"big\\":2121000000000000009}"}')
     expect(read(DEVICE_FIELDS, body).values.displayConfig)
-      .toBe('{"twoDimensional":{"x":2}}')
+      .toBe('{"twoDimensional":{"x":2,"y":null,"height":null,"width":null},"threeDimensional":null,"big":2121000000000000009}')
   })
 })
