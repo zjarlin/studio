@@ -15,6 +15,7 @@ import { CollectionWorker } from './collection-worker.ts'
 import { DevicePreviewService } from './device-preview-service.ts'
 import { DEFAULT_LEADER_RETRY_MILLIS, LeaderLoop } from './leader.ts'
 import { OperationWorker } from './operation-worker.ts'
+import type { OperationExecutor } from '../service/operation-execution-service.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { startPushIngestion } from './push-ingestion-runtime.ts'
 import { RuntimeTelemetryStore } from './telemetry-store.ts'
@@ -55,6 +56,16 @@ export interface WorkerHandle {
    * 由主进程绑进容器（`DEVICE_PREVIEW`），避免为一次试读新建连接。
    */
   readonly preview: DevicePreview
+  /**
+   * 指令立即执行端口：`PUT /thing/properties/:key` 与 `POST /thing/actions/:key`
+   * 等的是同一条写/调用在**这个**进程里下发完成。由主进程绑进容器
+   * （`OPERATION_EXECUTOR`），调用期解析；端口缺席时 HTTP 侧退化为等轮询。
+   *
+   * 只有**当前选主任期**里才允许领单。待命实例拿到 HTTP 请求时直接回 `false`，
+   * 否则多实例部署下待命进程会抢走 leader 队列里的指令并直接写设备 ——
+   * 这正是不选主的实例唯一不能做的那一步。
+   */
+  readonly operations: OperationExecutor
   /**
    * 试连端口（`/iot/driver/test` 的落点）。
    *
@@ -202,6 +213,12 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       requeued: requeued ?? 0,
       pushIngestion: push?.role ?? 'disabled',
       preview,
+      // 待命实例不能下发控制指令：选主锁保护的正是「谁在向设备写」。
+      // 这里按**当前**任期判断，待命实例接班后同一个端口自然可用。
+      operations: {
+        executePending: (id: string, deviceNodeId: string) =>
+          activeLeader.leads ? operations.executePending(id, deviceNodeId) : Promise.resolve(false),
+      },
       probe: (uri: string) => activePlc.probe(uri),
       dispose() {
         disposal ??= (async () => {

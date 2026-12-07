@@ -11,7 +11,7 @@
  *
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
 import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
@@ -438,26 +438,71 @@ export class RuntimeTelemetryStore {
       ), ['PENDING', limit])
       const claimed: ClaimedOperation[] = []
       for (const row of rows.rows) {
-        const updated = await session.query(this.sql(
-          `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
-        ), ['RUNNING', text(row.id), 'PENDING'])
-        if (updated.rowCount === 0) continue
-        claimed.push({
-          id: text(row.id),
-          nodeId: text(row.node_id),
-          deviceId: text(row.device_id),
-          tenantId: textOrNull(row.tenant_id),
-          kind: text(row.kind),
-          key: text(row.interaction_key),
-          revision: text(row.revision),
-          input: jsonValue(row.input),
-        })
+        const operation = await this.claimRow(session, row)
+        if (operation !== null) claimed.push(operation)
       }
       return claimed
     })
   }
 
-  /** 写指令终态；RUNNING 与 PENDING 都接受，兼容重启后的重放。 */
+  /**
+   * 按主键原子领取一条 PENDING 指令，供 Thing 单值请求的「立即执行」端口使用。
+   *
+   * **先**用一条带 `WHERE state = 'PENDING'` 的 UPDATE 把行改成 RUNNING，
+   * 再去读它的完整字段。反过来（先 SELECT 再 UPDATE）在 PG 默认 READ
+   * COMMITTED 下会读到旧快照：两个事务都可能先看到 PENDING，一个改成功后
+   * 另一个虽然 UPDATE 失败，却可能已经把**旧 revision / 旧 input** 交给了
+   * 执行者。这次没有窗口 —— 只有真正完成状态迁移的那一方才读得到这行。
+   *
+   * 批量 {@link claimOperations} 同样走 `claimRow()`，所以「按 id 领取」与
+   * 「按队列领取」不会重复下发同一条。
+   */
+  async claimOperation(id: string, deviceNodeId?: string): Promise<ClaimedOperation | null> {
+    return await this.db.transaction(async (session) => {
+      // `deviceNodeId` 给定时把归属带进 UPDATE：端口只可能领到这台设备的记录，
+      // 拿别的设备/租户的 id 调用会像「没抢到」一样返回 `null`。
+      const updated = deviceNodeId === undefined
+        ? await session.query(this.sql(
+          `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
+        ), ['RUNNING', id, 'PENDING'])
+        : await session.query(this.sql(
+          `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ? `
+          + `AND CAST(device_node_id AS TEXT) = ?`,
+        ), ['RUNNING', id, 'PENDING', deviceNodeId])
+      if (updated.rowCount === 0) return null
+      const rows = await session.query<Record<string, unknown>>(this.sql(
+        `SELECT CAST(o.id AS TEXT) AS id, CAST(o.device_node_id AS TEXT) AS node_id, `
+        + `CAST(n.source_id AS TEXT) AS device_id, CAST(n.tenant_id AS TEXT) AS tenant_id, `
+        + `o.kind, o.interaction_key, CAST(o.configuration_revision AS TEXT) AS revision, `
+        + `CAST(o.input AS TEXT) AS input `
+        + `FROM iot_operation o JOIN iot_node n ON n.id = o.device_node_id `
+        + `WHERE CAST(o.id AS TEXT) = ? AND o.state = ?`,
+      ), [id, 'RUNNING'])
+      const row = rows.rows[0]
+      return row === undefined ? null : claimedOf(row)
+    })
+  }
+
+  /**
+   * 批量领取时把一条已读出的 PENDING 行改成 RUNNING。
+   *
+   * 批量路径仍是「先读一批、再逐条改」：这里丢失的单只是同批另一实例先抢到，
+   * 失败方拿到 `null` 直接跳过，不会重复下发；但成功后用的是批内读到的字段。
+   * 指令的 `input` / `revision` 在 PENDING 期间不可变（写入与领取同源），
+   * 所以这里不构成读旧快照问题。
+   */
+  private async claimRow(
+    session: OrmSession,
+    row: Record<string, unknown>,
+  ): Promise<ClaimedOperation | null> {
+    const updated = await session.query(this.sql(
+      `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
+    ), ['RUNNING', text(row.id), 'PENDING'])
+    if (updated.rowCount === 0) return null
+    return claimedOf(row)
+  }
+
+/** 写指令终态；RUNNING 与 PENDING 都接受，兼容重启后的重放。 */
   async completeOperation(id: string, state: string, result: unknown): Promise<void> {
     // PG 的 now() 必须是 SQL 字面量：当字符串参数传进去会失败在 timestamptz 转换上。
     const completedAt = this.isSqlite ? '?' : 'now()'
@@ -558,4 +603,18 @@ function stringifyEventData(value: unknown): string {
     return rawJson(original)
   })
   return text ?? 'null'
+}
+
+/** 一条已领到的指令：`input` 按 JSON 原文保真解析，19 位整数不经 `number`。 */
+function claimedOf(row: Record<string, unknown>): ClaimedOperation {
+  return {
+    id: text(row.id),
+    nodeId: text(row.node_id),
+    deviceId: text(row.device_id),
+    tenantId: textOrNull(row.tenant_id),
+    kind: text(row.kind),
+    key: text(row.interaction_key),
+    revision: text(row.revision),
+    input: jsonValue(row.input),
+  }
 }

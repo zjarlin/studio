@@ -347,6 +347,42 @@ describe('运行时租户文本（19 位精度）', () => {
     expect(claimed[0]?.tenantId).toBe(tenant)
     expect(typeof claimed[0]?.tenantId).toBe('string')
   })
+
+  test('claimOperation(id) 只领目标行，第二次返回 null（同一指令不重复下发）', async () => {
+    const { db, raw } = memoryDb()
+    raw.run(`CREATE TABLE iot_operation (
+      id INTEGER PRIMARY KEY,
+      device_node_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      request_key TEXT NOT NULL,
+      configuration_revision TEXT,
+      kind TEXT NOT NULL,
+      interaction_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      input TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    )`)
+    raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
+      kind, interaction_key, state, input) VALUES
+      (9, 1, 7, 'r-one', '5', 'WRITE', 'flow', 'PENDING', '{"key":"flow","value":1}'),
+      (10, 1, 7, 'r-two', '5', 'WRITE', 'flow', 'PENDING', '{"key":"flow","value":2}')`)
+    const store = new RuntimeTelemetryStore(db)
+
+    const first = await store.claimOperation('9')
+    expect(first?.id).toBe('9')
+    expect(first?.tenantId).toBe('7')
+    // 第二条留在 PENDING：按 id 领取不能顺手带走队列里的下一条。
+    const states = raw.query(
+      'SELECT id, state FROM iot_operation ORDER BY id',
+    ).all() as Array<{ id: number; state: string }>
+    expect(states).toEqual([
+      { id: 9, state: 'RUNNING' },
+      { id: 10, state: 'PENDING' },
+    ])
+    // 已经被领走：再一次认领同一 id 返回 null，调用方退化为等轮询。
+    expect(await store.claimOperation('9')).toBeNull()
+    expect(await store.claimOperation('404')).toBeNull()
+  })
 })
 
 describe('遥测落库事件（EVENT 规则触发源）', () => {

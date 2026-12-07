@@ -102,8 +102,8 @@ export { EffectiveModelService } from './service/effective-model-service.ts'
 export { TelemetryQueryService } from './service/telemetry-query-service.ts'
 export { DEVICE_PREVIEW } from './service/telemetry-query-service.ts'
 export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
-export { OperationExecutionService } from './service/operation-execution-service.ts'
-export type { OperationKind, OperationDbConnection } from './service/operation-execution-service.ts'
+export { OperationExecutionService, OPERATION_EXECUTOR } from './service/operation-execution-service.ts'
+export type { OperationKind, OperationDbConnection, OperationExecutor } from './service/operation-execution-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
 export {
   asOpcUaCertificateStore,

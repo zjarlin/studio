@@ -301,11 +301,15 @@ export class AssemblyRoutes {
         // `/iot/{kind}/assembly/thing/properties/<key>` → 去 API_PREFIX 后第 6 段
         //（第 4 段是 `thing`、第 5 段是 `properties`）。
         const key = requiredSegment(request, 6, 'key')
+        // JVM 这条只读目标点：`DeviceOperations.preview(owner, setOf(key))`。
+        // 传 `null` 会把整台设备的可读点位都轮询一遍，既慢又可能把别的点位
+        // 因现场超时拖成 503。
         const samples = await this.telemetry.preview(
           kind,
           assemblyOwnerText(request),
           visitTenantIdOf(context),
           null,
+          key,
         )
         const sample = samples.find((item) => item.key === key)
         if (sample === undefined) {
@@ -324,7 +328,10 @@ export class AssemblyRoutes {
         // 无 `id` + 空体回 `请求参数 id 不能为空`，所以这两句不能反过来。
         const owner = assemblyOwnerText(request)
         const value = receiveAnyJson(rawBody, request.headers.get('content-type'))
-        const record = await this.operations.execute(
+        // Thing 单值写是同步语义：JVM 在同一请求事务里执行并 `complete`，
+        // 调用方拿到的必须是终态。批量 `/assembly/write` 仍用 `execute()` 保持
+        // 队列语义，只在这里等待 worker 下发完成。
+        const record = await this.operations.executeAndWait(
           kind,
           owner,
           visitTenantIdOf(context),
@@ -357,7 +364,7 @@ export class AssemblyRoutes {
         const owner = assemblyOwnerText(request)
         // `call.receiveNullable<Any>()`：**允许空体**（无参动作），空体给 `null`。
         const value = receiveNullableJson(rawBody, request.headers.get('content-type'))
-        const record = await this.operations.execute(
+        const record = await this.operations.executeAndWait(
           kind,
           owner,
           visitTenantIdOf(context),

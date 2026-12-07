@@ -2,22 +2,82 @@
  * 装配操作记录与执行入口：`POST /assembly/{write,invoke}`（Kotlin `OperationStore`
  * + `DeviceOperations.execute()`）。
  *
- * 与 Kotlin 的差别：TS 宿主没有设备会话/协议驱动，不能真的下发命令。claim、幂等、
- * 乐观锁与 REJECTED 判定全部保留。前置校验失败的指令落成 `REJECTED` 终态；校验
- * 通过的指令**保持 `PENDING`**，由后续采集/控制 worker 领单、下发并回写终态。
- * 绝不伪造成功状态，也不会把可执行的指令提前写成终态。
+ * 校验失败的指令落成 `REJECTED` 终态。校验通过的指令先保持 `PENDING`，由采集/控制
+ * worker 领单下发。批量端点（`/assembly/write`、`/assembly/invoke`）保持队列语义，
+ * 立即返回这条记录；Thing 单值端点（`/thing/properties/:key` PUT、
+ * `/thing/actions/:key` POST）需要的是同步语义 —— JVM 在同一个请求里执行并回写终态，
+ * 因此调用方要求等待时用 {@link executeAndWait}，只等协议下发完成，不伪造结果。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http/shared'
-import type { AssemblyOperationInput, OperationRecord } from '../../shared/assembly.ts'
+import type {
+  AssemblyOperationInput,
+  AssemblyView,
+  OperationRecord,
+  PropertyConfiguration,
+} from '../../shared/assembly.ts'
 import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import { instantText } from '../../shared/instant-text.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
 const NODE = 'IotNode'
 const OPERATION = 'IotOperation'
+
+/**
+ * Thing 单值请求等待终态的**下限**。
+ *
+ * 单条写/调用的实际耗时由 `executionBudgetOf()` 按装配里声明的超时算出：
+ * 动作的 WAIT 步骤上限 60s、DELAY 上限 60s、连接超时上限 60s，MQTT 回执
+ * 上限 30s，所以固定 15s 会在合法长动作上提前回 409，后台却仍在写设备。
+ * 这里只保证「至少等这么久」，让空装配/短动作不至于一轮就判超时。
+ */
+const DEFAULT_OPERATION_WAIT_MILLIS = 15_000
+const OPERATION_WAIT_POLL_MILLIS = 50
+
+/**
+ * 本次请求可能用到的执行时长上界。
+ *
+ * - 写单点：目标属性所在连接的超时（未配置回执时发布本身没有长等待）；
+ *   配了回执的 MQTT 点位按 30s（`mqtt-ts` 的 `ack-timeout-ms` 上限）计。
+ * - 动作：所有步骤的 `timeoutMillis + delayMillis` 之和，加上每条写入可能
+ *   用到的连接超时/回执超时。步骤数上限 100，所以和本身有界。
+ *
+ * 计算结果与下限取大，再留 2s 余量给 worker 领单、回读与时钟抖动。
+ * 这不是「猜一个更大的数」：每一项都来自装配校验里已经钉死的区间。
+ */
+export function executionBudgetOf(
+  view: AssemblyView,
+  operation: OperationKind,
+  key: string,
+): number {
+  const connectionTimeout = (connectionId: string | undefined): number => {
+    const connection = view.configuration.connections.find((item) => item.id === connectionId)
+    return connection === undefined ? 0 : Math.max(0, connection.timeoutMillis)
+  }
+  const ackTimeout = (point: PropertyConfiguration | undefined): number =>
+    point?.parameters?.ackAddress === undefined ? 0 : 30_000
+
+  let budget = 0
+  if (operation === 'WRITE') {
+    const point = view.configuration.properties.find((item) => item.key === key)
+    budget = Math.max(connectionTimeout(point?.connectionId), ackTimeout(point))
+  } else {
+    const action = view.configuration.actions.find((item) => item.key === key)
+    if (action !== undefined) {
+      for (const step of action.steps ?? []) {
+        budget += Math.max(0, step.timeoutMillis ?? 0) + Math.max(0, step.delayMillis ?? 0)
+        if (step.kind !== 'WRITE') continue
+        const point = view.configuration.properties.find((item) => item.key === step.propertyKey)
+        budget += Math.max(connectionTimeout(point?.connectionId), ackTimeout(point))
+      }
+      // 原生方法调用没有步骤：按它绑定连接的超时（0 时退回下限）。
+      if ((action.steps ?? []).length === 0) budget += connectionTimeout(action.connectionId)
+    }
+  }
+  return Math.max(DEFAULT_OPERATION_WAIT_MILLIS, budget + 2_000)
+}
 
 /**
  * 本服务用到的连接面：`manager()`（读写 `iot_operation`）、`transaction()`（幂等领单
@@ -38,6 +98,28 @@ interface Claim {
 /** Kotlin `DeviceOperationInput` + 传输层的 operation 字段。 */
 export type OperationKind = 'WRITE' | 'INVOKE'
 
+/**
+ * 「立即执行一条刚领到的指令」的可选宿主端口。
+ *
+ * 采集 worker 持有真实的 PLC / MQTT 会话，HTTP 侧没有这个能力。端口是
+ * **可能没有**的（浏览器内嵌后端不跑 worker），所以走调用期解析，不能构造注入：
+ * 构造注入会让 `getAll(ApiController)` 在端口缺席时整站 404，或把先起 HTTP 的
+ * 进程钉死成 `undefined`。没有端口时 `executeAndWait` 只能等 worker 的轮询循环，
+ * 这仍是真实语义，不伪造终态。
+ */
+export interface OperationExecutor {
+  /**
+   * 尝试执行一条 `PENDING` 记录；不属于本进程/无法执行时返回 `false`。
+   *
+   * `deviceNodeId` 是**服务端强制**的归属判据：端口只接受属于这台设备的记录，
+   * 调用方不能拿别的租户/设备的 id 让本进程领单。租户归属由 `AssemblyViewService`
+   * 在创建记录前已经校验，这里挡住「内部调用方直接传 id」的越权路径。
+   */
+  executePending(operationId: string, deviceNodeId: string): Promise<boolean>
+}
+
+export const OPERATION_EXECUTOR: unique symbol = Symbol.for('zjarlin.iot.operation-executor')
+
 @Single()
 export class OperationExecutionService {
   private readonly db: OperationDbConnection
@@ -57,7 +139,21 @@ export class OperationExecutionService {
     input: AssemblyOperationInput,
   ): Promise<OperationRecord> {
     if (kind !== 'device') throw platformError('validation', '只有设备支持执行操作')
-    const view = await this.views.view(kind, id, tenantId)
+    return await this.executeWithin(await this.views.view(kind, id, tenantId), operation, input)
+  }
+
+  /**
+   * 在一个**已读取的**装配视图上落指令。
+   *
+   * `executeAndWait()` 需要同一份视图同时算等待预算与做乐观锁校验，
+   * 分两次 `view()` 会在两次读之间留下 revision 漂移窗口：预算按旧动作算、
+   * 校验按新 revision 判 —— 症状是合法动作被提前判超时。
+   */
+  private async executeWithin(
+    view: AssemblyView,
+    operation: OperationKind,
+    input: AssemblyOperationInput,
+  ): Promise<OperationRecord> {
     if (!/^[\s\S]{1,128}$/.test(input.requestKey)) {
       throw platformError('validation', '操作请求标识不能为空且不能超过 128 字符')
     }
@@ -78,6 +174,99 @@ export class OperationExecutionService {
     // 校验通过：保持 claim() 写入的 PENDING，留给 worker 领单下发。
     // 幂等重放走 claim() 的短路分支，不会重复创建指令。
     return claimed.record
+  }
+
+  /**
+   * 同步语义：等这条操作记录离开 `PENDING`/`RUNNING` 后回读终态。
+   *
+   * Thing 单值写在 JVM 上与执行是同一个请求事务，调用方拿到的必须是终态；
+   * TS 把执行拆给了 worker，所以这里只能有界地等。等不到时不伪造状态，
+   * 返回当前记录，由控制器按旧协议回 409 并带操作记录 id。
+   */
+  async executeAndWait(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: string | null,
+    operation: OperationKind,
+    input: AssemblyOperationInput,
+    timeoutMillis?: number,
+  ): Promise<OperationRecord> {
+    // 预算按这次的目标动作/点位算，而不是一个固定值：合法长动作不能被
+    // HTTP 提前判成 409，否则调用方会以为失败并重试，造成重复下发。
+    if (kind !== 'device') throw platformError('validation', '只有设备支持执行操作')
+    const view = await this.views.view(kind, id, tenantId)
+    const budget = Math.max(0, timeoutMillis ?? executionBudgetOf(view, operation, input.key))
+    const deadline = Date.now() + budget
+    const record = await this.executeWithin(view, operation, input)
+    if (record.state !== 'PENDING' && record.state !== 'RUNNING') return record
+    // 同一进程跑 worker 时让它立即领这一条，避免干等一个 500ms 的轮询周期；
+    // 端口缺席、领单失败或执行超过预算都退化为轮询，不改变语义。
+    await this.kickExecutor(record.id, view.nodeId, deadline)
+    return await this.awaitTerminal(record.id, deadline)
+  }
+
+  /** 采集 worker 的立即执行端口；**调用期**解析，理由见 {@link OPERATION_EXECUTOR}。 */
+  private get executor(): OperationExecutor | undefined {
+    return resolveService<OperationExecutor>(OPERATION_EXECUTOR)
+  }
+
+  /**
+   * 让同进程 worker 立即领这一条，但不超过请求的总等待预算。
+   *
+   * 设备不响应时 `executePending()` 会一直挂在协议超时上；HTTP 侧不能因此
+   * 无限等待 —— 到点就返回当前记录（仍是 PENDING），由控制器回 409 并带
+   * 操作记录 id。迟到的执行结果仍会由 worker 自己回写，不丢失。
+   *
+   * 端口**拒绝**不等于指令失败：拒绝可能来自领单 SQL 短暂失败，记录仍是
+   * `PENDING`，worker 的轮询循环下一轮还会领到。所以这里吞掉拒绝、退化为
+   * 等轮询，而不是把 500 暴露给调用方；真正执行失败由 `OperationWorker`
+   * 自己写 `FAILED`，调用方随后读到的是真实终态。
+   */
+  private async kickExecutor(id: string, deviceNodeId: string, deadline: number): Promise<void> {
+    const executor = this.executor
+    if (executor === undefined) return
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        // 端口拒绝与超时同义：继续轮询，不再把异常抛给控制器。
+        executor.executePending(id, deviceNodeId).catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, remaining)
+        }),
+      ])
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }
+
+  /** 轮询一条操作记录的终态；超时或中途查不到时返回最后一次读到的记录。 */
+  private async awaitTerminal(id: string, deadline: number): Promise<OperationRecord> {
+    let latest = await this.readOperation(id)
+    // 首次等待前先让出一次事件循环：worker 的领单循环在另一条异步链上，
+    // 同步走完整个检查会让「刚领到单」永远读不到。
+    while (latest.state === 'PENDING' || latest.state === 'RUNNING') {
+      if (Date.now() >= deadline) return latest
+      await new Promise((resolve) => setTimeout(resolve, OPERATION_WAIT_POLL_MILLIS))
+      latest = await this.readOperation(id)
+    }
+    return latest
+  }
+
+  /** 按主键回读一条操作记录；不存在时抛错，不返回伪造记录。 */
+  private async readOperation(id: string): Promise<OperationRecord> {
+    const rows = await this.db.query<Record<string, unknown>>(
+      this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
+      + `CAST(kind AS TEXT) AS kind, CAST(interaction_key AS TEXT) AS interaction_key, `
+      + `CAST(state AS TEXT) AS state, CAST(input AS TEXT) AS input, CAST(result AS TEXT) AS result, `
+      + `CAST(created_at AS TEXT) AS created_at, CAST(completed_at AS TEXT) AS completed_at `
+      + `FROM iot_operation WHERE CAST(id AS TEXT) = ?`),
+      [id],
+    )
+    const row = rows.rows[0]
+    if (row === undefined) throw new Error('操作记录不存在')
+    return operationOf(row)
   }
 
   /** 历史复用 `TelemetryQueryService.operations()`；这里只负责写与回读一条记录。 */
@@ -149,10 +338,15 @@ export class OperationExecutionService {
     const jsonParam = this.db.dialect() === 'sqlite' ? '?' : '?::jsonb'
     const completedAt = this.db.dialect() === 'sqlite' ? currentTimestampMillis() : 'now()'
     await this.db.transaction(async (session) => {
+      // 允许 PENDING 与 RUNNING：`executeAndWait()` 在落 `REJECTED` 之前，
+      // worker 可能已经抢先把它领成 RUNNING（按 id 端口与其它实例都行）。
+      // 条件只写 PENDING 时那一句更新会静默落空，回读到的是设备正在执行的
+      // 旧状态，而调用方本应看到「校验失败」。与
+      // `RuntimeTelemetryStore.completeOperation()` 的两态条件保持一致。
       await session.query(
         this.sql(`UPDATE iot_operation SET state = ?, result = ${jsonParam}, completed_at = ${completedAt} `
-        + `WHERE CAST(id AS TEXT) = ? AND state = 'PENDING'`),
-        [state, JSON.stringify(result), id],
+        + `WHERE CAST(id AS TEXT) = ? AND state IN (?, ?)`),
+        [state, JSON.stringify(result), id, 'PENDING', 'RUNNING'],
       )
     })
     const rows = await this.db.query<Record<string, unknown>>(

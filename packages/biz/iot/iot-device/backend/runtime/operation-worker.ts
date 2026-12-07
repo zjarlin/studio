@@ -50,6 +50,21 @@ export class OperationWorker {
     return this.options.pollIntervalMs ?? 500
   }
 
+  /**
+   * 立即领取并执行指定的一条指令，供 Thing 单值请求的同步等待使用。
+   *
+   * 返回 `false` 表示记录不存在、不属于 `deviceNodeId`，或已不在 PENDING
+   * （可能被别的进程先领走了）。调用方会继续等轮询循环回写终态，不会把
+   * 「没抢到」误报成失败；协议不支持等执行错误由 `execute()` 自己落 FAILED
+   * 并返回 `true`。
+   */
+  async executePending(operationId: string, deviceNodeId: string): Promise<boolean> {
+    const operation = await this.store.claimOperation(operationId, deviceNodeId)
+    if (operation === null) return false
+    await this.execute(operation)
+    return true
+  }
+
   private async execute(operation: ClaimedOperation): Promise<void> {
     try {
       const view = await this.views.view('device', operation.deviceId, operation.tenantId)

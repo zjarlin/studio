@@ -6,6 +6,7 @@ import { Db, GRM_DB } from '@zjarlin/grm-db/backend'
 import { sqljsDriver } from '@zjarlin/grm-db/sqljs'
 import { PLC_PROBE } from '@zjarlin/iot-driver-ui/backend'
 import '@zjarlin/system-file-ui/backend'
+import { OPERATION_EXECUTOR } from '../service/operation-execution-service.ts'
 import { DEVICE_PREVIEW } from '../service/telemetry-query-service.ts'
 import { attachWorker, COLLECTION_LOCK_KEY, startWorker } from '../worker.ts'
 
@@ -175,12 +176,14 @@ test('内嵌 worker 随容器子作用域启停：绑定试读和试连，卸载
       apply: (ctx: Context) => attachWorker(ctx, { logger: QUIET, retentionSweepIntervalMillis: null }),
     })
     expect(root.di.getAll(DEVICE_PREVIEW)).toHaveLength(1)
+    expect(root.di.getAll(OPERATION_EXECUTOR)).toHaveLength(1)
     expect(root.di.getAll(PLC_PROBE)).toHaveLength(1)
     expect(await latestStateOf(db)).toBe('PENDING')
     expect(await db.tryLock(COLLECTION_LOCK_KEY, async () => true)).toBeNull()
 
     await fiber.dispose()
     expect(root.di.getAll(DEVICE_PREVIEW)).toHaveLength(0)
+    expect(root.di.getAll(OPERATION_EXECUTOR)).toHaveLength(0)
     expect(root.di.getAll(PLC_PROBE)).toHaveLength(0)
     expect(await db.tryLock(COLLECTION_LOCK_KEY, async () => true)).toBe(true)
   } finally {
@@ -229,6 +232,21 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
           await seedRunning(first.db)
           await new Promise<void>((resolve) => setTimeout(resolve, 200))
           expect(await latestStateOf(first.db)).toBe('RUNNING')
+
+          // 新的执行端口必须服从选主：待命实例拿到 HTTP 请求时不能替 leader
+          // 下发指令。这里直接调它暴露的端口，断言那条 PENDING 一个都没被领走。
+          const inserted = await first.db.connection('sqljs').query(
+            `INSERT INTO iot_operation(device_node_id, tenant_id, request_key, request_digest,
+               configuration_revision, kind, interaction_key, state, input)
+             VALUES (1, 1, 'k-standby', 'd-standby', '0', 'WRITE', 'temp', 'PENDING', '{}')
+             RETURNING id`,
+          )
+          const id = String((inserted.rows[0] as { id?: unknown } | undefined)?.id ?? '')
+          expect(await standby.operations.executePending(id, '1')).toBe(false)
+          const stillPending = await first.db.connection('sqljs').query<{ state: string }>(
+            'SELECT state FROM iot_operation WHERE id = ?', [id],
+          )
+          expect(stillPending.rows[0]?.state).toBe('PENDING')
         } finally {
           await standby.dispose()
         }

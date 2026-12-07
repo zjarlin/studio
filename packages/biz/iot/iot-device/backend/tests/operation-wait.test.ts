@@ -1,0 +1,467 @@
+/**
+ * Thing 单值端点的同步语义与单点试读。
+ *
+ * 这两条缺陷的失效方式都不是「抛错」，而是响应形状看起来正常、内容却错：
+ *
+ * | 缺陷 | 修前 | 修后（= JVM） |
+ * | --- | --- | --- |
+ * | `PUT /thing/properties/:key` 用队列语义 | 首次请求必然 409 PENDING | 等 worker 回写终态再判定 |
+ * | `GET /thing/properties/:key` 读整台设备 | 顺带轮询全部点位 | 只读目标点 `setOf(key)` |
+ *
+ * 所以这里断言的是「等到了什么」与「读了哪些地址」，而不是只看返回 200。
+ */
+import { describe, expect, test } from 'bun:test'
+import { installServiceResolver } from '@zjarlin/cordis-ext/backend'
+import type { DeviceClient, DeviceConnectionLike, DeviceReading, DeviceSession } from '@zjarlin/device-client-ts/shared/contract'
+import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { AssemblyView, PropertyConfiguration } from '../../shared/assembly.ts'
+import {
+  OPERATION_EXECUTOR,
+  OperationExecutionService,
+  executionBudgetOf,
+  type OperationDbConnection,
+  type OperationExecutor,
+} from '../service/operation-execution-service.ts'
+import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
+import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
+import { OperationWorker } from '../runtime/operation-worker.ts'
+import { PlcRuntime } from '../runtime/plc-runtime.ts'
+
+const DEVICE_ID = '2080523674778289001'
+const NODE_ID = '2080523674778289002'
+const OPERATION_ID = '2080523674778289003'
+
+/** 一条最小装配：两个可读点、一个可写点、一条 fake 连接。 */
+function viewOf(revision = '3'): AssemblyView {
+  const point = (key: string, readAddress: string, writeAddress?: string): PropertyConfiguration => ({
+    id: `${key}-id`,
+    key,
+    connectionId: 'c1',
+    readAddress,
+    ...(writeAddress === undefined ? {} : { writeAddress }),
+    scale: 1,
+    offset: 0,
+    quadratic: 0,
+  })
+  return {
+    owner: { kind: 'DEVICE', id: DEVICE_ID },
+    nodeId: NODE_ID,
+    revision,
+    configuration: {
+      expectedRevision: revision,
+      modelId: null,
+      productId: null,
+      components: [],
+      connections: [{
+        id: 'c1',
+        name: '柜 A',
+        driverId: 'fake',
+        protocolCode: 'fake',
+        connectionString: 'fake://a',
+        timeoutMillis: 1_000,
+        intervalMillis: 1_000,
+        enabled: true,
+      }],
+      properties: [point('flow', 'flow-address'), point('level', 'level-address', 'level-write')],
+      actions: [],
+      events: [],
+      enabled: true,
+      protocol: null,
+      connectionId: 'c1',
+      privateModel: JSON.stringify({
+        properties: {
+          flow: { type: 'number', readable: true },
+          level: { type: 'number', readable: true, writable: true },
+        },
+      }),
+    },
+    models: [],
+    interactions: [
+      { id: 'flow-id', key: 'flow', kind: 'PROPERTY' },
+      { id: 'level-id', key: 'level', kind: 'PROPERTY' },
+    ],
+  }
+}
+
+/** 只提供 `view()` 的视图替身。 */
+const views = { view: async () => viewOf() }
+
+/** 记录读/写地址的 fake 协议会话。 */
+class RecordingSession implements DeviceSession {
+  connected = false
+  readonly reads: string[][] = []
+  readonly writes: string[] = []
+
+  async connect(): Promise<void> {
+    this.connected = true
+  }
+
+  async subscribe(_addresses: readonly string[]): Promise<void> {}
+
+  async read(addresses: readonly string[]): Promise<readonly DeviceReading[]> {
+    this.reads.push([...addresses])
+    return addresses.map((address) => ({
+      value: address === 'flow-address' ? 12.5 : 3,
+      rawValue: address,
+      quality: 'OK',
+    }))
+  }
+
+  async write(address: string, _value: unknown): Promise<void> {
+    this.writes.push(address)
+  }
+
+  isConnected(): boolean {
+    return this.connected
+  }
+
+  async close(): Promise<void> {
+    this.connected = false
+  }
+}
+
+class RecordingClient implements DeviceClient {
+  readonly driverIds = ['fake']
+  readonly sessions: RecordingSession[] = []
+
+  createSession(_connection: DeviceConnectionLike, _timeoutMs: number): DeviceSession {
+    const session = new RecordingSession()
+    this.sessions.push(session)
+    return session
+  }
+}
+
+/**
+ * 内存版 `iot_operation`：只实现本组用到的回读、认领与终态三条 SQL。
+ * 真实方言与事务行为由 `history-compression-store.test.ts` 覆盖。
+ */
+function memoryOperations(
+  initial: Readonly<Record<string, unknown>> = {},
+  /** 模拟 `INSERT … ON CONFLICT DO NOTHING`：true = 本次调用真的插入了新行。 */
+  created = false,
+): {
+  readonly db: OperationDbConnection & OperationDb
+  readonly rows: Map<string, Record<string, unknown>>
+} {
+  const rows = new Map<string, Record<string, unknown>>()
+  rows.set(OPERATION_ID, {
+    id: OPERATION_ID,
+    request_key: 'request-1',
+    matches: true,
+    kind: 'WRITE',
+    configuration_revision: '3',
+    interaction_key: 'level',
+    state: 'PENDING',
+    input: JSON.stringify({ key: 'level', value: 42, requestKey: 'request-1' }),
+    result: null,
+    created_at: '2026-01-01T00:00:00Z',
+    completed_at: null,
+    ...initial,
+  })
+  const session = {
+    query: async <T extends object>(sql: string, params: readonly unknown[] = []) => {
+      // 按 id 领取的读回：占位符顺序是 id、state；只有 UPDATE 已把它改成
+      // RUNNING 才读得到。这与真实实现「先更新、再读回」的顺序一致。
+      if (sql.includes('FROM iot_operation') && sql.includes('o.state = ?') && sql.includes('CAST(o.id AS TEXT) = ?')) {
+        const row = rows.get(String(params[0]))
+        if (row === undefined || row.state !== params[1]) return { rows: [] as T[], rowCount: 0 }
+        // claimOperation 的 SELECT 用别名投影，与真实 SQL 的列名保持一致。
+        return {
+          rows: [{
+            id: String(row.id),
+            node_id: NODE_ID,
+            device_id: DEVICE_ID,
+            tenant_id: '7',
+            kind: String(row.kind),
+            interaction_key: String(row.interaction_key),
+            revision: String(row.configuration_revision),
+            input: row.input,
+          } as T],
+          rowCount: 1,
+        }
+      }
+      if (sql.includes('FROM iot_operation') && sql.includes('WHERE CAST(id AS TEXT) =')) {
+        const row = rows.get(String(params[0]))
+        return { rows: row === undefined ? [] as T[] : [row as T], rowCount: row === undefined ? 0 : 1 }
+      }
+      if (sql.includes('FROM iot_operation') && sql.includes('request_key = ?')) {
+        const row = rows.get(OPERATION_ID)
+        return {
+          rows: row === undefined ? [] as T[] : [row as T],
+          rowCount: row === undefined ? 0 : 1,
+        }
+      }
+      if (sql.startsWith('UPDATE iot_operation SET state = ?, result =')) {
+        // 两条终态更新共用前缀：
+        // - `OperationExecutionService.complete()` 参数是 state、result、id、
+        //   两个状态（PENDING / RUNNING），id 在第 3 位；
+        // - `RuntimeTelemetryStore.completeOperation()` 在 SQLite 下多一个
+        //   completed_at 时间参数，id 顺延到第 4 位。
+        const idIndex = sql.includes('completed_at = ?') ? 3 : 2
+        const row = rows.get(String(params[idIndex]))
+        if (row === undefined || (row.state !== 'RUNNING' && row.state !== 'PENDING')) {
+          return { rows: [] as T[], rowCount: 0 }
+        }
+        row.state = String(params[0])
+        row.result = params[1]
+        row.completed_at = '2026-01-01T00:00:01Z'
+        return { rows: [] as T[], rowCount: 1 }
+      }
+      if (sql.startsWith('UPDATE iot_operation SET state = ?')) {
+        // 按 id 领取：带 `device_node_id` 守卫时多一个参数。守卫必须真的生效，
+        // 否则「别的设备 id 领不到」那条断言会在替身上假绿。
+        const row = rows.get(String(params[1]))
+        const wantsNode = sql.includes('CAST(device_node_id AS TEXT) = ?')
+        const nodeMatches = !wantsNode || String(params[3]) === NODE_ID
+        if (row === undefined || row.state !== 'PENDING' || !nodeMatches) {
+          return { rows: [] as T[], rowCount: 0 }
+        }
+        row.state = String(params[0])
+        return { rows: [] as T[], rowCount: 1 }
+      }
+      if (sql.includes('SELECT CAST(tenant_id AS TEXT)')) {
+        return { rows: [{ tenant_id: '7' }] as T[], rowCount: 1 }
+      }
+      if (sql.startsWith('INSERT INTO iot_operation')) {
+        return { rows: [] as T[], rowCount: created ? 1 : 0 }
+      }
+      return { rows: [] as T[], rowCount: 0 }
+    },
+  }
+  const db = {
+    dialect: () => 'sqlite' as const,
+    query: async <T extends object>(sql: string, params: readonly unknown[] = []) => session.query<T>(sql, params),
+    transaction: async <T>(work: (current: typeof session) => Promise<T>) => work(session),
+  }
+  return { db: db as unknown as OperationDbConnection & OperationDb, rows }
+}
+
+const devicePreviewResolver = (read: (points: readonly PropertyConfiguration[]) => void): (() => void) =>
+  installServiceResolver({
+    getAll: <T>(token: unknown) => token === Symbol.for('zjarlin.iot.device-preview')
+      ? [{
+        read: async (_view: AssemblyView, points: readonly PropertyConfiguration[]) => {
+          read(points)
+          return points.map((point) => ({
+            propertyId: point.id ?? point.key,
+            key: point.key,
+            value: 1,
+            rawValue: 1,
+            quality: 'OK',
+          }))
+        },
+        } as T] : [],
+  })
+
+describe('Thing 单值读取只读目标点', () => {
+  test('preview(component=null, key) 传给设备侧的点位只有目标键', async () => {
+    let seen: readonly PropertyConfiguration[] = []
+    const restore = devicePreviewResolver((points) => { seen = points })
+    try {
+      const samples = await new TelemetryQueryService(null as never, views as never)
+        .preview('device', DEVICE_ID, '7', null, 'level')
+      expect(samples.map((sample) => sample.key)).toEqual(['level'])
+      expect(seen.map((point) => point.key)).toEqual(['level'])
+      expect(seen[0]?.readAddress).toBe('level-address')
+    } finally {
+      restore()
+    }
+  })
+
+  test('目标点不在可读集合里：不回退成整台设备，也不调用设备端口', async () => {
+    const seen: string[][] = []
+    const restore = devicePreviewResolver((points) => { seen.push(points.map((point) => point.key)) })
+    try {
+      const samples = await new TelemetryQueryService(null as never, views as never)
+        .preview('device', DEVICE_ID, '7', null, 'missing')
+      expect(samples).toEqual([])
+      expect(seen).toEqual([])
+    } finally {
+      restore()
+    }
+  })
+
+  test('空白 key 视为目标不存在，不回退成整机试读', async () => {
+    const seen: string[][] = []
+    const restore = devicePreviewResolver((points) => { seen.push(points.map((point) => point.key)) })
+    try {
+      const samples = await new TelemetryQueryService(null as never, views as never)
+        .preview('device', DEVICE_ID, '7', null, '  ')
+      expect(samples).toEqual([])
+      expect(seen).toEqual([])
+    } finally {
+      restore()
+    }
+  })
+
+  test('不传 key 时仍读全部可读点（/assembly/read 的旧语义）', async () => {
+    const seen: string[][] = []
+    const restore = devicePreviewResolver((points) => { seen.push(points.map((point) => point.key)) })
+    try {
+      const samples = await new TelemetryQueryService(null as never, views as never)
+        .preview('device', DEVICE_ID, '7', null)
+      expect(samples.map((sample) => sample.key)).toEqual(['flow', 'level'])
+      expect(seen).toEqual([['flow', 'level']])
+    } finally {
+      restore()
+    }
+  })
+})
+
+/** 带一条长动作的视图：两个 WAIT 步骤各声明 60s，合计 120s。 */
+function longActionView(): AssemblyView {
+  const view = viewOf()
+  return {
+    ...view,
+    configuration: {
+      ...view.configuration,
+      properties: [
+        ...view.configuration.properties,
+        {
+          id: 'ready-id',
+          key: 'ready',
+          connectionId: 'c1',
+          readAddress: 'ready-address',
+          scale: 1,
+          offset: 0,
+          quadratic: 0,
+        },
+      ],
+      actions: [{
+        key: 'run',
+        connectionId: 'c1',
+        argumentKeys: [],
+        steps: [
+          { kind: 'WAIT', propertyKey: 'ready', value: 1, timeoutMillis: 60_000, delayMillis: 0 },
+          { kind: 'WAIT', propertyKey: 'ready', value: 1, timeoutMillis: 60_000, delayMillis: 0 },
+        ],
+      }],
+    },
+    interactions: [...view.interactions, { id: 'ready-id', key: 'ready', kind: 'PROPERTY' }],
+  }
+}
+
+describe('执行预算按装配声明计算', () => {
+  test('长动作的预算覆盖它声明的 WAIT 超时，不会被固定 15s 提前截断', () => {
+    const budget = executionBudgetOf(longActionView(), 'INVOKE', 'run')
+    // 两条 WAIT 各 60s，再加 2s 余量 —— 必须显著大于原来的 15s。
+    expect(budget).toBeGreaterThan(120_000)
+  })
+
+  test('单点写的预算覆盖连接超时与回执上限，短动作仍至少等默认下限', () => {
+    expect(executionBudgetOf(viewOf(), 'WRITE', 'level')).toBe(15_000)
+    const view = viewOf()
+    const connection = { ...view.configuration.connections[0]!, timeoutMillis: 60_000 }
+    const longConnection = {
+      ...view,
+      configuration: { ...view.configuration, connections: [connection] },
+    }
+    expect(executionBudgetOf(longConnection, 'WRITE', 'level')).toBe(62_000)
+  })
+})
+
+describe('OperationExecutionService.executeAndWait', () => {
+  test('立即执行端口把 PENDING 推进终态，返回值就是终态', async () => {
+    const { db } = memoryOperations()
+    const worker = new OperationWorker(
+      views as never,
+      new RuntimeTelemetryStore(db),
+      {} as PlcRuntime,
+      new DeviceClientRuntime([new RecordingClient()]),
+    )
+    const restore = installServiceResolver({
+      getAll: <T>(token: unknown) => token === OPERATION_EXECUTOR
+        ? [{
+          executePending: (id: string, nodeId: string) => worker.executePending(id, nodeId),
+        } satisfies OperationExecutor as T]
+        : [],
+    })
+    try {
+      const record = await new OperationExecutionService(db as never, views as never)
+        .executeAndWait('device', DEVICE_ID, '7', 'WRITE', {
+          expectedRevision: '3',
+          key: 'level',
+          value: 42,
+          requestKey: 'request-1',
+        }, 2_000)
+      expect(record.state).toBe('SUCCEEDED')
+      expect(record.completedAt).not.toBeNull()
+    } finally {
+      restore()
+    }
+  })
+
+  test('端口缺席时超时返回最后一次读到的 PENDING，不伪造成功', async () => {
+    const { db } = memoryOperations()
+    const record = await new OperationExecutionService(db as never, views as never)
+      .executeAndWait('device', DEVICE_ID, '7', 'WRITE', {
+        expectedRevision: '3',
+        key: 'level',
+        value: 42,
+        requestKey: 'request-1',
+      }, 60)
+    expect(record.state).toBe('PENDING')
+    expect(record.completedAt).toBeNull()
+  })
+
+  test('端口拒绝不变成 500：退化为轮询，读到的仍是真实终态', async () => {
+    const { db, rows } = memoryOperations()
+    const restore = installServiceResolver({
+      getAll: <T>(token: unknown) => token === OPERATION_EXECUTOR
+        ? [{
+          executePending: async (_id: string, _nodeId: string) => {
+            // 领单 SQL 短暂失败：记录仍是 PENDING，随后由另一条链推进终态。
+            setTimeout(() => {
+              const row = rows.get(OPERATION_ID)
+              if (row !== undefined) {
+                row.state = 'SUCCEEDED'
+                row.result = JSON.stringify({ state: 'SUCCEEDED' })
+                row.completed_at = '2026-01-01T00:00:01Z'
+              }
+            }, 30)
+            throw new Error('probe: 领单失败')
+          },
+        } satisfies OperationExecutor as T]
+        : [],
+    })
+    try {
+      const record = await new OperationExecutionService(db as never, views as never)
+        .executeAndWait('device', DEVICE_ID, '7', 'WRITE', {
+          expectedRevision: '3',
+          key: 'level',
+          value: 42,
+          requestKey: 'request-1',
+        }, 2_000)
+      expect(record.state).toBe('SUCCEEDED')
+    } finally {
+      restore()
+    }
+  })
+
+  test('端口只领属于目标设备的记录：别的设备 id 拿不到这条', async () => {
+    const { db } = memoryOperations()
+    const worker = new OperationWorker(
+      views as never,
+      new RuntimeTelemetryStore(db),
+      {} as PlcRuntime,
+      new DeviceClientRuntime([new RecordingClient()]),
+    )
+    // 归属不匹配：像「没抢到」一样返回 false，记录仍留在 PENDING。
+    expect(await worker.executePending(OPERATION_ID, '2080523674778289999')).toBe(false)
+    // 归属匹配才真正领取并执行到终态。
+    expect(await worker.executePending(OPERATION_ID, NODE_ID)).toBe(true)
+  })
+
+  test('REJECTED 是终态，不进入等待', async () => {
+    const { db, rows } = memoryOperations({}, true)
+    const record = await new OperationExecutionService(db as never, views as never)
+      .executeAndWait('device', DEVICE_ID, '7', 'WRITE', {
+        expectedRevision: '3',
+        key: 'missing',
+        value: 42,
+        requestKey: 'request-1',
+      }, 60)
+    expect(record.state).toBe('REJECTED')
+    expect(rows.get(OPERATION_ID)?.state).toBe('REJECTED')
+  })
+})

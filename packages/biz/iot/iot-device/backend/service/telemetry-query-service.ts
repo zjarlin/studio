@@ -181,12 +181,17 @@ export class TelemetryQueryService {
    * 进程内 worker 存在时经注入的 {@link DevicePreview} 端口真读设备；没有 worker 的
    * 形态（浏览器内嵌后端）退化为读最近采样快照——已有 latest 的点位照常回传，
    * 其余以 `WAITING` + 明确 error 告知「没有试读值」。绝不把「没读到」伪装成 `OK`。
+   *
+   * `key` 非空时只读这一个点：`GET /thing/properties/:key` 在 JVM 上传的是
+   * `preview(owner, setOf(key))`，只拉一格时不能顺带轮询整台设备。`component`
+   * 与 `key` 同时给出时按 `key` 过滤（JVM 不把这两个参数组合使用）。
    */
   async preview(
     kind: 'device' | 'product',
     id: string,
     tenantId: string | null,
     component: string | null,
+    key: string | null = null,
   ): Promise<readonly PropertySample[]> {
     if (kind !== 'device') {
       throw platformError('validation', '真实试读仅适用于设备，产品模板请使用离线校验')
@@ -228,13 +233,24 @@ export class TelemetryQueryService {
       }
     }
 
-    const readablePoints = selected === null ? points.filter(readable) : points.filter((point) => selected.has(point.key))
+    let readablePoints = selected === null ? points.filter(readable) : points.filter((point) => selected.has(point.key))
+    if (key !== null) {
+      // 空白 key 视为「目标不存在」而不是「没指定」：`null` 才是全量语义。
+      // 若把 `''` 当没传，未来任何调用点传空串都会静默退回整机轮询 ——
+      // 这条单点端点当初的缺陷正是这样「看起来正常、实际读了全部」。
+      const wanted = key.trim()
+      readablePoints = wanted === '' ? [] : readablePoints.filter((point) => point.key === wanted)
+    }
     // 有 worker 运行时就真连设备读一次；这是「立即读取设备」按钮的本意。
     if (this.devicePreview !== undefined && readablePoints.length > 0) {
       return await this.devicePreview.read(view, readablePoints)
     }
     // 无 worker（浏览器内嵌后端）时退化为最近采样快照，绝不把旧值伪装成刚读到。
-    const samples = await this.latest(kind, id, tenantId)
+    // 单点读取不存在的键仍返回空数组：控制器据此回 404，不能让 `latest` 把
+    // 整台设备的旧值带回，也不能在这里另造一条 `WAITING` 冒充「目标点位」。
+    const samples = key !== null && readablePoints.length === 0
+      ? []
+      : await this.latest(kind, id, tenantId)
     const byKey = new Map(samples.map((observation) => [observation.sample.key, observation.sample]))
     return readablePoints.map((point) => byKey.get(point.key) ?? {
       propertyId: point.id ?? point.key,
