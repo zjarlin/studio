@@ -357,6 +357,7 @@ export const zhCN = {
     SUCCEEDED: '已写入设备',
     PUBLISHED: '已发布',
     FAILED: '失败',
+    INTERRUPTED: '执行中断，状态待确认',
     UNKNOWN: '未知'
   },
   historyEmpty: '此时间范围内暂无采集历史。',
@@ -794,6 +795,7 @@ export const en = {
     SUCCEEDED: 'Written to device',
     PUBLISHED: 'Published',
     FAILED: 'Failed',
+    INTERRUPTED: 'Interrupted; verify device state',
     UNKNOWN: 'Unknown'
   },
   historyEmpty: 'No samples in this time range.',

@@ -1,6 +1,6 @@
 /**
- * IoT 采集与指令执行。选主锁同时保护采集和遗留指令重排，避免两个实例重复写库、
- * 重复向设备下发指令。待命实例会重试接班，仍可用进程本地的会话提供试读。
+ * IoT 采集与指令执行。选主锁同时保护采集和遗留在途指令的收口，避免两个实例
+ * 重复写库、重复向设备下发指令。待命实例会重试接班，仍可用进程本地的会话提供试读。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
@@ -46,9 +46,16 @@ export interface WorkerHandle {
    */
   readonly role: 'leader' | 'standby'
   /**
-   * 启动时（已当选时）从遗留 RUNNING 重新排回 PENDING 的操作条数；`standby` 恒为 0。
+   * 启动时（已当选时）收口为 `INTERRUPTED` 的遗留在途操作条数；`standby` 恒为 0。
    *
    * 从实例**不做**这件事（见文件头），所以它的 0 是「没做过」，不是「做过且为 0」。
+   * 这些操作可能已经对设备生效，收口后需人工确认，**不会**自动重试。
+   */
+  readonly interrupted: number
+  /**
+   * `interrupted` 的旧字段名，供已有日志与消费方过渡使用；数值同源。
+   *
+   * @deprecated 新代码使用 {@link interrupted}。
    */
   readonly requeued: number
   /**
@@ -150,18 +157,20 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       })
 
     const activeLeader = leader = new LeaderLoop<number>(db, COLLECTION_LOCK_KEY, {
-      // 每个任期都做：上个进程遗留的 RUNNING 指令排回 PENDING。必须落在锁里，
-      // 否则从实例会把在位实例正在下发的指令抢回队列（见文件头）。
-      setup: async () => await store.requeueRunning(),
-      run: async (requeued, tenure) => {
+      // 每个任期都做：上个进程遗留的 RUNNING 指令收口为 INTERRUPTED。必须落在锁里，
+      // 否则从实例会把在位实例正在下发的指令误标为中断（见文件头）。
+      setup: async () => await store.interruptRunning(),
+      run: async (interrupted, tenure) => {
         logger.info('IoT worker 已当选，开始采集', {
           database: db.dialect(),
           collectionTickMs: collection.tickIntervalMs,
           operationPollMs: operations.pollIntervalMs,
           retryIntervalMillis,
-          ...(requeued > 0 ? { requeued } : {}),
+          ...(interrupted > 0 ? { interrupted } : {}),
         })
-        if (requeued > 0) logger.info('已重新排队上次遗留的在途操作', { count: requeued })
+        if (interrupted > 0) {
+          logger.warn('上次遗留的在途操作已标记为中断，需人工确认设备状态', { count: interrupted })
+        }
         let lastCollection = 0
         while (!tenure.stopped) {
           try {
@@ -194,11 +203,11 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
         devices: activeDevices,
       })
     }
-    // `first` 只在**首次结论**上 settle：当选给 requeued 条数，落选给 null。
+    // `first` 只在**首次结论**上 settle：当选给收口条数，落选给 null。
     // 首次之前的致命错误（例如驱动没实现 tryLock）在这里抛出去，
     // 让配置问题在启动路径上现形，而不是变成一条日志。
-    const requeued = await activeLeader.first
-    const role: 'leader' | 'standby' = requeued === null ? 'standby' : 'leader'
+    const interrupted = await activeLeader.first
+    const role: 'leader' | 'standby' = interrupted === null ? 'standby' : 'leader'
     if (role === 'standby') {
       logger.warn('未取得采集选主锁，本实例待命', {
         lock: COLLECTION_LOCK_KEY,
@@ -210,7 +219,8 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     let disposal: Promise<void> | undefined
     return {
       role,
-      requeued: requeued ?? 0,
+      interrupted: interrupted ?? 0,
+      requeued: interrupted ?? 0,
       pushIngestion: push?.role ?? 'disabled',
       preview,
       // 待命实例不能下发控制指令：选主锁保护的正是「谁在向设备写」。

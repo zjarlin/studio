@@ -271,6 +271,8 @@ export const IotOperation = defineEntity(
     state: { type: 'varchar' },
     input: { type: 'varchar', nullable: true, readAs: 'text' },
     result: { type: 'varchar', nullable: true, readAs: 'text' },
+    // 领取时写入的执行令牌；终态回写按它做条件，避免迟到的结果覆盖换届收口。
+    executionToken: { type: 'varchar', name: 'execution_token', nullable: true },
     createdAt: { type: 'varchar', name: 'created_at', readAs: 'text' },
     completedAt: { type: 'varchar', name: 'completed_at', nullable: true, readAs: 'text' },
   },

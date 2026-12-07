@@ -83,6 +83,7 @@ export class OperationWorker {
   }
 
   private async execute(operation: ClaimedOperation): Promise<void> {
+    let outcome: { readonly state: string; readonly result: unknown }
     try {
       const view = await this.views.view('device', operation.deviceId, operation.tenantId)
       if (view.revision !== operation.revision) throw new Error('装配已修改，请重试')
@@ -90,27 +91,42 @@ export class OperationWorker {
       const key = text(input.key) || operation.key
       if (operation.kind === 'WRITE') {
         const value = await this.writePoint(view, key, input.value)
-        await this.store.completeOperation(operation.id, value.state, value)
-        return
-      }
-      if (operation.kind === 'INVOKE') {
+        outcome = { state: value.state, result: value }
+      } else if (operation.kind === 'INVOKE') {
         const result = await this.invoke(view, key, input)
-        await this.store.completeOperation(operation.id, result.state, result)
-        return
+        outcome = { state: result.state, result }
+      } else {
+        throw new Error(`不支持的操作类型：${operation.kind}`)
       }
-      throw new Error(`不支持的操作类型：${operation.kind}`)
     } catch (error) {
       try {
         await this.store.completeOperation(operation.id, 'FAILED', {
           state: 'FAILED',
           error: errorMessage(error),
-        })
+        }, operation.executionToken)
       } catch (writeError) {
         throw new OperationTerminalWriteError(
           `操作 ${operation.id} 执行失败，且失败终态回写失败：${errorMessage(error)}；回写错误：${errorMessage(writeError)}`,
           { cause: error },
         )
       }
+      return
+    }
+
+    // 设备动作已经返回后才写终态。若这一步失败，不能再把记录标成 FAILED：
+    // 现场可能已经生效，伪装成「没执行」会诱导调用方重复下发控制指令。
+    try {
+      await this.store.completeOperation(
+        operation.id,
+        outcome.state,
+        outcome.result,
+        operation.executionToken,
+      )
+    } catch (writeError) {
+      throw new OperationTerminalWriteError(
+        `操作 ${operation.id} 已执行，终态回写失败：执行结果 ${outcome.state}；回写错误：${errorMessage(writeError)}`,
+        { cause: writeError },
+      )
     }
   }
 

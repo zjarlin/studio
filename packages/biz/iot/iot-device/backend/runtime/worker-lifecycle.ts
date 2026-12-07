@@ -24,7 +24,7 @@ export async function attachWorker(ctx: Context, options: WorkerOptions = {}): P
   const logger = options.logger ?? console
   logger.info('IoT worker 已随主进程启动', {
     role: worker.role,
-    requeued: worker.requeued,
+    interrupted: worker.interrupted,
     pushIngestion: worker.pushIngestion,
     retentionDays: options.retentionDays ?? DEFAULT_RETENTION_DAYS,
     retentionSweepMillis: options.retentionSweepIntervalMillis === undefined

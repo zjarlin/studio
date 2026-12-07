@@ -160,11 +160,13 @@ function memoryOperations(
   })
   const session = {
     query: async <T extends object>(sql: string, params: readonly unknown[] = []) => {
-      // 按 id 领取的读回：占位符顺序是 id、state；只有 UPDATE 已把它改成
-      // RUNNING 才读得到。这与真实实现「先更新、再读回」的顺序一致。
-      if (sql.includes('FROM iot_operation') && sql.includes('o.state = ?') && sql.includes('CAST(o.id AS TEXT) = ?')) {
+      // 按 id 领取的读回：占位符顺序是 id、state、令牌；只有 UPDATE 已把它改成
+      // RUNNING 且令牌一致才读得到。这与真实实现「先更新、再读回」的顺序一致。
+      if (sql.includes('FROM iot_operation') && sql.includes('o.state = ?') && sql.includes('o.execution_token = ?')) {
         const row = rows.get(String(params[0]))
-        if (row === undefined || row.state !== params[1]) return { rows: [] as T[], rowCount: 0 }
+        if (row === undefined || row.state !== params[1] || row.execution_token !== params[2]) {
+          return { rows: [] as T[], rowCount: 0 }
+        }
         // claimOperation 的 SELECT 用别名投影，与真实 SQL 的列名保持一致。
         return {
           rows: [{
@@ -176,6 +178,7 @@ function memoryOperations(
             interaction_key: String(row.interaction_key),
             revision: String(row.configuration_revision),
             input: row.input,
+            execution_token: String(row.execution_token),
           } as T],
           rowCount: 1,
         }
@@ -196,9 +199,13 @@ function memoryOperations(
         // - `OperationExecutionService.complete()` 参数是 state、result、id、
         //   两个状态（PENDING / RUNNING），id 在第 3 位；
         // - `RuntimeTelemetryStore.completeOperation()` 在 SQLite 下多一个
-        //   completed_at 时间参数，id 顺延到第 4 位。
-        const idIndex = sql.includes('completed_at = ?') ? 3 : 2
+        //   completed_at 时间参数与末尾执行令牌，id 仍在第 4 位。
+        const storeTerminal = sql.includes('completed_at = ?')
+        const idIndex = storeTerminal ? 3 : 2
         const row = rows.get(String(params[idIndex]))
+        if (storeTerminal && sql.includes('execution_token = ?') && row?.execution_token !== params[idIndex + 2]) {
+          return { rows: [] as T[], rowCount: 0 }
+        }
         if (row === undefined || (row.state !== 'RUNNING' && row.state !== 'PENDING')) {
           return { rows: [] as T[], rowCount: 0 }
         }
@@ -207,16 +214,17 @@ function memoryOperations(
         row.completed_at = '2026-01-01T00:00:01Z'
         return { rows: [] as T[], rowCount: 1 }
       }
-      if (sql.startsWith('UPDATE iot_operation SET state = ?')) {
-        // 按 id 领取：带 `device_node_id` 守卫时多一个参数。守卫必须真的生效，
-        // 否则「别的设备 id 领不到」那条断言会在替身上假绿。
-        const row = rows.get(String(params[1]))
+      if (sql.startsWith('UPDATE iot_operation SET state = ?, execution_token = ?')) {
+        // 按 id 领取：带 `device_node_id` 守卫时多两个参数（令牌在 state 后）。
+        // 守卫必须真的生效，否则「别的设备 id 领不到」那条断言会在替身上假绿。
+        const row = rows.get(String(params[2]))
         const wantsNode = sql.includes('CAST(device_node_id AS TEXT) = ?')
-        const nodeMatches = !wantsNode || String(params[3]) === NODE_ID
+        const nodeMatches = !wantsNode || String(params[4]) === NODE_ID
         if (row === undefined || row.state !== 'PENDING' || !nodeMatches) {
           return { rows: [] as T[], rowCount: 0 }
         }
         row.state = String(params[0])
+        row.execution_token = String(params[1])
         return { rows: [] as T[], rowCount: 1 }
       }
       if (sql.includes('SELECT CAST(tenant_id AS TEXT)')) {
@@ -477,6 +485,7 @@ describe('OperationWorker 终态回写失败', () => {
       key: 'level',
       revision: '3',
       input: { key: 'level', value: 42, requestKey: 'request-1' },
+      executionToken: 'token-1',
     }
     let completed = false
     const store = {
@@ -498,6 +507,46 @@ describe('OperationWorker 终态回写失败', () => {
       /执行失败，且失败终态回写失败：probe: 装配读取失败；回写错误：probe: 终态写回失败/,
     )
     expect(completed).toBe(true)
+  })
+
+  test('设备写入已成功但成功终态写不回去：不补写 FAILED，也不掩盖已执行事实', async () => {
+    const { db, rows } = memoryOperations()
+    const calls: { state: string; token: string }[] = []
+    const realStore = new RuntimeTelemetryStore(db)
+    const store = {
+      claimOperation: (id: string, nodeId: string) => realStore.claimOperation(id, nodeId),
+      completeOperation: async (
+        id: string,
+        state: string,
+        _result: unknown,
+        executionToken: string,
+      ) => {
+        calls.push({ state, token: executionToken })
+        // 第一次终态回写注入故障；修复前会被 catch 再次写成 FAILED。
+        if (state === 'SUCCEEDED') throw new Error('probe: 成功终态写回失败')
+        return realStore.completeOperation(id, state, { state }, executionToken)
+      },
+    }
+    const session = new RecordingSession()
+    const client = {
+      driverIds: ['fake'],
+      createSession: () => session,
+    }
+    const worker = new OperationWorker(
+      views as never,
+      store as never,
+      {} as PlcRuntime,
+      new DeviceClientRuntime([client as never]),
+    )
+
+    await expect(worker.executePending(OPERATION_ID, NODE_ID)).rejects.toThrow(
+      /已执行，终态回写失败：执行结果 SUCCEEDED；回写错误：probe: 成功终态写回失败/,
+    )
+    expect(session.writes).toEqual(['level-write'])
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.state).toBe('SUCCEEDED')
+    // 记录仍在 RUNNING，等待选主换届收口为 INTERRUPTED；没有被误标成 FAILED。
+    expect(rows.get(OPERATION_ID)?.state).toBe('RUNNING')
   })
 })
 

@@ -6,11 +6,13 @@
  * - **latest 每条都写**（实时画面不能因历史压缩而滞后）；**history 按点位的
  *   `historyPrecision` 做线性拟合压缩**（白皮书 §5.2.5），未设精度的点位逐点写；
  * - 采集状态按「有没有读到东西」分 RUNNING / DEGRADED / ERROR；
- * - 操作记录用 `PENDING → RUNNING → SUCCEEDED|FAILED`，进程重启时把遗留的
- *   RUNNING 放回 PENDING。
+ * - 操作记录用 `PENDING → RUNNING → SUCCEEDED|FAILED`。领取时写入执行令牌，
+ *   终态只允许当前令牌写回；新选主任期把遗留的 RUNNING 收口为 `INTERRUPTED`，
+ *   **不会**自动重放已可能产生设备副作用的指令。
  *
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
+import { randomUUID } from 'node:crypto'
 import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
 import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
@@ -41,6 +43,11 @@ export interface ClaimedOperation {
   readonly key: string
   readonly revision: string
   readonly input: unknown
+  /**
+   * 本次领取的执行令牌。终态写回必须带上它：另一任期的执行者不能覆盖
+   * 这一条的结果，本执行者也不能覆盖接手者的结果。
+   */
+  readonly executionToken: string
 }
 
 /** 一条已提交事件；字段来自同一事务的守卫行与 INSERT RETURNING。 */
@@ -121,10 +128,29 @@ export class RuntimeTelemetryStore {
     return this.historyBuffer.flushExpired(view.nodeId, nowMillis).map(([, sample]) => sample)
   }
 
-  /** 启动时把上次崩溃遗留的在途指令重新放回队列。单 worker 语义。 */
-  async requeueRunning(): Promise<number> {
-    const result = await this.db.query(this.sql('UPDATE iot_operation SET state = ? WHERE state = ?'),
-      ['PENDING', 'RUNNING'])
+  /**
+   * 选主任期开始时收口上一任期遗留的在途指令。
+   *
+   * 这些指令已经领过单，设备侧可能已经收到写或方法调用。把它们直接排回
+   * `PENDING` 会让新任期再下发一次，而现场不知道第一次是否成功。因此这里
+   * **不**重放：只把仍为 `RUNNING` 的行落成明确的 `INTERRUPTED` 终态，
+   * 保留执行令牌与最后一次结果，供人工确认设备状态。
+   *
+   * 本实例已经持有选主锁，原执行者不应再向设备写，因此这里直接收口；
+   * 收口不等于可以重试，现场是否生效需要人工核对。
+   */
+  async interruptRunning(): Promise<number> {
+    const completedAt = this.isSqlite ? '?' : 'now()'
+    const params: unknown[] = ['INTERRUPTED', JSON.stringify({
+      state: 'INTERRUPTED',
+      error: '执行进程中断，设备侧是否生效无法确认，未自动重试',
+    })]
+    if (this.isSqlite) params.push(Date.now())
+    params.push('RUNNING')
+    const result = await this.db.query(this.sql(
+      `UPDATE iot_operation SET state = ?, result = ${this.jsonParam()}, completed_at = ${completedAt} `
+      + `WHERE state = ?`,
+    ), params)
     return result.rowCount
   }
 
@@ -425,14 +451,14 @@ export class RuntimeTelemetryStore {
     })
   }
 
-  /** 查 PENDING 并乐观置 RUNNING，避免同一条指令被两个循环重复下发。 */
+  /** 查 PENDING 并乐观置 RUNNING，同时写入本次执行令牌。 */
   async claimOperations(limit: number): Promise<readonly ClaimedOperation[]> {
     return await this.db.transaction(async (session) => {
       const rows = await session.query<Record<string, unknown>>(this.sql(
         `SELECT CAST(o.id AS TEXT) AS id, CAST(o.device_node_id AS TEXT) AS node_id, `
         + `CAST(n.source_id AS TEXT) AS device_id, CAST(n.tenant_id AS TEXT) AS tenant_id, `
         + `o.kind, o.interaction_key, CAST(o.configuration_revision AS TEXT) AS revision, `
-        + `CAST(o.input AS TEXT) AS input `
+        + `CAST(o.input AS TEXT) AS input, CAST(o.execution_token AS TEXT) AS execution_token `
         + `FROM iot_operation o JOIN iot_node n ON n.id = o.device_node_id `
         + `WHERE o.state = ? ORDER BY o.created_at ASC LIMIT ?`,
       ), ['PENDING', limit])
@@ -461,23 +487,25 @@ export class RuntimeTelemetryStore {
     return await this.db.transaction(async (session) => {
       // `deviceNodeId` 给定时把归属带进 UPDATE：端口只可能领到这台设备的记录，
       // 拿别的设备/租户的 id 调用会像「没抢到」一样返回 `null`。
+      const token = randomUUID()
       const updated = deviceNodeId === undefined
         ? await session.query(this.sql(
-          `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
-        ), ['RUNNING', id, 'PENDING'])
+          `UPDATE iot_operation SET state = ?, execution_token = ? `
+          + `WHERE CAST(id AS TEXT) = ? AND state = ?`,
+        ), ['RUNNING', token, id, 'PENDING'])
         : await session.query(this.sql(
-          `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ? `
-          + `AND CAST(device_node_id AS TEXT) = ?`,
-        ), ['RUNNING', id, 'PENDING', deviceNodeId])
+          `UPDATE iot_operation SET state = ?, execution_token = ? `
+          + `WHERE CAST(id AS TEXT) = ? AND state = ? AND CAST(device_node_id AS TEXT) = ?`,
+        ), ['RUNNING', token, id, 'PENDING', deviceNodeId])
       if (updated.rowCount === 0) return null
       const rows = await session.query<Record<string, unknown>>(this.sql(
         `SELECT CAST(o.id AS TEXT) AS id, CAST(o.device_node_id AS TEXT) AS node_id, `
         + `CAST(n.source_id AS TEXT) AS device_id, CAST(n.tenant_id AS TEXT) AS tenant_id, `
         + `o.kind, o.interaction_key, CAST(o.configuration_revision AS TEXT) AS revision, `
-        + `CAST(o.input AS TEXT) AS input `
+        + `CAST(o.input AS TEXT) AS input, CAST(o.execution_token AS TEXT) AS execution_token `
         + `FROM iot_operation o JOIN iot_node n ON n.id = o.device_node_id `
-        + `WHERE CAST(o.id AS TEXT) = ? AND o.state = ?`,
-      ), [id, 'RUNNING'])
+        + `WHERE CAST(o.id AS TEXT) = ? AND o.state = ? AND o.execution_token = ?`,
+      ), [id, 'RUNNING', token])
       const row = rows.rows[0]
       return row === undefined ? null : claimedOf(row)
     })
@@ -495,24 +523,40 @@ export class RuntimeTelemetryStore {
     session: OrmSession,
     row: Record<string, unknown>,
   ): Promise<ClaimedOperation | null> {
+    const token = randomUUID()
     const updated = await session.query(this.sql(
-      `UPDATE iot_operation SET state = ? WHERE CAST(id AS TEXT) = ? AND state = ?`,
-    ), ['RUNNING', text(row.id), 'PENDING'])
+      `UPDATE iot_operation SET state = ?, execution_token = ? `
+      + `WHERE CAST(id AS TEXT) = ? AND state = ?`,
+    ), ['RUNNING', token, text(row.id), 'PENDING'])
     if (updated.rowCount === 0) return null
-    return claimedOf(row)
+    return { ...claimedOf(row), executionToken: token }
   }
 
-/** 写指令终态；RUNNING 与 PENDING 都接受，兼容重启后的重放。 */
-  async completeOperation(id: string, state: string, result: unknown): Promise<void> {
+  /**
+   * 写指令终态，必须携带领取时的执行令牌。
+   *
+   * 只接受 `RUNNING + 当前令牌`：选主换届已收口为 `INTERRUPTED` 的记录、
+   * 或已被另一执行者接手的记录，都不能被迟到的终态覆盖。条件不匹配时抛错，
+   * 让执行端知道「这次结果没有落库」，而不是静默成功。
+   */
+  async completeOperation(
+    id: string,
+    state: string,
+    result: unknown,
+    executionToken: string,
+  ): Promise<void> {
     // PG 的 now() 必须是 SQL 字面量：当字符串参数传进去会失败在 timestamptz 转换上。
     const completedAt = this.isSqlite ? '?' : 'now()'
     const params: unknown[] = [state, JSON.stringify(result ?? null)]
     if (this.isSqlite) params.push(Date.now())
-    params.push(this.id(id), 'RUNNING', 'PENDING')
-    await this.db.query(this.sql(
+    params.push(this.id(id), 'RUNNING', executionToken)
+    const updated = await this.db.query(this.sql(
       `UPDATE iot_operation SET state = ?, result = ${this.jsonParam()}, completed_at = ${completedAt} `
-      + `WHERE CAST(id AS TEXT) = ? AND state IN (?, ?)`,
+      + `WHERE CAST(id AS TEXT) = ? AND state = ? AND execution_token = ?`,
     ), params)
+    if (updated.rowCount === 0) {
+      throw new Error(`操作 ${id} 的执行令牌已失效，终态 ${state} 未写回`)
+    }
   }
 
   get isSqlite(): boolean {
@@ -616,5 +660,6 @@ function claimedOf(row: Record<string, unknown>): ClaimedOperation {
     key: text(row.interaction_key),
     revision: text(row.revision),
     input: jsonValue(row.input),
+    executionToken: text(row.execution_token),
   }
 }

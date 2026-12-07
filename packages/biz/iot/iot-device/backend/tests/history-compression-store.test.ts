@@ -337,6 +337,7 @@ describe('运行时租户文本（19 位精度）', () => {
       interaction_key TEXT NOT NULL,
       state TEXT NOT NULL,
       input TEXT,
+      execution_token TEXT,
       created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000)
     )`)
     raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
@@ -360,6 +361,7 @@ describe('运行时租户文本（19 位精度）', () => {
       interaction_key TEXT NOT NULL,
       state TEXT NOT NULL,
       input TEXT,
+      execution_token TEXT,
       created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000)
     )`)
     raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
@@ -371,6 +373,9 @@ describe('运行时租户文本（19 位精度）', () => {
     const first = await store.claimOperation('9')
     expect(first?.id).toBe('9')
     expect(first?.tenantId).toBe('7')
+    // 领取时生成执行令牌；终态写回带上同一个值才算本次执行者。
+    expect(typeof first?.executionToken).toBe('string')
+    expect(first?.executionToken.length).toBeGreaterThan(0)
     // 第二条留在 PENDING：按 id 领取不能顺手带走队列里的下一条。
     const states = raw.query(
       'SELECT id, state FROM iot_operation ORDER BY id',
@@ -382,6 +387,85 @@ describe('运行时租户文本（19 位精度）', () => {
     // 已经被领走：再一次认领同一 id 返回 null，调用方退化为等轮询。
     expect(await store.claimOperation('9')).toBeNull()
     expect(await store.claimOperation('404')).toBeNull()
+  })
+
+  test('终态必须携带领取令牌；错误令牌与已收口记录都不能被迟到结果覆盖', async () => {
+    const { db, raw } = memoryDb()
+    raw.run(`CREATE TABLE iot_operation (
+      id INTEGER PRIMARY KEY,
+      device_node_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      request_key TEXT NOT NULL,
+      configuration_revision TEXT,
+      kind TEXT NOT NULL,
+      interaction_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      input TEXT,
+      result TEXT,
+      execution_token TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      completed_at TIMESTAMP
+    )`)
+    raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
+      kind, interaction_key, state, input) VALUES
+      (9, 1, 7, 'r-one', '5', 'WRITE', 'flow', 'PENDING', '{"key":"flow","value":1}')`)
+    const store = new RuntimeTelemetryStore(db)
+    const claimed = await store.claimOperation('9')
+    expect(claimed).not.toBeNull()
+    if (claimed === null) return
+
+    // 错误令牌不能写终态：否则上一任期迟到的结果会覆盖现任期的判断。
+    await expect(store.completeOperation('9', 'SUCCEEDED', { state: 'SUCCEEDED' }, 'other-token'))
+      .rejects.toThrow(/执行令牌已失效/)
+    const running = raw.query('SELECT state, completed_at FROM iot_operation WHERE id = 9').get() as {
+      state: string; completed_at: number | null
+    }
+    expect(running.state).toBe('RUNNING')
+    expect(running.completed_at).toBeNull()
+
+    // 选主换届收口：状态先变成 INTERRUPTED，迟到的成功回写仍必须失败。
+    expect(await store.interruptRunning()).toBe(1)
+    await expect(store.completeOperation('9', 'SUCCEEDED', { state: 'SUCCEEDED' }, claimed.executionToken))
+      .rejects.toThrow(/执行令牌已失效/)
+    const interrupted = raw.query('SELECT state, result FROM iot_operation WHERE id = 9').get() as {
+      state: string; result: string
+    }
+    expect(interrupted.state).toBe('INTERRUPTED')
+    expect(JSON.parse(interrupted.result)).toMatchObject({ state: 'INTERRUPTED' })
+  })
+
+  test('收口不再产生可领取的 PENDING：第二次选主不会重放同一指令', async () => {
+    const { db, raw } = memoryDb()
+    raw.run(`CREATE TABLE iot_operation (
+      id INTEGER PRIMARY KEY,
+      device_node_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      request_key TEXT NOT NULL,
+      configuration_revision TEXT,
+      kind TEXT NOT NULL,
+      interaction_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      input TEXT,
+      result TEXT,
+      execution_token TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      completed_at TIMESTAMP
+    )`)
+    raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
+      kind, interaction_key, state, input, execution_token) VALUES
+      (9, 1, 7, 'r-one', '5', 'WRITE', 'flow', 'RUNNING', '{"key":"flow","value":1}', 'token-old')`)
+    const store = new RuntimeTelemetryStore(db)
+
+    expect(await store.interruptRunning()).toBe(1)
+    // 收口是幂等的：重复的选主任期不再改已完成行。
+    expect(await store.interruptRunning()).toBe(0)
+    // 关键判据：队列里不再出现这一条。旧实现这里会得到 PENDING 并被再次下发。
+    expect(await store.claimOperations(10)).toEqual([])
+    const row = raw.query('SELECT state, completed_at FROM iot_operation WHERE id = 9').get() as {
+      state: string; completed_at: number | null
+    }
+    expect(row.state).toBe('INTERRUPTED')
+    expect(row.completed_at).not.toBeNull()
   })
 })
 

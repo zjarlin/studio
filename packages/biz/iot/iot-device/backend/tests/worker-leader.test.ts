@@ -29,7 +29,7 @@ import { attachWorker, COLLECTION_LOCK_KEY, startWorker } from '../worker.ts'
  *
  * `CollectionWorker.tick()` 会轮询现场设备；即使装配为空也要开 plc4x。这里的判据
  * 是「谁在采集」，所以表里**不放任何装配行** —— 当选者的 tick 走一次空集合，
- * 正好把 `setup()` 的结果（`requeued`）暴露出来，而不碰任何设备。
+ * 正好把 `setup()` 的结果（`interrupted`）暴露出来，而不碰任何设备。
  */
 
 const SCHEMA = `
@@ -57,6 +57,7 @@ CREATE TABLE iot_operation (
   state TEXT NOT NULL,
   input TEXT,
   result TEXT,
+  execution_token TEXT,
   created_at TIMESTAMP NOT NULL DEFAULT 0,
   completed_at TIMESTAMP
 );
@@ -137,7 +138,8 @@ type RawDatabase = Awaited<ReturnType<typeof initSqlJs>>['Database'] extends new
 async function seedRunning(db: Db): Promise<void> {
   await db.connection('sqljs').query(
     `INSERT INTO iot_operation(device_node_id, tenant_id, request_key, request_digest, configuration_revision,
-       kind, interaction_key, state, input) VALUES (1, 1, 'k-1', 'd-1', '0', 'WRITE', 'temp', 'RUNNING', '{}')`,
+       kind, interaction_key, state, input, execution_token)
+     VALUES (1, 1, 'k-1', 'd-1', '0', 'WRITE', 'temp', 'RUNNING', '{}', 'token-old')`,
   )
 }
 
@@ -178,7 +180,7 @@ test('内嵌 worker 随容器子作用域启停：绑定试读和试连，卸载
     expect(root.di.getAll(DEVICE_PREVIEW)).toHaveLength(1)
     expect(root.di.getAll(OPERATION_EXECUTOR)).toHaveLength(1)
     expect(root.di.getAll(PLC_PROBE)).toHaveLength(1)
-    expect(await latestStateOf(db)).toBe('PENDING')
+    expect(await latestStateOf(db)).toBe('INTERRUPTED')
     expect(await db.tryLock(COLLECTION_LOCK_KEY, async () => true)).toBeNull()
 
     await fiber.dispose()
@@ -193,16 +195,26 @@ test('内嵌 worker 随容器子作用域启停：绑定试读和试连，卸载
 })
 
 describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实例）', () => {
-  test('先起的是 leader：拿到锁、把遗留 RUNNING 排回 PENDING、再进采集', async () => {
+  test('先起的是 leader：拿到锁、把遗留 RUNNING 收口为 INTERRUPTED、再进采集', async () => {
     const first = await openDb()
     try {
       await seedRunning(first.db)
       const worker = await startWorker(first.db, { logger: QUIET, retentionSweepIntervalMillis: null })
       try {
         expect(worker.role).toBe('leader')
-        // `requeued` 只在当选任期里算得出来：它是 `setup()` 的返回值。
-        expect(worker.requeued).toBe(1)
-        expect(await latestStateOf(first.db)).toBe('PENDING')
+        // `interrupted` 只在当选任期里算得出来：它是 `setup()` 的返回值。
+        expect(worker.interrupted).toBe(1)
+        expect(await latestStateOf(first.db)).toBe('INTERRUPTED')
+        // 收口后的行必须带完成时间与可读原因；不能再被 worker 当成待办领取。
+        const row = await first.db.connection('sqljs').query<{
+          state: string; result: string | null; completed_at: unknown; execution_token: string | null
+        }>(
+          'SELECT state, result, completed_at, execution_token FROM iot_operation ORDER BY id DESC LIMIT 1',
+        )
+        expect(row.rows[0]?.state).toBe('INTERRUPTED')
+        expect(String(row.rows[0]?.result)).toContain('未自动重试')
+        expect(row.rows[0]?.completed_at).not.toBeNull()
+        expect(row.rows[0]?.execution_token).toBe('token-old')
       } finally {
         await worker.dispose()
       }
@@ -223,12 +235,13 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
         try {
           expect(leader.role).toBe('leader')
           expect(standby.role).toBe('standby')
-          // 从实例的 `requeued` 是 0，含义是「没做过」而不是「做过且为 0」。
+          // 从实例的 `interrupted` 是 0，含义是「没做过」而不是「做过且为 0」。
+          expect(standby.interrupted).toBe(0)
           expect(standby.requeued).toBe(0)
 
           // 硬判据：在位者跑着的时候再放一条 RUNNING，**谁都不该改它**。
-          // 从实例若也跑 `setup()`，这条会被排回 PENDING —— 而它在真实系统里
-          // 正是「在位者刚领走、正在下发」的那条指令，抢回队列就是下发两次。
+          // 从实例若也跑 `setup()`，这条会被误标为 INTERRUPTED —— 而它在真实系统里
+          // 正是「在位者刚领走、正在下发」的那条指令，误标会让在位者的终态写不回去。
           await seedRunning(first.db)
           await new Promise<void>((resolve) => setTimeout(resolve, 200))
           expect(await latestStateOf(first.db)).toBe('RUNNING')
@@ -274,7 +287,7 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
 
       await leader.dispose()
 
-      // 放一条 RUNNING：只有**接班任期里的 `setup()`** 会把它排回 PENDING。
+      // 放一条 RUNNING：只有**接班任期里的 `setup()`** 会把它收口为 INTERRUPTED。
       // 判断依据落在「从实例真的当上并跑了 setup」上，而不是「它有没有重试」——
       // 后者在它接手之前就已经成立（它一直在重试）。
       await seedRunning(first.db)
@@ -282,10 +295,11 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
       let state = 'RUNNING'
       while (Date.now() < deadline) {
         state = await latestStateOf(first.db)
-        if (state === 'PENDING') break
+        if (state === 'INTERRUPTED') break
         await new Promise<void>((resolve) => setTimeout(resolve, 25))
       }
-      expect(state).toBe('PENDING')
+      // 不能是 PENDING：排回队列会让已经可能写过的设备指令再下发一次。
+      expect(state).toBe('INTERRUPTED')
       await standby.dispose()
     } finally {
       await second.dispose()
