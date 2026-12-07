@@ -37,7 +37,7 @@ import type {
 } from '../../shared/assembly.ts'
 import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
-import { compileAssemblyPlan } from './assembly-plan.ts'
+import { compileAssemblyPlan, eventDataSchemasOf, validateConditionEventSchemas } from './assembly-plan.ts'
 import { validateConnection, validateEventConnections } from './connection-validation.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
@@ -266,22 +266,22 @@ export class AssemblyWriteService {
       // 停用草稿同样要过完整计划校验。Kotlin 允许「无模型、无组件、但带点位/动作/事件」
       // 的草稿，所以不能改成无条件的 `compileAssemblyPlan()`。编译抛错时外层事务整体
       // 回滚，revision 保持原值。
+      const planModelIds = [...new Set([
+        input.modelId,
+        ...components.map((component) => component.modelId),
+      ])].filter((modelId): modelId is string => typeof modelId === 'string' && modelId.length > 0)
+      // 计划编译只读 `document`；`key` / `version` / `title` 由读侧负责展示，
+      // 这里不为了三个不参与判据的字段再发一轮查询。
+      const planModels: ModelDocument[] = planModelIds.flatMap((modelId) => {
+        const document = modelLookup(modelId)
+        return document === null
+          ? []
+          : [{ id: modelId, key: '', version: 1, title: '', document }]
+      })
       if (
         (input.modelId !== undefined && input.modelId !== null)
         || components.length > 0
       ) {
-        const planModelIds = [...new Set([
-          input.modelId,
-          ...components.map((component) => component.modelId),
-        ])].filter((modelId): modelId is string => typeof modelId === 'string' && modelId.length > 0)
-        // 计划编译只读 `document`；`key` / `version` / `title` 由读侧负责展示，
-        // 这里不为了三个不参与判据的字段再发一轮查询。
-        const planModels: ModelDocument[] = planModelIds.flatMap((modelId) => {
-          const document = modelLookup(modelId)
-          return document === null
-            ? []
-            : [{ id: modelId, key: '', version: 1, title: '', document }]
-        })
         const plan = compileAssemblyPlan({
           owner: { kind: kind === 'device' ? 'DEVICE' : 'PRODUCT', id },
           nodeId: node,
@@ -299,15 +299,21 @@ export class AssemblyWriteService {
             if (connection.enabled !== true) continue
             validateConnection(connection, plan)
           }
-          // 原生事件只能落在声明 `EVENTS` 的连接上。前端新建时按目录过滤，但 HTTP
-          // 直调仍可以写入一条 plc4x 连接上的事件绑定；worker 只会在启动后告警并
-          // 永久跳过，页面却显示保存成功。这里排在协议码/地址校验之后，已有错误
-          // 文案优先；停用草稿与 JVM 一样整段跳过。
-          validateEventConnections(input)
         }
       }
 
       if (input.enabled === true) {
+        // 事件绑定不依赖计划编译：私有能力装配可能没有本体模型或组件，但 worker
+        // 仍按 `configuration` 建订阅。两项检查都只读本次请求，停用草稿整段跳过。
+        // 原生事件只能落在声明 `EVENTS` 的连接上，前端按目录过滤，HTTP 直调仍可
+        // 绕过；条件事件用标量载荷，物模型若把它声明成对象/数组，运行期会逐条丢弃。
+        // 这里排在协议码/地址校验之后，已有错误文案优先。
+        validateEventConnections(input)
+        validateConditionEventSchemas(input, eventDataSchemasOf({
+          configuration: input,
+          models: planModels,
+        }))
+
         const activeConnections = new Set<string>()
         input.connections.forEach((connection, index) => {
           if (connection.enabled !== true) return

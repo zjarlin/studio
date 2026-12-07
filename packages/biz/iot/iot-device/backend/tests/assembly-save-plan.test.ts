@@ -294,6 +294,15 @@ async function withFixture(work: (fixture: Fixture) => Promise<void>): Promise<v
   }
 }
 
+/** 覆盖本体模型的事件定义，用来组合不同 `data` schema 的保存场景。 */
+function setModelDocument(fixture: Fixture, events: Record<string, unknown>): void {
+  const base = JSON.parse(MODEL_DOC) as Record<string, unknown>
+  fixture.raw.run('UPDATE iot_model_document SET document = ? WHERE id = ?', [
+    JSON.stringify({ ...base, events }),
+    MODEL,
+  ])
+}
+
 /** 读侧回读的一份**可直接保存**的配置：去掉库里带出的节点号，保留业务值。 */
 async function roundTripConfiguration(fixture: Fixture): Promise<Awaited<ReturnType<AssemblyViewService['view']>>['configuration']> {
   const views = new AssemblyViewService(fixture.db)
@@ -454,11 +463,12 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
 
     test('条件事件不受能力判据影响：启用的 plc4x 连接上仍可保存', async () => {
       await withFixture(async (fixture) => {
-        const configuration = await roundTripConfiguration(fixture)
+        // 条件事件只读属性，不建协议事件订阅，驱动不需要声明 EVENTS。
+        // 这里同时把事件 data 收成标量，让本用例只钉能力判据；schema 判据见下一组。
+        setModelDocument(fixture, { alarm: { data: { type: 'number' } } })
         const saved = await saveRoundTrip(fixture, {
           enabled: true,
           productId: PRODUCT,
-          // 条件事件只读属性，不建协议事件订阅，驱动不需要声明 EVENTS。
           events: [{
             key: 'alarm',
             connectionId: 'conn-1',
@@ -471,6 +481,149 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
           propertyKey: 'power',
           operator: '>',
         })
+      })
+    })
+  })
+
+  describe('条件事件的数据 schema（保存期按物模型 data 判）', () => {
+    /** 条件事件落库的是单个工程值；物模型把 data 声明成对象/数组时运行期会弃掉它。 */
+    const condition = {
+      key: 'alarm',
+      connectionId: 'conn-1',
+      condition: { propertyKey: 'power', operator: '>', value: 100 },
+      intervalMillis: 1000,
+    }
+
+    test('对象 schema → 启用装配保存期 400，revision 不推进', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          events: [condition as never],
+        }))
+        // 默认夹具的 alarm 是 { type: 'object', properties: { code } }。
+        expect(message).toBe('条件事件的数据 schema 不能是对象或数组：alarm')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('停用草稿不判条件事件 schema（启用时再拦）', async () => {
+      await withFixture(async (fixture) => {
+        const saved = await saveRoundTrip(fixture, {
+          enabled: false,
+          events: [condition as never],
+        })
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.condition).toMatchObject({
+          propertyKey: 'power',
+          operator: '>',
+        })
+      })
+    })
+
+    test('标量 schema → 可保存', async () => {
+      await withFixture(async (fixture) => {
+        setModelDocument(fixture, { alarm: { data: { type: 'number', minimum: 0 } } })
+        const saved = await saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          events: [condition as never],
+        })
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.condition).toMatchObject({ propertyKey: 'power' })
+      })
+    })
+
+    test('数组 schema → 同样拒绝', async () => {
+      await withFixture(async (fixture) => {
+        setModelDocument(fixture, { alarm: { data: { type: 'array', items: { type: 'number' } } } })
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          events: [condition as never],
+        }))
+        expect(message).toBe('条件事件的数据 schema 不能是对象或数组：alarm')
+      })
+    })
+
+    test('type 数组仍含标量类型 → 保存期放行，由运行期逐值校验', async () => {
+      await withFixture(async (fixture) => {
+        setModelDocument(fixture, { alarm: { data: { type: ['object', 'number'] } } })
+        const saved = await saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          events: [condition as never],
+        })
+        expect(saved.revision).toBe('4')
+      })
+    })
+
+    test('没有 data schema → 放行（沿用运行期「缺 schema 不拦」）', async () => {
+      await withFixture(async (fixture) => {
+        setModelDocument(fixture, { alarm: { title: 'alarm' } })
+        const saved = await saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          events: [condition as never],
+        })
+        expect(saved.revision).toBe('4')
+      })
+    })
+  })
+
+  describe('私有能力装配没有本体模型时，启用期检查仍然生效', () => {
+    /**
+     * Kotlin 的 `reader.plan()` 以「有本体模型或至少一个组件」为条件；只有私有
+     * 能力的装配因此不编译计划。worker 却仍按 `configuration` 建订阅，所以两项
+     * 事件检查必须放在 `enabled` 判据上，而不是计划编译里。
+     */
+    const privateModel = (events: Record<string, unknown>) => JSON.stringify({
+      properties: { power: { type: 'number' } },
+      events,
+    })
+
+    test('plc4x 上的原生订阅 → 保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const configuration = await roundTripConfiguration(fixture)
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          modelId: null,
+          components: [],
+          privateModel: privateModel({ alarm: { data: { type: 'number' } } }),
+          properties: [{ ...configuration.properties[0]!, connectionId: 'conn-1' }],
+          events: [{
+            key: 'alarm',
+            connectionId: 'conn-1',
+            subscription: { address: 'ns=2;s=Alarm', fields: [] },
+            intervalMillis: 1000,
+          } as never],
+        }))
+        expect(message).toBe('连接协议不支持原生事件：alarm')
+      })
+    })
+
+    test('对象 schema 的条件事件 → 保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const configuration = await roundTripConfiguration(fixture)
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          modelId: null,
+          components: [],
+          privateModel: privateModel({
+            alarm: { data: { type: 'object', properties: { code: { type: 'string' } } } },
+          }),
+          properties: [{ ...configuration.properties[0]!, connectionId: 'conn-1' }],
+          events: [{
+            key: 'alarm',
+            connectionId: 'conn-1',
+            condition: { propertyKey: 'power', operator: '>', value: 100 },
+            intervalMillis: 1000,
+          } as never],
+        }))
+        expect(message).toBe('条件事件的数据 schema 不能是对象或数组：alarm')
       })
     })
   })

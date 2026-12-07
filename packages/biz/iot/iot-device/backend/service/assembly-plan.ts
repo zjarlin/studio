@@ -210,7 +210,9 @@ export function compileAssemblyPlan(view: AssemblyView): AssemblyPlan {
  * 并留下告警，采集任务继续运行。`data` 缺失的事件不会进入返回表，调用方按
  * 「没有 schema 就放行」处理。
  */
-export function eventDataSchemasOf(view: AssemblyView): ReadonlyMap<string, string> {
+export function eventDataSchemasOf(
+  view: Pick<AssemblyView, 'configuration' | 'models'>,
+): ReadonlyMap<string, string> {
   const schemas = new Map<string, string>()
   for (const interaction of composeInteractions(view)) {
     if (interaction.kind !== 'EVENT') continue
@@ -229,11 +231,53 @@ export function eventDataSchemasOf(view: AssemblyView): ReadonlyMap<string, stri
 }
 
 /**
+ * 条件事件（`condition` 型）的数据 schema 不能声明成对象或数组。
+ *
+ * 条件事件由 `CollectionWorker` 从点位读数合成，载荷是单个工程值；只有协议订阅
+ * 事件才可能带对象。物模型把事件 `data` 声明成对象/数组时，运行期
+ * `validateEventData()` 会在每条上升沿丢弃标量载荷，界面却显示保存成功。
+ * 启用装配在保存期显式拒绝，和协议能力检查一样把配置错误停在保存动作上。
+ *
+ * 只看 JSON Schema 顶层的 `type`：没有 `type`、或类型数组里仍含标量类型的
+ * 组合结构，运行期照常逐值校验，保存期不做超出 schema 语义的推断。
+ */
+export function validateConditionEventSchemas(
+  configuration: Pick<AssemblyConfiguration, 'events'>,
+  schemas: ReadonlyMap<string, string>,
+): void {
+  for (const event of configuration.events) {
+    if (event.condition === undefined || event.condition === null) continue
+    const schemaText = schemas.get(event.key)
+    if (schemaText === undefined || !declaresOnlyNonScalarType(schemaText)) continue
+    throw businessError(400, `条件事件的数据 schema 不能是对象或数组：${event.key}`)
+  }
+}
+
+/** schema 的顶层 `type` 是否只允许对象/数组（标量永远不可能通过）。 */
+function declaresOnlyNonScalarType(schemaText: string): boolean {
+  let schema: unknown
+  try {
+    schema = JSON.parse(schemaText)
+  } catch {
+    // 非法 JSON 由运行期 `EventSchemaError` 报出；保存期不重复造一条 schema 解析错误。
+    return false
+  }
+  if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) return false
+  const type = (schema as Record<string, unknown>).type
+  const nonScalar = (value: unknown): boolean => value === 'object' || value === 'array'
+  if (typeof type === 'string') return nonScalar(type)
+  if (Array.isArray(type)) return type.length > 0 && type.every(nonScalar)
+  return false
+}
+
+/**
  * `ThingModels.compose(core, components)`：本体能力保持原键，私有能力同样保持原键
  * （它与本体模型同处一个无前缀命名空间），组件能力加 `组件键.实例键.` 前缀；
  * 前缀形状/重复/组合后键冲突都在这里判。
  */
-function composeInteractions(view: AssemblyView): readonly PlanInteraction[] {
+function composeInteractions(
+  view: Pick<AssemblyView, 'configuration' | 'models'>,
+): readonly PlanInteraction[] {
   const documents = new Map((view.models ?? []).map((model) => [String(model.id), model.document]))
   const result: PlanInteraction[] = []
   const coreId = view.configuration.modelId
