@@ -36,6 +36,7 @@ export {
   PushIngestionController,
   PushIngestionRoutes,
 } from './controller/push-ingestion-controller.ts'
+export { IotStatsController } from './controller/stats-controller.ts'
 
 import { ComponentController } from './controller/component-controller.ts'
 import { OpcUaCertificateController } from './controller/opcua-certificate-controller.ts'
@@ -52,6 +53,7 @@ import {
 import {
   PushIngestionController,
 } from './controller/push-ingestion-controller.ts'
+import { IotStatsController } from './controller/stats-controller.ts'
 
 /** 运行时装载和契约检查共用这份清单。 */
 export const CONTROLLERS = [
@@ -68,4 +70,5 @@ export const CONTROLLERS = [
   IngestionApiController,
   PushIngestionController,
   OpcUaCertificateController,
+  IotStatsController,
 ]

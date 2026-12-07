@@ -108,6 +108,18 @@ export {
   STALE_MILLIS,
 } from './service/connection-state.ts'
 export { AssemblyOverviewService } from './service/assembly-overview-service.ts'
+export { IotStatsController } from './controller/stats-controller.ts'
+export { IotStatsService } from './service/stats-service.ts'
+export type {
+  DashboardStats,
+  DeviceDistributionPoint,
+  DeviceMessageStats,
+  DeviceStats,
+  OnlineStats,
+  ProductStats,
+  StatsOverview,
+  StatsTimePoint,
+} from './model/stats-model.ts'
 export { CONTROLLERS } from './controllers.ts'
 export { DEVICE_PREVIEW } from './service/telemetry-query-service.ts'
 export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
