@@ -323,6 +323,25 @@ describe('DeviceClientRuntime 事件订阅', () => {
     expect(client.sessions[0]?.eventCancels.count).toBe(1)
   })
 
+  test('事件订阅对象上的丢弃诊断原样交给协议会话', async () => {
+    const client = new FakeClient(undefined, false, true)
+    const runtime = new DeviceClientRuntime([client])
+    const discarded: string[] = []
+    const onDiscard = (reason: string): void => { discarded.push(reason) }
+
+    const handle = await runtime.subscribeEvents(
+      connection(),
+      { address: 'plant/alarm', fields: [], onDiscard },
+      () => undefined,
+    )
+
+    const received = client.sessions[0]?.eventSubscriptions[0]
+    expect(received?.onDiscard).toBe(onDiscard)
+    received?.onDiscard?.('坏帧')
+    expect(discarded).toEqual(['坏帧'])
+    await handle.cancel()
+  })
+
   test('客户端没声明事件能力时明确抛错，且不建链', async () => {
     const client = new FakeClient()
     const runtime = new DeviceClientRuntime([client])

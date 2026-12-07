@@ -36,7 +36,8 @@ interface FrameIterator {
 export interface MqttEventSubscriptionOptions {
   /**
    * 单条报文为什么没有变成事件。保留消息、坏 JSON、非对象、空字段投影都在这里
-   * 报告；默认丢弃诊断，不向控制台刷屏。
+   * 报告；默认丢弃诊断，不向控制台刷屏。它优先于订阅对象上的同名回调，供低层
+   * 调用方按需覆盖。
    */
   readonly onDiscard?: ((reason: string) => void) | undefined
   /**
@@ -53,6 +54,7 @@ export async function subscribeMqttEvents(
   options: MqttEventSubscriptionOptions = {},
 ): Promise<DeviceEventSubscriptionHandle> {
   const selection = mqttEventSelectionOf(subscription.address, subscription.fields)
+  const onDiscard = options.onDiscard ?? subscription.onDiscard
   const controller = new AbortController()
   const external = options.signal
   const stop = (): void => {
@@ -70,7 +72,7 @@ export async function subscribeMqttEvents(
     // 诊断回调属于旁路：它抛错不能让整条事件订阅停掉。调用方已经用 `onDiscard`
     // 记录现场问题，协议层再因为日志失败而丢事件是本末倒置。
     try {
-      options.onDiscard?.(reason)
+      onDiscard?.(reason)
     } catch {
       // 旁路诊断失败不再升级成第二次诊断，避免递归。
     }

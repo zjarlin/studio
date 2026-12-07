@@ -325,7 +325,8 @@ describe('CollectionWorker 事件订阅', () => {
 
     const call = eventCalls[0]!
     expect(call.connection.id).toBe('c-opcua')
-    expect(call.subscription).toEqual({ address: 'ns=2;s=Events', fields: ['Message', 'Time'] })
+    expect(call.subscription).toMatchObject({ address: 'ns=2;s=Events', fields: ['Message', 'Time'] })
+    expect(typeof call.subscription.onDiscard).toBe('function')
 
     await call.listener({ data: { Message: '过载', Time: 1_900_000_000_000 }, sourceTimeMillis: 1_900_000_000_000 })
     expect(storeCalls).toEqual([{
@@ -386,6 +387,53 @@ describe('CollectionWorker 事件订阅', () => {
     await worker.dispose()
   })
 
+  test('协议丢弃 MQTT 报文时按事件键与连接告警，同一原因每轮只报一次', async () => {
+    const { worker, eventCalls } = harness({ events: [subscriptionEvent('alarm')] })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+    const discard = eventCalls[0]?.subscription.onDiscard
+    expect(typeof discard).toBe('function')
+
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => { logged.push(args) }
+    try {
+      discard?.('事件报文不是 JSON 对象（主题 plant/alarm）')
+      discard?.('事件报文不是 JSON 对象（主题 plant/alarm）')
+      expect(logged).toHaveLength(1)
+      const message = String(logged[0]?.[0])
+      expect(message).toContain('alarm')
+      expect(message).toContain('c-opcua')
+      expect(message).toContain('不是 JSON 对象')
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
+  test('旧订阅取消后迟到的丢弃诊断不再告警', async () => {
+    // 订阅句柄终止后 worker 会保留任务信号并重建订阅，此时只检查 signal 不够。
+    // 旧协议回调可能晚到，诊断必须跟随旧订阅生命周期一起失效。
+    const { worker, eventCalls } = harness({ events: [subscriptionEvent('alarm')] })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '首次订阅建立')
+    const oldCall = eventCalls[0]!
+
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => { logged.push(args) }
+    try {
+      oldCall.expire()
+      await waitFor(() => eventCalls.length === 2, '旧订阅取消后重建', 5_000)
+      expect(oldCall.cancelled).toBe(1)
+      oldCall.subscription.onDiscard?.('旧订阅迟到的坏帧')
+      expect(logged).toHaveLength(0)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
   test('协议订阅收到采集任务的生命周期信号，dispose 时该信号已 abort', async () => {
     // 建订阶段可能挂很久（Broker 不可达 / 服务端无响应）。worker 的取消必须先
     // 通过 signal 传到协议层，而不是等协议自己超时。
@@ -411,7 +459,8 @@ describe('CollectionWorker 事件订阅', () => {
     await worker.tick()
     await waitFor(() => eventCalls.length === 1, '同源绑定合并为一条订阅')
     const call = eventCalls[0]!
-    expect(call.subscription).toEqual({ address: 'ns=2;s=Events', fields: ['Message', 'Time'] })
+    expect(call.subscription).toMatchObject({ address: 'ns=2;s=Events', fields: ['Message', 'Time'] })
+    expect(typeof call.subscription.onDiscard).toBe('function')
 
     await call.listener({ data: { Message: '两次触发', Time: 1 } })
     await waitFor(() => storeCalls.length === 2, '两个绑定各写一条事件')
@@ -566,7 +615,10 @@ describe('CollectionWorker 事件订阅', () => {
     connected = true
     await waitFor(() => eventCalls.length === 2, '远端订阅恢复后重建', 5_000)
     expect(eventCalls[1]?.cancelled).toBe(0)
-    expect(eventCalls[1]?.subscription).toEqual(eventCalls[0]?.subscription)
+    expect(eventCalls[1]?.subscription).toMatchObject({
+      address: eventCalls[0]!.subscription.address,
+      fields: eventCalls[0]!.subscription.fields,
+    })
 
     await worker.dispose()
     expect(eventCalls[1]?.cancelled).toBe(1)

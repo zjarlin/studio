@@ -7,6 +7,8 @@ import type {
 } from '@zjarlin/device-client-ts/shared'
 import type { DeviceFrameStream } from '../shared/message-inbox.ts'
 import { subscribeMqttEvents, type MqttEventSubscriptionOptions } from '../backend/mqtt-event-subscription.ts'
+import { MqttSession } from '../backend/mqtt-session.ts'
+import type { BrokerSettings } from '../shared/broker-settings.ts'
 import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 
 /**
@@ -323,6 +325,55 @@ describe('MQTT 结构化事件订阅', () => {
     expect(events[0]?.data).toEqual({ code: 'NEW' })
     expect(discarded.some((message) => message.includes('retained'))).toBe(true)
     await subscription.cancel()
+  })
+
+  test('订阅对象上的 onDiscard 在未传低层选项时也生效', async () => {
+    const source = new FakeFrameSource()
+    const discarded: string[] = []
+    const subscription = await subscribeMqttEvents(
+      source,
+      {
+        address: 'plant/alarm',
+        fields: [],
+        onDiscard: (reason) => { discarded.push(reason) },
+      },
+      () => undefined,
+    )
+    const loop = source.nextLoop()
+    loop.push(frame('plant/alarm', 'not json'))
+    await waitFor(() => discarded.length === 1, '订阅级丢弃诊断')
+    expect(discarded[0]).toContain('不是 JSON 对象')
+    await subscription.cancel()
+  })
+
+  test('MqttSession 把事件订阅上的丢弃诊断交给报文解码层', async () => {
+    const source = new FakeFrameSource()
+    const settings: BrokerSettings = {
+      broker: 'mqtt://127.0.0.1:1883',
+      protocolVersion: 4,
+      qos: 1,
+      maxAgeMillis: 10_000,
+      keepAliveSeconds: 10,
+      connectTimeoutMs: 1_000,
+      ackTimeoutMs: 5_000,
+      clientId: 'session-discard-test',
+    }
+    const session = new MqttSession(settings)
+    session.frames = (topics, signal) => source.frames(topics, signal)
+    const discarded: string[] = []
+    const handle = await session.subscribeEvents(
+      {
+        address: 'plant/alarm',
+        fields: [],
+        onDiscard: (reason) => { discarded.push(reason) },
+      },
+      () => undefined,
+    )
+    const loop = source.nextLoop()
+    loop.push(frame('plant/alarm', { code: 'OLD' }, true))
+    await waitFor(() => discarded.length === 1, '会话层丢弃诊断')
+    expect(discarded[0]).toContain('retained')
+    await handle.cancel()
   })
 
   test('非法 JSON / 非对象 / 空报文 / 非法 UTF-8 不断开订阅', async () => {

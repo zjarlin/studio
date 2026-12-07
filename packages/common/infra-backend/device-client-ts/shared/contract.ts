@@ -112,10 +112,17 @@ export function supportsWriteAck(
   return typeof (session as DeviceSession & Partial<DeviceWriteAcknowledged>).writeAndWait === 'function'
 }
 
-/** 事件订阅的声明：事件源节点地址 + 按声明顺序映射的字段名（空则用协议缺省集）。 */
+/**
+ * 事件订阅的声明：事件源节点地址 + 按声明顺序映射的字段名（空则用协议缺省集）。
+ *
+ * `onDiscard` 是可选的单帧诊断旁路：协议把某一帧判定为不能产生事件时报告原因。
+ * 它不参与订阅身份，也不改变交付语义；不支持的协议可以忽略。协议实现必须吞掉
+ * 该回调抛出的错误，不能因为诊断写入失败而中断后续事件。
+ */
 export interface DeviceEventSubscription {
   readonly address: string
   readonly fields: readonly string[]
+  readonly onDiscard?: (reason: string) => void
 }
 
 /** 一次结构化事件；`data` 的键对应订阅时声明的字段名。 */

@@ -430,6 +430,7 @@ export class CollectionWorker {
     const subscription = first?.subscription
     if (first === undefined || subscription === undefined) return
     const connectionName = connection.id ?? connection.name
+    const eventKeys = events.map((event) => event.key).join('、')
     // 事件的来源字段取协议码（缺失时退回 driverId），与运行时诊断/协议能力同名。
     const source = connection.protocolCode || connection.driverId
     const queueLimit = this.options.eventQueueLimit ?? EVENT_QUEUE_LIMIT
@@ -468,6 +469,8 @@ export class CollectionWorker {
        * 订阅的迟到事件不会混进下一轮的新订阅。
        */
       let live = true
+      // 同一轮订阅内按原因去重，坏帧风暴不会把日志刷满；重建订阅后重新允许告警。
+      const reportedDiscards = new Set<string>()
       // 队列超限时主动结束整组订阅的健康等待，不等到下一秒的健康检查。
       let expireNow!: () => void
       const expiredSignal = new Promise<void>((resolve) => { expireNow = resolve })
@@ -475,6 +478,14 @@ export class CollectionWorker {
         handle = await this.devices.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
+          onDiscard: (reason) => {
+            // 取消后的迟到诊断不再属于当前装配，也不再写日志。
+            if (!live || signal.aborted || reportedDiscards.has(reason)) return
+            reportedDiscards.add(reason)
+            console.warn(
+              `[iot-worker] 订阅事件 ${eventKeys} 丢弃协议报文（连接 ${connectionName}）：${reason}`,
+            )
+          },
         }, (deviceEvent) => {
           // 本轮已经结束或越过背压上限时，旧订阅的回调一律丢弃。
           if (!live || signal.aborted) return undefined
@@ -484,7 +495,7 @@ export class CollectionWorker {
             expired = true
             expireNow()
             console.warn(
-              `[iot-worker] 事件 ${events.map((event) => event.key).join('、')} 的落库队列`
+              `[iot-worker] 事件 ${eventKeys} 的落库队列`
               + `排队超过上限 ${queueLimit}，结束当前订阅并退避重建`,
             )
             return undefined
@@ -547,8 +558,7 @@ export class CollectionWorker {
       } catch (error) {
         if (signal.aborted) return
         console.warn(
-          `[iot-worker] 订阅事件 ${events.map((event) => event.key).join('、')} 失败`
-          + `（连接 ${connectionName}）：${errorMessage(error)}`,
+          `[iot-worker] 订阅事件 ${eventKeys} 失败（连接 ${connectionName}）：${errorMessage(error)}`,
         )
       } finally {
         // 先挡旧回调，再取消句柄；顺序反过来会留下一个「取消期间仍接收」的窗口。
