@@ -1,5 +1,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
 import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { RegistrationProvider } from '../ports.ts'
 import { AuthenticationServiceImpl } from '../service.ts'
 import { AuthSmsService } from '../service/auth-sms.ts'
 import { authRouteApp, captchaRouteApp, profileRouteApp } from '../route.ts'
@@ -37,13 +39,18 @@ export class AuthController extends ApiController {
    * 两条注入都必须**显式** `@inject`（本仓四条 DI 硬约束之一）：Cordis 的注解
    * provider 扫描靠装饰器元数据，漏写时症状不是编译错，而是 `getAll` 抛出、
    * 整个站点的 Controller 一起消失（全站 404）。
+   *
+   * 注册实现是**可选**端口，因此在构造期用 `resolveService` 现取，不用 `@inject`：
+   * `@inject(RegistrationProvider)` 缺绑定时会让整站路由一起消失，而 Kotlin 的语义
+   * 是「没有 provider 就不挂这条路由」；`@optionalInject` 又会把 `undefined` 钉死在
+   * eager 单例里。`resolveService` 在调用期读全局解析器，未装配返回 `undefined`。
    */
   constructor(
     @inject(AuthenticationServiceImpl) private readonly auth: AuthenticationServiceImpl,
     @inject(AuthSmsService) private readonly sms: AuthSmsService,
   ) {
     super()
-    this.routeApp = authRouteApp(this.auth, this.sms)
+    this.routeApp = authRouteApp(this.auth, this.sms, resolveService(RegistrationProvider))
   }
 }
 

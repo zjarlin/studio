@@ -1,6 +1,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { resolveService } from '@zjarlin/cordis-ext/resolver'
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { safeIntegerOf } from '@zjarlin/scalar-kit/shared'
 import {
   businessError,
   isValidAvatarUrlReference,
@@ -15,6 +16,8 @@ import type {
   PasswordHasher,
   PasswordVerifier,
   PermissionInfoResponse,
+  RegisteredIdentity,
+  RegistrationApi,
   UserProfileResponse,
 } from './types.ts'
 import { ADMIN_USERNAME, DEFAULT_ADMIN_USERNAME, lenientVerifier } from './password.ts'
@@ -268,6 +271,53 @@ export class AuthenticationServiceImpl {
    */
   async issueFor(user: AuthUser): Promise<LoginResponse> {
     return this.issue(user)
+  }
+
+  /**
+   * `POST /system/auth/register`：注册成功后**立即**签发登录令牌。
+   *
+   * 与 Kotlin `AuthRegistrationController` 同构：注册服务只回一个中性身份，
+   * 令牌由这里签发，权限与角色都是空集（新用户还没有任何授权）。把这两步
+   * 合成一个方法而不是让路由层各调一次，是为了让「注册即登录」在只有一个
+   * 入口时保持一致 —— 路由里拼 `LoginPrincipal` 会让注册与登录的载荷形状
+   * 分成两处维护。
+   *
+   * `userId` 从十进制字符串转回安全整数：协议里 `userId` 是 JSON number，
+   * 超出安全整数就无法无损表达，这时**报错**而不是静默舍入 —— 舍入会让
+   * 刚注册的用户拿到一枚指向别人的令牌。
+   */
+  async register(
+    registration: RegistrationApi,
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<LoginResponse> {
+    const identity = await registration.register({
+      username: body.username,
+      nickname: body.nickname,
+      password: body.password,
+      mobile: body.mobile,
+    })
+    return await this.issueRegistered(identity)
+  }
+
+  /** 注册服务交回的十进制编号 → 协议层 `number`，越界即报错。 */
+  private async issueRegistered(identity: RegisteredIdentity): Promise<LoginResponse> {
+    const userId = safeIntegerOf(identity.userId)
+    if (userId === null) {
+      throw new Error('注册用户编号超出安全整数范围')
+    }
+    const tokenPair = await this.tokens.issue({
+      userId,
+      userType: identity.userType,
+      tenantId: identity.tenantId,
+      permissions: [],
+      roles: [],
+    })
+    return {
+      userId,
+      accessToken: tokenPair.accessToken,
+      refreshToken: tokenPair.refreshToken,
+      expiresTime: tokenPair.expiresTime,
+    }
   }
 
   principalOf(user: AuthUser): LoginPrincipal {

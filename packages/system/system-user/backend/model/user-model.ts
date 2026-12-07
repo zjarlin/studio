@@ -312,6 +312,14 @@ export const USER_BUSINESS_CODE = {
   /** `用户密码校验失败` */
   PASSWORD_FAILED: 1002003005,
   /**
+   * `注册功能已关闭`（`USER_REGISTER_DISABLED`）。
+   *
+   * 由 `UserRegistrationServiceImpl.requireRegistrationEnabled()` 抛出：配置表里
+   * `system.user.register-enabled` **严格等于字符串 `true`** 才放行，查不到、
+   * 空值、`TRUE`、`1` 一律视为关闭。SQLite 侧没有这条种子行，所以缺省就是关闭。
+   */
+  USER_REGISTER_DISABLED: 1002003011,
+  /**
    * `导入用户数据不能为空！`（`USER_IMPORT_LIST_IS_EMPTY`）。
    *
    * 只有 Excel 导入的第 1 步会抛它：模板一行数据都没有时**不是**回 0，
@@ -327,6 +335,15 @@ export const USER_BUSINESS_CODE = {
    */
   IMPORT_INIT_PASSWORD: 1002003009,
 } as const
+
+/**
+ * `UserConstants.REGISTER_ENABLED_CONFIG_KEY`：用户注册开关在 `infra_config` 的键。
+ *
+ * 真值只有一条：`system.user.register-enabled`。PG 的基础数据迁移里种了 `true`，
+ * SQLite 没有 —— 这与 Kotlin 「查不到即关闭」的判据一致，不要为了「两边都能注册」
+ * 补一条迁移。
+ */
+export const REGISTER_ENABLED_CONFIG_KEY = 'system.user.register-enabled'
 
 /** `UserConstants.ENABLED_STATUS`。 */
 export const ENABLED_STATUS = 1

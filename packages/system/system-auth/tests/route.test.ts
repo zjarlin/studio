@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type RouteApp } from '@zjarlin/platform-http/backend'
+import { businessError } from '@zjarlin/system-api/backend'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   authRouteApp,
@@ -15,6 +16,8 @@ import type {
   LoginResponse,
   PasswordHasher,
   PasswordVerifier,
+  RegistrationApi,
+  RegistrationCommand,
 } from '../backend/types.ts'
 
 /**
@@ -629,3 +632,144 @@ describe('认证路由：业务校验错误的文案与类别', () => {
     })
   })
 })
+
+/**
+ * 注册端口的**记录实现**。
+ *
+ * 路由层要证明的只有「四个字段原样、匿名可调、结果原样返回」；事务、开关、
+ * 唯一性与落库在 `system-user/tests/user-registration.test.ts` 的真库上证明 ——
+ * 两件事分开之后，改 SQL 不必跟着改这里的期望值。
+ */
+function recordingRegistration() {
+  const calls: RegistrationCommand[] = []
+  const api: RegistrationApi = {
+    async register(command) {
+      calls.push(command)
+      return { userId: '42', userType: 2, tenantId: null }
+    },
+  }
+  return { calls, api }
+}
+
+describe('认证路由：用户注册（可选端口）', () => {
+  test('有 provider 时注册 POST /system/auth/register，且匿名', () => {
+    const { api } = recordingRegistration()
+    const routes = authRouteApp(service(), SMS.api, api).routes
+    expect(routes.filter((route) => route.path === '/system/auth/register')).toEqual([
+      {
+        method: 'POST',
+        path: '/system/auth/register',
+        anonymous: true,
+        summary: '用户注册',
+        tags: [DOC_TAG],
+      },
+    ])
+  })
+
+  test('没有 provider 时完全不注册这条路径（不是注册一条永远 404 的路）', async () => {
+    const app = authApp()
+    expect(app.routes.some((route) => route.path === '/system/auth/register')).toBe(false)
+    // 连 GET 也是 NOT_HANDLED：JVM 上这条路径不存在，四方法全 404。
+    expect(await call(app, '/system/auth/register', { method: 'POST' })).toBe(NOT_HANDLED)
+    expect(await call(app, '/system/auth/register')).toBe(NOT_HANDLED)
+  })
+
+  test('四个字段原样交给 provider，响应是签好的令牌对', async () => {
+    const recording = recordingRegistration()
+    const app = authRouteApp(service(), SMS.api, recording.api)
+    const result = await call(app, '/system/auth/register', {
+      method: 'POST',
+      raw: JSON.stringify({
+        username: 'user2026',
+        nickname: '新用户',
+        password: 'secret',
+        mobile: '13800138000',
+        // 第五个字段 JVM 只用于验证码校验，当前没有校验器；它不应出现在命令里。
+        captchaVerification: '',
+      }),
+      contentType: 'application/json',
+      context: ANONYMOUS,
+    }) as LoginResponse
+
+    expect(recording.calls).toEqual([{
+      username: 'user2026',
+      nickname: '新用户',
+      password: 'secret',
+      mobile: '13800138000',
+    }])
+    expect(result.userId).toBe(42)
+    expect(result.accessToken.length).toBeGreaterThan(0)
+    expect(result.refreshToken).not.toBe(result.accessToken)
+    expect(result.expiresTime).toBeGreaterThan(0)
+  })
+
+  test('签出来的令牌属于注册用户：空租户也能验签', async () => {
+    const recording = recordingRegistration()
+    const auth = service()
+    const app = authRouteApp(auth, SMS.api, recording.api)
+    const result = await call(app, '/system/auth/register', {
+      method: 'POST',
+      raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
+      contentType: 'application/json',
+      context: ANONYMOUS,
+    }) as LoginResponse
+
+    const claims = await auth.tokens.verifyAccess(result.accessToken)
+    expect(claims.principal).toEqual({
+      userId: 42,
+      userType: 2,
+      tenantId: null,
+      permissions: [],
+      roles: [],
+    })
+  })
+
+  test('注册编号超出安全整数时拒绝签发，不静默舍入到别的用户', async () => {
+    const api: RegistrationApi = {
+      async register() {
+        return { userId: '9007199254740992', userType: 2, tenantId: null }
+      },
+    }
+    let caught: unknown
+    try {
+      await call(authRouteApp(service(), SMS.api, api), '/system/auth/register', {
+        method: 'POST',
+        raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
+        contentType: 'application/json',
+        context: ANONYMOUS,
+      })
+    } catch (error) {
+      caught = error
+    }
+    expect((caught as { message?: string } | undefined)?.message)
+      .toBe('注册用户编号超出安全整数范围')
+  })
+
+  test('注册失败的业务码错误原样冒泡，不被改写成 500', async () => {
+    const api: RegistrationApi = {
+      async register() {
+        throw businessError(1002003011, '注册功能已关闭')
+      },
+    }
+    let caught: unknown
+    try {
+      await call(authRouteApp(service(), SMS.api, api), '/system/auth/register', {
+        method: 'POST',
+        raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
+        contentType: 'application/json',
+        context: ANONYMOUS,
+      })
+    } catch (error) {
+      caught = error
+    }
+    // 跨 Elysia 边界时业务码错误按 `ROUTE_BUSINESS_CODE` 符号重建（`instanceof`
+    // 已失效），适配器再按它渲染 200 信封。这里断言的是符号上的码与文案。
+    expect(businessCodeOf(caught)).toBe(1002003011)
+    expect((caught as { message: string }).message).toBe('注册功能已关闭')
+  })
+})
+
+/** 跨 Elysia 边界后的业务码（符号承载，`instanceof` 已失效）。 */
+function businessCodeOf(error: unknown): number | undefined {
+  return (error as Record<symbol, number | undefined> | undefined)?.[ROUTE_BUSINESS_CODE]
+}

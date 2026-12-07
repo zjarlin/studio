@@ -5,6 +5,12 @@
  * 四个 Controller 的服务依赖全部是 `@Single()` + `@inject(GRM_DB)`；
  * `MenuController` 另外要 `MENU_CATALOG_LOCK`（宿主绑定成 `DatabaseMenuCatalogLock`）。
  */
+// 注册服务不是 Controller，但它登记的 `@Single(RegistrationProvider)` 必须在
+// `AuthController` 构造之前求值 —— 后者在构造期 `resolveService(RegistrationProvider)`
+// 现取。宿主的生成物只 import 本文件（`./controllers`），所以这条 import 是
+// 「注册端口真的被登记」的唯一入口；放进 `CONTROLLERS` 数组则会让 `getAll(ApiController)`
+// 把它当成路由宿主。
+import './service/user-registration.ts'
 export {
   DeptController,
   MenuController,

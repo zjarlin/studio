@@ -280,3 +280,41 @@ export interface AuthSmsApi {
   ): Promise<boolean>
 }
 
+/**
+ * 用户注册的输入字段。
+ *
+ * 四个字段都保持 `unknown`：Kotlin `AuthRegisterCommand` 五个属性全为可空，
+ * 而「trim 后为空」与「格式不正确」的文案和次序由用户包统一判定。路由层若先
+ * 把它们收窄成 `string`，就会把「字段缺失」与「字段类型不对」拆成两套错误。
+ */
+export interface RegistrationCommand {
+  readonly username: unknown
+  readonly nickname: unknown
+  readonly password: unknown
+  readonly mobile: unknown
+}
+
+/**
+ * 认证路由需要的注册能力。
+ *
+ * 单独一层接口是为了让 `authRouteApp()` 的第三参可以是一个**普通对象**（测试桩、
+ * 组合根里的替代实现）；{@link RegistrationProvider} 继承它并补上容器 token 需要的
+ * 运行期身份。少这一层时路由签名只能收抽象类，用例被迫 `new` 一个子类。
+ */
+export interface RegistrationApi {
+  register(command: RegistrationCommand): Promise<RegisteredIdentity>
+}
+
+/**
+ * 注册成功后交给认证侧签发令牌的中性身份。
+ *
+ * `userId` 是十进制字符串，与仓内 bigint 口径一致；认证侧的协议层会把安全整数
+ * 范围内的编号公开为 `number`。`tenantId` 为空表示新注册用户尚未归属租户，
+ * 此时令牌省略租户声明，与 Kotlin `JwtTokenService.createToken` 相同。
+ */
+export interface RegisteredIdentity {
+  readonly userId: string
+  readonly userType: number
+  readonly tenantId: string | null
+}
+

@@ -55,6 +55,12 @@ export { UserReadService } from './service/user-read.ts'
 export type { UserPageQuery } from './service/user-read.ts'
 export type { UserConditions } from './model/user-model.ts'
 export {
+  UserRegistrationService,
+  normalizeRegistration,
+  type NormalizedRegistration,
+  type UserRegistrationDbConnection,
+} from './service/user-registration.ts'
+export {
   UserWriteService,
   associationOf as userAssociationOf,
   idsOf as userIdsOf,
