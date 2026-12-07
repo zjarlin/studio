@@ -1,15 +1,14 @@
 /**
  * 「IoT 概览」功能包的后端半边。
  *
- * ## 只有一条契约操作
+ * ## 一条契约操作 + 一条自有端点
  *
- * 首页的图表（产品/设备统计、消息趋势、设备分布）由页面自己调运行期 CRUD 的读端点；
- * 唯一需要手写的是 `CONTRACT:iotHomeStats` 的 `getDeviceStatusCount` —— 它要把
- * 一堆脏状态值（`NULL` / `on` / `online`）归并成五档，而这是 Kotlin 里的手写逻辑。
+ * `CONTRACT:iotHomeStats` 的 `getDeviceStatusCount` 由 `./operations` 注册，契约
+ * 本身是 studio 从 JVM 元数据生成的，不手改；新端点 `GET /iot/home/dashboard` 由本包
+ * 自己的 `./controllers` 贡献（宿主生成物按 exports 自动装载）。
  *
- * 本包**不导出 `./controllers`**：端点由 `system-contract-crud` 的
- * `ContractOperationController` 按契约注册，谁实现由 `./operations` 的注册决定。
- * 理由与 `iot-alert` 逐字相同。
+ * 首页的产品/设备分类统计、状态分布都走 dashboard；旧的上下行消息量没有生产者，
+ * 已从页面与共享契约中移除。
  */
 export {
   DEVICE_STATUS_COUNT_OPERATION,
@@ -18,3 +17,10 @@ export {
 export { deviceStatusCount } from './service/device-status-count.ts'
 export { IotDeviceStatusRecord } from './model/device-status-model.ts'
 export type { DeviceStatusCountView } from './model/device-status-model.ts'
+export { DashboardService, OverviewController } from './controller/overview-controller.ts'
+export { CONTROLLERS } from './controllers.ts'
+export { dashboardOf, statusViewOf } from './service/home-dashboard.ts'
+export type { DashboardQuery } from './service/home-dashboard.ts'
+export { countRuntimeStatuses, runtimeStatusesOf } from './service/runtime-status.ts'
+export type { RuntimeDeviceStatus } from './service/runtime-status.ts'
+export type { HomeDashboardView, RuntimeStatusClass } from './model/overview-model.ts'

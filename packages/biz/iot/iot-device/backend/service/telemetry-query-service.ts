@@ -51,6 +51,7 @@ import type {
 } from '../../shared/assembly.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'
+import { boolOf, effectiveConnectionStateOf, epochMillisOf, STALE_MILLIS } from './connection-state.ts'
 import { greaterThan, lessThan } from './value-predicates.ts'
 // JSON 原文保真与 `Instant.toString()` 形状都放在 `shared/`：它们是**协议形状**，
 // 前端要靠同一份判据判断「这个时间串能不能 `new Date`」「这个数字是不是被舍过」。
@@ -122,8 +123,6 @@ const MAX_WINDOW_MILLIS = 31 * 24 * 60 * 60 * 1000
 const DEFAULT_HISTORY_LIMIT = 200
 const MINUTE_MILLIS = 60_000
 const DAY_MILLIS = 24 * 60 * 60 * 1000
-/** `/status` 的 STALE 判据：超过 2 分钟没轮询就算「掉线」。 */
-const STALE_MILLIS = 120_000
 
 /** `iot_aggregate_telemetry` / `iot_aggregate_latest` 共用的样本投影。 */
 const SAMPLE_PROPERTIES = [
@@ -315,18 +314,20 @@ export class TelemetryQueryService {
     for (const connection of connections) {
       const connectionId = String(connection.id)
       const collection = stateOf.get(connectionId)
-      // `nextPollAt` 在 PG 上是 timestamptz、sql.js 上是整数毫秒，用 {@link epochMillisOf}
-      // 归一成毫秒再比 —— 与 `timeValue()` 那一套参数口径无关（这里不往 SQL 传时间）。
-      const nextPollAt = epochMillisOf(collection?.nextPollAt)
-      const effective = !assemblyEnabled || !boolOf(connection.enabled)
-        ? 'DISABLED'
-        : collection === undefined
-          || collection.connectionId === null
-          || collection.connectionId === undefined
-          || String(collection.configurationRevision ?? '') !== revision
-          ? 'WAITING'
-          // 「没有下一轮时刻」按 STALE 处理：采集循环没写过 next_poll_at 等于没在跑。
-          : nextPollAt === null || nextPollAt < cutoff ? 'STALE' : String(collection.state ?? '')
+      // 「没有下一轮时刻」按 STALE 处理：采集循环没写过 next_poll_at 等于没在跑。
+      // connectionId 为空的那一行等价于 leftJoin 没命中，按 WAITING 走。
+      const matched = collection !== undefined
+        && collection.connectionId !== null
+        && collection.connectionId !== undefined
+        ? collection
+        : undefined
+      const effective = effectiveConnectionStateOf(
+        assemblyEnabled,
+        boolOf(connection.enabled),
+        revision,
+        matched,
+        cutoff,
+      )
       views.push({
         connectionId,
         state: effective,
@@ -803,10 +804,6 @@ function numberOrNull(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function boolOf(value: unknown): boolean {
-  return value === true || value === 1 || value === '1' || value === 't' || value === 'true'
-}
-
 /**
  * 一行样本 → `Observation`。
  *
@@ -845,16 +842,6 @@ function observationOf(row: SampleRow, fallbackId?: string): Observation {
  */
 function isoText(value: unknown): string | null {
   return instantText(value)
-}
-
-function epochMillisOf(value: unknown): number | null {
-  if (value === null || value === undefined) return null
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.getTime()
-  const textValue = String(value).trim()
-  if (/^\d+$/.test(textValue)) return Number(textValue)
-  const parsed = Date.parse(textValue)
-  return Number.isNaN(parsed) ? null : parsed
 }
 
 /**

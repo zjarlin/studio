@@ -23,6 +23,7 @@ import {
   type AssemblyHistoryQuery,
   type AssemblyModelQuery,
   type AssemblyOperationInput,
+  type AssemblyOverviewView,
   type AssemblyTarget,
   type AssemblyView,
   type Capability,
@@ -143,6 +144,14 @@ export class HttpIotAssemblyService extends IotAssemblyService {
 
   status(target: AssemblyTarget) {
     return this.request.get<ConnectionStatusView[]>({ url: `${prefixOf(target)}/status`, params: { id: target.id } })
+  }
+
+  overview(ids: readonly string[]) {
+    if (ids.length === 0) return Promise.resolve([] as AssemblyOverviewView[])
+    return this.request.get<AssemblyOverviewView[]>({
+      url: '/iot/device/assembly-overview',
+      params: { ids: ids.join(',') },
+    })
   }
 
   operations(target: AssemblyTarget) {

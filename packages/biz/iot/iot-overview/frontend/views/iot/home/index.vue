@@ -1,13 +1,4 @@
 <template>
-  <!-- 第一行：统计卡片行 -->
-  <!--
-    只写两项：URL 由文件位置决定 —— 本文件在 `frontend/views/iot/home/` 下，所以页面是 `/iot/home`、
-    目录是 `/iot`。目录 URL 不属于「某个页面要钉」的东西：同目录页面都在 `iot/` 里，文件夹名就是答案，
-    拆包 / 缺包 / 改中文名都不会让它换 URL，system_menu 的旧目录行与目录授权因此不会失效。
-    本页在菜单树里的字段（path / hidden / permission 等）加在下面这个 v-meta 里；
-    「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）属于组件选项，
-    写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
-  -->
   <el-row
     v-meta="{ parentName: '物联网', name: '物联网概览' }"
     :gutter="16"
@@ -17,16 +8,14 @@
       <el-card class="stat-card" shadow="never">
         <div class="flex flex-col">
           <div class="flex justify-between items-center mb-1">
-            <span class="text-gray-500 text-base font-medium">分类数量</span>
+            <span class="text-gray-500 text-base font-medium">产品分类</span>
             <Icon icon="ep:menu" class="text-[32px] text-blue-400" />
           </div>
-          <span class="text-3xl font-bold text-gray-700">
-            {{ statsData.productCategoryCount }}
-          </span>
+          <span class="text-3xl font-bold text-gray-700">{{ statsData.productCategoryCount }}</span>
           <el-divider class="my-2" />
           <div class="flex justify-between items-center text-gray-400 text-sm">
-            <span>今日新增</span>
-            <span class="text-green-500">+{{ statsData.productCategoryTodayCount }}</span>
+            <span>产品种类</span>
+            <span>{{ Object.keys(statsData.productCountsByCategory).length }}</span>
           </div>
         </div>
       </el-card>
@@ -51,8 +40,24 @@
       <el-card class="stat-card" shadow="never">
         <div class="flex flex-col">
           <div class="flex justify-between items-center mb-1">
+            <span class="text-gray-500 text-base font-medium">设备分类</span>
+            <Icon icon="ep:files" class="text-[32px] text-purple-400" />
+          </div>
+          <span class="text-3xl font-bold text-gray-700">{{ statsData.deviceCategoryCount }}</span>
+          <el-divider class="my-2" />
+          <div class="flex justify-between items-center text-gray-400 text-sm">
+            <span>设备种类</span>
+            <span>{{ Object.keys(statsData.deviceCountsByCategory).length }}</span>
+          </div>
+        </div>
+      </el-card>
+    </el-col>
+    <el-col :span="6">
+      <el-card class="stat-card" shadow="never">
+        <div class="flex flex-col">
+          <div class="flex justify-between items-center mb-1">
             <span class="text-gray-500 text-base font-medium">设备数量</span>
-            <Icon icon="ep:cpu" class="text-[32px] text-purple-400" />
+            <Icon icon="ep:cpu" class="text-[32px] text-teal-400" />
           </div>
           <span class="text-3xl font-bold text-gray-700">{{ statsData.deviceCount }}</span>
           <el-divider class="my-2" />
@@ -63,126 +68,99 @@
         </div>
       </el-card>
     </el-col>
-    <el-col :span="6">
-      <el-card class="stat-card" shadow="never">
-        <div class="flex flex-col">
-          <div class="flex justify-between items-center mb-1">
-            <span class="text-gray-500 text-base font-medium">设备消息数</span>
-            <Icon icon="ep:message" class="text-[32px] text-teal-400" />
+  </el-row>
+
+  <el-row :gutter="16" class="mb-4">
+    <el-col :span="12">
+      <el-card class="chart-card" shadow="never">
+        <template #header>
+          <span class="text-base font-medium text-gray-600">产品分布</span>
+        </template>
+        <div ref="productChartRef" class="h-[240px]"></div>
+      </el-card>
+    </el-col>
+    <el-col :span="12">
+      <el-card class="chart-card" shadow="never">
+        <template #header>
+          <span class="text-base font-medium text-gray-600">设备分布</span>
+        </template>
+        <div ref="deviceChartRef" class="h-[240px]"></div>
+      </el-card>
+    </el-col>
+  </el-row>
+
+  <el-row :gutter="16">
+    <el-col :span="16">
+      <el-card class="chart-card" shadow="never">
+        <template #header>
+          <div class="flex justify-between items-center">
+            <span class="text-base font-medium text-gray-600">设备数据状态</span>
+            <span class="text-sm text-gray-400">共 {{ deviceStatusView.total }} 台</span>
           </div>
-          <span class="text-3xl font-bold text-gray-700">
-            {{ statsData.deviceMessageCount }}
-          </span>
+        </template>
+        <div ref="statusBarRef" class="status-bar"></div>
+        <div class="status-legend">
+          <div v-for="item in statusCards" :key="item.key" class="status-legend__item">
+            <span class="status-legend__dot" :style="{ backgroundColor: item.color }"></span>
+            <span class="status-legend__label">{{ item.label }}</span>
+            <span class="status-legend__value">{{ statusCountOf(item.key) }}</span>
+            <span class="status-legend__pct">{{ statusPercentOf(item.key) }}%</span>
+          </div>
+        </div>
+      </el-card>
+    </el-col>
+    <el-col :span="8">
+      <el-card class="chart-card" shadow="never">
+        <template #header>
+          <span class="text-base font-medium text-gray-600">设备告警概况</span>
+        </template>
+        <div class="alarm-summary">
+          <div class="alarm-summary__headline">
+            <div class="alarm-summary__metric">
+              <span class="alarm-summary__num alarm-summary__num--danger">{{ alarmView.activeCount }}</span>
+              <span class="alarm-summary__metric-label">活跃告警 / 条</span>
+            </div>
+            <div class="alarm-summary__metric">
+              <span class="alarm-summary__num">{{ alarmView.deviceCount }}</span>
+              <span class="alarm-summary__metric-label">涉及设备 / 台</span>
+            </div>
+          </div>
           <el-divider class="my-2" />
-          <div class="flex justify-between items-center text-gray-400 text-sm">
-            <span>今日新增</span>
-            <span class="text-green-500">+{{ statsData.deviceMessageTodayCount }}</span>
+          <div class="text-sm text-gray-400 mb-2">按告警级别</div>
+          <div v-if="alarmLevelRows.length === 0" class="text-sm text-gray-400">暂无活跃告警</div>
+          <div v-for="row in alarmLevelRows" :key="row.level" class="alarm-level-row">
+            <span class="alarm-level-row__level" :style="{ backgroundColor: row.color }"></span>
+            <span class="alarm-level-row__name">{{ row.label }}</span>
+            <span class="alarm-level-row__num">{{ row.count }}</span>
           </div>
         </div>
       </el-card>
     </el-col>
   </el-row>
-
-  <!-- 第二行：图表行 -->
-  <el-row :gutter="16" class="mb-4">
-    <el-col :span="12">
-      <el-card class="chart-card" shadow="never">
-        <template #header>
-          <div class="flex items-center">
-            <span class="text-base font-medium text-gray-600">设备数量统计</span>
-          </div>
-        </template>
-        <div ref="deviceCountChartRef" class="h-[240px]"></div>
-      </el-card>
-    </el-col>
-    <el-col :span="12">
-      <el-card class="chart-card" shadow="never">
-        <template #header>
-          <div class="flex items-center">
-            <span class="text-base font-medium text-gray-600">设备状态统计</span>
-          </div>
-        </template>
-        <el-row class="h-[240px]">
-          <el-col :span="8" class="flex flex-col items-center">
-            <div ref="deviceOnlineCountChartRef" class="h-[160px] w-full"></div>
-            <div class="text-center mt-2">
-              <span class="text-sm text-gray-600">在线设备</span>
-            </div>
-          </el-col>
-          <el-col :span="8" class="flex flex-col items-center">
-            <div ref="deviceOfflineChartRef" class="h-[160px] w-full"></div>
-            <div class="text-center mt-2">
-              <span class="text-sm text-gray-600">离线设备</span>
-            </div>
-          </el-col>
-          <el-col :span="8" class="flex flex-col items-center">
-            <div ref="deviceActiveChartRef" class="h-[160px] w-full"></div>
-            <div class="text-center mt-2">
-              <span class="text-sm text-gray-600">待激活设备</span>
-            </div>
-          </el-col>
-        </el-row>
-      </el-card>
-    </el-col>
-  </el-row>
-
-  <!-- 第三行：消息统计行 -->
-  <el-row>
-    <el-col :span="24">
-      <el-card class="chart-card" shadow="never">
-        <template #header>
-          <div class="flex items-center justify-between">
-            <span class="text-base font-medium text-gray-600">上下行消息量统计</span>
-            <div class="flex items-center space-x-2">
-              <el-radio-group v-model="timeRange" @change="handleTimeRangeChange">
-                <el-radio-button label="1h">最近1小时</el-radio-button>
-                <el-radio-button label="24h">最近24小时</el-radio-button>
-                <el-radio-button label="7d">近一周</el-radio-button>
-              </el-radio-group>
-              <el-date-picker
-                v-model="dateRange"
-                type="datetimerange"
-                range-separator="至"
-                start-placeholder="开始时间"
-                end-placeholder="结束时间"
-                :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
-                @change="handleDateRangeChange"
-              />
-            </div>
-          </div>
-        </template>
-        <div ref="deviceMessageCountChartRef" class="h-[300px]"></div>
-      </el-card>
-    </el-col>
-  </el-row>
-
-  <!-- TODO 第四行：地图 -->
 </template>
 
 <script setup lang="ts" name="Index">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as echarts from 'echarts/core'
 import {
   GridComponent,
   LegendComponent,
   TitleComponent,
   ToolboxComponent,
-  TooltipComponent
+  TooltipComponent,
 } from 'echarts/components'
-import { GaugeChart, LineChart, PieChart } from 'echarts/charts'
+import { BarChart, PieChart } from 'echarts/charts'
 import { LabelLayout, UniversalTransition } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   StatisticsService,
-  type IotStatisticsDeviceMessageSummaryRespVO,
-  type IotStatisticsSummaryRespVO
+  type DeviceStatusCountView,
+  type HomeDashboardView,
 } from '../../../../shared/index.ts'
-import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 
 /** IoT 首页 */
 defineOptions({ name: 'IoTHome' })
-
-const statisticsService = useService(StatisticsService)
 
 echarts.use([
   TooltipComponent,
@@ -193,329 +171,270 @@ echarts.use([
   TitleComponent,
   ToolboxComponent,
   GridComponent,
-  LineChart,
   UniversalTransition,
-  GaugeChart
+  BarChart,
 ])
 
-const timeRange = ref('7d') // 修改默认选择为近一周
-const dateRange = ref<[Date, Date] | null>(null)
+const statisticsService = useService(StatisticsService)
 
-const queryParams = reactive({
-  startTime: Date.now() - 7 * 24 * 60 * 60 * 1000, // 设置默认开始时间为 7 天前
-  endTime: Date.now() // 设置默认结束时间为当前时间
-})
+const productChartRef = ref()
+const deviceChartRef = ref()
+const statusBarRef = ref()
 
-const deviceCountChartRef = ref() // 设备数量统计的图表
-const deviceOnlineCountChartRef = ref() // 在线设备统计的图表
-const deviceOfflineChartRef = ref() // 离线设备统计的图表
-const deviceActiveChartRef = ref() // 待激活设备统计的图表
-const deviceMessageCountChartRef = ref() // 上下行消息量统计的图表
+/** 五态配色：正常绿、告警/异常按严重度递增，未启用采集用中性灰。 */
+const statusCards = [
+  { key: 'state0', label: '未启用采集', color: '#C0C4CC' },
+  { key: 'state1', label: '正常', color: '#67C23A' },
+  { key: 'state2', label: '真离线', color: '#E6A23C' },
+  { key: 'state3', label: '心跳丢失', color: '#F56C6C' },
+  { key: 'state4', label: '数据异常', color: '#909399' },
+] as const
 
-// 基础统计数据
-// TODO @super：初始为 -1，然后界面展示先是加载中？试试用 cursor 改哈
-const statsData = ref<IotStatisticsSummaryRespVO>({
+/**
+ * 告警级别口径与告警记录页 / `iot-alert` 的 `ALERT_LEVELS` 一致：
+ * 1 = 提示 INFO、3 = 警告 WARN、5 = 错误 ERROR（**不是** 1/2/3 级）。
+ * biz 包之间不许互相依赖，这里按同一份字典内联一份；颜色也和告警页的
+ * `alarmLevelTagType` 对齐（INFO 蓝 / WARN 橙 / ERROR 红）。
+ */
+const alarmLevelMeta: Record<string, { label: string; color: string; order: number }> = {
+  '1': { label: '提示 INFO', color: '#409EFF', order: 1 },
+  '3': { label: '警告 WARN', color: '#E6A23C', order: 2 },
+  '5': { label: '错误 ERROR', color: '#F56C6C', order: 3 },
+}
+
+/** 历史脏值（NORMAL/WARN/ERROR/HI…）归一到字典值，与 iot-alert 的 normalizeAlertLevel 同口径。 */
+function normalizeAlarmLevel(level: unknown): string {
+  if (level === 1 || level === 3 || level === 5) return String(level)
+  const key = String(level ?? '').toUpperCase()
+  if (key === '1' || key === 'INFO' || key === 'NORMAL') return '1'
+  if (['3', 'WARN', 'WARNING', 'ALARM', 'HI', 'LO'].includes(key)) return '3'
+  if (['5', 'ERROR', 'SERIOUS', 'CRITICAL', 'FATAL', 'HIHI', 'LOLO'].includes(key)) return '5'
+  return '1'
+}
+
+const statsData = ref<HomeDashboardView>({
   productCategoryCount: 0,
   productCount: 0,
+  deviceCategoryCount: 0,
   deviceCount: 0,
-  deviceMessageCount: 0,
-  productCategoryTodayCount: 0,
   productTodayCount: 0,
   deviceTodayCount: 0,
-  deviceMessageTodayCount: 0,
-  deviceOnlineCount: 0,
-  deviceOfflineCount: 0,
-  deviceInactiveCount: 0,
-  productCategoryDeviceCounts: {}
+  productCountsByCategory: {},
+  deviceCountsByCategory: {},
+  deviceStatus: { total: '0', state0: '0', state1: '0', state2: '0', state3: '0', state4: '0' },
+  alarm: { activeCount: 0, deviceCount: 0, countsByLevel: {} },
 })
 
-// 消息统计数据
-const messageStats = ref<IotStatisticsDeviceMessageSummaryRespVO>({
-  upstreamCounts: [],
-  downstreamCounts: []
+const deviceStatusView = computed(() => statsData.value.deviceStatus)
+const alarmView = computed(() => statsData.value.alarm)
+
+const alarmLevelRows = computed(() => {
+  // 后端按原文分组；这里先归一到 1/3/5 再合并，历史 NORMAL/WARN/ERROR 不会各占一行。
+  const merged: Record<string, number> = {}
+  for (const [level, count] of Object.entries(statsData.value.alarm.countsByLevel)) {
+    const key = normalizeAlarmLevel(level)
+    merged[key] = (merged[key] ?? 0) + count
+  }
+  return Object.entries(merged)
+    .map(([level, count]) => ({
+      level,
+      count,
+      label: alarmLevelMeta[level]?.label ?? level,
+      color: alarmLevelMeta[level]?.color ?? '#909399',
+      order: alarmLevelMeta[level]?.order ?? 99,
+    }))
+    .sort((a, b) => a.order - b.order)
 })
 
-/** 处理快捷时间范围选择 */
-const handleTimeRangeChange = (timeRange: string) => {
-  const now = Date.now()
-  let startTime: number
-
-  // TODO @super：这个的计算，看看能不能结合 dayjs 简化。因为 1h、24h、7d 感觉是比较标准的。如果没有，抽到 utils/formatTime.ts 作为一个工具方法
-  switch (timeRange) {
-    case '1h':
-      startTime = now - 60 * 60 * 1000
-      break
-    case '24h':
-      startTime = now - 24 * 60 * 60 * 1000
-      break
-    case '7d':
-      startTime = now - 7 * 24 * 60 * 60 * 1000
-      break
-    default:
-      return
-  }
-
-  // 清空日期选择器
-  dateRange.value = null
-
-  // 更新查询参数
-  queryParams.startTime = startTime
-  queryParams.endTime = now
-
-  // 重新获取数据
-  getStats()
+function statusCountOf(key: string) {
+  return Number(deviceStatusView.value[key as keyof DeviceStatusCountView] ?? 0)
 }
 
-/** 处理自定义日期范围选择 */
-const handleDateRangeChange = (value: [Date, Date] | null) => {
-  if (value) {
-    // 清空快捷选项
-    timeRange.value = ''
-
-    // 更新查询参数
-    queryParams.startTime = value[0].getTime()
-    queryParams.endTime = value[1].getTime()
-
-    // 重新获取数据
-    getStats()
-  }
+function statusPercentOf(key: string) {
+  const total = Number(deviceStatusView.value.total ?? 0)
+  return total > 0 ? Math.round((statusCountOf(key) / total) * 100) : 0
 }
 
-/** 获取统计数据 */
+function chartOf(element: HTMLElement | undefined) {
+  if (element === undefined) return undefined
+  return echarts.getInstanceByDom(element) ?? echarts.init(element)
+}
+
 const getStats = async () => {
-  // 获取基础统计数据
-  statsData.value = await statisticsService.getIotStatisticsSummary()
-
-  // 获取消息统计数据
-  messageStats.value = await statisticsService.getIotStatisticsDeviceMessageSummary(queryParams)
-
-  // 初始化图表
-  initCharts()
+  statsData.value = await statisticsService.getDashboard()
+  renderCharts()
 }
 
-/** 初始化图表 */
-const initCharts = () => {
-  // 设备数量统计
-  echarts.init(deviceCountChartRef.value).setOption({
+function renderPie(element: HTMLElement | undefined, counts: Readonly<Record<string, number>>) {
+  const chart = chartOf(element)
+  if (chart === undefined) return
+  chart.setOption({
+    tooltip: { trigger: 'item' },
+    legend: { top: '5%', right: '10%', orient: 'vertical', icon: 'circle' },
+    series: [{
+      type: 'pie',
+      radius: ['50%', '80%'],
+      avoidLabelOverlap: false,
+      center: ['35%', '55%'],
+      label: { show: false },
+      labelLine: { show: false },
+      data: Object.entries(counts).map(([name, value]) => ({ name, value })),
+    }],
+  }, true)
+}
+
+/**
+ * 设备数据状态：一条横向堆叠条按比例分色，替代原来 5 个各自为政的环形表盘。
+ * 每态一段、宽度按数量占比；数值与百分比在下方图例里给精确值。
+ */
+function renderStatusBar(element: HTMLElement | undefined) {
+  const chart = chartOf(element)
+  if (chart === undefined) return
+  const total = Number(statsData.value.deviceStatus.total ?? 0)
+  chart.setOption({
+    grid: { left: 0, right: 0, top: 12, bottom: 12, containLabel: false },
+    xAxis: { type: 'value', max: total || 1, show: false },
+    yAxis: { type: 'category', data: ['设备'], show: false },
     tooltip: {
-      trigger: 'item'
+      trigger: 'item',
+      formatter: (params: { seriesName: string; value: number }) =>
+        `${params.seriesName}：${params.value} 台`,
     },
-    legend: {
-      top: '5%',
-      right: '10%',
-      align: 'left',
-      orient: 'vertical',
-      icon: 'circle'
-    },
-    series: [
-      {
-        name: 'Access From',
-        type: 'pie',
-        radius: ['50%', '80%'],
-        avoidLabelOverlap: false,
-        center: ['30%', '50%'],
-        label: {
-          show: false,
-          position: 'outside'
-        },
-        emphasis: {
-          label: {
-            show: true,
-            fontSize: 20,
-            fontWeight: 'bold'
-          }
-        },
-        labelLine: {
-          show: false
-        },
-        data: Object.entries(statsData.value.productCategoryDeviceCounts).map(([name, value]) => ({
-          name,
-          value
-        }))
-      }
-    ]
-  })
-
-  // 在线设备统计
-  initGaugeChart(deviceOnlineCountChartRef.value, statsData.value.deviceOnlineCount, '#0d9')
-  // 离线设备统计
-  initGaugeChart(deviceOfflineChartRef.value, statsData.value.deviceOfflineCount, '#f50')
-  // 待激活设备统计
-  initGaugeChart(deviceActiveChartRef.value, statsData.value.deviceInactiveCount, '#05b')
-
-  // 消息量统计
-  initMessageChart()
+    series: statusCards.map((item) => ({
+      name: item.label,
+      type: 'bar',
+      stack: 'status',
+      barWidth: 28,
+      itemStyle: { color: item.color },
+      emphasis: { focus: 'series' },
+      data: [statusCountOf(item.key)],
+    })),
+  }, true)
 }
 
-/** 初始化仪表盘图表 */
-const initGaugeChart = (el: any, value: number, color: string) => {
-  echarts.init(el).setOption({
-    series: [
-      {
-        type: 'gauge',
-        startAngle: 360,
-        endAngle: 0,
-        min: 0,
-        max: statsData.value.deviceCount || 100, // 使用设备总数作为最大值
-        progress: {
-          show: true,
-          width: 12,
-          itemStyle: {
-            color: color
-          }
-        },
-        axisLine: {
-          lineStyle: {
-            width: 12,
-            color: [[1, '#E5E7EB']]
-          }
-        },
-        axisTick: { show: false },
-        splitLine: { show: false },
-        axisLabel: { show: false },
-        pointer: { show: false },
-        anchor: { show: false },
-        title: { show: false },
-        detail: {
-          valueAnimation: true,
-          fontSize: 24,
-          fontWeight: 'bold',
-          fontFamily: 'Inter, sans-serif',
-          color: color,
-          offsetCenter: [0, '0'],
-          formatter: (value: number) => {
-            return `${value} 个`
-          }
-        },
-        data: [{ value: value }]
-      }
-    ]
-  })
+const renderCharts = () => {
+  renderPie(productChartRef.value, statsData.value.productCountsByCategory)
+  renderPie(deviceChartRef.value, statsData.value.deviceCountsByCategory)
+  renderStatusBar(statusBarRef.value)
 }
 
-/** 初始化消息统计图表 */
-const initMessageChart = () => {
-  // 获取所有时间戳并排序
-  // TODO @super：一些 idea 里的红色报错，要去处理掉噢。
-  const timestamps = Array.from(
-    new Set([
-      ...messageStats.value.upstreamCounts.map((item) => Number(Object.keys(item)[0])),
-      ...messageStats.value.downstreamCounts.map((item) => Number(Object.keys(item)[0]))
-    ])
-  ).sort((a, b) => a - b) // 确保时间戳从小到大排序
-
-  // 准备数据
-  const xdata = timestamps.map((ts) => formatDate(ts, 'YYYY-MM-DD HH:mm'))
-  const upData = timestamps.map((ts) => {
-    const item = messageStats.value.upstreamCounts.find(
-      (count) => Number(Object.keys(count)[0]) === ts
-    )
-    return item ? Object.values(item)[0] : 0
-  })
-  const downData = timestamps.map((ts) => {
-    const item = messageStats.value.downstreamCounts.find(
-      (count) => Number(Object.keys(count)[0]) === ts
-    )
-    return item ? Object.values(item)[0] : 0
-  })
-
-  // 配置图表
-  echarts.init(deviceMessageCountChartRef.value).setOption({
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      borderColor: '#E5E7EB',
-      textStyle: {
-        color: '#374151'
-      }
-    },
-    legend: {
-      data: ['上行消息量', '下行消息量'],
-      textStyle: {
-        color: '#374151',
-        fontWeight: 500
-      }
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '3%',
-      containLabel: true
-    },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: xdata,
-      axisLine: {
-        lineStyle: {
-          color: '#E5E7EB'
-        }
-      },
-      axisLabel: {
-        color: '#6B7280'
-      }
-    },
-    yAxis: {
-      type: 'value',
-      axisLine: {
-        lineStyle: {
-          color: '#E5E7EB'
-        }
-      },
-      axisLabel: {
-        color: '#6B7280'
-      },
-      splitLine: {
-        lineStyle: {
-          color: '#F3F4F6'
-        }
-      }
-    },
-    series: [
-      {
-        name: '上行消息量',
-        type: 'line',
-        smooth: true, // 添加平滑曲线
-        data: upData,
-        itemStyle: {
-          color: '#3B82F6'
-        },
-        lineStyle: {
-          width: 2
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(59, 130, 246, 0.2)' },
-            { offset: 1, color: 'rgba(59, 130, 246, 0)' }
-          ])
-        }
-      },
-      {
-        name: '下行消息量',
-        type: 'line',
-        smooth: true, // 添加平滑曲线
-        data: downData,
-        itemStyle: {
-          color: '#10B981'
-        },
-        lineStyle: {
-          width: 2
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(16, 185, 129, 0.2)' },
-            { offset: 1, color: 'rgba(16, 185, 129, 0)' }
-          ])
-        }
-      }
-    ]
-  })
-}
-
-/** 初始化 */
 onMounted(() => {
-  getStats()
+  void getStats()
+})
+
+onBeforeUnmount(() => {
+  for (const element of [productChartRef.value, deviceChartRef.value, statusBarRef.value]) {
+    if (element instanceof HTMLElement) echarts.getInstanceByDom(element)?.dispose()
+  }
 })
 </script>
 
-<style lang="scss" scoped></style>
+<style lang="scss" scoped>
+.status-bar {
+  height: 72px;
+}
+
+.status-legend {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+
+  &__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 4px;
+    background: var(--el-fill-color-lighter);
+    border-radius: 4px;
+    font-size: 13px;
+  }
+
+  &__dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+    align-self: flex-start;
+  }
+
+  &__label {
+    color: var(--el-text-color-regular);
+    white-space: nowrap;
+  }
+
+  &__value {
+    color: var(--el-text-color-primary);
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  &__pct {
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+}
+
+.alarm-summary {
+  &__headline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  &__metric {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 10px 4px;
+    background: var(--el-fill-color-lighter);
+    border-radius: 4px;
+  }
+
+  &__metric-label {
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  &__num {
+    color: var(--el-text-color-primary);
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+
+    &--danger {
+      color: var(--el-color-danger);
+    }
+  }
+}
+
+.alarm-level-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13px;
+
+  &__level {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+  }
+
+  &__name {
+    flex: 1;
+    color: var(--el-text-color-regular);
+  }
+
+  &__num {
+    color: var(--el-text-color-primary);
+    font-weight: 600;
+  }
+}
+</style>

@@ -5,39 +5,44 @@
  * `StatisticsService` 的实现即可，页面不用改。
  */
 
-/** 顶部四个指标卡与设备在线/离线/未激活的分布。 */
-export interface IotStatisticsSummaryRespVO {
-  productCategoryCount: number
-  productCount: number
-  deviceCount: number
-  deviceMessageCount: number
-  productCategoryTodayCount: number
-  productTodayCount: number
-  deviceTodayCount: number
-  deviceMessageTodayCount: number
-  deviceOnlineCount: number
-  deviceOfflineCount: number
-  deviceInactiveCount: number
-  productCategoryDeviceCounts: Record<string, number>
+/** 设备五态计数；值沿用契约 DTO 的十进制字符串，避免大数精度问题。 */
+export interface DeviceStatusCountView {
+  readonly total: string
+  readonly state0: string
+  readonly state1: string
+  readonly state2: string
+  readonly state3: string
+  readonly state4: string
+}
+
+/** 活跃告警概览（与设备数据五态正交的维度）。 */
+export interface AlarmOverviewView {
+  readonly activeCount: number
+  /** 活跃告警涉及的去重设备数（device_id 为空的告警不计）。 */
+  readonly deviceCount: number
+  /** 按 alarm_level 原文分组的告警条数。 */
+  readonly countsByLevel: Readonly<Record<string, number>>
 }
 
 /**
- * 上下行消息按天聚合。
+ * `GET /iot/home/dashboard` 的响应。
  *
- * 形状是**数组**，每项一个单键对象（键 = 时间戳毫秒，值 = 条数）：
- * 后端直接按 ECharts 的 `[{ts: count}, …]` 序列化，页面用 `.map` / `.find` 读。
- * 早先声明成 `Record<number, number>` 是错的（那是个对象，没有 `.map` / `.find`），
- * 页面代码一直在按数组用 —— 这也是该包长期没进任何 tsconfig program 才没被发现的一处。
+ * 旧 VO 里的 `deviceMessageCount` 与上下行消息趋势在本仓没有生产者，已从页面与
+ * 契约里删除，避免「接口在调、数字永远为 0」的误导。
  */
-export interface IotStatisticsDeviceMessageSummaryRespVO {
-  upstreamCounts: Array<Record<number, number>>
-  downstreamCounts: Array<Record<number, number>>
+export interface HomeDashboardView {
+  readonly productCategoryCount: number
+  readonly productCount: number
+  readonly deviceCategoryCount: number
+  readonly deviceCount: number
+  readonly productTodayCount: number
+  readonly deviceTodayCount: number
+  readonly productCountsByCategory: Readonly<Record<string, number>>
+  readonly deviceCountsByCategory: Readonly<Record<string, number>>
+  readonly deviceStatus: DeviceStatusCountView
+  readonly alarm: AlarmOverviewView
 }
 
 export abstract class StatisticsService {
-  abstract getIotStatisticsSummary(): Promise<IotStatisticsSummaryRespVO>
-  abstract getIotStatisticsDeviceMessageSummary(params: {
-    startTime: number
-    endTime: number
-  }): Promise<IotStatisticsDeviceMessageSummaryRespVO>
+  abstract getDashboard(params?: { categoryId?: string | null }): Promise<HomeDashboardView>
 }

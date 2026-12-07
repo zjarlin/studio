@@ -334,6 +334,26 @@ export interface ConnectionStatusView {
 }
 
 /**
+ * 设备列表每行的运行时总览：由批量端点一次返回，不在前端逐台调用 `/latest` + `/status`。
+ *
+ * `connectionState` 取所有连接里最差的一档；`pointCount` / `abnormalPointCount`
+ * 来自 `iot_aggregate_latest`，`lastSampledAt` 是落库时刻（不是设备源时间）。
+ */
+export interface AssemblyOverviewView {
+  deviceId: string
+  enabled: boolean
+  revision: string | null
+  connectionState: string
+  lastSampledAt: string | null
+  pointCount: number
+  abnormalPointCount: number
+  /** 活跃告警条数（`alarm_status IN ('ACTIVE','ACKNOWLEDGED')`）；无告警为 0。 */
+  activeAlarmCount: number
+  /** 活跃告警里的最高级别（归一后为 '1'/'3'/'5'）；无告警为 null。 */
+  alarmLevel: string | null
+}
+
+/**
  * 装配事件流：`id` 递增，客户端用 `after` 做增量拉取。
  *
  * `sourceTime` 恒出键（`Instant?`，无源时间戳时 `null`）。
@@ -466,6 +486,9 @@ export abstract class IotAssemblyService {
 
   /** 各现场连接的运行状态。 */
   abstract status(target: AssemblyTarget): Promise<ConnectionStatusView[]>
+
+  /** 一批设备的运行时总览（设备列表页用；ids 为设备 id）。 */
+  abstract overview(ids: readonly string[]): Promise<AssemblyOverviewView[]>
 
   /** 最近的写/调用操作记录。 */
   abstract operations(target: AssemblyTarget): Promise<OperationRecord[]>

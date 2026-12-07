@@ -85,25 +85,28 @@ export class HttpEquipmentService extends EquipmentService {
   /**
    * 各状态设备数量。
    *
-   * 首页统计接口不支持按分类过滤；带分类时复用设备分页的「分类 + 状态」筛选，
-   * 每个状态只读一条拿总数。这是后端口径限制，不是页面该知道的细节。
+   * 统一读概览的运行时统计端点（可选 categoryId），不再用 `iot_device.device_status`
+   * 那套旧字段：那个字段不随采集启停变化，带分类与不带分类会给出两套互相矛盾的数字。
    */
   async getStatusCount(params: { categoryId?: EntityId | null } = {}): Promise<DeviceStatusCount> {
     const categoryId = params.categoryId
-    if (categoryId === undefined || categoryId === null || categoryId === '') {
-      return this.request.get<DeviceStatusCount>({ url: '/iot/home/statusCount' })
-    }
-    const counts = await Promise.all(
-      [undefined, 'ONLINE', 'OFFLINE', 'HEARTBEAT_LOST', 'DATA_ABNORMAL'].map(async (deviceStatus) => {
-        const page = await this.request.get<{ total?: number | string }>({
-          url: '/iot/device/page',
-          params: { categoryId, deviceStatus, pageNo: 1, pageSize: 1 }
-        })
-        return Number(page.total ?? 0)
+    const url = '/iot/home/dashboard'
+    const dashboard = categoryId === undefined || categoryId === null || categoryId === ''
+      ? await this.request.get<{ deviceStatus?: Record<string, string | number> }>({ url })
+      : await this.request.get<{ deviceStatus?: Record<string, string | number> }>({
+        url,
+        params: { categoryId: String(categoryId) },
       })
-    )
-    const [total, state1, state2, state3, state4] = counts
-    return { total, state0: Math.max(0, total - state1 - state2 - state3 - state4), state1, state2, state3, state4 }
+    const status = dashboard.deviceStatus ?? {}
+    const count = (key: string) => Number(status[key] ?? 0)
+    return {
+      total: count('total'),
+      state0: count('state0'),
+      state1: count('state1'),
+      state2: count('state2'),
+      state3: count('state3'),
+      state4: count('state4'),
+    }
   }
 
   async getEquipmentPage(params: EquipmentPageQuery) {

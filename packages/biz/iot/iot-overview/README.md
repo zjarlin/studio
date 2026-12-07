@@ -24,8 +24,8 @@
 - 页面也没有 `v-meta:id`：身份按「包名 + 组件路径」推导（`@zjarlin/iot-overview-ui:iot-home`）。
   不要顺手补 `v-meta:id`。真要钉 URL 或改可见性，`path` / `hidden` / `disabled` / `button` 这些字段
   就加在这个 `v-meta` 里（字段清单见 `permission-meta/frontend/catalog/meta-fields.ts`），本包目前没有需要覆盖的。
-- 图表是 5 个 ref（设备数量、在线、离线、待激活、上下行消息量），`echarts.use([...])`
-  只注册用到的 `Tooltip / Legend / Title / Toolbox / Grid` 组件、`Pie / Line / Gauge` 图表、
+- 图表是 2 个分类饼图 + 5 个状态仪表盘，`echarts.use([...])`
+  只注册用到的 `Tooltip / Legend / Title / Toolbox / Grid` 组件、`Pie / Gauge` 图表、
   `LabelLayout / UniversalTransition` 特性与 `CanvasRenderer`。**不要改成 `import * as echarts from 'echarts'`**：
   那会把整包打进产物，本包存在的理由就没了。
 
@@ -33,13 +33,16 @@
 
 ```
 pages.ts                            页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
-frontend/views/iot/home/index.vue        概览页：统计卡片 + 四个分布图 + 上下行消息趋势
-frontend/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` 两个方法）
+frontend/views/iot/home/index.vue        概览页：统计卡片 + 分类分布 + 设备状态分布
+shared/index.ts                          概览契约（`StatisticsService` / `HomeDashboardView`）
+shared/api.ts                            HTTP 实现：`GET /iot/home/dashboard`
+backend/controller/overview-controller.ts TS 端点（`./controllers` 出口由宿主自动装载）
+backend/service/{home-dashboard,runtime-status}.ts 统计内核与运行时五态判据
 ```
 
 - 没有 `public.ts`：本包不对外提供 SPI，宿主只按菜单 `component` 解析页面。
-- `api/statistics.ts` 里的 `ProductCategoryApi` 是历史命名（照搬自产品分类接口对象），
-  与 `/iot/product-category/*` 没有任何关系，不要按名字去找。
+- `CONTRACT:iotHomeStats` 仍只有 `getDeviceStatusCount` 一条契约操作；
+  新端点由本包自己的 Controller 提供，不手改 studio 生成的契约 SQL。
 
 ## 边界与门禁
 
@@ -65,17 +68,14 @@ frontend/views/iot/home/api/statistics.ts 统计接口（`ProductCategoryApi` �
 
 | 前端文件 | 接口 |
 | --- | --- |
-| `frontend/views/iot/home/api/statistics.ts` | `GET /iot/statistics/get-summary` |
-| `frontend/views/iot/home/api/statistics.ts` | `GET /iot/statistics/get-log-summary?startTime=&endTime=` |
+| `shared/api.ts` | `GET /iot/home/dashboard?categoryId=` |
 
-**本仓后端没有 `/iot/statistics` 路由**：`studio/lib/biz/iot` 下没有该前缀的 Controller
-（全仓 grep 只有这个前端文件）。当前最接近的实现是 `iot-stats` 模块的
-`/iot/stats/{dashboard,overview,message-trend,device-distribution}`（`IotStatsController`）
-与 `/iot/home/statusCount`（`IotHomeStatsController`），**路径与响应结构都不同**
-（`get-summary` 要的是 `productCategoryCount / deviceCount / deviceMessageCount / …` 那一组字段）。
-因此：宿主不另外提供 `/iot/statistics/*` 时，概览页的卡片与图表会一直是 0 / 空，
-控制台是一条 404 —— 这属于宿主的接口承诺，不是前端 bug，也不要在前端把它改成 `/iot/stats/*`
-来「修好」（字段对不上，改动等于改契约）。
+- `/iot/home/dashboard` 由本包 backend 提供，一次返回产品/设备总数、分类计数、
+  今日新增与设备五态；`categoryId` 仅供工单页按分类复用同一口径。
+- `GET /iot/home/statusCount` 仍是契约操作，但五态改为运行时口径（装配启用、连接状态、
+  最新快照异常），不再读 `iot_device.device_status` 旧字段。
+- 旧的 `/iot/statistics/get-summary` / `get-log-summary`（上下行消息量）在本仓没有生产者，
+  已从页面与共享契约删除。
 
 ## 验证
 

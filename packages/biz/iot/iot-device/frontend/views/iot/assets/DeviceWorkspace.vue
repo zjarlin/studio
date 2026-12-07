@@ -146,6 +146,43 @@
                         </el-tag>
                     </template>
                 </el-table-column>
+                <el-table-column label="采集启用" width="90" align="center">
+                    <template #default="{ row }">
+                        <el-tag size="small" :type="overviewOf(row).enabled ? 'success' : 'info'">
+                            {{ overviewOf(row).enabled ? '已启用' : '未启用' }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="连接状态" width="100" align="center">
+                    <template #default="{ row }">
+                        <el-tag size="small" :type="collectionTag(overviewOf(row).connectionState).type">
+                            {{ collectionTag(overviewOf(row).connectionState).text }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="版本" width="80" align="center">
+                    <template #default="{ row }">{{ overviewOf(row).revision ?? '-' }}</template>
+                </el-table-column>
+                <el-table-column label="最近采样" min-width="170" show-overflow-tooltip>
+                    <template #default="{ row }">{{ formatSampledAt(overviewOf(row).lastSampledAt) }}</template>
+                </el-table-column>
+                <el-table-column label="点位/异常" width="110" align="center">
+                    <template #default="{ row }">
+                        {{ overviewOf(row).pointCount }} /
+                        <span :class="{ 'device-point-abnormal': overviewOf(row).abnormalPointCount > 0 }">
+                            {{ overviewOf(row).abnormalPointCount }}
+                        </span>
+                    </template>
+                </el-table-column>
+                <el-table-column label="告警" width="120" align="center">
+                    <template #default="{ row }">
+                        <el-tag v-if="overviewOf(row).activeAlarmCount > 0" size="small"
+                            :type="alarmTag(overviewOf(row).alarmLevel).type">
+                            {{ alarmTag(overviewOf(row).alarmLevel).text }} ×{{ overviewOf(row).activeAlarmCount }}
+                        </el-tag>
+                        <span v-else class="text-gray-400">-</span>
+                    </template>
+                </el-table-column>
                 <!--
           行内只常驻「编辑」「删除」这两个基础动作。
           物模型、连接、点位、试读都已经在「编辑」工作台里：行上再放一份就是重复入口，
@@ -190,6 +227,7 @@ import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useWorkspaceTools } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
 import { IOT_DEVICE_SERVICE_TOKEN, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
+import { IotAssemblyService, type AssemblyOverviewView } from '../../../../shared/assembly.ts'
 import {
     categoryIdsOf,
     categoryTreeOptions,
@@ -230,6 +268,9 @@ const deviceDetailRef = ref()
 // 不带 `reactive` 的 `useService` 只在 setup 读一次，拿到的实现会在卸载后失效而页面察觉不到，
 // 所以这里用 `{ reactive: true }` 的形态；每次生效变化都重新走一遍取数。
 const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
+// 运行时总览是可装卸的：装配包没装时列表仍显示资产信息，采集列显示「未启用 / NONE」。
+const assemblyService = useService(IotAssemblyService, { reactive: true })
+const overviewRows = ref<Record<string, AssemblyOverviewView>>({})
 // 工具栏由容器里的贡献点驱动：装配包装上去，组件库按钮立刻出现；卸掉立刻消失。
 const workspaceTools = useWorkspaceTools()
 
@@ -291,6 +332,7 @@ async function loadDevices() {
     if (!query) {
         devices.value = []
         deviceTotal.value = 0
+        overviewRows.value = {}
         return
     }
     deviceLoading.value = true
@@ -298,9 +340,67 @@ async function loadDevices() {
         const page = await service.value.getIotDevicePage(query)
         devices.value = page.list ?? []
         deviceTotal.value = Number(page.total ?? 0)
+        await loadOverview()
     } finally {
         deviceLoading.value = false
     }
+}
+
+/** 一次请求拿当前页所有设备的运行时总览，避免逐台打 `/latest` + `/status`。 */
+async function loadOverview() {
+    const ids = devices.value.map((row) => String(row.id)).filter((id) => id !== '')
+    if (ids.length === 0 || !assemblyService.value) {
+        overviewRows.value = {}
+        return
+    }
+    try {
+        const rows = await assemblyService.value.overview(ids)
+        overviewRows.value = Object.fromEntries(rows.map((row) => [row.deviceId, row]))
+    } catch {
+        // 采集运行时没起来不该让设备台账整页空白：列上会显示兜底的「未启用 / NONE」。
+        overviewRows.value = {}
+    }
+}
+
+function overviewOf(row: EntityRecord): AssemblyOverviewView {
+    return overviewRows.value[String(row.id)] ?? {
+        deviceId: String(row.id),
+        enabled: false,
+        revision: null,
+        connectionState: 'NONE',
+        lastSampledAt: null,
+        pointCount: 0,
+        abnormalPointCount: 0,
+        activeAlarmCount: 0,
+        alarmLevel: null,
+    }
+}
+
+/** 告警级别口径与告警记录页一致：1 提示 INFO / 3 警告 WARN / 5 错误 ERROR。 */
+function alarmTag(level: string | null): { text: string; type: string } {
+    switch (level) {
+        case '5': return { text: '错误 ERROR', type: 'danger' }
+        case '3': return { text: '警告 WARN', type: 'warning' }
+        case '1': return { text: '提示 INFO', type: 'primary' }
+        default: return { text: '告警', type: 'info' }
+    }
+}
+
+function collectionTag(state: string): { text: string; type: string } {
+    switch (state) {
+        case 'RUNNING': return { text: '运行中', type: 'success' }
+        case 'WAITING': return { text: '等待采集', type: 'warning' }
+        case 'STALE':
+        case 'ERROR': return { text: '已离线', type: 'danger' }
+        case 'DISABLED': return { text: '已停用', type: 'info' }
+        default: return { text: state || '未知', type: 'info' }
+    }
+}
+
+function formatSampledAt(value: string | null): string {
+    if (!value) return '-'
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 // 设备关键词与产品关键词保持同一种手感：边输边查，不用先点按钮或回车。
@@ -690,6 +790,12 @@ watch(service, (next) => {
 .device-name__serial {
     display: block;
     color: var(--el-text-color-secondary);
+    font-size: 12px;
+}
+
+.device-point-abnormal {
+    margin-left: 4px;
+    color: var(--el-color-danger);
     font-size: 12px;
 }
 

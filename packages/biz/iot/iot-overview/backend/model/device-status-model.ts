@@ -49,20 +49,19 @@ registerDescriptors([IotDeviceStatusRecord])
  *
  * 值全是**十进制字符串**（`Long` 字段的统一序列化）。
  *
- * 六个键的语义（Kotlin `IotStatsServiceImpl.getDeviceStatusCount()`）：
+ * 六个键的语义（2026-12-07 起改为运行时口径，见 `service/runtime-status.ts`）：
  *
  * | 键 | 语义 |
  * | --- | --- |
  * | `total` | 本租户 `deleted <> 1` 的设备数 |
- * | `state0` | **未知**（既不是四态之一的那些，含 `NULL` / `on` / `online` / 任意脏值） |
- * | `state1` | `device_status = 'ONLINE'` |
- * | `state2` | `device_status = 'OFFLINE'` |
- * | `state3` | `device_status = 'HEARTBEAT_LOST'` |
- * | `state4` | `device_status = 'DATA_ABNORMAL'` |
+ * | `state0` | 未启用采集（无装配状态 / `enabled=false` / 没配连接） |
+ * | `state1` | 正常（连接 RUNNING，最新点位无异常） |
+ * | `state2` | 真离线（连接 STALE 或明确故障态） |
+ * | `state3` | 心跳丢失（连接 WAITING / next_poll_at 落后 / 尚无采样） |
+ * | `state4` | 数据异常（最新快照有 `quality != 'OK'` 或 error） |
  *
- * `state0` 是**减出来的**（`total - 四态之和`，负数夹到 0），不是「第四种状态」——
- * 所以六项满足 `total = state0 + state1 + state2 + state3 + state4` 恒成立，
- * 这与故障告警那份统计（分项之和 ≠ total）**相反**，两边都照抄。
+ * 旧口径的 `state0` 是**减出来的**未知档，现在改成直接分类；六项仍满足
+ * `total = state0 + state1 + state2 + state3 + state4`。
  */
 export interface DeviceStatusCountView {
   readonly total: string

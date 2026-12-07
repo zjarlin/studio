@@ -1,11 +1,7 @@
 /** 概览数据统计的 HTTP 默认实现；传输层由宿主绑定到 `HOST_REQUEST_CLIENT`。 */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
-import {
-  StatisticsService,
-  type IotStatisticsDeviceMessageSummaryRespVO,
-  type IotStatisticsSummaryRespVO
-} from './index.ts'
+import { StatisticsService, type HomeDashboardView } from './index.ts'
 
 @Single(StatisticsService)
 export class HttpStatisticsService extends StatisticsService {
@@ -13,14 +9,14 @@ export class HttpStatisticsService extends StatisticsService {
     super()
   }
 
-  getIotStatisticsSummary() {
-    return this.request.get<IotStatisticsSummaryRespVO>({ url: '/iot/statistics/get-summary' })
-  }
-
-  getIotStatisticsDeviceMessageSummary(params: { startTime: number; endTime: number }) {
-    return this.request.get<IotStatisticsDeviceMessageSummaryRespVO>({
-      url: '/iot/statistics/get-log-summary',
-      params
+  getDashboard(params: { categoryId?: string | null } = {}) {
+    const categoryId = params.categoryId
+    if (categoryId === undefined || categoryId === null || categoryId === '') {
+      return this.request.get<HomeDashboardView>({ url: '/iot/home/dashboard' })
+    }
+    return this.request.get<HomeDashboardView>({
+      url: '/iot/home/dashboard',
+      params: { categoryId },
     })
   }
 }

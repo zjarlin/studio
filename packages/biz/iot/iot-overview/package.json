@@ -11,6 +11,7 @@
     "./di": "./shared/api.ts",
     "./frontend/*": "./frontend/*",
     "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts",
     "./operations": "./backend/operations.ts"
   },
   "files": [
