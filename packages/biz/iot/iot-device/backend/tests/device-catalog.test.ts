@@ -241,7 +241,7 @@ describe('两条端点的路由层接线', () => {
       await di.dispose()
     })
     root.di.bindInstance(GRM_DB, {} as never)
-    return new AssetRoutes(read as never, {} as never, {} as never)
+    return new AssetRoutes(read as never, {} as never, {} as never, {} as never)
   }
 
   function contextOf(tenantId: string | null): HttpContext {

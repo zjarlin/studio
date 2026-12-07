@@ -19,6 +19,7 @@ export {
 } from './controller/asset-controller.ts'
 export { GrmAssetReadService, graphNodeOf } from './service/grm-asset-read.ts'
 export { GrmAssetWriteService } from './service/grm-asset-write.ts'
+export { DeviceTopologyService } from './service/device-topology.ts'
 export {
   AssetExcelService,
   DEVICE_CATEGORY_TITLE,
@@ -57,7 +58,16 @@ export type {
   DeviceBriefView,
   DeviceConfigView,
   DeviceProductView,
+  DeviceTopologyDeleteQuery,
+  DeviceTopologyDeviceView,
+  DeviceTopologyGraphView,
+  DeviceTopologyNodeInput,
+  DeviceTopologyNodeView,
+  DeviceTopologyRelationView,
+  DeviceTreeNodeView,
+  DeviceTreeQuery,
   DeviceView,
+  FastTopologyInput,
   DisplayConfigView,
   GraphNodeView,
   GraphPayload,

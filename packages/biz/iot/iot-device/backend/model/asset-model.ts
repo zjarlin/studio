@@ -489,3 +489,112 @@ export type AssetKind = 'product' | 'device' | 'product-category' | 'device-cate
 
 /** 分类两组的简写。 */
 export type CategoryKind = 'product' | 'device'
+
+// ------------------------------------------------------------- 供电拓扑六端点
+
+/**
+ * `GET /iot/device/topology` 的一台设备。
+ *
+ * 27 个标量 + `categories` + `categoryIds`（实测最全样例 29 键）。键序与
+ * {@link DeviceBriefView} **逐字相同**，末尾追加两个分类键。
+ */
+export interface DeviceTopologyDeviceView extends DeviceBriefView {
+  readonly categories: readonly CategoryView[]
+  readonly categoryIds: readonly string[]
+}
+
+/** `GET /iot/device/topology` 的一个节点：设备 + 两侧邻居。 */
+export interface DeviceTopologyNodeView {
+  readonly device: DeviceTopologyDeviceView
+  readonly parentDevices: readonly DeviceTopologyDeviceView[]
+  readonly childrenDevices: readonly DeviceTopologyDeviceView[]
+}
+
+/**
+ * 拓扑关系：比 {@link GraphRelationView} 多一个 `graphId`，且键序不同。
+ *
+ * 实测 7 键，`graphId` 在 `graphVersion` **之前**；`graphId` 为 `NULL` 时键缺席
+ * （与其余可空列同一条 NON_NULL 规则，已用 `graph_id IS NULL` 的边实测）。
+ */
+export interface DeviceTopologyRelationView {
+  readonly id: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly graphId?: string
+  readonly graphVersion: number
+  readonly fromNodeId: string
+  readonly toNodeId: string
+  readonly relation?: string
+}
+
+/** `GET /iot/device/topology` 的响应体。 */
+export interface DeviceTopologyGraphView {
+  readonly nodes: readonly DeviceTopologyNodeView[]
+  readonly relations: readonly DeviceTopologyRelationView[]
+}
+
+/**
+ * `GET /iot/device/treeWithDevice` 的一个节点。
+ *
+ * 17 个键**全部恒在**（与拓扑图的 NON_NULL 相反）：可空值显式输出 `null`。
+ * `id` 是路径串 `device:<id>/<id>/…`，所以多父节点在树上出现多次、各自一条路径。
+ */
+export interface DeviceTreeNodeView {
+  readonly id: string
+  readonly pid: string | null
+  readonly name: string
+  readonly deviceId: string
+  readonly parentDeviceId: string | null
+  readonly categories: readonly CategoryView[]
+  readonly canDeleteFlag: boolean
+  readonly canAddRuleFlag: boolean
+  readonly selectable: boolean
+  readonly deviceKey: string | null
+  readonly serialNumber: string | null
+  readonly deviceWorkStatus: string | null
+  readonly limitCurrent: AssetFiniteNumber | null
+  readonly address: string | null
+  readonly breadcrumbs: readonly string[]
+  readonly breadcrumbIds: readonly string[]
+  readonly children: readonly DeviceTreeNodeView[]
+}
+
+/** `GET /iot/device/treeWithDevice` 的查询参数。 */
+export interface DeviceTreeQuery {
+  readonly rulePlanId?: string | null
+  readonly categoryType?: string | null
+  readonly selectParentMode: boolean
+  readonly keyword?: string | null
+  readonly relation?: string | null
+}
+
+/** `DELETE /iot/device/topology-node` 的查询参数。 */
+export interface DeviceTopologyDeleteQuery {
+  readonly deviceId: string
+  readonly rulePlanId?: string | null
+  readonly parentDeviceId?: string | null
+  readonly relation?: string | null
+}
+
+/**
+ * `POST` / `PUT /iot/device/topology-node` 的请求体（九个字段）。
+ *
+ * 全部可空：`rulePlanId` / `categoryId` / `deviceId` 是十进制字符串（19 位不过
+ * `Number`），`limitCurrent` 是 `Double?`（`NaN` / `±Infinity` 有专门判据）。
+ */
+export interface DeviceTopologyNodeInput {
+  readonly rulePlanId?: string | null
+  readonly deviceId?: string | null
+  readonly categoryId?: string | null
+  readonly nodeType?: string | null
+  readonly deviceIds?: string | null
+  readonly name?: string | null
+  readonly pid?: string | null
+  readonly limitCurrent?: number | null
+  readonly relation?: string | null
+}
+
+/** `POST /iot/device/fast-node` 的请求体（`rulePlanId` 是 NON_NULL `Long`）。 */
+export interface FastTopologyInput {
+  readonly rulePlanId: string
+}
