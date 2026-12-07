@@ -10,9 +10,9 @@
  *
  * ## 端点是「Kotlin 已声明 + TS 已实现」的并集
  *
- * Kotlin `DriverController` 有六条（`capabilities` / `capabilities/{key}` /
+ * Kotlin `DriverController` 声明了 `capabilities` / `capabilities/{key}` /
  * `capability-group-list` / `config/validate` / `decode-preview` / `encode-preview` /
- * `health-check`），前端 `driver-api.ts` 声明了另外六条（`list` / `capability-list` /
+ * `health-check`，前端 `driver-api.ts` 声明了另外六条（`list` / `capability-list` /
  * `rest-endpoint-list` / `test` / `match`）。两张表**重叠但不相等**，所以这里按
  * 「TS 侧有什么真实数据」取舍：
  *
@@ -28,22 +28,27 @@
  * | `GET /rest-endpoint-list` | **没有**：TS 侧驱动是进程内类，没有 REST 描述符 | 返回空数组并写明理由 |
  * | `POST /config/validate` | 有：`config-validation.ts` 的共享校验器 + 能力目录 | 实现（Kotlin 同名端点） |
  * | `POST /decode-preview` / `encode-preview` | 没有：TS 侧编解码器注册表尚未落地 | 不注册 |
- * | `POST /health-check` | 没有：试连是 `GET /test`，请求体形状不同 | 不注册 |
+ * | `POST /health-check` | 有：能力目录 + 冻结默认结论；`config` 只校验键存在 | 实现（Kotlin 同名端点） |
  *
- * `config/validate` 是这一轮补上的：它的判据（能力目录 + 两套通用 schema + 逐条
- * 收集）与接入面板的 `/iot/ingestion/config/validate` **完全同一份**，Kotlin 两侧
- * 也都调 `DriverConfigValidator.validate()`。先有共享校验器、再把两条端点各挂一处，
+ * `config/validate` 的判据（能力目录 + 两套通用 schema + 逐条收集）与接入面板的
+ * `/iot/ingestion/config/validate` **完全同一份**，Kotlin 两侧也都调
+ * `DriverConfigValidator.validate()`。先有共享校验器、再把两条端点各挂一处，
  * 比复制两份判定安全。
  *
- * 仍不注册的那三条**不是遗漏**：注册一个「返回空对象」的假实现比 404 更糟 ——
- * 页面会显示「校验通过/预览成功」，而实际上什么都没做。要让它们成立，得先在
- * 驱动包里落一个真正的编解码器注册表（Kotlin 的 `IotCodecSpi` 那一层），
- * 那是另一件工作，登记在 `docs/pending/ts-backend-migration/migration-ledger.md`。
+ * `health-check` 与 `GET /test` 回答的不是同一个问题：前者只确认能力键已在目录里，
+ * Kotlin 在没有外部 `DriverHealthContributorSpi` 时固定回 `AVAILABLE`；后者真的尝试
+ * 连接一台设备。两者共用前缀，但请求形状与响应模型不同，所以都保留。
  *
- * ## 试连为什么是 `GET /test?driverKey=` 而不是 `POST /health-check`
+ * 仍不注册的两条预览端点**不是遗漏**：注册一个「返回空对象」的假实现比 404 更糟 ——
+ * 页面会显示「预览成功」，而实际上什么都没做。要让它们成立，得先在驱动包里落一个
+ * 真正的编解码器注册表（Kotlin 的 `IotCodecSpi` 那一层），那是另一件工作，
+ * 登记在 `docs/pending/ts-backend-migration/migration-ledger.md`。
  *
- * 前端按前者调用，而 Kotlin 那三条 `*-preview` 前端从未调用过。按**真实调用点**
- * 实现，不按 Kotlin 的类结构实现 —— 后者会造出「实现了但没人调」的端点。
+ * ## 试连是 `GET /test?driverKey=`，健康检查是 `POST /health-check`
+ *
+ * 前端按前者调用，而 Kotlin 的 `POST /health-check` 是能力目录自检，入参是
+ * `{capabilityKey, config}`，返回 `{status, message, details}`。两者产品语义不同，
+ * 不能互相替代：试连按连接串探活，健康检查只回答「这个编解码能力注册了没有」。
  *
  * 试连的入参是**连接配置**（`driverKey` + 可选 `url`），不是「驱动名」：驱动本身
  * 是代码，没有「连得上/连不上」这回事，能连上的是某台设备。所以 `url` 缺省时
@@ -65,6 +70,7 @@ import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
 import { driverConfigValidationInputOf, validateDriverConfig } from '../config-validation.ts'
+import { checkDriverHealth } from '../health-check.ts'
 import { driverDescriptorsWithRuntime, visibleDriversWithRuntime } from '../catalog/driver-catalog.ts'
 import { listCapabilities } from '../catalog/capability-catalog.ts'
 import { enabledRuntimeDescriptors } from '../runtime/directory.ts'
@@ -96,6 +102,7 @@ type DriverOperation =
   | 'TEST'
   | 'MATCH'
   | 'CONFIG_VALIDATE'
+  | 'HEALTH_CHECK'
 
 const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
   LIST: { summary: '查询驱动列表', tags: [DRIVER_TAG] },
@@ -107,6 +114,7 @@ const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
   TEST: { summary: '试连一个驱动连接', tags: [DRIVER_TAG] },
   MATCH: { summary: '按协议匹配可用驱动', tags: [DRIVER_TAG] },
   CONFIG_VALIDATE: { summary: '校验协议接入配置', tags: [DRIVER_TAG] },
+  HEALTH_CHECK: { summary: '检查驱动能力健康状态', tags: [DRIVER_TAG] },
 }
 
 /**
@@ -325,7 +333,16 @@ export class DriverController extends ApiController {
         const parsed = parseJsonWithNumberSources(rawBody)
         const body = parsed.value as Readonly<Record<string, unknown>>
         return validateDriverConfig(driverConfigValidationInputOf(body, parsed.sources))
-      }, { detail: DRIVER_DETAILS.CONFIG_VALIDATE }))
+      }, { detail: DRIVER_DETAILS.CONFIG_VALIDATE })
+      // 冻结 Kotlin `DriverCatalog.health()` 先 `requireBinding()`，没有外部健康
+      // 贡献者时固定 `AVAILABLE`。这里按同一份默认行为实现，不建连接、不伪造探活。
+      // `config` 只要求键存在（值可为 `null` / 字符串 / 数组 / 对象），与 JVM 一致。
+      .post('/health-check', ({ rawBody, request }) => {
+        receiveJsonBody(rawBody, request.headers.get('content-type'))
+        const parsed = parseJsonWithNumberSources(rawBody)
+        const body = parsed.value as Readonly<Record<string, unknown>>
+        return checkDriverHealth(body, parsed.sources)
+      }, { detail: DRIVER_DETAILS.HEALTH_CHECK }))
   }
 
   /**

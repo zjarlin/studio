@@ -113,7 +113,7 @@ export function driverConfigValidationInputOf(
   body: Readonly<Record<string, unknown>>,
   sources: NumberSources | null = null,
 ): DriverConfigValidationInput {
-  if (!Object.prototype.hasOwnProperty.call(body, 'config')) throw bodyShapeError()
+  if (!Object.prototype.hasOwnProperty.call(body, 'config')) throw driverBodyShapeError()
   const capabilityKey = capabilityKeyOf(body, sources)
   const binding = bindingOf(body, sources)
   return { capabilityKey, config: body['config'], binding, sources }
@@ -123,8 +123,8 @@ export function driverConfigValidationInputOf(
 function capabilityKeyOf(body: Readonly<Record<string, unknown>>, sources: NumberSources | null): string | null {
   const value = body['capabilityKey']
   if (value === null || value === undefined) return null
-  const text = jacksonTextAt(body, 'capabilityKey', value, sources)
-  if (text === null) throw bodyShapeError()
+  const text = driverPropertyTextOf(body, 'capabilityKey', sources)
+  if (text === null) throw driverBodyShapeError()
   return text.trim().length === 0 ? null : text
 }
 
@@ -142,19 +142,19 @@ function capabilityKeyOf(body: Readonly<Record<string, unknown>>, sources: Numbe
  */
 function bindingOf(body: Readonly<Record<string, unknown>>, sources: NumberSources | null): boolean {
   const value = body['binding']
-  if (value === null) throw bodyShapeError()
+  if (value === null) throw driverBodyShapeError()
   if (value === undefined) return false
   if (typeof value === 'boolean') return value
   if (typeof value === 'number') {
     // 值已丢原文时退回整型判据；带旁表时连 `1.0` 也不会被当成整数。
     if (numberTokenAt(body, 'binding', sources)?.includes('.') || /[eE]/.test(numberTokenAt(body, 'binding', sources) ?? '')) {
-      throw bodyShapeError()
+      throw driverBodyShapeError()
     }
-    if (!Number.isInteger(value)) throw bodyShapeError()
+    if (!Number.isInteger(value)) throw driverBodyShapeError()
     return value !== 0
   }
   if (typeof value === 'string') return value.toLowerCase() === 'true'
-  throw bodyShapeError()
+  throw driverBodyShapeError()
 }
 
 /**
@@ -164,12 +164,12 @@ function bindingOf(body: Readonly<Record<string, unknown>>, sources: NumberSourc
  * 取 token 原文。19 位整数必须经 {@link numberTokenAt} 取原文，否则 400 文案里
  * 会出现被舍过的 `2121000000000000000`。
  */
-function jacksonTextAt(
+export function driverPropertyTextOf(
   parent: Readonly<Record<string, unknown>>,
   slot: string,
-  value: unknown,
   sources: NumberSources | null,
 ): string | null {
+  const value = parent[slot]
   if (typeof value === 'string') return value
   if (typeof value === 'number') return numberTokenAt(parent, slot, sources) ?? String(value)
   if (typeof value === 'boolean') return String(value)
@@ -286,7 +286,7 @@ function matchesSchemaType(
 }
 
 /** 顶层形状 400；文案与平台其它接收 JSON 的端点逐字一致。 */
-function bodyShapeError(): Error {
+export function driverBodyShapeError(): Error {
   return platformError('validation', LEGACY_BODY_SHAPE_ERROR)
 }
 

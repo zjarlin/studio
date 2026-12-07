@@ -48,6 +48,7 @@ export {
   type DriverConfigValidationInput,
   type DriverConfigValidationResult,
 } from './config-validation.ts'
+export { checkDriverHealth, type DriverHealthCheckResult } from './health-check.ts'
 export {
   TelemetryInputError,
   decodeJsonTelemetry,
