@@ -123,4 +123,25 @@ grep -q 'restart_runtime' <<<"$(awk '/^rollback\(\) \{/{f=1} f{print} f&&/^\}$/{
     || fail '回滚路径没有重渲染身份（回滚会是空操作）'
 pass '发布/回滚两侧都有运行态身份断言与重渲染'
 
+# 上一发行解析必须拒绝「空」与自指坏链接：首次部署 / 上次发布中断时 current 指向
+# releases/current，回滚若照抄 basename 就会把坏链接固化（2026-12-06 生产实测）。
+previous_block="$(awk '/^previous_release_target\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$deploy_script")"
+[[ -n "$previous_block" ]] || fail '无法从 deploy.sh 抽取 previous_release_target'
+
+case_prev="${sandbox}/previous"
+mkdir -p "${case_prev}/releases/r1" "${case_prev}/releases/r2"
+set +u
+eval "$previous_block"
+set -u
+[[ -z "$(previous_release_target "${case_prev}")" ]] || fail '首次部署（无 current）应判为没有上一发行'
+ln -s releases/r1 "${case_prev}/current"
+[[ "$(previous_release_target "${case_prev}")" = "${case_prev}/releases/r1" ]] || fail '正常 current 未被识别'
+ln -sfn releases/current "${case_prev}/current"
+[[ -z "$(previous_release_target "${case_prev}")" ]] || fail '自指 releases/current 必须判为坏链接'
+ln -sfn releases/gone "${case_prev}/current"
+[[ -z "$(previous_release_target "${case_prev}")" ]] || fail '指向不存在发行目录的链接必须判为坏链接'
+ln -sfn "${case_prev}/releases/r2" "${case_prev}/current"
+[[ "$(previous_release_target "${case_prev}")" = "${case_prev}/releases/r2" ]] || fail '绝对目标链接未被识别'
+pass '上一发行解析：空 / 自指 / 悬空一律不参与回滚'
+
 pass '全部用例通过'

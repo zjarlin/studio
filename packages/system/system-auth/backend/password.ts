@@ -1,7 +1,27 @@
+import type { ServiceToken } from '@zjarlin/cordis-ext/backend'
 import type { PasswordHasher, PasswordVerifier } from './types.ts'
 
-/** 内置管理员的登录名。 */
-export const ADMIN_USERNAME = 'admin'
+/** 内置管理员的**默认**登录名（部署可以用 `ADMIN_USERNAME` 覆盖，见 {@link ADMIN_USERNAME}）。 */
+export const DEFAULT_ADMIN_USERNAME = 'admin'
+
+/**
+ * 内置管理员的登录名（**运行期取值**）。
+ *
+ * 为什么不是上面那个常量：管理员账号的登录名是**部署事实**，不是代码事实 ——
+ * 一套交付改一次运维账号名，不该要求改源码重新发版；而启动口令门禁、应急密码
+ * 判定、部门级联删用户豁免三处都按「哪个账号是管理员」做判据，散落成三个
+ * `'admin'` 字面量时，改库之后症状是**服务直接起不来**
+ * （`bootstrap-password.ts` 查不到那一行就抛「管理员账号不存在，拒绝启动」），
+ * 而不是「某条业务路径悄悄放过了管理员」。
+ *
+ * 取值优先级：宿主配置 `ADMIN_USERNAME` → {@link DEFAULT_ADMIN_USERNAME}。
+ * 导入方用 `@inject(ADMIN_USERNAME)` 拿，宿主在装配期 `bindInstance`。
+ *
+ * 用 `Symbol.for`：同一进程里多次 import 必须得到同一个 token（与 `AUTH_CONFIG`
+ * 同一理由），否则宿主绑了一份、功能包解析另一份，症状是「配了却按 admin 找你」。
+ */
+export const ADMIN_USERNAME: ServiceToken<string> =
+  Symbol.for('zjarlin.system-auth.admin-username') as ServiceToken<string>
 
 /**
  * 口令校验/摘要的**端口**，不在这里实现。

@@ -1,10 +1,22 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ext/resolver'
+import { ADMIN_USERNAME } from '../backend/password.ts'
 import { FixtureAuthRepository } from '../backend/fixture-repository.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
 import type { AuthUser } from '../backend/types.ts'
 
 const DATABASE_PASSWORD = 'fixture-database-password'
 const OVERRIDE_PASSWORD = 'fixture-recovery-password'
+
+const resolverReleases: (() => void)[] = []
+afterEach(() => {
+  while (resolverReleases.length > 0) resolverReleases.pop()?.()
+})
+
+/** 模拟宿主把 `ADMIN_USERNAME` 绑进容器（服务在调用期解析）。 */
+function bindAdminUsername(username: string): void {
+  resolverReleases.push(installServiceResolver(createStaticResolver([[ADMIN_USERNAME, username]])))
+}
 
 function createAuth(
   user: Partial<AuthUser> = {},
@@ -60,5 +72,28 @@ describe('管理员应急登录', () => {
     await expect(regularAuth.login('operator', OVERRIDE_PASSWORD)).rejects.toThrow('账号密码不正确')
     await expect(regularAuth.login('admin', OVERRIDE_PASSWORD)).rejects.toThrow('账号密码不正确')
     await expect(createAuth({ status: 0 }).login('admin', OVERRIDE_PASSWORD)).rejects.toThrow('账号被禁用')
+  })
+})
+
+/**
+ * 改名之后应急密码必须跟着**新名字**走。
+ *
+ * 原先这一支按模块常量 `'admin'` 判定；把管理员登录名改成别的值之后，
+ * 常量与库里那一行对不上，症状是「应急密码配了却永远不生效」——
+ * 而那是运维在**登不进去**时才用的最后一条路。
+ */
+describe('管理员应急登录：登录名可配置', () => {
+  test('按配置的登录名判定，旧名字不再享有应急密码', async () => {
+    bindAdminUsername('zjarlin')
+    const renamed = createAuth({ username: 'zjarlin' }, true)
+    await expect(renamed.login('zjarlin', OVERRIDE_PASSWORD)).resolves.toMatchObject({ userId: 1 })
+    // 换成新名字之后 `admin` 只是一条普通账号：库里有就用库里的口令。
+    await expect(createAuth({ username: 'admin' }, true).login('admin', OVERRIDE_PASSWORD))
+      .rejects.toThrow('账号密码不正确')
+  })
+
+  test('没配登录名时回落 admin（历史部署行为不变）', async () => {
+    const legacy = createAuth({ username: 'admin' })
+    await expect(legacy.login('admin', OVERRIDE_PASSWORD)).resolves.toMatchObject({ userId: 1 })
   })
 })

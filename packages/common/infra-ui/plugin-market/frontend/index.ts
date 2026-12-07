@@ -657,6 +657,24 @@ export class PluginMarket extends Service {
       this.manifests.set(row.id, { ...manifest, config: row.config });
       if (!row.enabled) this.disabledPersisted.add(row.id);
     }
+    // 库里说「关掉」的条目，运行期也必须真的关掉。
+    //
+    // 上面那一轮只是把 `enabled: false` 记进 `disabledPersisted`，那只挡住
+    // **后面的** `installBuiltIns()` 循环。但登录发生在启动装载**之后**：
+    // 这台机器上它早就被装上了，另一台设备/上一次会话关掉它之后，这里只剩一句
+    // `disabledPersisted.add(...)`，运行中的 Fiber 一点没动 —— 症状是「插件市场显示
+    // 已卸载，侧栏和页面却还能打开，刷新才同意」。`uninstall()` 不能直接调：它会
+    // 再写一次库（那是用户动作），这里要的是「按库里那行对齐运行期」，所以只做
+    // 停条目这一步，等价于 `uninstall()` 的前半段（`disposeEntry`）。
+    //
+    // 顺序放在安装循环**之前**：先关掉该关的，再装该装的，避免同一个 id 在一轮里
+    // 先被装上又被拆掉。`disposeEntry` 对「本来就没装」的条目是 no-op。
+    for (const row of rows) {
+      if (row.enabled) continue;
+      const manifest = this.manifests.get(row.id);
+      if (!manifest || manifest.builtIn || manifest.hostManaged) continue;
+      await this.disposeEntry(row.id);
+    }
     for (const row of rows) {
       const manifest = this.manifests.get(row.id);
       if (!manifest || !row.enabled || manifest.hostManaged) continue;

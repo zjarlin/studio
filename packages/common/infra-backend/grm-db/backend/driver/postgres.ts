@@ -11,6 +11,7 @@ import type {
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 import { repairNullsKeywordOf } from '../order-executor.ts'
+import { installRawSql, type RawSqlExecutor } from '../raw-sql.ts'
 
 /**
  * 会话时区钉在 **UTC** —— 这一条不是风格，是「同一行数据在两侧必须同值」的判据载体。
@@ -230,14 +231,14 @@ function connectionOnPool(input: {
     strategy,
 
     sql: (ctx: DbOpenContext) =>
-      newSqlClient(pgDriver, {
+      installRawSql(newSqlClient(pgDriver, {
         entityManager: ctx.entityManager,
         filterManager: ctx.filterManager,
         strategy: strategy.namingStrategy,
         // 上游把 `nulls first/last` 与前一段方向之间的空格丢了（见 `order-executor.ts`）。
         // 这是语句出库的最后一道，四个 `ORDER BY` 出口全过它。
         executorCreator: repairNullsKeywordOf as never,
-      }),
+      })),
 
     async query<R extends object = Record<string, unknown>>(
       text: string,
@@ -261,14 +262,23 @@ function connectionOnPool(input: {
         }
         const sql = ctx === undefined
           ? undefined
-          : newSqlClient(driverForSession(session), {
+          : installRawSql(newSqlClient(driverForSession(session), {
               entityManager: ctx.entityManager,
               filterManager: ctx.filterManager,
               strategy: strategy.namingStrategy,
               // 事务会话是**另一个**客户端，必须同样包一层：漏了的话
               // 「同一份排序在事务里报语法错、在池上正常」。
               executorCreator: repairNullsKeywordOf as never,
-            })
+            }), {
+              executeStatement: async (text, args) => {
+                const result = await session.query({
+                  text,
+                  values: args.map((arg) => arg.value),
+                  rowMode: 'array',
+                })
+                return result.rows
+              },
+            } satisfies RawSqlExecutor)
         const value = await fn(sql === undefined ? { query } : { sql, query })
         await session.query('COMMIT')
         return value

@@ -257,8 +257,20 @@ if [[ "$role" = frontend || "$role" = both ]]; then
     fi
 fi
 
-previous_backend="$(readlink -f -- "${backend_root}/current" 2>/dev/null || true)"
-previous_web="$(readlink -f -- "${web_state_root}/current" 2>/dev/null || true)"
+# 上一发行目标只认「真实存在的 releases/<发行号>」。
+# 首次部署时 current 不存在；上一次发布中断时 current 可能指向 releases/current 这种自指坏链接
+# （2026-12-06 实测：首次发布失败后 rollback 用 basename 拼出 releases/current，链接自己指向自己）。
+# 这两种情况都必须当成「没有上一发行」，否则回滚会把坏链接又写一遍，故障被固化下来。
+previous_release_target() {
+    local root="$1" resolved name
+    resolved="$(readlink -f -- "${root}/current" 2>/dev/null || true)"
+    [[ -n "$resolved" ]] || return 0
+    name="$(basename -- "$resolved")"
+    [[ "$name" != 'current' && -d "${root}/releases/${name}" ]] || return 0
+    printf '%s' "$resolved"
+}
+previous_backend="$(previous_release_target "$backend_root")"
+previous_web="$(previous_release_target "$web_state_root")"
 
 # 链接一律用相对目标：web/ 整个挂进 nginx 容器，宿主绝对路径在容器里不存在。
 # 参数必须分开声明：`local a="$1" b="${a}.x"` 在同一句里读不到刚声明的 a。

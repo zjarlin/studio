@@ -1,4 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import {
   businessError,
@@ -16,11 +17,25 @@ import type {
   PermissionInfoResponse,
   UserProfileResponse,
 } from './types.ts'
-import { ADMIN_USERNAME, lenientVerifier } from './password.ts'
+import { ADMIN_USERNAME, DEFAULT_ADMIN_USERNAME, lenientVerifier } from './password.ts'
 import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY } from './ports.ts'
 import { JwtTokenService } from './tokens.ts'
 
 const SUPER_ADMIN_ROLE = 'super_admin'
+
+/**
+ * 内置管理员的登录名，**在调用期**解析。
+ *
+ * 为什么不在构造期注入：这一位会让类多一个构造参数，而本仓有一批用例是
+ * 「从仓库根直接 `bun test`」（根目录没有 tsconfig.json，Bun 按默认装饰器语义
+ * 求值）—— 那里多一个参数就变成 `Found unexpected missing metadata`。
+ * `resolveService` 是本仓对「可能缺席的宿主端口」的既定读法
+ * （见 `cordis-ext/resolver.ts` 的 `getServiceOptional`）：未装配返回
+ * `undefined`，于是回落 `admin`，与历史部署逐字同义。
+ */
+function adminUsernameOf(): string {
+  return resolveService(ADMIN_USERNAME)?.trim() || DEFAULT_ADMIN_USERNAME
+}
 
 /**
  * 个人资料两列的业务码（`UserConstants`，逐字）。
@@ -64,6 +79,14 @@ export class AuthenticationServiceImpl {
   private readonly password: PasswordVerifier
   private readonly hasher: PasswordHasher
   private readonly verifyAdminLoginPasswordOverride: AuthConfig['verifyAdminLoginPasswordOverride']
+  /**
+   * 内置管理员的登录名（宿主按 `.env` 的 `ADMIN_USERNAME` 绑，缺省 `admin`）。
+   *
+   * 只有一处用途：判断「这条登录请求是不是管理员，要不要走应急密码」。
+   * 写成构造注入而不是读常量，是因为它和 `ADMIN_USERNAME` 门禁、部门级联删用户
+   * 必须**同一份真相** —— 三处各写一个 `'admin'` 时，改库之后的症状是启动门禁
+   * 直接拒绝启动（查不到那一行），而应急密码那一支会静默失效。
+   */
   readonly tokens: JwtTokenService
 
   constructor(
@@ -101,7 +124,7 @@ export class AuthenticationServiceImpl {
   }
 
   private async verifyLoginPassword(user: AuthUser, password: string): Promise<boolean> {
-    if (user.username === ADMIN_USERNAME && this.verifyAdminLoginPasswordOverride !== undefined) {
+    if (user.username === adminUsernameOf() && this.verifyAdminLoginPasswordOverride !== undefined) {
       return this.verifyAdminLoginPasswordOverride(password)
     }
     return this.password.verify(password, user.password)
