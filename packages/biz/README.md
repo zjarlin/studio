@@ -30,6 +30,9 @@
 | `mobile-ui` | 3 | 移动端页面（移动首页 / 编辑资料 / 我的）+ Vant 注册；目录 `mobile/` → `/mobile` |
 | `database-settings` | 0 | 设置中心两个页签：配置中心（`infra_config` 的 `env` 键值）与数据库连接（`/system/database-connection`） |
 | `login-ui` | 0 | 登录页展示能力：布局、品牌、背景、欢迎区与设置面板；账号表单仍在 `ui-kit` |
+| `memory` | 1 | 随心记：笔记 / Wiki / 图谱 / 来源 / 凭据 / SSH / 待整理七个页签，从旧 Rust 插件迁入（见包 README） |
+| `tunnel` | 1 | 隧道门户：只读展示宿主机「别名 → 内网端口 → https」登记表与三态诊断，执行面仍只有宿主机一份 |
+| `file-preview` | 1 | 文件预览：11 个浏览器内渲染器 / 117 个扩展名 + 最近打开历史，从旧 Rust 插件迁入（见包 README） |
 | `scada-asset` | 0 | 组态资产**后端**半边：发布页读取与运行态快照走 ts-grm 查询端口 |
 | `scada-resource` | 0 | 组态素材库：SVG 图元与 GLB 模型文件 + `manifest.json`，不含代码 |
 

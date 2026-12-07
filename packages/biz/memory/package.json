@@ -1,0 +1,66 @@
+{
+  "name": "@zjarlin/memory-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "随心记功能包：加密笔记/知识资料收件、团队空间、知识图谱与 Wiki、秘密字段授权、SSH 主机元数据与分享外链（页面 + API）。",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
+    "./frontend/*": "./frontend/*"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "AGENTS.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*"
+  },
+  "peerDependencies": {
+    "@zjarlin/http": "workspace:*",
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "@types/sql.js": "^1.4.9",
+    "sql.js": "^1.16.0",
+    "typescript": "6.0.3"
+  }
+}

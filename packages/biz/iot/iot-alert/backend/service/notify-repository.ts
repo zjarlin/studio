@@ -316,7 +316,8 @@ export class NotifyRepository {
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('m.id', 'id')}, ${d.idColumn('m.group_id', 'group_id')}, `
-        + `m.member_type, ${d.idColumn('m.member_id', 'member_id')}, m.channel, m.contact_override `
+        + `m.member_type, ${d.idColumn('m.member_id', 'member_id')}, m.channel, `
+        + `m.mobile_override, m.email_override `
         + `FROM iot_notify_group_member m JOIN iot_notify_group g ON g.id = m.group_id `
         + `WHERE ${d.idEquals('m.group_id', groupId, b)} `
         + `AND ${d.visibleTenantOf('g.tenant_id', tenantId, b)} `
@@ -331,7 +332,8 @@ export class NotifyRepository {
       memberType: String(row.member_type) === 'ROLE' ? 'ROLE' : 'USER',
       memberId: String(row.member_id),
       channel: nullableNumber(row.channel),
-      contactOverride: nullableText(row.contact_override),
+      mobileOverride: nullableText(row.mobile_override),
+      emailOverride: nullableText(row.email_override),
     }))
   }
 
@@ -349,18 +351,21 @@ export class NotifyRepository {
         gb.bindings,
       )
       if (parent.rows.length === 0) return null
+      const overrides = overrideValuesOf(member)
       const b = d.bindings()
       const tenant = b.add(tenantId)
       const groupId = b.add(member.groupId)
       const memberType = b.add(member.memberType)
       const memberId = b.add(member.memberId)
       const channel = b.add(member.channel ?? null)
-      const override = b.add(member.contactOverride ?? null)
+      const mobile = b.add(overrides.mobile)
+      const email = b.add(overrides.email)
       if (member.id === undefined || member.id === null) {
         const inserted = await session.query<{ readonly id: unknown }>(
           d.sql(
-            `INSERT INTO iot_notify_group_member(tenant_id,group_id,member_type,member_id,channel,contact_override,created_at) `
-            + `VALUES (${tenant},${groupId},${memberType},${memberId},${channel},${override},${d.nowExpr()}) `
+            `INSERT INTO iot_notify_group_member(tenant_id,group_id,member_type,member_id,channel,`
+            + `mobile_override,email_override,contact_override,created_at) `
+            + `VALUES (${tenant},${groupId},${memberType},${memberId},${channel},${mobile},${email},NULL,${d.nowExpr()}) `
             + `RETURNING ${d.idColumn('id', 'id')}`,
           ),
           b.bindings,
@@ -373,7 +378,8 @@ export class NotifyRepository {
         d.sql(
           `UPDATE iot_notify_group_member SET group_id=${mb.add(member.groupId)}, `
           + `member_type=${mb.add(member.memberType)}, member_id=${mb.add(member.memberId)}, `
-          + `channel=${mb.add(member.channel ?? null)}, contact_override=${mb.add(member.contactOverride ?? null)} `
+          + `channel=${mb.add(member.channel ?? null)}, mobile_override=${mb.add(overrides.mobile)}, `
+          + `email_override=${mb.add(overrides.email)}, contact_override=NULL `
           + `WHERE ${d.idEquals('id', String(member.id), mb)} `
           + `AND ${d.exactTenantOf('tenant_id', tenantId, mb)}`,
         ),
@@ -422,7 +428,8 @@ export class NotifyRepository {
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('m.id', 'id')}, ${d.idColumn('m.group_id', 'group_id')}, `
-        + `m.member_type, ${d.idColumn('m.member_id', 'member_id')}, m.channel, m.contact_override `
+        + `m.member_type, ${d.idColumn('m.member_id', 'member_id')}, m.channel, `
+        + `m.mobile_override, m.email_override `
         + `FROM iot_notify_group_member m JOIN iot_notify_group g ON g.id = m.group_id `
         + `WHERE m.group_id IN (${b.many(groupIds)}) `
         + `AND ${d.visibleTenantOf('g.tenant_id', tenantId, b)} `
@@ -437,7 +444,8 @@ export class NotifyRepository {
       memberType: String(row.member_type) === 'ROLE' ? 'ROLE' : 'USER',
       memberId: String(row.member_id),
       channel: nullableNumber(row.channel),
-      contactOverride: nullableText(row.contact_override),
+      mobileOverride: nullableText(row.mobile_override),
+      emailOverride: nullableText(row.email_override),
     }))
   }
 
@@ -628,6 +636,29 @@ function decimalIdText(value: unknown): string | null {
 
 function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
+}
+
+/** 去掉空白并把空串归一成 null，覆盖值不需要保留前后空格。 */
+function textOrNull(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const text = String(value).trim()
+  return text === '' ? null : text
+}
+
+/**
+ * 新旧覆盖字段归一：新字段优先；只有两个新字段都没给时才兼容旧客户端的
+ * `contactOverride`（带 @ 当邮箱，否则当手机号）。前端已改为分别提交两列，
+ * 这条兼容路径只服务于 API 直调的旧协议。
+ */
+function overrideValuesOf(member: NotifyGroupMember): { mobile: string | null; email: string | null } {
+  const legacy = textOrNull(member.contactOverride)
+  let mobile = textOrNull(member.mobileOverride)
+  let email = textOrNull(member.emailOverride)
+  if (mobile === null && email === null && legacy !== null) {
+    if (legacy.includes('@')) email = legacy
+    else mobile = legacy
+  }
+  return { mobile, email }
 }
 
 function nullableNumber(value: unknown): number | null {

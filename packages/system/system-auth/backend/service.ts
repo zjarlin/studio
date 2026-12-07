@@ -1,5 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import {
   businessError,
   isValidAvatarUrlReference,
@@ -16,11 +17,25 @@ import type {
   PermissionInfoResponse,
   UserProfileResponse,
 } from './types.ts'
-import { ADMIN_USERNAME, lenientVerifier } from './password.ts'
+import { ADMIN_USERNAME, DEFAULT_ADMIN_USERNAME, lenientVerifier } from './password.ts'
 import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY } from './ports.ts'
 import { JwtTokenService } from './tokens.ts'
 
 const SUPER_ADMIN_ROLE = 'super_admin'
+
+/**
+ * 内置管理员的登录名，**在调用期**解析。
+ *
+ * 为什么不在构造期注入：这一位会让类多一个构造参数，而本仓有一批用例是
+ * 「从仓库根直接 `bun test`」（根目录没有 tsconfig.json，Bun 按默认装饰器语义
+ * 求值）—— 那里多一个参数就变成 `Found unexpected missing metadata`。
+ * `resolveService` 是本仓对「可能缺席的宿主端口」的既定读法
+ * （见 `cordis-ext/resolver.ts` 的 `getServiceOptional`）：未装配返回
+ * `undefined`，于是回落 `admin`，与历史部署逐字同义。
+ */
+function adminUsernameOf(): string {
+  return resolveService(ADMIN_USERNAME)?.trim() || DEFAULT_ADMIN_USERNAME
+}
 
 /**
  * 个人资料两列的业务码（`UserConstants`，逐字）。
@@ -43,7 +58,7 @@ const LEGACY_LOGIN_WILDCARD = '*:*'
  *
  * **不 `implements SystemAuthApi`**：那个接口在 `@zjarlin/system-api/shared`，
  * 属于旧协议适配层；功能包反向依赖它会把「协议」变成「业务的前置条件」。
- * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/processes/index.ts` 里
+ * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/index.ts` 里
  * `const auth: SystemAuthApi = root.di.get(AuthenticationServiceImpl)`），
  * 少一个方法就在那里编译不过，而不是在运行时才发现。
  *
@@ -64,6 +79,14 @@ export class AuthenticationServiceImpl {
   private readonly password: PasswordVerifier
   private readonly hasher: PasswordHasher
   private readonly verifyAdminLoginPasswordOverride: AuthConfig['verifyAdminLoginPasswordOverride']
+  /**
+   * 内置管理员的登录名（宿主按 `.env` 的 `ADMIN_USERNAME` 绑，缺省 `admin`）。
+   *
+   * 只有一处用途：判断「这条登录请求是不是管理员，要不要走应急密码」。
+   * 写成构造注入而不是读常量，是因为它和 `ADMIN_USERNAME` 门禁、部门级联删用户
+   * 必须**同一份真相** —— 三处各写一个 `'admin'` 时，改库之后的症状是启动门禁
+   * 直接拒绝启动（查不到那一行），而应急密码那一支会静默失效。
+   */
   readonly tokens: JwtTokenService
 
   constructor(
@@ -75,7 +98,7 @@ export class AuthenticationServiceImpl {
      *
      * 一个端口同时给 `verifier` 与 `hasher`：迁移前这里收的是
      * `{ verifier, hasher }` 两项，而宿主两处传的是**同一个对象**
-     * （`backend-ts/src/processes/index.ts` 的 `serverPassword()` 就是把它拼起来的）。
+     * （`backend-ts/src/index.ts` 的 `serverPassword()` 就是把它拼起来的）。
      * 拆成两个 token 只会让「拼错一半」成为可能（验签用 A、摘要用 B，
      * 症状是「改完密码就登不上」）。
      */
@@ -101,7 +124,7 @@ export class AuthenticationServiceImpl {
   }
 
   private async verifyLoginPassword(user: AuthUser, password: string): Promise<boolean> {
-    if (user.username === ADMIN_USERNAME && this.verifyAdminLoginPasswordOverride !== undefined) {
+    if (user.username === adminUsernameOf() && this.verifyAdminLoginPasswordOverride !== undefined) {
       return this.verifyAdminLoginPasswordOverride(password)
     }
     return this.password.verify(password, user.password)

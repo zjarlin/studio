@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  // 与 `@zjarlin/memory-ui` 同一条安排，判据是「这个文件要在浏览器 / DOM 类型环境里
+  // 才有意义」：
+  //   - `shared/api.ts`：HTTP 实现用 `@zjarlin/http`（`HeadersInit` 等 DOM 类型）；
+  //   - `frontend/**`：渲染器要 `document` / `WebGL2RenderingContext` / `SVGTextElement`，
+  //     页面要 Vue SFC 类型，`cordis-plugin.ts` 要市场运行时（`window` / Vue 导出）。
+  // 这些由宿主 `ui` 的 `vue-tsc -p tsconfig.pages.json` 覆盖（已登记 include）。
+  //   - `tests/market-entry.test.ts`：它 import `frontend/cordis-plugin.ts`（市场运行时），
+  //     类型同样由宿主的 `vue-tsc` 覆盖。
+  // 本文件只管「能在 Bun 里跑的那半边」，断言的是服务、存储、路由协议。
+  "exclude": ["node_modules", "shared/api.ts", "frontend/**", "tests/market-entry.test.ts"]
+}

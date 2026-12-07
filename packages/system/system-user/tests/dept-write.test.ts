@@ -3,6 +3,8 @@ import type { Db } from '@zjarlin/grm-db/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
+import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ext/resolver'
+import { ADMIN_USERNAME } from '@zjarlin/system-auth/backend'
 import { DeptReadService, DeptWriteService, snapshotOf } from '../backend/index.ts'
 import {
   insertUser,
@@ -40,12 +42,27 @@ import { insertLowcodeContract } from './support/lowcode.ts'
  */
 
 const opened: DatabaseHandle[] = []
+const resolverReleases: (() => void)[] = []
 
 afterEach(async () => {
+  while (resolverReleases.length > 0) resolverReleases.pop()?.()
   while (opened.length > 0) {
     await opened.pop()?.dispose()
   }
 })
+
+/**
+ * 模拟宿主把 `ADMIN_USERNAME` 绑进容器。
+ *
+ * 服务的豁免判据走 `resolveService(ADMIN_USERNAME)`（调用期解析），所以这里装的
+ * 就是那一个解析器的真形态 —— 不是「给构造参数塞一个字符串」，后者会绕开
+ * 「宿主到底绑没绑」这件事。
+ */
+function bindAdminUsername(username: string | undefined): void {
+  resolverReleases.push(installServiceResolver(createStaticResolver(
+    username === undefined ? [] : [[ADMIN_USERNAME, username]],
+  )))
+}
 
 /** 已登录的 HttpContext；`visitTenantId` 与种子里的 `tenant_id = 2002` 一致。 */
 function adminContext(visitTenantId: string | null = '2002'): HttpContext {
@@ -677,6 +694,33 @@ describe('delete：可见性、子节点冲突与级联删用户', () => {
     // 关联表的行也清掉了（sql.js 没有外键级联）
     const left = await query(db, 'SELECT * FROM system_user_dept WHERE dept_id = ?', [105])
     expect(left.rows).toHaveLength(0)
+  })
+
+  test('管理员登录名可配置时，豁免的是**配置的那个账号**而不是 admin', async () => {
+    const { db, write } = await harness()
+    // 改名后的现场形态：库里那一行叫 zjarlin，`admin` 这个名字已经不存在。
+    await query(db, 'UPDATE system_users SET username = ? WHERE id = ?', ['zjarlin', 1])
+    // 宿主装配等价物：容器里绑 `ADMIN_USERNAME`，服务在调用期解析它。
+    bindAdminUsername('zjarlin')
+    await insertUser(db, { id: 2003, username: 'wangwu' })
+    await insertUserDept(db, 2003, 105)
+    await insertUserDept(db, 1, 105)
+
+    expect(await write.delete(adminContext(), '105')).toBe(true)
+    expect(await userOf(db, 2003)).toBeNull()
+    expect(await userName(db, 1)).toBe('zjarlin')
+  })
+
+  test('没配登录名时仍按 admin 豁免（历史部署行为不变）', async () => {
+    bindAdminUsername(undefined)
+    const { db, write } = await harness()
+    await insertUser(db, { id: 2004, username: 'zhaoliu' })
+    await insertUserDept(db, 2004, 105)
+    await insertUserDept(db, 1, 105)
+
+    expect(await write.delete(adminContext(), '105')).toBe(true)
+    expect(await userOf(db, 2004)).toBeNull()
+    expect(await userName(db, 1)).toBe('admin')
   })
 
   test('被删用户还被别的部门当创建人引用 → 整批回滚，500', async () => {

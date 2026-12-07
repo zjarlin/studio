@@ -25,6 +25,7 @@ export {
   AssemblyProductController,
   AssemblyRoutes,
 } from './controller/assembly-controller.ts'
+export { AssemblyOverviewController } from './controller/assembly-overview-controller.ts'
 export {
   DriverBindingController,
   IngestionApiController,
@@ -42,6 +43,7 @@ import {
   AssemblyDeviceController,
   AssemblyProductController,
 } from './controller/assembly-controller.ts'
+import { AssemblyOverviewController } from './controller/assembly-overview-controller.ts'
 import {
   DriverBindingController,
   IngestionApiController,
@@ -60,6 +62,7 @@ export const CONTROLLERS = [
   ComponentController,
   AssemblyDeviceController,
   AssemblyProductController,
+  AssemblyOverviewController,
   DriverBindingController,
   ThingBindingController,
   IngestionApiController,

@@ -86,6 +86,7 @@ export {
   AssemblyProductController,
   AssemblyRoutes,
 } from './controller/assembly-controller.ts'
+export { AssemblyOverviewController } from './controller/assembly-overview-controller.ts'
 export {
   DriverBindingController,
   IngestionApiController,
@@ -100,6 +101,14 @@ export { AssemblyWriteService } from './service/assembly-write-service.ts'
 export type { AssemblyWriteDbConnection } from './service/assembly-write-service.ts'
 export { EffectiveModelService } from './service/effective-model-service.ts'
 export { TelemetryQueryService } from './service/telemetry-query-service.ts'
+export {
+  boolOf,
+  effectiveConnectionStateOf,
+  epochMillisOf,
+  STALE_MILLIS,
+} from './service/connection-state.ts'
+export { AssemblyOverviewService } from './service/assembly-overview-service.ts'
+export { CONTROLLERS } from './controllers.ts'
 export { DEVICE_PREVIEW } from './service/telemetry-query-service.ts'
 export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
 export { OperationExecutionService, OPERATION_EXECUTOR } from './service/operation-execution-service.ts'

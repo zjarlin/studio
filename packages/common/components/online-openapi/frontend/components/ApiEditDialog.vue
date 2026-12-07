@@ -2,8 +2,10 @@
 import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
 import { ElSelect, ElOption } from 'element-plus'
 import { buildCurl, parseCurl } from '../curl.mjs'
-import type { ApiForm, ApiFolder, ApiHeader } from '../composables/use-api-library'
+import type { ApiForm, ApiHeader } from '../composables/use-api-library'
 import { apiTestUnavailableReason } from '../composables/use-api-library'
+// `ApiFolder` 由 composable 内部从 `../types` 引入、并未再导出；类型只能从真源取。
+import type { ApiFolder } from '../types'
 
 // 接口资产编辑器：方法、URL、请求头、请求体与测试变量。
 // 保存/测试由 use-api-library 统一处理，对话框只收集字段。

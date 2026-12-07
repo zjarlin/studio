@@ -229,12 +229,15 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { ADMIN_USERNAME } from '@zjarlin/system-auth/backend'
 import { GRM_DB, type FieldFilter } from '@zjarlin/grm-db/backend'
 import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
 import { DeptReadService } from './dept-read.ts'
+import { PROTECTED_ADMIN_USERNAME } from './model/user-model.ts'
 import {
   deptWriteViewOf,
   userWriteViewOf,
@@ -257,8 +260,26 @@ const DICT_DATA_MODEL = 'DictData'
 const COMMON_STATUS_DICT = 'common_status'
 const USER_SEX_DICT = 'system_user_sex'
 
-/** `UserConstants.PROTECTED_ADMIN_USERNAME`：级联删用户时唯一豁免的那个账号。 */
-const PROTECTED_ADMIN_USERNAME = 'admin'
+/**
+ * `UserConstants.PROTECTED_ADMIN_USERNAME`：级联删用户时唯一豁免的那个账号。
+ *
+ * 这是**缺省值**（容器里没绑 `ADMIN_USERNAME` 时用）。真实取值从容器来，
+ * 因为管理员登录名是部署事实：写死成 `'admin'` 时，把账号改成别的名字之后
+ * 「删部门 → 级联删用户」会把管理员自己删掉，而构建、类型与单元用例全绿。
+ */
+const DEFAULT_PROTECTED_ADMIN_USERNAME = PROTECTED_ADMIN_USERNAME
+
+/**
+ * 级联删用户时豁免的登录名，**在调用期**解析容器里的 `ADMIN_USERNAME`。
+ *
+ * 为什么不在构造期注入：这一位会让 `DeptWriteService` 多一个构造参数，而本仓
+ * 有一批用例是「从仓库根直接 `bun test`」（根目录没有 tsconfig.json，Bun 按默认
+ * 装饰器语义求值）—— 多一个参数就变成 `Found unexpected missing metadata`。
+ * 占用期解析是本仓对「可能缺席的宿主端口」的既定读法。
+ */
+function protectedAdminUsername(): string {
+  return resolveService(ADMIN_USERNAME)?.trim() || DEFAULT_PROTECTED_ADMIN_USERNAME
+}
 
 /**
  * 三个标量族。
@@ -780,7 +801,7 @@ export class DeptWriteService {
     )
     const doomed = members
       .filter((row) => visible.has(String(row.id)))
-      .filter((row) => optionalText(row.username) !== PROTECTED_ADMIN_USERNAME)
+      .filter((row) => optionalText(row.username) !== protectedAdminUsername())
       .map((row) => String(row.id))
     if (doomed.length === 0) {
       return

@@ -96,9 +96,13 @@ export class NotifyResolveService {
       for (const channel of selected) {
         if (!NOTIFY_CHANNEL_VALUES.has(Number(channel.channel))) continue
         for (const member of members) {
-          // ROLE 成员展开成具体用户；`contact_override` 是单一联系方式，保持原样直投。
-          const targets = member.memberType === 'ROLE'
-            && (member.contactOverride === null || member.contactOverride === undefined || member.contactOverride === '')
+          // ROLE 成员必须展开成具体用户：旧实现把角色 id 当 memberId 传给
+          // resolveContact，于是 channel=1/2 去 `system_role` 查不存在的 mobile/email
+          // 直接 SQL 报错，channel=3/4 则把「角色 id」当成用户 id 写站内信。
+          // 覆盖值按渠道分列：ROLE 成员只有「当前渠道」有覆盖时才直投（覆盖值不属于任何
+          // 具体用户），否则展开成 USER 成员，让每个用户用自己的资料或自己的覆盖值。
+          const hasOverride = this.overrideOf(member, channel.channel) !== null
+          const targets = member.memberType === 'ROLE' && !hasOverride
             ? await this.roleMembers(String(member.memberId), tenantId)
             : [member]
           for (const target of targets) {
@@ -231,16 +235,40 @@ export class NotifyResolveService {
       memberType: 'USER' as const,
       memberId: String(row.user_id),
       channel: null,
-      contactOverride: null,
+      mobileOverride: null,
+      emailOverride: null,
     }))
   }
 
+  /** 当前渠道的覆盖值；空串按未配置处理。站内信/WebSocket 不读覆盖值。 */
+  private overrideOf(member: NotifyGroupMember, channel: number): string | null {
+    if (channel !== 1 && channel !== 2) return null
+    const value = channel === 1 ? member.mobileOverride : member.emailOverride
+    if (value === null || value === undefined) return null
+    const text = String(value).trim()
+    return text === '' ? null : text
+  }
+
+  /**
+   * JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。
+   *
+   * 冻结基线收 `tenantId` 却没有使用；本实现把它作为收件人解析的硬边界：
+   * 角色、用户与成员引用都必须属于当前访问租户（或 NULL 全局用户），
+   * 否则一条本租户策略就能经 `member_id` 把别租户的人变成收件人。
+   *
+   * 覆盖值只改变联系方式，不改变主体归属：先确认被引用的用户/角色对当前租户
+   * 可见，再决定用覆盖值还是资料值。顺序反了会让「带覆盖手机号的别租户用户」
+   * 绕过归属校验直投。
+   *
+   * 联系方式覆盖只对短信（1）/ 邮件（2）生效，且按渠道分列：短信取
+   * `mobileOverride`，邮件取 `emailOverride`。站内信（3）/ WebSocket（4）不读
+   * 覆盖值，必须按 USER 成员的 `memberId` 直投：发送器用 `Number(plan.recipient)`
+   * 校验并定向，把邮箱或手机号传过去只会得到 NaN。ROLE 成员即使带了覆盖也没有
+   * 确定的用户编号，这两种渠道跳过。
+   */
   private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
     const d = this.dialect
     const b = d.bindings()
-    // `contact_override` 只改变联系方式，不改变主体归属：先确认被引用的
-    // 用户/角色对当前租户可见，再决定用覆盖值还是资料值。顺序反了会让
-    // 「带覆盖手机号的别租户用户」绕过归属校验直投。
     const where = `${d.idEquals('id', String(member.memberId), b)} `
       + `AND ${d.visibleTenantOf('tenant_id', tenantId, b)}`
     if (member.memberType === 'ROLE') {
@@ -252,9 +280,7 @@ export class NotifyResolveService {
         b.bindings,
       )
       if (rows.length === 0) return null
-      return member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== ''
-        ? member.contactOverride
-        : null
+      return this.overrideOf(member, channel)
     }
     const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : 'id'
     const { rows } = await this.db.query<Record<string, unknown>>(
@@ -262,9 +288,8 @@ export class NotifyResolveService {
       b.bindings,
     )
     if (rows.length === 0) return null
-    if (member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== '') {
-      return member.contactOverride
-    }
+    const override = this.overrideOf(member, channel)
+    if (override !== null) return override
     const value = rows[0]?.contact
     return value === null || value === undefined ? null : String(value)
   }
@@ -274,7 +299,12 @@ export class NotifyResolveService {
     // 站内信渠道没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
     // 注意 alarm_notify 是系统内置的「外壳模板」（content={{content}}），不是正文模板，
     // 这里即使被误选也会经下面的 render 解析成 alarmContent，不会落字面量。
-    const fallback = channel === 3 ? '${alarmContent}' : '告警事件：${eventId}，级别 ${level}'
+    // 站内信（3）/ WebSocket（4）没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
+    // WebSocket 必须走这一支：它的帧正文就是投递回执里的 message，用旧兜底会丢掉规则
+    // 算出的 alarmContent，和实时告警弹窗/告警记录里的正文对不上。
+    const fallback = channel === 3 || channel === 4
+      ? '${alarmContent}'
+      : '告警事件：${eventId}，级别 ${level}'
     if (code === null || code === undefined || code === '') return fallback
     const d = this.dialect
     let table = 'system_notify_template'
@@ -303,15 +333,19 @@ export class NotifyResolveService {
 }
 
 /**
- * 渠道正文模板渲染。两套占位符共用同一份 variables：
+ * 渠道正文模板渲染。三套占位符共用同一份 variables：
  * - `${ident}` / `${a.b}`：策略正文模板语法（JVM `render` 原口径）；
- * - `{{ident}}`：站内信外壳模板 `alarm_notify` 的语法，误选为正文模板时也能解析。
+ * - `{{ident}}`：站内信外壳模板 `alarm_notify` 的语法，误选为正文模板时也能解析；
+ * - `{ident}`：测试弹窗与运营商短信模板里常见的写法。
+ *
+ * 单花括号这一支不能省：正文渲染只认前两种时，用户填了 `{deviceName}` 的值也替换不掉。
+ * 顺序保证 `{{x}}` 先被第二支整段吃掉，不会被拆成两个 `{x}`。
  * 未提供的 key 原样保留，与 JVM `render` 的容错口径一致。
  */
 export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}/g,
-    (whole: string, dollarKey: string | undefined, braceKey: string | undefined) => {
-      const key = dollarKey ?? braceKey
+  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g,
+    (whole: string, dollarKey: string | undefined, braceKey: string | undefined, singleKey: string | undefined) => {
+      const key = dollarKey ?? braceKey ?? singleKey
       if (key === undefined) return whole
       const value = variables[key]
       return value === undefined || value === null ? whole : variableText(variables, key)

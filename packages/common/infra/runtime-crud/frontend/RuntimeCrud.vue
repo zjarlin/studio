@@ -39,6 +39,10 @@
                     @search-reset="controller.reset" @sort-change="controller.sort"
                     @current-change="controller.current" @size-change="controller.size"
                     @refresh-change="controller.load">
+                    <!-- 枚举列按元数据 tag 标记渲染成标签；有 dictType 时颜色取数据字典配置。 -->
+                    <template v-for="column in tagColumns" #[column.prop]="{ row, label }">
+                        <el-tag v-bind="tagViewOf(column, label, dictOptionOf(column, row))" size="small">{{ label }}</el-tag>
+                    </template>
                     <!-- menu-before 是 Avue 的操作列前置插槽：追加按钮而不覆盖自带的编辑/删除/查看。 -->
                     <template #menu-before="{ row }">
                         <el-button v-if="testSend" link type="primary" @click="openTestSend(row)">
@@ -54,6 +58,9 @@
             @search-change="controller.search" @search-reset="controller.reset"
             @sort-change="controller.sort" @current-change="controller.current"
             @size-change="controller.size" @refresh-change="controller.load">
+            <template v-for="column in tagColumns" #[column.prop]="{ row, label }">
+                <el-tag v-bind="tagViewOf(column, label, dictOptionOf(column, row))" size="small">{{ label }}</el-tag>
+            </template>
             <template #menu-before="{ row }">
                 <el-button v-if="testSend" link type="primary" @click="openTestSend(row)">
                     {{ t('testSend') }}
@@ -152,6 +159,8 @@ import type {
 import { avueDefaultSortOf, avueLongDictionaries, createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
 import { templateParamsOf, testSendOf } from './template-test.mjs'
+import { isTagColumn, tagViewOf } from './tag-display.mjs'
+import { getDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { requireRequestClient } from './transport.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
@@ -297,6 +306,23 @@ const option = computed(() => {
         viewBtn: state.metadata?.permissions.read === true
     }
 })
+/**
+ * 需要标签化的枚举列。只认元数据里显式声明 `tag` 的列，未声明的列继续走 Avue
+ * 默认渲染；用原始 metadata 而不是 `option.value`，是因为后者可能做过展示修正。
+ */
+const tagColumns = computed(() => {
+    const columns = state.metadata?.option?.column
+    if (!Array.isArray(columns)) return []
+    return columns.filter(isTagColumn)
+})
+/** 按元数据声明的 dictType + 当前行值取字典项；颜色跟随数据字典页面里的配置。 */
+const dictOptionOf = (column: MetadataField, row: Row) => {
+    const dictType = column.dictType
+    if (typeof dictType !== 'string' || dictType === '') return undefined
+    const value = row?.[column.prop]
+    if (value === undefined || value === null || value === '') return undefined
+    return getDictOptions(dictType).find((item) => String(item.value) === String(value))
+}
 watch(() => props.resource, (code) => {
     form.value = {}
     treeRows.value = []

@@ -1,7 +1,7 @@
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
 import type { SystemAuthDbConnection } from './connection.ts'
-import { ADMIN_USERNAME } from './password.ts'
+import { DEFAULT_ADMIN_USERNAME } from './password.ts'
 import type { PasswordHasher } from './types.ts'
 
 /**
@@ -23,9 +23,21 @@ export const PUBLIC_ADMIN_PASSWORD_HASHES = Object.freeze([
 
 export type BootstrapAdminResult = 'preserved' | 'replaced'
 
-/** 门禁只读这一项配置。 */
+/**
+ * 门禁只读这两项配置。
+ *
+ * `ADMIN_USERNAME` 缺席时按 {@link DEFAULT_ADMIN_USERNAME}（`admin`）找行 ——
+ * 老部署的行为逐字不变，改名后的部署只需在 `.env` 里多写一行。
+ */
 export interface BootstrapConfig {
   readonly ADMIN_BOOTSTRAP_PASSWORD?: string | undefined
+  readonly ADMIN_USERNAME?: string | undefined
+}
+
+/** 本次启动认定的管理员登录名（空串 / 全空白一律按缺省处理）。 */
+function adminUsernameOf(config: BootstrapConfig): string {
+  const configured = config.ADMIN_USERNAME?.trim() ?? ''
+  return configured.length === 0 ? DEFAULT_ADMIN_USERNAME : configured
 }
 
 /**
@@ -85,7 +97,8 @@ export async function ensureBootstrapAdminPassword(
   config: BootstrapConfig,
   dependencies: BootstrapDependencies,
 ): Promise<BootstrapAdminResult> {
-  const admin = await findAdmin(db)
+  const adminUsername = adminUsernameOf(config)
+  const admin = await findAdmin(db, adminUsername)
   if (!isPublicPassword(admin.password)) {
     return 'preserved'
   }
@@ -96,7 +109,7 @@ export async function ensureBootstrapAdminPassword(
 
   const affected = await db.transaction(async (session) => {
     // 事务内再读一次，避免等待 hash 期间另一实例已经完成替换。
-    const current = await findAdminIn(db, session)
+    const current = await findAdminIn(db, adminUsername, session)
     if (current === undefined) {
       throw new Error('管理员账号不存在，拒绝启动')
     }
@@ -110,13 +123,13 @@ export async function ensureBootstrapAdminPassword(
     // `tests/bootstrap-password.test.ts` 最后一条用例专门钉这个竞争窗口。
     return await db
       .updatesIn(session, USER_MODEL)
-      .where({ username: ADMIN_USERNAME })
+      .where({ username: adminUsername })
       .whereIn('password', [...PUBLIC_ADMIN_PASSWORD_HASHES])
       .set({ password: encoded, updateTime: nowUtcText() })
   })
 
   if (affected === 0) {
-    const latest = await findAdmin(db)
+    const latest = await findAdmin(db, adminUsername)
     if (!isPublicPassword(latest.password)) {
       return 'preserved'
     }
@@ -129,10 +142,15 @@ export async function ensureBootstrapAdminPassword(
   return 'replaced'
 }
 
-async function findAdmin(db: BootstrapDatabase): Promise<Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow> {
-  const row = await findAdminIn(db)
+async function findAdmin(
+  db: BootstrapDatabase,
+  adminUsername: string,
+): Promise<Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow> {
+  const row = await findAdminIn(db, adminUsername)
   if (row === undefined) {
-    throw new Error('管理员账号不存在，拒绝启动')
+    // 文案带上登录名：改名后最常见的现场事故就是 `.env` 改了、库没改（或反过来），
+    // 旧文案只说「管理员账号不存在」，看起来像库坏了。
+    throw new Error(`管理员账号不存在，拒绝启动（当前管理员登录名：${adminUsername}）`)
   }
   return row
 }
@@ -153,10 +171,11 @@ async function findAdmin(db: BootstrapDatabase): Promise<Required<Pick<AdminPass
  */
 async function findAdminIn(
   db: BootstrapDatabase,
+  adminUsername: string,
   session?: OrmSession,
 ): Promise<(Required<Pick<AdminPasswordRow, 'password'>> & AdminPasswordRow) | undefined> {
   const properties: readonly string[] = ['id', 'password']
-  const filters = [{ kind: 'equals', property: 'username', value: ADMIN_USERNAME }] as const
+  const filters = [{ kind: 'equals', property: 'username', value: adminUsername }] as const
   const rows = session === undefined
     ? await db.queries<AdminPasswordRow>(USER_MODEL, properties).list({ filters: [...filters] })
     : await db.queriesIn<AdminPasswordRow>(session, USER_MODEL, properties).list({ filters: [...filters] })

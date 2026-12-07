@@ -1,0 +1,63 @@
+{
+  "name": "@zjarlin/file-preview-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "万能文件预览：图片/PDF/Office/文本/Markdown/CAD/3D/压缩包/音视频，含「最近打开」历史（页面 + API）。",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts",
+    "./backend": "./backend/index.ts",
+    "./controllers": "./backend/controllers.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
+    "./frontend/*": "./frontend/*"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*"
+  },
+  "peerDependencies": {
+    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "vue": "^3.5.0",
+    "element-plus": "^2.9.0",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.2",
+    "typescript": "6.0.3"
+  }
+}

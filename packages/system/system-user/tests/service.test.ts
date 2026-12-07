@@ -358,6 +358,146 @@ describe('菜单目录物化', () => {
     expect(await readRoleMappings(db)).toEqual([{ roleId: 7, menuId: ordersResetId }])
     expect((await readMetadata(db)).filter((row) => row.active)).toHaveLength(4)
   })
+
+  test('多条兄弟路由共用同一个参数化组件时，页面声明不该被判成「多个旧菜单」', async () => {
+    const { db, service } = await harness()
+    const scada = directory('directory:/scada', '组态', '/scada', null)
+    // 实测形态（`V20261222__system_page_canvas_menu.sql`）：十条「（画布）」菜单
+    // 共用 `scada/published/index`，各自用**路由末段**当画面 code。它们不是同一页面，
+    // 而是同一个参数化组件的十个地址。旧判据只比 component，`legacy.length` 直接是 10，
+    // 整批同步 400，登录后拉权限/菜单永远失败（前端停在骨架屏）。
+    await insertMenu(db, { id: 9000000000031, name: '岗位管理（画布）', parentId: 9000000000020, path: '/scada/post-page', component: 'scada/published/index' })
+    await insertMenu(db, { id: 9000000000032, name: '角色管理（画布）', parentId: 9000000000020, path: '/scada/role-page', component: 'scada/published/index' })
+    await insertMenu(db, { id: 9000000000020, name: '组态', type: 1, path: '/scada', component: '' })
+
+    const published = declaration({
+      metaId: '@example/items:scada-published',
+      name: '已发布页面',
+      component: 'scada/published/index',
+      path: 'published',
+      parentMetaId: 'directory:/scada',
+      visible: false,
+    })
+    // 不抛 400，且**一个旧画布行都不许被认领/删除**：它们是别的页面。
+    expect(await service.synchronize(catalogOf([scada, published]))).toBe(2)
+    for (const id of [9000000000031, 9000000000032]) {
+      expect(await readMenu(db, id)).not.toBeNull()
+    }
+    // 声明得到自己的一行（按页内身份兜底，或按新编号插入），不与兄弟路由共用 menu_id。
+    const declared = stableMenuId('host:@example/items:scada-published')
+    expect((await readMenu(db, declared))?.component).toBe('scada/published/index')
+  })
+
+  test('认领的旧行会迁到声明的父级：旧父级是历史位置，不是人工覆盖', async () => {
+    const { db, service } = await harness()
+    const outer = directory('directory:/outer', '外部', '/outer', null)
+    expect(await service.synchronize(catalogOf([outer]))).toBe(1)
+    const outerId = stableMenuId('host:directory:/outer')
+    // 种子/外部写入：页面挂在 `/outer` 下，没有任何元数据行（管理员没动过它）。
+    // 这是「认领」的另一半隐患：库里那行与源码默认值不同的**所有**字段都会被
+    // `decideOverrides` 当成人工覆盖，`parentId` 也不例外 —— 于是声明里算出来的
+    // 父级永远写不进去，页面停在旧目录下；旧目录一被清理就成了孤儿。
+    await insertMenu(db, {
+      id: 17, name: '设备', parentId: outerId, path: 'items', component: 'items/index',
+    })
+
+    // 源码把它改挂到根级（地址仍是 `/outer/items` 的那个页面本身不搬家也会认回，
+    // 这里换成根级声明 + 相对路径 `outer/items` 保持同一完整地址）。
+    expect(await service.synchronize(catalogOf([
+      declaration({ metaId: '@example/items:items', parentMetaId: null, path: '/outer/items' }),
+    ]))).toBe(1)
+    // 根级在库里是 `NULL`（`parentId ?? 0` 在读取侧归一，落库侧保留 null）。
+    expect((await readMenu(db, 17))?.parentId).toBeNull()
+  })
+
+  test('旧「菜单目录」组行（空组件）占着声明地址时被接管清理，而不是留下两条同址路由', async () => {
+    const { db, service } = await harness()
+    const infra = directory('directory:/infra', '基础设施', '/infra', null)
+    // 实测形态（aio_studio_dev 全链迁移后的历史数据）：`基础设施` 下有一行
+    // `文件管理`，它是 `type=2`、`component` 为空的「菜单目录」分组行，
+    // 真页面 `文件列表` 是它的孩子（地址 `/infra/file/file`）。
+    // 源码声明则是 `文件管理` 直接挂 `/infra` 下、地址 `/infra/file`。
+    // 组行自己占着声明要用的地址，不接管就会两条同址，前端把 `/infra/file` 整体停用。
+    await insertMenu(db, { id: 2, name: '基础设施', type: 1, path: '/infra', component: '' })
+    await insertMenu(db, { id: 1243, name: '文件管理', parentId: 2, path: 'file', component: '' })
+    await insertMenu(db, { id: 1090, name: '文件列表', parentId: 1243, path: 'file', component: 'infra/file/index' })
+    // 壳下面还有**另一个兄弟页面**：种子里 `文件配置`（1237）与 `文件列表` 平级，
+    // 共同前缀只是壳的路径段。清除壳时它必须被上提到 `/infra` 并保持自己的相对路径。
+    await insertMenu(db, { id: 1237, name: '文件配置', parentId: 1243, path: 'file-config', component: 'infra/file-config/index' })
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [2, 1243])
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [2, 1090])
+
+    const file = declaration({
+      metaId: '@example/items:infra-file',
+      name: '文件管理',
+      component: 'infra/file/index',
+      path: 'file',
+      parentMetaId: 'directory:/infra',
+    })
+    const fileConfig = declaration({
+      metaId: '@example/items:infra-file-config',
+      name: '文件配置',
+      component: 'infra/file-config/index',
+      path: 'file-config',
+      parentMetaId: 'directory:/infra',
+    })
+    expect(await service.synchronize(catalogOf([infra, file, fileConfig]))).toBe(3)
+
+    // 认领的是**真页面行**（1090，它带着组件），不是空壳组行 1243：
+    // 页面被搬到声明地址 `/infra/file`、挂到 `/infra` 目录下，menu_id 不换
+    // （否则角色授权与页内按钮会一起失效）。
+    const kept = await readMenu(db, 1090)
+    expect(kept?.component).toBe('infra/file/index')
+    expect(kept?.path).toBe('file')
+    expect(kept?.parentId).toBe(2)
+    // 空壳组行 1243 被删除；它上面的授权并到真页面行。
+    expect(await readMenu(db, 1243)).toBeNull()
+    expect(await readRoleMappings(db)).toEqual([{ roleId: 2, menuId: 1090 }])
+    // 兄弟页面 1237 仍在自己那一行上，被上提到 `/infra` 而不是缩进成 1090 的孩子：
+    // 挂到 1090 下面会让侧栏多一层「文件管理 › 文件配置」，地址还会变成 /infra/file/file-config。
+    const sibling = await readMenu(db, 1237)
+    expect(sibling?.parentId).toBe(2)
+    expect(sibling?.path).toBe('file-config')
+    // 全表只剩三条行（目录 + 两个页面），没有第二行还能拼出 `/infra/file`。
+    expect(await countMenus(db)).toBe(3)
+  })
+
+  test('种子里「菜单目录」组行把真页面藏在下一层时，页面被认领并搬到声明地址', async () => {
+    const { db, service } = await harness()
+    // 实测形态（`aio_studio_dev` 从零迁移 + 同步后的历史数据，2026-12-05）：
+    // 每棵「菜单目录」组行（`type=2`、空 `component`）下面藏着真页面，相对路径挂在组行之后 ——
+    // 于是页面地址是 `/infra/file/file`、`/infra/log/api-access-log`，而源码声明要的是
+    // `/infra/file`、`/infra/api-access-log`。
+    //
+    // 认领判据必须是 component（页面在构建里唯一），不能是地址：地址对不上恰恰是要修的东西。
+    // 按地址认不到旧行时的症状是「每次同步都新插一行」，旧行还留在组行下面。
+    await insertMenu(db, { id: 2, name: '基础设施', type: 1, path: '/infra', component: '' })
+    await insertMenu(db, { id: 1243, name: '文件管理', parentId: 2, path: 'file', component: '' })
+    await insertMenu(db, { id: 1090, name: '文件列表', parentId: 1243, path: 'file', component: 'infra/file/index' })
+    await insertMenu(db, { id: 1237, name: '文件配置', parentId: 1243, path: 'file-config', component: 'infra/file-config/index' })
+    await insertMenu(db, { id: 1083, name: 'API 日志', parentId: 2, path: 'log', component: '' })
+    await insertMenu(db, { id: 1078, name: '访问日志', parentId: 1083, path: 'api-access-log', component: 'infra/api-access-log/index' })
+    await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [2, 1090])
+
+    const infra = directory('directory:/infra', '基础设施', '/infra', null)
+    const file = declaration({ metaId: '@example/items:infra-file', name: '文件管理', component: 'infra/file/index', path: 'file', parentMetaId: 'directory:/infra' })
+    const fileConfig = declaration({ metaId: '@example/items:infra-file-config', name: '文件配置', component: 'infra/file-config/index', path: 'file-config', parentMetaId: 'directory:/infra' })
+    const accessLog = declaration({ metaId: '@example/items:infra-api-access-log', name: 'API 访问日志', component: 'infra/api-access-log/index', path: 'api-access-log', parentMetaId: 'directory:/infra' })
+    expect(await service.synchronize(catalogOf([infra, file, fileConfig, accessLog]))).toBe(4)
+
+    // 三页都留在原来的 menu_id 上（授权不丢），父级与相对路径被搬到声明值。
+    for (const [id, path] of [[1090, 'file'], [1237, 'file-config'], [1078, 'api-access-log']] as const) {
+      const row = await readMenu(db, id)
+      expect(row?.parentId).toBe(2)
+      expect(row?.path).toBe(path)
+    }
+    expect(await readRoleMappings(db)).toEqual([{ roleId: 2, menuId: 1090 }])
+    // 声明地址上的空壳组行 1243 被清掉；`API 日志` 组行留着也不会再出现在侧栏
+    // （没有 component 就没有路由，`buildNavigation` 按不可达过滤）。
+    expect(await readMenu(db, 1243)).toBeNull()
+    // 没有多插出来的页面行：总数 = 目录 1 + 三个页面 + 未声明的组行 1。
+    expect(await countMenus(db)).toBe(5)
+  })
 })
 
 describe('空库首次同步', () => {

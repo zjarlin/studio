@@ -25,6 +25,7 @@
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@smallwei/avue": "^3.10.0",
     "axios": "^1.22.0",

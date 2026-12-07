@@ -14,6 +14,11 @@ import CurlImportDialog from './CurlImportDialog.vue'
 // 资产从哪来（项目、应用、工作区）由宿主传入，包只按 API 类型过滤并使用注入的端口落库/调用。
 // 展示成卡片矩阵而不是表格：接口资产的识别点是「方法 + 名称 + URL」这一组短信息，
 // 表格的固定列宽会把长 URL 压成省略号，矩阵按内容自适应反而一眼能扫完整地址。
+// `folders` 是字典（`id → 文件夹`）：容器与卡片/对话框按 id 查找，下拉则要遍历列表。
+// 模板里直接 `v-for="folder in folders"` 展开的是键值对数组，`folder.id` 恒为 undefined ——
+// 下拉项因此既没有名字也没有值。这里只做一次 `Object.values()`，字典仍是唯一真源。
+const folderList = computed(() => Object.values(folders))
+
 const props = withDefaults(
     defineProps<{
         /** 调用上下文标识；变化时自动关闭对话框并清空草稿。 */
@@ -183,7 +188,7 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
                 <ElOption label="全部接口" :value="null" />
                 <ElOption label="未分类" value="" />
                 <ElOption
-                  v-for="folder in folders"
+                  v-for="folder in folderList"
                   :key="folder.id"
                   :label="folder.name"
                   :value="folder.id"
@@ -218,7 +223,7 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
             <CardMatrix v-if="view.items.length" ref="matrix" :items="view.items" :key-of="(asset) => asset.id"
                 v-slot="{ item: asset }">
                 <ApiAssetCard :asset="asset" :disabled="disabled || saving" :selected="asset.code === selectedCode"
-                    :folders="folders"
+                    :folders="folderList"
                     @edit="openEdit" @remove="remove"
                     @move="(folderId) => moveToFolder(asset, folderId)" />
             </CardMatrix>
@@ -235,7 +240,7 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
         <CurlImportDialog v-model="curlVisible" :refine="ports.refineCurl" @fill="fillFromCurl" />
         <ApiEditDialog v-model="dialogVisible" :form="form" :methods="METHODS" :saving="saving" :testing="testing"
             :test-result="testResult" :test-error="testError" :existing="existing" :logic-editor="logicEditor"
-            :logic-running="logicRunning" :logic-result="logicResult" :logic-error="logicError" :folders="folders"
+            :logic-running="logicRunning" :logic-result="logicResult" :logic-error="logicError" :folders="folderList"
             @save="save()" @test="save(true)" @test-logic="runLogicTest()" />
     </section>
 </template>
