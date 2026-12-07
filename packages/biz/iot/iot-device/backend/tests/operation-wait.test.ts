@@ -465,3 +465,102 @@ describe('OperationExecutionService.executeAndWait', () => {
     expect(rows.get(OPERATION_ID)?.state).toBe('REJECTED')
   })
 })
+
+describe('OperationWorker 终态回写失败', () => {
+  test('领取后失败终态写不回去：抛出明确错误，不在 RUNNING 上静默悬挂', async () => {
+    const operation = {
+      id: OPERATION_ID,
+      nodeId: NODE_ID,
+      deviceId: DEVICE_ID,
+      tenantId: '7',
+      kind: 'WRITE',
+      key: 'level',
+      revision: '3',
+      input: { key: 'level', value: 42, requestKey: 'request-1' },
+    }
+    let completed = false
+    const store = {
+      claimOperation: async () => operation,
+      completeOperation: async () => {
+        completed = true
+        throw new Error('probe: 终态写回失败')
+      },
+    }
+    const worker = new OperationWorker(
+      // 让执行阶段自己失败，进入 catch 的终态回写分支。
+      { view: async () => { throw new Error('probe: 装配读取失败') } } as never,
+      store as never,
+      {} as PlcRuntime,
+      new DeviceClientRuntime([]),
+    )
+
+    await expect(worker.executePending(OPERATION_ID, NODE_ID)).rejects.toThrow(
+      /执行失败，且失败终态回写失败：probe: 装配读取失败；回写错误：probe: 终态写回失败/,
+    )
+    expect(completed).toBe(true)
+  })
+})
+
+describe('OperationExecutionService 执行异常', () => {
+  test('端口已领单后抛错：不再等到 RUNNING 超时，错误信息原样可见', async () => {
+    const { db, rows } = memoryOperations()
+    const restore = installServiceResolver({
+      getAll: <T>(token: unknown) => token === OPERATION_EXECUTOR
+        ? [{
+          executePending: async (id: string) => {
+            // 模拟「已领取、记录变 RUNNING，但终态回写失败」。
+            const row = rows.get(id)
+            if (row !== undefined) row.state = 'RUNNING'
+            throw new Error('probe: 终态回写失败')
+          },
+        } satisfies OperationExecutor as T]
+        : [],
+    })
+    try {
+      // executeAndWait 自己先 claim 一条 PENDING；端口把它置 RUNNING 后拒绝。
+      await expect(new OperationExecutionService(db as never, views as never)
+        .executeAndWait('device', DEVICE_ID, '7', 'WRITE', {
+          expectedRevision: '3',
+          key: 'level',
+          value: 42,
+          requestKey: 'request-1',
+        }, 2_000)).rejects.toThrow(/设备写入执行异常：probe: 终态回写失败/)
+    } finally {
+      restore()
+    }
+  })
+
+  test('端口在记录仍 PENDING 时拒绝：继续轮询，不把拒绝误报成执行异常', async () => {
+    const { db, rows } = memoryOperations()
+    const restore = installServiceResolver({
+      getAll: <T>(token: unknown) => token === OPERATION_EXECUTOR
+        ? [{
+          executePending: async () => {
+            setTimeout(() => {
+              const row = rows.get(OPERATION_ID)
+              if (row !== undefined) {
+                row.state = 'FAILED'
+                row.result = JSON.stringify({ state: 'FAILED', error: '协议失败' })
+                row.completed_at = '2026-01-01T00:00:01Z'
+              }
+            }, 20)
+            throw new Error('probe: 领单 SQL 短暂失败')
+          },
+        } satisfies OperationExecutor as T]
+        : [],
+    })
+    try {
+      const record = await new OperationExecutionService(db as never, views as never)
+        .executeAndWait('device', DEVICE_ID, '7', 'WRITE', {
+          expectedRevision: '3',
+          key: 'level',
+          value: 42,
+          requestKey: 'request-1',
+        }, 2_000)
+      // 记录仍是 PENDING 时拒绝只表示没抢到；真实终态由另一条链写回。
+      expect(record.state).toBe('FAILED')
+    } finally {
+      restore()
+    }
+  })
+})

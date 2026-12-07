@@ -28,6 +28,21 @@ interface StepResult {
   readonly error?: string
 }
 
+/**
+ * 已领取的指令执行失败，且失败终态也没有写回。
+ *
+ * 记录此刻通常仍是 `RUNNING`。同步调用方必须能看见这条错误，否则只能等到
+ * 超时后拿到 `设备写入状态：RUNNING`，既丢失真实原因，也会误以为可以立即重试。
+ * 这是执行端口与同步等待之间的内部信号，由 `OperationExecutionService` 转成
+ * 平台错误；错误文案保留执行失败的原始原因与回写失败的原因。
+ */
+export class OperationTerminalWriteError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'OperationTerminalWriteError'
+  }
+}
+
 const DEFAULT_BATCH = 16
 
 export class OperationWorker {
@@ -56,7 +71,9 @@ export class OperationWorker {
    * 返回 `false` 表示记录不存在、不属于 `deviceNodeId`，或已不在 PENDING
    * （可能被别的进程先领走了）。调用方会继续等轮询循环回写终态，不会把
    * 「没抢到」误报成失败；协议不支持等执行错误由 `execute()` 自己落 FAILED
-   * 并返回 `true`。
+   * 并返回 `true`。只有「已经领到单，但连 FAILED 都写不回去」才会抛出
+   * {@link OperationTerminalWriteError}，让同步调用方看到原始错误而不是一个
+   * 看似仍在执行的 `RUNNING`。
    */
   async executePending(operationId: string, deviceNodeId: string): Promise<boolean> {
     const operation = await this.store.claimOperation(operationId, deviceNodeId)
@@ -83,10 +100,17 @@ export class OperationWorker {
       }
       throw new Error(`不支持的操作类型：${operation.kind}`)
     } catch (error) {
-      await this.store.completeOperation(operation.id, 'FAILED', {
-        state: 'FAILED',
-        error: errorMessage(error),
-      })
+      try {
+        await this.store.completeOperation(operation.id, 'FAILED', {
+          state: 'FAILED',
+          error: errorMessage(error),
+        })
+      } catch (writeError) {
+        throw new OperationTerminalWriteError(
+          `操作 ${operation.id} 执行失败，且失败终态回写失败：${errorMessage(error)}；回写错误：${errorMessage(writeError)}`,
+          { cause: error },
+        )
+      }
     }
   }
 

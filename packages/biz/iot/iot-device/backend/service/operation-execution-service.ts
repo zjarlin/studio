@@ -111,11 +111,21 @@ export interface OperationExecutor {
   /**
    * 尝试执行一条 `PENDING` 记录；不属于本进程/无法执行时返回 `false`。
    *
+   * `false` 表示**没有领到单**（记录不存在、归属不符或已被别的执行者领走），
+   * 调用方会退化为轮询。已经领到单之后出现的执行异常必须抛出，让同步调用方
+   * 拿到真实错误；尤其是失败终态回写失败时记录可能仍是 `RUNNING`，不能只靠
+   * 轮询到预算耗尽后返回一个状态字符串。
+   *
    * `deviceNodeId` 是**服务端强制**的归属判据：端口只接受属于这台设备的记录，
    * 调用方不能拿别的租户/设备的 id 让本进程领单。租户归属由 `AssemblyViewService`
    * 在创建记录前已经校验，这里挡住「内部调用方直接传 id」的越权路径。
    */
   executePending(operationId: string, deviceNodeId: string): Promise<boolean>
+}
+
+/** 执行端口抛出的异常，先作为值保存，待与记录状态一起判定。 */
+interface ExecutorFailure {
+  readonly error: unknown
 }
 
 export const OPERATION_EXECUTOR: unique symbol = Symbol.for('zjarlin.iot.operation-executor')
@@ -199,10 +209,11 @@ export class OperationExecutionService {
     const deadline = Date.now() + budget
     const record = await this.executeWithin(view, operation, input)
     if (record.state !== 'PENDING' && record.state !== 'RUNNING') return record
-    // 同一进程跑 worker 时让它立即领这一条，避免干等一个 500ms 的轮询周期；
-    // 端口缺席、领单失败或执行超过预算都退化为轮询，不改变语义。
-    await this.kickExecutor(record.id, view.nodeId, deadline)
-    return await this.awaitTerminal(record.id, deadline)
+    // 同一进程跑 worker 时让它立即领这一条，避免干等一个 500ms 的轮询周期。
+    // 端口缺席、没有领到单或执行超过预算都退化为轮询；已经领到单后的执行异常
+    // 会由 `kickExecutor()` 带回，交给 `awaitTerminal()` 与记录状态一起判定。
+    const failure = await this.kickExecutor(record.id, view.nodeId, deadline)
+    return await this.awaitTerminal(record.id, deadline, failure, operation)
   }
 
   /** 采集 worker 的立即执行端口；**调用期**解析，理由见 {@link OPERATION_EXECUTOR}。 */
@@ -218,22 +229,33 @@ export class OperationExecutionService {
    * 操作记录 id。迟到的执行结果仍会由 worker 自己回写，不丢失。
    *
    * 端口**拒绝**不等于指令失败：拒绝可能来自领单 SQL 短暂失败，记录仍是
-   * `PENDING`，worker 的轮询循环下一轮还会领到。所以这里吞掉拒绝、退化为
-   * 等轮询，而不是把 500 暴露给调用方；真正执行失败由 `OperationWorker`
-   * 自己写 `FAILED`，调用方随后读到的是真实终态。
+   * `PENDING`，worker 的轮询循环下一轮还会领到。所以这里不直接把异常变成
+   * 500，而是把它交给 `awaitTerminal()`：只有记录已经是 `RUNNING`（说明这
+   * 次调用确实领到了单）时才把执行异常暴露给调用方；仍是 `PENDING` 就继续
+   * 按轮询等待。真正执行失败且 `FAILED` 回写成功时，worker 正常返回，调用方
+   * 随后读到的是真实终态。
    */
-  private async kickExecutor(id: string, deviceNodeId: string, deadline: number): Promise<void> {
+  private async kickExecutor(id: string, deviceNodeId: string, deadline: number): Promise<ExecutorFailure | undefined> {
     const executor = this.executor
     if (executor === undefined) return
     const remaining = deadline - Date.now()
     if (remaining <= 0) return
+    // Bun 与 DOM 的 `setTimeout` 返回类型不同；这里只保存可交给 `clearTimeout` 的句柄。
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      await Promise.race([
-        // 端口拒绝与超时同义：继续轮询，不再把异常抛给控制器。
-        executor.executePending(id, deviceNodeId).catch(() => undefined),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, remaining)
+      return await Promise.race([
+        // 把拒绝转成值而不是在这里判类型：是否需要暴露还要看回读到的记录状态。
+        executor.executePending(id, deviceNodeId).then(
+          () => undefined,
+          (error: unknown) => ({ error }),
+        ),
+        // 与文件内其它等待保持同一写法：不把定时器句柄存进联合类型，
+        // 只用闭包标志让 `finally` 放行（Bun 与 DOM 的 Timer 类型不兼容）。
+        new Promise<ExecutorFailure | undefined>((resolve) => {
+          timer = setTimeout(() => {
+            timer = undefined
+            resolve(undefined)
+          }, remaining)
         }),
       ])
     } finally {
@@ -241,17 +263,46 @@ export class OperationExecutionService {
     }
   }
 
-  /** 轮询一条操作记录的终态；超时或中途查不到时返回最后一次读到的记录。 */
-  private async awaitTerminal(id: string, deadline: number): Promise<OperationRecord> {
+  /**
+   * 轮询一条操作记录的终态；超时或中途查不到时返回最后一次读到的记录。
+   *
+   * 如果执行端口抛过错，而记录仍是 `RUNNING`，说明领单已经成功、执行阶段失败
+   * 且失败终态没有写回。此时立即抛出带原始错误信息的冲突错误：继续等只会把
+   * 真实原因掩盖成 `设备写入状态：RUNNING`，并诱导调用方重复下发。记录仍是
+   * `PENDING` 时则视为端口拒绝/没抢到，继续轮询。
+   */
+  private async awaitTerminal(
+    id: string,
+    deadline: number,
+    failure: ExecutorFailure | undefined,
+    operation: OperationKind,
+  ): Promise<OperationRecord> {
     let latest = await this.readOperation(id)
+    if (failure !== undefined && latest.state === 'RUNNING') {
+      throw this.executionFailure(operation, id, latest.state, failure.error)
+    }
     // 首次等待前先让出一次事件循环：worker 的领单循环在另一条异步链上，
     // 同步走完整个检查会让「刚领到单」永远读不到。
     while (latest.state === 'PENDING' || latest.state === 'RUNNING') {
       if (Date.now() >= deadline) return latest
       await new Promise((resolve) => setTimeout(resolve, OPERATION_WAIT_POLL_MILLIS))
       latest = await this.readOperation(id)
+      if (failure !== undefined && latest.state === 'RUNNING') {
+        throw this.executionFailure(operation, id, latest.state, failure.error)
+      }
     }
     return latest
+  }
+
+  /** 把执行端异常转成平台冲突错误，保留原始错误文案与操作记录 id。 */
+  private executionFailure(
+    operation: OperationKind,
+    id: string,
+    state: string,
+    error: unknown,
+  ): Error {
+    const label = operation === 'WRITE' ? '设备写入' : '设备动作'
+    return platformError('conflict', `${label}执行异常：${errorMessage(error)}，操作记录：${id}，当前状态：${state}`)
   }
 
   /** 按主键回读一条操作记录；不存在时抛错，不返回伪造记录。 */
@@ -387,6 +438,10 @@ function truthy(value: unknown): boolean {
 
 function text(value: unknown): string {
   return value === null || value === undefined ? '' : String(value)
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /**
