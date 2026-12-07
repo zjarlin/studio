@@ -394,6 +394,29 @@ export function visibleDrivers(): readonly DriverDescriptor[] {
 }
 
 /**
+ * 一条连接能否接结构化事件：只看目录声明里有没有 `EVENTS`。
+ *
+ * 装配保存必须用这个判据，不能自己列 driverId：
+ * - OPC UA / MQTT 在 `INSTALLED` 里声明 `EVENTS`；
+ * - plc4x 家族没有结构化事件通道，目录里也就没有这一项；
+ * - 运行期源码驱动由 `driversWithRuntime()` 追加，当前不声明事件能力。
+ *
+ * 查不到目录项时按**不支持**处理：保存期已经能确定这条连接的驱动不存在或未装载，
+ * 放行只会让 worker 在启动后才发现事件绑定永远跑不起来。条件事件不走这条判据。
+ */
+export function connectionSupportsEvents(
+  connection: { readonly driverId?: string | null; readonly protocolCode?: string | null },
+  descriptors: readonly PlcDriverDescriptor[] = BUILTIN_DESCRIPTORS,
+): boolean {
+  const driverId = String(connection.driverId ?? '').trim()
+  const protocolCode = String(connection.protocolCode ?? '').trim()
+  const driver = driversOf(descriptors).find((item) =>
+    (driverId !== '' && item.driverId === driverId)
+    || (protocolCode !== '' && item.code === protocolCode))
+  return driver?.operations.includes('EVENTS') === true
+}
+
+/**
  * 有地址转换的协议（`PLC4X_PROTOCOLS`）与驱动声明的一致性守卫。
  *
  * 两处清单漂移的症状是「下拉里有这个协议、配了地址却转换不了」——没有任何报错，

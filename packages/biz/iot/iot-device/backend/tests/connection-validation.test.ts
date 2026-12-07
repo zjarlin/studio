@@ -9,7 +9,7 @@
  * 停用草稿整段跳过。下面只钉「离线可判定」的判据；真实建链与读写属于采集 worker。
  */
 import { describe, expect, test } from 'bun:test'
-import { validateConnection } from '../service/connection-validation.ts'
+import { validateConnection, validateEventConnections } from '../service/connection-validation.ts'
 import type { AssemblyPlan } from '../service/assembly-plan.ts'
 import type { AssemblyConfiguration, ConnectionConfiguration } from '../../shared/assembly.ts'
 
@@ -229,5 +229,67 @@ describe('订阅型连接的离线地址准备', () => {
       name: 'UA', driverId: 'opcua', protocolCode: 'opcua',
       connectionString: 'http://127.0.0.1:4840',
     }), plan))).toMatch(/opc\.tcp/)
+  })
+})
+
+describe('原生事件的连接能力：与 worker 的 supportsEvents 同义', () => {
+  test('plc4x 连接上放原生事件 → 拒绝，点名事件', () => {
+    const configuration = {
+      connections: [connectionOf()],
+      events: [{
+        key: 'alarm', connectionId: 'conn-1',
+        subscription: { address: 'holding-register:1', fields: ['code'] },
+        intervalMillis: 1000,
+      }],
+    }
+    expect(messageOf(() => validateEventConnections(configuration)))
+      .toBe('连接协议不支持原生事件：alarm')
+  })
+
+  test('MQTT / OPC UA 声明 EVENTS → 放行', () => {
+    expect(() => validateEventConnections({
+      connections: [connectionOf({
+        name: 'Broker', driverId: 'mqtt', protocolCode: 'mqtt',
+        connectionString: 'mqtt:tcp://127.0.0.1:1883',
+      })],
+      events: [{
+        key: 'mqtt-alarm', connectionId: 'conn-1',
+        subscription: { address: 'plant/+/alarm', fields: ['code'] },
+        intervalMillis: 1000,
+      }],
+    })).not.toThrow()
+    expect(() => validateEventConnections({
+      connections: [connectionOf({
+        name: 'UA', driverId: 'opcua', protocolCode: 'opcua',
+        connectionString: 'opc.tcp://127.0.0.1:4840',
+      })],
+      events: [{
+        key: 'ua-alarm', connectionId: 'conn-1',
+        subscription: { address: 'ns=2;s=Alarm', fields: ['code'] },
+        intervalMillis: 1000,
+      }],
+    })).not.toThrow()
+  })
+
+  test('条件事件只读属性 → 不判协议能力', () => {
+    expect(() => validateEventConnections({
+      connections: [connectionOf()],
+      events: [{
+        key: 'high', connectionId: 'conn-1',
+        condition: { propertyKey: 'power', operator: '>', value: 100 },
+        intervalMillis: 1000,
+      }],
+    })).not.toThrow()
+  })
+
+  test('连接不在本次装配中 → 交给既有连接映射报错，不抢文案', () => {
+    expect(() => validateEventConnections({
+      connections: [connectionOf()],
+      events: [{
+        key: 'ghost', connectionId: 'missing',
+        subscription: { address: 'ns=2;s=Alarm', fields: [] },
+        intervalMillis: 1000,
+      }],
+    })).not.toThrow()
   })
 })

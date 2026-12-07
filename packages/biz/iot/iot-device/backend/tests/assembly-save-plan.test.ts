@@ -358,6 +358,123 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+  describe('原生事件的连接能力（保存期按驱动目录判）', () => {
+    /**
+     * 前端新建原生事件时按 `operations.includes('EVENTS')` 过滤连接，但 HTTP
+     * 直调保存仍可以写入一条挂到 plc4x 连接上的绑定。worker 只会在启动后告警
+     * 并永久跳过，页面却显示保存成功 —— 这条判据必须停在保存动作上。
+     *
+     * 判据只在装配启用时生效：停用草稿整段跳过现场连接检查，与 JVM 的
+     * `963..1001` 同条件；否则「先把草稿存下来、再改连接」会被堵死。
+     */
+    test('启用装配的 plc4x 连接上放原生事件 → 保存期 400，revision 不推进', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const configuration = await roundTripConfiguration(fixture)
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          events: [{ ...configuration.events[0]!, connectionId: 'conn-1' }],
+        }))
+        // 夹具连接是 `plc4x:modbus-tcp`，目录声明只有 READ/WRITE/OBSERVE。
+        expect(message).toBe('连接协议不支持原生事件：alarm')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('停用草稿不判事件协议能力（与 JVM 的启用条件一致）', async () => {
+      await withFixture(async (fixture) => {
+        const configuration = await roundTripConfiguration(fixture)
+        const saved = await saveRoundTrip(fixture, {
+          enabled: false,
+          events: [{ ...configuration.events[0]!, connectionId: 'conn-1' }],
+        })
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.subscription).toEqual({
+          address: 'ns=2;s=Alarm',
+          fields: ['code'],
+        })
+      })
+    })
+
+    test('MQTT 连接上的原生事件 → 仍可保存；主题按原值读回', async () => {
+      await withFixture(async (fixture) => {
+        const configuration = await roundTripConfiguration(fixture)
+        const saved = await saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          connections: [{
+            ...configuration.connections[0]!,
+            name: 'Broker',
+            driverId: 'mqtt',
+            protocolCode: 'mqtt',
+            connectionString: 'mqtt:tcp://127.0.0.1:1883',
+          }],
+          events: [{
+            ...configuration.events[0]!,
+            connectionId: 'conn-1',
+            subscription: { address: 'plant/+/alarm', fields: ['code'] },
+          }],
+        })
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.subscription).toEqual({
+          address: 'plant/+/alarm',
+          fields: ['code'],
+        })
+      })
+    })
+
+    test('OPC UA 连接上的原生事件 → 仍可保存；NodeId 原值保留', async () => {
+      await withFixture(async (fixture) => {
+        const configuration = await roundTripConfiguration(fixture)
+        const saved = await saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          connections: [{
+            ...configuration.connections[0]!,
+            name: 'Server',
+            driverId: 'opcua',
+            protocolCode: 'opcua',
+            connectionString: 'opc.tcp://127.0.0.1:4840',
+          }],
+          // 保存期的 OPC UA 地址准备会校验属性读写地址；改用 OPC UA 连接时
+          // 点位地址也必须是 NodeId，否则先被既有连接校验拒绝。
+          properties: [{
+            ...configuration.properties[0]!,
+            readAddress: 'ns=2;s=Power',
+          }],
+        })
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.subscription).toEqual({
+          address: 'ns=2;s=Alarm',
+          fields: ['code'],
+        })
+      })
+    })
+
+    test('条件事件不受能力判据影响：启用的 plc4x 连接上仍可保存', async () => {
+      await withFixture(async (fixture) => {
+        const configuration = await roundTripConfiguration(fixture)
+        const saved = await saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          // 条件事件只读属性，不建协议事件订阅，驱动不需要声明 EVENTS。
+          events: [{
+            key: 'alarm',
+            connectionId: 'conn-1',
+            condition: { propertyKey: 'power', operator: '>', value: 100 },
+            intervalMillis: 1000,
+          } as never],
+        })
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.condition).toMatchObject({
+          propertyKey: 'power',
+          operator: '>',
+        })
+      })
+    })
+  })
+
   test('事件观察周期越界 → 事务内编译失败，revision 不推进', async () => {
     await withFixture(async (fixture) => {
       const views = new AssemblyViewService(fixture.db)

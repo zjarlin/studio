@@ -38,7 +38,7 @@ import type {
 import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'
-import { validateConnection } from './connection-validation.ts'
+import { validateConnection, validateEventConnections } from './connection-validation.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
 import { coreConflicts, hasCapabilities, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
@@ -299,6 +299,11 @@ export class AssemblyWriteService {
             if (connection.enabled !== true) continue
             validateConnection(connection, plan)
           }
+          // 原生事件只能落在声明 `EVENTS` 的连接上。前端新建时按目录过滤，但 HTTP
+          // 直调仍可以写入一条 plc4x 连接上的事件绑定；worker 只会在启动后告警并
+          // 永久跳过，页面却显示保存成功。这里排在协议码/地址校验之后，已有错误
+          // 文案优先；停用草稿与 JVM 一样整段跳过。
+          validateEventConnections(input)
         }
       }
 

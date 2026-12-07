@@ -340,6 +340,34 @@ describe('CollectionWorker 事件订阅', () => {
     expect(call.cancelled).toBe(1)
   })
 
+  test('存量事件把可空 subscription 写成 null 时不阻塞整台设备采集', async () => {
+    // 库里的 JSON 按原样展开，旧 JVM 数据可能带着 `subscription: null`。
+    // 只判 `!== undefined` 会在读 `.address` 时抛 TypeError，整台设备的
+    // 采集任务在启动阶段退出；这里应把它当成「没有原生订阅」并继续。
+    const legacy = {
+      key: 'legacy',
+      connectionId: 'c-opcua',
+      subscription: null,
+      intervalMillis: 1_000,
+    } as unknown as EventBinding
+    const { worker, eventCalls } = harness({
+      events: [legacy],
+      checkpoint: futureCheckpoint(),
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => { logged.push(args) }
+    try {
+      await worker.tick()
+      // 没有条件也没有可用的原生订阅：不应建订阅，采集任务仍正常存活。
+      expect(eventCalls).toHaveLength(0)
+      expect(logged.some((args) => String(args[0]).includes('legacy'))).toBe(false)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
   test('采集任务把 19 位租户以十进制文本交给装配视图', async () => {
     // `active()` 的租户来自 `CAST(tenant_id AS TEXT)`。若在运行时又转回 number，
     // 19 位编号会先舍入，视图按另一个租户查节点，采集任务仍会“正常”空转。

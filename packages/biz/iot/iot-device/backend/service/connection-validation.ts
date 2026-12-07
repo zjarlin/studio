@@ -31,13 +31,15 @@
  *   解析。TS 保持同一边界，避免保存期比 JVM 更严。
  */
 import { businessError } from '@zjarlin/system-api/backend'
-import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { allDrivers, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
 import { parseNodeId } from '@zjarlin/opcua-ts/backend'
 import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { pointToPlcTag } from '../runtime/address-converter.ts'
+import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
 import type {
+  AssemblyConfiguration,
   ConnectionConfiguration,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
@@ -108,6 +110,35 @@ export function validateConnection(
       } catch (error) {
         throw businessError(400, errorMessage(error))
       }
+    }
+  }
+}
+
+/**
+ * 原生事件绑定的连接能力检查。
+ *
+ * 前端新建事件时按目录 `EVENTS` 过滤连接，但 HTTP 直调仍可以把一条原生订阅
+ * 挂到 plc4x 连接上。worker 只会在启动后告警并永久跳过，页面却显示保存成功。
+ * 判据与 `CollectionWorker` 的 `devices.supportsEvents()` 同义：连接对应的协议
+ * 必须声明结构化事件通道。条件事件只读属性，不走这里。
+ */
+export function validateEventConnections(
+  configuration: Pick<AssemblyConfiguration, 'connections' | 'events'>,
+  descriptors?: readonly PlcDriverDescriptor[],
+): void {
+  for (const event of configuration.events) {
+    if (event.subscription === undefined) continue
+    const connection = configuration.connections.find(
+      (item) => item.id === event.connectionId || item.name === event.connectionId,
+    )
+    // 连接不存在由计划编译与连接映射先行拒绝；这里只判能力，避免换掉已有文案。
+    if (connection === undefined) continue
+    // 不传声明表时用目录的静态快照；带运行期源码驱动的调用方传入合并结果。
+    const supportsEvents = descriptors === undefined
+      ? connectionSupportsEvents(connection)
+      : connectionSupportsEvents(connection, descriptors)
+    if (!supportsEvents) {
+      throw businessError(400, `连接协议不支持原生事件：${event.key}`)
     }
   }
 }

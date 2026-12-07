@@ -28,6 +28,7 @@
  */
 export {
   allDrivers,
+  connectionSupportsEvents,
   driversOf,
   protocolDriftOf,
   visibleDrivers,

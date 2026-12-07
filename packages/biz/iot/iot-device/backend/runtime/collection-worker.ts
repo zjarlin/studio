@@ -236,10 +236,11 @@ export class CollectionWorker {
     connections: readonly ConnectionConfiguration[],
   ): void {
     for (const event of view.configuration.events) {
-      if (event.subscription !== undefined) {
+      const subscription = eventSubscriptionOf(event)
+      if (subscription !== undefined) {
         // 历史数据里可能存着空地址（写侧校验是后加的）。这类绑定在协议层必然失败，
         // 直接跳过并告警，避免 worker 用指数退避无限重建一条永远建不起来的订阅。
-        if (event.subscription.address.trim() === '') {
+        if (subscription.address.trim() === '') {
           console.warn(`[iot-worker] 事件 ${event.key} 的原生订阅地址为空，事件绑定未启动`)
           continue
         }
@@ -284,9 +285,10 @@ export class CollectionWorker {
     const tasks: Promise<void>[] = []
     const subscriptions = new Map<string, { connection: ConnectionConfiguration; events: EventBinding[] }>()
     for (const event of view.configuration.events) {
-      if (event.subscription !== undefined) {
+      const subscription = eventSubscriptionOf(event)
+      if (subscription !== undefined) {
         // 与 `warnUnsupportedEvents()` 同一条判据：空地址不建订阅，避免无效重连。
-        if (event.subscription.address.trim() === '') continue
+        if (subscription.address.trim() === '') continue
         const connection = connectionOfEvent(connections, event)
         if (connection === undefined || !this.devices.supportsEvents(connection)) continue
         const identity = subscriptionIdentity(connection, event)
@@ -741,13 +743,27 @@ function subscriptionIdentity(
   connection: ConnectionConfiguration,
   event: EventBinding,
 ): string {
-  const subscription = event.subscription
+  const subscription = eventSubscriptionOf(event)
   if (subscription === undefined) return ''
   return JSON.stringify([
     connection.id ?? connection.name,
     subscription.address,
     subscription.fields,
   ])
+}
+
+/**
+ * 事件绑定的原生订阅；旧 JVM 数据可能把可空字段写成 `null`。
+ *
+ * 类型上 `subscription?:` 不该是 `null`，但库里的 JSON 按原样展开，正常写路径之外
+ * 写入的存量行仍会带着它。若只判 `!== undefined`，随后读 `.address` 会抛
+ * `TypeError`，整台设备的采集任务在启动时就退出。这里统一收敛成「没有订阅」，
+ * 条件事件与坏数据都按各自分支继续处理。
+ */
+function eventSubscriptionOf(event: EventBinding): EventBinding['subscription'] {
+  const subscription = event.subscription
+  if (subscription === null || typeof subscription !== 'object') return undefined
+  return subscription
 }
 
 /** 事件绑定的连接 id 可能写成连接节点 id 或名称，两者都接受。 */
