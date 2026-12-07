@@ -65,6 +65,7 @@ import {
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { jsonTokenText } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
+import { dialectOf } from '../sql.ts'
 import type {
   AreaView,
   AssetConditions,
@@ -74,6 +75,7 @@ import type {
   CategoryView,
   DeviceBriefView,
   DeviceConfigView,
+  DeviceNodeTypeNodeView,
   DeviceProductView,
   DeviceView,
   DisplayConfigView,
@@ -140,6 +142,34 @@ const NOT_DELETED: FieldFilter = { kind: 'notEquals', property: 'deleted', value
 
 /** `CrudController` 的「不分页」取值集合（Kotlin `pageSize in (-1, 0, Int.MAX_VALUE)`）。 */
 const NO_LIMIT = new Set([-1, 0, 2147483647])
+
+/** `IotCatalogQueryServiceImpl.RECENT_ADDRESS_LIMIT`：最近地址最多回 10 条。 */
+const RECENT_ADDRESS_LIMIT = 10
+
+/**
+ * 供电拓扑设备类型树：`PowerTopologyCategoryType` 五个枚举值的固定投影。
+ *
+ * 冻结 Kotlin 的顺序是 `substation → low_voltage → {switch, cable, cabinet}`，
+ * 叶子节点同样带 `children` 空数组。写在模块常量里而不是每次请求新建：
+ * 它是纯静态字典，构造期建一次即可，也避免调用方误改返回值（类型是 readonly）。
+ */
+const POWER_TOPOLOGY_NODE_TYPES: readonly DeviceNodeTypeNodeView[] = [
+  {
+    code: 'substation',
+    desc: '变电站',
+    children: [
+      {
+        code: 'low_voltage',
+        desc: '低压受总',
+        children: [
+          { code: 'switch', desc: '刀闸', children: [] },
+          { code: 'cable', desc: '电缆', children: [] },
+          { code: 'cabinet', desc: '变电柜', children: [] },
+        ],
+      },
+    ],
+  },
+]
 
 /**
  * 产品读侧投影的**列集合**（顺序即响应键序里的实体段）。
@@ -509,6 +539,72 @@ export class GrmAssetReadService {
       ID_DESC,
     )
     return await decorateDevices(this.db, rows, tenantId)
+  }
+
+  /**
+   * `GET /iot/device/nodeType` —— 供电拓扑的设备类型树。
+   *
+   * 冻结实现 `IotCatalogQueryServiceImpl.findPowerTopologyCategoryTypeTree()` 不读库：
+   * 它把 `PowerTopologyCategoryType` 枚举投影成固定三层，叶子也带 `children = []`。
+   * 这里照抄同一棵树（实测 JVM 响应逐字节一致），**不要**改成查 `iot_device.node_type`
+   * —— 那是实例的类型值，不是可选项字典。
+   */
+  deviceNodeTypeTree(): readonly DeviceNodeTypeNodeView[] {
+    return POWER_TOPOLOGY_NODE_TYPES
+  }
+
+  /**
+   * `GET /iot/device/recent-addresses` —— 最近使用的设备地址（去重，最多 10 条）。
+   *
+   * ## 口径（照冻结 Kotlin 的三条判据）
+   *
+   * 1. `address IS NOT NULL AND address <> ''`：空串与 NULL 都不进候选；
+   * 2. 按 `address` 分组去重，每条只出现一次；
+   * 3. 顺序是 `MAX(update_time) DESC, MAX(create_time) DESC` —— 注意是**分组后的
+   *    最大值**，不是单行时间；同一地址有多台设备时，用最近那台的时间排位。
+   *
+   * ## 租户
+   *
+   * 冻结实现的查询体里没有 `tenant_id`，但 Jimmer 的全局 `TenantFilter`
+   * （`KShardingFilter<BaseTenant>`）会给每条 `BaseTenant` 查询自动补上
+   * `tenant_id = visitTenantId`。实测同一个库换 `tenant-id` 头会得到
+   * `AuthorizationException: 您无权访问该租户的数据`，而不是别的租户的地址 ——
+   * 所以这里必须显式带租户谓词，否则 TS 会跨租户泄露现场地址。
+   *
+   * ## 为什么 `deleted` 不加过滤
+   *
+   * 冻结实现没有对 `deleted` 加判据，Jimmer 的 `@LogicalDeleted("1")` 只影响
+   * **按 id 读写**与显式查询，这条聚合查询不带它；实测地址 `a` 同时存在
+   * `deleted = 1` 与 `0` 的行，它仍出现在结果里。这里照抄，**不**顺手补
+   * `deleted <> 1` —— 那会让「刚删掉的旧地址」从下拉框里消失，与基线不同。
+   *
+   * ## 方言
+   *
+   * 聚合与 `ORDER BY MAX(...)` 是 `queries()` 端口表达不了的形状，所以走参数化裸 SQL。
+   * 时间列在 PG 是 `timestamp`、在 sql.js 是毫秒整数或墙钟文本；`MAX()` 对三者都
+   * 保序可比（文本形态是 ISO 墙钟，字典序即时间序），因此不需要 `epochMillisSql`。
+   * 租户值经 `SqlBindings` 绑定；`LIMIT` 用模块常量字面量拼入（不是用户输入，也不接受参数）。
+   */
+  async deviceRecentAddresses(tenantId: string | null = null): Promise<readonly string[]> {
+    const dialect = dialectOf(this.db)
+    const bindings = dialect.bindings()
+    const scope = tenantId === null
+      ? ''
+      : ` AND ${dialect.idEquals('tenant_id', tenantId, bindings)}`
+    const rows = await this.db.query<{ readonly address: unknown }>(
+      `SELECT address FROM iot_device`
+      + ` WHERE address IS NOT NULL AND address <> ''${scope}`
+      + ` GROUP BY address`
+      + ` ORDER BY MAX(update_time) DESC, MAX(create_time) DESC`
+      + ` LIMIT ${RECENT_ADDRESS_LIMIT}`,
+      bindings.bindings,
+    )
+    const addresses: string[] = []
+    for (const row of rows.rows) {
+      const address = optionalText(row.address)
+      if (address !== undefined) addresses.push(address)
+    }
+    return addresses
   }
 
   // ---------------------------------------------------------------- 分类

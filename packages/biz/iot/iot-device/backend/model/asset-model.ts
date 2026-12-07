@@ -162,6 +162,20 @@ export interface CategoryTreeNode extends CategoryView {
   readonly children: CategoryTreeNode[]
 }
 
+/**
+ * `GET /iot/device/nodeType` 的节点：供电拓扑的设备类型树。
+ *
+ * 与 `CategoryTreeNode` 不是同一族：这一棵树是**静态枚举**投影（`PowerTopologyCategoryType`
+ * 的 `substation → low_voltage → {switch, cable, cabinet}`），节点只有 `code` / `desc`
+ * 两格加 `children`，没有分类的 `id` / `namespace` / `nodeType`。叶子也必须带
+ * `children: []` —— 实测 JVM 响应里五个节点都带这一格，省掉会让前端树控件多一层判空。
+ */
+export interface DeviceNodeTypeNodeView {
+  readonly code: string
+  readonly desc: string
+  readonly children: readonly DeviceNodeTypeNodeView[]
+}
+
 // ------------------------------------------------------------------ 设备配置
 
 /** `config.modbus`：四键恒在；数值一律转**字符串**（`502` → `"502"`）。 */

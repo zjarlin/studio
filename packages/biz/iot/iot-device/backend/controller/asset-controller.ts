@@ -15,6 +15,7 @@
  * | `tree` `graph` | 有 | 有 |
  * | `move` `change-parent` | 有 | 有 |
  * | `export-excel` `get-import-template` `import` | 有 | **没有**（`404\|404`） |
+ * | `nodeType` `recent-addresses`（供电拓扑字典） | 只有设备 | **没有** |
  *
  * `breadcrumb` 与 `update-status` 在**四组**上都不存在（`404|404`）—— 不要因为
  * `/system/post` 有它们就顺手补：多注册一条会让匿名探测从 404 变成 401，等于向
@@ -22,8 +23,8 @@
  *
  * ## 每族的路由数（矩阵逐条守）
  *
- * 产品 / 设备各 **21** 条、两个分类各 **18** 条，四组合计 78 条相对路径；
- * 加上 `KIND` 派生的方法维度，匿名矩阵里是 92 行（每组基址本身 4 行 + 端点 88 行）。
+ * 产品 **21** 条、设备 **23** 条、两个分类各 **18** 条，四组合计 80 条相对路径；
+ * 加上 `KIND` 派生的方法维度，匿名矩阵里是 94 行（每组基址本身 4 行 + 端点 90 行）。
  *
  * ## `move` / `change-parent` 是**四组都有**的
  *
@@ -95,7 +96,7 @@ const DEVICE_CATEGORY_ROUTE_KEY = '/iot/device-category'
  * 四组基址在接口库里的名字与分栏。
  *
  * 四组共用**同一个**分栏「物联网资产」：接口库的侧边栏按 `tags` 分栏，一端点一栏
- * 会让这 78 条端点把侧边栏撑成四块「产品 / 设备 / 产品分类 / 设备分类」——
+ * 会让这 80 条端点把侧边栏撑成四块「产品 / 设备 / 产品分类 / 设备分类」——
  * 它们在页面上本来就是同一屏的四棵树，按领域归组才与使用方式对得上。
  * `displayName` 是**显示名**而不是路径末段：`/iot/product-category` 的末段拼进标题
  * 会得到「分页查询 product-category」。
@@ -151,6 +152,17 @@ function categoryMeta(kind: 'product' | 'device'): LegacyCrudMetadata {
 const SIMPLE_ALIASES = [
   '/simple-list', '/list', '/list-all', '/list-by-condition', '/list-simple', '/list-all-simple',
 ] as const
+
+/**
+ * 设备链上两条字典端点的文档字段。
+ *
+ * 它们不是 CRUD 九宫格里的任何一格（`crudDetailOf` 没有 `NODE_TYPE` 这种动作），
+ * 也不是图/树四格，所以单独一张小表；对象名沿用 `DEVICE_META.displayName`。
+ */
+const CATALOG_DETAIL = {
+  NODE_TYPE: { summary: '查询供电拓扑设备类型', tags: [DEVICE_META.tag] },
+  RECENT_ADDRESSES: { summary: '查询最近使用的设备地址', tags: [DEVICE_META.tag] },
+} as const satisfies Readonly<Record<string, LegacyRouteDetail>>
 
 /** 四组基址共用的「路由 + Controller」装配。 */
 @Single()
@@ -301,6 +313,15 @@ export class AssetRoutes {
         .delete('/delete-list', ({ request }) => {
           return this.write.deleteDevices(identifierListOf(request))
         }, { detail: crudDetailOf(DEVICE_META, 'DELETE_LIST') })
+        // 两条只读字典端点（Kotlin `installIotDeviceCatalogOperations`）：
+        // 都不读查询参数（实测 `?depth=abc` / `?limit=2` 都 200 且响应不变），
+        // 所以这里不解析 `request.url`。产品链没有这两条，注册到产品上是多出的端点。
+        .get('/nodeType', () => {
+          return this.read.deviceNodeTypeTree()
+        }, { detail: CATALOG_DETAIL.NODE_TYPE })
+        .get('/recent-addresses', ({ context }) => {
+          return this.read.deviceRecentAddresses(visitTenantIdOf(context))
+        }, { detail: CATALOG_DETAIL.RECENT_ADDRESSES })
         .get('/tree', ({ request, context }) => {
           return this.read.tree('device', treeQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(DEVICE_META, 'TREE') })
