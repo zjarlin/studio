@@ -59,7 +59,7 @@ function harness(targets: RuleScopeTargetSelection | null, status: unknown = 'OF
   }
   return {
     service: new RuleEngineService(db as never, {} as never, store as never,
-      { append: async () => undefined } as never, { dispatch: async () => undefined } as never),
+      { appendInSession: async () => '1' } as never, { dispatch: async () => undefined } as never),
     queries,
     facts,
   }

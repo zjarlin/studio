@@ -303,10 +303,38 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     const next = await f.dispatcher.dispatchObserved(event({ eventId: '880000000000000002' }))
 
     expect(first.executed).toBe(1)
-    expect(duplicate).toEqual(first)
+    // 版本成功后进入派发器的完成集合：同一 eventId 重放只扫描、不再执行。
+    expect(duplicate).toEqual({ scanned: first.scanned, executed: 0, failed: 0 })
     expect(next.executed).toBe(1)
     const count = await f.db.query<Record<string, unknown>>('SELECT COUNT(*) AS n FROM iot_fault_alarm')
     expect(String(count.rows[0]?.n)).toBe('1')
+  })
+
+  test('不同 eventId 并发触发同规则同设备，只落一条 ACTIVE', async () => {
+    const f = await open()
+    await seed(f)
+
+    // 两个不同上游事件同时派发。修好之前，活动告警检查在事务外、插入另开事务，
+    // 两条执行都会读到「无活动告警」，最终留下两条 ACTIVE。
+    const [left, right] = await Promise.all([
+      f.dispatcher.dispatchObserved(event({ eventId: '880000000000000011' })),
+      f.dispatcher.dispatchObserved(event({ eventId: '880000000000000012' })),
+    ])
+    expect(left.failed).toBe(0)
+    expect(right.failed).toBe(0)
+
+    const alarms = await f.db.query<Record<string, unknown>>(
+      'SELECT alarm_status, COUNT(*) OVER () AS n FROM iot_fault_alarm',
+    )
+    expect(alarms.rows).toHaveLength(1)
+    expect(alarms.rows[0]?.alarm_status).toBe('ACTIVE')
+    const lifecycle = await f.db.query<Record<string, unknown>>(
+      'SELECT COUNT(*) AS n FROM iot_alarm_lifecycle_event WHERE event_type = \'STATE_CHANGE\'',
+    )
+    expect(String(lifecycle.rows[0]?.n)).toBe('1')
+    // 失败方不应写 outbox：只有真正建出告警的那一次有可补发事件。
+    const outbox = await f.db.query<Record<string, unknown>>('SELECT COUNT(*) AS n FROM iot_alarm_event_outbox')
+    expect(String(outbox.rows[0]?.n)).toBe('1')
   })
 
   test('事件节点或租户不匹配时不产生告警与执行记录', async () => {

@@ -33,14 +33,14 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
   seen: string[]
   seenParams: ReadonlyArray<readonly unknown[]>
   transactionQueries: Array<{ readonly sql: string; readonly params: readonly unknown[] }>
-  recoveredEvents: Row[]
+  outboxEvents: Row[]
   emittedEvents: Row[]
   stop: () => void
 } {
   const seen: string[] = []
   const seenParams: unknown[][] = []
   const transactionQueries: Array<{ sql: string; params: readonly unknown[] }> = []
-  const recoveredEvents: Row[] = []
+  const outboxEvents: Row[] = []
   const emittedEvents: Row[] = []
   const stop = subscribeAlarmEvents((event) => emittedEvents.push(event as unknown as Row))
   const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
@@ -56,6 +56,10 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
         await work({
           query: async (sql: string, params: readonly unknown[] = []) => {
             transactionQueries.push({ sql, params })
+            // 活动告警检查现在必须走事务会话；池上再出现这条 COUNT 就是缺陷。
+            if (sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm')) {
+              return { rows: [{ n: 0 }], rowCount: 1 }
+            }
             return { rows: [], rowCount: 1 }
           },
         }),
@@ -63,9 +67,6 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
     query: async (sql: string, params: readonly unknown[] = []) => {
       seen.push(sql)
       seenParams.push([...params])
-      if (sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm')) {
-        return { rows: [{ n: 0 }], rowCount: 1 }
-      }
       if (sql.includes('FROM iot_fault_alarm')) {
         return {
           rows: activeAlarmId === undefined ? [] : [{ id: activeAlarmId, alarm_status: 'ACTIVE' }],
@@ -101,15 +102,14 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
     },
   }
   const outbox = {
-    append: async () => '501',
     appendInSession: async (_session: unknown, event: Row) => {
-      recoveredEvents.push(event)
+      outboxEvents.push(event)
       return '502'
     },
   }
   const notification = { dispatch: async () => undefined }
   const service = new RuleEngineService(db as never, {} as never, store as never, outbox as never, notification as never)
-  return { service, captured, seen, seenParams, transactionQueries, recoveredEvents, emittedEvents, stop }
+  return { service, captured, seen, seenParams, transactionQueries, outboxEvents, emittedEvents, stop }
 }
 
 describe('规则执行：动态物模型字段取真实遥测值', () => {
@@ -132,18 +132,27 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
     expect(latestSql).toContain('IN ($')
   })
 
-  test('遥测越阈值时命中；告警幂等查询在 PG 下用 $1/$2 且绑定顺序正确', async () => {
-    const { service, captured, seen, seenParams } = harness('95')
-    const result = await service.run({ versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', mode: 'SCHEDULE' })
-    expect(captured[0]?.matched).toBe(true)
+  test('遥测越阈值时命中；PostgreSQL 先取事务级锁，再在事务内用 $1/$2 做幂等检查', async () => {
+    const h = harness('95')
+    const result = await h.service.run({ versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', mode: 'SCHEDULE' })
+    expect(h.captured[0]?.matched).toBe(true)
     expect(result.executions).toHaveLength(1)
 
-    const countIndex = seen.findIndex((sql) => sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm'))
-    expect(countIndex).toBeGreaterThan(-1)
-    const countSql = seen[countIndex] as string
+    // 幂等检查与告警插入必须在同一事务会话里；池上再出现这条 COUNT 就是缺陷回归。
+    expect(h.seen.some((sql) => sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm'))).toBe(false)
+    const lockIndex = h.transactionQueries.findIndex((query) => query.sql.includes('pg_advisory_xact_lock'))
+    const countIndex = h.transactionQueries.findIndex((query) => query.sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm'))
+    expect(lockIndex).toBeGreaterThan(-1)
+    expect(countIndex).toBeGreaterThan(lockIndex)
+    const lockSql = h.transactionQueries[lockIndex]?.sql ?? ''
+    expect(lockSql).toContain('hashtextextended($1,0)')
+    const lockKey = h.transactionQueries[lockIndex]?.params[0]
+    expect(typeof lockKey).toBe('string')
+    expect(JSON.parse(String(lockKey))).toEqual(['iot.alarm', null, 'temp_high', '2001'])
+    const countSql = h.transactionQueries[countIndex]?.sql ?? ''
     expect(countSql).toContain('rule_code = $1')
     expect(countSql).toContain('device_id = $2')
-    expect(seenParams[countIndex]).toEqual(['temp_high', '2001'])
+    expect([...(h.transactionQueries[countIndex]?.params ?? [])]).toEqual(['temp_high', '2001'])
   })
 })
 
@@ -312,7 +321,7 @@ describe('遥测最新值的数字化原文', () => {
       },
     }
     const service = new RuleEngineService(db as never, {} as never, store as never,
-      { append: async () => '501' } as never, { dispatch: async () => undefined } as never)
+      { appendInSession: async () => '501' } as never, { dispatch: async () => undefined } as never)
     try {
       const result = await service.run({ versionId: 'v1', from: '', to: '', mode: 'MANUAL' })
 
@@ -396,9 +405,9 @@ describe('规则回落自动恢复', () => {
     expect(lifecycle?.sql).toContain("'AUTO_RECOVER'")
     expect(lifecycle?.sql).not.toContain('actor_id')
     expect(lifecycle?.params).toContain(alarmId)
-    expect(h.recoveredEvents).toHaveLength(1)
-    expect(h.recoveredEvents[0]?.type).toBe('iot.fault-alarm.recovered')
-    expect((h.recoveredEvents[0]?.payload as Row | undefined)?.ruleCode).toBe('temp_high')
+    expect(h.outboxEvents).toHaveLength(1)
+    expect(h.outboxEvents[0]?.type).toBe('iot.fault-alarm.recovered')
+    expect((h.outboxEvents[0]?.payload as Row | undefined)?.ruleCode).toBe('temp_high')
   })
 
   test('没有活动告警时不产生恢复写入', async () => {
@@ -406,7 +415,7 @@ describe('规则回落自动恢复', () => {
     const result = await h.service.run(input)
     expect(result.alarmsRecovered).toBe(0)
     expect(h.transactionQueries.some((q) => q.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
-    expect(h.recoveredEvents).toHaveLength(0)
+    expect(h.outboxEvents).toHaveLength(0)
   })
 })
 

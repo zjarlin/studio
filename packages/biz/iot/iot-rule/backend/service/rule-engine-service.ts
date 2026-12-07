@@ -7,7 +7,8 @@
  * - simulate(dsl|ruleId, from, to) → 用 `iot_rule_execution` 历史样本回放求值，不写告警；
  * - run(versionId, from, to, mode) → 对已发布版本求值、落执行记录；命中则 createAlarm，
  *   条件回落则把该规则在该设备上的活动告警自动置 RECOVERED（与 JVM episode 收敛同口径）；
- * - createAlarm → 写 `iot_fault_alarm` + 生命周期事件 + outbox + emit created + 通知派发。
+ * - createAlarm → 同一事务写 `iot_fault_alarm` + 生命周期事件 + outbox，提交后才
+ *   emit created 并派发通知（PG 先取事务级 advisory lock，SQLite 跳过）。
  *
  * 「规则触发告警通知」链路在此闭环：createAlarm 之后调用 iot-alert 的
  * `NotificationDispatcher.dispatch()`，与 JVM `IotAlarmEventPublisher` → Dispatcher
@@ -448,8 +449,19 @@ export class RuleEngineService {
   }
 
   /**
-   * 规则产生告警：写 `iot_fault_alarm` → outbox → emit created → 通知派发。
-   * 用 `task_id` 语义的幂等键（rule_code + device + 时间窗口）避免同一轮重复触发。
+   * 规则产生告警：同一事务内取锁 → 活动告警检查 → 写 `iot_fault_alarm` →
+   * 生命周期事件 → outbox；提交后才广播实时帧并派发通知。
+   *
+   * 幂等键是 rule_code + device + 有效租户，只挡「仍处于活动态、且尚未处理」的告警。
+   * PostgreSQL 上用事务级 advisory lock 把并发检查串行化：没有它，两个不同
+   * eventId 的并发执行会同时读到「无活动告警」，各自 INSERT，留下两条 ACTIVE。
+   * 锁键由租户 / 规则编码 / 设备号组成，必须稳定 —— 只有两次执行算出同一把锁，
+   * 幂等检查才看得见对方的提交。
+   *
+   * SQLite 不取 advisory lock：嵌入式宿主是单连接单实例，数据库自身串行。
+   *
+   * outbox 与告警同事务是这条链路的完整边界：任何一步失败都整体回滚，
+   * 不会留下「已提交但不可补发」的告警；广播与通知只在本函数看到提交结果后发生。
    */
   private async createAlarm(
     version: {
@@ -466,32 +478,9 @@ export class RuleEngineService {
     const deviceId = context.rootObjectId
     if (!/^\d+$/.test(deviceId)) return false
     const d = this.dialect
-    // 两个值必须进同一个 RuleBindings：PG 的 numbered 占位符各自从 $1 开始，
-    // 分别 new 会得到两个 $1，device_id 实际拿 ruleCode 比较，幂等判断永远失效。
-    const b = d.bindings()
     // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
     // 活动告警不能挡住 B 租户创建同规则同设备的告警。
     const tenantId = version.tenantId ?? context.tenantId ?? null
-    const ruleCodeSlot = b.add(version.ruleCode)
-    const deviceIdSlot = b.add(deviceId)
-    const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, b)
-    // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
-    // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
-    // - `/iot/alarm-lifecycle/recover` 把 alarm_status 改成 RECOVERED。
-    // alarm_status 已是唯一状态列（三态 ACTIVE/ACKNOWLEDGED/RECOVERED），
-    // 历史 NULL 行仍按「活动」看待。
-    const existing = await this.db.query<{ readonly n: unknown }>(
-      d.sql(
-        `SELECT COUNT(*) AS n FROM iot_fault_alarm `
-        + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
-        + `AND deleted = 0 AND ${tenantSlot} `
-        + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL) `
-        + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
-      ),
-      b.bindings,
-    )
-    if (Number(existing.rows[0]?.n ?? 0) > 0) return false
-
     const alarmId = `${BigInt(Date.now()) * 100000n + BigInt(Math.floor(Math.random() * 100000))}`
     const message = renderTemplate(
       findAction(compiled, actionId)?.params?.messageTemplate,
@@ -501,39 +490,6 @@ export class RuleEngineService {
     )
     // 告警等级统一落 1/3/5；历史 DSL 里的 NORMAL/WARN/ERROR/FATAL 在这里兜底归一。
     const level = normalizeAlertLevel(findAction(compiled, actionId)?.params?.level)
-    // 契约内核按 tenant_id 查行（`processFaultAlarm`）：旧规则版本可能没带租户，
-    // 此时用设备所属租户兜底，否则告警会变成「谁都处理不了」的孤儿行。
-    await this.db.connection().transaction(async (session) => {
-      const b = d.bindings()
-      await session.query(
-        d.sql(
-          `INSERT INTO iot_fault_alarm(id, create_time, update_time, tenant_id, deleted, `
-          + `alarm_content, alarm_level, alarm_status, alarm_time, alarm_type, metric_code, `
-          + `metric_name, metric_value, process_status, rule_code, rule_name, threshold_value, `
-          + `trigger_source, device_id, firing_since, dedup_key) `
-          + `VALUES (${b.add(alarmId)},${d.nowExpr()},${d.nowExpr()},`
-          + `${b.add(tenantId)},0,${b.add(message)},${b.add(String(level))},'ACTIVE',${d.nowExpr()},`
-          + `'RULE',${b.add(String(result.facts.metricCode ?? ''))},`
-          + `${b.add(String(result.facts.metricName ?? ''))},`
-          + `${b.add(String(result.facts.actualValue ?? ''))},'PENDING',`
-          + `${b.add(version.ruleCode)},${b.add(version.name)},`
-          + `${b.add(String(result.facts.expectedValue ?? ''))},'RULE_ENGINE',${b.add(deviceId)},`
-          + `${d.nowExpr()},`
-          + `${b.add(JSON.stringify({ ruleCode: version.ruleCode, deviceId }))})`,
-        ),
-        b.bindings,
-      )
-      const eb = d.bindings()
-      await session.query(
-        d.sql(
-          `INSERT INTO iot_alarm_lifecycle_event(tenant_id, alarm_id, event_type, from_state, `
-          + `to_state, note, occurred_at) VALUES (${eb.add(tenantId)},${eb.add(alarmId)},`
-          + `'STATE_CHANGE',NULL,'ACTIVE','规则触发',${d.nowExpr()})`,
-        ),
-        eb.bindings,
-      )
-    })
-
     const event = {
       type: 'iot.fault-alarm.created' as const,
       payload: {
@@ -545,10 +501,78 @@ export class RuleEngineService {
       },
       ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
     }
-    // 实时帧带 outbox 自增 id 作 eventId；回放帧由 outbox.replay() 注入同一个 id，
-    // 两端一致浏览器才能跨刷新去重，不会把历史告警反复弹出来。
-    const eventId = await this.outbox.append(event)
-    emitAlarmEvent({ ...event, payload: { ...event.payload, eventId } })
+    // 回调返回 `null` 表示幂等命中；只有真的写入并拿到 outbox 游标才算创建成功。
+    const committed = await this.db.connection().transaction(async (session) => {
+      // 锁必须在活动告警检查之前拿到：只有同一条键上的持锁者依次提交，
+      // 后到者的 COUNT 才能看见前一个事务刚写入的 ACTIVE 行。方言按名字正向判断，
+      // 只有 PostgreSQL 支持这句；SQLite 与将来可能新增的方言都不发 PG 专属 SQL。
+      if (d.name === 'postgres') {
+        const lb = d.bindings()
+        const lockKeySlot = lb.add(alarmLockKey(tenantId, version.ruleCode, deviceId))
+        await session.query(
+          d.sql(`SELECT pg_advisory_xact_lock(hashtextextended(${lockKeySlot},0))`),
+          lb.bindings,
+        )
+      }
+      const b = d.bindings()
+      // 参数必须按 SQL 出现顺序绑定：rule_code → device_id → 租户。
+      const ruleCodeSlot = b.add(version.ruleCode)
+      const deviceIdSlot = b.add(deviceId)
+      const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, b)
+      // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
+      // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
+      // - `/iot/alarm-lifecycle/recover` 把 alarm_status 改成 RECOVERED。
+      // alarm_status 已是唯一状态列（三态 ACTIVE/ACKNOWLEDGED/RECOVERED），
+      // 历史 NULL 行仍按「活动」看待。
+      const existing = await session.query<{ readonly n: unknown }>(
+        d.sql(
+          `SELECT COUNT(*) AS n FROM iot_fault_alarm `
+          + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
+          + `AND deleted = 0 AND ${tenantSlot} `
+          + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL) `
+          + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
+        ),
+        b.bindings,
+      )
+      if (Number(existing.rows[0]?.n ?? 0) > 0) return null
+
+      const ib = d.bindings()
+      await session.query(
+        d.sql(
+          `INSERT INTO iot_fault_alarm(id, create_time, update_time, tenant_id, deleted, `
+          + `alarm_content, alarm_level, alarm_status, alarm_time, alarm_type, metric_code, `
+          + `metric_name, metric_value, process_status, rule_code, rule_name, threshold_value, `
+          + `trigger_source, device_id, firing_since, dedup_key) `
+          + `VALUES (${ib.add(alarmId)},${d.nowExpr()},${d.nowExpr()},`
+          + `${ib.add(tenantId)},0,${ib.add(message)},${ib.add(String(level))},'ACTIVE',${d.nowExpr()},`
+          + `'RULE',${ib.add(String(result.facts.metricCode ?? ''))},`
+          + `${ib.add(String(result.facts.metricName ?? ''))},`
+          + `${ib.add(String(result.facts.actualValue ?? ''))},'PENDING',`
+          + `${ib.add(version.ruleCode)},${ib.add(version.name)},`
+          + `${ib.add(String(result.facts.expectedValue ?? ''))},'RULE_ENGINE',${ib.add(deviceId)},`
+          + `${d.nowExpr()},`
+          + `${ib.add(JSON.stringify({ ruleCode: version.ruleCode, deviceId }))})`,
+        ),
+        ib.bindings,
+      )
+      const eb = d.bindings()
+      await session.query(
+        d.sql(
+          `INSERT INTO iot_alarm_lifecycle_event(tenant_id, alarm_id, event_type, from_state, `
+          + `to_state, note, occurred_at) VALUES (${eb.add(tenantId)},${eb.add(alarmId)},`
+          + `'STATE_CHANGE',NULL,'ACTIVE','规则触发',${d.nowExpr()})`,
+        ),
+        eb.bindings,
+      )
+      // 实时帧带 outbox 自增 id 作 eventId；回放帧由 outbox.replay() 注入同一个 id，
+      // 两端一致浏览器才能跨刷新去重，不会把历史告警反复弹出来。游标必须与告警
+      // 同一事务写入，否则「告警已提交、outbox 失败」会让重连永远收不到这一帧。
+      const eventId = await this.outbox.appendInSession(session, event)
+      return { eventId }
+    })
+    if (committed === null) return false
+
+    emitAlarmEvent({ ...event, payload: { ...event.payload, eventId: committed.eventId } })
     await this.notification.dispatch({
       eventId: alarmId,
       ...(tenantId === null ? {} : { tenantId }),
@@ -658,6 +682,18 @@ export class RuleEngineService {
       baselineAvailable: false,
     }))
   }
+}
+
+/**
+ * 告警创建的并发锁键：租户 / 规则编码 / 设备号。
+ *
+ * 三个分量必须一起进键，缺一个都会让不同幂等域的执行互相排队或漏锁：
+ * 只锁规则编码会让同一规则在多设备上串行；只锁设备会让不同规则在多设备上
+ * 互相等待。用 JSON 数组而不是分隔符拼接，规则编码里出现任意字符时也不会
+ * 与相邻分量拼出另一组三元组的键。
+ */
+function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: string): string {
+  return JSON.stringify(['iot.alarm', tenantId, ruleCode, deviceId])
 }
 
 /**
