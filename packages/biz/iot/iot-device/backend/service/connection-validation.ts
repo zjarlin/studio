@@ -15,9 +15,10 @@
  * 比较通过（或目录里没有同 `driverId` 的声明）后，同样在这两个条件下才把绑定到该
  * 连接的**属性读写地址**交给 `client.validate()`。
  *
- * 两个条件相同，所以本文件只暴露一个入口 {@link validateConnection}，由调用方在
+ * 两个条件相同，所以连接离线校验的入口只有 {@link validateConnection}，由调用方在
  * 「装配启用 + 连接启用」时调用。分两层反而会造出 JVM 没有的行为：停用草稿里的
- * 错协议码被拒绝，导致现场改配置必须先启用再保存。
+ * 错协议码被拒绝，导致现场改配置必须先启用再保存。事件绑定另有
+ * {@link validateEnabledEventBindings}，由保存路径在装配启用时调用。
  *
  * ## 与 JVM 的边界
  *
@@ -37,12 +38,19 @@ import { parseNodeId } from '@zjarlin/opcua-ts/backend'
 import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { pointToPlcTag } from '../runtime/address-converter.ts'
+import { isFiniteDecimalValue } from '../runtime/condition-events.ts'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
 import type {
   AssemblyConfiguration,
   ConnectionConfiguration,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
+import {
+  eventConditionOf,
+  eventSubscriptionOf,
+  isEventConditionOperator,
+  isOrderedEventConditionOperator,
+} from '../../shared/event-binding.ts'
 import type { AssemblyPlan } from './assembly-plan.ts'
 
 /**
@@ -139,6 +147,67 @@ export function validateEventConnections(
       : connectionSupportsEvents(connection, descriptors)
     if (!supportsEvents) {
       throw businessError(400, `连接协议不支持原生事件：${event.key}`)
+    }
+  }
+}
+
+/**
+ * 启用装配的事件绑定形状检查。
+ *
+ * 完整计划编译只在「有本体模型或至少一个组件」时运行；只有私有能力的启用装配
+ * 会绕过它。worker 却仍按 `configuration` 建订阅或轮询条件，于是无触发方式、
+ * 越界周期、缺失连接、未知操作符这类配置会保存成功，再在运行期被跳过或停掉。
+ * 本函数只覆盖事件本身，不改动全量计划校验与停用草稿的既有语义。
+ */
+export function validateEnabledEventBindings(
+  configuration: Pick<AssemblyConfiguration, 'connections' | 'properties' | 'events'>,
+): void {
+  const connections = configuration.connections ?? []
+  const properties = configuration.properties ?? []
+  for (const event of configuration.events ?? []) {
+    const subscription = eventSubscriptionOf(event)
+    const condition = eventConditionOf(event)
+    // 原生订阅与触发条件必须二选一，且可空字段写成 `null` / 数组时不能算被选中。
+    if ((subscription === undefined) === (condition === undefined)) {
+      throw businessError(400, '事件必须选择原生订阅或触发条件')
+    }
+    if (
+      !Number.isFinite(event.intervalMillis)
+      || event.intervalMillis < 100
+      || event.intervalMillis > 86_400_000
+    ) {
+      throw businessError(400, '事件观察周期不合法')
+    }
+    if (subscription !== undefined) {
+      if (!hasText(subscription.address)) {
+        throw businessError(400, `事件源地址不能为空：${event.key}`)
+      }
+      const connection = connections.find(
+        (item) => item.id === event.connectionId || item.name === event.connectionId,
+      )
+      if (connection === undefined) throw businessError(400, '事件连接不存在')
+      continue
+    }
+    if (condition === undefined) continue
+    const point = properties.find((item) => item.key === condition.propertyKey)
+    if (point === undefined || !hasText(point.readAddress)) {
+      throw businessError(400, '条件引用的属性不可读')
+    }
+    const pointConnection = connections.find(
+      (item) => item.id === point.connectionId || item.name === point.connectionId,
+    )
+    if (pointConnection === undefined) {
+      throw businessError(400, '条件引用的属性连接不存在')
+    }
+    // 操作符与阈值必须能在运行期真正比较；未知操作符会让绑定在第一条样本上退出。
+    if (!isEventConditionOperator(condition.operator)) {
+      throw businessError(400, `事件比较操作符不合法：${event.key}`)
+    }
+    if (
+      isOrderedEventConditionOperator(condition.operator)
+      && !isFiniteDecimalValue(condition.value)
+    ) {
+      throw businessError(400, `大小比较条件仅适用于有限数值：${event.key}`)
     }
   }
 }

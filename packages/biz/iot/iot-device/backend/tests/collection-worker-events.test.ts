@@ -341,18 +341,24 @@ describe('CollectionWorker 事件订阅', () => {
     expect(call.cancelled).toBe(1)
   })
 
-  test('存量事件把可空 subscription 写成 null 时不阻塞整台设备采集', async () => {
-    // 库里的 JSON 按原样展开，旧 JVM 数据可能带着 `subscription: null`。
-    // 只判 `!== undefined` 会在读 `.address` 时抛 TypeError，整台设备的
-    // 采集任务在启动阶段退出；这里应把它当成「没有原生订阅」并继续。
-    const legacy = {
-      key: 'legacy',
+  test('存量事件既无可用订阅也无条件时告警，不阻塞整台设备采集', async () => {
+    // 库里的 JSON 按原样展开，旧 JVM 数据可能带着 `subscription: null` 或数组。
+    // 这些形状都不能建订阅；worker 应给出可定位的告警并继续采集，而不是在读
+    // `.address` 时抛 TypeError，让整台设备在启动阶段退出。
+    const legacyNull = {
+      key: 'legacy-null',
       connectionId: 'c-opcua',
       subscription: null,
       intervalMillis: 1_000,
     } as unknown as EventBinding
+    const legacyArray = {
+      key: 'legacy-array',
+      connectionId: 'c-opcua',
+      subscription: [],
+      intervalMillis: 1_000,
+    } as unknown as EventBinding
     const { worker, eventCalls } = harness({
-      events: [legacy],
+      events: [legacyNull, legacyArray],
       checkpoint: futureCheckpoint(),
     })
     const originalWarn = console.warn
@@ -360,9 +366,14 @@ describe('CollectionWorker 事件订阅', () => {
     console.warn = (...args: unknown[]) => { logged.push(args) }
     try {
       await worker.tick()
-      // 没有条件也没有可用的原生订阅：不应建订阅，采集任务仍正常存活。
+      await waitFor(() => logged.length >= 2, '坏事件绑定告警')
       expect(eventCalls).toHaveLength(0)
-      expect(logged.some((args) => String(args[0]).includes('legacy'))).toBe(false)
+      for (const key of ['legacy-null', 'legacy-array']) {
+        expect(logged.some((args) => {
+          const message = String(args[0])
+          return message.includes(key) && message.includes('既没有原生订阅也没有触发条件')
+        })).toBe(true)
+      }
     } finally {
       console.warn = originalWarn
       await worker.dispose()

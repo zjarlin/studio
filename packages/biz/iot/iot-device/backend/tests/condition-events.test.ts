@@ -3,7 +3,13 @@ import {
   ConditionEventLatchImpl,
   conditionMatches,
   decimalComparison,
+  isFiniteDecimalValue,
 } from '../runtime/condition-events.ts'
+import {
+  EVENT_CONDITION_OPERATORS,
+  isEventConditionOperator,
+  isOrderedEventConditionOperator,
+} from '../../shared/event-binding.ts'
 
 describe('条件事件边沿状态', () => {
   test('首次满足只建立基准，不触发事件', () => {
@@ -111,6 +117,18 @@ describe('事件条件比较', () => {
       { propertyKey: 'text', operator: 'GREATER', value: '1e' },
       1,
     )).toThrow('大小比较条件仅适用于有限数值')
+  })
+
+  test('共享操作符集合与运行期比较分支一致', () => {
+    for (const operator of EVENT_CONDITION_OPERATORS) {
+      expect(typeof conditionMatches({ propertyKey: 'p', operator, value: 1 }, 1)).toBe('boolean')
+    }
+    expect(isEventConditionOperator('GREATER')).toBe(true)
+    expect(isEventConditionOperator('>')).toBe(false)
+    expect(isOrderedEventConditionOperator('GREATER')).toBe(true)
+    expect(isOrderedEventConditionOperator('EQUAL')).toBe(false)
+    expect(isFiniteDecimalValue('9007199254740993')).toBe(true)
+    expect(isFiniteDecimalValue(Number.NaN)).toBe(false)
   })
 
   test('比较函数不把大整数转成 Number', () => {

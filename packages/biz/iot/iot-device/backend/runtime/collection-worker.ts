@@ -23,6 +23,7 @@ import type {
   EventBinding,
   PropertySample,
 } from '../../shared/assembly.ts'
+import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { pointToPlcTag } from './address-converter.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
@@ -256,7 +257,11 @@ export class CollectionWorker {
         )
         continue
       }
-      if (event.condition === undefined) continue
+      const condition = eventConditionOf(event)
+      if (condition === undefined) {
+        console.warn(`[iot-worker] 事件 ${event.key} 既没有原生订阅也没有触发条件，事件绑定未启动`)
+        continue
+      }
       const point = propertyOfCondition(view, event)
       if (point === undefined) {
         console.warn(`[iot-worker] 事件 ${event.key} 的条件属性不存在，事件绑定未启动`)
@@ -297,7 +302,7 @@ export class CollectionWorker {
         else existing.events.push(event)
         continue
       }
-      if (event.condition === undefined) continue
+      if (eventConditionOf(event) === undefined) continue
       const point = propertyOfCondition(view, event)
       if (point === undefined) continue
       const connection = connectionOfProperty(connections, point)
@@ -325,7 +330,7 @@ export class CollectionWorker {
     eventSchema: string | undefined,
     signal: AbortSignal,
   ): Promise<void> {
-    const condition = event.condition
+    const condition = eventConditionOf(event)
     if (condition === undefined) return
     const latch = new ConditionEventLatchImpl()
     let failures = 0
@@ -427,7 +432,7 @@ export class CollectionWorker {
     signal: AbortSignal,
   ): Promise<void> {
     const first = events[0]
-    const subscription = first?.subscription
+    const subscription = first === undefined ? undefined : eventSubscriptionOf(first)
     if (first === undefined || subscription === undefined) return
     const connectionName = connection.id ?? connection.name
     const eventKeys = events.map((event) => event.key).join('、')
@@ -762,20 +767,6 @@ function subscriptionIdentity(
   ])
 }
 
-/**
- * 事件绑定的原生订阅；旧 JVM 数据可能把可空字段写成 `null`。
- *
- * 类型上 `subscription?:` 不该是 `null`，但库里的 JSON 按原样展开，正常写路径之外
- * 写入的存量行仍会带着它。若只判 `!== undefined`，随后读 `.address` 会抛
- * `TypeError`，整台设备的采集任务在启动时就退出。这里统一收敛成「没有订阅」，
- * 条件事件与坏数据都按各自分支继续处理。
- */
-function eventSubscriptionOf(event: EventBinding): EventBinding['subscription'] {
-  const subscription = event.subscription
-  if (subscription === null || typeof subscription !== 'object') return undefined
-  return subscription
-}
-
 /** 事件绑定的连接 id 可能写成连接节点 id 或名称，两者都接受。 */
 function connectionOfEvent(
   connections: readonly ConnectionConfiguration[],
@@ -792,7 +783,7 @@ function propertyOfCondition(
   view: AssemblyView,
   event: EventBinding,
 ): AssemblyView['configuration']['properties'][number] | undefined {
-  const key = event.condition?.propertyKey
+  const key = eventConditionOf(event)?.propertyKey
   if (key === undefined) return undefined
   return view.configuration.properties.find(
     (point) => point.key === key && typeof point.readAddress === 'string' && point.readAddress.trim() !== '',

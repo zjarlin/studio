@@ -67,6 +67,17 @@ export function conditionMatches(condition: EventConditionValue, actual: unknown
   }
 }
 
+/**
+ * 条件阈值是否能参与精确十进制比较。
+ *
+ * 保存期复用与运行时同一个词法解析：十进制字符串、`bigint`、有限 `number` 通过，
+ * `NaN` / `Infinity` / 非数值文本拒绝。只暴露布尔结果，避免把内部十进制结构
+ * 带到调用方。
+ */
+export function isFiniteDecimalValue(value: unknown): boolean {
+  return decimalOf(value) !== undefined
+}
+
 /** 两侧都能表示为十进制数值时返回比较结果，否则返回 undefined（交给普通相等判定）。 */
 export function decimalComparison(left: unknown, right: unknown): number | undefined {
   const leftDecimal = decimalOf(left)

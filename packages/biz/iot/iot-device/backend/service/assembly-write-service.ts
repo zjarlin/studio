@@ -38,10 +38,15 @@ import type {
 import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan, eventDataSchemasOf, validateConditionEventSchemas } from './assembly-plan.ts'
-import { validateConnection, validateEventConnections } from './connection-validation.ts'
+import {
+  validateConnection,
+  validateEnabledEventBindings,
+  validateEventConnections,
+} from './connection-validation.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
 import { coreConflicts, hasCapabilities, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
+import { eventSubscriptionOf } from '../../shared/event-binding.ts'
 
 const NODE = 'IotNode'
 const RELATION = 'BaseNodeRelation'
@@ -163,8 +168,8 @@ export class AssemblyWriteService {
     // 放过去只会在运行期按退避反复重试，页面却显示「已保存」。这里在写侧直接给 400，
     // 让配置错误停在保存动作上，而不是变成一个永不成功的后台任务。
     for (const event of input.events) {
-      const subscription = event.subscription
-      if (subscription !== undefined && subscription !== null && subscription.address.trim() === '') {
+      const subscription = eventSubscriptionOf(event)
+      if (subscription !== undefined && subscription.address.trim() === '') {
         throw businessError(400, `事件源地址不能为空：${event.key}`)
       }
     }
@@ -304,10 +309,11 @@ export class AssemblyWriteService {
 
       if (input.enabled === true) {
         // 事件绑定不依赖计划编译：私有能力装配可能没有本体模型或组件，但 worker
-        // 仍按 `configuration` 建订阅。两项检查都只读本次请求，停用草稿整段跳过。
-        // 原生事件只能落在声明 `EVENTS` 的连接上，前端按目录过滤，HTTP 直调仍可
-        // 绕过；条件事件用标量载荷，物模型若把它声明成对象/数组，运行期会逐条丢弃。
-        // 这里排在协议码/地址校验之后，已有错误文案优先。
+        // 仍按 `configuration` 建订阅。以下检查都只读本次请求，停用草稿整段跳过。
+        // 先判触发方式、周期、连接、操作符与阈值，再判协议能力与条件载荷 schema；
+        // 原生事件只能落在声明 `EVENTS` 的连接上，前端按目录过滤，HTTP 直调仍可绕过；
+        // 条件事件用标量载荷，物模型若把它声明成对象/数组，运行期会逐条丢弃。
+        validateEnabledEventBindings(input)
         validateEventConnections(input)
         validateConditionEventSchemas(input, eventDataSchemasOf({
           configuration: input,

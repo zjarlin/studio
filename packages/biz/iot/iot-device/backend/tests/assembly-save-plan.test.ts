@@ -359,7 +359,7 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
       const message = await messageOf(() => saveRoundTrip(fixture, {
         events: [{
           ...configuration.events[0]!,
-          condition: { propertyKey: 'power', operator: '>', value: 1 },
+          condition: { propertyKey: 'power', operator: 'GREATER', value: 1 },
         }],
       }))
       expect(message).toBe('事件必须选择原生订阅或触发条件')
@@ -472,14 +472,14 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
           events: [{
             key: 'alarm',
             connectionId: 'conn-1',
-            condition: { propertyKey: 'power', operator: '>', value: 100 },
+            condition: { propertyKey: 'power', operator: 'GREATER', value: 100 },
             intervalMillis: 1000,
           } as never],
         })
         expect(saved.revision).toBe('4')
         expect(saved.configuration.events[0]?.condition).toMatchObject({
           propertyKey: 'power',
-          operator: '>',
+          operator: 'GREATER',
         })
       })
     })
@@ -490,7 +490,7 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     const condition = {
       key: 'alarm',
       connectionId: 'conn-1',
-      condition: { propertyKey: 'power', operator: '>', value: 100 },
+      condition: { propertyKey: 'power', operator: 'GREATER', value: 100 },
       intervalMillis: 1000,
     }
 
@@ -517,7 +517,7 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
         expect(saved.revision).toBe('4')
         expect(saved.configuration.events[0]?.condition).toMatchObject({
           propertyKey: 'power',
-          operator: '>',
+          operator: 'GREATER',
         })
       })
     })
@@ -619,11 +619,113 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
           events: [{
             key: 'alarm',
             connectionId: 'conn-1',
-            condition: { propertyKey: 'power', operator: '>', value: 100 },
+            condition: { propertyKey: 'power', operator: 'GREATER', value: 100 },
             intervalMillis: 1000,
           } as never],
         }))
         expect(message).toBe('条件事件的数据 schema 不能是对象或数组：alarm')
+      })
+    })
+
+    /** 私有能力装配共用一份合法点位与标量事件 schema，各用例只改坏一项。 */
+    async function savePrivateEvents(
+      fixture: Fixture,
+      events: readonly unknown[],
+    ): Promise<Awaited<ReturnType<AssemblyWriteService['save']>>> {
+      const configuration = await roundTripConfiguration(fixture)
+      return saveRoundTrip(fixture, {
+        enabled: true,
+        productId: PRODUCT,
+        modelId: null,
+        components: [],
+        privateModel: privateModel({ alarm: { data: { type: 'number' } } }),
+        properties: [{ ...configuration.properties[0]!, connectionId: 'conn-1' }],
+        events,
+      })
+    }
+
+    test('既无原生订阅也无触发条件 → 启用装配保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const message = await messageOf(() => savePrivateEvents(fixture, [{
+          key: 'alarm',
+          intervalMillis: 1000,
+        }]))
+        expect(message).toBe('事件必须选择原生订阅或触发条件')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('未知比较操作符 → 启用装配保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const message = await messageOf(() => savePrivateEvents(fixture, [{
+          key: 'alarm',
+          condition: { propertyKey: 'power', operator: '>', value: 100 },
+          intervalMillis: 1000,
+        }]))
+        expect(message).toBe('事件比较操作符不合法：alarm')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('大小比较阈值为非数值 → 启用装配保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const message = await messageOf(() => savePrivateEvents(fixture, [{
+          key: 'alarm',
+          condition: { propertyKey: 'power', operator: 'GREATER', value: 'not-a-number' },
+          intervalMillis: 1000,
+        }]))
+        expect(message).toBe('大小比较条件仅适用于有限数值：alarm')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('事件观察周期越界 → 启用装配保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const message = await messageOf(() => savePrivateEvents(fixture, [{
+          key: 'alarm',
+          condition: { propertyKey: 'power', operator: 'GREATER', value: 100 },
+          intervalMillis: 99,
+        }]))
+        expect(message).toBe('事件观察周期不合法')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('原生订阅事件缺少连接 → 启用装配保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const message = await messageOf(() => savePrivateEvents(fixture, [{
+          key: 'alarm',
+          connectionId: 'missing',
+          subscription: { address: 'ns=2;s=Alarm', fields: [] },
+          intervalMillis: 1000,
+        }]))
+        // 保存路径的连接映射先于事件校验命中了同一个缺陷，保留这条真实文案。
+        expect(message).toBe('事件 alarm引用的连接不在当前装配中')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('GREATER 与 19 位十进制阈值 → 私有能力装配仍可保存', async () => {
+      await withFixture(async (fixture) => {
+        const saved = await savePrivateEvents(fixture, [{
+          key: 'alarm',
+          condition: {
+            propertyKey: 'power',
+            operator: 'GREATER',
+            value: '900719925474099312345',
+          },
+          intervalMillis: 1000,
+        }])
+        expect(saved.revision).toBe('4')
+        expect(saved.configuration.events[0]?.condition).toMatchObject({
+          operator: 'GREATER',
+          value: '900719925474099312345',
+        })
       })
     })
   })
@@ -753,13 +855,29 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
         events: [{
           key: 'draft.alarm',
           intervalMillis: 1000,
-          condition: { propertyKey: 'power', operator: '>', value: 1 },
+          condition: { propertyKey: 'power', operator: 'GREATER', value: 1 },
         }],
       })
       expect(saved.revision).toBe('4')
       expect(saved.configuration.events).toHaveLength(1)
       // 草稿不满足计划编译，但保存本身必须成功；`enabled` 仍为 false。
       expect(saved.configuration.enabled).toBe(false)
+    })
+  })
+
+  test('无触发方式的事件仍可作为停用草稿保存（启用时才拦）', async () => {
+    await withFixture(async (fixture) => {
+      const saved = await saveRoundTrip(fixture, {
+        modelId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [{ key: 'draft.orphan', intervalMillis: 1000 }],
+      })
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.enabled).toBe(false)
+      expect(saved.configuration.events[0]?.key).toBe('draft.orphan')
     })
   })
 })

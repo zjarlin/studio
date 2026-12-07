@@ -48,6 +48,7 @@ import {
   type HttpContext,
   type NumberSources,
 } from '@zjarlin/platform-http/shared'
+import { EVENT_CONDITION_OPERATORS } from '../../shared/event-binding.ts'
 import type {
   ActionBinding,
   ActionStep,
@@ -1098,17 +1099,14 @@ function protocolOf(raw: Readonly<Record<string, unknown>> | null, origin: Origi
  *
  * `value: Any` 非空但**不限类型**（`0` / `false` / `""` 都合法）。
  */
-/** 顺序即枚举序号（`ConditionOperator` 的声明顺序，反编译 `device-runtime-jvm.jar`）。 */
-const CONDITION_OPERATORS = [
-  'EQUAL', 'NOT_EQUAL', 'GREATER', 'GREATER_EQUAL', 'LESS', 'LESS_EQUAL',
-] as const
-
 function conditionOf(raw: Readonly<Record<string, unknown>> | null, origin: OriginalSlots): EventBinding['condition'] {
   if (raw === null) {
     return undefined
   }
   const propertyKey = requiredBodyText(raw, 'propertyKey')
-  const operator = enumOf(raw, 'operator', CONDITION_OPERATORS, origin)
+  // 操作符集合只定义在 shared/event-binding：顺序即 `ConditionOperator` 的枚举序号，
+  // 它与 JVM 反编译出的声明顺序一致，也与运行期比较分支共用同一份。
+  const operator = enumOf(raw, 'operator', EVENT_CONDITION_OPERATORS, origin)
   // `value` 是 `Any`（非空）：缺键与 `null` 都是 400，但 `0` / `false` / `""` 合法。
   if (!Object.hasOwn(raw, 'value') || raw.value === null || raw.value === undefined) {
     throw assemblyBodyShapeError()
