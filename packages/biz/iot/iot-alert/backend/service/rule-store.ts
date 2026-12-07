@@ -206,10 +206,14 @@ export class RuleStore {
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
     const result = await this.db.query(
       d.sql(`UPDATE iot_rule_definition SET deleted=1, status='ARCHIVED', update_time=${d.nowExpr()} `
-        + `WHERE ${idSlot} AND ${tenantSlot}`),
+        + `WHERE ${idSlot} AND ${tenantSlot} AND deleted=0`),
       b.bindings,
     )
-    return result.rowCount > 0
+    // 冻结 Kotlin `delete()` 在命中 0 行时 `check(updated == 1) { "规则不存在" }`，
+    // 而不是把布尔 false 当成成功结果返回。端点若回 200 + false，前端会以为
+    // 删除成功；记录不存在与记录属于别的租户都必须报同一条「规则不存在」。
+    if (result.rowCount === 0) throw platformError('validation', '规则不存在')
+    return true
   }
 
   /**
