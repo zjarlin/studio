@@ -27,7 +27,54 @@ const dsl: RuleDsl = {
   testSamples: [],
 }
 
-function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): {
+/**
+ * 告警写侧的真 SQLite 表形状（只取 `createAlarm()` 会触碰的列）。
+ *
+ * 断言要落在真实 INSERT/UPDATE 上，而不是只看绑定参数，因此不用空桩；两处
+ * 真 SQLite 夹具共用同一份 DDL，避免一边补了列、另一边还按旧形状通过。
+ */
+const ALARM_SQLITE_DDL = `
+  CREATE TABLE iot_fault_alarm (
+    id INTEGER PRIMARY KEY,
+    create_time INTEGER,
+    update_time INTEGER,
+    tenant_id INTEGER,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    alarm_content TEXT,
+    alarm_level TEXT,
+    alarm_status TEXT,
+    alarm_time INTEGER,
+    alarm_type TEXT,
+    metric_code TEXT,
+    metric_name TEXT,
+    metric_value TEXT,
+    process_status TEXT,
+    rule_code TEXT,
+    rule_name TEXT,
+    threshold_value TEXT,
+    trigger_source TEXT,
+    device_id INTEGER,
+    firing_since INTEGER,
+    dedup_key TEXT
+  );
+  CREATE TABLE iot_alarm_lifecycle_event (
+    tenant_id INTEGER,
+    alarm_id INTEGER,
+    event_type TEXT,
+    from_state TEXT,
+    to_state TEXT,
+    note TEXT,
+    occurred_at INTEGER
+  );
+  CREATE TABLE platform_alarm_event_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT,
+    payload TEXT,
+    created_at INTEGER
+  );
+`
+
+function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, history: readonly string[] = []): {
   service: RuleEngineService
   captured: Array<{ readonly facts: Row; readonly matched: boolean }>
   seen: string[]
@@ -77,6 +124,13 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
       if (sql.includes('JOIN iot_model_document')) {
         return { rows: [{ node_id: '1001', document }], rowCount: 1 }
       }
+      // 历史窗口按时间倒序返回；同一 identifier 可能有多条，由服务保留首条。
+      if (sql.includes('FROM iot_aggregate_telemetry l')) {
+        return {
+          rows: history.map((sample) => ({ node_id: '3001', identifier: 'temperature', value: sample })),
+          rowCount: history.length,
+        }
+      }
       if (sql.includes('FROM iot_aggregate_latest l')) {
         if (sql.includes('WHERE')) {
           return { rows: [{ node_id: '3001', identifier: 'temperature', value }], rowCount: 1 }
@@ -113,9 +167,9 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl): 
 }
 
 describe('规则执行：动态物模型字段取真实遥测值', () => {
-  test('run 把 iot_aggregate_latest 的最新值装进 facts，未越阈值不建告警', async () => {
+  test('未给时间窗时 run 读 iot_aggregate_latest 当前值，未越阈值不建告警', async () => {
     const { service, captured, seen } = harness('60')
-    const result = await service.run({ versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', mode: 'SCHEDULE' })
+    const result = await service.run({ versionId: 'v1', from: '', to: '', mode: 'SCHEDULE' })
 
     for (const sql of seen) expect(sql).not.toContain('?')
     expect(result.alarmsCreated).toBe(0)
@@ -134,7 +188,7 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
 
   test('遥测越阈值时命中；PostgreSQL 先取事务级锁，再在事务内用 $1/$2 做幂等检查', async () => {
     const h = harness('95')
-    const result = await h.service.run({ versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z', mode: 'SCHEDULE' })
+    const result = await h.service.run({ versionId: 'v1', from: '', to: '', mode: 'SCHEDULE' })
     expect(h.captured[0]?.matched).toBe(true)
     expect(result.executions).toHaveLength(1)
 
@@ -153,6 +207,97 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
     expect(countSql).toContain('rule_code = $1')
     expect(countSql).toContain('device_id = $2')
     expect([...(h.transactionQueries[countIndex]?.params ?? [])]).toEqual(['temp_high', '2001'])
+  })
+})
+
+describe('时间窗回放读历史采样', () => {
+  // 回放走 `/simulate` 同一条 MANUAL 入口，触发模式必须显式勾选。
+  const replayDsl: RuleDsl = { ...dsl, triggerModes: ['MANUAL'] }
+
+  test('给定 from/to 时读 iot_aggregate_telemetry，而不是当前 latest', async () => {
+    // 历史倒序：窗口内该点位最后一条是 95，当前 latest 则是 60。
+    const h = harness('60', undefined, replayDsl, ['95', '91'])
+    const result = await h.service.run({
+      versionId: 'v1',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      mode: 'MANUAL',
+    })
+
+    expect(result.alarmsCreated).toBe(1)
+    expect(h.captured[0]?.matched).toBe(true)
+    expect(h.captured[0]?.facts['device.telemetry.temperature']).toBe(95)
+
+    const historical = h.seen.find((sql) => sql.includes('FROM iot_aggregate_telemetry l'))
+    expect(historical).toBeDefined()
+    expect(historical).toContain('l.sampled_at >= $')
+    expect(historical).toContain('l.sampled_at < $')
+    expect(historical).toContain('ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC')
+    // 时间窗模式不得再回落到 current 表，否则「历史回放」会读到今天的值。
+    expect(h.seen.some((sql) => sql.includes('FROM iot_aggregate_latest l')
+      && !sql.includes('JOIN iot_node'))).toBe(false)
+  })
+
+  test('窗口带起止参数，半开区间不会跨窗取到窗外采样', async () => {
+    const h = harness('60', undefined, replayDsl, [])
+    await h.service.run({
+      versionId: 'v1',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      mode: 'MANUAL',
+    })
+
+    const index = h.seen.findIndex((sql) => sql.includes('FROM iot_aggregate_telemetry l'))
+    expect(index).toBeGreaterThan(-1)
+    // 参数顺序：作用节点 → from → to；三个值都是绑定参数，不是拼串。
+    const params = h.seenParams[index] ?? []
+    expect(params).toHaveLength(3)
+    expect(params[0]).toBe('3001')
+    expect(params[1]).toBe('2026-01-01T00:00:00.000Z')
+    expect(params[2]).toBe('2026-01-02T00:00:00.000Z')
+  })
+
+  test('历史采样里的 19 位整数仍然是十进制原文', async () => {
+    const highPrecision: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: {
+          type: 'CONDITION',
+          left: 'device.telemetry.temperature',
+          operator: 'GT',
+          right: '9007199254740992',
+        },
+      },
+      triggerModes: ['MANUAL'],
+    }
+    const h = harness('60', undefined, highPrecision, ['9007199254740993'])
+    const result = await h.service.run({
+      versionId: 'v1',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      mode: 'MANUAL',
+    })
+
+    expect(result.alarmsCreated).toBe(1)
+    expect(h.captured[0]?.facts['device.telemetry.temperature']).toBe('9007199254740993')
+  })
+
+  test('只给一端或空区间直接拒绝，不静默回落到当前值', async () => {
+    const { service } = harness('60', undefined, replayDsl)
+    await expect(service.run({ versionId: 'v1', from: '2026-01-01T00:00:00Z', to: '', mode: 'MANUAL' }))
+      .rejects.toThrow('模拟时间范围必须同时提供起止时间')
+    await expect(service.run({ versionId: 'v1', from: '', to: '2026-01-02T00:00:00Z', mode: 'MANUAL' }))
+      .rejects.toThrow('模拟时间范围必须同时提供起止时间')
+    await expect(service.run({
+      versionId: 'v1',
+      from: '2026-01-02T00:00:00Z',
+      to: '2026-01-01T00:00:00Z',
+      mode: 'MANUAL',
+    })).rejects.toThrow('模拟时间范围必须大于零')
+    await expect(service.run({ versionId: 'v1', from: 'not-a-date', to: '2026-01-02T00:00:00Z', mode: 'MANUAL' }))
+      .rejects.toThrow('模拟时间范围不是合法的 ISO 时间')
   })
 })
 
@@ -237,44 +382,7 @@ describe('遥测最新值的数字化原文', () => {
         value TEXT,
         PRIMARY KEY(device_node_id, identifier)
       );
-      CREATE TABLE iot_fault_alarm (
-        id INTEGER PRIMARY KEY,
-        create_time INTEGER,
-        update_time INTEGER,
-        tenant_id INTEGER,
-        deleted INTEGER NOT NULL DEFAULT 0,
-        alarm_content TEXT,
-        alarm_level TEXT,
-        alarm_status TEXT,
-        alarm_time INTEGER,
-        alarm_type TEXT,
-        metric_code TEXT,
-        metric_name TEXT,
-        metric_value TEXT,
-        process_status TEXT,
-        rule_code TEXT,
-        rule_name TEXT,
-        threshold_value TEXT,
-        trigger_source TEXT,
-        device_id INTEGER,
-        firing_since INTEGER,
-        dedup_key TEXT
-      );
-      CREATE TABLE iot_alarm_lifecycle_event (
-        tenant_id INTEGER,
-        alarm_id INTEGER,
-        event_type TEXT,
-        from_state TEXT,
-        to_state TEXT,
-        note TEXT,
-        occurred_at INTEGER
-      );
-      CREATE TABLE platform_alarm_event_outbox (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        type TEXT,
-        payload TEXT,
-        created_at INTEGER
-      );
+      ${ALARM_SQLITE_DDL}
       INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
         VALUES (1, '1号泵', 'PUMP-001', 1, 10, NULL, 0);
       INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
@@ -332,6 +440,112 @@ describe('遥测最新值的数字化原文', () => {
       expect(captured[0]?.facts.actualValue).toBe('9007199254740993')
       expect(captured[0]?.facts.expectedValue).toBe('9007199254740992')
       expect(alarm).toEqual({ metric_value: '9007199254740993', threshold_value: '9007199254740992' })
+    } finally {
+      raw.close()
+    }
+  })
+})
+
+describe('时间窗在真实 SQLite 上的过滤与取值', () => {
+  test('只读 [from, to) 内最后一条采样，窗外与当前值都不参与', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      CREATE TABLE iot_aggregate_telemetry (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sampled_at INTEGER NOT NULL, property_id INTEGER NOT NULL,
+        device_node_id INTEGER NOT NULL, tenant_id INTEGER,
+        configuration_revision TEXT NOT NULL, identifier TEXT NOT NULL,
+        value TEXT, raw_value TEXT, quality TEXT NOT NULL,
+        source_time INTEGER, error TEXT, provenance TEXT
+      );
+      INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"integer"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '60');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const insert = raw.prepare(
+      `INSERT INTO iot_aggregate_telemetry(sampled_at, property_id, device_node_id, `
+      + `configuration_revision, identifier, value, quality) VALUES (?, 1, 100, 'r1', 'reading', ?, 'OK')`,
+    )
+    // 窗口 [T0, T1)：T0 后的两个采样，窗外两个都更晚。
+    insert.run(Date.parse('2026-01-01T00:00:30Z'), '70')
+    insert.run(Date.parse('2026-01-01T01:00:00Z'), '95')
+    insert.run(Date.parse('2026-01-02T00:00:00Z'), '99')
+    insert.run(Date.parse('2026-01-03T00:00:00Z'), '120')
+
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+    const replay: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.telemetry.reading', operator: 'GT', right: 90 },
+      },
+      triggerModes: ['MANUAL'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: replay.ruleCode, name: replay.name, dsl: replay }),
+      saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
+        captured.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '701' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({
+        versionId: 'v1',
+        from: '2026-01-01T00:00:00Z',
+        to: '2026-01-02T00:00:00Z',
+        mode: 'MANUAL',
+      })
+      // 窗口内最后一条是 95，应命中；窗外 99/120 与 latest 60 都不能参与。
+      expect(result.alarmsCreated).toBe(1)
+      expect(captured[0]?.matched).toBe(true)
+      expect(captured[0]?.facts['device.telemetry.reading']).toBe(95)
     } finally {
       raw.close()
     }

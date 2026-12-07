@@ -587,6 +587,17 @@ export class RuleEngineService {
     return true
   }
 
+  /**
+   * 装载本次求值的作用对象与遥测事实。
+   *
+   * 事实来源随 `from`/`to` 切换，与 JVM `RuleQueryService.load()` 对齐：
+   * - 起止都为空（周期复判、EVENT 复判、手动执行）→ `iot_aggregate_latest` 当前值；
+   * - 起止都有值（`/simulate` 的时间窗回放）→ `iot_aggregate_telemetry` 在
+   *   `[from, to)` 内按 `(设备节点, identifier)` 取最后一条采样。
+   *
+   * 旧实现直接 `void from / void to`，于是模拟声称「按历史时间窗回放」，实际读的
+   * 仍是今天的 current value；同一条规则在灾后复盘和现场实时执行会给出同一个结论。
+   */
   private async loadContexts(
     compiled: CompiledRule,
     from: string,
@@ -598,6 +609,11 @@ export class RuleEngineService {
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
   ): Promise<EvaluationContext[]> {
     const d = this.dialect
+    const window = replayWindow(from, to)
+    // 基线窗口尚未接入：JVM 的 baselineRange 在 TS 侧没有对应实现。
+    // 这里显式吞掉参数，让调用方拿到的 baselineAvailable 始终为 false，
+    // 避免把「未装载基线」误当成「基线为空且已参与求值」。
+    void withBaseline
     const b = d.bindings()
     // 参数必须按 SQL 出现顺序加入：JOIN(1) → 租户 → WHERE 作用对象 → LIMIT。
     const sourceType = b.add('iot_device')
@@ -634,28 +650,42 @@ export class RuleEngineService {
       + `WHERE d.deleted = 0 AND ${tenantPredicate}${scopePredicate}${eventPredicate} ORDER BY d.id LIMIT ${rowLimit}`,
       b.bindings,
     )
-    void from
-    void to
-    void withBaseline
-
-    // 遥测事实按设备图节点取最新观测；事实码与 catalog 的物模型属性一致。
+    // 遥测事实按设备图节点取观测值；事实码与 catalog 的物模型属性一致。
+    // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
     const telemetry = new Map<string, Record<string, unknown>>()
     if (rows.length > 0) {
       const tb = d.bindings()
-      const nodeIds = rows.map((row) => tb.add(String(row.node_id ?? '')))
-      const latestRows = (await this.db.query<Row>(
-        `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
-        + `${d.jsonText('l.value')} AS value `
-        + `FROM iot_aggregate_latest l `
-        + `WHERE ${d.idColumn('l.device_node_id')} IN (${nodeIds.join(',')})`,
-        tb.bindings,
-      )).rows
-      for (const row of latestRows) {
+      const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
+      const inScope = d.idColumn('l.device_node_id') + ` IN (${scopeNodes.join(',')})`
+      const observed = window === null
+        ? (await this.db.query<Row>(
+          `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
+          + `${d.jsonText('l.value')} AS value `
+          + `FROM iot_aggregate_latest l WHERE ${inScope}`,
+          tb.bindings,
+        )).rows
+        // 同一 (节点, identifier) 在窗口内可能有多条；按时间倒序取第一条就是
+        // 「窗口结束时该点位的最后观测」，与 JVM `ORDER BY ... sampled_at, id`
+        // 逐条覆盖的结论一致，但不必把整个窗口搬进内存。
+        : (await this.db.query<Row>(
+          `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
+          + `${d.jsonText('l.value')} AS value `
+          + `FROM iot_aggregate_telemetry l `
+          + `WHERE ${inScope} `
+          + `AND l.sampled_at >= ${tb.add(d.timeValue(window.startMillis))} `
+          + `AND l.sampled_at < ${tb.add(d.timeValue(window.endMillis))} `
+          + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC`,
+          tb.bindings,
+        )).rows
+      for (const row of observed) {
         const identifier = nullableText(row.identifier)
         if (identifier === null || identifier === '') continue
         const nodeId = String(row.node_id ?? '')
         const entry = telemetry.get(nodeId) ?? {}
-        entry[`${TELEMETRY_CODE_PREFIX}${identifier}`] = parseJson(row.value)
+        const code = `${TELEMETRY_CODE_PREFIX}${identifier}`
+        // 时间窗模式已按倒序返回：只保留首次出现的那条历史采样。
+        if (window !== null && Object.prototype.hasOwnProperty.call(entry, code)) continue
+        entry[code] = parseJson(row.value)
         telemetry.set(nodeId, entry)
       }
     }
@@ -708,6 +738,34 @@ function normalizeDeviceStatus(value: unknown): string | null {
 
 function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
+}
+
+/** 时间窗回放的毫秒区间，`null` 表示读当前值。 */
+interface ReplayWindow {
+  readonly startMillis: number
+  readonly endMillis: number
+}
+
+/**
+ * `from`/`to` → 半开时间窗 `[start, end)`。
+ *
+ * 两端都为空是「当前值」模式，与 JVM `run()` 在缺省窗口时不读历史的行为一致；
+ * 只给一端则是调用方错误：拿一个端点去猜另一端，会让「最近五分钟」和「最近
+ * 一天」两种回放悄悄共用同一份数据。两端都给时必须 `start < end`，空区间直接
+ * 报错而不是返回空事实去跑出一条谁也没触发过的结论。
+ */
+function replayWindow(from: string, to: string): ReplayWindow | null {
+  const fromText = from.trim()
+  const toText = to.trim()
+  if (fromText === '' && toText === '') return null
+  if (fromText === '' || toText === '') throw new Error('模拟时间范围必须同时提供起止时间')
+  const startMillis = Date.parse(fromText)
+  const endMillis = Date.parse(toText)
+  if (!Number.isFinite(startMillis) || !Number.isFinite(endMillis)) {
+    throw new Error('模拟时间范围不是合法的 ISO 时间')
+  }
+  if (startMillis >= endMillis) throw new Error('模拟时间范围必须大于零')
+  return { startMillis, endMillis }
 }
 
 function parseJson(value: unknown): unknown {

@@ -111,6 +111,11 @@ export class RuleSql {
   nowExpr(): string {
     return this.isSqlite ? "(unixepoch('subsec') * 1000)" : 'now()'
   }
+
+  /** 时间窗口的绑定值：SQLite 写整数毫秒，PG 写 ISO 文本。 */
+  timeValue(millis: number): string | number {
+    return this.isSqlite ? millis : new Date(millis).toISOString()
+  }
 }
 
 export function ruleSql(db: Pick<Db, 'connection'>): RuleSql {
