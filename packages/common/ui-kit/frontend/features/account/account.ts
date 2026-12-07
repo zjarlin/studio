@@ -12,9 +12,10 @@ import {
 } from '@zjarlin/system-auth/session'
 import { sessionFailureOf } from '@zjarlin/system-auth/shared'
 import { t } from '@zjarlin/i18n/messages'
-// 租户头名取自平台线协议（`@zjarlin/platform-http/shared`），不写字面量：
+// 租户头名取自平台线协议（`@zjarlin/platform-http-contract/shared`），不写字面量：
 // 入站侧按同一个符号读，两侧各写一份时改一处会静默落到默认租户。
-import { TENANT_HEADER } from '@zjarlin/platform-http/shared'
+import { TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
+import { createConsoleLogger } from '@zjarlin/platform-logger/console'
 import { collectCatalogDrift } from '@ui-kit/features/navigation/catalog.mjs'
 import {
   accountState,
@@ -28,6 +29,12 @@ import {
 
 export { accountState, updatePassword, updateProfile }
 export type { AccountProfile, PermissionInfo, ProfileChanges }
+
+/**
+ * 账号域的日志出口。这里的输出都是「本可以静默降级」的失败（本地存储不可写、
+ * 菜单声明漂移被自动修复），用 `warn` 让它们留在控制台但不冒充崩溃。
+ */
+const logger = createConsoleLogger({ level: 'warn', prefix: 'account' })
 
 let pendingHostProfile: Promise<AccountProfile | null> | undefined
 // 同一会话里身份只加载一次：登录成功后 login() 已经取过资料与权限，
@@ -69,7 +76,7 @@ const saveCatalogDigest = (digest: string): void => {
   try {
     localStorage.setItem(catalogDigestKey(), digest)
   } catch (error) {
-    console.warn('无法记录菜单同步标记，下次进入会重新同步菜单。', error)
+    logger.warn('无法记录菜单同步标记，下次进入会重新同步菜单', { error })
   }
 }
 
@@ -128,9 +135,11 @@ export const loadProfile = (options: { force?: boolean } = {}): Promise<AccountP
       // 这类漂移必须重发一次声明，否则要等到下一次构建才会自愈。
       const drift = collectCatalogDrift(permissionInfo.menus, catalog)
       for (const item of drift) {
-        console.warn(
-          `菜单声明已变更：${item.path} 的组件是 ${item.actual || '(空)'}，当前构建为 ${item.expected}；重新同步菜单声明。`
-        )
+        logger.warn('菜单声明已变更，重新同步菜单声明', {
+          path: item.path,
+          actual: item.actual || null,
+          expected: item.expected
+        })
       }
       if (!installed || drift.length > 0 || readCatalogDigest() !== digest) {
         await request.post({ url: '/system/menu/metadata/sync', data: catalog, mode: 'api' })

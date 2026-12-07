@@ -1,0 +1,27 @@
+{
+  "name": "@zjarlin/platform-http-contract",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "平台线协议契约（浏览器可安全 import）：租户请求头名、成功码、信封错误语义、登录主体与 HttpContext、原样返回标记。零运行时依赖、零 Node 类型，不认识路由框架与服务器。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3"
+  }
+}

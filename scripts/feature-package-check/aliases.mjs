@@ -3,8 +3,6 @@
 export const DEFAULT_ALIASES = [
   // 功能包源码别名（一个功能一个包）
   ['@iot-alert/', 'studio/packages/biz/iot/iot-alert/frontend/'],
-  ['@iot-rule/', 'studio/packages/biz/iot/iot-rule/frontend/'],
-  ['@iot-overview/', 'studio/packages/biz/iot/iot-overview/frontend/'],
   ['@iot-driver/', 'studio/packages/biz/iot/iot-driver/frontend/'],
   ['@iot-data/', 'studio/packages/biz/iot/iot-data/frontend/'],
   ['@iot-device/', 'studio/packages/biz/iot/iot-device/frontend/'],
@@ -46,12 +44,24 @@ export const DEFAULT_ALIASES = [
   ['@zjarlin/date-kit', 'studio/packages/common/infra/date-kit/shared/index.ts'],
   ['@zjarlin/scalar-kit/', 'studio/packages/common/infra/scalar-kit/'],
   ['@zjarlin/scalar-kit', 'studio/packages/common/infra/scalar-kit/shared/index.ts'],
-  // 平台线协议（`@zjarlin/platform-http/shared`）：租户请求头名与平台错误语义住在这里，
+  // 平台线协议（`@zjarlin/platform-http-contract/shared`）：租户请求头名与平台错误语义住在这里，
   // 出站（`ui-kit/config/axios`、请求策略层）与入站（`system-auth` 的 `parseTenantHeaders`）
-  // 必须从同一个符号取。**只登记 `shared` 这一条**：`backend/` 半边用 `lib:[ESNext]` +
-  // `types:[bun]`，浏览器侧永远不该看见它。
+  // 必须从同一个符号取。**零依赖、零 Node 类型**，浏览器可以直接 import。
+  ['@zjarlin/platform-http-contract/', 'studio/packages/common/infra/platform-http-contract/'],
+  // 线协议编解码（`@zjarlin/platform-wire/backend`）：multipart / Ktor 解码 / 数字保真。
+  // 只依赖 `json-kit`，不认识路由与请求对象；`backend/` 半边用 `types:[bun]`，不进浏览器。
+  ['@zjarlin/platform-wire/', 'studio/packages/common/infra/platform-wire/'],
+  // 路由框架本身（`defineRouteApp` 等）。`backend/` 只服务服务端，浏览器侧不该出现。
+  // 精确条目先于通配：`shared/` 是迁移期只做转发的 shim，不登记就会被拼成目录再靠后缀试解析。
   ['@zjarlin/platform-http/shared', 'studio/packages/common/infra/platform-http/shared/index.ts'],
   ['@zjarlin/platform-http/', 'studio/packages/common/infra/platform-http/'],
+  // 日志契约（`@zjarlin/platform-logger`）：档位 / 记录形状 / 安全序列化住 `shared/`，
+  // 后端落点住 `backend/`（stdout），浏览器落点住 `frontend/`（console）。
+  // 三条精确条目都要有：`shared` 与 `console` 是真正被 import 的入口，
+  // 只写通配会让它们被拼成不存在的 `platform-logger/shared`（目录）再靠后缀试解析。
+  ['@zjarlin/platform-logger/shared', 'studio/packages/common/infra/platform-logger/shared/index.ts'],
+  ['@zjarlin/platform-logger/console', 'studio/packages/common/infra/platform-logger/frontend/index.ts'],
+  ['@zjarlin/platform-logger/', 'studio/packages/common/infra/platform-logger/'],
   // UI 底座：`ui-kit` 里与组件无关的纯函数/类型已按职责拆进独立包（value/style/time/file/log/
   // vue/enum/types）。精确条目要排在通配之前 —— `types` 是目录入口，落到 `frontend/*`
   // 会被拼成 `frontend/types` 再由后缀试解析，多一层隐式约定。
@@ -84,8 +94,13 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/date-kit', '@zjarlin/date-kit'],
   ['@zjarlin/scalar-kit/', '@zjarlin/scalar-kit'],
   ['@zjarlin/scalar-kit', '@zjarlin/scalar-kit'],
+  ['@zjarlin/platform-http-contract/', '@zjarlin/platform-http-contract'],
   ['@zjarlin/platform-http/shared', '@zjarlin/platform-http'],
   ['@zjarlin/platform-http/', '@zjarlin/platform-http'],
+  ['@zjarlin/platform-wire/', '@zjarlin/platform-wire'],
+  ['@zjarlin/platform-logger/shared', '@zjarlin/platform-logger'],
+  ['@zjarlin/platform-logger/console', '@zjarlin/platform-logger'],
+  ['@zjarlin/platform-logger/', '@zjarlin/platform-logger'],
   ['@zjarlin/plugin-loader/', '@zjarlin/plugin-loader'],
   ['@zjarlin/plugin-loader', '@zjarlin/plugin-loader'],
   ['@zjarlin/ui-foundation/', '@zjarlin/ui-foundation'],
@@ -93,8 +108,6 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
   ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
   ['@iot-alert/', '@zjarlin/iot-alert-ui'],
-  ['@iot-rule/', '@zjarlin/iot-rule-ui'],
-  ['@iot-overview/', '@zjarlin/iot-overview-ui'],
   ['@iot-driver/', '@zjarlin/iot-driver-ui'],
   ['@iot-data/', '@zjarlin/iot-data-ui'],
   ['@iot-device/', '@zjarlin/iot-device-ui'],

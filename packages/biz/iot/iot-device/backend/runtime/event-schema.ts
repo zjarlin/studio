@@ -21,6 +21,7 @@
  * `SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_7)` 同口径。
  */
 import Ajv from 'ajv'
+import addFormats from 'ajv-formats'
 
 /** 事件数据不符合其 `data` schema 时抛出；区别于数据库/协议异常。 */
 export class EventSchemaError extends Error {
@@ -30,12 +31,25 @@ export class EventSchemaError extends Error {
   }
 }
 
-// Ajv 6 默认忽略未知关键字：物模型由前端编辑器生成，可能带有 `x-*` 扩展，
-// 这类扩展不应让整条事件失败。`strict` 选项从 Ajv 7 才有，不要往下抄。
+// 物模型由前端编辑器生成，可能带有 `x-*` 扩展（`x-editor` / `x-dict-type` /
+// `x-mapping-modes` 等），这类扩展不应让整条事件失败。Ajv 6 默认就不认识未知关键字；
+// Ajv 8 起 `strict` 默认是 `true`（`strictSchema` 会直接 `compile()` 抛
+// `strict mode: unknown keyword`），所以这里必须显式关掉：
+//
+// - `strict: false` 一次性关掉 strictSchema / strictTypes / strictTuples 等全套 ——
+//   Ajv 6 没有这些概念，关掉才是与旧实现「同一份 schema 同一种判定」。
+// - `logger: false`：`strict: false` 下未知 `format` 会打一条警告再当放行，
+//   逐条事件编译会刷屏；未知 format 的处理口径见下方 `addFormats` 注释。
+// - `addFormats`：Ajv 6 内置 `date-time` / `date` / `email` 等格式校验，Ajv 8 拆成了
+//   独立包，不装的话 `format` 关键字会被静默忽略（旧实现会真的报错）。
+// - `draft-07` 仍是 Ajv 8 的默认方言，与旧实现 `SpecificationVersion.DRAFT_7` 同口径。
 const ajv = new Ajv({
   // 与旧实现一样收集全部错误，便于一次看到结构上的多处问题。
   allErrors: true,
+  strict: false,
+  logger: false,
 })
+addFormats(ajv)
 
 /**
  * 校验一条事件数据。

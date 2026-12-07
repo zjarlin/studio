@@ -20,15 +20,20 @@ import {
 import {
   isPlatformError,
   isRawRouteResponse,
-  jsonNumberValue,
-  parseJsonPreservingIntegers,
-  parseJsonTextPreservingNumbers,
+  platformError,
   rawRouteResponse,
-} from "../shared/index.ts"
+  type RawRouteResponse,
+} from "@zjarlin/platform-http-contract/shared"
+import { parseJsonPreservingIntegers } from "@zjarlin/json-kit/shared"
+import {
+  installMultipartErrorFactory,
+  jsonNumberValue,
+  parseJsonTextPreservingNumbers,
+} from "@zjarlin/platform-wire/backend"
 
-/** 字节端点的「原样返回」形状，定义在 `shared` 里（适配器那一层也要用它）。 */
-export type { RawRouteResponse } from "../shared/index.ts"
-export { isRawRouteResponse, rawRouteResponse } from "../shared/index.ts"
+/** 字节端点的「原样返回」形状，定义在契约包里（适配器那一层也要用它）。 */
+export type { RawRouteResponse } from "@zjarlin/platform-http-contract/shared"
+export { isRawRouteResponse, rawRouteResponse } from "@zjarlin/platform-http-contract/shared"
 
 /**
  * 「这条请求不归本模块处理」的哨兵。
@@ -448,6 +453,10 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
   // 这件事不再可能：这个包是唯一的 Elysia 创建点（Studio 约束），
   // 于是「这个包建出来的路由一定受保护」就成了结构性事实。
   installRouteAuthAspect()
+  // multipart 的 400 文案是语义错误，但解码器住在 `platform-wire`（不认识错误模型）。
+  // 在这里把契约包的 `platformError` 交过去，两个包最终产出的错误对象形状仍然只有一份。
+  // 幂等：`installMultipartErrorFactory` 每次只换一个进程级变量，重复调用没有副作用。
+  installMultipartErrorFactory((message) => platformError('validation', message))
   const elysia = new Elysia({ ...ELYSIA_OPTIONS, prefix: routeKey }) as unknown as Elysia
   // 不传 `packageName`：路由的签名靠 `marked('Route')` 就能唯一选中，
   // 而包名在这里只能靠推断（`import.meta.url` 深到具体文件），
@@ -1151,7 +1160,7 @@ function bodyShapeError(): Error {
 /**
  * 造一个 `platformError("validation", …)` 形状的错误。
  *
- * 不 import `@zjarlin/platform-http/shared` 的工厂函数：那会让本文件与同一包的
+ * 不 import `@zjarlin/platform-http-contract/shared` 的工厂函数：那会让本文件与同一包的
  * `shared/` 之间出现一个只为一个函数存在的依赖；而 `isPlatformError` 判的是
  * **形状**（`kind` + `status`），构造出来与工厂产出等价，适配器无法区分也不需要区分。
  */

@@ -5,7 +5,9 @@
   "type": "module",
   "sideEffects": false,
   "license": "Apache-2.0",
-  "files": ["frontend"],
+  "files": [
+    "frontend"
+  ],
   "exports": {
     "./vite-plugin": "./frontend/vite.mjs"
   },

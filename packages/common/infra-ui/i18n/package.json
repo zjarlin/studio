@@ -36,7 +36,7 @@
   },
   "peerDependencies": {
     "@zjarlin/config-center": "workspace:*",
-    "vue-i18n": "9.10.2"
+    "vue-i18n": "^11.4.26"
   },
   "peerDependenciesMeta": {
     "@zjarlin/config-center": {
@@ -44,8 +44,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
+    "@types/bun": "1.4.5",
     "typescript": "6.0.3",
-    "vue-i18n": "9.10.2"
+    "vue-i18n": "11.4.26"
   }
 }

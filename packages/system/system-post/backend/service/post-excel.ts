@@ -26,7 +26,7 @@
  * {@link PostWriteService.importRows}（它内部就走同一条 `validate`），
  * 于是「Excel 导入的校验」与「表单提交的校验」结构上是同一份。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import {

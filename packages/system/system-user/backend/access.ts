@@ -12,7 +12,7 @@
  * 用它做门槛会形成「没有菜单就装不了菜单」的死锁。
  */
 
-import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 
 /** 平台管理员角色码；与 `UserConstants.SUPER_ADMIN_ROLE` 逐字一致。 */
 export const SUPER_ADMIN_ROLE = 'super_admin'

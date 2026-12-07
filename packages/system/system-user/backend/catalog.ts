@@ -8,7 +8,7 @@
  */
 
 import { sha256 } from '@noble/hashes/sha2.js'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { MenuCatalog, MenuDeclaration, MenuRow, MenuValues } from './contract.ts'
 
 /** 声明允许的字段值上限，与 Kotlin `validateCatalog` 的常量一一对应。 */
@@ -299,6 +299,18 @@ export function normalizeComponent(value: string): string {
   return text
 }
 
+/**
+ * URL 的末段：`/scada/post-page` → `post-page`，`published` → `published`。
+ *
+ * 只用于「同一个组件挂了多个页面」时把声明与旧行分开（见 {@link legacyMenusOf}）。
+ * 空路径返回空串 —— 两个都空串的页面会被判成同一页，调用方据此报冲突，不会静默选一个。
+ */
+export function lastSegmentOf(path: string): string {
+  const trimmed = trimSlashes(path)
+  const index = trimmed.lastIndexOf('/')
+  return index < 0 ? trimmed : trimmed.slice(index + 1)
+}
+
 /** 去掉首尾斜杠。`/items` 与 `items/` 是同一个 URL，种子与声明各写过一种。 */
 export function trimSlashes(value: string): string {
   return value.replace(/^\/+/, '').replace(/\/+$/, '')
@@ -324,8 +336,19 @@ export function uniqueOrNone<TRow>(candidates: readonly TRow[]): readonly TRow[]
  * | 类型 | 首选 | 兜底 |
  * | --- | --- | --- |
  * | 目录 | URL 相同且在根级 | 无（URL 就是目录的身份） |
- * | 页面 | component 相同 | 页内身份相同（包内路径改过、但写了 `v-meta:id`） |
+ * | 页面 | component **且** URL 末段相同 | component 相同且唯一 / 页内身份相同 |
  * | 按钮 | 页内身份相同 | 文案 + 权限码 + **同一父级**（早期种子数据没有元数据行） |
+ *
+ * 页面为什么必须再比一次 URL：`scada/published/index` 这一个组件挂了十个画布页
+ * （`/scada/<画面 code>`，由 `V20261222` / `V20261224` 建）。只比 component 会在
+ * **首次同步**（库里还没有任何 metadata 行）时一次认领十行，`legacy.length > 1`
+ * 直接 400 —— 整个菜单目录装不进来，症状是登录后侧栏一条菜单都没有。
+ * 生产库躲过这一条只是因为那十行早就有各自的 metadata 行（`state` 命中在前），
+ * 空库重建（新环境、桌面端首启、本地探针库）必然踩到。
+ *
+ * 比对的是 URL 末段而不是整条路径：画布页的末段就是稳定标识（`ScadaPublishedPage`
+ * 取路由末段作画面 code），目录搬家长度不变；而 `parentId` 此时还在解析中，
+ * 不能用「同一父级」当判据。
  */
 export function legacyMenusOf(
   menu: MenuDeclaration,
@@ -339,9 +362,15 @@ export function legacyMenusOf(
     return rows.filter((row) => matchesLegacyDirectory(menu, row))
   }
   if (menu.type === TYPE_PAGE) {
-    const strong = rows.filter((row) => matchesLegacyPage(menu, row))
-    if (strong.length > 0) return strong
-    return uniqueOrNone(rows.filter((row) => ownKeyByMenuId.get(row.id) === ownKey))
+    const sameComponent = rows.filter((row) => matchesLegacyPage(menu, row))
+    if (sameComponent.length === 0) {
+      return uniqueOrNone(rows.filter((row) => ownKeyByMenuId.get(row.id) === ownKey))
+    }
+    if (sameComponent.length === 1) return sameComponent
+    // 一个组件挂多个页面（画布页）：按 URL 末段分。分不出来（末段也相同）时
+    // 仍然返回多行，让调用方照旧报「匹配到多个旧菜单」—— 那是真的无法判定。
+    const pageKey = lastSegmentOf(menu.path)
+    return sameComponent.filter((row) => lastSegmentOf(row.path ?? '') === pageKey)
   }
   // 按钮的页内身份 `<页面>#btn-<文案>` 只在包内唯一，跨包的两个 `index` 页会撞，
   // 所以再叠一次父级；父级已是解析出来的 menu_id，等价于「同一页」。

@@ -1,3 +1,5 @@
+import { toIntText } from '@zjarlin/ui-foundation/value/id'
+
 function resolvePath(parentPath, path) {
   const value = String(path ?? '').trim()
   if (
@@ -89,11 +91,14 @@ function menuTree(menus) {
 // 「基础设施」下那一串正好全是这类节点。它们的「上级」写在资源登记的
 // `definition.menu.parentPath` 里（目录绝对路径），不是 `system_menu.parent_id`，因此必须带上这一位
 // 才能让右键知道该走哪条写通道。
+// 编号只保留十进制字符串：`system_menu.id` 是 BIGINT，`9000000000021` 过 `Number()`
+// 就可能丢末位；而 `el-tree` 的 `node-key`、右键管理回填的表单都按字符串严格比较。
+// 统一走 `toIntText`（`@zjarlin/ui-foundation/value/id`），不在本文件再写一份判据。
 function menuData(row) {
   return {
-    menuId: Number.isFinite(Number(row.id)) ? Number(row.id) : undefined,
+    menuId: toIntText(row.id),
     menuType: menuType(row) ?? undefined,
-    menuParentId: Number.isFinite(Number(row.parentId)) ? Number(row.parentId) : undefined,
+    menuParentId: toIntText(row.parentId),
     ...(typeof row.runtimeResource === 'string' && row.runtimeResource.length > 0
       ? { runtimeResource: row.runtimeResource }
       : {})

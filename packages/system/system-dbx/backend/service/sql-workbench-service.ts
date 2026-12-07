@@ -37,7 +37,7 @@
 
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import { listColumns, listTables, type ColumnEntry, type TableEntry } from '../catalog.ts'
 import {
   DEFAULT_LIMIT,

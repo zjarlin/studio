@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Context } from '@deepseek-ai/cordis'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { isPlatformError, principal } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal } from '@zjarlin/platform-http-contract/shared'
 import { ScadaAssetController } from '../backend/index.ts'
 import {
   insertAsset,

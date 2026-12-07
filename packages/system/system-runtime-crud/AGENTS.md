@@ -1,5 +1,8 @@
 # 运行时 CRUD Agent 指南
 
+> 本文件是常驻上下文，与 `studio/AGENTS.md` 共用同一份 32768 字节项目指令预算（超出从尾部静默截断）。
+> 完整规则、逐文件清单与实测证据在 [`verification.md`](docs/verification.md)，按需打开；这里只留判据。
+
 ## 适用场景与职责边界
 
 对已有 PostgreSQL 或 sql.js 表提供运行时 CRUD。只允许受信后台登记资源；浏览器只提交资源编码与字段值，不能指定表或 SQL。本包不创建表、不维护迁移、不签发令牌、不创建 HTTP 服务，也不负责连接池与响应信封。
@@ -14,7 +17,7 @@
 - [backend/decimal.ts](backend/decimal.ts)、[backend/long.ts](backend/long.ts)：精确数值规范化；不可先转为 JavaScript number。
 - `@zjarlin/grm-db/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影、写失败分类，以及**表结构内省**（`tableNamesOf` / `tableSchemaOf` / `tableColumnsOf` / `storageTypeOf`）都在那里。内省**不要在本包再写一份**：方言的分支与类型词表归一化各只此一处，两处各写一份的症状是「同一张表在契约读侧与运行期 CRUD 上类型不同」。
 - `@zjarlin/grm-db/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验（纯函数、零 import，浏览器侧也安全）；写失败分类**用** `grm-db` 根入口的 `classifyDbWriteFailureOf()` —— `shared` 那份 `classifyDbWriteFailure()` 不认 `cause`，会把事务内的唯一冲突判成 500。
-- `@zjarlin/platform-http/shared`：复用调用上下文与平台错误；认证上下文由宿主可信解析。
+- `@zjarlin/platform-http-contract/shared`：复用调用上下文（`HttpContext`）与平台错误（`platformError` / `isPlatformError`）；认证上下文由宿主可信解析。路由一侧（`defineRouteApp` / `RouteHttpContext`）仍来自 `@zjarlin/platform-http/backend` —— 2026-12-07 拆分后 `platform-http/shared` 只是转发壳（新代码别用）。
 
 宿主传入已打开、方言为 `postgres` 或 `sqlite` 的 ts-grm `Db`（收窄成 `RuntimeCrudDbConnection`），
 并提供 `runtime_resource(code, definition)` 登记表及目标业务表。`definition` 为 JSON 文本，包含 `code`、
@@ -135,18 +138,5 @@
 
 ## 验证与证据边界
 
-[tests/canonical.test.ts](tests/canonical.test.ts) 覆盖数值边界；[tests/database-runtime.test.ts](tests/database-runtime.test.ts) 在**真 sql.js 库**上断「库里留下了什么 + 返回了什么 + 抛了哪类错误」（权限、租户、递归 metadata 清洗与列类型词表归一、写接口最小返回、分页与查询操作符、精确计数、损坏登记隔离、字段白名单、只读字段忽略、错误映射、方言校验、动态实体增摘）；[tests/dialect-parity.test.ts](tests/dialect-parity.test.ts) 是双方言对拍，只在给了 `TS_PG_URL` 时跑 PostgreSQL 一侧。
-
-假连接、以及「只跑 sql.js」，都不能证明另一个方言的语义一致。要断言跨方言一致就放进对拍文件；
-方言专属的事实（sql.js 的 `numeric` 只有 double 精度、`COUNT(*)` 的类型）留在 `database-runtime.test.ts`。
-
-需要 Bun 与 workspace 依赖；没有这两样时不能执行测试或构建，在 182 已安装 workspace 依赖的环境以本包目录为工作目录执行：
-
-```bash
-bun run typecheck
-bun run test
-```
-
-交付时记录实际环境、命令和结果。两方言的 SQL 执行与事务回滚已由 `dialect-parity` 覆盖；
-**未覆盖**的是 sql.js 的文件持久化（`close()` 后重开）与 sql.js 的 decimal 存储精度
-（后者是驱动的 double 限制，不是本包可选的事）。未执行时明确标记未验收。
+逐用例台账（命令、每个用例钉住的契约点、只有真库才现形的回归）见
+[`docs/verification.md`](docs/verification.md)。

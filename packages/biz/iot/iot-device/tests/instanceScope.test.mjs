@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildSlots, pointKeysOfConnection, pointsFor, slotKey, slotPrefix, slotScope } from '../frontend/views/iot/assembly/access/instanceScope.mjs'
+import { buildSlots, hasCoreSlot, pointKeysOfConnection, pointsFor, slotKey, slotPrefix, slotScope } from '../frontend/views/iot/assembly/access/instanceScope.mjs'
 
 const components = [
   { key: 'meter', instanceKey: 'instance1', title: '电表 A', connectionId: 'c1' },
@@ -29,7 +29,8 @@ test('组件实例只拥自己的前缀', () => {
   assert.equal(first('meter.temperature'), false)
 })
 
-test('实例列表本体在前，组件按装配顺序', () => {
+test('存量装配：本体在前，组件按装配顺序', () => {
+  // 还有本体连接时，本体是一个真实的接入对象，必须留在列表里。
   const slots = buildSlots({ connectionId: 'core-c', components })
   assert.deepEqual(slots.map((item) => item.slot), ['core', 'meter.instance1', 'meter.instance2', 'light.instance1'])
   assert.equal(slots[0].title, '本体')
@@ -39,11 +40,33 @@ test('实例列表本体在前，组件按装配顺序', () => {
   assert.equal(slots[1].core, false)
 })
 
-test('没有装配时也保留本体行', () => {
-  const slots = buildSlots({})
-  assert.equal(slots.length, 1)
+test('本体协议存在时也是真实的接入对象', () => {
+  const slots = buildSlots({ protocol: { driverId: 'modbus-rtu', protocolCode: 'MODBUS_RTU', properties: [] }, components })
   assert.equal(slots[0].slot, 'core')
-  assert.equal(slots[0].protocol, null)
+})
+
+test('迁移完成后只剩组件实例：不再渲染空的本体槽位', () => {
+  // 新语义下能力只能来自组件：没有本体协议也没有本体连接时，
+  // 本体槽位点进去什么都没有，渲染它等于给用户一个假选项。
+  const slots = buildSlots({ components })
+  assert.deepEqual(slots.map((item) => item.slot), ['meter.instance1', 'meter.instance2', 'light.instance1'])
+  assert.equal(slots.some((item) => item.core), false)
+})
+
+test('空装配没有实例，也没有本体槽位', () => {
+  assert.deepEqual(buildSlots({}), [])
+  assert.deepEqual(buildSlots(null), [])
+  assert.deepEqual(buildSlots(undefined), [])
+})
+
+test('本体槽位判据只看「有没有东西可绑」', () => {
+  assert.equal(hasCoreSlot({}), false)
+  assert.equal(hasCoreSlot(null), false)
+  // 只有物模型不算：物模型本身不产生点位，没有协议与连接时绑不了任何东西。
+  assert.equal(hasCoreSlot({ modelId: 'm1' }), false)
+  assert.equal(hasCoreSlot({ protocol: { driverId: 'd', protocolCode: 'p', properties: [] } }), true)
+  assert.equal(hasCoreSlot({ connectionId: 'c1' }), true)
+  assert.equal(hasCoreSlot({ connectionId: null }), false)
 })
 
 test('点位按键前缀分组，互不串扰', () => {

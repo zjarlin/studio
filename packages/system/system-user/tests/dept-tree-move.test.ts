@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
-import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   DeptReadService,
   DeptTreeWriteService,

@@ -26,6 +26,12 @@ export interface AccessSlot {
 export function slotKey(component: { key: string; instanceKey: string }): string
 export function slotPrefix(component: { key: string; instanceKey: string }): string
 export function slotScope(prefix: string, components?: SlotComponent[]): (key: string) => boolean
+/** 本体槽位是否还有内容可绑（存量本体协议 / 本体连接）；没有就不渲染这个槽位。 */
+export function hasCoreSlot(configuration: {
+  protocol?: ComponentProtocol | null
+  connectionId?: string | null
+} | null | undefined): boolean
+
 export function buildSlots(configuration: {
   protocol?: ComponentProtocol | null
   connectionId?: string | null

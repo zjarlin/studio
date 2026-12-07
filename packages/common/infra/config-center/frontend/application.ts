@@ -20,7 +20,24 @@ import {
     resolveAssetUrl as resolvePreferenceAssetUrl
 } from './preferences.ts'
 import type { AppSettings, SettingsPersistencePort, ShellPlatform, ShellSettingsPort } from '../shared/settings.ts'
+import { createConsoleLogger } from '@zjarlin/platform-logger/console'
+
+/**
+ * 配置中心的日志出口。
+ *
+ * 六条输出全是「读到 / 写不进，于是回落内置默认值」——偏好缓存不可用、持久化失败、
+ * 运行期配置取不到。它们**不是崩溃**（应用照常启动），但也不该被静默吞掉：
+ * 档位 `warn`，前缀 `config`（原先前缀手写在消息里，现在只写一次）。
+ */
+const logger = createConsoleLogger({ level: 'warn', prefix: 'config' })
+
 export type { AppSettings, SettingsPersistencePort, ShellPlatform } from '../shared/settings.ts'
+
+/** 回落原因的可读文本：`Error` 取 message，其余按字符串化。 */
+function reasonOf(error: unknown): string {
+    if (error instanceof Error) return error.message
+    return error === undefined || error === null ? '原因未知' : String(error)
+}
 
 export interface AppConfig {
     // 启动引导字段；运行期 API 地址允许由后端覆盖。
@@ -150,7 +167,7 @@ export function createShellConfiguration(
                 ? saved as Record<string, unknown>
                 : fallback
         } catch (error) {
-            console.warn('无法读取应用偏好，将使用默认配置。', error)
+            logger.warn('无法读取应用偏好，将使用默认配置', { error })
             return fallback
         }
     }
@@ -279,7 +296,7 @@ export function createShellConfiguration(
             platform.writeCache(storageKey(identity), JSON.stringify(value))
             return true
         } catch (error) {
-            console.warn('无法缓存应用偏好，本次设置仅在当前页面生效。', error)
+            logger.warn('无法缓存应用偏好，本次设置仅在当前页面生效', { error })
             return false
         }
     }
@@ -296,7 +313,7 @@ export function createShellConfiguration(
                 if (!disposed && revision === saveRevision) settingsSaveState.value = 'saved'
             } catch (error) {
                 if (!disposed && revision === saveRevision) settingsSaveState.value = 'error'
-                console.warn('无法保存应用偏好到服务器，已保存在当前浏览器。', error)
+                logger.warn('无法保存应用偏好到服务器，已保存在当前浏览器', { error })
             }
         })
     }
@@ -363,7 +380,7 @@ export function createShellConfiguration(
             const local = readLocalSettings(identity)
             applyPreferences(local)
         } catch (error) {
-            console.warn('无法应用本地偏好，继续使用默认配置。', error)
+            logger.warn('无法应用本地偏好，继续使用默认配置', { error })
         }
         if (!persistence) return
         try {
@@ -373,7 +390,7 @@ export function createShellConfiguration(
             if (!remote) return
             applyPreferences(remote)
         } catch (error) {
-            console.warn('无法读取服务器偏好，继续使用本地设置。', error)
+            logger.warn('无法读取服务器偏好，继续使用本地设置', { error })
         }
     }
 
@@ -411,7 +428,14 @@ export function createShellConfiguration(
             await center.load()
             if (disposed) return appConfig
             if (center.source === 'fallback') {
-                console.warn('[config] 未能获取运行期配置，已使用内置默认值。', center.error)
+                // 原因必须留在**消息文本**里：`ui/scripts/verify-runtime-config.mjs`
+                // 从浏览器 console 的文本里断言 `/HTTP 502/` 与 `/未登录/`，它拿不到
+                // 我们传的第二个参数（对象在 Playwright 里不是可读文本）。
+                // 结构化字段仍然照传，给 DevTools 展开用。
+                logger.warn(
+                    `未能获取运行期配置，已使用内置默认值：${reasonOf(center.error)}`,
+                    { source: center.source, error: center.error }
+                )
             }
             Object.assign(appConfig, composeAppConfig(center.value))
             reflectSettings(settings)

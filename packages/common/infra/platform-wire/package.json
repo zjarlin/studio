@@ -1,0 +1,30 @@
+{
+  "name": "@zjarlin/platform-wire",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "线协议编解码：Ktor 兼容的 URL 百分号解码、RFC 7578 multipart 解析（Ktor PartData 语义）、JSON 数字原文保真（读侧 JSON.rawJSON 标记 + Jackson 写法）。只认字节与字符串，不认识路由、请求对象或租户。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "backend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3"
+  },
+  "dependencies": {
+    "@zjarlin/json-kit": "workspace:*"
+  }
+}

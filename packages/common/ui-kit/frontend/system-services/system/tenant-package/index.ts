@@ -8,7 +8,11 @@ export interface TenantPackageVO {
   creator: string
   updater: string
   updateTime: string
-  menuIds: number[]
+  /**
+   * 菜单编号数组。元素是**十进制字符串**（`system_menu.id` 是 `BIGINT`，读接口按字符串
+   * 下发，`el-tree` 的 `node-key` 也按字符串比较）。写回时同样提交字符串。
+   */
+  menuIds: string[]
   createTime: Date
 }
 

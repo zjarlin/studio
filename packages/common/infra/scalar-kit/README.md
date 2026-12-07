@@ -37,6 +37,7 @@
 | `.`、`./shared` | `intOf(value)` | 宽容整数 | `toInt()`：`Math.trunc`，非有限值 → `null` |
 | `.`、`./shared` | `intOrUndefined(value)` | 键缺失整数 | 缺失 → `undefined` |
 | `.`、`./shared` | `longText(value)` | 十进制字符串 | `bigint` 列；`number` 越界**抛**（说明漏了 `cast(... as text)`） |
+| `.`、`./shared` | `integerTextOrUndefined(value)` | 键缺失（加严） | 缺失或**非整数字面量** → `undefined`；整数值的 `number` 越界**抛**；只判形态不归一 |
 | `.`、`./shared` | `boolOf(value)` | 布尔 | 认 `boolean` / `0`-`1` / `'t'` `'true'` `'1'`；缺失当 `false` |
 | `.`、`./shared` | `boolOr(value, fallback)` | 布尔（领域兜底） | 缺失 → 调用方给的 `fallback` |
 | `.`、`./shared` | `boolOrNull(value)` | 可缺失布尔 | 缺失 → `null`（NULL 与 false 能区分） |

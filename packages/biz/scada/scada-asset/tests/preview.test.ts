@@ -3,12 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
-import {
-  httpContext,
-  isPlatformError,
-  principal,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { httpContext, isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ScadaAssetRepository,
   ScadaAssetService,

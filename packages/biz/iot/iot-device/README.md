@@ -54,8 +54,8 @@ worker 的选主、采集调度、数据落库、指令执行和关停由本包�
 - 第 9 条判两件事，本包都满足（最近一次实测 `EXIT=0`）：
   **A 字段必须在注册表里** —— `index.vue` 的 `v-meta` 用了 `parentName` / `name` /
   `path` / `v-meta:id`，全部登记过；拼错的键（`mobilScreen`）会在这里红。
-  **B 共享目录能推出唯一 URL** —— `物联网` 由 `iot-device`、`iot-alert`、`iot-driver`、
-  `iot-overview`、`iot-rule` 五个包供页面，页面全在 `iot/` 这一层，所以 `/iot` 由结构决定，
+  **B 共享目录能推出唯一 URL** —— `物联网` 由 `iot-device`、`iot-alert`（规则引擎已并入）、
+  `iot-driver` 等包供页面，页面全在 `iot/` 这一层，所以 `/iot` 由结构决定，
   不需要 `parent`。只有页面分散到不同顶层文件夹时才需要有人钉。
 
 ## 接口
@@ -85,7 +85,8 @@ HTTP 路由只定义在 `backend/http-service.ts`。宿主的 `cordisPlugins()` 
   「有人想要这个页签但没注册」的信号，而这里的实情是「这个功能没装」，两者给的下一步不同。
 - `/iot/device-data` 的三个读接口不归本包：调用方在 `@zjarlin/iot-data-ui`
   （`shared/IotDeviceDataService`），Controller 仍是 `IotDeviceDataController`
-  （`studio/lib/biz/iot/iot-device` 的 `generated/controller`），后端不动。
+  （`studio/lib/biz/iot/iot-device` 的 `generated/controller`），后端不动。该包还提供
+  `./standalone` 独立 npm 形态（设备采集 SPI + 一行渲染 + 路由注册），与本包的页面零耦合。
 - 分类的 `tree` / `move` / `change-parent` 三个图操作接口只有分类维护抽屉会打；
   `move` 是拖拽换父级，`change-parent` 是表单里直接选上级。
 

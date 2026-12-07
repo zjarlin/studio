@@ -50,8 +50,8 @@ export class UserPreferences implements SettingsPersistencePort {
  * 查询串的写法 —— 后端 `legacySingleParameter` 判重复键，改走 `params` 会让
  * 「重复键 → 400」那条实测契约看不见）。
  *
- * 返回类型照契约写 `number[]`（页面把它直接赋给 `RoleMenuFormData.menuIds`），
- * 线上元素其实是字符串，见 `PermissionService.listRoleMenuIds` 的注释。
+ * 返回类型照契约写 `string[]`（页面把它直接赋给 `RoleMenuFormData.menuIds`）：
+ * 线上元素本来就是编号字符串，见 `PermissionService.listRoleMenuIds` 的注释。
  */
 @Single(PermissionService)
 export class HttpPermissionService extends PermissionService {
@@ -59,8 +59,8 @@ export class HttpPermissionService extends PermissionService {
         super()
     }
 
-    listRoleMenuIds(roleId: number): Promise<number[]> {
-        return this.request.get<number[]>({ url: '/system/permission/list-role-menus?roleId=' + roleId })
+    listRoleMenuIds(roleId: number): Promise<string[]> {
+        return this.request.get<string[]>({ url: '/system/permission/list-role-menus?roleId=' + roleId })
     }
 
     assignRoleMenus(data: PermissionAssignRoleMenuReqVO): Promise<boolean> {

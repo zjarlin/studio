@@ -32,6 +32,7 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { connectionOf, eventOf, receiveIndexedBody } from '../controller/assembly-controller.ts'
+import { planAssemblyCopy } from '../../frontend/views/iot/assembly/components/assemblyCopy.mjs'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { conditionMatches, isFiniteDecimalValue } from '../runtime/condition-events.ts'
@@ -114,6 +115,20 @@ const SCHEMA: readonly string[] = [
     connection_id INTEGER,
     private_model TEXT,
     updated_at TIMESTAMP
+  )`,
+  // 保存路径会读已启用运行期驱动的声明快照；空表就是「没有源码驱动」。
+  // 列与 `V20270123_100000__iot_driver_source.sql` 一致，避免夹具与真迁移漂移。
+  `CREATE TABLE iot_driver_source (
+    id TEXT PRIMARY KEY,
+    protocol TEXT NOT NULL,
+    name TEXT NOT NULL,
+    source TEXT NOT NULL,
+    descriptor TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    hash TEXT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE iot_connection (
     id INTEGER PRIMARY KEY,
@@ -813,6 +828,7 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+
   test('事件观察周期越界 → 事务内编译失败，revision 不推进', async () => {
     await withFixture(async (fixture) => {
       const views = new AssemblyViewService(fixture.db)
@@ -902,6 +918,148 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
       })
       expect(saved.revision).toBe('4')
       expect(saved.configuration.enabled).toBe(false)
+    })
+  })
+
+  describe('从别的设备拷贝落库（真 sql.js）', () => {
+    /**
+     * 这条用例是「拷贝 → 保存」的唯一端到端证据。
+     *
+     * 拷贝会把来源的交互节点 id 全部剥掉（它们是另一台设备的图节点），而保存期的
+     * `compileAssemblyPlan()` 要求每条点位都有非空且互不重复的「属性实例标识」。
+     * 修前拷贝不给新 id，于是应用看起来成功、点保存却以
+     * 「属性实例标识不能为空或重复」整体回滚 —— 只有把两份代码真正接起来才看得见。
+     */
+    /**
+     * 同型号两台设备：本设备已经套过产品模板（模型在、点位空），来源是另一个现场的
+     * 同型号表。这是「从别的设备拷贝」的**主路径** —— 用户要抄的就是这批无前缀点位。
+     *
+     * 修前拷贝把「本设备已有模型」判成「已有本体」，来源的无前缀点位整段丢掉，
+     * 摘要还写「拷贝成功」。这条用例把「拷贝结果真的能存进库」钉住。
+     */
+    test('同型号两台设备：无前缀点位随模型一起落库', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const before = await views.view('device', DEVICE, 7)
+        const protocol = { driverId: 'plc4x:modbus-tcp', protocolCode: 'modbus-tcp', properties: [] }
+        const { configuration: copied, summary } = planAssemblyCopy(
+          {
+            expectedRevision: '9',
+            modelId: MODEL,
+            productId: PRODUCT,
+            components: [],
+            connections: [{
+              id: 'source-conn',
+              name: 'B 柜',
+              driverId: 'plc4x:modbus-tcp',
+              protocolCode: 'modbus-tcp',
+              connectionString: 'tcp://10.0.0.77:502',
+              timeoutMillis: 5000,
+              intervalMillis: 5000,
+              enabled: true,
+            }],
+            properties: [{
+              id: 'source-point', key: 'power', connectionId: 'source-conn',
+              readAddress: '40003', scale: 1, offset: 0, quadratic: 0,
+            }],
+            actions: [],
+            events: [],
+            enabled: false,
+            protocol,
+            connectionId: 'source-conn',
+            privateModel: null,
+          } as never,
+          // 本设备：同一版模型已选、连接也在，只是点位还空着。
+          {
+            ...before.configuration,
+            modelId: MODEL,
+            protocol: protocol as never,
+            components: [],
+            properties: [],
+            actions: [],
+            events: [],
+            expectedRevision: before.revision,
+          } as never,
+          { coreIdentifiers: { properties: ['power'], actions: [], events: [] } },
+        )
+        // 判据不是「点了应用没报错」，而是「摘要说拷了 1 条、草稿里真的有」。
+        expect(summary.core).toBe('merged')
+        expect(summary.properties).toBe(1)
+        expect(copied.properties.map((point) => point.key)).toEqual(['power'])
+
+        const saved = await saveRoundTrip(fixture, {
+          ...copied,
+          expectedRevision: before.revision,
+        })
+        expect(saved.revision).toBe('4')
+        const power = saved.configuration.properties.find((point) => point.key === 'power')
+        expect(power?.readAddress).toBe('40003')
+        expect(String(power?.id ?? '')).not.toMatch(/^draft:/)
+      })
+    })
+
+    test('拷贝出来的点位带草稿标识，能直接通过保存链落库', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const before = await views.view('device', DEVICE, 7)
+        const { configuration: copied } = planAssemblyCopy(
+          {
+            // 来源是一台「同型号、另一现场」的设备：连接端点不同、点位地址不同。
+            expectedRevision: '9',
+            modelId: MODEL,
+            productId: PRODUCT,
+            components: [],
+            connections: [{
+              id: 'source-conn',
+              name: 'B 柜',
+              driverId: 'plc4x:modbus-tcp',
+              protocolCode: 'modbus-tcp',
+              connectionString: 'tcp://10.0.0.77:502',
+              timeoutMillis: 5000,
+              intervalMillis: 5000,
+              enabled: true,
+            }],
+            properties: [
+              { id: 'source-point', key: 'power', connectionId: 'source-conn', readAddress: '40003', scale: 1, offset: 0, quadratic: 0 },
+            ],
+            actions: [],
+            events: [],
+            enabled: false,
+            // 来源是一台**真能保存过**的设备：`connectionId` 非空就必然带协议
+            // （保存期 `请先为本体选择协议` 挡掉其余形状）。夹具照着真实读侧的形状写，
+            // 否则端到端用例会先撞上一个现场根本不会出现的状态。
+            protocol: { driverId: 'plc4x:modbus-tcp', protocolCode: 'modbus-tcp', properties: [] },
+            connectionId: 'source-conn',
+            privateModel: null,
+          } as never,
+          // 本设备是空白草稿：连本体模型都还没有。拷贝应当把模型与点位一起带过来。
+          {
+            ...before.configuration,
+            modelId: null,
+            connectionId: null,
+            connections: [],
+            properties: [],
+            actions: [],
+            events: [],
+            expectedRevision: before.revision,
+          } as never,
+        )
+        // 落地的只是草稿：保存仍然用本设备的 revision 做乐观锁。
+        expect(copied.expectedRevision).toBe(before.revision)
+        expect(copied.properties[0]?.key).toBe('power')
+        expect(String(copied.properties[0]?.id ?? '')).toMatch(/^draft:copy:point:/)
+
+        const saved = await saveRoundTrip(fixture, {
+          ...copied,
+          // 本夹具里来源协议与真实驱动目录一致，直接使用拷贝结果。
+          expectedRevision: before.revision,
+        })
+        expect(saved.revision).toBe('4')
+        const power = saved.configuration.properties.find((point) => point.key === 'power')
+        expect(power?.readAddress).toBe('40003')
+        // 回读拿到的是**新节点号**，不是草稿标识：说明写侧按 `draft:` 判了新建。
+        expect(String(power?.id ?? '')).not.toMatch(/^draft:/)
+      })
     })
   })
 

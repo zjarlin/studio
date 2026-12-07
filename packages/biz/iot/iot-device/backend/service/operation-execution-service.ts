@@ -11,7 +11,7 @@
 import { bindId } from '@zjarlin/entity-model/backend'
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
   AssemblyOperationInput,
   AssemblyView,

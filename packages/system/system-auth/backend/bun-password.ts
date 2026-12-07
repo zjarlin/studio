@@ -40,7 +40,7 @@ function bunPassword(): BunPasswordRuntime['password'] {
  * 但仍**不**放进 `backend/index.ts` 的 barrel：`./backend` 会被契约测试、`sql.js`
  * 形态与 `defineRouteApp` 的内存处理器加载，让「某种运行时的全局」跟着 barrel
  * 出现在每个消费者的依赖图里，等于把一条「换运行时才炸」的隐患挂在登录入口旁边。
- * 所以只有**明确知道自己跑在 Bun 上**的装配处（`backend-ts/src/application.ts` 的
+ * 所以只有**明确知道自己跑在 Bun 上**的装配处（`backend-ts/src/startup/application.ts` 的
  * 生产入口、启动门禁用例）走 `@zjarlin/system-auth/bun-password`。
  *
  * ## 为什么不在这里再做「非法摘要 ⇒ false」

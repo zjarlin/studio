@@ -420,7 +420,7 @@ export function summarize(appRoot) {
 // 保证不了「宿主把它装上了」。功能被拆成独立包之后，最隐蔽的坏法是**包里什么都有、
 // 宿主 ui/package.json 却没加那条依赖**：磁盘上页面齐全、构建绿、CI 绿，
 // 只有线上点菜单时才是空页。某宿主就是这样丢了 5 个页面
-// （iot/alert/{config,record,recipient}、iot/rule/{engine,databridge}）。
+// （iot/alert/{config,record,recipient}、iot/rule/engine；数据流转页在 2026-12 整族退役）。
 //
 // 为什么不能只按「菜单前缀」判定：`iot-device/` 这种宽前缀会被 `@zjarlin/iot-device-ui` 覆盖，
 // 告警/规则整个包都没装，前缀判定照样绿——它对本次事故完全失效。

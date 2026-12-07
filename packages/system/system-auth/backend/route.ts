@@ -1,11 +1,4 @@
-import {
-  clientIpOf,
-  defineRouteApp,
-  queryText,
-  receiveJsonBody,
-  requireCurrentPrincipal,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { clientIpOf, defineRouteApp, queryText, receiveJsonBody, requireCurrentPrincipal, type RouteApp } from '@zjarlin/platform-http/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { AuthenticationServiceImpl } from './service.ts'
 import type { AuthSmsApi } from './types.ts'

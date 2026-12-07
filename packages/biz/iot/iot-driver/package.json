@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 驱动功能包：驱动目录（设备协议 + 连接参数表单）与编解码能力清单、平台 driverId → plc4x-ts 协议与连接参数映射，以及驱动插件页（上传/重载/自检/试连）与驱动连接配置",
+  "description": "IoT 驱动功能包：驱动目录（设备协议 + 连接参数表单）与编解码能力清单、平台 driverId → plc4x-ts 协议与连接参数映射，以及试连与驱动连接配置",
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
@@ -11,10 +11,12 @@
     "./backend": "./backend/index.ts",
     "./backend/catalog": "./backend/catalog.ts",
     "./backend/mapping": "./backend/mapping.ts",
+    "./backend/runtime": "./backend/runtime/index.ts",
     "./backend/json-telemetry": "./backend/mapping/json-telemetry.ts",
     "./controllers": "./backend/controllers.ts",
     "./di": "./shared/api.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./shared/runtime-driver": "./shared/runtime-driver.ts"
   },
   "files": [
     "package.json",
@@ -33,14 +35,17 @@
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/platform-wire": "workspace:*",
     "vue": "^3.5.0",
-    "vue-router": "^4.4.5",
+    "vue-router": "^5.6.1",
     "element-plus": "^2.9.0",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/plc4x-ts": "workspace:*",
-    "@zjarlin/system-api": "workspace:*"
+    "@zjarlin/system-api": "workspace:*",
+    "monaco-editor": "^0.58.0"
   }
 }

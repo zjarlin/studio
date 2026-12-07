@@ -51,7 +51,7 @@
  * 两种方言上都是 `in (…)`。
  */
 import { dateText } from '@zjarlin/date-kit/shared'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
 import {
   dateTimeText,

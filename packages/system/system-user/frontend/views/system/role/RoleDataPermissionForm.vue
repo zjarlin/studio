@@ -50,6 +50,7 @@ import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import { SystemDataScopeEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { ElTree, FormInstance } from 'element-plus'
+import { uniqueIds } from '@zjarlin/ui-foundation/value/id'
 // 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
 // 后者的 `permission` 成员已在 2026-11-29 移除。`dept` 仍是旧聚合成员（本批范围外）。
 const dept = resolveSystemServices().dept
@@ -107,15 +108,15 @@ const submitForm = async () => {
         message.error('请选择角色及权限范围后再提交')
         return
     }
-    let dataScopeDeptIds: number[] = []
+    let dataScopeDeptIds: string[] = []
     if (dataScope === SystemDataScopeEnum.DEPT_CUSTOM) {
         if (!treeRef.value) {
             message.error('部门范围尚未加载，请稍后再试')
             return
         }
-        dataScopeDeptIds = treeRef.value
-            .getCheckedKeys(false)
-            .filter((key): key is number => typeof key === 'number')
+        // 部门编号同样是 `bigint` 的字符串形态；按 `typeof key === 'number'` 过滤会把
+        // 自定义数据范围整体清空（后端那一路是「缺键 = 写 []」）。
+        dataScopeDeptIds = uniqueIds(treeRef.value.getCheckedKeys(false))
     }
     formLoading.value = true
     try {

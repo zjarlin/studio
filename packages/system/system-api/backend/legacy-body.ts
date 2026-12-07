@@ -63,7 +63,8 @@
  * TS 用 `Number()` 会得 `NaN` —— 记为有意偏离。
  */
 
-import { exactIntegerTextAt, parseJsonPreservingIntegers, platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt, parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { coerceDateTime, localDateOf } from './legacy-conditions.ts'
 
 /**

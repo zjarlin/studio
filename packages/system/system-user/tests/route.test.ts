@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import { type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   menuIdOf,
   menuRouteApp,

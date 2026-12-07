@@ -92,6 +92,22 @@ export type { PlcProtocolName } from "./protocols.ts"
 export { PLC_PROTOCOLS, isPlcProtocolName } from "./protocols.ts"
 
 export type {
+  PlcProtocolFamily,
+  PlcProtocolVariant,
+  ProtocolFamilyGroup,
+  ProtocolFamilyGroupOptions,
+  ProtocolFamilyIdentity,
+  ProtocolFamilyLeaf,
+} from "./protocol-families.ts"
+export {
+  PLC_PROTOCOL_FAMILIES,
+  groupByProtocolFamily,
+  isPlcProtocolFamily,
+  protocolFamilyOf,
+  protocolVariantOf,
+} from "./protocol-families.ts"
+
+export type {
   ConvertedPlcPoint,
   PlcAddressDirection,
 } from "./plc4x-address.ts"

@@ -29,13 +29,8 @@
  *
  * `routeAppsOf` 按 routeKey 认领，同 key 不能有两个类。
  */
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
   legacyOptionalInt,

@@ -2,7 +2,7 @@
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-driver-ui": "file:../studio/packages/biz/iot-driver"`，
-「物联网 → 驱动插件」列表、插件详情（上传/重载/自检/测试 curl）与驱动连接配置就同时到位，
+驱动目录（协议、连接参数、能力清单与试连）与驱动连接配置就同时到位，
 不需要再引用包内任何深层文件。
 
 **后端半边也在这一个包里**：`/iot/driver` 的八条端点、协议目录、能力清单与试连端口
@@ -10,26 +10,8 @@
 
 ## 页面
 
-两个页面锚点带 `v-meta`，由后端菜单 `component`（`iot/plugin/index`、`iot/plugin/detail/index`）装载：
-
-| 页面 | 组件路径（相对包根） | 路径 | 路由记录名（`defineOptions({ name })`） |
-| --- | --- | --- | --- |
-| 驱动插件 | `frontend/views/iot/plugin/index.vue` | `/iot/plugin` | `IoTPlugin` |
-| 插件详情 | `frontend/views/iot/plugin/detail/index.vue` | `/iot/plugin/detail/:id`（`hidden: true`） | `IoTPluginDetail` |
-
-- 两条 `v-meta` 都写 `parentName: '物联网'` + `name`，详情页再多两项：
-
-  ```vue
-  <div v-meta="{ parentName: '物联网', name: '插件详情', path: '/iot/plugin/detail/:id', hidden: true }">
-  ```
-
-  「物联网」目录的 URL 由文件夹名决定（`frontend/views/iot/` → `/iot`）。字段清单见
-  `studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts`。
-- `iot/plugin/index` 没写 `path`，由文件位置推导：去掉结尾 `index` → `/iot/plugin`。
-- 插件详情必须 `hidden: true`：它不是列表页的第二份入口，只能从行内「查看」跳入。
-
-包内还有**一个没写 `v-meta` 的页面**：`frontend/views/iot-driver-binding/index.vue`（连接配置，
-`defineOptions({ name: 'IotDriverBinding' })`）+ `IotDriverBindingDetail.vue`。
+本包当前只有**一个没写 `v-meta` 的页面**：`frontend/views/iot-driver-binding/index.vue`
+（连接配置，`defineOptions({ name: 'IotDriverBinding' })`）+ `IotDriverBindingDetail.vue`。
 它是 Studio 生成后固化为源码的单表**只读**页（Studio 的实体页模板，但这里只落成了
 列表 + 详情弹窗：页面只有「查询 / 重置 / 查看」，HTTP 侧走 `shared/api.ts` 的
 `HttpDriverBindingService`，只实现 `page` / `get` / `simple-list` / `list-by-condition`
@@ -38,28 +20,19 @@
 **不要顺手给它补 `v-meta`**：page-catalog 会把 `v-meta` 采进菜单声明，
 等于凭空多出一项侧栏菜单；要变成可写页得先补 API 与按钮，不是补锚点。
 
+原来的「驱动插件 / 插件详情」两页（上传 jar、重载、启停、测试 curl）已随 JVM 运行时
+退役删除。TS 驱动是进程内 `PlcDriver`，经 `plc.register()` 注册；对应菜单、按钮、
+授权映射与套餐引用由 `V20270115_120000__retire_iot_driver_plugin_menus.sql` 回收。
+
 ## 目录结构
 
 ```
 pages.ts                              页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
-frontend/views/iot/plugin/
-  index.vue                           插件列表（卡片/列表两种视图、重新加载、批量上传、测试 curl）
-  detail/index.vue                    插件详情（配置项、健康状态、上传 jar、测试）
-  （HTTP 适配器在 `shared/api.ts`：`HttpPluginConfigService` / `HttpIotDriverService`）
-  driver-health.ts                    健康状态纯函数：状态 → 中文标签 / el-tag 类型 / 注册文案
-  driverTestCurl.ts                   `renderDriverTestCurl()`：把测试参数渲染成可复制的 curl
-  DriverTestCurlDialog.vue            测试 curl 弹窗（列表与详情共用）
-  PluginConfigForm.vue                新建/编辑插件配置表单
-  PluginImportForm.vue                单包上传（详情页用）
-  PluginBatchImportForm.vue           批量上传（列表页用）
-frontend/views/iot-driver-binding/           生成后固化的连接配置页（无 v-meta、无菜单入口）
+frontend/views/iot-driver-binding/    生成后固化的连接配置页（无 v-meta、无菜单入口）
+shared/api.ts                         HTTP 适配器：`HttpIotDriverService` / `HttpDriverBindingService`
 ```
 
-- 本包**没有 `public.ts`**：不对外提供 SPI，宿主只按菜单 `component` 解析页面。
-- `driver-health.ts` 是纯函数（无副作用、无 import）：`UP/DEGRADED/DOWN/UNKNOWN`
-  → 正常/警告/异常/未测试，`success/warning/danger/info`；`registered` → 已注册/未注册/未知。
-  列表与详情共用同一份，不要各写一个映射表。
-- `driverTestCurl.ts` 同理：把「驱动 + 端点 + 参数」渲染成 `curl` 文本，弹窗只负责展示与复制。
+- 本包**没有 `public.ts`**：不对外提供 SPI，宿主按组件路径解析页面。
 
 ## 边界与门禁
 
@@ -76,9 +49,7 @@ frontend/views/iot-driver-binding/           生成后固化的连接配置页�
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见
   `studio/scripts/feature-package-check/README.md`。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在。
-- 第 9 条判两件事，本包都满足（最近一次实测 `EXIT=0`）：A「字段必须在注册表里」——
-  两个 `v-meta` 用的 `parentName` / `name` / `path` / `hidden` 全部登记过；B「共享目录推得出
-  唯一 URL」—— `物联网` 的页面都在 `iot/` 这一层，文件夹名就是 `/iot`，本包两页只写 `parentName` 跟着走。
+- 本包没有带 `v-meta` 的页面，第 9 条的字段与目录 URL 推导不适用于它。
 
 ## 后端半边
 
@@ -138,35 +109,20 @@ vs「驱动能力列表」），否则接口库里是两张一模一样的卡片
 （独立进程形态）或 `listen: false`（契约夹具）时 token 缺席，端点如实报
 `DOWN` + 「要在采集 worker 进程里跑」，**不返回假成功**。
 
-### `/iot/plugin-config/*`（10 条）当前**未注册**
+### 旧的 `/iot/plugin-config/*` 已整体退役
 
-页面上有「驱动插件」这一栏（上传 jar、重载、启停），但那条链在 TS 侧没有落点：
-
-- `iot_plugin_config` 表在任何迁移里都不存在（`grep -rn iot_plugin_config` 全仓零命中，
-  Kotlin 冻结镜像里也没有这张表）；
-- `PluginConfigVO` 的 `implementationClassName` / `cacheJarPath` / `fileName(.jar)`
-  是 JVM 插件模型的字段，TS 侧驱动是进程内类，没有 jar 可装；
-- 最接近的 `runtime_plugin` 表属于**前端插件市场**（`/system/runtime-plugin`），
-  不是 IoT 驱动包。
-
-所以这 10 条宁可 404 也不注册假实现：注册一组「返回成功」的端点会让页面显示
-「上传成功/重载成功」而实际什么都没做，比 404 更难查。这条差距登记在
-`docs/features/ts-backend-migration/migration-ledger.md`。
+「驱动插件 / 插件详情」页面、`HttpPluginConfigService` 与 JVM jar 上传链已删除，没有
+兼容端点。`iot_plugin_config` 表在任何迁移里都不存在；TS 驱动是进程内实现，没有 jar 可装。
+`runtime_plugin` 表属于前端插件市场（`/system/runtime-plugin`），与 IoT 驱动无关。
 
 ## 接口
 
 | 适配器 | 接口 |
 | --- | --- |
-| `shared/api.ts` 的 `HttpPluginConfigService` | `/iot/plugin-config/{page,get?id,create,update,delete?id,update-status,reload,enable-uploaded,upload-files,artifact-list}`（**后端未注册**，见上节） |
 | `shared/api.ts` 的 `HttpIotDriverService` | `/iot/driver/{list,capability-list,capability-group-list,rest-endpoint-list,test,match}` |
 | `shared/api.ts` 的 `HttpDriverBindingService` | `/iot/driver-binding/{page,get?id,simple-list,list-by-condition}` |
 
-- 上传是 `POST /iot/plugin-config/upload-files`（multipart，`file` 字段），上传后还要
-  `POST /iot/plugin-config/enable-uploaded` 才会被加载；`artifact-list` 列出已落盘的 jar。
-- `POST /iot/plugin-config/reload` 重新加载全部插件；`PUT /iot/plugin-config/update-status`
-  开关单个插件。两者都会改运行期状态，验收时别在共享环境上反复点。
-- 自检（试读 / `health`）走 `/iot/driver/test` 与插件配置上的 `health` 字段，
-  不写库；`/iot/driver/match` 只做协议匹配建议。
+试连走 `/iot/driver/test` 的 `PLC_PROBE` 端口，不写库；`/iot/driver/match` 只做协议匹配建议。
 
 ## 验证
 
@@ -204,8 +160,20 @@ node studio/scripts/feature-package-check/cli.mjs
 | `secret` | 同上 | 密码框 + `redactPlcUri()` |
 | `transport` | 本包（串口四项只在串口传输下出现） | 按地址里的传输段过滤 |
 
-前端那三个纯函数（`driver-health`、`driverTestCurl`、健康标签映射）仍没有单测 —— 想覆盖
-先补 `*.test.mjs` 并写进这里，不要凭空引用不存在的脚本。
-- 界面验收在 182 流水线部署后做（本地可跑静态门禁与类型检查）：
-  插件列表能在卡片/列表视图切换、能批量上传并「重新加载」、健康标签随 `/iot/driver/test` 结果变化、
-  详情页能上传单个 jar 并看到 `artifact-list`、测试 curl 弹窗里复制出的命令能直接跑。
+- 界面验收在 182 流水线部署后做（本地可跑静态门禁与类型检查）：驱动绑定页能按条件查询、
+  打开详情弹窗；`/iot/driver/test` 的结果能区分已连接、示例地址与端口缺席三种状态。
+
+## 驱动运行时（运行期 TS 驱动）
+
+`frontend/views/iot/driver/runtime/` 是运行期 PLC4X 驱动的作者面，路由 `/iot/driver/runtime`，
+菜单「驱动运行时」挂在「物联网」下。矩阵合并内置驱动与持久化声明；抽屉提供模板、Monaco 编辑、
+服务端校验、草稿保存与启停。源码在采集 worker 主进程执行，启用前二次确认信任边界。
+
+- HTTP 适配器：`shared/api.ts` 的 `HttpRuntimeDriverService`，端点前缀 `/iot/driver/runtime`。
+- 浏览器安全契约：`shared/runtime-driver.ts`（包导出 `@zjarlin/iot-driver-ui/shared/runtime-driver`），
+  与后端 `loadDriverSource()` 的 `PlcDriverDescriptor` 逐字对齐，不把 `plc4x-ts` 的后端入口引进浏览器。
+- 校验与写操作需要 `iot:driver:manage`；`list` / `get` / `template` 登录可读。
+- 矩阵只描述声明与装载状态，**不显示连接健康**；运行期真源是持久化声明加 worker 注册表。
+
+页面细节、权限表与 API 契约见
+[`frontend/views/iot/driver/runtime/README.md`](./frontend/views/iot/driver/runtime/README.md)。

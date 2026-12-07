@@ -77,12 +77,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
-import {
-  platformError,
-  type HttpContext,
-  userIdOf,
-  visitTenantIdOf,
-} from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import {
   ARCHIVABLE_ASSET_KINDS,
   GLOBAL_TENANT_ID,

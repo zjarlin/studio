@@ -44,6 +44,7 @@ import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { TenantPackageVO } from '@ui-kit/system-services/system/tenant-package'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
+import { uniqueIds } from '@zjarlin/ui-foundation/value/id'
 import { ElTree } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { tenantPackage, menu } = resolveSystemServices()
@@ -91,7 +92,7 @@ const open = async (type: string, id?: number) => {
             // 设置选中
             formData.value = res
             // 设置选中
-            res.menuIds.forEach((menuId: number) => {
+            res.menuIds.forEach((menuId) => {
                 treeRef.value!.setChecked(menuId, true, false)
             })
         } finally {
@@ -112,10 +113,13 @@ const submitForm = async () => {
     formLoading.value = true
     try {
         const data = formData.value as unknown as TenantPackageVO
-        data.menuIds = [
-            ...(treeRef.value!.getCheckedKeys(false) as unknown as Array<number>), // 获得当前选中节点
-            ...(treeRef.value!.getHalfCheckedKeys() as unknown as Array<number>) // 获得半选中的父节点
-        ]
+        // 树键是**编号字符串**（`system_menu.id` 是 `BIGINT`，`node-key` 按字符串比较）：
+        // 旧写法 `as unknown as Array<number>` 只是把类型骗过去，运行期一旦有人按
+        // `typeof === 'number'` 过滤就会整批丢掉。这里统一交给 `uniqueIds` 归一 + 去重。
+        data.menuIds = uniqueIds([
+            ...treeRef.value!.getCheckedKeys(false), // 当前选中节点
+            ...treeRef.value!.getHalfCheckedKeys() // 半选中的父节点
+        ])
         if (formType.value === 'create') {
             await tenantPackage.createTenantPackage(data)
             message.success(t('common.createSuccess'))

@@ -16,6 +16,7 @@ import type { EntryChange, EntryShape } from "@zjarlin/plugin-loader/shared";
 // 方向必须是单向的（市场 → 服务 → ui-kit），反向 import 会成一条包级环。
 import { HOST_PLUGIN_MENUS } from "@zjarlin/ui-kit/shared/plugin-menus";
 import { MENUS_CHANGED_EVENT } from "@zjarlin/ui-kit/features/navigation/events";
+import { createConsoleLogger } from "@zjarlin/platform-logger/console";
 
 import {
   normalizePluginManifest,
@@ -33,6 +34,15 @@ import {
   type PluginRuntimeState,
   toPluginCategory,
 } from "../shared/index.ts";
+
+/**
+ * 市场的日志出口。
+ *
+ * 四条输出都是「装配错误 / 注册表不可用」—— 它们不该被当成正常流程吞掉，也不该
+ * 在客户现场刷 `info`：档位 `warn`，前缀统一 `plugin-market`（原先是手写在每条消息
+ * 里的字面量，前缀挪到这里之后消息本身只描述事件）。
+ */
+const logger = createConsoleLogger({ level: "warn", prefix: "plugin-market" });
 
 export * from "../shared/index.ts";
 
@@ -319,9 +329,11 @@ export class PluginMarket extends Service {
           // 藏起来」这类症状在下一次改动时冒出来，而那时没人记得这里有一条隐式覆盖。
           // 以注册顺序先到者为准 —— 后到的那个只会看到一条 warn，不会改归属。
           if (previous !== manifest.id) {
-            console.warn(
-              `[plugin-market] 页面 ${component} 同时归属 ${previous} 与 ${manifest.id}，以先声明者为准`,
-            );
+            logger.warn("页面同时归属多个条目，以先声明者为准", {
+              component,
+              first: previous,
+              second: manifest.id,
+            });
           }
           continue;
         }
@@ -644,14 +656,14 @@ export class PluginMarket extends Service {
     try {
       rows = await registry.list();
     } catch (error) {
-      console.warn('[plugin-market] 读取运行期插件注册表失败，继续使用内存状态', error);
+      logger.warn("读取运行期插件注册表失败，继续使用内存状态", { error });
       return;
     }
     this.disabledPersisted.clear();
     for (const row of rows) {
       const manifest = this.manifests.get(row.id);
       if (!manifest) {
-        console.warn(`[plugin-market] 注册表中的插件当前未提供：${row.id}`);
+        logger.warn("注册表中的插件当前未提供", { pluginId: row.id });
         continue;
       }
       this.manifests.set(row.id, { ...manifest, config: row.config });
@@ -720,7 +732,7 @@ export class PluginMarket extends Service {
     try {
       await this.registry.apply(change);
     } catch (error) {
-      console.warn(`[plugin-market] 写入运行期插件注册表失败：${change.id}`, error);
+      logger.warn("写入运行期插件注册表失败", { pluginId: change.id, error });
     }
   }
 

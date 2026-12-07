@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import {

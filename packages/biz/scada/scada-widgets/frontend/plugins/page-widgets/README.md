@@ -166,7 +166,7 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 
 ## 验证
 
-租户画布修复验收（2026-12-04）：okm182 TeamCity agent 隔离目录，Bun 1.4.2。
+租户画布修复验收（2026-12-04 实测）：okm182 TeamCity agent 隔离目录，Bun 1.4.2。
 
 - `ui/`：`CHROMIUM_PATH=/usr/bin/chromium bun run test:page-crud-layout:cancel:browser` 退出码 0，
   Chromium 8 项通过，覆盖视口居中、双栏及窄屏折行、必填校验、保存、取消和分页。

@@ -52,13 +52,9 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
-import {
-  exactIntegerTextAt,
-  platformError,
-  userIdOf,
-  visitTenantIdOf,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
+import { optionalText as optionalTextOf, optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
 import {
   currentTimestamp,
   dateTimeText,
@@ -1483,15 +1479,11 @@ function isStructured(value: unknown): boolean {
   return typeof value === 'object' && value !== null
 }
 
-function textOrNull(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  return String(value)
-}
+/** 可空文本，写 `null` 口径（见 `@zjarlin/scalar-kit` 的 `optionalText`）。 */
+const textOrNull = optionalTextOf
 
-function optionalText(value: unknown): string | undefined {
-  if (value === null || value === undefined) return undefined
-  return String(value)
-}
+/** 可空文本，键缺失口径（见 `@zjarlin/scalar-kit` 的 `optionalTextOrUndefined`）。 */
+const optionalText = optionalTextOrUndefined
 
 function optionalInt(value: unknown): number | undefined {
   if (value === null || value === undefined) return undefined

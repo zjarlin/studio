@@ -36,7 +36,7 @@
  */
 
 import { dateTimeText, optional, optionalInt } from '@zjarlin/system-api/backend'
-import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import type { ContractCrudSpec, ContractProperty } from './contract-spec.ts'
 
 /** 一行原始数据：属性名 → 库交回的值。 */

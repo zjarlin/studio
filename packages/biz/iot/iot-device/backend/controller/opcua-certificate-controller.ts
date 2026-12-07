@@ -31,16 +31,10 @@
  * 逐字对齐 Kotlin。`fileName` 只是给用户看的展示名（与落库的 key 无关），
  * 前端 `ConnectionOptions.vue` 只取 `reference`（`path` 是旧后端的兼容回退）。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  parseMultipartFormData,
-  type AnyElysia,
-  type MultipartPart,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-wire/backend'
+import { ApiController, defineRouteApp, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { OpcUaCredentialService } from '../service/opcua-credential-service.ts'
 

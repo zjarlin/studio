@@ -15,6 +15,8 @@
         <p v-if="!properties.length" class="hint">
             {{ t('iotAssembly.modelFieldsEmpty') }}
         </p>
+        <!-- 组件只带物模型，第一行地址一定是在这里产生的：先说清「从哪里开始」。 -->
+        <p v-else class="hint">{{ t('iotAssembly.pointsFirstAddressHint') }}</p>
         <el-alert v-if="unmapped.length" type="warning" :closable="false" :title="t('iotAssembly.unmappedPoints')" />
         <el-table v-if="unmapped.length" :data="unmapped"><el-table-column prop="key"
                 :label="t('iotAssembly.property')" />
@@ -42,7 +44,8 @@
                     </el-select></template>
             </el-table-column>
             <ModbusAddressColumns :connections="connections" :drivers="drivers" :dialect="dialect"
-                :get-binding="state.binding" @change-area="state.changeArea" @commit="state.commit" />
+                :get-binding="state.binding" @change-area="state.changeArea" @commit="state.commit"
+                @start-draft="state.startDraft" />
             <PropertyConversionColumns v-if="advanced" :get-binding="state.binding" />
             <el-table-column v-if="advanced" :label="t('iotAssembly.connectionAddress')" min-width="260">
                 <template #default="{ row }"><code>{{

@@ -8,7 +8,8 @@ export interface RoleVO {
   status: number
   type: number
   dataScope: number
-  dataScopeDeptIds: number[]
+  /** 部门编号是 `bigint`，读接口按**字符串**下发（与 `dept.id` 同一口径）。 */
+  dataScopeDeptIds: string[]
   createTime: Date
 }
 

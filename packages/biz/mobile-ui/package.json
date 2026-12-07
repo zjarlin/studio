@@ -21,6 +21,6 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/scada-runtime": "workspace:*",
     "vue": "^3.5.0",
-    "vue-i18n": "^9.10.2"
+    "vue-i18n": "^11.4.26"
   }
 }

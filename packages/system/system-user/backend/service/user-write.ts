@@ -215,8 +215,8 @@
  * 但仍照抄（少一条分支就少一种与 JVM 不同的可能）。
  */
 import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession, type RootSaveMode } from '@zjarlin/grm-db/backend'

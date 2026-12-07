@@ -103,7 +103,7 @@
  * 那会让「超管跨租户看菜单」从 200 变成空树。
  */
 
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
 import {

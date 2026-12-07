@@ -1,6 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
 import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
 import {

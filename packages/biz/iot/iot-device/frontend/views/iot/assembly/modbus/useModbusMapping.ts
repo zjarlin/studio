@@ -50,6 +50,38 @@ export function useModbusMapping(
       edited: false
     }
   }
+
+  /**
+   * 还没有绑定时按需生成结构化地址草稿。
+   *
+   * 组件的职责止于物模型，点位地址只能在这里产生；但**不能**在渲染时自动生成：
+   * 一个默认的 `holding-register:0` 看起来就是一条真地址，用户直接保存就会把它写进
+   * 现场点位。所以由用户点「填写地址」触发，且只进内存，第一次改动某个单元格
+   * （`commit()`）时才落成绑定。
+   */
+  function startDraft(row: MappingDraft) {
+    if (row.address) return
+    const link = connection(row)
+    if (!link) return
+    const address = defaultAddress(link.protocolCode, schemaTypeOf(row.property.schema))
+    if (address?.kind !== 'modbus') return
+    address.area = row.property.schema.type === 'boolean' ? 'discrete-input' : 'holding-register'
+    address.dataType = row.property.schema.type === 'boolean' ? 'BOOL' : 'INT'
+    row.address = address
+    row.error = ''
+  }
+
+  /**
+   * 物模型 JSON 类型 → 地址默认值用的 schema 串。
+   *
+   * `defaultAddress()` 认的是 `boolean` / `integer` / `string` 这类类型名
+   * （协议地址编辑器也按同一形状传），附加信息（长度、位宽）由用户随后选。
+   */
+  function schemaTypeOf(schema: Record<string, unknown>): string | undefined {
+    const type = schema.type
+    return typeof type === 'string' ? type : undefined
+  }
+
   watch(
     [properties, connections, bindings, fixedConnectionId],
     () => {
@@ -68,8 +100,8 @@ export function useModbusMapping(
     if (!link) throw new Error('请选择连接')
     const point = binding(row.property.key)
     if (!row.address) {
-      // 已绑定连接但还没映射过的新点位不拦保存：后端会按组件/本体的协议模板补齐
-      // 缺失点位。只有已存在的映射被清空才算错误。
+      // 已绑定连接但还没映射过的点位不拦保存：装配保存后可以先存草稿，
+      // 「至少一个可读点位」由启用采集那一步把关。只有已存在的映射被清空才算错误。
       if (!point) return
       if (!point.readAddress && !point.writeAddress) throw new Error('请填写寄存器地址')
       return
@@ -162,6 +194,7 @@ export function useModbusMapping(
     bind,
     commit,
     changeArea,
+    startDraft,
     validate,
     refreshProperty: (key: string) => {
       const property = properties.value.find((item) => item.key === key)

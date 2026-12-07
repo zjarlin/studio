@@ -20,5 +20,7 @@ export {
   byteOrderToFormat,
   connectionOptionsOf,
   resolvePlcDriver,
+  runtimeDriverOfSource,
+  runtimeProtocolOf,
 } from './mapping/driver-mapping.ts'
-export type { PlcProtocol, ResolvedDriver } from './mapping/driver-mapping.ts'
+export type { PlcProtocol, ResolvedDriver, RuntimeDriverShape } from './mapping/driver-mapping.ts'

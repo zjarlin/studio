@@ -14,7 +14,7 @@
  * 「哪些 token 要保留原文」的判据。
  */
 
-import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 
 /**
  * 「输入不合法」而非「服务端故障」的解码错误。

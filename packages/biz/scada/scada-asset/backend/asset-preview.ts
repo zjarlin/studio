@@ -43,7 +43,7 @@
  *    唯一不能将就的地方。
  */
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   controlInputs,
   previewControl,

@@ -4,18 +4,17 @@
 授权口径、行业术语都写在这里。通用技术能力进 `common/`，平台自带的系统域进 `system/`；
 依赖方向只有一条 `biz → system | common`。
 
-当前 25 个功能包，一个功能一个包，装一条依赖就整块可用。
-另有 1 个只有 `shared/` 的历史包 `iot-workorder`（后端模块已退役、无 `package.json`，契约留着等重建）：
+当前功能包，一个功能一个包，装一条依赖就整块可用。历史包 `iot-workorder` 已整包删除
+（后端模块先退役，剩下的 `shared/` 契约层零引用、连测试都没有，按死代码门禁一并删掉；
+需要重建工单时按新契约重写，不要从历史里捞回一份没人用的类型）。
 
 | 包 | 页面锚点数 | 说明 |
 | --- | --- | --- |
 | `iot-device` | 1 | 产品与设备（左产品右设备、分类维护、详情工作台）；装配/接入能力从 `iot-assembly` 取 |
-| `iot-data` | 0（1 个无锚点页面） | 设备遥测数据（单表查询 + 只读详情），无菜单锚点、按 component 直连 |
-| `iot-overview` | 1 | 物联网概览 |
+| `iot-data` | 0（1 个无锚点页面） | 设备遥测数据（单表查询 + 只读详情），无菜单锚点、按 component 直连；同包 `./standalone` 是可独立 npm 安装的形态（设备采集 SPI + 一行渲染 + 路由注册） |
 | `iot-assembly` | 0 | 装配工作台 + 协议接入字段编辑（不提供菜单页面，由产品详情装配） |
 | `iot-driver` | 2（另 1 个无锚点页面） | 驱动插件列表/详情 + 驱动连接配置 |
-| `iot-alert` | 3 | 告警配置/记录/推送人 + 实时通道 |
-| `iot-rule` | 2 | 规则引擎 + 数据桥接 |
+| `iot-alert` | 6 | 告警配置/记录/接收人、通知策略/组、规则引擎 + 实时通道与告警中心流程壳（原 `iot-rule` 2026-12 并入） |
 | `scada-ui` | 1 | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 |
 | `scada-runtime` | 3 | 运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域；「首页」「个人中心」「已发布页面」 |
 | `scada-symbols` | 1 | 图元作者：源码包编译、图元编辑器、图元库与资产历史；「共享图库」页 |
@@ -90,7 +89,7 @@ router/service） / `frontend/`（页面与前端实现），**不是每个包�
 - 宿主只需让依赖发现器导入直接依赖包的 `./di`；`cordis-ext` 统一用 `getAll` 遍历注解 provider，再按 `Symbol.for(serviceName)` 或特殊 `static provide` 调用 `ctx.provide`。禁止宿主手工维护服务 import 清单、用 `import.meta.glob` 扫 provider、逐服务 `app.provide()`，或为每个 DI 服务写空 `./cordis-plugin`。
 - 真正具有 Cordis 生命周期、路由或配置的功能才导出 `./cordis-plugin`；它和 `./di` 是两条不同的契约。普通服务不需要手写 Cordis 插件，页面通过 `useService(sharedToken)` 解析服务。
 
-`package.json`（照抄 `biz/iot-rule`）：
+`package.json`（照抄 `biz/iot-driver`）：
 
 ```json
 {

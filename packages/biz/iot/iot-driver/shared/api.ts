@@ -10,19 +10,19 @@ import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 import {
     DriverBindingService,
     IotDriverService,
-    PluginConfigService,
+    RuntimeDriverService,
     type EntityInput,
     type EntityRecord,
-    type DriverPluginArtifactVO,
     type IotDriverCapabilityGroupVO,
     type IotDriverCapabilityVO,
     type IotDriverHealthVO,
     type IotDriverMatchVO,
     type IotDriverRestEndpointVO,
     type IotDriverVO,
-    type PluginConfigBatchUploadRespVO,
-    type PluginConfigVO,
-    type UploadEnvelope
+    type RuntimeDriverTemplateVO,
+    type RuntimeDriverValidationVO,
+    type RuntimeDriverVO,
+    type RuntimeDriverWriteBody
 } from './index.ts'
 
 @Single(IotDriverService)
@@ -56,53 +56,6 @@ export class HttpIotDriverService extends IotDriverService {
     }
 }
 
-@Single(PluginConfigService)
-export class HttpPluginConfigService extends PluginConfigService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
-        super()
-    }
-
-    getPluginConfigPage(params: Record<string, unknown>) {
-        return this.request.get<PageResult<PluginConfigVO>>({ url: '/iot/plugin-config/page', params })
-    }
-
-    getPluginConfig(id: number) {
-        return this.request.get<PluginConfigVO>({ url: '/iot/plugin-config/get', params: { id } })
-    }
-
-    createPluginConfig(data: PluginConfigVO) {
-        return this.request.post({ url: '/iot/plugin-config/create', data })
-    }
-
-    updatePluginConfig(data: PluginConfigVO) {
-        return this.request.put({ url: '/iot/plugin-config/update', data })
-    }
-
-    deletePluginConfig(id: number) {
-        return this.request.delete({ url: '/iot/plugin-config/delete', params: { id } })
-    }
-
-    updatePluginStatus(data: Record<string, unknown>) {
-        return this.request.put({ url: '/iot/plugin-config/update-status', data })
-    }
-
-    reloadPluginConfig() {
-        return this.request.post({ url: '/iot/plugin-config/reload' })
-    }
-
-    enableUploadedPluginConfig() {
-        return this.request.post<number>({ url: '/iot/plugin-config/enable-uploaded' })
-    }
-
-    uploadPluginFiles(data: FormData) {
-        return this.request.upload<UploadEnvelope<PluginConfigBatchUploadRespVO[]>>({ url: '/iot/plugin-config/upload-files', data })
-    }
-
-    getArtifactList() {
-        return this.request.get<DriverPluginArtifactVO[]>({ url: '/iot/plugin-config/artifact-list' })
-    }
-}
-
 @Single(DriverBindingService)
 export class HttpDriverBindingService extends DriverBindingService {
     constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
@@ -123,5 +76,72 @@ export class HttpDriverBindingService extends DriverBindingService {
 
     listIotDriverBindingByCondition(data?: EntityInput) {
         return this.request.post<EntityRecord[]>({ url: '/iot/driver-binding/list-by-condition', data })
+    }
+}
+
+
+/**
+ * 运行期驱动作者面的 HTTP 实现。
+ *
+ * 端点前缀 `/iot/driver/runtime` 与既有目录端点分开：目录是只读的“平台有哪些协议”，
+ * 这一组是“某段源码能不能成为驱动”，写操作需要 `iot:driver:manage`。页面据此
+ * 分别展示内置行与运行期行，不让编辑器出现在内置行上。
+ */
+@Single(RuntimeDriverService)
+export class HttpRuntimeDriverService extends RuntimeDriverService {
+    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+        super()
+    }
+
+    list() {
+        return this.request.get<RuntimeDriverVO[]>({ url: '/iot/driver/runtime/list' })
+    }
+
+    get(id: string) {
+        return this.request.get<RuntimeDriverVO>({ url: '/iot/driver/runtime/get', params: { id } })
+    }
+
+    async template() {
+        const result = await this.request.get<RuntimeDriverTemplateVO>({
+            url: '/iot/driver/runtime/template'
+        })
+        return result.template
+    }
+
+    validate(body: RuntimeDriverWriteBody) {
+        return this.request.post<RuntimeDriverValidationVO>({
+            url: '/iot/driver/runtime/validate',
+            data: body
+        })
+    }
+
+    create(body: RuntimeDriverWriteBody) {
+        return this.request.post<RuntimeDriverVO>({ url: '/iot/driver/runtime', data: body })
+    }
+
+    update(id: string, body: RuntimeDriverWriteBody) {
+        return this.request.put<RuntimeDriverVO>({
+            url: '/iot/driver/runtime',
+            params: { id },
+            data: body
+        })
+    }
+
+    enable(id: string) {
+        return this.request.post<RuntimeDriverVO>({
+            url: '/iot/driver/runtime/enable',
+            params: { id }
+        })
+    }
+
+    disable(id: string) {
+        return this.request.post<RuntimeDriverVO>({
+            url: '/iot/driver/runtime/disable',
+            params: { id }
+        })
+    }
+
+    async remove(id: string) {
+        await this.request.delete({ url: '/iot/driver/runtime', params: { id } })
     }
 }

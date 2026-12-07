@@ -66,7 +66,9 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
   // ---- 运行期开关 ----
   hidden: {
     type: 'boolean',
-    summary: '不进侧栏菜单（hidden 页面仍保留路由）；这是进不进侧栏的**唯一**开关',
+    summary:
+      '不进侧栏菜单（hidden 页面仍保留路由）。它只是**建菜单时的默认值**；' +
+      '建成后由「视图管理 → 导航栏显示」（`system_menu.visible`）决定，管理员可以再打开',
   },
   button: { type: 'boolean', summary: 'false = 不自动采集本页按钮（手写 v-meta 的按钮照采）' },
   permission: { type: 'string', summary: '进入该页面/目录所需的权限码' },

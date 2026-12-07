@@ -25,9 +25,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@ts-grm/core": "0.0.13",
-    "@ts-grm/sql": "0.0.13",
-    "ts-grm-patches": "0.2.2"
+    "@ts-grm/core": "0.0.14",
+    "@ts-grm/sql": "0.0.14",
+    "ts-grm-patches": "0.4.3"
   },
   "peerDependencies": {
     "pg": "^8.23.1"
@@ -38,8 +38,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
-    "@types/pg": "8.16.0",
+    "@types/bun": "1.4.5",
+    "@types/pg": "8.23.1",
     "pg": "8.23.1",
     "typescript": "6.0.3"
   }

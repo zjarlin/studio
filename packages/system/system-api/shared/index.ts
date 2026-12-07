@@ -1,4 +1,4 @@
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 
 /** 旧管理端认证响应保持未知具体类，由 system-auth 包提供实现。 */
 export interface SystemAuthApi {

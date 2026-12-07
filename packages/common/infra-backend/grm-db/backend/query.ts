@@ -1,5 +1,5 @@
-import { dsl, ExpressionOrder, type AnyModel, type Predicate, type SqlClient } from '@ts-grm/core'
-import type { DbDialect } from './contract.ts'
+import { dsl, ExpressionOrder, type AnyModel, type Predicate } from '@ts-grm/core'
+import type { DbDialect, SqlClient } from './contract.ts'
 import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
 import { renderFilters, type FieldFilter, type RenderContext } from './filter.ts'
 import { nullsPlacementOf } from './order.ts'

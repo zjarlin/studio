@@ -23,7 +23,7 @@
  * 连接参数（`options`）由 `plc4x-ts` 的驱动声明生成，声明有两个来源：
  *
  * 1. **静态快照** `BUILTIN_DRIVERS`：HTTP 进程用它。plc 服务只装在 worker 进程里
- *    （`backend-ts/src/worker.ts` 的 `PlcRuntime.open()`），HTTP 进程**没有** `ctx.plc`，
+ *    （`backend-ts/src/processes/worker.ts` 的 `PlcRuntime.open()`），HTTP 进程**没有** `ctx.plc`，
  *    所以 `/iot/component/protocols` 这类同步端点只能读静态快照；
  * 2. **运行期注册表** `plc.describeDrivers()`：worker 与任何真正装了 plc 服务的进程用它。
  *    运行期 `plc.register()` 的扩展驱动只有走这条才进得了目录 —— 早先目录写死
@@ -332,6 +332,42 @@ function industrialOf(descriptors: readonly PlcDriverDescriptor[]): readonly Des
   )
 }
 
+/**
+ * 运行期源码驱动 → 目录项。
+ *
+ * 唯一来源是 `iot_driver_source` 的声明快照（worker 侧则来自同一行的源码装载结果）：
+ * 页面不持有第二张自定义协议表，内置协议也不会被源码覆盖（保存时已拒绝同名）。
+ * 连接示例由驱动声明的默认端口与传输拼出，不是作者手填的；地址示例留空，
+ * 因为自定义地址语法只有驱动作者知道，凭空编一条示例会把运维带错方向。
+ */
+function runtimeOf(descriptors: readonly PlcDriverDescriptor[], protocols: readonly string[]): readonly Descriptor[] {
+  const byProtocol = new Map(descriptors.map((item) => [item.protocol, item]))
+  return [...new Set(protocols)].sort().map((code) => {
+    const driver = byProtocol.get(code)
+    if (driver === undefined) return undefined
+    const transport = driver.transportKind
+    const host = transport === 'serial' ? '/dev/ttyUSB0' : '127.0.0.1'
+    const port = driver.defaultPort
+    const connectionExample = transport === 'serial'
+      ? `${code}:serial://${host}`
+      : `${code}:${transport}://${host}${port === undefined ? '' : `:${port}`}`
+    return descriptor(
+      code,
+      code,
+      `plc4x:${code}`,
+      driver.capabilities.read || driver.capabilities.write ? READ_WRITE_OBSERVE : READ_OBSERVE,
+      [transport],
+      transport,
+      connectionExample,
+      undefined,
+      {
+        subscriptionBased: false,
+        options: optionsOf(driver),
+      },
+    )
+  }).filter((item): item is Descriptor => item !== undefined)
+}
+
 /** 与 Kotlin `InstalledDeviceClient.protocols()` 同口径：按 (code, driverId) 排序。 */
 function sortedDrivers(descriptors: readonly PlcDriverDescriptor[]): readonly DriverDescriptor[] {
   return [...INSTALLED, ...industrialOf(descriptors)].sort(
@@ -347,6 +383,26 @@ function sortedDrivers(descriptors: readonly PlcDriverDescriptor[]): readonly Dr
  */
 const BUILTIN_DESCRIPTORS: readonly PlcDriverDescriptor[] = describeDriverRegistry(BUILTIN_DRIVERS)
 
+/** 静态内置声明（HTTP 进程在没有 worker 注册表时的那一份）。 */
+export function builtinDriverDescriptors(): readonly PlcDriverDescriptor[] {
+  return BUILTIN_DESCRIPTORS
+}
+
+/**
+ * 内置声明与已启用运行期声明合并。
+ *
+ * 同名协议**运行期在前**：保存接口已拒绝覆盖内置协议，这里以后者覆盖前者只是
+ * 把「不可能同时存在」变成确定结果，免得依赖数组顺序。目录渲染随后会按协议去重。
+ */
+export function driverDescriptorsWithRuntime(
+  runtime: readonly PlcDriverDescriptor[],
+): readonly PlcDriverDescriptor[] {
+  const byProtocol = new Map<string, PlcDriverDescriptor>()
+  for (const item of BUILTIN_DESCRIPTORS) byProtocol.set(item.protocol, item)
+  for (const item of runtime) byProtocol.set(item.protocol, item)
+  return [...byProtocol.values()].sort((a, b) => a.protocol.localeCompare(b.protocol))
+}
+
 /**
  * 全量目录（含 Kotlin 遗留协议）。
  *
@@ -359,6 +415,21 @@ export function driversOf(
   descriptors: readonly PlcDriverDescriptor[] = BUILTIN_DESCRIPTORS,
 ): readonly DriverDescriptor[] {
   return sortedDrivers(descriptors)
+}
+
+/**
+ * 全量目录（含运行期源码驱动）。
+ *
+ * `runtimeProtocols` 由持久化行给出；声明来自同一批行的 `descriptor` 快照。
+ * 与内置目录共用 `sortedDrivers()`，排序不会因为「自定义协议是后加的」而排到末尾。
+ */
+export function driversWithRuntime(
+  descriptors: readonly PlcDriverDescriptor[],
+  runtimeProtocols: readonly string[],
+): readonly DriverDescriptor[] {
+  return [...sortedDrivers(descriptors), ...runtimeOf(descriptors, runtimeProtocols)].sort(
+    (a, b) => a.code.localeCompare(b.code) || a.driverId.localeCompare(b.driverId),
+  )
 }
 
 /** 兼容入口 = 静态快照的全量目录。新代码优先用 `driversOf(descriptors)`。 */
@@ -380,12 +451,33 @@ export function visibleDriversOf(
   // MQTT / OPC UA 不在 plc4x 注册表里：它们由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts`
   // 两个独立协议包接入（订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。
   const external = new Set(['mqtt', 'opcua'])
+  // 运行期源码驱动不在 `PLC4X_EXAMPLES` 里，但它们在注册表里，目录项由
+  // `driversWithRuntime()` 追加。这里只放行「驱动 id 以 plc4x: 开头且协议已注册」，
+  // 避免把一条有声明却没有实际注册的持久化行当成可选项。
   const usable = (driverId: string): boolean =>
     external.has(driverId) ||
     (driverId === 'plc4x:s7'
       ? registered.has('plc4x:siemens-s7')
       : registered.has(driverId))
   return driversOf(descriptors).filter((driver) => usable(driver.driverId))
+}
+
+/**
+ * 带运行期源码驱动的界面下拉。
+ *
+ * `descriptors` 传**已注册**的驱动声明（内置 + 已装载源码），`runtimeProtocols` 传
+ * 持久化行里启用且声明可读的协议名。目录项合并后仍按 `driverId` 判可用 —— 一条
+ * 只在库里存在、worker 没有装载的源码驱动不会出现在下拉里，否则用户能选到一个
+ * 采不到数的协议。
+ */
+export function visibleDriversWithRuntime(
+  descriptors: readonly PlcDriverDescriptor[],
+  runtimeProtocols: readonly string[],
+): readonly DriverDescriptor[] {
+  const registered = new Set(descriptors.map((item) => `plc4x:${item.protocol}`))
+  const external = new Set(['mqtt', 'opcua'])
+  return driversWithRuntime(descriptors, runtimeProtocols).filter((driver) =>
+    external.has(driver.driverId) || registered.has(driver.driverId))
 }
 
 /** 兼容入口 = 静态快照的可见目录。 */

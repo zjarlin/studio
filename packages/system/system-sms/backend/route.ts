@@ -61,14 +61,8 @@
  * 语义不同），`send-sms` 是命令不是查询，四条回调是收据 —— 套通用词表会得到
  * 「查询短信渠道列表」「新建短信模板」这种既对又没用的标题。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  defineRouteApp,
-  receiveJsonBody,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   crudDetailOf,
   legacyIdentifier,

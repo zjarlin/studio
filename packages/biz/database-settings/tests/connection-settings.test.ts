@@ -15,7 +15,7 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { ApiController, NOT_HANDLED, runInCall } from '@zjarlin/platform-http/backend'
-import { isPlatformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import { DATABASE_SETTINGS_PATH } from '../shared/index.ts'
 import { DATABASE_DEPLOYMENT, readOverride, type DatabaseDeployment } from '../backend/deployment.ts'
 import { ConnectionSettingsService } from '../backend/service/connection-settings-service.ts'

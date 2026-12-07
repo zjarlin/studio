@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { type RouteApp } from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   TenantPackageReadService,
   TenantPackageWriteService,

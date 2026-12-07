@@ -50,14 +50,8 @@
  * `@zjarlin/aspectt/http`），不必把 `HttpContext` 当形参传下去。
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
-import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { ApiController, defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   crudDetailOf,
   excelDetailOf,

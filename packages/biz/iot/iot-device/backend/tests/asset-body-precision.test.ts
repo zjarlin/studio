@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { receiveJsonBody } from '@zjarlin/platform-http/backend'
-import { exactIntegerTextAt, isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import {
   DEVICE_FIELDS,
   PRODUCT_FIELDS,

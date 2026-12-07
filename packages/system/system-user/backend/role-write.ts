@@ -182,7 +182,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
-import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import {
   businessError,
   legacyBodyBool,

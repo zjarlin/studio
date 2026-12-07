@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
 
 /**

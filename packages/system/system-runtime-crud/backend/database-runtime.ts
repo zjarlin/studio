@@ -93,14 +93,9 @@ import {
   isDbIdentifier,
   type DbFieldType,
 } from '@zjarlin/grm-db/shared'
-import {
-  isPlatformError,
-  parseJsonPreservingNumbers,
-  platformError,
-  stringifyJsonPreservingIntegers,
-  userIdOf,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { isPlatformError, platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
+import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { registrationDraftOf, registrationProblemsOf } from './registration.ts'
 import { normalizeMenuParentPath } from './menu-path.ts'
 import type { RegistrationDraft } from './registration.ts'
@@ -1982,7 +1977,7 @@ function normalizeRow(
  * JSON 列的**读侧**解析：保真（19 位整数原文）+ 与 `parseJsonText()` 同一条失败口径。
  *
  * 为什么不直接换来 `parseJsonText` 的实现：`json-kit` 声明「零运行时依赖」，而
- * 保真解析的旁表在 `@zjarlin/platform-http/shared`（线协议层）。把依赖倒过来会
+ * 保真解析的旁表在 `@zjarlin/platform-wire/backend`（线协议层）。把依赖倒过来会
  * 让浏览器那一半也拖上整个平台层。所以这里只复刻**错误文案**这一处（一行），
  * 解析本身用保真版本。
  */

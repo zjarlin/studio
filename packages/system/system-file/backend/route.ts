@@ -51,8 +51,8 @@
  *    套不了 JSON 信封，所以标 `rawResponse`。
  * 4. **`/delete` 是 `DELETE` 且要令牌**：`GET /delete` 在 JVM 上是 405（静态路径）。
  */
-import { userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   legacyIdentifier,
   legacySingleParameter,
@@ -75,7 +75,7 @@ import {
   strictBooleanOf,
   validateFileContentLength,
 } from './parameters.ts'
-import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-http/backend'
+import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-wire/backend'
 import { sha256Hex } from './digest.ts'
 import { isTerminalStatus, requireUploadId } from './model/upload-progress.ts'
 import type { FileApplicationService } from './service/file-application.ts'

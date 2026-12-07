@@ -1,0 +1,134 @@
+/* 独立页面与宿主页面共用的一套样式。
+ *
+ * 只使用 Element Plus 的 CSS 变量并给出回退值：宿主里跟随主题，独立安装时也不会
+ * 因为缺变量变成透明/零高。不要在这里写死宿主顶栏高度或侧栏宽度。 */
+.iot-data-page {
+  --iot-data-text: var(--el-text-color-primary, #303133);
+  --iot-data-muted: var(--el-text-color-secondary, #909399);
+  --iot-data-border: var(--el-border-color-lighter, #ebeef5);
+  --iot-data-bg: var(--el-bg-color, #ffffff);
+  --iot-data-panel: var(--el-fill-color-blank, #ffffff);
+  --iot-data-primary: var(--el-color-primary, #409eff);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  color: var(--iot-data-text);
+  background: var(--iot-data-bg);
+}
+
+.iot-data-page__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.iot-data-page__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.iot-data-page__subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--iot-data-muted);
+  font-size: 13px;
+}
+
+.iot-data-page__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--iot-data-border);
+  border-radius: 999px;
+  line-height: 18px;
+}
+
+.iot-data-page__status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--iot-data-muted);
+  content: '';
+}
+
+.iot-data-page__status--live {
+  color: var(--el-color-success, #67c23a);
+  border-color: var(--el-color-success-light-7, #c2e7b0);
+}
+
+.iot-data-page__status--live::before {
+  background: var(--el-color-success, #67c23a);
+}
+
+.iot-data-page__status--off {
+  color: var(--el-color-warning, #e6a23c);
+  border-color: var(--el-color-warning-light-7, #f3d19e);
+}
+
+.iot-data-page__status--off::before {
+  background: var(--el-color-warning, #e6a23c);
+}
+
+.iot-data-page__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.iot-data-page__actions {
+  flex: 0 0 auto;
+}
+
+.iot-data-page__panel {
+  border: 1px solid var(--iot-data-border);
+  border-radius: 8px;
+  background: var(--iot-data-panel);
+}
+
+.iot-data-page__panel .el-card__body {
+  padding: 16px;
+}
+
+.iot-data-page__form {
+  margin-bottom: 4px;
+}
+
+.iot-data-page__alert {
+  margin-bottom: 12px;
+}
+
+.iot-data-page__table {
+  width: 100%;
+}
+
+.iot-data-page__empty {
+  padding: 8px 0;
+}
+
+.iot-data-page__pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+
+@media (max-width: 767.9px) {
+  .iot-data-page {
+    padding: 12px;
+  }
+
+  .iot-data-page__header {
+    flex-direction: column;
+  }
+
+  .iot-data-page__pagination {
+    justify-content: center;
+  }
+}

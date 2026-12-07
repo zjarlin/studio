@@ -11,7 +11,7 @@
  * `entity-model/entities.ts` 的声明里，不该在业务包里再抄一遍）。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { WriteViewOf } from './model/write-view.ts'
 
 /**

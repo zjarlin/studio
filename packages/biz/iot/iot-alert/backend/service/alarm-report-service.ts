@@ -28,7 +28,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ScadaAssetService } from '@zjarlin/scada-asset/backend'
 import type { ScadaAssetView } from '@zjarlin/scada-asset/shared'
 import type {

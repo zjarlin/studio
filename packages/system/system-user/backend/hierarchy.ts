@@ -16,7 +16,7 @@
  */
 
 import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /**
  * 菜单「启用」的唯一判据就是 `visible`。

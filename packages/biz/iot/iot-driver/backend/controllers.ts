@@ -11,15 +11,16 @@
  * 接入面板（`/iot/ingestion`）都在装配包 —— 它们要读装配、要写两张绑定表，
  * 那是装配域的职责，驱动包不认识 `iot_driver_binding`。
  *
- * 驱动**插件**（`/iot/plugin-config`）当前**不注册**：Kotlin 那张 `iot_plugin_config`
- * 表在任何迁移里都不存在（`grep -rn iot_plugin_config` 全仓零命中），而 TS 侧驱动是
- * 进程内类、没有 jar 可上传。注册一组「返回假成功」的端点比 404 更糟 —— 页面会显示
- * 「上传成功/重载成功」，而实际什么都没做。这条差距登记在
- * `docs/features/ts-backend-migration/migration-ledger.md`。
+ * 旧的 `/iot/plugin-config` 驱动插件管理面已退役：Kotlin 那张 `iot_plugin_config`
+ * 表在任何迁移里都不存在，TS 驱动是进程内 `PlcDriver`、由 `plc.register()` 进注册表，
+ * 没有 jar 可上传。页面与客户端适配器已删除，对应菜单行由
+ * `V20270115_120000__retire_iot_driver_plugin_menus.sql` 回收。
  */
 export { DriverController } from './controller/driver-controller.ts'
+export { RuntimeDriverController } from './controller/runtime-driver-controller.ts'
 
 import { DriverController } from './controller/driver-controller.ts'
+import { RuntimeDriverController } from './controller/runtime-driver-controller.ts'
 
 /**
  * 本包贡献的 Controller 的**运行时数组**。
@@ -31,4 +32,4 @@ import { DriverController } from './controller/driver-controller.ts'
  *
  * 顺序不影响装载（`getAll` 的顺序由模块求值顺序决定，`routeAppsOf` 也不依赖它）。
  */
-export const CONTROLLERS = [DriverController]
+export const CONTROLLERS = [DriverController, RuntimeDriverController]

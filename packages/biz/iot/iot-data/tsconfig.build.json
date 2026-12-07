@@ -1,0 +1,33 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": false,
+    "emitDeclarationOnly": true,
+    "sourceMap": false,
+    "outDir": "./dist",
+    "rootDir": ".",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "types": [
+      "node",
+      "vite/client"
+    ]
+  },
+  "include": [
+    "frontend/standalone/**/*.ts",
+    "frontend/standalone/**/*.vue",
+    "shared/index.ts",
+    "shared/types.ts",
+    "shared/service.ts",
+    "shared/spi.ts"
+  ],
+  "exclude": [
+    "dist",
+    ".pack",
+    "node_modules",
+    "tests",
+    "**/*.test.ts"
+  ]
+}

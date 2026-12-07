@@ -14,7 +14,9 @@
           <div class="key">{{ row.key }}.{{ row.instanceKey }}</div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('iotSetup.mapping')" width="100" align="right">
+      <!-- 这里是改造前的协议地址数组，不是物模型属性数。列头按事实写「旧模板点位」，
+           免得把 0 条地址读成「组件没有属性」。 -->
+      <el-table-column :label="t('iotSetup.legacyTemplatePoints')" width="130" align="right">
         <template #default="{ row }">{{ row.protocol?.properties.length ?? 0 }}</template>
       </el-table-column>
       <el-table-column :label="t('iotAssembly.operation')" width="90">

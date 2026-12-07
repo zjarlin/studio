@@ -19,7 +19,7 @@
  * （内核在参数校验阶段就抛出，走不到库）。
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   registerContractOperation,
   type ContractOperationDb,

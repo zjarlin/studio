@@ -36,13 +36,9 @@
  * 2. **逐 part 判，先撞上哪条报哪条**：`updateSupport` 的非法值在 `file` part
  *    之前 → 报布尔；文件超限在它之前 → 报 10 MB。所以不能「先扫文件再扫布尔」。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
-import {
-  isMultipartContentType,
-  parseMultipartBody,
-  rawRouteResponse,
-  type RawRouteResponse,
-} from '@zjarlin/platform-http/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { rawRouteResponse, type RawRouteResponse } from '@zjarlin/platform-http-contract/shared'
+import { isMultipartContentType, parseMultipartBody } from '@zjarlin/platform-wire/backend'
 
 import { legacySingleParameter } from '../legacy-parameters.ts'
 import { ExcelValidationError, type ExcelFile } from './operations.ts'

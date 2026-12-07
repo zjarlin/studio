@@ -320,3 +320,11 @@ SHA256：`bc5fbd8642d167abaaa5f0aa48780f99dd630f8fb71738f5bb9f1fd2ad13ef7c`。
 - 相邻回归通过：`test:symbol-npm:model` 19/19、`test:source-component-runtime:browser` 6/6、`source-package.test.mjs` 16/16。
 - 证据：`ui/artifacts/home-overview-symbol/rendered.png`、`ui/artifacts/home-overview-symbol/checks.json`。临时树：`macmini-lan:/tmp/vify-home-overview-20261114-a`；182 当日离线，未部署、未重启生产、未写生产数据库。
 - 此前在 5174 图元工坊临时插入的 `custom_10` 从未点击 Save，不是持久化图元；等同日 182 恢复后刷新/丢弃未保存画布修改并复核回到 4 对象、0 个 live iframe。
+
+### 2026-12-07 数据桥接页淘汰（后续无断点）
+
+- 「数据流转 / 数据桥接」页（`studio/packages/biz/iot/iot-rule/frontend/views/iot/rule/databridge/`）
+  已整族退役：页面、配置子表单、shared 契约、`/iot/data-bridge/**` 占位路由与菜单行一起删除。
+  上面 03:24 / 03:35 等段落里的 `verify-bridge.mjs`、`evidence/bridge/`、
+  `evidence/bridge-negative/` 是当时的事实记录，对应文件已删除，不要再按那些命令复跑；
+  需要图元验收时改跑仍在跟踪的 `verify-{alert,area,dict,download,notify,scss,props}.mjs`。

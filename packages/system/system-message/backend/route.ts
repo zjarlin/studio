@@ -86,7 +86,7 @@
  * 手写端点（`/tabs` `/unread-count` `/read` …）各有自己的句子：它们做的是件
  * 不一样的事，套通用词表会得到「查询用户消息」这种既对又没用的标题。
  */
-import { platformError, visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   crudDetailOf,
   crudRouteSpecs,
@@ -99,15 +99,7 @@ import {
   type LegacyCrudMetadata,
   type ParameterConditions,
 } from '@zjarlin/system-api/backend'
-import {
-  currentHttpContext,
-  defineRouteApp,
-  receiveJsonBody,
-  receiveTextBody,
-  requireCurrentPrincipal,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { currentHttpContext, defineRouteApp, receiveJsonBody, receiveTextBody, requireCurrentPrincipal, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   ALL_MESSAGE_TYPE,
   DEFAULT_PAGE_SIZE,

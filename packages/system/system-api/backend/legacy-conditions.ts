@@ -23,7 +23,8 @@
  * 结论相反，只有实现里分开放才守得住。
  */
 
-import { exactIntegerTextAt, platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 
 export const INTEGER_TEXT = /^[+-]?\d+$/
 

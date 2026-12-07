@@ -20,7 +20,7 @@ import {
   splitModelsOfDescriptors,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { GrmAssetWriteService } from '../service/grm-asset-write.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 

@@ -1,0 +1,23 @@
+{
+  // 「浏览器半边不许偷用 Node」的可执行判据。
+  //
+  // `types: []` 时 `process` / `Buffer` / `node:*` 全部无名可用，所以任何一个误用
+  // 都会在这里变成 TS2304 / TS2591；而主 `tsconfig.json` 带 `node` 类型，
+  // 它只能证明「后端半边写得出 process」，证明不了「前端半边没写」。
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "types": []
+  },
+  "include": ["shared/**/*.ts", "frontend/**/*.ts"],
+  "exclude": ["node_modules"]
+}

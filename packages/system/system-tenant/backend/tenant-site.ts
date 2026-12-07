@@ -47,7 +47,7 @@
  * 绑到两个租户是配置事故，静默选一个会让用户登进别人的租户。
  */
 import { dsl } from '@ts-grm/core'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import initSqlJs from 'sql.js'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   AreaController,
   AreaService,
@@ -9,7 +9,7 @@ import {
   type AreaNode,
 } from '../backend/index.ts'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import { type RouteApp } from '@zjarlin/platform-http/backend'
 import { Area } from '@zjarlin/entity-model/backend'
 import { Db, modelOfDescriptor, namingOverridesOfDescriptors, snakeCase, type ModelDescriptor } from '@zjarlin/grm-db/backend'
 import { grmModelOf } from '@zjarlin/entity-model/backend'

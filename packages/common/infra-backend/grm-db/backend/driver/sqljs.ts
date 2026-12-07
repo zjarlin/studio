@@ -15,6 +15,7 @@ import type {
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 import { repairNullsKeywordOf } from '../order-executor.ts'
+import { installRawSql, type RawSqlExecutor, type RawSqlHooks } from '../sql-client-extension.ts'
 import { createSerializedSqliteDriver, runSqlJsExclusive } from './sqljs-serial.ts'
 
 /**
@@ -347,14 +348,17 @@ function connectionOn(input: {
   // 而函数本身按库句柄幂等（`WeakSet`），叠不到第二层。
   ensureSqliteErrorCodes(database)
 
-  const sqlOf = (ctx: DbOpenContext) =>
-    newSqlClient(tsGrmDriver, {
-      entityManager: ctx.entityManager,
-      filterManager: ctx.filterManager,
-      strategy: strategy.namingStrategy,
-      // 与 PG 驱动同一条：上游的 `nulls first/last` 少了前导空格（见 `order-executor.ts`）。
-      executorCreator: repairNullsKeywordOf as never,
-    })
+  const sqlOf = (
+    ctx: DbOpenContext,
+    rawExecutor?: RawSqlExecutor,
+    hooks: RawSqlHooks = {},
+  ) => installRawSql(newSqlClient(tsGrmDriver, {
+    entityManager: ctx.entityManager,
+    filterManager: ctx.filterManager,
+    strategy: strategy.namingStrategy,
+    // 与 PG 驱动同一条：上游的 `nulls first/last` 少了前导空格（见 `order-executor.ts`）。
+    executorCreator: repairNullsKeywordOf as never,
+  }), rawExecutor, hooks)
 
   return {
     driver: 'sqljs',
@@ -362,7 +366,17 @@ function connectionOn(input: {
     dialect: 'sqlite',
     strategy,
 
-    sql: sqlOf,
+    // 池上客户端：一条非只读语句执行完立即落盘（与 `query()` 同一条判据）。
+    // 事务会话不装这个钩子，否则未提交状态会被写进文件，回滚后磁盘反而留下脏数据；
+    // 那边由 `COMMIT` 之后统一落盘。
+    sql: (ctx: DbOpenContext) => sqlOf(ctx, undefined, {
+      afterStatement: async (text) => {
+        await commitIfNeeded(persist, text)
+      },
+      // 落盘与语句必须在同一个串行临界区：否则下一条事务可以在 COMMIT 与
+      // `database.export()` 之间开始，导出会撞 `SQLite is busy or locked`。
+      exclusive: async (operation) => await runSqlJsExclusive(database, operation),
+    }),
 
     async query<R extends object = Record<string, unknown>>(
       text: string,
@@ -389,7 +403,19 @@ function connectionOn(input: {
             // 事务内的写不在这里落盘：`commit` 之后统一写一次。
             return await runQuery<R>(database, text, params)
           }
-          const session = ctx === undefined ? { query } : { sql: sqlOf(ctx), query }
+          const session = ctx === undefined
+            ? { query }
+            : {
+                // 事务里的 `rawSql` 直接落在这条内存库上，不能再走 `client.execute()`
+                // 开第二层事务；落盘由 `COMMIT` 之后统一做，回滚时不能碰文件。
+                sql: sqlOf(ctx, {
+                  executeStatement: async (text, args) => {
+                    const statement = new BetterSqliteCompatStatement(database, text)
+                    return statement.raw().all(args.map((arg) => sqlValueOf(arg.value)))
+                  },
+                }),
+                query,
+              }
           const value = await fn(session)
           database.exec('commit')
           await commitIfNeeded(persist, 'commit')

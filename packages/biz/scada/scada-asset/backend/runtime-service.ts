@@ -16,7 +16,7 @@
  * `SCADA_PAGE_RESERVED`。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import type {
   ScadaRuntimeConfiguration,
   ScadaRuntimeView,

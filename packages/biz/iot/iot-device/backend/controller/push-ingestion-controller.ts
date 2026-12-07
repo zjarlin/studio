@@ -6,16 +6,9 @@
  * 它只负责把请求体交给 `PushIngestionService`，解码与落库都在服务里 —— 这条
  * 端点与 `/iot/ingestion` 预览面板是两件事（后者要登录态、只做配置校验）。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  LEGACY_BODY_SHAPE_ERROR,
-  receiveJsonBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, defineRouteApp, LEGACY_BODY_SHAPE_ERROR, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
 
 /** 与旧 JVM `Controller.routeKey` 逐字一致。 */

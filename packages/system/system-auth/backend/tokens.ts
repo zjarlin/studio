@@ -1,5 +1,5 @@
 import { jwtVerify, SignJWT } from 'jose'
-import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import type { AuthTokenConfig, SessionClaims, TokenPair } from './types.ts'
 
 const ACCESS = 'access'

@@ -285,11 +285,6 @@ export const DICT_TYPE = {
   IOT_DATA_TYPE: 'iot_data_type',
   IOT_THING_MODEL_UNIT: 'iot_thing_model_unit',
   IOT_RW_TYPE: 'iot_rw_type',
-  IOT_PLUGIN_DEPLOY_TYPE: 'iot_plugin_deploy_type',
-  IOT_PLUGIN_STATUS: 'iot_plugin_status',
-  IOT_PLUGIN_TYPE: 'iot_plugin_type',
-  IOT_DATA_BRIDGE_DIRECTION_ENUM: 'iot_data_bridge_direction_enum',
-  IOT_DATA_BRIDGE_TYPE_ENUM: 'iot_data_bridge_type_enum',
   IOT_PATROL_PLAN_CYCLE_TYPE: 'iot_patrol_plan_cycle_type',
   IOT_FAILURE_TYPE: 'iot_failure_type'
 } as const

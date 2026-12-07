@@ -59,8 +59,6 @@
       "@zjarlin/http/messages": ["./packages/common/infra-ui/http/frontend/messages.ts"],
       "@zjarlin/http/*": ["./packages/common/infra-ui/http/frontend/*"],
       "@iot-alert/*": ["./packages/biz/iot/iot-alert/frontend/*"],
-      "@iot-rule/*": ["./packages/biz/iot/iot-rule/frontend/*"],
-      "@iot-overview/*": ["./packages/biz/iot/iot-overview/frontend/*"],
       "@iot-driver/*": ["./packages/biz/iot/iot-driver/frontend/*"],
       "@iot-data/*": ["./packages/biz/iot/iot-data/frontend/*"],
       "@iot-device/*": ["./packages/biz/iot/iot-device/frontend/*"],
@@ -126,6 +124,29 @@
       "@zjarlin/scalar-kit": ["./packages/common/infra/scalar-kit/shared/index.ts"],
       "@zjarlin/scalar-kit/shared": ["./packages/common/infra/scalar-kit/shared/index.ts"],
       "@zjarlin/scalar-kit/*": ["./packages/common/infra/scalar-kit/*"],
+      // 日志契约包：`shared/` / `console` / `backend` 三条入口各自一条。
+      // 编辑器视图（本文件）带 `types: ["node"]`，所以 `backend/` 也能进 program；
+      // 「浏览器半边不许用 Node」由包自己的 `tsconfig.browser.json` 守。
+      "@zjarlin/platform-logger": ["./packages/common/infra/platform-logger/shared/index.ts"],
+      "@zjarlin/platform-logger/shared": ["./packages/common/infra/platform-logger/shared/index.ts"],
+      "@zjarlin/platform-logger/console": ["./packages/common/infra/platform-logger/frontend/index.ts"],
+      "@zjarlin/platform-logger/backend": ["./packages/common/infra/platform-logger/backend/index.ts"],
+      "@zjarlin/platform-logger/*": ["./packages/common/infra/platform-logger/*"],
+      // 平台线协议：零依赖契约，Node / Bun / 浏览器三边通用（`shared/` 是唯一入口）。
+      "@zjarlin/platform-http-contract": ["./packages/common/infra/platform-http-contract/shared/index.ts"],
+      "@zjarlin/platform-http-contract/shared": ["./packages/common/infra/platform-http-contract/shared/index.ts"],
+      "@zjarlin/platform-http-contract/*": ["./packages/common/infra/platform-http-contract/*"],
+      // 线协议编解码：只依赖 json-kit；`backend/` 是 Node 半边（`types:["bun"]`）。
+      "@zjarlin/platform-wire": ["./packages/common/infra/platform-wire/backend/index.ts"],
+      "@zjarlin/platform-wire/backend": ["./packages/common/infra/platform-wire/backend/index.ts"],
+      "@zjarlin/platform-wire/*": ["./packages/common/infra/platform-wire/*"],
+      // 路由框架：`backend/` 是唯一入口（Elysia + aspectt），`shared/` 半边已拆走。
+      "@zjarlin/platform-http": ["./packages/common/infra/platform-http/backend/index.ts"],
+      "@zjarlin/platform-http/backend": ["./packages/common/infra/platform-http/backend/index.ts"],
+      // 迁移期 shim（`shared/index.ts` 只转发 contract + wire）—— 精确条目必须排在通配之前，
+      // 否则 `.../shared` 会先落到 `<包根>/shared` 目录再由后缀试解析。删除 shim 时两条一起删。
+      "@zjarlin/platform-http/shared": ["./packages/common/infra/platform-http/shared/index.ts"],
+      "@zjarlin/platform-http/*": ["./packages/common/infra/platform-http/*"],
       // UI 底座：与宿主 ui/tsconfig.json 同一张表，只是相对路径基准不同。
       "@zjarlin/ui-foundation/types": ["./packages/common/components/ui-foundation/frontend/types/index.ts"],
       "@zjarlin/ui-foundation/*": ["./packages/common/components/ui-foundation/frontend/*"],
@@ -211,8 +232,6 @@
     "packages/biz/scada/scada-runtime",
     "packages/biz/iot/iot-device",
     "packages/biz/iot/iot-alert",
-    "packages/biz/iot/iot-rule",
-    "packages/biz/iot/iot-overview",
     "packages/biz/iot/iot-driver",
     "packages/biz/iot/iot-data",
     "packages/**/examples"

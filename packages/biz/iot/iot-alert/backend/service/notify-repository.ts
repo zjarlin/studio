@@ -10,7 +10,7 @@ import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import {
   jsonTokenText,
   stringifyJsonPreservingIntegers,
-} from '@zjarlin/platform-http/shared'
+} from '@zjarlin/platform-wire/backend'
 import type {
   NotifyGroup,
   NotifyGroupMember,

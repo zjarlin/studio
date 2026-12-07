@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { LoggerReadService, SPECS as SPECS_FOR_TESTS } from '../backend/service/logger-read.ts'
 import {
   insertApiAccessLogs,

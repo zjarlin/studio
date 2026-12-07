@@ -162,14 +162,23 @@ function handleReady(cropperInstance: Cropper) {
   cropper.value = cropperInstance
 }
 
-function handlerToolbar(event: string, arg?: number) {
-  if (event === 'scaleX') {
-    scaleX = arg = scaleX === -1 ? 1 : -1
+function handlerToolbar(event: 'reset' | 'rotate' | 'scaleX' | 'scaleY' | 'zoom', arg?: number) {
+  if (!cropper.value) return
+  switch (event) {
+    case 'reset':
+      cropper.value.reset()
+      return
+    case 'rotate':
+    case 'zoom':
+      cropper.value[event](arg ?? 0)
+      return
+    case 'scaleX':
+    case 'scaleY':
+      // 组件的 `scaleX()` / `scaleY()` 每次调用都取反；这里记账只用于按钮态。
+      if (event === 'scaleX') scaleX = scaleX === -1 ? 1 : -1
+      if (event === 'scaleY') scaleY = scaleY === -1 ? 1 : -1
+      cropper.value[event]()
   }
-  if (event === 'scaleY') {
-    scaleY = arg = scaleY === -1 ? 1 : -1
-  }
-  cropper?.value?.[event]?.(arg)
 }
 
 async function handleOk() {

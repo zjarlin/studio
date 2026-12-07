@@ -57,7 +57,7 @@
  */
 
 import { dateTimeText as dateTimeTextOf } from '@zjarlin/date-kit/shared'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   GRM_DB,
   type Db,

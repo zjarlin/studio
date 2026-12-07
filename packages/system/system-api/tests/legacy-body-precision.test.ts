@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { exactIntegerTextAt, parseJsonPreservingIntegers } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt, parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import {
   coerceIntegerText,
   legacyBodyInt,

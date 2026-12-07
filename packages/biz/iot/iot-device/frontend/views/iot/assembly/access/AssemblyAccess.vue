@@ -7,9 +7,14 @@
     <div v-if="config" class="access-panel">
         <div class="heading">
             <p class="intro">{{ t('iotAssembly.accessIntro') }}</p>
-            <el-button v-if="!setup.visible.value" type="primary" plain
-                :disabled="!context.drivers.value.length || !unboundCount" @click="setup.open()">{{
-                    t('iotAssembly.addConnection') }}</el-button>
+            <div class="heading-actions">
+                <!-- 同级设备已经接好线、只差这台时，从「组件」页点一次拷贝比手抄地址快。 -->
+                <el-button v-if="!setup.visible.value && context.kind === 'device'" :icon="CopyDocument" plain
+                    @click="copyVisible = true">{{ t('iotAssembly.copyButton') }}</el-button>
+                <el-button v-if="!setup.visible.value" type="primary" plain
+                    :disabled="!context.drivers.value.length || !unboundCount || !slots.length" @click="setup.open()">{{
+                        t('iotAssembly.addConnection') }}</el-button>
+            </div>
         </div>
         <ConnectionWizard v-if="setup.visible.value" :slots="setup.slots.value" :drivers="context.drivers.value"
             :existing="setup.existing.value" :stage="setup.stage.value" @configure="setup.configure"
@@ -19,6 +24,11 @@
                     :samples="setup.samples.value" :error="setup.error.value" @read="setup.read(slot)" />
             </template>
         </ConnectionWizard>
+        <!-- 没有任何实例：新语义下能力只能来自组件，没有组件就没有可绑的点位。
+             迁移完成后（见「组件」页的迁移提示）本体槽位也不再出现，所以这里是正常状态。 -->
+        <el-empty v-else-if="!slots.length" :description="t('iotAssembly.noInstances')">
+            <el-button type="primary" plain @click="goComponents">{{ t('iotAssembly.goComponents') }}</el-button>
+        </el-empty>
         <div v-else class="access-body">
             <AccessInstanceList :model-value="activeSlot" :slots="slotViews" :label="t('iotAssembly.accessIntro')"
                 @update:model-value="selectSlot" />
@@ -46,6 +56,7 @@
             </div>
         </div>
         <!-- 上报接入（MQTT / HTTP / 厂商网关）与轮询连接共用同一套装配保存，不单独占页签。 -->
+        <CopyFromDevice v-if="copyVisible" :context="context" @close="copyVisible = false" />
         <details v-if="!setup.visible.value" class="reporting" :open="reportingOpen" @toggle="onReportingToggle">
             <summary>{{ t('iotAssembly.reportingConnections') }}</summary>
             <ProtocolIngestionPanel ref="ingestionRef" :owner="context.owner" />
@@ -53,6 +64,7 @@
     </div>
 </template>
 <script setup lang="ts">
+import { CopyDocument } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -65,6 +77,7 @@ import AccessConnectionCard from './AccessConnectionCard.vue'
 import AccessInstanceList from './AccessInstanceList.vue'
 import AccessOrphanPoints from './AccessOrphanPoints.vue'
 import ConnectionVerification from './ConnectionVerification.vue'
+import CopyFromDevice from '../components/CopyFromDevice.vue'
 import GenericPoints from './GenericPoints.vue'
 import { useAccessInstances } from './useAccessInstances.ts'
 import { useConnectionSetup } from './useConnectionSetup.ts'
@@ -89,6 +102,7 @@ const {
     removeOrphan
 } = useAccessInstances(props.context.configuration)
 const setup = useConnectionSetup(props.context)
+const copyVisible = ref(false)
 const pointsRef = ref<{ validate: () => boolean; dirty: boolean }>()
 const ingestionRef = ref<{
     dirty: boolean
@@ -120,6 +134,17 @@ const modbus = computed(
         !!currentConnection.value &&
         currentConnection.value.protocolCode.startsWith('modbus-')
 )
+
+/**
+ * 空态里唯一的动作：去「组件」页装配组件。
+ *
+ * 不自己跳页签：装配工作台的页签由 `DetailWorkspacePanel` 注册表管，这一层拿不到
+ * 活动页签的写权限。派一个事件让宿主自己决定怎么切（不监听时按钮退化成无操作，
+ * 比在这里瞎改路由安全）。
+ */
+function goComponents() {
+    window.dispatchEvent(new CustomEvent('iot:assembly:open-tab', { detail: { tab: 'components' } }))
+}
 
 async function removeConnection() {
     const target = currentConnection.value
@@ -179,6 +204,13 @@ defineExpose({
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-wrap: wrap;
+}
+
+.heading-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex-wrap: wrap;
 }
 

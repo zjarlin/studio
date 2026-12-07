@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { ScadaAssetState, ScadaAssetView } from '@zjarlin/scada-asset/shared'
 import { AlarmReportService, locateTargets } from '../backend/service/alarm-report-service.ts'
 

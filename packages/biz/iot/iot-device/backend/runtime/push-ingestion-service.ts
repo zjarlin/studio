@@ -36,8 +36,9 @@ import {
   listCapabilities,
   TelemetryInputError,
   type JsonTelemetryConfig,
+  type JsonTelemetryMapping,
 } from '@zjarlin/iot-driver-ui/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /** 一次入站请求；HTTP 回调和 MQTT 帧都收敛到这个形状。 */
 export interface PushIngestionRequest {
@@ -364,16 +365,21 @@ function decodeRoute(route: IngestionRoute, payload: string): readonly ReturnTyp
 /**
  * 把绑定配置收窄成 `JsonTelemetryConfig`。
  *
- * 缺 `recordsPath` / `sourcePath` / `sourceNumberPattern` 时直接报配置错误：
- * 这些是旧实现 `require` 过的字段，静默补默认值会让接入看起来成功但解码出 0 条。
+ * 入站与预览共用这一份解析，避免「预览能解、运行时不能解」这种只有上线后才发现的
+ * 双口径。缺字段属于配置错误，不能用默认值掩盖：静默补默认值会让接入看起来成功
+ * 却永远解出 0 条。
  */
-function toJsonTelemetryConfig(config: Record<string, unknown>): JsonTelemetryConfig {
+export function toJsonTelemetryConfig(config: Record<string, unknown>): JsonTelemetryConfig {
   const recordsPath = stringOrNull(config.recordsPath)
   const sourcePath = stringOrNull(config.sourcePath)
   const sourceNumberPattern = stringOrNull(config.sourceNumberPattern)
   if (recordsPath === null) throw new Error('物模型接入配置缺少 recordsPath')
   if (sourcePath === null) throw new Error('物模型接入配置缺少 sourcePath')
   if (sourceNumberPattern === null) throw new Error('物模型接入配置缺少 sourceNumberPattern')
+  const mappings = Array.isArray(config.mappings)
+    ? config.mappings.filter(isMapping).map(mappingOf)
+    : []
+  const singleMapping = singleMappingOf(config)
   return {
     recordsPath,
     sourcePath,
@@ -386,10 +392,43 @@ function toJsonTelemetryConfig(config: Record<string, unknown>): JsonTelemetryCo
     ...(Array.isArray(config.ignoredSources)
       ? { ignoredSources: config.ignoredSources.filter((item): item is string => typeof item === 'string') }
       : {}),
-    ...(Array.isArray(config.mappings)
-      ? { mappings: config.mappings.filter(isMapping).map(mappingOf) }
-      : {}),
+    // 单属性模式由面板写 `sourceIndex` + `valuePath`；旧配置只有这两项没有
+    // `mappings` 时按同一编号合成一条区间，等价于旧前端 `syncGenericMapping()`。
+    ...(mappings.length > 0
+      ? { mappings }
+      : singleMapping === null ? {} : { mappings: [singleMapping] }),
   }
+}
+
+/** 单属性模式的存量配置：`sourceIndex` + `valuePath`，没有 `mappings`。 */
+function singleMappingOf(config: Record<string, unknown>): JsonTelemetryMapping | null {
+  const sourceIndex = integerOf(config.sourceIndex)
+  const valuePath = stringOrNull(config.valuePath)
+  if (sourceIndex === null || valuePath === null) return null
+  return {
+    indexMin: sourceIndex,
+    indexMax: sourceIndex,
+    sourceNodeKey: stringOrNull(config.sourceNodeKey) ?? '',
+    identifierPrefix: '',
+    ...(stringOrNull(config.thingIdentifier) === null
+      ? {}
+      : { identifier: stringOrNull(config.thingIdentifier) as string }),
+    valuePath,
+  }
+}
+
+/**
+ * 单属性模式里的编号：只接受安全整数 `number` 或十进制整数文本。
+ *
+ * 不用 `Number(value)`：它会把 `''` / `'  '` 变成 `0`、把 `true` 变成 `1`、
+ * 把 `'12.0'` 变成 `12`，于是配置写错时预览与入站都仍「成功」，只是解到了
+ * 另一个属性。布尔、空串、小数、对象一律当作「没有可用单属性映射」。
+ */
+function integerOf(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null
+  if (typeof value !== 'string' || !/^-?\d+$/.test(value)) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : null
 }
 
 type RawMapping = Record<string, unknown>

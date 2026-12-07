@@ -4,13 +4,39 @@ REST 路由层：功能包只写 `defineRouteApp(...)`，宿主把它们合到�
 404/405 判定、CORS 都在上层适配器里）。同一个 app 既能挂 `Bun.serve`，也能被契约测试当
 内存处理器直接调 —— 没有第二套协议，也没有第二份业务实现。
 
+本包只管**路由装配与分发**。它 2026-12-07 之前还兼职两份工作，现在各自独立成包：
+
+```
+platform-http-contract   ← 零依赖：租户头名、信封成功码、platformError、HttpContext、原样返回标记
+platform-wire            ← 只依赖 json-kit：Ktor URL 解码、RFC 7578 multipart、JSON 数字保真
+platform-http            ← contract + wire + elysia + aspectt：defineRouteApp、鉴权切面、访问日志、OpenAPI 投影
+```
+
+判据是「进来之前先问它认不认识路由」：认识 `Request` / Elysia 实例 / 处理器 → 留在本包；
+只认识字节与字符串 → `platform-wire`；只认识「一次调用的身份」与「错误语义」 →
+`platform-http-contract`。浏览器侧（`ui-kit` 的 axios 策略、`@zjarlin/http`）只登记
+`platform-http-contract`，于是「取两个头名却把 Elysia 拉进前端产物」这条边在依赖图上消失。
+
+### `shared/index.ts` 是迁移期转发壳，不是第三个半边
+
+`@zjarlin/platform-http/shared` 现在**只做转发**：身份与错误语义转给
+`platform-http-contract/shared`，编解码转给 `platform-wire/backend`（数字保真那部分其实是
+`json-kit` 的实现）。它存在的原因只有一个 —— 拆包当天还有并行改动在写这些 import 路径。
+
+- 新代码**不要**从这里取符号：那会把「只要一个 `platformError`」重新绑回带 `elysia` 的包。
+- 浏览器侧**不登记**这条路径（`ui/tsconfig.json` / `ui/vite.config.ts` 只有
+  `platform-http-contract`），所以它误进前端时会直接是「解析不到模块」。
+- 删除条件：`grep -rn '@zjarlin/platform-http/shared' studio ui backend-ts` 只剩
+  `shared/index.ts` 自己时，删文件 + 摘掉 `package.json` 的 `exports['./shared']` 与
+  `files` 里的 `shared`，同时删 `studio/tsconfig.json`、`studio/scripts/feature-package-check/aliases.mjs`
+  的两条精确条目。
+
 ## 文件分工
 
 | 文件 | 内容 |
 | --- | --- |
 | `backend/route-app.ts` | `defineRouteApp` / `RouteApp` / `RouteSpec` / `RouteMeta` / `ApiController` / `routeAppsOf`，以及请求体、平台错误、客户端地址这些通道 |
 | `backend/openapi.ts` | 路由表 → OpenAPI 3.1 文档的**纯函数**（`openApiDocumentOf` / `openApiTextOf`） |
-| `backend/multipart.ts` | RFC 7578 的形状 + Ktor `PartData` 语义的解析器（协议层，不是某张表的业务判断） |
 | `backend/route-log.ts` | 访问日志的三条钩子 + 进程级出口（`installRouteLog` / `installRequestLog`） |
 | `backend/log-redaction.ts` | 脱敏纯函数（`redact` / `summarizeBody` / `loggedHeaders`），日志里任何字段都过它 |
 | `backend/request-facts.ts` | 挂在 `Request` 上的平台事实（原始方法、套接字对端），`route-app` 与 `route-log` 共用 |
@@ -250,9 +276,19 @@ operationId 的后缀按出现顺序。这是接口库增量同步的前提 —�
 ## 验证
 
 ```bash
-bun test tests                      # 120 条：路由层 + 平台错误 + OpenAPI 投影 + 访问日志/脱敏
+bun test tests                      # 114 条：路由层 + OpenAPI 投影 + 访问日志/脱敏 + 切面
 bun x tsc --noEmit -p tsconfig.json
 ```
+
+拆出去的两包各自的验证：
+
+```bash
+cd ../platform-http-contract && bun test tests && bun x tsc --noEmit -p tsconfig.json   # 11 条
+cd ../platform-wire && bun test tests && bun x tsc --noEmit -p tsconfig.json            # 34 条
+```
+
+拆之前合并口径是 159 条（6 个文件），拆之后 11 + 34 + 114 = 159，条数守恒 —— 没有为了让
+拆分「看起来干净」而丢掉用例。
 
 ## `ApiController.routeApp` 必须是 `abstract`（一条静默 404 的教训）
 

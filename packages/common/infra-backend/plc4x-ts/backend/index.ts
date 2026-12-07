@@ -89,6 +89,11 @@ export class Plc4x extends Service {
     return this.drivers.names()
   }
 
+  /** 按协议取当前生效的驱动本体；未注册时 `undefined`（不抛）。 */
+  driver(protocol: string): PlcDriver | undefined {
+    return this.drivers.resolve(protocol)
+  }
+
   /** 已注册驱动的详细清单（含被遮蔽层数），排查「谁压了谁」。 */
   inspectDrivers(): Array<{ protocol: string; depth: number }> {
     return this.drivers.inspect()
@@ -495,6 +500,17 @@ export type {
 } from "./contract.ts"
 export { PlcConnectionImpl } from "./connection.ts"
 export { DriverRegistry, describeDriver, describeDriverRegistry } from "./registry.ts"
+export {
+  DriverSourceError,
+  RUNTIME_DRIVER_TEMPLATE,
+  loadDriverSource,
+  validateDriverSource,
+} from "./runtime/source-driver.ts"
+export type {
+  DriverSourceDiagnostic,
+  LoadedPlcDriver,
+  PlcDriverAuthorApi,
+} from "./runtime/source-driver.ts"
 export { AsyncLock } from "./lock.ts"
 export type { PlcTransport, PlcTransportKind, FrameParser } from "./transport.ts"
 export { SerialTransport, TcpTransport, UdpTransport, createTransport } from "./transport.ts"

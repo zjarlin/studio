@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { RouteSpec } from '@zjarlin/platform-http/backend'
+import { type RouteSpec } from '@zjarlin/platform-http/backend'
 import {
   deptRouteApp,
   menuRouteApp,

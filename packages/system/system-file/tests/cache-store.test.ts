@@ -20,7 +20,7 @@
  * JVM 的响应快照来自 `/root/wt-probe/f8.py`。
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   CacheStore,
   InMemoryCacheStore,

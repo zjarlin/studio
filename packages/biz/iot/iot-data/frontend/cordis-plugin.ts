@@ -11,6 +11,6 @@ export default createPluginMarketRegistration({
   plugin: {
     name: 'host/iot-device-data-service',
     inject: ['di'],
-    apply() {},
-  },
+    apply() {}
+  }
 })

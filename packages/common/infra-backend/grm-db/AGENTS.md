@@ -1,5 +1,8 @@
 # grm-db Agent 使用指南
 
+> 本文件是常驻上下文，与 `studio/AGENTS.md` 共用同一份 32768 字节项目指令预算（超出从尾部静默截断）。
+> 完整规则、逐文件清单与实测证据在 [`merge-and-introspect.md`](docs/merge-and-introspect.md)、[`connection-and-locking.md`](docs/connection-and-locking.md)、[`raw-sql.md`](docs/raw-sql.md)，按需打开；这里只留判据。
+
 `@zjarlin/grm-db` 是**数据库半边**：ts-grm 的驱动表（PostgreSQL + sql.js）、连接与
 模型注册表、只读查询、显式写入端口，以及 `save` 一族的写入口。业务代码里的库访问
 只经过这里。
@@ -14,145 +17,34 @@
 | `./postgres` / `./sqljs` | 两套驱动 | 装配层显式注册 |
 | `./sqlite-file-writer` | sql.js 落盘端口 | 宿主 / 桌面壳 |
 | `./embeds` | `applyPatches()`，必须在任何模型定义前执行 | 装配层 |
+| `./di` | `SQL_CLIENT` bean 注册（副作用 import） | 已建立 DI 桥的进程 |
+
+`Db.client()` 与事务会话的 `session.sql` 都带 `rawSql(sql, params)`：原生 SQL 回**数组行**，
+写语句回 `[]`。它由驱动构造客户端时安装，因为上游 `SqlClient` 只是接口、没有可打的 prototype。
+
+需要注入裸 ts-grm 客户端时，宿主先副作用 import `@zjarlin/grm-db/di`，业务方用
+`@inject(SQL_CLIENT)`；bean 每次访问都解析 `Db.client()`，模型热插拔不会冻结旧客户端。
+它与 `GRM_DB` 的分工、`current()` 的用法见 [`docs/sql-client-bean.md`](docs/sql-client-bean.md)。
+查询仍优先用 `reads` / `queries` / `writes`；原生 SQL 的适用范围、返回形状与事务语义见
+[`docs/raw-sql.md`](docs/raw-sql.md)。
 
 **不要**在 `./shared` 里写任何 `import`：它被浏览器图引用，一旦引入 `pg` /
 `sql.js` / `@deepseek-ai/cordis`，那半边的打包路径就会被驱动污染。
 
-## 2026-12-06 合并进来的两半
+## 合并历史与表结构内省
 
-本包原先是三个包，合并之后**只剩一个**：
+本包原先是三个包（`platform-db` / `ts-grm-ext`），2026-12-06 合并成一个；`save` 一族是写入口的
+唯一真源，上游 `@ts-grm/sql` 的 `save()` 落地后退场配方已钉在用例里。
+`introspect.ts` 是**方言分支的唯一一处**：要全库就用 `tableSchemasOf()`，**不要再在功能包里写第二份
+内省**；`generatedAlways` 与 SQLite 主键 `nullable` 都是踩过坑才加的位，别照推理改。
 
-| 旧包 | 搬到这里 | 为什么 |
-| --- | --- | --- |
-| `@zjarlin/platform-db`（`shared/index.ts`） | `backend/vocabulary.ts`（`./shared` 出口） | 那个包的另一半（连接原语 + 驱动表）已由本包与 `system-database` 各自吃掉，只剩 190 行纯函数还有消费者 |
-| `@zjarlin/ts-grm-ext`（`backend/{index,save,meta}.ts`） | `backend/save/{index,one,plan}.ts` | 它只用本包的 `Db` / `DbStrategy` / `placeholderOf`；分居两包时「按模型写」有两套元数据反查（`saveModel` 与 `writes()`），改一处不知道另一处 |
+出口表、四条实测判断与 2026-12-04 的批量内省事故（158 张表全 0 列、HTTP 200）见
+[`docs/merge-and-introspect.md`](docs/merge-and-introspect.md)。
 
-### 合并后 `save` 一族的入口
-
-| 导出 | 说明 |
-| --- | --- |
-| `save(db, input, obj, options?)` | 单条写。`options.root` 缺省 `UPSERT`；给了 `options.view` 就回读并带 `data` |
-| `save(db, input, objs, options?)` | 批量写。逐条**串行**，`$total` 是求和 |
-| `saveOnSession(db, session)` | 事务内的 `save`。**必须**用它，不能 `db.transaction(() => save(db, …))` |
-| `saveModel(db, model, obj, options?)` | 按模型写。语义与 `save` 相同，计划从 `Entity` 元数据推 |
-| `saveModelOnSession(db, session)` | 事务内的 `saveModel` |
-| `saveNamed(db, modelName, obj, options?)` | 按模型名写（手里只有名字时用） |
-| `saveNamedOnSession(db, session)` | 事务内的 `saveNamed`；一次事务里同名多次调用只反查一次元数据 |
-| `planOf` / `planOfModel` | 从 Input / 模型读出写入计划（诊断与测试用） |
-| `saveOne` / `saveOneWithPlan` | 一条记录的分派核心；`save` 的批量只是循环它 |
-
-上游 `@ts-grm/sql` 的 `SqlClient.save()` 至今仍是 `throw new Error("UnsupportedOperation")`
-（`tests/save/upstream-save.test.ts` 是这条的到期闹钟）。它落地后：
-
-- `save/one.ts` 退化成一次转交，**调用点一处不动**（签名逐字同形）；
-- `saveModel` / `saveNamed` 继续存在 —— 上游只收 `dto.input(...)` 的产物，
-  按模型 / 按名字的入口没有对应物；退场配方钉在 `tests/save/upstream-handoff.test.ts`。
-
-## 连接所有权：`useConnection()` 是**借入**
-
-`Db.useConnection(connection)` 把调用方开好的连接登记进来，但**不接管所有权**：
-`ctx.effect` 的 disposer 与 `invalidate()` 都跳过借入的连接，只有驱动自己 `connect()`
-出来的那条才会被关。
-
-这不是猜的，是生产启动次序逼出来的：`migrate → connect → prepare → listen`。
-`prepare`（管理员口令门禁）临时装一个 `Db`、跑完 `dispose()`，之后 `listen` 阶段的
-`createApp()` 要用**同一条**连接。借入的连接被关掉时，第一条业务查询报
-`Cannot use a pool after calling end on the pool` —— 症状与「门禁跑过」看着毫无关系。
-
-## `withNaming()`：命名覆盖必须跟着连接走
-
-借来的连接是调用方建的，`config.options.naming` 的覆盖（例如
-`SystemConfig.key → config_key`）不在它身上；直接用会让生成的 SQL 退回默认规则。
-实测症状：`/infra/config/page` 500，`no such column: tb_1_.key`（真表列名 `config_key`）。
-
-所以 `DbConnection.withNaming?(overrides)` 是**同一份连接资源上的另一个标识符视图**
-（`close()` 是空操作），`Db.useConnection()` 按 `config.options.naming` 套一层再登记。
-新增驱动必须实现它；没实现时 `Db` 抛装配错误而不是静默退回默认命名 —— 后者会让例外列
-在「某个部署形态下」才出错。
-
-`NamingOverrides.tables` / `.columns` 是 `| undefined`（`exactOptionalPropertyTypes`
-下 zod 的校验结果传不进去）。
-
-## `Config.options` 必须声明驱动会读的每一个键
-
-zod 的 `.object()` 默认**剥掉**未声明的键。所以漏声明 `location` / `persistWriter` /
-`fileReader` / `databaseBytes` / `sqlJs` 的后果不是类型报错，而是「宿主传了，
-驱动看到 `undefined`」—— 落盘变空操作，重启数据全没。新增连接参数时先改
-`Config.options`，再改驱动。
-
-## `sql.js@1.16.0` 抛的错误没有 `code`
-
-上游那版的 `handleError` 只做 `throw Error(message)`，`f.code = F[p]` 是 1.17 才加的。
-因此 `backend/errors.ts` 的写失败分类里：
-
-- **码分支**在 1.16 上永远走不到；
-- **文案分支**（`/UNIQUE constraint failed/i` 之类）是 1.16 上的唯一路径。
-
-两者都保留：码更精确，文案兜住别的 SQLite 实现。用例断言要断**分类结果 + 文案**，
-不要去断 `code` —— 那是在断上游版本，换机就红。
-
-## `tryLock`：跨进程互斥是**连接**的能力，不是注入进来的服务
-
-`DbConnection.tryLock?<T>(key, block): Promise<T | null>` 与 `Db.tryLock(key, block, driver?)`
-是这条能力的唯一入口。签名与 Kotlin `DatabaseLock.tryExecute` 的 `T?` 同形：
-
-- **`null` 表示没拿到锁**，所以 `0` / `''` / `false` 都是合法结果。
-  写成 `if (!result)` 的调用方会把「拿到锁但结果是 0」误判成落选。
-- **不等待**。等待会把一次并发变成长事务排队，而这类锁的用途（整表同步、采集选主）
-  本来就该「要么我跑、要么你跑」。
-- 驱动没实现时 `Db.tryLock` **抛错**，不静默放行 —— 静默放行的后果是多实例下
-  同一个任务跑两遍，而重复落库不可逆、排查时只能靠对数。
-
-两种方言的实现要点（都是踩过的）：
-
-| 方言 | 必须 | 否则 |
-| --- | --- | --- |
-| PostgreSQL | 取**专属会话**（`pool.connect()`）再 `pg_try_advisory_lock`，`finally` 里 unlock + `release()` | ① 在 `transaction()` 里另发语句：锁留在**归还池**的连接上，第一次成功、之后永久拿不到；② 少 `release()`：第 `max+1` 次挂到 `connectionTimeoutMillis` |
-| sql.js | 键集合按**库句柄**分（`WeakMap<SqlJsDatabase, Set<string>>`） | 按连接对象分会允许 `withNaming()` 造出的第二个视图同时进同一把锁 |
-
-用例在 `tests/lock.test.ts`（8 条）：PG 那半条用两条**独立** `Db`（各自一个池）= 两个实例，
-是真跨进程证据；sql.js 那半条只写「同库的两个视图」，**不要**当成跨进程证据 ——
-把它伪装成跨进程证明会让下一个人以为「桌面交付也有跨实例保护」。
-
-想加「长期当选」的语义（`while (isActive) { … }` 那种）不要在这里加循环：
-用 `@zjarlin/iot-assembly-ui/backend/worker` 的 `LeaderLoop`，它把
-「持锁跑完 block」翻译成「当选 → setup → run → 退位重试」。
-
-## 表结构内省：`introspect.ts`（方言分支只此一处）
-
-`tableNamesOf()` / `tableColumnsOf()` / `tableSchemaOf()` / `tableSchemasOf()` 回答「库里有什么表、
-一张表长什么样」。两个消费者：契约驱动 CRUD（`system-contract-crud` 的 18 个基址）与运行期 CRUD 的
-**零代码登记**（`system-runtime-crud` 的 `/tables` 与 `/registration/draft`）。
-
-**要一次拿全库就用 `tableSchemasOf()`，不要自己 `for (name of tableNamesOf()) tableSchemaOf()`。**
-2026-12-04 实测：逐表在本机 151 张表约 60ms，验收库在另一台机器上时每条往返 ~26ms，
-158 张表 **4.1–4.3s** —— 而那是「点登记资源」的第一个页面。PG 侧它是一条
-`information_schema.columns` 再分组，SQLite 侧仍逐表（进程内 `pragma`，没有往返）。
-`tests/introspect.test.ts` 两个方言各有一条「批量 ≡ 逐表」逐表 `toEqual`：
-**加字段（例如新的 `referencedTable` 那种）时两条路径共用 `POSTGRES_COLUMN_FIELDS`，
-不要各写一份 `select` 列表** —— 漏一列的后果是「清单说库里没这张表」，
-2026-12-04 真的发生过（`cea91772`：批量路径没有 `select c.table_name`，158 张表全部 0 列、
-草案全部 `table-missing`），而 HTTP 全是 200，页面照样能开。
-
-**不要再在功能包里写第二份内省。** 2026-12 之前它只存在 `system-contract-crud`，两处各写一份的
-代价不是「多几个文件」：`information_schema` 与 `pragma` 的类型词表不同，两份归一化迟早分叉，
-症状是「同一张表在契约读侧与运行期 CRUD 上类型不同」。
-
-四条判断，每条都有实测来源（`tests/introspect.test.ts` 双方言各跑一遍）：
-
-| 判断 | 为什么 |
-| --- | --- |
-| `generated` 认 identity / `nextval(` / SQLite 的 rowid 别名 | 它是登记里 `storage.create` 的唯一正确来源 |
-| `generatedAlways` 单独一位（只有 PG 能真） | `GENERATED ALWAYS` 显式提交值报 `428C9`（SQLSTATE **42** 类，不是 23 类）→ `classifyDbWriteFailureOf()` 判 `rejected` → 500。这一位让「必然失败」能在登记期就说 |
-| SQLite 判库生成**不看** `AUTOINCREMENT` | 按 DDL 出现 `AUTOINCREMENT` 判会**整张表**的列都变 `generated: true`（`label` / `note` 也是），登记草案把每列写成 `create: false`，整表只读。判据只能是「单列主键 + 声明类型是 INTEGER」 |
-| SQLite 的主键列 `nullable` 恒 false | `pragma table_info` 对 `INTEGER PRIMARY KEY` 报 `notnull = 0`（给 NULL 会被替换成新号），但那一列**永远读不出 NULL**。照抄会让同一张表在 SQLite 与 PG 上生成两份不同的草案 |
-
-`storageTypeOf()` 返回 `undefined` = 运行期 CRUD 表达不了这一列（`bytea` / 数组 / 自定义 enum）。
-**不要猜一个 `string`**：猜错的症状是「写进去了、读出来是 `[object Object]`」，而登记人没有任何
-线索知道该怪哪一层。
-
-本文件里的裸 SQL 不违背「业务代码零裸 SQL」：内省语句没有可移植写法（`pragma` 不是 SQL 标准，
-PG 也没有 `pragma`），而这里没有业务。
+连接**只借入不接管**（`useConnection()`）、`withNaming()` 必须跟着连接走、
+`Config.options` 要声明驱动读的每个键、`sql.js@1.16.0` 的错误没有 `code`、
+`tryLock` 的 `null` 语义与两种方言实现要点，见
+[`docs/connection-and-locking.md`](docs/connection-and-locking.md)。
 
 ## 两处方言归一：都不许在调用点各写一份
 
@@ -205,7 +97,8 @@ PG 也没有 `pragma`），而这里没有业务。
 - 双方言用例连本机 `pg-tst-252`（`127.0.0.1:55432`，`tst/tst`），库名由用例给，
   每个用例自己建/清表。**并行会话会互相 drop 库**：手工验证请换独立库名，别用
   `wt_grm_db_test` / `wt_grm_save_test`。
-- `bun test tests` 跑全量，`bun test tests/save` 只跑写侧。
+- `bun test tests` 跑全量，`bun test tests/save` 只跑写侧。**从本包目录运行**：仓库根没有
+  tsconfig，从根直接跑单文件不会生成装饰器元数据，`SQL_CLIENT` 用例会假红。
 - 两组用例的门控**不一样**，别混：
   - `tests/connection/postgres.test.ts` 那组默认**跳过**，显式给 `TS_PG_URL` 才连库。
   - 其余双方言用例（`read` / `select` / `lock` …）走 `tests/support/harness.ts`，

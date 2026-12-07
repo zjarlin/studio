@@ -34,8 +34,9 @@
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
-    "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/platform-logger": "workspace:*"
   }
 }

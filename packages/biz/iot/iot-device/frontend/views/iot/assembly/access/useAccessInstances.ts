@@ -20,7 +20,13 @@ export function useAccessInstances(configuration: Ref<AssemblyConfiguration | un
   )
   const owns = computed(() => slotScope(current.value?.prefix ?? '', config.value.components))
   const currentConnection = computed(() => connectionOf(current.value?.connectionId))
-  /** 前缀已经对不上任何实例的遗留点位：单独列出，交给用户决定是否移除。 */
+  /**
+   * 前缀已经对不上任何实例的遗留点位：单独列出，交给用户决定是否移除。
+   *
+   * 没有任何实例时 `scopes` 为空，`some()` 恒假 —— 于是**每一条**点位都算孤儿。
+   * 这正是「装配里一个组件都没有，却留着点位」时该说的话（它们确实无主），
+   * 所以空列表不需要特判。
+   */
   const orphans = computed(() => {
     const scopes = slots.value.map((item) => slotScope(item.prefix, config.value.components))
     return config.value.properties.filter((point) => !scopes.some((scope) => scope(point.key)))
@@ -38,6 +44,10 @@ export function useAccessInstances(configuration: Ref<AssemblyConfiguration | un
   /**
    * 首次进入优先落在已接线的实例上：多数人进来就是改端点或地址。
    * 之后只在当前实例被删除（组件被取消装配）时回落，不主动跳转。
+   *
+   * 列表可能为空（没有任何组件实例，也没有存量本体）—— 新语义下这是正常状态，
+   * 所以这里必须容忍 `slots[0]` 不存在：写 `(bound ?? slots[0]).slot` 会在空装配上
+   * 抛 TypeError，整张接入页变成白屏。
    */
   watch(
     () => slots.value.map((item) => `${item.slot}:${item.connectionId ?? ''}`).join('|'),
@@ -45,7 +55,9 @@ export function useAccessInstances(configuration: Ref<AssemblyConfiguration | un
       const exists = slots.value.some((item) => item.slot === activeSlot.value)
       if (exists && initialized.value) return
       const bound = slots.value.find((item) => item.connectionId)
-      activeSlot.value = (bound ?? slots.value[0]).slot
+      const target = bound ?? slots.value[0]
+      // 没有实例时保持空串：模板靠 `current` 为空渲染「还没有组件」的空态。
+      activeSlot.value = target?.slot ?? ''
       initialized.value = true
     },
     { immediate: true }

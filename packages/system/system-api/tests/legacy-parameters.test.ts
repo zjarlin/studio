@@ -32,7 +32,7 @@
  * Unicode 数字、枚举入参）；`ids` 的逗号那一格在第五十五轮。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   legacyFirstParameter,
   legacyIdentifier,

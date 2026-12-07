@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { descriptorOfModelNamed } from '@zjarlin/grm-db/backend'
-import {
-  isPlatformError,
-  principal,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
 import {

@@ -5,7 +5,8 @@
  * Kotlin 侧它们分属 `IotDriverBindingController` / `IotThingBindingController`
  * （通用 CrudController）与 `ThingModelIngestionController`。前端
  * `HttpIotIngestionService.bootstrap()` 一次性并发取 capabilities + 两类绑定
- * + 两份通用 schema，所以这里把三个前缀集中在一个装配单元里注册。
+ * + 两份通用 schema；接入面板的预览按钮再分别调用 `decode-preview` /
+ * `encode-preview`。这里把三个前缀集中在一个装配单元里注册。
  *
  * ## `/iot/driver` 不在本文件（拆包后）
  *
@@ -18,14 +19,10 @@
  * CrudController 有这三条，TS 宿主此前只注册 `/page`，导致上报接入面板保存 404、
  * 两表始终为空。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
 import {
   legacyIdentifier,
   legacyOptionalInt,
@@ -34,6 +31,11 @@ import {
 } from '@zjarlin/system-api/backend'
 import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { BindingPageService } from '../service/binding-page-service.ts'
+import {
+  IngestionPreviewService,
+  type IngestionPreviewBody,
+  type IngestionPreviewMode,
+} from '../service/ingestion-preview-service.ts'
 
 /** 三条前缀与 Kotlin 的对应 `routeKey` 逐字一致。 */
 const DRIVER_BINDING_ROUTE_KEY = '/iot/driver-binding'
@@ -74,12 +76,15 @@ type IngestionOperation =
   | 'DRIVER_BINDING_PAGE'
   | 'THING_BINDING_PAGE'
   | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA'
+  | 'DECODE_PREVIEW' | 'ENCODE_PREVIEW'
 
 const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>> = {
   DRIVER_BINDING_PAGE: { summary: '分页查询驱动绑定', tags: [INGESTION_TAG] },
   THING_BINDING_PAGE: { summary: '分页查询点位绑定', tags: [INGESTION_TAG] },
   CONNECTION_SCHEMA: { summary: '查询连接绑定表单 schema', tags: [INGESTION_TAG] },
   BINDING_SCHEMA: { summary: '查询点位绑定表单 schema', tags: [INGESTION_TAG] },
+  DECODE_PREVIEW: { summary: '解码协议报文预览', tags: [INGESTION_TAG] },
+  ENCODE_PREVIEW: { summary: '编码协议报文预览', tags: [INGESTION_TAG] },
 }
 
 /** 一类绑定（`kind`）的分页文档字段；表在工厂外，按 `kind` 取词。 */
@@ -98,6 +103,7 @@ export class IngestionRoutes {
 
   constructor(
     @inject(BindingPageService) private readonly bindings: BindingPageService,
+    @inject(IngestionPreviewService) private readonly preview: IngestionPreviewService,
   ) {
     this.driverBindingRouteApp = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
     this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
@@ -108,7 +114,31 @@ export class IngestionRoutes {
       }, { detail: INGESTION_DETAILS.CONNECTION_SCHEMA })
       .get('/binding-schema', () => {
         return genericSchemas().bindingSchema
-      }, { detail: INGESTION_DETAILS.BINDING_SCHEMA }))
+      }, { detail: INGESTION_DETAILS.BINDING_SCHEMA })
+      .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), {
+        detail: INGESTION_DETAILS.DECODE_PREVIEW,
+      })
+      .post('/encode-preview', ({ rawBody, request }) => this.previewRequest('encode', rawBody, request), {
+        detail: INGESTION_DETAILS.ENCODE_PREVIEW,
+      }))
+  }
+
+  /**
+   * JSON 预览端点共用入口。
+   *
+   * `receiveJsonBody()` 先按 `call.receive<T>()` 的判据判 Content-Type、空体与
+   * 顶层形状；随后 `parseJsonWithNumberSources()` 再解一次原文，并同时交回
+   * 「值」与「数字原文索引」。后者必须来自**同一棵树** —— 拿首次解析的值去查
+   * 第二次解析的 `WeakMap` 永远查不到，`qos: 1.0` 与 19 位整数都会退回旧值。
+   */
+  private previewRequest(mode: IngestionPreviewMode, rawBody: string, request: Request): unknown {
+    receiveJsonBody(rawBody, request.headers.get('content-type'))
+    const parsed = parseJsonWithNumberSources(rawBody)
+    const input: IngestionPreviewBody = {
+      body: parsed.value as Readonly<Record<string, unknown>>,
+      sources: parsed.sources,
+    }
+    return this.preview.preview(mode, input)
   }
 
   /**

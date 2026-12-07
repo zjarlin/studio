@@ -33,7 +33,7 @@
  * 而那正是这套校验要防的。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { descriptorOfModelNamed, type Db } from '@zjarlin/grm-db/backend'
 
 /** 校验阶段，与 Kotlin `LowcodeValidationPhase` 逐字对应。 */

@@ -71,11 +71,8 @@
  * 注意 `updater` 空对象是 200 而 `creator` 空对象是 500：**不是笔误**，成因就是上面那条
  * 「写不写」。判据跟着「这一列到底有没有被用」走，而不是跟着类型走。
  */
-import {
-  exactIntegerTextAt,
-  platformError,
-  stringifyJsonPreservingIntegers,
-} from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt, stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyDateTime,

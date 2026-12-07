@@ -80,9 +80,10 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { MODBUS_ADDRESS_LIMITS, MODBUS_MBAP_STATION_RANGE } from '@zjarlin/plc4x-ts/shared'
+import { optionalText } from '@zjarlin/scalar-kit/shared'
 import {
   currentTimestamp,
   dictionaryCellOf,
@@ -1462,10 +1463,8 @@ function userIdTextOf(context: HttpContext): string | null {
   return id === null || id === undefined ? null : String(id)
 }
 
-/** 单元格 → 文本（`undefined` → `null`，其余 `String()`）。 */
-function textOf(value: unknown): string | null {
-  return value === null || value === undefined ? null : String(value)
-}
+/** 单元格 → 文本：`null` / `undefined` → `null`，其余 `String()`（口径见 `@zjarlin/scalar-kit` 的 `optionalText`）。 */
+const textOf = optionalText
 
 /** 单元格 → 可空文本（trim 后空串 → `null`）。 */
 function nullableTextOf(value: unknown): string | null {

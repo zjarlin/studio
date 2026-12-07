@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
-import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'

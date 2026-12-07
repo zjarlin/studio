@@ -70,6 +70,9 @@ export interface ModelDocument { id: string; key: string; version: number; title
 /**
  * 组件库条目：组件就是「一种协议 + 一个物模型」（如 Modbus 电表、Modbus 三色灯）。
  * 组件属于租户、不绑定现场连接；键与标题由服务端派生，向导只让用户选协议和物模型。
+ *
+ * `protocol` 里的 `properties` 不再承载寄存器地址：组件只管定义「有哪些属性」，
+ * 取哪个寄存器、换算多少，要到设备「接入」页按实例填（plc4x 上下文绑定在设备侧）。
  */
 export interface ComponentDefinition {
   id: string
@@ -88,8 +91,17 @@ export interface ComponentInstance {
   protocol?: ComponentProtocol | null; connectionId?: string | null
 }
 export interface ComponentProtocol {
-  driverId: string; protocolCode: string; properties: ComponentProperty[]
+  driverId: string; protocolCode: string
+  /**
+   * 模板点位。**新建组件恒为空数组**：组件定义不关心寄存器。
+   *
+   * 保留这个字段是为了读回存量组件（改造前填过模板地址）。设备侧的现场点位
+   * 只来自「接入」页，装配保存不会再从这里补点，所以存量的模板地址也不会
+   * 再被灌进设备。
+   */
+  properties: ComponentProperty[]
 }
+/** 存量组件的模板点位形状；只读路径会见到，写入路径不再产生新的值。 */
 export interface ComponentProperty {
   key: string; readAddress?: string; writeAddress?: string; scale: number; offset: number
 }
@@ -120,7 +132,13 @@ export interface AssemblyConfiguration {
    */
   expectedRevision: string; modelId?: string | null; productId?: string | null; components: ComponentInstance[]
   connections: ConnectionConfiguration[]; properties: PropertyConfiguration[]; actions: ActionBinding[]; events: EventBinding[]; enabled: boolean
-  /** 本体协议：装配自身的协议与型号点位模板；点位键不带组件前缀。 */
+  /**
+   * 本体协议：装配自身讲哪一种协议。点位键不带组件前缀。
+   *
+   * 寄存器地址、倍率与偏移属于设备的 plc4x 上下文绑定，在「接入」页按实例填写；
+   * 写侧保存时只保留协议种类，`properties` 恒为空数组。字段仍可读回存量模板地址，
+   * 用于迁移提示与旧条目审计。
+   */
   protocol?: ComponentProtocol | null
   /** 设备本体绑定的现场连接；产品模板为空。 */
   connectionId?: string | null
@@ -378,6 +396,13 @@ export interface ProductOptionView {
   name: string
 }
 
+/** 「从别的设备拷贝」的来源候选：设备 id + 展示名 + 现场标识（重名时用来分辨）。 */
+export interface DeviceOptionView {
+  id: string
+  name: string
+  serialNumber?: string | null
+}
+
 /** 证书上传：`kind` 决定落哪个证书槽位（client-certificate / trust-certificates …）。 */
 export interface CertificateUploadInput {
   kind: string
@@ -405,6 +430,8 @@ export interface IngestionPreviewInput {
   payload?: string
   payloadEncoding?: string
   thingIdentifier?: string
+  /** 编码模板里的 `{sourceNodeKey}`；旧 JVM 请求可选，缺省按空串渲染。 */
+  sourceNodeKey?: string
   parameters?: Record<string, unknown>
 }
 
@@ -484,6 +511,22 @@ export abstract class IotAssemblyService {
 
   /** 机型下拉：设备套用成套清单时选择来源产品。 */
   abstract productOptions(): Promise<ProductOptionView[]>
+
+  /**
+   * 设备候选：从别的设备拷贝装配时选择来源。
+   *
+   * `keyword` 走服务端 `deviceName` 过滤（`GET /iot/device/page` 的既有查询字段），
+   * 不是把整张设备表拉到前端再筛 —— 现场几百台设备时那一次请求就是几 MB。
+   */
+  abstract deviceOptions(keyword?: string): Promise<DeviceOptionView[]>
+
+  /**
+   * 按目标读取另一台设备/产品的装配视图（只读）。
+   *
+   * 拷贝走它而不是自己拼 `/iot/{kind}/assembly`：算「另一台设备」是业务语义，
+   * 页面不该知道端点前缀怎么拼；同时也让「来源必须是设备」这条判据留在服务侧。
+   */
+  abstract loadAssembly(target: AssemblyTarget): Promise<AssemblyView>
 
   /** OPC UA 证书上传；返回 `cert://<文件名>` 逻辑引用。 */
   abstract uploadCertificate(input: CertificateUploadInput): Promise<CertificateUploadResult>

@@ -35,7 +35,7 @@
 import type { DescriptorColumn, ModelDescriptor } from '@zjarlin/grm-db/backend'
 import type { TableColumn } from '../service/contract-schema.ts'
 import { legacyDateText } from '@zjarlin/system-api/backend'
-import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { columnNameOf } from './contract-spec.ts'
 
 /** 一列的声明：`bigint` / `varchar` / `integer` / `boolean` / `double precision`。 */

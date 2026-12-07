@@ -14,6 +14,7 @@ import { CaptchaService } from '@zjarlin/captcha/shared'
 // 桌面板早就改过，移动版是照旧代码复制过来的。
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
+import { createConsoleLogger } from '@zjarlin/platform-logger/console'
 import { safeRedirect } from '@zjarlin/system-auth/session'
 import { login } from '../account.ts'
 const ServerCaptcha = defineAsyncComponent(() => import('../ServerCaptcha.vue'))
@@ -28,13 +29,16 @@ const props = withDefaults(defineProps<{
 })
 const route = useRoute()
 const router = useRouter()
+// 登录页的日志出口：只有「记住账号」的两个本地存储失败分支会用到。
+// 它们是降级而不是崩溃（表单照常可用），所以档位是 `warn`。
+const logger = createConsoleLogger({ level: 'warn', prefix: 'account' })
 const rememberedAccountKey = (): string => `${appConfig.appId}:remembered-account:v1`
 const storageMessage = ref('')
 const readUsername = () => {
     try {
         return props.rememberAccount ? localStorage.getItem(rememberedAccountKey()) || '' : ''
     } catch (error) {
-        console.warn('无法读取记住的账号。', error)
+        logger.warn('无法读取记住的账号', { error })
         storageMessage.value = t('account.rememberAccountFailed')
         return ''
     }
@@ -57,7 +61,7 @@ const saveUsername = () => {
         }
         storageMessage.value = ''
     } catch (error) {
-        console.warn('无法保存记住的账号。', error)
+        logger.warn('无法保存记住的账号', { error })
         storageMessage.value = t('account.rememberAccountFailed')
     }
 }

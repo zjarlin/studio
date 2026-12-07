@@ -40,6 +40,7 @@ import {
   type ModelDocument,
   type Observation,
   type OperationRecord,
+  type DeviceOptionView,
   type ProductOptionView,
   type PropertySample,
   type SavedId
@@ -180,6 +181,34 @@ export class HttpIotAssemblyService extends IotAssemblyService {
       params: { id: target.id },
       data: input
     })
+  }
+
+  /**
+   * 可选装配来源：按关键词在服务端过滤，一次取一页。
+   *
+   * 与机型下拉同一口径（100 条一页）：来源设备是给人挑的，不是给程序遍历的；
+   * 要更多就继续敲关键词，比把整张表灌进 `el-select` 更快也更省。
+   */
+  async deviceOptions(keyword?: string) {
+    const trimmed = keyword?.trim() ?? ''
+    const page = await this.request.get<{ list: DeviceOptionView[] }>({
+      url: '/iot/device/page',
+      params: {
+        pageNo: 1,
+        pageSize: 100,
+        ...(trimmed.length > 0 ? { deviceName: trimmed } : {})
+      }
+    })
+    return (page.list ?? []).map((item) => ({
+      id: String(item.id),
+      name: String(item.name ?? item.id),
+      serialNumber: item.serialNumber ?? null
+    }))
+  }
+
+  /** 只读一份装配视图：拷贝的来源可能不是当前页面正在编辑的设备。 */
+  loadAssembly(target: AssemblyTarget) {
+    return this.request.get<AssemblyView>({ url: prefixOf(target), params: { id: target.id } })
   }
 
   async productOptions() {

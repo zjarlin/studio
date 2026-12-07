@@ -8,3 +8,6 @@
 [install]
 linker = "hoisted"
 exact = true
+# 依赖来源与宿主根文件同一条理由：studio 单独检出时由本文件跑 `bun install`，
+# 没有这一行任何 `bun add` 都会按默认 registry.npmjs.org 重写已有条目。
+registry = "https://registry.npmmirror.com"

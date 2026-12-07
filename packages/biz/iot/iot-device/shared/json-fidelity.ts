@@ -1,7 +1,7 @@
 /**
  * **JSON 值的原文保真**（`iot-device` 侧的入口）。
  *
- * 判据与实现只有一份，住在 `@zjarlin/platform-http/shared`：响应从处理器回到客户端
+ * 判据与实现只有一份，住在 `@zjarlin/platform-wire/backend`：响应从处理器回到客户端
  * 要过**两次** JSON 往返，其中中间那次在路由适配器里（`RouteApp.handle` 把 Elysia
  * 写出的正文读回来），所以「把数字 token 留成原文」必须是线协议层的能力 ——
  * 只放在功能包里时，单独的处理器用例能过、真实链路仍然把 19 位整数舍掉。
@@ -22,4 +22,4 @@
 export {
   jsonSourceFidelityAvailable,
   parseJsonPreservingNumbers,
-} from '@zjarlin/platform-http/shared'
+} from '@zjarlin/platform-wire/backend'

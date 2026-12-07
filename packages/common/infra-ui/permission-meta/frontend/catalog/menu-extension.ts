@@ -1,7 +1,7 @@
 // 内置的菜单贡献者：把模板里的 v-meta 解释成一棵「名字树」。
 //
 // 一句话规则：**页面的全部事实只写在它自己的 `v-meta` 里，没有任何旁路配置文件。**
-// - 页面锚点：`{ parentName: '物联网', name: '数据桥接' }` 就是全部 —— 两项。
+// - 页面锚点：`{ parentName: '物联网', name: '规则引擎' }` 就是全部 —— 两项。
 // - **URL = 文件位置**：`frontend/views/mobile/home/index.vue` 在「移动端」下 → 目录 `/mobile`、
 //   页面 `/mobile/home`；`iot/assets/index.vue` 在「物联网」下 → `/iot/assets`。改中文菜单名不改 URL。
 // - 要退出侧栏就写 `hidden`；要权限就写 `permission`；`path` / `parent` 是逃生口
@@ -557,7 +557,7 @@ function templateAstOf(content: string, filename: string): AstNode | undefined {
  * 为什么能省：路由记录的 `name` 与组件名是同一个字符串，抄两遍只会抄错 ——
  * 抄错不会报错，只会在 `<router-link :to="{ name }">`、首页识别处静默失效。
  * 之所以把路径推导放在最后而不是替代 `defineOptions`：`defineOptions` 是人写下的意图
- * （`IoTPluginDetail` 这种缩写不是机械转换能还原的），路径推导只保证「总得有个名字」。
+ * （`RepairFaultList` 这种缩写不是机械转换能还原的），路径推导只保证「总得有个名字」。
  *
  * 显式 `componentName` 与 `defineOptions` 打架时直接构建失败 —— 否则运行期用哪个是运气问题。
  */
@@ -588,7 +588,7 @@ function componentNameOfPage(
 /**
  * 组件路径 → 路由名：逐段 PascalCase，去掉结尾的 `index`。
  *
- * `Repair/faultList/index` → `RepairFaultList`，`iot/plugin/detail/index` → `IotPluginDetail`。
+ * `Repair/faultList/index` → `RepairFaultList`，`scada/screen/index` → `ScadaScreen`。
  * 段内重复的词去一次（`Repair/repair-task` → `RepairTask`），否则同一段里写两遍前缀
  * （目录名「维修」+ 文件「维修任务」）会得到 `RepairRepairTask` 这种没人愿意按名字跳转的名字。
  * 路径本身已经是 ASCII（中文目录会先转拼音），所以这里不需要处理多音字。
@@ -1144,7 +1144,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
           : pageSegment(draft, parentPath, slugOf)
       draft.fullPath = parentPath === undefined ? `/${segment}` : `${trimSlash(parentPath)}/${segment}`
     }
-    // 段 = fullPath 去掉父前缀后的剩余部分：显式多段 path（/iot/plugin/detail/:id）不能只留 :id。
+    // 段 = fullPath 去掉父前缀后的剩余部分：显式多段 path（/system/dict/data/:type）不能只留 :type。
     draft.segment =
       parentPath === undefined
         ? draft.fullPath.replace(/^\/+/, '')
@@ -1360,7 +1360,8 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     icon: fields.icon ?? '',
     sort: Number(fields.order ?? '0'),
     type: draft.kind === 'page' ? 2 : draft.kind === 'directory' ? 1 : 3,
-    // `hidden` 是**唯一**的显隐开关，直通 `visible`（`system_menu.status` 已删）。
+    // `hidden` 是**建菜单时的默认值**，直通 `visible`（`system_menu.status` 已删）。
+    // 建成之后导航栏显示由管理员在视图管理里改 `visible`，同步不能再拿这里的值覆盖它。
     // 旧的 `disabled` 写的是那个不存在的第二列，语义与 `hidden` 完全重叠
     // （都是「不进侧栏」），所以一并退役 —— 保留它只会让人以为还有「停用但仍显示」。
     visible: fields.hidden !== 'true',

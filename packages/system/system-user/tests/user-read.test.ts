@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { query, type DatabaseHandle } from './support/grm.ts'
 import type { UserPage, UserView } from '../backend/model/user-model.ts'
 import { UserReadService } from '../backend/service/user-read.ts'

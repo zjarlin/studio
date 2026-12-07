@@ -14,7 +14,7 @@
  * `dictionaryTypeOf` 允许空白）留在各自包里。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { javaIntOrNullOf, javaLongOrNullOf } from '@zjarlin/scalar-kit'
 
 /**

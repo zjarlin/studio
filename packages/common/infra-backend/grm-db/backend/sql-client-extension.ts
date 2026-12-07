@@ -1,0 +1,107 @@
+import { spi } from '@ts-grm/sql'
+import type { SqlClient as CoreSqlClient } from '@ts-grm/core'
+
+/**
+ * `SqlClient.rawSql` 的运行时安装器。
+ *
+ * 为什么不能写成 `SqlClient.prototype.rawSql = ...`：
+ *
+ * - `@ts-grm/core` 导出的 `SqlClient` 是**接口**，`@ts-grm/sql` 也没有导出
+ *   `newSqlClient()` 使用的运行时类。接口在编译后被擦除，`SqlClient.prototype`
+ *   在运行期是 `undefined`；
+ * - ts-grm 的客户端实例上确实有 `executor`，但它是一个 getter，必须处在上游
+ *   打开的 transaction context 里。池上直接读 `client.executor` 会得到
+ *   `Cannot get the default executor because there is no openning connection`。
+ *
+ * 因此这里按实例安装方法：池上调用先走 `client.execute()` 建立/加入事务，
+ * 事务会话由驱动提供已经绑定在 `BEGIN` 之后的 `rawExecutor`，避免再开一层事务。
+ */
+
+/** 原生 SQL 执行后端；它是 ts-grm 内部事务执行器的最小结构。 */
+export interface RawSqlExecutor {
+  executeStatement(
+    text: string,
+    args: readonly spi.Value[],
+    purpose: { readonly kind: 'QUERY' },
+  ): Promise<ReadonlyArray<ReadonlyArray<unknown>>>
+}
+
+/** 一条原生语句执行完的回调；写语句是否需要落盘由驱动判断。 */
+export interface RawSqlHooks {
+  afterStatement?(text: string): Promise<void>
+  /**
+   * 把「执行 + afterStatement」一起放进驱动自己的串行区间。
+   *
+   * sql.js 只有一份内存库。若只在语句执行上排队、把写后落盘留在队列外，
+   * 下一个事务可以在 `COMMIT` 与 `export()` 之间开始，导出会报
+   * `Unable to export: SQLite is busy or locked`。落盘必须与语句在同一临界区。
+   */
+  exclusive?<T>(operation: () => Promise<T>): Promise<T>
+}
+
+/** SqlClient 运行时实现中由 `@ts-grm/sql` 提供的内部执行面。 */
+interface RawSqlClientImplementation extends CoreSqlClient {
+  readonly executor: RawSqlExecutor
+  readonly rawSql?: RawSqlClient['rawSql']
+}
+
+/**
+ * 给一个 ts-grm 客户端安装 `rawSql`。
+ *
+ * 上游 `execute()` 只接收事务回调，不接收 SQL 文本；这里在它建立的事务里
+ * 使用同一个客户端的 `executor` 执行参数化语句，所以原生 SQL 与 ORM 查询
+ * 共用连接和事务。
+ *
+ * `rawExecutor` 由驱动在事务会话上提供：那个会话已经由驱动 `BEGIN`，再走
+ * `client.execute()` 会尝试嵌套开事务（sql.js 直接报
+ * `transaction within a transaction`）。
+ *
+ * `hooks.afterStatement` 只在池上客户端安装，用于 sql.js 的写后落盘；事务里
+ * 不能执行它，否则未提交状态会先写进文件，回滚后磁盘反而留下脏数据。
+ */
+export function installRawSql(
+  client: CoreSqlClient,
+  rawExecutor?: RawSqlExecutor,
+  hooks: RawSqlHooks = {},
+): GrmSqlClient {
+  const target = client as RawSqlClientImplementation
+  if (target.rawSql !== undefined) return target as GrmSqlClient
+
+  Object.defineProperty(target, 'rawSql', {
+    configurable: true,
+    enumerable: false,
+    value: async <T = readonly unknown[]>(
+      text: string,
+      params: readonly unknown[] = [],
+    ): Promise<T[]> => {
+      const args = params.map((value) => new spi.Value(value))
+      const execute = async (): Promise<T[]> => {
+        const rows = rawExecutor === undefined
+          ? await client.execute(async () => {
+              return await target.executor.executeStatement(text, args, { kind: 'QUERY' })
+            })
+          : await rawExecutor.executeStatement(text, args, { kind: 'QUERY' })
+        await hooks.afterStatement?.(text)
+        return rows as T[]
+      }
+      return hooks.exclusive === undefined
+        ? await execute()
+        : await hooks.exclusive(execute)
+    },
+  })
+  return target as GrmSqlClient
+}
+
+/**
+ * 原生 SQL 的类型扩展。
+ *
+ * 行形状与 ts-grm 的 row-mode=array 保持一致。上游执行器返回
+ * `DataRow = ReadonlyArray<unknown>`，不是对象行；不要用
+ * `Record<string, unknown>` 当默认值，否则调用方会按列名取值而拿到 `undefined`。
+ */
+export interface RawSqlClient {
+  rawSql<T = readonly unknown[]>(text: string, params?: readonly unknown[]): Promise<T[]>
+}
+
+/** `grm-db` 对上游客户端的完整类型。 */
+export type GrmSqlClient = CoreSqlClient & RawSqlClient

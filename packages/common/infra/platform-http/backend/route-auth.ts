@@ -51,7 +51,7 @@ import {
   currentContext,
   type CallFrame,
 } from "@zjarlin/aspectt/http"
-import type { HttpContext } from "../shared/index.ts"
+import type { HttpContext } from "@zjarlin/platform-http-contract/shared"
 
 /**
  * 旧协议的「需要登录」文案（Kotlin `INVALID_TOKEN_MESSAGE`）。

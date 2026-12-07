@@ -52,7 +52,7 @@
  * 排序仍然按时间，没有一处代码依赖「序列号在最低 22 位」。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /** `2020-01-01T00:00:00Z`。30 位秒数从这一刻起算能覆盖到 2054 年。 */
 const EPOCH_SECONDS = 1577836800

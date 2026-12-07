@@ -6,7 +6,7 @@
  * 再写入 id/title/security/links；产品模板按 Kotlin 语义拒绝。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, rawResponse } from '@zjarlin/platform-http/shared'
+import { platformError, rawResponse } from '@zjarlin/platform-http-contract/shared'
 import type { AssemblyConfiguration } from '../../shared/assembly.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'

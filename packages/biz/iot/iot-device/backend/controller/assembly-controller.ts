@@ -33,22 +33,10 @@
  * —— 与 `system-message` 的别名 Controller 同一形态。这样 `routeAppsOf()` 的
  * 端点冲突检测看到的仍是「每条 (方法,路径) 只有一个声明者」。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  exactIntegerTextAt,
-  parseJsonWithNumberSources,
-  platformError,
-  visitTenantIdOf,
-  type HttpContext,
-  type NumberSources,
-} from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt, parseJsonWithNumberSources, type NumberSources } from '@zjarlin/json-kit/shared'
 import { EVENT_CONDITION_OPERATORS } from '../../shared/event-binding.ts'
 import { rawJsonNumber } from '../../shared/json-token.ts'
 import type {

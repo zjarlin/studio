@@ -2,21 +2,21 @@
   "name": "@zjarlin/axios-configuration-proof",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.2",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "build": "vite build --config vite.config.mjs",
     "proof": "node verify.mjs",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "element-plus": "2.14.6",
-    "vue": "3.5.12"
+    "element-plus": "2.14.9",
+    "vue": "3.5.47"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "6.0.10",
-    "playwright-core": "1.62.0",
+    "@vitejs/plugin-vue": "6.1.1",
+    "playwright-core": "1.65.2",
     "typescript": "6.0.3",
-    "vite": "8.3.6",
-    "vue-tsc": "3.3.11"
+    "vite": "8.4.1",
+    "vue-tsc": "3.4.0"
   }
 }

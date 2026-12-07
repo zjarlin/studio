@@ -12,11 +12,7 @@
                   它是模型在库里的稳定主键，点位/告警/组态全按它对齐，写进库后再改会让引用全部失联。
                   已有模型（正在编辑旧版本）连标题都不再影响这个值 —— 新标题只会发布成新版本，键不变。
                 -->
-                <el-input :model-value="key" :aria-label="t('iotModels.modelKey')"
-                    :placeholder="t('iotModels.modelKeyHint')" readonly />
-                <!-- 说明必须常显，不能只押在 placeholder 上：标识一旦派生出来（默认标题就有值），
-                     placeholder 永远不显示，用户看到的是一个填了值、只读、却没人解释为什么不能改的输入框。 -->
-                <span class="key-hint">{{ t('iotModels.modelKeyHint') }}</span>
+                <el-input :model-value="key" :aria-label="t('iotModels.modelKey')" readonly />
             </label>
             <div class="draft-actions">
                 <el-segmented v-model="mode" :options="modes" />
@@ -155,21 +151,20 @@ defineExpose({ validate, flushEdits })
     flex-wrap: wrap;
 }
 
+/* 标识输入框与说明都在这条工具栏上。弹窗只有 900px 宽时，说明文字曾把输入框挤到
+   94px（`sanXiangDianBiao` 只露出前六个字符，看起来像输入框坏了）。所以给输入框
+   一个真实的最小宽度，说明文字宽度不够时整条换到下一行。 */
 .key-field {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
     flex: 1 1 320px;
 }
 
 .key-field .el-input {
-    flex: 1;
-}
-
-.key-hint {
-    flex: 0 0 auto;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
+    flex: 1 1 220px;
+    min-width: 220px;
 }
 
 .draft-actions {

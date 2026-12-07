@@ -55,7 +55,7 @@
  * 第 2 支在第 3 支之前是实测出来的：`pageSize=-2&pageNo=0` 是 200 空页，
  * 而 `pageSize=-2` 单独是 400。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   containsPattern,
   GRM_DB,

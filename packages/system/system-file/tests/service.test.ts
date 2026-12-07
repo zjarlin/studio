@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { classifyDbWriteFailureOf } from '@zjarlin/grm-db/backend'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import {
   FILE_PATH_EXISTS,

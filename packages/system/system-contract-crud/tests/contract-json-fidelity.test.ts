@@ -207,8 +207,7 @@ describe('写侧：请求体里 jsonb 内嵌的 19 位整数（旁表 → 落库
     // 请求体走的是 `receiveCrudWriteBody`（`parseJsonPreservingIntegers`）：19 位整数
     // 在旁表里，值本身是舍过的 `number`。`objectColumnOf` 若直接 `JSON.stringify(raw)`，
     // 落库就是 `…000` —— 与 JVM（Jackson 保数值字面量）不同形。
-    const { stringifyJsonPreservingIntegers } = await import('@zjarlin/platform-http/shared')
-    const { parseJsonPreservingIntegers } = await import('@zjarlin/platform-http/shared')
+    const { stringifyJsonPreservingIntegers, parseJsonPreservingIntegers } = await import('@zjarlin/platform-wire/backend')
     const body = parseJsonPreservingIntegers(`{"configuration":{"port":${BIG}}}`) as Record<string, unknown>
     expect(JSON.stringify((body.configuration as Record<string, unknown>).port)).toBe(String(Number(BIG)))
     expect(stringifyJsonPreservingIntegers(body.configuration)).toBe(`{"port":${BIG}}`)

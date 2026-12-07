@@ -1,19 +1,20 @@
 /**
- * 把「本体协议」与「组件协议」模板实例化为设备上的点位绑定。
+ * 装配保存时的协议一致性校验。
  *
- * 移植自 Kotlin `ComponentProtocols.kt` 的 `assemblyProtocols()` /
- * `instantiate()`：模型页只填协议模板（`config.protocol.properties`），
- * 接入页读的是现场点位（`config.properties`，落 `iot_interaction_binding`）。
- * 设备绑定连接后，这里把模板点位补进现场点位，地址/倍率/偏移才会在接入页出现。
+ * 组件的职责止于「一种协议 + 一个物模型」：它定义有哪些属性，不定义这些属性
+ * 从哪个寄存器来。寄存器地址、倍率、偏移这类 plc4x 上下文绑定属于**设备**，
+ * 只能在「接入」页按实例填写（落 `iot_interaction_binding`）。
  *
- * 与 Kotlin 的口径一致：
- * - 产品只保存模板，禁止携带连接与现场点位，也不补点；
- * - 本体键不带前缀，组件键带 `组件键.实例键.`；
- * - 已存在的点位保留身份与设备侧覆盖值，只补缺失的 key；
- * - 无 profile / 无连接时只校验、不补点。
+ * 因此这里与 Kotlin `ComponentProtocols.kt` 的 `instantiate()` 有一处**刻意的
+ * 语义分叉**：不再按协议模板补点。Kotlin 那套「模型页填模板地址、设备绑连接时
+ * 复制一份」把现场知识存在了租户级组件里，换一台表要改组件、改了还会影响所有
+ * 引用它的设备 —— 正是本轮要拆开的东西。存量装配里已有的点位原样保留，
+ * 不会被覆盖也不会被丢弃。
  *
- * 与 Kotlin 的差异：物模型属性存在性与读写方向校验所需 document 由调用方
- * 通过 `model(id)` 回调按需读取（不额外缓存），解析失败时抛业务错误。
+ * 仍然保留的校验（它们与地址无关，属于装配自身的自洽性）：
+ * - 产品不能绑定现场连接，也不能启用采集；
+ * - 有协议就必须有物模型，且驱动已安装、协议码一致；
+ * - 已有本体/组件点位必须挂在同类连接上，且连接协议与组件协议一致。
  */
 import { dsl } from '@ts-grm/core'
 import { bindId } from '@zjarlin/entity-model/backend'
@@ -22,7 +23,6 @@ import { textOf, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm
 import type {
   AssemblyConfiguration,
   ComponentInstance,
-  ComponentProperty,
   ConnectionConfiguration,
   DriverDescriptor,
   PropertyConfiguration,
@@ -151,7 +151,13 @@ interface Template {
   readonly owned: (key: string) => boolean
 }
 
-/** `AssemblyConfiguration` 归一化后的补点入口；返回带模板点位的新 properties 数组。 */
+/**
+ * 归一化后的协议校验入口；返回**调用方原有**的点位数组。
+ *
+ * 名字里的 `instantiate` 是历史名（Kotlin 同名函数会把模板点位复制成现场点位）。
+ * 现在它只校验、不再生成点位 —— 调用点保持原样，避免把「保存装配」的判据顺序
+ * 打散成多处。
+ */
 export function instantiateProtocols(
   kind: AssemblyKind,
   input: AssemblyConfiguration,
@@ -165,9 +171,9 @@ export function instantiateProtocols(
 
   const properties = [...input.properties]
   const componentPrefixes = components.map((component) => `${component.key}.${component.instanceKey}.`)
-  // 私有属性与本体模型的属性同处一个无前缀命名空间，所以协议模板点名时必须看
-  // **合并后**的属性清单：否则「只定义了私有属性、没选本体模型」的设备会在这里
-  // 报「请先为本体选择物模型」，而页面上明明刚填完地址。
+  // 私有属性与本体模型的属性同处一个无前缀命名空间，所以「有没有物模型」的判据
+  // 必须看**合并后**的属性清单：否则「只定义了私有属性、没选本体模型」的设备会在这里
+  // 报「请先为本体选择物模型」，而页面上明明刚定义完属性。
   const coreModelId = input.modelId === undefined || input.modelId === null ? '' : input.modelId
   instantiate(
     kind,
@@ -178,7 +184,7 @@ export function instantiateProtocols(
       prefix: '',
       label: '本体',
       modelId: coreModelId,
-      // 只有私有属性、没选本体模型时也要能补点：文档以私有片段为准，
+      // 只有私有属性、没选本体模型时也要能过校验：文档以私有片段为准，
       // 不让 `instantiate()` 撞「请先为本体选择物模型」。
       document: mergePrivate(
         coreModelId.length === 0 ? null : model(coreModelId),
@@ -219,7 +225,7 @@ function instantiate(
   drivers: readonly DriverDescriptor[],
   model: ModelLookup,
 ): void {
-  const { profile, connectionId, prefix, label, modelId, document: document_, owned } = template
+  const { profile, connectionId, label, modelId, document: document_, owned } = template
   if (kind === 'product' && connectionId !== null && connectionId !== undefined && connectionId !== '') {
     throw businessError(400, `产品${label}不能绑定现场连接`)
   }
@@ -236,36 +242,6 @@ function instantiate(
     ? null
     : model(modelId))
   if (document === null) throw businessError(400, `请先为${label}选择物模型`)
-  const readable = new Set<string>()
-  const writable = new Set<string>()
-  const known = new Set<string>()
-  const parsed = parseDocument(document)
-  for (const [key, schema] of Object.entries(parsed)) {
-    known.add(key)
-    // 与 Kotlin `ThingModels.parse()` 同口径：只写属性不可读，只读属性不可写。
-    // readOnly 只限制写、writeOnly 只限制读，不能反过来用。
-    if (schema.writeOnly !== true) readable.add(key)
-    if (schema.readOnly !== true) writable.add(key)
-  }
-
-  const keys = new Set<string>()
-  for (const point of profile.properties ?? []) {
-    if (keys.has(point.key)) throw businessError(400, `${label}点位映射重复：${point.key}`)
-    keys.add(point.key)
-    if (!known.has(point.key)) throw businessError(400, `${label}属性不在物模型中：${point.key}`)
-    if (hasText(point.readAddress) && !readable.has(point.key)) {
-      throw businessError(400, `该属性不支持读取：${label}.${point.key}`)
-    }
-    if (hasText(point.writeAddress) && !writable.has(point.key)) {
-      throw businessError(400, `该属性不支持写入：${label}.${point.key}`)
-    }
-    if (!hasText(point.readAddress) && !hasText(point.writeAddress)) {
-      throw businessError(400, `请填写点位地址：${label}.${point.key}`)
-    }
-    if (!Number.isFinite(point.scale) || !Number.isFinite(point.offset)) {
-      throw businessError(400, `点位换算参数不合法：${label}.${point.key}`)
-    }
-  }
 
   const existing = properties.filter((item) => owned(item.key))
   if (!hasText(connectionId)) {
@@ -283,42 +259,7 @@ function instantiate(
   if (existing.some((item) => item.connectionId !== connectionId)) {
     throw businessError(400, `${label}点位必须使用已绑定的现场连接`)
   }
-  for (const point of profile.properties ?? []) {
-    const key = prefix + point.key
-    if (properties.some((item) => item.key === key)) continue
-    properties.push(buildProperty(point, key, connectionId!))
-  }
-}
-
-/**
- * 组件模板点位 → 装配点位。
- *
- * 两个地址列都是可选字段：`exactOptionalPropertyTypes` 下「显式给 undefined」与
- * 「键缺席」不等价，所以按 `hasText()` 决定要不要放这个键。
- */
-function buildProperty(point: ComponentProperty, key: string, connectionId: string): PropertyConfiguration {
-  return {
-    key,
-    connectionId,
-    ...(hasText(point.readAddress) ? { readAddress: point.readAddress } : {}),
-    ...(hasText(point.writeAddress) ? { writeAddress: point.writeAddress } : {}),
-    scale: point.scale,
-    offset: point.offset,
-    quadratic: 0,
-  }
-}
-
-/** 只解析文档里 properties 段的读写方向；与 Kotlin `ThingModels.parse()` 的同名口径。 */
-function parseDocument(document: string): Record<string, { readOnly?: boolean; writeOnly?: boolean }> {
-  try {
-    const value: unknown = JSON.parse(document)
-    if (value === null || typeof value !== 'object') return {}
-    const properties = (value as { properties?: unknown }).properties
-    if (properties === null || typeof properties !== 'object' || Array.isArray(properties)) return {}
-    return properties as Record<string, { readOnly?: boolean; writeOnly?: boolean }>
-  } catch {
-    return {}
-  }
+  // 到这里为止不再写点位：地址来自「接入」页，装配保存只负责确认协议与连接自洽。
 }
 
 function hasText(value: string | null | undefined): boolean {
@@ -328,9 +269,9 @@ function hasText(value: string | null | undefined): boolean {
 /**
  * 本体模型 + 私有片段的「合并文档」。
  *
- * 为什么返回**文档文本**而不是直接返回属性表：`instantiate()` 还要区分
- * `readOnly` / `writeOnly` 与已知键，而这三件事都从 `parseDocument()` 那一段读；
- * 让它在同一份文本上判，就不会出现「属性在白名单里、方向却读不到」的错位。
+ * 只用来回答「这台设备有没有物模型」。点位方向校验已经不在装配保存里做了
+ * （地址来自设备接入页，装配计划编译时再按实际点位判读写方向），所以这里
+ * 只需要保证合并后的文档里带 `properties` 段。
  *
  * 私有段覆盖同名键：与 `composeCoreSections()` 同一条语义（冲突由装配计划拦）。
  */

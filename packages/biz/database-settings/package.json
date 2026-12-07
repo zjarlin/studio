@@ -28,10 +28,10 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@types/bun": "^1.4.2",
-    "@types/sql.js": "^1.4.9",
+    "@types/bun": "1.4.5",
+    "@types/sql.js": "1.16.1",
     "@zjarlin/entity-model": "workspace:*",
-    "sql.js": "^1.16.0",
+    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   },
   "peerDependencies": {
@@ -44,7 +44,8 @@
     "@element-plus/icons-vue": "^2.3.1",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
-    "@zjarlin/platform-http": "workspace:*"
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/cordis-ext": {

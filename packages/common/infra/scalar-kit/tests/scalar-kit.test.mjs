@@ -12,6 +12,7 @@ import {
   boolOrNull,
   intOf,
   intOrUndefined,
+  integerTextOrUndefined,
   longText,
   nullableSafeInteger,
   optionalText,
@@ -78,6 +79,27 @@ test('longText：字符串原样、安全整数转字符串、越界数字抛错
   assert.equal(longText(42n), '42')
   assert.equal(longText(null), null)
   assert.throws(() => longText(Number(snowflake)), /cast/)
+})
+
+test('integerTextOrUndefined：只认整数字面量，非编号文本回 undefined（键缺失口径的加严变体）', () => {
+  assert.equal(integerTextOrUndefined(null), undefined)
+  assert.equal(integerTextOrUndefined(undefined), undefined)
+  assert.equal(integerTextOrUndefined('9000000000021'), '9000000000021')
+  assert.equal(integerTextOrUndefined('-7'), '-7')
+  assert.equal(integerTextOrUndefined(42), '42')
+  assert.equal(integerTextOrUndefined(42n), '42', 'String(42n) 是 "42"，不受安全整数范围限制')
+  assert.equal(integerTextOrUndefined(''), undefined, '空串不是编号')
+  assert.equal(integerTextOrUndefined('runtime-resource:sys-user'), undefined, '运行期身份不是主键')
+  assert.equal(integerTextOrUndefined('1.0'), undefined, '小数不是编号')
+  assert.equal(integerTextOrUndefined('1e3'), undefined)
+  assert.equal(integerTextOrUndefined('0x10'), undefined)
+  assert.equal(integerTextOrUndefined(' 1'), undefined, 'node-key 按严格相等比较，前后空格不能替它 trim')
+  assert.equal(integerTextOrUndefined('007'), '007', '只判形态不归一：归一交给 javaLongOrNullOf')
+  assert.equal(javaLongOrNullOf('007'), '7', '对照：JVM 那套会归一前导零')
+  assert.equal(integerTextOrUndefined(1.5), undefined, '小数根本不是编号：回 undefined，不抛')
+  assert.equal(integerTextOrUndefined(Number.NaN), undefined, 'NaN 同理，没丢精度')
+  const snowflake = '2123782952679591936'
+  assert.throws(() => integerTextOrUndefined(Number(snowflake)), /cast/, '整数但越界：丢精度，必须抛')
 })
 
 test('boolOf：boolean / 0-1 数字 / t-true-1 文本都认，null 当 false', () => {

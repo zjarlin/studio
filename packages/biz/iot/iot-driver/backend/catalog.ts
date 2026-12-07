@@ -13,10 +13,14 @@
  */
 export {
   allDrivers,
+  builtinDriverDescriptors,
   connectionSupportsEvents,
+  driverDescriptorsWithRuntime,
   driversOf,
+  driversWithRuntime,
   protocolDriftOf,
   visibleDrivers,
   visibleDriversOf,
+  visibleDriversWithRuntime,
 } from './catalog/driver-catalog.ts'
 export { genericSchemas, listCapabilities } from './catalog/capability-catalog.ts'

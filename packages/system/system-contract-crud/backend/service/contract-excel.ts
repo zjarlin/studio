@@ -48,7 +48,7 @@
  * （`IotFaultAlarm` 没有 `CrudExcelImportSpi`，走的是通用 `readEntities`），不是遗漏。
  */
 
-import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import type { Db } from '@zjarlin/grm-db/backend'

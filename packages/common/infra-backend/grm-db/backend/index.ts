@@ -1,5 +1,5 @@
 import { Context, Service } from '@deepseek-ai/cordis'
-import { dto, EntityManager, type AnyModel, type SqlClient } from '@ts-grm/core'
+import { dto, EntityManager, type AnyModel } from '@ts-grm/core'
 import { FilterManager } from '@ts-grm/sql'
 import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patches'
 import { classifyDatabaseError, classifyDbWriteFailureOf } from './errors.ts'
@@ -15,6 +15,7 @@ import type {
   SqliteFileWriter,
   SqlJsModule,
 } from './contract.ts'
+import type { SqlClient } from './contract.ts'
 import { sqljsDriver } from './driver/sqljs.ts'
 import { createWriteExecutor, type WriteExecutor } from './write.ts'
 import { createReadPort, readPortOfSession, type ReadPort } from './read.ts'
@@ -42,7 +43,8 @@ export type {
   PlaceholderStyle,
   WriteStatement,
 } from './contract.ts'
-export type { SqlClient } from '@ts-grm/core'
+export type { SqlClient } from './contract.ts'
+export { SQL_CLIENT, type SqlClientHandle } from './sql-client-token.ts'
 export { placeholderOf } from './contract.ts'
 export {
   DatabaseAuthError,
@@ -56,6 +58,13 @@ export {
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
+export {
+  installRawSql,
+  type GrmSqlClient,
+  type RawSqlClient,
+  type RawSqlExecutor,
+  type RawSqlHooks,
+} from './sql-client-extension.ts'
 /*
  * `save` 一族：把「一次写」做成与上游 `SqlClient.save` 同形的一个入口。
  *
@@ -687,7 +696,7 @@ export class Db extends Service {
    *
    * 与 `client()` 分开取，理由见 `write.ts` 的文件头：
    * 「读走 ORM」与「写走参数化 SQL」是本轮的**定稿口径**，不是过渡形态。
-   * 上游 `SqlClient.save()` 在 `@ts-grm/sql@0.0.13` 里是
+   * 上游 `SqlClient.save()` 在 `@ts-grm/sql@0.0.14` 里是
    * `async save() { throw new Error("UnsupportedOperation") }`，真库实测过；
    * 这一层落成后调用方签名不变，等上游补上实现再把这层缩成一次转交即可。
    */
@@ -1327,9 +1336,10 @@ declare module '@deepseek-ai/cordis' {
  * 而 `Symbol()` 在两次动态 import 之间会得到两个不同的值 —— 症状是
  * 「宿主绑定了、功能包却解析不到」。
  *
- * 本 token 是**唯一**的库访问端口。迁移期曾有第二个（`platform-db` 的
- * `DB_CONNECTION`，装的是 TypeORM 连接），2026-12-05 起已删除：功能包一个都不
- * 消费它，宿主也不再绑定 —— 留着两个同义 token 只会让「注入到哪一个」变成猜谜。
+ * 本 token 是**业务读写**的库访问端口。第二个裸客户端入口是 `SQL_CLIENT`
+ * （见 `./di`）：它只服务确实需要 ts-grm `SqlClient` 的调用点，不替代
+ * `reads` / `queries` / `writes` / `transaction` 的投影与事务语义。
+ * 迁移期那个 `DB_CONNECTION`（TypeORM 连接）已于 2026-12-05 删除。
  */
 export const GRM_DB: unique symbol = Symbol.for('zjarlin.grm.db')
 

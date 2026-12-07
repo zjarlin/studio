@@ -12,14 +12,14 @@
 - **依赖方向错位**：`system-file/shared/api.ts` 只要 `EntityId` / `PageResult` 两个类型，
   却被迫依赖整个组件库（连带 28 条 peer）。后端 `di.ts` 引用 `element-plus` 的 peer 清单，
   在换宿主时就是「装不上」而不是「用不到」。
-- **测试无处可放**：`css.test.mjs` / `logger.test.mjs` / `logoFile.test.mjs` / `paging.test.mjs`
+- **测试无处可放**：`css.test.mjs` / `logoFile.test.mjs` / `paging.test.mjs`
   测的全是纯函数，却和 `session.test.mjs` 这类跑 Cordis 容器的用例混在一个 `tests/` 里，
   单独跑一遍要付整包的代价。
 - **改动面看不出来**：改 `format-time.ts`（43 处引用）与改 `Table.vue`（1 处）在
   `git log` 里长得一样，评审无法按「影响面」分级。
 
 因此按仓库约定落成 `packages/common/components/ui-foundation`：
-按职责分组（`value` / `style` / `time` / `file` / `log` / `vue` / `enum` / `types`）、
+按职责分组（`value` / `style` / `time` / `file` / `vue` / `enum` / `types`）、
 每个组一个 barrel、每个文件一个精确 `exports` 子路径。
 
 ## 目录与职责
@@ -40,7 +40,6 @@
 | `time/` | `format-time.ts` | 397 | `formatDate` / `formatTime` / `formatPast` / `dateFormatter` / `fileSizeFormatter` / 区间快捷项… |
 | `file/` | `download.ts` | 100 | 默认导出 `download(blob, fileName, mimeType)` 与 excel/word/zip/html/markdown/json 便捷入口 |
 | | `logoFile.ts` | 100 | `readLogoFile` / `logoFileAccept` / `LogoFileError`（≤1 MB、白名单扩展名、解码校验） |
-| `log/` | `logger.ts` | 50 | `typeColor` / `pretty` / `prettyPrimary`：控制台分组与着色 |
 | `vue/` | `tsxHelper.ts` | 17 | `getSlot`：把 `slots.default?.()` 收成数组 |
 | | `propTypes.ts` | 25 | `propTypes`：`vue-types` 工厂 + `style` 校验器 |
 | `enum/` | `constants.ts` | 63 | 5 个通用枚举：`CommonStatusEnum` / `SystemMenuTypeEnum` / `SystemDataScopeEnum` / `SystemUserSocialTypeEnum` / `InfraApiErrorLogProcessStatusEnum` |
@@ -91,7 +90,6 @@ import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
 | `@ui-kit/utils/format-time` | `@zjarlin/ui-foundation/time/format-time` |
 | `@ui-kit/utils/download` | `@zjarlin/ui-foundation/file/download` |
 | `@ui-kit/utils/logoFile` | `@zjarlin/ui-foundation/file/logoFile` |
-| `@ui-kit/utils/logger` | `@zjarlin/ui-foundation/log/logger` |
 | `@ui-kit/utils/tsxHelper` | `@zjarlin/ui-foundation/vue/tsxHelper` |
 | `@ui-kit/utils/propTypes` | `@zjarlin/ui-foundation/vue/propTypes` |
 | `@ui-kit/utils/constants` | `@zjarlin/ui-foundation/enum/constants` |

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { principal } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { principal } from '@zjarlin/platform-http-contract/shared'
 import {
   ExcelValidationError,
   readWorkbookSheet,

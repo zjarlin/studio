@@ -52,7 +52,7 @@
  * `readValue`，**不看 Content-Type**；`list-by-condition` 是
  * `receiveOptionalCrudEntity`，空体等于「不带条件」。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   crudDetailOf,
   crudRouteSpecs,
@@ -70,13 +70,8 @@ import {
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
-import {
-  defineRouteApp,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
-import { visitTenantIdOf, platformError } from '@zjarlin/platform-http/shared'
+import { defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { visitTenantIdOf, platformError } from '@zjarlin/platform-http-contract/shared'
 import { LoggerPageService } from './service/logger-page.ts'
 import { LoggerReadService, type LoggerConditions, type LoggerModelCode } from './service/logger-read.ts'
 import { LoggerWriteService } from './service/logger-write.ts'

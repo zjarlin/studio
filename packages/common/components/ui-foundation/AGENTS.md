@@ -18,7 +18,12 @@
 ## 职责边界
 
 - **只有 `frontend/` 半边**：没有 `backend/`、没有 `shared/`、没有 `pages.ts`、没有 Cordis 插件。
-- **不 import 宿主**：没有 `@/`（`ui/src`）、没有 `@ui-kit/*`、没有 `@zjarlin/*` 的任何运行期依赖。
+- **不 import 宿主**：没有 `@/`（`ui/src`）、没有 `@ui-kit/*`。
+- **workspace 依赖只有一条，且它必须零依赖**：`@zjarlin/scalar-kit`。目前只有
+  `value/id.ts` 用它（编号判据 `integerTextOrUndefined`，本包只留 `toIntText` 这个名字）。
+  允许的理由：它零运行期依赖、Node/Bun/浏览器三边都能 import，进来不会把 vue/dayjs 带进来。
+  除此之外**不许** import 别的 `@zjarlin/*`；判断某段逻辑该不该进来，先问它是不是「与领域无关的
+  值归一」—— 是就住 `scalar-kit`，本包只做薄别名，不要在这里再抄一份判据。
 - **运行期依赖只有五个可选 peer**：
   - `vue` —— 只有 `import type { CSSProperties }` / `import type { Slots }`；
   - `vue-types` —— 只被 `vue/propTypes.ts` 用；
@@ -41,7 +46,6 @@
 | 样式与视觉 | `@zjarlin/ui-foundation/style/{css,color,design,insecure-asset}` | `@zjarlin/ui-foundation/style` |
 | 时间 | `@zjarlin/ui-foundation/time/format-time` | `@zjarlin/ui-foundation/time` |
 | 文件 | `@zjarlin/ui-foundation/file/{download,logoFile}` | `@zjarlin/ui-foundation/file` |
-| 控制台 | `@zjarlin/ui-foundation/log/logger` | `@zjarlin/ui-foundation/log` |
 | Vue 辅助 | `@zjarlin/ui-foundation/vue/{tsxHelper,propTypes}` | `@zjarlin/ui-foundation/vue` |
 | 枚举 | `@zjarlin/ui-foundation/enum/constants` | `@zjarlin/ui-foundation/enum` |
 | 类型 | `@zjarlin/ui-foundation/types/{schema,crud,api}` | `@zjarlin/ui-foundation/types` |

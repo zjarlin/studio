@@ -2,7 +2,7 @@
     <Dialog v-model="dialogVisible" :title="dialogTitle">
         <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="100px">
             <el-form-item label="上级视图">
-                <el-tree-select v-model="parentValue" :data="menuTree" :default-expanded-keys="[0]"
+                <el-tree-select v-model="parentValue" :data="menuTree" :default-expanded-keys="defaultExpandedKeys"
                     :props="defaultTreeProps" check-strictly node-key="id" />
             </el-form-item>
             <el-form-item v-if="resourceCode" label="视图名称">
@@ -48,10 +48,10 @@
                     <el-input-number v-model="formData.sort" :min="0" clearable controls-position="right" />
                 </el-form-item>
                 <el-form-item v-if="formData.type !== 3" label="导航栏显示">
-                    <span class="text-[var(--el-text-color-secondary)]">
-                        由页面源码里的 v-meta（hidden）决定，它是「进不进导航」的唯一开关；
-                        隐藏的详情页照样出现在角色授权树里。后台侧栏与移动导航条读的是同一份菜单，
-                        这里没有「只在手机显示」的第二套开关（要在列表里临时改，用左侧那一列的开关）。
+                    <el-switch v-model="formData.visible" active-text="显示" inactive-text="隐藏" />
+                    <span class="ml-8px text-[var(--el-text-color-secondary)]">
+                        与列表里「导航栏显示」是同一列 `visible`：隐藏只影响侧栏与移动导航条，
+                        路由、直链与角色授权都保留。源码 `v-meta` 的 `hidden` 只是建菜单时的默认值。
                     </span>
                 </el-form-item>
                 <el-form-item v-if="formData.type === 2" label="缓存状态" prop="keepAlive">
@@ -87,8 +87,12 @@ import { defaultTreeProps, listToTree, withoutSubtree, type TreeNode } from '@zj
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import type { MenuFormModel } from '../../../../shared/index.ts'
-import { menuPathError, resolveParentId } from './menu-parent.mjs'
+import { ROOT_PARENT_ID, menuPathError, parentTreeOf, resolveParentId } from './menu-parent.mjs'
+import { menuVisibleOf } from './menu-visible.mjs'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+// 模板只引用本文件的常量，不直接引用 import 绑定：导入的常量交给渲染函数时
+// 依赖编译器的绑定提升，本地常量在任何构建模式下都成立。
+const defaultExpandedKeys = [ROOT_PARENT_ID]
 const { menu } = resolveSystemServices()
 const runtimeCrud = useService(RuntimeCrudService, { optional: true })
 const resourceCode = ref('')
@@ -113,18 +117,25 @@ const formData = ref<MenuFormModel>({
     permission: '',
     type: SystemMenuTypeEnum.DIR,
     sort: Number(undefined),
-    parentId: 0,
+    // 字符串 `'0'`：与树根节点 / `el-tree-select` 的 `node-key` 同形（严格比较）。
+    parentId: ROOT_PARENT_ID,
     path: '',
     icon: '',
     component: '',
     componentName: '',
+    // 源码 `v-meta` 的 `hidden` 是**建菜单时的默认值**；建成之后 `visible` 就是它自己，
+    // 与列表开关同列。新建时默认可见（与目录同步 `fields.hidden !== 'true'` 同口径）。
+    visible: true,
     keepAlive: true
 })
-const parentValue = computed<number | string>({
+// 选择器键一律是字符串：`system_menu.id` 是 19 位 `bigint`，读接口与 `el-tree-select`
+// 的 `node-key` 都按字符串比对；这里若只收 `number`，点节点时值会被静默丢弃，
+// 选择器退回原值 —— 症状是「上级视图点了没反应，还是主类目」。
+const parentValue = computed<string>({
     get: () => resourceCode.value ? resourceParent.value : resolveParentId(formData.value.parentId),
     set: (value) => {
         if (resourceCode.value) resourceParent.value = String(value)
-        else if (typeof value === 'number') formData.value.parentId = resolveParentId(value)
+        else formData.value.parentId = resolveParentId(value)
     }
 })
 const formRules = reactive({
@@ -136,28 +147,33 @@ const formRules = reactive({
 const formRef = ref() // 表单 Ref
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number, parentId?: number) => {
+const open = async (type: string, id?: number | string, parentId?: number | string) => {
     resourceCode.value = ''
     dialogVisible.value = true
     dialogTitle.value = t('action.' + type)
     formType.value = type
     resetForm()
     hasSourceDefaults.value = false
-    if (parentId) {
-        formData.value.parentId = parentId
+    if (parentId !== undefined && parentId !== null) {
+        formData.value.parentId = resolveParentId(parentId)
     }
     // 修改时，设置数据
     if (id) {
         formLoading.value = true
         try {
-            // 侧栏可见性由页面源码里的 v-meta（hidden）决定：编辑器既不回填也不提交，
-            // 否则保存一次就会给隐藏页钉上一条原文里没有的人工覆盖。
-            const detail: Omit<Partial<MenuVO>, 'visible' | 'createTime'> =
-                await menu.getMenu(id)
-            // 种子与恢复库里根节点的 parent_id 是 NULL，表单用 0 表示「主类目」：
+            // `visible` 照常回填：它是与列表开关同一个字段，表单保存时原样提交。
+            // 读接口对 `visible IS NULL` 的行**不返回这个键**（`optionalBool`），直接展开会
+            // 让开关渲染成「隐藏」，而侧栏/列表把 NULL 当可见 —— 两处又对不上。所以回填
+            // 走与列表同一份判据（`menuVisibleOf`），把「键缺失」归一成可见。
+            const detail: Omit<Partial<MenuVO>, 'createTime'> = await menu.getMenu(id)
+            // 种子与恢复库里根节点的 parent_id 是 NULL，表单用 `'0'` 表示「主类目」：
             // 不回填 0 时树选择器是空白，且提交前的根节点路径校验会把 null 当成子节点，
             // 根视图（path 以 / 开头）永远报「路径不能以 / 开头」而存不下来。
-            formData.value = { ...detail, parentId: resolveParentId(detail.parentId) }
+            formData.value = {
+                ...detail,
+                visible: menuVisibleOf(detail),
+                parentId: resolveParentId(detail.parentId)
+            }
             hasSourceDefaults.value = await menu.hasMenuDefaults(id)
         } finally {
             formLoading.value = false
@@ -245,7 +261,10 @@ const submitForm = async () => {
             message.error(pathError)
             return
         }
-        const data = formData.value as unknown as MenuVO
+        // 按钮（type=3）没有自己的导航位置：列表那一列对它显示「—」，表单也隐藏这一项。
+        // 提交前去掉 `visible`，免得把整行默认值写成一个与源码无关的人工覆盖。
+        const data = { ...formData.value } as unknown as MenuVO
+        if (data.type === 3) delete (data as Partial<MenuVO>).visible
         if (formType.value === 'create') {
             await menu.createMenu(data)
             message.success(t('common.createSuccess'))
@@ -271,8 +290,11 @@ const getTree = async () => {
     // 编辑时把自己及整棵子树从候选里去掉：否则只能靠提交后的后端报错发现「挂到自己下面」。
     const candidates = withoutSubtree(listToTree(res), formData.value.id)
     // 变量名不要用 `menu`：会遮蔽上面注入的 menu service，触发 TDZ。
-    const rootNode: TreeNode = { id: 0, name: '主类目', children: candidates }
-    menuTree.value.push(rootNode)
+    // 根节点键与 `parentValue` 同形（字符串 `'0'`）：`node-key` 是严格比较，
+    // 数字 0 与字符串 '0' 匹配不上，回填「主类目」时选择器会显示空白。
+    // 根节点的构造在 `parentTreeOf` 里，与 setter 的字符串归一是一对，两边都由
+    // `tests/menu-parent.test.mjs` 守着（只改一半，症状仍是「点了没反应」）。
+    menuTree.value.push(...parentTreeOf(candidates))
 }
 
 /** 重置表单 */
@@ -283,11 +305,12 @@ const resetForm = () => {
         permission: '',
         type: SystemMenuTypeEnum.DIR,
         sort: Number(undefined),
-        parentId: 0,
+        parentId: ROOT_PARENT_ID,
         path: '',
         icon: '',
         component: '',
         componentName: '',
+        visible: true,
         keepAlive: true
     }
     formRef.value?.resetFields()

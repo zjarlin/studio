@@ -58,7 +58,7 @@
  * 插入序恒 `dept → role → user`（与请求 JSON 的键序无关）：边表的 `id` 是 `nextval`，
  * 于是「按 `id` 升序读」就等于这个插入序 —— `publish` 的响应正是靠这条可复现的。
  */
-import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, saveModelOnSession, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import { dsl } from '@ts-grm/core'

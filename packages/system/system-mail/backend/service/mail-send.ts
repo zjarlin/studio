@@ -78,7 +78,7 @@
  *    语句，且插入是单条 —— 包一层 `transaction` 的唯一效果是多一次 `BEGIN/COMMIT`。
  *    照抄语义靠「查到的模板与写进去的日志之间没有第三条写」这条事实。
  */
-import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   businessError,
   currentTimestamp,
@@ -88,6 +88,7 @@ import {
   type ContractOperationHandler,
 } from '@zjarlin/system-api/backend'
 import type { TableFilter } from '@zjarlin/grm-db/backend'
+import { optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
 import '../model/mail-model.ts'
 import type { MailLogId } from '../model/mail-model.ts'
 import { javaStringOf, renderMailTemplate } from './mail-template-render.ts'
@@ -301,8 +302,5 @@ function templateParamsOf(body: Readonly<Record<string, unknown>>): Record<strin
   return params
 }
 
-/** 库交回的值 → 文本；`null` / `undefined` → `undefined`。 */
-function textOf(value: unknown): string | undefined {
-  if (value === null || value === undefined) return undefined
-  return typeof value === 'string' ? value : String(value)
-}
+/** 库交回的值 → 文本；`null` / `undefined` → `undefined`（口径见 `@zjarlin/scalar-kit` 的 `optionalTextOrUndefined`）。 */
+const textOf = optionalTextOrUndefined

@@ -55,6 +55,7 @@ import type { MenuVO } from '@ui-kit/system-services/system/menu'
 import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
 import type { VNode } from 'vue'
 import MenuForm from './MenuForm.vue'
+import { menuVisibleOf, menuVisiblePatch } from './menu-visible.mjs'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const { menu: menuService } = resolveSystemServices()
 
@@ -115,15 +116,18 @@ const columns = [
                 return <span class="text-[var(--el-text-color-placeholder)]">—</span>
             }
             // `visible` 是**唯一**的显隐判据（`system_menu.status` 已由迁移
-            // `20261124.120000` 删除）。没有改权限的人只能看标签。
+            // `20261124.120000` 删除）。判据与写入补丁都走 `menu-visible.mjs`，
+            // 与视图表单的「导航栏显示」是同一份实现 —— 两边曾经各写一份，
+            // 结果是「列表能改、表单改不了」。没有改权限的人只能看标签。
+            const shown = menuVisibleOf(rowData)
             if (!checkPermi(['system:menu:update'])) {
-                return rowData.visible === false ? (
-                    <ElTag size="small" type="info">
-                        隐藏
-                    </ElTag>
-                ) : (
+                return shown ? (
                     <ElTag size="small" type="success">
                         显示
+                    </ElTag>
+                ) : (
+                    <ElTag size="small" type="info">
+                        隐藏
                     </ElTag>
                 )
             }
@@ -131,10 +135,10 @@ const columns = [
             // 旧界面把开关挂在 `status` 上，于是「打开了却不出现」（2083 地区管理的原症状）。
             return (
                 <ElSwitch
-                    model-value={rowData.visible !== false}
+                    model-value={shown}
                     loading={menuVisibleUpdating[rowData.id]}
                     class="ml-4px"
-                    onChange={(val) => handleVisibleChanged(rowData, Boolean(val))}
+                    onChange={(val) => handleVisibleChanged(rowData, val)}
                 />
             )
         }
@@ -200,7 +204,7 @@ const isExpandAll = ref(false) // 是否展开，默认全部折叠
 const refreshTable = ref(true) // 重新渲染表格状态
 
 // 添加展开行控制
-const expandedRowKeys = ref<number[]>([])
+const expandedRowKeys = ref<Array<number | string>>([])
 
 /** 查询列表 */
 const getList = async () => {
@@ -226,7 +230,8 @@ const resetQuery = () => {
 
 /** 添加/修改操作 */
 const formRef = ref()
-const openForm = (type: string, id?: number, parentId?: number) => {
+// 编号一律按字符串透传（`system_menu.id` 是 `BIGINT`，19 位编号过 `Number` 会丢位）。
+const openForm = (type: string, id?: number | string, parentId?: number | string) => {
     formRef.value.open(type, id, parentId)
 }
 
@@ -255,7 +260,7 @@ const refreshMenu = async () => {
 }
 
 /** 删除按钮操作 */
-const handleDelete = async (id: number) => {
+const handleDelete = async (id: number | string) => {
     try {
         // 删除的二次确认
         await message.delConfirm()
@@ -277,13 +282,17 @@ const handleDelete = async (id: number) => {
  * 后台侧栏与移动导航条读的是同一份菜单项（`useAppShell` 算一次的 `MENU_ITEMS`），
  * 所以这里改一次两端同时生效，不存在「PC 显示、手机隐藏」的第二套开关。
  */
-const menuVisibleUpdating = ref({}) // 显隐更新中的 menu 映射。key：视图编号，value：是否更新中
-const handleVisibleChanged = async (row: MenuVO, val: boolean) => {
+const menuVisibleUpdating = ref<Record<string, boolean>>({}) // 显隐更新中的 menu 映射。key：视图编号，value：是否更新中
+const handleVisibleChanged = async (row: MenuVO, value: unknown) => {
+    // 0. 开关回调可能是 `'false'` / `0` 这类非布尔值：归一与读值同一份判据
+    //    （`Boolean('false')` 是 `true`，直接透传会把「关」写成「开」）。
+    const val = menuVisibleOf({ visible: value })
     // 1. 标记 menu.id 更新中
     menuVisibleUpdating.value[row.id] = true
     try {
-        // 2. 发起更新显隐（`updateMenu` 只提交可编辑字段，`visible` 在里面）
-        await menuService.updateMenu({ id: row.id, visible: val })
+        // 2. 发起更新显隐：补丁由 `menuVisiblePatch` 统一产出，
+        //    视图表单保存时写的也是同一列（`updateMenu` 只提交可编辑字段）。
+        await menuService.updateMenu(menuVisiblePatch(row.id, val))
         row.visible = val
         wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
     } finally {

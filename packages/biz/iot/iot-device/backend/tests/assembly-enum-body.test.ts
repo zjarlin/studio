@@ -3,7 +3,7 @@ import {
   receiveIndexedBody,
   sourceAt,
 } from '../controller/assembly-controller.ts'
-import { exactIntegerTextAt } from '@zjarlin/platform-http/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 
 /**
  * `call.receive<AssemblyConfiguration>()` 里两处**枚举**位置的判据。

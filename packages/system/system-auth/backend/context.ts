@@ -1,10 +1,4 @@
-import {
-  platformError,
-  TENANT_HEADER,
-  VISIT_TENANT_HEADER,
-  type HttpContext,
-  type LoginPrincipal
-} from '@zjarlin/platform-http/shared'
+import { platformError, TENANT_HEADER, VISIT_TENANT_HEADER, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import type { JwtTokenService } from './tokens.ts'
 
 const TENANT_SWITCH_PERMISSION = 'GET:/system/tenant/**'

@@ -1,0 +1,33 @@
+{
+  "name": "@zjarlin/online-coding",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "浏览器里写 TypeScript、保存即部署的在线编码平台：每个 val 一个 URL、内置 cron / SQLite / 密钥 / 版本回滚。不监听端口、不读环境变量，全部由宿主注入。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./server": "./backend/server.ts",
+    "./shared": "./shared/index.ts",
+    "./shared/contract": "./shared/contract.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "start": "bun run backend/server.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3"
+  }
+}

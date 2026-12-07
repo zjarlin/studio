@@ -19,12 +19,7 @@
  * 于是追溯链始终是一条单向递增的序列，「回到第 N 版」本身也是一次发布。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  platformError,
-  type HttpContext,
-  userIdOf,
-  visitTenantIdOf,
-} from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import {
   PAGE_CODE_PATTERN,
   type ScadaAssetState,

@@ -148,104 +148,6 @@ export abstract class IotDriverService {
 }
 
 // ---------------------------------------------------------------------------
-// 驱动包配置（上传 / 启用 / 状态）
-// ---------------------------------------------------------------------------
-
-export interface PluginConfigVO {
-  id: number
-  pluginKey: string
-  name: string
-  description: string
-  deployType: number
-  fileName: string
-  version: string
-  type: number
-  protocol: string
-  status: number
-  configSchema: string
-  config: string
-  script: string
-  fileUrl?: string
-  sha256?: string
-  registered?: boolean
-  lifecycleState?: string
-  health?: IotDriverHealthVO
-  healthTestCurl?: string
-  createTime?: Date
-  updateTime?: Date
-}
-
-/**
- * 驱动包配置表单模型。
- *
- * 与 `PluginConfigVO` 的差别是「哪些字段由用户填」：`id` 在新建时不存在，
- * `registered` / `lifecycleState` / `health` / `createTime` / `updateTime` 都是后端回传的运行态。
- */
-export interface PluginConfigFormData {
-  id?: number
-  pluginKey: string
-  name: string
-  description: string
-  deployType: number
-  fileName: string
-  version: string
-  type: number
-  protocol: string
-  status: number
-  configSchema: string
-  config: string
-  script: string
-  fileUrl?: string
-  sha256?: string
-}
-
-/** 已启用的驱动包发布清单项。 */
-export interface DriverPluginArtifactVO {
-  driverKey: string
-  name?: string
-  version?: string
-  fileName?: string
-  sourceUrl: string
-  sha256?: string
-  enabled: boolean
-}
-
-/** 批量上传驱动的逐个结果：失败项带 `message`，不影响其他文件。 */
-export interface PluginConfigBatchUploadRespVO {
-  fileName?: string
-  success: boolean
-  message?: string
-  pluginKey?: string
-  config?: PluginConfigVO
-}
-
-/**
- * 多文件上传的响应信封。
- *
- * `upload` 类请求拿的是后端原始信封（`code` / `msg` / `data`），不是像普通请求那样
- * 只取 `data`：批量上传要按文件逐条报告失败原因，失败在信封里表达而不是抛异常。
- */
-export interface UploadEnvelope<T> {
-  code: number
-  msg?: string
-  message?: string
-  data?: T
-}
-
-export abstract class PluginConfigService {
-  abstract getPluginConfigPage(params: Record<string, unknown>): Promise<PageResult<PluginConfigVO>>
-  abstract getPluginConfig(id: number): Promise<PluginConfigVO>
-  abstract createPluginConfig(data: PluginConfigVO): Promise<unknown>
-  abstract updatePluginConfig(data: PluginConfigVO): Promise<unknown>
-  abstract deletePluginConfig(id: number): Promise<unknown>
-  abstract updatePluginStatus(data: Record<string, unknown>): Promise<unknown>
-  abstract reloadPluginConfig(): Promise<unknown>
-  abstract enableUploadedPluginConfig(): Promise<number>
-  abstract uploadPluginFiles(data: FormData): Promise<UploadEnvelope<PluginConfigBatchUploadRespVO[]>>
-  abstract getArtifactList(): Promise<DriverPluginArtifactVO[]>
-}
-
-// ---------------------------------------------------------------------------
 // 驱动绑定
 // ---------------------------------------------------------------------------
 
@@ -255,3 +157,30 @@ export abstract class DriverBindingService {
   abstract getIotDriverBindingSimpleList(params?: Record<string, unknown>): Promise<EntityRecord[]>
   abstract listIotDriverBindingByCondition(data?: EntityInput): Promise<EntityRecord[]>
 }
+
+// ---------------------------------------------------------------------------
+// 运行期驱动（源码草稿 / 校验 / 启停）
+// ---------------------------------------------------------------------------
+
+/**
+ * 运行期驱动的浏览器安全契约住 `./runtime-driver.ts`，这里只做再导出。
+ *
+ * 为什么单独一个文件：它被页面、HTTP 适配器与后端三方同时 import，形状必须与
+ * `@zjarlin/plc4x-ts` 的 `PlcDriverDescriptor` 逐字对齐；把 `plc4x-ts` 的
+ * 后端类型直接引进来会让浏览器模块图顺着类型 import 解析到带 `node:net`
+ * 的入口。再导出的写法让页面只认识 `@zjarlin/iot-driver-ui/shared`。
+ */
+export {
+  RuntimeDriverService,
+  type RuntimeDriverCapabilities,
+  type RuntimeDriverDescriptor,
+  type RuntimeDriverDiagnostic,
+  type RuntimeDriverDiagnosticCode,
+  type RuntimeDriverOrigin,
+  type RuntimeDriverParameterSpec,
+  type RuntimeDriverTemplateVO,
+  type RuntimeDriverTransport,
+  type RuntimeDriverValidationVO,
+  type RuntimeDriverVO,
+  type RuntimeDriverWriteBody
+} from './runtime-driver.ts'

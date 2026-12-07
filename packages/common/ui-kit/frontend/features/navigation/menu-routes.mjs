@@ -7,7 +7,7 @@
 // RouteRecordRaw 并挂上去」这层适配。
 //
 // 它返回**规格**而不是路由记录：组件对象属于 Vue（`defineAsyncComponent`），本模块不 import vue。
-import { menuComponentWarning } from './catalog.mjs'
+import { isMenuVisible, menuComponentWarning } from './catalog.mjs'
 
 /**
  * 单条菜单行能拼出的路径；`null` 表示这一行不该生成路由。
@@ -173,7 +173,8 @@ export function planMenuRoutes(menus, options) {
       meta: {
         titleKey: row.name,
         icon: row.icon,
-        hidden: row.visible === false,
+        // 与侧栏、视图管理同一判据：`hidden` 是 `visible` 的派生，不是第二套开关。
+        hidden: !isMenuVisible(row),
         noCache: row.keepAlive === false,
         pageComponent: component,
         // 选壳由页面自己的 `defineOptions({ layout: '…' })`（旧写法 `v-meta` 的 `layout` /

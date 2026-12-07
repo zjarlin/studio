@@ -22,13 +22,14 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis": "4.1.0",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/plugin-loader": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/ui-kit": "workspace:*",
     "vue": "^3.5.0",
-    "vue-router": "^4.4.5"
+    "vue-router": "^5.6.1",
+    "@zjarlin/platform-logger": "workspace:*"
   }
 }

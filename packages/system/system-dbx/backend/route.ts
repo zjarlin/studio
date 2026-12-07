@@ -26,13 +26,8 @@
  * 新端点没有那个历史，列一遍反而会给出「这里本该有个端点」的错觉。
  */
 
-import {
-  defineRouteApp,
-  receiveObjectBody,
-  requirePrincipalOf,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { defineRouteApp, receiveObjectBody, requirePrincipalOf, type RouteApp } from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { SqlWorkbenchApi } from './service/sql-workbench-service.ts'
 
 const ROUTE_KEY = '/system/dbx'

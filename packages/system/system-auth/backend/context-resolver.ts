@@ -1,4 +1,4 @@
-import { isPlatformError, platformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError, platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   type SystemRequestContextResolver,

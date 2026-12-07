@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { principal, type HttpContext } from '@zjarlin/platform-http/shared'
+import { principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
 

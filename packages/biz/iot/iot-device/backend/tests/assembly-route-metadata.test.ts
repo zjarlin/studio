@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import type { RouteApp, RouteSpec } from '@zjarlin/platform-http/backend'
+import { type RouteApp, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 import { ComponentController } from '../controller/component-controller.ts'
 import { IngestionRoutes } from '../controller/ingestion-controller.ts'
+import { IngestionPreviewService } from '../service/ingestion-preview-service.ts'
 import { OpcUaCertificateController } from '../controller/opcua-certificate-controller.ts'
 
 /**
- * 本包 70 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
+ * 本包 66 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
  *
  * ## 这份用例守的不是业务语义
  *
@@ -23,7 +24,7 @@ import { OpcUaCertificateController } from '../controller/opcua-certificate-cont
  * `hooks.detail` 读，`openapi.ts` 再投影成 operation 的两格。渲染那一层已有
  * `platform-http/tests/openapi.test.ts` 逐格钉住，`backend-ts` 的
  * `tests/contracts/api-docs.test.ts` 又从真宿主打一遍全量（>500 条）。
- * 这里证明的是「本包 70 条全都声明了，标题是人话、分栏只有三个中文栏目」。
+ * 这里证明的是「本包 66 条全都声明了，标题是人话、分栏只有三个中文栏目」。
  *
  * 三段合起来才闭环；这一段不需要起 sqlite 宿主，改一个词立刻能看到。
  *
@@ -39,7 +40,7 @@ const ASSEMBLY_TAG = '物联网装配'
 const COMPONENT_TAG = '物联网组件库'
 const INGESTION_TAG = '协议接入'
 
-/** 本包八条链（装配两条 + 组件库 + 协议接入四条 + 证书一条）。 */
+/** 本包七条链（装配两条 + 组件库 + 协议接入三个前缀 + 证书一条）。 */
 interface Chain {
   /** 接口基址（`routeKey`），报错时用来定位是哪条链。 */
   readonly key: string
@@ -56,11 +57,11 @@ function assembly(): AssemblyRoutes {
 
 function chains(): readonly Chain[] {
   const routes = assembly()
-  const ingestion = new IngestionRoutes(null as never)
+  const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService())
   return [
     { key: '/iot/device', app: routes.deviceRouteApp },
     { key: '/iot/product', app: routes.productRouteApp },
-    { key: '/iot/component', app: new ComponentController(null as never).routeApp },
+    { key: '/iot/component', app: new ComponentController(null as never, null as never).routeApp },
     { key: '/iot/driver-binding', app: ingestion.driverBindingRouteApp },
     { key: '/iot/thing-binding', app: ingestion.thingBindingRouteApp },
     { key: '/iot/ingestion', app: ingestion.ingestionRouteApp },
@@ -79,10 +80,10 @@ function summariesOf(app: RouteApp): Map<string, string> {
   return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
 }
 
-describe('本包 64 条端点的文档元数据', () => {
-  test('七条链合计 64 条：装配 26 × 2、组件库 7、协议接入 4、证书 1', () => {
+describe('本包 66 条端点的文档元数据', () => {
+  test('七条链合计 66 条：装配 26 × 2、组件库 7、协议接入 6、证书 1', () => {
     /**
-     * 协议接入从 10 条降到 4 条：`/iot/{driver,thing}-binding` 的写侧三条
+     * 协议接入从 10 条降到 4 条，随后随预览端点增至 6 条：`/iot/{driver,thing}-binding` 的写侧三条
      * （`/create` / `/update` / `/delete`）**交给 `system-contract-crud`** 的
      * 契约 CRUD 注册（`HANDLED_ELSEWHERE` 里只留 `/page`）。
      *
@@ -97,10 +98,10 @@ describe('本包 64 条端点的文档元数据', () => {
       { key: '/iot/component', count: 7 },
       { key: '/iot/driver-binding', count: 1 },
       { key: '/iot/thing-binding', count: 1 },
-      { key: '/iot/ingestion', count: 2 },
+      { key: '/iot/ingestion', count: 4 },
       { key: '/iot/opcua/certificates', count: 1 },
     ])
-    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(64)
+    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(66)
   })
 
   test('每条路由都有非空 summary，且不是路径 / operationId 风格', () => {
@@ -245,7 +246,7 @@ describe('本包 64 条端点的文档元数据', () => {
   })
 
   test('组件库七条标题逐条对齐，分栏是「物联网组件库」', () => {
-    const app = new ComponentController(null as never).routeApp
+    const app = new ComponentController(null as never, null as never).routeApp
     expect(summariesOf(app)).toEqual(new Map([
       ['GET /iot/component', '查询组件列表'],
       ['GET /iot/component/protocols', '查询组件可用协议驱动'],
@@ -257,8 +258,8 @@ describe('本包 64 条端点的文档元数据', () => {
     ]))
   })
 
-  test('协议接入四条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
-    const ingestion = new IngestionRoutes(null as never)
+  test('协议接入六条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
+    const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService())
     const summaries = new Map<string, string>()
     for (const app of [
       ingestion.driverBindingRouteApp,
@@ -280,6 +281,8 @@ describe('本包 64 条端点的文档元数据', () => {
       ['GET /iot/thing-binding/page', '分页查询点位绑定'],
       ['GET /iot/ingestion/connection-schema', '查询连接绑定表单 schema'],
       ['GET /iot/ingestion/binding-schema', '查询点位绑定表单 schema'],
+      ['POST /iot/ingestion/decode-preview', '解码协议报文预览'],
+      ['POST /iot/ingestion/encode-preview', '编码协议报文预览'],
     ]))
   })
 

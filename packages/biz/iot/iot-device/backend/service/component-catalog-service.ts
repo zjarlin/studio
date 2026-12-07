@@ -333,30 +333,17 @@ export class ComponentCatalogService {
     }
 
     const id = await this.db.transaction(async (session) => {
-      // 取模型（未归档 + 租户可见），拿 modelKey / title 与文档做点位校验。
+      // 只确认模型存在（未归档 + 租户可见）。组件的职责是「一种协议 + 一个物模型」：
+      // 属性清单由物模型文档给出，寄存器地址、倍率、偏移是设备侧 plc4x 上下文的绑定，
+      // 不在组件里定义。所以这里**不**再按 `protocol.properties` 逐点校验物模型 ——
+      // 那会把「设备接哪台表」的现场知识混进租户级定义。
       const model = await this.modelRow(session, input.modelId, tenantId)
-      const definition = parseObject(model.document, '物模型文档格式不合法')
-      // 物模型是 WoT 文档：属性是 `properties` 对象的键，不存在 `interactions` 数组。
-      // 与装配侧 `protocol-instantiation.ts` / Kotlin `ThingModels.parse()` 同口径。
-      const properties = isRecord(definition.properties) ? definition.properties : {}
-      for (const point of protocol.properties ?? []) {
-        if (!Object.prototype.hasOwnProperty.call(properties, point.key)) {
-          throw businessError(400, `属性不在物模型中：${point.key}`)
-        }
-        const schema = properties[point.key]
-        if (!isRecord(schema)) throw businessError(400, `属性定义不合法：${point.key}`)
-        // readOnly 只限制写、writeOnly 只限制读，不能反过来用。
-        const readable = schema.writeOnly !== true
-        const writable = schema.readOnly !== true
-        const hasRead = typeof point.readAddress === 'string' && point.readAddress.trim().length > 0
-        const hasWrite = typeof point.writeAddress === 'string' && point.writeAddress.trim().length > 0
-        if (!hasRead && !hasWrite) throw businessError(400, `请填写点位地址：${point.key}`)
-        if (hasRead && !readable) throw businessError(400, `该属性不支持读取：${point.key}`)
-        if (hasWrite && !writable) throw businessError(400, `该属性不支持写入：${point.key}`)
-      }
+      parseObject(model.document, '物模型文档格式不合法')
 
       const title = input.title?.trim() || String(model.title)
       const key = componentKey(`${protocol.protocolCode}-${String(model.modelKey)}`)
+      // 新建或更新都只存协议种类：历史行里的模板地址在下次保存时一并清掉，
+      // 免得「改了一次组件」之后旧的寄存器地址还留在租户级定义里继续误导别人。
       const protocolJson = JSON.stringify(normalizeProtocol(protocol))
 
       const isUpdate = input.id !== undefined && input.id !== null
@@ -694,23 +681,51 @@ function modelViewOf(row: ModelRow, referenceCount: number): ModelDocumentView {
   return Number.isFinite(referenceCount) ? { ...view, referenceCount } : view
 }
 
+/**
+ * 读侧：协议种类 + **存量模板点位**。
+ *
+ * 改造前建好的组件在 `protocol_configuration` 里还留着寄存器地址。读回它们是为了
+ * 让存量迁移有据可查（旧装配条目那一列要显示「当时带了几条模板点位」），不是
+ * 让它们继续参与采集 —— 装配保存与设备接入都不再读这一份地址。
+ */
 function parseProtocol(value: unknown): ProtocolConfiguration {
-  return normalizeProtocol(parseObject(value, '组件协议格式不合法') as unknown as ProtocolConfiguration)
+  const parsed = parseObject(value, '组件协议格式不合法') as unknown as ProtocolConfiguration
+  return {
+    driverId: String(parsed.driverId ?? ''),
+    protocolCode: String(parsed.protocolCode ?? ''),
+    properties: parseLegacyPoints(parsed.properties),
+  }
 }
 
+/**
+ * 写侧：**只留协议种类**。
+ *
+ * `properties` 恒为空数组 —— 组件的职责是「一种协议 + 一个物模型」，寄存器地址、
+ * 倍率与偏移是设备侧 plc4x 上下文的绑定。任何一次保存都会把存量模板地址清空，
+ * 免得「改了一次组件」之后旧地址还留在租户级定义里继续误导别人。
+ */
 function normalizeProtocol(value: ProtocolConfiguration): ProtocolConfiguration {
-  const points: readonly ProtocolPoint[] = (value.properties ?? []).map((point) => ({
-    key: String(point.key ?? ''),
-    ...(point.readAddress === undefined || point.readAddress === null ? {} : { readAddress: point.readAddress }),
-    ...(point.writeAddress === undefined || point.writeAddress === null ? {} : { writeAddress: point.writeAddress }),
-    scale: Number.isFinite(point.scale) ? Number(point.scale) : 1,
-    offset: Number.isFinite(point.offset) ? Number(point.offset) : 0,
-  }))
   return {
     driverId: String(value.driverId ?? ''),
     protocolCode: String(value.protocolCode ?? ''),
-    properties: points,
+    properties: [],
   }
+}
+
+/** 存量模板点位：字段口径与改造前一致，坏行按「没有这一位」处理。 */
+function parseLegacyPoints(value: readonly ProtocolPoint[] | null | undefined): readonly ProtocolPoint[] {
+  if (!Array.isArray(value)) return []
+  return value.map((point) => ({
+    key: String(point?.key ?? ''),
+    ...(typeof point?.readAddress === 'string' && point.readAddress.length > 0
+      ? { readAddress: point.readAddress }
+      : {}),
+    ...(typeof point?.writeAddress === 'string' && point.writeAddress.length > 0
+      ? { writeAddress: point.writeAddress }
+      : {}),
+    scale: Number.isFinite(point?.scale) ? Number(point.scale) : 1,
+    offset: Number.isFinite(point?.offset) ? Number(point.offset) : 0,
+  }))
 }
 
 function parseObject(value: unknown, message: string): Record<string, unknown> {

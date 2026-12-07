@@ -22,8 +22,8 @@
   ],
   "peerDependencies": {
     "@zjarlin/scada-evaluator": "workspace:*",
-    "@babel/standalone": "7.29.7",
-    "@vue/babel-plugin-jsx": "2.0.1",
+    "@babel/standalone": "8.1.5",
+    "@vue/babel-plugin-jsx": "3.0.0",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-host": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
@@ -33,11 +33,11 @@
     "assert": "2.1.0",
     "@element-plus/icons-vue": "^2.3.1",
     "element-plus": "^2.9.0",
-    "monaco-editor": "^0.57.0",
+    "monaco-editor": "^0.58.0",
     "typescript": "6.0.3",
-    "vite": "8.3.6",
+    "vite": "^8.0.0",
     "vue": "^3.5.0",
-    "vue-i18n": "^9.10.2",
-    "vue-router": "^4.4.5"
+    "vue-i18n": "^11.4.26",
+    "vue-router": "^5.6.1"
   }
 }

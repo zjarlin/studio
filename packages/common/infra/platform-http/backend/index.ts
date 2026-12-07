@@ -1,5 +1,5 @@
 /**
- * 后端 HTTP 层：**只有 REST**。
+ * 后端 HTTP 层：**只有 REST 的路由框架**（注册、分发、切面、日志、OpenAPI 投影）。
  *
  * 前端与契约测试都打同一条 REST 路由：线上经 `Bun.serve` 进
  * `app.handleRequest(Request)`，用例里用 `in-process-transport.ts` 直接调同一个
@@ -11,33 +11,19 @@
  * `LegacyHttpApplication` 的信封/鉴权/404-405 判定统一分发 —— 生产监听与
  * 契约测试用的是同一份实现。
  *
- * ## 为什么 multipart 解析器在这里
+ * ## 三个包的分工（2026-12-07 拆分）
  *
- * 它是**协议**层的东西（RFC 7578 的形状 + Ktor `PartData` 的语义），不是某张表
- * 的业务判断。原先它住在 `@zjarlin/system-file-ui/backend`，第一份之外的第二个
- * 消费者（`/iot/opcua/certificates/upload`）出现时就必须下沉：让 `biz` 去依赖
- * `system-file` 只为拿一个解析函数，等于把「文件管理」这个业务模块变成协议依赖。
+ * | 包 | 负责 | 不认识 |
+ * | --- | --- | --- |
+ * | `@zjarlin/platform-http-contract` | 租户头名、成功码、信封错误语义、`HttpContext`、原样返回标记 | 路由、服务器、Node |
+ * | `@zjarlin/platform-wire` | URL 百分号解码、multipart 解析、JSON 数字原文保真 | 路由、请求对象、租户 |
+ * | 本包 | `defineRouteApp`、切面、访问日志、OpenAPI 投影 | 具体协议编解码 |
  *
- * 签名收 `(contentType, bytes)` 而不是 `Request`：正文挂在 {@link RAW_BYTES}
- * 符号上（转发的 `Request` 没有 body），所以调用方必须自己声明
- * `detail: { rawBody: true }` 再把 `rawBytes` 传进来。
+ * 本出口**只导出自己拥有的符号**：编解码已整包搬走，这里不再转发。功能包要用
+ * multipart / Ktor 解码 / 数字保真时从 `@zjarlin/platform-wire/backend` 取，
+ * 要用 `HttpContext` / `platformError` 时从 `@zjarlin/platform-http-contract/shared` 取。
+ * 「从路由包顺手拿一个解码函数」这条路走不通，依赖方向才会在 import 上看得出来。
  */
-export {
-  boundaryOf,
-  isMultipartContentType,
-  isMultipartFormData,
-  MULTIPART_PROBE,
-  parseMultipartBody,
-  parseMultipartFormData,
-  type MultipartPart,
-} from "./multipart.ts"
-export {
-  decodeUtf8LikeJdk,
-  KtorUrlDecodeException,
-  ktorDecodeUrlPathPart,
-  ktorDecodeUrlQueryComponent,
-  parseKtorSearchParams,
-} from "./url-codec.ts"
 export {
   ApiController,
   LEGACY_BODY_SHAPE_ERROR,

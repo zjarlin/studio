@@ -213,7 +213,10 @@ export function stripSymbolTypes(code, { ts, jsx }, filename = 'Symbol') {
       configFile: false,
       babelrc: false,
       sourceType: 'module',
-      presets: [['typescript', { allExtensions: true, isTSX: jsx, onlyRemoveTypeImports: false }]]
+      // Babel 8 的 `preset-typescript` 删掉了 `allExtensions` / `isTSX`：JSX 识别
+      // 现在只看文件扩展名（这里已经按 `jsx` 给了 `.tsx`），想强行开 JSX 只能靠
+      // 语法插件或 `ignoreExtensions`。改写成默认参数后行为与旧写法一致。
+      presets: [['typescript', { onlyRemoveTypeImports: false }]]
     }).code
   }
   if (jsx) {

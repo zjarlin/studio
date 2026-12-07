@@ -164,7 +164,7 @@
  * 那一列是 `@Serialized Set<Long>`，缺键没有「不动」这一支。
  */
 
-import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import {
   GRM_DB,
   type Db,

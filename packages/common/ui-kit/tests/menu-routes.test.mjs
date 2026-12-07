@@ -48,6 +48,30 @@ test('页面行带 visible:false 仍然生成路由，只是 meta.hidden 为真�
   assert.equal(route.meta.noCache, false)
 })
 
+test('meta.hidden 与侧栏同一判据：文本 / 数字形态的「假」都算隐藏，NULL 算可见', () => {
+  // `system_menu.visible` 在库里有 `boolean` / `smallint` / `text` 三种历史形态，
+  // 读接口对 NULL 又**不返回这个键**。若这里单独写 `=== false`，同一行会出现
+  // 「侧栏不出现、页签却算可见」这种两端不一致。
+  const cases = [
+    [false, true],
+    [0, true],
+    ['false', true],
+    ['0', true],
+    [true, false],
+    ['true', false],
+    [null, false],
+    [undefined, false]
+  ]
+  for (const [visible, hidden] of cases) {
+    const row = { id: 11, type: 2, path: '/detail', name: '详情', component: 'demo/detail' }
+    if (visible !== undefined) row.visible = visible
+    const [route] = planMenuRoutes([row], {
+      describePage: describe({ 'demo/detail': { kind: 'component' } })
+    }).routes
+    assert.equal(route.meta.hidden, hidden, String(visible))
+  }
+})
+
 test('keepAlive:false 映射成 meta.noCache，titleKey 取菜单名', () => {
   const menus = [{ id: 4, type: 2, path: '/live', name: '实时', component: 'demo/live', keepAlive: false }]
   const [route] = planMenuRoutes(menus, {

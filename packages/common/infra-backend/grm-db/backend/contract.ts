@@ -10,7 +10,7 @@
  *
  * ## 为什么写入不在这份契约里
  *
- * `@ts-grm/sql@0.0.13` 的 `SqlClient.save()` 实现是
+ * `@ts-grm/sql@0.0.14` 的 `SqlClient.save()` 实现是
  *
  * ```js
  * async save() { throw new Error("UnsupportedOperation") }
@@ -21,9 +21,13 @@
  * {@link WriteExecutor} —— 一个显式的、参数化的写入端口。它的形状见
  * `write.ts`，那里逐条写明「为什么不是 save、为什么不是 TypeORM 的 QueryBuilder」。
  */
-import type { EntityManager, SqlClient, spi } from '@ts-grm/core'
+import type { EntityManager, SqlClient as CoreSqlClient, spi } from '@ts-grm/core'
 import type { FilterManager } from '@ts-grm/sql'
 import type { NamingOverrides } from './naming.ts'
+import type { RawSqlClient } from './sql-client-extension.ts'
+
+/** `grm-db` 的 SqlClient 公开契约，包含原生 SQL 扩展。 */
+export type SqlClient = CoreSqlClient & RawSqlClient
 
 /**
  * 一次参数化查询的结果。

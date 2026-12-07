@@ -8,6 +8,8 @@
 // 等于凭空多出一条侧栏菜单。本包的页面组件由调用方按 component 直连，不进菜单目录。
 //
 // 独立成包而不是留在 `@zjarlin/iot-device-ui`：它与「产品与设备」零共享代码，
-// 只打 `/iot/device-data/{page,get,list-by-condition}` 三个读接口。合在一起会让
-// 「只要产品与设备」的宿主被一张遥测查询页拖住，也让「只读遥测」没法单独装。
+// 只依赖 `/iot/device-data/{page,get,list-by-condition}` 三个读接口。
+//
+// 同一个包的 `./standalone` 是独立 npm 形态：一行 render + 一行注册路由，
+// 数据来自调用方实现的 `DeviceCollectionSpi`（见 README）。
 export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')

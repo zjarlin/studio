@@ -69,7 +69,7 @@
  *    反序列化层）；`JSON.parse("1e400")` 得到 `Infinity`，于是这里落在
  *    `倍率和偏移必须是有限数值` 那一句（同样 400，文案不同）。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /** `ReadPoint` 的标识判据：字母或下划线开头，之后可含数字、点、连字符，总长 ≤100。 */
 const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/

@@ -17,8 +17,9 @@
   授权、购买、分类、卡片、URL 参数都是市场的事。
 - **不认识配置文件**：Cordis loader 里那一整套插值、`disabled` 表达式、拦截器补丁在这里一条都没有 ——
   我们没有配置文件，那些只会变成没有调用方的死路径。
-- **不碰数据库**：`EntryChange` 只是**变更的形状**。落表是宿主的
-  `backend-ts/src/app/host/runtime-plugin/`。
+- **不碰数据库**：`EntryChange` 只是**变更的形状**。落表是
+  `@zjarlin/system-plugin-registry/backend`（Service、Controller 与
+  `runtime_plugin` 持久化端口），本包不持有任何表结构或方言分支。
 - **不校验配置**：本包比的是**原始输入**，不 `schema.parse()`、不补默认值。默认值属于插件自己的 zod schema。
 
 ## 真实入口
@@ -123,7 +124,7 @@ await entry.whenReady()  // 'active' | 'failed' | 'pending' | 'disposed'
 
 实测（`/tmp/negcache2`、`/tmp/nc3`、`/tmp/nc7`）：
 
-- **Bun 1.4.2 缓存解析失败**，粒度是**目录扫描**：`import.meta.resolve` / `createRequire().resolve` /
+- **Bun 1.4.5 缓存解析失败**（1.4.5 上复测仍成立），粒度是**目录扫描**：`import.meta.resolve` / `createRequire().resolve` /
   `Bun.resolveSync` 全都「先失败、装好包再试仍失败」。**先 `stat` 预检也没用**（预检不调用 Bun，
   救不了之后那次调用）；`?query` 也救不了。**Node 不缓存失败。**
   → 这是必须自己按 `package.json` 的 `exports` 解析裸包名的硬理由，否则「运行期装插件」核心场景失效。
@@ -148,7 +149,7 @@ stub 之后全部变成「我们以为 Cordis 会这么做」，而文件头那�
 
 ```bash
 cd ui && bun x --no-install vitest run --config vitest.catalog.config.ts test/market-starter.test.ts
-cd backend-ts && bun test tests/app/host/runtime-plugin.test.ts
+cd backend-ts && bun test tests/database/plugin-registry-persistence.test.ts
 ```
 
 ## 目录

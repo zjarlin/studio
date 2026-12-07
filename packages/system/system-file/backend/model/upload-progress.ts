@@ -19,7 +19,7 @@
  * 前端 `${'`'}`${percent}` 之类的模板拼接对两种形状都成立，但有的调用点在做
  * `=== '0'` 这种比较 —— 换成数字不会报错，只会静默失效。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { FileUploadProgressOutput } from '../contract.ts'
 
 /** 一进快照：与协议**只差** `percent` 的推导（那一列是算出来的）。 */

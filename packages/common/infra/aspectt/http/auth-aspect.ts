@@ -33,7 +33,7 @@ import { defineAspect, type CompiledAspect } from '../shared/aspect.ts'
 import { currentContext } from './call-context.ts'
 import { routeTargetOf, ROUTE_KIND_MARK } from './route-target.ts'
 
-/** 平台默认的 401 文案（与 `@zjarlin/platform-http/shared` 的 `PLATFORM_ERROR_MESSAGES.authentication` 一致）。 */
+/** 平台默认的 401 文案（与 `@zjarlin/platform-http-contract/shared` 的 `PLATFORM_ERROR_MESSAGES.authentication` 一致）。 */
 export const DEFAULT_UNAUTHENTICATED_MESSAGE = '未登录'
 
 /** 鉴权切面的选项。 */
@@ -132,7 +132,7 @@ function principalInRouteContext(context: unknown): unknown {
 /**
  * 平台形状的 401。
  *
- * 字段与 `@zjarlin/platform-http/shared` 的 `platformError` 逐字一致：
+ * 字段与 `@zjarlin/platform-http-contract/shared` 的 `platformError` 逐字一致：
  * `kind` 是**平台错误种类**（适配器与 Elysia 的 `onError` 都按它查表），
  * `status` 是 HTTP 语义的状态码。本包不 import 那个工厂 —— 它也属于某个具体平台，
  * 而 `aspectt` 要能被任何宿主用；形状相同、来源独立是有意的。

@@ -6,7 +6,7 @@ import {
   isSuccessCode,
   TENANT_HEADER,
   VISIT_TENANT_HEADER
-} from '@zjarlin/platform-http/shared'
+} from '@zjarlin/platform-http-contract/shared'
 import { sessionTenantDrifted } from '@zjarlin/system-auth/shared'
 
 export function createRequestClient({

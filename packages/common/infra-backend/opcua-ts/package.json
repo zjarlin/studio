@@ -19,14 +19,14 @@
   ],
   "dependencies": {
     "@zjarlin/device-client-ts": "workspace:*",
-    "node-opcua-certificate-manager": "^2.187.0",
-    "node-opcua-client": "^2.187.0",
-    "node-opcua-data-value": "^2.187.0",
-    "node-opcua-nodeid": "^2.187.0",
-    "node-opcua-variant": "^2.187.0"
+    "node-opcua-certificate-manager": "2.189.0",
+    "node-opcua-client": "2.189.0",
+    "node-opcua-data-value": "2.189.0",
+    "node-opcua-nodeid": "2.189.0",
+    "node-opcua-variant": "2.189.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
+    "@types/bun": "1.4.5",
     "typescript": "6.0.3"
   }
 }

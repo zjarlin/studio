@@ -5,7 +5,7 @@
  *
  * | 出口 | 内容 | 谁在用 |
  * | --- | --- | --- |
- * | `./backend/catalog` | 设备协议目录（下拉 + 连接参数）、编解码能力清单 | 组件库、装配工作台、驱动插件页 |
+ * | `./backend/catalog` | 设备协议目录（下拉 + 连接参数）、编解码能力清单 | 组件库、装配工作台、驱动目录 |
  * | `./backend/mapping` | 平台 `driverId` → `plc4x-ts` 协议与连接参数 | 装配 worker、地址转换、试读 |
  * | `./backend` （本文件） | 上面两块 + 控制器与试连端口 | 宿主（`backend-ts`） |
  *
@@ -28,8 +28,11 @@
  */
 export {
   allDrivers,
+  builtinDriverDescriptors,
   connectionSupportsEvents,
+  driverDescriptorsWithRuntime,
   driversOf,
+  driversWithRuntime,
   protocolDriftOf,
   visibleDrivers,
   visibleDriversOf,
@@ -51,8 +54,10 @@ export {
   byteOrderToFormat,
   connectionOptionsOf,
   resolvePlcDriver,
+  runtimeDriverOfSource,
+  runtimeProtocolOf,
 } from './mapping.ts'
-export type { PlcProtocol, ResolvedDriver } from './mapping.ts'
+export type { PlcProtocol, ResolvedDriver, RuntimeDriverShape } from './mapping.ts'
 export { PLC_PROBE, resolvePlcProbe } from './probe.ts'
 export type { PlcProbe } from './probe.ts'
 export { DriverController } from './controller/driver-controller.ts'

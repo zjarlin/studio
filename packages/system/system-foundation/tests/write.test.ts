@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { boolOf, FoundationService, FoundationWriteService } from '../backend/index.ts'

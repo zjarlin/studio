@@ -3,7 +3,7 @@ import { resolveService } from '@zjarlin/cordis-ext/resolver'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { appConfig, getAccessToken, getTenantId, getVisitTenantId } from '@ui-kit/host'
 // 租户头名取自平台线协议：入站侧（`system-auth` 的 `parseTenantHeaders`）读的是同一个符号。
-import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http/shared'
+import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
 import {
   normalizeChatOptions,
   normalizeConversationPage,

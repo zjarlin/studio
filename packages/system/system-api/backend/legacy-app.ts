@@ -1,19 +1,6 @@
-import {
-  asRawResponse,
-  isPlatformError,
-  isRawRouteResponse,
-  platformError,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
-import {
-  KtorUrlDecodeException,
-  ktorDecodeUrlPathPart,
-  LEGACY_BODY_SHAPE_ERROR,
-  logRejectedRequest,
-  parseKtorSearchParams,
-  rawSearchOf,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { asRawResponse, isPlatformError, isRawRouteResponse, platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { KtorUrlDecodeException, ktorDecodeUrlPathPart, parseKtorSearchParams } from '@zjarlin/platform-wire/backend'
+import { LEGACY_BODY_SHAPE_ERROR, logRejectedRequest, rawSearchOf, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   NOT_HANDLED,

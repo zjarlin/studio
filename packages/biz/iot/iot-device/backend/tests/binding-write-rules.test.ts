@@ -30,7 +30,7 @@
  * 3. `thing-binding` 的 `create` 恒 400 是 JVM 缺陷，不复刻。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, platformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError, platformError } from '@zjarlin/platform-http-contract/shared'
 import type { ContractWriteValues } from '@zjarlin/system-contract-crud/backend'
 import {
   CapabilityBindingRule,

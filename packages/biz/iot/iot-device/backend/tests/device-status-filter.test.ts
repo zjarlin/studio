@@ -24,7 +24,7 @@ import {
   splitModelsOfDescriptors,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { AssetRoutes } from '../controller/asset-controller.ts'
 import { GrmAssetReadService } from '../service/grm-asset-read.ts'
 import type { AssetConditions, AssetPage, DeviceView } from '../model/asset-model.ts'

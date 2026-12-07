@@ -1,18 +1,21 @@
 <!--
-  组件页 = 这台产品/设备的能力来源，按「从哪儿来的」分三块：
-    1. 组件库：勾选即装配（产品是成套清单，设备是装配 + 逐个实例绑现场连接）；
-    2. 本体模型 + 本体协议：资产自己就是一台设备时，选它的物模型与协议模板；
-       私有能力：只属于这一台的属性/动作/事件，不发布进模型库。
-    3. 有效物模型：上面几块的并集（只读，用来核对最终会采到什么）。
+  组件页 = 这台产品/设备的**能力来源**，现在只有一种来源：组件。
 
-  「模型」曾经是独立页签，但它真正回答的问题只有「这台设备的能力从哪来」，
-  与组件是同一件事 —— 每个来源一段，用户不必在页签之间来回确认自己配的是同一台。
-  组件本身（协议 + 物模型）仍在独立的「组件库」入口维护，这里不提供第二份新建入口。
+  三层职责（`docs/features/iot-asset-ux-review/README.md` 的专题二）：
+    - 组件库持有物模型与协议种类（`ComponentDefinition` = 协议 + 物模型，不含寄存器地址）；
+    - 产品只绑定组件（成套清单：勾选 + 数量）；
+    - 设备只对组件带过来的物模型做点位绑定（在「接入」页按实例完成，寄存器地址也在那里）。
+
+  所以本页**不选本体模型、不配本体协议、不定义私有能力** —— 那三个入口已经收归组件库。
+  存量装配里还留着这三段时，`LegacyCapabilitiesMigration` 给一条显式转换路径，
+  不静默丢数据（后端仍按它们算有效物模型并集、拦空装配）。
+
+  「有效物模型」是这一页的结论（组件并集），只读；要看 JSON 或导出才点开。
 -->
 <template>
     <div v-if="config" class="assembly">
         <ComponentLibraryToolbar v-model:query="query" :title="title" :hint="hint" />
-        <!-- 旧产品把连接和点位直接存在产品上，先迁移成协议模板才能勾选组件。 -->
+        <!-- 旧产品把连接和点位直接存在产品上，先转成「只有协议种类」才能勾选组件。 -->
         <LegacyProductSetup v-if="
             context.kind === 'product' &&
             (config.connections.length ||
@@ -22,55 +25,47 @@
         " :model-value="config" @update:model-value="applyTemplate" />
         <el-alert v-if="error" :title="error" type="error" :closable="false" />
         <ProductTemplatePicker v-if="context.kind === 'device'" :context="context" />
+        <div v-if="context.kind === 'device'" class="copy-bar">
+            <el-button :icon="CopyDocument" plain @click="copyVisible = true">{{
+                t('iotAssembly.copyButton')
+            }}</el-button>
+            <span class="copy-hint">{{ t('iotAssembly.copyIntro') }}</span>
+        </div>
         <ComponentCatalogTable :title="title" :entries="rows" :count-of="countOf" :loading="loading"
             :empty-text="t('iotSetup.emptyLibrary')" :protocol-title="protocolTitle" :model-title="modelTitle"
-            @select="toggle" @count="setCount" />
+            :property-count="propertyCount" @select="toggle" @count="changeCount" />
         <LegacyComponentsNotice v-if="legacyComponents.length" :entries="legacyComponents" @remove="remove" />
         <ComponentInstances v-if="context.kind === 'device' && boundComponents.length" :components="boundComponents"
             :connections="config.connections" @remove="remove" />
-        <!-- 本体：资产自己接什么协议、用哪份物模型。放在组件之后是因为它只在
-             「这台设备本身就是一台表」时才用得上；有子设备时用户先勾组件。 -->
-        <div class="core-model">
-            <div class="heading">
-                <strong>{{ t('iotSetup.coreModel') }}</strong>
-                <span class="hint">{{ t('iotSetup.coreModelHint') }}</span>
-            </div>
-            <AssemblyModels ref="coreModelRef" :context="context" />
-        </div>
-        <PrivateAffordancesPanel ref="privateRef" :context="context" />
+        <!-- 存量迁移：只有装配里还留着本体模型 / 本体协议 / 私有能力时才出现。
+             能力现在只能来自组件，这三段要显式转掉，而不是被悄悄丢掉。 -->
+        <LegacyCapabilitiesMigration v-if="hasLegacyCapabilities" :context="context" />
         <EffectiveModelPanel :context="context" />
+        <!-- 拷贝结果只进草稿：顶部「保存配置」才是唯一落库入口（乐观锁按本设备比）。 -->
+        <CopyFromDevice v-if="copyVisible" :context="context" @close="copyVisible = false" />
     </div>
 </template>
 <script setup lang="ts">
+import { CopyDocument } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyConfiguration, ComponentDefinition, ComponentInstance } from '../shared/types.ts'
 import type { AssemblyContext } from '../shared/useAssembly.ts'
-import AssemblyModels from '../thing-model/AssemblyModels.vue'
-import PrivateAffordancesPanel from './PrivateAffordancesPanel.vue'
 import ComponentCatalogTable from './ComponentCatalogTable.vue'
+import CopyFromDevice from './CopyFromDevice.vue'
+import LegacyCapabilitiesMigration from './LegacyCapabilitiesMigration.vue'
 import ComponentInstances from './ComponentInstances.vue'
 import ComponentLibraryToolbar from './ComponentLibraryToolbar.vue'
 import EffectiveModelPanel from './EffectiveModelPanel.vue'
 import LegacyComponentsNotice from './LegacyComponentsNotice.vue'
 import LegacyProductSetup from './LegacyProductSetup.vue'
 import ProductTemplatePicker from './ProductTemplatePicker.vue'
+import { hasCapabilities, sectionsOf } from '../../../../../shared/private-model.ts'
 import { nextInstanceKey } from './componentKeys.mjs'
+import { propertyCountOf } from '../shared/modelProperties'
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
-// 本体模型面板与私有能力面板各有内部编辑状态（正在编辑的单元格、未提交的草稿）：
-// 装配工作台的「保存配置」必须先把它们提交掉，否则用户刚敲的名称不会被写进文档。
-const coreModelRef = ref<{
-    beforeLeave: () => Promise<boolean>
-    load: () => Promise<void>
-    validate: () => boolean
-}>()
-const privateRef = ref<{
-    beforeLeave: () => Promise<boolean>
-    load: () => Promise<void>
-    validate: () => boolean
-}>()
 const config = computed(() => props.context.configuration.value)
 const title = computed(() =>
     t(props.context.kind === 'product' ? 'iotSetup.billOfMaterials' : 'iotSetup.assembly')
@@ -82,6 +77,7 @@ const library = ref<ComponentDefinition[]>([])
 const query = ref('')
 const loading = ref(false)
 const error = ref('')
+const copyVisible = ref(false)
 const instances = computed(() => config.value?.components ?? [])
 /** 没有组件库 id 的旧条目：仍然有效、仍然采集，只是不在勾选表里。 */
 const legacyComponents = computed(() =>
@@ -93,6 +89,20 @@ const boundComponents = computed(() =>
 )
 const countOf = (catalogId: string) =>
     instances.value.filter((component) => component.catalogId === catalogId).length
+/**
+ * 装配里是否还留着「本体模型 / 本体协议 / 私有能力」。
+ *
+ * 判据与后端读侧一致：`modelId` 与 `protocol` 看是否非空，`privateModel` 看三段是否有内容
+ * （`hasCapabilities`，与 `assembly-plan` 的空装配校验同一个函数）。命中才渲染迁移提示，
+ * 新装配与已迁移的装配都不会看到它。
+ */
+const hasLegacyCapabilities = computed(() => {
+    const value = config.value
+    if (!value) return false
+    if (value.modelId) return true
+    if (value.protocol) return true
+    return hasCapabilities(sectionsOf(value.privateModel ?? null))
+})
 const rows = computed(() => {
     const keyword = query.value.trim().toLowerCase()
     return keyword
@@ -109,6 +119,10 @@ function protocolTitle(entry: ComponentDefinition) {
     const driver = props.context.drivers.value.find((item) => item.driverId === entry.protocol?.driverId)
     return driver?.name || entry.protocol?.protocolCode || '—'
 }
+/** 组件带了几个属性：数物模型文档，不再数恒为空的 `protocol.properties`。 */
+function propertyCount(entry: ComponentDefinition) {
+    return propertyCountOf(props.context.models.value, entry.modelId)
+}
 function applyTemplate(value: AssemblyConfiguration) {
     props.context.configuration.value = value
 }
@@ -118,23 +132,47 @@ async function toggle(entry: ComponentDefinition, checked: boolean) {
         setCount(entry, countOf(entry.id) + 1)
         return
     }
-    const bound = instances.value.filter(
-        (component) => component.catalogId === entry.id && component.connectionId
-    ).length
-    if (bound) {
-        try {
-            await ElMessageBox.confirm(
-                t('iotSetup.removeComponentConfirmBound', { title: entry.title, bound }),
-                t('iotSetup.removeComponent'),
-                { type: 'warning' }
-            )
-        } catch {
-            return
-        }
-    }
+    // 取消勾选等于把数量降到 0：与数量列共用同一条确认判据。
+    if (!(await confirmBoundRemoval(entry, 0))) return
     setCount(entry, 0)
 }
-/** 数量增减：只增删实例引用，键/标题/物模型/协议模板全部由服务端按组件库回填。 */
+/**
+ * 数量列的入口：减少前必须确认。
+ *
+ * 与取消勾选是同一件事的两条路径 —— 勾选框走 `toggle()`（有确认），数量列原先直接
+ * `setCount()`，把已绑现场连接的实例连同 `properties` / `actions` / `events` 一起删掉且零提示。
+ * 这里把两条路径收敛到同一个 `confirmBoundRemoval()`。
+ */
+async function changeCount(entry: ComponentDefinition, count: number) {
+    if (!(await confirmBoundRemoval(entry, count))) return
+    setCount(entry, count)
+}
+
+/**
+ * 即将被移除的实例里有已绑现场连接的就问一句。
+ *
+ * 只看**真正会被删掉的那几台**（从后往前保留前 N 个），不是「这个组件的全部实例」——
+ * 否则把 6 改成 5 也会因为「还有别的实例绑着」而弹确认，那是在问一句废话。
+ */
+async function confirmBoundRemoval(entry: ComponentDefinition, count: number): Promise<boolean> {
+    const doomed = instances.value
+        .filter((component) => component.catalogId === entry.id)
+        .slice(Math.max(count, 0))
+    const bound = doomed.filter((component) => component.connectionId).length
+    if (!bound) return true
+    try {
+        await ElMessageBox.confirm(
+            t('iotSetup.removeComponentConfirmBound', { title: entry.title, bound }),
+            t('iotSetup.removeComponent'),
+            { type: 'warning' }
+        )
+        return true
+    } catch {
+        return false
+    }
+}
+
+/** 数量增减：只增删实例引用，键/标题/物模型/协议全部由服务端按组件库回填。 */
 function setCount(entry: ComponentDefinition, count: number) {
     const value = config.value
     if (!value) return
@@ -150,7 +188,13 @@ function setCount(entry: ComponentDefinition, count: number) {
                 instanceKey,
                 title: entry.title,
                 modelId: entry.modelId,
-                protocol: entry.protocol
+                // 服务端仍会再归一一次；这里先只取协议种类，免得草稿里短暂出现
+                // 组件库留下的存量模板地址、让人误以为它会被带进设备。
+                protocol: {
+                    driverId: entry.protocol.driverId,
+                    protocolCode: entry.protocol.protocolCode,
+                    properties: []
+                }
             })
         }
         return
@@ -187,17 +231,9 @@ async function load() {
 }
 onMounted(load)
 defineExpose({
-    /** 两张内嵌编辑面板都要过：任一处标红都不许保存。 */
-    validate: () => (coreModelRef.value?.validate() ?? true) && (privateRef.value?.validate() ?? true),
-    beforeLeave: async () => {
-        if ((await coreModelRef.value?.beforeLeave?.()) === false) return false
-        return (await privateRef.value?.beforeLeave?.()) !== false
-    },
-    load: async () => {
-        await load()
-        await coreModelRef.value?.load?.()
-        await privateRef.value?.load?.()
-    },
+    // 本页不再内嵌编辑面板（本体模型 / 私有能力已收归组件库），没有需要提交或拦保存的内部草稿。
+    beforeLeave: async () => true,
+    load,
 })
 </script>
 <style scoped>
@@ -206,34 +242,15 @@ defineExpose({
     gap: 12px;
 }
 
-/* 本体模型 + 协议：与私有能力、有效物模型同一视觉层级（各自一块卡片），
-   不再用页签分隔 —— 它们回答的是同一个问题「这台设备有哪些能力」。 */
-.core-model {
-    display: grid;
-    gap: 10px;
-    padding: 16px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
-}
-
-.core-model > .heading {
+.copy-bar {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
     flex-wrap: wrap;
 }
 
-.core-model > .heading .hint {
-    font-size: 12px;
+.copy-hint {
     color: var(--el-text-color-secondary);
-}
-
-/* `AssemblyModels` 原本占据整个页签，自带 `height: 100%` + 纵向滚动。
-   嵌进本页后它的高度必须由内容决定，否则会把整页撑成两屏高的滚动区、
-   并且与外层滚动条打架（实测症状是「有效物模型被挤到看不见」）。 */
-.core-model :deep(.model-page) {
-    height: auto;
-    min-height: 0;
-    overflow: visible;
+    font-size: 12px;
 }
 </style>

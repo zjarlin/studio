@@ -12,7 +12,7 @@
   「某字段必须是对象 / 必须是非空字符串」的规则属于调用方的领域语义，留在调用方，
   不要搬进来把本包变成垃圾桶。
 - **不映射业务错误**：`parseJsonText` 只抛普通 `Error`（保留 `cause`），
-  要不要把它翻成 `platformError('validation', …)` 由调用方决定。本包不依赖 `@zjarlin/platform-http`。
+  要不要把它翻成 `platformError('validation', …)` 由调用方决定。本包不依赖 `@zjarlin/platform-http` / `platform-http-contract`。
 - **不提供宽松解析**：解析失败原样返回入参的宽松语义在 `@zjarlin/ui-kit` 的 `jsonParse`（前端表单配置用）。
   两套语义同时存在是刻意的，不要合并成一个带开关的函数。
 
@@ -67,7 +67,8 @@ stringifyJsonPreservingIntegers(body) // '{"id":2080523674778288136}'
 - 门的开关：`integerTextFidelityAvailable()` / `jsonSourceFidelityAvailable()` 只在测试与
   能力探测里用，业务代码不要靠它们分支。
 
-HTTP 请求体层继续从 `@zjarlin/platform-http/shared` 导入同名兼容导出；真正的实现只在本包。
+HTTP 请求体层（`@zjarlin/platform-wire/backend`）继续从本包导入并转发同名导出；真正的实现只在本包。
+（2026-12-07 拆包后 `platform-http/shared` 只剩一个转发壳：身份与错误语义在 `platform-http-contract`，编解码在 `platform-wire`。）
 
 ## 生命周期与错误
 

@@ -7,7 +7,7 @@
  * （`/root/wt-probe/f14.py`~`f19.py`），不是「看起来合理」。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   DEFAULT_CONTENT_TYPE,
   MAX_FILE_SIZE_BYTES,

@@ -58,16 +58,9 @@
  * 会把 `rawResponse` / `rawBody` 覆盖掉，症状是文件字节被多套一层信封、上传体不被转发。
  * 四组分栏统一叫「物联网资产」（理由见 {@link PRODUCT_META}）。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   crudDetailOf,
   excelDetailOf,

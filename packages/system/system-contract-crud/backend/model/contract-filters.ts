@@ -75,7 +75,7 @@
  * 「筛选没生效」变成无声的。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { TableFilter } from '@zjarlin/grm-db/backend'
 import {
   coerceBoolean,

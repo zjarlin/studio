@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { utcDateTimeTextOfDate } from '@zjarlin/date-kit/shared'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import { SmsCodeStore, SmsReadService, SmsService } from '@zjarlin/system-sms-ui/backend'
 import { AuthSmsService, AuthenticationServiceImpl, DatabaseAuthRepository } from '../backend/index.ts'

@@ -25,11 +25,9 @@ import type {
 } from '../../shared/assembly.ts'
 import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
-import { pointToPlcTag } from './address-converter.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import { readingToSample } from './sample-conversion.ts'
-import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
@@ -688,8 +686,7 @@ export class CollectionWorker {
         })
       } else {
         failureQuality = 'PLC_INIT_FAILED'
-        const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-        const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
+        const tags = points.map((point) => this.plc.tagOf(point, connection, 'read'))
         const session = await this.plc.ensure(connection, tags)
         failureQuality = 'PLC_READ_FAILED'
         for (const [index, tag] of tags.entries()) {

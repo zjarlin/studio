@@ -8,7 +8,7 @@
  * `请求参数 id 不能为空` 与 `请求参数 id 格式错误`。两处各写一遍，改文案时必然漏一处。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 const INTEGER_PATTERN = /^[+-]?\d+$/
 

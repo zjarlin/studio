@@ -50,7 +50,7 @@ import {
   splitModelsOfDescriptors,
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { writeWorkbook } from '@zjarlin/system-api/backend'
 import { AssetExcelService } from '../service/asset-excel.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'

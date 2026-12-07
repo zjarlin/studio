@@ -141,6 +141,13 @@ docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/infra-backend/plc4x-ts
   全是静默的：选得到但转换不了、字设备配成 BOOL 读回一段错位数据、地址差一位读错点。
 - 不要在本包另开第二份协议清单：`PLC_PROTOCOLS` 是唯一一份，`BUILTIN_DRIVERS` 与平台目录都从它取，
   `tests/plc4x-address.test.ts` 断言两者闭合。
+- 界面上的「协议族 → 系列」两级也住在本包：`shared/protocol-families.ts` 的
+  `PLC_PROTOCOL_FAMILIES`。它只回答分组与顺序（Modbus / Siemens S7 / MC / FINS / GE），
+  不回答「有没有这个协议」——那不是第二份清单。新增内置协议时**必须**同步加一条成员，
+  `tests/protocol-families.test.ts` 断言族表与 `PLC_PROTOCOLS` 不重不漏；漏登记的后果不是报错，
+  而是驱动装上了、级联选择器里找不到。`series` 是第二列显示名（`S7-1200 / 1500 / 300 / 400`），
+  不是协议名，落库与拼 URI 只认 `protocol`；归一只有 `normalizeProtocolName()` 一份。
+  页面要分组就调 `groupByProtocolFamily()`，不要在业务包里再 reduce 一张「族→协议」表。
 - 不要把 `shared/` 的内容改成依赖 `node:net` / `node:dgram` / `serialport` / `Buffer`——
   前端表单直接复用这些 schema。
 - 不要在本包写 `export *`：`backend/index.ts` 的顶层 `name` / `provide` / `Config` 是 Cordis

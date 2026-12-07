@@ -35,7 +35,7 @@
  * 有意偏离（偏离的不是 JVM，而是别的 TS 包）。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { Db, PageOrder, TableFilter } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'

@@ -54,7 +54,7 @@
  * 所以这里照抄「一条 `IN` + 按返回顺序过滤」，**不加 `ORDER BY`**；对拍脚本按
  * 行多重集比，不比顺序（`tests/user-read.test.ts` 的断言也是这样写的）。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   GRM_DB,
   type Db,

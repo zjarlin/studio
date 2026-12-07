@@ -29,12 +29,13 @@
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/plugin-loader": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@types/bun": "^1.4.2",
+    "@types/bun": "1.4.5",
     "typescript": "6.0.3"
   }
 }

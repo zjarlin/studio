@@ -124,6 +124,20 @@ const SCHEMA: readonly string[] = [
     private_model TEXT,
     updated_at TIMESTAMP
   )`,
+  // 保存路径会读已启用运行期驱动的声明快照；空表就是「没有源码驱动」。
+  // 列与 `V20270123_100000__iot_driver_source.sql` 一致，避免夹具与真迁移漂移。
+  `CREATE TABLE iot_driver_source (
+    id TEXT PRIMARY KEY,
+    protocol TEXT NOT NULL,
+    name TEXT NOT NULL,
+    source TEXT NOT NULL,
+    descriptor TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    hash TEXT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE TABLE iot_connection (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
@@ -665,6 +679,223 @@ describe('装配视图（真 sql.js）', () => {
     })
   })
 
+  test('保存：只勾组件、还没填地址也能存草稿', async () => {
+    await withFixture(async ({ db }) => {
+      // 驱动目录用的是真实标识：`plc4x:modbus-tcp` + `modbus-tcp`。
+      await insertFor(db, 'UPDATE iot_component_catalog SET protocol_configuration = ? WHERE id = ?', [
+        JSON.stringify({ driverId: 'plc4x:modbus-tcp', protocolCode: 'modbus-tcp', properties: [] }),
+        CATALOG,
+      ])
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      // 新语义：组件提供物模型，寄存器地址到「接入」页填。第一次勾选组件时
+      // 还没有任何 `properties`，这条草稿必须能保存；否则用户会被迫先编一个
+      // 假地址才能点保存。
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        modelId: null,
+        productId: null,
+        protocol: null,
+        connectionId: null,
+        components: [{
+          catalogId: CATALOG,
+          key: 'pump',
+          instanceKey: 'pump1',
+          title: '水泵 1',
+          modelId: COMPONENT_MODEL,
+          connectionId: null,
+        }],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [],
+        enabled: false,
+      }, '7')
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.components).toHaveLength(1)
+      // 组件模板里的地址不会被复制成现场点位。
+      expect(saved.configuration.properties).toEqual([])
+    })
+  })
+
+  test('保存：组件带模板地址也不再补点', async () => {
+    await withFixture(async ({ db }) => {
+      await insertFor(db, 'UPDATE iot_component_catalog SET protocol_configuration = ? WHERE id = ?', [
+        JSON.stringify({
+          driverId: 'plc4x:modbus-tcp',
+          protocolCode: 'modbus-tcp',
+          properties: [{ key: 'rpm', readAddress: 'holding-register:9:INT', scale: 0.1, offset: 0 }],
+        }),
+        CATALOG,
+      ])
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        modelId: null,
+        productId: null,
+        protocol: null,
+        connectionId: null,
+        components: [{
+          catalogId: CATALOG,
+          key: 'pump',
+          instanceKey: 'pump1',
+          title: '水泵 1',
+          modelId: COMPONENT_MODEL,
+          // 夹具里的组件点位 `rpm` 本来就绑在 B 柜，实例必须与它一致。
+          connectionId: CONN_B,
+        }],
+        // 现场连接按真实驱动目录标识提交；否则协议校验会先撞「驱动未安装或不匹配」。
+        connections: before.configuration.connections.map((connection) => ({
+          ...connection,
+          driverId: 'plc4x:modbus-tcp',
+          protocolCode: 'modbus-tcp',
+        })),
+        // 只保留组件点位：本体模型已被移除，`flow` 会按计划编译报「属性不存在」。
+        // 模板不能再凭空长出一条 `pump.pump1.rpm`。
+        properties: before.configuration.properties
+          .filter((point) => point.key.startsWith('pump.'))
+          // 夹具里的组件点位带二次项（可写），计划编译按真实规则拒绝；
+          // 本条只验「不补点」，用一份线性换算的现场点位。
+          .map((point) => ({ ...point, quadratic: 0 })),
+        actions: [],
+        events: [],
+        enabled: false,
+      }, '7')
+      // 本体点位 `flow` 随本体模型一起移除，只剩组件点位。
+      expect(saved.configuration.properties.map((point) => point.key)).toEqual(['pump.pump1.rpm'])
+      const rpm = saved.configuration.properties.find((point) => point.key === 'pump.pump1.rpm')
+      // 原有绑定是 `41001`，不是模板的 `holding-register:9`。
+      expect(rpm?.readAddress).toBe('41001')
+    })
+  })
+
+  test('保存：组件库里的存量模板地址不会进入组件实例', async () => {
+    await withFixture(async ({ db, raw }) => {
+      // 组件库那一行是改造前保存的：协议里带模板地址。读侧仍要能看见它
+      // （迁移提示与旧组件审计需要），但装配保存不能把它复制进设备实例。
+      const legacy = JSON.stringify({
+        driverId: 'plc4x:modbus-tcp',
+        protocolCode: 'modbus-tcp',
+        properties: [{ key: 'rpm', readAddress: 'holding-register:9:INT', scale: 0.5, offset: 2 }],
+      })
+      raw.run('UPDATE iot_component_catalog SET protocol_configuration = ? WHERE id = ?', [legacy, CATALOG])
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      // 第二次保存走的是「更新已有实例」分支：实例 id 原样带回去，组件仍按 catalogId 回填。
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        modelId: null,
+        productId: null,
+        protocol: null,
+        connectionId: null,
+        components: [{
+          id: COMPONENT,
+          catalogId: CATALOG,
+          key: 'pump',
+          instanceKey: 'pump1',
+          title: '水泵 1',
+          modelId: COMPONENT_MODEL,
+          // 旧前端还会把地址原样带回来；写侧必须在两处都归一。
+          protocol: JSON.parse(legacy),
+          connectionId: null,
+        }],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [],
+        enabled: false,
+      }, '7')
+      expect(saved.configuration.components).toHaveLength(1)
+      expect(saved.configuration.components[0]?.protocol?.properties).toEqual([])
+      expect(saved.configuration.properties).toEqual([])
+      // 落库原文也要是空数组：读侧归一化不能替写侧遮掩。
+      const row = raw.exec(
+        'SELECT protocol_configuration FROM iot_component_instance WHERE id = ?',
+        [COMPONENT],
+      )
+      const stored = JSON.parse(String(row[0]?.values[0]?.[0] ?? 'null'))
+      expect(stored).toMatchObject({ driverId: 'plc4x:modbus-tcp', protocolCode: 'modbus-tcp' })
+      expect(stored.properties).toEqual([])
+    })
+  })
+
+  test('保存：本体协议带存量模板地址也只落协议种类', async () => {
+    await withFixture(async ({ db, raw }) => {
+      // 夹具的本体协议在库里带着一条 `level` 模板地址。读侧先把它读回草稿，
+      // 再原样（并额外带一条写地址）提交保存 —— 这模拟旧前端与 HTTP 直调：
+      // 它们仍按旧契约把 `protocol.properties` 带回来。
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      expect(before.configuration.protocol?.properties).toHaveLength(1)
+      // 驱动目录用的是真实标识：`plc4x:modbus-tcp` + `modbus-tcp`。夹具里的
+      // 本体协议是旧写法，直接重存会先撞「驱动未安装或不匹配」，与本条用例
+      // 要验的「协议地址不落库」无关，所以按真实描述符改写后再提交。
+      const driverId = 'plc4x:modbus-tcp'
+      const protocolCode = 'modbus-tcp'
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        // 只留本体：组件清空，原有本体点位与连接保留，让这条用例只盯本体协议。
+        components: [],
+        // 现场连接按真实驱动目录标识提交；协议校验要求连接与本体协议一致。
+        connections: before.configuration.connections.map((connection) => ({
+          ...connection,
+          driverId,
+          protocolCode,
+        })),
+        connectionId: CONN_A,
+        // 组件已清空，组件点位 `pump.pump1.rpm` 会失去归属；本体模型里定义的是
+        // `level`（夹具的 `flow` 没有写进模型文档），所以提交一条 `level` 现场点位，
+        // 让计划编译只校验协议自洽，与本条要验的地址归一无关。
+        properties: [{
+          // 计划编译要求点位带属性实例标识；夹具里 `level` 还没有交互实例，
+          // 这里给一条草稿 id，与「接入」页新建点位时的形状一致。
+          id: '2080523674778288171',
+          key: 'level',
+          connectionId: CONN_A,
+          readAddress: '40002',
+          scale: 1,
+          offset: 0,
+          quadratic: 0,
+        }],
+        actions: [],
+        events: [],
+        // 旧前端带回来的模板地址：读地址来自库里，写地址是本轮新加的。
+        protocol: {
+          driverId,
+          protocolCode,
+          properties: [
+            { key: 'level', readAddress: '40001', writeAddress: '40003', scale: 0.1, offset: 0 },
+          ],
+        },
+        enabled: false,
+      }, '7')
+      // 回读：协议种类保留，模板地址为空；现场点位仍是「接入」页提交的那一条。
+      expect(saved.configuration.protocol).toMatchObject({
+        driverId,
+        protocolCode,
+        properties: [],
+      })
+      expect(saved.configuration.properties.map((point) => point.key)).toEqual(['level'])
+      // 落库原文也必须是空数组：读侧归一化不能替写侧遮掩。
+      const row = raw.exec(
+        'SELECT protocol_configuration FROM iot_assembly_state WHERE owner_id = ?',
+        [OWNER],
+      )
+      const stored = JSON.parse(String(row[0]?.values[0]?.[0] ?? 'null'))
+      expect(stored).toMatchObject({ driverId, protocolCode })
+      expect(stored.properties).toEqual([])
+    })
+  })
+
   test('保存与停用：19 位 revision 精确加一，不经过 Number 舍入', async () => {
     await withFixture(async ({ db }) => {
       await insertFor(db, 'UPDATE iot_assembly_state SET revision = ? WHERE owner_id = ?', [
@@ -702,7 +933,144 @@ describe('装配视图（真 sql.js）', () => {
   })
 })
 
+/**
+ * 组件的新语义：**只管协议种类 + 物模型，不管寄存器**。
+ *
+ * 这两条守的是本轮重构最容易回退的地方：
+ * - 组件保存时 `protocol.properties` 恒为空：存量模板地址在写回时被清掉；
+ * - 装配保存不再按组件模板补点：地址只来自设备「接入」页。
+ */
+describe('组件不持有寄存器（真 sql.js）', () => {
+  test('保存组件：显式传模板地址也不落库，存量的旧地址在下次保存时清空', async () => {
+    await withFixture(async ({ db, raw }) => {
+      const service = new ComponentCatalogService(db)
+      // 存量行：改造前保存过一次组件，协议里带了一条模板点位。
+      raw.run(
+        'UPDATE iot_component_catalog SET protocol_configuration = ? WHERE id = ?',
+        [JSON.stringify({
+          driverId: 'modbus-tcp',
+          protocolCode: 'MODBUS_TCP',
+          properties: [{ key: 'rpm', readAddress: '41001', scale: 0.5, offset: 2 }],
+        }), CATALOG],
+      )
+      // 读侧仍能看见存量地址：迁移提示要按它告诉用户「当时带了几条」。
+      expect((await service.list(null, '7'))[0]?.protocol.properties).toHaveLength(1)
+
+      // 写侧：即使调用方还按旧契约带上地址（HTTP 直调、旧前端），也只存协议种类。
+      const saved = await service.save({
+        id: CATALOG,
+        title: '水泵',
+        modelId: COMPONENT_MODEL,
+        protocol: {
+          driverId: 'modbus-tcp',
+          protocolCode: 'MODBUS_TCP',
+          properties: [{ key: 'rpm', readAddress: '41001', writeAddress: '41002', scale: 0.5, offset: 2 }],
+        },
+      }, '7')
+      expect(saved.protocol.properties).toEqual([])
+
+      const row = raw.exec('SELECT protocol_configuration FROM iot_component_catalog WHERE id = ?', [CATALOG])
+      const stored = JSON.parse(String(row[0]?.values[0]?.[0] ?? 'null'))
+      expect(stored.properties).toEqual([])
+      // 「属性不在物模型中 / 请填写点位地址」这两条旧校验不能复活：
+      // 上面的输入若还能触发它们，`save()` 会先抛错，本用例根本到不了这里。
+    })
+  })
+
+  test('保存装配：组件带了存量模板地址，也不会自动生成现场点位', async () => {
+    await withFixture(async ({ db, raw }) => {
+      // 夹具里的组件实例与组件定义都改成「改造前」的形状：协议里带模板地址。
+      // 驱动目录里的 Modbus TCP 是 `plc4x:modbus-tcp` / `modbus-tcp`；夹具的表里用的是
+      // 旧写法，本用例要走到「补点」那一段，所以按真实描述符改写。
+      const legacy = JSON.stringify({
+        driverId: 'plc4x:modbus-tcp',
+        protocolCode: 'modbus-tcp',
+        properties: [{ key: 'rpm', readAddress: '41001', writeAddress: '41002', scale: 0.5, offset: 2 }],
+      })
+      raw.run('UPDATE iot_component_catalog SET protocol_configuration = ? WHERE id = ?', [legacy, CATALOG])
+      raw.run('UPDATE iot_component_instance SET protocol_configuration = ? WHERE id = ?', [legacy, COMPONENT])
+
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      // 停用的草稿：不触发「启用采集要有可读点位」那条门禁，才能看出保存本身
+      // 有没有补点。组件点位清空，本体点位原样保留，方便对比。
+      const saved = await write.save('device', DEVICE, {
+        ...before.configuration,
+        expectedRevision: '3',
+        // 本体这一段也按新语义置空，只留一个「带了模板地址、还没接现场连接」的组件。
+        protocol: null,
+        connectionId: null,
+        components: before.configuration.components.map((component) => ({
+          ...component,
+          connectionId: null,
+          protocol: JSON.parse(legacy),
+        })),
+        connections: [],
+        properties: [],
+        enabled: false,
+      }, '7')
+
+      // 只有模板地址、没有现场绑定时，保存后仍然是 0 条 —— 地址必须由「接入」页写入。
+      expect(saved.configuration.properties).toEqual([])
+      expect(saved.revision).toBe('4')
+    })
+  })
+})
+
 describe('组件库（真 sql.js）', () => {
+  test('save：只存协议种类，忽略并清掉请求里带来的模板地址', async () => {
+    await withFixture(async ({ db }) => {
+      const service = new ComponentCatalogService(db)
+      const saved = await service.save({
+        title: '水泵',
+        modelId: COMPONENT_MODEL,
+        protocol: {
+          driverId: 'modbus-tcp',
+          protocolCode: 'MODBUS_TCP',
+          // 旧前端/旧脚本可能仍带模板地址；组件保存不能再因此报错，
+          // 也不能把地址留在租户级定义里。
+          properties: [{ key: 'rpm', readAddress: 'holding-register:0:INT', scale: 0.1, offset: 0 }],
+        },
+      } as never, '7')
+      expect(saved.protocol.properties).toEqual([])
+      // 读回原文：落库的就是空数组，不是「响应归一化」制造的假象。
+      const { rows } = await db.connection().query<{ readonly protocol_configuration: string }>(
+        'SELECT protocol_configuration FROM iot_component_catalog WHERE id = ?',
+        [saved.id],
+      )
+      expect(JSON.parse(rows[0]!.protocol_configuration).properties).toEqual([])
+    })
+  })
+
+  test('save：更新存量组件时一并清掉库里的模板地址', async () => {
+    await withFixture(async ({ db }) => {
+      await insertFor(db, 'UPDATE iot_component_catalog SET protocol_configuration = ? WHERE id = ?', [
+        JSON.stringify({
+          driverId: 'modbus-tcp',
+          protocolCode: 'MODBUS_TCP',
+          properties: [{ key: 'rpm', readAddress: 'holding-register:5:INT', scale: 1, offset: 0 }],
+        }),
+        CATALOG,
+      ])
+      const service = new ComponentCatalogService(db)
+      // 只改标题、协议原样带回来：地址仍必须被清掉。
+      const saved = await service.save({
+        id: CATALOG,
+        title: '水泵（改）',
+        modelId: COMPONENT_MODEL,
+        protocol: {
+          driverId: 'modbus-tcp',
+          protocolCode: 'MODBUS_TCP',
+          properties: [{ key: 'rpm', readAddress: 'holding-register:5:INT', scale: 1, offset: 0 }],
+        },
+      } as never, '7')
+      expect(saved.title).toBe('水泵（改）')
+      expect(saved.protocol.properties).toEqual([])
+      expect(saved.modelId).toBe(COMPONENT_MODEL)
+    })
+  })
+
   test('list：MODEL 边回填 modelId，关键字走 anyContains', async () => {
     await withFixture(async ({ db }) => {
       const service = new ComponentCatalogService(db)

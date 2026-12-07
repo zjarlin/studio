@@ -1,12 +1,23 @@
 import type { SystemTransport } from '../../transport.ts'
 
+/**
+ * 视图（菜单）行的前端形态。
+ *
+ * `id` / `parentId` 是**编号的字符串形态**：`system_menu.id` 是 `BIGINT`，读接口
+ * 一律按字符串下发，`el-tree` / `el-tree-select` 的 `node-key` 也按字符串比较。
+ * 这两处仍接受 `number` 只是为了兼容历史调用点（种子夹具、测试里写小整数），
+ * **新代码一律按字符串传**，不要在这里转回数字（19 位编号会丢末位）。
+ *
+ * 根节点的 `parentId` 有两个等价的写法：`null`（读接口的 `parent_id IS NULL`）
+ * 与 `'0'`（表单里的「主类目」）。统一走 `menu-parent.mjs` 的 `resolveParentId()`。
+ */
 export interface MenuVO {
-  id: number
+  id: number | string
   name: string
   permission: string
   type: number
   sort: number
-  parentId: number
+  parentId?: number | string | null
   path: string
   icon: string
   component: string
@@ -55,8 +66,9 @@ const menuWriteData = (data: Partial<MenuWrite>) => {
 // 删除菜单
 
 export interface MenuMoveCommand {
-  sourceId: number
-  targetId: number
+  /** 编号的字符串形态（十进制）。后端按非空 `Long` 解析，前端不做数值转换。 */
+  sourceId: number | string
+  targetId: number | string
   dropType: 'before' | 'after' | 'inner'
 }
 
@@ -83,8 +95,9 @@ export interface MenuSimpleVO {
  * 所以「移回主类目」必须走这里，不能用 update 拼一条只改 parentId 的请求。
  */
 export interface MenuParentCommand {
-  nodeId: number
-  parentId?: number | null
+  nodeId: number | string
+  /** `'0'` / `0` / `null` / 缺省都是归根。 */
+  parentId?: number | string | null
 }
 
 // 查询源码默认值是否存在，以及清除当前菜单的人工覆盖。
@@ -104,7 +117,7 @@ export function createMenuApi(transport: SystemTransport) {
     return request.get({ url: '/system/menu/list', params })
   }
 
-  const getMenu = (id: number) => {
+  const getMenu = (id: number | string) => {
     return request.get({ url: '/system/menu/get?id=' + id })
   }
 
@@ -119,7 +132,7 @@ export function createMenuApi(transport: SystemTransport) {
     return request.put({ url: '/system/menu/update', data: { id: data.id, ...menuWriteData(data) } })
   }
 
-  const deleteMenu = (id: number) => {
+  const deleteMenu = (id: number | string) => {
     return request.delete({ url: '/system/menu/delete?id=' + id })
   }
 
@@ -130,10 +143,10 @@ export function createMenuApi(transport: SystemTransport) {
   const changeParent = (data: MenuParentCommand) =>
     request.put<boolean>({ url: '/system/menu/change-parent', data })
 
-  const hasMenuDefaults = (id: number) =>
+  const hasMenuDefaults = (id: number | string) =>
     request.get<boolean>({ url: '/system/menu/metadata/exists', params: { id } })
 
-  const resetMenuDefaults = (id: number) =>
+  const resetMenuDefaults = (id: number | string) =>
     request.put<boolean>({ url: '/system/menu/metadata/reset', params: { id } })
 
   return {

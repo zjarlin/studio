@@ -6,11 +6,12 @@
             <el-col :xs="24" :sm="12"><el-form-item :label="t('iotAssembly.protocol')">
                     <el-input v-if="protocolMode === 'fixed'" :model-value="driver?.name || model.protocolCode"
                         readonly />
-                    <el-select v-else :model-value="model.driverId" :aria-label="t('iotAssembly.protocol')"
-                        @update:model-value="selectDriver">
-                        <el-option v-for="item in drivers" :key="item.driverId" :value="item.driverId"
-                            :label="item.name" />
-                    </el-select> </el-form-item></el-col>
+                    <!-- 可换协议时与组件向导共用同一个控件：族 → 系列两级级联。
+                         同一份「选哪条协议」的目录在两处各写一张平铺下拉，迟早出现
+                         「向导按族分好了、连接页还是一长串」的分叉。 -->
+                    <ProtocolSelect v-else :model-value="model.driverId" :drivers="drivers" :show-details="false"
+                        @update:model-value="selectDriver" />
+                </el-form-item></el-col>
         </el-row>
         <!-- 一种协议一块表单：Modbus 看主机/端口/从站（串口连接换成设备名 + 串口参数），
              S7 看机架/槽位/PDU，三菱看帧头四项，FINS 看节点号。
@@ -68,6 +69,7 @@ import {
 import { networkEndpoint, setNetworkEndpoint } from './connectionEndpoint.ts'
 import { laidOutNames, panelOf, serialLinkOptions } from './protocolPanels.ts'
 import SshTunnelPanel from './SshTunnelPanel.vue'
+import ProtocolSelect from '../authoring/ProtocolSelect.vue'
 const props = withDefaults(
     defineProps<{
         drivers: DriverDescriptor[]

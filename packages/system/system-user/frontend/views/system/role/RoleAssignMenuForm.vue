@@ -42,6 +42,7 @@ import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { resolveSystemServices } from '@ui-kit/system-services/services'
 import type { RoleVO } from '@ui-kit/system-services/system/role'
 import type { ElTree, FormInstance } from 'element-plus'
+import { uniqueIds } from '@zjarlin/ui-foundation/value/id'
 // 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
 // 后者的 `permission` 成员已在 2026-11-29 移除。`menu` 仍是旧聚合成员（本批范围外）。
 const menu = resolveSystemServices().menu
@@ -106,11 +107,15 @@ const submitForm = async () => {
     if (!valid) {
         return
     }
-    // 保存选中节点和半选中的父节点，过滤非数字树键。
-    const menuIds = [
+    // 保存选中节点和半选中的父节点。
+    //
+    // 树键是**编号字符串**（`system_menu.id` 是 19 位 `bigint`，`node-key` 按字符串匹配），
+    // 不能按 `typeof key === 'number'` 过滤 —— 那会把每一项都丢掉，提交出去是空集合，
+    // 后端 `assign-role-menu` 的语义是「全删全插」，于是保存一次就把该角色的菜单权限清空。
+    const menuIds = uniqueIds([
         ...treeRef.value.getCheckedKeys(false),
         ...treeRef.value.getHalfCheckedKeys()
-    ].filter((key): key is number => typeof key === 'number')
+    ])
     // 提交请求
     formLoading.value = true
     try {

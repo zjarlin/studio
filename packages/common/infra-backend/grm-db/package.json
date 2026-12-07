@@ -14,11 +14,13 @@
     "./sqljs": "./backend/driver/sqljs.ts",
     "./postgres": "./backend/driver/postgres.ts",
     "./sqlite-file-writer": "./backend/sqlite-file-writer.ts",
-    "./fixture-schema": "./backend/fixture-schema.ts"
+    "./fixture-schema": "./backend/fixture-schema.ts",
+    "./di": "./backend/sql-client-bean.ts"
   },
   "files": [
     "package.json",
     "AGENTS.md",
+    "docs",
     "backend",
     "!tests",
     "!**/tsconfig.json"
@@ -29,17 +31,18 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@ts-grm/core": "0.0.13",
-    "@ts-grm/sql": "0.0.13",
+    "@ts-grm/core": "0.0.14",
+    "@ts-grm/sql": "0.0.14",
+    "@zjarlin/cordis-ext": "workspace:*",
     "pg": "8.23.1",
-    "ts-grm-patches": "0.2.2",
+    "ts-grm-patches": "0.4.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
-    "@types/pg": "8.16.0",
-    "@types/sql.js": "^1.4.9",
-    "sql.js": "^1.16.0",
+    "@types/bun": "1.4.5",
+    "@types/pg": "8.23.1",
+    "@types/sql.js": "1.16.1",
+    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   }
 }

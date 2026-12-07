@@ -51,13 +51,8 @@ import {
   legacySingleParameter,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  defineRouteApp,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import type { TenantConditions, TenantPackageReadService, TenantReadService } from './tenant-read.ts'
 import type { TenantSiteService } from './tenant-site.ts'
 import {

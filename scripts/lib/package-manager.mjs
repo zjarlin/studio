@@ -17,7 +17,7 @@
 //
 // 没有 user agent（手动 `node scripts/assert-package-manager.mjs`、CI 里直接调用）时放行，
 // 不制造假失败。
-const PINNED = '1.4.2'
+const PINNED = '1.4.5'
 
 const INSTALL_HINTS = [
   '装 bun（版本与根 package.json 的 `packageManager` 一致：' + PINNED + '）：',
@@ -57,7 +57,7 @@ export function compareVersions(left, right) {
  * 大版本上。所以下限由 `engines.bun` 声明（根 `package.json`），这里只拒绝旧的。
  * CI（TeamCity / GitHub Actions）仍然钉死 1.4.2 —— 那里要的是可复现，不是最新。
  */
-export const MINIMUM_BUN = '1.4.2'
+export const MINIMUM_BUN = '1.4.5'
 
 /** 当前安装者（`npm` / `pnpm` / `yarn` / `bun`）；没有 user agent 时为空串。 */
 export function installerName(environment = process.env) {

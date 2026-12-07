@@ -34,7 +34,7 @@
  *
  * 文案逐字对齐，一处不改：前端把这些句子直接弹给用户，改了就是两套提示。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /** 比较运算符，长的在前（`>=` 必须优先于 `>`，否则 `a >= b` 会被读成 `a > (= b)`）。 */
 const COMPARISON_OPERATORS = ['>=', '<=', '==', '!=', '>', '<'] as const

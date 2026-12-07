@@ -21,11 +21,12 @@
   },
   "dependencies": {
     "@zjarlin/grm-db": "workspace:*",
-    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
+    "@types/bun": "1.4.5",
     "@zjarlin/entity-model": "workspace:*",
     "typescript": "6.0.3"
   }

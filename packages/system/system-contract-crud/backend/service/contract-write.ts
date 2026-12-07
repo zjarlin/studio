@@ -75,13 +75,8 @@
  * 而不是校验器里的第 N 条规则。
  */
 
-import {
-  platformError,
-  stringifyJsonPreservingIntegers,
-  userIdOf,
-  visitTenantIdOf,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { inject, multiInject, Single } from '@zjarlin/cordis-ext/backend'
 import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'

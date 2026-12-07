@@ -94,7 +94,13 @@ export interface PointConfiguration {
   readonly historyPrecision?: number | null
 }
 
-/** 本体/组件的协议模板（state / component 的 JSON）。 */
+/**
+ * 本体/组件的协议配置（state / component 的 JSON）。
+ *
+ * 新语义下它只表达协议种类（`driverId` / `protocolCode`）。`properties` 仍留在类型里，
+ * 是为了读回改造前的存量模板地址（迁移提示与旧条目审计）；装配写侧落库前会清空它，
+ * 设备现场点位只来自「接入」页。本体协议与组件实例协议共用这一条落库边界。
+ */
 export interface AssemblyProtocolConfiguration {
   readonly driverId?: unknown
   readonly protocolCode?: unknown

@@ -16,11 +16,18 @@ export interface MenuRecord {
   children?: MenuRecord[]
 }
 
-/** 侧栏节点携带的菜单身份，供宿主右键快捷管理回读；导航计算不解释它。 */
+/**
+ * 侧栏节点携带的菜单身份，供宿主右键快捷管理回读；导航计算不解释它。
+ *
+ * `menuId` / `menuParentId` 是**编号的字符串形态**：`system_menu.id` 是 `BIGINT`，
+ * 读接口按字符串下发，`el-tree` 的 `node-key` 与右键管理回填的表单也按字符串比较。
+ * 写成 `number` 会逼调用方在边界上再转一次，那一步既会丢 19 位编号的末位，
+ * 也会重新长出 `typeof === 'number'` 这种把字符串键整批丢掉的判据。
+ */
 export interface MenuNodeData {
-  menuId?: number
+  menuId?: string
   menuType?: number
-  menuParentId?: number
+  menuParentId?: string
   /**
    * 运行期资源编码：这类节点由 `runtime_resource` 派生，id 是字符串，
    * 因此没有 `menuId`。它的「上级」在资源登记的 `definition.menu.parentPath` 里（目录绝对路径）。

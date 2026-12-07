@@ -11,10 +11,8 @@ import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
 import { readingWithEngineering, removeEngineering } from '@zjarlin/plc4x-ts/shared'
 import type { ActionBinding, AssemblyView, PropertyConfiguration } from '../../shared/assembly.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
-import { pointToPlcTag } from './address-converter.ts'
 import { readingOfSample } from '@zjarlin/plc4x-ts/shared'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
-import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
 import { RuntimeTelemetryStore, type ClaimedOperation } from './telemetry-store.ts'
 
@@ -243,8 +241,7 @@ export class OperationWorker {
       await this.devices.write(connection, String(point.writeAddress), raw)
       return { state: 'SUCCEEDED' }
     }
-    const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-    const tag = pointToPlcTag(point, driver.protocol, 'write')
+    const tag = this.plc.tagOf(point, connection, 'write')
     await this.plc.ensure(connection, [tag])
     const sample = await this.plc.write(connection, tag.id, raw)
     if (sample.quality !== 'good') {
@@ -267,8 +264,7 @@ export class OperationWorker {
       const converted = readingWithEngineering(reading, point)
       return { quality: converted.quality, value: converted.value }
     }
-    const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-    const tag = pointToPlcTag(point, driver.protocol, 'read')
+    const tag = this.plc.tagOf(point, connection, 'read')
     await this.plc.ensure(connection, [tag])
     // 质量码与工程换算走库里的同一份口径（`readingOfSample()`），
     // 不要在这里再写一次 `quality === 'good' ? applyEngineering(...) : null`。

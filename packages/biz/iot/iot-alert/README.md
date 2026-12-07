@@ -1,9 +1,15 @@
-# 告警功能包（@zjarlin/iot-alert-ui）
+# 告警中心功能包（@zjarlin/iot-alert-ui）
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-alert-ui": "file:../studio/packages/biz/iot-alert"`（当前宿主就是 `file:`，
-不是 `link:`），告警配置 / 记录 / 接收人 / 通知策略 / 通知组五个页面与实时提醒通道就同时到位，
-不需要再引用包内任何深层文件。
+不是 `link:`），规则引擎 / 告警配置 / 记录 / 接收人 / 通知策略 / 通知组六个页面、告警中心
+流程壳与实时提醒通道就同时到位，不需要再引用包内任何深层文件。
+
+> 2026-12-07：原 `@zjarlin/iot-rule-ui` 整体并入本包。规则产生告警、告警链路的派发器
+> 又被规则运行时复用，两个半边本来就是一条链路；分仓的代价是「装一个依赖」要装两个，
+> 而且告警中心的三步流程壳横跨两个包，只能落在宿主 `ui/src/`。并入后页面 `component`
+> 与 URL 一字未变（文件仍在 `frontend/views/iot/rule/engine/`），菜单元数据由同步流程按
+> `component` 认领旧行，不需要数据迁移。
 
 > 三层分层口径（2026-11-19 起）：**检测规则**只判断异常并留痕，**通知策略**是收件人 / 渠道 /
 > 模板 / 重复间隔 / 静默 / 抑制的唯一事实来源，**自动化**负责受约束执行。
@@ -12,7 +18,7 @@
 
 ## 页面
 
-五个页面锚点都带 `v-meta`，由后端菜单 `component`（`iot/alert/config/index` 这类路径）装载，
+六个页面锚点都带 `v-meta`，由后端菜单 `component`（`iot/alert/config/index` 这类路径）装载，
 宿主不写第二份路由表。
 
 | 页面 | 组件路径（相对包根） | 路径（不写 `path` 时按文件位置推导） | 路由记录名（`defineOptions({ name })` 推导） |
@@ -22,8 +28,9 @@
 | 告警接收人 | `frontend/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
 | 通知策略 | `frontend/views/iot/alert/notify-policy/index.vue` | `/iot/alert/notify-policy` | `NotifyPolicyPage` |
 | 通知组 | `frontend/views/iot/alert/notify-group/index.vue` | `/iot/alert/notify-group` | `NotifyGroupPage` |
+| 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
 
-五条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
+六条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
 这类页面字段（要覆盖就加在各自锚点上）。「物联网」目录的 URL 由 `iot-device` 的
 同一层文件夹 `iot/` 决定（`mobile/` → `/mobile` 同理），页面段按文件位置推导；
 `component` 不带包名。
@@ -38,10 +45,12 @@
 
 ```
 pages.ts                              页面入口（import.meta.glob('./frontend/views/**')）
-frontend/views/iot/alert/public.ts          公开入口：实时提醒挂载点 + socket composable
 frontend/views/iot/alert/api/               告警配置、记录、推送人、通知策略、通知组、场景规则接口
 frontend/views/iot/alert/alarm/            实时通道（socket 纯函数 + composable + 宿主挂载点）
 frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/   五个页面（含各自的表单/接收方式子组件）
+frontend/views/iot/rule/engine/            规则引擎页（列表 + 表单 + 条件/动作/模拟面板 + 默认值纯函数）
+backend/service/rule-*.ts                  规则目录、编译、求值、调度、事件派发与运行时装配
+backend/rule-sql.ts                        规则域的方言适配（与告警侧 `sql.ts` 各持一份）
 ```
 
 - `api/*.ts` 按后端资源拆一份：`alert-config.ts`（`AlertConfigApi`，历史兼容）、`alert-record.ts`
@@ -58,6 +67,11 @@ frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/  
 - 子组件保持切片私有：`config/AlertConfigForm.vue`、`config/AlertReceiveTypes.vue`、
   `recipient/RecipientForm.vue` 不出现在任何公开导出里。
 - 状态值只认 `common_status` 字典口径：`1=开启/启用`、`0=关闭/停用`；列表 `dict-tag`、查询条件与表单 radio 必须同值同义，不要按 `0=启用` 硬编码。
+- 规则引擎页的明细（`RuleEngineForm` 取数/保存/校验/模拟、`RulePredicateEditor` 的嵌套
+  AND/OR/NOT、集合聚合与周期对比的边界）见
+  [engine/README.md](frontend/views/iot/rule/engine/README.md)。
+  `engine/rule-defaults.mjs` + `.d.mts` 是三个无副作用纯函数
+  （`defaultRule()` / `defaultAction(id)` / `defaultSimulationRange()`）。
 - 级别与渠道字典双方言同口径（`V20261119_130000__iot_alert_dictionary_alignment.sql`）：
   `iot_alert_level` = 1 提示 INFO / 3 警告 WARN / 5 错误 ERROR；
   `iot_alert_receive_type` = 1 短信 / 2 邮件 / 3 站内信 / 4 WebSocket 弹窗。
@@ -65,11 +79,17 @@ frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/  
 
 ## 边界与门禁
 
-- 对外只认 `frontend/views/iot/alert/public.ts`：目前导出
-  `AlarmNotificationHost`（宿主 `Layout` 挂一次，无可见 DOM）与 `useAlarmSocket`。
-  **没挂就没有实时通知**（也不会报错）：五个页面照常工作，只是不弹提醒。
+- 实时提醒的挂载点是 `frontend/layout-plugin.ts`（`Layout` 插件按清单子路径
+  `./layout-plugin` 装载），它引 `alarm/AlarmNotificationHost.vue`（无可见 DOM）。
+  **没装这个包就没有实时通知**（也不会报错）：五个页面照常工作，只是不弹提醒。
   `AlarmNotificationHost` 自己读 `appConfig.apiBase`，包内不读路由、不判断展示态。
+- 切片没有 `public.ts`：跨切片/宿主一律走包名导出（`@zjarlin/iot-alert-ui/...`），
+  不再有「谁都可以往公开入口塞一个导出」的第二条通道。
 - 切片内部文件不外泄：跨切片/宿主直连 `config/**`、`record/**`、`recipient/**`、`api/**` 属违规。
+- 规则引擎的 14 条端点全部由本包实现（`backend/controller/rule-engine-controller.ts`），
+  已退役的数据桥接不再注册占位路由；规则生命周期
+  `DRAFT → VALIDATED → PUBLISHED`（`DISABLED` / `ARCHIVED` 为旁支），
+  `update` / `publish` 带 `expectedVersion` 做乐观锁。
 - 门禁在仓库根跑一次：`node studio/scripts/feature-package-check/cli.mjs`
   （第 1/2 条包清单契约、第 3 条依赖声明、第 4 条平行目录、第 5 条跨切片直连、第 6 条悬空引用，
   非 0 即断构建）。旧文档里的 `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在，
@@ -95,6 +115,7 @@ frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/  
 | `api/rule-engine.ts` | `GET /iot/general-rule-engine/page`（告警配置关联规则选项） |
 | `api/scene-rule.ts` | `/iot/scene-rule/{page,get,simple-list,create,update,delete,delete-list}`（仅历史关联名称回显用 simple-list） |
 | `alarm/alarmSocket.mjs` | `GET {apiBase}/iot/alarm-ws?token=<accessToken>`（`ws:`/`wss:` 按页面协议切换） |
+| `shared/rule-api.ts` | `/iot/general-rule-engine/{catalog,page,get,create,update,validate,simulate,publish,enable,disable,delete,versions,executions}`（规则引擎，手写 Controller） |
 
 实时帧的主题与事件名是 `iot.fault-alarm`、`iot.fault-alarm.subscribe` 与
 `iot.fault-alarm.created / updated / recovered`，与后端 `IotAlarmEvent` 对齐；
@@ -103,8 +124,17 @@ frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/  
 ## 验证
 
 ```bash
-# 纯函数单测（9 个用例：地址拼接、订阅帧、帧解析、级别文案）
-cd studio/packages/biz/iot-alert && node --test frontend/views/iot/alert/alarm/alarmSocket.test.mjs
+# 单元测试（告警纯函数 + 规则编译/求值/事务边界）
+cd studio/packages/biz/iot-alert && bun test tests
+
+# 规则默认值纯函数
+cd studio/packages/biz/iot-alert && node -e "
+import('./frontend/views/iot/rule/engine/rule-defaults.mjs').then((m) => {
+  const r = m.defaultRule()
+  const ok = r.ruleCode === '' && r.when.type === 'CONDITION' && r.then.length === 1 && r.then[0].action === 'CREATE_ALARM'
+  console.log(ok ? 'rule-defaults ok' : 'rule-defaults FAILED'); process.exit(ok ? 0 : 1)
+})"
+
 
 # 类型（宿主侧，含页面包）
 cd ui && bun run typecheck
@@ -116,4 +146,4 @@ node studio/scripts/feature-package-check/cli.mjs
 界面验收在 182 流水线部署后做（本地可跑静态门禁与轻量检查）：
 告警配置能增删改查（历史兼容）、告警记录能按级别/处理状态筛选并能「处理」一条、
 接收人能维护手机号/邮箱、通知策略能配置级别→渠道组合并预览投递与创建静默、
-超管登录后右上角能收到实时通知。
+超管登录后右上角能收到实时通知；规则能建草稿、校验、模拟、发布启用。

@@ -56,7 +56,7 @@ studio 的 pin 却停在该包合入之前（包只在另一条分支上）。�
 
 ### 第 7 条为什么不能按「菜单前缀」判
 
-前缀太粗：`iot-device/` 会被 `@zjarlin/iot-device-ui` 覆盖，所以 `iot-alert`、`iot-rule` 整个包都没装，
+前缀太粗：`iot-device/` 会被 `@zjarlin/iot-device-ui` 覆盖，所以 `iot-alert`、`iot-rule`（当时还是独立包）整个包都没装，
 「前缀下有没有页面」照样通过——这条判定对那次事故完全失效。
 
 改成按 component 判：先算出「最终仍下发」的 component，再看它由谁提供。

@@ -58,7 +58,7 @@
  * 没有 `id` 时 JVM 抛 Jimmer 的 `SaveException` → 500 英文栈；这里回一句中文 500，
  * 与岗位、部门、短信同一处置（台账已记账）。
  */
-import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type OrmSession } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'

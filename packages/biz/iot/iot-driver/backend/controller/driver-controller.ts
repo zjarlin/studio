@@ -6,8 +6,7 @@
  * 它回答的全是**驱动域**的问题：「平台上有哪些协议」（目录）、「每条协议能填哪些
  * 连接参数」（声明）、「这份配置连得上吗」（试连）、「报文编解码能力有哪些」。
  * 装配包只消费其中的结果（下拉项、表单 schema），不该是它的生产者 —— 拆包前
- * 这三份实现全在 `iot-assembly/backend`，于是驱动插件页（在 `iot-driver`）要
- * 反向穿过两个包才能列出驱动。
+ * 这三份实现全在 `iot-assembly/backend`，于是驱动目录要反向穿过两个包才能列出驱动。
  *
  * ## 端点是「Kotlin 已声明 + TS 已实现」的并集
  *
@@ -39,9 +38,8 @@
  *
  * ## 试连为什么是 `GET /test?driverKey=` 而不是 `POST /health-check`
  *
- * 前端 `driver-api.ts` 与 `driverTestCurl.ts` 都按前者调用（详情页的「测试」按钮、
- * curl 弹窗），而 Kotlin 那三条 `*-preview` 前端从未调用过。按**真实调用点**实现，
- * 不按 Kotlin 的类结构实现 —— 后者会造出「实现了但没人调」的端点。
+ * 前端按前者调用，而 Kotlin 那三条 `*-preview` 前端从未调用过。按**真实调用点**
+ * 实现，不按 Kotlin 的类结构实现 —— 后者会造出「实现了但没人调」的端点。
  *
  * 试连的入参是**连接配置**（`driverKey` + 可选 `url`），不是「驱动名」：驱动本身
  * 是代码，没有「连得上/连不上」这回事，能连上的是某台设备。所以 `url` 缺省时
@@ -55,12 +53,14 @@ import {
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
-import { Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
-import { driversOf, visibleDriversOf } from '../catalog/driver-catalog.ts'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { driverDescriptorsWithRuntime, visibleDriversWithRuntime } from '../catalog/driver-catalog.ts'
 import { listCapabilities } from '../catalog/capability-catalog.ts'
+import { enabledRuntimeDescriptors } from '../runtime/directory.ts'
 import { PLC_PROBE, resolvePlcProbe } from '../probe.ts'
 import type {
   Capability,
@@ -207,9 +207,13 @@ function testCurlOf(driver: DriverDescriptor): IotDriverTestCurlVO {
  * 但必须写清这次测的是示例而不是现场配置 —— 否则现场配错时，运维会看着
  * 「示例地址连不上」这条去查设备，而不是去查自己填的地址。
  */
-function probeResponse(driverKey: string, url: string | null): Promise<IotDriverHealthVO> | IotDriverHealthVO {
-  const driver = driversOf().find((item) => item.driverId === driverKey)
-    ?? driversOf().find((item) => normalizeProtocol(item.driverId) === normalizeProtocol(driverKey))
+async function probeResponse(
+  directory: readonly DriverDescriptor[],
+  driverKey: string,
+  url: string | null,
+): Promise<IotDriverHealthVO> {
+  const driver = directory.find((item) => item.driverId === driverKey)
+    ?? directory.find((item) => normalizeProtocol(item.driverId) === normalizeProtocol(driverKey))
   if (driver === undefined) {
     throw platformError('notFound', `驱动 ${driverKey || '(空)'} 不存在`)
   }
@@ -256,11 +260,13 @@ export class DriverController extends ApiController {
   readonly routeKey = ROUTE_KEY
   readonly routeApp: RouteApp<HttpContext>
 
-  constructor() {
+  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection'>) {
     super()
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('/list', () => {
-        return visibleDriversOf().map(driverVoOf)
+      .get('/list', async () => {
+        // 已启用的运行期驱动也要出现在目录里；只读声明快照，不执行作者源码。
+        const directory = await this.directory()
+        return directory.map(driverVoOf)
       }, { detail: DRIVER_DETAILS.LIST })
       .get('/capabilities', () => {
         return listCapabilities()
@@ -287,14 +293,27 @@ export class DriverController extends ApiController {
       .get('/rest-endpoint-list', () => {
         return [] as IotDriverRestEndpointVO[]
       }, { detail: DRIVER_DETAILS.REST_ENDPOINTS })
-      .get('/test', ({ request }) => {
+      .get('/test', async ({ request }) => {
         const query = new URL(request.url).searchParams
-        return probeResponse(query.get('driverKey') ?? '', query.get('url'))
+        return await probeResponse(await this.directory(), query.get('driverKey') ?? '', query.get('url'))
       }, { detail: DRIVER_DETAILS.TEST })
-      .get('/match', ({ request }) => {
+      .get('/match', async ({ request }) => {
         const protocolKey = new URL(request.url).searchParams.get('protocolKey') ?? ''
-        return matchOf(protocolKey)
+        return matchOf(protocolKey, await this.directory())
       }, { detail: DRIVER_DETAILS.MATCH }))
+  }
+
+  /**
+   * 静态内置 + 已启用运行期声明。
+   *
+   * 运行期行只贡献**已注册且启用**的协议；坏声明由宽松读取跳过。可见性仍走
+   * `visibleDriversWithRuntime()` 的同一判据：一条只在库里存在、worker 没装载的
+   * 驱动不能出现在下拉或试连目录里。
+   */
+  private async directory(): Promise<readonly DriverDescriptor[]> {
+    const runtime = await enabledRuntimeDescriptors(this.db)
+    const descriptors = driverDescriptorsWithRuntime(runtime)
+    return visibleDriversWithRuntime(descriptors, runtime.map((item) => item.protocol))
   }
 }
 
@@ -318,13 +337,13 @@ function groupByVendor(capabilities: readonly Capability[]): IotDriverCapability
  * `autoBindable` 只在**恰好一条**候选、且该候选出现在界面下拉（`visibleDriversOf`）
  * 时为真：多条候选时页面必须让人选，否则「自动绑定」会挑一个用户看不见的实现。
  */
-function matchOf(protocolKey: string): IotDriverMatchVO {
+function matchOf(protocolKey: string, directory: readonly DriverDescriptor[]): IotDriverMatchVO {
   const target = normalizeProtocol(protocolKey)
   const candidates = listCapabilities()
     .filter((item) => normalizeProtocol(item.capabilityKey) === target)
     .map((item) => capabilityVoOf(item, item.capabilityKey, item.displayName))
-  const drivers = driversOf().filter((item) => normalizeProtocol(item.code) === target)
-  const visible = new Set(visibleDriversOf().map((item) => item.driverId))
+  const drivers = directory.filter((item) => normalizeProtocol(item.code) === target)
+  const visible = new Set(directory.map((item) => item.driverId))
   const autoBindable = candidates.length === 1 && drivers.length === 1 && visible.has(drivers[0]?.driverId ?? '')
   const first = candidates[0]
   return {

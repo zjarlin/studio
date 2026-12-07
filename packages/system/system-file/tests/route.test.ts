@@ -16,13 +16,9 @@
  * 的文件头。**这一份是快照**：用例不该为了让实现变绿而改动，改了要先回 182 重打。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
-import {
-  NOT_HANDLED,
-  ROUTE_BUSINESS_CODE,
-  isRawRouteResponse,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
+import { isRawRouteResponse } from '@zjarlin/platform-http-contract/shared'
+import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   FILE_NOT_EXISTS,
   FileApplicationService,

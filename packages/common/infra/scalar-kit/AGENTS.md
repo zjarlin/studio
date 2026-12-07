@@ -55,8 +55,9 @@
   不要写跨包深层相对路径，也不要在功能文件里再抄一份 `optionalText` / `boolOf`。
 - 别名已登记在两处，新增入口要同步：`studio/scripts/feature-package-check/aliases.mjs`
   与宿主 `ui/vite.config.ts` 的 `resolve.alias`；`ui/package.json` 与 `backend-ts/package.json`
-  也已声明依赖。**当前仓内还没有 import 点**（`git grep '@zjarlin/scalar-kit'` 除本包与登记面外无命中），
-  迁移按包逐个进行，不要一次性全改。
+  也已声明依赖。**2026-11 起仓内已有 import 点**（`entity-model` / `system-api` / `system-foundation`
+  等 10 个包，另有 2026-12 追加的 `ui-foundation` 与 4 个 IoT/系统包，见下文「真实消费入口」），
+  这张清单是历史记录、不是现状断言 —— 迁移仍按包逐个进行，不要一次性全改。
 
 ## 公共 API
 
@@ -70,6 +71,7 @@
 | `intOf(value)` | 宽容整数 | `toInt()` 语义：`Math.trunc` 截断，非有限值 → `null`；**不拒收越界值** |
 | `intOrUndefined(value)` | 键缺失整数 | 同 `intOf`，但「没值」是 `undefined` |
 | `longText(value)` | 十进制字符串 | `bigint` 列用；`number` 走到这里说明 SQL 层漏了 `cast(... as text)`，越界**抛** |
+| `integerTextOrUndefined(value)` | 键缺失（加严） | `null` / `undefined` / **非整数字面量**（`''`、`'1.0'`、`' 1'`、`'runtime-resource:x'`）→ `undefined`；`number` 是整数且越界**抛**（同 `longText`；`1.5` / `NaN` 回 `undefined`）；**只判形态、不归一**（`'007'` 原样返回） |
 | `boolOf(value)` | 布尔（缺失当 false） | 认 `boolean` / `0`-`1` 数字 / `'t'` `'true'` `'1'` 文本；`null` 当 `false` |
 | `boolOr(value, fallback)` | 布尔（缺失用领域兜底） | 同 `boolOf`，但 `null` / `undefined` → 调用方给的 `fallback`（`visible` / `keepAlive` 这类老表的语义是「NULL 意味着启用」） |
 | `boolOrNull(value)` | 布尔（可缺失） | 同 `boolOf`，但 `null` / `undefined` → `null`（NULL 与 false 必须能区分） |
@@ -140,6 +142,17 @@ const row = {
 同理 `system-user` 的 `nullableBoolean` 保留本地实现：它要把「认不出的文本」与 `NULL` 都回
 `null`，而 `boolOr`/`boolOrNull` 会把它当 `false`。
 
+2026-12 的全仓清点追加两处：
+
+- `ui-foundation/value/id.ts`：`toIntText` 改成 `integerTextOrUndefined` 的薄别名 ——
+  「编号是不是十进制整数」这条判据不再在 UI 侧另存一份正则。
+- `iot-alert` / `iot-device` / `system-file` / `system-mail`：与 `textOf` / `optionalText`
+  **逐字相同**的本地实现已删掉，改成同名薄导出（`const textOf = optionalTextOf`）。
+  清点时其余 49 处同名函数**故意没动**：它们是取参包装（`optionalText(body, field)`）、
+  带业务文案的断言（`throw platformError('validation', '请求参数 X 不能为空')`）、
+  三态布尔（缺值要区分 `null` 与 `false`）、严格文本（只认 `string`，不 `String()` 数字）
+  与 `numberOf` 家族的方言解析，替换会改契约而不是去重。
+
 ## 与相邻模块的分工
 
 | 场景 | 用哪个 | 为什么 |
@@ -160,13 +173,15 @@ cd studio/packages/common/infra/scalar-kit && bun run typecheck   # tsc --noEmit
 cd studio && bun run test:scalar-kit
 ```
 
-当前 16 条用例，逐条钉住三种口径与两个组合口径：`optionalText` 保留空串、`optionalTextOrUndefined` 不产出 `null`、
+当前 23 条用例，逐条钉住三种口径与两个组合口径（前 16 条）、Java 整数判据（6 条）与新加的加严变体（1 条）：`optionalText` 保留空串、`optionalTextOrUndefined` 不产出 `null`、
 `textOf` 兜底成 `''`、`trimmedOrNull` 把纯空白清成 `NULL`、`intOf` 的 `toInt()` 截断、
 `longText` 对越界数字抛 `/cast/`（并留了「雪花号经 `Number()` 会舍」的对照）、
 `boolOf('0')` 是 `false` 而 `Boolean('0')` 是 `true`、`boolOrNull` 区分 NULL 与 false、
 `nullableSafeInteger` 的 `${label}非法`、`requiredInteger` / `requiredText` 的 `${label}缺失`
 与「不 trim」、`safeIntegerOf` 拒收小数与越界、`trimmedTextOrUndefined` 的 trim + 键缺失、
-`boolOr` 的领域兜底只在缺失时生效。
+`boolOr` 的领域兜底只在缺失时生效；`integerTextOrUndefined` 只放行整数字面量
+（`'1.0'` / `' 1'` / `'runtime-resource:x'` 回 `undefined`）、越界 `number` 抛 `/cast/`、
+`'007'` 不归一（对照组是 `javaLongOrNullOf('007')` 为 `'7'`）。
 
 ## 扩展规则
 

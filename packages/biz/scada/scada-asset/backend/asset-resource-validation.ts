@@ -28,7 +28,7 @@
  * 与 Kotlin 那两支本来就是同一份规则的两处落点，那边复用是「同一能力一份实现」，
  * 这边各自移植是「两份不同的能力」。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { ScadaAssetView } from '../shared/index.ts'
 import { dashboardScreens, dashboardVariables } from './asset-references.ts'
 import {

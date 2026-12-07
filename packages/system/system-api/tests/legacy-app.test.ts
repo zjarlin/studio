@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
-import { platformError, rawResponse, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, rawResponse, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { LegacyHttpApplication } from '../backend/legacy-app.ts'
 import { LEGACY_INVALID_TOKEN_MESSAGE, NOT_HANDLED } from '../shared/index.ts'
 import type { LegacyRouteModule, LegacyRouteRequest, SystemRequestContextResolver } from '../shared/index.ts'

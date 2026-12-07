@@ -1,7 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
-import { parseJsonPreservingIntegers, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
+import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { mqttEventDataOf, mqttEventSelectionOf } from '@zjarlin/mqtt-ts/shared'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import {

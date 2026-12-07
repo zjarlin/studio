@@ -89,7 +89,7 @@ describe("isJsonObject", () => {
  * `stripJsonDirectives` 的**身份**语义（不是「内容相同」）。
  *
  * 这条不是洁癖：`jsonb` 列的 19 位整数原文靠 `WeakMap<父容器, 槽位>` 记着
- * （`@zjarlin/platform-http/shared` 的 `stringifyJsonPreservingIntegers`）。
+ * （本包 `stringifyJsonPreservingIntegers`；`platform-wire/backend` 只是转发导出）。
  * 上一次这里一律 `Object.fromEntries(...)` 重建整棵树，于是**没有** `$index` 的
  * 正常提交也会把 `2121000000000000009` 写成 `…000` —— 缺陷只在空表 + 19 位编号上现形。
  */

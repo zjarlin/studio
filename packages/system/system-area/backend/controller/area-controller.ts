@@ -1,14 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  queryFirst,
-  queryText,
-  receiveJsonBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { ApiController, defineRouteApp, queryFirst, queryText, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 // 文档字段的形状（`summary` + `tags`）与平台 `RouteMeta` 是同一件事的两种写法：
 // `LegacyRouteDetail` 是「喂给 `{ detail }` 的那个对象」，用它而不是就地写字面量，
 // 是为了让「少写 `tags`」在编译期就红，而不是等接口库里那张卡片掉进未分组。

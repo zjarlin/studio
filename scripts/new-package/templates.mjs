@@ -127,7 +127,7 @@ import {
   queryText,
   type RouteApp
 } from '@zjarlin/platform-http/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 // 注入的是**后端实现类**（类自身作 token），不是 \`shared/\` 的抽象契约：
 // 抽象契约已被前端 HTTP 适配器认领，两者共用一个 token 会得到 Ambiguous bindings。
 import { __PASCAL__Service } from '../service/__KEBAB__-service.ts'
@@ -436,7 +436,8 @@ function manifest(kind, { name, description, title }) {
     Object.assign(dependencies, {
       '@zjarlin/cordis-ext': 'workspace:*',
       '@zjarlin/grm-db': 'workspace:*',
-      '@zjarlin/platform-http': 'workspace:*'
+      '@zjarlin/platform-http': 'workspace:*',
+      '@zjarlin/platform-http-contract': 'workspace:*'
     })
   }
   const peerDependencies = {}

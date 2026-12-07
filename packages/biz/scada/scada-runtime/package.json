@@ -44,9 +44,9 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@deepseek-ai/cordis": "^4.1.0",
-    "echarts": "^5.5.0",
+    "echarts": "^6.1.0",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
-    "vue-router": "^4.4.5"
+    "vue-router": "^5.6.1"
   }
 }

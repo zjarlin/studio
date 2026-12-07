@@ -416,3 +416,7 @@ export class HttpAlarmLifecycleService extends AlarmLifecycleService {
         return this.request.post<boolean>({ url: '/iot/alarm-lifecycle/recover', data: { alarmId: id } })
     }
 }
+
+// 规则引擎的 HTTP 默认实现（`@@Single(RuleEngineService)`）。
+// 与告警侧同住 `./di` 入口：宿主只 import 这一个模块就同时登记两组服务。
+export * from './rule-api.ts'

@@ -46,7 +46,7 @@
  * 两条都要读，因为两条都真实存在（前者 11 条、后者 30 条，逐条见台账）。
  */
 
-import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { Db } from '@zjarlin/grm-db/backend'
 
 /** 旧协议认的四种方法（与 `platform-http` 的 `RouteSpec.method` 同一口径）。 */

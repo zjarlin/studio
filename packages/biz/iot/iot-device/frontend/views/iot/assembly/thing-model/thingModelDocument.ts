@@ -385,7 +385,7 @@ export function validateThingModelRows(rows: ThingModelRows): string[] {
   duplicateKeys(events).forEach((key) => errors.push(`事件标识重复：${key}`))
   properties.forEach((row) => {
     const label = text(row.key) || '属性'
-    // 同时只读+只写会让该属性在模板点位页两个地址框都被禁用，组件永远无法采集。
+    // 同时只读+只写会让「接入」页的两个地址框都不可填，组件永远无法采集。
     if (row.readOnly && row.writeOnly) errors.push(`${label}不能同时标记「只读」和「只写」`)
     const minimumText = text(row.minimum)
     const maximumText = text(row.maximum)
@@ -455,4 +455,88 @@ export function moveRow<T>(rows: T[], index: number, delta: number): void {
   if (target < 0 || target >= rows.length) return
   const [row] = rows.splice(index, 1)
   rows.splice(target, 0, row)
+}
+
+/**
+ * 两份物模型文档是否会让「保存」产生任何实质变化。
+ *
+ * 判据是「再发布一版会不会带来任何可观察变化」，不是「字符串是否逐字相同」。两条都要满足：
+ *
+ * 1. **编辑器往返形态一致** —— 两边都先过 `parseThingModelRows()` +
+ *    `buildThingModelDocument()`（这正是 `ThingModelDraft` 打开文档后回写的那条路径），
+ *    这样键顺序、编辑器补出的空段落、以及网格把数值列写回数字这类差异不会被当成改动，
+ *    否则「打开组件、点保存」每次都多出一个空版本。
+ * 2. **原样语义也一致** —— 只剔掉服务端每次发布都会改写的顶层 `id`、补齐缺省字段、
+ *    忽略键顺序。这一条防的是反向事故：编辑器的往返是有损的（例如手写 JSON 里的
+ *    `minimum: "0"` 字符串会被网格归一掉），若只看第 1 条，用户改的是往返表达不了的内容，
+ *    就会被判成「没改」而静默丢掉。宁可多发布一版，也不能吞掉用户的编辑。
+ *
+ * 数组保持有序（枚举取值顺序有意义）。任一边解析不了就返回 `false`：
+ * 坏文档不能当成「没改」，否则刚打坏的内容会被静默丢掉。
+ */
+export function sameThingModelDocument(left: unknown, right: unknown): boolean {
+  const canonicalLeft = canonicalModelDocument(left)
+  const canonicalRight = canonicalModelDocument(right)
+  if (canonicalLeft === undefined || canonicalRight === undefined) return false
+  if (!jsonEquals(canonicalLeft, canonicalRight)) return false
+  const semanticLeft = semanticModelDocument(left)
+  const semanticRight = semanticModelDocument(right)
+  if (semanticLeft === undefined || semanticRight === undefined) return false
+  return jsonEquals(semanticLeft, semanticRight)
+}
+
+/** 文档 → 编辑器往返后的对象；空串、非对象、解析失败都返回 `undefined`。 */
+function canonicalModelDocument(value: unknown): JsonObject | undefined {
+  const trimmed = text(value).trim()
+  if (trimmed === '') return undefined
+  try {
+    const rows = parseThingModelRows(trimmed, { lockKeys: true })
+    const rebuilt: unknown = JSON.parse(buildThingModelDocument(rows))
+    return isObject(rebuilt) ? normalizeModelDocument(rebuilt) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 文档 → 原样对象（只做不改变语义的归一化）；空串、非对象、解析失败都返回 `undefined`。 */
+function semanticModelDocument(value: unknown): JsonObject | undefined {
+  const trimmed = text(value).trim()
+  if (trimmed === '') return undefined
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    return isObject(parsed) ? normalizeModelDocument(parsed) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 剔除发布时由服务端重写的顶层 `id`，并把缺省字段补成默认值。
+ *
+ * `properties` / `actions` / `events` 缺席与空对象同义：全仓消费方都按
+ * `isRecord(definition.properties) ? … : {}` 读，编辑器回写时也总会补上这三个键。
+ */
+function normalizeModelDocument(document: JsonObject): JsonObject {
+  const normalized: JsonObject = { ...document }
+  delete normalized.id
+  if (normalized['@context'] === undefined) normalized['@context'] = thingModelContext
+  if (normalized['@type'] === undefined) normalized['@type'] = thingModelType
+  if (normalized.title === undefined) normalized.title = ''
+  if (normalized.description === undefined) normalized.description = ''
+  for (const section of ['properties', 'actions', 'events']) {
+    if (normalized[section] === undefined) normalized[section] = {}
+  }
+  return normalized
+}
+
+function jsonEquals(left: unknown, right: unknown): boolean {
+  if (left === right) return true
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+    return left.every((item, index) => jsonEquals(item, right[index]))
+  }
+  if (!isObject(left) || !isObject(right)) return false
+  const leftKeys = Object.keys(left)
+  if (leftKeys.length !== Object.keys(right).length) return false
+  return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && jsonEquals(left[key], right[key]))
 }

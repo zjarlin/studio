@@ -24,7 +24,7 @@ import {
   type QueryOrder,
   type QueryPort,
 } from '@zjarlin/grm-db/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { dateTimeText } from '@zjarlin/system-api/backend'
 import { thingModelViewOf } from '@zjarlin/system-contract-crud/backend'
 import type { ConnectionBinding, ThingBinding } from '../../shared/assembly.ts'

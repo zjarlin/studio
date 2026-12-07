@@ -1,11 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveObjectBody,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { ApiController, defineRouteApp, receiveObjectBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ConnectionSettingsService } from '../service/connection-settings-service.ts'
 import type { DatabaseConnectionApi } from '../model/connection-model.ts'
 import { DATABASE_SETTINGS_PATH, type ConnectionInput } from '../../shared/index.ts'

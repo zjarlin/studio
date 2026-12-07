@@ -1,0 +1,23 @@
+{
+  // 三个半边都要检查：`shared/` 与 `frontend/` 必须能在没有 `process` 的环境下求值，
+  // 所以 `types` 不写 `bun` / `node` —— 写了之后「误用 Node 内置」在类型层就消失了，
+  // 只会在浏览器产物里变成 `ReferenceError`。
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "types": ["node"]
+  },
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "frontend/**/*.ts"],
+  "exclude": ["node_modules"]
+}

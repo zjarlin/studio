@@ -1,15 +1,21 @@
 <template>
     <el-table-column :label="t('iotAssembly.registerArea')" min-width="180">
-        <template #default="{ row }"><el-select v-if="row.address" v-model="row.address.area"
+        <template #default="{ row }">
+            <el-select v-if="row.address" v-model="row.address.area"
                 :aria-label="label(row, 'registerArea')" @change="emit('changeArea', row)">
                 <!-- 标题直接用库的 `label`：区名与标题都是协议词汇，只有这一份（与 S7 / 三族的区下拉同一处置）。 -->
                 <el-option v-for="area in modbusAreas" :key="area.value" :value="area.value"
                     :label="area.label" />
             </el-select>
+            <!-- 已绑定但地址是高级语法（结构化编辑器表达不了）：退回原始地址编辑器，无损维护。 -->
             <ProtocolAddressInput v-else-if="getBinding(row.property.key)"
                 v-model="getBinding(row.property.key)!.readAddress" :connection="connection(row)"
                 :property-title="row.property.title" :schema="row.property.schema"
                 :label="t('iotAssembly.readAddress')" />
+            <!-- 组件不再带模板点位，新点位的第一条地址从这里开始。 -->
+            <el-button v-else-if="connection(row)" link type="primary" @click="emit('startDraft', row)">
+                {{ t('iotAssembly.fillAddress') }}
+            </el-button>
         </template>
     </el-table-column>
     <el-table-column :label="t('iotAssembly.registerAddress')" min-width="145">
@@ -77,7 +83,11 @@ const props = defineProps<{
     dialect: ModbusDialect
     getBinding: (key: string) => PropertyConfiguration | undefined
 }>()
-const emit = defineEmits<{ commit: [row: MappingDraft]; changeArea: [row: MappingDraft] }>()
+const emit = defineEmits<{
+    commit: [row: MappingDraft]
+    changeArea: [row: MappingDraft]
+    startDraft: [row: MappingDraft]
+}>()
 const { t } = useI18n()
 const connection = (row: MappingDraft) =>
     props.connections.find((item) => item.id === row.connectionId)

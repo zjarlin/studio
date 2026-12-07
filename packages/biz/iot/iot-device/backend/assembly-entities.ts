@@ -99,7 +99,8 @@ export const IotComponentInstance = defineEntity(
  * `iot_assembly_state` —— 装配的当前状态（每个 owner 一条）。
  *
  * 主键是 `owner_id`（指向 `iot_node`，不是独立 id）。`protocol_configuration`
- * 与 `connection_id` 是 V20261107 之后补的列，装配工作台读取本体协议模板用；
+ * 与 `connection_id` 是 V20261107 之后补的列；读侧会连同存量模板地址一起返回供迁移审计，
+ * 写侧只落协议种类（`properties` 恒为空数组）。
  * `private_model` 是 V20261227 补的私有能力片段（键不带前缀，与本体模型同一命名空间）。
  */
 export const IotAssemblyState = defineEntity(

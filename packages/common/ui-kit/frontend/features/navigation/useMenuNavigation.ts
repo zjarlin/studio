@@ -4,6 +4,7 @@ import { accountState, loadProfile } from '@ui-kit/features/account/account'
 import { appConfig } from '@ui-kit/host/config'
 import { availablePagePaths, installMenuRoutes, router } from '@ui-kit/host/router'
 import { t } from '@zjarlin/i18n/messages'
+import { createConsoleLogger } from '@zjarlin/platform-logger/console'
 import { ref } from 'vue'
 import {
     applyMenuAccess,
@@ -33,6 +34,15 @@ import {
  */
 const RETRY_DELAYS_MS = [1200, 2400, 4000]
 
+/**
+ * 导航装配的日志出口。
+ *
+ * 这里的三类输出都是**降级而不是崩溃**：运行期资源菜单取不到（老后端没有该端点）、
+ * 菜单行有冲突、装配失败回退兜底路由。它们不该用 `console.error` 冒充崩溃，
+ * 也不该在客户现场刷 `info`：档位取 `warn`，前缀标明是导航层。
+ */
+const logger = createConsoleLogger({ level: 'warn', prefix: 'navigation' })
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /**
@@ -58,7 +68,7 @@ const appendRuntimeResourceMenus = (
     resources: readonly RuntimeResourceEntry[],
 ): MenuRecord[] => {
     const { menus: merged, warnings } = runtimeResourceMenusOf(menus, resources)
-    for (const warning of warnings) console.warn(warning)
+    for (const warning of warnings) logger.warn(warning)
     return merged
 }
 
@@ -73,7 +83,7 @@ export function useMenuNavigation() {
             return Array.isArray(result) ? result : []
         } catch (error) {
             // 老后端没有运行期资源端点时，不应让已有系统菜单整体失效。
-            console.warn('运行期资源菜单加载失败，保留系统菜单。', error)
+            logger.warn('运行期资源菜单加载失败，保留系统菜单', { error })
             return []
         }
     }
@@ -145,7 +155,10 @@ export function useMenuNavigation() {
             const detail = typeof code === 'number' || (typeof code === 'string' && /^\d+$/.test(code))
                 ? ` (${code})` : ''
             navigationError.value = t(failureKey) + detail
-            console.error(navigationError.value, error instanceof Error ? error.message : '')
+            logger.error('菜单装配失败，回退兜底路由', {
+                reason: navigationError.value,
+                error
+            })
             failMenuAssembly(navigationError.value)
             failedBySession = sessionExpired(error)
         } finally {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/platform-http/backend'
 import { runtimeCrudRouteApp } from '../backend/route.ts'
 import { RuntimeCrudController } from '../backend/controller/runtime-crud-controller.ts'

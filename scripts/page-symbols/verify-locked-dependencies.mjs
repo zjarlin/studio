@@ -87,15 +87,19 @@ hostOnly('qs 使用 ui-kit 声明的锁定版本，而不是 latest', () => {
 hostOnly('cropperjs 继续按锁定版本解析', () => {
   const resolver = createLockedDependencyResolver(root, { semver })
   const locked = resolver('cropperjs', source('studio/packages/common/ui-kit/frontend/components/cropper/src/CropperAvatar.vue', 'cropperjs'))
-  assert.equal(locked.version, '1.7.0')
-  assert.equal(locked.proofs[0].declared, '^1.6.1')
+  // 2026-12 升到 2.x（Options 对象 → Web Components 的一次重写），封装见组件目录的 README。
+  assert.equal(locked.version, '2.3.1')
+  assert.equal(locked.proofs[0].declared, '^2.3.1')
 })
 
-hostOnly('嵌套副本优先于仓库根：ui 的 vite 取 8.3.6 而不是根的 8.2.2', () => {
+hostOnly('ui 与 studio 的 vite 共享仓库根那一份，不再有嵌套副本', () => {
   const resolver = createLockedDependencyResolver(root, { semver })
   const locked = resolver('vite', source('ui/vite.config.ts', 'vite'))
-  assert.equal(locked.version, '8.3.6')
-  assert.equal(locked.proofs[0].lockKey, 'app-admin/vite')
+  // 2026-12 修掉的隐患：`scada-symbols` 的 peer 曾被写成精确值 `8.3.6`，
+  // bun 于是在 `ui/node_modules/vite` 里嵌一份旧副本（Node 解析优先命中它，
+  // 根 `vite` 的升级对它无效）。peer 改回 `^8.0.0` 后只剩根那一份。
+  assert.equal(locked.version, '8.4.1')
+  assert.equal(locked.proofs[0].lockKey, 'vite')
 })
 
 test('未声明、虚拟模块和 type-only 导入不会被误当成 npm 依赖', () => {

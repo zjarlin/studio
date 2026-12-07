@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "通用 UI 底座：与业务无关的纯函数、类型与少量 Vue 辅助（is/断言、id、JSON、分页、颜色、CSS 变量、设计命名空间、时间格式化、下载、图标文件校验、控制台着色、propTypes/getSlot、通用枚举、Table/Form 类型）。不产出组件像素。",
+  "description": "通用 UI 底座：与业务无关的纯函数、类型与少量 Vue 辅助（is/断言、id、JSON、分页、颜色、CSS 变量、设计命名空间、时间格式化、下载、图标文件校验、propTypes/getSlot、通用枚举、Table/Form 类型）。不产出组件像素。",
   "exports": {
     "./package.json": "./package.json",
     "./types": "./frontend/types/index.ts",
@@ -30,8 +30,6 @@
     "./file": "./frontend/file/index.ts",
     "./file/download": "./frontend/file/download.ts",
     "./file/logoFile": "./frontend/file/logoFile.ts",
-    "./log": "./frontend/log/index.ts",
-    "./log/logger": "./frontend/log/logger.ts",
     "./vue": "./frontend/vue/index.ts",
     "./vue/tsxHelper": "./frontend/vue/tsxHelper.ts",
     "./vue/propTypes": "./frontend/vue/propTypes.ts",
@@ -46,12 +44,15 @@
     "!tests",
     "!**/tsconfig.json"
   ],
+  "dependencies": {
+    "@zjarlin/scalar-kit": "workspace:*"
+  },
   "peerDependencies": {
     "dayjs": "^1.11.10",
     "pinyin-pro": "^3.29.4",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
-    "vue-types": "^5.1.1"
+    "vue-types": "^7.1.0"
   },
   "peerDependenciesMeta": {
     "dayjs": {
@@ -71,11 +72,11 @@
     }
   },
   "devDependencies": {
-    "dayjs": "^1.11.10",
-    "element-plus": "^2.9.0",
+    "dayjs": "1.11.23",
+    "element-plus": "2.14.9",
     "typescript": "6.0.3",
-    "vue": "^3.5.0",
-    "vue-types": "^5.1.1"
+    "vue": "3.5.47",
+    "vue-types": "7.1.0"
   },
   "scripts": {
     "test": "node --test 'tests/**/*.test.mjs'",

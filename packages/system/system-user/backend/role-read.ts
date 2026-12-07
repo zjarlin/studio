@@ -54,7 +54,7 @@
  * 在别的库上立刻不成立，而排查时第一反应会是「数据不同」。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
 import {
   GRM_DB,

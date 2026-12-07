@@ -43,7 +43,7 @@
  * 最后一步「判据怎么变 SQL」。投影里 `id` 的 `CAST(… AS TEXT)` 也不再手写：
  * 描述符把 `id` 声明成 `bigint`，端口就自动投影成精确文本（见 `grm-db` 的 `text.ts`）。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
 import {
   dateTimeText,

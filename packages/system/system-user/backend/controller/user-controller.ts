@@ -91,16 +91,9 @@ import {
   withExcelValidation,
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { visitTenantIdOf } from '@zjarlin/platform-http/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
+import { ApiController, defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 
 import type { UserPageQuery } from '../service/user-read.ts'

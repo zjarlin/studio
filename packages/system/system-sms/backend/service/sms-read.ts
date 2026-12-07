@@ -44,7 +44,7 @@
  * `system-user` 的 `dept-read.ts` 的 `parentRows()` 同一处置）。JOIN 会让
  * 「同一个渠道被 N 行模板引用」取回 N 次，还会给投影逼出一整套 `channel_*` 别名。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   GRM_DB,
   type FieldFilter,

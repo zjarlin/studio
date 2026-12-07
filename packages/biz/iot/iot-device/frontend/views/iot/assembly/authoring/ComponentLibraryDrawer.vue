@@ -39,8 +39,8 @@
         <el-table-column :label="t('iotSetup.modelVersion')" min-width="180">
           <template #default="{ row }">{{ modelTitle(row.modelId) }}</template>
         </el-table-column>
-        <!-- 「模板点位」列删掉了：它的值恒等于物模型属性数，和组件勾选表
-             （`ComponentCatalogTable`）里那一列重复；在抽屉里维护组件时也不靠这个数决策。 -->
+        <!-- 不显示属性数列：组件是「协议 + 物模型」，属性清单在物模型版本里，
+             抽屉里维护组件时不需要这个数；需要时到勾选表看物模型属性数。 -->
         <el-table-column :label="t('iotAssembly.operation')" width="140">
           <template #default="{ row }">
             <el-button link type="primary" @click="edit(row)">{{ t('iotSetup.edit') }}</el-button>
@@ -121,7 +121,7 @@ async function load() {
     loading.value = false
   }
 }
-/** 向导里新建/导入的物模型先发布到租户模型库，再回到向导继续填模板点位。 */
+/** 向导里新建/导入的物模型先发布到租户模型库，组件保存时只引用它的 id。 */
 async function publishModel(key: string, document: string) {
   const model = await components.publishModel(key, document)
   models.value = [model, ...models.value.filter((item) => item.id !== model.id)]
@@ -149,7 +149,10 @@ async function edit(entry: ComponentDefinition) {
       const model = await components.model(entry.modelId)
       models.value = [model, ...models.value]
     } catch (cause) {
+      // 取不回这一版就**不打开**向导：编辑态铺的是这一版物模型，空编辑器比报错更误导人。
       error.value = cause instanceof Error ? cause.message : String(cause)
+      editing.value = undefined
+      return
     }
   }
   wizardVisible.value = true

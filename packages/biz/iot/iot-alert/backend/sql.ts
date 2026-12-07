@@ -7,7 +7,7 @@
  * 与 `iot-assembly/backend/sql.ts` 同口径（不跨包依赖，告警域自己持有一份）。
  */
 import { placeholderOf, type Db, type DbDialect } from '@zjarlin/grm-db/backend'
-import { parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 
 export type AlertSqlConnection = Pick<Db, 'connection'>
 

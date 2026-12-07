@@ -32,6 +32,7 @@
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
@@ -59,11 +60,11 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@types/bun": "^1.4.2",
-    "@types/sql.js": "^1.4.9",
+    "@types/bun": "1.4.5",
+    "@types/sql.js": "1.16.1",
     "@zjarlin/entity-model": "workspace:*",
-    "pg": "^8.23.1",
-    "sql.js": "^1.16.0",
+    "pg": "8.23.1",
+    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   }
 }

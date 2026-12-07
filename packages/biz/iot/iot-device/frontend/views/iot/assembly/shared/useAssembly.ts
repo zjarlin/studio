@@ -14,7 +14,8 @@ import {
   type ModelDocument,
   type DriverDescriptor,
   type Affordance,
-  type ComponentDefinition
+  type ComponentDefinition,
+  type DeviceOptionView
 } from '../../../../../shared/assembly.ts'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from '../thing-model/modelLibrary.mjs'
 import { PRIVATE_MODEL_SECTIONS, sectionsOf } from '../../../../../shared/private-model.ts'
@@ -196,6 +197,23 @@ export function useAssembly(owner: WorkspaceOwner) {
   const listConnections = () => service.listConnections(target)
   /** 机型下拉：套用成套清单时选择来源产品。 */
   const productOptions = () => service.productOptions()
+  /** 从别的设备拷贝：来源候选 + 只读读取那一台的装配。 */
+  const deviceOptions = (keyword?: string): Promise<DeviceOptionView[]> =>
+    service.deviceOptions(keyword)
+  const sourceAssembly = (id: string) => service.loadAssembly({ kind: 'device', id })
+
+  /**
+   * 用一份新草稿替换当前编辑中的装配（拷贝的结果）。
+   *
+   * 只改草稿、不直接保存：`expectedRevision` 仍是**本设备**的，保存走顶部那个按钮，
+   * 乐观锁与整图重建仍然是同一条路径。`models` 要补上来源引用的模型文档 ——
+   * 否则「有效物模型」与接入页的属性清单会因为找不到模型而变空，而数据其实是对的。
+   */
+  function adopt(next: AssemblyConfiguration, extraModels: ModelDocument[] = []) {
+    models.value = mergeModels(models.value, extraModels)
+    modelOptions.value = mergeModels(modelOptions.value, extraModels)
+    configuration.value = snapshot(next)
+  }
   const operate = (kind: AssemblyOperationKind, input: AssemblyOperationInput) =>
     kind === 'write' ? service.write(target, input) : service.invoke(target, input)
 
@@ -203,7 +221,8 @@ export function useAssembly(owner: WorkspaceOwner) {
   return {
     kind, owner, target, busy, view, configuration, models, modelOptions, drivers, affordances, dirty,
     load, save, stop, applyProduct, publish, removeModel, searchModels, listModels, describe, effectiveModel, listComponents,
-    latest, status, operations, events, history, readPoints, listConnections, productOptions, operate
+    latest, status, operations, events, history, readPoints, listConnections, productOptions, operate,
+    deviceOptions, sourceAssembly, adopt
   }
 }
 

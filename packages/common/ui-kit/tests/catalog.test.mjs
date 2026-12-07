@@ -40,13 +40,13 @@ test('配置的路径名称图标生效；详情页可访问但不出现在侧�
       path: '/custom',
       title: '配置目录',
       icon: 'ep:document',
-      data: { menuId: 1, menuType: 1, menuParentId: 0 },
+      data: { menuId: '1', menuType: 1, menuParentId: '0' },
       children: [
         {
           path: '/custom/members',
           title: '配置名称',
           icon: 'ep:key',
-          data: { menuId: 2, menuType: 2, menuParentId: 1 }
+          data: { menuId: '2', menuType: 2, menuParentId: '1' }
         }
       ]
     }
@@ -157,13 +157,13 @@ test('权限接口缺 type 时按 component 区分目录与页面', () => {
       path: '/system',
       title: '系统管理',
       icon: 'ep:document',
-      data: { menuId: 1, menuType: undefined, menuParentId: 0 },
+      data: { menuId: '1', menuType: undefined, menuParentId: '0' },
       children: [
         {
           path: '/system/user',
           title: '用户管理',
           icon: 'ep:document',
-          data: { menuId: 100, menuType: undefined, menuParentId: 1 }
+          data: { menuId: '100', menuType: undefined, menuParentId: '1' }
         }
       ]
     }
@@ -176,8 +176,27 @@ test('权限接口缺 type 时按 component 区分目录与页面', () => {
 // 侧栏右键快捷管理靠节点身份回填表单：身份必须随导航树透传，且不改变路径/标题语义。
 test('导航节点携带菜单身份，供侧栏右键管理回读', () => {
   const [dir] = buildNavigation(menus, paths)
-  assert.deepEqual(dir.data, { menuId: 1, menuType: 1, menuParentId: 0 })
-  assert.deepEqual(dir.children[0].data, { menuId: 2, menuType: 2, menuParentId: 1 })
+  assert.deepEqual(dir.data, { menuId: '1', menuType: 1, menuParentId: '0' })
+  assert.deepEqual(dir.children[0].data, { menuId: '2', menuType: 2, menuParentId: '1' })
+})
+
+// `system_menu.id` 是 `BIGINT`：`9000000000021` / `-88464600172792` 这类 19 位编号
+// 过 `Number()` 会丢末位，而右键管理回填表单、拖拽排序都按这个值定位菜单 ——
+// 丢位的症状是「改的是隔壁那条」。身份一律保留十进制字符串。
+test('19 位菜单编号原样透传，不经 Number 丢位', () => {
+  const bigMenus = [
+    {
+      id: 915788642910208,
+      type: 1,
+      path: '/scada',
+      name: '组态',
+      children: [{ id: '-88464600172792', type: 2, path: 'edit', name: '编辑', component: 'mobile/edit/index' }]
+    }
+  ]
+  const [dir] = buildNavigation(bigMenus, ['/scada/edit'])
+  assert.equal(dir.data.menuId, '915788642910208')
+  assert.equal(dir.children[0].data.menuId, '-88464600172792')
+  assert.equal(dir.children[0].data.menuParentId, '915788642910208')
 })
 
 // 运行期资源不在 `system_menu` 里，id 是 `runtime-resource:<code>` 这种字符串，
@@ -201,7 +220,7 @@ test('运行期资源节点带上资源编码，右键才能识别它们的身�
   assert.deepEqual(runtimeNode.data, {
     menuId: undefined,
     menuType: 2,
-    menuParentId: 2,
+    menuParentId: '2',
     runtimeResource: 'iot_work_order'
   })
   // 静态页面没有资源编码这位：键直接不存在，而不是 `undefined`

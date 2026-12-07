@@ -48,8 +48,8 @@
  * 本实现两个时刻取同一个 `now`（台账记「微小偏离」：前端只在这些时刻上格式化显示，
  * 没有相等性依赖）。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { userIdOf, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { userIdOf, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { Db, FieldFilter, OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'

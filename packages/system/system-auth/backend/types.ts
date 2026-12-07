@@ -1,4 +1,4 @@
-import type { LoginPrincipal } from '@zjarlin/platform-http/shared'
+import type { LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 
 /** 权限树节点，字段与旧管理端协议逐字一致（`MenuNode` 的 `id` 是字符串）。 */
 export interface MenuNode {

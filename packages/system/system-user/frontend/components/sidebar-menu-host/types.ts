@@ -15,6 +15,9 @@ export type SidebarContextMenuItem = ContextMenuItem
  * 唯一来源是 `@ui-kit/features/navigation/catalog.mjs` 的 `MenuNodeData`：
  * 导航构建时把行字段写进去，右键管理与排序工厂读回来。这里只做别名，
  * 不重新声明字段 —— 两份定义各改一边时，字段名会在运行期悄悄对不上。
+ *
+ * `menuId` / `menuParentId` 是**编号的字符串形态**：`system_menu.id` 是 19 位
+ * `bigint`，写成 `number` 会被 `Number()` 截掉末几位，症状是「打开的是隔壁那条」。
  */
 export type SidebarMenuRef = MenuNodeData
 

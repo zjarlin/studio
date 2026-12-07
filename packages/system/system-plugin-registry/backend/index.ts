@@ -8,5 +8,8 @@ export {
   planRestore,
   removeEntry,
   upsertEntry,
-} from './persistence.ts'
-export type { RuntimePluginDbPort, RuntimePluginRow } from './persistence.ts'
+} from './service/plugin-registry-persistence.ts'
+export type {
+  PluginRegistryDbPort,
+  PluginRegistryRow,
+} from './service/plugin-registry-persistence.ts'

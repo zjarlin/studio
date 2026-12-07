@@ -12,10 +12,8 @@ import type {
   PropertySample,
 } from '../../shared/assembly.ts'
 import type { DevicePreview } from '../service/telemetry-query-service.ts'
-import { pointToPlcTag } from './address-converter.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
-import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
 
@@ -73,8 +71,7 @@ export class DevicePreviewService implements DevicePreview {
         return readingToSample(point, reading)
       })
     }
-    const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-    const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
+    const tags = points.map((point) => this.plc.tagOf(point, connection, 'read'))
     const session = await this.plc.ensure(connection, tags)
     const samples: PropertySample[] = []
     for (const [index, tag] of tags.entries()) {

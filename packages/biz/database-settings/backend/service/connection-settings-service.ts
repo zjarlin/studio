@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { currentHttpContext, currentVisitTenantId } from '@zjarlin/platform-http/backend'
 import type { ConnectionInput, ConnectionSettings } from '../../shared/index.ts'
 import {

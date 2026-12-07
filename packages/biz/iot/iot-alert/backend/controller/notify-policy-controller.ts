@@ -19,7 +19,7 @@
  * 归一，19 位雪花号不经 `number`。保存类端点返回显式 JSON 响应，避免 Elysia
  * 把数字形态的字符串再解析成 `number`。
  */
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ApiController,
   defineRouteApp,

@@ -25,7 +25,7 @@
  */
 
 import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /**
  * 树操作需要的最小列集合。

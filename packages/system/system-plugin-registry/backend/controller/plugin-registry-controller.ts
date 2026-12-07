@@ -1,11 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveObjectBody,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { ApiController, defineRouteApp, receiveObjectBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PluginRegistryService } from '../service/plugin-registry-service.ts'
 import { pluginRegistryChangeOf, pluginRegistryIdOf } from '../model/plugin-registry-model.ts'
 

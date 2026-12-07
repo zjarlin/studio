@@ -38,7 +38,7 @@ import {
   type QueryOptions,
 } from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import type {
   AssemblyEventView,

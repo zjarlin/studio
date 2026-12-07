@@ -44,7 +44,8 @@
  * 「JSON 里必须有这个键」—— 有默认值时 Jackson 走的是另一个构造器。
  */
 
-import { exactIntegerTextAt, platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 export { assemblyOwnerAssetId, assemblyOwnerText, assemblyOwnerTextOf } from '../assembly-id.ts'
 
 /** `PlatformWeb.kt` 的 `respondRequestBodyError()` 文案，逐字（与 `legacy-body.ts` 同源）。 */

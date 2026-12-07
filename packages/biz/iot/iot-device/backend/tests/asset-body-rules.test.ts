@@ -9,7 +9,7 @@
  * → 请求 400/500 的门槛与 JVM 不同。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   DEVICE_FIELDS,
   PRODUCT_FIELDS,

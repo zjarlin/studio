@@ -99,7 +99,7 @@
  * 顺带一条：`uk_system_dict_type_type_deleted` 实际只含 `type`，**软删后重建同
  * `type` 也 500**（`g6.py` AF 组）。这是库的现状，不是本层的判断。
  */
-import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type OrmSession } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'

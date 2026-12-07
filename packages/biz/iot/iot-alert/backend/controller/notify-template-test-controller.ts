@@ -8,17 +8,13 @@
  *
  * 鉴权沿用旧协议：先 `requireLegacyPrincipal(context)`，匿名打这个端点回 401。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
+import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
 import { requireLegacyPrincipal } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
+import { textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import {
   NotifyTemplateTestService,
   type TemplateTestChannel,
@@ -65,10 +61,8 @@ function json<T>(rawBody: unknown, contentType: string | null): T {
   return receiveJsonBody(typeof rawBody === 'string' ? rawBody : '', contentType) as T
 }
 
-function textOf(value: unknown): string {
-  if (value === null || value === undefined) return ''
-  return typeof value === 'string' ? value : String(value)
-}
+/** 非空文本：`null` / `undefined` → `''`（口径见 `@zjarlin/scalar-kit` 的 `textOf`）。 */
+const textOf = textOfOf
 
 /** 模板参数只收「字符串 → 字符串」对象；数组 / 标量一律当空，避免把奇怪的 body 带进渲染。 */
 function paramsOf(value: unknown): Record<string, string> {

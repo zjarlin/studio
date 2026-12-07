@@ -41,7 +41,7 @@
  *    （`"1"` 不是 `Number`）。点表解析阶段已经把单元格转成了真数字，所以这条
  *    差异只在「手工拼 content」时才走得到。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { engineering } from './asset-table.ts'
 import { isRecord, validateHeader } from './asset-validation.ts'
 

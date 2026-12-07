@@ -36,7 +36,7 @@
  * （比如一张旧画面指向了已删除的位号）不该阻断「改一个变量的名称」。
  * 传 `null` 表示「全量判定」—— 那条路径只有工程包导入会用到。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { analyzeAssetGraph, type ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import type { ScadaAssetView } from '../shared/index.ts'
 

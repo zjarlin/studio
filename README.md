@@ -4,7 +4,7 @@ Code Studio 是一套可复用的前端与 Node 侧能力包集合：由 Avue �
 路由与 OpenAPI 元数据驱动的运行时 CRUD，不需要中央 Studio 进程或数据库。
 面向用户的页面归属各宿主应用自己的 Vue 3 前端。
 
-需要 Node.js 22+ 与 **bun 1.4.2**（唯一包管理器与运行器），以及 PostgreSQL 或 SQLite（由宿主后端使用）。
+需要 Node.js 22+ 与 **bun 1.4.5**（唯一包管理器与运行器），以及 PostgreSQL 或 SQLite（由宿主后端使用）。
 
 > **2026-11-27：Kotlin 半边已整体移出本仓。** `lib/` 下的源码与迁移、
 > Amper 装配（`project.yaml` / `libs.versions.toml` / `build-config/` / `kotlin` 脚本）
@@ -87,7 +87,7 @@ Studio 不附带元数据库、代码生成器或源码生成构建插件。针�
 
 ## 仓库开发
 
-要求 Node.js 22 或更新版本，以及 **bun 1.4.2**。
+要求 Node.js 22 或更新版本，以及 **bun 1.4.5**。
 
 ```shell
 bun install --frozen-lockfile     # 依赖清单只有 bun.lock，不再有 pnpm-lock.yaml
@@ -106,12 +106,12 @@ bun run typecheck
 脚本（它住在宿主侧），用等价的一行：
 
 ```shell
-curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.2"
+curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
 echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.bashrc   # zsh 用户写 ~/.zshrc
 ```
 
 镜像慢就直连 npmmirror 的官方二进制（与 GitHub release 同一份 zip）：
-`https://registry.npmmirror.com/-/binary/bun/bun-v1.4.2/<平台>.zip`，
+`https://registry.npmmirror.com/-/binary/bun/bun-v1.4.5/<平台>.zip`，
 解出来的 `<平台>/bun` 丢进 `~/.bun/bin/` 即可。
 
 CI（`.github/workflows/ci.yml`）用 `oven-sh/setup-bun@v2` 装同一个版本，只跑一条

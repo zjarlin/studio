@@ -1,4 +1,5 @@
 import { boolOf, dateTimeText, optionalInt, textOf } from '@zjarlin/system-api/backend'
+import { optionalText } from '@zjarlin/scalar-kit/shared'
 import type { StoredFileRow, StoredFileView } from './contract.ts'
 
 /**
@@ -83,8 +84,5 @@ export function storedFileTimeText(value: unknown): string | undefined {
   return `${match[1]} ${match[2]}.${(match[3] ?? '').padEnd(3, '0').slice(0, 3)}`
 }
 
-/** 可空文本：`null` / `undefined` → `null`，其余原样（空串保留成空串）。 */
-export function optionalTextOf(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  return String(value)
-}
+/** 可空文本：`null` / `undefined` → `null`，其余 `String()`（空串保留；口径见 `@zjarlin/scalar-kit` 的 `optionalText`）。 */
+export const optionalTextOf = optionalText

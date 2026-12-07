@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { LoggerReadService } from '../backend/service/logger-read.ts'
 import { LoggerWriteService } from '../backend/service/logger-write.ts'
 import { LoggerPageService } from '../backend/service/logger-page.ts'

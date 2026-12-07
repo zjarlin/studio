@@ -1,4 +1,4 @@
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /**
  * `/infra/file` 的入参读取。

@@ -31,12 +31,12 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@inversifyjs/binding-decorators": "3.0.1",
-    "inversify": "8.3.0",
+    "@inversifyjs/binding-decorators": "3.0.2",
+    "inversify": "8.3.1",
     "reflect-metadata": "0.2.2"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
+    "@types/bun": "1.4.5",
     "typescript": "6.0.3"
   },
   "peerDependencies": {

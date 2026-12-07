@@ -15,10 +15,9 @@
  * 比较通过（或目录里没有同 `driverId` 的声明）后，同样在这两个条件下才把绑定到该
  * 连接的**属性读写地址**交给 `client.validate()`。
  *
- * 两个条件相同，所以连接离线校验的入口只有 {@link validateConnection}，由调用方在
+ * 两个条件相同，所以本文件只暴露一个入口 {@link validateConnection}，由调用方在
  * 「装配启用 + 连接启用」时调用。分两层反而会造出 JVM 没有的行为：停用草稿里的
- * 错协议码被拒绝，导致现场改配置必须先启用再保存。事件绑定另有
- * {@link validateEnabledEventBindings}，由保存路径在装配启用时调用。
+ * 错协议码被拒绝，导致现场改配置必须先启用再保存。
  *
  * ## 与 JVM 的边界
  *
@@ -32,26 +31,81 @@
  *   解析。TS 保持同一边界，避免保存期比 JVM 更严。
  */
 import { businessError } from '@zjarlin/system-api/backend'
-import { allDrivers, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { allDrivers, builtinDriverDescriptors, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
 import { parseNodeId } from '@zjarlin/opcua-ts/backend'
 import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
-import { pointToPlcTag } from '../runtime/address-converter.ts'
-import { isFiniteDecimalValue } from '../runtime/condition-events.ts'
+import { normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
+import type { RuntimeDriverShape } from '@zjarlin/iot-driver-ui/backend/mapping'
+import { loadDriverSource } from '@zjarlin/plc4x-ts'
+import type { PlcDriver } from '@zjarlin/plc4x-ts'
+import { pointToPlcTag } from '../runtime/address-converter.ts'
 import type {
   AssemblyConfiguration,
   ConnectionConfiguration,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
+import type { AssemblyPlan } from './assembly-plan.ts'
+import { isFiniteDecimalValue } from '../runtime/condition-events.ts'
 import {
   eventConditionOf,
   eventSubscriptionOf,
   isEventConditionOperator,
   isOrderedEventConditionOperator,
 } from '../../shared/event-binding.ts'
-import type { AssemblyPlan } from './assembly-plan.ts'
+import type { RuntimeDriverSource } from '../../shared/runtime-driver.ts'
+
+/**
+ * 运行期源码驱动的保存期校验输入。
+ *
+ * 源码不在这里重新执行 —— 启用的驱动在 HTTP 进程也已经装过一次，保存时用的是
+ * 同一份**装载结果**。只传声明会让 `convertAddress()` 缺席：连接串能过，点位地址
+ * 却按内置静态语法换算，症状是「自定义驱动的地址保存成功、采集全部 bad」。
+ */
+export interface RuntimeDriverValidationEntry {
+  readonly protocol: string
+  readonly driver: PlcDriver
+  readonly shape: RuntimeDriverShape
+}
+
+/**
+ * 把已启用的源码驱动装载成保存期可用的条目。
+ *
+ * 失败的一条只从集合里消失；若某条启用连接恰好用到它，下面的 `validateConnection()`
+ * 会如实报「驱动未安装」。不能因为另一条坏源码让整份配置无法保存。
+ */
+export async function loadRuntimeDriverValidators(
+  sources: readonly RuntimeDriverSource[],
+): Promise<readonly RuntimeDriverValidationEntry[]> {
+  const entries: RuntimeDriverValidationEntry[] = []
+  for (const item of sources) {
+    try {
+      const loaded = await loadDriverSource(item.source, {
+        filename: `runtime-driver-${item.protocol}-v${item.version}.ts`,
+      })
+      if (loaded.driver.protocol !== item.protocol) continue
+      entries.push({
+        protocol: item.protocol,
+        driver: loaded.driver,
+        shape: {
+          protocol: loaded.descriptor.protocol,
+          transportKind: loaded.descriptor.transportKind,
+          ...(loaded.descriptor.defaultPort === undefined
+            ? {}
+            : { defaultPort: loaded.descriptor.defaultPort }),
+          defaultDataFormat: loaded.descriptor.defaultDataFormat,
+          connectionParameters: loaded.descriptor.connectionParameters,
+          supportsAuth: loaded.descriptor.supportsAuth,
+        },
+      })
+    } catch {
+      // 采集 worker 会用同一份源码重试并写告警；保存路径不能让坏草稿挡住其它配置。
+    }
+  }
+  return entries
+}
 
 /**
  * 一条启用连接的全部离线检查：
@@ -66,6 +120,7 @@ import type { AssemblyPlan } from './assembly-plan.ts'
 export function validateConnection(
   connection: ConnectionConfiguration,
   plan: AssemblyPlan,
+  runtimeDrivers: readonly RuntimeDriverValidationEntry[] = [],
 ): void {
   const driverId = String(connection.driverId ?? '').trim()
   const protocolCode = String(connection.protocolCode ?? '').trim()
@@ -73,7 +128,18 @@ export function validateConnection(
   // JVM 的 `protocols().associateBy { it.driverId }[driverId]`；查不到时比较放行，
   // 由下面的协议族分派报「驱动未安装」。目录声明缺失不等于驱动已安装，只是这一步
   // 没有可比对的 code。
-  const driver = allDrivers().find((item) => item.driverId === driverId)
+  //
+  // 运行期驱动的目录项要先进来：它们不在静态 `allDrivers()` 里，按 driverId
+  // （`plc4x:<protocol>`）查不到时会跳过协议码比较，之后又按内置协议表报错 ——
+  // 用户看到的仍是「驱动未安装」，即使刚在矩阵里启用了它。
+  const runtime = runtimeDrivers.find((item) =>
+    driverId === `plc4x:${item.protocol}` || normalizeProtocolName(driverId) === item.protocol)
+  const driver = runtime === undefined
+    ? allDrivers().find((item) => item.driverId === driverId)
+    : {
+        driverId,
+        code: runtime.protocol,
+      }
   if (driver !== undefined && driver.code !== protocolCode) {
     throw businessError(400, `驱动未安装或协议不匹配：${connection.name}`)
   }
@@ -90,12 +156,18 @@ export function validateConnection(
   // plc4x 家族：连接串本身要能被驱动解析（不建链），绑定到该连接的属性读写地址要能换算。
   let protocol: string
   try {
-    protocol = resolvePlcDriver(driverId, protocolCode).protocol
+    protocol = resolvePlcDriver(
+      driverId,
+      protocolCode,
+      undefined,
+      runtimeDrivers.map((item) => item.protocol),
+    ).protocol
   } catch {
     throw businessError(400, `驱动未安装或协议不匹配：${connection.name}`)
   }
+  const runtimeDriver = runtimeDrivers.find((item) => item.protocol === protocol)
   try {
-    connectionOptionsOf(connection)
+    connectionOptionsOf(connection, runtimeDrivers.map((item) => item.shape))
   } catch (error) {
     // 连接串/参数错是另一类问题，保留解析器原文：把它报成「驱动未安装」会让运维
     // 去查驱动目录，而真正要改的是 URL。
@@ -105,16 +177,21 @@ export function validateConnection(
     // JVM 把一个属性的读写地址都塞进 `DeviceAddress` 列表：`key.read` / `key.write`
     // 各自 `prepareTag()`，读地址合法不能替写地址放行。空地址不进列表
     // （字节码 `listOfNotNull`），这里逐方向判。
-    if (hasText(point.readAddress)) {
+    for (const direction of ['read', 'write'] as const) {
+      const address = direction === 'read' ? point.readAddress : point.writeAddress
+      if (!hasText(address)) continue
       try {
-        pointToPlcTag({ key: point.key, readAddress: point.readAddress }, protocol, 'read')
-      } catch (error) {
-        throw businessError(400, errorMessage(error))
-      }
-    }
-    if (hasText(point.writeAddress)) {
-      try {
-        pointToPlcTag({ key: point.key, writeAddress: point.writeAddress }, protocol, 'write')
+        if (runtimeDriver?.driver.convertAddress === undefined) {
+          pointToPlcTag(
+            direction === 'read'
+              ? { key: point.key, readAddress: address }
+              : { key: point.key, writeAddress: address },
+            protocol,
+            direction,
+          )
+        } else {
+          runtimeDriver.driver.convertAddress(address, direction)
+        }
       } catch (error) {
         throw businessError(400, errorMessage(error))
       }
@@ -132,20 +209,18 @@ export function validateConnection(
  */
 export function validateEventConnections(
   configuration: Pick<AssemblyConfiguration, 'connections' | 'events'>,
-  descriptors?: readonly PlcDriverDescriptor[],
+  descriptors: readonly PlcDriverDescriptor[] = builtinDriverDescriptors(),
 ): void {
   for (const event of configuration.events) {
+    // 存量行可能把可空字段写成 `null`；统一按共享归一化判「没有原生订阅」，
+    // 否则一条合法条件事件会被误当作原生事件去做协议能力检查。
     if (eventSubscriptionOf(event) === undefined) continue
     const connection = configuration.connections.find(
       (item) => item.id === event.connectionId || item.name === event.connectionId,
     )
     // 连接不存在由计划编译与连接映射先行拒绝；这里只判能力，避免换掉已有文案。
     if (connection === undefined) continue
-    // 不传声明表时用目录的静态快照；带运行期源码驱动的调用方传入合并结果。
-    const supportsEvents = descriptors === undefined
-      ? connectionSupportsEvents(connection)
-      : connectionSupportsEvents(connection, descriptors)
-    if (!supportsEvents) {
+    if (!connectionSupportsEvents(connection, descriptors)) {
       throw businessError(400, `连接协议不支持原生事件：${event.key}`)
     }
   }

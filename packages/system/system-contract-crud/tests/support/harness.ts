@@ -21,7 +21,7 @@
  * `tenantId = 2002`）。照抄而不是自造，是为了让断言里的 `"updater":"1"`、
  * `"tenantId":"2002"` 与 JVM 的输出逐字对得上 —— 自造一套等于换一套期望值。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { Db } from '@zjarlin/grm-db/backend'
 import {
   bindContractCatalog,

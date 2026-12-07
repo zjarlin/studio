@@ -1,9 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  ApiController,
-  type RouteApp,
-  type RouteHttpContext,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, type RouteApp, type RouteHttpContext } from '@zjarlin/platform-http/backend'
 import { RuntimeCrud } from '../database-runtime.ts'
 import { runtimeCrudRouteApp } from '../route.ts'
 

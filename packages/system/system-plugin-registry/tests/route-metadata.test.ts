@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { type RouteSpec } from '@zjarlin/platform-http/backend'
 import { PluginRegistryController } from '../backend/controller/plugin-registry-controller.ts'
 import type { PluginRegistryService } from '../backend/service/plugin-registry-service.ts'
 
@@ -23,7 +24,16 @@ import type { PluginRegistryService } from '../backend/service/plugin-registry-s
  * 两条都是「删一个条目」，但一条读查询串、一条收请求体。标题必须能分辨，
  * 否则接口库里会出现两张同名卡片，调用方无从选择。
  */
-function routesOf(): ReturnType<PluginRegistryController['routeApp']>['routes'] {
+
+/**
+ * 四条端点的路由声明。
+ *
+ * 返回类型写 `readonly RouteSpec[]`，不写 `ReturnType<PluginRegistryController['routeApp']>['routes']`：
+ * `ReturnType<T>` 只接受函数类型，而 `routeApp` 是属性 —— 它会退化成 `any`，于是下面
+ * 每个 `route` 参数都是隐式 `any`，`route.tags` / `route.rawBody` 写错字段名也照样绿。
+ * `RouteSpec` 是这份形状的唯一真源，直接用它。
+ */
+function routesOf(): readonly RouteSpec[] {
   const controller = new PluginRegistryController({} as unknown as PluginRegistryService)
   return controller.routeApp.routes
 }
@@ -40,15 +50,18 @@ describe('/system/runtime-plugin 的文档元数据', () => {
 
   test('四条都有非空中文 summary，且不是路径 / operationId 风格', () => {
     for (const route of routesOf()) {
+      const where = `${route.method} ${route.path}`
       const summary = route.summary
-      expect(typeof summary).toBe('string')
-      expect(summary!.trim().length).toBeGreaterThan(0)
+      // 先断言存在再收窄：`expect(typeof …).toBe('string')` 不会为 TS 收窄类型，
+      // 后面只能写 `summary!` —— 那会把「漏写标题」压成运行时 TypeError。
+      if (summary === undefined) throw new Error(`${where} 缺少 summary`)
+      expect(summary.trim().length).toBeGreaterThan(0)
       // 下划线是「没写标题、回落成了 operationId」的特征（`get_system_runtime_plugin`）。
       // 不判 `/`：中文标题里「安装 / 启用 / 排序」这种并列用法带空格斜杠是正常的，
-      // 真要拦的是**路径字面量**，那由下面的 `/system/runtime-plugin` 前缀检查来做。
-      expect(summary!).not.toContain('_')
-      expect(summary!).not.toContain('/system/')
-      expect(summary!).not.toMatch(/[a-z]+_[a-z]+/)
+      // 真要拦的是**路径字面量**，那由下面的 `/system/` 检查来做。
+      expect(summary).not.toContain('_')
+      expect(summary).not.toContain('/system/')
+      expect(summary).not.toMatch(/[a-z]+_[a-z]+/)
     }
   })
 
@@ -59,11 +72,15 @@ describe('/system/runtime-plugin 的文档元数据', () => {
   })
 
   test('两条删除的标题两两不同（查询串 vs 请求体）', () => {
-    const summaries = routesOf().map((route) => route.summary)
-    expect(new Set(summaries).size).toBe(4)
-    const deleteRoute = routesOf().find((route) => route.method === 'DELETE')
-    const removeRoute = routesOf().find((route) => route.method === 'POST')
-    expect(deleteRoute!.summary).not.toBe(removeRoute!.summary)
+    const routes = routesOf()
+    expect(new Set(routes.map((route) => route.summary)).size).toBe(4)
+    const deleteRoute = routes.find((route) => route.method === 'DELETE')
+    const removeRoute = routes.find((route) => route.method === 'POST')
+    // 存在性必须先断言：`find` 落空时下一句会拿 `undefined` 与字符串比，
+    // `not.toBe` 照样通过 —— 「路由没了」会被读成「标题不同」。
+    expect(deleteRoute).toBeDefined()
+    expect(removeRoute).toBeDefined()
+    expect(deleteRoute?.summary).not.toBe(removeRoute?.summary)
   })
 
   test('文档字段没有挤掉行为开关：四条都不收 rawBody、不回 rawResponse', () => {

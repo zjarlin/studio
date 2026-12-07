@@ -1,13 +1,6 @@
-import {
-  defineRouteApp,
-  KtorUrlDecodeException,
-  ktorDecodeUrlPathPart,
-  LEGACY_BODY_SHAPE_ERROR,
-  receiveObjectBody,
-  requirePrincipalOf,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { KtorUrlDecodeException, ktorDecodeUrlPathPart } from '@zjarlin/platform-wire/backend'
+import { defineRouteApp, LEGACY_BODY_SHAPE_ERROR, receiveObjectBody, requirePrincipalOf, type RouteApp } from '@zjarlin/platform-http/backend'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { RuntimeCrudApi } from './database-runtime.ts'
 
 const ROUTE_KEY = '/runtime-crud'

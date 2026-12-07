@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
-import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { LegacyBusinessError } from '@zjarlin/system-api/backend'
 import type { PasswordHasher } from '@zjarlin/system-auth/backend'
 import { UserReadService, UserWriteService } from '../backend/index.ts'

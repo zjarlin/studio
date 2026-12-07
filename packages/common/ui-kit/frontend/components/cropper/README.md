@@ -15,13 +15,13 @@ import { CropperAvatar } from '@ui-kit/components/cropper'
 </template>
 ```
 
-| prop（CropperImage） | 类型                     | 默认     | 说明                         |
-| -------------------- | ------------------------ | -------- | ---------------------------- |
-| `src`                | `string`                 | `''`     | 图片地址                     |
-| `height`             | `string`                 | `360px`  | 裁剪区高度                   |
-| `circled`            | `boolean`                | false    | 圆形裁剪（头像）             |
-| `realTimePreview`    | `boolean`                | true     | 拖动时实时产出裁剪结果       |
-| `options`            | `Cropper.Options`        | `{}`     | 覆盖 cropperjs 默认项        |
+| prop（CropperImage） | 类型             | 默认    | 说明                                             |
+| -------------------- | ---------------- | ------- | ------------------------------------------------ |
+| `src`                | `string`         | `''`    | 图片地址                                         |
+| `height`             | `string`         | `360px` | 裁剪区高度                                       |
+| `circled`            | `boolean`        | false   | 圆形裁剪（头像）                                 |
+| `realTimePreview`    | `boolean`        | true    | 拖动时实时产出裁剪结果                           |
+| `options`            | `CropperOptions` | `{}`    | 覆盖初始化选项（见下），只暴露 2.x 有对应点的子集 |
 
 | 事件            | 参数                                       |
 | --------------- | ------------------------------------------ |
@@ -34,8 +34,22 @@ import { CropperAvatar } from '@ui-kit/components/cropper'
 
 裁剪结果以 `base64` 产出而不是 `Blob`：调用方通常直接塞进 `v-model` 回显，`base64` 不需要
 额外 object URL 生命周期管理。`realTimePreview` 默认开，拖动时按 80ms 节流产出，避免每帧都
-`toBlob`。圆形模式用 canvas 的 `destination-in` 合成，比 CSS `border-radius` 可靠 —— 后者只
-影响显示，不影响导出的像素。
+`toBlob`。
+
+圆形模式给 `<cropper-selection>` 设 `border-radius="50%"`：这个属性参与 `$toCanvas()` 的像素
+合成（圆角外的像素不输出），而不只是宿主 CSS —— 只写 CSS 的话界面是圆的、导出的图仍是方的。
+
+### cropperjs 2.x 的接线（与本仓封装的对应关系）
+
+`cropperjs@2` 是一次重写：配置从 Options 对象变成 Web Components 的属性，`crop` 事件变成
+`<cropper-selection>` 的 `change`，导出从同步的 `getCroppedCanvas()` 变成异步 `$toCanvas()`。
+封装只在这一层做适配，对外仍是 1.x 的名字：
+
+- `<cropper-canvas>` 必须和入口 `<img>` **同父**（上游用 `container.insertBefore(fragment, element.nextSibling)`，
+  跨父节点会抛 `NotFoundError`），所以舞台 `div` 包住 `<img>`，不是兄弟节点；
+- 布尔属性「存在即真」：`rotatable="false"` 仍是开，关掉的项用 `removeAttribute`；
+- 对外方法名（`reset` / `rotate` / `scaleX` / `scaleY` / `zoom` / `getData` / `getCroppedCanvas`）
+  全部由组件内部收敛到 `<cropper-image>` / `<cropper-selection>` 的元素 API。
 
 ## 形态
 

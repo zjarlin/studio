@@ -15,14 +15,14 @@
 | --- | --- |
 | `frontend/graphics/IndustrialLibrary.vue` | **对外主组件**：图库 + 画布 + 属性面板 + 工具栏 + `CanvasAgentTools`，编辑态与 `mode: 'run'` 预览共用 |
 | `frontend/graphics/DrawingCanvas.vue` | Leafer 画布本体：选择、拖拽、缩放、旋转、连线、HTML 图元快照探测 |
-| `frontend/graphics/DrawingToolbar.vue` `SelectionToolbar.vue` `DrawingStatusBar.vue` `CanvasNavigation.vue` `PanelRail.vue` | 编辑动作的唯一可见入口：连线、复制/删除、撤销重做、适应画布、状态栏与缩放 |
+| `frontend/graphics/DrawingToolbar.vue` `DrawingStatusBar.vue` `CanvasNavigation.vue` `PanelRail.vue` | 编辑动作的唯一可见入口：连线、复制/删除、撤销重做、适应画布、状态栏与缩放 |
 | `frontend/graphics/SelectionInspector.vue` `InspectorTabs.vue` `FloatingPropertyForm.vue` `PropertyListEditor.vue` | 检查器与属性表单（浮动/CAD 布局与固定面板两种形态） |
 | `frontend/graphics/ShapeProperties.vue` `ShapeInputSection.vue` `ShapeOutput.vue` `ShapeAppearanceRules.vue` `StateSwatches.vue` `VisibilityConditionEditor.vue` | 形状属性、可写输入、输出投影、外观规则、状态取色、显示条件 |
 | `frontend/graphics/DecorationEditor.vue` `MotionBar.vue` `CapabilityComposer.vue` `SymbolToolbar.vue` `SourceComponentPropsEditor.vue` | 装饰件、运动参数、能力开关组合、图元工具条、组件图元的 props 编辑 |
 | `frontend/graphics/EventBindingsEditor.vue` `EventBindingRow.vue` `EventActionEditor.vue` `HttpActionFields.vue` `DialogActionFields.vue` `AssetReferenceField.vue` `asset-choices.mjs` | 事件绑定与动作字段（HTTP / 画面 / 流程 / 脚本 / 弹窗 / 提示）；资产引用字段永远是下拉（候选由宿主注入；清单为空时下拉里只剩「手填标识」并提示当前租户还没有这类资产） |
 | `frontend/graphics/RuntimeReadings.vue` `CanvasDataDialog.vue` | 编辑期的运行读数展示与「数据绑定」预览弹窗 |
-| `frontend/graphics/useDrawingWorkspace.ts` `useDrawingInteractionEvents.ts` `useDrawingRuntimeEvents.ts` `useCanvasTheme.ts` `useSelectionBar.ts` | 工作区状态、交互事件、运行事件、主题与选择条的组合式函数 |
-| `frontend/graphics/*.css` | `workbench.css`、`event-bindings.css`、`motion-bar.css`、`selection-bar.css`、`symbol-toolbar.css`；组态皮肤令牌 `scada-theme.css` 归 `@zjarlin/scada-widgets`（本包按别名 `@scada-widgets/graphics/scada-theme.css` 引） |
+| `frontend/graphics/useDrawingWorkspace.ts` `useDrawingInteractionEvents.ts` `useDrawingRuntimeEvents.ts` `useCanvasTheme.ts` | 工作区状态、交互事件、运行事件与主题的组合式函数 |
+| `frontend/graphics/*.css` | `workbench.css`、`event-bindings.css`、`motion-bar.css`、`symbol-toolbar.css`；组态皮肤令牌 `scada-theme.css` 归 `@zjarlin/scada-widgets`（本包按别名 `@scada-widgets/graphics/scada-theme.css` 引） |
 | `frontend/graphics/composition/` | 组合图元：`render-scene.mjs`（分层渲染副本与诊断）、`symbol-code.mjs`（项目图元标识：`custom_` 前缀 + 名称拼音派生，主体上限 73 位、重名加序号、落库只读不可改）、`CompositionSaveDialog.vue`（标识框 `readonly`，只收名称）、`messages.ts`，契约见该目录 README |
 | `frontend/graphics/messages.ts` | 本包中英文词条 |
 | `frontend/graphics/README.md` | 图库/绘图指令/scene API/形状限制的历史说明，与本文件互补 |

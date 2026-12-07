@@ -109,11 +109,7 @@
  * 「同一请求两端同结果」。
  */
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
-import {
-  platformError,
-  userIdOf,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'

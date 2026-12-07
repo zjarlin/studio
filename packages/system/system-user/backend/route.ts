@@ -17,17 +17,8 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  defineRouteApp,
-  queryFirst,
-  queryText,
-  receiveJsonBody,
-  receiveObjectBody,
-  receiveTextBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { defineRouteApp, queryFirst, queryText, receiveJsonBody, receiveObjectBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'

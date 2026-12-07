@@ -9,11 +9,11 @@
   },
   "dependencies": {
     "@zjarlin/permission-meta": "file:..",
-    "element-plus": "2.14.7",
-    "vue": "3.5.44"
+    "element-plus": "2.14.9",
+    "vue": "3.5.47"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "6.0.10",
-    "vite": "8.3.5"
+    "@vitejs/plugin-vue": "6.1.1",
+    "vite": "8.4.1"
   }
 }

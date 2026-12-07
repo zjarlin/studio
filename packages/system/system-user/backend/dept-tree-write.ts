@@ -101,7 +101,7 @@
  * `createTime` / `creator` 也不动。
  */
 
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type FieldFilter, type QueryOrder } from '@zjarlin/grm-db/backend'
 import {

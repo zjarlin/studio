@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import { FileStorageService } from '@zjarlin/system-file-ui/backend'
 import { GRM_DB, type DbSession } from '@zjarlin/grm-db/backend'
-import { isPlatformError, principal } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal } from '@zjarlin/platform-http-contract/shared'
 import {
   CERT_KEY_PREFIX,
   CERT_REFERENCE_PREFIX,
@@ -22,7 +22,7 @@ import {
   OpcUaCertificateController,
   receiveCertificate,
 } from '../controller/opcua-certificate-controller.ts'
-import type { MultipartPart } from '@zjarlin/platform-http/backend'
+import type { MultipartPart } from '@zjarlin/platform-wire/backend'
 
 /**
  * `POST /iot/opcua/certificates/upload` 的行为 + 加密格式 + 凭证存储。

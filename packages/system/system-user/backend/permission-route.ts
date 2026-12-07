@@ -1,9 +1,5 @@
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  defineRouteApp,
-  receiveJsonBody,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
   legacySingleParameter,

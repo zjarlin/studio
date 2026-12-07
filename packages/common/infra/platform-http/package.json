@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "REST 路由层：defineRouteApp 产出可挂 Bun.serve 也能在浏览器里当内存处理器跑的路由；共享 HttpContext（每次 HTTP 调用的身份载体）与平台错误语义。",
+  "description": "REST 路由框架：defineRouteApp 产出可挂 Bun.serve 也能被契约测试当内存处理器直接调用的路由；负责注册、切面（鉴权/日志）、404-405 判定语义的边界与 OpenAPI 投影。线协议契约在 platform-http-contract，编解码在 platform-wire。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",
@@ -22,13 +22,15 @@
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3"
+  },
   "dependencies": {
     "@zjarlin/json-kit": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/platform-wire": "workspace:*",
     "elysia": "1.4.32"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.4.2",
-    "typescript": "6.0.3"
   },
   "peerDependencies": {
     "@zjarlin/aspectt": "workspace:*"

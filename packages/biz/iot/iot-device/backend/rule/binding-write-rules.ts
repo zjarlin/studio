@@ -55,7 +55,7 @@
  *    而前端传的是 `0` 哨兵）。不为对齐而复刻。
  */
 import { Single } from '@zjarlin/cordis-ext/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { ContractWriteRule, type ContractWriteValues } from '@zjarlin/system-contract-crud/backend'
 import { genericSchemas, listCapabilities } from '@zjarlin/iot-driver-ui/backend/catalog'
 import type { JsonSchema } from '@zjarlin/iot-driver-ui/shared'

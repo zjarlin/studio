@@ -20,7 +20,7 @@
                     driver.name
                     }}</el-descriptions-item>
                 <el-descriptions-item :label="t('iotSetup.mapping')">{{
-                    target.protocol.properties.length
+                    t('iotSetup.mappingOnAccess')
                     }}</el-descriptions-item>
             </el-descriptions>
         </template>

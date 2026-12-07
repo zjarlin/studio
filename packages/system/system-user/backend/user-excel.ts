@@ -61,8 +61,8 @@
  * 3. **`性别` 落在字典外（`zzz`）不炸**：JVM 也是 500，但被 `user_type` 掩盖 ——
  *    补了 userType 之后 TS 侧能正常落库（实测 `sex = 'zzz'` 落库成功）。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { platformError, visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { Db, FieldFilter, OrmSession } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'

@@ -2,7 +2,7 @@
 import { computed, ref, unref, watch } from 'vue'
 import { ElInput } from 'element-plus'
 import type { ZxcvbnResult } from '@zxcvbn-ts/core'
-import { zxcvbn } from '@zxcvbn-ts/core'
+import { ZxcvbnFactory } from '@zxcvbn-ts/core'
 import { Icon } from '../icon'
 import { getPrefixCls } from '@zjarlin/ui-foundation/style/design'
 
@@ -43,9 +43,17 @@ watch(
 )
 
 // 获取密码强度
+//
+// `@zxcvbn-ts/core` 4.x 取消了模块级的 `zxcvbn()` 函数，改成实例 API
+// （`new ZxcvbnFactory(options)` + `.check()`）。本仓从未安装语言词典包
+// （`@zxcvbn-ts/language-*`），所以 v4 的默认选项与 v3 的默认单例等价 ——
+// 实测 `abc`/`qwerty`/`password123`/`iloveyou` 等输入两版 `score` 与 `guesses` 完全相同。
+// 实例在模块级建一次：每次输入都 new 一遍会把 trie 索引重建一遍。
+const zxcvbn = new ZxcvbnFactory()
+
 const getPasswordStrength = computed(() => {
   const value = unref(valueRef)
-  const zxcvbnRef = zxcvbn(unref(valueRef)) as ZxcvbnResult
+  const zxcvbnRef = zxcvbn.check(value) as ZxcvbnResult
   return value ? zxcvbnRef.score : -1
 })
 

@@ -27,22 +27,40 @@ export function slotScope(prefix, components = []) {
 }
 
 /**
+ * 本体槽位是否有内容可绑。
+ *
+ * 新语义下能力只能来自组件（`docs/features/iot-asset-ux-review/README.md` 专题二），
+ * 本体模型与本体协议已经收归组件库。存量装配还带着这两段时，「本体」仍然是真实的接入对象；
+ * 迁移完就只剩组件实例 —— 这时再渲染一个点进去什么都没有的空槽位，是在给用户看一个假选项。
+ *
+ * 判据只看「有没有东西可绑」：本体协议（点位模板的来源）或本体连接（已接线）。
+ * `modelId` 不算 —— 物模型本身不产生点位，没有协议与连接时它绑不了任何东西。
+ */
+export function hasCoreSlot(configuration) {
+  if (!configuration) return false
+  if (configuration.protocol) return true
+  return Boolean(configuration.connectionId)
+}
+
+/**
  * 接入页左侧的实例列表。
- * 本体永远存在（即使没选模型），组件按装配顺序排列。
+ * 组件按装配顺序排列；本体只在还留着本体协议或本体连接时出现（见 {@link hasCoreSlot}）。
  */
 export function buildSlots(configuration) {
   const components = configuration?.components ?? []
-  const slots = [
-    {
-      slot: 'core',
-      prefix: '',
-      title: '本体',
-      subtitle: '设备自身',
-      core: true,
-      protocol: configuration?.protocol ?? null,
-      connectionId: configuration?.connectionId ?? null
-    }
-  ]
+  const slots = hasCoreSlot(configuration)
+    ? [
+        {
+          slot: 'core',
+          prefix: '',
+          title: '本体',
+          subtitle: '设备自身',
+          core: true,
+          protocol: configuration.protocol ?? null,
+          connectionId: configuration.connectionId ?? null
+        }
+      ]
+    : []
   components.forEach((component) => {
     slots.push({
       slot: slotKey(component),

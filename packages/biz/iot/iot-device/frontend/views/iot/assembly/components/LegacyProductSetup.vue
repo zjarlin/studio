@@ -2,6 +2,7 @@
   <section class="legacy-product">
     <el-alert :title="t('iotSetup.legacyProduct')" type="warning" :closable="false" />
     <el-button @click="convert">{{ t('iotSetup.convertProduct') }}</el-button>
+    <span class="hint">{{ t('iotSetup.convertProductHint') }}</span>
   </section>
 </template>
 <script setup lang="ts">
@@ -35,6 +36,11 @@ async function convert() {
 .legacy-product {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+.hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

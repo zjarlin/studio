@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   DatabaseMenuCatalogLock,
   MenuCatalogService,
@@ -360,6 +360,84 @@ describe('菜单目录物化', () => {
   })
 })
 
+describe('空库首次同步', () => {
+  test('一个组件挂多个画布页时按 URL 末段认领，空库首同步不会 400', async () => {
+    const { db, service } = await harness()
+    const scada = directory('directory:/scada', '组态', '/scada', null)
+    // 种子/迁移建了十条画布页，全部用同一个组件 `scada/published/index`：
+    // `V20261222_100000__system_page_canvas_menu.sql` 等按「组件 + 路由末段 = 画面 code」
+    // 的约定写入，所以组件相同、路径不同。空库里它们一条 metadata 行都没有。
+    const canvasPages = [
+      [9000000000031, '岗位管理（画布）', 'post-page'],
+      [9000000000032, '角色管理（画布）', 'role-page'],
+      [9000000000033, '部门管理（画布）', 'dept-page'],
+      [9000000000034, '租户管理（画布）', 'tenant-page'],
+      [9000000000035, '租户套餐（画布）', 'tenant-package-page'],
+      [9000000000036, '登录日志（画布）', 'login-log-page'],
+      [9000000000037, '操作日志（画布）', 'operate-log-page'],
+      [9000000000038, '邮件账号（画布）', 'mail-account-page'],
+      [9000000000039, '邮件模版（画布）', 'mail-template-page'],
+      [9000000000040, '邮件记录（画布）', 'mail-log-page'],
+    ] as const
+    for (const [id, name, code] of canvasPages) {
+      await insertMenu(db, {
+        id, name, parentId: 9000000000020, path: `/scada/${code}`, component: 'scada/published/index',
+      })
+    }
+
+    // 源码只声明一条「已发布页面」（`v-meta` 带 hidden: true，路径 `published`）。
+    // 修前 `matchesLegacyPage` 只比 component，这条声明会一次认领十行，
+    // `legacy.length > 1` → 400「菜单声明匹配到多个旧菜单」，整批回滚；
+    // 症状是首次入库后侧栏一条菜单都没有、登录同步每轮都失败。
+    const published = declaration({
+      metaId: '@example/scada:scada-published',
+      packageName: '@example/scada',
+      name: '已发布页面',
+      component: 'scada/published/index',
+      path: 'published',
+      parentMetaId: scada.metaId,
+      visible: false,
+    })
+    expect(await service.synchronize(catalogOf([scada, published], ['@example/scada']))).toBe(2)
+
+    // 认领的是末段相同的那一行（9000000000031 由画布页先建，但它是 post-page），
+    // 十行画布页原样保留 —— 它们不是这条声明的页面，不该被重复行清理误删。
+    const rows = await query(db, 'SELECT id, path FROM system_menu WHERE component = ? ORDER BY id',
+      ['scada/published/index'])
+    const paths = rows.rows.map((row) => String(row.path))
+    // 十行画布页原样保留（它们不是这条声明的页面），声明自己落成一条新行。
+    for (const [, , code] of canvasPages) expect(paths).toContain(`/scada/${code}`)
+    expect(paths).toContain('published')
+    expect(paths).toHaveLength(canvasPages.length + 1)
+    const metadata = await readMetadata(db)
+    // 声明的 metadata 行挂在它自己那条新行上；十行画布页仍是无主旧行（它们没人声明），
+    // 那条声明也就没有「认领别人的菜单」。
+    const declared = await query(db, 'SELECT id, visible FROM system_menu WHERE path = ?', ['published'])
+    // 目录自己也有一行 metadata（`host:directory:/scada`），按 id 筛出这条声明的。
+    const publishedMetadata = metadata.filter((row) => row.id === 'host:@example/scada:scada-published')
+    expect(publishedMetadata.map((row) => row.menuId)).toEqual([Number(declared.rows[0]!.id)])
+    // `v-meta.hidden: true` 建的菜单默认隐藏（侧栏不显示，但路由与授权都在）。
+    expect(declared.rows[0]!.visible).toBe(0)
+  })
+
+  test('同组件且末段也相同的旧行仍按冲突报错，不静默二选一', async () => {
+    const { db, service } = await harness()
+    await insertMenu(db, { id: 21, name: '旧页 A', path: 'published', component: 'scada/published/index', parentId: 7 })
+    await insertMenu(db, { id: 22, name: '旧页 B', path: '/scada/published', component: 'scada/published/index', parentId: 7 })
+    await expect(service.synchronize(catalogOf([
+      directory('directory:/scada', '组态', '/scada', null),
+      declaration({
+        metaId: '@example/scada:scada-published',
+        packageName: '@example/scada',
+        name: '已发布页面',
+        component: 'scada/published/index',
+        path: 'scada/published',
+        parentMetaId: 'directory:/scada',
+      }),
+    ], ['@example/scada']))).rejects.toThrow('菜单声明匹配到多个旧菜单')
+  })
+})
+
 describe('目录校验与并发', () => {
   test('非法声明在事务外被拒，库里什么都没写', async () => {
     const { db, service } = await harness()
@@ -560,5 +638,39 @@ describe('人工覆盖的持久化形状', () => {
     const metadata = await readMetadata(db)
     expect(metadata.length).toBe(3)
     expect(metadata.every((row) => row.active === false)).toBe(true)
+  })
+})
+
+describe('「导航栏显示」：源码默认值 vs 人工覆盖（列表开关与视图表单同一个字段）', () => {
+  test('视图表单保存 visible=false，导航真的隐藏，重同步不被源码默认值吃回去', async () => {
+    const { db, service } = await harness()
+    const manifest = catalogOf([declaration({ componentName: 'ItemsPage' })])
+    await service.synchronize(manifest)
+    const menuId = stableMenuId('host:@example/items:items')
+    // 建成时跟随源码默认值（`v-meta.hidden` 的 `visible: true`）。
+    expect((await readMenu(db, menuId))?.visible).toBe(true)
+
+    // 管理员在**视图表单**里关掉「导航栏显示」并提交整份可编辑字段
+    // （`updateMenu({ id, ...menuWriteData(formData) })` 等价于下面这次 UPDATE：
+    // `visible` 与 name/path/sort 一起被标记为已加载，于是记进 overrides）。
+    await query(
+      db,
+      'UPDATE system_menu SET visible = ?, name = ? WHERE id = ?',
+      [0, '设备', menuId],
+    )
+    await service.synchronize(manifest)
+    expect((await readMenu(db, menuId))?.visible).toBe(false)
+    // 人工覆盖留住了这一列 —— 包升级/重装都不会把它翻回「显示」。
+    expect((await readMetadataValues(db, menuId, 'overrides'))['visible']).toBe('false')
+
+    // 从列表那一列直接点开关，走的是同一列、同一个写入口。
+    await query(db, 'UPDATE system_menu SET visible = ? WHERE id = ?', [1, menuId])
+    await service.synchronize(manifest)
+    expect((await readMenu(db, menuId))?.visible).toBe(true)
+    expect((await readMetadataValues(db, menuId, 'overrides'))['visible']).toBe('true')
+
+    // 「恢复默认」是唯一能回到源码值的入口。
+    expect(await service.reset(menuId)).toBe(true)
+    expect((await readMenu(db, menuId))?.visible).toBe(true)
   })
 })

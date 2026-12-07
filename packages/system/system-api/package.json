@@ -26,10 +26,12 @@
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/grm-db": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/platform-wire": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.2",
+    "@types/bun": "1.4.5",
     "typescript": "6.0.3"
   },
   "engines": {

@@ -44,7 +44,7 @@
  * 没有一处列名、没有一句 SQL。`user` 的取法是「先取主行，再按去重后的外键一条
  * `oneOf` 取回」（与 `system-user` 的 `dept-read.ts` 的 `parentRows()` 同一处置）。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { GRM_DB, type FieldFilter, type QueryOrder, type QueryPort } from '@zjarlin/grm-db/backend'
 import {
   coerceDateTime,

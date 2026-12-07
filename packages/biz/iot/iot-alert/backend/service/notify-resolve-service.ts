@@ -17,7 +17,7 @@ import {
   exactIntegerTextAt,
   jsonTokenText,
   parseJsonPreservingNumbers,
-} from '@zjarlin/platform-http/shared'
+} from '@zjarlin/platform-wire/backend'
 import type {
   NotifyGroupMember,
   NotifyPolicy,

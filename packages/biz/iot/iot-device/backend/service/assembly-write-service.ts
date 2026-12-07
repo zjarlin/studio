@@ -9,8 +9,10 @@
  * - 不实现 PG advisory lock / FOR UPDATE；事务与 revision 校验已挡住常规并发写。
  * - 保存期只做 JVM `client.validate()` 的**离线**那一半（驱动/协议码/地址解析）。
  *   真实建链与试读属于采集 worker，HTTP 进程不为了保存装配去连现场设备。
- * - 不实现协议模板自动补点：前端保存时提交的是**完整** configuration（含
- *   properties/actions/events），数据此时已由前端向导展开，无需再展开一次。
+ * - 不按协议补点，也不让协议配置继续携带寄存器：组件与本体协议都只表达「讲哪种
+ *   协议」，寄存器地址、倍率与偏移是设备侧的 plc4x 上下文绑定，只由「接入」页按
+ *   实例写入。存量模板地址在回填与落库时都归一成空数组；读侧仍保留它们，用于迁移
+ *   提示与旧条目审计。
  * - 连接内容变更时不给其它引用该连接的装配自增 revision（Kotlin 会做），
  *   避免跨装配的隐式乐观锁失效；本装配自身的 revision 照常 +1。
  *
@@ -35,14 +37,17 @@ import type {
   ConnectionConfiguration,
   ModelDocument,
 } from '../../shared/assembly.ts'
-import { allDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { driversOf } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { driverDescriptorsForRequest, loadEnabledDriverSourcesLenient } from '@zjarlin/iot-driver-ui/backend/runtime'
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan, eventDataSchemasOf, validateConditionEventSchemas } from './assembly-plan.ts'
 import {
+  loadRuntimeDriverValidators,
   validateConnection,
   validateEnabledEventBindings,
   validateEventConnections,
 } from './connection-validation.ts'
+import type { RuntimeDriverValidationEntry } from './connection-validation.ts'
 import { nodeVisible } from './graph-visibility.ts'
 import { instantiateProtocols, loadModelLookup } from './protocol-instantiation.ts'
 import { coreConflicts, hasCapabilities, invalidIdentifiers, sectionsOf, serializeSections } from '../../shared/private-model.ts'
@@ -88,7 +93,7 @@ interface ResolvedComponent extends ComponentInstance {
  * 与本服务无关。
  */
 export interface AssemblyWriteDbConnection
-  extends Pick<Db, 'transaction' | 'queries' | 'queriesIn' | 'insertsIn' | 'updatesIn' | 'deletesIn'> {}
+  extends Pick<Db, 'connection' | 'transaction' | 'queries' | 'queriesIn' | 'insertsIn' | 'updatesIn' | 'deletesIn'> {}
 
 interface DesiredInteraction {
   readonly ownerNodeId: string
@@ -197,9 +202,12 @@ export class AssemblyWriteService {
       }
 
       const components = await this.resolveComponents(manager, input.components, tenantId)
-      // 协议模板补点（Kotlin `AssemblyWriter.save()` 的 `assemblyProtocols()`）：
-      // 模型页写的是 protocol.properties，接入页读的是 properties；设备绑连接后
-      // 在这里把模板点位补进现场点位，地址/倍率/偏移才会出现在接入页。
+      // 协议自洽性校验（驱动已安装、连接协议对得上、产品不绑现场连接）。
+      //
+      // 与 Kotlin `assemblyProtocols()` 的分叉：**不再按模板补点**。组件的职责是
+      // 「一种协议 + 一个物模型」，寄存器地址与倍率/偏移是设备侧的 plc4x 上下文绑定，
+      // 由「接入」页按实例写入。补点会把现场地址复制进装配、再反向锁住「换一台表
+      // 要改组件」的旧路径，而组件是租户级共享的。
       const modelLookup = await loadModelLookup(
         this.db,
         manager,
@@ -216,9 +224,24 @@ export class AssemblyWriteService {
       if (conflicts.length > 0) {
         throw businessError(400, `私有能力与本体物模型重名：${conflicts.join('、')}`)
       }
+      // 本体协议也走同一条落库边界。`instantiateProtocols()` 只读协议种类，不读模板
+      // 地址；在它之前归一，后面的保存、回读与采集计划都不会再看到旧寄存器。
+      const coreProtocol = protocolKindOf(input.protocol)
+      // 已启用的源码驱动必须在保存期参与协议匹配：它们不在静态 `allDrivers()` 里，
+      // 只读静态表会把「刚在矩阵里启用的协议」判成未安装。这里只读落库声明，
+      // 不执行源码；坏声明行由宽松读取跳过，不会挡住其它装配保存。
+      const driverDescriptors = await driverDescriptorsForRequest(this.db)
+      const assemblyDrivers = driversOf(driverDescriptors)
       input = {
         ...input,
-        properties: instantiateProtocols(kind, input, components, allDrivers(), modelLookup),
+        protocol: coreProtocol,
+        properties: instantiateProtocols(
+          kind,
+          { ...input, protocol: coreProtocol },
+          components,
+          assemblyDrivers,
+          modelLookup,
+        ),
       }
       const productNode = input.productId === undefined || input.productId === null || input.productId === ''
         ? null
@@ -228,7 +251,6 @@ export class AssemblyWriteService {
       if (input.components.length > 100 || input.connections.length > 100) {
         throw businessError(400, '组件或连接数量超出上限')
       }
-
       // 首次保存时把 owner 的共享节点落到当前租户（Kotlin Writer :52）。
       //
       // 「只在 `tenant_id IS NULL` 时补」这句不能写成 `where({ tenantId: null })`：
@@ -300,21 +322,26 @@ export class AssemblyWriteService {
         // 并在同一条件内调 `client.validate()` 做离线地址准备。停用草稿整段跳过。
         // 两者都不建链；真实建链、读写与重连属于采集 worker。
         if (input.enabled === true) {
+          // 运行期驱动的 `convertAddress()` 只有执行源码才拿得到。保存是受信运维的
+          // 显式动作，且一条坏源码不应挡住其它内置协议配置 —— 装载失败的条目从
+          // 校验集合里消失，该协议连接会按「驱动未安装」如实报错。
+          const runtimeDrivers = await runtimeValidatorsOf(this.db)
           for (const connection of input.connections) {
             if (connection.enabled !== true) continue
-            validateConnection(connection, plan)
+            validateConnection(connection, plan, runtimeDrivers)
           }
         }
       }
 
       if (input.enabled === true) {
         // 事件绑定不依赖计划编译：私有能力装配可能没有本体模型或组件，但 worker
-        // 仍按 `configuration` 建订阅。以下检查都只读本次请求，停用草稿整段跳过。
-        // 先判触发方式、周期、连接、操作符与阈值，再判协议能力与条件载荷 schema；
-        // 原生事件只能落在声明 `EVENTS` 的连接上，前端按目录过滤，HTTP 直调仍可绕过；
-        // 条件事件用标量载荷，物模型若把它声明成对象/数组，运行期会逐条丢弃。
+        // 仍按 `configuration` 建订阅。两项检查都只读本次请求，停用草稿整段跳过。
+        // 原生事件只能落在声明 `EVENTS` 的连接上，前端按目录过滤，HTTP 直调仍可
+        // 绕过；条件事件用标量载荷，物模型若把它声明成对象/数组，运行期会逐条丢弃。
+        // 这里排在协议码/地址校验之后，已有错误文案优先。目录用同一次保存请求的
+        // 声明（含已启用运行期源码驱动），避免保存期与 worker 看到两套协议表。
         validateEnabledEventBindings(input)
-        validateEventConnections(input)
+        validateEventConnections(input, driverDescriptors)
         validateConditionEventSchemas(input, eventDataSchemasOf({
           configuration: input,
           models: planModels,
@@ -352,6 +379,10 @@ export class AssemblyWriteService {
       // 会放行的分叉。判据只有一份来源，两处显式引用同一个函数。
       if (
         input.enabled !== true
+        // 组件本身就是物模型的来源：只勾了组件、还没在接入页填地址的草稿
+        // 必须能保存，否则「组件只管定义」的新语义在第一次装配时就卡住。
+        // 地址与可读点位的校验分别由计划编译和「启用采集」分支负责。
+        && (input.components ?? []).length === 0
         && (input.properties ?? []).length === 0
         && (input.actions ?? []).length === 0
         && (input.events ?? []).length === 0
@@ -535,9 +566,12 @@ export class AssemblyWriteService {
       const slot = `${key}.${instanceKey}`
       if (slots.has(slot)) throw businessError(400, '组件实例键不能重复')
       slots.add(slot)
-      const protocol = entry === null
-        ? value.protocol ?? null
-        : parseJson<ComponentProtocol>(entry.protocolConfiguration)
+      // 组件目录的读侧会保留存量模板地址（迁移提示与旧组件审计要用），但地址属于
+      // 设备侧的 plc4x 上下文绑定。回填到装配时只取协议种类，免得「在组件库里看过
+      // 一眼旧数据」就把寄存器重新带回设备实例。
+      const protocol = protocolKindOf(entry === null
+        ? value.protocol
+        : parseJson<ComponentProtocol>(entry.protocolConfiguration))
       resolved.push({
         ...value,
         key,
@@ -633,13 +667,14 @@ export class AssemblyWriteService {
         : null
       const nodeId = existing ?? await this.createNode(manager, 'COMPONENT', owner, tenantId)
       const catalogId = cleanId(value.catalogId)
+      // 再归一一次：`catalogId` 缺席的旧条目、HTTP 直调与旧前端都可能带着模板地址，
+      // 落库边界只接受协议种类。这里不报错而是清空，是为了让存量装配能正常重存。
+      const protocol = protocolKindOf(value.protocol)
       const fields = {
         componentKey: String(value.key ?? ''),
         instanceKey: String(value.instanceKey ?? ''),
         title: String(value.title ?? ''),
-        protocolConfiguration: value.protocol === undefined || value.protocol === null
-          ? null
-          : JSON.stringify(value.protocol),
+        protocolConfiguration: protocol === null ? null : JSON.stringify(protocol),
         catalogId: catalogId === null || catalogId.startsWith('draft:') ? null : catalogId,
         archived: false,
       }
@@ -1100,6 +1135,23 @@ function cleanId(value: string | null | undefined): string | null {
   return value
 }
 
+/**
+ * 协议配置只保留「讲哪种协议」。
+ *
+ * 组件定义与本体协议都不接受新的寄存器地址，但库里、旧前端草稿与 HTTP 直调仍可能
+ * 带着改造前的模板点位。写侧统一在落库前归一：`driverId` / `protocolCode` 原样保留，
+ * `properties` 恒为空数组。读侧（`assembly-view-service.ts`）仍能读出存量地址，
+ * 那是为了给迁移与审计留证据；双方的分工在这一点上刻意不同。
+ */
+function protocolKindOf(value: ComponentProtocol | null | undefined): ComponentProtocol | null {
+  if (value === null || value === undefined) return null
+  return {
+    driverId: String(value.driverId ?? ''),
+    protocolCode: String(value.protocolCode ?? ''),
+    properties: [],
+  }
+}
+
 function textOrNull(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
 }
@@ -1123,4 +1175,19 @@ function parseJson<T>(value: unknown): T | null {
   } catch {
     return null
   }
+}
+
+
+/**
+ * 请求侧读取已启用源码驱动并装载校验器。
+ *
+ * 宽松读目录（坏声明跳过）+ 逐条尝试装载：失败一条只从集合里消失。这个组合让
+ * 「一条坏源码」的可见后果收敛到它自己的协议，而不是让所有装配保存 500。
+ * 采集 worker 的路径仍使用严格读取，那里必须响亮失败。
+ */
+async function runtimeValidatorsOf(
+  db: Pick<AssemblyWriteDbConnection, 'connection'>,
+): Promise<readonly RuntimeDriverValidationEntry[]> {
+  const sources = await loadEnabledDriverSourcesLenient(db)
+  return await loadRuntimeDriverValidators(sources)
 }

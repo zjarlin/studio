@@ -1,11 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  isPlatformError,
-  type HttpContext,
-  type PlatformErrorKind,
-} from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { isRawRouteResponse, type RouteApp } from '@zjarlin/platform-http/backend'
+import { isRawRouteResponse } from '@zjarlin/platform-http-contract/shared'
+import { type RouteApp } from '@zjarlin/platform-http/backend'
 import { UserController } from '../backend/controller/user-controller.ts'
 import { UserReadService } from '../backend/service/user-read.ts'
 import { UserWriteService } from '../backend/service/user-write.ts'

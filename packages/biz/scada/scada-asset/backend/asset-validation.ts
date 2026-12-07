@@ -46,7 +46,7 @@
  *    Jackson 的 `writeValueAsBytes` 在这四类值上与它不同 —— 非 ASCII 转义
  *    （Jackson 默认不转义）、`1.0` 与 `1`、`1e21` 的科学计数。台账已有条目。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { validateApiContent } from '@zjarlin/scada-evaluator/assets.mjs'
 import {
   type DrawingActionReference,

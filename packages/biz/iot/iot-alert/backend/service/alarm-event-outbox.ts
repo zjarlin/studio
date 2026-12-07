@@ -11,7 +11,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { stringifyJsonPreservingIntegers } from '@zjarlin/platform-http/shared'
+import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { AlarmEvent } from './alarm-socket-hub.ts'
 

@@ -28,7 +28,9 @@ export const AssocBook = model('AssocBookHandwritten', 'id', class {
 export const AssocBookStore = model('AssocBookStoreHandwritten', 'id', class {
   id: unknown = prop.i64().asString()
   name: unknown = prop.str(100)
-  books: unknown = prop.o2m(AssocBook).mappedBy('store')
+  // 夹具按用户示例把属性声明成 `unknown`，ts-grm 因此看不到 `store` 的 m2o 契约；
+  // 运行期按属性名解析，与 `backend/model-loader.ts` 的生成路径一样窄化这一位。
+  books: unknown = prop.o2m(AssocBook).mappedBy('store' as never)
 }, (ctx) => {
   ctx.table('loader_assoc_store')
 })

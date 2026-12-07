@@ -15,12 +15,9 @@ import {
   routeAppsOf,
   type RouteApp,
 } from "../backend/route-app.ts"
-import {
-  exactIntegerTextAt,
-  isPlatformError,
-  parseJsonPreservingNumbers,
-  platformError,
-} from "../shared/index.ts"
+import { exactIntegerTextAt } from "@zjarlin/json-kit/shared"
+import { isPlatformError, platformError } from "@zjarlin/platform-http-contract/shared"
+import { parseJsonPreservingNumbers } from "@zjarlin/platform-wire/backend"
 
 /**
  * 用例里的登录主体。

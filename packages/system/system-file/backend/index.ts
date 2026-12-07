@@ -43,7 +43,7 @@ export {
   MULTIPART_PROBE,
   parseMultipartFormData,
   type MultipartPart,
-} from '@zjarlin/platform-http/backend'
+} from '@zjarlin/platform-wire/backend'
 export {
   completeFileName,
   contentDispositionOf,

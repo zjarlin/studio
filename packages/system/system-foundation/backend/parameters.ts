@@ -9,7 +9,7 @@
  * 各端点各写一遍，改文案时必然漏一处，于是同一次操作经两条入口给出两句不同的话。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 const INTEGER_PATTERN = /^[+-]?\d+$/
 

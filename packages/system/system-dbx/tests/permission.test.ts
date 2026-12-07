@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { principal } from '@zjarlin/platform-http/shared'
+import { principal } from '@zjarlin/platform-http-contract/shared'
 import { DDL_PERMISSION, READ_PERMISSION, WRITE_PERMISSION } from '../backend/execute.ts'
 import { grantedOf } from '../backend/service/sql-workbench-service.ts'
 
@@ -51,7 +51,7 @@ describe('超管：两个字面通配符都认', () => {
    * 但在那之前，「只判 required」的实现会让超管什么都做不了。
    */
   test('平台 hasAnyGrant 对超管快照为假（所以本包不能只判 required）', async () => {
-    const { hasAnyGrant } = await import('@zjarlin/platform-http/shared')
+    const { hasAnyGrant } = await import('@zjarlin/platform-http-contract/shared')
     const admin = wildcardOf(['*:*'])
     expect(hasAnyGrant(admin, [READ_PERMISSION])).toBe(false)
     // 而本包的判据为真 —— 两者不是重复实现，是补上「字面通配符」这一档。

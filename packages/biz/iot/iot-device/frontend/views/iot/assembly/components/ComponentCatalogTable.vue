@@ -27,8 +27,9 @@
     <el-table-column :label="t('iotSetup.model')" min-width="160">
       <template #default="{ row }">{{ modelTitle(row.modelId) }}</template>
     </el-table-column>
+    <!-- 组件的属性数量来自它绑定的物模型；`protocol.properties` 现在恒为空，不能再拿它计数。 -->
     <el-table-column :label="t('iotSetup.mapping')" width="90" align="right">
-      <template #default="{ row }">{{ row.protocol?.properties.length ?? 0 }}</template>
+      <template #default="{ row }">{{ propertyCount(row) }}</template>
     </el-table-column>
     <!-- 数量就是「三色灯×1、电表×6」里的 N；未勾选的行不显示数量，勾选即装 1 台。 -->
     <el-table-column :label="t('iotSetup.quantity')" width="130" align="center">
@@ -59,6 +60,8 @@ defineProps<{
   /** 协议与物模型的展示名由宿主解析，组件只负责渲染。 */
   protocolTitle: (entry: ComponentDefinition) => string
   modelTitle: (id: string) => string
+  /** 物模型里的属性条数；读不到文档时回退到空。 */
+  propertyCount: (entry: ComponentDefinition) => number
   loading?: boolean
   emptyText: string
 }>()

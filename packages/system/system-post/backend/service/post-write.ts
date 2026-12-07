@@ -83,7 +83,7 @@
  * 属性名（驼峰）是唯一的写入键：列名、表名、引号风格都由 ts-grm 的命名策略给，
  * 功能包里不再出现一处 `create_time`。
  */
-import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'

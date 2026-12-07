@@ -8,14 +8,20 @@ import axios, {
 } from 'axios'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import qs from 'qs'
-import {
-    isSuccessCode,
-    PLATFORM_SUCCESS_CODE,
-    TENANT_HEADER,
-    VISIT_TENANT_HEADER
-} from '@zjarlin/platform-http/shared'
+import { isSuccessCode, PLATFORM_SUCCESS_CODE, TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
+import { createConsoleLogger } from '@zjarlin/platform-logger/console'
 import { config } from './config'
 import errorCode from './errorCode'
+
+/**
+ * 请求层的日志出口。
+ *
+ * 这里的三个点全是**失败分支**（请求被拦截器拒绝、刷新令牌失效、响应报错），
+ * 所以档位固定 `warn`：成功请求不进控制台，被用户关掉的调试开关也关不掉这三条。
+ * 用 `@zjarlin/platform-logger/console` 而不是裸 `console.log`：字段以对象交给
+ * DevTools（可展开），且与后端同一套保留字/`Error` 展开规则。
+ */
+const logger = createConsoleLogger({ level: 'warn', prefix: 'http' })
 
 export interface HttpAuthHost {
     getAccessToken: () => string | undefined
@@ -98,7 +104,9 @@ service.interceptors.request.use(
         return request
     },
     (error: AxiosError) => {
-        console.log(error)
+        // 请求在发出前被拦截器拒绝：保留 `AxiosError` 的 name / message / stack，
+        // 而不是 `console.log(error)` 打出的一棵需要手点开的树。
+        logger.warn('请求被拦截器拒绝', { url: error.config?.url, error })
         return Promise.reject(error)
     }
 )
@@ -176,7 +184,7 @@ service.interceptors.response.use(
             return Promise.reject(new Error(msg))
         } else if (!isSuccessCode(code)) {
             if (msg === '无效的刷新令牌') {
-                console.log(msg)
+                logger.warn('刷新令牌无效，转登录', { code })
                 return handleAuthorized()
             }
             ElNotification.error({ title: msg })
@@ -188,7 +196,14 @@ service.interceptors.response.use(
         if (axios.isCancel(error)) {
             return Promise.reject(error)
         }
-        console.log('err' + error)
+        // `axios.isCancel()` 把 `error` 收窄成 `never`（`AxiosError` 与 `Cancel` 不相交），
+        // 之后的属性访问必须有明确类型，否则 TS2339「Property 'config' does not exist on type 'never'」。
+        const failure = error as AxiosError
+        logger.error('请求失败', {
+            url: failure.config?.url,
+            status: failure.response?.status,
+            error
+        })
         let message: string = String((error as Error)?.message ?? '')
         if (message === 'Network Error') {
             message = translate('sys.api.errorMessage')

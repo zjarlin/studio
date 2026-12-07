@@ -43,7 +43,7 @@
  * `+ (to to code)`，于是**若源对象本来就有 `to` 键**，Kotlin 的 `plus` 会保留它
  * 原来的位置并更新值；TS 的对象展开同样保留位置。两者一致，不必特判。
  */
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { ScadaAssetView, ScadaBundle, ScadaBundleAsset } from '../shared/index.ts'
 import { SCADA_BUNDLE_FORMAT, SCADA_BUNDLE_VERSION } from '../shared/index.ts'
 

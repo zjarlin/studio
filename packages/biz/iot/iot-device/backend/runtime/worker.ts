@@ -8,6 +8,7 @@ import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
 import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
 import type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
 import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
+import type { RuntimeDriverSource } from '../../shared/runtime-driver.ts'
 import type { WorkerOptions } from '../../shared/worker-options.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import type { DevicePreview } from '../service/telemetry-query-service.ts'
@@ -129,8 +130,16 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   let leader: LeaderLoop<number> | undefined
   let push: Awaited<ReturnType<typeof startPushIngestion>> | undefined
   let retention: ReturnType<typeof startRetention> | undefined
+  let runtimeDriverTimer: ReturnType<typeof setInterval> | undefined
+  let refreshingDrivers = false
   try {
-    const activePlc = plc = await PlcRuntime.open({ timeoutMs: options.plcTimeoutMs })
+    const activePlc = plc = await PlcRuntime.open({
+      timeoutMs: options.plcTimeoutMs,
+      runtimeDrivers: options.runtimeDrivers,
+    })
+    runtimeDriverTimer = startRuntimeDriverRefresh(activePlc, options, logger, () => refreshingDrivers, (value) => {
+      refreshingDrivers = value
+    })
     const activeDevices = devices = createDeviceClientRuntime(options.certificateStore)
     const collection = new CollectionWorker(views, store, activePlc, activeDevices, {
       tickIntervalMs: options.collectionTickMs,
@@ -232,6 +241,8 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       probe: (uri: string) => activePlc.probe(uri),
       dispose() {
         disposal ??= (async () => {
+          if (runtimeDriverTimer !== undefined) clearInterval(runtimeDriverTimer)
+          runtimeDriverTimer = undefined
           // 先退位再停清理：退位会等在途的一轮收尾（`collection` 的任务在里面被
           // abort），之后才不会再有人拿这条连接写语句。
           await activeLeader.stop()
@@ -247,6 +258,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   } catch (error) {
     // 走到这里时清理与采集可能已经起了，必须一起停，
     // 否则抛错返回之后仍有一个循环在后台跑。
+    if (runtimeDriverTimer !== undefined) clearInterval(runtimeDriverTimer)
     await leader?.stop()
     await push?.dispose()
     await retention?.dispose()
@@ -254,6 +266,53 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     await plc?.dispose()
     throw error
   }
+}
+
+/**
+ * 运行期驱动定时刷新。
+ *
+ * 只在宿主给了 loader 时启动：没给 loader 的消费方（独立脚本、测试夹具）保持
+ * 「启动快照」语义，行为不会被后台定时器改变。刷新串行执行，上一轮没跑完就跳过
+ * 本轮，避免数据库慢时堆叠多个装载任务。
+ *
+ * 失败**不**清空注册表：数据库暂时不可用、某条源码换版后编译失败，都应保留上一版
+ * 可工作的驱动继续采集，同时把失败原因写进日志，等下一轮或人工修复。
+ */
+function startRuntimeDriverRefresh(
+  plc: PlcRuntime,
+  options: StartWorkerOptions,
+  logger: NonNullable<WorkerOptions['logger']>,
+  isRefreshing: () => boolean,
+  setRefreshing: (value: boolean) => void,
+): ReturnType<typeof setInterval> | undefined {
+  const loader = options.runtimeDriverLoader
+  const interval = options.runtimeDriverRefreshMillis ?? 10_000
+  if (loader === undefined || interval <= 0) return undefined
+  const refresh = async (): Promise<void> => {
+    if (isRefreshing()) return
+    setRefreshing(true)
+    try {
+      const sources: readonly RuntimeDriverSource[] = await loader()
+      const result = await plc.syncRuntimeDrivers(sources)
+      if (result.added.length > 0 || result.replaced.length > 0 || result.removed.length > 0) {
+        logger.info('运行期驱动已同步', {
+          added: result.added,
+          replaced: result.replaced,
+          removed: result.removed,
+        })
+      }
+      if (result.failed.length > 0) {
+        logger.warn('有源码驱动未能装载，保留其它驱动继续采集', { failed: result.failed })
+      }
+    } catch (error) {
+      logger.error('运行期驱动刷新失败，保留现有注册表', { error: errorMessage(error) })
+    } finally {
+      setRefreshing(false)
+    }
+  }
+  return setInterval(() => {
+    void refresh()
+  }, interval)
 }
 
 /** MQTT 与 OPC UA 客户端随 worker 创建，凭证存储只交给 OPC UA。 */

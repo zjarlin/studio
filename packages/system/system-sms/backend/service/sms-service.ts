@@ -92,7 +92,7 @@
  * 所以这里对关联只做**形状**校验（必须是对象，不能是数字/数组/字符串），内层 `id`
  * 允许任何值 —— 与 `legacyBodyRef` 的严格版分开，因为两者在 JVM 上本来就不同。
  */
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'

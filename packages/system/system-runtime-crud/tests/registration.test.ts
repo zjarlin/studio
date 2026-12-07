@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
 import { registrationDraftOf, registrationProblemsOf, type RegistrationDraft } from '../backend/registration.ts'

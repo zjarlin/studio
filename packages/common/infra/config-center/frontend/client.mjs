@@ -7,7 +7,7 @@
 // 成功码判据（`isSuccessCode`）取自平台线协议，不在这里写 `code !== 0`：
 // 这个仓库曾同时存在 `=== 0`、`[0,'0'].includes()`、`=== 200` 三种写法，
 // 而 `200` 那一种会让所有成功响应被判失败。
-import { isSuccessCode } from '@zjarlin/platform-http/shared'
+import { isSuccessCode } from '@zjarlin/platform-http-contract/shared'
 
 /**
  * 拆平台响应包络 `{ code, data, msg }`。

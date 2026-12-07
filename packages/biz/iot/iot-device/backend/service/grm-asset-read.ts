@@ -62,7 +62,8 @@ import {
   type EntityFilterSpec,
   type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
-import { jsonTokenText, platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { jsonTokenText } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import type {
   AreaView,

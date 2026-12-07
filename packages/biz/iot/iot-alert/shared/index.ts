@@ -562,3 +562,7 @@ export abstract class AlarmLifecycleService {
   abstract acknowledge(id: EntityId): Promise<boolean>
   abstract recover(id: EntityId): Promise<boolean>
 }
+
+// 规则引擎契约（原 `@zjarlin/iot-rule-ui/shared`，2026-12-07 并入本包）。
+// 规则类型全部带 `Rule` 前缀，与告警侧的 `RuleOption` / `SceneRule*` 不重名。
+export * from './rule.ts'

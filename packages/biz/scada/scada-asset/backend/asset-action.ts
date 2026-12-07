@@ -53,7 +53,7 @@
  * 所以这里按 Kotlin 逐句重写，并在用例里对拍两端的关键判据。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type {
   ScadaAssetView,
   ScadaRuntimeActionInput,

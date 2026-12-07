@@ -37,7 +37,7 @@
  * 报成「你的 id 不对」——前者是开发期的错，后者是用户点错了。
  */
 
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 
 // ----------------------------------------------------------------------- ?id=

@@ -32,7 +32,10 @@ function bareImports(files) {
   const out = new Map() // name -> Set(相对路径)
   for (const [file, content] of Object.entries(files)) {
     if (!/\.(ts|tsx|vue|mjs)$/.test(file)) continue
-    for (const match of content.matchAll(/(?:^|\n)\s*import[^\n]*?from\s+['"]([^'"]+)['"]/g)) {
+    // 多行 import（`import {\n  A,\n} from 'x'`）也要认：模板里的 `ApiController` 那条
+    // 就是折行写的，单行正则会把 `@zjarlin/platform-http` 当成「只声明没 import」。
+    // `[^'"]*?` 只跨过单条语句的绑定列表，遇到引号就停，不会把下一条 import 吞进来。
+    for (const match of content.matchAll(/(?:^|\n)[ \t]*import[^'"]*?from\s+['"]([^'"]+)['"]/g)) {
       const spec = match[1]
       if (spec.startsWith('.') || spec.startsWith('node:') || spec.startsWith('bun:')) continue
       const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]

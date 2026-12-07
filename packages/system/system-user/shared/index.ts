@@ -24,12 +24,12 @@ export {
  * 后端 RPC / 仓储契约仍在 `backend/contract.ts`，它们是服务端半边，页面看不到。
  */
 
-/** 角色「分配菜单」弹窗的表单模型。 */
+/** 角色「分配菜单」弹窗的表单模型。`menuIds` 是编号的字符串形态，见下方的精度说明。 */
 export interface RoleMenuFormData {
   id?: number
   name: string
   code: string
-  menuIds: number[]
+  menuIds: string[]
 }
 
 /** 角色「数据权限」弹窗的表单模型。 */
@@ -38,7 +38,7 @@ export interface RoleDataPermissionFormData {
   name: string
   code: string
   dataScope?: number
-  dataScopeDeptIds: number[]
+  dataScopeDeptIds: string[]
 }
 
 /**
@@ -50,13 +50,18 @@ export interface RoleDataPermissionFormData {
  */
 export interface PermissionAssignRoleMenuReqVO {
   roleId: number
-  menuIds: number[]
+  /**
+   * 编号的**字符串**形态：`system_menu.id` 是 19 位 `bigint`，过 `Number()` 会丢精度
+   * （丢精度 = 授权到隔壁那条）。后端 `legacyLongSetOf` 收字符串并归一成十进制文本。
+   */
+  menuIds: string[]
 }
 
 export interface PermissionAssignRoleDataScopeReqVO {
   roleId: number
   dataScope: number
-  dataScopeDeptIds: number[]
+  /** 同上：部门编号也是 `bigint`，按字符串提交。 */
+  dataScopeDeptIds: string[]
 }
 
 export interface PermissionAssignUserRoleReqVO {
@@ -79,15 +84,15 @@ export abstract class PermissionService {
   /**
    * `GET /system/permission/list-role-menus?roleId=`
    *
-   * 返回类型照旧聚合与页面（`RoleMenuFormData.menuIds: number[]`）写 `number[]`，
-   * 但**线上元素是字符串**：后端是 Kotlin 的 `Set<Long>`，序列化后是
+   * **元素是编号的字符串形态**：后端是 Kotlin 的 `Set<Long>`，序列化后是
    * `["4032","4033",…]`（`system-user/tests/permission.test.ts` 钉的是
-   * `readonly string[]`）。消费方只把它喂给 `el-tree` 的 `node-key` /
-   * `setCheckedKeys` / `getNode`，那三处都按字符串键匹配，所以现在两端都跑得通；
-   * 要收紧成 `string[]` 得连表单模型一起改并在 182 实测，不要只改这一行 ——
-   * 那样 TS 会在页面里报「`string[]` 不能赋给 `number[]`」，而运行时一行没变。
+   * `readonly string[]`），`system_menu.id` 另有 19 位的负号段（`-88464600172792`）。
+   *
+   * 消费方把它喂给 `el-tree` 的 `node-key` / `setCheckedKeys` / `getCheckedKeys`，
+   * 这三处都按字符串键匹配。页面曾按 `typeof key === 'number'` 过滤勾选结果，
+   * 于是字符串键被**全部丢掉**——「授权保存后什么都没变」就是这条。
    */
-  abstract listRoleMenuIds(roleId: number): Promise<number[]>
+  abstract listRoleMenuIds(roleId: number): Promise<string[]>
   /** `POST /system/permission/assign-role-menu` */
   abstract assignRoleMenus(data: PermissionAssignRoleMenuReqVO): Promise<boolean>
   /** `POST /system/permission/assign-role-data-scope` */
@@ -99,15 +104,19 @@ export abstract class PermissionService {
 }
 
 /**
- * 菜单表单模型。
+ * 视图表单的可编辑字段。
  *
- * 侧栏可见性由页面源码里的 `v-meta`（`hidden`）维护，它是**唯一**的显隐开关
- * （`system_menu.status` 已由迁移 `20261124.120000` 删除），所以表单刻意不含
- * `visible`，也不再有「视图状态」那一对单选；`createTime` 是后端生成的只读字段，
- * 表单也不提交。这两条差异属于表单语义而不是后端契约，所以单独命名而不是直接复用
- * `MenuVO`。
+ * `visible` **在**这里：它是「导航栏显示」的唯一列，列表那一列的直接开关与表单
+ * 写的是同一个字段。`createTime` 是服务端接管、表单不提交。
+ *
+ * 一段历史：`8a4a0033` 曾把 `visible` 从表单移除（当时认为源码 `v-meta.hidden`
+ * 才是唯一开关），后来的 `f7950a8e` 又把列表开关加回来 —— 于是「列表能改、表单看
+ * 不到也改不了」。源码 `hidden` 的定位是**建菜单时的默认值**，不是运行期的唯一开关。
  */
-export type MenuFormModel = Omit<Partial<import('@ui-kit/system-services/system/menu').MenuVO>, 'visible' | 'createTime'>
+export type MenuFormModel = Omit<
+  Partial<import('@ui-kit/system-services/system/menu').MenuVO>,
+  'createTime'
+>
 
 /** 个人中心展示的账户档案。 */
 export interface Profile {

@@ -1,10 +1,10 @@
-import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import { LEGACY_INVALID_TOKEN_MESSAGE } from '../shared/index.ts'
 
 /**
  * 旧协议下的「要求已登录」。
  *
- * 为什么不能用 `@zjarlin/platform-http/shared` 的 `requirePrincipal`：那个函数的
+ * 为什么不能用 `@zjarlin/platform-http-contract/shared` 的 `requirePrincipal`：那个函数的
  * 401 文案是平台默认的 `未登录`，而旧协议（也就是 JVM 那一侧）统一是
  * `未登录或令牌已失效`。前端按文案判断「跳登录」，两句话会让同一次会话失效
  * 在不同端点上表现成两种行为。

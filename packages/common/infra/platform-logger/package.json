@@ -1,0 +1,32 @@
+{
+  "name": "@zjarlin/platform-logger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "前后端共用的唯一一套日志抽象：`shared/` 有档位、记录形状、保留字、安全序列化与唯一的 `createLogger(level, sink)`（零 Node 依赖，浏览器可 import）；`backend/` 与 `frontend/` 只是 sink 适配器（分别写 stdout/stderr 的 NDJSON 与 console）。不认表、租户、权限，也不做脱敏（脱敏属于 HTTP 边界）。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts",
+    "./backend": "./backend/index.ts",
+    "./console": "./frontend/index.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "shared",
+    "backend",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json",
+    "!**/tsconfig.browser.json"
+  ],
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

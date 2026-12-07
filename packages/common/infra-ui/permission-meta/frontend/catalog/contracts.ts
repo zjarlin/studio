@@ -16,9 +16,14 @@ export interface MenuDeclaration {
   sort: number
   type: number
   /**
-   * 侧栏显隐，**唯一**的启用开关（对应 `v-meta` 的 `hidden`）。
+   * 侧栏显隐，落库后的**唯一**启用判据（声明侧对应 `v-meta` 的 `hidden`）。
    *
    * `true` = 侧栏菜单；`false` = 详情页（能路由、能授权，只是不进侧栏）。
+   *
+   * 声明里的这个值只是**建菜单时的默认值**：`menu-extension.ts` 的
+   * `fields.hidden !== 'true'` 只在第一次物化时决定初值，之后这行由管理员在
+   * 「视图管理 → 导航栏显示」里维护（写的就是同一列）。把它当成运行期唯一开关，
+   * 会让表单与列表各写各的 —— `8a4a0033` 删掉表单控件就是这么来的。
    * 历史上这里还有一个与之逐行同值的 `status`，由 `v-meta` 的 `disabled` 写入，
    * 而侧栏只读 `visible` —— 两个字段各自维护，管理员改一个、侧栏看另一个，
    * 于是「打开了却看不见」。那个字段与 `disabled` 一起删掉了

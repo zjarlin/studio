@@ -41,7 +41,7 @@
  * 见 `route.ts` 的 `uploadProgressStream()`。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   STATUS_COMPLETED,
   STATUS_FAILED,

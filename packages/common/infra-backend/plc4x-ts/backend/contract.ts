@@ -1,4 +1,5 @@
 import type { PlcAddress, PlcAddressDefaults } from "../shared/address.ts"
+import type { ConvertedPlcPoint, PlcAddressDirection } from "../shared/plc4x-address.ts"
 import type { PlcParameterSpec, PlcUriAuth } from "../shared/uri.ts"
 import type { PlcDataFormat } from "../shared/byte-order.ts"
 import type { PlcHealth } from "../shared/health.ts"
@@ -104,6 +105,14 @@ export interface PlcDriver {
   parseAddress(raw: string, defaults: PlcAddressDefaults): PlcAddress
   /** 该数据类型的单元素协议字节宽度。字符串/位由连接层用 `length` 展开。 */
   byteWidth(type: PlcDataType): number
+  /**
+   * 平台点位地址 → 驱动地址 + 类型 + 长度。
+   *
+   * 内置驱动的平台地址语法由 `shared/plc4x-address.ts` 统一换算，不需要各自声明。
+   * 运行期源码驱动的地址语法由作者定义，必须在这里给出换算，否则平台无法从
+   * `readAddress` / `writeAddress` 得到报文所需的类型与宽度。
+   */
+  convertAddress?(raw: string, direction: PlcAddressDirection): ConvertedPlcPoint
   /**
    * 该地址的偏移单位。不声明按 `byte` 处理；位读由连接层强制按位推进。
    * 同一驱动内不同区可能不同（GE 的 `R` 是字、`I` 是位/字节），所以是按地址判断的函数。

@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
+import { platformError, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import {
   businessError,
   isValidAvatarUrlReference,
@@ -43,7 +43,7 @@ const LEGACY_LOGIN_WILDCARD = '*:*'
  *
  * **不 `implements SystemAuthApi`**：那个接口在 `@zjarlin/system-api/shared`，
  * 属于旧协议适配层；功能包反向依赖它会把「协议」变成「业务的前置条件」。
- * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/index.ts` 里
+ * 形状一致由宿主那一侧的结构化赋值守住（`backend-ts/src/processes/index.ts` 里
  * `const auth: SystemAuthApi = root.di.get(AuthenticationServiceImpl)`），
  * 少一个方法就在那里编译不过，而不是在运行时才发现。
  *
@@ -75,7 +75,7 @@ export class AuthenticationServiceImpl {
      *
      * 一个端口同时给 `verifier` 与 `hasher`：迁移前这里收的是
      * `{ verifier, hasher }` 两项，而宿主两处传的是**同一个对象**
-     * （`backend-ts/src/index.ts` 的 `serverPassword()` 就是把它拼起来的）。
+     * （`backend-ts/src/processes/index.ts` 的 `serverPassword()` 就是把它拼起来的）。
      * 拆成两个 token 只会让「拼错一半」成为可能（验签用 A、摘要用 B，
      * 症状是「改完密码就登不上」）。
      */

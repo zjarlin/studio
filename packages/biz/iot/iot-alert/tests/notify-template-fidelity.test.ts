@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  parseJsonPreservingIntegers,
-  parseJsonPreservingNumbers,
-} from '@zjarlin/platform-http/shared'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
+import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { render, templateParamsOf } from '../backend/service/notify-resolve-service.ts'
 
 /**

@@ -646,6 +646,10 @@ function connectionViewOf(row: ConnectionRow): ConnectionConfiguration {
 /**
  * 库里的协议配置 → 契约里的 `ComponentProtocol`。
  *
+ * 这里**保留**存量模板地址：组件库改造前把寄存器写在租户级定义里，读回它们才能
+ * 在旧组件 / 迁移提示里说明「当时带了几条模板点位」。组件实例与本体协议保存时都会
+ * 归一成「协议种类 + 空数组」，所以读到旧地址不会被复制进设备的现场点位。
+ *
  * 两个地址列各自取出一次再判空：`nullText()` 返回 `string | null`，写成
  * `...(nullText(x) === null ? {} : { readAddress: nullText(x) })` 时第二个调用的
  * 类型仍是 `string | null`，`exactOptionalPropertyTypes` 下与 `readAddress?: string`

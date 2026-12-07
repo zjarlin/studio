@@ -20,7 +20,7 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 | `frontend/graphics/runtime-state.mjs` | 运行态状态表与表单仓库：显示条件（`visibleWhen`）解析与匹配 |
 | `frontend/graphics/decoration.mjs` `state-swatches.mjs` `symbol-label.mjs` `text-fit.mjs` | 装饰件、状态取色、标签默认值、文本换行/溢出/字号自适应 |
 | `frontend/graphics/input.mjs` `events.mjs` `interaction-events.mjs` `runtime-events.mjs` `keyboard.mjs` | 图元可写输入、事件绑定与动作校验、交互/运行事件类型、快捷键声明 |
-| `frontend/graphics/capabilities.mjs` `inspector-tabs.mjs` `palette.mjs` `selection-anchor.mjs` `selection-edit.mjs` | 图元能力开关、属性页签注册、调色板分组、选择锚点与编辑补丁 |
+| `frontend/graphics/capabilities.mjs` `inspector-tabs.mjs` `palette.mjs` `selection-edit.mjs` | 图元能力开关、属性页签注册、调色板分组与选择编辑补丁 |
 | `frontend/graphics/fbd/model.mjs` | 功能块图的**模型**：端口、类型、连边与环检测（求值引擎在 `scada-fbd`） |
 | `frontend/graphics/composition/model.mjs` | 组合图元模型：零件/端口映射与递归校验 |
 | `frontend/protocol/industrial-scene-dsl.mjs` | 工业三维场景 DSL v1：设备族、端口、管线、体积上限与校验 |

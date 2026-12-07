@@ -1,6 +1,7 @@
 {
-  // 本包的**后端半边**（`backend/**`）。前端页面（`frontend/**`）、`pages.ts`
-  // 与 `shared/`（含 Vue 类型）由宿主 `ui` 的 `vue-tsc` 检查，不在这里。
+  // 本包的**后端半边**（`backend/**`）与它的测试（`tests/**`）。前端页面
+  // （`frontend/**`）、`pages.ts` 与 `shared/`（含 Vue 类型）由宿主 `ui` 的
+  // `vue-tsc` 检查，不在这里。规则引擎的测试随包并入，同样落在 `tests/`。
   //
   // `experimentalDecorators` 必须开：本包的后端**一个装饰器都没用**（两条操作是
   // 纯函数），但 `exactOptionalPropertyTypes` 与 `system-api` 的类型面要对上，
@@ -25,6 +26,8 @@
     "experimentalDecorators": true,
     "types": ["bun"]
   },
-  "include": ["backend/**/*.ts", "backend/tests/**/*.ts"],
+  // 规则引擎的测试随包并入（原 iot-rule 的 tsconfig 覆盖 `tests/**`）；
+  // 告警侧测试此前不在本 tsconfig 的检查面内，这里按文件名精确纳入，不扩大范围。
+  "include": ["backend/**/*.ts", "backend/tests/**/*.ts", "tests/rule-*.test.ts", "tests/fact-visibility.test.ts"],
   "exclude": ["node_modules"]
 }

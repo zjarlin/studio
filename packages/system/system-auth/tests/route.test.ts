@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
-import { isPlatformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   authRouteApp,
   captchaRouteApp,

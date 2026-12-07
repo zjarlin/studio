@@ -45,8 +45,8 @@
  * `BETWEEN`（`beginTime` / `exceptionTime`）、`STATE_SWITCH`（`loginLog.status`）、
  * `GE`（`apiAccessLog.duration`）三条特例。
  */
-import type { HttpContext } from '@zjarlin/platform-http/shared'
-import { visitTenantIdOf } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, saveModelOnSession, type OrmSession } from '@zjarlin/grm-db/backend'
 import {

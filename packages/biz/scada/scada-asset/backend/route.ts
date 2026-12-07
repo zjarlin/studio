@@ -81,15 +81,9 @@
  * 自己 `decodeURIComponent`，解不开就保留原文交给 service 的 `PAGE_CODE_PATTERN`
  * 判 400 —— 与 Ktor 的次序一致（路由先匹配、再在处理器里校验形状）。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type RouteApp,
-  type RouteSpec,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   convertToInt32,
   convertToInt64,

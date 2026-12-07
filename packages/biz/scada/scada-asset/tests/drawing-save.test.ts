@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import type { Db } from '@zjarlin/grm-db/backend'
-import {
-  httpContext,
-  isPlatformError,
-  principal,
-  type HttpContext,
-} from '@zjarlin/platform-http/shared'
+import { httpContext, isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ScadaAssetRepository, ScadaAssetService } from '../backend/index.ts'
 import type { ScadaDrawingSave } from '../shared/index.ts'
 import {

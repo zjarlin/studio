@@ -267,6 +267,37 @@ interface PlcSample<T> {
 「通用参数」块里剔掉）：表单上不出现，就不会让人以为能改。新增协议时如果地址语义是固定的，
 就在驱动上声明同样的排除，不要在前端按协议名再列一张表。
 
+### 协议族：界面上的「族 → 系列」两级
+
+15 个协议里有 8 对只差一个后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
+`siemens-s7` / `siemens-s7-200smart`、`melsec-mc-tcp` / `melsec-mc-ascii-tcp` …）。
+平铺成一张下拉时，选错档位的症状不是报错，而是「连不上 / 握手协商失败 / 读到错位数据」，
+所以界面按**协议族 → 系列**两级选择。族表住在本包的 `shared/protocol-families.ts`：
+
+| 族 id | 标题 | 成员 |
+| --- | --- | --- |
+| `modbus` | Modbus | `modbus-tcp` / `-udp` / `-rtu` / `-rtu-over-tcp` / `-ascii` / `-ascii-over-tcp` |
+| `siemens` | Siemens S7 | `siemens-s7`（1200/1500/300/400）、`siemens-s7-200smart` |
+| `melsec` | Mitsubishi MC | `melsec-mc-{tcp,udp}`（3E binary）、`melsec-mc-ascii-{tcp,udp}`（3E ASCII） |
+| `omron` | Omron FINS | `omron-fins-tcp`、`omron-fins-udp` |
+| `ge` | GE SRTP | `ge-srtp` |
+
+- `PLC_PROTOCOL_FAMILIES` 只回答「谁和谁同一族、界面先列谁」，**不是第二份协议清单**：
+  协议是否存在仍由 `PLC_PROTOCOLS` 回答，两者闭合由 `tests/protocol-families.test.ts` 钉住
+  （少一个成员＝这个协议在界面上根本选不到）。
+- `series` 是第二列的**显示名**，不是协议名：`siemens-s7` 那一行写
+  「S7-1200 / 1500 / 300 / 400」，因为驱动内部按机型解释 PDU 与字符串头。
+  落库、拼 URI、查驱动永远只认 `protocol`。
+- 归一只有 `normalizeProtocolName()` 一份：`protocolFamilyOf("plc4x:s7")`、`"S7-200SMART"`、
+  `"melsec"` 都能落回族与系列，页面不要再写别名表。
+- `groupByProtocolFamily(items, identify, { otherLabel })` 给页面做投影：族顺序固定、空族丢弃、
+  **族内成员按族表顺序重排**（驱动目录是按 `code` 字母序的，照搬会把 ASCII 排到 TCP 前）、
+  未登记协议（MQTT / OPC UA / Kotlin 遗留）收进末组；**不按协议名去重** —— 同一协议的新旧
+  两个实现都要能在界面上选到，去重由调用方按自己的业务判据决定。
+
+新增一个内置协议时**必须**同时在族表里加一条，否则上面那条用例会红。这条约束是刻意的：
+族表漏登记的后果不是报错，而是「驱动装上了、界面上找不到」。
+
 URI 示例（串口是「没有 authority」的三斜杠；Windows 设备名也可以写在 authority 位）：
 
 ```
@@ -666,6 +697,7 @@ studio/packages/common/infra-backend/plc4x-ts/
 │   ├── reading.ts          #   PlcReading、readingOfSample、readingWithEngineering（协议样本/订阅读数 → 统一读数）
 │   ├── engineering.ts      #   q·raw²+scale·raw+offset 的正向/反向换算
 │   ├── protocols.ts        #   PLC_PROTOCOLS（内置协议清单，唯一一份）
+│   ├── protocol-families.ts #  PLC_PROTOCOL_FAMILIES（界面族 → 系列分组，唯一一份）
 │   ├── plc-areas.ts        #   三菱/欧姆龙/GE 设备区表与设备号区间
 │   ├── plc-point-areas.ts  #   S7 点位区表与地址上界
 │   ├── modbus.ts           #   帧格式/站号区间 + 存储区（含驱动短名/功能码）与显示口径

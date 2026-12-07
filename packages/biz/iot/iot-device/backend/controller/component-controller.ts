@@ -8,18 +8,13 @@
  * 路径段自己从 `request.url` 取而不是用 Elysia 的 `params`（见 scada-asset 路由
  * 文件头：`bun` 下 `%2F` 不解码、非法编码直接丢段）。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
-import { visibleDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
 import type { ComponentSaveInput, ModelPublishInput, ProtocolConfiguration } from '../model/component-model.ts'
 
 const ROUTE_KEY = '/iot/component'
@@ -61,7 +56,10 @@ export class ComponentController extends ApiController {
   readonly routeKey = ROUTE_KEY
   readonly routeApp: RouteApp<HttpContext>
 
-  constructor(@inject(ComponentCatalogService) private readonly service: ComponentCatalogService) {
+  constructor(
+    @inject(ComponentCatalogService) private readonly service: ComponentCatalogService,
+    @inject(GRM_DB) private readonly db: Pick<Db, 'connection'>,
+  ) {
     super()
     // 根端点必须写空串而不是 `'/'`：Elysia 把 `'/'` 注册成 `/iot/component/`，
     // 而旧协议适配器在分发前用 `routes` 表对请求路径做**精确**匹配（`matchRoute`），
@@ -73,8 +71,10 @@ export class ComponentController extends ApiController {
         const query = searchParamsOf(request)
         return this.service.list(query.get('keyword'), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.LIST })
-      .get('/protocols', () => {
-        return { drivers: visibleDrivers() }
+      .get('/protocols', async () => {
+        // 装配页新建组件时选协议；已启用的源码驱动必须出现在这里，
+        // 否则用户即使启用了自定义协议，也选不到它。只读声明快照，不执行源码。
+        return { drivers: await visibleDriverDirectoryForRequest(this.db) }
       }, { detail: COMPONENT_DETAILS.PROTOCOLS })
       .get('/models', ({ request, context }) => {
         const query = searchParamsOf(request)

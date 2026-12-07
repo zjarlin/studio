@@ -65,4 +65,34 @@ describe('事件 data schema 校验', () => {
     const schema = JSON.stringify({ type: 'object', 'x-ui': { widget: 'textarea' } })
     expect(() => validateEventData('note', schema, { text: 'ok' })).not.toThrow()
   })
+
+  // Ajv 6 → 8 的升级回归：`strict` 从 8 起默认 true，未知关键字会让 `compile()` 抛错，
+  // 于是一条带 `x-dict-type` 的正常事件会被判成「schema 无效」。这条用例钉住扩展关键字
+  // 与嵌套扩展（旧单测只覆盖顶层一处）。
+  test('嵌在属性里的 x-* 扩展同样不阻止校验', () => {
+    const schema = JSON.stringify({
+      type: 'object',
+      required: ['level'],
+      properties: {
+        level: { type: 'integer', minimum: 1, 'x-dict-type': 'alarm-level' },
+        note: { type: 'string', 'x-editor': 'textarea' },
+      },
+      'x-sample-config': { mode: 'range' },
+    })
+    expect(() => validateEventData('alarm', schema, { level: 2, note: 'ok' })).not.toThrow()
+    // 扩展关键字只在编译期被忽略，真正的约束不能因此失效。
+    expect(() => validateEventData('alarm', schema, { level: 0 })).toThrow(EventSchemaError)
+    expect(() => validateEventData('alarm', schema, {})).toThrow(EventSchemaError)
+  })
+
+  // Ajv 6 内置格式校验；Ajv 8 拆成 ajv-formats，不装的话 `format` 会被静默忽略
+  // （错误的日期也放行）。这条钉住「格式仍然真的在检查」。
+  test('format 关键字仍然真的校验（不因升级被静默忽略）', () => {
+    const schema = JSON.stringify({
+      type: 'object',
+      properties: { at: { type: 'string', format: 'date-time' } },
+    })
+    expect(() => validateEventData('tick', schema, { at: '2026-12-07T10:00:00Z' })).not.toThrow()
+    expect(() => validateEventData('tick', schema, { at: 'not-a-date' })).toThrow(EventSchemaError)
+  })
 })

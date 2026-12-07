@@ -205,32 +205,6 @@
         "vue-router": "^4.4.5",
       },
     },
-    "packages/biz/iot/iot-overview": {
-      "name": "@zjarlin/iot-overview-ui",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "echarts": "^5.5.0",
-        "element-plus": "^2.9.0",
-        "vue": "^3.5.0",
-      },
-    },
-    "packages/biz/iot/iot-rule": {
-      "name": "@zjarlin/iot-rule-ui",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "element-plus": "^2.9.0",
-        "vue": "^3.5.0",
-      },
-    },
     "packages/biz/login-ui": {
       "name": "@zjarlin/login-ui",
       "version": "0.1.0",
@@ -2052,10 +2026,6 @@
     "@zjarlin/iot-device-ui": ["@zjarlin/iot-device-ui@workspace:packages/biz/iot/iot-device"],
 
     "@zjarlin/iot-driver-ui": ["@zjarlin/iot-driver-ui@workspace:packages/biz/iot/iot-driver"],
-
-    "@zjarlin/iot-overview-ui": ["@zjarlin/iot-overview-ui@workspace:packages/biz/iot/iot-overview"],
-
-    "@zjarlin/iot-rule-ui": ["@zjarlin/iot-rule-ui@workspace:packages/biz/iot/iot-rule"],
 
     "@zjarlin/json-kit": ["@zjarlin/json-kit@workspace:packages/common/infra/json-kit"],
 

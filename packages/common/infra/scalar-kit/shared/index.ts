@@ -16,6 +16,10 @@
  * `"remark": null` 或丢掉一个 `"name"` 键，而宿主前端按 `??` 兜底的分支会静默走错。
  * 所以本包把三种口径**显式命名**成三个函数，调用方按契约挑一个，而不是各自手写一份。
  *
+ * 第四个导出 {@link integerTextOrUndefined} **不是新口径**：它是「键缺失」那条的**加严变体**
+ * （非整数字面量也算「没值」），消费方是 `ui-foundation/value/id.ts` —— `el-tree` /
+ * `el-tree-select` 的 `node-key` 按严格相等比较，一串非法文本比 `undefined` 危险得多。
+ *
  * ## 职责边界
  *
  * - 纯函数、零运行时依赖：Node / Bun / 浏览器三边都能 import。
@@ -156,6 +160,44 @@ export function longText(value: unknown): string | null {
     return value.toString()
   }
   return String(value)
+}
+
+/** 十进制整数文本的字面量判据（可带一个负号）。 */
+const INTEGER_TEXT = /^-?\d+$/
+
+/**
+ * `unknown` → 十进制整数字符串；`null` / `undefined` 与**非整数字面量** → `undefined`。
+ *
+ * 这是「键缺失」口径的**加严变体**（文件头已注明）：{@link optionalTextOrUndefined} 只问
+ * 「有没有值」，这里还问「这个值是不是一个编号」。`''`、`'runtime-resource:sys-user'`、
+ * `'1.0'`、`' 1'`、`'1e3'`、`'0x10'` 都回 `undefined`，调用方据此判「没有编号」，
+ * 而不是把一串非法文本塞进 `node-key`（它按严格相等比较，`' 1'` 与 `'1'` 是两个节点）。
+ *
+ * ## 与 {@link longText} 的分工
+ *
+ * `longText` 承接的是**投影之后**的 BIGINT 列：字符串原样放行（它不问内容），数字越界就抛。
+ * 这里承接的是**前端拿到的任何形状**（树节点的 `node-key`、组件 props、手写常量），
+ * 形态不对必须能说「没有」。对 `number` 的纪律与 `longText` 一致，但只对**整数**生效：
+ * 「整数但超出安全范围」**抛**（`2123782952679591936` 走 `String()` 会变成
+ * `'2123782952679592000'`，那种「查不到刚写的那一行」在生产里查不出来）；
+ * `1.5` / `NaN` 这类**根本不是编号**的值照常回 `undefined`，不抛 —— 它们没丢精度，
+ * 只是形态不对。
+ *
+ * ## 两条边界
+ *
+ * - **只判形态，不做归一**：`'007'` 原样返回，不补零也不去前导零。要 JVM 那套语义
+ *   （归一前导零、认 Unicode 数字、int64 边界）用 {@link javaLongOrNullOf}。
+ * - **`bigint` 走 `toString()`**：`String(42n)` 是 `'42'`，不受安全整数范围限制。
+ */
+export function integerTextOrUndefined(value: unknown): string | undefined {
+  if (value === null || value === undefined) {
+    return undefined
+  }
+  if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {
+    throw new Error('scalar-kit: 编号超出安全整数范围，读取路径必须用 cast(<列> as text) 投影')
+  }
+  const text = String(value)
+  return INTEGER_TEXT.test(text) ? text : undefined
 }
 
 /**

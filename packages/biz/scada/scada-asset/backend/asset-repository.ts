@@ -35,7 +35,7 @@ import {
   type FieldFilter,
   type OrmSession,
 } from '@zjarlin/grm-db/backend'
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { optionalTextOrUndefined as optionalTextOrUndefinedOf, textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { dateTimeText } from '@zjarlin/system-api/backend'
 import {

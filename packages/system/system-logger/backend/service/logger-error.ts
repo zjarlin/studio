@@ -30,7 +30,7 @@
  * `/system/login-log/update-status`、`/infra/api-access-log/update-status` 在 JVM 上
  * 都是 404（`l1.py` 逐格实测）。
  */
-import { visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { saveModelOnSession } from '@zjarlin/grm-db/backend'

@@ -21,9 +21,9 @@
  * 库里不该知道。上一版在这里手写了一份 URL 解析，于是「库里认 `unit-id`、
  * 平台认 `default-unit-identifier`」这类漂移只能靠人对齐。
  */
-import { BUILTIN_DRIVERS } from '@zjarlin/plc4x-ts'
+import { BUILTIN_DRIVERS, DriverSourceError, loadDriverSource } from '@zjarlin/plc4x-ts'
 import { PLC_PROTOCOLS, parsePlcDataFormat, parsePlcUri, parsePlcUriShape } from '@zjarlin/plc4x-ts/shared'
-import type { PlcDataFormat } from '@zjarlin/plc4x-ts/shared'
+import type { PlcDataFormat, PlcParameterSpec } from '@zjarlin/plc4x-ts/shared'
 
 import type { PlcConnectOptionsInput, PlcProtocolName } from '@zjarlin/plc4x-ts/shared'
 import type { PlcConnectionSpec } from '../../shared/connection-spec.ts'
@@ -75,6 +75,12 @@ const NOT_IMPLEMENTED = [
   'dlt645',
 ]
 
+/** 平台连接串在运行期驱动里的协议名（加载源码驱动后由调用方传入）。 */
+export function runtimeProtocolOf(connectionString: string, candidates: readonly string[]): string | undefined {
+  const shape = parsePlcUriShape(connectionString)
+  return candidates.find((protocol) => protocol === shape.protocol)
+}
+
 export class UnsupportedDriverError extends Error {
   readonly code = 'UNSUPPORTED_DRIVER'
 
@@ -89,11 +95,30 @@ export interface ResolvedDriver {
   readonly protocol: PlcProtocol
 }
 
+/**
+ * 连接串解析所需的运行期驱动声明。
+ *
+ * `parsePlcUri()` 不只读协议与传输，还要按 `connectionParameters` 决定哪些查询键
+ * 合法、按 `supportsAuth` 决定是否接受凭据。只传前三个字段会让自定义协议的参数
+ * 被 `unknown: 'collect'` 静默丢掉，症状是「界面填了参数、连接看起来建起来，
+ * 设备却按默认值工作」。
+ */
+export interface RuntimeDriverShape {
+  readonly protocol: string
+  readonly transportKind: 'tcp' | 'udp' | 'serial'
+  readonly defaultPort?: number | undefined
+  readonly defaultDataFormat?: PlcDataFormat | undefined
+  readonly connectionParameters?: readonly PlcParameterSpec[] | undefined
+  readonly supportsAuth?: boolean | undefined
+}
+
 /** 平台 driverId / protocolCode → plc4x-ts 协议名。 */
 export function resolvePlcDriver(
   driverId: string,
   protocolCode?: string | null,
   transportHint?: 'tcp' | 'udp' | 'serial',
+  /** 运行期源码驱动的协议名；只在平台的固定协议表查不到时参与匹配。 */
+  runtimeProtocols: readonly string[] = [],
 ): ResolvedDriver {
   const raw = (driverId || protocolCode || '').trim()
   const key = raw.toLowerCase().replace(/^plc4x:/, '').replace(/[\s-]+/g, '_')
@@ -107,6 +132,9 @@ export function resolvePlcDriver(
   const alias = ALIASES[canonical] ?? ALIASES[key]
   if (alias !== undefined) return { driverId: raw, protocol: alias }
   if ((PLC4X_PROTOCOLS as readonly string[]).includes(canonical)) {
+    return { driverId: raw, protocol: canonical as PlcProtocol }
+  }
+  if (runtimeProtocols.includes(canonical)) {
     return { driverId: raw, protocol: canonical as PlcProtocol }
   }
   if (NOT_IMPLEMENTED.includes(key) || NOT_IMPLEMENTED.includes(canonical)) {
@@ -139,7 +167,10 @@ export function byteOrderToFormat(
  * 时期，里面有本包尚未实现的参数，硬拒会让整台设备升级后直接采不到数。
  * 已识别的参数仍按库里的强类型规则校验 —— 宽松只作用于「不认识的键」。
  */
-export function connectionOptionsOf(connection: PlcConnectionSpec): PlcConnectOptionsInput {
+export function connectionOptionsOf(
+  connection: PlcConnectionSpec,
+  runtimeDrivers: readonly RuntimeDriverShape[] = [],
+): PlcConnectOptionsInput {
   // 先把平台词汇换成协议名：`plc4x:s7` / `MODBUS_TCP` / `fins` 都收敛到库里的协议名。
   const shape = parsePlcUriShape(connection.connectionString)
   const resolved = resolvePlcDriver(
@@ -150,11 +181,13 @@ export function connectionOptionsOf(connection: PlcConnectionSpec): PlcConnectOp
     // 只看前者的话，`driverId=fins` + `omron-fins-udp://…` 会被判成 TCP 并改写协议段 ——
     // 用户明明选了 UDP，跑起来却发 TCP 握手。
     transportOf(shape.transport) ?? impliedTransportOf(shape.protocol),
+    runtimeDrivers.map((driver) => driver.protocol),
   )
   // 库里的连接串是**历史数据**：`driverId` 才是当前生效的驱动，串里的协议段可能已经过时
   // （用户改了驱动、串没跟着改；或 Kotlin 时期写的是别名）。以 `driverId` 为准改写协议段，
   // 其余部分一字不动 —— 这样「驱动一致、串里协议名旧」不会变成一条建链失败。
-  const driver = driverOf(resolved.protocol)
+  const runtime = runtimeDrivers.find((item) => item.protocol === resolved.protocol)
+  const driver = runtime === undefined ? driverOf(resolved.protocol) : runtimeShapeOf(runtime)
   const uri =
     shape.protocol === resolved.protocol
       ? connection.connectionString
@@ -269,6 +302,45 @@ function impliedTransportOf(protocol: string): 'tcp' | 'udp' | 'serial' | undefi
     return 'tcp'
   }
   return undefined
+}
+
+/**
+ * 运行期驱动的连接声明。
+ *
+ * `parsePlcUri()` 只认协议名、传输、默认端口与参数声明；源码驱动的完整声明在
+ * 装载后才有函数成员，而这里已经在 `PlcRuntime` 内注册过。这个形状只用于
+ * 把连接串解析成扁平参数，未知参数仍按 `collect` 放行（与存量连接同口径）。
+ */
+function runtimeShapeOf(driver: RuntimeDriverShape): RuntimeDriverShape {
+  return {
+    protocol: driver.protocol,
+    transportKind: driver.transportKind,
+    ...(driver.defaultPort === undefined ? {} : { defaultPort: driver.defaultPort }),
+    ...(driver.defaultDataFormat === undefined ? {} : { defaultDataFormat: driver.defaultDataFormat }),
+    ...(driver.connectionParameters === undefined
+      ? {}
+      : { connectionParameters: driver.connectionParameters }),
+    ...(driver.supportsAuth === undefined ? {} : { supportsAuth: driver.supportsAuth }),
+  }
+}
+
+/**
+ * 按运行期源码驱动装载连接声明。
+ *
+ * HTTP 进程不跑采集，但保存装配时要能校验自定义协议的连接串与地址；`loadDriverSource`
+ * 只构造驱动、不建 socket，因此可以在保存路径上复用。失败原样抛出（`DriverSourceError`），
+ * 由调用方翻成业务错误。
+ */
+export async function runtimeDriverOfSource(source: string, filename?: string): Promise<{
+  readonly driver: import('@zjarlin/plc4x-ts').PlcDriver
+  readonly descriptor: import('@zjarlin/plc4x-ts').PlcDriverDescriptor
+}> {
+  try {
+    return await loadDriverSource(source, filename === undefined ? {} : { filename })
+  } catch (error) {
+    if (error instanceof DriverSourceError) throw error
+    throw error
+  }
 }
 
 /** 协议名 → 驱动声明。查不到说明 `resolvePlcDriver` 与库的驱动表已经漂移。 */

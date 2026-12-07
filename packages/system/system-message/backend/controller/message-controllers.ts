@@ -33,7 +33,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   NOTICE_ROUTE_KEY,
   NOTIFY_MESSAGE_ROUTE_KEY,

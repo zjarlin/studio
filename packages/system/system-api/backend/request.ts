@@ -1,4 +1,4 @@
-import { platformError } from '@zjarlin/platform-http/shared'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 
 /**
  * 读请求体，要求是 JSON 对象。

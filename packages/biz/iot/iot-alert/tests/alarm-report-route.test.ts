@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  isPlatformError,
-  type HttpContext,
-  type PlatformErrorKind,
-} from '@zjarlin/platform-http/shared'
+import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import { type RouteApp } from '@zjarlin/platform-http/backend'
 import { FaultAlarmController } from '../backend/controller/alarm-controller.ts'
 import type { AlarmReportService } from '../backend/service/alarm-report-service.ts'
 
