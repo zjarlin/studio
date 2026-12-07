@@ -2,6 +2,7 @@
  * 为规则目录填充动态事实与作用对象（产品/设备图节点）。
  *
  * - 遥测事实由 `rule-fact-source-loader.ts` 从物模型/已观测点位读取；
+ * - 装配私有能力声明的属性与事件在首次采样前就进入目录，设备可按它们建规则；
  * - 已观测事件补齐物模型未声明的事件键，并按发生节点挂回事件事实；
  * - targets 的 id 用 `iot_node.id`（雪花图身份），properties 只列该节点挂载的事实码；
  * - device 的 parentId 走 `base_node_relation` 的 PRODUCT 边；
@@ -199,8 +200,10 @@ function withCatalog(
               ...provider.details,
               definedPropertyCount: facts.definedPropertyCount,
               observedIdentifierCount: facts.observedIdentifierCount,
+              privatePropertyCount: facts.privatePropertyCount ?? 0,
+              privateAssemblyCount: facts.privateAssemblyCount ?? 0,
             },
-            ...(facts.error === null ? {} : { error: facts.error }),
+            ...composeProviderError(facts.error, facts.privateModelError ?? null),
           }
         }
         if (provider.domain === 'observed-event') {
@@ -211,9 +214,10 @@ function withCatalog(
             details: {
               ...provider.details,
               definedEventCount: facts.definedEventCount,
+              privateEventCount: facts.privateEventCount ?? 0,
               observedEventKeyCount: facts.observedEventCount ?? 0,
             },
-            ...(facts.observedEventError === null ? {} : { error: facts.observedEventError }),
+            ...composeProviderError(facts.observedEventError ?? null, facts.privateModelError ?? null),
           }
         }
         if (provider.domain === 'asset-graph') {
@@ -236,4 +240,18 @@ function withCatalog(
 
 function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
+}
+
+/**
+ * 同一 provider 可能有两段独立降级的读取，错误要合并在一个 `error` 字段里。
+ *
+ * 两段都失败时只保留第一条会让另一个来源的故障从 `/catalog` 上消失；这里按
+ * 发生顺序用「；」连接，两段都成功则不添加错误字段（保持原响应形状）。
+ */
+function composeProviderError(
+  first: string | null,
+  second: string | null,
+): { readonly error?: string } {
+  const errors = [first, second].filter((item): item is string => item !== null && item !== '')
+  return errors.length === 0 ? {} : { error: errors.join('；') }
 }

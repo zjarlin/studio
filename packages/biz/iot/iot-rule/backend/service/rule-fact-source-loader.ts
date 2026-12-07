@@ -3,6 +3,8 @@
  *
  * 事实来源与 JVM 基线一致：
  * - `iot_node -MODEL-> iot_model_document.document` 的 `properties` 定义；
+ * - 装配私有能力 `iot_assembly_state.private_model` 的 `properties` / `events`，
+ *   与本体模型同处一个无前缀命名空间；
  * - `iot_node -COMPONENT-> iot_component_instance -MODEL-> iot_model_document`
  *   的组件属性，identifier 前缀为 `<component_key>.<instance_key>`；
  * - `iot_aggregate_latest.identifier` 已观测点位，补上未写入物模型的属性。
@@ -36,6 +38,14 @@ export interface ThingModelFactSnapshot {
   readonly definedPropertyCount: number
   readonly definedEventCount: number
   readonly observedIdentifierCount: number
+  /** 私有能力中声明过的属性数量；用于目录诊断，不影响事实去重。 */
+  readonly privatePropertyCount?: number
+  /** 私有能力中声明过的事件数量；用于目录诊断，不影响事实去重。 */
+  readonly privateEventCount?: number
+  /** 实际声明了至少一项私有属性或事件的装配行数；空对象与坏 JSON 不计。 */
+  readonly privateAssemblyCount?: number
+  /** 私有能力读取失败的原因；其余来源仍保留。 */
+  readonly privateModelError?: string | null
   /** 已观测事件键数量；目录加载器合并历史事件后附加，物模型读取本身不填。 */
   readonly observedEventCount?: number
   /** 历史事件读取失败的原因；物模型读取本身不填，目录加载器附加后据此报诊断。 */
@@ -84,6 +94,28 @@ export async function loadThingModelFacts(
       componentBinding.bindings,
     )).rows
 
+    // 私有能力与本体模型同处一个命名空间，必须先于组件前缀收集，但晚于本体模型：
+    // 同名键由本体模型优先，避免一次现场微调静默覆盖已发布的物模型定义。
+    // 单独 try/catch：旧库尚未加 `private_model` 列时，只降级私有能力，
+    // 不能把已经读到的本体模型、组件与观测点位一起丢空。
+    let privateRows: readonly Row[] = []
+    let privateModelError: string | null = null
+    try {
+      const privateBinding = d.bindings()
+      const privateTenant = tenantClause(privateBinding, tenantId)
+      privateRows = (await db.query<Row>(
+        `SELECT ${d.idColumn('s.owner_id', 'owner_id')}, `
+        + `${d.jsonText('s.private_model')} AS private_model `
+        + `FROM iot_assembly_state s `
+        + `JOIN iot_node n ON n.id = s.owner_id `
+        + `WHERE n.archived = FALSE AND s.private_model IS NOT NULL AND ${privateTenant('n')} `
+        + `ORDER BY s.owner_id LIMIT 2000`,
+        privateBinding.bindings,
+      )).rows
+    } catch (error) {
+      privateModelError = error instanceof Error ? error.message : String(error)
+    }
+
     const observedBinding = d.bindings()
     const observedTenant = tenantClause(observedBinding, tenantId)
     const observedRows = (await db.query<Row>(
@@ -100,34 +132,60 @@ export async function loadThingModelFacts(
     const properties = new Map<string, Set<string>>()
     let definedPropertyCount = 0
     let definedEventCount = 0
+    let privatePropertyCount = 0
+    let privateEventCount = 0
+    let privateAssemblyCount = 0
 
-    const collect = (nodeId: string, document: unknown, prefix: string): void => {
+    const collect = (
+      nodeId: string,
+      document: unknown,
+      prefix: string,
+    ): { readonly properties: number; readonly events: number } => {
       const parsed = parseProperties(document, prefix)
-      definedPropertyCount += parsed.length
       for (const property of parsed) {
         if (!byCode.has(property.code)) byCode.set(property.code, toFact(property))
         addProperty(properties, nodeId, property.code)
       }
       // 事件定义沿用组件前缀：`motor.main.alarm` 与属性一样按完整标识对齐。
-      for (const definition of eventDefinitionsOf(document)) {
+      const definitions = eventDefinitionsOf(document)
+      for (const definition of definitions) {
         const key = prefix === '' ? definition.key : `${prefix}.${definition.key}`
         const namespaced = { ...definition, key }
-        definedEventCount += 1
+        // 同键时先到者（本体模型）保留定义；私有能力的属性清单也必须按这份生效定义
+        // 展开，否则设备会挂上一个目录里不存在的载荷事实码。
         if (!eventDefinitions.has(key)) eventDefinitions.set(key, namespaced)
-        for (const eventFact of eventFactsOf([namespaced])) addProperty(properties, nodeId, eventFact.code)
+        const effective = eventDefinitions.get(key)
+        if (effective === undefined) continue
+        for (const eventFact of eventFactsOf([effective])) addProperty(properties, nodeId, eventFact.code)
       }
+      return { properties: parsed.length, events: definitions.length }
     }
 
     for (const row of modelRows) {
       const nodeId = nullableText(row.node_id)
-      if (nodeId !== null) collect(nodeId, row.document, '')
+      if (nodeId === null) continue
+      const counts = collect(nodeId, row.document, '')
+      definedPropertyCount += counts.properties
+      definedEventCount += counts.events
+    }
+    for (const row of privateRows) {
+      const nodeId = nullableText(row.owner_id)
+      if (nodeId === null) continue
+      const counts = collect(nodeId, row.private_model, '')
+      if (counts.properties + counts.events > 0) privateAssemblyCount += 1
+      privatePropertyCount += counts.properties
+      privateEventCount += counts.events
+      definedPropertyCount += counts.properties
+      definedEventCount += counts.events
     }
     for (const row of componentRows) {
       const nodeId = nullableText(row.node_id)
       const componentKey = nullableText(row.component_key)
       const instanceKey = nullableText(row.instance_key)
       if (nodeId === null || componentKey === null || instanceKey === null) continue
-      collect(nodeId, row.document, `${componentKey}.${instanceKey}`)
+      const counts = collect(nodeId, row.document, `${componentKey}.${instanceKey}`)
+      definedPropertyCount += counts.properties
+      definedEventCount += counts.events
     }
 
     for (const row of observedRows) {
@@ -151,6 +209,10 @@ export async function loadThingModelFacts(
       definedPropertyCount,
       definedEventCount,
       observedIdentifierCount: observedRows.length,
+      privatePropertyCount,
+      privateEventCount,
+      privateAssemblyCount,
+      privateModelError,
       error: null,
     }
   } catch (error) {
@@ -161,6 +223,10 @@ export async function loadThingModelFacts(
       definedPropertyCount: 0,
       definedEventCount: 0,
       observedIdentifierCount: 0,
+      privatePropertyCount: 0,
+      privateEventCount: 0,
+      privateAssemblyCount: 0,
+      privateModelError: null,
       error: error instanceof Error ? error.message : String(error),
     }
   }

@@ -202,6 +202,36 @@ describe('EVENT 事件触发派发', () => {
     }
   })
 
+  test('采集侧条件事件（POLLING）与原生订阅事件走同一派发入口', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.high-pressure') },
+      { id: 'v-payload', dsl: dsl(['EVENT'], 'device.event.high-pressure.Severity') },
+      { id: 'v-other', dsl: dsl(['EVENT'], 'device.event.other') },
+    ])
+    const result = await dispatcher.dispatchObserved({
+      eventId: '42',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'high-pressure',
+      source: 'POLLING',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: { Severity: 500 },
+    })
+
+    // 来源字段只用于审计，不参与规则筛选：条件事件与 OPC UA / MQTT 事件同权。
+    expect(result).toEqual({ scanned: 3, executed: 2, failed: 0 })
+    expect(runs.map((run) => run.versionId)).toEqual(['v-event', 'v-payload'])
+    for (const run of runs) {
+      expect(run.mode).toBe('EVENT')
+      expect(run.facts).toEqual({
+        'device.event.high-pressure': true,
+        'device.event.high-pressure.Severity': 500,
+      })
+    }
+  })
+
   test('事件无节点、空键或载荷不是对象时安全退化为只声明事件发生', async () => {
     const { dispatcher, runs } = harness([
       { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') },

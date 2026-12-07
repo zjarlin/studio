@@ -370,6 +370,235 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     expect(provider?.details.observedEventKeyCount).toBe(0)
   })
 
+  test('装配私有能力的属性与事件在首次采样前进入目录，并按节点租户收窄', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY,
+        source_id INTEGER,
+        source_type TEXT,
+        tenant_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL,
+        to_node_id INTEGER NOT NULL,
+        relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY,
+        component_key TEXT,
+        instance_key TEXT
+      );
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER PRIMARY KEY,
+        identifier TEXT NOT NULL,
+        value TEXT
+      );
+      CREATE TABLE iot_observed_event (
+        id INTEGER PRIMARY KEY,
+        device_node_id INTEGER NOT NULL,
+        interaction_key TEXT NOT NULL
+      );
+      CREATE TABLE iot_assembly_state (
+        owner_id INTEGER PRIMARY KEY,
+        private_model TEXT
+      );
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        device_key TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        product_key TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO iot_node(id, source_id, source_type, tenant_id, archived) VALUES
+        (1, 11, 'iot_device', 9223372036854775807, 0),
+        (2, 12, 'iot_device', 9223372036854775806, 0),
+        (3, 13, 'iot_device', NULL, 0),
+        (4, 14, 'iot_device', 9223372036854775807, 1),
+        (5, 51, 'iot_product', 9223372036854775807, 0);
+      INSERT INTO iot_device(id, name, device_key) VALUES
+        (11, '1号泵', 'pump-1'),
+        (12, '2号泵', 'pump-2'),
+        (13, '全局泵', 'pump-3'),
+        (14, '归档泵', 'pump-4');
+      INSERT INTO iot_product(id, name, product_key) VALUES (51, '污水泵产品', 'pump-product');
+      INSERT INTO iot_assembly_state(owner_id, private_model) VALUES
+        (1, '{"properties":{"localTemp":{"title":"现场温度","type":"number","unit":"℃"}},"events":{"overheat":{"title":"过热","data":{"type":"object","properties":{"Severity":{"type":"integer"},"Message":{"type":"string"}}}}}}'),
+        (2, '{"events":{"adjacent_alarm":{"data":{"type":"number"}}}}'),
+        (3, '{"events":{"global_alarm":{"data":{"type":"number"}}}}'),
+        (4, '{"events":{"archived_alarm":{"data":{"type":"number"}}}}'),
+        (5, '{"events":{"product_event":{"data":{"type":"number"}}}}');
+    `)
+    const db = {
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const statement = raw.prepare(sql)
+        return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
+      },
+    }
+    try {
+      const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never), '9223372036854775807')
+      const codes = catalog.facts.map((fact) => fact.code)
+
+      // 私有能力与本体模型同处一个无前缀命名空间：首次采样前就要能选到字段。
+      const localTemp = catalog.facts.find((fact) => fact.code === 'device.telemetry.localTemp')
+      expect(localTemp).toMatchObject({ name: '现场温度', unit: '℃', dataType: 'NUMBER', sourceType: 'TELEMETRY' })
+      expect(localTemp?.operators).toContain('GT')
+
+      const overheat = catalog.facts.find((fact) => fact.code === 'device.event.overheat')
+      expect(overheat).toMatchObject({ name: '过热', dataType: 'BOOLEAN', sourceType: 'EVENT' })
+      expect(catalog.facts.find((fact) => fact.code === 'device.event.overheat.Severity')?.dataType).toBe('NUMBER')
+      expect(catalog.facts.find((fact) => fact.code === 'device.event.overheat.Message')?.dataType).toBe('STRING')
+      // schema 关键字不能变成可选事实。
+      expect(codes).not.toContain('device.event.overheat.properties')
+      expect(codes).not.toContain('device.event.overheat.required')
+
+      expect(codes).toContain('device.event.global_alarm')
+      expect(codes).toContain('device.event.product_event')
+      expect(codes).not.toContain('device.event.adjacent_alarm')
+      expect(codes).not.toContain('device.event.archived_alarm')
+
+      const own = catalog.targets.find((target) => target.id === '1')
+      expect(own?.properties).toContain('device.telemetry.localTemp')
+      expect(own?.properties).toContain('device.event.overheat')
+      expect(own?.properties).toContain('device.event.overheat.Severity')
+      // 私有能力只挂到声明它的节点；相邻租户与已归档节点既不可见也不贡献事实。
+      expect(catalog.targets.find((target) => target.id === '2')).toBeUndefined()
+      expect(catalog.targets.find((target) => target.id === '4')).toBeUndefined()
+      const global = catalog.targets.find((target) => target.id === '3')
+      expect(global?.properties).toContain('device.event.global_alarm')
+      expect(global?.properties).not.toContain('device.event.overheat')
+      const product = catalog.targets.find((target) => target.id === '5')
+      expect(product?.properties).toContain('device.event.product_event')
+
+      const telemetryProvider = catalog.diagnostics?.providers.find((item) => item.domain === 'thing-model-telemetry')
+      expect(telemetryProvider?.details.privatePropertyCount).toBe(1)
+      // 私有能力与节点共用租户谓词：本租户 2 个可见装配 + 全局 NULL 1 个；归档与相邻租户不计数。
+      expect(telemetryProvider?.details.privateAssemblyCount).toBe(3)
+      const eventProvider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
+      expect(eventProvider?.details.privateEventCount).toBe(3)
+      expect(eventProvider?.error).toBeUndefined()
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('私有能力坏 JSON 与同键事件按“没有”处理，不让目录 500 也不覆盖模型定义', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY,
+        source_id INTEGER,
+        source_type TEXT,
+        tenant_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL,
+        to_node_id INTEGER NOT NULL,
+        relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY,
+        component_key TEXT,
+        instance_key TEXT
+      );
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER PRIMARY KEY,
+        identifier TEXT NOT NULL,
+        value TEXT
+      );
+      CREATE TABLE iot_observed_event (
+        id INTEGER PRIMARY KEY,
+        device_node_id INTEGER NOT NULL,
+        interaction_key TEXT NOT NULL
+      );
+      CREATE TABLE iot_assembly_state (
+        owner_id INTEGER PRIMARY KEY,
+        private_model TEXT
+      );
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        device_key TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY,
+        name TEXT,
+        product_key TEXT,
+        deleted INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO iot_node(id, source_id, source_type, tenant_id, archived) VALUES
+        (1, 11, 'iot_device', NULL, 0),
+        (2, 12, 'iot_device', NULL, 0);
+      INSERT INTO iot_device(id, name, device_key) VALUES
+        (11, '1号泵', 'pump-1'),
+        (12, '2号泵', 'pump-2');
+      INSERT INTO iot_model_document(id, document) VALUES
+        (100, '{"events":{"alarm":{"title":"模型报警","data":{"type":"object","properties":{"Severity":{"type":"integer"}}}}}}');
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation) VALUES (2, 100, 'MODEL');
+      INSERT INTO iot_assembly_state(owner_id, private_model) VALUES
+        (1, '{not json'),
+        (2, '{"events":{"alarm":{"title":"私有报警","data":{"type":"object","properties":{"Message":{"type":"string"}}}}}}');
+    `)
+    const db = {
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const statement = raw.prepare(sql)
+        return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
+      },
+    }
+    try {
+      const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never), null)
+      const codes = catalog.facts.map((fact) => fact.code)
+      expect(codes).toContain('device.event.alarm')
+      expect(codes).toContain('device.event.alarm.Severity')
+      // 同键事件的模型定义优先：私有 schema 的字段不进入目录。
+      expect(codes).not.toContain('device.event.alarm.Message')
+      const device = catalog.targets.find((target) => target.id === '2')
+      expect(device?.properties).toContain('device.event.alarm.Severity')
+      expect(device?.properties).not.toContain('device.event.alarm.Message')
+      // 坏 JSON 的设备仍然出现在作用对象里，只是没有私有能力。
+      const broken = catalog.targets.find((target) => target.id === '1')
+      expect(broken).toBeDefined()
+      expect(broken?.properties.some((code) => code.startsWith('device.event.'))).toBe(false)
+      const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
+      expect(provider?.error).toBeUndefined()
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('私有能力表读取失败时保留其余来源，并把错误写进 diagnostics', async () => {
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('iot_assembly_state')) throw new Error('column "private_model" does not exist')
+      if (sql.includes('JOIN iot_model_document m') && sql.includes('COMPONENT')) return []
+      if (sql.includes('JOIN iot_model_document m')) return [{ node_id: '2001', document: modelDocument }]
+      if (sql.includes('FROM iot_aggregate_latest l')) return [{ device_node_id: '2001', identifier: 'pressure', value: '0.4' }]
+      if (sql.includes('iot_observed_event')) return []
+      if (sql.includes('JOIN iot_product')) return []
+      return [{ id: '2001', name: '1号泵', parent_id: null }]
+    })
+    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+
+    expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.temperature')).toBe(true)
+    expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.pressure')).toBe(true)
+    expect(catalog.targets.find((target) => target.id === '2001')?.properties).toContain('device.telemetry.temperature')
+    const telemetryProvider = catalog.diagnostics?.providers.find((item) => item.domain === 'thing-model-telemetry')
+    expect(telemetryProvider?.error).toContain('private_model')
+    const eventProvider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
+    expect(eventProvider?.error).toContain('private_model')
+  })
+
   test('图节点读取失败时保留基础事实与已加载事实，只把错误写进 diagnostics', async () => {
     const db = {
       connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),

@@ -129,7 +129,7 @@ export function ruleFactCatalog(): RuleFactCatalog {
           actionCount: 0,
           targetCount: 0,
           details: {
-            note: '事件事实来自物模型 events.<key> 与已观测 iot_observed_event；'
+            note: '事件事实来自物模型 events.<key>、装配私有能力 private_model 与已观测 iot_observed_event；'
               + '仅在事件提交后的本次规则执行中有效',
           },
         },
