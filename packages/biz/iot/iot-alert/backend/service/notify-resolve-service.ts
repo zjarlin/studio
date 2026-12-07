@@ -282,7 +282,11 @@ export class NotifyResolveService {
       if (rows.length === 0) return null
       return this.overrideOf(member, channel)
     }
-    const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : 'id'
+    // 站内信 / WebSocket（3 / 4）直投用户编号：`id` 在 SQLite 上是 64 位整数列，
+    // 驱动按 double 读回会把 19 位雪花号截成 `…000`（实测
+    // `2080523674778288136` → `2080523674778288000`），发送器再用
+    // `Number(recipient)` 定向时投给不存在的 id。必须走方言的精确文本列。
+    const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : d.idColumn('id')
     const { rows } = await this.db.query<Record<string, unknown>>(
       `SELECT ${column} AS contact FROM system_users WHERE ${where} LIMIT 1`,
       b.bindings,

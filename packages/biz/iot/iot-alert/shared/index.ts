@@ -282,7 +282,7 @@ export interface NotifyGroupMember {
   mobileOverride?: string | null
   /** 邮件（channel=2）覆盖地址；留空用用户的 system_users.email。 */
   emailOverride?: string | null
-  /** 已废弃：旧版单一覆盖列，V20270116 起按内容分流进上面两列；仅用于兼容旧客户端入参。 */
+  /** 已废弃：旧版单一覆盖列，V20270127 起按内容分流进上面两列；仅用于兼容旧客户端入参。 */
   contactOverride?: string | null
 }
 
