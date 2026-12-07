@@ -6,7 +6,7 @@
  * - `markDeliverySent(id, externalId)` → `SENT` + `sent_at` + `external_id`
  * - `markDeliveryFailed(id, error)` → `FAILED` + `error`
  * - `markDeliveryRetrying(id, error)` → 保持 `PENDING`，只 `attempts+1` + `error`
- * - `pendingPlans(limit)` → `WHERE state='PENDING' ORDER BY id LIMIT ?`
+ * - `pendingPlans(tenantId, limit)` → 只取访问租户的 PENDING 回执
  *
  * 状态只有三值：`PENDING` / `SENT` / `FAILED`，没有 `RETRYING`；重试失败仍留在
  * PENDING 队列里等下一轮，`attempts` 达到 5 才由 Dispatcher 标 FAILED 放弃。
@@ -92,13 +92,17 @@ export class DeliveryRepository {
     return result.rowCount > 0
   }
 
-  async pendingPlans(limit = 100): Promise<PendingDelivery[]> {
+  async pendingPlans(tenantId: string | null, limit = 100): Promise<PendingDelivery[]> {
     const d = this.dialect
     const b = d.bindings()
+    // 重试是写路径：空访问租户只处理 `tenant_id IS NULL` 的全局回执，
+    // 非空租户只处理本租户回执。不能继续按 state 全表扫描，否则一个租户
+    // 点一次「重试」会把别租户的待投递消息也发出去。
+    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
     const { rows } = await this.db.query<Record<string, unknown>>(
       `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_id, policy_id, `
       + `channel, recipient, message, repeat_interval_seconds, attempts `
-      + `FROM iot_notify_delivery WHERE state='PENDING' `
+      + `FROM iot_notify_delivery WHERE state='PENDING' AND ${tenantGuard} `
       + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
     )

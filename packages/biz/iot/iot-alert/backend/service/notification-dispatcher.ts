@@ -4,7 +4,7 @@
  * JVM 基线（javap 抽取，MAX_ATTEMPTS = 5）：
  * - `dispatch(event)`：resolve → 若 suppressed 直接回摘要 → 逐 plan insertDelivery(PENDING)
  *   → safeSend → ok 标 SENT，失败标 FAILED（error 不得为空）。
- * - `retryPending(limit=100)`：pendingPlans → attempts >= 5 标 FAILED
+ * - `retryPending(tenantId, limit=100)`：pendingPlans(tenantId) → attempts >= 5 标 FAILED
  *   ('重试超过 5 次，已放弃') → 否则 safeSend → ok 标 SENT，失败保持 PENDING（attempts+1）。
  *
  * 摘要形状与 JVM `DispatchSummary(planned,sent,failed,suppressedReason)` /
@@ -97,8 +97,8 @@ export class NotificationDispatcher {
     return { planned: plans.length, sent, failed, suppressedReason: null }
   }
 
-  async retryPending(limit = 100): Promise<RetrySummary> {
-    const pending = await this.store.pendingPlans(limit)
+  async retryPending(tenantId: string | null, limit = 100): Promise<RetrySummary> {
+    const pending = await this.store.pendingPlans(tenantId, limit)
     let retried = 0
     let abandoned = 0
     const notified = new Set<string>()

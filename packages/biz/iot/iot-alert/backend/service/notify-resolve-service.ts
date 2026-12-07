@@ -84,7 +84,7 @@ export class NotifyResolveService {
       if (!this.inEffectiveWindow(policy.effectiveWindow, event)) continue
       const groupIds = jsonIds(policy.matchConditions.groupIds)
       if (groupIds.length === 0) continue
-      const members = await this.store.membersOfGroups(groupIds)
+      const members = await this.store.membersOfGroups(groupIds, tenantId)
       if (members.length === 0) continue
 
       // 冻结基线按事件级别选渠道组合，无命中时回退到 level=0 默认档。
@@ -99,10 +99,10 @@ export class NotifyResolveService {
           // ROLE 成员展开成具体用户；`contact_override` 是单一联系方式，保持原样直投。
           const targets = member.memberType === 'ROLE'
             && (member.contactOverride === null || member.contactOverride === undefined || member.contactOverride === '')
-            ? await this.roleMembers(String(member.memberId))
+            ? await this.roleMembers(String(member.memberId), tenantId)
             : [member]
           for (const target of targets) {
-            const recipient = await this.resolveContact(target, channel.channel, event.tenantId ?? null)
+            const recipient = await this.resolveContact(target, channel.channel, tenantId)
             if (recipient === null || recipient === '') continue
             const template = await this.templateContent(channel.templateCode, channel.channel)
             // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
@@ -203,14 +203,26 @@ export class NotifyResolveService {
     })
   }
 
-  /** JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。 */
-  /** ROLE 成员展开成 USER 成员；`system_user_role` 是芋道的角色-用户关联表。 */
-  private async roleMembers(roleId: string): Promise<NotifyGroupMember[]> {
+  /**
+   * JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。
+   *
+   * 冻结基线收 `tenantId` 却没有使用；本实现把它作为收件人解析的硬边界：
+   * 角色、用户与成员引用都必须属于当前访问租户（或 NULL 全局用户），
+   * 否则一条本租户策略就能经 `member_id` 把别租户的人变成收件人。
+   */
+  private async roleMembers(roleId: string, tenantId: string | null): Promise<NotifyGroupMember[]> {
     const d = this.dialect
     const b = d.bindings()
+    // 绑定顺序必须与 SQL 文本一致：role_id 先出现，角色/用户租户谓词随后。
     const { rows } = await this.db.query<Record<string, unknown>>(
-      d.sql(`SELECT ${d.idColumn('user_id', 'user_id')} FROM system_user_role `
-        + `WHERE ${d.idEquals('role_id', roleId, b)} ORDER BY user_id`),
+      d.sql(
+        `SELECT DISTINCT ${d.idColumn('u.id', 'user_id')} FROM system_user_role ur `
+        + `JOIN system_users u ON u.id = ur.user_id JOIN system_role r ON r.id = ur.role_id `
+        + `WHERE ${d.idEquals('ur.role_id', roleId, b)} `
+        + `AND ${d.visibleTenantOf('r.tenant_id', tenantId, b)} `
+        + `AND ${d.visibleTenantOf('u.tenant_id', tenantId, b)} `
+        + `ORDER BY CAST(u.id AS TEXT)`,
+      ),
       b.bindings,
     )
     return rows.map((row) => ({
@@ -224,18 +236,35 @@ export class NotifyResolveService {
   }
 
   private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
+    const d = this.dialect
+    const b = d.bindings()
+    // `contact_override` 只改变联系方式，不改变主体归属：先确认被引用的
+    // 用户/角色对当前租户可见，再决定用覆盖值还是资料值。顺序反了会让
+    // 「带覆盖手机号的别租户用户」绕过归属校验直投。
+    const where = `${d.idEquals('id', String(member.memberId), b)} `
+      + `AND ${d.visibleTenantOf('tenant_id', tenantId, b)}`
+    if (member.memberType === 'ROLE') {
+      // `system_role` 没有 mobile/email 列；带覆盖值的 ROLE 到这里时只要
+      // 校验角色归属，联系方式就是覆盖值本身。无覆盖值的 ROLE 在上游
+      // 已展开成 USER，不会落到这一支。
+      const { rows } = await this.db.query<Record<string, unknown>>(
+        `SELECT ${d.idColumn('id', 'id')} FROM system_role WHERE ${where} LIMIT 1`,
+        b.bindings,
+      )
+      if (rows.length === 0) return null
+      return member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== ''
+        ? member.contactOverride
+        : null
+    }
+    const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : 'id'
+    const { rows } = await this.db.query<Record<string, unknown>>(
+      `SELECT ${column} AS contact FROM system_users WHERE ${where} LIMIT 1`,
+      b.bindings,
+    )
+    if (rows.length === 0) return null
     if (member.contactOverride !== null && member.contactOverride !== undefined && member.contactOverride !== '') {
       return member.contactOverride
     }
-    const d = this.dialect
-    const b = d.bindings()
-    const table = member.memberType === 'ROLE' ? 'system_role' : 'system_users'
-    const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : 'id'
-    const where = d.idEquals('id', String(member.memberId), b)
-    const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT ${column} AS contact FROM ${table} WHERE ${where} LIMIT 1`,
-      b.bindings,
-    )
     const value = rows[0]?.contact
     return value === null || value === undefined ? null : String(value)
   }

@@ -95,6 +95,36 @@ export class AlertSql {
       : `${column} = ${placeholder}::bigint`
   }
 
+  /**
+   * 写侧精确归属谓词：只命中 tenant_id 与访问租户完全相等的行。
+   *
+   * 空访问租户只命中 `tenant_id IS NULL` 的全局行；非空访问租户绝不借用
+   * 全局行。非十进制租户直接恒假，且不把原文绑定进 SQL。
+   */
+  exactTenantOf(column: string, tenantId: string | null, b: AlertBindings): string {
+    if (tenantId === null) return `${column} IS NULL`
+    if (!/^\d+$/.test(tenantId)) return '1 = 0'
+    const placeholder = b.add(tenantId)
+    return this.isSqlite
+      ? `${column} IS NOT NULL AND CAST(${column} AS TEXT) = ${placeholder}`
+      : `${column} IS NOT NULL AND ${column} = ${placeholder}::bigint`
+  }
+
+  /**
+   * 读侧可见租户谓词：当前租户行加历史全局行。
+   *
+   * 空访问租户只读全局行；非空租户读 `tenant_id IS NULL OR tenant_id = ?`。
+   * 通知策略族所有“可见性”读取都走这一条，避免子表与父表各自解释全局行。
+   */
+  visibleTenantOf(column: string, tenantId: string | null, b: AlertBindings): string {
+    if (tenantId === null) return `${column} IS NULL`
+    if (!/^\d+$/.test(tenantId)) return '1 = 0'
+    const placeholder = b.add(tenantId)
+    return this.isSqlite
+      ? `(${column} IS NULL OR CAST(${column} AS TEXT) = ${placeholder})`
+      : `(${column} IS NULL OR ${column} = ${placeholder}::bigint)`
+  }
+
   idEqualsParam(column: string): string {
     return this.isSqlite ? `CAST(${column} AS TEXT) = ?` : `${column} = ?::bigint`
   }

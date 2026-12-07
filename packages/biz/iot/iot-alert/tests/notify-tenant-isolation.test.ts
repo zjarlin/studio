@@ -2,7 +2,8 @@
  * 通知策略族（策略/渠道/组/成员/静默）的租户可见性与写入归属。
  *
  * 迁移来自冻结 JVM `NotifyPolicyStore`：读侧「全局行（tenant_id IS NULL）+
- * 当前租户行」，写侧落到当前访问租户；更新与删除仍按冻结基线只认 id。
+ * 当前租户行」，写侧落到当前访问租户；更新与删除也在写侧按精确归属
+ * 校验（JVM 只按 id 的旧行为不能带入多租户部署）。
  * 这些差别没有任何 HTTP 断言能覆盖，因为它全发生在 SQL 里：本测用真实
  * SQLite 内存库执行仓储发出的语句，而不是 mock 返回值。
  */
@@ -50,12 +51,31 @@ const SCHEMA = `
     id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER, dedup_key TEXT, alarm_level TEXT,
     alarm_status TEXT, device_id INTEGER, rule_code TEXT, deleted INTEGER NOT NULL DEFAULT 0
   );
+  CREATE TABLE system_users (
+    id INTEGER PRIMARY KEY, tenant_id INTEGER, mobile TEXT, email TEXT
+  );
+  CREATE TABLE system_role (
+    id INTEGER PRIMARY KEY, tenant_id INTEGER
+  );
+  CREATE TABLE system_user_role (
+    user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (user_id, role_id)
+  );
 `;
 
 /** 与 `tests/delivery.test.ts` 同一套内存 SQLite 驱动形状（只实现本测用到的面）。 */
 function sqliteDb(): Database {
   const db = new Database(':memory:')
   db.exec(SCHEMA)
+  // 默认收件人：2003 的用户 1001（多数解析用例直接复用它）。
+  // 别的租户另备 2001/2002 两行，专门给跨租户负样本使用。
+  db.exec(`
+    INSERT INTO system_users (id, tenant_id, mobile, email) VALUES
+      (1001, 2003, '13800001001', 'user1001@example.com'),
+      (2001, 2002, '13800002001', 'user2001@example.com'),
+      (3001, 2003, '13800003001', 'user3001@example.com');
+    INSERT INTO system_role (id, tenant_id) VALUES (7001, 2003), (7002, 2002);
+    INSERT INTO system_user_role (user_id, role_id) VALUES (1001, 7001), (2001, 7002);
+  `)
   return db
 }
 
@@ -87,6 +107,34 @@ function services(db: Database) {
   const repository = new NotifyRepository(grm as never)
   const resolver = new NotifyResolveService(repository, grm as never)
   return { repository, resolver }
+}
+
+/**
+ * 用户在通知域里是「可解析的收件人」：system_users 行与成员引用必须同租户。
+ * 只建最小列集合，保持与生产迁移的列名一致。
+ */
+function addUser(db: Database, input: {
+  id: number
+  tenantId: number | null
+  mobile?: string | null
+  email?: string | null
+}): void {
+  db.run(
+    'INSERT INTO system_users (id, tenant_id, mobile, email) VALUES (?, ?, ?, ?)',
+    [input.id, input.tenantId, input.mobile ?? null, input.email ?? null],
+  )
+}
+
+/** 角色与用户的关系是边表；角色本身也要有 tenant_id 才能参与识别。 */
+function addRole(db: Database, input: {
+  id: number
+  tenantId: number | null
+  userIds?: readonly number[]
+}): void {
+  db.run('INSERT INTO system_role (id, tenant_id) VALUES (?, ?)', [input.id, input.tenantId])
+  for (const userId of input.userIds ?? []) {
+    db.run('INSERT INTO system_user_role (user_id, role_id) VALUES (?, ?)', [userId, input.id])
+  }
 }
 
 describe('通知策略：写入归属当前租户', () => {
@@ -154,6 +202,98 @@ describe('通知策略：写入归属当前租户', () => {
     expect(global?.channels).toHaveLength(1)
     expect(global?.channels[0]?.channel).toBe(3)
   })
+
+  test('更新策略：只能改本租户行，别租户与全局行都按不存在处理且渠道不被清空', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const globalId = await repository.savePolicy({
+      name: '全局策略',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 1, channel: 3, templateCode: null }],
+    }, null)
+    const otherId = await repository.savePolicy({
+      name: '别租户策略',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 2, channel: 1, templateCode: 'sms:other' }],
+    }, '2002')
+    const ownId = await repository.savePolicy({
+      name: '本租户策略',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const own = await repository.savePolicy({
+      id: ownId,
+      name: '本租户策略（改）',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 5, channel: 3, templateCode: null }],
+    }, '2003')
+    expect(own).toBe(ownId)
+
+    const cross = await repository.savePolicy({
+      id: otherId,
+      name: '越权改别租户',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 5, channel: 3, templateCode: null }],
+    }, '2003')
+    expect(cross).toBeNull()
+    expect(await repository.savePolicy({
+      id: globalId,
+      name: '越权改全局',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 5, channel: 3, templateCode: null }],
+    }, '2003')).toBeNull()
+
+    const rows = db.query(`
+      SELECT CAST(p.id AS TEXT) AS id, p.name, p.tenant_id AS tenant,
+             (SELECT COUNT(*) FROM iot_notify_policy_channel c WHERE c.policy_id = p.id) AS channels
+      FROM iot_notify_policy p ORDER BY p.id
+    `).all() as Array<{ id: string; name: string; tenant: number | null; channels: number }>
+    expect(rows).toEqual([
+      { id: globalId, name: '全局策略', tenant: null, channels: 1 },
+      { id: otherId, name: '别租户策略', tenant: 2002, channels: 1 },
+      { id: ownId, name: '本租户策略（改）', tenant: 2003, channels: 1 },
+    ])
+  })
+
+  test('删除策略：越权与全局目标都不动子表，只有本租户行被整组删除', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const globalId = await repository.savePolicy({
+      name: '全局策略',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 1, channel: 3, templateCode: null }],
+    }, null)
+    const otherId = await repository.savePolicy({
+      name: '别租户策略',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 2, channel: 1, templateCode: null }],
+    }, '2002')
+    const ownId = await repository.savePolicy({
+      name: '本租户策略',
+      status: 1,
+      matchConditions: {},
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    expect(await repository.deletePolicy(otherId, '2003')).toBe(false)
+    expect(await repository.deletePolicy(globalId, '2003')).toBe(false)
+    const preserved = db.query('SELECT COUNT(*) AS count FROM iot_notify_policy_channel').get() as { count: number }
+    expect(preserved.count).toBe(3)
+
+    expect(await repository.deletePolicy(ownId, '2003')).toBe(true)
+    const channels = db.query('SELECT CAST(policy_id AS TEXT) AS policy_id FROM iot_notify_policy_channel')
+      .all() as Array<{ policy_id: string }>
+    expect(channels.map((row) => row.policy_id).sort()).toEqual([globalId, otherId].sort())
+  })
 })
 
 describe('通知组与成员：可见性与写入归属', () => {
@@ -188,6 +328,155 @@ describe('通知组与成员：可见性与写入归属', () => {
     expect((await repository.listGroups('2002')).map((row) => row.id)).toEqual([globalId])
     expect((await repository.listGroups('2003')).map((row) => row.id)).toEqual([globalId, tenantId])
     expect((await repository.listGroups(null)).map((row) => row.id)).toEqual([globalId])
+  })
+
+  test('更新通知组：跨租户与全局行按不存在处理，本租户行可改', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const globalId = await repository.saveGroup({ name: '全局组', status: 1 }, null)
+    const otherId = await repository.saveGroup({ name: '别租户组', status: 1 }, '2002')
+    const ownId = await repository.saveGroup({ name: '本租户组', status: 1 }, '2003')
+
+    expect(await repository.saveGroup({ id: ownId, name: '本租户组（改）', status: 0 }, '2003')).toBe(ownId)
+    expect(await repository.saveGroup({ id: otherId, name: '越权', status: 1 }, '2003')).toBeNull()
+    expect(await repository.saveGroup({ id: globalId, name: '越权', status: 1 }, '2003')).toBeNull()
+
+    const rows = db.query('SELECT CAST(id AS TEXT) AS id, name FROM iot_notify_group ORDER BY id')
+      .all() as Array<{ id: string; name: string }>
+    expect(rows).toEqual([
+      { id: globalId, name: '全局组' },
+      { id: otherId, name: '别租户组' },
+      { id: ownId, name: '本租户组（改）' },
+    ])
+  })
+
+  test('删除通知组：越权与全局目标都不删成员，本租户组连同成员一起删', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const globalId = await repository.saveGroup({ name: '全局组', status: 1 }, null)
+    const otherId = await repository.saveGroup({ name: '别租户组', status: 1 }, '2002')
+    const ownId = await repository.saveGroup({ name: '本租户组', status: 1 }, '2003')
+    expect(await repository.saveMember({
+      groupId: globalId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: null,
+    }, null)).not.toBeNull()
+    expect(await repository.saveMember({
+      groupId: otherId,
+      memberType: 'USER',
+      memberId: '2001',
+      channel: 1,
+      contactOverride: null,
+    }, '2002')).not.toBeNull()
+    expect(await repository.saveMember({
+      groupId: ownId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: null,
+    }, '2003')).not.toBeNull()
+
+    expect(await repository.deleteGroup(otherId, '2003')).toBe(false)
+    expect(await repository.deleteGroup(globalId, '2003')).toBe(false)
+    let memberCount = db.query('SELECT COUNT(*) AS count FROM iot_notify_group_member').get() as { count: number }
+    expect(memberCount.count).toBe(3)
+
+    expect(await repository.deleteGroup(ownId, '2003')).toBe(true)
+    memberCount = db.query('SELECT COUNT(*) AS count FROM iot_notify_group_member').get() as { count: number }
+    expect(memberCount.count).toBe(2)
+  })
+
+  test('成员读写：父组或成员不属于当前租户时不新增、不改、不删', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const ownGroupId = await repository.saveGroup({ name: '本租户组', status: 1 }, '2003')
+    const otherGroupId = await repository.saveGroup({ name: '别租户组', status: 1 }, '2002')
+    const ownMemberId = await repository.saveMember({
+      groupId: ownGroupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: 'own@example.com',
+    }, '2003')
+    const otherMemberId = await repository.saveMember({
+      groupId: otherGroupId,
+      memberType: 'USER',
+      memberId: '2001',
+      channel: 1,
+      contactOverride: 'other@example.com',
+    }, '2002')
+    expect(ownMemberId).not.toBeNull()
+    expect(otherMemberId).not.toBeNull()
+
+    // 新增：父组不属于当前租户 → 不落行。
+    expect(await repository.saveMember({
+      groupId: otherGroupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: 'inject@example.com',
+    }, '2003')).toBeNull()
+
+    // 更新：不能把本租户成员挪进别人组，也不能改别人组里的成员。
+    expect(await repository.saveMember({
+      id: ownMemberId!,
+      groupId: otherGroupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: 'moved@example.com',
+    }, '2003')).toBeNull()
+    expect(await repository.saveMember({
+      id: otherMemberId!,
+      groupId: otherGroupId,
+      memberType: 'USER',
+      memberId: '2001',
+      channel: 1,
+      contactOverride: 'hijack@example.com',
+    }, '2003')).toBeNull()
+
+    // 删除：只能删本租户成员。
+    expect(await repository.deleteMember(otherMemberId!, '2003')).toBe(false)
+    expect(await repository.deleteMember(ownMemberId!, '2003')).toBe(true)
+
+    const rows = db.query('SELECT CAST(id AS TEXT) AS id, contact_override AS contact FROM iot_notify_group_member')
+      .all() as Array<{ id: string; contact: string }>
+    expect(rows).toEqual([{ id: otherMemberId!, contact: 'other@example.com' }])
+  })
+
+  test('成员读侧：全局组不把别租户成员带进当前租户；空租户只看全局组与全局成员', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const globalGroupId = await repository.saveGroup({ name: '全局组', status: 1 }, null)
+    expect(await repository.saveMember({
+      groupId: globalGroupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: 'global@example.com',
+    }, null)).not.toBeNull()
+    // 历史脏行：父组全局、成员属于别租户。编辑界面不能显示它。
+    db.run(
+      'INSERT INTO iot_notify_group_member (tenant_id, group_id, member_type, member_id, channel, contact_override, created_at) '
+      + 'VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [2002, Number(globalGroupId), 'USER', 2001, 1, 'foreign@example.com', 1],
+    )
+    const ownGroupId = await repository.saveGroup({ name: '本租户组', status: 1 }, '2003')
+    expect(await repository.saveMember({
+      groupId: ownGroupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 1,
+      contactOverride: 'own@example.com',
+    }, '2003')).not.toBeNull()
+
+    expect((await repository.listMembers(globalGroupId, '2003')).map((row) => row.contactOverride))
+      .toEqual(['global@example.com'])
+    expect((await repository.listMembers(globalGroupId, null)).map((row) => row.contactOverride))
+      .toEqual(['global@example.com'])
+    expect(await repository.listMembers(ownGroupId, '2002')).toEqual([])
   })
 })
 
@@ -247,18 +536,36 @@ describe('静默：可见性、更新与撤销', () => {
     const db = sqliteDb()
     const { repository } = services(db)
     const id = await repository.createSilence(window, '2003')
-    expect(await repository.revokeSilence(id)).toBe(true)
+    expect(await repository.revokeSilence(id, '2003')).toBe(true)
     expect(await repository.updateSilence(id, { ...window, reason: '撤回后改' }, '2003')).toBe(false)
   })
 
-  test('撤销静默沿用冻结基线：只按 id，不追加租户条件', async () => {
+  test('撤销静默：只能撤销本租户行，全局与别租户行不可撤销', async () => {
     const db = sqliteDb()
     const { repository } = services(db)
+    const globalId = await repository.createSilence(window, null)
     const tenantId = await repository.createSilence(window, '2003')
-    expect(await repository.revokeSilence(tenantId)).toBe(true)
-    const row = db.query('SELECT status FROM iot_notify_silence WHERE id = ?')
-      .get(Number(tenantId)) as { status: number }
-    expect(row.status).toBe(0)
+    const otherTenantId = await repository.createSilence(window, '2002')
+
+    expect(await repository.revokeSilence(tenantId, '2003')).toBe(true)
+    expect(await repository.revokeSilence(globalId, '2003')).toBe(false)
+    expect(await repository.revokeSilence(otherTenantId, '2003')).toBe(false)
+
+    const statuses = db.query('SELECT CAST(id AS TEXT) AS id, status FROM iot_notify_silence ORDER BY id')
+      .all() as Array<{ id: string; status: number }>
+    expect(statuses.find((row) => row.id === tenantId)?.status).toBe(0)
+    expect(statuses.find((row) => row.id === globalId)?.status).toBe(1)
+    expect(statuses.find((row) => row.id === otherTenantId)?.status).toBe(1)
+  })
+
+  test('撤销静默：空访问租户只认全局行', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const globalId = await repository.createSilence(window, null)
+    const tenantId = await repository.createSilence(window, '2003')
+
+    expect(await repository.revokeSilence(tenantId, null)).toBe(false)
+    expect(await repository.revokeSilence(globalId, null)).toBe(true)
   })
 })
 
@@ -358,6 +665,152 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
     expect(suppressed.suppressed).toBe(true)
     // 冻结基线在原因前加「静默中：」前缀。
     expect(suppressed.reason).toBe('静默中：本租户维护')
+  })
+
+  test('别租户用户：带联系方式覆盖也不能被本租户策略解析成收件人', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
+    // 成员行本身属于本租户，但它指向 2002 的用户 2001。联系人解析必须按
+    // 用户归属拦截，否则覆盖值会让这条策略向别租户的人发消息。
+    expect(await repository.saveMember({
+      groupId,
+      memberType: 'USER',
+      memberId: '2001',
+      channel: 4,
+      contactOverride: 'leak@example.com',
+    }, '2003')).not.toBeNull()
+    await repository.savePolicy({
+      name: '串租户收件人',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-cross-user',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.suppressed).toBe(false)
+    expect(result.plans).toEqual([])
+  })
+
+  test('本租户用户：按站点信渠道取用户编号，短信/邮件取资料值', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
+    expect(await repository.saveMember({
+      groupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: null,
+      contactOverride: null,
+    }, '2003')).not.toBeNull()
+    await repository.savePolicy({
+      name: '多通道',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId] },
+      channels: [
+        { level: 3, channel: 2, templateCode: null },
+        { level: 3, channel: 3, templateCode: null },
+      ],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-contacts',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans.map((plan) => [plan.channel, plan.recipient]).sort())
+      .toEqual([[2, 'user1001@example.com'], [3, '1001']])
+  })
+
+  test('角色展开：角色或关联用户属于别租户时不产生收件人', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
+    // 2002 的角色 7002 关联 2002 的用户 2001：整支不可见。
+    expect(await repository.saveMember({
+      groupId,
+      memberType: 'ROLE',
+      memberId: '7002',
+      channel: null,
+      contactOverride: null,
+    }, '2003')).not.toBeNull()
+    await repository.savePolicy({
+      name: '跨租户角色',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const cross = await resolver.resolve({
+      eventId: 'evt-cross-role',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(cross.plans).toEqual([])
+
+    // 本租户角色 7001 展开到用户 1001，应该产生一条计划。
+    const db2 = sqliteDb()
+    const second = services(db2)
+    const ownGroupId = await second.repository.saveGroup({ name: '本租户组', status: 1 }, '2003')
+    expect(await second.repository.saveMember({
+      groupId: ownGroupId,
+      memberType: 'ROLE',
+      memberId: '7001',
+      channel: null,
+      contactOverride: null,
+    }, '2003')).not.toBeNull()
+    await second.repository.savePolicy({
+      name: '本租户角色',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [ownGroupId] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+    const own = await second.resolver.resolve({
+      eventId: 'evt-own-role',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(own.plans.map((plan) => plan.recipient)).toEqual(['1001'])
+  })
+
+  test('策略引用别租户组：组成员不能被本租户策略解析', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const otherGroupId = await repository.saveGroup({ name: '别租户组', status: 1 }, '2002')
+    expect(await repository.saveMember({
+      groupId: otherGroupId,
+      memberType: 'USER',
+      memberId: '2001',
+      channel: 1,
+      contactOverride: '13800002001',
+    }, '2002')).not.toBeNull()
+    await repository.savePolicy({
+      name: '引用别租户组',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [otherGroupId] },
+      channels: [{ level: 3, channel: 1, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-cross-group',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans).toEqual([])
   })
 })
 

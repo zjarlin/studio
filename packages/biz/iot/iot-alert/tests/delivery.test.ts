@@ -293,7 +293,7 @@ describe('S4 投递状态机', () => {
       new AlarmRepository(grm as never),
     )
 
-    await dispatcher.retryPending(10)
+    await dispatcher.retryPending(LARGE_TENANT, 10)
     expect(sends).toHaveLength(1)
     expect(sends[0]?.tenantId).toBe(LARGE_TENANT)
     expect(typeof sends[0]?.tenantId).toBe('string')
@@ -305,7 +305,7 @@ describe('S4 投递状态机', () => {
     const id = await store.insertDelivery(plan({ channel: 4 }), null)
     // 让 sender 失败：渠道 99 未知
     db.run(`UPDATE iot_notify_delivery SET channel=99 WHERE CAST(id AS TEXT) = ?`, [id])
-    const first = await dispatcher.retryPending(10)
+    const first = await dispatcher.retryPending(null, 10)
     expect(first.retried).toBe(1)
     let row = db.query('SELECT state, attempts, error FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('PENDING')
@@ -313,7 +313,7 @@ describe('S4 投递状态机', () => {
     expect(String(row.error)).toContain('未知渠道')
 
     // attempts 从 1 起：再失败 4 次到 5，第 6 次取到 attempts>=5 才 abandon。
-    for (let i = 1; i <= MAX_ATTEMPTS; i += 1) await dispatcher.retryPending(10)
+    for (let i = 1; i <= MAX_ATTEMPTS; i += 1) await dispatcher.retryPending(null, 10)
     row = db.query('SELECT state, attempts, error FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('FAILED')
     expect(String(row.error)).toContain('重试超过 5 次，已放弃')
@@ -324,11 +324,43 @@ describe('S4 投递状态机', () => {
     const { store, dispatcher } = services(db)
     const id = await store.insertDelivery(plan({ channel: 4 }), null)
     db.run(`UPDATE iot_notify_delivery SET channel=99 WHERE CAST(id AS TEXT) = ?`, [id])
-    await dispatcher.retryPending(10)
+    await dispatcher.retryPending(null, 10)
     db.run(`UPDATE iot_notify_delivery SET channel=4 WHERE CAST(id AS TEXT) = ?`, [id])
-    await dispatcher.retryPending(10)
+    await dispatcher.retryPending(null, 10)
     const row = db.query('SELECT state, sent_at FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('SENT')
     expect(row.sent_at).not.toBeNull()
+  })
+
+  test('retry：只处理访问租户的回执，别租户与全局 PENDING 原样保留', async () => {
+    const db = memoryDb()
+    const { store, dispatcher } = services(db)
+    const ownId = await store.insertDelivery(plan({ eventId: 'own', channel: 4 }), '2003')
+    const otherId = await store.insertDelivery(plan({ eventId: 'other', channel: 4 }), '2002')
+    const globalId = await store.insertDelivery(plan({ eventId: 'global', channel: 4 }), null)
+
+    await dispatcher.retryPending('2003', 10)
+
+    const rows = db.query('SELECT CAST(id AS TEXT) AS id, state FROM iot_notify_delivery ORDER BY id')
+      .all() as Array<{ id: string; state: string }>
+    expect(rows.find((row) => row.id === ownId)?.state).toBe('SENT')
+    expect(rows.find((row) => row.id === otherId)?.state).toBe('PENDING')
+    expect(rows.find((row) => row.id === globalId)?.state).toBe('PENDING')
+  })
+
+  test('retry：空访问租户只处理全局回执，租户回执不被重试', async () => {
+    const db = memoryDb()
+    const { store, dispatcher } = services(db)
+    const ownId = await store.insertDelivery(plan({ eventId: 'tenant', channel: 4 }), '2003')
+    const otherId = await store.insertDelivery(plan({ eventId: 'other', channel: 4 }), '2002')
+    const globalId = await store.insertDelivery(plan({ eventId: 'global', channel: 4 }), null)
+
+    await dispatcher.retryPending(null, 10)
+
+    const rows = db.query('SELECT CAST(id AS TEXT) AS id, state FROM iot_notify_delivery ORDER BY id')
+      .all() as Array<{ id: string; state: string }>
+    expect(rows.find((row) => row.id === ownId)?.state).toBe('PENDING')
+    expect(rows.find((row) => row.id === otherId)?.state).toBe('PENDING')
+    expect(rows.find((row) => row.id === globalId)?.state).toBe('SENT')
   })
 })

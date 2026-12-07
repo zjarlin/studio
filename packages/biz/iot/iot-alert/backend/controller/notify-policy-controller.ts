@@ -99,11 +99,13 @@ export class NotifyPolicyController extends ApiController {
         .post('/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          return jsonResponse(await this.store.savePolicy(policyOf(body), visitTenantIdOf(context)))
+          const id = await this.store.savePolicy(policyOf(body), visitTenantIdOf(context))
+          if (id === null) throw notifyNotFound('通知策略')
+          return jsonResponse(id)
         }, { detail: DOCS.save })
         .delete('/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.deletePolicy(idOf(request, 'id'))
+          return this.store.deletePolicy(idOf(request, 'id'), visitTenantIdOf(context))
         }, { detail: DOCS.remove })
         .post('/resolve', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
@@ -129,7 +131,7 @@ export class NotifyPolicyController extends ApiController {
           requireLegacyPrincipal(context)
           const limitParam = new URL(request.url).searchParams.get('limit')
           const limit = limitParam === null ? 100 : Number(limitParam)
-          return this.dispatcher.retryPending(Number.isFinite(limit) ? limit : 100)
+          return this.dispatcher.retryPending(visitTenantIdOf(context), Number.isFinite(limit) ? limit : 100)
         }, { detail: DOCS.retry })
         .get('/silences', ({ context }) => {
           requireLegacyPrincipal(context)
@@ -149,7 +151,7 @@ export class NotifyPolicyController extends ApiController {
         }, { detail: DOCS.silenceUpdate })
         .delete('/silence', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.revokeSilence(idOf(request, 'id'))
+          return this.store.revokeSilence(idOf(request, 'id'), visitTenantIdOf(context))
         }, { detail: DOCS.silenceRemove })
         .get('/group/list', ({ context }) => {
           requireLegacyPrincipal(context)
@@ -158,14 +160,16 @@ export class NotifyPolicyController extends ApiController {
         .post('/group/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          return jsonResponse(await this.store.saveGroup(
+          const id = await this.store.saveGroup(
             groupOf(body),
             visitTenantIdOf(context),
-          ))
+          )
+          if (id === null) throw notifyNotFound('通知组')
+          return jsonResponse(id)
         }, { detail: DOCS.groupSave })
         .delete('/group/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.deleteGroup(idOf(request, 'id'))
+          return this.store.deleteGroup(idOf(request, 'id'), visitTenantIdOf(context))
         }, { detail: DOCS.groupRemove })
         .get('/group/members', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -174,18 +178,20 @@ export class NotifyPolicyController extends ApiController {
         .post('/group/member/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          return jsonResponse(await this.store.saveMember({
+          const id = await this.store.saveMember({
             ...body,
             id: optionalLong(body, 'id') ?? undefined,
             groupId: requiredPositiveLong(body, 'groupId', '必须指定通知组'),
             memberId: requiredPositiveLong(body, 'memberId', '成员 id 无效'),
             memberType: requiredMemberType(body.memberType),
             channel: optionalChannel(body),
-          } as unknown as NotifyGroupMember, visitTenantIdOf(context)))
+          } as unknown as NotifyGroupMember, visitTenantIdOf(context))
+          if (id === null) throw notifyNotFound('通知组')
+          return jsonResponse(id)
         }, { detail: DOCS.memberSave })
         .delete('/group/member/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.deleteMember(idOf(request, 'id'))
+          return this.store.deleteMember(idOf(request, 'id'), visitTenantIdOf(context))
         }, { detail: DOCS.memberRemove }),
     )
   }
@@ -332,4 +338,14 @@ function optionalChannel(body: Readonly<Record<string, unknown>>): number | null
 
 function idOf(request: Request, name: string): string {
   return legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, name), name)
+}
+
+/**
+ * 写路径的目标不可见时统一按「不存在」处理。
+ *
+ * 不能回 `false`：那与「已删除」无法区分，前端会把一次跨租户越权尝试
+ * 显示成成功。也不能回 403：那等于确认这个 id 在别的租户里存在。
+ */
+function notifyNotFound(resource: string): ReturnType<typeof platformError> {
+  return platformError('notFound', `${resource}不存在`)
 }

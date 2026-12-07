@@ -55,7 +55,7 @@ export class NotifyRepository {
         + `status, ${d.jsonText('match_conditions')} AS match_conditions, `
         + `${d.jsonText('effective_window')} AS effective_window, `
         + `repeat_interval_seconds, ${d.idColumn('escalation_policy_id', 'escalation_policy_id')} `
-        + `FROM iot_notify_policy WHERE ${visibleTenantOf(tenantId, d, b)} ORDER BY id`,
+        + `FROM iot_notify_policy WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
       ),
       b.bindings,
     )
@@ -118,7 +118,7 @@ export class NotifyRepository {
    * 普通 `JSON.stringify()` 会把 `{"groupIds":[2080523674778288136]}` 静默写成
    * `…000`，随后 `membersOfGroups()` 查不到任何成员，通知计划为空。
    */
-  async savePolicy(policy: NotifyPolicy, tenantId: string | null): Promise<string> {
+  async savePolicy(policy: NotifyPolicy, tenantId: string | null): Promise<string | null> {
     const d = this.sql
     // 值占位符按语句里出现的顺序重新登记：插入与更新语句的参数集合不同，
     // 共用一张绑定表会让 UPDATE 把 tenant 当成 name 绑进去（SQLite 直接报参数个数不符）。
@@ -152,19 +152,23 @@ export class NotifyRepository {
         )
         resolvedId = String(inserted.rows[0]?.id ?? '')
       } else {
-        // 冻结基线的更新只按 id，不追加租户条件；保持同一口径，避免扩大行为变更。
+        // 更新必须带精确归属：全局行可被所有租户看见，但不能被任一租户改写。
+        // 子渠道的整组替换要等父行更新确认命中后再做，避免越权请求先删掉
+        // 别的租户的渠道行、随后父行不匹配却留下半完成的写。
         const b = d.bindings()
         const v = valuesOf(b)
-        const where = d.idEquals('id', String(policy.id), b)
-        await session.query(
+        const whereId = d.idEquals('id', String(policy.id), b)
+        const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
+        const updated = await session.query(
           d.sql(
             `UPDATE iot_notify_policy SET name=${v.name}, status=${v.status}, `
             + `match_conditions=${jsonSlot(d, v.match)}, effective_window=${jsonSlot(d, v.window)}, `
             + `repeat_interval_seconds=${v.repeat}, escalation_policy_id=${v.escalation}, `
-            + `updated_at=${nowSql} WHERE ${where}`,
+            + `updated_at=${nowSql} WHERE ${whereId} AND ${tenantGuard}`,
           ),
           b.bindings,
         )
+        if (updated.rowCount === 0) return null
         resolvedId = String(policy.id)
       }
       if (!/^\d+$/.test(resolvedId)) throw new Error('通知策略保存失败')
@@ -189,17 +193,30 @@ export class NotifyRepository {
     })
   }
 
-  async deletePolicy(id: string): Promise<boolean> {
+  async deletePolicy(id: string, tenantId: string | null): Promise<boolean> {
     const d = this.sql
     return this.db.connection().transaction(async (session) => {
+      const pb = d.bindings()
+      const owned = await session.query<Row>(
+        d.sql(
+          `SELECT ${d.idColumn('id', 'id')} FROM iot_notify_policy WHERE `
+          + `${d.idEquals('id', id, pb)} AND ${d.exactTenantOf('tenant_id', tenantId, pb)}`,
+        ),
+        pb.bindings,
+      )
+      // 先确认父行归属，再碰子表：否则越权删除会先抹掉别的租户的渠道行，
+      // 随后父行 0 行才发现不匹配，留下不可回滚的孤儿写入。
+      if (owned.rows.length === 0) return false
       const channelsBinding = d.bindings()
       await session.query(
         `DELETE FROM iot_notify_policy_channel WHERE ${d.idEquals('policy_id', id, channelsBinding)}`,
         channelsBinding.bindings,
       )
       const b = d.bindings()
+      // 绑定顺序必须与 SQL 文本一致：id 先出现，租户谓词后出现。
       const deleted = await session.query(
-        `DELETE FROM iot_notify_policy WHERE ${d.idEquals('id', id, b)}`,
+        `DELETE FROM iot_notify_policy WHERE ${d.idEquals('id', id, b)} `
+        + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`,
         b.bindings,
       )
       return deleted.rowCount > 0
@@ -214,7 +231,7 @@ export class NotifyRepository {
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, status `
-        + `FROM iot_notify_group WHERE ${visibleTenantOf(tenantId, d, b)} ORDER BY id`,
+        + `FROM iot_notify_group WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
       ),
       b.bindings,
     )
@@ -227,7 +244,7 @@ export class NotifyRepository {
     }))
   }
 
-  async saveGroup(group: NotifyGroup, tenantId: string | null): Promise<string> {
+  async saveGroup(group: NotifyGroup, tenantId: string | null): Promise<string | null> {
     const d = this.sql
     const valuesOf = (b: AlertBindings) => ({
       name: b.add(group.name),
@@ -252,23 +269,36 @@ export class NotifyRepository {
     const v = valuesOf(b)
     const update = d.sql(
       `UPDATE iot_notify_group SET name=${v.name}, description=${v.description}, status=${v.status}, `
-      + `updated_at=${d.nowExpr()} WHERE ${d.idEquals('id', String(group.id), b)}`,
+      + `updated_at=${d.nowExpr()} WHERE ${d.idEquals('id', String(group.id), b)} `
+      + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`,
     )
-    await this.db.query(update, b.bindings)
+    const updated = await this.db.query(update, b.bindings)
+    if (updated.rowCount === 0) return null
     return String(group.id)
   }
 
-  async deleteGroup(id: string): Promise<boolean> {
+  async deleteGroup(id: string, tenantId: string | null): Promise<boolean> {
     const d = this.sql
     return this.db.connection().transaction(async (session) => {
+      const gb = d.bindings()
+      const owned = await session.query<Row>(
+        d.sql(
+          `SELECT ${d.idColumn('id', 'id')} FROM iot_notify_group WHERE `
+          + `${d.idEquals('id', id, gb)} AND ${d.exactTenantOf('tenant_id', tenantId, gb)}`,
+        ),
+        gb.bindings,
+      )
+      if (owned.rows.length === 0) return false
       const membersBinding = d.bindings()
       await session.query(
         `DELETE FROM iot_notify_group_member WHERE ${d.idEquals('group_id', id, membersBinding)}`,
         membersBinding.bindings,
       )
       const b = d.bindings()
+      // 同上：先登记 id，再登记租户，顺序与 WHERE 文本一致。
       const deleted = await session.query(
-        d.sql(`DELETE FROM iot_notify_group WHERE ${d.idEquals('id', id, b)}`),
+        d.sql(`DELETE FROM iot_notify_group WHERE ${d.idEquals('id', id, b)} `
+          + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`),
         b.bindings,
       )
       return deleted.rowCount > 0
@@ -278,12 +308,20 @@ export class NotifyRepository {
   async listMembers(groupId: string, tenantId: string | null): Promise<NotifyGroupMember[]> {
     const d = this.sql
     const b = d.bindings()
-    // 与冻结基线一致：成员按 group_id 读；组的可见性由 listGroups 守住。
+    // 成员读侧同时校验父组与成员行：父组可见只说明这个组可以被当前租户
+    // 引用，成员行仍要按全局 + 当前租户过滤，避免全局组把别租户的成员
+    // 行带进当前租户的编辑界面。
+    // SQL 文本顺序是「组 id → 父组可见性 → 成员可见性」，绑定也必须同序；
+    // 先把可见性谓词登记进 bindings 会让组 id 绑到租户槽位，查询恒空。
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('group_id', 'group_id')}, member_type, `
-        + `${d.idColumn('member_id', 'member_id')}, channel, contact_override `
-        + `FROM iot_notify_group_member WHERE ${d.idEquals('group_id', groupId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('m.id', 'id')}, ${d.idColumn('m.group_id', 'group_id')}, `
+        + `m.member_type, ${d.idColumn('m.member_id', 'member_id')}, m.channel, m.contact_override `
+        + `FROM iot_notify_group_member m JOIN iot_notify_group g ON g.id = m.group_id `
+        + `WHERE ${d.idEquals('m.group_id', groupId, b)} `
+        + `AND ${d.visibleTenantOf('g.tenant_id', tenantId, b)} `
+        + `AND ${d.visibleTenantOf('m.tenant_id', tenantId, b)} `
+        + `ORDER BY m.id`,
       ),
       b.bindings,
     )
@@ -297,59 +335,99 @@ export class NotifyRepository {
     }))
   }
 
-  async saveMember(member: NotifyGroupMember, tenantId: string | null): Promise<string> {
+  async saveMember(member: NotifyGroupMember, tenantId: string | null): Promise<string | null> {
     const d = this.sql
-    const b = d.bindings()
-    const tenant = b.add(tenantId)
-    const groupId = b.add(member.groupId)
-    const memberType = b.add(member.memberType)
-    const memberId = b.add(member.memberId)
-    const channel = b.add(member.channel ?? null)
-    const override = b.add(member.contactOverride ?? null)
-    if (member.id === undefined || member.id === null) {
-      const inserted = await this.db.query<{ readonly id: unknown }>(
+    return this.db.connection().transaction(async (session) => {
+      // 父组必须先确认属于当前访问租户，子表才会被写。更新成员时新旧父组
+      // 都要校验，否则可以用一次 update 把成员塞进别租户的组里。
+      const gb = d.bindings()
+      const parent = await session.query<Row>(
         d.sql(
-          `INSERT INTO iot_notify_group_member(tenant_id,group_id,member_type,member_id,channel,contact_override,created_at) `
-          + `VALUES (${tenant},${groupId},${memberType},${memberId},${channel},${override},${d.nowExpr()}) `
-          + `RETURNING ${d.idColumn('id', 'id')}`,
+          `SELECT ${d.idColumn('id', 'id')} FROM iot_notify_group WHERE `
+          + `${d.idEquals('id', String(member.groupId), gb)} AND ${d.exactTenantOf('tenant_id', tenantId, gb)}`,
         ),
-        b.bindings,
+        gb.bindings,
       )
-      return String(inserted.rows[0]?.id ?? '')
-    }
-    const mb = d.bindings()
-    await this.db.query(
-      d.sql(
-        `UPDATE iot_notify_group_member SET group_id=${mb.add(member.groupId)}, `
-        + `member_type=${mb.add(member.memberType)}, member_id=${mb.add(member.memberId)}, `
-        + `channel=${mb.add(member.channel ?? null)}, contact_override=${mb.add(member.contactOverride ?? null)} `
-        + `WHERE ${d.idEquals('id', String(member.id), mb)}`,
-      ),
-      mb.bindings,
-    )
-    return String(member.id)
+      if (parent.rows.length === 0) return null
+      const b = d.bindings()
+      const tenant = b.add(tenantId)
+      const groupId = b.add(member.groupId)
+      const memberType = b.add(member.memberType)
+      const memberId = b.add(member.memberId)
+      const channel = b.add(member.channel ?? null)
+      const override = b.add(member.contactOverride ?? null)
+      if (member.id === undefined || member.id === null) {
+        const inserted = await session.query<{ readonly id: unknown }>(
+          d.sql(
+            `INSERT INTO iot_notify_group_member(tenant_id,group_id,member_type,member_id,channel,contact_override,created_at) `
+            + `VALUES (${tenant},${groupId},${memberType},${memberId},${channel},${override},${d.nowExpr()}) `
+            + `RETURNING ${d.idColumn('id', 'id')}`,
+          ),
+          b.bindings,
+        )
+        return String(inserted.rows[0]?.id ?? '')
+      }
+      const mb = d.bindings()
+      // SET 列在前、id 与租户谓词在后：先登记 SET 值，再登记 id 与租户。
+      const updated = await session.query(
+        d.sql(
+          `UPDATE iot_notify_group_member SET group_id=${mb.add(member.groupId)}, `
+          + `member_type=${mb.add(member.memberType)}, member_id=${mb.add(member.memberId)}, `
+          + `channel=${mb.add(member.channel ?? null)}, contact_override=${mb.add(member.contactOverride ?? null)} `
+          + `WHERE ${d.idEquals('id', String(member.id), mb)} `
+          + `AND ${d.exactTenantOf('tenant_id', tenantId, mb)}`,
+        ),
+        mb.bindings,
+      )
+      return updated.rowCount > 0 ? String(member.id) : null
+    })
   }
 
-  async deleteMember(id: string): Promise<boolean> {
+  async deleteMember(id: string, tenantId: string | null): Promise<boolean> {
     const d = this.sql
-    const b = d.bindings()
-    const deleted = await this.db.query(
-      d.sql(`DELETE FROM iot_notify_group_member WHERE ${d.idEquals('id', id, b)}`),
-      b.bindings,
-    )
-    return deleted.rowCount > 0
+    return this.db.connection().transaction(async (session) => {
+      // 先按成员行与父组双重归属确认；父组已删或不属于当前租户时，成员行
+      // 即使 tenant_id 匹配也不得单独删除，避免留下别租户的孤儿引用被清理掉。
+      const ob = d.bindings()
+      const owned = await session.query<Row>(
+        d.sql(
+          `SELECT ${d.idColumn('m.id', 'id')} FROM iot_notify_group_member m `
+          + `JOIN iot_notify_group g ON g.id = m.group_id WHERE ${d.idEquals('m.id', id, ob)} `
+          + `AND ${d.exactTenantOf('m.tenant_id', tenantId, ob)} `
+          + `AND ${d.exactTenantOf('g.tenant_id', tenantId, ob)}`,
+        ),
+        ob.bindings,
+      )
+      if (owned.rows.length === 0) return false
+      const b = d.bindings()
+      // 绑定顺序与 SQL 文本一致：id 先于租户。
+      const deleted = await session.query(
+        d.sql(`DELETE FROM iot_notify_group_member WHERE ${d.idEquals('id', id, b)} `
+          + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`),
+        b.bindings,
+      )
+      return deleted.rowCount > 0
+    })
   }
 
   /** 策略 matchConditions.groupIds → 组成员，无关联表无外键。 */
-  async membersOfGroups(groupIds: readonly string[]): Promise<NotifyGroupMember[]> {
+  async membersOfGroups(groupIds: readonly string[], tenantId: string | null): Promise<NotifyGroupMember[]> {
     if (groupIds.length === 0) return []
     const d = this.sql
     const b = d.bindings()
+    // 父组也必须可见：策略里的 groupIds 是普通 JSON 值，可以写入任意编号。
+    // 只按 group_id 读成员会让一条本租户策略把别租户的组展开进收件人。
+    // 与 listMembers 同一口径：IN 的 groupIds 在 SQL 文本里最靠前，必须
+    // 先登记，再登记父组/成员可见性；否则第一个租户占位符会吃掉组编号。
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('group_id', 'group_id')}, member_type, `
-        + `${d.idColumn('member_id', 'member_id')}, channel, contact_override `
-        + `FROM iot_notify_group_member WHERE group_id IN (${b.many(groupIds)}) ORDER BY group_id, id`,
+        `SELECT ${d.idColumn('m.id', 'id')}, ${d.idColumn('m.group_id', 'group_id')}, `
+        + `m.member_type, ${d.idColumn('m.member_id', 'member_id')}, m.channel, m.contact_override `
+        + `FROM iot_notify_group_member m JOIN iot_notify_group g ON g.id = m.group_id `
+        + `WHERE m.group_id IN (${b.many(groupIds)}) `
+        + `AND ${d.visibleTenantOf('g.tenant_id', tenantId, b)} `
+        + `AND ${d.visibleTenantOf('m.tenant_id', tenantId, b)} `
+        + `ORDER BY m.group_id, m.id`,
       ),
       b.bindings,
     )
@@ -371,7 +449,7 @@ export class NotifyRepository {
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, ${d.jsonText('matcher')} AS matcher, starts_at, ends_at, reason, status `
-        + `FROM iot_notify_silence WHERE ${visibleTenantOf(tenantId, d, b)} ORDER BY id`,
+        + `FROM iot_notify_silence WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
       ),
       b.bindings,
     )
@@ -413,9 +491,7 @@ export class NotifyRepository {
     // 非空时要求 tenant_id 精确等于访问租户（全局静默不可由租户编辑）。
     // 租户谓词必须走同一份 bindings：占位符风格由连接决定，另拼 `?` 再追加值
     // 会在 PG 上与前面的 `$n` 撞号。
-    const tenantGuard = tenantId === null
-      ? ' AND tenant_id IS NULL'
-      : ` AND ${d.idEquals('tenant_id', tenantId, b)}`
+    const tenantGuard = ` AND ${d.exactTenantOf('tenant_id', tenantId, b)}`
     const updated = await this.db.query(
       d.sql(
         `UPDATE iot_notify_silence SET matcher=${jsonSlot(d, matcher)}, `
@@ -427,11 +503,13 @@ export class NotifyRepository {
     return updated.rowCount > 0
   }
 
-  async revokeSilence(id: string): Promise<boolean> {
+  async revokeSilence(id: string, tenantId: string | null): Promise<boolean> {
     const d = this.sql
     const b = d.bindings()
+    // 绑定顺序与 SQL 文本一致：先 id，再租户。
     const updated = await this.db.query(
-      d.sql(`UPDATE iot_notify_silence SET status=0 WHERE ${d.idEquals('id', id, b)}`),
+      d.sql(`UPDATE iot_notify_silence SET status=0 WHERE ${d.idEquals('id', id, b)} `
+        + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`),
       b.bindings,
     )
     return updated.rowCount > 0
@@ -446,7 +524,7 @@ export class NotifyRepository {
         `SELECT ${d.jsonText('source_matcher')} AS source_matcher, `
         + `${d.jsonText('target_matcher')} AS target_matcher, `
         + `${d.jsonText('equal_labels')} AS equal_labels `
-        + `FROM iot_notify_inhibit WHERE status = 1 AND ${visibleTenantOf(tenantId, d, b)}`,
+        + `FROM iot_notify_inhibit WHERE status = 1 AND ${d.visibleTenantOf('tenant_id', tenantId, b)}`,
       ),
       b.bindings,
     )
@@ -472,7 +550,7 @@ export class NotifyRepository {
       `SELECT ${d.jsonText('dedup_key')} AS dedup_key, alarm_level, `
       + `${d.idColumn('device_id', 'device_id')}, rule_code FROM iot_fault_alarm `
       + `WHERE alarm_status IN ('ACTIVE','ACKNOWLEDGED') AND deleted = 0 `
-      + `${tenantGuardOf(tenantId, d, b)}`,
+      + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`,
     )
     const { rows } = await this.db.query<Row>(sql, b.bindings)
     return rows.map((row) => ({
@@ -509,35 +587,6 @@ export class NotifyRepository {
     )
     return String(inserted.rows[0]?.id ?? '')
   }
-}
-
-/**
- * 活动告警的租户条件：冻结基线 `sourceActiveWithLabel()` 在租户非空时只查
- * `tenant_id = ?`；告警表里 `tenant_id IS NULL` 的历史行不参与跨租户抑制。
- */
-function tenantGuardOf(tenantId: string | null, d: AlertSql, b: AlertBindings): string {
-  if (tenantId === null) return ''
-  if (!/^\d+$/.test(tenantId)) return ' AND 1 = 0'
-  const placeholder = b.add(tenantId)
-  return d.isSqlite
-    ? ` AND CAST(tenant_id AS TEXT) = ${placeholder}`
-    : ` AND tenant_id = ${placeholder}::bigint`
-}
-
-/**
- * 可见租户判据：冻结基线 `NotifyPolicyStore` 的读侧口径。
- *
- * - 访问租户为空（单租户部署）：只读 `tenant_id IS NULL` 的全局行；
- * - 访问租户非空：读全局行加本租户行；
- * - 非十进制租户号给恒假谓词，绝不把原文拼进 SQL。
- */
-function visibleTenantOf(tenantId: string | null, d: AlertSql, b: AlertBindings): string {
-  if (tenantId === null) return 'tenant_id IS NULL'
-  if (!/^\d+$/.test(tenantId)) return '1 = 0'
-  const placeholder = b.add(tenantId)
-  return d.isSqlite
-    ? `(tenant_id IS NULL OR CAST(tenant_id AS TEXT) = ${placeholder})`
-    : `(tenant_id IS NULL OR tenant_id = ${placeholder}::bigint)`
 }
 
 /** PG 的 JSON 绑定要 `::jsonb`；占位符已由 bindings 生成，只需在片段后追加 cast。 */
