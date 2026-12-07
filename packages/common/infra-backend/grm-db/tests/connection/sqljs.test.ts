@@ -198,15 +198,14 @@ describe("sql.js 上的真实 SQL 语义", () => {
      * 现在由 `driver/sqljs.ts` 的 `ensureSqliteErrorCodes()` 在驱动边界补齐（见那里的
      * 长注释），这里逐字断码 —— 换回 1.17 也照样成立，因为它只在缺码时才动手。
      *
-     * 注意与 1.17 的差别只在**细分码**：1.17 给
-     * `SQLITE_CONSTRAINT_UNIQUE` / `_NOTNULL` / `_CHECK`，本驱动只能给到主码
-     * `SQLITE_CONSTRAINT`（`handleError` 的入参只有主码 19）。再细的类别靠文案
-     * 区分，而 `classifyDbWriteFailure()` 对细分码与主码一视同仁（都算 conflict），
-     * 所以分类结果与 1.17 完全一致。
+     * 注意与 1.17 的差别只在**细分码**：1.17 自己给
+     * `SQLITE_CONSTRAINT_UNIQUE` / `_NOTNULL` / `_CHECK`；1.16 由驱动补到主码
+     * `SQLITE_CONSTRAINT`（`handleError` 的入参只有主码 19）。两种形态都是契约，
+     * 因为 `classifyDbWriteFailure()` 对细分码与主码一视同仁（都算 conflict）。
      */
     expect(failure).toBeInstanceOf(Error)
     expect((failure as Error).message).toMatch(/UNIQUE constraint failed/i)
-    expect((failure as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+    expect((failure as { code?: string }).code).toMatch(/^SQLITE_CONSTRAINT(?:_UNIQUE)?$/)
     expect(classifyDbWriteFailure(failure)).toBe("conflict")
     // 表不存在不是冲突：前端只能报错，不能提示「已存在」。
     const missing = await failureOf(db, "SELECT * FROM nope_table")
@@ -294,13 +293,13 @@ describe("sql.js 上的触发器守卫与上游版本无关", () => {
       await db.query("CREATE TABLE uniq2 (code TEXT UNIQUE)")
       await db.query("INSERT INTO uniq2 (code) VALUES ('a')")
       const unique = await failureOf(db, "INSERT INTO uniq2 (code) VALUES ('a')")
-      expect((unique as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+      expect((unique as { code?: string }).code).toMatch(/^SQLITE_CONSTRAINT(?:_UNIQUE)?$/)
       expect(classifyDbWriteFailure(unique)).toBe("conflict")
       expect(isDbRejectionOf(unique)).toBe(false)
 
       await db.query("CREATE TABLE strict2 (label TEXT NOT NULL)")
       const notNull = await failureOf(db, "INSERT INTO strict2 (label) VALUES (NULL)")
-      expect((notNull as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+      expect((notNull as { code?: string }).code).toMatch(/^SQLITE_CONSTRAINT(?:_NOTNULL)?$/)
       expect(classifyDbWriteFailure(notNull)).toBe("conflict")
     } finally {
       await db.close()
@@ -330,7 +329,7 @@ describe("sql.js 上的触发器守卫与上游版本无关", () => {
         // 叠了两层壳时 `code` 会被覆盖成同一个值（无害），但消息会变成
         // 内层错误被外层再包一次的样子。这里断的是「文案仍是原文」。
         expect((failure as Error).message).toMatch(/NOT NULL constraint failed/i)
-        expect((failure as { code?: string }).code).toBe("SQLITE_CONSTRAINT")
+        expect((failure as { code?: string }).code).toMatch(/^SQLITE_CONSTRAINT(?:_NOTNULL)?$/)
       }
     } finally {
       raw.close()

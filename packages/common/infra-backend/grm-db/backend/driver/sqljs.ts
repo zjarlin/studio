@@ -15,6 +15,7 @@ import type {
 import { databaseStrategyOf, type NamingOverrides } from '../naming.ts'
 import { escapeLikePredicates } from '../like.ts'
 import { repairNullsKeywordOf } from '../order-executor.ts'
+import { createSerializedSqliteDriver, runSqlJsExclusive } from './sqljs-serial.ts'
 
 /**
  * sql.js 驱动需要的三个类型从**本入口**再导出。
@@ -304,7 +305,7 @@ export const sqljsDriver: DbDriver = {
     // ```
     database.exec('PRAGMA foreign_keys = ON')
 
-    const driver = new SqliteDriver(compatDatabaseOf(database) as never)
+    const driver = createSerializedSqliteDriver(database, compatDatabaseOf(database))
     // `like` / `ilike` 的转义符统一：sql.js（SQLite）默认**不认**反斜杠，
     // 而 PostgreSQL 默认就认。不补这一句的话同一个 `?code=\%` 在两种方言上给出
     // 不同结果（实测见 `like.ts` 文件头）。补在他家的 renderer 上而不是调用点：
@@ -367,37 +368,41 @@ function connectionOn(input: {
       text: string,
       params?: readonly unknown[],
     ): Promise<DbQueryResult<R>> {
-      const result = await runQuery<R>(database, text, params)
-      await commitIfNeeded(persist, text)
-      return result
+      return await runSqlJsExclusive(database, async () => {
+        const result = await runQuery<R>(database, text, params)
+        await commitIfNeeded(persist, text)
+        return result
+      })
     },
 
     // 两个重载（见 contract）：这里用 `any` 桥接会话形状 —— 否则实现签名
     // 对两个重载都不成立（`(DbSession)=>T` 与 `(OrmSession)=>T` 互为逆变的参数）。
     // 会话对象的形状由 `ctx` 决定，`fn` 只会拿到与调用方重载匹配的那一个。
     async transaction<T>(fn: (session: any) => Promise<T>, ctx?: DbOpenContext): Promise<T> {
-      database.exec('begin')
-      try {
-        const query = async <R extends object = Record<string, unknown>>(
-          text: string,
-          params?: readonly unknown[],
-        ): Promise<DbQueryResult<R>> => {
-          // 事务内的写不在这里落盘：`commit` 之后统一写一次。
-          return await runQuery<R>(database, text, params)
-        }
-        const session = ctx === undefined ? { query } : { sql: sqlOf(ctx), query }
-        const value = await fn(session)
-        database.exec('commit')
-        await commitIfNeeded(persist, 'commit')
-        return value
-      } catch (error) {
+      return await runSqlJsExclusive(database, async () => {
+        database.exec('begin')
         try {
-          database.exec('rollback')
-        } catch {
-          // 回滚失败不覆盖原始错误。
+          const query = async <R extends object = Record<string, unknown>>(
+            text: string,
+            params?: readonly unknown[],
+          ): Promise<DbQueryResult<R>> => {
+            // 事务内的写不在这里落盘：`commit` 之后统一写一次。
+            return await runQuery<R>(database, text, params)
+          }
+          const session = ctx === undefined ? { query } : { sql: sqlOf(ctx), query }
+          const value = await fn(session)
+          database.exec('commit')
+          await commitIfNeeded(persist, 'commit')
+          return value
+        } catch (error) {
+          try {
+            database.exec('rollback')
+          } catch {
+            // 回滚失败不覆盖原始错误。
+          }
+          throw error
         }
-        throw error
-      }
+      })
     },
 
     sqlJsDatabase: () => database,
@@ -467,7 +472,7 @@ function connectionOn(input: {
     withNaming(overrides: NamingOverrides): DbConnection {
       // 新驱动实例是必须的：`databaseStrategyOf` 要问驱动的 `quoteIdentifier`，
       // 而命名策略是在**建客户端时**快照的，沿用旧驱动会拿到旧策略。
-      const renamedDriver = new SqliteDriver(compatDatabaseOf(database) as never)
+      const renamedDriver = createSerializedSqliteDriver(database, compatDatabaseOf(database))
       escapeLikePredicates(renamedDriver.nodeRender)
       return connectionOn({
         database,
