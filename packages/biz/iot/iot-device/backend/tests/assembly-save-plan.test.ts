@@ -391,6 +391,34 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
       })
     })
 
+    test('启用装配的事件挂到停用连接 → 保存期拒绝，revision 不推进', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const configuration = await roundTripConfiguration(fixture)
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          connections: [
+            configuration.connections[0]!,
+            {
+              id: 'conn-2',
+              name: '事件柜',
+              driverId: 'opcua',
+              protocolCode: 'opcua',
+              connectionString: 'opc.tcp://127.0.0.1:4840',
+              timeoutMillis: 5000,
+              intervalMillis: 5000,
+              enabled: false,
+            },
+          ],
+          events: [{ ...configuration.events[0]!, connectionId: 'conn-2' }],
+        }))
+        // worker 只遍历启用连接，停用连接上的事件订阅不会启动；停在保存动作上。
+        expect(message).toBe('事件连接未启用：alarm')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
     test('停用草稿不判事件协议能力（与 JVM 的启用条件一致）', async () => {
       await withFixture(async (fixture) => {
         const configuration = await roundTripConfiguration(fixture)
@@ -706,6 +734,59 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
         }]))
         // 保存路径的连接映射先于事件校验命中了同一个缺陷，保留这条真实文案。
         expect(message).toBe('事件 alarm引用的连接不在当前装配中')
+        expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
+      })
+    })
+
+    test('条件点位所在的连接停用 → 启用装配保存期拒绝', async () => {
+      await withFixture(async (fixture) => {
+        const views = new AssemblyViewService(fixture.db)
+        const configuration = await roundTripConfiguration(fixture)
+        // 条件点位需要模型里有同名属性；这里补一个 `temperature`，让失败落在
+        // 「连接停用」而不是「属性不存在」。
+        const document = JSON.parse(MODEL_DOC) as Record<string, unknown>
+        fixture.raw.run('UPDATE iot_model_document SET document = ? WHERE id = ?', [
+          JSON.stringify({
+            ...document,
+            properties: { power: { type: 'number' }, temperature: { type: 'number' } },
+          }),
+          MODEL,
+        ])
+        const message = await messageOf(() => saveRoundTrip(fixture, {
+          enabled: true,
+          productId: PRODUCT,
+          connections: [
+            { ...configuration.connections[0]!, enabled: false },
+            {
+              id: 'conn-2',
+              name: '读数柜',
+              driverId: 'plc4x:modbus-tcp',
+              protocolCode: 'modbus-tcp',
+              connectionString: 'tcp://127.0.0.1:502',
+              timeoutMillis: 5000,
+              intervalMillis: 5000,
+              enabled: true,
+            },
+          ],
+          // 条件事件引用的点位留在停用连接上；另放一个启用连接上的可读点位，
+          // 确保失败来自事件判据而不是采集前置条件。
+          properties: [
+            { ...configuration.properties[0]!, connectionId: 'conn-1' },
+            {
+              ...configuration.properties[0]!,
+              id: 'draft:temperature',
+              key: 'temperature',
+              readAddress: '40002',
+              connectionId: 'conn-2',
+            },
+          ],
+          events: [{
+            key: 'alarm',
+            condition: { propertyKey: 'power', operator: 'GREATER', value: 100 },
+            intervalMillis: 1000,
+          }],
+        }))
+        expect(message).toBe('条件引用的属性连接未启用：alarm')
         expect((await views.view('device', DEVICE, 7)).revision).toBe('3')
       })
     })

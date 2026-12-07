@@ -4,7 +4,10 @@ import type {
   EventBinding,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
-import { validateEnabledEventBindings } from '../service/connection-validation.ts'
+import {
+  validateEnabledEventBindings,
+  validateEventConnections,
+} from '../service/connection-validation.ts'
 
 const CONNECTION: ConnectionConfiguration = {
   id: 'conn-1',
@@ -70,6 +73,17 @@ describe('启用装配的事件绑定形状', () => {
     })])).toThrow('事件必须选择原生订阅或触发条件')
   })
 
+  test('存量 null 订阅加合法条件：能力检查按「没有原生订阅」处理', () => {
+    expect(() => validateEventConnections({
+      connections: [{ ...CONNECTION, driverId: 'plc4x:modbus-tcp', protocolCode: 'modbus-tcp' }],
+      events: [event({
+        key: 'historical',
+        condition: { propertyKey: 'power', operator: 'GREATER', value: 1 },
+        subscription: null,
+      } as never)],
+    })).not.toThrow()
+  })
+
   test('存量 null / 数组订阅按「没有订阅」处理，不抛 TypeError', () => {
     for (const subscription of [null, []]) {
       expect(() => validate([
@@ -95,6 +109,22 @@ describe('启用装配的事件绑定形状', () => {
       subscription: { address: 'ns=2;s=Events', fields: [] },
       intervalMillis: 99,
     })])).toThrow('事件观察周期不合法')
+  })
+
+  test('停用连接上的原生事件与条件点位都拒绝', () => {
+    const disabled = { ...CONNECTION, enabled: false }
+    expect(() => validate(
+      [event({
+        key: 'native',
+        connectionId: 'conn-1',
+        subscription: { address: 'ns=2;s=Events', fields: [] },
+      })],
+      { connections: [disabled] },
+    )).toThrow('事件连接未启用：native')
+    expect(() => validate(
+      [event({ key: 'threshold', condition: { propertyKey: 'power', operator: 'GREATER', value: 1 } })],
+      { connections: [disabled] },
+    )).toThrow('条件引用的属性连接未启用：threshold')
   })
 
   test('条件点位不可读、点位连接不存在、操作符未知与阈值非数值都拒绝', () => {

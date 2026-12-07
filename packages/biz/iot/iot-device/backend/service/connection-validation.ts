@@ -135,7 +135,7 @@ export function validateEventConnections(
   descriptors?: readonly PlcDriverDescriptor[],
 ): void {
   for (const event of configuration.events) {
-    if (event.subscription === undefined) continue
+    if (eventSubscriptionOf(event) === undefined) continue
     const connection = configuration.connections.find(
       (item) => item.id === event.connectionId || item.name === event.connectionId,
     )
@@ -186,6 +186,8 @@ export function validateEnabledEventBindings(
         (item) => item.id === event.connectionId || item.name === event.connectionId,
       )
       if (connection === undefined) throw businessError(400, '事件连接不存在')
+      // 停用连接不会进入 worker 的连接表，订阅型事件只能在启用连接上成立。
+      if (connection.enabled !== true) throw businessError(400, `事件连接未启用：${event.key}`)
       continue
     }
     if (condition === undefined) continue
@@ -198,6 +200,10 @@ export function validateEnabledEventBindings(
     )
     if (pointConnection === undefined) {
       throw businessError(400, '条件引用的属性连接不存在')
+    }
+    // 条件读取与轮询共用 worker 的启用连接表，停用连接上的点位不会被读取。
+    if (pointConnection.enabled !== true) {
+      throw businessError(400, `条件引用的属性连接未启用：${event.key}`)
     }
     // 操作符与阈值必须能在运行期真正比较；未知操作符会让绑定在第一条样本上退出。
     if (!isEventConditionOperator(condition.operator)) {
