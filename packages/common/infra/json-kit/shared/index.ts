@@ -335,19 +335,3 @@ function rawJsonFactory(): RawJsonFactory | null {
   const factory = (JSON as unknown as { rawJSON?: unknown }).rawJSON
   return typeof factory === 'function' ? (factory as RawJsonFactory) : null
 }
-
-/**
- * 把一段**合法的 JSON 数字原文**包成保真标记（`JSON.rawJSON`）。
- *
- * 与 {@link stringifyJsonPreservingIntegers} 的分工：那个从旁表里取原文、
- * 只处理序列化；这里给「已经拿到原文、需要把它作为值继续往下传」的调用方用，
- * 例如请求体反序列化把 19 位阈值交给装配保存与运行期比较。返回值在
- * `JSON.stringify` 时写出数字字面量（不是字符串），接口类型因此保持 `number`
- * 的 JSON 形状 —— 不要改成十进制字符串。
- *
- * 运行期缺少 `JSON.rawJSON` 时返回 `null`，调用方退回普通值（与修复前同行为）。
- */
-export function rawJsonNumber(text: string): unknown | null {
-  const factory = rawJsonFactory()
-  return factory === null ? null : factory(text)
-}
