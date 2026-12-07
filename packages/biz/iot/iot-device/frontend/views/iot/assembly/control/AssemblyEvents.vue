@@ -30,6 +30,7 @@
                                     :label="label" /></el-select></el-form-item>
                         <el-form-item label="条件值">
                             <ValueEditor v-model="event.condition.value"
+                                :exact-text="exactIntegerTextAt(event.condition, 'value')"
                                 :schema="properties.find((p) => p.key === event.condition?.propertyKey)?.schema" />
                         </el-form-item>
                         <el-form-item label="检查周期"><el-input-number v-model="event.intervalMillis" :min="1000"
@@ -45,6 +46,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared';
 import ValueEditor from '../observations/ValueEditor.vue';
 import type { EventBinding } from '../shared/types.ts';
 import type { AssemblyContext } from '../shared/useAssembly.ts';

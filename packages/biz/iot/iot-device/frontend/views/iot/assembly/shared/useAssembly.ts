@@ -1,4 +1,4 @@
-import { computed, ref, toRaw } from 'vue'
+import { computed, ref } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { WorkspaceOwner } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
 import {
@@ -19,15 +19,7 @@ import {
 } from '../../../../../shared/assembly.ts'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from '../thing-model/modelLibrary.mjs'
 import { PRIVATE_MODEL_SECTIONS, sectionsOf } from '../../../../../shared/private-model.ts'
-
-/**
- * 装配草稿是 HTTP JSON 的镜像，但页面会把响应式代理写回嵌套字段：
- * `filter()` 或 `v-model` 回写得到的新数组里仍带着 reactive 元素，
- * 而 `toRaw()` 只解最外层，`structuredClone` 遇到 Proxy 会抛
- * "Failed to execute 'structuredClone': #<Object> could not be cloned"。
- * 统一用 JSON 快照得到纯数据，口径与 dirty 比较、最终发给后端的序列化一致。
- */
-const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value))) as T
+import { assemblySaveDraft, snapshotAssembly } from './assemblyDraft.ts'
 
 export function useAssembly(owner: WorkspaceOwner) {
   const kind: AssemblyTarget['kind'] = owner.modelCode === 'iotProduct' ? 'product' : 'device'
@@ -56,7 +48,7 @@ export function useAssembly(owner: WorkspaceOwner) {
     value.configuration.actions.forEach((a) => a.steps.forEach((step) => { step.timeoutMillis = Number(step.timeoutMillis); step.delayMillis = Number(step.delayMillis) }))
     value.configuration.events.forEach((event) => { event.intervalMillis = Number(event.intervalMillis) })
     view.value = value
-    configuration.value = snapshot(value.configuration)
+    configuration.value = snapshotAssembly(value.configuration)
     models.value = mergeModels(models.value, value.models)
     modelOptions.value = mergeModels(modelOptions.value, value.models)
   }
@@ -74,12 +66,7 @@ export function useAssembly(owner: WorkspaceOwner) {
     if (!configuration.value) return
     busy.value = true
     try {
-      const data = { ...snapshot(configuration.value), enabled }
-      data.modelId = data.modelId || undefined
-      data.productId = data.productId || undefined
-      data.properties = data.properties.map((p) => ({ ...p, readAddress: p.readAddress?.trim() || undefined, writeAddress: p.writeAddress?.trim() || undefined }))
-      data.actions = data.actions.map((a) => ({ ...a, steps: a.steps.map((step) => ({ ...step, inputKey: step.inputKey?.trim() || undefined })) }))
-      accept(await service.save(target, data, enabled))
+      accept(await service.save(target, assemblySaveDraft(configuration.value, enabled), enabled))
     } finally { busy.value = false }
   }
   /**
@@ -212,7 +199,7 @@ export function useAssembly(owner: WorkspaceOwner) {
   function adopt(next: AssemblyConfiguration, extraModels: ModelDocument[] = []) {
     models.value = mergeModels(models.value, extraModels)
     modelOptions.value = mergeModels(modelOptions.value, extraModels)
-    configuration.value = snapshot(next)
+    configuration.value = snapshotAssembly(next)
   }
   const operate = (kind: AssemblyOperationKind, input: AssemblyOperationInput) =>
     kind === 'write' ? service.write(target, input) : service.invoke(target, input)

@@ -1,6 +1,14 @@
 <template>
   <el-select :disabled="disabled" v-if="schema?.enum" :model-value="selectedIndex" @update:model-value="select"><el-option v-for="(value, index) in schema.enum" :key="index" :value="index" :label="String(value)" /></el-select>
   <el-switch :disabled="disabled" v-else-if="schema?.type === 'boolean'" :model-value="Boolean(modelValue)" @update:model-value="$emit('update:modelValue', $event)" />
+  <el-input
+    :disabled="disabled"
+    v-else-if="(schema?.type === 'number' || schema?.type === 'integer') && numeric?.text"
+    v-model="numberDraft"
+    placeholder="输入 JSON 数字"
+    @change="changeNumber"
+    @keyup.enter="changeNumber(numberDraft)"
+  />
   <el-input-number :disabled="disabled" v-else-if="schema?.type === 'number' || schema?.type === 'integer'" :model-value="Number(modelValue || 0)" :min="schema.minimum" :max="schema.maximum" :step="schema.type === 'integer' ? 1 : 0.1" @update:model-value="$emit('update:modelValue', $event)" />
   <el-input :disabled="disabled" v-else-if="schema?.type === 'string'" :model-value="String(modelValue ?? '')" @update:model-value="$emit('update:modelValue', $event)" />
   <el-input
@@ -15,9 +23,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-const props = defineProps<{ modelValue: unknown; schema?: Record<string, any>; disabled?: boolean }>()
+import { numericTextOf, numericTokenValue } from './valueEditing.ts'
+const props = defineProps<{ modelValue: unknown; schema?: Record<string, any>; disabled?: boolean; exactText?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
 const asText = (value: unknown): string => (value === undefined || value === null ? '' : JSON.stringify(value) ?? '')
+/** 安全整数以外的数值按原文编辑；`JSON.rawJSON` 标记不能交给 `Number()`。 */
+const numeric = computed(() => numericTextOf(props.modelValue, props.exactText))
+/** 文本框自己的草稿：受控 `model-value` 会在输入过程中被父值覆盖。 */
+const numberDraft = ref(numeric.value?.value ?? '')
+watch(
+  () => numeric.value?.value,
+  (value) => {
+    numberDraft.value = value ?? ''
+  }
+)
 /** 对象 / 未声明类型的 schema 走自由 JSON 输入；本地草稿避免受控 model-value 覆盖输入过程。 */
 const draft = ref(asText(props.modelValue))
 watch(
@@ -41,5 +60,17 @@ function change(text: string) {
   } catch {
     ElMessage.error('请输入有效的 JSON 值')
   }
+}
+/**
+ * 大整数文本框的回写：把输入当 JSON 数字字面量，而不是先过 `Number()`。
+ * 超过安全整数的输入用 `JSON.rawJSON` 标记承载原文，传输层按裸数字写回。
+ */
+function changeNumber(text: string) {
+  const value = numericTokenValue(String(text))
+  if (value === undefined) {
+    ElMessage.error('请输入有效的 JSON 数字')
+    return
+  }
+  emit('update:modelValue', value)
 }
 </script>
