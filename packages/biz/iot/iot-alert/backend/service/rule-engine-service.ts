@@ -4,7 +4,7 @@
  * 把 catalog / compiler / evaluator / store / 告警产生串成 13 条端点背后的业务：
  * - validate(id|dsl) → compiler.validate；validate(id) 同时把结果落库并切 DRAFT/VALIDATED；
  * - publish(id, expectedVersion) → 草稿版本变更或校验失败都拒绝；版本不可变，只能 INSERT；
- * - simulate(dsl|ruleId, from, to) → 用 `iot_rule_execution` 历史样本回放求值，不写告警；
+ * - simulate(dsl|ruleId, from, to) → 用 `iot_aggregate_telemetry` 历史采样回放求值，不写告警；
  * - run(versionId, from, to, mode) → 对已发布版本求值、落执行记录；命中则 createAlarm，
  *   条件回落则把该规则在该设备上的活动告警自动置 RECOVERED（与 JVM episode 收敛同口径）；
  * - createAlarm → 同一事务写 `iot_fault_alarm` + 生命周期事件 + outbox，提交后才
@@ -156,7 +156,15 @@ export class RuleEngineService {
     const dsl = 'dsl' in source ? source.dsl : source
     const compiler = await this.compilerFor(tenantId)
     const compiled = compiler.compile(dsl)
-    const contexts = await this.loadContexts(compiled, input.from, input.to, input.limit ?? 50, false, [], tenantId)
+    const { contexts, estimatedTelemetryPoints } = await this.loadContexts(
+      compiled,
+      input.from,
+      input.to,
+      input.limit ?? 50,
+      false,
+      [],
+      tenantId,
+    )
     const started = Date.now()
     const evidence: RuleSimulation['evidence'] = []
     let matched = 0
@@ -175,7 +183,7 @@ export class RuleEngineService {
       matchedObjects: matched,
       matchedNames: evidence.filter((item) => item.matched).map((item) => item.rootObjectName),
       evidence,
-      estimatedTelemetryPoints: 0,
+      estimatedTelemetryPoints,
       durationMillis: Date.now() - started,
       queryPlan: compiler.validate(dsl).queryPlan,
     }
@@ -264,7 +272,7 @@ export class RuleEngineService {
       throw new Error(`规则未启用触发模式：${mode}`)
     }
     const compiled = (await this.compilerFor(tenantId)).compile(version.dsl as RuleDsl)
-    const contexts = await this.loadContexts(
+    const { contexts } = await this.loadContexts(
       compiled,
       input.from,
       input.to,
@@ -597,6 +605,11 @@ export class RuleEngineService {
    *
    * 旧实现直接 `void from / void to`，于是模拟声称「按历史时间窗回放」，实际读的
    * 仍是今天的 current value；同一条规则在灾后复盘和现场实时执行会给出同一个结论。
+   *
+   * `limit` 是模拟对象数，与 JVM `RuleQueryService.load()` 一样只接受 1..10000，
+   * 不再静默夹取到 200：调用方以为扫描了 1000 台设备、实际只跑了 200 台时，
+   * 模拟结论和真实执行会悄悄分叉。返回值里的 `estimatedTelemetryPoints` 是本次
+   * 实际读到的历史采样行数，当前值模式不读历史表，因此为 0。
    */
   private async loadContexts(
     compiled: CompiledRule,
@@ -607,8 +620,16 @@ export class RuleEngineService {
     nodeIds: readonly string[] = [],
     tenantId: string | null = null,
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
-  ): Promise<EvaluationContext[]> {
+  ): Promise<{ contexts: EvaluationContext[]; estimatedTelemetryPoints: number }> {
     const d = this.dialect
+    // 设备查询只能服务设备事实来源。目录允许 product 来源，但产品聚合的查询
+    // 尚未接入；若继续复用设备查询，页面会得到一份“看起来成功”的错误结论。
+    if (compiled.dsl.scope.rootFact !== 'device' || compiled.dsl.when.source !== 'device') {
+      throw new Error('当前运行时尚未接入该事实来源，不能使用设备查询代替')
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) {
+      throw new Error('模拟对象数必须在 1 到 10000 之间')
+    }
     const window = replayWindow(from, to)
     // 基线窗口尚未接入：JVM 的 baselineRange 在 TS 侧没有对应实现。
     // 这里显式吞掉参数，让调用方拿到的 baselineAvailable 始终为 false，
@@ -640,7 +661,7 @@ export class RuleEngineService {
     const eventPredicate = eventParams.length === 0
       ? ''
       : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
-    const rowLimit = b.add(Math.min(Math.max(limit, 1), 200))
+    const rowLimit = b.add(limit)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
       + `d.status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
@@ -653,6 +674,7 @@ export class RuleEngineService {
     // 遥测事实按设备图节点取观测值；事实码与 catalog 的物模型属性一致。
     // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
     const telemetry = new Map<string, Record<string, unknown>>()
+    let estimatedTelemetryPoints = 0
     if (rows.length > 0) {
       const tb = d.bindings()
       const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
@@ -677,6 +699,10 @@ export class RuleEngineService {
           + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC`,
           tb.bindings,
         )).rows
+      // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
+      // 按点位去重后的数量；同一 identifier 在窗口内多条也要算进去。
+      // 当前值模式读的是 latest 快照，不是窗口采样，计数保持 0。
+      estimatedTelemetryPoints = window === null ? 0 : observed.length
       for (const row of observed) {
         const identifier = nullableText(row.identifier)
         if (identifier === null || identifier === '') continue
@@ -690,25 +716,28 @@ export class RuleEngineService {
       }
     }
 
-    return rows.map((row) => ({
-      rootObjectId: String(row.device_id ?? ''),
-      rootObjectName: String(row.name ?? ''),
-      tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-      facts: {
-        status: normalizeDeviceStatus(row.status),
-        'device.status': normalizeDeviceStatus(row.status),
-        // 真实编码列是 iot_device.device_key；name 只是显示名，不能当编码用。
-        'device.code': String(row.device_key ?? row.name ?? ''),
-        'device.name': String(row.name ?? ''),
-        'device.productId': String(row.product_id ?? ''),
-        ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
-        // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
-        ...(factOverride ?? {}),
-      },
-      items: [] as EvaluationItem[],
-      baselineItems: [] as EvaluationItem[],
-      baselineAvailable: false,
-    }))
+    return {
+      contexts: rows.map((row) => ({
+        rootObjectId: String(row.device_id ?? ''),
+        rootObjectName: String(row.name ?? ''),
+        tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
+        facts: {
+          status: normalizeDeviceStatus(row.status),
+          'device.status': normalizeDeviceStatus(row.status),
+          // 真实编码列是 iot_device.device_key；name 只是显示名，不能当编码用。
+          'device.code': String(row.device_key ?? row.name ?? ''),
+          'device.name': String(row.name ?? ''),
+          'device.productId': String(row.product_id ?? ''),
+          ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
+          // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
+          ...(factOverride ?? {}),
+        },
+        items: [] as EvaluationItem[],
+        baselineItems: [] as EvaluationItem[],
+        baselineAvailable: false,
+      })),
+      estimatedTelemetryPoints,
+    }
   }
 }
 

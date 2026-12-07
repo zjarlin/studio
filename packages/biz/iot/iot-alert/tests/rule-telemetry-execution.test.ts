@@ -301,6 +301,91 @@ describe('时间窗回放读历史采样', () => {
   })
 })
 
+describe('模拟查询契约', () => {
+  const replayDsl: RuleDsl = { ...dsl, triggerModes: ['MANUAL'] }
+
+  test('产品事实来源直接拒绝，不能用设备查询冒充产品聚合', async () => {
+    const productDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_aggregate',
+      name: '产品聚合',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'product',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        having: { metric: 'TOTAL_COUNT', operator: 'GT', value: 1 },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    const h = harness('60', undefined, productDsl)
+    const expected = '当前运行时尚未接入该事实来源，不能使用设备查询代替'
+    await expect(h.service.simulate({
+      dsl: productDsl,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+    })).rejects.toThrow(expected)
+    await expect(h.service.run({
+      versionId: 'v1',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      mode: 'MANUAL',
+    })).rejects.toThrow(expected)
+  })
+
+  test('模拟对象数只接受 1 到 10000 的整数，不再静默夹取', async () => {
+    const h = harness('60', undefined, replayDsl)
+    for (const limit of [0, 10_001, 1.5, Number.NaN]) {
+      await expect(h.service.simulate({
+        dsl: replayDsl,
+        from: '2026-01-01T00:00:00Z',
+        to: '2026-01-02T00:00:00Z',
+        limit,
+      })).rejects.toThrow('模拟对象数必须在 1 到 10000 之间')
+    }
+    await expect(h.service.run({
+      versionId: 'v1',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      mode: 'MANUAL',
+      limit: 0,
+    })).rejects.toThrow('模拟对象数必须在 1 到 10000 之间')
+  })
+
+  test('上限按调用方传入值执行，不再夹到 200', async () => {
+    const h = harness('60', undefined, replayDsl)
+    await h.service.simulate({
+      dsl: replayDsl,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      limit: 1000,
+    })
+    const index = h.seen.findIndex((sql) => sql.includes('FROM iot_device d'))
+    expect(index).toBeGreaterThan(-1)
+    expect(h.seenParams[index]?.at(-1)).toBe(1000)
+    expect(h.seen[index]).toContain('LIMIT $2')
+  })
+
+  test('simulate 返回窗口内实际读取的采样行数', async () => {
+    const h = harness('60', undefined, replayDsl, ['95', '91', '80'])
+    const result = await h.service.simulate({
+      dsl: replayDsl,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+    })
+    expect(result.estimatedTelemetryPoints).toBe(3)
+  })
+
+  test('当前值模式不把 latest 快照算成历史采样', async () => {
+    const h = harness('60', undefined, replayDsl)
+    const result = await h.service.simulate({ dsl: replayDsl, from: '', to: '' })
+    expect(result.estimatedTelemetryPoints).toBe(0)
+  })
+})
+
 describe('告警写侧的数值原文', () => {
   test('命中条件后 metric_value / threshold_value 使用精确十进制，不经 Number() 舍入', async () => {
     // 事件载荷在 `iot-device` 里按十进制原文保留；19 位值超出双精度范围。
