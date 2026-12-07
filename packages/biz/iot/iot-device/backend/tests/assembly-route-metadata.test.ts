@@ -80,8 +80,8 @@ function summariesOf(app: RouteApp): Map<string, string> {
   return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
 }
 
-describe('本包 66 条端点的文档元数据', () => {
-  test('七条链合计 66 条：装配 26 × 2、组件库 7、协议接入 6、证书 1', () => {
+describe('本包 67 条端点的文档元数据', () => {
+  test('七条链合计 67 条：装配 26 × 2、组件库 8、协议接入 6、证书 1', () => {
     /**
      * 协议接入从 10 条降到 4 条，随后随预览端点增至 6 条：`/iot/{driver,thing}-binding` 的写侧三条
      * （`/create` / `/update` / `/delete`）**交给 `system-contract-crud`** 的
@@ -95,13 +95,13 @@ describe('本包 66 条端点的文档元数据', () => {
     expect(counts).toEqual([
       { key: '/iot/device', count: 26 },
       { key: '/iot/product', count: 26 },
-      { key: '/iot/component', count: 7 },
+      { key: '/iot/component', count: 8 },
       { key: '/iot/driver-binding', count: 1 },
       { key: '/iot/thing-binding', count: 1 },
       { key: '/iot/ingestion', count: 4 },
       { key: '/iot/opcua/certificates', count: 1 },
     ])
-    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(66)
+    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(67)
   })
 
   test('每条路由都有非空 summary，且不是路径 / operationId 风格', () => {
@@ -245,7 +245,7 @@ describe('本包 66 条端点的文档元数据', () => {
     }
   })
 
-  test('组件库七条标题逐条对齐，分栏是「物联网组件库」', () => {
+  test('组件库八条标题逐条对齐，分栏是「物联网组件库」', () => {
     const app = new ComponentController(null as never, null as never).routeApp
     expect(summariesOf(app)).toEqual(new Map([
       ['GET /iot/component', '查询组件列表'],
@@ -254,6 +254,7 @@ describe('本包 66 条端点的文档元数据', () => {
       ['GET /iot/component/models/:modelId', '查询物模型详情'],
       ['POST /iot/component/models', '发布物模型新版本'],
       ['POST /iot/component', '保存组件'],
+      ['PUT /iot/component', '更新组件'],
       ['DELETE /iot/component/:id', '删除组件'],
     ]))
   })

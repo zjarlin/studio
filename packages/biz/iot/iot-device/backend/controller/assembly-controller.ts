@@ -68,6 +68,8 @@ import {
   requiredBodyObject,
   requiredBodyText,
 } from './assembly-parameters.ts'
+import { instantMillisOrNull } from '@zjarlin/platform-wire/backend'
+import { ktorIntOrNull, ktorLongTextOrNull, ktorTextOrNull } from '../ktor-query.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { EffectiveModelService } from '../service/effective-model-service.ts'
@@ -80,6 +82,12 @@ const DEVICE_ROUTE_KEY = '/iot/device'
 const PRODUCT_ROUTE_KEY = '/iot/product'
 /** Kotlin `IotAssemblyController` 的 `/models` 默认值（组件库那份是 500）。 */
 const DEFAULT_MODEL_LIMIT = 1000
+
+/** `/assembly/history` 的默认窗口 1 小时（`history-page`/`statistics` 是 24 小时）。 */
+const HISTORY_WINDOW_MILLIS = 60 * 60 * 1000
+
+/** `/assembly/history-page`、`/statistics*` 的默认窗口 24 小时。 */
+const DEFAULT_WINDOW_MILLIS = 24 * 60 * 60 * 1000
 
 /**
  * 装配工作台 52 条端点（26 × 设备/产品两条链）在接口库里的分栏。
@@ -234,16 +242,14 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'APPLY_PRODUCT') })
       .get('/assembly/models', ({ request, context }) => {
         const query = searchParamsOf(request)
-        return this.catalog.models(
-          query.get('keyword'),
-          // Kotlin `IotAssemblyController.kt` 的 `/assembly/models` 用 `toFlag()`：
-          // 接受 true / 1 / yes / on（大小写不敏感、先 trim），其余一律 false。
-          // 同一份 Kotlin 里 `/iot/component/models` 是 `latestOnly == "true"`，
-          // 两条路由的宽松度不同，这里只对齐装配这一条。
-          queryFlagOf(query.get('latestOnly')),
-          optionalIntOf(query.get('limit')) ?? DEFAULT_MODEL_LIMIT,
-          visitTenantIdOf(context),
-        )
+        // 绑定顺序 = Kotlin 的**读取顺序**（不是声明顺序）：委托属性在用到时才读。
+        // 实测 `?limit=abc&latestOnly=1&latestOnly=1` → `请求参数 latestOnly 格式错误`，
+        // `?limit=abc&keyword=a&keyword=b` → `请求参数 keyword 格式错误`，
+        // `?limit=abc&latestOnly=a` → `请求参数 limit 格式错误`。
+        const keyword = ktorTextOrNull(query, 'keyword')
+        const latestOnly = queryFlagOf(ktorTextOrNull(query, 'latestOnly'))
+        const limit = ktorIntOrNull(query, 'limit') ?? DEFAULT_MODEL_LIMIT
+        return this.catalog.models(keyword, latestOnly, limit, visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'MODELS') })
       // Kotlin `IotAssemblyController` 的 POST/DELETE /models：租户级物模型库写侧。
       .post('/assembly/models', ({ request, context, rawBody }) => {
@@ -398,8 +404,9 @@ export class AssemblyRoutes {
         if (!view.configuration.events.some((item) => item.key === key)) {
           throw platformError('validation', '事件尚未绑定')
         }
-        const query = searchParamsOf(request)
-        const cursor = request.headers.get('last-event-id') ?? query.get('after') ?? '0'
+        // SSE 的 `?after` 与批量端点共用同一条绑定判据（重复键是 400，不是取第一个）。
+        const after = ktorTextOrNull(searchParamsOf(request), 'after')
+        const cursor = request.headers.get('last-event-id') ?? after ?? '0'
         return eventStream(this.telemetry, kind, id, tenantId, key, cursor)
       }, { detail: { ...assemblyDetailOf(kind, 'EVENT_STREAM'), rawResponse: true } })
       // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
@@ -408,7 +415,7 @@ export class AssemblyRoutes {
           kind,
           assemblyOwnerText(request),
           visitTenantIdOf(context),
-          searchParamsOf(request).get('component'),
+          ktorTextOrNull(searchParamsOf(request), 'component'),
         )
       }, { detail: assemblyDetailOf(kind, 'PREVIEW') })
       // Kotlin `DeviceOperations.execute()`：设备写属性 / 调用动作（带幂等与操作记录）。
@@ -447,42 +454,62 @@ export class AssemblyRoutes {
       }, { detail: assemblyDetailOf(kind, 'STATUS') })
       .get('/assembly/history', ({ request, context }) => {
         const query = searchParamsOf(request)
+        // Kotlin 的读取顺序由委托属性的**求值点**决定：
+        // `to`（读 → parse）→ `from`（读 → parse）→ `propertyId`（读）→ `limit`（读+转换）。
+        // 实测 `?to=bad&propertyId=a&propertyId=b` 是 500（parse 先撞），
+        // 而 `?limit=abc&propertyId=a&propertyId=b` 先报 propertyId 格式错误。
+        const window = telemetryWindow(query, HISTORY_WINDOW_MILLIS)
         return this.telemetry.history(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          from: query.get('from'),
-          to: query.get('to'),
-          propertyId: query.get('propertyId'),
-          limit: optionalIntOf(query.get('limit')),
+          ...window,
+          limit: ktorIntOrNull(query, 'limit'),
+          propertyId: ktorTextOrNull(query, 'propertyId'),
         })
       }, { detail: assemblyDetailOf(kind, 'HISTORY') })
       .get('/assembly/history-page', ({ request, context }) => {
         const query = searchParamsOf(request)
+        // 顺序：`to`/`from` 读+parse → `pageNo` → `pageSize` → `propertyKey`。
+        // 实测 `?propertyKey=a&propertyKey=b&pageNo=abc` → pageNo 格式错误；
+        // `?propertyKey=a&propertyKey=b&from=a` → 500（parse 先撞）。
+        const window = telemetryWindow(query, DEFAULT_WINDOW_MILLIS)
         return this.telemetry.historyPage(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          from: query.get('from'),
-          to: query.get('to'),
-          pageNo: optionalIntOf(query.get('pageNo')),
-          pageSize: optionalIntOf(query.get('pageSize')),
-          propertyKey: query.get('propertyKey'),
+          ...window,
+          pageNo: ktorIntOrNull(query, 'pageNo'),
+          pageSize: ktorIntOrNull(query, 'pageSize'),
+          propertyKey: ktorTextOrNull(query, 'propertyKey'),
         })
       }, { detail: assemblyDetailOf(kind, 'HISTORY_PAGE') })
       .get('/assembly/statistics', ({ request, context }) => {
         const query = searchParamsOf(request)
         return this.telemetry.statistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          from: query.get('from'),
-          to: query.get('to'),
+          ...telemetryWindow(query, DEFAULT_WINDOW_MILLIS),
         })
       }, { detail: assemblyDetailOf(kind, 'STATISTICS') })
       .get('/assembly/statistics/buckets', ({ request, context }) => {
         const query = searchParamsOf(request)
+        // Kotlin 的顺序：
+        //   `to`/`from` 读+parse → `propertyId ?: throw "propertyId 不能为空"`
+        //   → `bucketMillis ?: 60_000`（Long 转换）→ service 内
+        //   「范围 → 桶宽范围 → owner() → propertyId.nodeId()」。
+        // 实测 `?bucketMillis=abc`（无 propertyId）先报 `propertyId 不能为空`；
+        // `?propertyId=abc&bucketMillis=abc` 报参数格式错误；
+        // `?propertyId=abc&bucketMillis=999` 报分桶宽度（范围先于 nodeId）。
+        const window = telemetryWindow(query, DEFAULT_WINDOW_MILLIS)
+        const propertyId = ktorTextOrNull(query, 'propertyId')
+        const bucketMillis = propertyId === null ? null : ktorLongTextOrNull(query, 'bucketMillis')
         return this.telemetry.bucketStatistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          propertyId: query.get('propertyId'),
-          from: query.get('from'),
-          to: query.get('to'),
-          bucketMillis: optionalIntOf(query.get('bucketMillis')),
+          ...window,
+          propertyId,
+          bucketMillis,
         })
       }, { detail: assemblyDetailOf(kind, 'BUCKET_STATISTICS') })
       .get('/assembly/events', ({ request, context }) => {
         const query = searchParamsOf(request)
-        return this.telemetry.events(kind, assemblyOwnerText(request), visitTenantIdOf(context), query.get('after'))
+        return this.telemetry.events(
+          kind,
+          assemblyOwnerText(request),
+          visitTenantIdOf(context),
+          ktorTextOrNull(query, 'after'),
+        )
       }, { detail: assemblyDetailOf(kind, 'EVENTS') })
       .get('/assembly/operations', ({ request, context }) => {
         return this.telemetry.operations(kind, assemblyOwnerText(request), visitTenantIdOf(context))
@@ -529,6 +556,31 @@ export class AssemblyProductController extends ApiController {
 
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams
+}
+
+/**
+ * `to` / `from` 的 Ktor 绑定 + JDK `Instant.parse`（顺序就是 Kotlin 的求值顺序）。
+ *
+ * 关键在于「先读 `to` 再读 `from`」：`?to=a&to=b&from=a&from=b` 在 JVM 上报的是
+ * `to`（委托在 `end` 那一行先被读），而不是 `from`。解析失败抛**普通 `Error`**，
+ * 由旧协议适配器归一成 500 信封（Kotlin 侧是 `DateTimeParseException`）。
+ */
+function telemetryWindow(
+  query: URLSearchParams,
+  defaultWindowMillis: number,
+): { readonly startMillis: number; readonly endMillis: number } {
+  const to = ktorTextOrNull(query, 'to')
+  const endMillis = to === null ? Date.now() : instantMillisOf(to)
+  const from = ktorTextOrNull(query, 'from')
+  const startMillis = from === null ? endMillis - defaultWindowMillis : instantMillisOf(from)
+  return { startMillis, endMillis }
+}
+
+/** `Instant.parse(text)`；失败是普通 `Error`（JVM 上是 `DateTimeParseException`）。 */
+function instantMillisOf(text: string): number {
+  const millis = instantMillisOrNull(text)
+  if (millis === null) throw new Error('Instant.parse 失败')
+  return millis
 }
 
 /** Kotlin `call.request.origin` + `uri.substringBefore("/description")` 的等价物。 */
@@ -1156,10 +1208,4 @@ function queryFlagOf(value: string | null): boolean {
     default:
       return false
   }
-}
-
-function optionalIntOf(value: string | null): number | null {
-  if (value === null || value.trim().length === 0) return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
 }

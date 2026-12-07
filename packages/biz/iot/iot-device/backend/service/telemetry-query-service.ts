@@ -39,6 +39,7 @@ import {
 } from '@zjarlin/grm-db/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { instantMillisOrNull } from '@zjarlin/platform-wire/backend'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import type {
   AssemblyEventView,
@@ -196,16 +197,6 @@ export class TelemetryQueryService {
       throw platformError('validation', '真实试读仅适用于设备，产品模板请使用离线校验')
     }
     const view = await this.views.view(kind, id, tenantId)
-    // Kotlin `DeviceOperations.preview()` 的第一句是 `reader.plan(view)`，而那一句会
-    // 先撞 `DevicePlans.compile` 的 `require(core != null || components.isNotEmpty())`。
-    // 少了它，空装配在这里走「可读点位为 0 → 返回空数组」这条路，于是：
-    //
-    // - `POST /assembly/read`            JVM `400 设备尚未配置物模型` / 本仓 200 `[]`
-    // - `GET /thing/properties/<key>`    JVM 同一句 400     / 本仓 `400 属性 x 不属于…`
-    //
-    // 三条端点（`read` / `thing/properties` / `thing/actions`）共用本方法，所以
-    // 校验补在这里一处，错误顺序与文案就一起对齐了。
-    compileAssemblyPlan(view)
     const points = view.configuration.properties ?? []
     const components = view.configuration.components ?? []
     const prefixes = components.map((item) => `${item.key}.${item.instanceKey}.`)
@@ -214,8 +205,13 @@ export class TelemetryQueryService {
 
     let selected: ReadonlySet<string> | null = null
     if (component !== null) {
-      const slot = component.trim()
-      if (slot.length === 0 || slot === 'core') {
+      // Kotlin 只做 `slot.isBlank()`，**不 trim**：`" core "` 落进 else 分支，
+      // 与任何 `${key}.${instanceKey}` 都不相等，于是报「组件不属于当前设备」。
+      // 实测 `:48099`：`component=%20` → 本体尚未配置可读点位；
+      // `component=%20core%20` → 组件不属于当前设备。`isBlank()` 覆盖
+      // 空格 / `\t` / `\u00A0` 等 `Character.isWhitespace` 的字符。
+      const slot = component
+      if (isBlankJava(slot) || slot === 'core') {
         const keys = points.filter((point) => readable(point) && prefixes.every((prefix) => !point.key.startsWith(prefix)))
           .map((point) => point.key)
         if (keys.length === 0) throw platformError('validation', '本体尚未配置可读点位')
@@ -232,6 +228,20 @@ export class TelemetryQueryService {
       }
     }
 
+    // 「设备尚未配置物模型」必须在**选点之后**：Kotlin 的调用点顺序是
+    // 控制器先按 `component` 选点（`IotAssemblyController` 里那段 `when`），
+    // 再把 `keys` 交给 `DeviceOperations.preview()`，后者才 `reader.plan(view)`
+    // —— `DevicePlans.compile` 的 `require(core != null || components.isNotEmpty())`
+    // 就在这里。实测 `:48099` 空装配上：
+    //
+    // | 请求 | JVM |
+    // | --- | --- |
+    // | `POST /assembly/read`（无 component）| `设备尚未配置物模型` |
+    // | `?component=%20` / `?component=core` | `本体尚未配置可读点位` |
+    // | `?component=%20core%20` | `组件不属于当前设备` |
+    //
+    // 修前把编译计划提到最前，后两行会错误地变成「设备尚未配置物模型」。
+    compileAssemblyPlan(view)
     let readablePoints = selected === null ? points.filter(readable) : points.filter((point) => selected.has(point.key))
     if (key !== null) {
       // 空白 key 视为「目标不存在」而不是「没指定」：`null` 才是全量语义。
@@ -373,6 +383,9 @@ export class TelemetryQueryService {
     id: string,
     tenantId: string | null,
     query: {
+      /** 已按 Kotlin 顺序绑定并 `Instant.parse` 过的窗口（毫秒）。 */
+      startMillis?: number
+      endMillis?: number
       from?: string | null
       to?: string | null
       pageNo?: number | null
@@ -380,12 +393,13 @@ export class TelemetryQueryService {
       propertyKey?: string | null
     },
   ): Promise<AssemblyHistoryPage> {
-    const end = query.to ? new Date(query.to) : new Date()
-    const start = query.from ? new Date(query.from) : new Date(end.getTime() - DEFAULT_WINDOW_MILLIS)
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())
-      || start.getTime() >= end.getTime() || end.getTime() - start.getTime() > MAX_WINDOW_MILLIS) {
-      throw platformError('validation', '查询范围须大于零且不超过 31 天')
-    }
+    // Kotlin 的求值顺序：`end`（Instant.parse）→ `start`（Instant.parse）→ 范围
+    // → `pageNo`/`pageSize` 范围 → `owner()`。所以 `?from=a&pageNo=abc` 是 500
+    //（`DateTimeParseException` 不属于 StatusPages 的语义分支），`?from` 合法时
+    // 才轮到分页参数那句 400。
+    const end = query.endMillis ?? instantMillisOf(query.to, () => Date.now())
+    const start = query.startMillis ?? instantMillisOf(query.from, () => end - DEFAULT_WINDOW_MILLIS)
+    requireRange(start, end)
     const pageNo = query.pageNo ?? 1
     const pageSize = query.pageSize ?? 10
     if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > 100000
@@ -394,16 +408,21 @@ export class TelemetryQueryService {
     }
 
     const nodeParam = await this.nodeOf(kind, id, tenantId)
-    const property = query.propertyKey?.trim() ? query.propertyKey.trim() : null
+    // Kotlin `propertyKey?.takeIf { it.isNotBlank() }` 后**原样**比较 `identifier`：
+    // 不 trim。实测 `:48099` `?propertyKey=%20abc%20` 回空列表（存的是 `abc`）。
+    const property = query.propertyKey !== null && query.propertyKey !== undefined
+      && !isBlankJava(query.propertyKey)
+      ? query.propertyKey
+      : null
     const filters: FieldFilter[] = [
       { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
-      { kind: 'gte', property: 'sampledAt', value: this.timeValue(start.getTime()) },
+      { kind: 'gte', property: 'sampledAt', value: this.timeValue(start) },
       // 右开区间的另一半：`< to` 由谓词构造器给（判据层没有这一支）。
       ...(property === null ? [] : [{ kind: 'equals', property: 'identifier', value: property } as const]),
     ]
     const options: QueryOptions = {
       filters,
-      where: lessThan('sampledAt', this.timeValue(end.getTime())),
+      where: lessThan('sampledAt', this.timeValue(end)),
     }
     const port = this.db.queries<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES])
     const total = await port.count(options)
@@ -440,26 +459,36 @@ export class TelemetryQueryService {
     id: string,
     tenantId: string | null,
     query: {
+      startMillis?: number
+      endMillis?: number
       from?: string | null
       to?: string | null
       propertyId?: string | null
       limit?: number | null
     },
   ): Promise<readonly Observation[]> {
-    const { start, end } = this.rangeOf(query.from, query.to, HISTORY_WINDOW_MILLIS)
+    const { start, end } = this.windowOf(query, HISTORY_WINDOW_MILLIS)
     const limit = query.limit ?? DEFAULT_HISTORY_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
       throw platformError('validation', '查询条数须为 1 至 1000')
     }
+    // Kotlin：`queries.history(owner, start, end, propertyId ?: …, limit)`，其中
+    // `database.owner()` 先于 `propertyId?.nodeId()` 求值 —— 实测 `?id=1&propertyId=abc`
+    // 报「产品或设备不存在」，不是「资源标识不合法」。
     const nodeParam = await this.nodeOf(kind, id, tenantId)
-    const propertyParam = cleanId(query.propertyId)
+    // Kotlin `propertyId?.nodeId()`：**只**把 `null` 当「不筛」，空串/空白串都是
+    // `toLongOrNull()` 失败 → `资源标识不合法`。修前 `cleanId()` 把空白串视为不筛，
+    // 于是 `?propertyId=` 在 TS 上回全部样本、JVM 回 400。
+    const propertyParam = query.propertyId === null || query.propertyId === undefined
+      ? null
+      : nodeIdOf(query.propertyId)
     const rows = await this.rowsOf<SampleRow>(TELEMETRY, ['id', ...SAMPLE_PROPERTIES], {
       filters: [
         { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
         { kind: 'gte', property: 'sampledAt', value: this.timeValue(start.getTime()) },
         ...(propertyParam === null
           ? []
-          : [{ kind: 'equals', property: 'propertyId', value: bindId(propertyParam) ?? propertyParam } as const]),
+          : [{ kind: 'equals', property: 'propertyId', value: propertyParam } as const]),
       ],
       where: lessThan('sampledAt', this.timeValue(end.getTime())),
       orders: [
@@ -488,9 +517,9 @@ export class TelemetryQueryService {
     kind: 'device' | 'product',
     id: string,
     tenantId: string | null,
-    query: { from?: string | null; to?: string | null },
+    query: { startMillis?: number; endMillis?: number; from?: string | null; to?: string | null },
   ): Promise<readonly PropertyStatistics[]> {
-    const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
+    const { start, end } = this.windowOf(query, DEFAULT_WINDOW_MILLIS)
     const nodeParam = await this.nodeOf(kind, id, tenantId)
     const numeric = this.numericValueSql('t')
     const rows = await this.db.query<StatisticsRow>(
@@ -543,24 +572,37 @@ export class TelemetryQueryService {
     id: string,
     tenantId: string | null,
     query: {
+      startMillis?: number
+      endMillis?: number
       propertyId?: string | null
       from?: string | null
       to?: string | null
-      bucketMillis?: number | null
+      /** 十进制字符串：Kotlin 这一格是 `Long?`，越 int32 仍合法（转 `number` 会丢精度）。 */
+      bucketMillis?: string | null
     },
   ): Promise<readonly BucketStatistics[]> {
-    const propertyParam = cleanId(query.propertyId)
-    if (propertyParam === null) throw platformError('validation', 'propertyId 不能为空')
-    const { start, end } = this.rangeOf(query.from, query.to, DEFAULT_WINDOW_MILLIS)
-    const bucketMillis = query.bucketMillis ?? MINUTE_MILLIS
-    if (!Number.isInteger(bucketMillis) || bucketMillis < 1000 || bucketMillis > DAY_MILLIS) {
+    // Kotlin 的顺序：`end`/`start`（Instant.parse）→ `propertyId ?: throw` →
+    // `queries.bucketStatistics()` 内部「范围 → 桶宽 → owner() → propertyId.nodeId()」。
+    // 所以 `?from=bad`（即使还有重复的 propertyId）先 500，`?propertyId=` 单独
+    // 才报「资源标识不合法」；`?bucketMillis=abc` 是**绑定**错误、先于上述所有。
+    const { start, end } = this.windowOf(query, DEFAULT_WINDOW_MILLIS)
+    if (query.propertyId === null || query.propertyId === undefined) {
+      throw platformError('validation', 'propertyId 不能为空')
+    }
+    // 顺序与 Kotlin 一致：范围 → 桶宽 → `owner()` → `propertyId.nodeId()`。
+    // 实测 `:48099`：`?propertyId=abc&bucketMillis=999` 报分桶宽度；
+    // `?id=1&propertyId=abc`（设备 1 存在）才轮到「资源标识不合法」。
+    const bucketMillis = query.bucketMillis ?? String(MINUTE_MILLIS)
+    if (!isBucketMillisInRange(bucketMillis)) {
       throw platformError('validation', '分桶宽度须在 1 秒至 24 小时之间')
     }
     const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const propertyParam = nodeIdOf(query.propertyId)
     const numeric = this.numericValueSql('t')
     const epoch = this.epochMillisSql('t', 'sampled_at')
     const startMillis = start.getTime()
-    const bucketExpr = `(((${epoch}) - ${startMillis}) / ${bucketMillis}) * ${bucketMillis} + ${startMillis}`
+    const bucketWidth = Number(bucketMillis)
+    const bucketExpr = `(((${epoch}) - ${startMillis}) / ${bucketWidth}) * ${bucketWidth} + ${startMillis}`
     const rows = await this.db.query<BucketRow>(
       `SELECT t.identifier AS identifier, ${bucketExpr} AS bucket_at,`
       + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
@@ -572,7 +614,7 @@ export class TelemetryQueryService {
       + ` GROUP BY t.identifier, ${bucketExpr} ORDER BY ${bucketExpr} ASC`,
       [
         nodeParam,
-        bindId(propertyParam) ?? propertyParam,
+        propertyParam,
         this.timeValue(startMillis),
         this.timeValue(end.getTime()),
       ],
@@ -595,11 +637,10 @@ export class TelemetryQueryService {
     tenantId: string | null,
     after?: string | null,
   ): Promise<readonly AssemblyEventView[]> {
-    const cursor = eventCursorOf(after)
-    if (cursor === null) {
-      throw platformError('validation', '事件游标无效')
-    }
+    // Kotlin 的顺序是 `database.owner()` 先于 `after.toLongOrNull()` ——
+    // 实测 `?id=abc&after=abc` 报「产品或设备标识不合法」，不是游标错误。
     const nodeParam = await this.nodeOf(kind, id, tenantId)
+    const cursor = eventCursorOf(after)
     const rows = await this.rowsOf<EventRow>(EVENT, [
       'id', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
     ], {
@@ -609,7 +650,7 @@ export class TelemetryQueryService {
       // 游标是**严格大于**：`>= cursor` 会把游标那条反复返回，`after=<最后一条>`
       // 的轮询永远推不动。谓词构造器给 `<` / `>`（见 `value-predicates.ts`）。
       // 传十进制字符串：两方言都能按 bigint 列的 affinity 解析，不用 PG 专有的 `::bigint`。
-      where: greaterThan('id', String(cursor)),
+      where: greaterThan('id', cursor),
       orders: [{ property: 'id', direction: 'asc' }],
     })
     return rows.slice(0, EVENT_LIMIT).map((row) => ({
@@ -650,19 +691,24 @@ export class TelemetryQueryService {
     }))
   }
 
-  /** 统计/历史共用窗口校验：必须正区间且不超过 31 天；默认窗口各端点不同。 */
-  private rangeOf(
-    from: string | null | undefined,
-    to: string | null | undefined,
+  /**
+   * 统计/历史共用窗口：优先用路由层已经绑定并 parse 过的毫秒值（顺序与 Kotlin 一致），
+   * 只在直接调用（测试 / 进程内调用）时退回 `from`/`to` 文本解析。
+   *
+   * 时间文本走 JDK `Instant.parse` 的判据（`@zjarlin/platform-wire/backend`），
+   * 解析失败时抛**普通 `Error`** —— Kotlin 那边是 `DateTimeParseException`，
+   * 不属于 `StatusPages` 的语义分支，落到 `Throwable` 分支成为 500 信封
+   *（`服务器内部错误`），不是 400 的「查询范围须…」。修前这里用 `new Date()`，
+   * 于是 `?from=2026-12-01`（无时区）在 TS 上安静通过、JVM 回 500。
+   */
+  private windowOf(
+    query: { readonly startMillis?: number; readonly endMillis?: number; readonly from?: string | null; readonly to?: string | null },
     defaultWindowMillis: number,
   ): { readonly start: Date; readonly end: Date } {
-    const end = to ? new Date(to) : new Date()
-    const start = from ? new Date(from) : new Date(end.getTime() - defaultWindowMillis)
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())
-      || start.getTime() >= end.getTime() || end.getTime() - start.getTime() > MAX_WINDOW_MILLIS) {
-      throw platformError('validation', '查询范围须大于零且不超过 31 天')
-    }
-    return { start, end }
+    const end = query.endMillis ?? instantMillisOf(query.to, () => Date.now())
+    const start = query.startMillis ?? instantMillisOf(query.from, () => end - defaultWindowMillis)
+    requireRange(start, end)
+    return { start: new Date(start), end: new Date(end) }
   }
 
   /** 入口校验（资产存在性 + 归档 + 租户）→ 图节点 id（已绑成精确字符串）。 */
@@ -734,14 +780,33 @@ export class TelemetryQueryService {
  * 事件 id 是 bigint 雪花号，游标必须保留十进制字符串。
  *
  * 修前 `Number(after)` 之后又要求 `Number.isSafeInteger`：19 位 id 超过 2^53，
- * 任何合法游标都被判成无效，SSE 从第一条事件之后开始 400 并关流。这里复用
- * JVM Long 的字符与范围判据，只接受非负十进制串，并返回规范化字符串。
+ * 任何合法游标都被判成无效，SSE 从第一条事件之后开始 400 并关流。
+ *
+ * 判据照抄冻结 Kotlin（`TelemetryQueries.events`）：
+ *
+ * ```kotlin
+ * val cursor = after?.let { requireNotNull(it.toLongOrNull()) { "事件游标无效" } } ?: 0
+ * require(cursor >= 0 && limit in 1..1000) { "事件查询参数无效" }
+ * ```
+ *
+ * 所以：
+ *
+ * | `after` | JVM |
+ * | --- | --- |
+ * | 缺省 | 0 |
+ * | `+5` / `-0` / `007` | 合法（`toLongOrNull` 认符号与前导零） |
+ * | `-1` | 解析成功但 `< 0` → `事件查询参数无效` |
+ * | `` / `%205`（前后空格）/ `1.5` / `abc` / 越 int64 | `事件游标无效` |
+ *
+ * **不做 trim**：`%205`（前导空格）实测是 `事件游标无效`；修前 `trim()` 会把它
+ * 收成合法游标。
  */
-function eventCursorOf(after: string | null | undefined): string | null {
-  const textValue = after === null || after === undefined ? '' : after.trim()
-  if (textValue === '') return '0'
-  if (!/^\d+$/.test(textValue)) return null
-  return javaLongOrNullOf(textValue)
+function eventCursorOf(after: string | null | undefined): string {
+  if (after === null || after === undefined) return '0'
+  const parsed = javaLongOrNullOf(after)
+  if (parsed === null) throw platformError('validation', '事件游标无效')
+  if (BigInt(parsed) < 0n) throw platformError('validation', '事件查询参数无效')
+  return parsed
 }
 
 // ------------------------------------------------------------------ 行形状
@@ -825,8 +890,79 @@ export interface BucketStatistics {
   readonly average?: number
 }
 
-function cleanId(value: string | null | undefined): string | null {
-  return value === null || value === undefined || value.trim().length === 0 ? null : value
+/**
+ * Kotlin `String.isBlank()` 的等价物（`Character.isWhitespace` 逐 `char` 判）。
+ *
+ * 只用于「`component` 是否为空」，与 `trim()` 的差别在**是否改变比较值**：
+ * Kotlin 判空后仍拿原文与 `"core"` / `${key}.${instanceKey}` 精确比较，
+ * 所以 `" core "` 不是 core、也不是任何组件槽位。
+ */
+function isBlankJava(value: string): boolean {
+  if (value.length === 0) return true
+  for (const char of value) {
+    if (!isJavaWhitespace(char.codePointAt(0) ?? 0)) return false
+  }
+  return true
+}
+
+/**
+ * `Character.isWhitespace(int)` 的等价物。
+ *
+ * 判据（JDK 21 文档原文）：是 Unicode 的 SPACE_SEPARATOR / LINE_SEPARATOR /
+ * PARAGRAPH_SEPARATOR，但**不含**非换行空格 `U+00A0` / `U+2007` / `U+202F`；
+ * 另加 `\t` `\n` `\u000B` `\f` `\r` 与 `U+001C`–`U+001F`。
+ * 用码位判断而不是 `\s`：JS 的 `\s` 会把 `U+00A0` 当空白，而 JVM 不会 ——
+ * `"\u00A0".isBlank()` 在 Kotlin 里是 **false**。
+ */
+function isJavaWhitespace(code: number): boolean {
+  if (code === 0x09 || code === 0x0A || code === 0x0B || code === 0x0C || code === 0x0D) return true
+  if (code >= 0x1C && code <= 0x1F) return true
+  if (code === 0x20 || code === 0x1680 || code === 0x205F || code === 0x3000) return true
+  if (code >= 0x2000 && code <= 0x200A) return true
+  return code === 0x2028 || code === 0x2029
+}
+
+/**
+ * `Instant.parse` 文本 → 毫秒；缺省时用 `fallback`（`to = now` / `from = to - 窗口`）。
+ *
+ * 失败抛**普通 `Error`**：Kotlin 侧是 `DateTimeParseException`，不属于
+ * `StatusPages` 的语义分支，最终是 500 信封。
+ */
+function instantMillisOf(text: string | null | undefined, fallback: () => number): number {
+  if (text === null || text === undefined) return fallback()
+  const millis = instantMillisOrNull(text)
+  if (millis === null) throw new Error('Instant.parse 失败')
+  return millis
+}
+
+/** `require(from < to && Duration.between(from, to) <= Duration.ofDays(31))`。 */
+function requireRange(start: number, end: number): void {
+  if (!(start < end) || end - start > MAX_WINDOW_MILLIS) {
+    throw platformError('validation', '查询范围须大于零且不超过 31 天')
+  }
+}
+
+/**
+ * `String.nodeId()`（`AssemblyDatabase.kt`）：`toLongOrNull() ?: throw "资源标识不合法"`。
+ *
+ * 返回十进制字符串（19 位节点号过 `Number()` 会丢精度）。`+5` 在 `toLongOrNull()`
+ * 里是**合法**的（实测 `?propertyId=%2B5` 回 200）；空串、空白串、`abc` 都是 400。
+ */
+function nodeIdOf(text: string): string {
+  const parsed = javaLongOrNullOf(text)
+  if (parsed === null) throw platformError('validation', '资源标识不合法')
+  return parsed
+}
+
+/**
+ * `bucketMillis` 是 Kotlin `Long?`，范围判据是 `1000..86_400_000`。
+ *
+ * 用 `BigInt` 比较：`9223372036854775807` 绑定合法、只是超范围（实测 JVM 回
+ * 「分桶宽度须…」），而 `9223372036854775808` 在绑定期就是 400。
+ */
+function isBucketMillisInRange(text: string): boolean {
+  const value = BigInt(text)
+  return value >= 1000n && value <= BigInt(DAY_MILLIS)
 }
 
 function numberOrNull(value: unknown): number | null {

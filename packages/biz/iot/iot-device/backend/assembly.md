@@ -223,7 +223,7 @@ Draft 7 校验（`runtime/event-schema.ts`）。
 - `backend/tests/assembly-read-sqljs.test.ts` — 三个读服务在**真 sql.js** 上的集成用例
   （建真表、插真行、调真服务）。拆 JOIN、JS 拼前缀、CASE 改分支这几类改写的缺陷都
   只会给「看起来正常但内容不对」的响应，编译与「读 0 行」都发现不了。
-- `controller/component-controller.ts` — 组件库七个端点的 `RouteApp`。
+- `controller/component-controller.ts` — 组件库八个端点的 `RouteApp`（`POST` / `PUT` 同义保存）。
 - `controller/assembly-controller.ts` — 装配工作台二十二个端点（含 GET/PUT 根）的两个 `RouteApp`。
 - `controller/ingestion-controller.ts` — 协议接入**三个**前缀的 `RouteApp`
   （`/iot/{driver,thing}-binding`、`/iot/ingestion`）。`/iot/driver` 的八条端点

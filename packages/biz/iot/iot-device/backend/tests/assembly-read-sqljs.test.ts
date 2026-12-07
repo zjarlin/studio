@@ -954,7 +954,7 @@ describe('组件不持有寄存器（真 sql.js）', () => {
         }), CATALOG],
       )
       // 读侧仍能看见存量地址：迁移提示要按它告诉用户「当时带了几条」。
-      expect((await service.list(null, '7'))[0]?.protocol.properties).toHaveLength(1)
+      expect((await service.list(null, 500, '7'))[0]?.protocol.properties).toHaveLength(1)
 
       // 写侧：即使调用方还按旧契约带上地址（HTTP 直调、旧前端），也只存协议种类。
       const saved = await service.save({
@@ -1074,15 +1074,32 @@ describe('组件库（真 sql.js）', () => {
   test('list：MODEL 边回填 modelId，关键字走 anyContains', async () => {
     await withFixture(async ({ db }) => {
       const service = new ComponentCatalogService(db)
-      const all = await service.list(null, '7')
+      const all = await service.list(null, 500, '7')
       expect(all).toHaveLength(1)
       expect(all[0]?.modelId).toBe(COMPONENT_MODEL)
       expect(all[0]?.key).toBe('pump')
 
       // 中文关键字：`anyContains` 的 `ilike` 在 sql.js 上是 `LIKE`（ASCII 大小写
       // 不敏感），中文要逐字命中。
-      expect((await service.list('水', '7')).map((item) => item.id)).toEqual([CATALOG])
-      expect(await service.list('没有这个', '7')).toEqual([])
+      expect((await service.list('水', 500, '7')).map((item) => item.id)).toEqual([CATALOG])
+      expect(await service.list('没有这个', 500, '7')).toEqual([])
+    })
+  })
+
+  test('list：`limit` 在可见性过滤之后截断（Kotlin `coerceIn(1, 1000)`）', async () => {
+    // 夹具里的组件定义只有一行可见（另有一个已归档的实例，不是 catalog 行）。
+    // 关键是「截断发生在归档/租户过滤之后」：若先 `slice(0, limit)` 再过滤，
+    // 归档行会占掉名额、返回条数偏少。
+    await withFixture(async ({ db }) => {
+      const service = new ComponentCatalogService(db)
+      // 下限钳到 1：`limit=0` / 负数在 Kotlin 上仍回 1 行，不是空列表。
+      expect(await service.list(null, 0, '7')).toHaveLength(1)
+      expect(await service.list(null, -5, '7')).toHaveLength(1)
+      expect(await service.list(null, 1, '7')).toHaveLength(1)
+      // 上限钳到 1000：给一个越界值不会抛，也不会返回空。
+      expect(await service.list(null, 5000, '7')).toHaveLength(1)
+      // 别的租户看不到。
+      expect(await service.list(null, 500, '8')).toEqual([])
     })
   })
 
@@ -1207,6 +1224,93 @@ describe('运行时查询（真 sql.js）', () => {
     })
   })
 
+  test('history：`propertyId` 只把 null 当「不筛」，空白串与 abc 都是资源标识不合法', async () => {
+    // Kotlin `propertyId?.nodeId()`：`toLongOrNull()` 失败 → `资源标识不合法`。
+    // 修前 `cleanId()` 把空白串当成「不筛」，于是 `?propertyId=` 回全部样本，
+    // 与 JVM 的 400 不同（实测 `:48099`：`?propertyId=` 与 `?propertyId=%20`
+    // 都是 `资源标识不合法`；`+5` / `-0` 是合法 Long）。
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const valid = {
+        from: new Date(1_800_000_000_000).toISOString(),
+        to: new Date(1_800_000_120_001).toISOString(),
+        limit: 200,
+      }
+      for (const propertyId of ['', ' ', '\t', 'abc', '1.5', '9223372036854775808']) {
+        await expect(telemetry.history('device', DEVICE, '7', { ...valid, propertyId }), propertyId)
+          .rejects.toThrow('资源标识不合法')
+      }
+      // `+5` 在 `toLongOrNull()` 里合法：不抛，只是筛出空结果。
+      await expect(telemetry.history('device', DEVICE, '7', { ...valid, propertyId: '+5' })).resolves.toEqual([])
+      // 合法节点号正常筛。
+      await expect(telemetry.history('device', DEVICE, '7', { ...valid, propertyId: FLOW })).resolves.toHaveLength(3)
+    })
+  })
+
+  test('history-page：`propertyKey` 不 trim，空白串按「不筛」', async () => {
+    // Kotlin `propertyKey?.takeIf { it.isNotBlank() }` 之后**原样**比较 identifier。
+    // 实测 `:48099`：`?propertyKey=%20abc%20` 回空列表、`?propertyKey=%20` 回全部。
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const valid = {
+        from: new Date(1_800_000_000_000).toISOString(),
+        to: new Date(1_800_000_120_001).toISOString(),
+      }
+      expect((await telemetry.historyPage('device', DEVICE, '7', { ...valid, propertyKey: ' flow ' })).total).toBe(0)
+      expect((await telemetry.historyPage('device', DEVICE, '7', { ...valid, propertyKey: ' ' })).total).toBe(3)
+      expect((await telemetry.historyPage('device', DEVICE, '7', { ...valid, propertyKey: 'flow' })).total).toBe(3)
+      expect((await telemetry.historyPage('device', DEVICE, '7', { ...valid, propertyKey: '' })).total).toBe(3)
+    })
+  })
+
+  test('窗口：`from/to` 用 Instant.parse 判据，无时区日期是普通错误（→500）', async () => {
+    // Kotlin 是 `Instant.parse`，`DateTimeParseException` 落到 Throwable → 500。
+    // 修前 TS 用 `new Date()`：`2026-12-01` 被当成 UTC 零点安静通过。
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      for (const from of ['2026-12-01', '2026-12-01 00:00:00Z', '', 'a']) {
+        const caught = await telemetry.history('device', DEVICE, '7', { from, limit: 200 }).catch((error) => error)
+        expect(caught, from).toBeInstanceOf(Error)
+        // 普通 Error（无 `kind`）→ 适配器归一成 500；写成 platformError 会是 400。
+        expect((caught as { kind?: string }).kind, from).toBeUndefined()
+      }
+      // 完全不带 from/to 才是「默认窗口」。
+      await expect(telemetry.history('device', DEVICE, '7', {})).resolves.toEqual([])
+    })
+  })
+
+  test('statistics/buckets 校验顺序：范围 → 桶宽 → owner → nodeId', async () => {
+    // 冻结 Kotlin：路由层 `Instant.parse` → propertyId 缺失 → Long 绑定；
+    // 服务层 `require(范围)` → `require(桶宽)` → `owner()` → `propertyId.nodeId()`。
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const window = {
+        from: new Date(1_800_000_000_000).toISOString(),
+        to: new Date(1_800_000_120_001).toISOString(),
+      }
+      // 空窗口先于桶宽：`bucketMillis=999` 仍是「查询范围」。
+      await expect(telemetry.bucketStatistics('device', DEVICE, '7', {
+        ...window, from: window.to, propertyId: 'abc', bucketMillis: '999',
+      })).rejects.toThrow('查询范围须大于零且不超过 31 天')
+      // 桶宽先于 nodeId：`propertyId=abc` + `bucketMillis=999` 报桶宽。
+      await expect(telemetry.bucketStatistics('device', DEVICE, '7', {
+        ...window, propertyId: 'abc', bucketMillis: '999',
+      })).rejects.toThrow('分桶宽度须在 1 秒至 24 小时之间')
+      // 越 int32 但在 int64 内是合法宽度 → 仍是范围错误，不是格式错误。
+      await expect(telemetry.bucketStatistics('device', DEVICE, '7', {
+        ...window, propertyId: 'abc', bucketMillis: '9223372036854775807',
+      })).rejects.toThrow('分桶宽度须在 1 秒至 24 小时之间')
+      // 桶宽合法后才是 nodeId。
+      await expect(telemetry.bucketStatistics('device', DEVICE, '7', {
+        ...window, propertyId: 'abc', bucketMillis: '60000',
+      })).rejects.toThrow('资源标识不合法')
+      // 合法节点能出结果（夹具三行采样：窗口起点 + 0/60/120 秒各一桶）。
+      await expect(telemetry.bucketStatistics('device', DEVICE, '7', {
+        ...window, propertyId: FLOW, bucketMillis: '60000',
+      })).resolves.toHaveLength(3)
+    })
+  })
+
   test('events：19 位游标不被判无效，且严格大于不重放', async () => {
     // `iot_observed_event.id` 是 bigint 雪花号。修前 `events(after)` 先 `Number(after)`
     // 再要求 `Number.isSafeInteger(cursor)`：19 位 id 超过 2^53，任何合法游标都会被
@@ -1241,16 +1345,33 @@ describe('运行时查询（真 sql.js）', () => {
     })
   })
 
-  test('events：非法游标在资产与租户查询之前失败', async () => {
-    // 游标校验必须先于 `nodeOf()`：否则一个坏游标会先触发资产查询，跨租户请求
-    // 还会先走到资产存在性分支，最终返回的错误与「游标无效」不同。租户 8 在这里
-    // 是哨兵：若顺序写反，错误会变成「资产尚未建立图身份或无权访问」。
+  test('events：游标判据按 Kotlin `toLongOrNull` + `>= 0`，不做 trim', async () => {
+    // 冻结 Kotlin：
+    //   val cursor = after?.let { requireNotNull(it.toLongOrNull()) { "事件游标无效" } } ?: 0
+    //   require(cursor >= 0 && limit in 1..1000) { "事件查询参数无效" }
+    // `+5` / `-0` / `007` 都是合法的 Long；`-1` 解析成功但为负 → 另一句。
+    // `%205`（前后空格）**不做 trim**，实测 JVM 是 `事件游标无效`。
     await withFixture(async ({ db }) => {
       const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
-      for (const cursor of ['abc', '-1', '1.5', '12x']) {
-        await expect(telemetry.events('device', DEVICE, '7', cursor)).rejects.toThrow('事件游标无效')
+      for (const cursor of ['', ' 5', '5 ', 'abc', '1.5', '12x', '9223372036854775808']) {
+        await expect(telemetry.events('device', DEVICE, '7', cursor), cursor).rejects.toThrow('事件游标无效')
       }
-      await expect(telemetry.events('device', DEVICE, '8', 'abc')).rejects.toThrow('事件游标无效')
+      await expect(telemetry.events('device', DEVICE, '7', '-1')).rejects.toThrow('事件查询参数无效')
+      for (const cursor of ['+5', '-0', '007']) {
+        await expect(telemetry.events('device', DEVICE, '7', cursor), cursor).resolves.toEqual([])
+      }
+    })
+  })
+
+  test('events：资产解析先于游标判据（Kotlin 的 owner() 在 toLongOrNull 之前）', async () => {
+    // 实测 `:48099` `?id=abc&after=abc` → `产品或设备标识不合法`；
+    // `?id=1&after=abc`（资产不存在）→ `产品或设备不存在`；
+    // 只有资产合法时才轮到 `事件游标无效`。
+    await withFixture(async ({ db }) => {
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      await expect(telemetry.events('device', 'abc', '7', 'abc')).rejects.toThrow('产品或设备标识不合法')
+      await expect(telemetry.events('device', '999', '7', 'abc')).rejects.toThrow('产品或设备不存在')
+      await expect(telemetry.events('device', DEVICE, '8', 'abc')).rejects.toThrow('资产尚未建立图身份或无权访问')
     })
   })
 
