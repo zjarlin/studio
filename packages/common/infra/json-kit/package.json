@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "JSON 文本与 JSON 形状的最小语义集合：严格解析、对象判形、递归剥离前端注入的 $ 指令键。只做与领域无关的 JSON 能力，不做资源校验、不映射业务错误，零运行时依赖。",
+  "description": "JSON 文本与 JSON 形状的最小语义集合：严格解析、对象判形、递归剥离前端注入的 $ 指令键，以及保真数字标记判据。只做与领域无关的 JSON 能力，不做资源校验、不映射业务错误，零运行时依赖。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./shared/index.ts",

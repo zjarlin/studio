@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequestClient } from '../frontend/config/axios/transport.mjs'
+import {
+  parseJsonPreservingIntegers,
+  stringifyJsonPreservingIntegers
+} from '@zjarlin/json-kit/shared'
 
 const apiClient = (
   fetcher,
@@ -376,4 +380,36 @@ test('业务 403 在租户没分叉时不续期、不重放（真的没权限）
   await assert.rejects(client.get({ url: '/system/user/export' }), { code: 403 })
   assert.equal(refreshes, 0)
   assert.equal(attempts, 1)
+})
+
+/**
+ * 19 位整数保真：HTTP 正文里的数字仍是 `number`（形状不变），原文进旁表。
+ *
+ * 这两条钉的是**真实通道**，不是旁表本身：把 `transport.mjs` 的读取改回
+ * `response.json()`，或把写入改回 `JSON.stringify()`，它们立刻变红。
+ */
+test('API 响应读取保留超安全整数原文，并在提交时按原文写回', async () => {
+  const big = '9007199254740993'
+  const client = apiClient(async () =>
+    new Response(`{"code":0,"data":{"configuration":{"events":[{"condition":{"value":${big}}}]}}}`, {
+      headers: { 'Content-Type': 'application/json' }
+    })
+  )
+  const data = await client.get({ url: '/iot/device/assembly/latest' })
+  const condition = data.configuration.events[0].condition
+  assert.equal(typeof condition.value, 'number')
+  assert.equal(String(condition.value), '9007199254740992')
+  assert.match(stringifyJsonPreservingIntegers(condition), new RegExp(`"value":${big}}$`))
+})
+
+test('API 请求体按旁表原文写数字，不把阈值舍成相邻 double', async () => {
+  const big = '9007199254740993'
+  const body = parseJsonPreservingIntegers(
+    `{"events":[{"condition":{"value":${big}}}]}`
+  )
+  const client = apiClient(async (_url, options) => {
+    assert.equal(options.body, `{"events":[{"condition":{"value":${big}}}]}`)
+    return Response.json({ code: 0, data: true })
+  })
+  assert.equal(await client.post({ url: '/iot/device/assembly/save', data: body }), true)
 })

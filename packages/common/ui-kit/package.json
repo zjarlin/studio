@@ -85,6 +85,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/http": "workspace:*",
+    "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",

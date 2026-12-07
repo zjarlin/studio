@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { hasJsonDirectives, isJsonObject, parseJsonText, stripJsonDirectives } from "../shared/index.ts"
+import {
+  hasJsonDirectives,
+  isJsonObject,
+  jsonTokenText,
+  parseJsonText,
+  stripJsonDirectives,
+} from "../shared/index.ts"
 
 /**
  * 这些断言针对的是**迁移后的行为等价**，不是 happy path：
@@ -117,5 +123,27 @@ describe("stripJsonDirectives 保持身份", () => {
     expect(hasJsonDirectives({ a: { b: { $cellEdit: true } } })).toBe(true)
     expect(hasJsonDirectives("text")).toBe(false)
     expect(hasJsonDirectives(null)).toBe(false)
+  })
+})
+
+/**
+ * 保真数字标记的判据：只认 `JSON.rawJSON` 的真实形状。
+ *
+ * 这条判据同时服务三类调用方 —— 浏览器快照、数值编辑控件、后端读侧。
+ * 放宽成「带 `rawJSON` 键就是标记」会把用户存进 `jsonb` 的业务对象当成框架元信息。
+ */
+describe("jsonTokenText", () => {
+  test("认出真实标记并给出原文", () => {
+    expect(jsonTokenText(JSON.rawJSON("9007199254740993"))).toBe("9007199254740993")
+    expect(jsonTokenText(JSON.rawJSON("-2121000000000000009"))).toBe("-2121000000000000009")
+  })
+
+  test("普通值、有原型对象与假 rawJSON 键都不认", () => {
+    expect(jsonTokenText(9)).toBeUndefined()
+    expect(jsonTokenText("9007199254740993")).toBeUndefined()
+    expect(jsonTokenText(null)).toBeUndefined()
+    expect(jsonTokenText(undefined)).toBeUndefined()
+    expect(jsonTokenText(JSON.parse('{"rawJSON":"9"}'))).toBeUndefined()
+    expect(jsonTokenText(Object.assign(Object.create(null), { rawJSON: 9 }))).toBeUndefined()
   })
 })

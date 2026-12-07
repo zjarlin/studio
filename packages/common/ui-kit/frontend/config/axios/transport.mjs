@@ -8,6 +8,10 @@ import {
   VISIT_TENANT_HEADER
 } from '@zjarlin/platform-http-contract/shared'
 import { sessionTenantDrifted } from '@zjarlin/system-auth/shared'
+import {
+  parseJsonPreservingIntegers,
+  stringifyJsonPreservingIntegers
+} from '@zjarlin/json-kit/shared'
 
 export function createRequestClient({
   mode,
@@ -95,7 +99,9 @@ export function createRequestClient({
         body = options.data
         headers.delete('Content-Type')
       } else {
-        body = JSON.stringify(options.data)
+        // 保真序列化：事件阈值的 19 位整数原文由解析旁表承载，普通 `JSON.stringify`
+        // 会把 `9007199254740993` 写成相邻 double。普通请求的字节输出不变。
+        body = stringifyJsonPreservingIntegers(options.data)
         headers.set('Content-Type', 'application/json')
       }
     }
@@ -140,7 +146,12 @@ export function createRequestClient({
     if (kind === 'download' && !contentType.includes('json')) {
       return response.blob()
     }
-    const payload = await response.json()
+    const text = await response.text()
+    // 保真解析：响应里的数字仍是 `number`，超过安全整数的原文记进旁表。
+    // 页面快照再经保真序列化回写，才能把 19 位事件阈值原样带回后端。
+    // 空正文保持 `response.json()` 的报错行为（204 已在上面单独处理），
+    // 不能把协议层的空响应静默当成 `null` 数据。
+    const payload = text.length === 0 ? JSON.parse(text) : parseJsonPreservingIntegers(text)
     if (kind === 'original') {
       return payload
     }

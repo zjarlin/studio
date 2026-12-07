@@ -214,6 +214,24 @@ function exactIntegerReviver(sources: NumberSources | null) {
 }
 
 /**
+ * 「保真数字」标记（`JSON.rawJSON` 的产物）→ **原文 token**。
+ *
+ * 标记的形状是原型为 `null`、只有一个 `rawJSON` 字符串键的对象。它序列化时
+ * 写出裸数字字面量，读回时仍是同一个形状。判据只认这个形状：普通业务对象
+ * 即使恰好带 `rawJSON` 键也不会被误认，否则用户存的 JSON 文档会被当成框架元信息。
+ *
+ * 这个判据放在本包而不是线协议包：浏览器侧的快照、编辑控件与请求层都要用它，
+ * 而它们不能把 `platform-wire/backend` 与 `platform-http` 拉进前端产物。
+ */
+export function jsonTokenText(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  if (Object.getPrototypeOf(value) !== null) return undefined
+  if (!Object.prototype.hasOwnProperty.call(value, 'rawJSON')) return undefined
+  const raw = (value as { rawJSON?: unknown }).rawJSON
+  return typeof raw === 'string' ? raw : undefined
+}
+
+/**
  * 从「**解析出来的父容器** + 槽位」取原文 —— 读取器拿精确值的唯一入口。
  *
  * 两个参数正好是大多数读取器已有的东西：`legacyBodyLong(body, 'id')` 的 `body` 与
