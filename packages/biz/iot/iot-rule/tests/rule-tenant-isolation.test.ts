@@ -71,6 +71,18 @@ function memoryDb(): Database {
       action_results TEXT NOT NULL CHECK(json_valid(action_results)),
       tenant_id INTEGER
     );
+    CREATE TABLE iot_rule_event_consume (
+      observed_event_id INTEGER NOT NULL,
+      rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT,
+      lease_until INTEGER,
+      consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (observed_event_id, rule_version_id)
+    );
   `)
   return db
 }

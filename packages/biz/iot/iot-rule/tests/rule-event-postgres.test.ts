@@ -52,6 +52,14 @@ const SCHEMA = [
     root_object_name TEXT NOT NULL, facts JSONB NOT NULL, evidence JSONB NOT NULL,
     action_results JSONB NOT NULL, tenant_id BIGINT
   )`,
+  `CREATE TABLE iot_rule_event_consume (
+    observed_event_id BIGINT NOT NULL, rule_version_id BIGINT NOT NULL,
+    tenant_id BIGINT, device_node_id BIGINT, state TEXT NOT NULL
+      CHECK (state IN ('CLAIMED', 'COMPLETED')),
+    claim_token TEXT, lease_until TIMESTAMPTZ, consumed_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (observed_event_id, rule_version_id)
+  )`,
   `CREATE TABLE iot_device (
     id BIGINT PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0,
     status INTEGER NOT NULL DEFAULT 1, device_key TEXT, product_id BIGINT, tenant_id BIGINT
@@ -303,8 +311,16 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     const next = await f.dispatcher.dispatchObserved(event({ eventId: '880000000000000002' }))
 
     expect(first.executed).toBe(1)
-    // 版本成功后进入派发器的完成集合：同一 eventId 重放只扫描、不再执行。
+    // 版本成功后写入持久账本：同一 eventId 重放只扫描、不再执行。
     expect(duplicate).toEqual({ scanned: first.scanned, executed: 0, failed: 0 })
+    const ledger = await f.db.query<Record<string, unknown>>(
+      'SELECT observed_event_id::text AS observed_event_id, rule_version_id::text AS rule_version_id, state '
+      + 'FROM iot_rule_event_consume ORDER BY observed_event_id',
+    )
+    expect(ledger.rows.map((row) => [row.observed_event_id, row.rule_version_id, row.state])).toEqual([
+      ['880000000000000001', VERSION, 'COMPLETED'],
+      ['880000000000000002', VERSION, 'COMPLETED'],
+    ])
     expect(next.executed).toBe(1)
     const count = await f.db.query<Record<string, unknown>>('SELECT COUNT(*) AS n FROM iot_fault_alarm')
     expect(String(count.rows[0]?.n)).toBe('1')

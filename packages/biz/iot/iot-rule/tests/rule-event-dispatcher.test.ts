@@ -48,6 +48,7 @@ function harness(
   const runs: Array<Record<string, unknown>> = []
   const errors: string[] = []
   const tenantQueries: Array<string | null> = []
+  const ledger = new MemoryEventLedger()
   const dispatcher = new RuleEventDispatcher(
     {
       activeVersions: async (tenantId: string | null) => {
@@ -55,6 +56,9 @@ function harness(
         if (delayMs > 0) await Bun.sleep(delayMs)
         return versions
       },
+      claimEventVersion: ledger.claim,
+      completeEventVersion: ledger.complete,
+      releaseEventVersion: ledger.release,
     } as never,
     {
       run: async (input: Record<string, unknown>) => {
@@ -64,6 +68,67 @@ function harness(
     } as never,
   )
   return { dispatcher, runs, errors, tenantQueries }
+}
+
+/** 进程内账本桩：行为与 RuleStore 的 claim/complete/release 一致，便于证明重启语义。 */
+class MemoryEventLedger {
+  private readonly rows = new Map<string, { state: 'CLAIMED' | 'COMPLETED'; token: string | null; leaseUntil: number }>()
+
+  get size(): number {
+    return this.rows.size
+  }
+
+  readonly claim = async (input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+    leaseMillis: number
+  }): Promise<'claimed' | 'busy' | 'completed'> => {
+    const key = `${input.observedEventId}:${input.ruleVersionId}`
+    const existing = this.rows.get(key)
+    if (existing?.state === 'COMPLETED') return 'completed'
+    if (existing !== undefined && existing.leaseUntil >= Date.now()) return 'busy'
+    this.rows.set(key, {
+      state: 'CLAIMED',
+      token: input.claimToken,
+      leaseUntil: Date.now() + input.leaseMillis,
+    })
+    return 'claimed'
+  }
+
+  readonly complete = async (input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+  }): Promise<boolean> => {
+    const key = `${input.observedEventId}:${input.ruleVersionId}`
+    const existing = this.rows.get(key)
+    if (existing?.state !== 'CLAIMED' || existing.token !== input.claimToken) return false
+    this.rows.set(key, { state: 'COMPLETED', token: null, leaseUntil: 0 })
+    return true
+  }
+
+  readonly release = async (input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+  }): Promise<boolean> => {
+    const key = `${input.observedEventId}:${input.ruleVersionId}`
+    const existing = this.rows.get(key)
+    if (existing?.state !== 'CLAIMED' || existing.token !== input.claimToken) return false
+    this.rows.delete(key)
+    return true
+  }
+
+  seedClaim(eventId: string, versionId: string, token: string, leaseUntil: number): void {
+    this.rows.set(`${eventId}:${versionId}`, { state: 'CLAIMED', token, leaseUntil })
+  }
+
+  expire(eventId: string, versionId: string): void {
+    const key = `${eventId}:${versionId}`
+    const existing = this.rows.get(key)
+    if (existing !== undefined) this.rows.set(key, { ...existing, leaseUntil: 0 })
+  }
 }
 
 describe('EVENT 事件触发派发', () => {
@@ -248,8 +313,14 @@ describe('已提交事件重复投递', () => {
       { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') },
     ]
     const runs: Array<Record<string, unknown>> = []
+    const ledger = new MemoryEventLedger()
     const dispatcher = new RuleEventDispatcher(
-      { activeVersions: async () => versions } as never,
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
       { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
     )
     const first = await dispatcher.dispatchObserved(input)
@@ -291,12 +362,16 @@ describe('已提交事件重复投递', () => {
     // 第一次与第二次投递共享同一轮；失败版本不应因此被当作已完成。
     let healthy = false
     const runs: string[] = []
+    const ledger = new MemoryEventLedger()
     const dispatcher = new RuleEventDispatcher(
       {
         activeVersions: async () => {
           await Bun.sleep(5)
           return [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }]
         },
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
       } as never,
       {
         run: async (input: { versionId: string }) => {
@@ -328,8 +403,14 @@ describe('已提交事件重复投递', () => {
     let badHealthy = false
     const runs: string[] = []
     const errors: string[] = []
+    const ledger = new MemoryEventLedger()
     const dispatcher = new RuleEventDispatcher(
-      { activeVersions: async () => versionList } as never,
+      {
+        activeVersions: async () => versionList,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
       {
         run: async (input: { versionId: string }) => {
           runs.push(input.versionId)
@@ -361,8 +442,14 @@ describe('已提交事件重复投递', () => {
   test('失败版本重试成功后进入成功集合，不再被后续重放触发', async () => {
     let healthy = false
     const runs: string[] = []
+    const ledger = new MemoryEventLedger()
     const dispatcher = new RuleEventDispatcher(
-      { activeVersions: async () => [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }] } as never,
+      {
+        activeVersions: async () => [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }],
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
       {
         run: async (input: { versionId: string }) => {
           runs.push(input.versionId)
@@ -377,15 +464,87 @@ describe('已提交事件重复投递', () => {
     expect(runs).toEqual(['v-bad', 'v-bad'])
   })
 
-  test('已完成结论只保留有界窗口，淘汰的最旧编号可再次执行', async () => {
-    const { dispatcher, runs } = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
-    // 写入比 4096 条上限多一条，最早的编号应被淘汰，最后一条仍在窗口内。
+  test('进程缓存淘汰后，数据库账本仍阻止已成功版本重放', async () => {
+    const ledger = new MemoryEventLedger()
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    const make = () => new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
+    )
+    const first = make()
+    // 写入比 4096 条上限多一条，最早的编号应从进程缓存淘汰。
     for (let index = 0; index <= 4096; index += 1) {
-      await dispatcher.dispatchObserved({ ...input, eventId: String(index + 1) })
+      await first.dispatchObserved({ ...input, eventId: String(index + 1) })
     }
-    await dispatcher.dispatchObserved({ ...input, eventId: '4097' })
+    await first.dispatchObserved({ ...input, eventId: '4097' })
     expect(runs).toHaveLength(4097)
-    await dispatcher.dispatchObserved({ ...input, eventId: '1' })
-    expect(runs).toHaveLength(4098)
+    // 缓存淘汰后同一编号再进同一个派发器，数据库账本仍应挡住。
+    expect(await first.dispatchObserved({ ...input, eventId: '1' }))
+      .toEqual({ scanned: 1, executed: 0, failed: 0 })
+    expect(runs).toHaveLength(4097)
+  })
+
+  test('进程重启后同一 eventId 已成功版本仍不重放', async () => {
+    const ledger = new MemoryEventLedger()
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    const make = () => new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
+    )
+    expect((await make().dispatchObserved(input)).executed).toBe(1)
+    expect(await make().dispatchObserved(input)).toEqual({ scanned: 1, executed: 0, failed: 0 })
+    expect(runs).toEqual(['v-event'])
+  })
+
+  test('另一实例持有未过期租约时不重复执行，租约过期后可接手', async () => {
+    const ledger = new MemoryEventLedger()
+    ledger.seedClaim(input.eventId, 'v-event', 'other-instance', Date.now() + 60_000)
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    const make = () => new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
+    )
+    expect(await make().dispatchObserved(input)).toEqual({ scanned: 1, executed: 0, failed: 0 })
+    expect(runs).toHaveLength(0)
+    ledger.expire(input.eventId, 'v-event')
+    expect(await make().dispatchObserved(input)).toEqual({ scanned: 1, executed: 1, failed: 0 })
+    expect(runs).toEqual(['v-event'])
+  })
+
+  test('空 eventId 与异常编号仍执行但不写持久账本', async () => {
+    const ledger = new MemoryEventLedger()
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
+    )
+    expect((await dispatcher.dispatchObserved({ ...input, eventId: '' })).executed).toBe(1)
+    expect((await dispatcher.dispatchObserved({ ...input, eventId: 'not-a-number' })).executed).toBe(1)
+    expect(runs).toHaveLength(2)
+    expect(ledger.size).toBe(0)
   })
 })

@@ -280,6 +280,129 @@ export class RuleStore {
     return includeNull || tenants.length === 0 ? [null, ...tenants] : tenants
   }
 
+  /**
+   * 原子占用一条「已提交事件 × 规则版本」的消费权。
+   *
+   * 同一事件可能被多个实例、多个同步回调同时收到，也可能在上一个实例崩溃后
+   * 由租约过期重新派发。这里用一条 `INSERT … ON CONFLICT DO UPDATE` 完成：
+   * - 没有行 → 插入 CLAIMED；
+   * - 已有 COMPLETED → 条件不成立，返回空；
+   * - 已有未过期 CLAIMED → 条件不成立，返回空；
+   * - 已有过期 CLAIMED → 换成本次 claimToken 与新租约，返回一行。
+   *
+   * 返回 `claimed` 才允许执行规则；`completed` 表示该版本已成功，永久跳过；
+   * `busy` 表示另一个实例仍持有未过期租约，本次派发跳过。规则执行失败时调用
+   * `releaseEventVersion()` 删除占位，后续重放可以重新占用；成功后才调用
+   * `completeEventVersion()`。
+   *
+   * 事件编号与版本编号都来自数据库 BIGINT / SQLite INTEGER，按十进制文本绑定；
+   * 非数字形状直接不记账，避免把异常编号塞进 BIGINT 比较导致整条派发失败。
+   */
+  async claimEventVersion(input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+    leaseMillis: number
+    tenantId: string | null
+    deviceNodeId: string
+  }): Promise<'claimed' | 'busy' | 'completed'> {
+    if (!decimalId(input.observedEventId) || !decimalId(input.ruleVersionId)) return 'busy'
+    if (input.claimToken === '' || !Number.isFinite(input.leaseMillis) || input.leaseMillis <= 0) {
+      throw new Error('事件消费租约参数不合法')
+    }
+    const d = this.dialect
+    const b = d.bindings()
+    const eventSlot = b.add(input.observedEventId)
+    const versionSlot = b.add(input.ruleVersionId)
+    const tenantSlot = b.add(validTenantOrNull(input.tenantId))
+    const deviceSlot = decimalId(input.deviceNodeId) ? b.add(input.deviceNodeId) : b.add(null)
+    const tokenSlot = b.add(input.claimToken)
+    const leaseSlot = b.add(Math.ceil(input.leaseMillis))
+    const { rows } = await this.db.query<Row>(
+      d.sql(
+        `INSERT INTO iot_rule_event_consume(observed_event_id, rule_version_id, tenant_id, `
+        + `device_node_id, state, claim_token, lease_until, consumed_at, updated_at) `
+        + `VALUES (${eventSlot},${versionSlot},${tenantSlot},${deviceSlot},'CLAIMED',${tokenSlot},`
+        + `${nowPlus(d, leaseSlot)},NULL,${d.nowExpr()}) `
+        + `ON CONFLICT(observed_event_id, rule_version_id) DO UPDATE SET`
+        + ` tenant_id=excluded.tenant_id, device_node_id=excluded.device_node_id, `
+        + `state='CLAIMED', claim_token=excluded.claim_token, lease_until=excluded.lease_until, `
+        + `updated_at=${d.nowExpr()} `
+        + `WHERE iot_rule_event_consume.state='CLAIMED' `
+        + `AND iot_rule_event_consume.lease_until < ${d.nowExpr()} `
+        + `RETURNING state`,
+      ),
+      b.bindings,
+    )
+    if (rows.length === 1) return 'claimed'
+    // 没抢到要区分「已完成」与「别人正在跑」：完成是永久跳过，不能当成临时
+    // busy 记日志；否则每次重放都会报一条假失败。
+    // 查询用独立 bindings：PG 的 `$n` 能复用占位符，但参数数组仍按语句实际
+    // 引用数量校验；直接把上面 6 个绑定传给只引用 `$1/$2` 的 SELECT 会报
+    // bind message supplies 6 parameters, but prepared statement requires 2。
+    const check = d.bindings()
+    const checkEventSlot = check.add(input.observedEventId)
+    const checkVersionSlot = check.add(input.ruleVersionId)
+    const existing = await this.db.query<Row>(
+      d.sql(
+        `SELECT state FROM iot_rule_event_consume WHERE observed_event_id=${checkEventSlot} `
+        + `AND rule_version_id=${checkVersionSlot}`,
+      ),
+      check.bindings,
+    )
+    return existing.rows[0]?.state === 'COMPLETED' ? 'completed' : 'busy'
+  }
+
+  /** 成功执行后把占位改成 COMPLETED；token 不匹配时返回 false，避免抢别人的结论。 */
+  async completeEventVersion(input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+  }): Promise<boolean> {
+    return await this.finishEventVersion(input, 'COMPLETED')
+  }
+
+  /** 失败或取消时删除本次占位，让下一次重放重新占用；token 不匹配时不误删。 */
+  async releaseEventVersion(input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+  }): Promise<boolean> {
+    return await this.finishEventVersion(input, 'RELEASE')
+  }
+
+  private async finishEventVersion(input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+  }, mode: 'COMPLETED' | 'RELEASE'): Promise<boolean> {
+    if (!decimalId(input.observedEventId) || !decimalId(input.ruleVersionId)) return false
+    if (input.claimToken === '') return false
+    const d = this.dialect
+    const b = d.bindings()
+    const eventSlot = b.add(input.observedEventId)
+    const versionSlot = b.add(input.ruleVersionId)
+    const tokenSlot = b.add(input.claimToken)
+    const result = mode === 'COMPLETED'
+      ? await this.db.query(
+        d.sql(
+          `UPDATE iot_rule_event_consume SET state='COMPLETED', claim_token=NULL, `
+          + `lease_until=NULL, consumed_at=${d.nowExpr()}, updated_at=${d.nowExpr()} `
+          + `WHERE observed_event_id=${eventSlot} AND rule_version_id=${versionSlot} `
+          + `AND state='CLAIMED' AND claim_token=${tokenSlot}`,
+        ),
+        b.bindings,
+      )
+      : await this.db.query(
+        d.sql(
+          `DELETE FROM iot_rule_event_consume WHERE observed_event_id=${eventSlot} `
+          + `AND rule_version_id=${versionSlot} AND state='CLAIMED' AND claim_token=${tokenSlot}`,
+        ),
+        b.bindings,
+      )
+    return result.rowCount > 0
+  }
+
   async version(id: string, tenantId: string | null = null): Promise<RuleVersionRow | null> {
     const d = this.dialect
     const b = d.bindings()
@@ -462,6 +585,23 @@ export class RuleStore {
 /** 十进制雪花式 id：PG BIGINT / SQLite INTEGER 都能存，`idEquals` 也接受。 */
 function nextId(): string {
   return `${BigInt(Date.now()) * 100000n + BigInt(Math.floor(Math.random() * 100000))}`
+}
+
+/** 数据库编号只接受无符号十进制文本；不经过 Number，19 位值保持原文。 */
+function decimalId(value: string): boolean {
+  return /^\d+$/.test(value)
+}
+
+/** 租户号只写十进制或 NULL；异常形状落到 NULL，不把它绑成可比较值。 */
+function validTenantOrNull(value: string | null): string | null {
+  return value !== null && decimalId(value) ? value : null
+}
+
+/** 租约到期时间：PG 用 now() + interval；SQLite 用毫秒整数。 */
+function nowPlus(d: RuleSql, leaseSlot: string): string {
+  return d.isSqlite
+    ? `((unixepoch('subsec') * 1000) + ${leaseSlot})`
+    : `(now() + (${leaseSlot} * interval '1 millisecond'))`
 }
 
 function jsonParam(d: RuleSql, placeholder: string): string {

@@ -56,6 +56,14 @@ function createDb(seed: (db: Database) => void = () => undefined) {
       duration_millis INTEGER NOT NULL, root_object_id TEXT NOT NULL, root_object_name TEXT NOT NULL,
       facts TEXT NOT NULL, evidence TEXT NOT NULL, action_results TEXT NOT NULL, tenant_id INTEGER
     );
+    CREATE TABLE iot_rule_event_consume (
+      observed_event_id INTEGER NOT NULL, rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER, device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT, lease_until INTEGER, consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (observed_event_id, rule_version_id)
+    );
     CREATE TABLE iot_device (
       id INTEGER PRIMARY KEY, name TEXT, namespace TEXT, node_type TEXT NOT NULL,
       create_time TIMESTAMP NOT NULL, update_time TIMESTAMP, updater INTEGER, creator INTEGER,
