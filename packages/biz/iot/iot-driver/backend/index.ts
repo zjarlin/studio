@@ -49,11 +49,20 @@ export {
   type DriverConfigValidationResult,
 } from './config-validation.ts'
 export { checkDriverHealth, type DriverHealthCheckResult } from './health-check.ts'
+// 协议报文预览（`/iot/{driver,ingestion}/{decode,encode}-preview` 的唯一实现）。
+// 接入包从中直接取纯函数与请求体入口，路由层只保留一层薄壳。
+export {
+  previewDriverPayload,
+  receiveDriverPreviewBody,
+  type DriverPreviewBody,
+  type DriverPreviewMode,
+} from './preview.ts'
 export {
   TelemetryInputError,
   decodeJsonTelemetry,
   decodePayloadText,
   pathAt,
+  toJsonTelemetryConfig,
   type JsonTelemetryConfig,
   type JsonTelemetryEvent,
   type JsonTelemetryMapping,

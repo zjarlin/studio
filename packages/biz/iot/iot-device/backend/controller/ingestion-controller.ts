@@ -23,6 +23,7 @@ import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type Ro
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
+import { receiveDriverPreviewBody } from '@zjarlin/iot-driver-ui/backend'
 import {
   legacyIdentifier,
   legacyOptionalInt,
@@ -138,19 +139,16 @@ export class IngestionRoutes {
   /**
    * JSON 预览端点共用入口。
    *
-   * `receiveJsonBody()` 先按 `call.receive<T>()` 的判据判 Content-Type、空体与
-   * 顶层形状；随后 `parseJsonWithNumberSources()` 再解一次原文，并同时交回
-   * 「值」与「数字原文索引」。后者必须来自**同一棵树** —— 拿首次解析的值去查
-   * 第二次解析的 `WeakMap` 永远查不到，`qos: 1.0` 与 19 位整数都会退回旧值。
+   * 请求体判据与数字原文索引由驱动包的 `receiveDriverPreviewBody()` 提供：
+   * `/iot/driver/*` 的两条同名端点走同一个函数，接入面板与驱动面板不会出现
+   * 「同一份报文在一条前缀能过、在另一条 400」。
    */
   private previewRequest(mode: IngestionPreviewMode, rawBody: string, request: Request): unknown {
-    receiveJsonBody(rawBody, request.headers.get('content-type'))
-    const parsed = parseJsonWithNumberSources(rawBody)
-    const input: IngestionPreviewBody = {
-      body: parsed.value as Readonly<Record<string, unknown>>,
-      sources: parsed.sources,
-    }
-    return this.preview.preview(mode, input)
+    const parsed: IngestionPreviewBody = receiveDriverPreviewBody(
+      rawBody,
+      request.headers.get('content-type'),
+    )
+    return this.preview.preview(mode, parsed)
   }
 
   /**

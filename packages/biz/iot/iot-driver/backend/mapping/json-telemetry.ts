@@ -135,6 +135,117 @@ export function decodeJsonTelemetry(
  * 解码后的字节按 UTF-8 宽松解码（非法字节替换成 U+FFFD），与 Kotlin
  * `ByteArray.decodeToString()` 的默认行为一致。
  */
+
+/**
+ * 把绑定配置收窄成 {@link JsonTelemetryConfig}。
+ *
+ * 入站与两条预览前缀共用这一份解析，避免「预览能解、运行时不能解」这种只有上线后
+ * 才发现的第二套判据。缺字段属于配置错误，不能用默认值掩盖：静默补默认值会让接入
+ * 看起来成功却永远解出 0 条。
+ *
+ * 本函数住在驱动包而不是接入包：连接配置与通用映射的 schema 都由驱动包生产，
+ * 预览端点也在驱动包，三者读同一份判据。`iot-device` 的推送入站从这里复用。
+ *
+ * 缺必填字段抛 {@link TelemetryInputError}：冻结 Kotlin 的 `readConfig()` 对同一批
+ * 缺失抛 `IllegalArgumentException`，框架映射成业务 400。这里若抛普通错误会变成 500，
+ * 让用户看到「服务器故障」而不是「配置没填完」。
+ */
+export function toJsonTelemetryConfig(config: Record<string, unknown>): JsonTelemetryConfig {
+  const recordsPath = stringOrNull(config.recordsPath)
+  const sourcePath = stringOrNull(config.sourcePath)
+  const sourceNumberPattern = stringOrNull(config.sourceNumberPattern)
+  if (recordsPath === null) throw new TelemetryInputError('物模型接入配置缺少 recordsPath')
+  if (sourcePath === null) throw new TelemetryInputError('物模型接入配置缺少 sourcePath')
+  if (sourceNumberPattern === null) throw new TelemetryInputError('物模型接入配置缺少 sourceNumberPattern')
+  const mappings = Array.isArray(config.mappings)
+    ? config.mappings.filter(isMapping).map(mappingOf)
+    : []
+  const singleMapping = singleMappingOf(config)
+  /**
+   * 两种模式都给不出映射时，解码必然产出 0 条事件。继续「成功返回空数组」会让
+   * 面板显示「解析正常」，而现场永远收不到数据；冻结 Kotlin 在 `readConfig()`
+   * 里就把空 `mappings` 列为缺失。单属性模式（`sourceIndex` + `valuePath`）是
+   * 本仓保留的第二条入口，满足它时同样不算缺。
+   */
+  if (mappings.length === 0 && singleMapping === null) {
+    throw new TelemetryInputError('物模型接入配置缺少 mappings')
+  }
+  const timestampPath = stringOrNull(config.timestampPath)
+  const timestampUnit = stringOrNull(config.timestampUnit)
+  return {
+    recordsPath,
+    sourcePath,
+    sourceNumberPattern,
+    ...(timestampPath === null ? {} : { timestampPath }),
+    ...(timestampUnit === null ? {} : { timestampUnit: timestampUnit as JsonTelemetryConfig['timestampUnit'] }),
+    ...(typeof config.zoneOffsetHours === 'number' ? { zoneOffsetHours: config.zoneOffsetHours } : {}),
+    ...(Array.isArray(config.ignoredSources)
+      ? { ignoredSources: config.ignoredSources.filter((item): item is string => typeof item === 'string') }
+      : {}),
+    // 单属性模式由面板写 `sourceIndex` + `valuePath`；旧配置只有这两项没有
+    // `mappings` 时按同一编号合成一条区间，等价于旧前端 `syncGenericMapping()`。
+    ...(mappings.length > 0
+      ? { mappings }
+      : singleMapping === null ? {} : { mappings: [singleMapping] }),
+  }
+}
+
+/** 单属性模式的存量配置：`sourceIndex` + `valuePath`，没有 `mappings`。 */
+function singleMappingOf(config: Record<string, unknown>): JsonTelemetryMapping | null {
+  const sourceIndex = safeIntegerOf(config.sourceIndex)
+  const valuePath = stringOrNull(config.valuePath)
+  if (sourceIndex === null || valuePath === null) return null
+  const thingIdentifier = stringOrNull(config.thingIdentifier)
+  return {
+    indexMin: sourceIndex,
+    indexMax: sourceIndex,
+    sourceNodeKey: stringOrNull(config.sourceNodeKey) ?? '',
+    identifierPrefix: '',
+    ...(thingIdentifier === null ? {} : { identifier: thingIdentifier }),
+    valuePath,
+  }
+}
+
+/**
+ * 单属性模式里的编号：只接受安全整数 `number` 或十进制整数文本。
+ *
+ * 不用 `Number(value)`：它会把 `''` / `'  '` 变成 `0`、把 `true` 变成 `1`、
+ * 把 `'12.0'` 变成 `12`，于是配置写错时预览与入站都仍「成功」，只是解到了
+ * 另一个属性。布尔、空串、小数、对象一律当作「没有可用单属性映射」。
+ */
+function safeIntegerOf(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null
+  if (typeof value !== 'string' || !/^-?\d+$/.test(value)) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
+type RawMapping = Record<string, unknown>
+
+function isMapping(value: unknown): value is RawMapping {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function mappingOf(value: RawMapping): NonNullable<JsonTelemetryConfig['mappings']>[number] {
+  const identifier = stringOrNull(value.identifier)
+  return {
+    indexMin: Number(value.indexMin ?? 0),
+    indexMax: Number(value.indexMax ?? 0),
+    ...(typeof value.indexSubtract === 'number' ? { indexSubtract: value.indexSubtract } : {}),
+    sourceNodeKey: stringOrNull(value.sourceNodeKey) ?? '',
+    identifierPrefix: stringOrNull(value.identifierPrefix) ?? '',
+    ...(typeof value.identifierWidth === 'number' ? { identifierWidth: value.identifierWidth } : {}),
+    ...(identifier === null ? {} : { identifier }),
+    valuePath: stringOrNull(value.valuePath) ?? '',
+  }
+}
+
+function stringOrNull(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
+
 export function decodePayloadText(payload: string, encoding: string): string {
   switch (encoding.toUpperCase()) {
     case 'TEXT':

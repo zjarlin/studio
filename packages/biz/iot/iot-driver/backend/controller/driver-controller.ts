@@ -27,7 +27,7 @@
  * | `GET /match` | 有：能力清单 + 协议名归一化 | 实现 |
  * | `GET /rest-endpoint-list` | **没有**：TS 侧驱动是进程内类，没有 REST 描述符 | 返回空数组并写明理由 |
  * | `POST /config/validate` | 有：`config-validation.ts` 的共享校验器 + 能力目录 | 实现（Kotlin 同名端点） |
- * | `POST /decode-preview` / `encode-preview` | 没有：TS 侧编解码器注册表尚未落地 | 不注册 |
+ * | `POST /decode-preview` / `encode-preview` | 有：通用 JSON 映射 + 模板编码；专有能力明确报未迁移 | 实现（Kotlin 同名端点） |
  * | `POST /health-check` | 有：能力目录 + 冻结默认结论；`config` 只校验键存在 | 实现（Kotlin 同名端点） |
  *
  * `config/validate` 的判据（能力目录 + 两套通用 schema + 逐条收集）与接入面板的
@@ -39,10 +39,10 @@
  * Kotlin 在没有外部 `DriverHealthContributorSpi` 时固定回 `AVAILABLE`；后者真的尝试
  * 连接一台设备。两者共用前缀，但请求形状与响应模型不同，所以都保留。
  *
- * 仍不注册的两条预览端点**不是遗漏**：注册一个「返回空对象」的假实现比 404 更糟 ——
- * 页面会显示「预览成功」，而实际上什么都没做。要让它们成立，得先在驱动包里落一个
- * 真正的编解码器注册表（Kotlin 的 `IotCodecSpi` 那一层），那是另一件工作，
- * 登记在 `docs/pending/ts-backend-migration/migration-ledger.md`。
+ * 两条预览端点与 `/iot/ingestion/{decode,encode}-preview` **共用同一份**纯计算
+ * （`backend/preview.ts`）：能力键为空时走通用 JSON 映射与模板编码；能力键非空时
+ * 按能力目录给出「不存在 / 不支持该操作」400。能力存在但 TS 尚无专有编解码器时
+ * 照实报未迁移（500），不返回「预览成功」的空结果。
  *
  * ## 试连是 `GET /test?driverKey=`，健康检查是 `POST /health-check`
  *
@@ -71,6 +71,11 @@ import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
 import { driverConfigValidationInputOf, validateDriverConfig } from '../config-validation.ts'
 import { checkDriverHealth } from '../health-check.ts'
+import {
+  previewDriverPayload,
+  receiveDriverPreviewBody,
+  type DriverPreviewMode,
+} from '../preview.ts'
 import { driverDescriptorsWithRuntime, visibleDriversWithRuntime } from '../catalog/driver-catalog.ts'
 import { listCapabilities } from '../catalog/capability-catalog.ts'
 import { enabledRuntimeDescriptors } from '../runtime/directory.ts'
@@ -102,6 +107,8 @@ type DriverOperation =
   | 'TEST'
   | 'MATCH'
   | 'CONFIG_VALIDATE'
+  | 'DECODE_PREVIEW'
+  | 'ENCODE_PREVIEW'
   | 'HEALTH_CHECK'
 
 const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
@@ -114,6 +121,8 @@ const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
   TEST: { summary: '试连一个驱动连接', tags: [DRIVER_TAG] },
   MATCH: { summary: '按协议匹配可用驱动', tags: [DRIVER_TAG] },
   CONFIG_VALIDATE: { summary: '校验协议接入配置', tags: [DRIVER_TAG] },
+  DECODE_PREVIEW: { summary: '解码驱动报文预览', tags: [DRIVER_TAG] },
+  ENCODE_PREVIEW: { summary: '编码驱动报文预览', tags: [DRIVER_TAG] },
   HEALTH_CHECK: { summary: '检查驱动能力健康状态', tags: [DRIVER_TAG] },
 }
 
@@ -334,6 +343,15 @@ export class DriverController extends ApiController {
         const body = parsed.value as Readonly<Record<string, unknown>>
         return validateDriverConfig(driverConfigValidationInputOf(body, parsed.sources))
       }, { detail: DRIVER_DETAILS.CONFIG_VALIDATE })
+      // 冻结 Kotlin 的两条预览端点与 `/iot/ingestion/*` 同源：通用 JSON 映射与
+      // 模板编码的判据只有一份（`../preview.ts`），能力目录非空时按三档错误
+      // （不存在 / 不支持 / 未迁移）如实返回。
+      .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), {
+        detail: DRIVER_DETAILS.DECODE_PREVIEW,
+      })
+      .post('/encode-preview', ({ rawBody, request }) => this.previewRequest('encode', rawBody, request), {
+        detail: DRIVER_DETAILS.ENCODE_PREVIEW,
+      })
       // 冻结 Kotlin `DriverCatalog.health()` 先 `requireBinding()`，没有外部健康
       // 贡献者时固定 `AVAILABLE`。这里按同一份默认行为实现，不建连接、不伪造探活。
       // `config` 只要求键存在（值可为 `null` / 字符串 / 数组 / 对象），与 JVM 一致。
@@ -343,6 +361,15 @@ export class DriverController extends ApiController {
         const body = parsed.value as Readonly<Record<string, unknown>>
         return checkDriverHealth(body, parsed.sources)
       }, { detail: DRIVER_DETAILS.HEALTH_CHECK }))
+  }
+
+  /**
+   * 预览端点共用入口：请求体判据与数字原文索引都在驱动包里，接入包的同名两条
+   * 路由也调同一个 `receiveDriverPreviewBody()`，两边不会出现「一条能过、一条 400」。
+   */
+  private previewRequest(mode: DriverPreviewMode, rawBody: string, request: Request): unknown {
+    const parsed = receiveDriverPreviewBody(rawBody, request.headers.get('content-type'))
+    return previewDriverPayload(mode, parsed)
   }
 
   /**

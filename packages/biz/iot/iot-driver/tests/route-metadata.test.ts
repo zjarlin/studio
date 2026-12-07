@@ -3,7 +3,7 @@ import type { RouteApp, RouteSpec } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
 
 /**
- * `/iot/driver` 十条端点的**文档元数据**守卫（接口库的卡片标题与分栏）。
+ * `/iot/driver` 十二条端点的**文档元数据**守卫（接口库的卡片标题与分栏）。
  *
  * ## 为什么这份用例从装配包搬过来
  *
@@ -39,7 +39,7 @@ function driverApp(): RouteApp {
 const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 
 describe('/iot/driver 的文档元数据', () => {
-  test('十条端点，全部挂在 `/iot/driver` 前缀下', () => {
+  test('十二条端点，全部挂在 `/iot/driver` 前缀下', () => {
     const routes = driverApp().routes
     expect(routes.map(idOf).sort()).toEqual([
       'GET /iot/driver/capabilities',
@@ -51,6 +51,8 @@ describe('/iot/driver 的文档元数据', () => {
       'GET /iot/driver/rest-endpoint-list',
       'GET /iot/driver/test',
       'POST /iot/driver/config/validate',
+      'POST /iot/driver/decode-preview',
+      'POST /iot/driver/encode-preview',
       'POST /iot/driver/health-check',
     ])
   })
@@ -74,7 +76,7 @@ describe('/iot/driver 的文档元数据', () => {
     expect([...tags]).toEqual([DRIVER_TAG])
   })
 
-  test('十条标题逐条对齐（`capabilities` 与 `capability-list` 同名不同形，不能写成一句）', () => {
+  test('十二条标题逐条对齐（`capabilities` 与 `capability-list` 同名不同形，不能写成一句）', () => {
     /**
      * 这两条**同源不同形**：`capabilities` 返回库的 `Capability[]`（含 configSchema /
      * bindingSchema），`capability-list` 返回前端的 `IotDriverCapabilityVO[]`（拍平）。
@@ -91,17 +93,19 @@ describe('/iot/driver 的文档元数据', () => {
       ['GET /iot/driver/test', '试连一个驱动连接'],
       ['GET /iot/driver/match', '按协议匹配可用驱动'],
       ['POST /iot/driver/config/validate', '校验协议接入配置'],
+      ['POST /iot/driver/decode-preview', '解码驱动报文预览'],
+      ['POST /iot/driver/encode-preview', '编码驱动报文预览'],
       ['POST /iot/driver/health-check', '检查驱动能力健康状态'],
     ]))
   })
 
-  test('十条都不匿名（驱动目录只对已登录主体开放）', () => {
+  test('十二条都不匿名（驱动目录只对已登录主体开放）', () => {
     for (const route of driverApp().routes) {
       expect({ route: idOf(route), anonymous: route.anonymous }).toEqual({ route: idOf(route), anonymous: undefined })
     }
   })
 
-  test('没有 rawBody / rawResponse：这十条全是纯 JSON 读写', () => {
+  test('没有 rawBody / rawResponse：这十二条全是纯 JSON 读写', () => {
     /**
      * `detail` 是一个整体对象；写 `{ detail: … }` 会**覆盖**掉原有的 `rawBody` /
      * `rawResponse` 开关（两者都是可选键，类型检查完全允许）。反过来，这里也不可能

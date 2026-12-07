@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LegacyHttpApplication, failureEnvelope, successEnvelope } from '@zjarlin/system-api/backend'
 import { principal } from '@zjarlin/platform-http-contract/shared'
+import { DriverController } from '@zjarlin/iot-driver-ui/backend'
 import {
   IngestionApiController,
   IngestionRoutes,
@@ -180,6 +181,21 @@ describe('POST /iot/ingestion/decode-preview', () => {
     expect(data[0]).toMatchObject({ thingIdentifier: 'temperature', value: 42, sourceNodeKey: 'meter-x' })
   })
 
+  test('配置缺 mappings 且没有单属性模式 → 200 + code 400（不是 500，也不是空成功）', async () => {
+    const response = await post('decode-preview', {
+      capabilityKey: '',
+      channel: 'c',
+      payload: '{"points":[]}',
+      config: {
+        recordsPath: 'points',
+        sourcePath: 'address',
+        sourceNumberPattern: 'point(\\d+)',
+      },
+      attributes: {},
+    })
+    expect(response.body).toEqual({ ...failureEnvelope(400, '物模型接入配置缺少 mappings') })
+  })
+
   test('非法 HEX → 200 + code 400 原始文案；坏 JSON → code 500', async () => {
     const invalidHex = await post('decode-preview', {
       channel: 'c', payload: 'zz', payloadEncoding: 'HEX', config: GENERIC_CONFIG, attributes: {},
@@ -340,6 +356,122 @@ describe('请求体形状', () => {
     for (const text of ['', '[]', '42', '{bad']) {
       const response = await post('decode-preview', text)
       expect(response.body).toEqual({ ...failureEnvelope(400, BODY_SHAPE_ERROR) })
+    }
+  })
+})
+
+/**
+ * 两条前缀的同源守卫。
+ *
+ * 冻结 Kotlin 的 `/iot/driver/*-preview` 与 `/iot/ingestion/*-preview` 是同一个
+ * `DriverCatalog.decode()` / `encode().toPreview()` 的两处挂载。TS 把判据下沉到
+ * 驱动包后，接入侧只剩一层委托。这条用例把两个 Controller 装进**同一个**应用，
+ * 对同一份请求逐个比较信封文本：
+ *
+ * - 驱动包若偷偷维护第二份模板渲染，这里会先红；
+ * - 接入侧若在委托前后多解析/少解析一次正文，`qos: 1.0` 与 19 位整数也会红；
+ * - 两侧的 400 / 500 分类若有任何漂移，`code` 与文案会直接不同。
+ */
+function bothApplications(): LegacyHttpApplication {
+  const ingestionRoutes = new IngestionRoutes(
+    { driverPage: () => { throw new Error('预览不应访问分页服务') } } as unknown as BindingPageService,
+    new IngestionPreviewService(),
+    new IngestionConfigValidationService(),
+  )
+  return new LegacyHttpApplication({
+    apiPrefix: API_PREFIX,
+    contexts: {
+      validate: () => undefined,
+      authenticated: async () => ({
+        principal: principal({ userId: 1, tenantId: '2002' }),
+        visitTenantId: '2002',
+        accessToken: null,
+      }),
+      anonymous: () => ({ principal: null, visitTenantId: null, accessToken: null }),
+    },
+    modules: [
+      new DriverController({} as never).routeApp,
+      new IngestionApiController(ingestionRoutes).routeApp,
+    ],
+  })
+}
+
+async function equivalent(
+  tail: 'decode-preview' | 'encode-preview',
+  body: unknown,
+): Promise<readonly string[]> {
+  const app = bothApplications()
+  const text = typeof body === 'string' ? body : JSON.stringify(body)
+  const responses: string[] = []
+  for (const prefix of ['/iot/driver', ROUTE_KEY]) {
+    const response = await app.handleRequest(new Request(
+      `http://host.test${API_PREFIX}${prefix}/${tail}`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: text },
+    ))
+    responses.push(await response.text())
+  }
+  return responses
+}
+
+describe('驱动前缀与接入前缀逐字等价', () => {
+  test('解码：TEXT / HEX / BASE64 的响应完全一致', async () => {
+    /**
+     * 每帧都带显式时间戳：不带时两侧各自 `Date.now()`，跨毫秒时响应会差 1ms，
+     * 那是两个真实请求各自的时钟，不是两套判据。要钉的是**同一请求同结果**。
+     */
+    for (const [payloadEncoding, payload] of [
+      ['TEXT', JSON.stringify({ timestamp: 1_700_000_000, points: [{ address: 'p-1', value: 3 }] })],
+      ['HEX', Buffer.from(JSON.stringify({ timestamp: 1_700_000_001, points: [{ address: 'p-1', value: 4 }] })).toString('hex')],
+      ['BASE64', Buffer.from(JSON.stringify({ timestamp: 1_700_000_002, points: [{ address: 'p-1', value: 5 }] })).toString('base64')],
+    ] as const) {
+      const [driver, ingestion] = await equivalent('decode-preview', {
+        capabilityKey: '', channel: 'c', payload, payloadEncoding, config: GENERIC_CONFIG, attributes: {},
+      })
+      if (driver === undefined || ingestion === undefined) throw new Error('两条前缀都必须返回响应')
+      expect(driver).toBe(ingestion)
+    }
+  })
+
+  test('编码：`qos: 1.0`、19 位参数与整串占位的响应完全一致', async () => {
+    const literal = '2121000000000000009'
+    const text = [
+      '{"capabilityKey":null,"thingIdentifier":"t",',
+      `"parameters":{"id":${literal},"nested":{"id":${literal}}},`,
+      '"config":{"outbound":{"channelTemplate":"/c","qos":1.0,"payloadTemplate":',
+      `{"id":"{parameters.id}","nested":"{parameters.nested}","all":"{parameters}"}}},`,
+      '"attributes":{}}',
+    ].join('')
+    const [driver, ingestion] = await equivalent('encode-preview', text)
+    if (driver === undefined || ingestion === undefined) throw new Error('两条前缀都必须返回响应')
+    expect(driver).toBe(ingestion)
+    // 再钉一次保真：两条前缀都通过同一条原文旁表，而不是恰好一起舍入。
+    const data = (JSON.parse(driver) as { data: Record<string, unknown> }).data
+    const payload = data.payload as string
+    expect(payload).toContain(`"id":${literal}`)
+    expect(payload).toContain(`"nested":{"id":${literal}}`)
+    expect(payload).not.toContain('2121000000000000000')
+    expect(data.attributes).toEqual({ qos: '1' })
+  })
+
+  test('错误分支也一致：坏 HEX、非法模板变量与未迁移能力同文案', async () => {
+    const cases: readonly ['decode-preview' | 'encode-preview', unknown][] = [
+      ['decode-preview', {
+        channel: 'c', payload: 'zz', payloadEncoding: 'HEX', config: GENERIC_CONFIG, attributes: {},
+      }],
+      ['decode-preview', {
+        capabilityKey: 'SIXIN_WG', channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
+      }],
+      ['encode-preview', {
+        capabilityKey: null,
+        thingIdentifier: 't',
+        parameters: {},
+        config: { outbound: { channelTemplate: '/c', payloadTemplate: { x: '{nope}' } } },
+        attributes: {},
+      }],
+    ]
+    for (const [tail, body] of cases) {
+      const [driver, ingestion] = await equivalent(tail, body)
+      expect(driver).toBe(ingestion)
     }
   })
 })
