@@ -52,14 +52,18 @@ export class RuleEventDispatcher {
    *
    * 总线是同步回调，但消费方会 `void dispatcher.dispatchObserved(...)`，于是同一
    * `eventId` 的两次投递可能并发进入。这里用两类表分别承担：
-   * - `inFlightObserved` 让并发重复投递共享一次执行；
-   * - `completedObserved` 让稍后重放直接复用结论，不再碰规则库与设备上下文。
+   * - `inFlightObserved` 让并发重复投递共享同一轮执行；
+   * - `completedObserved` 记录该事件已经成功执行过的规则版本。
    *
-   * 这是**进程内 at-most-once**，不是跨重启、跨实例的精确一次。进程重启或换实例
+   * 部分版本失败时整条事件不能算完成：重放会重新执行失败版本，成功版本不再执行。
+   * 失败版本重试成功后进入成功集合，后续重放不再执行。保存的是版本编号而不是整条
+   * 结论，因为重放时规则库可能已经发布新版本，新版本仍应参与这个事件。
+   *
+   * 这是**进程内、有界**的折叠，不是跨重启、跨实例的精确一次。进程重启或换实例
    * 后仍可能重复，告警自身 `rule_code + device + ACTIVE` 幂等仍负责最终兜底。
    */
   private readonly inFlightObserved = new Map<string, Promise<RuleEventDispatchResult>>()
-  private readonly completedObserved = new Map<string, RuleEventDispatchResult>()
+  private readonly completedObserved = new Map<string, Set<string>>()
 
   constructor(
     @inject(RuleStore) private readonly store: RuleStore,
@@ -127,21 +131,20 @@ export class RuleEventDispatcher {
     // 只是不把它塞进去重表，避免所有异常调用共享同一个空键而互相吞掉。
     const eventId = event.eventId.trim()
     if (eventId === '') {
-      return await this.dispatchObservedOnce(event, onError)
-    }
-    const completed = this.completedObserved.get(eventId)
-    if (completed !== undefined) {
-      return completed
+      return (await this.dispatchObservedOnce(event, new Set<string>(), onError)).result
     }
     const pending = this.inFlightObserved.get(eventId)
     if (pending !== undefined) {
       return await pending
     }
-    const dispatch = this.dispatchObservedOnce(event, onError)
-      .then((result) => {
-        this.completedObserved.set(eventId, result)
+    // 这一轮只读派发开始时的成功集合；结束后把整份快照写回。中间不从缓存里删
+    // 条目，避免高并发下被有界淘汰误伤而让已成功的版本重放。
+    const completed = this.completedObserved.get(eventId) ?? new Set<string>()
+    const dispatch = this.dispatchObservedOnce(event, completed, onError)
+      .then((outcome) => {
+        this.completedObserved.set(eventId, outcome.completed)
         this.trimObservedCache()
-        return result
+        return outcome.result
       })
       .finally(() => {
         this.inFlightObserved.delete(eventId)
@@ -150,16 +153,25 @@ export class RuleEventDispatcher {
     return await dispatch
   }
 
-  /** 单次派发主体；去重表只包在这里，避免递归调用时再次命中自身。 */
+  /**
+   * 单轮派发主体：只跑尚未成功执行过的相关规则版本。
+   *
+   * 本轮成功或失败的版本分别更新成功集合：失败版本不在集合里，下一次重放会重新
+   * 尝试；成功后进入集合，后续重放跳过。
+   */
   private async dispatchObservedOnce(
     event: RuleObservedEvent,
+    completedInput: Set<string>,
     onError?: (error: unknown, versionId: string) => void,
-  ): Promise<RuleEventDispatchResult> {
+  ): Promise<{ readonly result: RuleEventDispatchResult; readonly completed: Set<string> }> {
+    const completed = new Set(completedInput)
     const facts = eventFactValues(event.key, event.data)
     const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
     let failed = 0
     for (const version of versions) {
+      const versionId = String(version.id)
+      if (completed.has(versionId)) continue
       const dsl = version.dsl as RuleDsl | null
       if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('EVENT')) continue
       // 只跑引用了该事件事实（事件本身或其载荷字段）的规则。
@@ -167,7 +179,7 @@ export class RuleEventDispatcher {
       if (!Object.keys(facts).some((code) => fields.has(code))) continue
       try {
         await this.engine.run({
-          versionId: String(version.id),
+          versionId,
           from: '',
           to: '',
           mode: 'EVENT',
@@ -177,15 +189,19 @@ export class RuleEventDispatcher {
           tenantId: event.tenantId,
         })
         executed += 1
+        completed.add(versionId)
       } catch (error) {
         failed += 1
-        onError?.(error, String(version.id))
+        onError?.(error, versionId)
       }
     }
-    return { scanned: versions.length, executed, failed }
+    return {
+      result: { scanned: versions.length, executed, failed },
+      completed,
+    }
   }
 
-  /** 只淘汰已完成结论；在途 Promise 由 `finally` 自己摘除，不会被这里误伤。 */
+  /** 只淘汰已完成集合；淘汰后同一事件可再次完整执行。 */
   private trimObservedCache(): void {
     while (this.completedObserved.size > OBSERVED_DISPATCH_CACHE_LIMIT) {
       const oldest = this.completedObserved.keys().next()

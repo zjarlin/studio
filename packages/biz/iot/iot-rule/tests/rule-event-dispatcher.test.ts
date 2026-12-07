@@ -243,13 +243,26 @@ describe('已提交事件重复投递', () => {
     data: { Severity: 500 },
   } as const
 
-  test('同一 eventId 顺序重放复用首次结论，不再查询版本或执行规则', async () => {
-    const { dispatcher, runs, tenantQueries } = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+  test('同一 eventId 顺序重放时成功版本不再执行，规则库新版本仍参与', async () => {
+    const versions: Array<{ id: string; dsl: RuleDsl }> = [
+      { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') },
+    ]
+    const runs: Array<Record<string, unknown>> = []
+    const dispatcher = new RuleEventDispatcher(
+      { activeVersions: async () => versions } as never,
+      { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
+    )
     const first = await dispatcher.dispatchObserved(input)
+    expect(first).toEqual({ scanned: 1, executed: 1, failed: 0 })
+    // 重放时已成功的版本跳过；新发布的版本应参与这条事件。
+    versions.push({ id: 'v-new', dsl: dsl(['EVENT'], 'device.event.alarm') })
     const second = await dispatcher.dispatchObserved(input)
-    expect(second).toEqual(first)
-    expect(tenantQueries).toHaveLength(1)
-    expect(runs).toHaveLength(1)
+    expect(second).toEqual({ scanned: 2, executed: 1, failed: 0 })
+    expect(runs.map((run) => run.versionId)).toEqual(['v-event', 'v-new'])
+    // 第三次重放两个版本都已成功，不再执行。
+    const third = await dispatcher.dispatchObserved(input)
+    expect(third).toEqual({ scanned: 2, executed: 0, failed: 0 })
+    expect(runs).toHaveLength(2)
   })
 
   test('同一 eventId 并发投递共享一次在途执行', async () => {
@@ -274,17 +287,94 @@ describe('已提交事件重复投递', () => {
     expect(runs).toHaveLength(2)
   })
 
-  test('失败结论同样折叠，重复投递不会放大执行记录', async () => {
-    const { dispatcher, runs, errors } = harness(
-      [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }],
-      ['v-bad'],
+  test('并发投递期间失败的版本，后续重放仍会重试', async () => {
+    // 第一次与第二次投递共享同一轮；失败版本不应因此被当作已完成。
+    let healthy = false
+    const runs: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => {
+          await Bun.sleep(5)
+          return [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+        },
+      } as never,
+      {
+        run: async (input: { versionId: string }) => {
+          runs.push(input.versionId)
+          if (!healthy) throw new Error('规则执行失败')
+        },
+      } as never,
+    )
+    const [first, second] = await Promise.all([
+      dispatcher.dispatchObserved(input),
+      dispatcher.dispatchObserved(input),
+    ])
+    expect(first).toEqual({ scanned: 1, executed: 0, failed: 1 })
+    expect(second).toEqual(first)
+    expect(runs).toHaveLength(1)
+
+    healthy = true
+    expect(await dispatcher.dispatchObserved(input)).toEqual({ scanned: 1, executed: 1, failed: 0 })
+    expect(runs).toEqual(['v-bad', 'v-bad'])
+  })
+
+  test('部分版本失败后重放只重试失败版本，修好后不再执行', async () => {
+    // 两条规则命中同一事件：第一次 v-bad 失败、v-good 成功。整条事件若按完成
+    // 折叠，v-bad 永远不会重试；整条重跑又会重复写 v-good 的告警与执行记录。
+    const versionList = [
+      { id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-good', dsl: dsl(['EVENT'], 'device.event.alarm') },
+    ]
+    let badHealthy = false
+    const runs: string[] = []
+    const errors: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      { activeVersions: async () => versionList } as never,
+      {
+        run: async (input: { versionId: string }) => {
+          runs.push(input.versionId)
+          if (input.versionId === 'v-bad' && !badHealthy) throw new Error('规则执行失败')
+        },
+      } as never,
     )
     const first = await dispatcher.dispatchObserved(input, (_error, versionId) => errors.push(versionId))
-    const second = await dispatcher.dispatchObserved(input, (_error, versionId) => errors.push(versionId))
-    expect(second).toEqual(first)
-    expect(first).toEqual({ scanned: 1, executed: 0, failed: 1 })
-    expect(runs).toHaveLength(1)
+    expect(first).toEqual({ scanned: 2, executed: 1, failed: 1 })
+    expect(runs).toEqual(['v-bad', 'v-good'])
     expect(errors).toEqual(['v-bad'])
+
+    // 失败版本仍是坏的：只重试它，成功版本不重复执行。
+    const second = await dispatcher.dispatchObserved(input, (_error, versionId) => errors.push(versionId))
+    expect(second).toEqual({ scanned: 2, executed: 0, failed: 1 })
+    expect(runs).toEqual(['v-bad', 'v-good', 'v-bad'])
+    expect(errors).toEqual(['v-bad', 'v-bad'])
+
+    // 修好后重试一次即成功；之后再重放两个版本都不执行。
+    badHealthy = true
+    const third = await dispatcher.dispatchObserved(input)
+    expect(third).toEqual({ scanned: 2, executed: 1, failed: 0 })
+    expect(runs).toEqual(['v-bad', 'v-good', 'v-bad', 'v-bad'])
+    const fourth = await dispatcher.dispatchObserved(input)
+    expect(fourth).toEqual({ scanned: 2, executed: 0, failed: 0 })
+    expect(runs).toHaveLength(4)
+  })
+
+  test('失败版本重试成功后进入成功集合，不再被后续重放触发', async () => {
+    let healthy = false
+    const runs: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      { activeVersions: async () => [{ id: 'v-bad', dsl: dsl(['EVENT'], 'device.event.alarm') }] } as never,
+      {
+        run: async (input: { versionId: string }) => {
+          runs.push(input.versionId)
+          if (!healthy) throw new Error('规则执行失败')
+        },
+      } as never,
+    )
+    expect(await dispatcher.dispatchObserved(input)).toEqual({ scanned: 1, executed: 0, failed: 1 })
+    healthy = true
+    expect(await dispatcher.dispatchObserved(input)).toEqual({ scanned: 1, executed: 1, failed: 0 })
+    expect(await dispatcher.dispatchObserved(input)).toEqual({ scanned: 1, executed: 0, failed: 0 })
+    expect(runs).toEqual(['v-bad', 'v-bad'])
   })
 
   test('已完成结论只保留有界窗口，淘汰的最旧编号可再次执行', async () => {
