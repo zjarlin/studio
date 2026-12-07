@@ -236,7 +236,11 @@ export class AssemblyRoutes {
         const query = searchParamsOf(request)
         return this.catalog.models(
           query.get('keyword'),
-          query.get('latestOnly') === 'true',
+          // Kotlin `IotAssemblyController.kt` 的 `/assembly/models` 用 `toFlag()`：
+          // 接受 true / 1 / yes / on（大小写不敏感、先 trim），其余一律 false。
+          // 同一份 Kotlin 里 `/iot/component/models` 是 `latestOnly == "true"`，
+          // 两条路由的宽松度不同，这里只对齐装配这一条。
+          queryFlagOf(query.get('latestOnly')),
           optionalIntOf(query.get('limit')) ?? DEFAULT_MODEL_LIMIT,
           visitTenantIdOf(context),
         )
@@ -1139,6 +1143,19 @@ function optionalDoubleOf(
   return body[field] === undefined || body[field] === null
     ? null
     : bodyDouble(body, field, 0)
+}
+
+/** Kotlin `IotAssemblyController.toFlag()`：true / 1 / yes / on 为真，其余为假。 */
+function queryFlagOf(value: string | null): boolean {
+  switch (value?.trim().toLowerCase()) {
+    case 'true':
+    case '1':
+    case 'yes':
+    case 'on':
+      return true
+    default:
+      return false
+  }
 }
 
 function optionalIntOf(value: string | null): number | null {
