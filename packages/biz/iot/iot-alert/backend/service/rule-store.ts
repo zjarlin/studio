@@ -9,6 +9,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
   RuleCompileResult,
   RuleDraft,
@@ -599,6 +600,12 @@ export class RuleStore {
   }
 
   async executions(ruleId: string, limit: number, tenantId: string | null = null): Promise<RuleExecution[]> {
+    // 冻结 Kotlin `executionsByRule()`：`require(limit in 1..500)`，越界报
+    // 「查询条数须为 1 至 500」。此前这里静默钳制到 1..1000，调用方无法察觉
+    // 传入的 1000 被截成 1000、传入的 0 被悄悄改成 1 条。
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw platformError('validation', '查询条数须为 1 至 500')
+    }
     const d = this.dialect
     const b = d.bindings()
     const ruleSlot = d.idEquals('v.rule_id', ruleId, b)
@@ -616,7 +623,7 @@ export class RuleStore {
       + `ON ${d.idColumn('e.rule_version_id')} = ${d.idColumn('v.id')} `
       + `JOIN iot_rule_definition d ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE ${ruleSlot} AND ${executionTenant} AND ${versionTenant} AND ${definitionTenant} `
-      + `ORDER BY e.evaluated_at DESC LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      + `ORDER BY e.evaluated_at DESC LIMIT ${b.add(limit)}`,
       b.bindings,
     )
     return rows.map((row) => ({

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
 import type { RuleCompileResult } from '../shared/index.ts'
@@ -335,6 +336,30 @@ describe('规则版本与所属定义一致', () => {
       expect((await store.executions('1', 10, LARGE_TENANT)).map((item) => item.id)).not.toContain('99')
       expect(await store.executions('1', 10, ADJACENT_TENANT)).toEqual([])
       expect(await store.executions('1', 10, null)).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('执行记录查询条数按冻结基线限制在 1..500，不静默钳制', async () => {
+    const db = memoryDb()
+    try {
+      insertDefinition(db, { id: '1', tenantId: null, status: 'PUBLISHED', publishedVersion: 1 })
+      insertVersion(db, { id: '10', ruleId: '1', tenantId: null })
+      const { store } = services(db)
+      for (const limit of [0, 501, 1.5, Number.NaN]) {
+        let thrown: unknown = null
+        try {
+          await store.executions('1', limit, null)
+        } catch (error) {
+          thrown = error
+        }
+        expect(isPlatformError(thrown)).toBe(true)
+        expect((thrown as Error).message).toBe('查询条数须为 1 至 500')
+      }
+      // 边界值本身合法，返回空列表而不是报错。
+      expect(await store.executions('1', 1, null)).toEqual([])
+      expect(await store.executions('1', 500, null)).toEqual([])
     } finally {
       db.close()
     }
