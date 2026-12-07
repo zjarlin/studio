@@ -13,7 +13,7 @@ import {
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
-import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { AssemblyOverviewService } from '../service/assembly-overview-service.ts'
 
@@ -35,6 +35,7 @@ function idsOf(raw: string | null): readonly string[] {
 
 @Single(ApiController)
 export class AssemblyOverviewController extends ApiController {
+  readonly routeKey = '/iot/device'
   readonly routeApp: RouteApp<HttpContext>
 
   constructor(@inject(AssemblyOverviewService) private readonly service: AssemblyOverviewService) {

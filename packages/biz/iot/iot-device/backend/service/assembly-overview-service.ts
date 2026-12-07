@@ -87,7 +87,7 @@ export class AssemblyOverviewService {
 
   async overview(
     ids: readonly string[],
-    tenantId: number | null,
+    tenantId: number | string | null,
   ): Promise<readonly AssemblyOverviewView[]> {
     if (ids.length === 0) return []
     const deviceFilters: FieldFilter[] = [

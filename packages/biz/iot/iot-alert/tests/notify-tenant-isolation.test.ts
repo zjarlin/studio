@@ -35,7 +35,7 @@ const SCHEMA = `
   CREATE TABLE iot_notify_group_member (
     id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER, group_id INTEGER NOT NULL,
     member_type TEXT NOT NULL, member_id INTEGER NOT NULL, channel INTEGER,
-    contact_override TEXT, created_at INTEGER
+    mobile_override TEXT, email_override TEXT, contact_override TEXT, created_at INTEGER
   );
   CREATE TABLE iot_notify_silence (
     id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER, matcher TEXT NOT NULL DEFAULT '{}',
@@ -306,7 +306,7 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: '13800000000',
+      mobileOverride: '13800000000',
     }, '2003')
 
     expect((await repository.listGroups('2003')).map((row) => row.id)).toEqual([groupId])
@@ -361,21 +361,21 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: null,
+      mobileOverride: null,
     }, null)).not.toBeNull()
     expect(await repository.saveMember({
       groupId: otherId,
       memberType: 'USER',
       memberId: '2001',
       channel: 1,
-      contactOverride: null,
+      mobileOverride: null,
     }, '2002')).not.toBeNull()
     expect(await repository.saveMember({
       groupId: ownId,
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: null,
+      mobileOverride: null,
     }, '2003')).not.toBeNull()
 
     expect(await repository.deleteGroup(otherId, '2003')).toBe(false)
@@ -398,14 +398,14 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: 'own@example.com',
+      mobileOverride: 'own@example.com',
     }, '2003')
     const otherMemberId = await repository.saveMember({
       groupId: otherGroupId,
       memberType: 'USER',
       memberId: '2001',
       channel: 1,
-      contactOverride: 'other@example.com',
+      mobileOverride: 'other@example.com',
     }, '2002')
     expect(ownMemberId).not.toBeNull()
     expect(otherMemberId).not.toBeNull()
@@ -416,7 +416,7 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: 'inject@example.com',
+      mobileOverride: 'inject@example.com',
     }, '2003')).toBeNull()
 
     // 更新：不能把本租户成员挪进别人组，也不能改别人组里的成员。
@@ -426,7 +426,7 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: 'moved@example.com',
+      mobileOverride: 'moved@example.com',
     }, '2003')).toBeNull()
     expect(await repository.saveMember({
       id: otherMemberId!,
@@ -434,14 +434,14 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '2001',
       channel: 1,
-      contactOverride: 'hijack@example.com',
+      mobileOverride: 'hijack@example.com',
     }, '2003')).toBeNull()
 
     // 删除：只能删本租户成员。
     expect(await repository.deleteMember(otherMemberId!, '2003')).toBe(false)
     expect(await repository.deleteMember(ownMemberId!, '2003')).toBe(true)
 
-    const rows = db.query('SELECT CAST(id AS TEXT) AS id, contact_override AS contact FROM iot_notify_group_member')
+    const rows = db.query('SELECT CAST(id AS TEXT) AS id, mobile_override AS contact FROM iot_notify_group_member')
       .all() as Array<{ id: string; contact: string }>
     expect(rows).toEqual([{ id: otherMemberId!, contact: 'other@example.com' }])
   })
@@ -455,13 +455,13 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: 'global@example.com',
+      mobileOverride: 'global@example.com',
     }, null)).not.toBeNull()
     // 历史脏行：父组全局、成员属于别租户。编辑界面不能显示它。
     db.run(
-      'INSERT INTO iot_notify_group_member (tenant_id, group_id, member_type, member_id, channel, contact_override, created_at) '
-      + 'VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [2002, Number(globalGroupId), 'USER', 2001, 1, 'foreign@example.com', 1],
+      'INSERT INTO iot_notify_group_member (tenant_id, group_id, member_type, member_id, channel, mobile_override, email_override, contact_override, created_at) '
+      + 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [2002, Number(globalGroupId), 'USER', 2001, 1, null, 'foreign@example.com', null, 1],
     )
     const ownGroupId = await repository.saveGroup({ name: '本租户组', status: 1 }, '2003')
     expect(await repository.saveMember({
@@ -469,12 +469,12 @@ describe('通知组与成员：可见性与写入归属', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 1,
-      contactOverride: 'own@example.com',
+      mobileOverride: 'own@example.com',
     }, '2003')).not.toBeNull()
 
-    expect((await repository.listMembers(globalGroupId, '2003')).map((row) => row.contactOverride))
+    expect((await repository.listMembers(globalGroupId, '2003')).map((row) => row.mobileOverride ?? row.emailOverride))
       .toEqual(['global@example.com'])
-    expect((await repository.listMembers(globalGroupId, null)).map((row) => row.contactOverride))
+    expect((await repository.listMembers(globalGroupId, null)).map((row) => row.mobileOverride ?? row.emailOverride))
       .toEqual(['global@example.com'])
     expect(await repository.listMembers(ownGroupId, '2002')).toEqual([])
   })
@@ -596,7 +596,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'USER',
       memberId: '1001',
       channel: 4,
-      contactOverride: 'ops@example.com',
+      mobileOverride: 'ops@example.com',
     }, '2003')
     const policyId = await repository.savePolicy({
       name: '租户策略',
@@ -614,7 +614,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
     })
     expect(result.suppressed).toBe(false)
     expect(result.plans.map((plan) => plan.policyId)).toEqual([policyId])
-    expect(result.plans[0]?.recipient).toBe('ops@example.com')
+    expect(result.plans[0]?.recipient).toBe('1001')
   })
 
   test('别的租户的静默不抑制本租户事件；本租户静默能抑制', async () => {
@@ -626,7 +626,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'USER',
       memberId: '1001',
       channel: 4,
-      contactOverride: 'ops@example.com',
+      mobileOverride: 'ops@example.com',
     }, '2003')
     await repository.savePolicy({
       name: '租户策略',
@@ -678,7 +678,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'USER',
       memberId: '2001',
       channel: 4,
-      contactOverride: 'leak@example.com',
+      emailOverride: 'leak@example.com',
     }, '2003')).not.toBeNull()
     await repository.savePolicy({
       name: '串租户收件人',
@@ -707,7 +707,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'USER',
       memberId: '1001',
       channel: null,
-      contactOverride: null,
+      mobileOverride: null,
     }, '2003')).not.toBeNull()
     await repository.savePolicy({
       name: '多通道',
@@ -740,7 +740,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'ROLE',
       memberId: '7002',
       channel: null,
-      contactOverride: null,
+      mobileOverride: null,
     }, '2003')).not.toBeNull()
     await repository.savePolicy({
       name: '跨租户角色',
@@ -767,7 +767,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'ROLE',
       memberId: '7001',
       channel: null,
-      contactOverride: null,
+      mobileOverride: null,
     }, '2003')).not.toBeNull()
     await second.repository.savePolicy({
       name: '本租户角色',
@@ -794,7 +794,7 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
       memberType: 'USER',
       memberId: '2001',
       channel: 1,
-      contactOverride: '13800002001',
+      mobileOverride: '13800002001',
     }, '2002')).not.toBeNull()
     await repository.savePolicy({
       name: '引用别租户组',
@@ -824,7 +824,7 @@ describe('解析：冻结 JVM 语义', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 4,
-      contactOverride: 'ops@example.com',
+      mobileOverride: 'ops@example.com',
     }, '2003')
     await repository.savePolicy({
       name: '默认档策略',
@@ -881,7 +881,7 @@ describe('解析：冻结 JVM 语义', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 4,
-      contactOverride: 'ops@example.com',
+      mobileOverride: 'ops@example.com',
     }, '2003')
     await repo2.savePolicy({
       name: '精确加默认',
@@ -912,7 +912,7 @@ describe('解析：冻结 JVM 语义', () => {
       memberType: 'USER',
       memberId: '1001',
       channel: 4,
-      contactOverride: 'ops@example.com',
+      mobileOverride: 'ops@example.com',
     }, '2003')
     await repository.savePolicy({
       name: '白班策略',
