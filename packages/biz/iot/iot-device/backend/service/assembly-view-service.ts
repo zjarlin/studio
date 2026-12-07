@@ -42,6 +42,7 @@ import {
   type QueryOptions,
 } from '@zjarlin/grm-db/backend'
 import { businessError } from '@zjarlin/system-api/backend'
+import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import type {
   AssemblyProtocolConfiguration,
   AssemblyStateRow,
@@ -670,12 +671,21 @@ function asProtocol(value: AssemblyProtocolConfiguration | null) {
   }
 }
 
+/**
+ * 库里的 JSON 列 → 对象，**数字按 JVM 原文写法保留**。
+ *
+ * 分配置列里的条件阈值可能是超出安全整数范围的裸数字（`9007199254740993`）。
+ * 普通 `JSON.parse` 会把它舍成 `…992`，而后一次保存又把这个舍过的值写回，
+ * 几轮之后原文就永远没了。`parseJsonPreservingNumbers` 只在「JS 写法与原文不同」
+ * 时把数字换成 `JSON.rawJSON` 标记：序列化时写回原文，运行期比较由
+ * `condition-events.ts` 的 `jsonTokenText()` 分支识别。
+ */
 function parseJson<T>(value: unknown): T | null {
   if (value === null || value === undefined) return null
   const text = typeof value === 'string' ? value.trim() : ''
   if (text.length === 0 || text === '{}' || text === 'null') return null
   try {
-    const parsed: unknown = JSON.parse(text)
+    const parsed: unknown = parseJsonPreservingNumbers(text)
     return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as T : null
   } catch {
     return null

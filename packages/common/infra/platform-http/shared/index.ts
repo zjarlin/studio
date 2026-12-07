@@ -419,6 +419,7 @@ export {
   jsonSourceFidelityAvailable,
   parseJsonPreservingIntegers,
   parseJsonWithNumberSources,
+  rawJsonNumber,
   stringifyJsonPreservingIntegers,
   type NumberSources,
 } from "@zjarlin/json-kit/shared"

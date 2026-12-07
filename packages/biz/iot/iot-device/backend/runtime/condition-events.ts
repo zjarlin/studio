@@ -12,6 +12,8 @@
  * 再用 `bigint` 比较，整数与小数走同一套路径。
  */
 
+import { jsonTokenText } from '../../shared/json-token.ts'
+
 export interface ConditionEventLatch {
   /** 本次是否应触发事件；`false → true` 才返回 true。 */
   observe(matches: boolean | null): boolean
@@ -75,13 +77,25 @@ export function conditionMatches(condition: EventConditionValue, actual: unknown
  * 带到调用方。
  */
 export function isFiniteDecimalValue(value: unknown): boolean {
-  return decimalOf(value) !== undefined
+  return decimalOf(exactOf(value)) !== undefined
+}
+
+/**
+ * 事件阈值可能是保真标记（`JSON.rawJSON`）：请求体里的 19 位裸数字在反序列化时
+ * 被舍入，标记承载的是原文；从库里 JSON 列读回时保真解析同样会重建它。标记对象
+ * 不是 `number` 也不是 `string`，直接比较会当成非数值 —— 先取原文 token 再按十进制比较。
+ *
+ * 只在标记上生效：普通业务对象即使恰好带 `rawJSON` 键也不会被误认
+ * （`jsonTokenText()` 判原型与唯一键）。
+ */
+function exactOf(value: unknown): unknown {
+  return jsonTokenText(value) ?? value
 }
 
 /** 两侧都能表示为十进制数值时返回比较结果，否则返回 undefined（交给普通相等判定）。 */
 export function decimalComparison(left: unknown, right: unknown): number | undefined {
-  const leftDecimal = decimalOf(left)
-  const rightDecimal = decimalOf(right)
+  const leftDecimal = decimalOf(exactOf(left))
+  const rightDecimal = decimalOf(exactOf(right))
   if (leftDecimal === undefined || rightDecimal === undefined) return undefined
   return compareDecimal(leftDecimal, rightDecimal)
 }

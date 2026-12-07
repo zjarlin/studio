@@ -32,8 +32,10 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { connectionOf, eventOf, receiveIndexedBody } from '../controller/assembly-controller.ts'
+import { rawJsonNumber } from '@zjarlin/platform-http/shared'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
+import { conditionMatches, isFiniteDecimalValue } from '../runtime/condition-events.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 
@@ -853,6 +855,41 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+  test('19 位裸数字阈值：保存落库与读回都不丢原文', async () => {
+    await withFixture(async (fixture) => {
+      const saved = await saveRoundTrip(fixture, {
+        enabled: true,
+        productId: PRODUCT,
+        modelId: null,
+        components: [],
+        privateModel: JSON.stringify({
+          properties: { power: { type: 'number' } },
+          events: { alarm: { data: { type: 'number' } } },
+        }),
+        // 条件读取需要一条可读点位；请求体走 `eventOf` 之前先经过原文索引，
+        // 这里手工构造一个保真标记，等价于从 HTTP 请求体解析出来的值。
+        events: [{
+          key: 'alarm',
+          intervalMillis: 1000,
+          condition: {
+            propertyKey: 'power',
+            operator: 'GREATER',
+            value: rawJsonNumber('9007199254740993'),
+          },
+        }],
+      })
+      expect(saved.revision).toBe('4')
+      // 库里的列是 JSON 文本；读回后标记被保真解析重建，序列化写出的原文仍是
+      // 那个 19 位数字，不能是字符串，也不能是 `…992`。
+      expect(JSON.stringify({ value: saved.configuration.events[0]?.condition?.value }))
+        .toBe('{"value":9007199254740993}')
+      const stored = fixture.raw.exec(
+        `SELECT configuration FROM iot_interaction_binding WHERE id = ${EVENT_BINDING}`,
+      )?.[0]?.values?.[0]?.[0]
+      expect(String(stored)).toContain('"value":9007199254740993')
+    })
+  })
+
   test('停用草稿整段跳过协议码与地址检查（与 JVM 字节码同一条件）', async () => {
     await withFixture(async (fixture) => {
       const configuration = await roundTripConfiguration(fixture)
@@ -988,6 +1025,25 @@ describe('请求体默认值：逐条对齐 JVM 的合成默认构造器', () =>
     const events = body.events as readonly unknown[]
     expect(eventOf(events[0], origin).intervalMillis).toBe(99)
     expect(eventOf(events[1], origin).intervalMillis).toBe(86_400_001)
+  })
+
+  test('条件阈值是 19 位裸数字 → 保留原文，不退回舍入值', () => {
+    // `JSON.parse('9007199254740993')` 会给出 `…992`；请求体的原文索引是唯一
+    // 还能拿到真实阈值的入口。事件条件必须把原文带进后续保存与运行期比较，
+    // 否则 `GREATER 9007199254740993` 会在 `…992` 与 `…993` 之间答错。
+    const { body, origin } = parse(
+      '{"events":[{"key":"e","intervalMillis":1000,"condition":{"propertyKey":"p","operator":"GREATER","value":9007199254740993}}]}',
+    )
+    const event = eventOf((body.events as readonly unknown[])[0], origin)
+    const value = event.condition?.value
+    // 标记在序列化时写回数字字面量，接口类型仍是数字而不是字符串。
+    expect(JSON.stringify({ value })).toBe('{"value":9007199254740993}')
+    expect(isFiniteDecimalValue(value)).toBe(true)
+    // 边界语义按真实阈值判定：`…992` 不满足、`…993` 也不满足、`…994` 满足。
+    const condition = { propertyKey: 'p', operator: 'GREATER', value }
+    expect(conditionMatches(condition, 9_007_199_254_740_992)).toBe(false)
+    expect(conditionMatches(condition, 9_007_199_254_740_993)).toBe(false)
+    expect(conditionMatches(condition, 9_007_199_254_740_994)).toBe(true)
   })
 
   test('连接缺三个字段 → 5000 / 5000 / true；显式值覆盖默认', () => {

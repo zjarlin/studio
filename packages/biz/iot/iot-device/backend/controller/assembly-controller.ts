@@ -42,7 +42,9 @@ import {
 } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
+  exactIntegerTextAt,
   parseJsonWithNumberSources,
+  rawJsonNumber,
   platformError,
   visitTenantIdOf,
   type HttpContext,
@@ -1110,6 +1112,20 @@ function conditionOf(raw: Readonly<Record<string, unknown>> | null, origin: Orig
   // `value` 是 `Any`（非空）：缺键与 `null` 都是 400，但 `0` / `false` / `""` 合法。
   if (!Object.hasOwn(raw, 'value') || raw.value === null || raw.value === undefined) {
     throw assemblyBodyShapeError()
+  }
+  // 超过安全整数范围的裸数字 token 在 `JSON.parse` 时已经被舍入；旁表里还留着
+  // 原文。阈值写成 `9007199254740993` 时若直接用 `raw.value`，会静默变成
+  // `9007199254740992` —— 比较永远偏一位，落库后再读回也无法恢复。
+  //
+  // 这里用 `JSON.rawJSON` 标记承载原文：它序列化时写出数字字面量（不是字符串），
+  // 因而接口上的 `value: Any` 类型不变；读回 JSON 列时同一标记会被保真解析重建，
+  // 运行期比较则由 `condition-events.ts` 的 `jsonTokenText()` 取出原文。
+  const exact = exactIntegerTextAt(raw, 'value')
+  if (exact !== undefined && typeof raw.value === 'number') {
+    const tagged = rawJsonNumber(exact)
+    // 目标运行时（Bun / Node）都有 `rawJSON`；缺少时保留原值，与修复前同行为，
+    // 不会把接口值悄悄换成字符串。
+    if (tagged !== null) return { propertyKey, operator, value: tagged }
   }
   return { propertyKey, operator, value: raw.value }
 }
