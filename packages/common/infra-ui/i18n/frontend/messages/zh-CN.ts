@@ -45,6 +45,12 @@ export const messages: Record<string, string> = {
   'app.pageLoading': '正在加载页面…',
   'app.home': '首页',
   'app.menu': '切换菜单',
+  // 顶栏菜单搜索（`Ctrl/Cmd+K`）。三条都要：按钮的可读名称、弹窗里的占位、
+  // 以及「一条都没匹配上」时的空态 —— Element Plus 的 `no-match-text` / `no-data-text`
+  // 在 `ElSelect` 里是两个不同的插槽，缺一条就会在某种状态下露出英文默认值。
+  'app.menuSearch': '搜索菜单',
+  'app.menuSearchPlaceholder': '搜索菜单名称、路径或上级目录',
+  'app.menuSearchEmpty': '没有匹配的菜单',
   'app.closeMenu': '关闭菜单',
   'app.settings': '设置中心',
   'app.fullscreen': '全屏',

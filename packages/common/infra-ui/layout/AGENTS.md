@@ -6,7 +6,7 @@
 
 - `frontend/` 分为 `shell/` 与 `page/` 两个内聚切片，目录与导入边界遵循 [Studio 约束](../../../../AGENTS.md#目录与导入边界)；DI 入口仍是 `frontend/di.ts`（`@zjarlin/layout/di`）。
 - 布局通过 `@ui-kit/host` 读取宿主配置、会话、权限、词条和路由端口，不 import 宿主 `ui/src`。
-- 租户选择器、**顶栏主题切换**、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；本包不依赖 `system-tenant` 或 `system-user`。顶栏的主题按钮也必须走 `LayoutHeaderContribution`（`shell/theme-header.ts` + `di.ts` 的 `LayoutHeaderThemeCompiletimePlugin`），**不要再写回 `ShellHeader.vue` 的模板**：壳里只留需要窗口状态或 emit 的三个按钮（全屏 / 设置 / 头像），其余入口一律是贡献项。
+- 租户选择器、**顶栏菜单搜索 / 主题切换**、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；本包不依赖 `system-tenant` 或 `system-user`。顶栏的主题按钮也必须走 `LayoutHeaderContribution`（`shell/theme-header.ts` + `di.ts` 的 `LayoutHeaderThemeCompiletimePlugin`），**不要再写回 `ShellHeader.vue` 的模板**：壳里只留需要窗口状态或 emit 的三个按钮（全屏 / 设置 / 头像），其余入口一律是贡献项。
 - 插件从当前 Fiber 用 `ctx.di.contribute(Token, contribution)` 注册，消费侧一律 `useAll(Token)`。**不建注册表对象、不写 `Map<slot, items>`、不自己 `subscribe`** —— 容器就是那张表，`page-runtime.ts` 早就是这个读法。窄屏后台仍用后台 token；`route.meta.layout === 'mobile'`（源码同文件 `defineOptions({ layout: 'mobile' })`，兼容别名 `v-meta` 的 `layout` / 旧写法 `mobileScreen: true`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`；`layout: 'fullscreen'` 的页面（大屏驾驶舱）不挂任何壳，只消费 `MobileHeaderContribution`、`MobileNavContribution`、`MobileFooterContribution`。移动页底栏默认关闭：只有 `route.meta.mobileFooter === true`（源码 `defineOptions({ mobileFooter: true })`）才渲染注册型底栏，或在无贡献且宿主已注册 `van-tabbar` 时渲染"主页 / 我的"两个固定项（按路由名 `MobileHome` / `MyPageMobile` 现取地址，目录 URL 由运行期菜单配置决定）—— 两个固定入口、不读导航树，所以不是第二套菜单；有贡献时以贡献的为准。`mobileFooter` 未声明与 `false` 都隐藏。不按屏宽切壳或重复注册。
 
 - **设备身份不写进 URL。** 选壳的三个判据互不重叠：页面形状看 `meta.layout`（源码 `v-meta`）、
@@ -48,8 +48,8 @@
 | `布局运行时` | 只发布 `ctx.page` 页面查询接缝（`pageRuntime`）；扩展点不需要运行时服务 |
 | `布局扩展` | 把依赖包导出的 `./layout-plugin`（`virtual:layout-plugins`）投影成市场条目 |
 | `插件市场入口` | `contribute()` 一条 `LayoutHeaderContribution`（`PluginMarketLauncher`，`order: 120`） |
+| `顶栏菜单搜索` | `contribute()` 一条 `LayoutHeaderContribution`（`MenuSearchHeader`，`order: 90`）；`MenuSearch` 组件此前全仓 0 处挂载，`Ctrl/Cmd+K` 从未生效 |
 | `顶栏主题切换` | `contribute()` 一条 `LayoutHeaderContribution`（`ThemeToggle`，`order: 130`）；这条以前写死在 `ShellHeader.vue` 模板里 |
-| `Vant` | 注册移动端组件库并加载一次全局样式（`MobileLayout` 的 `van-tabbar` 底栏约定） |
 
 三条硬约束：
 
@@ -79,5 +79,5 @@
 
 宿主工作目录执行 `bun run test` 与 `bun run test:catalog`；后者覆盖贡献点的 Fiber 装载/卸载、
 `order` 排序与重复 `id` 报错、移动壳和 `expectedIds` 里的五个插件（`布局运行时` / `布局扩展` /
-`插件市场入口` / `顶栏主题切换` / `Vant`）。
+`插件市场入口` / `顶栏菜单搜索` / `顶栏主题切换`）。
 类型检查和构建按宿主 `ui/AGENTS.md` 的验证环境执行。

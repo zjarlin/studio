@@ -48,9 +48,25 @@ Element Plus 主题；不需要宿主 Sass 变量或原子 CSS 插件。
 方向键、Enter、Esc 和无结果提示，卸载时移除快捷键监听。关键词属于临时找菜单状态，不写进
 业务页面 URL。
 
-在消费仓库根执行 `bun run test:navigation`、`bun run typecheck:navigation`；浏览器回归运行
-`MENU_E2E_URL=http://127.0.0.1:<端口> bun run test:navigation:browser`，使用隔离权限与接口夹具，
-不需要真实账号。
+快捷键只在**恰好一个**修饰键（`Ctrl` 或 `Cmd`）时命中，并让位给输入框 / 文本域 / `select` /
+`contentEditable`、IME 组装中与长按重复：`Ctrl+Shift+K`、`Ctrl+Alt+K`、`Ctrl+Meta+K` 都不算命中。
+窄屏（`max-width: 767.9px`，与移动壳同一断点）用 CSS 隐藏按钮但保留弹窗与快捷键监听；根节点
+保持单元素，宿主透传的 `class` 才落得上。
+
+后端仓库里的挂载点是**布局包** `@zjarlin/layout` 的 `LayoutHeaderContribution`（`id:
+layout/menu-search`，`order: 90`，见 `packages/common/infra-ui/layout/frontend/shell/
+MenuSearchHeader.vue`），不是业务页面 —— 换一个宿主也不用手抄一遍挂载代码。
+
+回归命令（都在消费仓库根 / `ui` 下执行，`test:navigation` / `typecheck:navigation` /
+`test:navigation:browser` 这三个脚本名**并不存在**）：
+
+```bash
+cd studio && bun run test:ui-kit          # 纯函数：tests/navigation-search.test.mjs
+cd ui && bun run test:catalog             # 组件源码断言（vitest）
+cd ui && bun run typecheck                # vue-tsc
+cd ui && MENU_ADMIN_E2E_URL=http://127.0.0.1:<端口> \
+  bun run test:menu-admin:browser         # 真实浏览器：按钮位置、Cmd+K、过滤、跳转、空态
+```
 
 ## 拖拽排序
 

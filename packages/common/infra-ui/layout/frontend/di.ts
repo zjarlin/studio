@@ -8,6 +8,7 @@
 // | 布局扩展 | 直接把依赖包导出的 `./layout-plugin` 投影成市场条目 | 宿主 `cordis-plugins/layout.ts`（已删除） |
 // | 插件市场入口 | 把市场的 `PluginMarketLauncher` 贡献进 `LayoutHeaderContribution` | 宿主 `cordis-plugins/plugin-market-header.ts`（已删除） |
 // | 主题切换 | 把顶栏的深色/浅色按钮贡献进同一个槽位 | `ShellHeader.vue` 模板里写死的按钮 |
+// | 菜单搜索 | 把菜单搜索按钮（`Ctrl/Cmd+K`）贡献进同一个槽位 | `MenuSearch` 组件存在但从未挂载（端点点了没反应） |
 //
 // Vant 不再由本包注册（以前也是本文件的一个 `CompiletimePlugin`）：那是「主包替业务包装
 // 依赖」，桌面宿主也被迫挂上整套移动组件库。现在归消费它的页面包（`my-page-ui/di`），
@@ -32,6 +33,7 @@ import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
 import { pageRuntime } from './page/page-runtime.ts'
 import { LayoutHeaderContribution } from './shell/extensions.ts'
+import { MenuSearchHeaderContribution } from './shell/menu-search-header.ts'
 import { ThemeToggleHeaderContribution } from './shell/theme-header.ts'
 
 /**
@@ -174,5 +176,33 @@ export class LayoutHeaderThemeCompiletimePlugin extends CompiletimePlugin {
 
   override apply(root: Context): void {
     root.di.contribute(LayoutHeaderContribution, new ThemeToggleHeaderContribution())
+  }
+}
+
+/**
+ * 顶栏的**菜单搜索**按钮（`Ctrl/Cmd+K`）。
+ *
+ * 它和主题按钮一样是壳的内核能力：菜单树由本包的 `MENU_ITEMS` 提供、跳转用的是
+ * `vue-router` 的同一个 `router`，两者都不能借给业务包。区别在于**谁来画** ——
+ * 主题组件只读 `settings.dark`，而搜索要消费菜单数据，所以它是一条普通贡献
+ * （`shell/menu-search-header.ts`），而不是 `ShellHeader.vue` 里写死的第四个按钮；
+ * 壳里写死的按钮仍是全屏 / 设置 / 头像三个。
+ *
+ * `dependsOn` 只钉「布局运行时」：这条贡献不读 `ctx.page`，但要保证装载顺序上
+ * 与市场入口、主题按钮处在同一段（`plugin-order.test.ts` 断言完整序列）。
+ */
+@Single(CompiletimePlugin)
+export class LayoutHeaderMenuSearchCompiletimePlugin extends CompiletimePlugin {
+  readonly manifest: CompiletimePluginManifest = {
+    name: '顶栏菜单搜索',
+    description: '在顶栏提供菜单搜索按钮与 Ctrl/Cmd+K 快捷键。',
+    category: 'layout'
+  }
+
+  override readonly phase = 'after-app' as const
+  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin]
+
+  override apply(root: Context): void {
+    root.di.contribute(LayoutHeaderContribution, new MenuSearchHeaderContribution())
   }
 }

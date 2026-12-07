@@ -25,8 +25,9 @@
 | `ShellColumnsSidebar.vue` | 双栏侧栏：左栏一级菜单 + 右栏当前一级的子项；`collapsed` 只留左栏 |
 | `ShellMenuRail.vue` | 双栏左栏：一级菜单按钮，只 emit 选中项 |
 | `menuMode.ts` | 菜单形态与树切分纯函数（形态收敛、一级命中、双栏右列、叶级判定） |
-| `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 贡献块（租户 / 插件市场 / 主题）+ 全屏 / 设置 / 页面助手 / 头像。**壳里只写死三个按钮**：全屏（要 `useShellLayout` 的窗口状态）、设置（`emit('openSettings')` 归 `AdminLayout`）、头像（`UserMenu`）；其余入口一律是贡献项（除租户下拉与头像，其余一律 38px 图标按钮；助手只在 `LayoutHeaderAgentContribution` 有贡献时出现，组件与图标都由贡献方给，壳不引图标库） |
+| `ShellHeader.vue` | 顶栏：折叠按钮 + 面包屑 + 贡献块（菜单搜索 / 租户 / 插件市场 / 主题）+ 全屏 / 设置 / 页面助手 / 头像。**壳里只写死三个按钮**：全屏（要 `useShellLayout` 的窗口状态）、设置（`emit('openSettings')` 归 `AdminLayout`）、头像（`UserMenu`）；其余入口一律是贡献项（除租户下拉与头像，其余一律 38px 图标按钮；助手只在 `LayoutHeaderAgentContribution` 有贡献时出现，组件与图标都由贡献方给，壳不引图标库） |
 | `ThemeToggle.vue` / `theme-header.ts` | 顶栏主题按钮的组件与它的 `LayoutHeaderContribution`（`id: layout/theme-toggle`，`order: 130`），由 `di.ts` 的内核插件登记（见下节） |
+| `MenuSearchHeader.vue` / `menu-search-header.ts` | 顶栏菜单搜索的宿主半边（读 `MENU_ITEMS`、`router.push`、外链兜底）与它的贡献（`id: layout/menu-search`，`order: 90`），同样由 `di.ts` 的内核插件登记；纯展示组件仍是 `@ui-kit/components/navigation-menu` 的 `MenuSearch` |
 | `ShellFooter.vue` | 页脚：`footer · © 年份 站点名` |
 | `useShellLayout.ts` | 折叠 / 移动端抽屉 / 全屏状态与三个监听器（组件不各自 addEventListener） |
 | `TagsView.vue` | 页签条（独立的 DOM 结构与滚动逻辑，保持单独文件） |
@@ -91,10 +92,11 @@
 | `布局运行时` | **本包** `frontend/di.ts` | 只提供 `ctx.page` 页面查询接缝（`Page` 的 `getAll` 视图） |
 | `布局扩展` | **本包** `frontend/di.ts` | 把 `virtual:layout-plugins` 的每项注册成市场条目并装载，注册动作落在各自 Fiber 上 |
 | `插件市场入口` | **本包** `frontend/di.ts` | 把市场的 `PluginMarketLauncher` 作为一条 `LayoutHeaderContribution`（`order: 120`）`contribute()` 进容器 |
+| `顶栏菜单搜索` | **本包** `frontend/di.ts` | 把 `MenuSearchHeader` 作为一条 `LayoutHeaderContribution`（`order: 90`）`contribute()` 进容器；`MenuSearch` 组件以前在 ui-kit 里但全仓 0 处挂载，`Ctrl/Cmd+K` 从来没生效过 |
 | `顶栏主题切换` | **本包** `frontend/di.ts` | 把 `ThemeToggle` 作为一条 `LayoutHeaderContribution`（`order: 130`）`contribute()` 进容器；这条以前是 `ShellHeader.vue` 模板里写死的 `<button>` |
-| `Vant` | **本包** `frontend/di.ts` | 注册移动端组件库并加载一次全局样式（`MobileLayout` 的 `van-tabbar` 底栏约定） |
 
-五个插件都继承 `CompiletimePlugin`，市场卡片直接读类上的 `manifest`。**宿主一行都不用写** ——
+五个插件都继承 `CompiletimePlugin`，市场卡片直接读类上的 `manifest`。`Vant` 曾在这里，现已迁到真正消费它的
+`@zjarlin/mobile-ui/di`（那时属于「主包替业务包装依赖」，桌面宿主也被迫挂上整套移动组件库）。**宿主一行都不用写** ——
 `@zjarlin/layout/di` 被 import 就全部生效（`virtual:cordis-plugins` 会自动导入它）。
 
 依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包 peer；
@@ -333,6 +335,35 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 - `pageCacheKey` 里带上了 `getVisitTenantId()`：切租户后页面按新租户重新取数。只加 `watch` 不够——列表、选中项、草稿都是实例级状态，复用实例必串。
 - URL 不再承载项目：组态工作台只在 query 里保留 `tool` / `view` / `dash` / `mode` / `standalone`，租户走请求头 `tenant-id` / `visit-tenant-id`。
 
+## 顶栏菜单搜索
+
+顶栏最左边那个放大镜是 `Ctrl/Cmd+K` 的菜单搜索入口，同样是一条普通的 `LayoutHeaderContribution`：
+
+| 环节 | 落点 |
+| --- | --- |
+| 声明 | `frontend/shell/extensions.ts` 的 `LayoutHeaderContribution` |
+| 纯展示组件 | `@ui-kit/components/navigation-menu` 的 `MenuSearch.vue`（只 `emit('select', id)`，不跳转、不读权限） |
+| 宿主半边 | `frontend/shell/MenuSearchHeader.vue`：读 `MENU_ITEMS`（与侧栏、移动导航条同一份），点中后 `router.push(id)`；外链兜底 `window.open` |
+| 注册 | `frontend/shell/menu-search-header.ts` 的 `MenuSearchHeaderContribution`，由 `frontend/di.ts` 的 `LayoutHeaderMenuSearchCompiletimePlugin` 在 `apply` 里 `contribute()` |
+| 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(LayoutHeaderContribution)` |
+
+`order = 90`：排在租户选择器（100）之前，是右侧操作区最左边的入口（「先找再说」）。壳里写死的按钮
+仍然只有全屏 / 设置 / 头像三个 —— 搜索需要导航数据与 `router`，属于贡献项，不该写回模板。
+
+为什么不在 `ShellHeader.vue` 里直接挂 `MenuSearch`：那样「顶栏加一个入口」又多出一种写法
+（模板 vs 贡献），且壳要替搜索解决菜单树与跳转。现在壳只按 `order` 渲染贡献，`MENU_ITEMS` 的
+读取与路由跳转都留在本包壳层。
+
+注意两处实现细节：
+
+- **`MenuSearch.vue` 按文件路径直取**，不走 `@ui-kit/components/navigation-menu` 的 barrel：那个 barrel
+  同时 re-export `<script lang="tsx">` 的 `NavigationMenu.vue`，宿主 `vitest.catalog.config.ts` 没装 JSX
+  插件，值导入一次就会让用例在收集阶段挂成 `Failed to parse source … invalid JS syntax`。
+- 菜单树为空（独立预览、截图夹具）时整条贡献渲染成空 `<span>`：没有可搜的东西就不画一个点了没反应的按钮。
+
+**系统管理下的菜单会带「（已弃用）」后缀。** 这是 `markDeprecatedSystemMenus()` 在菜单装配期追加的
+（平台已退役业务项目维度），搜索结果按名称匹配，所以看到后缀是既有行为，不是搜索组件加的。
+
 ## 顶栏主题切换
 
 顶栏的深色 / 浅色按钮是一条普通的 `LayoutHeaderContribution`，不是壳模板里的写死按钮：
@@ -344,7 +375,7 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 | 注册 | `frontend/shell/theme-header.ts` 的 `ThemeToggleHeaderContribution`，由 `frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` 在 `apply` 里 `contribute()` |
 | 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(LayoutHeaderContribution)` |
 
-`order = 130`：贡献块内部的顺序是租户 `100` → 插件市场 `120` → 主题 `130`，主题因此落在贡献块末尾、
+`order = 130`：贡献块内部的顺序是菜单搜索 `90` → 租户 `100` → 插件市场 `120` → 主题 `130`，主题因此落在贡献块末尾、
 写死的全屏 / 设置之前 —— 与改造前模板里的位置逐位一致（`ui/scripts/verify-plugin-market-header.mjs`
 有几何断言，`ui/test/header-theme-contribution.test.ts` 另有「壳里不许再画一遍」的源码断言）。
 
