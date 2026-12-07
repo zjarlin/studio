@@ -11,8 +11,13 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, type Db } from '@zjarlin/grm-db/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { RuleCompileResult, RuleDraft, RuleLifecycleState } from '../../shared/index.ts'
 import { ruleSql } from '../rule-sql.ts'
+
+/** 与冻结 Kotlin `pageDefinitions()` 的上限一致：页号 1..100000、页大小 1..100。 */
+const MAX_PAGE_NO = 100_000
+const MAX_PAGE_SIZE = 100
 
 type RuleDbConnection = Pick<Db, 'connection' | 'query'>
 type Row = Record<string, unknown>
@@ -60,24 +65,45 @@ export class RuleRepository {
     // 规则一次性列出来，知道名称片段就能探测别人是否建过同编码规则。
     conditions.push(this.tenantPredicate(input.tenantId ?? null, params))
     if (input.keyword !== undefined && input.keyword !== '') {
-      params.push(`%${escapeLike(input.keyword.trim())}%`)
-      const p = this.slot(params.length)
-      conditions.push(`(LOWER(name) LIKE LOWER(${p}) ESCAPE '\\' OR LOWER(rule_code) LIKE LOWER(${p}) ESCAPE '\\')`)
+      // 冻结 Kotlin 写的是 `rule_code LIKE ? OR name LIKE ?`，两个占位符各绑一次。
+      // SQLite 的 `?` 每个只能消费一个参数，复用同一个占位符会让语句少一个值而
+      // 直接抛错；PG 的 `$n` 虽然可以复用，但为保持两种方言形状一致仍分开编号。
+      // 同时不再套 `LOWER()`：Kotlin 原样比较，PG 的 `LIKE` 大小写敏感、
+      // SQLite 的 `LIKE` 对 ASCII 不敏感，把两侧都包成小写会改变 PG 的既有结果。
+      const pattern = `%${escapeLike(input.keyword.trim())}%`
+      params.push(pattern)
+      const nameSlot = this.slot(params.length)
+      params.push(pattern)
+      const codeSlot = this.slot(params.length)
+      conditions.push(`(rule_code LIKE ${codeSlot} ESCAPE '\\' OR name LIKE ${nameSlot} ESCAPE '\\')`)
     }
     if (input.status !== undefined) {
       params.push(input.status)
       conditions.push(`status = ${this.slot(params.length)}`)
     }
+    // 分页范围与冻结 Kotlin `RuleEngineStore.pageDefinitions()` 同口径：
+    // `require(pageNo in 1..100_000 && pageSize in 1..100)`，越界直接报
+    // 「分页参数无效」。此前这里静默钳制到 1..100，于是 `pageSize=101` 的调用方
+    // 以为拿到了 101 行、实际只拿到 100 行，`pageSize=0` 还会被悄悄改成 1 行。
+    if (!Number.isInteger(input.pageNo) || input.pageNo < 1 || input.pageNo > MAX_PAGE_NO) {
+      throw platformError('validation', '分页参数无效')
+    }
+    if (!Number.isInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > MAX_PAGE_SIZE) {
+      throw platformError('validation', '分页参数无效')
+    }
     const where = conditions.join(' AND ')
-    const size = Math.min(Math.max(input.pageSize, 1), 100)
-    const offset = (Math.max(input.pageNo, 1) - 1) * size
+    const size = input.pageSize
+    const offset = (input.pageNo - 1) * size
 
     const { rows } = await this.db.query<Row>(
       `SELECT CAST(id AS TEXT) AS id, rule_code, name, description, status, `
       + `draft_version, ${this.jsonText('draft_dsl')} AS draft_dsl, `
       + `${this.jsonText('validation')} AS validation, published_version, `
       + `CAST(tenant_id AS TEXT) AS tenant_id, create_time, update_time FROM iot_rule_definition `
-      + `WHERE ${where} ORDER BY update_time DESC LIMIT ${this.slot(params.length + 1)} `
+      // 二级排序按主键补足：只按 update_time 排序时，同一毫秒写入的两条规则在
+      // LIMIT/OFFSET 翻页间可能换位，同一条规则会被重复返回或被整页跳过。
+      // 冻结 Kotlin 是 `ORDER BY update_time DESC,id DESC`，这里保持一致。
+      + `WHERE ${where} ORDER BY update_time DESC, id DESC LIMIT ${this.slot(params.length + 1)} `
       + `OFFSET ${this.slot(params.length + 2)}`,
       [...params, size, offset],
     )
