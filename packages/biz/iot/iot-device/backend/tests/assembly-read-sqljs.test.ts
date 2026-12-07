@@ -224,6 +224,7 @@ const SCHEMA: readonly string[] = [
     kind TEXT NOT NULL,
     interaction_key TEXT NOT NULL,
     state TEXT NOT NULL,
+    execution_token TEXT,
     input TEXT,
     result TEXT,
     created_at TIMESTAMP NOT NULL,

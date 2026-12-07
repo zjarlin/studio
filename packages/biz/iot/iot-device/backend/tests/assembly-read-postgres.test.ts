@@ -242,6 +242,7 @@ const SCHEMA: readonly string[] = [
     kind TEXT NOT NULL,
     interaction_key TEXT NOT NULL,
     state TEXT NOT NULL,
+    execution_token TEXT,
     input JSONB,
     result JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
