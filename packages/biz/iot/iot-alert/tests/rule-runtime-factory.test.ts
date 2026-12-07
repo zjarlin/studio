@@ -75,8 +75,10 @@ function createDb(seed: (db: Database) => void = () => undefined) {
       display_config TEXT, area_id INTEGER, project_id INTEGER, product_id INTEGER, tenant_id INTEGER
     );
     CREATE TABLE iot_product (
-      id INTEGER PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0, product_key TEXT
+      id INTEGER PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0, product_key TEXT,
+      category_id INTEGER
     );
+    CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE iot_node (
       id INTEGER PRIMARY KEY, kind TEXT NOT NULL, source_type TEXT, source_id INTEGER,
       tenant_id INTEGER, archived INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP NOT NULL

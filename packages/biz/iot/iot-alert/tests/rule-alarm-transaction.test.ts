@@ -61,7 +61,7 @@ function sqliteHarness(options: {
   const raw = new Database(':memory:')
   raw.exec(`
     CREATE TABLE iot_device (
-      id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER,
+      id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
       product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE iot_node (
@@ -72,6 +72,13 @@ function sqliteHarness(options: {
       device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
       PRIMARY KEY(device_node_id, identifier)
     );
+    CREATE TABLE base_node_relation (
+      from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+    );
+    CREATE TABLE iot_product (
+      id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE iot_fault_alarm (
       id INTEGER PRIMARY KEY, create_time INTEGER, update_time INTEGER, tenant_id INTEGER,
       deleted INTEGER NOT NULL DEFAULT 0, alarm_content TEXT, alarm_level TEXT,
@@ -84,8 +91,8 @@ function sqliteHarness(options: {
       tenant_id INTEGER, alarm_id INTEGER, event_type TEXT, from_state TEXT,
       to_state TEXT, note TEXT, occurred_at INTEGER
     );
-    INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
-      VALUES (${DEVICE_ID}, '1号泵', 'PUMP-001', 0, 1001, ${TENANT_ID}, 0);
+    INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+      VALUES (${DEVICE_ID}, '1号泵', 'PUMP-001', 1, 'OFFLINE', 1001, ${TENANT_ID}, 0);
     INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
       VALUES (${NODE_ID}, 'iot_device', ${DEVICE_ID}, 0, ${TENANT_ID});
   `)

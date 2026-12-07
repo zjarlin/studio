@@ -19,6 +19,8 @@ const ALL: readonly RuleComparisonOperator[] = [
   'EQ', 'NE', 'GT', 'GE', 'LT', 'LE', 'IN', 'NOT_IN', 'CONTAINS', 'NOT_CONTAINS', 'IS_NULL', 'IS_NOT_NULL',
 ]
 const NUMERIC: readonly RuleComparisonOperator[] = ['EQ', 'NE', 'GT', 'GE', 'LT', 'LE', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL']
+// Kotlin `EQUALITY_COMPARISONS`：关系属性不做大小比较。
+const EQUALITY: readonly RuleComparisonOperator[] = ['EQ', 'NE', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL']
 
 function fact(
   code: string,
@@ -54,7 +56,7 @@ const SOURCES: readonly RuleFactSourceDefinition[] = [
 ]
 
 /**
- * 静态基础事实对齐 JVM `RuleFactCatalog` 中设备本体的四项。
+ * 静态基础事实对齐 JVM `RuleFactCatalog` 中设备本体的事实定义。
  * 不定义 `product.status` 这类没有执行期取值的假事实：产品下设备状态
  * 应通过 `device.status` 配合聚合条件表达。遥测属性一律由
  * `thing-model-telemetry` provider 从物模型文档与已观测点位动态生成。
@@ -64,6 +66,11 @@ const FACTS: readonly RuleFactDefinition[] = [
   fact('device.code', '设备编码', 'STRING', 'ENTITY_PROPERTY', 'device', ALL),
   fact('device.name', '设备名称', 'STRING', 'ENTITY_PROPERTY', 'device', ALL),
   fact('device.productId', '产品编号', 'STRING', 'ENTITY_PROPERTY', 'device', ALL),
+  // 与冻结 Kotlin `RuleFactCatalog.COMMON_FACTS` 同名同路径：这两个字段从设备节点
+  // 的 PRODUCT 边读取产品名与产品分类名，用于按产品筛选/聚合规则；执行侧在
+  // `loadContexts()` 里填充，空关系写 null，不伪造空字符串。
+  fact('device.product.name', '所属产品名称', 'STRING', 'RELATION_PROPERTY', 'device', EQUALITY),
+  fact('device.product.category', '所属产品分类', 'STRING', 'RELATION_PROPERTY', 'device', EQUALITY),
 ]
 
 /** 与 JVM `ThingModelTelemetryFactProvider.CODE_PREFIX` 一致。 */

@@ -439,6 +439,7 @@ describe('遥测最新值的数字化原文', () => {
         name TEXT,
         device_key TEXT,
         status INTEGER,
+        device_status TEXT,
         product_id INTEGER,
         tenant_id INTEGER,
         deleted INTEGER NOT NULL DEFAULT 0
@@ -461,6 +462,10 @@ describe('遥测最新值的数字化原文', () => {
         component_key TEXT,
         instance_key TEXT
       );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
         device_node_id INTEGER NOT NULL,
         identifier TEXT NOT NULL,
@@ -468,8 +473,8 @@ describe('遥测最新值的数字化原文', () => {
         PRIMARY KEY(device_node_id, identifier)
       );
       ${ALARM_SQLITE_DDL}
-      INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
-        VALUES (1, '1号泵', 'PUMP-001', 1, 10, NULL, 0);
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
       INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
         VALUES (100, 'iot_device', 1, 0, NULL);
       INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
@@ -536,7 +541,7 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
     const raw = new Database(':memory:')
     raw.exec(`
       CREATE TABLE iot_device (
-        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER,
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
         product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_node (
@@ -550,6 +555,10 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
       CREATE TABLE iot_component_instance (
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
         device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
         PRIMARY KEY(device_node_id, identifier)
@@ -562,8 +571,8 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
         value TEXT, raw_value TEXT, quality TEXT NOT NULL,
         source_time INTEGER, error TEXT, provenance TEXT
       );
-      INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
-        VALUES (1, '1号泵', 'PUMP-001', 1, 10, NULL, 0);
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
       INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
         VALUES (100, 'iot_device', 1, 0, NULL);
       INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
@@ -631,6 +640,465 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
       expect(result.alarmsCreated).toBe(1)
       expect(captured[0]?.matched).toBe(true)
       expect(captured[0]?.facts['device.telemetry.reading']).toBe(95)
+    } finally {
+      raw.close()
+    }
+  })
+})
+
+describe('EVENT 节点收窄与作用对象互斥', () => {
+  test('事件节点不在规则作用对象内时不产生执行记录', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"number"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '95');
+    `)
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const scoped: RuleDsl = {
+      ...dsl,
+      scope: { rootFact: 'device', targets: { productIds: [], deviceIds: ['9999'] } },
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.telemetry.reading', operator: 'GT', right: 90 },
+      },
+      triggerModes: ['EVENT'],
+    }
+    const saved: unknown[] = []
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: scoped.ruleCode, name: scoped.name, dsl: scoped }),
+      saveExecution: async (input: unknown) => {
+        saved.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '603' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const own = await service.run({
+        versionId: 'v1', from: '', to: '', mode: 'EVENT', nodeIds: ['100'],
+      })
+      expect(own.executions).toEqual([])
+      expect(saved).toEqual([])
+
+      const miss = await service.run({
+        versionId: 'v1', from: '', to: '', mode: 'EVENT', nodeIds: ['200'],
+      })
+      expect(miss.executions).toEqual([])
+      expect(saved).toEqual([])
+    } finally {
+      raw.close()
+    }
+  })
+})
+
+describe('设备状态事实取连接状态而非启用状态', () => {
+  test('status=1 但 device_status=OFFLINE 时规则看到 OFFLINE，NULL 与空串归 UNKNOWN', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '启用但掉线', 'PUMP-001', 1, 'OFFLINE', 10, NULL, 0),
+               (2, '未知连接状态', 'PUMP-002', 0, NULL, 10, NULL, 0),
+               (3, '空连接状态', 'PUMP-003', 1, '', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL), (101, 'iot_device', 2, 0, NULL),
+               (102, 'iot_device', 3, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL'), (101, 10, 'MODEL'), (102, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"number"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '95'), (101, 'reading', '95'), (102, 'reading', '95');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const saved: Array<{ readonly facts: Row }> = []
+    const statusRule: RuleDsl = {
+      ...dsl,
+      ruleCode: 'status_probe',
+      name: '连接状态',
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'IS_NOT_NULL' },
+      },
+      triggerModes: ['SCHEDULE'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: statusRule.ruleCode, name: statusRule.name, dsl: statusRule }),
+      saveExecution: async (input: { readonly facts: Row }) => {
+        saved.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '604' } as never, { dispatch: async () => undefined } as never)
+    try {
+      await service.run({ versionId: 'v1', from: '', to: '', mode: 'SCHEDULE', limit: 10 })
+      const byName = new Map(saved.map((item) => [String(item.facts['device.name']), item.facts]))
+      expect(byName.get('启用但掉线')?.['device.status']).toBe('OFFLINE')
+      expect(byName.get('未知连接状态')?.['device.status']).toBe('UNKNOWN')
+      expect(byName.get('空连接状态')?.['device.status']).toBe('UNKNOWN')
+    } finally {
+      raw.close()
+    }
+  })
+})
+
+describe('产品关系事实', () => {
+  test('device.product.name / category 从 PRODUCT 边与产品分类表取值', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL), (200, 'iot_product', 10, 0, NULL),
+               (300, 'iot_product_category', 50, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL'), (100, 200, 'PRODUCT'), (200, 300, 'CLASSIFIES');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"number"}}}');
+      INSERT INTO iot_product(id, name, category_id) VALUES (10, '立式离心泵', 50);
+      INSERT INTO iot_product_category(id, name) VALUES (50, '水泵');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '95');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const saved: Array<{ readonly facts: Row }> = []
+    const productRule: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.product.name', operator: 'EQ', right: '立式离心泵' },
+      },
+      triggerModes: ['SCHEDULE'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: productRule.ruleCode, name: productRule.name, dsl: productRule }),
+      saveExecution: async (input: { readonly facts: Row }) => {
+        saved.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '605' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({ versionId: 'v1', from: '', to: '', mode: 'SCHEDULE' })
+      expect(result.alarmsCreated).toBe(1)
+      expect(saved[0]?.facts['device.product.name']).toBe('立式离心泵')
+      expect(saved[0]?.facts['device.product.category']).toBe('水泵')
+    } finally {
+      raw.close()
+    }
+  })
+})
+
+describe('设备可见集以图节点为准', () => {
+  // SQLite 的 tenant_id 列是 INTEGER，19 位编号在写入时会被舍入；这里使用
+  // 仍在 2^53 安全整数内的 15 位租户号，保持与生产表结构一致。19 位原文的
+  // 回归由上面的 PostgreSQL 方言夹具与规则数值比较用例承担。
+  const TENANT = '915076001300482'
+
+  test('节点已归属租户但设备行租户为空时仍然可见，全局槽位扫不到它', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"number"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '95');
+      ${ALARM_SQLITE_DDL}
+    `)
+    raw.run('UPDATE iot_node SET tenant_id = ? WHERE id = 100', [TENANT])
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    // 用静态事实而不是遥测字段：空租户的目录里看不到只属于大租户的物模型，
+    // 会先在编译期被拒绝，测不到可见集本身。
+    const rule: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+      },
+      triggerModes: ['SCHEDULE'],
+    }
+    let executedTenant: string | null | undefined
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: rule.ruleCode, name: rule.name, dsl: rule }),
+      saveExecution: async (input: { readonly tenantId?: string | null }) => {
+        executedTenant = input.tenantId
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '601' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const own = await service.run({
+        versionId: 'v1', from: '', to: '', mode: 'SCHEDULE', tenantId: TENANT,
+      })
+      expect(own.executions).toHaveLength(1)
+      expect(executedTenant).toBe(TENANT)
+      const alarmTenant = raw.query('SELECT tenant_id FROM iot_fault_alarm').get() as Row | null
+      expect(String(alarmTenant?.tenant_id)).toBe(TENANT)
+
+      // 空租户能看到 NULL 共享节点，但设备节点只属于 TENANT，因此能编译却扫不到
+      // 任何设备；这正是「设备行租户为空、节点已归属」时不能反向退回空槽位的守卫。
+      const shared = await service.run({
+        versionId: 'v1', from: '', to: '', mode: 'SCHEDULE', tenantId: null,
+      })
+      expect(shared.executions).toEqual([])
+      expect(shared.alarmsCreated).toBe(0)
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('节点已归档时即使设备未删除也不参与执行', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '已归档设备', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 1, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"number"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '95');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const archivedRule: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'CONDITION',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+      },
+      triggerModes: ['SCHEDULE'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: archivedRule.ruleCode, name: archivedRule.name, dsl: archivedRule }),
+      saveExecution: async (input: unknown) => input,
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '602' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({ versionId: 'v1', from: '', to: '', mode: 'SCHEDULE' })
+      expect(result.executions).toEqual([])
+      expect(result.alarmsCreated).toBe(0)
+      expect(raw.query('SELECT COUNT(*) AS n FROM iot_fault_alarm').get()).toEqual({ n: 0 })
     } finally {
       raw.close()
     }

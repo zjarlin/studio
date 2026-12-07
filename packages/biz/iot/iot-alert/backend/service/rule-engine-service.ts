@@ -638,7 +638,11 @@ export class RuleEngineService {
     const b = d.bindings()
     // 参数必须按 SQL 出现顺序加入：JOIN(1) → 租户 → WHERE 作用对象 → LIMIT。
     const sourceType = b.add('iot_device')
-    const tenantPredicate = d.allowsNullTenantOf(tenantId, 'd', b)
+    // 租户可见集挂 `iot_node`，与冻结 Kotlin `RuleQueryService.load()` 一致：
+    // `n.tenant_id IS NULL OR n.tenant_id = 当前租户`。`iot_device.tenant_id`
+    // 只用于读侧展示与告警回填，图节点才是归档与可见集的真源；按设备列过滤会
+    // 漏掉「节点已归属租户、设备行尚未补租户」的设备，也会把已归档节点跑进来。
+    const tenantPredicate = d.allowsNullTenantOf(tenantId, 'n', b)
     const selection = compiled.dsl.scope.targets
     const deviceParams = (selection?.deviceIds ?? []).map((id) => b.add(id))
     const productParams = (selection?.productIds ?? []).map((id) => b.add(id))
@@ -664,13 +668,42 @@ export class RuleEngineService {
     const rowLimit = b.add(limit)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
-      + `d.status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
-      + `${d.idColumn('d.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
+      // 规则目录里的 `device.status` 是连接/业务状态（ONLINE/OFFLINE/UNKNOWN），
+      // 对应 `iot_device.device_status`；`iot_device.status` 是启用状态整数，
+      // 两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
+      + `d.device_status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
+      + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
       + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
-      + `WHERE d.deleted = 0 AND ${tenantPredicate}${scopePredicate}${eventPredicate} ORDER BY d.id LIMIT ${rowLimit}`,
+      + `WHERE d.deleted = 0 AND n.archived = FALSE AND ${tenantPredicate}${scopePredicate}${eventPredicate} `
+      + `ORDER BY d.id LIMIT ${rowLimit}`,
       b.bindings,
     )
+    // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
+    // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
+    // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
+    const productNames = new Map<string, { name: string | null; category: string | null }>()
+    if (rows.length > 0) {
+      const pb = d.bindings()
+      const productNodes = rows.map((row) => pb.add(String(row.node_id ?? '')))
+      const products = await this.db.query<Row>(
+        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, p.name AS product_name, `
+        + `pc.name AS category_name FROM base_node_relation r `
+        + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
+        + `JOIN iot_product p ON p.id = pn.source_id `
+        + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
+        + `WHERE r.relation = 'PRODUCT' AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
+        pb.bindings,
+      )
+      for (const row of products.rows) {
+        const nodeId = String(row.node_id ?? '')
+        if (nodeId === '') continue
+        productNames.set(nodeId, {
+          name: nullableText(row.product_name),
+          category: nullableText(row.category_name),
+        })
+      }
+    }
     // 遥测事实按设备图节点取观测值；事实码与 catalog 的物模型属性一致。
     // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
     const telemetry = new Map<string, Record<string, unknown>>()
@@ -720,6 +753,8 @@ export class RuleEngineService {
       contexts: rows.map((row) => ({
         rootObjectId: String(row.device_id ?? ''),
         rootObjectName: String(row.name ?? ''),
+        // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
+        // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
         tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
         facts: {
           status: normalizeDeviceStatus(row.status),
@@ -728,6 +763,8 @@ export class RuleEngineService {
           'device.code': String(row.device_key ?? row.name ?? ''),
           'device.name': String(row.name ?? ''),
           'device.productId': String(row.product_id ?? ''),
+          'device.product.name': productNames.get(String(row.node_id ?? ''))?.name ?? null,
+          'device.product.category': productNames.get(String(row.node_id ?? ''))?.category ?? null,
           ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
           // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
           ...(factOverride ?? {}),
@@ -754,15 +791,17 @@ function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: strin
 }
 
 /**
- * 与 JVM `RuleQueryService.normalizeStatus` 对齐：iot_device.status 是整数列，
- * 直接 String() 得到 '1'/'0' 会和目录里的 ONLINE/OFFLINE/UNKNOWN 对不上。
+ * 设备连接状态归一：`iot_device.device_status` 存 ONLINE/OFFLINE 等文本，
+ * 历史数据里也可能出现 1/0/2 或 RUNNING。在线/离线映射与 JVM
+ * `RuleQueryService.normalizeStatus` 一致；NULL 与空串统一归入规则目录声明的
+ * UNKNOWN，避免执行事实出现编辑器无法表达的枚举值。
  */
-function normalizeDeviceStatus(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  const text = String(value)
+function normalizeDeviceStatus(value: unknown): string {
+  if (value === null || value === undefined) return 'UNKNOWN'
+  const text = String(value).toUpperCase()
   if (text === '1' || text === 'RUNNING' || text === 'ONLINE') return 'ONLINE'
   if (text === '0' || text === '2' || text === 'OFFLINE') return 'OFFLINE'
-  return text.toUpperCase()
+  return text === '' ? 'UNKNOWN' : text
 }
 
 function nullableText(value: unknown): string | null {
