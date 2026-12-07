@@ -57,7 +57,14 @@ export interface RuleRuntime {
   readonly dispatcher: RuleEventDispatcher
   readonly engine: RuleEngineService
   readonly notification: NotificationDispatcher
-  dispose(): void
+  /**
+   * 释放运行时并等待已开始的派发落定，`dispose()` 幂等。
+   *
+   * 事件订阅先停，避免关闭过程中还有新的派发进入引擎；已经进入引擎的规则执行
+   * 可能正在写告警与执行记录。调用方拿到 resolved Promise 之后才能关闭数据库
+   * 连接，否则关库会与在途写入竞态，且没有补扫。
+   */
+  dispose(): Promise<void>
 }
 
 /**
@@ -84,8 +91,10 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
     dispatcher,
     engine,
     notification: notifications,
-    dispose(): void {
-      attachment.dispose()
+    dispose(): Promise<void> {
+      // 事件订阅先停，再等已经开始的规则执行写完告警与执行记录。只退订不够：
+      // 调用方拿到 resolved Promise 之后会关闭数据库连接，在途派发仍在写库。
+      return attachment.drain()
     },
   }
 }

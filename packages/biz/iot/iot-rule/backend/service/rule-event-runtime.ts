@@ -38,7 +38,20 @@ export interface AttachRuleEventRuntimeOptions {
 
 /** 一次事件接线的生命周期；`dispose()` 幂等，重复调用不会重复退订。 */
 export interface RuleEventRuntimeAttachment {
+  /**
+   * 停止接收新事件，只做同步退订。
+   *
+   * 宿主在卸载插件树时不能保证后续还有机会异步等待；需要等已开始派发落定的
+   * 调用方应改用 `drain()`。`dispose()` 之后 `drain()` 仍会等待同一批在途任务。
+   */
   dispose(): void
+  /**
+   * 停止接收新事件并等待所有已开始的派发结束。
+   *
+   * 规则执行会写告警与执行记录，调用方必须在关闭数据库连接之前 `await` 它。
+   * 幂等：重复调用返回同一个 Promise。
+   */
+  drain(): Promise<void>
 }
 
 /**
@@ -53,41 +66,56 @@ export function attachRuleEventRuntime(
 ): RuleEventRuntimeAttachment {
   const { dispatcher, logger } = options
   let disposed = false
+  /** 已开始、尚未落定的派发；`drain()` 等它们全部结束。 */
+  const inFlight = new Set<Promise<void>>()
+  let draining: Promise<void> | undefined
+
+  /** 登记一次异步派发；失败已在调用处的 catch 里记录，不再向外抛。 */
+  const track = (dispatch: Promise<unknown>): void => {
+    // 派发结果只供原调用方统计，不影响关停；登记表统一收成 `Promise<void>`。
+    const settled = dispatch.then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      inFlight.delete(settled)
+    })
+    inFlight.add(settled)
+  }
 
   const onTelemetry = (event: RuleTelemetryEvent): void => {
     if (disposed) return
-    void dispatcher
+    track(Promise.resolve().then(() => dispatcher
       .dispatch(event, (error, versionId) => {
         logger?.warn('遥测触发的规则执行失败', {
           versionId,
           error: messageOf(error),
         })
-      })
+      }))
       .catch((error: unknown) => {
         logger?.warn('遥测触发的规则派发失败', {
           nodeId: event.nodeId,
           error: messageOf(error),
         })
-      })
+      }))
   }
 
   const onObserved = (event: RuleObservedEvent): void => {
     if (disposed) return
-    void dispatcher
+    track(Promise.resolve().then(() => dispatcher
       .dispatchObserved(event, (error, versionId) => {
         logger?.warn('事件触发的规则执行失败', {
           versionId,
           eventId: event.eventId,
           error: messageOf(error),
         })
-      })
+      }))
       .catch((error: unknown) => {
         logger?.warn('事件触发的规则派发失败', {
           eventId: event.eventId,
           nodeId: event.nodeId,
           error: messageOf(error),
         })
-      })
+      }))
   }
 
   let unsubscribeTelemetry: (() => void) | undefined
@@ -109,6 +137,26 @@ export function attachRuleEventRuntime(
       safeUnsubscribe(unsubscribeTelemetry, logger, '遥测总线退订失败')
       safeUnsubscribe(unsubscribeObserved, logger, '事件总线退订失败')
     },
+    drain(): Promise<void> {
+      // 先挡新事件并退订，再等已经开始的派发。重复调用共享同一个 Promise。
+      if (draining !== undefined) return draining
+      draining = (async () => {
+        thisDispose()
+        // Promise.all 在空集合上立即 resolve；派发集合在 finally 中自清理，
+        // 这里只等调用时刻已经在册的任务。
+        while (inFlight.size > 0) {
+          await Promise.all([...inFlight])
+        }
+      })()
+      return draining
+    },
+  }
+
+  function thisDispose(): void {
+    if (disposed) return
+    disposed = true
+    safeUnsubscribe(unsubscribeTelemetry, logger, '遥测总线退订失败')
+    safeUnsubscribe(unsubscribeObserved, logger, '事件总线退订失败')
   }
 }
 

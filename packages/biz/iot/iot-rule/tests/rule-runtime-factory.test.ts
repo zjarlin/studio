@@ -451,6 +451,62 @@ describe('独立进程规则运行时工厂', () => {
     }
   })
 
+  test('dispose 等已开始的规则派发写完再返回，期间不再接收新事件', async () => {
+    // 关停顺序是「退订 -> 等写库 -> 关连接」。若只退订就直接返回，调用方关库时
+    // 还在跑的规则执行会写失败，且没有补扫。这里把派发入口换成带闸门的探针，
+    // 证明 dispose() 会等这条在途派发落定，并且退订后不再接收新事件。
+    const state = { entered: 0, completed: 0 }
+    const gate = { release: undefined as undefined | (() => void) }
+    const { created, observed, sqlite } = runtime()
+    const original = created.dispatcher.dispatchObserved.bind(created.dispatcher)
+    created.dispatcher.dispatchObserved = async (event, onError) => {
+      state.entered += 1
+      await new Promise<void>((resolve) => { gate.release = resolve })
+      const result = await original(event, onError)
+      state.completed += 1
+      return result
+    }
+    try {
+      const first: RuleObservedEvent = {
+        eventId: '9007199254740993',
+        nodeId: '3001',
+        deviceId: '2001',
+        tenantId: null,
+        key: 'alarm',
+        source: 'opcua',
+        sourceTimeMillis: null,
+        receivedAtMillis: 1,
+        data: { Severity: 500 },
+      }
+      observed.emit(first)
+      await flushUntil(() => state.entered > 0)
+      expect(state.entered).toBe(1)
+
+      const disposal = created.dispose()
+      let settled = false
+      void disposal.then(() => { settled = true })
+      await Bun.sleep(10)
+      // 两条总线都已退订，但在途派发尚未落定，dispose 不能提前返回。
+      expect(observed.size).toBe(0)
+      expect(settled).toBe(false)
+      expect(state.completed).toBe(0)
+
+      // 退订之后到达的事件不再进入派发链。
+      observed.emit({ ...first, eventId: '9007199254740994', receivedAtMillis: 2 })
+      await Bun.sleep(0)
+      expect(state.entered).toBe(1)
+
+      gate.release?.()
+      await disposal
+      expect(settled).toBe(true)
+      expect(state.completed).toBe(1)
+    } finally {
+      gate.release?.()
+      await created.dispose()
+      sqlite.close()
+    }
+  })
+
   test('第二条订阅失败时第一条同步回滚，工厂抛出', () => {
     const { db } = createDb()
     const telemetry = memoryBus<RuleTelemetryEvent>()
