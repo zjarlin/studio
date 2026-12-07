@@ -200,6 +200,8 @@ function harness(options: {
   readonly activeAssembly?: ActiveAssembly
   /** 事件订阅建立后的连接状态；测试用它模拟服务端终止事件监控项。 */
   readonly isConnected?: () => boolean
+  /** 轮询落库抛错；用于复现同一采集任务内其它分支未被取消的路径。 */
+  readonly pollAppendError?: Error
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
@@ -218,7 +220,10 @@ function harness(options: {
     checkpoints: async () => options.checkpoint === undefined
       ? new Map()
       : new Map([[options.checkpoint.connectionId, options.checkpoint]]),
-    append: async () => true,
+    append: async () => {
+      if (options.pollAppendError !== undefined) throw options.pollAppendError
+      return true
+    },
     appendObservedEvent: async (current: Pick<AssemblyView, 'nodeId' | 'revision'>, event: StoredEvent) => {
       appendAttempt += 1
       options.onAppend?.(appendAttempt, event)
@@ -924,4 +929,31 @@ describe('CollectionWorker 事件订阅', () => {
       await worker.dispose()
     }
   })
+
+  test('同一任务的轮询失败会取消事件订阅并等待它退出', async () => {
+    // `collect()` 用 `Promise.all` 等待轮询与事件分支。轮询落库抛错时，若只让
+    // `Promise.all` 提前 reject，事件订阅仍绑在旧装配上；任务表随即删除，下一次
+    // tick 会再建一套订阅，旧订阅还可能把迟到事件写进同一个设备视图。
+    const { worker, eventCalls } = harness({
+      events: [subscriptionEvent('alarm')],
+      // 检查点已到期：轮询立即读并落库，订阅已在同一任务里建立。
+      checkpoint: { connectionId: 'c-opcua', nextPollAt: Date.now() - 1, failures: 0 },
+      pollAppendError: new Error('poll write failed'),
+    })
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      await worker.tick()
+      await waitFor(() => eventCalls.length === 1, '订阅建立')
+      await waitFor(() => eventCalls[0]?.cancelled === 1, '轮询失败后取消兄弟订阅')
+      // 再跑一轮确认任务表已清空且不会叠加第二套订阅；新任务会重新建一条。
+      await worker.tick()
+      await waitFor(() => eventCalls.length === 2, '下一轮重新建订')
+      expect(eventCalls[0]?.cancelled).toBe(1)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
 })

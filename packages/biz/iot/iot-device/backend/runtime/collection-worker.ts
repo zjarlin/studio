@@ -159,7 +159,7 @@ export class CollectionWorker {
   private start(active: ActiveAssembly): void {
     const controller = new AbortController()
     const task: RunningTask = { revision: active.revision, controller, done: Promise.resolve(), view: null }
-    task.done = this.collect(active, controller.signal, task)
+    task.done = this.collect(active, controller, task)
       .catch((error) => {
         console.warn(`[iot-worker] 设备 ${active.deviceId} 采集任务结束：${errorMessage(error)}`)
       })
@@ -192,7 +192,8 @@ export class CollectionWorker {
     }
   }
 
-  private async collect(active: ActiveAssembly, signal: AbortSignal, task: RunningTask): Promise<void> {
+  private async collect(active: ActiveAssembly, controller: AbortController, task: RunningTask): Promise<void> {
+    const signal = controller.signal
     const view = await this.views.view('device', active.deviceId, active.tenantId)
     // 先记下视图：后面任何一步抛错，收尾的 `flushHistory()` 才有视图可用。
     task.view = view
@@ -210,10 +211,23 @@ export class CollectionWorker {
     }
     this.warnUnsupportedEvents(view, connections)
     const eventTasks = this.eventTasks(view, connections, eventSchemas, signal)
-    await Promise.all([
+    // 轮询与事件分支共用同一个 AbortSignal，但 `Promise.all` 只会把首个失败抛给
+    // 调用方，不会替我们取消其它分支。若这里直接返回，事件订阅仍绑在旧装配上，
+    // 任务又已从表里删除，下一轮 tick 就会再起一套；旧订阅还能继续写迟到事件。
+    // 因此任一分支失败都先取消整台设备，再等其它分支完成清理，最后抛出原错误。
+    const branches = Promise.all([
       ...connections.map((connection) => this.pollConnection(view, connection, checkpoints, signal)),
       ...eventTasks,
     ])
+    try {
+      await branches
+    } catch (error) {
+      controller.abort()
+      // 等兄弟分支退出，但不能让它们的二次失败覆盖首个真实原因。取消后的分支
+      // 正常返回或抛出取消异常都不会改变最终抛给任务收尾的错误。
+      await branches.catch(() => undefined)
+      throw error
+    }
   }
 
   /** 只报告无法启动的事件；条件事件缺少可读点位或连接时同样明确告警。 */
