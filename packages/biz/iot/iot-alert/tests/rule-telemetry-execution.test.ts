@@ -179,6 +179,9 @@ describe('规则执行：动态物模型字段取真实遥测值', () => {
     expect(captured[0]?.facts['device.name']).toBe('1号泵')
 
     const deviceSql = seen.find((sql) => sql.includes('FROM iot_device d'))
+    expect(deviceSql).toContain('d.device_status AS status')
+    expect(deviceSql).toContain('n.tenant_id IS NULL')
+    expect(deviceSql).toContain('n.archived = FALSE')
     expect(deviceSql).toContain('CAST(d.id AS TEXT)')
     expect(deviceSql).not.toContain('CAST(device_id AS TEXT)')
     // 目录侧也会读 iot_aggregate_latest；用执行路径独有的节点列别名收窄选择器。
