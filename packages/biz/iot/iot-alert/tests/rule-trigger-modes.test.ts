@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
+import { RuleEngineController } from '../backend/controller/rule-engine-controller.ts'
+import { principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { RuleScheduler, RULE_SCHEDULER_LOCK_KEY } from '../backend/service/rule-scheduler.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
 
@@ -144,6 +146,106 @@ describe('周期复判调度器', () => {
     expect(runs).toHaveLength(0)
   })
 
+  test('周期执行按版本窗口回看历史，不再读 latest 当前值', async () => {
+    const runs: Array<Record<string, unknown>> = []
+    const scheduler = new RuleScheduler(
+      { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
+      {
+        scheduledTenants: async () => [null],
+        activeVersions: async () => [{
+          id: 'v-window',
+          queryPlan: { queryPlan: { window: { type: 'TUMBLING', duration: 'PT15M' } } },
+          dsl: { triggerModes: ['SCHEDULE'] },
+        }],
+      } as never,
+      { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
+    )
+    await scheduler.tick()
+    const run = runs[0] as { readonly from: string; readonly to: string; readonly limit: number }
+    expect(run.limit).toBe(10000)
+    expect(run.to).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    // 版本里声明 PT15M 时，周期复判必须回看 15 分钟，不能退回缺省 5 分钟。
+    expect(Date.parse(run.to) - Date.parse(run.from)).toBe(15 * 60 * 1000)
+  })
+
+  test('旧版编译产物没有窗口时回退读取 DSL 的 PT15M', async () => {
+    const runs: Array<Record<string, unknown>> = []
+    const scheduler = new RuleScheduler(
+      { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
+      {
+        scheduledTenants: async () => [null],
+        activeVersions: async () => [{
+          id: 'v-legacy-compiled',
+          // 旧发布行的 compiled 只有 dsl/fields/actionIds，不带 queryPlan.window。
+          dsl: {
+            triggerModes: ['SCHEDULE'],
+            when: {
+              type: 'AGGREGATE',
+              source: 'device',
+              window: { type: 'TUMBLING', duration: 'PT15M' },
+            },
+          },
+          queryPlan: {
+            dsl: {
+              triggerModes: ['SCHEDULE'],
+              when: {
+                type: 'AGGREGATE',
+                source: 'device',
+                window: { type: 'TUMBLING', duration: 'PT15M' },
+              },
+            },
+            fields: ['device.status'],
+            actionIds: ['alarm'],
+          },
+        }],
+      } as never,
+      { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
+    )
+    await scheduler.tick()
+    const run = runs[0] as { readonly from: string; readonly to: string }
+    // 冻结 Kotlin `runPublished()` 读发布版本的 queryPlan.window；旧 TS 发布行
+    // 没有那一层时，不能把 DSL 明明写着的 PT15M 丢成缺省 5 分钟。
+    expect(Date.parse(run.to) - Date.parse(run.from)).toBe(15 * 60 * 1000)
+  })
+
+  test('没有聚合窗口的版本回落到 Kotlin 的 5 分钟', async () => {
+    const runs: Array<Record<string, unknown>> = []
+    const scheduler = new RuleScheduler(
+      { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
+      {
+        scheduledTenants: async () => [null],
+        activeVersions: async () => [{
+          id: 'v-legacy',
+          queryPlan: { queryPlan: { fields: ['device.status'], window: null } },
+          dsl: { triggerModes: ['SCHEDULE'] },
+        }],
+      } as never,
+      { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
+    )
+    await scheduler.tick()
+    const run = runs[0] as { readonly from: string; readonly to: string }
+    expect(Date.parse(run.to) - Date.parse(run.from)).toBe(5 * 60 * 1000)
+  })
+
+  test('非法窗口时长不把回看长度算成零或 NaN', async () => {
+    const runs: Array<Record<string, unknown>> = []
+    const scheduler = new RuleScheduler(
+      { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
+      {
+        scheduledTenants: async () => [null],
+        activeVersions: async () => [{
+          id: 'v-bad-window',
+          queryPlan: { queryPlan: { window: { type: 'TUMBLING', duration: 'not-a-duration' } } },
+          dsl: { triggerModes: ['SCHEDULE'] },
+        }],
+      } as never,
+      { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
+    )
+    await scheduler.tick()
+    const run = runs[0] as { readonly from: string; readonly to: string }
+    expect(Date.parse(run.to) - Date.parse(run.from)).toBe(5 * 60 * 1000)
+  })
+
   test('单条规则失败不影响同轮其他规则', async () => {
     const errors: string[] = []
     const scheduler = new RuleScheduler(
@@ -161,5 +263,67 @@ describe('周期复判调度器', () => {
     expect(result.failed).toBe(1)
     expect(result.executed).toBe(1)
     expect(errors).toEqual(['v1'])
+  })
+})
+
+describe('规则控制器默认扫描上限', () => {
+  function controllerWithCapture(): {
+    readonly controller: RuleEngineController
+    readonly runs: Array<Record<string, unknown>>
+  } {
+    const runs: Array<Record<string, unknown>> = []
+    const service = {
+      run: async (input: Record<string, unknown>) => {
+        runs.push(input)
+        return { executions: [], alarmsCreated: 0, alarmsRecovered: 0 }
+      },
+    }
+    return { controller: new RuleEngineController(service as never), runs }
+  }
+
+  function context(): HttpContext {
+    return { principal: principal({ userId: 1, tenantId: '1' }), visitTenantId: '1' }
+  }
+
+  async function invokeRun(
+    controller: RuleEngineController,
+    path: string,
+    body?: string,
+  ): Promise<void> {
+    const withoutPrefix = path.startsWith('/admin-api') ? path.slice('/admin-api'.length) : path
+    const queryIndex = withoutPrefix.indexOf('?')
+    const routePath = queryIndex === -1 ? withoutPrefix : withoutPrefix.slice(0, queryIndex)
+    const search = queryIndex === -1 ? '' : withoutPrefix.slice(queryIndex)
+    const request = new Request(`http://contract.test${routePath}${search}`, body === undefined
+      ? { method: 'POST' }
+      : {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      })
+    await controller.routeApp.handle({
+      request,
+      path: routePath,
+      query: new URL(request.url).searchParams,
+      context: context(),
+    })
+  }
+
+  test('未传 limit 时控制器不把它改写成 50', async () => {
+    const { controller, runs } = controllerWithCapture()
+    await invokeRun(controller, '/admin-api/iot/general-rule-engine/run?versionId=1')
+    expect(runs[0]).not.toHaveProperty('limit')
+  })
+
+  test('显式 limit 仍然原样传给服务', async () => {
+    const { controller, runs } = controllerWithCapture()
+    await invokeRun(controller, '/admin-api/iot/general-rule-engine/run?versionId=1&limit=25')
+    expect(runs[0]).toMatchObject({ limit: 25 })
+  })
+
+  test('请求体里的 limit 在查询参数缺省时仍生效', async () => {
+    const { controller, runs } = controllerWithCapture()
+    await invokeRun(controller, '/admin-api/iot/general-rule-engine/run?versionId=1', JSON.stringify({ limit: 30 }))
+    expect(runs[0]).toMatchObject({ limit: 30 })
   })
 })

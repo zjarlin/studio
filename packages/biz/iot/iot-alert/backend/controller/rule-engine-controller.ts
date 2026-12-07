@@ -197,12 +197,15 @@ export class RuleEngineController extends ApiController {
             ? jsonBody<{ readonly limit?: number }>(rawBody, request).limit
             : undefined
           const mode = optionalText(legacySingleParameter(query, 'mode'))
+          // 未传 limit 时不要在这里写死数字：默认上限只保留在 RuleEngineService，
+          // 否则控制器会再次把扫描截断到旧值 50，绕过服务侧的 10,000 口径。
+          const limit = legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? bodyLimit
           return this.service.run({
             versionId: legacyIdentifier(legacySingleParameter(query, 'versionId'), 'versionId'),
             from: legacySingleParameter(query, 'from') ?? '',
             to: legacySingleParameter(query, 'to') ?? '',
             ...(mode === undefined ? {} : { mode }),
-            limit: legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? bodyLimit ?? 50,
+            ...(limit === undefined ? {} : { limit }),
             tenantId: tenantOf(context),
           })
         }, { detail: DOCS.run }),

@@ -141,6 +141,7 @@ function sqliteHarness(options: {
     },
   }
   const notifications: Row[] = []
+  const executions: Row[] = []
   const notification = {
     dispatch: async (event: Row): Promise<void> => {
       notifications.push(event)
@@ -154,7 +155,11 @@ function sqliteHarness(options: {
       dsl,
       tenantId: TENANT_ID,
     }),
-    saveExecution: async (input: Row) => input,
+    updateEpisode: async () => ({ id: '77' }),
+    saveExecution: async (input: Row) => {
+      executions.push(input)
+      return input
+    },
   }
   const service = new RuleEngineService(
     db as never,
@@ -163,7 +168,7 @@ function sqliteHarness(options: {
     outbox as never,
     notification as never,
   )
-  return { service, raw, transactionQueries, outboxEvents, notifications }
+  return { service, raw, transactionQueries, outboxEvents, notifications, executions }
 }
 
 describe('告警创建与 outbox 的事务边界', () => {
@@ -206,6 +211,9 @@ describe('告警创建与 outbox 的事务边界', () => {
       expect(String(payload?.eventId)).toBe('777')
       expect(payload?.alarmId).toBe((h.outboxEvents[0]?.payload as Row | undefined)?.alarmId)
       expect(h.notifications).toHaveLength(1)
+      expect(h.executions).toHaveLength(1)
+      expect(h.executions[0]?.episodeId).toBe('77')
+      expect(h.executions[0]?.evaluatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
 
       // SQLite 不应发送 PostgreSQL 的 advisory lock 语句。
       expect(h.transactionQueries.some((query) => query.sql.includes('pg_advisory_xact_lock'))).toBe(false)
@@ -340,6 +348,7 @@ function pgHarness() {
 
   const outboxEvents: Row[] = []
   const notifications: Row[] = []
+  const executions: Row[] = []
   const outbox = {
     appendInSession: async (_session: unknown, event: Row): Promise<string> => {
       outboxEvents.push(event)
@@ -353,7 +362,11 @@ function pgHarness() {
   }
   const store = {
     version: async () => ({ id: 'v1', ruleCode: dsl.ruleCode, name: dsl.name, dsl, tenantId: TENANT_ID }),
-    saveExecution: async (input: Row) => input,
+    updateEpisode: async () => ({ id: '77' }),
+    saveExecution: async (input: Row) => {
+      executions.push(input)
+      return input
+    },
   }
   const service = new RuleEngineService(
     db as never,
@@ -362,7 +375,7 @@ function pgHarness() {
     outbox as never,
     notification as never,
   )
-  return { service, alarms, lifecycle, acquiredKeys, poolWrites, outboxEvents, notifications }
+  return { service, alarms, lifecycle, acquiredKeys, poolWrites, outboxEvents, notifications, executions }
 }
 
 describe('PostgreSQL 并发创建同规则同设备的告警', () => {
@@ -381,6 +394,9 @@ describe('PostgreSQL 并发创建同规则同设备的告警', () => {
       expect(h.outboxEvents).toHaveLength(1)
       expect(emitted).toHaveLength(1)
       expect(h.notifications).toHaveLength(1)
+      // 两条并发执行都必须正确关联 episode，而不是只有先提交的那条有引用。
+      expect(h.executions).toHaveLength(2)
+      expect(h.executions.every((execution) => execution.episodeId === '77')).toBe(true)
       // 池上直接写告警/生命周期说明事务边界又破了。
       expect(h.poolWrites).toEqual([])
 

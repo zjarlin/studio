@@ -52,6 +52,7 @@ function harness(targets: RuleScopeTargetSelection | null, status: unknown = 'OF
   }
   const store = {
     version: async () => ({ id: 'v1', ruleCode: 'scope_test', name: '作用对象测试', dsl }),
+    updateEpisode: async (_input: unknown) => null,
     saveExecution: async (input: { readonly facts: Row }) => {
       facts.push(input.facts)
       return input
@@ -85,14 +86,14 @@ describe('作用产品/设备参与规则执行', () => {
     expect(query.sql).not.toContain('EXISTS')
     expect(query.sql).not.toContain('CAST(n.id AS TEXT) IN')
     expect(query.sql).not.toContain('?')
-    expect(query.bindings).toEqual(['iot_device', 50])
+    expect(query.bindings).toEqual(['iot_device', 10000])
   })
 
   test('选设备时按 iot_node.id 过滤', async () => {
     const h = harness({ productIds: [], deviceIds: ['3001'] })
     const query = await run(h)
     expect(query.sql).toContain('CAST(n.id AS TEXT) IN ($2)')
-    expect(query.bindings).toEqual(['iot_device', '3001', 50])
+    expect(query.bindings).toEqual(['iot_device', '3001', 10000])
     expect(query.sql).not.toContain('?')
   })
 
@@ -101,21 +102,21 @@ describe('作用产品/设备参与规则执行', () => {
     const query = await run(h)
     expect(query.sql).toContain("pr.relation = 'PRODUCT'")
     expect(query.sql).toContain('CAST(pr.to_node_id AS TEXT) IN ($2)')
-    expect(query.bindings).toEqual(['iot_device', '9001', 50])
+    expect(query.bindings).toEqual(['iot_device', '9001', 10000])
   })
 
   test('产品与设备同时选择时取并集', async () => {
     const h = harness({ productIds: ['9001'], deviceIds: ['3001'] })
     const query = await run(h)
     expect(query.sql).toContain(' OR ')
-    expect(query.bindings).toEqual(['iot_device', '3001', '9001', 50])
+    expect(query.bindings).toEqual(['iot_device', '3001', '9001', 10000])
   })
 
   test('EVENT 节点过滤是交集，不能被作用对象的 OR 绕过', async () => {
     const h = harness({ productIds: [], deviceIds: ['9999'] })
     const query = await run(h, ['3001'])
     expect(query.sql).toContain('AND (CAST(n.id AS TEXT) IN ($2)) AND CAST(n.id AS TEXT) IN ($3)')
-    expect(query.bindings).toEqual(['iot_device', '9999', '3001', 50])
+    expect(query.bindings).toEqual(['iot_device', '9999', '3001', 10000])
     expect(query.sql).not.toContain('?')
   })
 

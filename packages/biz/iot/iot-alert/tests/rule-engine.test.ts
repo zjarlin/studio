@@ -62,6 +62,30 @@ function context(facts: Record<string, unknown>): EvaluationContext {
 }
 
 describe('S3 规则编译器：DSL 校验', () => {
+  test('编译产物保留窗口与聚合指标，供周期复判构造回看窗口', () => {
+    const aggregate: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'agg_rule',
+      name: '聚合规则',
+      scope: { rootFact: 'device' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'device',
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        window: { type: 'TUMBLING', duration: 'PT15M' },
+        having: { metric: 'MATCH_RATIO', operator: 'GT', value: 0.5 },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['SCHEDULE'],
+      testSamples: [],
+    }
+    const compiled = new RuleCompiler(compilerCatalogView()).compile(aggregate)
+    expect(compiled.queryPlan.window).toEqual({ type: 'TUMBLING', duration: 'PT15M' })
+    expect(compiled.queryPlan.aggregate).toBe('MATCH_RATIO')
+    // 单事实条件规则没有窗口，编译产物里保留 null，不能被当成 0 时长。
+    expect(compiler.compile(conditionDsl('GT', 80)).queryPlan.window).toBeNull()
+  })
+
   test('合法 CONDITION 规则编译通过，queryPlan 含引用字段', () => {
     const result = compiler.validate(conditionDsl('GT', 80))
     expect(result.valid).toBe(true)

@@ -40,6 +40,18 @@ import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
 
 type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction'>
+
+/**
+ * 一次规则执行最多扫描的对象数。
+ *
+ * 冻结 Kotlin `run()` / `runPublished()` 都传 10_000；旧 TS 默认 50 会让第 51 台
+ * 之后的设备永远不参与周期复判与手动执行，页面上却显示规则已发布。
+ */
+export const RULE_SCAN_LIMIT = 10_000
+
+/** 模拟默认扫描 1,000 个对象（Kotlin `RuleSimulationInput.limit` 的缺省值）。 */
+const RULE_SIMULATION_LIMIT = 1_000
+
 type Row = Record<string, unknown>
 
 export interface RunResult {
@@ -160,7 +172,7 @@ export class RuleEngineService {
       compiled,
       input.from,
       input.to,
-      input.limit ?? 50,
+      input.limit ?? RULE_SIMULATION_LIMIT,
       false,
       [],
       tenantId,
@@ -276,7 +288,7 @@ export class RuleEngineService {
       compiled,
       input.from,
       input.to,
-      input.limit ?? 50,
+      input.limit ?? RULE_SCAN_LIMIT,
       true,
       input.nodeIds,
       tenantId,
@@ -288,6 +300,24 @@ export class RuleEngineService {
     for (const context of contexts) {
       const started = Date.now()
       const result = evaluate(compiled, context)
+      // 同一对象一次求值只取一个时刻：episode、告警与执行记录都用它，
+      // 不能各自取 Date.now() 导致三处审计时间出现毫秒级分叉。
+      const evaluatedAt = new Date().toISOString()
+      const tenantId = version.tenantId ?? context.tenantId ?? null
+      // episode 必须先于告警动作落库：告警、执行记录都引用同一次触发周期，
+      // 恢复时也由这里把 ACTIVE 收敛为 RECOVERED。统计字段只接受求值器已经
+      // 产生的有限 number；数据库编号或 19 位事实文本不得经过 Number()。
+      const episode = await this.store.updateEpisode({
+        ruleVersionId: String(version.id),
+        scopeObjectId: context.rootObjectId,
+        scopeObjectName: context.rootObjectName,
+        matched: result.matched,
+        matchRatio: finiteNumberFact(result.facts, 'matchRatio'),
+        matchedCount: finiteNumberFact(result.facts, 'matchedCount'),
+        totalCount: finiteNumberFact(result.facts, 'totalCount'),
+        tenantId,
+        evaluatedAt,
+      })
       const actionResults: Array<{ actionId: string; action: string; state: string; message?: string }> = []
       if (result.matched) {
         for (const action of compiled.dsl.then) {
@@ -339,17 +369,17 @@ export class RuleEngineService {
       }
       executions.push(await this.store.saveExecution({
         ruleVersionId: String(version.id),
-        episodeId: null,
+        episodeId: episode?.id ?? null,
         triggerMode: mode,
         matched: result.matched,
-        evaluatedAt: new Date().toISOString(),
+        evaluatedAt,
         durationMillis: Date.now() - started,
         rootObjectId: context.rootObjectId,
         rootObjectName: context.rootObjectName,
         facts: result.facts,
         evidence: [{ ...result.facts, matched: result.matched, reason: result.reason }],
         actionResults,
-        tenantId: version.tenantId ?? context.tenantId ?? null,
+        tenantId,
       }))
     }
     return { executions, alarmsCreated, alarmsRecovered }
@@ -885,6 +915,18 @@ function exactJsonNumber(token: string): number | string {
 
 function findAction(compiled: CompiledRule, id: string) {
   return compiled.dsl.then.find((action) => action.id === id)
+}
+
+/**
+ * 取 episode 统计事实里的有限 number。
+ *
+ * 求值器为聚合规则写入 `matchRatio` / `matchedCount` / `totalCount` 时本来就是
+ * 有限 number；19 位设备编号、阈值和其它精确十进制文本只作为 `string` 留在 facts。
+ * episode 的统计列因此只接受已经存在的有限 number，绝不把文本经 `Number()` 舍入。
+ */
+function finiteNumberFact(facts: Readonly<Record<string, unknown>>, key: string): number | null {
+  const value = facts[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 export function renderTemplate(

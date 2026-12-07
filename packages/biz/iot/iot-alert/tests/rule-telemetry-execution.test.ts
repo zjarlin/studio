@@ -150,6 +150,7 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, h
   const activeDsl = dslOverride ?? dsl
   const store = {
     version: async () => ({ id: 'v1', ruleCode: activeDsl.ruleCode, name: activeDsl.name, dsl: activeDsl }),
+    updateEpisode: async (_input: unknown) => null,
     saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
       captured.push({ facts: input.facts, matched: input.matched })
       return input
@@ -382,6 +383,33 @@ describe('模拟查询契约', () => {
     expect(result.estimatedTelemetryPoints).toBe(3)
   })
 
+  test('未传 limit 时模拟默认扫描 1000 个对象', async () => {
+    const h = harness('60', undefined, replayDsl)
+    await h.service.simulate({
+      dsl: replayDsl,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+    })
+    const index = h.seen.findIndex((sql) => sql.includes('FROM iot_device d'))
+    expect(index).toBeGreaterThan(-1)
+    // 冻结 Kotlin `RuleSimulationInput.limit` 默认 1000；旧 TS 的 50 会让
+    // 模拟只看到前 50 台，页面却显示“完整回放”。
+    expect(h.seenParams[index]?.at(-1)).toBe(1000)
+  })
+
+  test('未传 limit 时手动执行默认扫描 10000 个对象', async () => {
+    const h = harness('60', undefined, replayDsl)
+    await h.service.run({
+      versionId: 'v1',
+      from: '',
+      to: '',
+      mode: 'MANUAL',
+    })
+    const index = h.seen.findIndex((sql) => sql.includes('FROM iot_device d'))
+    expect(index).toBeGreaterThan(-1)
+    expect(h.seenParams[index]?.at(-1)).toBe(10000)
+  })
+
   test('当前值模式不把 latest 快照算成历史采样', async () => {
     const h = harness('60', undefined, replayDsl)
     const result = await h.service.simulate({ dsl: replayDsl, from: '', to: '' })
@@ -516,6 +544,7 @@ describe('遥测最新值的数字化原文', () => {
     }
     const store = {
       version: async () => ({ id: 'v1', ruleCode: highPrecision.ruleCode, name: highPrecision.name, dsl: highPrecision }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
         captured.push(input)
         return input
@@ -625,6 +654,7 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
     }
     const store = {
       version: async () => ({ id: 'v1', ruleCode: replay.ruleCode, name: replay.name, dsl: replay }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
         captured.push(input)
         return input
@@ -717,6 +747,7 @@ describe('EVENT 节点收窄与作用对象互斥', () => {
     const saved: unknown[] = []
     const store = {
       version: async () => ({ id: 'v1', ruleCode: scoped.ruleCode, name: scoped.name, dsl: scoped }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: unknown) => {
         saved.push(input)
         return input
@@ -815,6 +846,7 @@ describe('设备状态事实取连接状态而非启用状态', () => {
     }
     const store = {
       version: async () => ({ id: 'v1', ruleCode: statusRule.ruleCode, name: statusRule.name, dsl: statusRule }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: { readonly facts: Row }) => {
         saved.push(input)
         return input
@@ -905,6 +937,7 @@ describe('产品关系事实', () => {
     }
     const store = {
       version: async () => ({ id: 'v1', ruleCode: productRule.ruleCode, name: productRule.name, dsl: productRule }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: { readonly facts: Row }) => {
         saved.push(input)
         return input
@@ -999,6 +1032,7 @@ describe('设备可见集以图节点为准', () => {
     let executedTenant: string | null | undefined
     const store = {
       version: async () => ({ id: 'v1', ruleCode: rule.ruleCode, name: rule.name, dsl: rule }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: { readonly tenantId?: string | null }) => {
         executedTenant = input.tenantId
         return input
@@ -1093,6 +1127,7 @@ describe('设备可见集以图节点为准', () => {
     }
     const store = {
       version: async () => ({ id: 'v1', ruleCode: archivedRule.ruleCode, name: archivedRule.name, dsl: archivedRule }),
+      updateEpisode: async (_input: unknown) => null,
       saveExecution: async (input: unknown) => input,
     }
     const service = new RuleEngineService(db as never, {} as never, store as never,
