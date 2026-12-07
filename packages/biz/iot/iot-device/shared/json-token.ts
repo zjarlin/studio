@@ -12,3 +12,18 @@
 import { jsonTokenText } from '@zjarlin/platform-http/shared'
 
 export { jsonTokenText }
+
+/**
+ * 把一段**合法的 JSON 数字原文**包成保真标记（`JSON.rawJSON`）。
+ *
+ * 事件条件阈值在请求反序列化时要保留 19 位原文：`JSON.parse` 已经把值舍成
+ * 相邻的 double，唯一还能恢复的就是原文索引。这个标记在 `JSON.stringify` 时
+ * 写出数字字面量（不是字符串），接口上的 `value: Any` 类型因此不变；读回 JSON
+ * 列时保真解析会重建同类标记，运行期比较再由 {@link jsonTokenText} 取出原文。
+ *
+ * 运行期缺少 `JSON.rawJSON` 时返回 `null`，调用方退回普通值（与修复前同行为）。
+ */
+export function rawJsonNumber(text: string): unknown | null {
+  const factory = (JSON as unknown as { rawJSON?: unknown }).rawJSON
+  return typeof factory === 'function' ? (factory as (text: string) => unknown)(text) : null
+}

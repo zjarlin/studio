@@ -44,13 +44,13 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   exactIntegerTextAt,
   parseJsonWithNumberSources,
-  rawJsonNumber,
   platformError,
   visitTenantIdOf,
   type HttpContext,
   type NumberSources,
 } from '@zjarlin/platform-http/shared'
 import { EVENT_CONDITION_OPERATORS } from '../../shared/event-binding.ts'
+import { rawJsonNumber } from '../../shared/json-token.ts'
 import type {
   ActionBinding,
   ActionStep,

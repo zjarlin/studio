@@ -32,10 +32,10 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/grm-db/backend'
 import { connectionOf, eventOf, receiveIndexedBody } from '../controller/assembly-controller.ts'
-import { rawJsonNumber } from '@zjarlin/platform-http/shared'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { conditionMatches, isFiniteDecimalValue } from '../runtime/condition-events.ts'
+import { rawJsonNumber } from '../../shared/json-token.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 
