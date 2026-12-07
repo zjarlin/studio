@@ -11,7 +11,7 @@ import type { HistoryContext, HistorySession } from '../../backend/store/history
  *
  * ## 为什么读真迁移脚本而不是手抄 DDL
  *
- * 建表语句直接读 `backend-ts/migrations/host/sqlite/V20270116_100000__file_preview.sql`
+ * 建表语句直接读 `backend-ts/migrations/host/sqlite/V20270134_100000__file_preview.sql`
  * —— 手抄一份列集合会在下一次改迁移时悄悄漂移，症状是「用例全绿、真库 500」。
  * 读文件也顺带让「这条迁移能被 sql.js 执行」变成每次跑用例都验一次的事实
  * （`?N` 占位符、`length(blob)`、`ON CONFLICT (…) DO UPDATE` 都在真驱动上跑）。
@@ -24,7 +24,7 @@ import type { HistoryContext, HistorySession } from '../../backend/store/history
 const HERE = dirname(fileURLToPath(import.meta.url))
 const MIGRATION = resolve(
   HERE,
-  '../../../../../../backend-ts/migrations/host/sqlite/V20270116_100000__file_preview.sql',
+  '../../../../../../backend-ts/migrations/host/sqlite/V20270134_100000__file_preview.sql',
 )
 
 export const TENANT = '2002'

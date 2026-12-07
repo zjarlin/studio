@@ -29,7 +29,8 @@ interface CallInit {
 }
 
 /** 用例里的登录主体（路由层只判「有没有」）。 */
-const AUTHORIZED = { principal: { userId: 1, tenantId: 2002 }, visitTenantId: 2002, accessToken: 't' }
+// 租户号是 bigint 的十进制字符串；写成数字会在类型层与 `RouteHttpContext` 冲突。
+const AUTHORIZED = { principal: { userId: 1, tenantId: '2002' }, visitTenantId: '2002', accessToken: 't' }
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
 /**

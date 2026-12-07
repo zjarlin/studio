@@ -13,7 +13,7 @@ import type { MemorySession } from '../../backend/sql.ts'
  *
  * ## 用真迁移脚本，不手抄 DDL
  *
- * 建表语句直接读 `backend-ts/migrations/host/sqlite/V20270115_100000__memory.sql`
+ * 建表语句直接读 `backend-ts/migrations/host/sqlite/V20270133_100000__memory.sql`
  * —— 手抄一份列集合会在下一次改迁移时悄悄漂移，而症状是「用例全绿、真库 500」。
  * 读文件也顺带把「SQLite 迁移能不能被 sql.js 执行」变成每次跑用例都验一次的事实。
  *
@@ -32,7 +32,7 @@ import type { MemorySession } from '../../backend/sql.ts'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const MIGRATION = resolve(
   HERE,
-  '../../../../../../backend-ts/migrations/host/sqlite/V20270115_100000__memory.sql',
+  '../../../../../../backend-ts/migrations/host/sqlite/V20270133_100000__memory.sql',
 )
 
 /** 测试租户 / 用户：与宿主 `dev` 库的 admin 同值，断言里的字符串因此与线上同形。 */

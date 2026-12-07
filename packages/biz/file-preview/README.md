@@ -157,7 +157,7 @@ scripts/make-samples.mjs                  生成 5 份最小合法样张（不�
 
 ## 迁移
 
-`backend-ts/migrations/host/{postgres,sqlite}/V20270116_100000__file_preview.sql`，
+`backend-ts/migrations/host/{postgres,sqlite}/V20270134_100000__file_preview.sql`，
 表 `file_preview_history`（不是旧插件的 `preview_history`：本仓有 `system_file*`，裸
 `preview_history` 读起来像平台表）。两端方言差异只有三处：`BYTEA→BLOB`、
 `TIMESTAMPTZ→TEXT(ISO-8601)`、SQLite 侧 30 天边界由应用层算好传参（不在 SQL 里做日期运算）。
