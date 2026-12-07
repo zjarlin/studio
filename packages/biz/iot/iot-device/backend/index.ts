@@ -148,6 +148,15 @@ export {
 } from './service/opcua-credential-service.ts'
 export { SecretTextCipher } from './service/secret-text-cipher.ts'
 export { BindingPageService } from './service/binding-page-service.ts'
+// 协议接入配置的只读校验（`POST /iot/ingestion/config/validate`）；写侧
+// `CapabilityBindingRule` 也复用同一份逐条收集逻辑。
+export {
+  IngestionConfigValidationService,
+  ingestionConfigValidationInputOf,
+  validateIngestionConfig,
+  type IngestionConfigValidationInput,
+  type IngestionConfigValidationResult,
+} from './service/ingestion-config-validation-service.ts'
 // 写侧**业务规则**贡献点（`@Single(ContractWriteRule)`）：`iot/{driver,thing}-binding`
 // 的 create/upsert/update 由 `system-contract-crud` 的契约 CRUD 接管，这里只补
 // 它说不出来的那一层（能力清单校验、轮询配置校验）。

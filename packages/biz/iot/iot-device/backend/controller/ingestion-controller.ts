@@ -36,6 +36,7 @@ import {
   type IngestionPreviewBody,
   type IngestionPreviewMode,
 } from '../service/ingestion-preview-service.ts'
+import { IngestionConfigValidationService } from '../service/ingestion-config-validation-service.ts'
 
 /** 三条前缀与 Kotlin 的对应 `routeKey` 逐字一致。 */
 const DRIVER_BINDING_ROUTE_KEY = '/iot/driver-binding'
@@ -75,7 +76,7 @@ const INGESTION_TAG = '协议接入'
 type IngestionOperation =
   | 'DRIVER_BINDING_PAGE'
   | 'THING_BINDING_PAGE'
-  | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA'
+  | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA' | 'CONFIG_VALIDATE'
   | 'DECODE_PREVIEW' | 'ENCODE_PREVIEW'
 
 const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>> = {
@@ -83,6 +84,7 @@ const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>>
   THING_BINDING_PAGE: { summary: '分页查询点位绑定', tags: [INGESTION_TAG] },
   CONNECTION_SCHEMA: { summary: '查询连接绑定表单 schema', tags: [INGESTION_TAG] },
   BINDING_SCHEMA: { summary: '查询点位绑定表单 schema', tags: [INGESTION_TAG] },
+  CONFIG_VALIDATE: { summary: '校验协议接入配置', tags: [INGESTION_TAG] },
   DECODE_PREVIEW: { summary: '解码协议报文预览', tags: [INGESTION_TAG] },
   ENCODE_PREVIEW: { summary: '编码协议报文预览', tags: [INGESTION_TAG] },
 }
@@ -104,6 +106,7 @@ export class IngestionRoutes {
   constructor(
     @inject(BindingPageService) private readonly bindings: BindingPageService,
     @inject(IngestionPreviewService) private readonly preview: IngestionPreviewService,
+    @inject(IngestionConfigValidationService) private readonly configValidation: IngestionConfigValidationService,
   ) {
     this.driverBindingRouteApp = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
     this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
@@ -115,6 +118,15 @@ export class IngestionRoutes {
       .get('/binding-schema', () => {
         return genericSchemas().bindingSchema
       }, { detail: INGESTION_DETAILS.BINDING_SCHEMA })
+      .post('/config/validate', ({ rawBody, request }) => {
+        // 先按 `call.receive<T>()` 的判据过一遍通道（Content-Type / 空体 / 顶层形状），
+        // 再用保真解析拿「值 + 数字 token 原文」。两步必须是**同一次**解析的产物：
+        // `1.0` 与 `19 位整数` 的差别只在原文里，朴素解析已经把它抹掉。
+        receiveJsonBody(rawBody, request.headers.get('content-type'))
+        const parsed = parseJsonWithNumberSources(rawBody)
+        const body = parsed.value as Readonly<Record<string, unknown>>
+        return this.configValidation.validate(this.configValidation.inputOf(body, parsed.sources))
+      }, { detail: INGESTION_DETAILS.CONFIG_VALIDATE })
       .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), {
         detail: INGESTION_DETAILS.DECODE_PREVIEW,
       })

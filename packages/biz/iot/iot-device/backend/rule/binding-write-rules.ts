@@ -57,9 +57,9 @@
 import { Single } from '@zjarlin/cordis-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { ContractWriteRule, type ContractWriteValues } from '@zjarlin/system-contract-crud/backend'
-import { genericSchemas, listCapabilities } from '@zjarlin/iot-driver-ui/backend/catalog'
-import type { JsonSchema } from '@zjarlin/iot-driver-ui/shared'
+import { listCapabilities } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { parsePollingConfiguration } from './polling-configuration.ts'
+import { validateIngestionConfig } from '../service/ingestion-config-validation-service.ts'
 
 /**
  * 一条绑定写侧的规则基类：`models` 与调用顺序由子类给。
@@ -96,11 +96,10 @@ export class CapabilityBindingRule extends BindingWriteRule {
     const key = textOrNull(values.get('capabilityKey'))
     const configuration = jsonOf(values.get('configuration'))
     if (key === null) {
-      // 通用分支：schema 由 `ThingModelIngestionRuntime` 给（本仓是
-      // `genericSchemas()` 的静态还原）。`binding` 那一位区分两类绑定。
-      const schemas = genericSchemas()
-      const schema = this.isThingBinding(values) ? schemas.bindingSchema : schemas.connectionSchema
-      assertAgainstSchema(configuration, schema)
+      // 通用分支：schema 由 `ThingModelIngestionRuntime` 给（本仓是驱动包
+      // `genericSchemas()` 的静态还原，经共享校验器取用）。`binding` 那一位
+      // 区分两类绑定，`key` 为 null 时校验器走通用 schema。
+      assertConfiguration(configuration, this.isThingBinding(values), key)
       return
     }
     const capability = listCapabilities().find((item) => item.capabilityKey === key)
@@ -114,8 +113,7 @@ export class CapabilityBindingRule extends BindingWriteRule {
         `专有编解码能力版本不匹配: ${key}，配置为 ${version ?? 'null'}，当前为 ${capability.version}`,
       )
     }
-    const schema = this.isThingBinding(values) ? capability.bindingSchema : capability.configSchema
-    assertAgainstSchema(configuration, schema)
+    assertConfiguration(configuration, this.isThingBinding(values), key)
   }
 
   /**
@@ -207,58 +205,29 @@ export class PollingBindingRule extends BindingWriteRule {
 // ------------------------------------------------------------------ schema 校验
 
 /**
- * `DriverConfigValidator.validateNode` 的逐行还原。
+ * 写侧与只读端点共用同一份 schema 校验：逐条收集后再拼成一句。
  *
- * 四件事，顺序与 Kotlin 一致：
- *
- * 1. `type` 对不上 -> `$path 类型必须为 ${type}`（**当场 return**，不再往下看）
- * 2. `object` 的 `required` 缺项 -> `$path.$name 不能为空`（**一次收齐**，用 `；` 连）
- * 3. 每个已提交的属性递归下去（**只查提交过的**：schema 里的可选属性不判）
- * 4. `enum` 不在里面 -> `$path 必须是 a, b 之一`
- *
- * 第 2 条要注意 Kotlin 是 `filter { value[name] == null || value[name].isNull }` --
- * 值为 `null` 也算缺，而值为 `0` / `''` / `false` **不算**。实测支持这一条：
- * `{"host": ""}` 通过（空串不是 null），`{}` 报三条。
+ * 冻结 Kotlin 的 `DriverBindingValidator.validate()` 拿到
+ * `DriverConfigValidationResult` 后执行 `errors.joinToString("；")`，所以
+ * 「缺 host + port 类型不对」在写侧是一句 400，在只读端点是两条数组元素。
+ * 这里把拼接留在写侧，收集细节全在 `ingestion-config-validation-service.ts`，
+ * 两份实现不会再各改一半。
  */
-function assertAgainstSchema(value: unknown, schema: JsonSchema, path = '配置'): void {
-  const expected = (schema as { type?: string }).type
-  if (!matchesType(value, expected)) {
-    throw platformError('validation', `${path} 类型必须为 ${expected}`)
-  }
-  if (expected === 'object' && value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    const required = (schema as { required?: readonly string[] }).required ?? []
-    const missing = required.filter((name) => record[name] === null || record[name] === undefined)
-    if (missing.length > 0) {
-      throw platformError('validation', missing.map((name) => `${path}.${name} 不能为空`).join('；'))
-    }
-    const properties = (schema as { properties?: Record<string, JsonSchema> }).properties ?? {}
-    for (const [name, child] of Object.entries(properties)) {
-      if (!Object.hasOwn(record, name)) continue
-      assertAgainstSchema(record[name], child, `${path}.${name}`)
-    }
-  }
-  const allowed = (schema as { enum?: readonly string[] }).enum ?? []
-  if (allowed.length > 0 && !allowed.includes(String(value))) {
-    throw platformError('validation', `${path} 必须是 ${allowed.join(', ')} 之一`)
-  }
-}
-
-/** `DriverConfigValidator.matchesType` 的逐条对应（`matchesType` 是私有函数，照抄判据）。 */
-function matchesType(value: unknown, expected: string | undefined): boolean {
-  switch (expected) {
-    case undefined: return true
-    case 'object': return value !== null && typeof value === 'object' && !Array.isArray(value)
-    case 'array': return Array.isArray(value)
-    case 'string': return typeof value === 'string'
-    // Jackson 的 `isIntegralNumber()` 对 `1.0` 是 **false**（它不是整型节点）。
-    // 而 JSON.parse 把 `1.0` 变成 `1`（number），两者在这里已经分不开了 --
-    // 那是 `legacy-body.ts` 记着的那条已知偏离（原文丢了）。
-    case 'integer': return typeof value === 'number' && Number.isInteger(value)
-    case 'number': return typeof value === 'number'
-    case 'boolean': return typeof value === 'boolean'
-    default: return true
-  }
+function assertConfiguration(
+  configuration: Record<string, unknown> | null,
+  binding: boolean,
+  capabilityKey: string | null,
+): void {
+  /**
+   * 写侧的 `configuration` 来自 `contract-write.ts` 的 `objectColumnOf()`，
+   * 那是 `parseJsonPreservingIntegers()` 的产物：19 位整数的原文在全局旁表里，
+   * 由 `exactIntegerTextAt()` 兜底取到；**每个**数字 token 的原文（`1.0` 与 `1`
+   * 的差别）不在契约写侧的交付里。因此这里传 `sources: null`，退化为整型 number
+   * 判据。只读端点走 `parseJsonWithNumberSources()`，能区分两者 —— 差异已在
+   * `backend/tests/ingestion-config-validation.test.ts` 里钉住。
+   */
+  const result = validateIngestionConfig({ capabilityKey, config: configuration, binding, sources: null })
+  if (!result.valid) throw platformError('validation', result.errors.join('；'))
 }
 
 // ------------------------------------------------------------------ 取值

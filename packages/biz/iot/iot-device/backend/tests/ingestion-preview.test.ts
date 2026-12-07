@@ -7,6 +7,7 @@ import {
 } from '../controller/ingestion-controller.ts'
 import { BindingPageService } from '../service/binding-page-service.ts'
 import { IngestionPreviewService } from '../service/ingestion-preview-service.ts'
+import { IngestionConfigValidationService } from '../service/ingestion-config-validation-service.ts'
 
 /**
  * 协议接入的两条预览端点：路由注册、请求体形状、通用映射、错误语义与 19 位数字。
@@ -61,6 +62,7 @@ function application(): LegacyHttpApplication {
   const routes = new IngestionRoutes(
     { driverPage: () => { throw new Error('预览不应访问分页服务') } } as unknown as BindingPageService,
     new IngestionPreviewService(),
+    new IngestionConfigValidationService(),
   )
   const controller = new IngestionApiController(routes)
   return new LegacyHttpApplication({
@@ -103,6 +105,7 @@ describe('预览路由注册', () => {
     const routes = new IngestionRoutes(
       null as never,
       new IngestionPreviewService(),
+      new IngestionConfigValidationService(),
     )
     const specs = routes.ingestionRouteApp.routes
     for (const tail of ['decode-preview', 'encode-preview']) {
