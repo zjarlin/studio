@@ -295,6 +295,115 @@ describe('S3 规则求值器：比较算子与表达式组', () => {
     expect(result.matched).toBe(false)
     expect(result.reason).toBe('基线窗口缺少数据，本次不触发')
   })
+
+  /**
+   * CONTINUOUS 窗口的连续证据判定。
+   *
+   * 基线是冻结 Kotlin `RuleEvaluator.continuousEvidence()`：质量码必须精确等于
+   * `OK`、值必须是数值、窗口锚在最后一条样本，且任一相邻间隔超过 60 秒即判否。
+   * 四条断言各自钉住一处旧实现偏离，任何一条回退都会让这里变红。
+   */
+  test('聚合 CONTINUOUS 窗口：样本连续才计入命中', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCHED_COUNT', operator: 'EQ', value: 1 },
+    }
+    const compiled = compiler.compile(dsl)
+    /** 每秒一条、覆盖 5 分钟的连续样本。 */
+    const continuous = Array.from({ length: 301 }, (_, index) => ({
+      sampledAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+      quality: 'OK',
+      value: 90,
+    }))
+
+    const matched = evaluate(compiled, {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: continuous }],
+    })
+    expect(matched.matched).toBe(true)
+
+    // ① 质量码缺省不算 OK：整段样本没有质量码时，连续证据不成立。
+    const missingQuality = continuous.map(({ sampledAt, value }) => ({ sampledAt, value }))
+    const withoutQuality = evaluate(compiled, {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: missingQuality }],
+    })
+    expect(withoutQuality.matched).toBe(false)
+
+    // ② 非数值样本同样不计入：字符串状态不能延长连续区间。
+    const nonNumeric = continuous.map((sample) => ({ ...sample, value: 'RUNNING' }))
+    const withText = evaluate(compiled, {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: nonNumeric }],
+    })
+    expect(withText.matched).toBe(false)
+
+    // ③ 中间出现 61 秒空档即判否，后面的样本不能把空档「接上」。
+    const gapped = continuous.filter((_, index) => index < 100 || index > 160)
+    const withGap = evaluate(compiled, {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: gapped }],
+    })
+    expect(withGap.matched).toBe(false)
+  })
+
+  test('聚合 CONTINUOUS 窗口：跨度按末条样本锚定，不按首条样本锚定', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCHED_COUNT', operator: 'EQ', value: 1 },
+    }
+    const compiled = compiler.compile(dsl)
+    const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString()
+    // 首条样本到末条只隔 60 秒，远小于 5 分钟窗口；旧实现按首条锚定会误判通过。
+    const short = [
+      { sampledAt: at(0), quality: 'OK', value: 90 },
+      { sampledAt: at(30), quality: 'OK', value: 90 },
+      { sampledAt: at(60), quality: 'OK', value: 90 },
+    ]
+    const result = evaluate(compiled, {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: short }],
+    })
+    expect(result.matched).toBe(false)
+  })
+
+  test('聚合 CONTINUOUS 窗口：数值判定与 JVM 的 Number 同口径', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT2M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCHED_COUNT', operator: 'EQ', value: 1 },
+    }
+    const compiled = compiler.compile(dsl)
+    const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString()
+    const evaluateWith = (value: unknown) => evaluate(compiled, {
+      ...context({}),
+      items: [{
+        id: '1',
+        name: 'a',
+        facts: { temperature: 90 },
+        samples: [at(0), at(60), at(120)].map((sampledAt) => ({ sampledAt, quality: 'OK', value })),
+      }],
+    }).matched
+
+    // 19 位整数在 TS 侧是 `JSON.rawJSON` 标记（typeof 是 object），仍算数值样本。
+    const exact = Object.assign(Object.create(null) as Record<string, unknown>, { rawJSON: '9007199254740993' })
+    expect(evaluateWith(exact)).toBe(true)
+    // 字符串 `"90"` 在 JVM 的 `as? Number` 下不是数值；放宽会与基线分叉。
+    expect(evaluateWith('90')).toBe(false)
+    expect(evaluateWith(true)).toBe(false)
+    expect(evaluateWith(null)).toBe(false)
+  })
 })
 
 describe('规则告警内容模板', () => {

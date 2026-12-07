@@ -16,6 +16,7 @@ import type {
   RuleWhenDsl,
 } from '../../shared/index.ts'
 import type { CompiledRule } from './rule-compiler.ts'
+import { jsonTokenText } from '@zjarlin/platform-wire/backend'
 import { compareDecimal, decimalTextOf, parseDecimal } from './rule-number.ts'
 
 export interface EvaluationItem {
@@ -28,6 +29,13 @@ export interface EvaluationItem {
 export interface Sample {
   readonly sampledAt: string
   readonly quality?: string | null
+  /**
+   * 采样值本身。冻结 Kotlin `continuousEvidence()` 用
+   * `(sample.value as? Number) != null` 过滤，非数值样本不参与连续窗口的跨度
+   * 判定。TS 侧 19 位整数以 `JSON.rawJSON` 标记出现（`typeof` 是 object），
+   * 这里用 `jsonTokenText()` 把它与普通数字一起认作数值。
+   */
+  readonly value?: unknown
 }
 
 export interface EvaluationContext {
@@ -217,26 +225,53 @@ function compareByOperator(comparison: number, operator: RuleComparisonOperator)
   }
 }
 
+/**
+ * 连续窗口判定，逐条对齐冻结 Kotlin `RuleEvaluator.continuousEvidence()`：
+ *
+ * 1. 只保留质量 `OK` 且值是数值的样本。Kotlin 的 `quality == "OK"` 是精确比较，
+ *    所以缺省质量码不计入；旧 TS 把 `undefined` / `null` 也当成 OK，会让没有
+ *    质量码的行凭空延长连续区间。
+ * 2. 窗口锚定在**最后一条**样本：跨度必须覆盖 `[末条 - 窗口, 末条]`。旧实现按
+ *    首条样本计算跨度，短窗口可能被一段较早的孤立样本满足。
+ * 3. 相邻样本间隔超过 60 秒即判否。旧实现把超过 60 秒的间隔当成「重新锚定」
+ *    继续向后找，等于承认一段没有数据的空档也是连续证据。
+ */
 function continuousEvidence(samples: readonly Sample[], durationMs: number): boolean {
   if (durationMs === 0) return true
-  const ok = samples
-    .filter((sample) => sample.quality === undefined || sample.quality === null || sample.quality === 'OK')
-    .map((sample) => ({ ...sample, time: Date.parse(sample.sampledAt) }))
+  if (samples.length === 0) return false
+  const ordered = samples
+    .filter((sample) => sample.quality === 'OK' && isNumericSample(sample.value))
+    .map((sample) => ({ time: Date.parse(sample.sampledAt) }))
     .filter((sample) => Number.isFinite(sample.time))
     .sort((a, b) => a.time - b.time)
-  if (ok.length === 0) return false
-  const first = ok[0] as { readonly time: number }
-  const last = ok[ok.length - 1] as { readonly time: number }
-  if (last.time < first.time + durationMs) return false
-  let anchor = 0
-  for (let i = 1; i < ok.length; i += 1) {
-    const previous = ok[i - 1] as { readonly time: number }
-    const current = ok[i] as { readonly time: number }
-    if (current.time - previous.time > MAX_SAMPLE_GAP_MS) anchor = i
+  if (ordered.length === 0) return false
+  const end = ordered[ordered.length - 1] as { readonly time: number }
+  const start = end.time - durationMs
+  const first = ordered[0] as { readonly time: number }
+  if (first.time > start) return false
+  let previous = first.time
+  for (let i = 1; i < ordered.length; i += 1) {
+    const current = ordered[i] as { readonly time: number }
+    if (current.time - previous > MAX_SAMPLE_GAP_MS) return false
+    previous = current.time
   }
-  const tail = ok[ok.length - 1] as { readonly time: number }
-  const head = ok[anchor] as { readonly time: number }
-  return tail.time >= head.time + durationMs
+  // 末条样本到窗口末端的时间差由排序保证为 0；保留这条判断是为了与 Kotlin
+  // 的 `Duration.between(previous, end) <= MAX_SAMPLE_GAP` 结构一致。
+  return end.time - previous <= MAX_SAMPLE_GAP_MS
+}
+
+/**
+ * 样本值是否为数值。
+ *
+ * 与冻结 Kotlin 的 `(sample.value as? Number) != null` 同口径：普通数字与
+ * `JSON.rawJSON` 保真数都算，布尔、字符串、null 与普通对象都不算。字符串
+ * `"90"` 在 JVM 上不是 Number，若在这里放宽会让同一批样本在两处得出不同结论。
+ */
+function isNumericSample(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'bigint') return true
+  const token = jsonTokenText(value)
+  return token !== undefined && parseDecimal(token) !== null
 }
 
 function parseDuration(text: string): number {
