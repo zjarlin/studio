@@ -42,7 +42,7 @@ import {
   type QueryOptions,
 } from '@zjarlin/grm-db/backend'
 import { businessError } from '@zjarlin/system-api/backend'
-import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
+import { parseJsonPreservingUnsafeIntegers } from '../../shared/json-token.ts'
 import type {
   AssemblyProtocolConfiguration,
   AssemblyStateRow,
@@ -395,7 +395,7 @@ export class AssemblyViewService {
           steps: Array.isArray(parsed?.steps) ? parsed.steps : [],
         } as ActionBinding)
       } else if (interaction.kind === 'EVENT') {
-        const parsed = parseJson<Partial<EventBinding>>(binding.row.configuration)
+        const parsed = parseEventBinding(binding.row.configuration)
         events.push({
           ...(parsed ?? {}),
           key,
@@ -671,22 +671,36 @@ function asProtocol(value: AssemblyProtocolConfiguration | null) {
   }
 }
 
-/**
- * 库里的 JSON 列 → 对象，**数字按 JVM 原文写法保留**。
- *
- * 分配置列里的条件阈值可能是超出安全整数范围的裸数字（`9007199254740993`）。
- * 普通 `JSON.parse` 会把它舍成 `…992`，而后一次保存又把这个舍过的值写回，
- * 几轮之后原文就永远没了。`parseJsonPreservingNumbers` 只在「JS 写法与原文不同」
- * 时把数字换成 `JSON.rawJSON` 标记：序列化时写回原文，运行期比较由
- * `condition-events.ts` 的 `jsonTokenText()` 分支识别。
- */
 function parseJson<T>(value: unknown): T | null {
   if (value === null || value === undefined) return null
   const text = typeof value === 'string' ? value.trim() : ''
   if (text.length === 0 || text === '{}' || text === 'null') return null
   try {
-    const parsed: unknown = parseJsonPreservingNumbers(text)
+    const parsed: unknown = JSON.parse(text)
     return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as T : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 事件绑定配置 → 对象，**只保留超出安全整数范围的整数原文**。
+ *
+ * 条件阈值可能是裸的 19 位整数（`9007199254740993`）。普通 `JSON.parse` 会把它
+ * 舍成 `…992`，下一次保存又把这个舍过的值写回，几轮之后原文就永远没了。这里
+ * 只对事件绑定用保真解析：事件配置里没有参与工程换算的数值，条件阈值在运行期
+ * 由 `condition-events.ts` 的 `jsonTokenText()` 取出原文比较；动作步骤与点位参数
+ * 仍走普通解析，浮点值保持 `number`，不会被标记影响写入换算。
+ */
+function parseEventBinding(value: unknown): Partial<EventBinding> | null {
+  if (value === null || value === undefined) return null
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (text.length === 0 || text === '{}' || text === 'null') return null
+  try {
+    const parsed: unknown = parseJsonPreservingUnsafeIntegers(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Partial<EventBinding>
+      : null
   } catch {
     return null
   }

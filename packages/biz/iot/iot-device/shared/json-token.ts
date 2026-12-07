@@ -27,3 +27,26 @@ export function rawJsonNumber(text: string): unknown | null {
   const factory = (JSON as unknown as { rawJSON?: unknown }).rawJSON
   return typeof factory === 'function' ? (factory as (text: string) => unknown)(text) : null
 }
+
+/**
+ * 解析 JSON 文本，只把**超出安全整数范围**的整数 token 换成本地保真标记。
+ *
+ * 为什么不用 `parseJsonPreservingNumbers()`：那个函数为了匹配 JVM 的浮点写法，
+ * 会把 `20.0` 这类值也换成标记；装配 JSON 里的动作步骤值和点位参数随后会进入
+ * 工程换算，标记不是 `number`，会让一条合法写入被判成「非数值」。这里只处理
+ * 确实会因 `number` 中转而改变值的整数 token，浮点与安全整数原样保留。
+ *
+ * 非法 JSON 直接抛错，由调用方沿用原有的「坏行按缺失处理」策略。
+ */
+export function parseJsonPreservingUnsafeIntegers(text: string): unknown {
+  return JSON.parse(text, function reviver(
+    this: unknown,
+    _key: string,
+    node: unknown,
+    context?: { readonly source?: string },
+  ): unknown {
+    if (typeof node !== 'number' || typeof context?.source !== 'string') return node
+    if (!/^-?\d+$/.test(context.source) || Number.isSafeInteger(node)) return node
+    return rawJsonNumber(context.source) ?? node
+  } as never)
+}
