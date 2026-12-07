@@ -19,7 +19,7 @@
  * 归一，19 位雪花号不经 `number`。保存类端点返回显式 JSON 响应，避免 Elysia
  * 把数字形态的字符串再解析成 `number`。
  */
-import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import {
   ApiController,
   defineRouteApp,
@@ -45,6 +45,7 @@ import type {
 } from '../../shared/index.ts'
 import { NotificationDispatcher } from '../service/notification-dispatcher.ts'
 import { NotifyRepository } from '../service/notify-repository.ts'
+import { instantMillisOrNull } from '../service/instant.ts'
 import { NotifyResolveService, type NotifyEvent } from '../service/notify-resolve-service.ts'
 
 const ROUTE_KEY = '/iot/notify-policy'
@@ -93,12 +94,12 @@ export class NotifyPolicyController extends ApiController {
       app
         .get('/list', ({ context }) => {
           requireLegacyPrincipal(context)
-          return this.store.listPolicies()
+          return this.store.listPolicies(visitTenantIdOf(context))
         }, { detail: DOCS.list })
         .post('/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          return jsonResponse(await this.store.savePolicy(policyOf(body)))
+          return jsonResponse(await this.store.savePolicy(policyOf(body), visitTenantIdOf(context)))
         }, { detail: DOCS.save })
         .delete('/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -106,16 +107,22 @@ export class NotifyPolicyController extends ApiController {
         }, { detail: DOCS.remove })
         .post('/resolve', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          return this.resolveService.resolve(json(rawBody, request.headers.get('content-type')))
+          const event = json<NotifyEvent>(rawBody, request.headers.get('content-type'))
+          // 未显式给 tenantId 时回退到访问租户；显式值时保留事件自己的归属。
+          return this.resolveService.resolve({
+            ...event,
+            tenantId: event.tenantId ?? visitTenantIdOf(context),
+          })
         }, { detail: DOCS.resolve })
         // `/dispatch`：按事件解析策略并真实投递（含回执落库），与 JVM Dispatcher 同序。
         .post('/dispatch', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = json<NotifyEvent | ResolveResult>(rawBody, request.headers.get('content-type'))
+          const tenantId = visitTenantIdOf(context)
           if ('plans' in body) {
-            return this.dispatcher.dispatchPlans(body.plans, null)
+            return this.dispatcher.dispatchPlans(body.plans, tenantId)
           }
-          return this.dispatcher.dispatch(body)
+          return this.dispatcher.dispatch({ ...body, tenantId: body.tenantId ?? tenantId })
         }, { detail: DOCS.dispatch })
         // `/retry`：重试 PENDING 回执，最多 5 次后标 FAILED。
         .post('/retry', ({ context, request }) => {
@@ -126,18 +133,19 @@ export class NotifyPolicyController extends ApiController {
         }, { detail: DOCS.retry })
         .get('/silences', ({ context }) => {
           requireLegacyPrincipal(context)
-          return this.store.listSilences()
+          return this.store.listSilences(visitTenantIdOf(context))
         }, { detail: DOCS.silences })
         .post('/silence', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           return jsonResponse(await this.store.createSilence(
-            json<SilenceInput>(rawBody, request.headers.get('content-type')),
+            silenceOf(json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))),
+            visitTenantIdOf(context),
           ))
         }, { detail: DOCS.silenceCreate })
         .put('/silence', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          const input = json<SilenceInput>(rawBody, request.headers.get('content-type'))
-          return this.store.updateSilence(idOf(request, 'id'), input)
+          const input = silenceOf(json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type')))
+          return this.store.updateSilence(idOf(request, 'id'), input, visitTenantIdOf(context))
         }, { detail: DOCS.silenceUpdate })
         .delete('/silence', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -145,13 +153,14 @@ export class NotifyPolicyController extends ApiController {
         }, { detail: DOCS.silenceRemove })
         .get('/group/list', ({ context }) => {
           requireLegacyPrincipal(context)
-          return this.store.listGroups()
+          return this.store.listGroups(visitTenantIdOf(context))
         }, { detail: DOCS.groups })
         .post('/group/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
           return jsonResponse(await this.store.saveGroup(
-            normalizeLongFields(body, ['id']) as unknown as NotifyGroup,
+            groupOf(body),
+            visitTenantIdOf(context),
           ))
         }, { detail: DOCS.groupSave })
         .delete('/group/delete', ({ context, request }) => {
@@ -160,7 +169,7 @@ export class NotifyPolicyController extends ApiController {
         }, { detail: DOCS.groupRemove })
         .get('/group/members', ({ context, request }) => {
           requireLegacyPrincipal(context)
-          return this.store.listMembers(idOf(request, 'groupId'))
+          return this.store.listMembers(idOf(request, 'groupId'), visitTenantIdOf(context))
         }, { detail: DOCS.members })
         .post('/group/member/save', async ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
@@ -168,9 +177,11 @@ export class NotifyPolicyController extends ApiController {
           return jsonResponse(await this.store.saveMember({
             ...body,
             id: optionalLong(body, 'id') ?? undefined,
-            groupId: requiredLong(body, 'groupId'),
-            memberId: requiredLong(body, 'memberId'),
-          } as unknown as NotifyGroupMember))
+            groupId: requiredPositiveLong(body, 'groupId', '必须指定通知组'),
+            memberId: requiredPositiveLong(body, 'memberId', '成员 id 无效'),
+            memberType: requiredMemberType(body.memberType),
+            channel: optionalChannel(body),
+          } as unknown as NotifyGroupMember, visitTenantIdOf(context)))
         }, { detail: DOCS.memberSave })
         .delete('/group/member/delete', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -192,7 +203,62 @@ function json<T>(rawBody: unknown, contentType: string | null): T {
  * 替换保存，提交的渠道行 `id` 不参与读写。
  */
 function policyOf(body: Readonly<Record<string, unknown>>): NotifyPolicy {
-  return normalizeLongFields(body, ['id', 'escalationPolicyId']) as unknown as NotifyPolicy
+  const policy = normalizeLongFields(body, ['id', 'escalationPolicyId']) as unknown as NotifyPolicy
+  // 冻结基线 NotifyPolicyController 的保存前校验必须与服务端一起落地：只靠页面
+  // 校验会让直连 API 写入空名称、无渠道或未知渠道的策略，随后解析链路拿到
+  // 一条永远投递不出去的配置。
+  const name = typeof policy.name === 'string' ? policy.name : ''
+  // 冻结基线只对 `isBlank()` 判空，落库保留请求原文（含首尾空白）。
+  if (name.trim().length === 0) throw platformError('validation', '策略名称不能为空')
+  const channels = Array.isArray(policy.channels) ? policy.channels : []
+  if (channels.length === 0) throw platformError('validation', '至少配置一个级别渠道')
+  for (const channel of channels) {
+    if (!NOTIFY_CHANNEL_VALUES.has(Number(channel.channel))) {
+      throw platformError('validation', `未知通知渠道：${String(channel.channel)}`)
+    }
+  }
+  return { ...policy, name, channels }
+}
+
+/** 通知组保存体：名称与状态在进仓储前校验，避免数据库约束错误泄露成 500。 */
+function groupOf(body: Readonly<Record<string, unknown>>): NotifyGroup {
+  const group = normalizeLongFields(body, ['id']) as unknown as NotifyGroup
+  // 与策略同一口径：只对判空副本 trim，落库保留原文。
+  const name = typeof group.name === 'string' ? group.name : ''
+  if (name.trim().length === 0) throw platformError('validation', '通知组名称不能为空')
+  if (group.status !== 0 && group.status !== 1) throw platformError('validation', '通知组状态无效')
+  return { ...group, name }
+}
+
+/** 静默窗口：时间必须可解析且结束晚于开始，原因不能为空（与冻结基线同文案）。 */
+function silenceOf(body: Readonly<Record<string, unknown>>): SilenceInput {
+  const startsAt = typeof body.startsAt === 'string' ? body.startsAt : ''
+  const endsAt = typeof body.endsAt === 'string' ? body.endsAt : ''
+  const start = instantOf(startsAt)
+  if (start === null) throw platformError('validation', `静默开始时间格式无效：${startsAt}`)
+  const end = instantOf(endsAt)
+  if (end === null) throw platformError('validation', `静默结束时间格式无效：${endsAt}`)
+  if (end <= start) throw platformError('validation', '静默结束时间必须晚于开始时间')
+  const reason = typeof body.reason === 'string' ? body.reason : ''
+  // 冻结基线只对 `isNotBlank()` 判空；落库写 `reason.take(1000)`，原文不 trim。
+  if (reason.trim().length === 0) throw platformError('validation', '静默必须填写原因')
+  return {
+    matcher: (body.matcher as Record<string, unknown> | undefined) ?? {},
+    startsAt,
+    endsAt,
+    reason: reason.slice(0, 1000),
+  }
+}
+
+/**
+ * 冻结基线用 `Instant.parse()`（ISO_INSTANT）。
+ *
+ * 判据抽在 `backend/service/instant.ts`，与告警报表的 from/to 共用同一份：
+ * `Date.parse()` 会接受仅日期的 `2026-12-06`、无时区时刻与 24 时以外的越界值，
+ * JVM 都不接受。两处各写一套迟早漂移。
+ */
+function instantOf(value: string): number | null {
+  return instantMillisOrNull(value)
 }
 
 /**
@@ -227,6 +293,41 @@ function requiredLong(body: Readonly<Record<string, unknown>>, field: string): s
     throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
   }
   return value
+}
+
+/**
+ * 必填正 `Long` 主键：冻结基线先反序列化再判 `<= 0`，两段错误的文案不同。
+ *
+ * 判据只匹配十进制字符串，全程不经过 `Number()`，19 位雪花号不会丢末位。
+ */
+function requiredPositiveLong(
+  body: Readonly<Record<string, unknown>>,
+  field: string,
+  message: string,
+): string {
+  const value = requiredLong(body, field)
+  if (!/^[1-9]\d*$/.test(value)) throw platformError('validation', message)
+  return value
+}
+
+/** 冻结基线 `NotifyChannels.ALL`：短信 / 邮件 / 站内信 / WebSocket。 */
+const NOTIFY_CHANNEL_VALUES: ReadonlySet<number> = new Set([1, 2, 3, 4])
+
+/** 成员类型：JSON 里只接受字面量 USER / ROLE。 */
+function requiredMemberType(value: unknown): 'USER' | 'ROLE' {
+  if (value === 'USER' || value === 'ROLE') return value
+  throw platformError('validation', '成员类型只能是 USER 或 ROLE')
+}
+
+/** 成员的渠道路由：缺省与 null 都是空，其它值必须是已知渠道。 */
+function optionalChannel(body: Readonly<Record<string, unknown>>): number | null {
+  const value = body.channel
+  if (value === undefined || value === null) return null
+  const channel = Number(value)
+  if (!Number.isInteger(channel) || !NOTIFY_CHANNEL_VALUES.has(channel)) {
+    throw platformError('validation', `未知通知渠道：${String(value)}`)
+  }
+  return channel
 }
 
 function idOf(request: Request, name: string): string {

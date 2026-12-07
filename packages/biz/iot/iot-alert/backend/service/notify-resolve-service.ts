@@ -13,7 +13,11 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { exactIntegerTextAt, jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-http/shared'
+import {
+  exactIntegerTextAt,
+  jsonTokenText,
+  parseJsonPreservingNumbers,
+} from '@zjarlin/platform-http/shared'
 import type {
   NotifyGroupMember,
   NotifyPolicy,
@@ -32,6 +36,8 @@ export interface NotifyEvent {
   readonly level: number
   readonly labels?: Readonly<Record<string, string>>
   readonly variables?: Readonly<Record<string, unknown>>
+  /** 事件发生时刻（ISO 文本或毫秒）；缺省取当前时刻，与 JVM `Instant.now()` 同口径。 */
+  readonly occurredAt?: string | number | null
 }
 
 @Single()
@@ -46,13 +52,11 @@ export class NotifyResolveService {
   }
 
   async resolve(event: NotifyEvent): Promise<ResolveResult> {
-    const policies = (await this.store.enabledPolicies()).filter((policy) =>
-      policy.tenantId === null || policy.tenantId === undefined
-      || (event.tenantId !== undefined && policy.tenantId === event.tenantId),
-    )
-    if (policies.length === 0) return { plans: [], suppressed: false, reason: null }
-
-    const silences = await this.store.listSilences()
+    const tenantId = event.tenantId ?? null
+    // 冻结基线 `NotifyPolicyService.resolve` 的顺序：静默 → 抑制 → 策略。
+    // 先判策略会让「一条策略都没有」的租户跳过静默/抑制判定，返回
+    // suppressed=false，与 JVM 的「静默中：<原因>」不一致。
+    const silences = await this.store.listSilences(tenantId)
     const now = Date.now()
     const active = silences.find((silence) =>
       silence.status === 1
@@ -61,26 +65,18 @@ export class NotifyResolveService {
       && this.matches(silence.matcher, event),
     )
     if (active !== undefined) {
-      return { plans: [], suppressed: true, reason: active.reason }
+      // 冻结基线在 reason 前加「静默中：」前缀，前端按整句展示，不能只回原因原文。
+      return { plans: [], suppressed: true, reason: `静默中：${active.reason}` }
     }
 
-    const inhibits = await this.store.listInhibits()
-    const activeAlarms = await this.store.activeAlarmLabels(event.tenantId ?? null)
-    const inhibited = inhibits.some((rule) =>
-      this.matches(rule.source, event)
-      && activeAlarms.some((alarm) =>
-        this.matches(rule.target, {
-          ...event,
-          labels: alarmLabelsOf(alarm),
-          level: numericValue(alarm.alarmLevel ?? event.level),
-        })
-        && rule.equalLabels.every((key) =>
-          textValue(event.labels?.[textValue(key)] ?? '') === textValue(alarmLabelsOf(alarm)[textValue(key)] ?? '')),
-      ),
-    )
-    if (inhibited) {
-      return { plans: [], suppressed: true, reason: '被抑制规则命中' }
+    const inhibits = await this.store.listInhibits(tenantId)
+    const activeAlarms = await this.store.activeAlarmLabels(tenantId)
+    if (inhibits.some((rule) => this.inhibits(rule, event, activeAlarms))) {
+      return { plans: [], suppressed: true, reason: '被上级告警抑制' }
     }
+
+    const policies = await this.store.enabledPolicies(tenantId)
+    if (policies.length === 0) return { plans: [], suppressed: false, reason: null }
 
     const plans: ResolveResult['plans'] = []
     for (const policy of policies) {
@@ -91,52 +87,50 @@ export class NotifyResolveService {
       const members = await this.store.membersOfGroups(groupIds)
       if (members.length === 0) continue
 
-      for (const channel of policy.channels) {
-        // `iot_notify_policy_channel.level` 是「该等级走这个渠道」，按事件等级
-        // 相等匹配（设计文档 iot-alert-notify-redesign-backlog N2 验收：一次事件
-        // 按级别命中不同渠道组合）。先前只校验策略级 matchConditions.level，
-        // 渠道等级从不参与过滤，于是给「警告 WARN → 站内信」配的策略在
-        // 提示 INFO 告警上也会把站内信计划发出去。
-        if (Number(channel.level) !== Number(event.level)) continue
+      // 冻结基线按事件级别选渠道组合，无命中时回退到 level=0 默认档。
+      // 少了这一档，只配了「默认渠道」的策略在真实告警级别上永远不发。
+      const exact = policy.channels.filter((channel) => Number(channel.level) === Number(event.level))
+      const selected = exact.length > 0
+        ? exact
+        : policy.channels.filter((channel) => Number(channel.level) === 0)
+      for (const channel of selected) {
+        if (!NOTIFY_CHANNEL_VALUES.has(Number(channel.channel))) continue
         for (const member of members) {
-          // ROLE 成员必须展开成具体用户：旧实现把角色 id 当 memberId 传给
-          // resolveContact，于是 channel=1/2 去 `system_role` 查不存在的 mobile/email
-          // 直接 SQL 报错，channel=3/4 则把「角色 id」当成用户 id 写站内信。
-          // `contact_override` 是单一联系方式，展开没有意义，保持原样直投。
+          // ROLE 成员展开成具体用户；`contact_override` 是单一联系方式，保持原样直投。
           const targets = member.memberType === 'ROLE'
             && (member.contactOverride === null || member.contactOverride === undefined || member.contactOverride === '')
             ? await this.roleMembers(String(member.memberId))
             : [member]
           for (const target of targets) {
-          const recipient = await this.resolveContact(target, channel.channel, event.tenantId ?? null)
-          if (recipient === null || recipient === '') continue
-          const template = await this.templateContent(channel.templateCode, channel.channel)
-          // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
-          // 若策略误把它选成正文模板，这里必须先把 {{content}} 解析成规则渲染出的告警正文，
-          // 否则 iot_notify_delivery.message 与 system_user_message.content 都会落字面量 {{content}}。
-          const fallbackText = `告警事件：${event.eventId}，级别 ${event.level}`
-          const alarmContent = event.variables?.alarmContent ?? fallbackText
-          const variables = {
-            ...(event.variables ?? {}),
-            eventId: event.eventId,
-            level: String(event.level),
-            ...event.labels,
-            alarmContent,
-            content: alarmContent,
-          }
-          const message = render(template, variables)
-          plans.push({
-            eventId: event.eventId,
-            policyId: policy.id === undefined ? '' : String(policy.id),
-            level: channel.level,
-            channel: channel.channel,
-            recipient,
-            message,
-            templateCode: channel.templateCode ?? null,
-            // 阿里云 TemplateParam 只认正文里声明的变量；渲染后的 message 不能替代它。
-            templateParams: templateParamsOf(template, variables),
-            repeatIntervalSeconds: policy.repeatIntervalSeconds ?? null,
-          })
+            const recipient = await this.resolveContact(target, channel.channel, event.tenantId ?? null)
+            if (recipient === null || recipient === '') continue
+            const template = await this.templateContent(channel.templateCode, channel.channel)
+            // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
+            // 若策略误把它选成正文模板，这里必须先把 {{content}} 解析成规则渲染出的告警正文，
+            // 否则 iot_notify_delivery.message 与 system_user_message.content 都会落字面量 {{content}}。
+            const fallbackText = `告警事件：${event.eventId}，级别 ${event.level}`
+            const alarmContent = event.variables?.alarmContent ?? fallbackText
+            const variables = {
+              ...(event.variables ?? {}),
+              eventId: event.eventId,
+              level: String(event.level),
+              ...event.labels,
+              alarmContent,
+              content: alarmContent,
+            }
+            const message = render(template, variables)
+            plans.push({
+              eventId: event.eventId,
+              policyId: policy.id === undefined ? '' : String(policy.id),
+              level: channel.level,
+              channel: channel.channel,
+              recipient,
+              message,
+              templateCode: channel.templateCode ?? null,
+              // 阿里云 TemplateParam 只认正文里声明的变量；渲染后的 message 不能替代它。
+              templateParams: templateParamsOf(template, variables),
+              repeatIntervalSeconds: policy.repeatIntervalSeconds ?? null,
+            })
           }
         }
       }
@@ -166,17 +160,47 @@ export class NotifyResolveService {
     return true
   }
 
-  /** JVM `inEffectiveWindow`：startHour/endHour 是 0..23 的整数，跨零点表示夜间窗口。 */
+  /**
+   * JVM `inEffectiveWindow`：startHour/endHour 缺省 0/24，按**事件发生时刻**的 UTC
+   * 小时判定，跨零点表示夜间窗口。
+   *
+   * 用 `getHours()` 会让判定随宿主进程时区漂移：JVM 基线固定 `ZoneOffset.UTC`，
+   * 同一事件在 UTC+8 与 UTC 的两台机器上会落进不同窗口。
+   */
   private inEffectiveWindow(window: Record<string, unknown> | null | undefined, event: NotifyEvent): boolean {
     if (window === null || window === undefined) return true
-    const start = window.startHour
-    const end = window.endHour
-    if (start === undefined || end === undefined) return true
-    const from = numericValue(start)
-    const to = numericValue(end)
+    const from = window.startHour === undefined || window.startHour === null
+      ? 0
+      : numericValue(window.startHour)
+    const to = window.endHour === undefined || window.endHour === null
+      ? 24
+      : numericValue(window.endHour)
     if (!Number.isFinite(from) || !Number.isFinite(to)) return true
-    const hour = new Date().getHours()
+    if (from === 0 && to === 24) return true
+    const hour = new Date(occurredAtMillis(event)).getUTCHours()
     return from <= to ? hour >= from && hour < to : hour >= from || hour < to
+  }
+
+  /**
+   * 冻结基线 `NotifyPolicyStore.inhibited()`：target 匹配当前事件，且存在一条 ACTIVE
+   * 告警命中 source matcher 与 `equal_labels` 的每一个标签值。
+   *
+   * `equal_labels` 为空时 JVM 明确要求不抑制（`equalLabels.isNotEmpty() && …`）：
+   * 没有可比的标签，「上级告警」与当前事件之间没有任何绑定关系。
+   */
+  private inhibits(
+    rule: { source: Record<string, unknown>; target: Record<string, unknown>; equalLabels: unknown[] },
+    event: NotifyEvent,
+    activeAlarms: ReadonlyArray<Record<string, unknown>>,
+  ): boolean {
+    if (!this.matches(rule.target, event)) return false
+    const labels = rule.equalLabels.map(textValue).filter((label) => label !== '')
+    if (labels.length === 0) return false
+    return labels.every((label) => {
+      const value = event.labels?.[label]
+      if (value === undefined) return false
+      return activeAlarms.some((alarm) => matchesActiveAlarm(alarm, rule.source, label, value))
+    })
   }
 
   /** JVM `NotifyContactResolver.resolve(member, channel, tenantId)`。 */
@@ -321,6 +345,44 @@ function jsonIds(value: unknown): string[] {
   } catch {
     return []
   }
+}
+
+/** 冻结基线 `NotifyChannels.ALL`：短信 / 邮件 / 站内信 / WebSocket。 */
+const NOTIFY_CHANNEL_VALUES: ReadonlySet<number> = new Set([1, 2, 3, 4])
+
+/** 事件发生时刻：显式值时按 ISO 文本或毫秒解析，缺省与 JVM `Instant.now()` 同口径。 */
+function occurredAtMillis(event: NotifyEvent): number {
+  const value = event.occurredAt
+  if (value === null || value === undefined) return Date.now()
+  if (typeof value === 'number') return Number.isFinite(value) ? value : Date.now()
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) ? parsed : Date.now()
+}
+
+/**
+ * 冻结基线 `sourceActiveWithLabel()`：按标签对应的列查一条 ACTIVE 告警。
+ *
+ * 只认 `deviceId` / `ruleCode` / `alarmLevel` 三个列；matcher 里带 `level` 时
+ * 还要比告警级别。未知标签在 JVM 上直接返回 false（不查库），这里保持同一判据。
+ */
+function matchesActiveAlarm(
+  alarm: Record<string, unknown>,
+  source: Record<string, unknown>,
+  label: string,
+  value: string,
+): boolean {
+  const columnValue = label === 'deviceId'
+    ? alarm.deviceId ?? alarmLabelsOf(alarm).deviceId
+    : label === 'ruleCode'
+      ? alarm.ruleCode ?? alarmLabelsOf(alarm).ruleCode
+      : label === 'alarmLevel'
+        ? alarm.alarmLevel ?? alarmLabelsOf(alarm).alarmLevel
+        : undefined
+  if (columnValue === undefined || columnValue === null) return false
+  if (textValue(columnValue) !== value) return false
+  const expectedLevel = source.level
+  if (expectedLevel === undefined || expectedLevel === null) return true
+  return numericValue(alarm.alarmLevel) === numericValue(expectedLevel)
 }
 
 /** 保真数字标记 → 原文，其余值按 JS 字符串规则。 */
