@@ -26,15 +26,19 @@
  * | `GET /test` | 有：`plc.probe()`；**没装 plc 服务时如实报 DOWN** | 实现 |
  * | `GET /match` | 有：能力清单 + 协议名归一化 | 实现 |
  * | `GET /rest-endpoint-list` | **没有**：TS 侧驱动是进程内类，没有 REST 描述符 | 返回空数组并写明理由 |
- * | `POST /config/validate` | 没有通用校验器（编解码器的 schema 校验在接入面板做） | 不注册 |
- * | `POST /decode-preview` / `encode-preview` | 同上；接入面板的 `/iot/ingestion/*-preview` 已覆盖 | 不注册 |
- * | `POST /health-check` | 同上；试连是 `GET /test` | 不注册 |
- * | `GET /capabilities`（含 Kotlin 的 shim） | | |
+ * | `POST /config/validate` | 有：`config-validation.ts` 的共享校验器 + 能力目录 | 实现（Kotlin 同名端点） |
+ * | `POST /decode-preview` / `encode-preview` | 没有：TS 侧编解码器注册表尚未落地 | 不注册 |
+ * | `POST /health-check` | 没有：试连是 `GET /test`，请求体形状不同 | 不注册 |
  *
- * 不注册的那五条**不是遗漏**：注册一个「返回空对象」的假实现比 404 更糟 ——
+ * `config/validate` 是这一轮补上的：它的判据（能力目录 + 两套通用 schema + 逐条
+ * 收集）与接入面板的 `/iot/ingestion/config/validate` **完全同一份**，Kotlin 两侧
+ * 也都调 `DriverConfigValidator.validate()`。先有共享校验器、再把两条端点各挂一处，
+ * 比复制两份判定安全。
+ *
+ * 仍不注册的那三条**不是遗漏**：注册一个「返回空对象」的假实现比 404 更糟 ——
  * 页面会显示「校验通过/预览成功」，而实际上什么都没做。要让它们成立，得先在
  * 驱动包里落一个真正的编解码器注册表（Kotlin 的 `IotCodecSpi` 那一层），
- * 那是另一件工作，登记在 `docs/features/ts-backend-migration/migration-ledger.md`。
+ * 那是另一件工作，登记在 `docs/pending/ts-backend-migration/migration-ledger.md`。
  *
  * ## 试连为什么是 `GET /test?driverKey=` 而不是 `POST /health-check`
  *
@@ -50,6 +54,7 @@
 import {
   ApiController,
   defineRouteApp,
+  receiveJsonBody,
   type AnyElysia,
   type RouteApp,
 } from '@zjarlin/platform-http/backend'
@@ -58,6 +63,8 @@ import { platformError, type HttpContext } from '@zjarlin/platform-http-contract
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
+import { driverConfigValidationInputOf, validateDriverConfig } from '../config-validation.ts'
 import { driverDescriptorsWithRuntime, visibleDriversWithRuntime } from '../catalog/driver-catalog.ts'
 import { listCapabilities } from '../catalog/capability-catalog.ts'
 import { enabledRuntimeDescriptors } from '../runtime/directory.ts'
@@ -88,6 +95,7 @@ type DriverOperation =
   | 'REST_ENDPOINTS'
   | 'TEST'
   | 'MATCH'
+  | 'CONFIG_VALIDATE'
 
 const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
   LIST: { summary: '查询驱动列表', tags: [DRIVER_TAG] },
@@ -98,6 +106,7 @@ const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
   REST_ENDPOINTS: { summary: '查询驱动 REST 端点清单', tags: [DRIVER_TAG] },
   TEST: { summary: '试连一个驱动连接', tags: [DRIVER_TAG] },
   MATCH: { summary: '按协议匹配可用驱动', tags: [DRIVER_TAG] },
+  CONFIG_VALIDATE: { summary: '校验协议接入配置', tags: [DRIVER_TAG] },
 }
 
 /**
@@ -260,6 +269,11 @@ export class DriverController extends ApiController {
   readonly routeKey = ROUTE_KEY
   readonly routeApp: RouteApp<HttpContext>
 
+  /**
+   * 只注入连接端口。校验服务**不**进构造参数：它无状态、无依赖，直接调
+   * `config-validation.ts` 的纯函数即可（与 `listCapabilities()` 等目录调用同一处置）。
+   * 少一个参数也让只造路由表、从不发请求的用例不必为一个不碰的服务补实参。
+   */
   constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection'>) {
     super()
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
@@ -300,7 +314,18 @@ export class DriverController extends ApiController {
       .get('/match', async ({ request }) => {
         const protocolKey = new URL(request.url).searchParams.get('protocolKey') ?? ''
         return matchOf(protocolKey, await this.directory())
-      }, { detail: DRIVER_DETAILS.MATCH }))
+      }, { detail: DRIVER_DETAILS.MATCH })
+      // 与 `/iot/ingestion/config/validate` 是**同一个**判据（Kotlin 两侧都调
+      // `DriverConfigValidator.validate()`）。请求体判据也必须逐条对齐：
+      // 先 `receiveJsonBody()` 过 Content-Type / 空体 / 顶层形状，再用
+      // `parseJsonWithNumberSources()` 拿「值 + 数字 token 原文」。
+      // `1.0` 与 `1` 的差别只在原文里，朴素解析已经把它抹掉。
+      .post('/config/validate', ({ rawBody, request }) => {
+        receiveJsonBody(rawBody, request.headers.get('content-type'))
+        const parsed = parseJsonWithNumberSources(rawBody)
+        const body = parsed.value as Readonly<Record<string, unknown>>
+        return validateDriverConfig(driverConfigValidationInputOf(body, parsed.sources))
+      }, { detail: DRIVER_DETAILS.CONFIG_VALIDATE }))
   }
 
   /**

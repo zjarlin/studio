@@ -46,6 +46,7 @@
     "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/plc4x-ts": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "monaco-editor": "^0.58.0"
+    "monaco-editor": "^0.58.0",
+    "@zjarlin/json-kit": "workspace:*"
   }
 }

@@ -38,6 +38,16 @@ export {
   visibleDriversOf,
 } from './catalog.ts'
 export { genericSchemas, listCapabilities } from './catalog.ts'
+// 驱动配置只读校验（`POST /iot/driver/config/validate`）。接入面板的
+// `POST /iot/ingestion/config/validate` 与写侧 `CapabilityBindingRule` 都复用这一份，
+// 三者读的是同一个 Kotlin `DriverConfigValidator.validate()` 的判据。
+export {
+  DriverConfigValidationService,
+  driverConfigValidationInputOf,
+  validateDriverConfig,
+  type DriverConfigValidationInput,
+  type DriverConfigValidationResult,
+} from './config-validation.ts'
 export {
   TelemetryInputError,
   decodeJsonTelemetry,
