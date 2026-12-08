@@ -466,6 +466,108 @@ describe('delete / delete-list：逻辑删与「不要求全存在」', () => {
   })
 })
 
+// ============================================================ 中间表边：diff 而不是先删后插
+
+/**
+ * `alertConfig` 的两条多对多边：受影响行数是**真实 diff** 的结果。
+ *
+ * ## 为什么要单独验证
+ *
+ * `update` 的返回值是「主行 + 中间表增删」，前端据此显示「已保存 N 条」。
+ * 两种实现都能把数据写对：
+ *
+ * | 实现 | `[R1]` → `[R1]` | `[R1]` → `[R2]` |
+ * | --- | --- | --- |
+ * | diff（生产实现） | `1`（只有主行） | `3`（主行 + 插 1 + 删 1） |
+ * | 先全删再全插 | `3`（删 1 + 插 1 + 主行） | `3`（碰巧相同） |
+ *
+ * 也就是说，「先全删再全插」在**同集合重放**这一格会多报 2，而「`[R1]` → `[R2]`」
+ * 一格两种实现都给 3 —— 只测后者抓不到它。所以三条用例必须一起存在：
+ * 同集合、换一条、清空。
+ *
+ * ids 用 19 位十进制文本提交：`scene_rule_id` / `push_recipient_id` 都是 `bigint`，
+ * 且这条路会经过 `legacyBodyLongArray()`，正好一并守住「19 位不经过 number」。
+ */
+describe('`alertConfig` 中间表边：diff 语义与受影响行数', () => {
+  /**
+   * 必填三件套。`iotAlertConfig` 的契约里 `name` / `level` / `receiveTypes`
+   * 都是 `required=true` 且可写 —— 少一个就 400，与中间表判据无关，所以收成
+   * 一份常量，避免每个用例各抄一遍再各自漏一格。
+   */
+  const REQUIRED = { name: 'zzedge', level: 1, receiveTypes: [1] } as const
+  const SCENE_A = '9100000000000000001'
+  const SCENE_B = '9100000000000000002'
+  const RECIPIENT = '9100000000000000003'
+
+  /** 中间表里属于某个 config 的外键集合。 */
+  async function edgeIdsOf(table: string, column: string, configId: string): Promise<string[]> {
+    const rows = await database.db.connection().query<Record<string, unknown>>(
+      `SELECT CAST(${column} AS TEXT) AS id FROM ${table} WHERE CAST(alert_config_id AS TEXT) = $1`,
+      [configId],
+    )
+    return rows.rows.map((row) => String(row.id)).sort()
+  }
+
+  test('同集合重放：受影响行数只算主行，边一条不增不减', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...REQUIRED, sceneRuleIds: [SCENE_A], pushRecipientIds: [RECIPIENT],
+    })
+    const id = String(created.id)
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_A])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+
+    // 原样再提交一次：只有主行的 `updateTime` 命中，两条边都无增无删。
+    expect(await harness.write.update(adminContext(), spec, {
+      id, sceneRuleIds: [SCENE_A], pushRecipientIds: [RECIPIENT],
+    })).toBe(1)
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_A])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+  }, 60_000)
+
+  test('换一条：主行 + 插 1 + 删 1 = 3', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...REQUIRED, sceneRuleIds: [SCENE_A], pushRecipientIds: [RECIPIENT],
+    })
+    const id = String(created.id)
+
+    expect(await harness.write.update(adminContext(), spec, { id, sceneRuleIds: [SCENE_B] })).toBe(3)
+    // `pushRecipientIds` 没提交 ⇒ 那一条边一条不动（不是被清空）。
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_B])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+  }, 60_000)
+
+  test('清空一条边：主行 + 删 N，另一条边仍不动', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...REQUIRED, sceneRuleIds: [SCENE_A, SCENE_B], pushRecipientIds: [RECIPIENT],
+    })
+    const id = String(created.id)
+
+    expect(await harness.write.update(adminContext(), spec, { id, sceneRuleIds: [] })).toBe(3)
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+
+    // 再清空同一条已经空的边：只有主行，无边可删。
+    expect(await harness.write.update(adminContext(), spec, { id, sceneRuleIds: [] })).toBe(1)
+  }, 60_000)
+
+  test('`<idsProperty>: null` 是 400（与「没提交这一位」的方向相反）', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...REQUIRED, sceneRuleIds: [SCENE_A],
+    })
+    const id = String(created.id)
+
+    await expect(harness.write.update(adminContext(), spec, {
+      id, sceneRuleIds: null,
+    })).rejects.toThrow('请求体格式错误')
+    // 被拒绝的请求没有产生任何副作用：边还在。
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_A])
+  }, 60_000)
+})
+
 // ============================================================ 跨租户
 
 describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () => {
