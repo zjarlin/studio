@@ -69,7 +69,9 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
   private knownIds: Set<string> | undefined
 
   constructor(private readonly options: MemoryDeviceCollectionOptions = {}) {
-    this.records = [...(options.initial ?? [])]
+    // 构造期就要执行窗口上限：只靠 push() 截断会让传入的超大 initial 一直占着内存，
+    // 而页面在第一次采集前就已经把这份历史读进来了。
+    this.records = trimToLimit([...(options.initial ?? [])], this.options.maxRecords ?? DEFAULT_MAX_RECORDS).records
   }
 
   /**
@@ -89,9 +91,13 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
     )
     if (rows.length === 0) return 0
     this.records.push(...rows)
-    const maxRecords = this.options.maxRecords ?? DEFAULT_MAX_RECORDS
-    if (maxRecords > 0 && this.records.length > maxRecords) {
-      this.records = this.records.slice(this.records.length - maxRecords)
+    const trimmed = trimToLimit(this.records, this.options.maxRecords ?? DEFAULT_MAX_RECORDS)
+    this.records = trimmed.records
+    // 去重索引必须跟着窗口一起回收：只截断 records 会让 knownIds 无限增长，
+    // 长时间运行时内存仍是一路往上涨。只删除被窗口淘汰的 id，避免每次 push
+    // 都重建整张索引（稳态下每次只淘汰一条）。
+    if (this.knownIds !== undefined) {
+      for (const record of trimmed.dropped) this.knownIds.delete(String(record.id))
     }
     for (const listener of [...this.listeners]) {
       try {
@@ -185,6 +191,18 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
       uploadTime: normalizeTime(sample.uploadTime, () => collectedAt)
     }
   }
+}
+
+/** 只保留最新的 `maxRecords` 条；`0` 或非法值表示不限制。 */
+function trimToLimit(
+  records: IotDeviceDataRecord[],
+  maxRecords: number
+): { readonly records: IotDeviceDataRecord[]; readonly dropped: readonly IotDeviceDataRecord[] } {
+  if (!Number.isFinite(maxRecords) || maxRecords <= 0) return { records, dropped: [] }
+  const limit = Math.floor(maxRecords)
+  if (records.length <= limit) return { records, dropped: [] }
+  const cut = records.length - limit
+  return { records: records.slice(cut), dropped: records.slice(0, cut) }
 }
 
 /** 内存里默认最多保留的记录条数；只保「看得见的窗口」，不是历史库。 */

@@ -13,7 +13,9 @@ const batch = (key: string): DeviceCollectionBatch => ({
 describe('BatchQueue', () => {
   test('同一微任务内的多次 push 只投递一次（保序）', async () => {
     const seen: string[] = []
-    const queue = new BatchQueue((item) => seen.push(String(item.deviceId)))
+    const queue = new BatchQueue((item) => {
+      seen.push(String(item.deviceId))
+    })
     queue.push(batch('1'))
     queue.push(batch('2'))
     await Promise.resolve()
@@ -23,7 +25,9 @@ describe('BatchQueue', () => {
   test('超过 queueLimit 丢最旧的批次，并报告丢弃数', async () => {
     const seen: string[] = []
     const drops: number[] = []
-    const queue = new BatchQueue((item) => seen.push(String(item.deviceId)), {
+    const queue = new BatchQueue((item) => {
+      seen.push(String(item.deviceId))
+    }, {
       queueLimit: 2,
       onDrop: (dropped) => drops.push(dropped)
     })
@@ -36,7 +40,9 @@ describe('BatchQueue', () => {
   test('单批样本超过上限时截断并报告', async () => {
     const truncations: Array<[number, number]> = []
     const seen: number[] = []
-    const queue = new BatchQueue((item) => seen.push(item.samples.length), {
+    const queue = new BatchQueue((item) => {
+      seen.push(item.samples.length)
+    }, {
       maxSamplesPerBatch: 2,
       onTruncate: (original, kept) => truncations.push([original, kept])
     })
@@ -44,6 +50,50 @@ describe('BatchQueue', () => {
     await Promise.resolve()
     expect(seen).toEqual([2])
     expect(truncations).toEqual([[3, 2]])
+  })
+
+  test('异步消费者的 rejection 被消费，不影响后续批次', async () => {
+    const seen: string[] = []
+    const original = console.error
+    console.error = () => {}
+    try {
+      const queue = new BatchQueue(async (item) => {
+        if (item.deviceId === 'boom') throw new Error('async consumer boom')
+        seen.push(String(item.deviceId))
+      })
+      queue.push(batch('boom'))
+      queue.push(batch('ok'))
+      await Bun.sleep(0)
+      expect(seen).toEqual(['ok'])
+    } finally {
+      console.error = original
+    }
+  })
+
+  test('非法 queueLimit 回落到缺省值，不会同步死循环', () => {
+    // 0 / 负数 / NaN 会让旧的 `while (length > limit)` 在数组清空后仍成立，
+    // shift() 永远返回 undefined —— 同步死循环。回落到缺省值后两批都应保留。
+    for (const limit of [0, -1, Number.NaN]) {
+      const seen: string[] = []
+      const queue = new BatchQueue((item) => {
+        seen.push(String(item.deviceId))
+      }, { queueLimit: limit })
+      queue.push(batch('1'))
+      queue.push(batch('2'))
+      expect(queue.size).toBe(2)
+      queue.drain()
+      expect(seen).toEqual(['1', '2'])
+    }
+    // 小数按向下取整处理：1.5 → 1，只保留最新一批。
+    const seen: string[] = []
+    const fractional = new BatchQueue((item) => {
+      seen.push(String(item.deviceId))
+    }, { queueLimit: 1.5 })
+    fractional.push(batch('1'))
+    fractional.push(batch('2'))
+    expect(fractional.size).toBe(1)
+    fractional.drain()
+    expect(seen).toEqual(['2'])
   })
 
   test('消费者抛错不影响后续批次', async () => {

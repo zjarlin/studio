@@ -20,7 +20,7 @@ export class BatchQueue {
   private drainScheduled = false
 
   constructor(
-    private readonly sink: (batch: DeviceCollectionBatch) => void,
+    private readonly sink: (batch: DeviceCollectionBatch) => void | Promise<void>,
     private readonly options: {
       readonly queueLimit?: number
       readonly maxSamplesPerBatch?: number
@@ -46,7 +46,7 @@ export class BatchQueue {
       this.options.onTruncate?.(batch.samples.length, maxSamples)
     }
     this.items.push(next)
-    const limit = this.options.queueLimit ?? DEFAULT_QUEUE_LIMIT
+    const limit = normalizeLimit(this.options.queueLimit, DEFAULT_QUEUE_LIMIT)
     let dropped = 0
     while (this.items.length > limit) {
       this.items.shift()
@@ -67,7 +67,12 @@ export class BatchQueue {
     const pending = this.items.splice(0, this.items.length)
     for (const batch of pending) {
       try {
-        this.sink(batch)
+        const outcome: unknown = this.sink(batch)
+        // 消费者可能是 async：返回的 rejected promise 不能变成进程级未处理拒绝，
+        // 也不能让一次失败打断后面的批次。
+        if (isPromiseLike(outcome)) {
+          void outcome.catch((error: unknown) => this.report(error))
+        }
       } catch (error) {
         // 消费者（通常是 UI 监听器）抛错不能打断后续批次。
         this.report(error)
@@ -94,4 +99,22 @@ export class BatchQueue {
   private report(error: unknown): void {
     if (typeof console !== 'undefined') console.error('[iot-data] 采集批次投递失败', error)
   }
+}
+
+/**
+ * 队列上限必须是正整数。
+ *
+ * 旧实现直接拿 `queueLimit` 比较：传 `0` 或负数时 `while (length > limit)` 第一次
+ * 就成立，但删到空数组后 `length > -1` 仍然成立，`shift()` 永远返回 undefined，
+ * 同步死循环把整个页面冻住。0 / 负数 / 非整数 / NaN 一律回落到缺省值。
+ */
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> & { catch(onRejected: (error: unknown) => void): Promise<unknown> } {
+  return typeof value === 'object'
+    && value !== null
+    && typeof (value as { then?: unknown }).then === 'function'
+}
+
+function normalizeLimit(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value) || Math.floor(value) < 1) return fallback
+  return Math.floor(value)
 }
