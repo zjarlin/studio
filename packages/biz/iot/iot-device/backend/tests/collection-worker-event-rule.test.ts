@@ -242,6 +242,49 @@ const VIEW = {
   interactions: [],
 } as unknown as AssemblyView
 
+/**
+ * 条件触发型事件视图：不建协议订阅，采集侧按周期读 `ns=2;s=P` 并按上升沿发事件。
+ *
+ * 与 {@link VIEW} 共用同一台设备与同一 revision，差别只在事件绑定形状与点表。
+ * 阈值取 20，规则再按事件本身的读数判 25：两级阈值分开，才能证明规则读到的是
+ * 事件载荷里的**本次读数**，而不是条件比较用过的那个阈值常量。
+ */
+const CONDITION_EVENT: EventBinding = {
+  key: 'highPressure',
+  condition: { propertyKey: 'pressure', operator: 'GREATER', value: 20 },
+  intervalMillis: 10,
+}
+
+const CONDITION_VIEW = {
+  owner: { kind: 'DEVICE', id: '2001' },
+  nodeId: '3001',
+  revision: '5',
+  configuration: {
+    expectedRevision: '5',
+    enabled: true,
+    modelId: null,
+    productId: null,
+    components: [],
+    connectionId: null,
+    connections: [CONNECTION],
+    properties: [{
+      // 真实夹具里 `iot_aggregate_latest.property_id` 是 `INTEGER PRIMARY KEY`：
+      // 点位 id 必须是数字形，文本 id 会在轮询写 latest 时撞 `datatype mismatch`。
+      id: '1',
+      key: 'pressure',
+      connectionId: 'c-opcua',
+      readAddress: 'ns=2;s=P',
+      scale: 1,
+      offset: 0,
+      quadratic: 0,
+    }],
+    actions: [],
+    events: [CONDITION_EVENT],
+  },
+  models: [],
+  interactions: [],
+} as unknown as AssemblyView
+
 function seed(raw: Database): void {
   const ruleDsl = {
     dslVersion: '1.0',
@@ -279,6 +322,53 @@ function seed(raw: Database): void {
       VALUES (5001, 'event_alarm', '事件告警', 'PUBLISHED', '${JSON.stringify(ruleDsl)}', 1, 7, 0, 1, 1);
     INSERT INTO iot_rule_version(id, rule_id, version, rule_code, name, dsl, compiled, tenant_id, published_at)
       VALUES (6001, 5001, 1, 'event_alarm', '事件告警', '${JSON.stringify(ruleDsl)}', '{}', 7, 1);
+  `)
+}
+
+/**
+ * 条件事件的物模型与规则种子。
+ *
+ * `highPressure.data` 声明为**标量** `number`：条件事件在上升沿发布的是工程值本身，
+ * 标量 schema 让规则事实落在 `device.event.highPressure.value`。这条形状与对象载荷
+ * 的「按字段展开」是两条互斥分支，条件事件只走后一条。
+ *
+ * 规则阈值 25 高于条件阈值 20：命中说明规则读到的是**本次读数**（例如 30），
+ * 而不是条件自己用过的 20。
+ */
+function seedCondition(raw: Database): void {
+  const ruleDsl = {
+    dslVersion: '1.0',
+    ruleCode: 'condition_alarm',
+    name: '超压告警',
+    scope: { rootFact: 'device' },
+    when: {
+      type: 'CONDITION',
+      source: 'device',
+      predicate: { type: 'CONDITION', left: 'device.event.highPressure.value', operator: 'GT', right: 25 },
+    },
+    then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+    triggerModes: ['EVENT'],
+    testSamples: [],
+  }
+  const privateModel = JSON.stringify({
+    events: {
+      highPressure: {
+        title: '超压',
+        data: { type: 'number' },
+      },
+    },
+  })
+  raw.exec(`
+    INSERT INTO iot_device(id, name, node_type, create_time, deleted, status, device_key, tenant_id)
+      VALUES (2001, '1号泵', 'DEVICE', 1, 0, 1, 'PUMP-001', 7);
+    INSERT INTO iot_node(id, source_type, source_id, tenant_id, kind, archived, created_at)
+      VALUES (3001, 'iot_device', 2001, 7, 'DEVICE', 0, 1);
+    INSERT INTO iot_assembly_state(owner_id, revision, enabled, private_model)
+      VALUES (3001, '5', 1, '${privateModel}');
+    INSERT INTO iot_rule_definition(id, rule_code, name, status, draft_dsl, published_version, tenant_id, deleted, create_time, update_time)
+      VALUES (5002, 'condition_alarm', '超压告警', 'PUBLISHED', '${JSON.stringify(ruleDsl)}', 1, 7, 0, 1, 1);
+    INSERT INTO iot_rule_version(id, rule_id, version, rule_code, name, dsl, compiled, tenant_id, published_at)
+      VALUES (6002, 5002, 1, 'condition_alarm', '超压告警', '${JSON.stringify(ruleDsl)}', '{}', 7, 1);
   `)
 }
 
@@ -354,6 +444,82 @@ describe('采集事件到规则告警', () => {
       expect(warnings).toEqual([])
       await worker.dispose()
       expect(cancelCalls).toBe(1)
+    } finally {
+      await worker?.dispose()
+      await runtime?.dispose()
+      raw.close()
+    }
+  })
+
+  test('条件事件上升沿落库后触发规则并写告警，规则读到本次读数', async () => {
+    const { raw, db } = sqliteDb()
+    seedCondition(raw)
+    clearObservedEventListeners()
+    clearTelemetrySampleListeners()
+    let runtime: RuleRuntime | undefined
+    let worker: CollectionWorker | undefined
+    const warnings: Array<{ readonly message: string; readonly fields: unknown }> = []
+    const reads: number[] = [10, 30]
+    let readIndex = 0
+    let subscribeCalls = 0
+    try {
+      const store = new RuntimeTelemetryStore(db)
+      runtime = createRuleRuntime({
+        db: db as never,
+        subscribeTelemetry: subscribeTelemetrySampleEvents,
+        subscribeObserved: subscribeObservedEventCommitted,
+        scheduleIntervalMillis: null,
+        logger: {
+          warn: (message, fields) => {
+            warnings.push({ message, fields })
+          },
+        },
+      })
+      const views = {
+        view: async () => CONDITION_VIEW,
+      } as unknown as AssemblyViewService
+      const plc = { close: async () => undefined } as unknown as PlcRuntime
+      const devices = {
+        supports: () => true,
+        supportsEvents: () => true,
+        isConnected: () => true,
+        // 条件事件不建协议订阅：这里一旦被调用就说明走错了分支。
+        subscribeEvents: async () => {
+          subscribeCalls += 1
+          return { cancel: async () => undefined, closed: new Promise<void>(() => undefined) }
+        },
+        readMany: async () => {
+          const value = reads[Math.min(readIndex, reads.length - 1)]
+          readIndex += 1
+          return [{ value, rawValue: value, quality: 'OK' }]
+        },
+        close: async () => undefined,
+      } as unknown as DeviceClientRuntime
+      worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0 })
+      // 轮询检查点缺省为空 ⇒ 轮询任务会正常读点位；条件任务自己的读取序列与它共用
+      // `readMany`，因此这里只断言事件与告警的最终结果，不按读取次数断言。
+      await worker.tick()
+      const deadline = Date.now() + 2_000
+      while (count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_fault_alarm') === '0' && Date.now() < deadline) {
+        await Bun.sleep(10)
+      }
+      expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_observed_event')).toBe('1')
+      const event = raw.query(
+        'SELECT interaction_key, source, data FROM iot_observed_event',
+      ).get() as { readonly interaction_key?: string; readonly source?: string; readonly data?: string } | null
+      // 载荷是标量：落库侧 `stringifyEventData()` 写出的是 `30`，不是 `{"value":30}`。
+      expect(event?.interaction_key).toBe('highPressure')
+      expect(event?.source).toBe('POLLING')
+      expect(String(event?.data)).toBe('30')
+      expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_fault_alarm')).toBe('1')
+      expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_rule_execution')).toBe('1')
+      // 规则用的是事件读数 30 而不是条件阈值 20：告警上的 metric_value 必须是 30，
+      // 才说明事实真的从 `device.event.highPressure.value` 取到了值。
+      const alarm = raw.query('SELECT metric_value FROM iot_fault_alarm').get() as
+        { readonly metric_value?: string | number } | null
+      expect(String(alarm?.metric_value ?? '')).toBe('30')
+      expect(warnings).toEqual([])
+      expect(subscribeCalls).toBe(0)
     } finally {
       await worker?.dispose()
       await runtime?.dispose()
