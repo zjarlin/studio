@@ -251,18 +251,101 @@ describe('query 参数按契约绑定并合入内核入参', () => {
     expect(CALLS.bodies).toEqual([])
   })
 
-  test('参数先于请求体绑定：缺 id 且缺必填体时先报参数错误', async () => {
+  /**
+   * 报错顺序：Ktor 委托是惰性的，`receive` 先于委托取值。
+   *
+   * 本地 Ktor 3.5.1 探针（`/tmp/ktor-cookie-probe` 的 `DelegateOrderTest`）：
+   * `val id: Long by call.queryParameters` + `call.receive<Body>()` 的写法在
+   * 「缺 id 且缺体」时回 `CannotTransformContentToTypeException`，即请求体错误先发生。
+   */
+  test('缺 id 且缺必填体：先报请求体错误（委托参数在 receive 之后才求值）', async () => {
     const app = build(PROCESS)
     const { error } = await call(app, '/ai/power/fault-prediction/process', { method: 'PUT' })
+    expect(error).toBe('请求体缺失、格式错误或 Content-Type 不受支持')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('id 非法且缺必填体：同样先报请求体错误', async () => {
+    const app = build(PROCESS)
+    const { error } = await call(app, '/ai/power/fault-prediction/process?id=abc', { method: 'PUT' })
+    expect(error).toBe('请求体缺失、格式错误或 Content-Type 不受支持')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('缺 id + 合法体：报 `请求参数 id 不能为空`', async () => {
+    const app = build(PROCESS)
+    const { error } = await call(app, '/ai/power/fault-prediction/process', {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: '{"processDescription":"x"}',
+    })
     expect(error).toBe('请求参数 id 不能为空')
     expect(CALLS.bodies).toEqual([])
   })
 
-  test('参数先于请求体绑定：id 非法且缺必填体时先报参数格式错误', async () => {
+  test('id 非法 + 合法体：报 `请求参数 id 格式错误`', async () => {
     const app = build(PROCESS)
-    const { error } = await call(app, '/ai/power/fault-prediction/process?id=abc', { method: 'PUT' })
+    const { error } = await call(app, '/ai/power/fault-prediction/process?id=abc', {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: '{"processDescription":"x"}',
+    })
     expect(error).toBe('请求参数 id 格式错误')
     expect(CALLS.bodies).toEqual([])
+  })
+
+  test('id 合法 + 体内容非法：请求体错误（委托在体之后求值）', async () => {
+    const app = build(PROCESS)
+    const { error } = await call(app, '/ai/power/fault-prediction/process?id=21', {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: '{bad',
+    })
+    expect(error).toBe('请求体缺失、格式错误或 Content-Type 不受支持')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('可选委托参数缺键不报错，也不进入内核入参', async () => {
+    const operation: ContractOperationSpec = {
+      ...START,
+      contractKey: 'CONTRACT:optionalDelegateProbe',
+      operationCode: 'optionalDelegate',
+      path: '/probe/optional-delegate',
+      method: 'GET',
+      parameters: [{ name: 'pageNo', location: 'QUERY', required: false, type: 'integer' }],
+    }
+    registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+      CALLS.bodies.push(body)
+      return true
+    })
+    const app = build(operation)
+    const absent = await call(app, '/probe/optional-delegate', { method: 'GET' })
+    expect(absent.error).toBeUndefined()
+    const present = await call(app, '/probe/optional-delegate?pageNo=3', { method: 'GET' })
+    expect(present.error).toBeUndefined()
+    // 未写 `format: int32` 的 `integer` 按 `int64` 处理，保持十进制字符串。
+    expect(CALLS.bodies).toEqual([{}, { pageNo: '3' }])
+  })
+
+  test('QUERY 的 string 委托接受空串（`isBlank` 不应用于委托参数）', async () => {
+    const operation: ContractOperationSpec = {
+      ...START,
+      contractKey: 'CONTRACT:stringDelegateProbe',
+      operationCode: 'stringDelegate',
+      path: '/probe/string-delegate',
+      method: 'GET',
+      parameters: [{ name: 'q', location: 'QUERY', required: true, type: 'string' }],
+    }
+    registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+      CALLS.bodies.push(body)
+      return true
+    })
+    const app = build(operation)
+    const empty = await call(app, '/probe/string-delegate?q=', { method: 'GET' })
+    expect(empty.error).toBeUndefined()
+    const blank = await call(app, '/probe/string-delegate?q=%20', { method: 'GET' })
+    expect(blank.error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ q: '' }, { q: ' ' }])
   })
 
   test('`?id=` 空串进入整数转换并报格式错误（不是「不能为空」）', async () => {
@@ -568,13 +651,73 @@ describe('COOKIE 参数按 Ktor 的 request.cookies 语义绑定', () => {
     expect(CALLS.bodies).toEqual([])
   })
 
-  test('读取任意 cookie 都会先解码整条头：坏值在别的键上也报错', async () => {
+  test('只解码被请求的那个名字：别的键坏了不影响读取', async () => {
+    // Ktor 的 `rawCookies` 只解析，`get(name)` 才解码；实测 `bad=%ZZ; a=ok` 读 `a` 成功。
     const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
     const { error } = await call(app, '/probe/cookie', {
       method: 'GET',
       headers: { cookie: 'session=ok; other=%zz' },
     })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: 'ok' }])
+  })
+
+  test('被请求的名字坏掉才抛：解码失败不外溢到同一条头的其它键', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=%zz; other=ok' },
+    })
     expect(error).toContain('Wrong HEX escape')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('必填 cookie 的空串与纯空白都是 `请求参数 session 不能为空`', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const empty = await call(app, '/probe/cookie', { method: 'GET', headers: { cookie: 'session=' } })
+    expect(empty.error).toBe('请求参数 session 不能为空')
+    const blank = await call(app, '/probe/cookie', { method: 'GET', headers: { cookie: 'session=%20%20' } })
+    expect(blank.error).toBe('请求参数 session 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('必填 cookie 的 U+00A0 不算空白（JDK 的 isWhitespace 排除它）', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=%C2%A0' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: '\u00a0' }])
+  })
+
+  test('可选 cookie 的空串原样进入内核（只有必填才判 blank）', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: false, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', { method: 'GET', headers: { cookie: 'session=' } })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: '' }])
+  })
+
+  test('必填整数 cookie 的空串报 `不能为空`（先判 blank 再转类型）', async () => {
+    const app = buildCookie({
+      name: 'tenant',
+      location: 'COOKIE',
+      required: true,
+      type: 'integer',
+      format: 'int64',
+    })
+    const { error } = await call(app, '/probe/cookie', { method: 'GET', headers: { cookie: 'tenant=' } })
+    expect(error).toBe('请求参数 tenant 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('必填 HEADER 的空值同样是 `不能为空`', async () => {
+    const app = buildCookie({ name: 'X-Trace', location: 'HEADER', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { 'x-trace': '   ' },
+    })
+    expect(error).toBe('请求参数 X-Trace 不能为空')
     expect(CALLS.bodies).toEqual([])
   })
 

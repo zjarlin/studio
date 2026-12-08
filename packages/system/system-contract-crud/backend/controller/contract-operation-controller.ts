@@ -221,20 +221,24 @@ function elysiaPathOf(path: string): string {
  *
  * ## 为什么不能只透传请求体
  *
- * 冻结的生成控制器先按 `operation.parameters` 逐条绑定（`requiredLowcodeParameter`
- * / `lowcodeParameter`），再去读 `requestBody`。`/ai/power/fault-prediction/process`
+ * 冻结的生成控制器先读 `requestBody`，再由惰性委托在 service 实参求值时读取
+ * PATH/QUERY 标量；其余参数由 `requiredLowcodeParameter` / `lowcodeParameter`
+ * 在 `receive` 之前绑定。`/ai/power/fault-prediction/process`
  * 的 `id` 声明在 query，`start-processing` 则**连请求体都没有**。只透传体的写法
  * 会让前者读不到 `id`、后者在空体上被 `receiveOperationBody()` 拒成 400 ——
  * 而契约明明写着这条端点不读请求体。
  *
- * ## 读取顺序：先参数、后请求体；合并时请求体在前、契约参数在后
+ * ## 读取顺序：非委托参数 → 请求体 → Ktor 委托参数；合并时请求体在前、契约参数在后
  *
  * 参数是**路径/查询/头**上的独立来源，与体里的同名键不是同一件事。契约参数覆盖
  * 体里的同名键，因为冻结生成器把它们作为独立形参传给服务；内核拿到的是一个入参
  * 映射，出现同名时只有「契约声明的那个来源」才可能是对的。
  *
- * 读取顺序同样对齐冻结生成器：参数先绑定，再读请求体。因此 `id` 缺失或格式
- * 错误时，即使请求体也缺失，返回的是参数错误而不是请求体错误。
+ * 读取顺序对齐冻结生成器的**惰性**委托：`val id: Long by call.queryParameters`
+ * 在声明处不求值，真正读取发生在 `receive` 之后、service 调用的实参列表里。
+ * 所以「缺 `id` + 缺请求体」在 JVM 上先报请求体错误；「缺 `id` + 合法请求体」
+ * 才报参数错误。HEADER / COOKIE / 数组 / 日期参数走的是普通 `val`，仍在
+ * `receive` 之前求值。
  *
  * ## 请求体三种形状
  *
@@ -255,22 +259,52 @@ function operationInputOf(
   const pathParameters = pathParametersOf(spec.path, request)
   const query = queryParametersOf(request)
   /**
-   * Cookie 表**惰性**构建：Kotlin 的 `call.request.cookies` 是 `by lazy`，只有真的
-   * 有参数去读它时才解析并解码整条头。提前在这里建表会让「无 cookie 参数的操作
-   * 带一个坏 cookie」从 200 变成 500 —— 实测 JVM `/iot/fault-alarm/statistics`
-   * 带 `Cookie: session=%zz` 仍是 200。所以这里只传一个取值闭包。
+   * Cookie 取值闭包：**两层惰性**，与 Ktor 的两段缓存逐条对应。
+   *
+   * 1. 没有任何 `COOKIE` 参数时完全不碰 `Cookie` 头（`operationInputOf()` 不调用
+   *    这个闭包），所以带坏 cookie 的无参操作仍是 200；
+   * 2. 真的有参数时，`rawCookies` 惰性解析整条头（只切段、去引号，**不解码**），
+   *    随后只对**被请求的那一个名字**解码，并按名字缓存。Ktor 的 `get()` 就是这样：
+   *    `map.computeIfAbsent(encoding to name)`。
+   *
+   * 因此 `Cookie: bad=%ZZ; a=ok` 读 `a` 在两侧都成功；只有读到 `bad` 才抛。
    */
-  let cookies: ReadonlyMap<string, string> | undefined
+  let rawCookies: ReadonlyMap<string, string> | undefined
+  const decodedCookies = new Map<string, string>()
   const cookie = (name: string): string | undefined => {
-    cookies ??= cookiesOf(request)
-    return cookies.get(name)
+    rawCookies ??= rawCookiesOf(request)
+    const raw = rawCookies.get(name)
+    if (raw === undefined) return undefined
+    const cached = decodedCookies.get(name)
+    if (cached !== undefined) return cached
+    const decoded = ktorDecodeUrlQueryComponent(raw)
+    decodedCookies.set(name, decoded)
+    return decoded
   }
   const bound: Record<string, unknown> = {}
+  /**
+   * Ktor 委托参数（主要标量 PATH/QUERY）是**惰性**的：生成器写出
+   * `val id: Long by call.queryParameters`，真正读取发生在 `receive` 之后、
+   * service 调用的实参求值里。于是「缺参 / 参数非法 + 请求体也缺失」时，
+   * JVM 先报请求体错误。其余来源（HEADER / COOKIE / 数组 / 日期）走
+   * `adapterExpression()`，是普通 `val`，在 `receive` 之前就求值。
+   *
+   * 这里照同一次序：先把非委托参数绑完，再读请求体，最后才解析委托参数。
+   */
+  const deferred: ContractOperationParameter[] = []
   for (const parameter of spec.parameters) {
+    if (usesKtorDelegate(parameter)) {
+      deferred.push(parameter)
+      continue
+    }
     const value = parameterValueOf(parameter, request, query, pathParameters, cookie)
     if (value !== undefined) bound[parameter.name] = value
   }
   const declared = operationBodyOf(spec, request, rawBody)
+  for (const parameter of deferred) {
+    const value = delegateParameterValueOf(parameter, query, pathParameters)
+    if (value !== undefined) bound[parameter.name] = value
+  }
   return { ...declared, ...bound }
 }
 
@@ -294,6 +328,85 @@ function operationBodyOf(
   return rawBody.trim().length === 0
     ? {}
     : receiveOperationBody(rawBody, request.headers.get('content-type'))
+}
+
+/**
+ * 该参数是否由 Ktor 类型化委托绑定。
+ *
+ * 判据照 `LowcodeDomainServiceSourceGenerator.usesKtorDelegate()`：`PATH` / `QUERY`
+ * 上的 `string` / `integer` / `number` / `boolean`，且 `format` 不是
+ * `date` / `date-time`。冻结判据还要求 `typeRef == null && kotlinType == null`；
+ * 当前投影没有保留这两个字段，而现有真实契约的 PATH/QUERY 标量参数都没有引用
+ * DTO（见台账第一百九十九轮的分布统计），因此这里按「类型 + 位置 + format」
+ * 判断。若将来出现带 `typeRef` 的 PATH/QUERY 参数，需要把这两个字段补进投影。
+ */
+function usesKtorDelegate(parameter: ContractOperationParameter): boolean {
+  if (parameter.location !== 'PATH' && parameter.location !== 'QUERY') return false
+  if (parameter.format === 'date' || parameter.format === 'date-time') return false
+  return parameter.type === 'string'
+    || parameter.type === 'integer'
+    || parameter.type === 'number'
+    || parameter.type === 'boolean'
+}
+
+/**
+ * Ktor 类型化委托的取值语义。
+ *
+ * | 输入 | 结果 |
+ * | --- | --- |
+ * | 完全缺键 | `请求参数 x 不能为空` |
+ * | 重复键 | `请求参数 x 格式错误`（委托只接受单值） |
+ * | 空串 / 纯空白 | 直接进入类型转换；`Long` / `Double` / `Boolean` 报格式错误 |
+ * | 合法文本 | 按 `type` / `format` 转换 |
+ *
+ * 与 {@link parameterValueOf} 的关键差别：委托**不**做 `isBlank()` 判空。
+ * `?id=` 在 JVM 上是 `id 格式错误`，不是 `id 不能为空`；字符串委托则接受空串。
+ */
+function delegateParameterValueOf(
+  parameter: ContractOperationParameter,
+  query: URLSearchParams,
+  pathParameters: ReadonlyMap<string, string>,
+): unknown {
+  let raw: string | undefined
+  if (parameter.location === 'PATH') {
+    raw = pathParameters.get(parameter.name)
+  } else {
+    const values = query.getAll(parameter.name)
+    if (values.length > 1) throw formatParameterError(parameter.name)
+    raw = values[0]
+  }
+  if (raw === undefined) {
+    // 可选委托（`val id: Long? by call.queryParameters`）缺键给 `null`，不是错误；
+    // 必填委托才抛 `MissingRequestParameterException`。
+    if (parameter.required) throw missingParameterError(parameter.name)
+    return undefined
+  }
+  return scalarParameterOf(parameter.type, parameter.format, parameter.name, raw)
+}
+
+/**
+ * Kotlin `String.isBlank()`：`Char.isWhitespace()` 且至少一个字符。
+ *
+ * `Character.isWhitespace` 的白名单：`\t` `\n` `\u000B` `\f` `\r`、
+ * `U+001C`–`U+001F`、`U+0020`、`U+1680`、`U+2000`–`U+200A`、`U+2028`、
+ * `U+2029`、`U+205F`、`U+3000`。**不含** `U+00A0` / `U+2007` / `U+202F`
+ * （JDK 明确排除非换行空格），也不含 `U+FEFF` —— 用 `\s` 会把它们误判成空白。
+ */
+function isKotlinBlank(value: string): boolean {
+  if (value.length === 0) return true
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    if (!isJavaWhitespace(code)) return false
+  }
+  return true
+}
+
+function isJavaWhitespace(code: number): boolean {
+  if (code === 0x09 || code === 0x0a || code === 0x0b || code === 0x0c || code === 0x0d) return true
+  if (code >= 0x1c && code <= 0x1f) return true
+  if (code === 0x20 || code === 0x1680 || code === 0x205f || code === 0x3000) return true
+  if (code >= 0x2000 && code <= 0x200a) return true
+  return code === 0x2028 || code === 0x2029
 }
 
 /**
@@ -326,12 +439,8 @@ function parameterValueOf(
   cookie: (name: string) => string | undefined,
 ): unknown {
   const raw = parameterRawValueOf(parameter, request, query, pathParameters, cookie)
-  if (raw === undefined || raw === null) {
-    if (parameter.required) throw missingParameterError(parameter.name)
-    return undefined
-  }
   if (parameter.type === 'array') {
-    const values = Array.isArray(raw) ? raw : [raw]
+    const values = Array.isArray(raw) ? raw : (raw === undefined || raw === null ? [] : [raw])
     if (values.length === 0) {
       if (parameter.required) throw missingParameterError(parameter.name)
       return undefined
@@ -340,9 +449,15 @@ function parameterValueOf(
     return values.map((value) => scalarParameterOf(itemType, parameter.itemsFormat, parameter.name, value))
   }
   const text = Array.isArray(raw) ? raw[0] : raw
-  if (text === undefined) {
+  if (text === undefined || text === null) {
     if (parameter.required) throw missingParameterError(parameter.name)
     return undefined
+  }
+  // 非委托来源的必填单值走 `requiredLowcodeParameter()`：空串与纯空白同样是
+  // 「不能为空」。可选参数保留原文（包括空串），因为冻结的 `lowcodeParameter()`
+  // 只判 `null`。委托参数不经过这里，见 `delegateParameterValueOf()`。
+  if (parameter.required && isKotlinBlank(text)) {
+    throw missingParameterError(parameter.name)
   }
   return scalarParameterOf(parameter.type, parameter.format, parameter.name, String(text))
 }
@@ -425,8 +540,9 @@ function pathParametersOf(templatePath: string, request: Request): ReadonlyMap<s
 }
 
 /**
- * 请求 `Cookie` 头 → 解码后的键值表，逐条复刻 Ktor 3.5.1 的
- * `RequestCookies.fetchCookies()` + `parseClientCookiesHeader()` + `decodeCookieValue()`。
+ * 请求 `Cookie` 头 → 原始键值表，逐条复刻 Ktor 3.5.1 的
+ * `RequestCookies.fetchCookies()` + `parseClientCookiesHeader()`。解码发生在
+ * 取值闭包里，只对真正被请求的名字调用 `decodeCookieValue()`。
  *
  * ## 为什么不能直接用 `request.headers.get('cookie')` 再按 `;` 切
  *
@@ -460,21 +576,18 @@ function pathParametersOf(templatePath: string, request: Request): ReadonlyMap<s
  * 的全部信息。合并引入的 `, ` 在正则里不是名字分隔符，所以它会被当作上一段的
  * 值的一部分 —— 这与 Ktor 单条头里出现逗号的行为一致。
  */
-function cookiesOf(request: Request): ReadonlyMap<string, string> {
+function rawCookiesOf(request: Request): ReadonlyMap<string, string> {
   const values = new Map<string, string>()
   const header = request.headers.get('cookie')
   if (header === null) return values
   /**
-   * Ktor 的 `RequestCookies.rawCookies` 在**第一次访问**时就解析并解码整条头，
-   * 所以只要端点声明了 `COOKIE` 参数，坏值就会在那一刻抛出。这里同样解析全部
-   * 段 —— 不能因为当前参数是别的名字就跳过坏值，那会让同一请求在 Kotlin 上
-   * 500、在 TS 上 200。
+   * 这里只做 Ktor `RequestCookies.fetchCookies()` 的**解析**部分：切段、过滤
+   * `$` 前缀、去引号，**不解码**。解码发生在取值闭包里，只对真正被请求的那一个
+   * 名字执行 —— 这正是 `rawCookies` 与 `get(name, encoding)` 的分工。
    *
-   * 解码失败保持原样向上抛，由适配器按「未分类异常」走 500 信封。这与 Kotlin
-   * 的落点一致：`URLDecodeException` 是普通 `Exception`，`StatusPages` 的
-   * `BadRequestException` / `IllegalArgumentException` 两条都不命中，最终进
-   * `exception<Throwable>`。对外文案由两侧各自的「未知异常」口径决定，本层
-   * 不另造一句。
+   * 解析本身不会抛：正则对任意文本都有匹配结果，坏百分号只影响后续解码。因此
+   * 「`Cookie: bad=%ZZ; a=ok` 读 `a`」在两侧都成功；只有读到 `bad` 时才会抛
+   * `URLDecodeException`，并落到未分类异常的 500 信封。
    */
   for (const match of header.matchAll(COOKIE_HEADER_PATTERN)) {
     const name = match[2] ?? ''
@@ -483,7 +596,7 @@ function cookiesOf(request: Request): ReadonlyMap<string, string> {
     if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
       rawValue = rawValue.slice(1, -1)
     }
-    values.set(name, ktorDecodeUrlQueryComponent(rawValue))
+    values.set(name, rawValue)
   }
   return values
 }
