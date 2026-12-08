@@ -47,6 +47,11 @@ function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
 }
 
+/** 与 MQTT 事件订阅同一条诊断文案口径，只取消息本体。 */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function isGood(status: { value: number } | undefined): boolean {
   if (status === undefined) return true
   return status.value === StatusCodes.Good.value || statusText(status) === 'OK'
@@ -280,12 +285,22 @@ export class OpcUaSubscriptionManager {
       // 事件回调可能是同步函数、async 函数，也可能直接抛错；EventEmitter 不会等待
       // Promise。用 `then` 把调用本身也放进异步链，同步抛错和 rejected promise 都会
       // 落到同一个 catch，避免一次落库失败升级成进程级未处理异常。
+      //
+      // 回调失败就是这一帧没能成为事件，与 MQTT 的「事件回调失败」同一条诊断口径。
+      // `onDiscard` 是旁路：它自己抛错也必须吞掉，否则诊断写入失败会反过来打断
+      // 后续事件，违背 `DeviceEventSubscription` 的契约。
       void Promise.resolve()
         .then(() => onEvent({
           data,
           ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
         }))
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          try {
+            subscription.onDiscard?.(`事件回调失败：${errorMessage(error)}`)
+          } catch {
+            // 诊断回调失败不能升级成未处理异常，也不能中断订阅。
+          }
+        })
     })
     // 监控项级远端终止必须让整个会话失效：node-opcua 在服务端删除监控项时只对
     // 这个 item 发 terminated，subscription 仍可能是 Good。只靠 subscription 级

@@ -225,6 +225,47 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     }
   })
 
+  test('事件回调失败按帧报告 onDiscard，诊断回调自身抛错也不中断后续事件', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const unhandled: unknown[] = []
+    const handler = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', handler)
+    try {
+      const discarded: string[] = []
+      let calls = 0
+      const handle = await subscriptionManager.subscribeEvents(
+        {
+          address: 'ns=2;s=Events',
+          fields: ['Message'],
+          onDiscard: (reason) => {
+            discarded.push(reason)
+            // 诊断旁路自己抛错时，契约要求协议实现吞掉它；否则一条诊断失败会
+            // 让后续事件再也收不到。
+            if (discarded.length === 1) throw new Error('诊断写入失败')
+          },
+        },
+        () => {
+          calls += 1
+          if (calls === 1) throw new Error('落库失败')
+          if (calls === 2) return Promise.reject(new Error('异步落库失败'))
+        },
+      )
+
+      subscription.items[0]!.emit([variant('第一条')])
+      subscription.items[0]!.emit([variant('第二条')])
+      subscription.items[0]!.emit([variant('第三条')])
+      await Bun.sleep(20)
+
+      // 两次失败各报告一次；第三次成功不产生诊断。
+      expect(calls).toBe(3)
+      expect(discarded).toEqual(['事件回调失败：落库失败', '事件回调失败：异步落库失败'])
+      expect(unhandled).toEqual([])
+      await handle.cancel()
+    } finally {
+      process.off('unhandledRejection', handler)
+    }
+  })
+
   test('取消句柄重复调用只终止一次，且不影响整个 subscription', async () => {
     const { manager: subscriptionManager, subscription } = manager()
     const handle = await subscriptionManager.subscribeEvents(
