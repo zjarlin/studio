@@ -35,9 +35,10 @@ describe('MQTT 事件报文解码', () => {
   })
 
   test('指定字段只投影顶层，缺失字段保留为 undefined', () => {
-    const selection = mqttEventSelectionOf('plant/alarm', ['code', 'missing'])
+    const selection = mqttEventSelectionOf('plant/alarm', ['code', 'missing', 'toString'])
     const data = mqttEventDataOf(payloadOf({ code: 'E1', nested: { code: 'E2' }, other: 1 }), selection)
-    expect(data).toEqual({ code: 'E1', missing: undefined })
+    // `toString` 不是报文自有字段，不能把原型链上的函数投影进来。
+    expect(data).toEqual({ code: 'E1', missing: undefined, toString: undefined })
     expect(Object.hasOwn(data!, 'other')).toBe(false)
   })
 
@@ -51,6 +52,30 @@ describe('MQTT 事件报文解码', () => {
     )
     // 投影换了父容器；旁表若没有随字段复制，这里会退回舍入值。
     expect(stringifyJsonPreservingIntegers(mqttEventDataOf(payload, projected))).toBe(`{"id":${big}}`)
+  })
+
+  test('选择父对象、父数组与数组元素时 19 位整数原文仍保真', () => {
+    const big = '2080523674778288136'
+    const nested = '2080523674778288137'
+    const payload = encoder.encode(`{"detail":{"id":${big},"nested":{"id":${nested}}},"items":[{"id":${big}}],"ids":[${big}]}`)
+    const detail = mqttEventDataOf(payload, mqttEventSelectionOf('plant/alarm', ['/detail']))
+    const items = mqttEventDataOf(payload, mqttEventSelectionOf('plant/alarm', ['/items']))
+    const element = mqttEventDataOf(payload, mqttEventSelectionOf('plant/alarm', ['/items/0/id']))
+    const scalarElement = mqttEventDataOf(payload, mqttEventSelectionOf('plant/alarm', ['/ids/0']))
+    // 选择父对象/父数组时复用解析子树，内部旁表仍指向同一批容器。
+    expect(stringifyJsonPreservingIntegers(detail)).toBe(`{"detail":{"id":${big},"nested":{"id":${nested}}}}`)
+    expect(stringifyJsonPreservingIntegers(items)).toBe(`{"items":[{"id":${big}}]}`)
+    // 标量槽位必须显式复制旁表：新的父对象/父数组不在解析树的表里。
+    expect(stringifyJsonPreservingIntegers(element)).toBe(`{"items":[{"id":${big}}]}`)
+    expect(stringifyJsonPreservingIntegers(scalarElement)).toBe(`{"ids":[${big}]}`)
+  })
+
+  test('__proto__ 路径只创建自有字段，不污染原型', () => {
+    const payload = encoder.encode('{"__proto__":{"polluted":1}}')
+    const data = mqttEventDataOf(payload, mqttEventSelectionOf('plant/alarm', ['/__proto__/polluted']))
+    expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false)
+    expect(Object.hasOwn(data!, '__proto__')).toBe(true)
+    expect(stringifyJsonPreservingIntegers(data)).toBe('{"__proto__":{"polluted":1}}')
   })
 
   test('非 JSON、非对象与空报文都返回 undefined', () => {
@@ -81,5 +106,62 @@ describe('MQTT 事件报文解码', () => {
     expect(retainedFrameOf({ retained: 'false' })).toBe(false)
     expect(retainedFrameOf({})).toBe(false)
     expect(retainedFrameOf(undefined)).toBe(false)
+  })
+})
+
+describe('MQTT 事件 JSON Pointer 投影', () => {
+  test('嵌套路径按报文形状投影', () => {
+    const selection = mqttEventSelectionOf('plant/alarm', ['/detail/pressure'])
+    const data = mqttEventDataOf(payloadOf({ detail: { pressure: 123, other: 1 }, code: 'E1' }), selection)
+    expect(data).toEqual({ detail: { pressure: 123 } })
+  })
+
+  test('缺失中间对象保留 undefined 叶子，序列化为空对象', () => {
+    const selection = mqttEventSelectionOf('plant/alarm', ['/missing/leaf'])
+    const data = mqttEventDataOf(payloadOf({ code: 'E1' }), selection)
+    expect(data).toEqual({ missing: { leaf: undefined } })
+    expect(stringifyJsonPreservingIntegers(data)).toBe('{"missing":{}}')
+  })
+
+  test('顶层字段与等价指针按首次出现去重，父路径与子路径冲突明确拒绝', () => {
+    expect(mqttEventSelectionOf('plant/alarm', ['a', '/a', '/b'])).toEqual({
+      topic: 'plant/alarm',
+      fields: ['a', '/b'],
+    })
+    expect(() => mqttEventSelectionOf('plant/alarm', ['detail', '/detail/pressure']))
+      .toThrow('MQTT 事件字段路径不能同时选择父路径与子路径')
+    expect(() => mqttEventSelectionOf('plant/alarm', ['/detail/pressure', 'detail']))
+      .toThrow('MQTT 事件字段路径不能同时选择父路径与子路径')
+  })
+
+  test('转义 token 按 RFC 6901 解码，非法转义拒绝', () => {
+    const selection = mqttEventSelectionOf('plant/alarm', ['/a~1b/x~0y'])
+    const data = mqttEventDataOf(payloadOf({ 'a/b': { 'x~y': 7 } }), selection)
+    expect(data).toEqual({ 'a/b': { 'x~y': 7 } })
+    expect(() => mqttEventSelectionOf('plant/alarm', ['/bad~2escape']))
+      .toThrow('JSON Pointer 转义无效')
+  })
+
+  test('数组索引路径保持数组形状，稀疏下标保留位置', () => {
+    const selection = mqttEventSelectionOf('plant/alarm', ['/items/0/id', '/items/0/name', '/items/2/id'])
+    const data = mqttEventDataOf(
+      payloadOf({ items: [{ id: 1, name: 'a' }, { id: 2 }, { id: 3 }] }),
+      selection,
+    )
+    expect(Array.isArray((data as { items: unknown }).items)).toBe(true)
+    expect(stringifyJsonPreservingIntegers(data)).toBe('{"items":[{"id":1,"name":"a"},null,{"id":3}]}')
+  })
+
+  test('数字键在源对象中仍按对象投影', () => {
+    const selection = mqttEventSelectionOf('plant/alarm', ['/map/0/v'])
+    const data = mqttEventDataOf(payloadOf({ map: { '0': { v: 1 } } }), selection)
+    expect(data).toEqual({ map: { '0': { v: 1 } } })
+  })
+
+  test('数组上的非下标 token 与越界下标都不生成对象键', () => {
+    const selection = mqttEventSelectionOf('plant/alarm', ['/items/length', '/items/9/id'])
+    const data = mqttEventDataOf(payloadOf({ items: [1, 2] }), selection)
+    expect(data).toEqual({ items: [] })
+    expect(stringifyJsonPreservingIntegers(data)).toBe('{"items":[]}')
   })
 })

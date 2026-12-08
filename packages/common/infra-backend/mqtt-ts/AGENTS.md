@@ -23,11 +23,16 @@ MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-c
   主题地址、报文收件箱与事件解码在 `topic-address.ts`、`message-inbox.ts`、
   `event-data.ts`、`broker-settings.ts`。
 - `./backend` 里的 `mqtt-event-subscription.ts` 把主题报文变成 `DeviceEvent`：
-  `address` 是主题过滤器，`fields` 是 JSON 顶层字段投影（空数组表示整条对象）。
-  retained 报文跳过；坏 JSON / 非对象 / 空报文 / 非法 UTF-8 只丢当前帧；通用
+  `address` 是主题过滤器，`fields` 是 JSON 顶层字段名或以 `/` 开头的 RFC 6901
+  路径（空数组表示整条对象）。顶层名与等价指针按首次出现去重；父路径与子路径
+  同时出现按配置错误拒绝。数组按规范十进制下标投影，稀疏下标保留位置、缺口序列化
+  为 `null`；数组上的非下标 token（如 `length`）不产生字段。`~0` / `~1` 转义按
+  RFC 6901 解码，`__proto__` 等键只写自有字段，不能改写原型。retained 报文跳过；
+  坏 JSON / 非对象 / 空报文 / 非法 UTF-8 只丢当前帧；通用
   `DeviceEventSubscription.onDiscard` 与低层 `MqttEventSubscriptionOptions.onDiscard`
   都能报告丢弃原因，回调抛错也不能中断订阅。19 位整数原文经 `@zjarlin/json-kit/shared`
-  的旁表保留，字段投影时 `copyIntegerText()` 随字段复制，否则新父容器会让精度静默退回舍入值。
+  的旁表保留，字段投影时 `copyIntegerText()` 随标量槽位复制；选择父对象或父数组时
+  复用解析子树，内部整数原文同样保留。
 - 报文按 UTF-8 严格解码：事件与点位读取都拒绝非法字节，不能靠 `U+FFFD` 替换后
   继续当合法 JSON。事件路径返回 `undefined` 丢弃当前帧；点位读取路径返回
   `INVALID_VALUE`，错误文案仍为「MQTT 报文不是有效 JSON」。

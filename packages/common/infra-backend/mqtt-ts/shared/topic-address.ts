@@ -3,6 +3,8 @@
  * 翻译 Kotlin `protocol-mqtt/TopicAddress.kt`，与前端 `protocolAddress.ts` 的
  * `parseMqtt/validateMqtt` 保持同一套语法：主题不许带 `+`/`#` 通配符，指针必须以 `/` 开头。
  */
+import { jsonPointerTokensOf } from './json-pointer.ts'
+
 export interface TopicAddress {
   readonly raw: string
   readonly topic: string
@@ -25,18 +27,8 @@ export function parseTopicAddress(raw: string): TopicAddress {
   if (hash >= 0 && !pointer.startsWith('/')) {
     throw new Error(`JSON Pointer 必须以 / 开头：${text}`)
   }
-  if (pointer !== '' && pointer.split('/').slice(1).some((part) => /~(?![01])/.test(part))) {
-    throw new Error(`JSON Pointer 转义无效，~ 只能写作 ~0 或 ~1：${text}`)
-  }
+  if (pointer !== '') jsonPointerTokensOf(pointer)
   return { raw: text, topic, pointer }
-}
-
-function decodeToken(token: string): string {
-  return token.replace(/~1/g, '/').replace(/~0/g, '~')
-}
-
-function tokensOf(pointer: string): readonly string[] {
-  return pointer === '' ? [] : pointer.split('/').slice(1).map(decodeToken)
 }
 
 /** 从报文里取指针指向的值；缺字段返回 undefined。 */
@@ -49,7 +41,7 @@ export function valueAt(payload: Uint8Array, address: TopicAddress): unknown {
   } catch {
     throw new Error('MQTT 报文不是有效 JSON')
   }
-  const tokens = tokensOf(address.pointer)
+  const tokens = address.pointer === '' ? [] : jsonPointerTokensOf(address.pointer)
   let current: unknown = root
   for (const token of tokens) {
     if (current === null || typeof current !== 'object') return undefined
@@ -62,7 +54,7 @@ export function valueAt(payload: Uint8Array, address: TopicAddress): unknown {
 
 /** 把数值写回报文；指针为空时整个报文就是值，否则构造只含该路径的 JSON 树。 */
 export function payloadOf(value: unknown, address: TopicAddress): Uint8Array {
-  const tokens = tokensOf(address.pointer)
+  const tokens = address.pointer === '' ? [] : jsonPointerTokensOf(address.pointer)
   if (tokens.length === 0) return encode(value)
   const root: Record<string, unknown> = {}
   let cursor = root

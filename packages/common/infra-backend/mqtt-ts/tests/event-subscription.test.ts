@@ -650,4 +650,30 @@ describe('MQTT 结构化事件订阅', () => {
     expect(stringifyJsonPreservingIntegers(data)).toBe(`{"id":${big}}`)
     await subscription.cancel()
   })
+
+  test('嵌套路径投影与数组内整数原文经订阅链路保真', async () => {
+    const source = new FakeFrameSource()
+    const big = '2080523674778288136'
+    const events: DeviceEvent[] = []
+    const subscription = await subscribeMqttEvents(
+      source,
+      { address: 'plant/alarm', fields: ['/detail/pressure', '/detail/id', '/items/0/id'] },
+      (event) => { events.push(event) },
+    )
+    // 报文刻意保留 19 位整数的原文 token，并让未被选择的字段留在原处。
+    source.nextLoop().push({
+      channel: 'plant/alarm',
+      payload: new TextEncoder().encode(
+        `{"detail":{"pressure":3,"id":${big},"other":"x"},"items":[{"id":${big}}],"ignored":1}`,
+      ),
+      attributes: { retained: 'false', receivedAt: String(Date.now()) },
+    })
+    await waitFor(() => events.length === 1, '嵌套投影事件')
+    const data = events[0]?.data as Record<string, unknown>
+    expect(Object.hasOwn(data, 'ignored')).toBe(false)
+    expect(stringifyJsonPreservingIntegers(data)).toBe(
+      `{"detail":{"pressure":3,"id":${big}},"items":[{"id":${big}}]}`,
+    )
+    await subscription.cancel()
+  })
 })

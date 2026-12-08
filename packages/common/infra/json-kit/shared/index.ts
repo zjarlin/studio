@@ -259,9 +259,12 @@ export function exactIntegerTextAt(parent: unknown, slot: string | number): stri
  * `number`，但新父容器不在 {@link integerTextTable} 里 —— 直接投影会让 19 位原文
  * 静默退回舍过的值。逐字段调用本函数即可把旁表对齐到新树。
  *
+ * 目标容器可以是对象或数组：数组元素的原文同样按「父数组 + 下标」记在旁表里，
+ * 重建数组时逐个元素复制即可保住原文。
+ *
  * `undefined` 槽位不需要复制：没有值的字段不会写出数字字面量。
  */
-export function copyIntegerText(source: unknown, target: Record<string, unknown>, slot: string | number): void {
+export function copyIntegerText(source: unknown, target: object, slot: string | number): void {
   if (source === null || typeof source !== 'object') return
   const original = integerTextTable.get(source)?.get(String(slot))
   if (original === undefined) return
