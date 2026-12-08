@@ -746,6 +746,20 @@ export class RuleEngineService {
     // 是倒序的，直接拿来当 samples 会让连续窗口判定按错锚点计算。
     const windowSamples = new Map<string, ObservationSample[]>()
     let baselineTelemetryPoints = 0
+    // 历史查询的数据库侧上限，与冻结 Kotlin `loadTelemetry()` 同口径：
+    // `estimatedTelemetryPoints.coerceAtLeast(1000)` 作为 SQL `LIMIT`。
+    // 旧实现只按「总预算」约束内存，SQL 本身没有 LIMIT，一个月的窗口会把整段
+    // 历史全部搬进来；注释写着「limit 取编译预算」却没有真正落到 SQL。
+    //
+    // LIMIT 内联成整数而不绑参：PostgreSQL 的 `LIMIT $n` 要求参数能被推断成
+    // bigint，而 `pg` 默认不给参数带 OID；`sql.js` 绑定整数同样会退化成
+    // double。两方言都只接受一个已校验的安全整数。
+    //
+    // 截断位置与 Kotlin 不同：Kotlin 按升序 LIMIT 留窗口最早的 N 条，随后逐条
+    // 覆盖，「最后值」实际停在第 N 条；这里沿用 DESC，留窗口末尾的 N 条，最后
+    // 值仍是窗口结束时的真实观测。两者都按整批结果集截断而不是每台设备留 N 条，
+    // 设备数超过预算时靠后的设备仍拿不到采样，这条边界本轮没有改动。
+    const telemetrySampleLimit = telemetryLimitOf(compiled)
     if (rows.length > 0) {
       const tb = d.bindings()
       const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
@@ -768,7 +782,8 @@ export class RuleEngineService {
           + `WHERE ${inScope} `
           + `AND l.sampled_at >= ${tb.add(d.timeValue(window.startMillis))} `
           + `AND l.sampled_at < ${tb.add(d.timeValue(window.endMillis))} `
-          + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC`,
+          + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC `
+          + `LIMIT ${telemetrySampleLimit}`,
           tb.bindings,
         )).rows
       // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
@@ -816,7 +831,8 @@ export class RuleEngineService {
           + `WHERE ${d.idColumn('l.device_node_id')} IN (${baselineNodes.join(',')}) `
           + `AND l.sampled_at >= ${bb.add(d.timeValue(baselineWindow.startMillis))} `
           + `AND l.sampled_at < ${bb.add(d.timeValue(baselineWindow.endMillis))} `
-          + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC`,
+          + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC `
+          + `LIMIT ${telemetrySampleLimit}`,
           bb.bindings,
         )).rows
         baselineTelemetryPoints = baselineRows.length
@@ -966,6 +982,23 @@ function replayWindow(from: string, to: string): ReplayWindow | null {
   }
   if (startMillis >= endMillis) throw new Error('模拟时间范围必须大于零')
   return { startMillis, endMillis }
+}
+
+/**
+ * 一次历史查询最多读多少行采样。
+ *
+ * 冻结 Kotlin `RuleQueryService.loadTelemetry()` 用
+ * `compiled.queryPlan.estimatedTelemetryPoints.coerceAtLeast(1000)` 作为 SQL
+ * `LIMIT`。TS 编译预算已把当前窗口与基线窗口相加并封顶 10000，这里沿用同一个
+ * 下限 1000，短窗口规则（一分钟只有 60 个点）才不会因为预算小而漏采样。
+ *
+ * 历史编译产物可能缺字段、存 0 或非整数。`LIMIT` 只接受正安全整数，这类值
+ * 退到下限，不能原样拼进 SQL。
+ */
+function telemetryLimitOf(compiled: CompiledRule): number {
+  const budget = compiled.queryPlan.estimatedTelemetryPoints
+  if (!Number.isSafeInteger(budget) || budget < 1) return 1_000
+  return Math.min(Math.max(budget, 1_000), RULE_SCAN_LIMIT)
 }
 
 /**

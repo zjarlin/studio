@@ -301,6 +301,25 @@ describe('时间窗回放读历史采样', () => {
     ])
   })
 
+  test('历史采样查询带数据库侧 LIMIT，落在编译预算内且不低于 1000', async () => {
+    // 一天窗口 → 编译预算 = 86400 秒，封顶 10000；两条历史查询都必须带同一上限。
+    const h = harness('60', undefined, baselineDsl('PREVIOUS_PERIOD'), [])
+    await h.service.simulate({
+      dsl: baselineDsl('PREVIOUS_PERIOD'),
+      from: '2026-01-08T00:00:00Z',
+      to: '2026-01-09T00:00:00Z',
+    })
+    const history = h.seen
+      .map((sql, index) => ({ sql, index }))
+      .filter((entry) => entry.sql.includes('FROM iot_aggregate_telemetry l'))
+    expect(history).toHaveLength(2)
+    // 上限内联成安全整数，不能出现在绑定参数里：PG 的 `LIMIT $n` 会让参数
+    // 推断成 unknown，sql.js 绑定整数也会退化成 double。
+    for (const entry of history) expect(entry.sql).toContain('LIMIT 10000')
+    expect(h.seenParams[history[0]!.index]).toHaveLength(3)
+    expect(h.seenParams[history[1]!.index]).toHaveLength(3)
+  })
+
   test('SAME_PERIOD_LAST_YEAR 两端各回退 365 天', async () => {
     const h = harness('60', undefined, baselineDsl('SAME_PERIOD_LAST_YEAR'), [])
     await h.service.run({
