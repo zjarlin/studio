@@ -375,6 +375,119 @@ describe('update：回受影响行数，三条实测语义', () => {
       id: String(created.id), name: 'zzaw2',
     })).toBe(1)
   }, 60_000)
+
+  /**
+   * NOT NULL 列的显式 `null` 在 UPDATE 阶段必须被折成「未提交」。
+   *
+   * JVM 侧的依据是两段源码的合成结果，缺一不可：
+   *
+   * - Jimmer 把「非空属性给 null」折成**未加载**，`valueToTree` 因此不出这个键；
+   * - `LowcodeRuntimeValidator` 的 UPDATE 判据是 `propertyValue?.isNull == true`，
+   *   键缺失时求值 false ⇒ 必填校验放行；
+   * - `save(…UPDATE_ONLY)` 不写未加载属性 ⇒ 库里那一列不变。
+   *
+   * 本包把这三步合成一条管线，顺序写反（先校验、后折叠）就会让
+   * `{"id":X,"name":null}` 从 `200 data=1` 变成 `400 字段 name 不能为空`。
+   */
+  test('NOT NULL 列传显式 `null` → 照常写其它列、这一列不变（不是 400）', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zznn1', level: 1, receiveTypes: [], description: 'zznn-desc',
+    })
+    const id = String(created.id)
+
+    // `name` 是 NOT NULL 且 `required`；同时改一个可空列，证明这一行确实被更新了。
+    expect(await harness.write.update(adminContext(), spec, {
+      id, name: null, description: 'zznn-desc2',
+    })).toBe(1)
+    const stored = await storedRow(spec, id, ['name', 'description', 'level'])
+    expect(stored?.name).toBe('zznn1')
+    expect(stored?.description).toBe('zznn-desc2')
+    // 可空列不受影响的其他列也原样。
+    expect(Number(stored?.level)).toBe(1)
+  }, 60_000)
+
+  test('可空列传显式 `null` → 真的写 NULL（与上一条的折叠形成对照）', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zznn2', level: 1, receiveTypes: [], description: 'zznn-desc',
+    })
+    const id = String(created.id)
+
+    expect(await harness.write.update(adminContext(), spec, { id, description: null })).toBe(1)
+    const stored = await storedRow(spec, id, ['description'])
+    expect(stored?.description).toBeNull()
+  }, 60_000)
+
+  /**
+   * `iotPushRecipient` 的业务规则在 `update` 上同样要跑。
+   *
+   * JVM 的 `PushRecipientMutationImpl.prepareUpdate()` 与 `prepareCreate()` 调同一个
+   * `validateContact()`；而 `prepareUpdate` 在 `withWriteContext → prepare → 校验 → 写库`
+   * 这条链上先于契约校验。TS 侧此前只有 `create` / `upsert` / 导入三处调
+   * `requireBusinessRules()`，`update` 漏了它 —— 症状是能把一行接收人的手机号与邮箱
+   * 都清成 NULL，而数据库层已经把这两列的 NOT NULL 放宽，于是再没有第二道闸。
+   */
+  test('`iotPushRecipient.update` 清空全部联系方式 → 400（业务规则也要跑在 update 上）', async () => {
+    const spec = specOfCode('iotPushRecipient')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zzrc', mobile: '13800000000',
+    })
+    const id = String(created.id)
+
+    await expect(harness.write.update(adminContext(), spec, {
+      id, mobile: null, email: null,
+    })).rejects.toThrow('手机号和邮箱至少填写一项')
+
+    // 库里那一行必须原样 —— 规则抛错时不能已经写了半行。
+    const stored = await storedRow(spec, id, ['mobile', 'email', 'name'])
+    expect(stored?.mobile).toBe('13800000000')
+    expect(stored?.email).toBeNull()
+    expect(stored?.name).toBe('zzrc')
+  }, 60_000)
+
+  /**
+   * 只提交姓名、不带联系方式 —— 这一格 JVM 是 **400**，不是 200。
+   *
+   * `PushRecipientMutationImpl.validateContact()` 用 `loaded()` 读属性：未提交的
+   * `mobile` / `email` 在 Jackson 反序列化出来的 Draft 里处于 unloaded，`loaded()`
+   * 返回 null，于是两个都为 null ⇒ 抛「手机号和邮箱至少填写一项」。
+   *
+   * 这与「部分更新只改一个字段」的直觉相反，但它正是 JVM 的现状，而前端编辑表单
+   * 提交的是完整 form（`RecipientForm.vue` 把 `mobile` / `email` 一起带上），所以
+   * 真实路径不受影响。这里钉住语义，避免以后的「优化」把它改成合并库内现值。
+   */
+  test('`iotPushRecipient.update` 只提交姓名 → 400（JVM 的 loaded() 判据）', async () => {
+    const spec = specOfCode('iotPushRecipient')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zzrc2', email: 'zzrc2@example.com',
+    })
+    const id = String(created.id)
+
+    await expect(harness.write.update(adminContext(), spec, { id, name: 'zzrc2b' }))
+      .rejects.toThrow('手机号和邮箱至少填写一项')
+    // 规则抛错时不能已经写了半行。
+    const stored = await storedRow(spec, id, ['name', 'email'])
+    expect(stored?.name).toBe('zzrc2')
+    expect(stored?.email).toBe('zzrc2@example.com')
+  }, 60_000)
+
+  test('`iotPushRecipient.update` 带上原有联系方式 → 200，且只改提交的列', async () => {
+    const spec = specOfCode('iotPushRecipient')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zzrc3', email: 'zzrc3@example.com',
+    })
+    const id = String(created.id)
+
+    // 与前端同形：完整表单提交，联系方式原样带上。
+    expect(await harness.write.update(adminContext(), spec, {
+      id, name: 'zzrc3b', email: 'zzrc3@example.com',
+    })).toBe(1)
+    const stored = await storedRow(spec, id, ['name', 'email', 'mobile'])
+    expect(stored?.name).toBe('zzrc3b')
+    expect(stored?.email).toBe('zzrc3@example.com')
+    expect(stored?.mobile).toBeNull()
+  }, 60_000)
 })
 
 // ============================================================ delete / delete-list

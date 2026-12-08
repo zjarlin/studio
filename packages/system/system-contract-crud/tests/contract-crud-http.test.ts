@@ -51,6 +51,8 @@ interface HttpCrudCase {
   readonly path: string
   readonly create: Readonly<Record<string, unknown>>
   readonly updateName: string
+  /** `update` 请求除 `id` / `name` 外必须一起提交的字段（JVM 的业务规则要求）。 */
+  readonly updateExtra?: Readonly<Record<string, unknown>>
 }
 
 /** 三条此前缺少 Controller HTTP 闭环的 IoT 基址，以及各自最小合法写请求。 */
@@ -76,6 +78,10 @@ const CASES: readonly HttpCrudCase[] = [
       mobile: '13800000000',
     },
     updateName: 'http-push-recipient-updated',
+    // JVM 实测：`iotPushRecipient.update` 只提 `{id,name}` 会回 400
+    // 「手机号和邮箱至少填写一项」—— `prepareUpdate` 只看 Draft 里已加载的属性，
+    // 未提交的联系方式视为空。所以这一格必须与前端编辑表单同形，把原有联系方式带上。
+    updateExtra: { mobile: '13800000000' },
   },
 ]
 
@@ -191,6 +197,7 @@ describe('三个 IoT 契约基址的 Controller 真实 HTTP CRUD', () => {
       const updated = await call(app, `${httpCase.path}/update`, 'PUT', {}, {
         id,
         name: httpCase.updateName,
+        ...httpCase.updateExtra,
       })
       expect(String(updated)).toBe('1')
       const afterUpdate = recordOf(await call(app, `${httpCase.path}/get`, 'GET', { id }))

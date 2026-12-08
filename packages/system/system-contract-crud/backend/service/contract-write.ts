@@ -615,7 +615,23 @@ export class ContractWriteService {
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
     const draft = await this.parse(spec, body, 'UPDATE')
-    await this.validate(spec, 'UPDATE', draft)
+    // 业务规则在契约校验之前、且只看**提交值**：JVM 的 `prepareUpdate` 拿到的是一份
+    // Jackson 反序列化出来的 Draft，没提交的属性处于 unloaded，`loaded()` 对它返回
+    // null。`iotPushRecipient` 的「手机号与邮箱至少填写一项」因此对
+    // `{"id":X,"name":"y"}` 也成立 —— 这一格和「库现值 ∪ 提交值」的方向相反，
+    // 因为那会把未提交的旧联系方式算成已填写。
+    this.requireBusinessRules(spec, draft)
+    // NOT NULL 列的显式 null 必须在必填校验**之前**折成「未提交」。
+    // Jimmer 把「非空属性给 null」折成未加载，`toValidationNode` 因此不出这个键；
+    // 而 UPDATE 阶段的必填判据是「键存在且值为 null」，键缺失即放行
+    // （见 `system-api/backend/lowcode-contract.ts` 的两段实测）。顺序写反的症状是
+    // `{"id":X,"name":null}` 从 200 变成 400，而写库那一侧本来就会跳过这一列。
+    const submitted: Draft = new Map<string, unknown>()
+    for (const [name, value] of draft) {
+      if (spec.nonNullableColumns.has(name) && value === null) continue
+      submitted.set(name, value)
+    }
+    await this.validate(spec, 'UPDATE', submitted)
     const id = legacyBodyLong(body, 'id') ?? null
     if (id === null) {
       // JVM 抛 `SaveException$NeitherIdNorKey` 经 `StatusPages` 变 500 英文栈。
@@ -625,11 +641,7 @@ export class ContractWriteService {
     const audit = auditOf(context)
     const tenantId = visitTenantIdOf(context)
     const now = currentTimestamp()
-    const patch: Draft = new Map<string, unknown>()
-    for (const [name, value] of draft) {
-      if (spec.nonNullableColumns.has(name) && value === null) continue
-      patch.set(name, value)
-    }
+    const patch: Draft = new Map<string, unknown>(submitted)
     // `deleted` 提交什么都不算：`withWriteContext` 恒覆盖成 0（实测 `2` → 库 0）。
     if (spec.deletedProperty !== null && patch.has(spec.deletedProperty)) {
       patch.set(spec.deletedProperty, 0)
