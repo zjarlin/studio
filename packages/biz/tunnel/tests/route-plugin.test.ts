@@ -2,9 +2,18 @@ import { describe, expect, test } from 'bun:test'
 import { Elysia } from 'elysia'
 
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ROUTE_CONTEXT } from '@zjarlin/platform-http/backend'
+import {
+  createApiApp,
+  createRoutePlugin,
+  ROUTE_CONTEXT,
+} from '@zjarlin/platform-http/backend'
 
-import { tunnelPlugin, type TunnelRouteService } from '../backend/route.ts'
+import {
+  createTunnelApiApp,
+  tunnelPlugin,
+  type TunnelApiApp,
+  type TunnelRouteService,
+} from '../backend/index.ts'
 import type {
   TunnelHealth,
   TunnelListResult,
@@ -124,5 +133,56 @@ describe('隧道官方 Elysia 插件', () => {
     expect(response.status).toBe(401)
     expect(await response.text()).toBe('未登录或令牌已失效')
     expect(calls.overview).toEqual([])
+  })
+
+  test('单 App 组合 tunnel 与第二插件后 ~Routes 同时保留两棵路由树', async () => {
+    const { service } = fixture()
+    const postProbe = createRoutePlugin(
+      { name: 'system-post-probe', prefix: '/system/post' },
+      (app) => app.get('/page', () => ({ total: 0, items: [] })),
+    )
+
+    const app = createApiApp(
+      { name: 'tunnel-app-probe' },
+      [tunnelPlugin(service), postProbe],
+    )
+
+    type Routes = typeof app['~Routes']
+    const prefixes: Array<keyof Routes> = ['tunnel', 'system']
+    expect(prefixes).toEqual(['tunnel', 'system'])
+    expect(app.routes.map((route) => route.path).sort()).toEqual([
+      '/system/post/page',
+      '/tunnel/health',
+      '/tunnel/list',
+      '/tunnel/overview',
+    ])
+
+    const overview = await app.handle(request('/tunnel/overview'))
+    const page = await app.handle(request('/system/post/page'))
+    expect(overview.status).toBe(200)
+    expect(await overview.json()).toEqual(OVERVIEW)
+    expect(page.status).toBe(200)
+    expect(await page.json()).toEqual({ total: 0, items: [] })
+  })
+
+  test('TunnelApiApp 类型出口保留三条路径，且每次创建独立 App', async () => {
+    const { service } = fixture()
+    const first = createTunnelApiApp(service)
+    const second = createTunnelApiApp(service)
+
+    type Routes = TunnelApiApp['~Routes']
+    type TunnelRoutes = Routes['tunnel']
+    const routeKeys: Array<keyof TunnelRoutes> = ['overview', 'list', 'health']
+    expect(routeKeys).toHaveLength(3)
+    expect(first).not.toBe(second)
+    expect(first.routes.map((route) => route.path).sort()).toEqual([
+      '/tunnel/health',
+      '/tunnel/list',
+      '/tunnel/overview',
+    ])
+
+    const response = await first.handle(request('/tunnel/health'))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(HEALTH)
   })
 })

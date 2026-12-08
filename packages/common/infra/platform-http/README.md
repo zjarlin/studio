@@ -38,6 +38,7 @@ platform-http            ← contract + wire + elysia + aspectt：defineRouteApp
 | --- | --- |
 | `backend/route-app.ts` | `defineRouteApp` / `RouteApp` / `RouteSpec` / `RouteMeta` / `ApiController` / `routeAppsOf`，以及请求体、平台错误、客户端地址这些通道 |
 | `backend/route-plugin.ts` | `ElysiaPlugin` / `createRoutePlugin` / `RoutePluginApp`：官方 `.use()` 插件工厂，保留 `~Routes` 并复用鉴权、日志与请求上下文 |
+| `backend/app.ts` | `ApiApp` / `createApiApp`：用 variadic `.use()` 把插件元组组合成单个对外 App，保留全部 `~Routes` |
 | `backend/openapi.ts` | 路由表 → OpenAPI 3.1 文档的**纯函数**（`openApiDocumentOf` / `openApiTextOf`） |
 | `backend/route-log.ts` | 访问日志的三条钩子 + 进程级出口（`installRouteLog` / `installRequestLog`） |
 | `backend/log-redaction.ts` | 脱敏纯函数（`redact` / `summarizeBody` / `loggedHeaders`），日志里任何字段都过它 |
@@ -64,6 +65,22 @@ const host = new Elysia().use(pointPlugin)
 `createRoutePlugin` 每次调用创建独立实例，不提供共享单例；返回值保留 `configure` 的链式类型，
 因此宿主组合后的 `~Routes` 仍能供 Eden 推导。处理器里的 `context` 来自宿主鉴权后挂在
 `Request` 上的 `HttpContext`，缺失时是匿名上下文，非匿名路由仍由同一鉴权切面返回 401。
+
+## 单 App 组合（迁移期）
+
+```ts
+import { createApiApp } from '@zjarlin/platform-http/backend'
+
+const app = createApiApp(
+  { name: 'management-api' },
+  [tunnelPlugin(service), pointPlugin],
+)
+```
+
+`createApiApp` 使用 Elysia 1.4 的 variadic `.use()`，把插件元组的 `~Routes` 合并到同一个
+`ApiApp<Plugins>`。返回值可以直接 `Bun.serve({ fetch: app.fetch })` 托管，也可以交给 Eden
+推导路径、方法、参数与返回类型。不要把插件装进普通数组后用运行时 `for` 循环逐个
+`.use()`，那仍然能挂上路由，但返回类型会退化成基础 `Elysia`，`~Routes` 归零。
 
 ## 鉴权：一条切面，不是 150 行
 

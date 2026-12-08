@@ -66,6 +66,11 @@ export {
   type RoutePluginApp,
   type RoutePluginOptions,
 } from "./route-plugin.ts"
+export {
+  createApiApp,
+  type ApiApp,
+  type ApiAppOptions,
+} from "./app.ts"
 /**
  * 路由切面与「从流程上下文取登录态」。
  *

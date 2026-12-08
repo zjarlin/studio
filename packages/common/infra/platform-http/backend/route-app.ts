@@ -217,6 +217,23 @@ export interface RouteMeta {
 }
 
 /**
+ * 把平台鉴权切面使用的 `anonymous` 并入 Elysia 的 `detail` 类型。
+ *
+ * 运行期这个键本来就原样保存在 `hooks.detail` 上，插件路由的鉴权切面也读它。
+ * 缺了这层增补，官方 `.get(..., { detail: { anonymous: true } })` 会被 Elysia 的
+ * `DocumentDecoration` 类型拒绝，迁移时只能写 `as never`。
+ *
+ * `rawBody` / `rawResponse` 暂不增补：插件入口还没有实现对应的字节通道，
+ * 先让类型拒绝，避免写出「声明了但运行期没有效果」的端点。
+ */
+declare module "elysia" {
+  interface DocumentDecoration {
+    /** 允许匿名访问，由平台鉴权切面读取。 */
+    anonymous?: boolean
+  }
+}
+
+/**
  * 一条路由的**传入形状**（`params` / `query` / `body` / `headers` 的 JSON Schema）。
  *
  * 来源是 Elysia 自己的 `hooks`，不是另写一份：功能包已经用 TypeBox 声明了校验规则
