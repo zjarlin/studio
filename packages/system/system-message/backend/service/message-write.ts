@@ -60,8 +60,7 @@
  */
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, saveModelOnSession, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
-import { dsl } from '@ts-grm/core'
+import { dsl, GRM_DB, saveModelOnSession, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import {
   businessError,
   currentTimestamp,

@@ -46,9 +46,8 @@
  * HTTP 恒 200、`body.code` 是 409。这不是 404，也不该「取第一个」—— 同一个域名
  * 绑到两个租户是配置事故，静默选一个会让用户登进别人的租户。
  */
-import { dsl } from '@ts-grm/core'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { dsl, GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { TenantSiteSummary } from '../shared/index.ts'

@@ -48,6 +48,27 @@ export interface PlcSession {
   connect(): Promise<void>
   read(request: PlcReadRequest): Promise<Uint8Array>
   write(request: PlcWriteRequest): Promise<void>
+  /**
+   * 协议层批量读：一次调用内尽量合并成更少的协议报文，返回**顺序与入参一致**。
+   *
+   * - 可合并的是「同站、同功能码、地址相邻」的请求；跨站/跨区/跨功能码不能合并，
+   *   驱动内部仍可在同一条链路里逐批发，但对上层保持一次调用；
+   * - 每项返回值必须与 `read()` 的字节口径一致（位读每字节 0/1，字读大端原字节），
+   *   连接层按同样的编解码规则解释，不能因为走了批量就改变语义；
+   * - **可选**：未实现的驱动由 `PlcConnectionImpl` 回退到逐点 `read()`。
+   *   这样第三方驱动、测试替身不必为了升级契约而改一遍，也不会静默改变行为。
+   */
+  readMany?(requests: readonly PlcReadRequest[]): Promise<readonly Uint8Array[]>
+  /**
+   * 协议层批量写：一次调用内完成全部写入，不返回逐项结果（成功即全部写入）。
+   *
+   * - 与 `readMany` 一样可合并相邻寄存器/位；寄存器内位写（读-改-写）无法合并时
+   *   在驱动内部逐个发，仍保持一次调用；
+   * - **可选**：未实现的驱动由连接层回退到逐点 `write()`。
+   * - 写没有事务：设备在中途拒绝时前几项可能已经生效，调用方需要把它当作
+   *   「整批结果不确定」处理，连接层因此不会在失败后重放整批写。
+   */
+  writeMany?(requests: readonly PlcWriteRequest[]): Promise<void>
   close(): void
 }
 
@@ -201,6 +222,12 @@ export interface PlcDriverDescriptor {
  */
 export type PlcTarget = string | (Omit<PlcTag, "id"> & { readonly id?: string })
 
+/** 一次批量写的条目：目标点位 + 要写入的值。 */
+export interface PlcWriteEntry {
+  readonly target: PlcTarget
+  readonly value: PlcScalar | readonly PlcScalar[]
+}
+
 /**
  * 一条连接对外暴露的全部能力。
  *
@@ -242,4 +269,11 @@ export interface PlcConnection {
   readMany(targets: readonly PlcTarget[]): Promise<PlcSample[]>
   /** 写。成功返回 `quality: 'good'` 的写入结果样本（值为写入值）。 */
   write(target: PlcTarget, value: PlcScalar | readonly PlcScalar[]): Promise<PlcSample>
+  /**
+   * 批量写。顺序与入参一致，返回的样本逐项标注成败。
+   *
+   * 与 `readMany` 不同：若底层批量写整体失败，连接层**不重放**整批（写可能已部分生效），
+   * 而是把这一批全部标成 `quality: 'bad'`，由调用方决定是否逐项重试。
+   */
+  writeMany(entries: readonly PlcWriteEntry[]): Promise<PlcSample[]>
 }

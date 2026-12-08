@@ -73,13 +73,14 @@ export class DevicePreviewService implements DevicePreview {
     }
     const tags = points.map((point) => this.plc.tagOf(point, connection, 'read'))
     const session = await this.plc.ensure(connection, tags)
-    const samples: PropertySample[] = []
-    for (const [index, tag] of tags.entries()) {
-      const point = points[index]
-      if (point === undefined) continue
-      samples.push(sampleOf(point, await session.read(tag.id)))
-    }
-    return samples
+    // 与采集 worker 同一条批量读路径：保序返回，点位缺失时补失败样本。
+    const readings = await session.readMany(tags.map((tag) => tag.id))
+    return points.map((point, index) => {
+      const reading = readings[index]
+      return reading === undefined
+        ? failure(point, 'PLC 批量读未返回该点位')
+        : sampleOf(point, reading)
+    })
   }
 }
 

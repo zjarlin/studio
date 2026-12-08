@@ -1,5 +1,5 @@
 import { Context, Service } from '@deepseek-ai/cordis'
-import { dto, EntityManager, type AnyModel } from '@ts-grm/core'
+import { dsl, dto, EntityManager, type AnyModel } from '@ts-grm/core'
 import { FilterManager } from '@ts-grm/sql'
 import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patches'
 import { classifyDatabaseError, classifyDbWriteFailureOf } from './errors.ts'
@@ -172,6 +172,17 @@ export {
 export type { SchemaConnection, TableColumn, TableSchema } from './introspect.ts'
 
 export { LIKE_ESCAPE_CHARACTER, LIKE_SEMANTICS, containsPattern, escapeLikePredicates } from './like.ts'
+/**
+ * 业务包拼 `QueryOptions.where` 谓词时**只能**从这里取 `dsl`，不能自己
+ * `import { dsl } from '@ts-grm/core'`：本仓在 `node_modules` 与
+ * `backend-ts/node_modules/.bun` 下各装了一份 `@ts-grm/core@0.0.13`，两份的
+ * `AbstractPred` 类身份不同。用另一份的 `dsl.and()` / `dsl.or()` 组合
+ * `table.xxx.eq()` 造出的谓词时，`CompoundPred.of()` 认不出那些节点，静默返回
+ * `undefined`，`q.where(undefined)` 于是**整段 WHERE 消失** —— 归档节点重新
+ * 出现在列表里、租户隔离失效，且不报任何错。这里导出的这一份与
+ * `renderFilters()` / `createQuery()` 用的是同一份，组合结果能被查询端口接受。
+ */
+export { dsl }
 export { renderFilter, renderFilters } from './filter.ts'
 export type { FieldFilter, RenderedPredicate } from './filter.ts'
 export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'

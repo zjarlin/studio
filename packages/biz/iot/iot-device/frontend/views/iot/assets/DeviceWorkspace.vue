@@ -186,19 +186,6 @@
                     </template>
                 </el-table-column>
                 <!--
-                  连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的四态），
-                  后者来自 status（common_status 字典）。合成一列会让「启用但掉线」的设备
-                  看起来一切正常，现场要找的恰好是这一台。
-                -->
-                <el-table-column label="连接状态" width="112" align="center">
-                    <template #default="{ row }">
-                        <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
-                            :type="deviceConnectionStatusTag(row.deviceStatus).type">
-                            {{ deviceConnectionStatusTag(row.deviceStatus).text }}
-                        </el-tag>
-                    </template>
-                </el-table-column>
-                <!--
                   列名只能是「最后上线」：数据源是 onlineTime（库注释：最后上线时间）。
                   activeTime 是设备激活时间、offlineTime 是最后离线时间，都不能顶替；
                   真正的「最后上报时刻」要读采集点位的最近采样，属于后端补字段，
@@ -226,6 +213,11 @@
                         </el-tag>
                     </template>
                 </el-table-column>
+                <!--
+                  连接状态与启用状态是两件事：前者来自采集概览的 connectionState，
+                  后者来自 status（common_status 字典）。合成一列会让「启用但掉线」的设备
+                  看起来一切正常，现场要找的恰好是这一台。
+                -->
                 <el-table-column label="连接状态" width="100" align="center">
                     <template #default="{ row }">
                         <el-tag size="small" :type="collectionTag(overviewOf(row).connectionState).type">
@@ -305,7 +297,6 @@ import {
     categoryIdsOf,
     categoryTreeOptions,
     categoryScope,
-    deviceConnectionStatusTag,
     deviceCountLabel,
     deviceQuery as buildDeviceQuery,
     deviceStatusTag,

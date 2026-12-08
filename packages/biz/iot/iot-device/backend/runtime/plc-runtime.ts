@@ -294,6 +294,25 @@ export class PlcRuntime {
     }
   }
 
+  /** 一批点位一次调度：底层驱动能合并报文时就只发一次（如 Modbus 连续寄存器）。 */
+  async readMany(
+    connection: ConnectionConfiguration,
+    tagIds: readonly string[],
+  ): Promise<readonly PlcSample[]> {
+    const session = await this.ensure(connection)
+    return await session.readMany(tagIds)
+  }
+
+  async writeMany(
+    connection: ConnectionConfiguration,
+    entries: readonly { tagId: string; value: PlcScalar | readonly PlcScalar[] }[],
+  ): Promise<readonly PlcSample[]> {
+    const session = await this.ensure(connection)
+    return await session.writeMany(
+      entries.map((entry) => ({ target: entry.tagId, value: entry.value })),
+    )
+  }
+
   async close(id: string): Promise<void> {
     const plc = this.plc
     this.managed.delete(id)

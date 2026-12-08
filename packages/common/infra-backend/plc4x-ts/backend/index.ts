@@ -497,6 +497,7 @@ export type {
   PlcDriverDescriptor,
   PlcSession,
   PlcTarget,
+  PlcWriteEntry,
 } from "./contract.ts"
 export { PlcConnectionImpl } from "./connection.ts"
 export { DriverRegistry, describeDriver, describeDriverRegistry } from "./registry.ts"

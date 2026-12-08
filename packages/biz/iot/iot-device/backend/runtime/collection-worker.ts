@@ -686,14 +686,18 @@ export class CollectionWorker {
         })
       } else {
         failureQuality = 'PLC_INIT_FAILED'
-        const tags = points.map((point) => this.plc.tagOf(point, connection, 'read'))
+        const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
+        const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
         const session = await this.plc.ensure(connection, tags)
         failureQuality = 'PLC_READ_FAILED'
-        for (const [index, tag] of tags.entries()) {
+        // 一次调度整批点位：Modbus/S7 会在会话层合并报文，不再逐点一次往返。
+        const readings = await session.readMany(tags.map((tag) => tag.id))
+        tags.forEach((tag, index) => {
           const point = points[index]
-          if (point === undefined) continue
-          samples.push(sampleOf(point, await session.read(tag.id)))
-        }
+          const reading = readings[index]
+          if (point === undefined || reading === undefined) return
+          samples.push(sampleOf(point, reading))
+        })
       }
     } catch (error) {
       connectionError = errorMessage(error)

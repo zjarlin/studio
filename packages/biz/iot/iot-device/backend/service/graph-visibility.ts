@@ -19,8 +19,7 @@
  * 与 `system-tenant` 的 `resolve()`、`system-message` 的 `readStatus` 同一处置 ——
  * 本仓把「拼谓词」收在 `grm-db` 一处，业务包只写属性名。
  */
-import { dsl } from '@ts-grm/core'
-import type { QueryPredicateBuilder } from '@zjarlin/grm-db/backend'
+import { dsl, type QueryPredicateBuilder } from '@zjarlin/grm-db/backend'
 
 /**
  * `where` 构造器里用到的那两列。

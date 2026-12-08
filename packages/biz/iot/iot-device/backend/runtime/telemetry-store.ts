@@ -9,15 +9,25 @@
  * - 操作记录用 `PENDING → RUNNING → SUCCEEDED|FAILED`。领取时写入执行令牌，
  *   终态只允许当前令牌写回；新选主任期把遗留的 RUNNING 收口为 `INTERRUPTED`，
  *   **不会**自动重放已可能产生设备副作用的指令。
+ * - history / latest 一批采样合成多值 INSERT，按参数上限切块但仍在同一事务；
  *
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
 import { randomUUID } from 'node:crypto'
-import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
+import type { Db, DbSession } from '@zjarlin/grm-db/backend'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
+
+/**
+ * 单条多值 INSERT 的行数上限。
+ *
+ * PG 的绑定参数上限是 65535、history 每行 11 个参数；sql.js 实测 12000 个参数
+ * 仍正常。取 500 行（5500 参数）既远离两侧上限，也避免单条 SQL 文本过长 ——
+ * 再大的批次按这个粒度切块，事务边界仍是一批采样一次。
+ */
+const MAX_INSERT_ROWS = 500
 
 export interface ActiveAssembly {
   readonly nodeId: string
@@ -71,7 +81,7 @@ export interface AppendObservedEventResult {
  * 本来就全是裸 SQL（`INSERT … ON CONFLICT`、`iot_ensure_aggregate_partition()`
  * 这类端口表达不了的形状），套一层 `EntityManager` 只是多一次转手。
  *
- * 事务回调拿到的是 {@link OrmSession}：它的 `query()` 落在**同一条**连接上，
+ * 事务回调拿到的是 {@link DbSession}：它的 `query()` 落在**同一条**连接上，
  * 所以写进去的行在同一事务里读得回来（池上另开一条连接会看不到未提交的行）。
  */
 export interface OperationDb extends Pick<Db, 'dialect' | 'query' | 'transaction'> {}
@@ -185,6 +195,92 @@ export class RuntimeTelemetryStore {
   }
 
   /**
+   * 把多行参数按上限切成若干条多值 INSERT，仍在同一事务会话上顺序执行。
+   *
+   * `buildStatement` 收到本块行数，返回带 `?` 占位符的完整语句。PG 的 `$n`
+   * 编号统一交给 {@link sql} 处理，调用方不必自己算参数序号。
+   */
+  private async insertRows(
+    session: DbSession,
+    buildStatement: (rowCount: number) => string,
+    rows: readonly (readonly unknown[])[],
+  ): Promise<void> {
+    if (rows.length === 0) return
+    for (let offset = 0; offset < rows.length; offset += MAX_INSERT_ROWS) {
+      const chunk = rows.slice(offset, offset + MAX_INSERT_ROWS)
+      await session.query(this.sql(buildStatement(chunk.length)), chunk.flat())
+    }
+  }
+
+  /** 历史表只写压缩后的点，一批点合成一条（或按上限切成几条）多值 INSERT。 */
+  private async insertHistory(
+    session: DbSession,
+    view: AssemblyView,
+    samples: readonly PropertySample[],
+    now: string | number,
+  ): Promise<void> {
+    const json = this.jsonParam()
+    const rows = samples.map((sample) => [
+      now,
+      this.id(sample.propertyId),
+      this.id(view.nodeId),
+      view.revision,
+      sample.key,
+      JSON.stringify(sample.value ?? null),
+      JSON.stringify(sample.rawValue ?? null),
+      sample.quality,
+      sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+        ? null
+        : this.timeValue(sample.sourceTimeMillis),
+      clip(sample.error),
+      this.id(view.nodeId),
+    ])
+    await this.insertRows(session, (rowCount) =>
+      `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
+      + `identifier,value,raw_value,quality,source_time,error,tenant_id) VALUES `
+      + Array.from({ length: rowCount }, () =>
+        `(?,?,?,?,?,${json},${json},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`).join(','),
+    rows)
+  }
+
+  /** 最新值表按全部采样写，不跟着压缩；同一批内重复点位保留最后一条。 */
+  private async insertLatest(
+    session: DbSession,
+    view: AssemblyView,
+    samples: readonly PropertySample[],
+    now: string | number,
+  ): Promise<void> {
+    // 多值 INSERT 的 ON CONFLICT 不允许同一条语句两次命中同一主键（PG/SQLite 都报
+    // "cannot affect row a second time"）。旧逐点循环里后写覆盖前写，这里按
+    // propertyId 保留最后一条，语义不变；分块边界上也不会重复。
+    const latest = new Map<string, PropertySample>()
+    for (const sample of samples) latest.set(sample.propertyId, sample)
+    const json = this.jsonParam()
+    const rows = [...latest.values()].map((sample) => [
+      this.id(sample.propertyId),
+      this.id(view.nodeId),
+      now,
+      sample.key,
+      JSON.stringify(sample.value ?? null),
+      JSON.stringify(sample.rawValue ?? null),
+      sample.quality,
+      sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+        ? null
+        : this.timeValue(sample.sourceTimeMillis),
+      clip(sample.error),
+    ])
+    await this.insertRows(session, (rowCount) =>
+      `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
+      + `quality,source_time,error) VALUES `
+      + Array.from({ length: rowCount }, () => `(?,?,?,?,${json},${json},?,?,?)`).join(',')
+      + ` ON CONFLICT(property_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, `
+      + `identifier = EXCLUDED.identifier, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
+      + `quality = EXCLUDED.quality, source_time = EXCLUDED.source_time, error = EXCLUDED.error `
+      + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
+    rows)
+  }
+
+  /**
    * `TelemetryStore.append()`：revision 守卫 + history/latest/状态三张表同事务。
    * 返回 false 表示装配已改版或停用，调用方应结束这条采集任务。
    *
@@ -239,43 +335,11 @@ export class RuntimeTelemetryStore {
       if (history.length > 0 && !this.isSqlite) {
         await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [now])
       }
-      for (const sample of history) {
-        await session.query(this.sql(
-          `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
-          + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
-          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
-        ), [
-          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
-          sample.quality,
-          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
-            ? null
-            : this.timeValue(sample.sourceTimeMillis),
-          clip(sample.error),
-          this.id(view.nodeId),
-        ])
-      }
+      await this.insertHistory(session, view, history, now)
 
       // 最新值表按**全部采样**写，不看压缩结果：实时画面不能因为历史压缩而滞后，
       // 否则点位的实时值会「跳着变」，误操作风险比多写几行历史大得多。
-      for (const sample of samples) {
-        await session.query(this.sql(
-          `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
-          + `quality,source_time,error) VALUES (?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?) `
-          + `ON CONFLICT(property_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, `
-          + `identifier = EXCLUDED.identifier, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
-          + `quality = EXCLUDED.quality, source_time = EXCLUDED.source_time, error = EXCLUDED.error `
-          + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
-        ), [
-          this.id(sample.propertyId), this.id(view.nodeId), now, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
-          sample.quality,
-          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
-            ? null
-            : this.timeValue(sample.sourceTimeMillis),
-          clip(sample.error),
-        ])
-      }
+      await this.insertLatest(session, view, samples, now)
 
       const healthy = samples.filter((sample) => sample.quality === 'OK').length
       const firstBad = samples.find((sample) => sample.quality !== 'OK')
@@ -431,22 +495,7 @@ export class RuntimeTelemetryStore {
       if (!this.isSqlite) {
         await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [this.timeValue(Date.now())])
       }
-      for (const sample of samples) {
-        await session.query(this.sql(
-          `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
-          + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
-          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
-        ), [
-          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
-          sample.quality,
-          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
-            ? null
-            : this.timeValue(sample.sourceTimeMillis),
-          clip(sample.error),
-          this.id(view.nodeId),
-        ])
-      }
+      await this.insertHistory(session, view, samples, now)
       return true
     })
   }
@@ -520,7 +569,7 @@ export class RuntimeTelemetryStore {
    * 所以这里不构成读旧快照问题。
    */
   private async claimRow(
-    session: OrmSession,
+    session: DbSession,
     row: Record<string, unknown>,
   ): Promise<ClaimedOperation | null> {
     const token = randomUUID()
