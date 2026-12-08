@@ -35,7 +35,10 @@ export const axiosClient: RequestClient = {
   upload: async <T = any>(option: RequestOptions) => {
     option.headersType = 'multipart/form-data'
     return (await request({ method: 'POST', ...option })) as unknown as Promise<T>
-  }
+  },
+  // 兼容侧只保留端口形状：真正带刷新状态机的实现是 `transport.mjs`。
+  raw: async (option: RequestOptions) =>
+    request({ method: option.method ?? 'GET', ...option }) as unknown as Promise<Response>
 }
 
 

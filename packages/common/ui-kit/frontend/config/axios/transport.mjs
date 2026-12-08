@@ -52,19 +52,89 @@ export function createRequestClient({
     }
     return refreshing
   }
-  const request = async (method, options, kind = 'json', retried = false) => {
-    const { path, params } = parseRequest(options)
+  /**
+   * 这次请求是否由演示数据路由直接应答。
+   *
+   * 登录、菜单元数据、验证码与个人资料在演示模式下也必须打真实后端。
+   * `send`、`decode` 与 `raw` 共用这一条判据：三处各写一遍的话，demo 下的
+   * `raw` 会把演示数据当成 `{code,data,msg}` 信封去解，顶层恰好有 `code`
+   * 字段的集合会被错误改写。
+   */
+  const servedByDemo = (options) => {
+    if (mode !== 'demo') return false
+    const { path } = parseRequest(options)
     const accountPath = path.replace(/^\/+/, '')
-    // 业务演示模式也必须通过现有后端验证账号、权限和个人资料。
     const requiresApi =
       options.mode === 'api' ||
       accountPath.startsWith('system/auth/') ||
       accountPath.startsWith('system/menu/metadata/') ||
       accountPath.startsWith('system/captcha/') ||
       accountPath.startsWith('system/user/profile/')
-    if (mode === 'demo' && !requiresApi) {
+    return !requiresApi
+  }
+
+  /**
+   * 旧宿主仍返回 `{code,data,msg}`，而 Eden 只按 HTTP 状态判成败。
+   *
+   * 在策略层统一把信封转成「HTTP 状态 + 裸正文」：成功码返回 data，
+   * 业务 401/403/其它错误保留为对应 HTTP 状态，Eden 因此能进入 error 分支。
+   * 业务码不只用于映射状态，还交回给 `raw`：HTTP 200 + code=401/403 同样
+   * 要复用刷新与租户分叉自愈，不能因为外层状态是 200 就跳过。
+   */
+  const unwrapEnvelope = async (response) => {
+    if (response.status === 204) return { response }
+    const contentType = response.headers.get('content-type') || ''
+    if (!contentType.includes('json')) return { response }
+    const text = await response.text()
+    if (text.length === 0) return { response }
+    const payload = parseJsonPreservingIntegers(text)
+    if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
+      return {
+        response: new Response(text, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers
+        })
+      }
+    }
+    const code = Number(payload.code)
+    if (isSuccessCode(payload.code)) {
+      const body = payload.data === undefined ? null : payload.data
+      return {
+        code,
+        response: new Response(body === null ? 'null' : stringifyJsonPreservingIntegers(body), {
+          status: response.status,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+    }
+    const status = code === 401 ? 401 : code === 403 ? 403 : 400
+    return {
+      code,
+      message: payload.msg || payload.message || `API 业务错误：${payload.code}`,
+      response: new Response(JSON.stringify({
+        code: payload.code,
+        msg: payload.msg || payload.message || `API 业务错误：${payload.code}`
+      }), {
+        status,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    }
+  }
+
+  /**
+   * 策略层的最底层入口：完成 URL 拼接、鉴权、租户头与 401/403 自愈后，
+   * 原样返回最终的 HTTP `Response`。
+   *
+   * 旧 `get/post/...` 在 `decode` 里继续把响应解成业务信封；Eden 需要自己决定
+   * 「HTTP 状态 + 正文」，所以复用同一个状态机先交出 Response，而不是另写一套
+   * 刷新逻辑。
+   */
+  const send = async (method, options, retried = false, raw = false) => {
+    const { path, params } = parseRequest(options)
+    if (servedByDemo(options)) {
       const result = await demo.request(method, options)
-      return kind === 'upload' ? { code: 0, data: result } : result
+      return Response.json(result)
     }
     if (!apiBase) {
       throw new Error('API 模式需要配置 apiBase。')
@@ -111,8 +181,11 @@ export function createRequestClient({
       if (response.status === 401 && !retried) {
         const refreshed = await refreshOnce()
         if (refreshed) {
-          return request(method, options, kind, true)
+          return send(method, options, true, raw)
         }
+        throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
+          status: response.status
+        })
       }
       // 403 也可能是「会话租户与令牌租户分叉」：后端一律回 `403 您无权访问该租户的数据`。
       // 判定与 401 同一处置 —— 续期一次（服务端按库里的当前租户重新签发），
@@ -127,7 +200,7 @@ export function createRequestClient({
         if (refreshed) {
           const next = session()
           if (!tenantDrifted(next)) {
-            return request(method, options, kind, true)
+            return send(method, options, true, raw)
           }
           throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
             status: response.status,
@@ -135,10 +208,31 @@ export function createRequestClient({
           })
         }
       }
+      // raw 调用方（Eden）需要看到最终状态自己决定 error；旧调用方仍按原契约抛错。
+      if (raw) {
+        return response
+      }
       throw Object.assign(new Error(`API 请求失败（HTTP ${response.status}）。`), {
         status: response.status
       })
     }
+    return response
+  }
+
+  /**
+   * 旧调用方的返回形态：解业务信封并保留既有的刷新 / 租户分叉语义。
+   *
+   * HTTP 层面的 401/403 已经由 `send` 自愈过；这里处理的是「HTTP 200 + 业务码
+   * 401/403」——后端兼容层仍可能把状态放进信封。重放同样回到 `send`，不会复制
+   * 刷新状态机。
+   */
+  const decode = async (method, options, kind = 'json', retried = false) => {
+    if (servedByDemo(options)) {
+      const result = await demo.request(method, options)
+      return kind === 'upload' ? { code: 0, data: result } : result
+    }
+    const response = await send(method, options)
+    const credentials = session()
     if (response.status === 204) {
       return kind === 'upload' ? { code: 0, data: null } : null
     }
@@ -162,7 +256,7 @@ export function createRequestClient({
       if (Number(payload.code) === 401 && !retried) {
         const refreshed = await refreshOnce()
         if (refreshed) {
-          return request(method, options, kind, true)
+          return decode(method, options, kind, true)
         }
       }
       // 与上面 HTTP 403 同一条：业务信封里的 403 也可能是租户分叉。先续期，换到
@@ -173,7 +267,7 @@ export function createRequestClient({
         if (refreshed) {
           const next = session()
           if (!tenantDrifted(next)) {
-            return request(method, options, kind, true)
+            return decode(method, options, kind, true)
           }
           throw Object.assign(
             new Error(payload.msg || payload.message || `API 业务错误：${payload.code}`),
@@ -191,6 +285,62 @@ export function createRequestClient({
     }
     return kind === 'upload' ? payload : payload.data
   }
+
+  /**
+   * Eden 等新客户端的入口：在 `send` 完成后把旧信封归一成 HTTP + 裸正文。
+   *
+   * 不放进 `send`：旧 `get/post` 的 `decode` 必须自己读响应正文，提前消费会让
+   * 所有业务请求都退化成「缺少 code」。两条路径共享鉴权、租户头与刷新状态机，
+   * 只有返回形态不同。
+   *
+   * 会话失败（401、租户分叉 403）必须在**这里抛出**：宿主策略层只 catch 到带
+   * `status` / `tenantDrift` 的错误才会清会话并跳登录页；交回一个 401 `Response`
+   * 会让 Eden 页面停在原地，每个请求再刷一条红条。业务失败（如真的没权限）
+   * 仍按 Eden 的 `error` 分支返回，由页面展示具体原因。
+   */
+  const rawRequest = async (options, retried = false) => {
+    const method = (options.method ?? 'GET').toUpperCase()
+    // 演示数据直接就是模型，没有信封可解；原样交回 JSON 响应。
+    if (servedByDemo(options)) {
+      return send(method, options, retried, true)
+    }
+    const credentials = session()
+    // raw 自己需要看到最终 HTTP 状态；否则刷新失败后的 401 会被旧调用方的抛错截走。
+    const response = await send(method, options, retried, true)
+    const normalized = await unwrapEnvelope(response)
+    // HTTP 200 信封里的 401/403 与真实 HTTP 状态走同一条自愈路径：旧后端把
+    // 大多数拒绝放在 body.code 里，只看 response.status 会让页面直接报错。
+    const failureCode = normalized.code ?? normalized.response.status
+    const message = normalized.message ?? `API 请求失败（HTTP ${normalized.response.status}）。`
+
+    if (!isSuccessCode(failureCode) && failureCode === 401) {
+      if (!retried && (await refreshOnce())) {
+        return rawRequest(options, true)
+      }
+      throw Object.assign(new Error(message), { status: 401, code: normalized.code })
+    }
+    if (!isSuccessCode(failureCode) && failureCode === 403 && tenantDrifted(credentials)) {
+      if (!retried && (await refreshOnce())) {
+        if (!tenantDrifted(session())) {
+          return rawRequest(options, true)
+        }
+        throw Object.assign(new Error(message), {
+          status: normalized.response.status,
+          code: normalized.code,
+          tenantDrift: true
+        })
+      }
+      throw Object.assign(new Error(message), {
+        status: normalized.response.status,
+        code: normalized.code,
+        tenantDrift: true
+      })
+    }
+    return normalized.response
+  }
+
+  const request = (method, options, kind) => decode(method, options, kind)
+
   return {
     get: (options) => request('GET', options),
     post: (options) => request('POST', options),
@@ -198,6 +348,7 @@ export function createRequestClient({
     put: (options) => request('PUT', options),
     delete: (options) => request('DELETE', options),
     download: (options) => request('GET', options, 'download'),
-    upload: (options) => request('POST', options, 'upload')
+    upload: (options) => request('POST', options, 'upload'),
+    raw: (options) => rawRequest(options)
   }
 }

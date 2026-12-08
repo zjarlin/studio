@@ -413,3 +413,224 @@ test('API 请求体按旁表原文写数字，不把阈值舍成相邻 double', 
   })
   assert.equal(await client.post({ url: '/iot/device/assembly/save', data: body }), true)
 })
+
+/**
+ * Eden 这类客户端需要自己决定 HTTP 状态与正文，`raw` 是策略层的唯一出口。
+ *
+ * 会话失败（401 / 租户分叉 403）必须抛错而不是返回 Response：宿主的
+ * `invoke` 只有 catch 到带 `status` / `tenantDrift` 的错误才会清会话、跳登录页。
+ * 返回 401 Response 会让页面停在原地并每页刷一条红条。
+ */
+test('raw 成功时解旧信封为裸 data，并保留鉴权与租户头', async () => {
+  const seen = []
+  const client = apiClient(async (url, options) => {
+    seen.push({ url, headers: options.headers })
+    return Response.json({ code: 0, data: { page: 1 }, msg: '' })
+  })
+  const response = await client.raw({ url: '/tunnel/list', method: 'GET', params: { page: 2 } })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { page: 1 })
+  assert.equal(seen[0].url, '/admin-api/tunnel/list?page=2')
+  assert.equal(seen[0].headers.get('Authorization'), 'Bearer test-token')
+  assert.equal(seen[0].headers.get('tenant-id'), '7')
+})
+
+test('raw 的 HTTP 401 刷新一次后重放，成功返回裸数据', async () => {
+  let refreshes = 0
+  let attempts = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => {
+      attempts += 1
+      return attempts === 1
+        ? new Response(null, { status: 401 })
+        : Response.json({ ok: true })
+    }
+  })
+  const response = await client.raw({ url: '/tunnel/list', method: 'GET' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+  assert.equal(refreshes, 1)
+  assert.equal(attempts, 2)
+})
+
+test('raw 并发 401 只触发一次刷新，各自拿到自己的最终响应', async () => {
+  let refreshes = 0
+  let attempts = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async (url) => {
+      attempts += 1
+      return attempts <= 3
+        ? new Response(null, { status: 401 })
+        : Response.json({ url })
+    }
+  })
+  const responses = await Promise.all([
+    client.raw({ url: '/tunnel/overview', method: 'GET' }),
+    client.raw({ url: '/tunnel/list', method: 'GET' }),
+    client.raw({ url: '/tunnel/health', method: 'GET' })
+  ])
+  assert.deepEqual(
+    await Promise.all(responses.map((response) => response.json())),
+    [
+      { url: '/admin-api/tunnel/overview' },
+      { url: '/admin-api/tunnel/list' },
+      { url: '/admin-api/tunnel/health' }
+    ]
+  )
+  assert.equal(refreshes, 1)
+  assert.equal(attempts, 6)
+})
+
+test('raw 的 HTTP 401 刷新失败时抛带 status 的错，交给策略层清会话', async () => {
+  let refreshes = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return false
+    },
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => new Response(null, { status: 401 })
+  })
+  await assert.rejects(client.raw({ url: '/tunnel/overview', method: 'GET' }), (error) => error.status === 401)
+  assert.equal(refreshes, 1)
+})
+
+test('raw 的业务码 401 先刷新再重放', async () => {
+  let refreshes = 0
+  let attempts = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => {
+      attempts += 1
+      return attempts === 1
+        ? Response.json({ code: 401, msg: '登录已过期' })
+        : Response.json({ code: 0, data: { ok: true } })
+    }
+  })
+  const response = await client.raw({ url: '/tunnel/overview', method: 'GET' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+  assert.equal(refreshes, 1)
+  assert.equal(attempts, 2)
+})
+
+test('raw 的业务码 401 刷新失败时抛原文案，不吞成通用错误', async () => {
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale' }),
+    refreshSession: async () => false,
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => Response.json({ code: 401, msg: '登录已过期' })
+  })
+  await assert.rejects(
+    client.raw({ url: '/tunnel/overview', method: 'GET' }),
+    (error) => error.status === 401 && error.message === '登录已过期'
+  )
+})
+
+test('raw 的租户分叉 403 续期对齐后重放，没对齐时抛 tenantDrift', async () => {
+  let session = { accessToken: 'stale', tenantId: '1' }
+  let refreshes = 0
+  let attempts = 0
+  const healing = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ ...session }),
+    tenantDrifted: (credentials) => String(credentials.tenantId) !== '2002',
+    refreshSession: async () => {
+      refreshes += 1
+      session = { accessToken: 'fresh', tenantId: '2002' }
+      return true
+    },
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => {
+      attempts += 1
+      return attempts === 1
+        ? Response.json({ code: 403, msg: '您无权访问该租户的数据' })
+        : Response.json({ code: 0, data: { ok: true } })
+    }
+  })
+  const response = await healing.raw({ url: '/tunnel/list', method: 'GET' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+  assert.equal(refreshes, 1)
+  assert.equal(attempts, 2)
+
+  const stuck = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'stale', tenantId: '1' }),
+    tenantDrifted: (credentials) => String(credentials.tenantId) !== '2002',
+    refreshSession: async () => true,
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => Response.json({ code: 403, msg: '您无权访问该租户的数据' })
+  })
+  await assert.rejects(
+    stuck.raw({ url: '/tunnel/list', method: 'GET' }),
+    (error) => error.tenantDrift === true && error.status === 403
+  )
+})
+
+test('raw 的业务码 403 在租户未分叉时保留 403 Response，不刷新', async () => {
+  let refreshes = 0
+  const client = createRequestClient({
+    mode: 'api',
+    apiBase: '/admin-api',
+    session: () => ({ accessToken: 'token-1', tenantId: '2002' }),
+    tenantDrifted: (credentials) => String(credentials.tenantId) !== '2002',
+    refreshSession: async () => {
+      refreshes += 1
+      return true
+    },
+    demo: { request: () => { throw new Error('unexpected') } },
+    fetcher: async () => Response.json({ code: 403, msg: '不可导出' })
+  })
+  const response = await client.raw({ url: '/tunnel/overview', method: 'GET' })
+  assert.equal(response.status, 403)
+  assert.equal(refreshes, 0)
+  assert.equal((await response.json()).msg, '不可导出')
+})
+
+test('raw 在演示数据通道直接交回模型，不按信封解包', async () => {
+  const client = createRequestClient({
+    mode: 'demo',
+    apiBase: '/admin-api',
+    session: () => ({}),
+    demo: {
+      request: async () => ({ code: 'demo-collection', items: [] })
+    },
+    fetcher: async () => {
+      throw new Error('演示通道不应发网络请求')
+    }
+  })
+  const response = await client.raw({ url: '/tunnel/list', method: 'GET' })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { code: 'demo-collection', items: [] })
+})

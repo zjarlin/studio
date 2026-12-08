@@ -21,10 +21,13 @@
  */
 import { createRoutePlugin, defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { TUNNEL_PATH } from '../shared/api.ts'
 import type { TunnelQuery } from '../shared/models.ts'
+import { tunnelQueryOf } from '../shared/query.ts'
+import { TunnelQuerySchema } from './query-schema.ts'
 import type { TunnelService } from './service/tunnel-service.ts'
 
-const ROUTE_KEY = '/tunnel'
+const ROUTE_KEY = TUNNEL_PATH
 const DOC_TAG = '隧道门户'
 
 function doc(summary: string): { summary: string; tags: string[] } {
@@ -34,43 +37,11 @@ function doc(summary: string): { summary: string; tags: string[] } {
 /** 路由层真正依赖的服务能力；用例可以用结构对象替换，不必构造引擎客户端。 */
 export type TunnelRouteService = Pick<TunnelService, 'overview' | 'list' | 'health'>
 
-/** 查询串 → 契约形状。非法值一律**省略**（回落引擎默认），不报错。 */
-export function queryOf(params: URLSearchParams): TunnelQuery {
-  const read = (key: string): string | undefined => params.get(key) ?? undefined
-  const trimmed = (key: string): string | undefined => {
-    const value = read(key)?.trim()
-    return value === undefined || value === '' ? undefined : value
-  }
-  const number = (key: string): number | undefined => {
-    const raw = trimmed(key)
-    if (raw === undefined) return undefined
-    const parsed = Number(raw)
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
-  }
-  // 逐项收窄后**一次性**赋给可选字段：`exactOptionalPropertyTypes` 下
-  // `{ search?: string }` 不接受 `search: undefined`，用条件展开又会把
-  // `string | undefined` 带进去。这里先落到局部常量，类型就被收窄了。
-  const query: {
-    -readonly [K in keyof TunnelQuery]: TunnelQuery[K]
-  } = {}
-  const search = trimmed('search')
-  if (search !== undefined) query.search = search
-  const visibility = trimmed('visibility')
-  if (visibility === 'internal' || visibility === 'public') query.visibility = visibility
-  const sort = trimmed('sort')
-  if (sort === 'alias' || sort === 'visibility' || sort === 'host' || sort === 'port') query.sort = sort
-  const order = trimmed('order')
-  if (order === 'asc' || order === 'desc') query.order = order
-  const page = number('page')
-  if (page !== undefined) query.page = page
-  const pageSize = number('pageSize')
-  if (pageSize !== undefined) query.pageSize = pageSize
-  return query
-}
+/** 查询串 → 契约形状；旧 RouteApp 与官方插件共用同一份实现。 */
+export const queryOf = tunnelQueryOf
 
 type TunnelHandlerContext = {
   readonly context: HttpContext
-  readonly request: Request
 }
 
 /**
@@ -79,10 +50,7 @@ type TunnelHandlerContext = {
 function handlersOf(service: TunnelRouteService) {
   return {
     overview: ({ context }: TunnelHandlerContext) => service.overview(context),
-    // 查询串从 `request.url` 现读，不读处理函数的 `query`：后者是 Elysia 解出来的
-    // 普通对象而不是 `URLSearchParams`，并且这里要与引擎参数逐字对齐。
-    list: ({ context, request }: TunnelHandlerContext) =>
-      service.list(context, queryOf(new URL(request.url).searchParams)),
+    list: ({ context }: TunnelHandlerContext, query: TunnelQuery) => service.list(context, query),
     health: ({ context }: TunnelHandlerContext) => service.health(context),
   }
 }
@@ -91,9 +59,12 @@ export function tunnelRouteApp(service: TunnelRouteService): RouteApp<HttpContex
   const handlers = handlersOf(service)
   return defineRouteApp(ROUTE_KEY, (app) =>
     app
-      .get('/overview', ({ context, request }) => handlers.overview({ context: context as HttpContext, request }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
-      .get('/list', ({ context, request }) => handlers.list({ context: context as HttpContext, request }), { detail: doc('分页查询隧道站点') })
-      .get('/health', ({ context, request }) => handlers.health({ context: context as HttpContext, request }), { detail: doc('隧道引擎健康') }),
+      .get('/overview', ({ context }) => handlers.overview({ context: context as HttpContext }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
+      .get('/list', ({ context, request }) => handlers.list(
+        { context: context as HttpContext },
+        queryOf(new URL(request.url).searchParams),
+      ), { detail: doc('分页查询隧道站点') })
+      .get('/health', ({ context }) => handlers.health({ context: context as HttpContext }), { detail: doc('隧道引擎健康') }),
   )
 }
 
@@ -106,8 +77,11 @@ export function tunnelPlugin(service: TunnelRouteService) {
   const handlers = handlersOf(service)
   return createRoutePlugin({ name: 'tunnel', prefix: ROUTE_KEY }, (app) =>
     app
-      .get('/overview', handlers.overview, { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
-      .get('/list', handlers.list, { detail: doc('分页查询隧道站点') })
-      .get('/health', handlers.health, { detail: doc('隧道引擎健康') }),
+      .get('/overview', ({ context }) => handlers.overview({ context }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
+      .get('/list', ({ context, query }) => handlers.list({ context }, query), {
+        query: TunnelQuerySchema,
+        detail: doc('分页查询隧道站点'),
+      })
+      .get('/health', ({ context }) => handlers.health({ context }), { detail: doc('隧道引擎健康') }),
   )
 }

@@ -149,7 +149,8 @@ const request = {
   put: <T = any>(options: RequestOptions) => invoke<T>('put', options),
   delete: <T = any>(options: RequestOptions) => invoke<T>('delete', options),
   download: (options: RequestOptions) => invoke<Blob>('download', options),
-  upload: <T = any>(options: RequestOptions) => invoke<T>('upload', options)
+  upload: <T = any>(options: RequestOptions) => invoke<T>('upload', options),
+  raw: (options: RequestOptions) => invoke<Response>('raw', options)
 }
 
 export default request

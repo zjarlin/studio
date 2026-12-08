@@ -45,7 +45,7 @@ export interface RequestOptions {
   params?: Record<string, unknown> | object
   data?: unknown
   /** 与 fetch 的 HeadersInit 对齐，宿主 axios / fetch 两种传输都能直接接收。 */
-  headers?: HeadersInit
+  headers?: RequestInit['headers']
   headersType?: string
   responseType?: string
   method?: string
@@ -64,4 +64,13 @@ export interface RequestClient {
   delete<T = any>(options: RequestOptions): Promise<T>
   download<T = any>(options: RequestOptions): Promise<T>
   upload<T = any>(options: RequestOptions): Promise<T>
+  /**
+   * 策略层原始出口：鉴权、租户头与 401/403 自愈之后返回最终 `Response`。
+   *
+   * 供 Eden 这类需要自己解析状态的客户端使用。会话失败（HTTP 或信封里的 401、
+   * 租户分叉 403）仍按旧契约**抛出**带 `status` / `tenantDrift` 的错误，只有
+   * 业务失败才作为 `Response` 交回。不要在这里绕过策略直接 `fetch`，否则并发
+   * 刷新、租户分叉与演示模式都会各走一套。
+   */
+  raw(options: RequestOptions): Promise<Response>
 }

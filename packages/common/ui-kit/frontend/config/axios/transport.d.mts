@@ -18,7 +18,7 @@ export interface Session {
   visitTenantId?: string | number
 }
 export type RequestClient = Record<
-  'get' | 'post' | 'postOriginal' | 'put' | 'delete' | 'download' | 'upload',
+  'get' | 'post' | 'postOriginal' | 'put' | 'delete' | 'download' | 'upload' | 'raw',
   (options: RequestOptions) => Promise<unknown>
 >
 export function createRequestClient(options: {

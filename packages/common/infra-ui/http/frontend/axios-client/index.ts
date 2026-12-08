@@ -27,7 +27,8 @@ const facade: RequestClient = {
   put: <T = any>(option: RequestOptions) => resolve().put<T>(option),
   delete: <T = any>(option: RequestOptions) => resolve().delete<T>(option),
   download: <T = any>(option: RequestOptions) => resolve().download<T>(option),
-  upload: <T = any>(option: RequestOptions) => resolve().upload<T>(option)
+  upload: <T = any>(option: RequestOptions) => resolve().upload<T>(option),
+  raw: (option: RequestOptions) => resolve().raw(option)
 }
 
 export default facade

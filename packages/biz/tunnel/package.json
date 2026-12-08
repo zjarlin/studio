@@ -32,7 +32,9 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
-    "@zjarlin/system-dbx-ui": "workspace:*"
+    "@zjarlin/system-dbx-ui": "workspace:*",
+    "@elysiajs/eden": "^1.4.9",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
