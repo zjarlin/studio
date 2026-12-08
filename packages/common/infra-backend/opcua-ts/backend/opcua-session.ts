@@ -44,13 +44,38 @@ function abortRequested(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true
 }
 
+/**
+ * 建链所需的 OPC UA 客户端最小面。
+ *
+ * `connect()` 在每步 `await` 之后都要复检关闭请求，迟到的 `createSession()`
+ * 结果必须由本次建链自己关掉。把这段生命周期放进会话本身无法用真实服务器
+ * 稳定复现「关闭恰好落在 createSession 落定之后」，因此客户端创建收成一个
+ * 可注入的工厂；生产入口仍然只传默认值。
+ */
+export interface OpcUaClientLike {
+  connect(endpointUrl: string): Promise<void>
+  getEndpoints(): Promise<readonly { readonly securityPolicyUri?: string; readonly securityMode?: number }[]>
+  createSession(): Promise<ClientSession>
+  disconnect(): Promise<void>
+  on(event: 'connection_lost', handler: () => void): unknown
+}
+
 export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEventSource {
-  private client: OPCUAClient | undefined
+  private client: OpcUaClientLike | undefined
   private session: ClientSession | undefined
   private subscriptions: OpcUaSubscriptionManager | undefined
   private readonly settings: OpcUaSecuritySettings
   private connected = false
   private closed = false
+  /**
+   * 建链 / 关闭共用的生命周期闸门。
+   *
+   * 只检查 `closed` 布尔值挡不住「`connect()` 正在 await、`close()` 先返回」：
+   * 迟到的建链会把 session 与订阅管理器重新写回对象，而第二次 `close()` 又因
+   * `closed === true` 直接返回，资源永远不释放。所有建链步骤串行在这条链上，
+   * 每个 await 之后重新检查关闭请求，并显式清理本次创建的 client 与 session。
+   */
+  private lifecycle: Promise<void> = Promise.resolve()
   /**
    * 远端链路已被客户端观测到断开或会话被服务端关闭。
    *
@@ -64,12 +89,24 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     private readonly connection: DeviceConnectionLike,
     _timeoutMs: number,
     private readonly certificateStore?: OpcUaCertificateStore,
+    /** 仅测试注入：默认仍走 `OPCUAClient.create`，生产调用方不传。 */
+    private readonly clientFactory?: (
+      options: Readonly<Record<string, unknown>>,
+    ) => OpcUaClientLike,
   ) {
     // 超时已在 parseOpcUaConnection 里按 connection.timeoutMillis 算好。
     this.settings = parseOpcUaConnection(connection.connectionString, connection.timeoutMillis)
   }
 
   async connect(): Promise<void> {
+    if (this.connected && this.session !== undefined) return
+    if (this.closed) throw new Error('设备会话已关闭')
+    const connecting = this.lifecycle.then(async () => await this.connectOnce())
+    this.lifecycle = connecting.catch(() => undefined)
+    return await connecting
+  }
+
+  private async connectOnce(): Promise<void> {
     if (this.connected && this.session !== undefined) return
     if (this.closed) throw new Error('设备会话已关闭')
 
@@ -82,6 +119,8 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     // 阶段 2：把 cert:// 信任证书/客户端证书兑现到会话 PKI 目录；未配置时沿用阶段 1
     // 的自动接受行为。证书加载失败必须在建链前抛出，绝不降级成不校验的明文链路。
     const pki = await preparePki(s, this.certificateStore, ephemeralPki)
+    // preparePki 会读写证书目录，可能等待文件系统；关闭请求在它期间到达时不应再建链。
+    this.throwIfCloseRequested()
     const clientOptions: Record<string, unknown> = {
       // 编译产物里 endpointMustExist:true 会报 End point must exist，故设 false 自行匹配。
       endpointMustExist: false,
@@ -99,22 +138,44 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
       clientOptions.defaultIdentity = { userName: s.username, password: s.password ?? '' }
     }
 
-    const client = OPCUAClient.create(clientOptions as never)
+    const client = (this.clientFactory ?? defaultClientFactory)(clientOptions)
     this.client = client
     try {
       this.watchClient(client)
       await client.connect(s.endpointUrl)
+      this.throwIfCloseRequested()
       await this.assertEndpointMatches(s, wantedMode)
+      this.throwIfCloseRequested()
       const session = await client.createSession()
+      // 关闭可能恰好发生在 createSession 落定之后：这个 session 从未交给调用方，
+      // 必须在这里自己关掉，不能靠第二次 close()（它会因 closed 已置位而直接返回）。
+      if (this.closed) {
+        await session.close().catch(() => undefined)
+        throw new Error('设备会话已关闭')
+      }
       this.session = session
       this.watchSession(session)
       this.subscriptions = new OpcUaSubscriptionManager(session)
       this.connected = true
     } catch (error) {
+      // 失败路径也要释放本次建链已经拿到的资源：subscription 先终止，再关 session，
+      // 最后断开 client。引用只在仍指向本次 client 时清理，避免误伤后续重建。
+      this.connected = false
+      const subscriptions = this.subscriptions
+      const session = this.session
+      this.subscriptions = undefined
+      this.session = undefined
+      await subscriptions?.dispose().catch(() => undefined)
+      await session?.close().catch(() => undefined)
       await client.disconnect().catch(() => undefined)
-      this.client = undefined
+      if (this.client === client) this.client = undefined
       throw error
     }
+  }
+
+  /** 建链每个 await 之后复检：工厂创建前收到的关闭请求必须让本次建链失败。 */
+  private throwIfCloseRequested(): void {
+    if (this.closed) throw new Error('设备会话已关闭')
   }
 
   /**
@@ -275,12 +336,17 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
       signal.removeEventListener('abort', onAbort)
     }
     if (outcome.cancelled === true) {
-      // 建订可能仍在进行；等它完成后终止监控项，避免取消之后留下一条订阅。
-      void pending.then(
+      // 建订可能仍在进行。返回的句柄必须让调用方仍能等到迟到清理结束：
+      // 只返回一个已落定的空句柄，调用方以为「一切都收干净了」，而实际上
+      // CreateMonitoredItems 还在服务端排队，随后会留下一条无人消费的订阅。
+      const settled = pending.then(
         (handle) => handle.cancel().catch(() => undefined),
         () => undefined,
       )
-      return idleEventSubscription()
+      return {
+        cancel: async () => await settled,
+        closed: settled,
+      }
     }
     const handle = outcome.handle
     // 建订完成后、调用方拿到句柄前取消：立刻终止刚建立的监控项。
@@ -301,6 +367,15 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true
+    this.connected = false
+    // 关闭排在建链之后：connectOnce 会在每个 await 点看到 closed 并自行清理
+    // 刚创建的 client / session，这里只需处理已经提交的引用。
+    const closing = this.lifecycle.then(async () => await this.closeOnce())
+    this.lifecycle = closing.catch(() => undefined)
+    return await closing
+  }
+
+  private async closeOnce(): Promise<void> {
     this.connected = false
     const subscriptions = this.subscriptions
     this.subscriptions = undefined
@@ -331,7 +406,7 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
    * `connection_reestablished` 只有在 `maxRetry > 0` 时才会出现，当前配置不会
    * 自愈，所以只标记不可用，由上层重建。
    */
-  private watchClient(client: OPCUAClient): void {
+  private watchClient(client: OpcUaClientLike): void {
     client.on('connection_lost', () => {
       this.remoteUnavailable = true
       this.connected = false
@@ -354,6 +429,11 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
       this.connected = false
     })
   }
+}
+
+/** 生产默认客户端：只在这里碰 `OPCUAClient.create` 的泛型细节。 */
+function defaultClientFactory(options: Readonly<Record<string, unknown>>): OpcUaClientLike {
+  return OPCUAClient.create(options as never) as unknown as OpcUaClientLike
 }
 
 /** 建链阶段就被取消时的空事件句柄：没有留下监控项。 */
