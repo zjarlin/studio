@@ -15,6 +15,7 @@
  * 的顺序一致（同一进程内端口，不经过 HTTP）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { AlarmEventOutbox } from './alarm-event-outbox.ts'
 import { NotificationDispatcher } from './notification-dispatcher.ts'
@@ -515,7 +516,10 @@ export class RuleEngineService {
     // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
     // 活动告警不能挡住 B 租户创建同规则同设备的告警。
     const tenantId = version.tenantId ?? context.tenantId ?? null
-    const alarmId = `${BigInt(Date.now()) * 100000n + BigInt(Math.floor(Math.random() * 100000))}`
+    // 告警主键与规则执行记录共用全仓发号器：原来的「毫秒 × 100000 + 随机数」
+    // 在同一毫秒内存在可测的主键冲突概率；发号器返回十进制字符串，不需要
+    // `Number`，进程内序列也不会重复。
+    const alarmId = legacyIdGenerator.next()
     const message = renderTemplate(
       findAction(compiled, actionId)?.params?.messageTemplate,
       context,

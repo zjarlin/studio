@@ -367,13 +367,19 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     await seed(f)
 
     // 两个不同上游事件同时派发。修好之前，活动告警检查在事务外、插入另开事务，
-    // 两条执行都会读到「无活动告警」，最终留下两条 ACTIVE。
+    // 两条执行都会读到「无活动告警」，最终留下两条 ACTIVE。这里同时守住
+    // 「并发保存不因主键冲突失败」：旧实现用毫秒 × 100000 + 随机数，同一毫秒
+    // 内存在可测的撞号概率；诊断回调只在失败时把底层异常带进测试消息。
+    const diagnostics: unknown[] = []
     const [left, right] = await Promise.all([
-      f.dispatcher.dispatchObserved(event({ eventId: '880000000000000011' })),
-      f.dispatcher.dispatchObserved(event({ eventId: '880000000000000012' })),
+      f.dispatcher.dispatchObserved(event({ eventId: '880000000000000011' }), (e) => diagnostics.push(e)),
+      f.dispatcher.dispatchObserved(event({ eventId: '880000000000000012' }), (e) => diagnostics.push(e)),
     ])
-    expect(left.failed).toBe(0)
-    expect(right.failed).toBe(0)
+    if (left.failed !== 0 || right.failed !== 0) {
+      throw new Error(`并发派发不应有失败：${diagnostics.map((e) => e instanceof Error ? `${e.name}: ${e.message}` : String(e)).join(' | ')}`)
+    }
+    expect(left.executed).toBe(1)
+    expect(right.executed).toBe(1)
 
     const alarms = await f.db.query<Record<string, unknown>>(
       'SELECT alarm_status, COUNT(*) OVER () AS n FROM iot_fault_alarm',

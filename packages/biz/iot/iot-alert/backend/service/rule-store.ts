@@ -8,6 +8,7 @@
  * - `iot_rule_execution` 的 facts/evidence/action_results 都是 JSON 列。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
@@ -699,9 +700,16 @@ export class RuleStore {
   }
 }
 
-/** 十进制雪花式 id：PG BIGINT / SQLite INTEGER 都能存，`idEquals` 也接受。 */
+/**
+ * 十进制雪花式 id：PG BIGINT / SQLite INTEGER 都能存，`idEquals` 也接受。
+ *
+ * 这里复用全仓唯一的 `legacyIdGenerator`：旧写法用「毫秒 × 100000 + 随机数」，
+ * 同一毫秒内的多次保存有可测的撞主键概率（20 万次调用实测约 3500 次重复）；
+ * 而规则 episode / 执行记录在并发事件下恰好会同时保存。生成器本身带进程内
+ * 序列，返回的仍是十进制字符串，19 位也不会经过 `Number`。
+ */
 function nextId(): string {
-  return `${BigInt(Date.now()) * 100000n + BigInt(Math.floor(Math.random() * 100000))}`
+  return legacyIdGenerator.next()
 }
 
 /** 数据库编号只接受无符号十进制文本；不经过 Number，19 位值保持原文。 */
