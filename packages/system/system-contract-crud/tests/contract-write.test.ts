@@ -33,6 +33,7 @@
  * 响应形状、库里的真正值、以及受影响行数。
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { Client } from 'pg'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
@@ -40,7 +41,11 @@ import {
   modelNameOf,
   type ContractCrudSpec,
 } from '../backend/index.ts'
-import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
+import {
+  openContractPostgres,
+  POSTGRES_CONNECTION,
+  type ContractDatabase,
+} from './support/postgres.ts'
 import { adminContext, harnessOf, otherTenantContext, specOf, type Harness } from './support/harness.ts'
 
 /** JVM 快照里那一行的时间字面量（`createTime` 提交什么都不算，这里只为「提交了它」）。 */
@@ -473,6 +478,157 @@ describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () =
     const id = String(created.id)
     expect(await harness.write.update(otherTenantContext(), spec, { id, title: 'zzx' })).toBe(1)
   }, 60_000)
+
+// ============================================================ 并发写窗口
+
+/**
+ * 在另一条连接上先做一次未提交的写，再启动本包的写操作。
+ *
+ * 本包的写事务会在 `SELECT … FOR UPDATE` 上等待这条未提交事务；等到
+ * `pg_stat_activity` 真的显示它在等锁之后才提交，于是“提交前已改、提交后才读”
+ * 这个顺序是确定的，不靠 sleep 猜时序。
+ */
+async function whileRowLocked<T>(
+  blockerSql: string,
+  blockerParams: readonly unknown[],
+  blockedQueryPattern: string,
+  action: () => Promise<T>,
+): Promise<T> {
+  const blocker = new Client({ ...POSTGRES_CONNECTION, database: database.database })
+  const observer = new Client({ ...POSTGRES_CONNECTION, database: database.database })
+  await blocker.connect()
+  await observer.connect()
+  let begun = false
+  try {
+    await blocker.query('BEGIN')
+    begun = true
+    await blocker.query(blockerSql, [...blockerParams])
+
+    const pending = action().then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
+    let waiting = false
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const outcome = await Promise.race([
+        pending,
+        Bun.sleep(25).then(() => null),
+      ])
+      if (outcome !== null) {
+        await blocker.query('ROLLBACK')
+        begun = false
+        if (outcome.ok) {
+          throw new Error('写操作没有等待行锁就完成了 —— FOR UPDATE 没有生效')
+        }
+        throw outcome.error
+      }
+      const state = await observer.query<{ readonly waiting: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND state = 'active' AND wait_event_type = 'Lock' AND query LIKE $1
+         ) AS waiting`,
+        [`%${blockedQueryPattern}%`],
+      )
+      if (state.rows[0]?.waiting === true) {
+        waiting = true
+        break
+      }
+    }
+    if (!waiting) {
+      throw new Error(`没有观察到写操作在等 ${blockedQueryPattern} 的行锁`)
+    }
+    await blocker.query('COMMIT')
+    begun = false
+    const outcome = await pending
+    if (!outcome.ok) {
+      throw outcome.error
+    }
+    return outcome.value
+  } finally {
+    if (begun) {
+      try {
+        await blocker.query('ROLLBACK')
+      } catch {
+        // 收尾回滚失败不覆盖原始错误。
+      }
+    }
+    await blocker.end()
+    await observer.end()
+  }
+}
+
+describe('并发写窗口：锁内复核租户与逻辑删除', () => {
+  test('预查后另一会话改租户：`update` 在锁内看到新租户并回 403', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzrace-tenant' })
+    const id = String(created.id)
+
+    await expect(whileRowLocked(
+      `UPDATE iot_fault_alarm SET tenant_id = '3000' WHERE id = $1`,
+      [id],
+      'for update',
+      () => harness.write.update(adminContext(), spec, { id, alarmContent: '越权写' }),
+    )).rejects.toThrow('您无权操作其他租户的数据')
+
+    const stored = await storedRow(spec, id, ['alarmContent', 'tenantId'])
+    expect(stored?.alarmContent).toBe('zzrace-tenant')
+    expect(String(stored?.tenantId)).toBe('3000')
+  }, 60_000)
+
+  test('预查后另一会话逻辑删除：`update` 回 0 且不改已删行', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzrace-deleted' })
+    const id = String(created.id)
+
+    const affected = await whileRowLocked(
+      `UPDATE iot_fault_alarm SET deleted = 1 WHERE id = $1`,
+      [id],
+      'for update',
+      () => harness.write.update(adminContext(), spec, { id, alarmContent: '不该落库' }),
+    )
+    expect(affected).toBe(0)
+
+    const stored = await storedRow(spec, id, ['alarmContent', 'deleted'])
+    expect(stored?.alarmContent).toBe('zzrace-deleted')
+    expect(Number(stored?.deleted)).toBe(1)
+  }, 60_000)
+
+  test('预查后另一会话逻辑删除：`upsert` 改走 INSERT 并撞主键回滚', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzrace-upsert' })
+    const id = String(created.id)
+
+    await expect(whileRowLocked(
+      `UPDATE iot_fault_alarm SET deleted = 1 WHERE id = $1`,
+      [id],
+      'for update',
+      () => harness.write.upsert(adminContext(), spec, { id, alarmContent: '不该落库' }),
+    )).rejects.toThrow()
+
+    const stored = await storedRow(spec, id, ['alarmContent', 'deleted'])
+    expect(stored?.alarmContent).toBe('zzrace-upsert')
+    expect(Number(stored?.deleted)).toBe(1)
+  }, 60_000)
+
+  test('预查后另一会话把租户改走：`delete` 回 false 且不删该行', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzrace-delete' })
+    const id = String(created.id)
+
+    const removed = await whileRowLocked(
+      `UPDATE iot_fault_alarm SET tenant_id = '3000' WHERE id = $1`,
+      [id],
+      'for update',
+      () => harness.write.remove(adminContext(), spec, id),
+    )
+    expect(removed).toBe(false)
+
+    const stored = await storedRow(spec, id, ['alarmContent', 'deleted'])
+    expect(stored?.alarmContent).toBe('zzrace-delete')
+    expect(Number(stored?.deleted)).toBe(0)
+  }, 60_000)
+})
 })
 
 // ============================================================ 绑定表的写侧

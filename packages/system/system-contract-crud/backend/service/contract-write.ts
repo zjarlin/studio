@@ -78,7 +78,13 @@
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { inject, multiInject, Single } from '@zjarlin/cordis-ext/backend'
-import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
+import {
+  descriptorOfModelNamed,
+  placeholderOf,
+  projectionOfDescriptor,
+  type Db,
+  type OrmSession,
+} from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import {
   currentTimestamp,
@@ -132,6 +138,13 @@ export type ContractWriteDb = Pick<
 
 /** 一次写请求解析出来的草稿：`undefined` = 没提交，`null` = 显式空。 */
 type Draft = Map<string, unknown>
+
+/** 事务内锁住并复核过的一行：只带后续判定需要的四个值。 */
+interface LockedRow {
+  readonly id: string
+  readonly createTime: string
+  readonly tenantId: string | null
+}
 
 /**
  * `alertConfig` 的两条多对多边。
@@ -422,60 +435,47 @@ export class ContractWriteService {
     await this.writeEdges(session, spec, String(id), edges)
   }
 
-  /**
-   * `POST <base>/upsert`。
-   *
-   * 两条分支**都按 CREATE 阶段校验**（实测：`upsert {"id":X}` 只给 id → 400 必填清单）。
-   * 有 id 且行可见 → PATCH；否则 INSERT。
-   */
-  async upsert(
-    context: HttpContext,
+  /** `upsert` 新建分支的字段合并；与 `create` 共用拦截器口径，只是不写 `creator`。 */
+  private newUpsertValuesOf(
     spec: ContractCrudSpec,
-    body: Readonly<Record<string, unknown>>,
-  ): Promise<Record<string, unknown>> {
-    const draft = await this.parse(spec, body, 'CREATE')
-    this.requireBusinessRules(spec, draft)
-    await this.validate(spec, 'CREATE', draft)
-    const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
-    const now = currentTimestamp()
-    const submittedId = legacyBodyLong(body, 'id') ?? null
-    const existing = submittedId === null
-      ? undefined
-      : await this.existingOf(spec, submittedId, tenantId)
-    const edges = this.edgeValuesOf(spec, body)
-
-    if (existing === undefined) {
-      // ---- 新建：与 `create` 同一份拦截器，唯一的差别是 `includeCreator = false` ----
-      const id = submittedId ?? legacyIdGenerator.next()
-      const values: Draft = new Map<string, unknown>()
-      for (const [name, value] of draft) {
-        values.set(name, value)
-      }
-      values.set('id', id)
-      setIfColumn(spec, values, 'createTime', now)
-      setIfColumn(spec, values, 'updateTime', now)
-      if (audit !== null) {
-        setIfColumn(spec, values, 'updater', audit)
-      }
-      if (tenantId !== null) {
-        setIfColumn(spec, values, 'tenantId', String(tenantId))
-      }
-      applyDeletedDefault(spec, values)
-      // `upsert` 的新建分支也走 `upsert` 阶段（不是 `create`）：JVM 的那一条在
-      // `save(NON_IDEMPOTENT_UPSERT)` 之前只调一次 `beforeUpsert`，两条分支都经过它。
-      await this.runBeforeWrite(spec, 'upsert', values)
-      const record = this.insertRecordOf(spec, values)
-      await this.db.transaction(async (session) => {
-        await this.db.insertsIn(session, modelNameOf(spec)).values(record)
-        await this.writeEdges(session, spec, id, edges)
-      })
-      await this.runAfterWrite(spec, 'upsert', values)
-      // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
-      return await this.responseOf(context, spec, values, { includeCreator: false })
+    draft: Draft,
+    id: string,
+    audit: string | null,
+    tenantId: string | null,
+    now: string,
+  ): Draft {
+    const values: Draft = new Map<string, unknown>()
+    for (const [name, value] of draft) {
+      values.set(name, value)
     }
+    values.set('id', id)
+    setIfColumn(spec, values, 'createTime', now)
+    setIfColumn(spec, values, 'updateTime', now)
+    if (audit !== null) {
+      setIfColumn(spec, values, 'updater', audit)
+    }
+    if (tenantId !== null) {
+      setIfColumn(spec, values, 'tenantId', String(tenantId))
+    }
+    applyDeletedDefault(spec, values)
+    return values
+  }
 
-    await this.guardTenant(spec, existing.tenantId, tenantId)
+  /**
+   * `upsert` 命中已有行时的补丁与规则视图。
+   *
+   * `existing` 必须来自同一事务的 {@link lockedRowOn}：两个 `values` 都在锁内生成，
+   * 因而规则看到的 `createTime` 与最终 UPDATE 使用的是同一份快照。
+   */
+  private existingUpsertValuesOf(
+    spec: ContractCrudSpec,
+    draft: Draft,
+    existing: LockedRow,
+    submittedCreator: string | null | undefined,
+    audit: string | null,
+    tenantId: string | null,
+    now: string,
+  ): { readonly update: Record<string, unknown>; readonly values: Draft } {
     const patch: Draft = new Map<string, unknown>()
     for (const [name, value] of draft) {
       if (spec.nonNullableColumns.has(name) && value === null) continue
@@ -490,15 +490,10 @@ export class ContractWriteService {
     }
     // `includeCreator = false` 的 upsert **只认提交过的平铺 `creatorId`**
     // （实测 `{"creator":{"id":7}}` 不写，`{"creatorId":7}` 写）。
-    const submittedCreator = legacyBodyLong(body, 'creatorId')
     if (submittedCreator !== null && submittedCreator !== undefined && spec.columnTypes.has('creator')) {
       patch.set('creator', submittedCreator)
     }
-    const update = this.updateRecordOf(spec, patch)
 
-    // 规则看的是「这一行**将要**长什么样」，所以 `values` 要在写库**之前**拼好 ——
-    // 与下面响应那一份**同一个** map（两处各拼一份会在规则改了某个值时让响应
-    // 与库里对不上）。
     const values: Draft = new Map<string, unknown>()
     for (const [name, value] of draft) {
       if (spec.nonNullableColumns.has(name) && value === null) continue
@@ -517,23 +512,89 @@ export class ContractWriteService {
     if (submittedCreator !== null && submittedCreator !== undefined) {
       setIfColumn(spec, values, 'creator', submittedCreator)
     }
+    return { update: this.updateRecordOf(spec, patch), values }
+  }
 
-    await this.runBeforeWrite(spec, 'upsert', values)
+  /**
+   * `POST <base>/upsert`。
+   *
+   * 两条分支**都按 CREATE 阶段校验**（实测：`upsert {"id":X}` 只给 id → 400 必填清单）。
+   * 有 id 且行可见 → PATCH；否则 INSERT。
+   */
+  async upsert(
+    context: HttpContext,
+    spec: ContractCrudSpec,
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>> {
+    const draft = await this.parse(spec, body, 'CREATE')
+    this.requireBusinessRules(spec, draft)
+    await this.validate(spec, 'CREATE', draft)
+    const audit = auditOf(context)
+    const tenantId = visitTenantIdOf(context)
+    const now = currentTimestamp()
+    const submittedId = legacyBodyLong(body, 'id') ?? null
+    const edges = this.edgeValuesOf(spec, body)
 
-    if (Object.keys(update).length > 0) {
+    if (submittedId === null) {
+      // ---- 新建：与 `create` 同一份拦截器，唯一的差别是 `includeCreator = false` ----
+      const id = legacyIdGenerator.next()
+      const values = this.newUpsertValuesOf(spec, draft, id, audit, tenantId, now)
+      // `upsert` 的新建分支也走 `upsert` 阶段（不是 `create`）：JVM 的那一条在
+      // `save(NON_IDEMPOTENT_UPSERT)` 之前只调一次 `beforeUpsert`，两条分支都经过它。
+      await this.runBeforeWrite(spec, 'upsert', values)
+      const record = this.insertRecordOf(spec, values)
       await this.db.transaction(async (session) => {
-        await this.db.updatesIn(session, modelNameOf(spec)).where({ id: existing.id }).set(update)
-        await this.writeEdges(session, spec, existing.id, edges)
+        await this.db.insertsIn(session, modelNameOf(spec)).values(record)
+        await this.writeEdges(session, spec, id, edges)
       })
-    } else {
-      await this.db.transaction(async (session) => {
-        await this.writeEdges(session, spec, existing.id, edges)
-      })
+      await this.runAfterWrite(spec, 'upsert', values)
+      // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
+      return await this.responseOf(context, spec, values, { includeCreator: false })
     }
 
-    await this.runAfterWrite(spec, 'upsert', values)
-    return await this.responseOf(context, spec, values, {
-      includeCreator: submittedCreator !== null && submittedCreator !== undefined,
+    // “命中已有行”与“插入新行”的决定必须和写库、写边在同一个事务里完成：
+    // 事务外预查命中后，另一个会话完全可以先逻辑删除或改租户，而这里随后仍按
+    // 旧快照发 UPDATE。`lockedRowOn()` 先对目标行加锁，再读一次性快照的决定依据。
+    const submittedCreator = legacyBodyLong(body, 'creatorId')
+    const outcome = await this.db.transaction(async (session) => {
+      const existing = await this.lockedRowOn(session, spec, submittedId)
+      if (existing === undefined) {
+        // 带 id 命中**已逻辑删除**的行也走这里：逻辑删除让它不可见，而库里那一行
+        // 仍在，INSERT 会撞主键并回滚 —— 与 JVM 的 500 同一结果。
+        const values = this.newUpsertValuesOf(spec, draft, submittedId, audit, tenantId, now)
+        await this.runBeforeWrite(spec, 'upsert', values)
+        await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
+        await this.writeEdges(session, spec, submittedId, edges)
+        return { values, includeCreator: false }
+      }
+
+      await this.guardTenant(spec, existing.tenantId, tenantId)
+      const { update, values } = this.existingUpsertValuesOf(
+        spec,
+        draft,
+        existing,
+        submittedCreator,
+        audit,
+        tenantId,
+        now,
+      )
+      await this.runBeforeWrite(spec, 'upsert', values)
+      if (Object.keys(update).length > 0) {
+        await this.db
+          .updatesIn(session, modelNameOf(spec))
+          .where({ id: existing.id })
+          .set(update)
+      }
+      await this.writeEdges(session, spec, existing.id, edges)
+      return {
+        values,
+        includeCreator: submittedCreator !== null && submittedCreator !== undefined,
+      }
+    })
+
+    await this.runAfterWrite(spec, 'upsert', outcome.values)
+    return await this.responseOf(context, spec, outcome.values, {
+      includeCreator: outcome.includeCreator,
     })
   }
 
@@ -563,11 +624,6 @@ export class ContractWriteService {
     }
     const audit = auditOf(context)
     const tenantId = visitTenantIdOf(context)
-    const existing = await this.existingOf(spec, id, tenantId)
-    if (existing === undefined) {
-      return 0
-    }
-    await this.guardTenant(spec, existing.tenantId, tenantId)
     const now = currentTimestamp()
     const patch: Draft = new Map<string, unknown>()
     for (const [name, value] of draft) {
@@ -588,29 +644,41 @@ export class ContractWriteService {
     const update = this.updateRecordOf(spec, patch)
     const edges = this.edgeValuesOf(spec, body)
 
-    // 业务规则要的是「这一行**将要**长什么样」：库里现值 ∪ 本次提交。
-    // 只在真有规则时才多读一次整行 —— 没有规则的 16 个模型仍然是一条 UPDATE。
+    // 可见性与租户都在事务内加锁后复核。PostgreSQL 默认 READ COMMITTED，若在
+    // 事务外先读，预查与 UPDATE 之间另一个会话完全可能改租户或逻辑删除这一行；
+    // 只把可见性预查搬进事务也仍会在读与写之间留下窗口，所以这里先
+    // SELECT … FOR UPDATE 再重读，随后所有判定与写都基于同一份已锁定的快照。
     const hasRules = this.rulesOf(spec).length > 0
-    // 一次读出、两处复用：写在前后各算一次的话，`afterWrite` 那次读到的已经是
-    // 写过的行，两个钩子看到的对象**不是同一个** —— 而它们应当描述同一次写入。
-    const merged = hasRules ? await this.mergedRowOf(spec, existing.id, patch) : undefined
-    if (merged !== undefined) {
-      await this.runBeforeWrite(spec, 'update', merged)
-    }
+    let merged: Draft | undefined
+    const affected = await this.db.transaction(async (session) => {
+      const current = await this.lockedRowOn(session, spec, id)
+      if (current === undefined) {
+        return 0
+      }
+      await this.guardTenant(spec, current.tenantId, tenantId)
 
-    const mainAffected = Object.keys(update).length === 0
-      ? 0
-      : await this.db.transaction(async (session) => this.db
-        .updatesIn(session, modelNameOf(spec))
-        .where({ id: existing.id })
-        .set(update))
-    const edgeAffected = await this.db.transaction(async (session) =>
-      this.writeEdges(session, spec, existing.id, edges))
+      // 业务规则要的是「这一行**将要**长什么样」：库里现值 ∪ 本次提交。
+      // 只在真有规则时才多读一次整行 —— 没有规则的 16 个模型仍然是一条 UPDATE。
+      // 这次读与写共用同一事务，规则看到的现值不会在落笔前被别的会话换掉。
+      merged = hasRules ? await this.mergedRowOf(session, spec, current.id, patch) : undefined
+      if (merged !== undefined) {
+        await this.runBeforeWrite(spec, 'update', merged)
+      }
+
+      const mainAffected = Object.keys(update).length === 0
+        ? 0
+        : await this.db
+          .updatesIn(session, modelNameOf(spec))
+          .where({ id: current.id })
+          .set(update)
+      const edgeAffected = await this.writeEdges(session, spec, current.id, edges)
+      return mainAffected + edgeAffected
+    })
 
     if (merged !== undefined) {
       await this.runAfterWrite(spec, 'update', merged)
     }
-    return mainAffected + edgeAffected
+    return affected
   }
 
   /**
@@ -632,13 +700,14 @@ export class ContractWriteService {
    * 「按库里的现值判」。台账记「有意偏离」。
    */
   private async mergedRowOf(
+    session: OrmSession,
     spec: ContractCrudSpec,
     id: string,
     patch: Draft,
   ): Promise<Draft> {
     const properties = spec.columns.filter((name) => name !== 'id')
     const rows = await this.db
-      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', ...properties])
+      .selectsIn<Record<string, unknown>>(session, modelNameOf(spec), ['id', ...properties])
       .whereIn('id', [id])
     const merged: Draft = new Map<string, unknown>()
     for (const [name, value] of Object.entries(rows[0] ?? {})) {
@@ -684,14 +753,25 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     ids: readonly string[],
   ): Promise<boolean> {
-    const visible = await this.visibleIdsOf(spec, ids, visitTenantIdOf(context))
+    const tenantId = visitTenantIdOf(context)
+    let visible: readonly string[] = []
+    await this.db.transaction(async (session) => {
+      // 可见性过滤也要在锁内：事务外算出的 id 列表在 DELETE 之前可能已被另一个
+      // 会话改租户或逻辑删除。锁住整批目标行后再过滤，写与判据来自同一份快照。
+      visible = await this.lockedVisibleIdsOn(session, spec, ids, tenantId)
+      if (visible.length === 0) {
+        return
+      }
+      for (const rule of this.rulesOf(spec)) {
+        await rule.beforeDelete?.(visible)
+      }
+      await this.applyDelete(session, spec, visible)
+    })
     if (visible.length === 0) {
       return false
     }
-    for (const rule of this.rulesOf(spec)) {
-      await rule.beforeDelete?.(visible)
-    }
-    await this.db.transaction(async (session) => this.applyDelete(session, spec, visible))
+    // `afterDelete` 放在提交之后：钩子语义是“已经删掉了”，在事务里抛错会让调用方
+    // 以为整批没删。与原来的位置一致，只是 `visible` 现在来自锁内复核。
     for (const rule of this.rulesOf(spec)) {
       await rule.afterDelete?.(visible)
     }
@@ -890,34 +970,28 @@ export class ContractWriteService {
   }
 
   /**
-   * 一行「可见」的行（`id` + `createTime` + 它自己的租户值）。
+   * 事务内锁住目标行并返回它**当前**的可见性与租户。
    *
-   * 可见性的判据是**逻辑删除**，**不含租户** —— 租户由 {@link guardTenant} 单独判。
-   * 两者合并成一条会让「跨租户」与「不存在」都变成 `undefined`，于是越权写会被
-   * 静默当成「这行不存在」而回 0（那是**少**一条拒绝），而实测 JVM 在
-   * `deviceEvent` 上给的是 403。
+   * 这是写侧所有“先判再写”的唯一入口。`FOR UPDATE` 让同一条行上的并发写排队：
+   * 另一个会话若在预查与这里之间改租户或逻辑删除，它会先提交，我们再读到新值；
+   * 它若在本事务之后才动这一行，则要等本事务提交，于是不会出现「按旧租户/旧删除位
+   * 判完，再改一行已经变了的行」。SQLite 的写事务本身串行，且不支持 `FOR UPDATE`。
    *
-   * ## `deleted` 必须在**投影列**里（投影漏列的第三个案例）
-   *
-   * 下面读 `row[spec.deletedProperty]`，所以这一列必须真的被 `selects()` 选出来。
-   * 漏了它，`row[deleted]` 恒为 `undefined` ⇒ 判据恒假 ⇒ **已逻辑删除的行被当成
-   * 「存在」**。症状分两支，两支都错：
-   *
-   * | 路径 | 漏列时 | JVM 实测 |
-   * | --- | --- | --- |
-   * | `upsert` 命中已删行 | 走 PATCH 分支，把一行「读不出来的数据」改掉 | 500 `Cannot execute the DML statement`（撞主键） |
-   * | `update` 命中已删行 | 回 `1`，真的改了 | 回 `0`，不动库 |
-   *
-   * 与 `contract-associations.ts` 的 `associationProjectionOf()` 是**同一个形态**
-   * （那里是关联行的 `deleted` 没进 `selects()`，逻辑删除过滤整条失效），
-   * 也是本包第三次出现：「声明了要过滤的列」不等于「投影里有那一列」。
-   * 对照 {@link visibleIdsOf} —— 它是对的，`deleted` 在那里的 `properties` 里。
+   * `upsert` 对“没有这一行”和“已逻辑删除”都回 `undefined` 并改走 INSERT：
+   * 前者正常新建，后者会撞主键并把整条事务回滚 —— 与 JVM 的 500 同一结果。
    */
-  private async existingOf(
+  private async lockedRowOn(
+    session: OrmSession,
     spec: ContractCrudSpec,
     id: string,
-    tenantId: string | null,
-  ): Promise<{ readonly id: string; readonly createTime: string; readonly tenantId: string | null } | undefined> {
+  ): Promise<LockedRow | undefined> {
+    const properties = this.visibilityPropertiesOf(spec)
+    const row = await this.lockRowAndRead(session, spec, id, properties)
+    return lockedRowOf(spec, row)
+  }
+
+  /** 可见性复核需要的属性：`id`、`createTime`、逻辑删除位、租户列。 */
+  private visibilityPropertiesOf(spec: ContractCrudSpec): readonly string[] {
     const properties: string[] = ['id']
     if (spec.columnTypes.has('createTime')) properties.push('createTime')
     if (spec.deletedProperty !== null && spec.columnTypes.has(spec.deletedProperty)) {
@@ -926,48 +1000,81 @@ export class ContractWriteService {
     if (spec.tenantProperty !== null && spec.columnTypes.has(spec.tenantProperty)) {
       properties.push(spec.tenantProperty)
     }
-    const rows = await this.db
-      .selects<Record<string, unknown>>(modelNameOf(spec), properties)
-      .whereIn('id', [id])
-    const [row] = rows
-    if (row === undefined) return undefined
-    if (spec.deletedProperty !== null && String(row[spec.deletedProperty] ?? '') === '1') {
-      return undefined
-    }
-    const raw = spec.tenantProperty === null ? null : row[spec.tenantProperty]
-    return {
-      id: String(row.id),
-      createTime: createdTextOf(row.createTime),
-      tenantId: raw === null || raw === undefined ? null : String(raw),
-    }
+    return properties
   }
 
-  /** 一批「逻辑上未删除」的 id（顺序按入参）。 */
-  private async visibleIdsOf(
+  /**
+   * 事务内 `SELECT … FOR UPDATE` 一条目标行（属性名口径）。
+   *
+   * 不复用 `db.selectsIn()`：那条端口只拼 `select … where …`，没有加锁子句。
+   * 表名、列名与投影仍从描述符取，占位符从连接取 —— 与 `selectsIn()` 同一套来源，
+   * 所以方言与命名策略不会分叉。SQLite 不支持该子句，且它的写事务本身串行。
+   */
+  private async lockRowAndRead(
+    session: OrmSession,
+    spec: ContractCrudSpec,
+    id: string,
+    properties: readonly string[],
+  ): Promise<Record<string, unknown> | undefined> {
+    const statement = this.lockingSelectOf(spec, properties, [id])
+    const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+    return result.rows[0]
+  }
+
+  /**
+   * 事务内锁住一批目标行，再按当前快照过滤出真正要删的 id。
+   *
+   * SQL 的 `IN (…)` 用去重后的 id，过滤结果仍按**原始入参**展开：重复 id 在
+   * 语句里无意义，但规则钩子与 `visible` 收到的批次要和旧实现一样保留重复项与
+   * 顺序。`FOR UPDATE` 锁在 PostgreSQL 上让同批行的并发改租户、逻辑删除排队；
+   * SQLite 的写事务本身串行，不需要也不支持该子句。
+   */
+  private async lockedVisibleIdsOn(
+    session: OrmSession,
     spec: ContractCrudSpec,
     ids: readonly string[],
     tenantId: string | null,
   ): Promise<readonly string[]> {
-    const properties: string[] = ['id']
-    if (spec.deletedProperty !== null && spec.columnTypes.has(spec.deletedProperty)) {
-      properties.push(spec.deletedProperty)
+    if (ids.length === 0) {
+      return []
     }
-    if (spec.tenantProperty !== null && spec.columnTypes.has(spec.tenantProperty)) {
-      properties.push(spec.tenantProperty)
+    const distinct = [...new Set(ids)]
+    const statement = this.lockingSelectOf(spec, this.visibilityPropertiesOf(spec), distinct)
+    const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+    return visibleIdsOfRows(spec, ids, result.rows, tenantId)
+  }
+
+  /**
+   * 拼一条带 `FOR UPDATE` 的 `select … where id in (… )`。
+   *
+   * 表名、列名与投影都从描述符取，占位符从连接取 —— 与 `selectsIn()` 同一套来源，
+   * 所以方言与命名策略不会分叉。`FOR UPDATE` 只在 PostgreSQL 上加：SQLite 不支持
+   * 该子句，而它的写事务本身串行。
+   */
+  private lockingSelectOf(
+    spec: ContractCrudSpec,
+    properties: readonly string[],
+    ids: readonly string[],
+  ): { readonly sql: string; readonly params: readonly unknown[] } {
+    const descriptor = descriptorOfModelNamed(modelNameOf(spec))
+    if (descriptor === undefined) {
+      throw new Error(
+        `system-contract-crud: 模型 ${modelNameOf(spec)} 没有对应的描述符，无法在事务内加锁复核。`,
+      )
     }
-    const rows = await this.db
-      .selects<Record<string, unknown>>(modelNameOf(spec), properties)
-      .whereIn('id', ids)
-    const visible = new Set<string>()
-    for (const row of rows) {
-      if (spec.deletedProperty !== null && String(row[spec.deletedProperty] ?? '') === '1') continue
-      if (spec.tenantProperty !== null && tenantId !== null) {
-        const value = row[spec.tenantProperty]
-        if (value !== null && value !== undefined && String(value) !== String(tenantId)) continue
-      }
-      visible.add(String(row.id))
+    const connection = this.db.connection()
+    const quote = (name: string): string => connection.strategy.keywordStrategy.quoteIdentifier(name)
+    const projection = projectionOfDescriptor(descriptor, properties, quote)
+    const table = quote(descriptor.tableName)
+    const idColumn = quote(descriptor.columns.id?.name ?? 'id')
+    const slots = ids.map(
+      (_, index) => placeholderOf(connection.placeholder, index + 1),
+    ).join(', ')
+    const forUpdate = this.db.dialect() === 'sqlite' ? '' : ' for update'
+    return {
+      sql: `select ${projection} from ${table} where ${idColumn} in (${slots})${forUpdate}`,
+      params: [...ids],
     }
-    return ids.filter((id) => visible.has(id))
   }
 
   /** 逻辑删除还是物理删，由 {@link ContractCrudSpec.deletedProperty} 决定。 */
@@ -1261,6 +1368,48 @@ function createdTextOf(value: unknown): string {
       + ` ${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
   }
   return String(value)
+}
+
+/**
+ * 一行库内快照 → {@link LockedRow}。
+ *
+ * 逻辑删除的行回 `undefined`：调用方据此把 `update` 判成 0、把 `upsert` 改走
+ * INSERT（随后撞主键回滚）。租户**不在这里过滤**，由 {@link guardTenant} 单独判，
+ * 否则越权写会静默退化成“行不存在”。
+ */
+function lockedRowOf(
+  spec: ContractCrudSpec,
+  row: Readonly<Record<string, unknown>> | undefined,
+): LockedRow | undefined {
+  if (row === undefined) return undefined
+  if (spec.deletedProperty !== null && String(row[spec.deletedProperty] ?? '') === '1') {
+    return undefined
+  }
+  const rawTenant = spec.tenantProperty === null ? null : row[spec.tenantProperty]
+  return {
+    id: String(row.id),
+    createTime: createdTextOf(row.createTime),
+    tenantId: rawTenant === null || rawTenant === undefined ? null : String(rawTenant),
+  }
+}
+
+/** 一批库内快照 → 按入参顺序保留的可见 id（逻辑删除 + 租户两重过滤）。 */
+function visibleIdsOfRows(
+  spec: ContractCrudSpec,
+  ids: readonly string[],
+  rows: readonly Readonly<Record<string, unknown>>[],
+  tenantId: string | null,
+): readonly string[] {
+  const visible = new Set<string>()
+  for (const row of rows) {
+    if (spec.deletedProperty !== null && String(row[spec.deletedProperty] ?? '') === '1') continue
+    if (spec.tenantProperty !== null && tenantId !== null) {
+      const value = row[spec.tenantProperty]
+      if (value !== null && value !== undefined && String(value) !== String(tenantId)) continue
+    }
+    visible.add(String(row.id))
+  }
+  return ids.filter((id) => visible.has(id))
 }
 
 /** 上下文用户 id：十进制字符串（写进 `bigint` 列，不经 `number`）。 */
