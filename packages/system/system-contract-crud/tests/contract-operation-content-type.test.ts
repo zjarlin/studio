@@ -38,6 +38,9 @@ const OPERATION: ContractOperationSpec = {
   description: null,
   transport: 'HTTP',
   implementation: 'EXISTING_REST',
+  authenticated: true,
+  parameters: [],
+  requestBody: { required: true, contentType: 'application/json' },
 }
 
 /** 已登录的管理员。鉴权在 handler 的第一行，必须先过。 */

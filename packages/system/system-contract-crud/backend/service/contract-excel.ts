@@ -102,6 +102,25 @@ const FAULT_ALARM_PROCESS_STATUS_LABELS: Readonly<Record<string, string>> = {
 }
 
 /**
+ * `powerFaultPrediction` 的预警等级映射（导出用，不查字典）。
+ *
+ * 来源是 JVM 的 `String?.toFaultLevelLabel()`：只认 `"0"` / `"1"` / `"2"`，
+ * 其余值（含 `null`）走 `else` 分支，因此空值仍是空单元格、未知码回原值。
+ */
+const POWER_FAULT_PREDICTION_LEVEL_LABELS: Readonly<Record<string, string>> = {
+  '0': 'INFO',
+  '1': 'WARN',
+  '2': 'ERROR',
+}
+
+/** `powerFaultPrediction` 的处理状态映射；未知码同样回原值。 */
+const POWER_FAULT_PREDICTION_PROCESS_STATUS_LABELS: Readonly<Record<string, string>> = {
+  '0': '未处理',
+  '1': '处理中',
+  '2': '已处理',
+}
+
+/**
  * 契约驱动的 Excel 服务。
  *
  * 三个方法分别对应三个端点，**没有共享状态** —— 字典快照每趟请求现查
@@ -333,6 +352,93 @@ export function faultAlarmExportRowOf(row: Readonly<Record<string, unknown>>): r
     localDateTimeText(row.alarmTime),
     labelOf(FAULT_ALARM_PROCESS_STATUS_LABELS, row.processStatus),
   ]
+}
+
+/**
+ * `powerFaultPrediction` 的自定义导出投影（12 列，顺序照契约）。
+ *
+ * 逐字对应 JVM 的 `PowerFaultPrediction.toExportRow()`：
+ *
+ * | 契约列 | 取值 |
+ * | --- | --- |
+ * | `predictionCode` / `predictionContent` | 原值 |
+ * | `deviceId` / `deviceKey` / `deviceName` | `device.id` / `device.deviceKey` / `device.name` |
+ * | `categoryNames` | `device.categories` 的 `name` 用半角 `,` 连接 |
+ * | `predictionLevel` | `"0"/"1"/"2"` → `INFO/WARN/ERROR`，其余回原值 |
+ * | `installLocation` | `device.address` |
+ * | `processorName` / `processorMobile` | **只有** `processor.realname` / `processor.mobile` |
+ * | `predictionTime` | `LocalDateTime.toString()`，复用 `localDateTimeText()` |
+ * | `processStatus` | `"0"/"1"/"2"` → `未处理/处理中/已处理`，其余回原值 |
+ *
+ * `processorName` 与 `faultAlarmExportRowOf()` 的差别是**有意的**：Kotlin 这里写的是
+ * `processor?.realname`，没有 `nickname` / `username` 两级回退，所以缺 `realname`
+ * 时是空单元格，不能沿用 `firstNonNullText()`。
+ *
+ * `categoryNames` 也与故障告警不同：Kotlin 是 `device?.categories.orEmpty()...`，
+ * 设备缺失时 `orEmpty()` 给空列表，`joinToString(",")` 的结果是**空串**；这里
+ * 不把「无设备」和「有设备、无分类」合并成同一个 `null`。
+ */
+export function powerFaultPredictionExportRowOf(
+  row: Readonly<Record<string, unknown>>,
+): readonly SheetCell[] {
+  const device = asRecord(row.device)
+  const processor = asRecord(row.processor)
+  const categories = Array.isArray(device?.categories) ? device.categories : []
+  // `mapNotNull { category.name }` 排除的是 `null` 与空串，保留其余原值。
+  const categoryNames = categories
+    .map((item) => asRecord(item)?.name)
+    .filter((name): name is string => typeof name === 'string' && name.length > 0)
+    .join(',')
+  return [
+    textOrNull(row.predictionCode),
+    textOrNull(device?.id),
+    textOrNull(device?.deviceKey),
+    textOrNull(device?.name),
+    // 与 `faultAlarmExportRowOf()` 的三态不同：设备缺失时 Kotlin 的
+    // `device?.categories.orEmpty()` 仍给空列表，因此这里是 `""` 而不是 `null`。
+    categoryNames,
+    labelOf(POWER_FAULT_PREDICTION_LEVEL_LABELS, row.predictionLevel),
+    textOrNull(row.predictionContent),
+    textOrNull(device?.address),
+    textOrNull(processor?.realname),
+    textOrNull(processor?.mobile),
+    localDateTimeText(row.predictionTime),
+    labelOf(POWER_FAULT_PREDICTION_PROCESS_STATUS_LABELS, row.processStatus),
+  ]
+}
+
+/**
+ * `customExport = true` 的模型 → 行投影。
+ *
+ * 新增一个自定义导出模型时只加一行。查不到**必须抛错**：静默退回故障告警投影
+ * 会把别的模型的每一格都写成错列，而且列数恰好相同（11 列）时连长度校验都拦不住。
+ *
+ * 用 `Map` 而不是普通对象：模型码是外部契约数据，`__proto__` 之类的键在普通对象上
+ * 会命中原型链并返回一个非函数值，症状是「投影在调用时才炸」，与「缺投影」混在一起。
+ */
+const CUSTOM_EXPORT_ROW_PROJECTORS: ReadonlyMap<string, (
+  row: Readonly<Record<string, unknown>>,
+) => readonly SheetCell[]> = new Map([
+  ['iotFaultAlarm', faultAlarmExportRowOf],
+  ['powerFaultPrediction', powerFaultPredictionExportRowOf],
+])
+
+/**
+ * 按 `modelCode` 取自定义导出的行投影。
+ *
+ * 抛错发生在读取数据行之前，因此空表也不会把「这个模型没有投影」的缺陷藏起来。
+ */
+export function customExportRowProjectorOf(
+  modelCode: string,
+): (row: Readonly<Record<string, unknown>>) => readonly SheetCell[] {
+  const projector = CUSTOM_EXPORT_ROW_PROJECTORS.get(modelCode)
+  if (projector === undefined) {
+    throw new Error(
+      `system-contract-crud: 模型 ${modelCode} 声明了 excel.customExport，但没有 customExport 投影。`
+      + '请在 contract-excel.ts 的 CUSTOM_EXPORT_ROW_PROJECTORS 里补一行。',
+    )
+  }
+  return projector
 }
 
 function asRecord(value: unknown): Readonly<Record<string, unknown>> | null {

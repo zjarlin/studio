@@ -52,6 +52,40 @@ import type { Db } from '@zjarlin/grm-db/backend'
 /** 旧协议认的四种方法（与 `platform-http` 的 `RouteSpec.method` 同一口径）。 */
 export type EndpointMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
+/**
+ * 契约参数的来源位置。
+ *
+ * 运行期只消费 `PATH` / `QUERY` / `HEADER` 三种；`COOKIE` 与 `BODY` 目前没有
+ * 已注册的操作使用，保留原文只为让投影不丢信息。
+ */
+export type ContractOperationParameterLocation = 'PATH' | 'QUERY' | 'HEADER' | 'COOKIE' | 'BODY'
+
+/** 契约里一条操作参数的最小投影。 */
+export interface ContractOperationParameter {
+  readonly name: string
+  readonly location: ContractOperationParameterLocation
+  readonly required: boolean
+  /**
+   * 契约 schema 的标量类型（`string` / `integer` / `number` / `boolean` / `array` / `null`）。
+   *
+   * 运行期绑定按它决定「要不要做整数校验」以及「空串算不算缺席」。`array` 目前
+   * 只用于重复键读取，与 Ktor 的委托语义一致。
+   */
+  readonly type: string
+}
+
+/**
+ * 契约里一条操作的请求体声明。
+ *
+ * `null`（没有这个字段）表示**这条端点不读请求体**。这一点是有行为的：冻结的
+ * `/ai/power/fault-prediction/start-processing` 在 JVM 上用 `PUT` 且没有请求体，
+ * 若 TS 侧仍按「必填 JSON 体」解析，它会在进入内核之前被拒成 400。
+ */
+export interface ContractOperationRequestBody {
+  readonly required: boolean
+  readonly contentType: string | null
+}
+
 /** 契约里一条自定义操作的**执行期投影**。 */
 export interface ContractOperationSpec {
   /** 契约键（`CONTRACT:iotFaultAlarmOperation` / `MODEL:mailTemplate`）。 */
@@ -68,6 +102,24 @@ export interface ContractOperationSpec {
   readonly transport: string
   /** 契约里的 `implementation` 原文（`GENERATED` / `EXISTING_REST` / `SERVICE_ONLY`）。 */
   readonly implementation: string
+  /**
+   * 契约是否要求登录。
+   *
+   * 这是路由层的**鉴权元数据**，不是文档字段：适配器只对 `anonymous: true` 的路由
+   * 走匿名上下文，其余一律要求主体。注册时漏掉它，受保护的自定义操作会对匿名请求
+   * 直接放行 —— 与 `detail.anonymous` 是同一个判据的两端。
+   */
+  readonly authenticated: boolean
+  /**
+   * 契约声明的参数。缺省是空数组，调用方不必判 `undefined`。
+   *
+   * 这里的 `required` / `location` / `type` 直接决定路由层的绑定行为，**不是文档
+   * 元数据**：`/ai/power/fault-prediction/start-processing?id=` 能否读到 `id`
+   * 取决于投影有没有这一条。
+   */
+  readonly parameters: readonly ContractOperationParameter[]
+  /** 请求体声明；`null` 表示这条操作不读请求体。 */
+  readonly requestBody: ContractOperationRequestBody | null
 }
 
 /**
@@ -225,9 +277,80 @@ export function operationsOfContractConfig(
       description: textOf(entry.description) ?? null,
       transport,
       implementation: textOf(entry.implementation) ?? 'GENERATED',
+      // 冻结契约的 `authenticated` 是布尔；缺失时按 `true` 处理，与平台路由
+      // 「只有显式 `anonymous: true` 才放行」的默认一致，避免坏契约变成开放端点。
+      authenticated: entry.authenticated !== false,
+      parameters: operationParametersOf(entry.parameters),
+      requestBody: operationRequestBodyOf(entry.requestBody),
     })
   }
   return specs
+}
+
+/**
+ * 契约参数数组 → 运行期参数清单。
+ *
+ * 三条判据与冻结生成器一致：
+ *
+ * | 输入 | 处置 |
+ * | --- | --- |
+ * | 数组元素不是对象 / 没有 `name` / `location` 不是已知位置 | 跳过该条 |
+ * | `required` 不是布尔 | 当成 `false`（Jackson 读 `Boolean` 的默认值） |
+ * | `schema` 缺失或 `type` 不是字符串 | 当成 `string` |
+ *
+ * 跳到未知位置而不是抛错：契约由部署期数据库提供，一条参数形状坏掉不应让整个
+ * 后端起不来。真正要读它的那条操作会拿到更少的参数，并在业务层给出 400 ——
+ * 这与 JVM 上「契约坏了一行仍能启动」同形。
+ */
+function operationParametersOf(raw: unknown): readonly ContractOperationParameter[] {
+  if (!Array.isArray(raw)) return []
+  const result: ContractOperationParameter[] = []
+  for (const value of raw) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
+    const entry = value as Readonly<Record<string, unknown>>
+    const name = textOf(entry.name)
+    const location = parameterLocationOf(textOf(entry.location))
+    if (name === undefined || location === undefined) continue
+    const schema = asObject(entry.schema)
+    const type = textOf(schema?.type) ?? 'string'
+    result.push({
+      name,
+      location,
+      required: entry.required === true,
+      type,
+    })
+  }
+  return result
+}
+
+function parameterLocationOf(value: string | undefined): ContractOperationParameterLocation | undefined {
+  switch (value) {
+    case 'PATH':
+    case 'QUERY':
+    case 'HEADER':
+    case 'COOKIE':
+    case 'BODY':
+      return value
+    default:
+      return undefined
+  }
+}
+
+/**
+ * 契约 `requestBody` → 运行期声明。
+ *
+ * 只有 `null` 表示「没有请求体」。对象缺失 `required` 时按 `true` 处理：这是
+ * 冻结生成器 `requestBody?.required == true` 与 `receive<T>()` 的默认，也是原有
+ * 三条 POST 操作的行为（`process` / `send-mail` / `send-notify` 全都必须带体）。
+ */
+function operationRequestBodyOf(raw: unknown): ContractOperationRequestBody | null {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null
+  const entry = raw as Readonly<Record<string, unknown>>
+  return {
+    required: entry.required !== false,
+    contentType: textOf(entry.contentType) ?? null,
+  }
 }
 
 /**
