@@ -276,7 +276,11 @@ export class OpcUaSubscriptionManager {
       await item.terminate().catch(() => undefined)
       throw error
     }
+    let cancelled = false
     item.on('changed', (eventFields: Variant[]) => {
+      // 主动取消后、item.terminate() 落定前，服务端仍可能推来一帧。
+      // 契约要求取消之后不再交付事件，因此这里先看 cancelled 再映射。
+      if (cancelled) return
       const data: Record<string, unknown> = {}
       fields.forEach((field, index) => {
         data[field] = neutralValue(eventFields[index]?.value)
@@ -290,10 +294,15 @@ export class OpcUaSubscriptionManager {
       // `onDiscard` 是旁路：它自己抛错也必须吞掉，否则诊断写入失败会反过来打断
       // 后续事件，违背 `DeviceEventSubscription` 的契约。
       void Promise.resolve()
-        .then(() => onEvent({
-          data,
-          ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
-        }))
+        .then(() => {
+          // 帧已经映射完、回调还没跑时取消也可能发生（这里隔着一次微任务）。
+          // 契约要求取消后不再交付，因此进入回调前再核对一次。
+          if (cancelled) return
+          return onEvent({
+            data,
+            ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
+          })
+        })
         .catch((error: unknown) => {
           try {
             subscription.onDiscard?.(`事件回调失败：${errorMessage(error)}`)
@@ -306,7 +315,6 @@ export class OpcUaSubscriptionManager {
     // 这个 item 发 terminated，subscription 仍可能是 Good。只靠 subscription 级
     // 信号会让 worker 一直等一条不会再来事件的订阅。主动取消先置 `cancelled`，
     // 因此 terminate() 触发的同名事件不会把同会话的其它绑定一起判死。
-    let cancelled = false
     let finish!: () => void
     const closed = new Promise<void>((resolve) => {
       finish = resolve
@@ -317,6 +325,8 @@ export class OpcUaSubscriptionManager {
         cancelled = true
         this.eventSubscriptions.delete(handle)
         finish()
+        // `closed` 只应在协议侧真正终止后落定：让句柄的调用方看到「已经不能
+        // 再交付」。terminate() 失败也必须落定，否则取消路径会悬挂。
         await item.terminate().catch(() => undefined)
       },
       closed,

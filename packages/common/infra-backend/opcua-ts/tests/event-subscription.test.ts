@@ -266,6 +266,41 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     }
   })
 
+  test('取消之后到达的事件帧不再交付，closed 在取消时落定', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const seen: unknown[] = []
+    const handle = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message'] },
+      (event) => { seen.push(event) },
+    )
+    let closed = false
+    void handle.closed.then(() => { closed = true })
+
+    await handle.cancel()
+    await Bun.sleep(0)
+    expect(closed).toBe(true)
+
+    // terminate() 落定前服务端/发布引擎仍可能推来一帧：取消后必须丢弃。
+    subscription.items[0]!.emit([variant('取消之后的事件')])
+    await Bun.sleep(0)
+    expect(seen).toEqual([])
+  })
+
+  test('帧已映射但回调尚未执行时取消：微任务窗口内也不再交付', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const seen: unknown[] = []
+    const handle = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message'] },
+      (event) => { seen.push(event) },
+    )
+
+    // 同步派发一帧，回调被排进微任务队列；在这之前取消，仍不得交付。
+    subscription.items[0]!.emit([variant('竞态窗口内的事件')])
+    await handle.cancel()
+    await Bun.sleep(0)
+    expect(seen).toEqual([])
+  })
+
   test('取消句柄重复调用只终止一次，且不影响整个 subscription', async () => {
     const { manager: subscriptionManager, subscription } = manager()
     const handle = await subscriptionManager.subscribeEvents(
