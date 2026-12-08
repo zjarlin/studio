@@ -7,8 +7,8 @@
  * 传给四个方法。
  *
  * 冻结 Kotlin `IotStatsController` 只有 dashboard / overview / message-trend /
- * device-distribution 四条；`/iot/home/statusCount` 属于另一个控制器，这里也
- * 不应凭空多出来。
+ * device-distribution 四条；`/iot/home/statusCount` 属于另一个控制器，由同目录的
+ * `home-stats-endpoint.test.ts` 单独证明，这里不应多出来。
  */
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'

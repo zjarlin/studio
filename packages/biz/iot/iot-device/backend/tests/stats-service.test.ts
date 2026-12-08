@@ -252,6 +252,41 @@ describe('IotStatsService 的产品与设备统计', () => {
   })
 })
 
+describe('IotStatsService 的首页状态计数', () => {
+  test('六个投影与仪表盘共用分组：四个状态各自独立，未知只进 state0', async () => {
+    const fixture = await openDatabase()
+    try {
+      device(fixture, DEVICE, { status: 'ONLINE' })
+      device(fixture, DEVICE_NO_PRODUCT, { status: 'OFFLINE' })
+      device(fixture, DEVICE_NO_CATEGORY, { status: 'HEARTBEAT_LOST' })
+      device(fixture, '2080523674778288394', { status: 'DATA_ABNORMAL' })
+      device(fixture, DEVICE_DELETED, { status: 'DATA_ABNORMAL', deleted: 1 })
+      device(fixture, DEVICE_OTHER_TENANT, { status: 'ONLINE', tenant: OTHER_TENANT })
+      device(fixture, '2080523674778288391', { status: 'online' })
+      device(fixture, '2080523674778288392', { status: null })
+
+      expect(await fixture.service.deviceStatusCount(TENANT)).toEqual({
+        total: '6',
+        state0: '2',
+        state1: '1',
+        state2: '1',
+        state3: '1',
+        state4: '1',
+      })
+      expect(await fixture.service.deviceStatusCount(null)).toEqual({
+        total: '7',
+        state0: '2',
+        state1: '2',
+        state2: '1',
+        state3: '1',
+        state4: '1',
+      })
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
 describe('IotStatsService 的消息计数', () => {
   test('今日和本月都按 [起点, now) 计数，跨租户与软删设备的消息被排除', async () => {
     const fixture = await openDatabase()

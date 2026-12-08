@@ -22,6 +22,22 @@ export interface DeviceStats {
   readonly unknownCount: string
 }
 
+/**
+ * `GET /iot/home/statusCount` 的六个计数。
+ *
+ * 冻结 Kotlin `DeviceStatusCountView` 把在线 / 离线 / 心跳丢失 / 数据异常分别
+ * 投影成 `state1` … `state4`，其余状态并为 `state0`；总数单独给出。字段顺序
+ * 与本仓其它统计 DTO 一致，全部是十进制字符串（Kotlin `Long`）。
+ */
+export interface DeviceStatusCount {
+  readonly total: string
+  readonly state0: string
+  readonly state1: string
+  readonly state2: string
+  readonly state3: string
+  readonly state4: string
+}
+
 export interface OnlineStats {
   readonly currentOnlineCount: string
   readonly yesterdayOnlineCount: string

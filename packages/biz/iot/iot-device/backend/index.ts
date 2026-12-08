@@ -119,12 +119,14 @@ export {
 } from './service/connection-state.ts'
 export { AssemblyOverviewService } from './service/assembly-overview-service.ts'
 export { IotStatsController } from './controller/stats-controller.ts'
+export { IotHomeStatsController } from './controller/home-stats-controller.ts'
 export { IotStatsService } from './service/stats-service.ts'
 export type {
   DashboardStats,
   DeviceDistributionPoint,
   DeviceMessageStats,
   DeviceStats,
+  DeviceStatusCount,
   OnlineStats,
   ProductStats,
   StatsOverview,

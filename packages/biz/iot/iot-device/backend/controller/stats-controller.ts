@@ -13,7 +13,7 @@
  * 与旧协议 `queryParameters.get()` 一致。
  *
  * `IotHomeStatsController` 的 `GET /iot/home/statusCount` 不在本 Controller 内，
- * 因此不会在这里凭空提供该端点。
+ * 由 `home-stats-controller.ts` 独立注册。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {

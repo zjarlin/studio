@@ -38,6 +38,7 @@ import type {
   DeviceDistributionPoint,
   DeviceMessageStats,
   DeviceStats,
+  DeviceStatusCount,
   OnlineStats,
   ProductStats,
   StatsOverview,
@@ -132,6 +133,26 @@ export class IotStatsService {
   /** `GET /iot/stats/overview`。 */
   async overview(tenantId: string | null): Promise<StatsOverview> {
     return this.overviewAt(this.clock(), tenantId)
+  }
+
+  /**
+   * `GET /iot/home/statusCount`：设备状态计数。
+   *
+   * 冻结 Kotlin 的 `IotHomeStatsService.getDeviceStatusCount()` 与仪表盘共用
+   * 同一个 `deviceStatusCounts()` 分组查询，只换投影：在线 / 离线 / 心跳丢失 /
+   * 数据异常依次映射到 `state1` … `state4`，未知并进 `state0`。这里复用同一份
+   * 状态分组，避免两条端点各自解释状态常量；租户与软删判据也随之只有一份。
+   */
+  async deviceStatusCount(tenantId: string | null): Promise<DeviceStatusCount> {
+    const counts = await this.deviceStatusCounts(tenantId)
+    return {
+      total: counts.total.toString(),
+      state0: counts.unknown.toString(),
+      state1: counts.online.toString(),
+      state2: counts.offline.toString(),
+      state3: counts.heartbeatLost.toString(),
+      state4: counts.dataAbnormal.toString(),
+    }
   }
 
   private async overviewAt(now: number, tenantId: string | null): Promise<StatsOverview> {
@@ -314,6 +335,31 @@ export class IotStatsService {
   }
 
   private async deviceStats(tenantId: string | null): Promise<DeviceStats> {
+    const counts = await this.deviceStatusCounts(tenantId)
+    return {
+      totalCount: counts.total.toString(),
+      onlineCount: counts.online.toString(),
+      offlineCount: counts.offline.toString(),
+      abnormalCount: (counts.heartbeatLost + counts.dataAbnormal).toString(),
+      unknownCount: counts.unknown.toString(),
+    }
+  }
+
+  /**
+   * 按 `device_status` 分组的设备计数，供仪表盘与首页共用。
+   *
+   * 只认四个冻结常量；小写、NULL 与未知值都进 `unknown`。`unknown` 用
+   * `total - known` 并下限钳到 0，与 Kotlin `coerceAtLeast(0)` 一致。
+   * 状态值统一走 `optionalText()`，避免驱动把文本列读成 Buffer 或数字时出现分叉。
+   */
+  private async deviceStatusCounts(tenantId: string | null): Promise<{
+    readonly total: bigint
+    readonly online: bigint
+    readonly offline: bigint
+    readonly heartbeatLost: bigint
+    readonly dataAbnormal: bigint
+    readonly unknown: bigint
+  }> {
     const rows = await this.deviceStatusRows(tenantId)
     let total = 0n
     let online = 0n
@@ -333,11 +379,12 @@ export class IotStatsService {
     }
     const known = online + offline + heartbeatLost + dataAbnormal
     return {
-      totalCount: total.toString(),
-      onlineCount: online.toString(),
-      offlineCount: offline.toString(),
-      abnormalCount: (heartbeatLost + dataAbnormal).toString(),
-      unknownCount: (total > known ? total - known : 0n).toString(),
+      total,
+      online,
+      offline,
+      heartbeatLost,
+      dataAbnormal,
+      unknown: total > known ? total - known : 0n,
     }
   }
 
