@@ -1,7 +1,9 @@
-// 生成可直接安装的 tarball：消费方用 bun add / npm 安装同一个 .tgz。
+// 生成可直接安装的 tarball：消费方用 bun add 安装同一个 .tgz。
 //
 // 源码工作区仍是 `private: true`（功能包门禁要求）；发布清单在 `.pack/` 里重建一次：
-// `private: false`、exports 指向 dist、只保留 Vue / Element Plus / vue-router 三个 peer。
+// `private: false`、exports 指向 dist、peer 只剩 `vue`（+ 可选 `vue-router`）。
+//
+// 页面不依赖任何 UI 框架，`element-plus` 因此不是 peer：装不装都能用。
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -52,8 +54,7 @@ const manifest = {
   files: ['dist', 'README.md', 'AGENTS.md', 'LICENSE'],
   exports: exportsMap,
   peerDependencies: {
-    'element-plus': '^2.9.0',
-    vue: '^3.5.0',
+    vue: '^3.4.0',
     'vue-router': '^4.0.0 || ^5.0.0'
   },
   peerDependenciesMeta: {

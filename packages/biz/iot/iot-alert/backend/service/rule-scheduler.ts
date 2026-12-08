@@ -12,11 +12,13 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import type { RuleDsl } from '../../shared/index.ts'
-import { RuleEngineService } from './rule-engine-service.ts'
+import { RULE_SCAN_LIMIT, RuleEngineService } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
 
 export const RULE_SCHEDULER_LOCK_KEY = 'iot.rule.schedule'
 export const RULE_SCHEDULE_INTERVAL_MILLIS = 30_000
+/** 周期复判未配置聚合窗口时的回看长度（Kotlin `Duration.ofMinutes(5)`）。 */
+const SCHEDULE_LOOKBACK_MILLIS = 5 * 60 * 1000
 
 export interface RuleSchedulerTickResult {
   readonly scanned: number
@@ -122,12 +124,19 @@ export class RuleScheduler {
           if (dedupe.has(dedupeKey)) continue
           dedupe.add(dedupeKey)
           try {
+            // 冻结 Kotlin `runPublished()` 按 `queryPlan.window` 回看历史采样
+            // （缺省 5 分钟），不是读 latest 快照。旧 TS 传空 from/to，设备离线后
+            // 仍按最后一次旧值复判，会一直判为越阈值。
+            const evaluatedAt = Date.now()
+            const lookback = scheduledLookbackMillis(version)
             await this.engine.run({
               versionId,
-              from: '',
-              to: '',
+              from: new Date(evaluatedAt - lookback).toISOString(),
+              to: new Date(evaluatedAt).toISOString(),
               mode: 'SCHEDULE',
-              limit: 50,
+              // 与冻结 Kotlin `runPublished()` 的 `10_000` 对齐：旧值 50 会让第 51
+              // 台之后的设备永远不参与周期复判，而调度器本身还在报执行成功。
+              limit: RULE_SCAN_LIMIT,
               tenantId,
             })
             executed += 1
@@ -143,4 +152,63 @@ export class RuleScheduler {
       ? { scanned: 0, executed: 0, failed: 0, skipped: true }
       : { ...result, skipped: false }
   }
+}
+
+/**
+ * 周期复判的回看长度。
+ *
+ * 版本行可能存当前完整编译产物，也可能只存旧版 `{ dsl, fields, actionIds }`。
+ * 先读编译产物里的窗口，再读顶层 DSL 的 `when.window`，最后才回落到 Kotlin 的
+ * 5 分钟。窗口缺失、非法或非正时同样回落，不把“没有聚合窗口”解释成“从来不回看”。
+ */
+function scheduledLookbackMillis(version: {
+  readonly queryPlan: unknown
+  readonly dsl?: unknown
+}): number {
+  const fromCompiled = windowDurationOf(version.queryPlan)
+  if (fromCompiled !== null) {
+    const millis = isoDurationMillis(fromCompiled)
+    if (Number.isFinite(millis) && millis > 0) return millis
+  }
+  const compiled = asRecord(version.queryPlan)
+  const compiledDsl = compiled?.dsl
+  const fromCompiledDsl = windowDurationOf(compiledDsl)
+  if (fromCompiledDsl !== null) {
+    const millis = isoDurationMillis(fromCompiledDsl)
+    if (Number.isFinite(millis) && millis > 0) return millis
+  }
+  const fromDsl = windowDurationOf(version.dsl)
+  if (fromDsl !== null) {
+    const millis = isoDurationMillis(fromDsl)
+    if (Number.isFinite(millis) && millis > 0) return millis
+  }
+  return SCHEDULE_LOOKBACK_MILLIS
+}
+
+/** 取 `queryPlan.window.duration` 或规则 DSL `when.window.duration` 的文本。 */
+function windowDurationOf(value: unknown): string | null {
+  const record = asRecord(value)
+  if (record === null) return null
+  const nestedQueryPlan = asRecord(record.queryPlan)
+  const queryPlan = nestedQueryPlan ?? record
+  const window = asRecord(queryPlan.window)
+  if (window !== null && typeof window.duration === 'string') return window.duration
+  const when = asRecord(record.when)
+  const dslWindow = asRecord(when?.window)
+  if (dslWindow !== null && typeof dslWindow.duration === 'string') return dslWindow.duration
+  return null
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
+
+/** ISO-8601 Duration → 毫秒；与 compiler 的预算解析同口径，只用到天/时/分/秒。 */
+function isoDurationMillis(text: string): number {
+  const match = /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(text)
+  if (match === null) return Number.NaN
+  const [days = 0, hours = 0, minutes = 0, seconds = 0] = match.slice(1).map((v) => v === undefined ? 0 : Number(v))
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000
 }

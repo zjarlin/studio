@@ -100,8 +100,19 @@ export class ComponentCatalogService {
 
   // ---------------------------------------------------------------- 读
 
-  /** `GET /iot/component?keyword=`。 */
-  async list(keyword: string | null, tenantId: string | null): Promise<readonly ComponentDefinitionView[]> {
+  /**
+   * `GET /iot/component?keyword=&limit=`。
+   *
+   * `limit` 由调用点按 Kotlin `limit ?: 500` 填好，这里再 `coerceIn(1, 1000)`：
+   * 下游 SQL 的 `LIMIT` 在 `WHERE`（租户 + 归档 + 关键词）之后生效，所以截断也
+   * 必须在**可见性过滤之后**，否则「库里前 N 行里恰好有被归档的」会让返回条数
+   * 少于 `limit`，而 JVM 会继续往后取。
+   */
+  async list(
+    keyword: string | null,
+    limit: number,
+    tenantId: string | null,
+  ): Promise<readonly ComponentDefinitionView[]> {
     // 原实现是一条 `catalog inner join node left join MODEL 边` 的语句。谓词端口没有
     // join 入口，所以拆成「可见组件 → MODEL 边」两段，`leftJoin` 的语义由第二段
     // 查不到时 `modelId` 缺席表达。
@@ -144,7 +155,7 @@ export class ComponentCatalogService {
     )
     const modelOf = new Map(edges.map((edge) => [String(edge.fromNodeId), String(edge.toNodeId)]))
     return kept
-      .slice(0, MAX_LIST_LIMIT)
+      .slice(0, clampLimit(limit))
       .map((row) => componentViewOf(row, modelOf.get(String(row.id)) ?? null))
   }
 

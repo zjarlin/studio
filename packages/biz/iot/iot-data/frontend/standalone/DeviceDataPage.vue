@@ -2,140 +2,200 @@
   <section class="iot-data-page" :aria-busy="loading">
     <header class="iot-data-page__header">
       <div>
-        <h2 class="iot-data-page__title">{{ props.title }}</h2>
+        <h2 class="iot-data-page__title">{{ title }}</h2>
         <p class="iot-data-page__subtitle">
           <span v-if="!props.service" class="iot-data-page__status iot-data-page__status--off">
-            遥测服务未启用
+            {{ texts.statusDisabled }}
           </span>
           <span v-else-if="live" class="iot-data-page__status iot-data-page__status--live">
-            实时采集已连接
+            {{ texts.statusLive }}
           </span>
-          <span v-else class="iot-data-page__status">历史查询</span>
-          <span class="iot-data-page__count">共 {{ total }} 条</span>
+          <span v-else class="iot-data-page__status">{{ texts.statusHistory }}</span>
+          <span class="iot-data-page__count">{{ texts.total(total) }}</span>
+          <span v-if="workerState" class="iot-data-page__worker" :data-state="workerState">
+            {{ texts.worker(workerLabel) }}
+          </span>
         </p>
       </div>
       <div class="iot-data-page__actions">
-        <el-button :disabled="!props.service" :loading="loading" @click="load">刷新</el-button>
+        <button
+          type="button"
+          class="iot-data-page__button"
+          :disabled="!props.service || loading"
+          @click="load"
+        >
+          {{ loading ? texts.refreshing : texts.refresh }}
+        </button>
       </div>
     </header>
 
-    <el-card shadow="never" class="iot-data-page__panel">
-      <el-form :inline="true" :model="query" class="iot-data-page__form" @submit.prevent="handleQuery">
-        <el-form-item label="设备编号">
-          <el-input
+    <div class="iot-data-page__panel">
+      <form class="iot-data-page__form" @submit.prevent="handleQuery">
+        <label class="iot-data-page__field">
+          <span class="iot-data-page__label">{{ texts.deviceId }}</span>
+          <input
             v-model="query.deviceId"
-            clearable
-            placeholder="请输入设备编号"
+            type="search"
+            class="iot-data-page__input"
+            :placeholder="texts.deviceIdPlaceholder"
             @keyup.enter="handleQuery"
           />
-        </el-form-item>
-        <el-form-item label="属性标识">
-          <el-input
+        </label>
+        <label class="iot-data-page__field">
+          <span class="iot-data-page__label">{{ texts.attributeKey }}</span>
+          <input
             v-model="query.attributeKey"
-            clearable
-            placeholder="请输入属性标识"
+            type="search"
+            class="iot-data-page__input"
+            :placeholder="texts.attributeKeyPlaceholder"
             @keyup.enter="handleQuery"
           />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" native-type="submit" :disabled="!props.service">查询</el-button>
-          <el-button :disabled="!props.service" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        </label>
+        <div class="iot-data-page__field iot-data-page__field--actions">
+          <button type="submit" class="iot-data-page__button iot-data-page__button--primary" :disabled="!props.service">
+            {{ texts.search }}
+          </button>
+          <button type="button" class="iot-data-page__button" :disabled="!props.service" @click="resetQuery">
+            {{ texts.reset }}
+          </button>
+        </div>
+      </form>
 
-      <el-alert
-        v-if="error"
-        :title="error"
-        type="error"
-        show-icon
-        :closable="false"
-        class="iot-data-page__alert"
-      />
+      <p v-if="error" class="iot-data-page__alert" role="alert">
+        <span class="iot-data-page__alert-icon" aria-hidden="true">!</span>{{ error }}
+      </p>
 
-      <el-table
-        v-loading="loading"
-        :data="rows"
-        stripe
-        class="iot-data-page__table"
-        empty-text=" "
-      >
-        <el-table-column type="index" label="行号" width="72" align="center" :index="rowIndex" />
-        <el-table-column label="设备编号" min-width="130" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.deviceId ?? '-' }}</template>
-        </el-table-column>
-        <el-table-column label="属性标识" prop="attributeKey" min-width="140" show-overflow-tooltip />
-        <el-table-column label="属性值" prop="attributeValue" min-width="140" show-overflow-tooltip />
-        <el-table-column label="说明" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.description || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="采集时间" min-width="170" align="center">
-          <template #default="{ row }">{{ formatDateTime(row.uploadTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="96" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">查看</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="iot-data-page__table-wrap">
+        <table class="iot-data-page__table">
+          <thead>
+            <tr>
+              <th class="is-index" scope="col">{{ texts.rowNo }}</th>
+              <th scope="col">{{ texts.deviceId }}</th>
+              <th scope="col">{{ texts.attributeKey }}</th>
+              <th scope="col">{{ texts.value }}</th>
+              <th scope="col">{{ texts.description }}</th>
+              <th class="is-time" scope="col">{{ texts.collectedAt }}</th>
+              <th class="is-action" scope="col">{{ texts.actions }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, index) in rows" :key="rowKey(row, index)">
+              <td class="is-index">{{ rowIndex(index) }}</td>
+              <td :title="text(row.deviceId) || '-'">{{ text(row.deviceId) || '-' }}</td>
+              <td :title="row.attributeKey">{{ row.attributeKey }}</td>
+              <td :title="row.attributeValue">{{ row.attributeValue }}</td>
+              <td :title="row.description || '-'">{{ row.description || '-' }}</td>
+              <td class="is-time">{{ formatDateTime(row.uploadTime) }}</td>
+              <td class="is-action">
+                <button type="button" class="iot-data-page__link" @click="openDetail(row)">{{ texts.view }}</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
-      <div v-if="showEmpty" class="iot-data-page__empty">
-        <el-empty :description="emptyDescription">
-          <el-button v-if="hasFilter" @click="resetQuery">清空筛选条件</el-button>
-        </el-empty>
+        <div v-if="loading" class="iot-data-page__loading" role="status" aria-live="polite">
+          <span class="iot-data-page__spinner" aria-hidden="true"></span>{{ texts.loading }}
+        </div>
+
+        <div v-if="showEmpty" class="iot-data-page__empty">
+          <p class="iot-data-page__empty-title">{{ emptyDescription }}</p>
+          <button v-if="hasFilter" type="button" class="iot-data-page__button" @click="resetQuery">
+            {{ texts.clearFilter }}
+          </button>
+        </div>
       </div>
 
       <div v-if="total > 0" class="iot-data-page__pagination">
-        <el-pagination
-          v-model:current-page="query.pageNo"
-          v-model:page-size="query.pageSize"
-          :total="total"
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="load"
-          @size-change="handleSizeChange"
-        />
+        <span class="iot-data-page__total">{{ texts.total(total) }}</span>
+        <label class="iot-data-page__sizes">
+          <select v-model.number="query.pageSize" class="iot-data-page__select" @change="handleSizeChange">
+            <option v-for="size in pageSizes" :key="size" :value="size">{{ texts.pageSizeText(size) }}</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="iot-data-page__pager"
+          :disabled="query.pageNo <= 1"
+          :aria-label="texts.previous"
+          @click="goTo(query.pageNo - 1)"
+        >
+          ‹
+        </button>
+        <button
+          v-for="page in pagerItems"
+          :key="page"
+          type="button"
+          class="iot-data-page__pager"
+          :class="{ 'is-active': page === query.pageNo }"
+          :aria-current="page === query.pageNo ? 'page' : undefined"
+          @click="goTo(page)"
+        >
+          {{ page }}
+        </button>
+        <button
+          type="button"
+          class="iot-data-page__pager"
+          :disabled="query.pageNo >= pageCount"
+          :aria-label="texts.next"
+          @click="goTo(query.pageNo + 1)"
+        >
+          ›
+        </button>
       </div>
-    </el-card>
+    </div>
 
-    <el-dialog v-model="detailVisible" title="查看设备遥测数据" width="720px" destroy-on-close>
-      <el-descriptions v-if="detail" :column="2" border>
-        <el-descriptions-item label="设备编号">{{ detail.deviceId ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="属性标识">{{ detail.attributeKey || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="属性值">{{ detail.attributeValue || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="采集时间">{{ formatDateTime(detail.uploadTime) }}</el-descriptions-item>
-        <el-descriptions-item label="说明" :span="2">{{ detail.description || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="记录编号" :span="2">{{ detail.id }}</el-descriptions-item>
-      </el-descriptions>
-      <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
+    <Teleport to="body">
+      <div v-if="detailVisible" class="iot-data-dialog" role="dialog" aria-modal="true" :aria-label="texts.dialogAriaLabel">
+        <div class="iot-data-dialog__mask" @click="closeDetail"></div>
+        <div class="iot-data-dialog__panel" role="document">
+          <header class="iot-data-dialog__header">
+            <h3 class="iot-data-dialog__title">{{ texts.dialogTitle }}</h3>
+            <button type="button" class="iot-data-dialog__close" :aria-label="texts.close" @click="closeDetail">×</button>
+          </header>
+          <dl v-if="detail" class="iot-data-dialog__grid">
+            <div>
+              <dt>{{ texts.deviceId }}</dt>
+              <dd>{{ text(detail.deviceId) || '-' }}</dd>
+            </div>
+            <div>
+              <dt>{{ texts.attributeKey }}</dt>
+              <dd>{{ detail.attributeKey || '-' }}</dd>
+            </div>
+            <div>
+              <dt>{{ texts.value }}</dt>
+              <dd>{{ detail.attributeValue || '-' }}</dd>
+            </div>
+            <div>
+              <dt>{{ texts.collectedAt }}</dt>
+              <dd>{{ formatDateTime(detail.uploadTime) }}</dd>
+            </div>
+            <div class="is-wide">
+              <dt>{{ texts.description }}</dt>
+              <dd>{{ detail.description || '-' }}</dd>
+            </div>
+            <div class="is-wide">
+              <dt>{{ texts.recordId }}</dt>
+              <dd>{{ detail.id }}</dd>
+            </div>
+          </dl>
+          <footer class="iot-data-dialog__footer">
+            <button type="button" class="iot-data-page__button" @click="closeDetail">{{ texts.close }}</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElEmpty,
-  ElForm,
-  ElFormItem,
-  ElInput,
-  ElPagination,
-  ElTable,
-  ElTableColumn,
-  // 指令按名解析，必须显式 import 成 `vLoading` 才能在 `<script setup>` 里局部注册；
-  // 否则嵌进消费方自己的 app（路由形态）时会报 "Failed to resolve directive: loading"。
-  vLoading
-} from 'element-plus'
-import type { IotDeviceDataRecord, IotDeviceDataService } from '../../shared/index.ts'
+import type {
+  DeviceCollectionMode,
+  IotDeviceDataRecord,
+  IotDeviceDataService
+} from '../../shared/index.ts'
 import { formatDateTime } from './format.ts'
+import { resolveIotDataTexts, type IotDataTexts } from './texts.ts'
 
 defineOptions({ name: 'IotDeviceDataPage' })
 
@@ -145,12 +205,32 @@ const props = withDefaults(
     service?: IotDeviceDataService
     title?: string
     pageSize?: number
+    /**
+     * 文案覆盖：只传想改的键，其余走中文默认值（见 `texts.ts`）。
+     *
+     * 不引入 `vue-i18n`：本库要能被任意 Vue 项目直接使用，不能要求它先装 i18n。
+     */
+    texts?: Partial<IotDataTexts>
+    /** 采集器状态，供页面展示「连接中 / 重试中 / 已停止」；接受响应式 ref。 */
+    workerStatus?:
+      | DeviceCollectionMode
+      | 'connecting'
+      | 'retrying'
+      | 'stopped'
+      | 'failed'
+      | Readonly<{ value: DeviceCollectionMode | 'connecting' | 'retrying' | 'stopped' | 'failed' }>
+      | undefined
   }>(),
   {
-    title: '设备遥测数据',
     pageSize: 10
   }
 )
+
+const texts = computed(() => resolveIotDataTexts(props.texts))
+/** 显式 `title` 优先，其次文案字典，最后默认文案。 */
+const title = computed(() => props.title ?? texts.value.title)
+
+const pageSizes = [10, 20, 50, 100]
 
 const query = reactive({
   pageNo: 1,
@@ -173,13 +253,47 @@ let refreshTimer: ReturnType<typeof setTimeout> | undefined
 const live = computed(() => typeof props.service?.subscribe === 'function')
 const hasFilter = computed(() => Boolean(query.deviceId.trim() || query.attributeKey.trim()))
 const showEmpty = computed(
-  () =>
-    Boolean(props.service) && !loading.value && rows.value.length === 0 && !error.value
+  () => Boolean(props.service) && !loading.value && rows.value.length === 0 && !error.value
 )
 const emptyDescription = computed(() =>
-  hasFilter.value ? '没有符合筛选条件的遥测数据' : '还没有采集到设备遥测数据'
+  hasFilter.value ? texts.value.emptyFiltered : texts.value.empty
 )
+const pageCount = computed(() => Math.max(1, Math.ceil(total.value / Math.max(1, query.pageSize))))
+const pagerItems = computed<number[]>(() => {
+  const count = pageCount.value
+  const current = Math.min(Math.max(1, query.pageNo), count)
+  const window = 5
+  const start = Math.max(1, Math.min(current - Math.floor(window / 2), count - window + 1))
+  return Array.from({ length: Math.min(window, count) }, (_, index) => start + index)
+})
+const workerState = computed(() => {
+  const value = props.workerStatus as unknown
+  if (value && typeof value === 'object' && 'value' in (value as object)) {
+    return (value as { value: DeviceCollectionMode | 'connecting' | 'retrying' | 'stopped' | 'failed' }).value
+  }
+  return value as DeviceCollectionMode | 'connecting' | 'retrying' | 'stopped' | 'failed' | undefined
+})
+const workerLabel = computed(() => {
+  switch (workerState.value) {
+    case 'connecting':
+      return texts.value.workerConnecting
+    case 'retrying':
+      return texts.value.workerRetrying
+    case 'stopped':
+      return texts.value.workerStopped
+    case 'failed':
+      return texts.value.workerFailed
+    case 'history':
+      return texts.value.workerHistory
+    case 'live':
+      return texts.value.workerLive
+    default:
+      return ''
+  }
+})
 
+const text = (value: unknown): string => (value === undefined || value === null ? '' : String(value))
+const rowKey = (row: IotDeviceDataRecord, index: number): string => `${text(row.id) || 'row'}-${index}`
 const rowIndex = (index: number): number => (query.pageNo - 1) * query.pageSize + index + 1
 
 async function load(): Promise<void> {
@@ -228,6 +342,13 @@ function handleSizeChange(): void {
   void load()
 }
 
+function goTo(page: number): void {
+  const next = Math.min(Math.max(1, page), pageCount.value)
+  if (next === query.pageNo) return
+  query.pageNo = next
+  void load()
+}
+
 function resetQuery(): void {
   query.deviceId = ''
   query.attributeKey = ''
@@ -235,21 +356,25 @@ function resetQuery(): void {
   void load()
 }
 
-function openDetail(row: Record<string, unknown>): void {
-  const record = row as IotDeviceDataRecord
-  detail.value = record
-  detailId.value = String(record.id)
+function openDetail(row: IotDeviceDataRecord): void {
+  detail.value = row
+  detailId.value = String(row.id)
   detailVisible.value = true
   const service = props.service
   if (!service) return
   service
-    .getIotDeviceData(record.id)
+    .getIotDeviceData(row.id)
     .then((record) => {
       if (detailVisible.value && detailId.value === String(record.id)) detail.value = record
     })
     .catch(() => {
       // 详情读不到时保留列表里那一条，不把已打开的弹窗卡在半空。
     })
+}
+
+function closeDetail(): void {
+  detailVisible.value = false
+  detailId.value = ''
 }
 
 /** 采集回调可能短时间连发多批：合并成一次刷新，避免翻页请求互相覆盖。 */
@@ -266,6 +391,10 @@ function resubscribe(): void {
   unsubscribe = props.service?.subscribe?.(scheduleRefresh)
 }
 
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && detailVisible.value) closeDetail()
+}
+
 watch(
   () => props.service,
   () => {
@@ -278,6 +407,7 @@ watch(
 onMounted(() => {
   void load()
   resubscribe()
+  window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
@@ -287,5 +417,6 @@ onBeforeUnmount(() => {
     clearTimeout(refreshTimer)
     refreshTimer = undefined
   }
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>

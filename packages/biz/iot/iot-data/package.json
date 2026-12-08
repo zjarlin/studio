@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "IoT 遥测数据：设备采集 SPI、可独立 npm 安装的查询页（一行渲染 + 路由注册）与宿主页面包",
+  "description": "IoT 遥测数据：一行渲染的查询页（不依赖任何 UI 框架）+ 自带采集 worker（轮询/SSE/WebSocket）+ 设备采集 SPI",
   "license": "Apache-2.0",
   "exports": {
     ".": "./pages.ts",
@@ -11,6 +11,7 @@
     "./shared": "./shared/index.ts",
     "./shared/*": "./shared/*",
     "./di": "./shared/api.ts",
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./standalone": "./frontend/standalone/index.ts",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
@@ -34,8 +35,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
+    "vue": "^3.4.0",
     "vue-router": "^4.0.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {

@@ -37,7 +37,6 @@
             <el-button type="primary" plain :loading="converting" @click="convert">
                 {{ t('iotSetup.migrationConvert') }}
             </el-button>
-            <span class="hint">{{ t('iotSetup.migrationHint') }}</span>
         </div>
         <el-alert v-if="error" :title="error" type="error" :closable="false" />
     </section>
@@ -244,10 +243,5 @@ defineExpose({ privateText: () => serializeSections(privateSections.value) })
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-}
-
-.hint {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
 }
 </style>

@@ -30,7 +30,7 @@
  *
  * ## 列名：驼峰 → 蛇形，**没有**例外
  *
- * 本轮（OAuth2 退役后 17 个模型）逐列对过 `information_schema`，驼峰转蛇形以后全部命中。
+ * 本轮（OAuth2 退役后 18 个模型）逐列对过 `information_schema`，驼峰转蛇形以后全部命中。
  * 反过来说，**判断某属性有没有列，不能看契约的 `type`**：
  *
  * - 契约 `type: object` / `array` 的属性有一半**确实是真列**
@@ -88,7 +88,7 @@ export interface ContractProperty {
    * `referenceTargetModelCode: 'iotDevice'` + `referencePropertyName: 'device'`，
    * 而 `device` 自己的两位都是 `null`。也就是说「`device` 这个对象去哪儿查」
    * 只能从 **`deviceId`** 上读出来 —— 按名字猜（`device` → `iotDevice`）在这
-   * 17 个模型里恰好都对，但 `processor` → `systemUser`、`connectionBindingId`
+   * 18 个模型里恰好都对，但 `processor` → `systemUser`、`connectionBindingId`
    * → 无目标这两条猜不出来。
    */
   readonly referenceTarget: string | null
@@ -249,7 +249,7 @@ const UNIMPLEMENTED: ReadonlySet<CrudOperation> = new Set()
 /**
  * 「契约 `path` 推不出表名」的两张表（见文件头）。
  *
- * 键是 `path`，值是真实表名。**只放推不出来的**：把 17 张都写进来，等于让
+ * 键是 `path`，值是真实表名。**只放推不出来的**：把 18 张都写进来，等于让
  * 「推导规则」只在没人用的路径上生效，而它恰恰是这个文件最该被相信的部分。
  */
 const TABLE_OVERRIDES: ReadonlyMap<string, string> = new Map([
@@ -296,6 +296,7 @@ export const TABLE_SCOPE: Readonly<Record<string, {
   //   * `deleted` + `tenant_id`（其余六张）；
   //   * 两个都没有（`iot_device_data`，纯时序数据）。
   iotAlertConfig: { deleted: 'deleted', tenant: 'tenantId' },
+  powerFaultPrediction: { deleted: 'deleted', tenant: 'tenantId' },
   iotDeviceCommandLog: { deleted: 'deleted', tenant: 'tenantId' },
   iotDeviceData: { deleted: null, tenant: null },
   iotDeviceEvent: { deleted: 'deleted', tenant: 'tenantId' },
@@ -349,6 +350,7 @@ export const TABLE_SCOPE: Readonly<Record<string, {
  */
 export const CONTRACT_CRUD_MODELS: readonly string[] = [
   'iotAlertConfig',
+  'powerFaultPrediction',
   'iotDeviceCommandLog',
   'iotDeviceData',
   'iotDeviceEvent',
@@ -468,7 +470,7 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   //
   // 曾经这三条在这里，理由写着「`iot-assembly` 已经注册了」—— 那是事实，
   // 但它是**手写实现**，而手写版抄漏了 JVM 的业务校验（`专有编解码能力不存在`
-  // 那一整批）。把它交回契约路由让「17 个模型的写侧只有一份实现」这条判据成立。
+  // 那一整批）。把它交回契约路由让「18 个模型的写侧只有一份实现」这条判据成立。
   iotDriverBinding: ['/page'],
   iotThingBinding: ['/page'],
   // `iotFaultAlarm` **曾经**在这里（手写 `FaultAlarmController` 注册了 `/page`）。
@@ -551,7 +553,7 @@ export function tableNameOf(path: string): string {
  *
  * 只处理「小写/数字 → 大写」这一种边界，与 `grm-db` 的 `snakeCase()` 同一口径。
  * 不用那个函数是因为它是 `grm-db` 的内部实现（是否导出会给本包带来一条
- * 对内部细节的依赖），而这条规则只有四行、且有 17 个模型的真库对照守着。
+ * 对内部细节的依赖），而这条规则只有四行、且有 18 个模型的真库对照守着。
  */
 export function columnNameOf(property: string): string {
   let out = ''

@@ -1,47 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // 素材能不能在浏览器里画出来，取决于三件事：文件是合法 glTF、几何数据在 BIN 块里、
 // 以及 three 的加载器真的解析得动。前两条不依赖任何运行时，第三条需要 three。
 //
-// 本机与 182 都能跑：three 由宿主提供（ui/node_modules），找不到就跳过第三条，
+// 本机与 182 都能跑：three 由宿主提供（bun workspaces hoisted 后在仓库根），找不到就跳过第三条，
 // 「没装宿主依赖」不该变成红测试（与 compile.test.mjs 同一条约定）。
-function loadThree() {
-  let directory = dirname(fileURLToPath(import.meta.url))
-  for (let depth = 0; depth < 10; depth += 1) {
-    for (const candidate of [
-      'ui/node_modules/three/build/three.module.js',
-      'node_modules/three/build/three.module.js'
-    ]) {
-      const file = join(directory, candidate)
-      if (existsSync(file)) return pathToFileURL(file).href
-    }
-    const parent = resolve(directory, '..')
-    if (parent === directory) break
-    directory = parent
+function resolveOrUndefined(specifier) {
+  try {
+    return import.meta.resolve(specifier)
+  } catch {
+    return undefined
   }
-  return undefined
 }
 
-function loadLoader() {
-  let directory = dirname(fileURLToPath(import.meta.url))
-  for (let depth = 0; depth < 10; depth += 1) {
-    for (const candidate of [
-      'ui/node_modules/three/examples/jsm/loaders/GLTFLoader.js',
-      'node_modules/three/examples/jsm/loaders/GLTFLoader.js'
-    ]) {
-      const file = join(directory, candidate)
-      if (existsSync(file)) return pathToFileURL(file).href
-    }
-    const parent = resolve(directory, '..')
-    if (parent === directory) break
-    directory = parent
-  }
-  return undefined
-}
+const threeUrl = resolveOrUndefined('three')
+const loaderUrl = resolveOrUndefined('three/examples/jsm/loaders/GLTFLoader.js')
 
 function findResourceRoot() {
   let directory = fileURLToPath(new URL('.', import.meta.url))
@@ -74,8 +51,6 @@ function listGlb() {
 
 const files = listGlb()
 const targets = JSON.parse(readFileSync(join(resourceRoot, 'specs/targets.json'), 'utf8')).items
-const threeUrl = loadThree()
-const loaderUrl = loadLoader()
 
 /** 解析 glTF 容器：魔数、版本、JSON 块与 BIN 块都必须齐。 */
 function parseContainer(buffer, where) {
@@ -142,7 +117,7 @@ test('素材体量与面数在素材规范的上限内（30–400 KB，三角面
   assert.deepEqual(tooDense, [], '有素材面数过高，工坊切换会掉帧')
 })
 
-const skip = threeUrl && loaderUrl ? false : '宿主未安装 three（ui/node_modules/three）'
+const skip = threeUrl && loaderUrl ? false : '宿主未安装 three（仓库根 node_modules）'
 
 test('three 的 GLTFLoader 能真实解析每个素材，且长边落在归一化量级上', { skip }, async () => {
   const THREE = await import(threeUrl)

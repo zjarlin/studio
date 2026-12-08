@@ -56,6 +56,15 @@ function createDb(seed: (db: Database) => void = () => undefined) {
       duration_millis INTEGER NOT NULL, root_object_id TEXT NOT NULL, root_object_name TEXT NOT NULL,
       facts TEXT NOT NULL, evidence TEXT NOT NULL, action_results TEXT NOT NULL, tenant_id INTEGER
     );
+    CREATE TABLE iot_rule_episode (
+      id INTEGER PRIMARY KEY, rule_version_id INTEGER NOT NULL, scope_object_id TEXT NOT NULL,
+      scope_object_name TEXT NOT NULL, state TEXT NOT NULL, started_at TIMESTAMP NOT NULL,
+      last_evaluated_at TIMESTAMP NOT NULL, ended_at TIMESTAMP, end_reason TEXT,
+      match_ratio REAL, matched_count INTEGER, total_count INTEGER, tenant_id INTEGER,
+      UNIQUE(rule_version_id, scope_object_id)
+    );
+    CREATE UNIQUE INDEX uk_iot_rule_episode_active
+      ON iot_rule_episode(rule_version_id, scope_object_id) WHERE state='ACTIVE';
     CREATE TABLE iot_rule_event_consume (
       observed_event_id INTEGER NOT NULL, rule_version_id INTEGER NOT NULL,
       tenant_id INTEGER, device_node_id INTEGER,
@@ -75,8 +84,10 @@ function createDb(seed: (db: Database) => void = () => undefined) {
       display_config TEXT, area_id INTEGER, project_id INTEGER, product_id INTEGER, tenant_id INTEGER
     );
     CREATE TABLE iot_product (
-      id INTEGER PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0, product_key TEXT
+      id INTEGER PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0, product_key TEXT,
+      category_id INTEGER
     );
+    CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE iot_node (
       id INTEGER PRIMARY KEY, kind TEXT NOT NULL, source_type TEXT, source_id INTEGER,
       tenant_id INTEGER, archived INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP NOT NULL

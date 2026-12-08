@@ -3,7 +3,6 @@
     <section v-if="context.kind === 'device' && config" class="product-panel">
         <div class="heading">
             <strong>{{ t('iotSetup.deviceModel') }}</strong>
-            <span class="hint">{{ t('iotSetup.deviceModelHint') }}</span>
         </div>
         <div class="row">
             <el-select v-model="config.productId" filterable clearable
@@ -70,12 +69,6 @@ async function applyProduct() {
 
 .heading {
     align-items: baseline;
-}
-
-.hint {
-    margin: 0;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
 }
 
 .product-select {

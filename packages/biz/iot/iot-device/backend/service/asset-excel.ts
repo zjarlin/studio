@@ -65,8 +65,8 @@
  *    「导入完成后装配页还停在旧 revision」，保存时回 `装配已被修改，请刷新后重试`。
  * 4. **导入完成通知**（`IotDeviceImportCompletionPublisher`）—— 写一条
  *    `system_user_message`（`type='notice'`），文案见
- *    {@link deviceImportNotification}。JVM 上这一步失败会让整个导入回滚，
- *    本实现同样放在同一事务里。
+ *    {@link deviceImportNotification}。Kotlin 的 `publish` 在事务**之后**执行，
+ *    所以通知失败只报错、不回滚已经提交的设备；本实现保持同一位置。
  *
  * ## 两处有意偏离（台账已记）
  *
@@ -428,11 +428,12 @@ export class AssetExcelService {
    * 这是 JVM 的现状：唯一索引 `uk_iot_device_device_key` 不看 `deleted`。
    */
   private async findDevicesByKeys(
+    session: OrmSession,
     keys: readonly string[],
   ): Promise<ReadonlyMap<string, { readonly id: string }>> {
     const result = new Map<string, { readonly id: string }>()
     if (keys.length === 0) return result
-    const rows = await this.db.queries<{ id: unknown; deviceKey: unknown }>(DEVICE, ['id', 'deviceKey']).list({
+    const rows = await this.db.queriesIn<{ id: unknown; deviceKey: unknown }>(session, DEVICE, ['id', 'deviceKey']).list({
       filters: [{ kind: 'oneOf', property: 'deviceKey', value: [...keys] }],
     })
     for (const row of rows) {
@@ -616,14 +617,17 @@ export class AssetExcelService {
   }
 
   /**
-   * 设备的行去处：逐行校验 + 落库（整批**不在**一个事务里）。
+   * 设备的行去处：整批校验 + 落库，**一个事务**（对齐 Kotlin `IotDeviceExcelImpl.import`）。
    *
-   * 为什么不是整批一个事务：JVM 是 `transaction { ... }` 整批，但那条路径的
-   * `saveEntities(devices)` 是 Jimmer 一次批量写；这里逐行写是为了**把行号带进
-   * 每条错误**（`Excel第N行：…`）。代价是「第 3 行失败时前 2 行已落库」——
-   * 这与 JVM 的回滚语义不同，记在偏离里。要恢复整批原子性只需把 `for` 包一层
-   * `db.transaction`，但那样行号只能靠 `rows.indexOf` 反查，而 `sink` 已经给了
-   * `rowNumbers`，所以这里用「每行一个事务 + 逐行报错」。
+   * Kotlin 把编码查重、已有设备读取、逐行 `toDevice`、名称唯一校验和
+   * `saveEntities(devices)` 一起包在 `transaction { ... }` 里，任一行失败都整体回滚。
+   * 这里同样只开一个事务：写设备主行、分类映射、产品边与装配 revision 都落在同一个
+   * `session` 上，第 N 行出错时前 N-1 行的写入不会留下。
+   *
+   * 逐行仍能报真实 Excel 行号：平台层把 `rowNumbers` 与 `rows` 同序传进来，
+   * 第 2 个参数 `updateSupport` 与行号无关。**通知放在事务提交之后**，
+   * 与 Kotlin 的 `importCompletionPublisher.publish` 位置一致；通知失败不回滚导入
+   * （Kotlin 事务已提交，通知写失败同样只报错不撤销设备）。
    *
    * ## 返回值是 Jimmer 的 `totalAffectedRowCount`，不是「插了几台设备」
    *
@@ -649,25 +653,27 @@ export class AssetExcelService {
     catalog: DeviceCatalog,
   ): ExcelRowSink {
     return {
-      insert: async (rows, update) => {
+      insert: async (rows, update, rowNumbers) => {
         if (rows.length === 0) {
           throw new ExcelValidationError('设备导入数据不能为空')
         }
         const userId = userIdTextOf(context)
         const tenantId = visitTenantIdOf(context)
-        // ① 编码查重（大小写不敏感，报 `lowercase()` 之后的值）。
-        const duplicate = firstDuplicateDeviceKey(rows)
-        if (duplicate !== null) {
-          throw new ExcelValidationError(`Excel 中设备编码重复：${duplicate}`)
-        }
-        const keys = [...new Set(rows.map((row) => requiredCell(row, DEVICE_KEY_TITLE)))]
-        const existingByKey = await this.findDevicesByKeys(keys)
-        // ② 逐行：校验 + 落库。
-        let affected = 0
-        for (const [index, row] of rows.entries()) {
-          const rowNumber = (index + 2) // 表头占第 1 行
-          const device = this.toImportedDevice(row, rowNumber, catalog, dictionary, existingByKey, update, userId)
-          affected += await this.db.transaction(async (session) => {
+        // 行号与 `rows` 同序；平台层没有给时按「表头占第 1 行」兜底。
+        const rowIndexOf = (index: number): number => rowNumbers?.[index] ?? (index + 2)
+        // ① 编码查重（大小写不敏感，报 `lowercase()` 之后的值）与整批落库共用一个事务。
+        const affected = await this.db.transaction(async (session) => {
+          const duplicate = firstDuplicateDeviceKey(rows)
+          if (duplicate !== null) {
+            throw new ExcelValidationError(`Excel 中设备编码重复：${duplicate}`)
+          }
+          const keys = [...new Set(rows.map((row) => requiredCell(row, DEVICE_KEY_TITLE)))]
+          const existingByKey = await this.findDevicesByKeys(session, keys)
+          // ② 逐行：校验 + 落库（全部在同一 `session` 上，任一行失败整批回滚）。
+          let total = 0
+          for (const [index, row] of rows.entries()) {
+            const rowNumber = rowIndexOf(index)
+            const device = this.toImportedDevice(row, rowNumber, catalog, dictionary, existingByKey, update, userId)
             await this.validateNameUniqueInCategories(session, device)
             const values = deviceValues(device, userId)
             const id = device.id ?? legacyIdGenerator.next()
@@ -684,10 +690,11 @@ export class AssetExcelService {
             const productEdge = await this.linkProduct(session, id, device.productId, tenantId)
             await this.bumpAssemblyState(session, id)
             // 一行的「受影响行数」= 设备主行 1 + 分类边 + 产品边（见 `deviceRowSink` 的注释）。
-            return 1 + categories + productEdge
-          })
-        }
-        // ③ 整批成功后才发通知（JVM 在同一事务里，这里事务边界不同，见文件头）。
+            total += 1 + categories + productEdge
+          }
+          return total
+        })
+        // ③ 整批提交成功后才发通知（与 Kotlin 的 publish 位置一致）。
         await this.publishDeviceImportNotice(tenantId, userId, rows.length, update)
         return affected
       },

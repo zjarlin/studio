@@ -4,6 +4,7 @@ import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 import { ComponentController } from '../controller/component-controller.ts'
 import { IngestionRoutes } from '../controller/ingestion-controller.ts'
 import { IngestionPreviewService } from '../service/ingestion-preview-service.ts'
+import { IngestionConfigValidationService } from '../service/ingestion-config-validation-service.ts'
 import { OpcUaCertificateController } from '../controller/opcua-certificate-controller.ts'
 
 /**
@@ -57,7 +58,7 @@ function assembly(): AssemblyRoutes {
 
 function chains(): readonly Chain[] {
   const routes = assembly()
-  const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService())
+  const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService(), new IngestionConfigValidationService())
   return [
     { key: '/iot/device', app: routes.deviceRouteApp },
     { key: '/iot/product', app: routes.productRouteApp },
@@ -80,10 +81,10 @@ function summariesOf(app: RouteApp): Map<string, string> {
   return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
 }
 
-describe('本包 66 条端点的文档元数据', () => {
-  test('七条链合计 66 条：装配 26 × 2、组件库 7、协议接入 6、证书 1', () => {
+describe('本包 68 条端点的文档元数据', () => {
+  test('七条链合计 68 条：装配 26 × 2、组件库 8、协议接入 7、证书 1', () => {
     /**
-     * 协议接入从 10 条降到 4 条，随后随预览端点增至 6 条：`/iot/{driver,thing}-binding` 的写侧三条
+     * 协议接入从 10 条降到 4 条，随后随预览端点增至 6 条，再随只读配置校验增至 7 条：`/iot/{driver,thing}-binding` 的写侧三条
      * （`/create` / `/update` / `/delete`）**交给 `system-contract-crud`** 的
      * 契约 CRUD 注册（`HANDLED_ELSEWHERE` 里只留 `/page`）。
      *
@@ -95,13 +96,13 @@ describe('本包 66 条端点的文档元数据', () => {
     expect(counts).toEqual([
       { key: '/iot/device', count: 26 },
       { key: '/iot/product', count: 26 },
-      { key: '/iot/component', count: 7 },
+      { key: '/iot/component', count: 8 },
       { key: '/iot/driver-binding', count: 1 },
       { key: '/iot/thing-binding', count: 1 },
-      { key: '/iot/ingestion', count: 4 },
+      { key: '/iot/ingestion', count: 5 },
       { key: '/iot/opcua/certificates', count: 1 },
     ])
-    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(66)
+    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(68)
   })
 
   test('每条路由都有非空 summary，且不是路径 / operationId 风格', () => {
@@ -245,7 +246,7 @@ describe('本包 66 条端点的文档元数据', () => {
     }
   })
 
-  test('组件库七条标题逐条对齐，分栏是「物联网组件库」', () => {
+  test('组件库八条标题逐条对齐，分栏是「物联网组件库」', () => {
     const app = new ComponentController(null as never, null as never).routeApp
     expect(summariesOf(app)).toEqual(new Map([
       ['GET /iot/component', '查询组件列表'],
@@ -254,12 +255,13 @@ describe('本包 66 条端点的文档元数据', () => {
       ['GET /iot/component/models/:modelId', '查询物模型详情'],
       ['POST /iot/component/models', '发布物模型新版本'],
       ['POST /iot/component', '保存组件'],
+      ['PUT /iot/component', '更新组件'],
       ['DELETE /iot/component/:id', '删除组件'],
     ]))
   })
 
-  test('协议接入六条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
-    const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService())
+  test('协议接入七条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
+    const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService(), new IngestionConfigValidationService())
     const summaries = new Map<string, string>()
     for (const app of [
       ingestion.driverBindingRouteApp,
@@ -281,6 +283,7 @@ describe('本包 66 条端点的文档元数据', () => {
       ['GET /iot/thing-binding/page', '分页查询点位绑定'],
       ['GET /iot/ingestion/connection-schema', '查询连接绑定表单 schema'],
       ['GET /iot/ingestion/binding-schema', '查询点位绑定表单 schema'],
+      ['POST /iot/ingestion/config/validate', '校验协议接入配置'],
       ['POST /iot/ingestion/decode-preview', '解码协议报文预览'],
       ['POST /iot/ingestion/encode-preview', '编码协议报文预览'],
     ]))

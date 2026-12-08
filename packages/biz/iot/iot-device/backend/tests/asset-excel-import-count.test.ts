@@ -291,6 +291,34 @@ function workbookOf(rows: readonly string[][]): Uint8Array {
   return writeWorkbook('导入.xls', [{ name: '数据', titles: [...TITLES], rows: [...rows] }])
 }
 
+/** 把某一行里的一列改成另一值（`rowOf` 产生的行是不可变的标题序，这里复制一份）。 */
+function withCell(row: readonly string[], title: string, value: string): string[] {
+  const index = TITLES.indexOf(title as typeof TITLES[number])
+  if (index < 0) throw new Error(`没有这一列：${title}`)
+  const next = [...row]
+  next[index] = value
+  return next
+}
+
+/** 六张会被导入写到的表：计数用于证明整批回滚没有留下任何半份数据。 */
+const ROLLBACK_TABLES = [
+  'iot_device',
+  'device_category_mapping',
+  'base_node_relation',
+  'iot_assembly_state',
+  'iot_node',
+  'system_user_message',
+] as const
+
+async function tableCounts(fixture: Fixture): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {}
+  for (const table of ROLLBACK_TABLES) {
+    const result = await fixture.db.connection().query<{ total: unknown }>(`SELECT COUNT(*) AS total FROM ${table}`)
+    counts[table] = Number(result.rows[0]?.total)
+  }
+  return counts
+}
+
 /** 导入一批设备，回 `data`（Jimmer 的 `totalAffectedRowCount`）。 */
 async function importDevices(fixture: Fixture, rows: readonly string[][]): Promise<number> {
   return fixture.excel.importDevice(workbookOf(rows), false, contextOf(2002))
@@ -369,6 +397,58 @@ describe('设备导入的返回值 = Jimmer `getTotalAffectedRowCount()`', () =>
         [nodeId],
       )
       expect(String(revisionRows.rows[0]?.revision)).toBe('9007199254740994')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+describe('设备导入的整批原子性（Kotlin `transaction { ... }`）', () => {
+  /**
+   * 第二行在**写库阶段**失败，第一行必须跟着回滚。
+   *
+   * 失败点的选择：分类/字典错误发生在 `toImportedDevice`，那时还没有任何写入，
+   * 证明不了事务。这里给第二个产品造「有产品行、没有 `iot_node`」的形状 ——
+   * 第一行正常写设备、分类映射、产品边、装配状态；第二行走到 `linkProduct`
+   * 的 `产品节点不存在` 才抛。整批事务下，第一行的四张表写入必须一起消失。
+   */
+  test('第二行落库失败时，第一行的设备/分类/产品边/装配状态与通知全部回滚', async () => {
+    const fixture = await openDatabase()
+    try {
+      // 第二个可导入产品：协议同为 S7，但没有 `iot_node`（触发器只给种子产品建了节点）。
+      await fixture.db.connection().query(
+        `INSERT INTO iot_protocol (id, name, protocol_type, deleted, status)
+         VALUES (962000006000, '西门子 S7 协议（回滚）', 5, 0, 1)`,
+      )
+      await fixture.db.connection().query(
+        `INSERT INTO iot_product (id, name, model, deleted, node_type, namespace, tenant_id, protocol_id, create_time)
+         VALUES (2126779607663988740, 'rollback-no-node', 'S7-1200', 0, 'PRODUCT', 'iot', 2002,
+                 962000006000, '2026-11-30 12:00:00')`,
+      )
+      await fixture.db.connection().query(
+        `DELETE FROM iot_node WHERE source_type = 'iot_product' AND source_id = 2126779607663988740`,
+      )
+      const secondProduct = 'rollback-no-node'
+      const before = await tableCounts(fixture)
+
+      let caught: unknown
+      try {
+        await importDevices(fixture, [
+          rowOf('回滚甲', 'rollback-alpha', '变电站'),
+          withCell(rowOf('回滚乙', 'rollback-beta', '变电站'), '*所属产品', secondProduct),
+        ])
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toBeDefined()
+      expect(String(caught)).toContain('产品节点不存在')
+
+      expect(await tableCounts(fixture)).toEqual(before)
+      // 显式点出「第一行没留下」：若只比较总数，两张表一增一减也可能碰巧相等。
+      const alpha = await fixture.db.connection().query<{ total: unknown }>(
+        `SELECT COUNT(*) AS total FROM iot_device WHERE device_key = 'rollback-alpha'`,
+      )
+      expect(Number(alpha.rows[0]?.total)).toBe(0)
     } finally {
       await fixture.dispose()
     }

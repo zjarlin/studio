@@ -519,7 +519,11 @@ describe('两个 JSONB 列真的落库了（缺陷 17）', () => {
       })
       const stored = await columnOf(fixture, 'display_config')
       expect(stored).not.toBeNull()
-      expect(JSON.parse(String(stored))).toEqual({ twoDimensional: { x: 1, width: 3 } })
+      // 落库前按 JVM 反序列化补全：四键恒出、另一维显式 null。
+      expect(JSON.parse(String(stored))).toEqual({
+        twoDimensional: { x: 1, y: null, height: null, width: 3 },
+        threeDimensional: null,
+      })
     } finally {
       await fixture.dispose()
     }
@@ -557,7 +561,7 @@ describe('两个 JSONB 列真的落库了（缺陷 17）', () => {
     }
   })
 
-  test('`displayConfig` 收 JSON 对象文本 ⇒ 200，且原样落（不二次 encode）', async () => {
+  test('`displayConfig` 收 JSON 对象文本 ⇒ 200，落成复合对象（不二次 encode）', async () => {
     const fixture = await openDatabase()
     try {
       await fixture.write.updateDevice(contextOf('1', 2002), {
@@ -565,9 +569,15 @@ describe('两个 JSONB 列真的落库了（缺陷 17）', () => {
         displayConfig: '{"twoDimensional":{"x":1}}',
       })
       const stored = await columnOf(fixture, 'display_config')
-      // 原样落：`jsonb` 列会自己重新解析，二次 encode（多一层引号）就变成字符串字面量。
-      expect(stored).toBe('{"twoDimensional":{"x":1}}')
-      expect(JSON.parse(String(stored))).toEqual({ twoDimensional: { x: 1 } })
+      // 落库不是原样文本：JVM 在反序列化时补全复合形状（`:48099` 实测）。
+      // 二次 encode（多一层引号）仍然不允许 —— 列里必须是对象，不是字符串。
+      expect(stored).toBe(
+        '{"twoDimensional":{"x":1,"y":null,"height":null,"width":null},"threeDimensional":null}',
+      )
+      expect(JSON.parse(String(stored))).toEqual({
+        twoDimensional: { x: 1, y: null, height: null, width: null },
+        threeDimensional: null,
+      })
     } finally {
       await fixture.dispose()
     }

@@ -19,21 +19,15 @@ export const zhCN = {
   EVENTS: '事件',
   DISCOVER: '发现',
   component: '组件',
-  componentKeyHint:
-    '组件名取物模型标题（当前：{title}），标识由「协议码 + 模型标识」派生，点位完整标识为「组件标识.实例键.属性键」，不用手填；协议在组件库里是独立一列。',
   model: '物模型',
   modelVersion: '物模型版本',
   modelModeNew: '新建 / 导入',
   modelModeExisting: '选择已有',
-  modelNewHint: '在这里定义或导入物模型；点「保存」会把内容发布为模型库的新版本（同一份草稿不会重复发布）。',
-  modelExistingHint: '复用租户物模型库里的版本；没有合适的就切到「新建 / 导入」。',
   modelExport: '导出物模型',
   modelPlaceholder: '搜索物模型',
   // 组件已经不含模板点位：组件只回答「有哪些属性」，地址在设备「接入」页填。
   // 这个键仍被组件勾选表当作「属性数」列的表头，所以保留键名。
   mapping: '属性',
-  coreProtocolAddressHint:
-    '本体协议为 {protocol}。寄存器地址、倍率与偏移在「接入」页按实例填写；本页只决定讲哪种协议。',
   addressFormatTitle: '点位地址格式 · {protocol}',
   addressFormatHint: '这里填设备点位地址，不是连接 IP / 端口；格式由所选协议决定。示例：{example}',
   // 地址格式是纯文本示例：{...} 会被 vue-i18n 当成插值占位符（中文标识还会编译失败），
@@ -64,17 +58,8 @@ export const zhCN = {
   emptyLibrary: '组件库还是空的：在「产品」上方的「组件库」里选一种协议和物模型，它就出现在这里。',
   emptyLibraryDrawer: '组件库还是空的：用右上角「新建组件」选一种协议和物模型，保存后即可被任意产品或设备勾选。',
   componentLibrary: '组件库',
-  componentLibraryHint:
-    '组件 = 一种协议 + 一个物模型，租户内复用，不绑定任何产品；产品和设备只勾选它。组件是物模型的最小单元，同一组件内不能再加第二种协议。',
-  singleProtocolNotice:
-    '一个组件 = 一种协议 + 一个物模型。组件是物模型的最小单元，选定协议后不能再给它加第二种协议；同一台设备要接两种协议，就配两个组件（例：24 米钢化炉 = Modbus 电流组件 + S7 信号组件）。',
-  componentLibraryPointer: '新建或编辑组件，请用「产品」上方的组件库入口',
   coreModel: '本体模型与协议',
-  coreModelHint:
-    '这台设备本身就是一台表（钢化炉 PLC、流量计）时用这一块：选它自己的物模型与协议种类；下面有子设备就做成组件在表格里勾选。',
   privateAffordances: '私有能力',
-  privateAffordancesHint:
-    '只属于这台产品/设备的属性、动作、事件：不发布进模型库、不出现在别的产品里，键与本体模型的字段同一命名空间（不带前缀）。只加一个不需要协议的私有属性，也可以直接在这里定义。',
   privateAffordancesConflict: '与本体物模型重名，保存会被拒绝：{keys}',
   privateParseError: '无法解析当前私有能力：{message}',
   privateProperties: '属性 ({count})',
@@ -84,8 +69,6 @@ export const zhCN = {
   addAction: '添加动作',
   addEvent: '添加事件',
   effectiveModel: '有效物模型',
-  effectiveModelHintProduct: '产品没有自己的第二份字段：这里按成套清单里各组件的物模型并集展示，例如钢化炉的「三色灯 · 心跳」是 light.instance1.heartbeat；保存配置后刷新即可更新。',
-  effectiveModelHintDevice: '设备实际装配的组件物模型并集；本体字段不带前缀，组件字段带「组件键.实例键.」前缀；保存配置后刷新即可更新。',
   effectiveModelReload: '刷新',
   effectiveModelPreview: '查看 JSON',
   effectiveModelExport: '导出',
@@ -101,14 +84,10 @@ export const zhCN = {
   chooseProtocolFirst: '请先选择组件使用的协议。',
   chooseModelFirst: '请选择或新建协议对应的物模型。',
   legacyTemplatePoints: '旧模板点位',
-  assemblyHint: '勾选就是装配：勾上装 1 台，数量列改成几就是几台；取消勾选会移除对应点位映射，历史数据保留。',
   billOfMaterials: '成套清单',
-  billOfMaterialsHint: '钢化炉、均质炉、高压釜都可以是「本体 + 三色灯×1 + 电表×N」；这里勾选这种型号固定包含哪些组件，设备再按现场调整。',
   assembly: '装配',
   assemblyDetail: '装配明细',
-  assemblyDetailHint: '这里只看装了哪几台；给某台接现场连接、填点位地址，都到「接入」页按实例完成。',
   deviceModel: '机型与成套清单',
-  deviceModelHint: '钢化炉、均质炉、高压釜就是不同的机型；选一个机型，把它的成套清单整份套到这台设备。',
   deviceModelPlaceholder: '草稿可不选；启用采集前必须选机型',
   applyBillOfMaterials: '套用成套清单',
   applyBillOfMaterialsConfirm:
@@ -145,7 +124,6 @@ export const zhCN = {
   pendingSave: '本次配置已加入草稿，请在顶部保存配置。',
   legacyProduct: '该产品仍保存着旧现场连接或映射，转换后只保留协议种类，现场地址需要到设备接入页重填。',
   convertProduct: '转换旧产品配置',
-  convertProductHint: '只保留协议种类；现场寄存器地址到设备的「接入」页填写。',
   convertProductConfirm:
     '将保留 {mapped} 种协议；{reset} 条点位、动作与事件需要在设备「接入」页重新填写现场地址。产品中的现场连接将移除，已有设备和历史数据不变。转换先进入草稿，检查后用顶部「保存配置」提交，或「重新加载」撤销。是否继续？',
   validationChanged: '配置有未保存修改，请先保存后再验证。',
@@ -157,7 +135,6 @@ export const zhCN = {
   migrationPoints: '本体点位：{count} 条（键会从无前缀改成「组件标识.实例键.」前缀）',
   migrationConnection: '本体已绑定的现场连接会转给新组件实例。',
   migrationConvert: '转为组件',
-  migrationHint: '转换只进草稿，仍需在顶部点「保存配置」才落库；「重新加载」可撤销。',
   migrationConfirm: '将把本体能力搬进一个新组件：{points} 条点位换前缀、{privateCount} 条私有能力发布成模型。采集会停用，保存后生效。是否继续？',
   migrationNeedsProtocol: '本体还没有协议：请先在「组件库」里按这个物模型建一个组件，再回来装配。',
   migrationNothing: '没有可转换的本体模型或私有能力。',
@@ -184,21 +161,13 @@ export const en: Record<keyof typeof zhCN, string> = {
   EVENTS: 'Events',
   DISCOVER: 'Discover',
   component: 'Component',
-  componentKeyHint:
-    'The name is the thing model title (current: {title}) and the key is derived from the protocol code plus the model key. Full point keys are componentKey.instanceKey.propertyKey; the protocol has its own column.',
   model: 'Thing model',
   modelVersion: 'Thing model version',
   modelModeNew: 'New / import',
   modelModeExisting: 'Choose existing',
-  modelNewHint:
-    'Define or import a thing model here. Save publishes it as a new model-library version (the same draft is not republished).',
-  modelExistingHint:
-    'Reuse a version from the tenant thing model library; switch to New / import when none fits.',
   modelExport: 'Export thing model',
   modelPlaceholder: 'Search thing models',
   mapping: 'Properties',
-  coreProtocolAddressHint:
-    'The core protocol is {protocol}. Register addresses, scale and offset are filled per instance on the Access tab; this page only decides which protocol it speaks.',
   addressFormatTitle: 'Point address format · {protocol}',
   addressFormatHint:
     'Enter a device point address here, not the connection IP / port. The protocol decides the syntax. Example: {example}',
@@ -229,17 +198,8 @@ export const en: Record<keyof typeof zhCN, string> = {
   emptyLibrary: 'The component library is empty. Use “Component library” above Products to pick a protocol and thing model.',
   emptyLibraryDrawer: 'The component library is empty. Use “New component” to pick one protocol and one thing model; it can then be selected by any product or device.',
   componentLibrary: 'Component library',
-  componentLibraryHint:
-    'A component is one protocol plus one thing model, reused tenant-wide and bound to no product; products and devices only select it. A component is the smallest thing-model unit and cannot carry a second protocol.',
-  singleProtocolNotice:
-    'One component = one protocol + one thing model. A component is the smallest thing-model unit: once a protocol is chosen you cannot add a second one. A device that speaks two protocols gets two components (e.g. the 24 m tempering furnace = a Modbus current component + an S7 signal component).',
-  componentLibraryPointer: 'Create or edit components from the library above Products',
   coreModel: 'Core model and protocol',
-  coreModelHint:
-    'Use this block when the device is itself the meter (a furnace PLC, a flow meter): pick its own thing model and protocol kind. Sub-devices go in the component table above.',
   privateAffordances: 'Private capabilities',
-  privateAffordancesHint:
-    'Properties, actions and events that belong only to this product/device: not published to the model library and invisible to other products. Keys live in the same namespace as the core model (no prefix).',
   privateAffordancesConflict: 'Clashes with the core thing model, so saving will be rejected: {keys}',
   privateParseError: 'Cannot parse the current private capabilities: {message}',
   privateProperties: 'Properties ({count})',
@@ -249,8 +209,6 @@ export const en: Record<keyof typeof zhCN, string> = {
   addAction: 'Add action',
   addEvent: 'Add event',
   effectiveModel: 'Effective thing model',
-  effectiveModelHintProduct: 'A product keeps no second copy of fields: this is the union of its bill-of-materials components, e.g. the stack light heartbeat is light.instance1.heartbeat. Save the configuration, then refresh.',
-  effectiveModelHintDevice: 'Union of the components actually assembled on this device; core fields have no prefix, component fields use componentKey.instanceKey. Save the configuration, then refresh.',
   effectiveModelReload: 'Refresh',
   effectiveModelPreview: 'View JSON',
   effectiveModelExport: 'Export',
@@ -267,15 +225,10 @@ export const en: Record<keyof typeof zhCN, string> = {
   chooseProtocolFirst: 'Choose the protocol this component uses.',
   chooseModelFirst: 'Choose the thing model for this protocol.',
   legacyTemplatePoints: 'Legacy template points',
-  assemblyHint: 'Checking a row assembles one unit; set the quantity for more. Unchecking removes those point mappings; history is retained.',
   billOfMaterials: 'Bill of materials',
-  billOfMaterialsHint: 'A tempering furnace, homogenizing furnace or autoclave can be “body + one stack light + N meters”. Check the model’s fixed components here; devices adjust on site.',
   assembly: 'Assembly',
   assemblyDetail: 'Assembled components',
-  assemblyDetailHint: 'This table only shows what is assembled; bind a site connection and fill point addresses per instance on the Access tab.',
   deviceModel: 'Model and bill of materials',
-  deviceModelHint:
-    'A tempering furnace, homogenizing furnace or autoclave is a different model. Pick one to copy its whole bill of materials onto this device.',
   deviceModelPlaceholder: 'Optional for drafts; required before enabling collection',
   applyBillOfMaterials: 'Apply bill of materials',
   applyBillOfMaterialsConfirm:
@@ -314,7 +267,6 @@ export const en: Record<keyof typeof zhCN, string> = {
   legacyProduct:
     'This product still has legacy site connections or mappings. Conversion keeps protocol kinds only; site addresses must be filled in again on the device Access tab.',
   convertProduct: 'Convert legacy product',
-  convertProductHint: 'Keeps protocol kinds only; fill register addresses on the device Access tab.',
   convertProductConfirm:
     'Keep {mapped} protocol kinds. {reset} points, actions and events need their site addresses filled in again on the device Access tab. Site connections will be removed from this product; existing devices and history stay intact. Review the draft and save using the workspace toolbar, or reload to undo. Continue?',
   validationChanged: 'Save pending changes before verifying data.',
@@ -326,7 +278,6 @@ export const en: Record<keyof typeof zhCN, string> = {
   migrationPoints: 'Core points: {count} (keys change from no prefix to componentKey.instanceKey.)',
   migrationConnection: 'The core site connection moves to the new component instance.',
   migrationConvert: 'Convert to component',
-  migrationHint: 'Conversion only touches the draft; use Save configuration in the toolbar to persist, or Reload to undo.',
   migrationConfirm: 'This moves core capabilities into a new component: {points} points are re-keyed and {privateCount} private affordances are published as a model. Collection stops until saved. Continue?',
   migrationNeedsProtocol: 'The core has no protocol yet: create a component for this thing model in the component library, then assemble it here.',
   migrationNothing: 'There is no core model or private affordance to convert.',

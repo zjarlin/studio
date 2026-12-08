@@ -8,7 +8,7 @@
  * 数据桥接 `/iot/data-bridge/**` 与场景联动 `/iot/scene-rule/**` 都是已退役入口，
  * 本包不再注册任何占位路由（`reserved` 会在带令牌时回 404，等价于不存在）。
  */
-import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ApiController,
   defineRouteApp,
@@ -59,6 +59,20 @@ function optionalText(value: string | null): string | undefined {
   return value === null ? undefined : value
 }
 
+/** Kotlin `RuleEngineController.validateStatus()`：先 trim，再按枚举名解析。 */
+const RULE_LIFECYCLE_STATES: readonly RuleLifecycleState[] = ['DRAFT', 'VALIDATED', 'PUBLISHED', 'DISABLED', 'ARCHIVED']
+
+function validatedStatus(query: URLSearchParams): RuleLifecycleState | undefined {
+  const raw = legacySingleParameter(query, 'status')
+  if (raw === null) return undefined
+  const status = raw.trim()
+  if (status === '') return undefined
+  if (!(RULE_LIFECYCLE_STATES as readonly string[]).includes(status)) {
+    throw platformError('validation', '规则状态不合法')
+  }
+  return status as RuleLifecycleState
+}
+
 /**
  * 本次请求的访问租户，统一为十进制字符串。
  *
@@ -88,13 +102,16 @@ export class RuleEngineController extends ApiController {
           requireLegacyPrincipal(context)
           const query = queryOf(request)
           const keyword = optionalText(legacySingleParameter(query, 'keyword'))
-          const statusText = optionalText(legacySingleParameter(query, 'status'))
+          // 冻结 Kotlin 对非空 `status` 先做枚举校验，非法值报 `规则状态不合法`；
+          // 此前这里是裸 `as RuleLifecycleState`，拼错的枚举会被静默带去 SQL，
+          // 结果是「查到了 0 条」而不是「参数不合法」。
+          const statusText = validatedStatus(query)
           return this.service.page({
             pageNo: legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo') ?? 1,
             pageSize: legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize') ?? 10,
             tenantId: tenantOf(context),
             ...(keyword === undefined ? {} : { keyword }),
-            ...(statusText === undefined ? {} : { status: statusText as RuleLifecycleState }),
+            ...(statusText === undefined ? {} : { status: statusText }),
           })
         }, { detail: DOCS.page })
         .get('/get', ({ context, request }) => {
@@ -197,12 +214,15 @@ export class RuleEngineController extends ApiController {
             ? jsonBody<{ readonly limit?: number }>(rawBody, request).limit
             : undefined
           const mode = optionalText(legacySingleParameter(query, 'mode'))
+          // 未传 limit 时不要在这里写死数字：默认上限只保留在 RuleEngineService，
+          // 否则控制器会再次把扫描截断到旧值 50，绕过服务侧的 10,000 口径。
+          const limit = legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? bodyLimit
           return this.service.run({
             versionId: legacyIdentifier(legacySingleParameter(query, 'versionId'), 'versionId'),
             from: legacySingleParameter(query, 'from') ?? '',
             to: legacySingleParameter(query, 'to') ?? '',
             ...(mode === undefined ? {} : { mode }),
-            limit: legacyOptionalInt(legacySingleParameter(query, 'limit'), 'limit') ?? bodyLimit ?? 50,
+            ...(limit === undefined ? {} : { limit }),
             tenantId: tenantOf(context),
           })
         }, { detail: DOCS.run }),

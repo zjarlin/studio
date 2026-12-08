@@ -1,7 +1,7 @@
 import { clientIpOf, defineRouteApp, queryText, receiveJsonBody, requireCurrentPrincipal, type RouteApp } from '@zjarlin/platform-http/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { AuthenticationServiceImpl } from './service.ts'
-import type { AuthSmsApi } from './types.ts'
+import type { AuthSmsApi, RegistrationApi } from './types.ts'
 
 /** 三个 `routeKey`，与 Kotlin 各 Controller 的 `routeKey` 逐字一致。 */
 const AUTH_ROUTE_KEY = '/system/auth'
@@ -107,9 +107,20 @@ function anonymousDetailOf(summary: string): LegacyRouteDetail & { readonly anon
  * 是 NOT NULL，为了少一个 IP 把「发一条验证码」变成 500 不划算 —— 详见
  * `service/auth-sms.ts` 的类注释。
  */
-export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): RouteApp {
-  return defineRouteApp(AUTH_ROUTE_KEY, (app) =>
-    app
+export function authRouteApp(
+  auth: AuthenticationServiceImpl,
+  sms: AuthSmsApi,
+  /**
+   * 注册能力的可选端口。
+   *
+   * 缺席时不注册 `/register` —— 与 Kotlin `registrationProviders.singleOrNull()
+   * ?: return` 逐字同义。**不能**先注册一条永远 404 的路：`defineRouteApp` 里
+   * 存在路径会让其它方法变成 405，而 JVM 上那条路径根本不存在（四方法全 404）。
+   */
+  registration?: RegistrationApi,
+): RouteApp {
+  return defineRouteApp(AUTH_ROUTE_KEY, (app) => {
+    const routes = app
       // 登录：`body.username` / `body.password` 原样交给 Service，由它做
       // 「非空 → 查用户 → 校验口令 → 禁用判定」四步。非法值在这里不预判，
       // 否则同一件事会有两套文案。
@@ -175,8 +186,23 @@ export function authRouteApp(auth: AuthenticationServiceImpl, sms: AuthSmsApi): 
         },
         // 匿名：忘记密码时用户手上没有令牌 —— 这条端点的**全部**凭据是短信验证码。
         { detail: anonymousDetailOf('按短信验证码重置密码') },
-      ),
-  )
+      )
+
+    if (registration === undefined) {
+      return routes
+    }
+    // 注册入口与其它认证端点同 key、也匿名（还没登录的人就是来注册的）。
+    // 四个字段原样交给注册服务，判据与文案全部在用户包 —— 路由层预判会让
+    // 「字段缺失」与「类型不对」拆成两套错误，而 JVM 只有一套。
+    return routes.post(
+      '/register',
+      ({ rawBody, request }) => {
+        const body = jsonBody(rawBody, request)
+        return auth.register(registration, body)
+      },
+      { detail: anonymousDetailOf('用户注册') },
+    )
+  })
 }
 
 /**

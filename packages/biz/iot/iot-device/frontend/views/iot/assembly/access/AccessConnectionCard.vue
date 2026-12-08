@@ -6,7 +6,6 @@
             <span v-if="connection" class="endpoint">{{ connection.connectionString }}</span>
         </div>
         <template v-if="!connection">
-            <p class="hint">{{ t('iotAssembly.bindConnectionHint') }}</p>
             <!-- 绑定只在这里做；新建走唯一的「添加连接」入口（接入页头部）。 -->
             <el-select :model-value="undefined" :aria-label="t('iotAssembly.bindConnection')"
                 :placeholder="t('iotAssembly.bindConnection')" :disabled="!candidates.length"
@@ -72,12 +71,6 @@ const candidates = computed(() =>
     font-size: 12px;
     color: var(--el-text-color-secondary);
     overflow-wrap: anywhere;
-}
-
-.hint {
-    margin: 0;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
 }
 
 .connection-card :deep(.el-select) {

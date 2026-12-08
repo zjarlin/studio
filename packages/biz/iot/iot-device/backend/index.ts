@@ -19,6 +19,7 @@ export {
 } from './controller/asset-controller.ts'
 export { GrmAssetReadService, graphNodeOf } from './service/grm-asset-read.ts'
 export { GrmAssetWriteService } from './service/grm-asset-write.ts'
+export { DeviceTopologyService } from './service/device-topology.ts'
 export {
   AssetExcelService,
   DEVICE_CATEGORY_TITLE,
@@ -57,7 +58,16 @@ export type {
   DeviceBriefView,
   DeviceConfigView,
   DeviceProductView,
+  DeviceTopologyDeleteQuery,
+  DeviceTopologyDeviceView,
+  DeviceTopologyGraphView,
+  DeviceTopologyNodeInput,
+  DeviceTopologyNodeView,
+  DeviceTopologyRelationView,
+  DeviceTreeNodeView,
+  DeviceTreeQuery,
   DeviceView,
+  FastTopologyInput,
   DisplayConfigView,
   GraphNodeView,
   GraphPayload,
@@ -108,6 +118,20 @@ export {
   STALE_MILLIS,
 } from './service/connection-state.ts'
 export { AssemblyOverviewService } from './service/assembly-overview-service.ts'
+export { IotStatsController } from './controller/stats-controller.ts'
+export { IotHomeStatsController } from './controller/home-stats-controller.ts'
+export { IotStatsService } from './service/stats-service.ts'
+export type {
+  DashboardStats,
+  DeviceDistributionPoint,
+  DeviceMessageStats,
+  DeviceStats,
+  DeviceStatusCount,
+  OnlineStats,
+  ProductStats,
+  StatsOverview,
+  StatsTimePoint,
+} from './model/stats-model.ts'
 export { CONTROLLERS } from './controllers.ts'
 export { DEVICE_PREVIEW } from './service/telemetry-query-service.ts'
 export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
@@ -126,6 +150,15 @@ export {
 } from './service/opcua-credential-service.ts'
 export { SecretTextCipher } from './service/secret-text-cipher.ts'
 export { BindingPageService } from './service/binding-page-service.ts'
+// 协议接入配置的只读校验（`POST /iot/ingestion/config/validate`）；写侧
+// `CapabilityBindingRule` 也复用同一份逐条收集逻辑。
+export {
+  IngestionConfigValidationService,
+  ingestionConfigValidationInputOf,
+  validateIngestionConfig,
+  type IngestionConfigValidationInput,
+  type IngestionConfigValidationResult,
+} from './service/ingestion-config-validation-service.ts'
 // 写侧**业务规则**贡献点（`@Single(ContractWriteRule)`）：`iot/{driver,thing}-binding`
 // 的 create/upsert/update 由 `system-contract-crud` 的契约 CRUD 接管，这里只补
 // 它说不出来的那一层（能力清单校验、轮询配置校验）。

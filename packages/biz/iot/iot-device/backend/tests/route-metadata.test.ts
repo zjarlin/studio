@@ -14,7 +14,7 @@ import {
 } from '../controller/asset-controller.ts'
 
 /**
- * 四组端点（78 条）的**文档元数据**守卫。
+ * 四组端点（86 条）的**文档元数据**守卫。
  *
  * 这一份守的不是业务语义、也不是端点存在性（`asset-controller.ts` 的文件头那张矩阵
  * 另有匿名矩阵对拍），而是接口库里**看得见**的那两格：卡片标题（`summary`）与分栏
@@ -26,11 +26,11 @@ import {
  * `RouteSpec.summary` / `.tags` 是**唯一**进文档的通道（`platform-http` 的
  * `routesOf()` 从 `hooks.detail` 读，`openapi.ts` 再投影成 operation 的
  * `summary` / `tags`）。渲染那一层已有 `platform-http/tests/openapi.test.ts` 逐格钉住，
- * 这里只需要证明「本包的 78 条全都声明了」，两段合起来才闭环。
+ * 这里只需要证明「本包的 86 条全都声明了」，两段合起来才闭环。
  *
  * ## 六条断言各挡一类实际会发生的退化
  *
- * 1. **条数**：产品/设备各 21、两个分类各 18，四组合计 78。给路由加 `detail` 时
+ * 1. **条数**：产品 21、设备 29（含两条供电拓扑字典与六条供电拓扑）、两个分类各 18，合计 86。给路由加 `detail` 时
  *    顺手把某条 `.get()` 写成两次、或者循环注册的别名掉了 `app =` 赋值，症状都是
  *    条数变化；而端点表同时被匿名矩阵对着 182 的 JVM 打，条数一错那边会红成
  *    「401/404 不一致」，离真正的原因很远。
@@ -46,6 +46,9 @@ import {
  *    —— 症状是响应体被多套一层 JSON 信封、上传体不被转发。
  * 6. **四个 Controller 认领的是 `AssetRoutes` 的那四条链本身**（`toBe`，不是「结构
  *    相同的一份」）：有人改成在薄壳里重建一份路由，前面五条仍会全绿。
+ * 7. **两条供电拓扑字典只在设备链上**：`nodeType` / `recent-addresses` 是
+ *    `IotDeviceController.installIotDeviceCatalogOperations` 注册的，产品链与两个
+ *    分类链都没有。多注册一条同样是「匿名 404 变 401」的泄露。
  */
 
 /** 装好的根与它的清理函数（`afterEach` 统一收口）。 */
@@ -66,7 +69,7 @@ const ROUTE_KEYS = [
 ] as const
 
 /**
- * 四组基址各自的 `(方法, 路径)` 条数：产品 / 设备各 21，两个分类各 18。
+ * 四组基址各自的 `(方法, 路径)` 条数：产品 21、设备 23，两个分类各 18。
  *
  * 差的正好是 Excel 三条（`export-excel` / `get-import-template` / `import`）——
  * 契约里只有 `iotProduct` / `iotDevice` 有 `excel` 段，两个分类是 `null`
@@ -74,11 +77,11 @@ const ROUTE_KEYS = [
  * 分类上多出 Excel 等于向未授权方泄露一条本不存在的端点（匿名探测会从 404 变 401），
  * 产品/设备少一条等于接口库里少一张卡片而没有任何编译错误。
  *
- * 数量级也与文件头那张矩阵一致：78 = 21 + 21 + 18 + 18 条相对路径。
+ * 数量级也与文件头那张矩阵一致：86 = 21 + 29 + 18 + 18 条相对路径。
  */
 const ROUTE_COUNTS: Readonly<Record<(typeof ROUTE_KEYS)[number], number>> = {
   '/iot/product': 21,
-  '/iot/device': 21,
+  '/iot/device': 29,
   '/iot/product-category': 18,
   '/iot/device-category': 18,
 }
@@ -122,13 +125,13 @@ function routeAppsOf(routes: AssetRoutes): Readonly<Record<string, RouteApp>> {
 const ASSET_TAG = '物联网资产'
 
 describe('四组端点的文档元数据', () => {
-  test('四条链的路由条数是 21 / 21 / 18 / 18（合计 78）', async () => {
+  test('四条链的路由条数是 21 / 29 / 18 / 18（合计 86）', async () => {
     const { routes } = await harness()
     const apps = routeAppsOf(routes)
 
     const counts = ROUTE_KEYS.map((key) => apps[key]!.routes.length)
     expect(counts).toEqual(ROUTE_KEYS.map((key) => ROUTE_COUNTS[key]))
-    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(78)
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(86)
   })
 
   test('每条路由都有非空 summary，且标题里不含路径片段', async () => {
@@ -218,6 +221,46 @@ describe('四组端点的文档元数据', () => {
         expect({ key, alias, summary: summaries.get(`GET ${alias}`) })
           .toEqual({ key, alias, summary: `查询${displayName}列表` })
       }
+    }
+  })
+
+  test('设备链两条供电拓扑字典端点的标题，且产品链与分类链上一条都没有', async () => {
+    const { routes } = await harness()
+    const apps = routeAppsOf(routes)
+
+    const device = new Map(apps['/iot/device']!.routes.map((route) => [
+      `${route.method} ${route.path}`,
+      route.summary ?? '',
+    ]))
+    expect({
+      nodeType: device.get('GET /iot/device/nodeType'),
+      recentAddresses: device.get('GET /iot/device/recent-addresses'),
+      topology: device.get('GET /iot/device/topology'),
+      tree: device.get('GET /iot/device/treeWithDevice'),
+      saveNode: device.get('POST /iot/device/topology-node'),
+      editNode: device.get('PUT /iot/device/topology-node'),
+      deleteNode: device.get('DELETE /iot/device/topology-node'),
+      fastNode: device.get('POST /iot/device/fast-node'),
+    }).toEqual({
+      nodeType: '查询供电拓扑设备类型',
+      recentAddresses: '查询最近使用的设备地址',
+      topology: '查询供电拓扑图',
+      tree: '查询供电拓扑树',
+      saveNode: '新建供电拓扑节点',
+      editNode: '编辑供电拓扑节点',
+      deleteNode: '删除供电拓扑节点',
+      fastNode: '快速创建供电拓扑',
+    })
+
+    // 冻结 JVM 只把它们注册在设备链上（`IotDeviceController.installEndpoints`）。
+    // 产品链多一条会让匿名探测从 404 变成 401，等于对外泄露不存在的端点。
+    const deviceOnlyPaths = ['/nodeType', '/recent-addresses', '/topology', '/treeWithDevice', '/topology-node', '/fast-node']
+    for (const key of ['/iot/product', '/iot/product-category', '/iot/device-category'] as const) {
+      const paths = apps[key]!.routes.map((route) => route.path)
+      expect({
+        key,
+        leaked: deviceOnlyPaths.filter((suffix) => paths.some((path) => path.endsWith(suffix))),
+      }).toEqual({ key, leaked: [] })
     }
   })
 

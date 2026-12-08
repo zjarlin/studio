@@ -50,6 +50,7 @@ export {
   AUTH_CONFIG,
   AUTH_PASSWORD_PORT,
   AUTH_REPOSITORY,
+  RegistrationProvider,
 } from './ports.ts'
 export { DatabaseAuthRepository } from './database-repository.ts'
 export { FixtureAuthRepository } from './fixture-repository.ts'
@@ -75,6 +76,9 @@ export type {
   PasswordHasher,
   PasswordVerifier,
   PermissionInfoResponse,
+  RegisteredIdentity,
+  RegistrationApi,
+  RegistrationCommand,
   SessionClaims,
   TokenPair,
   UserProfileResponse,

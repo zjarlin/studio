@@ -18,7 +18,7 @@ import { splitByBaseline, validateExceptions } from '../baseline.mjs'
 
 // 夹具仓库在 /tmp 下，不会装依赖；直接把本仓解析到的编译器注入进去，
 // 这样测试只验证规则本身，不验证「临时目录有没有 node_modules」。
-// studio 自己不声明 typescript 依赖，编译器从宿主 `ui/node_modules` 取（与 vue-tsc 同一份）。
+// studio 自己不声明 typescript 依赖，编译器从宿主取（bun workspaces hoisted 后在仓库根，与 vue-tsc 同一份）。
 const ts = createRequire(new URL('../../../../ui/package.json', import.meta.url))('typescript')
 
 const roots = []

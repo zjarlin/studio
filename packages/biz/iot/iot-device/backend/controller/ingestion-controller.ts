@@ -23,6 +23,7 @@ import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type Ro
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
+import { receiveDriverPreviewBody } from '@zjarlin/iot-driver-ui/backend'
 import {
   legacyIdentifier,
   legacyOptionalInt,
@@ -36,6 +37,7 @@ import {
   type IngestionPreviewBody,
   type IngestionPreviewMode,
 } from '../service/ingestion-preview-service.ts'
+import { IngestionConfigValidationService } from '../service/ingestion-config-validation-service.ts'
 
 /** 三条前缀与 Kotlin 的对应 `routeKey` 逐字一致。 */
 const DRIVER_BINDING_ROUTE_KEY = '/iot/driver-binding'
@@ -75,7 +77,7 @@ const INGESTION_TAG = '协议接入'
 type IngestionOperation =
   | 'DRIVER_BINDING_PAGE'
   | 'THING_BINDING_PAGE'
-  | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA'
+  | 'CONNECTION_SCHEMA' | 'BINDING_SCHEMA' | 'CONFIG_VALIDATE'
   | 'DECODE_PREVIEW' | 'ENCODE_PREVIEW'
 
 const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>> = {
@@ -83,6 +85,7 @@ const INGESTION_DETAILS: Readonly<Record<IngestionOperation, LegacyRouteDetail>>
   THING_BINDING_PAGE: { summary: '分页查询点位绑定', tags: [INGESTION_TAG] },
   CONNECTION_SCHEMA: { summary: '查询连接绑定表单 schema', tags: [INGESTION_TAG] },
   BINDING_SCHEMA: { summary: '查询点位绑定表单 schema', tags: [INGESTION_TAG] },
+  CONFIG_VALIDATE: { summary: '校验协议接入配置', tags: [INGESTION_TAG] },
   DECODE_PREVIEW: { summary: '解码协议报文预览', tags: [INGESTION_TAG] },
   ENCODE_PREVIEW: { summary: '编码协议报文预览', tags: [INGESTION_TAG] },
 }
@@ -104,6 +107,7 @@ export class IngestionRoutes {
   constructor(
     @inject(BindingPageService) private readonly bindings: BindingPageService,
     @inject(IngestionPreviewService) private readonly preview: IngestionPreviewService,
+    @inject(IngestionConfigValidationService) private readonly configValidation: IngestionConfigValidationService,
   ) {
     this.driverBindingRouteApp = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
     this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
@@ -115,6 +119,15 @@ export class IngestionRoutes {
       .get('/binding-schema', () => {
         return genericSchemas().bindingSchema
       }, { detail: INGESTION_DETAILS.BINDING_SCHEMA })
+      .post('/config/validate', ({ rawBody, request }) => {
+        // 先按 `call.receive<T>()` 的判据过一遍通道（Content-Type / 空体 / 顶层形状），
+        // 再用保真解析拿「值 + 数字 token 原文」。两步必须是**同一次**解析的产物：
+        // `1.0` 与 `19 位整数` 的差别只在原文里，朴素解析已经把它抹掉。
+        receiveJsonBody(rawBody, request.headers.get('content-type'))
+        const parsed = parseJsonWithNumberSources(rawBody)
+        const body = parsed.value as Readonly<Record<string, unknown>>
+        return this.configValidation.validate(this.configValidation.inputOf(body, parsed.sources))
+      }, { detail: INGESTION_DETAILS.CONFIG_VALIDATE })
       .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), {
         detail: INGESTION_DETAILS.DECODE_PREVIEW,
       })
@@ -126,19 +139,16 @@ export class IngestionRoutes {
   /**
    * JSON 预览端点共用入口。
    *
-   * `receiveJsonBody()` 先按 `call.receive<T>()` 的判据判 Content-Type、空体与
-   * 顶层形状；随后 `parseJsonWithNumberSources()` 再解一次原文，并同时交回
-   * 「值」与「数字原文索引」。后者必须来自**同一棵树** —— 拿首次解析的值去查
-   * 第二次解析的 `WeakMap` 永远查不到，`qos: 1.0` 与 19 位整数都会退回旧值。
+   * 请求体判据与数字原文索引由驱动包的 `receiveDriverPreviewBody()` 提供：
+   * `/iot/driver/*` 的两条同名端点走同一个函数，接入面板与驱动面板不会出现
+   * 「同一份报文在一条前缀能过、在另一条 400」。
    */
   private previewRequest(mode: IngestionPreviewMode, rawBody: string, request: Request): unknown {
-    receiveJsonBody(rawBody, request.headers.get('content-type'))
-    const parsed = parseJsonWithNumberSources(rawBody)
-    const input: IngestionPreviewBody = {
-      body: parsed.value as Readonly<Record<string, unknown>>,
-      sources: parsed.sources,
-    }
-    return this.preview.preview(mode, input)
+    const parsed: IngestionPreviewBody = receiveDriverPreviewBody(
+      rawBody,
+      request.headers.get('content-type'),
+    )
+    return this.preview.preview(mode, parsed)
   }
 
   /**

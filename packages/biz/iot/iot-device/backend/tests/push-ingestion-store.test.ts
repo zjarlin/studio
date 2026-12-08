@@ -378,6 +378,24 @@ describe('推送入站错误语义（对齐 Kotlin StatusPages）', () => {
       .toBe('时间字段超出安全整数范围: 99999999999999999999')
   })
 
+  test('绑定配置缺 mappings 且没有单属性模式 → validation/400，而不是静默接受 0 条', async () => {
+    /**
+     * 冻结 Kotlin 的 `JsonTelemetryMapper.readConfig()` 把缺失的 `mappings` 作为
+     * `IllegalArgumentException` 抛出 → 业务 400。入站侧如果静默返回 0 条，网关会收到
+     * 「accepted=0」而没有任何错误提示，现场表现为「数据永远不进库、日志也干净」。
+     */
+    const { db, raw } = memoryDb()
+    seed(raw)
+    raw.run(`UPDATE iot_thing_binding SET configuration = ? WHERE id = 31`, [JSON.stringify({
+      recordsPath: '$.points[*]',
+      sourcePath: '$.source',
+      sourceNumberPattern: '\\D*(\\d+)',
+    })])
+    const service = new PushIngestionService(db)
+    expect((await validationErrorOf(service.ingestConnection('21', 'topic', PAYLOAD))).message)
+      .toBe('物模型接入配置缺少 mappings')
+  })
+
   test('能力键不在目录里 → validation/400；在目录里但未实现 → 500 迁移缺口', async () => {
     const { db, raw } = memoryDb()
     seed(raw, { bindingCapability: 'NOT_A_DRIVER' })

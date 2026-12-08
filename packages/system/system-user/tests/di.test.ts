@@ -19,9 +19,10 @@ import {
   UserExcelService,
   UserPreferenceService,
   UserReadService,
+  UserRegistrationService,
   UserWriteService,
 } from '../backend/index.ts'
-import { AUTH_PASSWORD_PORT } from '@zjarlin/system-auth/backend'
+import { AUTH_PASSWORD_PORT, RegistrationProvider } from '@zjarlin/system-auth/backend'
 
 /**
  * `system/user` 的 **DI 装配**测试。
@@ -194,6 +195,22 @@ describe('/system/user 的 DI 装配', () => {
     expect(root.di.getAll(UserReadService)).toHaveLength(1)
     expect(root.di.get(UserWriteService)).toBe(root.di.get(UserWriteService))
     expect(root.di.getAll(UserWriteService)).toHaveLength(1)
+  })
+
+  test('注册服务登记在 RegistrationProvider 契约上：认证包解析到的就是它', async () => {
+    /**
+     * 这条断言守的是「`AuthController` 构造期 `resolveService(RegistrationProvider)`
+     * 能不能拿到实现」。`@Single(RegistrationProvider)` 少写一个参数、或者
+     * `backend/controllers.ts` 漏了那条副作用 import，都会让容器里没有这个契约绑定 ——
+     * 症状是 `/system/auth/register` 静默缺席（路由不报错，只是不存在）。
+     */
+    const { root } = await harness()
+    const implementation = root.di.get(UserRegistrationService)
+    expect(implementation).toBeInstanceOf(UserRegistrationService)
+    // 契约别名必须指向**同一份单例**：两个独立实例会让「注册出来的用户」
+    // 与「认证侧眼里的用户」各看一条连接。
+    expect(root.di.get(RegistrationProvider)).toBe(implementation)
+    expect(root.di.getAll(RegistrationProvider)).toHaveLength(1)
   })
 
   test('服务读的是容器绑定的那条连接：换绑定后单例不动，新容器看得到新库', async () => {

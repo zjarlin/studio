@@ -15,6 +15,8 @@
  * | `tree` `graph` | 有 | 有 |
  * | `move` `change-parent` | 有 | 有 |
  * | `export-excel` `get-import-template` `import` | 有 | **没有**（`404\|404`） |
+ * | `nodeType` `recent-addresses`（供电拓扑字典） | 只有设备 | **没有** |
+ * | `topology` `treeWithDevice` `topology-node` ×3 `fast-node`（供电拓扑） | 只有设备 | **没有** |
  *
  * `breadcrumb` 与 `update-status` 在**四组**上都不存在（`404|404`）—— 不要因为
  * `/system/post` 有它们就顺手补：多注册一条会让匿名探测从 404 变成 401，等于向
@@ -22,8 +24,8 @@
  *
  * ## 每族的路由数（矩阵逐条守）
  *
- * 产品 / 设备各 **21** 条、两个分类各 **18** 条，四组合计 78 条相对路径；
- * 加上 `KIND` 派生的方法维度，匿名矩阵里是 92 行（每组基址本身 4 行 + 端点 88 行）。
+ * 产品 **21** 条、设备 **29** 条、两个分类各 **18** 条，四组合计 86 条相对路径；
+ * 加上 `KIND` 派生的方法维度，匿名矩阵里是 100 行（每组基址本身 4 行 + 端点 96 行）。
  *
  * ## `move` / `change-parent` 是**四组都有**的
  *
@@ -67,9 +69,15 @@ import {
   excelExportConditionsOf,
   excelFileResponse,
   excelUploadOf,
+  LEGACY_BODY_SHAPE_ERROR,
+  legacyBodyInt,
+  legacyBodyLong,
+  legacyBodyLongStrict,
+  legacyBodyText,
   legacyIdentifier,
   legacyIdentifiers,
   legacyOptionalInt,
+  legacyOptionalLong,
   legacySingleParameter,
   withExcelValidation,
   type LegacyCrudMetadata,
@@ -78,8 +86,13 @@ import {
 import { GrmAssetReadService } from '../service/grm-asset-read.ts'
 import { GrmAssetWriteService } from '../service/grm-asset-write.ts'
 import { AssetExcelService } from '../service/asset-excel.ts'
+import { DeviceTopologyService } from '../service/device-topology.ts'
 import type {
   AssetConditions,
+  DeviceTopologyDeleteQuery,
+  DeviceTopologyNodeInput,
+  DeviceTreeQuery,
+  FastTopologyInput,
   GraphQuery,
   GraphTreeQuery,
   TreeMoveInput,
@@ -95,7 +108,7 @@ const DEVICE_CATEGORY_ROUTE_KEY = '/iot/device-category'
  * 四组基址在接口库里的名字与分栏。
  *
  * 四组共用**同一个**分栏「物联网资产」：接口库的侧边栏按 `tags` 分栏，一端点一栏
- * 会让这 78 条端点把侧边栏撑成四块「产品 / 设备 / 产品分类 / 设备分类」——
+ * 会让这 80 条端点把侧边栏撑成四块「产品 / 设备 / 产品分类 / 设备分类」——
  * 它们在页面上本来就是同一屏的四棵树，按领域归组才与使用方式对得上。
  * `displayName` 是**显示名**而不是路径末段：`/iot/product-category` 的末段拼进标题
  * 会得到「分页查询 product-category」。
@@ -113,6 +126,9 @@ const DEVICE_CATEGORY_META: LegacyCrudMetadata = { displayName: '设备分类', 
  * （`crudDetailOf`）对不上 —— 硬塞进去只会得到「新建产品树」这种标题。
  * 所以对象名沿用 {@link LegacyCrudMetadata.displayName}，动作在这里单独一张小表，
  * 与 `crudDetailOf` 同一个形状（{@link LegacyRouteDetail}），调用点只给对象。
+ *
+ * 设备链上还有八条不属于九宫格/四格/Excel 的端点（两条字典 + 六条供电拓扑），
+ * 它们的 `summary` 收在 {@link CATALOG_DETAIL} 里。
  */
 const GRAPH_SUMMARIES = {
   TREE: (name: string) => `查询${name}树`,
@@ -152,6 +168,23 @@ const SIMPLE_ALIASES = [
   '/simple-list', '/list', '/list-all', '/list-by-condition', '/list-simple', '/list-all-simple',
 ] as const
 
+/**
+ * 设备链上两条字典端点的文档字段。
+ *
+ * 它们不是 CRUD 九宫格里的任何一格（`crudDetailOf` 没有 `NODE_TYPE` 这种动作），
+ * 也不是图/树四格，所以单独一张小表；对象名沿用 `DEVICE_META.displayName`。
+ */
+const CATALOG_DETAIL = {
+  NODE_TYPE: { summary: '查询供电拓扑设备类型', tags: [DEVICE_META.tag] },
+  RECENT_ADDRESSES: { summary: '查询最近使用的设备地址', tags: [DEVICE_META.tag] },
+  TOPOLOGY: { summary: '查询供电拓扑图', tags: [DEVICE_META.tag] },
+  TREE_WITH_DEVICE: { summary: '查询供电拓扑树', tags: [DEVICE_META.tag] },
+  SAVE_NODE: { summary: '新建供电拓扑节点', tags: [DEVICE_META.tag] },
+  EDIT_NODE: { summary: '编辑供电拓扑节点', tags: [DEVICE_META.tag] },
+  DELETE_NODE: { summary: '删除供电拓扑节点', tags: [DEVICE_META.tag] },
+  FAST_NODE: { summary: '快速创建供电拓扑', tags: [DEVICE_META.tag] },
+} as const satisfies Readonly<Record<string, LegacyRouteDetail>>
+
 /** 四组基址共用的「路由 + Controller」装配。 */
 @Single()
 export class AssetRoutes {
@@ -164,6 +197,7 @@ export class AssetRoutes {
     @inject(GrmAssetReadService) private readonly read: GrmAssetReadService,
     @inject(GrmAssetWriteService) private readonly write: GrmAssetWriteService,
     @inject(AssetExcelService) private readonly excel: AssetExcelService,
+    @inject(DeviceTopologyService) private readonly topology: DeviceTopologyService,
   ) {
     this.productRouteApp = this.defineProductRoutes()
     this.deviceRouteApp = this.defineDeviceRoutes()
@@ -301,6 +335,51 @@ export class AssetRoutes {
         .delete('/delete-list', ({ request }) => {
           return this.write.deleteDevices(identifierListOf(request))
         }, { detail: crudDetailOf(DEVICE_META, 'DELETE_LIST') })
+        // 两条只读字典端点（Kotlin `installIotDeviceCatalogOperations`）：
+        // 都不读查询参数（实测 `?depth=abc` / `?limit=2` 都 200 且响应不变），
+        // 所以这里不解析 `request.url`。产品链没有这两条，注册到产品上是多出的端点。
+        .get('/nodeType', () => {
+          return this.read.deviceNodeTypeTree()
+        }, { detail: CATALOG_DETAIL.NODE_TYPE })
+        .get('/recent-addresses', ({ context }) => {
+          return this.read.deviceRecentAddresses(visitTenantIdOf(context))
+        }, { detail: CATALOG_DETAIL.RECENT_ADDRESSES })
+        // 供电拓扑六条：参数解析顺序就是 JVM 的逐字段读取顺序，重复键 / 每个坏值
+        // 的先后决定报哪一句，所以顺序不能挪（见 `topologyQueryOf` 等函数的注释）。
+        .get('/topology', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          const deviceId = legacyOptionalLong(legacySingleParameter(query, 'deviceId'), 'deviceId')
+          const depth = legacyOptionalInt(legacySingleParameter(query, 'depth'), 'depth')
+          const keyword = legacySingleParameter(query, 'keyword')
+          return this.topology.findTopology(deviceId, depth, keyword, visitTenantIdOf(context))
+        }, { detail: CATALOG_DETAIL.TOPOLOGY })
+        .get('/treeWithDevice', ({ request, context }) => {
+          return this.topology.findTopologyTree(treeWithDeviceQueryOf(searchParamsOf(request)), visitTenantIdOf(context))
+        }, { detail: CATALOG_DETAIL.TREE_WITH_DEVICE })
+        .post('/topology-node', ({ rawBody, request, context }) => {
+          return this.topology.saveTopologyNode(
+            topologyNodeInputOf(jsonOf(rawBody, request)),
+            visitTenantIdOf(context),
+          )
+        }, { detail: CATALOG_DETAIL.SAVE_NODE })
+        .put('/topology-node', ({ rawBody, request, context }) => {
+          return this.topology.editTopologyNode(
+            topologyNodeInputOf(jsonOf(rawBody, request)),
+            visitTenantIdOf(context),
+          )
+        }, { detail: CATALOG_DETAIL.EDIT_NODE })
+        .delete('/topology-node', ({ request, context }) => {
+          return this.topology.deleteTopologyNode(
+            topologyDeleteQueryOf(searchParamsOf(request)),
+            visitTenantIdOf(context),
+          )
+        }, { detail: CATALOG_DETAIL.DELETE_NODE })
+        .post('/fast-node', ({ rawBody, request, context }) => {
+          return this.topology.createFastTopology(
+            fastTopologyInputOf(jsonOf(rawBody, request)),
+            visitTenantIdOf(context),
+          )
+        }, { detail: CATALOG_DETAIL.FAST_NODE })
         .get('/tree', ({ request, context }) => {
           return this.read.tree('device', treeQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(DEVICE_META, 'TREE') })
@@ -456,6 +535,119 @@ export class DeviceCategoryController extends ApiController {
 }
 
 // -------------------------------------------------------------------- 参数工具
+
+
+// ---------------------------------------------------------------- 供电拓扑参数
+
+/**
+ * `GET /treeWithDevice` 的查询参数。
+ *
+ * 顺序 `rulePlanId → categoryType → selectParentMode → keyword → relation` 来自
+ * JVM 逐个 `queryParameters[...]` 的读取顺序：同时给两个坏值时，先读到的那个报错。
+ * `selectParentMode` 是 Java `String.toBoolean()`：**忽略大小写**地等于 `"true"`，
+ * 且**不 trim**。实测（`:48299`，方案 31）`"true"` / `"TRUE"` / `"True"` / `"tRuE"`
+ * 都进父选择模式，而 `"1"` / `"yes"` / `" true"` / `"true "` / 空串一律 `false`。
+ */
+function treeWithDeviceQueryOf(query: URLSearchParams): DeviceTreeQuery {
+  const rulePlanId = legacyOptionalLong(legacySingleParameter(query, 'rulePlanId'), 'rulePlanId')
+  const categoryType = legacySingleParameter(query, 'categoryType')
+  const rawParent = legacySingleParameter(query, 'selectParentMode')
+  const keyword = legacySingleParameter(query, 'keyword')
+  const relation = legacySingleParameter(query, 'relation')
+  return {
+    rulePlanId,
+    categoryType,
+    selectParentMode: rawParent !== null && rawParent.toLowerCase() === 'true',
+    keyword,
+    relation,
+  }
+}
+
+/**
+ * `DELETE /topology-node` 的查询参数。
+ *
+ * 顺序 `rulePlanId → parentDeviceId → deviceId → relation`；`deviceId` 是唯一
+ * 必填项，缺键或格式坏都回 `请求参数 deviceId 不能为空` / `… 格式错误`
+ * （`legacyIdentifier` 两条文案）。
+ */
+function topologyDeleteQueryOf(query: URLSearchParams): DeviceTopologyDeleteQuery {
+  const rulePlanId = legacyOptionalLong(legacySingleParameter(query, 'rulePlanId'), 'rulePlanId')
+  const parentDeviceId = legacyOptionalLong(legacySingleParameter(query, 'parentDeviceId'), 'parentDeviceId')
+  const deviceId = legacyIdentifier(legacySingleParameter(query, 'deviceId'), 'deviceId')
+  const relation = legacySingleParameter(query, 'relation')
+  return { rulePlanId, parentDeviceId, deviceId, relation }
+}
+
+/**
+ * `POST` / `PUT /topology-node` 的请求体（九个字段）。
+ *
+ * 九个字段的读取顺序**必须**是声明顺序（`rulePlanId → deviceId → categoryId →
+ * nodeType → deviceIds → name → pid → limitCurrent → relation`）：Jackson 按数据类
+ * 属性顺序逐字段反序列化，同一份坏 body 里两个字段都坏时，先读到的那个报错。
+ * 因此这里不能用「按需取键」的写法（那会把顺序换成调用顺序）。
+ *
+ * 三种取值通道各自照抄：
+ * - `Long?`（`legacyBodyLong`）：空串 / `"null"` / 空白读成 `null`，小数截断，
+ *   布尔与容器是通用 body 400；
+ * - `String?`（`legacyBodyText`）：数字与布尔转文本、容器是 400；
+ * - `Double?`（{@link topologyLimitCurrentOf}）：`NaN` / `±Infinity` 收，
+ *   `1e400` 变成 `Infinity`，布尔与容器是通用 body 400。
+ *
+ * 未知键直接忽略（Jackson 的默认 `FAIL_ON_UNKNOWN_PROPERTIES=false`）。
+ */
+function topologyNodeInputOf(body: Readonly<Record<string, unknown>>): DeviceTopologyNodeInput {
+  // `undefined`（缺键）与 `null` 在这九格上业务语义相同（服务层统一 `?? null`），
+  // 归一成 `null` 也避开 `exactOptionalPropertyTypes` 的「显式 undefined」。
+  return {
+    rulePlanId: legacyBodyLong(body, 'rulePlanId') ?? null,
+    deviceId: legacyBodyLong(body, 'deviceId') ?? null,
+    categoryId: legacyBodyLong(body, 'categoryId') ?? null,
+    nodeType: legacyBodyText(body, 'nodeType') ?? null,
+    deviceIds: legacyBodyText(body, 'deviceIds') ?? null,
+    name: legacyBodyText(body, 'name') ?? null,
+    pid: legacyBodyText(body, 'pid') ?? null,
+    limitCurrent: topologyLimitCurrentOf(body),
+    relation: legacyBodyText(body, 'relation') ?? null,
+  }
+}
+
+/**
+ * `Double? limitCurrent` 的判据（`asset-body-rules.ts` 的私有 `doubleOf` 同口径）。
+ *
+ * 不复用那个函数是因为它没导出，而把它导出会让「设备写侧的一列规则」变成两个
+ * 端点的公共依赖 —— 这里只需要同样的四行判定，注释指向那边即可。
+ */
+function topologyLimitCurrentOf(body: Readonly<Record<string, unknown>>): number | null {
+  if (!Object.hasOwn(body, 'limitCurrent')) return null
+  const raw = body.limitCurrent
+  if (raw === null) return null
+  if (typeof raw === 'number') return raw
+  if (typeof raw !== 'string') throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  const text = raw.trim()
+  if (text.length === 0 || text === 'null') return null
+  if (text === 'NaN') return Number.NaN
+  if (text === 'Infinity' || text === '+Infinity') return Number.POSITIVE_INFINITY
+  if (text === '-Infinity') return Number.NEGATIVE_INFINITY
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return Number(text)
+}
+
+/**
+ * `POST /fast-node`：`rulePlanId` 是**非空** `long`。
+ *
+ * 严格变体：缺键 / `null` / `""` / `"null"` / 布尔 / 容器都回通用 body 400
+ * （`FastTopologyInput` 没有默认值，Jackson 在反序列化阶段就失败），而
+ * `0` / 负数由业务层的 `requiredRulePlanId` 报「规则方案 ID 格式不正确」。
+ */
+function fastTopologyInputOf(body: Readonly<Record<string, unknown>>): FastTopologyInput {
+  const rulePlanId = legacyBodyLongStrict(body, 'rulePlanId')
+  if (rulePlanId === null || rulePlanId === undefined) {
+    throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+  }
+  return { rulePlanId }
+}
 
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams

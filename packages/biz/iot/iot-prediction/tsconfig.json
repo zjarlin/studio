@@ -1,0 +1,27 @@
+{
+  // 本包只有后端半边：契约操作内核与它的测试。没有 Vue 页面，因此不需要
+  // 前端 tsconfig，也不把 `shared/` 放进检查面。
+  //
+  // `experimentalDecorators` 与 `exactOptionalPropertyTypes` 照 `iot-alert`
+  // 的后端配置对齐，保证跨包类型面一致；本包自身不使用装饰器。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "types": ["bun"]
+  },
+  "include": ["backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

@@ -4,6 +4,7 @@ import {
   coerceIntegerText,
   legacyBodyInt,
   legacyBodyLong,
+  legacyBodyLongStrict,
   legacyBodyText,
   legacyBodyTextArray,
   receiveCrudWriteBody,
@@ -96,6 +97,67 @@ describe('receiveCrudWriteBody：19 位整数原文可从旁表取回', () => {
   test('超出 int64 的 21 位整数是 400，不是「写进一个巨大的数」', () => {
     const body = bodyOf('{"id":123456789012345678901}')
     expect(() => legacyBodyLong(body, 'id')).toThrow()
+  })
+})
+
+/**
+ * Jackson 在请求体字符串分支交给 `parseInt` / `parseLong`，两者认 Unicode 的 Nd 类。
+ * 期望值来自冻结 JVM `:48299` 的供电拓扑写请求实测：
+ *
+ * | 提交 | JVM |
+ * | --- | --- |
+ * | `{"rulePlanId":"٣١"}` | 按方案 31 处理 |
+ * | `{"rulePlanId":" ٣١ "}` | 同上（Jackson 先 trim） |
+ * | `{"rulePlanId":"+٣١"}` | 同上 |
+ * | `{"rulePlanId":"𝟑𝟏"}` | 400（补充平面按 `char` 判，代理对两半都不是数字） |
+ */
+describe('请求体整数的 Unicode 数字与 trim', () => {
+  test('`Long?` / 严格 `long` 都认 BMP 的 Unicode 十进制数字并归一成 ASCII', () => {
+    const body = bodyOf('{"id":"٣١","strict":"+١٢٣","fullwidth":"１２３","devanagari":"१२३"}')
+    expect(legacyBodyLong(body, 'id')).toBe('31')
+    expect(legacyBodyLongStrict(body, 'strict')).toBe('123')
+    expect(legacyBodyLong(body, 'fullwidth')).toBe('123')
+    expect(legacyBodyLong(body, 'devanagari')).toBe('123')
+  })
+
+  test('请求体字符串先 trim，再按 JVM 的整数判据读（查询串那条通道不 trim）', () => {
+    const body = bodyOf('{"id":" ٣١ ","plus":" +٣١ ","minus":"- ١ "}')
+    expect(legacyBodyLong(body, 'id')).toBe('31')
+    expect(legacyBodyLong(body, 'plus')).toBe('31')
+    // 符号与数字之间不能有空白：`Long.parseLong("- 1")` 同样失败。
+    expect(() => legacyBodyLong(body, 'minus')).toThrow()
+  })
+
+  test('`Int` 与 `Long` 共用字符判据，但位宽各按自己的边界判', () => {
+    const body = bodyOf('{"small":"٢١","intOverflow":"٢١٤٧٤٨٣٦٤٨","longOk":"٢١٤٧٤٨٣٦٤٨"}')
+    expect(legacyBodyInt(body, 'small')).toBe(21)
+    expect(() => legacyBodyInt(body, 'intOverflow')).toThrow()
+    expect(legacyBodyLong(body, 'longOk')).toBe('2147483648')
+  })
+
+  test('补充平面数字与内嵌空白仍是 400；混写书写系统按 JVM 逐字符判据照收', () => {
+    // JVM 21 `:48299` 实测（2026-12-08，同一端点 `POST /iot/device/topology-node`）：
+    // `Long.parseLong` 逐字符调 `Character.digit`，判据里**没有**「同一书写系统」这一条 ——
+    // `"٣1"` 读成 31、`"1٣"` 读成 13，两者都走到了业务层（「设备分类不存在」而不是格式错误）。
+    for (const raw of ['𝟑𝟏', '٣ ١', '٣١x']) {
+      expect(() => legacyBodyLong({ id: raw }, 'id')).toThrow()
+    }
+    expect(legacyBodyLong({ id: '٣1' }, 'id')).toBe('31')
+    expect(legacyBodyLong({ id: '1٣' }, 'id')).toBe('13')
+    // `Long?` 的空串走 null 档：JVM 实测 `{"rulePlanId":""}` 是业务层
+    // 「规则方案 ID 不能为空」，不是请求体格式错误。
+    expect(legacyBodyLong({ id: '' }, 'id')).toBeNull()
+    // 严格变体与宽松变体的唯一差别仍只在 null 字面量 / 空串那一档。
+    expect(legacyBodyLongStrict(bodyOf('{"id":"٣١"}'), 'id')).toBe('31')
+    expect(() => legacyBodyLongStrict(bodyOf('{"id":""}'), 'id')).toThrow()
+  })
+
+  test('`"null"` 与全空白的既有语义没有被 Unicode 支持改写', () => {
+    const body = bodyOf('{"nil":"null","blank":"  ","none":null}')
+    expect(legacyBodyLong(body, 'nil')).toBeNull()
+    expect(legacyBodyLong(body, 'blank')).toBeNull()
+    expect(legacyBodyLong(body, 'none')).toBeNull()
+    expect(() => legacyBodyLongStrict(body, 'nil')).toThrow()
   })
 })
 

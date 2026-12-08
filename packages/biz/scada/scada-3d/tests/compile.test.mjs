@@ -1,29 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildIndustrialScene } from '../frontend/views/scada/text-to-3d/industrial/compile.mjs'
 
-// three 是宿主（ui/）提供的运行时依赖，不是本包的依赖；找不到就跳过几何用例，
+// three 是宿主提供的运行时依赖，不是本包的依赖；找不到就跳过几何用例，
 // 不能让「没装宿主依赖」变成红测试。构建机装了 three 时必须真跑。
+// 用模块解析跟随 bun workspaces 的实际布局（hoisted 时在仓库根），不拼 `ui/node_modules`。
 function loadThree() {
-  let directory = dirname(fileURLToPath(import.meta.url))
-  for (let depth = 0; depth < 10; depth += 1) {
-    for (const candidate of ['ui/node_modules/three/build/three.module.js', 'node_modules/three/build/three.module.js']) {
-      const file = join(directory, candidate)
-      if (existsSync(file)) return pathToFileURL(file).href
-    }
-    const parent = resolve(directory, '..')
-    if (parent === directory) return undefined
-    directory = parent
+  try {
+    return import.meta.resolve('three')
+  } catch {
+    return undefined
   }
-  return undefined
 }
 
 const threeUrl = loadThree()
 const THREE = threeUrl ? await import(threeUrl) : undefined
-const skip = THREE ? false : '宿主未安装 three（ui/node_modules/three）'
+const skip = THREE ? false : '宿主未安装 three（仓库根 node_modules）'
 
 const NO_PARAMS = {
   fill: null, wall: null, partitions: null, bridge: null, scraper: null, blades: null, wheel: null, waterColor: null

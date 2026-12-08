@@ -54,7 +54,6 @@ import {
   type DriverSourceRow,
 } from './repository.ts'
 import {
-  libraryDescriptorOf,
   parseStoredDescriptor,
   runtimeDescriptorOfLibrary,
   serializeRuntimeDescriptor,
@@ -468,8 +467,7 @@ function translateStoreError(error: unknown, protocol: string): RuntimeDriverSer
   if (code === '23505' || code === 'SQLITE_CONSTRAINT' || code === 'SQLITE_CONSTRAINT_UNIQUE') {
     return new RuntimeDriverServiceError('PROTOCOL_CONFLICT', `协议 ${protocol} 已有一条运行期驱动`)
   }
-  return new RuntimeDriverServiceError(
-    'INVALID_INPUT',
-    error instanceof Error ? error.message : String(error),
-  )
+  // 不是已知的冲突形态就原样抛出：例如库连通性失败或表缺失。把它们折成 400
+  // 「输入不合法」会让运维去改源码，而真正要查的是数据库。
+  throw error
 }

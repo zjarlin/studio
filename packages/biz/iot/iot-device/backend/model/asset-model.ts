@@ -162,6 +162,20 @@ export interface CategoryTreeNode extends CategoryView {
   readonly children: CategoryTreeNode[]
 }
 
+/**
+ * `GET /iot/device/nodeType` 的节点：供电拓扑的设备类型树。
+ *
+ * 与 `CategoryTreeNode` 不是同一族：这一棵树是**静态枚举**投影（`PowerTopologyCategoryType`
+ * 的 `substation → low_voltage → {switch, cable, cabinet}`），节点只有 `code` / `desc`
+ * 两格加 `children`，没有分类的 `id` / `namespace` / `nodeType`。叶子也必须带
+ * `children: []` —— 实测 JVM 响应里五个节点都带这一格，省掉会让前端树控件多一层判空。
+ */
+export interface DeviceNodeTypeNodeView {
+  readonly code: string
+  readonly desc: string
+  readonly children: readonly DeviceNodeTypeNodeView[]
+}
+
 // ------------------------------------------------------------------ 设备配置
 
 /** `config.modbus`：四键恒在；数值一律转**字符串**（`502` → `"502"`）。 */
@@ -185,26 +199,38 @@ export interface DeviceConfigView {
   readonly s7: DeviceS7ConfigView | null
 }
 
-/** `displayConfig.twoDimensional`：四键恒在，数值是 float（`1` → `1.0`）。 */
+/**
+ * `displayConfig` 的一个坐标：有限数是 `number`，非有限数是 JVM 读回时的字符串。
+ *
+ * `{"type":"2d","x":"NaN"}` 在 JVM 上收下并写成 `Double.NaN`；`jsonb` 读回时
+ * Jackson 把 `NaN` 渲染成**字符串**（`:48099` 实测 `{"x":"NaN"}`）。`Infinity` /
+ * `-Infinity` 同理。TS 侧沿用这个形状：写侧把这些字符串原样收下，读侧认回字符串。
+ */
+export type DeviceDisplayCoordinate = number | 'NaN' | 'Infinity' | '-Infinity' | null
+
+/** `displayConfig.twoDimensional`：四键恒在，有限数值是 `number`。 */
 export interface DeviceTwoDimensionalView {
-  readonly x: number | null
-  readonly y: number | null
-  readonly height: number | null
-  readonly width: number | null
+  readonly x: DeviceDisplayCoordinate
+  readonly y: DeviceDisplayCoordinate
+  readonly height: DeviceDisplayCoordinate
+  readonly width: DeviceDisplayCoordinate
 }
 
 /** `displayConfig.threeDimensional`：五键恒在。 */
 export interface DeviceThreeDimensionalView {
-  readonly x: number | null
-  readonly y: number | null
-  readonly z: number | null
-  readonly angle: number | null
+  readonly x: DeviceDisplayCoordinate
+  readonly y: DeviceDisplayCoordinate
+  readonly z: DeviceDisplayCoordinate
+  readonly angle: DeviceDisplayCoordinate
   readonly moduleName: string | null
 }
 
 /**
  * `displayConfig`：`twoDimensional` / `threeDimensional` 两键**在前且恒在**，
  * **未知顶层键保留在后面**（与 `config` 不同 —— 那个丢未知键）。
+ *
+ * 库里的 tagged 形状（`{"type":"2d"}` / `{"type":"3d"}`）在读出前就折叠成这个形状，
+ * `type` 键不会出现在视图里 —— 与 JVM 反序列化器的行为一致。
  */
 export interface DisplayConfigView {
   readonly twoDimensional: DeviceTwoDimensionalView | null
@@ -475,3 +501,112 @@ export type AssetKind = 'product' | 'device' | 'product-category' | 'device-cate
 
 /** 分类两组的简写。 */
 export type CategoryKind = 'product' | 'device'
+
+// ------------------------------------------------------------- 供电拓扑六端点
+
+/**
+ * `GET /iot/device/topology` 的一台设备。
+ *
+ * 27 个标量 + `categories` + `categoryIds`（实测最全样例 29 键）。键序与
+ * {@link DeviceBriefView} **逐字相同**，末尾追加两个分类键。
+ */
+export interface DeviceTopologyDeviceView extends DeviceBriefView {
+  readonly categories: readonly CategoryView[]
+  readonly categoryIds: readonly string[]
+}
+
+/** `GET /iot/device/topology` 的一个节点：设备 + 两侧邻居。 */
+export interface DeviceTopologyNodeView {
+  readonly device: DeviceTopologyDeviceView
+  readonly parentDevices: readonly DeviceTopologyDeviceView[]
+  readonly childrenDevices: readonly DeviceTopologyDeviceView[]
+}
+
+/**
+ * 拓扑关系：比 {@link GraphRelationView} 多一个 `graphId`，且键序不同。
+ *
+ * 实测 7 键，`graphId` 在 `graphVersion` **之前**；`graphId` 为 `NULL` 时键缺席
+ * （与其余可空列同一条 NON_NULL 规则，已用 `graph_id IS NULL` 的边实测）。
+ */
+export interface DeviceTopologyRelationView {
+  readonly id: string
+  readonly createTime?: string
+  readonly updateTime?: string
+  readonly graphId?: string
+  readonly graphVersion: number
+  readonly fromNodeId: string
+  readonly toNodeId: string
+  readonly relation?: string
+}
+
+/** `GET /iot/device/topology` 的响应体。 */
+export interface DeviceTopologyGraphView {
+  readonly nodes: readonly DeviceTopologyNodeView[]
+  readonly relations: readonly DeviceTopologyRelationView[]
+}
+
+/**
+ * `GET /iot/device/treeWithDevice` 的一个节点。
+ *
+ * 17 个键**全部恒在**（与拓扑图的 NON_NULL 相反）：可空值显式输出 `null`。
+ * `id` 是路径串 `device:<id>/<id>/…`，所以多父节点在树上出现多次、各自一条路径。
+ */
+export interface DeviceTreeNodeView {
+  readonly id: string
+  readonly pid: string | null
+  readonly name: string
+  readonly deviceId: string
+  readonly parentDeviceId: string | null
+  readonly categories: readonly CategoryView[]
+  readonly canDeleteFlag: boolean
+  readonly canAddRuleFlag: boolean
+  readonly selectable: boolean
+  readonly deviceKey: string | null
+  readonly serialNumber: string | null
+  readonly deviceWorkStatus: string | null
+  readonly limitCurrent: AssetFiniteNumber | null
+  readonly address: string | null
+  readonly breadcrumbs: readonly string[]
+  readonly breadcrumbIds: readonly string[]
+  readonly children: readonly DeviceTreeNodeView[]
+}
+
+/** `GET /iot/device/treeWithDevice` 的查询参数。 */
+export interface DeviceTreeQuery {
+  readonly rulePlanId?: string | null
+  readonly categoryType?: string | null
+  readonly selectParentMode: boolean
+  readonly keyword?: string | null
+  readonly relation?: string | null
+}
+
+/** `DELETE /iot/device/topology-node` 的查询参数。 */
+export interface DeviceTopologyDeleteQuery {
+  readonly deviceId: string
+  readonly rulePlanId?: string | null
+  readonly parentDeviceId?: string | null
+  readonly relation?: string | null
+}
+
+/**
+ * `POST` / `PUT /iot/device/topology-node` 的请求体（九个字段）。
+ *
+ * 全部可空：`rulePlanId` / `categoryId` / `deviceId` 是十进制字符串（19 位不过
+ * `Number`），`limitCurrent` 是 `Double?`（`NaN` / `±Infinity` 有专门判据）。
+ */
+export interface DeviceTopologyNodeInput {
+  readonly rulePlanId?: string | null
+  readonly deviceId?: string | null
+  readonly categoryId?: string | null
+  readonly nodeType?: string | null
+  readonly deviceIds?: string | null
+  readonly name?: string | null
+  readonly pid?: string | null
+  readonly limitCurrent?: number | null
+  readonly relation?: string | null
+}
+
+/** `POST /iot/device/fast-node` 的请求体（`rulePlanId` 是 NON_NULL `Long`）。 */
+export interface FastTopologyInput {
+  readonly rulePlanId: string
+}

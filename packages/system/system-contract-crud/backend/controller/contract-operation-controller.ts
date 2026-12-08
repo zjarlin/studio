@@ -31,14 +31,16 @@
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ApiController, defineRouteApp, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import {
   contractOperationHandlerOf,
   receiveOperationBody,
   type ContractOperationDb,
+  type ContractOperationParameter,
   type ContractOperationSpec,
 } from '@zjarlin/system-api/backend'
+import { javaLongOrNullOf } from '@zjarlin/scalar-kit/shared'
 import { ContractCatalogHolder } from '../contract-snapshot.ts'
 
 /** 诊断用的基址标识（不可能是真实路径，避免被最长前缀匹配吸进来）。 */
@@ -149,53 +151,208 @@ function installAll(
 
 function install(app: AnyElysia, operation: RunnableOperation, base: string, db: Db): AnyElysia {
   const { spec, relative } = operation
-  const detail = { summary: spec.name, tags: [tagOf(base)] }
+  // `anonymous` 是**鉴权元数据**：适配器只对显式匿名路由使用匿名上下文，
+  // 其余一律要求主体。自定义操作绝大多数来自 `authenticated: true` 的契约；
+  // 漏标会让它们绕过统一的 401，甚至在内核里读到空身份后做出错误决策。
+  const detail = {
+    summary: spec.name,
+    tags: [tagOf(base)],
+    ...(spec.authenticated ? {} : { anonymous: true }),
+  }
   // 鉴权在每一条 handler 的第一行（理由与 `ContractCrudController` 逐字相同）：
   // 功能包的用例直接调 `app.handle()`，不经过适配器，那时没人保证「一定先过了鉴权」。
-  const dispatch = async (context: HttpContext, body: Readonly<Record<string, unknown>>) => {
+  const dispatch = async (
+    context: HttpContext,
+    request: Request,
+    rawBody: string,
+  ) => {
     const handler = contractOperationHandlerOf(spec.contractKey, spec.operationCode)
     if (handler === undefined) {
       // 装配期已经过滤掉了「没有内核」的操作，走到这里说明注册表在运行期被清过一次
       // （只可能发生在用例里）。回 404 与「端点不存在」同形，不是 500。
       throw new Error(`system-contract-crud: 契约操作 ${spec.contractKey}#${spec.operationCode} 没有内核`)
     }
+    const body = operationInputOf(spec, request, rawBody)
     // 收窄成 `ContractOperationDb`：内核能拿到的能力面越小，「顺手写裸 SQL」就越不可能。
     return handler(db as ContractOperationDb, context, body)
   }
   switch (spec.method) {
     case 'GET':
-      // `GET` 没有请求体：给 `{}` 而不是 `undefined`，让内核签名只有一种形状。
-      return app.get(relative, ({ context }) => dispatch(context, {}), { detail })
+      // `GET` 不读请求体；契约里若声明了 query 参数，照样按声明绑定。
+      return app.get(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
     case 'POST':
-      return app.post(
-        relative,
-        ({ context, rawBody, request }) => dispatch(context, receiveOperationBody(rawBody, request.headers.get('content-type'))),
-        { detail },
-      )
+      return app.post(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
     case 'PUT':
-      return app.put(
-        relative,
-        ({ context, rawBody, request }) => dispatch(context, receiveOperationBody(rawBody, request.headers.get('content-type'))),
-        { detail },
-      )
+      return app.put(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
     case 'DELETE':
-      // `DELETE` 的请求体是**可选**的（`DELETE /infra/file/delete?id=` 就没有体）。
-      // 用宽容的读法而不是 `receiveOperationBody`：后者对空体回 400、也会判
-      // `content-type`，那会让一条 JVM 上能过的 DELETE 变成 400 —— JVM 的
-      // `DELETE` 读的是 query，不看这两个。判据：空体 = `{}`，非空就必须是 JSON 对象。
-      return app.delete(relative, ({ context, rawBody }) => dispatch(context, optionalJsonBody(rawBody)), { detail })
+      // `DELETE` 的请求体是**可选**的（`DELETE /infra/file/delete?id=` 就没有体），
+      // 但契约参数照旧要绑：`/iot/device-topology-domain/delete-node` 的四个参数
+      // 全在 query。请求体若声明成 `null` 同样按空对象处理。
+      return app.delete(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
   }
 }
 
 /**
- * `DELETE` 的请求体：空 → `{}`，非空就必须是 JSON 对象。
+ * 一次契约操作的入参：**请求体按契约读**，query/path/header 参数按契约合入。
  *
- * 与 `receiveOperationBody` 的差别只有「空体」这一条，而它是有实测依据的：
- * JVM 的 `DELETE` 操作读的是 `call.parameters`（query），请求体通常是空的。
- * 把空体判成 400 会让 `/infra/file/delete?id=` 那条从 200 变 400。
+ * ## 为什么不能只透传请求体
+ *
+ * 冻结的生成控制器先按 `operation.parameters` 逐条绑定（`requiredLowcodeParameter`
+ * / `lowcodeParameter`），再去读 `requestBody`。`/ai/power/fault-prediction/process`
+ * 的 `id` 声明在 query，`start-processing` 则**连请求体都没有**。只透传体的写法
+ * 会让前者读不到 `id`、后者在空体上被 `receiveOperationBody()` 拒成 400 ——
+ * 而契约明明写着这条端点不读请求体。
+ *
+ * ## 合并顺序：请求体在前、契约参数在后
+ *
+ * 参数是**路径/查询/头**上的独立来源，与体里的同名键不是同一件事。契约参数覆盖
+ * 体里的同名键，因为冻结生成器把它们作为独立形参传给服务；内核拿到的是一个入参
+ * 映射，出现同名时只有「契约声明的那个来源」才可能是对的。
+ *
+ * ## 请求体三种形状
+ *
+ * | 契约 | 处置 |
+ * | --- | --- |
+ * | `requestBody === null` | 不读体，给 `{}`（`start-processing` / 所有 GET） |
+ * | `requestBody.required === true` | 必须 JSON 体，否则 `请求体缺失、格式错误…` |
+ * | `requestBody.required === false` | 空体给 `{}`，非空仍必须是 JSON 对象 |
+ *
+ * `DELETE` 的旧行为（空体 = `{}`）因此被 `requestBody === null` 这条统一覆盖；
+ * 两条 `DELETE` 契约都没有声明请求体，结果不变。
  */
-function optionalJsonBody(raw: string): Readonly<Record<string, unknown>> {
-  return raw.trim().length === 0 ? {} : receiveOperationBody(raw)
+function operationInputOf(
+  spec: ContractOperationSpec,
+  request: Request,
+  rawBody: string,
+): Readonly<Record<string, unknown>> {
+  const declared = operationBodyOf(spec, request, rawBody)
+  if (spec.parameters.length === 0) return declared
+  const bound: Record<string, unknown> = {}
+  for (const parameter of spec.parameters) {
+    const value = parameterValueOf(parameter, request)
+    if (value !== undefined) bound[parameter.name] = value
+  }
+  return { ...declared, ...bound }
+}
+
+/**
+ * 按契约声明读请求体。
+ *
+ * `contentType` 的判据仍由 `receiveOperationBody()` 负责：它复刻的是 Ktor
+ * `ContentNegotiation` 在反序列化阶段的拒绝，比契约里写的 `contentType` 字符串
+ * 更严格也更准确（大小写、参数、逗号分隔）。契约字段只决定**要不要读**。
+ */
+function operationBodyOf(
+  spec: ContractOperationSpec,
+  request: Request,
+  rawBody: string,
+): Readonly<Record<string, unknown>> {
+  const declared = spec.requestBody
+  if (declared === null) return {}
+  if (declared.required) {
+    return receiveOperationBody(rawBody, request.headers.get('content-type'))
+  }
+  return rawBody.trim().length === 0
+    ? {}
+    : receiveOperationBody(rawBody, request.headers.get('content-type'))
+}
+
+/**
+ * 一条契约参数的运行期值。
+ *
+ * 判据逐条对齐冻结生成器的 `adapterExpression` / Ktor 委托：
+ *
+ * | 契约 | 读法 | 失败 |
+ * | --- | --- | --- |
+ * | `PATH` | Elysia 已解开的路由参数 | — |
+ * | `QUERY` | `URLSearchParams.getAll()`（重复键按 Ktor 的 `List` 语义） | 重复 + 非数组 = 400 |
+ * | `HEADER` | `request.headers.get()` | — |
+ * | `COOKIE` | 不绑（当前没有已注册操作使用） | — |
+ *
+ * 必填缺失抛 `请求参数 <name> 不能为空`，整数格式错抛 `请求参数 <name> 格式错误`。
+ * 这两句是 `PlatformWeb.kt` 的 `MissingRequestParameterException` /
+ * `ParameterConversionException` 翻译结果，见 `legacy-parameters.ts`。
+ *
+ * `string` 类型**不 trim**：Ktor 只判 `isBlank()`，取值仍是原文。
+ */
+function parameterValueOf(parameter: ContractOperationParameter, request: Request): unknown {
+  const raw = parameterRawValueOf(parameter, request)
+  if (raw === undefined || raw === null) {
+    if (parameter.required) throw missingParameterError(parameter.name)
+    return undefined
+  }
+  if (parameter.type === 'array') {
+    const values = Array.isArray(raw) ? raw : [raw]
+    if (values.length === 0) {
+      if (parameter.required) throw missingParameterError(parameter.name)
+      return undefined
+    }
+    return values.map((value) => scalarParameterOf(parameter, value))
+  }
+  const text = Array.isArray(raw) ? raw[0] : raw
+  if (text === undefined) {
+    if (parameter.required) throw missingParameterError(parameter.name)
+    return undefined
+  }
+  if (parameter.required && text.trim().length === 0) throw missingParameterError(parameter.name)
+  if (!parameter.required && text.trim().length === 0) return undefined
+  return scalarParameterOf(parameter, String(text))
+}
+
+/** 参数原文：数组只对 `QUERY` 出现（重复键），其余来源都是单值。 */
+function parameterRawValueOf(
+  parameter: ContractOperationParameter,
+  request: Request,
+): string | readonly string[] | undefined {
+  const query = new URL(request.url).searchParams
+  switch (parameter.location) {
+    case 'QUERY': {
+      const values = query.getAll(parameter.name)
+      if (values.length === 0) return undefined
+      if (parameter.type === 'array') return values
+      if (values.length > 1) throw formatParameterError(parameter.name)
+      return values[0]
+    }
+    case 'PATH':
+      // 路由参数由 Elysia 解开；`defineRouteApp` 的处理器只拿到 `request`/`path`，
+      // 不暴露 `params`。当前没有已注册的 PATH 参数操作，读到就按缺席处理。
+      return undefined
+    case 'HEADER':
+      return request.headers.get(parameter.name) ?? undefined
+    case 'COOKIE':
+    case 'BODY':
+      return undefined
+  }
+}
+
+/** 标量参数按契约 `type` 转换；整数/长整数保持十进制字符串。 */
+function scalarParameterOf(parameter: ContractOperationParameter, text: string): unknown {
+  switch (parameter.type) {
+    case 'integer': {
+      const parsed = javaLongOrNullOf(text)
+      if (parsed === null) throw formatParameterError(parameter.name)
+      return parsed
+    }
+    case 'number': {
+      const parsed = Number(text)
+      if (!Number.isFinite(parsed)) throw formatParameterError(parameter.name)
+      return parsed
+    }
+    case 'boolean':
+      if (text === 'true') return true
+      if (text === 'false') return false
+      throw formatParameterError(parameter.name)
+    default:
+      return text
+  }
+}
+
+function missingParameterError(name: string): Error {
+  return platformError('validation', `请求参数 ${name} 不能为空`)
+}
+
+function formatParameterError(name: string): Error {
+  return platformError('validation', `请求参数 ${name} 格式错误`)
 }
 
 /**

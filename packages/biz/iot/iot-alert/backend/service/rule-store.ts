@@ -9,6 +9,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
   RuleCompileResult,
   RuleDraft,
@@ -24,6 +25,11 @@ type Row = Record<string, unknown>
 export interface RuleVersionRow extends RuleVersion {
   readonly dsl: unknown
   readonly queryPlan: unknown
+}
+
+/** 一次 episode 状态迁移的结果；只暴露规则执行链需要的稳定编号。 */
+export interface RuleEpisodeRef {
+  readonly id: string
 }
 
 @Single()
@@ -200,10 +206,14 @@ export class RuleStore {
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
     const result = await this.db.query(
       d.sql(`UPDATE iot_rule_definition SET deleted=1, status='ARCHIVED', update_time=${d.nowExpr()} `
-        + `WHERE ${idSlot} AND ${tenantSlot}`),
+        + `WHERE ${idSlot} AND ${tenantSlot} AND deleted=0`),
       b.bindings,
     )
-    return result.rowCount > 0
+    // 冻结 Kotlin `delete()` 在命中 0 行时 `check(updated == 1) { "规则不存在" }`，
+    // 而不是把布尔 false 当成成功结果返回。端点若回 200 + false，前端会以为
+    // 删除成功；记录不存在与记录属于别的租户都必须报同一条「规则不存在」。
+    if (result.rowCount === 0) throw platformError('validation', '规则不存在')
+    return true
   }
 
   /**
@@ -447,6 +457,103 @@ export class RuleStore {
     }))
   }
 
+  /**
+   * 按（规则版本，根对象）维护 episode。
+   *
+   * 冻结 Kotlin 的 `RuleEngineStore.updateEpisode()` 对首次命中插入 ACTIVE，
+   * 条件回落时改成 RECOVERED。TS 侧的表同时有 `(rule_version_id, scope_object_id)`
+   * 唯一约束和「每对象一条 ACTIVE」的部分唯一索引，因此再次命中不能照搬 Kotlin
+   * 的「另插一行」：那会撞唯一约束。这里复用同一行，把已恢复的 episode 重新打开，
+   * 既保留执行记录与告警对同一 episode 的引用，也不会留下第二条同对象 episode。
+   *
+   * 首次命中与状态更新都用单条 SQL 完成。PostgreSQL 的并发 `run()` 可能同时看到
+   * 无 episode；`ON CONFLICT` 让后到者改成更新，不会把一条规则执行变成唯一键异常。
+   */
+  async updateEpisode(input: {
+    ruleVersionId: string
+    scopeObjectId: string
+    scopeObjectName: string
+    matched: boolean
+    matchRatio: number | null
+    matchedCount: number | null
+    totalCount: number | null
+    tenantId: string | null
+    /** 本次求值时刻；episode、告警与执行记录共用同一个时间点。 */
+    evaluatedAt: string
+  }): Promise<RuleEpisodeRef | null> {
+    if (!decimalId(input.ruleVersionId) || input.scopeObjectId.trim() === '') return null
+    const d = this.dialect
+    // 调用方传的是执行记录使用的求值时刻；两种方言都绑定同一份值，
+    // 不靠数据库时钟各自取时。SQLite 的时间列存毫秒整数，PG 存 ISO 文本。
+    const evaluatedTimeValue = timeBindingOf(d, input.evaluatedAt)
+    const b = d.bindings()
+    if (input.matched) {
+      const id = nextId()
+      // 绑定顺序必须与 SQL 文本顺序一致：SQLite 的 `?` 按出现顺序取值，
+      // 不能因为生成编号在函数内较晚构造，就把 id 放到其它参数之后绑定。
+      const idSlot = b.add(id)
+      const versionSlot = b.add(input.ruleVersionId)
+      const scopeSlot = b.add(input.scopeObjectId)
+      const nameSlot = b.add(input.scopeObjectName)
+      // SQLite 的每个 `?` 都算独立参数，即使需要写入相同的时刻也必须分别绑定；
+      // PostgreSQL 的编号占位符可以重复，但为保持两种方言的 SQL 形状一致，
+      // 这里同样按出现顺序绑定。
+      const startedSlot = b.add(evaluatedTimeValue)
+      const lastEvaluatedSlot = b.add(evaluatedTimeValue)
+      const ratioSlot = b.add(input.matchRatio)
+      const matchedSlot = b.add(input.matchedCount)
+      const totalSlot = b.add(input.totalCount)
+      const tenantSlot = b.add(validTenantOrNull(input.tenantId))
+      const { rows } = await this.db.query<Row>(
+        d.sql(
+          `INSERT INTO iot_rule_episode(id, rule_version_id, scope_object_id, scope_object_name, `
+          + `state, started_at, last_evaluated_at, ended_at, end_reason, match_ratio, `
+          + `matched_count, total_count, tenant_id) `
+          + `VALUES (${idSlot},${versionSlot},${scopeSlot},${nameSlot},'ACTIVE',`
+          + `${startedSlot},${lastEvaluatedSlot},NULL,NULL,${ratioSlot},${matchedSlot},${totalSlot},`
+          + `${tenantSlot}) `
+          + `ON CONFLICT(rule_version_id, scope_object_id) DO UPDATE SET `
+          + `scope_object_name=excluded.scope_object_name, state='ACTIVE', `
+          + `started_at=CASE WHEN iot_rule_episode.state='ACTIVE' `
+          + `THEN iot_rule_episode.started_at ELSE excluded.started_at END, `
+          + `last_evaluated_at=excluded.last_evaluated_at, ended_at=NULL, end_reason=NULL, `
+          + `match_ratio=excluded.match_ratio, matched_count=excluded.matched_count, `
+          + `total_count=excluded.total_count, tenant_id=excluded.tenant_id `
+          + `RETURNING ${d.idColumn('id', 'id')}`,
+        ),
+        b.bindings,
+      )
+      const row = rows[0]
+      return row === undefined ? null : { id: String(row.id) }
+    }
+
+    // 未命中只在已有 episode 上收敛状态；没有历史 episode 时返回 null，
+    // 与 Kotlin 的 `else -> null` 一致。
+    const nameSlot = b.add(input.scopeObjectName)
+    const lastEvaluatedSlot = b.add(evaluatedTimeValue)
+    const endedSlot = b.add(evaluatedTimeValue)
+    const ratioSlot = b.add(input.matchRatio)
+    const matchedSlot = b.add(input.matchedCount)
+    const totalSlot = b.add(input.totalCount)
+    const versionSlot = b.add(input.ruleVersionId)
+    const scopeSlot = b.add(input.scopeObjectId)
+    const { rows } = await this.db.query<Row>(
+      d.sql(
+        `UPDATE iot_rule_episode SET scope_object_name=${nameSlot}, `
+        + `state=CASE WHEN state='ACTIVE' THEN 'RECOVERED' ELSE state END, `
+        + `last_evaluated_at=${lastEvaluatedSlot}, `
+        + `ended_at=CASE WHEN state='ACTIVE' THEN ${endedSlot} ELSE ended_at END, `
+        + `end_reason=CASE WHEN state='ACTIVE' THEN 'RECOVERED' ELSE end_reason END, `
+        + `match_ratio=${ratioSlot}, matched_count=${matchedSlot}, total_count=${totalSlot} `
+        + `WHERE rule_version_id=${versionSlot} AND scope_object_id=${scopeSlot} `
+        + `RETURNING ${d.idColumn('id', 'id')}`,
+      ),
+      b.bindings,
+    )
+    const row = rows[0]
+    return row === undefined ? null : { id: String(row.id) }
+  }
+
   async saveExecution(input: {
     ruleVersionId: string
     episodeId: string | null
@@ -464,13 +571,17 @@ export class RuleStore {
     const d = this.dialect
     const b = d.bindings()
     const id = nextId()
+    // 执行记录与 episode 共用同一份方言时间形状：SQLite 写毫秒整数，
+    // PostgreSQL 写 ISO 文本。不能一份写整数、另一份写文本，否则同一
+    // 求值时刻在两个列里的存储类型和排序语义会分叉。
+    const evaluatedAtValue = timeBindingOf(d, input.evaluatedAt)
     await this.db.query(
       d.sql(
         `INSERT INTO iot_rule_execution(id, rule_version_id, episode_id, trigger_mode, matched, `
         + `evaluated_at, duration_millis, root_object_id, root_object_name, facts, evidence, `
         + `action_results, tenant_id) VALUES (${b.add(id)},${b.add(input.ruleVersionId)},`
         + `${b.add(input.episodeId)},${b.add(input.triggerMode)},${b.add(input.matched ? 1 : 0)},`
-        + `${b.add(input.evaluatedAt)},${b.add(input.durationMillis)},${b.add(input.rootObjectId)},`
+        + `${b.add(evaluatedAtValue)},${b.add(input.durationMillis)},${b.add(input.rootObjectId)},`
         + `${b.add(input.rootObjectName)},${jsonParam(d, b.add(JSON.stringify(input.facts)))},`
         + `${jsonParam(d, b.add(JSON.stringify(input.evidence)))},`
         + `${jsonParam(d, b.add(JSON.stringify(input.actionResults)))},${b.add(input.tenantId)})`,
@@ -493,6 +604,12 @@ export class RuleStore {
   }
 
   async executions(ruleId: string, limit: number, tenantId: string | null = null): Promise<RuleExecution[]> {
+    // 冻结 Kotlin `executionsByRule()`：`require(limit in 1..500)`，越界报
+    // 「查询条数须为 1 至 500」。此前这里静默钳制到 1..1000，调用方无法察觉
+    // 传入的 1000 被截成 1000、传入的 0 被悄悄改成 1 条。
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw platformError('validation', '查询条数须为 1 至 500')
+    }
     const d = this.dialect
     const b = d.bindings()
     const ruleSlot = d.idEquals('v.rule_id', ruleId, b)
@@ -510,7 +627,7 @@ export class RuleStore {
       + `ON ${d.idColumn('e.rule_version_id')} = ${d.idColumn('v.id')} `
       + `JOIN iot_rule_definition d ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE ${ruleSlot} AND ${executionTenant} AND ${versionTenant} AND ${definitionTenant} `
-      + `ORDER BY e.evaluated_at DESC LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      + `ORDER BY e.evaluated_at DESC LIMIT ${b.add(limit)}`,
       b.bindings,
     )
     return rows.map((row) => ({
@@ -606,6 +723,19 @@ function nowPlus(d: RuleSql, leaseSlot: string): string {
 
 function jsonParam(d: RuleSql, placeholder: string): string {
   return d.isSqlite ? placeholder : `${placeholder}::jsonb`
+}
+
+/**
+ * 求值时刻的方言绑定值。
+ *
+ * 同一次求值会写 episode 与执行记录两处时间列；两处必须走这一个函数，
+ * 否则 SQLite 上会出现「episode 是毫秒整数、execution 是 ISO 文本」的分叉。
+ * 非法或空文本按当前时刻兜底，调用方仍拿到同一份值。
+ */
+function timeBindingOf(d: RuleSql, text: string): string | number {
+  const normalized = text.trim() === '' ? new Date().toISOString() : text
+  const millis = Date.parse(normalized)
+  return d.timeValue(Number.isFinite(millis) ? millis : Date.now())
 }
 
 /**

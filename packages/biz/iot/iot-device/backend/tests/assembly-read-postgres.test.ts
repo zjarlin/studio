@@ -242,6 +242,7 @@ const SCHEMA: readonly string[] = [
     kind TEXT NOT NULL,
     interaction_key TEXT NOT NULL,
     state TEXT NOT NULL,
+    execution_token TEXT,
     input JSONB,
     result JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -568,10 +569,10 @@ describe.skipIf(url === undefined)('组件库（真 PostgreSQL）', () => {
   test('list：MODEL 边回填 modelId，中文关键字走 LOWER(...) LIKE', async () => {
     await withFixture(async ({ db }) => {
       const service = new ComponentCatalogService(db)
-      const all = await service.list(null, '7')
+      const all = await service.list(null, 500, '7')
       expect(all).toHaveLength(1)
       expect(all[0]?.modelId).toBe(COMPONENT_MODEL)
-      expect((await service.list('水', '7')).map((item) => item.id)).toEqual([CATALOG])
+      expect((await service.list('水', 500, '7')).map((item) => item.id)).toEqual([CATALOG])
     })
   })
 
@@ -679,7 +680,7 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
         propertyId: FLOW,
         from: new Date(AT[0]).toISOString(),
         to: new Date(AT[2] + 1).toISOString(),
-        bucketMillis: 60_000,
+        bucketMillis: '60000',
       })
       // 三个采样正好各占一个 60s 桶（间隔恰好 60s，桶起点按窗口起点对齐）。
       expect(buckets.length).toBe(3)

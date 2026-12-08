@@ -1,7 +1,6 @@
 <template>
     <div v-if="config" class="points-panel">
-        <div class="heading"><strong>{{ t('iotAssembly.propertyPoints') }}</strong><span class="hint">{{
-            t('iotAssembly.propertyPointsHint') }}</span></div>
+        <div class="heading"><strong>{{ t('iotAssembly.propertyPoints') }}</strong></div>
         <template v-if="unmapped.length">
             <el-alert :title="t('iotAssembly.unmappedHint')" type="warning" :closable="false" />
             <el-table :data="unmapped" border>
@@ -155,7 +154,6 @@ function remap(point: PropertyConfiguration, key: string) {
     flex-wrap: wrap;
 }
 
-.hint,
 small {
     color: var(--el-text-color-secondary);
 }

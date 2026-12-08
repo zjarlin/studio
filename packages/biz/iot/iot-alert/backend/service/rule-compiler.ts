@@ -40,10 +40,28 @@ export interface FactCatalogView {
   readonly actions: readonly string[]
 }
 
+/**
+ * 编译产物里的查询计划。
+ *
+ * 与 `RuleCompileResult.queryPlan` 同形，额外保留窗口与聚合指标：周期复判要按
+ * `window` 回看历史采样，`scheduledJob` 不能只拿一份被裁掉窗口的投影再去猜。
+ */
+export interface CompiledQueryPlan {
+  readonly rootFact: string
+  readonly fields: readonly string[]
+  readonly estimatedObjects: number
+  readonly estimatedTelemetryPoints: number
+  readonly estimatedCost: string
+  readonly window: { readonly type: string; readonly duration: string; readonly step?: string } | null
+  readonly aggregate: string | null
+  readonly baseline: unknown
+}
+
 export interface CompiledRule {
   readonly dsl: RuleDsl
   readonly fields: readonly string[]
   readonly actionIds: readonly string[]
+  readonly queryPlan: CompiledQueryPlan
 }
 
 const RULE_CODE = /^[a-z][a-z0-9_]{2,63}$/
@@ -81,10 +99,29 @@ export class RuleCompiler {
       const error = result.issues.find((issue) => issue.severity === 'ERROR')
       throw new Error(error?.message ?? '规则校验失败')
     }
+    const queryPlan = result.queryPlan
     return {
       dsl: { ...dsl, dslVersion: '1.0' },
-      fields: result.queryPlan?.fields ?? [],
+      fields: queryPlan?.fields ?? [],
       actionIds: dsl.then.map((action) => action.id),
+      queryPlan: {
+        rootFact: queryPlan?.rootFact ?? dsl.scope.rootFact ?? '',
+        fields: queryPlan?.fields ?? [],
+        estimatedObjects: queryPlan?.estimatedObjects ?? 0,
+        estimatedTelemetryPoints: queryPlan?.estimatedTelemetryPoints ?? 0,
+        estimatedCost: queryPlan?.estimatedCost ?? 'LOW',
+        // 单事实条件规则没有窗口；聚合规则必须有。保留 null 而不是空对象，
+        // 让周期执行能区分“未配置窗口”和“窗口时长为零”。
+        window: present(dsl.when.window)
+          ? {
+            type: dsl.when.window.type,
+            duration: dsl.when.window.duration,
+            ...(present(dsl.when.window.step) ? { step: dsl.when.window.step } : {}),
+          }
+          : null,
+        aggregate: present(dsl.when.having) ? dsl.when.having.metric : null,
+        baseline: present(dsl.when.baseline) ? dsl.when.baseline : null,
+      },
     }
   }
 

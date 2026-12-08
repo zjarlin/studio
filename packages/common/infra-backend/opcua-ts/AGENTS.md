@@ -42,9 +42,12 @@
   `read()` 命中缓存即返回，未命中（首帧/新点位）才直读并 `put()` 回填。缓存只在会话生命周期内有效。
   事件回调是 `on('changed', DataValue)`，归一走 `dataValueToReading()`（与直读同口径）。
 - **EVENTS 是独立可选能力**：`OpcUaSession` 实现 `DeviceEventSource.subscribeEvents()`
-  （独立接口，不进 DeviceSession 最小集），用 `constructEventFilter(fields)` 建 EventFilter，
-  `attributeId: AttributeIds.EventNotifier`，事件回调是 `on('changed', Variant[])`（**不是** `on('event')`），
-  按字段名顺序 `neutralValue` 映射成 Record。返回的取消函数 terminate 单个监控项，不影响 OBSERVE。
+  （独立接口，不进 DeviceSession 最小集），由 `opcua-subscription.ts` 的 `eventFilterOf(fields)`
+  按冻结 Kotlin 口径把字段名用 `/` 拆成浏览路径（不能直接交 node-opcua 的
+  `constructEventFilter()`，它只按 `.` 拆），并保留 `ConditionId` 取条件实例 NodeId 的特殊语义；
+  空路径段在建 subscription 前明确拒绝。监控项用 `attributeId: AttributeIds.EventNotifier`，
+  事件回调是 `on('changed', Variant[])`（**不是** `on('event')`），按字段名顺序
+  `neutralValue` 映射成 Record。返回的取消函数 terminate 单个监控项，不影响 OBSERVE。
 - `createOpcUaDeviceClient()` 标 `supportsInvoke: true` 与 `supportsEvents: true`；
   OBSERVE 由 `subscribe(addresses)` 承担，没有独立的 `supportsObserve` 标志。
   descriptor 声明 READ/WRITE/INVOKE/OBSERVE/EVENTS。

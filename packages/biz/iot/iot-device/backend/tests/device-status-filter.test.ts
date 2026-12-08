@@ -275,7 +275,7 @@ describe('设备 page 的查询参数白名单', () => {
         return { list: [], total: '0' }
       },
     }
-    const routes = new AssetRoutes(read as never, {} as never, {} as never)
+    const routes = new AssetRoutes(read as never, {} as never, {} as never, {} as never)
     root.di.bindInstance(GRM_DB, {} as never)
     const request = new Request(
       'http://contract.test/iot/device/page?pageNo=1&pageSize=10&deviceStatus=ONLINE&status=0',

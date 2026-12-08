@@ -69,7 +69,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/iot-device-ui` | `biz/iot/iot-device` | 产品与设备、分类、物模型、装配、协议接入与采集运行时 | `@zjarlin/iot-driver-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
 | `@zjarlin/iot-data-ui` | `biz/iot/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点）；另有独立 npm 形态（采集 SPI + 一行渲染 + 路由注册） | `@zjarlin/cordis-ext`、`@zjarlin/http`、`@zjarlin/plugin-market`（仅宿主半边；独立形态只 peer `vue` / `element-plus` / `vue-router`） | ✅ | ✅ |
-| `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动插件列表/详情（上传、重载、试读）+ 驱动连接配置 | `@zjarlin/ui-kit` | ✅ | ✅ |
+| `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动目录 / 能力清单 / 试连 + 驱动连接配置 + **运行期 TS 驱动**（`/iot/driver/runtime`：矩阵、Monaco 作者面、启停） | `@zjarlin/ui-kit`、`@zjarlin/plc4x-ts` | ✅ | ✅ |
 | `@zjarlin/scada-kernel` | `biz/scada-kernel` | 组态场景模型、图元目录与纯协议（零 Vue / 零 HTTP / 零路由） | `@zjarlin/canvas-kernel` | ✅ | — |
 | `@zjarlin/scada-host` | `biz/scada-host` | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 | `@zjarlin/scada-kernel`、`@zjarlin/canvas-kernel`、`@zjarlin/online-openapi-ui` | ✅ | — |
 | `@zjarlin/scada-widgets` | `biz/scada-widgets` | 组态图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值 | `@zjarlin/canvas-kernel`、`@zjarlin/ui-kit` | ✅ | — |

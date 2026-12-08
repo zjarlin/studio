@@ -45,6 +45,15 @@ const SCHEMA = [
     published_by BIGINT, published_at TIMESTAMPTZ NOT NULL, tenant_id BIGINT,
     UNIQUE(rule_id, version)
   )`,
+  `CREATE TABLE iot_rule_episode (
+    id BIGINT PRIMARY KEY, rule_version_id BIGINT NOT NULL, scope_object_id TEXT NOT NULL,
+    scope_object_name TEXT NOT NULL, state TEXT NOT NULL, started_at TIMESTAMPTZ NOT NULL,
+    last_evaluated_at TIMESTAMPTZ NOT NULL, ended_at TIMESTAMPTZ, end_reason TEXT,
+    match_ratio DOUBLE PRECISION, matched_count BIGINT, total_count BIGINT, tenant_id BIGINT,
+    UNIQUE(rule_version_id, scope_object_id)
+  )`,
+  `CREATE UNIQUE INDEX uk_iot_rule_episode_active
+    ON iot_rule_episode(rule_version_id, scope_object_id) WHERE state='ACTIVE'`,
   `CREATE TABLE iot_rule_execution (
     id BIGINT PRIMARY KEY, rule_version_id BIGINT NOT NULL, episode_id BIGINT,
     trigger_mode TEXT NOT NULL, matched INTEGER NOT NULL, evaluated_at TIMESTAMPTZ NOT NULL,
@@ -284,13 +293,30 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
       rule_code: 'event_alarm',
     })
 
+    const episode = await f.db.query<Record<string, unknown>>(
+      'SELECT id::text AS id, state, scope_object_id, tenant_id::text AS tenant_id, '
+      + 'match_ratio, matched_count, total_count, started_at::text AS started_at, '
+      + 'last_evaluated_at::text AS last_evaluated_at, ended_at::text AS ended_at FROM iot_rule_episode',
+    )
+    expect(episode.rows).toHaveLength(1)
+    expect(episode.rows[0]).toMatchObject({
+      state: 'ACTIVE',
+      scope_object_id: DEVICE,
+      tenant_id: TENANT,
+      ended_at: null,
+    })
+
     const execution = await f.db.query<Record<string, unknown>>(
-      'SELECT trigger_mode, matched, tenant_id::text AS tenant_id, facts::text AS facts FROM iot_rule_execution',
+      'SELECT trigger_mode, matched, episode_id::text AS episode_id, tenant_id::text AS tenant_id, '
+      + 'evaluated_at::text AS evaluated_at, facts::text AS facts FROM iot_rule_execution',
     )
     expect(execution.rows).toHaveLength(1)
     expect(execution.rows[0]?.trigger_mode).toBe('EVENT')
     expect(execution.rows[0]?.matched).toBe(1)
     expect(execution.rows[0]?.tenant_id).toBe(TENANT)
+    // 执行记录必须引用真实 episode，而不是恒为 NULL；同一轮求值两处时间一致。
+    expect(execution.rows[0]?.episode_id).toBe(episode.rows[0]?.id)
+    expect(String(execution.rows[0]?.evaluated_at)).toBe(String(episode.rows[0]?.last_evaluated_at))
     expect(String(execution.rows[0]?.facts)).toContain('9007199254740993')
 
     const outbox = await f.db.query<Record<string, unknown>>(

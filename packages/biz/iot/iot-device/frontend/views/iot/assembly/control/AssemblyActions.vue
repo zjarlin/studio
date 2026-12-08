@@ -1,6 +1,5 @@
 <template>
     <div v-if="config" class="actions-panel">
-        <el-alert title="动作可绑定原生方法，也可按顺序写入、等待反馈和延时。多个步骤不保证原子执行；失败时保留已完成步骤。" type="info" :closable="false" />
         <div class="heading"><strong>动作绑定</strong><el-select placeholder="添加模型动作" @change="addAction"><el-option
                     v-for="a in availableActions" :key="a.key" :value="a.key"
                     :label="`${a.title} (${a.key})`" /></el-select></div>
@@ -126,7 +125,4 @@ function moveUp(action: ActionBinding, index: number) {
     margin-top: 12px;
 }
 
-.hint {
-    color: var(--el-text-color-secondary);
-}
 </style>

@@ -1,5 +1,13 @@
 import type { ServiceToken } from '@zjarlin/cordis-ext/backend'
-import type { AuthConfig, AuthRepository, PasswordHasher, PasswordVerifier } from './types.ts'
+import type {
+  AuthConfig,
+  AuthRepository,
+  PasswordHasher,
+  PasswordVerifier,
+  RegisteredIdentity,
+  RegistrationApi,
+  RegistrationCommand,
+} from './types.ts'
 
 /**
  * 认证服务要的三样东西，都由**宿主**提供，本包只声明形状。
@@ -46,5 +54,19 @@ export const AUTH_CONFIG: ServiceToken<AuthConfig> =
  */
 export const AUTH_PASSWORD_PORT: ServiceToken<PasswordVerifier & PasswordHasher> =
   Symbol.for('zjarlin.system-auth.password') as ServiceToken<PasswordVerifier & PasswordHasher>
+
+/**
+ * 用户注册能力的可选端口。
+ *
+ * 认证包只声明「给我一个注册实现」的形状，具体落库在 `system-user`。没有绑定
+ * 时 `AuthController` 不注册 `POST /register`，与 Kotlin
+ * `registrationProviders.singleOrNull() ?: return` 一致。
+ *
+ * 用抽象类而不是 interface：`@Single(RegistrationProvider)` 需要运行期的值，
+ * 接口在编译后被擦除，无法作为容器 token。
+ */
+export abstract class RegistrationProvider implements RegistrationApi {
+  abstract register(command: RegistrationCommand): Promise<RegisteredIdentity>
+}
 
 export type { AuthConfig, AuthRepository }

@@ -61,7 +61,7 @@ function sqliteHarness(options: {
   const raw = new Database(':memory:')
   raw.exec(`
     CREATE TABLE iot_device (
-      id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER,
+      id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
       product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE iot_node (
@@ -72,6 +72,13 @@ function sqliteHarness(options: {
       device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
       PRIMARY KEY(device_node_id, identifier)
     );
+    CREATE TABLE base_node_relation (
+      from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+    );
+    CREATE TABLE iot_product (
+      id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE iot_fault_alarm (
       id INTEGER PRIMARY KEY, create_time INTEGER, update_time INTEGER, tenant_id INTEGER,
       deleted INTEGER NOT NULL DEFAULT 0, alarm_content TEXT, alarm_level TEXT,
@@ -84,8 +91,8 @@ function sqliteHarness(options: {
       tenant_id INTEGER, alarm_id INTEGER, event_type TEXT, from_state TEXT,
       to_state TEXT, note TEXT, occurred_at INTEGER
     );
-    INSERT INTO iot_device(id, name, device_key, status, product_id, tenant_id, deleted)
-      VALUES (${DEVICE_ID}, '1号泵', 'PUMP-001', 0, 1001, ${TENANT_ID}, 0);
+    INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+      VALUES (${DEVICE_ID}, '1号泵', 'PUMP-001', 1, 'OFFLINE', 1001, ${TENANT_ID}, 0);
     INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
       VALUES (${NODE_ID}, 'iot_device', ${DEVICE_ID}, 0, ${TENANT_ID});
   `)
@@ -134,6 +141,7 @@ function sqliteHarness(options: {
     },
   }
   const notifications: Row[] = []
+  const executions: Row[] = []
   const notification = {
     dispatch: async (event: Row): Promise<void> => {
       notifications.push(event)
@@ -147,7 +155,11 @@ function sqliteHarness(options: {
       dsl,
       tenantId: TENANT_ID,
     }),
-    saveExecution: async (input: Row) => input,
+    updateEpisode: async () => ({ id: '77' }),
+    saveExecution: async (input: Row) => {
+      executions.push(input)
+      return input
+    },
   }
   const service = new RuleEngineService(
     db as never,
@@ -156,7 +168,7 @@ function sqliteHarness(options: {
     outbox as never,
     notification as never,
   )
-  return { service, raw, transactionQueries, outboxEvents, notifications }
+  return { service, raw, transactionQueries, outboxEvents, notifications, executions }
 }
 
 describe('告警创建与 outbox 的事务边界', () => {
@@ -199,6 +211,9 @@ describe('告警创建与 outbox 的事务边界', () => {
       expect(String(payload?.eventId)).toBe('777')
       expect(payload?.alarmId).toBe((h.outboxEvents[0]?.payload as Row | undefined)?.alarmId)
       expect(h.notifications).toHaveLength(1)
+      expect(h.executions).toHaveLength(1)
+      expect(h.executions[0]?.episodeId).toBe('77')
+      expect(h.executions[0]?.evaluatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
 
       // SQLite 不应发送 PostgreSQL 的 advisory lock 语句。
       expect(h.transactionQueries.some((query) => query.sql.includes('pg_advisory_xact_lock'))).toBe(false)
@@ -333,6 +348,7 @@ function pgHarness() {
 
   const outboxEvents: Row[] = []
   const notifications: Row[] = []
+  const executions: Row[] = []
   const outbox = {
     appendInSession: async (_session: unknown, event: Row): Promise<string> => {
       outboxEvents.push(event)
@@ -346,7 +362,11 @@ function pgHarness() {
   }
   const store = {
     version: async () => ({ id: 'v1', ruleCode: dsl.ruleCode, name: dsl.name, dsl, tenantId: TENANT_ID }),
-    saveExecution: async (input: Row) => input,
+    updateEpisode: async () => ({ id: '77' }),
+    saveExecution: async (input: Row) => {
+      executions.push(input)
+      return input
+    },
   }
   const service = new RuleEngineService(
     db as never,
@@ -355,7 +375,7 @@ function pgHarness() {
     outbox as never,
     notification as never,
   )
-  return { service, alarms, lifecycle, acquiredKeys, poolWrites, outboxEvents, notifications }
+  return { service, alarms, lifecycle, acquiredKeys, poolWrites, outboxEvents, notifications, executions }
 }
 
 describe('PostgreSQL 并发创建同规则同设备的告警', () => {
@@ -374,6 +394,9 @@ describe('PostgreSQL 并发创建同规则同设备的告警', () => {
       expect(h.outboxEvents).toHaveLength(1)
       expect(emitted).toHaveLength(1)
       expect(h.notifications).toHaveLength(1)
+      // 两条并发执行都必须正确关联 episode，而不是只有先提交的那条有引用。
+      expect(h.executions).toHaveLength(2)
+      expect(h.executions.every((execution) => execution.episodeId === '77')).toBe(true)
       // 池上直接写告警/生命周期说明事务边界又破了。
       expect(h.poolWrites).toEqual([])
 

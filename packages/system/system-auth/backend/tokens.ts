@@ -31,9 +31,6 @@ export class JwtTokenService {
   }
 
   async issue(principal: LoginPrincipal): Promise<TokenPair> {
-    if (principal.tenantId === undefined || principal.tenantId === null) {
-      throw new Error('登录主体缺少租户')
-    }
     const now = Math.floor(Date.now() / 1000)
     const accessExpiresAt = now + this.config.JWT_ACCESS_TOKEN_SECONDS
     const refreshExpiresAt = now + this.config.JWT_REFRESH_TOKEN_SECONDS
@@ -78,7 +75,12 @@ export class JwtTokenService {
       sessionExpiresAt,
       userId: principal.userId,
       userType: principal.userType,
-      tenantId: principal.tenantId,
+      // Kotlin `createToken` 是 `principal.tenantId?.let { claim(...) }`：
+      // 空租户**照常签发**，只是省略 `tenantId` claim。拒绝签发会让注册
+      // （新用户尚无租户）与任何空租户主体在协议上直接 500。
+      ...(principal.tenantId === undefined || principal.tenantId === null
+        ? {}
+        : { tenantId: principal.tenantId }),
       permissions: [...principal.permissions],
       roles: [...principal.roles],
     })

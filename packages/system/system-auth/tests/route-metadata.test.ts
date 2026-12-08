@@ -7,7 +7,7 @@ import {
   profileRouteApp,
 } from '../backend/index.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
-import type { AuthConfig, AuthSmsApi, AuthUser } from '../backend/types.ts'
+import type { AuthConfig, AuthSmsApi, AuthUser, RegistrationApi } from '../backend/types.ts'
 
 /**
  * 认证三张路由表的**接口文档元数据**判据（`summary` + `tags`）。
@@ -79,11 +79,33 @@ function auth(): AuthenticationServiceImpl {
   return new AuthenticationServiceImpl(new FixtureAuthRepository(USER), CONFIG, PASSWORDS)
 }
 
-/** 三张表拼成一张扁平清单（`RouteSpec[]`），供跨 `routeKey` 的性质断言用。 */
+/**
+ * 注册端口的假实现：本文件只读路由表，`register` 一次都不会被调用。
+ *
+ * 有它才是**生产装配**的路由形状：`system-user` 的 `UserRegistrationService`
+ * 登记了 `@Single(RegistrationProvider)`，所以线上 `/register` 是存在的。
+ */
+const REGISTRATION: RegistrationApi = {
+  async register() {
+    return { userId: '42', userType: 2, tenantId: null }
+  },
+}
+
+/** 默认三张表（11 条），与 `route.test.ts` 的无 provider 基线同形。 */
 function allRoutes(): readonly RouteSpec[] {
   const service = auth()
   return [
     ...authRouteApp(service, SMS).routes,
+    ...profileRouteApp(service).routes,
+    ...captchaRouteApp().routes,
+  ]
+}
+
+/** 生产形状：注册端口在场，多一条 `/system/auth/register`。 */
+function allRoutesWithRegistration(): readonly RouteSpec[] {
+  const service = auth()
+  return [
+    ...authRouteApp(service, SMS, REGISTRATION).routes,
     ...profileRouteApp(service).routes,
     ...captchaRouteApp().routes,
   ]
@@ -160,5 +182,51 @@ describe('认证包的接口文档元数据', () => {
     for (const tag of tags) {
       expect(tag).toEqual(['认证'])
     }
+  })
+})
+
+describe('认证包的接口文档元数据：注册端口在场时', () => {
+  test('十二条端点，注册那条也在「认证」分栏且标题唯一', () => {
+    const routes = allRoutesWithRegistration()
+
+    // 11 + 1：注册端口缺席时是上面的 11 条基线；这里多出来的必须**只有**注册一条。
+    expect(routes).toHaveLength(12)
+    for (const route of routes) {
+      const id = `${route.method} ${route.path}`
+      expect({ id, tags: route.tags }).toEqual({ id, tags: ['认证'] })
+    }
+    const summaries = routes.map((route) => route.summary ?? '')
+    expect(new Set(summaries).size).toBe(12)
+    expect(summaries).toContain('用户注册')
+  })
+
+  test('注册是匿名端点：匿名清单里多这一条', () => {
+    const anonymous = allRoutesWithRegistration()
+      .filter((route) => route.anonymous === true)
+      .map((route) => `${route.method} ${route.path}`)
+
+    expect(anonymous).toEqual([
+      'POST /system/auth/login',
+      'POST /system/auth/refresh-token',
+      'POST /system/auth/send-sms-code',
+      'POST /system/auth/sms-login',
+      'POST /system/auth/reset-password',
+      'POST /system/auth/register',
+      'GET /system/captcha/config',
+    ])
+  })
+
+  test('注册之后仍只有那三条受保护端点，注册不能变成受保护', () => {
+    const protectedRoutes = allRoutesWithRegistration()
+      .filter((route) => route.anonymous !== true)
+      .map((route) => `${route.method} ${route.path}`)
+
+    expect(protectedRoutes).toEqual([
+      'POST /system/auth/logout',
+      'GET /system/auth/get-permission-info',
+      'GET /system/user/profile/get',
+      'PUT /system/user/profile/update',
+      'PUT /system/user/profile/update-password',
+    ])
   })
 })

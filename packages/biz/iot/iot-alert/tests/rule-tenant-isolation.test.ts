@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
 import type { RuleCompileResult } from '../shared/index.ts'
@@ -228,7 +229,14 @@ describe('规则写侧精确归属', () => {
       })).toBeNull()
       expect(await store.saveValidation('1', validation, LARGE_TENANT)).toBe(false)
       expect(await store.updateStatus('1', 'DISABLED', LARGE_TENANT)).toBeNull()
-      expect(await store.softDelete('1', LARGE_TENANT)).toBe(false)
+      let deleteError: unknown = null
+      try {
+        await store.softDelete('1', LARGE_TENANT)
+      } catch (error) {
+        deleteError = error
+      }
+      expect(isPlatformError(deleteError)).toBe(true)
+      expect((deleteError as Error).message).toBe('规则不存在')
       expect(await store.publish({
         id: '1', version: 1, dsl, compiled: {}, ruleCode: 'global', name: '全局规则',
         publishedBy: null, tenantId: LARGE_TENANT,
@@ -241,6 +249,61 @@ describe('规则写侧精确归属', () => {
       expect(Number(row.deleted)).toBe(0)
       expect(Number(row.draft_version)).toBe(1)
       expect(db.query('SELECT count(*) AS n FROM iot_rule_version WHERE rule_id = 1').get()).toEqual({ n: 0 } as Row)
+    } finally {
+      db.close()
+    }
+  })
+
+  test('删除不存在或已删除的规则报「规则不存在」，不把 0 行命中当成功', async () => {
+    const db = memoryDb()
+    try {
+      insertDefinition(db, { id: '1', tenantId: LARGE_TENANT, name: '租户规则' })
+      const { repository, store } = services(db)
+
+      let missingError: unknown = null
+      try {
+        await store.softDelete('999', LARGE_TENANT)
+      } catch (error) {
+        missingError = error
+      }
+      expect(isPlatformError(missingError)).toBe(true)
+      expect((missingError as Error).message).toBe('规则不存在')
+
+      expect(await store.softDelete('1', LARGE_TENANT)).toBe(true)
+      expect(await repository.get('1', LARGE_TENANT)).toBeNull()
+      expect(db.query('SELECT deleted, status FROM iot_rule_definition WHERE id = 1').get())
+        .toEqual({ deleted: 1, status: 'ARCHIVED' } as Row)
+
+      let repeatError: unknown = null
+      try {
+        await store.softDelete('1', LARGE_TENANT)
+      } catch (error) {
+        repeatError = error
+      }
+      expect(isPlatformError(repeatError)).toBe(true)
+      expect((repeatError as Error).message).toBe('规则不存在')
+    } finally {
+      db.close()
+    }
+  })
+
+  test('删除别的租户的规则报「规则不存在」且不改动对方行', async () => {
+    const db = memoryDb()
+    try {
+      insertDefinition(db, { id: '2', tenantId: ADJACENT_TENANT, name: '相邻租户' })
+      const { store } = services(db)
+
+      let thrown: unknown = null
+      try {
+        await store.softDelete('2', LARGE_TENANT)
+      } catch (error) {
+        thrown = error
+      }
+      expect(isPlatformError(thrown)).toBe(true)
+      expect((thrown as Error).message).toBe('规则不存在')
+      expect(db.query(
+        `SELECT deleted, status, CAST(tenant_id AS TEXT) AS tenant_id FROM iot_rule_definition WHERE id = 2`,
+      ).get()).toEqual({ deleted: 0, status: 'DRAFT', tenant_id: ADJACENT_TENANT } as Row)
     } finally {
       db.close()
     }
@@ -335,6 +398,30 @@ describe('规则版本与所属定义一致', () => {
       expect((await store.executions('1', 10, LARGE_TENANT)).map((item) => item.id)).not.toContain('99')
       expect(await store.executions('1', 10, ADJACENT_TENANT)).toEqual([])
       expect(await store.executions('1', 10, null)).toEqual([])
+    } finally {
+      db.close()
+    }
+  })
+
+  test('执行记录查询条数按冻结基线限制在 1..500，不静默钳制', async () => {
+    const db = memoryDb()
+    try {
+      insertDefinition(db, { id: '1', tenantId: null, status: 'PUBLISHED', publishedVersion: 1 })
+      insertVersion(db, { id: '10', ruleId: '1', tenantId: null })
+      const { store } = services(db)
+      for (const limit of [0, 501, 1.5, Number.NaN]) {
+        let thrown: unknown = null
+        try {
+          await store.executions('1', limit, null)
+        } catch (error) {
+          thrown = error
+        }
+        expect(isPlatformError(thrown)).toBe(true)
+        expect((thrown as Error).message).toBe('查询条数须为 1 至 500')
+      }
+      // 边界值本身合法，返回空列表而不是报错。
+      expect(await store.executions('1', 1, null)).toEqual([])
+      expect(await store.executions('1', 500, null)).toEqual([])
     } finally {
       db.close()
     }

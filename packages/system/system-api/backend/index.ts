@@ -83,6 +83,9 @@ export {
 export type {
   ContractOperationDb,
   ContractOperationHandler,
+  ContractOperationParameter,
+  ContractOperationParameterLocation,
+  ContractOperationRequestBody,
   ContractOperationSpec,
   EndpointMethod,
 } from './contract-operations.ts'

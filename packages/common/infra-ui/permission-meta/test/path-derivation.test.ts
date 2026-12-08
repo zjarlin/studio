@@ -252,11 +252,11 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
 
   it('显式多段 path 保留文件夹链：嵌套页面不塌成 detail', () => {
     const catalog = catalogOf({
-      'iot/plugin/index.vue': page(meta("parentName: '物联网', parent: '/iot'", '驱动插件')),
-      'iot/plugin/detail/index.vue': page(meta("parentName: '物联网'", '插件详情')),
+      'iot/substation/index.vue': page(meta("parentName: '物联网', parent: '/iot'", '变电站')),
+      'iot/substation/detail/index.vue': page(meta("parentName: '物联网'", '变电站详情')),
     })
     const paths = catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()
-    expect(paths).toEqual(['plugin', 'plugin/detail'])
+    expect(paths).toEqual(['substation', 'substation/detail'])
   })
 
   it('中文文件夹名转拼音，页面按文件链剥掉目录段', () => {

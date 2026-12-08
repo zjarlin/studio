@@ -1,82 +1,83 @@
-import { computed, createApp, defineComponent, h, markRaw, type App, type Component } from 'vue'
-import ElementPlus, { ElConfigProvider, useGlobalConfig } from 'element-plus'
-import type { Language } from 'element-plus/es/locale'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import type { IotDeviceDataService } from '../../shared/index.ts'
+import {
+  createApp,
+  defineComponent,
+  h,
+  markRaw,
+  unref,
+  type App,
+  type Component,
+  type MaybeRef
+} from 'vue'
+import type {
+  DeviceCollectionMode,
+  IotDeviceDataRecord,
+  IotDeviceDataService
+} from '../../shared/index.ts'
 import DeviceDataPage from './DeviceDataPage.vue'
 import { injectIotDataStyles } from './styles.ts'
+import type { IotDataTexts } from './texts.ts'
 
 export interface IotDataPageComponentOptions {
   readonly title?: string
   readonly pageSize?: number
+  /** 文案覆盖（不传就用中文默认值）；见 `texts.ts`。 */
+  readonly texts?: Partial<IotDataTexts>
   /**
-   * Element Plus 语言包。
+   * 是否自动注入本页 CSS；缺省 `true`。
    *
-   * 不传时的解析顺序：消费方已通过 `app.use(ElementPlus, { locale })` 或外层
-   * `ElConfigProvider` 设过就沿用，否则用 `zh-cn`（本页文案是中文，分页/空态不该
-   * 混排英文）。显式传值优先级最高。
+   * 严格 CSP（`style-src` 不允许内联）的项目传 `false`，自己用
+   * {@link IOT_DATA_PAGE_CSS} 或 `@zjarlin/iot-data-ui/style.css` 带上样式。
    */
-  readonly locale?: Language
-  /**
-   * 是否让组件自带注入 Element Plus 的 CSS。缺省 `true`。
-   *
-   * 消费方已经全局引过 Element Plus 样式时传 `false`，避免多塞 300KB。
-   * 本页自己的样式（内边距、表格、徽标）始终注入 —— 它只此一份。
-   */
-  readonly elementPlus?: boolean
+  readonly styles?: boolean
+  /** 采集器状态文案（连接中 / 重试中 / 运行中…）；由运行时从采集 worker 透传，可为 ref。 */
+  readonly workerStatus?: MaybeRef<
+    DeviceCollectionMode | 'connecting' | 'retrying' | 'stopped' | 'failed' | undefined
+  >
 }
 
 /**
- * 把服务固定到页面组件上，供路由记录/宿主直接复用。
+ * 把一个数据服务固定到页面组件上。
  *
- * 组件自带 `ElConfigProvider`：路由形态下页面是被消费方的 app 渲染的，那边**没有**
- * `app.use(ElementPlus, { locale })`，不自己提供语言包时分页会退成英文 `Total / /page`。
- * 自带之后，「一行 render」与「一行注册路由」两种形态的分页文案一致。
+ * 组件本身**不依赖任何 UI 框架**：只 import `vue`，模板是语义化 HTML + 自己的 CSS。
+ * 因此它可以直接放进任意 Vue 应用（自带 Ant Design Vue / Naive UI / 什么都没有都行），
+ * 也可以被本库自己的 `render()` 挂载。
  *
- * 但不硬改成中文：消费方已经设过语言就沿用他的（见 {@link IotDataPageComponentOptions.locale}）。
+ * 样式在组件 `setup` 里注入：路由形态下页面由消费方的 app 渲染，`render()` 从未执行，
+ * 样式若只挂在 `render()` 上，那一页就是没有样式的白板。
  */
 export function createIotDataPageComponent(
   service: IotDeviceDataService,
   options: IotDataPageComponentOptions = {}
 ): Component {
-  const { locale, elementPlus, ...pageProps } = options
   return markRaw(
     defineComponent({
       name: 'IotDataPageHost',
       setup() {
-        // 在组件里注入而不是在 `render()` 里：路由形态下页面由消费方的 app 渲染，
-        // `runtime.render()` 从未执行；样式若只挂在 render 上，那一页就没有样式。
-        injectIotDataStyles({ elementPlus })
-        // 必须在 setup 里读：`useGlobalConfig()` 先 `inject` 外层 ConfigProvider，
-        // 拿不到再回落到 `app.use(ElementPlus, ...)` 设置的全局配置。
-        const inherited = useGlobalConfig()
-        const resolved = computed<Language>(() => locale ?? inherited.value?.locale ?? zhCn)
+        if (options.styles !== false) injectIotDataStyles()
         return () =>
-          // ConfigProvider 的 `locale` prop 与 `Language` 不同源，只做透传。
-          h(ElConfigProvider, { locale: resolved.value as never }, () =>
-            h(DeviceDataPage, { service, ...pageProps })
-          )
+          h(DeviceDataPage, {
+            service,
+            title: options.title,
+            pageSize: options.pageSize,
+            texts: options.texts,
+            // 状态可能是 ref：在渲染函数里 unref，才能跟着 worker 变化重渲染。
+            workerStatus: options.workerStatus === undefined ? undefined : unref(options.workerStatus)
+          })
       }
     })
   )
 }
 
 /**
- * 挂载到一个 DOM 容器。
+ * 挂载到一个 DOM 容器（最小形态：消费方连 `createApp` 都不用写）。
  *
- * 默认把 Element Plus 与页面样式一起注入，保证「一行 render」在任意 Vue 应用里
- * 都不是裸 HTML。消费方已经装过 Element Plus 时传 `elementPlus: false`。
- *
- * `locale` 同样在 `app.use(ElementPlus)` 时生效；不传就落到 `zh-cn`。
+ * 只安装 Vue 应用本身；不 `app.use` 任何 UI 框架，也不需要消费方先装 Element Plus。
  */
 export function mountIotDataPage(
   target: string | Element,
-  component: Component,
-  options: { elementPlus?: boolean; locale?: Language } = {}
+  component: Component
 ): App {
-  injectIotDataStyles(options)
   const app = createApp(component)
-  if (options.elementPlus !== false) app.use(ElementPlus, { locale: (options.locale ?? zhCn) as never })
   app.mount(target)
   return app
 }

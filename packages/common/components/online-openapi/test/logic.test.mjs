@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   LOGIC_MAX_CALLS,
@@ -93,11 +92,15 @@ test('logicDocument：CSP 关掉网络，握手脚本自带 ready 与调用上�
   assert.ok(!doc.includes('allow-same-origin'))
 })
 
-// TypeScript 由宿主提供（ui 的 6.x）；本包不声明依赖，所以按宿主 node_modules 解析。
-const TYPESCRIPT = fileURLToPath(
-  new URL('../../../../../ui/node_modules/typescript/lib/typescript.js', import.meta.url)
-)
-const skip = existsSync(TYPESCRIPT) ? false : '未找到宿主 TypeScript（本包独立使用）'
+// TypeScript 由宿主提供；本包不声明依赖，按模块解析找（bun workspaces hoisted 后在仓库根）。
+const TYPESCRIPT = (() => {
+  try {
+    return fileURLToPath(import.meta.resolve('typescript/lib/typescript.js'))
+  } catch {
+    return undefined
+  }
+})()
+const skip = TYPESCRIPT ? false : '未找到宿主 TypeScript（本包独立使用）'
 
 test('createLogicCompiler：去类型后可执行，语法错误与 import/export 明确拒绝', { skip }, async () => {
   const typescript = await import(TYPESCRIPT)

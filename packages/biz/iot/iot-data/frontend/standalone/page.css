@@ -1,14 +1,27 @@
-/* 独立页面与宿主页面共用的一套样式。
+/* 设备遥测数据页的样式：独立 npm 形态与宿主页面共用一份。
  *
- * 只使用 Element Plus 的 CSS 变量并给出回退值：宿主里跟随主题，独立安装时也不会
- * 因为缺变量变成透明/零高。不要在这里写死宿主顶栏高度或侧栏宽度。 */
+ * 约束：这里**不依赖**任何 UI 框架的类名（没有 `.el-*`）。只把 Element Plus 的
+ * `--el-*` 主题变量当作**可选**输入，全部给回退值：
+ * - 宿主（Element Plus 主题）里自动跟随主色 / 圆角 / 暗色模式；
+ * - 任意 Vue 项目里没有这些变量，也按下面的回退值渲染成一套完整的界面。
+ *
+ * 不要在页面模板里写 `<el-button>` 之类：那会让 `element-plus` 从「可选主题」变成
+ * 「必须安装的 UI 框架」，与「不挑剔项目」直接冲突。 */
 .iot-data-page {
-  --iot-data-text: var(--el-text-color-primary, #303133);
-  --iot-data-muted: var(--el-text-color-secondary, #909399);
-  --iot-data-border: var(--el-border-color-lighter, #ebeef5);
+  --iot-data-text: var(--el-text-color-primary, #1f2329);
+  --iot-data-muted: var(--el-text-color-secondary, #6b7280);
+  --iot-data-border: var(--el-border-color-lighter, #e5e7eb);
+  --iot-data-border-strong: var(--el-border-color, #d0d7de);
   --iot-data-bg: var(--el-bg-color, #ffffff);
   --iot-data-panel: var(--el-fill-color-blank, #ffffff);
-  --iot-data-primary: var(--el-color-primary, #409eff);
+  --iot-data-subtle: var(--el-fill-color-light, #f6f7f9);
+  --iot-data-primary: var(--el-color-primary, #2563eb);
+  --iot-data-primary-soft: var(--el-color-primary-light-9, #eff4ff);
+  --iot-data-danger: var(--el-color-danger, #dc2626);
+  --iot-data-danger-soft: var(--el-color-danger-light-9, #fef2f2);
+  --iot-data-success: var(--el-color-success, #16a34a);
+  --iot-data-warning: var(--el-color-warning, #d97706);
+  --iot-data-radius: var(--el-border-radius-base, 8px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -17,6 +30,44 @@
   box-sizing: border-box;
   color: var(--iot-data-text);
   background: var(--iot-data-bg);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* 暗色：跟随消费方既有约定，不自己监听系统主题。
+ *
+ * 三种写法都认（任一祖先或页面自身带这些标记即可）：
+ *   `html.dark`、`[data-theme='dark']`、`.dark` 祖先 / `.iot-data-page.dark`。
+ * 这是 Element Plus / Ant Design Vue / Naive UI / Tailwind 都在用的公共约定，
+ * 所以「随便一个项目」不需要为本库额外配置。
+ *
+ * 仍然先读 `--el-*`：宿主开了 Element Plus 暗色主题时直接跟随它的色值，
+ * 没开时用下面这组自带的暗色回退值。 */
+.iot-data-page.dark,
+.iot-data-page[data-theme='dark'],
+html.dark .iot-data-page,
+[data-theme='dark'] .iot-data-page,
+.dark .iot-data-page {
+  --iot-data-text: var(--el-text-color-primary, #e5e7eb);
+  --iot-data-muted: var(--el-text-color-secondary, #9ca3af);
+  --iot-data-border: var(--el-border-color-lighter, #374151);
+  --iot-data-border-strong: var(--el-border-color, #4b5563);
+  --iot-data-bg: var(--el-bg-color, #111827);
+  --iot-data-panel: var(--el-fill-color-blank, #1f2937);
+  --iot-data-subtle: var(--el-fill-color-light, #263244);
+  --iot-data-primary: var(--el-color-primary, #60a5fa);
+  --iot-data-primary-soft: var(--el-color-primary-light-9, #1e3a5f);
+  --iot-data-danger: var(--el-color-danger, #f87171);
+  --iot-data-danger-soft: var(--el-color-danger-light-9, #43242a);
+  --iot-data-success: var(--el-color-success, #4ade80);
+  --iot-data-warning: var(--el-color-warning, #fbbf24);
+}
+
+.iot-data-page *,
+.iot-data-page *::before,
+.iot-data-page *::after {
+  box-sizing: border-box;
 }
 
 .iot-data-page__header {
@@ -48,7 +99,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border: 1px solid var(--iot-data-border);
+  border: 1px solid var(--iot-data-border-strong);
   border-radius: 999px;
   line-height: 18px;
 }
@@ -62,61 +113,461 @@
 }
 
 .iot-data-page__status--live {
-  color: var(--el-color-success, #67c23a);
-  border-color: var(--el-color-success-light-7, #c2e7b0);
+  color: var(--iot-data-success);
+  border-color: color-mix(in srgb, var(--iot-data-success) 35%, transparent);
 }
 
 .iot-data-page__status--live::before {
-  background: var(--el-color-success, #67c23a);
+  background: var(--iot-data-success);
 }
 
 .iot-data-page__status--off {
-  color: var(--el-color-warning, #e6a23c);
-  border-color: var(--el-color-warning-light-7, #f3d19e);
+  color: var(--iot-data-warning);
+  border-color: color-mix(in srgb, var(--iot-data-warning) 35%, transparent);
 }
 
 .iot-data-page__status--off::before {
-  background: var(--el-color-warning, #e6a23c);
+  background: var(--iot-data-warning);
 }
 
 .iot-data-page__count {
   font-variant-numeric: tabular-nums;
 }
 
+.iot-data-page__worker {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--iot-data-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.iot-data-page__worker[data-state='failed'] {
+  color: var(--iot-data-danger);
+  background: var(--iot-data-danger-soft);
+}
+
+.iot-data-page__worker[data-state='live'] {
+  color: var(--iot-data-success);
+}
+
 .iot-data-page__actions {
   flex: 0 0 auto;
 }
 
-.iot-data-page__panel {
-  border: 1px solid var(--iot-data-border);
-  border-radius: 8px;
+/* 按钮：参考 Element Plus 的观感，但不引入它的类名 */
+.iot-data-page__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--iot-data-border-strong);
+  border-radius: var(--iot-data-radius);
   background: var(--iot-data-panel);
+  color: var(--iot-data-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
 }
 
-.iot-data-page__panel .el-card__body {
+.iot-data-page__button:hover:not(:disabled) {
+  color: var(--iot-data-primary);
+  border-color: var(--iot-data-primary);
+  background: var(--iot-data-primary-soft);
+}
+
+.iot-data-page__button:focus-visible {
+  outline: 2px solid var(--iot-data-primary);
+  outline-offset: 1px;
+}
+
+.iot-data-page__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.iot-data-page__button--primary {
+  border-color: var(--iot-data-primary);
+  background: var(--iot-data-primary);
+  color: #fff;
+}
+
+.iot-data-page__button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--iot-data-primary) 85%, #000);
+  border-color: color-mix(in srgb, var(--iot-data-primary) 85%, #000);
+  color: #fff;
+}
+
+.iot-data-page__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--iot-data-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.iot-data-page__link:hover {
+  text-decoration: underline;
+}
+
+.iot-data-page__panel {
+  border: 1px solid var(--iot-data-border);
+  border-radius: var(--iot-data-radius);
+  background: var(--iot-data-panel);
   padding: 16px;
 }
 
 .iot-data-page__form {
-  margin-bottom: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.iot-data-page__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+}
+
+.iot-data-page__field--actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 1px;
+}
+
+.iot-data-page__label {
+  color: var(--iot-data-muted);
+  font-size: 13px;
+}
+
+.iot-data-page__input,
+.iot-data-page__select {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--iot-data-border-strong);
+  border-radius: var(--iot-data-radius);
+  background: var(--iot-data-panel);
+  color: var(--iot-data-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.iot-data-page__input::placeholder {
+  color: var(--iot-data-muted);
+}
+
+.iot-data-page__input:focus,
+.iot-data-page__select:focus {
+  border-color: var(--iot-data-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--iot-data-primary) 20%, transparent);
+}
+
+.iot-data-page__select {
+  padding-right: 6px;
+  cursor: pointer;
 }
 
 .iot-data-page__alert {
-  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--iot-data-danger) 35%, transparent);
+  border-radius: var(--iot-data-radius);
+  background: var(--iot-data-danger-soft);
+  color: var(--iot-data-danger);
+  font-size: 13px;
+}
+
+.iot-data-page__alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--iot-data-danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.iot-data-page__table-wrap {
+  position: relative;
+  overflow-x: auto;
 }
 
 .iot-data-page__table {
   width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.iot-data-page__table th,
+.iot-data-page__table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--iot-data-border);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.iot-data-page__table th {
+  background: var(--iot-data-subtle);
+  color: var(--iot-data-muted);
+  font-weight: 600;
+}
+
+.iot-data-page__table tbody tr:hover td {
+  background: var(--iot-data-subtle);
+}
+
+.iot-data-page__table .is-index {
+  width: 72px;
+  text-align: center;
+}
+
+.iot-data-page__table .is-time {
+  width: 180px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.iot-data-page__table .is-action {
+  width: 96px;
+  text-align: center;
+}
+
+.iot-data-page__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--iot-data-panel) 72%, transparent);
+  color: var(--iot-data-muted);
+  font-size: 13px;
+}
+
+.iot-data-page__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--iot-data-border-strong);
+  border-top-color: var(--iot-data-primary);
+  border-radius: 50%;
+  animation: iot-data-spin 0.8s linear infinite;
+}
+
+@keyframes iot-data-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iot-data-page__spinner {
+    animation-duration: 2.4s;
+  }
 }
 
 .iot-data-page__empty {
-  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 0;
+  color: var(--iot-data-muted);
+}
+
+.iot-data-page__empty-title {
+  margin: 0;
+  font-size: 14px;
 }
 
 .iot-data-page__pagination {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   padding-top: 12px;
+  font-size: 13px;
+}
+
+.iot-data-page__total {
+  margin-right: 4px;
+  color: var(--iot-data-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.iot-data-page__sizes {
+  margin-right: 4px;
+}
+
+.iot-data-page__pager {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--iot-data-border-strong);
+  border-radius: var(--iot-data-radius);
+  background: var(--iot-data-panel);
+  color: var(--iot-data-text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.iot-data-page__pager:hover:not(:disabled) {
+  color: var(--iot-data-primary);
+  border-color: var(--iot-data-primary);
+}
+
+.iot-data-page__pager.is-active {
+  border-color: var(--iot-data-primary);
+  background: var(--iot-data-primary);
+  color: #fff;
+}
+
+.iot-data-page__pager:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* 详情弹窗：用 Teleport 挂到 body，css 变量在根上再声明一次（body 不是 .iot-data-page 的后代） */
+.iot-data-dialog {
+  --iot-data-text: var(--el-text-color-primary, #1f2329);
+  --iot-data-muted: var(--el-text-color-secondary, #6b7280);
+  --iot-data-border: var(--el-border-color-lighter, #e5e7eb);
+  --iot-data-panel: var(--el-fill-color-blank, #ffffff);
+  --iot-data-subtle: var(--el-fill-color-light, #f6f7f9);
+  --iot-data-radius: var(--el-border-radius-base, 8px);
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.iot-data-dialog__mask {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 45%);
+}
+
+.iot-data-dialog__panel {
+  position: relative;
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  border-radius: var(--iot-data-radius);
+  background: var(--iot-data-panel);
+  color: var(--iot-data-text);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+  font-size: 13px;
+}
+
+.iot-data-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--iot-data-border);
+}
+
+.iot-data-dialog__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.iot-data-dialog__close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--iot-data-radius);
+  background: none;
+  color: var(--iot-data-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.iot-data-dialog__close:hover {
+  background: var(--iot-data-subtle);
+  color: var(--iot-data-text);
+}
+
+.iot-data-dialog__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.iot-data-dialog__grid > div {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--iot-data-border);
+}
+
+.iot-data-dialog__grid > div:nth-child(odd) {
+  border-right: 1px solid var(--iot-data-border);
+}
+
+.iot-data-dialog__grid > div.is-wide {
+  grid-column: 1 / -1;
+}
+
+.iot-data-dialog__grid dt {
+  margin-bottom: 2px;
+  color: var(--iot-data-muted);
+  font-size: 12px;
+}
+
+.iot-data-dialog__grid dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.iot-data-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+}
+
+.iot-data-dialog .iot-data-page__button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--iot-data-border);
+  border-radius: var(--iot-data-radius);
+  background: var(--iot-data-panel);
+  color: var(--iot-data-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.iot-data-dialog .iot-data-page__button:hover {
+  color: var(--el-color-primary, #2563eb);
+  border-color: var(--el-color-primary, #2563eb);
 }
 
 @media (max-width: 767.9px) {
@@ -128,7 +579,31 @@
     flex-direction: column;
   }
 
+  .iot-data-page__field {
+    min-width: 100%;
+  }
+
   .iot-data-page__pagination {
     justify-content: center;
   }
+
+  .iot-data-dialog__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .iot-data-dialog__grid > div:nth-child(odd) {
+    border-right: 0;
+  }
+}
+
+/* 弹窗被 Teleport 到 body，`.dark` 往往挂在 `html` 或 body 外层：这里再按同一套约定覆盖一次。 */
+html.dark .iot-data-dialog,
+body.dark .iot-data-dialog,
+[data-theme='dark'] .iot-data-dialog,
+.dark .iot-data-dialog {
+  --iot-data-text: var(--el-text-color-primary, #e5e7eb);
+  --iot-data-muted: var(--el-text-color-secondary, #9ca3af);
+  --iot-data-border: var(--el-border-color-lighter, #374151);
+  --iot-data-panel: var(--el-fill-color-blank, #1f2937);
+  --iot-data-subtle: var(--el-fill-color-light, #263244);
 }

@@ -4,7 +4,7 @@
  * 把 catalog / compiler / evaluator / store / 告警产生串成 13 条端点背后的业务：
  * - validate(id|dsl) → compiler.validate；validate(id) 同时把结果落库并切 DRAFT/VALIDATED；
  * - publish(id, expectedVersion) → 草稿版本变更或校验失败都拒绝；版本不可变，只能 INSERT；
- * - simulate(dsl|ruleId, from, to) → 用 `iot_rule_execution` 历史样本回放求值，不写告警；
+ * - simulate(dsl|ruleId, from, to) → 用 `iot_aggregate_telemetry` 历史采样回放求值，不写告警；
  * - run(versionId, from, to, mode) → 对已发布版本求值、落执行记录；命中则 createAlarm，
  *   条件回落则把该规则在该设备上的活动告警自动置 RECOVERED（与 JVM episode 收敛同口径）；
  * - createAlarm → 同一事务写 `iot_fault_alarm` + 生命周期事件 + outbox，提交后才
@@ -40,6 +40,18 @@ import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
 
 type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction'>
+
+/**
+ * 一次规则执行最多扫描的对象数。
+ *
+ * 冻结 Kotlin `run()` / `runPublished()` 都传 10_000；旧 TS 默认 50 会让第 51 台
+ * 之后的设备永远不参与周期复判与手动执行，页面上却显示规则已发布。
+ */
+export const RULE_SCAN_LIMIT = 10_000
+
+/** 模拟默认扫描 1,000 个对象（Kotlin `RuleSimulationInput.limit` 的缺省值）。 */
+const RULE_SIMULATION_LIMIT = 1_000
+
 type Row = Record<string, unknown>
 
 export interface RunResult {
@@ -156,7 +168,15 @@ export class RuleEngineService {
     const dsl = 'dsl' in source ? source.dsl : source
     const compiler = await this.compilerFor(tenantId)
     const compiled = compiler.compile(dsl)
-    const contexts = await this.loadContexts(compiled, input.from, input.to, input.limit ?? 50, false, [], tenantId)
+    const { contexts, estimatedTelemetryPoints } = await this.loadContexts(
+      compiled,
+      input.from,
+      input.to,
+      input.limit ?? RULE_SIMULATION_LIMIT,
+      false,
+      [],
+      tenantId,
+    )
     const started = Date.now()
     const evidence: RuleSimulation['evidence'] = []
     let matched = 0
@@ -175,7 +195,7 @@ export class RuleEngineService {
       matchedObjects: matched,
       matchedNames: evidence.filter((item) => item.matched).map((item) => item.rootObjectName),
       evidence,
-      estimatedTelemetryPoints: 0,
+      estimatedTelemetryPoints,
       durationMillis: Date.now() - started,
       queryPlan: compiler.validate(dsl).queryPlan,
     }
@@ -264,11 +284,11 @@ export class RuleEngineService {
       throw new Error(`规则未启用触发模式：${mode}`)
     }
     const compiled = (await this.compilerFor(tenantId)).compile(version.dsl as RuleDsl)
-    const contexts = await this.loadContexts(
+    const { contexts } = await this.loadContexts(
       compiled,
       input.from,
       input.to,
-      input.limit ?? 50,
+      input.limit ?? RULE_SCAN_LIMIT,
       true,
       input.nodeIds,
       tenantId,
@@ -280,6 +300,24 @@ export class RuleEngineService {
     for (const context of contexts) {
       const started = Date.now()
       const result = evaluate(compiled, context)
+      // 同一对象一次求值只取一个时刻：episode、告警与执行记录都用它，
+      // 不能各自取 Date.now() 导致三处审计时间出现毫秒级分叉。
+      const evaluatedAt = new Date().toISOString()
+      const tenantId = version.tenantId ?? context.tenantId ?? null
+      // episode 必须先于告警动作落库：告警、执行记录都引用同一次触发周期，
+      // 恢复时也由这里把 ACTIVE 收敛为 RECOVERED。统计字段只接受求值器已经
+      // 产生的有限 number；数据库编号或 19 位事实文本不得经过 Number()。
+      const episode = await this.store.updateEpisode({
+        ruleVersionId: String(version.id),
+        scopeObjectId: context.rootObjectId,
+        scopeObjectName: context.rootObjectName,
+        matched: result.matched,
+        matchRatio: finiteNumberFact(result.facts, 'matchRatio'),
+        matchedCount: finiteNumberFact(result.facts, 'matchedCount'),
+        totalCount: finiteNumberFact(result.facts, 'totalCount'),
+        tenantId,
+        evaluatedAt,
+      })
       const actionResults: Array<{ actionId: string; action: string; state: string; message?: string }> = []
       if (result.matched) {
         for (const action of compiled.dsl.then) {
@@ -331,17 +369,17 @@ export class RuleEngineService {
       }
       executions.push(await this.store.saveExecution({
         ruleVersionId: String(version.id),
-        episodeId: null,
+        episodeId: episode?.id ?? null,
         triggerMode: mode,
         matched: result.matched,
-        evaluatedAt: new Date().toISOString(),
+        evaluatedAt,
         durationMillis: Date.now() - started,
         rootObjectId: context.rootObjectId,
         rootObjectName: context.rootObjectName,
         facts: result.facts,
         evidence: [{ ...result.facts, matched: result.matched, reason: result.reason }],
         actionResults,
-        tenantId: version.tenantId ?? context.tenantId ?? null,
+        tenantId,
       }))
     }
     return { executions, alarmsCreated, alarmsRecovered }
@@ -597,6 +635,11 @@ export class RuleEngineService {
    *
    * 旧实现直接 `void from / void to`，于是模拟声称「按历史时间窗回放」，实际读的
    * 仍是今天的 current value；同一条规则在灾后复盘和现场实时执行会给出同一个结论。
+   *
+   * `limit` 是模拟对象数，与 JVM `RuleQueryService.load()` 一样只接受 1..10000，
+   * 不再静默夹取到 200：调用方以为扫描了 1000 台设备、实际只跑了 200 台时，
+   * 模拟结论和真实执行会悄悄分叉。返回值里的 `estimatedTelemetryPoints` 是本次
+   * 实际读到的历史采样行数，当前值模式不读历史表，因此为 0。
    */
   private async loadContexts(
     compiled: CompiledRule,
@@ -607,8 +650,16 @@ export class RuleEngineService {
     nodeIds: readonly string[] = [],
     tenantId: string | null = null,
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
-  ): Promise<EvaluationContext[]> {
+  ): Promise<{ contexts: EvaluationContext[]; estimatedTelemetryPoints: number }> {
     const d = this.dialect
+    // 设备查询只能服务设备事实来源。目录允许 product 来源，但产品聚合的查询
+    // 尚未接入；若继续复用设备查询，页面会得到一份“看起来成功”的错误结论。
+    if (compiled.dsl.scope.rootFact !== 'device' || compiled.dsl.when.source !== 'device') {
+      throw new Error('当前运行时尚未接入该事实来源，不能使用设备查询代替')
+    }
+    if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) {
+      throw new Error('模拟对象数必须在 1 到 10000 之间')
+    }
     const window = replayWindow(from, to)
     // 基线窗口尚未接入：JVM 的 baselineRange 在 TS 侧没有对应实现。
     // 这里显式吞掉参数，让调用方拿到的 baselineAvailable 始终为 false，
@@ -617,7 +668,11 @@ export class RuleEngineService {
     const b = d.bindings()
     // 参数必须按 SQL 出现顺序加入：JOIN(1) → 租户 → WHERE 作用对象 → LIMIT。
     const sourceType = b.add('iot_device')
-    const tenantPredicate = d.allowsNullTenantOf(tenantId, 'd', b)
+    // 租户可见集挂 `iot_node`，与冻结 Kotlin `RuleQueryService.load()` 一致：
+    // `n.tenant_id IS NULL OR n.tenant_id = 当前租户`。`iot_device.tenant_id`
+    // 只用于读侧展示与告警回填，图节点才是归档与可见集的真源；按设备列过滤会
+    // 漏掉「节点已归属租户、设备行尚未补租户」的设备，也会把已归档节点跑进来。
+    const tenantPredicate = d.allowsNullTenantOf(tenantId, 'n', b)
     const selection = compiled.dsl.scope.targets
     const deviceParams = (selection?.deviceIds ?? []).map((id) => b.add(id))
     const productParams = (selection?.productIds ?? []).map((id) => b.add(id))
@@ -640,19 +695,49 @@ export class RuleEngineService {
     const eventPredicate = eventParams.length === 0
       ? ''
       : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
-    const rowLimit = b.add(Math.min(Math.max(limit, 1), 200))
+    const rowLimit = b.add(limit)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
-      + `d.status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
-      + `${d.idColumn('d.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
+      // 规则目录里的 `device.status` 是连接/业务状态（ONLINE/OFFLINE/UNKNOWN），
+      // 对应 `iot_device.device_status`；`iot_device.status` 是启用状态整数，
+      // 两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
+      + `d.device_status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
+      + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
       + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
-      + `WHERE d.deleted = 0 AND ${tenantPredicate}${scopePredicate}${eventPredicate} ORDER BY d.id LIMIT ${rowLimit}`,
+      + `WHERE d.deleted = 0 AND n.archived = FALSE AND ${tenantPredicate}${scopePredicate}${eventPredicate} `
+      + `ORDER BY d.id LIMIT ${rowLimit}`,
       b.bindings,
     )
+    // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
+    // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
+    // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
+    const productNames = new Map<string, { name: string | null; category: string | null }>()
+    if (rows.length > 0) {
+      const pb = d.bindings()
+      const productNodes = rows.map((row) => pb.add(String(row.node_id ?? '')))
+      const products = await this.db.query<Row>(
+        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, p.name AS product_name, `
+        + `pc.name AS category_name FROM base_node_relation r `
+        + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
+        + `JOIN iot_product p ON p.id = pn.source_id `
+        + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
+        + `WHERE r.relation = 'PRODUCT' AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
+        pb.bindings,
+      )
+      for (const row of products.rows) {
+        const nodeId = String(row.node_id ?? '')
+        if (nodeId === '') continue
+        productNames.set(nodeId, {
+          name: nullableText(row.product_name),
+          category: nullableText(row.category_name),
+        })
+      }
+    }
     // 遥测事实按设备图节点取观测值；事实码与 catalog 的物模型属性一致。
     // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
     const telemetry = new Map<string, Record<string, unknown>>()
+    let estimatedTelemetryPoints = 0
     if (rows.length > 0) {
       const tb = d.bindings()
       const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
@@ -677,6 +762,10 @@ export class RuleEngineService {
           + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC`,
           tb.bindings,
         )).rows
+      // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
+      // 按点位去重后的数量；同一 identifier 在窗口内多条也要算进去。
+      // 当前值模式读的是 latest 快照，不是窗口采样，计数保持 0。
+      estimatedTelemetryPoints = window === null ? 0 : observed.length
       for (const row of observed) {
         const identifier = nullableText(row.identifier)
         if (identifier === null || identifier === '') continue
@@ -690,25 +779,32 @@ export class RuleEngineService {
       }
     }
 
-    return rows.map((row) => ({
-      rootObjectId: String(row.device_id ?? ''),
-      rootObjectName: String(row.name ?? ''),
-      tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-      facts: {
-        status: normalizeDeviceStatus(row.status),
-        'device.status': normalizeDeviceStatus(row.status),
-        // 真实编码列是 iot_device.device_key；name 只是显示名，不能当编码用。
-        'device.code': String(row.device_key ?? row.name ?? ''),
-        'device.name': String(row.name ?? ''),
-        'device.productId': String(row.product_id ?? ''),
-        ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
-        // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
-        ...(factOverride ?? {}),
-      },
-      items: [] as EvaluationItem[],
-      baselineItems: [] as EvaluationItem[],
-      baselineAvailable: false,
-    }))
+    return {
+      contexts: rows.map((row) => ({
+        rootObjectId: String(row.device_id ?? ''),
+        rootObjectName: String(row.name ?? ''),
+        // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
+        // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
+        tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
+        facts: {
+          status: normalizeDeviceStatus(row.status),
+          'device.status': normalizeDeviceStatus(row.status),
+          // 真实编码列是 iot_device.device_key；name 只是显示名，不能当编码用。
+          'device.code': String(row.device_key ?? row.name ?? ''),
+          'device.name': String(row.name ?? ''),
+          'device.productId': String(row.product_id ?? ''),
+          'device.product.name': productNames.get(String(row.node_id ?? ''))?.name ?? null,
+          'device.product.category': productNames.get(String(row.node_id ?? ''))?.category ?? null,
+          ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
+          // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
+          ...(factOverride ?? {}),
+        },
+        items: [] as EvaluationItem[],
+        baselineItems: [] as EvaluationItem[],
+        baselineAvailable: false,
+      })),
+      estimatedTelemetryPoints,
+    }
   }
 }
 
@@ -725,15 +821,17 @@ function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: strin
 }
 
 /**
- * 与 JVM `RuleQueryService.normalizeStatus` 对齐：iot_device.status 是整数列，
- * 直接 String() 得到 '1'/'0' 会和目录里的 ONLINE/OFFLINE/UNKNOWN 对不上。
+ * 设备连接状态归一：`iot_device.device_status` 存 ONLINE/OFFLINE 等文本，
+ * 历史数据里也可能出现 1/0/2 或 RUNNING。在线/离线映射与 JVM
+ * `RuleQueryService.normalizeStatus` 一致；NULL 与空串统一归入规则目录声明的
+ * UNKNOWN，避免执行事实出现编辑器无法表达的枚举值。
  */
-function normalizeDeviceStatus(value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  const text = String(value)
+function normalizeDeviceStatus(value: unknown): string {
+  if (value === null || value === undefined) return 'UNKNOWN'
+  const text = String(value).toUpperCase()
   if (text === '1' || text === 'RUNNING' || text === 'ONLINE') return 'ONLINE'
   if (text === '0' || text === '2' || text === 'OFFLINE') return 'OFFLINE'
-  return text.toUpperCase()
+  return text === '' ? 'UNKNOWN' : text
 }
 
 function nullableText(value: unknown): string | null {
@@ -817,6 +915,18 @@ function exactJsonNumber(token: string): number | string {
 
 function findAction(compiled: CompiledRule, id: string) {
   return compiled.dsl.then.find((action) => action.id === id)
+}
+
+/**
+ * 取 episode 统计事实里的有限 number。
+ *
+ * 求值器为聚合规则写入 `matchRatio` / `matchedCount` / `totalCount` 时本来就是
+ * 有限 number；19 位设备编号、阈值和其它精确十进制文本只作为 `string` 留在 facts。
+ * episode 的统计列因此只接受已经存在的有限 number，绝不把文本经 `Number()` 舍入。
+ */
+function finiteNumberFact(facts: Readonly<Record<string, unknown>>, key: string): number | null {
+  const value = facts[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 export function renderTemplate(

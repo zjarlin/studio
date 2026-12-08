@@ -1,5 +1,5 @@
 /**
- * 组件库（`/iot/component`）的旧协议路由：一个 `RouteApp`，七个端点，
+ * 组件库（`/iot/component`）的旧协议路由：一个 `RouteApp`，八个端点，
  * 与 Kotlin `IotComponentController.routeKey` 逐字一致。
  *
  * 鉴权只校验登录（`requirePrincipalOf`），与 Kotlin `CrudController` 一致；
@@ -14,13 +14,20 @@ import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platf
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
+import { ktorIntOrNull, ktorTextOrNull } from '../ktor-query.ts'
 import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
 import type { ComponentSaveInput, ModelPublishInput, ProtocolConfiguration } from '../model/component-model.ts'
 
 const ROUTE_KEY = '/iot/component'
 
+/** Kotlin `/iot/component` 的缺省条数（`limit ?: 500`）。 */
+const DEFAULT_COMPONENT_LIMIT = 500
+
+/** Kotlin `/iot/component/models` 固定 1000，不读查询参数。 */
+const COMPONENT_MODEL_LIMIT = 1000
+
 /**
- * 组件库七个端点在接口库里的分栏。
+ * 组件库八个端点在接口库里的分栏。
  *
  * 与装配工作台（`物联网装配`）分开：组件库是租户级共享的一抽屉（组件 = 一种协议 +
  * 一个物模型，不挂在任何产品下），页面上是产品栏上方的**独立抽屉**，不是装配页的
@@ -29,17 +36,21 @@ const ROUTE_KEY = '/iot/component'
 const COMPONENT_TAG = '物联网组件库'
 
 /**
- * 组件库七条端点的文档字段（`summary` + `tags`）。
+ * 组件库八条端点的文档字段（`summary` + `tags`）。
  *
- * 手写而不是 `crudDetailOf`：这七个端点里只有 `save` / `remove` 是 CRUD 语义，
+ * 手写而不是 `crudDetailOf`：这八个端点里只有 `save` / `remove` 是 CRUD 语义，
  * 其余是读协议清单、读物模型版本库、发布新版本 —— 套九格会得到「新建组件协议清单」
  * 这类标题。`GET /iot/component` 是**列表**（可按 `keyword` 过滤）而不是分页，
  * 也没有 `/page` 入口，所以连 `PAGE` 那一格也用不上。
  *
  * 三条 `/models` 端点用同一组名词（`物模型`）与同一个动词（`查询`/`发布`/`删除`），
  * 因为它们在页面上就是同一个「物模型库」面板的三种操作。
+ *
+ * `POST` 与 `PUT` 根端点都是保存组件（Kotlin `IotComponentController` 里两行同一个
+ * `catalog.save()`，前端历史上有两套调用），所以共用 `SAVE` 那一格标题；两条都要在
+ * 路由表里存在，否则 `PUT` 会在旧协议适配器上报 405。
  */
-type ComponentOperation = 'LIST' | 'PROTOCOLS' | 'MODELS' | 'MODEL' | 'PUBLISH_MODEL' | 'SAVE' | 'REMOVE'
+type ComponentOperation = 'LIST' | 'PROTOCOLS' | 'MODELS' | 'MODEL' | 'PUBLISH_MODEL' | 'SAVE' | 'UPDATE' | 'REMOVE'
 
 const COMPONENT_DETAILS: Readonly<Record<ComponentOperation, LegacyRouteDetail>> = {
   LIST: { summary: '查询组件列表', tags: [COMPONENT_TAG] },
@@ -48,6 +59,8 @@ const COMPONENT_DETAILS: Readonly<Record<ComponentOperation, LegacyRouteDetail>>
   MODEL: { summary: '查询物模型详情', tags: [COMPONENT_TAG] },
   PUBLISH_MODEL: { summary: '发布物模型新版本', tags: [COMPONENT_TAG] },
   SAVE: { summary: '保存组件', tags: [COMPONENT_TAG] },
+  // Kotlin 两条根写端点共用同一个处理体；接口库里也要能分开点开，所以标题带方法差异。
+  UPDATE: { summary: '更新组件', tags: [COMPONENT_TAG] },
   REMOVE: { summary: '删除组件', tags: [COMPONENT_TAG] },
 }
 
@@ -69,7 +82,13 @@ export class ComponentController extends ApiController {
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('', ({ request, context }) => {
         const query = searchParamsOf(request)
-        return this.service.list(query.get('keyword'), visitTenantIdOf(context))
+        // Kotlin `IotComponentController.kt`：`val keyword: String?` → `val limit: Int?`
+        // → `catalog.list(keyword, limit ?: 500)`；`catalog.list()` 内部
+        // `limit.coerceIn(1, 1000)`。所以 `?limit=1` 只回 1 行、`?limit=abc` 是 400，
+        // 而 `?limit=0` 回 1 行（钳到下限）。
+        const keyword = ktorTextOrNull(query, 'keyword')
+        const limit = ktorIntOrNull(query, 'limit') ?? DEFAULT_COMPONENT_LIMIT
+        return this.service.list(keyword, limit, visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.LIST })
       .get('/protocols', async () => {
         // 装配页新建组件时选协议；已启用的源码驱动必须出现在这里，
@@ -78,10 +97,12 @@ export class ComponentController extends ApiController {
       }, { detail: COMPONENT_DETAILS.PROTOCOLS })
       .get('/models', ({ request, context }) => {
         const query = searchParamsOf(request)
-        const keyword = query.get('keyword')
-        const latestOnly = query.get('latestOnly') === 'true'
-        const limit = optionalIntOf(query.get('limit')) ?? 500
-        return this.service.models(keyword, latestOnly, limit, visitTenantIdOf(context))
+        // 这条**不读 `limit`**：Kotlin 固定 `models.list(keyword, latestOnly == "true", 1000)`。
+        // 实测 `:48099` `?limit=1` 回全部（上限 1000），而装配那一条 `/assembly/models`
+        // 会按 `limit` 截断 —— 两条路由的默认值也与宽松度各不相同，别合并。
+        const keyword = ktorTextOrNull(query, 'keyword')
+        const latestOnly = ktorTextOrNull(query, 'latestOnly') === 'true'
+        return this.service.models(keyword, latestOnly, COMPONENT_MODEL_LIMIT, visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.MODELS })
       .get('/models/:modelId', ({ request, context }) => {
         return this.service.model(segmentOf(request, 4), visitTenantIdOf(context))
@@ -96,6 +117,10 @@ export class ComponentController extends ApiController {
       .post('', ({ context, rawBody, request }) => {
         return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.SAVE })
+      // Kotlin 的 `put { ... catalog.save(input) }`：与 POST 同义，历史前端两套调用都在用。
+      .put('', ({ context, rawBody, request }) => {
+        return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
+      }, { detail: COMPONENT_DETAILS.UPDATE })
       .delete('/:id', ({ request, context }) => {
         return this.service.remove(segmentOf(request, 3), visitTenantIdOf(context))
       }, { detail: COMPONENT_DETAILS.REMOVE }))
@@ -134,11 +159,6 @@ function optionalText(body: Readonly<Record<string, unknown>>, field: string): s
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined
 }
 
-function optionalIntOf(value: string | null): number | null {
-  if (value === null || value.trim().length === 0) return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
-}
 
 /**
  * `POST /iot/component` 的入参；`id` 为空/draft 视作新建，`key` 前端传了也丢弃。

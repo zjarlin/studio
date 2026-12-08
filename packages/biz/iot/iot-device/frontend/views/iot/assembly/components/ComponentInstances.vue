@@ -7,7 +7,6 @@
   <section class="instances" :aria-label="t('iotSetup.assembly')">
     <div class="heading">
       <strong>{{ t('iotSetup.assemblyDetail') }}</strong>
-      <span class="hint">{{ t('iotSetup.assemblyDetailHint') }}</span>
     </div>
     <el-table :data="components" border size="small">
       <el-table-column :label="t('iotSetup.component')" min-width="180">
@@ -58,10 +57,6 @@ function connectionName(id: string | null | undefined) {
   align-items: baseline;
   gap: 10px;
   flex-wrap: wrap;
-}
-.hint {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 .key {
   font-size: 12px;

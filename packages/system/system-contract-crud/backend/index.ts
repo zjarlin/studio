@@ -38,7 +38,12 @@ export {
 export type { ContractCrudCatalog, ContractCrudCatalogResult } from './service/contract-catalog.ts'
 export { ContractReadService, modelNameOf, ordersOf, projectionOf } from './service/contract-read.ts'
 export type { ContractPage, ContractReadDb } from './service/contract-read.ts'
-export { ContractExcelService, faultAlarmExportRowOf } from './service/contract-excel.ts'
+export {
+  ContractExcelService,
+  customExportRowProjectorOf,
+  faultAlarmExportRowOf,
+  powerFaultPredictionExportRowOf,
+} from './service/contract-excel.ts'
 export type { ContractExcelDb } from './service/contract-excel.ts'
 export { ContractWriteService } from './service/contract-write.ts'
 export type { ContractWriteDb } from './service/contract-write.ts'

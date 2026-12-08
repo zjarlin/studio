@@ -510,7 +510,7 @@ export class SerialTransport implements PlcTransport {
     } catch (error) {
       throw new PlcError({
         code: "CONNECT_FAILED",
-        message: "串口驱动需要安装可选依赖 serialport：bun add serialport（或 npm i serialport）",
+        message: "串口驱动需要安装可选依赖 serialport：bun add serialport",
         cause: error,
       })
     }

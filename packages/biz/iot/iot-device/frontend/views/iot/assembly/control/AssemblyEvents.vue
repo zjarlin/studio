@@ -36,7 +36,6 @@
                         <el-form-item label="检查周期"><el-input-number v-model="event.intervalMillis" :min="1000"
                                 :max="86400000" />
                             毫秒</el-form-item>
-                        <p class="hint">仅在条件从不满足变为满足时产生事件；首次读取和断线恢复只建立基准。</p>
                     </template>
                     <el-button type="danger" plain @click="config.events.splice(index, 1)">移除事件绑定</el-button>
                 </el-form>
@@ -108,7 +107,4 @@ function setEventMode(event: EventBinding, mode: unknown) {
     max-width: 100%;
 }
 
-.hint {
-    color: var(--el-text-color-secondary);
-}
 </style>

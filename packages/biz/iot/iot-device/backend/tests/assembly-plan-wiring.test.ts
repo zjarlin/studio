@@ -76,6 +76,24 @@ describe('空装配下三条端点都先撞「设备尚未配置物模型」', (
     expect(await messageOf(() => service.preview('device', 'dev-1', '7', null))).toBe('设备尚未配置物模型')
   })
 
+  test('`component` 选点先于 plan 校验（Kotlin 控制器那段 `when` 在 preview 之前）', async () => {
+    // 实测 `:48099` 同一份空装配：
+    //   `?component=%20` / `?component=core` → 本体尚未配置可读点位
+    //   `?component=%20core%20`              → 组件不属于当前设备
+    // 若把 `compileAssemblyPlan(view)` 提到选点之前，这两支都会变成
+    // 「设备尚未配置物模型」——也就是这一轮修前的样子。
+    const service = new TelemetryQueryService(null as never, views as never)
+    expect(await messageOf(() => service.preview('device', 'dev-1', '7', ' ')))
+      .toBe('本体尚未配置可读点位')
+    expect(await messageOf(() => service.preview('device', 'dev-1', '7', 'core')))
+      .toBe('本体尚未配置可读点位')
+    expect(await messageOf(() => service.preview('device', 'dev-1', '7', ' core ')))
+      .toBe('组件不属于当前设备')
+    // `component` 缺省才轮到 plan。
+    expect(await messageOf(() => service.preview('device', 'dev-1', '7', null)))
+      .toBe('设备尚未配置物模型')
+  })
+
   test('产品那一条也先撞 400（产品导出 TD 的拒绝文案在 plan 之后）', async () => {
     // Kotlin 的顺序：`require(owner.kind == DEVICE)` 在前，所以产品仍然是
     // 「产品请导出物模型…」。这一条守着「别把 plan 校验提到产品判据之前」。
