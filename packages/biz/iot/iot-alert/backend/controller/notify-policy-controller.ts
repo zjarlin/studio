@@ -5,6 +5,7 @@
  * routeKey `/iot/notify-policy`，端点 list / save / delete / resolve / silences /
  * silence(POST|PUT|DELETE) 与 group/** 、group/member/**；class 常量池另有
  * `/dispatch` 与 `/retry`（投递闭环，2026-11-30 补全：实现派发与重试）。
+ * `/dispatch` 只接收事件，由服务端按访问租户解析投递计划，不接受外部提交 `plans`。
  *
  * ## 为什么 group 与 member 挂在同一类
  *
@@ -40,7 +41,6 @@ import type {
   NotifyGroup,
   NotifyGroupMember,
   NotifyPolicy,
-  ResolveResult,
   SilenceInput,
 } from '../../shared/index.ts'
 import { NotificationDispatcher } from '../service/notification-dispatcher.ts'
@@ -110,21 +110,24 @@ export class NotifyPolicyController extends ApiController {
         .post('/resolve', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
           const event = json<NotifyEvent>(rawBody, request.headers.get('content-type'))
-          // 未显式给 tenantId 时回退到访问租户；显式值时保留事件自己的归属。
+          // 事件归属只能取访问租户。允许请求体覆盖 tenantId 会让任何已登录用户
+          // 用别家租户的条件解析策略、收件人与正文，绕过请求头租户切换权限。
           return this.resolveService.resolve({
             ...event,
-            tenantId: event.tenantId ?? visitTenantIdOf(context),
+            tenantId: visitTenantIdOf(context),
           })
         }, { detail: DOCS.resolve })
         // `/dispatch`：按事件解析策略并真实投递（含回执落库），与 JVM Dispatcher 同序。
         .post('/dispatch', ({ context, rawBody, request }) => {
           requireLegacyPrincipal(context)
-          const body = json<NotifyEvent | ResolveResult>(rawBody, request.headers.get('content-type'))
-          const tenantId = visitTenantIdOf(context)
-          if ('plans' in body) {
-            return this.dispatcher.dispatchPlans(body.plans, tenantId)
-          }
-          return this.dispatcher.dispatch({ ...body, tenantId: body.tenantId ?? tenantId })
+          const body = json<NotifyEvent & { readonly plans?: unknown }>(rawBody, request.headers.get('content-type'))
+          // 外部只能提交事件，由服务端按访问租户重新解析投递计划。旧实现接受
+          // 请求体里的 `plans` 直接发送，等于把任意收件人与正文交给调用方伪造。
+          const { plans: _ignoredPlans, tenantId: _ignoredTenant, ...event } = body
+          return this.dispatcher.dispatch({
+            ...event,
+            tenantId: visitTenantIdOf(context),
+          })
         }, { detail: DOCS.dispatch })
         // `/retry`：重试 PENDING 回执，最多 5 次后标 FAILED。
         .post('/retry', ({ context, request }) => {

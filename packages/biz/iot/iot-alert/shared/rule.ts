@@ -179,6 +179,15 @@ export interface RuleCompileResult {
     estimatedObjects: number
     estimatedTelemetryPoints: number
     estimatedCost: string
+    /** 周期复判要回看的聚合窗口；单事实条件规则为 null。 */
+    window?: { type: string; duration: string; step?: string } | null
+    /** 聚合指标；条件规则为 null。 */
+    aggregate?: string | null
+    /**
+     * 基线声明。差值/变化率规则的运行期区间推导依赖它，历史版本可能没有这个
+     * 字段（旧编译产物），加载器与前端都必须容忍缺失。
+     */
+    baseline?: RuleBaselineDsl | null
   } | null
 }
 

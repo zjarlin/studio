@@ -35,7 +35,7 @@ import { ruleSql, type RuleSql } from '../rule-sql.ts'
 import { loadRuleFactCatalog } from './rule-catalog-loader.ts'
 import { compilerCatalogView, factCatalogView, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
 import { RuleCompiler, type CompiledRule } from './rule-compiler.ts'
-import { evaluate, type EvaluationContext, type EvaluationItem } from './rule-evaluator.ts'
+import { evaluate, evaluateCondition, evaluateExpression, type EvaluationContext, type EvaluationItem } from './rule-evaluator.ts'
 import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
 
@@ -173,7 +173,6 @@ export class RuleEngineService {
       input.from,
       input.to,
       input.limit ?? RULE_SIMULATION_LIMIT,
-      false,
       [],
       tenantId,
     )
@@ -289,7 +288,6 @@ export class RuleEngineService {
       input.from,
       input.to,
       input.limit ?? RULE_SCAN_LIMIT,
-      true,
       input.nodeIds,
       tenantId,
       input.facts,
@@ -646,7 +644,6 @@ export class RuleEngineService {
     from: string,
     to: string,
     limit: number,
-    withBaseline: boolean,
     nodeIds: readonly string[] = [],
     tenantId: string | null = null,
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
@@ -660,11 +657,13 @@ export class RuleEngineService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) {
       throw new Error('模拟对象数必须在 1 到 10000 之间')
     }
+    // 当前值模式（周期复判、EVENT、手动执行不给窗口）没有可比较的“当前周期”，
+    // 冻结 Kotlin 的 `load()` 也要求 from < to 才推导基线。此时保持
+    // `baselineAvailable=false`，让求值器按“基线窗口缺少数据”拒绝触发，
+    // 而不是拿今天的 latest 冒充基线。时间窗模式（模拟与历史回放）则与
+    // `RuleQueryService.load()` 一样按 DSL 的 baseline 推导历史区间。
     const window = replayWindow(from, to)
-    // 基线窗口尚未接入：JVM 的 baselineRange 在 TS 侧没有对应实现。
-    // 这里显式吞掉参数，让调用方拿到的 baselineAvailable 始终为 false，
-    // 避免把「未装载基线」误当成「基线为空且已参与求值」。
-    void withBaseline
+    const baselineWindow = window === null ? null : baselineRangeOf(compiled, window)
     const b = d.bindings()
     // 参数必须按 SQL 出现顺序加入：JOIN(1) → 租户 → WHERE 作用对象 → LIMIT。
     const sourceType = b.add('iot_device')
@@ -738,6 +737,15 @@ export class RuleEngineService {
     // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
     const telemetry = new Map<string, Record<string, unknown>>()
     let estimatedTelemetryPoints = 0
+    // 基线窗口单独一条历史查询；当前值模式没有初始区间，因此没有基线。
+    // 每台设备都得到一个 item（采样可能为空），与冻结 Kotlin `asEvaluationItem()`
+    // 始终包一层的行为一致：空采样让求值器走“基线窗口缺少数据”，而不是让
+    // `baselineItems` 为空列表被误读成“基线未配置”。
+    const baselineTelemetry = new Map<string, ObservationSample[]>()
+    // 聚合 item 的样本必须与基线一样按升序保留。当前窗口查询为了取“最后一条”
+    // 是倒序的，直接拿来当 samples 会让连续窗口判定按错锚点计算。
+    const windowSamples = new Map<string, ObservationSample[]>()
+    let baselineTelemetryPoints = 0
     if (rows.length > 0) {
       const tb = d.bindings()
       const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
@@ -754,7 +762,8 @@ export class RuleEngineService {
         // 逐条覆盖的结论一致，但不必把整个窗口搬进内存。
         : (await this.db.query<Row>(
           `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
-          + `${d.jsonText('l.value')} AS value `
+          + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
+          + `l.sampled_at AS sampled_at `
           + `FROM iot_aggregate_telemetry l `
           + `WHERE ${inScope} `
           + `AND l.sampled_at >= ${tb.add(d.timeValue(window.startMillis))} `
@@ -771,14 +780,107 @@ export class RuleEngineService {
         if (identifier === null || identifier === '') continue
         const nodeId = String(row.node_id ?? '')
         const entry = telemetry.get(nodeId) ?? {}
+        const value = parseJson(row.value)
+        // 只有历史窗口才有逐条采样；当前值模式的 latest 快照不是时间序列，
+        // 不能伪造一条“刚刚采样”的样本去满足 CONTINUOUS 窗口。
+        if (window !== null) {
+          const samples = windowSamples.get(nodeId) ?? []
+          samples.push({
+            sampledAt: new Date(timeMillisOf(row.sampled_at)).toISOString(),
+            quality: nullableText(row.quality),
+            value,
+          })
+          windowSamples.set(nodeId, samples)
+        }
         const code = `${TELEMETRY_CODE_PREFIX}${identifier}`
-        // 时间窗模式已按倒序返回：只保留首次出现的那条历史采样。
+        // 时间窗模式按倒序返回：同一 identifier 只保留首次出现的那条作为
+        // “窗口结束时的最后观测”；样本集合则保留全部行供连续窗口判定。
         if (window !== null && Object.prototype.hasOwnProperty.call(entry, code)) continue
-        entry[code] = parseJson(row.value)
+        entry[code] = value
         telemetry.set(nodeId, entry)
+      }
+      // 连续窗口判定要求升序；SQL 为取最后值按倒序返回，这里统一翻回升序。
+      for (const [nodeId, samples] of windowSamples) {
+        windowSamples.set(nodeId, samples.sort((left, right) => Date.parse(left.sampledAt) - Date.parse(right.sampledAt)))
+      }
+      // 基线采样必须按升序返回：连续窗口判定以末条样本为锚点，倒序会让
+      // `first > start` 误判为不连续。该查询的 limit 取编译预算，与当前窗口一致。
+      if (baselineWindow !== null) {
+        const bb = d.bindings()
+        const baselineNodes = rows.map((row) => bb.add(String(row.node_id ?? '')))
+        const baselineRows = (await this.db.query<Row>(
+          `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
+          + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
+          + `l.sampled_at AS sampled_at `
+          + `FROM iot_aggregate_telemetry l `
+          + `WHERE ${d.idColumn('l.device_node_id')} IN (${baselineNodes.join(',')}) `
+          + `AND l.sampled_at >= ${bb.add(d.timeValue(baselineWindow.startMillis))} `
+          + `AND l.sampled_at < ${bb.add(d.timeValue(baselineWindow.endMillis))} `
+          + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC`,
+          bb.bindings,
+        )).rows
+        baselineTelemetryPoints = baselineRows.length
+        for (const row of baselineRows) {
+          const identifier = nullableText(row.identifier)
+          if (identifier === null || identifier === '') continue
+          const nodeId = String(row.node_id ?? '')
+          const sampledAt = timeMillisOf(row.sampled_at)
+          const entry = baselineTelemetry.get(nodeId) ?? []
+          entry.push({
+            sampledAt: new Date(sampledAt).toISOString(),
+            quality: nullableText(row.quality),
+            value: parseJson(row.value),
+          })
+          baselineTelemetry.set(nodeId, entry)
+        }
       }
     }
 
+    // 聚合规则的来源是“本规则作用对象集合”，不是当前遍历到的这一台设备。
+    // `when.source` 在目录里只有 device 一项，产品选择在查询侧已展开成成员设备；
+    // 因此一次装载的 `rows` 就是聚合集合。`items` 用整批设备构造一次，供每个
+    // 根对象上下文共享：每台设备各自只装自己会让 MATCH_RATIO 退化成 0 或 1，
+    // 多设备比例永远无法表达。告警归属仍由每个上下文自己的 rootObjectId 决定，
+    // 与冻结 Kotlin 的 episode / 告警落点一致。
+    // 作用对象过滤（历史草稿里的 scope.filter / filterExpression）也是集合边界：
+    // 被过滤掉的设备不能因为“数据库里扫到了”就进入聚合。逐设备求值时这条谓词
+    // 由 evaluate() 对根 facts 执行，集合上下文没有逐设备入口，必须先过滤成员。
+    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productNames, telemetry)))
+    const aggregateItems: EvaluationItem[] = aggregateRows.map((row) => ({
+      id: String(row.device_id ?? ''),
+      name: String(row.name ?? ''),
+      // 事件事实覆盖只属于本次触发的根对象。若把它扩进整批 items，一次事件
+      // 会把集合里其它设备也算成命中。条目用与根上下文相同的设备事实，但不带
+      // 一次性覆盖；根上下文自己的 facts 已包含覆盖。
+      facts: deviceFactsOf(row, productNames, telemetry),
+      samples: windowSamples.get(String(row.node_id ?? '')) ?? [],
+    }))
+    // 基线 item 与 Kotlin 一样覆盖整批设备，每台即使没有采样也保留空 samples。
+    const baselineAggregateItems: EvaluationItem[] = baselineWindow === null
+      ? []
+      : aggregateRows.map((row) => baselineItemOf(
+        row,
+        baselineTelemetry.get(String(row.node_id ?? '')) ?? [],
+        productNames.get(String(row.node_id ?? '')),
+      ))
+    // 单事实条件按设备逐台判定；聚合规则的集合是整批作用对象，逐设备重复
+    // 求值会让同一个集合命中写出 N 条告警。这里把聚合收敛成一个集合级上下文：
+    // 根对象取首个成员（既是告警落点，也是模板里的对象名），items 仍是整批。
+    if (compiled.dsl.when.type === 'AGGREGATE' && aggregateRows.length > 0) {
+      const first = aggregateRows[0] as Row
+      return {
+        contexts: [{
+          rootObjectId: String(first.device_id ?? ''),
+          rootObjectName: String(first.name ?? ''),
+          tenantId: first.tenant_id === null || first.tenant_id === undefined ? null : String(first.tenant_id),
+          facts: deviceFactsOf(first, productNames, telemetry, factOverride),
+          items: aggregateItems,
+          baselineItems: baselineAggregateItems,
+          baselineAvailable: baselineWindow !== null,
+        }],
+        estimatedTelemetryPoints: estimatedTelemetryPoints + baselineTelemetryPoints,
+      }
+    }
     return {
       contexts: rows.map((row) => ({
         rootObjectId: String(row.device_id ?? ''),
@@ -786,24 +888,12 @@ export class RuleEngineService {
         // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
         // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
         tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-        facts: {
-          status: normalizeDeviceStatus(row.status),
-          'device.status': normalizeDeviceStatus(row.status),
-          // 真实编码列是 iot_device.device_key；name 只是显示名，不能当编码用。
-          'device.code': String(row.device_key ?? row.name ?? ''),
-          'device.name': String(row.name ?? ''),
-          'device.productId': String(row.product_id ?? ''),
-          'device.product.name': productNames.get(String(row.node_id ?? ''))?.name ?? null,
-          'device.product.category': productNames.get(String(row.node_id ?? ''))?.category ?? null,
-          ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
-          // 事件覆盖只合并到本次 run 的上下文；普通执行该值恒为 undefined。
-          ...(factOverride ?? {}),
-        },
-        items: [] as EvaluationItem[],
-        baselineItems: [] as EvaluationItem[],
-        baselineAvailable: false,
+        facts: deviceFactsOf(row, productNames, telemetry, factOverride),
+        items: aggregateItems,
+        baselineItems: baselineAggregateItems,
+        baselineAvailable: baselineWindow !== null,
       })),
-      estimatedTelemetryPoints,
+      estimatedTelemetryPoints: estimatedTelemetryPoints + baselineTelemetryPoints,
     }
   }
 }
@@ -838,6 +928,18 @@ function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
 }
 
+/**
+ * 基线采样的一行：只保留求值器连续窗口判定需要的字段。
+ *
+ * `sampled_at` 在 SQLite 是整数毫秒、PostgreSQL 是 timestamptz；这里统一转为
+ * ISO 文本，避免两方言在 JS 侧出现两套时间解析。
+ */
+interface ObservationSample {
+  readonly sampledAt: string
+  readonly quality: string | null
+  readonly value: unknown
+}
+
 /** 时间窗回放的毫秒区间，`null` 表示读当前值。 */
 interface ReplayWindow {
   readonly startMillis: number
@@ -864,6 +966,139 @@ function replayWindow(from: string, to: string): ReplayWindow | null {
   }
   if (startMillis >= endMillis) throw new Error('模拟时间范围必须大于零')
   return { startMillis, endMillis }
+}
+
+/**
+ * 基线区间推导，与冻结 Kotlin `RuleQueryService.baselineRange()` 逐条对齐。
+ *
+ * - `PREVIOUS_PERIOD`：当前窗口整体前移一个窗口长度，`[from - span, from)`；
+ * - `SAME_PERIOD_LAST_YEAR`：两端都回退 365 天；
+ * - `FIXED_PERIOD`：按配置的 ISO-8601 offset 整体前移；offset 缺失或非法时
+ *   返回 null，不猜一个默认值。
+ *
+ * 当前值模式没有 `from`/`to`，调用方不会进入这里；时间窗模式（模拟与历史
+ * 回放）与冻结 Kotlin 一样按 DSL 配置推导基线区间。
+ */
+function baselineRangeOf(compiled: CompiledRule, window: ReplayWindow): ReplayWindow | null {
+  const baseline = compiled.queryPlan.baseline
+  if (baseline === null || typeof baseline !== 'object') return null
+  const record = baseline as Record<string, unknown>
+  const kind = record.kind
+  if (kind === 'PREVIOUS_PERIOD') {
+    const span = window.endMillis - window.startMillis
+    return { startMillis: window.startMillis - span, endMillis: window.startMillis }
+  }
+  if (kind === 'SAME_PERIOD_LAST_YEAR') {
+    const year = 365 * 24 * 60 * 60 * 1000
+    return { startMillis: window.startMillis - year, endMillis: window.endMillis - year }
+  }
+  if (kind === 'FIXED_PERIOD') {
+    const offset = typeof record.offset === 'string' ? record.offset.trim() : ''
+    const millis = offset === '' ? Number.NaN : isoDurationMillis(offset)
+    if (!Number.isFinite(millis) || millis <= 0) return null
+    return { startMillis: window.startMillis - millis, endMillis: window.endMillis - millis }
+  }
+  return null
+}
+
+/** ISO-8601 Duration → 毫秒；与 compiler 的预算解析同口径，只用到天/时/分/秒。 */
+function isoDurationMillis(text: string): number {
+  const match = /^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(text)
+  if (match === null) return Number.NaN
+  const [days = 0, hours = 0, minutes = 0, seconds = 0] = match.slice(1).map((v) => v === undefined ? 0 : Number(v))
+  return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1000
+}
+
+/**
+ * 一行历史采样的时间字段 → 毫秒。
+ *
+ * PostgreSQL 的 `timestamptz` 由驱动返回 `Date`，SQLite 是整数毫秒；两者都
+ * 会被转成 ISO 文本交给求值器。无法解析时返回 0 而不是 `Date.now()`：
+ * 一条坏采样不能伪装成“刚刚采样”，否则会凭空延长连续窗口。
+ */
+function timeMillisOf(value: unknown): number {
+  if (value instanceof Date) return value.getTime()
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return 0
+}
+
+/** 根作用对象过滤：与 `evaluate()` 开头的两项判断同口径。 */
+function scopeHolds(compiled: CompiledRule, facts: Readonly<Record<string, unknown>>): boolean {
+  const scope = compiled.dsl.scope
+  if (scope.filter !== null && scope.filter !== undefined
+    && !evaluateCondition(scope.filter.left, scope.filter.operator, scope.filter.right, scope.filter.values, facts)) {
+    return false
+  }
+  if (scope.filterExpression !== null && scope.filterExpression !== undefined
+    && !evaluateExpression(scope.filterExpression, facts)) {
+    return false
+  }
+  return true
+}
+
+/**
+ * 一台设备的规则事实：设备本体列、产品关系与遥测值合一。
+ *
+ * 当前上下文与聚合 item 必须用同一份事实，否则 `when.predicate` 对单对象成立、
+ * 对聚合条目却不成立。`factOverride` 只合并到本次 run 的根上下文；基线 item 不带
+ * 本次事件覆盖，避免把一次事件载荷复制成基线数据。
+ */
+function deviceFactsOf(
+  row: Row,
+  productNames: ReadonlyMap<string, { readonly name: string | null; readonly category: string | null }>,
+  telemetry: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+  factOverride?: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  return {
+    status: normalizeDeviceStatus(row.status),
+    'device.status': normalizeDeviceStatus(row.status),
+    'device.code': String(row.device_key ?? row.name ?? ''),
+    'device.name': String(row.name ?? ''),
+    'device.productId': String(row.product_id ?? ''),
+    'device.product.name': productNames.get(String(row.node_id ?? ''))?.name ?? null,
+    'device.product.category': productNames.get(String(row.node_id ?? ''))?.category ?? null,
+    ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
+    ...(factOverride ?? {}),
+  }
+}
+
+/**
+ * 把一台设备的基线采样包装成求值 item。
+ *
+ * 冻结 Kotlin 对每台设备都调用 `asEvaluationItem(baselineByNode[nodeId].orEmpty())`，
+ * 即使该设备在基线窗口没有任何采样，也会得到一个 `samples=[]` 的 item。
+ * 这样 `baselineItems` 非空而 `baselineAvailable=true`，求值器能区分
+ * 「基线区间存在但没有数据」与「根本没有基线配置」。
+ */
+function baselineItemOf(
+  row: Row,
+  samples: readonly ObservationSample[],
+  product: { readonly name: string | null; readonly category: string | null } | undefined,
+): EvaluationItem {
+  return {
+    id: String(row.device_id ?? ''),
+    name: String(row.name ?? ''),
+    // 与当前上下文的设备事实同一份：Kotlin `asEvaluationItem()` 复用 `facts()`，
+    // 基线 item 不是只带 id 的壳。产品关系也按同一 PRODUCT 边回填。
+    facts: {
+      status: normalizeDeviceStatus(row.status),
+      'device.status': normalizeDeviceStatus(row.status),
+      'device.code': String(row.device_key ?? row.name ?? ''),
+      'device.name': String(row.name ?? ''),
+      'device.productId': String(row.product_id ?? ''),
+      'device.product.name': product?.name ?? null,
+      'device.product.category': product?.category ?? null,
+    },
+    samples: samples.map((sample) => ({
+      sampledAt: sample.sampledAt,
+      quality: sample.quality,
+      value: sample.value,
+    })),
+  }
 }
 
 function parseJson(value: unknown): unknown {

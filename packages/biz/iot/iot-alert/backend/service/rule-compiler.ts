@@ -203,6 +203,15 @@ export class RuleCompiler {
     const estimatedTelemetryPoints = !present(dsl.when.window)
       ? 0
       : Math.min(Math.max(Math.round(durationMs(dsl.when.window.duration) / 1000), 30), 10000)
+    // 基线窗口的采样预算与冻结 Kotlin `RuleCompiler.plan()` 同口径：基线自己的
+    // window 优先，没有就用当前窗口；两者都没有时按零时长计。编译产物必须保留
+    // baseline，否则 `RuleQueryService.baselineRange()` 在运行期无从推导历史区间。
+    const baseline = present(dsl.when.baseline) ? dsl.when.baseline : null
+    const baselineDuration = baseline?.window?.duration ?? dsl.when.window?.duration
+    const baselinePoints = baseline === null
+      ? 0
+      : Math.min(Math.max(Math.round(durationMs(baselineDuration ?? 'P0D') / 1000), 30), 10000)
+    const totalTelemetryPoints = Math.min(estimatedTelemetryPoints + baselinePoints, 10_000)
     const fieldsList = [...fields].slice(0, 10000)
     return {
       valid: !issues.some((issue) => issue.severity === 'ERROR'),
@@ -211,8 +220,9 @@ export class RuleCompiler {
         rootFact,
         fields: fieldsList,
         estimatedObjects: Math.min(Math.max(fieldsList.length * 10, 0), 10000),
-        estimatedTelemetryPoints,
-        estimatedCost: estimatedTelemetryPoints > 5000 || fieldsList.length > 20 ? 'HIGH' : estimatedTelemetryPoints > 1000 ? 'MEDIUM' : 'LOW',
+        estimatedTelemetryPoints: totalTelemetryPoints,
+        estimatedCost: totalTelemetryPoints > 5000 || fieldsList.length > 20 ? 'HIGH' : totalTelemetryPoints > 1000 ? 'MEDIUM' : 'LOW',
+        baseline,
       },
     }
   }

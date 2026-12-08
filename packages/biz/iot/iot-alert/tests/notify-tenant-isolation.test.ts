@@ -12,6 +12,9 @@ import { Database } from 'bun:sqlite'
 import { NotifyRepository } from '../backend/service/notify-repository.ts'
 import { NotifyResolveService } from '../backend/service/notify-resolve-service.ts'
 import { instantMillisOrNull } from '../backend/service/instant.ts'
+import { NotifyPolicyController } from '../backend/controller/notify-policy-controller.ts'
+import { NotifyTemplateTestController } from '../backend/controller/notify-template-test-controller.ts'
+import { NotificationDispatcher } from '../backend/service/notification-dispatcher.ts'
 
 /** 超过 JS 安全整数的租户号；任何 `Number()` 都会改变末位。 */
 const HUGE_TENANT = '9223372036854775807'
@@ -1029,5 +1032,81 @@ describe('静默时间：JDK Instant.parse 口径', () => {
       endsAt: '2026-12-06T10:00:00+08:00',
       reason: '基线',
     }, '2003')).resolves.toMatch(/^\d+$/)
+  })
+})
+
+
+describe('通知端点：事件归属只认访问租户', () => {
+  /**
+   * 控制器层只做一件事：请求体里的 tenantId 与 plans 一律不能覆盖访问租户。
+   * 用记录桩锁住传给 resolve / dispatch 的事件形状；真实 SQL 的租户过滤
+   * 已由上面的仓储用例覆盖。
+   */
+  test('resolve 忽略请求体 tenantId，dispatch 不接受外部 plans', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const dispatched: unknown[] = []
+    const dispatcher = {
+      async dispatch(event: unknown) {
+        dispatched.push(event)
+        return { planned: 0, sent: 0, failed: 0, suppressedReason: null }
+      },
+    } as unknown as NotificationDispatcher
+    const controller = new NotifyPolicyController(repository, resolver, dispatcher)
+    const context = {
+      principal: { userId: 1, userType: 2, tenantId: '2003', permissions: [], roles: [] },
+      visitTenantId: '2003',
+    }
+    const request = async (path: string, body: unknown) => {
+      const url = `http://route.test${path}`
+      return await controller.routeApp.handle({
+        request: new Request(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+        path,
+        query: new URL(url).searchParams,
+        context,
+      })
+    }
+
+    await request('/iot/notify-policy/resolve', {
+      eventId: '9007199254740993',
+      tenantId: '2002',
+      level: 3,
+    })
+    await request('/iot/notify-policy/dispatch', {
+      eventId: '9007199254740994',
+      tenantId: '2002',
+      level: 3,
+      plans: [{ eventId: 'forged', channel: 4, recipient: 'attacker' }],
+    })
+    expect(dispatched).toHaveLength(1)
+    expect(dispatched[0]).toMatchObject({ eventId: '9007199254740994', tenantId: '2003' })
+    expect(dispatched[0]).not.toHaveProperty('plans')
+  })
+
+  test('模板测试端点已注册，匿名请求被拒绝', async () => {
+    const service = { test: async () => ({ ok: true, externalId: null, error: null, rendered: '' }) }
+    const controller = new NotifyTemplateTestController(service as never)
+    const path = '/iot/notify-template/test-send'
+    const url = `http://route.test${path}`
+    let thrown: unknown = null
+    try {
+      await controller.routeApp.handle({
+        request: new Request(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ channel: 1, code: 'sms:x', recipient: '13800000000' }),
+        }),
+        path,
+        query: new URL(url).searchParams,
+        context: { principal: null },
+      })
+    } catch (error) {
+      thrown = error
+    }
+    expect((thrown as { status?: number }).status).toBe(401)
   })
 })

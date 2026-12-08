@@ -261,6 +261,89 @@ describe('时间窗回放读历史采样', () => {
     expect(params[2]).toBe('2026-01-02T00:00:00.000Z')
   })
 
+  /**
+   * 基线区间是运行期推导，不是编译器写死的常量。三条用例各钉住一种 kind 的
+   * 区间端点；绑定参数顺序都是「作用节点 → 起点 → 终点」，与当前窗口一致。
+   */
+  const baselineDsl = (kind: 'PREVIOUS_PERIOD' | 'SAME_PERIOD_LAST_YEAR' | 'FIXED_PERIOD'): RuleDsl => ({
+    ...dsl,
+    when: {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'P1D' },
+      predicate: { type: 'CONDITION', left: 'device.telemetry.temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_ABS', operator: 'GT', value: 0.2 },
+      baseline: kind === 'FIXED_PERIOD'
+        ? { kind, offset: 'P7D', aggregate: 'AVG' }
+        : { kind, aggregate: 'AVG' },
+    },
+    triggerModes: ['MANUAL'],
+  })
+
+  test('基线与当前窗口分开查询，PREVIOUS_PERIOD 前移一个窗口长度', async () => {
+    const h = harness('60', undefined, baselineDsl('PREVIOUS_PERIOD'), [])
+    await h.service.run({
+      versionId: 'v1',
+      from: '2026-01-08T00:00:00Z',
+      to: '2026-01-09T00:00:00Z',
+      mode: 'MANUAL',
+    })
+    const indexes = h.seen
+      .map((sql, index) => ({ sql, index }))
+      .filter((entry) => entry.sql.includes('FROM iot_aggregate_telemetry l'))
+    expect(indexes).toHaveLength(2)
+    const baseline = indexes[1]
+    expect(baseline?.sql).toContain('ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC')
+    expect(h.seenParams[baseline?.index ?? -1]).toEqual([
+      '3001',
+      '2026-01-07T00:00:00.000Z',
+      '2026-01-08T00:00:00.000Z',
+    ])
+  })
+
+  test('SAME_PERIOD_LAST_YEAR 两端各回退 365 天', async () => {
+    const h = harness('60', undefined, baselineDsl('SAME_PERIOD_LAST_YEAR'), [])
+    await h.service.run({
+      versionId: 'v1',
+      from: '2026-01-08T00:00:00Z',
+      to: '2026-01-09T00:00:00Z',
+      mode: 'MANUAL',
+    })
+    const indexes = h.seen
+      .map((sql, index) => ({ sql, index }))
+      .filter((entry) => entry.sql.includes('FROM iot_aggregate_telemetry l'))
+    expect(h.seenParams[indexes[1]?.index ?? -1]).toEqual([
+      '3001',
+      '2025-01-08T00:00:00.000Z',
+      '2025-01-09T00:00:00.000Z',
+    ])
+  })
+
+  test('FIXED_PERIOD 按 offset 整体前移，当前值模式没有基线区间', async () => {
+    const replay = harness('60', undefined, baselineDsl('FIXED_PERIOD'), [])
+    await replay.service.run({
+      versionId: 'v1',
+      from: '2026-01-08T00:00:00Z',
+      to: '2026-01-09T00:00:00Z',
+      mode: 'MANUAL',
+    })
+    const indexes = replay.seen
+      .map((sql, index) => ({ sql, index }))
+      .filter((entry) => entry.sql.includes('FROM iot_aggregate_telemetry l'))
+    expect(replay.seenParams[indexes[1]?.index ?? -1]).toEqual([
+      '3001',
+      '2026-01-01T00:00:00.000Z',
+      '2026-01-02T00:00:00.000Z',
+    ])
+
+    // 当前值模式读 latest，不应再发基线历史查询；求值器会按“基线窗口缺少数据”拒绝触发。
+    const current = harness('60', undefined, baselineDsl('FIXED_PERIOD'))
+    await current.service.run({ versionId: 'v1', from: '', to: '', mode: 'MANUAL' })
+    expect(current.seen.some((sql) => sql.includes('FROM iot_aggregate_telemetry l'))).toBe(false)
+    expect(current.captured[0]?.matched).toBe(false)
+    expect(current.captured[0]?.facts.baselineAvailable).toBe(false)
+  })
+
   test('历史采样里的 19 位整数仍然是十进制原文', async () => {
     const highPrecision: RuleDsl = {
       ...dsl,
@@ -673,6 +756,350 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
       expect(result.alarmsCreated).toBe(1)
       expect(captured[0]?.matched).toBe(true)
       expect(captured[0]?.facts['device.telemetry.reading']).toBe(95)
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('差值规则按 FIXED_PERIOD 读取基线窗口并参与求值', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT);
+      CREATE TABLE iot_product (id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      CREATE TABLE iot_aggregate_telemetry (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sampled_at INTEGER NOT NULL, property_id INTEGER NOT NULL,
+        device_node_id INTEGER NOT NULL, tenant_id INTEGER,
+        configuration_revision TEXT NOT NULL, identifier TEXT NOT NULL,
+        value TEXT, raw_value TEXT, quality TEXT NOT NULL,
+        source_time INTEGER, error TEXT, provenance TEXT
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation) VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"integer"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value) VALUES (100, 'reading', '130');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const insert = raw.prepare(
+      `INSERT INTO iot_aggregate_telemetry(sampled_at, property_id, device_node_id, `
+      + `configuration_revision, identifier, value, quality) VALUES (?, 1, 100, 'r1', 'reading', ?, 'OK')`,
+    )
+    // 当前窗口 [2026-01-08, 2026-01-09)：三条 130；基线窗口 [2026-01-01, 2026-01-02)：三条 100。
+    insert.run(Date.parse('2026-01-08T00:00:00Z'), '130')
+    insert.run(Date.parse('2026-01-08T12:00:00Z'), '130')
+    insert.run(Date.parse('2026-01-08T23:59:59Z'), '130')
+    insert.run(Date.parse('2026-01-01T00:00:00Z'), '100')
+    insert.run(Date.parse('2026-01-01T12:00:00Z'), '100')
+    insert.run(Date.parse('2026-01-01T23:59:59Z'), '100')
+
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+    const delta: RuleDsl = {
+      ...dsl,
+      when: {
+        type: 'AGGREGATE',
+        source: 'device',
+        window: { type: 'TUMBLING', duration: 'P1D' },
+        predicate: { type: 'CONDITION', left: 'device.telemetry.reading', operator: 'GT', right: 120 },
+        having: { metric: 'DELTA_ABS', operator: 'GT', value: 0.2 },
+        baseline: { kind: 'FIXED_PERIOD', offset: 'P7D', aggregate: 'AVG' },
+      },
+      triggerModes: ['MANUAL'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: delta.ruleCode, name: delta.name, dsl: delta }),
+      updateEpisode: async (_input: unknown) => null,
+      saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
+        captured.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '701' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({
+        versionId: 'v1',
+        from: '2026-01-08T00:00:00Z',
+        to: '2026-01-09T00:00:00Z',
+        mode: 'MANUAL',
+      })
+      // 当前窗口三条 130 全部命中（比例 1）；基线窗口三条 100 全部不命中（比例 0）。
+      // DELTA_ABS = 1 - 0 = 1 > 0.2，规则命中且写出 baseline facts。
+      expect(result.alarmsCreated).toBe(1)
+      expect(captured[0]?.matched).toBe(true)
+      expect(captured[0]?.facts.baselineAvailable).toBe(true)
+      expect(captured[0]?.facts.baselineRatio).toBe(0)
+      expect(captured[0]?.facts.baselineKind).toBe('FIXED_PERIOD')
+      // 当前窗口只应读到三条 130，基线窗口三条 100 不进当前 facts。
+      expect(captured[0]?.facts['device.telemetry.reading']).toBe(130)
+    } finally {
+      raw.close()
+    }
+  })
+})
+
+describe('多设备集合聚合', () => {
+  test('三台设备命中两台时 MATCH_RATIO 按整批作用对象求值，只写一条集合告警', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      CREATE TABLE iot_aggregate_telemetry (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sampled_at INTEGER NOT NULL, property_id INTEGER NOT NULL,
+        device_node_id INTEGER NOT NULL, tenant_id INTEGER,
+        configuration_revision TEXT NOT NULL, identifier TEXT NOT NULL,
+        value TEXT, raw_value TEXT, quality TEXT NOT NULL,
+        source_time INTEGER, error TEXT, provenance TEXT
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0),
+               (2, '2号泵', 'PUMP-002', 1, 'ONLINE', 10, NULL, 0),
+               (3, '3号泵', 'PUMP-003', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL),
+               (200, 'iot_device', 2, 0, NULL),
+               (300, 'iot_device', 3, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL'), (200, 10, 'MODEL'), (300, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"integer"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '130'), (200, 'reading', '140'), (300, 'reading', '60');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const insert = raw.prepare(
+      `INSERT INTO iot_aggregate_telemetry(sampled_at, property_id, device_node_id, `
+      + `configuration_revision, identifier, value, quality) VALUES (?, 1, ?, 'r1', 'reading', ?, 'OK')`,
+    )
+    insert.run(Date.parse('2026-01-01T00:00:00Z'), 100, '130')
+    insert.run(Date.parse('2026-01-01T00:00:00Z'), 200, '140')
+    insert.run(Date.parse('2026-01-01T00:00:00Z'), 300, '60')
+
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+    const aggregateRule: RuleDsl = {
+      ...dsl,
+      ruleCode: 'plant_ratio',
+      name: '全厂温度比例',
+      when: {
+        type: 'AGGREGATE',
+        source: 'device',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.telemetry.reading', operator: 'GT', right: 120 },
+        having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 },
+      },
+      triggerModes: ['MANUAL'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: aggregateRule.ruleCode, name: aggregateRule.name, dsl: aggregateRule }),
+      updateEpisode: async (_input: unknown) => null,
+      saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
+        captured.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '801' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({
+        versionId: 'v1',
+        from: '2026-01-01T00:00:00Z',
+        to: '2026-01-01T00:05:00Z',
+        mode: 'MANUAL',
+      })
+      // 2/3 命中，集合级只产生一条执行记录与一条告警，而不是三台各一条。
+      expect(captured).toHaveLength(1)
+      expect(captured[0]?.matched).toBe(true)
+      expect(captured[0]?.facts.matchedCount).toBe(2)
+      expect(captured[0]?.facts.totalCount).toBe(3)
+      expect(captured[0]?.facts.matchRatio).toBeCloseTo(2 / 3, 10)
+      expect(result.alarmsCreated).toBe(1)
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('CONTINUOUS 窗口收集整段采样，样本完整才计入命中', async () => {
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      CREATE TABLE iot_aggregate_telemetry (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sampled_at INTEGER NOT NULL, property_id INTEGER NOT NULL,
+        device_node_id INTEGER NOT NULL, tenant_id INTEGER,
+        configuration_revision TEXT NOT NULL, identifier TEXT NOT NULL,
+        value TEXT, raw_value TEXT, quality TEXT NOT NULL,
+        source_time INTEGER, error TEXT, provenance TEXT
+      );
+      INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+        VALUES (1, '1号泵', 'PUMP-001', 1, 'ONLINE', 10, NULL, 0);
+      INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+        VALUES (100, 'iot_device', 1, 0, NULL);
+      INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+        VALUES (100, 10, 'MODEL');
+      INSERT INTO iot_model_document(id, document)
+        VALUES (10, '{"properties":{"reading":{"title":"读数","type":"integer"}}}');
+      INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
+        VALUES (100, 'reading', '130');
+      ${ALARM_SQLITE_DDL}
+    `)
+    const insert = raw.prepare(
+      `INSERT INTO iot_aggregate_telemetry(sampled_at, property_id, device_node_id, `
+      + `configuration_revision, identifier, value, quality) VALUES (?, 1, 100, 'r1', 'reading', ?, 'OK')`,
+    )
+    // 5 分钟窗口内每 30 秒一条，共 11 条（含两端）；最后一条锚在 00:05。
+    for (let step = 0; step <= 10; step += 1) {
+      insert.run(Date.parse('2026-01-01T00:00:00Z') + step * 30_000, '130')
+    }
+
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+    const continuousRule: RuleDsl = {
+      ...dsl,
+      ruleCode: 'continuous_ratio',
+      name: '连续越限比例',
+      when: {
+        type: 'AGGREGATE',
+        source: 'device',
+        window: { type: 'CONTINUOUS', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.telemetry.reading', operator: 'GT', right: 120 },
+        having: { metric: 'MATCH_RATIO', operator: 'GE', value: 1 },
+      },
+      triggerModes: ['MANUAL'],
+    }
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: continuousRule.ruleCode, name: continuousRule.name, dsl: continuousRule }),
+      updateEpisode: async (_input: unknown) => null,
+      saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
+        captured.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '802' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({
+        versionId: 'v1',
+        from: '2026-01-01T00:00:00Z',
+        to: '2026-01-01T00:06:00Z',
+        mode: 'MANUAL',
+      })
+      expect(captured).toHaveLength(1)
+      expect(captured[0]?.facts.matchedCount).toBe(1)
+      expect(result.alarmsCreated).toBe(1)
     } finally {
       raw.close()
     }

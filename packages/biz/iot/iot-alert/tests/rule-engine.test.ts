@@ -86,6 +86,24 @@ describe('S3 规则编译器：DSL 校验', () => {
     expect(compiler.compile(conditionDsl('GT', 80)).queryPlan.window).toBeNull()
   })
 
+  test('编译产物保留基线声明，并把基线窗口计入遥测预算', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_RATIO', operator: 'GT', value: 0.2 },
+      baseline: { kind: 'FIXED_PERIOD', offset: 'P7D', aggregate: 'AVG' },
+    }
+    const result = compiler.compile(dsl)
+    // 运行期 `baselineRangeOf()` 从这里读 kind / offset；旧实现只保留 aggregate，
+    // 基线区间永远推导不出来。
+    expect(result.queryPlan.baseline).toEqual({ kind: 'FIXED_PERIOD', offset: 'P7D', aggregate: 'AVG' })
+    // 当前窗口与基线窗口各 300 秒（PT5M），预算相加而不是只算一边。
+    expect(result.queryPlan.estimatedTelemetryPoints).toBe(600)
+  })
+
   test('合法 CONDITION 规则编译通过，queryPlan 含引用字段', () => {
     const result = compiler.validate(conditionDsl('GT', 80))
     expect(result.valid).toBe(true)
@@ -294,6 +312,113 @@ describe('S3 规则求值器：比较算子与表达式组', () => {
     })
     expect(result.matched).toBe(false)
     expect(result.reason).toBe('基线窗口缺少数据，本次不触发')
+    // 缺基线时也必须带出基线种类，执行记录靠它区分“未配置”和“没有数据”。
+    expect(result.facts.baselineAvailable).toBe(false)
+    expect(result.facts.baselineKind).toBe('PREVIOUS_PERIOD')
+  })
+
+  /**
+   * 差值运算的两条语义钉死：
+   *
+   * 1. `DELTA_ABS` 比较的是当前命中比例减基线命中比例，基线比例为 0 仍有意义；
+   * 2. `DELTA_RATIO` 是比例差，冻结 Kotlin 里 100% 对 50% 得 1.0，不是 100。
+   */
+  test('聚合差值：基线为零时 DELTA_ABS 正常比较，DELTA_RATIO 拒绝变化率', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_ABS', operator: 'GT', value: 0.2 },
+      baseline: { kind: 'PREVIOUS_PERIOD', aggregate: 'AVG' },
+    }
+    const compiled = compiler.compile(dsl)
+    const base = {
+      ...context({}),
+      items: [{ id: '1', name: 'a', facts: { temperature: 90 }, samples: [] }],
+      baselineAvailable: true,
+      baselineItems: [{ id: '1', name: 'a', facts: { temperature: 60 }, samples: [] }],
+    }
+    const delta = evaluate(compiled, base)
+    expect(delta.matched).toBe(true)
+    expect(delta.actualValue).toBe(1)
+    expect(delta.facts.baselineAvailable).toBe(true)
+
+    dsl.when.having = { metric: 'DELTA_RATIO', operator: 'GT', value: 0.2 }
+    const ratio = evaluate(compiler.compile(dsl), base)
+    expect(ratio.matched).toBe(false)
+    expect(ratio.reason).toBe('基线值为 0，无法计算变化率，本次不触发')
+    expect(ratio.facts.baselineAvailable).toBe(true)
+  })
+
+  test('聚合差值：DELTA_RATIO 是比例差而非百分数', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_RATIO', operator: 'GT', value: 0.5 },
+      baseline: { kind: 'PREVIOUS_PERIOD', aggregate: 'AVG' },
+    }
+    const compiled = compiler.compile(dsl)
+    const result = evaluate(compiled, {
+      ...context({}),
+      items: [
+        { id: '1', name: 'a', facts: { temperature: 90 }, samples: [] },
+        { id: '2', name: 'b', facts: { temperature: 90 }, samples: [] },
+      ],
+      baselineAvailable: true,
+      baselineItems: [
+        { id: '1', name: 'a', facts: { temperature: 90 }, samples: [] },
+        { id: '2', name: 'b', facts: { temperature: 60 }, samples: [] },
+      ],
+    })
+    // 当前 2/2 = 1.0，基线 1/2 = 0.5，变化率 (1 - 0.5) / 0.5 = 1.0。
+    expect(result.matched).toBe(true)
+    expect(result.actualValue).toBe(1)
+    expect(result.facts.baselineRatio).toBe(0.5)
+  })
+
+  test('聚合差值：基线样本同样要过连续窗口判定', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_ABS', operator: 'GT', value: 0.2 },
+      baseline: { kind: 'PREVIOUS_PERIOD', aggregate: 'AVG' },
+    }
+    const compiled = compiler.compile(dsl)
+    const dense = (value: unknown) => ({
+      id: '1',
+      name: 'a',
+      facts: { temperature: value },
+      samples: ['2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', '2026-01-01T00:02:00Z',
+        '2026-01-01T00:03:00Z', '2026-01-01T00:04:00Z', '2026-01-01T00:05:00Z']
+        .map((sampledAt) => ({ sampledAt, quality: 'OK', value })),
+    })
+    // 基线只有两条相隔很远的样本：事实条件成立，但连续窗口不成立，不能算进基线命中。
+    const gapped = {
+      id: '1',
+      name: 'a',
+      facts: { temperature: 60 },
+      samples: [
+        { sampledAt: '2026-01-01T00:00:00Z', quality: 'OK', value: 60 },
+        { sampledAt: '2026-01-01T00:10:00Z', quality: 'OK', value: 60 },
+      ],
+    }
+    const result = evaluate(compiled, {
+      ...context({}),
+      items: [dense(90)],
+      baselineAvailable: true,
+      baselineItems: [gapped],
+    })
+    // 当前连续命中 1/1，基线连续命中 0/1，DELTA_ABS = 1 > 0.2。
+    expect(result.matched).toBe(true)
+    expect(result.facts.baselineRatio).toBe(0)
   })
 
   /**

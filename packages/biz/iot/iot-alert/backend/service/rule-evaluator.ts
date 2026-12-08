@@ -177,18 +177,39 @@ function evaluateAggregate(when: RuleWhenDsl, context: EvaluationContext): Evalu
     windowHours: Math.round(durationMs / 3_600_000),
   }
   if (having.metric === 'DELTA_ABS' || having.metric === 'DELTA_RATIO') {
+    const baselineKind = when.baseline?.kind ?? 'PREVIOUS_PERIOD'
     if (!context.baselineAvailable || context.baselineItems.length === 0) {
+      // 冻结 Kotlin `baselineMissing()` 同样把基线种类与可用性写进 facts：
+      // 执行记录与告警详情靠这两个字段区分“没配基线”和“基线窗口没数据”。
+      facts.baselineAvailable = false
+      facts.baselineKind = baselineKind
       return result(false, '基线窗口缺少数据，本次不触发', facts)
     }
-    const baselineCount = context.baselineItems.filter((item) => evaluateExpression(when.predicate, item.facts)).length
-    const baselineTotal = context.baselineItems.length
+    // 基线条目也要过连续窗口判定。当前窗口只对 `items` 过滤、基线却按全部条目
+    // 计数时，同一个 CONTINUOUS 规则会在两段数据上使用不同的证据口径。
+    const baselineItems = durationMs === 0 || when.window?.type !== 'CONTINUOUS'
+      ? context.baselineItems
+      : context.baselineItems.filter((item) => continuousEvidence(item.samples, durationMs))
+    const baselineCount = baselineItems.filter((item) => evaluateExpression(when.predicate, item.facts)).length
+    const baselineTotal = baselineItems.length
     const baselineRatio = baselineTotal === 0 ? 0 : baselineCount / baselineTotal
-    const baseline = aggregateOf('MATCH_RATIO', baselineCount, baselineTotal, baselineRatio)
-    if (baseline === 0) return result(false, '基线值为 0，无法计算变化率，本次不触发', facts)
-    current = having.metric === 'DELTA_ABS' ? current - baseline : ((current - baseline) / baseline) * 100
+    // 差值指标比较的是命中比例，不是条目计数。基线为 0 只有变化率无法表达，
+    // 绝对差值仍有意义（current - 0）；旧实现把两者一起拒绝会让
+    // “从无到有”的差值规则永远不触发。
+    if (having.metric === 'DELTA_RATIO' && baselineRatio === 0) {
+      facts.baselineRatio = baselineRatio
+      facts.baselineAvailable = true
+      facts.baselineKind = baselineKind
+      return result(false, '基线值为 0，无法计算变化率，本次不触发', facts)
+    }
+    current = having.metric === 'DELTA_ABS'
+      ? current - baselineRatio
+      // 冻结 Kotlin 的 `DELTA_RATIO` 是比例差，不是百分数：当前 100%、基线
+      // 50% 得 1.0。旧实现再乘 100 会把阈值放大一百倍。
+      : (current - baselineRatio) / baselineRatio
     facts.baselineRatio = baselineRatio
     facts.baselineAvailable = true
-    facts.baselineKind = when.baseline?.kind ?? 'PREVIOUS_PERIOD'
+    facts.baselineKind = baselineKind
   }
   // 聚合指标是计数或比值，最终仍以十进制文本参与比较：这样阈值 `0.1` 与
   // 计算出的 `0.10000000000000002` 不会被双精度误差误判成相等。

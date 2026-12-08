@@ -73,7 +73,12 @@ export class NotificationDispatcher {
     }
   }
 
-  /** 对 RESOLVE 已规划的投递计划直接派发（给显式 `/dispatch` 端点用）。 */
+  /**
+   * 对已解析的投递计划直接派发。
+   *
+   * 只供包内测试与受信调用方使用；HTTP `/dispatch` 不再接受外部提交的
+   * `plans`，否则任意收件人与正文都能绕过策略解析被发送。
+   */
   async dispatchPlans(
     plans: readonly DeliveryPlan[],
     tenantId: string | null,
