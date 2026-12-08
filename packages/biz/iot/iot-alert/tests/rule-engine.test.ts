@@ -172,6 +172,21 @@ describe('S3 规则编译器：DSL 校验', () => {
     expect(codes).toContain('ACTION_ID_DUPLICATE')
     expect(codes).toContain('ACTION_UNSUPPORTED')
   })
+
+  test('读库后的保真数字阈值仍能通过聚合 DSL 校验', () => {
+    const exact = Object.assign(Object.create(null) as Record<string, unknown>, { rawJSON: '9007199254740993' })
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'device.telemetry.temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCHED_COUNT', operator: 'GE', value: exact as unknown as number },
+    }
+    const result = compiler.validate(dsl)
+    expect(result.valid).toBe(true)
+    expect(result.issues.map((issue) => issue.code)).not.toContain('HAVING_VALUE_INVALID')
+  })
 })
 
 describe('S3 规则求值器：比较算子与表达式组', () => {
@@ -223,6 +238,10 @@ describe('S3 规则求值器：比较算子与表达式组', () => {
     // 非十进制文本仍不参与数值比较，避免把 'ONLINE' 当成 0 或无穷。
     expect(evaluateCondition('a', 'GT', 1, undefined, { a: 'ONLINE' })).toBe(false)
     expect(evaluateCondition('a', 'GT', 1, undefined, { a: '12px' })).toBe(false)
+    // 读库后的阈值是 `JSON.rawJSON` 标记，比较仍要取标记里的十进制原文。
+    const exact = Object.assign(Object.create(null) as Record<string, unknown>, { rawJSON: '9007199254740993' })
+    expect(evaluateCondition('a', 'GT', exact, undefined, { a: '9007199254740994' })).toBe(true)
+    expect(evaluateCondition('a', 'EQ', exact, undefined, { a: '9007199254740993' })).toBe(true)
   })
 
   test('条件命中的精确值进入 facts，供告警列保留原文', () => {

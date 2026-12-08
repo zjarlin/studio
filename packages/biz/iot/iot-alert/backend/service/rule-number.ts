@@ -12,6 +12,8 @@
  * - 用 `sign + digits + exponent` 表示成 `digits × 10^exponent`；
  * - 不设置有效位数上限，超长文本按原值比较。
  */
+import { jsonTokenText } from '@zjarlin/platform-wire/backend'
+
 export interface DecimalLiteral {
   /** -1 / 0 / 1；零的符号恒为 0，`-0` 与 `0` 相等。 */
   readonly sign: -1 | 0 | 1
@@ -25,7 +27,7 @@ export interface DecimalLiteral {
 const DECIMAL_PATTERN = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/
 
 /**
- * 把 `number` 或十进制文本解析成精确十进制。
+ * 把 `number`、十进制文本或 JSON 原文保真标记解析成精确十进制。
  *
  * `number` 先按 ECMAScript 的最短往返表示转换（`String(0.1) === '0.1'`），
  * 因此 JSON 输入 `0.1` 与文本 `"0.1"` 得到同一个值。非有限数与非十进制文本返回
@@ -38,7 +40,9 @@ export function parseDecimal(value: unknown): DecimalLiteral | null {
   if (typeof value === 'string') {
     return parseDecimalText(value)
   }
-  return null
+  // 读库后的 19 位整数是 `JSON.rawJSON` 标记，原文仍应参与精确比较。
+  const token = jsonTokenText(value)
+  return token === undefined ? null : parseDecimalText(token)
 }
 
 /** 比较两个十进制值：`a < b` → 负数，相等 → 0，`a > b` → 正数。 */

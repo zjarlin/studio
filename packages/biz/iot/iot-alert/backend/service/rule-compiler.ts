@@ -14,6 +14,7 @@
  * 编译产物 `CompiledRule` 是内部类型（不进 shared 契约）：dsl + queryPlan + actionPlan。
  * `RuleCompileResult` 按 shared 口径只暴露 valid/issues/queryPlan。
  */
+import { compareDecimal, parseDecimal } from './rule-number.ts'
 import type {
   RuleActionDsl,
   RuleComparisonOperator,
@@ -328,18 +329,27 @@ export class RuleCompiler {
     having: { readonly metric: string; readonly operator: string; readonly value: number },
     issues: RuleCompileIssue[],
   ): void {
-    const value = Number(having.value)
-    if (!Number.isFinite(value)) {
+    // 读库后的聚合阈值可能是保真数字标记；范围判断继续走十进制比较，
+    // 不让 19 位整数先经过 Number()。
+    const value = parseDecimal(having.value)
+    if (value === null) {
       this.error(issues, 'HAVING_VALUE_INVALID', '聚合阈值必须是有限数值', 'when.having.value')
       return
     }
-    if (having.metric === 'MATCH_RATIO' && (value < 0 || value > 1)) {
+    const zero = parseDecimal('0')
+    const one = parseDecimal('1')
+    const negativeOne = parseDecimal('-1')
+    const hundred = parseDecimal('100')
+    if (zero === null || one === null || negativeOne === null || hundred === null) {
+      throw new Error('规则编译器的十进制常量初始化失败')
+    }
+    if (having.metric === 'MATCH_RATIO' && (compareDecimal(value, zero) < 0 || compareDecimal(value, one) > 0)) {
       this.error(issues, 'HAVING_RATIO_INVALID', '聚合比例必须在 0 到 1 之间', 'when.having.value')
     }
-    if ((having.metric === 'MATCHED_COUNT' || having.metric === 'TOTAL_COUNT') && value < 0) {
+    if ((having.metric === 'MATCHED_COUNT' || having.metric === 'TOTAL_COUNT') && compareDecimal(value, zero) < 0) {
       this.error(issues, 'HAVING_COUNT_INVALID', '聚合计数不能为负数', 'when.having.value')
     }
-    if (having.metric === 'DELTA_RATIO' && (value < -1 || value > 100)) {
+    if (having.metric === 'DELTA_RATIO' && (compareDecimal(value, negativeOne) < 0 || compareDecimal(value, hundred) > 0)) {
       this.error(issues, 'HAVING_DELTA_RATIO_INVALID', '变化率必须在 -100% 到 100 之间', 'when.having.value')
     }
     if (!['EQ', 'NE', 'GT', 'GE', 'LT', 'LE'].includes(having.operator)) {

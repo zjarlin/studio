@@ -11,6 +11,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { parseJsonPreservingNumbers, stringifyJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
 import type {
   RuleCompileResult,
   RuleDraft,
@@ -58,8 +59,8 @@ export class RuleStore {
         `INSERT INTO iot_rule_definition(id, rule_code, name, description, status, draft_version, `
         + `draft_dsl, validation, tenant_id, creator, updater, create_time, update_time) `
         + `VALUES (${b.add(id)},${b.add(input.ruleCode)},${b.add(input.name)},${b.add(input.description)},`
-        + `'DRAFT',1,${jsonParam(d, b.add(JSON.stringify(input.dsl)))},`
-        + `${jsonParam(d, b.add(JSON.stringify(input.validation)))},${b.add(input.tenantId)},`
+        + `'DRAFT',1,${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.dsl)))},`
+        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.validation)))},${b.add(input.tenantId)},`
         + `${b.add(input.creator)},${b.add(input.creator)},${d.nowExpr()},${d.nowExpr()})`,
       ),
       b.bindings,
@@ -93,8 +94,8 @@ export class RuleStore {
     const codeSlot = b.add(input.ruleCode)
     const nameSlot = b.add(input.name)
     const descSlot = b.add(input.description)
-    const dslSlot = jsonParam(d, b.add(JSON.stringify(input.dsl)))
-    const validationSlot = jsonParam(d, b.add(JSON.stringify(input.validation)))
+    const dslSlot = jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.dsl)))
+    const validationSlot = jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.validation)))
     const updaterSlot = b.add(input.updater)
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', input.tenantId, b)
@@ -121,7 +122,7 @@ export class RuleStore {
   ): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const validationSlot = jsonParam(d, b.add(JSON.stringify(validation)))
+    const validationSlot = jsonParam(d, b.add(stringifyJsonPreservingIntegers(validation)))
     const validSlot = b.add(validation.valid ? 1 : 0)
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
@@ -171,7 +172,7 @@ export class RuleStore {
           `INSERT INTO iot_rule_version(id, rule_id, version, rule_code, name, dsl, compiled, `
           + `published_by, published_at, tenant_id) VALUES (${ib.add(versionId)},`
           + `${ib.add(input.id)},${ib.add(input.version)},${ib.add(input.ruleCode)},${ib.add(input.name)},`
-          + `${jsonParam(d, ib.add(JSON.stringify(input.dsl)))},${jsonParam(d, ib.add(JSON.stringify(input.compiled)))},`
+          + `${jsonParam(d, ib.add(stringifyJsonPreservingIntegers(input.dsl)))},${jsonParam(d, ib.add(stringifyJsonPreservingIntegers(input.compiled)))},`
           + `${ib.add(input.publishedBy)},${d.nowExpr()},${ib.add(input.tenantId)})`,
         ),
         ib.bindings,
@@ -583,9 +584,9 @@ export class RuleStore {
         + `action_results, tenant_id) VALUES (${b.add(id)},${b.add(input.ruleVersionId)},`
         + `${b.add(input.episodeId)},${b.add(input.triggerMode)},${b.add(input.matched ? 1 : 0)},`
         + `${b.add(evaluatedAtValue)},${b.add(input.durationMillis)},${b.add(input.rootObjectId)},`
-        + `${b.add(input.rootObjectName)},${jsonParam(d, b.add(JSON.stringify(input.facts)))},`
-        + `${jsonParam(d, b.add(JSON.stringify(input.evidence)))},`
-        + `${jsonParam(d, b.add(JSON.stringify(input.actionResults)))},${b.add(input.tenantId)})`,
+        + `${b.add(input.rootObjectName)},${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.facts)))},`
+        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.evidence)))},`
+        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.actionResults)))},${b.add(input.tenantId)})`,
       ),
       b.bindings,
     )
@@ -809,7 +810,8 @@ function parseJson(value: unknown): unknown {
   if (value === null || value === undefined) return null
   if (typeof value === 'object') return value
   try {
-    return JSON.parse(String(value)) as unknown
+    // 规则版本与执行记录同样可能含 19 位整数，读侧统一保留 JSON 原文。
+    return parseJsonPreservingNumbers(String(value))
   } catch {
     return null
   }

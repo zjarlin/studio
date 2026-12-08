@@ -218,11 +218,13 @@ function evaluateAggregate(when: RuleWhenDsl, context: EvaluationContext): Evalu
   const matched = expected === null || actual === null
     ? false
     : compareByOperator(compareDecimal(actual, expected), having.operator)
+  const expectedText = jsonTokenText(having.value)
+    ?? (typeof having.value === 'string' ? having.value : String(having.value))
   return result(
     matched,
     matched ? '聚合条件满足' : '聚合条件不满足',
     facts,
-    { actual: current, expected: typeof having.value === 'string' ? having.value : String(having.value) },
+    { actual: current, expected: expectedText },
   )
 }
 

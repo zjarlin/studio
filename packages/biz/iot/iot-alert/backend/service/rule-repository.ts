@@ -11,6 +11,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, type Db } from '@zjarlin/grm-db/backend'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { RuleCompileResult, RuleDraft, RuleLifecycleState } from '../../shared/index.ts'
 import { ruleSql } from '../rule-sql.ts'
@@ -161,7 +162,8 @@ function parseJson(value: unknown): unknown {
   if (value === null || value === undefined) return {}
   if (typeof value === 'object') return value
   try {
-    return JSON.parse(String(value)) as unknown
+    // 规则详情与列表共用这条读侧，19 位阈值不能在这里被普通解析舍入。
+    return parseJsonPreservingNumbers(String(value))
   } catch {
     return {}
   }
