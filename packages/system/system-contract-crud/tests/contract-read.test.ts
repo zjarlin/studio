@@ -118,6 +118,8 @@ const ID = {
   /** 挂了 3 条场景规则边（存在 / `deleted=1` / 别的租户）的告警配置。 */
   alertConfigSceneEdges: '1810000000000000061',
   /** 物模型主表两行：`*Spec` 是**强类型 DTO 槽位**（见 `DTO_NORMALIZERS` 那条用例）。 */
+  /** `powerFaultPrediction`：挂在 `ASSOC.device` 上，用来和告警对比 device 形状。 */
+  powerFaultPrediction: '1820000000000000040',
   thingModelSparse: '1820000000000000030',
   thingModelNoisy: '1820000000000000031',
 } as const
@@ -232,6 +234,13 @@ async function seed(): Promise<void> {
   //   serviceSpec   DTO 只有 `value`
   //   eventSpec / propertySpec  DTO 没有可序列化字段 ⇒ 列非空就出空对象
   // 第二行专测「未知键丢」与「空对象列也算非空」两件事。
+  // `powerFaultPrediction`：与 `iotFaultAlarm` 共用 `ASSOC.device`，用来对拍 device 形状。
+  // 只填 NOT NULL 列（`id` / `create_time` / `deleted` / `prediction_code`）。
+  await insert('powerFaultPrediction', {
+    id: ID.powerFaultPrediction, createTime: T, deleted: 0, tenantId: '2002',
+    predictionCode: 'P-1', deviceId: ASSOC.device,
+  })
+
   await insertAssociation(ASSOCIATION_MODELS.iotThingModel, {
     id: ID.thingModelSparse, createTime: T, updateTime: T, deleted: 0,
     accessMode: 'READ_ONLY', dataType: 'FLOAT', identifier: 'Voltage', name: '电压',
@@ -928,6 +937,33 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // 「设备恰好没有分类的那几行，`device` 里少两个键」。
     expect(device.categories).toEqual([])
     expect(device.categoryIds).toEqual([])
+  })
+
+  /**
+   * `powerFaultPrediction` 与 `iotFaultAlarm` 的 `device` 形状必须一致。
+   *
+   * 两者的契约 `fetchPaths` 都写了 `device.categories.id` / `device.categories.name`。
+   * 早先的实现按**模型名**（`=== 'iotFaultAlarm'`）决定补不补这两个键，于是同一台
+   * 设备在故障预警表里少 `categories` / `categoryIds`，在告警表里却有 —— 前端对
+   * 前者写 `device.categories.map(...)` 就整页 500，对后者正常。
+   *
+   * 判据改到契约的 `fetchPaths` 之后，这一格自然成立；本用例同时钉住「两个模型的
+   * device 键集相同」这条形状约束，避免以后又出现按模型名分支。
+   */
+  test('powerFaultPrediction 的 device 也带 categories / categoryIds（与 iotFaultAlarm 同形）', async () => {
+    const prediction = rowOrFail(
+      await harness.read.findOne(specOf(harness.catalog, 'powerFaultPrediction'), ID.powerFaultPrediction, '2002'),
+      'powerFaultPrediction',
+    )
+    const predictionDevice = prediction.device as Record<string, unknown>
+    expect(predictionDevice.id).toBe(ASSOC.device)
+    expect(predictionDevice.name).toBe('DEV-1')
+    // 与 alert 一侧**同一个**设备、同一份分类映射，所以两边两个键都必须存在且相等。
+    const alarm = rowOrFail(await harness.read.findOne(specOf(harness.catalog, 'iotFaultAlarm'), ID.faultAlarm, '2002'), 'iotFaultAlarm')
+    const alarmDevice = alarm.device as Record<string, unknown>
+    expect(predictionDevice.categories).toEqual(alarmDevice.categories)
+    expect(predictionDevice.categoryIds).toEqual(alarmDevice.categoryIds)
+    expect(Object.keys(predictionDevice)).toEqual(Object.keys(alarmDevice))
   })
 
   test('`processor` 是**整份**用户 DTO（23 键），不是「用得上那几个」', async () => {

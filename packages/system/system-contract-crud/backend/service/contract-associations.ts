@@ -244,13 +244,17 @@ class AssociationBuilder {
       }
       extras[index] = { ...extras[index], [property]: view(target) }
     })
-    // `fault-alarm` 的 `device` 多两个键（`categories` / `categoryIds`）。
-    if (property === 'device' && this.spec.modelCode === 'iotFaultAlarm') {
+    // `device` 上的 `categories` / `categoryIds` 由**契约**决定，不是按模型名硬编码：
+    // `iotFaultAlarm` 与 `powerFaultPrediction` 的 `fetchPaths` 都写了
+    // `device.categories.id` / `device.categories.name`，两者的设备分类形状必须一致。
+    // 按模型名分支会让后加进受管清单的模型静默少两个键 —— 前端写
+    // `device.categories.map(...)` 时只在这类行上炸。
+    if (property === 'device' && this.spec.fetchPaths.some((path) => path.startsWith('device.categories.'))) {
       await this.fillDeviceCategories(rows, extras, byId)
     }
   }
 
-  /** `fault-alarm` 的 `device.categories[]`（一个设备可挂多个分类）。 */
+  /** `device.categories[]`（一个设备可挂多个分类；契约 `fetchPaths` 声明了才补）。 */
   private async fillDeviceCategories(
     rows: readonly Row[],
     extras: Record<string, unknown>[],
