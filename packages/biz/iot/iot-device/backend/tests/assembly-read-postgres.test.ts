@@ -68,6 +68,9 @@ const DESCRIPTORS: readonly ModelDescriptor[] = [
 const SCHEMA: readonly string[] = [
   'DROP TABLE IF EXISTS iot_operation',
   'DROP TABLE IF EXISTS iot_observed_event',
+  // 装配保存会读请求侧驱动目录，目录读 `iot_driver_source`。缺表时保存直接
+  // 报 `relation "iot_driver_source" does not exist`，并发用例被夹具错误挡住。
+  'DROP TABLE IF EXISTS iot_driver_source',
   'DROP TABLE IF EXISTS iot_connection_collection_state',
   'DROP TABLE IF EXISTS iot_aggregate_telemetry',
   'DROP TABLE IF EXISTS iot_aggregate_latest',
@@ -233,6 +236,20 @@ const SCHEMA: readonly string[] = [
     source_time TIMESTAMPTZ,
     received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     data JSONB
+  )`,
+  // 表形状逐字照 `V20270123_100000__iot_driver_source.sql`。`enabled` 是 INTEGER，
+  // 目录判据是 `enabled <> 0`；本夹具只建零行，保存期的协议目录因此等同静态内置集。
+  `CREATE TABLE iot_driver_source (
+    id VARCHAR(64) PRIMARY KEY,
+    protocol VARCHAR(128) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    source TEXT NOT NULL,
+    descriptor TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    hash VARCHAR(64) NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE iot_operation (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
