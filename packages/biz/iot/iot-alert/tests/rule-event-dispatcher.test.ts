@@ -333,6 +333,69 @@ describe('EVENT 事件触发派发', () => {
     expect(errors).toEqual(['v-bad'])
   })
 
+  test('右侧字段引用与 IN/NOT_IN 字段引用也参与事件相关性筛选', async () => {
+    // 求值器会把 `right` / `values` 里含点的字符串解析成字段路径。派发器若只看
+    // `left`，这类规则会被判成「与本次事件无关」，永远等不到执行。
+    const base = dsl(['EVENT'], 'device.event.alarm.value')
+    const rightReferenced: RuleDsl = {
+      ...base,
+      when: {
+        ...base.when,
+        predicate: {
+          type: 'CONDITION',
+          left: 'device.event.alarm.value',
+          operator: 'GT',
+          right: 'device.event.alarm.Severity',
+        },
+      },
+    }
+    const valuesReferenced: RuleDsl = {
+      ...base,
+      when: {
+        ...base.when,
+        predicate: {
+          type: 'CONDITION',
+          left: 'device.status',
+          operator: 'IN',
+          values: ['ONLINE', 'device.event.alarm.Severity'],
+        },
+      },
+    }
+    const decimalLiteralOnly: RuleDsl = {
+      ...base,
+      when: {
+        ...base.when,
+        predicate: {
+          type: 'CONDITION',
+          left: 'device.event.other.value',
+          operator: 'GT',
+          right: '0.30',
+        },
+      },
+    }
+    const { dispatcher, runs } = harness([
+      { id: 'v-right', dsl: rightReferenced },
+      { id: 'v-values', dsl: valuesReferenced },
+      { id: 'v-decimal', dsl: decimalLiteralOnly },
+    ])
+    const result = await dispatcher.dispatchObserved({
+      eventId: '77',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: { value: 500, Severity: 400 },
+    })
+
+    // 两条右侧引用规则都要执行；只引用其它事件且右值是十进制字面量的规则不能
+    // 因为 `0.30` 含点而被误判成本次事件相关。
+    expect(result).toEqual({ scanned: 3, executed: 2, failed: 0 })
+    expect(runs.map((run) => run.versionId)).toEqual(['v-right', 'v-values'])
+  })
+
   test('事件租户原样传给版本查询和规则执行，19 位编号不经过 number', async () => {
     const { dispatcher, runs, tenantQueries } = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
     await dispatcher.dispatch({ ...event, tenantId: LARGE_TENANT })

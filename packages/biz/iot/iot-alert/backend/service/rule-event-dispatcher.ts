@@ -15,6 +15,7 @@ import type { RuleDsl } from '../../shared/index.ts'
 import { eventFactValues, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
 import { RuleEngineService } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
+import { parseDecimal } from './rule-number.ts'
 
 export interface RuleTelemetryEvent {
   readonly nodeId: string
@@ -266,7 +267,7 @@ export class RuleEventDispatcher {
   }
 }
 
-/** 收集条件里实际引用的事实码，含条件组子级与 scope 过滤。 */
+/** 收集条件里实际引用的事实码，含条件组子级、右值字段与 scope 过滤。 */
 function referencedFields(dsl: RuleDsl): Set<string> {
   const fields = new Set<string>()
   collect(dsl.scope?.filter, fields)
@@ -277,11 +278,34 @@ function referencedFields(dsl: RuleDsl): Set<string> {
 
 interface ExpressionLike {
   readonly left?: string | null
+  readonly right?: unknown
+  readonly values?: readonly unknown[] | null
   readonly children?: readonly ExpressionLike[] | null
+}
+
+/**
+ * 右值里的字段引用判定。
+ *
+ * 求值器 `resolveRight()` 的口径是「字符串、含点、且不是十进制字面量」才按
+ * 字段路径解析。相关性筛选必须用同一判据：漏掉右侧引用会让规则在派发阶段
+ * 被当成「与本次事件无关」，条件永远等不到执行；把普通字面量当字段引用则
+ * 只会多跑一条不命中的规则，代价小得多。所以这里宁可放宽到「所有含点的
+ * 非十进制字符串」，也不静默漏执行。
+ */
+function rightReferenceOf(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.includes('.')) return null
+  return parseDecimal(value) === null ? value : null
 }
 
 function collect(expression: ExpressionLike | null | undefined, fields: Set<string>): void {
   if (expression === null || expression === undefined || typeof expression !== 'object') return
   if (typeof expression.left === 'string' && expression.left !== '') fields.add(expression.left)
+  const right = rightReferenceOf(expression.right)
+  if (right !== null) fields.add(right)
+  // `IN` / `NOT_IN` 的每个候选值也走求值器的同一套右值解析，字段引用必须一并收集。
+  for (const value of expression.values ?? []) {
+    const reference = rightReferenceOf(value)
+    if (reference !== null) fields.add(reference)
+  }
   for (const child of expression.children ?? []) collect(child, fields)
 }
