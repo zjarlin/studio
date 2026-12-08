@@ -57,6 +57,56 @@ test('配置的路径名称图标生效；详情页可访问但不出现在侧�
   )
   assert.deepEqual([...collectNoCachePaths(menus, paths)], ['/custom/members'])
 })
+// 「告警管理 → 告警中心 → 四个页面」：目录必须按自己的 children 展开，不能因为
+// URL 长得像旧的顶层目录（/iot/alert-center）就被折叠成一个叶子节点。
+// 2026-12-08 之前 `/iot/alert-center` 有一条特例，把目录改写成「点一下进场景联动」；
+// 收进「告警管理」后那条特例会藏掉整组子页面。
+test('告警中心作为告警管理的子目录时展开四个页面，而不是折叠成一个叶子', () => {
+  const tree = [
+    {
+      id: 10,
+      type: 1,
+      path: '/iot/alert',
+      name: '告警管理',
+      children: [
+        { id: 11, type: 2, path: 'config', name: '告警配置', component: 'iot/alert/config/index' },
+        {
+          id: 12,
+          type: 1,
+          path: '/iot/alert-center',
+          name: '告警中心',
+          children: [
+            { id: 13, type: 2, path: '/iot/rule/engine', name: '场景联动', component: 'iot/rule/engine/index' },
+            { id: 14, type: 2, path: '/iot/alert/record', name: '告警记录', component: 'iot/alert/record/index' },
+            { id: 15, type: 2, path: '/iot/alert/notify-policy', name: '通知策略', component: 'iot/alert/notify-policy/index' },
+            { id: 16, type: 2, path: '/iot/alert/notify-group', name: '通知组', component: 'iot/alert/notify-group/index' }
+          ]
+        },
+        { id: 17, type: 2, path: 'recipient', name: '告警接收人', component: 'iot/alert/recipient/index' }
+      ]
+    }
+  ]
+  const built = buildNavigation(tree, [
+    '/iot/alert/config',
+    '/iot/rule/engine',
+    '/iot/alert/record',
+    '/iot/alert/notify-policy',
+    '/iot/alert/notify-group',
+    '/iot/alert/recipient'
+  ])
+  assert.equal(built.length, 1)
+  const [group] = built
+  assert.deepEqual(group.children.map((item) => item.title), ['告警配置', '告警中心', '告警接收人'])
+  const center = group.children[1]
+  // 目录节点自己不带 children 就说明被折叠了：四个页面会同时从侧栏消失。
+  assert.deepEqual(center.children.map((item) => item.path), [
+    '/iot/rule/engine',
+    '/iot/alert/record',
+    '/iot/alert/notify-policy',
+    '/iot/alert/notify-group'
+  ])
+})
+
 // 移动壳不挂菜单（只有可选的 MOBILE_HEADER_SLOT / MOBILE_FOOTER_SLOT），
 // PC 侧栏与移动端消费同一棵导航树 —— 所以「手机上不显示」只能等于「PC 上也不显示」。
 // 这条把「不存在第二套判据」钉成契约：任何一端想单独隐藏入口，都必须在源码外另想办法

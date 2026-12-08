@@ -188,11 +188,10 @@ export function buildNavigation(menus, availablePaths) {
       if (!isMenuVisible(row)) return []
       const nested = branch(children)
       if (!nested.length && (isDirectory(row) || !available.has(path))) return []
-      if (path === '/iot/alert-center' && nested.length && nested.every(item => !item.children)) {
-        const first = children.find(child => child.row.component === 'iot/rule/engine/index')
-        return [{ path: nested.find(item => item.path === first?.path)?.path ?? nested[0].path,
-          title: row.name, icon: row.icon || 'ep:bell', data: menuData(row) }]
-      }
+      // 这里曾经有一条 `/iot/alert-center` 特例：把「四个叶子页面」的目录折叠成单个可点节点
+      // （落点是场景联动），因为当时它被提成了顶层目录。2026-12-08 起「告警中心」是
+      // 「告警管理」下的普通子目录 —— 折叠会让它的四个子页面在侧栏里完全消失，
+      // 所以特例删除；目录是否展开只由「有没有 children」决定，不按 URL 认目录。
       return [
         {
           path,
