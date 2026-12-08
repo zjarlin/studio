@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, resolveComponent } from 'vue'
 import { useRouter } from 'vue-router'
 
 /**
@@ -9,9 +8,7 @@ import { useRouter } from 'vue-router'
  * - 传 `onClickBack`（例如带参跳转到指定页）——完全交给宿主；
  * - 不传——组件内默认 `router.back()`。
  *
- * vant 由宿主全局注册（`VantCompiletimePlugin` → `createVuePlugin(id, Vant)`），
- * 包内不 `import 'vant'`；用 `resolveComponent` 探测是否可用——未装的宿主
- * 渲染空导航栏、不抛错（与 `MobileLayout` 的 `van-tabbar` 探测同一模式）。
+ * `van-nav-bar` 由宿主全局注册（`VantCompiletimePlugin`），包内不 `import 'vant'`。
  */
 const props = defineProps<{
     /** 导航栏中间的标题文案。 */
@@ -24,9 +21,6 @@ const props = defineProps<{
 
 const router = useRouter()
 
-const VanNavBar = resolveComponent('van-nav-bar')
-const hasVantNavBar = computed(() => typeof VanNavBar !== 'string')
-
 function onBack() {
     if (props.onClickBack) props.onClickBack()
     else void router.back()
@@ -34,9 +28,7 @@ function onBack() {
 </script>
 
 <template>
-    <component
-        :is="VanNavBar"
-        v-if="hasVantNavBar"
+    <van-nav-bar
         :title="title"
         left-arrow
         :left-text="hideBack ? undefined : '返回'"

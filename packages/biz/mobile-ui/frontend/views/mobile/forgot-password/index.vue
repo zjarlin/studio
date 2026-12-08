@@ -59,7 +59,7 @@
 import { computed, reactive } from 'vue'
 import OkmNavBar from '@zjarlin/components/mobile-components/okm-nav-bar/index.vue'
 
-defineOptions({ name: 'ForgotPasswordMobile' })
+defineOptions({ name: 'ForgotPasswordMobile', layout: 'mobile' })
 
 // 静态占位：接入接口后改为「校验当前密码 → 提交 newPassword」。
 const form = reactive({

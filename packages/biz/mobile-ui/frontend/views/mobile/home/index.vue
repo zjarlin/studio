@@ -6,13 +6,8 @@
     }"
     class="mobile-home"
   >
-    <component
-      :is="VanNavBar"
-      title="移动工作台"
-      fixed
-      placeholder
-      safe-area-inset-top
-    />
+    <!-- <OkmNavBar title="移动工作台" /> -->
+    <OkmNavBar2 title="移动工作台" />
     <section class="mobile-home-content" aria-label="移动端首页内容">
       <PublishedPage code="home_overview" />
     </section>
@@ -24,8 +19,8 @@ import { resolveComponent } from 'vue'
 // 页面已从 scada-runtime 迁到本包；PublishedPage 是 scada-runtime 的正式导出
 // （package.json exports['./published']），跨包引用走包名而不是相对路径。
 import PublishedPage from '@zjarlin/scada-runtime/published'
-
-const VanNavBar = resolveComponent('van-nav-bar')
+import OkmNavBar from '@zjarlin/components/mobile-components/okm-nav-bar/index.vue'
+import OkmNavBar2 from '@zjarlin/components/mobile-components/okm-nav-bar2/index.vue'
 
 // 页面形状（挂哪个壳、要不要底栏、会不会被缓存）是组件自己的事：
 // 写在 defineOptions 里，任何拿到组件的代码都读得到；`v-meta` 只留菜单树上的身份与位置。

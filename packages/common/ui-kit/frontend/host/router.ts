@@ -56,7 +56,7 @@ export const installMenuRoutes = (menus: readonly unknown[]): void =>
 // ---------------------------------------------------------------------------
 
 /**
- * 移动端的两个代码锚点。
+ * 移动端的四个代码锚点。
  *
  * 为什么按名字找而不写死地址：移动端页面的目录 URL 属于**运行期菜单配置**（默认由页面所在的
  * `mobile/` 文件夹推成 `/mobile`，管理员还能在「菜单管理」里改）。源码里再写一份 `/mobile/home`
@@ -67,6 +67,8 @@ export const installMenuRoutes = (menus: readonly unknown[]): void =>
  */
 export const MOBILE_HOME_ROUTE = 'MobileHome'
 export const MOBILE_ME_ROUTE = 'MyPageMobile'
+export const MOBILE_EDIT_ROUTE = 'ProfileEditMobile'
+export const MOBILE_FORGOT_PASSWORD_ROUTE = 'ForgotPasswordMobile'
 
 /**
  * 已装配路由的路径；该路由名没有注册时返回 `undefined`（不抛错、不猜地址）。

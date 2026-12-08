@@ -39,8 +39,8 @@
         v-for="item in menuItems"
         :key="item.icon"
         class="my-page__menu-item"
-        :role="item.path ? 'button' : undefined"
-        :tabindex="item.path ? 0 : undefined"
+        :role="item.route ? 'button' : undefined"
+        :tabindex="item.route ? 0 : undefined"
         @click="goMenu(item)"
         @keydown.enter="goMenu(item)"
       >
@@ -62,20 +62,28 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import MobileLogoutButton from '@ui-kit/features/account/mobile/MobileLogoutButton.vue'
+import {
+  MOBILE_EDIT_ROUTE,
+  MOBILE_FORGOT_PASSWORD_ROUTE,
+  pathOfRoute
+} from '@ui-kit/host/router'
 
 const router = useRouter()
 
-/** 跳转移动端编辑资料页（v-meta 声明在 views/mobile/edit/index.vue）。 */
+/** 跳转移动端编辑资料页（路由名声明在 views/mobile/edit/index.vue）。 */
 function goEdit() {
-  void router.push('/m/edit')
+  const path = pathOfRoute(MOBILE_EDIT_ROUTE)
+  if (path) void router.push(path)
 }
 
 /**
- * 菜单点击：声明了 `path` 的项跳转对应页面（v-meta 见各页面目录），
+ * 菜单点击：声明了 `route` 的项按路由名现取已装配路径，
  * 其余项暂无落地页，点击无动作。
  */
-function goMenu(item: { path?: string }) {
-  if (item.path) void router.push(item.path)
+function goMenu(item: { route?: string }) {
+  if (!item.route) return
+  const path = pathOfRoute(item.route)
+  if (path) void router.push(path)
 }
 
 const shortcuts = [
@@ -85,17 +93,17 @@ const shortcuts = [
   { icon: 'question-o', label: '使用帮助' },
 ] as const
 
-/** 菜单项：`path` 声明落地页（有则点击跳转），无落地页的项省略。 */
+/** 菜单项：`route` 声明落地页（有则点击跳转），无落地页的项省略。 */
 type MenuItem = {
   icon: string
   label: string
   trailing: 'arrow' | 'unbound' | ''
-  path?: string
+  route?: string
 }
 
 const menuItems: readonly MenuItem[] = [
   // 修改密码页：views/mobile/forgot-password/index.vue。
-  { icon: 'lock', label: '修改密码', trailing: 'arrow', path: '/m/forgot-password' },
+  { icon: 'lock', label: '修改密码', trailing: 'arrow', route: MOBILE_FORGOT_PASSWORD_ROUTE },
   // { icon: 'volume-o', label: '系统通知', trailing: 'arrow' },
   // { icon: 'chat-o', label: '意见反馈', trailing: 'arrow' },
   { icon: 'service-o', label: '联系客服', trailing: 'arrow' },
