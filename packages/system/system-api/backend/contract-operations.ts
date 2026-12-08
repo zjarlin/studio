@@ -62,6 +62,24 @@ export type EndpointMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
  */
 export type ContractOperationParameterLocation = 'PATH' | 'QUERY' | 'HEADER' | 'COOKIE'
 
+/** 契约 schema 里的 DTO / 模型引用；`null` 表示 schema 没有引用。 */
+export interface ContractOperationTypeRef {
+  readonly modelCode: string | null
+  readonly dtoCode: string | null
+}
+
+/**
+ * 契约 schema 里的 Kotlin 类型树。
+ *
+ * 冻结生成器用 `kotlinType == null` 判断参数是否是标量类型化委托。这里保留
+ * `qualifiedName` / `nullable` / 泛型参数，运行期只需判空，不需要把类型树拼成源码。
+ */
+export interface ContractOperationKotlinType {
+  readonly qualifiedName: string | null
+  readonly nullable: boolean
+  readonly arguments: readonly ContractOperationKotlinType[]
+}
+
 /** 契约里一条操作参数的最小投影。 */
 export interface ContractOperationParameter {
   readonly name: string
@@ -80,6 +98,18 @@ export interface ContractOperationParameter {
   readonly itemsType?: string | null
   /** `type: 'array'` 时元素 schema 的标量格式。 */
   readonly itemsFormat?: string | null
+  /**
+   * schema 的 DTO / 模型引用。非 null 时参数不是标量委托，按普通参数读取。
+   *
+   * 该字段对应冻结生成器 `usesKtorDelegate()` 里的 `typeRef == null` 判据。
+   */
+  readonly typeRef?: ContractOperationTypeRef | null
+  /**
+   * schema 的 Kotlin 类型树。非 null 时参数不是标量委托。
+   *
+   * 该字段对应冻结生成器 `usesKtorDelegate()` 里的 `kotlinType == null` 判据。
+   */
+  readonly kotlinType?: ContractOperationKotlinType | null
 }
 
 /**
@@ -330,9 +360,44 @@ function operationParametersOf(raw: unknown): readonly ContractOperationParamete
       format: textOf(schema?.format) ?? null,
       itemsType: textOf(items?.type) ?? null,
       itemsFormat: textOf(items?.format) ?? null,
+      typeRef: typeRefOf(schema?.typeRef),
+      kotlinType: kotlinTypeOf(schema?.kotlinType),
     })
   }
   return result
+}
+
+/** `schema.typeRef` → 投影；缺失、坏形状与非对象都给 null。 */
+function typeRefOf(raw: unknown): ContractOperationTypeRef | null {
+  const entry = asObject(raw)
+  if (entry === null) return null
+  return {
+    modelCode: textOf(entry.modelCode) ?? null,
+    dtoCode: textOf(entry.dtoCode) ?? null,
+  }
+}
+
+/**
+ * `schema.kotlinType` → 递归类型树；缺失、坏形状与非对象都给 null。
+ *
+ * `arguments` 里的坏元素直接跳过，保留其余泛型参数。这个判据只服务运行时判空，
+ * 不需要对坏契约抛错，否则一条参数形状坏掉会让整个后端起不来。
+ */
+function kotlinTypeOf(raw: unknown): ContractOperationKotlinType | null {
+  const entry = asObject(raw)
+  if (entry === null) return null
+  const argumentsList: ContractOperationKotlinType[] = []
+  if (Array.isArray(entry.arguments)) {
+    for (const argument of entry.arguments) {
+      const parsed = kotlinTypeOf(argument)
+      if (parsed !== null) argumentsList.push(parsed)
+    }
+  }
+  return {
+    qualifiedName: textOf(entry.qualifiedName) ?? null,
+    nullable: entry.nullable === true,
+    arguments: argumentsList,
+  }
 }
 
 function parameterLocationOf(value: string | undefined): ContractOperationParameterLocation | undefined {

@@ -106,6 +106,36 @@ const DOUBLE_PARAMETER: ContractOperationSpec = {
   parameters: [{ name: 'value', location: 'QUERY', required: true, type: 'number', format: 'double' }],
 }
 
+const DTO_TYPE_REF_PARAMETER: ContractOperationSpec = {
+  ...START,
+  contractKey: 'CONTRACT:dtoTypeRefParameterProbe',
+  operationCode: 'dtoTypeRefParameter',
+  path: '/probe/dto-type-ref',
+  method: 'GET',
+  parameters: [{
+    name: 'value',
+    location: 'QUERY',
+    required: true,
+    type: 'string',
+    typeRef: { modelCode: null, dtoCode: 'probeInput' },
+  }],
+}
+
+const KOTLIN_TYPE_PARAMETER: ContractOperationSpec = {
+  ...START,
+  contractKey: 'CONTRACT:kotlinTypeParameterProbe',
+  operationCode: 'kotlinTypeParameter',
+  path: '/probe/kotlin-type',
+  method: 'GET',
+  parameters: [{
+    name: 'id',
+    location: 'QUERY',
+    required: true,
+    type: 'integer',
+    kotlinType: { qualifiedName: 'kotlin.Long', nullable: false, arguments: [] },
+  }],
+}
+
 /** 每轮用例重建：注册表是进程级单例，但被调记录要逐条清空。 */
 const CALLS: { bodies: Readonly<Record<string, unknown>>[] } = { bodies: [] }
 let unbind: (() => void) | undefined
@@ -118,7 +148,14 @@ registerContractOperation(START.contractKey, START.operationCode, async (_db, _c
   CALLS.bodies.push(body)
   return true
 })
-for (const operation of [PATH_PARAMETER, INT32_PARAMETER, INT64_ARRAY_PARAMETER, DOUBLE_PARAMETER]) {
+for (const operation of [
+  PATH_PARAMETER,
+  INT32_PARAMETER,
+  INT64_ARRAY_PARAMETER,
+  DOUBLE_PARAMETER,
+  DTO_TYPE_REF_PARAMETER,
+  KOTLIN_TYPE_PARAMETER,
+]) {
   registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
     CALLS.bodies.push(body)
     return true
@@ -507,6 +544,36 @@ describe('PATH、format 与数组元素按契约绑定', () => {
 
     const empty = await call(app, '/probe/double?value=', { method: 'GET' })
     expect(empty.error).toBe('请求参数 value 格式错误')
+  })
+})
+
+describe('typeRef / kotlinType 非空的参数按普通参数读取', () => {
+  test('DTO 引用参数的空串是 `不能为空`，不是委托的字符串空值', async () => {
+    const app = build(DTO_TYPE_REF_PARAMETER)
+    const { error } = await call(app, '/probe/dto-type-ref?value=', { method: 'GET' })
+    expect(error).toBe('请求参数 value 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('DTO 引用参数的正常值仍进入内核', async () => {
+    const app = build(DTO_TYPE_REF_PARAMETER)
+    const { error } = await call(app, '/probe/dto-type-ref?value=x', { method: 'GET' })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ value: 'x' }])
+  })
+
+  test('带 kotlinType 的整数空串是 `不能为空`，不是委托的格式错误', async () => {
+    const app = build(KOTLIN_TYPE_PARAMETER)
+    const { error } = await call(app, '/probe/kotlin-type?id=', { method: 'GET' })
+    expect(error).toBe('请求参数 id 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('带 kotlinType 的整数仍按十进制字符串返回', async () => {
+    const app = build(KOTLIN_TYPE_PARAMETER)
+    const { error } = await call(app, '/probe/kotlin-type?id=21', { method: 'GET' })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ id: '21' }])
   })
 })
 

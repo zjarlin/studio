@@ -83,10 +83,12 @@ export {
 export type {
   ContractOperationDb,
   ContractOperationHandler,
+  ContractOperationKotlinType,
   ContractOperationParameter,
   ContractOperationParameterLocation,
   ContractOperationRequestBody,
   ContractOperationSpec,
+  ContractOperationTypeRef,
   EndpointMethod,
 } from './contract-operations.ts'
 export { LegacyBusinessError, businessError, isBusinessError } from './legacy-business-error.ts'

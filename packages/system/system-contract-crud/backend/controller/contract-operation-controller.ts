@@ -335,13 +335,14 @@ function operationBodyOf(
  *
  * 判据照 `LowcodeDomainServiceSourceGenerator.usesKtorDelegate()`：`PATH` / `QUERY`
  * 上的 `string` / `integer` / `number` / `boolean`，且 `format` 不是
- * `date` / `date-time`。冻结判据还要求 `typeRef == null && kotlinType == null`；
- * 当前投影没有保留这两个字段，而现有真实契约的 PATH/QUERY 标量参数都没有引用
- * DTO（见台账第一百九十九轮的分布统计），因此这里按「类型 + 位置 + format」
- * 判断。若将来出现带 `typeRef` 的 PATH/QUERY 参数，需要把这两个字段补进投影。
+ * `date` / `date-time`，并且 `typeRef == null && kotlinType == null`。后两项表示
+ * 参数引用 DTO / 模型或带显式 Kotlin 类型，冻结生成器不会为它写类型化委托。
  */
 function usesKtorDelegate(parameter: ContractOperationParameter): boolean {
   if (parameter.location !== 'PATH' && parameter.location !== 'QUERY') return false
+  const hasTypeRef = parameter.typeRef !== undefined && parameter.typeRef !== null
+  const hasKotlinType = parameter.kotlinType !== undefined && parameter.kotlinType !== null
+  if (hasTypeRef || hasKotlinType) return false
   if (parameter.format === 'date' || parameter.format === 'date-time') return false
   return parameter.type === 'string'
     || parameter.type === 'integer'
