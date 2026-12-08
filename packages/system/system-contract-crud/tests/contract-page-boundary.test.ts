@@ -22,6 +22,8 @@ import { openContractPostgres, type ContractDatabase } from './support/postgres.
 const ALARM = 'iotFaultAlarm'
 const T = '2024-01-01 00:00:00'
 const TENANT = '2002'
+/** `BETWEEN` 用例专用的第二个租户：与主夹具的 12 行互不干扰。 */
+const BETWEEN_TENANT = '3000'
 
 /** 造 12 行告警：`pageSize` 的边界要在 10 / 100 / 101 / 120 附近才算测到。 */
 const ROWS = 12
@@ -76,6 +78,16 @@ async function seed(): Promise<void> {
   await insertDevice({ id: IDS.otherTenantDevice, name: 'PumpOtherTenant', deviceKey: 'pump-other', tenantId: '3000' })
   // 名字为 NULL：`?deviceName=` 的 `LIKE` 不该命中它（SQL 的 `null like …` 是 NULL）。
   await insertDevice({ id: IDS.unnamedDevice, name: null })
+
+  // `BETWEEN` 用例的样本：三条时间各不相同。挂在**另一个租户**下，
+  // 这样上面那组「本租户 12 行」的分页计数断言不受影响。
+  for (const [index, alarmTime] of ['2021-06-01 00:00:00', '2022-06-01 00:00:00', '2023-06-01 00:00:00'].entries()) {
+    await database.db.inserts('ContractIotFaultAlarm').values({
+      id: `19300000000000000${String(index).padStart(2, '0')}`,
+      createTime: T, deleted: 0, tenantId: BETWEEN_TENANT,
+      alarmContent: `zonebtw-${alarmTime.slice(0, 4)}`, alarmTime,
+    })
+  }
 
   for (let index = 0; index < ROWS; index += 1) {
     const id = `19200000000000000${String(index).padStart(2, '0')}`
@@ -199,6 +211,62 @@ describe('嵌套 queryFields：?deviceName= / ?deviceCode=', () => {
     const single = await harness.read.page(spec, 1, -1, conditions('name=____'), TENANT)
     expect(single.list.length).toBeGreaterThan(0)
     expect(single.list.length).toBeLessThanOrEqual(all.list.length)
+  })
+})
+
+describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
+  /** 只数 `zonebtw-*` 这三行，避开夹具里其余告警。 */
+  function btwConditions(query: string): ReturnType<typeof conditionsOf> {
+    return conditionsOf(new URLSearchParams(`alarmContent=zonebtw&${query}`))
+  }
+
+  test('两端齐备 → 按下界与上界收窄（区间两端都含）', async () => {
+    // 2021 / 2022 / 2023 三条，取 2021..2022 ⇒ 2 条；取 2022..2023 ⇒ 2 条。
+    const first = await harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTime=2021-06-01 00:00:00&alarmTimeEnd=2022-06-01 00:00:00'), BETWEEN_TENANT)
+    expect(first.total).toBe('2')
+    const second = await harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTime=2022-06-01 00:00:00&alarmTimeEnd=2023-06-01 00:00:00'), BETWEEN_TENANT)
+    expect(second.total).toBe('2')
+    // 同一点上下界命中 1 条（含端点）。
+    const point = await harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTime=2022-06-01 00:00:00&alarmTimeEnd=2022-06-01 00:00:00'), BETWEEN_TENANT)
+    expect(point.total).toBe('1')
+  })
+
+  /**
+   * 只给一端 → **整条不参与过滤**，回全量 3 条，且不报参数错。
+   *
+   * 依据是 Kotlin `CrudQueryPredicates.hasValue()`：`BETWEEN` 要求
+   * `parameterName` 与 `endParameterName` 都非空，否则该字段在 `mapNotNull` 里
+   * 被跳过（连值格式都不校验）。JVM 实测 `/iot/fault-alarm/page?alarmTime=zzz`
+   * 与只给 `alarmTimeEnd` 都回 200 全量。
+   *
+   * 反向症状（旧实现把两端当独立 `gte` / `lte`）：只给下界会收窄成 `>= start`，
+   * HTTP 200、无报错、行数悄悄变 1 或 2 —— 只有造出三条不同时间再数行数才看得见。
+   */
+  test('只给下界 → 不过滤（不是 `>= start`）', async () => {
+    const page = await harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTime=2022-06-01 00:00:00'), BETWEEN_TENANT)
+    expect(page.total).toBe('3')
+  })
+
+  test('只给上界 → 不过滤（不是 `<= end`）', async () => {
+    const page = await harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTimeEnd=2022-06-01 00:00:00'), BETWEEN_TENANT)
+    expect(page.total).toBe('3')
+  })
+
+  test('单端给非法格式也照旧不过滤（缺另一端时连校验都不做）', async () => {
+    const page = await harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTime=zzz'), BETWEEN_TENANT)
+    expect(page.total).toBe('3')
+  })
+
+  test('两端齐备但格式非法 → 400 逐参数点名', async () => {
+    await expect(harness.read.page(alarmSpec(), 1, -1,
+      btwConditions('alarmTime=2021-06-01 00:00:00&alarmTimeEnd=zzz'), BETWEEN_TENANT))
+      .rejects.toThrow('请求参数 alarmTimeEnd 格式错误')
   })
 })
 

@@ -113,7 +113,6 @@ export function filtersOf(
   for (const range of ranges) {
     const property = desiredPropertyOf(spec, range.field.propertyName)
     if (property === null) continue
-    // 两端**互相独立**：只给下界就是 `>= from`，只给上界就是 `<= to`（实测）。
     for (const [value, kind] of [[range.start, 'gte'], [range.end, 'lte']] as const) {
       if (value === null) continue
       filters.push({ kind, property, value })
@@ -166,12 +165,27 @@ export function scopeFiltersOf(
 /**
  * 一段区间的两端（已 `coerceDateTime` 成 `yyyy-MM-dd HH:mm:ss`）。
  *
- * 取值顺序照抄 `queryDateTimeRange()`：重复键 / `name[]` 优先，其次是
- * `name[0]` / `name[1]`，逗号切分，**最多两个**。
+ * ## `TIME_RANGE` 与 `BETWEEN` 是两套取值规则
  *
- * `endParameterName` 非空时（`BETWEEN`）上界**只**认那个参数名；实测
- * `/iot/device-event` 的 `?eventTime=a&eventTime=b` 不算区间，认的是
- * `eventTimeEnd`。
+ * `TIME_RANGE`（无 `endParameterName`）照抄 `queryDateTimeRange()`：重复键 /
+ * `name[]` 优先，其次是 `name[0]` / `name[1]`，逗号切分，**最多两个**；
+ * 两端各自独立，只给一端就只加那一边（`gte` 或 `lte`）。
+ *
+ * `BETWEEN`（有 `endParameterName`）在 JVM 上是**全有或全无**，依据是
+ * `CrudQueryPredicates.hasValue()`：
+ *
+ * ```kotlin
+ * CrudQueryOperator.BETWEEN ->
+ *     values(field.parameterName).isNotEmpty() && field.endParameterName?.let(::values).orEmpty().isNotEmpty()
+ * ```
+ *
+ * 任一端缺失时 `hasValue` 为假，整个字段在 `mapNotNull` 里被跳过 —— 连**值格式**
+ * 都不校验（实测 `/iot/fault-alarm/page?alarmTime=zzz` 回 200 全量）。
+ * 两端都给时上界只认 `endParameterName`，重复键取第一个。
+ *
+ * 早先的实现把两端当成独立的 `gte` / `lte`，只给下界会把结果收窄成
+ * `>= start` —— HTTP 200、无报错、行数悄悄少一半，只有「造三条不同时间的数据再数
+ * 行数」才看得出来（见 `contract-page-boundary.test.ts`）。
  */
 function rangeValuesOf(
   field: QueryField,
@@ -179,7 +193,14 @@ function rangeValuesOf(
 ): readonly [string | null, string | null] {
   const end = field.endParameterName
   if (end !== null) {
-    return [withinRange(field, conditions), singleDateTime(field, conditions, end)]
+    const start = parameterValues(conditions, field.parameterName)[0]
+    const stop = parameterValues(conditions, end)[0]
+    // 两端都非空才参与；缺失一侧时整条跳过，不 coerce、不报参数错。
+    if (!hasText(start) || !hasText(stop)) return [null, null]
+    return [
+      coerceDateTime(start) ?? invalidParameter(field.parameterName),
+      coerceDateTime(stop) ?? invalidParameter(end),
+    ]
   }
   const query = new URLSearchParams()
   for (const [key, values] of Object.entries(conditions)) {
@@ -189,22 +210,9 @@ function rangeValuesOf(
   return [values[0] ?? null, values[1] ?? null]
 }
 
-/** 单值日期参数（`BETWEEN` 的两端各一个参数名）。 */
-function singleDateTime(
-  field: QueryField,
-  conditions: Conditions,
-  errorName: string,
-): string | null {
-  const first = parameterValues(conditions, field.parameterName)[0]
-  if (first === undefined) return null
-  return coerceDateTime(first) ?? invalidParameter(errorName)
-}
-
-/** `BETWEEN` 的下界：`parameterName` 变成**单值**（不是区间）。 */
-function withinRange(field: QueryField, conditions: Conditions): string | null {
-  const first = parameterValues(conditions, field.parameterName)[0]
-  if (first === undefined) return null
-  return coerceDateTime(first) ?? invalidParameter(field.parameterName)
+/** Kotlin 的 `String::isNotEmpty`：空串算缺失（`BETWEEN` 的可用性判据）。 */
+function hasText(value: string | undefined): value is string {
+  return value !== undefined && value !== ''
 }
 
 /**
