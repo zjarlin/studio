@@ -69,11 +69,21 @@ const SCHEMA = [
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (observed_event_id, rule_version_id)
   )`,
+  // 规则目录里的 `device.status` 读 `device_status`（连接/业务状态），`status` 是
+  // 启用状态整数，两者是独立列。夹具缺 `device_status` 时 loadContexts() 会以
+  // `column d.device_status does not exist` 失败，整组用例看起来像派发失败。
   `CREATE TABLE iot_device (
     id BIGINT PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0,
-    status INTEGER NOT NULL DEFAULT 1, device_key TEXT, product_id BIGINT, tenant_id BIGINT
+    status INTEGER NOT NULL DEFAULT 1, device_status TEXT, device_key TEXT,
+    product_id BIGINT, tenant_id BIGINT
   )`,
-  `CREATE TABLE iot_product (id BIGINT PRIMARY KEY, deleted INTEGER NOT NULL DEFAULT 0)`,
+  // 规则装载会 LEFT JOIN 产品与产品分类取 `device.product.name` / `category`。
+  // 缺这两张表时整条执行以 `relation ... does not exist` 失败，用例看起来像派发问题。
+  `CREATE TABLE iot_product (
+    id BIGINT PRIMARY KEY, deleted INTEGER NOT NULL DEFAULT 0,
+    name TEXT, category_id BIGINT
+  )`,
+  `CREATE TABLE iot_product_category (id BIGINT PRIMARY KEY, name TEXT)`,
   `CREATE TABLE iot_node (
     id BIGINT PRIMARY KEY, kind TEXT NOT NULL, source_type TEXT, source_id BIGINT,
     tenant_id BIGINT, archived BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL
