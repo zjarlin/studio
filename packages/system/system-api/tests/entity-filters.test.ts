@@ -238,6 +238,7 @@ describe('parameterFilters：`?query=` 那一路（与上面不是同一套强�
     { parameter: 'name', property: 'name', kind: 'like', errorName: 'name' },
     { parameter: 'status', property: 'status', kind: 'int', errorName: 'status' },
     { parameter: 'id', property: 'id', kind: 'long', errorName: 'id' },
+    { parameter: 'score', property: 'score', kind: 'double', errorName: 'score' },
   ]
 
   test('`like` 是 contains（`%` 由渲染层补），`int` 走严格十进制', () => {
@@ -257,6 +258,24 @@ describe('parameterFilters：`?query=` 那一路（与上面不是同一套强�
     )
     expect(only(entityFilters({ status: 1.0 }, TENANT_SPEC)))
       .toEqual({ kind: 'equals', property: 'status', value: '1' })
+  })
+
+  test('`double` 走 Java `Double.parseDouble`：十六进制、后缀、特殊值都合法', () => {
+    expect(parameterFilters({ score: ['1.5'] }, FIELDS))
+      .toEqual([{ kind: 'equals', property: 'score', value: 1.5 }])
+    expect(parameterFilters({ score: ['0x1p3'] }, FIELDS))
+      .toEqual([{ kind: 'equals', property: 'score', value: 8 }])
+    expect(parameterFilters({ score: ['1d'] }, FIELDS))
+      .toEqual([{ kind: 'equals', property: 'score', value: 1 }])
+    expect(parameterFilters({ score: ['-Infinity'] }, FIELDS))
+      .toEqual([{ kind: 'equals', property: 'score', value: Number.NEGATIVE_INFINITY }])
+    const nan = only(parameterFilters({ score: ['NaN'] }, FIELDS))
+    if (nan.kind !== 'equals') throw new Error('NaN 判据形状错误')
+    expect(Number.isNaN(nan.value)).toBe(true)
+    expectValidationError(
+      () => parameterFilters({ score: ['abc'] }, FIELDS),
+      '请求参数 score 格式错误',
+    )
   })
 })
 

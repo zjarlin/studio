@@ -9,12 +9,23 @@
  * 请求在 17 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。三个操作符的落点：
+ * `parameterFilters()`。四个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
  * | `BETWEEN` / `TIME_RANGE` | 两条独立判据（`gte` 下界、`lte` 上界），两端各自可选 |
+ *
+ * `BETWEEN` / `TIME_RANGE` 只允许 `format: 'date-time'`。契约里的数值与字符串
+ * **不能**走区间：`param=1&paramEnd=2` 若被当成日期会抛出「参数格式错误」，
+ * 而正确行为取决于 JVM 的 `GT` / `GE` 语义，本包尚未实现。因此这里让契约与
+ * 投影声明的任何其它组合**立即失败**，不落成静默等值或静默不过滤。
+ *
+ * 简单值一类的 `kind` 由 SQL 列类型与契约标量共同决定：无 format 字符串是
+ * `text`，`LIKE` 是 `like`，`date-time` 是 `datetime`，`int32` / `int64` 是
+ * `int` / `long`，布尔是 `boolean`，契约 `number/double` 是 `double`。`double`
+ * 走 JVM 查询串的 `toDouble()`（十六进制、`d`/`f` 后缀、`NaN`、`±Infinity`），
+ * 与请求体 `list-by-condition` 的 Jackson `double` 是两套输入集合。
  *
  * `BETWEEN` 与 `TIME_RANGE` 的差别只在**上界参数名**：`BETWEEN` 有
  * `endParameterName`（`eventTimeEnd`），`TIME_RANGE` 没有（上界写成
@@ -81,6 +92,9 @@ export function filtersOf(
   const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
   const nestedFilters: TableFilter[] = []
   for (const field of spec.queryFields) {
+    // 操作符白名单先于任何字段路径：嵌套 `device.*` 若声明了新操作符，也必须
+    // 响亮失败，不能因为「它不是本表列」就静默跳过。
+    assertOperatorSupported(field)
     if (field.propertyName.includes('.')) {
       const nested = nestedFilterOf(spec, field, conditions, tenantId)
       if (nested !== undefined) nestedFilters.push(nested)
@@ -191,6 +205,15 @@ function rangeValuesOf(
   field: QueryField,
   conditions: Conditions,
 ): readonly [string | null, string | null] {
+  // 区间类的两端都会被 `coerceDateTime()` 强转。契约若是数值区间（或漏了
+  // `format: date-time`），继续走会变成「1 不是日期」的 400 —— 那是误导性的
+  // 参数错误。本包只实现了时间区间，其它区间必须明确拒绝。
+  if (field.format !== 'date-time') {
+    throw new Error(
+      `system-contract-crud: queryFields 区间操作符 ${field.operator} 只支持 date-time`
+      + `（字段 ${field.parameterName}，format=${field.format ?? 'null'}）。`,
+    )
+  }
   const end = field.endParameterName
   if (end !== null) {
     const start = parameterValues(conditions, field.parameterName)[0]
@@ -216,11 +239,36 @@ function hasText(value: string | undefined): value is string {
 }
 
 /**
+ * 只允许合同里已经实现、并且已有实测口径的查询操作符。
+ *
+ * 不能让未知操作符落到 {@link kindOf} 的默认 `text` 分支：那会把 `GT` / `NE` /
+ * `IN` 静默变成 `equals`。请求返回 200、行数不对，且日志里没有任何痕迹。
+ */
+function assertOperatorSupported(field: QueryField): void {
+  switch (field.operator) {
+    case 'EQ':
+    case 'LIKE':
+    case 'BETWEEN':
+    case 'TIME_RANGE':
+      return
+    default:
+      throw new Error(
+        `system-contract-crud: queryFields 操作符 "${field.operator}" 没有对应判据`
+        + `（字段 ${field.parameterName}）。`,
+      )
+  }
+}
+
+/**
  * 契约的类型 → `parameterFilters` 的 `kind`。
  *
  * `date-time` 走 `datetime`（`coerceDateTime`），其余按 `format`：
- * `int32` / `int64` / `boolean` / 无 format 的字符串（`LIKE` 才是 `like`，
- * 其余 `EQ` 是 `text` 等值）。
+ * `int32` / `int64` / `boolean` / `number:double` / 无 format 的字符串
+ * （`LIKE` 才是 `like`，其余 `EQ` 是 `text` 等值）。
+ *
+ * `number` 的其它 format 与未知 format 必须抛错：落回 `text` 会让
+ * `?confidence=0.5` 拿字符串去比 `double precision` 列，两种方言各自给出一套
+ * 隐式转换结果，HTTP 仍是 200。
  */
 function kindOf(field: QueryField): QueryFilterSpec['kind'] {
   if (field.operator === 'LIKE') return 'like'
@@ -228,6 +276,13 @@ function kindOf(field: QueryField): QueryFilterSpec['kind'] {
   if (field.format === 'int32') return 'int'
   if (field.format === 'int64') return 'long'
   if (field.type === 'boolean') return 'boolean'
+  if (field.type === 'number') {
+    if (field.format === 'double') return 'double'
+    throw new Error(
+      `system-contract-crud: 查询字段 ${field.parameterName} 的契约类型 number`
+      + `（format=${field.format ?? 'null'}）没有对应的 queryFields 判据。`,
+    )
+  }
   return 'text'
 }
 
@@ -397,8 +452,8 @@ export const CONTRACT_INT = { int32: convertToInt32, int64: convertToInt64, bool
  * （`equals` / `contains` / `gte` / `lte` / `oneOf` —— 那是**无模型**渲染层能表达的全部）。
  *
  * 本包的 `queryFields` 只用到 `EQ` / `LIKE` / `BETWEEN` / `TIME_RANGE` 四个操作符，
- * 对应 `parameterFilters` 的 `text` / `like` / `int` / `long` / `boolean` / `datetime`
- * 六种 `kind`，产出恒为 `equals` 或 `contains`。所以这次转换**不会丢东西**。
+ * 对应 `parameterFilters` 的 `text` / `like` / `int` / `long` / `boolean` / `datetime` /
+ * `double` 七种 `kind`，产出恒为 `equals` 或 `contains`。所以这次转换**不会丢东西**。
  *
  * ## 为什么是「遇到不认识的 kind 就抛」而不是断言
  *

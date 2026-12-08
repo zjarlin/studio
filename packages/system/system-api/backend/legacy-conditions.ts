@@ -15,7 +15,7 @@
  *
  * | 入口 | 规则 | 实现 |
  * | --- | --- | --- |
- * | `?query=...`（`queryFields`） | Ktor `convertTo`：只认严格十进制，空段丢弃，重复键取第一个 | `parameterConditions` |
+ * | `?query=...`（`queryFields`） | Ktor `convertTo`：整数只认严格十进制；`number/double` 走 `toDouble()`；空段丢弃，重复键取第一个 | `parameterConditions` / `parameterFilters` |
  * | `POST list-by-condition` 请求体 | Jackson：宽松强转、`"null"` 字面量等于没提交、浮点截断 | `entityConditions` |
  *
  * 混淆两者的后果是真实的：`?sort=1.0` 在 JVM 上是 **400**（`convertTo` 不认小数），
@@ -25,6 +25,7 @@
 
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
+import { javaDoubleOrNullOf } from '@zjarlin/scalar-kit/shared'
 
 export const INTEGER_TEXT = /^[+-]?\d+$/
 
@@ -1117,6 +1118,19 @@ export function convertToInt64(value: string, errorName: string): string {
   return parsed.toString()
 }
 
+/**
+ * `Double.toDouble()`（Kotlin 查询串路径）的 `convertTo`。
+ *
+ * 与 Jackson 请求体路径不同：这里直接调用 JVM `Double.parseDouble`，所以十六进制
+ * 浮点、`d`/`f` 后缀、`NaN` 与 `±Infinity` 都是合法输入。`javaDoubleOrNullOf()`
+ * 已经把「JVM 会抛的 `NumberFormatException`」收敛成 `null`；`NaN` 本身是合法值，
+ * 判断失败只能用 `=== null`，不能用 `Number.isNaN()` 或有限性检查。
+ */
+export function convertToDouble(value: string, errorName: string): number {
+  const parsed = javaDoubleOrNullOf(value)
+  return parsed === null ? invalidParameter(errorName) : parsed
+}
+
 /** `Boolean.toBooleanStrict()`：只认小写 `true` / `false`（`1`、`TRUE` 都是 400）。 */
 export function convertToStrictBoolean(value: string, errorName: string): boolean {
   if (value === 'true') return true
@@ -1306,7 +1320,8 @@ export type FieldFilter =
  * 迁到 ORM 之后不存在了），这个带 `property`（模型属性名）。迁移一个功能包时，
  * 它的字段表从前者换成后者，**判据本身一行不动** —— 下面的 `parameterFilters()`
  * 与 {@link parameterConditions} 共用 `parameterValues` / `convertToInt32` /
- * `convertToInt64` / `convertToStrictBoolean` / `coerceDateTime` 与遍历顺序。
+ * `convertToInt64` / `convertToStrictBoolean` / `coerceDateTime` 与遍历顺序；
+ * `double` 只有本接口使用（旧 SQL 字符串路径没有数值列需要它）。
  *
  * 两份并存是迁移期的过渡形态：全仓迁完之后 `column` 那一份连同 `likeClause` 一起删掉。
  * **不要**在新代码里用带 `column` 的那份。
@@ -1320,14 +1335,21 @@ export interface QueryFilterSpec {
   readonly property: string
   /**
    * 与 {@link QueryFieldSpec} 的 `kind` 逐字同义（含 `like` = 任意位置包含），
-   * 外加一个只在这条通道上出现的 `localdate`。
+   * 外加一个只在这条通道上出现的 `localdate`，以及契约 `number/double` 用的
+   * `double`。
    *
    * `localdate` 是 `LocalDate` 列（目前只有 `systemUser.entryDate`）。它**不能**
    * 并进 `datetime`：JetBrains 的 `LocalDateDeserializer` 只认纯日期与 ISO，
    * 实测 `?entryDate=2024-01-01 00:00:00` 与 `?entryDate=2024-01-01T00:00:00`
    * 在导出端点上都是 `400 请求参数 entryDate 格式错误`，而 `coerceDateTime` 两条都收。
+   *
+   * `double` 只用于 `queryFields` 的 `?param=` 通道，走 JVM `KProperty1` 的
+   * `Double::class.javaObjectType -> toDouble()`：接受十六进制浮点、`d`/`f` 后缀、
+   * `NaN` 与 `±Infinity`。请求体 `POST list-by-condition` 的 Jackson `double` 是
+   * 另一套输入集合（没有十六进制与后缀），不要把两边的强转合并。
    */
-  readonly kind: 'text' | 'int' | 'long' | 'boolean' | 'like' | 'datetime' | 'localdate'
+  readonly kind:
+    | 'text' | 'int' | 'long' | 'boolean' | 'like' | 'datetime' | 'localdate' | 'double'
   /** 转换失败时的文案参数名（id 视图别名报的是**目标主键名**，不是参数名）。 */
   readonly errorName: string
 }
@@ -1406,6 +1428,14 @@ export function parameterFilters(
           kind: 'equals',
           property: field.property,
           value: convertToStrictBoolean(first, field.errorName),
+        })
+        break
+      case 'double':
+        // 契约 `number/double` 的 `?param=` 通道：JVM 走 `toDouble()`，不是 Jackson。
+        filters.push({
+          kind: 'equals',
+          property: field.property,
+          value: convertToDouble(first, field.errorName),
         })
         break
       case 'datetime':

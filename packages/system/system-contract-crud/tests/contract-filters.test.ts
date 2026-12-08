@@ -66,7 +66,13 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
-import { contractFiltersOf, filterKindOf, loadContractCrudCatalog } from '../backend/index.ts'
+import {
+  conditionsOf,
+  contractFiltersOf,
+  filtersOf,
+  filterKindOf,
+  loadContractCrudCatalog,
+} from '../backend/index.ts'
 import type { ContractCrudCatalog, ContractCrudSpec, ContractProperty } from '../backend/index.ts'
 import { filterKindsOf, type ContractFilterKind } from '../backend/model/contract-filters.ts'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
@@ -108,6 +114,11 @@ function spec(modelCode: string): ContractCrudSpec {
 /** 一个请求体 → 一组判据（这一层是纯函数，不碰库）。 */
 function filters(modelCode: string, body: Readonly<Record<string, unknown>>) {
   return contractFiltersOf(spec(modelCode), body)
+}
+
+/** 一个查询串 → 一组判据：走 `?param=` 的 `filtersOf`，与请求体是两套强转。 */
+function queryFilters(modelCode: string, query: string) {
+  return filtersOf(spec(modelCode), conditionsOf(new URLSearchParams(query)), null)
 }
 
 /**
@@ -1115,5 +1126,107 @@ describe('请求体 → 判据（contractFiltersOf）', () => {
     expect(shapeMessage).toBe('请求参数 pushRecipientIds 格式错误')
     expect(bodyMessage).toBe('请求体格式错误')
     expect(shapeMessage).not.toBe(bodyMessage)
+  })
+})
+
+/**
+ * `queryFields` 的 `?param=` 通道与请求体 `list-by-condition` 是两套强转。
+ *
+ * 契约 `powerFaultPrediction.confidence` / `riskScore` 是 `number/double`：查询串
+ * 走 Kotlin `Double.toDouble()`（Java `Double.parseDouble`），因此十六进制浮点、
+ * `d` / `f` 后缀、`NaN` 与 `±Infinity` 都是合法输入；请求体那一组用例在上面，
+ * 它们对同样输入中的十六进制与后缀明确要求 400。两组必须同时存在，防止把两条
+ * 通道合并成一套「看起来更宽松」的判据。
+ */
+describe('查询串 → 判据（filtersOf）', () => {
+  test('契约 `number/double` 走数值等值，不落成字符串等值', () => {
+    expect(queryFilters('powerFaultPrediction', 'confidence=0.5')).toEqual([
+      { kind: 'equals', property: 'confidence', value: 0.5 },
+    ])
+    expect(queryFilters('powerFaultPrediction', 'riskScore=2.5')).toEqual([
+      { kind: 'equals', property: 'riskScore', value: 2.5 },
+    ])
+    expect(queryFilters('powerFaultPrediction', 'confidence=1e400')).toEqual([
+      { kind: 'equals', property: 'confidence', value: Number.POSITIVE_INFINITY },
+    ])
+    expect(queryFilters('powerFaultPrediction', 'confidence=-Infinity')).toEqual([
+      { kind: 'equals', property: 'confidence', value: Number.NEGATIVE_INFINITY },
+    ])
+    const nan = queryFilters('powerFaultPrediction', 'confidence=NaN')
+    expect(nan).toHaveLength(1)
+    const nanFilter = nan[0]
+    expect(nanFilter?.kind).toBe('equals')
+    if (nanFilter?.kind !== 'equals') throw new Error('NaN 判据形状错误')
+    expect(Number.isNaN(nanFilter.value)).toBe(true)
+  })
+
+  test('Java `toDouble()` 认可的十六进制与后缀在查询串上是合法的', () => {
+    expect(queryFilters('powerFaultPrediction', 'confidence=0x1p3')).toEqual([
+      { kind: 'equals', property: 'confidence', value: 8 },
+    ])
+    expect(queryFilters('powerFaultPrediction', 'confidence=1d')).toEqual([
+      { kind: 'equals', property: 'confidence', value: 1 },
+    ])
+  })
+
+  test('空值与重复键：空段丢弃，重复键取第一个', () => {
+    expect(queryFilters('powerFaultPrediction', 'confidence=')).toEqual([])
+    expect(queryFilters('powerFaultPrediction', 'confidence=1&confidence=2')).toEqual([
+      { kind: 'equals', property: 'confidence', value: 1 },
+    ])
+  })
+
+  test('非法数值是 400，不是静默按字符串过滤', () => {
+    expect(() => queryFilters('powerFaultPrediction', 'confidence=abc'))
+      .toThrow('请求参数 confidence 格式错误')
+  })
+})
+
+/**
+ * 契约升级时，本包的投影必须**响亮失败**，而不是把新类型 / 新操作符
+ * 静默当成 `text` 等值或按日期强转。这三条用契约对象的内存副本触发，
+ * 不需要等真实快照先出现这些声明。
+ */
+describe('契约投影的未知声明立即失败', () => {
+  /** 浅拷贝一个模型规格，只替换 `queryFields`，其余列信息保持真库夹具。 */
+  function withQueryFields(
+    modelCode: string,
+    mutate: (fields: ContractCrudSpec['queryFields']) => ContractCrudSpec['queryFields'],
+  ): ContractCrudSpec {
+    const base = spec(modelCode)
+    return { ...base, queryFields: mutate(base.queryFields) }
+  }
+
+  test('未知操作符不是静默等值', () => {
+    const contract = withQueryFields('powerFaultPrediction', (fields) => fields.map((field) => (
+      field.parameterName === 'confidence' ? { ...field, operator: 'GT' } : field
+    )))
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('confidence=0.5')), null))
+      .toThrow('system-contract-crud: queryFields 操作符 "GT" 没有对应判据（字段 confidence）。')
+  })
+
+  test('`number` 的非 double format 不是静默字符串等值', () => {
+    const contract = withQueryFields('powerFaultPrediction', (fields) => fields.map((field) => (
+      field.parameterName === 'confidence' ? { ...field, format: 'float' } : field
+    )))
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('confidence=0.5')), null))
+      .toThrow(
+        'system-contract-crud: 查询字段 confidence 的契约类型 number'
+        + '（format=float）没有对应的 queryFields 判据。',
+      )
+  })
+
+  test('区间操作符只接受 date-time，数值区间不能按日期强转', () => {
+    const contract = withQueryFields('iotFaultAlarm', (fields) => fields.map((field) => (
+      field.parameterName === 'alarmTime' ? { ...field, format: null } : field
+    )))
+    expect(() => filtersOf(
+      contract,
+      conditionsOf(new URLSearchParams('alarmTime=1&alarmTimeEnd=2')),
+      null,
+    )).toThrow(
+      'system-contract-crud: queryFields 区间操作符 BETWEEN 只支持 date-time'
+      + '（字段 alarmTime，format=null）。',
+    )
   })
 })

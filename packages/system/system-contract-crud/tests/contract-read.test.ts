@@ -43,6 +43,7 @@ import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migration
 import {
   ASSOCIATION_MODELS,
   ContractReadService,
+  conditionsOf,
   KEY_ORDER,
   associationViewsOf,
   modelNameOf,
@@ -238,7 +239,7 @@ async function seed(): Promise<void> {
   // 只填 NOT NULL 列（`id` / `create_time` / `deleted` / `prediction_code`）。
   await insert('powerFaultPrediction', {
     id: ID.powerFaultPrediction, createTime: T, deleted: 0, tenantId: '2002',
-    predictionCode: 'P-1', deviceId: ASSOC.device,
+    predictionCode: 'P-1', deviceId: ASSOC.device, confidence: 0.75, riskScore: 0.5,
   })
 
   await insertAssociation(ASSOCIATION_MODELS.iotThingModel, {
@@ -1392,4 +1393,23 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     expect(modelNameOf(specOf(harness.catalog, 'iotProtocol'))).toBe('ContractIotProtocol')
     expect(modelNameOf(specOf(harness.catalog, 'mailLog'))).toBe('ContractMailLog')
   })
+})
+
+/**
+ * `?confidence=` 的 `double` 判据必须穿过 `grm-db` 真的命中 `double precision`
+ * 列。纯判据层只能证明「产出的是数字」，不能证明 PostgreSQL 绑参时没有把它当
+ * 字符串做另一次隐式转换。种子行是 `confidence=0.75`、`riskScore=0.5`。
+ */
+test('查询串 double 判据在真 PostgreSQL 上按数值命中', async () => {
+  const spec = specOf(harness.catalog, 'powerFaultPrediction')
+  const page = await harness.read.page(
+    spec, 1, -1, conditionsOf(new URLSearchParams('confidence=0.75')), '2002',
+  )
+  expect(page.total).toBe('1')
+  expect(page.list[0]?.id).toBe(ID.powerFaultPrediction)
+  const risk = await harness.read.page(
+    spec, 1, -1, conditionsOf(new URLSearchParams('riskScore=0.5')), '2002',
+  )
+  expect(risk.total).toBe('1')
+  expect(risk.list[0]?.id).toBe(ID.powerFaultPrediction)
 })

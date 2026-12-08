@@ -122,6 +122,7 @@ export {
   coerceDateTime,
   coerceIntegerText,
   conditionClauseOf,
+  convertToDouble,
   convertToInt32,
   convertToInt64,
   convertToStrictBoolean,
