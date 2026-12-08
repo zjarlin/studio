@@ -13,7 +13,7 @@ import type { TelemetryQueryService } from '../service/telemetry-query-service.t
 const specs = (() => {
   const routes = new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
-    null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never,
   )
   return [...routes.deviceRouteApp.routes, ...routes.productRouteApp.routes]
 })()

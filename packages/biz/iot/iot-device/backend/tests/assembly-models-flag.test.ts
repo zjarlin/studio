@@ -32,7 +32,7 @@ function harness(): { routes: AssemblyRoutes; captured: Captured[] } {
   } as unknown as ComponentCatalogService
   const routes = new AssemblyRoutes(
     null as never, catalog, null as never, null as never,
-    null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never,
   )
   return { routes, captured }
 }

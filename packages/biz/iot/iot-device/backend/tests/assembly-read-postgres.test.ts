@@ -45,11 +45,13 @@ import {
 } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
+import type { AssemblyConfiguration } from '../../shared/assembly.ts'
 
 /** {@link DESCRIPTORS} 与 sql.js 那份逐字相同（同一份实体投影，不另抄列名）。 */
 const DESCRIPTORS: readonly ModelDescriptor[] = [
@@ -561,6 +563,52 @@ describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
       // 只 parse 后比值：jsonb 的键序与空白与原文不同，比字符串会把夹具的序列化
       // 方式当成被测行为。
       expect(JSON.parse(String(waterTank?.document)).title).toBe('水箱')
+    })
+  })
+})
+
+describe.skipIf(url === undefined)('装配保存的并发守卫（真 PostgreSQL）', () => {
+  test('两个并发保存读到同一 revision 时，只有一个提交成功', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      const draft: AssemblyConfiguration = {
+        ...before.configuration,
+        // 只验乐观锁：去掉模型、协议与全部交互，让保存不必经过驱动目录或计划编译。
+        // 留一条条件事件草稿，走 Kotlin 允许的空装配保存分支。
+        expectedRevision: before.revision,
+        modelId: null,
+        protocol: null,
+        connectionId: null,
+        components: [],
+        connections: [],
+        properties: [],
+        actions: [],
+        events: [{
+          key: 'draft.alarm',
+          intervalMillis: 1000,
+          condition: { propertyKey: 'power', operator: '>', value: 1 },
+        }],
+        enabled: false,
+      }
+
+      // 两条保存从同一个 expectedRevision 出发。行锁让后者在 `lockedStateRows()`
+      // 上等前者提交；前者提交后 revision 已推进，后者比较失败。断言不依赖谁先
+      // 拿到锁，只要求「恰好一条成功」，因此池大小与调度顺序不会改变结论。
+      const first = write.save('device', DEVICE, draft, '7')
+      const second = write.save('device', DEVICE, draft, '7')
+      const results = await Promise.allSettled([first, second])
+      const fulfilled = results.filter((item) => item.status === 'fulfilled')
+      const rejected = results.filter((item) => item.status === 'rejected')
+      expect(fulfilled).toHaveLength(1)
+      expect(rejected).toHaveLength(1)
+      expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({
+        message: '装配已被修改，请刷新后重试',
+      })
+
+      const after = await views.view('device', DEVICE, '7')
+      expect(after.revision).toBe('4')
     })
   })
 })

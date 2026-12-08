@@ -52,7 +52,8 @@ import type {
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
 import { businessError, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
-import { visibleDrivers } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
+import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import {
   ASSEMBLY_BODY_SHAPE_ERROR,
   assemblyBodyShapeError,
@@ -197,6 +198,7 @@ export class AssemblyRoutes {
     @inject(AssemblyWriteService) private readonly write: AssemblyWriteService,
     @inject(OperationExecutionService) private readonly operations: OperationExecutionService,
     @inject(ThingDescriptionService) private readonly descriptions: ThingDescriptionService,
+    @inject(GRM_DB) private readonly db: Pick<Db, 'connection'>,
   ) {
     this.deviceRouteApp = this.define('device', DEVICE_ROUTE_KEY)
     this.productRouteApp = this.define('product', PRODUCT_ROUTE_KEY)
@@ -266,8 +268,11 @@ export class AssemblyRoutes {
         // `/iot/device/assembly/models/<id>` → 去 API_PREFIX 后第 5 段。
         return this.catalog.removeModel(segmentOf(request, 5), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'REMOVE_MODEL') })
-      .get('/assembly/capabilities', () => {
-        return { drivers: visibleDrivers() }
+      .get('/assembly/capabilities', async () => {
+        // 与组件库 `/iot/component/protocols` 同源：静态内置 + 已启用的运行期驱动。
+        // 只读落库的声明快照，不执行作者源码；否则用户启用了自定义协议，装配页
+        // 仍然只能看到内置协议，保存期却按动态目录放行，两页面的判据会分叉。
+        return { drivers: await visibleDriverDirectoryForRequest(this.db) }
       }, { detail: assemblyDetailOf(kind, 'CAPABILITIES') })
       // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
       .get('/assembly/connections', ({ context }) => {

@@ -17,7 +17,7 @@ const specs = (() => {
   // 七个 Service 都不参与路由表构造，只被 handler 闭包捕获。
   const routes = new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
-    null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never,
   )
   return [...routes.deviceRouteApp.routes, ...routes.productRouteApp.routes]
 })()

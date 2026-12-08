@@ -52,7 +52,7 @@ interface Chain {
 function assembly(): AssemblyRoutes {
   return new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
-    null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never,
   )
 }
 

@@ -90,7 +90,7 @@ function assemblyHarness(): {
   } as unknown as TelemetryQueryService
   const routes = new AssemblyRoutes(
     null as never, catalog, null as never, telemetry,
-    null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never,
   )
   return { routes, modelsCalls, telemetryCalls }
 }

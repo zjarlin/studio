@@ -6,7 +6,9 @@
  *   组件连接边 → 交互实例/绑定 → iot_assembly_state(revision+1) → 回读。
  *
  * 与 Kotlin 的差异（有意为之，且不影响前端契约）：
- * - 不实现 PG advisory lock / FOR UPDATE；事务与 revision 校验已挡住常规并发写。
+ * - PostgreSQL 的 reuse path 在事务内用 `FOR UPDATE` 锁住装配状态行；SQLite 的写事务
+ *   本身串行，不加该子句。只比较 revision 而不锁行时，READ COMMITTED 下两个并发
+ *   保存都能读到旧 revision 并先后提交。
  * - 保存期只做 JVM `client.validate()` 的**离线**那一半（驱动/协议码/地址解析）。
  *   真实建链与试读属于采集 worker，HTTP 进程不为了保存装配去连现场设备。
  * - 不按协议补点，也不让协议配置继续携带寄存器：组件与本体协议都只表达「讲哪种
@@ -22,6 +24,7 @@ import { bindId } from '@zjarlin/entity-model/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
+  placeholderOf,
   type Db,
   type FieldFilter,
   type OrmSession,
@@ -192,9 +195,7 @@ export class AssemblyWriteService {
       // `iot_assembly_state` 的主键就是 `owner_id`：一条 `equals` 够定位。
       // 条件里**不**手写 `cast(owner_id as text) = …` —— 参数在两种方言上都按列的
       // 类型比较（见 `grm-db/backend/select.ts` 文件头「比较不 cast」那一段）。
-      const stateRows = await this.rowsOf<StateRow>(manager, STATE, ['revision'], {
-        filters: [{ kind: 'equals', property: 'ownerId', value: nodeParam }],
-      })
+      const stateRows = await this.lockedStateRows(manager, nodeParam)
       const stateRow = stateRows[0]
       const currentRevision = textOrNull(stateRow?.revision) ?? '0'
       if (currentRevision !== String(input.expectedRevision ?? '0')) {
@@ -422,9 +423,7 @@ export class AssemblyWriteService {
       const manager = session
       const node = await this.ownerNode(manager, kind, id, tenantId)
       const nodeParam = bindId(node) ?? node
-      const stateRows = await this.rowsOf<StateRow>(manager, STATE, ['revision'], {
-        filters: [{ kind: 'equals', property: 'ownerId', value: nodeParam }],
-      })
+      const stateRows = await this.lockedStateRows(manager, nodeParam)
       const revision = nextRevision(textOrNull(stateRows[0]?.revision) ?? '0')
       // 没有 state 行时这条更新命中 0 行 —— 与 Kotlin 的 `update … where owner_id = ?` 同义。
       await this.db.updatesIn(manager, STATE).where({ ownerId: nodeParam }).set({ enabled: false, revision })
@@ -485,6 +484,33 @@ export class AssemblyWriteService {
     //
     // 也就是说这次同步既是死写、又与实体声明矛盾；删掉它不改变任何读路径的结果。
     return view
+  }
+
+  /**
+   * 在事务内读取装配状态行；PostgreSQL 上同时取 `FOR UPDATE` 行锁。
+   *
+   * 乐观锁的「读 revision → 比较 → 写」必须是原子段。PG 默认 READ COMMITTED 下，
+   * 两个并发保存都会读到同一个旧 revision，随后各自写入，后提交的覆盖前者而
+   * 不发冲突。SQLite 的写事务由单写连接串行化，没有同等的读-写窗口，因此不追加
+   * 该子句；`FOR UPDATE` 在 SQLite 上还是语法错。
+   *
+   * 这里不建行也锁不了行 —— 首次保存（revision `'0'`）没有状态行可锁，但两个
+   * 「首次保存」都插同主键，唯一约束会让后提交的一方失败，由调用方刷新重试。
+   */
+  private async lockedStateRows(
+    manager: OrmSession,
+    ownerId: unknown,
+  ): Promise<readonly StateRow[]> {
+    const style = this.db.connection().placeholder
+    const lock = this.db.connection().driver === 'postgres' ? ' FOR UPDATE' : ''
+    const rows = await manager.query<StateRow>(
+      // 原始 SQL 绕过读端口的 `bigint -> text` 投影；不显式 CAST 的话 sql.js 会把
+      // 19 位 revision 读成 double，下一次加一从舍入后的值起步。
+      `SELECT CAST(revision AS TEXT) AS revision FROM iot_assembly_state`
+      + ` WHERE owner_id = ${placeholderOf(style, 1)}${lock}`,
+      [ownerId],
+    )
+    return rows.rows
   }
 
   // ------------------------------------------------------------------ owner
