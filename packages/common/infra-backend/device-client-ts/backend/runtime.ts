@@ -136,6 +136,9 @@ export class DeviceClientRuntime {
             this.generationOf(id) === pending.generation
           ) {
             await this.subscribeMissing(managed, addresses)
+            if (!this.stillManaged(id, managed, signature, pending.generation)) {
+              throw new Error(`设备会话 ${id} 在订阅过程中已关闭`)
+            }
             return session
           }
           continue
@@ -154,7 +157,13 @@ export class DeviceClientRuntime {
         continue
       }
       if (current !== undefined) {
+        const generation = this.generationOf(id)
         await this.subscribeMissing(current, addresses)
+        // 订阅等待期间也可能被 close/改版：不得把已关闭会话交给调用方，
+        // 也不能在显式 close 之后又偷偷建一条新连接。
+        if (!this.stillManaged(id, current, signature, generation)) {
+          throw new Error(`设备会话 ${id} 在订阅过程中已关闭`)
+        }
         return current.session
       }
 
@@ -471,6 +480,14 @@ export class DeviceClientRuntime {
     ])
   }
 
+  /** 会话仍是这次 ensure 登记的那一份、签名与代际都未变，才可交给调用方。 */
+  private stillManaged(id: string, managed: Managed, signature: string, generation: number): boolean {
+    return this.managed.get(id) === managed
+      && managed.signature === signature
+      && this.generationOf(id) === generation
+      && managed.session.isConnected()
+  }
+
   private async subscribeMissing(managed: Managed, addresses: readonly string[]): Promise<void> {
     const missing = addresses.filter((address) => !managed.subscribed.has(address))
     if (missing.length === 0) return
@@ -496,6 +513,10 @@ export class DeviceClientRuntime {
       const managed: Managed = { client, session, signature, subscribed: new Set() }
       this.managed.set(id, managed)
       await this.subscribeMissing(managed, addresses)
+      // 建链完成后的订阅阶段同样可能被 close()：会话已关闭时不能返回。
+      if (!this.stillManaged(id, managed, signature, generation)) {
+        throw new Error(`设备会话 ${id} 在订阅过程中已关闭`)
+      }
       return session
     } catch (error) {
       const current = this.managed.get(id)

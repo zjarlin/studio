@@ -55,7 +55,11 @@ class FakeSession implements DeviceSession {
     this.connected = true
   }
 
+  /** 订阅闸门；给了就表示点订阅会挂起一段，用来复现关闭落在订阅等待期。 */
+  subscribeGate: Deferred<void> | undefined
+
   async subscribe(addresses: readonly string[]): Promise<void> {
+    if (this.subscribeGate !== undefined) await this.subscribeGate.promise
     this.subscriptions.push([...addresses])
   }
 
@@ -446,6 +450,43 @@ describe('DeviceClientRuntime 事件订阅', () => {
     expect(runtime.isConnected(connection())).toBe(false)
     const next = await runtime.ensure(connection(), ['a'])
     expect(next).not.toBe(client.sessions[0])
+  })
+
+  test('订阅等待期间 close：ensure 不返回已关闭会话', async () => {
+    const client = new FakeClient()
+    const runtime = new DeviceClientRuntime([client])
+    const session = await runtime.ensure(connection(), ['a'])
+    // 新增地址会进入 subscribe()；真实协议这里要等服务端确认监控项。
+    const gate = deferred<void>()
+    ;(session as FakeSession).subscribeGate = gate
+    const reading = runtime.ensure(connection(), ['b'])
+    // 等 ensure 真正进入 subscribe() 的等待，再关闭；否则用例测成「关闭后全新 ensure」。
+    await Bun.sleep(0)
+    await runtime.close('c1')
+    gate.resolve()
+
+    await expect(reading).rejects.toThrow(/订阅过程中已关闭/)
+    expect(runtime.isConnected(connection())).toBe(false)
+    await runtime.dispose()
+  })
+
+  test('首次建链完成后的订阅等待期间 close：同样不返回已关闭会话', async () => {
+    // 用建链闸门把 connect 挂住，等会话对象出现后先装订阅闸门，再放行建链。
+    const connectGate = deferred<void>()
+    const client = new FakeClient(connectGate)
+    const runtime = new DeviceClientRuntime([client])
+    const creating = runtime.ensure(connection(), ['a'])
+    await Bun.sleep(0)
+    const subscribeGate = deferred<void>()
+    ;(client.sessions[0] as FakeSession).subscribeGate = subscribeGate
+    connectGate.resolve()
+    await Bun.sleep(0)
+    await runtime.close('c1')
+    subscribeGate.resolve()
+
+    await expect(creating).rejects.toThrow(/订阅过程中已关闭/)
+    expect(runtime.isConnected(connection())).toBe(false)
+    await runtime.dispose()
   })
 
   test('会话自行报告远端失效后，isConnected=false 且下一次 ensure 重建', async () => {
