@@ -72,6 +72,12 @@ export interface ContractOperationParameter {
    * 只用于重复键读取，与 Ktor 的委托语义一致。
    */
   readonly type: string
+  /** schema 的标量格式（`int32` / `int64` / `double` / `date-time`）。 */
+  readonly format?: string | null
+  /** `type: 'array'` 时元素 schema 的标量类型。 */
+  readonly itemsType?: string | null
+  /** `type: 'array'` 时元素 schema 的标量格式。 */
+  readonly itemsFormat?: string | null
 }
 
 /**
@@ -313,11 +319,15 @@ function operationParametersOf(raw: unknown): readonly ContractOperationParamete
     if (name === undefined || location === undefined) continue
     const schema = asObject(entry.schema)
     const type = textOf(schema?.type) ?? 'string'
+    const items = asObject(schema?.items)
     result.push({
       name,
       location,
       required: entry.required === true,
       type,
+      format: textOf(schema?.format) ?? null,
+      itemsType: textOf(items?.type) ?? null,
+      itemsFormat: textOf(items?.format) ?? null,
     })
   }
   return result

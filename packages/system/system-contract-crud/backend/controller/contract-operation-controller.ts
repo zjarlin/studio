@@ -40,7 +40,7 @@ import {
   type ContractOperationParameter,
   type ContractOperationSpec,
 } from '@zjarlin/system-api/backend'
-import { javaLongOrNullOf } from '@zjarlin/scalar-kit/shared'
+import { javaDoubleOrNullOf, javaIntOrNullOf, javaLongOrNullOf } from '@zjarlin/scalar-kit/shared'
 import { ContractCatalogHolder } from '../contract-snapshot.ts'
 
 /** 诊断用的基址标识（不可能是真实路径，避免被最长前缀匹配吸进来）。 */
@@ -151,6 +151,7 @@ function installAll(
 
 function install(app: AnyElysia, operation: RunnableOperation, base: string, db: Db): AnyElysia {
   const { spec, relative } = operation
+  const routePath = elysiaPathOf(relative)
   // `anonymous` 是**鉴权元数据**：适配器只对显式匿名路由使用匿名上下文，
   // 其余一律要求主体。自定义操作绝大多数来自 `authenticated: true` 的契约；
   // 漏标会让它们绕过统一的 401，甚至在内核里读到空身份后做出错误决策。
@@ -179,17 +180,28 @@ function install(app: AnyElysia, operation: RunnableOperation, base: string, db:
   switch (spec.method) {
     case 'GET':
       // `GET` 不读请求体；契约里若声明了 query 参数，照样按声明绑定。
-      return app.get(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.get(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
     case 'POST':
-      return app.post(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.post(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
     case 'PUT':
-      return app.put(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.put(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
     case 'DELETE':
       // `DELETE` 的请求体是**可选**的（`DELETE /infra/file/delete?id=` 就没有体），
       // 但契约参数照旧要绑：`/iot/device-topology-domain/delete-node` 的四个参数
       // 全在 query。请求体若声明成 `null` 同样按空对象处理。
-      return app.delete(relative, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.delete(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
   }
+}
+
+/**
+ * 契约路径里的 `{name}` → Elysia 的 `:name`。
+ *
+ * 冻结契约沿用 OpenAPI 风格的 `{id}`，Elysia 只把 `:id` 当路径参数。不转换时
+ * `/content/{id}` 会被注册成一个字面量段，请求 `/content/42` 直接 404。
+ * 已经写成 `:name` 的路径保持原样，函数第二次调用也不会继续变形。
+ */
+function elysiaPathOf(path: string): string {
+  return path.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, ':$1')
 }
 
 /**
@@ -203,11 +215,14 @@ function install(app: AnyElysia, operation: RunnableOperation, base: string, db:
  * 会让前者读不到 `id`、后者在空体上被 `receiveOperationBody()` 拒成 400 ——
  * 而契约明明写着这条端点不读请求体。
  *
- * ## 合并顺序：请求体在前、契约参数在后
+ * ## 读取顺序：先参数、后请求体；合并时请求体在前、契约参数在后
  *
  * 参数是**路径/查询/头**上的独立来源，与体里的同名键不是同一件事。契约参数覆盖
  * 体里的同名键，因为冻结生成器把它们作为独立形参传给服务；内核拿到的是一个入参
  * 映射，出现同名时只有「契约声明的那个来源」才可能是对的。
+ *
+ * 读取顺序同样对齐冻结生成器：参数先绑定，再读请求体。因此 `id` 缺失或格式
+ * 错误时，即使请求体也缺失，返回的是参数错误而不是请求体错误。
  *
  * ## 请求体三种形状
  *
@@ -225,13 +240,13 @@ function operationInputOf(
   request: Request,
   rawBody: string,
 ): Readonly<Record<string, unknown>> {
-  const declared = operationBodyOf(spec, request, rawBody)
-  if (spec.parameters.length === 0) return declared
+  const pathParameters = pathParametersOf(spec.path, request)
   const bound: Record<string, unknown> = {}
   for (const parameter of spec.parameters) {
-    const value = parameterValueOf(parameter, request)
+    const value = parameterValueOf(parameter, request, pathParameters)
     if (value !== undefined) bound[parameter.name] = value
   }
+  const declared = operationBodyOf(spec, request, rawBody)
   return { ...declared, ...bound }
 }
 
@@ -264,19 +279,27 @@ function operationBodyOf(
  *
  * | 契约 | 读法 | 失败 |
  * | --- | --- | --- |
- * | `PATH` | Elysia 已解开的路由参数 | — |
+ * | `PATH` | 按契约模板从请求 URL 提取并百分号解码 | — |
  * | `QUERY` | `URLSearchParams.getAll()`（重复键按 Ktor 的 `List` 语义） | 重复 + 非数组 = 400 |
  * | `HEADER` | `request.headers.get()` | — |
  * | `COOKIE` | 不绑（当前没有已注册操作使用） | — |
  *
- * 必填缺失抛 `请求参数 <name> 不能为空`，整数格式错抛 `请求参数 <name> 格式错误`。
- * 这两句是 `PlatformWeb.kt` 的 `MissingRequestParameterException` /
- * `ParameterConversionException` 翻译结果，见 `legacy-parameters.ts`。
+ * 冻结契约里 `GENERATED` 操作的 PATH/QUERY 标量参数由 Ktor 类型化委托绑定。
+ * 对当前已注册的两条真实操作（`powerFaultPredictionApplication` 的 `process` /
+ * `startProcessing`，`QUERY integer int64`），**键完全缺失**是
+ * `请求参数 id 不能为空`；键存在但值为空串或纯空白时进入 `String.toLong()`，
+ * 转换失败是 `请求参数 id 格式错误`。这里的绑定与这两句逐条一致。
+ * 文案来源是 `PlatformWeb.kt` 的 `MissingRequestParameterException` /
+ * `ParameterConversionException`，见 `legacy-parameters.ts`。
  *
- * `string` 类型**不 trim**：Ktor 只判 `isBlank()`，取值仍是原文。
+ * `string` 类型**不 trim**：Ktor 的 `String` 委托保留原文，空串仍是空串。
  */
-function parameterValueOf(parameter: ContractOperationParameter, request: Request): unknown {
-  const raw = parameterRawValueOf(parameter, request)
+function parameterValueOf(
+  parameter: ContractOperationParameter,
+  request: Request,
+  pathParameters: ReadonlyMap<string, string>,
+): unknown {
+  const raw = parameterRawValueOf(parameter, request, pathParameters)
   if (raw === undefined || raw === null) {
     if (parameter.required) throw missingParameterError(parameter.name)
     return undefined
@@ -287,22 +310,22 @@ function parameterValueOf(parameter: ContractOperationParameter, request: Reques
       if (parameter.required) throw missingParameterError(parameter.name)
       return undefined
     }
-    return values.map((value) => scalarParameterOf(parameter, value))
+    const itemType = parameter.itemsType ?? 'string'
+    return values.map((value) => scalarParameterOf(itemType, parameter.itemsFormat, parameter.name, value))
   }
   const text = Array.isArray(raw) ? raw[0] : raw
   if (text === undefined) {
     if (parameter.required) throw missingParameterError(parameter.name)
     return undefined
   }
-  if (parameter.required && text.trim().length === 0) throw missingParameterError(parameter.name)
-  if (!parameter.required && text.trim().length === 0) return undefined
-  return scalarParameterOf(parameter, String(text))
+  return scalarParameterOf(parameter.type, parameter.format, parameter.name, String(text))
 }
 
 /** 参数原文：数组只对 `QUERY` 出现（重复键），其余来源都是单值。 */
 function parameterRawValueOf(
   parameter: ContractOperationParameter,
   request: Request,
+  pathParameters: ReadonlyMap<string, string>,
 ): string | readonly string[] | undefined {
   const query = new URL(request.url).searchParams
   switch (parameter.location) {
@@ -314,9 +337,7 @@ function parameterRawValueOf(
       return values[0]
     }
     case 'PATH':
-      // 路由参数由 Elysia 解开；`defineRouteApp` 的处理器只拿到 `request`/`path`，
-      // 不暴露 `params`。当前没有已注册的 PATH 参数操作，读到就按缺席处理。
-      return undefined
+      return pathParameters.get(parameter.name)
     case 'HEADER':
       return request.headers.get(parameter.name) ?? undefined
     case 'COOKIE':
@@ -325,23 +346,68 @@ function parameterRawValueOf(
   }
 }
 
-/** 标量参数按契约 `type` 转换；整数/长整数保持十进制字符串。 */
-function scalarParameterOf(parameter: ContractOperationParameter, text: string): unknown {
-  switch (parameter.type) {
+/**
+ * 按契约路径模板从请求 URL 取 PATH 参数。
+ *
+ * `defineRouteApp` 的 handler 只提供 `request`，不像原生 Elysia 那样暴露 `params`。
+ * 这里按段匹配同一份契约模板，既供注册转换，也供取值使用。模板字面量段必须
+ * 完全相同；`{name}` 段取 URL 对应段并解码。段数不一致或字面量不匹配时返回空表，
+ * 后续按「参数缺失」处理。
+ */
+function pathParametersOf(templatePath: string, request: Request): ReadonlyMap<string, string> {
+  const values = new Map<string, string>()
+  const templateSegments = templatePath.split('/')
+  const actualSegments = new URL(request.url).pathname.split('/')
+  if (templateSegments.length !== actualSegments.length) return values
+  for (const [index, template] of templateSegments.entries()) {
+    const actual = actualSegments[index] ?? ''
+    const placeholder = /^\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(template)
+      ?? /^:([A-Za-z_][A-Za-z0-9_]*)$/.exec(template)
+    if (placeholder !== null) {
+      values.set(placeholder[1] ?? '', decodePathSegment(actual))
+      continue
+    }
+    if (template !== actual) return new Map()
+  }
+  return values
+}
+
+/** PATH 段解码；非法百分号编码保留原文，由调用方的类型转换给出统一 400。 */
+function decodePathSegment(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/** 标量参数按契约 `type` / `format` 转换；int64 保持十进制字符串。 */
+function scalarParameterOf(
+  type: string,
+  format: string | null | undefined,
+  name: string,
+  text: string,
+): unknown {
+  switch (type) {
     case 'integer': {
+      if (format === 'int32') {
+        const parsed = javaIntOrNullOf(text)
+        if (parsed === null) throw formatParameterError(name)
+        return parsed
+      }
       const parsed = javaLongOrNullOf(text)
-      if (parsed === null) throw formatParameterError(parameter.name)
+      if (parsed === null) throw formatParameterError(name)
       return parsed
     }
     case 'number': {
-      const parsed = Number(text)
-      if (!Number.isFinite(parsed)) throw formatParameterError(parameter.name)
+      const parsed = javaDoubleOrNullOf(text)
+      if (parsed === null) throw formatParameterError(name)
       return parsed
     }
     case 'boolean':
       if (text === 'true') return true
       if (text === 'false') return false
-      throw formatParameterError(parameter.name)
+      throw formatParameterError(name)
     default:
       return text
   }

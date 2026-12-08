@@ -63,6 +63,49 @@ const START: ContractOperationSpec = {
   requestBody: null,
 }
 
+const PATH_PARAMETER: ContractOperationSpec = {
+  ...START,
+  contractKey: 'CONTRACT:pathParameterProbe',
+  operationCode: 'pathParameter',
+  path: '/probe/content/{id}',
+  method: 'GET',
+  parameters: [{ name: 'id', location: 'PATH', required: true, type: 'integer', format: 'int64' }],
+}
+
+const INT32_PARAMETER: ContractOperationSpec = {
+  ...START,
+  contractKey: 'CONTRACT:int32ParameterProbe',
+  operationCode: 'int32Parameter',
+  path: '/probe/int32',
+  method: 'GET',
+  parameters: [{ name: 'pageNo', location: 'QUERY', required: true, type: 'integer', format: 'int32' }],
+}
+
+const INT64_ARRAY_PARAMETER: ContractOperationSpec = {
+  ...START,
+  contractKey: 'CONTRACT:arrayParameterProbe',
+  operationCode: 'arrayParameter',
+  path: '/probe/array',
+  method: 'GET',
+  parameters: [{
+    name: 'ids',
+    location: 'QUERY',
+    required: true,
+    type: 'array',
+    itemsType: 'integer',
+    itemsFormat: 'int64',
+  }],
+}
+
+const DOUBLE_PARAMETER: ContractOperationSpec = {
+  ...START,
+  contractKey: 'CONTRACT:doubleParameterProbe',
+  operationCode: 'doubleParameter',
+  path: '/probe/double',
+  method: 'GET',
+  parameters: [{ name: 'value', location: 'QUERY', required: true, type: 'number', format: 'double' }],
+}
+
 /** 每轮用例重建：注册表是进程级单例，但被调记录要逐条清空。 */
 const CALLS: { bodies: Readonly<Record<string, unknown>>[] } = { bodies: [] }
 let unbind: (() => void) | undefined
@@ -75,6 +118,12 @@ registerContractOperation(START.contractKey, START.operationCode, async (_db, _c
   CALLS.bodies.push(body)
   return true
 })
+for (const operation of [PATH_PARAMETER, INT32_PARAMETER, INT64_ARRAY_PARAMETER, DOUBLE_PARAMETER]) {
+  registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+    CALLS.bodies.push(body)
+    return true
+  })
+}
 
 afterEach(() => {
   unbind?.()
@@ -202,12 +251,35 @@ describe('query 参数按契约绑定并合入内核入参', () => {
     expect(CALLS.bodies).toEqual([])
   })
 
-  test('`?id=` 空串是 `请求参数 id 不能为空`（Ktor 的必填委托判 blank）', async () => {
+  test('参数先于请求体绑定：缺 id 且缺必填体时先报参数错误', async () => {
+    const app = build(PROCESS)
+    const { error } = await call(app, '/ai/power/fault-prediction/process', { method: 'PUT' })
+    expect(error).toBe('请求参数 id 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('参数先于请求体绑定：id 非法且缺必填体时先报参数格式错误', async () => {
+    const app = build(PROCESS)
+    const { error } = await call(app, '/ai/power/fault-prediction/process?id=abc', { method: 'PUT' })
+    expect(error).toBe('请求参数 id 格式错误')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('`?id=` 空串进入整数转换并报格式错误（不是「不能为空」）', async () => {
     const app = build(START)
     const { error } = await call(app, '/ai/power/fault-prediction/start-processing?id=', {
       method: 'PUT',
     })
-    expect(error).toBe('请求参数 id 不能为空')
+    expect(error).toBe('请求参数 id 格式错误')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('纯空白 / 带空白的整数不做 trim，Kotlin 同样报格式错误', async () => {
+    const app = build(START)
+    const blank = await call(app, '/ai/power/fault-prediction/start-processing?id=%20', { method: 'PUT' })
+    expect(blank.error).toBe('请求参数 id 格式错误')
+    const padded = await call(app, '/ai/power/fault-prediction/start-processing?id=%201%20', { method: 'PUT' })
+    expect(padded.error).toBe('请求参数 id 格式错误')
     expect(CALLS.bodies).toEqual([])
   })
 
@@ -238,6 +310,74 @@ describe('query 参数按契约绑定并合入内核入参', () => {
     })
     expect(error).toBeUndefined()
     expect(CALLS.bodies[0]).toEqual({ processDescription: 'x', id: '21' })
+  })
+})
+
+describe('PATH、format 与数组元素按契约绑定', () => {
+  test('`{id}` 注册为路径参数，并从请求 URL 取回十进制字符串', async () => {
+    const app = build(PATH_PARAMETER)
+    const id = '2126811930165989376'
+    const { payload, error } = await call(app, `/probe/content/${id}`, { method: 'GET' })
+    expect(error).toBeUndefined()
+    expect(payload).toBe(true)
+    expect(CALLS.bodies).toEqual([{ id }])
+  })
+
+  test('PATH 参数会做百分号解码', async () => {
+    const operation: ContractOperationSpec = {
+      ...PATH_PARAMETER,
+      contractKey: 'CONTRACT:StringPathParameterProbe',
+      operationCode: 'stringPathParameter',
+      parameters: [{ name: 'id', location: 'PATH', required: true, type: 'string' }],
+    }
+    registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+      CALLS.bodies.push(body)
+      return true
+    })
+    const app = build(operation)
+    const { error } = await call(app, '/probe/content/a%20b', { method: 'GET' })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ id: 'a b' }])
+  })
+
+  test('`int32` 按 32 位判边界，合法值以内核可用的数字返回', async () => {
+    const app = build(INT32_PARAMETER)
+    const ok = await call(app, '/probe/int32?pageNo=2147483647', { method: 'GET' })
+    expect(ok.error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ pageNo: 2147483647 }])
+
+    const overflow = await call(app, '/probe/int32?pageNo=2147483648', { method: 'GET' })
+    expect(overflow.error).toBe('请求参数 pageNo 格式错误')
+  })
+
+  test('重复 query 数组按元素 `items` 转成 int64 十进制字符串', async () => {
+    const app = build(INT64_ARRAY_PARAMETER)
+    const { error } = await call(app, '/probe/array?ids=3&ids=2126811930165989376', { method: 'GET' })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ ids: ['3', '2126811930165989376'] }])
+  })
+
+  test('数组元素保持 Ktor 的逐项转换：空元素失败，非数字失败', async () => {
+    const app = build(INT64_ARRAY_PARAMETER)
+    const empty = await call(app, '/probe/array?ids=3&ids=', { method: 'GET' })
+    expect(empty.error).toBe('请求参数 ids 格式错误')
+    const bad = await call(app, '/probe/array?ids=abc', { method: 'GET' })
+    expect(bad.error).toBe('请求参数 ids 格式错误')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('`number/double` 复用 Java 浮点语法，含十六进制与特殊值', async () => {
+    const app = build(DOUBLE_PARAMETER)
+    const hex = await call(app, '/probe/double?value=0x1p3', { method: 'GET' })
+    expect(hex.error).toBeUndefined()
+    const infinity = await call(app, '/probe/double?value=-Infinity', { method: 'GET' })
+    expect(infinity.error).toBeUndefined()
+    expect(CALLS.bodies).toHaveLength(2)
+    expect(CALLS.bodies[0]).toEqual({ value: 8 })
+    expect(CALLS.bodies[1]?.['value']).toBe(Number.NEGATIVE_INFINITY)
+
+    const empty = await call(app, '/probe/double?value=', { method: 'GET' })
+    expect(empty.error).toBe('请求参数 value 格式错误')
   })
 })
 

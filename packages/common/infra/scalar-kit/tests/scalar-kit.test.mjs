@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import {
   boolOf,
   javaDigitOf,
+  javaDoubleOrNullOf,
   javaIntOrNullOf,
   javaLongOrNullOf,
   boolOr,
@@ -237,4 +238,39 @@ test('javaIntOrNullOf：同一套字符判据 + int32 边界', () => {
   assert.equal(javaIntOrNullOf('-2147483649'), null)
   assert.equal(javaIntOrNullOf('\u0662\u0661'), 21, 'Unicode 数字在 Int 上同样合法')
   assert.equal(javaIntOrNullOf('abc'), null)
+})
+
+test('javaDoubleOrNullOf：Java Double.parseDouble 的十进制与特殊值语法', () => {
+  assert.equal(javaDoubleOrNullOf(' 1.5 '), 1.5)
+  assert.equal(javaDoubleOrNullOf('+1.'), 1)
+  assert.equal(javaDoubleOrNullOf('.5'), 0.5)
+  assert.equal(javaDoubleOrNullOf('1e3'), 1000)
+  assert.equal(javaDoubleOrNullOf('1d'), 1)
+  assert.equal(javaDoubleOrNullOf('-2F'), -2)
+  assert.ok(Object.is(javaDoubleOrNullOf('-0'), -0))
+  assert.ok(Number.isNaN(javaDoubleOrNullOf('-NaN')))
+  assert.equal(javaDoubleOrNullOf('+Infinity'), Number.POSITIVE_INFINITY)
+  assert.equal(javaDoubleOrNullOf('-Infinity'), Number.NEGATIVE_INFINITY)
+  assert.equal(javaDoubleOrNullOf('1e400'), Number.POSITIVE_INFINITY)
+})
+
+test('javaDoubleOrNullOf：十六进制浮点与 Java 拒绝的形态', () => {
+  assert.equal(javaDoubleOrNullOf('0x1p3'), 8)
+  assert.equal(javaDoubleOrNullOf('0X1.8P1'), 3)
+  assert.equal(javaDoubleOrNullOf('0x.8p1'), 1)
+  assert.equal(javaDoubleOrNullOf('0x1p1024'), Number.POSITIVE_INFINITY)
+  assert.equal(javaDoubleOrNullOf(`0x1${'0'.repeat(300)}p-1200`), 1, '大尾数先精确舍入，不能先转 Number')
+  assert.equal(javaDoubleOrNullOf('0x1p-1000000000'), 0, '远低于最小次正规数时直接下溢')
+  assert.equal(javaDoubleOrNullOf('0x1p-1075'), 0, '半最小次正规数按偶数舍入到 0')
+  assert.equal(javaDoubleOrNullOf('0x3p-1075'), Number.MIN_VALUE * 2)
+  assert.equal(javaDoubleOrNullOf('0x1.fffffffffffff8p1023'), Number.POSITIVE_INFINITY)
+  assert.equal(javaDoubleOrNullOf(''), null)
+  assert.equal(javaDoubleOrNullOf('   '), null)
+  assert.equal(javaDoubleOrNullOf('0x1'), null, '十六进制浮点必须有 p 指数')
+  assert.equal(javaDoubleOrNullOf('infinity'), null, '特殊值大小写敏感')
+  assert.equal(javaDoubleOrNullOf('1_0'), null)
+  assert.equal(javaDoubleOrNullOf('1,0'), null)
+  assert.equal(javaDoubleOrNullOf('010'), 10)
+  assert.equal(javaDoubleOrNullOf('Infinityd'), null, '特殊值后不能带数值类型后缀')
+  assert.equal(javaDoubleOrNullOf('NaNd'), null)
 })

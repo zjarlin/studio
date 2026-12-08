@@ -21,8 +21,8 @@
  * | `type: integer` + `int64` | 有列，且是 id 视图（`deviceId`） | `@IdView long`：`"null"` / `""` 是 400 |
  * | `type: integer` + `int64` | 有列，不是 id 视图（`protocolId`） | `Long`：`"null"` / `""` 跳过 |
  *
- * 十二种判据全部来自**实测**（1320 次请求，`/tmp/entitykinds.json`），推导规则
- * 逐属性验证过：OAuth2 退役前的 18 个模型的每一个属性（当前受管 17 个），按本节这张表算出来的 `kind` 与实测一致。
+ * 判据全部来自**实测**（1320 次请求，`/tmp/entitykinds.json`），推导规则
+ * 逐属性验证过：OAuth2 退役前的 18 个模型的每一个属性（当前受管 18 个），按本节这张表算出来的 `kind` 与实测一致。
  *
  * ## 两处显式例外
  *
@@ -104,6 +104,8 @@ export type ContractFilterKind =
   | 'datetime'
   /** `Boolean`：数字与布尔收，字符串只认 `true` / `false`。 */
   | 'boolean'
+  /** `Double`：JSON 数字与可解析字符串收，空白 / `"null"` 是「没提交」。 */
+  | 'double'
   /** `String` 且有列：`containsRaw`（通配符不转义）。 */
   | 'text'
   /** `String` 但没有列（`storedFile.url`）：**完全不过滤**、也不校验形状。 */
@@ -166,6 +168,13 @@ export function filterKindOf(spec: ContractCrudSpec, property: ContractProperty)
   }
   if (property.type === 'boolean') {
     return 'boolean'
+  }
+  if (property.type === 'number') {
+    if (property.format === 'double') return 'double'
+    throw new Error(
+      `system-contract-crud: ${spec.modelCode}.${property.name} 的契约类型 "number"`
+      + `（format=${property.format ?? 'null'}）没有对应的 list-by-condition 判据。`,
+    )
   }
   if (property.type === 'object') {
     if (!has) return 'association'
@@ -295,6 +304,11 @@ function filterOf(
         value: coerced.kind === 'value' ? coerced.value : invalidParameter(name),
       }
     }
+    case 'double': {
+      const value = doubleFilterValueOf(raw, name)
+      if (value === undefined) return undefined
+      return { kind: 'equals', property: name, value }
+    }
     case 'datetime': {
       // `LocalDateTime` 这一位**没有**「跳过」这条路：`""` / `true` / 数字全是 400，
       // 与 `coerceDateTime` 的 ISO / 平台两支对齐（实测 `{"createTime":""}` 是 400）。
@@ -337,6 +351,30 @@ function filterOf(
   }
   return undefined
 }
+
+/**
+ * `Double` 在 `list-by-condition` 上的反序列化。
+ *
+ * Jackson 3.1.4 对可空 `Double` 的实测：
+ * - JSON 数字直接收，`1e400` 变 `Infinity`；
+ * - 字符串先 trim；空串 / 纯空白 / `"null"`（含两侧空白）按未提交；
+ * - 字符串接受十进制、`NaN`、`Infinity`、`-Infinity`，拒绝 `0x1p3`、`1d`、
+ *   布尔、数组和对象。
+ *
+ * 这里不复用命令参数的 `javaDoubleOrNullOf()`：后者按 `Double.parseDouble`
+ * 接受十六进制浮点和类型后缀，而 Jackson 的字段反序列化比它严格。
+ */
+function doubleFilterValueOf(raw: unknown, name: string): number | undefined {
+  if (typeof raw === 'number') return raw
+  if (typeof raw !== 'string') invalidParameter(name)
+  const text = raw.trim()
+  if (text.length === 0 || text === 'null') return undefined
+  if (!JACKSON_DOUBLE_TEXT.test(text)) invalidParameter(name)
+  return Number(text)
+}
+
+/** Jackson 标量字段接受的十进制 double 文本（不接受 Java 的十六进制浮点与类型后缀）。 */
+const JACKSON_DOUBLE_TEXT = /^[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|NaN|Infinity)$/
 
 /**
  * `请求体格式错误`：`List<long>` 的整体 `null` 走这一句（见 {@link filterOf} 的注释）。

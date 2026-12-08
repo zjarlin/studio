@@ -441,3 +441,136 @@ export function javaLongOrNullOf(value: string): string | null {
   }
   return signed.toString()
 }
+
+/** `Double.parseDouble` 认的十进制浮点文本（不含末尾 `d` / `f` 后缀）。 */
+const JAVA_DECIMAL_DOUBLE = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+/** `Double.parseDouble` 认的十六进制浮点文本（`p` 指数必需）。 */
+const JAVA_HEX_DOUBLE = /^0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?[pP]([+-]?\d+)$/
+
+/**
+ * `String.toDoubleOrNull()` / `Double.parseDouble` 的等价物。
+ *
+ * 返回 `null` 表示 JVM 会抛 `NumberFormatException`。`NaN` 与 `±Infinity`
+ * 是**合法结果**而不是解析失败，所以不能用「返回值不是有限数」判断失败。
+ *
+ * 文本语法按 JDK 21 实测覆盖：
+ * - 两侧只去掉 Java `String.trim()` 认的 `<= U+0020` 空白；
+ * - 接受前导正负号、`1.`、`.5`、十进制指数、末尾 `d` / `D` / `f` / `F`；
+ * - 接受大小写敏感的 `NaN` / `Infinity` 以及十六进制浮点 `0x1.8p1`；
+ * - 拒绝 `0x10`（没有 `p` 指数）、`010` 按十进制、下划线、逗号和大小写错误的特例。
+ *
+ * 十六进制尾数先走 `BigInt` 精确累积，再乘二次幂。常见边界与 JDK 对齐；
+ * 极端中间舍入没有用全量随机样本证明，调用方不应把它当成 IEEE-754 形式化证明。
+ */
+export function javaDoubleOrNullOf(value: string): number | null {
+  const text = javaParseableTrim(value)
+  if (text.length === 0) {
+    return null
+  }
+  const negative = text.startsWith('-')
+  const unsignedWithSign = text.startsWith('+') || negative ? text.slice(1) : text
+  if (unsignedWithSign === 'NaN') {
+    return Number.NaN
+  }
+  if (unsignedWithSign === 'Infinity') {
+    return negative ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY
+  }
+  const unsigned = /[dDfF]$/.test(unsignedWithSign)
+    ? unsignedWithSign.slice(0, -1)
+    : unsignedWithSign
+  if (unsigned.length === 0) {
+    return null
+  }
+  if (unsigned === 'NaN' || unsigned === 'Infinity') {
+    return null
+  }
+  const signed = negative ? `-${unsigned}` : unsigned
+  if (JAVA_DECIMAL_DOUBLE.test(unsigned)) {
+    return Number(signed)
+  }
+  const hex = JAVA_HEX_DOUBLE.exec(unsigned)
+  if (hex === null) {
+    return null
+  }
+  const whole = hex[1] ?? ''
+  const fraction = hex[2] ?? ''
+  if (whole.length === 0 && fraction.length === 0) {
+    return null
+  }
+  const significand = BigInt(`0x${whole}${fraction}`)
+  if (significand === 0n) {
+    return negative ? -0 : 0
+  }
+  const exponent = BigInt(hex[3] ?? '0') - BigInt(fraction.length * 4)
+  const magnitude = doubleFromHexParts(significand, exponent)
+  return negative ? -magnitude : magnitude
+}
+
+/** 十六进制尾数 + 二进制指数 → 最近舍入的 double；尾数用 BigInt 保留全部精度。 */
+function doubleFromHexParts(significand: bigint, exponent: bigint): number {
+  const bitLength = significand.toString(2).length
+  const floorExponent = exponent + BigInt(bitLength - 1)
+  if (floorExponent > 1023n) {
+    return Number.POSITIVE_INFINITY
+  }
+  if (floorExponent < -1075n) {
+    return 0
+  }
+  if (floorExponent < -1022n) {
+    const targetExponent = exponent + 1074n
+    const rounded = targetExponent >= 0n
+      ? significand << targetExponent
+      : roundedShiftRight(significand, -targetExponent)
+    if (rounded === 0n) {
+      return 0
+    }
+    const boundary = 1n << 52n
+    if (rounded >= boundary) {
+      return Number(boundary) * 2 ** -1074
+    }
+    return Number(rounded) * 2 ** -1074
+  }
+  const shift = BigInt(bitLength - 53)
+  let rounded = roundedShiftRight(significand, shift)
+  let roundedExponent = exponent + shift
+  const overflowBoundary = 1n << 53n
+  if (rounded >= overflowBoundary) {
+    rounded >>= 1n
+    roundedExponent += 1n
+  }
+  if (roundedExponent + 52n > 1023n) {
+    return Number.POSITIVE_INFINITY
+  }
+  return Number(rounded) * 2 ** Number(roundedExponent)
+}
+
+/** BigInt 右移并做 round-to-nearest-even；负数表示左移。 */
+function roundedShiftRight(value: bigint, shift: bigint): bigint {
+  if (shift <= 0n) {
+    return value << -shift
+  }
+  const quotient = value >> shift
+  const remainder = value - (quotient << shift)
+  if (remainder === 0n) {
+    return quotient
+  }
+  const half = 1n << (shift - 1n)
+  if (remainder > half || (remainder === half && (quotient & 1n) === 1n)) {
+    return quotient + 1n
+  }
+  return quotient
+}
+
+/** Java `String.trim()`：只去掉码位 `<= U+0020` 的首尾字符。 */
+function javaParseableTrim(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && value.charCodeAt(start) <= 0x20) {
+    start += 1
+  }
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) {
+    end -= 1
+  }
+  return value.slice(start, end)
+}
