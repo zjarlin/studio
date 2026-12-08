@@ -1,8 +1,9 @@
 # @zjarlin/platform-http
 
-REST 路由层：功能包只写 `defineRouteApp(...)`，宿主把它们合到一条请求链上（信封、鉴权、
-404/405 判定、CORS 都在上层适配器里）。同一个 app 既能挂 `Bun.serve`，也能被契约测试当
-内存处理器直接调 —— 没有第二套协议，也没有第二份业务实现。
+REST 路由层：迁移期功能包写 `defineRouteApp(...)`，新传输写 `createRoutePlugin(...)` 返回的
+Elysia 原生插件。旧宿主把 `RouteApp` 合到一条请求链上（信封、鉴权、404/405 判定、CORS 都在
+上层适配器里）；新宿主可以直接用 `new Elysia().use(plugin)` 组合。同一个实例既能挂
+`Bun.serve`，也能被契约测试当内存处理器直接调 —— 没有第二套协议，也没有第二份业务实现。
 
 本包只管**路由装配与分发**。它 2026-12-07 之前还兼职两份工作，现在各自独立成包：
 
@@ -36,12 +37,33 @@ platform-http            ← contract + wire + elysia + aspectt：defineRouteApp
 | 文件 | 内容 |
 | --- | --- |
 | `backend/route-app.ts` | `defineRouteApp` / `RouteApp` / `RouteSpec` / `RouteMeta` / `ApiController` / `routeAppsOf`，以及请求体、平台错误、客户端地址这些通道 |
+| `backend/route-plugin.ts` | `ElysiaPlugin` / `createRoutePlugin` / `RoutePluginApp`：官方 `.use()` 插件工厂，保留 `~Routes` 并复用鉴权、日志与请求上下文 |
 | `backend/openapi.ts` | 路由表 → OpenAPI 3.1 文档的**纯函数**（`openApiDocumentOf` / `openApiTextOf`） |
 | `backend/route-log.ts` | 访问日志的三条钩子 + 进程级出口（`installRouteLog` / `installRequestLog`） |
 | `backend/log-redaction.ts` | 脱敏纯函数（`redact` / `summarizeBody` / `loggedHeaders`），日志里任何字段都过它 |
 | `backend/request-facts.ts` | 挂在 `Request` 上的平台事实（原始方法、套接字对端），`route-app` 与 `route-log` 共用 |
 | `backend/aspects.ts` | `AspectElysia` / `installRouteAspects` / `withCallFrame`：把 `@zjarlin/aspectt` 接到 `defineRouteApp` 上（注册 handler 时织一层，分发时建流程上下文） |
 | `backend/route-auth.ts` | 鉴权切面的**唯一**实现（`installRouteAuthAspect` 幂等 / `ROUTE_AUTH_MESSAGE` / `requireCurrentPrincipal` / `currentVisitTenantId` / `currentUserId`） |
+
+## Elysia 官方插件入口（迁移期）
+
+新功能包不需要再经过 `RouteApp` 分发：
+
+```ts
+import { Elysia } from 'elysia'
+import { createRoutePlugin } from '@zjarlin/platform-http/backend'
+
+export const pointPlugin = createRoutePlugin(
+  { name: 'point', prefix: '/point' },
+  (app) => app.get('/list', ({ context }) => service.list(context)),
+)
+
+const host = new Elysia().use(pointPlugin)
+```
+
+`createRoutePlugin` 每次调用创建独立实例，不提供共享单例；返回值保留 `configure` 的链式类型，
+因此宿主组合后的 `~Routes` 仍能供 Eden 推导。处理器里的 `context` 来自宿主鉴权后挂在
+`Request` 上的 `HttpContext`，缺失时是匿名上下文，非匿名路由仍由同一鉴权切面返回 401。
 
 ## 鉴权：一条切面，不是 150 行
 

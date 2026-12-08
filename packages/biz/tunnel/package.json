@@ -31,6 +31,7 @@
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/system-dbx-ui": "workspace:*"
   },
   "peerDependencies": {
@@ -50,6 +51,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.2",
+    "elysia": "1.4.32",
     "typescript": "6.0.3"
   }
 }

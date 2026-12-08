@@ -19,8 +19,8 @@
  * 与引擎 `query()` 的同名参数逐字对齐：`search` / `visibility` / `sort` / `order` /
  * `page` / `pageSize`。控制面自己再发明一套参数名，两边就会在下次加筛选项时分叉。
  */
-import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
-import type { HttpContext } from '@zjarlin/platform-http/shared'
+import { createRoutePlugin, defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { TunnelQuery } from '../shared/models.ts'
 import type { TunnelService } from './service/tunnel-service.ts'
 
@@ -30,6 +30,9 @@ const DOC_TAG = '隧道门户'
 function doc(summary: string): { summary: string; tags: string[] } {
   return { summary, tags: [DOC_TAG] }
 }
+
+/** 路由层真正依赖的服务能力；用例可以用结构对象替换，不必构造引擎客户端。 */
+export type TunnelRouteService = Pick<TunnelService, 'overview' | 'list' | 'health'>
 
 /** 查询串 → 契约形状。非法值一律**省略**（回落引擎默认），不报错。 */
 export function queryOf(params: URLSearchParams): TunnelQuery {
@@ -65,15 +68,46 @@ export function queryOf(params: URLSearchParams): TunnelQuery {
   return query
 }
 
-export function tunnelRouteApp(service: TunnelService): RouteApp<HttpContext> {
+type TunnelHandlerContext = {
+  readonly context: HttpContext
+  readonly request: Request
+}
+
+/**
+ * 三条端点共用同一组处理器，避免兼容 `RouteApp` 与官方插件在迁移期出现分支逻辑。
+ */
+function handlersOf(service: TunnelRouteService) {
+  return {
+    overview: ({ context }: TunnelHandlerContext) => service.overview(context),
+    // 查询串从 `request.url` 现读，不读处理函数的 `query`：后者是 Elysia 解出来的
+    // 普通对象而不是 `URLSearchParams`，并且这里要与引擎参数逐字对齐。
+    list: ({ context, request }: TunnelHandlerContext) =>
+      service.list(context, queryOf(new URL(request.url).searchParams)),
+    health: ({ context }: TunnelHandlerContext) => service.health(context),
+  }
+}
+
+export function tunnelRouteApp(service: TunnelRouteService): RouteApp<HttpContext> {
+  const handlers = handlersOf(service)
   return defineRouteApp(ROUTE_KEY, (app) =>
     app
-      .get('/overview', ({ context }) => service.overview(context), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
-      // 查询串从 `request.url` 现读，不读处理函数的 `query`：
-      // 后者是 Elysia 解出来的**普通对象**（不是 `URLSearchParams`），
-      // 用 `params.get()` 会抛 `params.get is not a function`（实测 500）。
-      // `RouteAppRequest.query` 是给 `defineRouteApp` 内部用的，处理函数签名里拿不到。
-      .get('/list', ({ context, request }) => service.list(context, queryOf(new URL(request.url).searchParams)), { detail: doc('分页查询隧道站点') })
-      .get('/health', ({ context }) => service.health(context), { detail: doc('隧道引擎健康') }),
+      .get('/overview', ({ context, request }) => handlers.overview({ context: context as HttpContext, request }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
+      .get('/list', ({ context, request }) => handlers.list({ context: context as HttpContext, request }), { detail: doc('分页查询隧道站点') })
+      .get('/health', ({ context, request }) => handlers.health({ context: context as HttpContext, request }), { detail: doc('隧道引擎健康') }),
+  )
+}
+
+/**
+ * 官方 Elysia 试点插件。
+ *
+ * 每次调用都会创建独立实例；Controller 与宿主都不应把插件产物存成共享单例。
+ */
+export function tunnelPlugin(service: TunnelRouteService) {
+  const handlers = handlersOf(service)
+  return createRoutePlugin({ name: 'tunnel', prefix: ROUTE_KEY }, (app) =>
+    app
+      .get('/overview', handlers.overview, { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
+      .get('/list', handlers.list, { detail: doc('分页查询隧道站点') })
+      .get('/health', handlers.health, { detail: doc('隧道引擎健康') }),
   )
 }

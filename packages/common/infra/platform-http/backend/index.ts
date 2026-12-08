@@ -59,6 +59,13 @@ export {
   type RouteInput,
   type RouteSpec,
 } from "./route-app.ts"
+export {
+  createRoutePlugin,
+  requestHttpContext,
+  type ElysiaPlugin,
+  type RoutePluginApp,
+  type RoutePluginOptions,
+} from "./route-plugin.ts"
 /**
  * 路由切面与「从流程上下文取登录态」。
  *

@@ -994,7 +994,7 @@ export function rawSearchOf(request: Request): string | undefined {
 }
 
 /** 前缀必须是绝对路径，否则 Elysia 的 `prefix` 语义会拼出 `//x`。 */
-function assertRouteKey(routeKey: string): void {
+export function assertRouteKey(routeKey: string): void {
   if (!routeKey.startsWith("/") || routeKey.length < 2) {
     throw new Error(`platform-http: routeKey 必须是以 / 开头的非空绝对路径，实际为 "${routeKey}"`)
   }
