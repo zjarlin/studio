@@ -2,34 +2,54 @@
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-driver-ui": "file:../studio/packages/biz/iot-driver"`，
-驱动目录（协议、连接参数、能力清单与试连）与驱动连接配置就同时到位，
+驱动目录（协议、连接参数、能力清单与试连）、驱动连接配置与**运行期 TS 驱动作者面**
+（`/iot/driver/runtime`，矩阵 + Monaco 源码编辑 + 启停）就同时到位，
 不需要再引用包内任何深层文件。
 
-**后端半边也在这一个包里**：`/iot/driver` 的八条端点、协议目录、能力清单与试连端口
-（见下面「后端半边」）。装这一个依赖 = 页面 + 端点 + 数据。
+**后端半边也在这一个包里**：`/iot/driver` 的八条端点 + `/iot/driver/runtime` 的九条端点、
+协议目录、能力清单、试连端口与运行期声明持久化（见下面「后端半边」）。
+装这一个依赖 = 页面 + 端点 + 数据。
 
 ## 页面
 
-本包当前只有**一个没写 `v-meta` 的页面**：`frontend/views/iot-driver-binding/index.vue`
-（连接配置，`defineOptions({ name: 'IotDriverBinding' })`）+ `IotDriverBindingDetail.vue`。
-它是 Studio 生成后固化为源码的单表**只读**页（Studio 的实体页模板，但这里只落成了
-列表 + 详情弹窗：页面只有「查询 / 重置 / 查看」，HTTP 侧走 `shared/api.ts` 的
-`HttpDriverBindingService`，只实现 `page` / `get` / `simple-list` / `list-by-condition`
-四个读接口，没有 create/update/delete），
-菜单目录里没有这个 component，当前也没有菜单入口，只能按 component 直连。
-**不要顺手给它补 `v-meta`**：page-catalog 会把 `v-meta` 采进菜单声明，
-等于凭空多出一项侧栏菜单；要变成可写页得先补 API 与按钮，不是补锚点。
+本包有两个页面：
 
-原来的「驱动插件 / 插件详情」两页（上传 jar、重载、启停、测试 curl）已随 JVM 运行时
-退役删除。TS 驱动是进程内 `PlcDriver`，经 `plc.register()` 注册；对应菜单、按钮、
-授权映射与套餐引用由 `V20270115_120000__retire_iot_driver_plugin_menus.sql` 回收。
+| 页面 | 位置 | 菜单 |
+| --- | --- | --- |
+| 驱动运行时 | `frontend/views/iot/driver/runtime/index.vue`，`v-meta` 只写 `parentName: '物联网'` + `name: '驱动运行时'`，URL 由目录结构推出 `/iot/driver/runtime` | 有入口（「物联网」→「驱动运行时」） |
+| 驱动连接配置 | `frontend/views/iot-driver-binding/index.vue` + `IotDriverBindingDetail.vue`，无 `v-meta` | 无入口，只能按 component 直连 |
+
+运行期驱动页的细节、权限表与 API 契约见
+[`frontend/views/iot/driver/runtime/README.md`](./frontend/views/iot/driver/runtime/README.md)。
+
+### 驱动连接配置页为什么没有 `v-meta`
+
+它是 Studio 生成后固化为源码的单表**只读**页（Studio 的实体页模板，但这里只落成了列表 +
+详情弹窗：页面只有「查询 / 重置 / 查看」，HTTP 侧走 `shared/api.ts` 的 `HttpDriverBindingService`，
+只实现 `page` / `get` / `simple-list` / `list-by-condition` 四个读接口，没有 create/update/delete）。
+菜单目录里没有这个 component，当前也没有菜单入口。
+**不要顺手给它补 `v-meta`**：page-catalog 会把 `v-meta` 采进菜单声明，等于凭空多出一项侧栏菜单；
+要变成可写页得先补 API 与按钮，不是补锚点。
+
+### 旧的驱动插件页
+
+原来的「驱动插件 / 插件详情」两页（上传 jar、重载、启停、测试 curl）已随 JVM 运行时退役删除。
+TS 驱动是进程内 `PlcDriver`，经 `plc.register()` 注册；对应菜单、按钮、授权映射与套餐引用由
+`V20270115_120000__retire_iot_driver_plugin_menus.sql` 回收。它们的工作由运行期驱动页承担：
+作者在页面上写 TS 源码、服务端校验、采集 worker 装载。
+
+`V20270135_100000__enable_iot_driver_runtime_menu.sql` 补的是另一半：全新安装上「物联网」目录
+被固定成隐藏，`buildNavigation()` 会把唯一孩子整支剪掉，这条迁移点亮目录与页面并清掉元数据
+覆盖里钉死的 `visible: false`。
 
 ## 目录结构
 
 ```
 pages.ts                              页面入口（import.meta.glob('./frontend/views/**/*.{vue,tsx}')）
+frontend/views/iot/driver/runtime/     驱动运行时（v-meta 锚点「物联网 → 驱动运行时」，URL 由目录推出）
 frontend/views/iot-driver-binding/    生成后固化的连接配置页（无 v-meta、无菜单入口）
-shared/api.ts                         HTTP 适配器：`HttpIotDriverService` / `HttpDriverBindingService`
+shared/api.ts                         HTTP 适配器：`HttpIotDriverService` / `HttpDriverBindingService` / `HttpRuntimeDriverService`
+shared/runtime-driver.ts              浏览器侧运行期驱动契约（与后端 PlcDriverDescriptor 对齐）
 ```
 
 - 本包**没有 `public.ts`**：不对外提供 SPI，宿主按组件路径解析页面。
@@ -49,7 +69,9 @@ shared/api.ts                         HTTP 适配器：`HttpIotDriverService` / 
 - 门禁在仓库根跑：`node studio/scripts/feature-package-check/cli.mjs`，九条口径见
   `studio/scripts/feature-package-check/README.md`。旧文档里的
   `node scripts/shell-thin/reach.mjs --feature-packages` 已不存在。
-- 本包没有带 `v-meta` 的页面，第 9 条的字段与目录 URL 推导不适用于它。
+- 第 9 条（`v-meta` 字段与目录 URL 推导）对运行期驱动页生效：菜单锚点是「物联网 → 驱动运行时」，
+  URL 由 `views/iot/driver/runtime/` 的目录结构推出（`/iot` + `driver/runtime`），页面本身没写
+  `path`。连接配置页没有 `v-meta`，这一条不适用于它。
 
 ## 后端半边
 

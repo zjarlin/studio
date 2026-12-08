@@ -26,10 +26,6 @@
             <el-step :title="t('iotSetup.model')" />
         </el-steps>
         <el-alert v-if="error" :title="error" type="error" :closable="false" class="error" />
-        <!-- 第一步就把「单组件不可多协议」说清：这个约束决定了后面的建模方式
-             （一台讲两种协议的设备要拆成两个组件），放到报错里才知道就晚了。 -->
-        <el-alert v-if="!editing && step === 0" :title="t('iotSetup.singleProtocolNotice')" type="info"
-            :closable="false" class="notice" />
         <ProtocolSelect v-if="!editing && step === 0" :drivers="drivers" :model-value="protocol?.driverId"
             @update:model-value="selectProtocol" />
         <!-- 编辑：协议只读（换协议请新建组件），直接铺开当前物模型的编辑器，没有模型库下拉。
@@ -65,13 +61,10 @@
                         </div>
                     </el-form-item>
                 </el-form>
-                <el-alert :title="t('iotSetup.modelExistingHint')" type="info" :closable="false" />
             </template>
             <template v-else>
                 <ThingModelDraft ref="draftRef" v-model:model-key="draftKey" v-model:document="draftDocument" />
-                <el-alert :title="t('iotSetup.modelNewHint')" type="info" :closable="false" />
             </template>
-            <el-alert :title="t('iotSetup.componentKeyHint', { title: derivedTitle })" type="info" :closable="false" />
         </template>
         <template #footer>
             <el-button @click="emit('cancel')">{{ t('iotSetup.cancel') }}</el-button>
@@ -346,10 +339,6 @@ defineExpose({ saved: () => (saving.value = false), fail: (message: string) => (
     margin: 0 0 12px;
     font-size: 13px;
     color: var(--el-text-color-regular);
-}
-
-.notice {
-    margin-bottom: 16px;
 }
 
 .model-mode {

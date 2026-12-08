@@ -13,7 +13,6 @@
   >
     <div class="library">
       <div class="toolbar">
-        <span class="hint">{{ t('iotSetup.componentLibraryHint') }}</span>
         <div class="actions">
           <el-input
             v-model="query"
@@ -216,12 +215,8 @@ onMounted(() => {
   gap: 10px;
   flex-wrap: wrap;
 }
-.toolbar {
-  justify-content: space-between;
-}
-.hint {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+.actions {
+  margin-left: auto;
 }
 .search {
   width: 220px;

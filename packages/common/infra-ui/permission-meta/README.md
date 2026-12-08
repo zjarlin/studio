@@ -518,15 +518,15 @@ frontend/views/system/user/index.vue  + parentName: '系统管理' → /system/u
 
 ```
 Repair/faultList/index.vue   + parentName: '维修管理'  →  path: faultList
-iot/plugin/detail/index.vue  + parentName: '物联网'    →  path: plugin/detail
+iot/driver/runtime/index.vue + parentName: '物联网'    →  path: driver/runtime
 维保/保养/index.vue           + parentName: '维修管理'  →  path: bao-yang
 ```
 
-需要钉死地址（`/iot/device`、`/iot/plugin/detail/:id` 这类带参数 / 与文件位置不同的）时，
-就写在这一页自己的 `v-meta` 里：
+需要钉死地址（`/iot/device`、`/iot/driver/runtime` 这类与文件位置不同的，或带路径参数的
+详情页）时，就写在这一页自己的 `v-meta` 里：
 
 ```vue
-<div v-meta="{ parentName: '物联网', path: '/iot/plugin/detail/:id', hidden: true, name: '插件详情' }">
+<div v-meta="{ parentName: '物联网', path: '/iot/device', name: '设备中心' }">
 ```
 
 - 为什么不用中文名：**名字会改（「故障上报记录」→「故障记录」），URL 不该跟着改**；文件位置天然唯一，

@@ -65,6 +65,7 @@
 
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt, parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
+import { javaLongOrNullOf } from '@zjarlin/scalar-kit/shared'
 import { coerceDateTime, localDateOf } from './legacy-conditions.ts'
 
 /**
@@ -284,8 +285,9 @@ export function legacyBodyLongStrict(
  * （`Int` 与 `Long` 的边界不同，但转换规则相同）。
  *
  * 浮点按 `Math.trunc` 截断（`1.9 → "1"`、`-0.5 → "0"`）；`NaN` / `Infinity` 是
- * 400（Jackson 也写不出去）。字符串走 `trim` + 整数正则 —— `Integer.parseInt`
- * 自己就 trim，`" 5 "` 在 JVM 上是合法的 5（182 实测 `sort: "5"` 通过）。
+ * 400（Jackson 也写不出去）。字符串走 `trim` 后交给 `javaLongOrNullOf` —— 请求体
+ * 这条通道在 JVM 上除了 `Long.parseLong` 本身，还会经过 Jackson 的字符串 trim，
+ * 所以 `" 5 "`、`" ٣١ "` 都是合法值。
  *
  * `nullLiteral` 决定 `""` / 全空白 / `"null"` 是读成 null 还是 400：
  * - `Long?` / `Int?`（`nullLiteral: true`）→ `null`：182 实测 `{"sort":"null"}` 把
@@ -293,10 +295,13 @@ export function legacyBodyLongStrict(
  *   `menus[].id` 下游按「没给」报 400 / 500。
  * - `parentId` 平铺列（`nullLiteral: false`）→ 400，见 {@link legacyBodyLongStrict}。
  *
- * Unicode 数字（`"١"`，阿拉伯-印度数字 1）在 JVM 上是合法值（`Integer.parseInt`
- * 认它，实测落库 1），TS 的 `/^[+-]?\d+$/` 不认 —— 这是**已知且有意**的偏离：
- * 复刻 `Character.digit` 的 30 多个 Unicode 数字区间会让这里变成一张字符表，
- * 而真实请求里不可能出现。
+ * Unicode 数字（`"١"`，阿拉伯-印度数字 1）在 JVM 上是合法值：Jackson 的
+ * `IntegerDeserializer` / `LongDeserializer` 对字符串走 `Integer.parseInt` /
+ * `Long.parseLong`，二者逐字符调用 `Character.digit(ch, 10)`，认 Unicode 的 Nd 类。
+ * 这里不能继续用 `/^[+-]?\d+$/`：同一个 `"٣١"` 在 JVM 上落库 31、在 TS 上 400，
+ * 是「同一请求两端同结果」的直接分叉。字符表与 int64 边界只在
+ * `@zjarlin/scalar-kit` 维护一份（`javaLongOrNullOf`），本函数负责 Jackson 的
+ * trim 与 `"null"` 字面量两档外层语义。
  */
 function integerTextOf(
   body: Readonly<Record<string, unknown>>,
@@ -331,10 +336,14 @@ function integerTextOf(
       }
       throw bodyShapeError()
     }
-    if (!/^[+-]?\d+$/.test(trimmed)) {
+    // Jackson 在字符串分支先读成 `String` 再交给 parse 系列，而 Kotlin 侧的
+    // `trim()` 已把两端空白去掉；`javaLongOrNullOf` 本身不 trim（与查询串的
+    // `Long.parseLong` 同口径）。两者拼起来，`" ٣١ "` 在请求体里是 31。
+    const parsed = javaLongOrNullOf(trimmed)
+    if (parsed === null) {
       throw bodyShapeError()
     }
-    return BigInt(trimmed).toString()
+    return parsed
   }
   throw bodyShapeError()
 }

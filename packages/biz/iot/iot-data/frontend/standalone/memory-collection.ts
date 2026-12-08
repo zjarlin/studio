@@ -16,6 +16,19 @@ export interface MemoryDeviceCollectionOptions {
   readonly now?: () => Date | number | string
   /** 记录 id 生成器；缺省用时间戳 + 单调序号。 */
   readonly idFactory?: () => EntityId
+  /**
+   * 样本带**显式** `id` 时按 id 去重：已存在就跳过（遥测记录不可变，先到的为准）。
+   *
+   * 缺省 `true`。这条是「直接轮询后端 `/page` 端点」能成立的前提：同一批记录会被反复
+   * 拉回来，没有去重的话表格会不断重复自己。自己生成的 id 不受影响（每次都是新的）。
+   */
+  readonly dedupeById?: boolean
+  /**
+   * 最多保留多少条记录，超出丢弃最旧的；缺省 50000，传 `0` 表示不限制。
+   *
+   * 浏览器内存里放的是「看得见的窗口」，不是历史库 —— 无界增长最终会把页面拖死。
+   */
+  readonly maxRecords?: number
 }
 
 /** 采集值统一落成文本：后端列是文本，页面只做展示。 */
@@ -52,16 +65,34 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
   private records: IotDeviceDataRecord[]
   private readonly listeners = new Set<DeviceCollectionListener>()
   private sequence = 0
+  /** 已经见过的**显式** id；`undefined` 表示尚未从初始记录建索引。 */
+  private knownIds: Set<string> | undefined
 
   constructor(private readonly options: MemoryDeviceCollectionOptions = {}) {
     this.records = [...(options.initial ?? [])]
   }
 
-  push(batch: DeviceCollectionBatch): void {
+  /**
+   * 收入一批采集样本，返回真正新增的记录条数。
+   *
+   * 返回 0 表示这一批全是重复记录（见 {@link MemoryDeviceCollectionOptions.dedupeById}），
+   * 此时不会唤醒任何一个监听器 —— 轮询后端已经读过的数据不应该让页面白刷一次。
+   * 返回值可以忽略：`DeviceCollectionSink.push()` 只要求 `void`。
+   */
+  push(batch: DeviceCollectionBatch): number {
     const collectedAt = normalizeTime(batch.collectedAt, () => this.options.now?.() ?? new Date())
-    const rows = batch.samples.map((sample) => this.toRecord(sample, batch, collectedAt))
-    if (rows.length === 0) return
+    const fresh = batch.samples.map((sample) => this.toRecord(sample, batch, collectedAt))
+    // 只有样本自己带 id 才是「外部真源的标识」，才需要去重。
+    const rows = this.dedupe(
+      fresh,
+      batch.samples.map((sample) => sample.id !== undefined && sample.id !== null)
+    )
+    if (rows.length === 0) return 0
     this.records.push(...rows)
+    const maxRecords = this.options.maxRecords ?? DEFAULT_MAX_RECORDS
+    if (maxRecords > 0 && this.records.length > maxRecords) {
+      this.records = this.records.slice(this.records.length - maxRecords)
+    }
     for (const listener of [...this.listeners]) {
       try {
         const result = listener(batch)
@@ -72,6 +103,7 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
         this.reportListenerError(error)
       }
     }
+    return rows.length
   }
 
   subscribe(listener: DeviceCollectionListener): () => void {
@@ -100,6 +132,32 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
   clear(): void {
     this.records = []
     this.sequence = 0
+    this.knownIds = undefined
+  }
+
+  /**
+   * 只对样本**自带** id 的记录去重：那是外部真源的标识，重复拉回来是同一行。
+   * 自己生成的 id 每次都是新的，天然不重复。
+   */
+  private dedupe(rows: readonly IotDeviceDataRecord[], explicit: readonly boolean[]): IotDeviceDataRecord[] {
+    if (this.options.dedupeById === false) return [...rows]
+    if (this.knownIds === undefined) {
+      this.knownIds = new Set(this.records.map((record) => String(record.id)))
+    }
+    const accepted: IotDeviceDataRecord[] = []
+    const pending = new Set<string>()
+    rows.forEach((row, index) => {
+      if (!explicit[index]) {
+        accepted.push(row)
+        return
+      }
+      const key = String(row.id)
+      if (this.knownIds?.has(key) || pending.has(key)) return
+      pending.add(key)
+      accepted.push(row)
+    })
+    for (const key of pending) this.knownIds.add(key)
+    return accepted
   }
 
   private reportListenerError(error: unknown): void {
@@ -128,6 +186,9 @@ export class MemoryDeviceCollection implements DeviceCollectionSpi, DeviceCollec
     }
   }
 }
+
+/** 内存里默认最多保留的记录条数；只保「看得见的窗口」，不是历史库。 */
+export const DEFAULT_MAX_RECORDS = 50_000
 
 export function createMemoryDeviceCollection(
   initialOrOptions: readonly IotDeviceDataRecord[] | MemoryDeviceCollectionOptions = {}

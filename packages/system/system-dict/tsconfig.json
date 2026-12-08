@@ -6,7 +6,7 @@
     "frontend/**/*.ts",
     "frontend/**/*.vue",
     "tests/**/*.mjs",
-    "../../../../ui/node_modules/vite/client.d.ts",
+    "../../../../node_modules/vite/client.d.ts",
     "../../common/ui-kit/frontend/types/auto-imports.d.ts",
     "../../common/ui-kit/frontend/types/global.d.ts",
     "../../common/ui-kit/frontend/types/vue-shims.d.ts"

@@ -1196,7 +1196,7 @@ export function checkGeneratorsOutsideSource(appRoot) {
 //
 //   A. **开发脚手架住进包根**：`preview.config.ts` / `PreviewWrapper.vue` /
 //      `link-host-modules.mjs` 这三件是为了让 Preview.js 能预览单个组件而生的，
-//      它们必须跟着宿主的目录形状（`ui/node_modules`、`ui/src`）与依赖布局走。
+//      它们必须跟着宿主的目录形状（宿主 `node_modules`、`ui/src`）与依赖布局走。
 //      放进业务包之后：包搬迁一层就全断（相对路径失效），而且没有任何 tsconfig 收它们
 //      （包 tsconfig 只 include 半边、宿主 tsconfig 的 include 是白名单），
 //      于是坏了几个提交都没人发现，还会被 `npm pack` 带进制品。
@@ -1242,7 +1242,7 @@ export function checkPackageDelivery(appRoot) {
       if (!existsSync(join(dir, scaffold))) continue
       problems.push(
         `${toPosix(relativeOf(appRoot, join(dir, scaffold)))}：包根不得放 Preview.js 一类开发脚手架。` +
-          '它们要按宿主的目录形状与依赖布局解析（`ui/node_modules` / `ui/src`），放进业务包会在' +
+          '它们要按宿主的目录形状与依赖布局解析（宿主 `node_modules` / `ui/src`），放进业务包会在' +
           '包搬迁后静默失效（没有 tsconfig 收它们），并被 `npm pack` 带进制品。' +
           '单组件预览写进宿主侧：`ui/scripts/component-shots/`（用例 + `fixtures/host.ts`）。'
       )

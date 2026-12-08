@@ -5,7 +5,14 @@ TypeScript 编辑、服务端校验、草稿保存与启停。
 
 路由由目录位置推导为 `/iot/driver/runtime`，菜单名「驱动运行时」挂在「物联网」下。
 页面根节点的 `v-meta="{ parentName: '物联网', name: '驱动运行时' }"` 是菜单声明的唯一来源；
-超管登录后的 `POST /system/menu/metadata/sync` 会把它物化到 `system_menu`，不需要另写迁移。
+超管登录后的 `POST /system/menu/metadata/sync` 会把它物化到 `system_menu`。
+
+**唯一的菜单迁移**是 `V20270135_100000__enable_iot_driver_runtime_menu.sql`，它不建行，
+只修「页面对、侧栏没有」：全新安装上父目录 4000「物联网」被
+`V20261101_100000__flatten_application_navigation.sql` 固定成 `visible = false`，
+`buildNavigation()` 会在父目录不可见时把整支子树剪掉 —— 路由装了、直链能开、侧栏没入口。
+这条迁移把 4000 与页面行点亮，并清掉元数据覆盖里钉死的 `visible: false`（否则下一轮同步
+会把它翻回隐藏），三段守卫在违规时直接抛错回滚。
 
 ## 真源与边界
 
@@ -38,8 +45,15 @@ TypeScript 编辑、服务端校验、草稿保存与启停。
 `{ name?, source }`；协议名由源码工厂返回值决定，页面不另填一份，避免「登记协议」与
 「实际注册协议」分叉。
 
-保存源码变更会提升版本并强制停用；源码相同则保留启用状态（由后端判定）。启用动作会重新校验，
-采集 worker 在下次装载时读取声明。页面不承诺热更新语义：已有采集会话如何处理由 worker 负责。
+保存源码变更会提升版本并强制停用；源码相同则保留启用状态（由后端判定）。启用动作会重新校验。
+采集 worker 在启动时同步读取一次已启用声明，之后按 `WORKER` 的刷新周期（默认 10 秒）比对
+`version` / `hash`，换掉变更行并关闭被移除协议上的旧连接；装失败的一条只跳过自己，
+旧注册表继续服务。页面只描述声明层状态，设备在线与否由采集遥测给出。
+
+启用后的协议会进入三处：驱动矩阵（含源码与版本）、`/iot/driver` 目录与试连/匹配、
+以及组件页的协议下拉；装配保存时按同一份声明做协议码比较，并把点位地址交给该驱动的
+`convertAddress()` 换算。一条声明损坏时，请求侧目录跳过该行，采集 worker 则拒绝启动
+并在消息里带协议名 —— 两边对坏数据的处置不同是有意的，前者保页面可用，后者防静默少装。
 
 ## 权限
 
@@ -104,6 +118,13 @@ node ui/scripts/verify-page-catalog.mjs
 `frontend/views/iot/driver/runtime/**` 无报错，剩余报错都在别的包。页面目录采集器识别到
 「驱动运行时」与五个带 `iot:driver:manage` 的按钮，`node ui/scripts/verify-page-catalog.mjs` 通过。
 
-**未验收**：真实浏览器里的 Monaco 加载、启用后的 worker 装载、182 TeamCity 部署与生产菜单同步。
-这些需要独立后端与采集 worker，本机静态检查不能替代运行验收。运行期控制器尚未注册时，
-页面 API 会返回 404；本页不伪造离线/在线状态。
+### 运行期控制器的接线状态
+
+`/iot/driver/runtime` 九条端点已由 `RuntimeDriverController` 注册（`iot:driver:manage`
+写权限），并进入宿主 controllers bundle；SQLite 与 PostgreSQL 两条迁移都已存在，
+服务层在两种方言上各有真实库用例（`backend-ts/tests/database/iot-driver-source.test.ts`，
+PostgreSQL 一份在本机探针不可达时会跳过）。
+
+**未验收**：真实浏览器里的 Monaco 加载与编辑、182 TeamCity 部署与迁移回放、生产菜单同步、
+以及对着真实 PLC 设备完成一次采集会话。这些需要独立后端、采集 worker 与现场设备，
+本机静态检查与 SQLite 用例不能替代。页面不伪造离线/在线状态。

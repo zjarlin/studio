@@ -6,7 +6,6 @@
 <template>
     <div v-if="config" class="access-panel">
         <div class="heading">
-            <p class="intro">{{ t('iotAssembly.accessIntro') }}</p>
             <div class="heading-actions">
                 <!-- 同级设备已经接好线、只差这台时，从「组件」页点一次拷贝比手抄地址快。 -->
                 <el-button v-if="!setup.visible.value && context.kind === 'device'" :icon="CopyDocument" plain
@@ -30,7 +29,7 @@
             <el-button type="primary" plain @click="goComponents">{{ t('iotAssembly.goComponents') }}</el-button>
         </el-empty>
         <div v-else class="access-body">
-            <AccessInstanceList :model-value="activeSlot" :slots="slotViews" :label="t('iotAssembly.accessIntro')"
+            <AccessInstanceList :model-value="activeSlot" :slots="slotViews" :label="t('iotAssembly.accessInstances')"
                 @update:model-value="selectSlot" />
             <div class="access-detail">
                 <template v-if="current">
@@ -212,12 +211,7 @@ defineExpose({
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-}
-
-.intro {
-    margin: 0;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
+    margin-left: auto;
 }
 
 .access-body {

@@ -16,10 +16,13 @@
  */
 import {
   AttributeIds,
+  ContentFilter,
+  EventFilter,
+  QualifiedName,
+  SimpleAttributeOperand,
   TimestampsToReturn,
   StatusCodes,
   Variant,
-  constructEventFilter,
   type ClientSession,
   type ClientSubscription,
   type ClientMonitoredItem,
@@ -47,6 +50,40 @@ function statusText(status: { toString(): string } | undefined): string {
 function isGood(status: { value: number } | undefined): boolean {
   if (status === undefined) return true
   return status.value === StatusCodes.Good.value || statusText(status) === 'OK'
+}
+
+/**
+ * 事件选择子句：字段名按 `/` 拆成浏览路径，与冻结 Kotlin
+ * `NodeSubscriptions.observeEvents()` 的 `field.split('/')` 对齐。
+ *
+ * 不能把原始字段字符串直接交给 `constructEventFilter()`：node-opcua 把 `.` 当作
+ * 浏览路径分隔符，`Message/Text` 会被当成单个名为 `Message/Text` 的节点，服务端
+ * 只回空值；Kotlin 等旧客户端配置的多级字段因此在 TS 侧静默失效。
+ * `ConditionId` 沿用 node-opcua 的特殊语义（取条件实例的 NodeId），否则旧规则里
+ * 常见的条件事件字段会从“可用”退化成“恒为 null”。
+ */
+function eventFilterOf(fields: readonly string[]): EventFilter {
+  const selectClauses = fields.map((field) => {
+    if (field === 'ConditionId') {
+      return new SimpleAttributeOperand({
+        typeDefinitionId: resolveNodeId('i=2782'),
+        attributeId: AttributeIds.NodeId,
+        browsePath: null,
+      })
+    }
+    // `Message/` 这类尾斜杠在 Kotlin 会多出一段空名称，服务端只回
+    // `BadBrowseNameInvalid`；在本地拒绝能指出是哪一个字段，而不是等建项失败。
+    const segments = field.split('/')
+    if (segments.some((segment) => segment === '')) {
+      throw new Error(`OPC UA 事件字段不能包含空浏览路径段：${field}`)
+    }
+    return new SimpleAttributeOperand({
+      typeDefinitionId: resolveNodeId('i=2041'),
+      attributeId: AttributeIds.Value,
+      browsePath: segments.map((name) => new QualifiedName({ namespaceIndex: 0, name })),
+    })
+  })
+  return new EventFilter({ selectClauses, whereClause: new ContentFilter({ elements: [] }) })
 }
 
 /** 建项结果必须为 Good；Bad 时 node-opcua 已发出 err 并移除监听器，不能报告成功。 */
@@ -219,7 +256,7 @@ export class OpcUaSubscriptionManager {
     const address = subscription.address
     if (address.trim() === '') throw new Error('OPC UA 事件订阅缺少事件源地址')
     const fields = subscription.fields.length > 0 ? [...subscription.fields] : [...DEFAULT_EVENT_FIELDS]
-    const filter = constructEventFilter(fields)
+    const filter = eventFilterOf(fields)
     const sub = await this.ensureSubscription()
     const item = await sub.monitor(
       { nodeId: resolveNodeId(address), attributeId: AttributeIds.EventNotifier },

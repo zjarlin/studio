@@ -12,10 +12,7 @@
 <template>
     <section class="private-panel">
         <div class="heading">
-            <div>
-                <strong>{{ t('iotSetup.privateAffordances') }}</strong>
-                <span class="hint">{{ t('iotSetup.privateAffordancesHint') }}</span>
-            </div>
+            <strong>{{ t('iotSetup.privateAffordances') }}</strong>
         </div>
         <el-alert v-if="parseError" :title="parseError" type="error" :closable="false" />
         <el-alert v-if="conflicts.length" type="warning" :closable="false"
@@ -246,14 +243,6 @@ defineExpose({
     align-items: baseline;
     gap: 12px;
     flex-wrap: wrap;
-}
-
-.hint {
-    display: block;
-    margin-top: 4px;
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--el-text-color-secondary);
 }
 
 /* 方向由 Element Plus 的 .el-tabs--top 自己决定（见 DeviceDetail 的样式注释），

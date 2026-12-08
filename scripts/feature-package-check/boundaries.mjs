@@ -26,8 +26,8 @@ import { mapStudioPath, studioDir } from '../lib/packages.mjs'
 import { SCADA_PACKAGES } from './scada-packages.mjs'
 
 /**
- * 复用宿主 `ui/node_modules` 里的 TypeScript，与 `vue-tsc` / `frontend-architecture-check`
- * 用同一份编译器：三处对语法的判定不能分叉。
+ * 复用宿主声明的 TypeScript（hoisted 布局下在仓库根 `node_modules`），与 `vue-tsc` /
+ * `frontend-architecture-check` 用同一份编译器：三处对语法的判定不能分叉。
  *
  * ## 为什么源码 import 必须走 AST 而不是正则
  *

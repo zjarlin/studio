@@ -3,7 +3,6 @@
   <div class="toolbar">
     <div class="heading">
       <span class="label">{{ title }}</span>
-      <span class="hint">{{ hint }}</span>
     </div>
     <div class="actions">
       <el-input
@@ -13,13 +12,12 @@
         class="search"
         @update:model-value="emit('update:query', $event)"
       />
-      <span class="pointer">{{ t('iotSetup.componentLibraryPointer') }}</span>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-defineProps<{ title: string; hint: string; query: string }>()
+defineProps<{ title: string; query: string }>()
 const emit = defineEmits<{ 'update:query': [value: string] }>()
 const { t } = useI18n()
 </script>
@@ -42,12 +40,6 @@ const { t } = useI18n()
 .label {
   font-size: 13px;
   font-weight: 600;
-}
-.hint,
-.pointer {
-  margin: 0;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 .search {
   width: 220px;

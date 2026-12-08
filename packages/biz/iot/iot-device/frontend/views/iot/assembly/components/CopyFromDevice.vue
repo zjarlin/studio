@@ -12,7 +12,6 @@
     <el-dialog :model-value="visible" :title="t('iotAssembly.copyTitle')" width="min(880px, 96vw)" append-to-body
         :close-on-click-modal="false" @close="close">
         <div class="copy-body">
-            <el-alert type="info" :closable="false" :title="t('iotAssembly.copyIntro')" />
             <el-form label-position="top">
                 <el-form-item :label="t('iotAssembly.copySource')">
                     <!-- 远程搜索：设备表可能有几百台，整表灌进下拉既慢又难挑。 -->
@@ -95,7 +94,6 @@
                 <section v-if="sourceConnections.length" class="connections">
                     <header>
                         <strong>{{ t('iotAssembly.copyConnections') }}</strong>
-                        <span class="hint">{{ t('iotAssembly.copyConnectionsHint') }}</span>
                     </header>
                     <!-- 按「唯一同协议」复用的连接，端点与来源不同：这是常见情形
                          （同一张地址表、另一台表），但必须说出来，否则用户会以为地址被抄到了
@@ -414,8 +412,7 @@ defineExpose({ visible })
     font-size: 12px;
 }
 
-.tech,
-.hint {
+.tech {
     color: var(--el-text-color-secondary);
     font-size: 12px;
 }

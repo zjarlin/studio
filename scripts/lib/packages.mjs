@@ -2,8 +2,8 @@
 //
 // 本仓用 bun workspaces 安装（`bunfig.toml` 里 `linker = "hoisted"`），实际布局是：
 //   - 绝大多数包被提升到**仓库根** `node_modules`；
-//   - 只有「版本与根不一致」的 workspace（ui 的 `vite` 8.4.x 对根的 8.2.x）才会在
-//     `<workspace>/node_modules` 里留一份自己的副本；
+//   - 只有「版本与根不一致」的包才会在 `<workspace>/node_modules` 里留一份自己的副本
+//     （当前是 `ui` 的 `@types/node` 22.x 对根的 24.x）；
 //   - `@zjarlin/*` 工作区包是根 `node_modules/@zjarlin` 下的符号链接。
 //
 // 所以历史写法 `path.join(root, 'ui/node_modules', name)` 在 hoisted 布局下指向

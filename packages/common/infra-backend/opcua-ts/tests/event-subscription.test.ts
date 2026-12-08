@@ -139,6 +139,41 @@ function variant(value: unknown): Variant {
 }
 
 describe('OpcUaSubscriptionManager 事件订阅', () => {
+  test('字段按 / 拆成浏览路径，ConditionId 取条件实例编号', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message/Text', 'ConditionId', 'Severity'] },
+      () => undefined,
+    )
+
+    // 冻结 Kotlin `NodeSubscriptions.observeEvents()` 用 `field.split('/')` 构造浏览路径；
+    // node-opcua 的 `constructEventFilter()` 只按 `.` 拆分，斜杠字段会变成单个节点名。
+    const filter = subscription.filters[0] as {
+      readonly selectClauses: ReadonlyArray<{
+        readonly attributeId: unknown
+        readonly browsePath: ReadonlyArray<{ readonly name: string }>
+        readonly typeDefinitionId: { toString(): string }
+      }>
+    }
+    expect(filter.selectClauses.map((clause) => clause.browsePath.map((part) => part.name)))
+      .toEqual([['Message', 'Text'], [], ['Severity']])
+    // `ConditionId` 必须保留条件实例的 NodeId 语义，否则条件事件字段恒为 null。
+    expect(filter.selectClauses[1]?.typeDefinitionId.toString()).toBe('ns=0;i=2782')
+    expect(String(filter.selectClauses[0]?.typeDefinitionId)).toBe('ns=0;i=2041')
+  })
+
+  test('字段含空浏览路径段时在建项前明确拒绝', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    await expect(
+      subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: ['Message/'] },
+        () => undefined,
+      ),
+    ).rejects.toThrow('事件字段不能包含空浏览路径段：Message/')
+    // 过滤器的错误必须在建 subscription / 建监控项之前抛出，不能留下一条空订阅。
+    expect(subscription.items).toHaveLength(0)
+  })
+
   test('按声明顺序映射字段，并把 Time=Date 归一为 sourceTimeMillis', async () => {
     const { manager: subscriptionManager, subscription } = manager()
     const sourceTime = new Date('2026-12-05T08:30:00.123Z')

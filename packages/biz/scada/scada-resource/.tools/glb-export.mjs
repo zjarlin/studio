@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 globalThis.FileReader = class {
   readAsArrayBuffer(blob) {
@@ -22,21 +22,22 @@ globalThis.FileReader = class {
   }
 }
 
-// three 的落点不写死绝对路径：本仓库会被整体复制改名，路径也不同。
-// 解析顺序：`APP_UI_NODE_MODULES`（显式覆盖）→ 相对本文件的 `<repo>/ui/node_modules`
-// （本文件在 studio/packages/biz/scada/scada-resource/.tools/：向上 5 级到 studio/，第 6 级到仓库根）。
-const uiNodeModules = await (async () => {
-  if (process.env.APP_UI_NODE_MODULES) return path.resolve(process.env.APP_UI_NODE_MODULES)
-  const { fileURLToPath } = await import('node:url')
-  const here = path.dirname(fileURLToPath(import.meta.url))
-  return path.resolve(here, '../../../../../../ui/node_modules')
-})()
-const threeDir = path.join(uiNodeModules, 'three')
-const threeModule = path.join(threeDir, 'build/three.module.js')
-const gltfExporter = path.join(threeDir, 'examples/jsm/exporters/GLTFExporter.js')
-if (!fs.existsSync(threeModule)) {
-  throw new Error(`找不到 three：${threeModule}\n先跑 \`bun install\`（仓库根），或设 APP_UI_NODE_MODULES 指向含 three 的 node_modules`)
+// three 的落点交给模块解析：bun workspaces（hoisted）把它装在仓库根，本包没有自己的
+// `node_modules`。不要拼 `<repo>/ui/node_modules/...` —— 那个目录在 hoisted 布局下没有 three，
+// 写死只会让本 harness 在每台机器上都抛「找不到 three」。`import.meta.resolve` 跟随 exports
+// 与目录链，仓整体复制改名也不用改这里。
+function resolveOrThrow(specifier) {
+  try {
+    return fileURLToPath(import.meta.resolve(specifier))
+  } catch (cause) {
+    throw new Error(
+      `找不到 ${specifier}：先在仓库根跑 \`bun install\`（three 是宿主的运行时依赖）`,
+      { cause }
+    )
+  }
 }
+const threeModule = resolveOrThrow('three')
+const gltfExporter = resolveOrThrow('three/examples/jsm/exporters/GLTFExporter.js')
 
 // `export * as THREE from …` 的说明符必须是字面量，不能拼路径 —— 所以走动态 import + 具名导出。
 const three = await import(pathToFileURL(threeModule).href)

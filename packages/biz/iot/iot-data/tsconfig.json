@@ -32,10 +32,16 @@
     "shared/**/*.ts",
     "tests/**/*.ts"
   ],
+  // 两处刻意排除，判据是「这个文件要在浏览器 / DOM 类型环境里才有意义」：
+  //   - `frontend/cordis-plugin.ts`：市场条目要 import `@zjarlin/plugin-market` 的运行时；
+  //   - `tests/market-entry.test.ts`：它 import 上面那个文件，同理。
+  // 两者的类型由宿主 `ui` 的 `vue-tsc -p tsconfig.pages.json` 覆盖 —— 与
+  // `memory` / `iot-device` 对 `market-entry.test.ts` / `device-di.test.ts` 是同一条安排。
   "exclude": [
     "dist",
     ".pack",
     "node_modules",
-    "frontend/cordis-plugin.ts"
+    "frontend/cordis-plugin.ts",
+    "tests/market-entry.test.ts"
   ]
 }

@@ -6,7 +6,6 @@
   <section class="effective" :aria-label="t('iotSetup.effectiveModel')">
     <div class="heading">
       <strong>{{ t('iotSetup.effectiveModel') }}</strong>
-      <span class="hint">{{ hint }}</span>
       <span class="spacer" />
       <el-button size="small" :loading="loading" @click="load">{{ t('iotSetup.effectiveModelReload') }}</el-button>
       <el-button size="small" type="primary" plain :disabled="!document" @click="preview = true">
@@ -38,12 +37,6 @@ const document = ref('')
 const loading = ref(false)
 const error = ref('')
 const preview = ref(false)
-
-const hint = computed(() =>
-  props.context.kind === 'product'
-    ? t('iotSetup.effectiveModelHintProduct')
-    : t('iotSetup.effectiveModelHintDevice')
-)
 
 /** 统计只用于让人一眼看到并集规模；字段本身以服务端返回的文档为准。 */
 const counts = computed(() => {
@@ -102,10 +95,6 @@ onMounted(load)
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-}
-.hint {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 .spacer {
   flex: 1 1 auto;

@@ -14,7 +14,7 @@
 -->
 <template>
     <div v-if="config" class="assembly">
-        <ComponentLibraryToolbar v-model:query="query" :title="title" :hint="hint" />
+        <ComponentLibraryToolbar v-model:query="query" :title="title" />
         <!-- 旧产品把连接和点位直接存在产品上，先转成「只有协议种类」才能勾选组件。 -->
         <LegacyProductSetup v-if="
             context.kind === 'product' &&
@@ -29,7 +29,6 @@
             <el-button :icon="CopyDocument" plain @click="copyVisible = true">{{
                 t('iotAssembly.copyButton')
             }}</el-button>
-            <span class="copy-hint">{{ t('iotAssembly.copyIntro') }}</span>
         </div>
         <ComponentCatalogTable :title="title" :entries="rows" :count-of="countOf" :loading="loading"
             :empty-text="t('iotSetup.emptyLibrary')" :protocol-title="protocolTitle" :model-title="modelTitle"
@@ -69,9 +68,6 @@ const { t } = useI18n()
 const config = computed(() => props.context.configuration.value)
 const title = computed(() =>
     t(props.context.kind === 'product' ? 'iotSetup.billOfMaterials' : 'iotSetup.assembly')
-)
-const hint = computed(() =>
-    t(props.context.kind === 'product' ? 'iotSetup.billOfMaterialsHint' : 'iotSetup.assemblyHint')
 )
 const library = ref<ComponentDefinition[]>([])
 const query = ref('')
@@ -247,10 +243,5 @@ defineExpose({
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-}
-
-.copy-hint {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
 }
 </style>
