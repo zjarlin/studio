@@ -86,7 +86,7 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
   private remoteUnavailable = false
 
   constructor(
-    private readonly connection: DeviceConnectionLike,
+    connection: DeviceConnectionLike,
     _timeoutMs: number,
     private readonly certificateStore?: OpcUaCertificateStore,
     /** 仅测试注入：默认仍走 `OPCUAClient.create`，生产调用方不传。 */

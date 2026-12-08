@@ -105,17 +105,6 @@ class FakeClient implements OpcUaClientLike {
   }
 }
 
-class FakeClientWithSession extends FakeClient {
-  constructor(private readonly provided: ClientSession) {
-    super()
-  }
-
-  override async createSession(): Promise<ClientSession> {
-    this.sessionRequested.resolve()
-    return await this.sessionGate.promise
-  }
-}
-
 describe('OpcUaSession 建链与关闭串行化', () => {
   test('关闭落在 createSession 落定之前：迟到 session 由本次建链关闭', async () => {
     const client = new FakeClient()
@@ -175,7 +164,7 @@ describe('OpcUaSession 建链与关闭串行化', () => {
         }
       },
     } as unknown as ClientSession
-    const client = new FakeClientWithSession(fake)
+    const client = new FakeClient()
     const session = new OpcUaSession(connection(), 1_000, undefined, () => client)
     const connecting = session.connect()
     await client.sessionRequested.promise
