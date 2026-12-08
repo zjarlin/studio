@@ -53,7 +53,7 @@ afterAll(async () => {
 }, 600_000)
 
 describe('目录加载', () => {
-  test('17 个受管模型一个都不少', () => {
+  test('18 个受管模型一个都不少', () => {
     expect(skipped).toEqual([])
     expect(catalog.size).toBe(CONTRACT_CRUD_MODELS.length)
     for (const modelCode of CONTRACT_CRUD_MODELS) {
@@ -104,7 +104,7 @@ describe('目录加载', () => {
     }
   })
 
-  test('列名一律是属性名的蛇形（17 个模型没有例外）', () => {
+  test('列名一律是属性名的蛇形（18 个模型没有例外）', () => {
     for (const modelCode of CONTRACT_CRUD_MODELS) {
       const spec = specOf(catalog, modelCode)
       for (const property of spec.properties) {
@@ -173,7 +173,7 @@ describe('端点表', () => {
   })
 
   /**
-   * 端点表的**权威断言**：17 个基址 × 14 条候选路径，逐格与 JVM 比对。
+   * 端点表的**权威断言**：18 个基址 × 14 条候选路径，逐格与 JVM 比对。
    *
    * ## 为什么是整张表，而不是几条「某某没有 page」的散断言
    *
@@ -199,6 +199,13 @@ describe('端点表', () => {
    * 其余各一条。表里只列 JVM 上**存在**的那些（404 的不列）。
    */
   const JVM_ENDPOINTS: Readonly<Record<string, readonly string[]>> = {
+    powerFaultPrediction: [
+      'GET /page', 'GET /get', 'GET /simple-list', 'GET /list', 'GET /list-all',
+      'GET /list-by-condition', 'GET /list-simple', 'GET /list-all-simple',
+      'POST /list-by-condition', 'POST /create', 'POST /upsert', 'PUT /update',
+      'DELETE /delete', 'DELETE /delete-list',
+      'GET /export-excel', 'GET /get-import-template', 'POST /import',
+    ],
     iotAlertConfig: [
       'GET /page', 'GET /get', 'GET /simple-list', 'GET /list', 'GET /list-all',
       'GET /list-by-condition', 'GET /list-simple', 'GET /list-all-simple',
@@ -225,8 +232,8 @@ describe('端点表', () => {
       'GET /list-by-condition', 'GET /list-simple', 'GET /list-all-simple',
       'POST /list-by-condition', 'POST /create', 'POST /upsert', 'PUT /update', 'DELETE /delete',
     ],
-    // 18 个模型里**唯一**带 Excel 三端点的一个（重探过 JVM：`/export-excel`、
-    // `/get-import-template`、`/import` 全部 200；其余 17 个 404）。
+    // 另有 powerFaultPrediction 带 Excel 三端点；这里保留 iotFaultAlarm 的逐条快照，
+    // 两者都由契约 `excel` 段独立开关（见 `excelEndpointsOf`）。
     iotFaultAlarm: [
       'GET /page', 'GET /get', 'GET /simple-list', 'GET /list', 'GET /list-all',
       'GET /list-by-condition', 'GET /list-simple', 'GET /list-all-simple',
@@ -292,7 +299,7 @@ describe('端点表', () => {
     storedFile: ['GET /page', 'DELETE /delete'],
   }
 
-  test('17 个基址的端点表与 JVM 逐格一致', () => {
+  test('18 个基址的端点表与 JVM 逐格一致', () => {
     expect(Object.keys(JVM_ENDPOINTS).sort()).toEqual([...CONTRACT_CRUD_MODELS].sort())
     for (const modelCode of CONTRACT_CRUD_MODELS) {
       const spec = specOf(catalog, modelCode)

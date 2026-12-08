@@ -13,10 +13,14 @@
  * | 行来源（`page(1, -1, conditions)`） | `ContractReadService.page`（**同一条**读路径，租户/逻辑删除条件不会分叉） |
  * | 行去处（逐行 INSERT / 按主键 UPSERT） | `ContractWriteService` 的 `create` / `upsert` |
  *
- * ## `customExport = true` 的那一张（`iotFaultAlarm`）由本文件自己投影
+ * ## `customExport = true` 的模型由本文件自己投影
  *
  * 契约 `excel.customExport` 为真时，导出**不走**通用投影，而走模型自己的
- * `CrudExcelExportSpi`。JVM 上那个 SPI 是 `IotFaultAlarmExcelExportImpl`，逐条反编译
+ * `CrudExcelExportSpi`。目前有两张表走这条路：`iotFaultAlarm` 与
+ * `powerFaultPrediction`。`export()` 按 `spec.modelCode` 选投影；声明了
+ * `customExport = true` 却没有投影的模型会**在查询前**响亮失败。
+ *
+ * JVM 上 `iotFaultAlarm` 的 SPI 是 `IotFaultAlarmExcelExportImpl`，逐条反编译
  * （`/tmp/jar_alert/.../IotFaultAlarmExcelExportImplKt.class` 的常量池）得到 11 个键，
  * 与本包 `faultAlarmExportRowOf()` 一一对应：
  *
@@ -36,6 +40,10 @@
  * 枚举 `description` 与字典 `label` 在**当前数据**上同值（`SERIOUS/严重`、
  * `PROCESSED/已处理` 两侧都有），但来源不同：JVM 这一条**根本不查字典表**。
  * 所以这里也不查 —— 照抄来源，而不是照抄「今天看起来一样的结果」。
+ *
+ * `powerFaultPrediction` 对应 JVM 的 `PowerFaultPredictionExcelExportImpl`，投影见
+ * `powerFaultPredictionExportRowOf()`。两处关联投影的缺值口径不同，尤其
+ * `categoryNames`：故障告警在设备缺失时给空单元格，故障预警给空串。
  *
  * ## 导入：11 列里只有 18 个 `importColumns` 是真列
  *
@@ -141,6 +149,9 @@ export class ContractExcelService {
     const tenantId = visitTenantIdOf(context)
     const customExport = spec.excel !== null
       && (spec.excel as Record<string, unknown>).customExport === true
+    // 在读取任何数据行之前解析投影。未知模型若延迟到 `projectRow` 里才报错，
+    // 空表导出会把缺陷藏到没有数据的那一天；这里必须先响亮失败。
+    const projectRow = customExport ? customExportRowProjectorOf(spec.modelCode) : null
     return exportExcel(excel, plan, {
       conditions,
       dictionary,
@@ -154,7 +165,7 @@ export class ContractExcelService {
       rows: customExport
         ? this.rawRowSource(spec, tenantId)
         : this.rowSource(spec, tenantId),
-      ...(customExport ? { projectRow: (row) => faultAlarmExportRowOf(row) } : {}),
+      ...(projectRow === null ? {} : { projectRow }),
     })
   }
 
