@@ -688,6 +688,65 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
     })
   })
 
+  test('events：19 位游标严格大于、jsonb `data` 保真、`sourceTime` 恒出键', async () => {
+    // 这条读在 sql.js 上已有用例（`assembly-read-sqljs.test.ts`），但它对三处方言差异
+    // 天然免疫，所以必须在这里再钉一次：
+    //
+    // | 差异 | sql.js | PostgreSQL |
+    // | --- | --- | --- |
+    // | `id` 游标 | INTEGER 按 64 位存 | BIGINT，参数按 `unknown` 推定 |
+    // | `data` | TEXT 原文 | JSONB，驱动先 parse 成对象 |
+    // | `source_time` / `received_at` | 整数毫秒 | `timestamptz` |
+    //
+    // `received_at` 由 INSERT 的 `now()` 填，不显式传：它的形状（`Instant.toString()`
+    // 还是 PG 的 `2026-01-01 00:00:00+00`）正是要被这条用例证明的那一格。
+    await withFixture(async (fixture) => {
+      const { db } = fixture
+      // `GENERATED ALWAYS AS IDENTITY` 不接受显式 id，除非带 `OVERRIDING SYSTEM VALUE`
+      // —— 这里必须显式给，因为本用例要的就是「19 位雪花号当游标」。
+      const seeds: readonly (readonly [string, string, unknown])[] = [
+        ['9007199254740991', 'before', JSON.stringify({ level: 'low' })],
+        ['9007199254740993', 'cursor', JSON.stringify({ level: 'mid' })],
+        // 19 位整数放在 JSON 里：`jsonb` 出库是 `jsonb::text`（`readAs: 'text'`），
+        // 走 `JSON.parse` 会被舍成 9223372036854776000。
+        ['9007199254740995', 'after', '{"level":"high","id":9223372036854775807}'],
+      ]
+      for (const [id, key, data] of seeds) {
+        await db.connection().query(
+          `INSERT INTO iot_observed_event(
+             id, device_node_id, tenant_id, configuration_revision,
+             interaction_key, source, source_time, data
+           ) OVERRIDING SYSTEM VALUE
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [id, OWNER, '7', '3', key, 'mqtt', null, data],
+        )
+      }
+
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const rows = await telemetry.events('device', DEVICE, '7', '9007199254740993')
+      // 严格大于：游标那条与更早那条都不出现。写成 `>=` 会让 SSE 每轮重放最后一条。
+      expect(rows.map((row) => row.id)).toEqual(['9007199254740995'])
+      expect(rows.map((row) => row.key)).toEqual(['after'])
+      // `sourceTime: Instant?` 在 Jackson 里恒出键 —— 库里是 NULL 也要给 `null`，
+      // 不是省略这个键。
+      expect(Object.hasOwn(rows[0]!, 'sourceTime')).toBe(true)
+      expect(rows[0]?.sourceTime).toBeNull()
+      // `received_at` 经 `cast(… as text)` 出库后仍是 `Instant.toString()` 形状，
+      // 不是 PG 的 `2026-01-01 00:00:00+00`。
+      expect(rows[0]?.receivedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)
+      // `jsonb` 不保留键序（PG 会按长度 + 字节重排），所以结构按值比，原文只用来
+      // 确认 19 位整数没被舍 —— 反过来，若哪天真改回 `JSON.parse`，这里会变成
+      // `9223372036854776000`。
+      const after = rows[0]?.data as { readonly level: string; readonly id: unknown }
+      expect(after).toMatchObject({ level: 'high' })
+      expect(JSON.stringify(after)).toContain('"id":9223372036854775807')
+
+      // 空游标等价于 0：三条都出，且按 id 升序（SSE 依赖这个顺序推进游标）。
+      const all = await telemetry.events('device', DEVICE, '7', null)
+      expect(all.map((row) => row.key)).toEqual(['before', 'cursor', 'after'])
+    })
+  })
+
   test('history：`timestamptz` 上的右开区间（`lte(to - 1)` 在这里不等价）', async () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
