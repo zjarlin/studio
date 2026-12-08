@@ -313,6 +313,52 @@ describe('query 参数按契约绑定并合入内核入参', () => {
   })
 })
 
+describe('query 走 Ktor 通道：坏百分号与 `+` 与 JVM 同语义', () => {
+  test('坏百分号在 query 里是 400（不是静默保留原文）', async () => {
+    const operation: ContractOperationSpec = {
+      ...START,
+      contractKey: 'CONTRACT:queryDecodeProbe',
+      operationCode: 'queryDecode',
+      path: '/probe/query-decode',
+      method: 'GET',
+      parameters: [{ name: 'v', location: 'QUERY', required: true, type: 'string' }],
+    }
+    registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+      CALLS.bodies.push(body)
+      return true
+    })
+    const app = build(operation)
+    const { error } = await call(app, '/probe/query-decode?v=%zz', { method: 'GET' })
+    expect(error).toBe('请求体缺失、格式错误或 Content-Type 不受支持')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('`+` 在 query 值里解成空格，在键里保持原文', async () => {
+    const operation: ContractOperationSpec = {
+      ...START,
+      contractKey: 'CONTRACT:queryPlusProbe',
+      operationCode: 'queryPlus',
+      path: '/probe/query-plus',
+      method: 'GET',
+      parameters: [{ name: 'a b', location: 'QUERY', required: true, type: 'string' }],
+    }
+    registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+      CALLS.bodies.push(body)
+      return true
+    })
+    const app = build(operation)
+    // 键里的 `+` 不解成空格：要匹配 `a b` 必须写成 `a%20b`
+    const decoded = await call(app, '/probe/query-plus?a%20b=x+y', { method: 'GET' })
+    expect(decoded.error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ 'a b': 'x y' }])
+
+    CALLS.bodies = []
+    const plusKey = await call(app, '/probe/query-plus?a+b=x', { method: 'GET' })
+    expect(plusKey.error).toBe('请求参数 a b 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+})
+
 describe('PATH、format 与数组元素按契约绑定', () => {
   test('`{id}` 注册为路径参数，并从请求 URL 取回十进制字符串', async () => {
     const app = build(PATH_PARAMETER)
@@ -378,6 +424,181 @@ describe('PATH、format 与数组元素按契约绑定', () => {
 
     const empty = await call(app, '/probe/double?value=', { method: 'GET' })
     expect(empty.error).toBe('请求参数 value 格式错误')
+  })
+})
+
+describe('COOKIE 参数按 Ktor 的 request.cookies 语义绑定', () => {
+  /**
+   * 注册表是进程级单例，同一契约键只能注册一次。这里每个用例生成一个序号，
+   * 既让键唯一，也不依赖用例执行顺序。
+   */
+  let cookieSequence = 0
+  function buildCookie(parameter: ContractOperationSpec['parameters'][number]): ProbeApp {
+    cookieSequence += 1
+    const operation: ContractOperationSpec = {
+      ...START,
+      contractKey: `CONTRACT:cookieProbe${cookieSequence}`,
+      operationCode: 'cookie',
+      path: '/probe/cookie',
+      method: 'GET',
+      parameters: [parameter],
+    }
+    registerContractOperation(operation.contractKey, operation.operationCode, async (_db, _context, body) => {
+      CALLS.bodies.push(body)
+      return true
+    })
+    return build(operation)
+  }
+
+  test('从 Cookie 头取单值，默认按 Ktor 的 URI_ENCODING 解码', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { payload, error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=a%20b' },
+    })
+    expect(error).toBeUndefined()
+    expect(payload).toBe(true)
+    expect(CALLS.bodies).toEqual([{ session: 'a b' }])
+  })
+
+  test('`+` 解成空格（decodeURLQueryComponent 的 plusIsSpace），与 PATH 不同', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=a+b' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: 'a b' }])
+  })
+
+  test('重复名后者覆盖（HashMap.putAll 逐段覆盖）', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=first; other=x; session=second' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: 'second' }])
+  })
+
+  test('名字以 `$` 开头的段被过滤（skipEscaped=true）', async () => {
+    const app = buildCookie({ name: 'x-enc', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: '$x-enc=RAW; session=1' },
+    })
+    expect(error).toBe('请求参数 x-enc 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('名字大小写敏感：`Session` 不等于 `session`', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'Session=upper' },
+    })
+    expect(error).toBe('请求参数 session 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('引号包裹的值去掉引号后再解码', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session="a;b"' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: 'a;b' }])
+  })
+
+  test('必填 cookie 缺失是 `请求参数 session 不能为空`', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', { method: 'GET' })
+    expect(error).toBe('请求参数 session 不能为空')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('可选 cookie 缺失时不进入内核入参', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: false, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', { method: 'GET' })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{}])
+  })
+
+  test('cookie 的 int64 保持十进制字符串，19 位不经 number 中转', async () => {
+    const app = buildCookie({
+      name: 'tenant',
+      location: 'COOKIE',
+      required: true,
+      type: 'integer',
+      format: 'int64',
+    })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'tenant=2126811930165989376' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ tenant: '2126811930165989376' }])
+  })
+
+  test('cookie 的数组按单值成组（Ktor lowcodeParameters 的非 QUERY 分支）', async () => {
+    const app = buildCookie({
+      name: 'ids',
+      location: 'COOKIE',
+      required: true,
+      type: 'array',
+      itemsType: 'integer',
+      itemsFormat: 'int64',
+    })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'ids=3' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ ids: ['3'] }])
+  })
+
+  test('cookie 值里的坏百分号按未分类异常上抛（Kotlin 落到 500 分支）', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=%zz' },
+    })
+    expect(error).toContain('Wrong HEX escape')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('读取任意 cookie 都会先解码整条头：坏值在别的键上也报错', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie', {
+      method: 'GET',
+      headers: { cookie: 'session=ok; other=%zz' },
+    })
+    expect(error).toContain('Wrong HEX escape')
+    expect(CALLS.bodies).toEqual([])
+  })
+
+  test('query 与 cookie 同名时各自来源独立，cookie 不覆盖 query 的读取', async () => {
+    const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
+    const { error } = await call(app, '/probe/cookie?session=query', {
+      method: 'GET',
+      headers: { cookie: 'session=cookie' },
+    })
+    expect(error).toBeUndefined()
+    expect(CALLS.bodies).toEqual([{ session: 'cookie' }])
+  })
+
+  test('没有 COOKIE 参数的操作带坏 cookie 仍 200（JVM 实测）', async () => {
+    // 冻结 JVM `GET /iot/fault-alarm/statistics` + `Cookie: session=%zz` 回 200。
+    // 这条用例守的是「Cookie 惰性解析」：若在绑参之前无条件建表，这里会变成 500。
+    const app = build(START)
+    const { payload, error } = await call(app, '/ai/power/fault-prediction/start-processing?id=1', {
+      method: 'PUT',
+      headers: { cookie: 'session=%zz' },
+    })
+    expect(error).toBeUndefined()
+    expect(payload).toBe(true)
+    expect(CALLS.bodies).toEqual([{ id: '1' }])
   })
 })
 

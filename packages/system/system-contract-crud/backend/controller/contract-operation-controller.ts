@@ -32,7 +32,19 @@
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import {
+  ApiController,
+  defineRouteApp,
+  LEGACY_BODY_SHAPE_ERROR,
+  rawSearchOf,
+  type AnyElysia,
+  type RouteApp,
+} from '@zjarlin/platform-http/backend'
+import {
+  KtorUrlDecodeException,
+  ktorDecodeUrlQueryComponent,
+  parseKtorSearchParams,
+} from '@zjarlin/platform-wire/backend'
 import {
   contractOperationHandlerOf,
   receiveOperationBody,
@@ -241,9 +253,21 @@ function operationInputOf(
   rawBody: string,
 ): Readonly<Record<string, unknown>> {
   const pathParameters = pathParametersOf(spec.path, request)
+  const query = queryParametersOf(request)
+  /**
+   * Cookie 表**惰性**构建：Kotlin 的 `call.request.cookies` 是 `by lazy`，只有真的
+   * 有参数去读它时才解析并解码整条头。提前在这里建表会让「无 cookie 参数的操作
+   * 带一个坏 cookie」从 200 变成 500 —— 实测 JVM `/iot/fault-alarm/statistics`
+   * 带 `Cookie: session=%zz` 仍是 200。所以这里只传一个取值闭包。
+   */
+  let cookies: ReadonlyMap<string, string> | undefined
+  const cookie = (name: string): string | undefined => {
+    cookies ??= cookiesOf(request)
+    return cookies.get(name)
+  }
   const bound: Record<string, unknown> = {}
   for (const parameter of spec.parameters) {
-    const value = parameterValueOf(parameter, request, pathParameters)
+    const value = parameterValueOf(parameter, request, query, pathParameters, cookie)
     if (value !== undefined) bound[parameter.name] = value
   }
   const declared = operationBodyOf(spec, request, rawBody)
@@ -282,7 +306,7 @@ function operationBodyOf(
  * | `PATH` | 按契约模板从请求 URL 提取并百分号解码 | — |
  * | `QUERY` | `URLSearchParams.getAll()`（重复键按 Ktor 的 `List` 语义） | 重复 + 非数组 = 400 |
  * | `HEADER` | `request.headers.get()` | — |
- * | `COOKIE` | 不绑（当前没有已注册操作使用） | — |
+ * | `COOKIE` | `request.cookies[name]`：按 Ktor 的 `Cookie` 头正则解析，默认 URL 解码 | 解码失败走 500 |
  *
  * 冻结契约里 `GENERATED` 操作的 PATH/QUERY 标量参数由 Ktor 类型化委托绑定。
  * 对当前已注册的两条真实操作（`powerFaultPredictionApplication` 的 `process` /
@@ -297,9 +321,11 @@ function operationBodyOf(
 function parameterValueOf(
   parameter: ContractOperationParameter,
   request: Request,
+  query: URLSearchParams,
   pathParameters: ReadonlyMap<string, string>,
+  cookie: (name: string) => string | undefined,
 ): unknown {
-  const raw = parameterRawValueOf(parameter, request, pathParameters)
+  const raw = parameterRawValueOf(parameter, request, query, pathParameters, cookie)
   if (raw === undefined || raw === null) {
     if (parameter.required) throw missingParameterError(parameter.name)
     return undefined
@@ -321,13 +347,40 @@ function parameterValueOf(
   return scalarParameterOf(parameter.type, parameter.format, parameter.name, String(text))
 }
 
-/** 参数原文：数组只对 `QUERY` 出现（重复键），其余来源都是单值。 */
+/**
+ * 请求查询串 → Ktor 通道解析后的键值表。
+ *
+ * 不能用 `new URL(request.url).searchParams`：它按 WHATWG 规则解码，对坏百分号
+ * 静默保留原文、把 `+` 解成空格（与 Ktor 一致）、但把非法 UTF-8 字节换成
+ * **不同数量**的 U+FFFD；也不能用 Elysia 处理器给的那份 `query`：那是 Elysia
+ * 自己解析的普通对象，重复键变数组、编码规则又是第三套。
+ *
+ * `rawSearchOf()` + `parseKtorSearchParams()` 是适配器在分发前用的同一条通道，
+ * 这里复用同一份实现，于是「路由层认为合法的查询串」与「参数绑定读到的值」
+ * 永远一致。
+ */
+function queryParametersOf(request: Request): URLSearchParams {
+  const search = rawSearchOf(request) ?? ''
+  try {
+    return parseKtorSearchParams(search)
+  } catch (error) {
+    if (error instanceof KtorUrlDecodeException) {
+      throw platformError('validation', LEGACY_BODY_SHAPE_ERROR)
+    }
+    throw error
+  }
+}
+
+/**
+ * 参数原文：数组只对 `QUERY` 出现（重复键），其余来源都是单值。
+ */
 function parameterRawValueOf(
   parameter: ContractOperationParameter,
   request: Request,
+  query: URLSearchParams,
   pathParameters: ReadonlyMap<string, string>,
+  cookie: (name: string) => string | undefined,
 ): string | readonly string[] | undefined {
-  const query = new URL(request.url).searchParams
   switch (parameter.location) {
     case 'QUERY': {
       const values = query.getAll(parameter.name)
@@ -341,8 +394,7 @@ function parameterRawValueOf(
     case 'HEADER':
       return request.headers.get(parameter.name) ?? undefined
     case 'COOKIE':
-    case 'BODY':
-      return undefined
+      return cookie(parameter.name)
   }
 }
 
@@ -371,6 +423,77 @@ function pathParametersOf(templatePath: string, request: Request): ReadonlyMap<s
   }
   return values
 }
+
+/**
+ * 请求 `Cookie` 头 → 解码后的键值表，逐条复刻 Ktor 3.5.1 的
+ * `RequestCookies.fetchCookies()` + `parseClientCookiesHeader()` + `decodeCookieValue()`。
+ *
+ * ## 为什么不能直接用 `request.headers.get('cookie')` 再按 `;` 切
+ *
+ * 冻结 Kotlin 的 `lowcodeParameter(COOKIE, name)` 读的是 `request.cookies[name]`，
+ * 它有三层行为：
+ *
+ * 1. 正则 `(^|;)\s*([^;={}\s]+)\s*(=\s*("[^"]*"|[^;]*))?` 逐段匹配。
+ *    名字里不许有 `;` / `=` / `{` / `}` / 空白；值可以是引号串或任意非 `;` 文本。
+ * 2. `skipEscaped=true` 过滤掉名字以 `$` 开头的段（`$x-enc` / `$Version` 这类属性）。
+ * 3. 去引号后按 `CookieEncoding.URI_ENCODING` 解码，也就是
+ *    `decodeURLQueryComponent(plusIsSpace = true)` —— `+` 变空格，坏百分号抛
+ *    `URLDecodeException`。
+ *
+ * 重复名后者覆盖（`HashMap.putAll` 逐段覆盖）；名字大小写敏感。
+ *
+ * ## 解码失败为什么不是 400
+ *
+ * Ktor 的 `URLDecodeException` 是普通 `Exception`，`StatusPages` 里既不是
+ * `BadRequestException` 也不是 `IllegalArgumentException`，于是落到
+ * `exception<Throwable>` 分支：`500 系统异常，请求标识：…`。若这里翻成
+ * `LEGACY_BODY_SHAPE_ERROR`，就会把「cookie 值坏了」伪装成「请求体坏了」。
+ *
+ * 解析仍是**惰性**的：只有操作真的声明了 `COOKIE` 参数才会调用本函数。冻结 JVM
+ * 实测 `/iot/fault-alarm/statistics` 带 `Cookie: session=%zz` 仍回 200。
+ *
+ * ## 为什么只拼一条头
+ *
+ * Fetch 的 `Headers` 把多个 `Cookie` 头合并成一个 `", "` 连接的串，而 Ktor 是
+ * `getAll("Cookie")` 逐条解析后 `putAll`。HTTP/2 里客户端可以发多条 `Cookie`，
+ * 但 Node/Bun 的服务器实现已先合并；这里按合并后的单串解析，是当前运行时能拿到
+ * 的全部信息。合并引入的 `, ` 在正则里不是名字分隔符，所以它会被当作上一段的
+ * 值的一部分 —— 这与 Ktor 单条头里出现逗号的行为一致。
+ */
+function cookiesOf(request: Request): ReadonlyMap<string, string> {
+  const values = new Map<string, string>()
+  const header = request.headers.get('cookie')
+  if (header === null) return values
+  /**
+   * Ktor 的 `RequestCookies.rawCookies` 在**第一次访问**时就解析并解码整条头，
+   * 所以只要端点声明了 `COOKIE` 参数，坏值就会在那一刻抛出。这里同样解析全部
+   * 段 —— 不能因为当前参数是别的名字就跳过坏值，那会让同一请求在 Kotlin 上
+   * 500、在 TS 上 200。
+   *
+   * 解码失败保持原样向上抛，由适配器按「未分类异常」走 500 信封。这与 Kotlin
+   * 的落点一致：`URLDecodeException` 是普通 `Exception`，`StatusPages` 的
+   * `BadRequestException` / `IllegalArgumentException` 两条都不命中，最终进
+   * `exception<Throwable>`。对外文案由两侧各自的「未知异常」口径决定，本层
+   * 不另造一句。
+   */
+  for (const match of header.matchAll(COOKIE_HEADER_PATTERN)) {
+    const name = match[2] ?? ''
+    let rawValue = match[4] ?? ''
+    if (name.startsWith('$')) continue
+    if (rawValue.startsWith('"') && rawValue.endsWith('"')) {
+      rawValue = rawValue.slice(1, -1)
+    }
+    values.set(name, ktorDecodeUrlQueryComponent(rawValue))
+  }
+  return values
+}
+
+/**
+ * Ktor `clientCookieHeaderPattern` 的逐字移植。
+ *
+ * 必须带 `g` 才能 `matchAll`；`lastIndex` 不由本模块持有，每次调用从 0 开始。
+ */
+const COOKIE_HEADER_PATTERN = /(^|;)\s*([^;={}\s]+)\s*(=\s*("[^"]*"|[^;]*))?/g
 
 /** PATH 段解码；非法百分号编码保留原文，由调用方的类型转换给出统一 400。 */
 function decodePathSegment(value: string): string {

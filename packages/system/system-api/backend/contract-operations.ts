@@ -55,10 +55,12 @@ export type EndpointMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 /**
  * 契约参数的来源位置。
  *
- * 运行期只消费 `PATH` / `QUERY` / `HEADER` 三种；`COOKIE` 与 `BODY` 目前没有
- * 已注册的操作使用，保留原文只为让投影不丢信息。
+ * 这就是冻结 Kotlin 的完整枚举（`LowcodeApiParameterLocation`）：`PATH` /
+ * `QUERY` / `HEADER` / `COOKIE` 四种，**没有 `BODY`**。请求体是独立的
+ * `requestBody` 声明，不是参数位置；把 `BODY` 放进这个联合会让人以为契约
+ * 可以声明「参数在体里」，而冻结生成器读到这种契约会直接抛错或根本不注册。
  */
-export type ContractOperationParameterLocation = 'PATH' | 'QUERY' | 'HEADER' | 'COOKIE' | 'BODY'
+export type ContractOperationParameterLocation = 'PATH' | 'QUERY' | 'HEADER' | 'COOKIE'
 
 /** 契约里一条操作参数的最小投影。 */
 export interface ContractOperationParameter {
@@ -339,7 +341,6 @@ function parameterLocationOf(value: string | undefined): ContractOperationParame
     case 'QUERY':
     case 'HEADER':
     case 'COOKIE':
-    case 'BODY':
       return value
     default:
       return undefined
