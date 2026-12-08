@@ -68,7 +68,11 @@ describe('createPollingSource', () => {
 })
 
 describe('createSseSource', () => {
-  function fakeEventSource(): EventSourceLike & { fire(type: string, data: string): void; closed: boolean } {
+  function fakeEventSource(): EventSourceLike & {
+    fire(type: string, data: string): void
+    closed: boolean
+    listenerCount(): number
+  } {
     const listeners = new Map<string, Set<(event: MessageEvent) => void>>()
     const fake = {
       closed: false,
@@ -86,6 +90,11 @@ describe('createSseSource', () => {
         for (const listener of listeners.get(type) ?? []) {
           listener({ data } as MessageEvent)
         }
+      },
+      listenerCount() {
+        let count = 0
+        for (const set of listeners.values()) count += set.size
+        return count
       }
     }
     return fake
@@ -103,6 +112,46 @@ describe('createSseSource', () => {
     expect(received).toHaveLength(1)
     // error 后必须 close：否则浏览器自带重连会和 worker 的退避打架
     expect(fake.closed).toBe(true)
+  })
+
+  test('stop() 结束当前 run 并摘掉 listener；下一次 start() 不被旧实例污染', async () => {
+    const sources: Array<ReturnType<typeof fakeEventSource>> = []
+    const source = createSseSource({
+      url: '/stream',
+      eventSourceFactory: () => {
+        const fake = fakeEventSource()
+        sources.push(fake)
+        return fake
+      }
+    })
+    const received: DeviceCollectionBatch[] = []
+    const firstController = new AbortController()
+    let firstSettled = false
+    const firstRun = source.start((batch) => { received.push(batch) }, firstController.signal)
+    void Promise.resolve(firstRun).then(() => {
+      firstSettled = true
+    })
+    sources[0]?.fire('message', JSON.stringify({ samples: [{ attributeKey: 'a', attributeValue: 1 }] }))
+    await Promise.resolve()
+
+    // stop 必须同时：close 当前实例、摘掉 listener、resolve 第一次 start()。
+    source.stop()
+    await firstRun
+    expect(firstSettled).toBe(true)
+    expect(sources[0]?.closed).toBe(true)
+    expect(sources[0]?.listenerCount()).toBe(0)
+    // 旧实例迟到的事件不能再进入 emit。
+    sources[0]?.fire('message', JSON.stringify({ samples: [{ attributeKey: 'stale', attributeValue: 0 }] }))
+    expect(received.map((batch) => batch.samples[0]?.attributeKey)).toEqual(['a'])
+
+    // 第二次 run：旧实例即使还有回调，也不能污染新 run 的计数与连接。
+    const secondController = new AbortController()
+    const secondRun = source.start((batch) => received.push(batch), secondController.signal)
+    sources[1]?.fire('message', JSON.stringify({ samples: [{ attributeKey: 'b', attributeValue: 2 }] }))
+    secondController.abort()
+    await secondRun
+    expect(received.map((batch) => batch.samples[0]?.attributeKey)).toEqual(['a', 'b'])
+    expect(sources[1]?.closed).toBe(true)
   })
 
   test('自定义事件名只监听指定事件', async () => {
