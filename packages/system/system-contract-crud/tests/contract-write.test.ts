@@ -421,6 +421,34 @@ describe('delete / delete-list：逻辑删与「不要求全存在」', () => {
     expect(await harness.write.removeList(adminContext(), spec, [])).toBe(false)
   }, 60_000)
 
+  /**
+   * 一批里**只有一部分属于本租户**：删掉自己的，别人的一行不动，整体仍回 `true`。
+   *
+   * 这一格是 `removeAll()` 把可见性算进事务的直接后果，也是最容易被「先按 ids
+   * 全删、再判租户」写错的一格 —— 那样写会得到「回 true 且别人的行也被删」，
+   * 而 HTTP 层看不出任何异常。断言必须落到**库里那一行还在**
+   * （`deleted = 0`、磁盘行存在于另一租户名下），只看返回值分不出这两种实现。
+   */
+  test('`delete-list` 混入其他租户的行：只删自己的，别人的一行不动', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const own = await harness.write.create(adminContext(), spec, { alarmContent: 'zzmix-own' })
+    const foreign = await harness.write.create(otherTenantContext(), spec, { alarmContent: 'zzmix-foreign' })
+    const ownId = String(own.id)
+    const foreignId = String(foreign.id)
+
+    // 上下文是租户 2002：自己的那行删得掉，3000 那行必须原样。
+    expect(await harness.write.removeList(adminContext(), spec, [ownId, foreignId])).toBe(true)
+    expect(Number((await storedRow(spec, ownId, ['deleted']))?.deleted)).toBe(1)
+    const foreignStored = await storedRow(spec, foreignId, ['deleted', 'alarmContent', 'tenantId'])
+    expect(Number(foreignStored?.deleted)).toBe(0)
+    expect(foreignStored?.alarmContent).toBe('zzmix-foreign')
+    expect(String(foreignStored?.tenantId)).toBe('3000')
+
+    // 反向再删一次：这一批里已经没有可见行 ⇒ `false`，且 3000 那行仍然没被动。
+    expect(await harness.write.removeList(adminContext(), spec, [ownId, foreignId])).toBe(false)
+    expect(Number((await storedRow(spec, foreignId, ['deleted']))?.deleted)).toBe(0)
+  }, 60_000)
+
   test('`mailLog` 没有 `deleted` 列 ⇒ **物理删**（同一段代码靠 `spec.deletedProperty` 分流）', async () => {
     const spec = specOfCode('mailLog')
     expect(spec.deletedProperty).toBeNull()
