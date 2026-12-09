@@ -117,15 +117,22 @@
             destroy-on-close>
             <el-alert v-if="testError" :title="testError" type="error" :closable="false" show-icon />
             <el-form v-if="testRow" label-position="top" class="runtime-crud__test-form">
+                <el-alert v-if="alarmTemplate" :title="t('authoritativeContentHint')" type="info" :closable="false" show-icon />
                 <el-form-item :label="testSend?.recipientLabel ?? t('recipient')">
                     <el-input v-model="testRecipient" :placeholder="testSend?.recipientPlaceholder" clearable />
                 </el-form-item>
                 <el-form-item :label="t('templateContent')">
                     <el-input :model-value="String(testRow.content ?? '')" type="textarea" :rows="4" readonly />
+                    <el-button v-if="alarmTemplate" link type="primary" class="mt-4px" @click="fillExampleAlarm">
+                        {{ t('fillExampleAlarm') }}
+                    </el-button>
                 </el-form-item>
                 <el-form-item v-for="param in testParams" :key="param" :label="`${t('param')} {${param}}`">
                     <el-input v-model="testValues[param]" :placeholder="`${t('param')} ${param}`" />
                 </el-form-item>
+                <el-alert v-if="testResult && testResult.unresolvedKeys?.length"
+                    :title="t('unresolvedParamsHint') + testResult.unresolvedKeys.join('、')"
+                    type="warning" :closable="false" show-icon />
                 <el-alert v-if="testResult"
                     :title="testResult.ok ? t('testSent') : t('testFailed')"
                     :type="testResult.ok ? 'success' : 'error'" :closable="false" show-icon>
@@ -158,7 +165,7 @@ import type {
 } from '../shared/index.ts'
 import { avueDefaultSortOf, avueLongDictionaries, createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
-import { templateParamsOf, testSendOf } from './template-test.mjs'
+import { exampleValuesOf, isAlarmTemplateParams, templateParamsOf, testSendOf } from './template-test.mjs'
 import { isTagColumn, tagViewOf } from './tag-display.mjs'
 import { getDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { requireRequestClient } from './transport.ts'
@@ -193,7 +200,18 @@ const testResult = ref<{
     externalId: string | null
     error: string | null
     rendered: string
+    unresolvedKeys?: readonly string[]
 } | null>(null)
+/**
+ * 告警模板：正文里出现告警变量才显示「填入示例」与两层权威源提示。
+ * 判断放在纯函数里，通用组件不写死某个业务表名（短信/邮件/站内信模板都复用本页）。
+ */
+const alarmTemplate = computed(() => isAlarmTemplateParams(testParams.value))
+
+function fillExampleAlarm() {
+    const examples = exampleValuesOf(testParams.value)
+    for (const key of Object.keys(examples)) testValues[key] = examples[key]
+}
 
 const metadataDialogVisible = ref(false)
 const metadataLoading = ref(false)
@@ -370,6 +388,7 @@ async function submitTestSend() {
             externalId: string | null
             error: string | null
             rendered: string
+            unresolvedKeys?: readonly string[]
         }>({
             url: '/iot/notify-template/test-send',
             data: {

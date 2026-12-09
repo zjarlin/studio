@@ -431,6 +431,23 @@ describe('规则告警内容模板', () => {
     expect(text).toBe('1号泵 触发告警：temp_high')
     expect(renderTemplate('${unknown}', context, context.facts, null)).toBe('${unknown}')
   })
+
+  test('事实码含连字符（组件键带 -）也能替换，与目录插入的占位符一致', () => {
+    const facts = { 'device.telemetry.modbus-tcp-model-a.instance1.temperature': 22 }
+    expect(renderTemplate(
+      '设备 ${rootObjectName} 满足规则 ${ruleName}，温度 ${device.telemetry.modbus-tcp-model-a.instance1.temperature}',
+      context,
+      facts,
+      { ruleCode: 'sname', ruleName: 'sname' },
+    )).toBe('设备 1号泵 满足规则 sname，温度 22')
+    // 没提供值的事实仍整段原样保留，不能把连字符截断后部分匹配。
+    expect(renderTemplate(
+      '${device.telemetry.modbus-tcp-model-a.instance1.ph}',
+      context,
+      facts,
+      null,
+    )).toBe('${device.telemetry.modbus-tcp-model-a.instance1.ph}')
+  })
 })
 
 describe('模板变量目录', () => {

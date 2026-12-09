@@ -9,7 +9,7 @@
  * - 各来源独立降级：失败只写 diagnostics，不让 `/catalog` 变成 500。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { RuleCatalogTarget, RuleFactCatalog } from '../../shared/index.ts'
+import type { RuleCatalogTarget, RuleFactCatalog, RuleTemplateVariableDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../rule-sql.ts'
 import { eventFactsOf, ruleFactCatalog } from './rule-catalog.ts'
 import { loadThingModelFacts, type ThingModelFactSnapshot } from './rule-fact-source-loader.ts'
@@ -182,10 +182,28 @@ function withCatalog(
   targetError: string | null,
 ): RuleFactCatalog {
   const diagnostics = base.diagnostics!
+  const allFacts = [...base.facts, ...facts.facts]
+  // 模板变量的静态清单只有身份/统计变量，遥测与事件事实此前只在 facts 里，
+  // 导致消息模板的「可用变量」看不到真正能用的动态字段。这里把目录里的事实码
+  // 并进清单：renderTemplate 的 values 本来就是 result.facts 全量展开，两边口径一致。
+  const factVariables: RuleTemplateVariableDefinition[] = []
+  const seen = new Set<string>()
+  for (const fact of allFacts) {
+    if (fact.code === '' || seen.has(fact.code)) continue
+    seen.add(fact.code)
+    factVariables.push({
+      code: fact.code,
+      label: fact.name,
+      description: `${fact.description}${fact.unit === undefined ? '' : `（${fact.unit}）`}`,
+      scope: 'CONTEXT',
+      group: 'FACT',
+    })
+  }
   return {
     ...base,
-    facts: [...base.facts, ...facts.facts],
+    facts: allFacts,
     targets: [...targets],
+    templateVariables: [...(base.templateVariables ?? []), ...factVariables],
     diagnostics: {
       ...diagnostics,
       providerCount: diagnostics.providers.length,

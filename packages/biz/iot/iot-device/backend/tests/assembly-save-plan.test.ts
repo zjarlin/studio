@@ -369,6 +369,35 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+  test('首次新建点位前端拿不到 id → 保存期按 key 回填真实交互实例 id', async () => {
+    await withFixture(async (fixture) => {
+      const views = new AssemblyViewService(fixture.db)
+      const configuration = await roundTripConfiguration(fixture)
+      // 复刻 Modbus 映射表首次落点的请求体：点位有完整 key / 地址，但没有 id
+      // （读侧 view.interactions 里还没有这条交互实例，前端 interactionIdOf 查不到，
+      //  id: undefined 又被 JSON 序列化丢掉）。保存前必须按 key 回填真实 id，
+      //  否则 compileAssemblyPlan 的「属性实例标识不能为空」会回滚整次保存。
+      const noId = configuration.properties.map(({ id: _id, ...rest }) => rest)
+      expect(noId.length).toBeGreaterThan(0)
+      expect(noId.every((point) => point.id === undefined)).toBe(true)
+
+      const write = new AssemblyWriteService(fixture.db, views)
+      const view = await views.view('device', DEVICE, 7)
+      const saved = await write.save('device', DEVICE, {
+        ...configuration,
+        expectedRevision: view.revision,
+        enabled: false,
+        properties: noId,
+      } as never, '7')
+
+      expect(saved.revision).toBe('4')
+      for (const point of saved.configuration.properties) {
+        expect(String(point.id ?? '').trim().length).toBeGreaterThan(0)
+        expect(String(point.id)).not.toMatch(/^draft:/)
+      }
+    })
+  })
+
   test('订阅与条件同时给 → 事务内编译失败，revision 不推进', async () => {
     await withFixture(async (fixture) => {
       const views = new AssemblyViewService(fixture.db)

@@ -41,7 +41,8 @@
                     <template v-else-if="currentConnection">
                         <ModbusMappingTable v-if="modbus" ref="pointsRef" :properties="instanceProperties"
                             :connections="[currentConnection]" :drivers="context.drivers.value" :owns="owns"
-                            :fixed-connection-id="currentConnection.id" :model-value="config.properties"
+                            :fixed-connection-id="currentConnection.id" :interaction-id-of="interactionIdOf"
+                            :model-value="config.properties"
                             @update:model-value="config.properties = $event" />
                         <GenericPoints v-else :context="context" :properties="instanceProperties"
                             :connections="[currentConnection]" :owns="owns"
@@ -128,6 +129,9 @@ const slotViews = computed(() =>
 const instanceProperties = computed(() =>
     props.context.affordances.value.filter((item) => item.kind === 'PROPERTY' && owns.value(item.key))
 )
+/** 点位 key → 交互实例 id；与 GenericPoints.createBinding() 同源，新建绑定必须带上。 */
+const interactionIdOf = (key: string) =>
+    props.context.view.value?.interactions.find((i) => i.kind === 'PROPERTY' && i.key === key)?.id
 const modbus = computed(
     () =>
         !!currentConnection.value &&

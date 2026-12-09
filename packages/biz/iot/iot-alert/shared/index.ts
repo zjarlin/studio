@@ -227,7 +227,13 @@ export const NOTIFY_CHANNELS: ReadonlyArray<{ value: number; label: string }> = 
   { value: 4, label: 'WebSocket 弹窗' }
 ]
 
-/** 模板编码前缀：与后端 `NotifyContactResolver.templateContent` 的前缀路由一致。 */
+/**
+ * 模板编码前缀：与后端 `NotifyContactResolver.templateContent` 的前缀路由一致。
+ *
+ * 通知正文的权威源是规则动作的「消息模板」：它渲染成 `alarmContent`，渠道模板只做信封，
+ * 正文写 `${alarmContent}` 即引用规则消息。四渠道未配模板时统一回退到 `${alarmContent}`；
+ * `deviceName` / `rootObjectName` 等只是兼容别名，不是权威写法。
+ */
 export const TEMPLATE_PREFIX: Readonly<Record<number, string>> = {
   1: 'sms', // 短信 → system_sms_template
   2: 'mail', // 邮件 → system_mail_template

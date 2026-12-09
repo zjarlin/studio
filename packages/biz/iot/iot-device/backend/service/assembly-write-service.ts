@@ -841,6 +841,13 @@ export class AssemblyWriteService {
     const desired = this.desiredInteractions(owner, componentNodes, components, input, connectionIds)
     const retained = new Set<string>()
     const usedBindings = new Set<string>()
+    // property 的完整 key → 本次落库用到的真实交互实例节点 id。
+    // 首次新建的点位前端拿不到 id：读侧 view.interactions 里还没有这条交互实例，
+    // Modbus 映射表只能给出 undefined，序列化后整段 id 被丢掉。而后面
+    // compileAssemblyPlan() 的唯一性校验要求每条 property 的 id 非空，直接把整次
+    // 保存回滚成「属性实例标识不能为空或重复」。这里保存时已经按 owner+kind+
+    // identifier 解析出真实 id，回填后 compile 与回读看到的是同一个身份。
+    const resolvedIds = new Map<string, string>()
 
     for (const item of desired) {
       const supplied = cleanId(item.suppliedId)
@@ -856,6 +863,7 @@ export class AssemblyWriteService {
       })
       await this.insertEdge(manager, item.ownerNodeId, interactionId, item.kind, { slot: item.identifier })
       retained.add(interactionId)
+      if (item.kind === 'PROPERTY') resolvedIds.set(item.key, interactionId)
 
       // `desiredInteractions` 已把局部 id 解析成图节点 id，这里不能再查一次映射。
       const target = cleanId(item.connectionId)
@@ -883,6 +891,15 @@ export class AssemblyWriteService {
     for (const [interactionId, bindingId] of oldBindings) {
       if (retained.has(interactionId) && usedBindings.has(bindingId)) continue
       await this.deleteEdges(manager, { to: bindingId, relation: INTERACTION_EDGE })
+    }
+
+    // 回填真实 id 供紧随其后的 compileAssemblyPlan() 做「属性实例标识」唯一性校验。
+    // 只对本次确实落库的点位回填；上游传来的伪造/过期 id 已被上面的 id 匹配逻辑
+    // 换成真实节点，这里以 resolvedIds 为准。readOnly 的 interactionId 与之一致，
+    // 保证「保存 → 回读」两端看到同一个属性实例身份。
+    for (const point of input.properties ?? []) {
+      const resolved = resolvedIds.get(String(point.key ?? ''))
+      if (resolved !== undefined) (point as { id?: string }).id = resolved
     }
   }
 

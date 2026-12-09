@@ -48,6 +48,14 @@ export interface TemplateTestResult {
   readonly error: string | null
   /** 渲染后的正文，回给弹窗让用户确认「发出去的到底是什么」。 */
   readonly rendered: string
+  /**
+   * 模板正文里出现、但本次 params 没提供的占位符名。
+   *
+   * `renderNotifyTemplate` 对未提供 key 渲染成空串（与 resolve 侧 `render` 的
+   * 「原样保留」不同），所以缺参是静默的：用户只看渲染结果会发现那段凭空消失。
+   * 这里单独回传，让弹窗能明确提示，不必靠用户逐个对照。
+   */
+  readonly unresolvedKeys: readonly string[]
 }
 
 const TABLE_OF: Record<TemplateTestChannel, string> = {
@@ -80,11 +88,11 @@ export class NotifyTemplateTestService {
   async test(input: TemplateTestInput, tenantId: string | null): Promise<TemplateTestResult> {
     const code = input.code.trim()
     if (code === '') {
-      return { ok: false, externalId: null, error: '模板编码不能为空', rendered: '' }
+      return { ok: false, externalId: null, error: '模板编码不能为空', rendered: '', unresolvedKeys: [] }
     }
     const recipient = input.recipient.trim()
     if (recipient === '') {
-      return { ok: false, externalId: null, error: '收件人不能为空', rendered: '' }
+      return { ok: false, externalId: null, error: '收件人不能为空', rendered: '', unresolvedKeys: [] }
     }
     const template = await this.templateContent(input.channel, code)
     if (template === null) {
@@ -93,9 +101,11 @@ export class NotifyTemplateTestService {
         externalId: null,
         error: `${CHANNEL_LABEL[input.channel]}模板不存在：${code}`,
         rendered: '',
+        unresolvedKeys: [],
       }
     }
     const rendered = renderNotifyTemplate(template, input.params)
+    const unresolvedKeys = unresolvedKeysOf(template, input.params)
     const plan: DeliveryPlan = {
       eventId: `template-test-${crypto.randomUUID()}`,
       // 测试不走策略：`policyId` 留空即可。发送器的 templateCodeOf() 先读 plan 上
@@ -117,6 +127,7 @@ export class NotifyTemplateTestService {
       externalId: result.externalId,
       error: result.error,
       rendered,
+      unresolvedKeys,
     }
   }
 
@@ -129,4 +140,26 @@ export class NotifyTemplateTestService {
     const content = rows[0]?.content
     return content === null || content === undefined ? null : String(content)
   }
+}
+
+/**
+ * 模板正文里出现、但 `params` 没给出（或给了空串）的占位符名，按首次出现顺序去重。
+ *
+ * 正则与 `renderNotifyTemplate` 逐字一致，含单花括号这一支；`{{x}}` 先被第一支
+ * 吃掉，不会拆成两个 `{x}`。空串也当「未提供」：`renderNotifyTemplate` 对空串
+ * 同样渲染成空，用户视觉上无法区分「没填」与「填了空」。
+ */
+export function unresolvedKeysOf(
+  template: string,
+  params: Readonly<Record<string, string>>,
+): string[] {
+  const keys: string[] = []
+  const pattern = /\{\{([A-Za-z0-9_.-]+)\}\}|\$\{([A-Za-z0-9_.-]+)\}|\{([A-Za-z0-9_.-]+)\}/g
+  for (const match of template.matchAll(pattern)) {
+    const key = match[1] ?? match[2] ?? match[3]
+    if (key === undefined || keys.includes(key)) continue
+    const value = params[key]
+    if (value === undefined || value === null || String(value).trim() === '') keys.push(key)
+  }
+  return keys
 }

@@ -1,6 +1,8 @@
 <template>
+  <!-- el-input-number 逐字输入时只发 input，update:modelValue 要等失焦/回车才发。
+       两个都接住：否则填完地址直接点保存时，数字还没落到绑定里。 -->
   <el-input-number v-model="draft" :controls="false" :precision="0" :aria-label="label"
-    @update:model-value="emit('change', $event)" />
+    @input="onInput" @update:model-value="onUpdate" @blur="onBlur" />
   <!-- 第二行只显示「报表/编程软件里怎么写这个点」，不显示我们的内部偏移：
        现场核对用的是功能码 + 第几个寄存器，`offset=0` 对他们没有意义。 -->
   <small v-if="reference">{{ reference }}</small>
@@ -15,6 +17,17 @@ const props = defineProps<{ address: ModbusAddress; dialect: ModbusDialect; labe
 const emit = defineEmits<{ change: [value: number | undefined] }>()
 const { t } = useI18n()
 const draft = ref<number>()
+const onInput = (value: number | null) => {
+  if (value !== null) emit('change', value)
+}
+const onUpdate = (value: number | null | undefined) => {
+  if (value !== null && value !== undefined) emit('change', value)
+}
+// 离开输入框时无条件提交：输入值恰好等于默认值时 input / update:modelValue 都可能不触发，
+// 草稿就会一直停在内存里（黄色「未生效」提示不消失）。失焦是最贴近「填完了」的时机。
+const onBlur = () => {
+  emit('change', draft.value ?? undefined)
+}
 const outOfReferenceRange = computed(
   () => props.dialect === 'modicon' && props.address.offset > 9998
 )

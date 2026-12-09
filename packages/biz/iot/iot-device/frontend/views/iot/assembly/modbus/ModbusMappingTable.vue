@@ -33,7 +33,10 @@
             <el-table-column :label="t('iotAssembly.property')" min-width="200" fixed>
                 <template #default="{ row }"><strong>{{ row.property.title }}</strong><small>{{ row.property.key
                         }}</small>
-                    <span v-if="row.error" class="error" role="alert">{{ row.error }}</span></template>
+                    <span v-if="row.error" class="error" role="alert">{{ row.error }}</span>
+                    <span v-else-if="row.address && !state.binding(row.property.key)" class="pending">
+                        {{ t('iotAssembly.addressUncommitted') }}
+                    </span></template>
             </el-table-column>
             <el-table-column v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="175">
                 <template #default="{ row }"><el-select :model-value="row.connectionId || undefined" clearable
@@ -80,6 +83,8 @@ const props = defineProps<{
     owns?: (key: string) => boolean
     /** 实例内已绑定唯一连接时隐藏连接列，点位自动落到这条连接。 */
     fixedConnectionId?: string
+    /** 点位 key → 交互实例 id；新建绑定必须带上，否则后端唯一性校验拒绝保存。 */
+    interactionIdOf?: (key: string) => string | undefined
 }>()
 const model = defineModel<PropertyConfiguration[]>({ required: true })
 const { t } = useI18n()
@@ -89,7 +94,8 @@ const state = useModbusMapping(
     toRef(props, 'properties'),
     toRef(props, 'connections'),
     model,
-    computed(() => props.fixedConnectionId)
+    computed(() => props.fixedConnectionId),
+    (key) => props.interactionIdOf?.(key)
 )
 const owns = (key: string) => (props.owns ? props.owns(key) : true)
 const unmapped = computed(() =>
@@ -113,6 +119,8 @@ function switchDialect(value: ModbusDialect) {
     dialect.value = value
 }
 function validate() {
+    // 保存链路先走这里；未落绑定的地址草稿先提交，否则 PUT 的 properties 会是空数组。
+    state.flushDrafts()
     if (state.validate()) return true
     ElMessage.error(t('iotAssembly.mappingInvalid'))
     return false
@@ -167,9 +175,15 @@ small {
 }
 
 .error {
-    display: block;
-    color: var(--el-color-danger);
-    font-size: 12px;
+  display: block;
+  color: var(--el-color-danger);
+  font-size: 12px;
+}
+
+.pending {
+  display: block;
+  color: var(--el-color-warning);
+  font-size: 12px;
 }
 
 .hint {

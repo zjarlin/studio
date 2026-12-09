@@ -129,7 +129,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
 
 /** 与 `MessageWriteService.renderNotifyTemplate` 同口径的三套占位符。 */
 export function renderNotifyTemplate(template: string, params: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\{\{([A-Za-z0-9_.]+)\}\}|\$\{([A-Za-z0-9_.]+)\}|\{([A-Za-z0-9_.]+)\}/g,
+  return template.replace(/\{\{([A-Za-z0-9_.-]+)\}\}|\$\{([A-Za-z0-9_.-]+)\}|\{([A-Za-z0-9_.-]+)\}/g,
     (_whole, a: string | undefined, b: string | undefined, c: string | undefined) => {
       const key = a ?? b ?? c
       if (key === undefined) return _whole

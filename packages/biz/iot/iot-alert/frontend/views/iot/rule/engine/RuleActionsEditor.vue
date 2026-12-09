@@ -65,7 +65,10 @@
           placeholder="${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}"
           @update:model-value="setParam(action, 'messageTemplate', $event)"
         />
-        <div class="rule-muted">消息写入告警记录；收件人、渠道与最终通知正文由通知策略决定。</div>
+        <div class="rule-muted">
+            这里是告警正文的唯一来源：先写告警记录，再由通知策略的渠道模板用 ${alarmContent} 引用。
+            设备名、规则名请在此处用 ${rootObjectName} / ${ruleName} 填写；温度等实时值请引用目录里的遥测事实变量，不要写死数字。
+        </div>
       </template>
 
       <template v-else-if="action.action === 'CREATE_WORK_ORDER'">
@@ -139,7 +142,7 @@
         </div>
       </template>
 
-      <div v-if="(templateVariables ?? []).length === 0" class="rule-muted">
+      <div v-if="allVariables.length === 0" class="rule-muted">
         目录未返回模板变量清单，请确认后端已升级；变量仍可手动填写。
       </div>
     </div>
@@ -164,6 +167,8 @@ const actions = defineModel<RuleActionDsl[]>({ required: true })
 const props = defineProps<{
   definitions: RuleActionDefinition[]
   templateVariables?: RuleTemplateVariableDefinition[]
+  /** 与触发条件下拉同口径的动态事实；未传时退回目录全集。 */
+  factVariables?: RuleTemplateVariableDefinition[]
   whenType?: RuleWhenType
 }>()
 
@@ -182,9 +187,20 @@ const scadaActionTypes = [
   { value: 'HTTP_REQUEST', label: 'HTTP 请求' },
 ]
 
+/**
+ * 固定变量取目录清单，动态事实取触发条件同口径的可见集合（前端现算），
+ * 不用 catalog.templateVariables 里未经收窄的全量事实，避免 26 个事实码灌进模板。
+ */
+const allVariables = computed(() => {
+  const base = (props.templateVariables ?? []).filter((item) => item.group !== 'FACT')
+  const facts = props.factVariables ?? (props.templateVariables ?? []).filter((item) => item.group === 'FACT')
+  const merged = new Map<string, RuleTemplateVariableDefinition>()
+  for (const item of [...base, ...facts]) merged.set(item.code, item)
+  return [...merged.values()]
+})
 /** 聚合专有变量在单条件规则下不注入上下文，隐藏以免误用。 */
 const usableVariables = computed(() =>
-  (props.templateVariables ?? []).filter(
+  allVariables.value.filter(
     (item) => props.whenType === 'AGGREGATE' || item.scope !== 'AGGREGATE',
   ),
 )
@@ -204,13 +220,13 @@ const templateWarnings = (action: RuleActionDsl, key: string): string[] => {
   const template = textParam(action, key)
   if (!template) return []
   const warnings: string[] = []
-  const declared = new Map((props.templateVariables ?? []).map((item) => [item.code, item]))
+  const declared = new Map(allVariables.value.map((item) => [item.code, item]))
   const used = new Set<string>()
-  const pattern = /\$\{([A-Za-z0-9_.]+)\}/g
+  const pattern = /\$\{([A-Za-z0-9_.-]+)\}/g
   let match: RegExpExecArray | null
   while ((match = pattern.exec(template)) !== null) used.add(match[1])
   const unknown = [...used].filter((code) => !declared.has(code))
-  if (unknown.length) warnings.push(`未知变量 ${unknown.join('、')}：将按空串渲染`)
+  if (unknown.length) warnings.push(`未知变量 ${unknown.join('、')}：将原样保留，请从上方可用变量点击插入`)
   if (props.whenType !== 'AGGREGATE') {
     const aggregateOnly = [...used].filter((code) => declared.get(code)?.scope === 'AGGREGATE')
     if (aggregateOnly.length) warnings.push(`${aggregateOnly.join('、')} 仅聚合规则可用`)

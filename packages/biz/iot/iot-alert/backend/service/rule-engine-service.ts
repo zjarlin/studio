@@ -944,7 +944,7 @@ export function renderTemplate(
     ruleCode: rule?.ruleCode ?? '',
     ruleName: rule?.ruleName ?? '',
   }
-  return text.replace(/\$\{([A-Za-z0-9_.]+)\}/g, (whole, key: string) => {
+  return text.replace(/\$\{([A-Za-z0-9_.-]+)\}/g, (whole, key: string) => {
     const value = values[key]
     return value === undefined || value === null ? whole : String(value)
   })

@@ -67,7 +67,7 @@ export interface CompiledRule {
 const RULE_CODE = /^[a-z][a-z0-9_]{2,63}$/
 const ACTION_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 const MAX_REPEAT_TOTAL = 100
-const TEMPLATE_VAR = /\$\{([A-Za-z0-9_.]+)\}/g
+const TEMPLATE_VAR = /\$\{([A-Za-z0-9_.-]+)\}/g
 
 /**
  * 旧 JVM / JSON 序列化会把可选对象写成 null（`scope.filter`、`when.window`、
@@ -382,7 +382,7 @@ export class RuleCompiler {
    * `${matchedCount}/${totalCount}`，升级成 ERROR 会让任何一次编辑保存都 500。
    */
   private validateTemplateVariable(code: string, whenType: string, issues: RuleCompileIssue[], path: string): void {
-    if (code === '' || !/^[A-Za-z][A-Za-z0-9_.]*$/.test(code)) {
+    if (code === '' || !/^[A-Za-z][A-Za-z0-9_.-]*$/.test(code)) {
       this.warning(issues, 'TEMPLATE_VARIABLE_UNKNOWN', `未知模板变量：${code}`, path)
       return
     }

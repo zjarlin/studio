@@ -87,6 +87,8 @@ export interface RuleTemplateVariableDefinition {
   label: string
   description: string
   scope: 'CONTEXT' | 'AGGREGATE'
+  /** 未设置 = 身份/统计等固定变量；FACT = 目录里的动态事实码，前端折叠展示。 */
+  group?: 'FACT'
 }
 
 export interface RuleFactCatalog {
