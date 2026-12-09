@@ -16,7 +16,15 @@
 import { randomUUID } from 'node:crypto'
 import type { Db, DbSession } from '@zjarlin/grm-db/backend'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
+import { currentTimestamp } from '@zjarlin/system-api/backend'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
+import {
+  boolOf,
+  deviceStatusOf,
+  effectiveConnectionStateOf,
+  STALE_MILLIS,
+  worstOf,
+} from '../service/connection-state.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
 
@@ -178,6 +186,34 @@ export class RuntimeTelemetryStore {
       tenantId: textOrNull(row.tenant_id),
       revision: text(row.revision) || '0',
     }))
+  }
+
+  /**
+   * 装配停用 / 设备归档后，把设备级连接状态收口为 OFFLINE。
+   *
+   * `append()` 的守卫要求装配 `enabled=true` 且 revision 匹配，停机路径根本走不到
+   * 那次写回 —— 设备在最后一轮采集中写下的 ONLINE 会一直留着，即使采集早停了。
+   * 这里按「库里没有启用装配」这个事实反向收口，顺带覆盖 worker 重启前就已经
+   * 停机的存量（进程内任务表为空，光靠 tick 比对发现不了）。
+   *
+   * 写入条件与 `append()` 互斥：那边只在装配启用时写，这边只在没有启用装配时写，
+   * 不会互相覆盖。只动非 OFFLINE 的行，稳态下是一条空 UPDATE。
+   *
+   * 同步写 offline_time：这是设备真正离线的时刻。WHERE 已保证旧状态非 OFFLINE，
+   * 所以这里不需要再叠一层 CASE。
+   */
+  async reconcileOffline(): Promise<number> {
+    const clock = currentTimestamp()
+    const result = await this.db.query(this.sql(
+      `UPDATE iot_device d SET device_status = 'OFFLINE', offline_time = ? `
+      + `WHERE d.deleted = 0 AND d.device_status <> 'OFFLINE' `
+      + `AND NOT EXISTS (`
+      + `  SELECT 1 FROM iot_node n JOIN iot_assembly_state s ON s.owner_id = n.id `
+      + `  WHERE n.source_type = 'iot_device' AND CAST(n.source_id AS TEXT) = CAST(d.id AS TEXT) `
+      + `    AND n.archived = ? AND s.enabled = ?`
+      + `)`,
+    ), [clock, this.bool(false), this.bool(true)])
+    return result.rowCount
   }
 
   /** `TelemetryStore.checkpoints()`：只认当前 revision，改版后从头开始。 */
@@ -363,6 +399,59 @@ export class RuntimeTelemetryStore {
         this.id(view.nodeId), this.id(connectionId), view.revision, now,
         healthy > 0 ? now : null, this.timeValue(nextPollAt), failures, state, clip(error),
       ])
+
+      // 把设备级连接状态写回 iot_device.device_status，与采集状态同事务提交：
+      // 列表下拉、列表列、首页四态统计、规则事实从此读同一列。只有设备级装配
+      // （owner.kind === DEVICE）才有单一设备可写；产品级装配没有对应的一行。
+      // 带 deleted 守卫：归档已经提交的行不该被在途采集写活。
+      //
+      // 多连接设备取「最差」那条连接的状态，而不是最后提交的那条：设备挂了三条
+      // 连接，两条 ERROR、一条 RUNNING，最后提交的健康连接不能把整台设备刷成在线。
+      // 判据与 /assembly/status 完全同源（effectiveConnectionStateOf + worstOf），
+      // 否则列表列与状态页会分叉。刚写的这条连接已在上面 upsert，查询能看到它。
+      if (view.owner?.kind === 'DEVICE') {
+        const connections = await session.query<Record<string, unknown>>(this.sql(
+          `SELECT conn.enabled AS enabled, cs.configuration_revision AS configuration_revision, `
+          + `cs.next_poll_at AS next_poll_at, cs.state AS state `
+          + `FROM base_node_relation rel `
+          + `JOIN iot_connection conn ON conn.id = rel.to_node_id `
+          + `LEFT JOIN iot_connection_collection_state cs `
+          + `  ON cs.device_node_id = rel.from_node_id AND cs.connection_id = rel.to_node_id `
+          + `WHERE rel.from_node_id = ? AND rel.relation = ?`,
+        ), [this.id(view.nodeId), 'USES_CONNECTION'])
+        const cutoff = nowMillis - STALE_MILLIS
+        const states = connections.rows.map((row) => effectiveConnectionStateOf(
+          true,
+          boolOf(row.enabled),
+          view.revision,
+          row.state === null && row.configuration_revision === null
+            ? undefined
+            : {
+              configurationRevision: row.configuration_revision,
+              nextPollAt: row.next_poll_at,
+              state: row.state,
+            },
+          cutoff,
+        ))
+        // `iot_device.deleted` 是 integer（不是 boolean），不能走 bool()：PG 会把
+        // 绑定的 false 按文本 "false" 解析成 integer，直接 22P02 打断整个采集事务。
+        //
+        // online_time / offline_time 只在**状态跃迁**时写：从非 ONLINE 进 ONLINE 记
+        // 「最后上线」，从非 OFFLINE 进 OFFLINE 记「最后离线」。一直在线时反复刷新
+        // online_time 会让「最后上线」退化成「最近采样」，与另一列重复。
+        // 时间用 currentTimestamp()（UTC 墙钟），与 create_time / update_time 同口径；
+        // 两列都是无时区 timestamp，本地墙钟在 CST 机器上会差 8 小时。
+        const status = deviceStatusOf(worstOf(states))
+        const clock = currentTimestamp()
+        await session.query(this.sql(
+          `UPDATE iot_device d SET device_status = ?, `
+          + `online_time = CASE WHEN ? = 'ONLINE' AND COALESCE(d.device_status, '') <> 'ONLINE' `
+          + `THEN ? ELSE d.online_time END, `
+          + `offline_time = CASE WHEN ? = 'OFFLINE' AND COALESCE(d.device_status, '') <> 'OFFLINE' `
+          + `THEN ? ELSE d.offline_time END `
+          + `WHERE CAST(d.id AS TEXT) = ? AND d.deleted = 0`,
+        ), [status, status, clock, status, clock, this.id(view.owner.id)])
+      }
       return { accepted: true, tenantId: textOrNull(current.rows[0]?.tenant_id) }
     })
     // 只在事务提交成功后发事件：revision 守卫失败时这批采样根本没落库，不能触发规则。
