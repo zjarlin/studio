@@ -64,10 +64,11 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
 /** 记录补扫交给派发器的事件；不启动规则库。 */
 class RecordingDispatcher {
   readonly batches: RuleObservedEvent[][] = []
+  readonly results: RuleEventDispatchResult[] = []
 
   async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
     this.batches.push([...events])
-    return { scanned: events.length, executed: events.length, failed: 0 }
+    return this.results.shift() ?? { scanned: events.length, executed: events.length, failed: 0 }
   }
 }
 
@@ -183,6 +184,32 @@ describe('已提交事件补扫（真 sql.js）', () => {
 
       expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
       expect(dispatcher.batches).toHaveLength(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('延后批次跨过回看窗口后仍按首条编号重读', async () => {
+    const fixture = await openDatabase()
+    try {
+      seed(fixture)
+      const dispatcher = new RecordingDispatcher()
+      // 模拟另一个实例持有租约：首轮读到两条，但都延后。
+      dispatcher.results.push({ scanned: 2, executed: 0, failed: 0, deferred: 2 })
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+
+      const first = await scanner.tick({ lookbackMillis: 60 * 60 * 1000, batchSize: 10 })
+      expect(first).toEqual({ scanned: 2, executed: 0, failed: 0, replayed: 2, deferred: 2 })
+
+      // 两条种子事件都远早于 1 毫秒回看窗口。若延后后仍按时间窗重读，
+      // 第二轮会得到 0 条并永久丢掉这两条事件。
+      const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+      expect(retry).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
+      expect(dispatcher.batches[1]?.map((event) => event.eventId))
+        .toEqual([EVENT_ID, '9007199254740994'])
+
+      const done = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+      expect(done.replayed).toBe(0)
     } finally {
       await fixture.dispose()
     }

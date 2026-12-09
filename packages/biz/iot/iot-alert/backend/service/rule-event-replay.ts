@@ -12,7 +12,9 @@
  *
  * - 只扫最近 `lookbackMillis` 内的事件，避免一次启动把整张事件表全读回内存；
  * - 游标是 `iot_observed_event.id`，跨重启稳定且单调递增；
- * - 单轮有 `batchSize` 上限，失败的本轮结束、下一轮从同一条继续；
+ * - 单轮有 `batchSize` 上限，失败的批次下一轮从首条编号继续；
+ * - 另一个实例持有未过期租约时记为延后，同样保留首条编号重试，避免租约
+ *   持续到时间窗外后事件被游标越过；
  * - 多实例同时扫描是允许的：重放仍走 `RuleEventDispatcher`，真正的去重
  *   在 `iot_rule_event_consume` 的版本级 claim。
  *
@@ -41,6 +43,8 @@ export interface RuleEventReplayTickResult {
   readonly scanned: number
   readonly executed: number
   readonly failed: number
+  /** 因另一个实例持有未过期租约而本轮延后的版本数；只在大于 0 时出现。 */
+  readonly deferred?: number
   /** 本轮读到的事件数；等于 `batchSize` 说明可能还有积压。 */
   readonly replayed: number
 }
@@ -67,6 +71,14 @@ export class RuleEventReplayScanner {
    * 进程内，重启后重新按窗口扫描，跨实例去重仍由消费账本负责。
    */
   private lastScannedId: string | null = null
+  /**
+   * 最近一批未完全成功的事件的首条编号。
+   *
+   * 失败或 `busy` 延后都不能只保留 `lastScannedId` 后继续按时间窗读取：
+   * 消费租约最长十分钟，事件可能在下一轮就滑出回看窗口。重试期间改用
+   * `id >= 首条编号` 的闭区间，成功后清空，下一轮恢复 `id > 已扫编号`。
+   */
+  private retryFromId: string | null = null
 
   constructor(
     @inject(GRM_DB) private readonly db: Db,
@@ -135,14 +147,18 @@ export class RuleEventReplayScanner {
       ? Date.now() - options.lookbackMillis
       : new Date(Date.now() - options.lookbackMillis).toISOString()
     const cursor = this.lastScannedId
+    const retryFrom = this.retryFromId
     const rows = await this.db.queries<Record<string, unknown>>(OBSERVED_EVENT, [
       'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
     ]).range({
       // 首轮按回看窗口；之后只扫比游标更大的编号。两种条件都与 `received_at`
-      // 互不替代：窗口负责限制启动恢复的量，游标负责避免周期重复。
-      ...(cursor === null
-        ? { filters: [{ kind: 'gte' as const, property: 'receivedAt', value: since }] }
-        : { where: greaterThan('id', cursor) }),
+      // 互不替代：窗口负责限制启动恢复的量，游标负责避免周期重复。未完成批次
+      // 改按首条编号闭区间重试，避免租约持续到窗口之外后事件被漏掉。
+      ...(retryFrom !== null
+        ? { where: atLeast('id', retryFrom) }
+        : cursor === null
+          ? { filters: [{ kind: 'gte' as const, property: 'receivedAt', value: since }] }
+          : { where: greaterThan('id', cursor) }),
       orders: [{ property: 'id', direction: 'asc' }],
       limit: options.batchSize,
     })
@@ -151,13 +167,34 @@ export class RuleEventReplayScanner {
     const dispatched: RuleEventDispatchResult = await this.dispatcher.replayObserved(events, (error) => {
       this.onError?.(error)
     })
-    // 只有整批都成功才推进游标。单条版本失败在派发器内部折叠成 `failed`，
-    // 不会抛错；这里必须显式检查，否则失败事件会被游标永久跳过。保留旧游标
-    // 后下一轮会重扫同一批，已成功版本由消费账本拦下，失败版本重新尝试。
-    if (dispatched.failed === 0) {
+    const deferred = dispatched.deferred ?? 0
+    // 只有整批都没有失败、也没有外部租约延后才推进游标。单条版本失败与 busy
+    // 都在派发器内部折叠成计数，不会抛错；这里必须显式检查，否则事件会被游标
+    // 永久跳过。未完成时记住首条编号，下一轮按编号闭区间重扫同一批，已成功
+    // 版本由消费账本拦下，失败与延后的版本重新尝试。
+    if (dispatched.failed === 0 && deferred === 0) {
       this.lastScannedId = text(rows[rows.length - 1]?.id)
+      this.retryFromId = null
+    } else {
+      this.retryFromId = text(rows[0]?.id)
     }
     return { ...dispatched, replayed: events.length }
+  }
+}
+
+/**
+ * `id >= value`。
+ *
+ * 失败或 `busy` 的批次必须包含首条事件本身，不能用严格大于；数值保持十进制
+ * 文本绑定，19 位编号不经过 `Number`。
+ */
+function atLeast(property: string, value: string): QueryPredicateBuilder {
+  return (table) => {
+    const column = table[property] as { gte?: (bound: unknown) => unknown } | undefined
+    if (column === undefined || typeof column.gte !== 'function') {
+      throw new Error(`iot-alert: 模型没有属性 "${property}"，无法构造补扫重试下界。`)
+    }
+    return column.gte(value) as never
   }
 }
 

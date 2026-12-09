@@ -15,12 +15,12 @@ import { RuleEventReplayScanner } from '../backend/service/rule-event-replay.ts'
 class RecordingDispatcher {
   readonly batches: RuleObservedEvent[][] = []
   fail = false
-  failedResult: RuleEventDispatchResult | null = null
+  resultOverride: RuleEventDispatchResult | null = null
 
   async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
     if (this.fail) throw new Error('派发失败')
     this.batches.push([...events])
-    return this.failedResult ?? { scanned: events.length, executed: events.length, failed: 0 }
+    return this.resultOverride ?? { scanned: events.length, executed: events.length, failed: 0 }
   }
 }
 
@@ -51,6 +51,27 @@ function dbOf(rows: ReadonlyArray<Record<string, unknown>>): {
     queries: () => port,
   } as unknown as Db
   return { db, calls }
+}
+
+/** 执行扫描器交给 `queries()` 的 `id` 谓词，读出它用的是 `gt` 还是 `gte`。 */
+function cursorOf(where: unknown): { kind: 'gt' | 'gte'; value: unknown } {
+  if (typeof where !== 'function') throw new Error('没有编号谓词')
+  let cursor: { kind: 'gt' | 'gte'; value: unknown } | null = null
+  const table = {
+    id: {
+      gt(value: unknown) {
+        cursor = { kind: 'gt', value }
+        return value
+      },
+      gte(value: unknown) {
+        cursor = { kind: 'gte', value }
+        return value
+      },
+    },
+  }
+  ;(where as (target: typeof table) => unknown)(table)
+  if (cursor === null) throw new Error('编号谓词没有读取 id 列')
+  return cursor
 }
 
 const ROWS: ReadonlyArray<Record<string, unknown>> = [
@@ -131,6 +152,7 @@ describe('已提交事件补扫', () => {
     // 第二轮必须没有 `filters`，改用 `where` 构造的 `id > cursor`。
     expect(calls[1]?.filters).toBeUndefined()
     expect(calls[1]?.where).toEqual(expect.any(Function))
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
     expect(calls[1]?.limit).toBe(10)
   })
 
@@ -162,7 +184,7 @@ describe('已提交事件补扫', () => {
 
   test('单条版本失败时游标不推进，下一轮仍重扫同一批', async () => {
     const dispatcher = new RecordingDispatcher()
-    dispatcher.failedResult = { scanned: 1, executed: 0, failed: 1 }
+    dispatcher.resultOverride = { scanned: 1, executed: 0, failed: 1 }
     const { db, calls } = dbOf(ROWS)
     const scanner = new RuleEventReplayScanner(db, dispatcher as never)
 
@@ -170,12 +192,39 @@ describe('已提交事件补扫', () => {
     expect(first.failed).toBe(1)
     const second = await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
 
-    // 第二轮仍按时间窗读，而不是按已推进的 id 游标。
+    // 第二轮按首条编号的闭区间重读，不能只依赖时间窗；租约/失败持续超过
+    // 回看时长时仍要包含原事件。
     expect(calls).toHaveLength(2)
-    expect(calls[1]?.filters).toEqual([
-      { kind: 'gte', property: 'receivedAt', value: expect.any(Number) },
-    ])
+    expect(calls[1]?.filters).toBeUndefined()
+    expect(calls[1]?.where).toEqual(expect.any(Function))
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
     expect(second.replayed).toBe(2)
+  })
+
+  test('外部租约延后时保留重试起点，延后结束后才推进游标', async () => {
+    const dispatcher = new RecordingDispatcher()
+    dispatcher.resultOverride = { scanned: 2, executed: 0, failed: 0, deferred: 2 }
+    const { db, calls } = dbOf(ROWS)
+    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const options = { lookbackMillis: 60_000, batchSize: 10 }
+
+    const first = await scanner.tick(options)
+    expect(first).toEqual({ scanned: 2, executed: 0, failed: 0, replayed: 2, deferred: 2 })
+    await scanner.tick(options)
+
+    // busy 与 failed 一样不能推进游标；第二轮必须带编号下界，避免租约跨过
+    // 时间窗后原事件再也读不到。
+    expect(calls[1]?.filters).toBeUndefined()
+    expect(calls[1]?.where).toEqual(expect.any(Function))
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
+
+    dispatcher.resultOverride = null
+    await scanner.tick(options)
+    await scanner.tick(options)
+    // 成功后恢复严格大于；第三轮写入游标，第四轮应使用编号游标而不是重试下界。
+    expect(calls).toHaveLength(4)
+    expect(calls[3]?.where).toEqual(expect.any(Function))
+    expect(cursorOf(calls[3]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
   })
 
   test('非法批次与回看时长显式失败', async () => {

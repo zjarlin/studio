@@ -656,7 +656,7 @@ describe('已提交事件重复投递', () => {
     expect(runs).toEqual(['v-event'])
   })
 
-  test('另一实例持有未过期租约时不重复执行，租约过期后可接手', async () => {
+  test('另一实例持有未过期租约时记为延后，租约过期后可接手', async () => {
     const ledger = new MemoryEventLedger()
     ledger.seedClaim(input.eventId, 'v-event', 'other-instance', Date.now() + 60_000)
     const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
@@ -670,11 +670,79 @@ describe('已提交事件重复投递', () => {
       } as never,
       { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
     )
-    expect(await make().dispatchObserved(input)).toEqual({ scanned: 1, executed: 0, failed: 0 })
+    // 延后必须单独计数：补扫不能把它当成“本批已全部结束”，否则持租约实例
+    // 崩溃后事件会被游标越过。
+    expect(await make().dispatchObserved(input))
+      .toEqual({ scanned: 1, executed: 0, failed: 0, deferred: 1 })
     expect(runs).toHaveLength(0)
     ledger.expire(input.eventId, 'v-event')
     expect(await make().dispatchObserved(input)).toEqual({ scanned: 1, executed: 1, failed: 0 })
     expect(runs).toEqual(['v-event'])
+  })
+
+  test('同一事件中已完成、延后与可执行版本分别计数', async () => {
+    const ledger = new MemoryEventLedger()
+    const first = {
+      eventId: '9007199254740993',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: { Severity: 500 },
+    } as const
+    const versions = [
+      { id: 'v-busy', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-done', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-run', dsl: dsl(['EVENT'], 'device.event.alarm') },
+    ]
+    ledger.seedClaim(first.eventId, 'v-busy', 'other-instance', Date.now() + 60_000)
+    ledger.seedClaim(first.eventId, 'v-done', 'other-instance', Date.now() + 60_000)
+    await expect(ledger.complete({
+      observedEventId: first.eventId,
+      ruleVersionId: 'v-done',
+      claimToken: 'other-instance',
+    })).resolves.toBe(true)
+    const runs: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
+    )
+
+    expect(await dispatcher.dispatchObserved(first))
+      .toEqual({ scanned: 3, executed: 1, failed: 0, deferred: 1 })
+    expect(runs).toEqual(['v-run'])
+  })
+
+  test('补扫批次汇总延后计数，且不因延后跳过后续事件', async () => {
+    const ledger = new MemoryEventLedger()
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    ledger.seedClaim(input.eventId, 'v-event', 'other-instance', Date.now() + 60_000)
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (run: { nodeIds: readonly string[] }) => { runs.push(run.nodeIds[0] ?? '') } } as never,
+    )
+
+    const result = await dispatcher.replayObserved([
+      input,
+      { ...input, eventId: '9007199254740994', nodeId: '3002' },
+    ])
+
+    expect(result).toEqual({ scanned: 2, executed: 1, failed: 0, deferred: 1 })
+    expect(runs).toEqual(['3002'])
   })
 
   test('空 eventId 与异常编号仍执行但不写持久账本', async () => {

@@ -42,6 +42,14 @@ export interface RuleEventDispatchResult {
   readonly scanned: number
   readonly executed: number
   readonly failed: number
+  /**
+   * 因另一个实例仍持有未过期租约而本轮未执行的版本数。
+   *
+   * 只有大于 0 时才出现在对象里，保持既有调用方的结果形状不变。补扫必须把
+   * 它和 `failed` 一样当成「本批尚未全部结束」：否则持租约实例崩溃后，事件
+   * 会被游标越过。
+   */
+  readonly deferred?: number
 }
 
 /** 进程内已提交事件的保留上限；只用于重复投递折叠，不承担持久化游标职责。 */
@@ -182,17 +190,21 @@ export class RuleEventDispatcher {
     let scanned = 0
     let executed = 0
     let failed = 0
+    let deferred = 0
     for (const event of events) {
       const result = await this.dispatchObserved(event, onError)
       scanned += result.scanned
       executed += result.executed
       failed += result.failed
+      deferred += result.deferred ?? 0
       // 单条版本失败在 `dispatchObserved()` 内部已被折叠成 `failed`，不会向
       // 调用方抛出。补扫必须把它当成「本批未全部成功」，否则游标推进会把这批
       // 失败事件留在窗口之外。这里显式停下，让调用方保留原游标。
       if (result.failed > 0) break
     }
-    return { scanned, executed, failed }
+    // 延后事件不打断同一批后续事件：已完成版本由账本挡住，后续事件仍能推进。
+    // 但整批结果必须带上延后计数，让补扫保留重试起点。
+    return { scanned, executed, failed, ...(deferred > 0 ? { deferred } : {}) }
   }
 
   /**
@@ -212,6 +224,7 @@ export class RuleEventDispatcher {
     const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
     let failed = 0
+    let deferred = 0
     for (const version of versions) {
       const versionId = String(version.id)
       if (completed.has(versionId)) continue
@@ -237,7 +250,10 @@ export class RuleEventDispatcher {
           completed.add(versionId)
           continue
         }
-        if (claim === 'busy') continue
+        if (claim === 'busy') {
+          deferred += 1
+          continue
+        }
       }
       try {
         await this.engine.run({
@@ -280,7 +296,7 @@ export class RuleEventDispatcher {
       }
     }
     return {
-      result: { scanned: versions.length, executed, failed },
+      result: { scanned: versions.length, executed, failed, ...(deferred > 0 ? { deferred } : {}) },
       completed,
     }
   }
