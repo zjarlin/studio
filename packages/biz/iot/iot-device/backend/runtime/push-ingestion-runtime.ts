@@ -320,7 +320,8 @@ export class PushIngestionRuntime {
           frame.channel,
           payload,
           'TEXT',
-          frame.attributes,
+          // 只用帧级固定时刻作为解码缺省值；原始属性仍原样交给入站服务。
+          { ...frame.attributes, receivedAt: String(receivedAtMillis) },
           receivedAtMillis,
         )
         return

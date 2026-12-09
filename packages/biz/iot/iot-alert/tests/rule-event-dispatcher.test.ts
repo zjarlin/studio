@@ -145,6 +145,38 @@ describe('EVENT 事件触发派发', () => {
     expect(runs[0]).toMatchObject({ versionId: 'v-event', mode: 'EVENT', nodeIds: ['3001'] })
   })
 
+  test('推送样本作为本次 EVENT 事实覆盖，轮询事件仍由聚合 latest 提供', async () => {
+    const first = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
+    await first.dispatcher.dispatch({
+      ...event,
+      samples: [{
+        identifier: 'temperature',
+        value: 92,
+        quality: 'OK',
+        sourceTimeMillis: 1_724_428_800_000,
+      }],
+    })
+    expect(first.runs[0]?.facts).toEqual({ 'device.telemetry.temperature': 92 })
+
+    // 轮询采集已经把值写进聚合 latest；事件总线不携带快照，不能凭空覆盖任何事实。
+    const second = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
+    await second.dispatcher.dispatch(event)
+    expect(second.runs[0]).not.toHaveProperty('facts')
+  })
+
+  test('推送样本里的 19 位整数按十进制原文进入规则事实', async () => {
+    const { dispatcher, runs } = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
+    await dispatcher.dispatch({
+      ...event,
+      samples: [{
+        identifier: 'serial',
+        value: parseJsonPreservingNumbers('2080523674778288136'),
+        quality: 'OK',
+      }],
+    })
+    expect(runs[0]?.facts).toEqual({ 'device.telemetry.serial': '2080523674778288136' })
+  })
+
   test('点位不匹配或无节点时不执行', async () => {
     const first = harness([{ id: 'v-event', dsl: dsl(['EVENT']) }])
     expect(await first.dispatcher.dispatch({ ...event, identifiers: ['pressure'] }))

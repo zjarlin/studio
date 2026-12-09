@@ -38,6 +38,10 @@ import {
   toJsonTelemetryConfig,
 } from '@zjarlin/iot-driver-ui/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
+import {
+  emitTelemetrySampleEvent,
+  type TelemetrySampleValue,
+} from './telemetry-event-bus.ts'
 
 /** 一次入站请求；HTTP 回调和 MQTT 帧都收敛到这个形状。 */
 export interface PushIngestionRequest {
@@ -66,6 +70,8 @@ export interface PushIngestionResult {
 /** 一条「设备 → 绑定」路由；`connectionBindingId` 是写库时的 binding_id。 */
 interface IngestionRoute {
   readonly deviceId: string
+  /** 对应未归档 DEVICE 图节点的十进制文本；规则引擎按它定位设备。 */
+  readonly nodeId: string
   /** 设备节点租户的十进制文本；19 位编号在写库前不能经过 JS number。 */
   readonly tenantId: string | null
   readonly connectionBindingId: string
@@ -86,6 +92,8 @@ interface IngestionRoute {
 @Single()
 export class PushIngestionService {
   private readonly db: Pick<Db, 'dialect' | 'query' | 'transaction'>
+  /** 本进程已派发的样本键；只用于提交回执丢失后的补发去重。 */
+  private readonly dispatchedSamples = new Set<string>()
 
   /**
    * 容器形态由 `@inject(GRM_DB)` 给连接；运行时/用例要自己传一个收窄后的连接
@@ -136,6 +144,7 @@ export class PushIngestionService {
     payload: string,
     payloadEncoding: string = 'TEXT',
     attributes: Readonly<Record<string, string>> = {},
+    /** 帧重放必须复用同一接收时刻；缺省是当前时刻。 */
     receivedAtMillis: number = Date.now(),
   ): Promise<PushIngestionResult> {
     const binding = await this.db.query<Record<string, unknown>>(this.sql(
@@ -217,17 +226,22 @@ export class PushIngestionService {
   ): Promise<readonly IngestionRoute[]> {
     const rows = await this.db.query<Record<string, unknown>>(this.sql(
       `SELECT CAST(tb.thing_model_id AS TEXT) AS thing_model_id, `
+      + `CAST(n.id AS TEXT) AS device_node_id, `
       + `tb.capability_key AS binding_capability_key, tb.configuration AS binding_configuration, `
       + `CAST(db.id AS TEXT) AS connection_binding_id, db.capability_key AS connection_capability_key, `
       + `db.configuration AS connection_configuration `
       + `FROM iot_thing_binding tb JOIN iot_driver_binding db ON db.id = tb.connection_binding_id `
+      + `JOIN iot_node n ON n.id = (SELECT MIN(device_node.id) FROM iot_node device_node `
+      + `WHERE device_node.source_type = ? `
+      + `AND CAST(device_node.source_id AS TEXT) = CAST(tb.owner_node_id AS TEXT) `
+      + `AND device_node.archived = ?) `
       + `WHERE CAST(tb.owner_node_id AS TEXT) = ? AND tb.deleted = ? AND tb.status = ? `
       + `AND db.deleted = ? AND db.status = ? `
       + (connectionBindingId === undefined ? '' : 'AND CAST(db.id AS TEXT) = ? ')
       + `ORDER BY tb.id`,
     ), connectionBindingId === undefined
-      ? [ownerNodeId, 0, 1, 0, 1]
-      : [ownerNodeId, 0, 1, 0, 1, connectionBindingId])
+      ? ['iot_device', 0, ownerNodeId, 0, 1, 0, 1]
+      : ['iot_device', 0, ownerNodeId, 0, 1, 0, 1, connectionBindingId])
     if (rows.rows.length === 0) {
       throw platformError('validation', '设备尚未配置可用的物模型接入映射')
     }
@@ -235,6 +249,7 @@ export class PushIngestionService {
       const binding = jsonObject(row.binding_configuration)
       return {
         deviceId: ownerNodeId,
+        nodeId: text(row.device_node_id),
         tenantId,
         connectionBindingId: text(row.connection_binding_id),
         thingModelId: text(row.thing_model_id),
@@ -282,37 +297,122 @@ export class PushIngestionService {
     events: readonly ReturnType<typeof decodeRoute>[number][],
   ): Promise<void> {
     if (events.length === 0) return
-    await this.db.transaction(async (session) => {
-      for (const event of events) {
-        const sampledAt = this.timeValue(event.occurredAtEpochMillis)
-        // PG 的分区函数是 per-row 的：先确保当月分区存在，再插入。
-        if (!this.isSqlite) {
-          await session.query(this.sql('SELECT iot_ensure_telemetry_partition(?)'), [sampledAt])
+    let committed: readonly TelemetrySampleValue[]
+    let transactionWorkCompleted = false
+    try {
+      committed = await this.db.transaction(async (session) => {
+        // 本轮样本必须在事务内确定：提交成功后用同一结果发总线。同一时间戳或更旧
+        // 样本的重放不会推进 latest，因此正常重试不会再次派发规则。
+        const samples = new Map<string, TelemetrySampleValue>()
+        for (const event of events) {
+          const sampledAt = this.timeValue(event.occurredAtEpochMillis)
+          // PG 的分区函数是 per-row 的：先确保当月分区存在，再插入。
+          if (!this.isSqlite) {
+            await session.query(this.sql('SELECT iot_ensure_telemetry_partition(?)'), [sampledAt])
+          }
+          const value = JSON.stringify(event.value ?? null)
+          await session.query(this.sql(
+            `INSERT INTO iot_telemetry(sampled_at,binding_id,tenant_id,device_id,identifier,value,raw_value,`
+            + `quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
+            + `ON CONFLICT(sampled_at,binding_id,identifier) DO UPDATE SET `
+            + `tenant_id = EXCLUDED.tenant_id, device_id = EXCLUDED.device_id, value = EXCLUDED.value, `
+            + `raw_value = EXCLUDED.raw_value, quality = EXCLUDED.quality, error = EXCLUDED.error`,
+          ), [
+            sampledAt, route.connectionBindingId, route.tenantId, route.deviceId,
+            event.thingIdentifier, value, value, 'OK', null,
+          ])
+          // 只有真正推进了 latest 的行才属于“本批新样本”。同一时间戳或更旧样本的
+          // 重放必须返回空行，否则提交后回执失败的重试会把已处理样本再次送给规则引擎。
+          const latest = await session.query<Record<string, unknown>>(this.sql(
+            `INSERT INTO iot_telemetry_latest(binding_id,tenant_id,device_id,identifier,sampled_at,value,`
+            + `raw_value,quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
+            + `ON CONFLICT(binding_id,identifier) DO UPDATE SET `
+            + `sampled_at = EXCLUDED.sampled_at, tenant_id = EXCLUDED.tenant_id, `
+            + `device_id = EXCLUDED.device_id, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
+            + `quality = EXCLUDED.quality, error = EXCLUDED.error `
+            + `WHERE iot_telemetry_latest.sampled_at < EXCLUDED.sampled_at `
+            + `RETURNING identifier`,
+          ), [
+            route.connectionBindingId, route.tenantId, route.deviceId, event.thingIdentifier,
+            sampledAt, value, value, 'OK', null,
+          ])
+          if (latest.rows.length === 0) continue
+          samples.set(event.thingIdentifier, {
+            identifier: event.thingIdentifier,
+            value: event.value ?? null,
+            quality: 'OK',
+            sourceTimeMillis: event.occurredAtEpochMillis,
+            error: null,
+          })
         }
-        const value = JSON.stringify(event.value ?? null)
-        await session.query(this.sql(
-          `INSERT INTO iot_telemetry(sampled_at,binding_id,tenant_id,device_id,identifier,value,raw_value,`
-          + `quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
-          + `ON CONFLICT(sampled_at,binding_id,identifier) DO UPDATE SET `
-          + `tenant_id = EXCLUDED.tenant_id, device_id = EXCLUDED.device_id, value = EXCLUDED.value, `
-          + `raw_value = EXCLUDED.raw_value, quality = EXCLUDED.quality, error = EXCLUDED.error`,
-        ), [
-          sampledAt, route.connectionBindingId, route.tenantId, route.deviceId,
-          event.thingIdentifier, value, value, 'OK', null,
-        ])
-        await session.query(this.sql(
-          `INSERT INTO iot_telemetry_latest(binding_id,tenant_id,device_id,identifier,sampled_at,value,`
-          + `raw_value,quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
-          + `ON CONFLICT(binding_id,identifier) DO UPDATE SET `
-          + `sampled_at = EXCLUDED.sampled_at, tenant_id = EXCLUDED.tenant_id, `
-          + `device_id = EXCLUDED.device_id, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
-          + `quality = EXCLUDED.quality, error = EXCLUDED.error `
-          + `WHERE iot_telemetry_latest.sampled_at <= EXCLUDED.sampled_at`,
-        ), [
-          route.connectionBindingId, route.tenantId, route.deviceId, event.thingIdentifier,
-          sampledAt, value, value, 'OK', null,
-        ])
+        transactionWorkCompleted = true
+        return [...samples.values()]
+      })
+    } catch (error) {
+      // 只有事务回调完整执行后才可能已经 COMMIT、只是回执丢失。此时结果拿不到，
+      // 但 latest 已能读到完全匹配的样本；按接收时刻精确探测并补发一次。
+      // 这是进程内补偿，不覆盖进程在查询前崩溃的窗口。
+      if (transactionWorkCompleted) {
+        const recovered = await this.recoverCommittedSamples(route, events).catch(() => [])
+        this.publishCommittedSamples(route, recovered)
       }
+      throw error
+    }
+    this.publishCommittedSamples(route, committed)
+  }
+
+  /** 事务回执丢失后，用 latest 的完全匹配行找回本次已经提交的样本。 */
+  private async recoverCommittedSamples(
+    route: IngestionRoute,
+    events: readonly ReturnType<typeof decodeRoute>[number][],
+  ): Promise<readonly TelemetrySampleValue[]> {
+    const samples = new Map<string, TelemetrySampleValue>()
+    for (const event of events) {
+      const sampledAt = this.timeValue(event.occurredAtEpochMillis)
+      const value = JSON.stringify(event.value ?? null)
+      const latest = await this.db.query<Record<string, unknown>>(this.sql(
+        `SELECT identifier FROM iot_telemetry_latest `
+        + `WHERE binding_id = ? AND identifier = ? AND sampled_at = ? AND value = ${this.jsonParam()} `
+        + `AND quality = ?`,
+      ), [
+        route.connectionBindingId, event.thingIdentifier, sampledAt, value, 'OK',
+      ])
+      if (latest.rows.length === 0) continue
+      samples.set(event.thingIdentifier, {
+        identifier: event.thingIdentifier,
+        value: event.value ?? null,
+        quality: 'OK',
+        sourceTimeMillis: event.occurredAtEpochMillis,
+        error: null,
+      })
+    }
+    return [...samples.values()]
+  }
+
+  /** 同步派发本进程尚未发过的样本，并用有界集合挡住提交回执反复失败时的重发。 */
+  private publishCommittedSamples(
+    route: IngestionRoute,
+    samples: readonly TelemetrySampleValue[],
+  ): void {
+    const fresh = samples.filter((sample) => {
+      return !this.dispatchedSamples.has(sampleDispatchKey(route.connectionBindingId, sample))
+    })
+    if (fresh.length === 0) return
+    for (const sample of fresh) {
+      this.dispatchedSamples.add(sampleDispatchKey(route.connectionBindingId, sample))
+    }
+    while (this.dispatchedSamples.size > DISPATCHED_SAMPLE_CACHE_LIMIT) {
+      const oldest = this.dispatchedSamples.values().next().value
+      if (oldest === undefined) break
+      this.dispatchedSamples.delete(oldest)
+    }
+    emitTelemetrySampleEvent({
+      nodeId: route.nodeId,
+      deviceId: route.deviceId,
+      tenantId: route.tenantId,
+      identifiers: fresh.map((sample) => sample.identifier),
+      samples: fresh,
+      atMillis: Date.now(),
     })
   }
 
@@ -384,6 +484,13 @@ function inputOrThrow<T>(run: () => T): T {
     if (error instanceof TelemetryInputError) throw platformError('validation', error.message)
     throw error
   }
+}
+
+/** 进程内派发去重上限；普通成功路径也会写，防止回执重试反复派发同一样本。 */
+const DISPATCHED_SAMPLE_CACHE_LIMIT = 4096
+
+function sampleDispatchKey(bindingId: string, sample: TelemetrySampleValue): string {
+  return [bindingId, sample.identifier, sample.sourceTimeMillis ?? ''].join('\u0000')
 }
 
 function jsonObject(value: unknown): Record<string, unknown> {

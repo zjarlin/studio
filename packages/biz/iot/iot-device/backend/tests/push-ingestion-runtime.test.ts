@@ -11,6 +11,11 @@ import {
   PushIngestionRuntime,
   type PushIngestionDb,
 } from '../runtime/push-ingestion-runtime.ts'
+import {
+  clearTelemetrySampleListeners,
+  subscribeTelemetrySampleEvents,
+  type TelemetrySampleEvent,
+} from '../runtime/telemetry-event-bus.ts'
 
 /**
  * 推送接入运行时（`PushIngestionRuntime`）跑真 SQLite + 假设备运行时。
@@ -106,7 +111,7 @@ function memoryDb(): { db: PushIngestionDb; raw: Database } {
   const db = {
     dialect: () => 'sqlite',
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
-      if (/^\s*select/i.test(text)) {
+      if (/^\s*select/i.test(text) || /\breturning\b/i.test(text)) {
         const rows = raw.query(text).all(...(params as never[])) as R[]
         return { rows, rowCount: rows.length }
       }
@@ -183,6 +188,10 @@ const runtimes: PushIngestionRuntime[] = []
 
 afterEach(async () => {
   while (runtimes.length > 0) await runtimes.pop()?.dispose()
+})
+
+afterEach(() => {
+  clearTelemetrySampleListeners()
 })
 
 function runtimeOf(
@@ -311,12 +320,13 @@ describe('PushIngestionRuntime', () => {
 
     // 帧载荷是原始字节：19 位整数不能在建链之前的 UTF-8 解码/JSON 解析上丢精度。
     const precise = new TextEncoder().encode(
-      '{"ts":1724428800000,"points":[{"source":"point005","value":2080523674778288136}]}',
+      '{"ts":1724428800001,"points":[{"source":"point005","value":2080523674778288136}]}',
     )
     await subscription.onFrame({
       channel: 'devices/11/report',
       payload: precise,
-      attributes: { receivedAt: '2', retained: 'false' },
+      // 设备时间仍取报文里的 `ts`。
+      attributes: { receivedAt: '1724428800001', retained: 'false' },
     })
     const latest = raw.query("SELECT value FROM iot_telemetry_latest WHERE identifier = 'property-05'")
       .get() as { value: string }
@@ -420,18 +430,21 @@ describe('PushIngestionRuntime', () => {
       .get() as { value: string; quality: string })).toEqual({ value: '12.5', quality: 'OK' })
   })
 
-  test('事务提交后回执失败时复用接收时刻重放，只留一条历史', async () => {
+  test('事务提交后回执失败时复用接收时刻重放，历史与规则事件都只产生一次', async () => {
     const { db, raw } = memoryDb()
     seed(raw)
     const faults = withTransientFailures(db)
-    faults.failNextCommits(1)
     const devices = new FakeDevices()
     const runtime = runtimeOf(faults.db, devices, { frameRetryDelayMillis: 0 })
+    const events: TelemetrySampleEvent[] = []
+    const unsubscribe = subscribeTelemetrySampleEvents((sample) => events.push(sample))
+    // 订阅必须在首帧之前装好。首帧成功后总线会立即同步派发，晚订阅只会记录空。
+    faults.failNextCommits(2)
     await runtime.tick()
     await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
 
     // 报文不带设备时间，解码器的兜底就是接收时刻；固定它才能让重放命中同一主键。
-    const receivedAt = 1_724_428_800_123
+    const receivedAt = 1_724_428_800_000
     const payloadWithoutTimestamp = new TextEncoder().encode(
       JSON.stringify({ points: [{ source: 'point005', value: 12.5 }] }),
     )
@@ -441,7 +454,14 @@ describe('PushIngestionRuntime', () => {
       attributes: { receivedAt: String(receivedAt) },
     })
 
-    expect(faults.transactionAttempts()).toBe(2)
+    unsubscribe()
+    expect(faults.transactionAttempts()).toBe(3)
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      nodeId: '51',
+      deviceId: '11',
+      identifiers: ['property-05'],
+    })
     const history = raw.query('SELECT sampled_at, value FROM iot_telemetry').all()
     expect(history).toEqual([{ sampled_at: receivedAt, value: '12.5' }])
     expect((raw.query("SELECT sampled_at, value FROM iot_telemetry_latest WHERE identifier = 'property-05'")
@@ -449,6 +469,32 @@ describe('PushIngestionRuntime', () => {
       sampled_at: receivedAt,
       value: '12.5',
     })
+  })
+
+  test('提交前失败不会把已有同时间戳样本当作提交回执补发', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    const devices = new FakeDevices()
+    const runtime = runtimeOf(faults.db, devices, { frameRetryDelayMillis: 0 })
+    const events: TelemetrySampleEvent[] = []
+    const unsubscribe = subscribeTelemetrySampleEvents((sample) => events.push(sample))
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    const subscription = devices.subscriptions[0]!
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect(events).toHaveLength(1)
+
+    // 这次故障发生在 COMMIT 之前。已有 latest 值不能因此被误判成“回执丢失”，
+    // 进而给同一条重放再发一次规则事件。
+    faults.failNextTransactions(1)
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+
+    unsubscribe()
+    expect(faults.transactionAttempts()).toBe(3)
+    expect(events).toHaveLength(1)
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
   })
 
   test('校验错误是确定性失败，不重试且订阅仍处理后续帧', async () => {

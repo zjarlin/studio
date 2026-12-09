@@ -4,6 +4,11 @@ import type { OrmSession } from '@zjarlin/grm-db/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
+import {
+  clearTelemetrySampleListeners,
+  subscribeTelemetrySampleEvents,
+  type TelemetrySampleEvent,
+} from '../runtime/telemetry-event-bus.ts'
 
 /**
  * 推送入站落库（`PushIngestionService`）跑真 SQLite。
@@ -49,7 +54,7 @@ function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction'>; raw: D
   const db: Pick<Db, 'dialect' | 'query' | 'transaction'> = {
     dialect: () => 'sqlite',
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
-      if (/^\s*select/i.test(text)) {
+      if (/^\s*select/i.test(text) || /\breturning\b/i.test(text)) {
         const rows = raw.query(text).all(...(params as never[])) as R[]
         return { rows, rowCount: rows.length }
       }
@@ -115,6 +120,58 @@ function seed(raw: Database, options: {
 const PAYLOAD = JSON.stringify({ ts: 1_724_428_800_000, points: [{ source: 'point005', value: 12.5 }] })
 
 describe('PushIngestionService 落库', () => {
+  test('提交后只派发推进 latest 的样本，节点与设备编号保持原口径', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const events: TelemetrySampleEvent[] = []
+    const unsubscribe = subscribeTelemetrySampleEvents((sample) => events.push(sample))
+    try {
+      const service = new PushIngestionService(db)
+      await service.ingestConnection('21', 'topic', PAYLOAD)
+      expect(events).toHaveLength(1)
+      expect(events[0]).toEqual({
+        nodeId: '51',
+        deviceId: '11',
+        tenantId: '99',
+        identifiers: ['property-05'],
+        samples: [{
+          identifier: 'property-05',
+          value: 12.5,
+          quality: 'OK',
+          sourceTimeMillis: 1_724_428_800_000,
+          error: null,
+        }],
+        atMillis: expect.any(Number),
+      })
+
+      // 同一时间戳重放不会推进 latest，因此不能再触发一遍同一批规则。
+      await service.ingestConnection('21', 'topic', PAYLOAD)
+      expect(events).toHaveLength(1)
+    } finally {
+      unsubscribe()
+      clearTelemetrySampleListeners()
+    }
+  })
+
+  test('更旧的样本只追加历史，不推进 latest，也不发规则事件', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const events: TelemetrySampleEvent[] = []
+    const unsubscribe = subscribeTelemetrySampleEvents((sample) => events.push(sample))
+    try {
+      const service = new PushIngestionService(db)
+      await service.ingestConnection('21', 'topic', PAYLOAD)
+      const older = JSON.stringify({ ts: 1_724_428_700_000, points: [{ source: 'point005', value: 9 }] })
+      await service.ingestConnection('21', 'topic', older)
+      // 基线成功样本已经派发一次；更旧样本只写历史，不再派发。
+      expect(events).toHaveLength(1)
+      expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(2)
+    } finally {
+      unsubscribe()
+      clearTelemetrySampleListeners()
+    }
+  })
+
   test('按绑定写历史与 latest，租户取绑定表的配置归属（MQTT 路径）', async () => {
     const { db, raw } = memoryDb()
     seed(raw)

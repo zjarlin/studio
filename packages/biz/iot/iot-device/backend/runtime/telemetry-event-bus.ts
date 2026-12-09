@@ -17,7 +17,24 @@ export interface TelemetrySampleEvent {
   readonly tenantId: string | null
   /** 本批实际写入 latest 的点位标识；对应事实码 `device.telemetry.<identifier>`。 */
   readonly identifiers: readonly string[]
+  /**
+   * 本批已提交的样本快照。旧协议推送接入写的是 `iot_telemetry_latest`，规则引擎的
+   * 当前值查询只读聚合 latest；携带快照后，本次 `EVENT` 执行使用这份值，不会
+   * 触发规则却读回空事实或另一条管道的旧值。
+   *
+   * 轮询采集写完聚合 latest 后不填此字段，派发器仍按既有当前值查询读取。
+   */
+  readonly samples?: readonly TelemetrySampleValue[] | undefined
   readonly atMillis: number
+}
+
+/** 一个已提交点位的最新样本，形状与规则求值器的 JSON 值口径一致。 */
+export interface TelemetrySampleValue {
+  readonly identifier: string
+  readonly value: unknown
+  readonly quality: string
+  readonly sourceTimeMillis?: number | null | undefined
+  readonly error?: string | null | undefined
 }
 
 /**

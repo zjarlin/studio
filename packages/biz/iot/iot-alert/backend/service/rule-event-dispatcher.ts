@@ -22,7 +22,22 @@ export interface RuleTelemetryEvent {
   readonly deviceId: string
   readonly tenantId: string | null
   readonly identifiers: readonly string[]
+  /**
+   * 旧协议推送已提交的样本快照。该通道写 `iot_telemetry_latest`，而规则引擎的
+   * 当前值读取只查聚合 latest；没有快照时本次规则会读回空值或另一条管道的旧值。
+   * 轮询采集自带聚合 latest，不传此字段。
+   */
+  readonly samples?: readonly RuleTelemetrySampleValue[] | undefined
   readonly atMillis: number
+}
+
+/** 推送接入的一个已提交点位快照；字段形状与 iot-device 的总线事件一致。 */
+export interface RuleTelemetrySampleValue {
+  readonly identifier: string
+  readonly value: unknown
+  readonly quality: string
+  readonly sourceTimeMillis?: number | null | undefined
+  readonly error?: string | null | undefined
 }
 
 /** 一条已提交的采集事件；形状与 `iot-device` 的总线事件一致，不产生包依赖。 */
@@ -54,6 +69,26 @@ export interface RuleEventDispatchResult {
 
 /** 进程内已提交事件的保留上限；只用于重复投递折叠，不承担持久化游标职责。 */
 const OBSERVED_DISPATCH_CACHE_LIMIT = 4096
+
+/**
+ * 推送样本 → 本次 EVENT 执行的遥测事实覆盖。
+ *
+ * 轮询采集没有 `samples`，必须保持 undefined，让规则引擎继续读聚合 latest。
+ * 推送接入有样本时只覆盖本批点位；没有列入本批的遥测事实仍来自 latest。
+ */
+function telemetryFactsOf(
+  samples: readonly RuleTelemetrySampleValue[] | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+  if (samples === undefined || samples.length === 0) return undefined
+  const facts: Record<string, unknown> = {}
+  for (const sample of samples) {
+    const identifier = sample.identifier.trim()
+    if (identifier === '') continue
+    const normalized = eventFactValues('', sample.value)
+    facts[`${TELEMETRY_CODE_PREFIX}${identifier}`] = normalized['device.event..value'] ?? null
+  }
+  return Object.keys(facts).length === 0 ? undefined : facts
+}
 
 /**
  * 单条规则版本的执行租约。
@@ -99,6 +134,7 @@ export class RuleEventDispatcher {
     if (event.nodeId === '' || changed.size === 0) {
       return { scanned: 0, executed: 0, failed: 0 }
     }
+    const facts = telemetryFactsOf(event.samples)
     const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
     let failed = 0
@@ -123,6 +159,7 @@ export class RuleEventDispatcher {
           mode: 'EVENT',
           nodeIds: [event.nodeId],
           limit: 20,
+          ...(facts === undefined ? {} : { facts }),
           tenantId: event.tenantId,
         })
         executed += 1

@@ -11,6 +11,7 @@ export {
 export {
   RuleEventDispatcher,
   type RuleTelemetryEvent,
+  type RuleTelemetrySampleValue,
   type RuleObservedEvent,
   type RuleEventDispatchResult,
 } from './service/rule-event-dispatcher.ts'
