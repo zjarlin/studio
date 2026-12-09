@@ -153,6 +153,24 @@ describe('PushIngestionService 落库', () => {
     }
   })
 
+  test('设备图节点缺失时仍写遥测，只是不派发无法定位设备的事件', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    raw.run('DELETE FROM iot_node')
+    const events: TelemetrySampleEvent[] = []
+    const unsubscribe = subscribeTelemetrySampleEvents((sample) => events.push(sample))
+    try {
+      const service = new PushIngestionService(db)
+      expect((await service.ingestConnection('21', 'topic', PAYLOAD)).accepted).toBe(1)
+      // 旧设备可能尚未补图节点。接入数据不能因此整帧失败；没有节点时只跳过规则派发。
+      expect(events).toHaveLength(0)
+      expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+    } finally {
+      unsubscribe()
+      clearTelemetrySampleListeners()
+    }
+  })
+
   test('更旧的样本只追加历史，不推进 latest，也不发规则事件', async () => {
     const { db, raw } = memoryDb()
     seed(raw)

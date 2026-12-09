@@ -231,7 +231,7 @@ export class PushIngestionService {
       + `CAST(db.id AS TEXT) AS connection_binding_id, db.capability_key AS connection_capability_key, `
       + `db.configuration AS connection_configuration `
       + `FROM iot_thing_binding tb JOIN iot_driver_binding db ON db.id = tb.connection_binding_id `
-      + `JOIN iot_node n ON n.id = (SELECT MIN(device_node.id) FROM iot_node device_node `
+      + `LEFT JOIN iot_node n ON n.id = (SELECT MIN(device_node.id) FROM iot_node device_node `
       + `WHERE device_node.source_type = ? `
       + `AND CAST(device_node.source_id AS TEXT) = CAST(tb.owner_node_id AS TEXT) `
       + `AND device_node.archived = ?) `
@@ -406,6 +406,9 @@ export class PushIngestionService {
       if (oldest === undefined) break
       this.dispatchedSamples.delete(oldest)
     }
+    // 历史设备可能还没有 DEVICE 图节点。规则引擎无法定位设备时只跳过总线，
+    // 不能把已经提交的遥测回滚，更不能让后续帧持续被判为接入失败。
+    if (route.nodeId === '') return
     emitTelemetrySampleEvent({
       nodeId: route.nodeId,
       deviceId: route.deviceId,
