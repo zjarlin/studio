@@ -363,6 +363,41 @@ describe('补扫读取阶段异常', () => {
   })
 })
 
+describe('补扫关闭等待在途轮次', () => {
+  test('在途读取失败时，并发 dispose 均正常完成且错误仍上报一次', async () => {
+    const fake = dbOf(ROWS)
+    const originalQueries = fake.db.queries
+    let rejectRead: ((error: Error) => void) | undefined
+    const blocked = {
+      ...fake.db,
+      queries: (...args: Parameters<Db['queries']>) => {
+        const port = originalQueries(...args)
+        return {
+          ...port,
+          range: async (...rangeArgs: Parameters<typeof port.range>) => {
+            await new Promise<never>((_resolve, reject) => {
+              rejectRead = reject
+            })
+            return await port.range(...rangeArgs)
+          },
+        }
+      },
+    } as Db
+    const errors: unknown[] = []
+    const scanner = new RuleEventReplayScanner(blocked, new RecordingDispatcher() as never)
+
+    scanner.start({ lookbackMillis: 1, batchSize: 10 }, 60_000, (error) => errors.push(error))
+    const firstDispose = scanner.dispose()
+    const secondDispose = scanner.dispose()
+    rejectRead?.(new Error('在途读取失败'))
+
+    await expect(firstDispose).resolves.toBeUndefined()
+    await expect(secondDispose).resolves.toBeUndefined()
+    expect(errors).toHaveLength(1)
+    expect((errors[0] as Error).message).toBe('在途读取失败')
+  })
+})
+
 /** 重试通道的 `oneOf(id)`：其余 filters 形状（发现通道的 isNull）交给调用方解释。 */
 function idsFromFilters(filters: readonly unknown[] | undefined): string[] | null {
   if (filters === undefined || filters.length === 0) return null

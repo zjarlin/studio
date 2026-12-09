@@ -151,9 +151,21 @@ export class RuleEventReplayScanner {
       clearInterval(this.timer)
       this.timer = undefined
     }
-    this.onError = undefined
     const current = this.current
-    return current === undefined ? Promise.resolve() : current.then(() => undefined)
+    if (current === undefined) {
+      this.onError = undefined
+      return Promise.resolve()
+    }
+    // 本轮失败已由 runTick 交给 onError；这里只等待工作结束，不能把已经上报的
+    // 错误再抛给清理流程，否则宿主会跳过后续的事件 drain 与连接关闭。
+    return current.then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      // 在途轮次结束前保留错误回调，避免 dispose 与读取失败竞态时吞掉诊断；
+      // 轮次结束后再释放引用。
+      if (this.current === undefined) this.onError = undefined
+    })
   }
 
   private async runTick(options: RuleEventReplayOptions): Promise<void> {

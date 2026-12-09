@@ -61,7 +61,7 @@
 - **建项结果为 Bad 必须当失败**：`CreateMonitoredItems` 返回 Bad 时 node-opcua 已同步发出
   `err` 并移除监听器，事后挂 `changed` 只会得到「建订成功但永远收不到事件」。Value 与
   Event 两条路径都检查 `item.statusCode`，Bad 时 terminate 新项并抛错。
-- 事件订阅的自愈仍由 worker 的退避重连驱动（collection-worker 的 `pollEventBinding`）；
+- 事件订阅的自愈仍由 worker 的退避重连驱动（collection-worker 的 `pollEventSubscription`）；
   这里保证它能看到失效状态，不负责自行重连。
 
 ## 不能做的事

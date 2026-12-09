@@ -65,9 +65,21 @@ export class RuleScheduler {
       clearInterval(this.timer)
       this.timer = undefined
     }
-    this.onError = undefined
     const current = this.current
-    return current === undefined ? Promise.resolve() : current.then(() => undefined)
+    if (current === undefined) {
+      this.onError = undefined
+      return Promise.resolve()
+    }
+    // 当前 Promise 只表示在途轮次是否结束。无论该轮成功还是失败，清理都必须
+    // 继续；失败结果仍由直接调用 tick() 的 caller 或后台 onError 负责观察。
+    return current.then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      // 定时器已停止后，只让本轮收尾继续使用错误回调；本轮内的规则失败不应
+      // 因为 dispose 先到而被静默丢弃。
+      if (this.current === undefined) this.onError = undefined
+    })
   }
 
   /**
