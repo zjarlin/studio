@@ -641,9 +641,12 @@ export class TelemetryQueryService {
     // 实测 `?id=abc&after=abc` 报「产品或设备标识不合法」，不是游标错误。
     const nodeParam = await this.nodeOf(kind, id, tenantId)
     const cursor = eventCursorOf(after)
-    const rows = await this.rowsOf<EventRow>(EVENT, [
+    // 上限必须下推成 SQL LIMIT。`list()` + `slice()` 虽然后果看似相同，却会先把游标
+    // 之后的所有事件读回进程，事件积压时内存随积压量增长；SSE 每秒轮询一次，这个
+    // 放大还会持续发生。端口能表达固定上限，因此这里用 `range()`，不再在 JS 里截断。
+    const rows = await this.db.queries<EventRow>(EVENT, [
       'id', 'interactionKey', 'source', 'sourceChannel', 'sourceTime', 'receivedAt', 'data',
-    ], {
+    ]).range({
       filters: [
         { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
       ],
@@ -652,8 +655,9 @@ export class TelemetryQueryService {
       // 传十进制字符串：两方言都能按 bigint 列的 affinity 解析，不用 PG 专有的 `::bigint`。
       where: greaterThan('id', cursor),
       orders: [{ property: 'id', direction: 'asc' }],
+      limit: EVENT_LIMIT,
     })
-    return rows.slice(0, EVENT_LIMIT).map((row) => ({
+    return rows.map((row) => ({
       id: text(row.id),
       key: text(row.interactionKey),
       source: text(row.source),

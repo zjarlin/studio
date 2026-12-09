@@ -1358,6 +1358,30 @@ describe('运行时查询（真 sql.js）', () => {
     })
   })
 
+  test('events：200 条上限下推到 SQL，下一游标可继续推进', async () => {
+    // `events()` 在协议上固定返回最多 200 条。若先无上限 `list()` 再在 JS 里截断，
+    // 游标之后的全部积压事件都会被读进进程；事件持续高频时，SSE 每秒轮询都会重复
+    // 这次放大。这里插 205 行，并断言前 200 条的末条可作下一批游标。
+    await withFixture(async ({ db }) => {
+      for (let index = 1; index <= 205; index += 1) {
+        await insertFor(db, `INSERT INTO iot_observed_event(
+          id, device_node_id, tenant_id, configuration_revision,
+          interaction_key, source, received_at
+        ) VALUES (?,?,?,?,?,?,?)`, [
+          String(index), OWNER, 7, '3', `event-${index}`, 'mqtt', 1_800_000_000_000 + index,
+        ])
+      }
+      const telemetry = new TelemetryQueryService(db, new AssemblyViewService(db))
+      const first = await telemetry.events('device', DEVICE, '7', '0')
+      expect(first).toHaveLength(200)
+      expect(first[0]?.id).toBe('1')
+      expect(first.at(-1)?.id).toBe('200')
+
+      const second = await telemetry.events('device', DEVICE, '7', first.at(-1)?.id)
+      expect(second.map((row) => row.id)).toEqual(['201', '202', '203', '204', '205'])
+    })
+  })
+
   test('events：游标判据按 Kotlin `toLongOrNull` + `>= 0`，不做 trim', async () => {
     // 冻结 Kotlin：
     //   val cursor = after?.let { requireNotNull(it.toLongOrNull()) { "事件游标无效" } } ?: 0
