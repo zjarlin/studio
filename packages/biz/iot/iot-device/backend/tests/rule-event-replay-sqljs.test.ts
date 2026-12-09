@@ -1,0 +1,190 @@
+/**
+ * 已提交事件补扫在**真 sql.js** 上的实体映射。
+ *
+ * ## 为什么不能只测 `eventOf()` 或 `queries()` 桩
+ *
+ * 补扫读取的是 `IotObservedEvent` 描述符上的列：
+ *
+ * - `id` / `deviceNodeId` / `tenantId` 是 `bigint`，`queries()` 会投影成
+ *   `cast(... as text)`；
+ * - `sourceTime` / `receivedAt` 标了 `readAs: 'text'`，同样投影成文本；
+ * - SQLite 的 `TIMESTAMP` 实际存整数毫秒，于是 `cast` 之后交回的是
+ *   `"1900000000000"` 而不是 ISO 文本；
+ * - `data` 是 TEXT，经 `parseJsonPreservingNumbers()` 保真成对象。
+ *
+ * 任何一层换成手写行都会掩盖缺陷。这里建真表、插真行、让真实 `Db.queries()`
+ * 按描述符投影，只把派发器换成记录器 —— 补扫器的读取与归一整条链路都跑真代码。
+ *
+ * ## 为什么放在 `iot-device` 而不是 `iot-alert`
+ *
+ * 事件表与它的实体描述符属于本包；规则包刻意不依赖本包，只按字段形状声明
+ * `RuleObservedEvent`。本包 `devDependencies` 已带 `sql.js`，规则包的测试不因此
+ * 多出一条对采集包的运行期依赖。
+ */
+import initSqlJs from 'sql.js'
+import { describe, expect, test } from 'bun:test'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { grmModelOf } from '@zjarlin/entity-model/backend'
+import {
+  Db,
+  namingOverridesOfDescriptors,
+  splitModelsOfDescriptors,
+  type ModelDescriptor,
+} from '@zjarlin/grm-db/backend'
+import type { RuleEventDispatchResult, RuleObservedEvent } from '../../../iot-alert/backend/service/rule-event-dispatcher.ts'
+import { RuleEventReplayScanner } from '../../../iot-alert/backend/service/rule-event-replay.ts'
+import { IotObservedEvent } from '../assembly-entities.ts'
+
+/**
+ * 只注册事件表。
+ *
+ * 本用例只建 `iot_observed_event` 一张表；直接取 `IotObservedEvent` 而不是
+ * 整包实体，避免某天别的表改了主键形状时这条用例跟着无关地抖动。
+ */
+const DESCRIPTORS: readonly ModelDescriptor[] = [grmModelOf(IotObservedEvent)]
+
+/**
+ * 建表逐字照 SQLite 迁移 `V20260927_020000__iot_assembly.sql`。
+ *
+ * `source_time` / `received_at` 在迁移里是 `TIMESTAMP`。SQLite 没有原生时间类型，
+ * 采集侧写入的是整数毫秒，所以这里的种子也写整数。
+ */
+const SCHEMA = `CREATE TABLE iot_observed_event (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_node_id INTEGER NOT NULL,
+  tenant_id INTEGER,
+  configuration_revision TEXT NOT NULL,
+  interaction_key TEXT NOT NULL,
+  source TEXT NOT NULL,
+  source_time TIMESTAMP,
+  received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+  data TEXT
+)`
+
+/** 记录补扫交给派发器的事件；不启动规则库。 */
+class RecordingDispatcher {
+  readonly batches: RuleObservedEvent[][] = []
+
+  async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+    this.batches.push([...events])
+    return { scanned: events.length, executed: events.length, failed: 0 }
+  }
+}
+
+interface Fixture {
+  readonly db: Db
+  readonly raw: initSqlJs.Database
+  readonly dispose: () => Promise<void>
+}
+
+async function openDatabase(): Promise<Fixture> {
+  const SQL = await initSqlJs()
+  const raw = new SQL.Database()
+  const root = new Context()
+  const fiber: Fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
+  })
+  const db = root.grmDb
+  const { models } = splitModelsOfDescriptors(DESCRIPTORS)
+  db.registerModels('iot-rule-event-replay-tests', models)
+  await db.ready()
+  await db.connection().query(SCHEMA)
+  return {
+    db,
+    raw,
+    dispose: async () => {
+      await fiber.dispose()
+    },
+  }
+}
+
+/**
+ * 19 位事件编号与租户编号都越过 double 精度。
+ *
+ * 低三位非零才能看出舍入：`Number('9007199254740993')` 先变成
+ * `9007199254740992`。租户同理，用来证明 `tenantId` 没在投影里过 `Number()`。
+ */
+const EVENT_ID = '9007199254740993'
+const TENANT_ID = '9007199254740995'
+const NODE_ID = '9007199254740997'
+// 固定为「模块加载前的最近一分钟」，避免写死未来时刻；回看窗口按 1 小时取。
+const RECEIVED_AT = Date.now() - 60_000
+const SOURCE_TIME = RECEIVED_AT - 333
+
+function seed(fixture: Fixture): void {
+  fixture.raw.run(
+    `INSERT INTO iot_observed_event(
+       id, device_node_id, tenant_id, configuration_revision,
+       interaction_key, source, source_time, received_at, data
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [EVENT_ID, NODE_ID, TENANT_ID, '5', 'alarm', 'opcua', SOURCE_TIME, RECEIVED_AT,
+      '{"Severity":500,"Message":"泵过载"}'],
+  )
+  // 第二条：源时间缺席、载荷是标量，且落库时间就在回看窗口内。
+  fixture.raw.run(
+    `INSERT INTO iot_observed_event(
+       id, device_node_id, tenant_id, configuration_revision,
+       interaction_key, source, source_time, received_at, data
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['9007199254740994', NODE_ID, null, '5', 'highPressure', 'POLLING', null, Date.now() - 30_000, '30'],
+  )
+}
+
+describe('已提交事件补扫（真 sql.js）', () => {
+  test('真实描述符投影：19 位编号保持文本，毫秒时间不经 Date.parse 归零', async () => {
+    const fixture = await openDatabase()
+    try {
+      seed(fixture)
+      const dispatcher = new RecordingDispatcher()
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+
+      // 回看窗口覆盖第一条的落库时间，并允许第二条（Date.now()）进入。
+      const result = await scanner.tick({ lookbackMillis: 60 * 60 * 1000, batchSize: 10 })
+
+      expect(result).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
+      expect(dispatcher.batches).toHaveLength(1)
+      const [first, second] = dispatcher.batches[0] ?? []
+      expect(first).toEqual({
+        eventId: EVENT_ID,
+        nodeId: NODE_ID,
+        deviceId: '',
+        tenantId: TENANT_ID,
+        key: 'alarm',
+        source: 'opcua',
+        sourceTimeMillis: SOURCE_TIME,
+        receivedAtMillis: RECEIVED_AT,
+        data: { Severity: 500, Message: '泵过载' },
+      })
+      expect(second?.eventId).toBe('9007199254740994')
+      expect(second?.tenantId).toBeNull()
+      expect(second?.sourceTimeMillis).toBeNull()
+      // 这条的 receivedAt 是 `Date.now()`，只断言它是一个可用的毫秒值；修前会
+      // 因文本解析失败退回 0，表现为「补扫看到的事件发生在 1970 年」。
+      expect(second?.receivedAtMillis).toBeGreaterThan(0)
+      expect(second?.data).toBe(30)
+      // 第二条也进入了同一轮，说明时间窗不是只读到第一条就停。
+      expect(first?.receivedAtMillis).toBe(RECEIVED_AT)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('第二轮按事件编号游标读取，不重复派发同一批', async () => {
+    const fixture = await openDatabase()
+    try {
+      seed(fixture)
+      const dispatcher = new RecordingDispatcher()
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+      const options = { lookbackMillis: 60 * 60 * 1000, batchSize: 10 }
+
+      await scanner.tick(options)
+      const second = await scanner.tick(options)
+
+      expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
+      expect(dispatcher.batches).toHaveLength(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})

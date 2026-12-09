@@ -168,6 +168,34 @@ export class RuleEventDispatcher {
   }
 
   /**
+   * 扫描补发：把已提交但可能没来得及派发的事件重新送入派发器。
+   *
+   * 这段路径只解决「事件已提交、进程内总线派发前崩溃」的窗口。调用方从
+   * `iot_observed_event` 读出事件原文后调用这里，`dispatchObserved()` 仍按
+   * `eventId` 做进程内折叠，跨重启的正确性由 `iot_rule_event_consume` 的
+   * CLAIMED/COMPLETED 账本保证。
+   */
+  async replayObserved(
+    events: readonly RuleObservedEvent[],
+    onError?: (error: unknown, versionId: string) => void,
+  ): Promise<RuleEventDispatchResult> {
+    let scanned = 0
+    let executed = 0
+    let failed = 0
+    for (const event of events) {
+      const result = await this.dispatchObserved(event, onError)
+      scanned += result.scanned
+      executed += result.executed
+      failed += result.failed
+      // 单条版本失败在 `dispatchObserved()` 内部已被折叠成 `failed`，不会向
+      // 调用方抛出。补扫必须把它当成「本批未全部成功」，否则游标推进会把这批
+      // 失败事件留在窗口之外。这里显式停下，让调用方保留原游标。
+      if (result.failed > 0) break
+    }
+    return { scanned, executed, failed }
+  }
+
+  /**
    * 单轮派发主体：只跑尚未成功执行过的相关规则版本。
    *
    * 本轮成功或失败的版本分别更新成功集合：失败版本不在集合里，下一次重放会重新

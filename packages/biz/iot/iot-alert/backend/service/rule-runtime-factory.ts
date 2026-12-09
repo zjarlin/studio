@@ -30,6 +30,11 @@ import { NotifyResolveService } from './notify-resolve-service.ts'
 import { RuleEngineService } from './rule-engine-service.ts'
 import { RuleEventDispatcher, type RuleObservedEvent, type RuleTelemetryEvent } from './rule-event-dispatcher.ts'
 import {
+  RULE_EVENT_REPLAY_INTERVAL_MILLIS,
+  RuleEventReplayScanner,
+  type RuleEventReplayOptions,
+} from './rule-event-replay.ts'
+import {
   attachRuleEventRuntime,
   type RuleEventRuntimeAttachment,
   type RuleEventRuntimeLogger,
@@ -41,7 +46,7 @@ import { RuleStore } from './rule-store.ts'
 /** 独立进程只用到 `Db` 的参数化查询、方言与事务面。 */
 export type RuleRuntimeDb = Pick<
   Db,
-  'connection' | 'dialect' | 'query' | 'transaction'
+  'connection' | 'dialect' | 'query' | 'queries' | 'transaction'
 >
 
 export interface CreateRuleRuntimeOptions {
@@ -59,6 +64,14 @@ export interface CreateRuleRuntimeOptions {
    * 但两份定时器只会在本进程里互相跳过，没有必要。
    */
   readonly scheduleIntervalMillis?: number | null
+  /**
+   * 事件补扫策略；缺省为最近 10 分钟、每批 500 条、每 60 秒一轮。
+   *
+   * 缺省不启动，避免嵌入方已经由 Cordis 生命周期装了同一份补扫器时同进程起
+   * 两份。独立 worker 与宿主都显式传值；传 `null` 表示明确关闭。跨进程互斥
+   * 不在这一层：真正的去重仍是 `iot_rule_event_consume` 的版本级 claim。
+   */
+  readonly eventReplay?: RuleEventReplayOptions | null
 }
 
 /** 独立进程的规则运行时：事件订阅与周期复判都已启动，`dispose()` 幂等。 */
@@ -67,6 +80,8 @@ export interface RuleRuntime {
   readonly engine: RuleEngineService
   readonly scheduler: RuleScheduler
   readonly notification: NotificationDispatcher
+  /** 事件补扫器；`eventReplay: null` 时仍返回实例，但不会启动定时器。 */
+  readonly replay: RuleEventReplayScanner
   /**
    * 释放运行时并等待在途一轮周期复判收尾。
    *
@@ -101,12 +116,24 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
     ruleStore,
     engine,
   )
+  const replay = new RuleEventReplayScanner(
+    db as unknown as ConstructorParameters<typeof RuleEventReplayScanner>[0],
+    dispatcher,
+  )
   const interval = options.scheduleIntervalMillis === undefined
     ? undefined
     : options.scheduleIntervalMillis
   if (interval !== null) {
     if (interval === undefined) scheduler.start(undefined, logSchedulerError(options.logger))
     else scheduler.start(interval, logSchedulerError(options.logger))
+  }
+  const eventReplay = options.eventReplay
+  if (eventReplay !== undefined && eventReplay !== null) {
+    replay.start(
+      eventReplay,
+      RULE_EVENT_REPLAY_INTERVAL_MILLIS,
+      logReplayError(options.logger),
+    )
   }
 
   let disposal: Promise<void> | undefined
@@ -115,13 +142,15 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
     engine,
     scheduler,
     notification: notifications,
+    replay,
     dispose(): Promise<void> {
       disposal ??= (async () => {
         // 先停事件订阅并等已经开始的派发落定：从这一刻起没有新的派发进入引擎，
         // 已进入引擎的规则执行也必须写完告警与执行记录，才能让调用方关库。
         await attachment.drain()
-        // 再等已经在跑的周期复判结束；两条路径都可能写告警与执行记录，
-        // 必须在调用方关闭数据库连接之前收尾。
+        // 再停补扫与周期复判；三条路径都可能写告警与执行记录，
+        // 必须在调用方关闭数据库连接之前收尾。补扫先停，避免它继续读事件表。
+        await replay.dispose()
         await scheduler.dispose()
       })()
       return disposal
@@ -147,6 +176,18 @@ function logSchedulerError(
   }
 }
 
+
+/** 补扫整轮失败进日志；单条事件与版本失败由派发器自己的错误口记录。 */
+function logReplayError(
+  logger: RuleEventRuntimeLogger | undefined,
+): ((error: unknown) => void) | undefined {
+  if (logger === undefined) return undefined
+  return (error) => {
+    logger.warn('已提交事件补扫失败', {
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
 
 /** 独立进程的通知派发链：站内信真落库，其余渠道明确失败。 */
 function createStandaloneNotificationDispatcher(db: RuleRuntimeDb): NotificationDispatcher {

@@ -15,6 +15,13 @@ export {
   type RuleEventDispatchResult,
 } from './service/rule-event-dispatcher.ts'
 export {
+  RuleEventReplayScanner,
+  DEFAULT_RULE_EVENT_REPLAY_OPTIONS,
+  RULE_EVENT_REPLAY_INTERVAL_MILLIS,
+  type RuleEventReplayOptions,
+  type RuleEventReplayTickResult,
+} from './service/rule-event-replay.ts'
+export {
   createRuleRuntime,
   type CreateRuleRuntimeOptions,
   type RuleRuntime,
