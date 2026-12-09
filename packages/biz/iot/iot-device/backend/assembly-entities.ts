@@ -237,7 +237,7 @@ export const IotConnectionCollectionState = defineEntity(
   },
 )
 
-/** `iot_observed_event` —— 采集到的事件流，id 单调递增可作增量游标。 */
+/** `iot_observed_event` —— 采集到的事件流，尚未完成规则派发的行由持久标记发现。 */
 export const IotObservedEvent = defineEntity(
   'IotObservedEvent',
   'iot_observed_event',
@@ -254,6 +254,8 @@ export const IotObservedEvent = defineEntity(
     data: { type: 'varchar', nullable: true, readAs: 'text' },
     // 一次逻辑事件在采集 worker 内生成，数据库重试复用；历史行回填 legacy:<id>。
     deliveryKey: { type: 'varchar', name: 'delivery_key', nullable: true },
+    // 相关规则版本全部成功后才写入；NULL 是待补扫状态，不用 identity 编号推断提交顺序。
+    ruleDispatchedAt: { type: 'varchar', name: 'rule_dispatched_at', nullable: true, readAs: 'text' },
   },
 )
 

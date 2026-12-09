@@ -76,6 +76,9 @@ export interface AppendObservedEventResult {
  */
 export interface OperationDb extends Pick<Db, 'dialect' | 'query' | 'transaction'> {}
 
+/** 进程内已发总线的投递键上限；只折叠重复确认，不承担持久派发状态。 */
+const OBSERVED_BUS_DELIVERY_LIMIT = 4096
+
 export class RuntimeTelemetryStore {
   /**
    * 历史压缩缓冲：**单实例跨设备共用**。
@@ -90,6 +93,14 @@ export class RuntimeTelemetryStore {
     // 只有数值参与拟合；`null`/非数值点由缓冲自己按「不可拟合」处理并原样保留。
     value: (sample) => (typeof sample.value === 'number' && Number.isFinite(sample.value) ? sample.value : null),
   })
+
+  /**
+   * 本实例已经向总线发过的逻辑投递键。
+   *
+   * 冲突读回仍要返回 `eventId`，供调用方确认落库；但同一行不能因为调用方重试
+   * 或另一实例先插入而再次触发规则。缓存按插入顺序淘汰，不承担跨进程去重。
+   */
+  private readonly emittedObservedDeliveries = new Set<string>()
 
   constructor(private readonly db: OperationDb) {}
 
@@ -426,8 +437,27 @@ export class RuntimeTelemetryStore {
     })
     // transaction() 成功返回即已提交。事件总线在提交后发出，避免规则看到回滚行；
     // 订阅方抛错由总线吞掉，不能把已提交事件变成调用方的失败。
-    if (outcome !== null) emitObservedEventCommitted(outcome)
+    if (outcome !== null) this.emitObservedEventOnce(outcome, event.deliveryKey)
     return outcome
+  }
+
+  /**
+   * 提交后发一次事件总线，并按投递键折叠同一 store 实例内的重复确认。
+   *
+   * COMMIT 回执丢失时第一次调用不会走到这里，第二次冲突读回必须补发；一旦补发
+   * 过，再重试同一投递键只返回既有行，不再重复触发规则。缓存有界，避免高频事件
+   * 长期占用内存。
+   */
+  private emitObservedEventOnce(event: AppendObservedEventResult, deliveryKey: string): void {
+    const key = `${event.nodeId}:${deliveryKey}`
+    if (this.emittedObservedDeliveries.has(key)) return
+    this.emittedObservedDeliveries.add(key)
+    while (this.emittedObservedDeliveries.size > OBSERVED_BUS_DELIVERY_LIMIT) {
+      const oldest = this.emittedObservedDeliveries.values().next()
+      if (oldest.done === true) break
+      this.emittedObservedDeliveries.delete(oldest.value)
+    }
+    emitObservedEventCommitted(event)
   }
 
   /**

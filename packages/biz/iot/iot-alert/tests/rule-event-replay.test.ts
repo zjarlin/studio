@@ -1,10 +1,10 @@
 /**
- * 已提交事件补扫：读取判据、时间归一、游标推进与不重复读取。
+ * 已提交事件补扫：持久派发标记、晚提交发现、失败重试与环形轮转。
  *
- * 这里用一个 `queries()` 桩只替换数据库，派发器也是记录器；真实实体映射与
- * SQLite 方言投影由 `iot-device/backend/tests/rule-event-replay-sqljs.test.ts`
- * 用真 `sql.js` 钉住。规则执行本身由 `rule-event-dispatcher.test.ts` 与
- * 真实 PostgreSQL 用例覆盖。
+ * 这里用内存行集合模拟 `iot_observed_event`，只替换数据库的查询/标记写回；
+ * 派发器也是记录器。实体映射、真实 SQL 与方言投影由
+ * `iot-device/backend/tests/rule-event-replay-sqljs.test.ts` 用 sql.js 钉住，
+ * 真实 PostgreSQL identity 晚提交由 backend-ts 的 PG 用例覆盖。
  */
 import { describe, expect, test } from 'bun:test'
 import type { Db, QueryPort } from '@zjarlin/grm-db/backend'
@@ -14,64 +14,94 @@ import { RuleEventReplayScanner } from '../backend/service/rule-event-replay.ts'
 /** 记录每次派发收到的完整事件；返回固定结果，便于断言补扫传了什么。 */
 class RecordingDispatcher {
   readonly batches: RuleObservedEvent[][] = []
+  readonly results: RuleEventDispatchResult[] = []
   fail = false
   resultOverride: RuleEventDispatchResult | null = null
 
   async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
     if (this.fail) throw new Error('派发失败')
     this.batches.push([...events])
-    return this.resultOverride ?? { scanned: events.length, executed: events.length, failed: 0 }
+    return this.results.shift() ?? this.resultOverride ?? {
+      scanned: events.length,
+      executed: events.length,
+      failed: 0,
+    }
   }
 }
 
+interface FakeRow extends Record<string, unknown> {
+  ruleDispatchedAt: string | number | null
+}
+
+interface FakeDb {
+  readonly db: Db
+  readonly rows: FakeRow[]
+  readonly calls: Array<{ where: unknown; limit: number }>
+  readonly marks: string[]
+}
+
+/** 最小条件解释器：结构化 `isNull` filter 与可选的 `id > afterId` where。 */
+function pendingMatches(
+  filters: readonly unknown[] | undefined,
+  where: unknown,
+  row: FakeRow,
+): boolean {
+  if (!idsFromPendingFilter(filters).every(() => row.ruleDispatchedAt === null)) return false
+  if (where === undefined) return true
+  if (typeof where !== 'function') throw new Error('补扫的 where 不是条件构造器')
+  const table = {
+    id: {
+      gt(value: unknown) {
+        return { kind: 'gt' as const, value }
+      },
+    },
+  }
+  const predicate = (where as (target: typeof table) => unknown)(table) as
+    { kind: 'gt'; value: unknown }
+  if (predicate.kind !== 'gt') throw new Error(`不认识的补扫 where：${JSON.stringify(predicate)}`)
+  return compareDecimalIds(String(row.id), String(predicate.value)) > 0
+}
+
 /**
- * 最小 `queries()` 桩：只认本补扫用到的模型与判据。
+ * 以「未派发标记」为权威判据的内存库。
  *
- * 真实 `queries()` 会把 `data` 的 JSONB/TEXT 与 bigint 投影处理掉；这里必须
- * 让用例看到「原始行形状」，才能确认 `eventOf()` 自己做了时间归一与 JSON 保真。
- * 因此桩直接返回与迁移一致的列名，而不是伪造已构造好的 `RuleObservedEvent`。
+ * 读取时按 `rule_dispatched_at IS NULL` 与可选 `id > afterId` 过滤，标记写回后
+ * 后续轮不再返回同一行。编号按十进制字符串比较，全程不经过 Number。
  */
-function dbOf(rows: ReadonlyArray<Record<string, unknown>>): {
-  db: Db
-  calls: Array<{ filters: unknown; where: unknown; limit: number }>
-} {
-  const calls: Array<{ filters: unknown; where: unknown; limit: number }> = []
+function dbOf(input: ReadonlyArray<Record<string, unknown>>): FakeDb {
+  const rows: FakeRow[] = input.map((row) => ({
+    ...row,
+    ruleDispatchedAt: row.ruleDispatchedAt ?? null,
+  })) as FakeRow[]
+  const calls: Array<{ where: unknown; limit: number }> = []
+  const marks: string[] = []
   const port = {
-    async range(options: { filters?: unknown; where?: unknown; limit: number }) {
-      calls.push({
-        filters: options.filters,
-        where: options.where,
-        limit: options.limit,
-      })
-      return rows as never
+    async range(options: { filters?: readonly unknown[]; where?: unknown; limit: number }) {
+      calls.push({ where: options.where, limit: options.limit })
+      const ids = idsFromFilters(options.filters)
+      const candidates = ids === null
+        ? rows.filter((row) => pendingMatches(options.filters, options.where, row))
+        : rows.filter((row) => ids.includes(String(row.id)))
+      return candidates
+        .sort((left, right) => compareDecimalIds(String(left.id), String(right.id)))
+        .slice(0, options.limit) as never
     },
   } as unknown as QueryPort<Record<string, unknown>>
   const db = {
     dialect: () => 'sqlite' as const,
     queries: () => port,
-  } as unknown as Db
-  return { db, calls }
-}
-
-/** 执行扫描器交给 `queries()` 的 `id` 谓词，读出它用的是 `gt` 还是 `gte`。 */
-function cursorOf(where: unknown): { kind: 'gt' | 'gte'; value: unknown } {
-  if (typeof where !== 'function') throw new Error('没有编号谓词')
-  let cursor: { kind: 'gt' | 'gte'; value: unknown } | null = null
-  const table = {
-    id: {
-      gt(value: unknown) {
-        cursor = { kind: 'gt', value }
-        return value
-      },
-      gte(value: unknown) {
-        cursor = { kind: 'gte', value }
-        return value
-      },
+    async query(text: string, params: readonly unknown[] = []) {
+      const id = String(params[1] ?? '')
+      const row = rows.find((candidate) => String(candidate.id) === id)
+      if (/UPDATE iot_observed_event SET rule_dispatched_at/.test(text) && row?.ruleDispatchedAt === null) {
+        row.ruleDispatchedAt = params[0] as string | number
+        marks.push(id)
+        return { rows: [], rowCount: 1 }
+      }
+      return { rows: [], rowCount: 0 }
     },
-  }
-  ;(where as (target: typeof table) => unknown)(table)
-  if (cursor === null) throw new Error('编号谓词没有读取 id 列')
-  return cursor
+  } as unknown as Db
+  return { db, rows, calls, marks }
 }
 
 const ROWS: ReadonlyArray<Record<string, unknown>> = [
@@ -99,17 +129,18 @@ const ROWS: ReadonlyArray<Record<string, unknown>> = [
   },
 ]
 
-describe('已提交事件补扫', () => {
-  test('按窗口读取事件，编号与租户保持十进制文本，data 解析为对象', async () => {
+describe('已提交事件补扫（持久派发标记）', () => {
+  test('按未派发标记读取，编号与租户保持十进制文本，data 解析为对象', async () => {
     const dispatcher = new RecordingDispatcher()
-    const { db } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const fake = dbOf([
+      ...ROWS,
+      { ...ROWS[1]!, id: '9007199254740995', ruleDispatchedAt: 1 },
+    ])
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
 
     const result = await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
 
     expect(result).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
-    // 每条事件独立派发，派发器能按事件编号把失败与延后归位。
-    expect(dispatcher.batches).toHaveLength(2)
     expect(dispatcher.batches.flat()).toEqual([
       {
         eventId: '9007199254740993',
@@ -134,195 +165,139 @@ describe('已提交事件补扫', () => {
         data: 21,
       },
     ])
-    // 首轮必须同时带时间窗与批次上限；顺序按事件编号升序。
-    expect(dispatcher.batches[0]?.[0]?.eventId).toBe('9007199254740993')
+    expect(fake.marks).toEqual(['9007199254740993', '9007199254740994'])
+    // 首轮从最小编号开始，未派发条件走结构化 filter，不需要 ID 下界谓词。
+    expect(fake.calls[0]?.where).toBeUndefined()
   })
 
-  test('第二轮改用事件编号游标，不再重复按时间窗读取', async () => {
+  test('首轮只看到较大编号，较小晚提交编号下一轮仍被发现', async () => {
+    const fake = dbOf([ROWS[1]!])
     const dispatcher = new RecordingDispatcher()
-    const { db, calls } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 10 }
 
-    await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
-    await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
-
-    expect(calls).toHaveLength(2)
-    expect(calls[0]?.filters).toEqual([
-      { kind: 'gte', property: 'receivedAt', value: expect.any(Number) },
-    ])
-    // 第二轮必须没有 `filters`，改用 `where` 构造的 `id > cursor`。
-    expect(calls[1]?.filters).toBeUndefined()
-    expect(calls[1]?.where).toEqual(expect.any(Function))
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
-    expect(calls[1]?.limit).toBe(10)
-  })
-
-  test('空结果不调用派发器', async () => {
-    const dispatcher = new RecordingDispatcher()
-    const { db } = dbOf([])
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
-
-    expect(await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 }))
-      .toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
-    expect(dispatcher.batches).toHaveLength(0)
-  })
-
-  test('派发器抛错时逐条隔离，跨过回看窗口后仍按失败编号重试', async () => {
-    const dispatcher = new RecordingDispatcher()
-    dispatcher.fail = true
-    const { db, calls } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
-
-    // 第一轮：每条事件独立派发，失败者都进入编号重试集合。
-    await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 10 }))
-      .rejects.toThrow('派发失败')
-
-    dispatcher.fail = false
-    const result = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
-    expect(result.replayed).toBe(2)
-    expect(dispatcher.batches.map((batch) => batch[0]?.eventId)).toEqual([
-      '9007199254740993',
-      '9007199254740994',
-    ])
-
-    // 第二条读取是重试通道的 `oneOf` 精确编号，不依赖已过期的回看窗口；
-    // 第三条读取是没有新事件时的发现通道，使用最后已发现编号的严格大于游标。
-    expect(calls).toHaveLength(3)
-    expect(calls[1]?.filters).toEqual([{
-      kind: 'oneOf',
-      property: 'id',
-      value: ['9007199254740993', '9007199254740994'],
-    }])
-    expect(cursorOf(calls[2]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
-  })
-
-  test('单条版本失败只把该事件放入重试集合，发现游标照常推进', async () => {
-    class FirstFailsThenSucceedsDispatcher {
-      readonly calls: string[] = []
-      failedOnce = false
-
-      async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
-        const event = events[0]!
-        this.calls.push(event.eventId)
-        if (event.eventId === '9007199254740993' && !this.failedOnce) {
-          this.failedOnce = true
-          return { scanned: 1, executed: 0, failed: 1 }
-        }
-        return { scanned: 1, executed: 1, failed: 0 }
-      }
-    }
-    const dispatcher = new FirstFailsThenSucceedsDispatcher()
-    const { db, calls } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
-    const options = { lookbackMillis: 60_000, batchSize: 10 }
     await scanner.tick(options)
-    calls.length = 0
+    // identity 101 先提交、100 后提交：持久标记让第二轮重新查询未派发集合。
+    fake.rows.push({ ...ROWS[0]!, ruleDispatchedAt: null })
     const second = await scanner.tick(options)
-    // 桩数据库每轮都返回同一批行，第二轮会把已成功的第二条也重新交给派发器；
-    // 真实数据库会由发现游标过滤掉它，真实 sql.js 用例另行钉住。
-    expect(second).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
 
-    // 第二轮先精确重试失败事件，再走发现通道；调用编号 2、3 分别是这两次读取。
-    expect(dispatcher.calls).toEqual([
-      '9007199254740993',
-      '9007199254740994',
-      '9007199254740993',
-      '9007199254740994',
-    ])
-    expect(calls[0]?.filters).toEqual([{
-      kind: 'oneOf',
-      property: 'id',
-      value: ['9007199254740993'],
-    }])
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
+    expect(second.replayed).toBe(1)
+    expect(dispatcher.batches.flat().map((event) => event.eventId))
+      .toEqual(['9007199254740994', '9007199254740993'])
   })
 
-  test('外部租约延后的事件单独重试，解除后不重复派发已成功事件', async () => {
-    class DeferredDispatcher {
-      readonly calls: string[] = []
-      deferredOnce = false
+  test('新扫描器实例不靠进程内游标，仍从数据库发现未派发事件', async () => {
+    const fake = dbOf(ROWS)
+    const first = new RecordingDispatcher()
+    await new RuleEventReplayScanner(fake.db, first as never)
+      .tick({ lookbackMillis: 1, batchSize: 10 })
+    fake.rows.push({ ...ROWS[0]!, id: '9007199254740992', ruleDispatchedAt: null })
 
-      async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
-        const event = events[0]!
-        this.calls.push(event.eventId)
-        if (event.eventId === '9007199254740993' && !this.deferredOnce) {
-          this.deferredOnce = true
-          return { scanned: 1, executed: 0, failed: 0, deferred: 1 }
-        }
-        return { scanned: 1, executed: 1, failed: 0 }
-      }
-    }
-    const dispatcher = new DeferredDispatcher()
-    const { db, calls } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
-    const options = { lookbackMillis: 60_000, batchSize: 10 }
+    const second = new RecordingDispatcher()
+    const result = await new RuleEventReplayScanner(fake.db, second as never)
+      .tick({ lookbackMillis: 1, batchSize: 10 })
+
+    expect(result.replayed).toBe(1)
+    expect(second.batches.flat().map((event) => event.eventId)).toEqual(['9007199254740992'])
+  })
+
+  test('成功后才标记，第二轮不再返回已派发行', async () => {
+    const fake = dbOf(ROWS)
+    const dispatcher = new RecordingDispatcher()
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 10 }
+
     await scanner.tick(options)
-    calls.length = 0
-    // 桩数据库不执行游标过滤，因此第二轮同时看到重试事件与已成功的第二条；
-    // 真实数据库的第二轮只回后者之外的新行。
     const second = await scanner.tick(options)
-    expect(second).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
 
-    expect(dispatcher.calls).toEqual([
-      '9007199254740993',
-      '9007199254740994',
-      '9007199254740993',
-      '9007199254740994',
-    ])
-    expect(calls[0]?.filters).toEqual([{
-      kind: 'oneOf',
-      property: 'id',
-      value: ['9007199254740993'],
-    }])
+    expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
+    expect(fake.marks).toEqual(['9007199254740993', '9007199254740994'])
+    expect(fake.rows.every((row) => row.ruleDispatchedAt !== null)).toBe(true)
   })
 
-  test('首条事件永久失败时，发现通道仍推进并在下一轮派发后续事件', async () => {
-    const events = [
-      { id: '1' },
-      { id: '2' },
-      { id: '3' },
-    ]
+  test('失败与 deferred 不写标记，下一轮跨过窗口继续重试', async () => {
+    const fake = dbOf(ROWS)
+    const dispatcher = new RecordingDispatcher()
+    dispatcher.results.push(
+      { scanned: 1, executed: 0, failed: 1 },
+      { scanned: 1, executed: 0, failed: 0, deferred: 1 },
+    )
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+
+    const first = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+    expect(first).toEqual({ scanned: 2, executed: 0, failed: 1, replayed: 2, deferred: 1 })
+    expect(fake.marks).toEqual([])
+
+    const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+    expect(retry).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
+    expect(fake.marks).toEqual(['9007199254740993', '9007199254740994'])
+  })
+
+  test('首条永久失败时环形游标仍发现后续事件', async () => {
+    const fake = dbOf([
+      { ...ROWS[0]!, id: '1' },
+      { ...ROWS[0]!, id: '2' },
+      { ...ROWS[0]!, id: '3' },
+    ])
     class FirstAlwaysFailsDispatcher {
       readonly calls: string[] = []
-
       async replayObserved(batch: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
         const event = batch[0]!
         this.calls.push(event.eventId)
-        if (event.eventId === '1') return { scanned: 1, executed: 0, failed: 1 }
-        return { scanned: 1, executed: 1, failed: 0 }
+        return event.eventId === '1'
+          ? { scanned: 1, executed: 0, failed: 1 }
+          : { scanned: 1, executed: 1, failed: 0 }
       }
     }
     const dispatcher = new FirstAlwaysFailsDispatcher()
-    const rows = events.map((event) => ({
-      id: event.id,
-      deviceNodeId: '3001',
-      tenantId: null,
-      interactionKey: 'alarm',
-      source: 'opcua',
-      sourceTime: null,
-      receivedAt: String(Date.now()),
-      data: '{}',
-    }))
-    const { db, calls } = dbOf(rows)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
-    const options = { lookbackMillis: 60_000, batchSize: 2 }
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 1 }
 
-    // 桩数据库无视 `limit`，第一轮实际读到 1、2、3；发现游标推进到 3。
     await scanner.tick(options)
-    calls.length = 0
-    const second = await scanner.tick(options)
+    await scanner.tick(options)
+    await scanner.tick(options)
 
-    // 第二轮精确重试失败的 1，发现通道从严格大于 3 的游标继续；旧实现用
-    // `id >= 1` 重读，只会反复看到同一段前缀，后续事件会被永久饿死。
-    expect(second.replayed).toBe(3)
-    expect(dispatcher.calls).toEqual(['1', '2', '3', '1', '2', '3'])
-    expect(calls[0]?.filters).toEqual([{ kind: 'oneOf', property: 'id', value: ['1'] }])
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gt', value: '3' })
+    expect(dispatcher.calls).toContain('2')
+    expect(dispatcher.calls).toContain('3')
+    expect(fake.marks).toEqual(['2', '3'])
+  })
+
+  test('持续满批达到上限后强制回绕，晚提交的小编号不会被新流量永久越过', async () => {
+    const fake = dbOf(
+      Array.from({ length: 18 }, (_, index) => ({
+        ...ROWS[0]!,
+        id: String(100 + index),
+        interactionKey: `event-${index}`,
+      })),
+    )
+    const dispatcher = new RecordingDispatcher()
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 1 }
+
+    await scanner.tick(options)
+    // 游标已经越过 5，但高编号仍在持续提供满批，正常向后读取不会回到 5。
+    fake.rows.push({ ...ROWS[0]!, id: '5', interactionKey: 'late-commit', ruleDispatchedAt: null })
+    for (let index = 0; index < 20; index += 1) {
+      await scanner.tick(options)
+      // 保持每一个后续轮次都是满批，复现“新流量永远跟得上游标”的饿死条件。
+      fake.rows.push({
+        ...ROWS[0]!,
+        id: String(200 + index),
+        interactionKey: `continuous-${index}`,
+        ruleDispatchedAt: null,
+      })
+    }
+
+    const calls = dispatcher.batches.flat().map((event) => event.eventId)
+    // 第 16 个满批后游标必须回绕，晚到的编号 5 应当被派发且只派发一次。
+    expect(calls).toContain('5')
+    expect(calls.filter((eventId) => eventId === '5')).toHaveLength(1)
+    expect(fake.marks).toContain('5')
   })
 
   test('非法批次与回看时长显式失败', async () => {
-    const { db } = dbOf([])
-    const scanner = new RuleEventReplayScanner(db, new RecordingDispatcher() as never)
+    const fake = dbOf([])
+    const scanner = new RuleEventReplayScanner(fake.db, new RecordingDispatcher() as never)
     await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 0 }))
       .rejects.toThrow('补扫批次必须是正整数')
     await expect(scanner.tick({ lookbackMillis: 0, batchSize: 10 }))
@@ -331,33 +306,53 @@ describe('已提交事件补扫', () => {
 })
 
 describe('补扫读取阶段异常', () => {
-  test('读取失败跨过回看窗口后仍从上次成功位置继续', async () => {
+  test('读取失败不丢未派发状态，下一轮仍从数据库发现', async () => {
+    const fake = dbOf(ROWS)
+    const originalQueries = fake.db.queries
     let reads = 0
-    const calls: Array<{ filters: unknown; where: unknown; limit: number }> = []
-    const port = {
-      async range(options: { filters?: unknown; where?: unknown; limit: number }) {
-        calls.push({ filters: options.filters, where: options.where, limit: options.limit })
-        reads += 1
-        if (reads === 2) throw new Error('读取失败')
-        return reads === 1 ? ROWS : [ROWS[1]!] as never
+    const failing = {
+      ...fake.db,
+      queries: (...args: Parameters<Db['queries']>) => {
+        const port = originalQueries(...args)
+        if (reads++ === 0) throw new Error('读取失败')
+        return port
       },
-    } as unknown as QueryPort<Record<string, unknown>>
-    const db = {
-      dialect: () => 'sqlite' as const,
-      queries: () => port,
-    } as unknown as Db
+    } as Db
     const dispatcher = new RecordingDispatcher()
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const scanner = new RuleEventReplayScanner(failing, dispatcher as never)
 
-    await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
-    await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 10 }))
-      .rejects.toThrow('读取失败')
-
-    // 第三轮只给 1 毫秒窗口。若读取失败没有保留上次成功位置，这里会按时间窗
-    // 读到 0 行；正确行为是从上次成功扫描的最后一条之后继续。
-    const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
-    expect(retry.replayed).toBe(1)
-    expect(calls[2]?.filters).toBeUndefined()
-    expect(cursorOf(calls[2]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
+    await expect(scanner.tick({ lookbackMillis: 1, batchSize: 10 })).rejects.toThrow('读取失败')
+    const recovered = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+    expect(recovered.replayed).toBe(2)
   })
 })
+
+/** 重试通道的 `oneOf(id)`：其余 filters 形状（发现通道的 isNull）交给调用方解释。 */
+function idsFromFilters(filters: readonly unknown[] | undefined): string[] | null {
+  if (filters === undefined || filters.length === 0) return null
+  const filter = filters[0] as { kind?: string; property?: string; value?: unknown }
+  if (filter.kind === 'isNull' && filter.property === 'ruleDispatchedAt') return null
+  if (filter.kind !== 'oneOf' || filter.property !== 'id' || !Array.isArray(filter.value)) {
+    throw new Error(`测试桩不认识补扫 filters：${JSON.stringify(filters)}`)
+  }
+  return filter.value.map(String)
+}
+
+/** 发现通道的唯一 filter 必须是 `ruleDispatchedAt IS NULL`；返回占位数组仅供 every 表达。 */
+function idsFromPendingFilter(filters: readonly unknown[] | undefined): readonly [true] | never[] {
+  if (filters === undefined || filters.length !== 1) {
+    throw new Error(`发现通道必须只有一条 isNull filter：${JSON.stringify(filters)}`)
+  }
+  const filter = filters[0] as { kind?: string; property?: string }
+  if (filter.kind !== 'isNull' || filter.property !== 'ruleDispatchedAt') {
+    throw new Error(`发现通道 filter 必须是 ruleDispatchedAt IS NULL：${JSON.stringify(filter)}`)
+  }
+  return [true]
+}
+
+/** 十进制编号比较：测试桩按与生产相同的规则排序。 */
+function compareDecimalIds(left: string, right: string): number {
+  if (left.length !== right.length) return left.length - right.length
+  if (left === right) return 0
+  return left < right ? -1 : 1
+}

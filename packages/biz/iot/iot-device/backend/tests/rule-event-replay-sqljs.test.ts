@@ -58,7 +58,8 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
   source TEXT NOT NULL,
   source_time TIMESTAMP,
   received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
-  data TEXT
+  data TEXT,
+  rule_dispatched_at TIMESTAMP
 )`
 
 /** 记录补扫交给派发器的事件；不启动规则库。 */
@@ -120,8 +121,8 @@ function seed(fixture: Fixture): void {
   fixture.raw.run(
     `INSERT INTO iot_observed_event(
        id, device_node_id, tenant_id, configuration_revision,
-       interaction_key, source, source_time, received_at, data
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       interaction_key, source, source_time, received_at, data, rule_dispatched_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
     [EVENT_ID, NODE_ID, TENANT_ID, '5', 'alarm', 'opcua', SOURCE_TIME, RECEIVED_AT,
       '{"Severity":500,"Message":"泵过载"}'],
   )
@@ -129,8 +130,8 @@ function seed(fixture: Fixture): void {
   fixture.raw.run(
     `INSERT INTO iot_observed_event(
        id, device_node_id, tenant_id, configuration_revision,
-       interaction_key, source, source_time, received_at, data
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       interaction_key, source, source_time, received_at, data, rule_dispatched_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
     ['9007199254740994', NODE_ID, null, '5', 'highPressure', 'POLLING', null, Date.now() - 30_000, '30'],
   )
 }
@@ -256,8 +257,8 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             interaction_key, source, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
           [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
         )
       }
@@ -292,16 +293,62 @@ describe('已提交事件补扫（真 sql.js）', () => {
       expect(second).toEqual({ scanned: 4, executed: 0, failed: 4, replayed: 4 })
       expect(dispatcher.calls).toEqual(['101', '102', '101', '102', '103', '104'])
 
-      // 四条都已进入重试集合。下一轮从游标之后取 103、104，已可成功；若仍取固定
-      // 前缀，这里只会再次尝试 101、102，103、104 会被永久饿死。
+      // 四条都已进入重试集合。下一轮先从游标之后取 103、104，两条恢复成功；
+      // 发现通道回绕后又看到仍失败的 101、102。若没有环形重试，103、104 会被
+      // 101、102 的永久失败永久饿死。
       const recovered = await scanner.tick(options)
-      expect(recovered).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
-      expect(dispatcher.calls.slice(6)).toEqual(['103', '104'])
+      expect(recovered).toEqual({ scanned: 4, executed: 2, failed: 2, replayed: 4 })
+      expect(dispatcher.calls.slice(6)).toEqual(['103', '104', '101', '102'])
 
       // 成功事件移出集合后，游标回绕到仍然失败的 101、102，继续精确重试。
       const tail = await scanner.tick(options)
       expect(tail).toEqual({ scanned: 2, executed: 0, failed: 2, replayed: 2 })
-      expect(dispatcher.calls.slice(8)).toEqual(['101', '102'])
+      expect(dispatcher.calls.slice(10)).toEqual(['101', '102'])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('持续满批时强制回绕，晚提交的小编号不会因新流量永久饥饿', async () => {
+    const fixture = await openDatabase()
+    try {
+      for (const id of Array.from({ length: 18 }, (_, index) => String(100 + index))) {
+        fixture.raw.run(
+          `INSERT INTO iot_observed_event(
+             id, device_node_id, tenant_id, configuration_revision,
+             interaction_key, source, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+        )
+      }
+      const dispatcher = new RecordingDispatcher()
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+      const options = { lookbackMillis: 60 * 60 * 1000, batchSize: 1 }
+
+      await scanner.tick(options)
+      // 游标已越过 5；每个后续轮次追加一条更高编号，始终让向前读取保持满批。
+      fixture.raw.run(
+        `INSERT INTO iot_observed_event(
+           id, device_node_id, tenant_id, configuration_revision,
+           interaction_key, source, source_time, received_at, data, rule_dispatched_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        ['5', '3001', null, '5', 'late-commit', 'opcua', null, Date.now(), '{"late":true}'],
+      )
+      for (let index = 0; index < 20; index += 1) {
+        await scanner.tick(options)
+        fixture.raw.run(
+          `INSERT INTO iot_observed_event(
+             id, device_node_id, tenant_id, configuration_revision,
+             interaction_key, source, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [String(200 + index), '3001', null, '5', `continuous-${index}`, 'opcua', null,
+            Date.now(), `{"id":${200 + index}}`],
+        )
+      }
+
+      const calls = dispatcher.batches.flat().map((event) => event.eventId)
+      expect(calls).toContain('5')
+      expect(calls.filter((eventId) => eventId === '5')).toHaveLength(1)
     } finally {
       await fixture.dispose()
     }
@@ -314,8 +361,8 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             interaction_key, source, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
           [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
         )
       }

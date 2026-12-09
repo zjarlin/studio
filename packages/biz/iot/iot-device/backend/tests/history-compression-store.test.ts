@@ -733,6 +733,42 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(2)
   })
 
+  test('顺序重放同一投递键只发一次总线，不同设备仍各发一次', async () => {
+    // 冲突读回必须返回既有 eventId（调用方要确认落库），但不能再次触发规则。
+    // 这儿同时覆盖“第一次插入 + 第二次冲突读回 + 不同设备复用同键”三种路径。
+    clearObservedEventListeners()
+    try {
+      const { db, raw } = memoryDb()
+      raw.run("INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (2, 22, 7, 'DEVICE', 0)")
+      raw.run("INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (2, '5', 1)")
+      const store = new RuntimeTelemetryStore(db)
+      const committedEvents: ObservedEventCommitted[] = []
+      const off = subscribeObservedEventCommitted((event) => committedEvents.push(event))
+      try {
+        const deliveryKey = 'same-bus-key'
+        const first = await store.appendObservedEvent(view(), {
+          key: 'alarm', source: 'opcua', data: { sequence: 1 }, deliveryKey,
+        })
+        const duplicate = await store.appendObservedEvent(view(), {
+          key: 'alarm', source: 'opcua', data: { sequence: 1 }, deliveryKey,
+        })
+        const other = await store.appendObservedEvent({ ...view(), nodeId: '2' }, {
+          key: 'alarm', source: 'opcua', data: { sequence: 1 }, deliveryKey,
+        })
+
+        expect(duplicate?.eventId).toBe(first?.eventId)
+        expect(other?.eventId).not.toBe(first?.eventId)
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(2)
+        expect(committedEvents.map((event) => event.eventId))
+          .toEqual([first!.eventId, other!.eventId])
+      } finally {
+        off()
+      }
+    } finally {
+      clearObservedEventListeners()
+    }
+  })
+
   test('事件 data 的 19 位整数按原文落库，不因 BigInt 归一复制而舍入', async () => {
     // 两种输入形状都不能丢原文：`parseJsonPreservingNumbers()` 给的是 `JSON.rawJSON`
     // 标记，`parseJsonPreservingIntegers()` 把原文记在原父容器的旁表里。若先把 data
