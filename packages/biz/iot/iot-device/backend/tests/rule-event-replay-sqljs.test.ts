@@ -147,8 +147,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
       const result = await scanner.tick({ lookbackMillis: 60 * 60 * 1000, batchSize: 10 })
 
       expect(result).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
-      expect(dispatcher.batches).toHaveLength(1)
-      const [first, second] = dispatcher.batches[0] ?? []
+      // 补扫逐条派发，才能把失败或延后精确归到具体事件编号。
+      expect(dispatcher.batches).toHaveLength(2)
+      const [first, second] = dispatcher.batches.flat()
       expect(first).toEqual({
         eventId: EVENT_ID,
         nodeId: NODE_ID,
@@ -186,13 +187,13 @@ describe('已提交事件补扫（真 sql.js）', () => {
       const second = await scanner.tick(options)
 
       expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
-      expect(dispatcher.batches).toHaveLength(1)
+      expect(dispatcher.batches).toHaveLength(2)
     } finally {
       await fixture.dispose()
     }
   })
 
-  test('派发器抛错跨过回看窗口后仍按首条编号重读', async () => {
+  test('派发器抛错跨过回看窗口后仍按失败编号精确重试', async () => {
     const fixture = await openDatabase()
     try {
       seed(fixture)
@@ -204,11 +205,12 @@ describe('已提交事件补扫（真 sql.js）', () => {
         .rejects.toThrow('派发失败')
 
       // 错误持续超过原回看窗口：第二轮只给 1 毫秒窗口，真实 ``queries()``
-      // 仍必须按首条 19 位编号读到这两条事件。
+      // 仍必须按失败编号的 `oneOf` 读到这两条事件。
+      expect(dispatcher.batches).toHaveLength(2)
       dispatcher.throwOnReplay = false
       const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
       expect(retry).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
-      expect(dispatcher.batches[1]?.map((event) => event.eventId))
+      expect(dispatcher.batches.slice(2).flat().map((event) => event.eventId))
         .toEqual([EVENT_ID, '9007199254740994'])
 
       const done = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
@@ -218,13 +220,16 @@ describe('已提交事件补扫（真 sql.js）', () => {
     }
   })
 
-  test('延后批次跨过回看窗口后仍按首条编号重读', async () => {
+  test('延后事件跨过回看窗口后仍按编号精确重试', async () => {
     const fixture = await openDatabase()
     try {
       seed(fixture)
       const dispatcher = new RecordingDispatcher()
-      // 模拟另一个实例持有租约：首轮读到两条，但都延后。
-      dispatcher.results.push({ scanned: 2, executed: 0, failed: 0, deferred: 2 })
+      // 模拟另一个实例持有租约：首轮两条事件都延后。
+      dispatcher.results.push(
+        { scanned: 1, executed: 0, failed: 0, deferred: 1 },
+        { scanned: 1, executed: 0, failed: 0, deferred: 1 },
+      )
       const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
 
       const first = await scanner.tick({ lookbackMillis: 60 * 60 * 1000, batchSize: 10 })
@@ -234,11 +239,51 @@ describe('已提交事件补扫（真 sql.js）', () => {
       // 第二轮会得到 0 条并永久丢掉这两条事件。
       const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
       expect(retry).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
-      expect(dispatcher.batches[1]?.map((event) => event.eventId))
+      expect(dispatcher.batches.slice(2).flat().map((event) => event.eventId))
         .toEqual([EVENT_ID, '9007199254740994'])
 
       const done = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
       expect(done.replayed).toBe(0)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('首条事件永久失败不会饿死发现通道：batchSize=2 时第三轮事件仍被派发', async () => {
+    const fixture = await openDatabase()
+    try {
+      for (const id of ['101', '102', '103']) {
+        fixture.raw.run(
+          `INSERT INTO iot_observed_event(
+             id, device_node_id, tenant_id, configuration_revision,
+             interaction_key, source, source_time, received_at, data
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+        )
+      }
+      class FirstAlwaysFailsDispatcher {
+        readonly calls: string[] = []
+
+        async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+          const event = events[0]!
+          this.calls.push(event.eventId)
+          if (event.eventId === '101') return { scanned: 1, executed: 0, failed: 1 }
+          return { scanned: 1, executed: 1, failed: 0 }
+        }
+      }
+      const dispatcher = new FirstAlwaysFailsDispatcher()
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+      const options = { lookbackMillis: 60 * 60 * 1000, batchSize: 2 }
+
+      // 第一轮恰好发现 101、102；101 永久失败，102 成功。
+      const first = await scanner.tick(options)
+      expect(first).toEqual({ scanned: 2, executed: 1, failed: 1, replayed: 2 })
+
+      // 第二轮同时做两件事：精确重试 101，并从严格大于 102 的发现游标读取 103。
+      // 旧实现固定 `id >= 101`，会永远只读到 101、102，103 无法进入派发。
+      const second = await scanner.tick(options)
+      expect(second).toEqual({ scanned: 2, executed: 1, failed: 1, replayed: 2 })
+      expect(dispatcher.calls).toEqual(['101', '102', '101', '103'])
     } finally {
       await fixture.dispose()
     }

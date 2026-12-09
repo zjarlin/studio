@@ -10,32 +10,42 @@
  *
  * ## 边界
  *
- * - 只扫最近 `lookbackMillis` 内的事件，避免一次启动把整张事件表全读回内存；
- * - 游标是 `iot_observed_event.id`，跨重启稳定且单调递增；
- * - 单轮有 `batchSize` 上限，失败的批次下一轮从首条编号继续；
- * - 另一个实例持有未过期租约时记为延后，同样保留首条编号重试，避免租约
- *   持续到时间窗外后事件被游标越过；
+ * - 只发现最近 `lookbackMillis` 内的新事件，避免一次启动把整张事件表全读回内存；
+ * - 发现游标是 `iot_observed_event.id`，跨重启稳定且单调递增；
+ * - 失败与租约延后的事件编号单独放进进程内集合，下一轮按编号精确重试；
+ * - 每轮重试与新发现各用一次 `batchSize`，一条永久失败的事件不会占满发现窗口，
+ *   后续事件仍能持续进入派发；
  * - 多实例同时扫描是允许的：重放仍走 `RuleEventDispatcher`，真正的去重
  *   在 `iot_rule_event_consume` 的版本级 claim。
  *
  * 这不是「所有已提交事件必然最终被消费」的完整保证：事件行被清理、扫描窗口
- * 配置过短、或规则在事件发生之后才发布，都不会被这里补回来。它只把崩溃窗口
- * 从「必定丢」缩小到「窗口内会被补扫」。
+ * 配置过短、进程重启后失败编号集合丢失、或规则在事件发生之后才发布，都不会被
+ * 这里补回来。它只把崩溃窗口从「必定丢」缩小到「窗口内会被补扫」。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import {
+  GRM_DB,
+  type Db,
+  type FieldFilter,
+  type QueryOptions,
+  type QueryPredicateBuilder,
+} from '@zjarlin/grm-db/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from './rule-event-dispatcher.ts'
 import { RuleEventDispatcher } from './rule-event-dispatcher.ts'
-import type { QueryPredicateBuilder } from '@zjarlin/grm-db/backend'
 
 /** 与采集侧同一张事件表；bigint 由 `queries()` 投影成十进制文本。 */
 const OBSERVED_EVENT = 'IotObservedEvent'
 
+/** 补扫实际消费的列；投影交给 `queries()`，编号与时间列由它按描述符保真读取。 */
+const OBSERVED_EVENT_PROPERTIES = [
+  'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
+] as const
+
 export interface RuleEventReplayOptions {
-  /** 回看时长；只扫描 `received_at >= now - lookback` 的事件。 */
+  /** 回看时长；只用于发现 `received_at >= now - lookback` 的新事件。 */
   readonly lookbackMillis: number
-  /** 单轮最多读回多少条事件。 */
+  /** 每条通道单轮最多读回多少条事件。 */
   readonly batchSize: number
 }
 
@@ -45,7 +55,7 @@ export interface RuleEventReplayTickResult {
   readonly failed: number
   /** 因另一个实例持有未过期租约而本轮延后的版本数；只在大于 0 时出现。 */
   readonly deferred?: number
-  /** 本轮读到的事件数；等于 `batchSize` 说明可能还有积压。 */
+  /** 本轮处理的事件数；重试通道与新发现通道合计最多 `2 * batchSize`。 */
   readonly replayed: number
 }
 
@@ -64,21 +74,21 @@ export class RuleEventReplayScanner {
   private current: Promise<RuleEventReplayTickResult> | undefined
   private onError: ((error: unknown) => void) | undefined
   /**
-   * 本实例已经扫过的最后一个事件编号。
+   * 本实例已经发现的最后一个事件编号。
    *
-   * 启动后第一轮按回看窗口扫描，之后只扫更大的编号：否则每分钟都会把同一批
-   * 已 COMPLETED 的事件重新走一遍版本 claim，窗口越大开销越高。游标只活在
-   * 进程内，重启后重新按窗口扫描，跨实例去重仍由消费账本负责。
+   * 启动后第一轮按回看窗口发现事件，之后只发现更大的编号。只要读取成功，游标就
+   * 推进到最后一条读回的事件，与这些事件是否派发成功无关：派发失败由下面的编号
+   * 集合精确重试，不能让一条持久失败的事件把发现位置永久钉住。
    */
   private lastScannedId: string | null = null
   /**
-   * 最近一批未完全成功的事件的首条编号。
+   * 已发现但尚未完成派发的事件编号。
    *
-   * 失败或 `busy` 延后都不能只保留 `lastScannedId` 后继续按时间窗读取：
-   * 消费租约最长十分钟，事件可能在下一轮就滑出回看窗口。重试期间改用
-   * `id >= 首条编号` 的闭区间，成功后清空，下一轮恢复 `id > 已扫编号`。
+   * 失败、事件级异常与租约延后都进入这里。下一轮按 `id` 的 `oneOf` 谓词精确
+   * 重读，不再用「首条失败编号」的闭区间扫回整段。集合只活在进程内，重启后的
+   * 恢复边界仍由回看窗口承担。
    */
-  private retryFromId: string | null = null
+  private readonly pendingEventIds = new Set<string>()
 
   constructor(
     @inject(GRM_DB) private readonly db: Db,
@@ -118,7 +128,7 @@ export class RuleEventReplayScanner {
     try {
       await current
     } catch (error) {
-      this.onError?.(error)
+      this.reportError(error)
     } finally {
       this.running = false
       if (this.current === current) this.current = undefined
@@ -128,9 +138,9 @@ export class RuleEventReplayScanner {
   /**
    * 执行一轮补扫。
    *
-   * 事件读取用 `queries()`：判据只有 `>=` 与 `<=`，排序按事件编号升序，
-   * 两种方言走同一条端口。`data` 在 PG 是 JSONB、SQLite 是 TEXT，
-   * 由 `eventOf()` 统一成对象；编号保持十进制文本，不经过 Number。
+   * 重试通道按失败编号的 `oneOf` 精确读取，发现通道按时间窗或严格大于游标读取；
+   * 两条通道各自受 `batchSize` 限制。发现读取成功后立即推进游标，之后逐条派发，
+   * 这样某条事件持续失败时，后续新事件仍能在同一轮或下一轮进入规则。
    */
   async tick(
     options: RuleEventReplayOptions = DEFAULT_RULE_EVENT_REPLAY_OPTIONS,
@@ -146,65 +156,143 @@ export class RuleEventReplayScanner {
     const since = this.db.dialect() === 'sqlite'
       ? Date.now() - options.lookbackMillis
       : new Date(Date.now() - options.lookbackMillis).toISOString()
-    const cursor = this.lastScannedId
-    const retryFrom = this.retryFromId
-    const rows = await this.db.queries<Record<string, unknown>>(OBSERVED_EVENT, [
-      'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
-    ]).range({
-      // 首轮按回看窗口；之后只扫比游标更大的编号。两种条件都与 `received_at`
-      // 互不替代：窗口负责限制启动恢复的量，游标负责避免周期重复。未完成批次
-      // 改按首条编号闭区间重试，避免租约持续到窗口之外后事件被漏掉。
-      ...(retryFrom !== null
-        ? { where: atLeast('id', retryFrom) }
-        : cursor === null
-          ? { filters: [{ kind: 'gte' as const, property: 'receivedAt', value: since }] }
-          : { where: greaterThan('id', cursor) }),
-      orders: [{ property: 'id', direction: 'asc' }],
-      limit: options.batchSize,
-    })
-    const events = rows.map((row) => eventOf(row))
-    if (events.length === 0) return { scanned: 0, executed: 0, failed: 0, replayed: 0 }
-    // 派发器可能在整批返回前抛出（例如版本查询遇到瞬时数据库错误）。先记下
-    // 首条编号，异常持续到回看窗口之外时，下一轮仍能从同一批重新读取；整批
-    // 成功后才清空重试起点。
-    this.retryFromId = text(rows[0]?.id)
-    const dispatched: RuleEventDispatchResult = await this.dispatcher.replayObserved(events, (error) => {
-      this.onError?.(error)
-    })
-    const deferred = dispatched.deferred ?? 0
-    // 只有整批都没有失败、也没有外部租约延后才推进游标。单条版本失败与 busy
-    // 都在派发器内部折叠成计数，不会抛错；这里必须显式检查，否则事件会被游标
-    // 永久跳过。未完成时记住首条编号，下一轮按编号闭区间重扫同一批，已成功
-    // 版本由消费账本拦下，失败与延后的版本重新尝试。
-    if (dispatched.failed === 0 && deferred === 0) {
-      this.lastScannedId = text(rows[rows.length - 1]?.id)
-      this.retryFromId = null
+    const retryIds = this.retryIds(options.batchSize)
+    let firstError: { readonly error: unknown } | null = null
+    let retryReadSucceeded = retryIds.length === 0
+    let retryRows: readonly Record<string, unknown>[] = []
+    if (retryIds.length > 0) {
+      const retryFilters: FieldFilter[] = [{ kind: 'oneOf', property: 'id', value: retryIds }]
+      try {
+        retryRows = await this.readRows({ filters: retryFilters }, options.batchSize)
+        retryReadSucceeded = true
+      } catch (error) {
+        firstError = { error }
+      }
     }
+    // 重试查询失败不能阻断新事件发现；失败编号仍在集合里，下一轮继续重试。
+    if (retryReadSucceeded) {
+      const returnedIds = new Set(retryRows.map((row) => text(row.id)))
+      for (const id of retryIds) {
+        if (!returnedIds.has(id)) this.pendingEventIds.delete(id)
+      }
+    }
+
+    const cursor = this.lastScannedId
+    const discoveryQuery: Pick<QueryOptions, 'filters' | 'where'> = cursor === null
+      ? { filters: [{ kind: 'gte', property: 'receivedAt', value: since }] }
+      : { where: greaterThan('id', cursor) }
+    let discoveryRows: readonly Record<string, unknown>[] = []
+    try {
+      discoveryRows = await this.readRows(discoveryQuery, options.batchSize)
+      // 读取成功即推进发现游标。派发结果只决定哪些编号进入重试集合，不能反过来
+      // 阻止后续新事件被发现。
+      const lastId = text(discoveryRows[discoveryRows.length - 1]?.id)
+      if (lastId !== '') this.lastScannedId = lastId
+    } catch (error) {
+      firstError ??= { error }
+    }
+
+    const eventsById = new Map<string, RuleObservedEvent>()
+    for (const row of [...retryRows, ...discoveryRows]) {
+      const event = eventOf(row)
+      if (!eventsById.has(event.eventId)) eventsById.set(event.eventId, event)
+    }
+    const events = [...eventsById.values()]
+    let dispatched: RuleEventDispatchResult = { scanned: 0, executed: 0, failed: 0 }
+    if (events.length > 0) {
+      try {
+        dispatched = await this.dispatchEach(events)
+      } catch (error) {
+        firstError ??= { error }
+      }
+    }
+    // 一条事件或一次读取失败都不能隐藏其它已经完成的派发；处理后仍把首个错误
+    // 交还给调用方，定时器路径由 `runTick()` 写诊断。
+    if (firstError !== null) throw firstError.error
     return { ...dispatched, replayed: events.length }
   }
-}
 
-/**
- * `id >= value`。
- *
- * 失败或 `busy` 的批次必须包含首条事件本身，不能用严格大于；数值保持十进制
- * 文本绑定，19 位编号不经过 `Number`。
- */
-function atLeast(property: string, value: string): QueryPredicateBuilder {
-  return (table) => {
-    const column = table[property] as { gte?: (bound: unknown) => unknown } | undefined
-    if (column === undefined || typeof column.gte !== 'function') {
-      throw new Error(`iot-alert: 模型没有属性 "${property}"，无法构造补扫重试下界。`)
+  /** 按十进制长度与字典序取最早的一批失败编号，全程不经过 `Number()`。 */
+  private retryIds(limit: number): string[] {
+    return [...this.pendingEventIds]
+      .sort(compareDecimalIds)
+      .slice(0, limit)
+  }
+
+  /** 用 `queries()` 按编号升序读取一批事件，两条通道共用同一份投影与排序。 */
+  private readRows(
+    predicates: Pick<QueryOptions, 'filters' | 'where'>,
+    limit: number,
+  ): Promise<Record<string, unknown>[]> {
+    return this.db.queries<Record<string, unknown>>(OBSERVED_EVENT, OBSERVED_EVENT_PROPERTIES).range({
+      ...predicates,
+      orders: [{ property: 'id', direction: 'asc' }],
+      limit,
+    })
+  }
+
+  /**
+   * 逐条派发，确保能按事件编号判断失败与延后。
+   *
+   * `RuleEventDispatcher.replayObserved()` 已经把正常的事件级异常折叠成 `failed`，
+   * 但补扫不能依赖这一层永远不抛：这里仍按单条事件隔离，先处理完整批，再把首个
+   * 异常交还调用方。成功事件从重试集合移除，失败与延后事件保留。
+   */
+  private async dispatchEach(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+    let scanned = 0
+    let executed = 0
+    let failed = 0
+    let deferred = 0
+    let firstError: { readonly error: unknown } | null = null
+    for (const event of events) {
+      try {
+        const result = await this.dispatchEvent(event)
+        scanned += result.scanned
+        executed += result.executed
+        failed += result.failed
+        deferred += result.deferred ?? 0
+      } catch (error) {
+        firstError ??= { error }
+        failed += 1
+      }
     }
-    return column.gte(value) as never
+    if (firstError !== null) throw firstError.error
+    return { scanned, executed, failed, ...(deferred > 0 ? { deferred } : {}) }
+  }
+
+  /** 单条事件派发并同步重试集合；返回结果不含异常，异常交给批处理继续下一条。 */
+  private async dispatchEvent(event: RuleObservedEvent): Promise<RuleEventDispatchResult> {
+    try {
+      const result = await this.dispatcher.replayObserved([event], (error) => {
+        this.reportError(error)
+      })
+      if (result.failed === 0 && (result.deferred ?? 0) === 0) {
+        this.pendingEventIds.delete(event.eventId)
+      } else {
+        this.pendingEventIds.add(event.eventId)
+      }
+      return result
+    } catch (error) {
+      this.pendingEventIds.add(event.eventId)
+      throw error
+    }
+  }
+
+  /** 诊断回调自身失败不能把已经处理的批次重新炸掉。 */
+  private reportError(error: unknown): void {
+    try {
+      this.onError?.(error)
+    } catch {
+      // 见上。
+    }
   }
 }
 
 /**
  * `id > value`。
  *
- * `FieldFilter` 只有闭区间 `gte` / `lte`，游标必须是严格大于，否则每轮都会把
- * 上一次最后一条再扫一遍。取列按模型属性名，拼错时显式失败而不是静默 0 行。
+ * `FieldFilter` 只有闭区间 `gte` / `lte`，发现游标必须是严格大于，否则每轮都会把
+ * 上一次最后一条再发现一遍。取列按模型属性名，拼错时显式失败而不是静默 0 行。
  */
 function greaterThan(property: string, value: string): QueryPredicateBuilder {
   return (table) => {
@@ -214,6 +302,13 @@ function greaterThan(property: string, value: string): QueryPredicateBuilder {
     }
     return column.gt(value) as never
   }
+}
+
+/** 十进制编号比较：先比有效位数，再按同长度字典序，避免 19 位编号经过 number。 */
+function compareDecimalIds(left: string, right: string): number {
+  if (left.length !== right.length) return left.length - right.length
+  if (left === right) return 0
+  return left < right ? -1 : 1
 }
 
 /**

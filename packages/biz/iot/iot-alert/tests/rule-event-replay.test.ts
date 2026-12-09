@@ -108,8 +108,9 @@ describe('已提交事件补扫', () => {
     const result = await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
 
     expect(result).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
-    expect(dispatcher.batches).toHaveLength(1)
-    expect(dispatcher.batches[0]).toEqual([
+    // 每条事件独立派发，派发器能按事件编号把失败与延后归位。
+    expect(dispatcher.batches).toHaveLength(2)
+    expect(dispatcher.batches.flat()).toEqual([
       {
         eventId: '9007199254740993',
         nodeId: '3001',
@@ -166,104 +167,157 @@ describe('已提交事件补扫', () => {
     expect(dispatcher.batches).toHaveLength(0)
   })
 
-  test('派发器抛错时保留首条编号，下一轮即使越过回看窗口仍重读同一批', async () => {
+  test('派发器抛错时逐条隔离，跨过回看窗口后仍按失败编号重试', async () => {
     const dispatcher = new RecordingDispatcher()
     dispatcher.fail = true
     const { db, calls } = dbOf(ROWS)
     const scanner = new RuleEventReplayScanner(db, dispatcher as never)
 
-    // 第一轮：派发器在返回前抛错，tick 仍向外抛，调用方看到失败。
+    // 第一轮：每条事件独立派发，失败者都进入编号重试集合。
     await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 10 }))
       .rejects.toThrow('派发失败')
 
-    // 第二轮：时间窗已缩小到 1 毫秒，原事件一定在窗口之外。重试必须走
-    // `id >= 首条编号`，否则异常持续超过回看时长后事件会永久丢失。
     dispatcher.fail = false
     const result = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
     expect(result.replayed).toBe(2)
-    expect(dispatcher.batches[0]?.map((event) => event.eventId))
-      .toEqual(['9007199254740993', '9007199254740994'])
+    expect(dispatcher.batches.map((batch) => batch[0]?.eventId)).toEqual([
+      '9007199254740993',
+      '9007199254740994',
+    ])
 
-    // 第二轮读取必须使用闭区间编号下界，而不是时间窗；第三轮成功后恢复
-    // 严格大于游标。
-    expect(calls).toHaveLength(2)
-    expect(calls[1]?.filters).toBeUndefined()
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
-    await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
-    expect(calls[2]?.where).toEqual(expect.any(Function))
+    // 第二条读取是重试通道的 `oneOf` 精确编号，不依赖已过期的回看窗口；
+    // 第三条读取是没有新事件时的发现通道，使用最后已发现编号的严格大于游标。
+    expect(calls).toHaveLength(3)
+    expect(calls[1]?.filters).toEqual([{
+      kind: 'oneOf',
+      property: 'id',
+      value: ['9007199254740993', '9007199254740994'],
+    }])
     expect(cursorOf(calls[2]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
   })
 
-  test('单条版本失败时游标不推进，下一轮仍重扫同一批', async () => {
-    const dispatcher = new RecordingDispatcher()
-    dispatcher.resultOverride = { scanned: 1, executed: 0, failed: 1 }
-    const { db, calls } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+  test('单条版本失败只把该事件放入重试集合，发现游标照常推进', async () => {
+    class FirstFailsThenSucceedsDispatcher {
+      readonly calls: string[] = []
+      failedOnce = false
 
-    const first = await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
-    expect(first.failed).toBe(1)
-    const second = await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
-
-    // 第二轮按首条编号的闭区间重读，不能只依赖时间窗；租约/失败持续超过
-    // 回看时长时仍要包含原事件。
-    expect(calls).toHaveLength(2)
-    expect(calls[1]?.filters).toBeUndefined()
-    expect(calls[1]?.where).toEqual(expect.any(Function))
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
-    expect(second.replayed).toBe(2)
-  })
-
-  test('外部租约延后时保留重试起点，延后结束后才推进游标', async () => {
-    const dispatcher = new RecordingDispatcher()
-    dispatcher.resultOverride = { scanned: 2, executed: 0, failed: 0, deferred: 2 }
-    const { db, calls } = dbOf(ROWS)
-    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
-    const options = { lookbackMillis: 60_000, batchSize: 10 }
-
-    const first = await scanner.tick(options)
-    expect(first).toEqual({ scanned: 2, executed: 0, failed: 0, replayed: 2, deferred: 2 })
-    await scanner.tick(options)
-
-    // busy 与 failed 一样不能推进游标；第二轮必须带编号下界，避免租约跨过
-    // 时间窗后原事件再也读不到。
-    expect(calls[1]?.filters).toBeUndefined()
-    expect(calls[1]?.where).toEqual(expect.any(Function))
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
-
-    dispatcher.resultOverride = null
-    await scanner.tick(options)
-    await scanner.tick(options)
-    // 成功后恢复严格大于；第三轮写入游标，第四轮应使用编号游标而不是重试下界。
-    expect(calls).toHaveLength(4)
-    expect(calls[3]?.where).toEqual(expect.any(Function))
-    expect(cursorOf(calls[3]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
-  })
-
-  test('首条事件派发失败时，同批后续事件仍执行且游标不推进', async () => {
-    // 补扫层必须看到「后续事件已派发、首条仍失败」的组合：若派发器在首条失败处
-    // 中断整批，后续事件在游标停下期间永远等不到；若补扫随后推进游标，首条
-    // 失败事件又会被越过。两者都由这一条钉住。
-    class FirstFailsDispatcher {
-      readonly calls: string[][] = []
       async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
-        this.calls.push(events.map((event) => event.eventId))
-        return { scanned: events.length, executed: events.length - 1, failed: 1 }
+        const event = events[0]!
+        this.calls.push(event.eventId)
+        if (event.eventId === '9007199254740993' && !this.failedOnce) {
+          this.failedOnce = true
+          return { scanned: 1, executed: 0, failed: 1 }
+        }
+        return { scanned: 1, executed: 1, failed: 0 }
       }
     }
-    const dispatcher = new FirstFailsDispatcher()
+    const dispatcher = new FirstFailsThenSucceedsDispatcher()
     const { db, calls } = dbOf(ROWS)
     const scanner = new RuleEventReplayScanner(db, dispatcher as never)
     const options = { lookbackMillis: 60_000, batchSize: 10 }
-
-    const first = await scanner.tick(options)
-    expect(first).toEqual({ scanned: 2, executed: 1, failed: 1, replayed: 2 })
     await scanner.tick(options)
+    calls.length = 0
+    const second = await scanner.tick(options)
+    // 桩数据库每轮都返回同一批行，第二轮会把已成功的第二条也重新交给派发器；
+    // 真实数据库会由发现游标过滤掉它，真实 sql.js 用例另行钉住。
+    expect(second).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
 
-    // 第二条重试仍带首条编号下界：失败事件不能被游标越过；下一轮成功后
-    // 才恢复严格大于最后一条。
-    expect(calls[1]?.where).toEqual(expect.any(Function))
-    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
-    expect(dispatcher.calls).toHaveLength(2)
+    // 第二轮先精确重试失败事件，再走发现通道；调用编号 2、3 分别是这两次读取。
+    expect(dispatcher.calls).toEqual([
+      '9007199254740993',
+      '9007199254740994',
+      '9007199254740993',
+      '9007199254740994',
+    ])
+    expect(calls[0]?.filters).toEqual([{
+      kind: 'oneOf',
+      property: 'id',
+      value: ['9007199254740993'],
+    }])
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
+  })
+
+  test('外部租约延后的事件单独重试，解除后不重复派发已成功事件', async () => {
+    class DeferredDispatcher {
+      readonly calls: string[] = []
+      deferredOnce = false
+
+      async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+        const event = events[0]!
+        this.calls.push(event.eventId)
+        if (event.eventId === '9007199254740993' && !this.deferredOnce) {
+          this.deferredOnce = true
+          return { scanned: 1, executed: 0, failed: 0, deferred: 1 }
+        }
+        return { scanned: 1, executed: 1, failed: 0 }
+      }
+    }
+    const dispatcher = new DeferredDispatcher()
+    const { db, calls } = dbOf(ROWS)
+    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const options = { lookbackMillis: 60_000, batchSize: 10 }
+    await scanner.tick(options)
+    calls.length = 0
+    // 桩数据库不执行游标过滤，因此第二轮同时看到重试事件与已成功的第二条；
+    // 真实数据库的第二轮只回后者之外的新行。
+    const second = await scanner.tick(options)
+    expect(second).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
+
+    expect(dispatcher.calls).toEqual([
+      '9007199254740993',
+      '9007199254740994',
+      '9007199254740993',
+      '9007199254740994',
+    ])
+    expect(calls[0]?.filters).toEqual([{
+      kind: 'oneOf',
+      property: 'id',
+      value: ['9007199254740993'],
+    }])
+  })
+
+  test('首条事件永久失败时，发现通道仍推进并在下一轮派发后续事件', async () => {
+    const events = [
+      { id: '1' },
+      { id: '2' },
+      { id: '3' },
+    ]
+    class FirstAlwaysFailsDispatcher {
+      readonly calls: string[] = []
+
+      async replayObserved(batch: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+        const event = batch[0]!
+        this.calls.push(event.eventId)
+        if (event.eventId === '1') return { scanned: 1, executed: 0, failed: 1 }
+        return { scanned: 1, executed: 1, failed: 0 }
+      }
+    }
+    const dispatcher = new FirstAlwaysFailsDispatcher()
+    const rows = events.map((event) => ({
+      id: event.id,
+      deviceNodeId: '3001',
+      tenantId: null,
+      interactionKey: 'alarm',
+      source: 'opcua',
+      sourceTime: null,
+      receivedAt: String(Date.now()),
+      data: '{}',
+    }))
+    const { db, calls } = dbOf(rows)
+    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const options = { lookbackMillis: 60_000, batchSize: 2 }
+
+    // 桩数据库无视 `limit`，第一轮实际读到 1、2、3；发现游标推进到 3。
+    await scanner.tick(options)
+    calls.length = 0
+    const second = await scanner.tick(options)
+
+    // 第二轮精确重试失败的 1，发现通道从严格大于 3 的游标继续；旧实现用
+    // `id >= 1` 重读，只会反复看到同一段前缀，后续事件会被永久饿死。
+    expect(second.replayed).toBe(3)
+    expect(dispatcher.calls).toEqual(['1', '2', '3', '1', '2', '3'])
+    expect(calls[0]?.filters).toEqual([{ kind: 'oneOf', property: 'id', value: ['1'] }])
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gt', value: '3' })
   })
 
   test('非法批次与回看时长显式失败', async () => {
