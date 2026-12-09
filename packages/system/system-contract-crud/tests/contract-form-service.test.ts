@@ -94,7 +94,7 @@ describe('ContractFormService：一份表单只查一次字典表', () => {
       operations: [],
     })
     try {
-      const service = new ContractFormService(db, new ContractCatalogHolder())
+      const service = new ContractFormService(db, ContractCatalogHolder.fromCurrent())
       const option = await service.formOption(SPEC.modelCode)
 
       expect(reads).toHaveLength(1)
@@ -130,7 +130,7 @@ describe('ContractFormService：一份表单只查一次字典表', () => {
       operations: [],
     })
     try {
-      const service = new ContractFormService(db, new ContractCatalogHolder())
+      const service = new ContractFormService(db, ContractCatalogHolder.fromCurrent())
       await expect(service.formOption('   ')).rejects.toThrow('缺少模型编码')
       await expect(service.formOption('missing')).rejects.toThrow('契约模型 missing 不存在')
       expect(reads).toHaveLength(0)

@@ -8,9 +8,9 @@
  * 1. `loadContractCrudCatalog(db)` 必须在**任何**读写之前跑 —— 它顺手把 18 张表的
  *    描述符登记进 `grm-db`（`db.useDescriptors`），而 `db.pages()` / `db.inserts()`
  *    那族端口只认描述符。漏了它，第一条 `page` 会报「没有对应的描述符」。
- * 2. `bindContractCatalog(snapshot)` 也是手工 Holder 的进程级回退，所以每个用例
- *    必须**在结束时解绑** —— 否则上一个用例的 18 份规格会被下一个用例读到，而它们
- *    是**另一个库**的表结构。生产容器路径走 Holder 自己的 token，不受这次绑定影响。
+ * 2. `bindContractCatalog(snapshot)` 是手工 `ContractCatalogHolder.fromCurrent()`
+ *    的进程级来源，所以每个用例必须**在结束时解绑** —— 否则上一个用例的 18 份规格
+ *    会被下一个用例读到，而它们是**另一个库**的表结构。未绑定的容器不会回落这里。
  * 3. `ContractWriteService` 的构造参数里既有 `db` 又有 `catalog`：`catalog` 是
  *    「哪些模型属于本包」的唯一来源，年龄层面的 `requireSpec()` 靠它判「端点是否由
  *    一份已失效的规格注册过」。

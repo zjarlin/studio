@@ -27,7 +27,7 @@
  * 运维能在运行期读到它，而日志会被轮转掉。
  */
 
-import { optionalInject, Single, type Token } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type Token } from '@zjarlin/cordis-ext/backend'
 import type { ModelDescriptor } from '@zjarlin/grm-db/backend'
 import type { ContractOperationSpec } from '@zjarlin/system-api/backend'
 import type { ContractCrudCatalog, ContractFormCatalog } from './service/contract-catalog.ts'
@@ -68,27 +68,40 @@ export interface ContractCatalogSnapshot {
  *
  * 唯一的生产构造点是宿主的 `HostContractCatalogCompiletimePlugin` —— 它 `await`
  * `loadContractCrudCatalog(grmDb)` 之后 `bindInstance(CONTRACT_CATALOG, snapshot)`。
- * 本类作为自身单例，可选注入**本容器**的该 token；桥接会等 token 绑定后再实例化，
- * 因此同一进程里的两个宿主各拿到自己的快照。
+ * 本类作为自身单例，**必选注入**本容器的该 token。必选语义会让控制器等依赖方在目录
+ * 尚未绑定时被容器推迟构造；若写成可选注入，控制器会把 Holder 作为传递依赖提前
+ * 实例化并缓存 `undefined`，目录随后绑上也读不回来。
  *
  * 不用 `@Single(CONTRACT_CATALOG)`：那会把类本身也绑成 token 的实现，宿主随后
  * 替换 token 时会得到「类 token 一个实例、目录 token 另一个对象」。这里让类只做
- * 容器内单例。手工构造（用例、无容器路径）仍可省略参数，固定为构造时的当前值。
+ * 容器内单例。手工路径必须显式调用 {@link ContractCatalogHolder.fromCurrent}，
+ * 未绑定的容器不会静默借用进程里另一宿主的快照。
  */
 @Single()
 export class ContractCatalogHolder implements ContractCatalogSnapshot {
   private readonly bound: ContractCatalogSnapshot | undefined
 
   /**
-   * 容器路径注入本宿主绑定的快照；手工构造省略参数时固定为当时的当前绑定。
-   * 两者都只读一次，不会因为另一个宿主随后绑定而串目录。
+   * 容器路径只接受本容器的 token。手工路径用 {@link fromCurrent} 显式取得
+   * `bindContractCatalog()` 当前的快照；普通构造不读模块级值。
+   *
+   * 这里必须用 `inject` 而不是 `optionalInject`：`optional` 只阻止直接投影时抛错，
+   * 阻止不了别的单例把 Holder 作为传递依赖提前建出来。
    */
   constructor(
-    @optionalInject(CONTRACT_CATALOG) bound?: ContractCatalogSnapshot,
+    @inject(CONTRACT_CATALOG) bound: ContractCatalogSnapshot | undefined,
   ) {
-    // 手工构造发生在一次绑定之后时，把当前快照固定到实例；否则 A、B 两个 Holder
-    // 都晚读模块级 `current`，B 启动后 A 仍会看到 B。
-    this.bound = bound ?? current
+    this.bound = bound
+  }
+
+  /**
+   * 手工路径的显式工厂。
+   *
+   * 名字里的 current 指 `bindContractCatalog()` 的当前绑定，而不是某个容器的
+   * 隐式回落。没有绑定时构造仍成功，第一次读取才给装配错误，保留原有诊断时机。
+   */
+  static fromCurrent(): ContractCatalogHolder {
+    return new ContractCatalogHolder(current)
   }
 
   get catalog(): ContractCrudCatalog {
@@ -115,19 +128,19 @@ export class ContractCatalogHolder implements ContractCatalogSnapshot {
 /**
  * 「快照没被绑定」的显式失败。
  *
- * getter 是最后一层保护：构造期拿不到快照时仍保留带装配入口的错误；未绑定的
- * 容器会在桥接实例化前等 token 到位，不会把 `undefined` 永久冻进去。
+ * 容器路径不会回落模块级绑定：本容器没有 `CONTRACT_CATALOG` 时，读取直接给出
+ * 装配入口；手工用例必须通过 `fromCurrent()` 明确选择进程级当前绑定。
  */
 function required(bound?: ContractCatalogSnapshot): ContractCatalogSnapshot {
-  const holder = bound ?? current
-  if (holder === undefined) {
+  if (bound === undefined) {
     throw new Error(
       'system-contract-crud: 契约目录快照没有被绑定。'
       + '宿主必须在装配期先跑 loadContractCrudCatalog() 并 di.bindInstance(CONTRACT_CATALOG, …) —— '
-      + '见 backend-ts/src/app/host/plugins.ts 的 HostContractCatalogCompiletimePlugin。',
+      + '见 backend-ts/src/app/host/plugins.ts 的 HostContractCatalogCompiletimePlugin；'
+      + '手工路径请用 ContractCatalogHolder.fromCurrent()。',
     )
   }
-  return holder
+  return bound
 }
 
 /**

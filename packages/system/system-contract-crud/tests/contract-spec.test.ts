@@ -99,9 +99,9 @@ describe('多宿主隔离', () => {
     const a = snapshotWith('A')
     const b = snapshotWith('B')
     const unbindA = bindContractCatalog(a)
-    const holderA = new ContractCatalogHolder()
+    const holderA = ContractCatalogHolder.fromCurrent()
     const unbindB = bindContractCatalog(b)
-    const holderB = new ContractCatalogHolder()
+    const holderB = ContractCatalogHolder.fromCurrent()
     try {
       expect(holderA.catalog.get('probe')?.className).toBe('A')
       expect(holderB.catalog.get('probe')?.className).toBe('B')
@@ -115,6 +115,21 @@ describe('多宿主隔离', () => {
     } finally {
       unbindA()
       unbindB()
+    }
+  })
+
+  test('未绑定 token 的容器不会借用模块级当前快照', async () => {
+    const unbind = bindContractCatalog(snapshotWith('OtherHost'))
+    const root = new Context()
+    const fiber = await root.plugin(diPlugin)
+    try {
+      // 必选注入让容器在目录 token 缺席时拒绝构造 Holder，而不是先造一个带
+      // `undefined` 的单例、等下一次读取才报错。
+      expect(() => root.di.get(ContractCatalogHolder))
+        .toThrow('No bindings found for service: "Symbol(zjarlin.system-contract-crud.catalog)"')
+    } finally {
+      await fiber.dispose()
+      unbind()
     }
   })
 

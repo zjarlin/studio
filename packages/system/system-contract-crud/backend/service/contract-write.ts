@@ -197,10 +197,9 @@ export class ContractWriteService {
   /**
    * 生产构造点（容器）。
    *
-   * 两个依赖都从容器取：`GRM_DB` 是连接，`ContractCatalogHolder` 是**惰性**的
-   * 目录快照（它的 getter 才读模块级缓存，构造期读会固化成空 —— 见
-   * `contract-snapshot.ts` 的 `required()`）。所以在构造期**只能**把它存下来，
-   * 不能在这里 `snapshot.catalog`，否则装配期一口气 18 个基址全没了。
+   * 两个依赖都从容器取：`GRM_DB` 是连接，`ContractCatalogHolder` 是本容器的
+   * 目录快照。Holder 自己只在构造时注入一次固定值，读侧方法再按需取
+   * `holder.catalog`；写服务构造期不展开目录，避免把路由装配和业务读写绑在一起。
    */
   constructor(
     @inject(GRM_DB) private readonly db: ContractWriteDb,

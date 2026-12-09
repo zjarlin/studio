@@ -188,6 +188,10 @@ export async function loadContractCrudCatalog(
     descriptors.push(descriptorOf(spec, columns))
   }
 
+  // 自定义操作先读：它同样只依赖契约表。若这一步失败，下面还没有登记任何
+  // 描述符，调用方拿不到 snapshot 时也不会留下无法释放的 owner。
+  const operations = await loadContractOperations(db)
+
   // 关联目标表的描述符**必须**一起登记：读侧 `associationViewsOf()` 走的是
   // `db.selects('ContractViewIotDevice', …)`，而 `selects()` 只认已登记的描述符。
   // 少了这一步，任何带 `fetchPaths` 的读都会抛
@@ -201,9 +205,6 @@ export async function loadContractCrudCatalog(
   if (all.length > 0) {
     releaseDescriptors = db.useDescriptors(descriptorOwner, all)
   }
-  // 自定义操作在**同一趟**里读：它同样只依赖契约表，而分成两次读会让「契约表刚建好、
-  // 目录读完了、操作还没读」的窗口期里出现「18 个基址有端点、自定义操作全 404」。
-  const operations = await loadContractOperations(db)
   return { catalog, formCatalog, descriptors: all, descriptorOwner, releaseDescriptors, skipped, operations }
 }
 

@@ -99,7 +99,7 @@ beforeAll(async () => {
   const read = ContractReadService.of(database.db)
   const write = ContractWriteService.of(database.db, snapshot.catalog)
   const excel = ContractExcelService.of(database.db, read, write)
-  const controller = new ContractCrudController(new ContractCatalogHolder(), read, write, excel)
+  const controller = new ContractCrudController(ContractCatalogHolder.fromCurrent(), read, write, excel)
 
   for (const app of controller.routeApps) {
     apps.set(app.routeKey, app)
