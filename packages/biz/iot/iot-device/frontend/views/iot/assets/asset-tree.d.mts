@@ -95,7 +95,8 @@ export function productCountLabel(visible: unknown, matched: unknown): string
 export function deviceCountLabel(total: unknown): string
 export function deviceStatusTag(status: unknown): StatusTag
 export function deviceConnectionStatusTag(status: unknown): StatusTag
-export function lastOnlineText(value: unknown, now?: number): string
+/** 设备时间统一格式：完整本地时间，兼容带时区 ISO 与 UTC 墙钟文本。 */
+export function formatDeviceTime(value: unknown): string
 /** 产品行副行：型号与默认协议，两者都缺时返回空串。 */
 export function productSubtitle(row: unknown): string
 /** 产品行设备统计：没有 devices 数组时返回 undefined，否则返回「在线 / 总数 在线」。 */

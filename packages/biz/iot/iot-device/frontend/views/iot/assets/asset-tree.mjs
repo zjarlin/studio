@@ -245,42 +245,27 @@ export function deviceConnectionStatusTag(status) {
 }
 
 /**
- * 「最后上线」列的展示值。
+ * 设备时间的统一展示格式：与「最近采样」一致，都走 `toLocaleString()` 的完整时间，
+ * 不用「N 小时前」这类相对时间 —— 同一张表里两列口径必须相同。
  *
- * 来源只能是设备的 `onlineTime`（库注释：最后上线时间）。`activeTime` 是设备激活
- * 时间，`offlineTime` 是最后离线时间，两者都不回答「最后一次连上是什么时候」，
- * 拿来顶替会把一个从没上线的设备显示成「刚上报过」。
+ * 两种库内格式都要吃下：
+ * - `sampled_at` 是 `timestamptz`，回包是带时区的 ISO（如 `2026-12-09 11:49:11+08`），
+ *   浏览器按本地时区解析即可；
+ * - `online_time` / `offline_time` 是无时区 `timestamp`，写入方是 `currentTimestamp()`，
+ *   存的是 UTC 墙钟文本 `yyyy-MM-dd HH:mm:ss`。直接丢给 `new Date()` 会按本地时区读，
+ *   在 CST 机器上显示早 8 小时（截图里「8 小时前」就是这个偏差），必须先补 `Z`。
  *
- * 它表达的是「系统最后一次确认这台设备连上」，不是当前连接状态：
- * 离线设备的最后上线时间仍然有意义，正是判断掉了多久的依据。
- *
- * 用仓库统一的 `formatPast` 手感：10 秒内「刚刚」、1 分钟内「N 秒前」、
- * 1 小时内「N 分钟前」、24 小时内「N 小时前」、3 天内「N 天前」，再久直接给日期。
- * 这里不 import `@zjarlin/ui-foundation`，因为 `.mjs` 规则文件会被 node --test
- * 直接加载，而那个包是前端运行时依赖；纯函数留在本地，边界由测试钉住。
+ * 这里不 import 前端运行时依赖：`.mjs` 规则文件会被 node --test 直接加载。
  */
-export function lastOnlineText(value, now = Date.now()) {
+export function formatDeviceTime(value) {
   if (value === undefined || value === null || value === '') return ''
-  const parsed = value instanceof Date ? value.getTime() : new Date(String(value)).getTime()
-  if (Number.isNaN(parsed)) return ''
-  const diff = now - parsed
-  if (diff < 0) {
-    // 设备时钟比服务端快时会出现未来时间：照日期显示，不编「0 秒前」。
-    return shortDate(parsed)
-  }
-  if (diff < 10_000) return '刚刚'
-  if (diff < 60_000) return `${Math.floor(diff / 1000)} 秒前`
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
-  if (diff < 259_200_000) return `${Math.floor(diff / 86_400_000)} 天前`
-  return shortDate(parsed)
-}
-
-/** 超过三天的日期只给到分钟，表格列宽有限，秒没有信息量。 */
-function shortDate(time) {
-  const date = new Date(time)
-  const pad = (value) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const text = value instanceof Date ? value.toISOString() : String(value).trim()
+  if (!text) return ''
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text)
+    ? `${text.replace(' ', 'T')}Z`
+    : text
+  const parsed = new Date(normalized)
+  return Number.isNaN(parsed.getTime()) ? text : parsed.toLocaleString()
 }
 
 /**
