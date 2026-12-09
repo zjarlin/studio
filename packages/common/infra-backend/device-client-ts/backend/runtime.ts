@@ -262,11 +262,19 @@ export class DeviceClientRuntime {
     if (signal === undefined) return await subscribing
     const handle = await this.awaitOrCancel(subscribing, signal)
     if (handle === undefined) {
-      void subscribing.then(
-        (late) => late.cancel().catch(() => undefined),
+      // 取消本身会立即返回，但句柄仍要等协议侧迟到建订完成并取消后才能落定。
+      // 直接返回空句柄会让 `dispose()` 先于 `DeleteMonitoredItems` 返回，旧监控项
+      // 可能在新装配启动后继续存在；先挂接清理 Promise，再交回等待它的句柄。
+      const late = subscribing.then(
+        (created) => created.cancel().catch(() => undefined),
         () => undefined,
       )
-      return idleEventSubscription()
+      return {
+        cancel: async () => {
+          await late
+        },
+        closed: late.then(() => undefined),
+      }
     }
     // 竞速胜出但建订落定前信号已取消：句柄已经拿到，直接终止本次订阅。
     if (abortRequested(signal)) {
