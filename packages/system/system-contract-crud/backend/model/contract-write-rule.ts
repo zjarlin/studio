@@ -121,7 +121,12 @@ export abstract class ContractWriteRule extends Contribution {
    */
   beforeWrite?(phase: ContractWritePhase, values: ContractWriteValues): void | Promise<void>
 
-  /** 事务提交之后。异常会冒到调用方（那时行已经落库，不能回滚）。 */
+  /**
+   * 写入之后。
+   *
+   * 单条 `create` / `upsert` / `update` 在事务提交后调用，此时的异常不能回滚该行。
+   * 批量导入在整批事务内逐行调用，异常会回滚整批。
+   */
   afterWrite?(phase: ContractWritePhase, values: ContractWriteValues): void | Promise<void>
 
   /**

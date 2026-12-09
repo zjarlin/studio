@@ -39,8 +39,12 @@ import type { Db } from '@zjarlin/grm-db/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ContractReadService,
+  ContractWriteRule,
+  ContractWriteService,
   modelNameOf,
   type ContractCrudSpec,
+  type ContractWritePhase,
+  type ContractWriteValues,
 } from '../backend/index.ts'
 import {
   openContractPostgres,
@@ -331,6 +335,48 @@ describe('upsert：新建与已有行是两份不同的键集', () => {
     const stored = await storedRow(spec, id, ['alarmContent', 'deleted'])
     expect(Number(stored?.deleted)).toBe(1)
     expect(stored?.alarmContent).toBe('zzdel')
+  }, 60_000)
+})
+
+// ============================================================ afterWrite 事务边界
+
+/**
+ * `insertRows()` 的后置回调必须与整批写入共用事务。
+ *
+ * JVM 的 `importRows` 在同一个 `transaction { … }` 里逐行调用 `afterCreate`。
+ * 若本包先提交整批、再逐行执行回调，第二行回调失败时第一行与第二行都已在库中，
+ * 调用方却收到失败响应，重试会制造重复数据。
+ */
+describe('insertRows：afterWrite 失败时整批回滚', () => {
+  class SecondRowFailureRule extends ContractWriteRule {
+    readonly id = 'contract-write-test.second-row-after-write-failure'
+    readonly models = ['iotFaultAlarm'] as const
+    readonly seen: string[] = []
+
+    override async afterWrite(_phase: ContractWritePhase, values: ContractWriteValues): Promise<void> {
+      const content = String(values.get('alarmContent') ?? '')
+      this.seen.push(content)
+      if (content === 'zz-after-write-second') {
+        throw new Error('afterWrite 第二行失败')
+      }
+    }
+  }
+
+  test('第二行回调抛错后，请求失败且两行都不存在', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const rule = new SecondRowFailureRule()
+    const write = ContractWriteService.of(database.db, harness.catalog, [rule])
+
+    await expect(write.insertRows(adminContext(), spec, [
+      { alarmContent: 'zz-after-write-first' },
+      { alarmContent: 'zz-after-write-second' },
+    ], false)).rejects.toThrow('afterWrite 第二行失败')
+
+    expect(rule.seen).toEqual(['zz-after-write-first', 'zz-after-write-second'])
+    for (const alarmContent of ['zz-after-write-first', 'zz-after-write-second']) {
+      const page = await read.page(spec, 1, -1, { alarmContent: [alarmContent] }, '2002')
+      expect(page.list, `${alarmContent} 不应在事务回滚后残留`).toEqual([])
+    }
   }, 60_000)
 })
 

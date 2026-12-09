@@ -280,7 +280,12 @@ export class ContractWriteService {
     }
   }
 
-  /** 跑 `afterWrite`（事务提交之后；异常冒到调用方，那时行已落库）。 */
+  /**
+   * 跑 `afterWrite`。
+   *
+   * 单条 `create` / `upsert` / `update` 在事务提交后调用，异常冒到调用方时行已落库。
+   * `insertRows()` 在整批事务内逐行调用，异常会回滚整批。
+   */
   private async runAfterWrite(
     spec: ContractCrudSpec,
     phase: ContractWritePhase,
@@ -377,8 +382,7 @@ export class ContractWriteService {
     // 时间戳**整批取一次**：`importRows` 里每一行建的是同一批 `createdEntity`，
     // 逐行 `currentTimestamp()` 会在跨秒时给出一批不同的 `create_time`。
     const now = currentTimestamp()
-    const afterWritePending: Draft[] = []
-    const affected = await this.db.transaction(async (session) => {
+    return await this.db.transaction(async (session) => {
       let affected = 0
       for (const body of rows) {
         const draft = await this.parse(spec, body, 'CREATE')
@@ -404,18 +408,14 @@ export class ContractWriteService {
         // 不是一次 `beforeUpsert`）—— 规则若只实现 `update` 语义，导入这条路会绕过它。
         await this.runBeforeWrite(spec, 'create', values)
         await this.insertRowOn(session, spec, values, this.edgeValuesOf(spec, body))
-        afterWritePending.push(values)
+        // JVM 的 `importRows` 在同一事务内逐行调用 `afterCreate`。这里必须保持
+        // 同样的事务边界，否则后置回调失败时，前面的行已经提交，调用方会看到
+        // “请求失败但数据已落库”的半成功状态。
+        await this.runAfterWrite(spec, 'create', values)
         affected += 1
       }
       return affected
     })
-    // 整批事务已经提交；`afterWrite` 回调失败不能回滚已经落库的行。当前生产规则
-    // 没有实现 `afterWrite`，但 JVM 的 `importRows` 是在同一事务内逐行调用
-    // `afterCreate`，若以后给导入路径接钩子，必须把这一处一起纳入事务语义。
-    for (const values of afterWritePending) {
-      await this.runAfterWrite(spec, 'create', values)
-    }
-    return affected
   }
 
   /**
