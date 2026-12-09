@@ -248,3 +248,35 @@ describe('已提交事件补扫', () => {
       .rejects.toThrow('补扫回看时长必须是正整数')
   })
 })
+
+describe('补扫读取阶段异常', () => {
+  test('读取失败跨过回看窗口后仍从上次成功位置继续', async () => {
+    let reads = 0
+    const calls: Array<{ filters: unknown; where: unknown; limit: number }> = []
+    const port = {
+      async range(options: { filters?: unknown; where?: unknown; limit: number }) {
+        calls.push({ filters: options.filters, where: options.where, limit: options.limit })
+        reads += 1
+        if (reads === 2) throw new Error('读取失败')
+        return reads === 1 ? ROWS : [ROWS[1]!] as never
+      },
+    } as unknown as QueryPort<Record<string, unknown>>
+    const db = {
+      dialect: () => 'sqlite' as const,
+      queries: () => port,
+    } as unknown as Db
+    const dispatcher = new RecordingDispatcher()
+    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+
+    await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
+    await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 10 }))
+      .rejects.toThrow('读取失败')
+
+    // 第三轮只给 1 毫秒窗口。若读取失败没有保留上次成功位置，这里会按时间窗
+    // 读到 0 行；正确行为是从上次成功扫描的最后一条之后继续。
+    const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+    expect(retry.replayed).toBe(1)
+    expect(calls[2]?.filters).toBeUndefined()
+    expect(cursorOf(calls[2]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
+  })
+})
