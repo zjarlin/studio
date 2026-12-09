@@ -642,7 +642,7 @@ export class TelemetryQueryService {
     const nodeParam = await this.nodeOf(kind, id, tenantId)
     const cursor = eventCursorOf(after)
     const rows = await this.rowsOf<EventRow>(EVENT, [
-      'id', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
+      'id', 'interactionKey', 'source', 'sourceChannel', 'sourceTime', 'receivedAt', 'data',
     ], {
       filters: [
         { kind: 'equals', property: 'deviceNodeId', value: nodeParam },
@@ -657,6 +657,9 @@ export class TelemetryQueryService {
       id: text(row.id),
       key: text(row.interactionKey),
       source: text(row.source),
+      ...(row.sourceChannel === null || row.sourceChannel === undefined
+        ? {}
+        : { sourceChannel: text(row.sourceChannel) }),
       // 同 `observationOf`：`ObservedEvent.sourceTime: Instant?` 在 Jackson 里恒出键。
       sourceTime: isoText(row.sourceTime),
       receivedAt: isoText(row.receivedAt) ?? '',
@@ -833,6 +836,7 @@ interface EventRow {
   readonly id: unknown
   readonly interactionKey: unknown
   readonly source: unknown
+  readonly sourceChannel: unknown
   readonly sourceTime: unknown
   readonly receivedAt: unknown
   readonly data: unknown

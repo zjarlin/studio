@@ -1,0 +1,152 @@
+import { describe, expect, test } from 'bun:test'
+import { EventEmitter } from 'node:events'
+import type { IClientOptions, MqttClient, OnMessageCallback } from 'mqtt'
+import type { IPublishPacket } from 'mqtt-packet'
+import { MqttSession } from '../backend/mqtt-session.ts'
+import type { BrokerSettings } from '../shared/broker-settings.ts'
+
+const SETTINGS: BrokerSettings = {
+  broker: 'mqtt://127.0.0.1:1883',
+  protocolVersion: 4,
+  qos: 1,
+  maxAgeMillis: 10_000,
+  keepAliveSeconds: 10,
+  connectTimeoutMs: 1_000,
+  ackTimeoutMs: 5_000,
+  clientId: 'session-test',
+}
+
+/** 只实现 MqttSession 使用的客户端面；其余 MqttClient 成员不进入这条测试路径。 */
+class FakeMqttClient extends EventEmitter {
+  connected = true
+  readonly published: Array<{ readonly topic: string; readonly payload: string }> = []
+  publishHook: ((topic: string, payload: Uint8Array) => void) | undefined
+
+  subscribe(
+    topics: readonly string[],
+    _options: unknown,
+    callback: (error: Error | null, granted: Array<{ readonly qos: number }>) => void,
+  ): void {
+    queueMicrotask(() => callback(null, topics.map(() => ({ qos: 1 }))))
+  }
+
+  publish(
+    topic: string,
+    payload: Uint8Array,
+    _options: unknown,
+    callback: (error?: Error) => void,
+  ): void {
+    const text = new TextDecoder().decode(payload)
+    this.published.push({ topic, payload: text })
+    this.publishHook?.(topic, payload)
+    queueMicrotask(() => callback())
+  }
+
+  end(_force: boolean, callback: () => void): void {
+    this.connected = false
+    queueMicrotask(callback)
+  }
+
+  receive(
+    topic: string,
+    payload: string,
+    options: { readonly qos?: 0 | 1 | 2; readonly dup?: boolean; readonly messageId?: number } = {},
+  ): void {
+    const bytes = Buffer.from(payload)
+    const packet: IPublishPacket = {
+      cmd: 'publish',
+      topic,
+      payload: bytes,
+      qos: options.qos ?? 1,
+      dup: options.dup ?? false,
+      retain: false,
+      messageId: options.messageId ?? 1,
+    }
+    ;(this.emit as (event: 'message', ...args: Parameters<OnMessageCallback>) => boolean)('message', topic, bytes, packet)
+  }
+}
+
+function sessionWith(client: FakeMqttClient, settings: Partial<BrokerSettings> = {}): MqttSession {
+  const merged = { ...SETTINGS, ...settings }
+  return new MqttSession(merged, (_broker: string, _options: IClientOptions) => {
+    // `open()` 注册 `once('connect')` 后才能推握手事件；若在客户端构造时推送，
+    // Bun 与 Node 的微任务调度差异会让会话偶发永远等不到连接。
+    queueMicrotask(() => client.emit('connect'))
+    return client as unknown as MqttClient
+  })
+}
+
+describe('MqttSession 写回执边界', () => {
+  test('ack-timeout-ms=0 时发布成功直接返回 OK，不等待下一帧', async () => {
+    const client = new FakeMqttClient()
+    const session = sessionWith(client, { ackTimeoutMs: 0 })
+    try {
+      await expect(session.writeAndWait('device/write', 1, { ackAddress: 'device/ack' }))
+        .resolves.toEqual({ quality: 'OK' })
+      expect(client.published).toEqual([{ topic: 'device/write', payload: '1' }])
+    } finally {
+      await session.close()
+    }
+  })
+
+  test('发布前已到达且 receivedAt 相同的旧帧不会冒充新回执', async () => {
+    const client = new FakeMqttClient()
+    const session = sessionWith(client)
+    const realNow = Date.now
+    Date.now = () => 12_345
+    try {
+      client.receive('device/ack', '{"done":true}')
+      await expect(session.writeAndWait('device/write', 1, {
+        ackAddress: 'device/ack',
+        timeoutMs: 10,
+      })).resolves.toMatchObject({ quality: 'TIMED_OUT' })
+    } finally {
+      Date.now = realNow
+      await session.close()
+    }
+  })
+
+  test('发布后到达的新帧即使 receivedAt 与旧帧相同也返回 OK', async () => {
+    const client = new FakeMqttClient()
+    const session = sessionWith(client)
+    const realNow = Date.now
+    Date.now = () => 12_345
+    try {
+      client.receive('device/ack', '{"done":"old"}')
+      client.publishHook = () => {
+        client.receive('device/ack', '{"done":"new"}')
+      }
+      await expect(session.writeAndWait('device/write', 1, {
+        ackAddress: 'device/ack',
+        timeoutMs: 100,
+      })).resolves.toEqual({ quality: 'OK' })
+    } finally {
+      Date.now = realNow
+      await session.close()
+    }
+  })
+})
+
+describe('MqttSession QoS 1 入站重传', () => {
+  test('同一会话的 DUP 重传不会进入帧流', async () => {
+    const client = new FakeMqttClient()
+    const session = sessionWith(client)
+    const frames = session.frames(['plant/#'])
+    const iterator = frames[Symbol.asyncIterator]()
+    try {
+      const first = iterator.next()
+      await frames.ready
+      client.receive('plant/a/alarm', '{"code":"A"}', { qos: 1, dup: false, messageId: 9 })
+      expect((await first).value?.channel).toBe('plant/a/alarm')
+
+      const next = iterator.next()
+      client.receive('plant/a/alarm', '{"code":"A"}', { qos: 1, dup: true, messageId: 9 })
+      client.receive('plant/a/alarm', '{"code":"B"}', { qos: 1, dup: false, messageId: 10 })
+      expect((await next).value?.channel).toBe('plant/a/alarm')
+      expect(new TextDecoder().decode((await next).value?.payload)).toBe('{"code":"B"}')
+    } finally {
+      await iterator.return?.()
+      await session.close()
+    }
+  })
+})

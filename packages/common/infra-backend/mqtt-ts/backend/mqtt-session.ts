@@ -7,7 +7,7 @@
  * 断线不自动重连（reconnectPeriod=0），由 DeviceClientRuntime 在下一轮 ensure 时重建，
  * 避免残留订阅在会话对象里假活。
  */
-import { connect, type MqttClient } from 'mqtt'
+import { connect, type IClientOptions, type MqttClient } from 'mqtt'
 import type {
   DeviceSession,
   DeviceReading,
@@ -25,11 +25,16 @@ import type { BrokerSettings } from '../shared/broker-settings.ts'
 import { MessageInbox, FrameConsumer, readingOf, type DeviceFrameStream } from '../shared/message-inbox.ts'
 import { parseTopicAddress, payloadOf } from '../shared/topic-address.ts'
 import { subscribeMqttEvents } from './mqtt-event-subscription.ts'
+import { Qos1DuplicateFilter } from './mqtt-qos1-duplicate-filter.ts'
 
 const MAX_PAYLOAD_BYTES = 1_048_576
 
+/** 可替换的连接函数；生产用 `mqtt.connect`，测试用它注入可控客户端。 */
+export type MqttSessionConnector = (broker: string, options: IClientOptions) => MqttClient
+
 export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, DeviceFrameSource, DeviceEventSource {
   private readonly inbox = new MessageInbox()
+  private readonly qos1Duplicates = new Qos1DuplicateFilter()
   private readonly subscribed = new Set<string>()
   /** 写操作串行化：同一会话的回执不会串到另一条写指令上。 */
   private writeQueue: Promise<void> = Promise.resolve()
@@ -37,7 +42,10 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
   private connecting: Promise<void> | undefined
   private closed = false
 
-  constructor(private readonly settings: BrokerSettings) {}
+  constructor(
+    private readonly settings: BrokerSettings,
+    private readonly connector: MqttSessionConnector = connect,
+  ) {}
 
   async connect(): Promise<void> {
     if (this.closed) throw new Error('MQTT 会话已关闭')
@@ -97,13 +105,12 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
       if (this.closed) throw new Error('MQTT 会话已关闭')
       const ackTopic = parseTopicAddress(options.ackAddress).topic
       await this.subscribe([options.ackAddress])
-      const startedAt = Date.now()
+      const position = this.inbox.position(ackTopic)
+      const timeoutMs = options.timeoutMs ?? this.settings.ackTimeoutMs
       await this.publish(address, value)
-      const frame = await this.inbox.waitFor(
-        ackTopic,
-        startedAt,
-        options.timeoutMs ?? this.settings.ackTimeoutMs,
-      )
+      // `0` 的契约是“发布成功即 OK”，不能因为 inbox 中没有下一帧就判超时。
+      if (timeoutMs === 0) return { quality: 'OK' }
+      const frame = await this.inbox.waitFor(position, timeoutMs)
       if (frame === undefined) {
         return { quality: 'TIMED_OUT', error: this.closed ? '会话已关闭' : '等待设备回执超时' }
       }
@@ -266,7 +273,7 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
 
   private async open(): Promise<void> {
     const settings = this.settings
-    const client = connect(settings.broker, {
+    const client = this.connector(settings.broker, {
       clientId: settings.clientId,
       protocolVersion: settings.protocolVersion,
       clean: true,
@@ -282,6 +289,9 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
         this.inbox.fail(new Error('MQTT 报文超过 1 MiB'))
         return
       }
+      // QoS 1 的 DUP 是 Broker 在同一会话内的重传信号；先过滤再进 latest，
+      // 避免同一条现场事件同时污染遥测读取与结构化事件订阅。
+      if (!this.qos1Duplicates.accept(topic, payload, packet)) return
       this.inbox.accept({
         topic,
         payload: new Uint8Array(payload),

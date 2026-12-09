@@ -233,6 +233,7 @@ const SCHEMA: readonly string[] = [
     configuration_revision TEXT NOT NULL,
     interaction_key TEXT NOT NULL,
     source TEXT NOT NULL,
+    source_channel TEXT,
     source_time TIMESTAMPTZ,
     received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     data JSONB,
@@ -717,10 +718,10 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
         await db.connection().query(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, data
+             interaction_key, source, source_channel, source_time, data
            ) OVERRIDING SYSTEM VALUE
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [id, OWNER, '7', '3', key, 'mqtt', null, data],
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [id, OWNER, '7', '3', key, 'mqtt', key === 'after' ? 'plant/pump-1/alarm' : null, null, data],
         )
       }
 
@@ -729,6 +730,9 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
       // 严格大于：游标那条与更早那条都不出现。写成 `>=` 会让 SSE 每轮重放最后一条。
       expect(rows.map((row) => row.id)).toEqual(['9007199254740995'])
       expect(rows.map((row) => row.key)).toEqual(['after'])
+      expect(rows[0]?.sourceChannel).toBe('plant/pump-1/alarm')
+      // 协议码仍留在 `source`，实际主题只放 `sourceChannel`。
+      expect(rows[0]?.source).toBe('mqtt')
       // `sourceTime: Instant?` 在 Jackson 里恒出键 —— 库里是 NULL 也要给 `null`，
       // 不是省略这个键。
       expect(Object.hasOwn(rows[0]!, 'sourceTime')).toBe(true)
@@ -746,6 +750,8 @@ describe.skipIf(url === undefined)('运行时查询（真 PostgreSQL）', () => 
       // 空游标等价于 0：三条都出，且按 id 升序（SSE 依赖这个顺序推进游标）。
       const all = await telemetry.events('device', DEVICE, '7', null)
       expect(all.map((row) => row.key)).toEqual(['before', 'cursor', 'after'])
+      // 没有主题的旧事件不伪造可选键。
+      expect(Object.hasOwn(all[0]!, 'sourceChannel')).toBe(false)
     })
   })
 

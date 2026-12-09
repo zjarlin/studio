@@ -88,6 +88,7 @@ function memoryDb(
     configuration_revision TEXT NOT NULL,
     interaction_key TEXT NOT NULL,
     source TEXT NOT NULL,
+    source_channel TEXT,
     source_time TIMESTAMP,
     received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
     data TEXT,
@@ -795,6 +796,26 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       `{"nested":{"id":${big}}}`,
       `{"nested":{"id":${big}}}`,
     ])
+  })
+
+  test('MQTT 实际主题写入 source_channel，并与 source 分开保存', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const channel = 'plant/pump-1/events/alarm'
+    const committed = await store.appendObservedEvent(view(), {
+      key: 'alarm',
+      source: 'MQTT',
+      sourceChannel: channel,
+      data: { Message: '过载' },
+      deliveryKey: 'event-mqtt-channel',
+    })
+
+    expect(committed?.sourceChannel).toBe(channel)
+    const row = raw.query('SELECT source, source_channel FROM iot_observed_event').get() as {
+      source: string
+      source_channel: string | null
+    }
+    expect(row).toEqual({ source: 'MQTT', source_channel: channel })
   })
 
   test('MQTT 事件投影后的 19 位整数仍按原文落库', async () => {

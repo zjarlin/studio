@@ -290,9 +290,29 @@ describe('MQTT 结构化事件订阅', () => {
     const loop = source.nextLoop()
     loop.push(frame('plant/a/alarm', { code: 'E1', severity: 3, ignored: true }))
     await waitFor(() => events.length === 1, '首条事件')
-    expect(events[0]).toEqual({ data: { code: 'E1', severity: 3 } })
+    expect(events[0]).toEqual({ data: { code: 'E1', severity: 3 }, channel: 'plant/a/alarm' })
     await subscription.cancel()
     expect(loop.finished).toBe(true)
+  })
+
+  test('同一通配订阅保留每条报文实际命中的主题', async () => {
+    const source = new FakeFrameSource()
+    const events: DeviceEvent[] = []
+    const subscription = await subscribeMqttEvents(
+      source,
+      { address: 'plant/+/alarm', fields: ['code'] },
+      (event) => { events.push(event) },
+    )
+
+    const loop = source.nextLoop()
+    loop.push(frame('plant/a/alarm', { code: 'A' }))
+    loop.push(frame('plant/b/alarm', { code: 'B' }))
+    await waitFor(() => events.length === 2, '两个主题的事件')
+    expect(events).toEqual([
+      { data: { code: 'A' }, channel: 'plant/a/alarm' },
+      { data: { code: 'B' }, channel: 'plant/b/alarm' },
+    ])
+    await subscription.cancel()
   })
 
   test('空字段返回整条 JSON 对象', async () => {

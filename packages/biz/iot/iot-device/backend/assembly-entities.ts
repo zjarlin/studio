@@ -249,6 +249,8 @@ export const IotObservedEvent = defineEntity(
     configurationRevision: { type: 'varchar', name: 'configuration_revision' },
     interactionKey: { type: 'varchar', name: 'interaction_key' },
     source: { type: 'varchar' },
+    // MQTT 实际命中的主题；OPC UA 与旧数据保持 NULL。
+    sourceChannel: { type: 'varchar', name: 'source_channel', nullable: true },
     sourceTime: { type: 'varchar', name: 'source_time', nullable: true, readAs: 'text' },
     receivedAt: { type: 'varchar', name: 'received_at', readAs: 'text' },
     data: { type: 'varchar', nullable: true, readAs: 'text' },

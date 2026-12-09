@@ -210,6 +210,7 @@ const SCHEMA: readonly string[] = [
     configuration_revision TEXT NOT NULL,
     interaction_key TEXT NOT NULL,
     source TEXT NOT NULL,
+    source_channel TEXT,
     source_time TIMESTAMP,
     received_at TIMESTAMP NOT NULL,
     data TEXT
@@ -1343,6 +1344,17 @@ describe('运行时查询（真 sql.js）', () => {
       // 空游标等价于 `0`，三条都在。
       const all = await telemetry.events('device', DEVICE, '7', null)
       expect(all.map((row) => row.id)).toEqual(events.map(([id]) => id))
+
+      // 实际主题作为可选 `sourceChannel` 投影；协议码仍留在 `source`。
+      await insertFor(db, `UPDATE iot_observed_event SET source_channel = ? WHERE id = ?`, [
+        'plant/pump-1/alarm', '9007199254740995',
+      ])
+      const withChannel = await telemetry.events('device', DEVICE, '7', null)
+      expect(withChannel.find((row) => row.id === '9007199254740995')).toMatchObject({
+        source: 'mqtt',
+        sourceChannel: 'plant/pump-1/alarm',
+      })
+      expect(Object.hasOwn(withChannel[0]!, 'sourceChannel')).toBe(false)
     })
   })
 

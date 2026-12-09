@@ -54,6 +54,8 @@ export interface ObservedEventCommitted {
   readonly tenantId: string | null
   readonly key: string
   readonly source: string
+  /** MQTT 实际命中的主题；没有主题概念的协议与旧事件省略该键。 */
+  readonly sourceChannel?: string
   /** 协议事件源时间；缺失时为 `null`，与接收时间不是同一个概念。 */
   readonly sourceTimeMillis: number | null
   /** 数据库写入行的接收时间，取自 `INSERT ... RETURNING received_at`。 */

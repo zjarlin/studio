@@ -387,6 +387,7 @@ export class CollectionWorker {
             'POLLING',
             sample.value,
             sample.sourceTimeMillis,
+            undefined,
             signal,
           )
           if (!accepted) return
@@ -527,6 +528,7 @@ export class CollectionWorker {
                     source,
                     deviceEvent.data,
                     deviceEvent.sourceTimeMillis,
+                    deviceEvent.channel,
                     signal,
                   )
                   if (!accepted) stale = true
@@ -599,6 +601,7 @@ export class CollectionWorker {
     source: string,
     data: unknown,
     sourceTimeMillis: number | null | undefined,
+    sourceChannel: string | undefined,
     signal: AbortSignal,
   ): Promise<boolean> {
     // 协议层建订/取消与回调投递不是同一原子步骤：取消返回后仍可能有一条已排队
@@ -622,6 +625,7 @@ export class CollectionWorker {
       source,
       data,
       sourceTimeMillis,
+      sourceChannel,
       randomUUID(),
       signal,
     )
@@ -648,6 +652,7 @@ export class CollectionWorker {
     source: string,
     data: unknown,
     sourceTimeMillis: number | null | undefined,
+    sourceChannel: string | undefined,
     deliveryKey: string,
     signal: AbortSignal,
   ): Promise<boolean> {
@@ -660,6 +665,7 @@ export class CollectionWorker {
           source,
           data,
           ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
+          ...(sourceChannel === undefined ? {} : { sourceChannel }),
           deliveryKey,
         })
         return committed !== null

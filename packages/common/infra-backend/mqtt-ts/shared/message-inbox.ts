@@ -165,15 +165,21 @@ function abortError(): Error {
   return error
 }
 
-interface AckWaiter {
+/** 某主题在本连接内的帧序号；写回执用它划出“发布前”边界。 */
+export interface MessageFramePosition {
   readonly topic: string
-  readonly sinceMillis: number
+  readonly sequence: number
+}
+
+interface AckWaiter {
+  readonly position: MessageFramePosition
   readonly resolve: (frame: MessageFrame | undefined) => void
   readonly timer: ReturnType<typeof setTimeout>
 }
 
 export class MessageInbox {
   private readonly latest = new Map<string, MessageFrame>()
+  private readonly sequences = new Map<string, number>()
   private readonly waiters = new Set<AckWaiter>()
   private readonly consumers = new Set<FrameConsumer>()
   private failure: Error | undefined
@@ -196,11 +202,13 @@ export class MessageInbox {
   }
 
   accept(frame: MessageFrame): void {
+    const sequence = (this.sequences.get(frame.topic) ?? 0) + 1
+    this.sequences.set(frame.topic, sequence)
     this.latest.set(frame.topic, frame)
     for (const consumer of [...this.consumers]) consumer.offer(frame)
     if (frame.retained) return
     for (const waiter of [...this.waiters]) {
-      if (waiter.topic !== frame.topic || frame.receivedAt < waiter.sinceMillis) continue
+      if (waiter.position.topic !== frame.topic || sequence <= waiter.position.sequence) continue
       this.waiters.delete(waiter)
       clearTimeout(waiter.timer)
       waiter.resolve(frame)
@@ -211,19 +219,28 @@ export class MessageInbox {
     return this.latest.get(topic)
   }
 
+  /** 捕获主题当前帧序号；后续 `waitFor()` 只接受序号更大的非 retained 帧。 */
+  position(topic: string): MessageFramePosition {
+    return { topic, sequence: this.sequences.get(topic) ?? 0 }
+  }
+
   /**
-   * 等待发布时刻之后到达的非 retained 帧；超时或连接终止返回 undefined。
-   * retained 帧不能当回执：它可能是上次控制残留的旧值。
+   * 等待帧序号边界之后的非 retained 帧；超时或连接终止返回 undefined。
+   *
+   * 墙钟毫秒不能表达“发布之后”：同一毫秒内先到的旧回执会被当成新回执。
+   * 帧序号由本 inbox 在接收时单调递增，与设备时间戳和系统时钟无关。
    */
-  waitFor(topic: string, sinceMillis: number, timeoutMs: number): Promise<MessageFrame | undefined> {
-    const current = this.latest.get(topic)
-    if (isFreshAck(current, sinceMillis)) return Promise.resolve(current)
+  waitFor(position: MessageFramePosition, timeoutMs: number): Promise<MessageFrame | undefined> {
+    const current = this.latest.get(position.topic)
+    const currentSequence = this.sequences.get(position.topic) ?? 0
+    if (currentSequence > position.sequence && current?.retained === false) {
+      return Promise.resolve(current)
+    }
     if (timeoutMs <= 0) return Promise.resolve(undefined)
     return new Promise((resolve) => {
       let waiter!: AckWaiter
       waiter = {
-        topic,
-        sinceMillis,
+        position,
         resolve,
         timer: setTimeout(() => {
           this.waiters.delete(waiter)
@@ -243,6 +260,7 @@ export class MessageInbox {
   /** 会话关闭：点位缓存作废，帧消费者全部中断。 */
   clear(): void {
     this.latest.clear()
+    this.sequences.clear()
     this.failure = undefined
     for (const consumer of [...this.consumers]) consumer.fail(new Error('MQTT 会话已关闭'))
     this.resolveWaiters(undefined)
@@ -278,10 +296,6 @@ export function topicMatches(filter: string, topic: string): boolean {
     if (level !== topicLevels[index]) return false
   }
   return filterLevels.length === topicLevels.length
-}
-
-function isFreshAck(frame: MessageFrame | undefined, sinceMillis: number): boolean {
-  return frame !== undefined && frame.retained === false && frame.receivedAt >= sinceMillis
 }
 
 /** 一帧报文按点位地址解读成协议样本；rawValue 保留解析前的 JSON 值。 */

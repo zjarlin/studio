@@ -72,6 +72,7 @@ interface StoredEvent {
   readonly view: Pick<AssemblyView, 'nodeId' | 'revision'>
   readonly key: string
   readonly source: string
+  readonly sourceChannel?: string
   readonly data: unknown
   readonly sourceTimeMillis?: number | null
   /** 一次逻辑事件的稳定投递键；数据库重试必须复用。 */
@@ -239,6 +240,7 @@ function harness(options: {
         view: { nodeId: current.nodeId, revision: current.revision },
         key: event.key,
         source: event.source,
+        ...(event.sourceChannel === undefined ? {} : { sourceChannel: event.sourceChannel }),
         data: event.data,
         ...(event.sourceTimeMillis === undefined ? {} : { sourceTimeMillis: event.sourceTimeMillis }),
         deliveryKey: event.deliveryKey,
@@ -332,12 +334,17 @@ describe('CollectionWorker 事件订阅', () => {
     expect(call.subscription).toMatchObject({ address: 'ns=2;s=Events', fields: ['Message', 'Time'] })
     expect(typeof call.subscription.onDiscard).toBe('function')
 
-    await call.listener({ data: { Message: '过载', Time: 1_900_000_000_000 }, sourceTimeMillis: 1_900_000_000_000 })
+    await call.listener({
+      data: { Message: '过载', Time: 1_900_000_000_000 },
+      sourceTimeMillis: 1_900_000_000_000,
+      channel: 'plant/pump-1/alarm',
+    })
     expect(storeCalls).toHaveLength(1)
     expect(storeCalls[0]).toMatchObject({
       view: { nodeId: '10', revision: '12' },
       key: 'alarm',
       source: 'opcua',
+      sourceChannel: 'plant/pump-1/alarm',
       data: { Message: '过载', Time: 1_900_000_000_000 },
       sourceTimeMillis: 1_900_000_000_000,
       deliveryKey: expect.any(String),

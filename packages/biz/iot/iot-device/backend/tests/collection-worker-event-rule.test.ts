@@ -67,7 +67,8 @@ function sqliteDb(): { raw: Database; db: never } {
     CREATE TABLE iot_observed_event (
       id INTEGER PRIMARY KEY AUTOINCREMENT, device_node_id INTEGER NOT NULL, tenant_id INTEGER,
       configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL, source TEXT NOT NULL,
-      source_time TIMESTAMP, received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000), data TEXT,
+      source_channel TEXT, source_time TIMESTAMP,
+      received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000), data TEXT,
       delivery_key TEXT, UNIQUE(device_node_id, delivery_key)
     );
     CREATE TABLE iot_aggregate_latest (

@@ -118,7 +118,7 @@ export async function subscribeMqttEvents(
           discard(`事件报文不是 JSON 对象（主题 ${frame.channel}）`)
         } else {
           try {
-            await onEvent({ data })
+            await onEvent({ data, channel: frame.channel })
           } catch (error) {
             discard(`事件回调失败：${errorMessage(error)}`)
           }

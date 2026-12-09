@@ -58,6 +58,8 @@ export interface AppendObservedEventResult {
   readonly tenantId: string | null
   readonly key: string
   readonly source: string
+  /** MQTT 实际命中的主题；OPC UA 与旧事件不携带该键。 */
+  readonly sourceChannel?: string
   readonly sourceTimeMillis: number | null
   readonly receivedAtMillis: number
   readonly data: unknown
@@ -360,6 +362,8 @@ export class RuntimeTelemetryStore {
       readonly source: string
       readonly data: unknown
       readonly sourceTimeMillis?: number | null
+      /** MQTT 实际命中的主题；OPC UA 与条件事件不传。 */
+      readonly sourceChannel?: string
       /** 一次逻辑事件在 worker 内生成，所有数据库重试复用同一个值。 */
       readonly deliveryKey: string
     },
@@ -387,8 +391,8 @@ export class RuntimeTelemetryStore {
         ? null
         : this.timeValue(event.sourceTimeMillis)
       const inserted = await session.query<Record<string, unknown>>(this.sql(
-        `INSERT INTO iot_observed_event(device_node_id,tenant_id,configuration_revision,interaction_key,source,source_time,data,delivery_key) `
-        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ${this.jsonParam()}, ?) `
+        `INSERT INTO iot_observed_event(device_node_id,tenant_id,configuration_revision,interaction_key,source,source_channel,source_time,data,delivery_key) `
+        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ?, ${this.jsonParam()}, ?) `
         + `ON CONFLICT(device_node_id, delivery_key) DO NOTHING `
         + `RETURNING CAST(id AS TEXT) AS id, received_at`,
       ), [
@@ -397,6 +401,7 @@ export class RuntimeTelemetryStore {
         view.revision,
         event.key,
         event.source,
+        event.sourceChannel ?? null,
         sourceTime,
         stringifyEventData(event.data),
         event.deliveryKey,
@@ -412,13 +417,14 @@ export class RuntimeTelemetryStore {
           tenantId: textOrNull(owner.tenant_id),
           key: event.key,
           source: event.source,
+          ...(event.sourceChannel === undefined ? {} : { sourceChannel: event.sourceChannel }),
           sourceTimeMillis: event.sourceTimeMillis ?? null,
           receivedAtMillis: epochMillis(insertedRow.received_at) ?? Date.now(),
           data: event.data,
         } satisfies AppendObservedEventResult
       }
       const existing = await session.query<Record<string, unknown>>(this.sql(
-        `SELECT CAST(id AS TEXT) AS id, received_at FROM iot_observed_event `
+        `SELECT CAST(id AS TEXT) AS id, received_at, source_channel FROM iot_observed_event `
         + `WHERE CAST(device_node_id AS TEXT) = ? AND delivery_key = ?`,
       ), [view.nodeId, event.deliveryKey])
       const existingRow = existing.rows[0]
@@ -430,6 +436,9 @@ export class RuntimeTelemetryStore {
         tenantId: textOrNull(owner.tenant_id),
         key: event.key,
         source: event.source,
+        ...(existingRow.source_channel === null || existingRow.source_channel === undefined
+          ? {}
+          : { sourceChannel: text(existingRow.source_channel) }),
         sourceTimeMillis: event.sourceTimeMillis ?? null,
         receivedAtMillis: epochMillis(existingRow.received_at) ?? Date.now(),
         data: event.data,

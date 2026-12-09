@@ -380,6 +380,8 @@ export interface AssemblyEventView {
   id: string
   key: string
   source: string
+  /** MQTT 实际命中的主题；OPC UA 与旧事件省略该键。 */
+  sourceChannel?: string
   data: unknown
   receivedAt: string
   sourceTime: string | null

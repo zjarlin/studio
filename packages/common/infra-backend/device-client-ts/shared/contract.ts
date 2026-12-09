@@ -130,6 +130,12 @@ export interface DeviceEvent {
   readonly data: Record<string, unknown>
   /** 协议提供的事件时间；缺失时落库侧保持 `source_time` 为 NULL，不用接收时间顶替。 */
   readonly sourceTimeMillis?: number
+  /**
+   * 产生该事件的实际协议主题或通道名。
+   *
+   * MQTT 通配订阅必须保留实际命中的主题；OPC UA 等没有主题概念的协议可省略。
+   */
+  readonly channel?: string
 }
 
 /**
