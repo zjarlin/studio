@@ -589,6 +589,7 @@ describe('逐属性判据（filterKindOf）', () => {
       name: 'weird', type: 'file', format: null, required: false, identifier: false,
       createWritable: true, updateWritable: true, dictionaryCode: null,
       referenceTarget: null, referenceProperty: null, arrayItemType: null,
+      label: null, orderNo: 0, formVisible: false, formControl: null, maxLength: null, enumValues: [],
     }
     expect(() => filterKindOf(spec('iotAlertConfig'), bogus)).toThrow(
       'iotAlertConfig.weird 的契约类型 "file" 没有对应的 list-by-condition 判据',

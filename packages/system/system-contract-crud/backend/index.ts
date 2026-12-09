@@ -88,6 +88,10 @@ export type {
   DefaultOrder,
   QueryField,
 } from './model/contract-spec.ts'
+// 表单元数据投影：契约 `properties` → Avue `option.column[]`。手写表单页与
+// `/system/contract/form-option` 共用这一份纯函数，页面不抄字段表。
+export { formOptionOf } from './model/contract-form.ts'
+export type { ContractFormColumn, ContractFormOption } from './model/contract-form.ts'
 export { KEY_ORDER, cellOf, isIdListProperty, isIdView, keyOrderOf, rowOf, writeKeyOrderOf, writeRowOf } from './model/contract-rows.ts'
 export type { Row } from './model/contract-rows.ts'
 export {

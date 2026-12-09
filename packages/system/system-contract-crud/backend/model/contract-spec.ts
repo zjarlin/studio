@@ -110,6 +110,20 @@ export interface ContractProperty {
    * `contract-filters.ts` 的显式覆盖表兜住。
    */
   readonly arrayItemType: string | null
+  /**
+   * 表单与列表的展示元数据（契约 `label` / `orderNo` / `formVisible` /
+   * `formControl` / `maxLength` / `enumValues`）。
+   *
+   * 这几位不影响 SQL，只决定「这在页面上长什么样」—— 所以它们只进
+   * `contract-form.ts` 的投影，读侧与写侧都不读。放在这里而不是另建一张表：
+   * 契约的 `properties` 本来就是「属性是什么」的唯一来源，抄第二份必然漂移。
+   */
+  readonly label: string | null
+  readonly orderNo: number
+  readonly formVisible: boolean
+  readonly formControl: string | null
+  readonly maxLength: number | null
+  readonly enumValues: readonly string[]
 }
 
 /** `queryFields` 的一项：`?name=` 一族认哪个参数、走哪种比较。 */
@@ -669,6 +683,12 @@ export function propertiesOf(raw: unknown): readonly ContractProperty[] {
       referenceTarget: textOf(source.referenceTargetModelCode),
       referenceProperty: textOf(source.referencePropertyName),
       arrayItemType: textOf(source.arrayItemType),
+      label: textOf(source.label),
+      orderNo: numberOf(source.orderNo) ?? 0,
+      formVisible: source.formVisible === true,
+      formControl: textOf(source.formControl),
+      maxLength: numberOf(source.maxLength),
+      enumValues: stringArrayOf(source.enumValues),
     }]
   })
 }
@@ -964,6 +984,32 @@ function operationOfEndpoint(method: EndpointMethod, suffix: string): ContractEn
   }
   if (method === 'PUT') return 'UPDATE'
   return suffix === '/delete-list' ? 'DELETE_LIST' : 'DELETE'
+}
+
+/** 有限数字才认：`orderNo` / `maxLength` 写错（字符串、`NaN`、`Infinity`）时按「没给」处理。 */
+function numberOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/**
+ * 契约的 `enumValues` → 字符串清单。
+ *
+ * 真实契约里这三种写法都出现过：字符串枚举（`ACTIVE` / `CLOSED`）、整数枚举
+ * （`0` / `1`）与少数布尔。统一成字符串是因为它们最终只做 `dicData` 的 label 与
+ * value —— 而 `dicData.value` 若与列的真实类型不一致（`status` 是 int，枚举却给
+ * `"1"`），Avue 的回显会静默选不中。所以调用方必须自己做一次类型对齐，
+ * 这里只保证「不把对象 / 数组塞进选项」。
+ */
+function stringArrayOf(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((item) => {
+    if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
+      return [String(item)]
+    }
+    return []
+  })
 }
 
 function textOf(value: unknown): string | null {
