@@ -38,9 +38,11 @@ import { tableColumnsOf, type TableColumn } from './contract-schema.ts'
 import {
   CONTRACT_CRUD_MODELS,
   partialSpecOf,
+  propertiesOf,
   specOf,
   type ContractCrudSpec,
 } from '../model/contract-spec.ts'
+import type { ContractFormSpec } from '../model/contract-form.ts'
 import { associationDescriptors } from '../model/declaration.ts'
 
 /**
@@ -62,13 +64,22 @@ export const CONTRACT_CRUD_DESCRIPTOR_OWNER = 'system-contract-crud'
  * 而本包不持有那个策略实例；`db.modelNamed(name)` 也拿不到表名（`AnyModel` 没暴露）。
  */
 const CONTRACT_TABLE = 'lowcode_runtime_contract'
+/** 契约表的模型名与两列属性名；与 `system-api` 的契约来源使用同一口径。 */
+const CONTRACT_MODEL = 'LowcodeRuntimeContract'
+const CONTRACT_KEY_PROPERTY = 'contractKey'
+const CONTRACT_ROUTE_PROPERTY = 'routeConfig'
 
-/** 目录（模型码 → 规格）。 */
+/** CRUD 目录（模型码 → 规格）。 */
 export type ContractCrudCatalog = ReadonlyMap<string, ContractCrudSpec>
+
+/** 表单目录（模型码 → 只需表单字段的契约半边）。 */
+export type ContractFormCatalog = ReadonlyMap<string, ContractFormSpec>
 
 /** 一次加载的结果：目录 + 登记过的描述符 + 自定义操作（供 `useDescriptors` 与用例断言）。 */
 export interface ContractCrudCatalogResult {
   readonly catalog: ContractCrudCatalog
+  /** 全部 `MODEL:*` 契约的表单半边；与 CRUD 目录分开，避免扩大端点注册范围。 */
+  readonly formCatalog: ContractFormCatalog
   readonly descriptors: readonly ModelDescriptor[]
   /** 被跳过的模型（契约缺、或表在库里不存在），键是模型码。 */
   readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
@@ -135,11 +146,16 @@ export async function loadContractCrudCatalog(
     const reason = `契约表 ${CONTRACT_TABLE} 不存在（迁移没跑或库是空的）`
     return {
       catalog,
+      formCatalog: new Map(),
       descriptors,
       skipped: CONTRACT_CRUD_MODELS.map((modelCode) => ({ modelCode, reason })),
       operations: [],
     }
   }
+
+  // 一次全量读同时服务两个目录：读全部 `MODEL:*` 行既让手写资源能查表单，
+  // 又让 CRUD 清单只按自己的白名单消费，不会因为「可见」而得到端点。
+  const formCatalog = await loadFormCatalog(db)
 
   for (const modelCode of CONTRACT_CRUD_MODELS) {
     const route = await routeConfigOf(source, modelCode)
@@ -174,7 +190,56 @@ export async function loadContractCrudCatalog(
   // 自定义操作在**同一趟**里读：它同样只依赖契约表，而分成两次读会让「契约表刚建好、
   // 目录读完了、操作还没读」的窗口期里出现「17 个基址有端点、自定义操作全 404」。
   const operations = await loadContractOperations(db)
-  return { catalog, descriptors: all, skipped, operations }
+  return { catalog, formCatalog, descriptors: all, skipped, operations }
+}
+
+/**
+ * 全部 `MODEL:*` 契约 → 表单目录。
+ *
+ * 只投影表单真正需要的 `modelCode` / `displayName` / `properties`，不做表结构
+ * 内省，也不生成描述符。这样即使手写资源的表根本不是本包接管的形状，表单端点
+ * 仍然只依赖契约本身；反过来，表单目录也不会让任何 CRUD 路由出现。
+ *
+ * 读法是 `routeConfigOf` 做不到的一条全表读：逐个模型查会随模块增长变成 N 条
+ * 往返。`queries()` 在 SQLite 上也交回文本，因此两种方言都先解析再取键。
+ */
+async function loadFormCatalog(
+  db: Pick<Db, 'queries'>,
+): Promise<ContractFormCatalog> {
+  const rows = await db.queries<{ contractKey: unknown; routeConfig: unknown }>(
+    CONTRACT_MODEL,
+    [CONTRACT_KEY_PROPERTY, CONTRACT_ROUTE_PROPERTY],
+  ).list()
+  const formCatalog = new Map<string, ContractFormSpec>()
+  for (const row of rows) {
+    const contractKey = textValueOf(row.contractKey)
+    if (contractKey === null || !contractKey.startsWith('MODEL:')) continue
+    const route = routeOf(row.routeConfig, contractKey)
+    if (route === null) continue
+    const modelCode = textValueOf(route.modelCode) ?? contractKey.slice('MODEL:'.length)
+    formCatalog.set(modelCode, {
+      modelCode,
+      displayName: textValueOf(route.displayName) ?? modelCode,
+      properties: propertiesOf(route.properties),
+    })
+  }
+  return formCatalog
+}
+
+/** 读一行的 `route_config`；畸形行在装配期响亮失败，避免表单静默缺字段。 */
+function routeOf(raw: unknown, contractKey: string): Readonly<Record<string, unknown>> | null {
+  if (raw === null || raw === undefined) return null
+  const value = typeof raw === 'string' ? parseJson(raw, contractKey) : raw
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`system-contract-crud: 契约 ${contractKey} 的 route_config 不是对象`)
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
+function textValueOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  return text === '' ? null : text
 }
 
 /** 规格 → `grm-db` 的描述符（只含**契约里声明过**的那些列）。 */
@@ -271,19 +336,20 @@ async function routeConfigOf(
   source: ReturnType<typeof grmContractSource>,
   modelCode: string,
 ): Promise<Readonly<Record<string, unknown>> | null> {
-  const raw = await source.routeConfigOf(`MODEL:${modelCode}`)
+  const contractKey = `MODEL:${modelCode}`
+  const raw = await source.routeConfigOf(contractKey)
   if (raw === null || raw === undefined) return null
-  const value = typeof raw === 'string' ? parseJson(raw, modelCode) : raw
+  const value = typeof raw === 'string' ? parseJson(raw, contractKey) : raw
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`system-contract-crud: 契约 MODEL:${modelCode} 的 route_config 不是对象`)
   }
   return value as Readonly<Record<string, unknown>>
 }
 
-function parseJson(text: string, modelCode: string): unknown {
+function parseJson(text: string, contractKey: string): unknown {
   try {
     return JSON.parse(text)
   } catch {
-    throw new Error(`system-contract-crud: 契约 MODEL:${modelCode} 的 route_config 不是合法 JSON`)
+    throw new Error(`system-contract-crud: 契约 ${contractKey} 的 route_config 不是合法 JSON`)
   }
 }

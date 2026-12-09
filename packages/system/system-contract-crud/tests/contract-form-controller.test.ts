@@ -1,14 +1,16 @@
 /**
  * `GET /system/contract/form-option` 的**路由接线**与真契约投影。
  *
- * ## 为什么这条用例必须有库里那 18 份契约
+ * ## 为什么这条用例必须有库里的真契约
  *
  * 纯映射已经由 `contract-form.test.ts` 用合成属性覆盖了。这一份守的是另外两件事：
  *
  * 1. 控制器真的注册了 `/system/contract/form-option`，且 `?modelCode=` 真的从
  *    **请求 URL** 读出来（`RouteApp.handle()` 的形参里没有 query 对象）；
  * 2. 真实迁移里 `MODEL:iotPushRecipient` 的属性排出来是 `name/email/mobile/status`，
- *    而不是「某次改契约之后悄悄变成另一组字段」。
+ *    而不是「某次改契约之后悄悄变成另一组字段」；
+ * 3. 表单目录覆盖全部 `MODEL:*`，所以 `iotScadaAsset` 这类不在 CRUD 清单里的
+ *    手写资源仍可查询，`iotAlertConfig` 的字典与多选也走真实字典数据。
  *
  * 两者都只在「真契约 + 真路由」同时在场时才成立，所以这一份和
  * `contract-crud-http.test.ts` 一样用真 PostgreSQL 夹具。
@@ -17,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ContractCatalogHolder,
+  ContractFormService,
   bindContractCatalog,
   loadContractCrudCatalog,
   type ContractFormColumn,
@@ -33,7 +36,9 @@ beforeAll(async () => {
   database = await openContractPostgres(MIGRATION_BUNDLES.postgres)
   const snapshot = await loadContractCrudCatalog(database.db)
   unbind = bindContractCatalog(snapshot)
-  controller = new ContractFormController(new ContractCatalogHolder())
+  controller = new ContractFormController(
+    new ContractFormService(database.db, new ContractCatalogHolder()),
+  )
 }, 300_000)
 
 afterAll(async () => {
@@ -117,6 +122,42 @@ describe('GET /system/contract/form-option', () => {
     for (const hidden of ['id', 'createTime', 'updateTime', 'updater', 'creator', 'tenantId', 'deleted']) {
       expect(props).not.toContain(hidden)
     }
+  })
+
+  test('目录外的真实契约仍可生成表单：iotScadaAsset 是手写资源，不在 CRUD 清单', async () => {
+    const { payload, error } = await get('iotScadaAsset')
+    expect(error).toBeUndefined()
+    expect(payload?.['displayName']).toBe('组态资产')
+    const columns = columnsOf(payload)
+    expect(columns.map((column) => column.prop)).toEqual(['name', 'code', 'kind'])
+    expect(columns.map((column) => column.label)).toEqual(['名称', '标识', '资产类型'])
+    expect(columns.every((column) => column.type === 'input')).toBe(true)
+    expect(columns.every((column) => column.addDisabled === true && column.editDisabled === true)).toBe(true)
+  })
+
+  test('dictionaryCode 走真实字典：level 单选、receiveTypes 多选', async () => {
+    const { payload, error } = await get('iotAlertConfig')
+    expect(error).toBeUndefined()
+    const columns = columnsOf(payload)
+    const level = columns.find((column) => column.prop === 'level')
+    expect(level?.type).toBe('select')
+    expect(level?.dicData).toEqual([
+      { label: '提示 INFO', value: 1 },
+      { label: '警告 WARN', value: 3 },
+      { label: '错误 ERROR', value: 5 },
+    ])
+    const receiveTypes = columns.find((column) => column.prop === 'receiveTypes')
+    expect(receiveTypes?.type).toBe('select')
+    expect(receiveTypes?.multiple).toBe(true)
+    expect(receiveTypes?.rules).toEqual([
+      { required: true, message: '请选择接收方式', trigger: 'change' },
+    ])
+    expect(receiveTypes?.dicData).toEqual([
+      { label: '短信', value: 1 },
+      { label: '邮件', value: 2 },
+      { label: '站内信', value: 3 },
+      { label: 'WebSocket 弹窗', value: 4 },
+    ])
   })
 
   test('缺 modelCode 是 400（校验）；未知模型是 404（契约不存在）', async () => {

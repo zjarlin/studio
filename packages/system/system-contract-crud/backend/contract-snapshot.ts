@@ -30,7 +30,7 @@
 import { Single } from '@zjarlin/cordis-ext/backend'
 import type { ModelDescriptor } from '@zjarlin/grm-db/backend'
 import type { ContractOperationSpec } from '@zjarlin/system-api/backend'
-import type { ContractCrudCatalog } from './service/contract-catalog.ts'
+import type { ContractCrudCatalog, ContractFormCatalog } from './service/contract-catalog.ts'
 
 /**
  * 目录快照在 DI 容器里的 token。
@@ -43,6 +43,8 @@ export const CONTRACT_CATALOG: unique symbol = Symbol.for('zjarlin.system-contra
 /** 一次加载的完整结果（目录 + 描述符 + 被跳过的模型 + 自定义操作）。 */
 export interface ContractCatalogSnapshot {
   readonly catalog: ContractCrudCatalog
+  /** 全部 `MODEL:*` 契约的表单半边；与 CRUD 目录分开消费。 */
+  readonly formCatalog: ContractFormCatalog
   readonly descriptors: readonly ModelDescriptor[]
   readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
   /**
@@ -80,6 +82,10 @@ export class ContractCatalogHolder implements ContractCatalogSnapshot {
 
   get catalog(): ContractCrudCatalog {
     return required().catalog
+  }
+
+  get formCatalog(): ContractFormCatalog {
+    return required().formCatalog
   }
 
   get descriptors(): readonly ModelDescriptor[] {

@@ -16,7 +16,7 @@
  * 所以每一条都逐项断言，而不是「抽查一个字段」。
  */
 import { describe, expect, test } from 'bun:test'
-import { formOptionOf, type ContractCrudSpec, type ContractProperty } from '../backend/index.ts'
+import { formOptionOf, type ContractFormSpec, type ContractProperty } from '../backend/index.ts'
 
 /** 造一个属性；只写关心的键，其余给「契约缺省」值。 */
 function propertyOf(overrides: Partial<ContractProperty> & Pick<ContractProperty, 'name'>): ContractProperty {
@@ -41,9 +41,9 @@ function propertyOf(overrides: Partial<ContractProperty> & Pick<ContractProperty
   }
 }
 
-/** 规格本体只被 `formOptionOf` 读 `modelCode` / `displayName` / `properties`。 */
-function specOf(properties: readonly ContractProperty[]): ContractCrudSpec {
-  return { modelCode: 'iotPushRecipient', displayName: '推送人', properties } as unknown as ContractCrudSpec
+/** 表单规格只需要 `modelCode` / `displayName` / `properties`。 */
+function specOf(properties: readonly ContractProperty[]): ContractFormSpec {
+  return { modelCode: 'iotPushRecipient', displayName: '推送人', properties }
 }
 
 describe('formOptionOf：只投影表单上看得见的那几位', () => {
@@ -163,6 +163,117 @@ describe('formOptionOf：控件、长度与校验', () => {
     expect(option.option.column[1]?.dicData).toEqual([
       { label: 'ACTIVE', value: 'ACTIVE' },
       { label: 'CLOSED', value: 'CLOSED' },
+    ])
+  })
+})
+
+describe('formOptionOf：字典与多选', () => {
+  test('dictionaryCode 读字典快照；整数列的值转成 number', () => {
+    const dictionaries = new Map([
+      ['iot_alert_level', [
+        { label: 'INFO', value: '1' },
+        { label: 'WARN', value: '3' },
+      ]],
+    ])
+    const option = formOptionOf(specOf([
+      propertyOf({
+        name: 'level',
+        label: '告警级别。',
+        type: 'integer',
+        required: true,
+        dictionaryCode: 'iot_alert_level',
+        formControl: 'select',
+        orderNo: 10,
+      }),
+    ]), dictionaries)
+    expect(option.option.column[0]?.dicData).toEqual([
+      { label: 'INFO', value: 1 },
+      { label: 'WARN', value: 3 },
+    ])
+  })
+
+  test('multi-select 映射成 select + multiple，必填文案仍是「请选择」', () => {
+    const dictionaries = new Map([
+      ['iot_alert_receive_type', [
+        { label: '短信', value: '1' },
+        { label: '邮箱', value: '2' },
+      ]],
+    ])
+    const option = formOptionOf(specOf([
+      propertyOf({
+        name: 'receiveTypes',
+        label: '接收方式。',
+        type: 'array',
+        arrayItemType: 'integer',
+        required: true,
+        dictionaryCode: 'iot_alert_receive_type',
+        formControl: 'multi-select',
+        orderNo: 10,
+      }),
+    ]), dictionaries)
+    const column = option.option.column[0]
+    expect(column?.type).toBe('select')
+    expect(column?.multiple).toBe(true)
+    expect(column?.['x-formControl']).toBeUndefined()
+    expect(column?.rules).toEqual([
+      { required: true, message: '请选择接收方式', trigger: 'change' },
+    ])
+    expect(column?.dicData).toEqual([
+      { label: '短信', value: 1 },
+      { label: '邮箱', value: 2 },
+    ])
+  })
+
+  test('没有字典快照时 enumValues 仍可用，未知字典码不出 dicData', () => {
+    const option = formOptionOf(specOf([
+      propertyOf({ name: 'mode', enumValues: ['A', 'B'], dictionaryCode: 'unused', orderNo: 10 }),
+      propertyOf({ name: 'level', type: 'integer', dictionaryCode: 'missing', formControl: 'select', orderNo: 20 }),
+    ]))
+    expect(option.option.column[0]?.dicData).toEqual([
+      { label: 'A', value: 'A' },
+      { label: 'B', value: 'B' },
+    ])
+    expect(option.option.column[1]?.dicData).toBeUndefined()
+  })
+})
+
+describe('formOptionOf：多选与运行期字典', () => {
+  test('字典码优先于 enumValues；字典为空时输出空 dicData', () => {
+    const property = propertyOf({
+      name: 'level',
+      label: '告警级别',
+      type: 'integer',
+      dictionaryCode: 'iot_alert_level',
+      enumValues: ['99'],
+      orderNo: 10,
+    })
+    const withDictionary = formOptionOf(
+      specOf([property]),
+      new Map([['iot_alert_level', [{ value: '3', label: '警告' }]]]),
+    )
+    expect(withDictionary.option.column[0]?.dicData).toEqual([{ label: '警告', value: 3 }])
+
+    const empty = formOptionOf(specOf([property]), new Map([['iot_alert_level', []]]))
+    expect(empty.option.column[0]?.dicData).toEqual([])
+  })
+
+  test('布尔字典值按契约类型归一，超安全整数文本不会被 Number() 舍入', () => {
+    const option = formOptionOf(
+      specOf([
+        propertyOf({ name: 'enabled', type: 'boolean', dictionaryCode: 'enabled', orderNo: 10 }),
+        propertyOf({ name: 'bigId', type: 'integer', dictionaryCode: 'big_id', orderNo: 20 }),
+      ]),
+      new Map([
+        ['enabled', [{ value: 'true', label: '启用' }, { value: '0', label: '停用' }]],
+        ['big_id', [{ value: '9007199254740993', label: '超安全整数' }]],
+      ]),
+    )
+    expect(option.option.column[0]?.dicData).toEqual([
+      { label: '启用', value: true },
+      { label: '停用', value: false },
+    ])
+    expect(option.option.column[1]?.dicData).toEqual([
+      { label: '超安全整数', value: '9007199254740993' },
     ])
   })
 })

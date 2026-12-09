@@ -8,8 +8,12 @@
  * `name/email/mobile/status`，等于把契约复制到前端 —— 契约改了（加字段、改必填、
  * 改长度）页面不会跟着变，而症状是「表单项少了 / 还能提交空值」，没有任何报错。
  *
- * 所以这里只做**一次**映射：后端把契约读成 `ContractCrudSpec`（已经过装配期校验），
- * 本文件再把它拍成 Avue 认识的 `option.column[]`。前端拿到的是数据，不是判断。
+ * 所以这里只做**一次**映射：装配期把契约读成一份窄化的表单契约，本文件再把它
+ * 拍成 Avue 认识的 `option.column[]`。前端拿到的是数据，不是判断。
+ *
+ * 这里刻意不依赖完整的 `ContractCrudSpec`：那份规格只代表「由本包接管 CRUD 的
+ * 模型」，而 `iotScadaAsset` 这类真实契约虽然 `enabledOperations` 为空、仍需要
+ * 供手写页面读取表单字段。把两件事合成一种类型，会让一次表单查询重新依赖 CRUD 清单。
  *
  * ## 为什么只映射「有把握」的那几位
  *
@@ -30,7 +34,7 @@
  * **递减**的 `order`（`(n - index) * 10`）。这样 Avue 的降序排序刚好还原成
  * 我们排好的顺序，且跨列留出 10 的间隔方便调用方插列。
  */
-import type { ContractCrudSpec, ContractProperty } from './contract-spec.ts'
+import type { ContractProperty } from './contract-spec.ts'
 
 /** 一列在 Avue 表单里的形状（只列本投影会写的键，其余由调用方叠加）。 */
 export interface ContractFormColumn extends Record<string, unknown> {
@@ -43,7 +47,9 @@ export interface ContractFormColumn extends Record<string, unknown> {
   rules?: readonly Record<string, unknown>[]
   addDisabled?: boolean
   editDisabled?: boolean
-  dicData?: readonly { label: string; value: string | number }[]
+  dicData?: readonly ContractFormDictionaryItem[]
+  /** 多选控件的 Avue 标记；单选或其他控件不写。 */
+  multiple?: boolean
   /** 契约原始 `formControl`，仅在无法安全映射时保留，供自定义渲染读取。 */
   'x-formControl'?: string
 }
@@ -55,11 +61,41 @@ export interface ContractFormOption {
   readonly option: { readonly column: readonly ContractFormColumn[] }
 }
 
+/**
+ * 生成表单所需的契约半边。
+ *
+ * 刻意不写成 `ContractCrudSpec`：表单只读 `modelCode` / `displayName` /
+ * `properties`，而 `/form-option` 还要服务不在本包 CRUD 清单里的真实契约
+ * （例如手写资源 `iotScadaAsset`）。把参数收窄还能防止这里顺手用上
+ * `columns` / `tenantProperty` 等只有 CRUD 目录才补齐的字段。
+ */
+export interface ContractFormSpec {
+  readonly modelCode: string
+  readonly displayName: string
+  readonly properties: readonly ContractProperty[]
+}
+
+/** 字典查询结果里表单投影真正使用的一项（数据库交回的原文都是字符串）。 */
+export interface ContractFormDictionaryEntry {
+  readonly label: string
+  readonly value: string
+}
+
+/** 投影后按契约属性类型归一的字典项，直接进 Avue `dicData`。 */
+export interface ContractFormDictionaryItem {
+  readonly label: string
+  readonly value: string | number | boolean
+}
+
+/** `dictionaryCode` → 已排序的数据库原文；查询由服务负责。 */
+export type ContractFormDictionaries = ReadonlyMap<string, readonly ContractFormDictionaryEntry[]>
+
 /** 契约控件名 → Avue `type`。键统一大写比较，值原样写进 `type`。 */
 const CONTROL_TYPES: Readonly<Record<string, string>> = {
   INPUT: 'input',
   TEXTAREA: 'textarea',
   SELECT: 'select',
+  MULTI_SELECT: 'select',
   SWITCH: 'switch',
   INPUT_NUMBER: 'number',
   DATETIME: 'datetime',
@@ -87,11 +123,14 @@ const TEXT_TYPES: ReadonlySet<string> = new Set(['input', 'textarea'])
  * 在契约里都是 `formVisible: false`，它们由后端在写路径补齐，不该出现在表单上
  * （放上去用户能改，而 `createWritable: false` 又会被静默丢弃）。
  */
-export function formOptionOf(spec: ContractCrudSpec): ContractFormOption {
+export function formOptionOf(
+  spec: ContractFormSpec,
+  dictionaries: ContractFormDictionaries = new Map(),
+): ContractFormOption {
   const visible = orderedPropertiesOf(spec.properties)
   const total = visible.length
   const column = visible.map((property, index) => ({
-    ...columnOf(property),
+    ...columnOf(property, dictionaries),
     // Avue 按 `order` **降序**排；这里给递减值以还原 orderNo 升序（见文件头）。
     order: (total - index) * 10,
   }))
@@ -118,12 +157,19 @@ function orderedPropertiesOf(properties: readonly ContractProperty[]): readonly 
 }
 
 /** 单个属性 → 一列（`order` 先占位 0，由调用方按排好的顺序统一覆盖）。 */
-function columnOf(property: ContractProperty): ContractFormColumn {
+function columnOf(
+  property: ContractProperty,
+  dictionaries: ContractFormDictionaries,
+): ContractFormColumn {
   const label = labelOf(property)
-  const type = avueTypeOf(property.formControl)
+  const control = normalizedControlOf(property.formControl)
+  const type = avueTypeOf(control)
   const column: ContractFormColumn = { prop: property.name, label, order: 0 }
   if (type !== null) {
     column.type = type
+    if (control === 'MULTI_SELECT') {
+      column.multiple = true
+    }
     if (TEXT_TYPES.has(type)) {
       column.showWordLimit = true
     }
@@ -134,11 +180,13 @@ function columnOf(property: ContractProperty): ContractFormColumn {
   if (property.maxLength !== null) {
     column.maxlength = property.maxLength
   }
-  if (property.enumValues.length > 0) {
-    column.dicData = dictionaryOf(property)
+  const choices = dictionaryOf(property, dictionaries)
+  if (choices !== undefined) {
+    column.dicData = choices
   }
   if (property.required) {
-    const choice = type !== null && CHOICE_TYPES.has(type)
+    // 多选控件的底层类型也是 select；是否需要说「请选择」看归一后的契约控件。
+    const choice = control === 'MULTI_SELECT' || (type !== null && CHOICE_TYPES.has(type))
     column.rules = [{
       required: true,
       message: `${choice ? '请选择' : '请输入'}${label}`,
@@ -160,8 +208,8 @@ function labelOf(property: ContractProperty): string {
   return text.replace(/[。.]$/, '')
 }
 
-/** 契约 `formControl` → Avue `type`；无法确定同义时给 `null`（不写 `type`）。 */
-function avueTypeOf(control: string | null): string | null {
+/** 先去掉契约里大小写/空白的噪声，后续判据只看归一后的值。 */
+function normalizedControlOf(control: string | null): string | null {
   if (control === null) {
     return null
   }
@@ -169,26 +217,90 @@ function avueTypeOf(control: string | null): string | null {
   if (text === '') {
     return null
   }
-  if (PASSTHROUGH_TYPES.has(text)) {
-    return text
-  }
-  return CONTROL_TYPES[text.toUpperCase()] ?? null
+  // 映射表统一用大写键，而 `control === 'MULTI_SELECT'` 这种判据只看归一值。
+  // 小写 `input` 归一成 `INPUT` 后同样由映射表转回 Avue 的 `input`。
+  // 连字符控件名（`multi-select`）也必须归一成映射表使用的下划线写法。
+  return text.toUpperCase().replaceAll('-', '_')
+}
+
+/** 归一后的契约控件 → Avue `type`；无法确定同义时给 `null`（不写 `type`）。 */
+function avueTypeOf(control: string | null): string | null {
+  return control === null ? null : CONTROL_TYPES[control] ?? null
 }
 
 /**
- * `enumValues` → `dicData`。
+ * `enumValues` / `dictionaryCode` → `dicData`。
  *
- * 契约里枚举已经没有类型信息（解析时统一成了字符串），而真实列的 `type` 还在
- * 属性上：`integer` 的枚举必须给数字 `value`，否则 `status: 1` 回显选不中。
+ * 字典码优先：运行期字典能在不改契约的情况下调整可选值，而内联枚举是契约自带的
+ * 固定约束。字典码存在但当前没有可用项时返回空数组，保留「控件仍应渲染成选择器」
+ * 的事实；没有字典查询结果时才回落到 `enumValues`。
+ *
+ * 契约里的值统一是文本，而真实属性的类型仍在：`integer` 的选项必须给数字
+ * `value`，否则 Avue 用 `===` 比较时，库里的 `3` 与字典里的 `"3"` 不会选中。
  */
-function dictionaryOf(property: ContractProperty): readonly { label: string; value: string | number }[] {
-  return property.enumValues.map((value) => ({
-    label: value,
-    value: property.type === 'integer' || property.type === 'number' ? numericValueOf(value) : value,
-  }))
+function dictionaryOf(
+  property: ContractProperty,
+  dictionaries: ContractFormDictionaries,
+): readonly ContractFormDictionaryItem[] | undefined {
+  if (property.dictionaryCode !== null) {
+    const items = dictionaries.get(property.dictionaryCode)
+    if (items !== undefined) {
+      return items.map((item) => ({
+        label: item.label,
+        value: dictionaryValueOf(property, item.value),
+      }))
+    }
+  }
+  if (property.enumValues.length > 0) {
+    return property.enumValues.map((value) => ({
+      label: value,
+      value: enumValueOf(property, value),
+    }))
+  }
+  return undefined
 }
 
-/** 「看起来是整数」的枚举文本转成 number；其余原样保留。 */
-function numericValueOf(text: string): string | number {
-  return /^-?\d+$/.test(text) ? Number(text) : text
+/**
+ * 字典里的十进制文本按契约属性类型归一。
+ *
+ * 数组属性看 `arrayItemType`，例如 `receiveTypes` 的字典项是整数。编号类值只接受
+ * 安全整数，超出范围时保留十进制文本，避免把无法精确表示的编号静默舍入。
+ * 布尔字典的文本只认 `true` / `1`，与旧协议的回显取值一致。
+ */
+function dictionaryValueOf(
+  property: ContractProperty,
+  raw: string,
+): string | number | boolean {
+  const itemType = property.type === 'array' ? property.arrayItemType : property.type
+  if (itemType === 'boolean') {
+    return raw === 'true' || raw === '1'
+  }
+  if (itemType !== 'integer' && itemType !== 'number') {
+    return raw
+  }
+  if (!/^-?\d+(?:\.\d+)?$/.test(raw)) {
+    return raw
+  }
+  const value = Number(raw)
+  if (itemType === 'integer' && !Number.isSafeInteger(value)) {
+    return raw
+  }
+  return value
+}
+
+/**
+ * 契约内联枚举文本转成 Avue 选项值。
+ *
+ * 旧投影只把整数列的「看起来像整数」文本转成 number；小数与布尔列保持文本。
+ * 这个口径不能和运行期字典共用：字典值来自数据库、字段类型仍按契约归一，
+ * 而内联枚举要维持既有 JVM 响应形状。
+ */
+function enumValueOf(property: ContractProperty, text: string): string | number {
+  if (property.type === 'integer' && /^-?\d+$/.test(text)) {
+    const value = Number(text)
+    if (Number.isSafeInteger(value)) {
+      return value
+    }
+  }
+  return text
 }

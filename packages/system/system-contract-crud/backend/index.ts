@@ -35,7 +35,11 @@ export {
   CONTRACT_CRUD_DESCRIPTOR_OWNER,
   loadContractCrudCatalog,
 } from './service/contract-catalog.ts'
-export type { ContractCrudCatalog, ContractCrudCatalogResult } from './service/contract-catalog.ts'
+export type {
+  ContractCrudCatalog,
+  ContractCrudCatalogResult,
+  ContractFormCatalog,
+} from './service/contract-catalog.ts'
 export { ContractReadService, modelNameOf, ordersOf, projectionOf } from './service/contract-read.ts'
 export type { ContractPage, ContractReadDb } from './service/contract-read.ts'
 export {
@@ -45,6 +49,7 @@ export {
   powerFaultPredictionExportRowOf,
 } from './service/contract-excel.ts'
 export type { ContractExcelDb } from './service/contract-excel.ts'
+export { ContractFormService } from './service/contract-form.ts'
 export { ContractWriteService } from './service/contract-write.ts'
 export type { ContractWriteDb } from './service/contract-write.ts'
 // 写侧的业务规则贡献点：别的功能包（`iot-assembly` …）用 `@Single(ContractWriteRule)`
@@ -91,7 +96,14 @@ export type {
 // 表单元数据投影：契约 `properties` → Avue `option.column[]`。手写表单页与
 // `/system/contract/form-option` 共用这一份纯函数，页面不抄字段表。
 export { formOptionOf } from './model/contract-form.ts'
-export type { ContractFormColumn, ContractFormOption } from './model/contract-form.ts'
+export type {
+  ContractFormColumn,
+  ContractFormDictionaries,
+  ContractFormDictionaryEntry,
+  ContractFormDictionaryItem,
+  ContractFormOption,
+  ContractFormSpec,
+} from './model/contract-form.ts'
 export { KEY_ORDER, cellOf, isIdListProperty, isIdView, keyOrderOf, rowOf, writeKeyOrderOf, writeRowOf } from './model/contract-rows.ts'
 export type { Row } from './model/contract-rows.ts'
 export {
