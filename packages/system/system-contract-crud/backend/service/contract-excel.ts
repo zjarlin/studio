@@ -384,24 +384,27 @@ export function powerFaultPredictionExportRowOf(
   const device = asRecord(row.device)
   const processor = asRecord(row.processor)
   const categories = Array.isArray(device?.categories) ? device.categories : []
-  // `mapNotNull { category.name }` 排除的是 `null` 与空串，保留其余原值。
+  // Kotlin 的 `mapNotNull { category.name }` 只排除 `null`，空串会作为一个
+  // 空元素参与 `joinToString`（`[{name:''},{name:'A'}]` → `",A"`）。
   const categoryNames = categories
     .map((item) => asRecord(item)?.name)
-    .filter((name): name is string => typeof name === 'string' && name.length > 0)
+    .filter((name): name is string => typeof name === 'string')
     .join(',')
   return [
-    textOrNull(row.predictionCode),
-    textOrNull(device?.id),
-    textOrNull(device?.deviceKey),
-    textOrNull(device?.name),
+    // 这几列在 Kotlin 上是直接取值（`predictionCode` / `predictionContent` 等），
+    // 空串必须原样保留；`textOrNull()` 会把空串折成空单元格，不能用于这里。
+    textPreservingEmpty(row.predictionCode),
+    textPreservingEmpty(device?.id),
+    textPreservingEmpty(device?.deviceKey),
+    textPreservingEmpty(device?.name),
     // 与 `faultAlarmExportRowOf()` 的三态不同：设备缺失时 Kotlin 的
     // `device?.categories.orEmpty()` 仍给空列表，因此这里是 `""` 而不是 `null`。
     categoryNames,
     labelOf(POWER_FAULT_PREDICTION_LEVEL_LABELS, row.predictionLevel),
-    textOrNull(row.predictionContent),
-    textOrNull(device?.address),
-    textOrNull(processor?.realname),
-    textOrNull(processor?.mobile),
+    textPreservingEmpty(row.predictionContent),
+    textPreservingEmpty(device?.address),
+    textPreservingEmpty(processor?.realname),
+    textPreservingEmpty(processor?.mobile),
     localDateTimeText(row.predictionTime),
     labelOf(POWER_FAULT_PREDICTION_PROCESS_STATUS_LABELS, row.processStatus),
   ]
@@ -455,19 +458,35 @@ function textOrNull(value: unknown): string | null {
 }
 
 /**
+ * `null` / `undefined` → `null`，**空串原样保留**。
+ *
+ * 只用于故障预警导出：冻结 Kotlin 的 `PowerFaultPrediction.toExportRow()` 是
+ * 直接取值（`predictionCode` / `device?.deviceKey` …），没有「空串折成空单元格」
+ * 这一层。故障告警导出继续走 {@link textOrNull}，它的空串口径是另一套。
+ */
+function textPreservingEmpty(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  return String(value)
+}
+
+/**
  * `LocalDateTime` → 单元格文本，逐字复刻 `java.time.LocalDateTime#toString()`。
  *
  * 规则（JDK 的 `DateTimeFormatter.ISO_LOCAL_DATE_TIME`）：日期与时间之间用 **`T`**；
- * 秒为 0 时**连秒一起省略**（`2026-01-02T03:04`）；小数秒按 **3 / 6 / 9 位**分组，
- * 且**末尾的 0 去掉**（`.500` 而不是 `.500000`）。
+ * 秒为 0 **且**小数秒也为 0 时连秒一起省略（`2026-01-02T03:04`）；有小数秒时秒必须出现；
+ * 小数秒按 **3 / 6 / 9 位**分组，并按该组的宽度**补零**（`.500` / `.123400` / `.000100`），
+ * 不做逐位去尾零。
  *
- * 三个分支都有真库样本（`wt_imp_jvm` 的 178 行导出）：
+ * 真库样本（`wt_imp_jvm` 的 178 行导出，以及 JDK `LocalDateTime.toString()` 的边界）：
  *
  * | 库里 | 单元格 |
  * | --- | --- |
  * | `2026-01-02 03:04:05.123456` | `2026-01-02T03:04:05.123456` |
- * | `2026-01-02 03:04:05.5` | `2026-01-02T03:04:05.5` |
+ * | `2026-01-02 03:04:05.5` | `2026-01-02T03:04:05.500` |
+ * | `2026-01-02 03:04:05.1234` | `2026-01-02T03:04:05.123400` |
+ * | `2026-01-02 03:04:05.0001` | `2026-01-02T03:04:05.000100` |
  * | `2026-01-02 00:00:00` | `2026-01-02T00:00` |
+ * | `2026-01-02 00:00:00.5` | `2026-01-02T00:00:00.500` |
  * | `2026-01-02 03:04:00` | `2026-01-02T03:04` |
  *
  * 输入可能是文本（描述符标了 `readAs: 'text'`，这就是首选来源）或 `Date`
@@ -475,32 +494,34 @@ function textOrNull(value: unknown): string | null {
  */
 function localDateTimeText(value: unknown): string | null {
   if (value === null || value === undefined) return null
+  const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
+  const fractionText = (nano: number): string => {
+    if (nano % 1_000_000 === 0) return pad(nano / 1_000_000, 3)
+    if (nano % 1_000 === 0) return pad(nano / 1_000, 6)
+    return pad(nano, 9)
+  }
+  const timeText = (hour: string, minute: string, second: string, nano: number): string => {
+    let out = `${hour}:${minute}`
+    // 秒为 0 但小数秒非 0 时秒也必须出现（`00:00:00.500`）。
+    if (second !== '00' || nano !== 0) out += `:${second}`
+    if (nano !== 0) out += `.${fractionText(nano)}`
+    return out
+  }
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return null
-    const pad = (part: number, width = 2): string => String(part).padStart(width, '0')
-    const base = `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
-      + `T${pad(value.getHours())}:${pad(value.getMinutes())}`
-    const millis = value.getMilliseconds()
-    const seconds = value.getSeconds()
-    if (millis === 0) return seconds === 0 ? base : `${base}:${pad(seconds)}`
-    return `${base}:${pad(seconds)}.${pad(millis, 3).replace(/0+$/, '')}`
+    const date = `${pad(value.getFullYear(), 4)}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+    const nano = value.getMilliseconds() * 1_000_000
+    return `${date}T${timeText(pad(value.getHours()), pad(value.getMinutes()), pad(value.getSeconds()), nano)}`
   }
   const text = String(value).trim()
   if (text.length === 0) return null
   // `yyyy-MM-dd[ T]HH:mm[:ss[.fraction]]` —— 小数秒最多 9 位（`timestamp(6)` 之下是 6）。
   const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,9}))?/.exec(text)
   if (match === null) return text
-  const [, date, hour, minute, second, fraction] = match
-  let out = `${date}T${hour}:${minute}`
-  if (second !== undefined && (second !== '00' || fraction !== undefined)) {
-    out += `:${second}`
-  }
-  if (fraction !== undefined) {
-    // JDK：3 位一组，末组去尾零；不足 3 位直接原样（`.5` 就是 `.5`）。
-    const trimmed = fraction.replace(/0+$/, '')
-    if (trimmed.length > 0) out += `.${trimmed}`
-  }
-  return out
+  const [, date = '', hour = '00', minute = '00', second = '00', fraction] = match
+  // 右侧补零到 9 位后再取整，`.5` 与 `.500` 归一成同一个 nano。
+  const nano = fraction === undefined ? 0 : Number(fraction.padEnd(9, '0'))
+  return `${date}T${timeText(hour, minute, second, nano)}`
 }
 
 /** Kotlin 的 `?:` 链：只拦 `null` / `undefined`，空串照给。 */

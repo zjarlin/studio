@@ -400,13 +400,17 @@ describe('GET /export-excel：11 列（= exportColumns），每行由 SPI 投影
     expect(byId.get(ID.full)?.[9]).toBe('2024-03-04T05:06:07.891234')
   })
 
-  test('`LocalDateTime.toString()` 的三条分支：秒为 0 省秒、小数秒去尾零', async () => {
-    // 这三格都在真库上出现过（`alarm_time` 的值由不同探针写进去的）。
-    // 判据不是「好看」，而是**与 JDK 的 `ISO_LOCAL_DATE_TIME` 逐字相同** ——
-    // 客户端有按原文比较字符串的地方。
+  test('`LocalDateTime.toString()`：秒与纳秒都为零才省略秒，小数秒按 3/6/9 位补零', async () => {
+    // 判据不是「好看」，而是**与 JDK 的 `LocalDateTime.toString()` 逐字相同** ——
+    // 客户端有按原文比较字符串的地方。OpenJDK 21.0.12.1 的实测输出：
+    // `.500` / `.123400` / `.000100` 都按 3 / 6 / 9 位分组补零，不做逐位去尾零；
+    // 有小数秒时秒必须出现，即使秒本身为 `00`。
     expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:00' })[9]).toBe('2026-01-02T03:04')
     expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 00:00:00' })[9]).toBe('2026-01-02T00:00')
-    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05.500' })[9]).toBe('2026-01-02T03:04:05.5')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05.500' })[9]).toBe('2026-01-02T03:04:05.500')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05.1234' })[9]).toBe('2026-01-02T03:04:05.123400')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05.0001' })[9]).toBe('2026-01-02T03:04:05.000100')
+    expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 00:00:00.500' })[9]).toBe('2026-01-02T00:00:00.500')
     expect(faultAlarmExportRowOf({ alarmTime: '2026-01-02 03:04:05' })[9]).toBe('2026-01-02T03:04:05')
     // 缺值仍是空单元格（不是 `"null"` 文本）。
     expect(faultAlarmExportRowOf({ alarmTime: null })[9]).toBeNull()

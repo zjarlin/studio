@@ -133,7 +133,7 @@ describe('设备关联的三态', () => {
     expect(powerFaultPredictionExportRowOf({ device: { id: 'device-id' } })[4]).toBe('')
   })
 
-  test('有分类：`name` 用半角 `,` 连接，空串 / null 名被排除', () => {
+  test('有分类：`name` 只排除 null，空串作为空元素参与半角 `,` 连接', () => {
     const row = powerFaultPredictionExportRowOf({
       device: {
         categories: [
@@ -145,14 +145,21 @@ describe('设备关联的三态', () => {
         ],
       },
     })
-    expect(row[4]).toBe('变电站,低压受总')
+    expect(row[4]).toBe('变电站,,低压受总')
   })
 
-  test('分类全是 null / 空串：`mapNotNull` 之后是空列表 → 空串', () => {
+  test('分类只剩 null 与一个空串：空串仍是一个元素，join 后为空串', () => {
     const row = powerFaultPredictionExportRowOf({
       device: { categories: [{ name: null }, { name: '' }] },
     })
     expect(row[4]).toBe('')
+  })
+
+  test('分类有多个空串：`joinToString` 保留元素间分隔符', () => {
+    const row = powerFaultPredictionExportRowOf({
+      device: { categories: [{ name: '' }, { name: '' }] },
+    })
+    expect(row[4]).toBe(',')
   })
 })
 
@@ -213,11 +220,17 @@ describe('predictionTime：与故障告警同一个 `LocalDateTime.toString()`',
       .toBe('2026-01-02T03:04:05.123456')
   })
 
-  test('秒为 0 时省略秒，小数秒去尾零', () => {
+  test('秒与纳秒都为零才省略秒，小数秒按 3/6/9 位分组补零', () => {
     expect(powerFaultPredictionExportRowOf({ predictionTime: '2026-01-02 00:00:00' })[10])
       .toBe('2026-01-02T00:00')
     expect(powerFaultPredictionExportRowOf({ predictionTime: '2026-01-02 03:04:05.500' })[10])
-      .toBe('2026-01-02T03:04:05.5')
+      .toBe('2026-01-02T03:04:05.500')
+    expect(powerFaultPredictionExportRowOf({ predictionTime: '2026-01-02 03:04:05.1234' })[10])
+      .toBe('2026-01-02T03:04:05.123400')
+    expect(powerFaultPredictionExportRowOf({ predictionTime: '2026-01-02 03:04:05.0001' })[10])
+      .toBe('2026-01-02T03:04:05.000100')
+    expect(powerFaultPredictionExportRowOf({ predictionTime: '2026-01-02 00:00:00.500' })[10])
+      .toBe('2026-01-02T00:00:00.500')
   })
 
   test('缺值是空单元格', () => {

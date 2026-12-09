@@ -35,8 +35,8 @@ import {
   type NamingOverrides,
 } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
-import { migratePostgres } from '@zjarlin/system-database/backend'
-import type { MigrationBundle } from '@zjarlin/system-database/backend/types'
+import { migratePostgres } from '@zjarlin/flyway-ts/backend'
+import type { MigrationBundle } from '@zjarlin/flyway-ts/backend/types'
 
 const PG_ADMIN = 'postgres'
 const PG_HOST = '127.0.0.1'
