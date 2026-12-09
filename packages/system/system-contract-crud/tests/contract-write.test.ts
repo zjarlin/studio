@@ -262,6 +262,28 @@ describe('upsert：新建与已有行是两份不同的键集', () => {
     expect(updated.eventType).toBe('zzdef2')
   }, 60_000)
 
+  test('已有行提交 `deleted` 只回显，库里仍为 0 且记录可读', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzkeep' })
+    const id = String(created.id)
+
+    // JVM 的 upsert 已有行分支把提交值留在响应里，但逻辑删除只能由 remove 触发。
+    const row = await harness.write.upsert(adminContext(), spec, {
+      id, alarmContent: 'zzupsert-keep', deleted: 1,
+    })
+    expect(row.deleted).toBe(1)
+
+    const stored = await storedRow(spec, id, ['deleted', 'alarmContent'])
+    expect(Number(stored?.deleted)).toBe(0)
+    expect(stored?.alarmContent).toBe('zzupsert-keep')
+
+    const found = await read.findOne(spec, id, '2002')
+    expect(found?.id).toBe(id)
+    expect(found?.alarmContent).toBe('zzupsert-keep')
+    const page = await read.page(spec, 1, -1, {}, '2002')
+    expect(page.list.some((item) => String(item.id) === id)).toBe(true)
+  }, 60_000)
+
   test('已有行提交 `creatorId` 才会写 `creator`（提交 `creator` 对象不算）', async () => {
     const spec = specOfCode('iotFaultAlarm')
     const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzc' })

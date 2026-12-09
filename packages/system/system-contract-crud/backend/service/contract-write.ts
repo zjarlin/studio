@@ -479,6 +479,9 @@ export class ContractWriteService {
     const patch: Draft = new Map<string, unknown>()
     for (const [name, value] of draft) {
       if (spec.nonNullableColumns.has(name) && value === null) continue
+      // 已有行 upsert 的 `deleted` 不参与 UPDATE：JVM 只把它留在响应草稿里，
+      // 库内状态仍由 `remove` 改变。否则一次成功响应会把记录静默逻辑删除。
+      if (name === spec.deletedProperty) continue
       patch.set(name, value)
     }
     setIfColumn(spec, patch, 'updateTime', now)
