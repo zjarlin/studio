@@ -20,6 +20,7 @@
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/scada-runtime": "workspace:*",
+    "@zjarlin/system-file-ui": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "vue": "^3.5.0",
     "vue-i18n": "^11.4.26"

@@ -22,6 +22,8 @@ const vantComponents = {
   VanField: 'Field',
   VanIcon: 'Icon',
   VanNavBar: 'NavBar',
+  VanRadio: 'Radio',
+  VanRadioGroup: 'RadioGroup',
   VanTabbar: 'Tabbar',
   VanTabbarItem: 'TabbarItem',
   VanUploader: 'Uploader'

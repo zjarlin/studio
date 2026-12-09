@@ -10,7 +10,15 @@ const zh = {
   emailPlaceholder: '请输入邮箱',
   phone: '手机号',
   phonePlaceholder: '请输入手机号',
+  sex: '性别',
+  male: '男',
+  female: '女',
   save: '保存',
+  saving: '保存中…',
+  saveSuccess: '保存成功',
+  saveFailed: '保存失败，请稍后重试',
+  avatarUploadFailed: '头像上传失败，请稍后重试',
+  loadFailed: '用户资料加载失败，请稍后重试',
 }
 
 const en: typeof zh = {
@@ -24,7 +32,15 @@ const en: typeof zh = {
   emailPlaceholder: 'Enter email',
   phone: 'Phone',
   phonePlaceholder: 'Enter phone number',
+  sex: 'Gender',
+  male: 'Male',
+  female: 'Female',
   save: 'Save',
+  saving: 'Saving…',
+  saveSuccess: 'Saved',
+  saveFailed: 'Failed to save. Please try again.',
+  avatarUploadFailed: 'Failed to upload avatar. Please try again.',
+  loadFailed: 'Failed to load profile. Please try again.',
 }
 
 export const editPageMessages = { 'zh-CN': zh, en, 'en-US': en }

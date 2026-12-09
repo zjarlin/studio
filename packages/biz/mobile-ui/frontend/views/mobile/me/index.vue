@@ -11,13 +11,14 @@
 
       <section class="my-page__identity" aria-label="个人资料">
         <div class="my-page__avatar" aria-hidden="true">
-          <van-icon name="manager-o" />
+          <img v-if="avatar" :src="avatar" alt="" />
+          <van-icon v-else name="manager-o" />
         </div>
         <div class="my-page__details">
-          <strong class="my-page__name">用户姓名</strong>
-          <p>工号：—</p>
-          <p>所属部门：—</p>
-          <p>联系方式：—</p>
+          <strong class="my-page__name">{{ displayName }}</strong>
+          <p>用户账号：{{ username }}</p>
+          <p>所属部门：{{ department }}</p>
+          <p>联系方式：{{ contact }}</p>
         </div>
         <!-- 「编辑资料」跳转移动端编辑页（views/mobile/edit/index.vue）。 -->
         <div class="my-page__edit" role="button" tabindex="0" @click="goEdit" @keydown.enter="goEdit">
@@ -60,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import MobileLogoutButton from '@ui-kit/features/account/mobile/MobileLogoutButton.vue'
 import {
@@ -67,8 +69,27 @@ import {
   MOBILE_FORGOT_PASSWORD_ROUTE,
   pathOfRoute
 } from '@ui-kit/host/router'
+import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
+import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
 
 const router = useRouter()
+const { profile } = resolveSystemServices()
+
+const userInfo = ref<ProfileVO | null>(null)
+const displayName = computed(() => userInfo.value?.nickname || userInfo.value?.username || '—')
+const username = computed(() => userInfo.value?.username || '—')
+const department = computed(() => userInfo.value?.dept?.name || '—')
+const contact = computed(() => userInfo.value?.mobile || userInfo.value?.email || '—')
+const avatar = computed(() => resolveApiFileUrl(userInfo.value?.avatar))
+
+onMounted(async () => {
+  try {
+    userInfo.value = await profile.getUserProfile()
+  } catch (error) {
+    console.warn('获取用户资料失败', error)
+  }
+})
 
 /** 跳转移动端编辑资料页（路由名声明在 views/mobile/edit/index.vue）。 */
 function goEdit() {
@@ -184,11 +205,18 @@ defineOptions({ name: 'MyPageMobile', layout: 'mobile', mobileFooter: true })
   height: 58px;
   flex: 0 0 58px;
   place-items: center;
+  overflow: hidden;
   border: 2px solid rgb(255 255 255 / 70%);
   border-radius: 50%;
   background: #dceaff;
   color: #4c80df;
   font-size: 30px;
+}
+
+.my-page__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .my-page__details {
