@@ -14,7 +14,8 @@
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
- * | `BETWEEN` / `TIME_RANGE` | 两条独立判据（`gte` 下界、`lte` 上界），两端各自可选 |
+ * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
+ * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
  *
  * `BETWEEN` / `TIME_RANGE` 只允许 `format: 'date-time'`。契约里的数值与字符串
  * **不能**走区间：`param=1&paramEnd=2` 若被当成日期会抛出「参数格式错误」，
@@ -182,8 +183,9 @@ export function scopeFiltersOf(
  * ## `TIME_RANGE` 与 `BETWEEN` 是两套取值规则
  *
  * `TIME_RANGE`（无 `endParameterName`）照抄 `queryDateTimeRange()`：重复键 /
- * `name[]` 优先，其次是 `name[0]` / `name[1]`，逗号切分，**最多两个**；
- * 两端各自独立，只给一端就只加那一边（`gte` 或 `lte`）。
+ * `name[]` 优先，其次是 `name[0]` / `name[1]`，逗号切分，**最多两个**。
+ * 第一个可用值作下界、第二个作上界。只有一个值时只会产出 `gte`；即使查询串
+ * 只给了 `name[1]`，Kotlin 的 `mapNotNull` 也会先把它压紧成第一个值。
  *
  * `BETWEEN`（有 `endParameterName`）在 JVM 上是**全有或全无**，依据是
  * `CrudQueryPredicates.hasValue()`：

@@ -1216,6 +1216,57 @@ describe('查询串 → 判据（filtersOf）', () => {
     expect(() => queryFilters('powerFaultPrediction', 'confidence=abc'))
       .toThrow('请求参数 confidence 格式错误')
   })
+
+  describe('TIME_RANGE：最多两段，单值与重复键', () => {
+    const START = '2021-01-05 17:03:47'
+    const END = '2021-01-06T08:09:10'
+
+    test('只有一个值时作下界；只给 `[1]` 也会被压紧成第一个值', () => {
+      expect(queryFilters('iotAlertConfig', 'createTime=2021-01-05T17:03:47')).toEqual([
+        { kind: 'gte', property: 'createTime', value: START },
+      ])
+      expect(queryFilters('iotAlertConfig', 'createTime[1]=2021-01-06T08:09:10')).toEqual([
+        { kind: 'gte', property: 'createTime', value: '2021-01-06 08:09:10' },
+      ])
+    })
+
+    test('两端齐备时按闭区间产出 `gte` 与 `lte`', () => {
+      expect(queryFilters(
+        'iotAlertConfig',
+        `createTime=${encodeURIComponent(START)}&createTime=${encodeURIComponent(END)}`,
+      )).toEqual([
+        { kind: 'gte', property: 'createTime', value: START },
+        { kind: 'lte', property: 'createTime', value: '2021-01-06 08:09:10' },
+      ])
+      expect(queryFilters(
+        'iotSceneRule',
+        'createTime%5B%5D=2021-01-05T17:03:47&createTime%5B%5D=2021-01-06T08:09:10',
+      )).toEqual([
+        { kind: 'gte', property: 'createTime', value: START },
+        { kind: 'lte', property: 'createTime', value: '2021-01-06 08:09:10' },
+      ])
+    })
+
+    test('逗号切分、空段丢弃、最多取两段，多出的段不参与判据', () => {
+      expect(queryFilters(
+        'iotPushRecipient',
+        'createTime=2021-01-05T17:03:47,,2021-01-06T08:09:10,2021-01-07T00:00:00',
+      )).toEqual([
+        { kind: 'gte', property: 'createTime', value: START },
+        { kind: 'lte', property: 'createTime', value: '2021-01-06 08:09:10' },
+      ])
+      expect(queryFilters('iotAlertConfig', 'createTime=,,')).toEqual([])
+    })
+
+    test('非法端点 400 并点名参数；重复键不能绕过格式校验', () => {
+      expect(() => queryFilters('iotAlertConfig', 'createTime=zzz'))
+        .toThrow('请求参数 createTime 格式错误')
+      expect(() => queryFilters(
+        'iotAlertConfig',
+        'createTime=2021-01-05T17:03:47&createTime=zzz',
+      )).toThrow('请求参数 createTime 格式错误')
+    })
+  })
 })
 
 /**
