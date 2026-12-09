@@ -39,7 +39,7 @@
  * | 调用点 | 时机 | JVM 对应 |
  * | --- | --- | --- |
  * | {@link ContractWriteRule.beforeWrite} | 契约校验**之后**、写库**之前** | `beforeCreate` / `beforeUpsert` / `beforeUpdate` |
- * | {@link ContractWriteRule.afterWrite} | `create` / `upsert` / `update` 的事务提交**之后** | `afterCreate` / `afterUpsert` / `afterUpdate` |
+ * | {@link ContractWriteRule.afterWrite} | `create` / `upsert` / `update` 的写事务**内** | `afterCreate` / `afterUpsert` / `afterUpdate` |
  *
  * 顺序不能换：JVM 的 `create()` 是
  * `withWriteContext → prepareCreate → keyUniqueValidator → beforeCreate → save`，
@@ -124,8 +124,8 @@ export abstract class ContractWriteRule extends Contribution {
   /**
    * 写入之后。
    *
-   * 单条 `create` / `upsert` / `update` 在事务提交后调用，此时的异常不能回滚该行。
-   * 批量导入在整批事务内逐行调用，异常会回滚整批。
+   * `create` / `upsert` / `update` 与批量导入都在各自的写事务内调用。异常会回滚
+   * 本次写入的主行、关联边以及批量导入的整批数据。
    */
   afterWrite?(phase: ContractWritePhase, values: ContractWriteValues): void | Promise<void>
 
@@ -139,6 +139,6 @@ export abstract class ContractWriteRule extends Contribution {
    */
   beforeDelete?(ids: readonly string[]): void | Promise<void>
 
-  /** 逻辑删除之后。 */
+  /** 逻辑删除之后，仍在删除事务内。抛错会回滚本次删除。 */
   afterDelete?(ids: readonly string[]): void | Promise<void>
 }

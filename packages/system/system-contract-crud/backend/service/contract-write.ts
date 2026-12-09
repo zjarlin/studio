@@ -283,8 +283,8 @@ export class ContractWriteService {
   /**
    * 跑 `afterWrite`。
    *
-   * 单条 `create` / `upsert` / `update` 在事务提交后调用，异常冒到调用方时行已落库。
-   * `insertRows()` 在整批事务内逐行调用，异常会回滚整批。
+   * 所有写路径都在各自的写事务内调用。异常冒到调用方时，同一事务里的主行与关联边
+   * 会一起回滚，不会出现「请求失败但数据已提交」的半成功状态。
    */
   private async runAfterWrite(
     spec: ContractCrudSpec,
@@ -337,9 +337,8 @@ export class ContractWriteService {
 
     await this.db.transaction(async (session) => {
       await this.insertRowOn(session, spec, values, edges)
+      await this.runAfterWrite(spec, 'create', values)
     })
-
-    await this.runAfterWrite(spec, 'create', values)
 
     return await this.responseOf(context, spec, values, { includeCreator: audit !== null })
   }
@@ -550,8 +549,8 @@ export class ContractWriteService {
       await this.db.transaction(async (session) => {
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
         await this.writeEdges(session, spec, id, edges)
+        await this.runAfterWrite(spec, 'upsert', values)
       })
-      await this.runAfterWrite(spec, 'upsert', values)
       // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
       return await this.responseOf(context, spec, values, { includeCreator: false })
     }
@@ -569,6 +568,7 @@ export class ContractWriteService {
         await this.runBeforeWrite(spec, 'upsert', values)
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
         await this.writeEdges(session, spec, submittedId, edges)
+        await this.runAfterWrite(spec, 'upsert', values)
         return { values, includeCreator: false }
       }
 
@@ -590,13 +590,13 @@ export class ContractWriteService {
           .set(update)
       }
       await this.writeEdges(session, spec, existing.id, edges)
+      await this.runAfterWrite(spec, 'upsert', values)
       return {
         values,
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
       }
     })
 
-    await this.runAfterWrite(spec, 'upsert', outcome.values)
     return await this.responseOf(context, spec, outcome.values, {
       includeCreator: outcome.includeCreator,
     })
@@ -688,12 +688,12 @@ export class ContractWriteService {
           .where({ id: current.id })
           .set(update)
       const edgeAffected = await this.writeEdges(session, spec, current.id, edges)
+      if (merged !== undefined) {
+        await this.runAfterWrite(spec, 'update', merged)
+      }
       return mainAffected + edgeAffected
     })
 
-    if (merged !== undefined) {
-      await this.runAfterWrite(spec, 'update', merged)
-    }
     return affected
   }
 
@@ -752,9 +752,9 @@ export class ContractWriteService {
     ids: readonly string[],
   ): Promise<boolean> {
     if (ids.length === 0) {
-      return false
+      return true
     }
-    return await this.removeAll(context, spec, ids)
+    return await this.removeAll(context, spec, [...new Set(ids)])
   }
 
   /**
@@ -782,14 +782,12 @@ export class ContractWriteService {
         await rule.beforeDelete?.(visible)
       }
       await this.applyDelete(session, spec, visible)
+      for (const rule of this.rulesOf(spec)) {
+        await rule.afterDelete?.(visible)
+      }
     })
     if (visible.length === 0) {
       return false
-    }
-    // `afterDelete` 放在提交之后：钩子语义是“已经删掉了”，在事务里抛错会让调用方
-    // 以为整批没删。与原来的位置一致，只是 `visible` 现在来自锁内复核。
-    for (const rule of this.rulesOf(spec)) {
-      await rule.afterDelete?.(visible)
     }
     return true
   }
