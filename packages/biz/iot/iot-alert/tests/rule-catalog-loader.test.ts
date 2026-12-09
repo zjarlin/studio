@@ -170,6 +170,9 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       sourceType: 'EVENT',
     })
     expect(catalog.facts.find((fact) => fact.code === 'device.event.alarm.Message')?.dataType).toBe('STRING')
+    const channel = catalog.facts.find((fact) => fact.code === 'device.event.alarm.eventMeta.sourceChannel')
+    expect(channel).toMatchObject({ name: '来源主题', dataType: 'STRING', sourceType: 'EVENT' })
+    expect(channel?.operators).toContain('EQ')
     // `required` / `properties` / `type` 是 schema 关键字，不能变成可选事实。
     expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm.required')).toBe(false)
     expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm.properties')).toBe(false)
@@ -179,9 +182,10 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
 
     const device = catalog.targets.find((target) => target.id === '2001')
     expect(device?.properties).toContain('device.event.alarm')
+    expect(device?.properties).toContain('device.event.alarm.eventMeta.sourceChannel')
     expect(device?.properties).toContain('device.event.motor.main.fault')
     const eventProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'observed-event')
-    expect(eventProvider?.factCount).toBe(5)
+    expect(eventProvider?.factCount).toBe(7)
     expect(eventProvider?.details.definedEventCount).toBe(2)
     // 遥测 provider 只数遥测，不能把事件事实也算进去。
     const telemetryProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'thing-model-telemetry')
@@ -264,16 +268,18 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     const scalarDevice = catalog.targets.find((target) => target.id === '2001')
     expect(scalarDevice?.properties).toEqual([
       'device.event.highPressure',
+      'device.event.highPressure.eventMeta.sourceChannel',
       'device.event.highPressure.value',
     ])
     const flatDevice = catalog.targets.find((target) => target.id === '2002')
     expect(flatDevice?.properties).toEqual([
       'device.event.legacy',
+      'device.event.legacy.eventMeta.sourceChannel',
       'device.event.legacy.Code',
       'device.event.legacy.Alert',
     ])
     const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
-    expect(provider?.factCount).toBe(5)
+    expect(provider?.factCount).toBe(7)
   })
 
   test('已观测事件补齐物模型未声明的事件键，并按设备节点租户收窄', async () => {
@@ -358,7 +364,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       expect(codes).not.toContain('device.event.adjacent_alarm')
       const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
       expect(provider?.details.observedEventKeyCount).toBe(2)
-      expect(provider?.factCount).toBe(2)
+      expect(provider?.factCount).toBe(4)
     } finally {
       raw.close()
     }

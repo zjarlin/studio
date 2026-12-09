@@ -217,6 +217,15 @@ export function eventFactsOf(definitions: readonly EventDefinition[]): readonly 
       allowedWindows: [],
       costLevel: 'HIGH',
     }))
+    // 来源通道是采集层附加的元数据，不属于物模型载荷。单独放进 `eventMeta`
+    // 命名空间，避免物模型恰好也有 `sourceChannel` 字段时互相覆盖；历史事件
+    // 没有实际主题时执行侧不生成该事实，因此目录里的候选值仍可被判断为空。
+    out.push(fact(`${eventMetaCodePrefix(definition.key)}sourceChannel`, '来源主题', 'STRING', 'EVENT', 'device', EQUALITY_OPERATORS, {
+      description: `${definition.name}（本次事件的实际来源主题）`,
+      aggregatable: false,
+      allowedWindows: [],
+      costLevel: 'HIGH',
+    }))
     if (definition.dataSchema === null) continue
     // 标量 schema 的载荷就是事件值本身（条件事件在上升沿发布工程值）。没有
     // `.value` 事实时，规则只能判断「事件发生了」，不能写「本次读数 > 100」——
@@ -260,9 +269,17 @@ export function eventFactsOf(definitions: readonly EventDefinition[]): readonly 
  * 这里逐层取回两种原文并统一成十进制文本；普通 number 与字符串保持原形。
  * 顶层容器不整体克隆，保证旁表仍能按「父容器 + 槽位」查到原文。
  */
-export function eventFactValues(key: string, data: unknown): Record<string, unknown> {
+export function eventFactValues(
+  key: string,
+  data: unknown,
+  sourceChannel?: string | null,
+): Record<string, unknown> {
   const base = `${EVENT_CODE_PREFIX}${key}`
   const facts: Record<string, unknown> = { [base]: true }
+  // 空通道与旧事件不生成事实，保持既有事件形状；只有实际主题才进入独立命名空间。
+  if (typeof sourceChannel === 'string' && sourceChannel !== '') {
+    facts[`${eventMetaCodePrefix(key)}sourceChannel`] = sourceChannel
+  }
   if (data === null || Array.isArray(data)) return facts
   // `JSON.rawJSON` 标记是原型为 null 的对象，但语义是标量数字。必须在对象展开
   // 之前识别，否则会把内部 `rawJSON` 属性变成一个假字段 `…rawJSON`。
@@ -282,6 +299,11 @@ export function eventFactValues(key: string, data: unknown): Record<string, unkn
     facts[`${base}.${field}`] = eventPayloadFactValue(data, field, value)
   }
   return facts
+}
+
+/** 事件元数据事实前缀；与物模型载荷的 `device.event.<key>.*` 严格隔离。 */
+export function eventMetaCodePrefix(key: string): string {
+  return `${EVENT_CODE_PREFIX}${key}.eventMeta.`
 }
 
 /**

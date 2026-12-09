@@ -6,12 +6,18 @@ import { describe, expect, test } from 'bun:test'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { eventFactValues } from '../backend/service/rule-catalog.ts'
+import { evaluateCondition } from '../backend/service/rule-evaluator.ts'
 import { RuleEventDispatcher, type RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
-import type { RuleDsl } from '../shared/index.ts'
+import type { RuleComparisonOperator, RuleDsl } from '../shared/index.ts'
 
 const LARGE_TENANT = '9223372036854775807'
 
-function dsl(modes: string[], field = 'device.telemetry.temperature'): RuleDsl {
+function dsl(
+  modes: string[],
+  field = 'device.telemetry.temperature',
+  operator: RuleComparisonOperator = 'GT',
+  right: unknown = 80,
+): RuleDsl {
   return {
     dslVersion: '1.0',
     ruleCode: 'event_rule',
@@ -20,7 +26,7 @@ function dsl(modes: string[], field = 'device.telemetry.temperature'): RuleDsl {
     when: {
       type: 'CONDITION',
       source: 'device',
-      predicate: { type: 'CONDITION', left: field, operator: 'GT', right: 80 },
+      predicate: { type: 'CONDITION', left: field, operator, right },
     },
     then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
     triggerModes: modes,
@@ -484,7 +490,7 @@ describe('事件载荷保真', () => {
   })
 })
 
-describe('已提交事件重复投递', () => {
+describe('已提交事件派发与重复投递', () => {
   const input = {
     eventId: '9007199254740993',
     nodeId: '3001',
@@ -496,6 +502,59 @@ describe('已提交事件重复投递', () => {
     receivedAtMillis: 1,
     data: { Severity: 500 },
   } as const
+
+  describe('事件来源通道事实', () => {
+    test('实际主题进入独立元数据事实，与载荷同名字段互不覆盖', () => {
+      const facts = eventFactValues('alarm', { sourceChannel: 'payload-value', Severity: 500 }, 'plant/pump-1/alarm')
+      expect(facts).toEqual({
+        'device.event.alarm': true,
+        'device.event.alarm.eventMeta.sourceChannel': 'plant/pump-1/alarm',
+        'device.event.alarm.sourceChannel': 'payload-value',
+        'device.event.alarm.Severity': 500,
+      })
+    })
+
+    test('没有实际主题时不生成元数据事实，保持旧事件形状', () => {
+      expect(eventFactValues('alarm', { Severity: 500 })).toEqual({
+        'device.event.alarm': true,
+        'device.event.alarm.Severity': 500,
+      })
+      expect(eventFactValues('alarm', { Severity: 500 }, '')).toEqual({
+        'device.event.alarm': true,
+        'device.event.alarm.Severity': 500,
+      })
+    })
+
+    test('实时派发的事实可由真条件求值按实际主题区分，载荷同名字段不参与判断', async () => {
+      const versions = [
+        { id: 'v-pump-1', dsl: dsl(['EVENT'], 'device.event.alarm.eventMeta.sourceChannel', 'EQ', 'plant/pump-1/alarm') },
+        { id: 'v-pump-2', dsl: dsl(['EVENT'], 'device.event.alarm.eventMeta.sourceChannel', 'EQ', 'plant/pump-2/alarm') },
+      ]
+      const { dispatcher, runs } = harness(versions)
+      const result = await dispatcher.dispatchObserved({
+        ...input,
+        sourceChannel: 'plant/pump-1/alarm',
+        data: { sourceChannel: 'payload-value', Severity: 500 },
+      })
+
+      // 派发器只负责把相关版本交给引擎，两条都引用了同一个元数据事实，因此
+      // 都会进入真实求值；区别由条件结果决定，而不是用桩假装引擎不执行。
+      expect(result).toEqual({ scanned: 2, executed: 2, failed: 0 })
+      expect(runs.map((run) => run.versionId)).toEqual(['v-pump-1', 'v-pump-2'])
+      const facts = runs[0]?.facts as Record<string, unknown>
+      expect(facts['device.event.alarm.eventMeta.sourceChannel']).toBe('plant/pump-1/alarm')
+      expect(facts['device.event.alarm.sourceChannel']).toBe('payload-value')
+      expect(evaluateCondition(
+        'device.event.alarm.eventMeta.sourceChannel', 'EQ', 'plant/pump-1/alarm', undefined, facts,
+      )).toBe(true)
+      expect(evaluateCondition(
+        'device.event.alarm.eventMeta.sourceChannel', 'EQ', 'plant/pump-2/alarm', undefined, facts,
+      )).toBe(false)
+      expect(evaluateCondition(
+        'device.event.alarm.sourceChannel', 'EQ', 'plant/pump-1/alarm', undefined, facts,
+      )).toBe(false)
+    })
+  })
 
   test('同一 eventId 顺序重放时成功版本不再执行，规则库新版本仍参与', async () => {
     const versions: Array<{ id: string; dsl: RuleDsl }> = [
@@ -559,13 +618,13 @@ describe('已提交事件重复投递', () => {
     expect(busy.marked).toEqual([])
   })
 
-  test('没有相关 EVENT 规则时不写派发标记，保留之后补扫与规则发布的空间', async () => {
+  test('零命中也写完成标记，避免没有相关规则的事件永久占用补扫池', async () => {
     const unrelated = harness([
       { id: 'v-other', dsl: dsl(['EVENT'], 'device.event.pressure') },
     ])
     const result = await unrelated.dispatcher.dispatchObserved(input)
-    expect(result.executed).toBe(0)
-    expect(unrelated.marked).toEqual([])
+    expect(result).toEqual({ scanned: 1, executed: 0, failed: 0 })
+    expect(unrelated.marked).toEqual([input.eventId])
   })
 
   test('实时派发标记写回失败时向调用方报错，不把未持久化的事件当作完成', async () => {

@@ -48,6 +48,8 @@ export interface RuleObservedEvent {
   readonly tenantId: string | null
   readonly key: string
   readonly source: string
+  /** MQTT 实际命中的主题；没有主题概念的协议与旧事件省略该键。 */
+  readonly sourceChannel?: string
   readonly sourceTimeMillis: number | null
   readonly receivedAtMillis: number
   readonly data: unknown
@@ -203,12 +205,12 @@ export class RuleEventDispatcher {
       .then(async (outcome) => {
         this.completedObserved.set(eventId, outcome.completed)
         this.trimObservedCache()
-        // 实时总线与补扫共用事件级完成状态。只有至少执行了一条相关版本、没有
-        // 失败也没有被其它实例延后时，才能标记完成。没有相关规则不是“已派发”；
+        // 实时总线与补扫共用事件级完成状态。标记的含义是“已按当前规则集合完成
+        // 一轮评估”，不是“至少触发了一条规则”：零命中事件也必须在无失败、无延后
+        // 时落完成标记，否则 `rule_dispatched_at` 会永久为空并持续占用补扫池。
         // 标记失败原样上抛，让调用方记录诊断并在下一轮补扫中恢复。
         if (
-          outcome.result.executed > 0
-          && outcome.result.failed === 0
+          outcome.result.failed === 0
           && (outcome.result.deferred ?? 0) === 0
         ) {
           await this.store.markObservedEventDispatched(eventId)
@@ -278,7 +280,7 @@ export class RuleEventDispatcher {
     onError?: (error: unknown, versionId: string) => void,
   ): Promise<{ readonly result: RuleEventDispatchResult; readonly completed: Set<string> }> {
     const completed = new Set(completedInput)
-    const facts = eventFactValues(event.key, event.data)
+    const facts = eventFactValues(event.key, event.data, event.sourceChannel)
     const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
     let failed = 0

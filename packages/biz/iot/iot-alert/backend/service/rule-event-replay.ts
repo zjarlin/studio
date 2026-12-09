@@ -44,7 +44,7 @@ const OBSERVED_EVENT = 'IotObservedEvent'
  * 也避免把查询状态混进派发事件的载荷。
  */
 const OBSERVED_EVENT_PROPERTIES = [
-  'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
+  'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceChannel', 'sourceTime', 'receivedAt', 'data',
 ] as const
 
 /** 权威的未派发条件；结构化判据让 SQL 端口与各层查询桩都能逐项解释。 */
@@ -58,8 +58,8 @@ export interface RuleEventReplayOptions {
    * 进程重启前尚未完成的派发都会恢复。保留字段以避免宿主配置断裂，但解析
    * 与定时器不再用它筛选。
    *
-   * 没有匹配的当前已发布 EVENT 版本时，派发结果为零失败、零延后，事件会被
-   * 正常标记完成；之后才发布的相关规则版本不会追溯执行这条历史事件。
+   * 没有匹配的当前已发布 EVENT 版本时，零失败评估同样写完成标记；已经结束的
+   * 历史事件不会因之后发布的新规则被追溯执行，也不会永久占用补扫池。
    */
   readonly lookbackMillis: number
   /** 单轮最多读回的未派发事件数。 */
@@ -334,6 +334,9 @@ export class RuleEventReplayScanner {
       const result = await this.dispatcher.replayObserved([event], (error) => {
         this.reportError(error)
       })
+      // 与实时派发同口径：完成标记表示事件已按当前规则集合评估完毕，零命中
+      // 也是一次完整评估；失败与租约延后才保留到下一轮。否则没有任何规则的
+      // 历史事件会永久留在补扫池，且之后发布的规则会意外追溯触发旧事件。
       if (result.failed === 0 && (result.deferred ?? 0) === 0) {
         await markObservedEventDispatched(this.db, event.eventId)
         this.pendingEventIds.delete(event.eventId)
@@ -395,6 +398,9 @@ function eventOf(row: Record<string, unknown>): RuleObservedEvent {
     tenantId: row.tenantId === null || row.tenantId === undefined ? null : text(row.tenantId),
     key: text(row.interactionKey),
     source: text(row.source),
+    ...(row.sourceChannel === null || row.sourceChannel === undefined
+      ? {}
+      : { sourceChannel: text(row.sourceChannel) }),
     sourceTimeMillis: epochMillis(row.sourceTime),
     receivedAtMillis: epochMillis(row.receivedAt) ?? 0,
     data: jsonValue(row.data),

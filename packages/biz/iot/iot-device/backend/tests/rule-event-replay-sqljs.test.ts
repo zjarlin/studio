@@ -56,6 +56,7 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
   configuration_revision TEXT NOT NULL,
   interaction_key TEXT NOT NULL,
   source TEXT NOT NULL,
+  source_channel TEXT,
   source_time TIMESTAMP,
   received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
   data TEXT,
@@ -121,18 +122,18 @@ function seed(fixture: Fixture): void {
   fixture.raw.run(
     `INSERT INTO iot_observed_event(
        id, device_node_id, tenant_id, configuration_revision,
-       interaction_key, source, source_time, received_at, data, rule_dispatched_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-    [EVENT_ID, NODE_ID, TENANT_ID, '5', 'alarm', 'opcua', SOURCE_TIME, RECEIVED_AT,
+       interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    [EVENT_ID, NODE_ID, TENANT_ID, '5', 'alarm', 'MQTT', 'plant/pump-1/alarm', SOURCE_TIME, RECEIVED_AT,
       '{"Severity":500,"Message":"泵过载"}'],
   )
   // 第二条：源时间缺席、载荷是标量，且落库时间就在回看窗口内。
   fixture.raw.run(
     `INSERT INTO iot_observed_event(
        id, device_node_id, tenant_id, configuration_revision,
-       interaction_key, source, source_time, received_at, data, rule_dispatched_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-    ['9007199254740994', NODE_ID, null, '5', 'highPressure', 'POLLING', null, Date.now() - 30_000, '30'],
+       interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    ['9007199254740994', NODE_ID, null, '5', 'highPressure', 'POLLING', null, null, Date.now() - 30_000, '30'],
   )
 }
 
@@ -157,7 +158,8 @@ describe('已提交事件补扫（真 sql.js）', () => {
         deviceId: '',
         tenantId: TENANT_ID,
         key: 'alarm',
-        source: 'opcua',
+        source: 'MQTT',
+        sourceChannel: 'plant/pump-1/alarm',
         sourceTimeMillis: SOURCE_TIME,
         receivedAtMillis: RECEIVED_AT,
         data: { Severity: 500, Message: '泵过载' },
@@ -165,6 +167,7 @@ describe('已提交事件补扫（真 sql.js）', () => {
       expect(second?.eventId).toBe('9007199254740994')
       expect(second?.tenantId).toBeNull()
       expect(second?.sourceTimeMillis).toBeNull()
+      expect(second).not.toHaveProperty('sourceChannel')
       // 这条的 receivedAt 是 `Date.now()`，只断言它是一个可用的毫秒值；修前会
       // 因文本解析失败退回 0，表现为「补扫看到的事件发生在 1970 年」。
       expect(second?.receivedAtMillis).toBeGreaterThan(0)
@@ -257,9 +260,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, null, Date.now(), `{"id":${id}}`],
         )
       }
       class TailRecoversDispatcher {
@@ -316,9 +319,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, null, Date.now(), `{"id":${id}}`],
         )
       }
       const dispatcher = new RecordingDispatcher()
@@ -330,18 +333,18 @@ describe('已提交事件补扫（真 sql.js）', () => {
       fixture.raw.run(
         `INSERT INTO iot_observed_event(
            id, device_node_id, tenant_id, configuration_revision,
-           interaction_key, source, source_time, received_at, data, rule_dispatched_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-        ['5', '3001', null, '5', 'late-commit', 'opcua', null, Date.now(), '{"late":true}'],
+           interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        ['5', '3001', null, '5', 'late-commit', 'opcua', null, null, Date.now(), '{"late":true}'],
       )
       for (let index = 0; index < 20; index += 1) {
         await scanner.tick(options)
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [String(200 + index), '3001', null, '5', `continuous-${index}`, 'opcua', null,
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [String(200 + index), '3001', null, '5', `continuous-${index}`, 'opcua', null, null,
             Date.now(), `{"id":${200 + index}}`],
         )
       }
@@ -361,9 +364,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, null, Date.now(), `{"id":${id}}`],
         )
       }
       class FirstAlwaysFailsDispatcher {

@@ -367,10 +367,12 @@ export class RuleStore {
   }
 
   /**
-   * 当前相关规则版本全部成功且没有延后时，条件写回事件级派发状态。
+   * 当前规则集合评估结束且没有失败、没有延后时，条件写回事件级派发状态。
    *
-   * 实时总线与重启补扫共用这一条 SQL；失败或延后不得标记，否则补扫会把尚未
-   * 完成的版本永久越过。返回 false 只表示其它实例已完成或事件行已被清理。
+   * 零命中也是完整评估：标记的含义不是“触发过规则”，否则没有任何规则命中的
+   * 事件会永久留在补扫池。实时总线与重启补扫共用这一条 SQL；失败或延后不得
+   * 标记，否则补扫会把尚未完成的版本永久越过。返回 false 只表示其它实例已
+   * 完成或事件行已被清理。
    */
   async markObservedEventDispatched(eventId: string): Promise<boolean> {
     return await markObservedEventDispatched(this.db, eventId)
