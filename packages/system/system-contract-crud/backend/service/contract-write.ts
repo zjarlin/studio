@@ -7,7 +7,7 @@
  * 实现，而它读的信息只有三样：**契约**（`required` / `createWritable` / `updateWritable`）、
  * **实体元数据**（哪一列 NOT NULL、哪一列有 `@Default`）、**调用上下文**（谁、哪个租户）。
  * 这三样在本仓分别是 `ContractCrudSpec`（运行期内省出来的）与 `HttpContext` ——
- * 于是「17 个模块的写侧」可以折叠成**一份**实现，不再是 17 份手写。
+ * 于是「18 个模块的写侧」可以折叠成**一份**实现，不再是 18 份手写。
  *
  * ```
  * body →（按契约类型强转，Jackson 口径）→ values
@@ -188,7 +188,7 @@ const CROSS_TENANT_MESSAGE = '您无权操作其他租户的数据'
  *
  * 与读侧同样用**类自身**做 DI token（页面契约已被前端 HTTP 适配器占用，
  * 共用会让容器出现两个绑定）。`catalog` 由宿主的编译期插件装成快照传进来 ——
- * 它同时是「哪 17 个模型由本包接管」与「每张表的列事实」的唯一来源。
+ * 它同时是「哪 18 个模型由本包接管」与「每张表的列事实」的唯一来源。
  */
 @Single()
 export class ContractWriteService {
@@ -200,7 +200,7 @@ export class ContractWriteService {
    * 两个依赖都从容器取：`GRM_DB` 是连接，`ContractCatalogHolder` 是**惰性**的
    * 目录快照（它的 getter 才读模块级缓存，构造期读会固化成空 —— 见
    * `contract-snapshot.ts` 的 `required()`）。所以在构造期**只能**把它存下来，
-   * 不能在这里 `snapshot.catalog`，否则装配期一口气 17 个基址全没了。
+   * 不能在这里 `snapshot.catalog`，否则装配期一口气 18 个基址全没了。
    */
   constructor(
     @inject(GRM_DB) private readonly db: ContractWriteDb,
@@ -409,8 +409,9 @@ export class ContractWriteService {
       }
       return affected
     })
-    // `afterWrite` 放在**事务之外**：钩子的语义是「已经落库了」，在事务里抛错会让
-    // 调用方以为整批没写。与 JVM 的 `afterCreate` 同位置（`save()` 之后）。
+    // 整批事务已经提交；`afterWrite` 回调失败不能回滚已经落库的行。当前生产规则
+    // 没有实现 `afterWrite`，但 JVM 的 `importRows` 是在同一事务内逐行调用
+    // `afterCreate`，若以后给导入路径接钩子，必须把这一处一起纳入事务语义。
     for (const values of afterWritePending) {
       await this.runAfterWrite(spec, 'create', values)
     }

@@ -108,7 +108,7 @@ export async function statusLabels(db: DictionaryDb): Promise<ReadonlyMap<string
  * `statusLabels` 加参数：那一位是**读侧白名单**专用的（`_dictText` 只认
  * `common_status`），而这里是 **Excel** 专用的（契约 `excel` 段里点名了四个
  * `iot_fault_alarm_*` 字典）。合并会让「Excel 多查了一个码」变成「读侧多了一个
- * 字典依赖」，而读侧那条路径被 17 个模型的每一次 `page` 都走一遍。
+ * 字典依赖」，而读侧那条路径被 18 个模型的每一次 `page` 都走一遍。
  *
  * 条件与 Kotlin `CrudExcelDictionaryImpl` 逐字一致：
  * `dictType in (codes) AND status = 1 ORDER BY dictType asc, sort asc, id asc`。

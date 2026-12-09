@@ -3,7 +3,7 @@
  *
  * ## 为什么需要它（这是「不写一行代码就有 CRUD」这句话的边界）
  *
- * 三层判据已经能覆盖 17 个模型里的 16 个：
+ * 三层判据已经能覆盖 18 个模型里的 16 个：
  *
  * | 层 | 判据 | 例子 |
  * | --- | --- | --- |
@@ -39,7 +39,7 @@
  * | 调用点 | 时机 | JVM 对应 |
  * | --- | --- | --- |
  * | {@link ContractWriteRule.beforeWrite} | 契约校验**之后**、写库**之前** | `beforeCreate` / `beforeUpsert` / `beforeUpdate` |
- * | {@link ContractWriteRule.afterWrite} | 事务提交**之后** | `afterCreate` / `afterUpsert` / `afterUpdate` |
+ * | {@link ContractWriteRule.afterWrite} | `create` / `upsert` / `update` 的事务提交**之后** | `afterCreate` / `afterUpsert` / `afterUpdate` |
  *
  * 顺序不能换：JVM 的 `create()` 是
  * `withWriteContext → prepareCreate → keyUniqueValidator → beforeCreate → save`，
@@ -104,7 +104,7 @@ export type ContractWriteValues = ReadonlyMap<string, unknown>
  *
  * ## `afterWrite` 为什么不是必需的
  *
- * 17 个模型里没有一个用 `afterCreate` / `afterUpsert` / `afterUpdate` 做事
+ * 18 个模型里没有一个用 `afterCreate` / `afterUpsert` / `afterUpdate` 做事
  * （`CrudMutationSpi` 的那三个默认空实现就是证据）。留一个可选钩子是因为
  * 「写完之后要推一次缓存」这类需求迟早会出现，而到那时加钩子比加第二个
  * 贡献点 token 便宜。

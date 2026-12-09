@@ -188,7 +188,7 @@ export async function loadContractCrudCatalog(
     db.useDescriptors(CONTRACT_CRUD_DESCRIPTOR_OWNER, all)
   }
   // 自定义操作在**同一趟**里读：它同样只依赖契约表，而分成两次读会让「契约表刚建好、
-  // 目录读完了、操作还没读」的窗口期里出现「17 个基址有端点、自定义操作全 404」。
+  // 目录读完了、操作还没读」的窗口期里出现「18 个基址有端点、自定义操作全 404」。
   const operations = await loadContractOperations(db)
   return { catalog, formCatalog, descriptors: all, skipped, operations }
 }
@@ -288,7 +288,7 @@ export function descriptorOf(
  * | 库侧 | 描述符 | 为什么 |
  * | --- | --- | --- |
  * | `timestamp*` / `date` | `varchar` | 描述符没有时间类型（见 `grm-db` 的 `DescriptorColumnType`）。落 `varchar` 之后两种方言都交**原文**，读侧再按契约类型序列化 —— 与静态实体把 `create_time` 声明成 `varchar` 是同一条口径。 |
- * | `jsonb` / `json` | `varchar` | 同 `iot-device` 的 `IotThingModel.*_spec`：`simple-json` 会在写出前 `JSON.stringify`，而这 17 个模型的契约要的是「原样交给调用方」。 |
+ * | `jsonb` / `json` | `varchar` | 同 `iot-device` 的 `IotThingModel.*_spec`：`simple-json` 会在写出前 `JSON.stringify`，而这 18 个模型的契约要的是「原样交给调用方」。 |
  * | `numeric` | `double precision` | `numeric` 在本仓静态实体里根本不存在，`grm-db` 的 `basePropOf()` 对它显式抛错（`prop.num` 需要精度位，描述符没有位置存）。 |
  *
  * `bigint` 保持 `bigint`：投影会自动 `cast(… as text)`，19 位编号不丢精度。

@@ -6,7 +6,7 @@
  * 十二个手写模块（部门 / 角色 / 岗位 / 菜单 / 字典 / 参数 / 日志 / 短信…）已经把
  * 「`?param=` 这一通道怎么强转」钉过一遍：`pageNo=abc` 是 `请求参数 pageNo 格式错误`、
  * `?name=%` **不转义通配符**、`?sort=1.0` 是 400。本包若照「直觉」写一份，同一批
- * 请求在 17 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
+ * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
  * `parameterFilters()`。四个操作符的落点：
@@ -289,7 +289,7 @@ function kindOf(field: QueryField): QueryFilterSpec['kind'] {
 /**
  * 契约属性名 → **有列的那个属性名**；没有列就 `null`。
  *
- * 直接返回契约名是因为 17 个模型的属性名与列名一一对应（驼峰转蛇形）。留这个
+ * 直接返回契约名是因为 18 个模型的属性名与列名一一对应（驼峰转蛇形）。留这个
  * 单点是为了将来出现「条件指向关联属性」时只有一处要改 —— 它也顺带挡掉了
  * `device.name` 那种嵌套路径（攻击面：拼出一个不存在的列）。
  */
@@ -310,7 +310,7 @@ function desiredPropertyOf(spec: ContractCrudSpec, propertyName: string): string
  *
  * ## 为什么关联列名从 `deviceId` 上读，而不是把 `device` 拼成 `device_id`
  *
- * 「`device` → `iotDevice`」按名字猜在这 17 个模型里恰好都对，但
+ * 「`device` → `iotDevice`」按名字猜在这 18 个模型里恰好都对，但
  * `processor` → `systemUser`、`connectionBindingId` → 无目标这两条猜不出来
  * （`contract-spec.ts` 的 `referenceTarget` 注释记着同一条）。所以走契约的
  * 那两位显式字段，与本包读侧投影用的是**同一份**来源。

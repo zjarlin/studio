@@ -5,13 +5,13 @@
  *
  * 两个包都能「不写一行代码就提供 CRUD」，但它们服务的是**两种不同的表**：
  *
- * | 维度 | `system-runtime-crud`（`/runtime-crud/**`） | 本包（17 个真实基址） |
+ * | 维度 | `system-runtime-crud`（`/runtime-crud/**`） | 本包（18 个真实基址） |
  * | --- | --- | --- |
  * | 表从哪来 | 运行期登记（`runtime_resource` 登记表，用户在建表向导里建） | 迁移里的**静态表**（`iot_protocol` / `system_mail_template` …） |
  * | 端点形状 | 一套通用端点（`/runtime-crud/:resourceCode/…`），资源码是路径参数 | 每张表**自己的**基址与端点表（`/iot/protocol/page` …），由契约的 `enabledOperations` 决定 |
  * | 契约从哪来 | 无（列信息即契约） | `lowcode_runtime_contract` 的 `route_config`（`required` / `queryFields` / `defaultOrders` / `excel`） |
  * | 快照键序 | 按列序 | **逐模型实测**（`contract-rows.ts` 的 `KEY_ORDER`）—— 与 JVM 的 DTO 声明序对齐 |
- * | 与前端的关系 | 新建的表自己造页面 | 这 17 个模块的页面**已经存在**，它们按旧协议的形状取值 |
+ * | 与前端的关系 | 新建的表自己造页面 | 这 18 个模块的页面**已经存在**，它们按旧协议的形状取值 |
  *
  * 一句话：`runtime-crud` 给「用户新建的表」用，本包给「迁移里已有的表」用。
  * 两者的判据不通用 —— 前者的响应形状由列序决定，后者必须与 JVM 逐字节对齐

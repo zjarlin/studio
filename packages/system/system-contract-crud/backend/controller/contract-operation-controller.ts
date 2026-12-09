@@ -23,7 +23,7 @@
  *
  * ## 端点冲突仍由 `routeAppsOf` 兜底
  *
- * 本 Controller 注册的路径与 17 个 CRUD 基址、与手写包（`system-file` 的八条
+ * 本 Controller 注册的路径与 18 个 CRUD 基址、与手写包（`system-file` 的八条
  * 上传下载、`system-foundation` 的配置读取）都可能重叠。判据是**端点**粒度的
  * （`METHOD path`），撞了在装配期直接抛 —— 这一点靠「内核只为没有手写实现的操作
  * 注册」来避免撞车：`/infra/file/*` 十一条与 `/system/mail-template/simple-list`
