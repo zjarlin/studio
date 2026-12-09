@@ -15,11 +15,14 @@
  *   `transport=MQTT`、`endpoint LIKE 'mqtt:%'`、`subscribeTopics` 是数组；
  * - 变更检测用 `configuration` 原文比较（旧实现没有 revision 列）；
  * - 每个绑定的配置与连接串/主题决定一条消费任务；配置变了取消旧任务再起新的；
- * - 单帧处理失败只记日志，不中断订阅；会话失败按 `min(60s, 1s << failures)`
- *   退避重建，失败次数封顶 6；
+ * - 坏报文与校验错误只记日志；写库等临时失败按有限次数退避重试，
+ *   耗尽后仍只记日志、不中断订阅；
+ * - 会话失败按 `min(60s, 1s << failures)` 退避重建，失败次数封顶 6；
  * - 取消时只释放本任务的帧消费者；连接在不再被任何任务使用时才关闭。
  */
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { DeviceFrame } from '@zjarlin/device-client-ts/shared'
+import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { LeaderLoop, type LeaderTenure } from './leader.ts'
 import { PushIngestionService } from './push-ingestion-service.ts'
@@ -33,6 +36,27 @@ const MAX_FAILURES = 6
 const MAX_BACKOFF_MILLIS = 60_000
 /** 推送接入的连接超时固定 15 秒（旧 JVM 同值，不读绑定配置）。 */
 const CONNECTION_TIMEOUT_MILLIS = 15_000
+/** 单帧写库默认最多尝试 3 次（首次 + 2 次重试），只覆盖可恢复的临时故障。 */
+const DEFAULT_FRAME_RETRY_ATTEMPTS = 3
+const DEFAULT_FRAME_RETRY_DELAY_MILLIS = 100
+/** 连接中断、锁竞争、死锁与可重试的事务序列化失败。 */
+const TRANSIENT_PERSISTENCE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  '40001',
+  '40P01',
+  '53300',
+  '55P03',
+  '57P01',
+  '57P02',
+  '57P03',
+  'SQLITE_BUSY',
+  'SQLITE_LOCKED',
+  'SQLITE_IOERR',
+])
 const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
 
 /** 一条启用中的推送绑定。 */
@@ -51,6 +75,10 @@ export interface PushIngestionDb extends Pick<Db, 'dialect' | 'query' | 'transac
 export interface PushIngestionRuntimeOptions {
   readonly tickIntervalMs?: number | undefined
   readonly retryIntervalMillis?: number | undefined
+  /** 单帧临时写库失败的最大尝试次数（含首次），至少为 1。 */
+  readonly frameRetryAttempts?: number | undefined
+  /** 帧重试的线性退避基数，测试可注入 0 避免真实等待。 */
+  readonly frameRetryDelayMillis?: number | undefined
   readonly logger?: Pick<Console, 'info' | 'warn' | 'error'>
   /** 注入给测试替换的运行时；缺省用 `startWorker` 相同的 MQTT + OPC UA 客户端。 */
   readonly devices?: DeviceClientRuntime
@@ -205,8 +233,9 @@ export class PushIngestionRuntime {
   /**
    * 单连接消费循环。
    *
-   * 与旧实现一致：会话/订阅失败才退避，单帧解码/写库失败只记日志。帧回调不抛
-   * 异常（内部 catch），所以 `subscribeFrames()` 返回的取消函数只在任务被取消、
+   * 会话/订阅失败才退避重建。单帧的坏字节、坏 JSON 与校验错误只记日志；
+   * 写库等临时失败做有限次可取消重试，耗尽后仍不中断订阅。帧回调不抛异常
+   * （内部 catch），所以 `subscribeFrames()` 返回的取消函数只在任务被取消、
    * 会话断线时生效。
    *
    * `TEXT` 载荷在进入入站服务前按严格 UTF-8 解码。旧 JVM 的 `decodeToString()`
@@ -228,25 +257,15 @@ export class PushIngestionRuntime {
       let cancel: (() => Promise<void>) | undefined
       try {
         const subscription = await this.devices.subscribeFrames(connection, binding.topics, async (frame) => {
+          let payload: string
           try {
-            // 解码放在 `try` 内：非法 UTF-8 与坏 JSON、写库失败同一处置，
-            // 都属于单帧数据问题，不能打断整条推送订阅。
-            const payload = strictUtf8Decoder.decode(frame.payload)
-            await this.ingestion.ingestConnection(
-              binding.id,
-              frame.channel,
-              payload,
-              'TEXT',
-              frame.attributes,
-            )
+            // 非法 UTF-8 是坏报文，重试只会再次失败，因此放在持久化重试边界之外。
+            payload = strictUtf8Decoder.decode(frame.payload)
           } catch (error) {
-            // 单帧失败不重试、不中断订阅：下一个报文可能就恢复正常。
-            this.options.logger?.warn('MQTT 报文处理失败', {
-              binding: binding.id,
-              channel: frame.channel,
-              error: errorMessage(error),
-            })
+            this.warnFrame(binding, frame, error, 1, 1, false)
+            return
           }
+          await this.persistFrame(binding, frame, payload, receivedAtMillis(frame), signal)
         }, signal)
         cancel = subscription.cancel
         failures = 0
@@ -272,6 +291,70 @@ export class PushIngestionRuntime {
       if (signal.aborted) return
       await sleep(backoffMillis(failures), signal)
     }
+  }
+
+  /**
+   * 把一帧已经解码的载荷写入入站服务。
+   *
+   * 输入类 400 是确定性校验失败，立即告警并丢掉当前帧；其余错误按
+   * `frameRetryAttempts` 做线性退避。每次等待都观察任务信号，停机或改配置时
+   * 不再拖到下一次重试。历史表主键与 latest 采样时间守卫使重复执行保持幂等，
+   * 首次事务已提交但调用链中途失败的边界不会产生第二条历史行。
+   *
+   * 这是进程内有限重试，不提供崩溃级持久收件箱；原始报文在最终失败后仍只留日志。
+   */
+  private async persistFrame(
+    binding: PushBinding,
+    frame: DeviceFrame,
+    payload: string,
+    receivedAtMillis: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const attempts = integerOption(this.options.frameRetryAttempts, DEFAULT_FRAME_RETRY_ATTEMPTS)
+    const delayMillis = millisOption(this.options.frameRetryDelayMillis, DEFAULT_FRAME_RETRY_DELAY_MILLIS)
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      if (signal.aborted) return
+      try {
+        await this.ingestion.ingestConnection(
+          binding.id,
+          frame.channel,
+          payload,
+          'TEXT',
+          frame.attributes,
+          receivedAtMillis,
+        )
+        return
+      } catch (error) {
+        if (isPlatformError(error) && error.status === 400) {
+          this.warnFrame(binding, frame, error, attempt, attempts, false)
+          return
+        }
+        if (!isTransientPersistenceError(error) || attempt >= attempts) {
+          this.warnFrame(binding, frame, error, attempt, attempts, isTransientPersistenceError(error))
+          return
+        }
+        if (delayMillis > 0) await sleep(delayMillis * attempt, signal)
+      }
+    }
+  }
+
+  /** 帧级告警统一带尝试次数与重试判定，便于从日志区分坏报文与写库持续失败。 */
+  private warnFrame(
+    binding: PushBinding,
+    frame: DeviceFrame,
+    error: unknown,
+    attempt: number,
+    maxAttempts: number,
+    retryable: boolean,
+  ): void {
+    this.options.logger?.warn('MQTT 报文处理失败', {
+      binding: binding.id,
+      channel: frame.channel,
+      attempt,
+      maxAttempts,
+      retryable,
+      error: errorMessage(error),
+    })
   }
 
   /**
@@ -309,6 +392,54 @@ function backoffMillis(failures: number): number {
   // 与旧实现同式：1s << failures，封顶 60s；失败 0 次（正常结束）也至少等 1s。
   const shift = Math.min(failures, 6)
   return Math.min(MAX_BACKOFF_MILLIS, DEFAULT_RETRY_MILLIS * 2 ** shift)
+}
+
+/**
+ * 优先采用协议给出的接收时间；缺失或非法时使用当前时刻。
+ *
+ * 这个值在整帧的多次重放间固定，避免无设备时间报文在每次重试时得到新的
+ * `sampled_at`。它只用于解码器的兜底时间，不改变 `received_at` 的数据库时间。
+ */
+function receivedAtMillis(frame: DeviceFrame): number {
+  const receivedAt = frame.attributes.receivedAt
+  if (receivedAt === undefined || !/^\d+$/.test(receivedAt)) return Date.now()
+  const millis = Number(receivedAt)
+  return Number.isSafeInteger(millis) ? millis : Date.now()
+}
+
+function integerOption(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback
+  return Math.max(1, Math.floor(value))
+}
+
+function millisOption(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback
+  return Math.max(0, Math.floor(value))
+}
+
+/**
+ * 判断写库失败是否值得重试。
+ *
+ * 只认连接、锁与事务可恢复故障。输入校验、唯一冲突、程序缺陷都不重试：它们
+ * 重放多次仍是同一结果，反而会延迟日志与后续帧处理。事务边界可能把驱动错误
+ * 包成 `DatabaseUnavailableError`，也可能保留原始 `code`；三处都检查。
+ */
+function isTransientPersistenceError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const candidate = error as {
+    readonly name?: unknown
+    readonly code?: unknown
+    readonly message?: unknown
+    readonly cause?: { readonly code?: unknown } | null | undefined
+    readonly driverError?: { readonly code?: unknown } | null | undefined
+  }
+  if (candidate.name === 'DatabaseUnavailableError') return true
+  const codes = [candidate.code, candidate.cause?.code, candidate.driverError?.code]
+    .filter((code): code is string | number => typeof code === 'string' || typeof code === 'number')
+    .map(String)
+  if (codes.some((code) => TRANSIENT_PERSISTENCE_CODES.has(code) || code.startsWith('08'))) return true
+  const message = typeof candidate.message === 'string' ? candidate.message : ''
+  return /Connection terminated|connection timeout|timeout exceeded when trying to connect/i.test(message)
 }
 
 function sleep(millis: number, signal: AbortSignal): Promise<void> {

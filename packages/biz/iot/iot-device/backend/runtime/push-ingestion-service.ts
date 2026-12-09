@@ -119,6 +119,7 @@ export class PushIngestionService {
       request.payload,
       request.payloadEncoding,
       request.attributes,
+      Date.now(),
     )
   }
 
@@ -135,6 +136,7 @@ export class PushIngestionService {
     payload: string,
     payloadEncoding: string = 'TEXT',
     attributes: Readonly<Record<string, string>> = {},
+    receivedAtMillis: number = Date.now(),
   ): Promise<PushIngestionResult> {
     const binding = await this.db.query<Record<string, unknown>>(this.sql(
       `SELECT CAST(owner_node_id AS TEXT) AS owner_node_id, CAST(tenant_id AS TEXT) AS tenant_id `
@@ -149,7 +151,7 @@ export class PushIngestionService {
       textOrNull(row.tenant_id),
       connectionBindingId,
     )
-    return await this.ingestRoutes(routes, channel, payload, payloadEncoding, attributes)
+    return await this.ingestRoutes(routes, channel, payload, payloadEncoding, attributes, receivedAtMillis)
   }
 
   private async ingestRoutes(
@@ -158,6 +160,7 @@ export class PushIngestionService {
     payload: string,
     payloadEncoding: string,
     attributes: Readonly<Record<string, string>>,
+    receivedAtMillis: number,
   ): Promise<PushIngestionResult> {
     const results: PushIngestionEventResult[] = []
     let decodedCount = 0
@@ -165,7 +168,9 @@ export class PushIngestionService {
     // 编码/报文形状错误是 `TelemetryInputError`，统一翻成 400。
     const text = inputOrThrow(() => decodePayloadText(payload, payloadEncoding))
     for (const route of routes) {
-      const decoded = inputOrThrow(() => decodeRoute(route, text))
+      // 同一帧的重试必须使用同一个接收时刻；报文缺设备时间时，解码器会拿它
+      // 作为 sampled_at，重试若重新取时钟会绕过历史主键，留下重复行。
+      const decoded = inputOrThrow(() => decodeRoute(route, text, receivedAtMillis))
       decodedCount += decoded.length
       const identifiers = await this.propertyIdentifiers(route.thingModelId)
       const accepted: Array<(typeof decoded)[number]> = []
@@ -341,7 +346,11 @@ export class PushIngestionService {
  * 配置选择与旧 `selectDecodeConfiguration()` 一致：有专有能力键时用连接配置
  * （专有编解码器读自己的参数），通用 JSON 映射读绑定配置。
  */
-function decodeRoute(route: IngestionRoute, payload: string): readonly ReturnType<typeof decodeJsonTelemetry>[number][] {
+function decodeRoute(
+  route: IngestionRoute,
+  payload: string,
+  receivedAtMillis: number,
+): readonly ReturnType<typeof decodeJsonTelemetry>[number][] {
   if (route.capabilityKey !== null && route.capabilityKey !== '') {
     // 旧 `DriverCatalog.requireBinding()`：键不存在 → IllegalArgumentException（400）。
     // 键存在但 TS 侧还没有对应编解码器 → 迁移缺口，必须是 500，不能告诉网关
@@ -352,7 +361,7 @@ function decodeRoute(route: IngestionRoute, payload: string): readonly ReturnTyp
     throw new Error(`专有编解码能力未迁移: ${route.capabilityKey}`)
   }
   const config = toJsonTelemetryConfig(route.bindingConfiguration)
-  return decodeJsonTelemetry(payload, config).filter((event) => {
+  return decodeJsonTelemetry(payload, config, receivedAtMillis).filter((event) => {
     // 与旧 `acceptsDecodedEvent()` 同口径：绑定声明的来源设备/属性标识是过滤条件，
     // 通用映射自身已经按映射表产出来源键，这里再按绑定声明收一次。
     if (route.sourceNodeKey !== null && event.sourceNodeKey !== route.sourceNodeKey) return false

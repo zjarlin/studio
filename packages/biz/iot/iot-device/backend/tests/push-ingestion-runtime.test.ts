@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { DeviceConnectionLike } from '@zjarlin/device-client-ts/backend'
 import type { DeviceFrame, DeviceFrameSubscription } from '@zjarlin/device-client-ts/shared'
@@ -184,12 +185,69 @@ afterEach(async () => {
   while (runtimes.length > 0) await runtimes.pop()?.dispose()
 })
 
-function runtimeOf(db: PushIngestionDb, devices: FakeDevices): PushIngestionRuntime {
+function runtimeOf(
+  db: PushIngestionDb,
+  devices: FakeDevices,
+  options: { readonly frameRetryAttempts?: number; readonly frameRetryDelayMillis?: number } = {},
+): PushIngestionRuntime {
   const runtime = new PushIngestionRuntime(db, {
     devices: devices as unknown as DeviceClientRuntime,
+    frameRetryAttempts: options.frameRetryAttempts,
+    frameRetryDelayMillis: options.frameRetryDelayMillis,
   })
   runtimes.push(runtime)
   return runtime
+}
+
+interface TransientFailureDb {
+  readonly db: PushIngestionDb
+  failNextTransactions(count: number, error?: unknown): void
+  failNextCommits(count: number, error?: unknown): void
+  transactionAttempts(): number
+}
+
+/**
+ * 包一层事务入口，模拟提交前与提交后的临时写库失败；查询与成功事务仍走真实 SQLite。
+ *
+ * 提交后失败对应真实场景里「数据库已经确认 COMMIT，但连接在回执路上断开」，调用方
+ * 只能看到错误并重放同一帧。它用来证明接收时刻固定后，重放不会生成第二条历史。
+ */
+function withTransientFailures(db: PushIngestionDb): TransientFailureDb {
+  let failures = 0
+  let commitFailures = 0
+  let failure: unknown = Object.assign(new Error('database is busy'), { code: 'SQLITE_BUSY' })
+  let attempts = 0
+  const wrapped = Object.create(db) as {
+    dialect(): string
+    query<R extends object>(text: string, params?: readonly unknown[]): Promise<{ rows: R[]; rowCount: number }>
+    transaction<R>(work: (session: OrmSession) => Promise<R>): Promise<R>
+    tryLock(key: string): Promise<boolean>
+  }
+  wrapped.transaction = async <R>(work: (session: OrmSession) => Promise<R>): Promise<R> => {
+    attempts += 1
+    if (failures > 0) {
+      failures -= 1
+      throw failure
+    }
+    const result = await db.transaction(work)
+    if (commitFailures > 0) {
+      commitFailures -= 1
+      throw failure
+    }
+    return result
+  }
+  return {
+    db: wrapped as PushIngestionDb,
+    failNextTransactions(count, error) {
+      failures = count
+      if (error !== undefined) failure = error
+    },
+    failNextCommits(count, error) {
+      commitFailures = count
+      if (error !== undefined) failure = error
+    },
+    transactionAttempts: () => attempts,
+  }
 }
 
 describe('PushIngestionRuntime', () => {
@@ -337,6 +395,183 @@ describe('PushIngestionRuntime', () => {
     expect(subscription.cancelled).toBe(false)
     expect(warnings).toContain('MQTT 报文处理失败')
     // 后续正常帧仍能写入。
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+  })
+
+  test('临时写库失败按有限次数重试，成功后只留一条历史，latest 正常更新', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    faults.failNextTransactions(1)
+    const devices = new FakeDevices()
+    const runtime = runtimeOf(faults.db, devices, { frameRetryDelayMillis: 0 })
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    await devices.subscriptions[0]!.onFrame({
+      channel: 'devices/11/report',
+      payload: PAYLOAD,
+      attributes: {},
+    })
+    expect(faults.transactionAttempts()).toBe(2)
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+    expect((raw.query("SELECT value, quality FROM iot_telemetry_latest WHERE identifier = 'property-05'")
+      .get() as { value: string; quality: string })).toEqual({ value: '12.5', quality: 'OK' })
+  })
+
+  test('事务提交后回执失败时复用接收时刻重放，只留一条历史', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    faults.failNextCommits(1)
+    const devices = new FakeDevices()
+    const runtime = runtimeOf(faults.db, devices, { frameRetryDelayMillis: 0 })
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    // 报文不带设备时间，解码器的兜底就是接收时刻；固定它才能让重放命中同一主键。
+    const receivedAt = 1_724_428_800_123
+    const payloadWithoutTimestamp = new TextEncoder().encode(
+      JSON.stringify({ points: [{ source: 'point005', value: 12.5 }] }),
+    )
+    await devices.subscriptions[0]!.onFrame({
+      channel: 'devices/11/report',
+      payload: payloadWithoutTimestamp,
+      attributes: { receivedAt: String(receivedAt) },
+    })
+
+    expect(faults.transactionAttempts()).toBe(2)
+    const history = raw.query('SELECT sampled_at, value FROM iot_telemetry').all()
+    expect(history).toEqual([{ sampled_at: receivedAt, value: '12.5' }])
+    expect((raw.query("SELECT sampled_at, value FROM iot_telemetry_latest WHERE identifier = 'property-05'")
+      .get() as { sampled_at: number; value: string })).toEqual({
+      sampled_at: receivedAt,
+      value: '12.5',
+    })
+  })
+
+  test('校验错误是确定性失败，不重试且订阅仍处理后续帧', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    faults.failNextTransactions(3, platformError('validation', '设备尚未配置可用的物模型接入映射'))
+    const devices = new FakeDevices()
+    const warnings: Array<Record<string, unknown>> = []
+    const runtime = new PushIngestionRuntime(faults.db, {
+      devices: devices as unknown as DeviceClientRuntime,
+      frameRetryAttempts: 3,
+      frameRetryDelayMillis: 0,
+      logger: {
+        info: () => undefined,
+        warn: (_message, details) => warnings.push(details as Record<string, unknown>),
+        error: () => undefined,
+      },
+    })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    const subscription = devices.subscriptions[0]!
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect(faults.transactionAttempts()).toBe(1)
+    expect(warnings[0]).toMatchObject({ attempt: 1, maxAttempts: 3, retryable: false })
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(0)
+
+    faults.failNextTransactions(0)
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+  })
+
+  test('持续写库失败达到上限后告警，但不取消订阅，下一帧仍可成功', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    faults.failNextTransactions(2)
+    const devices = new FakeDevices()
+    const warnings: Array<Record<string, unknown>> = []
+    const runtime = new PushIngestionRuntime(faults.db, {
+      devices: devices as unknown as DeviceClientRuntime,
+      frameRetryAttempts: 2,
+      frameRetryDelayMillis: 0,
+      logger: {
+        info: () => undefined,
+        warn: (_message, details) => warnings.push(details as Record<string, unknown>),
+        error: () => undefined,
+      },
+    })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    const subscription = devices.subscriptions[0]!
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect(faults.transactionAttempts()).toBe(2)
+    expect(warnings[0]).toMatchObject({ attempt: 2, maxAttempts: 2, retryable: true })
+    expect(subscription.cancelled).toBe(false)
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(0)
+
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+  })
+
+  test('重试等待期间取消会立即结束帧回调，不再尝试写库', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    faults.failNextTransactions(3)
+    const devices = new FakeDevices()
+    const runtime = runtimeOf(faults.db, devices, {
+      frameRetryAttempts: 3,
+      frameRetryDelayMillis: 1_000,
+    })
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    const frameDone = devices.subscriptions[0]!.onFrame({
+      channel: 'devices/11/report',
+      payload: PAYLOAD,
+      attributes: {},
+    })
+    await waitUntil(() => faults.transactionAttempts() === 1, '首次写库尝试')
+    const stopped = await Promise.race([
+      runtime.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(stopped).toBe('done')
+    await frameDone
+    expect(faults.transactionAttempts()).toBe(1)
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(0)
+  })
+
+  test('非临时程序错误不重放，立即告警并保持订阅消费', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const faults = withTransientFailures(db)
+    faults.failNextTransactions(1, new TypeError('unexpected shape'))
+    const devices = new FakeDevices()
+    const warnings: Array<Record<string, unknown>> = []
+    const runtime = new PushIngestionRuntime(faults.db, {
+      devices: devices as unknown as DeviceClientRuntime,
+      frameRetryAttempts: 3,
+      frameRetryDelayMillis: 0,
+      logger: {
+        info: () => undefined,
+        warn: (_message, details) => warnings.push(details as Record<string, unknown>),
+        error: () => undefined,
+      },
+    })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    const subscription = devices.subscriptions[0]!
+    await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
+    expect(faults.transactionAttempts()).toBe(1)
+    expect(warnings[0]).toMatchObject({ attempt: 1, maxAttempts: 3, retryable: false })
+    expect(subscription.cancelled).toBe(false)
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(0)
+
     await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
   })
