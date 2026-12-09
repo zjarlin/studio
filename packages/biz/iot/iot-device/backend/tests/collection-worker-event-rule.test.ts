@@ -269,17 +269,29 @@ const CONDITION_VIEW = {
     components: [],
     connectionId: null,
     connections: [CONNECTION],
-    properties: [{
-      // 真实夹具里 `iot_aggregate_latest.property_id` 是 `INTEGER PRIMARY KEY`：
-      // 点位 id 必须是数字形，文本 id 会在轮询写 latest 时撞 `datatype mismatch`。
-      id: '1',
-      key: 'pressure',
-      connectionId: 'c-opcua',
-      readAddress: 'ns=2;s=P',
-      scale: 1,
-      offset: 0,
-      quadratic: 0,
-    }],
+    properties: [
+      {
+        // 真实夹具里 `iot_aggregate_latest.property_id` 是 `INTEGER PRIMARY KEY`：
+        // 点位 id 必须是数字形，文本 id 会在轮询写 latest 时撞 `datatype mismatch`。
+        id: '1',
+        key: 'pressure',
+        connectionId: 'c-opcua',
+        readAddress: 'ns=2;s=P',
+        scale: 1,
+        offset: 0,
+        quadratic: 0,
+      },
+      {
+        // 轮询批量读另一个点位，条件读取仍只命中单点 `ns=2;s=P`。
+        id: '2',
+        key: 'poll',
+        connectionId: 'c-opcua',
+        readAddress: 'ns=2;s=Poll',
+        scale: 1,
+        offset: 0,
+        quadratic: 0,
+      },
+    ],
     actions: [],
     events: [CONDITION_EVENT],
   },
@@ -461,8 +473,7 @@ describe('采集事件到规则告警', () => {
     let runtime: RuleRuntime | undefined
     let worker: CollectionWorker | undefined
     const warnings: Array<{ readonly message: string; readonly fields: unknown }> = []
-    const reads: number[] = [10, 30]
-    let readIndex = 0
+    let conditionReads = 0
     let subscribeCalls = 0
     try {
       const store = new RuntimeTelemetryStore(db)
@@ -490,10 +501,14 @@ describe('采集事件到规则告警', () => {
           subscribeCalls += 1
           return { cancel: async () => undefined, closed: new Promise<void>(() => undefined) }
         },
-        readMany: async () => {
-          const value = reads[Math.min(readIndex, reads.length - 1)]
-          readIndex += 1
-          return [{ value, rawValue: value, quality: 'OK' }]
+        readMany: async (_connection: unknown, addresses: readonly string[]) => {
+          // 轮询批量读固定为 10；只有条件任务单读 `ns=2;s=P` 时推进 10 → 30。
+          if (addresses.length === 1 && addresses[0] === 'ns=2;s=P') {
+            conditionReads += 1
+            const value = conditionReads === 1 ? 10 : 30
+            return [{ value, rawValue: value, quality: 'OK' }]
+          }
+          return addresses.map(() => ({ value: 10, rawValue: 10, quality: 'OK' }))
         },
         close: async () => undefined,
       } as unknown as DeviceClientRuntime

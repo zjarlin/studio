@@ -343,7 +343,7 @@ export class CollectionWorker {
     let nextReadAt = Date.now()
 
     while (!signal.aborted) {
-      await delay(Math.max(0, nextReadAt - Date.now()), signal)
+      await this.wait(Math.max(0, nextReadAt - Date.now()), signal)
       if (signal.aborted) return
       try {
         const read = await this.readPoints(connection, [point])
@@ -415,11 +415,11 @@ export class CollectionWorker {
     await (this.options.delay ?? delay)(millis, signal)
   }
 
-  /** 条件读取失败后的退避，至少一个观察周期，最长一分钟。 */
+  /** 条件读取失败后的退避：指数部分最长一分钟，整体不小于一个观察周期。 */
   private conditionBackoff(intervalMillis: number, failures: number): number {
-    return Math.min(
-      MAX_BACKOFF_MS,
-      Math.max(Math.max(1, intervalMillis), 1_000 * (1 << Math.min(failures, 6))),
+    return Math.max(
+      Math.max(1, intervalMillis),
+      Math.min(MAX_BACKOFF_MS, 1_000 * (1 << Math.min(failures, 6))),
     )
   }
 

@@ -988,6 +988,33 @@ describe('CollectionWorker 事件订阅', () => {
     }
   })
 
+  test('长观察周期失败后等待完整周期，不被一分钟退避上限截短', async () => {
+    const fiveMinutes = 5 * 60_000
+    const waits: number[] = []
+    const condition = conditionEvent('high-pressure', 20)
+    condition.intervalMillis = fiveMinutes
+    const { worker } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: fiveMinutes }],
+      checkpoint: futureCheckpoint(),
+      readings: [new Error('socket closed')],
+      delay: async (millis, signal) => {
+        waits.push(millis)
+        if (signal.aborted) throw new DOMException('已取消', 'AbortError')
+        await Bun.sleep(1)
+      },
+    })
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      await worker.tick()
+      await waitFor(() => waits.some((millis) => millis >= fiveMinutes), '条件读取失败并进入完整周期退避')
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
   test('原生订阅地址为空时跳过该绑定，不建订阅也不重试', async () => {
     // 历史数据可能存着空地址；协议层一定拒绝，worker 不能为此按指数退避无限重建。
     const empty = subscriptionEvent('alarm')

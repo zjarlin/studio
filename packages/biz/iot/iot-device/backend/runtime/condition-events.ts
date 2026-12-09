@@ -2,7 +2,8 @@
  * 条件触发型事件的条件判定与上升沿状态机。
  *
  * 对齐 Kotlin `EventObservation.kt` / `ActionExecution.kt`：
- * - `EQUAL` / `NOT_EQUAL` 对数值使用十进制精确比较，其余值按结构相等比较；
+ * - `EQUAL` / `NOT_EQUAL` 只在两侧都是 Kotlin 数值时使用十进制精确比较；
+ *   字符串、布尔、数组与对象按类型和结构比较；
  * - 大小比较只接受数值，非法值明确抛错；
  * - 条件事件只在 `false → true` 的上升沿触发。首次样本为 `true` 只建立基准，
  *   不产生事件；质量失败把基准重置为「未知」，恢复后的首个 `true` 同样只建立基准。
@@ -49,11 +50,11 @@ export interface EventConditionValue {
 export function conditionMatches(condition: EventConditionValue, actual: unknown): boolean {
   switch (condition.operator) {
     case 'EQUAL': {
-      const comparison = decimalComparison(actual, condition.value)
+      const comparison = numericComparison(actual, condition.value)
       return comparison === undefined ? equivalent(actual, condition.value) : comparison === 0
     }
     case 'NOT_EQUAL': {
-      const comparison = decimalComparison(actual, condition.value)
+      const comparison = numericComparison(actual, condition.value)
       return comparison === undefined ? !equivalent(actual, condition.value) : comparison !== 0
     }
     case 'GREATER':
@@ -98,6 +99,21 @@ export function decimalComparison(left: unknown, right: unknown): number | undef
   const rightDecimal = decimalOf(exactOf(right))
   if (leftDecimal === undefined || rightDecimal === undefined) return undefined
   return compareDecimal(leftDecimal, rightDecimal)
+}
+
+/**
+ * Kotlin `equivalent()` 的数值分支只在两侧都是 `Number` 时走精确数值比较。
+ * JSON 数字保真标记也算数字 token；字符串即使长得像数字，仍与 number 按不同类型
+ * 比较，不能把现场上报的 `"2"` 误判成阈值 `2`。
+ */
+function numericComparison(left: unknown, right: unknown): number | undefined {
+  if (!isNumericValue(left) || !isNumericValue(right)) return undefined
+  return decimalComparison(left, right)
+}
+
+/** Kotlin `Number` 在本运行时的三种承载形状。 */
+function isNumericValue(value: unknown): boolean {
+  return typeof value === 'number' || typeof value === 'bigint' || jsonTokenText(value) !== undefined
 }
 
 function compareOrdered(left: unknown, right: unknown): number {
