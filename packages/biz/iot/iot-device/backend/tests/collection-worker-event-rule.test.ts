@@ -69,7 +69,8 @@ function sqliteDb(): { raw: Database; db: never } {
       configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL, source TEXT NOT NULL,
       source_channel TEXT, source_time TIMESTAMP,
       received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000), data TEXT,
-      delivery_key TEXT, UNIQUE(device_node_id, delivery_key)
+      delivery_key TEXT, rule_dispatched_at TIMESTAMP,
+      UNIQUE(device_node_id, delivery_key)
     );
     CREATE TABLE iot_aggregate_latest (
       property_id INTEGER PRIMARY KEY, device_node_id INTEGER NOT NULL, sampled_at TIMESTAMP NOT NULL,
@@ -455,6 +456,9 @@ describe('采集事件到规则告警', () => {
       expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_fault_alarm')).toBe('1')
       expect(count(raw, "SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_fault_alarm WHERE trigger_source = 'RULE_ENGINE'")).toBe('1')
       expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_rule_execution')).toBe('1')
+      // 采集 worker 的事件落库与规则运行时处于同一端到端链路：实时派发成功后
+      // 必须条件写回事件完成标记，否则重启补扫会把同一条事件再次执行。
+      expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_observed_event WHERE rule_dispatched_at IS NULL')).toBe('0')
       expect(warnings).toEqual([])
       await worker.dispose()
       expect(cancelCalls).toBe(1)

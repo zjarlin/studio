@@ -29,6 +29,7 @@ import {
   type QueryPredicateBuilder,
 } from '@zjarlin/grm-db/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
+import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
 import type { RuleEventDispatchResult, RuleObservedEvent } from './rule-event-dispatcher.ts'
 import { RuleEventDispatcher } from './rule-event-dispatcher.ts'
 
@@ -334,7 +335,7 @@ export class RuleEventReplayScanner {
         this.reportError(error)
       })
       if (result.failed === 0 && (result.deferred ?? 0) === 0) {
-        await this.markDispatched(event.eventId)
+        await markObservedEventDispatched(this.db, event.eventId)
         this.pendingEventIds.delete(event.eventId)
       } else {
         this.pendingEventIds.add(event.eventId)
@@ -344,25 +345,6 @@ export class RuleEventReplayScanner {
       this.pendingEventIds.add(event.eventId)
       throw error
     }
-  }
-
-  /**
-   * 条件写派发完成时间。
-   *
-   * 多实例并发时只有先写成功的一行命中；`rowCount = 0` 表示另一个实例已完成或
-   * 事件行已被清理，都不是错误。PG 的时间列绑 ISO，SQLite 绑毫秒整数。
-   * 驱动抛错（语法、连接、超时）必须原样上抛：若吞掉它，事件下一轮会被再次派发。
-   */
-  private async markDispatched(eventId: string): Promise<void> {
-    if (!/^\d+$/.test(eventId)) {
-      throw new Error(`事件编号不是十进制文本：${eventId}`)
-    }
-    const isSqlite = this.db.dialect() === 'sqlite'
-    const statement = isSqlite
-      ? 'UPDATE iot_observed_event SET rule_dispatched_at = ? WHERE CAST(id AS TEXT) = ? AND rule_dispatched_at IS NULL'
-      : 'UPDATE iot_observed_event SET rule_dispatched_at = $1 WHERE id = $2::bigint AND rule_dispatched_at IS NULL'
-    const timestamp = isSqlite ? Date.now() : new Date().toISOString()
-    await this.db.query(statement, [timestamp, eventId])
   }
 
   /** 诊断回调自身失败不能把已经处理的批次重新炸掉。 */

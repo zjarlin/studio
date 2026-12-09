@@ -20,8 +20,9 @@ import type {
   RuleVersion,
 } from '../../shared/index.ts'
 import { ruleSql, type RuleBindings, type RuleSql } from '../rule-sql.ts'
+import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
 
-export type RuleStoreDb = Pick<Db, 'connection' | 'query' | 'transaction'>
+export type RuleStoreDb = Pick<Db, 'connection' | 'dialect' | 'query' | 'transaction'>
 type Row = Record<string, unknown>
 
 export interface RuleVersionRow extends RuleVersion {
@@ -363,6 +364,16 @@ export class RuleStore {
       check.bindings,
     )
     return existing.rows[0]?.state === 'COMPLETED' ? 'completed' : 'busy'
+  }
+
+  /**
+   * 当前相关规则版本全部成功且没有延后时，条件写回事件级派发状态。
+   *
+   * 实时总线与重启补扫共用这一条 SQL；失败或延后不得标记，否则补扫会把尚未
+   * 完成的版本永久越过。返回 false 只表示其它实例已完成或事件行已被清理。
+   */
+  async markObservedEventDispatched(eventId: string): Promise<boolean> {
+    return await markObservedEventDispatched(this.db, eventId)
   }
 
   /** 成功执行后把占位改成 COMPLETED；token 不匹配时返回 false，避免抢别人的结论。 */

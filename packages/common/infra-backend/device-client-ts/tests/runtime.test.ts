@@ -449,6 +449,33 @@ describe('DeviceClientRuntime 事件订阅', () => {
     await runtime.dispose()
   })
 
+  test('建订永不返回时，取消在兜底超时后落定，不永久等待协议', async () => {
+    const eventGate = deferred<void>()
+    const client = new FakeClient(undefined, false, true, true, eventGate)
+    // 20ms 只用于测试；真实驱动会按默认 1 秒兜底。业务侧仍可等待 `closed`
+    // 看到正常的有限清算，而不是一个永远不会 resolve 的 Promise。
+    const runtime = new DeviceClientRuntime([client], 20)
+    const controller = new AbortController()
+    const subscribing = runtime.subscribeEvents(
+      connection(),
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+      controller.signal,
+    )
+    await client.sessions[0]?.eventEntry.promise
+    controller.abort()
+    const handle = await subscribing
+    const startedAt = Date.now()
+    await handle.cancel()
+    await handle.closed
+    expect(Date.now() - startedAt).toBeLessThan(500)
+    // 迟到的建订仍未完成；它一旦完成，后台清理路径仍会执行协议取消。
+    eventGate.resolve()
+    await Bun.sleep(10)
+    expect(client.sessions[0]?.eventCancels.count).toBe(1)
+    await runtime.dispose()
+  })
+
   test('关闭会话会清空连接探测结果，下一次 ensure 会重建', async () => {
     const client = new FakeClient()
     const runtime = new DeviceClientRuntime([client])

@@ -45,10 +45,14 @@ function harness(
   runs: Array<Record<string, unknown>>
   errors: string[]
   tenantQueries: Array<string | null>
+  marked: string[]
+  failMark: { value: boolean }
 } {
   const runs: Array<Record<string, unknown>> = []
   const errors: string[] = []
   const tenantQueries: Array<string | null> = []
+  const marked: string[] = []
+  const failMark = { value: false }
   const ledger = new MemoryEventLedger()
   const dispatcher = new RuleEventDispatcher(
     {
@@ -60,6 +64,11 @@ function harness(
       claimEventVersion: ledger.claim,
       completeEventVersion: ledger.complete,
       releaseEventVersion: ledger.release,
+      markObservedEventDispatched: async (eventId: string) => {
+        if (failMark.value) throw new Error('事件派发标记失败')
+        marked.push(eventId)
+        return true
+      },
     } as never,
     {
       run: async (input: Record<string, unknown>) => {
@@ -68,7 +77,7 @@ function harness(
       },
     } as never,
   )
-  return { dispatcher, runs, errors, tenantQueries }
+  return { dispatcher, runs, errors, tenantQueries, marked, failMark }
 }
 
 /** 进程内账本桩：行为与 RuleStore 的 claim/complete/release 一致，便于证明重启语义。 */
@@ -494,16 +503,19 @@ describe('已提交事件重复投递', () => {
     ]
     const runs: Array<Record<string, unknown>> = []
     const ledger = new MemoryEventLedger()
+    const marked: string[] = []
     const dispatcher = new RuleEventDispatcher(
       {
         activeVersions: async () => versions,
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async (eventId: string) => { marked.push(eventId); return true },
       } as never,
       { run: async (input: Record<string, unknown>) => { runs.push(input) } } as never,
     )
     const first = await dispatcher.dispatchObserved(input)
+    expect(marked).toEqual([input.eventId])
     expect(first).toEqual({ scanned: 1, executed: 1, failed: 0 })
     // 重放时已成功的版本跳过；新发布的版本应参与这条事件。
     versions.push({ id: 'v-new', dsl: dsl(['EVENT'], 'device.event.alarm') })
@@ -514,6 +526,53 @@ describe('已提交事件重复投递', () => {
     const third = await dispatcher.dispatchObserved(input)
     expect(third).toEqual({ scanned: 2, executed: 0, failed: 0 })
     expect(runs).toHaveLength(2)
+  })
+
+  test('实时派发成功后才标记事件完成，失败与延后留待补扫', async () => {
+    const successful = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+    await successful.dispatcher.dispatchObserved(input)
+    expect(successful.marked).toEqual([input.eventId])
+
+    const failed = harness(
+      [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }],
+      ['v-event'],
+    )
+    await failed.dispatcher.dispatchObserved(input)
+    expect(failed.marked).toEqual([])
+
+    const busy = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+    busy.dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }],
+        claimEventVersion: async () => 'busy',
+        completeEventVersion: async () => true,
+        releaseEventVersion: async () => true,
+        markObservedEventDispatched: async (eventId: string) => {
+          busy.marked.push(eventId)
+          return true
+        },
+      } as never,
+      { run: async () => undefined } as never,
+    )
+    const deferred = await busy.dispatcher.dispatchObserved(input)
+    expect(deferred.deferred).toBe(1)
+    expect(busy.marked).toEqual([])
+  })
+
+  test('没有相关 EVENT 规则时不写派发标记，保留之后补扫与规则发布的空间', async () => {
+    const unrelated = harness([
+      { id: 'v-other', dsl: dsl(['EVENT'], 'device.event.pressure') },
+    ])
+    const result = await unrelated.dispatcher.dispatchObserved(input)
+    expect(result.executed).toBe(0)
+    expect(unrelated.marked).toEqual([])
+  })
+
+  test('实时派发标记写回失败时向调用方报错，不把未持久化的事件当作完成', async () => {
+    const failed = harness([{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }])
+    failed.failMark.value = true
+    await expect(failed.dispatcher.dispatchObserved(input))
+      .rejects.toThrow('事件派发标记失败')
   })
 
   test('同一 eventId 并发投递共享一次在途执行', async () => {
@@ -552,6 +611,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       {
         run: async (input: { versionId: string }) => {
@@ -590,6 +650,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       {
         run: async (input: { versionId: string }) => {
@@ -629,6 +690,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       {
         run: async (input: { versionId: string }) => {
@@ -654,6 +716,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
     )
@@ -680,6 +743,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
     )
@@ -699,6 +763,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
     )
@@ -744,6 +809,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
     )
@@ -764,6 +830,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (run: { nodeIds: readonly string[] }) => { runs.push(run.nodeIds[0] ?? '') } } as never,
     )
@@ -789,6 +856,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       {
         run: async (run: { nodeIds: readonly string[] }) => {
@@ -831,6 +899,7 @@ describe('已提交事件重复投递', () => {
         },
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (run: { nodeIds: readonly string[] }) => { runs.push(run.nodeIds[0] ?? '') } } as never,
     )
@@ -864,6 +933,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (run: { nodeIds: readonly string[] }) => { runs.push(run.nodeIds[0] ?? '') } } as never,
     )
@@ -888,6 +958,7 @@ describe('已提交事件重复投递', () => {
         claimEventVersion: ledger.claim,
         completeEventVersion: ledger.complete,
         releaseEventVersion: ledger.release,
+        markObservedEventDispatched: async () => true,
       } as never,
       { run: async (input: { versionId: string }) => { runs.push(input.versionId) } } as never,
     )
