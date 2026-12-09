@@ -252,6 +252,8 @@ export const IotObservedEvent = defineEntity(
     sourceTime: { type: 'varchar', name: 'source_time', nullable: true, readAs: 'text' },
     receivedAt: { type: 'varchar', name: 'received_at', readAs: 'text' },
     data: { type: 'varchar', nullable: true, readAs: 'text' },
+    // 一次逻辑事件在采集 worker 内生成，数据库重试复用；历史行回填 legacy:<id>。
+    deliveryKey: { type: 'varchar', name: 'delivery_key', nullable: true },
   },
 )
 

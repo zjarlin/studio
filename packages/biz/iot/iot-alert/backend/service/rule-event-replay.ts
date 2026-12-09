@@ -29,7 +29,7 @@ import {
   type FieldFilter,
   type QueryOptions,
   type QueryPredicateBuilder,
-} from '@zjarlin/tgm-ext/backend'
+} from '@zjarlin/grm-db/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from './rule-event-dispatcher.ts'
 import { RuleEventDispatcher } from './rule-event-dispatcher.ts'

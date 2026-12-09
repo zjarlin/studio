@@ -73,6 +73,8 @@ interface StoredEvent {
   readonly source: string
   readonly data: unknown
   readonly sourceTimeMillis?: number | null
+  /** 一次逻辑事件的稳定投递键；数据库重试必须复用。 */
+  readonly deliveryKey: string
 }
 
 interface Reading {
@@ -238,6 +240,7 @@ function harness(options: {
         source: event.source,
         data: event.data,
         ...(event.sourceTimeMillis === undefined ? {} : { sourceTimeMillis: event.sourceTimeMillis }),
+        deliveryKey: event.deliveryKey,
       })
       const accepted = result ?? options.appendAccepted ?? true
       if (!accepted) return null
@@ -329,13 +332,15 @@ describe('CollectionWorker 事件订阅', () => {
     expect(typeof call.subscription.onDiscard).toBe('function')
 
     await call.listener({ data: { Message: '过载', Time: 1_900_000_000_000 }, sourceTimeMillis: 1_900_000_000_000 })
-    expect(storeCalls).toEqual([{
+    expect(storeCalls).toHaveLength(1)
+    expect(storeCalls[0]).toMatchObject({
       view: { nodeId: '10', revision: '12' },
       key: 'alarm',
       source: 'opcua',
       data: { Message: '过载', Time: 1_900_000_000_000 },
       sourceTimeMillis: 1_900_000_000_000,
-    }])
+      deliveryKey: expect.any(String),
+    })
 
     await worker.dispose()
     expect(call.cancelled).toBe(1)
@@ -747,13 +752,15 @@ describe('CollectionWorker 事件订阅', () => {
     await worker.tick()
     await waitFor(() => storeCalls.length === 1, '条件事件落库')
     expect(eventCalls).toHaveLength(0)
-    expect(storeCalls).toEqual([{
+    expect(storeCalls).toHaveLength(1)
+    expect(storeCalls[0]).toMatchObject({
       view: { nodeId: '10', revision: '12' },
       key: 'high-pressure',
       source: 'POLLING',
       data: 21,
       sourceTimeMillis: 1_900_000_000_100,
-    }])
+      deliveryKey: expect.any(String),
+    })
     await worker.dispose()
   })
 
@@ -1090,10 +1097,12 @@ describe('CollectionWorker 事件订阅', () => {
     expect(storeCalls).toHaveLength(0)
   })
 
-  test('事件落库一次瞬时失败后重试成功，订阅不被打断', async () => {
+  test('事件落库一次瞬时失败后重试成功，重试复用同一投递键', async () => {
+    const deliveries: string[] = []
     const { worker, storeCalls, eventCalls } = harness({
       events: [subscriptionEvent('alarm')],
       appendResult: (attempt) => attempt === 1 ? new Error('database is locked') : true,
+      onAppend: (_attempt, event) => { deliveries.push(event.deliveryKey) },
     })
     await worker.tick()
     await waitFor(() => eventCalls.length === 1, '订阅建立')
@@ -1101,8 +1110,25 @@ describe('CollectionWorker 事件订阅', () => {
     await eventCalls[0]!.listener({ data: { Message: '重试' } })
     await waitFor(() => storeCalls.length === 1, '重试后落库')
 
+    // 第一次没走到夹具的 storeCalls，只有第二次成功；两次 entered store 的键相同。
+    expect(deliveries).toHaveLength(2)
+    expect(deliveries[0]).toBe(deliveries[1])
     expect(storeCalls).toHaveLength(1)
+    expect(storeCalls[0]?.deliveryKey).toBe(deliveries[0]!)
     expect(eventCalls[0]?.cancelled).toBe(0)
+    await worker.dispose()
+  })
+
+  test('两条独立协议帧使用不同投递键，即使载荷完全相同', async () => {
+    const { worker, storeCalls, eventCalls } = harness({ events: [subscriptionEvent('alarm')] })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+    await eventCalls[0]!.listener({ data: { Message: '同载荷' } })
+    await eventCalls[0]!.listener({ data: { Message: '同载荷' } })
+    await waitFor(() => storeCalls.length === 2, '两帧各自落库')
+
+    expect(storeCalls[0]?.deliveryKey).not.toBe(storeCalls[1]?.deliveryKey)
     await worker.dispose()
   })
 
@@ -1116,13 +1142,15 @@ describe('CollectionWorker 事件订阅', () => {
     await waitFor(() => eventCalls.length === 1, '订阅建立')
 
     await eventCalls[0]!.listener({ data: { Message: '过载' }, sourceTimeMillis: 1_900_000_000_000 })
-    expect(storeCalls).toEqual([{
+    expect(storeCalls).toHaveLength(1)
+    expect(storeCalls[0]).toMatchObject({
       view: { nodeId: '10', revision: '12' },
       key: 'alarm',
       source: 'opcua',
       data: { Message: '过载' },
       sourceTimeMillis: 1_900_000_000_000,
-    }])
+      deliveryKey: expect.any(String),
+    })
     await worker.dispose()
   })
 

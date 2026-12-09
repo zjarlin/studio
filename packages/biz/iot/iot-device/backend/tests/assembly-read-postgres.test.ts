@@ -235,7 +235,9 @@ const SCHEMA: readonly string[] = [
     source TEXT NOT NULL,
     source_time TIMESTAMPTZ,
     received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    data JSONB
+    data JSONB,
+    delivery_key TEXT,
+    UNIQUE (device_node_id, delivery_key)
   )`,
   // 表形状逐字照 `V20270123_100000__iot_driver_source.sql`。`enabled` 是 INTEGER，
   // 目录判据是 `enabled <> 0`；本夹具只建零行，保存期的协议目录因此等同静态内置集。
@@ -286,7 +288,7 @@ async function openDatabase(): Promise<Fixture> {
     options: { url: url!, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb
-  // `grm-db` 的根入口不含 `pg`（那会让浏览器产物整片失败），驱动由调用方注入 ——
+  // `tgm-ext` 的根入口不含 `pg`（那会让浏览器产物整片失败），驱动由调用方注入 ——
   // 与装配层、`scada-asset` 的夹具同一处置。
   db.useDriver(postgresDriver)
   const { models } = splitModelsOfDescriptors(DESCRIPTORS)
@@ -1024,7 +1026,7 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
         }
         const store = new RuntimeTelemetryStore(wrapped)
         eventWrite = store.appendObservedEvent({ nodeId: OWNER, revision: '3' }, {
-          key: 'alarm', source: 'opcua', data: { Severity: 1 },
+          key: 'alarm', source: 'opcua', data: { Severity: 1 }, deliveryKey: 'postgres-lock-1',
         })
 
         await held
@@ -1047,7 +1049,7 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
         expect(settledEarly).toBe(false)
         expect(archiveSettled).toBe(true)
         expect(await store.appendObservedEvent({ nodeId: OWNER, revision: '3' }, {
-          key: 'alarm', source: 'opcua', data: { Severity: 2 },
+          key: 'alarm', source: 'opcua', data: { Severity: 2 }, deliveryKey: 'postgres-lock-2',
         })).toBeNull()
       } finally {
         releaseOnce()
@@ -1175,6 +1177,7 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
         key: 'alarm',
         source: 'opcua',
         data: { Severity: 1, Message: 'low pressure' },
+        deliveryKey: 'postgres-guard-ok',
       })
       expect(committed).toMatchObject({
         nodeId: OWNER,
@@ -1202,16 +1205,16 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
 
       await update(fixture, 'iot_assembly_state', { revision: 4 }, { owner_id: OWNER })
       expect(await store.appendObservedEvent(view, {
-        key: 'alarm', source: 'opcua', data: { stale: true },
+        key: 'alarm', source: 'opcua', data: { stale: true }, deliveryKey: 'postgres-guard-stale',
       })).toBeNull()
       await update(fixture, 'iot_assembly_state', { revision: 3, enabled: false }, { owner_id: OWNER })
       expect(await store.appendObservedEvent(view, {
-        key: 'alarm', source: 'opcua', data: { disabled: true },
+        key: 'alarm', source: 'opcua', data: { disabled: true }, deliveryKey: 'postgres-guard-disabled',
       })).toBeNull()
       await update(fixture, 'iot_assembly_state', { enabled: true }, { owner_id: OWNER })
       await update(fixture, 'iot_node', { archived: true }, { id: OWNER })
       expect(await store.appendObservedEvent(view, {
-        key: 'alarm', source: 'opcua', data: { archived: true },
+        key: 'alarm', source: 'opcua', data: { archived: true }, deliveryKey: 'postgres-guard-archived',
       })).toBeNull()
       const after = await fixture.db.connection().query<{ readonly n: string }>(
         'SELECT COUNT(*)::text AS n FROM iot_observed_event',

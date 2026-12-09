@@ -27,7 +27,10 @@ import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
  *
  * 两者都只有「跑完数行数」才看得见，所以这里跑真 SQLite（`bun:sqlite` 内存库）。
  */
-function memoryDb(tenantId: string = '7'): { db: OperationDb; raw: Database } {
+function memoryDb(
+  tenantId: string = '7',
+  options: { readonly loseFirstCommitAck?: boolean } = {},
+): { db: OperationDb; raw: Database; commits: () => number } {
   const raw = new Database(':memory:')
   raw.run(`CREATE TABLE iot_node (
     id INTEGER PRIMARY KEY,
@@ -87,15 +90,19 @@ function memoryDb(tenantId: string = '7'): { db: OperationDb; raw: Database } {
     source TEXT NOT NULL,
     source_time TIMESTAMP,
     received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
-    data TEXT
+    data TEXT,
+    delivery_key TEXT,
+    UNIQUE(device_node_id, delivery_key)
   )`)
   raw.run(
     `INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (1, 11, ?, 'DEVICE', 0)`,
     [tenantId],
   )
   raw.run(`INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (1, '5', 1)`)
+  let commits = 0
+  let firstCommitAckLost = false
 
-  // `OperationDb` 的 `dialect` 是**方法**（`grm-db` 的 `Db.dialect()`）；`query()`
+  // `OperationDb` 的 `dialect` 是**方法**（`tgm-ext` 的 `Db.dialect()`）；`query()`
   // 回的是 `DbQueryResult`（只有 `rowCount`，没有垫片的 `affected` 别名）。
   const db: OperationDb = {
     dialect: () => 'sqlite',
@@ -121,17 +128,28 @@ function memoryDb(tenantId: string = '7'): { db: OperationDb; raw: Database } {
         },
       }
       raw.run('BEGIN')
+      let committed = false
       try {
         const result = await work(session)
         raw.run('COMMIT')
+        committed = true
+        commits += 1
+        if (options.loseFirstCommitAck === true && !firstCommitAckLost) {
+          // 模拟「COMMIT 已在数据库生效，但客户端没收到确认」：真实行已落库，
+          // 调用方只看到异常。重试必须靠稳定投递键读回同一行。
+          firstCommitAckLost = true
+          throw new Error('提交确认丢失')
+        }
         return result
       } catch (error) {
-        raw.run('ROLLBACK')
+        // 提交已生效时不能再 ROLLBACK：SQLite 会直接报「no transaction is active」，
+        // 把真实的确认丢失错误覆盖成另一个异常。
+        if (!committed) raw.run('ROLLBACK')
         throw error
       }
     },
   } as OperationDb
-  return { db, raw }
+  return { db, raw, commits: () => commits }
 }
 
 /** 一个只有两条点位的装配视图：`flow` 设了 0.5% 精度，`level` 没设。 */
@@ -562,6 +580,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       source: 'opcua',
       data: { Severity: 500, Message: '泵过载' },
       sourceTimeMillis,
+      deliveryKey: 'event-tenant',
     })
     expect(committed).toMatchObject({
       nodeId: '1',
@@ -603,6 +622,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { Severity: 1 },
+      deliveryKey: 'event-null-time',
     })
     expect(committed).not.toBeNull()
     expect(committed?.sourceTimeMillis).toBeNull()
@@ -625,6 +645,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { step: 'revision' },
+      deliveryKey: 'event-revision',
     })).toBeNull()
 
     raw.run("UPDATE iot_assembly_state SET revision = '5', enabled = 0 WHERE owner_id = 1")
@@ -632,6 +653,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { step: 'disabled' },
+      deliveryKey: 'event-disabled',
     })).toBeNull()
 
     raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
@@ -640,9 +662,75 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { step: 'archived' },
+      deliveryKey: 'event-archived',
     })).toBeNull()
 
     expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(0)
+  })
+
+  test('提交确认丢失后同一投递键重试只保留一行与一个总线事件', async () => {
+    // 第一次事务真实 COMMIT 后向调用方抛错，采集 worker 会在同一逻辑事件内重试。
+    // 没有稳定投递键时这里会出现两行、规则账本也会把它们当两条事件。
+    clearObservedEventListeners()
+    try {
+      const { db, raw, commits } = memoryDb('7', { loseFirstCommitAck: true })
+      const store = new RuntimeTelemetryStore(db)
+      const committedEvents: ObservedEventCommitted[] = []
+      const off = subscribeObservedEventCommitted((event) => committedEvents.push(event))
+      const deliveryKey = 'event-ack-lost'
+      try {
+        await expect(store.appendObservedEvent(view(), {
+          key: 'alarm',
+          source: 'opcua',
+          data: { Severity: 700, Message: '确认丢失' },
+          deliveryKey,
+        })).rejects.toThrow('提交确认丢失')
+        const retried = await store.appendObservedEvent(view(), {
+          key: 'alarm',
+          source: 'opcua',
+          data: { Severity: 700, Message: '确认丢失' },
+          deliveryKey,
+        })
+        expect(retried).not.toBeNull()
+        expect(commits()).toBe(2)
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(1)
+        const row = raw.query('SELECT CAST(id AS TEXT) AS id, delivery_key FROM iot_observed_event').get() as {
+          id: string
+          delivery_key: string
+        }
+        expect(row.delivery_key).toBe(deliveryKey)
+        expect(retried?.eventId).toBe(row.id)
+        // 第一次调用没看到提交结果，没有发总线；重试读回既有行后只发一次。
+        expect(committedEvents).toHaveLength(1)
+        expect(committedEvents[0]?.eventId).toBe(row.id)
+      } finally {
+        off()
+      }
+    } finally {
+      clearObservedEventListeners()
+    }
+  })
+
+  test('同设备同投递键冲突时读回既有行，不同设备可复用同一个键', async () => {
+    const { db, raw } = memoryDb()
+    raw.run("INSERT INTO iot_node(id, source_id, tenant_id, kind, archived) VALUES (2, 22, 7, 'DEVICE', 0)")
+    raw.run("INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (2, '5', 1)")
+    const store = new RuntimeTelemetryStore(db)
+    const deliveryKey = 'same-key'
+
+    const first = await store.appendObservedEvent(view(), {
+      key: 'alarm', source: 'opcua', data: { sequence: 1 }, deliveryKey,
+    })
+    const duplicate = await store.appendObservedEvent(view(), {
+      key: 'alarm', source: 'opcua', data: { sequence: 1 }, deliveryKey,
+    })
+    const other = await store.appendObservedEvent({ ...view(), nodeId: '2' }, {
+      key: 'alarm', source: 'opcua', data: { sequence: 1 }, deliveryKey,
+    })
+
+    expect(duplicate?.eventId).toBe(first?.eventId)
+    expect(other?.eventId).not.toBe(first?.eventId)
+    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(2)
   })
 
   test('事件 data 的 19 位整数按原文落库，不因 BigInt 归一复制而舍入', async () => {
@@ -657,11 +745,13 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: parseJsonPreservingNumbers(`{"nested":{"id":${big}}}`),
+      deliveryKey: 'event-raw-number',
     })).not.toBeNull()
     expect(await store.appendObservedEvent(view(), {
       key: 'alarm',
       source: 'opcua',
       data: parseJsonPreservingIntegers(`{"nested":{"id":${big}}}`),
+      deliveryKey: 'event-side-table',
     })).not.toBeNull()
 
     const rows = raw.query('SELECT data FROM iot_observed_event ORDER BY id').all() as { data: string }[]
@@ -685,6 +775,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'mqtt',
       data,
+      deliveryKey: 'event-mqtt',
     })).not.toBeNull()
 
     const row = raw.query('SELECT data, source_time FROM iot_observed_event').get() as {
@@ -704,6 +795,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { nested: { id: 2080523674778288136n } },
+      deliveryKey: 'event-bigint',
     })).not.toBeNull()
 
     const row = raw.query('SELECT data FROM iot_observed_event').get() as { data: string }
@@ -723,6 +815,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
           key: 'alarm',
           source: 'opcua',
           data: { Severity: 500 },
+          deliveryKey: 'event-bus',
         })
         expect(committed).not.toBeNull()
         expect(events).toEqual([committed!])
@@ -730,16 +823,16 @@ describe('协议原生事件落库（iot_observed_event）', () => {
         // 三种守卫都拒绝写入：没有新行，也不能发出“已提交”事件。
         raw.run("UPDATE iot_assembly_state SET revision = '6' WHERE owner_id = 1")
         expect(await store.appendObservedEvent(view(), {
-          key: 'alarm', source: 'opcua', data: { stale: true },
+          key: 'alarm', source: 'opcua', data: { stale: true }, deliveryKey: 'event-stale',
         })).toBeNull()
         raw.run("UPDATE iot_assembly_state SET revision = '5', enabled = 0 WHERE owner_id = 1")
         expect(await store.appendObservedEvent(view(), {
-          key: 'alarm', source: 'opcua', data: { disabled: true },
+          key: 'alarm', source: 'opcua', data: { disabled: true }, deliveryKey: 'event-bus-disabled',
         })).toBeNull()
         raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
         raw.run('UPDATE iot_node SET archived = 1 WHERE id = 1')
         expect(await store.appendObservedEvent(view(), {
-          key: 'alarm', source: 'opcua', data: { archived: true },
+          key: 'alarm', source: 'opcua', data: { archived: true }, deliveryKey: 'event-bus-archived',
         })).toBeNull()
         expect(events).toHaveLength(1)
         expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_observed_event')).toBe(1)
@@ -761,7 +854,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       const unsubscribe = subscribeObservedEventCommitted((event) => seen.push(event.eventId))
       unsubscribe()
       expect(await store.appendObservedEvent(view(), {
-        key: 'alarm', source: 'opcua', data: { step: 1 },
+        key: 'alarm', source: 'opcua', data: { step: 1 }, deliveryKey: 'event-unsubscribe',
       })).not.toBeNull()
       expect(seen).toEqual([])
     } finally {
@@ -801,6 +894,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { Severity: 1 },
+      deliveryKey: 'event-pg-lock',
     })
     expect(committed?.eventId).toBe('9007199254740993')
     expect(committed?.tenantId).toBe('7')
@@ -876,6 +970,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
       key: 'alarm',
       source: 'opcua',
       data: { Severity: 1 },
+      deliveryKey: 'event-sqlite-guard',
     })).not.toBeNull()
     expect(statements[0]).not.toMatch(/FOR UPDATE/i)
   })

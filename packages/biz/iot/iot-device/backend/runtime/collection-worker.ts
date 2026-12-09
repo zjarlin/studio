@@ -23,6 +23,7 @@ import type {
   EventBinding,
   PropertySample,
 } from '../../shared/assembly.ts'
+import { randomUUID } from 'node:crypto'
 import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
@@ -612,7 +613,18 @@ export class CollectionWorker {
       }
       throw error
     }
-    return await this.appendEventWithRetry(view, event, source, data, sourceTimeMillis, signal)
+    // 投递键只在 schema 校验通过后生成一次。数据库瞬时失败的三次尝试复用它，
+    // 「事务已提交但确认丢失」的重试才会命中同一行；下一条独立协议帧仍生成新键。
+    // 不采用远端 EventId 作为键：协议允许合法重放同一 EventId，那应保留为两条现场事件。
+    return await this.appendEventWithRetry(
+      view,
+      event,
+      source,
+      data,
+      sourceTimeMillis,
+      randomUUID(),
+      signal,
+    )
   }
 
   /**
@@ -625,6 +637,10 @@ export class CollectionWorker {
    * 返回 false 只表示 revision / enabled / archived 守卫拒绝（`stale`），调用方
    * 应结束旧装配的订阅。成功写入时 `appendObservedEvent()` 已在事务提交后发出
    * 总线事件，这里不重复转发。
+   *
+   * `deliveryKey` 由 {@link appendValidatedEvent} 为这一次逻辑事件生成，重试之间
+   * 保持不变。首次提交成功但确认丢失时，重试会读回同一行并得到同一 `eventId`；
+   * 总线仍在这里收到一次已提交事件，因为首次调用没有看到提交结果。
    */
   private async appendEventWithRetry(
     view: AssemblyView,
@@ -632,6 +648,7 @@ export class CollectionWorker {
     source: string,
     data: unknown,
     sourceTimeMillis: number | null | undefined,
+    deliveryKey: string,
     signal: AbortSignal,
   ): Promise<boolean> {
     for (let attempt = 1; attempt <= EVENT_WRITE_ATTEMPTS; attempt += 1) {
@@ -643,6 +660,7 @@ export class CollectionWorker {
           source,
           data,
           ...(sourceTimeMillis === undefined ? {} : { sourceTimeMillis }),
+          deliveryKey,
         })
         return committed !== null
       } catch (error) {

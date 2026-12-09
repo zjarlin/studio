@@ -67,7 +67,7 @@ export interface AppendObservedEventResult {
  * 本 store 要的连接面：`dialect()`（时间与 JSONB 参数的方言分支）、`query()`
  * （池上的参数化读写）、`transaction()`（同一条连接上的会话）。
  *
- * 直接取 `grm-db` 的 `Db` 三项，不经 `ts-grm-ext` 的垫片：采集/指令循环的语句
+ * 直接取 `tgm-ext` 的 `Db` 三项，不经 `ts-grm-ext` 的垫片：采集/指令循环的语句
  * 本来就全是裸 SQL（`INSERT … ON CONFLICT`、`iot_ensure_aggregate_partition()`
  * 这类端口表达不了的形状），套一层 `EntityManager` 只是多一次转手。
  *
@@ -337,6 +337,10 @@ export class RuntimeTelemetryStore {
    * 返回值在守卫失败时为 `null`；成功时只在事务提交后才会由调用方发出总线事件，
    * 因此下游规则看不到回滚行。`payload` 是写入前的原值，用于规则事实；它不是
    * JSON 文本，19 位整数原文由 {@link stringifyEventData} 负责落库保真。
+   *
+   * `deliveryKey` 是一次逻辑事件的稳定身份。插入命中同一 `(设备节点, 键)` 时
+   * 不新增行，读回既有 `id` 与 `received_at`；确认丢失后的重试因此仍只产生一个
+   * 规则消费编号。
    */
   async appendObservedEvent(
     view: Pick<AssemblyView, 'nodeId' | 'revision'>,
@@ -345,6 +349,8 @@ export class RuntimeTelemetryStore {
       readonly source: string
       readonly data: unknown
       readonly sourceTimeMillis?: number | null
+      /** 一次逻辑事件在 worker 内生成，所有数据库重试复用同一个值。 */
+      readonly deliveryKey: string
     },
   ): Promise<AppendObservedEventResult | null> {
     const outcome = await this.db.transaction(async (session) => {
@@ -370,8 +376,9 @@ export class RuntimeTelemetryStore {
         ? null
         : this.timeValue(event.sourceTimeMillis)
       const inserted = await session.query<Record<string, unknown>>(this.sql(
-        `INSERT INTO iot_observed_event(device_node_id,tenant_id,configuration_revision,interaction_key,source,source_time,data) `
-        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ${this.jsonParam()}) `
+        `INSERT INTO iot_observed_event(device_node_id,tenant_id,configuration_revision,interaction_key,source,source_time,data,delivery_key) `
+        + `VALUES (?, (SELECT tenant_id FROM iot_node WHERE id = ?), ?, ?, ?, ?, ${this.jsonParam()}, ?) `
+        + `ON CONFLICT(device_node_id, delivery_key) DO NOTHING `
         + `RETURNING CAST(id AS TEXT) AS id, received_at`,
       ), [
         this.id(view.nodeId),
@@ -381,18 +388,39 @@ export class RuntimeTelemetryStore {
         event.source,
         sourceTime,
         stringifyEventData(event.data),
+        event.deliveryKey,
       ])
-      const row = inserted.rows[0]
-      if (row === undefined) throw new Error('事件写入未返回生成行')
+      // 事务已提交但调用方没收到确认时，重试会命中同一投递键。此时读回既有行，
+      // 让两次调用复用同一个 eventId 与 received_at，规则账本不会把它当两条事件。
+      const insertedRow = inserted.rows[0]
+      if (insertedRow !== undefined) {
+        return {
+          eventId: text(insertedRow.id),
+          nodeId: view.nodeId,
+          deviceId: text(owner.device_id),
+          tenantId: textOrNull(owner.tenant_id),
+          key: event.key,
+          source: event.source,
+          sourceTimeMillis: event.sourceTimeMillis ?? null,
+          receivedAtMillis: epochMillis(insertedRow.received_at) ?? Date.now(),
+          data: event.data,
+        } satisfies AppendObservedEventResult
+      }
+      const existing = await session.query<Record<string, unknown>>(this.sql(
+        `SELECT CAST(id AS TEXT) AS id, received_at FROM iot_observed_event `
+        + `WHERE CAST(device_node_id AS TEXT) = ? AND delivery_key = ?`,
+      ), [view.nodeId, event.deliveryKey])
+      const existingRow = existing.rows[0]
+      if (existingRow === undefined) throw new Error('事件冲突后未找到既有行')
       return {
-        eventId: text(row.id),
+        eventId: text(existingRow.id),
         nodeId: view.nodeId,
         deviceId: text(owner.device_id),
         tenantId: textOrNull(owner.tenant_id),
         key: event.key,
         source: event.source,
         sourceTimeMillis: event.sourceTimeMillis ?? null,
-        receivedAtMillis: epochMillis(row.received_at) ?? Date.now(),
+        receivedAtMillis: epochMillis(existingRow.received_at) ?? Date.now(),
         data: event.data,
       } satisfies AppendObservedEventResult
     })

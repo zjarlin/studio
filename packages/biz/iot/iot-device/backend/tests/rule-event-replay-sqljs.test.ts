@@ -30,7 +30,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/tgm-ext/backend'
+} from '@zjarlin/grm-db/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from '../../../iot-alert/backend/service/rule-event-dispatcher.ts'
 import { RuleEventReplayScanner } from '../../../iot-alert/backend/service/rule-event-replay.ts'
 import { IotObservedEvent } from '../assembly-entities.ts'
