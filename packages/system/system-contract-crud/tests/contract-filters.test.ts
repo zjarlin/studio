@@ -65,6 +65,7 @@
  * 装配夹具给（`openContractPostgres` + `loadContractCrudCatalog`），不能手搓。
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { parseJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   conditionsOf,
@@ -904,6 +905,16 @@ describe('请求体 → 判据（contractFiltersOf）', () => {
       expect(filters('mailLog', { params: null })).toEqual([])
     })
 
+    test('请求体解析树里的 19 位整数按原文进入对象等值', () => {
+      const big = '2121000000000000029'
+      const body = parseJsonPreservingIntegers(
+        `{"params":{"messageId":${big}}}`,
+      ) as Readonly<Record<string, unknown>>
+      expect(filters('mailLog', body)).toEqual([
+        { kind: 'jsonEquals', property: 'params', value: `{"messageId":${big}}` },
+      ])
+    })
+
     test('`iotThingBinding.configuration` 与 `mailLog.params` 同判据（成对样本）', () => {
       // 这两条一起断，是为了让「把 jsonAny 的例外放宽成『有列 + object』」这种
       // 改动立刻变红：那样 `iotThingBinding.configuration` 会开始收 `1`。
@@ -922,6 +933,20 @@ describe('请求体 → 判据（contractFiltersOf）', () => {
   })
 
   describe('jsonAny：唯一的裸 `Object` 列（`iotDriverBinding.configuration`）', () => {
+    test('请求体解析树里的 19 位整数按原文进入 JSONB 等值', () => {
+      const big = '2121000000000000009'
+      const body = parseJsonPreservingIntegers(
+        `{"configuration":{"driverId":${big}}}`,
+      ) as Readonly<Record<string, unknown>>
+      // 值本身已经舍过，旁表仍保留原文。三种 JSONB 判据都必须使用保真序列化，
+      // 否则条件会拿 `…000` 去与库里的 `…009` 比较，静默回 0 行。
+      expect(JSON.stringify((body.configuration as Record<string, unknown>).driverId))
+        .toBe('2121000000000000000')
+      expect(filters('iotDriverBinding', body)).toEqual([
+        { kind: 'jsonEquals', property: 'configuration', value: `{"driverId":${big}}` },
+      ])
+    })
+
     test('任意 JSON 都收，且**真的**按 `jsonb` 等值过滤', () => {
       // 比 `jsonEquals` 宽一格（不要求是对象）、比 `skip` 窄一格（它会过滤）。
       // 三条实测：`{"configuration":1}` / `"zz"` / `{"a":1}` 各命中自己那一行。
@@ -943,6 +968,16 @@ describe('请求体 → 判据（contractFiltersOf）', () => {
   })
 
   describe('jsonArrayList：`List<对象>` 落在 jsonb 列上 —— 只收数组、整体比较', () => {
+    test('数组元素里的 19 位整数同样保留原文', () => {
+      const big = '2121000000000000019'
+      const body = parseJsonPreservingIntegers(
+        `{"triggers":[{"sceneRuleId":${big}}]}`,
+      ) as Readonly<Record<string, unknown>>
+      expect(filters('iotSceneRule', body)).toEqual([
+        { kind: 'jsonEquals', property: 'triggers', value: `[{"sceneRuleId":${big}}]` },
+      ])
+    })
+
     test('非数组 400，数组整体比较', () => {
       expect400(() => filters('iotSceneRule', { triggers: {} }), '请求参数 triggers 格式错误')
       expect400(() => filters('iotSceneRule', { actions: 1 }), '请求参数 actions 格式错误')

@@ -75,6 +75,7 @@
  * 「筛选没生效」变成无声的。
  */
 
+import { stringifyJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { TableFilter } from '@zjarlin/grm-db/backend'
 import {
@@ -319,17 +320,17 @@ function filterOf(
     case 'jsonEquals': {
       // `LinkedHashMap`：只收对象。`1` / `"x"` / `true` / `[]` 全是 400。
       if (typeof raw !== 'object' || Array.isArray(raw)) invalidParameter(name)
-      return { kind: 'jsonEquals', property: name, value: JSON.stringify(raw) }
+      return { kind: 'jsonEquals', property: name, value: stringifyJsonPreservingIntegers(raw) }
     }
     case 'jsonAny': {
       // 裸 `Object`：任意 JSON 都收，按 `jsonb` 等值过滤。
-      return { kind: 'jsonEquals', property: name, value: JSON.stringify(raw) }
+      return { kind: 'jsonEquals', property: name, value: stringifyJsonPreservingIntegers(raw) }
     }
     case 'jsonArrayList': {
       // `List<对象>`：只收数组（元素形状与 JVM 一致地宽松 —— 该模型的
       // `list-by-condition` 在 JVM 上恒 500，台账已记「按意图实现」）。
       if (!Array.isArray(raw)) invalidParameter(name)
-      return { kind: 'jsonEquals', property: name, value: JSON.stringify(raw) }
+      return { kind: 'jsonEquals', property: name, value: stringifyJsonPreservingIntegers(raw) }
     }
     case 'jsonArray': {
       // `List<Integer>` / `List<String>`：元素按契约的 `arrayItemType` 强转。

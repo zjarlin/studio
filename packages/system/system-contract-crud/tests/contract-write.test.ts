@@ -34,6 +34,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Client } from 'pg'
+import { parseJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
@@ -956,6 +957,25 @@ describe('绑定表的写侧：jsonb 配置列与 `capabilityKey` 缺席', () =>
    * 所以这条路径上根本没有「读回来再写回去」这一步 —— 该用例证明的不是
    * 「序列化对了」，而是「那一列压根没被写」。
    */
+  test('`list-by-condition` 用 19 位整数原文命中 `jsonb` 配置', async () => {
+    const spec = specOfCode('iotDriverBinding')
+    const big = '2121000000000000009'
+    const createBody = parseJsonPreservingIntegers(
+      `{"configuration":{"driverId":${big}}}`,
+    ) as Readonly<Record<string, unknown>>
+    const created = await harness.write.create(adminContext(), spec, {
+      ownerNodeId: '9305', status: 1, configuration: createBody.configuration,
+    })
+
+    // 请求体先经 `receiveTextBody()` 同款解析，再由读侧生成 JSONB 等值条件。
+    // 修复前过滤值会变成 `…000`，PostgreSQL 精确比较后回 0 行。
+    const condition = parseJsonPreservingIntegers(
+      `{"configuration":{"driverId":${big}}}`,
+    ) as Readonly<Record<string, unknown>>
+    const rows = await read.listByCondition(spec, condition, '2002')
+    expect(rows.map((row) => String(row.id))).toEqual([String(created.id)])
+  }, 60_000)
+
   test('`update` 不提交 `configuration` ⇒ 那一列原样（含 `jsonb` 形状不变）', async () => {
     const spec = specOfCode('iotDriverBinding')
     const created = await harness.write.create(adminContext(), spec, {
