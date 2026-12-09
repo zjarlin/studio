@@ -299,9 +299,8 @@ export class ContractExcelService {
  * 三处**必须照抄**的细节：
  *
  * 1. `categoryNames` 用 **`,`**（半角逗号、无空格）连接 —— 反编译的
- *    `joinToString$default` 第二参是 `","`；**设备整行为 `null`** 时整条
- *    `getDevice()?.getCategories()?.joinToString(",")` 是 `null`（空单元格），
- *    与「设备存在但一个分类都没有」的 `""` 是两件事；
+ *    `joinToString$default` 第二参是 `","`；关联设备缺失时先经
+ *    `CollectionsKt.emptyList()`，仍会得到一个**空串单元格**，不是空单元格；
  * 2. `processorName` 是 `realname ?: nickname ?: username` 的**三级回退**，
  *    空串**不算缺失**（Kotlin 的 `?:` 只拦 `null`）—— 库里 `realname` 是空串时
  *    JVM 导出的是空串而不是 `nickname`；
@@ -313,25 +312,20 @@ export function faultAlarmExportRowOf(row: Readonly<Record<string, unknown>>): r
   const device = asRecord(row.device)
   const processor = asRecord(row.processor)
   const categories = Array.isArray(device?.categories) ? device.categories : []
+  // Kotlin 的 `mapNotNull { category.name }` 只排除 `null`。空串仍参与逗号连接，
+  // 所以 `[{name:''},{name:'A'}]` 必须得到 `",A"`，不能顺手过滤空串。
   const categoryNames = categories
     .map((item) => asRecord(item)?.name)
-    .filter((name): name is string => typeof name === 'string' && name.length > 0)
+    .filter((name): name is string => typeof name === 'string')
     .join(',')
   return [
     textOrNull(row.id),
     textOrNull(device?.deviceKey),
     textOrNull(device?.name),
-    // 三态，不能合并成一个 `categories.length === 0 ? '' : …`：
-    //
-    // | 行 | Kotlin | 单元格 |
-    // | --- | --- | --- |
-    // | 没有 `device` 关联 | `null?.getCategories()` → `null` | 空单元格 |
-    // | 有 `device`、没有分类 | `emptyList().joinToString(",")` → `""` | `""` |
-    // | 有分类 | `"a,b"` | `"a,b"` |
-    //
-    // 合并前两者会把「整行没有设备」写成 `""`，而 JVM 上是空单元格 ——
-    // 判据是「同一请求两端同结果」，空单元格与空串在客户端是两种显示。
-    device === null ? null : categories.length === 0 ? '' : categoryNames,
+    // 设备缺失与「设备存在但没有分类」都先落到 `CollectionsKt.emptyList()`，
+    // 再经 `joinToString(",")` 得到空串。若这里返回 `null`，BIFF8 写出会省略
+    // 整格，正常导入后导出的稀疏行便与 JVM 的 11 列形状不一致。
+    categoryNames,
     labelOf(FAULT_ALARM_LEVEL_LABELS, row.alarmLevel),
     textOrNull(row.alarmContent),
     textOrNull(device?.address),
