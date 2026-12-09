@@ -16,10 +16,9 @@
  * - 有协议就必须有物模型，且驱动已安装、协议码一致；
  * - 已有本体/组件点位必须挂在同类连接上，且连接协议与组件协议一致。
  */
-import { dsl } from '@ts-grm/core'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { businessError } from '@zjarlin/system-api/backend'
-import { textOf, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
+import { dsl, textOf, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import type {
   AssemblyConfiguration,
   ComponentInstance,

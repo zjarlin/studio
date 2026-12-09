@@ -58,6 +58,7 @@
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   containsPattern,
+  dsl,
   GRM_DB,
   type Db,
   type FieldFilter,
@@ -65,9 +66,7 @@ import {
   type QueryPredicateBuilder,
 } from '@zjarlin/grm-db/backend'
 // `dsl` 只在 `where` 构造器里用到：`FieldFilter` 表达不了 `is null` 与跨列的 `or`。
-// 直接依赖上游 DSL 在本仓有先例（`system-tenant` 的有效期那句），但边界仍守住：
-// 只有本文件这两处 `where`，业务判断不散进 DSL。
-import { dsl } from '@ts-grm/core'
+// 必须从 `@zjarlin/grm-db/backend` 取，与表谓词共用同一份 core 实例，否则 AND/OR 静默失效。
 import {
   boolOf,
   dateTimeText,

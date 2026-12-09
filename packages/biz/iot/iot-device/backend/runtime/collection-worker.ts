@@ -30,6 +30,10 @@ import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/sh
 import { readingToSample } from './sample-conversion.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
+// PLC 轮询分支要用这两个符号；漏掉时 Bun 不做类型检查，直到运行时才抛
+// ReferenceError: resolvePlcDriver is not defined，把整台设备的采集任务打断。
+import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
+import { pointToPlcTag } from './address-converter.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
 import { ConditionEventLatchImpl, conditionMatches } from './condition-events.ts'
 import { eventDataSchemasOf } from '../service/assembly-plan.ts'
@@ -78,6 +82,8 @@ const EVENT_QUEUE_LIMIT = 1_000
 export class CollectionWorker {
   private readonly tasks = new Map<string, RunningTask>()
   private ticking = false
+  /** 停机状态收口失败只告警一次，避免每轮 tick 都刷同一条错误。 */
+  private offlineReconcileFailed = false
 
   constructor(
     private readonly views: AssemblyViewService,
@@ -96,6 +102,18 @@ export class CollectionWorker {
     if (this.ticking) return
     this.ticking = true
     try {
+      // 停机设备的状态收口不能只靠「本轮任务消失」：worker 重启后任务表是空的，
+      // 而装配早就停了，那些设备的 ONLINE 会一直挂着。按库里的装配事实反向收口，
+      // 运行期停用与重启前存量一起覆盖；失败不影响本轮采集对齐。
+      try {
+        await this.store.reconcileOffline()
+        this.offlineReconcileFailed = false
+      } catch (error) {
+        if (!this.offlineReconcileFailed) {
+          console.warn(`[iot-worker] 停机设备状态收口失败：${errorMessage(error)}`)
+          this.offlineReconcileFailed = true
+        }
+      }
       const active = await this.store.active()
       const wanted = new Map(active.map((item) => [item.nodeId, item.revision]))
       const stopped: RunningTask[] = []
@@ -686,14 +704,18 @@ export class CollectionWorker {
         })
       } else {
         failureQuality = 'PLC_INIT_FAILED'
-        const tags = points.map((point) => this.plc.tagOf(point, connection, 'read'))
+        const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
+        const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
         const session = await this.plc.ensure(connection, tags)
         failureQuality = 'PLC_READ_FAILED'
-        for (const [index, tag] of tags.entries()) {
+        // 一次调度整批点位：Modbus/S7 会在会话层合并报文，不再逐点一次往返。
+        const readings = await session.readMany(tags.map((tag) => tag.id))
+        tags.forEach((tag, index) => {
           const point = points[index]
-          if (point === undefined) continue
-          samples.push(sampleOf(point, await session.read(tag.id)))
-        }
+          const reading = readings[index]
+          if (point === undefined || reading === undefined) return
+          samples.push(sampleOf(point, reading))
+        })
       }
     } catch (error) {
       connectionError = errorMessage(error)

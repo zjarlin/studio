@@ -186,28 +186,15 @@
                     </template>
                 </el-table-column>
                 <!--
-                  连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的四态），
-                  后者来自 status（common_status 字典）。合成一列会让「启用但掉线」的设备
-                  看起来一切正常，现场要找的恰好是这一台。
-                -->
-                <el-table-column label="连接状态" width="112" align="center">
-                    <template #default="{ row }">
-                        <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
-                            :type="deviceConnectionStatusTag(row.deviceStatus).type">
-                            {{ deviceConnectionStatusTag(row.deviceStatus).text }}
-                        </el-tag>
-                    </template>
-                </el-table-column>
-                <!--
                   列名只能是「最后上线」：数据源是 onlineTime（库注释：最后上线时间）。
                   activeTime 是设备激活时间、offlineTime 是最后离线时间，都不能顶替；
                   真正的「最后上报时刻」要读采集点位的最近采样，属于后端补字段，
                   本轮不拿别的列伪装。
                 -->
-                <el-table-column label="最后上线" width="140">
+                <el-table-column label="最后上线" min-width="170" show-overflow-tooltip>
                     <template #default="{ row }">
                         <span class="device-last-online" :title="row.onlineTime || '暂无上线记录'">
-                            {{ lastOnlineText(row.onlineTime) || '—' }}
+                            {{ formatDeviceTime(row.onlineTime) || '—' }}
                         </span>
                     </template>
                 </el-table-column>
@@ -226,10 +213,19 @@
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="连接状态" width="100" align="center">
+                <!--
+                  连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的
+                  ONLINE / OFFLINE / HEARTBEAT_LOST / DATA_ABNORMAL 四态），后者来自
+                  status（common_status 字典）。合成一列会让「启用但掉线」的设备看起来
+                  一切正常，现场要找的恰好是这一台。
+                  这里必须与筛选下拉同源：下拉筛 device_status，列也读 deviceStatus，
+                  用 deviceConnectionStatusTag 渲染——两者都只认那四个大写枚举。
+                -->
+                <el-table-column label="连接状态" width="110" align="center">
                     <template #default="{ row }">
-                        <el-tag size="small" :type="collectionTag(overviewOf(row).connectionState).type">
-                            {{ collectionTag(overviewOf(row).connectionState).text }}
+                        <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
+                            :type="deviceConnectionStatusTag(row.deviceStatus).type">
+                            {{ deviceConnectionStatusTag(row.deviceStatus).text }}
                         </el-tag>
                     </template>
                 </el-table-column>
@@ -305,12 +301,12 @@ import {
     categoryIdsOf,
     categoryTreeOptions,
     categoryScope,
-    deviceConnectionStatusTag,
     deviceCountLabel,
     deviceQuery as buildDeviceQuery,
+    deviceConnectionStatusTag,
     deviceStatusTag,
     DEVICE_CONNECTION_OPTIONS,
-    lastOnlineText,
+    formatDeviceTime,
     nextProductSelection,
     productCountLabel,
     productDeviceStats,
@@ -594,21 +590,8 @@ function alarmTag(level: string | null): { text: string; type: string } {
     }
 }
 
-function collectionTag(state: string): { text: string; type: string } {
-    switch (state) {
-        case 'RUNNING': return { text: '运行中', type: 'success' }
-        case 'WAITING': return { text: '等待采集', type: 'warning' }
-        case 'STALE':
-        case 'ERROR': return { text: '已离线', type: 'danger' }
-        case 'DISABLED': return { text: '已停用', type: 'info' }
-        default: return { text: state || '未知', type: 'info' }
-    }
-}
-
 function formatSampledAt(value: string | null): string {
-    if (!value) return '-'
-    const date = new Date(value)
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+    return formatDeviceTime(value) || '-'
 }
 
 // 设备关键词与产品关键词保持同一种手感：边输边查，不用先点按钮或回车。

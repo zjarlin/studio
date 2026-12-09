@@ -213,6 +213,38 @@ describe("串行与顺序", () => {
     // 失败点没有把后续点一起拖垮：三条请求都发出去了。
     expect(sessions[0]!.reads).toHaveLength(3)
   })
+
+  test("readMany 一次会话批量调用完成，顺序与入参一致", async () => {
+    const { connection, sessions, behavior } = makeConnection({
+      tags: [
+        { id: "a", address: "D0", dataType: "uint16" },
+        { id: "b", address: "D1", dataType: "uint16" },
+        { id: "c", address: "D2", dataType: "uint16" },
+      ],
+    })
+    behavior.respond = (request) => Uint8Array.of(0x00, request.address.offset)
+    const samples = await connection.readMany(["a", "b", "c"])
+    expect(samples.map((sample) => sample.value)).toEqual([0, 1, 2])
+    expect(sessions[0]!.batchReads).toHaveLength(1)
+    expect(sessions[0]!.batchReads[0]).toHaveLength(3)
+  })
+
+  test("writeMany 一次会话批量调用完成，逐项返回写入结果", async () => {
+    const { connection, sessions } = makeConnection({
+      tags: [
+        { id: "a", address: "D0", dataType: "uint16", access: "write" },
+        { id: "b", address: "D1", dataType: "uint16", access: "write" },
+      ],
+    })
+    const samples = await connection.writeMany([
+      { target: "a", value: 1 },
+      { target: "b", value: 2 },
+    ])
+    expect(samples.map((sample) => sample.quality)).toEqual(["good", "good"])
+    expect(samples.map((sample) => sample.value)).toEqual([1, 2])
+    expect(sessions[0]!.batchWrites).toHaveLength(1)
+    expect(sessions[0]!.batchWrites[0]).toHaveLength(2)
+  })
 })
 
 describe("分段读取与地址单位", () => {

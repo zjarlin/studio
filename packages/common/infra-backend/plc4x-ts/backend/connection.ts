@@ -18,8 +18,11 @@ import type {
   PlcConnection,
   PlcConnectionState,
   PlcDriver,
+  PlcReadRequest,
   PlcSession,
   PlcTarget,
+  PlcWriteEntry,
+  PlcWriteRequest,
 } from "./contract.ts"
 import {
   decodeArray,
@@ -77,6 +80,24 @@ interface ResolvedTag {
   readonly stringReverse: boolean
   /** 点位定义本身（注册点位或临时对象），写权限与长度校验都以它为准。 */
   readonly tag: Omit<PlcTag, "id"> & { readonly id?: string }
+}
+
+/**
+ * 一个待读点位展开后的请求列表。
+ *
+ * 一个点位可能因为超过驱动单帧上限而被拆成多段；批量调度必须**先按点位展开、
+ * 再整体发给会话、最后按点位回收**，否则分段字节会被错配到相邻点位上。
+ */
+interface ReadPlan {
+  readonly resolved: ResolvedTag
+  readonly requests: readonly PlcReadRequest[]
+}
+
+/** 一个待写点位展开后的请求（写不允许分段，超限时在用法校验阶段就抛错）。 */
+interface WritePlan {
+  readonly resolved: ResolvedTag
+  readonly request: PlcWriteRequest
+  readonly value: PlcScalar | readonly PlcScalar[]
 }
 
 /**
@@ -272,69 +293,85 @@ export class PlcConnectionImpl implements PlcConnection {
 
   async read(target: PlcTarget): Promise<PlcSample> {
     // 解析与参数校验在 try 之外：地址写错是用法错误，必须抛给调用方。
-    const resolved = this.resolve(target)
-    const bytes = resolved.bit
-      ? resolved.length
-      : resolved.length * scalarByteWidth(resolved.dataType)
+    const plan = this.planRead(target)
     try {
-      const raw = await this.readRaw(resolved, bytes)
-      return createSample({
-        ...(resolved.tagId === undefined ? {} : { tagId: resolved.tagId }),
-        address: resolved.raw,
-        dataType: resolved.dataType,
-        value: this.decode(resolved, raw),
-        quality: "good",
+      const chunks = await this.transact(async (session) => {
+        const out: Uint8Array[] = []
+        for (const request of plan.requests) out.push(await session.read(request))
+        return out
       })
+      return this.goodSample(plan.resolved, this.decode(plan.resolved, concat(chunks)))
     } catch (error) {
-      return this.badResult(resolved, error)
+      return this.badResult(plan.resolved, error)
     }
   }
 
+  /**
+   * 批量读。所有点位先展开成请求，一次 `transact` 内交给会话合并；
+   * 结果按展开时的边界回收，保证顺序与逐点读完全一致。
+   */
   async readMany(targets: readonly PlcTarget[]): Promise<PlcSample[]> {
+    if (targets.length === 0) return []
+    const plans = targets.map((target) => this.planRead(target))
+    const requests = plans.flatMap((plan) => plan.requests)
+    let chunks: readonly Uint8Array[]
+    try {
+      chunks = await this.transact(async (session) => {
+        if (session.readMany !== undefined) return await session.readMany(requests)
+        const out: Uint8Array[] = []
+        for (const request of requests) out.push(await session.read(request))
+        return out
+      })
+    } catch (error) {
+      // 整批失败通常是链路问题。逐点重试保住「逐点独立成败」的既有契约：
+      // 一个坏地址不该让同一批里的好点位全部变 bad。
+      return await this.readPlansOneByOne(plans)
+    }
+    if (chunks.length !== requests.length) {
+      // 驱动返回的块数与请求数不符：按错位字节解码会静默读出错值，宁可回退逐点。
+      return await this.readPlansOneByOne(plans)
+    }
     const samples: PlcSample[] = []
-    for (const target of targets) samples.push(await this.read(target))
+    let cursor = 0
+    for (const plan of plans) {
+      const count = plan.requests.length
+      const parts = chunks.slice(cursor, cursor + count)
+      cursor += count
+      try {
+        samples.push(this.goodSample(plan.resolved, this.decode(plan.resolved, concat(parts))))
+      } catch (error) {
+        samples.push(this.badResult(plan.resolved, error))
+      }
+    }
     return samples
   }
 
   async write(target: PlcTarget, value: PlcScalar | readonly PlcScalar[]): Promise<PlcSample> {
-    const resolved = this.resolve(target)
-    if (!this.driver.capabilities.write) {
-      throw new PlcError({
-        code: "UNSUPPORTED_OPERATION",
-        message: `${this.protocol} 驱动不支持写入`,
-      })
-    }
-    // 注册点位与临时点位一视同仁：`access` 默认是 read，不能因为「没注册」就绕过写权限检查。
-    const tag = resolved.tag
-    if (!isWritableTag({ ...tag, id: tag.id ?? resolved.raw })) {
-      throw new PlcError({
-        code: "INVALID_VALUE",
-        message: `点位 ${tag.id ?? resolved.raw} 未声明可写（access=${tag.access ?? "read"}）`,
-        detail: { tagId: tag.id, access: tag.access ?? "read" },
-      })
-    }
-    const payload = this.encode(resolved, value)
-    // 「一次写不完」是**点表/用法的错**，不是设备错：写没有分段（半条写出去无法回滚），
-    // 所以要在发报文前拦下并抛给调用方，不能变成 quality: bad 让现场以为设备没回。
-    const limit = Math.max(1, this.driver.capabilities.maxBytesPerRequest)
-    if (payload.length > limit) {
-      throw new PlcError({
-        code: "UNSUPPORTED_OPERATION",
-        message: `单次写入 ${payload.length} 字节超过 ${this.protocol} 上限 ${limit}`,
-        detail: { bytes: payload.length, limit },
-      })
-    }
+    const plan = this.planWrite(target, value)
     try {
-      await this.writeRaw(resolved, payload)
-      return createSample({
-        ...(resolved.tagId === undefined ? {} : { tagId: resolved.tagId }),
-        address: resolved.raw,
-        dataType: resolved.dataType,
-        value,
-        quality: "good",
-      })
+      await this.transact((session) => session.write(plan.request))
+      return this.goodSample(plan.resolved, plan.value)
     } catch (error) {
-      return this.badResult(resolved, error)
+      return this.badResult(plan.resolved, error, "写入失败")
+    }
+  }
+
+  async writeMany(entries: readonly PlcWriteEntry[]): Promise<PlcSample[]> {
+    if (entries.length === 0) return []
+    const plans = entries.map((entry) => this.planWrite(entry.target, entry.value))
+    try {
+      await this.transact(async (session) => {
+        if (session.writeMany !== undefined) {
+          await session.writeMany(plans.map((plan) => plan.request))
+          return
+        }
+        for (const plan of plans) await session.write(plan.request)
+      })
+      return plans.map((plan) => this.goodSample(plan.resolved, plan.value))
+    } catch (error) {
+      // 写与读不同：批量可能已经部分生效，重放整批会重复副作用（脉冲输出、计数器累加）。
+      // 因此整批标 bad，把「写没写进去不确定」如实告诉调用方。
+      return plans.map((plan) => this.badResult(plan.resolved, error, "批量写入失败"))
     }
   }
 
@@ -384,12 +421,18 @@ export class PlcConnectionImpl implements PlcConnection {
     }
   }
 
-  private async readRaw(resolved: ResolvedTag, bytes: number): Promise<Uint8Array> {
+  /** 把一个点位展开成请求列表：超帧上限时按驱动声明的地址单位切段。 */
+  private planRead(target: PlcTarget): ReadPlan {
+    const resolved = this.resolve(target)
+    const bytes = resolved.bit
+      ? resolved.length
+      : resolved.length * scalarByteWidth(resolved.dataType)
     const limit = Math.max(1, this.driver.capabilities.maxBytesPerRequest)
     if (bytes <= limit) {
-      return await this.transact((session) =>
-        session.read({ address: resolved.address, bytes, bit: resolved.bit }),
-      )
+      return {
+        resolved,
+        requests: [{ address: resolved.address, bytes, bit: resolved.bit }],
+      }
     }
     // 超出单帧上限要切段。**位读的 `bytes` 是位个数，其余是字节数**，单位不同，
     // 不能共用一个步长公式；地址推进也必须按驱动声明的单位算：
@@ -397,34 +440,81 @@ export class PlcConnectionImpl implements PlcConnection {
     const unit = this.driver.addressUnit?.(resolved.address, resolved.bit) ?? "byte"
     const bitsPerUnit = bitsPerUnitOf(unit)
     const step = resolved.bit ? limit : byteStep(limit, resolved.dataType, unit)
-
-    const chunks: Uint8Array[] = []
+    const requests: PlcReadRequest[] = []
     let address = resolved.address
     let cursor = 0
     while (cursor < bytes) {
       const slice = Math.min(step, bytes - cursor)
-      // 同一链路必须串行，所以这里刻意逐段 await。
-      const part = await this.transact((session) =>
-        session.read({ address, bytes: slice, bit: resolved.bit }),
-      )
-      chunks.push(part)
+      requests.push({ address, bytes: slice, bit: resolved.bit })
       cursor += slice
       if (cursor >= bytes) break
       address = advanceAddress(address, slice, resolved.bit, bitsPerUnit)
     }
-    return concat(chunks)
+    return { resolved, requests }
   }
 
-  /** 上限校验在 `write()` 里做（那是用法错误）；这里只管发。 */
-  private async writeRaw(resolved: ResolvedTag, payload: Uint8Array): Promise<void> {
-    await this.transact((session) =>
-      session.write({
-        address: resolved.address,
-        bytes: payload.length,
-        bit: resolved.bit,
-        payload,
-      }),
-    )
+  /** 逐点读回退：批量失败时保住「逐点独立成败」，每段仍在一次 lock 内串行。 */
+  private async readPlansOneByOne(plans: readonly ReadPlan[]): Promise<PlcSample[]> {
+    const samples: PlcSample[] = []
+    for (const plan of plans) {
+      try {
+        const chunks = await this.transact(async (session) => {
+          const out: Uint8Array[] = []
+          for (const request of plan.requests) out.push(await session.read(request))
+          return out
+        })
+        samples.push(this.goodSample(plan.resolved, this.decode(plan.resolved, concat(chunks))))
+      } catch (error) {
+        samples.push(this.badResult(plan.resolved, error))
+      }
+    }
+    return samples
+  }
+
+  /** 写一个点位的用法校验与编码；调用方在发报文前就要拿到用法错误。 */
+  private planWrite(target: PlcTarget, value: PlcScalar | readonly PlcScalar[]): WritePlan {
+    const resolved = this.resolve(target)
+    if (!this.driver.capabilities.write) {
+      throw new PlcError({
+        code: "UNSUPPORTED_OPERATION",
+        message: `${this.protocol} 驱动不支持写入`,
+      })
+    }
+    // 注册点位与临时点位一视同仁：`access` 默认是 read，不能因为「没注册」就绕过写权限检查。
+    const tag = resolved.tag
+    if (!isWritableTag({ ...tag, id: tag.id ?? resolved.raw })) {
+      throw new PlcError({
+        code: "INVALID_VALUE",
+        message: `点位 ${tag.id ?? resolved.raw} 未声明可写（access=${tag.access ?? "read"}）`,
+        detail: { tagId: tag.id, access: tag.access ?? "read" },
+      })
+    }
+    const payload = this.encode(resolved, value)
+    // 「一次写不完」是**点表/用法的错**，不是设备错：写没有分段（半条写出去无法回滚），
+    // 所以要在发报文前拦下并抛给调用方，不能变成 quality: bad 让现场以为设备没回。
+    const limit = Math.max(1, this.driver.capabilities.maxBytesPerRequest)
+    if (payload.length > limit) {
+      throw new PlcError({
+        code: "UNSUPPORTED_OPERATION",
+        message: `单次写入 ${payload.length} 字节超过 ${this.protocol} 上限 ${limit}`,
+        detail: { bytes: payload.length, limit },
+      })
+    }
+    return {
+      resolved,
+      value,
+      request: { address: resolved.address, bytes: payload.length, bit: resolved.bit, payload },
+    }
+  }
+
+  private goodSample(resolved: ResolvedTag, value: PlcScalar | readonly PlcScalar[]): PlcSample {
+    return createSample({
+      ...(resolved.tagId === undefined ? {} : { tagId: resolved.tagId }),
+      address: resolved.raw,
+      dataType: resolved.dataType,
+      value,
+      quality: "good",
+    })
   }
 
   /** 一次串行往返；链路类失败会先标记 degraded，让下一次调用触发重连。 */
@@ -540,9 +630,9 @@ export class PlcConnectionImpl implements PlcConnection {
     return concat(parts)
   }
 
-  private badResult(resolved: ResolvedTag, error: unknown): PlcSample {
+  private badResult(resolved: ResolvedTag, error: unknown, label = "读取失败"): PlcSample {
     const info = toPlcError(error, "PROTOCOL_ERROR").toInfo()
-    this.log("warn", `[${this.id}] 读取失败`, { address: resolved.raw, code: info.code })
+    this.log("warn", `[${this.id}] ${label}`, { address: resolved.raw, code: info.code })
     return badSample({
       ...(resolved.tagId === undefined ? {} : { tagId: resolved.tagId }),
       address: resolved.raw,

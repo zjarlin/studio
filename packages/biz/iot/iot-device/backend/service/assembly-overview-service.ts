@@ -17,6 +17,7 @@ import {
   boolOf,
   effectiveConnectionStateOf,
   STALE_MILLIS,
+  worstOf,
 } from './connection-state.ts'
 
 const DEVICE = 'IotDevice'
@@ -234,16 +235,6 @@ export class AssemblyOverviewService {
     })
     return page.rows
   }
-}
-
-function worstOf(states: readonly string[]): string {
-  if (states.length === 0) return 'NONE'
-  if (states.some((state) => [
-    'STALE', 'ERROR', 'CONNECTION_LOST', 'TIMEOUT', 'NO_DATA', 'INVALID_ADDRESS', 'DEVICE_ERROR', 'PROTOCOL_ERROR',
-  ].includes(state))) return 'STALE'
-  if (states.includes('WAITING')) return 'WAITING'
-  if (states.includes('RUNNING')) return 'RUNNING'
-  return states[0] ?? 'NONE'
 }
 
 function emptyView(deviceId: string): AssemblyOverviewView {

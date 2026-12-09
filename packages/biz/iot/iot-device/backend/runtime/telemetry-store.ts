@@ -9,15 +9,33 @@
  * - 操作记录用 `PENDING → RUNNING → SUCCEEDED|FAILED`。领取时写入执行令牌，
  *   终态只允许当前令牌写回；新选主任期把遗留的 RUNNING 收口为 `INTERRUPTED`，
  *   **不会**自动重放已可能产生设备副作用的指令。
+ * - history / latest 一批采样合成多值 INSERT，按参数上限切块但仍在同一事务；
  *
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
 import { randomUUID } from 'node:crypto'
-import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
+import type { Db, DbSession } from '@zjarlin/grm-db/backend'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
+import { currentTimestamp } from '@zjarlin/system-api/backend'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
+import {
+  boolOf,
+  deviceStatusOf,
+  effectiveConnectionStateOf,
+  STALE_MILLIS,
+  worstOf,
+} from '../service/connection-state.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
+
+/**
+ * 单条多值 INSERT 的行数上限。
+ *
+ * PG 的绑定参数上限是 65535、history 每行 11 个参数；sql.js 实测 12000 个参数
+ * 仍正常。取 500 行（5500 参数）既远离两侧上限，也避免单条 SQL 文本过长 ——
+ * 再大的批次按这个粒度切块，事务边界仍是一批采样一次。
+ */
+const MAX_INSERT_ROWS = 500
 
 export interface ActiveAssembly {
   readonly nodeId: string
@@ -71,7 +89,7 @@ export interface AppendObservedEventResult {
  * 本来就全是裸 SQL（`INSERT … ON CONFLICT`、`iot_ensure_aggregate_partition()`
  * 这类端口表达不了的形状），套一层 `EntityManager` 只是多一次转手。
  *
- * 事务回调拿到的是 {@link OrmSession}：它的 `query()` 落在**同一条**连接上，
+ * 事务回调拿到的是 {@link DbSession}：它的 `query()` 落在**同一条**连接上，
  * 所以写进去的行在同一事务里读得回来（池上另开一条连接会看不到未提交的行）。
  */
 export interface OperationDb extends Pick<Db, 'dialect' | 'query' | 'transaction'> {}
@@ -170,6 +188,34 @@ export class RuntimeTelemetryStore {
     }))
   }
 
+  /**
+   * 装配停用 / 设备归档后，把设备级连接状态收口为 OFFLINE。
+   *
+   * `append()` 的守卫要求装配 `enabled=true` 且 revision 匹配，停机路径根本走不到
+   * 那次写回 —— 设备在最后一轮采集中写下的 ONLINE 会一直留着，即使采集早停了。
+   * 这里按「库里没有启用装配」这个事实反向收口，顺带覆盖 worker 重启前就已经
+   * 停机的存量（进程内任务表为空，光靠 tick 比对发现不了）。
+   *
+   * 写入条件与 `append()` 互斥：那边只在装配启用时写，这边只在没有启用装配时写，
+   * 不会互相覆盖。只动非 OFFLINE 的行，稳态下是一条空 UPDATE。
+   *
+   * 同步写 offline_time：这是设备真正离线的时刻。WHERE 已保证旧状态非 OFFLINE，
+   * 所以这里不需要再叠一层 CASE。
+   */
+  async reconcileOffline(): Promise<number> {
+    const clock = currentTimestamp()
+    const result = await this.db.query(this.sql(
+      `UPDATE iot_device d SET device_status = 'OFFLINE', offline_time = ? `
+      + `WHERE d.deleted = 0 AND d.device_status <> 'OFFLINE' `
+      + `AND NOT EXISTS (`
+      + `  SELECT 1 FROM iot_node n JOIN iot_assembly_state s ON s.owner_id = n.id `
+      + `  WHERE n.source_type = 'iot_device' AND CAST(n.source_id AS TEXT) = CAST(d.id AS TEXT) `
+      + `    AND n.archived = ? AND s.enabled = ?`
+      + `)`,
+    ), [clock, this.bool(false), this.bool(true)])
+    return result.rowCount
+  }
+
   /** `TelemetryStore.checkpoints()`：只认当前 revision，改版后从头开始。 */
   async checkpoints(nodeId: string, revision: string): Promise<ReadonlyMap<string, CollectionCheckpoint>> {
     const rows = await this.db.query<Record<string, unknown>>(this.sql(
@@ -182,6 +228,92 @@ export class RuntimeTelemetryStore {
       nextPollAt: epochMillis(row.next_poll_at) ?? Date.now(),
       failures: Number(row.failures ?? 0),
     }]))
+  }
+
+  /**
+   * 把多行参数按上限切成若干条多值 INSERT，仍在同一事务会话上顺序执行。
+   *
+   * `buildStatement` 收到本块行数，返回带 `?` 占位符的完整语句。PG 的 `$n`
+   * 编号统一交给 {@link sql} 处理，调用方不必自己算参数序号。
+   */
+  private async insertRows(
+    session: DbSession,
+    buildStatement: (rowCount: number) => string,
+    rows: readonly (readonly unknown[])[],
+  ): Promise<void> {
+    if (rows.length === 0) return
+    for (let offset = 0; offset < rows.length; offset += MAX_INSERT_ROWS) {
+      const chunk = rows.slice(offset, offset + MAX_INSERT_ROWS)
+      await session.query(this.sql(buildStatement(chunk.length)), chunk.flat())
+    }
+  }
+
+  /** 历史表只写压缩后的点，一批点合成一条（或按上限切成几条）多值 INSERT。 */
+  private async insertHistory(
+    session: DbSession,
+    view: AssemblyView,
+    samples: readonly PropertySample[],
+    now: string | number,
+  ): Promise<void> {
+    const json = this.jsonParam()
+    const rows = samples.map((sample) => [
+      now,
+      this.id(sample.propertyId),
+      this.id(view.nodeId),
+      view.revision,
+      sample.key,
+      JSON.stringify(sample.value ?? null),
+      JSON.stringify(sample.rawValue ?? null),
+      sample.quality,
+      sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+        ? null
+        : this.timeValue(sample.sourceTimeMillis),
+      clip(sample.error),
+      this.id(view.nodeId),
+    ])
+    await this.insertRows(session, (rowCount) =>
+      `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
+      + `identifier,value,raw_value,quality,source_time,error,tenant_id) VALUES `
+      + Array.from({ length: rowCount }, () =>
+        `(?,?,?,?,?,${json},${json},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`).join(','),
+    rows)
+  }
+
+  /** 最新值表按全部采样写，不跟着压缩；同一批内重复点位保留最后一条。 */
+  private async insertLatest(
+    session: DbSession,
+    view: AssemblyView,
+    samples: readonly PropertySample[],
+    now: string | number,
+  ): Promise<void> {
+    // 多值 INSERT 的 ON CONFLICT 不允许同一条语句两次命中同一主键（PG/SQLite 都报
+    // "cannot affect row a second time"）。旧逐点循环里后写覆盖前写，这里按
+    // propertyId 保留最后一条，语义不变；分块边界上也不会重复。
+    const latest = new Map<string, PropertySample>()
+    for (const sample of samples) latest.set(sample.propertyId, sample)
+    const json = this.jsonParam()
+    const rows = [...latest.values()].map((sample) => [
+      this.id(sample.propertyId),
+      this.id(view.nodeId),
+      now,
+      sample.key,
+      JSON.stringify(sample.value ?? null),
+      JSON.stringify(sample.rawValue ?? null),
+      sample.quality,
+      sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
+        ? null
+        : this.timeValue(sample.sourceTimeMillis),
+      clip(sample.error),
+    ])
+    await this.insertRows(session, (rowCount) =>
+      `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
+      + `quality,source_time,error) VALUES `
+      + Array.from({ length: rowCount }, () => `(?,?,?,?,${json},${json},?,?,?)`).join(',')
+      + ` ON CONFLICT(property_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, `
+      + `identifier = EXCLUDED.identifier, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
+      + `quality = EXCLUDED.quality, source_time = EXCLUDED.source_time, error = EXCLUDED.error `
+      + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
+    rows)
   }
 
   /**
@@ -239,43 +371,11 @@ export class RuntimeTelemetryStore {
       if (history.length > 0 && !this.isSqlite) {
         await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [now])
       }
-      for (const sample of history) {
-        await session.query(this.sql(
-          `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
-          + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
-          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
-        ), [
-          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
-          sample.quality,
-          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
-            ? null
-            : this.timeValue(sample.sourceTimeMillis),
-          clip(sample.error),
-          this.id(view.nodeId),
-        ])
-      }
+      await this.insertHistory(session, view, history, now)
 
       // 最新值表按**全部采样**写，不看压缩结果：实时画面不能因为历史压缩而滞后，
       // 否则点位的实时值会「跳着变」，误操作风险比多写几行历史大得多。
-      for (const sample of samples) {
-        await session.query(this.sql(
-          `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
-          + `quality,source_time,error) VALUES (?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?) `
-          + `ON CONFLICT(property_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, `
-          + `identifier = EXCLUDED.identifier, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
-          + `quality = EXCLUDED.quality, source_time = EXCLUDED.source_time, error = EXCLUDED.error `
-          + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
-        ), [
-          this.id(sample.propertyId), this.id(view.nodeId), now, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
-          sample.quality,
-          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
-            ? null
-            : this.timeValue(sample.sourceTimeMillis),
-          clip(sample.error),
-        ])
-      }
+      await this.insertLatest(session, view, samples, now)
 
       const healthy = samples.filter((sample) => sample.quality === 'OK').length
       const firstBad = samples.find((sample) => sample.quality !== 'OK')
@@ -299,6 +399,59 @@ export class RuntimeTelemetryStore {
         this.id(view.nodeId), this.id(connectionId), view.revision, now,
         healthy > 0 ? now : null, this.timeValue(nextPollAt), failures, state, clip(error),
       ])
+
+      // 把设备级连接状态写回 iot_device.device_status，与采集状态同事务提交：
+      // 列表下拉、列表列、首页四态统计、规则事实从此读同一列。只有设备级装配
+      // （owner.kind === DEVICE）才有单一设备可写；产品级装配没有对应的一行。
+      // 带 deleted 守卫：归档已经提交的行不该被在途采集写活。
+      //
+      // 多连接设备取「最差」那条连接的状态，而不是最后提交的那条：设备挂了三条
+      // 连接，两条 ERROR、一条 RUNNING，最后提交的健康连接不能把整台设备刷成在线。
+      // 判据与 /assembly/status 完全同源（effectiveConnectionStateOf + worstOf），
+      // 否则列表列与状态页会分叉。刚写的这条连接已在上面 upsert，查询能看到它。
+      if (view.owner?.kind === 'DEVICE') {
+        const connections = await session.query<Record<string, unknown>>(this.sql(
+          `SELECT conn.enabled AS enabled, cs.configuration_revision AS configuration_revision, `
+          + `cs.next_poll_at AS next_poll_at, cs.state AS state `
+          + `FROM base_node_relation rel `
+          + `JOIN iot_connection conn ON conn.id = rel.to_node_id `
+          + `LEFT JOIN iot_connection_collection_state cs `
+          + `  ON cs.device_node_id = rel.from_node_id AND cs.connection_id = rel.to_node_id `
+          + `WHERE rel.from_node_id = ? AND rel.relation = ?`,
+        ), [this.id(view.nodeId), 'USES_CONNECTION'])
+        const cutoff = nowMillis - STALE_MILLIS
+        const states = connections.rows.map((row) => effectiveConnectionStateOf(
+          true,
+          boolOf(row.enabled),
+          view.revision,
+          row.state === null && row.configuration_revision === null
+            ? undefined
+            : {
+              configurationRevision: row.configuration_revision,
+              nextPollAt: row.next_poll_at,
+              state: row.state,
+            },
+          cutoff,
+        ))
+        // `iot_device.deleted` 是 integer（不是 boolean），不能走 bool()：PG 会把
+        // 绑定的 false 按文本 "false" 解析成 integer，直接 22P02 打断整个采集事务。
+        //
+        // online_time / offline_time 只在**状态跃迁**时写：从非 ONLINE 进 ONLINE 记
+        // 「最后上线」，从非 OFFLINE 进 OFFLINE 记「最后离线」。一直在线时反复刷新
+        // online_time 会让「最后上线」退化成「最近采样」，与另一列重复。
+        // 时间用 currentTimestamp()（UTC 墙钟），与 create_time / update_time 同口径；
+        // 两列都是无时区 timestamp，本地墙钟在 CST 机器上会差 8 小时。
+        const status = deviceStatusOf(worstOf(states))
+        const clock = currentTimestamp()
+        await session.query(this.sql(
+          `UPDATE iot_device d SET device_status = ?, `
+          + `online_time = CASE WHEN ? = 'ONLINE' AND COALESCE(d.device_status, '') <> 'ONLINE' `
+          + `THEN ? ELSE d.online_time END, `
+          + `offline_time = CASE WHEN ? = 'OFFLINE' AND COALESCE(d.device_status, '') <> 'OFFLINE' `
+          + `THEN ? ELSE d.offline_time END `
+          + `WHERE CAST(d.id AS TEXT) = ? AND d.deleted = 0`,
+        ), [status, status, clock, status, clock, this.id(view.owner.id)])
+      }
       return { accepted: true, tenantId: textOrNull(current.rows[0]?.tenant_id) }
     })
     // 只在事务提交成功后发事件：revision 守卫失败时这批采样根本没落库，不能触发规则。
@@ -431,22 +584,7 @@ export class RuntimeTelemetryStore {
       if (!this.isSqlite) {
         await session.query(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [this.timeValue(Date.now())])
       }
-      for (const sample of samples) {
-        await session.query(this.sql(
-          `INSERT INTO iot_aggregate_telemetry(sampled_at,property_id,device_node_id,configuration_revision,`
-          + `identifier,value,raw_value,quality,source_time,error,tenant_id) `
-          + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
-        ), [
-          now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
-          sample.quality,
-          sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
-            ? null
-            : this.timeValue(sample.sourceTimeMillis),
-          clip(sample.error),
-          this.id(view.nodeId),
-        ])
-      }
+      await this.insertHistory(session, view, samples, now)
       return true
     })
   }
@@ -520,7 +658,7 @@ export class RuntimeTelemetryStore {
    * 所以这里不构成读旧快照问题。
    */
   private async claimRow(
-    session: OrmSession,
+    session: DbSession,
     row: Record<string, unknown>,
   ): Promise<ClaimedOperation | null> {
     const token = randomUUID()
