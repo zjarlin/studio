@@ -341,6 +341,73 @@ describe('CollectionWorker 事件订阅', () => {
     expect(call.cancelled).toBe(1)
   })
 
+  test('停机时正等待装配视图：取消先返回，迟到的视图不再启动采集或订阅', async () => {
+    // 首次视图读取可能卡在数据库上。任务被 abort 后不能只靠各分支内部的
+    // 信号检查收尾：`collect()` 仍会把迟到视图继续解析成连接与事件任务，
+    // `dispose()` 也会一直等到它返回。取消必须在视图落定后立刻退出。
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const target = view([subscriptionEvent('alarm')])
+    const store = {
+      active: async () => [active()],
+      checkpoints: async () => new Map(),
+      flushHistory: () => [],
+      appendHistory: async () => true,
+    } as unknown as RuntimeTelemetryStore
+    const views = {
+      view: async () => {
+        await gate
+        return target
+      },
+    } as unknown as AssemblyViewService
+    const plc = { close: async () => undefined } as unknown as PlcRuntime
+    const eventCalls: EventCall[] = []
+    const devices = {
+      supports: () => true,
+      supportsEvents: () => true,
+      isConnected: () => true,
+      subscribeEvents: async (
+        connection: ConnectionConfiguration,
+        subscription: DeviceEventSubscription,
+        listener: (event: DeviceEvent) => void | Promise<void>,
+        signal?: AbortSignal,
+      ): Promise<DeviceEventSubscriptionHandle> => {
+        const call: EventCall = {
+          connection, subscription, listener, signal, cancelled: 0, expire: () => undefined,
+        }
+        eventCalls.push(call)
+        return {
+          cancel: async () => { call.cancelled += 1 },
+          closed: new Promise<void>(() => undefined),
+        }
+      },
+      close: async () => undefined,
+    } as unknown as DeviceClientRuntime
+    const worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0 })
+    await worker.tick()
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      const disposal = worker.dispose()
+      await Bun.sleep(10)
+      // 视图仍挂在数据库上，但取消不能因此一直等。这里只竞速一个布尔结果，
+      // 超时分支本身不抛错，避免修复后迟到的计时器污染后续用例。
+      const finishedBeforeRelease = await Promise.race([
+        disposal.then(() => true),
+        Bun.sleep(100).then(() => false),
+      ])
+      // 无论断言结果如何都先放行视图，保证 finally 清理时任务能真正结束。
+      release()
+      await disposal
+      await Bun.sleep(10)
+      expect(finishedBeforeRelease).toBe(true)
+      expect(eventCalls).toHaveLength(0)
+    } finally {
+      console.warn = originalWarn
+      release()
+    }
+  })
+
   test('存量事件既无可用订阅也无条件时告警，不阻塞整台设备采集', async () => {
     // 库里的 JSON 按原样展开，旧 JVM 数据可能带着 `subscription: null` 或数组。
     // 这些形状都不能建订阅；worker 应给出可定位的告警并继续采集，而不是在读

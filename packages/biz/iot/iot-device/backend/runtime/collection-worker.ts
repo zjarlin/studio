@@ -193,7 +193,11 @@ export class CollectionWorker {
 
   private async collect(active: ActiveAssembly, controller: AbortController, task: RunningTask): Promise<void> {
     const signal = controller.signal
-    const view = await this.views.view('device', active.deviceId, active.tenantId)
+    const pendingView = this.views.view('device', active.deviceId, active.tenantId)
+    const view = await waitOrAbort(pendingView, signal)
+    // 视图查询可能卡在数据库上。停机时不能继续等它返回，也不能用迟到视图启动采集；
+    // 但查询本身仍要挂接结果处理，避免稍后成功被丢弃或失败变成未处理拒绝。
+    if (view === undefined || signal.aborted) return
     // 先记下视图：后面任何一步抛错，收尾的 `flushHistory()` 才有视图可用。
     task.view = view
     if (!view.configuration.enabled || view.revision !== active.revision) return
@@ -805,6 +809,34 @@ function connectionIdsOf(view: AssemblyView | null): readonly string[] {
     ids.add(connection.id ?? connection.name)
   }
   return [...ids]
+}
+
+/**
+ * 等待一个可能阻塞的异步结果，同时在任务取消时立即返回。
+ *
+ * 只检查 `signal.aborted` 不够：`dispose()` 等待的仍是原 Promise，查询卡住时
+ * 仍会拖住停机。这里让取消先落定，并保留原 Promise 的消费逻辑。迟到成功直接
+ * 丢弃，迟到失败也在这里消化，防止任务退出后出现未处理拒绝。
+ */
+async function waitOrAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  if (signal.aborted) {
+    pending.catch(() => undefined)
+    return undefined
+  }
+  return await new Promise<T | undefined>((resolve, reject) => {
+    const onAbort = (): void => resolve(undefined)
+    signal.addEventListener('abort', onAbort, { once: true })
+    pending.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
 }
 
 /** 可中断等待：取消采集时要立刻醒来，不能等下一次 nextPollAt 到期。 */
