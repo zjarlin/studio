@@ -29,7 +29,7 @@ import {
   type DataValue,
   type StatusCode,
 } from 'node-opcua-client'
-import { resolveNodeId } from 'node-opcua-nodeid'
+import { NodeId, resolveNodeId } from 'node-opcua-nodeid'
 import type {
   DeviceEvent,
   DeviceEventSubscription,
@@ -55,6 +55,20 @@ function errorMessage(error: unknown): string {
 function isGood(status: { value: number } | undefined): boolean {
   if (status === undefined) return true
   return status.value === StatusCodes.Good.value || statusText(status) === 'OK'
+}
+
+/**
+ * 事件字段的 NodeId 必须保留命名空间和标识类型。
+ *
+ * 标量读值走 `neutralValue()`，它会把对象里的 `value` 拆出来；而 NodeId 恰好也带有
+ * `value` 属性，直接复用会得到裸 `1234` 或 `AlarmA`。不同命名空间的相同裸值因此
+ * 无法区分，条件实例、事件类型和来源节点都会失去身份。这里在共享标量归一之前，
+ * 用协议对象的规范字符串形式交付完整 NodeId；`ExpandedNodeId` 继承 `NodeId`，
+ * 同一条分支也会覆盖它。
+ */
+function eventFieldValue(input: unknown): unknown {
+  if (input instanceof NodeId) return input.toString()
+  return neutralValue(input)
 }
 
 /**
@@ -283,7 +297,7 @@ export class OpcUaSubscriptionManager {
       if (cancelled) return
       const data: Record<string, unknown> = {}
       fields.forEach((field, index) => {
-        data[field] = neutralValue(eventFields[index]?.value)
+        data[field] = eventFieldValue(eventFields[index]?.value)
       })
       const sourceTimeMillis = sourceTimeOf(fields, eventFields)
       // 事件回调可能是同步函数、async 函数，也可能直接抛错；EventEmitter 不会等待

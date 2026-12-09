@@ -567,6 +567,16 @@ describe('事件 data schema 组合（采集 worker 的校验输入）', () => {
     expect(messageOf(() => eventDataSchemasOf(conflict))).toBe('组合后的能力标识冲突')
   })
 
+  test('原始模型里的 19 位边界保留原文，不因 PlanInteraction 序列化丢精度', () => {
+    const schema = '{"type":"object","properties":{"messageId":{"type":"integer","maximum":9223372036854775806}}}'
+    const doc = '{"title":"电表","events":{"alarm":{"data":' + schema + '}}}'
+    const schemas = eventDataSchemasOf(viewOf({ modelId: 'model-1' }, [
+      { id: 'model-1', key: 'meter', version: 1, title: '电表', document: doc },
+    ]))
+    expect(schemas.get('alarm')).toBe(schema)
+    expect(schemas.get('alarm')).not.toContain('9223372036854776000')
+  })
+
   test('没有模型文档时不抛错，返回空表', () => {
     expect([...eventDataSchemasOf(viewOf({ modelId: null, properties: [], connections: [] }, [])).keys()]).toEqual([])
   })

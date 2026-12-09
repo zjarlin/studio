@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { EventSchemaError, validateEventData } from '../runtime/event-schema.ts'
 
 describe('事件 data schema 校验', () => {
@@ -94,5 +95,43 @@ describe('事件 data schema 校验', () => {
     })
     expect(() => validateEventData('tick', schema, { at: '2026-12-07T10:00:00Z' })).not.toThrow()
     expect(() => validateEventData('tick', schema, { at: 'not-a-date' })).toThrow(EventSchemaError)
+  })
+
+  test('schema 与载荷的不安全整数按原文字面量比较，不被 number 舍入绕过', () => {
+    const schema = '{"type":"object","properties":{"id":{"type":"integer","maximum":9223372036854775806}}}'
+    const tooLarge = parseJsonPreservingIntegers('{"id":9223372036854775807}') as Record<string, unknown>
+    const exactBoundary = parseJsonPreservingIntegers('{"id":9223372036854775806}') as Record<string, unknown>
+    expect(() => validateEventData('id', schema, exactBoundary)).not.toThrow()
+    expect(() => validateEventData('id', schema, tooLarge)).toThrow(/\/id: must be <= 9223372036854775806/)
+  })
+
+  test('minimum、exclusive 边界、const 与 enum 都对不安全整数精确判定', () => {
+    const data = (text: string): unknown => parseJsonPreservingIntegers(`{"id":${text}}`)
+    const atMinimum = '{"type":"object","properties":{"id":{"minimum":9223372036854775807}}}'
+    expect(() => validateEventData('min', atMinimum, data('9223372036854775807'))).not.toThrow()
+    expect(() => validateEventData('min', atMinimum, data('9223372036854775806'))).toThrow(/must be >=/)
+
+    const exclusive = '{"type":"object","properties":{"id":{"exclusiveMinimum":9223372036854775807}}}'
+    expect(() => validateEventData('exclusive-min', exclusive, data('9223372036854775808'))).not.toThrow()
+    expect(() => validateEventData('exclusive-min', exclusive, data('9223372036854775807'))).toThrow(/must be >/)
+
+    const constant = '{"type":"object","properties":{"id":{"const":9223372036854775806}}}'
+    expect(() => validateEventData('const', constant, data('9223372036854775806'))).not.toThrow()
+    expect(() => validateEventData('const', constant, data('9223372036854775807'))).toThrow(/must be equal to constant/)
+
+    const allowed = '{"type":"object","properties":{"id":{"enum":[9223372036854775806]}}}'
+    expect(() => validateEventData('enum', allowed, data('9223372036854775806'))).not.toThrow()
+    expect(() => validateEventData('enum', allowed, data('9223372036854775807'))).toThrow(/allowed values/)
+
+    // 混合类型的枚举仍要逐项比较整数原文，不能被字符串成员掩盖舍入碰撞。
+    const mixed = '{"type":"object","properties":{"id":{"enum":[9223372036854775807,"other"]}}}'
+    expect(() => validateEventData('mixed-enum', mixed, data('9223372036854775807'))).not.toThrow()
+    expect(() => validateEventData('mixed-enum', mixed, data('9223372036854775806'))).toThrow(/allowed values/)
+  })
+
+  test('只有 Ajv 可表示的安全整数仍走原来的校验结果', () => {
+    const schema = '{"type":"object","properties":{"id":{"type":"integer","maximum":9007199254740991}}}'
+    expect(() => validateEventData('safe', schema, { id: 9007199254740991 })).not.toThrow()
+    expect(() => validateEventData('safe', schema, { id: 9007199254740992 })).toThrow(EventSchemaError)
   })
 })

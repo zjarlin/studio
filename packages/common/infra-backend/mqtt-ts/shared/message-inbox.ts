@@ -265,6 +265,9 @@ export class MessageInbox {
  * 匹配 —— 前缀匹配会让 `plant/#` 收到 `planters/x`，也会让 `a/+` 收到 `a/b/c`。
  */
 export function topicMatches(filter: string, topic: string): boolean {
+  // MQTT 规范要求首层通配符不能命中 `$` 开头的保留主题；否则订阅 `#` 的
+  // 普通消费者会收到 Broker 的 `$SYS` 报文。显式写 `$SYS/#` 仍可正常匹配。
+  if (topic.startsWith('$') && (filter.startsWith('#') || filter.startsWith('+'))) return false
   const filterLevels = filter.split('/')
   const topicLevels = topic.split('/')
   for (let index = 0; index < filterLevels.length; index += 1) {

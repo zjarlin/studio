@@ -32,6 +32,7 @@
  * 这不是遗漏 —— 平台还没有 JS 侧的 WoT schema，硬造一套校验会引入比它挡住的更多偏差。
  */
 import { businessError } from '@zjarlin/system-api/backend'
+import { parseJsonPreservingIntegers, stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import type {
   ActionBinding,
   AssemblyConfiguration,
@@ -214,20 +215,73 @@ export function eventDataSchemasOf(
   view: Pick<AssemblyView, 'configuration' | 'models'>,
 ): ReadonlyMap<string, string> {
   const schemas = new Map<string, string>()
+  const documents = new Map((view.models ?? []).map((model) => [String(model.id), model.document]))
   for (const interaction of composeInteractions(view)) {
     if (interaction.kind !== 'EVENT') continue
-    let definition: unknown
-    try {
-      definition = JSON.parse(interaction.schema)
-    } catch {
-      continue
-    }
-    if (definition === null || typeof definition !== 'object' || Array.isArray(definition)) continue
-    const data = (definition as Record<string, unknown>).data
-    if (data === null || data === undefined || typeof data !== 'object' || Array.isArray(data)) continue
-    schemas.set(interaction.key, JSON.stringify(data))
+    const data = eventDataSchemaOf(interaction.key, view.configuration, documents)
+    if (data === undefined) continue
+    schemas.set(interaction.key, data)
   }
   return schemas
+}
+
+/**
+ * 从原始模型文档里取出事件的 `data` 小段，同时保留 19 位数字 token 原文。
+ *
+ * 不能从 `PlanInteraction.schema` 取：它在 `interactionsOf()` 里经过
+ * `JSON.stringify(fields)`，安全整数以下的边界会被折成 double。这里按交互键
+ * 回到原始文档中找 `events.<key>.data`，先保真解析再保真序列化；找不到事件或
+ * `data` 形状不合规时返回 `undefined`，调用方沿用「没有 schema 就放行」。
+ */
+function eventDataSchemaOf(
+  interactionKey: string,
+  configuration: Pick<AssemblyConfiguration, 'modelId' | 'privateModel' | 'components'>,
+  documents: ReadonlyMap<string, string>,
+): string | undefined {
+  const coreDocument = configuration.modelId === null || configuration.modelId === undefined
+    ? undefined
+    : documents.get(String(configuration.modelId))
+  if (coreDocument !== undefined) {
+    const coreKey = eventDataSchemaIn(coreDocument, interactionKey)
+    if (coreKey !== undefined) return coreKey
+  }
+  // 私有能力与本体模型同处无前缀命名空间，也要从它自己的文档里找。
+  if (configuration.privateModel !== null && configuration.privateModel !== undefined) {
+    const privateKey = eventDataSchemaIn(configuration.privateModel, interactionKey)
+    if (privateKey !== undefined) return privateKey
+  }
+  // 组件事件带 `<组件键>.<实例键>.` 前缀，原文档中的键要去掉这段。
+  const separator = interactionKey.indexOf('.')
+  if (separator <= 0) return undefined
+  const second = interactionKey.indexOf('.', separator + 1)
+  if (second <= 0) return undefined
+  const componentKey = interactionKey.slice(0, separator)
+  const instanceKey = interactionKey.slice(separator + 1, second)
+  const localKey = interactionKey.slice(second + 1)
+  const component = (configuration.components ?? []).find(
+    (item) => item.key === componentKey && item.instanceKey === instanceKey,
+  )
+  if (component === undefined) return undefined
+  const document = documents.get(String(component.modelId))
+  return document === undefined ? undefined : eventDataSchemaIn(document, localKey)
+}
+
+/** 在模型文档里按事件键取 `data` schema 原文。 */
+function eventDataSchemaIn(documentText: string, eventKey: string): string | undefined {
+  let document: unknown
+  try {
+    document = parseJsonPreservingIntegers(documentText)
+  } catch {
+    return undefined
+  }
+  if (document === null || typeof document !== 'object' || Array.isArray(document)) return undefined
+  const events = (document as Record<string, unknown>).events
+  if (events === null || typeof events !== 'object' || Array.isArray(events)) return undefined
+  const event = (events as Record<string, unknown>)[eventKey]
+  if (event === null || typeof event !== 'object' || Array.isArray(event)) return undefined
+  const data = (event as Record<string, unknown>).data
+  if (data === null || data === undefined || typeof data !== 'object' || Array.isArray(data)) return undefined
+  return stringifyJsonPreservingIntegers(data)
 }
 
 /**

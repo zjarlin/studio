@@ -135,6 +135,14 @@ describe('MQTT 主题过滤器', () => {
     expect(topicMatches('a/b', 'a/b')).toBe(true)
   })
 
+  test('首层通配符不匹配 $ 保留主题，显式 $ 过滤器仍可匹配', () => {
+    expect(topicMatches('#', '$SYS/uptime')).toBe(false)
+    expect(topicMatches('+/uptime', '$SYS/uptime')).toBe(false)
+    expect(topicMatches('+/bar', '$foo/bar')).toBe(false)
+    expect(topicMatches('$SYS/#', '$SYS/uptime')).toBe(true)
+    expect(topicMatches('foo/+', 'foo/$bar')).toBe(true)
+  })
+
   test('每消费者只投递匹配主题的帧，不把别的主题当自己的数据', async () => {
     const inbox = new MessageInbox()
     const alarm = inbox.listen(['plant/+/alarm'])

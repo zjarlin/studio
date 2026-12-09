@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { StatusCodes, type ClientSession } from 'node-opcua-client'
+import { NodeId, NodeIdType } from 'node-opcua-nodeid'
 import type { Variant } from 'node-opcua-variant'
 import { OpcUaSubscriptionManager } from '../backend/opcua-subscription.ts'
 
@@ -191,6 +192,35 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     expect(seen).toEqual([{
       data: { Message: '泵过载', Severity: 500, Time: sourceTime.getTime() },
       sourceTimeMillis: sourceTime.getTime(),
+    }])
+    await handle.cancel()
+  })
+
+  test('事件字段中的 NodeId 保留命名空间与标识类型，不被截成裸值', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const seen: unknown[] = []
+    const handle = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['ConditionId', 'EventType', 'SourceNode', 'BranchId'] },
+      (event) => {
+        seen.push(event)
+      },
+    )
+
+    subscription.items[0]!.emit([
+      variant(new NodeId(NodeIdType.NUMERIC, 1234, 2)),
+      variant(new NodeId(NodeIdType.NUMERIC, 9341, 0)),
+      variant(new NodeId(NodeIdType.STRING, 'PumpDevice', 3)),
+      variant(new NodeId(NodeIdType.NUMERIC, 1234, 3)),
+    ])
+    await Bun.sleep(0)
+
+    expect(seen).toEqual([{
+      data: {
+        ConditionId: 'ns=2;i=1234',
+        EventType: 'ns=0;i=9341',
+        SourceNode: 'ns=3;s=PumpDevice',
+        BranchId: 'ns=3;i=1234',
+      },
     }])
     await handle.cancel()
   })

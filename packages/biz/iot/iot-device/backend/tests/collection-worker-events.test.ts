@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import type {
   DeviceClientRuntime,
   DeviceEvent,
@@ -1178,6 +1179,48 @@ describe('CollectionWorker 事件订阅', () => {
       expect(storeCalls).toHaveLength(1)
       expect(storeCalls[0]?.data).toEqual({ Message: '恢复' })
       expect(eventCalls[0]?.cancelled).toBe(0)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
+  test('MQTT 风格不安全整数越界时不落库，精确原文边界内仍落库', async () => {
+    const schema = '{"type":"object","properties":{"messageId":{"type":"integer","maximum":9223372036854775806}}}'
+    const { worker, storeCalls, eventCalls } = harness({
+      events: [subscriptionEvent('cursor')],
+      models: [{
+        id: 'model-1',
+        key: 'broker',
+        version: 1,
+        title: 'Broker',
+        // 用与物模型保存相同的 JSON 文本构造：`schema` 在文档里的 `data` 槽位保留 19 位原文，
+        // worker 组合能力时再按保真解析取回。
+        document: `{"title":"Broker","events":{"cursor":{"data":${schema}}}}`,
+      }],
+      modelId: 'model-1',
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => {
+      logged.push(args)
+    }
+    try {
+      await worker.tick()
+      await waitFor(() => eventCalls.length === 1, '订阅建立')
+
+      // MQTT 入站服务用 parseJsonPreservingIntegers() 保留 19 位整数原文；这里复用同一种
+      // 载荷形状，证明 schema 校验在 worker 边界真正拦截，而不是只测孤立函数。
+      const tooLarge = parseJsonPreservingIntegers('{"messageId":9223372036854775807}') as Record<string, unknown>
+      await eventCalls[0]!.listener({ data: tooLarge })
+      expect(storeCalls).toHaveLength(0)
+      expect(logged.some((args) => String(args[0]).includes('事件 cursor 未写入')
+        && String(args[0]).includes('must be <= 9223372036854775806'))).toBe(true)
+
+      const exactBoundary = parseJsonPreservingIntegers('{"messageId":9223372036854775806}') as Record<string, unknown>
+      await eventCalls[0]!.listener({ data: exactBoundary })
+      expect(storeCalls).toHaveLength(1)
+      expect(storeCalls[0]?.deliveryKey).toEqual(expect.any(String))
     } finally {
       console.warn = originalWarn
       await worker.dispose()
