@@ -777,6 +777,75 @@ describe('已提交事件重复投递', () => {
     expect(result).toEqual({ scanned: 2, executed: 1, failed: 1 })
   })
 
+  test('补扫批次中单条事件的租约写入抛错后，后续事件仍然派发', async () => {
+    // 版本查询与租约写入都可能抛出事件级异常。这个异常没有可归属的规则版本，
+    // 但同样不能打断整批：否则首条事件的一次瞬时数据库错误会让后续事件一直
+    // 等到它恢复，补扫游标也停在首条编号。
+    const ledger = new MemoryEventLedger()
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    const errors: Array<{ readonly versionId: string; readonly message: string }> = []
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: async (claim: {
+          observedEventId: string
+          ruleVersionId: string
+          claimToken: string
+          leaseMillis: number
+        }) => {
+          if (claim.observedEventId === input.eventId) throw new Error('租约写入失败')
+          return await ledger.claim(claim)
+        },
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (run: { nodeIds: readonly string[] }) => { runs.push(run.nodeIds[0] ?? '') } } as never,
+    )
+
+    const result = await dispatcher.replayObserved([
+      input,
+      { ...input, eventId: '9007199254740994', nodeId: '3002' },
+    ], (error, versionId) => {
+      errors.push({ versionId, message: error instanceof Error ? error.message : String(error) })
+    })
+
+    // 首条事件失败但第二条照常执行；事件级异常没有版本可归属，版本位是空串。
+    expect(runs).toEqual(['3002'])
+    expect(result).toEqual({ scanned: 1, executed: 1, failed: 1 })
+    expect(errors).toEqual([{ versionId: '', message: '租约写入失败' }])
+  })
+
+  test('补扫批次中版本查询抛错时也按单条事件隔离', async () => {
+    // 与租约写入同属事件级异常：版本查询失败时 `scanned` 无法确定，但后续
+    // 事件的查询仍应继续，不能把一次瞬时读失败扩散成整批停摆。
+    const ledger = new MemoryEventLedger()
+    const queries: string[] = []
+    const runs: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async (tenantId: string | null) => {
+          queries.push(String(tenantId))
+          if (tenantId === input.tenantId) throw new Error('版本查询失败')
+          return [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+        },
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      { run: async (run: { nodeIds: readonly string[] }) => { runs.push(run.nodeIds[0] ?? '') } } as never,
+    )
+
+    const result = await dispatcher.replayObserved([
+      input,
+      { ...input, eventId: '9007199254740994', nodeId: '3002', tenantId: '7' },
+    ])
+
+    expect(queries).toEqual([input.tenantId, '7'])
+    expect(runs).toEqual(['3002'])
+    expect(result).toEqual({ scanned: 1, executed: 1, failed: 1 })
+  })
+
   test('空 eventId 与异常编号仍执行但不写持久账本', async () => {
     const ledger = new MemoryEventLedger()
     const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]

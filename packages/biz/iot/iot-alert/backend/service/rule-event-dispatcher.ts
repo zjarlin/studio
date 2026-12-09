@@ -192,16 +192,26 @@ export class RuleEventDispatcher {
     let failed = 0
     let deferred = 0
     for (const event of events) {
-      const result = await this.dispatchObserved(event, onError)
-      scanned += result.scanned
-      executed += result.executed
-      failed += result.failed
-      deferred += result.deferred ?? 0
-      // 单条版本失败在 `dispatchObserved()` 内部已被折叠成 `failed`，不会向
-      // 调用方抛出。失败不能中断整批：后续事件本身没有失败，若在这里 `break`，
-      // 只要首条事件的某个规则版本持续报错，同一批后续事件就永远不会派发，
-      // 而补扫游标会一直停在首条编号重试。已成功的事件版本由消费账本挡住，
-      // 重扫整批不会重复执行；失败计数仍让补扫保留本批重试起点。
+      try {
+        const result = await this.dispatchObserved(event, onError)
+        scanned += result.scanned
+        executed += result.executed
+        failed += result.failed
+        deferred += result.deferred ?? 0
+      } catch (error) {
+        // 事件级异常（例如版本查询或租约写入失败）也要按单条事件隔离：补扫
+        // 的批次不能因为首条事件查不到版本就停在原地，否则同批后续事件会被
+        // 一直扣住，直到数据库或租约恢复。这里没有可归属的规则版本，错误
+        // 回调的版本位传空串；失败计数仍让补扫保留本批重试起点。
+        failed += 1
+        try {
+          onError?.(error, '')
+        } catch {
+          // 诊断回调自身失败不能把已经隔离的批次重新炸掉。
+        }
+      }
+      // 成功与失败事件都继续遍历。已成功的事件版本由消费账本挡住，重扫整批
+      // 不会重复执行；失败事件仍让补扫保留本批重试起点。
     }
     // 延后事件与失败事件都不阻止后续事件执行，但整批结果必须带上计数，
     // 让补扫保留重试起点。
