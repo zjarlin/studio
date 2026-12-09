@@ -164,6 +164,10 @@ export class RuleEventReplayScanner {
     })
     const events = rows.map((row) => eventOf(row))
     if (events.length === 0) return { scanned: 0, executed: 0, failed: 0, replayed: 0 }
+    // 派发器可能在整批返回前抛出（例如版本查询遇到瞬时数据库错误）。先记下
+    // 首条编号，异常持续到回看窗口之外时，下一轮仍能从同一批重新读取；整批
+    // 成功后才清空重试起点。
+    this.retryFromId = text(rows[0]?.id)
     const dispatched: RuleEventDispatchResult = await this.dispatcher.replayObserved(events, (error) => {
       this.onError?.(error)
     })
@@ -175,8 +179,6 @@ export class RuleEventReplayScanner {
     if (dispatched.failed === 0 && deferred === 0) {
       this.lastScannedId = text(rows[rows.length - 1]?.id)
       this.retryFromId = null
-    } else {
-      this.retryFromId = text(rows[0]?.id)
     }
     return { ...dispatched, replayed: events.length }
   }

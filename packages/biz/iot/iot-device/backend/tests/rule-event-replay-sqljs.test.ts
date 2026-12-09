@@ -65,9 +65,12 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
 class RecordingDispatcher {
   readonly batches: RuleObservedEvent[][] = []
   readonly results: RuleEventDispatchResult[] = []
+  /** 为 true 时模拟派发器在返回前抛错，用于验证异常路径的重试起点。 */
+  throwOnReplay = false
 
   async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
     this.batches.push([...events])
+    if (this.throwOnReplay) throw new Error('派发失败')
     return this.results.shift() ?? { scanned: events.length, executed: events.length, failed: 0 }
   }
 }
@@ -184,6 +187,32 @@ describe('已提交事件补扫（真 sql.js）', () => {
 
       expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
       expect(dispatcher.batches).toHaveLength(1)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('派发器抛错跨过回看窗口后仍按首条编号重读', async () => {
+    const fixture = await openDatabase()
+    try {
+      seed(fixture)
+      const dispatcher = new RecordingDispatcher()
+      dispatcher.throwOnReplay = true
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+
+      await expect(scanner.tick({ lookbackMillis: 60 * 60 * 1000, batchSize: 10 }))
+        .rejects.toThrow('派发失败')
+
+      // 错误持续超过原回看窗口：第二轮只给 1 毫秒窗口，真实 ``queries()``
+      // 仍必须按首条 19 位编号读到这两条事件。
+      dispatcher.throwOnReplay = false
+      const retry = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+      expect(retry).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
+      expect(dispatcher.batches[1]?.map((event) => event.eventId))
+        .toEqual([EVENT_ID, '9007199254740994'])
+
+      const done = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+      expect(done.replayed).toBe(0)
     } finally {
       await fixture.dispose()
     }

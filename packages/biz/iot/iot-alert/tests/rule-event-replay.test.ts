@@ -166,20 +166,32 @@ describe('已提交事件补扫', () => {
     expect(dispatcher.batches).toHaveLength(0)
   })
 
-  test('派发器失败时不推进游标，下一轮仍从同一批重试', async () => {
+  test('派发器抛错时保留首条编号，下一轮即使越过回看窗口仍重读同一批', async () => {
     const dispatcher = new RecordingDispatcher()
     dispatcher.fail = true
-    const { db } = dbOf(ROWS)
+    const { db, calls } = dbOf(ROWS)
     const scanner = new RuleEventReplayScanner(db, dispatcher as never)
 
+    // 第一轮：派发器在返回前抛错，tick 仍向外抛，调用方看到失败。
     await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 10 }))
       .rejects.toThrow('派发失败')
 
+    // 第二轮：时间窗已缩小到 1 毫秒，原事件一定在窗口之外。重试必须走
+    // `id >= 首条编号`，否则异常持续超过回看时长后事件会永久丢失。
     dispatcher.fail = false
-    const result = await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
+    const result = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
     expect(result.replayed).toBe(2)
     expect(dispatcher.batches[0]?.map((event) => event.eventId))
       .toEqual(['9007199254740993', '9007199254740994'])
+
+    // 第二轮读取必须使用闭区间编号下界，而不是时间窗；第三轮成功后恢复
+    // 严格大于游标。
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.filters).toBeUndefined()
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
+    await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+    expect(calls[2]?.where).toEqual(expect.any(Function))
+    expect(cursorOf(calls[2]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
   })
 
   test('单条版本失败时游标不推进，下一轮仍重扫同一批', async () => {
