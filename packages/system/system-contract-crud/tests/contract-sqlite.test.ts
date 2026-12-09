@@ -1,0 +1,242 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { DictData, LowcodeRuntimeContract, grmModelOf } from '@zjarlin/entity-model/backend'
+import { Db, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/grm-db/backend'
+import { migrateSqlite } from '@zjarlin/system-database/backend'
+import initSqlJs from 'sql.js'
+import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
+import {
+  ContractWriteRule,
+  ContractWriteService,
+  modelNameOf,
+  type ContractCrudSpec,
+  type ContractWritePhase,
+  type ContractWriteValues,
+} from '../backend/index.ts'
+import { adminContext, harnessOf, specOf, type Harness } from './support/harness.ts'
+
+/**
+ * SQLite 交付路径上的写删事务边界。
+ *
+ * 这份用例与 `contract-write.test.ts` 共用同一套契约目录与 Service 实现，
+ * 差别只在数据库方言。主库仍由 PostgreSQL 用例守 JVM 的逐字节口径，这里守
+ * SQLite 的 `BEGIN` / `ROLLBACK` 是否真的覆盖后置钩子，避免另一条交付路径
+ * 出现「接口报错但数据已经落盘」。
+ *
+ * 建库直接回放完整 SQLite 迁移，不手写最小表结构：事务缺陷一旦依赖真实列的
+ * 类型、关联中间表或默认值，手搓夹具会把问题掩盖掉。
+ */
+
+let raw: InstanceType<Awaited<ReturnType<typeof initSqlJs>>['Database']>
+let root: Context
+let fiber: Fiber
+let db: HarnessDatabase
+let harness: Harness
+
+type HarnessDatabase = Context['grmDb']
+
+class SqliteFailureRule extends ContractWriteRule {
+  readonly id = 'contract-sqlite-test.failure-boundary'
+  readonly models = ['iotFaultAlarm', 'iotAlertConfig', 'mailLog'] as const
+  failAfterWriteFor: string | null = null
+  failAfterDelete = false
+
+  override async afterWrite(_phase: ContractWritePhase, values: ContractWriteValues): Promise<void> {
+    if (String(values.get('alarmContent') ?? values.get('name') ?? '') === this.failAfterWriteFor) {
+      throw new Error('SQLite afterWrite 失败')
+    }
+  }
+
+  override async afterDelete(_ids: readonly string[]): Promise<void> {
+    if (this.failAfterDelete) {
+      throw new Error('SQLite afterDelete 失败')
+    }
+  }
+}
+
+const rule = new SqliteFailureRule()
+let write: ContractWriteService
+
+beforeAll(async () => {
+  const SQL = await initSqlJs()
+  raw = new SQL.Database()
+  await migrateSqlite(raw as never, MIGRATION_BUNDLES.sqlite)
+
+  root = new Context()
+  const modelDescriptors = [LowcodeRuntimeContract, DictData].map((entity) => modelOfDescriptor(grmModelOf(entity)))
+  fiber = await root.plugin(Db, {
+    driver: 'sqljs',
+    options: {
+      sqlJsDatabase: raw,
+      naming: namingOverridesOfDescriptors(
+        [LowcodeRuntimeContract, DictData].map((entity) => grmModelOf(entity)),
+      ),
+    },
+  })
+  db = root.grmDb
+  db.registerModels('system-contract-crud-sqlite-tests', modelDescriptors)
+  await db.ready()
+
+  harness = await harnessOf(db)
+  write = ContractWriteService.of(db, harness.catalog, [rule])
+}, 300_000)
+
+afterAll(async () => {
+  harness?.dispose()
+  await fiber?.dispose()
+  raw?.close()
+}, 60_000)
+
+function specOfCode(modelCode: string): ContractCrudSpec {
+  return specOf(harness.catalog, modelCode)
+}
+
+async function storedRow(
+  spec: ContractCrudSpec,
+  id: string,
+  properties: readonly string[],
+): Promise<Record<string, unknown> | undefined> {
+  const rows = await db
+    .selects<Record<string, unknown>>(modelNameOf(spec), ['id', ...properties])
+    .whereIn('id', [id])
+  return rows[0]
+}
+
+async function rowsByContent(content: string): Promise<readonly Record<string, unknown>[]> {
+  const spec = specOfCode('iotFaultAlarm')
+  return await db
+    .selects<Record<string, unknown>>(modelNameOf(spec), ['id', 'alarmContent', 'deleted'])
+    .where({ alarmContent: content })
+}
+
+async function edgeIdsOf(table: string, configId: string): Promise<readonly string[]> {
+  const result = await db.connection().query<Record<string, unknown>>(
+    `SELECT CAST(scene_rule_id AS TEXT) AS id FROM ${table} WHERE CAST(alert_config_id AS TEXT) = $1`,
+    [configId],
+  )
+  return result.rows.map((row) => String(row.id)).sort()
+}
+
+describe('SQLite 后置钩子失败时整体回滚', () => {
+  test('create：主行不残留', async () => {
+    rule.failAfterWriteFor = 'sqlite-create-rollback'
+    await expect(write.create(adminContext(), specOfCode('iotFaultAlarm'), {
+      alarmContent: 'sqlite-create-rollback',
+    })).rejects.toThrow('SQLite afterWrite 失败')
+
+    expect(await rowsByContent('sqlite-create-rollback')).toEqual([])
+  }, 60_000)
+
+  test('insertRows：第二行失败时整批不残留', async () => {
+    rule.failAfterWriteFor = 'sqlite-batch-second'
+    await expect(write.insertRows(adminContext(), specOfCode('iotFaultAlarm'), [
+      { alarmContent: 'sqlite-batch-first' },
+      { alarmContent: 'sqlite-batch-second' },
+    ], false)).rejects.toThrow('SQLite afterWrite 失败')
+
+    expect(await rowsByContent('sqlite-batch-first')).toEqual([])
+    expect(await rowsByContent('sqlite-batch-second')).toEqual([])
+  }, 60_000)
+
+  test('upsert 新建分支：主行不残留', async () => {
+    rule.failAfterWriteFor = 'sqlite-upsert-new'
+    await expect(write.upsert(adminContext(), specOfCode('iotFaultAlarm'), {
+      alarmContent: 'sqlite-upsert-new',
+    })).rejects.toThrow('SQLite afterWrite 失败')
+
+    expect(await rowsByContent('sqlite-upsert-new')).toEqual([])
+  }, 60_000)
+
+  test('upsert 已有行：内容保持原值', async () => {
+    rule.failAfterWriteFor = null
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await write.create(adminContext(), spec, { alarmContent: 'sqlite-upsert-old' })
+    const id = String(created.id)
+
+    rule.failAfterWriteFor = 'sqlite-upsert-new-value'
+    await expect(write.upsert(adminContext(), spec, {
+      id,
+      alarmContent: 'sqlite-upsert-new-value',
+    })).rejects.toThrow('SQLite afterWrite 失败')
+
+    expect((await storedRow(spec, id, ['alarmContent']))?.alarmContent).toBe('sqlite-upsert-old')
+  }, 60_000)
+
+  test('update：内容保持原值', async () => {
+    rule.failAfterWriteFor = null
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await write.create(adminContext(), spec, { alarmContent: 'sqlite-update-old' })
+    const id = String(created.id)
+
+    rule.failAfterWriteFor = 'sqlite-update-new'
+    await expect(write.update(adminContext(), spec, {
+      id,
+      alarmContent: 'sqlite-update-new',
+    })).rejects.toThrow('SQLite afterWrite 失败')
+
+    expect((await storedRow(spec, id, ['alarmContent']))?.alarmContent).toBe('sqlite-update-old')
+  }, 60_000)
+
+  test('delete：逻辑删除标记回滚', async () => {
+    rule.failAfterWriteFor = null
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await write.create(adminContext(), spec, { alarmContent: 'sqlite-delete-rollback' })
+    const id = String(created.id)
+
+    rule.failAfterDelete = true
+    await expect(write.remove(adminContext(), spec, id)).rejects.toThrow('SQLite afterDelete 失败')
+
+    expect(Number((await storedRow(spec, id, ['deleted']))?.deleted)).toBe(0)
+  }, 60_000)
+
+  test('delete-list：整批逻辑删除标记回滚', async () => {
+    rule.failAfterWriteFor = null
+    rule.failAfterDelete = false
+    const spec = specOfCode('iotFaultAlarm')
+    const first = await write.create(adminContext(), spec, { alarmContent: 'sqlite-delete-list-first' })
+    const second = await write.create(adminContext(), spec, { alarmContent: 'sqlite-delete-list-second' })
+
+    rule.failAfterDelete = true
+    await expect(write.removeList(adminContext(), spec, [String(first.id), String(second.id)]))
+      .rejects.toThrow('SQLite afterDelete 失败')
+
+    expect(Number((await storedRow(spec, String(first.id), ['deleted']))?.deleted)).toBe(0)
+    expect(Number((await storedRow(spec, String(second.id), ['deleted']))?.deleted)).toBe(0)
+  }, 60_000)
+
+  test('物理删除：钩子失败后行仍在', async () => {
+    rule.failAfterWriteFor = null
+    rule.failAfterDelete = false
+    const spec = specOfCode('mailLog')
+    const created = await write.create(adminContext(), spec, { title: 'sqlite-physical-delete' })
+    const id = String(created.id)
+
+    rule.failAfterDelete = true
+    await expect(write.remove(adminContext(), spec, id)).rejects.toThrow('SQLite afterDelete 失败')
+
+    expect((await storedRow(spec, id, ['title']))?.title).toBe('sqlite-physical-delete')
+  }, 60_000)
+
+  test('关联边更新：主行与中间表边一起回滚', async () => {
+    rule.failAfterWriteFor = null
+    rule.failAfterDelete = false
+    const spec = specOfCode('iotAlertConfig')
+    const created = await write.create(adminContext(), spec, {
+      name: 'sqlite-edge-old',
+      level: 1,
+      receiveTypes: [1],
+      sceneRuleIds: ['9200000000000000001'],
+    })
+    const id = String(created.id)
+
+    rule.failAfterWriteFor = 'sqlite-edge-new'
+    await expect(write.update(adminContext(), spec, {
+      id,
+      name: 'sqlite-edge-new',
+      sceneRuleIds: ['9200000000000000002'],
+    })).rejects.toThrow('SQLite afterWrite 失败')
+
+    expect((await storedRow(spec, id, ['name']))?.name).toBe('sqlite-edge-old')
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', id)).toEqual(['9200000000000000001'])
+  }, 60_000)
+})

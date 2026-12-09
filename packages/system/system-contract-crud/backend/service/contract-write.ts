@@ -1039,8 +1039,9 @@ export class ContractWriteService {
    * 事务内锁住一批目标行，再按当前快照过滤出真正要删的 id。
    *
    * SQL 的 `IN (…)` 用去重后的 id，过滤结果仍按**原始入参**展开：重复 id 在
-   * 语句里无意义，但规则钩子与 `visible` 收到的批次要和旧实现一样保留重复项与
-   * 顺序。`FOR UPDATE` 锁在 PostgreSQL 上让同批行的并发改租户、逻辑删除排队；
+   * 语句里无意义；`removeList` 会在进入这里之前先去重，规则钩子与 `visible`
+   * 收到的批次因此也只保留一份，顺序按首次出现的位置。`FOR UPDATE` 锁在
+   * PostgreSQL 上让同批行的并发改租户、逻辑删除排队；
    * SQLite 的写事务本身串行，不需要也不支持该子句。
    */
   private async lockedVisibleIdsOn(

@@ -15,7 +15,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
-import { conditionsOf } from '../backend/index.ts'
+import { conditionsOf, modelNameOf } from '../backend/index.ts'
 import { harnessOf, specOf, type Harness } from './support/harness.ts'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
 
@@ -65,7 +65,7 @@ async function insertDevice(values: Readonly<Record<string, unknown>>): Promise<
 }
 
 async function insertAlarm(id: string, deviceId: string | null): Promise<void> {
-  await database.db.inserts('ContractIotFaultAlarm').values({
+  await database.db.inserts(modelNameOf(alarmSpec())).values({
     id, createTime: T, deleted: 0, tenantId: String(TENANT),
     alarmContent: `c-${id.slice(-2)}`, deviceId,
   })
@@ -82,7 +82,7 @@ async function seed(): Promise<void> {
   // `BETWEEN` 用例的样本：三条时间各不相同。挂在**另一个租户**下，
   // 这样上面那组「本租户 12 行」的分页计数断言不受影响。
   for (const [index, alarmTime] of ['2021-06-01 00:00:00', '2022-06-01 00:00:00', '2023-06-01 00:00:00'].entries()) {
-    await database.db.inserts('ContractIotFaultAlarm').values({
+    await database.db.inserts(modelNameOf(alarmSpec())).values({
       id: `19300000000000000${String(index).padStart(2, '0')}`,
       createTime: T, deleted: 0, tenantId: BETWEEN_TENANT,
       alarmContent: `zonebtw-${alarmTime.slice(0, 4)}`, alarmTime,

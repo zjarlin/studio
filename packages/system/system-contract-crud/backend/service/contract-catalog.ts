@@ -44,12 +44,16 @@ import {
 } from '../model/contract-spec.ts'
 import type { ContractFormSpec } from '../model/contract-form.ts'
 import { associationDescriptors } from '../model/declaration.ts'
+import { bindModelNameOf } from './contract-model-name.ts'
 
 /**
  * 本包在 `grm-db` 里登记描述符的 owner（`db.useDescriptors()` 的整组替换单位）。
  *
- * 与包名一致：同一个 owner 再登记是**整组替换**，卸载时整组摘除 —— 于是「重新加载
- * 契约」不会留下上一轮的表名。
+ * 单次加载会生成带唯一后缀的 owner（见 {@link ContractCrudCatalogResult.descriptorOwner}）：
+ * 同一个进程里两个宿主同时加载契约时，它们各自拥有独立的描述符组，不会把对方整组替换掉。
+ * owner 之外，主表描述符名也绑定到本次规格（见 `contract-model-name.ts`），因为
+ * `descriptorOfModelNamed()` 是跨 owner 的名称查找。两层缺一都会让同名宿主的读写串表。
+ * 这个固定值只保留给诊断与兼容旧调用方，不再用于实际登记。
  */
 export const CONTRACT_CRUD_DESCRIPTOR_OWNER = 'system-contract-crud'
 
@@ -81,6 +85,10 @@ export interface ContractCrudCatalogResult {
   /** 全部 `MODEL:*` 契约的表单半边；与 CRUD 目录分开，避免扩大端点注册范围。 */
   readonly formCatalog: ContractFormCatalog
   readonly descriptors: readonly ModelDescriptor[]
+  /** 本次加载在 `grm-db` 里登记描述符时使用的唯一 owner。 */
+  readonly descriptorOwner: string
+  /** 按需摘除本次登记：快照来源持有它，在宿主卸载时调用；释放后调用幂等。 */
+  releaseDescriptors(): void
   /** 被跳过的模型（契约缺、或表在库里不存在），键是模型码。 */
   readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
   /**
@@ -123,12 +131,14 @@ export interface ContractCrudCatalogResult {
  */
 export async function loadContractCrudCatalog(
   db: Pick<Db, 'queries' | 'useDescriptors' | 'connection' | 'dialect'>,
+  options: { readonly descriptorOwner?: string } = {},
 ): Promise<ContractCrudCatalogResult> {
   const source = grmContractSource(db)
   const connection = db.connection()
   const catalog = new Map<string, ContractCrudSpec>()
   const descriptors: ModelDescriptor[] = []
   const skipped: { modelCode: string; reason: string }[] = []
+  const descriptorOwner = options.descriptorOwner ?? uniqueDescriptorOwner()
 
   // 契约表**自己**不存在时，`grmContractSource()` 的第一条读就抛
   // `no such table: lowcode_runtime_contract`（sqlite）/ `relation … does not exist`
@@ -148,6 +158,8 @@ export async function loadContractCrudCatalog(
       catalog,
       formCatalog: new Map(),
       descriptors,
+      descriptorOwner,
+      releaseDescriptors: () => {},
       skipped: CONTRACT_CRUD_MODELS.map((modelCode) => ({ modelCode, reason })),
       operations: [],
     }
@@ -157,6 +169,8 @@ export async function loadContractCrudCatalog(
   // 又让 CRUD 清单只按自己的白名单消费，不会因为「可见」而得到端点。
   const formCatalog = await loadFormCatalog(db)
 
+  // 空表 / 部分表都可返回可调用的清理器，调用方不必区分「没有登记」与「已释放」。
+  let releaseDescriptors = (): void => {}
   for (const modelCode of CONTRACT_CRUD_MODELS) {
     const route = await routeConfigOf(source, modelCode)
     if (route === null) {
@@ -185,12 +199,20 @@ export async function loadContractCrudCatalog(
   // `useDescriptors()` 里一起给 —— 分两次给会让后一次把前一次整组换掉。
   const all = [...descriptors, ...associationDescriptors()]
   if (all.length > 0) {
-    db.useDescriptors(CONTRACT_CRUD_DESCRIPTOR_OWNER, all)
+    releaseDescriptors = db.useDescriptors(descriptorOwner, all)
   }
   // 自定义操作在**同一趟**里读：它同样只依赖契约表，而分成两次读会让「契约表刚建好、
   // 目录读完了、操作还没读」的窗口期里出现「18 个基址有端点、自定义操作全 404」。
   const operations = await loadContractOperations(db)
-  return { catalog, formCatalog, descriptors: all, skipped, operations }
+  return { catalog, formCatalog, descriptors: all, descriptorOwner, releaseDescriptors, skipped, operations }
+}
+
+let descriptorOwnerSequence = 0
+
+/** 每次加载唯一的 owner：同一进程内的多个宿主必须各有一组描述符。 */
+function uniqueDescriptorOwner(): string {
+  descriptorOwnerSequence += 1
+  return `${CONTRACT_CRUD_DESCRIPTOR_OWNER}:${descriptorOwnerSequence}`
 }
 
 /**
@@ -273,8 +295,9 @@ export function descriptorOf(
     }
   }
   return {
-    // 见文件头：带前缀，避免盖掉同名静态实体。
-    name: `Contract${spec.className}`,
+    // `Contract` 前缀避开同名静态实体；后缀把名称绑定到本次规格，
+    // 避免两个宿主的同 className 描述符在全局查找中互相串用。
+    name: bindModelNameOf(spec),
     tableName: spec.table,
     columns: declared,
   }

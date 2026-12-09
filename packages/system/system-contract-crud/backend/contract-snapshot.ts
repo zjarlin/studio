@@ -27,7 +27,7 @@
  * 运维能在运行期读到它，而日志会被轮转掉。
  */
 
-import { Single } from '@zjarlin/cordis-ext/backend'
+import { optionalInject, Single, type Token } from '@zjarlin/cordis-ext/backend'
 import type { ModelDescriptor } from '@zjarlin/grm-db/backend'
 import type { ContractOperationSpec } from '@zjarlin/system-api/backend'
 import type { ContractCrudCatalog, ContractFormCatalog } from './service/contract-catalog.ts'
@@ -38,7 +38,7 @@ import type { ContractCrudCatalog, ContractFormCatalog } from './service/contrac
  * `Symbol.for` 而不是 `Symbol()`：同一个进程里「谁先加载」不影响身份，而两次动态
  * `import` 会得到两个不同的 `Symbol()` —— 症状是「宿主绑了、Controller 解析不到」。
  */
-export const CONTRACT_CATALOG: unique symbol = Symbol.for('zjarlin.system-contract-crud.catalog')
+export const CONTRACT_CATALOG = Symbol.for('zjarlin.system-contract-crud.catalog') as Token<ContractCatalogSnapshot>
 
 /** 一次加载的完整结果（目录 + 描述符 + 被跳过的模型 + 自定义操作）。 */
 export interface ContractCatalogSnapshot {
@@ -46,6 +46,8 @@ export interface ContractCatalogSnapshot {
   /** 全部 `MODEL:*` 契约的表单半边；与 CRUD 目录分开消费。 */
   readonly formCatalog: ContractFormCatalog
   readonly descriptors: readonly ModelDescriptor[]
+  /** 加载结果附带的描述符清理器；手工构造的最小快照可以没有。 */
+  readonly releaseDescriptors?: (() => void) | undefined
   readonly skipped: readonly { readonly modelCode: string; readonly reason: string }[]
   /**
    * 契约里声明的**自定义操作**（`CONTRACT:*` 的 `operations` +
@@ -64,53 +66,60 @@ export interface ContractCatalogSnapshot {
 /**
  * 目录的持有者。
  *
- * 唯一的构造点是宿主的 `HostContractCatalogCompiletimePlugin` —— 它 `await`
- * `loadContractCrudCatalog(grmDb)` 之后 `bindInstance(CONTRACT_CATALOG, snapshot)`，
- * 再由本类的 `@Single(CONTRACT_CATALOG)` 把同一个对象交出去。
+ * 唯一的生产构造点是宿主的 `HostContractCatalogCompiletimePlugin` —— 它 `await`
+ * `loadContractCrudCatalog(grmDb)` 之后 `bindInstance(CONTRACT_CATALOG, snapshot)`。
+ * 本类作为自身单例，可选注入**本容器**的该 token；桥接会等 token 绑定后再实例化，
+ * 因此同一进程里的两个宿主各拿到自己的快照。
  *
- * `@Single(TOKEN)` 的语义是「这个类就是那个 token 的实现」，于是
- * `@inject(CONTRACT_CATALOG)` 与 `@inject(ContractCatalogHolder)` 拿到的是**同一个实例**
- * （`cordis-ext` 的 `decoratedProviderModule()` 把实现绑到 token 上）。
+ * 不用 `@Single(CONTRACT_CATALOG)`：那会把类本身也绑成 token 的实现，宿主随后
+ * 替换 token 时会得到「类 token 一个实例、目录 token 另一个对象」。这里让类只做
+ * 容器内单例。手工构造（用例、无容器路径）仍可省略参数，固定为构造时的当前值。
  */
-@Single(CONTRACT_CATALOG)
+@Single()
 export class ContractCatalogHolder implements ContractCatalogSnapshot {
-  constructor() {
-    // 构造期不做事：真正的值由宿主 `bindInstance` 装进来。这一行是为了让
-    // 「忘了绑定」的错误发生在**读**的时候（`catalog.size` 抛），
-    // 而不是构造期 —— 构造期抛会让整个 `getAll()` 打死，其余 Controller 一起消失。
+  private readonly bound: ContractCatalogSnapshot | undefined
+
+  /**
+   * 容器路径注入本宿主绑定的快照；手工构造省略参数时固定为当时的当前绑定。
+   * 两者都只读一次，不会因为另一个宿主随后绑定而串目录。
+   */
+  constructor(
+    @optionalInject(CONTRACT_CATALOG) bound?: ContractCatalogSnapshot,
+  ) {
+    // 手工构造发生在一次绑定之后时，把当前快照固定到实例；否则 A、B 两个 Holder
+    // 都晚读模块级 `current`，B 启动后 A 仍会看到 B。
+    this.bound = bound ?? current
   }
 
   get catalog(): ContractCrudCatalog {
-    return required().catalog
+    return required(this.bound).catalog
   }
 
   get formCatalog(): ContractFormCatalog {
-    return required().formCatalog
+    return required(this.bound).formCatalog
   }
 
   get descriptors(): readonly ModelDescriptor[] {
-    return required().descriptors
+    return required(this.bound).descriptors
   }
 
   get skipped(): readonly { readonly modelCode: string; readonly reason: string }[] {
-    return required().skipped
+    return required(this.bound).skipped
   }
 
   get operations(): readonly ContractOperationSpec[] {
-    return required().operations
+    return required(this.bound).operations
   }
 }
 
 /**
  * 「快照没被绑定」的显式失败。
  *
- * 惰性读（getter）而不是构造期校验：`cordis-ext` 会在**端口绑上之前** eager
- * 实例化 `@Single` 的类，构造期读 `CONTRACT_CATALOG` 会拿到 `undefined` 并永久
- * 固化成空目录 —— 症状是「所有端点 404、日志干净」，而这个形态在本仓
- * `DatabaseSettingsController` 上已经踩过一次（见 `ApiController.routeApp` 的注释）。
+ * getter 是最后一层保护：构造期拿不到快照时仍保留带装配入口的错误；未绑定的
+ * 容器会在桥接实例化前等 token 到位，不会把 `undefined` 永久冻进去。
  */
-function required(): ContractCatalogSnapshot {
-  const holder = current
+function required(bound?: ContractCatalogSnapshot): ContractCatalogSnapshot {
+  const holder = bound ?? current
   if (holder === undefined) {
     throw new Error(
       'system-contract-crud: 契约目录快照没有被绑定。'
@@ -124,16 +133,8 @@ function required(): ContractCatalogSnapshot {
 /**
  * 容器绑定的那个对象。
  *
- * ## 为什么用模块级变量而不是「注入自己」
- *
- * 应该是「注入自己」—— 但 `@Single(TOKEN)` 的类在 `cordis-ext` 里会被**两个**
- * token 解析（类本身与 `CONTRACT_CATALOG`），而 `bindInstance(CONTRACT_CATALOG, x)`
- * 是**替换**语义（它先解绑同名 token）。两者叠在一起时，「类」那个 token 会指向
- * 一个新构造的实例、而 `CONTRACT_CATALOG` 指向绑进来的快照 —— 两个不同对象。
- *
- * 让 getter 直接读 `bound` 就绕开了这个歧义：无论容器怎么解析，读到的都是宿主
- * 装进来的那份。`bindContractCatalog()` 是唯一的写入口，它同时完成
- * 「容器绑定」与「模块级缓存」两件事，所以两者不可能分叉。
+ * 容器路径由构造函数注入 {@link CONTRACT_CATALOG}，不经过这里。这个模块级栈只
+ * 服务手工构造的 Holder 与不走容器的用例；每个 Holder 在构造时固定当时的值。
  */
 let current: ContractCatalogSnapshot | undefined
 
@@ -144,8 +145,25 @@ let current: ContractCatalogSnapshot | undefined
  * 旧的一批规格还活着，而症状是「端点还是老的表名」。
  */
 export function bindContractCatalog(snapshot: ContractCatalogSnapshot): () => void {
+  const binding = { snapshot }
+  bindings.push(binding)
   current = snapshot
+  let released = false
   return () => {
-    if (current === snapshot) current = undefined
+    if (released) return
+    released = true
+    const index = bindings.lastIndexOf(binding)
+    if (index >= 0) bindings.splice(index, 1)
+    current = bindings.at(-1)?.snapshot
+    snapshot.releaseDescriptors?.()
   }
 }
+
+/**
+ * 同进程内所有仍然存活的目录绑定。
+ *
+ * 不能只留一个 `current`：宿主 A 绑定后宿主 B 再绑定，A 的 disposer 一运行就会把
+ * B 也清掉；反过来按 `current === snapshot` 守卫又会让 A 永远恢复不回来。绑定栈用
+ * 身份删除，最后一项是读取入口，因此任意卸载顺序都只会移除自己那一份。
+ */
+const bindings: Array<{ readonly snapshot: ContractCatalogSnapshot }> = []

@@ -1387,11 +1387,17 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     expect(ids).toEqual([...ids].sort((left, right) => (left < right ? 1 : left > right ? -1 : 0)))
   })
 
-  test('`modelNameOf` 的描述符口径是 `Contract` + className', async () => {
+  test('`modelNameOf` 返回本次目录加载绑定且稳定的描述符名', async () => {
     // 写侧的 `db.inserts()` / 读侧的 `db.pages()` 用的是同一个名字，两处口径
     // 分叉的症状是「这个模型读得到、写不进去」（或反过来）。
-    expect(modelNameOf(specOf(harness.catalog, 'iotProtocol'))).toBe('ContractIotProtocol')
-    expect(modelNameOf(specOf(harness.catalog, 'mailLog'))).toBe('ContractMailLog')
+    const protocol = specOf(harness.catalog, 'iotProtocol')
+    const mailLog = specOf(harness.catalog, 'mailLog')
+    expect(modelNameOf(protocol)).toBe(modelNameOf(protocol))
+    expect(modelNameOf(protocol).startsWith('ContractIotProtocol@')).toBe(true)
+    expect(modelNameOf(mailLog).startsWith('ContractMailLog@')).toBe(true)
+    expect(modelNameOf(protocol)).not.toBe(modelNameOf(mailLog))
+    expect(descriptorOfModelNamed(modelNameOf(protocol))?.tableName).toBe(protocol.table)
+    expect(descriptorOfModelNamed(modelNameOf(mailLog))?.tableName).toBe(mailLog.table)
   })
 })
 

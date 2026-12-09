@@ -1,5 +1,6 @@
 /**
- * 规格层对着**真 PostgreSQL** 的断言：表名、列集合、端点表、可见性口径。
+ * 规格层对着**真 PostgreSQL** 的断言：表名、列集合、端点表、可见性口径，
+ * 以及同一进程内两次目录加载的宿主隔离。
  *
  * ## 这一份守什么
  *
@@ -29,6 +30,15 @@ import {
   tableNameOf,
 } from '../backend/index.ts'
 import type { ContractCrudCatalog } from '../backend/index.ts'
+import {
+  CONTRACT_CATALOG,
+  ContractCatalogHolder,
+  bindContractCatalog,
+  modelNameOf,
+} from '../backend/index.ts'
+import { descriptorOfModelNamed } from '@zjarlin/grm-db/backend'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { apply as diPlugin } from '@zjarlin/cordis-ext/backend'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
 import { specOf } from './support/harness.ts'
 import { loadContractCrudCatalog } from '../backend/service/contract-catalog.ts'
@@ -51,6 +61,95 @@ beforeAll(async () => {
 afterAll(async () => {
   await database?.dispose()
 }, 600_000)
+
+describe('多宿主隔离', () => {
+  test('两次加载各有独立目录与描述符 owner，释放其中一次不影响另一次', async () => {
+    const first = await loadContractCrudCatalog(database.db)
+    const second = await loadContractCrudCatalog(database.db)
+    const firstSpec = specOf(first.catalog, CONTRACT_CRUD_MODELS[0]!)
+    const secondSpec = specOf(second.catalog, CONTRACT_CRUD_MODELS[0]!)
+    const firstName = modelNameOf(firstSpec)
+    const secondName = modelNameOf(secondSpec)
+    try {
+      expect(first.catalog).not.toBe(second.catalog)
+      expect(first.catalog.size).toBe(CONTRACT_CRUD_MODELS.length)
+      expect(second.catalog.size).toBe(CONTRACT_CRUD_MODELS.length)
+      expect(first.descriptors.length).toBeGreaterThan(0)
+      expect(second.descriptors.length).toBeGreaterThan(0)
+      expect(first.descriptorOwner).not.toBe(second.descriptorOwner)
+      // 同一个 className 的两份目录也必须有不同描述符名。否则全局查找只会命中
+      // 先登记者，第二个宿主的表名与列集合会随加载/释放顺序漂移。
+      expect(firstName).not.toBe(secondName)
+      expect(firstName.startsWith(`Contract${firstSpec.className}@`)).toBe(true)
+      expect(secondName.startsWith(`Contract${secondSpec.className}@`)).toBe(true)
+      expect(descriptorOfModelNamed(firstName)?.tableName).toBe(firstSpec.table)
+      expect(descriptorOfModelNamed(secondName)?.tableName).toBe(secondSpec.table)
+
+      first.releaseDescriptors()
+      // 第一次释放只摘自己那一组，第二次加载的描述符仍可按自己的名字解析。
+      expect(descriptorOfModelNamed(firstName)).toBeUndefined()
+      expect(descriptorOfModelNamed(secondName)?.tableName).toBe(secondSpec.table)
+    } finally {
+      first.releaseDescriptors()
+      second.releaseDescriptors()
+    }
+  }, 180_000)
+
+  test('绑定 A、B 后两个 Holder 各读自己的快照，任意顺序解绑都不会串目录', () => {
+    const a = snapshotWith('A')
+    const b = snapshotWith('B')
+    const unbindA = bindContractCatalog(a)
+    const holderA = new ContractCatalogHolder()
+    const unbindB = bindContractCatalog(b)
+    const holderB = new ContractCatalogHolder()
+    try {
+      expect(holderA.catalog.get('probe')?.className).toBe('A')
+      expect(holderB.catalog.get('probe')?.className).toBe('B')
+
+      unbindA()
+      expect(holderB.catalog.get('probe')?.className).toBe('B')
+      unbindA()
+      unbindB()
+      // 已构造的 Holder 固定了自己的快照；解绑只影响后续手工构造。
+      expect(holderB.catalog.get('probe')?.className).toBe('B')
+    } finally {
+      unbindA()
+      unbindB()
+    }
+  })
+
+  test('两个 Cordis 容器各读自己的 CONTRACT_CATALOG，绑定顺序不影响', async () => {
+    const roots: Context[] = []
+    const fibers: Fiber[] = []
+    try {
+      for (let index = 0; index < 2; index += 1) {
+        const root = new Context()
+        const fiber = await root.plugin(diPlugin)
+        roots.push(root)
+        fibers.push(fiber)
+      }
+      roots[1]!.di.bindInstance(CONTRACT_CATALOG, snapshotWith('B'))
+      roots[0]!.di.bindInstance(CONTRACT_CATALOG, snapshotWith('A'))
+      expect(roots[0]!.di.get(CONTRACT_CATALOG)).not.toBe(roots[1]!.di.get(CONTRACT_CATALOG))
+      expect(roots[0]!.di.get(ContractCatalogHolder).catalog.get('probe')?.className).toBe('A')
+      expect(roots[1]!.di.get(ContractCatalogHolder).catalog.get('probe')?.className).toBe('B')
+    } finally {
+      for (const fiber of fibers.reverse()) await fiber.dispose()
+    }
+  })
+})
+
+/** 换一个模型码集合都能区分的最小快照。 */
+function snapshotWith(className: string): import('../backend/index.ts').ContractCatalogSnapshot {
+  const base = specOf(catalog, CONTRACT_CRUD_MODELS[0]!)
+  return {
+    catalog: new Map([['probe', { ...base, className }]]),
+    formCatalog: new Map(),
+    descriptors: [],
+    skipped: [],
+    operations: [],
+  }
+}
 
 describe('目录加载', () => {
   test('18 个受管模型一个都不少', () => {

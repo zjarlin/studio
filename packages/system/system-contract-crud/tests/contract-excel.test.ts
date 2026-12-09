@@ -41,6 +41,7 @@ import {
   ContractReadService,
   ContractWriteService,
   faultAlarmExportRowOf,
+  modelNameOf,
 } from '../backend/index.ts'
 import type { ContractCrudCatalog } from '../backend/index.ts'
 import { loadContractCrudCatalog } from '../backend/service/contract-catalog.ts'
@@ -95,9 +96,9 @@ afterAll(async () => {
   await database?.dispose()
 }, 600_000)
 
-/** 主表行（描述符名口径 = `Contract` + `className`，由目录给出）。 */
+/** 主表行（描述符名由目录绑定，不能按 `Contract` + `className` 猜）。 */
 async function insertFaultAlarm(values: Readonly<Record<string, unknown>>): Promise<void> {
-  const model = `Contract${specOf(catalog, 'iotFaultAlarm').className}`
+  const model = modelNameOf(specOf(catalog, 'iotFaultAlarm'))
   await database.db.inserts(model).values({ ...values })
 }
 
@@ -632,7 +633,7 @@ describe('POST /import：判据 + 强转 + 落库', () => {
   test('`updateSupport=false` 写 `creator`；`true` 不写（照抄 `includeCreator = !updateSupport`）', async () => {
     // 读侧**不输出** `creator`（`READ_ABSENT` 里有它，18 个模型实测都是这样），
     // 所以这一位只能从库里直接取 —— 用描述符读，而不是走 `page`。
-    const model = `Contract${specOf(catalog, 'iotFaultAlarm').className}`
+    const model = modelNameOf(specOf(catalog, 'iotFaultAlarm'))
     const readCreator = async (title: string): Promise<unknown> => {
       const rows = await database.db
         .selects<{ id: unknown; creator: unknown; alarmContent: unknown }>(

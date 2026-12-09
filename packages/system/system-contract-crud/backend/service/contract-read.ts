@@ -48,6 +48,7 @@ import type { Row } from '../model/contract-rows.ts'
 import { rowOf } from '../model/contract-rows.ts'
 import { associationViewsOf } from './contract-associations.ts'
 import { dictionaryOf } from './dictionary.ts'
+import { modelNameOf } from './contract-model-name.ts'
 
 /** 一页的响应形状（`{list, total}`，`total` 是十进制字符串）。 */
 export interface ContractPage {
@@ -435,7 +436,4 @@ function offsetOf(pageNo: number, pageSize: number): number {
   return offset
 }
 
-/** 本包登记描述符时的模型名口径（带 `Contract` 前缀，见 `contract-catalog.ts`）。 */
-export function modelNameOf(spec: ContractCrudSpec): string {
-  return `Contract${spec.className}`
-}
+export { modelNameOf }
