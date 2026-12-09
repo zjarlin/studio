@@ -30,7 +30,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from '../../../iot-alert/backend/service/rule-event-dispatcher.ts'
 import { RuleEventReplayScanner } from '../../../iot-alert/backend/service/rule-event-replay.ts'
 import { IotObservedEvent } from '../assembly-entities.ts'
@@ -244,6 +244,64 @@ describe('已提交事件补扫（真 sql.js）', () => {
 
       const done = await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
       expect(done.replayed).toBe(0)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('失败事件超过重试批次时环形轮转，不让最前面的永久失败占满配额', async () => {
+    const fixture = await openDatabase()
+    try {
+      for (const id of ['101', '102', '103', '104']) {
+        fixture.raw.run(
+          `INSERT INTO iot_observed_event(
+             id, device_node_id, tenant_id, configuration_revision,
+             interaction_key, source, source_time, received_at, data
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+        )
+      }
+      class TailRecoversDispatcher {
+        readonly calls: string[] = []
+        readonly attempted = new Set<string>()
+
+        async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+          const event = events[0]!
+          this.calls.push(event.eventId)
+          // 101、102 永久失败；103、104 首次失败、之后恢复。
+          if (event.eventId === '101' || event.eventId === '102') {
+            return { scanned: 1, executed: 0, failed: 1 }
+          }
+          if (!this.attempted.has(event.eventId)) {
+            this.attempted.add(event.eventId)
+            return { scanned: 1, executed: 0, failed: 1 }
+          }
+          return { scanned: 1, executed: 1, failed: 0 }
+        }
+      }
+      const dispatcher = new TailRecoversDispatcher()
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+      const options = { lookbackMillis: 60 * 60 * 1000, batchSize: 2 }
+
+      // 第一轮发现 101、102，两条都失败。
+      const first = await scanner.tick(options)
+      expect(first).toEqual({ scanned: 2, executed: 0, failed: 2, replayed: 2 })
+
+      // 第二轮重试 101、102（仍失败），发现通道读到 103、104（首次失败）。
+      const second = await scanner.tick(options)
+      expect(second).toEqual({ scanned: 4, executed: 0, failed: 4, replayed: 4 })
+      expect(dispatcher.calls).toEqual(['101', '102', '101', '102', '103', '104'])
+
+      // 四条都已进入重试集合。下一轮从游标之后取 103、104，已可成功；若仍取固定
+      // 前缀，这里只会再次尝试 101、102，103、104 会被永久饿死。
+      const recovered = await scanner.tick(options)
+      expect(recovered).toEqual({ scanned: 2, executed: 2, failed: 0, replayed: 2 })
+      expect(dispatcher.calls.slice(6)).toEqual(['103', '104'])
+
+      // 成功事件移出集合后，游标回绕到仍然失败的 101、102，继续精确重试。
+      const tail = await scanner.tick(options)
+      expect(tail).toEqual({ scanned: 2, executed: 0, failed: 2, replayed: 2 })
+      expect(dispatcher.calls.slice(8)).toEqual(['101', '102'])
     } finally {
       await fixture.dispose()
     }

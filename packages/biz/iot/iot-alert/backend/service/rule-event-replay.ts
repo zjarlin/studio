@@ -29,7 +29,7 @@ import {
   type FieldFilter,
   type QueryOptions,
   type QueryPredicateBuilder,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from './rule-event-dispatcher.ts'
 import { RuleEventDispatcher } from './rule-event-dispatcher.ts'
@@ -89,6 +89,14 @@ export class RuleEventReplayScanner {
    * 恢复边界仍由回看窗口承担。
    */
   private readonly pendingEventIds = new Set<string>()
+  /**
+   * 重试通道下一轮从哪个编号之后开始取。
+   *
+   * 失败事件超过 `batchSize` 时，如果每轮都取排序后的固定前缀，最前面的永久
+   * 失败事件会占满配额，后面的失败事件永远得不到重试。游标让重试窗口环形轮转；
+   * `null` 表示从最小编号开始。
+   */
+  private nextRetryAfterId: string | null = null
 
   constructor(
     @inject(GRM_DB) private readonly db: Db,
@@ -212,11 +220,27 @@ export class RuleEventReplayScanner {
     return { ...dispatched, replayed: events.length }
   }
 
-  /** 按十进制长度与字典序取最早的一批失败编号，全程不经过 `Number()`。 */
+  /**
+   * 按十进制长度与字典序取环形窗口内的一批失败编号，全程不经过 `Number()`。
+   *
+   * 从 `nextRetryAfterId` 之后的第一个编号开始；越过末尾则回绕到最小者。选完
+   * 后把游标推进到本批最后一条，保证下一轮从尚未尝试的编号继续。
+   */
   private retryIds(limit: number): string[] {
-    return [...this.pendingEventIds]
-      .sort(compareDecimalIds)
-      .slice(0, limit)
+    const sorted = [...this.pendingEventIds].sort(compareDecimalIds)
+    if (sorted.length === 0) return []
+    const cursor = this.nextRetryAfterId
+    let start = 0
+    if (cursor !== null) {
+      const found = sorted.findIndex((id) => compareDecimalIds(id, cursor) > 0)
+      start = found < 0 ? 0 : found
+    }
+    const selected: string[] = []
+    for (let offset = 0; offset < Math.min(limit, sorted.length); offset += 1) {
+      selected.push(sorted[(start + offset) % sorted.length]!)
+    }
+    this.nextRetryAfterId = selected[selected.length - 1] ?? null
+    return selected
   }
 
   /** 用 `queries()` 按编号升序读取一批事件，两条通道共用同一份投影与排序。 */
