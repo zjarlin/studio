@@ -239,6 +239,33 @@ describe('已提交事件补扫', () => {
     expect(cursorOf(calls[3]?.where)).toEqual({ kind: 'gt', value: '9007199254740994' })
   })
 
+  test('首条事件派发失败时，同批后续事件仍执行且游标不推进', async () => {
+    // 补扫层必须看到「后续事件已派发、首条仍失败」的组合：若派发器在首条失败处
+    // 中断整批，后续事件在游标停下期间永远等不到；若补扫随后推进游标，首条
+    // 失败事件又会被越过。两者都由这一条钉住。
+    class FirstFailsDispatcher {
+      readonly calls: string[][] = []
+      async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+        this.calls.push(events.map((event) => event.eventId))
+        return { scanned: events.length, executed: events.length - 1, failed: 1 }
+      }
+    }
+    const dispatcher = new FirstFailsDispatcher()
+    const { db, calls } = dbOf(ROWS)
+    const scanner = new RuleEventReplayScanner(db, dispatcher as never)
+    const options = { lookbackMillis: 60_000, batchSize: 10 }
+
+    const first = await scanner.tick(options)
+    expect(first).toEqual({ scanned: 2, executed: 1, failed: 1, replayed: 2 })
+    await scanner.tick(options)
+
+    // 第二条重试仍带首条编号下界：失败事件不能被游标越过；下一轮成功后
+    // 才恢复严格大于最后一条。
+    expect(calls[1]?.where).toEqual(expect.any(Function))
+    expect(cursorOf(calls[1]?.where)).toEqual({ kind: 'gte', value: '9007199254740993' })
+    expect(dispatcher.calls).toHaveLength(2)
+  })
+
   test('非法批次与回看时长显式失败', async () => {
     const { db } = dbOf([])
     const scanner = new RuleEventReplayScanner(db, new RecordingDispatcher() as never)

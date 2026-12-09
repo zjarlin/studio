@@ -745,6 +745,38 @@ describe('已提交事件重复投递', () => {
     expect(runs).toEqual(['3002'])
   })
 
+  test('补扫批次中前一条事件失败后，后续事件仍然派发并各自汇总计数', async () => {
+    // 失败事件不能打断整批：若在首条失败处停止，只要它的某个规则版本持续报错，
+    // 同批后续事件就永远不会派发，补扫游标也会一直停在首条编号重试。
+    const ledger = new MemoryEventLedger()
+    const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
+    const runs: string[] = []
+    const dispatcher = new RuleEventDispatcher(
+      {
+        activeVersions: async () => versions,
+        claimEventVersion: ledger.claim,
+        completeEventVersion: ledger.complete,
+        releaseEventVersion: ledger.release,
+      } as never,
+      {
+        run: async (run: { nodeIds: readonly string[] }) => {
+          const nodeId = run.nodeIds[0] ?? ''
+          runs.push(nodeId)
+          if (nodeId === '3001') throw new Error('首条事件规则执行失败')
+        },
+      } as never,
+    )
+
+    const result = await dispatcher.replayObserved([
+      input,
+      { ...input, eventId: '9007199254740994', nodeId: '3002' },
+    ])
+
+    // 两条都进入了派发；首条失败计数保留，但第二条已成功执行。
+    expect(runs).toEqual(['3001', '3002'])
+    expect(result).toEqual({ scanned: 2, executed: 1, failed: 1 })
+  })
+
   test('空 eventId 与异常编号仍执行但不写持久账本', async () => {
     const ledger = new MemoryEventLedger()
     const versions = [{ id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') }]
