@@ -43,6 +43,9 @@ export interface RepeatDispatchSummary {
 
 @Single()
 export class NotificationDispatcher {
+  /** 每租户重复提醒候选的 keyset 游标，避免固定前 100 条导致后续告警饥饿。 */
+  private readonly repeatCursors = new Map<string, string>()
+
   constructor(
     @inject(NotifyResolveService) private readonly resolveService: NotifyResolveService,
     @inject(DeliveryRepository) private readonly store: DeliveryRepository,
@@ -157,7 +160,14 @@ export class NotificationDispatcher {
     limit = 100,
     onError?: (error: unknown, eventId: string) => void,
   ): Promise<RepeatDispatchSummary> {
-    const events = await this.alarms.repeatNotificationEvents(tenantId, limit)
+    const cursorKey = tenantId ?? ''
+    const events = await this.alarms.repeatNotificationEvents(
+      tenantId,
+      limit,
+      this.repeatCursors.get(cursorKey) ?? null,
+    )
+    if (events.length === 0) this.repeatCursors.delete(cursorKey)
+    else this.repeatCursors.set(cursorKey, events[events.length - 1]!.eventId)
     let planned = 0
     let sent = 0
     let failed = 0

@@ -136,10 +136,17 @@ export class AlarmRepository {
   }
 
   /** 为某个租户构造重复提醒候选事件；是否真正到期仍由 Dispatcher 按策略判断。 */
-  async repeatNotificationEvents(tenantId: string | null, limit = 100): Promise<NotifyEvent[]> {
+  async repeatNotificationEvents(
+    tenantId: string | null,
+    limit = 100,
+    afterAlarmId: string | null = null,
+  ): Promise<NotifyEvent[]> {
     const d = this.dialect
     const b = d.bindings()
     const tenantGuard = d.exactTenantOf('a.tenant_id', tenantId, b)
+    const cursor = afterAlarmId !== null && /^\d+$/.test(afterAlarmId)
+      ? ` AND ${d.idGreaterThan('a.id', afterAlarmId, b)}`
+      : ''
     const rowLimit = b.add(Math.min(Math.max(limit, 1), 1000))
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('a.id', 'alarm_id')}, ${d.idColumn('a.tenant_id', 'tenant_id')}, `
@@ -150,7 +157,7 @@ export class AlarmRepository {
       + `ORDER BY r.update_time DESC, r.id DESC LIMIT 1) AS rule_name `
       + `FROM iot_fault_alarm a LEFT JOIN iot_device dev ON dev.id = a.device_id `
       + `WHERE a.alarm_status='ACTIVE' AND a.deleted=0 AND a.last_notified_at IS NOT NULL `
-      + `AND ${tenantGuard} ORDER BY a.id LIMIT ${rowLimit}`,
+      + `AND ${tenantGuard}${cursor} ORDER BY a.id LIMIT ${rowLimit}`,
       b.bindings,
     )
     return rows.map((row) => {

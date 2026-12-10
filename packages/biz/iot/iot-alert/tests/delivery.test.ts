@@ -256,6 +256,13 @@ describe('S4 投递状态机', () => {
         metricValue: '88.5',
       },
     }])
+    db.run(
+      `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status='ACTIVE',
+       rule_code='PUMP_HIGH', device_id=77, alarm_level='3', alarm_content='泵温度过高'
+       WHERE id=2`,
+    )
+    expect((await alarms.repeatNotificationEvents('2002', 100, '1')).map((item) => item.eventId))
+      .toEqual(['2'])
   })
 
   test('dueForRepeat 只允许 ACTIVE 告警在间隔后重复提醒', async () => {
@@ -419,6 +426,33 @@ describe('S4 投递状态机', () => {
     )).toEqual({ scanned: 2, planned: 1, sent: 1, failed: 1 })
     expect(errors).toEqual([['bad', '解析失败']])
     expect(inserted).toHaveLength(1)
+  })
+
+  test('dispatchDueRepeats 用 keyset 游标跨轮遍历候选并回到起点', async () => {
+    const calls: Array<string | null> = []
+    let round = 0
+    const alarms = {
+      repeatNotificationEvents: async (_tenantId: string | null, _limit: number, after: string | null) => {
+        calls.push(after)
+        round += 1
+        if (round === 1) return [{ eventId: '1', tenantId: '2002', level: 3, labels: {}, variables: {} }]
+        if (round === 2) return [{ eventId: '2', tenantId: '2002', level: 3, labels: {}, variables: {} }]
+        return []
+      },
+      dueForRepeat: async () => false,
+      markNotified: async () => true,
+    }
+    const dispatcher = new NotificationDispatcher(
+      { resolve: async () => ({ plans: [], suppressed: false, reason: null }) } as never,
+      {} as never,
+      {} as never,
+      alarms as never,
+    )
+
+    expect((await dispatcher.dispatchDueRepeats('2002', 1)).scanned).toBe(1)
+    expect((await dispatcher.dispatchDueRepeats('2002', 1)).scanned).toBe(1)
+    expect((await dispatcher.dispatchDueRepeats('2002', 1)).scanned).toBe(0)
+    expect(calls).toEqual([null, '1', '2'])
   })
 
   test('markNotified 只回写精确租户的告警', async () => {
