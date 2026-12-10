@@ -829,7 +829,7 @@ export class RuleStore {
       const matchedSlot = b.add(input.matchedCount)
       const totalSlot = b.add(input.totalCount)
       const tenantSlot = b.add(validTenantOrNull(input.tenantId))
-      const { rows } = await this.db.query<Row>(
+      const inserted = await this.db.query<Row>(
         d.sql(
           `INSERT INTO iot_rule_episode(id, rule_version_id, scope_object_id, scope_object_name, `
           + `state, started_at, last_evaluated_at, ended_at, end_reason, match_ratio, `
@@ -837,19 +837,45 @@ export class RuleStore {
           + `VALUES (${idSlot},${versionSlot},${scopeSlot},${nameSlot},'ACTIVE',`
           + `${startedSlot},${lastEvaluatedSlot},NULL,NULL,${ratioSlot},${matchedSlot},${totalSlot},`
           + `${tenantSlot}) `
-          + `ON CONFLICT(rule_version_id, scope_object_id) DO UPDATE SET `
-          + `scope_object_name=excluded.scope_object_name, state='ACTIVE', `
-          + `started_at=CASE WHEN iot_rule_episode.state='ACTIVE' `
-          + `THEN iot_rule_episode.started_at ELSE excluded.started_at END, `
-          + `last_evaluated_at=excluded.last_evaluated_at, ended_at=NULL, end_reason=NULL, `
-          + `match_ratio=excluded.match_ratio, matched_count=excluded.matched_count, `
-          + `total_count=excluded.total_count, tenant_id=excluded.tenant_id `
+          // 表上同时有完整唯一约束与仅覆盖 ACTIVE 行的部分唯一索引。并发首次命中
+          // 时 PostgreSQL 可能从部分索引报冲突，带列目标的分支并不总能覆盖两者；
+          // 无目标 DO NOTHING 是能同时吞下任一唯一冲突的写法。成功插入直接返回，
+          // 冲突后再按稳定键更新，既复用既有 episode，也不会把并发执行变成失败。
+          + `ON CONFLICT DO NOTHING `
           + `RETURNING ${d.idColumn('id', 'id')}`,
         ),
         b.bindings,
       )
-      const row = rows[0]
-      return row === undefined ? null : { id: String(row.id) }
+      const insertedRow = inserted.rows[0]
+      if (insertedRow !== undefined) return { id: String(insertedRow.id) }
+
+      // 冲突分支不能复用上面的 bindings：SQLite 的 `?` 按出现顺序绑定，
+      // 新语句必须重新建立整套参数。更新条件仍是稳定的（规则版本，根对象）。
+      const ub = d.bindings()
+      const updateNameSlot = ub.add(input.scopeObjectName)
+      const updateStartedSlot = ub.add(evaluatedTimeValue)
+      const updateEvaluatedSlot = ub.add(evaluatedTimeValue)
+      const updateRatioSlot = ub.add(input.matchRatio)
+      const updateMatchedSlot = ub.add(input.matchedCount)
+      const updateTotalSlot = ub.add(input.totalCount)
+      const updateTenantSlot = ub.add(validTenantOrNull(input.tenantId))
+      const updateVersionSlot = ub.add(input.ruleVersionId)
+      const updateScopeSlot = ub.add(input.scopeObjectId)
+      const updated = await this.db.query<Row>(
+        d.sql(
+          `UPDATE iot_rule_episode SET scope_object_name=${updateNameSlot}, state='ACTIVE', `
+          + `started_at=CASE WHEN state='ACTIVE' THEN started_at ELSE ${updateStartedSlot} END, `
+          + `last_evaluated_at=${updateEvaluatedSlot}, ended_at=NULL, end_reason=NULL, `
+          + `match_ratio=${updateRatioSlot}, matched_count=${updateMatchedSlot}, `
+          + `total_count=${updateTotalSlot}, tenant_id=${updateTenantSlot} `
+          + `WHERE rule_version_id=${updateVersionSlot} AND scope_object_id=${updateScopeSlot} `
+          + `RETURNING ${d.idColumn('id', 'id')}`,
+        ),
+        ub.bindings,
+      )
+      const updatedRow = updated.rows[0]
+      if (updatedRow === undefined) throw new Error('规则 episode 冲突后未找到既有行')
+      return { id: String(updatedRow.id) }
     }
 
     // 未命中只在已有 episode 上收敛状态；没有历史 episode 时返回 null，
