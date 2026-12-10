@@ -9,13 +9,15 @@
  * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。八个操作符的落点：
+ * `parameterFilters()`。十个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
+ * | `NE` | 不等值，产出 `notEquals` |
  * | `GT` / `GE` | 数值下界；严格大于用 `gte` + `notEquals` 等价表达 |
  * | `LT` / `LE` | 数值上界；严格小于用 `lte` + `notEquals` 等价表达 |
+ * | `IN` | 十进制切分后的集合命中，产出 `oneOf` |
  * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
  * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
  *
@@ -101,7 +103,7 @@ export function filtersOf(
 ): readonly TableFilter[] {
   tenantId = canonicalTenantId(tenantId)
   const simple: QueryFilterSpec[] = []
-  const comparisons: { field: QueryField; property: string }[] = []
+  const directFilters: { field: QueryField; property: string }[] = []
   const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
   const nestedFilters: TableFilter[] = []
   for (const field of spec.queryFields) {
@@ -115,8 +117,8 @@ export function filtersOf(
     }
     const target = desiredPropertyOf(spec, field.propertyName)
     if (target === null) continue
-    if (isComparisonOperator(field.operator)) {
-      comparisons.push({ field, property: target })
+    if (isDirectOperator(field.operator)) {
+      directFilters.push({ field, property: target })
       continue
     }
     if (field.operator === 'BETWEEN' || field.operator === 'TIME_RANGE') {
@@ -141,8 +143,8 @@ export function filtersOf(
     ...nestedFilters,
     ...tableFiltersOf(parameterFilters(conditions, simple)).map(unescapedLike),
   ]
-  for (const comparison of comparisons) {
-    filters.push(...comparisonFiltersOf(comparison.field, comparison.property, conditions))
+  for (const direct of directFilters) {
+    filters.push(...directFiltersOf(direct.field, direct.property, conditions))
   }
   for (const range of ranges) {
     const property = desiredPropertyOf(spec, range.field.propertyName)
@@ -274,6 +276,8 @@ function assertOperatorSupported(field: QueryField): void {
     case 'GE':
     case 'LT':
     case 'LE':
+    case 'NE':
+    case 'IN':
     case 'BETWEEN':
     case 'TIME_RANGE':
       return
@@ -281,6 +285,78 @@ function assertOperatorSupported(field: QueryField): void {
       throw new Error(
         `system-contract-crud: queryFields 操作符 "${field.operator}" 没有对应判据`
         + `（字段 ${field.parameterName}）。`,
+      )
+  }
+}
+
+/** 有独立判据、不经过 `parameterFilters()` 等值投影的操作符。 */
+function isDirectOperator(
+  operator: string,
+): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' {
+  return isComparisonOperator(operator) || operator === 'NE' || operator === 'IN'
+}
+
+/** `NE` / `IN` 与四个比较操作符的统一出口。 */
+function directFiltersOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  if (isComparisonOperator(field.operator)) {
+    return comparisonFiltersOf(field, property, conditions)
+  }
+  if (field.operator === 'NE') {
+    return notEqualsFilterOf(field, property, conditions)
+  }
+  return membershipFilterOf(field, property, conditions)
+}
+
+/** `NE` 只取首个值，并用与 `EQ` 相同的类型强转后产出 `<>`。 */
+function notEqualsFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const raw = parameterValues(conditions, field.parameterName)[0]
+  if (raw === undefined) return []
+  return [{ kind: 'notEquals', property, value: scalarValueOf(field, raw) }]
+}
+
+/** `IN` 对逗号切分后的每个值做强转；空集合与 Kotlin 一样不产条件。 */
+function membershipFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const rawValues = parameterValues(conditions, field.parameterName)
+  if (rawValues.length === 0) return []
+  return [{
+    kind: 'oneOf',
+    property,
+    values: rawValues.map((raw) => scalarValueOf(field, raw)),
+  }]
+}
+
+/** 契约标量 → JVM `convertTo()` 的同口径值；只在 `NE` / `IN` 的独立判据中使用。 */
+function scalarValueOf(field: QueryField, raw: string): unknown {
+  switch (kindOf(field)) {
+    case 'text':
+      return raw
+    case 'int':
+      return convertToInt32(raw, field.parameterName)
+    case 'long':
+      return convertToInt64(raw, field.parameterName)
+    case 'boolean':
+      return convertToStrictBoolean(raw, field.parameterName)
+    case 'double':
+      return convertToDouble(raw, field.parameterName)
+    case 'datetime':
+      return coerceDateTime(raw) ?? invalidParameter(field.parameterName)
+    case 'like':
+    case 'localdate':
+      throw new Error(
+        `system-contract-crud: queryFields 操作符 ${field.operator} 不支持字段 `
+        + `${field.parameterName} 的 ${kindOf(field)} 判据。`,
       )
   }
 }
@@ -424,8 +500,8 @@ function nestedFilterOf(
    * `contains`，但那一支的错误已经存在且是**另一件事**（记在台账里）——
    * 这里只把嵌套这一支按实测口径做对，不顺手改主表那一支。
    */
-  const narrowed = isComparisonOperator(field.operator)
-    ? comparisonFiltersOf(field, relatedProperty, conditions)
+  const narrowed = isDirectOperator(field.operator)
+    ? directFiltersOf(field, relatedProperty, conditions)
     : tableFiltersOf(parameterFilters(conditions, [{
       parameter: field.parameterName,
       property: relatedProperty,

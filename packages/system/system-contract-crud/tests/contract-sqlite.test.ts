@@ -563,4 +563,58 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect(inclusiveUpper.total).toBe('2')
     expect(strictUpper.list.map((row) => String(row.id))).toEqual(['9223372036854775805'])
   }, 60_000)
+
+  test('NE 与 IN 在 SQLite 上按字符串和 19 位整数命中', async () => {
+    const tenant = '4101'
+    const firstId = '9223372036854775790'
+    const lastId = '9223372036854775792'
+    const ids = [firstId, '9223372036854775791', lastId]
+    for (const [index, id] of ids.entries()) {
+      raw.run(
+        `INSERT INTO iot_fault_alarm(
+           id, create_time, tenant_id, deleted, alarm_content
+         ) VALUES (?, ?, ?, 0, ?)`,
+        [id, Date.now(), tenant, `sqlite-ne-in-${index}`],
+      )
+    }
+
+    const base = specOfCode('iotFaultAlarm')
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    const read = async (
+      operator: 'NE' | 'IN',
+      propertyName: string,
+      type: string,
+      format: string | null,
+      query: string,
+    ) => {
+      mutable.queryFields = [{
+        propertyName,
+        parameterName: propertyName,
+        operator,
+        endParameterName: null,
+        type,
+        format,
+      }]
+      try {
+        return await harness.read.page(
+          base, 1, -1, conditionsOf(new URLSearchParams(query)), tenant,
+        )
+      } finally {
+        mutable.queryFields = original
+      }
+    }
+    const notEqual = await read(
+      'NE', 'alarmContent', 'string', null, 'alarmContent=sqlite-ne-in-0',
+    )
+    const included = await read('IN', 'id', 'integer', 'int64', `id=${firstId},${lastId}`)
+
+    expect(notEqual.total).toBe('2')
+    expect(notEqual.list.map((row) => row.alarmContent)).toEqual([
+      'sqlite-ne-in-2',
+      'sqlite-ne-in-1',
+    ])
+    expect(included.total).toBe('2')
+    expect(included.list.map((row) => String(row.id))).toEqual([lastId, firstId])
+  }, 60_000)
 })
