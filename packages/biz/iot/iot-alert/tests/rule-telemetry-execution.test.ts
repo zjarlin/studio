@@ -148,9 +148,11 @@ function harness(
       }
       // 历史窗口按时间倒序返回；同一 identifier 可能有多条，由服务保留首条。
       if (sql.includes('FROM iot_aggregate_telemetry l')) {
+        const limit = /LIMIT (\d+)/.exec(sql)?.[1]
+        const rows = history.slice(0, limit === undefined ? history.length : Number(limit))
         return {
-          rows: history.map((sample) => ({ node_id: '3001', identifier: 'temperature', value: sample })),
-          rowCount: history.length,
+          rows: rows.map((sample) => ({ node_id: '3001', identifier: 'temperature', value: sample })),
+          rowCount: rows.length,
         }
       }
       if (sql.includes('FROM iot_aggregate_latest l')) {
@@ -550,7 +552,8 @@ describe('模拟查询契约', () => {
       product_key: 'PRODUCT-LARGE',
       category_name: '水泵',
     }))
-    const h = harness('60', undefined, productDsl, [], {
+    const history = Array.from({ length: 600 }, () => '60')
+    const h = harness('60', undefined, productDsl, history, {
       devices,
       products,
       pagedScan: true,
@@ -567,6 +570,8 @@ describe('模拟查询契约', () => {
     expect(simulated.matchedNames).toEqual(['大产品'])
     expect(simulated.evidence[0]?.facts.totalCount).toBe(memberCount)
     expect(simulated.evidence[0]?.facts.matchedCount).toBe(memberCount)
+    expect(h.seen.filter((sql) => sql.includes('FROM iot_aggregate_telemetry l'))).toHaveLength(2)
+    expect(simulated.estimatedTelemetryPoints).toBe(1_000)
     const rootQueries = h.seen.filter((sql) => sql.includes('FROM iot_device d'))
     // 1000 × 10 + 5：第一页没有游标，后续页都必须带 `d.id >` keyset 条件。
     expect(rootQueries).toHaveLength(11)

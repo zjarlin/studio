@@ -830,17 +830,22 @@ export class RuleEngineService {
       const tb = d.bindings()
       const scopeNodes = nodeChunk.map((row) => tb.add(String(row.node_id ?? '')))
       const inScope = d.idColumn('l.device_node_id') + ` IN (${scopeNodes.join(',')})`
-      const observed = window === null
-        ? (await this.db.query<Row>(
+      const currentBudget = Math.max(0, telemetrySampleLimit - estimatedTelemetryPoints)
+      let observed: Row[]
+      if (window === null) {
+        observed = (await this.db.query<Row>(
           `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
           + `${d.jsonText('l.value')} AS value `
           + `FROM iot_aggregate_latest l WHERE ${inScope}`,
           tb.bindings,
         )).rows
+      } else if (currentBudget === 0) {
+        observed = []
+      } else {
         // 同一 (节点, identifier) 在窗口内可能有多条；按时间倒序取第一条就是
         // 「窗口结束时该点位的最后观测」，与 JVM `ORDER BY ... sampled_at, id`
         // 逐条覆盖的结论一致，但不必把整个窗口搬进内存。
-        : (await this.db.query<Row>(
+        observed = (await this.db.query<Row>(
           `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
           + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
           + `l.sampled_at AS sampled_at `
@@ -849,9 +854,10 @@ export class RuleEngineService {
           + `AND l.sampled_at >= ${tb.add(d.timeValue(window.startMillis))} `
           + `AND l.sampled_at < ${tb.add(d.timeValue(window.endMillis))} `
           + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC `
-          + `LIMIT ${telemetrySampleLimit}`,
+          + `LIMIT ${currentBudget}`,
           tb.bindings,
         )).rows
+      }
       // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
       // 按点位去重后的数量；同一 identifier 在窗口内多条也要算进去。
       // 当前值模式读的是 latest 快照，不是窗口采样，计数保持 0。
@@ -886,7 +892,8 @@ export class RuleEngineService {
       }
       // 基线采样必须按升序返回：连续窗口判定以末条样本为锚点，倒序会让
       // `first > start` 误判为不连续。该查询的 limit 取编译预算，与当前窗口一致。
-      if (baselineWindow !== null) {
+      const baselineBudget = Math.max(0, telemetrySampleLimit - baselineTelemetryPoints)
+      if (baselineWindow !== null && baselineBudget > 0) {
         const bb = d.bindings()
         const baselineNodes = nodeChunk.map((row) => bb.add(String(row.node_id ?? '')))
         const baselineRows = (await this.db.query<Row>(
@@ -898,7 +905,7 @@ export class RuleEngineService {
           + `AND l.sampled_at >= ${bb.add(d.timeValue(baselineWindow.startMillis))} `
           + `AND l.sampled_at < ${bb.add(d.timeValue(baselineWindow.endMillis))} `
           + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC `
-          + `LIMIT ${telemetrySampleLimit}`,
+          + `LIMIT ${baselineBudget}`,
           bb.bindings,
         )).rows
         baselineTelemetryPoints += baselineRows.length
