@@ -80,6 +80,14 @@ const EVENT_QUEUE_LIMIT = 1_000
 
 export class CollectionWorker {
   private readonly tasks = new Map<string, RunningTask>()
+  /**
+   * 已自行结束、等待下一次 tick 统一关闭连接的任务。
+   *
+   * 任务失败时 `.finally()` 会把自己从 `tasks` 删除；若同时直接关闭连接，可能
+   * 与 tick 正要为该设备启动的新任务竞争。先暂存到退休集合，由下一轮串行清理，
+   * 正常停机时 `dispose()` 也把它们纳入快照。
+   */
+  private readonly retired = new Set<RunningTask>()
   private ticking = false
 
   constructor(
@@ -101,6 +109,8 @@ export class CollectionWorker {
     try {
       const active = await this.store.active()
       const wanted = new Map(active.map((item) => [item.nodeId, item.revision]))
+      const retired = [...this.retired]
+      this.retired.clear()
       const stopped: RunningTask[] = []
       for (const [nodeId, task] of [...this.tasks]) {
         if (wanted.get(nodeId) !== task.revision) {
@@ -110,7 +120,7 @@ export class CollectionWorker {
           stopped.push(task)
         }
       }
-      await this.closeUnused(stopped)
+      await this.closeUnused([...retired, ...stopped])
       for (const item of active) {
         if (!this.tasks.has(item.nodeId)) this.start(item)
       }
@@ -121,11 +131,14 @@ export class CollectionWorker {
 
   /** 停止全部任务并关闭连接；worker 退出时调用。 */
   async dispose(): Promise<void> {
-    const tasks = [...this.tasks.values()]
+    // 自行结束的任务已经从活动表退休，但仍持有需要关闭的协议会话；停机快照
+    // 必须把两处合并，否则这些会话会活过整个 worker 生命周期。
+    const tasks = new Set([...this.tasks.values(), ...this.retired])
+    this.retired.clear()
     for (const task of tasks) task.controller.abort()
-    await Promise.all(tasks.map((task) => task.done))
+    await Promise.all([...tasks].map((task) => task.done))
     this.tasks.clear()
-    await this.closeUnused(tasks)
+    await this.closeUnused([...tasks])
   }
 
   /**
@@ -169,7 +182,10 @@ export class CollectionWorker {
         // 先落盘压缩缓冲残留的尾部样本，再移除任务；任务被取消也要走这一步，
         // 否则设备离线前的最后一段历史跟着任务一起丢。
         await this.flushHistory(task)
-        if (this.tasks.get(active.nodeId)?.controller === controller) this.tasks.delete(active.nodeId)
+        if (this.tasks.get(active.nodeId)?.controller === controller) {
+          this.tasks.delete(active.nodeId)
+          this.retired.add(task)
+        }
       })
     this.tasks.set(active.nodeId, task)
   }

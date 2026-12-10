@@ -211,6 +211,8 @@ function harness(options: {
   readonly pollAppendError?: Error
   /** 接管 worker 的睡眠计时，用可控时钟验证退避；只等待而不真正阻塞。 */
   readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
+  /** 记录协议会话关闭来源与连接编号，验证自行结束的任务没有泄漏连接。 */
+  readonly onClose?: (runtime: 'device' | 'plc', connectionId: string) => void
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
@@ -273,7 +275,9 @@ function harness(options: {
       return target
     },
   } as unknown as AssemblyViewService
-  const plc = { close: async () => undefined } as unknown as PlcRuntime
+  const plc = {
+    close: async (connectionId: string) => { options.onClose?.('plc', connectionId) },
+  } as unknown as PlcRuntime
   const devices = {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
     supportsEvents: () => options.supportsEvents ?? true,
@@ -309,7 +313,7 @@ function harness(options: {
         closed,
       }
     },
-    close: async () => undefined,
+    close: async (connectionId: string) => { options.onClose?.('device', connectionId) },
   } as unknown as DeviceClientRuntime
   const worker = new CollectionWorker(views, store, plc, devices, {
     tickIntervalMs: 0,
@@ -1011,6 +1015,24 @@ describe('CollectionWorker 事件订阅', () => {
       await waitFor(() => waits.some((millis) => millis >= fiveMinutes), '条件读取失败并进入完整周期退避')
     } finally {
       console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
+  test('采集任务自行失败后 dispose 仍关闭设备与 PLC 会话', async () => {
+    const closed: string[] = []
+    const { worker } = harness({
+      events: [],
+      pollAppendError: new Error('数据库暂时不可用'),
+      onClose: (runtime, connectionId) => closed.push(`${runtime}:${connectionId}`),
+    })
+    try {
+      await worker.tick()
+      // 让落库异常走完 collect → finally → 退休集合的现实路径。
+      await Bun.sleep(50)
+      await worker.dispose()
+      expect(closed).toEqual(['device:c-opcua', 'plc:c-opcua'])
+    } finally {
       await worker.dispose()
     }
   })
