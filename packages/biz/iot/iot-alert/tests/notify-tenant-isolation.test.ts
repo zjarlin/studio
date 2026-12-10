@@ -873,7 +873,8 @@ describe('解析：冻结 JVM 语义', () => {
     })
     expect(fallback.suppressed).toBe(false)
     expect(fallback.plans).toHaveLength(1)
-    expect(fallback.plans[0]?.level).toBe(0)
+    // 默认档只负责选择渠道；DeliveryPlan.level 仍是真实事件级别。
+    expect(fallback.plans[0]?.level).toBe(3)
 
     // 精确档存在时不能被默认档重复投递。
     const db2 = sqliteDb()
@@ -929,6 +930,81 @@ describe('解析：冻结 JVM 语义', () => {
       tenantId: '2003',
       level: 3,
       labels: { ruleCode: 'ANY_RULE' },
+      variables: {},
+    })
+    expect(result.plans).toHaveLength(1)
+    expect(result.plans[0]?.recipient).toBe('1001')
+  })
+
+  test('matchConditions 按冻结 JVM 的顶层字面键比较，不展开 match 对象或 level 数组', async () => {
+    async function resolveWith(
+      conditions: Record<string, unknown>,
+      labels: Record<string, string> = {},
+    ): Promise<number> {
+      const db = sqliteDb()
+      const { repository, resolver } = services(db)
+      const groupId = await repository.saveGroup({ name: '语义组', status: 1 }, '2003')
+      await repository.saveMember({
+        groupId,
+        memberType: 'USER',
+        memberId: '1001',
+        channel: 4,
+        mobileOverride: 'ops@example.com',
+      }, '2003')
+      await repository.savePolicy({
+        name: `语义-${JSON.stringify(conditions)}`,
+        status: 1,
+        matchConditions: { ...conditions, groupIds: [groupId] },
+        channels: [{ level: 3, channel: 4, templateCode: null }],
+      }, '2003')
+      return (await resolver.resolve({
+        eventId: 'evt-match-semantics',
+        tenantId: '2003',
+        level: 3,
+        labels,
+        variables: {},
+      })).plans.length
+    }
+
+    expect(await resolveWith({ level: 3 })).toBe(1)
+    expect(await resolveWith({ level: [3] })).toBe(0)
+    expect(await resolveWith({ ruleCodes: 'ANY_RULE' })).toBe(1)
+    expect(await resolveWith({ ruleCodes: ['OTHER_RULE'] }, { ruleCode: 'ANY_RULE' })).toBe(0)
+    expect(await resolveWith({ match: {} })).toBe(0)
+    expect(await resolveWith({ match: 'RUN' }, { match: 'RUN' })).toBe(1)
+  })
+
+  test('同一收件人经多个通知组展开时，同一渠道只投递一次', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const first = await repository.saveGroup({ name: '白班组', status: 1 }, '2003')
+    const second = await repository.saveGroup({ name: '夜班组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId: first,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: 'ops@example.com',
+    }, '2003')
+    await repository.saveMember({
+      groupId: second,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: 'ops@example.com',
+    }, '2003')
+    await repository.savePolicy({
+      name: '双组值班',
+      status: 1,
+      matchConditions: { groupIds: [first, second] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-dedup-recipient',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
       variables: {},
     })
     expect(result.plans).toHaveLength(1)

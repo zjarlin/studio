@@ -95,6 +95,10 @@ export class NotifyResolveService {
         : policy.channels.filter((channel) => Number(channel.level) === 0)
       for (const channel of selected) {
         if (!NOTIFY_CHANNEL_VALUES.has(Number(channel.channel))) continue
+        // 冻结基线在单个渠道内对解析后的收件人执行 `distinct()`：同一用户经多个
+        // 通知组或角色展开时只投递一次。集合只放行当前渠道，不跨渠道吞掉合法的
+        // 短信 / 邮件 / 站内信 / WS 多通道组合。
+        const deliveredRecipients = new Set<string>()
         for (const member of members) {
           // ROLE 成员必须展开成具体用户：旧实现把角色 id 当 memberId 传给
           // resolveContact，于是 channel=1/2 去 `system_role` 查不存在的 mobile/email
@@ -108,6 +112,8 @@ export class NotifyResolveService {
           for (const target of targets) {
             const recipient = await this.resolveContact(target, channel.channel, tenantId)
             if (recipient === null || recipient === '') continue
+            if (deliveredRecipients.has(recipient)) continue
+            deliveredRecipients.add(recipient)
             const template = await this.templateContent(channel.templateCode, channel.channel)
             // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
             // 若策略误把它选成正文模板，这里必须先把 {{content}} 解析成规则渲染出的告警正文，
@@ -126,7 +132,9 @@ export class NotifyResolveService {
             plans.push({
               eventId: event.eventId,
               policyId: policy.id === undefined ? '' : String(policy.id),
-              level: channel.level,
+              // DeliveryPlan 的 level 描述事件级别；默认档 channel.level=0 只参与
+              // 渠道选择，不能把真实告警级别改写成 0。
+              level: event.level,
               channel: channel.channel,
               recipient,
               message,
@@ -144,29 +152,31 @@ export class NotifyResolveService {
 
   /** JVM `NotifyPolicyService.matches` 的键口径。 */
   private matches(conditions: Record<string, unknown>, event: NotifyEvent): boolean {
-    const level = conditions.level
-    if (level !== undefined && level !== null) {
-      const accepted = Array.isArray(level) ? level : [level]
-      if (!accepted.some((value) => numericValue(value) === event.level)) return false
-    }
-    const ruleCodes = conditions.ruleCodes
-    if (ruleCodes !== undefined && ruleCodes !== null) {
-      const accepted = Array.isArray(ruleCodes) ? ruleCodes.map(textValue) : [textValue(ruleCodes)]
-      // 冻结 JVM `matchesRuleCodes()`：空数组表示「不限制规则」，而不是「不接受任何
-      // 规则」。旧告警配置转换后会保留 `ruleCodes: []`，若把它当空集合排除，整条
-      // 通知策略会静默失效，告警产生后短信、邮件、站内信和 WebSocket 全都不会投递。
-      if (accepted.length > 0) {
-        const code = event.labels?.ruleCode ?? event.variables?.ruleCode
-        if (code === undefined || !accepted.includes(textValue(code))) return false
+    const entries = Object.entries(conditions)
+    if (entries.length === 0) return true
+    return entries.every(([key, expected]) => {
+      if (key === 'groupIds') return true
+      if (key === 'level') {
+        // 冻结 JVM 写的是 `expected?.toString() == event.level.toString()`。`null`
+        // 或数组（例如 `[3]` / `[]`）都不会等于标量事件级别。
+        return expected !== null
+          && expected !== undefined
+          && kotlinStringOf(expected) === String(event.level)
       }
-    }
-    const match = conditions.match
-    if (match !== undefined && match !== null && typeof match === 'object' && !Array.isArray(match)) {
-      for (const [key, expected] of Object.entries(match as Record<string, unknown>)) {
-        if (textValue(event.labels?.[key] ?? '') !== textValue(expected)) return false
+      if (key === 'ruleCodes') {
+        // 只有集合参与规则编码匹配；非集合视为未限定。空集合同样表示不限制规则。
+        if (!Array.isArray(expected)) return true
+        const codes = expected
+          .filter((value) => value !== null && value !== undefined)
+          .map((value) => String(value))
+        if (codes.length === 0) return true
+        return codes.includes(event.labels?.ruleCode ?? '')
       }
-    }
-    return true
+      // 其它键（包括名为 `match` 的键）按事件标签字面比较，不做嵌套展开。
+      const actual = event.labels?.[key] ?? null
+      const wanted = expected === null || expected === undefined ? null : kotlinStringOf(expected)
+      return actual === wanted
+    })
   }
 
   /**
@@ -455,6 +465,21 @@ function matchesActiveAlarm(
   const expectedLevel = source.level
   if (expectedLevel === undefined || expectedLevel === null) return true
   return numericValue(alarm.alarmLevel) === numericValue(expectedLevel)
+}
+
+/** Kotlin `Any.toString()` 的 JSON 值近似：数组 `[a, b]`，映射 `{k=v}`。 */
+function kotlinStringOf(value: unknown): string {
+  const token = jsonTokenText(value)
+  if (token !== undefined) return token
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => kotlinStringOf(item)).join(', ')}]`
+  }
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => `${key}=${kotlinStringOf(item)}`)
+      .join(', ')}}`
+  }
+  return String(value)
 }
 
 /** 保真数字标记 → 原文，其余值按 JS 字符串规则。 */
