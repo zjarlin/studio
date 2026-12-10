@@ -815,6 +815,36 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
     })
     expect(result.plans).toEqual([])
   })
+
+  test('不存在的用户编号可作外部收件人，使用本租户成员覆盖值直接投递', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '外部联系人组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId,
+      memberType: 'USER',
+      memberId: '999999',
+      channel: 1,
+      mobileOverride: '13800009999',
+    }, '2003')
+    await repository.savePolicy({
+      name: '外部短信',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId] },
+      channels: [{ level: 3, channel: 1, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-external-contact',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans).toHaveLength(1)
+    expect(result.plans[0]?.recipient).toBe('13800009999')
+    expect(result.plans[0]?.channel).toBe(1)
+  })
 })
 
 describe('解析：冻结 JVM 语义', () => {

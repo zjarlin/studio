@@ -284,14 +284,14 @@ export class NotifyResolveService {
   private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
     const d = this.dialect
     const b = d.bindings()
-    const where = `${d.idEquals('id', String(member.memberId), b)} `
-      + `AND ${d.visibleTenantOf('tenant_id', tenantId, b)}`
+    const memberPredicate = d.idEquals('id', String(member.memberId), b)
     if (member.memberType === 'ROLE') {
       // `system_role` 没有 mobile/email 列；带覆盖值的 ROLE 到这里时只要
       // 校验角色归属，联系方式就是覆盖值本身。无覆盖值的 ROLE 在上游
       // 已展开成 USER，不会落到这一支。
       const { rows } = await this.db.query<Record<string, unknown>>(
-        `SELECT ${d.idColumn('id', 'id')} FROM system_role WHERE ${where} LIMIT 1`,
+        `SELECT ${d.idColumn('id', 'id')} FROM system_role WHERE ${memberPredicate} `
+          + `AND ${d.visibleTenantOf('tenant_id', tenantId, b)} LIMIT 1`,
         b.bindings,
       )
       if (rows.length === 0) return null
@@ -301,15 +301,31 @@ export class NotifyResolveService {
     // 驱动按 double 读回会把 19 位雪花号截成 `…000`（实测
     // `2080523674778288136` → `2080523674778288000`），发送器再用
     // `Number(recipient)` 定向时投给不存在的 id。必须走方言的精确文本列。
+    const override = this.overrideOf(member, channel)
     const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : d.idColumn('id')
     const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT ${column} AS contact FROM system_users WHERE ${where} LIMIT 1`,
+      `SELECT ${column} AS contact, ${d.idColumn('tenant_id', 'tenant_id')} `
+        + `FROM system_users WHERE ${memberPredicate} LIMIT 1`,
       b.bindings,
     )
-    if (rows.length === 0) return null
-    const override = this.overrideOf(member, channel)
+    const row = rows[0]
+    if (row === undefined) {
+      // 真正不存在的用户编号代表外部收件人；覆盖值由当前可见通知组持有，可直接投递。
+      // 站内信/WS 没有覆盖值时仍返回 null。
+      return override
+    }
+    const ownerTenant = row.tenant_id === null || row.tenant_id === undefined
+      ? null
+      : String(row.tenant_id)
+    const visible = tenantId === null
+      ? ownerTenant === null
+      : ownerTenant === null || ownerTenant === String(tenantId)
+    if (!visible) {
+      // user id 已属于另一个租户时仍拒绝，不能靠覆盖值把别租户真实用户变成收件人。
+      return null
+    }
     if (override !== null) return override
-    const value = rows[0]?.contact
+    const value = row.contact
     return value === null || value === undefined ? null : String(value)
   }
 
