@@ -32,6 +32,19 @@ function memoryDb(): { db: RetentionDb; raw: Database } {
     payload TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL
   )`)
+  raw.run(`CREATE TABLE iot_observed_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    received_at TIMESTAMP NOT NULL,
+    rule_dispatched_at TIMESTAMP
+  )`)
+  raw.run(`CREATE TABLE iot_rule_event_consume (
+    observed_event_id INTEGER NOT NULL,
+    rule_version_id INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    consumed_at TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL,
+    PRIMARY KEY(observed_event_id, rule_version_id)
+  )`)
   // `RetentionDb` 的 `dialect` 是**方法**（`grm-db` 的 `Db.dialect()`，惰性建池）；
   // `query()` 回的是 `DbQueryResult`（只有 `rowCount`，没有 `ts-grm-ext` 垫片的
   // `affected` 别名）。两者都是本次迁移的口径，替身照抄。
@@ -64,6 +77,29 @@ function outbox(raw: Database, daysAgo: number): void {
   raw.run('INSERT INTO iot_alarm_event_outbox(event_type, payload, created_at) VALUES (?, ?, ?)',
     ['ALARM', '{}', NOW - daysAgo * DAY])
 }
+
+/** 插一条已观测事件；未派发行永远不进入保留期删除。 */
+function observed(raw: Database, daysAgo: number, dispatched = true, versions = 1): number {
+  const result = raw.run(
+    'INSERT INTO iot_observed_event(received_at, rule_dispatched_at) VALUES (?, ?)',
+    [NOW - daysAgo * DAY, dispatched ? NOW - daysAgo * DAY : null],
+  )
+  const id = Number(result.lastInsertRowid)
+  for (let version = 1; version <= versions; version += 1) {
+    raw.run(
+      `INSERT INTO iot_rule_event_consume(
+         observed_event_id, rule_version_id, state, consumed_at, updated_at
+       ) VALUES (?, ?, 'COMPLETED', ?, ?)`,
+      [id, version, NOW - daysAgo * DAY, NOW - daysAgo * DAY],
+    )
+  }
+  return id
+}
+
+const observedCount = (raw: Database): number =>
+  (raw.query('SELECT COUNT(*) AS n FROM iot_observed_event').get() as { n: number }).n
+const consumeCount = (raw: Database): number =>
+  (raw.query('SELECT COUNT(*) AS n FROM iot_rule_event_consume').get() as { n: number }).n
 
 const historyCount = (raw: Database): number =>
   (raw.query('SELECT COUNT(*) AS n FROM iot_aggregate_telemetry').get() as { n: number }).n
@@ -102,6 +138,46 @@ describe('聚合留存清理（SQLite）', () => {
     insert()
     expect(await pruneAggregates(db, 180, NOW)).toBe(2_500)
     expect(historyCount(raw)).toBe(0)
+  })
+
+  test('事件只删已派发的旧行，未派发旧行与截止边界都保留', async () => {
+    const { db, raw } = memoryDb()
+    observed(raw, 179, true, 2) // 保留
+    observed(raw, 180, true) // `received_at < cutoff`：保留
+    const oldDispatched = observed(raw, 181, true, 2) // 事件与两条账本都删
+    observed(raw, 181, false, 0) // 没派发：留给补扫，也没有消费账本
+    const oldUndispatched = Number((raw.query(
+      'SELECT id FROM iot_observed_event WHERE rule_dispatched_at IS NULL',
+    ).get() as { id: number }).id)
+    expect(await pruneAggregates(db, 180, NOW)).toBe(1)
+    expect(observedCount(raw)).toBe(3)
+    expect(consumeCount(raw)).toBe(3)
+    expect(raw.query('SELECT id FROM iot_observed_event WHERE id = ?').get(oldDispatched)).toBeNull()
+    expect(raw.query('SELECT id FROM iot_observed_event WHERE id = ?').get(oldUndispatched)).not.toBeNull()
+  })
+
+  test('事件跨多批删到底，并同步清理所有规则版本的账本', async () => {
+    const { db, raw } = memoryDb()
+    raw.transaction(() => {
+      for (let index = 0; index < 1_200; index += 1) observed(raw, 200, true, 1)
+    })()
+    expect(observedCount(raw)).toBe(1_200)
+    expect(await pruneAggregates(db, 180, NOW)).toBe(1_200)
+    expect(observedCount(raw)).toBe(0)
+    expect(consumeCount(raw)).toBe(0)
+  })
+
+  test('上一轮删账本失败留下的孤儿会在下一轮清掉', async () => {
+    const { db, raw } = memoryDb()
+    raw.run(
+      `INSERT INTO iot_rule_event_consume(
+         observed_event_id, rule_version_id, state, consumed_at, updated_at
+       ) VALUES (99991, 1, 'COMPLETED', ?, ?)`,
+      [NOW - 200 * DAY, NOW - 200 * DAY],
+    )
+    expect(consumeCount(raw)).toBe(1)
+    expect(await pruneAggregates(db, 180, NOW)).toBe(0)
+    expect(consumeCount(raw)).toBe(0)
   })
 
   test('清理是幂等的：再跑一轮删 0 行', async () => {
@@ -168,8 +244,8 @@ describe('保留期循环（Kotlin `AggregateRetentionStarter` 的等价物）',
     const deadline = Date.now() + 3_000
     while (handle.runs() === 0 && Date.now() < deadline) await Bun.sleep(10)
     await handle.dispose()
-    expect(logs).toContainEqual({ level: 'error', message: '聚合数据保留期清理失败' })
-    expect(logs).toContainEqual({ level: 'info', message: '聚合遥测清理完成' })
+    expect(logs).toContainEqual({ level: 'error', message: '运行期数据保留期清理失败' })
+    expect(logs).toContainEqual({ level: 'info', message: '运行期数据保留期清理完成' })
     expect(handle.runs()).toBeGreaterThanOrEqual(1)
   })
 
@@ -187,6 +263,8 @@ describe('PG 分支的语句形状', () => {
    */
   function recording(): { db: RetentionDb; statements: { text: string; params: readonly unknown[] }[] } {
     const statements: { text: string; params: readonly unknown[] }[] = []
+    let outboxSelects = 0
+    let observedSelects = 0
     return {
       statements,
       db: {
@@ -203,11 +281,16 @@ describe('PG 分支的语句形状', () => {
               rowCount: 2,
             }
           }
-          // 之后的分批删除：第一批给一行、第二批给空，退出循环。
-          const isSelect = /^\s*SELECT/i.test(text)
-          const already = statements.filter((item) => item.text.startsWith('SELECT id FROM')).length
-          if (isSelect) {
-            return { rows: (already === 1 ? [{ id: 1 }] : []) as R[], rowCount: 1 }
+          if (text.startsWith('SELECT id FROM iot_observed_event')) {
+            const rows = observedSelects++ === 0 ? [{ id: '9007199254740993' }] : []
+            return { rows: rows as R[], rowCount: rows.length }
+          }
+          if (text.startsWith('SELECT c.observed_event_id FROM iot_rule_event_consume')) {
+            return { rows: [] as R[], rowCount: 0 }
+          }
+          if (text.startsWith('SELECT id FROM iot_alarm_event_outbox')) {
+            const rows = outboxSelects++ === 0 ? [{ id: 1 }] : []
+            return { rows: rows as R[], rowCount: rows.length }
           }
           return { rows: [] as R[], rowCount: 1 }
         },
@@ -237,10 +320,24 @@ describe('PG 分支的语句形状', () => {
     for (const statement of deleteStatements) {
       // `?` 全部翻成 `$n`：PG 不认 `?`。
       expect(statement.text).not.toContain('?')
-      expect(statement.text).toMatch(/created_at < \$1 AND id IN \(\$2\)/)
+    }
+    for (const statement of deleteStatements.filter((item) => item.text.includes('iot_alarm_event_outbox'))) {
       // 第一个绑定值是截止时间（ISO），第二个才是 id。
+      expect(statement.text).toMatch(/created_at < \$1 AND id IN \(\$2\)/)
       expect(statement.params[0]).toBe(new Date(NOW - 30 * DAY).toISOString())
       expect(statement.params[1]).toBe(1)
     }
+
+    const eventSelect = statements.find((item) => item.text.startsWith('SELECT id FROM iot_observed_event'))
+    expect(eventSelect?.text).toContain('rule_dispatched_at IS NOT NULL')
+    expect(eventSelect?.text).toMatch(/received_at < \$1 ORDER BY id LIMIT 1000$/)
+    const eventDelete = statements.find((item) => item.text.startsWith('DELETE FROM iot_observed_event'))
+    expect(eventDelete?.text).toBe('DELETE FROM iot_observed_event WHERE id IN ($1)')
+    expect(eventDelete?.params).toEqual(['9007199254740993'])
+    const ledgerDelete = statements.find(
+      (item) => item.text.startsWith('DELETE FROM iot_rule_event_consume') && item.params.length === 1,
+    )
+    expect(ledgerDelete?.text).toBe('DELETE FROM iot_rule_event_consume WHERE observed_event_id IN ($1)')
+    expect(ledgerDelete?.params).toEqual(['9007199254740993'])
   })
 })
