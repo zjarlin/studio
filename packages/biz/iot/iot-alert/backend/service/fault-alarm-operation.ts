@@ -141,6 +141,22 @@ export const processFaultAlarm: ContractOperationHandler = async (
   if (row.processStatus === PROCESSED) {
     throw businessError(IOT_FAULT_ALARM_PROCESSED, 'IoT 故障告警已处理')
   }
+  // 请求体显式指定负责人时，目标用户必须属于当前访问租户。读侧为对齐 JVM
+  // 仍会展开历史跨租户负责人；若写侧不拦，请求即可先用别租户用户 id 落库，
+  // 再从同一条响应里读回对方资料。未显式提交 processor 时不改原“当前用户”语义。
+  if (processor !== undefined && tenantId !== null) {
+    const users = await db
+      .selects<{ readonly id: unknown; readonly tenantId: unknown }>('SystemUser', ['id', 'tenantId'])
+      .whereIn('id', [processorId])
+    const processorTenant = users[0]?.tenantId
+    if (
+      processorTenant === null
+      || processorTenant === undefined
+      || String(processorTenant) !== String(tenantId)
+    ) {
+      throw platformError('validation', '关联的负责人不存在或不可用')
+    }
+  }
   const now = currentTimestamp()
   // 读侧已按租户过滤，写侧也必须带同一守卫：查询与更新之间不能仅凭全局唯一 id
   // 扩大作用范围，后续复用该操作时也不会留下跨租户写窗口。

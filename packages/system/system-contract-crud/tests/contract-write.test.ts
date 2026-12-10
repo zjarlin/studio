@@ -1096,6 +1096,58 @@ describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () =
     expect(String((await storedRow(spec, id, ['tenantId']))?.tenantId)).toBe('2002')
   }, 60_000)
 
+  test('processorId 不能写入其他租户用户，且所有写入口都被拦住', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const ownProcessor = '9223372036854775806'
+    const foreignProcessor = '9223372036854775807'
+    const sql = database.db.connection()
+    for (const [id, tenantId, username] of [
+      [ownProcessor, '2002', 'zz-processor-own'],
+      [foreignProcessor, '3000', 'zz-processor-foreign'],
+    ] as const) {
+      await sql.query(
+        `INSERT INTO system_users(id, create_time, update_time, tenant_id, status, user_type, username, nickname)
+         VALUES ($1, now(), now(), $2, 0, 1, $3, $3)
+         ON CONFLICT (id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id`,
+        [id, tenantId, username],
+      )
+    }
+
+    const foreignMarkers = [
+      'zzprocessor-create-foreign',
+      'zzprocessor-upsert-foreign',
+      'zzprocessor-import-foreign',
+    ]
+    await expect(harness.write.create(adminContext(), spec, {
+      alarmContent: foreignMarkers[0], processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(harness.write.upsert(adminContext(), spec, {
+      alarmContent: foreignMarkers[1], processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(harness.write.insertRows(adminContext(), spec, [{
+      alarmContent: foreignMarkers[2], processorId: foreignProcessor,
+    }], false)).rejects.toThrow('关联的负责人不存在或不可用')
+    for (const marker of foreignMarkers) {
+      expect(await read.listByCondition(spec, { alarmContent: marker }, '2002')).toEqual([])
+    }
+
+    const created = await harness.write.create(adminContext(), spec, {
+      alarmContent: 'zzprocessor-own', processorId: ownProcessor,
+    })
+    const id = String(created.id)
+    expect(created.processorId).toBe(ownProcessor)
+
+    await expect(harness.write.update(adminContext(), spec, {
+      id, processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(harness.write.upsert(adminContext(), spec, {
+      id, processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+
+    const stored = await storedRow(spec, id, ['processorId'])
+    expect(String(stored?.processorId)).toBe(ownProcessor)
+  }, 60_000)
+
   test('`delete` 别人的行 → `false`（JVM 两侧一致：回 false，不动库）', async () => {
     const spec = specOfCode('iotFaultAlarm')
     const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzd2' })

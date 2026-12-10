@@ -188,12 +188,12 @@ export const ASSOCIATION_PROPERTIES: Readonly<Record<string, readonly string[]>>
  *
  * 为什么当初会写 `'tenantId'`：那一批 `ASSOCIATION_SCOPE` 是一起加的，而
  * `system_users` 是唯一「有 `tenant_id` 列、却在 JVM 上**不**按它过滤」的关联目标。
- * 加过滤的动机（防越权读）在别处成立，在这一位不成立 —— 因为**外键本身**就是
- * 服务端写的：`processor_id` 由 `/iot/fault-alarm/process` 从令牌里取，不来自请求体。
- * 所以「按外键直取」不构成越权；`tenant_id` 与告警行不一致只说明那个人事后搬过租户，
- * 而 JVM 的语义是「负责人是谁就显示谁」。
+ * 这些历史行可能来自负责人事后搬租户，JVM 的读取语义是「负责人是谁就显示谁」。
  *
- * 判据一律是「同一请求两端同结果」，不是「哪种更安全」。真要收紧，得先改 JVM。
+ * 契约后来也把 `processorId` 声明成可写，单靠读取侧不过滤就会形成越权写：
+ * 请求先写别租户用户 id，再从同一响应读回对方资料。因此写侧已在
+ * `contract-write.ts` 与告警处理动作里校验负责人属于当前租户；这里仍保持历史
+ * 读取兼容，不回改 JVM 已返回过的记录。
  */
 export const ASSOCIATION_SCOPE: Readonly<Record<string, {
   readonly deleted: string | null

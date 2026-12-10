@@ -28,10 +28,27 @@ interface Recorder {
   readonly updates: { model: string; where?: Record<string, unknown>; set?: Record<string, unknown> }[]
 }
 
-/** 假库：`pages()` 按 filters 命中，`updates()` 记账。 */
-function fakeDb(rows: readonly AlarmRow[]): { db: ContractOperationDb; recorder: Recorder } {
+interface UserRow {
+  readonly id: string
+  readonly tenantId: string | null
+}
+
+/** 假库：`pages()` 按 filters 命中，`selects()` 读用户归属，`updates()` 记账。 */
+function fakeDb(
+  rows: readonly AlarmRow[],
+  users: readonly UserRow[] = [],
+): { db: ContractOperationDb; recorder: Recorder } {
   const recorder: Recorder = { updates: [] }
   const db = {
+    selects(model: string, _properties: readonly string[]) {
+      return {
+        async whereIn(property: string, ids: readonly unknown[]) {
+          if (model !== 'SystemUser' || property !== 'id') return []
+          const wanted = new Set(ids.map(String))
+          return users.filter((row) => wanted.has(String(row.id)))
+        },
+      }
+    },
     pages() {
       return {
         async page(query: { readonly filters: readonly Record<string, unknown>[]; readonly limit: number }) {
@@ -181,13 +198,30 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
     expect('creator' in set).toBe(false)
   })
 
-  test('给了 processor 就用它的 id（不走当前用户）', async () => {
-    const { db, recorder } = fakeDb([{ id: '1', tenantId: '2002', deleted: 0, processStatus: null }])
+  test('给了 processor 且属于当前租户时用它的 id（不走当前用户）', async () => {
+    const { db, recorder } = fakeDb(
+      [{ id: '1', tenantId: '2002', deleted: 0, processStatus: null }],
+      [{ id: '777', tenantId: '2002' }],
+    )
     await processFaultAlarm(db, contextOf('2002', 42), {
       id: '1', processDescription: 'x', processor: { id: 777 },
     })
     expect(recorder.updates[0]?.set?.['processorId']).toBe('777')
     expect(recorder.updates[0]?.set?.['updater']).toBe('42')
+  })
+
+  test('processor 指向不存在或别的租户用户时 400，且不发 update', async () => {
+    const { db, recorder } = fakeDb(
+      [{ id: '1', tenantId: '2002', deleted: 0, processStatus: null }],
+      [{ id: '778', tenantId: '3000' }],
+    )
+    await expect(processFaultAlarm(db, contextOf('2002', 42), {
+      id: '1', processDescription: 'x', processor: { id: 778 },
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(processFaultAlarm(db, contextOf('2002', 42), {
+      id: '1', processDescription: 'x', processor: { id: 779 },
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    expect(recorder.updates).toHaveLength(0)
   })
 
   test('匿名 401，且不发语句', async () => {

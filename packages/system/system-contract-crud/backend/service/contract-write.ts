@@ -190,6 +190,20 @@ const ALERT_CONFIG_EDGES: readonly {
 const CROSS_TENANT_MESSAGE = '您无权操作其他租户的数据'
 
 /**
+ * 请求体可以写 `processorId` 的模型。
+ *
+ * 读侧为了对齐 JVM，历史跨租户负责人仍会展开；写侧不能让当前租户新建或修改出
+ * 这种外键，否则随后同一条响应就会把别租户的用户资料带出来。
+ */
+const PROCESSOR_ID_WRITE_GUARDS: ReadonlySet<string> = new Set([
+  'iotFaultAlarm',
+  'powerFaultPrediction',
+])
+
+/** 关联负责人不存在或不可见时的 400 文案。 */
+const PROCESSOR_NOT_VISIBLE = '关联的负责人不存在或不可用'
+
+/**
  * 契约驱动的**写侧服务**。
  *
  * 与读侧同样用**类自身**做 DI token（页面契约已被前端 HTTP 适配器占用，
@@ -544,6 +558,7 @@ export class ContractWriteService {
     edges: ReadonlyMap<string, readonly string[]>,
     tenantId: string | null,
   ): Promise<void> {
+    await this.guardProcessorReference(session, spec, values, tenantId)
     const id = values.get('id')
     await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
     await this.writeEdges(session, String(id), edges, tenantId)
@@ -661,6 +676,7 @@ export class ContractWriteService {
       await this.runBeforeWrite(spec, 'upsert', values)
       const record = this.insertRecordOf(spec, values)
       const result = await this.db.transaction(async (session) => {
+        await this.guardProcessorReference(session, spec, values, tenantId)
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
         await this.writeEdges(session, id, edges, tenantId)
         await this.runAfterWrite(spec, 'upsert', values)
@@ -686,6 +702,7 @@ export class ContractWriteService {
         // 仍在，INSERT 会撞主键并回滚 —— 与 JVM 的 500 同一结果。
         const values = this.newUpsertValuesOf(spec, draft, submittedId, audit, tenantId, now)
         await this.runBeforeWrite(spec, 'upsert', values)
+        await this.guardProcessorReference(session, spec, values, tenantId)
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
         await this.writeEdges(session, submittedId, edges, tenantId)
         await this.runAfterWrite(spec, 'upsert', values)
@@ -698,6 +715,7 @@ export class ContractWriteService {
       }
 
       await this.guardTenant(spec, existing.tenantId, tenantId)
+      await this.guardProcessorReference(session, spec, draft, tenantId)
       const { update, values } = this.existingUpsertValuesOf(
         spec,
         draft,
@@ -794,6 +812,7 @@ export class ContractWriteService {
         return 0
       }
       await this.guardTenant(spec, current.tenantId, tenantId)
+      await this.guardProcessorReference(session, spec, patch, tenantId)
 
       // 业务规则要的是「这一行**将要**长什么样」：库里现值 ∪ 本次提交。
       // 只在真有规则时才多读一次整行 —— 没有规则的 16 个模型仍然是一条 UPDATE。
@@ -1239,6 +1258,41 @@ export class ContractWriteService {
       return
     }
     await this.db.deletesIn(session, model).whereIn('id', ids)
+  }
+
+  /**
+   * 告警 / 预测的负责人外键必须是当前访问租户可见的用户。
+   *
+   * 读侧 `systemUser` 刻意不按租户过滤，因为 JVM 会把历史告警跨租户负责人的
+   * 整份 DTO 展开出来；写侧若不拦，当前租户就能先写一个别租户用户 id，再从
+   * 同一条响应里读出对方的密码、手机号和邮箱。访问租户为空表示不按租户收窄，
+   * 保留全局管理语义；租户行与用户行都在同一事务内加锁复核。
+   */
+  private async guardProcessorReference(
+    session: OrmSession,
+    spec: ContractCrudSpec,
+    values: Draft,
+    tenantId: string | null,
+  ): Promise<void> {
+    if (!PROCESSOR_ID_WRITE_GUARDS.has(spec.modelCode)) return
+    const submitted = values.get('processorId')
+    if (submitted === null || submitted === undefined) return
+    if (tenantId === null) return
+    const statement = this.lockingSelectOfModel(
+      ASSOCIATION_MODELS.systemUser,
+      ['id', 'tenantId'],
+      [String(submitted)],
+    )
+    const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+    const rowTenant = result.rows[0]?.tenantId
+    if (
+      rowTenant !== null
+      && rowTenant !== undefined
+      && String(rowTenant) === String(tenantId)
+    ) {
+      return
+    }
+    throw platformError('validation', PROCESSOR_NOT_VISIBLE)
   }
 
   /**
