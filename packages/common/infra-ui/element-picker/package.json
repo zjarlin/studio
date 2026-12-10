@@ -1,6 +1,6 @@
 {
   "name": "@zjarlin/element-picker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "浏览器元素拾取 → 源码定位：编译期把模板元素位置写进 DOM，运行期提供 Chrome 式拾取器与 Vue 组件链解析（无业务符号，可直接被任何 Vite + Vue 项目依赖）",
   "repository": {
     "type": "git",
@@ -82,6 +82,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepublishOnly": "node scripts/build.mjs",
-    "check:dist": "node scripts/check-dist.mjs"
+    "check:dist": "node scripts/check-dist.mjs",
+    "test": "node --test opener/tests/extension.test.mjs && bun test tests/editor-target.test.mjs opener/tests/link-contract.test.mjs opener/tests/uri-args.test.mjs"
   }
 }

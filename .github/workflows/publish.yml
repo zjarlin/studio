@@ -1,0 +1,98 @@
+# 发布 studio 里可独立发布的包，走 GitHub OIDC Trusted Publishing（无长期 token）。
+#
+# 触发：推 `element-picker-v*` tag，或手动 workflow_dispatch。
+# 注意：本文件会被 GitLab → GitHub 的 push mirror 同步到 zjarlin/studio。
+name: Publish
+
+on:
+  push:
+    tags: ["element-picker-v*"]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "包目录（相对仓库根）"
+        required: true
+        default: "packages/common/infra-ui/element-picker"
+      dist_tag:
+        description: "npm dist-tag"
+        required: false
+        default: "latest"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PKG_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.package || 'packages/common/infra-ui/element-picker' }}
+      DIST_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.dist_tag || 'latest' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # Trusted publishing 要求 npm >= 11.5.1；Node 22 自带 10.x。
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm install -g npm@11.21.3
+          npm --version
+
+      - name: Verify tag matches version
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./${PKG_DIR}/package.json').version")"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            test "${GITHUB_REF_NAME}" = "element-picker-v${version}" || {
+              echo "tag ${GITHUB_REF_NAME} 与版本 element-picker-v${version} 不一致"; exit 1; }
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+        id: meta
+
+      # 只装这个包构建/测试所需的依赖：不跑整个 87 包工作区的安装。
+      - name: Install package dependencies
+        working-directory: ${{ env.PKG_DIR }}
+        run: npm install --no-save --no-package-lock --no-audit --no-fund typescript@6.0.3 @types/node@24.19.4 vue@3.5.24
+
+      - name: Typecheck
+        working-directory: ${{ env.PKG_DIR }}
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Test
+        working-directory: ${{ env.PKG_DIR }}
+        run: |
+          node --test opener/tests/extension.test.mjs
+          bun test tests/editor-target.test.mjs opener/tests/link-contract.test.mjs opener/tests/uri-args.test.mjs
+
+      - name: Build
+        working-directory: ${{ env.PKG_DIR }}
+        run: node scripts/build.mjs
+
+      - name: Publish (OIDC)
+        working-directory: ${{ env.PKG_DIR }}
+        run: |
+          set -euo pipefail
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            echo "skip ${name}@${version}（registry 上已存在）"
+            exit 0
+          fi
+          npm publish --access public --tag "${DIST_TAG}" --provenance
