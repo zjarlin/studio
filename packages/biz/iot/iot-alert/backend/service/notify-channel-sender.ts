@@ -83,13 +83,17 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
     const id = legacyIdGenerator.next()
     const template = await this.templateContent(tenantId)
     const content = template === null ? plan.message : renderNotifyTemplate(template, { content: plan.message })
+    // 冻结 `NotifyMessagePublisherImpl.publishInCurrentTransaction()` 以策略编号作
+    // sourceId，actorUserId 为空，因此 creator/updater 保持 NULL；收件用户只写 user_id。
+    const policyId = String(plan.policyId ?? '')
+    const sourceId = /^\d+$/.test(policyId) ? policyId : null
     try {
       await this.db.query(
         d.sql(
           `INSERT INTO system_user_message(id, create_time, update_time, creator, updater, `
           + `tenant_id, user_id, type, source_id, urgent_status, title, content, params, read_status, read_time) `
-          + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(userId)},${b.add(userId)},`
-          + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(null)},${b.add(null)},`
+          + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(null)},${b.add(null)},`
+          + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(sourceId)},${b.add(null)},`
           // PG 上 content 是 VARCHAR(255)、params 是 JSONB：模板渲染出的告警正文会
           // 撑爆前者（22001），JS 字符串直接绑后者会报 42804。SQLite 侧两列是 TEXT，
           // 只需截断、不需要 cast。占位符由 b.add 生成，jsonSlot 只追加 ::jsonb，
@@ -116,7 +120,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
       const d = this.dialect
       const b = d.bindings()
       const { rows } = await this.db.query<Record<string, unknown>>(
-        `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} AND status = 1 LIMIT 1`,
+        `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} LIMIT 1`,
         b.bindings,
       )
       const content = rows[0]?.content

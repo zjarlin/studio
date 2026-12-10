@@ -260,16 +260,20 @@ describe('S4 投递状态机', () => {
     await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
     const row = db.query('SELECT state FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('SENT')
-    const messages = db.query('SELECT id, user_id, type, content FROM system_user_message').all() as Record<string, unknown>[]
+    const messages = db.query('SELECT id, user_id, type, source_id, creator, updater, content FROM system_user_message')
+      .all() as Record<string, unknown>[]
     expect(messages).toHaveLength(1)
     // PG 的 id 是 bigint：`${Date.now()}-${random}` 会直接报 invalid input syntax。
     expect(String(messages[0]?.id)).toMatch(/^\d+$/)
     expect(messages[0]?.user_id).toBe(88)
     expect(messages[0]?.type).toBe('alarm_notify')
+    expect(String(messages[0]?.source_id)).toBe('1')
+    expect(messages[0]?.creator).toBeNull()
+    expect(messages[0]?.updater).toBeNull()
     expect(String(messages[0]?.content)).toContain('温度过高')
   })
 
-  test('dispatch：站内信不采用已停用的 alarm_notify 模板', async () => {
+  test('dispatch：站内信外壳按 code 读取，JVM publisher 不再额外过滤 status', async () => {
     const db = memoryDb()
     db.run(
       `INSERT INTO system_notify_template(code, content, status)
@@ -278,7 +282,7 @@ describe('S4 投递状态机', () => {
     const { dispatcher } = services(db)
     await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
     const message = db.query('SELECT content FROM system_user_message').get() as Record<string, unknown>
-    expect(message.content).toBe('温度过高')
+    expect(message.content).toBe('停用外壳温度过高')
   })
 
   test('retry：回执租户原文直接传给发送器，19 位不经过 Number', async () => {
