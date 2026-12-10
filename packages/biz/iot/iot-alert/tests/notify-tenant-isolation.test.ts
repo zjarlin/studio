@@ -495,10 +495,15 @@ describe('静默：可见性、更新与撤销', () => {
     const db = sqliteDb()
     const { repository } = services(db)
     const globalId = await repository.createSilence(window, null)
-    const tenantId = await repository.createSilence(window, '2003')
+    const tenantId = await repository.createSilence({
+      ...window,
+      startsAt: '2026-12-06T09:00:00+08:00',
+      endsAt: '2026-12-06T11:00:00+08:00',
+    }, '2003')
 
     expect((await repository.listSilences('2002')).map((row) => row.id)).toEqual([globalId])
-    expect((await repository.listSilences('2003')).map((row) => row.id)).toEqual([globalId, tenantId])
+    // starts_at DESC：本租户 09:00 窗口排在全局 08:00 窗口之前。
+    expect((await repository.listSilences('2003')).map((row) => row.id)).toEqual([tenantId, globalId])
     expect((await repository.listSilences(null)).map((row) => row.id)).toEqual([globalId])
     const row = db.query('SELECT tenant_id FROM iot_notify_silence WHERE id = ?')
       .get(Number(tenantId)) as { tenant_id: string | null }
@@ -1246,8 +1251,8 @@ describe('通知端点：事件归属只认访问租户', () => {
   })
 })
 
-describe('通知列表跨十进制位数仍按整数编号排序', () => {
-  test('策略、渠道、通知组与免打扰列表不把 10 排到 8/9 前', async () => {
+describe('通知列表跨十进制位数仍按整数规则排序', () => {
+  test('策略、渠道、通知组升序；免打扰按相同 starts_at 的 id 降序', async () => {
     const db = sqliteDb()
     const { repository } = services(db)
     const policy = db.prepare(
@@ -1279,6 +1284,6 @@ describe('通知列表跨十进制位数仍按整数编号排序', () => {
     expect((await repository.listGroups(null)).map((row) => row.id))
       .toEqual(['8', '9', '10', '11', '12', '13'])
     expect((await repository.listSilences(null)).map((row) => row.id))
-      .toEqual(['8', '9', '10', '11', '12', '13'])
+      .toEqual(['13', '12', '11', '10', '9', '8'])
   })
 })

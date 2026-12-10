@@ -457,7 +457,9 @@ export class NotifyRepository {
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('s.id', 'id')}, ${d.jsonText('s.matcher')} AS matcher, s.starts_at, s.ends_at, s.reason, s.status `
-        + `FROM iot_notify_silence s WHERE ${d.visibleTenantOf('s.tenant_id', tenantId, b)} ORDER BY s.id`,
+        + `FROM iot_notify_silence s WHERE ${d.visibleTenantOf('s.tenant_id', tenantId, b)} `
+        // 冻结 JVM `listSilences()` 按 starts_at DESC；同时间再用 id DESC 保证跨页稳定。
+        + `ORDER BY s.starts_at DESC, s.id DESC`,
       ),
       b.bindings,
     )
