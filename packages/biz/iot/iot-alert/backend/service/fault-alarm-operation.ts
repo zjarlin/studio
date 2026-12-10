@@ -142,9 +142,14 @@ export const processFaultAlarm: ContractOperationHandler = async (
     throw businessError(IOT_FAULT_ALARM_PROCESSED, 'IoT 故障告警已处理')
   }
   const now = currentTimestamp()
+  // 读侧已按租户过滤，写侧也必须带同一守卫：查询与更新之间不能仅凭全局唯一 id
+  // 扩大作用范围，后续复用该操作时也不会留下跨租户写窗口。
+  const updateWhere = tenantId === null
+    ? { id }
+    : { id, tenantId: String(tenantId) }
   await db
     .updates(ALARM)
-    .where({ id })
+    .where(updateWhere)
     .set({
       processStatus: PROCESSED,
       processDescription: description,

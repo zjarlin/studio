@@ -119,7 +119,7 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
     const { db, recorder } = fakeDb([{ id, tenantId: '2002', deleted: 0, processStatus: null }])
     await processFaultAlarm(db, contextOf('2002'), { id, processDescription: 'x' })
     expect(recorder.updates.length).toBe(1)
-    expect(recorder.updates[0]?.where).toEqual({ id })
+    expect(recorder.updates[0]?.where).toEqual({ id, tenantId: '2002' })
   })
 
   test('行不存在 / 已处理 两条业务码', async () => {
@@ -167,6 +167,7 @@ describe('processFaultAlarm：形状校验先于业务校验', () => {
   test('落库列：状态、trim 后的描述、处理器、审计列', async () => {
     const { db, recorder } = fakeDb([{ id: '1', tenantId: '2002', deleted: 0, processStatus: null }])
     await processFaultAlarm(db, contextOf('2002', 42), { id: '1', processDescription: '  原文  ' })
+    expect(recorder.updates[0]?.where).toEqual({ id: '1', tenantId: '2002' })
     const set = recorder.updates[0]?.set as Record<string, unknown>
     expect(set['processStatus']).toBe('PROCESSED')
     // 描述 trim（`processDescription.trim()`）。
