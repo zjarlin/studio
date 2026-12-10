@@ -438,7 +438,7 @@ export class NotifyRepository {
       ),
       b.bindings,
     )
-    return rows.map((row) => ({
+    const members: NotifyGroupMember[] = rows.map((row) => ({
       id: String(row.id),
       groupId: String(row.group_id),
       memberType: String(row.member_type) === 'ROLE' ? 'ROLE' : 'USER',
@@ -447,6 +447,16 @@ export class NotifyRepository {
       mobileOverride: nullableText(row.mobile_override),
       emailOverride: nullableText(row.email_override),
     }))
+    const byGroup = new Map<string, NotifyGroupMember[]>()
+    for (const member of members) {
+      const memberGroupId = String(member.groupId)
+      const group = byGroup.get(memberGroupId) ?? []
+      group.push(member)
+      byGroup.set(memberGroupId, group)
+    }
+    // JVM `groupIds.flatMap(::groupMembers)` 保留 matcher 数组顺序；SQL 的 IN 结果
+    // 只保证组内 id 顺序，必须在 JS 侧按原 groupIds 重组。
+    return groupIds.flatMap((groupId) => byGroup.get(String(groupId)) ?? [])
   }
 
   // ── 静默与抑制 ──────────────────────────────────────────────────────────

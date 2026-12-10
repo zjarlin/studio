@@ -1046,6 +1046,42 @@ describe('解析：冻结 JVM 语义', () => {
     expect(result.plans[0]?.recipient).toBe('1001')
   })
 
+  test('多个通知组按策略 groupIds 声明顺序展开，不按组 id 重排', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const first = await repository.saveGroup({ name: '第一组', status: 1 }, '2003')
+    const second = await repository.saveGroup({ name: '第二组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId: first,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: null,
+    }, '2003')
+    await repository.saveMember({
+      groupId: second,
+      memberType: 'USER',
+      memberId: '3001',
+      channel: 4,
+      mobileOverride: null,
+    }, '2003')
+    await repository.savePolicy({
+      name: '组顺序',
+      status: 1,
+      // 数值上 second > first，但声明顺序必须原样保留。
+      matchConditions: { groupIds: [second, first] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+    const result = await resolver.resolve({
+      eventId: 'evt-group-order',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans.map((plan) => plan.recipient)).toEqual(['3001', '1001'])
+  })
+
   test('生效时段按事件发生时刻的 UTC 小时判定', async () => {
     const db = sqliteDb()
     const { repository, resolver } = services(db)
