@@ -500,6 +500,47 @@ describe('模拟查询契约', () => {
     expect(payload?.deviceId).toBeNull()
   })
 
+  test('产品根对象的单条件规则逐成员设备求值，可比较 product.* 事实', async () => {
+    const conditionDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_condition',
+      name: '产品成员条件',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'CONDITION',
+        source: 'product',
+        predicate: { type: 'CONDITION', left: 'product.name', operator: 'EQ', right: '产品A' },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    const h = harness('60', undefined, conditionDsl, [], {
+      devices: [
+        { device_id: '2001', name: 'A-成员', status: 1, product_id: '1001', node_id: '3001' },
+        { device_id: '2002', name: 'B-成员', status: 1, product_id: '1002', node_id: '3002' },
+      ],
+      products: [
+        {
+          node_id: '3001', product_node_id: '9001', product_id: '1001',
+          product_name: '产品A', product_key: 'PRODUCT-A', category_name: '水泵',
+        },
+        {
+          node_id: '3002', product_node_id: '9002', product_id: '1002',
+          product_name: '产品B', product_key: 'PRODUCT-B', category_name: '水泵',
+        },
+      ],
+    })
+    const simulated = await h.service.simulate({
+      dsl: conditionDsl,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+    })
+    expect(simulated.evaluatedObjects).toBe(2)
+    expect(simulated.matchedObjects).toBe(1)
+    expect(simulated.matchedNames).toEqual(['A-成员'])
+  })
+
   test('模拟对象数只接受 1 到 10000 的整数，不再静默夹取', async () => {
     const h = harness('60', undefined, replayDsl)
     for (const limit of [0, 10_001, 1.5, Number.NaN]) {
