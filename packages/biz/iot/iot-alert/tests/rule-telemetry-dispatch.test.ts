@@ -393,6 +393,88 @@ describe('遥测派发头与版本账本（真实 SQLite）', () => {
     }
   })
 
+  test('派发头与版本续租必须匹配 token，并延长原租约', async () => {
+    const h = harness()
+    try {
+      expect(await h.store.claimTelemetryDispatch({
+        dispatchId: DISPATCH_ID,
+        claimToken: 'owner',
+        leaseMillis: 60_000,
+      })).toBe('claimed')
+      const beforeHead = Number(dispatchRow(h.raw)?.lease_until)
+      expect(await h.store.renewTelemetryDispatch({
+        dispatchId: DISPATCH_ID,
+        claimToken: 'wrong',
+        leaseMillis: 120_000,
+      })).toBe(false)
+      expect(await h.store.renewTelemetryDispatch({
+        dispatchId: DISPATCH_ID,
+        claimToken: 'owner',
+        leaseMillis: 120_000,
+      })).toBe(true)
+      expect(Number(dispatchRow(h.raw)?.lease_until)).toBeGreaterThan(beforeHead)
+
+      expect(await h.store.claimTelemetryVersion({
+        dispatchId: DISPATCH_ID,
+        ruleVersionId: VERSION_ID,
+        headClaimToken: 'owner',
+        claimToken: 'version-owner',
+        leaseMillis: 60_000,
+        tenantId: null,
+        deviceNodeId: '3001',
+      })).toBe('claimed')
+      const beforeVersion = Number(consumeRow(h.raw, VERSION_ID)?.lease_until)
+      expect(await h.store.renewTelemetryVersion({
+        dispatchId: DISPATCH_ID,
+        ruleVersionId: VERSION_ID,
+        claimToken: 'wrong',
+        leaseMillis: 120_000,
+      })).toBe(false)
+      expect(await h.store.renewTelemetryVersion({
+        dispatchId: DISPATCH_ID,
+        ruleVersionId: VERSION_ID,
+        claimToken: 'version-owner',
+        leaseMillis: 120_000,
+      })).toBe(true)
+      expect(Number(consumeRow(h.raw, VERSION_ID)?.lease_until)).toBeGreaterThan(beforeVersion)
+    } finally {
+      h.dispose()
+    }
+  })
+
+  test('长执行期间派发头和版本租约都会被周期续租', async () => {
+    const h = harness()
+    const renewals: string[] = []
+    const store = new Proxy(h.store, {
+      get(target, property, receiver) {
+        if (property === 'renewTelemetryDispatch') {
+          return async (input: Parameters<RuleStore['renewTelemetryDispatch']>[0]) => {
+            renewals.push('head')
+            return await target.renewTelemetryDispatch(input)
+          }
+        }
+        if (property === 'renewTelemetryVersion') {
+          return async (input: Parameters<RuleStore['renewTelemetryVersion']>[0]) => {
+            renewals.push('version')
+            return await target.renewTelemetryVersion(input)
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    }) as RuleStore
+    const dispatcher = new RuleEventDispatcher(store, {
+      run: async () => { await Bun.sleep(90) },
+    } as never, { leaseMillis: 60, renewalIntervalMillis: 10 })
+    try {
+      expect(await dispatcher.dispatch(EVENT)).toEqual({ scanned: 1, executed: 1, failed: 0 })
+      expect(renewals.filter((kind) => kind === 'head').length).toBeGreaterThan(0)
+      expect(renewals.filter((kind) => kind === 'version').length).toBeGreaterThan(0)
+    } finally {
+      h.dispose()
+    }
+  })
+
   test('两个派发者竞争同一头时只有一个执行，失败结果由补扫下一轮恢复', async () => {
     const h = harness()
     const runs: string[] = []

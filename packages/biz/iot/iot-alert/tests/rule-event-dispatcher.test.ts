@@ -46,18 +46,22 @@ function harness(
   versions: ReadonlyArray<{ readonly id: string; readonly dsl: RuleDsl }>,
   failIds: readonly string[] = [],
   delayMs = 0,
+  runDelayMs = 0,
+  leaseOptions?: { readonly leaseMillis?: number; readonly renewalIntervalMillis?: number },
 ): {
   dispatcher: RuleEventDispatcher
   runs: Array<Record<string, unknown>>
   errors: string[]
   tenantQueries: Array<string | null>
   marked: string[]
+  renewals: string[]
   failMark: { value: boolean }
 } {
   const runs: Array<Record<string, unknown>> = []
   const errors: string[] = []
   const tenantQueries: Array<string | null> = []
   const marked: string[] = []
+  const renewals: string[] = []
   const failMark = { value: false }
   const ledger = new MemoryEventLedger()
   const dispatcher = new RuleEventDispatcher(
@@ -70,6 +74,10 @@ function harness(
       claimEventVersion: ledger.claim,
       completeEventVersion: ledger.complete,
       releaseEventVersion: ledger.release,
+      renewEventVersion: async (input: Parameters<MemoryEventLedger['renew']>[0]) => {
+        renewals.push(input.ruleVersionId)
+        return await ledger.renew(input)
+      },
       markObservedEventDispatched: async (eventId: string) => {
         if (failMark.value) throw new Error('事件派发标记失败')
         marked.push(eventId)
@@ -79,11 +87,13 @@ function harness(
     {
       run: async (input: Record<string, unknown>) => {
         runs.push(input)
+        if (runDelayMs > 0) await Bun.sleep(runDelayMs)
         if (failIds.includes(String(input.versionId))) throw new Error('规则执行失败')
       },
     } as never,
+    leaseOptions,
   )
-  return { dispatcher, runs, errors, tenantQueries, marked, failMark }
+  return { dispatcher, runs, errors, tenantQueries, marked, renewals, failMark }
 }
 
 /** 进程内账本桩：行为与 RuleStore 的 claim/complete/release 一致，便于证明重启语义。 */
@@ -136,6 +146,19 @@ class MemoryEventLedger {
     return true
   }
 
+  readonly renew = async (input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+    leaseMillis: number
+  }): Promise<boolean> => {
+    const key = `${input.observedEventId}:${input.ruleVersionId}`
+    const existing = this.rows.get(key)
+    if (existing?.state !== 'CLAIMED' || existing.token !== input.claimToken) return false
+    this.rows.set(key, { ...existing, leaseUntil: Date.now() + input.leaseMillis })
+    return true
+  }
+
   seedClaim(eventId: string, versionId: string, token: string, leaseUntil: number): void {
     this.rows.set(`${eventId}:${versionId}`, { state: 'CLAIMED', token, leaseUntil })
   }
@@ -158,6 +181,29 @@ describe('EVENT 事件触发派发', () => {
     expect(result).toEqual({ scanned: 3, executed: 1, failed: 0 })
     expect(runs).toHaveLength(1)
     expect(runs[0]).toMatchObject({ versionId: 'v-event', mode: 'EVENT', nodeIds: ['3001'], limit: 20 })
+  })
+
+  test('长执行期间已提交事件版本会周期续租', async () => {
+    const { dispatcher, renewals } = harness(
+      [{ id: 'v-renew', dsl: dsl(['EVENT'], 'device.event.alarm.Severity') }],
+      [],
+      0,
+      90,
+      { leaseMillis: 60, renewalIntervalMillis: 10 },
+    )
+    const result = await dispatcher.dispatchObserved({
+      eventId: '9007199254740993',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: { Severity: 500 },
+    })
+    expect(result).toEqual({ scanned: 1, executed: 1, failed: 0 })
+    expect(renewals.filter((id) => id === 'v-renew').length).toBeGreaterThan(0)
   })
 
   test('产品根对象的事件复判使用全量上限，避免截断产品成员', async () => {

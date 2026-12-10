@@ -10,7 +10,7 @@
  * 都由宿主接线，互相不产生包依赖。
  */
 import { randomUUID } from 'node:crypto'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
 import { eventFactValues, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
 import { RuleEngineService, RULE_SCAN_LIMIT } from './rule-engine-service.ts'
@@ -118,6 +118,13 @@ export interface PendingRuleTelemetryDispatch {
   readonly atMillis: number
 }
 
+export interface RuleEventDispatcherOptions {
+  /** 规则版本租约；缺省 10 分钟。 */
+  readonly leaseMillis?: number
+  /** 续租周期；缺省为租约的三分之一。 */
+  readonly renewalIntervalMillis?: number
+}
+
 @Single()
 export class RuleEventDispatcher {
   /**
@@ -143,6 +150,7 @@ export class RuleEventDispatcher {
   constructor(
     @inject(RuleStore) private readonly store: RuleStore,
     @inject(RuleEngineService) private readonly engine: RuleEngineService,
+    @unmanaged() private readonly leaseOptions: RuleEventDispatcherOptions = {},
   ) {}
 
   async dispatch(
@@ -155,7 +163,7 @@ export class RuleEventDispatcher {
       const claim = await this.store.claimTelemetryDispatch({
         dispatchId,
         claimToken,
-        leaseMillis: TELEMETRY_DISPATCH_LEASE_MILLIS,
+        leaseMillis: this.leaseMillis,
       })
       if (claim === 'completed') return { scanned: 0, executed: 0, failed: 0 }
       if (claim === 'busy') {
@@ -163,7 +171,19 @@ export class RuleEventDispatcher {
       }
     }
     try {
-      return await this.dispatchTelemetry(event, dispatchId, claimToken, onError)
+      return await this.withLeaseRenewal(
+        dispatchId === '' ? undefined : async () => {
+          const renew = this.store.renewTelemetryDispatch
+          return typeof renew === 'function'
+            ? await renew.call(this.store, {
+              dispatchId,
+              claimToken,
+              leaseMillis: this.leaseMillis,
+            })
+            : true
+        },
+        async () => await this.dispatchTelemetry(event, dispatchId, claimToken, onError),
+      )
     } catch (error) {
       if (dispatchId !== '') {
         try {
@@ -226,7 +246,7 @@ export class RuleEventDispatcher {
             ruleVersionId: String(version.id),
             headClaimToken: dispatchClaimToken,
             claimToken: versionToken,
-            leaseMillis: EVENT_CONSUME_LEASE_MILLIS,
+            leaseMillis: this.leaseMillis,
             tenantId: event.tenantId,
             deviceNodeId: event.nodeId,
           })
@@ -236,17 +256,30 @@ export class RuleEventDispatcher {
             continue
           }
         }
-        await this.engine.run({
-          versionId: String(version.id),
-          from: '',
-          to: '',
-          mode: 'EVENT',
-          nodeIds: [event.nodeId],
-          // 产品根对象会展开到完整成员集合，固定 20 台会截断聚合分母。
-          limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
-          ...(facts === undefined ? {} : { facts }),
-          tenantId: event.tenantId,
-        })
+        await this.withLeaseRenewal(
+          dispatchId === '' ? undefined : async () => {
+            const renew = this.store.renewTelemetryVersion
+            return typeof renew === 'function'
+              ? await renew.call(this.store, {
+                dispatchId,
+                ruleVersionId: String(version.id),
+                claimToken: versionToken,
+                leaseMillis: this.leaseMillis,
+              })
+              : true
+          },
+          async () => await this.engine.run({
+            versionId: String(version.id),
+            from: '',
+            to: '',
+            mode: 'EVENT',
+            nodeIds: [event.nodeId],
+            // 产品根对象会展开到完整成员集合，固定 20 台会截断聚合分母。
+            limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
+            ...(facts === undefined ? {} : { facts }),
+            tenantId: event.tenantId,
+          }),
+        )
         if (dispatchId !== '') {
           const marked = await this.store.completeTelemetryVersion({
             dispatchId,
@@ -489,7 +522,7 @@ export class RuleEventDispatcher {
           observedEventId: ledgerEventId,
           ruleVersionId: versionId,
           claimToken: claimToken!,
-          leaseMillis: EVENT_CONSUME_LEASE_MILLIS,
+          leaseMillis: this.leaseMillis,
           tenantId: event.tenantId,
           deviceNodeId: event.nodeId,
         })
@@ -503,17 +536,30 @@ export class RuleEventDispatcher {
         }
       }
       try {
-        await this.engine.run({
-          versionId,
-          from: '',
-          to: '',
-          mode: 'EVENT',
-          nodeIds: [event.nodeId],
-          // 产品根对象会展开到完整成员集合，固定 20 台会截断 MATCH_RATIO 的分母。
-          limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
-          facts,
-          tenantId: event.tenantId,
-        })
+        await this.withLeaseRenewal(
+          ledgerEventId === null ? undefined : async () => {
+            const renew = this.store.renewEventVersion
+            return typeof renew === 'function'
+              ? await renew.call(this.store, {
+                observedEventId: ledgerEventId,
+                ruleVersionId: versionId,
+                claimToken: claimToken!,
+                leaseMillis: this.leaseMillis,
+              })
+              : true
+          },
+          async () => await this.engine.run({
+            versionId,
+            from: '',
+            to: '',
+            mode: 'EVENT',
+            nodeIds: [event.nodeId],
+            // 产品根对象会展开到完整成员集合，固定 20 台会截断 MATCH_RATIO 的分母。
+            limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
+            facts,
+            tenantId: event.tenantId,
+          }),
+        )
         if (ledgerEventId !== null) {
           const marked = await this.store.completeEventVersion({
             observedEventId: ledgerEventId,
@@ -546,6 +592,53 @@ export class RuleEventDispatcher {
     return {
       result: { scanned: versions.length, executed, failed, ...(deferred > 0 ? { deferred } : {}) },
       completed,
+    }
+  }
+
+  private get leaseMillis(): number {
+    const value = this.leaseOptions.leaseMillis ?? EVENT_CONSUME_LEASE_MILLIS
+    if (!Number.isFinite(value) || value <= 0) throw new Error('规则执行租约参数不合法')
+    return Math.ceil(value)
+  }
+
+  private get renewalIntervalMillis(): number {
+    const value = this.leaseOptions.renewalIntervalMillis ?? Math.floor(this.leaseMillis / 3)
+    if (!Number.isFinite(value) || value <= 0) throw new Error('规则续租周期参数不合法')
+    return Math.max(1, Math.ceil(value))
+  }
+
+  /**
+   * 执行期间周期性续租；租约丢失后仍等当前执行自然结束，但不允许提交完成。
+   *
+   * 规则执行无法强制打断已发生的数据库与通知副作用，因此这里只能保证：执行正常返回后
+   * 若续租失败，版本账本保持未完成，当前批次返回失败，不会把已失去租约的结果谎报成功。
+   */
+  private async withLeaseRenewal<T>(
+    renew: (() => Promise<boolean>) | undefined,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    if (renew === undefined) return await work()
+    let lost = false
+    let pending: Promise<void> = Promise.resolve()
+    const tick = (): void => {
+      pending = pending.then(async () => {
+        if (lost) return
+        try {
+          if (!await renew()) lost = true
+        } catch {
+          lost = true
+        }
+      })
+    }
+    const timer = setInterval(tick, this.renewalIntervalMillis)
+    try {
+      const result = await work()
+      await pending
+      if (lost) throw new Error('规则执行租约已丢失')
+      return result
+    } finally {
+      clearInterval(timer)
+      await pending
     }
   }
 

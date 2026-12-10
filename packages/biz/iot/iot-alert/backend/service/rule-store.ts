@@ -438,6 +438,35 @@ export class RuleStore {
    * 收口事件时看不到‘本版本仍待重试’的记录，会把事件永久标成已派发。留下
    * 一行已过期 CLAIMED 后，事件收口 SQL 的 NOT EXISTS 判据仍能看见它。
    */
+  /** token 匹配且仍为 CLAIMED 时续租已提交事件的规则版本。 */
+  async renewEventVersion(input: {
+    observedEventId: string
+    ruleVersionId: string
+    claimToken: string
+    leaseMillis: number
+  }): Promise<boolean> {
+    if (!decimalId(input.observedEventId) || !decimalId(input.ruleVersionId)) return false
+    if (input.claimToken === '') return false
+    if (!Number.isFinite(input.leaseMillis) || input.leaseMillis <= 0) {
+      throw new Error('事件版本续租参数不合法')
+    }
+    const d = this.dialect
+    const b = d.bindings()
+    const leaseSlot = b.add(Math.ceil(input.leaseMillis))
+    const eventSlot = b.add(input.observedEventId)
+    const versionSlot = b.add(input.ruleVersionId)
+    const tokenSlot = b.add(input.claimToken)
+    const result = await this.db.query(
+      d.sql(
+        `UPDATE iot_rule_event_consume SET lease_until=${nowPlus(d, leaseSlot)}, `
+        + `updated_at=${d.nowExpr()} WHERE observed_event_id=${eventSlot} `
+        + `AND rule_version_id=${versionSlot} AND state='CLAIMED' AND claim_token=${tokenSlot}`,
+      ),
+      b.bindings,
+    )
+    return result.rowCount > 0
+  }
+
   async releaseEventVersion(input: {
     observedEventId: string
     ruleVersionId: string
@@ -696,6 +725,60 @@ export class RuleStore {
       check.bindings,
     )
     return existing.rows[0]?.state === 'COMPLETED' ? 'completed' : 'busy'
+  }
+
+  /** token 匹配且头仍 pending 时续租遥测派发头；失败表示本实例已失去头。 */
+  async renewTelemetryDispatch(input: {
+    dispatchId: string
+    claimToken: string
+    leaseMillis: number
+  }): Promise<boolean> {
+    if (!decimalId(input.dispatchId) || input.claimToken === '') return false
+    if (!Number.isFinite(input.leaseMillis) || input.leaseMillis <= 0) {
+      throw new Error('遥测派发头续租参数不合法')
+    }
+    const d = this.dialect
+    const b = d.bindings()
+    const leaseSlot = b.add(Math.ceil(input.leaseMillis))
+    const dispatchSlot = b.add(input.dispatchId)
+    const tokenSlot = b.add(input.claimToken)
+    const result = await this.db.query(
+      d.sql(
+        `UPDATE iot_rule_telemetry_dispatch SET lease_until=${nowPlus(d, leaseSlot)} `
+        + `WHERE id=${dispatchSlot} AND claim_token=${tokenSlot} AND dispatched_at IS NULL`,
+      ),
+      b.bindings,
+    )
+    return result.rowCount > 0
+  }
+
+  /** token 匹配且仍为 CLAIMED 时续租遥测版本占位。 */
+  async renewTelemetryVersion(input: {
+    dispatchId: string
+    ruleVersionId: string
+    claimToken: string
+    leaseMillis: number
+  }): Promise<boolean> {
+    if (!decimalId(input.dispatchId) || !decimalId(input.ruleVersionId)) return false
+    if (input.claimToken === '') return false
+    if (!Number.isFinite(input.leaseMillis) || input.leaseMillis <= 0) {
+      throw new Error('遥测版本续租参数不合法')
+    }
+    const d = this.dialect
+    const b = d.bindings()
+    const leaseSlot = b.add(Math.ceil(input.leaseMillis))
+    const dispatchSlot = b.add(input.dispatchId)
+    const versionSlot = b.add(input.ruleVersionId)
+    const tokenSlot = b.add(input.claimToken)
+    const result = await this.db.query(
+      d.sql(
+        `UPDATE iot_rule_telemetry_dispatch_consume SET lease_until=${nowPlus(d, leaseSlot)}, `
+        + `updated_at=${d.nowExpr()} WHERE dispatch_id=${dispatchSlot} `
+        + `AND rule_version_id=${versionSlot} AND state='CLAIMED' AND claim_token=${tokenSlot}`,
+      ),
+      b.bindings,
+    )
+    return result.rowCount > 0
   }
 
   /** 成功执行后标记遥测版本完成；token 不匹配时不覆盖别人的结论。 */
