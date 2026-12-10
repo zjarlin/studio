@@ -13,7 +13,7 @@ import {
   type ContractWritePhase,
   type ContractWriteValues,
 } from '../backend/index.ts'
-import { adminContext, harnessOf, specOf, type Harness } from './support/harness.ts'
+import { ADMIN_TENANT_ID, adminContext, harnessOf, specOf, type Harness } from './support/harness.ts'
 
 /**
  * SQLite 交付路径上的写删事务边界。
@@ -115,6 +115,33 @@ async function edgeIdsOf(table: string, configId: string): Promise<readonly stri
     [configId],
   )
   return result.rows.map((row) => String(row.id)).sort()
+}
+
+/** 直接造关联目标，便于覆盖不存在、已删除、跨租户三条不可用分支。 */
+function insertSceneRule(id: string, tenantId: string | null, deleted = 0): void {
+  raw.run(
+    `INSERT INTO iot_scene_rule(
+       id, create_time, tenant_id, deleted, status, name, triggers, actions
+     ) VALUES (?, ?, ?, ?, 1, ?, '[]', '[]')`,
+    [id, Date.now(), tenantId, deleted, `scene-${id}`],
+  )
+}
+
+function insertPushRecipient(id: string, tenantId: string | null, deleted = 0): void {
+  raw.run(
+    `INSERT INTO iot_push_recipient(
+       id, create_time, tenant_id, deleted, status, name, email, mobile
+     ) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
+    [id, Date.now(), tenantId, deleted, `recipient-${id}`, `${id}@example.test`, id],
+  )
+}
+
+async function alertConfigIdsByName(name: string): Promise<readonly string[]> {
+  const result = await db.connection().query<Record<string, unknown>>(
+    'SELECT CAST(id AS TEXT) AS id FROM iot_alert_config WHERE name = $1',
+    [name],
+  )
+  return result.rows.map((row) => String(row.id))
 }
 
 /** 事务内的字典读取注入故障；池上字典读取立刻失败，守住“提交后才查”的旧路径。 */
@@ -317,6 +344,8 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
   test('整数数组的 19 位编号在 JSON 列里仍是 number 类型', async () => {
     const spec = specOfCode('iotAlertConfig')
     const big = '9100000000000000123'
+    insertSceneRule('1', ADMIN_TENANT_ID)
+    insertSceneRule(big, ADMIN_TENANT_ID)
     const created = await write.create(adminContext(), spec, {
       name: 'sqlite-json-integer-array',
       level: 1,
@@ -365,6 +394,8 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
   test('关联边更新：主行与中间表边一起回滚', async () => {
     rule.failAfterWriteFor = null
     rule.failAfterDelete = false
+    insertSceneRule('9200000000000000001', ADMIN_TENANT_ID)
+    insertSceneRule('9200000000000000002', ADMIN_TENANT_ID)
     const spec = specOfCode('iotAlertConfig')
     const created = await write.create(adminContext(), spec, {
       name: 'sqlite-edge-old',
@@ -383,5 +414,64 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
 
     expect((await storedRow(spec, id, ['name']))?.name).toBe('sqlite-edge-old')
     expect(await edgeIdsOf('iot_alert_config_scene_rule', id)).toEqual(['9200000000000000001'])
+  }, 60_000)
+
+  test('关联目标必须存在、未删除且属于当前租户', async () => {
+    insertSceneRule('8400000000000000001', '3000')
+    insertSceneRule('8400000000000000002', ADMIN_TENANT_ID, 1)
+    insertPushRecipient('8400000000000000003', '3000')
+    const spec = specOfCode('iotAlertConfig')
+    const cases = [
+      { name: 'guard-missing-scene', property: 'sceneRuleIds', id: '8400000000000000004', label: '场景规则' },
+      { name: 'guard-deleted-scene', property: 'sceneRuleIds', id: '8400000000000000002', label: '场景规则' },
+      { name: 'guard-cross-scene', property: 'sceneRuleIds', id: '8400000000000000001', label: '场景规则' },
+      { name: 'guard-cross-recipient', property: 'pushRecipientIds', id: '8400000000000000003', label: '推送对象' },
+    ] as const
+
+    for (const item of cases) {
+      await expect(write.create(adminContext(), spec, {
+        name: item.name,
+        level: 1,
+        receiveTypes: [1],
+        [item.property]: [item.id],
+      })).rejects.toThrow(`关联的${item.label}不存在或不可用`)
+      expect(await alertConfigIdsByName(item.name)).toEqual([])
+    }
+  }, 60_000)
+
+  test('替换关联目标失败时，主行与旧边都不变', async () => {
+    insertSceneRule('8400000000000000011', ADMIN_TENANT_ID)
+    insertSceneRule('8400000000000000012', '3000')
+    const spec = specOfCode('iotAlertConfig')
+    const created = await write.create(adminContext(), spec, {
+      name: 'guard-update-old',
+      level: 1,
+      receiveTypes: [1],
+      sceneRuleIds: ['8400000000000000011'],
+    })
+    const id = String(created.id)
+
+    await expect(write.update(adminContext(), spec, {
+      id,
+      name: 'guard-update-new',
+      sceneRuleIds: ['8400000000000000012'],
+    })).rejects.toThrow('关联的场景规则不存在或不可用')
+
+    expect((await storedRow(spec, id, ['name']))?.name).toBe('guard-update-old')
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', id)).toEqual(['8400000000000000011'])
+  }, 60_000)
+
+  test('访问租户为空时，关联目标仍按无租户条件处理', async () => {
+    insertSceneRule('8400000000000000021', null)
+    const spec = specOfCode('iotAlertConfig')
+    const created = await write.create(adminContext(null), spec, {
+      name: 'guard-no-access-tenant',
+      level: 1,
+      receiveTypes: [1],
+      sceneRuleIds: ['8400000000000000021'],
+    })
+
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', String(created.id)))
+      .toEqual(['8400000000000000021'])
   }, 60_000)
 })

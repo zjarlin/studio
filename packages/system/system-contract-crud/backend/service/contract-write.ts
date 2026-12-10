@@ -163,6 +163,8 @@ const ALERT_CONFIG_EDGES: readonly {
   readonly mapping: string
   readonly owner: string
   readonly foreign: string
+  readonly targetModel: string
+  readonly targetLabel: string
 }[] = [
   {
     property: 'sceneRules',
@@ -170,6 +172,8 @@ const ALERT_CONFIG_EDGES: readonly {
     mapping: ASSOCIATION_MODELS.alertConfigSceneRule,
     owner: 'alertConfigId',
     foreign: 'sceneRuleId',
+    targetModel: ASSOCIATION_MODELS.iotSceneRule,
+    targetLabel: '场景规则',
   },
   {
     property: 'pushRecipients',
@@ -177,6 +181,8 @@ const ALERT_CONFIG_EDGES: readonly {
     mapping: ASSOCIATION_MODELS.alertConfigPushRecipient,
     owner: 'alertConfigId',
     foreign: 'pushRecipientId',
+    targetModel: ASSOCIATION_MODELS.iotPushRecipient,
+    targetLabel: '推送对象',
   },
 ]
 
@@ -437,7 +443,7 @@ export class ContractWriteService {
     await this.runBeforeWrite(spec, 'create', values)
 
     const result = await this.db.transaction(async (session) => {
-      await this.insertRowOn(session, spec, values, edges)
+      await this.insertRowOn(session, spec, values, edges, tenantId)
       await this.runAfterWrite(spec, 'create', values)
       const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: audit !== null,
@@ -513,7 +519,7 @@ export class ContractWriteService {
         // 导入的每一行都走 create 分支（JVM 的 `importRows` 逐行调 `beforeCreate`，
         // 不是一次 `beforeUpsert`）—— 规则若只实现 `update` 语义，导入这条路会绕过它。
         await this.runBeforeWrite(spec, 'create', values)
-        await this.insertRowOn(session, spec, values, this.edgeValuesOf(spec, body))
+        await this.insertRowOn(session, spec, values, this.edgeValuesOf(spec, body), tenantId)
         // JVM 的 `importRows` 在同一事务内逐行调用 `afterCreate`。这里必须保持
         // 同样的事务边界，否则后置回调失败时，前面的行已经提交，调用方会看到
         // “请求失败但数据已落库”的半成功状态。
@@ -536,10 +542,11 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     values: Draft,
     edges: ReadonlyMap<string, readonly string[]>,
+    tenantId: string | null,
   ): Promise<void> {
     const id = values.get('id')
     await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
-    await this.writeEdges(session, spec, String(id), edges)
+    await this.writeEdges(session, String(id), edges, tenantId)
   }
 
   /** `upsert` 新建分支的字段合并；与 `create` 共用拦截器口径，只是不写 `creator`。 */
@@ -655,7 +662,7 @@ export class ContractWriteService {
       const record = this.insertRecordOf(spec, values)
       const result = await this.db.transaction(async (session) => {
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
-        await this.writeEdges(session, spec, id, edges)
+        await this.writeEdges(session, id, edges, tenantId)
         await this.runAfterWrite(spec, 'upsert', values)
         // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
         const responseDraft = this.responseDraftOf(context, spec, values, {
@@ -680,7 +687,7 @@ export class ContractWriteService {
         const values = this.newUpsertValuesOf(spec, draft, submittedId, audit, tenantId, now)
         await this.runBeforeWrite(spec, 'upsert', values)
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
-        await this.writeEdges(session, spec, submittedId, edges)
+        await this.writeEdges(session, submittedId, edges, tenantId)
         await this.runAfterWrite(spec, 'upsert', values)
         const responseDraft = this.responseDraftOf(context, spec, values, {
           includeCreator: false,
@@ -707,7 +714,7 @@ export class ContractWriteService {
           .where({ id: existing.id })
           .set(update)
       }
-      await this.writeEdges(session, spec, existing.id, edges)
+      await this.writeEdges(session, existing.id, edges, tenantId)
       await this.runAfterWrite(spec, 'upsert', values)
       const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
@@ -805,7 +812,7 @@ export class ContractWriteService {
           .updatesIn(session, modelNameOf(spec))
           .where({ id: current.id })
           .set(update)
-      const edgeAffected = await this.writeEdges(session, spec, current.id, edges)
+      const edgeAffected = await this.writeEdges(session, current.id, edges, tenantId)
       if (merged !== undefined) {
         await this.runAfterWrite(spec, 'update', merged)
       }
@@ -1189,10 +1196,19 @@ export class ContractWriteService {
     properties: readonly string[],
     ids: readonly string[],
   ): { readonly sql: string; readonly params: readonly unknown[] } {
-    const descriptor = descriptorOfModelNamed(modelNameOf(spec))
+    return this.lockingSelectOfModel(modelNameOf(spec), properties, ids)
+  }
+
+  /** 按模型名拼同一条带锁查询，关联目标表也走这里。 */
+  private lockingSelectOfModel(
+    modelName: string,
+    properties: readonly string[],
+    ids: readonly string[],
+  ): { readonly sql: string; readonly params: readonly unknown[] } {
+    const descriptor = descriptorOfModelNamed(modelName)
     if (descriptor === undefined) {
       throw new Error(
-        `system-contract-crud: 模型 ${modelNameOf(spec)} 没有对应的描述符，无法在事务内加锁复核。`,
+        `system-contract-crud: 模型 ${modelName} 没有对应的描述符，无法在事务内加锁复核。`,
       )
     }
     const connection = this.db.connection()
@@ -1293,20 +1309,40 @@ export class ContractWriteService {
    */
   private async writeEdges(
     session: OrmSession,
-    spec: ContractCrudSpec,
     ownerId: string,
     edges: ReadonlyMap<string, readonly string[]>,
+    tenantId: string | null,
   ): Promise<number> {
     if (edges.size === 0) return 0
     let affected = 0
     for (const edge of ALERT_CONFIG_EDGES) {
       const wanted = edges.get(edge.idsProperty)
       if (wanted === undefined) continue
+      const target = new Set(wanted)
+      const distinct = [...target]
+      if (distinct.length > 0) {
+        // 目标行必须与主行在同一事务里复核并加锁：中间表没有外键，若只校验请求形状，
+        // 不存在、已删除或别的租户的目标会被静默写成孤儿边。
+        const statement = this.lockingSelectOfModel(
+          edge.targetModel,
+          ['id', 'tenantId', 'deleted'],
+          distinct,
+        )
+        const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+        const visible = new Set(result.rows.filter((row) => {
+          if (String(row.deleted ?? '') === '1') return false
+          if (tenantId === null) return true
+          const rowTenant = row.tenantId
+          return rowTenant !== null && rowTenant !== undefined && String(rowTenant) === String(tenantId)
+        }).map((row) => String(row.id)))
+        if (distinct.some((id) => !visible.has(id))) {
+          throw platformError('validation', `关联的${edge.targetLabel}不存在或不可用`)
+        }
+      }
       const current = await this.db
         .selectsIn<Record<string, unknown>>(session, edge.mapping, [edge.foreign])
         .whereIn(edge.owner, [ownerId])
       const present = new Set(current.map((row) => String(row[edge.foreign])))
-      const target = new Set(wanted)
       const toInsert = [...target].filter((id) => !present.has(id))
       const toDelete = [...present].filter((id) => !target.has(id))
       if (toInsert.length > 0) {

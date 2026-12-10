@@ -51,7 +51,7 @@ import {
   POSTGRES_CONNECTION,
   type ContractDatabase,
 } from './support/postgres.ts'
-import { adminContext, harnessOf, otherTenantContext, specOf, type Harness } from './support/harness.ts'
+import { ADMIN_TENANT_ID, adminContext, harnessOf, otherTenantContext, specOf, type Harness } from './support/harness.ts'
 
 /** JVM 快照里那一行的时间字面量（`createTime` 提交什么都不算，这里只为「提交了它」）。 */
 const T = '2026-01-02 03:04:05'
@@ -917,6 +917,24 @@ describe('`alertConfig` 中间表边：diff 语义与受影响行数', () => {
   const SCENE_A = '9100000000000000001'
   const SCENE_B = '9100000000000000002'
   const RECIPIENT = '9100000000000000003'
+  const MISSING_SCENE = '9100000000000000004'
+
+  beforeAll(async () => {
+    await database.db.connection().query(
+      `INSERT INTO iot_scene_rule(
+         id, create_time, tenant_id, deleted, status, name, triggers, actions
+       ) VALUES
+         ($1, now(), $4, 0, 1, $2, '[]', '[]'),
+         ($3, now(), $4, 0, 1, $5, '[]', '[]')`,
+      [SCENE_A, `scene-${SCENE_A}`, SCENE_B, ADMIN_TENANT_ID, `scene-${SCENE_B}`],
+    )
+    await database.db.connection().query(
+      `INSERT INTO iot_push_recipient(
+         id, create_time, tenant_id, deleted, status, name, email, mobile
+       ) VALUES ($1, now(), $2, 0, 1, $3, $4, $5)`,
+      [RECIPIENT, ADMIN_TENANT_ID, `recipient-${RECIPIENT}`, 'recipient@example.test', RECIPIENT],
+    )
+  }, 60_000)
 
   /** 中间表里属于某个 config 的外键集合。 */
   async function edgeIdsOf(table: string, column: string, configId: string): Promise<string[]> {
@@ -926,6 +944,21 @@ describe('`alertConfig` 中间表边：diff 语义与受影响行数', () => {
     )
     return rows.rows.map((row) => String(row.id)).sort()
   }
+
+  test('目标不存在：真 PG 返回 400，主行与边都不落库', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const name = 'zzedge-missing-target'
+    await expect(harness.write.create(adminContext(), spec, {
+      ...REQUIRED,
+      name,
+      sceneRuleIds: [MISSING_SCENE],
+    })).rejects.toThrow('关联的场景规则不存在或不可用')
+
+    const rows = await database.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id'])
+      .where({ name })
+    expect(rows).toEqual([])
+  }, 60_000)
 
   test('同集合重放：受影响行数只算主行，边一条不增不减', async () => {
     const spec = specOfCode('iotAlertConfig')
