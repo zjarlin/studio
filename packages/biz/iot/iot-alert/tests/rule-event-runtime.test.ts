@@ -6,11 +6,12 @@ import {
   attachRuleEventRuntime,
   type RuleEventDispatchPort,
 } from '../backend/service/rule-event-runtime.ts'
-import type { RuleObservedEvent, RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
+import type { RuleObservedEvent, RuleStatusChangeEvent, RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
 
 interface DispatcherProbe {
   readonly telemetry: RuleTelemetryEvent[]
   readonly observed: RuleObservedEvent[]
+  readonly status: RuleStatusChangeEvent[]
   fail: boolean
 }
 
@@ -18,6 +19,7 @@ function probe(): DispatcherProbe {
   return {
     telemetry: [],
     observed: [],
+    status: [],
     fail: false,
   } as DispatcherProbe
 }
@@ -36,6 +38,11 @@ function dispatcherOf(
     async dispatchObserved(event) {
       state.observed.push(event)
       if (state.fail) throw new Error('事件派发失败')
+      return { scanned: 0, executed: 0, failed: 0 }
+    },
+    async dispatchStatus(event) {
+      state.status.push(event)
+      if (state.fail) throw new Error('状态派发失败')
       return { scanned: 0, executed: 0, failed: 0 }
     },
   }
@@ -60,13 +67,15 @@ function bus<T>() {
 function attach(state: DispatcherProbe, logger?: { warn: (message: string, fields?: Record<string, unknown>) => void }) {
   const telemetry = bus<RuleTelemetryEvent>()
   const observed = bus<RuleObservedEvent>()
+  const status = bus<RuleStatusChangeEvent>()
   const attachment = attachRuleEventRuntime({
     dispatcher: dispatcherOf(state),
     subscribeTelemetry: telemetry.subscribe,
     subscribeObserved: observed.subscribe,
+    subscribeStatus: status.subscribe,
     ...(logger === undefined ? {} : { logger }),
   })
-  return { attachment, telemetry, observed }
+  return { attachment, telemetry, observed, status }
 }
 
 const telemetryEvent: RuleTelemetryEvent = {
@@ -89,16 +98,27 @@ const observedEvent: RuleObservedEvent = {
   data: { Severity: 500 },
 }
 
+const statusEvent: RuleStatusChangeEvent = {
+  nodeId: '3001',
+  deviceId: '2001',
+  tenantId: null,
+  oldStatus: 'OFFLINE',
+  newStatus: 'ONLINE',
+  atMillis: 1,
+}
+
 describe('规则事件运行时', () => {
-  test('两条总线分别进入对应的派发入口，19 位编号保持字符串', async () => {
+  test('三条总线分别进入对应的派发入口，19 位编号保持字符串', async () => {
     const state = probe()
-    const { attachment, telemetry, observed } = attach(state)
+    const { attachment, telemetry, observed, status } = attach(state)
     try {
       telemetry.emit(telemetryEvent)
       observed.emit(observedEvent)
+      status.emit(statusEvent)
       await Bun.sleep(0)
       expect(state.telemetry).toEqual([telemetryEvent])
       expect(state.observed).toEqual([observedEvent])
+      expect(state.status).toEqual([statusEvent])
       expect(state.observed[0]?.eventId).toBe('9007199254740993')
       expect(state.observed[0]?.tenantId).toBe('2080523674778288136')
     } finally {
@@ -110,16 +130,18 @@ describe('规则事件运行时', () => {
     const state = probe()
     state.fail = true
     const warnings: string[] = []
-    const { attachment, telemetry, observed } = attach(state, {
+    const { attachment, telemetry, observed, status } = attach(state, {
       warn: (message) => warnings.push(message),
     })
     try {
       telemetry.emit(telemetryEvent)
       observed.emit(observedEvent)
+      status.emit(statusEvent)
       await Bun.sleep(0)
       expect(state.telemetry).toHaveLength(1)
       expect(state.observed).toHaveLength(1)
-      expect(warnings).toEqual(['遥测触发的规则派发失败', '事件触发的规则派发失败'])
+      expect(state.status).toHaveLength(1)
+      expect(warnings).toEqual(['遥测触发的规则派发失败', '事件触发的规则派发失败', '状态触发的规则派发失败'])
     } finally {
       attachment.dispose()
     }
@@ -140,9 +162,13 @@ describe('规则事件运行时', () => {
         async dispatchObserved() {
           return { scanned: 0, executed: 0, failed: 0 }
         },
+        async dispatchStatus() {
+          return { scanned: 0, executed: 0, failed: 0 }
+        },
       } as RuleEventDispatchPort,
       subscribeTelemetry: telemetry.subscribe,
       subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
       logger: { warn: (message) => warnings.push(message) },
     })
     try {
@@ -154,17 +180,20 @@ describe('规则事件运行时', () => {
     }
   })
 
-  test('dispose 幂等，退订后两条总线都不再收到事件', () => {
+  test('dispose 幂等，退订后三条总线都不再收到事件', () => {
     const state = probe()
-    const { attachment, telemetry, observed } = attach(state)
+    const { attachment, telemetry, observed, status } = attach(state)
     attachment.dispose()
     attachment.dispose()
     telemetry.emit(telemetryEvent)
     observed.emit(observedEvent)
+    status.emit(statusEvent)
     expect(telemetry.size).toBe(0)
     expect(observed.size).toBe(0)
+    expect(status.size).toBe(0)
     expect(state.telemetry).toHaveLength(0)
     expect(state.observed).toHaveLength(0)
+    expect(state.status).toHaveLength(0)
   })
 
   test('第二条订阅失败时撤销第一条订阅', () => {
@@ -176,6 +205,7 @@ describe('规则事件运行时', () => {
       subscribeObserved: () => {
         throw new Error('事件总线未就绪')
       },
+      subscribeStatus: () => () => {},
     })).toThrow('事件总线未就绪')
     expect(telemetry.size).toBe(0)
   })
@@ -194,6 +224,7 @@ describe('规则事件运行时', () => {
         }
       },
       subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
       logger: { warn: (message) => warnings.push(message) },
     })
     attachment.dispose()
@@ -209,6 +240,7 @@ describe('规则事件运行时', () => {
       dispatcher: dispatcherOf(state, 1),
       subscribeTelemetry: telemetry.subscribe,
       subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
     })
     telemetry.emit(telemetryEvent)
     attachment.dispose()
@@ -238,11 +270,15 @@ describe('规则事件运行时', () => {
         state.observed.push(event)
         return { scanned: 1, executed: 1, failed: 0 }
       },
+      async dispatchStatus() {
+        return { scanned: 0, executed: 0, failed: 0 }
+      },
     }
     const attachment = attachRuleEventRuntime({
       dispatcher,
       subscribeTelemetry: telemetry.subscribe,
       subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
     })
     telemetry.emit(telemetryEvent)
     observed.emit(observedEvent)
@@ -276,6 +312,7 @@ describe('规则事件运行时', () => {
         return telemetry.subscribe(listener)
       },
       subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
     })
     attachment.dispose()
     // 总线在退订那一刻已经复制了监听器快照；直接调用旧引用模拟这条迟到回调。

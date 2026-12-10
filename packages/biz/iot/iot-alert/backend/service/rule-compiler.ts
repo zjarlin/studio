@@ -198,6 +198,10 @@ export class RuleCompiler {
       for (const match of action.params?.messageTemplate?.toString().matchAll(TEMPLATE_VAR) ?? []) {
         this.validateTemplateVariable(match[1] ?? '', dsl.when.type, issues, 'then.params.messageTemplate')
       }
+      // 设备动作的写入值同样支持模板变量，按同一口径收窄未知/聚合专属变量。
+      for (const match of action.params?.value?.toString().matchAll(TEMPLATE_VAR) ?? []) {
+        this.validateTemplateVariable(match[1] ?? '', dsl.when.type, issues, 'then.params.value')
+      }
     }
 
     const estimatedTelemetryPoints = !present(dsl.when.window)
@@ -373,6 +377,53 @@ export class RuleCompiler {
     if ((action.action === 'SHOW_POPUP' || action.action === 'SEND_NOTIFICATION')
       && (present(action.params?.recipient) || present(action.params?.channel) || present(action.params?.templateCode))) {
       this.warning(issues, 'ACTION_NOTIFICATION_PARAM_DEPRECATED', '弹窗/通知动作已由通知策略承载，请在通知策略中配置接收人与渠道', `${path}.params`)
+    }
+    if (action.action === 'DEVICE_ACTION') {
+      this.validateDeviceAction(action, issues, path)
+    }
+  }
+
+  /**
+   * 设备动作参数形状校验。
+   *
+   * 新子命令只认 `WRITE_PROPERTY` / `INVOKE_METHOD`：前者必须给属性标识，后者必须给
+   * 方法标识。历史 DSL 里照搬自 SCADA 画面动作的旧命令（`WRITE_INPUT` 等）不阻断保存，
+   * 只发 WARNING：运行时不会下发，避免存量规则编辑即 500。
+   */
+  private validateDeviceAction(action: RuleActionDsl, issues: RuleCompileIssue[], path: string): void {
+    const params = action.params ?? {}
+    const command = typeof params.command === 'string' ? params.command : ''
+    const KNOWN_COMMANDS = new Set(['WRITE_PROPERTY', 'INVOKE_METHOD'])
+    const LEGACY_COMMANDS = new Set([
+      'WRITE_INPUT', 'WRITE_DEVICE', 'SET_VARIABLE', 'RUN_FLOW', 'RUN_SCRIPT', 'HTTP_REQUEST',
+    ])
+    if (!present(command)) {
+      this.error(issues, 'DEVICE_COMMAND_REQUIRED', '设备动作必须选择子命令', `${path}.params.command`)
+      return
+    }
+    if (!KNOWN_COMMANDS.has(command)) {
+      if (LEGACY_COMMANDS.has(command)) {
+        this.warning(issues, 'DEVICE_COMMAND_LEGACY', `历史命令 ${command} 未装配下发落点，不会真正执行`, `${path}.params.command`)
+      } else {
+        this.error(issues, 'DEVICE_COMMAND_UNSUPPORTED', `不支持的设备动作命令：${command}`, `${path}.params.command`)
+      }
+      return
+    }
+    const key = command === 'WRITE_PROPERTY' ? params.propertyKey : params.methodKey
+    if (!present(key) || String(key).trim() === '') {
+      const label = command === 'WRITE_PROPERTY' ? '属性标识' : '方法标识'
+      this.error(issues, 'DEVICE_TARGET_KEY_REQUIRED', `设备动作必须填写${label}`, `${path}.params.${command === 'WRITE_PROPERTY' ? 'propertyKey' : 'methodKey'}`)
+    }
+    this.validateHour(params.startHour, issues, `${path}.params.startHour`)
+    this.validateHour(params.endHour, issues, `${path}.params.endHour`)
+  }
+
+  /** 生效时段小时：空值或 0-23 的整数，其余报 ERROR。 */
+  private validateHour(value: unknown, issues: RuleCompileIssue[], path: string): void {
+    if (value === null || value === undefined) return
+    const hour = Number(value)
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+      this.error(issues, 'DEVICE_WINDOW_HOUR_INVALID', '生效时段必须是 0 到 23 的整数', path)
     }
   }
 

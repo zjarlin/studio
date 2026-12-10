@@ -26,7 +26,11 @@ import {
   worstOf,
 } from '../service/connection-state.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
-import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
+import {
+  emitDeviceStatusChangeEvent,
+  emitObservedEventCommitted,
+  emitTelemetrySampleEvent,
+} from './telemetry-event-bus.ts'
 
 /**
  * 单条多值 INSERT 的行数上限。
@@ -351,6 +355,8 @@ export class RuntimeTelemetryStore {
     const outcome = await this.db.transaction(async (session): Promise<{
       readonly accepted: boolean
       readonly tenantId: string | null
+      readonly oldStatus: string | null
+      readonly newStatus: string | null
     }> => {
       // PG 默认 READ COMMITTED：守卫 SELECT 与后续写入之间，装配改版或设备归档事务
       // 可能提交。`FOR UPDATE OF s, n` 同时锁住装配状态与设备节点，使二者都要等本
@@ -363,7 +369,7 @@ export class RuntimeTelemetryStore {
         + `AND s.enabled = ? AND n.archived = ?`
         + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
-      if (current.rows.length === 0) return { accepted: false, tenantId: null }
+      if (current.rows.length === 0) return { accepted: false, tenantId: null, oldStatus: null, newStatus: null }
 
       const now = this.timeValue(nowMillis)
       // 历史表只写压缩后的点（本批保留点 + 静默超时补交的尾部点）。
@@ -409,6 +415,8 @@ export class RuntimeTelemetryStore {
       // 连接，两条 ERROR、一条 RUNNING，最后提交的健康连接不能把整台设备刷成在线。
       // 判据与 /assembly/status 完全同源（effectiveConnectionStateOf + worstOf），
       // 否则列表列与状态页会分叉。刚写的这条连接已在上面 upsert，查询能看到它。
+      let oldStatus: string | null = null
+      let newStatus: string | null = null
       if (view.owner?.kind === 'DEVICE') {
         const connections = await session.query<Record<string, unknown>>(this.sql(
           `SELECT conn.enabled AS enabled, cs.configuration_revision AS configuration_revision, `
@@ -443,6 +451,11 @@ export class RuntimeTelemetryStore {
         // 两列都是无时区 timestamp，本地墙钟在 CST 机器上会差 8 小时。
         const status = deviceStatusOf(worstOf(states))
         const clock = currentTimestamp()
+        const oldRow = await session.query<{ readonly old_status: unknown }>(this.sql(
+          `SELECT d.device_status AS old_status FROM iot_device d `
+          + `WHERE CAST(d.id AS TEXT) = ? AND d.deleted = 0`,
+        ), [this.id(view.owner.id)])
+        oldStatus = textOrNull(oldRow.rows[0]?.old_status) || 'UNKNOWN'
         await session.query(this.sql(
           `UPDATE iot_device d SET device_status = ?, `
           + `online_time = CASE WHEN ? = 'ONLINE' AND COALESCE(d.device_status, '') <> 'ONLINE' `
@@ -451,8 +464,9 @@ export class RuntimeTelemetryStore {
           + `THEN ? ELSE d.offline_time END `
           + `WHERE CAST(d.id AS TEXT) = ? AND d.deleted = 0`,
         ), [status, status, clock, status, clock, this.id(view.owner.id)])
+        newStatus = status
       }
-      return { accepted: true, tenantId: textOrNull(current.rows[0]?.tenant_id) }
+      return { accepted: true, tenantId: textOrNull(current.rows[0]?.tenant_id), oldStatus, newStatus }
     })
     // 只在事务提交成功后发事件：revision 守卫失败时这批采样根本没落库，不能触发规则。
     // 用可选链兼容测试夹具里未声明 owner 的旧视图；产品级装配没有单一设备可定位。
@@ -464,6 +478,18 @@ export class RuntimeTelemetryStore {
           deviceId: view.owner?.kind === 'DEVICE' ? view.owner.id : '',
           tenantId: outcome.tenantId,
           identifiers,
+          atMillis: nowMillis,
+        })
+      }
+      // 状态跃迁（上线/离线/心跳丢失切换）才发；稳态重复刷新不触发规则。
+      if (outcome.oldStatus !== null && outcome.newStatus !== null
+        && outcome.oldStatus !== outcome.newStatus) {
+        emitDeviceStatusChangeEvent({
+          nodeId: view.nodeId,
+          deviceId: view.owner?.kind === 'DEVICE' ? view.owner.id : '',
+          tenantId: outcome.tenantId,
+          oldStatus: outcome.oldStatus,
+          newStatus: outcome.newStatus,
           atMillis: nowMillis,
         })
       }

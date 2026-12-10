@@ -695,8 +695,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     }
   })
 
-  test('未声明物模型的观测点位按原始 JSON 数字推断类型，不把高精度整数误标成文本', async () => {
-    const { db } = fakeDb((sql) => {
+  test('未声明物模型的观测点位按原始 JSON 数字推断类型，不把高精度整数误标成文本', async () => {    const { db } = fakeDb((sql) => {
       if (sql.includes('FROM iot_aggregate_latest l')) {
         return [
           { device_node_id: '2001', identifier: 'counter', value: '9007199254740993' },
@@ -717,5 +716,29 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     expect(facts.facts.find((fact) => fact.code === 'device.telemetry.serial')?.dataType).toBe('STRING')
     expect(facts.facts.find((fact) => fact.code === 'device.telemetry.ratio')?.dataType).toBe('NUMBER')
     expect(facts.facts.find((fact) => fact.code === 'device.telemetry.enabled')?.dataType).toBe('BOOLEAN')
+  })
+
+  test('设备动作候选：属性裸标识与方法按节点归到对应设备，只读属性标 writable=false', async () => {
+    const document = JSON.stringify({
+      properties: {
+        temperature: { title: '温度', type: 'number' },
+        readonlyStatus: { title: '只读状态', type: 'string', readOnly: true },
+      },
+      actions: { startPump: { title: '启动水泵' } },
+    })
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('COMPONENT')) return []
+      if (sql.includes('JOIN iot_model_document m')) return [{ node_id: '2001', document }]
+      if (sql.includes('FROM iot_aggregate_latest l') || sql.includes('iot_observed_event e')) return []
+      if (sql.includes('JOIN iot_product')) return []
+      return [{ id: '2001', name: '1号泵', parent_id: null }]
+    })
+    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const device = catalog.targets.find((target) => target.id === '2001')
+    expect(device?.controlProperties).toEqual([
+      { key: 'temperature', name: '温度', writable: true },
+      { key: 'readonlyStatus', name: '只读状态', writable: false },
+    ])
+    expect(device?.controlActions).toEqual([{ key: 'startPump', name: '启动水泵' }])
   })
 })

@@ -11,12 +11,6 @@
     </div>
     <el-table v-loading="loading" :data="list" border>
       <el-table-column label="策略名称" min-width="160" prop="name" />
-      <el-table-column label="归属" width="110">
-        <template #default="{ row }">
-          <el-tag v-if="isGlobalPolicy(row)" type="warning" size="small">全局只读</el-tag>
-          <span v-else class="text-12px">租户 {{ row.tenantId }}</span>
-        </template>
-      </el-table-column>
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
@@ -35,14 +29,11 @@
         </template>
       </el-table-column>
       <el-table-column label="重复间隔(秒)" width="120" prop="repeatIntervalSeconds" />
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
-          <!-- 全局行（tenant_id 为空）读侧所有租户可见，但写侧禁止任一租户改写：
-               直接编辑会在保存时收到「通知策略不存在」。这里只给复制入口。 -->
-          <el-button v-if="isGlobalPolicy(row)" link type="primary" @click="openForm(row, true)">复制为我的策略</el-button>
-          <el-button v-else link type="primary" @click="openForm(row)">编辑</el-button>
+          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
           <el-button link type="primary" @click="openPreview(row)">预览</el-button>
-          <el-button v-if="!isGlobalPolicy(row)" link type="danger" @click="handleDelete(row)">删除</el-button>
+          <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -83,8 +74,6 @@
   </ContentWrap>
 
   <Dialog v-model="formVisible" :title="formTitle" width="760px">
-    <el-alert v-if="formMode === 'copy'" type="info" :closable="false" show-icon class="mb-10px"
-      title="全局策略只读。复制后归属当前租户，可正常编辑；如规则动作引用了原策略，请在规则里改选这条新策略。" />
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
       <el-form-item label="策略名称" prop="name">
         <el-input v-model="form.name" placeholder="例如：污水车间-夜间告警" />
@@ -276,23 +265,12 @@ const form = ref<NotifyPolicy>(emptyPolicy())
 const selectedRuleCodes = ref<string[]>([])
 const selectedGroupIds = ref<string[]>([])
 const repeatInterval = ref<number | undefined>()
-const formMode = ref<'create' | 'edit' | 'copy'>('create')
+const formMode = ref<'create' | 'edit'>('create')
 const formTitle = computed(() => ({
   create: '新增通知策略',
-  edit: '编辑通知策略',
-  copy: '复制为我的策略'
+  edit: '编辑通知策略'
 })[formMode.value])
 
-/**
- * 全局行判据：后端 `listPolicies` 把 `tenant_id IS NULL` 读成 `tenantId: null`。
- *
- * 这类行读侧对所有租户可见，但写侧 `savePolicy/deletePolicy` 用 `exactTenantOf`
- * 拒绝任何非空租户改写（有测试钉死）。不能直接开放编辑，否则保存必然报
- * 「通知策略不存在」——这正是本页之前的行为。
- */
-function isGlobalPolicy(row: NotifyPolicy): boolean {
-  return row.tenantId === null || row.tenantId === undefined || String(row.tenantId).trim() === ''
-}
 const silenceVisible = ref(false)
 const silence = ref({ reason: '', startsAt: '', endsAt: '', ruleCode: '' })
 const editingSilenceId = ref<EntityId | null>(null)
@@ -371,7 +349,7 @@ function levelLabel(level: number): string {
 function formatMatcher(matcher: Record<string, unknown> | undefined): string {
   if (!matcher || Object.keys(matcher).length === 0) return '全部告警'
   return Object.entries(matcher)
-    .map(([key, value]) => (key === 'ruleCode' ? `规则=${String(value)}` : `${key}=${String(value)}`))
+    .map(([key, value]) => (key === 'ruleCode' ? `规则=${ruleNameOf(String(value))}` : `${key}=${String(value)}`))
     .join('，')
 }
 
@@ -379,10 +357,25 @@ function channelLabel(channel: number): string {
   return NOTIFY_CHANNELS.find((item) => item.value === channel)?.label ?? String(channel)
 }
 
+function ruleNameOf(code: string): string {
+  const hit = ruleChoices.value.find((item) => item.ruleCode === code)
+  return hit ? hit.name : `${code}（历史值）`
+}
+
+function groupNameOf(id: string): string {
+  const hit = groupChoices.value.find((item) => item.id === String(id))
+  return hit ? hit.name : `#${id}（历史值）`
+}
+
 function formatConditions(conditions: Record<string, unknown>): string {
   if (!conditions || Object.keys(conditions).length === 0) return '全部告警'
   return Object.entries(conditions)
-    .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join('/') : String(value)}`)
+    .map(([key, value]) => {
+      const list = Array.isArray(value) ? value.map(String) : [String(value)]
+      if (key === 'ruleCodes') return `规则：${list.map(ruleNameOf).join('、')}`
+      if (key === 'groupIds') return `通知组：${list.map(groupNameOf).join('、')}`
+      return `${key}=${list.join('/')}`
+    })
     .join('，')
 }
 
@@ -399,27 +392,16 @@ async function loadSilences() {
   silences.value = await policyService.silences()
 }
 
-function openForm(row?: NotifyPolicy, asCopy = false) {
-  // 只复制表单会改动的层级。`structuredClone()` / JSON 往返都不能用于整份策略：
+function openForm(row?: NotifyPolicy) {
+  // 只浅复制表单会改动的层级。`structuredClone()` / JSON 往返都不能用于整份策略：
   // `match` 等任意 JSON 子树里的 19 位整数是保真标记，复制会丢原文或直接抛错。
-  formMode.value = asCopy ? 'copy' : row ? 'edit' : 'create'
-  const source = asCopy && row
+  formMode.value = row ? 'edit' : 'create'
+  form.value = row
     ? {
         ...row,
-        // 后端以 id 有无区分 UPDATE / INSERT：留着全局行的 id 会走更新分支，
-        // 被写侧精确租户守卫拒绝（报「通知策略不存在」）。复制必须清空主键。
-        id: undefined,
-        tenantId: undefined,
-        name: `${row.name}（副本）`,
-        channels: row.channels.map((channel) => ({ ...channel, id: undefined }))
-      }
-    : row
-  form.value = source
-    ? {
-        ...source,
-        matchConditions: { ...source.matchConditions },
-        effectiveWindow: source.effectiveWindow ? { ...source.effectiveWindow } : source.effectiveWindow,
-        channels: source.channels.map((channel) => ({ ...channel }))
+        matchConditions: { ...row.matchConditions },
+        effectiveWindow: row.effectiveWindow ? { ...row.effectiveWindow } : row.effectiveWindow,
+        channels: row.channels.map((channel) => ({ ...channel }))
       }
     : emptyPolicy()
   selectedRuleCodes.value = (form.value.matchConditions.ruleCodes as string[] | undefined)?.map(String) ?? []
@@ -472,11 +454,6 @@ function buildConditions(): Record<string, unknown> {
 }
 
 async function submit() {
-  // 兜底：全局行即使从别的入口进了编辑态，也不发注定失败的 UPDATE。
-  if (formMode.value === 'edit' && isGlobalPolicy(form.value)) {
-    message.error('全局通知策略不可由当前租户修改，请使用「复制为我的策略」')
-    return
-  }
   await formRef.value?.validate()
   loading.value = true
   try {

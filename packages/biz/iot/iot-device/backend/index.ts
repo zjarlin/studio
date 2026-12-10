@@ -192,10 +192,14 @@ export {
   emitObservedEventCommitted,
   subscribeObservedEventCommitted,
   clearObservedEventListeners,
+  emitDeviceStatusChangeEvent,
+  subscribeDeviceStatusChangeEvents,
+  clearDeviceStatusChangeListeners,
 } from './runtime/telemetry-event-bus.ts'
 export type {
   TelemetrySampleEvent,
   ObservedEventCommitted,
+  DeviceStatusChangeEvent,
 } from './runtime/telemetry-event-bus.ts'
 // 原生事件的写入结果类型也对外提供：worker 与测试夹具按同一形状判断守卫拒绝。
 export type { AppendObservedEventResult } from './runtime/telemetry-store.ts'

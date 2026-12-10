@@ -104,15 +104,35 @@
       <template v-else-if="action.action === 'DEVICE_ACTION'">
         <div class="rule-grid rule-grid--3">
           <el-form-item label="目标设备">
-            <el-input v-model="action.params.target" clearable placeholder="留空=命中的作用对象" />
+            <el-select v-model="action.params.target" class="w-full" filterable clearable allow-create default-first-option
+              placeholder="留空=命中的作用对象">
+              <el-option v-for="target in deviceTargetOptions" :key="target.id" :label="target.name" :value="target.id" />
+            </el-select>
           </el-form-item>
           <el-form-item label="动作标识">
             <el-select v-model="action.params.command" class="w-full" filterable allow-create default-first-option>
-              <el-option v-for="type in scadaActionTypes" :key="type.value" :label="type.label" :value="type.value" />
+              <el-option v-for="type in deviceCommands" :key="type.value" :label="type.label" :value="type.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="要求在线">
             <el-switch v-model="action.params.requireOnline" />
+          </el-form-item>
+        </div>
+        <div class="rule-grid rule-grid--3">
+          <el-form-item v-if="action.params.command === 'INVOKE_METHOD'" label="方法标识">
+            <el-select v-model="action.params.methodKey" class="w-full" filterable clearable allow-create default-first-option
+              placeholder="调用的设备方法标识">
+              <el-option v-for="candidate in controlCandidates(action, 'actions')" :key="candidate.key"
+                :label="`${candidate.name}（${candidate.key}）`" :value="candidate.key" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-else label="属性标识">
+            <el-select v-model="action.params.propertyKey" class="w-full" filterable clearable allow-create default-first-option
+              placeholder="写入的设备属性标识">
+              <el-option v-for="candidate in controlCandidates(action, 'properties')" :key="candidate.key"
+                :label="controlPropertyLabel(candidate)" :value="candidate.key"
+                :disabled="candidate.writable === false" />
+            </el-select>
           </el-form-item>
         </div>
         <TemplateField
@@ -157,6 +177,8 @@ import { ALERT_LEVELS } from '../../../../../shared/index.ts'
 import type {
   RuleActionDsl,
   RuleActionDefinition,
+  RuleCatalogTarget,
+  RuleControlCandidate,
   RuleTemplateVariableDefinition,
   RuleWhenType,
 } from '../../../../../shared/index.ts'
@@ -170,6 +192,10 @@ const props = defineProps<{
   /** 与触发条件下拉同口径的动态事实；未传时退回目录全集。 */
   factVariables?: RuleTemplateVariableDefinition[]
   whenType?: RuleWhenType
+  /** 目录作用对象（产品/设备），供设备动作按设备联动点位/方法候选。 */
+  catalogTargets?: RuleCatalogTarget[]
+  /** 规则作用设备 id 列表；动作未指定目标设备时回退合并这些设备的候选。 */
+  selectedDeviceIds?: string[]
 }>()
 
 const actionDefinition = (type: string) => props.definitions.find((item) => item.type === type)
@@ -178,13 +204,9 @@ const DEPRECATED_ACTIONS = new Set(['SHOW_POPUP', 'SEND_NOTIFICATION'])
 const isDeprecated = (type: string) => DEPRECATED_ACTIONS.has(type)
 const selectableDefinitions = () => props.definitions.filter((item) => !DEPRECATED_ACTIONS.has(item.type))
 
-const scadaActionTypes = [
-  { value: 'WRITE_INPUT', label: '写寄存器' },
-  { value: 'WRITE_DEVICE', label: '写设备' },
-  { value: 'SET_VARIABLE', label: '设置变量' },
-  { value: 'RUN_FLOW', label: '运行流程' },
-  { value: 'RUN_SCRIPT', label: '运行脚本' },
-  { value: 'HTTP_REQUEST', label: 'HTTP 请求' },
+const deviceCommands = [
+  { value: 'WRITE_PROPERTY', label: '写设备属性' },
+  { value: 'INVOKE_METHOD', label: '调设备方法' },
 ]
 
 /**
@@ -213,6 +235,35 @@ const setParam = (action: RuleActionDsl, key: string, value: string) => {
   if (!action.params) action.params = {}
   if (value === '') delete action.params[key]
   else action.params[key] = value
+}
+
+const deviceTargetOptions = computed(() => (props.catalogTargets ?? []).filter((target) => target.type === 'device'))
+
+/**
+ * 取当前动作的点位/方法候选：动作显式指定了目标设备就只列该设备的候选；
+ * 未指定时回退合并规则作用设备清单上的候选（多设备取并集，键去重）。
+ */
+const controlCandidates = (action: RuleActionDsl, kind: 'properties' | 'actions'): RuleControlCandidate[] => {
+  const targetId = textParam(action, 'target')
+  const picked = (props.catalogTargets ?? []).find((target) => target.id === targetId)
+  if (picked) {
+    return kind === 'properties' ? (picked.controlProperties ?? []) : (picked.controlActions ?? [])
+  }
+  const merged = new Map<string, RuleControlCandidate>()
+  for (const id of props.selectedDeviceIds ?? []) {
+    const target = (props.catalogTargets ?? []).find((item) => item.id === id)
+    const list = kind === 'properties' ? (target?.controlProperties ?? []) : (target?.controlActions ?? [])
+    for (const candidate of list) {
+      if (!merged.has(candidate.key)) merged.set(candidate.key, candidate)
+    }
+  }
+  return [...merged.values()]
+}
+
+/** 属性候选项标签：模型声明只读的后缀「只读」，便于在下拉里区分。 */
+const controlPropertyLabel = (candidate: RuleControlCandidate): string => {
+  const base = `${candidate.name}（${candidate.key}）`
+  return candidate.writable === false ? `${base} · 只读` : base
 }
 
 /** 前端即时提示，与后端 RuleCompiler.validateTemplateVariables 同口径。 */

@@ -5,10 +5,11 @@
  * 这样本机 `bun test` 就能证明「规则触发」这部分的算法是对的。
  */
 import { describe, expect, test } from 'bun:test'
-import { renderTemplate } from '../backend/service/rule-engine-service.ts'
+import { renderTemplate, normalizeControlValue } from '../backend/service/rule-engine-service.ts'
 import { ruleFactCatalog } from '../backend/service/rule-catalog.ts'
 import { compilerCatalogView } from '../backend/service/rule-catalog.ts'
 import { RuleCompiler, type FactCatalogView } from '../backend/service/rule-compiler.ts'
+import { DefaultDeviceControlPort } from '../backend/service/device-control-port.ts'
 import {
   evaluate,
   evaluateCondition,
@@ -467,5 +468,97 @@ describe('模板变量目录', () => {
       expect(item.label.length).toBeGreaterThan(0)
       expect(item.description.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('设备动作参数校验', () => {
+  const deviceActionDsl = (params: Record<string, unknown>): RuleDsl => ({
+    ...conditionDsl('GT', 80),
+    then: [{ id: 'act1', action: 'DEVICE_ACTION', params }],
+  })
+
+  test('写属性必须填属性标识，调方法必须填方法标识', () => {
+    const noProperty = compiler.validate(deviceActionDsl({ command: 'WRITE_PROPERTY' }))
+    expect(noProperty.valid).toBe(false)
+    expect(noProperty.issues.some((i) => i.code === 'DEVICE_TARGET_KEY_REQUIRED')).toBe(true)
+
+    const noMethod = compiler.validate(deviceActionDsl({ command: 'INVOKE_METHOD' }))
+    expect(noMethod.valid).toBe(false)
+    expect(noMethod.issues.some((i) => i.code === 'DEVICE_TARGET_KEY_REQUIRED')).toBe(true)
+  })
+
+  test('合法的写属性 / 调方法规则校验通过', () => {
+    const write = compiler.validate(deviceActionDsl({ command: 'WRITE_PROPERTY', propertyKey: 'pumpSpeed', value: '1' }))
+    expect(write.valid).toBe(true)
+    const invoke = compiler.validate(deviceActionDsl({ command: 'INVOKE_METHOD', methodKey: 'startPump', value: '' }))
+    expect(invoke.valid).toBe(true)
+  })
+
+  test('历史照搬命令只告警不阻断；未知命令报错', () => {
+    const legacy = compiler.validate(deviceActionDsl({ command: 'WRITE_DEVICE' }))
+    expect(legacy.issues.some((i) => i.code === 'DEVICE_COMMAND_LEGACY' && i.severity === 'WARNING')).toBe(true)
+
+    const unknown = compiler.validate(deviceActionDsl({ command: 'NOPE' }))
+    expect(unknown.valid).toBe(false)
+    expect(unknown.issues.some((i) => i.code === 'DEVICE_COMMAND_UNSUPPORTED')).toBe(true)
+  })
+
+  test('生效时段小时必须在 0-23 整数区间', () => {
+    const bad = compiler.validate(deviceActionDsl({
+      command: 'WRITE_PROPERTY', propertyKey: 'k', startHour: 25, endHour: -1,
+    }))
+    expect(bad.issues.some((i) => i.code === 'DEVICE_WINDOW_HOUR_INVALID')).toBe(true)
+  })
+})
+
+describe('设备控制端口 holder', () => {
+  test('未装配 delegate 回执 NOT_CONFIGURED，不抛异常', async () => {
+    const holder = new DefaultDeviceControlPort()
+    const result = await holder.control({
+      tenantId: null,
+      deviceId: '1001',
+      command: 'WRITE_PROPERTY',
+      key: 'pumpSpeed',
+      value: 1,
+      requireOnline: true,
+      requestKey: 'rule:x:act1',
+    })
+    expect(result.state).toBe('NOT_CONFIGURED')
+  })
+
+  test('setDelegate 后走真实现回执', async () => {
+    const holder = new DefaultDeviceControlPort()
+    holder.setDelegate({
+      async control() { return { state: 'SUCCEEDED', externalRef: 'op-1' } },
+    })
+    const result = await holder.control({
+      tenantId: null,
+      deviceId: '1001',
+      command: 'INVOKE_METHOD',
+      key: 'startPump',
+      value: null,
+      requireOnline: true,
+      requestKey: 'rule:x:act2',
+    })
+    expect(result.state).toBe('SUCCEEDED')
+    expect(result.externalRef).toBe('op-1')
+  })
+})
+
+describe('设备动作写入值归一', () => {
+  test('数字 / 布尔字符串还原成标量，其余保持原样', () => {
+    expect(normalizeControlValue('26')).toBe(26)
+    expect(normalizeControlValue('-5.5')).toBe(-5.5)
+    expect(normalizeControlValue('1e3')).toBe(1000)
+    expect(normalizeControlValue('true')).toBe(true)
+    expect(normalizeControlValue('false')).toBe(false)
+  })
+
+  test('已是标量原样保留，非数字文本不强行转换', () => {
+    expect(normalizeControlValue(26)).toBe(26)
+    expect(normalizeControlValue(true)).toBe(true)
+    expect(normalizeControlValue('RUNNING')).toBe('RUNNING')
+    expect(normalizeControlValue('')).toBe('')
+    expect(normalizeControlValue(null)).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { eventFactValues } from '../backend/service/rule-catalog.ts'
-import { RuleEventDispatcher, type RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
+import { RuleEventDispatcher, type RuleStatusChangeEvent, type RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
 const LARGE_TENANT = '9223372036854775807'
@@ -340,6 +340,61 @@ describe('EVENT 事件触发派发', () => {
     expect(runs).toHaveLength(1)
     expect(runs[0]?.tenantId).toBe(LARGE_TENANT)
     expect(typeof runs[0]?.tenantId).toBe('string')
+  })
+
+  test('状态跃迁只跑引用 device.status 的 EVENT 规则，facts 带本次新状态并收窄节点', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-status', dsl: dsl(['EVENT'], 'device.status') },
+      { id: 'v-telemetry', dsl: dsl(['EVENT'], 'device.telemetry.temperature') },
+      { id: 'v-event', dsl: dsl(['EVENT'], 'device.event.alarm') },
+      { id: 'v-schedule', dsl: dsl(['SCHEDULE'], 'device.status') },
+    ])
+    const result = await dispatcher.dispatchStatus({
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: LARGE_TENANT,
+      oldStatus: 'OFFLINE',
+      newStatus: 'ONLINE',
+      atMillis: 1_900_000_000_000,
+    })
+    expect(result).toEqual({ scanned: 4, executed: 1, failed: 0 })
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({
+      versionId: 'v-status',
+      mode: 'EVENT',
+      nodeIds: ['3001'],
+      tenantId: LARGE_TENANT,
+      facts: { 'device.status': 'ONLINE' },
+    })
+  })
+
+  test('状态事件无节点时不执行；单条失败不影响其他规则', async () => {
+    const { dispatcher, runs } = harness([
+      { id: 'v-bad', dsl: dsl(['EVENT'], 'device.status') },
+      { id: 'v-good', dsl: dsl(['EVENT'], 'device.status') },
+    ], ['v-bad'])
+    const empty = await dispatcher.dispatchStatus({
+      nodeId: '',
+      deviceId: '2001',
+      tenantId: null,
+      oldStatus: 'ONLINE',
+      newStatus: 'OFFLINE',
+      atMillis: 1,
+    })
+    expect(empty).toEqual({ scanned: 0, executed: 0, failed: 0 })
+    const errors: string[] = []
+    const result = await dispatcher.dispatchStatus({
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      oldStatus: 'ONLINE',
+      newStatus: 'OFFLINE',
+      atMillis: 1,
+    }, (_error, versionId) => errors.push(versionId))
+    expect(result).toEqual({ scanned: 2, executed: 1, failed: 1 })
+    expect(runs).toHaveLength(2)
+    expect(errors).toEqual(['v-bad'])
+    expect(runs[1]?.facts).toEqual({ 'device.status': 'OFFLINE' })
   })
 })
 

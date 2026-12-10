@@ -73,7 +73,8 @@
           :catalog-targets="catalog?.targets ?? []" :selected-targets="formData.scope.targets ?? null" />
         <RuleActionsEditor v-else-if="activeStep === 2" v-model="formData.then"
           :definitions="catalog?.actions ?? []" :template-variables="catalog?.templateVariables ?? []"
-          :fact-variables="visibleFactVariables" :when-type="formData.when.type" />
+          :fact-variables="visibleFactVariables" :when-type="formData.when.type"
+          :catalog-targets="catalog?.targets ?? []" :selected-device-ids="formData.scope.targets?.deviceIds ?? []" />
         <RuleSimulationPanel v-else v-model="simulationRange" :validation="validation" :simulation="simulation"
           :validating="validating" :simulating="simulating" @validate="handleValidate" @simulate="handleSimulate" />
       </el-form>

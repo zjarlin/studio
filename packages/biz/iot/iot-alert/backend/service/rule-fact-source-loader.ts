@@ -15,7 +15,7 @@
  */
 import type { Db } from '@zjarlin/grm-db/backend'
 import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
-import type { RuleFactDefinition } from '../../shared/index.ts'
+import type { RuleControlCandidate, RuleFactDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../rule-sql.ts'
 import {
   EQUALITY_OPERATORS,
@@ -46,6 +46,8 @@ export interface ThingModelFactSnapshot {
   readonly privateAssemblyCount?: number
   /** 私有能力读取失败的原因；其余来源仍保留。 */
   readonly privateModelError?: string | null
+  /** nodeId → 该节点可写属性 / 可调用方法候选，供规则设备动作下拉联动。 */
+  readonly controlsByNode: ReadonlyMap<string, { properties: readonly RuleControlCandidate[]; actions: readonly RuleControlCandidate[] }>
   /** 已观测事件键数量；目录加载器合并历史事件后附加，物模型读取本身不填。 */
   readonly observedEventCount?: number
   /** 历史事件读取失败的原因；物模型读取本身不填，目录加载器附加后据此报诊断。 */
@@ -58,6 +60,14 @@ interface DefinedProperty {
   readonly name: string
   readonly dataType: RuleFactDefinition['dataType']
   readonly unit?: string
+  /** 模型 schema 声明只读；与装配侧 `readOnly !== true → 可写` 同口径。 */
+  readonly readOnly?: boolean
+}
+
+/** 同一节点的控制候选：键是标识，值是展示名 + 可写标记；Map 去重并保首见顺序。 */
+interface RuleControlCandidates {
+  readonly properties: Map<string, { name: string; writable: boolean }>
+  readonly actions: Map<string, string>
 }
 
 const ALLOWED_WINDOWS = ['PT5M', 'PT15M', 'PT1H', 'PT6H', 'P1D']
@@ -130,6 +140,7 @@ export async function loadThingModelFacts(
     const byCode = new Map<string, RuleFactDefinition>()
     const eventDefinitions = new Map<string, EventDefinition>()
     const properties = new Map<string, Set<string>>()
+    const controls = new Map<string, RuleControlCandidates>()
     let definedPropertyCount = 0
     let definedEventCount = 0
     let privatePropertyCount = 0
@@ -145,6 +156,7 @@ export async function loadThingModelFacts(
       for (const property of parsed) {
         if (!byCode.has(property.code)) byCode.set(property.code, toFact(property))
         addProperty(properties, nodeId, property.code)
+        addControlProperty(controls, nodeId, bareIdentifier(property.code), property.name, property.readOnly !== true)
       }
       // 事件定义沿用组件前缀：`motor.main.alarm` 与属性一样按完整标识对齐。
       const definitions = eventDefinitionsOf(document)
@@ -157,6 +169,10 @@ export async function loadThingModelFacts(
         const effective = eventDefinitions.get(key)
         if (effective === undefined) continue
         for (const eventFact of eventFactsOf([effective])) addProperty(properties, nodeId, eventFact.code)
+      }
+      // 方法（物模型 actions）只供规则设备动作下拉选择，不进遥测事实。
+      for (const action of parseActions(document, prefix)) {
+        addControlAction(controls, nodeId, action.key, action.name)
       }
       return { properties: parsed.length, events: definitions.length }
     }
@@ -206,6 +222,17 @@ export async function loadThingModelFacts(
       facts: [...byCode.values(), ...eventFactsOf([...eventDefinitions.values()])],
       eventDefinitions,
       propertiesByNode: new Map([...properties].map(([nodeId, codes]) => [nodeId, [...codes]])),
+      controlsByNode: new Map([...controls].map(([nodeId, candidate]) => [
+        nodeId,
+        {
+          properties: [...candidate.properties].map(([key, entry]) => ({
+            key,
+            name: entry.name,
+            writable: entry.writable,
+          })),
+          actions: [...candidate.actions].map(([key, name]) => ({ key, name })),
+        },
+      ])),
       definedPropertyCount,
       definedEventCount,
       observedIdentifierCount: observedRows.length,
@@ -220,6 +247,7 @@ export async function loadThingModelFacts(
       facts: [],
       eventDefinitions: new Map(),
       propertiesByNode: new Map(),
+      controlsByNode: new Map(),
       definedPropertyCount: 0,
       definedEventCount: 0,
       observedIdentifierCount: 0,
@@ -261,6 +289,7 @@ function parseProperties(document: unknown, prefix: string): DefinedProperty[] {
       name,
       dataType: typeOf(spec.type),
       ...(unit === null || unit === undefined ? {} : { unit }),
+      ...(spec['readOnly'] === true ? { readOnly: true } : {}),
     })
   }
   return out
@@ -328,6 +357,60 @@ function addProperty(target: Map<string, Set<string>>, nodeId: string, code: str
   const set = target.get(nodeId)
   if (set === undefined) target.set(nodeId, new Set([code]))
   else set.add(code)
+}
+
+function addControlProperty(
+  controls: Map<string, RuleControlCandidates>,
+  nodeId: string,
+  key: string,
+  name: string,
+  writable: boolean,
+): void {
+  const entry = candidatesOf(controls, nodeId)
+  if (!entry.properties.has(key)) entry.properties.set(key, { name, writable })
+}
+
+function addControlAction(
+  controls: Map<string, RuleControlCandidates>,
+  nodeId: string,
+  key: string,
+  name: string,
+): void {
+  const entry = candidatesOf(controls, nodeId)
+  if (!entry.actions.has(key)) entry.actions.set(key, name)
+}
+
+function candidatesOf(controls: Map<string, RuleControlCandidates>, nodeId: string): RuleControlCandidates {
+  const existing = controls.get(nodeId)
+  if (existing !== undefined) return existing
+  const created: RuleControlCandidates = { properties: new Map(), actions: new Map() }
+  controls.set(nodeId, created)
+  return created
+}
+
+/** 遥测事实码剥掉 `device.telemetry.` 前缀，得到物模型裸标识。 */
+function bareIdentifier(code: string): string {
+  return code.startsWith(TELEMETRY_CODE_PREFIX) ? code.slice(TELEMETRY_CODE_PREFIX.length) : code
+}
+
+/** 解析物模型 `actions.<key>`：键是方法标识，标题取 title（回落旧定义名，再回落键）。 */
+function parseActions(document: unknown, prefix: string): RuleControlCandidate[] {
+  const parsed = parseJson(document)
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return []
+  const actions = (parsed as Record<string, unknown>).actions
+  if (actions === null || typeof actions !== 'object' || Array.isArray(actions)) return []
+  const out: RuleControlCandidate[] = []
+  for (const [key, value] of Object.entries(actions as Record<string, unknown>)) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
+    const spec = value as Record<string, unknown>
+    const legacy = spec['legacy:definition']
+    const legacyName = legacy !== null && typeof legacy === 'object' && !Array.isArray(legacy)
+      ? (legacy as Record<string, unknown>).name
+      : undefined
+    const name = nullableText(spec.title) ?? nullableText(legacyName) ?? key
+    out.push({ key: prefix === '' ? key : `${prefix}.${key}`, name })
+  }
+  return out
 }
 
 function parseJson(value: unknown): unknown {

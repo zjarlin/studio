@@ -12,6 +12,7 @@ export {
   RuleEventDispatcher,
   type RuleTelemetryEvent,
   type RuleObservedEvent,
+  type RuleStatusChangeEvent,
   type RuleEventDispatchResult,
 } from './service/rule-event-dispatcher.ts'
 export {
@@ -28,6 +29,13 @@ export {
   type RuleEventRuntimeAttachment,
   type RuleEventRuntimeLogger,
 } from './service/rule-event-runtime.ts'
+export {
+  DefaultDeviceControlPort,
+  type DeviceControlPort,
+  type DeviceControlRequest,
+  type DeviceControlResult,
+  type DeviceControlState,
+} from './service/device-control-port.ts'
 export { ruleFactCatalog, compilerCatalogView, eventFactValues } from './service/rule-catalog.ts'
 export { loadRuleFactCatalog } from './service/rule-catalog-loader.ts'
 export { evaluate, evaluateExpression, evaluateCondition } from './service/rule-evaluator.ts'

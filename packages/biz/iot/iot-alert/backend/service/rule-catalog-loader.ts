@@ -9,7 +9,7 @@
  * - 各来源独立降级：失败只写 diagnostics，不让 `/catalog` 变成 500。
  */
 import type { Db } from '@zjarlin/grm-db/backend'
-import type { RuleCatalogTarget, RuleFactCatalog, RuleTemplateVariableDefinition } from '../../shared/index.ts'
+import type { RuleCatalogTarget, RuleControlCandidate, RuleFactCatalog, RuleTemplateVariableDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../rule-sql.ts'
 import { eventFactsOf, ruleFactCatalog } from './rule-catalog.ts'
 import { loadThingModelFacts, type ThingModelFactSnapshot } from './rule-fact-source-loader.ts'
@@ -73,7 +73,7 @@ export async function loadRuleFactCatalog(
   let targets: RuleCatalogTarget[] = []
   let targetError: string | null = null
   try {
-    targets = await loadTargets(db, d, tenantId, withObserved.propertiesByNode)
+    targets = await loadTargets(db, d, tenantId, withObserved.propertiesByNode, facts.controlsByNode)
   } catch (error) {
     targetError = error instanceof Error ? error.message : String(error)
   }
@@ -117,6 +117,7 @@ async function loadTargets(
   d: RuleSql,
   tenantId: string | null,
   propertiesByNode: ReadonlyMap<string, readonly string[]>,
+  controlsByNode: ReadonlyMap<string, { properties: readonly RuleControlCandidate[]; actions: readonly RuleControlCandidate[] }>,
 ): Promise<RuleCatalogTarget[]> {
   const productBinding = d.bindings()
   const productType = productBinding.add('iot_product')
@@ -156,12 +157,15 @@ async function loadTargets(
   const devices: RuleCatalogTarget[] = deviceRows.rows.map((row) => {
     const id = String(row.id ?? '')
     const parentId = nullableText(row.parent_id)
+    const controls = controlsByNode.get(id)
     return {
       id,
       type: 'device',
       name: nullableText(row.name) ?? id,
       ...(parentId === null ? {} : { parentId }),
       properties: [...(propertiesByNode.get(id) ?? [])],
+      ...(controls && controls.properties.length > 0 ? { controlProperties: controls.properties } : {}),
+      ...(controls && controls.actions.length > 0 ? { controlActions: controls.actions } : {}),
     }
   })
   return [...products, ...devices]
