@@ -169,6 +169,7 @@ interface Harness {
   readonly worker: CollectionWorker
   readonly storeCalls: StoredEvent[]
   readonly eventCalls: EventCall[]
+  readonly closeAttempts: string[]
 }
 
 function harness(options: {
@@ -211,6 +212,8 @@ function harness(options: {
   readonly pollAppendError?: Error
   /** 协议读取永不落定，用于验证停机不会被阻塞的 readMany 拖住。 */
   readonly hangReads?: boolean
+  /** 前 N 次协议 close 抛错，验证退休任务的下一次 dispose 重试。 */
+  readonly closeFailures?: number
   /** 接管 worker 的睡眠计时，用可控时钟验证退避；只等待而不真正阻塞。 */
   readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
   /** 记录协议会话关闭来源与连接编号，验证自行结束的任务没有泄漏连接。 */
@@ -218,6 +221,8 @@ function harness(options: {
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
+  const closeAttempts: string[] = []
+  let closeFailuresRemaining = options.closeFailures ?? 0
   const target = view(
     options.events,
     options.connections,
@@ -277,8 +282,16 @@ function harness(options: {
       return target
     },
   } as unknown as AssemblyViewService
+  const closeAndMaybeFail = async (runtime: 'device' | 'plc', connectionId: string): Promise<void> => {
+    closeAttempts.push(`${runtime}:${connectionId}`)
+    options.onClose?.(runtime, connectionId)
+    if (closeFailuresRemaining > 0) {
+      closeFailuresRemaining -= 1
+      throw new Error(`${runtime} close failed`)
+    }
+  }
   const plc = {
-    close: async (connectionId: string) => { options.onClose?.('plc', connectionId) },
+    close: async (connectionId: string) => { await closeAndMaybeFail('plc', connectionId) },
   } as unknown as PlcRuntime
   const devices = {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
@@ -316,7 +329,7 @@ function harness(options: {
         closed,
       }
     },
-    close: async (connectionId: string) => { options.onClose?.('device', connectionId) },
+    close: async (connectionId: string) => { await closeAndMaybeFail('device', connectionId) },
   } as unknown as DeviceClientRuntime
   const worker = new CollectionWorker(views, store, plc, devices, {
     tickIntervalMs: 0,
@@ -325,7 +338,7 @@ function harness(options: {
     ...(options.delay === undefined ? {} : { delay: options.delay }),
   })
 
-  return { worker, storeCalls, eventCalls, readCalls }
+  return { worker, storeCalls, eventCalls, readCalls, closeAttempts }
 }
 
 async function waitFor(condition: () => boolean, message: string, timeoutMillis = 2_000): Promise<void> {
@@ -1038,6 +1051,20 @@ describe('CollectionWorker 事件订阅', () => {
     } finally {
       await worker.dispose()
     }
+  })
+
+  test('退休任务连接关闭瞬时失败后，下一次 dispose 继续重试', async () => {
+    const { worker, readCalls, closeAttempts } = harness({ events: [], closeFailures: 1 })
+    await worker.tick()
+    await waitFor(() => readCalls.count === 1, '轮询读取进入协议')
+
+    await worker.dispose()
+    expect(closeAttempts).toEqual(['device:c-opcua', 'plc:c-opcua'])
+    await worker.dispose()
+    expect(closeAttempts).toEqual([
+      'device:c-opcua', 'plc:c-opcua',
+      'device:c-opcua', 'plc:c-opcua',
+    ])
   })
 
   test('协议读取永不落定时 dispose 仍有界返回，迟到结果不再落库', async () => {

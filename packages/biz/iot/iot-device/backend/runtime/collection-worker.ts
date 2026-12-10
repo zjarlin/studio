@@ -110,7 +110,7 @@ export class CollectionWorker {
       const active = await this.store.active()
       const wanted = new Map(active.map((item) => [item.nodeId, item.revision]))
       const retired = [...this.retired]
-      this.retired.clear()
+      for (const task of retired) this.retired.delete(task)
       const stopped: RunningTask[] = []
       for (const [nodeId, task] of [...this.tasks]) {
         if (wanted.get(nodeId) !== task.revision) {
@@ -120,7 +120,11 @@ export class CollectionWorker {
           stopped.push(task)
         }
       }
-      await this.closeUnused([...retired, ...stopped])
+      const closing = [...retired, ...stopped]
+      const failed = await this.closeUnused(closing)
+      for (const task of closing) {
+        if (connectionIdsOf(task.view).some((id) => failed.has(id))) this.retired.add(task)
+      }
       for (const item of active) {
         if (!this.tasks.has(item.nodeId)) this.start(item)
       }
@@ -134,11 +138,14 @@ export class CollectionWorker {
     // 自行结束的任务已经从活动表退休，但仍持有需要关闭的协议会话；停机快照
     // 必须把两处合并，否则这些会话会活过整个 worker 生命周期。
     const tasks = new Set([...this.tasks.values(), ...this.retired])
-    this.retired.clear()
+    for (const task of tasks) this.retired.delete(task)
     for (const task of tasks) task.controller.abort()
     await Promise.all([...tasks].map((task) => task.done))
     this.tasks.clear()
-    await this.closeUnused([...tasks])
+    const failed = await this.closeUnused([...tasks])
+    for (const task of tasks) {
+      if (connectionIdsOf(task.view).some((id) => failed.has(id))) this.retired.add(task)
+    }
   }
 
   /**
@@ -148,7 +155,7 @@ export class CollectionWorker {
    * 必须跳过，否则改版一台设备会把另一台设备的会话掐掉。关闭异常只记警告，
    * 不能让清理失败卡住 worker 主循环。
    */
-  private async closeUnused(stopped: readonly RunningTask[]): Promise<void> {
+  private async closeUnused(stopped: readonly RunningTask[]): Promise<ReadonlySet<string>> {
     const inUse = new Set<string>()
     for (const task of this.tasks.values()) {
       for (const id of connectionIdsOf(task.view)) inUse.add(id)
@@ -159,16 +166,24 @@ export class CollectionWorker {
         if (!inUse.has(id)) stale.add(id)
       }
     }
+    const failed = new Set<string>()
     await Promise.all(
       [...stale].map(async (id) => {
-        await this.devices.close(id).catch((error) => {
+        try {
+          await this.devices.close(id)
+        } catch (error) {
+          failed.add(id)
           console.warn(`[iot-worker] 关闭设备会话 ${id} 失败：${errorMessage(error)}`)
-        })
-        await this.plc.close(id).catch((error) => {
+        }
+        try {
+          await this.plc.close(id)
+        } catch (error) {
+          failed.add(id)
           console.warn(`[iot-worker] 关闭 PLC 会话 ${id} 失败：${errorMessage(error)}`)
-        })
+        }
       }),
     )
+    return failed
   }
 
   private start(active: ActiveAssembly): void {
