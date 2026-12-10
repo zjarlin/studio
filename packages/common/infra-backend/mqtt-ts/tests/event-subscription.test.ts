@@ -5,6 +5,10 @@ import type {
   DeviceFrame,
   DeviceFrameSource,
 } from '@zjarlin/device-client-ts/shared'
+import {
+  DeviceEventConfigurationError,
+  isDeviceEventConfigurationError,
+} from '@zjarlin/device-client-ts/shared/contract'
 import type { DeviceFrameStream } from '../shared/message-inbox.ts'
 import { subscribeMqttEvents, type MqttEventSubscriptionOptions } from '../backend/mqtt-event-subscription.ts'
 import { MqttSession } from '../backend/mqtt-session.ts'
@@ -277,6 +281,19 @@ class GatedFrameSource implements DeviceFrameSource {
 }
 
 describe('MQTT 结构化事件订阅', () => {
+  test('非法主题与字段返回永久配置错误，不交给 worker 无限重试', async () => {
+    const source = new FakeFrameSource()
+    const error = await subscribeMqttEvents(
+      source,
+      { address: 'plant/#/alarm', fields: [] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(DeviceEventConfigurationError)
+    expect(isDeviceEventConfigurationError(error)).toBe(true)
+    expect(source.requested).toEqual([])
+  })
+
   test('空闲主题也能建订返回，之后到达的报文逐条回调', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
