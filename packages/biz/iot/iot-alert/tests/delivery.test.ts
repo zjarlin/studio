@@ -378,6 +378,49 @@ describe('S4 投递状态机', () => {
     expect(inserted.map((item) => item.repeatIntervalSeconds)).toEqual([60])
   })
 
+  test('dispatchDueRepeats 单条候选失败不阻断后续告警', async () => {
+    const errors: Array<readonly [string, string]> = []
+    const inserted: DeliveryPlan[] = []
+    const store = {
+      insertDelivery: async (item: DeliveryPlan) => {
+        inserted.push(item)
+        return String(inserted.length)
+      },
+      markDeliverySent: async () => true,
+    }
+    const sender = {
+      send: async () => ({ ok: true, externalId: 'repeat-sent', error: null }),
+    }
+    const alarms = {
+      repeatNotificationEvents: async () => [
+        { eventId: 'bad', tenantId: '2002', level: 3, labels: {}, variables: {} },
+        { eventId: 'good', tenantId: '2002', level: 3, labels: {}, variables: {} },
+      ],
+      dueForRepeat: async () => true,
+      markNotified: async () => true,
+    }
+    const resolver = {
+      resolve: async (event: { readonly eventId: string }) => {
+        if (event.eventId === 'bad') throw new Error('解析失败')
+        return { plans: [plan({ repeatIntervalSeconds: 60 })], suppressed: false, reason: null }
+      },
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatchDueRepeats(
+      '2002',
+      100,
+      (error, eventId) => errors.push([eventId, error instanceof Error ? error.message : String(error)]),
+    )).toEqual({ scanned: 2, planned: 1, sent: 1, failed: 1 })
+    expect(errors).toEqual([['bad', '解析失败']])
+    expect(inserted).toHaveLength(1)
+  })
+
   test('markNotified 只回写精确租户的告警', async () => {
     const db = memoryDb()
     db.run('UPDATE iot_fault_alarm SET tenant_id = 2002 WHERE id = 1')

@@ -169,7 +169,11 @@ export class RuleScheduler {
         const repeatTenants = await this.alarms.repeatTenants()
         for (const tenantId of repeatTenants) {
           try {
-            await this.notifications.dispatchDueRepeats(tenantId)
+            await this.notifications.dispatchDueRepeats(
+              tenantId,
+              100,
+              (error, eventId) => this.onError?.(error, `notification-repeat:${eventId}`),
+            )
           } catch (error) {
             // 重复提醒失败不能回滚已经完成的规则复判，但必须留下诊断，下一轮继续。
             this.onError?.(error, 'notification-repeat')

@@ -152,29 +152,39 @@ export class NotificationDispatcher {
    * 候选事件从告警行重建，用于通知模板的字段在创建时已落入告警表；没有重复间隔的策略
    * 会在过滤阶段排除，避免周期任务把首次告警重新发送一遍。
    */
-  async dispatchDueRepeats(tenantId: string | null, limit = 100): Promise<RepeatDispatchSummary> {
+  async dispatchDueRepeats(
+    tenantId: string | null,
+    limit = 100,
+    onError?: (error: unknown, eventId: string) => void,
+  ): Promise<RepeatDispatchSummary> {
     const events = await this.alarms.repeatNotificationEvents(tenantId, limit)
     let planned = 0
     let sent = 0
     let failed = 0
     for (const event of events) {
-      const resolved = await this.resolveService.resolve(event)
-      if (resolved.suppressed) continue
-      const duePlans: DeliveryPlan[] = []
-      for (const plan of resolved.plans) {
-        if (plan.repeatIntervalSeconds === null || plan.repeatIntervalSeconds === undefined) continue
-        if (!await this.alarms.dueForRepeat(
-          event.eventId,
-          plan.repeatIntervalSeconds,
-          tenantId,
-        )) continue
-        duePlans.push(plan)
+      try {
+        const resolved = await this.resolveService.resolve(event)
+        if (resolved.suppressed) continue
+        const duePlans: DeliveryPlan[] = []
+        for (const plan of resolved.plans) {
+          if (plan.repeatIntervalSeconds === null || plan.repeatIntervalSeconds === undefined) continue
+          if (!await this.alarms.dueForRepeat(
+            event.eventId,
+            plan.repeatIntervalSeconds,
+            tenantId,
+          )) continue
+          duePlans.push(plan)
+        }
+        if (duePlans.length === 0) continue
+        const summary = await this.dispatchPlans(duePlans, tenantId)
+        planned += summary.planned
+        sent += summary.sent
+        failed += summary.failed
+      } catch (error) {
+        // 单条候选失败不能阻断同一租户后续 ACTIVE 告警的重复提醒。
+        failed += 1
+        onError?.(error, event.eventId)
       }
-      if (duePlans.length === 0) continue
-      const summary = await this.dispatchPlans(duePlans, tenantId)
-      planned += summary.planned
-      sent += summary.sent
-      failed += summary.failed
     }
     return { scanned: events.length, planned, sent, failed }
   }
