@@ -735,7 +735,7 @@ export class RuleEngineService {
           : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
       const cursorPredicate = afterDeviceId === null
         ? ''
-        : ` AND ${d.idColumn('d.id')} > ${b.add(afterDeviceId)}`
+        : ` AND ${d.idGreaterThan('d.id', afterDeviceId, b)}`
       const rowLimit = b.add(pageSize)
       return (await this.db.query<Row>(
         `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `

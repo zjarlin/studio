@@ -77,6 +77,22 @@ export class RuleSql {
   }
 
   /**
+   * 雪花号 keyset 下界：保持数据库内的十进制数值比较。
+   *
+   * 读取结果时 `idColumn()` 会 cast 成文本以保住 JS 精度，但该表达式不能反过来
+   * 用于 `> 游标`：SQLite 的文本比较按字典序，`1000` 会排在 `999` 前，真实分页
+   * 因而重复扫过已读行。游标绑定仍用十进制字符串，SQLite 只把参数和列显式转成
+   * INTEGER 比较，PostgreSQL 转成 bigint 比较，全程不经过 JavaScript Number。
+   */
+  idGreaterThan(column: string, value: string, b: RuleBindings): string {
+    if (!/^\d+$/.test(value)) return '1 = 0'
+    const placeholder = b.add(value)
+    return this.isSqlite
+      ? `${column} > CAST(${placeholder} AS INTEGER)`
+      : `${column} > ${placeholder}::bigint`
+  }
+
+  /**
    * 写侧/告警链路的精确归属谓词：只命中与访问租户完全相等的行。
    *
    * 空租户只命中 NULL 行；非十进制租户恒假且不绑定参数。SQLite 用 CAST

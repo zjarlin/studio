@@ -173,8 +173,9 @@ function harness(
           ? [{ device_id: '2001', name: '1号泵', status: 1, product_id: '1001', node_id: '3001' }]
           : [...fixture.devices]
         if (fixture.pagedScan === true) {
-          const cursor = /CAST\(d\.id AS TEXT\) > \$(\d+)/.exec(sql)
-          const after = cursor === null ? '' : String(params[Number(cursor[1]) - 1] ?? '')
+          const cursor = /d\.id > (?:CAST\(\$(\d+) AS INTEGER\)|\$(\d+)::bigint)/.exec(sql)
+          const cursorIndex = cursor?.[1] ?? cursor?.[2]
+          const after = cursorIndex === undefined ? '' : String(params[Number(cursorIndex) - 1] ?? '')
           const pageSize = Number(params.at(-1) ?? rows.length)
           rows = rows
             .filter((row) => after === '' || BigInt(String(row.device_id)) > BigInt(after))
@@ -575,7 +576,8 @@ describe('模拟查询契约', () => {
     const rootQueries = h.seen.filter((sql) => sql.includes('FROM iot_device d'))
     // 1000 × 10 + 5：第一页没有游标，后续页都必须带 `d.id >` keyset 条件。
     expect(rootQueries).toHaveLength(11)
-    expect(rootQueries[1]).toContain('CAST(d.id AS TEXT) > $')
+    expect(rootQueries[1]).toContain('d.id > $')
+    expect(rootQueries[1]).toContain('::bigint')
 
     // UI「立即执行」仍传 limit=50；产品生产执行必须忽略这个显示/模拟兜底，
     // 继续扫描完整成员，而不是把聚合分母缩成 50。
@@ -2069,4 +2071,120 @@ describe('告警事件稳定游标', () => {
       h.stop()
     }
   })
+})
+
+describe('真实 SQLite 产品大集合', () => {
+  test('10005 个产品成员通过 keyset SQL 完整进入聚合分母', async () => {
+    const memberCount = 10_005
+    const raw = new Database(':memory:')
+    raw.exec(`
+      CREATE TABLE iot_device (
+        id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
+        product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_node (
+        id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
+        archived INTEGER NOT NULL DEFAULT 0, tenant_id INTEGER
+      );
+      CREATE TABLE base_node_relation (
+        from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
+      );
+      CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
+      CREATE TABLE iot_component_instance (
+        id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
+      );
+      CREATE TABLE iot_product (
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+      CREATE TABLE iot_aggregate_latest (
+        device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
+        PRIMARY KEY(device_node_id, identifier)
+      );
+      ${ALARM_SQLITE_DDL}
+    `)
+    const insertDevice = raw.prepare(
+      `INSERT INTO iot_device(id,name,device_key,status,device_status,product_id,tenant_id,deleted)
+       VALUES (?,?,?,?,?,?,?,0)`,
+    )
+    const insertNode = raw.prepare(
+      `INSERT INTO iot_node(id,source_type,source_id,archived,tenant_id)
+       VALUES (?,'iot_device',?,0,NULL)`,
+    )
+    const insertEdge = raw.prepare(
+      `INSERT INTO base_node_relation(from_node_id,to_node_id,relation) VALUES (?,?,'PRODUCT')`,
+    )
+    raw.transaction(() => {
+      raw.run(`INSERT INTO iot_product(id,name,product_key,deleted) VALUES (10,'大产品','PRODUCT-LARGE',0)`)
+      raw.run(`INSERT INTO iot_node(id,source_type,source_id,archived,tenant_id) VALUES (9001,'iot_product',10,0,NULL)`)
+      for (let index = 1; index <= memberCount; index += 1) {
+        insertDevice.run(index, `成员-${index}`, `DEVICE-${index}`, 1, 'ONLINE', 10, null)
+        insertNode.run(100_000 + index, index)
+        insertEdge.run(100_000 + index, 9001)
+      }
+    })()
+    expect(raw.query('SELECT COUNT(*) AS n FROM iot_device').get()).toEqual({ n: memberCount })
+    expect(raw.query('SELECT COUNT(*) AS n FROM base_node_relation').get()).toEqual({ n: memberCount })
+
+    const db = {
+      connection: () => ({
+        dialect: 'sqlite' as const,
+        placeholder: 'positional' as const,
+        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
+          await work({
+            query: async (sql: string, params: readonly unknown[] = []) => {
+              const result = raw.query(sql).all(...(params as never[])) as Row[]
+              return { rows: result, rowCount: result.length }
+            },
+          }),
+      }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const result = raw.query(sql).all(...(params as never[])) as Row[]
+        return { rows: result, rowCount: result.length }
+      },
+    }
+    const productDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_sqlite_large',
+      name: '真实 SQLite 大产品',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'product',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        having: { metric: 'TOTAL_COUNT', operator: 'EQ', value: memberCount },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+    const store = {
+      version: async () => ({ id: 'v1', ruleCode: productDsl.ruleCode, name: productDsl.name, dsl: productDsl }),
+      updateEpisode: async (_input: unknown) => null,
+      saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
+        captured.push(input)
+        return input
+      },
+    }
+    const service = new RuleEngineService(db as never, {} as never, store as never,
+      { appendInSession: async () => '502' } as never, { dispatch: async () => undefined } as never)
+    try {
+      const result = await service.run({
+        versionId: 'v1',
+        from: '',
+        to: '',
+        mode: 'MANUAL',
+        limit: 50,
+      })
+      expect(captured).toHaveLength(1)
+      expect(captured[0]?.matched).toBe(true)
+      expect(captured[0]?.facts.totalCount).toBe(memberCount)
+      expect(result.alarmsCreated).toBe(1)
+      expect(raw.query('SELECT COUNT(*) AS n FROM iot_fault_alarm').get()).toEqual({ n: 1 })
+    } finally {
+      raw.close()
+    }
+  }, 30_000)
 })
