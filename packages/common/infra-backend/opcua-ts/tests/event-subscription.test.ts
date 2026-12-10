@@ -185,6 +185,32 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     expect(subscription.items).toHaveLength(0)
   })
 
+  test('字段缺省或 null 时使用默认事件字段集', async () => {
+    for (const fields of [undefined, null]) {
+      const { manager: subscriptionManager, subscription, created } = manager()
+      const handle = await subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields } as never,
+        () => undefined,
+      )
+      const filter = subscription.filters[0] as { readonly selectClauses: readonly unknown[] }
+      expect(created()).toBe(1)
+      expect(filter.selectClauses).toHaveLength(6)
+      await handle.cancel()
+    }
+  })
+
+  test('字段不是字符串数组时在建 subscription 前明确拒绝', async () => {
+    for (const fields of ['Message', [1], [null], {}]) {
+      const { manager: subscriptionManager, subscription, created } = manager()
+      await expect(subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields } as never,
+        () => undefined,
+      )).rejects.toThrow('OPC UA 事件字段必须是字符串数组')
+      expect(created()).toBe(0)
+      expect(subscription.items).toHaveLength(0)
+    }
+  })
+
   test('按声明顺序映射字段，并把 Time=Date 归一为 sourceTimeMillis', async () => {
     const { manager: subscriptionManager, subscription } = manager()
     const sourceTime = new Date('2026-12-05T08:30:00.123Z')

@@ -43,6 +43,17 @@ const PUBLISHING_INTERVAL_MS = 250
 /** 事件字段缺省集，与 Kotlin `NodeSubscriptions.DEFAULT_EVENT_FIELDS` 对齐。 */
 const DEFAULT_EVENT_FIELDS = ['EventId', 'EventType', 'SourceName', 'Time', 'Message', 'Severity'] as const
 
+/** 归一协议事件的字段列表；缺失沿用默认集，非字符串数组在发请求前明确拒绝。 */
+function eventFieldsOf(value: unknown): string[] {
+  if (value === undefined || value === null) return [...DEFAULT_EVENT_FIELDS]
+  if (!Array.isArray(value)) throw new Error('OPC UA 事件字段必须是字符串数组')
+  const fields = Array.from(value)
+  if (!fields.every((field) => typeof field === 'string')) {
+    throw new Error('OPC UA 事件字段必须是字符串数组')
+  }
+  return fields.length > 0 ? fields : [...DEFAULT_EVENT_FIELDS]
+}
+
 function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
 }
@@ -278,7 +289,7 @@ export class OpcUaSubscriptionManager {
   ): Promise<DeviceEventSubscriptionHandle> {
     const address = subscription.address
     if (address.trim() === '') throw new Error('OPC UA 事件订阅缺少事件源地址')
-    const fields = subscription.fields.length > 0 ? [...subscription.fields] : [...DEFAULT_EVENT_FIELDS]
+    const fields = eventFieldsOf(subscription.fields)
     const filter = eventFilterOf(fields)
     const sub = await this.ensureSubscription()
     const item = await sub.monitor(

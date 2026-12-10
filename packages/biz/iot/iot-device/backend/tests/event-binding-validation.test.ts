@@ -4,6 +4,7 @@ import type {
   EventBinding,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
+import { eventSubscriptionOf } from '../../shared/event-binding.ts'
 import {
   validateEnabledEventBindings,
   validateEventConnections,
@@ -89,6 +90,32 @@ describe('启用装配的事件绑定形状', () => {
       expect(() => validate([
         event({ key: String(subscription), subscription } as never),
       ])).toThrow('事件必须选择原生订阅或触发条件')
+    }
+  })
+
+  test('订阅字段缺失或 null 归一为空列表，非字符串数组按坏订阅处理', () => {
+    const missing = event({
+      key: 'missing-fields',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events' },
+    } as never)
+    const nullFields = event({
+      key: 'null-fields',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events', fields: null },
+    } as never)
+    expect(eventSubscriptionOf(missing)?.fields).toEqual([])
+    expect(eventSubscriptionOf(nullFields)?.fields).toEqual([])
+
+    const invalidFields: unknown[] = ['Message', [1], [null], {}]
+    for (const fields of invalidFields) {
+      const invalid = event({
+        key: 'invalid-fields',
+        connectionId: 'conn-1',
+        subscription: { address: 'ns=2;s=Events', fields },
+      } as never)
+      expect(eventSubscriptionOf(invalid)).toBeUndefined()
+      expect(() => validate([invalid])).toThrow('事件必须选择原生订阅或触发条件')
     }
   })
 

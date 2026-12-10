@@ -36,6 +36,20 @@ export function isOrderedEventConditionOperator(value: string): boolean {
 }
 
 /**
+ * 归一存量订阅的字段列表。
+ *
+ * 旧行可能省略 `fields` 或写成 `null`，这两种情况沿用协议默认字段；字段只要
+ * 不是字符串数组就视为坏订阅，避免运行期访问 `.length` 或逐项调用 `.split()`
+ * 时抛错。
+ */
+function eventSubscriptionFieldsOf(value: unknown): string[] | null {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) return null
+  const fields = Array.from(value)
+  return fields.every((field) => typeof field === 'string') ? fields : null
+}
+
+/**
  * 事件绑定的原生订阅；旧 JVM 数据可能把可空字段写成 `null`，或者写成缺地址的
  * 非对象值。统一收敛成「没有原生订阅」，让调用方按条件事件或坏数据分支处理，
  * 而不是在读取 `.address.trim()` 时抛错并终止整台设备的采集任务。
@@ -45,8 +59,11 @@ export function eventSubscriptionOf(event: EventBinding): EventBinding['subscrip
   if (subscription === null || typeof subscription !== 'object' || Array.isArray(subscription)) {
     return undefined
   }
-  if (typeof (subscription as { address?: unknown }).address !== 'string') return undefined
-  return subscription
+  const candidate = subscription as { address?: unknown; fields?: unknown }
+  if (typeof candidate.address !== 'string') return undefined
+  const fields = eventSubscriptionFieldsOf(candidate.fields)
+  if (fields === null) return undefined
+  return { address: candidate.address, fields }
 }
 
 /** 条件事件声明；与订阅相同，存量 JSON 里的 `null` / 数组按「没有条件」处理。 */
