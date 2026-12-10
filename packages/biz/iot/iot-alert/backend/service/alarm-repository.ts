@@ -235,6 +235,8 @@ export class AlarmRepository {
       emitAlarmEvent({
         type: state === 'RECOVERED' ? 'iot.fault-alarm.recovered' : 'iot.fault-alarm.updated',
         payload: { alarmId, alarmStatus: state, operatorId },
+        // 缺租户的帧会被 Hub 当成全局事件广播给所有租户；这里必须带上本次访问租户。
+        ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
       })
     }
     return changed

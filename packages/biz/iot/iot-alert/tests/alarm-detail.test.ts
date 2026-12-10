@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { AlarmRepository } from '../backend/service/alarm-repository.ts'
+import { subscribeAlarmEvents } from '../backend/socket-event-bus.ts'
 
 const ALARM_ID = '2122953578135658496'
 
@@ -274,6 +275,22 @@ describe('告警生命周期三态流转', () => {
     expect(await store.recover(ALARM_ID, '1001')).toBe(false)
     expect(calls.some((call) => call.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
     expect(calls.some((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))).toBe(false)
+  })
+
+  test('确认/恢复实时事件携带当前租户，不被 Hub 当成全局广播', async () => {
+    const events: Array<{ readonly tenantId?: string | null }> = []
+    const stop = subscribeAlarmEvents((event) => events.push(event))
+    try {
+      const acknowledged = fakeLifecycleDb('ACTIVE').store
+      expect(await acknowledged.acknowledge(ALARM_ID, '1001', '2002')).toBe(true)
+      expect(events.at(-1)?.tenantId).toBe('2002')
+
+      const recovered = fakeLifecycleDb('ACKNOWLEDGED').store
+      expect(await recovered.recover(ALARM_ID, '1001', '2003')).toBe(true)
+      expect(events.at(-1)?.tenantId).toBe('2003')
+    } finally {
+      stop()
+    }
   })
 })
 
