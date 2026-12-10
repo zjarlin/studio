@@ -337,6 +337,31 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     })
   }, 60_000)
 
+  test('访问租户非空时，NULL 租户行不可 update / upsert / delete / delete-list', async () => {
+    raw.run(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_content
+       ) VALUES (?, ?, NULL, 0, ?)`,
+      ['9301', Date.now(), 'sqlite-null-tenant'],
+    )
+    const spec = specOfCode('iotFaultAlarm')
+    const context = adminContext()
+
+    await expect(write.update(context, spec, {
+      id: '9301', alarmContent: '越权改',
+    })).rejects.toThrow('您无权操作其他租户的数据')
+    await expect(write.upsert(context, spec, {
+      id: '9301', alarmContent: '越权 upsert',
+    })).rejects.toThrow('您无权操作其他租户的数据')
+    expect(await write.remove(context, spec, '9301')).toBe(false)
+    expect(await write.removeList(context, spec, ['9301'])).toBe(false)
+
+    const stored = await storedRow(spec, '9301', ['tenantId', 'deleted', 'alarmContent'])
+    expect(stored?.tenantId).toBeNull()
+    expect(Number(stored?.deleted)).toBe(0)
+    expect(stored?.alarmContent).toBe('sqlite-null-tenant')
+  }, 60_000)
+
   test('关联边更新：主行与中间表边一起回滚', async () => {
     rule.failAfterWriteFor = null
     rule.failAfterDelete = false

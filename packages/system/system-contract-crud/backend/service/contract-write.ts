@@ -1231,8 +1231,9 @@ export class ContractWriteService {
   /**
    * 跨租户写守卫：目标行的租户 ≠ 本次访问租户 → 403。
    *
-   * 只在**两个值都有**时判：`tenantId === null`（未登录 / 没带 `visit-tenant-id`）
-   * 时 JVM 的租户条件整条不加，那一支照抄（不放行也不拒绝，条件不存在）。
+   * 访问租户为空时 JVM 的租户条件整条不加，保留该分支；访问租户非空时，
+   * `NULL` 租户行与其它租户行一样不可见。读侧只返回 `tenant_id = 当前租户`
+   * 的行，写侧若放行 NULL 会形成「看不见但能改删」的越权窗口。
    */
   private async guardTenant(
     spec: ContractCrudSpec,
@@ -1241,8 +1242,7 @@ export class ContractWriteService {
   ): Promise<void> {
     if (spec.tenantProperty === null) return
     if (tenantId === null) return
-    if (rowTenant === null) return
-    if (rowTenant === String(tenantId)) return
+    if (rowTenant !== null && rowTenant === String(tenantId)) return
     throw platformError('authorization', CROSS_TENANT_MESSAGE)
   }
 
@@ -1474,7 +1474,7 @@ function visibleIdsOfRows(
     if (spec.deletedProperty !== null && String(row[spec.deletedProperty] ?? '') === '1') continue
     if (spec.tenantProperty !== null && tenantId !== null) {
       const value = row[spec.tenantProperty]
-      if (value !== null && value !== undefined && String(value) !== String(tenantId)) continue
+      if (value === null || value === undefined || String(value) !== String(tenantId)) continue
     }
     visible.add(String(row.id))
   }
