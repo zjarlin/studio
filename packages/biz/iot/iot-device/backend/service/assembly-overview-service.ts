@@ -161,13 +161,20 @@ export class AssemblyOverviewService {
       else list.push(row)
     }
 
-    const alarmsByDevice = new Map<string, { count: number; level: string | null }>()
+    interface AlarmBucket {
+      total: number
+      level: string | null
+      readonly byLevel: Map<string, number>
+    }
+    const alarmsByDevice = new Map<string, AlarmBucket>()
     for (const row of alarms) {
       const deviceId = textOrNull(row.deviceId)
       if (deviceId === null) continue
-      const current = alarmsByDevice.get(deviceId) ?? { count: 0, level: null }
+      const current = alarmsByDevice.get(deviceId)
+        ?? { total: 0, level: null, byLevel: new Map<string, number>() }
       const level = normalizeAlarmLevel(row.alarmLevel)
-      current.count += 1
+      current.total += 1
+      current.byLevel.set(level, (current.byLevel.get(level) ?? 0) + 1)
       if (current.level === null || levelRank(level) > levelRank(current.level)) current.level = level
       alarmsByDevice.set(deviceId, current)
     }
@@ -203,6 +210,12 @@ export class AssemblyOverviewService {
         const value = textOrNull(row.sampledAt)
         return value !== null && (result === null || value > result) ? value : result
       }, null)
+      const bucket = alarmsByDevice.get(deviceId)
+      const alarmLevels = bucket
+        ? [...bucket.byLevel.entries()]
+          .map(([level, count]) => ({ level, count }))
+          .sort((a, b) => levelRank(b.level) - levelRank(a.level))
+        : []
       return {
         deviceId,
         enabled,
@@ -211,8 +224,9 @@ export class AssemblyOverviewService {
         lastSampledAt,
         pointCount: samples.length,
         abnormalPointCount: abnormal,
-        activeAlarmCount: alarmsByDevice.get(deviceId)?.count ?? 0,
-        alarmLevel: alarmsByDevice.get(deviceId)?.level ?? null,
+        activeAlarmCount: bucket?.total ?? 0,
+        alarmLevel: bucket?.level ?? null,
+        alarmLevels,
       }
     })
   }
@@ -248,6 +262,7 @@ function emptyView(deviceId: string): AssemblyOverviewView {
     abnormalPointCount: 0,
     activeAlarmCount: 0,
     alarmLevel: null,
+    alarmLevels: [],
   }
 }
 
