@@ -1151,6 +1151,31 @@ describe('解析：冻结 JVM 语义', () => {
     }
   })
 
+  test('静默按事件发生时刻判定，结束时间为开区间', async () => {
+    const db = sqliteDb()
+    await seedPlan(db, 3)
+    const { repository, resolver } = services(db)
+    await repository.createSilence({
+      matcher: {},
+      startsAt: '2026-12-07T00:00:00Z',
+      endsAt: '2026-12-07T02:00:00Z',
+      reason: '固定窗口维护',
+    }, '2003')
+
+    const resolveAt = async (occurredAt: string) => await resolver.resolve({
+      eventId: `evt-silence-${occurredAt}`,
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+      occurredAt,
+    })
+    expect((await resolveAt('2026-12-06T23:59:59Z')).suppressed).toBe(false)
+    expect((await resolveAt('2026-12-07T00:00:00Z')).suppressed).toBe(true)
+    expect((await resolveAt('2026-12-07T01:59:59Z')).suppressed).toBe(true)
+    expect((await resolveAt('2026-12-07T02:00:00Z')).suppressed).toBe(false)
+  })
+
   test('抑制：target 命中本事件，source 需有 ACTIVE 告警且标签值相等', async () => {
     const db = sqliteDb()
     await seedPlan(db, 3)

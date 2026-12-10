@@ -57,11 +57,12 @@ export class NotifyResolveService {
     // 先判策略会让「一条策略都没有」的租户跳过静默/抑制判定，返回
     // suppressed=false，与 JVM 的「静默中：<原因>」不一致。
     const silences = await this.store.listSilences(tenantId)
-    const now = Date.now()
+    // JVM 用事件自身的 occurredAt 判定静默，SQL 边界是 starts_at <= t AND ends_at > t。
+    const occurredAt = occurredAtMillis(event)
     const active = silences.find((silence) =>
       silence.status === 1
-      && Date.parse(silence.startsAt) <= now
-      && Date.parse(silence.endsAt) >= now
+      && Date.parse(silence.startsAt) <= occurredAt
+      && Date.parse(silence.endsAt) > occurredAt
       && this.matches(silence.matcher, event),
     )
     if (active !== undefined) {
