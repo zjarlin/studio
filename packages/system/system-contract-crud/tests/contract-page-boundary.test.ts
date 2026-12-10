@@ -15,7 +15,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
-import { conditionsOf, modelNameOf } from '../backend/index.ts'
+import { conditionsOf, modelNameOf, type ContractCrudSpec } from '../backend/index.ts'
 import { harnessOf, specOf, type Harness } from './support/harness.ts'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
 
@@ -267,6 +267,88 @@ describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
     await expect(harness.read.page(alarmSpec(), 1, -1,
       btwConditions('alarmTime=2021-06-01 00:00:00&alarmTimeEnd=zzz'), BETWEEN_TENANT))
       .rejects.toThrow('请求参数 alarmTimeEnd 格式错误')
+  })
+})
+
+describe('GT / GE 数值比较', () => {
+  /** 临时换查询字段并在读取结束后恢复：描述符名绑定在原规格对象身份上。 */
+  async function pageWithComparison(
+    base: ContractCrudSpec,
+    operator: 'GT' | 'GE',
+    propertyName: string,
+    type: string,
+    format: string | null,
+    conditions: ReturnType<typeof conditionsOf>,
+    tenantId: string,
+  ) {
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    mutable.queryFields = [{
+      propertyName,
+      parameterName: propertyName,
+      operator,
+      endParameterName: null,
+      type,
+      format,
+    }]
+    try {
+      return await harness.read.page(base, 1, -1, conditions, tenantId)
+    } finally {
+      mutable.queryFields = original
+    }
+  }
+
+  test('19 位整数严格大于与大于等于都不经过 Number()', async () => {
+    const tenant = '4000'
+    const ids = ['9223372036854775805', '9223372036854775806', '9223372036854775807']
+    for (const id of ids) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: `comparison-${id.slice(-1)}`,
+      })
+    }
+    const conditions = conditionsOf(new URLSearchParams(`id=${ids[0]}`))
+    const strict = await pageWithComparison(
+      alarmSpec(), 'GT', 'id', 'integer', 'int64', conditions, tenant,
+    )
+    const inclusive = await pageWithComparison(
+      alarmSpec(), 'GE', 'id', 'integer', 'int64', conditions, tenant,
+    )
+
+    expect(strict.total).toBe('2')
+    expect(inclusive.total).toBe('3')
+    expect(strict.list.map((row) => String(row.id))).toEqual([
+      '9223372036854775807',
+      '9223372036854775806',
+    ])
+  })
+
+  test('number:double 的 GT 排除等值行，GE 包含等值行', async () => {
+    const base = specOf(harness.catalog, 'powerFaultPrediction')
+    const tenant = '4200'
+    await database.db.inserts(modelNameOf(base)).values({
+      id: '1950000000000000001',
+      createTime: T,
+      deleted: 0,
+      tenantId: tenant,
+      predictionCode: 'comparison-double',
+      confidence: 0.75,
+      riskScore: 0.5,
+    })
+    const conditions = conditionsOf(new URLSearchParams('confidence=0.75'))
+    const strict = await pageWithComparison(
+      base, 'GT', 'confidence', 'number', 'double', conditions, tenant,
+    )
+    const inclusive = await pageWithComparison(
+      base, 'GE', 'confidence', 'number', 'double', conditions, tenant,
+    )
+
+    expect(strict.total).toBe('0')
+    expect(inclusive.total).toBe('1')
+    expect(inclusive.list[0]?.confidence).toBe(0.75)
   })
 })
 

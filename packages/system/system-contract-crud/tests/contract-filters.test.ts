@@ -1269,6 +1269,92 @@ describe('查询串 → 判据（filtersOf）', () => {
   })
 })
 
+describe('GT / GE 数值下界', () => {
+  /** 只保留一条比较字段，避免真实契约当前的查询清单掩盖合成声明。 */
+  function comparisonContract(
+    modelCode: string,
+    operator: 'GT' | 'GE',
+    field: Omit<ContractCrudSpec['queryFields'][number], 'operator'>,
+  ): ContractCrudSpec {
+    const base = spec(modelCode)
+    return { ...base, queryFields: [{ ...field, operator }] }
+  }
+
+  test('GT 用 >= 与 <> 等价表达，GE 只产出一条 >=', () => {
+    const confidence = {
+      propertyName: 'confidence',
+      parameterName: 'confidence',
+      endParameterName: null,
+      type: 'number',
+      format: 'double',
+    }
+    expect(filtersOf(
+      comparisonContract('powerFaultPrediction', 'GT', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'gte', property: 'confidence', value: 0.75 },
+      { kind: 'notEquals', property: 'confidence', value: 0.75 },
+    ])
+    expect(filtersOf(
+      comparisonContract('powerFaultPrediction', 'GE', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'gte', property: 'confidence', value: 0.75 },
+    ])
+  })
+
+  test('int64 保留 19 位十进制字符串，重复键取第一个', () => {
+    const contract = comparisonContract('iotAlertConfig', 'GT', {
+      propertyName: 'id',
+      parameterName: 'id',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(filtersOf(
+      contract,
+      conditionsOf(new URLSearchParams('id=9223372036854775805&id=0')),
+      null,
+    )).toEqual([
+      { kind: 'gte', property: 'id', value: '9223372036854775805' },
+      { kind: 'notEquals', property: 'id', value: '9223372036854775805' },
+    ])
+  })
+
+  test('int32 按 JVM Int 强转，空值不产条件，非法值点名参数', () => {
+    const contract = comparisonContract('iotAlertConfig', 'GE', {
+      propertyName: 'status',
+      parameterName: 'status',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int32',
+    })
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('status=2')), null)).toEqual([
+      { kind: 'gte', property: 'status', value: 2 },
+    ])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('status=,,')), null)).toEqual([])
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('status=1.5')), null))
+      .toThrow('请求参数 status 格式错误')
+  })
+
+  test('非数值比较立即失败，不把字符串当数值下界', () => {
+    const contract = comparisonContract('iotAlertConfig', 'GT', {
+      propertyName: 'name',
+      parameterName: 'name',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    })
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('name=A')), null))
+      .toThrow(
+        'system-contract-crud: queryFields 比较操作符 GT 只支持 int32 / int64 / number:double'
+        + '（字段 name，type=string，format=null）。',
+      )
+  })
+})
+
 /**
  * 契约升级时，本包的投影必须**响亮失败**，而不是把新类型 / 新操作符
  * 静默当成 `text` 等值或按日期强转。这三条用契约对象的内存副本触发，
@@ -1286,10 +1372,10 @@ describe('契约投影的未知声明立即失败', () => {
 
   test('未知操作符不是静默等值', () => {
     const contract = withQueryFields('powerFaultPrediction', (fields) => fields.map((field) => (
-      field.parameterName === 'confidence' ? { ...field, operator: 'GT' } : field
+      field.parameterName === 'confidence' ? { ...field, operator: 'NE' } : field
     )))
     expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('confidence=0.5')), null))
-      .toThrow('system-contract-crud: queryFields 操作符 "GT" 没有对应判据（字段 confidence）。')
+      .toThrow('system-contract-crud: queryFields 操作符 "NE" 没有对应判据（字段 confidence）。')
   })
 
   test('`number` 的非 double format 不是静默字符串等值', () => {

@@ -8,6 +8,7 @@ import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migration
 import {
   ContractWriteRule,
   ContractWriteService,
+  conditionsOf,
   modelNameOf,
   type ContractCrudSpec,
   type ContractWritePhase,
@@ -511,5 +512,50 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
 
     expect(await edgeIdsOf('iot_alert_config_scene_rule', String(created.id)))
       .toEqual(['8400000000000000021'])
+  }, 60_000)
+
+  test('GT / GE 的 19 位整数下界在 SQLite 上严格大于与大于等于', async () => {
+    const tenant = '4100'
+    for (const [index, id] of [
+      '9223372036854775805',
+      '9223372036854775806',
+      '9223372036854775807',
+    ].entries()) {
+      raw.run(
+        `INSERT INTO iot_fault_alarm(
+           id, create_time, tenant_id, deleted, alarm_content
+         ) VALUES (?, ?, ?, 0, ?)`,
+        [id, Date.now(), tenant, `sqlite-gt-${index}`],
+      )
+    }
+
+    const base = specOfCode('iotFaultAlarm')
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    const read = async (operator: 'GT' | 'GE') => {
+      mutable.queryFields = [{
+        propertyName: 'id',
+        parameterName: 'id',
+        operator,
+        endParameterName: null,
+        type: 'integer',
+        format: 'int64',
+      }]
+      try {
+        const conditions = conditionsOf(new URLSearchParams('id=9223372036854775805'))
+        return await harness.read.page(base, 1, -1, conditions, tenant)
+      } finally {
+        mutable.queryFields = original
+      }
+    }
+    const strict = await read('GT')
+    const inclusive = await read('GE')
+
+    expect(strict.total).toBe('2')
+    expect(inclusive.total).toBe('3')
+    expect(strict.list.map((row) => String(row.id))).toEqual([
+      '9223372036854775807',
+      '9223372036854775806',
+    ])
   }, 60_000)
 })
