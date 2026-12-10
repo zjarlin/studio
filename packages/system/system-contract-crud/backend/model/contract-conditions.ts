@@ -55,7 +55,10 @@ export type Conditions = Readonly<Record<string, readonly string[]>>
 
 /** `URLSearchParams` → {@link Conditions}。重复键保留（判据自己决定取哪个）。 */
 export function conditionsOf(query: URLSearchParams): Conditions {
-  const result: Record<string, string[]> = {}
+  // 参数名来自客户端；普通对象会让 `__proto__` / `constructor` / `toString`
+  // 命中原型链，随后在 `result[key].push(...)` 上产生 500。无原型字典只认自己
+  // 写入的键，不改变 `Conditions` 的读取形状与重复键顺序。
+  const result = Object.create(null) as Record<string, string[]>
   for (const [key, value] of query) {
     const list = result[key]
     if (list === undefined) result[key] = [value]

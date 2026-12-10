@@ -188,6 +188,31 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect((await storedRow(spec, id, ['alarmContent']))?.alarmContent).toBe('sqlite-upsert-old')
   }, 60_000)
 
+  test('upsert 已有行不重放数据库默认列，库中默认值保持原样', async () => {
+    raw.run(
+      `INSERT INTO iot_driver_binding(
+         id, create_time, tenant_id, deleted, status, owner_node_id, configuration
+       ) VALUES (?, ?, ?, 0, 1, ?, ?)`,
+      ['9101', Date.now(), 2002, '51', '{"transport":"MQTT"}'],
+    )
+    const spec = specOfCode('iotDriverBinding')
+    const row = await write.upsert(adminContext(), spec, {
+      id: '9101',
+      ownerNodeId: '51',
+      configuration: { transport: 'HTTP' },
+    })
+
+    // 已有行 upsert 只回提交值与既有列，不把库默认的 status/deleted 当成
+    // 本次写入结果；否则客户端会显示两个请求里从未出现的键。
+    expect(row).not.toHaveProperty('status')
+    expect(row).not.toHaveProperty('deleted')
+    expect(row.configuration).toEqual({ transport: 'HTTP' })
+    const stored = await storedRow(spec, '9101', ['status', 'deleted', 'configuration'])
+    expect(Number(stored?.status)).toBe(1)
+    expect(Number(stored?.deleted)).toBe(0)
+    expect(JSON.parse(String(stored?.configuration))).toEqual({ transport: 'HTTP' })
+  }, 60_000)
+
   test('update：内容保持原值', async () => {
     rule.failAfterWriteFor = null
     const spec = specOfCode('iotFaultAlarm')
@@ -287,6 +312,29 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     const stored = await storedRow(spec, id, ['code', 'status'])
     expect(stored?.code).toBe('SQLITE-UPSERT-OLD')
     expect(Number(stored?.status)).toBe(0)
+  }, 60_000)
+
+  test('整数数组的 19 位编号在 JSON 列里仍是 number 类型', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const big = '9100000000000000123'
+    const created = await write.create(adminContext(), spec, {
+      name: 'sqlite-json-integer-array',
+      level: 1,
+      receiveTypes: [1],
+      sceneRuleIds: ['1', big],
+    })
+    const result = await db.connection().query<Record<string, unknown>>(
+      `SELECT scene_rule_ids,
+              json_type(scene_rule_ids, '$[0]') AS small_type,
+              json_type(scene_rule_ids, '$[1]') AS big_type
+       FROM iot_alert_config WHERE CAST(id AS TEXT) = $1`,
+      [String(created.id)],
+    )
+    expect(result.rows[0]).toEqual({
+      scene_rule_ids: `[1,${big}]`,
+      small_type: 'integer',
+      big_type: 'integer',
+    })
   }, 60_000)
 
   test('关联边更新：主行与中间表边一起回滚', async () => {

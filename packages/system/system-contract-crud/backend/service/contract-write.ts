@@ -76,7 +76,7 @@
  */
 
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
+import { rawJsonNumber, stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { inject, multiInject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   descriptorOfModelNamed,
@@ -313,21 +313,24 @@ export class ContractWriteService {
     context: HttpContext,
     spec: ContractCrudSpec,
     values: Draft,
-    options: { readonly includeCreator: boolean },
+    options: { readonly includeCreator: boolean; readonly includeColumnDefaults: boolean },
   ): Draft {
     const audit = auditOf(context)
     const out: Draft = new Map<string, unknown>()
     for (const [name, value] of values) {
       out.set(name, value)
     }
-    // 没提交、但有库默认值的列：响应里出现，值 = 库会填的那一个。
-    for (const [name, text] of spec.columnDefaults) {
-      if (out.has(name)) continue
-      const property = spec.properties.find((item) => item.name === name)
-      if (property === undefined) continue
-      const value = defaultValueOf(property, text)
-      if (value === undefined) continue
-      out.set(name, value)
+    // 没提交、但有库默认值的列：新建行在响应里出现，值 = 库会填的那一个。
+    // 已有行 upsert 不能重放这些键，否则客户端会把旧默认值误认为本次提交值。
+    if (options.includeColumnDefaults) {
+      for (const [name, text] of spec.columnDefaults) {
+        if (out.has(name)) continue
+        const property = spec.properties.find((item) => item.name === name)
+        if (property === undefined) continue
+        const value = defaultValueOf(property, text)
+        if (value === undefined) continue
+        out.set(name, value)
+      }
     }
     if (audit !== null) {
       out.set('updaterId', audit)
@@ -436,7 +439,10 @@ export class ContractWriteService {
     const result = await this.db.transaction(async (session) => {
       await this.insertRowOn(session, spec, values, edges)
       await this.runAfterWrite(spec, 'create', values)
-      const responseDraft = this.responseDraftOf(context, spec, values, { includeCreator: audit !== null })
+      const responseDraft = this.responseDraftOf(context, spec, values, {
+        includeCreator: audit !== null,
+        includeColumnDefaults: true,
+      })
       const extras = await this.responseExtrasIn(session, spec, responseDraft)
       return { draft: responseDraft, extras }
     })
@@ -652,7 +658,10 @@ export class ContractWriteService {
         await this.writeEdges(session, spec, id, edges)
         await this.runAfterWrite(spec, 'upsert', values)
         // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
-        const responseDraft = this.responseDraftOf(context, spec, values, { includeCreator: false })
+        const responseDraft = this.responseDraftOf(context, spec, values, {
+          includeCreator: false,
+          includeColumnDefaults: true,
+        })
         const extras = await this.responseExtrasIn(session, spec, responseDraft)
         return { draft: responseDraft, extras }
       })
@@ -673,7 +682,10 @@ export class ContractWriteService {
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
         await this.writeEdges(session, spec, submittedId, edges)
         await this.runAfterWrite(spec, 'upsert', values)
-        const responseDraft = this.responseDraftOf(context, spec, values, { includeCreator: false })
+        const responseDraft = this.responseDraftOf(context, spec, values, {
+          includeCreator: false,
+          includeColumnDefaults: true,
+        })
         const extras = await this.responseExtrasIn(session, spec, responseDraft)
         return { draft: responseDraft, extras }
       }
@@ -699,6 +711,7 @@ export class ContractWriteService {
       await this.runAfterWrite(spec, 'upsert', values)
       const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
+        includeColumnDefaults: false,
       })
       const extras = await this.responseExtrasIn(session, spec, responseDraft)
       return { draft: responseDraft, extras }
@@ -1518,8 +1531,10 @@ function arrayColumnOf(
   if (values === undefined || values === null) return null
   return JSON.stringify(values.map((value) => {
     if (value === null) return null
-    const parsed = Number(value)
-    return Number.isSafeInteger(parsed) ? parsed : value
+    // 所有 Long 元素都必须是 JSON number，包括 19 位整数。先把字符串放回数组
+    // 会让超出安全整数范围的值被 `JSON.stringify` 写成字符串，与 JVM 的
+    // `List<Long>` 元素类型分叉。
+    return rawJsonNumber(value) ?? Number(value)
   }))
 }
 
