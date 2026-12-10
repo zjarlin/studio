@@ -144,7 +144,10 @@ export class AlarmRepository {
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('a.id', 'alarm_id')}, ${d.idColumn('a.tenant_id', 'tenant_id')}, `
       + `a.rule_code, ${d.idColumn('a.device_id', 'device_id')}, a.alarm_level, a.alarm_content, `
-      + `a.metric_name, a.metric_value, dev.name AS device_name `
+      + `a.metric_name, a.metric_value, dev.name AS device_name, `
+      + `(SELECT r.name FROM iot_rule_definition r WHERE r.rule_code = a.rule_code `
+      + `AND r.deleted = 0 AND (r.tenant_id IS NULL OR r.tenant_id = a.tenant_id) `
+      + `ORDER BY r.update_time DESC, r.id DESC LIMIT 1) AS rule_name `
       + `FROM iot_fault_alarm a LEFT JOIN iot_device dev ON dev.id = a.device_id `
       + `WHERE a.alarm_status='ACTIVE' AND a.deleted=0 AND a.last_notified_at IS NOT NULL `
       + `AND ${tenantGuard} ORDER BY a.id LIMIT ${rowLimit}`,
@@ -156,6 +159,7 @@ export class AlarmRepository {
         ? null
         : String(row.tenant_id)
       const ruleCode = nullableText(row.rule_code)
+      const ruleName = nullableText(row.rule_name)
       const deviceId = nullableText(row.device_id)
       const labels: Record<string, string> = {}
       if (ruleCode !== null) labels.ruleCode = ruleCode
@@ -169,7 +173,7 @@ export class AlarmRepository {
           alarmContent: nullableText(row.alarm_content) ?? `告警事件：${alarmId}`,
           deviceName: nullableText(row.device_name) ?? '',
           ruleCode: ruleCode ?? '',
-          ruleName: ruleCode ?? '',
+          ruleName: ruleName ?? ruleCode ?? '',
           deviceId: deviceId ?? '',
           metricName: nullableText(row.metric_name) ?? '',
           metricValue: nullableText(row.metric_value) ?? '',

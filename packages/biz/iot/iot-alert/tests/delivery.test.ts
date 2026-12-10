@@ -33,6 +33,10 @@ function memoryDb(): Database {
       deleted INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE iot_device (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE iot_rule_definition (
+      id INTEGER PRIMARY KEY, rule_code TEXT, name TEXT, tenant_id INTEGER,
+      deleted INTEGER NOT NULL DEFAULT 0, update_time INTEGER
+    );
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
     CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
     INSERT INTO system_notify_template(code, content, status) VALUES ('alarm_notify', '{{content}}', 1);
@@ -227,6 +231,9 @@ describe('S4 投递状态机', () => {
     const db = memoryDb()
     db.run("INSERT INTO iot_device(id, name) VALUES (77, '1号泵')")
     db.run(
+      "INSERT INTO iot_rule_definition(id,rule_code,name,tenant_id,deleted,update_time) VALUES (9,'PUMP_HIGH','泵高温',2002,0,1)",
+    )
+    db.run(
       `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status='ACTIVE',
        rule_code='PUMP_HIGH', device_id=77, alarm_level='3', alarm_content='泵温度过高',
        metric_name='temperature', metric_value='88.5' WHERE id=1`,
@@ -243,7 +250,7 @@ describe('S4 投递状态机', () => {
         alarmContent: '泵温度过高',
         deviceName: '1号泵',
         ruleCode: 'PUMP_HIGH',
-        ruleName: 'PUMP_HIGH',
+        ruleName: '泵高温',
         deviceId: '77',
         metricName: 'temperature',
         metricValue: '88.5',
