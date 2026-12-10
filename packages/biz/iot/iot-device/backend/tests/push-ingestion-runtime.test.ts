@@ -422,6 +422,15 @@ describe('PushIngestionRuntime', () => {
         subscribeTopics: ['devices/+/report'],
       }),
     ])
+    // 配置已提交、tick 尚未重建订阅：旧订阅的迟到帧必须被配置栅栏丢弃，
+    // 不能借用新配置解码后落库。
+    await devices.subscriptions[0]!.onFrame({
+      channel: 'devices/11/report',
+      payload: PAYLOAD,
+      attributes: {},
+    })
+    expect(raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get()).toEqual({ n: 0 })
+
     await runtime.tick()
     await waitUntil(() => devices.subscriptions.length === 2, '配置变化后的新订阅')
     expect(devices.subscriptions[0]?.cancelled).toBe(true)

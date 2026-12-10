@@ -129,6 +129,7 @@ export class PushIngestionService {
       request.payloadEncoding,
       request.attributes,
       Date.now(),
+      undefined,
     )
   }
 
@@ -147,6 +148,8 @@ export class PushIngestionService {
     attributes: Readonly<Record<string, string>> = {},
     /** 帧重放必须复用同一接收时刻；缺省是当前时刻。 */
     receivedAtMillis: number = Date.now(),
+    /** 订阅任务启动时看到的配置原文；MQTT 运行时用它拦住旧订阅的迟到帧。 */
+    expectedFingerprint?: string,
   ): Promise<PushIngestionResult> {
     const binding = await this.db.query<Record<string, unknown>>(this.sql(
       `SELECT CAST(owner_node_id AS TEXT) AS owner_node_id, CAST(tenant_id AS TEXT) AS tenant_id `
@@ -161,7 +164,15 @@ export class PushIngestionService {
       textOrNull(row.tenant_id),
       connectionBindingId,
     )
-    return await this.ingestRoutes(routes, channel, payload, payloadEncoding, attributes, receivedAtMillis)
+    return await this.ingestRoutes(
+      routes,
+      channel,
+      payload,
+      payloadEncoding,
+      attributes,
+      receivedAtMillis,
+      expectedFingerprint,
+    )
   }
 
   private async ingestRoutes(
@@ -171,6 +182,7 @@ export class PushIngestionService {
     payloadEncoding: string,
     attributes: Readonly<Record<string, string>>,
     receivedAtMillis: number,
+    expectedFingerprint: string | undefined,
   ): Promise<PushIngestionResult> {
     const results: PushIngestionEventResult[] = []
     let decodedCount = 0
@@ -207,7 +219,7 @@ export class PushIngestionService {
         results.push({ eventType: event.eventType, thingIdentifier: identifier, accepted: true })
         accepted.push(event)
       }
-      await this.persist(route, accepted)
+      await this.persist(route, accepted, expectedFingerprint)
     }
     const accepted = results.filter((item) => item.accepted).length
     return { accepted, ignored: decodedCount - accepted, events: results }
@@ -296,6 +308,7 @@ export class PushIngestionService {
   private async persist(
     route: IngestionRoute,
     events: readonly ReturnType<typeof decodeRoute>[number][],
+    expectedFingerprint: string | undefined,
   ): Promise<void> {
     if (events.length === 0) return
     let persisted: {
@@ -304,6 +317,21 @@ export class PushIngestionService {
     }
     try {
       persisted = await this.db.transaction(async (session) => {
+        if (expectedFingerprint !== undefined) {
+          // 配置更新的数据库事务可能正持着绑定行锁；FOR UPDATE 让本帧先等它提交，
+          // 再按提交后的配置原文判定。旧订阅在下一轮 tick 重建前的迟到帧因此不会
+          // 用新映射解释旧报文。
+          const configurationExpr = this.isSqlite ? 'configuration' : 'configuration::text'
+          const current = await session.query<Record<string, unknown>>(this.sql(
+            `SELECT ${configurationExpr} AS configuration FROM iot_driver_binding `
+            + `WHERE CAST(id AS TEXT) = ? AND deleted = ? AND status = ?`
+            + (this.isSqlite ? '' : ' FOR UPDATE'),
+          ), [route.connectionBindingId, 0, 1])
+          const fingerprint = textOrNull(current.rows[0]?.configuration)
+          if (fingerprint !== expectedFingerprint) {
+            throw platformError('validation', '连接绑定配置已变化，已丢弃旧订阅帧')
+          }
+        }
         // 本轮样本必须在事务内确定：提交成功后用同一结果发总线。同一时间戳或更旧
         // 样本的重放不会推进 latest，因此正常重试不会再次派发规则。
         const samples = new Map<string, TelemetrySampleValue>()
