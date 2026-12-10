@@ -116,7 +116,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
       const d = this.dialect
       const b = d.bindings()
       const { rows } = await this.db.query<Record<string, unknown>>(
-        `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} LIMIT 1`,
+        `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} AND status = 1 LIMIT 1`,
         b.bindings,
       )
       const content = rows[0]?.content

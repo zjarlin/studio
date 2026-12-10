@@ -27,7 +27,7 @@ function memoryDb(): Database {
     );
     CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER);
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
-    CREATE TABLE system_notify_template (code TEXT, content TEXT);
+    CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE system_user_message (
       id TEXT PRIMARY KEY, create_time INTEGER, update_time INTEGER, creator INTEGER,
       updater INTEGER, tenant_id INTEGER, user_id INTEGER, type TEXT, source_id INTEGER,
@@ -267,6 +267,18 @@ describe('S4 投递状态机', () => {
     expect(messages[0]?.user_id).toBe(88)
     expect(messages[0]?.type).toBe('alarm_notify')
     expect(String(messages[0]?.content)).toContain('温度过高')
+  })
+
+  test('dispatch：站内信不采用已停用的 alarm_notify 模板', async () => {
+    const db = memoryDb()
+    db.run(
+      `INSERT INTO system_notify_template(code, content, status)
+       VALUES ('alarm_notify', '停用外壳{{content}}', 0)`,
+    )
+    const { dispatcher } = services(db)
+    await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
+    const message = db.query('SELECT content FROM system_user_message').get() as Record<string, unknown>
+    expect(message.content).toBe('温度过高')
   })
 
   test('retry：回执租户原文直接传给发送器，19 位不经过 Number', async () => {
