@@ -336,6 +336,69 @@ describe('S3 规则求值器：比较算子与表达式组', () => {
     expect(result.facts.baselineKind).toBe('PREVIOUS_PERIOD')
   })
 
+  test('流式聚合摘要与内存 items 使用同一组 MATCH_RATIO 计数', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'TUMBLING', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 },
+    }
+    const compiled = compiler.compile(dsl)
+    const inMemory = evaluate(compiled, {
+      ...context({}),
+      items: [
+        { id: '1', name: 'a', facts: { temperature: 90 }, samples: [] },
+        { id: '2', name: 'b', facts: { temperature: 60 }, samples: [] },
+      ],
+    })
+    const streamed = evaluate(compiled, {
+      ...context({}),
+      items: [],
+      aggregateSummary: {
+        totalCount: 2,
+        matchedCount: 1,
+        baselineItemCount: 0,
+        baselineTotalCount: 0,
+        baselineMatchedCount: 0,
+      },
+    })
+    expect(streamed.matched).toBe(inMemory.matched)
+    expect(streamed.facts.matchRatio).toBe(inMemory.facts.matchRatio)
+    expect(streamed.facts.actualValue).toBe(inMemory.facts.actualValue)
+  })
+
+  test('流式摘要保留基线原始数量，零个连续证据仍按基线比例为 0 处理', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.when = {
+      type: 'AGGREGATE',
+      source: 'device',
+      window: { type: 'CONTINUOUS', duration: 'PT5M' },
+      predicate: { type: 'CONDITION', left: 'temperature', operator: 'GT', right: 80 },
+      having: { metric: 'DELTA_RATIO', operator: 'GT', value: 0.2 },
+      baseline: { kind: 'PREVIOUS_PERIOD', aggregate: 'AVG' },
+    }
+    const compiled = compiler.compile(dsl)
+    const result = evaluate(compiled, {
+      ...context({}),
+      items: [],
+      baselineAvailable: true,
+      aggregateSummary: {
+        totalCount: 3,
+        matchedCount: 1,
+        // 基线成员存在，但没有一条满足连续窗口；这与“完全没有基线成员”不同。
+        baselineItemCount: 2,
+        baselineTotalCount: 0,
+        baselineMatchedCount: 0,
+      },
+    })
+    expect(result.matched).toBe(false)
+    expect(result.reason).toBe('基线值为 0，无法计算变化率，本次不触发')
+    expect(result.facts.baselineAvailable).toBe(true)
+    expect(result.facts.baselineRatio).toBe(0)
+  })
+
   /**
    * 差值运算的两条语义钉死：
    *

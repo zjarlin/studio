@@ -2074,8 +2074,8 @@ describe('告警事件稳定游标', () => {
 })
 
 describe('真实 SQLite 产品大集合', () => {
-  test('10005 个产品成员通过 keyset SQL 完整进入聚合分母', async () => {
-    const memberCount = 10_005
+  test('100005 个产品成员通过流式分页完整进入聚合分母', async () => {
+    const memberCount = 100_005
     const raw = new Database(':memory:')
     raw.exec(`
       CREATE TABLE iot_device (
@@ -2186,5 +2186,5 @@ describe('真实 SQLite 产品大集合', () => {
     } finally {
       raw.close()
     }
-  }, 30_000)
+  }, 60_000)
 })

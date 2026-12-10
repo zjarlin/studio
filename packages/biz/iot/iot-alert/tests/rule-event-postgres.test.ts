@@ -734,6 +734,101 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     expect(finalState.rows[0]?.alarm_status).toBe('RECOVERED')
   })
 
+  test('超过 100000 个产品成员在 PostgreSQL 上按页累计，不落入保护上限', async () => {
+    const f = await open()
+    const c = f.db.connection()
+    const memberCount = 100_005
+    const deviceBase = 820_100_000_000_000_000n
+    const nodeBase = 830_100_000_000_000_000n
+    const relationBase = 870_100_000_000_000_000n
+    const productId = '890000000000000101'
+    const productNode = '930000000000000101'
+    const ruleId = '850000000000000101'
+    const versionId = '860000000000000101'
+
+    await c.query(
+      `INSERT INTO iot_product(id, name, product_key, deleted)
+       VALUES ($1::bigint, '十万级产品', 'PRODUCT-100K', 0)`,
+      [productId],
+    )
+    await c.query(
+      `INSERT INTO iot_node(id, kind, source_type, source_id, tenant_id, archived, created_at)
+       VALUES ($1::bigint, 'PRODUCT', 'iot_product', $2::bigint, NULL, false, now())`,
+      [productNode, productId],
+    )
+    await c.query(
+      `INSERT INTO iot_device(
+         id, name, deleted, status, device_key, tenant_id, device_status, product_id
+       )
+       SELECT $1::bigint + g, '成员-' || g, 0, 1, 'DEV-' || g, NULL, 'ONLINE', $2::bigint
+       FROM generate_series(1, $3::integer) AS g`,
+      [deviceBase.toString(), productId, memberCount],
+    )
+    await c.query(
+      `INSERT INTO iot_node(id, kind, source_type, source_id, tenant_id, archived, created_at)
+       SELECT $1::bigint + g, 'DEVICE', 'iot_device', $2::bigint + g, NULL, false, now()
+       FROM generate_series(1, $3::integer) AS g`,
+      [nodeBase.toString(), deviceBase.toString(), memberCount],
+    )
+    await c.query(
+      `INSERT INTO base_node_relation(
+         id, create_time, graph_version, from_node_id, to_node_id, relation, slot, sort
+       )
+       SELECT $1::bigint + g, now(), 1, $2::bigint + g, $3::bigint, 'PRODUCT', '', 0
+       FROM generate_series(1, $4::integer) AS g`,
+      [relationBase.toString(), nodeBase.toString(), productNode, memberCount],
+    )
+
+    const productDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_pg_100k',
+      name: '十万级产品聚合',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'product',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        having: { metric: 'TOTAL_COUNT', operator: 'EQ', value: memberCount },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    await c.query(
+      `INSERT INTO iot_rule_definition(
+         id, rule_code, name, description, status, draft_version,
+         draft_dsl, validation, published_version, tenant_id, deleted, create_time, update_time
+       ) VALUES ($1::bigint, 'product_pg_100k', '十万级产品聚合', NULL, 'PUBLISHED', 1,
+         $2::jsonb, NULL, 1, NULL, 0, now(), now())`,
+      [ruleId, JSON.stringify(productDsl)],
+    )
+    await c.query(
+      `INSERT INTO iot_rule_version(
+         id, rule_id, version, rule_code, name, dsl, compiled, published_at, tenant_id
+       ) VALUES ($1::bigint, $2::bigint, 1, 'product_pg_100k', '十万级产品聚合',
+         $3::jsonb, '{}'::jsonb, now(), NULL)`,
+      [versionId, ruleId, JSON.stringify(productDsl)],
+    )
+
+    const result = await f.engine.run({
+      versionId,
+      from: '',
+      to: '',
+      mode: 'MANUAL',
+      // 人工执行的小 limit 不能截断产品聚合分母；生产入口强制完整成员扫描。
+      limit: 50,
+    })
+    expect(result.alarmsCreated).toBe(1)
+    const execution = await c.query<{ readonly facts: Record<string, unknown> }>(
+      `SELECT facts FROM iot_rule_execution WHERE rule_version_id=$1::bigint`,
+      [versionId],
+    )
+    expect(execution.rows).toHaveLength(1)
+    expect(execution.rows[0]?.facts.totalCount).toBe(memberCount)
+    expect(execution.rows[0]?.facts.matchedCount).toBe(memberCount)
+  }, 60_000)
+
   test('事件节点或租户不匹配时不产生告警与执行记录', async () => {
     const f = await open()
     await seed(f)
