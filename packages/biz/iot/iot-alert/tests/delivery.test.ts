@@ -217,6 +217,53 @@ describe('S4 断线补发（outbox）', () => {
 })
 
 describe('S4 投递状态机', () => {
+  test('回执主键无效时不发送消息', async () => {
+    let sends = 0
+    const store = {
+      insertDelivery: async () => '',
+    }
+    const sender = {
+      send: async () => {
+        sends += 1
+        return { ok: true, externalId: 'should-not-send', error: null }
+      },
+    }
+    const alarms = { markNotified: async () => undefined }
+    const resolver = {
+      resolve: async () => ({
+        plans: [plan()],
+        suppressed: false,
+        reason: null,
+      }),
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatchPlans([plan()], null)).toEqual({
+      planned: 1,
+      sent: 0,
+      failed: 0,
+      suppressedReason: null,
+    })
+    expect(await dispatcher.dispatch({
+      eventId: 'evt-no-receipt',
+      tenantId: null,
+      level: 3,
+      labels: {},
+      variables: {},
+    })).toEqual({
+      planned: 1,
+      sent: 0,
+      failed: 0,
+      suppressedReason: null,
+    })
+    expect(sends).toBe(0)
+  })
+
   test('回执写库按 JVM 截断收件人、正文与失败原因', async () => {
     const db = memoryDb()
     const { store } = services(db)

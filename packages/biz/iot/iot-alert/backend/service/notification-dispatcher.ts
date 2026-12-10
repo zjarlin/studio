@@ -54,6 +54,7 @@ export class NotificationDispatcher {
     const notified = new Set<string>()
     for (const plan of resolved.plans) {
       const id = await this.store.insertDelivery(plan, event.tenantId ?? null)
+      if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, event.tenantId ?? null)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
@@ -88,6 +89,7 @@ export class NotificationDispatcher {
     const notified = new Set<string>()
     for (const plan of plans) {
       const id = await this.store.insertDelivery(plan, tenantId)
+      if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, tenantId)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
@@ -144,4 +146,9 @@ export class NotificationDispatcher {
       }
     }
   }
+}
+
+/** 回执必须先得到正十进制主键；没有主键时发送会绕过持久回执，和 JVM 一样跳过。 */
+function validDeliveryId(id: string): boolean {
+  return /^[1-9]\d*$/.test(id)
 }
