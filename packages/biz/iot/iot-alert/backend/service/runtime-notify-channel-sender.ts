@@ -20,7 +20,6 @@
  */
 import { type Db } from '@zjarlin/grm-db/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
-import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { DeliveryPlan } from './delivery-repository.ts'
 import {
@@ -30,6 +29,7 @@ import {
   type SendResult,
 } from './notify-channel-sender.ts'
 import type { NotifySocketPort } from './notify-socket-port.ts'
+import { templateRefOf } from './notify-template-ref.ts'
 import { sendSmtpMail, type SmtpAccount } from './smtp-client.ts'
 import {
   sendSmsViaGateway,
@@ -44,12 +44,6 @@ const SEND_SUCCESS = 10
 const SEND_FAILURE = 20
 const ADMIN_USER_TYPE = 1
 const SMS_RECEIVE_STATUS_INIT = 0
-
-interface TemplateRef {
-  readonly prefix: string
-  readonly rawCode: string
-  readonly table: string
-}
 
 interface MailTemplateMeta {
   readonly id: string | null
@@ -110,32 +104,6 @@ function stringParamsOf(value: Readonly<Record<string, unknown>> | undefined): R
     params[key] = item === undefined || item === null ? '' : String(item)
   }
   return params
-}
-
-/** `templateCode` 带前缀时按前缀分表；无前缀时按渠道号补（与 resolve 的兜底同口径）。 */
-function templateRefOf(code: string | null, channel: number): TemplateRef {
-  if (code !== null && code !== '') {
-    const colon = code.indexOf(':')
-    if (colon > 0) {
-      const prefix = code.slice(0, colon)
-      if (prefix === TEMPLATE_PREFIX[1] || prefix === TEMPLATE_PREFIX[2] || prefix === TEMPLATE_PREFIX[3]) {
-        return {
-          prefix,
-          rawCode: code.slice(colon + 1),
-          table: prefix === TEMPLATE_PREFIX[1] ? 'system_sms_template'
-            : prefix === TEMPLATE_PREFIX[2] ? 'system_mail_template'
-              : 'system_notify_template',
-        }
-      }
-    }
-  }
-  const prefix = TEMPLATE_PREFIX[channel] ?? 'notify'
-  return {
-    prefix,
-    rawCode: code ?? '',
-    table: prefix === 'sms' ? 'system_sms_template'
-      : prefix === 'mail' ? 'system_mail_template' : 'system_notify_template',
-  }
 }
 
 export class RuntimeNotifyChannelSender implements NotifyChannelSender {

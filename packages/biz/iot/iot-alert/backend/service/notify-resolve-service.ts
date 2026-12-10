@@ -23,9 +23,9 @@ import type {
   NotifyPolicy,
   ResolveResult,
 } from '../../shared/index.ts'
-import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import { NotifyRepository } from './notify-repository.ts'
+import { templateRefOf } from './notify-template-ref.ts'
 
 type NotifyResolveDb = Pick<Db, 'connection' | 'query'>
 
@@ -341,22 +341,7 @@ export class NotifyResolveService {
     // JVM 用 `isBlank()`：空串与仅含空白的编码都视为未配置模板。
     if (code === null || code === undefined || code.trim() === '') return fallback
     const d = this.dialect
-    let table = 'system_notify_template'
-    let rawCode = code
-    if (code.startsWith('sms:') || code.startsWith('mail:') || code.startsWith('notify:')) {
-      const prefix = code.slice(0, code.indexOf(':'))
-      rawCode = code.slice(prefix.length + 1)
-      table = prefix === TEMPLATE_PREFIX[1] ? 'system_sms_template'
-        : prefix === TEMPLATE_PREFIX[2] ? 'system_mail_template'
-          : prefix === TEMPLATE_PREFIX[3] ? 'system_notify_template'
-            : 'system_notify_template'
-    } else if (channel === 1) {
-      table = 'system_sms_template'
-    } else if (channel === 2) {
-      // 无前缀的邮件编码此前会落进默认的 system_notify_template，导致策略选了
-      // 邮件模板却渲染出站内信正文（或取不到模板回退到兜底文案）。
-      table = 'system_mail_template'
-    }
+    const { table, rawCode } = templateRefOf(code, channel)
     const b = d.bindings()
     const { rows } = await this.db.query<Record<string, unknown>>(
       `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} AND status = 1 LIMIT 1`,

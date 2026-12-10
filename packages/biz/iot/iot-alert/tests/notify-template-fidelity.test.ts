@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { NotifyResolveService, render, templateParamsOf } from '../backend/service/notify-resolve-service.ts'
+import { templateRefOf } from '../backend/service/notify-template-ref.ts'
 
 /**
  * 通知模板变量的数字文本保真。
@@ -68,7 +69,10 @@ describe('通知模板启用状态', () => {
       INSERT INTO system_sms_template VALUES
         ('enabled', '启用短信正文', 1),
         ('disabled', '停用短信正文', 0),
-        ('   ', '空白编码正文', 1);
+        ('   ', '空白编码正文', 1),
+        ('SMS:UPPER', '大写前缀短信', 1);
+      INSERT INTO system_notify_template VALUES
+        ('SMS:UPPER', '错误表中的正文', 1);
     `)
     const grm = {
       connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
@@ -86,6 +90,13 @@ describe('通知模板启用状态', () => {
         .toBe('告警事件：${eventId}，级别 ${level}')
       expect(await service.templateContent('   ', 1))
         .toBe('告警事件：${eventId}，级别 ${level}')
+      // JVM 选表不区分大小写，但 removePrefix() 区分大小写，因此原编码整体进短信表。
+      expect(await service.templateContent('SMS:UPPER', 1)).toBe('大写前缀短信')
+      expect(templateRefOf('SMS:UPPER', 1)).toEqual({
+        prefix: 'sms',
+        rawCode: 'SMS:UPPER',
+        table: 'system_sms_template',
+      })
     } finally {
       db.close()
     }
