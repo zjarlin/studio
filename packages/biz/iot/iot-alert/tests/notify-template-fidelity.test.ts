@@ -97,6 +97,11 @@ describe('通知模板启用状态', () => {
         rawCode: 'SMS:UPPER',
         table: 'system_sms_template',
       })
+      expect(templateRefOf('   ', 1)).toEqual({
+        prefix: 'sms',
+        rawCode: '',
+        table: 'system_sms_template',
+      })
     } finally {
       db.close()
     }

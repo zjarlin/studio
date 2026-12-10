@@ -21,13 +21,17 @@ const TABLE_BY_PREFIX: Readonly<Record<string, string>> = {
  * 增强：按调用渠道回退到对应模板表。
  */
 export function templateRefOf(code: string | null, channel: number): NotifyTemplateRef {
-  if (code !== null && code !== '') {
-    const colon = code.indexOf(':')
+  // 与 JVM `isBlank()` 一致：纯空白编码视为未配置，不能拿空白去查异常模板行。
+  const normalizedCode = code === null || code.trim() === '' ? null : code
+  if (normalizedCode !== null) {
+    const colon = normalizedCode.indexOf(':')
     if (colon > 0) {
-      const prefix = code.slice(0, colon).toLowerCase()
+      const prefix = normalizedCode.slice(0, colon).toLowerCase()
       const table = TABLE_BY_PREFIX[prefix]
       if (table !== undefined) {
-        const rawCode = code.startsWith(`${prefix}:`) ? code.slice(colon + 1) : code
+        const rawCode = normalizedCode.startsWith(`${prefix}:`)
+          ? normalizedCode.slice(colon + 1)
+          : normalizedCode
         return { prefix, rawCode, table }
       }
     }
@@ -35,7 +39,7 @@ export function templateRefOf(code: string | null, channel: number): NotifyTempl
   const prefix = TEMPLATE_PREFIX[channel] ?? 'notify'
   return {
     prefix,
-    rawCode: code ?? '',
+    rawCode: normalizedCode ?? '',
     table: TABLE_BY_PREFIX[prefix] ?? 'system_notify_template',
   }
 }
