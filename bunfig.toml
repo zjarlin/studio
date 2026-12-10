@@ -1,0 +1,6 @@
+# 与宿主仓（water-treatment / code-studio）一致的安装策略：
+# hoisted 布局 + 精确版本。这里只装发布所需的编译器与类型定义。
+[install]
+linker = "hoisted"
+exact = true
+registry = "https://registry.npmmirror.com"

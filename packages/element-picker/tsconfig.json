@@ -1,0 +1,15 @@
+{
+  // 独立发布仓：本包只依赖 Node 内置模块与 Vue 的 SFC 类型。
+  // `frontend/vite.ts` 需要 `vue/compiler-sfc` 的类型（peerDependency，dev 里装一份用于构建）。
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["frontend", "tests"]
+}

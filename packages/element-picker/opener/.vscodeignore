@@ -1,0 +1,6 @@
+# 只发布运行期需要的三个文件；测试与安装脚本不进 vsix。
+**/*.test.mjs
+tests/
+install.sh
+.vscodeignore
+*.vsix

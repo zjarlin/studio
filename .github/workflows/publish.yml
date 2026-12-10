@@ -1,0 +1,110 @@
+# 按 tag 前缀发布 monorepo 里的包，走 OIDC Trusted Publishing（无长期 token）。
+#
+#   element-picker-v0.2.0  →  packages/element-picker
+#   aspectt-v0.1.2         →  packages/aspectt
+#
+# 一次性前置（npm 账号已开 2FA，npm CLI >= 11.15）：
+#   npx --yes npm@^11.15 trust github @zjarlin/element-picker \
+#     --file publish.yml --repo zjarlin/studio --allow-publish -y
+# 之后 2 天内要完成首次成功发布，否则信任关系过期。
+#
+# 注意：npm 不允许用 OIDC 发布**尚不存在**的包；新包的首发仍需一次
+# `npm publish`（带 token / 2FA），之后才能挂 trusted publisher。
+name: Publish
+
+on:
+  push:
+    tags: ["*-v*"]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "包目录名（packages/<name>）"
+        required: true
+      dist_tag:
+        description: "npm dist-tag"
+        required: false
+        default: "latest"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # OIDC：npm 用短期凭证换发布权限
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Resolve package and version
+        id: which
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            pkg="${{ inputs.package }}"
+            tag="${{ inputs.dist_tag }}"
+          else
+            # tag 形如 element-picker-v0.2.0
+            ref="${GITHUB_REF_NAME}"
+            pkg="${ref%-v*}"
+            tag="latest"
+          fi
+          dir="packages/${pkg}"
+          test -f "${dir}/package.json" || { echo "找不到 ${dir}/package.json"; exit 1; }
+          version="$(node -p "require('./${dir}/package.json').version")"
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            expected="${pkg}-v${version}"
+            test "${GITHUB_REF_NAME}" = "${expected}" || { echo "tag ${GITHUB_REF_NAME} 与版本 ${expected} 不一致"; exit 1; }
+          fi
+          echo "dir=${dir}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "publish ${pkg}@${version} (${dir}) -> ${tag}"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # Trusted publishing 要求 npm >= 11.5.1；Node 22 自带 10.x，
+      # 不升级会在 publish 时得到误导性的 404。
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm install -g npm@11.21.3
+          npm --version
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Verify package
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: |
+          set -euo pipefail
+          bun run typecheck
+          bun run test
+          bun run build
+
+      - name: Publish (OIDC)
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: |
+          set -euo pipefail
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            echo "skip ${name}@${version}（registry 上已存在）"
+            exit 0
+          fi
+          echo "publish ${name}@${version} -> ${{ steps.which.outputs.tag }}"
+          npm publish --access public --tag "${{ steps.which.outputs.tag }}" --provenance

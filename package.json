@@ -1,0 +1,18 @@
+{
+  "name": "@zjarlin/studio",
+  "private": true,
+  "type": "module",
+  "description": "可独立发布的 @zjarlin 包（npm 发布出口 monorepo）：每个子包自带构建、测试与发布配置。",
+  "license": "MIT",
+  "packageManager": "bun@1.4.5",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "bun run --filter '*' build",
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun run --filter '*' test"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "6.0.3"
+  }
+}

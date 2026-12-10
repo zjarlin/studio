@@ -1,0 +1,54 @@
+# 发布出口 monorepo 的常规门禁：每个子包各自 typecheck / test / build。
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
+      - name: Typecheck all packages
+        run: |
+          set -euo pipefail
+          for dir in packages/*/; do
+            [ -f "$dir/package.json" ] || continue
+            echo "== $dir"
+            (cd "$dir" && bun run typecheck)
+          done
+      - name: Test all packages
+        run: |
+          set -euo pipefail
+          for dir in packages/*/; do
+            [ -f "$dir/package.json" ] || continue
+            echo "== $dir"
+            (cd "$dir" && bun run test)
+          done
+      - name: Build all packages
+        run: |
+          set -euo pipefail
+          for dir in packages/*/; do
+            [ -f "$dir/package.json" ] || continue
+            echo "== $dir"
+            (cd "$dir" && bun run build)
+          done
