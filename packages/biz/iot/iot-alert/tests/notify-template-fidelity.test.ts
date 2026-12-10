@@ -50,6 +50,12 @@ describe('通知模板变量文本保真', () => {
     expect(() => render('{{missing}}/{missing}', variables))
       .toThrow('消息模板缺少变量：missing')
   })
+
+  test('渲染正文最多保留 2000 个 UTF-16 单元，缺失变量仍先失败', () => {
+    expect(render('x'.repeat(2001), {})).toBe('x'.repeat(2000))
+    expect(() => render(`${'x'.repeat(2000)}\${missing}`, {}))
+      .toThrow('消息模板缺少变量：missing')
+  })
 })
 
 describe('通知模板启用状态', () => {

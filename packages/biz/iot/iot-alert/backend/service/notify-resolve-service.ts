@@ -6,7 +6,7 @@
  *   → activeSilence → inhibited → groupIds → groupMembers → contacts → DeliveryPlan
  * - `matches(matchConditions, event)` 的键：`level` / `ruleCodes` / `match` / `startHour` / `endHour`
  * - `render(template, variables)`：`${...}`（渠道正文模板）与 `{{...}}`（站内信外壳模板）
- *   两套占位符都按同一份 variables 替换，未提供的 key 原样保留
+ *   两套占位符都按同一份 variables 替换，未提供的 key 明确失败
  * - `NotifyContactResolver.templateContent(code)`：按 `sms:` / `mail:` / `notify:` 前缀路由模板表
  *
  * 本批只做 resolve planning，写投递回执（`insertDelivery`）与真正发送属后置批次。
@@ -391,7 +391,8 @@ export function render(template: string, variables: Readonly<Record<string, unkn
       return value === undefined || value === null ? '' : variableText(variables, key)
     })
   if (missing.size > 0) throw new Error(`消息模板缺少变量：${[...missing].join(', ')}`)
-  return rendered
+  // 冻结 JVM 在缺变量校验之后执行 `take(2000)`；JS 的 slice 同样按 UTF-16 单元截断。
+  return rendered.slice(0, 2000)
 }
 
 /**
