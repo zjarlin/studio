@@ -95,6 +95,15 @@ export class AlertSql {
       : `${column} = ${placeholder}::bigint`
   }
 
+  /** 雪花号 keyset 下界：SQLite 按 INTEGER、PostgreSQL 按 bigint 做数值比较。 */
+  idGreaterThan(column: string, value: string, b: AlertBindings): string {
+    if (!/^\d+$/.test(value)) return '1 = 0'
+    const placeholder = b.add(value)
+    return this.isSqlite
+      ? `${column} > CAST(${placeholder} AS INTEGER)`
+      : `${column} > ${placeholder}::bigint`
+  }
+
   /**
    * 写侧精确归属谓词：只命中 tenant_id 与访问租户完全相等的行。
    *

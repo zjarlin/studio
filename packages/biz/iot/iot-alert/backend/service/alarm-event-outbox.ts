@@ -82,13 +82,13 @@ export class AlarmEventOutbox {
     const d = this.dialect
     const b = d.bindings()
     const cursor = lastEventId !== null && /^\d+$/.test(lastEventId) ? lastEventId : '0'
-    const conditions = [`id > ${b.add(cursor)}`]
-    if (tenantId !== null) conditions.push(`tenant_id = ${b.add(tenantId)}`)
+    const conditions = [d.idGreaterThan('o.id', cursor, b)]
+    if (tenantId !== null) conditions.push(`o.tenant_id = ${b.add(tenantId)}`)
     const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_type, `
-      + `${d.jsonText('payload')} AS payload, created_at `
-      + `FROM iot_alarm_event_outbox WHERE ${conditions.join(' AND ')} `
-      + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      `SELECT ${d.idColumn('o.id', 'id')}, ${d.idColumn('o.tenant_id', 'tenant_id')}, o.event_type, `
+      + `${d.jsonText('o.payload')} AS payload, o.created_at `
+      + `FROM iot_alarm_event_outbox o WHERE ${conditions.join(' AND ')} `
+      + `ORDER BY o.id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
     )
     return rows.map((row) => ({

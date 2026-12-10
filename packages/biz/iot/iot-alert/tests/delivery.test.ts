@@ -196,6 +196,22 @@ describe('S4 断线补发（outbox）', () => {
     expect(await outbox.replay('not-a-number', null)).toHaveLength(5)
     expect(await outbox.replay(null, null, 2)).toHaveLength(2)
   })
+
+  test('SQLite 补发跨一位数后按整数顺序推进，不把 10 排到 9 前面', async () => {
+    const db = outboxDb()
+    const outbox = outboxServices(db)
+    const insert = db.prepare(
+      'INSERT INTO iot_alarm_event_outbox(id, event_type, payload, created_at) VALUES (?, ?, ?, ?)',
+    )
+    for (let id = 8; id <= 13; id += 1) {
+      insert.run(id, 'iot.fault-alarm.created', JSON.stringify({ alarmId: `a${id}` }), id)
+    }
+
+    const all = await outbox.replay(null, null)
+    expect(all.map((item) => item.id)).toEqual(['8', '9', '10', '11', '12', '13'])
+    const afterNine = await outbox.replay('9', null)
+    expect(afterNine.map((item) => item.id)).toEqual(['10', '11', '12', '13'])
+  })
 })
 
 describe('S4 投递状态机', () => {
