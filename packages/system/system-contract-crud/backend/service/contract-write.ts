@@ -1594,7 +1594,9 @@ function objectColumnOf(
 ): unknown {
   const raw = body[property.name]
   if (raw === null) return null
-  if (typeof raw !== 'object') {
+  // `object` 属性只收 JSON 对象；数组必须走 `array` 分支，不能被 JS 的
+  // `typeof [] === 'object'` 混进来写成 jsonb 数组。
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
     throw platformError('validation', '请求体格式错误')
   }
   // **不能**用朴素 `JSON.stringify`：请求体是 `receiveCrudWriteBody` 用

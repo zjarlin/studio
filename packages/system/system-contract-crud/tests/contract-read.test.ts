@@ -487,12 +487,12 @@ function countingDb(source: Db, counter: { pages: number; selects: number }): Db
   return new Proxy(source, {
     get(target, property, receiver) {
       const value: unknown = Reflect.get(target, property, receiver)
-      if (property !== 'pages' && property !== 'selects') {
+      if (property !== 'pages' && property !== 'pagesIn' && property !== 'selects') {
         return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value
       }
       const method = value as (...args: unknown[]) => unknown
       return (...args: unknown[]): unknown => {
-        if (property === 'pages') counter.pages += 1
+        if (property === 'pages' || property === 'pagesIn') counter.pages += 1
         else counter.selects += 1
         return method.apply(target, args)
       }
@@ -568,6 +568,39 @@ describe('分页的四条分支（顺序即语义）', () => {
     expect(beyond.total).toBe('5')
     expect(beyond.list).toEqual([])
   })
+
+  test('真分页在同一事务会话内使用 pagesIn，而不是池上的分页端口', async () => {
+    const spec = specOf(harness.catalog, 'iotDeviceData')
+    let transactions = 0
+    let inSessionReads = 0
+    const db = new Proxy(database.db, {
+      get(target, property, receiver) {
+        if (property === 'pages') {
+          return () => { throw new Error('分页不得直接走池上的 pages()') }
+        }
+        if (property === 'pagesIn') {
+          return (...args: never[]) => {
+            inSessionReads += 1
+            return (target.pagesIn as (...values: never[]) => unknown)(...args)
+          }
+        }
+        if (property === 'transaction') {
+          return (fn: (session: never) => Promise<unknown>) => {
+            transactions += 1
+            return target.transaction((session) => fn(session as never))
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const read = ContractReadService.of(db as never)
+    const page = await read.page(spec, 1, 2, {}, '2002')
+    expect(page.total).toBe('5')
+    expect(page.list.map((row) => row.id)).toEqual([ID.deviceData2, ID.deviceData4])
+    expect(transactions).toBe(1)
+    expect(inSessionReads).toBe(1)
+  }, 60_000)
 
   test('pageSize 只要不是那三个「不限」值，再大也是真分页', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')

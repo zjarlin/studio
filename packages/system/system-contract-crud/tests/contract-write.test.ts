@@ -189,6 +189,28 @@ describe('create：响应是 modifiedEntity，六个字段由服务端决定', (
     expect(imported[0]?.description).toBeNull()
   }, 60_000)
 
+  test('object 列拒绝数组，合法对象仍按 JSON 原文写入', async () => {
+    const spec = specOfCode('mailLog')
+    await expect(harness.write.create(adminContext(), spec, {
+      title: 'zzobj-array-create',
+      params: [],
+    })).rejects.toThrow('请求体格式错误')
+    const bad = await harness.read.listByCondition(spec, { title: 'zzobj-array-create' }, '2002')
+    expect(bad).toEqual([])
+
+    const created = await harness.write.create(adminContext(), spec, {
+      title: 'zzobj-valid',
+      params: { answer: 42 },
+    })
+    const id = String(created.id)
+    await expect(harness.write.update(adminContext(), spec, {
+      id,
+      params: [],
+    })).rejects.toThrow('请求体格式错误')
+    const stored = await storedRow(spec, id, ['params'])
+    expect(JSON.parse(String(stored?.params))).toEqual({ answer: 42 })
+  }, 60_000)
+
   test('`iotProtocol` 的库默认值 `builtin` 出现在响应里（create 才有）', async () => {
     const spec = specOfCode('iotProtocol')
     const row = await harness.write.create(adminContext(), spec, { protocolType: 1 })
