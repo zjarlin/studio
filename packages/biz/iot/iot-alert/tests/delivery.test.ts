@@ -257,11 +257,16 @@ describe('S4 投递状态机', () => {
       },
     }])
     db.run(
-      `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status='ACTIVE',
+      `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status=NULL,
        rule_code='PUMP_HIGH', device_id=77, alarm_level='3', alarm_content='泵温度过高'
        WHERE id=2`,
     )
     expect((await alarms.repeatNotificationEvents('2002', 100, '1')).map((item) => item.eventId))
+      .toEqual(['2'])
+    db.run('DELETE FROM iot_fault_alarm WHERE id = 1')
+    // 迁移前未回填 alarm_status 的告警仍按 ACTIVE 参与重复提醒。
+    expect(await alarms.repeatTenants()).toEqual(['2002'])
+    expect((await alarms.repeatNotificationEvents('2002')).map((item) => item.eventId))
       .toEqual(['2'])
   })
 

@@ -127,7 +127,7 @@ export class AlarmRepository {
     const d = this.dialect
     const { rows } = await this.db.query<Row>(
       `SELECT DISTINCT tenant_id FROM iot_fault_alarm `
-      + `WHERE alarm_status='ACTIVE' AND deleted=0 AND last_notified_at IS NOT NULL `
+      + `WHERE (alarm_status='ACTIVE' OR alarm_status IS NULL) AND deleted=0 AND last_notified_at IS NOT NULL `
       + `ORDER BY tenant_id`,
     )
     return rows.map((row) => row.tenant_id === null || row.tenant_id === undefined
@@ -156,7 +156,8 @@ export class AlarmRepository {
       + `AND r.deleted = 0 AND (r.tenant_id IS NULL OR r.tenant_id = a.tenant_id) `
       + `ORDER BY r.update_time DESC, r.id DESC LIMIT 1) AS rule_name `
       + `FROM iot_fault_alarm a LEFT JOIN iot_device dev ON dev.id = a.device_id `
-      + `WHERE a.alarm_status='ACTIVE' AND a.deleted=0 AND a.last_notified_at IS NOT NULL `
+      + `WHERE (a.alarm_status='ACTIVE' OR a.alarm_status IS NULL) `
+      + `AND a.deleted=0 AND a.last_notified_at IS NOT NULL `
       + `AND ${tenantGuard}${cursor} ORDER BY a.id LIMIT ${rowLimit}`,
       b.bindings,
     )

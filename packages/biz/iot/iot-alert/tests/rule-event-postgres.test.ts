@@ -599,17 +599,29 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
        ) VALUES ($1, now(), $2, 0, 'ACTIVE', '泵温度过高', '3', 'event_alarm', '事件告警', $3, now(), 'temperature', '88.5')`,
       ['9223372036854775807', TENANT, DEVICE],
     )
+    await f.db.connection().query(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_status, alarm_content,
+         alarm_level, rule_code, rule_name, device_id, last_notified_at,
+         metric_name, metric_value
+       ) VALUES ($1, now(), $2, 0, NULL, '历史泵温度过高', '3', 'event_alarm', '事件告警', $3, now(), 'temperature', '89.5')`,
+      ['9223372036854775806', TENANT, DEVICE],
+    )
     const repository = new AlarmRepository(f.db)
     const events = await repository.repeatNotificationEvents(
       TENANT,
-      1,
-      '9223372036854775806',
+      2,
+      '9223372036854775805',
     )
-    expect(events).toHaveLength(1)
-    expect(events[0]?.eventId).toBe('9223372036854775807')
-    expect(events[0]?.tenantId).toBe(TENANT)
-    expect(events[0]?.labels).toEqual({ ruleCode: 'event_alarm', deviceId: DEVICE })
-    expect(events[0]?.variables).toMatchObject({
+    expect(events.map((event) => event.eventId)).toEqual([
+      '9223372036854775806',
+      '9223372036854775807',
+    ])
+    const active = events.find((event) => event.eventId === '9223372036854775807')!
+    const historical = events.find((event) => event.eventId === '9223372036854775806')!
+    expect(active.tenantId).toBe(TENANT)
+    expect(active.labels).toEqual({ ruleCode: 'event_alarm', deviceId: DEVICE })
+    expect(active.variables).toMatchObject({
       alarmContent: '泵温度过高',
       deviceName: '1号泵',
       ruleCode: 'event_alarm',
@@ -617,6 +629,11 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
       deviceId: DEVICE,
       metricName: 'temperature',
       metricValue: '88.5',
+    })
+    expect(historical.variables).toMatchObject({
+      alarmContent: '历史泵温度过高',
+      ruleName: '事件告警',
+      metricValue: '89.5',
     })
   })
 
