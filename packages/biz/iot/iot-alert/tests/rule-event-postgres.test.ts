@@ -15,6 +15,7 @@ import { Db, type Db as DbConnection } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
 import { AlarmEventOutbox } from '../backend/service/alarm-event-outbox.ts'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
+import { AlarmRepository } from '../backend/service/alarm-repository.ts'
 import { RuleEventDispatcher, type RuleObservedEvent } from '../backend/service/rule-event-dispatcher.ts'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
@@ -118,7 +119,8 @@ const SCHEMA = [
     process_description TEXT, process_status TEXT, process_time TIMESTAMPTZ,
     recover_time TIMESTAMPTZ, remark TEXT, rule_code TEXT, rule_name TEXT,
     threshold_value TEXT, trigger_source TEXT, device_id BIGINT, processor_id BIGINT,
-    firing_since TIMESTAMPTZ, dedup_key TEXT, last_notified_at TIMESTAMPTZ
+    firing_since TIMESTAMPTZ, dedup_key TEXT, last_notified_at TIMESTAMPTZ,
+    ack_by BIGINT, ack_at TIMESTAMPTZ
   )`,
   `CREATE TABLE iot_alarm_lifecycle_event (
     id BIGSERIAL PRIMARY KEY, tenant_id BIGINT, alarm_id BIGINT, event_type TEXT,
@@ -434,6 +436,40 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     // 失败方不应写 outbox：只有真正建出告警的那一次有可补发事件。
     const outbox = await f.db.query<Record<string, unknown>>('SELECT COUNT(*) AS n FROM iot_alarm_event_outbox')
     expect(String(outbox.rows[0]?.n)).toBe('1')
+  })
+
+  test('并发确认与恢复不会让 RECOVERED 回退，轨迹只含合法转换', async () => {
+    const f = await open()
+    const alarmId = '890000000000000001'
+    await f.db.connection().query(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_status, rule_code, device_id
+       ) VALUES ($1, now(), $2, 0, 'ACTIVE', 'event_alarm', $3)`,
+      [alarmId, TENANT, DEVICE],
+    )
+    const repository = new AlarmRepository(f.db)
+    const [ack, recover] = await Promise.all([
+      repository.acknowledge(alarmId, '1', TENANT),
+      repository.recover(alarmId, '1', TENANT),
+    ])
+    expect(recover).toBe(true)
+    const state = await f.db.query<Record<string, unknown>>(
+      'SELECT alarm_status FROM iot_fault_alarm WHERE id=$1::bigint',
+      [alarmId],
+    )
+    expect(state.rows[0]?.alarm_status).toBe('RECOVERED')
+    const events = await f.db.query<Record<string, unknown>>(
+      `SELECT from_state, to_state FROM iot_alarm_lifecycle_event
+       WHERE alarm_id=$1::bigint ORDER BY id`,
+      [alarmId],
+    )
+    expect(events.rows.every((event) => {
+      const transition = `${String(event.from_state)}->${String(event.to_state)}`
+      return transition === 'ACTIVE->ACKNOWLEDGED'
+        || transition === 'ACTIVE->RECOVERED'
+        || transition === 'ACKNOWLEDGED->RECOVERED'
+    })).toBe(true)
+    if (ack === false) expect(events.rows).toHaveLength(1)
   })
 
   test('事件节点或租户不匹配时不产生告警与执行记录', async () => {

@@ -190,14 +190,19 @@ export class AlarmRepository {
       // 否则知道 id 的调用者仍能改别的租户的状态并写生命周期轨迹。
       const before = await session.query<Row>(
         `SELECT alarm_status FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, read)}`
-        + `${allowsNullTenantOf(tenantId, d, read)}`,
+        + `${allowsNullTenantOf(tenantId, d, read)}`
+        + `${d.isSqlite ? '' : ' FOR UPDATE'}`,
         read.bindings,
       )
       const current = before.rows[0]
       if (current === undefined) return false
       // 旧告警 alarm_status 可能为 NULL，按 ACTIVE 看待，仍允许确认/恢复。
-      const fromState = nullableText(current.alarm_status) ?? 'ACTIVE'
-      if (fromState === state) return false
+      const storedState = nullableText(current.alarm_status)
+      const fromState = storedState ?? 'ACTIVE'
+      const allowed = fromState === 'ACTIVE'
+        ? state === 'ACKNOWLEDGED' || state === 'RECOVERED'
+        : fromState === 'ACKNOWLEDGED' && state === 'RECOVERED'
+      if (!allowed) return false
 
       const b = d.bindings()
       const extra = recover ? `, recover_time=${d.nowExpr()}` : ''
@@ -206,10 +211,16 @@ export class AlarmRepository {
       const ack = state === 'ACKNOWLEDGED'
         ? `, ack_by=${b.add(operatorId)}, ack_at=${d.nowExpr()}`
         : ''
+      // 绑定必须先按 SQL 文本顺序落位；SQLite 的 `?` 不认按名参数。
+      const idPredicate = d.idEquals('id', alarmId, b)
+      const tenantPredicate = allowsNullTenantOf(tenantId, d, b)
+      // 旧状态条件是对行锁之外的第二道保护；SQLite 没有 FOR UPDATE 时尤其重要。
+      const statePredicate = storedState === null
+        ? ' AND alarm_status IS NULL'
+        : ` AND alarm_status = ${b.add(storedState)}`
       const updated = await session.query(
         `UPDATE iot_fault_alarm SET alarm_status=${stateSlot}${ack}${extra}, `
-        + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`
-        + `${allowsNullTenantOf(tenantId, d, b)}`,
+        + `update_time=${d.nowExpr()} WHERE ${idPredicate}${tenantPredicate}${statePredicate}`,
         b.bindings,
       )
       if (updated.rowCount > 0) {

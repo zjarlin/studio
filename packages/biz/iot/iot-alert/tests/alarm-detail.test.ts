@@ -230,7 +230,8 @@ describe('告警生命周期三态流转', () => {
     const update = calls.find((call) => call.sql.includes('UPDATE iot_fault_alarm'))!
     expect(update.sql).toContain('alarm_status=$1')
     expect(update.sql).toContain('recover_time=')
-    expect(update.params).toEqual(['RECOVERED', ALARM_ID])
+    expect(update.sql).toContain('AND alarm_status = $3')
+    expect(update.params).toEqual(['RECOVERED', ALARM_ID, 'ACTIVE'])
 
     const event = calls.find((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))!
     expect(event.sql).toContain('from_state')
@@ -244,10 +245,28 @@ describe('告警生命周期三态流转', () => {
     const update = calls.find((call) => call.sql.includes('UPDATE iot_fault_alarm'))!
     expect(update.sql).toContain('alarm_status=$1')
     expect(update.sql).toContain('ack_at=')
-    expect(update.params).toEqual(['ACKNOWLEDGED', '1001', ALARM_ID])
+    expect(update.sql).toContain('AND alarm_status = $4')
+    expect(update.params).toEqual(['ACKNOWLEDGED', '1001', ALARM_ID, 'ACTIVE'])
 
     const event = calls.find((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))!
     expect(event.params).toEqual([ALARM_ID, 'ACK', 'ACTIVE', 'ACKNOWLEDGED', '1001', null])
+  })
+
+  test('已恢复告警不能被确认回退为 ACKNOWLEDGED', async () => {
+    const { store, calls } = fakeLifecycleDb('RECOVERED')
+    expect(await store.acknowledge(ALARM_ID, '1001')).toBe(false)
+    expect(calls.some((call) => call.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
+    expect(calls.some((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))).toBe(false)
+  })
+
+  test('ACKNOWLEDGED 可以继续恢复到 RECOVERED，轨迹从真实旧态出发', async () => {
+    const { store, calls } = fakeLifecycleDb('ACKNOWLEDGED')
+    expect(await store.recover(ALARM_ID, '1001')).toBe(true)
+
+    const read = calls.find((call) => call.sql.includes('SELECT alarm_status'))!
+    expect(read.sql).toContain('FOR UPDATE')
+    const event = calls.find((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))!
+    expect(event.params).toEqual([ALARM_ID, 'MANUAL_RECOVER', 'ACKNOWLEDGED', 'RECOVERED', '1001', null])
   })
 
   test('已是 RECOVERED 时重复恢复不再产生事件', async () => {
