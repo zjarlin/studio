@@ -119,6 +119,21 @@ describe('启用装配的事件绑定形状', () => {
     }
   })
 
+  test('OPC UA 空浏览路径段在保存期拒绝，多级字段与 ConditionId 放行', () => {
+    expect(() => validate([event({
+      key: 'bad-browse',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events', fields: ['Message/'] },
+    })])).toThrow(
+      'OPC UA 事件订阅不合法：bad-browse，OPC UA 事件字段不能包含空浏览路径段：Message/',
+    )
+    expect(() => validate([event({
+      key: 'valid-browse',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events', fields: ['ConditionId', 'Message/Text'] },
+    })])).not.toThrow()
+  })
+
   test('订阅连接不存在、地址为空与周期越界都拒绝', () => {
     expect(() => validate([event({
       key: 'missing-connection',

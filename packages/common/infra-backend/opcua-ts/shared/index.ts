@@ -13,3 +13,4 @@ export {
   certificateKeyOf,
   type OpcUaCertificateStore,
 } from './certificate-store.ts'
+export { opcUaEventBrowsePath } from './event-fields.ts'

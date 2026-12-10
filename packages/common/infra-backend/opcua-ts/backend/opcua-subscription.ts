@@ -36,6 +36,7 @@ import type {
   DeviceReading,
 } from '@zjarlin/device-client-ts/shared'
 import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
+import { opcUaEventBrowsePath } from '../shared/event-fields.ts'
 import { neutralValue, neutralVariantValue } from '../shared/node-values.ts'
 
 const PUBLISHING_INTERVAL_MS = 250
@@ -98,18 +99,15 @@ function eventFieldValue(input: unknown): unknown {
  */
 function eventFilterOf(fields: readonly string[]): EventFilter {
   const selectClauses = fields.map((field) => {
-    if (field === 'ConditionId') {
+    // `Message/` 这类尾斜杠在 Kotlin 会多出一段空名称，服务端只回
+    // `BadBrowseNameInvalid`；保存期与建订前共用同一条分段判据。
+    const segments = opcUaEventBrowsePath(field)
+    if (segments === null) {
       return new SimpleAttributeOperand({
         typeDefinitionId: resolveNodeId('i=2782'),
         attributeId: AttributeIds.NodeId,
         browsePath: null,
       })
-    }
-    // `Message/` 这类尾斜杠在 Kotlin 会多出一段空名称，服务端只回
-    // `BadBrowseNameInvalid`；在本地拒绝能指出是哪一个字段，而不是等建项失败。
-    const segments = field.split('/')
-    if (segments.some((segment) => segment === '')) {
-      throw new Error(`OPC UA 事件字段不能包含空浏览路径段：${field}`)
     }
     return new SimpleAttributeOperand({
       typeDefinitionId: resolveNodeId('i=2041'),

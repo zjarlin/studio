@@ -34,7 +34,7 @@ import { businessError } from '@zjarlin/system-api/backend'
 import { allDrivers, builtinDriverDescriptors, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { mqttEventSelectionOf, parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
 import { parseNodeId } from '@zjarlin/opcua-ts/backend'
-import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
+import { opcUaEventBrowsePath, parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
@@ -272,6 +272,13 @@ export function validateEnabledEventBindings(
           throw businessError(400, `MQTT 事件订阅不合法：${event.key}，${errorMessage(error)}`)
         }
       }
+      if (isOpcUaConnection(connection)) {
+        try {
+          for (const field of subscription.fields) opcUaEventBrowsePath(field)
+        } catch (error) {
+          throw businessError(400, `OPC UA 事件订阅不合法：${event.key}，${errorMessage(error)}`)
+        }
+      }
       continue
     }
     if (condition === undefined) continue
@@ -306,6 +313,12 @@ export function validateEnabledEventBindings(
 function isMqttConnection(connection: ConnectionConfiguration): boolean {
   return String(connection.driverId ?? '').trim().toLowerCase() === 'mqtt'
     || String(connection.protocolCode ?? '').trim().toLowerCase() === 'mqtt'
+}
+
+/** OPC UA 同样以 driverId 为主，协议码作为兼容入口。 */
+function isOpcUaConnection(connection: ConnectionConfiguration): boolean {
+  return String(connection.driverId ?? '').trim().toLowerCase() === 'opcua'
+    || String(connection.protocolCode ?? '').trim().toLowerCase() === 'opcua'
 }
 
 function validateMqtt(
