@@ -62,6 +62,7 @@
  */
 import { ApiController, defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   crudDetailOf,
@@ -787,7 +788,7 @@ function treeQueryOf(request: Request, tenantId: string | null): GraphTreeQuery 
  * 三处各有自己的文案：缺字段是 `请求参数 <field> 不能为空`，`dropType` 非法是
  * `请求参数 dropType 格式错误`。**顺序有意义**：`{}` 在 JVM 上先报 `sourceId`。
  */
-function moveInputOf(body: Readonly<Record<string, unknown>>): TreeMoveInput {
+export function moveInputOf(body: Readonly<Record<string, unknown>>): TreeMoveInput {
   const sourceId = requiredText(body, 'sourceId')
   const targetId = requiredText(body, 'targetId')
   const dropType = dropTypeOf(body)
@@ -801,7 +802,7 @@ function moveInputOf(body: Readonly<Record<string, unknown>>): TreeMoveInput {
  * 注意 `parentId: ""` 是 **400**（`Long` 反序列化失败），不是「挂到根」——
  * 这两条在界面上都能发生（清空输入框 vs 点「设为根」），合并会让根级节点消失。
  */
-function parentInputOf(body: Readonly<Record<string, unknown>>): TreeParentInput {
+export function parentInputOf(body: Readonly<Record<string, unknown>>): TreeParentInput {
   const nodeId = requiredText(body, 'nodeId')
   const parentId = body.parentId
   return {
@@ -813,7 +814,10 @@ function parentInputOf(body: Readonly<Record<string, unknown>>): TreeParentInput
 function requiredText(body: Readonly<Record<string, unknown>>, field: string): string {
   const value = body[field]
   if (typeof value === 'string' && value.length > 0) return value
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // 裸写 19 位主键时，旁表里还留着原文；`String(number)` 已经指向另一个值。
+    return exactIntegerTextAt(body, field) ?? String(value)
+  }
   throw platformError('validation', `请求参数 ${field} 不能为空`)
 }
 

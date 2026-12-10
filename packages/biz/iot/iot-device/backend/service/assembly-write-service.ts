@@ -32,6 +32,7 @@ import {
 } from '@zjarlin/grm-db/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { assemblyOwnerAssetId } from '../assembly-id.ts'
+import { parseJsonPreservingNumbers, stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import type {
   AssemblyConfiguration,
   AssemblyView,
@@ -394,7 +395,7 @@ export class AssemblyWriteService {
 
       const protocolJson = input.protocol === undefined || input.protocol === null
         ? null
-        : JSON.stringify(input.protocol)
+        : stringifyJsonPreservingNumbers(input.protocol)
       const revision = nextRevision(currentRevision)
       // 三段都空 → 存 NULL（读侧恒出 `privateModel: null`）；否则按固定段序序列化，
       // 让「保存后立刻读回」与上一次提交逐字节相同（`useAssembly` 的脏标记靠这个）。
@@ -700,7 +701,7 @@ export class AssemblyWriteService {
         componentKey: String(value.key ?? ''),
         instanceKey: String(value.instanceKey ?? ''),
         title: String(value.title ?? ''),
-        protocolConfiguration: protocol === null ? null : JSON.stringify(protocol),
+        protocolConfiguration: protocol === null ? null : stringifyJsonPreservingNumbers(protocol),
         catalogId: catalogId === null || catalogId.startsWith('draft:') ? null : catalogId,
         archived: false,
       }
@@ -892,7 +893,7 @@ export class AssemblyWriteService {
         scale: item.scale,
         offsetValue: item.offset,
         quadratic: item.quadratic,
-        configuration: JSON.stringify(item.binding),
+        configuration: stringifyJsonPreservingNumbers(item.binding),
       })
       await this.singleLink(manager, bindingId, target, CONNECTION_EDGE)
       // 复用的 binding 还留着上一次的 INTERACTION 边；图边有唯一约束，先清再插。
@@ -1197,7 +1198,7 @@ function parseJson<T>(value: unknown): T | null {
   const text = value.trim()
   if (text.length === 0 || text === '{}' || text === 'null') return null
   try {
-    return JSON.parse(text) as T
+    return parseJsonPreservingNumbers(text) as T
   } catch {
     return null
   }

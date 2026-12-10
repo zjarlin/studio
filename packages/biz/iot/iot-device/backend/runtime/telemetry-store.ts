@@ -14,8 +14,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
-import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
+import { parseJsonPreservingNumbers, stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
 import { emitObservedEventCommitted, emitTelemetrySampleEvent } from './telemetry-event-bus.ts'
 
@@ -154,7 +154,7 @@ export class RuntimeTelemetryStore {
    */
   async interruptRunning(): Promise<number> {
     const completedAt = this.isSqlite ? '?' : 'now()'
-    const params: unknown[] = ['INTERRUPTED', JSON.stringify({
+    const params: unknown[] = ['INTERRUPTED', stringifyJsonPreservingNumbers({
       state: 'INTERRUPTED',
       error: '执行进程中断，设备侧是否生效无法确认，未自动重试',
     })]
@@ -260,7 +260,7 @@ export class RuntimeTelemetryStore {
           + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
         ), [
           now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
+          stringifyJsonPreservingNumbers(sample.value ?? null), stringifyJsonPreservingNumbers(sample.rawValue ?? null),
           sample.quality,
           sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
             ? null
@@ -282,7 +282,7 @@ export class RuntimeTelemetryStore {
           + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
         ), [
           this.id(sample.propertyId), this.id(view.nodeId), now, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
+          stringifyJsonPreservingNumbers(sample.value ?? null), stringifyJsonPreservingNumbers(sample.rawValue ?? null),
           sample.quality,
           sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
             ? null
@@ -331,8 +331,8 @@ export class RuntimeTelemetryStore {
         this.id(view.nodeId),
         view.owner?.kind === 'DEVICE' ? this.id(view.owner.id) : null,
         textOrNull(current.rows[0]?.tenant_id),
-        stringifyTelemetryDispatchJson(identifiers),
-        stringifyTelemetryDispatchJson(samples.map((sample) => ({
+        stringifyJsonPreservingNumbers(identifiers),
+        stringifyJsonPreservingNumbers(samples.map((sample) => ({
           identifier: sample.key,
           value: sample.value ?? null,
           quality: sample.quality,
@@ -383,7 +383,8 @@ export class RuntimeTelemetryStore {
    *
    * 返回值在守卫失败时为 `null`；成功时只在事务提交后才会由调用方发出总线事件，
    * 因此下游规则看不到回滚行。`payload` 是写入前的原值，用于规则事实；它不是
-   * JSON 文本，19 位整数原文由 {@link stringifyEventData} 负责落库保真。
+   * JSON 文本，19 位整数原文与 `bigint` 由
+   * {@link stringifyJsonPreservingNumbers} 负责落库保真。
    *
    * `deliveryKey` 是一次逻辑事件的稳定身份。插入命中同一 `(设备节点, 键)` 时
    * 不新增行，读回既有 `id` 与 `received_at`；确认丢失后的重试因此仍只产生一个
@@ -437,7 +438,7 @@ export class RuntimeTelemetryStore {
         event.source,
         event.sourceChannel ?? null,
         sourceTime,
-        stringifyEventData(event.data),
+        stringifyJsonPreservingNumbers(event.data),
         event.deliveryKey,
       ])
       // 事务已提交但调用方没收到确认时，重试会命中同一投递键。此时读回既有行，
@@ -539,7 +540,7 @@ export class RuntimeTelemetryStore {
           + `VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?,?,(SELECT tenant_id FROM iot_node WHERE id = ?))`,
         ), [
           now, this.id(sample.propertyId), this.id(view.nodeId), view.revision, sample.key,
-          JSON.stringify(sample.value ?? null), JSON.stringify(sample.rawValue ?? null),
+          stringifyJsonPreservingNumbers(sample.value ?? null), stringifyJsonPreservingNumbers(sample.rawValue ?? null),
           sample.quality,
           sample.sourceTimeMillis === undefined || sample.sourceTimeMillis === null
             ? null
@@ -648,7 +649,7 @@ export class RuntimeTelemetryStore {
   ): Promise<void> {
     // PG 的 now() 必须是 SQL 字面量：当字符串参数传进去会失败在 timestamptz 转换上。
     const completedAt = this.isSqlite ? '?' : 'now()'
-    const params: unknown[] = [state, JSON.stringify(result ?? null)]
+    const params: unknown[] = [state, stringifyJsonPreservingNumbers(result ?? null)]
     if (this.isSqlite) params.push(Date.now())
     params.push(this.id(id), 'RUNNING', executionToken)
     const updated = await this.db.query(this.sql(
@@ -717,7 +718,7 @@ function jsonValue(value: unknown): unknown {
   const trimmed = value.trim()
   if (trimmed === '') return null
   try {
-    return JSON.parse(trimmed)
+    return parseJsonPreservingNumbers(trimmed)
   } catch {
     return trimmed
   }
@@ -726,40 +727,6 @@ function jsonValue(value: unknown): unknown {
 function clip(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null
   return value.slice(0, 1000)
-}
-
-/**
- * 序列化事件 data，同时保留原值里的 JSON 数字原文。
- *
- * 不能先把对象递归复制一遍再 `JSON.stringify`：`parseJsonPreservingNumbers()` 产的
- * `JSON.rawJSON` 标记原型是 `null`，复制会把它变成普通对象；`parseJsonPreservingIntegers()`
- * 把原文记在「父容器 + 槽位」的旁表里，复制后的父容器不在表中，19 位整数就退回舍入值。
- * 因此这里直接对原树序列化，只在 replacer 里处理 BigInt 与旁表命中的整数字面量。
- */
-function stringifyEventData(value: unknown): string {
-  const rawJson = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON
-  const text = JSON.stringify(value, function replacer(this: unknown, key: string, node: unknown) {
-    if (typeof node === 'bigint') return node.toString()
-    if (typeof node !== 'number' || Number.isSafeInteger(node) || rawJson === undefined) return node
-    const parent = this
-    if (parent === null || typeof parent !== 'object') return node
-    const original = exactIntegerTextAt(parent, key)
-    if (original === undefined || JSON.stringify(node) === original) return node
-    return rawJson(original)
-  })
-  return text ?? 'null'
-}
-
-/**
- * 遥测派发快照的 JSON 序列化。
- *
- * 样本值可能来自 MQTT 的保真解析：19 位整数是普通 `number` 加旁表原文。
- * 快照写入数据库前必须把旁表命中写回数字字面量，读取侧再用
- * `parseJsonPreservingNumbers()` 还原。不能直接 `JSON.stringify`，否则恢复出的
- * 规则事实已经舍入，而且无法与首轮实时派发对拍。
- */
-function stringifyTelemetryDispatchJson(value: unknown): string {
-  return stringifyEventData(value)
 }
 
 /** 一条已领到的指令：`input` 按 JSON 原文保真解析，19 位整数不经 `number`。 */

@@ -85,6 +85,8 @@ export class OperationWorker {
     try {
       const view = await this.views.view('device', operation.deviceId, operation.tenantId)
       if (view.revision !== operation.revision) throw new Error('装配已修改，请重试')
+      // 历史遗留的 PENDING 可能在装配停用后才被领取；执行前再挡一次，避免停用设备仍被写。
+      if (!view.configuration.enabled) throw new Error('设备未启用，操作未下发')
       const input = record(operation.input)
       const key = text(input.key) || operation.key
       if (operation.kind === 'WRITE') {

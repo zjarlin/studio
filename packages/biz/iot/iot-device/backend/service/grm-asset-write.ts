@@ -54,6 +54,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
+import { stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import { optionalText as optionalTextOf, optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
 import {
   currentTimestamp,
@@ -1408,7 +1409,7 @@ function jsonColumnTextOf(key: 'config' | 'displayConfig', value: unknown): stri
     if (parsed === undefined) throw platformError('validation', '请求参数 displayConfig 必须是对象')
     return value
   }
-  if (typeof value === 'object' && !Array.isArray(value)) return JSON.stringify(value)
+  if (typeof value === 'object' && !Array.isArray(value)) return stringifyJsonPreservingNumbers(value)
   // 数组与标量：JVM 两列都 400（`config` 是 `Cannot deserialize ... from Array`，
   // `displayConfig` 是 `设备展示配置必须是 JSON 对象`）。TS 侧只保证「也是 400」。
   throw platformError('validation', `请求参数 ${key} 必须是对象`)

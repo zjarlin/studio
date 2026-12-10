@@ -19,7 +19,31 @@
  * （`assembly-entities.ts` 上的 `readAs: 'text'`）—— 驱动若先把 `jsonb` 解析成
  * JS 对象，原文就已经没了，补不回来。
  */
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
+
 export {
   jsonSourceFidelityAvailable,
   parseJsonPreservingNumbers,
 } from '@zjarlin/platform-wire/backend'
+
+/**
+ * 写 JSON 列时同时保住整数原文与 `bigint`。
+ *
+ * 请求体与 MQTT 报文解析会把 19 位整数的原文记在旁表里，普通
+ * `JSON.stringify` 看不到旁表。PLC 的 `int64` / `uint64` 又可能直接给出
+ * `bigint`，而 `JSON.stringify` 遇到它会抛 `Do not know how to serialize a BigInt`。
+ * 两条路径在同一处收口：旁表命中写数字字面量，`bigint` 按十进制字符串写出。
+ */
+export function stringifyJsonPreservingNumbers(value: unknown): string {
+  const rawJson = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON
+  const text = JSON.stringify(value, function replacer(this: unknown, key: string, node: unknown) {
+    if (typeof node === 'bigint') return node.toString()
+    if (typeof node !== 'number' || Number.isSafeInteger(node) || rawJson === undefined) return node
+    const parent = this
+    if (parent === null || typeof parent !== 'object') return node
+    const original = exactIntegerTextAt(parent, key)
+    if (original === undefined || JSON.stringify(node) === original) return node
+    return rawJson(original)
+  })
+  return text ?? 'null'
+}

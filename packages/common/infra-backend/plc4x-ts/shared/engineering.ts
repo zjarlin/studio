@@ -70,6 +70,7 @@ export function applyEngineering(raw: unknown, transform: EngineeringTransform =
   const coefficients = engineeringOf(transform)
   if (isIdentityEngineering(coefficients)) return raw
   if (token !== undefined) return applyEngineeringToIntegerText(token, coefficients)
+  if (typeof raw === "bigint") return applyEngineeringToIntegerText(raw.toString(), coefficients)
   if (typeof raw !== "number" || !Number.isFinite(raw)) return raw
   const value =
     coefficients.quadratic * raw * raw + coefficients.scale * raw + coefficients.offset
@@ -215,14 +216,18 @@ function gcd(left: bigint, right: bigint): bigint {
  * 两条拒绝都抛 `PlcError('INVALID_VALUE')`：这是**用法错误**（点位配置与写入值不匹配），
  * 不是设备故障，不能变成 `quality: 'bad'` 让运维去查现场。
  */
-export function removeEngineering(value: unknown, transform: EngineeringTransform = {}): number {
+export function removeEngineering(value: unknown, transform: EngineeringTransform = {}): number | bigint {
+  const token = jsonTokenText(value)
+  const coefficients = engineeringOf(transform)
+  if (typeof value === "bigint" || token !== undefined) {
+    return removeEngineeringExact(token ?? (value as bigint).toString(), coefficients, value)
+  }
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new PlcError({
       code: "INVALID_VALUE",
       message: `写入值必须是有限数值：${String(value)}`,
     })
   }
-  const coefficients = engineeringOf(transform)
   if (coefficients.quadratic !== 0) {
     throw new PlcError({
       code: "INVALID_VALUE",
@@ -237,6 +242,50 @@ export function removeEngineering(value: unknown, transform: EngineeringTransfor
     throw new PlcError({ code: "INVALID_VALUE", message: "逆换算结果不是有限数值" })
   }
   return raw
+}
+
+/** 大整数写入值的精确逆换算：结果仍不安全时交回 `bigint`。 */
+function removeEngineeringExact(
+  text: string,
+  coefficients: EngineeringCoefficients,
+  original: unknown,
+): number | bigint {
+  if (coefficients.quadratic !== 0) {
+    throw new PlcError({
+      code: "INVALID_VALUE",
+      message: "带二次项补偿的点位暂不支持写入",
+    })
+  }
+  if (coefficients.scale === 0) {
+    throw new PlcError({ code: "INVALID_VALUE", message: "点位倍率不能为零" })
+  }
+  const value = rationalOf(text)
+  const scale = rationalOf(coefficients.scale)
+  const offset = rationalOf(coefficients.offset)
+  if (value === undefined || scale === undefined || offset === undefined || scale.numerator === 0n) {
+    throw new PlcError({
+      code: "INVALID_VALUE",
+      message: `写入值必须是有限数值：${String(original)}`,
+    })
+  }
+  const difference = value.numerator * offset.denominator - offset.numerator * value.denominator
+  const numerator = difference * scale.denominator
+  const denominator = value.denominator * offset.denominator * scale.numerator
+  const decimal = decimalTextOf(reduce({ numerator, denominator }))
+  if (decimal === undefined) {
+    throw new PlcError({ code: "INVALID_VALUE", message: "逆换算结果不是有限数值" })
+  }
+  if (!decimal.includes(".")) {
+    const integer = BigInt(decimal)
+    const safe = Number(integer)
+    if (Number.isSafeInteger(safe)) return safe
+    return integer
+  }
+  const numeric = Number(decimal)
+  if (!Number.isFinite(numeric)) {
+    throw new PlcError({ code: "INVALID_VALUE", message: "逆换算结果不是有限数值" })
+  }
+  return numeric
 }
 
 function finiteOr(value: number | null | undefined, fallback: number): number {

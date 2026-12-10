@@ -10,7 +10,7 @@ import {
 import { readingOfSample, readingWithEngineering } from "../shared/reading.ts"
 import { createSample, badSample } from "../shared/quality.ts"
 import { PlcError } from "../shared/errors.ts"
-import { jsonTokenText, parseJsonPreservingUnsafeIntegers } from "@zjarlin/json-kit/shared"
+import { jsonTokenText, parseJsonPreservingUnsafeIntegers, rawJsonNumber } from "@zjarlin/json-kit/shared"
 
 describe("工程换算 engineeringOf", () => {
   test("缺省恒等；显式 0 不是缺省（scale=0 是配置错误，会在写侧被拦）", () => {
@@ -80,12 +80,25 @@ describe("applyEngineering", () => {
     expect(JSON.stringify(upper)).toBe("18014398509481987")
     expect(jsonTokenText(lower)).not.toBe(jsonTokenText(upper))
   })
+
+  test("PLC bigint 与配置了倍率/偏移的点位同样参与工程换算", () => {
+    expect(applyEngineering(42n, { scale: 2, offset: 1 })).toBe(85)
+    const engineered = applyEngineering(9007199254740993n, { scale: 2, offset: 1 })
+    expect(jsonTokenText(engineered)).toBe("18014398509481987")
+  })
 })
 
 describe("removeEngineering", () => {
   test("线性逆运算", () => {
     expect(removeEngineering(15, { scale: 0.1, offset: 5 })).toBeCloseTo(100, 6)
     expect(removeEngineering(7, {})).toBe(7)
+  })
+
+  test("bigint 与保真数字标记走精确逆换算", () => {
+    expect(removeEngineering(15n, { scale: 0.1, offset: 5 })).toBe(100)
+    expect(removeEngineering(9007199254740993n, { scale: 1, offset: 0 })).toBe(9007199254740993n)
+    expect(removeEngineering(rawJsonNumber("18014398509481987"), { scale: 2, offset: 1 }))
+      .toBe(9007199254740993n)
   })
 
   test("二次项不可逆：拒绝写入而不是猜一支", () => {

@@ -1,5 +1,16 @@
 import { expect, test } from 'bun:test'
-import { AssemblyRoutes, actionOutputOf, jsonResponse } from '../controller/assembly-controller.ts'
+import { exactIntegerTextAt, jsonTokenText } from '@zjarlin/json-kit/shared'
+import { rawJsonNumber } from '../../shared/json-token.ts'
+import {
+  AssemblyRoutes,
+  actionOf,
+  actionOutputOf,
+  jsonResponse,
+  operationInputOf,
+  propertyOf,
+  receiveAnyJson,
+  receiveIndexedBody,
+} from '../controller/assembly-controller.ts'
 
 /**
  * `GET/PUT /iot/{kind}/assembly/thing/properties/{key}` 的注册契约。
@@ -114,4 +125,44 @@ test('合法但「假值」的读到值也带正确长度（0 / false / "" 不�
     expect(Number(response.headers.get('content-length')))
       .toBe(Buffer.byteLength(await response.text(), 'utf8'))
   }
+})
+
+test('裸 JSON 响应遇到 bigint 与保真数字标记时按协议写出，不抛序列化异常', async () => {
+  const response = jsonResponse({
+    big: 9223372036854775807n,
+    exact: rawJsonNumber('9223372036854775807'),
+  })
+
+  expect(await response.text()).toBe('{"big":"9223372036854775807","exact":9223372036854775807}')
+})
+
+test('Thing 任意 JSON 请求体保留裸 19 位整数原文', () => {
+  const value = receiveAnyJson('9223372036854775807', 'application/json')
+  expect(jsonTokenText(value)).toBe('9223372036854775807')
+})
+
+test('批量写/调用与动作常量保留裸 19 位整数原文', () => {
+  const operationBody = receiveIndexedBody(
+    '{"requestKey":"r1","expectedRevision":"1","key":"level","value":9223372036854775807}',
+    'application/json',
+  )
+  const operation = operationInputOf(operationBody.body)
+  expect(jsonTokenText(operation.value)).toBe('9223372036854775807')
+
+  const actionBody = receiveIndexedBody(
+    '{"actions":[{"key":"run","steps":[{"kind":"WRITE","value":9223372036854775807}]}]}',
+    'application/json',
+  )
+  const action = actionOf((actionBody.body.actions as readonly unknown[])[0], actionBody.origin)
+  expect(jsonTokenText(action.steps?.[0]?.value)).toBe('9223372036854775807')
+})
+
+test('点位 parameters 的原对象身份保留，内部 19 位整数仍可写回原文', () => {
+  const { body, origin } = receiveIndexedBody(
+    '{"properties":[{"key":"level","connectionId":"c1","parameters":{"threshold":9223372036854775807}}]}',
+    'application/json',
+  )
+  const property = propertyOf((body.properties as readonly unknown[])[0], origin)
+
+  expect(exactIntegerTextAt(property.parameters, 'threshold')).toBe('9223372036854775807')
 })
