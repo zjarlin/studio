@@ -299,6 +299,9 @@ export class RuleEngineService {
       input.nodeIds,
       tenantId,
       input.facts,
+      // 产品规则的所有生产执行入口都必须覆盖完整成员集合；调用方的 limit
+      // 只约束模拟/诊断，不能让人工执行的 50 台上限截断产品聚合分母。
+      compiled.dsl.scope.rootFact === 'product',
     )
     const executions: RuleExecution[] = []
     let alarmsCreated = 0
@@ -671,6 +674,7 @@ export class RuleEngineService {
     nodeIds: readonly string[] = [],
     tenantId: string | null = null,
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
+    fullProductScanRequested = false,
   ): Promise<{ contexts: EvaluationContext[]; estimatedTelemetryPoints: number }> {
     const d = this.dialect
     const rootFact = compiled.dsl.scope.rootFact
@@ -744,7 +748,7 @@ export class RuleEngineService {
         b.bindings,
       )).rows
     }
-    const fullProductScan = productSource && limit === RULE_SCAN_LIMIT
+    const fullProductScan = productSource && (fullProductScanRequested || limit === RULE_SCAN_LIMIT)
     const rows: Row[] = []
     if (fullProductScan) {
       let afterDeviceId: string | null = null

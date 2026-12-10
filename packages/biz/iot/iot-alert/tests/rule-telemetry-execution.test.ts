@@ -571,6 +571,20 @@ describe('模拟查询契约', () => {
     // 1000 × 10 + 5：第一页没有游标，后续页都必须带 `d.id >` keyset 条件。
     expect(rootQueries).toHaveLength(11)
     expect(rootQueries[1]).toContain('CAST(d.id AS TEXT) > $')
+
+    // UI「立即执行」仍传 limit=50；产品生产执行必须忽略这个显示/模拟兜底，
+    // 继续扫描完整成员，而不是把聚合分母缩成 50。
+    const run = await h.service.run({
+      versionId: 'v1',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      mode: 'MANUAL',
+      limit: 50,
+    })
+    expect(run.alarmsCreated).toBe(1)
+    expect(h.captured).toHaveLength(1)
+    expect(h.captured[0]?.facts.totalCount).toBe(memberCount)
+    expect(h.seen.filter((sql) => sql.includes('FROM iot_device d'))).toHaveLength(22)
   })
 
   test('产品根对象的单条件规则逐成员设备求值，可比较 product.* 事实', async () => {
