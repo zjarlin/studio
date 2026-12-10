@@ -292,6 +292,22 @@ describe('告警生命周期三态流转', () => {
       stop()
     }
   })
+
+  test('旧 process 入口按精确租户更新并广播租户事件', async () => {
+    const { store, calls } = fakeLifecycleDb('ACTIVE')
+    const events: Array<{ readonly tenantId?: string | null }> = []
+    const stop = subscribeAlarmEvents((event) => events.push(event))
+    try {
+      expect(await store.process('1', '处理完成', '1001', '2002')).toBe(true)
+      const update = calls.find((call) => call.sql.includes('UPDATE iot_fault_alarm'))!
+      expect(update.sql).toContain('tenant_id')
+      // 绑定按 b.add() 登记顺序编号：WHERE 的 id/租户先于 SET 的描述/操作人。
+      expect(update.params).toEqual(['1', '2002', '处理完成', '1001'])
+      expect(events.at(-1)?.tenantId).toBe('2002')
+    } finally {
+      stop()
+    }
+  })
 })
 
 describe('告警生命周期 detail：租户隔离', () => {

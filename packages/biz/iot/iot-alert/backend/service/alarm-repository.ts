@@ -39,14 +39,21 @@ export class AlarmRepository {
     this.dialect = alertSql(db)
   }
 
-  async process(id: string, description: string, operatorId: string): Promise<boolean> {
+  async process(
+    id: string,
+    description: string,
+    operatorId: string,
+    tenantId: string | null,
+  ): Promise<boolean> {
     const d = this.dialect
     const changed = await this.db.connection().transaction(async (session) => {
       const b = d.bindings()
+      const where = d.idEquals('id', id, b)
+      const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
       const updated = await session.query(
         `UPDATE iot_fault_alarm SET process_status='PROCESSED', process_description=${b.add(description)}, `
         + `process_time=${d.nowExpr()}, updater=${b.add(operatorId)}, `
-        + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', id, b)}`,
+        + `update_time=${d.nowExpr()} WHERE ${where} AND ${tenantGuard}`,
         b.bindings,
       )
       if (updated.rowCount > 0) {
@@ -59,6 +66,7 @@ export class AlarmRepository {
       emitAlarmEvent({
         type: 'iot.fault-alarm.updated',
         payload: { alarmId: id, processStatus: 'PROCESSED', operatorId },
+        ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
       })
     }
     return changed
