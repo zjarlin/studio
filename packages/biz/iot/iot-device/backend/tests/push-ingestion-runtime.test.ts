@@ -43,6 +43,8 @@ interface FrameRecord {
 class FakeDevices {
   readonly subscriptions: FrameRecord[] = []
   readonly closed: string[] = []
+  /** 前 N 次 close 抛错，用例据此验证连接清理的下一轮重试。 */
+  closeFailures = 0
   disposed = false
 
   async subscribeFrames(
@@ -68,6 +70,10 @@ class FakeDevices {
 
   async close(id: string): Promise<void> {
     this.closed.push(id)
+    if (this.closeFailures > 0) {
+      this.closeFailures -= 1
+      throw new Error('close failed')
+    }
   }
 
   async dispose(): Promise<void> {
@@ -439,6 +445,24 @@ describe('PushIngestionRuntime', () => {
     await runtime.tick()
     expect(devices.subscriptions[0]?.cancelled).toBe(true)
     expect(devices.closed).toContain('push:21')
+  })
+
+  test('旧连接关闭瞬时失败后保留记录，下一轮继续关闭', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const devices = new FakeDevices()
+    const runtime = runtimeOf(db, devices)
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    raw.run('UPDATE iot_driver_binding SET deleted = 1 WHERE id = 21')
+    devices.closeFailures = 1
+    await runtime.tick()
+    expect(devices.closed).toEqual(['push:21'])
+    expect(devices.subscriptions[0]?.cancelled).toBe(true)
+
+    await runtime.tick()
+    expect(devices.closed).toEqual(['push:21', 'push:21'])
   })
 
   test('单帧解码/写库失败只记日志，订阅不被中断', async () => {

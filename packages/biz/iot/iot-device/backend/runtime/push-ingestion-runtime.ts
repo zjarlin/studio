@@ -379,8 +379,14 @@ export class PushIngestionRuntime {
     const inUse = new Set([...this.tasks.values()].map((task) => task.connectionId))
     for (const id of [...this.knownConnections]) {
       if (inUse.has(id)) continue
+      try {
+        await this.devices.close(id)
+      } catch {
+        // 关闭瞬时失败时保留 knownConnections，下一轮 tick 继续尝试；先删记录
+        // 会让这条旧 broker 会话永远失去本地句柄。
+        continue
+      }
       this.knownConnections.delete(id)
-      await this.devices.close(id).catch(() => undefined)
     }
   }
 
