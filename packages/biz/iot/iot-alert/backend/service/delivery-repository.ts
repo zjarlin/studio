@@ -98,12 +98,12 @@ export class DeliveryRepository {
     // 重试是写路径：空访问租户只处理 `tenant_id IS NULL` 的全局回执，
     // 非空租户只处理本租户回执。不能继续按 state 全表扫描，否则一个租户
     // 点一次「重试」会把别租户的待投递消息也发出去。
-    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
+    const tenantGuard = d.exactTenantOf('q.tenant_id', tenantId, b)
     const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_id, policy_id, `
-      + `channel, recipient, message, repeat_interval_seconds, attempts `
-      + `FROM iot_notify_delivery WHERE state='PENDING' AND ${tenantGuard} `
-      + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      `SELECT ${d.idColumn('q.id', 'id')}, ${d.idColumn('q.tenant_id', 'tenant_id')}, q.event_id, q.policy_id, `
+      + `q.channel, q.recipient, q.message, q.repeat_interval_seconds, q.attempts `
+      + `FROM iot_notify_delivery q WHERE q.state='PENDING' AND ${tenantGuard} `
+      + `ORDER BY q.id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
     )
     return rows.map((row) => ({

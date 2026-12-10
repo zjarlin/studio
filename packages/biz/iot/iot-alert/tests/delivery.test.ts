@@ -379,4 +379,18 @@ describe('S4 投递状态机', () => {
     expect(rows.find((row) => row.id === otherId)?.state).toBe('PENDING')
     expect(rows.find((row) => row.id === globalId)?.state).toBe('SENT')
   })
+
+  test('pendingPlans：SQLite 跨一位数后仍按整数编号取待投递回执', async () => {
+    const db = memoryDb()
+    const { store } = services(db)
+    const insert = db.prepare(
+      `INSERT INTO iot_notify_delivery(
+         id, tenant_id, event_id, policy_id, channel, recipient, message, state, attempts, created_at
+       ) VALUES (?, NULL, ?, 1, 4, '1001', 'm', 'PENDING', 0, ?)`,
+    )
+    for (let id = 8; id <= 13; id += 1) insert.run(id, `event-${id}`, id)
+
+    const pending = await store.pendingPlans(null, 20)
+    expect(pending.map((item) => item.id)).toEqual(['8', '9', '10', '11', '12', '13'])
+  })
 })

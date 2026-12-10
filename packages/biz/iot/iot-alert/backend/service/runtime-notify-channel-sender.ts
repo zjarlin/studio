@@ -231,10 +231,10 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   private async mailAccount(accountId: string | null): Promise<SmtpAccount | null> {
     const d = this.dialect
     const b = d.bindings()
-    const where = accountId !== null ? `WHERE ${d.idEquals('id', accountId, b)}` : ''
+    const where = accountId !== null ? `WHERE ${d.idEquals('m.id', accountId, b)}` : ''
     const row = await this.firstRow<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, mail, username, password, host, port, `
-      + `ssl_enable, starttls_enable FROM system_mail_account ${where} ORDER BY id LIMIT 1`,
+      `SELECT ${d.idColumn('m.id', 'id')}, m.mail, m.username, m.password, m.host, m.port, `
+      + `m.ssl_enable, m.starttls_enable FROM system_mail_account m ${where} ORDER BY m.id LIMIT 1`,
       b.bindings,
     )
     if (row === null) return null
@@ -261,10 +261,10 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   private async smsChannel(channelId: string | null): Promise<SmsChannelConfig | null> {
     const d = this.dialect
     const b = d.bindings()
-    const where = channelId !== null ? `WHERE ${d.idEquals('id', channelId, b)}` : ''
+    const where = channelId !== null ? `WHERE ${d.idEquals('c.id', channelId, b)}` : ''
     const row = await this.firstRow<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, code, signature, api_key, api_secret, callback_url `
-      + `FROM system_sms_channel ${where} ORDER BY id LIMIT 1`,
+      `SELECT ${d.idColumn('c.id', 'id')}, c.code, c.signature, c.api_key, c.api_secret, c.callback_url `
+      + `FROM system_sms_channel c ${where} ORDER BY c.id LIMIT 1`,
       b.bindings,
     )
     if (row === null) return null
