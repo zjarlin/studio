@@ -1269,18 +1269,18 @@ describe('查询串 → 判据（filtersOf）', () => {
   })
 })
 
-describe('GT / GE 数值下界', () => {
+describe('GT / GE / LT / LE 数值比较', () => {
   /** 只保留一条比较字段，避免真实契约当前的查询清单掩盖合成声明。 */
   function comparisonContract(
     modelCode: string,
-    operator: 'GT' | 'GE',
+    operator: 'GT' | 'GE' | 'LT' | 'LE',
     field: Omit<ContractCrudSpec['queryFields'][number], 'operator'>,
   ): ContractCrudSpec {
     const base = spec(modelCode)
     return { ...base, queryFields: [{ ...field, operator }] }
   }
 
-  test('GT 用 >= 与 <> 等价表达，GE 只产出一条 >=', () => {
+  test('严格比较用边界加 <>，闭区间只产出一条边界', () => {
     const confidence = {
       propertyName: 'confidence',
       parameterName: 'confidence',
@@ -1302,6 +1302,21 @@ describe('GT / GE 数值下界', () => {
       null,
     )).toEqual([
       { kind: 'gte', property: 'confidence', value: 0.75 },
+    ])
+    expect(filtersOf(
+      comparisonContract('powerFaultPrediction', 'LT', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'lte', property: 'confidence', value: 0.75 },
+      { kind: 'notEquals', property: 'confidence', value: 0.75 },
+    ])
+    expect(filtersOf(
+      comparisonContract('powerFaultPrediction', 'LE', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'lte', property: 'confidence', value: 0.75 },
     ])
   })
 

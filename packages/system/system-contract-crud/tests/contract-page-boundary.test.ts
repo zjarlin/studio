@@ -270,11 +270,11 @@ describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
   })
 })
 
-describe('GT / GE 数值比较', () => {
+describe('GT / GE / LT / LE 数值比较', () => {
   /** 临时换查询字段并在读取结束后恢复：描述符名绑定在原规格对象身份上。 */
   async function pageWithComparison(
     base: ContractCrudSpec,
-    operator: 'GT' | 'GE',
+    operator: 'GT' | 'GE' | 'LT' | 'LE',
     propertyName: string,
     type: string,
     format: string | null,
@@ -298,7 +298,7 @@ describe('GT / GE 数值比较', () => {
     }
   }
 
-  test('19 位整数严格大于与大于等于都不经过 Number()', async () => {
+  test('19 位整数的严格 / 闭区间比较都不经过 Number()', async () => {
     const tenant = '4000'
     const ids = ['9223372036854775805', '9223372036854775806', '9223372036854775807']
     for (const id of ids) {
@@ -324,9 +324,19 @@ describe('GT / GE 数值比较', () => {
       '9223372036854775807',
       '9223372036854775806',
     ])
+    const upperConditions = conditionsOf(new URLSearchParams(`id=${ids[1]}`))
+    const strictUpper = await pageWithComparison(
+      alarmSpec(), 'LT', 'id', 'integer', 'int64', upperConditions, tenant,
+    )
+    const inclusiveUpper = await pageWithComparison(
+      alarmSpec(), 'LE', 'id', 'integer', 'int64', upperConditions, tenant,
+    )
+    expect(strictUpper.total).toBe('1')
+    expect(inclusiveUpper.total).toBe('2')
+    expect(strictUpper.list.map((row) => String(row.id))).toEqual(['9223372036854775805'])
   })
 
-  test('number:double 的 GT 排除等值行，GE 包含等值行', async () => {
+  test('number:double 的严格比较排除等值行，闭区间包含等值行', async () => {
     const base = specOf(harness.catalog, 'powerFaultPrediction')
     const tenant = '4200'
     await database.db.inserts(modelNameOf(base)).values({
@@ -345,10 +355,19 @@ describe('GT / GE 数值比较', () => {
     const inclusive = await pageWithComparison(
       base, 'GE', 'confidence', 'number', 'double', conditions, tenant,
     )
+    const strictLower = await pageWithComparison(
+      base, 'LT', 'confidence', 'number', 'double', conditions, tenant,
+    )
+    const inclusiveLower = await pageWithComparison(
+      base, 'LE', 'confidence', 'number', 'double', conditions, tenant,
+    )
 
     expect(strict.total).toBe('0')
     expect(inclusive.total).toBe('1')
+    expect(strictLower.total).toBe('0')
+    expect(inclusiveLower.total).toBe('1')
     expect(inclusive.list[0]?.confidence).toBe(0.75)
+    expect(inclusiveLower.list[0]?.confidence).toBe(0.75)
   })
 })
 

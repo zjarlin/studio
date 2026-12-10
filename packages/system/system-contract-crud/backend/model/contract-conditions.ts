@@ -9,16 +9,17 @@
  * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。六个操作符的落点：
+ * `parameterFilters()`。八个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
  * | `GT` / `GE` | 数值下界；严格大于用 `gte` + `notEquals` 等价表达 |
+ * | `LT` / `LE` | 数值上界；严格小于用 `lte` + `notEquals` 等价表达 |
  * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
  * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
  *
- * `GT` / `GE` 目前只接受 `int32` / `int64` / `number:double`。JVM 的
+ * `GT` / `GE` / `LT` / `LE` 目前只接受 `int32` / `int64` / `number:double`。JVM 的
  * `convertComparable()` 会把值转成属性类型的 `Comparable`；非数值属性的词法
  * 比较、布尔与枚举的大小比较没有契约证据，因此这里响亮失败，不猜语义。
  *
@@ -114,7 +115,7 @@ export function filtersOf(
     }
     const target = desiredPropertyOf(spec, field.propertyName)
     if (target === null) continue
-    if (field.operator === 'GT' || field.operator === 'GE') {
+    if (isComparisonOperator(field.operator)) {
       comparisons.push({ field, property: target })
       continue
     }
@@ -271,6 +272,8 @@ function assertOperatorSupported(field: QueryField): void {
     case 'LIKE':
     case 'GT':
     case 'GE':
+    case 'LT':
+    case 'LE':
     case 'BETWEEN':
     case 'TIME_RANGE':
       return
@@ -283,11 +286,12 @@ function assertOperatorSupported(field: QueryField): void {
 }
 
 /**
- * `GT` / `GE` 的数值下界。
+ * `GT` / `GE` / `LT` / `LE` 的数值边界。
  *
  * 无模型的 `TableFilter` 只有 `gte` / `lte` 两种有序判据，没有独立的 `>`。
- * `col > value` 与 `col >= value and col <> value` 在标量全序上等价，且两边都
- * 不会命中 `NULL`。`int64` 始终保留十进制字符串，不在构造判据时经过 `Number()`。
+ * `col < value` 同理用 `col <= value and col <> value`。四个判据在标量全序上
+ * 与独立比较符等价，且都不会命中 `NULL`。`int64` 始终保留十进制字符串，
+ * 不在构造判据时经过 `Number()`。
  */
 function comparisonFiltersOf(
   field: QueryField,
@@ -297,9 +301,15 @@ function comparisonFiltersOf(
   const raw = parameterValues(conditions, field.parameterName)[0]
   if (raw === undefined) return []
   const value = comparableValueOf(field, raw)
-  const lowerBound: TableFilter = { kind: 'gte', property, value }
-  if (field.operator === 'GE') return [lowerBound]
-  return [lowerBound, { kind: 'notEquals', property, value }]
+  const lowerSide = field.operator === 'GT' || field.operator === 'GE'
+  const bound: TableFilter = { kind: lowerSide ? 'gte' : 'lte', property, value }
+  if (field.operator === 'GE' || field.operator === 'LE') return [bound]
+  return [bound, { kind: 'notEquals', property, value }]
+}
+
+/** 四个数值比较操作符；其余操作符继续走等值、包含或区间分支。 */
+function isComparisonOperator(operator: string): operator is 'GT' | 'GE' | 'LT' | 'LE' {
+  return operator === 'GT' || operator === 'GE' || operator === 'LT' || operator === 'LE'
 }
 
 /** 契约字段 → JVM `convertComparable()` 已覆盖且本包有证据的数值类型。 */
@@ -414,7 +424,7 @@ function nestedFilterOf(
    * `contains`，但那一支的错误已经存在且是**另一件事**（记在台账里）——
    * 这里只把嵌套这一支按实测口径做对，不顺手改主表那一支。
    */
-  const narrowed = field.operator === 'GT' || field.operator === 'GE'
+  const narrowed = isComparisonOperator(field.operator)
     ? comparisonFiltersOf(field, relatedProperty, conditions)
     : tableFiltersOf(parameterFilters(conditions, [{
       parameter: field.parameterName,

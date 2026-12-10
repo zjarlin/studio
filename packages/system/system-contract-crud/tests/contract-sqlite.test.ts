@@ -514,7 +514,7 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
       .toEqual(['8400000000000000021'])
   }, 60_000)
 
-  test('GT / GE 的 19 位整数下界在 SQLite 上严格大于与大于等于', async () => {
+  test('19 位整数的 GT / GE / LT / LE 在 SQLite 上保持严格与闭区间语义', async () => {
     const tenant = '4100'
     for (const [index, id] of [
       '9223372036854775805',
@@ -532,7 +532,7 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     const base = specOfCode('iotFaultAlarm')
     const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
     const original = mutable.queryFields
-    const read = async (operator: 'GT' | 'GE') => {
+    const read = async (operator: 'GT' | 'GE' | 'LT' | 'LE', threshold: string) => {
       mutable.queryFields = [{
         propertyName: 'id',
         parameterName: 'id',
@@ -542,14 +542,16 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
         format: 'int64',
       }]
       try {
-        const conditions = conditionsOf(new URLSearchParams('id=9223372036854775805'))
+        const conditions = conditionsOf(new URLSearchParams(`id=${threshold}`))
         return await harness.read.page(base, 1, -1, conditions, tenant)
       } finally {
         mutable.queryFields = original
       }
     }
-    const strict = await read('GT')
-    const inclusive = await read('GE')
+    const strict = await read('GT', '9223372036854775805')
+    const inclusive = await read('GE', '9223372036854775805')
+    const strictUpper = await read('LT', '9223372036854775806')
+    const inclusiveUpper = await read('LE', '9223372036854775806')
 
     expect(strict.total).toBe('2')
     expect(inclusive.total).toBe('3')
@@ -557,5 +559,8 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
       '9223372036854775807',
       '9223372036854775806',
     ])
+    expect(strictUpper.total).toBe('1')
+    expect(inclusiveUpper.total).toBe('2')
+    expect(strictUpper.list.map((row) => String(row.id))).toEqual(['9223372036854775805'])
   }, 60_000)
 })
