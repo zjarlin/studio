@@ -2,9 +2,11 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
-import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
-import { mqttEventDataOf, mqttEventSelectionOf } from '@zjarlin/mqtt-ts/shared'
+import { jsonTokenText, parseJsonPreservingIntegers, rawJsonNumber } from '@zjarlin/json-kit/shared'
+import { mqttEventDataOf, mqttEventSelectionOf, readingOf, type MessageFrame } from '@zjarlin/mqtt-ts/shared'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
+import { conditionMatches } from '../runtime/condition-events.ts'
+import { readingToSample } from '../runtime/sample-conversion.ts'
 import {
   clearObservedEventListeners,
   clearTelemetrySampleListeners,
@@ -245,6 +247,54 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
     const later = Date.now() + 6 * 60 * 1_000
     expect(await store.append(target, 'c1', [], later, 1, undefined, later)).toBe(true)
     expect(historyCount(raw, 'flow')).toBe(2)
+  })
+
+  test('MQTT 19 位整数经读数、条件与落库仍是同一个精确值', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const payload = new TextEncoder().encode('{"counter":9007199254740993}')
+    const frame: MessageFrame = {
+      topic: 'plant/state',
+      payload,
+      receivedAt: Date.now(),
+      retained: false,
+    }
+    const address = { raw: 'plant/state#/counter', topic: 'plant/state', pointer: '/counter' }
+    const reading = readingOf(address, frame, 60_000)
+    const point = { id: 'p-counter', key: 'counter', connectionId: 'c1', scale: 2, offset: 1, quadratic: 0 }
+    const sample = readingToSample(point, reading)
+    const big = '9007199254740993'
+
+    expect(sample.quality).toBe('OK')
+    expect(jsonTokenText(sample.value)).toBe('18014398509481987')
+    expect(conditionMatches(
+      { propertyKey: 'counter', operator: 'EQUAL', value: rawJsonNumber(big) },
+      reading.value,
+    )).toBe(true)
+    expect(conditionMatches(
+      { propertyKey: 'counter', operator: 'NOT_EQUAL', value: rawJsonNumber(big) },
+      reading.value,
+    )).toBe(false)
+
+    const target = {
+      ...view(),
+      configuration: {
+        ...view().configuration,
+        properties: [{ ...point, historyPrecision: null }],
+      },
+    } as AssemblyView
+    expect(await store.append(target, 'c1', [sample], Date.now(), 0)).toBe(true)
+
+    const latest = raw.query('SELECT value, raw_value FROM iot_aggregate_latest').get() as {
+      value: string
+      raw_value: string
+    }
+    const history = raw.query('SELECT value, raw_value FROM iot_aggregate_telemetry').get() as {
+      value: string
+      raw_value: string
+    }
+    expect([latest.value, latest.raw_value]).toEqual(['18014398509481987', big])
+    expect([history.value, history.raw_value]).toEqual(['18014398509481987', big])
   })
 
   test('latest 表按全部采样写，不跟着压缩', async () => {

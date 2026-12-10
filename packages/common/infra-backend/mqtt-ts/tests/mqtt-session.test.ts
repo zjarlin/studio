@@ -21,12 +21,20 @@ class FakeMqttClient extends EventEmitter {
   connected = true
   readonly published: Array<{ readonly topic: string; readonly payload: string }> = []
   publishHook: ((topic: string, payload: Uint8Array) => void) | undefined
+  readonly subscribeCallbacks: Array<(error: Error | null, granted: Array<{ readonly qos: number }>) => void> = []
+  subscribeCalls = 0
+  holdSuback = false
 
   subscribe(
     topics: readonly string[],
     _options: unknown,
     callback: (error: Error | null, granted: Array<{ readonly qos: number }>) => void,
   ): void {
+    this.subscribeCalls += 1
+    if (this.holdSuback) {
+      this.subscribeCallbacks.push(callback)
+      return
+    }
     queueMicrotask(() => callback(null, topics.map(() => ({ qos: 1 }))))
   }
 
@@ -150,3 +158,59 @@ describe('MqttSession QoS 1 入站重传', () => {
     }
   })
 })
+
+describe('MqttSession 建订取消边界', () => {
+  test('SUBACK 永不回调时取消让 ready 与迭代器 next 有界结束，迟到 SUBACK 不恢复订阅', async () => {
+    const client = new FakeMqttClient()
+    client.holdSuback = true
+    const session = sessionWith(client, { connectTimeoutMs: 100 })
+    // 给会话一个很短的清理上限，断言只针对取消不再等协议回调。
+    ;(session as unknown as { cancelSettleMillis: number }).cancelSettleMillis = 20
+    const controller = new AbortController()
+    const frames = session.frames(['plant/#'], controller.signal)
+    const iterator = frames[Symbol.asyncIterator]()
+    const first = iterator.next()
+    await waitFor(() => client.subscribeCallbacks.length === 1, 'SUBSCRIBE 已发出')
+
+    controller.abort()
+    const readyOutcome = await Promise.race([
+      frames.ready.then(() => 'resolved' as const, () => 'rejected' as const),
+      Bun.sleep(200).then(() => 'timeout' as const),
+    ])
+    const firstOutcome = await Promise.race([
+      first.then(() => 'done' as const),
+      Bun.sleep(200).then(() => 'timeout' as const),
+    ])
+    expect(readyOutcome).toBe('rejected')
+    expect(firstOutcome).toBe('done')
+
+    const callback = client.subscribeCallbacks[0]!
+    callback(null, [{ qos: 1 }])
+    // 迟到的 SUBACK 只清理反射，不能把主题加回已订阅集合。
+    client.holdSuback = false
+    await session.subscribe(['plant/state'])
+    expect(client.subscribeCalls).toBe(2)
+    expect(session.isConnected()).toBe(true)
+    await session.close()
+  })
+
+  test('会话 close 等待 client.end 也有上限，迟到的 end 回调不会挂住停机', async () => {
+    const client = new FakeMqttClient()
+    const session = sessionWith(client, {})
+    ;(session as unknown as { cancelSettleMillis: number }).cancelSettleMillis = 20
+    ;(client as unknown as { end: (force: boolean, callback: () => void) => void }).end = () => undefined
+    const outcome = await Promise.race([
+      session.close().then(() => 'done' as const),
+      Bun.sleep(200).then(() => 'timeout' as const),
+    ])
+    expect(outcome).toBe('done')
+  })
+})
+
+async function waitFor(condition: () => boolean, message: string): Promise<void> {
+  for (let index = 0; index < 100; index += 1) {
+    if (condition()) return
+    await Bun.sleep(5)
+  }
+  throw new Error(`等待超时：${message}`)
+}

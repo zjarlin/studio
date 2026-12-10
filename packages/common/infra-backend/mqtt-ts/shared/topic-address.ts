@@ -3,6 +3,7 @@
  * 翻译 Kotlin `protocol-mqtt/TopicAddress.kt`，与前端 `protocolAddress.ts` 的
  * `parseMqtt/validateMqtt` 保持同一套语法：主题不许带 `+`/`#` 通配符，指针必须以 `/` 开头。
  */
+import { parseJsonPreservingUnsafeIntegers } from '@zjarlin/json-kit/shared'
 import { jsonPointerTokensOf } from './json-pointer.ts'
 
 export interface TopicAddress {
@@ -37,7 +38,9 @@ export function valueAt(payload: Uint8Array, address: TopicAddress): unknown {
   if (payload.byteLength === 0) throw new Error('MQTT 空报文')
   let root: unknown
   try {
-    root = JSON.parse(strictUtf8Decoder.decode(payload))
+    // 单个点位值要穿过工程换算与落库，必须让不安全的整数 token 继续携带原文；
+    // 事件投影使用旁表版本，两者都基于同一次严格 UTF-8 解码。
+    root = parseJsonPreservingUnsafeIntegers(strictUtf8Decoder.decode(payload))
   } catch {
     throw new Error('MQTT 报文不是有效 JSON')
   }

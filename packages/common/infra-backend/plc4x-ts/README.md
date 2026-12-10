@@ -518,7 +518,7 @@ plc4xPointTag({ id: "read:flow", address: "holding-register:1:INT", protocol: "m
 | 函数 | 用途 |
 | --- | --- |
 | `engineeringOf(point)` | 系数归一；非有限值按缺省处理（`NaN` 的 `scale` 不能让整条点位变成常数 offset） |
-| `applyEngineering(raw, point)` | 读侧换算；非数值原样返回（换算对布尔/字符串没有定义） |
+| `applyEngineering(raw, point)` | 读侧换算；非数值原样返回（换算对布尔/字符串没有定义）；JSON 保真数字按十进制有理数精确换算，结果仍不安全时继续携带数字原文 |
 | `removeEngineering(value, point)` | 写侧逆运算；**二次项不可逆**、`scale === 0` 一律拒绝（推错一支就是把设备设到另一个值） |
 | `readingOfSample(sample, point)` | `PlcSample` → `PlcReading`（值/原始值/质量码/设备时间/错误，失败时值恒为 `null`） |
 | `readingWithEngineering(reading, point)` | 订阅型协议读数（`DeviceReading` 同口径）→ 同一套门控与换算：**质量非 `OK` 置空、`OK` 才换算** |

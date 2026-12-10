@@ -28,6 +28,8 @@ import { subscribeMqttEvents } from './mqtt-event-subscription.ts'
 import { Qos1DuplicateFilter } from './mqtt-qos1-duplicate-filter.ts'
 
 const MAX_PAYLOAD_BYTES = 1_048_576
+/** 取消时等待协议清理的上限；只释放调用方，迟到的回调仍由后续清理吞掉。 */
+const DEFAULT_CANCEL_SETTLE_MILLIS = 1_000
 
 /** 可替换的连接函数；生产用 `mqtt.connect`，测试用它注入可控客户端。 */
 export type MqttSessionConnector = (broker: string, options: IClientOptions) => MqttClient
@@ -45,6 +47,7 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
   constructor(
     private readonly settings: BrokerSettings,
     private readonly connector: MqttSessionConnector = connect,
+    private readonly cancelSettleMillis: number = DEFAULT_CANCEL_SETTLE_MILLIS,
   ) {}
 
   async connect(): Promise<void> {
@@ -60,26 +63,8 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
   }
 
   async subscribe(addresses: readonly string[]): Promise<void> {
-    await this.connect()
-    const client = this.client
-    if (client === undefined) throw new Error('MQTT 客户端未就绪')
     const topics = [...new Set(addresses.map((address) => parseTopicAddress(address).topic))]
-    const missing = topics.filter((topic) => !this.subscribed.has(topic))
-    if (missing.length === 0) return
-    await new Promise<void>((resolve, reject) => {
-      client.subscribe(missing, { qos: this.settings.qos }, (error, granted) => {
-        if (error !== null && error !== undefined) {
-          reject(error)
-          return
-        }
-        if (granted?.some((item) => item.qos === 128) === true) {
-          reject(new Error('Broker 拒绝订阅主题'))
-          return
-        }
-        for (const topic of missing) this.subscribed.add(topic)
-        resolve()
-      })
-    })
+    await this.subscribeTopics(topics)
   }
 
   async read(addresses: readonly string[]): Promise<readonly DeviceReading[]> {
@@ -150,24 +135,31 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
       readyResolve = resolve
       readyReject = reject
     })
+    // 没有消费者等待 `ready` 时，建订失败不能被当成未处理的 rejection。
+    ready.catch(() => undefined)
     const session = this
     const iterable: DeviceFrameStream = {
       ready,
       async *[Symbol.asyncIterator](): AsyncGenerator<DeviceFrame, void, unknown> {
         if (started) throw new Error('MQTT 原始帧流不能被重复消费')
         started = true
-        const onAbort = (): void => close()
+        const onAbort = (): void => {
+          if (!closed) readyReject(abortError())
+          close()
+        }
         signal?.addEventListener('abort', onAbort, { once: true })
         try {
           // 握手成功之前到达的帧不能交付：`subscribeEvents()` 必须在建订成功后才
           // 返回，回调也不能早于那个时刻。先开闸再建订会让握手期报文漏出去，
           // 所以顺序固定为「建订 → 开闸 → ready」。
-          await session.subscribeTopics(normalized)
+          await session.subscribeTopics(normalized, signal)
+          if (closed || signal?.aborted === true) return
           consumer.admit()
           readyResolve()
           while (!closed) {
-            if (signal?.aborted === true) return
-            const frame = await consumer.next(signal)
+            const currentSignal = signal
+            if (currentSignal?.aborted === true) return
+            const frame = await consumer.next(currentSignal)
             yield {
               channel: frame.topic,
               payload: frame.payload,
@@ -206,14 +198,49 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
   }
 
   /** 原始报文主题的订阅：允许通配符，其它校验与点位订阅一致。 */
-  private async subscribeTopics(topics: readonly string[]): Promise<void> {
+  private async subscribeTopics(topics: readonly string[], signal?: AbortSignal): Promise<void> {
     await this.connect()
+    if (signal?.aborted === true || this.closed) throw abortError()
     const client = this.client
     if (client === undefined) throw new Error('MQTT 客户端未就绪')
     const missing = topics.filter((topic) => !this.subscribed.has(topic))
     if (missing.length === 0) return
-    await new Promise<void>((resolve, reject) => {
-      client.subscribe(missing, { qos: this.settings.qos }, (error, granted) => {
+    await this.awaitSubscribe(client, missing, signal)
+  }
+
+  /**
+   * 等 Broker 的 SUBACK。取消与关闭都只释放调用方；迟到的回调必须忽略，
+   * 不能在取消之后把主题重新标成已订阅或打开消费者闸门。
+   */
+  private async awaitSubscribe(
+    client: MqttClient,
+    topics: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (signal?.aborted === true || this.closed) throw abortError()
+    if (signal === undefined) {
+      await new Promise<void>((resolve, reject) => {
+        client.subscribe([...topics], { qos: this.settings.qos }, (error, granted) => {
+          if (error !== null && error !== undefined) {
+            reject(error)
+            return
+          }
+          if (granted?.some((item) => item.qos === 128) === true) {
+            reject(new Error('Broker 拒绝订阅主题'))
+            return
+          }
+          if (this.closed) {
+            reject(new Error('MQTT 会话已关闭'))
+            return
+          }
+          for (const topic of topics) this.subscribed.add(topic)
+          resolve()
+        })
+      })
+      return
+    }
+    await untilAborted(new Promise<void>((resolve, reject) => {
+      client.subscribe([...topics], { qos: this.settings.qos }, (error, granted) => {
         if (error !== null && error !== undefined) {
           reject(error)
           return
@@ -222,10 +249,14 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
           reject(new Error('Broker 拒绝订阅主题'))
           return
         }
-        for (const topic of missing) this.subscribed.add(topic)
+        if (this.closed || signal.aborted) {
+          resolve()
+          return
+        }
+        for (const topic of topics) this.subscribed.add(topic)
         resolve()
       })
-    })
+    }), signal)
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
@@ -266,9 +297,9 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
     this.client = undefined
     this.inbox.clear()
     if (client === undefined) return
-    await new Promise<void>((resolve) => {
+    await waitAtMost(new Promise<void>((resolve) => {
       client.end(true, () => resolve())
-    })
+    }), this.cancelSettleMillis)
   }
 
   private async open(): Promise<void> {
@@ -334,4 +365,42 @@ function normalizeTopics(topics: readonly string[]): readonly string[] {
     if (!normalized.includes(topic)) normalized.push(topic)
   }
   return normalized
+}
+
+/** 订阅取消不是错误：调用方按生命周期结束处理。 */
+function abortError(): Error {
+  const error = new Error('MQTT 订阅已取消')
+  error.name = 'AbortError'
+  return error
+}
+
+/** 与协议 Promise 竞速；超时只释放调用方，底层清理仍可在后台完成。 */
+function waitAtMost<T>(pending: Promise<T>, millis: number): Promise<T | undefined> {
+  if (!Number.isFinite(millis) || millis <= 0) return Promise.resolve(undefined)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), millis)
+    if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref()
+  })
+  return Promise.race([pending, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
+}
+
+function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(abortError())
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(abortError())
+    signal.addEventListener('abort', onAbort, { once: true })
+    pending.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
 }

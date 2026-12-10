@@ -214,6 +214,37 @@ function exactIntegerReviver(sources: NumberSources | null) {
 }
 
 /**
+ * 把一段**合法的 JSON 数字原文**包成保真标记（`JSON.rawJSON`）。
+ *
+ * 运行期没有该能力时返回 `null`，调用方应回退到普通值；MQTT 与事件条件都
+ * 需要同一份判据，不能各自探测 `JSON.rawJSON`。
+ */
+export function rawJsonNumber(text: string): unknown | null {
+  const factory = (JSON as unknown as { rawJSON?: unknown }).rawJSON
+  return typeof factory === 'function' ? (factory as (text: string) => unknown)(text) : null
+}
+
+/**
+ * 解析 JSON 文本，只把**超出安全整数范围**的整数 token 换成本地保真标记。
+ *
+ * 与旁表解析同形的好处是不能牺牲现有对象判据，但协议读数需要把单个值继续
+ * 穿过工程换算与 JSON 落库，标记能让原文随值移动。浮点与安全整数保持普通
+ * `number`，避免把合法写入误判成非数值。
+ */
+export function parseJsonPreservingUnsafeIntegers(text: string): unknown {
+  return JSON.parse(text, function reviver(
+    this: unknown,
+    _key: string,
+    node: unknown,
+    context?: JsonSourceContext,
+  ): unknown {
+    if (typeof node !== 'number' || typeof context?.source !== 'string') return node
+    if (!/^-?\d+$/.test(context.source) || Number.isSafeInteger(node)) return node
+    return rawJsonNumber(context.source) ?? node
+  } as never)
+}
+
+/**
  * 「保真数字」标记（`JSON.rawJSON` 的产物）→ **原文 token**。
  *
  * 标记的形状是原型为 `null`、只有一个 `rawJSON` 字符串键的对象。它序列化时

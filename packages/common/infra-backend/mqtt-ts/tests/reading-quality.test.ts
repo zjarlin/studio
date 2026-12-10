@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { jsonTokenText } from '@zjarlin/json-kit/shared'
 import { readingOf, type MessageFrame } from '../shared/message-inbox.ts'
 import { parseTopicAddress } from '../shared/topic-address.ts'
 
@@ -46,6 +47,19 @@ describe('MQTT 点位读取质量', () => {
     expect(reading.quality).toBe('INVALID_VALUE')
     expect(reading.value).toBeNull()
     expect(reading.error).toBe('MQTT 报文不是有效 JSON')
+  })
+
+  test('19 位整数读取保留原文，不以双精度近似值冒充设备值', () => {
+    const address = parseTopicAddress('plant/state#/counter')
+    const reading = readingOf(
+      address,
+      frame(encoder.encode('{"counter":9007199254740993}')),
+      60_000,
+    )
+    expect(reading.quality).toBe('OK')
+    expect(jsonTokenText(reading.value)).toBe('9007199254740993')
+    expect(reading.rawValue).toBe(reading.value)
+    expect(JSON.stringify(reading.value)).toBe('9007199254740993')
   })
 
   test('缺字段与空报文仍按既有质量码返回', () => {

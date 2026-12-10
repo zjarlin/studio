@@ -10,6 +10,7 @@ import {
 import { readingOfSample, readingWithEngineering } from "../shared/reading.ts"
 import { createSample, badSample } from "../shared/quality.ts"
 import { PlcError } from "../shared/errors.ts"
+import { jsonTokenText, parseJsonPreservingUnsafeIntegers } from "@zjarlin/json-kit/shared"
 
 describe("工程换算 engineeringOf", () => {
   test("缺省恒等；显式 0 不是缺省（scale=0 是配置错误，会在写侧被拦）", () => {
@@ -51,6 +52,33 @@ describe("applyEngineering", () => {
 
   test("结果溢出时退回原值，不给 Infinity", () => {
     expect(applyEngineering(1e308, { scale: 1e10 })).toBe(1e308)
+  })
+
+  test("19 位整数在恒等换算中保持原文", () => {
+    const raw = parseJsonPreservingUnsafeIntegers("9007199254740993")
+    expect(applyEngineering(raw, {})).toBe(raw)
+    expect(jsonTokenText(applyEngineering(raw, {}))).toBe("9007199254740993")
+  })
+
+  test("19 位整数按有理数换算，结果原文精确", () => {
+    const raw = parseJsonPreservingUnsafeIntegers("9007199254740993")
+    const engineered = applyEngineering(raw, { scale: 2, offset: 1 })
+    expect(jsonTokenText(engineered)).toBe("18014398509481987")
+    expect(JSON.stringify(engineered)).toBe("18014398509481987")
+  })
+
+  test("9007199254740992 与 9007199254740993 换算后仍是两个不同的值", () => {
+    const lower = applyEngineering(parseJsonPreservingUnsafeIntegers("9007199254740992"), {
+      scale: 2,
+      offset: 1,
+    })
+    const upper = applyEngineering(parseJsonPreservingUnsafeIntegers("9007199254740993"), {
+      scale: 2,
+      offset: 1,
+    })
+    expect(JSON.stringify(lower)).toBe("18014398509481985")
+    expect(JSON.stringify(upper)).toBe("18014398509481987")
+    expect(jsonTokenText(lower)).not.toBe(jsonTokenText(upper))
   })
 })
 

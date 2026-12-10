@@ -35,7 +35,9 @@ MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-c
   复用解析子树，内部整数原文同样保留。
 - 报文按 UTF-8 严格解码：事件与点位读取都拒绝非法字节，不能靠 `U+FFFD` 替换后
   继续当合法 JSON。事件路径返回 `undefined` 丢弃当前帧；点位读取路径返回
-  `INVALID_VALUE`，错误文案仍为「MQTT 报文不是有效 JSON」。
+  `INVALID_VALUE`，错误文案仍为「MQTT 报文不是有效 JSON」。点位值是 19 位整数时，
+  `valueAt()` 用 `@zjarlin/json-kit/shared` 的标量标记保留原文，工程换算与
+  `JSON.stringify()` 落库不会先经过舍入后的 `number`。
 - `./backend`（等同包根）：`MqttSession` / `createMqttDeviceClient`，以及从通用包重导出的
   `DeviceClientRuntime`。这一半依赖 `mqtt`，只能由 Node/Bun 进程导入，浏览器产物不得引用。
 
@@ -48,6 +50,8 @@ MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-c
 - 不要绕过 `frames().ready`：SUBSCRIBE 被 Broker 接受之前到达的帧不能交付，
   否则被拒绝的建订会先写事件、后报失败。队列积压要提升为会话失效
   （`isConnected() === false`），让运行时重建连接，不能留下静默停摆的订阅。
+  AbortSignal 取消要与 SUBACK 竞速，迟到的 SUBACK 不得把主题重新标成已订阅；
+  `client.end()` 的迟到回调同样有停机上限，不能挂住运行时 `dispose()`。
 - 不要把 `shared/` 改成依赖 `mqtt` 或 `node:*`；它是浏览器可导入的纯半边。
 - 不要在本包里 import `@zjarlin/iot-assembly-ui` 或其它 `biz` 包；依赖方向是 `biz → common`。
 - 不要让消费方把平台样本类型传进来；适配发生在业务侧的 `sample-conversion.ts`。

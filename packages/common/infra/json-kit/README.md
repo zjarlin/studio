@@ -22,6 +22,9 @@
 | `.`、`./shared` | `isJsonObject(value)` | 是否为普通键值对象；排除 `null`、数组与原始值 |
 | `.`、`./shared` | `parseJsonText(text)` | 严格解析；格式非法抛 `Error('JSON 数据格式非法', { cause })` |
 | `.`、`./shared` | `stripJsonDirectives(value)` | 递归剥离以 `$` 开头的键，返回新值，不修改入参 |
+| `.`、`./shared` | `rawJsonNumber(text)` | 把合法 JSON 数字原文包成 `JSON.rawJSON` 标记；运行期不支持时返回 `null` |
+| `.`、`./shared` | `parseJsonPreservingUnsafeIntegers(text)` | 解析 JSON，只把无法安全往返 `number` 的整数 token 换成保真标记 |
+| `.`、`./shared` | `jsonTokenText(value)` | 从真实保真标记取回数字原文 |
 
 ```ts
 import { isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
@@ -32,6 +35,26 @@ if (!isJsonObject(definition)) {
 }
 const stored = JSON.stringify(stripJsonDirectives(input))
 ```
+
+## 整数标量与旁表的分工
+
+资源对象需要保持原来的 JSON 对象形状时走旁表，用父容器和槽位读取整数原文。协议读数只取一个标量、后续还要做工程换算和写库时，则用保真标记让原文跟着值移动：
+
+```ts
+import {
+  jsonTokenText,
+  parseJsonPreservingUnsafeIntegers,
+  rawJsonNumber,
+} from '@zjarlin/json-kit/shared'
+
+const value = parseJsonPreservingUnsafeIntegers('9007199254740993')
+jsonTokenText(value) // '9007199254740993'
+JSON.stringify({ value }) // '{"value":9007199254740993}'
+
+const threshold = rawJsonNumber('9007199254740993')
+```
+
+`parseJsonPreservingUnsafeIntegers` 只处理无法安全往返的整数 token。安全整数与 `20.0` 等浮点写法保持普通 `number`，避免把合法数值误判成非数值。
 
 ## 与相邻模块的分工
 
