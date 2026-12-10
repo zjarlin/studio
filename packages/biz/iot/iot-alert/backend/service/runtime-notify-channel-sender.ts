@@ -24,6 +24,7 @@ import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { DeliveryPlan } from './delivery-repository.ts'
 import {
+  decimalUserId,
   DefaultNotifyChannelSender,
   type NotifyChannelSender,
   type SendResult,
@@ -381,9 +382,9 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   }
 
   private sendWebSocket(plan: DeliveryPlan): SendResult {
-    const userId = Number(plan.recipient)
-    if (!Number.isSafeInteger(userId) || userId <= 0) {
-      return { ok: false, externalId: null, error: `WebSocket 收件人不是有效用户编号：${plan.recipient}` }
+    const userId = decimalUserId(plan.recipient)
+    if (userId === null) {
+      return { ok: false, externalId: null, error: `WebSocket 收件人不是有效用户编号：${plan.recipient.slice(0, 40)}` }
     }
     // 帧型沿用告警事件（前端 useAlarmSocket 按 topic 弹通知），只是由 Hub 按 userId 定向发。
     // `notifyDelivery` 让前端把这条与全局告警广播区分开：不推进重连游标、用模板

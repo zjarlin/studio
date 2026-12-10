@@ -72,9 +72,9 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
   }
 
   private async sendInApp(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
-    const userId = Number(plan.recipient)
-    if (!Number.isSafeInteger(userId) || userId <= 0) {
-      return { ok: false, externalId: null, error: `站内信收件人不是有效用户编号：${plan.recipient}` }
+    const userId = decimalUserId(plan.recipient)
+    if (userId === null) {
+      return { ok: false, externalId: null, error: `站内信收件人不是有效用户编号：${plan.recipient.slice(0, 40)}` }
     }
     const d = this.dialect
     const b = d.bindings()
@@ -128,6 +128,13 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
     if (content === null || content === undefined) throw new Error('消息模板不存在')
     return String(content)
   }
+}
+
+/** 用户编号按十进制原文校验，保留 bigint 精度；0 与负数不是有效收件人。 */
+export function decimalUserId(value: string): string | null {
+  if (!/^\d+$/.test(value)) return null
+  const normalized = value.replace(/^0+(?=\d)/, '')
+  return normalized === '0' ? null : normalized
 }
 
 /** 与 `MessageWriteService.renderNotifyTemplate` 同口径的三套占位符。 */

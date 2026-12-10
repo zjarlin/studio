@@ -18,6 +18,8 @@ import { ALARM_SUBSCRIBE_TYPE, ALARM_TOPIC } from '../backend/socket-protocol.ts
 /** 超过 JS 安全整数的租户号；相邻两个值经过 `Number()` 会落到同一个双精度数。 */
 const LARGE_TENANT = '9223372036854775807'
 const ADJACENT_LARGE_TENANT = '9223372036854775806'
+const LARGE_USER = '9223372036854775807'
+const ADJACENT_LARGE_USER = '9223372036854775806'
 
 class FakeSocket implements AlarmSocketConnection {
   readyState = 1
@@ -54,12 +56,12 @@ describe('告警 WS：鉴权与连接管理', () => {
     expect(await hub.authenticate('')).toBeNull()
     expect(await hub.authenticate('bad')).toBeNull()
     // 通知策略 channel=4 要按收件人定向推，鉴权结果必须同时带回 userId。
-    expect(await hub.authenticate('valid')).toEqual({ tenantId: '7', userId: 1 })
+    expect(await hub.authenticate('valid')).toEqual({ tenantId: '7', userId: '1' })
   })
 
   test('19 位租户鉴权后仍以字符串返回，不经过 Number 舍入', async () => {
     const hub = new AlarmSocketHub(largeTenantVerifier)
-    expect(await hub.authenticate('valid')).toEqual({ tenantId: LARGE_TENANT, userId: 1 })
+    expect(await hub.authenticate('valid')).toEqual({ tenantId: LARGE_TENANT, userId: '1' })
   })
 
   test('add / remove 维护连接数，remove 幂等', () => {
@@ -149,11 +151,11 @@ describe('告警 WS：通知策略定向推送', () => {
     const mine = new FakeSocket()
     const other = new FakeSocket()
     const anonymous = new FakeSocket()
-    hub.add(mine, '7', 1)
-    hub.add(other, '7', 2)
+    hub.add(mine, '7', '1')
+    hub.add(other, '7', '2')
     hub.add(anonymous, '7') // 没带 userId 的旧调用点仍可编译，但不该收到定向帧
 
-    expect(hub.sendToUser(1, delivery)).toBe(1)
+    expect(hub.sendToUser('1', delivery)).toBe(1)
     expect(mine.sent).toHaveLength(1)
     expect(other.sent).toHaveLength(0)
     expect(anonymous.sent).toHaveLength(0)
@@ -162,8 +164,8 @@ describe('告警 WS：通知策略定向推送', () => {
   test('不要求已订阅；未订阅的目标连接也收到，且不影响广播订阅状态', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, '7', 1)
-    expect(hub.sendToUser(1, delivery)).toBe(1)
+    hub.add(socket, '7', '1')
+    expect(hub.sendToUser('1', delivery)).toBe(1)
     expect(socket.sent).toHaveLength(1)
     // 定向推送不能把连接悄悄标成 subscribed，否则后续全局告警会多推一份。
     expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' }, tenantId: '7' })).toBe(0)
@@ -173,9 +175,9 @@ describe('告警 WS：通知策略定向推送', () => {
   test('已订阅的目标连接同样收到，且帧格式与前端 parseAlarmFrame 一致', () => {
     const hub = new AlarmSocketHub(verifier)
     const socket = new FakeSocket()
-    hub.add(socket, '7', 1)
+    hub.add(socket, '7', '1')
     hub.handleMessage(socket, subscribeFrame(true))
-    expect(hub.sendToUser(1, delivery)).toBe(1)
+    expect(hub.sendToUser('1', delivery)).toBe(1)
 
     const frames = parsed(socket)
     const frame = frames.at(-1)!
@@ -196,24 +198,27 @@ describe('告警 WS：通知策略定向推送', () => {
   test('用户离线 / 连接已关闭 / 被 remove 后返回 0，不产生任何帧', () => {
     const hub = new AlarmSocketHub(verifier)
     const closed = new FakeSocket()
-    hub.add(closed, '7', 1)
+    hub.add(closed, '7', '1')
     closed.readyState = 3
     const removed = new FakeSocket()
-    hub.add(removed, '7', 1)
+    hub.add(removed, '7', '1')
     hub.remove(removed)
 
-    expect(hub.sendToUser(1, delivery)).toBe(0)
+    expect(hub.sendToUser('1', delivery)).toBe(0)
     expect(closed.sent).toHaveLength(0)
-    expect(hub.sendToUser(999, delivery)).toBe(0)
+    expect(hub.sendToUser('999', delivery)).toBe(0)
     expect(removed.sent).toHaveLength(0)
   })
 
-  test('userId 传字符串数字时仍能匹配（JWT 里可能是字符串）', () => {
+  test('19 位用户编号按十进制字符串匹配，相邻编号不串线', () => {
     const hub = new AlarmSocketHub(verifier)
-    const socket = new FakeSocket()
-    hub.add(socket, '7', '1' as never)
-    expect(hub.sendToUser(1, delivery)).toBe(1)
-    expect(socket.sent).toHaveLength(1)
+    const target = new FakeSocket()
+    const adjacent = new FakeSocket()
+    hub.add(target, '7', LARGE_USER)
+    hub.add(adjacent, '7', ADJACENT_LARGE_USER)
+    expect(hub.sendToUser(LARGE_USER, delivery)).toBe(1)
+    expect(target.sent).toHaveLength(1)
+    expect(adjacent.sent).toHaveLength(0)
   })
 })
 

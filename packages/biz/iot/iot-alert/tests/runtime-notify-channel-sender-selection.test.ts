@@ -9,10 +9,17 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { RuntimeNotifyChannelSender } from '../backend/service/runtime-notify-channel-sender.ts'
+import type { DeliveryPlan } from '../backend/service/delivery-repository.ts'
+
+const LARGE_USER = '9223372036854775807'
 
 interface SelectionInternals {
   mailAccount(accountId: string | null): Promise<{ readonly mail: string } | null>
   smsChannel(channelId: string | null): Promise<{ readonly id: string; readonly code: string } | null>
+}
+
+interface WebSocketInternals {
+  sendWebSocket(plan: DeliveryPlan): { readonly ok: boolean }
 }
 
 function databaseForSelection(): Database {
@@ -35,7 +42,7 @@ function databaseForSelection(): Database {
   return db
 }
 
-function senderOf(db: Database): SelectionInternals {
+function senderOf(db: Database, sockets: unknown = {}): SelectionInternals {
   const grm = {
     dialect: 'sqlite' as const,
     placeholder: 'positional' as const,
@@ -45,7 +52,7 @@ function senderOf(db: Database): SelectionInternals {
       return { rows, rowCount: rows.length }
     },
   }
-  return new RuntimeNotifyChannelSender(grm as never, {} as never) as unknown as SelectionInternals
+  return new RuntimeNotifyChannelSender(grm as never, sockets as never) as unknown as SelectionInternals
 }
 
 describe('运行时通知渠道首行选择', () => {
@@ -65,6 +72,33 @@ describe('运行时通知渠道首行选择', () => {
       const channel = await senderOf(db).smsChannel(null)
       expect(channel?.id).toBe('9')
       expect(channel?.code).toBe('FIRST')
+    } finally {
+      db.close()
+    }
+  })
+
+  test('WebSocket 19 位用户编号按十进制原文定向，不经过 Number', () => {
+    const db = databaseForSelection()
+    const recipients: string[] = []
+    const sockets = {
+      sendToUser: (userId: string) => {
+        recipients.push(userId)
+        return 1
+      },
+    }
+    try {
+      const sender = senderOf(db, sockets) as unknown as WebSocketInternals
+      const result = sender.sendWebSocket({
+        eventId: 'evt-large-user',
+        policyId: '1',
+        level: 3,
+        channel: 4,
+        recipient: LARGE_USER,
+        message: '温度过高',
+        templateCode: null,
+      })
+      expect(result.ok).toBe(true)
+      expect(recipients).toEqual([LARGE_USER])
     } finally {
       db.close()
     }

@@ -42,7 +42,7 @@ type Socket = AlarmSocketConnection
 interface Connection {
   readonly tenantId: string | null
   /** 登录用户编号：通知策略的 WebSocket 渠道按收件人定向推送时要按它筛选。 */
-  readonly userId: number | null
+  readonly userId: string | null
   subscribed: boolean
 }
 
@@ -71,7 +71,7 @@ export class AlarmSocketHub {
   constructor(private readonly verifier: AlarmTokenVerifier) {}
 
   /** upgrade 阶段校验 token；失败返回 false，宿主据此拒绝握手。 */
-  async authenticate(token: string | null): Promise<{ tenantId: string | null; userId: number | null } | null> {
+  async authenticate(token: string | null): Promise<{ tenantId: string | null; userId: string | null } | null> {
     if (token === null || token === '') return null
     try {
       const claims = await this.verifier.verifyAccess(token)
@@ -86,7 +86,7 @@ export class AlarmSocketHub {
     }
   }
 
-  add(socket: Socket, tenantId: string | null, userId: number | null = null): void {
+  add(socket: Socket, tenantId: string | null, userId: string | null = null): void {
     const subscribed = this.pendingSubscriptions.get(socket) === true
     this.pendingSubscriptions.delete(socket)
     this.connections.set(socket, {
@@ -173,7 +173,7 @@ export class AlarmSocketHub {
    * 该用户当前不在线（调用方据此把回执标成 FAILED，而不是假 SENT）。
    */
   sendToUser(
-    userId: number,
+    userId: string,
     event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
   ): number {
     const frame = this.frame(event)
@@ -201,8 +201,8 @@ function normalizeTenant(value: unknown): string | null {
   return String(value)
 }
 
-function normalizeUserId(value: unknown): number | null {
+function normalizeUserId(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
-  const userId = Number(value)
-  return Number.isFinite(userId) ? userId : null
+  const userId = String(value)
+  return /^[1-9]\d*$/.test(userId) ? userId : null
 }

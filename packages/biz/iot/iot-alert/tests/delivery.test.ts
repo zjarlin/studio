@@ -15,6 +15,7 @@ import type { DeliveryPlan } from '../backend/service/delivery-repository.ts'
 
 /** 超过 JS 安全整数的租户号；经过 `Number()` 会丢掉末位。 */
 const LARGE_TENANT = '9223372036854775807'
+const LARGE_USER = '9223372036854775807'
 
 function memoryDb(): Database {
   const db = new Database(':memory:')
@@ -297,6 +298,18 @@ describe('S4 投递状态机', () => {
     expect(messages[0]?.creator).toBeNull()
     expect(messages[0]?.updater).toBeNull()
     expect(String(messages[0]?.content)).toContain('温度过高')
+  })
+
+  test('dispatch：站内信 19 位用户编号按十进制原文落库，不经过 Number', async () => {
+    const db = memoryDb()
+    const { dispatcher } = services(db)
+    const summary = await dispatcher.dispatchPlans([
+      plan({ channel: 3, recipient: LARGE_USER }),
+    ], '1')
+    expect(summary.sent).toBe(1)
+    const message = db.query('SELECT CAST(user_id AS TEXT) AS user_id FROM system_user_message')
+      .get() as Record<string, unknown>
+    expect(message.user_id).toBe(LARGE_USER)
   })
 
   test('dispatch：站内信外壳按 code 读取，JVM publisher 不再额外过滤 status', async () => {

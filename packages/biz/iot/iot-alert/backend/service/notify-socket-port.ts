@@ -14,7 +14,7 @@
 /** 宿主只依赖 Hub 的「按用户定向推」这一个能力，不依赖它的帧协议细节。 */
 export interface NotifySocketTarget {
   sendToUser(
-    userId: number,
+    userId: string,
     event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
   ): number
 }
@@ -30,7 +30,7 @@ export class NotifySocketPort {
 
   /** 返回送达的连接数；0 = 用户不在线或 Hub 尚未就绪（调用方据此标 FAILED，不假 SENT）。 */
   sendToUser(
-    userId: number,
+    userId: string,
     event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
   ): number {
     if (this.hub === null) return 0
