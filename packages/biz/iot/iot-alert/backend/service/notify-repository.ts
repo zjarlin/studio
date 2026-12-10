@@ -487,11 +487,13 @@ export class NotifyRepository {
   async createSilence(input: SilenceInput, tenantId: string | null): Promise<string> {
     const d = this.sql
     const b = d.bindings()
+    // 冻结 JVM 在仓储写库处执行 `reason.take(1000)`，不能只依赖 HTTP 控制器的裁剪。
+    const reason = input.reason.slice(0, 1000)
     const inserted = await this.db.query<{ readonly id: unknown }>(
       d.sql(
         `INSERT INTO iot_notify_silence(tenant_id,matcher,starts_at,ends_at,reason,status,created_at) `
         + `VALUES (${b.add(tenantId)},${jsonSlot(d, b.add(stringifyJsonPreservingIntegers(input.matcher ?? {})))},`
-        + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(input.reason)},`
+        + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(reason)},`
         + `1,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
@@ -505,7 +507,7 @@ export class NotifyRepository {
     const matcher = b.add(stringifyJsonPreservingIntegers(input.matcher ?? {}))
     const startsAt = b.add(input.startsAt)
     const endsAt = b.add(input.endsAt)
-    const reason = b.add(input.reason)
+    const reason = b.add(input.reason.slice(0, 1000))
     const whereId = d.idEquals('id', id, b)
     // 冻结基线：只允许改 status=1 的静默；访问租户为空时只认租户为 NULL 的行，
     // 非空时要求 tenant_id 精确等于访问租户（全局静默不可由租户编辑）。

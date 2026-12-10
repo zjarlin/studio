@@ -510,6 +510,26 @@ describe('静默：可见性、更新与撤销', () => {
     expect(row.tenant_id).toBe(2003)
   })
 
+  test('静默原因在仓储写库边界截断到 1000 个 UTF-16 单元', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const id = await repository.createSilence({
+      ...window,
+      reason: 'r'.repeat(1001),
+    }, '2003')
+    let row = db.query('SELECT reason FROM iot_notify_silence WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.reason).toBe('r'.repeat(1000))
+
+    expect(await repository.updateSilence(id, {
+      ...window,
+      reason: 'u'.repeat(1001),
+    }, '2003')).toBe(true)
+    row = db.query('SELECT reason FROM iot_notify_silence WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.reason).toBe('u'.repeat(1000))
+  })
+
   test('更新静默：只能改本租户的启用行，全局行在租户下不可改', async () => {
     const db = sqliteDb()
     const { repository } = services(db)
