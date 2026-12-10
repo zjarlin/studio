@@ -454,4 +454,40 @@ describe('遥测派发头与版本账本（真实 SQLite）', () => {
       h.dispose()
     }
   })
+
+  test('SQLite 环形游标跨过一位数后继续推进，不跳过两位编号的派发头', async () => {
+    const h = harness()
+    try {
+      // 只保留 8..13 这六个两位编号，避开夹具自带的 1。文本比较下 `'10' < '9'`，
+      // 旧 SQL 会在读取 9 后把游标推到 9，随后 `CAST(id AS TEXT) > '9'` 再也
+      // 看不到 10..13，并回绕反复扫描小号。
+      h.raw.run('DELETE FROM iot_rule_telemetry_dispatch')
+      for (let id = 8; id <= 13; id += 1) {
+        h.raw.run(
+          `INSERT INTO iot_rule_telemetry_dispatch(
+             id, device_node_id, device_id, tenant_id, identifiers, samples, at_millis
+           ) VALUES (?, 3001, 2001, NULL, '["temperature"]', '[]', 1)`,
+          [id],
+        )
+      }
+      const calls: string[] = []
+      const dispatcher = {
+        dispatch: async (event: RuleTelemetryEvent) => {
+          calls.push(event.dispatchId ?? '')
+          return { scanned: 1, executed: 0, failed: 1 }
+        },
+      }
+      const scanner = new RuleEventReplayScanner(h.db as never, dispatcher as never)
+      const options = { lookbackMillis: 60_000, batchSize: 2, retryCacheSize: 32 }
+
+      for (let round = 0; round < 8; round += 1) await scanner.tick(options)
+
+      expect(new Set(calls)).toEqual(new Set(['8', '9', '10', '11', '12', '13']))
+      expect(h.raw.query(
+        'SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch WHERE dispatched_at IS NULL',
+      ).get()).toEqual({ n: 6 })
+    } finally {
+      h.dispose()
+    }
+  })
 })

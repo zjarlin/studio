@@ -433,16 +433,16 @@ export class RuleEventReplayScanner {
     const b = sql.bindings()
     const cursorCondition = afterId === null
       ? ''
-      : ` AND ${sql.isSqlite ? 'CAST(id AS TEXT)' : 'id'} > ${b.add(afterId)}${sql.isSqlite ? '' : '::bigint'}`
+      : ` AND ${sql.idGreaterThan('d.id', afterId, b)}`
     const limitSlot = b.add(limit)
     const rows = await this.db.query<Record<string, unknown>>(
       sql.sql(
-        `SELECT ${sql.idColumn('id', 'id')}, ${sql.idColumn('device_node_id', 'device_node_id')}, `
-        + `${sql.idColumn('device_id', 'device_id')}, ${sql.idColumn('tenant_id', 'tenant_id')}, `
-        + `${sql.jsonText('identifiers')} AS identifiers, ${sql.jsonText('samples')} AS samples, `
-        + `at_millis FROM iot_rule_telemetry_dispatch `
-        + `WHERE dispatched_at IS NULL AND (claim_token IS NULL OR lease_until < ${sql.nowExpr()})`
-        + `${cursorCondition} ORDER BY id ASC LIMIT ${limitSlot}`,
+        `SELECT ${sql.idColumn('d.id', 'id')}, ${sql.idColumn('d.device_node_id', 'device_node_id')}, `
+        + `${sql.idColumn('d.device_id', 'device_id')}, ${sql.idColumn('d.tenant_id', 'tenant_id')}, `
+        + `${sql.jsonText('d.identifiers')} AS identifiers, ${sql.jsonText('d.samples')} AS samples, `
+        + `d.at_millis FROM iot_rule_telemetry_dispatch d `
+        + `WHERE d.dispatched_at IS NULL AND (d.claim_token IS NULL OR d.lease_until < ${sql.nowExpr()})`
+        + `${cursorCondition} ORDER BY d.id ASC LIMIT ${limitSlot}`,
       ),
       b.bindings,
     )
