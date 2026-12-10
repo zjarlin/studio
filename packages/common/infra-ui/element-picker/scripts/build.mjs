@@ -7,7 +7,10 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -15,7 +18,9 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 // 重建一次，再与仓库里跟踪的产物逐字节比对。
 const outRoot = path.resolve(packageRoot, process.argv[2] ?? 'dist')
 const stage = path.join(packageRoot, '.build-src')
-const tsc = path.join(packageRoot, 'node_modules', 'typescript', 'bin', 'tsc')
+// 按包名解析，不写死包内 `node_modules`：宿主是 hoisted 布局（依赖在仓库根），
+// 独立检出时才是包内安装。两处都要能跑。
+const tsc = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin', 'tsc')
 
 /** 源码里的相对 import 一律 `./x.ts`；编译前改写成 `./x.js`。 */
 const rewrite = (source) => source.replace(/(from\s+['"]\.\/[^'"]+?)\.ts(['"])/g, '$1.js$2')
@@ -35,8 +40,12 @@ const entryPoints = ['index.ts', 'browser.ts', 'location.ts', 'vite.ts', 'editor
 const run = (args) => execFileSync(process.execPath, [tsc, ...args], { cwd: packageRoot, stdio: 'inherit' })
 
 // ESM + 类型声明
+// TS 7 起：命令行给了文件列表时，同目录的 tsconfig.json 会被拒绝加载（TS5112）。
+// 这里本来就走 CLI 参数而非 tsconfig，显式跳过配置。
 run([
   ...entryPoints,
+  '--ignoreConfig',
+  '--types', 'node',
   '--outDir', outRoot,
   '--target', 'es2022',
   '--lib', 'es2022,dom,dom.iterable',
@@ -50,11 +59,15 @@ run([
 // CJS（类型声明已由上一轮产出）
 run([
   ...entryPoints,
+  '--ignoreConfig',
+  '--types', 'node',
   '--outDir', path.join(outRoot, 'cjs'),
   '--target', 'es2022',
   '--lib', 'es2022,dom,dom.iterable',
   '--module', 'commonjs',
-  '--moduleResolution', 'node',
+  // TS 6 起 `node` 解析模式要写 `node10`；TS 7 会移除它，先用 ignoreDeprecations 过渡。
+  '--moduleResolution', 'node10',
+  '--ignoreDeprecations', '6.0',
   '--esModuleInterop',
   '--strict',
   '--skipLibCheck'

@@ -8,7 +8,6 @@
 // - 组件自身的位置由运行期的组件链回答（见 `location.ts` 的 `componentChain`）。
 import { readdirSync } from 'node:fs'
 import path from 'node:path'
-import type { CompilerOptions } from 'vue/compiler-sfc'
 
 /**
  * 本插件只读取 Vite 解析后的 `root`，HTML 只注入一个 head 前置标签。
@@ -48,13 +47,23 @@ export const SOURCE_LOCATOR_MANIFEST_ID = 'source-locator-files'
 const SKIP_TAGS = new Set(['template', 'script', 'style', 'slot', 'component'])
 
 /**
- * 只借用 `CompilerOptions['nodeTransforms']` 的元素类型。
+ * 模板 `nodeTransforms` 的结构化契约。
  *
- * 这样包不必新增 `@vue/compiler-core` 依赖：vite/vue 已经是 peer，
- * 类型从 `vue/compiler-sfc` 的公开导出派生即可。
+ * 刻意**不** `import type { CompilerOptions } from 'vue/compiler-sfc'`：那个入口
+ * 会顺着把 `typescript` 拖进消费者的类型检查（本包不依赖它，消费者也不该被迫装）。
+ * 这里只声明插件真正会调用的形状 —— 传进 `@vitejs/plugin-vue` 时仍按它的
+ * `NodeTransforms` 做结构校验。
  */
-type NodeTransforms = NonNullable<CompilerOptions['nodeTransforms']>
-export type TemplateNodeTransform = NodeTransforms[number]
+export interface TemplateNodeTransformContext {
+  /** 当前节点（模板 AST 元素/分支），本插件只读这几个字段。 */
+  readonly node: unknown
+  /** 报告诊断；不需要时不调用。 */
+  readonly onError?: (error: unknown) => void
+}
+// `onError` 的参数写成 `never`：按函数参数的逆变规则，Vue 的
+// `(error: CompilerError) => void` 可以赋给它，而它自身不承诺能处理任何具体错误 ——
+// 本插件从不调用 onError，只借这个形状通过 `NodeTransforms` 的结构校验。
+export type TemplateNodeTransform = (node: unknown, context?: { onError?: (error: never) => void }) => void
 
 /** 模板 AST 元素的结构视图：只声明本插件会读写的字段。 */
 interface TemplateElement {
