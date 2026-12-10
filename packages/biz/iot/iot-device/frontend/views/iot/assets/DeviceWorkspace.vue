@@ -179,7 +179,7 @@
                 :data="deviceRows"
                 class="assets-pane__body" height="100%" row-key="id" @selection-change="onDeviceSelectionChange">
                 <el-table-column type="selection" width="46" />
-                <el-table-column label="设备名称" min-width="200" show-overflow-tooltip>
+                <el-table-column label="设备名称" min-width="170" show-overflow-tooltip>
                     <template #default="{ row }">
                         <span class="device-name">{{ row.name }}</span>
                         <small v-if="row.serialNumber" class="device-name__serial">{{ row.serialNumber }}</small>
@@ -191,14 +191,14 @@
                   真正的「最后上报时刻」要读采集点位的最近采样，属于后端补字段，
                   本轮不拿别的列伪装。
                 -->
-                <el-table-column label="最后上线" min-width="170" show-overflow-tooltip>
+                <el-table-column label="最后上线" min-width="150" show-overflow-tooltip>
                     <template #default="{ row }">
                         <span class="device-last-online" :title="row.onlineTime || '暂无上线记录'">
                             {{ formatDeviceTime(row.onlineTime) || '—' }}
                         </span>
                     </template>
                 </el-table-column>
-                <el-table-column label="启用状态" width="92" align="center">
+                <el-table-column label="启用状态" width="88" align="center">
                     <template #default="{ row }">
                         <el-tag v-if="deviceStatusTag(row.status).text" size="small"
                             :type="deviceStatusTag(row.status).type">
@@ -206,7 +206,7 @@
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="采集启用" width="90" align="center">
+                <el-table-column label="采集启用" width="84" align="center">
                     <template #default="{ row }">
                         <el-tag size="small" :type="overviewOf(row).enabled ? 'success' : 'info'">
                             {{ overviewOf(row).enabled ? '已启用' : '未启用' }}
@@ -221,7 +221,7 @@
                   这里必须与筛选下拉同源：下拉筛 device_status，列也读 deviceStatus，
                   用 deviceConnectionStatusTag 渲染——两者都只认那四个大写枚举。
                 -->
-                <el-table-column label="连接状态" width="110" align="center">
+                <el-table-column label="连接状态" width="100" align="center">
                     <template #default="{ row }">
                         <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
                             :type="deviceConnectionStatusTag(row.deviceStatus).type">
@@ -229,13 +229,10 @@
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="版本" width="80" align="center">
-                    <template #default="{ row }">{{ overviewOf(row).revision ?? '-' }}</template>
-                </el-table-column>
-                <el-table-column label="最近采样" min-width="170" show-overflow-tooltip>
+                <el-table-column label="最近采样" min-width="150" show-overflow-tooltip>
                     <template #default="{ row }">{{ formatSampledAt(overviewOf(row).lastSampledAt) }}</template>
                 </el-table-column>
-                <el-table-column label="点位/异常" width="110" align="center">
+                <el-table-column label="点位/异常" width="100" align="center">
                     <template #default="{ row }">
                         {{ overviewOf(row).pointCount }} /
                         <span :class="{ 'device-point-abnormal': overviewOf(row).abnormalPointCount > 0 }">
@@ -243,13 +240,13 @@
                         </span>
                     </template>
                 </el-table-column>
-                <el-table-column label="告警" width="120" align="center">
+                <el-table-column label="告警" min-width="130" align="center">
                     <template #default="{ row }">
-                        <el-tag v-if="overviewOf(row).activeAlarmCount > 0" size="small"
-                            :type="alarmTag(overviewOf(row).alarmLevel).type">
-                            {{ alarmTag(overviewOf(row).alarmLevel).text }} ×{{ overviewOf(row).activeAlarmCount }}
+                        <el-tag v-for="item in overviewOf(row).alarmLevels" :key="item.level" size="small"
+                            class="mr-4px" :type="alarmTag(item.level).type">
+                            {{ alarmTag(item.level).text }} ×{{ item.count }}
                         </el-tag>
-                        <span v-else class="text-gray-400">-</span>
+                        <span v-if="overviewOf(row).alarmLevels.length === 0" class="text-gray-400">-</span>
                     </template>
                 </el-table-column>
                 <!--
@@ -257,7 +254,7 @@
           物模型、连接、点位、试读都已经在「编辑」工作台里：行上再放一份就是重复入口，
           两个地方都能点，用户还要判断哪个才是正路。
         -->
-                <el-table-column label="操作" width="130" align="right">
+                <el-table-column label="操作" width="110" align="right">
                     <template #default="{ row }">
                         <el-button link type="primary" @click="run('edit', row)">编辑</el-button>
                         <el-button link type="danger" @click="run('delete', row)">删除</el-button>
@@ -577,6 +574,7 @@ function overviewOf(row: EntityRecord): AssemblyOverviewView {
         abnormalPointCount: 0,
         activeAlarmCount: 0,
         alarmLevel: null,
+        alarmLevels: [],
     }
 }
 
