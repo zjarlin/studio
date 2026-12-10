@@ -1,4 +1,6 @@
 import { Database } from 'bun:sqlite'
+import { EventEmitter } from 'node:events'
+import type { MqttClient } from 'mqtt'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/grm-db/backend'
 import type { Db } from '@zjarlin/grm-db/backend'
@@ -6,6 +8,7 @@ import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { DeviceConnectionLike } from '@zjarlin/device-client-ts/backend'
 import type { DeviceFrame, DeviceFrameSubscription } from '@zjarlin/device-client-ts/shared'
+import { MqttSession } from '@zjarlin/mqtt-ts/backend'
 import {
   PUSH_INGESTION_LOCK_KEY,
   PushIngestionRuntime,
@@ -69,6 +72,23 @@ class FakeDevices {
 
   async dispose(): Promise<void> {
     this.disposed = true
+  }
+}
+
+class HeldSubscribeClient extends EventEmitter {
+  connected = true
+  subscribeCalls = 0
+  subscribe(
+    _topics: readonly string[],
+    _options: unknown,
+    _callback: (error: Error | null, granted: Array<{ readonly qos: number }>) => void,
+  ): this {
+    this.subscribeCalls += 1
+    return this
+  }
+  end(_force: boolean, callback: () => void): void {
+    this.connected = false
+    callback()
   }
 }
 
@@ -724,6 +744,41 @@ describe('PushIngestionRuntime', () => {
     ])
     expect(disposed).toBe('done')
     release()
+  })
+
+  test('真实 MQTT 会话 SUBACK 永不回调时 dispose 有界返回', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const mqttClient = new HeldSubscribeClient()
+    const settings = {
+      broker: 'mqtt://127.0.0.1:1883',
+      protocolVersion: 4 as const,
+      qos: 1 as const,
+      maxAgeMillis: 10_000,
+      keepAliveSeconds: 10,
+      connectTimeoutMs: 1_000,
+      ackTimeoutMs: 5_000,
+      clientId: 'push-dispose-suback',
+    }
+    const session = new MqttSession(settings, () => {
+      queueMicrotask(() => mqttClient.emit('connect'))
+      return mqttClient as unknown as MqttClient
+    }, 20)
+    const devices = new DeviceClientRuntime([{
+      driverIds: ['mqtt'],
+      supportsFrames: true,
+      createSession: () => session,
+    }], 20)
+    const runtime = new PushIngestionRuntime(db, { devices })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => mqttClient.subscribeCalls === 1, 'SUBSCRIBE 已发出')
+
+    const outcome = await Promise.race([
+      runtime.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(outcome).toBe('done')
   })
 
   test('锁键与旧 JVM 一致，dispose 释放设备运行时', async () => {

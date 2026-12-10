@@ -36,6 +36,8 @@ const MAX_FAILURES = 6
 const MAX_BACKOFF_MILLIS = 60_000
 /** 推送接入的连接超时固定 15 秒（旧 JVM 同值，不读绑定配置）。 */
 const CONNECTION_TIMEOUT_MILLIS = 15_000
+/** 推送任务停机等待：协议层已经各自有清理上限，这里再兜一层，防止迟到的实现永久挂住。 */
+const DISPOSE_SETTLE_MILLIS = 2_000
 /** 单帧写库默认最多尝试 3 次（首次 + 2 次重试），只覆盖可恢复的临时故障。 */
 const DEFAULT_FRAME_RETRY_ATTEMPTS = 3
 const DEFAULT_FRAME_RETRY_DELAY_MILLIS = 100
@@ -227,7 +229,7 @@ export class PushIngestionRuntime {
   private async stopTask(id: string, task: RunningTask): Promise<void> {
     if (this.tasks.get(id) === task) this.tasks.delete(id)
     task.controller.abort()
-    await task.done
+    await waitAtMost(task.done, DISPOSE_SETTLE_MILLIS)
   }
 
   /**
@@ -544,4 +546,16 @@ async function runTenure(
     }
     await tenure.sleep(runtime.tickIntervalMs)
   }
+}
+
+/** 有界等待；超时只释放停机调用方，任务自身仍在后台收尾。 */
+async function waitAtMost(pending: Promise<unknown>, millis: number): Promise<void> {
+  if (!Number.isFinite(millis) || millis <= 0) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, millis)
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
+  })
+  await Promise.race([pending.then(() => undefined, () => undefined), timeout])
+  if (timer !== undefined) clearTimeout(timer)
 }

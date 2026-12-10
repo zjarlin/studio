@@ -57,14 +57,14 @@ function abortRequested(signal: AbortSignal | undefined): boolean {
 const MAX_ENSURE_ATTEMPTS = 3
 
 /** 有限等待；超时只释放调用方，底层 Promise 仍继续完成后台清理。 */
-function waitAtMost(pending: Promise<void>, millis: number): Promise<void> {
+function waitAtMost<T>(pending: Promise<T>, millis: number): Promise<void> {
   if (!Number.isFinite(millis) || millis <= 0) return Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, millis)
-    if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref()
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
   })
-  return Promise.race([pending, timeout]).finally(() => {
+  return Promise.race([pending.then(() => undefined), timeout]).finally(() => {
     if (timer !== undefined) clearTimeout(timer)
   })
 }
@@ -407,18 +407,39 @@ export class DeviceClientRuntime {
     else signal?.addEventListener('abort', abort, { once: true })
     const iterator = session.frames(topics, controller.signal)[Symbol.asyncIterator]()
     let stopping = false
+    let onAbort!: () => void
+    const cancelled = new Promise<{ readonly cancelled: true }>((resolve) => {
+      onAbort = (): void => resolve({ cancelled: true })
+      controller.signal.addEventListener('abort', onAbort, { once: true })
+    })
+    const nextFrame = async (): Promise<IteratorResult<DeviceFrame, void>> => {
+      const outcome = await Promise.race([
+        iterator.next().then((value) => ({ cancelled: false as const, value })),
+        cancelled,
+      ])
+      if (outcome.cancelled) return { done: true, value: undefined }
+      return outcome.value
+    }
     const pump = (async () => {
       try {
         while (!stopping) {
-          const next = await iterator.next()
+          const next = await nextFrame()
           if (next.done === true) return
+          // 取消与帧到达竞速：abort 胜出后，迟到的帧不能再交给调用方。
+          if (stopping) return
           // 单帧处理失败由调用方决定是否记录；这里不吞异常，异常会结束消费并交给
           // 调用方按退避重建。
           await onFrame(next.value)
         }
       } finally {
         stopping = true
-        await iterator.return?.(undefined).catch(() => undefined)
+        // 生成器的 return() 可能等它内部的建订回调；取消不能让这个等待无限延长。
+        // 超时后底层生成器仍会由协议清理收尾，这里只释放调用方。
+        await waitAtMost(
+          Promise.resolve(iterator.return?.(undefined)).then(() => undefined, () => undefined),
+          this.cancelSettleTimeoutMs,
+        )
+        controller.signal.removeEventListener('abort', onAbort)
         signal?.removeEventListener('abort', abort)
       }
     })()
@@ -430,7 +451,8 @@ export class DeviceClientRuntime {
       cancel: async () => {
         stopping = true
         controller.abort()
-        await closed
+        // 消费循环若仍在协议清理里，只释放调用方；迟到帧已由停止标记屏蔽。
+        await waitAtMost(closed, this.cancelSettleTimeoutMs)
       },
       closed,
     }
@@ -484,13 +506,18 @@ export class DeviceClientRuntime {
       console.warn('[device-client] 协议会话关闭超时，继续释放运行时')
     }, DEFAULT_CLOSE_TIMEOUT_MS)
     // 不要因为兜底计时器让进程多活一个超时窗口。
-    if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref()
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
     void closing.finally(() => clearTimeout(timer))
   }
 
   async dispose(): Promise<void> {
     const ids = new Set([...this.pending.keys(), ...this.managed.keys()])
-    await Promise.all([...ids].map((id) => this.close(id)))
+    // `close(id)` 会等在途建链的 finally；协议实现若忽略取消并永久挂起，
+    // `dispose()` 仍不能跟着挂住停机。超时只释放调用方，后台清理继续。
+    await waitAtMost(
+      Promise.all([...ids].map((id) => this.close(id))).then(() => undefined),
+      this.cancelSettleTimeoutMs,
+    )
   }
 
   private clientOf(connection: DeviceConnectionLike): DeviceClient | undefined {
