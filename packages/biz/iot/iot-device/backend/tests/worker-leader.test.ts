@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import initSqlJs from 'sql.js'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
@@ -8,6 +8,8 @@ import { PLC_PROBE } from '@zjarlin/iot-driver-ui/backend'
 import '@zjarlin/system-file-ui/backend'
 import { OPERATION_EXECUTOR } from '../service/operation-execution-service.ts'
 import { DEVICE_PREVIEW } from '../service/telemetry-query-service.ts'
+import { CollectionWorker } from '../runtime/collection-worker.ts'
+import { PUSH_INGESTION_LOCK_KEY } from '../runtime/push-ingestion-runtime.ts'
 import { attachWorker, COLLECTION_LOCK_KEY, startWorker } from '../worker.ts'
 
 /**
@@ -217,6 +219,37 @@ test('内嵌 worker 随容器子作用域启停：绑定试读和试连，卸载
     await root.fiber.dispose()
     await dispose()
   }
+})
+
+describe('startWorker 启动失败清理', () => {
+  test('推送接入选主失败时停止已启动采集并释放采集锁', async () => {
+    const opened = await openDb()
+    const failingPush = new Proxy(opened.db, {
+      get(target, property, receiver) {
+        if (property === 'tryLock') {
+          return async <T>(key: string, block: () => Promise<T>): Promise<T | null> => {
+            if (key === PUSH_INGESTION_LOCK_KEY) throw new Error('push lock failed')
+            return await target.tryLock(key, block)
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const dispose = spyOn(CollectionWorker.prototype, 'dispose')
+    try {
+      await expect(startWorker(failingPush, {
+        logger: QUIET,
+        retentionSweepIntervalMillis: null,
+      })).rejects.toThrow('push lock failed')
+      expect(dispose).toHaveBeenCalledTimes(1)
+      // catch 分支先停采集再关运行时，返回时采集锁必须已经释放。
+      expect(await opened.db.tryLock(COLLECTION_LOCK_KEY, async () => true)).toBe(true)
+    } finally {
+      dispose.mockRestore()
+      await opened.dispose()
+    }
+  })
 })
 
 describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实例）', () => {
