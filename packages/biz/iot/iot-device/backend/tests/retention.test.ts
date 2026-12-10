@@ -223,6 +223,15 @@ describe('PG 分支的语句形状', () => {
     // 边界月（202611 ≥ cutoff 月）不丢，只丢 202401。
     expect(drop?.text).toBe('DROP TABLE IF EXISTS "iot_aggregate_telemetry_202401"')
 
+    const selectStatements = statements.filter((item) => item.text.startsWith('SELECT id FROM iot_alarm_event_outbox'))
+    expect(selectStatements.length).toBeGreaterThan(0)
+    for (const statement of selectStatements) {
+      // 截止条件必须下推到选择批次的 SQL；否则前 1000 条未过期行会让
+      // DELETE 删 0 行并提前停止，后面的过期行永远轮不到。
+      expect(statement.text).toMatch(/^SELECT id FROM iot_alarm_event_outbox WHERE created_at < \$1 ORDER BY id LIMIT 1000$/)
+      expect(statement.params).toEqual([new Date(NOW - 30 * DAY).toISOString()])
+    }
+
     const deleteStatements = statements.filter((item) => item.text.startsWith('DELETE'))
     expect(deleteStatements.length).toBeGreaterThan(0)
     for (const statement of deleteStatements) {

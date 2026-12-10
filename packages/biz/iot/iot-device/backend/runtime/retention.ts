@@ -123,10 +123,10 @@ async function prunePostgres(db: RetentionDb, cutoff: number): Promise<number> {
     dropped += 1
   }
   const removed = await deleteBatches(db, {
-    // outbox 无分区，只按时间删。`ORDER BY id LIMIT 1000` 在这里只决定
-    // 「这一批删哪些」，不承诺全局有序。
-    select: `SELECT id FROM iot_alarm_event_outbox ORDER BY id LIMIT ${PRUNE_BATCH}`,
-    selectParams: [],
+    // outbox 无分区，只按时间删。截止条件必须同时出现在 SELECT 上：批次按 id
+    // 取前 1000 条，若这些尚未过期，DELETE 会删 0 行并让后面的过期行永远轮不到。
+    select: `SELECT id FROM iot_alarm_event_outbox WHERE created_at < ? ORDER BY id LIMIT ${PRUNE_BATCH}`,
+    selectParams: [cutoffIso],
     // `created_at < ?` 放在 `:batch` **之前**：绑定顺序是
     // 「先填位置参数、再展开 id 列表」。反过来写就是「用时间字符串去比 id」——
     // 两方言都不报错，只是删 0 行。
