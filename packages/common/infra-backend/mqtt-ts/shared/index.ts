@@ -10,5 +10,5 @@ export type {
 } from '@zjarlin/device-client-ts/shared'
 export { parseBrokerSettings, type BrokerSettings } from './broker-settings.ts'
 export { parseTopicAddress, valueAt, payloadOf, type TopicAddress } from './topic-address.ts'
-export { mqttEventDataOf, mqttEventSelectionOf, retainedFrameOf, type MqttEventSelection } from './event-data.ts'
+export { mqttEventDataOf, mqttEventSelectionOf, retainedFrameOf, validateMqttTopicFilter, type MqttEventSelection } from './event-data.ts'
 export { FrameConsumer, FRAME_QUEUE_CAPACITY, MessageInbox, readingOf, topicMatches, type DeviceFrameStream, type MessageFrame } from './message-inbox.ts'

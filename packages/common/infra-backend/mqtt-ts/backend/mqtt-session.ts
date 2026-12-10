@@ -24,6 +24,7 @@ import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/sh
 import type { BrokerSettings } from '../shared/broker-settings.ts'
 import { MessageInbox, FrameConsumer, readingOf, type DeviceFrameStream } from '../shared/message-inbox.ts'
 import { parseTopicAddress, payloadOf } from '../shared/topic-address.ts'
+import { validateMqttTopicFilter } from '../shared/event-data.ts'
 import { subscribeMqttEvents } from './mqtt-event-subscription.ts'
 import { Qos1DuplicateFilter } from './mqtt-qos1-duplicate-filter.ts'
 
@@ -353,15 +354,12 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
   }
 }
 
-/** 原始帧主题校验：非空、无空字符、去重后不得为空；允许 `+` / `#` 通配符。 */
+/** 原始帧主题校验：与事件订阅共用同一套 MQTT 过滤器语法，再去重保序。 */
 function normalizeTopics(topics: readonly string[]): readonly string[] {
   if (topics.length === 0) throw new Error('MQTT 订阅主题不能为空')
   const normalized: string[] = []
   for (const raw of topics) {
-    const topic = raw.trim()
-    if (topic === '' || topic.includes('\u0000')) {
-      throw new Error('MQTT 订阅主题不能为空或包含空字符')
-    }
+    const topic = validateMqttTopicFilter(raw, 'MQTT 订阅主题')
     if (!normalized.includes(topic)) normalized.push(topic)
   }
   return normalized

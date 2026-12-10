@@ -22,6 +22,7 @@ class FakeMqttClient extends EventEmitter {
   readonly published: Array<{ readonly topic: string; readonly payload: string }> = []
   publishHook: ((topic: string, payload: Uint8Array) => void) | undefined
   readonly subscribeCallbacks: Array<(error: Error | null, granted: Array<{ readonly qos: number }>) => void> = []
+  readonly subscribedTopics: string[][] = []
   subscribeCalls = 0
   holdSuback = false
 
@@ -31,6 +32,7 @@ class FakeMqttClient extends EventEmitter {
     callback: (error: Error | null, granted: Array<{ readonly qos: number }>) => void,
   ): void {
     this.subscribeCalls += 1
+    this.subscribedTopics.push([...topics])
     if (this.holdSuback) {
       this.subscribeCallbacks.push(callback)
       return
@@ -131,6 +133,33 @@ describe('MqttSession 写回执边界', () => {
     } finally {
       Date.now = realNow
       await session.close()
+    }
+  })
+})
+
+describe('MqttSession 原始帧主题过滤', () => {
+  test('非法通配符在建订前拒绝，合法空层主题照常归一化', async () => {
+    const first = sessionWith(new FakeMqttClient())
+    try {
+      expect(() => first.frames(['plant/#/alarm'])).toThrow('MQTT 订阅主题过滤器非法')
+      expect(() => first.frames(['room+'])).toThrow('MQTT 订阅主题过滤器非法')
+    } finally {
+      await first.close()
+    }
+
+    const client = new FakeMqttClient()
+    const second = sessionWith(client)
+    const frames = second.frames([' plant//alarm ', 'plant//alarm'])
+    const iterator = frames[Symbol.asyncIterator]()
+    try {
+      const pending = iterator.next().catch(() => undefined)
+      await frames.ready
+      expect(client.subscribedTopics).toEqual([['plant//alarm']])
+      // 没有新帧时生成器停在 consumer.next()，关闭会话是解除等待的既有路径。
+      await second.close()
+      await pending
+    } finally {
+      await second.close()
     }
   })
 })
