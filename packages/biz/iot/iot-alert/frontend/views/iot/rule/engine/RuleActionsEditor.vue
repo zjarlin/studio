@@ -62,7 +62,7 @@
           :model-value="textParam(action, 'messageTemplate')"
           :variables="usableVariables"
           :warnings="templateWarnings(action, 'messageTemplate')"
-          placeholder="${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}"
+          placeholder="${rootObjectName}满足规则 ${ruleName}"
           @update:model-value="setParam(action, 'messageTemplate', $event)"
         />
         <div class="rule-muted">消息写入告警记录；收件人、渠道与最终通知正文由通知策略决定。</div>

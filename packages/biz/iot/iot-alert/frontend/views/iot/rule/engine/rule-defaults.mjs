@@ -28,7 +28,9 @@ export function defaultParamsFor(action) {
       return {
         // 告警等级统一到 iot_alert_level 字典值（1 提示 / 3 警告 / 5 错误）
         level: 1,
-        messageTemplate: '${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}'
+        // matchedCount / totalCount 只属于聚合规则；默认条件规则若也带它们，会校验
+        // 警告并在真实告警正文里留下未替换占位符。聚合规则需要时从变量面板显式插入。
+        messageTemplate: '${rootObjectName}满足规则 ${ruleName}'
       }
     case 'CREATE_WORK_ORDER':
       return {
