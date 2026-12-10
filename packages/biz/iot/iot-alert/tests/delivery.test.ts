@@ -28,8 +28,11 @@ function memoryDb(): Database {
     );
     CREATE TABLE iot_fault_alarm (
       id INTEGER PRIMARY KEY, last_notified_at INTEGER, tenant_id INTEGER,
-      alarm_status TEXT DEFAULT 'ACTIVE'
+      alarm_status TEXT DEFAULT 'ACTIVE', rule_code TEXT, device_id INTEGER,
+      alarm_level TEXT, alarm_content TEXT, metric_name TEXT, metric_value TEXT,
+      deleted INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE iot_device (id INTEGER PRIMARY KEY, name TEXT);
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
     CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
     INSERT INTO system_notify_template(code, content, status) VALUES ('alarm_notify', '{{content}}', 1);
@@ -59,7 +62,7 @@ function services(db: Database) {
   const grm = {
     dialect: 'sqlite',
     placeholder: 'positional',
-    query: async (sql: string, params: unknown[]) => {
+    query: async (sql: string, params: unknown[] = []) => {
       const stmt = db.prepare(sql)
       const values = params as never[]
       if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
@@ -220,6 +223,34 @@ describe('S4 断线补发（outbox）', () => {
 })
 
 describe('S4 投递状态机', () => {
+  test('repeat candidates 从 ACTIVE 告警重建模板变量', async () => {
+    const db = memoryDb()
+    db.run("INSERT INTO iot_device(id, name) VALUES (77, '1号泵')")
+    db.run(
+      `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status='ACTIVE',
+       rule_code='PUMP_HIGH', device_id=77, alarm_level='3', alarm_content='泵温度过高',
+       metric_name='temperature', metric_value='88.5' WHERE id=1`,
+    )
+    const { alarms } = services(db)
+
+    expect(await alarms.repeatTenants()).toEqual(['2002'])
+    expect(await alarms.repeatNotificationEvents('2002')).toEqual([{
+      eventId: '1',
+      tenantId: '2002',
+      level: 3,
+      labels: { ruleCode: 'PUMP_HIGH', deviceId: '77' },
+      variables: {
+        alarmContent: '泵温度过高',
+        deviceName: '1号泵',
+        ruleCode: 'PUMP_HIGH',
+        ruleName: 'PUMP_HIGH',
+        deviceId: '77',
+        metricName: 'temperature',
+        metricValue: '88.5',
+      },
+    }])
+  })
+
   test('dueForRepeat 只允许 ACTIVE 告警在间隔后重复提醒', async () => {
     const db = memoryDb()
     db.run('UPDATE iot_fault_alarm SET tenant_id = 2002, last_notified_at = 1000 WHERE id = 1')
@@ -283,6 +314,61 @@ describe('S4 投递状态机', () => {
     })).toEqual({ planned: 1, sent: 0, failed: 0, suppressedReason: null })
     expect(inserted).toBe(0)
     expect(sends).toBe(0)
+  })
+
+  test('dispatchDueRepeats 只派发到期的重复计划', async () => {
+    const inserted: DeliveryPlan[] = []
+    const checkerCalls: Array<readonly [string, number]> = []
+    const store = {
+      insertDelivery: async (item: DeliveryPlan) => {
+        inserted.push(item)
+        return String(inserted.length)
+      },
+      markDeliverySent: async () => true,
+    }
+    const sender = {
+      send: async () => ({ ok: true, externalId: 'repeat-sent', error: null }),
+    }
+    const alarms = {
+      repeatNotificationEvents: async () => [{
+        eventId: '1',
+        tenantId: '2002',
+        level: 3,
+        labels: {},
+        variables: {},
+      }],
+      dueForRepeat: async (alarmId: string, interval: number) => {
+        checkerCalls.push([alarmId, interval] as const)
+        return interval === 60
+      },
+      markNotified: async () => true,
+    }
+    const resolver = {
+      resolve: async () => ({
+        plans: [
+          plan({ repeatIntervalSeconds: 30 }),
+          plan({ repeatIntervalSeconds: 60, channel: 1 }),
+          plan({ repeatIntervalSeconds: null }),
+        ],
+        suppressed: false,
+        reason: null,
+      }),
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatchDueRepeats('2002')).toEqual({
+      scanned: 1,
+      planned: 1,
+      sent: 1,
+      failed: 0,
+    })
+    expect(checkerCalls).toEqual([['1', 30], ['1', 60]])
+    expect(inserted.map((item) => item.repeatIntervalSeconds)).toEqual([60])
   })
 
   test('markNotified 只回写精确租户的告警', async () => {

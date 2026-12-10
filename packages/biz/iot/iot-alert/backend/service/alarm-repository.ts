@@ -27,6 +27,7 @@ import type {
 } from '../../shared/index.ts'
 import { emitAlarmEvent } from '../socket-event-bus.ts'
 import { alertSql, type AlertBindings, type AlertSql } from '../sql.ts'
+import type { NotifyEvent } from './notify-resolve-service.ts'
 
 type AlarmDbConnection = Pick<Db, 'connection' | 'query' | 'transaction'>
 type Row = Record<string, unknown>
@@ -119,6 +120,62 @@ export class AlarmRepository {
     const lastMillis = lastText === null ? Number.NaN : Date.parse(lastText)
     if (!Number.isFinite(lastMillis)) return true
     return nowMillis - lastMillis >= Math.max(0, intervalSeconds) * 1000
+  }
+
+  /** 仍有 ACTIVE 且已经通知过的告警租户；重复提醒调度按这些租户逐批扫描。 */
+  async repeatTenants(): Promise<Array<string | null>> {
+    const d = this.dialect
+    const { rows } = await this.db.query<Row>(
+      `SELECT DISTINCT tenant_id FROM iot_fault_alarm `
+      + `WHERE alarm_status='ACTIVE' AND deleted=0 AND last_notified_at IS NOT NULL `
+      + `ORDER BY tenant_id`,
+    )
+    return rows.map((row) => row.tenant_id === null || row.tenant_id === undefined
+      ? null
+      : String(row.tenant_id))
+  }
+
+  /** 为某个租户构造重复提醒候选事件；是否真正到期仍由 Dispatcher 按策略判断。 */
+  async repeatNotificationEvents(tenantId: string | null, limit = 100): Promise<NotifyEvent[]> {
+    const d = this.dialect
+    const b = d.bindings()
+    const tenantGuard = d.exactTenantOf('a.tenant_id', tenantId, b)
+    const rowLimit = b.add(Math.min(Math.max(limit, 1), 1000))
+    const { rows } = await this.db.query<Row>(
+      `SELECT ${d.idColumn('a.id', 'alarm_id')}, ${d.idColumn('a.tenant_id', 'tenant_id')}, `
+      + `a.rule_code, ${d.idColumn('a.device_id', 'device_id')}, a.alarm_level, a.alarm_content, `
+      + `a.metric_name, a.metric_value, dev.name AS device_name `
+      + `FROM iot_fault_alarm a LEFT JOIN iot_device dev ON dev.id = a.device_id `
+      + `WHERE a.alarm_status='ACTIVE' AND a.deleted=0 AND a.last_notified_at IS NOT NULL `
+      + `AND ${tenantGuard} ORDER BY a.id LIMIT ${rowLimit}`,
+      b.bindings,
+    )
+    return rows.map((row) => {
+      const alarmId = String(row.alarm_id ?? '')
+      const eventTenantId = row.tenant_id === null || row.tenant_id === undefined
+        ? null
+        : String(row.tenant_id)
+      const ruleCode = nullableText(row.rule_code)
+      const deviceId = nullableText(row.device_id)
+      const labels: Record<string, string> = {}
+      if (ruleCode !== null) labels.ruleCode = ruleCode
+      if (deviceId !== null) labels.deviceId = deviceId
+      return {
+        eventId: alarmId,
+        tenantId: eventTenantId,
+        level: notificationLevelOf(row.alarm_level),
+        labels,
+        variables: {
+          alarmContent: nullableText(row.alarm_content) ?? `告警事件：${alarmId}`,
+          deviceName: nullableText(row.device_name) ?? '',
+          ruleCode: ruleCode ?? '',
+          ruleName: ruleCode ?? '',
+          deviceId: deviceId ?? '',
+          metricName: nullableText(row.metric_name) ?? '',
+          metricValue: nullableText(row.metric_value) ?? '',
+        },
+      }
+    })
   }
 
   /**
@@ -323,4 +380,17 @@ function escapeLike(value: string): string {
 
 function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
+}
+
+/** 历史级别文本归一到平台的 1 / 3 / 5；未知值按警告，避免整条重复提醒丢失。 */
+function notificationLevelOf(value: unknown): number {
+  const text = String(value ?? '').trim().toUpperCase()
+  if (/^\d+$/.test(text)) {
+    const level = Number(text)
+    if (level === 1 || level === 3 || level === 5) return level
+  }
+  if (text === 'INFO' || text === 'NORMAL') return 1
+  if (text === 'ERROR' || text === 'SERIOUS' || text === 'CRITICAL' || text === 'FATAL'
+    || text === 'HIHI' || text === 'LOLO') return 5
+  return 3
 }

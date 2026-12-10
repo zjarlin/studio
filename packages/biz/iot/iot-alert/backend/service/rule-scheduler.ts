@@ -8,10 +8,15 @@
  * 生命周期由调用方管理：主进程的 `HostRuleSchedulerCompiletimePlugin`，以及独立采集
  * 进程的 `createRuleRuntime()`。这里只暴露 `start()` / `dispose()`，不自己读环境变量；
  * 跨进程互斥始终交给 `Db.tryLock`，同一条规则不会被两个进程同时执行。
+ *
+ * 同一把锁内还会扫描 ACTIVE 告警，按租户触发已到期的重复通知，避免规则复判与通知
+ * 重复提醒各自持锁、互相穿插。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
 import type { RuleDsl } from '../../shared/index.ts'
+import { AlarmRepository } from './alarm-repository.ts'
+import { NotificationDispatcher } from './notification-dispatcher.ts'
 import { RULE_SCAN_LIMIT, RuleEngineService } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
 
@@ -40,6 +45,8 @@ export class RuleScheduler {
     @inject(GRM_DB) private readonly db: Db,
     @inject(RuleStore) private readonly store: RuleStore,
     @inject(RuleEngineService) private readonly engine: RuleEngineService,
+    @inject(NotificationDispatcher) private readonly notifications?: NotificationDispatcher,
+    @inject(AlarmRepository) private readonly alarms?: AlarmRepository,
   ) {}
 
   start(
@@ -155,6 +162,17 @@ export class RuleScheduler {
           } catch (error) {
             failed += 1
             this.onError?.(error, versionId)
+          }
+        }
+      }
+      if (this.notifications !== undefined && this.alarms !== undefined) {
+        const repeatTenants = await this.alarms.repeatTenants()
+        for (const tenantId of repeatTenants) {
+          try {
+            await this.notifications.dispatchDueRepeats(tenantId)
+          } catch (error) {
+            // 重复提醒失败不能回滚已经完成的规则复判，但必须留下诊断，下一轮继续。
+            this.onError?.(error, 'notification-repeat')
           }
         }
       }

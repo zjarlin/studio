@@ -66,6 +66,25 @@ describe('周期复判调度器', () => {
     { id: 'v-legacy', dsl: {} },
   ]
 
+  test('同一调度轮次按租户触发重复提醒', async () => {
+    const repeated: Array<string | null> = []
+    const scheduler = new RuleScheduler(
+      { tryLock: async (_key: string, block: () => Promise<unknown>) => await block() } as never,
+      { scheduledTenants: async () => [], activeVersions: async () => [] } as never,
+      { run: async () => undefined } as never,
+      {
+        dispatchDueRepeats: async (tenantId: string | null) => {
+          repeated.push(tenantId)
+          return { scanned: 0, planned: 0, sent: 0, failed: 0 }
+        },
+      } as never,
+      { repeatTenants: async () => [null, '2002'] } as never,
+    )
+
+    expect(await scheduler.tick()).toEqual({ scanned: 0, executed: 0, failed: 0, skipped: false })
+    expect(repeated).toEqual([null, '2002'])
+  })
+
   test('只执行勾选了 SCHEDULE 的已发布版本', async () => {
     const runs: Array<Record<string, unknown>> = []
     const tenantQueries: Array<string | null> = []
