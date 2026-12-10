@@ -298,6 +298,32 @@ describe('已提交事件补扫（持久派发标记）', () => {
     expect(fake.marks).toEqual(['2', '3'])
   })
 
+  test('持续失败只保留容量上界内的热重试编号，淘汰后仍可从数据库重新发现', async () => {
+    const fake = dbOf(
+      Array.from({ length: 6 }, (_, index) => ({
+        ...ROWS[0]!,
+        id: String(10 + index),
+        interactionKey: `always-fails-${index}`,
+      })),
+    )
+    const dispatcher = new RecordingDispatcher()
+    dispatcher.resultOverride = { scanned: 1, executed: 0, failed: 1 }
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 2, retryCacheSize: 2 }
+    const pendingIds = (scanner as unknown as { pendingEventIds: Set<string> }).pendingEventIds
+
+    for (let index = 0; index < 8; index += 1) {
+      await scanner.tick(options)
+      expect(pendingIds.size).toBeLessThanOrEqual(2)
+    }
+
+    const calls = dispatcher.batches.flat().map((event) => event.eventId)
+    // 被淘汰编号只离开热缓存；它仍是 NULL，后续发现轮必须再次派发。
+    expect(new Set(calls)).toEqual(new Set(['10', '11', '12', '13', '14', '15']))
+    expect(fake.marks).toEqual([])
+    expect(fake.rows.every((row) => row.ruleDispatchedAt === null)).toBe(true)
+  })
+
   test('持续满批达到上限后强制回绕，晚提交的小编号不会被新流量永久越过', async () => {
     const fake = dbOf(
       Array.from({ length: 18 }, (_, index) => ({
@@ -338,6 +364,8 @@ describe('已提交事件补扫（持久派发标记）', () => {
       .rejects.toThrow('补扫批次必须是正整数')
     await expect(scanner.tick({ lookbackMillis: 0, batchSize: 10 }))
       .rejects.toThrow('补扫回看时长必须是正整数')
+    await expect(scanner.tick({ lookbackMillis: 60_000, batchSize: 10, retryCacheSize: 9 }))
+      .rejects.toThrow('补扫重试缓存上限必须是不小于批次的正整数')
   })
 })
 

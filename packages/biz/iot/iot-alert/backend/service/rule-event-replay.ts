@@ -18,8 +18,9 @@
  * ## 不饿死后续事件
  *
  * 每轮先取一批 `id > lastBatchEnd` 的未派发事件，取不到再从最小编号回绕。
- * 永久失败事件留在进程内待重试集合，下一轮有限重试；发现通道的游标只用于
- * 环形遍历，不把「读过」误当成「已派发」。
+ * 永久失败事件留在进程内待重试集合，下一轮有限重试；集合按批次规模有界，
+ * 淘汰只释放内存，不写完成标记，数据库发现通道仍能再次读回。发现通道的游标
+ * 只用于环形遍历，不把「读过」误当成「已派发」。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
@@ -64,6 +65,13 @@ export interface RuleEventReplayOptions {
   readonly lookbackMillis: number
   /** 单轮最多读回的未派发事件数。 */
   readonly batchSize: number
+  /**
+   * 进程内失败事件重试缓存的上限，必须不小于 `batchSize`。
+   *
+   * 缺省为 `batchSize` 的 8 倍且至少 128。永久失败不能占满进程内存；超出上限时
+   * 淘汰最早进入缓存的编号，数据库中的未派发状态与发现通道负责再次恢复。
+   */
+  readonly retryCacheSize?: number
 }
 
 export interface RuleEventReplayTickResult {
@@ -94,6 +102,12 @@ export const RULE_EVENT_REPLAY_INTERVAL_MILLIS = 60_000
  */
 const PENDING_WRAP_AFTER_FULL_BATCHES = 16
 
+/** 热重试缓存默认覆盖的批次数；给暂态故障留出多轮重试窗口。 */
+const RETRY_CACHE_BATCH_MULTIPLIER = 8
+
+/** 小批次配置下的最低缓存容量，避免每次发现都立即淘汰刚进入的编号。 */
+const RETRY_CACHE_MIN_SIZE = 128
+
 @Single()
 export class RuleEventReplayScanner {
   private timer: ReturnType<typeof setInterval> | undefined
@@ -113,8 +127,9 @@ export class RuleEventReplayScanner {
    * 已发现但尚未完成派发的事件编号。
    *
    * 失败、事件级异常与租约延后都进入这里。下一轮按 `id` 的 `oneOf` 谓词精确
-   * 重读，避免「首条失败行」把整段闭区间反复读回。集合只活在进程内，重启后
-   * 由 `rule_dispatched_at IS NULL` 从数据库重新发现。
+   * 重读，避免「首条失败行」把整段闭区间反复读回。集合只活在进程内且受
+   * `retryCacheSize` 约束，重启或淘汰后由 `rule_dispatched_at IS NULL` 从数据库
+   * 重新发现。
    */
   private readonly pendingEventIds = new Set<string>()
   /**
@@ -199,6 +214,8 @@ export class RuleEventReplayScanner {
     if (!Number.isSafeInteger(options.lookbackMillis) || options.lookbackMillis <= 0) {
       throw new RangeError(`补扫回看时长必须是正整数：${String(options.lookbackMillis)}`)
     }
+    const retryCacheSize = this.retryCacheSizeOf(options)
+    this.prunePending(retryCacheSize)
 
     let firstError: { readonly error: unknown } | null = null
     const retryIds = this.retryIds(options.batchSize)
@@ -252,7 +269,7 @@ export class RuleEventReplayScanner {
     let dispatched: RuleEventDispatchResult = { scanned: 0, executed: 0, failed: 0 }
     if (events.length > 0) {
       try {
-        dispatched = await this.dispatchEach(events)
+        dispatched = await this.dispatchEach(events, retryCacheSize)
       } catch (error) {
         firstError ??= { error }
       }
@@ -318,7 +335,10 @@ export class RuleEventReplayScanner {
    * 但补扫不能依赖这一层永远不抛：这里仍按单条事件隔离，先处理完整批，再把首个
    * 异常交还调用方。成功后持久标记；失败与延后保留待下一轮。
    */
-  private async dispatchEach(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
+  private async dispatchEach(
+    events: readonly RuleObservedEvent[],
+    retryCacheSize: number,
+  ): Promise<RuleEventDispatchResult> {
     let scanned = 0
     let executed = 0
     let failed = 0
@@ -326,7 +346,7 @@ export class RuleEventReplayScanner {
     let firstError: { readonly error: unknown } | null = null
     for (const event of events) {
       try {
-        const result = await this.dispatchEvent(event)
+        const result = await this.dispatchEvent(event, retryCacheSize)
         scanned += result.scanned
         executed += result.executed
         failed += result.failed
@@ -341,7 +361,10 @@ export class RuleEventReplayScanner {
   }
 
   /** 单条事件派发、条件标记并同步重试集合；异常交给批处理继续下一条。 */
-  private async dispatchEvent(event: RuleObservedEvent): Promise<RuleEventDispatchResult> {
+  private async dispatchEvent(
+    event: RuleObservedEvent,
+    retryCacheSize: number,
+  ): Promise<RuleEventDispatchResult> {
     try {
       const result = await this.dispatcher.replayObserved([event], (error) => {
         this.reportError(error)
@@ -353,13 +376,39 @@ export class RuleEventReplayScanner {
         await markObservedEventDispatched(this.db, event.eventId)
         this.pendingEventIds.delete(event.eventId)
       } else {
-        this.pendingEventIds.add(event.eventId)
+        this.rememberPending(event.eventId, retryCacheSize)
       }
       return result
     } catch (error) {
-      this.pendingEventIds.add(event.eventId)
+      this.rememberPending(event.eventId, retryCacheSize)
       throw error
     }
+  }
+
+  /** 解析并校验热重试缓存上限；未配置时按批次规模给出有界默认值。 */
+  private retryCacheSizeOf(options: RuleEventReplayOptions): number {
+    const limit = options.retryCacheSize
+      ?? Math.max(RETRY_CACHE_MIN_SIZE, options.batchSize * RETRY_CACHE_BATCH_MULTIPLIER)
+    if (!Number.isSafeInteger(limit) || limit < options.batchSize) {
+      throw new RangeError(`补扫重试缓存上限必须是不小于批次的正整数：${String(limit)}`)
+    }
+    return limit
+  }
+
+  /** 按插入顺序淘汰最老编号；淘汰不写数据库完成标记。 */
+  private prunePending(limit: number): void {
+    while (this.pendingEventIds.size > limit) {
+      const oldest = this.pendingEventIds.values().next().value
+      if (oldest === undefined) return
+      this.pendingEventIds.delete(oldest)
+    }
+  }
+
+  /** 记录失败编号并维持容量上界；已在集合中的编号保留原插入顺序。 */
+  private rememberPending(eventId: string, limit: number): void {
+    if (this.pendingEventIds.has(eventId)) return
+    this.prunePending(limit - 1)
+    this.pendingEventIds.add(eventId)
   }
 
   /** 诊断回调自身失败不能把已经处理的批次重新炸掉。 */
