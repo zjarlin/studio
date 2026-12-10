@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
-import { render, templateParamsOf } from '../backend/service/notify-resolve-service.ts'
+import { NotifyResolveService, render, templateParamsOf } from '../backend/service/notify-resolve-service.ts'
 
 /**
  * 通知模板变量的数字文本保真。
@@ -45,5 +46,36 @@ describe('通知模板变量文本保真', () => {
       missing: '',
     })
     expect(render('${name}-${level}-${missing}', variables)).toBe('1号泵-3-${missing}')
+  })
+})
+
+describe('通知模板启用状态', () => {
+  test('停用模板不被采用，查询未命中时回退默认正文', async () => {
+    const db = new Database(':memory:')
+    db.exec(`
+      CREATE TABLE system_sms_template (code TEXT PRIMARY KEY, content TEXT, status INTEGER NOT NULL);
+      CREATE TABLE system_mail_template (code TEXT PRIMARY KEY, content TEXT, status INTEGER NOT NULL);
+      CREATE TABLE system_notify_template (code TEXT PRIMARY KEY, content TEXT, status INTEGER NOT NULL);
+      INSERT INTO system_sms_template VALUES
+        ('enabled', '启用短信正文', 1),
+        ('disabled', '停用短信正文', 0);
+    `)
+    const grm = {
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+      query: async (sql: string, params: readonly unknown[] = []) => {
+        const rows = db.query(sql).all(...(params as never[])) as Record<string, unknown>[]
+        return { rows, rowCount: rows.length }
+      },
+    }
+    const service = new NotifyResolveService({} as never, grm as never) as unknown as {
+      templateContent(code: string | null | undefined, channel: number): Promise<string>
+    }
+    try {
+      expect(await service.templateContent('sms:enabled', 1)).toBe('启用短信正文')
+      expect(await service.templateContent('sms:disabled', 1))
+        .toBe('告警事件：${eventId}，级别 ${level}')
+    } finally {
+      db.close()
+    }
   })
 })

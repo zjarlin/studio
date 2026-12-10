@@ -344,7 +344,7 @@ export class NotifyResolveService {
     }
     const b = d.bindings()
     const { rows } = await this.db.query<Record<string, unknown>>(
-      `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} LIMIT 1`,
+      `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} AND status = 1 LIMIT 1`,
       b.bindings,
     )
     return rows[0]?.content === null || rows[0]?.content === undefined ? fallback : String(rows[0].content)
