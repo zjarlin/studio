@@ -32,6 +32,14 @@ const MAX_PAYLOAD_BYTES = 1_048_576
 /** 取消时等待协议清理的上限；只释放调用方，迟到的回调仍由后续清理吞掉。 */
 const DEFAULT_CANCEL_SETTLE_MILLIS = 1_000
 
+/** MQTT 协议操作自身超时；与连接超时共用同一现场配置，不新增无人维护的参数。 */
+class MqttOperationTimeoutError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'MqttOperationTimeoutError'
+  }
+}
+
 /** 可替换的连接函数；生产用 `mqtt.connect`，测试用它注入可控客户端。 */
 export type MqttSessionConnector = (broker: string, options: IClientOptions) => MqttClient
 
@@ -53,6 +61,9 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
 
   async connect(): Promise<void> {
     if (this.closed) throw new Error('MQTT 会话已关闭')
+    // 协议握手或发布超时后已经判定会话不可用；同一对象不能假装还能继续写。
+    // 设备运行时看到 `isConnected() === false` 会关闭并重建，而不是复用坏连接。
+    if (this.inbox.error !== undefined) throw this.inbox.error
     if (this.client?.connected === true) return
     if (this.connecting !== undefined) return await this.connecting
     const attempt = this.open().then(
@@ -219,45 +230,46 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
     signal?: AbortSignal,
   ): Promise<void> {
     if (signal?.aborted === true || this.closed) throw abortError()
-    if (signal === undefined) {
-      await new Promise<void>((resolve, reject) => {
-        client.subscribe([...topics], { qos: this.settings.qos }, (error, granted) => {
-          if (error !== null && error !== undefined) {
-            reject(error)
-            return
-          }
-          if (granted?.some((item) => item.qos === 128) === true) {
-            reject(new Error('Broker 拒绝订阅主题'))
-            return
-          }
-          if (this.closed) {
-            reject(new Error('MQTT 会话已关闭'))
-            return
-          }
-          for (const topic of topics) this.subscribed.add(topic)
-          resolve()
-        })
-      })
-      return
-    }
-    await untilAborted(new Promise<void>((resolve, reject) => {
+    let settled = false
+    const pending = new Promise<void>((resolve, reject) => {
       client.subscribe([...topics], { qos: this.settings.qos }, (error, granted) => {
+        // 超时或取消后迟到的 SUBACK 没有调用方，也不能把主题重新标成已订阅。
+        if (settled) return
         if (error !== null && error !== undefined) {
+          settled = true
           reject(error)
           return
         }
         if (granted?.some((item) => item.qos === 128) === true) {
+          settled = true
           reject(new Error('Broker 拒绝订阅主题'))
           return
         }
-        if (this.closed || signal.aborted) {
-          resolve()
+        if (this.closed) {
+          settled = true
+          reject(new Error('MQTT 会话已关闭'))
           return
         }
+        settled = true
         for (const topic of topics) this.subscribed.add(topic)
         resolve()
       })
-    }), signal)
+    })
+    const timeoutMs = this.settings.connectTimeoutMs
+    const bounded = withTimeout(
+      pending,
+      timeoutMs,
+      new MqttOperationTimeoutError(`MQTT 订阅确认超时（${timeoutMs}ms）`),
+    )
+    try {
+      await (signal === undefined ? bounded : untilAborted(bounded, signal))
+    } catch (error) {
+      settled = true
+      // 取消只结束当前订阅；Broker 超时则必须让整条会话失效，否则采集循环会一直
+      // 把 `connected=true` 当成健康状态，实际却再也收不到任何主题。
+      if (error instanceof MqttOperationTimeoutError && !this.closed) this.inbox.fail(error)
+      throw error
+    }
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
@@ -279,12 +291,30 @@ export class MqttSession implements DeviceSession, DeviceWriteAcknowledged, Devi
     // 两者在运行期是同一块字节，包一层 `Buffer.from` 让类型对上，不做拷贝语义变更之外的事
     // —— `Buffer.from(Uint8Array)` 只是视图包装，没有额外复制成本。
     const payload = Buffer.from(payloadOf(value, target))
-    await new Promise<void>((resolve, reject) => {
+    let settled = false
+    const pending = new Promise<void>((resolve, reject) => {
       client.publish(target.topic, payload, { qos: this.settings.qos, retain: false }, (error) => {
+        // 超时后的迟到 PUBACK 只能被忽略；否则调用方已经拿到失败，队列却像成功一样继续。
+        if (settled) return
+        settled = true
         if (error !== null && error !== undefined) reject(error)
         else resolve()
       })
     })
+    const timeoutMs = this.settings.connectTimeoutMs
+    try {
+      await withTimeout(
+        pending,
+        timeoutMs,
+        new MqttOperationTimeoutError(`MQTT 发布确认超时（${timeoutMs}ms）`),
+      )
+    } catch (error) {
+      settled = true
+      // 同一条 TCP 上健康标志仍可能是 true；必须把缺回执提升为会话失效，运行时
+      // 才能在下一轮关闭旧会话并重建，而不是让后续写永久排在坏连接后面。
+      if (error instanceof MqttOperationTimeoutError && !this.closed) this.inbox.fail(error)
+      throw error
+    }
   }
 
   isConnected(): boolean {
@@ -370,6 +400,18 @@ function abortError(): Error {
   const error = new Error('MQTT 订阅已取消')
   error.name = 'AbortError'
   return error
+}
+
+/** 给 Broker 回调设置硬上界；超时后底层迟到回调仍由调用点的 settled 标志忽略。 */
+function withTimeout<T>(pending: Promise<T>, millis: number, timeoutError: Error): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(timeoutError), millis)
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
+  })
+  return Promise.race([pending, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
 }
 
 /** 与协议 Promise 竞速；超时只释放调用方，底层清理仍可在后台完成。 */

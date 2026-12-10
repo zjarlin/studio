@@ -36,7 +36,7 @@ import type {
   DeviceReading,
 } from '@zjarlin/device-client-ts/shared'
 import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
-import { neutralValue } from '../shared/node-values.ts'
+import { neutralValue, neutralVariantValue } from '../shared/node-values.ts'
 
 const PUBLISHING_INTERVAL_MS = 250
 
@@ -68,7 +68,11 @@ function isGood(status: { value: number } | undefined): boolean {
  */
 function eventFieldValue(input: unknown): unknown {
   if (input instanceof NodeId) return input.toString()
-  return neutralValue(input)
+  if (input !== null && typeof input === 'object' && 'value' in input) {
+    const value = (input as { readonly value?: unknown }).value
+    if (value instanceof NodeId) return value.toString()
+  }
+  return neutralVariantValue(input)
 }
 
 /**
@@ -297,7 +301,7 @@ export class OpcUaSubscriptionManager {
       if (cancelled) return
       const data: Record<string, unknown> = {}
       fields.forEach((field, index) => {
-        data[field] = eventFieldValue(eventFields[index]?.value)
+        data[field] = eventFieldValue(eventFields[index])
       })
       const sourceTimeMillis = sourceTimeOf(fields, eventFields)
       // 事件回调可能是同步函数、async 函数，也可能直接抛错；EventEmitter 不会等待

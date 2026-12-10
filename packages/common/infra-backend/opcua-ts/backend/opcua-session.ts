@@ -60,11 +60,22 @@ export interface OpcUaClientLike {
   on(event: 'connection_lost', handler: () => void): unknown
 }
 
+/** 建链阶段超时与现场配置错误分开，便于日志指出卡在哪个 OPC UA 操作。 */
+class OpcUaOperationTimeoutError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'OpcUaOperationTimeoutError'
+  }
+}
+
 export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEventSource {
   private client: OpcUaClientLike | undefined
   private session: ClientSession | undefined
   private subscriptions: OpcUaSubscriptionManager | undefined
   private readonly settings: OpcUaSecuritySettings
+  private readonly operationTimeoutMs: number
+  /** 关闭只触发一次；建链中的每个协议步骤都与它竞速，挂起的 connect 不能拖住停机。 */
+  private readonly closeSignal = new AbortController()
   private connected = false
   private closed = false
   /**
@@ -87,15 +98,16 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
 
   constructor(
     connection: DeviceConnectionLike,
-    _timeoutMs: number,
+    timeoutMs: number,
     private readonly certificateStore?: OpcUaCertificateStore,
     /** 仅测试注入：默认仍走 `OPCUAClient.create`，生产调用方不传。 */
     private readonly clientFactory?: (
       options: Readonly<Record<string, unknown>>,
     ) => OpcUaClientLike,
   ) {
-    // 超时已在 parseOpcUaConnection 里按 connection.timeoutMillis 算好。
+    // 连接串解析与显式参数使用同一现场超时；调用方没有给正值时才退回连接默认值。
     this.settings = parseOpcUaConnection(connection.connectionString, connection.timeoutMillis)
+    this.operationTimeoutMs = timeoutMs > 0 ? timeoutMs : this.settings.timeoutMillis
   }
 
   async connect(): Promise<void> {
@@ -118,7 +130,10 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
         : MessageSecurityMode.SignAndEncrypt
     // 阶段 2：把 cert:// 信任证书/客户端证书兑现到会话 PKI 目录；未配置时沿用阶段 1
     // 的自动接受行为。证书加载失败必须在建链前抛出，绝不降级成不校验的明文链路。
-    const pki = await preparePki(s, this.certificateStore, ephemeralPki)
+    const pki = await this.withinDeadline(
+      preparePki(s, this.certificateStore, ephemeralPki),
+      '准备证书',
+    )
     // preparePki 会读写证书目录，可能等待文件系统；关闭请求在它期间到达时不应再建链。
     this.throwIfCloseRequested()
     const clientOptions: Record<string, unknown> = {
@@ -142,11 +157,27 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     this.client = client
     try {
       this.watchClient(client)
-      await client.connect(s.endpointUrl)
+      await this.withinDeadline(
+        client.connect(s.endpointUrl),
+        '建立连接',
+        async () => await client.disconnect(),
+      )
       this.throwIfCloseRequested()
       await this.assertEndpointMatches(s, wantedMode)
       this.throwIfCloseRequested()
-      const session = await client.createSession()
+      const creating = client.createSession()
+      let session: ClientSession
+      try {
+        session = await this.withinDeadline(creating, '创建会话')
+      } catch (error) {
+        // 超时/关闭先让调用方结束，但服务端仍可能稍后返回一个 ClientSession；
+        // 那个迟到对象从未交给会话字段，必须在这里自行关闭，否则会永久泄漏。
+        void creating.then(
+          async (late) => await late.close().catch(() => undefined),
+          () => undefined,
+        )
+        throw error
+      }
       // 关闭可能恰好发生在 createSession 落定之后：这个 session 从未交给调用方，
       // 必须在这里自己关掉，不能靠第二次 close()（它会因 closed 已置位而直接返回）。
       if (this.closed) {
@@ -185,7 +216,7 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
   private async assertEndpointMatches(s: OpcUaSecuritySettings, wantedMode: number): Promise<void> {
     const client = this.client
     if (client === undefined) return
-    const endpoints = await client.getEndpoints()
+    const endpoints = await this.withinDeadline(client.getEndpoints(), '读取端点')
     const matched = endpoints.some(
       (e) => e.securityPolicyUri === POLICY_URIS[s.policy] && e.securityMode === wantedMode,
     )
@@ -368,11 +399,47 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     if (this.closed) return
     this.closed = true
     this.connected = false
-    // 关闭排在建链之后：connectOnce 会在每个 await 点看到 closed 并自行清理
-    // 刚创建的 client / session，这里只需处理已经提交的引用。
+    // 先唤醒建链中的协议等待；connectOnce 的 catch 会断开已经创建的 client。
     const closing = this.lifecycle.then(async () => await this.closeOnce())
     this.lifecycle = closing.catch(() => undefined)
-    return await closing
+    this.closeSignal.abort()
+    // 最后一道停机上界：即使证书目录或协议 disconnect 自身卡住，close() 也不能永久挂住。
+    await settleAtMost(closing, this.operationTimeoutMs)
+  }
+
+  /**
+   * 给建链阶段一个与配置一致的硬上界，同时允许 close() 立即打断等待。
+   * 底层 Promise 无法真正取消时，迟到结果由调用方提供的回调清理。
+   */
+  private async withinDeadline<T>(
+    pending: Promise<T>,
+    stage: string,
+    onLateValue?: (value: T) => Promise<void>,
+  ): Promise<T> {
+    if (this.closed) throw new Error('设备会话已关闭')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let onClose!: () => void
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new OpcUaOperationTimeoutError(`OPC UA ${stage}超时（${this.operationTimeoutMs}ms）`))
+      }, this.operationTimeoutMs)
+      if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
+    })
+    const closing = new Promise<never>((_resolve, reject) => {
+      onClose = (): void => reject(new Error('设备会话已关闭'))
+      this.closeSignal.signal.addEventListener('abort', onClose, { once: true })
+    })
+    try {
+      return await Promise.race([pending, timeout, closing])
+    } catch (error) {
+      if (onLateValue !== undefined) {
+        void pending.then(onLateValue, () => undefined).catch(() => undefined)
+      }
+      throw error
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      this.closeSignal.signal.removeEventListener('abort', onClose)
+    }
   }
 
   private async closeOnce(): Promise<void> {
@@ -451,4 +518,17 @@ function ephemeralPki(): string {
     throw new Error('未配置 client-keystore，且环境没有 TMPDIR/TEMP/OPCUA_PKI_DIR 可用作临时证书目录')
   }
   return `${base.replace(/[\\/]$/, '')}/opcua-device-client-pki`
+}
+
+/** 停机等待上限：超时只释放调用方，迟到清理仍在后台完成。 */
+function settleAtMost(pending: Promise<unknown>, millis: number): Promise<void> {
+  if (!Number.isFinite(millis) || millis <= 0) return Promise.resolve()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, millis)
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
+  })
+  return Promise.race([pending.then(() => undefined, () => undefined), timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
 }

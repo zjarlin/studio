@@ -23,8 +23,10 @@ class FakeMqttClient extends EventEmitter {
   publishHook: ((topic: string, payload: Uint8Array) => void) | undefined
   readonly subscribeCallbacks: Array<(error: Error | null, granted: Array<{ readonly qos: number }>) => void> = []
   readonly subscribedTopics: string[][] = []
+  readonly publishCallbacks: Array<(error?: Error) => void> = []
   subscribeCalls = 0
   holdSuback = false
+  holdPuback = false
 
   subscribe(
     topics: readonly string[],
@@ -49,7 +51,8 @@ class FakeMqttClient extends EventEmitter {
     const text = new TextDecoder().decode(payload)
     this.published.push({ topic, payload: text })
     this.publishHook?.(topic, payload)
-    queueMicrotask(() => callback())
+    if (this.holdPuback) this.publishCallbacks.push(callback)
+    else queueMicrotask(() => callback())
   }
 
   end(_force: boolean, callback: () => void): void {
@@ -189,6 +192,24 @@ describe('MqttSession QoS 1 入站重传', () => {
 })
 
 describe('MqttSession 建订取消边界', () => {
+  test('SUBACK 永不回调时建订在连接超时内失败，并让会话健康状态失效', async () => {
+    const client = new FakeMqttClient()
+    client.holdSuback = true
+    const session = sessionWith(client, { connectTimeoutMs: 20 })
+    try {
+      await expect(session.subscribe(['plant/state'])).rejects.toThrow('MQTT 订阅确认超时')
+      expect(session.isConnected()).toBe(false)
+
+      // 超时后迟到的 SUBACK 仍可能到达；它不能把主题回填到已失效的会话。
+      client.subscribeCallbacks[0]!(null, [{ qos: 1 }])
+      const subscribed = (session as unknown as { readonly subscribed: ReadonlySet<string> }).subscribed
+      expect(subscribed.has('plant/state')).toBe(false)
+      expect(session.isConnected()).toBe(false)
+    } finally {
+      await session.close()
+    }
+  })
+
   test('SUBACK 永不回调时取消让 ready 与迭代器 next 有界结束，迟到 SUBACK 不恢复订阅', async () => {
     const client = new FakeMqttClient()
     client.holdSuback = true
@@ -233,6 +254,43 @@ describe('MqttSession 建订取消边界', () => {
       Bun.sleep(200).then(() => 'timeout' as const),
     ])
     expect(outcome).toBe('done')
+  })
+})
+
+describe('MqttSession 发布确认边界', () => {
+  test('PUBACK 永不回调时写入有界失败，后续串行写也立即收口而不是永久排队', async () => {
+    const client = new FakeMqttClient()
+    client.holdPuback = true
+    const session = sessionWith(client, { connectTimeoutMs: 20 })
+    try {
+      const first = session.write('device/write', 1).then(
+        () => 'resolved',
+        (error: unknown) => error instanceof Error ? error.message : String(error),
+      )
+      await waitFor(() => client.published.length === 1, '第一条 PUBLISH 已发出')
+      const second = session.write('device/write', 2).then(
+        () => 'resolved',
+        (error: unknown) => error instanceof Error ? error.message : String(error),
+      )
+
+      const outcomes = await Promise.race([
+        Promise.all([first, second]),
+        Bun.sleep(200).then(() => 'timeout' as const),
+      ])
+      expect(outcomes).not.toBe('timeout')
+      if (outcomes === 'timeout') throw new Error('串行写在 PUBACK 缺失时仍然挂起')
+      expect(outcomes[0]).toContain('MQTT 发布确认超时')
+      // 第二条无需再次 PUBLISH 后才失败：会话已失效，队列直接推进到失败态。
+      expect(outcomes[1]).not.toBe('resolved')
+      expect(session.isConnected()).toBe(false)
+
+      // 迟到的 PUBACK 不影响已经返回的失败结果。
+      client.publishCallbacks[0]!()
+      await Bun.sleep(0)
+      expect(session.isConnected()).toBe(false)
+    } finally {
+      await session.close()
+    }
   })
 })
 

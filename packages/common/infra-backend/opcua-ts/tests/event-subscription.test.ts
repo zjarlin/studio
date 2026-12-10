@@ -139,6 +139,10 @@ function variant(value: unknown): Variant {
   return { value } as Variant
 }
 
+function typedVariant(value: unknown, dataType: number, arrayType = 0): Variant {
+  return { value, dataType, arrayType } as Variant
+}
+
 function deferred(): { readonly promise: Promise<void>; resolve(): void } {
   let resolve!: () => void
   const promise = new Promise<void>((done) => { resolve = done })
@@ -226,6 +230,33 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
         EventType: 'ns=0;i=9341',
         SourceNode: 'ns=3;s=PumpDevice',
         BranchId: 'ns=3;i=1234',
+      },
+    }])
+    await handle.cancel()
+  })
+
+  test('事件字段的标量 Int64 / UInt64 输出十进制文本，真实 64 位数组保持数组', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const seen: unknown[] = []
+    const handle = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['SignedMin', 'UnsignedMax', 'SignedArray'] },
+      (event) => {
+        seen.push(event)
+      },
+    )
+
+    subscription.items[0]!.emit([
+      typedVariant([0x80000000, 0], 8),
+      typedVariant([0xffffffff, 0xffffffff], 9),
+      typedVariant([[0xffffffff, 0xffffffff], [0, 1]], 8, 1),
+    ])
+    await Bun.sleep(0)
+
+    expect(seen).toEqual([{
+      data: {
+        SignedMin: '-9223372036854775808',
+        UnsignedMax: '18446744073709551615',
+        SignedArray: ['-1', '1'],
       },
     }])
     await handle.cancel()

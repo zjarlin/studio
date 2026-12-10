@@ -105,7 +105,79 @@ class FakeClient implements OpcUaClientLike {
   }
 }
 
+/** 只让 connect 永久挂起；其余阶段不会到达。 */
+class HungConnectClient extends FakeClient {
+  override async connect(_endpointUrl: string): Promise<void> {
+    this.connectCalls += 1
+    await new Promise<void>(() => undefined)
+  }
+}
+
+/** connect 成功但端点查询永不返回。 */
+class HungEndpointClient extends FakeClient {
+  override async getEndpoints(): Promise<readonly { securityPolicyUri: string; securityMode: number }[]> {
+    this.endpointCalls += 1
+    await new Promise<void>(() => undefined)
+    return []
+  }
+}
+
+/** connect / getEndpoints 成功但服务端永不返回 ClientSession。 */
+class HungSessionClient extends FakeClient {
+  override async createSession(): Promise<ClientSession> {
+    this.sessionRequested.resolve()
+    await new Promise<void>(() => undefined)
+    throw new Error('不可达')
+  }
+}
+
 describe('OpcUaSession 建链与关闭串行化', () => {
+  test('connect 永久挂起时 close 立即打断等待，不排在生命周期闸门后面', async () => {
+    const client = new HungConnectClient()
+    const session = new OpcUaSession(connection(), 1_000, undefined, () => client)
+    const connecting = session.connect()
+    await Bun.sleep(0)
+
+    const closed = await Promise.race([
+      session.close().then(() => 'closed' as const),
+      Bun.sleep(200).then(() => 'timeout' as const),
+    ])
+    expect(closed).toBe('closed')
+    await expect(connecting).rejects.toThrow(/已关闭/)
+    expect(client.disconnectCalls).toBeGreaterThanOrEqual(1)
+    expect(session.isConnected()).toBe(false)
+  })
+
+  test('connect 超过配置时限后拒绝并断开本次客户端', async () => {
+    const client = new HungConnectClient()
+    const session = new OpcUaSession(connection(), 25, undefined, () => client)
+    await expect(session.connect()).rejects.toThrow('OPC UA 建立连接超时')
+    expect(client.disconnectCalls).toBeGreaterThanOrEqual(1)
+    expect(session.isConnected()).toBe(false)
+    await session.close()
+  })
+
+  test('getEndpoints 超过配置时限后拒绝，不进入创建会话阶段', async () => {
+    const client = new HungEndpointClient()
+    const session = new OpcUaSession(connection(), 25, undefined, () => client)
+    await expect(session.connect()).rejects.toThrow('OPC UA 读取端点超时')
+    expect(client.endpointCalls).toBe(1)
+    expect(client.disconnectCalls).toBeGreaterThanOrEqual(1)
+    expect(session.isConnected()).toBe(false)
+    await session.close()
+  })
+
+  test('createSession 超过配置时限后拒绝，并完成本次客户端清理', async () => {
+    const client = new HungSessionClient()
+    const session = new OpcUaSession(connection(), 25, undefined, () => client)
+    const connecting = session.connect()
+    await client.sessionRequested.promise
+    await expect(connecting).rejects.toThrow('OPC UA 创建会话超时')
+    expect(client.disconnectCalls).toBeGreaterThanOrEqual(1)
+    expect(session.isConnected()).toBe(false)
+    await session.close()
+  })
+
   test('关闭落在 createSession 落定之前：迟到 session 由本次建链关闭', async () => {
     const client = new FakeClient()
     const session = new OpcUaSession(connection(), 1_000, undefined, () => client)
