@@ -1,8 +1,4 @@
-import { platformError } from '@zjarlin/platform-http-contract/shared'
-
-const INT64_MIN = -(1n << 63n)
-const INT64_MAX = (1n << 63n) - 1n
-const DECIMAL_INTEGER = /^-?\d+$/
+import { canonicalTenantId as canonicalTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 
 /**
  * 把上下文里的租户十进制原文规范成 `bigint` 的规范文本。
@@ -12,13 +8,5 @@ const DECIMAL_INTEGER = /^-?\d+$/
  * 在进入过滤或比较前都过一次本函数，避免两套身份口径并存。
  */
 export function canonicalTenantId(value: string | null): string | null {
-  if (value === null) return null
-  if (!DECIMAL_INTEGER.test(value)) {
-    throw platformError('validation', '租户编号必须是十进制整数')
-  }
-  const parsed = BigInt(value)
-  if (parsed < INT64_MIN || parsed > INT64_MAX) {
-    throw platformError('validation', '租户编号超出 bigint 范围')
-  }
-  return parsed.toString()
+  return canonicalTenantIdOf(value)
 }

@@ -1,4 +1,11 @@
-import { platformError, TENANT_HEADER, VISIT_TENANT_HEADER, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
+import {
+  canonicalTenantId,
+  platformError,
+  TENANT_HEADER,
+  VISIT_TENANT_HEADER,
+  type HttpContext,
+  type LoginPrincipal,
+} from '@zjarlin/platform-http-contract/shared'
 import type { JwtTokenService } from './tokens.ts'
 
 const TENANT_SWITCH_PERMISSION = 'GET:/system/tenant/**'
@@ -50,17 +57,21 @@ export function buildHttpContextFromTenant(
   accessToken: string | null,
   tenant: ReturnType<typeof parseTenantHeaders>,
 ): HttpContext {
-  if (principal !== null && tenant.tenantId !== null && tenant.tenantId !== principal.tenantId) {
+  const tenantId = canonicalTenantId(tenant.tenantId)
+  const visitTenantId = canonicalTenantId(tenant.visitTenantId)
+  const principalTenantId = canonicalTenantId(principal?.tenantId ?? null)
+  const normalizedPrincipal = principal === null ? null : { ...principal, tenantId: principalTenantId }
+  if (principal !== null && tenantId !== null && tenantId !== principalTenantId) {
     throw platformError('authorization', '您无权访问该租户的数据')
   }
-  if (principal !== null && tenant.visitTenantId !== null && tenant.visitTenantId !== principal.tenantId) {
+  if (principal !== null && visitTenantId !== null && visitTenantId !== principalTenantId) {
     if (!canSwitchTenant(principal)) {
       throw platformError('authorization', '您无权切换租户')
     }
   }
   return {
-    principal,
-    visitTenantId: tenant.visitTenantId ?? tenant.tenantId ?? principal?.tenantId ?? null,
+    principal: normalizedPrincipal,
+    visitTenantId: visitTenantId ?? tenantId ?? principalTenantId,
     accessToken,
   }
 }
@@ -95,5 +106,5 @@ function parseDecimal(value: string | null, name: string): string | null {
   if (!/^-?\d+$/.test(normalized)) {
     throw platformError('validation', `请求头 ${name} 必须是整数`)
   }
-  return normalized
+  return canonicalTenantId(normalized)
 }

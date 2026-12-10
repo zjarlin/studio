@@ -11,6 +11,7 @@
  * 订阅鉴权与事件广播都在这里，宿主不需要知道告警业务。
  */
 import { ALARM_TOPIC } from '../socket-protocol.ts'
+import { canonicalTenantId } from '@zjarlin/platform-http-contract/shared'
 
 /** JWT 校验端口：由宿主把 system-auth 的 verifyAccess 绑进来。 */
 export interface AlarmTokenVerifier {
@@ -197,8 +198,14 @@ export class AlarmSocketHub {
 }
 
 function normalizeTenant(value: unknown): string | null {
-  if (value === null || value === undefined || value === '') return null
-  return String(value)
+  if (value === null || value === undefined) return null
+  try {
+    return canonicalTenantId(String(value))
+  } catch {
+    // 鉴权层已把坏令牌收敛为 null；广播载荷里的坏租户也按无租户处理，不能让一条
+    // 脏事件打断同批其它实时帧。
+    return null
+  }
 }
 
 function normalizeUserId(value: unknown): string | null {

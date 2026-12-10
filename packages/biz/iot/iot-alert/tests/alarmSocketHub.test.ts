@@ -42,6 +42,13 @@ const largeTenantVerifier = {
   },
 }
 
+const leadingZeroTenantVerifier = {
+  async verifyAccess(token: string) {
+    if (token !== 'valid') throw new Error('bad token')
+    return { principal: { userId: 1, tenantId: '0002002' } }
+  },
+}
+
 const subscribeFrame = (subscribed = true) =>
   JSON.stringify({ type: ALARM_SUBSCRIBE_TYPE, content: JSON.stringify({ subscribed }) })
 
@@ -62,6 +69,16 @@ describe('告警 WS：鉴权与连接管理', () => {
   test('19 位租户鉴权后仍以字符串返回，不经过 Number 舍入', async () => {
     const hub = new AlarmSocketHub(largeTenantVerifier)
     expect(await hub.authenticate('valid')).toEqual({ tenantId: LARGE_TENANT, userId: '1' })
+  })
+
+  test('前导零租户统一 normalized 后再做广播隔离', async () => {
+    const hub = new AlarmSocketHub(leadingZeroTenantVerifier)
+    expect(await hub.authenticate('valid')).toEqual({ tenantId: '2002', userId: '1' })
+    const socket = new FakeSocket()
+    hub.add(socket, '0002002')
+    hub.handleMessage(socket, subscribeFrame(true))
+    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '42' }, tenantId: '2002' })).toBe(1)
+    expect(hub.broadcast({ type: 'iot.fault-alarm.created', payload: { alarmId: '43' }, tenantId: '0002002' })).toBe(1)
   })
 
   test('add / remove 维护连接数，remove 幂等', () => {
