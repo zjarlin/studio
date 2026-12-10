@@ -769,7 +769,10 @@ export class AssemblyWriteService {
       }
 
       const supplied = cleanId(value.id)
-      const existing = supplied !== null && !supplied.startsWith('draft:')
+      // 图节点主键是 bigint。只有十进制 id 才可能指向已有节点；前端新建连接使用
+      // `draft:<uuid>`，HTTP 调用方也可能给 `events` 这类本地标识。把本地标识送进
+      // PostgreSQL bigint 比较会直接 22P02，而正确语义是按新连接落库。
+      const existing = supplied !== null && /^\d+$/.test(supplied)
         ? await this.nodeOfKind(manager, supplied, 'CONNECTION', tenantId)
         : null
       const nodeId = existing ?? await this.createNode(manager, 'CONNECTION', owner, tenantId)

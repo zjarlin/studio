@@ -619,6 +619,53 @@ describe.skipIf(url === undefined)('装配读侧（真 PostgreSQL）', () => {
 })
 
 describe.skipIf(url === undefined)('装配保存的并发守卫（真 PostgreSQL）', () => {
+  test('本地连接标识不经 bigint 查询，纯原生事件设备可在 PostgreSQL 保存并启用', async () => {
+    await withFixture(async ({ db }) => {
+      const views = new AssemblyViewService(db)
+      const write = new AssemblyWriteService(db, views)
+      const before = await views.view('device', DEVICE, '7')
+      const localConnection = 'events'
+      const draft: AssemblyConfiguration = {
+        ...before.configuration,
+        expectedRevision: before.revision,
+        modelId: null,
+        productId: PRODUCT,
+        protocol: null,
+        connectionId: null,
+        components: [],
+        connections: [{
+          id: localConnection,
+          name: '事件服务器',
+          driverId: 'opcua',
+          protocolCode: 'opcua',
+          connectionString: 'opc.tcp://127.0.0.1:4840',
+          timeoutMillis: 5000,
+          intervalMillis: 5000,
+          enabled: true,
+        }],
+        properties: [],
+        actions: [],
+        events: [{
+          key: 'alarm',
+          connectionId: localConnection,
+          subscription: { address: 'ns=2;s=Events', fields: ['Message', 'Severity'] },
+          intervalMillis: 1000,
+        }],
+        enabled: true,
+      }
+
+      // 旧实现把 `events` 送进 `iot_node.id::bigint`，PostgreSQL 直接报 22P02。
+      const saved = await write.save('device', DEVICE, draft, '7')
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.properties).toEqual([])
+      expect(saved.configuration.events[0]?.subscription?.address).toBe('ns=2;s=Events')
+
+      const read = await views.view('device', DEVICE, '7')
+      expect(read.configuration.enabled).toBe(true)
+      expect(read.configuration.connections[0]?.driverId).toBe('opcua')
+    })
+  })
+
   test('两个并发保存读到同一 revision 时，只有一个提交成功', async () => {
     await withFixture(async ({ db }) => {
       const views = new AssemblyViewService(db)
