@@ -639,13 +639,20 @@ export class RuleStore {
   async claimTelemetryVersion(input: {
     dispatchId: string
     ruleVersionId: string
+    /** 父派发头的当前 claim token；旧快照失去头后不能继续 claim 子版本。 */
+    headClaimToken: string
     claimToken: string
     leaseMillis: number
     tenantId: string | null
     deviceNodeId: string
   }): Promise<'claimed' | 'busy' | 'completed'> {
     if (!decimalId(input.dispatchId) || !decimalId(input.ruleVersionId)) return 'busy'
-    if (input.claimToken === '' || !Number.isFinite(input.leaseMillis) || input.leaseMillis <= 0) {
+    if (
+      input.headClaimToken === ''
+      || input.claimToken === ''
+      || !Number.isFinite(input.leaseMillis)
+      || input.leaseMillis <= 0
+    ) {
       throw new Error('遥测消费租约参数不合法')
     }
     const d = this.dialect
@@ -656,12 +663,17 @@ export class RuleStore {
     const deviceSlot = decimalId(input.deviceNodeId) ? b.add(input.deviceNodeId) : b.add(null)
     const tokenSlot = b.add(input.claimToken)
     const leaseSlot = b.add(Math.ceil(input.leaseMillis))
+    const headDispatchSlot = b.add(input.dispatchId)
+    const headTokenSlot = b.add(input.headClaimToken)
     const { rows } = await this.db.query<Row>(
       d.sql(
         `INSERT INTO iot_rule_telemetry_dispatch_consume(dispatch_id, rule_version_id, tenant_id, `
         + `device_node_id, state, claim_token, lease_until, consumed_at, updated_at) `
-        + `VALUES (${dispatchSlot},${versionSlot},${tenantSlot},${deviceSlot},'CLAIMED',${tokenSlot},`
-        + `${nowPlus(d, leaseSlot)},NULL,${d.nowExpr()}) `
+        + `SELECT ${dispatchSlot},${versionSlot},${tenantSlot},${deviceSlot},'CLAIMED',${tokenSlot},`
+        + `${nowPlus(d, leaseSlot)},NULL,${d.nowExpr()} `
+        + `WHERE EXISTS (SELECT 1 FROM iot_rule_telemetry_dispatch h `
+        + `WHERE h.id=${headDispatchSlot} AND h.claim_token=${headTokenSlot} `
+        + `AND h.dispatched_at IS NULL AND h.lease_until >= ${d.nowExpr()}) `
         + `ON CONFLICT(dispatch_id, rule_version_id) DO UPDATE SET `
         + `tenant_id=excluded.tenant_id, device_node_id=excluded.device_node_id, `
         + `state='CLAIMED', claim_token=excluded.claim_token, lease_until=excluded.lease_until, `

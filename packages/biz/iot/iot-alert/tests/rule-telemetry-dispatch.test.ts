@@ -346,6 +346,53 @@ describe('遥测派发头与版本账本（真实 SQLite）', () => {
     }
   })
 
+  test('父派发头换 token 后，旧快照不能继续 claim 子版本', async () => {
+    const h = harness()
+    try {
+      expect(await h.store.claimTelemetryDispatch({
+        dispatchId: DISPATCH_ID,
+        claimToken: 'first',
+        leaseMillis: 60_000,
+      })).toBe('claimed')
+      expect(await h.store.releaseTelemetryDispatch({
+        dispatchId: DISPATCH_ID,
+        claimToken: 'first',
+      })).toBe(true)
+      expect(await h.store.claimTelemetryDispatch({
+        dispatchId: DISPATCH_ID,
+        claimToken: 'second',
+        leaseMillis: 60_000,
+      })).toBe('claimed')
+
+      expect(await h.store.claimTelemetryVersion({
+        dispatchId: DISPATCH_ID,
+        ruleVersionId: VERSION_ID,
+        headClaimToken: 'first',
+        claimToken: 'stale-version',
+        leaseMillis: 60_000,
+        tenantId: null,
+        deviceNodeId: '3001',
+      })).toBe('busy')
+      expect(consumeRow(h.raw, VERSION_ID)).toBeNull()
+
+      expect(await h.store.claimTelemetryVersion({
+        dispatchId: DISPATCH_ID,
+        ruleVersionId: VERSION_ID,
+        headClaimToken: 'second',
+        claimToken: 'current-version',
+        leaseMillis: 60_000,
+        tenantId: null,
+        deviceNodeId: '3001',
+      })).toBe('claimed')
+      expect(consumeRow(h.raw, VERSION_ID)).toMatchObject({
+        state: 'CLAIMED',
+        claim_token: 'current-version',
+      })
+    } finally {
+      h.dispose()
+    }
+  })
+
   test('两个派发者竞争同一头时只有一个执行，失败结果由补扫下一轮恢复', async () => {
     const h = harness()
     const runs: string[] = []

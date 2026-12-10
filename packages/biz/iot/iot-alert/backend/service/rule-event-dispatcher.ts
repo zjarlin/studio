@@ -224,6 +224,7 @@ export class RuleEventDispatcher {
           const claim = await this.store.claimTelemetryVersion({
             dispatchId,
             ruleVersionId: String(version.id),
+            headClaimToken: dispatchClaimToken,
             claimToken: versionToken,
             leaseMillis: EVENT_CONSUME_LEASE_MILLIS,
             tenantId: event.tenantId,
