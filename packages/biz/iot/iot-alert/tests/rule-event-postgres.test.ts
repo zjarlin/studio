@@ -19,6 +19,7 @@ import { AlarmRepository } from '../backend/service/alarm-repository.ts'
 import { RuleEventDispatcher, type RuleObservedEvent } from '../backend/service/rule-event-dispatcher.ts'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
+import { AlarmReportService } from '../backend/service/alarm-report-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
 const baseUrl = process.env.TS_RULE_PG_URL
@@ -290,6 +291,64 @@ afterAll(async () => {
 const pg = url === undefined ? describe.skip : describe
 
 pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
+  test('告警 records 的 total 与 list 共用快照，不被 count 后的提交撕裂', async () => {
+    const f = await open()
+    const from = Date.parse('2026-12-11T00:00:00Z')
+    const to = Date.parse('2026-12-11T03:00:00Z')
+    const firstId = '900000000000000199'
+    const injectedId = '900000000000000200'
+    await f.db.query(
+      `INSERT INTO iot_fault_alarm(id,create_time,tenant_id,deleted,alarm_time,metric_code)
+       VALUES ($1,now(),$2,0,$3,'level')`,
+      [firstId, TENANT, new Date(from + 60_000).toISOString()],
+    )
+    let injected = false
+    const db = new Proxy(f.db, {
+      get(target, property, receiver) {
+        if (property === 'connection') {
+          return () => {
+            const connection = target.connection()
+            return {
+              ...connection,
+              transaction: async (fn: (session: never) => Promise<unknown>) => connection.transaction(async (session) => {
+                const wrapped = {
+                  ...session,
+                  query: async (sql: string, params?: readonly unknown[]) => {
+                    const result = await session.query(sql, params)
+                    if (!injected && /SELECT COUNT\(\*\) AS total FROM iot_fault_alarm/.test(sql)) {
+                      injected = true
+                      await target.query(
+                        `INSERT INTO iot_fault_alarm(id,create_time,tenant_id,deleted,alarm_time,metric_code)
+                         VALUES ($1,now(),$2,0,$3,'level')`,
+                        [injectedId, TENANT, new Date(from + 120_000).toISOString()],
+                      )
+                    }
+                    return result
+                  },
+                }
+                return fn(wrapped as never)
+              }),
+            }
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const service = new AlarmReportService(db as never, {} as never)
+    const page = await service.records({
+      fromMillis: from,
+      toMillis: to,
+      pageNo: 1,
+      pageSize: 10,
+      tenantId: TENANT,
+    })
+    expect(injected).toBe(true)
+    expect(page.total).toBe('1')
+    expect(page.list).toHaveLength(1)
+    expect(page.list.some((alarm) => alarm.id === injectedId)).toBe(false)
+  })
+
   test('规则 page 的 total 与 list 共用快照，不被 count 后的提交撕裂', async () => {
     const f = await open()
     await seed(f)

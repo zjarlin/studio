@@ -129,28 +129,36 @@ export class AlarmReportService {
     // `to_char(...)` 的别名，未限定会退化成文本排序。
     const orderBy = `iot_fault_alarm.${sortField} ${direction},iot_fault_alarm.id ${direction}`
 
-    const countBinding = d.bindings()
-    const countSql = this.filterSql(query, fromMillis, toMillis, true, countBinding)
-    const countResult = await this.db.query<Row>(
-      d.sql(`SELECT COUNT(*) AS total FROM iot_fault_alarm WHERE ${countSql}`),
-      countBinding.bindings,
-    )
-    const total = countResult.rows[0]?.total === undefined ? '0' : String(countResult.rows[0].total)
+    const outcome = await this.db.connection().transaction(async (session) => {
+      // PostgreSQL 默认 READ COMMITTED 下，count 与分页各取一次快照；两句之间提交一条
+      // 告警时会出现 total 与列表长度不一致。事务首条语句先提升到 REPEATABLE READ。
+      if (!d.isSqlite) {
+        await session.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+      }
+      const countBinding = d.bindings()
+      const countSql = this.filterSql(query, fromMillis, toMillis, true, countBinding)
+      const countResult = await session.query<Row>(
+        d.sql(`SELECT COUNT(*) AS total FROM iot_fault_alarm WHERE ${countSql}`),
+        countBinding.bindings,
+      )
+      const total = countResult.rows[0]?.total === undefined ? '0' : String(countResult.rows[0].total)
 
-    // 计数与分页共用同一份绑定值，但占位符必须重新编号：PG 的 $n 不能复用。
-    const pageBinding = d.bindings()
-    const pageWhere = this.filterSql(query, fromMillis, toMillis, true, pageBinding)
-    const offset = (query.pageNo - 1) * query.pageSize
-    const pageSql = d.sql(
-      `SELECT ${d.idColumn('id', 'id')}, ${d.timestampText('alarm_time')}, `
-      + `${d.timestampText('recover_time')}, metric_code, metric_name, `
-      + `alarm_level, alarm_type, alarm_content, process_status, ${d.idColumn('device_id', 'device_id')} `
-      + `FROM iot_fault_alarm WHERE ${pageWhere} ORDER BY ${orderBy} LIMIT ${pageBinding.add(query.pageSize)} OFFSET ${pageBinding.add(offset)}`,
-    )
-    const pageResult = await this.db.query<Row>(pageSql, pageBinding.bindings)
+      // 计数与分页共用同一份绑定值，但占位符必须重新编号：PG 的 $n 不能复用。
+      const pageBinding = d.bindings()
+      const pageWhere = this.filterSql(query, fromMillis, toMillis, true, pageBinding)
+      const offset = (query.pageNo - 1) * query.pageSize
+      const pageSql = d.sql(
+        `SELECT ${d.idColumn('id', 'id')}, ${d.timestampText('alarm_time')}, `
+        + `${d.timestampText('recover_time')}, metric_code, metric_name, `
+        + `alarm_level, alarm_type, alarm_content, process_status, ${d.idColumn('device_id', 'device_id')} `
+        + `FROM iot_fault_alarm WHERE ${pageWhere} ORDER BY ${orderBy} LIMIT ${pageBinding.add(query.pageSize)} OFFSET ${pageBinding.add(offset)}`,
+      )
+      const pageResult = await session.query<Row>(pageSql, pageBinding.bindings)
+      return { total, pageResult }
+    })
     return {
-      list: pageResult.rows.map((row) => recordOf(row, d)),
-      total,
+      list: outcome.pageResult.rows.map((row) => recordOf(row, d)),
+      total: outcome.total,
     }
   }
 

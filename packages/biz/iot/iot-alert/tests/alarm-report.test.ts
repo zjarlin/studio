@@ -51,12 +51,18 @@ function memoryDb(): Database {
 }
 
 function serviceOf(db: Database, assets: readonly ScadaAssetView[] = []): AlarmReportService {
+  const execute = async (sql: string, params: readonly unknown[] = []) => {
+    const rows = db.prepare(sql).all(...(params as never[])) as Record<string, unknown>[]
+    return { rows, rowCount: rows.length }
+  }
   const grm = {
-    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-    query: async (sql: string, params: readonly unknown[] = []) => {
-      const rows = db.prepare(sql).all(...(params as never[])) as Record<string, unknown>[]
-      return { rows, rowCount: rows.length }
-    },
+    connection: () => ({
+      dialect: 'sqlite' as const,
+      placeholder: 'positional' as const,
+      transaction: async (fn: (session: { query: typeof execute }) => Promise<unknown>) =>
+        await fn({ query: execute }),
+    }),
+    query: execute,
   }
   const scada = {
     state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets, layout: {} }),
@@ -352,12 +358,21 @@ describe('告警报表 PostgreSQL 时间投影', () => {
    */
   test('records 用 to_char 输出 UTC 微秒文本，排序仍按真实时间列', async () => {
     const statements: { sql: string; params: readonly unknown[] }[] = []
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      if (sql.startsWith('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')) {
+        return { rows: [] as Record<string, unknown>[], rowCount: 0 }
+      }
+      statements.push({ sql, params })
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 }
+    }
     const grm = {
-      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        statements.push({ sql, params })
-        return { rows: [], rowCount: 0 }
-      },
+      connection: () => ({
+        dialect: 'postgres' as const,
+        placeholder: 'numbered' as const,
+        transaction: async (fn: (session: { query: typeof execute }) => Promise<unknown>) =>
+          await fn({ query: execute }),
+      }),
+      query: execute,
     }
     const scada = { state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets: [], layout: {} }) }
     const service = new AlarmReportService(grm as never, scada as never)
