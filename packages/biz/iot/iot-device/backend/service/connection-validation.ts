@@ -274,6 +274,9 @@ export function validateEnabledEventBindings(
       }
       if (isOpcUaConnection(connection)) {
         try {
+          // 事件源就是 EventNotifier 的 NodeId。与属性地址共用同一个纯解析器，
+          // 非法值必须在保存期拒绝，不能留给 worker 每轮退避重试。
+          parseNodeId(subscription.address)
           for (const field of subscription.fields) opcUaEventBrowsePath(field)
         } catch (error) {
           throw businessError(400, `OPC UA 事件订阅不合法：${event.key}，${errorMessage(error)}`)

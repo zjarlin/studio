@@ -121,6 +121,16 @@ describe('启用装配的事件绑定形状', () => {
 
   test('OPC UA 空浏览路径段在保存期拒绝，多级字段与 ConditionId 放行', () => {
     expect(() => validate([event({
+      key: 'bad-node-id',
+      connectionId: 'conn-1',
+      subscription: { address: 'not-a-node-id', fields: [] },
+    })])).toThrow('OPC UA 事件订阅不合法：bad-node-id')
+    expect(() => validate([event({
+      key: 'padded-node-id',
+      connectionId: 'conn-1',
+      subscription: { address: ' ns=2;s=Events ', fields: [] },
+    })])).toThrow('OPC UA 事件订阅不合法：padded-node-id')
+    expect(() => validate([event({
       key: 'bad-browse',
       connectionId: 'conn-1',
       subscription: { address: 'ns=2;s=Events', fields: ['Message/'] },
