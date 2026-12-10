@@ -41,6 +41,7 @@ import type { Db, PageOrder, TableFilter } from '@zjarlin/grm-db/backend'
 import { GRM_DB } from '@zjarlin/grm-db/backend'
 import { grmContractSource, LowcodeContractResolver } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec } from '../model/contract-spec.ts'
+import { canonicalTenantId } from '../model/tenant-id.ts'
 import { SIMPLE_LIST_SEMANTICS } from '../model/contract-spec.ts'
 import { scopeFiltersOf, type Conditions, filtersOf } from '../model/contract-conditions.ts'
 import { contractFiltersOf } from '../model/contract-filters.ts'
@@ -133,6 +134,7 @@ export class ContractReadService {
     conditions: Conditions,
     tenantId: string | null,
   ): Promise<ContractPage> {
+    tenantId = canonicalTenantId(tenantId)
     const filters: readonly TableFilter[] = [
       ...filtersOf(spec, conditions, tenantId),
       ...scopeFiltersOf(spec, tenantId),
@@ -184,6 +186,7 @@ export class ContractReadService {
     conditions: Conditions,
     tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
+    tenantId = canonicalTenantId(tenantId)
     const semantics = SIMPLE_LIST_SEMANTICS[spec.modelCode]
     if (semantics !== undefined) {
       return await this.handWrittenSimpleList(spec, semantics, tenantId)
@@ -224,6 +227,7 @@ export class ContractReadService {
     semantics: { readonly property: string; readonly equals: number },
     tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
+    tenantId = canonicalTenantId(tenantId)
     const rows = await this.rows(
       spec,
       [
@@ -243,6 +247,7 @@ export class ContractReadService {
     id: string,
     tenantId: string | null,
   ): Promise<Record<string, unknown> | null> {
+    tenantId = canonicalTenantId(tenantId)
     const rows = await this.rows(
       spec,
       [{ kind: 'equals', property: 'id', value: id }, ...scopeFiltersOf(spec, tenantId)],
@@ -277,6 +282,7 @@ export class ContractReadService {
     conditions: Conditions,
     tenantId: string | null,
   ): Promise<readonly Record<string, unknown>[]> {
+    tenantId = canonicalTenantId(tenantId)
     const rows = await this.rows(
       spec,
       [...filtersOf(spec, conditions, tenantId), ...scopeFiltersOf(spec, tenantId)],

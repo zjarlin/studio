@@ -49,6 +49,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec, QueryField } from './contract-spec.ts'
 import { ASSOCIATION_MODELS, ASSOCIATION_SCOPE } from './declaration.ts'
+import { canonicalTenantId } from './tenant-id.ts'
 
 /** `page` / 六别名 / 导出共用的条件输入形状（`?k=v` 展开）。 */
 export type Conditions = Readonly<Record<string, readonly string[]>>
@@ -92,6 +93,7 @@ export function filtersOf(
   conditions: Conditions,
   tenantId: string | null,
 ): readonly TableFilter[] {
+  tenantId = canonicalTenantId(tenantId)
   const simple: QueryFilterSpec[] = []
   const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
   const nestedFilters: TableFilter[] = []
@@ -166,6 +168,7 @@ export function scopeFiltersOf(
   spec: ContractCrudSpec,
   tenantId: string | null,
 ): readonly TableFilter[] {
+  tenantId = canonicalTenantId(tenantId)
   const filters: TableFilter[] = []
   // `deleted <> 1`（不是 `= 0`，也不是 `is null or <> 1`）：理由见
   // `grm-db` 的 `TableFilter` 注释与 `TABLE_SCOPE` 文件头。

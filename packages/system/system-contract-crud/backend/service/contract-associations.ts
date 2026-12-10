@@ -49,6 +49,7 @@ import {
   sceneRuleViewOf,
   thingModelViewOf,
 } from '../model/declaration.ts'
+import { canonicalTenantId } from '../model/tenant-id.ts'
 
 /** 读侧服务需要的那几位。 */
 export type AssociationDb = Pick<Db, 'selects'>
@@ -453,7 +454,7 @@ function inScope(
   if (scope.tenant !== null && tenantId !== null) {
     const value = row[scope.tenant]
     if (value === null || value === undefined) return false
-    if (String(value) !== String(tenantId)) return false
+    if (canonicalTenantId(String(value)) !== canonicalTenantId(tenantId)) return false
   }
   return true
 }

@@ -1148,6 +1148,33 @@ describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () =
     expect(String(stored?.processorId)).toBe(ownProcessor)
   }, 60_000)
 
+  test('租户号前导零在读、写、关联路径上按同一 bigint 身份处理', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, {
+      alarmContent: 'zzleading-tenant',
+    })
+    const id = String(created.id)
+
+    expect(await read.findOne(spec, id, '02002')).toMatchObject({
+      id,
+      tenantId: '2002',
+      alarmContent: 'zzleading-tenant',
+    })
+    const page = await read.page(spec, 1, -1, {}, '02002')
+    expect(page.list.some((row) => String(row.id) === id)).toBe(true)
+    expect((await read.listByCondition(spec, { alarmContent: 'zzleading-tenant' }, '02002'))
+      .map((row) => row.id)).toEqual([id])
+
+    expect(await harness.write.update(adminContext('02002'), spec, {
+      id,
+      alarmContent: 'zzleading-updated',
+    })).toBe(1)
+    expect(await harness.write.upsert(adminContext('0002002'), spec, {
+      id,
+      alarmContent: 'zzleading-upserted',
+    })).toMatchObject({ alarmContent: 'zzleading-upserted', tenantId: '2002' })
+  }, 60_000)
+
   test('`delete` 别人的行 → `false`（JVM 两侧一致：回 false，不动库）', async () => {
     const spec = specOfCode('iotFaultAlarm')
     const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zzd2' })

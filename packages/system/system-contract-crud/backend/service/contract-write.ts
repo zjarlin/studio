@@ -107,6 +107,7 @@ import type { ContractCrudSpec, ContractProperty } from '../model/contract-spec.
 import { ContractWriteRule } from '../model/contract-write-rule.ts'
 import type { ContractWritePhase, ContractWriteValues } from '../model/contract-write-rule.ts'
 import { ASSOCIATION_MODELS } from '../model/declaration.ts'
+import { canonicalTenantId } from '../model/tenant-id.ts'
 import { writeRowOf } from '../model/contract-rows.ts'
 import type { ContractCrudCatalog } from './contract-catalog.ts'
 import { ContractCatalogHolder } from '../contract-snapshot.ts'
@@ -427,7 +428,7 @@ export class ContractWriteService {
     this.requireBusinessRules(spec, draft)
     await this.validate(spec, 'CREATE', draft)
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     const now = currentTimestamp()
     const id = legacyBodyLong(body, 'id') ?? legacyIdGenerator.next()
 
@@ -504,7 +505,7 @@ export class ContractWriteService {
   ): Promise<number> {
     if (rows.length === 0) return 0
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     // 时间戳**整批取一次**：`importRows` 里每一行建的是同一批 `createdEntity`，
     // 逐行 `currentTimestamp()` 会在跨秒时给出一批不同的 `create_time`。
     const now = currentTimestamp()
@@ -662,7 +663,7 @@ export class ContractWriteService {
     this.requireBusinessRules(spec, draft)
     await this.validate(spec, 'CREATE', draft)
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     const now = currentTimestamp()
     const submittedId = legacyBodyLong(body, 'id') ?? null
     const edges = this.edgeValuesOf(spec, body)
@@ -783,7 +784,7 @@ export class ContractWriteService {
       throw new Error('更新时缺少主键，无法执行 UPDATE_ONLY')
     }
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     const now = currentTimestamp()
     const patch: Draft = new Map<string, unknown>(submitted)
     // `deleted` 提交什么都不算：`withWriteContext` 恒覆盖成 0（实测 `2` → 库 0）。
@@ -910,7 +911,7 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     ids: readonly string[],
   ): Promise<boolean> {
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     let visible: readonly string[] = []
     await this.db.transaction(async (session) => {
       // 可见性过滤也要在锁内：事务外算出的 id 列表在 DELETE 之前可能已被另一个
