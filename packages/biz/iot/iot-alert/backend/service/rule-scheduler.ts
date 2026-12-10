@@ -166,18 +166,23 @@ export class RuleScheduler {
         }
       }
       if (this.notifications !== undefined && this.alarms !== undefined) {
-        const repeatTenants = await this.alarms.repeatTenants()
-        for (const tenantId of repeatTenants) {
-          try {
-            await this.notifications.dispatchDueRepeats(
-              tenantId,
-              100,
-              (error, eventId) => this.onError?.(error, `notification-repeat:${eventId}`),
-            )
-          } catch (error) {
-            // 重复提醒失败不能回滚已经完成的规则复判，但必须留下诊断，下一轮继续。
-            this.onError?.(error, 'notification-repeat')
+        try {
+          const repeatTenants = await this.alarms.repeatTenants()
+          for (const tenantId of repeatTenants) {
+            try {
+              await this.notifications.dispatchDueRepeats(
+                tenantId,
+                100,
+                (error, eventId) => this.onError?.(error, `notification-repeat:${eventId}`),
+              )
+            } catch (error) {
+              // 单租户失败不能回滚已经完成的规则复判，但必须留下诊断，下一轮继续。
+              this.onError?.(error, 'notification-repeat')
+            }
           }
+        } catch (error) {
+          // 关闭竞态时租户枚举可能撞到已释放连接；旁路任务失败不能覆盖本轮复判结论。
+          this.onError?.(error, 'notification-repeat')
         }
       }
       return { scanned, executed, failed }
