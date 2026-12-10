@@ -183,6 +183,18 @@ describe('EVENT 事件触发派发', () => {
     expect(runs[0]).toMatchObject({
       versionId: 'v-product', mode: 'EVENT', nodeIds: ['3001'], limit: 10_000,
     })
+
+    const telemetryBase = dsl(['EVENT'], 'device.telemetry.temperature')
+    const telemetryProductDsl: RuleDsl = {
+      ...telemetryBase,
+      scope: { rootFact: 'product' },
+      when: { ...telemetryBase.when, source: 'product' },
+    }
+    const telemetryHarness = harness([{ id: 'v-product-telemetry', dsl: telemetryProductDsl }])
+    await telemetryHarness.dispatcher.dispatch(event)
+    expect(telemetryHarness.runs[0]).toMatchObject({
+      versionId: 'v-product-telemetry', mode: 'EVENT', nodeIds: ['3001'], limit: 10_000,
+    })
   })
 
   test('推送样本作为本次 EVENT 事实覆盖，轮询事件仍由聚合 latest 提供', async () => {

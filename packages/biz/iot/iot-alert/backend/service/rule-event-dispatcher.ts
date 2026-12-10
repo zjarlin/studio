@@ -241,7 +241,8 @@ export class RuleEventDispatcher {
           to: '',
           mode: 'EVENT',
           nodeIds: [event.nodeId],
-          limit: 20,
+          // 产品根对象会展开到完整成员集合，固定 20 台会截断聚合分母。
+          limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
           ...(facts === undefined ? {} : { facts }),
           tenantId: event.tenantId,
         })
