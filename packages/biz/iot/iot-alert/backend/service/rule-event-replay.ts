@@ -483,9 +483,19 @@ export class RuleEventReplayScanner {
     return selected
   }
 
-  /** 重试通道按编号读取；这些行即使已被其他实例标完成，也由参数化 SQL 一并读出。 */
+  /**
+   * 重试通道按编号读取，同时重新应用持久完成条件。
+   *
+   * 本地失败编号可能在两轮之间已被另一个实例成功派发并写入完成标记。只按编号
+   * 重读会把该事件再次交给当前规则集合，使之后发布的版本追溯执行历史事件。
+   * 完成行不返回、调用方随后的清理逻辑会移除本地重试项；失败与延后行保持 NULL，
+   * 下一轮仍继续重试。
+   */
   private async readByIds(ids: readonly string[]): Promise<Record<string, unknown>[]> {
-    const filters: FieldFilter[] = [{ kind: 'oneOf', property: 'id', value: [...ids] }]
+    const filters: FieldFilter[] = [
+      { kind: 'oneOf', property: 'id', value: [...ids] },
+      PENDING_EVENT_FILTER,
+    ]
     return await this.db.queries<Record<string, unknown>>(OBSERVED_EVENT, OBSERVED_EVENT_PROPERTIES).range({
       filters,
       orders: [{ property: 'id', direction: 'asc' }],

@@ -40,13 +40,28 @@ interface FakeDb {
   readonly marks: string[]
 }
 
-/** 最小条件解释器：结构化 `isNull` filter 与可选的 `id > afterId` where。 */
+/** 最小条件解释器：`isNull` / `oneOf(id)` filter 与可选的 `id > afterId` where。 */
 function pendingMatches(
   filters: readonly unknown[] | undefined,
   where: unknown,
   row: FakeRow,
 ): boolean {
-  if (!idsFromPendingFilter(filters).every(() => row.ruleDispatchedAt === null)) return false
+  let pending: boolean | undefined
+  let ids: readonly string[] | undefined
+  for (const raw of filters ?? []) {
+    const filter = raw as { kind?: string; property?: string; value?: unknown }
+    if (filter.kind === 'isNull' && filter.property === 'ruleDispatchedAt') {
+      pending = true
+      continue
+    }
+    if (filter.kind === 'oneOf' && filter.property === 'id' && Array.isArray(filter.value)) {
+      ids = filter.value.map(String)
+      continue
+    }
+    throw new Error(`测试桩不认识补扫 filters：${JSON.stringify(filters)}`)
+  }
+  if (pending === true && row.ruleDispatchedAt !== null) return false
+  if (ids !== undefined && !ids.includes(String(row.id))) return false
   if (where === undefined) return true
   if (typeof where !== 'function') throw new Error('补扫的 where 不是条件构造器')
   const table = {
@@ -78,10 +93,7 @@ function dbOf(input: ReadonlyArray<Record<string, unknown>>): FakeDb {
   const port = {
     async range(options: { filters?: readonly unknown[]; where?: unknown; limit: number }) {
       calls.push({ where: options.where, limit: options.limit })
-      const ids = idsFromFilters(options.filters)
-      const candidates = ids === null
-        ? rows.filter((row) => pendingMatches(options.filters, options.where, row))
-        : rows.filter((row) => ids.includes(String(row.id)))
+      const candidates = rows.filter((row) => pendingMatches(options.filters, options.where, row))
       return candidates
         .sort((left, right) => compareDecimalIds(String(left.id), String(right.id)))
         .slice(0, options.limit) as never
@@ -270,6 +282,28 @@ describe('已提交事件补扫（持久派发标记）', () => {
     expect(fake.marks).toEqual(['9007199254740993', '9007199254740994'])
   })
 
+  test('本地失败项已被其它实例完成时，重试通道不再派发之后发布的新规则', async () => {
+    const fake = dbOf([ROWS[0]!])
+    const dispatcher = new RecordingDispatcher()
+    dispatcher.resultOverride = { scanned: 1, executed: 0, failed: 1 }
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 10 }
+
+    const first = await scanner.tick(options)
+    expect(first.replayed).toBe(1)
+    expect(dispatcher.batches).toHaveLength(1)
+
+    // 另一个实例在 A 的下一轮之前成功派发；随后发布的新规则只能影响之后的事件。
+    fake.rows[0]!.ruleDispatchedAt = 1
+    dispatcher.resultOverride = { scanned: 1, executed: 1, failed: 0 }
+    const second = await scanner.tick(options)
+
+    expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
+    expect(dispatcher.batches).toHaveLength(1)
+    const pendingIds = (scanner as unknown as { pendingEventIds: Set<string> }).pendingEventIds
+    expect(pendingIds.has(String(ROWS[0]!.id))).toBe(false)
+  })
+
   test('首条永久失败时环形游标仍发现后续事件', async () => {
     const fake = dbOf([
       { ...ROWS[0]!, id: '1' },
@@ -426,29 +460,6 @@ describe('补扫关闭等待在途轮次', () => {
     expect((errors[0] as Error).message).toBe('在途读取失败')
   })
 })
-
-/** 重试通道的 `oneOf(id)`：其余 filters 形状（发现通道的 isNull）交给调用方解释。 */
-function idsFromFilters(filters: readonly unknown[] | undefined): string[] | null {
-  if (filters === undefined || filters.length === 0) return null
-  const filter = filters[0] as { kind?: string; property?: string; value?: unknown }
-  if (filter.kind === 'isNull' && filter.property === 'ruleDispatchedAt') return null
-  if (filter.kind !== 'oneOf' || filter.property !== 'id' || !Array.isArray(filter.value)) {
-    throw new Error(`测试桩不认识补扫 filters：${JSON.stringify(filters)}`)
-  }
-  return filter.value.map(String)
-}
-
-/** 发现通道的唯一 filter 必须是 `ruleDispatchedAt IS NULL`；返回占位数组仅供 every 表达。 */
-function idsFromPendingFilter(filters: readonly unknown[] | undefined): readonly [true] | never[] {
-  if (filters === undefined || filters.length !== 1) {
-    throw new Error(`发现通道必须只有一条 isNull filter：${JSON.stringify(filters)}`)
-  }
-  const filter = filters[0] as { kind?: string; property?: string }
-  if (filter.kind !== 'isNull' || filter.property !== 'ruleDispatchedAt') {
-    throw new Error(`发现通道 filter 必须是 ruleDispatchedAt IS NULL：${JSON.stringify(filter)}`)
-  }
-  return [true]
-}
 
 /** 十进制编号比较：测试桩按与生产相同的规则排序。 */
 function compareDecimalIds(left: string, right: string): number {
