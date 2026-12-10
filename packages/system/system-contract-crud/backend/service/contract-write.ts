@@ -707,7 +707,13 @@ export class ContractWriteService {
         tenantId,
         now,
       )
-      await this.runBeforeWrite(spec, 'upsert', values)
+      // beforeUpsert 看到的是「库内旧值 ∪ 本次补丁 ∪ 拦截器」的整行，而响应仍只
+      // 使用提交值与拦截器。否则省略 capabilityKey 的绑定 UPSERT 会让安全规则
+      // 把专有行误认成通用行，最终写出能力键与配置不匹配的数据。
+      const ruleValues = this.rulesOf(spec).length === 0
+        ? values
+        : await this.mergedRowOf(session, spec, existing.id, new Map(Object.entries(update)))
+      await this.runBeforeWrite(spec, 'upsert', ruleValues)
       if (Object.keys(update).length > 0) {
         await this.db
           .updatesIn(session, modelNameOf(spec))

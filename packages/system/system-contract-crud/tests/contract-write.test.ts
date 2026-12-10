@@ -1339,6 +1339,41 @@ describe('绑定表的写侧：jsonb 配置列与 `capabilityKey` 缺席', () =>
     expect(Number(stored?.status)).toBe(0)
   }, 60_000)
 
+  test('已有行 UPSERT 的业务规则看到库内未提交列，响应仍只含本次补丁', async () => {
+    const spec = specOfCode('iotDriverBinding')
+    const created = await harness.write.create(adminContext(), spec, {
+      ownerNodeId: '9306',
+      status: 1,
+      capabilityKey: 'MODBUS_TCP',
+      capabilityVersion: '1.0.0',
+      configuration: { transport: 'TCP', endpoint: 'tcp://127.0.0.1:502' },
+    })
+    const id = String(created.id)
+    const seen: Array<{ readonly phase: string; readonly values: ContractWriteValues }> = []
+    class MergeProbeRule extends ContractWriteRule {
+      readonly id = 'contract-write-test.merge-probe'
+      readonly models = ['iotDriverBinding'] as const
+
+      override beforeWrite(phase: ContractWritePhase, values: ContractWriteValues): void {
+        seen.push({ phase, values })
+      }
+    }
+    const write = ContractWriteService.of(database.db, harness.catalog, [new MergeProbeRule()])
+    const response = await write.upsert(adminContext(), spec, {
+      id,
+      ownerNodeId: '9306',
+      configuration: { transport: 'MQTT' },
+    })
+
+    const upsertView = seen.find((item) => item.phase === 'upsert')?.values
+    expect(upsertView?.get('capabilityKey')).toBe('MODBUS_TCP')
+    expect(upsertView?.get('capabilityVersion')).toBe('1.0.0')
+    expect(upsertView?.get('status')).toBe(1)
+    expect(upsertView?.get('configuration')).toBeTruthy()
+    expect(response).not.toHaveProperty('capabilityKey')
+    expect(response).not.toHaveProperty('capabilityVersion')
+  }, 60_000)
+
   test('两张表的 `deleted` / 幂等 / 已删行不可写与其余模型同一份实现', async () => {
     for (const [modelCode, extra] of [
       ['iotDriverBinding', { ownerNodeId: '9303', status: 1, configuration: { transport: 'MQTT' } }],
