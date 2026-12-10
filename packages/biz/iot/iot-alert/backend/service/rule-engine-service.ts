@@ -402,17 +402,17 @@ export class RuleEngineService {
     context: EvaluationContext,
     reason: string,
   ): Promise<number> {
-    const deviceId = context.rootObjectId
-    if (!/^\d+$/.test(deviceId)) return 0
+    const deviceId = deviceIdOfRoot(context.rootObjectId)
     const d = this.dialect
     const tenantId = version.tenantId ?? context.tenantId ?? null
     const b = d.bindings()
     // 告警归属必须与规则的有效租户完全一致：A 租户的同规则回落不能恢复
     // B 租户的活动告警，历史 NULL 行也不能被非空租户顺手认领。
+    const devicePredicate = deviceId === null ? 'device_id IS NULL' : `device_id = ${b.add(deviceId)}`
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, alarm_status FROM iot_fault_alarm `
-        + `WHERE rule_code = ${b.add(version.ruleCode)} AND device_id = ${b.add(deviceId)} `
+        + `WHERE rule_code = ${b.add(version.ruleCode)} AND ${devicePredicate} `
         + `AND deleted = 0 AND ${d.exactTenantOf('iot_fault_alarm', tenantId, b)} `
         + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
       ),
@@ -510,8 +510,7 @@ export class RuleEngineService {
     result: { readonly facts: Readonly<Record<string, unknown>> },
     actionId: string,
   ): Promise<boolean> {
-    const deviceId = context.rootObjectId
-    if (!/^\d+$/.test(deviceId)) return false
+    const deviceId = deviceIdOfRoot(context.rootObjectId)
     const d = this.dialect
     // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
     // 活动告警不能挡住 B 租户创建同规则同设备的告警。
@@ -553,9 +552,9 @@ export class RuleEngineService {
         )
       }
       const b = d.bindings()
-      // 参数必须按 SQL 出现顺序绑定：rule_code → device_id → 租户。
+      // 参数必须按 SQL 出现顺序绑定：rule_code → device_id（非空时）→ 租户。
       const ruleCodeSlot = b.add(version.ruleCode)
-      const deviceIdSlot = b.add(deviceId)
+      const devicePredicate = deviceId === null ? 'device_id IS NULL' : `device_id = ${b.add(deviceId)}`
       const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, b)
       // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
       // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
@@ -565,7 +564,7 @@ export class RuleEngineService {
       const existing = await session.query<{ readonly n: unknown }>(
         d.sql(
           `SELECT COUNT(*) AS n FROM iot_fault_alarm `
-          + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
+          + `WHERE rule_code = ${ruleCodeSlot} AND ${devicePredicate} `
           + `AND deleted = 0 AND ${tenantSlot} `
           + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL) `
           + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
@@ -615,7 +614,10 @@ export class RuleEngineService {
       eventId: alarmId,
       ...(tenantId === null ? {} : { tenantId }),
       level,
-      labels: { ruleCode: version.ruleCode, deviceId },
+      labels: {
+        ruleCode: version.ruleCode,
+        ...(deviceId === null ? {} : { deviceId }),
+      },
       variables: {
         alarmContent: message,
         deviceName: context.rootObjectName,
@@ -653,10 +655,12 @@ export class RuleEngineService {
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
   ): Promise<{ contexts: EvaluationContext[]; estimatedTelemetryPoints: number }> {
     const d = this.dialect
-    // 设备查询只能服务设备事实来源。目录允许 product 来源，但产品聚合的查询
-    // 尚未接入；若继续复用设备查询，页面会得到一份“看起来成功”的错误结论。
-    if (compiled.dsl.scope.rootFact !== 'device' || compiled.dsl.when.source !== 'device') {
-      throw new Error('当前运行时尚未接入该事实来源，不能使用设备查询代替')
+    const rootFact = compiled.dsl.scope.rootFact
+    const source = compiled.dsl.when.source
+    const deviceSource = rootFact === 'device' && source === 'device'
+    const productSource = rootFact === 'product' && source === 'product'
+    if (!deviceSource && !productSource) {
+      throw new Error(`当前运行时尚未接入事实来源 ${source}，不能使用设备查询代替`)
     }
     if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) {
       throw new Error('模拟对象数必须在 1 到 10000 之间')
@@ -715,13 +719,16 @@ export class RuleEngineService {
     // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
     // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
     // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
-    const productNames = new Map<string, { name: string | null; category: string | null }>()
+    const productRelations = new Map<string, ProductRelation>()
     if (rows.length > 0) {
       const pb = d.bindings()
       const productNodes = rows.map((row) => pb.add(String(row.node_id ?? '')))
       const products = await this.db.query<Row>(
-        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, p.name AS product_name, `
-        + `pc.name AS category_name FROM base_node_relation r `
+        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, `
+        + `${d.idColumn('pn.id', 'product_node_id')}, `
+        + `${d.idColumn('p.id', 'product_id')}, p.name AS product_name, `
+        + `p.product_key AS product_key, pc.name AS category_name `
+        + `FROM base_node_relation r `
         + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
         + `JOIN iot_product p ON p.id = pn.source_id `
         + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
@@ -731,8 +738,11 @@ export class RuleEngineService {
       for (const row of products.rows) {
         const nodeId = String(row.node_id ?? '')
         if (nodeId === '') continue
-        productNames.set(nodeId, {
+        productRelations.set(nodeId, {
+          nodeId: String(row.product_node_id ?? ''),
+          id: nullableText(row.product_id),
           name: nullableText(row.product_name),
+          key: nullableText(row.product_key),
           category: nullableText(row.category_name),
         })
       }
@@ -857,22 +867,17 @@ export class RuleEngineService {
     }
 
     // 聚合规则的来源是“本规则作用对象集合”，不是当前遍历到的这一台设备。
-    // `when.source` 在目录里只有 device 一项，产品选择在查询侧已展开成成员设备；
-    // 因此一次装载的 `rows` 就是聚合集合。`items` 用整批设备构造一次，供每个
-    // 根对象上下文共享：每台设备各自只装自己会让 MATCH_RATIO 退化成 0 或 1，
-    // 多设备比例永远无法表达。告警归属仍由每个上下文自己的 rootObjectId 决定，
-    // 与冻结 Kotlin 的 episode / 告警落点一致。
-    // 作用对象过滤（历史草稿里的 scope.filter / filterExpression）也是集合边界：
-    // 被过滤掉的设备不能因为“数据库里扫到了”就进入聚合。逐设备求值时这条谓词
-    // 由 evaluate() 对根 facts 执行，集合上下文没有逐设备入口，必须先过滤成员。
-    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productNames, telemetry)))
+    // 产品与设备选择都在查询侧展开成成员设备；items 用成员设备构造，才能让
+    // MATCH_RATIO 表达多设备比例。作用对象过滤也是集合边界：被 filter 排除的
+    // 设备不能进入聚合，必须先对成员 facts 求值。
+    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productRelations, telemetry)))
     const aggregateItems: EvaluationItem[] = aggregateRows.map((row) => ({
       id: String(row.device_id ?? ''),
       name: String(row.name ?? ''),
       // 事件事实覆盖只属于本次触发的根对象。若把它扩进整批 items，一次事件
       // 会把集合里其它设备也算成命中。条目用与根上下文相同的设备事实，但不带
       // 一次性覆盖；根上下文自己的 facts 已包含覆盖。
-      facts: deviceFactsOf(row, productNames, telemetry),
+      facts: deviceFactsOf(row, productRelations, telemetry),
       samples: windowSamples.get(String(row.node_id ?? '')) ?? [],
     }))
     // 基线 item 与 Kotlin 一样覆盖整批设备，每台即使没有采样也保留空 samples。
@@ -881,19 +886,64 @@ export class RuleEngineService {
       : aggregateRows.map((row) => baselineItemOf(
         row,
         baselineTelemetry.get(String(row.node_id ?? '')) ?? [],
-        productNames.get(String(row.node_id ?? '')),
+        productRelations.get(String(row.node_id ?? '')),
       ))
-    // 单事实条件按设备逐台判定；聚合规则的集合是整批作用对象，逐设备重复
-    // 求值会让同一个集合命中写出 N 条告警。这里把聚合收敛成一个集合级上下文：
-    // 根对象取首个成员（既是告警落点，也是模板里的对象名），items 仍是整批。
+    const aggregateItemByNode = new Map<string, EvaluationItem>()
+    const baselineItemByNode = new Map<string, EvaluationItem>()
+    aggregateRows.forEach((row, index) => {
+      const nodeId = String(row.node_id ?? '')
+      const item = aggregateItems[index]
+      if (item !== undefined) aggregateItemByNode.set(nodeId, item)
+      const baselineItem = baselineAggregateItems[index]
+      if (baselineItem !== undefined) baselineItemByNode.set(nodeId, baselineItem)
+    })
     if (compiled.dsl.when.type === 'AGGREGATE' && aggregateRows.length > 0) {
+      if (productSource) {
+        // 产品维度：每个 PRODUCT 边对应的产品一个上下文，item 是它的成员设备。
+        // 没有产品边的设备不进入产品集合，不能用“首个设备”冒充产品根对象。
+        const groups = new Map<string, { product: ProductRelation; rows: Row[] }>()
+        for (const row of aggregateRows) {
+          const product = productRelations.get(String(row.node_id ?? ''))
+          if (product === undefined || product.nodeId === '') continue
+          const group = groups.get(product.nodeId) ?? { product, rows: [] }
+          group.rows.push(row)
+          groups.set(product.nodeId, group)
+        }
+        return {
+          contexts: [...groups.values()].map(({ product, rows: members }) => {
+            const representative = members[0] as Row
+            return {
+              // 产品不是设备；前缀保证后续告警不会把产品节点编号写进 device_id。
+              rootObjectId: `product:${product.id ?? product.nodeId}`,
+              rootObjectName: product.name ?? `产品 ${product.nodeId}`,
+              tenantId: representative.tenant_id === null || representative.tenant_id === undefined
+                ? null
+                : String(representative.tenant_id),
+              facts: productScopeFactsOf(product, members.length),
+              items: members.flatMap((row) => {
+                const item = aggregateItemByNode.get(String(row.node_id ?? ''))
+                return item === undefined ? [] : [item]
+              }),
+              baselineItems: baselineWindow === null
+                ? []
+                : members.flatMap((row) => {
+                  const item = baselineItemByNode.get(String(row.node_id ?? ''))
+                  return item === undefined ? [] : [item]
+                }),
+              baselineAvailable: baselineWindow !== null,
+            }
+          }),
+          estimatedTelemetryPoints: estimatedTelemetryPoints + baselineTelemetryPoints,
+        }
+      }
+      // 设备维度聚合同样收敛成一个集合级上下文，避免逐设备重复写同类告警。
       const first = aggregateRows[0] as Row
       return {
         contexts: [{
           rootObjectId: String(first.device_id ?? ''),
           rootObjectName: String(first.name ?? ''),
           tenantId: first.tenant_id === null || first.tenant_id === undefined ? null : String(first.tenant_id),
-          facts: deviceFactsOf(first, productNames, telemetry, factOverride),
+          facts: deviceFactsOf(first, productRelations, telemetry, factOverride),
           items: aggregateItems,
           baselineItems: baselineAggregateItems,
           baselineAvailable: baselineWindow !== null,
@@ -908,7 +958,7 @@ export class RuleEngineService {
         // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
         // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
         tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-        facts: deviceFactsOf(row, productNames, telemetry, factOverride),
+        facts: deviceFactsOf(row, productRelations, telemetry, factOverride),
         items: aggregateItems,
         baselineItems: baselineAggregateItems,
         baselineAvailable: baselineWindow !== null,
@@ -926,8 +976,13 @@ export class RuleEngineService {
  * 互相等待。用 JSON 数组而不是分隔符拼接，规则编码里出现任意字符时也不会
  * 与相邻分量拼出另一组三元组的键。
  */
-function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: string): string {
+function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: string | null): string {
   return JSON.stringify(['iot.alarm', tenantId, ruleCode, deviceId])
+}
+
+/** 设备根对象写设备主键；产品根对象以非数字前缀区分，告警按规则级 NULL 设备归属。 */
+function deviceIdOfRoot(rootObjectId: string): string | null {
+  return /^\d+$/.test(rootObjectId) ? rootObjectId : null
 }
 
 /**
@@ -1084,22 +1139,45 @@ function scopeHolds(compiled: CompiledRule, facts: Readonly<Record<string, unkno
  * 对聚合条目却不成立。`factOverride` 只合并到本次 run 的根上下文；基线 item 不带
  * 本次事件覆盖，避免把一次事件载荷复制成基线数据。
  */
+interface ProductRelation {
+  readonly nodeId: string
+  readonly id: string | null
+  readonly name: string | null
+  readonly key: string | null
+  readonly category: string | null
+}
+
 function deviceFactsOf(
   row: Row,
-  productNames: ReadonlyMap<string, { readonly name: string | null; readonly category: string | null }>,
+  productRelations: ReadonlyMap<string, ProductRelation>,
   telemetry: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
   factOverride?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
+  const product = productRelations.get(String(row.node_id ?? ''))
   return {
     status: normalizeDeviceStatus(row.status),
     'device.status': normalizeDeviceStatus(row.status),
     'device.code': String(row.device_key ?? row.name ?? ''),
     'device.name': String(row.name ?? ''),
     'device.productId': String(row.product_id ?? ''),
-    'device.product.name': productNames.get(String(row.node_id ?? ''))?.name ?? null,
-    'device.product.category': productNames.get(String(row.node_id ?? ''))?.category ?? null,
+    'device.product.name': product?.name ?? null,
+    'device.product.category': product?.category ?? null,
+    // 产品根对象的成员设备仍需暴露产品事实，单条件规则才能在成员上比较 product.*。
+    'product.name': product?.name ?? null,
+    'product.key': product?.key ?? null,
+    'product.category': product?.category ?? null,
     ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
     ...(factOverride ?? {}),
+  }
+}
+
+function productScopeFactsOf(product: ProductRelation, memberCount: number): Record<string, unknown> {
+  return {
+    'product.name': product.name,
+    'product.key': product.key,
+    'product.category': product.category,
+    scopeTarget: product.name ?? `产品 ${product.nodeId}`,
+    memberCount,
   }
 }
 
@@ -1114,7 +1192,7 @@ function deviceFactsOf(
 function baselineItemOf(
   row: Row,
   samples: readonly ObservationSample[],
-  product: { readonly name: string | null; readonly category: string | null } | undefined,
+  product: ProductRelation | undefined,
 ): EvaluationItem {
   return {
     id: String(row.device_id ?? ''),
@@ -1129,6 +1207,9 @@ function baselineItemOf(
       'device.productId': String(row.product_id ?? ''),
       'device.product.name': product?.name ?? null,
       'device.product.category': product?.category ?? null,
+      'product.name': product?.name ?? null,
+      'product.key': product?.key ?? null,
+      'product.category': product?.category ?? null,
     },
     samples: samples.map((sample) => ({
       sampledAt: sample.sampledAt,

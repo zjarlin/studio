@@ -76,7 +76,7 @@ function sqliteHarness(options: {
       from_node_id INTEGER NOT NULL, to_node_id INTEGER NOT NULL, relation TEXT NOT NULL
     );
     CREATE TABLE iot_product (
-      id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE iot_fault_alarm (

@@ -74,9 +74,20 @@ const ALARM_SQLITE_DDL = `
   );
 `
 
-function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, history: readonly string[] = []): {
+function harness(
+  value: string,
+  activeAlarmId?: string,
+  dslOverride?: RuleDsl,
+  history: readonly string[] = [],
+  fixture: { readonly devices?: readonly Row[]; readonly products?: readonly Row[] } = {},
+): {
   service: RuleEngineService
-  captured: Array<{ readonly facts: Row; readonly matched: boolean }>
+  captured: Array<{
+    readonly facts: Row
+    readonly matched: boolean
+    readonly rootObjectId: string
+    readonly rootObjectName: string
+  }>
   seen: string[]
   seenParams: ReadonlyArray<readonly unknown[]>
   transactionQueries: Array<{ readonly sql: string; readonly params: readonly unknown[] }>
@@ -90,7 +101,12 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, h
   const outboxEvents: Row[] = []
   const emittedEvents: Row[] = []
   const stop = subscribeAlarmEvents((event) => emittedEvents.push(event as unknown as Row))
-  const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
+  const captured: Array<{
+    readonly facts: Row
+    readonly matched: boolean
+    readonly rootObjectId: string
+    readonly rootObjectName: string
+  }> = []
   const document = JSON.stringify({
     properties: { temperature: { title: '温度', type: 'number' } },
     events: { alarm: { title: '报警', data: { Severity: { type: 'integer' } } } },
@@ -137,12 +153,15 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, h
         }
         return { rows: [], rowCount: 0 }
       }
-      if (sql.includes('JOIN iot_product')) return { rows: [], rowCount: 0 }
+      if (sql.includes('JOIN iot_product')) {
+        const rows = [...(fixture.products ?? [])]
+        return { rows, rowCount: rows.length }
+      }
       if (sql.includes('FROM iot_device d')) {
-        return {
-          rows: [{ device_id: '2001', name: '1号泵', status: 1, product_id: '1001', node_id: '3001' }],
-          rowCount: 1,
-        }
+        const rows = fixture.devices === undefined
+          ? [{ device_id: '2001', name: '1号泵', status: 1, product_id: '1001', node_id: '3001' }]
+          : [...fixture.devices]
+        return { rows, rowCount: rows.length }
       }
       return { rows: [], rowCount: 0 }
     },
@@ -151,8 +170,18 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, h
   const store = {
     version: async () => ({ id: 'v1', ruleCode: activeDsl.ruleCode, name: activeDsl.name, dsl: activeDsl }),
     updateEpisode: async (_input: unknown) => null,
-    saveExecution: async (input: { readonly facts: Row; readonly matched: boolean }) => {
-      captured.push({ facts: input.facts, matched: input.matched })
+    saveExecution: async (input: {
+      readonly facts: Row
+      readonly matched: boolean
+      readonly rootObjectId: string
+      readonly rootObjectName: string
+    }) => {
+      captured.push({
+        facts: input.facts,
+        matched: input.matched,
+        rootObjectId: input.rootObjectId,
+        rootObjectName: input.rootObjectName,
+      })
       return input
     },
   }
@@ -410,7 +439,7 @@ describe('时间窗回放读历史采样', () => {
 describe('模拟查询契约', () => {
   const replayDsl: RuleDsl = { ...dsl, triggerModes: ['MANUAL'] }
 
-  test('产品事实来源直接拒绝，不能用设备查询冒充产品聚合', async () => {
+  test('产品根对象按产品分组求值，并以规则级 NULL 设备创建告警', async () => {
     const productDsl: RuleDsl = {
       dslVersion: '1.0',
       ruleCode: 'product_aggregate',
@@ -421,25 +450,54 @@ describe('模拟查询契约', () => {
         source: 'product',
         window: { type: 'TUMBLING', duration: 'PT5M' },
         predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
-        having: { metric: 'TOTAL_COUNT', operator: 'GT', value: 1 },
+        having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 },
       },
       then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
       triggerModes: ['MANUAL'],
       testSamples: [],
     }
-    const h = harness('60', undefined, productDsl)
-    const expected = '当前运行时尚未接入该事实来源，不能使用设备查询代替'
-    await expect(h.service.simulate({
+    const h = harness('60', undefined, productDsl, [], {
+      devices: [
+        { device_id: '2001', name: 'A-在线', status: 1, product_id: '1001', node_id: '3001' },
+        { device_id: '2002', name: 'B-离线', status: 0, product_id: '1002', node_id: '3002' },
+      ],
+      products: [
+        {
+          node_id: '3001', product_node_id: '9001', product_id: '1001',
+          product_name: '产品A', product_key: 'PRODUCT-A', category_name: '水泵',
+        },
+        {
+          node_id: '3002', product_node_id: '9002', product_id: '1002',
+          product_name: '产品B', product_key: 'PRODUCT-B', category_name: '水泵',
+        },
+      ],
+    })
+    const simulated = await h.service.simulate({
       dsl: productDsl,
       from: '2026-01-01T00:00:00Z',
       to: '2026-01-02T00:00:00Z',
-    })).rejects.toThrow(expected)
-    await expect(h.service.run({
+    })
+    expect(simulated.evaluatedObjects).toBe(2)
+    expect(simulated.matchedObjects).toBe(1)
+    expect(simulated.matchedNames).toEqual(['产品A'])
+
+    const result = await h.service.run({
       versionId: 'v1',
       from: '2026-01-01T00:00:00Z',
       to: '2026-01-02T00:00:00Z',
       mode: 'MANUAL',
-    })).rejects.toThrow(expected)
+    })
+    expect(result.alarmsCreated).toBe(1)
+    expect(h.captured.map((item) => item.rootObjectId)).toEqual(['product:1001', 'product:1002'])
+    expect(h.captured[0]?.rootObjectName).toBe('产品A')
+    expect(h.captured[0]?.matched).toBe(true)
+    expect(h.captured[0]?.facts['product.key']).toBe('PRODUCT-A')
+    expect(h.captured[0]?.facts.memberCount).toBe(1)
+    expect(h.captured[1]?.matched).toBe(false)
+    const count = h.transactionQueries.find((item) => item.sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm'))
+    expect(count?.sql).toContain('device_id IS NULL')
+    const payload = h.outboxEvents[0]?.payload as Record<string, unknown> | undefined
+    expect(payload?.deviceId).toBeNull()
   })
 
   test('模拟对象数只接受 1 到 10000 的整数，不再静默夹取', async () => {
@@ -596,7 +654,7 @@ describe('遥测最新值的数字化原文', () => {
         instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -690,7 +748,7 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -796,7 +854,7 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
       );
       CREATE TABLE iot_model_document (id INTEGER PRIMARY KEY, document TEXT);
       CREATE TABLE iot_component_instance (id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT);
-      CREATE TABLE iot_product (id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE iot_product (id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
         device_node_id INTEGER NOT NULL, identifier TEXT NOT NULL, value TEXT,
@@ -914,7 +972,7 @@ describe('多设备集合聚合', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -1032,7 +1090,7 @@ describe('多设备集合聚合', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -1145,7 +1203,7 @@ describe('EVENT 节点收窄与作用对象互斥', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -1239,7 +1297,7 @@ describe('设备状态事实取连接状态而非启用状态', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -1332,7 +1390,7 @@ describe('产品关系事实', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -1396,6 +1454,61 @@ describe('产品关系事实', () => {
       expect(result.alarmsCreated).toBe(1)
       expect(saved[0]?.facts['device.product.name']).toBe('立式离心泵')
       expect(saved[0]?.facts['device.product.category']).toBe('水泵')
+
+      const aggregateRule: RuleDsl = {
+        dslVersion: '1.0',
+        ruleCode: 'product_real_sqlite',
+        name: '产品聚合',
+        scope: { rootFact: 'product' },
+        when: {
+          type: 'AGGREGATE',
+          source: 'product',
+          window: { type: 'TUMBLING', duration: 'PT5M' },
+          predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+          having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 },
+        },
+        then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+        triggerModes: ['SCHEDULE'],
+        testSamples: [],
+      }
+      const aggregateSaved: Array<{
+        readonly facts: Row
+        readonly rootObjectId: string
+        readonly rootObjectName: string
+      }> = []
+      const aggregateStore = {
+        version: async () => ({
+          id: 'v2', ruleCode: aggregateRule.ruleCode, name: aggregateRule.name, dsl: aggregateRule,
+        }),
+        updateEpisode: async (_input: unknown) => null,
+        saveExecution: async (input: {
+          readonly facts: Row
+          readonly rootObjectId: string
+          readonly rootObjectName: string
+        }) => {
+          aggregateSaved.push(input)
+          return input
+        },
+      }
+      const aggregateService = new RuleEngineService(
+        db as never,
+        {} as never,
+        aggregateStore as never,
+        { appendInSession: async () => '606' } as never,
+        { dispatch: async () => undefined } as never,
+      )
+      const aggregateResult = await aggregateService.run({
+        versionId: 'v2', from: '', to: '', mode: 'SCHEDULE',
+      })
+      expect(aggregateResult.alarmsCreated).toBe(1)
+      expect(aggregateSaved[0]?.rootObjectId).toBe('product:10')
+      expect(aggregateSaved[0]?.rootObjectName).toBe('立式离心泵')
+      const productAlarms = raw.query(
+        `SELECT device_id FROM iot_fault_alarm
+         WHERE rule_code = 'product_real_sqlite'`,
+      ).all() as Row[]
+      expect(productAlarms).toHaveLength(1)
+      expect(productAlarms[0]?.device_id).toBeNull()
     } finally {
       raw.close()
     }
@@ -1427,7 +1540,7 @@ describe('设备可见集以图节点为准', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (
@@ -1526,7 +1639,7 @@ describe('设备可见集以图节点为准', () => {
         id INTEGER PRIMARY KEY, component_key TEXT, instance_key TEXT
       );
       CREATE TABLE iot_product (
-        id INTEGER PRIMARY KEY, name TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+        id INTEGER PRIMARY KEY, name TEXT, product_key TEXT, category_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
       CREATE TABLE iot_aggregate_latest (

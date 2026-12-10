@@ -82,7 +82,7 @@ const SCHEMA = [
   // 缺这两张表时整条执行以 `relation ... does not exist` 失败，用例看起来像派发问题。
   `CREATE TABLE iot_product (
     id BIGINT PRIMARY KEY, deleted INTEGER NOT NULL DEFAULT 0,
-    name TEXT, category_id BIGINT
+    name TEXT, product_key TEXT, category_id BIGINT
   )`,
   `CREATE TABLE iot_product_category (id BIGINT PRIMARY KEY, name TEXT)`,
   `CREATE TABLE iot_node (
