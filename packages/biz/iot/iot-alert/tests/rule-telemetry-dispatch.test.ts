@@ -584,6 +584,40 @@ describe('遥测派发头与版本账本（真实 SQLite）', () => {
     }
   })
 
+  test('遥测失败项超过批次且未被淘汰时仍环形轮转，后半段不会饥饿', async () => {
+    const h = harness()
+    try {
+      for (let id = 2; id <= 6; id += 1) {
+        h.raw.run(
+          `INSERT INTO iot_rule_telemetry_dispatch(
+             id, device_node_id, device_id, tenant_id, identifiers, samples, at_millis
+           ) VALUES (?, 3001, 2001, NULL, '["temperature"]', '[]', 1)`,
+          [id],
+        )
+      }
+      const calls: string[] = []
+      const dispatcher = {
+        dispatch: async (event: RuleTelemetryEvent) => {
+          calls.push(event.dispatchId ?? '')
+          return { scanned: 1, executed: 0, failed: 1 }
+        },
+      }
+      const scanner = new RuleEventReplayScanner(h.db as never, dispatcher as never)
+      const options = { lookbackMillis: 60_000, batchSize: 2, retryCacheSize: 6 }
+
+      for (let round = 0; round < 5; round += 1) await scanner.tick(options)
+
+      const counts = new Map<string, number>()
+      for (const id of calls) counts.set(id, (counts.get(id) ?? 0) + 1)
+      expect([...counts.keys()].sort()).toEqual(['1', '2', '3', '4', '5', '6'])
+      for (const id of ['1', '2', '3', '4', '5', '6']) {
+        expect(counts.get(id) ?? 0).toBeGreaterThanOrEqual(2)
+      }
+    } finally {
+      h.dispose()
+    }
+  })
+
   test('SQLite 环形游标跨过一位数后继续推进，不跳过两位编号的派发头', async () => {
     const h = harness()
     try {

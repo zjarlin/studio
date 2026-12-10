@@ -154,6 +154,8 @@ export class RuleEventReplayScanner {
    * `null` 表示从最小编号开始。
    */
   private nextRetryAfterId: string | null = null
+  /** 遥测失败项下一轮从哪个编号之后开始重试，避免固定前缀垄断批次。 */
+  private nextTelemetryRetryAfterId: string | null = null
   /** 遥测派发头的环形发现游标；与事件游标分开，避免两类待办互相挤占批次。 */
   private nextTelemetryAfterId: string | null = null
   /** 连续读取满批的遥测派发头次数；达到上限后回绕到最小待办编号。 */
@@ -331,7 +333,7 @@ export class RuleEventReplayScanner {
     readonly attempted: number
     readonly failed: number
   }> {
-    const retryIds = [...this.pendingTelemetryIds].sort(compareDecimalIds).slice(0, limit)
+    const retryIds = this.retryTelemetryIds(limit)
     const rows: Record<string, unknown>[] = []
     for (const id of retryIds) {
       const found = await this.readTelemetryById(id)
@@ -402,6 +404,32 @@ export class RuleEventReplayScanner {
       }
     }
     return { attempted, failed }
+  }
+
+  /**
+   * 从遥测失败集合按十进制编号环形取一批，语义与事件重试通道一致。
+   *
+   * 失败项数量可以大于单轮批次。固定取排序前缀会让编号靠后的失败派发头永远
+   * 得不到重试；游标越过末尾后回绕，保证每个失败项都有公平的下一轮机会。
+   */
+  private retryTelemetryIds(limit: number): string[] {
+    const sorted = [...this.pendingTelemetryIds].sort(compareDecimalIds)
+    if (sorted.length === 0) {
+      this.nextTelemetryRetryAfterId = null
+      return []
+    }
+    const cursor = this.nextTelemetryRetryAfterId
+    let start = 0
+    if (cursor !== null) {
+      const found = sorted.findIndex((id) => compareDecimalIds(id, cursor) > 0)
+      start = found < 0 ? 0 : found
+    }
+    const selected: string[] = []
+    for (let offset = 0; offset < Math.min(limit, sorted.length); offset += 1) {
+      selected.push(sorted[(start + offset) % sorted.length]!)
+    }
+    this.nextTelemetryRetryAfterId = selected[selected.length - 1] ?? null
+    return selected
   }
 
   /** 按编号精确读取一条可接手的派发头；租约未过期的行留给持有者。 */
