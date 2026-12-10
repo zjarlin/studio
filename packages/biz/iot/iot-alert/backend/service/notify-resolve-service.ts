@@ -274,8 +274,8 @@ export class NotifyResolveService {
    *
    * 联系方式覆盖只对短信（1）/ 邮件（2）生效，且按渠道分列：短信取
    * `mobileOverride`，邮件取 `emailOverride`。站内信（3）/ WebSocket（4）不读
-   * 覆盖值，必须按 USER 成员的 `memberId` 直投：发送器用 `Number(plan.recipient)`
-   * 校验并定向，把邮箱或手机号传过去只会得到 NaN。ROLE 成员即使带了覆盖也没有
+   * 覆盖值，必须按 USER 成员的 `memberId` 直投：发送器按十进制字符串校验并定向，
+   * 把邮箱或手机号传过去只会被判成无效用户编号。ROLE 成员即使带了覆盖也没有
    * 确定的用户编号，这两种渠道跳过。
    */
   private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
@@ -296,8 +296,8 @@ export class NotifyResolveService {
     }
     // 站内信 / WebSocket（3 / 4）直投用户编号：`id` 在 SQLite 上是 64 位整数列，
     // 驱动按 double 读回会把 19 位雪花号截成 `…000`（实测
-    // `2080523674778288136` → `2080523674778288000`），发送器再用
-    // `Number(recipient)` 定向时投给不存在的 id。必须走方言的精确文本列。
+    // `2080523674778288136` → `2080523674778288000`），发送器再按数字定向时会投给
+    // 不存在的 id。必须走方言的精确文本列。
     const override = this.overrideOf(member, channel)
     const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : d.idColumn('id')
     const { rows } = await this.db.query<Record<string, unknown>>(
@@ -486,7 +486,9 @@ function matchesActiveAlarm(
   if (textValue(columnValue) !== value) return false
   const expectedLevel = source.level
   if (expectedLevel === undefined || expectedLevel === null) return true
-  return numericValue(alarm.alarmLevel) === numericValue(expectedLevel)
+  if (alarm.alarmLevel === undefined || alarm.alarmLevel === null) return false
+  // 冻结 SQL 对 TEXT 列执行 `alarm_level=?`，不能把 "03" 与 3、"WARN" 与自身都折算成数字。
+  return textValue(alarm.alarmLevel) === textValue(expectedLevel)
 }
 
 /** Kotlin `Any.toString()` 的 JSON 值近似：数组 `[a, b]`，映射 `{k=v}`。 */

@@ -1205,6 +1205,36 @@ describe('解析：冻结 JVM 语义', () => {
     expect(result.suppressed).toBe(false)
     expect(result.plans).toHaveLength(1)
   })
+
+  test('抑制：来源级别按 TEXT 精确比较，不把 WARN 或前导零折算成数字', async () => {
+    const cases = [
+      { sourceLevel: 'WARN', alarmLevel: 'WARN', suppressed: true },
+      { sourceLevel: 3, alarmLevel: '03', suppressed: false },
+    ]
+    for (const item of cases) {
+      const db = sqliteDb()
+      await seedPlan(db, 3)
+      db.run(
+        `INSERT INTO iot_notify_inhibit(tenant_id,source_matcher,target_matcher,equal_labels,status,created_at)
+         VALUES (2003, ?, '{}', '["ruleCode"]', 1, 1)`,
+        [JSON.stringify({ level: item.sourceLevel })],
+      )
+      db.run(
+        `INSERT INTO iot_fault_alarm(tenant_id,rule_code,alarm_level,alarm_status,dedup_key)
+         VALUES (2003, 'PUMP_FAIL', ?, 'ACTIVE', '{}')`,
+        [item.alarmLevel],
+      )
+      const { resolver } = services(db)
+      const result = await resolver.resolve({
+        eventId: `evt-inhibit-level-${item.alarmLevel}`,
+        tenantId: '2003',
+        level: 3,
+        labels: { ruleCode: 'PUMP_FAIL' },
+        variables: {},
+      })
+      expect(result.suppressed).toBe(item.suppressed)
+    }
+  })
 })
 
 describe('静默时间：JDK Instant.parse 口径', () => {
