@@ -28,6 +28,7 @@ function memoryDb(): Database {
     CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER);
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
     CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
+    INSERT INTO system_notify_template(code, content, status) VALUES ('alarm_notify', '{{content}}', 1);
     CREATE TABLE system_user_message (
       id TEXT PRIMARY KEY, create_time INTEGER, update_time INTEGER, creator INTEGER,
       updater INTEGER, tenant_id INTEGER, user_id INTEGER, type TEXT, source_id INTEGER,
@@ -275,6 +276,7 @@ describe('S4 投递状态机', () => {
 
   test('dispatch：站内信外壳按 code 读取，JVM publisher 不再额外过滤 status', async () => {
     const db = memoryDb()
+    db.run("DELETE FROM system_notify_template WHERE code = 'alarm_notify'")
     db.run(
       `INSERT INTO system_notify_template(code, content, status)
        VALUES ('alarm_notify', '停用外壳{{content}}', 0)`,
@@ -283,6 +285,19 @@ describe('S4 投递状态机', () => {
     await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
     const message = db.query('SELECT content FROM system_user_message').get() as Record<string, unknown>
     expect(message.content).toBe('停用外壳温度过高')
+  })
+
+  test('dispatch：alarm_notify 缺失时站内信明确失败，不回退伪造成功', async () => {
+    const db = memoryDb()
+    db.run("DELETE FROM system_notify_template WHERE code = 'alarm_notify'")
+    const { dispatcher } = services(db)
+    const summary = await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
+    expect(summary.sent).toBe(0)
+    expect(summary.failed).toBe(1)
+    const row = db.query('SELECT state, error FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('FAILED')
+    expect(String(row.error)).toContain('消息模板不存在')
+    expect(db.query('SELECT COUNT(*) AS n FROM system_user_message').get()).toEqual({ n: 0 })
   })
 
   test('retry：回执租户原文直接传给发送器，19 位不经过 Number', async () => {
