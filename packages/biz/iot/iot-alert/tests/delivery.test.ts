@@ -455,6 +455,27 @@ describe('S4 投递状态机', () => {
     expect(calls).toEqual([null, '1', '2'])
   })
 
+  test('重复提醒 keyset 游标保留 19 位告警编号精度', async () => {
+    const db = memoryDb()
+    db.run("INSERT INTO iot_device(id, name) VALUES (77, '1号泵')")
+    db.run(
+      `INSERT INTO iot_fault_alarm(
+         id, tenant_id, last_notified_at, alarm_status, rule_code, device_id,
+         alarm_level, alarm_content, deleted
+       ) VALUES (?, 2002, 1000, 'ACTIVE', 'PUMP_HIGH', 77, '3', '泵温度过高', 0)`,
+      ['9223372036854775807'],
+    )
+    const { alarms } = services(db)
+
+    expect((await alarms.repeatNotificationEvents(
+      '2002',
+      1,
+      '9223372036854775806',
+    )).map((event) => event.eventId)).toEqual(['9223372036854775807'])
+    expect(await alarms.repeatNotificationEvents('2002', 1, '9223372036854775807'))
+      .toEqual([])
+  })
+
   test('markNotified 只回写精确租户的告警', async () => {
     const db = memoryDb()
     db.run('UPDATE iot_fault_alarm SET tenant_id = 2002 WHERE id = 1')

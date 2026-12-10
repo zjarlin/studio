@@ -588,6 +588,38 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     if (ack === false) expect(events.rows).toHaveLength(1)
   })
 
+  test('重复提醒候选在 PostgreSQL 上保留 19 位 keyset 与规则名称', async () => {
+    const f = await open()
+    await seed(f)
+    await f.db.connection().query(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_status, alarm_content,
+         alarm_level, rule_code, rule_name, device_id, last_notified_at,
+         metric_name, metric_value
+       ) VALUES ($1, now(), $2, 0, 'ACTIVE', '泵温度过高', '3', 'event_alarm', '事件告警', $3, now(), 'temperature', '88.5')`,
+      ['9223372036854775807', TENANT, DEVICE],
+    )
+    const repository = new AlarmRepository(f.db)
+    const events = await repository.repeatNotificationEvents(
+      TENANT,
+      1,
+      '9223372036854775806',
+    )
+    expect(events).toHaveLength(1)
+    expect(events[0]?.eventId).toBe('9223372036854775807')
+    expect(events[0]?.tenantId).toBe(TENANT)
+    expect(events[0]?.labels).toEqual({ ruleCode: 'event_alarm', deviceId: DEVICE })
+    expect(events[0]?.variables).toMatchObject({
+      alarmContent: '泵温度过高',
+      deviceName: '1号泵',
+      ruleCode: 'event_alarm',
+      ruleName: '事件告警',
+      deviceId: DEVICE,
+      metricName: 'temperature',
+      metricValue: '88.5',
+    })
+  })
+
   test('产品根对象在真实 PG 上分组创建 NULL 设备告警并可恢复', async () => {
     const f = await open()
     await seed(f)
