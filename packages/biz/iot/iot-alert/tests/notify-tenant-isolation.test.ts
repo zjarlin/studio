@@ -1286,4 +1286,22 @@ describe('通知列表跨十进制位数仍按整数规则排序', () => {
     expect((await repository.listSilences(null)).map((row) => row.id))
       .toEqual(['13', '12', '11', '10', '9', '8'])
   })
+
+  test('同级别策略渠道按 channel 升序，与 JVM policyChannels 一致', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    db.run(
+      `INSERT INTO iot_notify_policy(id, tenant_id, name, status, match_conditions)
+       VALUES (50, NULL, '渠道顺序', 1, '{}')`,
+    )
+    db.run(
+      `INSERT INTO iot_notify_policy_channel(id, tenant_id, policy_id, level, channel)
+       VALUES (100, NULL, 50, 3, 4), (1, NULL, 50, 3, 1)`,
+    )
+
+    const channels = (await repository.listPolicies(null))
+      .find((policy) => policy.id === '50')?.channels
+    expect(channels?.map((item) => item.channel)).toEqual([1, 4])
+    expect(channels?.map((item) => item.id)).toEqual(['1', '100'])
+  })
 })

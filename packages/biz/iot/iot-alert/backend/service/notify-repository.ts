@@ -69,7 +69,7 @@ export class NotifyRepository {
         d.sql(
           `SELECT ${d.idColumn('c.id', 'id')}, ${d.idColumn('c.policy_id', 'policy_id')}, c.level, c.channel, c.template_code `
           + `FROM iot_notify_policy_channel c WHERE c.policy_id IN (${cb.many(visibleIds)}) `
-          + `ORDER BY c.policy_id, c.level, c.id`,
+          + `ORDER BY c.policy_id, c.level, c.channel`,
         ),
         cb.bindings,
       )
