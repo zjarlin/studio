@@ -112,6 +112,44 @@ class FakeSession implements DeviceSession, DeviceFrameSource {
   }
 }
 
+/**
+ * 一帧已经准备好但尚未交回泵循环的帧源。
+ *
+ * 外部取消与帧落定同一轮微任务里发生时，取消方必须先让泵看到停止位，否则
+ * Promise.race 已选中的帧仍会被交付。
+ */
+class GatedSingleFrameSession extends FakeSession {
+  private releaseGate!: () => void
+  private readonly gate = new Promise<void>((resolve) => { this.releaseGate = resolve })
+  private enteredResolve!: () => void
+  readonly entered = new Promise<void>((resolve) => { this.enteredResolve = resolve })
+
+  release(): void {
+    this.releaseGate()
+  }
+
+  override frames(_topics: readonly string[], _signal?: AbortSignal): AsyncIterable<DeviceFrame> {
+    let handedOut = false
+    return {
+      [Symbol.asyncIterator]: () => ({
+        next: async (): Promise<IteratorResult<DeviceFrame, void>> => {
+          this.enteredResolve()
+          await this.gate
+          if (handedOut) {
+            await new Promise<void>(() => undefined)
+          }
+          handedOut = true
+          return {
+            done: false,
+            value: { channel: 'a/race', payload: new Uint8Array(), attributes: {} },
+          }
+        },
+        return: async (): Promise<IteratorResult<DeviceFrame, void>> => ({ done: true, value: undefined }),
+      }),
+    }
+  }
+}
+
 function client(session: FakeSession, supportsFrames = true): DeviceClient {
   return {
     driverIds: ['fake'],
@@ -167,6 +205,25 @@ describe('DeviceClientRuntime.subscribeFrames', () => {
     const outcome = await subscription.closed
     expect(outcome.failed).toBe(true)
     if (outcome.failed) expect((outcome.error as Error).message).toBe('写库失败')
+    await runtime.dispose()
+  })
+
+  test('帧已落定但尚未交付时外部取消，不再调用回调', async () => {
+    const session = new GatedSingleFrameSession()
+    const runtime = new DeviceClientRuntime([client(session)])
+    const controller = new AbortController()
+    const frames: string[] = []
+    const subscription = await runtime.subscribeFrames(
+      CONNECTION,
+      ['a/#'],
+      (frame) => { frames.push(frame.channel) },
+      controller.signal,
+    )
+    await session.entered
+    session.release()
+    controller.abort()
+    expect(await subscription.closed).toEqual({ failed: false })
+    expect(frames).toEqual([])
     await runtime.dispose()
   })
 

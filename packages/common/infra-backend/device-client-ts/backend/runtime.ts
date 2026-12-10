@@ -402,11 +402,17 @@ export class DeviceClientRuntime {
     // 建链完成后、消费启动前再次核对：`abort` 可能恰好发生在竞速落定与这里之间。
     if (abortRequested(signal)) return idleFrameSubscription()
     const controller = new AbortController()
-    const abort = (): void => controller.abort()
-    if (signal?.aborted === true) controller.abort()
+    // 外部 abort 必须在同一同步栈里先置停止位。只 abort controller 时，已经
+    // 落定但尚未恢复的 iterator.next() 仍可能抢先执行下一行，把取消后的一帧交给
+    // 调用方。cancel() 与外部信号最终走同一套清理。
+    let stopping = false
+    const abort = (): void => {
+      stopping = true
+      controller.abort()
+    }
+    if (signal?.aborted === true) abort()
     else signal?.addEventListener('abort', abort, { once: true })
     const iterator = session.frames(topics, controller.signal)[Symbol.asyncIterator]()
-    let stopping = false
     let onAbort!: () => void
     const cancelled = new Promise<{ readonly cancelled: true }>((resolve) => {
       onAbort = (): void => resolve({ cancelled: true })
