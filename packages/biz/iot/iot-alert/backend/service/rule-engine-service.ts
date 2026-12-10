@@ -698,9 +698,9 @@ export class RuleEngineService {
     const rowLimit = b.add(limit)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
-      // 规则目录里的 `device.status` 是连接/业务状态（ONLINE/OFFLINE/UNKNOWN），
-      // 对应 `iot_device.device_status`；`iot_device.status` 是启用状态整数，
-      // 两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
+      // 规则目录里的 `device.status` 是连接状态（ONLINE/OFFLINE/HEARTBEAT_LOST/
+      // DATA_ABNORMAL，空值/脏值归一为 UNKNOWN），对应 `iot_device.device_status`；
+      // `iot_device.status` 是启用状态整数，两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
       + `d.device_status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
       + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
@@ -821,17 +821,18 @@ function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: strin
 }
 
 /**
- * 设备连接状态归一：`iot_device.device_status` 存 ONLINE/OFFLINE 等文本，
- * 历史数据里也可能出现 1/0/2 或 RUNNING。在线/离线映射与 JVM
- * `RuleQueryService.normalizeStatus` 一致；NULL 与空串统一归入规则目录声明的
- * UNKNOWN，避免执行事实出现编辑器无法表达的枚举值。
+ * 设备连接状态归一：`iot_device.device_status` 存 ONLINE/OFFLINE/HEARTBEAT_LOST/
+ * DATA_ABNORMAL 等文本。历史数据里也可能出现 1/0/2 或 RUNNING；在线/离线映射与
+ * JVM `RuleQueryService.normalizeStatus` 一致。NULL、空串与目录外历史值归入
+ * UNKNOWN，避免执行事实出现编辑器无法表达的业务状态。
  */
 function normalizeDeviceStatus(value: unknown): string {
   if (value === null || value === undefined) return 'UNKNOWN'
   const text = String(value).toUpperCase()
   if (text === '1' || text === 'RUNNING' || text === 'ONLINE') return 'ONLINE'
   if (text === '0' || text === '2' || text === 'OFFLINE') return 'OFFLINE'
-  return text === '' ? 'UNKNOWN' : text
+  if (text === 'HEARTBEAT_LOST' || text === 'DATA_ABNORMAL') return text
+  return 'UNKNOWN'
 }
 
 function nullableText(value: unknown): string | null {

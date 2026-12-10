@@ -93,14 +93,21 @@ describe('S3 规则编译器：DSL 校验', () => {
     expect(result.queryPlan?.fields).toContain('device.telemetry.temperature')
   })
 
-  test('ENUM 事实只接受目录声明的枚举值', () => {
-    const online: RuleDsl = {
-      ...conditionDsl('EQ', 'ONLINE'),
-      when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' } },
-    }
-    expect(compiler.validate(online).valid).toBe(true)
+  test('设备状态枚举与设备列表共用 ONLINE/OFFLINE/HEARTBEAT_LOST/DATA_ABNORMAL', () => {
+    const statusFact = catalog.facts.find((fact) => fact.code === 'device.status')
+    expect(statusFact?.enumValues).toEqual(['ONLINE', 'OFFLINE', 'HEARTBEAT_LOST', 'DATA_ABNORMAL'])
+  })
 
-    for (const bad of ['在线', '1', 'RUNNING']) {
+  test('ENUM 事实只接受目录声明的枚举值', () => {
+    for (const status of ['ONLINE', 'OFFLINE', 'HEARTBEAT_LOST', 'DATA_ABNORMAL']) {
+      const dsl: RuleDsl = {
+        ...conditionDsl('EQ', status),
+        when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: status } },
+      }
+      expect(compiler.validate(dsl).valid).toBe(true)
+    }
+
+    for (const bad of ['在线', '1', 'RUNNING', 'UNKNOWN']) {
       const dsl: RuleDsl = {
         ...conditionDsl('EQ', bad),
         when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: bad } },
