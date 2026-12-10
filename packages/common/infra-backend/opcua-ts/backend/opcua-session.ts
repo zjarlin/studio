@@ -18,6 +18,9 @@ import type {
   DeviceEvent,
   DeviceEventSource,
   DeviceEventSubscription,
+  DeviceEventTypeBrowseOptions,
+  DeviceEventTypeNode,
+  DeviceEventTypeSource,
   DeviceInvokable,
   DeviceInvocation,
   DeviceInvocationResult,
@@ -34,6 +37,7 @@ import { neutralValue, variantOptionsFor, argumentVariantOptions, type NodeValue
 import type { OpcUaCertificateStore } from '../shared/certificate-store.ts'
 import { preparePki } from './opcua-certificates.ts'
 import { OpcUaSubscriptionManager } from './opcua-subscription.ts'
+import { browseOpcUaEventTypes } from './opcua-event-type-browser.ts'
 
 function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
@@ -68,7 +72,7 @@ class OpcUaOperationTimeoutError extends Error {
   }
 }
 
-export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEventSource {
+export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEventSource, DeviceEventTypeSource {
   private client: OpcUaClientLike | undefined
   private session: ClientSession | undefined
   private subscriptions: OpcUaSubscriptionManager | undefined
@@ -386,6 +390,13 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
       return idleEventSubscription()
     }
     return handle
+  }
+
+  /** 浏览 BaseEventType 子树；浏览复用当前采集会话，不另建连接。 */
+  async browseEventTypes(
+    options: DeviceEventTypeBrowseOptions = {},
+  ): Promise<DeviceEventTypeNode> {
+    return await browseOpcUaEventTypes(this.requireSession(), options)
   }
 
   isConnected(): boolean {

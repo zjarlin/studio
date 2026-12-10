@@ -13,7 +13,7 @@ import type { TelemetryQueryService } from '../service/telemetry-query-service.t
 const specs = (() => {
   const routes = new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
-    null as never, null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never, null as never,
   )
   return [...routes.deviceRouteApp.routes, ...routes.productRouteApp.routes]
 })()
@@ -23,6 +23,48 @@ test('events 端点在两个前缀下都注册了', () => {
     .toBeDefined()
   expect(specs.find((spec) => spec.method === 'GET' && spec.path === '/iot/product/assembly/thing/events/:key'))
     .toBeDefined()
+})
+
+test('事件类型浏览在两个前缀下都注册且受登录保护', () => {
+  for (const kind of ['device', 'product']) {
+    const route = specs.find(
+      (spec) => spec.method === 'GET' && spec.path === `/iot/${kind}/assembly/event-types`,
+    )
+    expect(route).toBeDefined()
+    expect(route?.anonymous).toBeFalsy()
+    expect(route?.rawResponse).toBeUndefined()
+  }
+})
+
+test('事件类型浏览把连接与范围参数原样交给服务', async () => {
+  const calls: unknown[][] = []
+  const routes = new AssemblyRoutes(
+    null as never, null as never, null as never, null as never,
+    null as never, null as never, null as never,
+    {
+      async browse(...args: unknown[]) {
+        calls.push(args)
+        return { nodeId: 'ns=0;i=2041', browseName: 'BaseEventType', displayName: 'BaseEventType', children: [] }
+      },
+    } as never,
+    null as never,
+  )
+  const url = 'http://contract.test/iot/device/assembly/event-types?id=1&connectionId=events'
+    + '&rootAddress=ns%3D2%3Bs%3DAlarms&maxDepth=2&maxNodes=50'
+  const result = await routes.deviceRouteApp.handle({
+    request: new Request(url),
+    path: new URL(url).pathname,
+    query: new URL(url).searchParams,
+    context: {
+      principal: { userId: 1, userType: 0, tenantId: '2002', permissions: [], roles: [] },
+      visitTenantId: '2002',
+    } as never,
+  })
+  expect(calls).toEqual([[
+    'device', '1', '2002', 'events',
+    { rootAddress: 'ns=2;s=Alarms', maxDepth: 2, maxNodes: 50 },
+  ]])
+  expect((result as { readonly nodeId?: string }).nodeId).toBe('ns=0;i=2041')
 })
 
 test('events 端点声明了 rawResponse：SSE 必须是流的原文，不能被套信封', () => {

@@ -18,6 +18,7 @@
  * - `GET /iot/{kind}/assembly/effective-model` → `{ document }`（有效物模型）
  * - `GET /iot/device/assembly/description` → 原始 `application/td+json`（设备 TD）
  * - `GET /iot/{kind}/assembly/connections` → 租户级现场连接下拉清单
+ * - `GET /iot/{kind}/assembly/event-types` → OPC UA EventType 子树浏览
  * - `POST /iot/{kind}/assembly/read` → 按 component 选点的试读清单（无设备会话时回最近采样）
  * - `POST /iot/device/assembly/{write,invoke}` → 设备操作（幂等领单 + 操作记录）
  * - `GET /iot/{kind}/assembly/{latest,status,history,history-page,statistics,statistics/buckets,events,operations}` → 运行时数据
@@ -79,6 +80,7 @@ import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { OperationExecutionService } from '../service/operation-execution-service.ts'
 import { ThingDescriptionService } from '../service/thing-description-service.ts'
+import { EventTypeBrowseService } from '../service/event-type-browse-service.ts'
 
 const DEVICE_ROUTE_KEY = '/iot/device'
 const PRODUCT_ROUTE_KEY = '/iot/product'
@@ -139,6 +141,7 @@ const ASSEMBLY_SUMMARIES = {
   REMOVE_MODEL: (name: string) => `删除${name}物模型`,
   CAPABILITIES: (name: string) => `查询${name}可用协议驱动`,
   CONNECTIONS: () => '查询现场连接清单',
+  EVENT_TYPES: (name: string) => `浏览${name} OPC UA 事件类型`,
   EFFECTIVE_MODEL: (name: string) => `查询${name}有效物模型`,
   DESCRIPTION: () => '导出设备 Thing Description 文档',
   READ_PROPERTY: (name: string) => `读取${name}单个属性值`,
@@ -199,6 +202,7 @@ export class AssemblyRoutes {
     @inject(AssemblyWriteService) private readonly write: AssemblyWriteService,
     @inject(OperationExecutionService) private readonly operations: OperationExecutionService,
     @inject(ThingDescriptionService) private readonly descriptions: ThingDescriptionService,
+    @inject(EventTypeBrowseService) private readonly eventTypes: EventTypeBrowseService,
     @inject(GRM_DB) private readonly db: Pick<Db, 'connection'>,
   ) {
     this.deviceRouteApp = this.define('device', DEVICE_ROUTE_KEY)
@@ -279,6 +283,24 @@ export class AssemblyRoutes {
       .get('/assembly/connections', ({ context }) => {
         return this.views.availableConnections(visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'CONNECTIONS') })
+      // 事件类型树来自协议地址空间，不在本地物模型里。浏览只读，复用采集会话。
+      .get('/assembly/event-types', ({ request, context }) => {
+        const params = searchParamsOf(request)
+        const rootAddress = ktorTextOrNull(params, 'rootAddress')
+        const maxDepth = ktorIntOrNull(params, 'maxDepth')
+        const maxNodes = ktorIntOrNull(params, 'maxNodes')
+        return this.eventTypes.browse(
+          kind,
+          assemblyOwnerText(request),
+          visitTenantIdOf(context),
+          ktorTextOrNull(params, 'connectionId') ?? '',
+          {
+            ...(rootAddress === null ? {} : { rootAddress }),
+            ...(maxDepth === null ? {} : { maxDepth }),
+            ...(maxNodes === null ? {} : { maxNodes }),
+          },
+        )
+      }, { detail: assemblyDetailOf(kind, 'EVENT_TYPES') })
       // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
       // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
       // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。

@@ -109,7 +109,7 @@ async function harness(): Promise<Harness> {
   }
   const routes = new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
-    null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never,
     { connection: () => connection as DbConnection },
   )
   return { routes, database }

@@ -5,13 +5,22 @@
  * MQTT / OPC UA 等客户端。协议实现各自依赖本包，依赖方向单向：协议包 → 通用包。
  */
 export { DeviceClientRuntime } from './runtime.ts'
-export { supportsEvents, supportsFrames, supportsInvoke, supportsWriteAck } from '../shared/index.ts'
+export {
+  supportsEventTypeBrowse,
+  supportsEvents,
+  supportsFrames,
+  supportsInvoke,
+  supportsWriteAck,
+} from '../shared/index.ts'
 export type {
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,
   DeviceEventSource,
   DeviceEventSubscription,
+  DeviceEventTypeBrowseOptions,
+  DeviceEventTypeNode,
+  DeviceEventTypeSource,
   DeviceFrame,
   DeviceFrameSource,
   DeviceFrameSubscription,

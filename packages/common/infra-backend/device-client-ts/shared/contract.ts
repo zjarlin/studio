@@ -50,6 +50,8 @@ export interface DeviceClient {
   readonly supportsInvoke?: boolean
   /** 该客户端创建的会话是否支持结构化事件订阅；缺省 false。 */
   readonly supportsEvents?: boolean
+  /** 该客户端创建的会话是否支持浏览协议原生事件类型；缺省 false。 */
+  readonly supportsEventTypeBrowse?: boolean
   /** 该客户端创建的会话是否支持原始帧流；缺省 false。 */
   readonly supportsFrames?: boolean
   createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession
@@ -197,6 +199,40 @@ export interface DeviceEventSource {
 /** 类型守卫：会话是否支持结构化事件订阅。 */
 export function supportsEvents(session: DeviceSession): session is DeviceSession & DeviceEventSource {
   return typeof (session as DeviceSession & Partial<DeviceEventSource>).subscribeEvents === 'function'
+}
+
+/** 一次事件类型浏览的可选范围；缺省由协议给出安全上限。 */
+export interface DeviceEventTypeBrowseOptions {
+  /**
+   * 类型树根节点。OPC UA 缺省为 `i=2041`（BaseEventType）。
+   *
+   * 允许指定厂商类型根，仍只会沿协议的类型继承关系向下浏览。
+   */
+  readonly rootAddress?: string
+  readonly maxDepth?: number
+  readonly maxNodes?: number
+}
+
+/** 协议原生事件类型树节点；`children` 按协议层级展开。 */
+export interface DeviceEventTypeNode {
+  readonly nodeId: string
+  readonly browseName: string
+  readonly displayName: string
+  readonly children: readonly DeviceEventTypeNode[]
+  /** 根节点可能因深度或节点数上限未展开完整时为 true。 */
+  readonly truncated?: boolean
+}
+
+/** 可选能力：浏览协议原生事件类型。与事件订阅分开，避免不支持浏览的协议出现空方法。 */
+export interface DeviceEventTypeSource {
+  browseEventTypes(options?: DeviceEventTypeBrowseOptions): Promise<DeviceEventTypeNode>
+}
+
+/** 类型守卫：会话是否支持浏览原生事件类型。 */
+export function supportsEventTypeBrowse(
+  session: DeviceSession,
+): session is DeviceSession & DeviceEventTypeSource {
+  return typeof (session as DeviceSession & Partial<DeviceEventTypeSource>).browseEventTypes === 'function'
 }
 
 /**

@@ -13,6 +13,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import type { DeviceEventTypeBrowseOptions, DeviceEventTypeNode } from '@zjarlin/device-client-ts/shared'
 import {
   IotAssemblyService,
   IotComponentLibraryService,
@@ -129,6 +130,17 @@ export class HttpIotAssemblyService extends IotAssemblyService {
     return this.request.get<ConnectionConfiguration[]>({
       url: `${prefixOf(target)}/connections`,
       params: { id: target.id }
+    })
+  }
+
+  browseEventTypes(
+    target: AssemblyTarget,
+    connectionId: string,
+    options: DeviceEventTypeBrowseOptions = {},
+  ) {
+    return this.request.get<DeviceEventTypeNode>({
+      url: `${prefixOf(target)}/event-types`,
+      params: { id: target.id, connectionId, ...options }
     })
   }
 

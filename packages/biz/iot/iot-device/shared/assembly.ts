@@ -61,6 +61,7 @@ export type {
  * TS2304「Cannot find name」，而报错位置在这些结构体定义里，看起来像「类型没定义」。
  */
 import type { Capability, DriverDescriptor, JsonSchema, MappingMode } from '@zjarlin/iot-driver-ui/shared'
+import type { DeviceEventTypeBrowseOptions, DeviceEventTypeNode } from '@zjarlin/device-client-ts/shared'
 
 // ---------------------------------------------------------------------------
 // 装配域（物模型、组件实例、连接、点位、动作、事件）
@@ -517,6 +518,13 @@ export abstract class IotAssemblyService {
 
   /** 装配已声明的现场连接（接入向导里复用的那批）。 */
   abstract listConnections(target: AssemblyTarget): Promise<ConnectionConfiguration[]>
+
+  /** 沿协议地址空间浏览事件类型树；当前由 OPC UA 实现。 */
+  abstract browseEventTypes(
+    target: AssemblyTarget,
+    connectionId: string,
+    options?: DeviceEventTypeBrowseOptions,
+  ): Promise<DeviceEventTypeNode>
 
   /** 读一次点位实时值（不依赖采集是否启用）。 */
   abstract readPoints(target: AssemblyTarget, component?: string): Promise<PropertySample[]>

@@ -12,13 +12,21 @@
  * 端点/安全策略的精确匹配属于协议语义（例如 OPC UA 不得因找不到端点就降级
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
  */
-import { supportsEvents, supportsFrames, supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
+import {
+  supportsEventTypeBrowse,
+  supportsEvents,
+  supportsFrames,
+  supportsInvoke,
+  supportsWriteAck,
+} from '../shared/contract.ts'
 import type { DeviceEventSubscriptionHandle } from '../shared/contract.ts'
 import type {
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,
   DeviceEventSubscription,
+  DeviceEventTypeBrowseOptions,
+  DeviceEventTypeNode,
   DeviceFrame,
   DeviceFrameSubscription,
   DeviceInvocation,
@@ -122,6 +130,11 @@ export class DeviceClientRuntime {
    */
   supportsEvents(connection: DeviceConnectionLike): boolean {
     return this.clientOf(connection)?.supportsEvents === true
+  }
+
+  /** 该连接是否声明了事件类型浏览能力；同样不建链。 */
+  supportsEventTypeBrowse(connection: DeviceConnectionLike): boolean {
+    return this.clientOf(connection)?.supportsEventTypeBrowse === true
   }
 
   /** 某连接当前会话是否仍可用；没有会话或已断开时返回 false。 */
@@ -308,6 +321,26 @@ export class DeviceClientRuntime {
       return idleEventSubscription()
     }
     return handle
+  }
+
+  /**
+   * 浏览协议原生事件类型。只读操作，可与采集共用会话。
+   *
+   * 能力在 `ensure()` 之前判断，原因同事件订阅：不支持的协议不应因为一次
+   * 浏览请求而先建一条无用连接。
+   */
+  async browseEventTypes(
+    connection: DeviceConnectionLike,
+    options: DeviceEventTypeBrowseOptions = {},
+  ): Promise<DeviceEventTypeNode> {
+    if (!this.supportsEventTypeBrowse(connection)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持浏览事件类型`)
+    }
+    const session = await this.ensure(connection, [])
+    if (!supportsEventTypeBrowse(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持浏览事件类型`)
+    }
+    return await session.browseEventTypes(options)
   }
 
   /**

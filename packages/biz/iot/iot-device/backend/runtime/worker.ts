@@ -17,6 +17,7 @@ import { DevicePreviewService } from './device-preview-service.ts'
 import { DEFAULT_LEADER_RETRY_MILLIS, LeaderLoop } from './leader.ts'
 import { OperationWorker } from './operation-worker.ts'
 import type { OperationExecutor } from '../service/operation-execution-service.ts'
+import type { EventTypeBrowser } from '../service/event-type-browse-service.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { startPushIngestion } from './push-ingestion-runtime.ts'
 import { RuntimeTelemetryStore } from './telemetry-store.ts'
@@ -74,6 +75,12 @@ export interface WorkerHandle {
    * 这正是不选主的实例唯一不能做的那一步。
    */
   readonly operations: OperationExecutor
+  /**
+   * 事件类型树浏览端口：只读，与采集会话共用连接。
+   *
+   * 待命实例也可用；浏览不向设备写数据，不参与选主。
+   */
+  readonly eventTypes: EventTypeBrowser
   /**
    * 试连端口（`/iot/driver/test` 的落点）。
    *
@@ -238,6 +245,10 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       operations: {
         executePending: (id: string, deviceNodeId: string) =>
           activeLeader.leads ? operations.executePending(id, deviceNodeId) : Promise.resolve(false),
+      },
+      eventTypes: {
+        browse: async (connection, browseOptions) =>
+          await activeDevices.browseEventTypes(connection, browseOptions),
       },
       probe: (uri: string) => activePlc.probe(uri),
       dispose() {

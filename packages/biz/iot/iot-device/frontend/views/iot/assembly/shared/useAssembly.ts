@@ -182,6 +182,7 @@ export function useAssembly(owner: WorkspaceOwner) {
   const history = (query: AssemblyHistoryQuery) => service.history(target, query)
   const readPoints = (component?: string) => service.readPoints(target, component)
   const listConnections = () => service.listConnections(target)
+  const browseEventTypes = (connectionId: string) => service.browseEventTypes(target, connectionId)
   /** 机型下拉：套用成套清单时选择来源产品。 */
   const productOptions = () => service.productOptions()
   /** 从别的设备拷贝：来源候选 + 只读读取那一台的装配。 */
@@ -208,7 +209,7 @@ export function useAssembly(owner: WorkspaceOwner) {
   return {
     kind, owner, target, busy, view, configuration, models, modelOptions, drivers, affordances, dirty,
     load, save, stop, applyProduct, publish, removeModel, searchModels, listModels, describe, effectiveModel, listComponents,
-    latest, status, operations, events, history, readPoints, listConnections, productOptions, operate,
+    latest, status, operations, events, history, readPoints, listConnections, browseEventTypes, productOptions, operate,
     deviceOptions, sourceAssembly, adopt
   }
 }
