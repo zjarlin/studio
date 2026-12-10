@@ -409,7 +409,7 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const draft = await this.parse(spec, body, 'CREATE')
+    const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'CREATE'))
     this.requireBusinessRules(spec, draft)
     await this.validate(spec, 'CREATE', draft)
     const audit = auditOf(context)
@@ -497,7 +497,7 @@ export class ContractWriteService {
     return await this.db.transaction(async (session) => {
       let affected = 0
       for (const body of rows) {
-        const draft = await this.parse(spec, body, 'CREATE')
+        const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'CREATE'))
         this.requireBusinessRules(spec, draft)
         await this.validate(spec, 'CREATE', draft)
         const values: Draft = new Map<string, unknown>()
@@ -643,7 +643,7 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const draft = await this.parse(spec, body, 'CREATE')
+    const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'CREATE'))
     this.requireBusinessRules(spec, draft)
     await this.validate(spec, 'CREATE', draft)
     const audit = auditOf(context)
@@ -743,23 +743,14 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
-    const draft = await this.parse(spec, body, 'UPDATE')
+    const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'UPDATE'))
     // 业务规则在契约校验之前、且只看**提交值**：JVM 的 `prepareUpdate` 拿到的是一份
     // Jackson 反序列化出来的 Draft，没提交的属性处于 unloaded，`loaded()` 对它返回
     // null。`iotPushRecipient` 的「手机号与邮箱至少填写一项」因此对
     // `{"id":X,"name":"y"}` 也成立 —— 这一格和「库现值 ∪ 提交值」的方向相反，
     // 因为那会把未提交的旧联系方式算成已填写。
     this.requireBusinessRules(spec, draft)
-    // NOT NULL 列的显式 null 必须在必填校验**之前**折成「未提交」。
-    // Jimmer 把「非空属性给 null」折成未加载，`toValidationNode` 因此不出这个键；
-    // 而 UPDATE 阶段的必填判据是「键存在且值为 null」，键缺失即放行
-    // （见 `system-api/backend/lowcode-contract.ts` 的两段实测）。顺序写反的症状是
-    // `{"id":X,"name":null}` 从 200 变成 400，而写库那一侧本来就会跳过这一列。
-    const submitted: Draft = new Map<string, unknown>()
-    for (const [name, value] of draft) {
-      if (spec.nonNullableColumns.has(name) && value === null) continue
-      submitted.set(name, value)
-    }
+    const submitted = draft
     await this.validate(spec, 'UPDATE', submitted)
     const id = legacyBodyLong(body, 'id') ?? null
     if (id === null) {
@@ -1358,6 +1349,22 @@ export class ContractWriteService {
     }
     return affected
   }
+}
+
+/**
+ * 在业务规则与契约校验之前，把「NOT NULL 列 + 显式 null」折成未提交。
+ *
+ * JVM 的 Jimmer Draft 在进入 `CrudMutationSpi.prepare*()` 与契约校验器之前，
+ * 已经把非空属性的 null 视为未加载。create / upsert 的必填判据因此看到「键缺失」，
+ * 有默认值的列继续交给数据库默认值；可空列的真实 null 不受影响。
+ */
+function foldNonNullNulls(spec: ContractCrudSpec, values: Draft): Draft {
+  const folded = new Map<string, unknown>()
+  for (const [name, value] of values) {
+    if (value === null && spec.nonNullableColumns.has(name)) continue
+    folded.set(name, value)
+  }
+  return folded
 }
 
 /**

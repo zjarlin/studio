@@ -391,6 +391,44 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect(stored?.alarmContent).toBe('sqlite-null-tenant')
   }, 60_000)
 
+  test('create / import 的显式 null 只折叠 NOT NULL 列', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await write.create(adminContext(), spec, {
+      name: 'sqlite-null-status-create',
+      level: 1,
+      receiveTypes: [1],
+      status: null,
+      description: null,
+    })
+    const createdId = String(created.id)
+    const createdStored = await storedRow(spec, createdId, ['status', 'description'])
+    expect(Number(createdStored?.status)).toBe(1)
+    expect(createdStored?.description).toBeNull()
+
+    expect(await write.insertRows(adminContext(), spec, [{
+      name: 'sqlite-null-status-import',
+      level: 1,
+      receiveTypes: [1],
+      status: null,
+      description: null,
+    }], false)).toBe(1)
+    const importedId = (await alertConfigIdsByName('sqlite-null-status-import'))[0]
+    expect(typeof importedId).toBe('string')
+    const importedStored = await storedRow(spec, String(importedId), ['status', 'description'])
+    expect(Number(importedStored?.status)).toBe(1)
+    expect(importedStored?.description).toBeNull()
+
+    await expect(write.create(adminContext(), spec, {
+      name: null,
+      level: 1,
+      receiveTypes: [1],
+    })).rejects.toThrow('字段 name 不能为空')
+    const unnamed = await db.connection().query<Record<string, unknown>>(
+      'SELECT CAST(id AS TEXT) AS id FROM iot_alert_config WHERE name IS NULL',
+    )
+    expect(unnamed.rows).toEqual([])
+  }, 60_000)
+
   test('关联边更新：主行与中间表边一起回滚', async () => {
     rule.failAfterWriteFor = null
     rule.failAfterDelete = false

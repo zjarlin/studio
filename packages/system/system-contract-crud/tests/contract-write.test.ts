@@ -160,6 +160,35 @@ describe('create：响应是 modifiedEntity，六个字段由服务端决定', (
     expect(Number(generated.id)).toBeGreaterThan(Number(withId.id) / 1e6)
   }, 60_000)
 
+  test('`iotAlertConfig` 的 NOT NULL 显式 null 折成未提交，可空 null 照常写入', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zznull-status-create',
+      level: 1,
+      receiveTypes: [1],
+      status: null,
+      description: null,
+    })
+    const createdId = String(created.id)
+    const createdStored = await storedRow(spec, createdId, ['status', 'description'])
+    expect(Number(createdStored?.status)).toBe(1)
+    expect(createdStored?.description).toBeNull()
+
+    expect(await harness.write.insertRows(adminContext(), spec, [{
+      name: 'zznull-status-import',
+      level: 1,
+      receiveTypes: [1],
+      status: null,
+      description: null,
+    }], false)).toBe(1)
+    const imported = await database.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', 'status', 'description'])
+      .where({ name: 'zznull-status-import' })
+    expect(imported).toHaveLength(1)
+    expect(Number(imported[0]?.status)).toBe(1)
+    expect(imported[0]?.description).toBeNull()
+  }, 60_000)
+
   test('`iotProtocol` 的库默认值 `builtin` 出现在响应里（create 才有）', async () => {
     const spec = specOfCode('iotProtocol')
     const row = await harness.write.create(adminContext(), spec, { protocolType: 1 })
