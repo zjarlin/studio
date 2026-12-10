@@ -1260,6 +1260,30 @@ describe('解析：冻结 JVM 语义', () => {
       expect(result.suppressed).toBe(item.suppressed)
     }
   })
+
+  test('抑制：已确认但未恢复的告警不能作为 ACTIVE 来源', async () => {
+    const db = sqliteDb()
+    await seedPlan(db, 3)
+    const { resolver } = services(db)
+    db.run(
+      `INSERT INTO iot_notify_inhibit(tenant_id,source_matcher,target_matcher,equal_labels,status,created_at)
+       VALUES (2003, '{"level":3}', '{}', '["ruleCode"]', 1, 1)`,
+    )
+    db.run(
+      `INSERT INTO iot_fault_alarm(tenant_id,rule_code,alarm_level,alarm_status,dedup_key)
+       VALUES (2003, 'PUMP_FAIL', '3', 'ACKNOWLEDGED', '{}')`,
+    )
+
+    const result = await resolver.resolve({
+      eventId: 'evt-acknowledged-source',
+      tenantId: '2003',
+      level: 3,
+      labels: { ruleCode: 'PUMP_FAIL' },
+      variables: {},
+    })
+    expect(result.suppressed).toBe(false)
+    expect(result.plans).toHaveLength(1)
+  })
 })
 
 describe('静默时间：JDK Instant.parse 口径', () => {

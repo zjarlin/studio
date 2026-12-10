@@ -556,7 +556,7 @@ export class NotifyRepository {
   }
 
   /**
-   * 活动告警：抑制判定需要查同一 tenant 下未恢复的告警。
+   * 活动告警：抑制判定只认冻结 JVM 的 `alarm_status='ACTIVE'`。
    *
    * 冻结基线 `sourceActiveWithLabel()` 按 `device_id` / `rule_code` / `alarm_level`
    * 三列匹配；本仓这些告警没有独立的 device_id / rule_code 列，设备与规则身份写在
@@ -569,7 +569,7 @@ export class NotifyRepository {
     const sql = d.sql(
       `SELECT ${d.jsonText('dedup_key')} AS dedup_key, alarm_level, `
       + `${d.idColumn('device_id', 'device_id')}, rule_code FROM iot_fault_alarm `
-      + `WHERE alarm_status IN ('ACTIVE','ACKNOWLEDGED') AND deleted = 0 `
+      + `WHERE alarm_status = 'ACTIVE' AND deleted = 0 `
       + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`,
     )
     const { rows } = await this.db.query<Row>(sql, b.bindings)
