@@ -45,6 +45,7 @@ export function mqttEventSelectionOf(address: string, fields: readonly string[])
   if (topic === '' || topic.length > 1000 || topic.includes('\u0000')) {
     throw new Error('MQTT 事件主题不能为空、超过 1000 字符或包含空字符')
   }
+  assertMqttTopicFilter(topic)
   const normalized: string[] = []
   const selectedPaths: string[][] = []
   for (const raw of fields) {
@@ -63,6 +64,29 @@ export function mqttEventSelectionOf(address: string, fields: readonly string[])
     selectedPaths.push(path)
   }
   return { topic, fields: normalized }
+}
+
+/**
+ * MQTT 主题过滤器语法：`+` 必须独占一层，`#` 必须独占最后一层。
+ *
+ * 这套语法不能等到 Broker SUBSCRIBE 才判断。`plant/#/alarm`、`room+`、`a/##`
+ * 在本地看似合法字符串，保存后每轮重连都只会得到建订失败。空层（`a//b` 与末尾
+ * `/`）是合法主题的一部分，不能用 `split('/').filter(Boolean)` 把它们吃掉。
+ */
+function assertMqttTopicFilter(topic: string): void {
+  const levels = topic.split('/')
+  for (let index = 0; index < levels.length; index += 1) {
+    const level = levels[index]!
+    if (level.includes('#') && level !== '#') {
+      throw new Error(`MQTT 事件主题过滤器非法：# 必须独占一层（${topic}）`)
+    }
+    if (level === '#' && index !== levels.length - 1) {
+      throw new Error(`MQTT 事件主题过滤器非法：# 只能位于最后一层（${topic}）`)
+    }
+    if (level.includes('+') && level !== '+') {
+      throw new Error(`MQTT 事件主题过滤器非法：+ 必须独占一层（${topic}）`)
+    }
+  }
 }
 
 /**

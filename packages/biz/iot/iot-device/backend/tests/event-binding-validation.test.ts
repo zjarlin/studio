@@ -127,6 +127,40 @@ describe('启用装配的事件绑定形状', () => {
     )).toThrow('条件引用的属性连接未启用：threshold')
   })
 
+  test('MQTT 订阅保存期复用建订前的主题与字段归一化', () => {
+    const mqtt: ConnectionConfiguration = {
+      ...CONNECTION,
+      name: 'Broker',
+      driverId: 'mqtt',
+      protocolCode: 'mqtt',
+      connectionString: 'mqtt:tcp://127.0.0.1:1883',
+    }
+    const native = (key: string, address: string, fields: readonly string[]): EventBinding =>
+      event({ key, connectionId: 'conn-1', subscription: { address, fields: [...fields] } })
+
+    expect(() => validate([
+      native('wildcard', ' plant/+/alarm ', ['severity', 'severity', '/detail/message']),
+    ], { connections: [mqtt] })).not.toThrow()
+
+    expect(() => validate([
+      native('empty-field', 'plant/alarm', ['']),
+    ], { connections: [mqtt] })).toThrow('MQTT 事件订阅不合法：empty-field')
+    expect(() => validate([
+      native('bad-wildcard', 'plant/#/alarm', []),
+    ], { connections: [mqtt] })).toThrow('MQTT 事件主题过滤器非法')
+    expect(() => validate([
+      native('bad-pointer', 'plant/alarm', ['/bad~2escape']),
+    ], { connections: [mqtt] })).toThrow('JSON Pointer 转义无效')
+    expect(() => validate([
+      native('parent-and-child', 'plant/alarm', ['detail', '/detail/pressure']),
+    ], { connections: [mqtt] })).toThrow('不能同时选择父路径与子路径')
+
+    // 同一份保存逻辑不能把 OPC UA NodeId 当作 MQTT 主题字段归一化。
+    expect(() => validate([
+      native('opcua-fields', 'ns=2;s=Events', ['bad~2escape']),
+    ])).not.toThrow()
+  })
+
   test('条件点位不可读、点位连接不存在、操作符未知与阈值非数值都拒绝', () => {
     const condition = { propertyKey: 'power', operator: 'GREATER', value: 1 }
     expect(() => validate(

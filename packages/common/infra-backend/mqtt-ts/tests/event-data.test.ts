@@ -19,6 +19,17 @@ describe('MQTT 事件订阅校验', () => {
     expect(mqttEventSelectionOf('plant/#', [])).toEqual({ topic: 'plant/#', fields: [] })
   })
 
+  test('通配符必须独占层级，非法过滤器在保存前拒绝', () => {
+    for (const topic of ['plant/#/alarm', 'plant/##', 'room+', 'plant/+suffix']) {
+      expect(() => mqttEventSelectionOf(topic, []))
+        .toThrow('MQTT 事件主题过滤器非法')
+    }
+    expect(mqttEventSelectionOf('/', [])).toEqual({ topic: '/', fields: [] })
+    expect(mqttEventSelectionOf('plant//alarm', [])).toEqual({ topic: 'plant//alarm', fields: [] })
+    expect(mqttEventSelectionOf('#', [])).toEqual({ topic: '#', fields: [] })
+    expect(mqttEventSelectionOf('+/alarm/#', [])).toEqual({ topic: '+/alarm/#', fields: [] })
+  })
+
   test('空主题、超长主题、空字符和空字段明确拒绝', () => {
     expect(() => mqttEventSelectionOf('  ', [])).toThrow('MQTT 事件主题不能为空')
     expect(() => mqttEventSelectionOf('a'.repeat(1001), [])).toThrow('MQTT 事件主题不能为空')

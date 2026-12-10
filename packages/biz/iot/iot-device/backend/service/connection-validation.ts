@@ -32,7 +32,7 @@
  */
 import { businessError } from '@zjarlin/system-api/backend'
 import { allDrivers, builtinDriverDescriptors, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
-import { parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
+import { mqttEventSelectionOf, parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
 import { parseNodeId } from '@zjarlin/opcua-ts/backend'
 import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
@@ -263,6 +263,15 @@ export function validateEnabledEventBindings(
       if (connection === undefined) throw businessError(400, '事件连接不存在')
       // 停用连接不会进入 worker 的连接表，订阅型事件只能在启用连接上成立。
       if (connection.enabled !== true) throw businessError(400, `事件连接未启用：${event.key}`)
+      // MQTT 的主题与字段归一化同时发生在建订前；保存期复用同一份判据，
+      // 避免空字段、非法 JSON Pointer 或父子路径冲突保存成功、运行期才静默失败。
+      if (isMqttConnection(connection)) {
+        try {
+          mqttEventSelectionOf(subscription.address, subscription.fields)
+        } catch (error) {
+          throw businessError(400, `MQTT 事件订阅不合法：${event.key}，${errorMessage(error)}`)
+        }
+      }
       continue
     }
     if (condition === undefined) continue
@@ -291,6 +300,12 @@ export function validateEnabledEventBindings(
       throw businessError(400, `大小比较条件仅适用于有限数值：${event.key}`)
     }
   }
+}
+
+/** 与设备客户端分派同一口径：MQTT 连接以 driverId 为主，协议码作兼容。 */
+function isMqttConnection(connection: ConnectionConfiguration): boolean {
+  return String(connection.driverId ?? '').trim().toLowerCase() === 'mqtt'
+    || String(connection.protocolCode ?? '').trim().toLowerCase() === 'mqtt'
 }
 
 function validateMqtt(
