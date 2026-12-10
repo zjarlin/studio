@@ -80,7 +80,12 @@ function harness(
   activeAlarmId?: string,
   dslOverride?: RuleDsl,
   history: readonly string[] = [],
-  fixture: { readonly devices?: readonly Row[]; readonly products?: readonly Row[] } = {},
+  fixture: {
+    readonly devices?: readonly Row[]
+    readonly products?: readonly Row[]
+    /** 根设备查询按 SQL 里的 keyset 游标返回下一页，用于验证完整产品扫描。 */
+    readonly pagedScan?: boolean
+  } = {},
 ): {
   service: RuleEngineService
   captured: Array<{
@@ -155,13 +160,24 @@ function harness(
         return { rows: [], rowCount: 0 }
       }
       if (sql.includes('JOIN iot_product')) {
-        const rows = [...(fixture.products ?? [])]
+        // 产品关系查询的绑定参数只有本页图节点；按节点收窄，页数增加时不会
+        // 把全部产品边重复返回给每一页。
+        const wanted = new Set(params.map((value) => String(value)))
+        const rows = (fixture.products ?? []).filter((row) => wanted.has(String(row.node_id)))
         return { rows, rowCount: rows.length }
       }
       if (sql.includes('FROM iot_device d')) {
-        const rows = fixture.devices === undefined
+        let rows = fixture.devices === undefined
           ? [{ device_id: '2001', name: '1号泵', status: 1, product_id: '1001', node_id: '3001' }]
           : [...fixture.devices]
+        if (fixture.pagedScan === true) {
+          const cursor = /CAST\(d\.id AS TEXT\) > \$(\d+)/.exec(sql)
+          const after = cursor === null ? '' : String(params[Number(cursor[1]) - 1] ?? '')
+          const pageSize = Number(params.at(-1) ?? rows.length)
+          rows = rows
+            .filter((row) => after === '' || BigInt(String(row.device_id)) > BigInt(after))
+            .slice(0, pageSize)
+        }
         return { rows, rowCount: rows.length }
       }
       return { rows: [], rowCount: 0 }
@@ -499,6 +515,62 @@ describe('模拟查询契约', () => {
     expect(count?.sql).toContain('device_id IS NULL')
     const payload = h.outboxEvents[0]?.payload as Record<string, unknown> | undefined
     expect(payload?.deviceId).toBeNull()
+  })
+
+  test('产品规则超过 10000 个成员时按 keyset 扫描完整成员，不静默截断', async () => {
+    const memberCount = 10_005
+    const productDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_full_scan',
+      name: '大产品完整扫描',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'product',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.9 },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    const devices = Array.from({ length: memberCount }, (_, index) => ({
+      device_id: String(2_000_000_000_000n + BigInt(index)),
+      name: `成员-${index}`,
+      status: 1,
+      product_id: '1001',
+      node_id: String(3_000_000_000_000n + BigInt(index)),
+    }))
+    const products = devices.map((row) => ({
+      node_id: row.node_id,
+      product_node_id: '9001',
+      product_id: '1001',
+      product_name: '大产品',
+      product_key: 'PRODUCT-LARGE',
+      category_name: '水泵',
+    }))
+    const h = harness('60', undefined, productDsl, [], {
+      devices,
+      products,
+      pagedScan: true,
+    })
+    const simulated = await h.service.simulate({
+      dsl: productDsl,
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-02T00:00:00Z',
+      limit: 10_000,
+    })
+
+    expect(simulated.evaluatedObjects).toBe(1)
+    expect(simulated.matchedObjects).toBe(1)
+    expect(simulated.matchedNames).toEqual(['大产品'])
+    expect(simulated.evidence[0]?.facts.totalCount).toBe(memberCount)
+    expect(simulated.evidence[0]?.facts.matchedCount).toBe(memberCount)
+    const rootQueries = h.seen.filter((sql) => sql.includes('FROM iot_device d'))
+    // 1000 × 10 + 5：第一页没有游标，后续页都必须带 `d.id >` keyset 条件。
+    expect(rootQueries).toHaveLength(11)
+    expect(rootQueries[1]).toContain('CAST(d.id AS TEXT) > $')
   })
 
   test('产品根对象的单条件规则逐成员设备求值，可比较 product.* 事实', async () => {
