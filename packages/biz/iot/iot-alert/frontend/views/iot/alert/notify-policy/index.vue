@@ -60,8 +60,12 @@
       <el-table-column label="匹配规则" min-width="180">
         <template #default="{ row }">{{ formatMatcher(row.matcher) }}</template>
       </el-table-column>
-      <el-table-column label="开始" min-width="180" prop="startsAt" />
-      <el-table-column label="结束" min-width="180" prop="endsAt" />
+      <el-table-column label="开始" min-width="180">
+        <template #default="{ row }">{{ silenceTimeText(row.startsAt) }}</template>
+      </el-table-column>
+      <el-table-column label="结束" min-width="180">
+        <template #default="{ row }">{{ silenceTimeText(row.endsAt) }}</template>
+      </el-table-column>
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">
@@ -255,6 +259,7 @@ import {
   type SilenceView
 } from '../../../../../shared/index.ts'
 import { stringIdsOf } from '../notify-identifiers.ts'
+import { silenceTimeText } from './silence-time.ts'
 
 defineOptions({ name: 'NotifyPolicyPage' })
 

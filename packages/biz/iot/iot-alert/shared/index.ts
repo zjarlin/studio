@@ -522,7 +522,10 @@ export interface FaultAlarmPageQuery {
   ruleName?: string
   alarmLevel?: FaultAlarmLevel
   processStatus?: FaultAlarmProcessStatus
-  alarmTime?: string[]
+  /** `BETWEEN` 下界，UTC 墙钟 `yyyy-MM-dd HH:mm:ss`。 */
+  alarmTime?: string
+  /** `BETWEEN` 上界，UTC 墙钟 `yyyy-MM-dd HH:mm:ss`。 */
+  alarmTimeEnd?: string
 }
 
 /** 状态机一次转换，用于告警记录页的轨迹展示。 */

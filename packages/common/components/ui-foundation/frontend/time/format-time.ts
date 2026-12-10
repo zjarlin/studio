@@ -333,13 +333,20 @@ export function getDateRange(
 
 /**
  * element plus 的通用时间 Formatter 实现，格式 `YYYY-MM-DD HH:mm:ss`。
+ *
+ * token 大小写约定（与 dayjs / Java `SimpleDateFormat` 常见写法兼容）：
+ * - 年 `Y+` / `y+`、日 `D+` / `d+`：大小写**等价**，都取完整年份 / 月内日。
+ *   默认串用大写 `YYYY`/`DD`，历史调用也有小写的 `yyyy`/`dd`，两种都必须能解析。
+ * - 月 `M+` 与分 `m+`、秒 `s+` 与毫秒 `S`：大小写**有语义差别**，不可混用。
+ *   `MM` 是月、`mm` 是分、`ss` 是秒、`S` 是毫秒；把这类 token 改成大小写不敏感
+ *   会让分钟被当月、毫秒被当秒，所以只对年、日放开大小写。
  */
 export function formatTime(time: Date | number | string, fmt = 'YYYY-MM-DD HH:mm:ss'): string {
   if (!time) return ''
   const date = new Date(time)
   const o: Record<string, number> = {
     'M+': date.getMonth() + 1,
-    'd+': date.getDate(),
+    '[dD]+': date.getDate(),
     'H+': date.getHours(),
     'm+': date.getMinutes(),
     's+': date.getSeconds(),
@@ -347,7 +354,8 @@ export function formatTime(time: Date | number | string, fmt = 'YYYY-MM-DD HH:mm
     S: date.getMilliseconds()
   }
   let pattern = fmt
-  if (/(y+)/.test(pattern)) {
+  // 年份：大写 `YYYY`（默认串 / dayjs 风格）与小写 `yy`（历史调用）都要认。
+  if (/(Y+|y+)/.test(pattern)) {
     pattern = pattern.replace(RegExp.$1, (date.getFullYear() + '').substring(4 - RegExp.$1.length))
   }
   for (const k in o) {
