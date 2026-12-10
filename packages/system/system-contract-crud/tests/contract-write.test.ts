@@ -487,6 +487,110 @@ describe('单条写 / 删：后置钩子失败时回滚', () => {
   }, 60_000)
 })
 
+// ============================================================ 响应依赖的事务边界
+
+/**
+ * 写侧响应里的 `_dictText` 必须先于 COMMIT 取好。
+ *
+ * `mailTemplate.status` 是当前唯一带写侧字典翻译的模型。这里在 `DictData`
+ * 查询上注入故障：三组用例都要求主表写入与字典读取同生共死。若字典查询退回
+ * 提交后的池上连接，调用方会同时收到“失败”和一行已经落库的数据。
+ */
+describe('响应字典读取失败时与写事务一起回滚', () => {
+  class DictDataOutageDb {
+    private armed = false
+
+    arm(): void { this.armed = true }
+    disarm(): void { this.armed = false }
+
+    wrap(db: Db): Db {
+      return new Proxy(db, {
+        get: (target, property) => {
+          if ((property === 'queries' || property === 'queriesIn') && this.armed) {
+            return (first: unknown, second: string | readonly string[], third?: readonly string[]) => {
+              const session = first as never
+              const modelName = property === 'queriesIn'
+                ? String(second)
+                : String(first)
+              const properties = (property === 'queriesIn' ? third : second as readonly string[]) ?? []
+              if (modelName === 'DictData') throw new Error('injected DictData outage')
+              return property === 'queriesIn'
+                ? target.queriesIn(session, modelName, properties)
+                : target.queries(modelName, properties)
+            }
+          }
+          const value = Reflect.get(target, property, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    }
+  }
+
+  const outage = new DictDataOutageDb()
+
+  function mailTemplateBody(code: string): Readonly<Record<string, unknown>> {
+    return { code, name: 'post-commit', nickname: 'post-commit', title: 'post-commit', content: 'body', status: 1 }
+  }
+
+  test('`create`：字典读取失败时主行不存在', async () => {
+    const spec = specOfCode('mailTemplate')
+    const write = ContractWriteService.of(outage.wrap(database.db), harness.catalog)
+    const id = '1830000999999999901'
+    outage.arm()
+    try {
+      await expect(write.create(adminContext(), spec, { id, ...mailTemplateBody('ZZCREATE-DICT-ROLLBACK') }))
+        .rejects.toThrow('injected DictData outage')
+    } finally {
+      outage.disarm()
+    }
+    expect(await storedRow(spec, id, ['code'])).toBeUndefined()
+  }, 60_000)
+
+  test('`upsert` 新建分支：字典读取失败时主行不存在', async () => {
+    const spec = specOfCode('mailTemplate')
+    const write = ContractWriteService.of(outage.wrap(database.db), harness.catalog)
+    let id: string | undefined
+    outage.arm()
+    try {
+      await expect((async () => {
+        const row = await write.upsert(adminContext(), spec, mailTemplateBody('ZZUPSERT-NEW-DICT-ROLLBACK'))
+        id = String(row.id)
+      })()).rejects.toThrow('injected DictData outage')
+    } finally {
+      outage.disarm()
+    }
+    const rows = await database.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', 'code'])
+      .where({ code: 'ZZUPSERT-NEW-DICT-ROLLBACK' })
+    expect(rows).toEqual([])
+    expect(id).toBeUndefined()
+  }, 60_000)
+
+  test('`upsert` 已有行：字典读取失败时内容保持原值', async () => {
+    const spec = specOfCode('mailTemplate')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...mailTemplateBody('ZZUPSERT-EXISTING-OLD'), status: 0,
+    })
+    const id = String(created.id)
+    const write = ContractWriteService.of(outage.wrap(database.db), harness.catalog)
+
+    outage.arm()
+    try {
+      await expect(write.upsert(adminContext(), spec, {
+        id,
+        ...mailTemplateBody('ZZUPSERT-EXISTING-NEW'),
+        status: 1,
+      })).rejects.toThrow('injected DictData outage')
+    } finally {
+      outage.disarm()
+    }
+
+    const stored = await storedRow(spec, id, ['code', 'status'])
+    expect(stored?.code).toBe('ZZUPSERT-EXISTING-OLD')
+    expect(Number(stored?.status)).toBe(0)
+  }, 60_000)
+})
+
 // ============================================================ update
 
 describe('update：回受影响行数，三条实测语义', () => {

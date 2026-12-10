@@ -111,7 +111,7 @@ import { writeRowOf } from '../model/contract-rows.ts'
 import type { ContractCrudCatalog } from './contract-catalog.ts'
 import { ContractCatalogHolder } from '../contract-snapshot.ts'
 import { modelNameOf } from './contract-read.ts'
-import { writeDictTextOf } from './dictionary.ts'
+import { statusLabelsIn } from './dictionary.ts'
 
 /**
  * 写侧真正需要的 `Db` 表面。
@@ -282,8 +282,8 @@ export class ContractWriteService {
   /**
    * 跑 `afterWrite`。
    *
-   * 所有写路径都在各自的写事务内调用。异常冒到调用方时，同一事务里的主行与关联边
-   * 会一起回滚，不会出现「请求失败但数据已提交」的半成功状态。
+   * 单条写与批量导入都在各自的写事务内调用。异常冒到调用方时，同一事务里的主行与
+   * 关联边会一起回滚，不会出现「请求失败但数据已提交」的半成功状态。
    */
   private async runAfterWrite(
     spec: ContractCrudSpec,
@@ -293,6 +293,105 @@ export class ContractWriteService {
     for (const rule of this.rulesOf(spec)) {
       await rule.afterWrite?.(phase, values as ContractWriteValues)
     }
+  }
+
+  /**
+   * 响应草稿：契约校验与拦截器完成、写库之前的那一份 `values`。
+   *
+   * 写侧的三件事都只在这个纯函数里做：
+   *
+   * 1. **补默认值**（`deleted` / `status` / `builtin` / `required` / `sortNo` /
+   *    `publicAccess`）：`create` 与 `upsert` 的新建分支要让它们出现（库会填，
+   *    响应也得给）；已有行的 `upsert` 不给 —— 见文件头那张表。
+   * 2. **id 视图与它的属主对象**：两者都要出现，且值都是**裸 id 字符串**。
+   * 3. **`creator` / `creatorId`**：两者的值必须来自同一个草稿。
+   *
+   * 这个函数不读库、不写库，也不把 `_dictText` 放进来。调用方在 `afterWrite`
+   * 之后生成本草稿；字典标签仍在同一个写事务里单独预取，提交后只做纯拼接。
+   */
+  private responseDraftOf(
+    context: HttpContext,
+    spec: ContractCrudSpec,
+    values: Draft,
+    options: { readonly includeCreator: boolean },
+  ): Draft {
+    const audit = auditOf(context)
+    const out: Draft = new Map<string, unknown>()
+    for (const [name, value] of values) {
+      out.set(name, value)
+    }
+    // 没提交、但有库默认值的列：响应里出现，值 = 库会填的那一个。
+    for (const [name, text] of spec.columnDefaults) {
+      if (out.has(name)) continue
+      const property = spec.properties.find((item) => item.name === name)
+      if (property === undefined) continue
+      const value = defaultValueOf(property, text)
+      if (value === undefined) continue
+      out.set(name, value)
+    }
+    if (audit !== null) {
+      out.set('updaterId', audit)
+    }
+    // `creator` / `creatorId` 是一对，值必须**同一个**：`upsert` 的已有行分支允许
+    // 提交平铺的 `creatorId`（见 {@link upsert}），那时响应是
+    // `"creator":"7","creatorId":"7"`（JVM 实测），而不是 `"creator":"7","creatorId":"1"`。
+    // 硬写成 `audit` 会让前端拿到的「谁创建的」与库里那一列不一致。
+    if (options.includeCreator) {
+      const creator = out.get('creator')
+      if (creator !== null && creator !== undefined) {
+        out.set('creatorId', creator)
+      } else if (audit !== null) {
+        out.set('creatorId', audit)
+      }
+    } else {
+      // `creator` 只在 `includeCreator` 为真时出现（`upsert` 新建分支不给）。
+      out.delete('creator')
+      out.delete('creatorId')
+    }
+    return out
+  }
+
+  /**
+   * 写事务里的响应依赖读取。
+   *
+   * 当前只有 `_dictText` 一项。读端口固定落在调用方的 `session` 上，因此依赖
+   * 失败、事务回滚和主行写入是同一个原子边界。没有字典属性时不发查询。
+   */
+  private async responseExtrasIn(
+    session: OrmSession,
+    spec: ContractCrudSpec,
+    draft: Draft,
+  ): Promise<Record<string, unknown>> {
+    const propertyNames = spec.properties
+      .map((property) => property.name)
+      .filter((name) => {
+        if (!spec.dictProperties.includes(name) || !draft.has(name)) return false
+        const value = draft.get(name)
+        return value !== null && value !== undefined
+      })
+    if (propertyNames.length === 0) return {}
+    const labels = await statusLabelsIn(this.db, session)
+    const extras: Record<string, unknown> = {}
+    for (const propertyName of propertyNames) {
+      const label = labels.get(String(draft.get(propertyName)))
+      if (label !== undefined) extras[`${propertyName}_dictText`] = label
+    }
+    return extras
+  }
+
+  /**
+   * 写事务提交后的纯序列化。
+   *
+   * `draft` 与 `extras` 都已生成完毕。这里故意不接收 `Db`，也不安排任何
+   * 可能失败的依赖读取：否则响应阶段失败会让客户端重试一个已经提交的写。
+   * 与 `Db` 无关的本地转换失败仍会原样抛出，本方法只收窄数据库依赖的失败窗口。
+   */
+  private serializedResponseOf(
+    spec: ContractCrudSpec,
+    draft: Draft,
+    extras: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return writeRowOf(spec, draft, extras)
   }
 
   /** `POST <base>/create`：回 `modifiedEntity`。 */
@@ -334,12 +433,15 @@ export class ContractWriteService {
     // id / 时间戳 / auditor / 租户 / deleted —— 规则判「这一行**将要**长什么样」。
     await this.runBeforeWrite(spec, 'create', values)
 
-    await this.db.transaction(async (session) => {
+    const result = await this.db.transaction(async (session) => {
       await this.insertRowOn(session, spec, values, edges)
       await this.runAfterWrite(spec, 'create', values)
+      const responseDraft = this.responseDraftOf(context, spec, values, { includeCreator: audit !== null })
+      const extras = await this.responseExtrasIn(session, spec, responseDraft)
+      return { draft: responseDraft, extras }
     })
 
-    return await this.responseOf(context, spec, values, { includeCreator: audit !== null })
+    return this.serializedResponseOf(spec, result.draft, result.extras)
   }
 
   /**
@@ -545,13 +647,16 @@ export class ContractWriteService {
       // `save(NON_IDEMPOTENT_UPSERT)` 之前只调一次 `beforeUpsert`，两条分支都经过它。
       await this.runBeforeWrite(spec, 'upsert', values)
       const record = this.insertRecordOf(spec, values)
-      await this.db.transaction(async (session) => {
+      const result = await this.db.transaction(async (session) => {
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
         await this.writeEdges(session, spec, id, edges)
         await this.runAfterWrite(spec, 'upsert', values)
+        // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
+        const responseDraft = this.responseDraftOf(context, spec, values, { includeCreator: false })
+        const extras = await this.responseExtrasIn(session, spec, responseDraft)
+        return { draft: responseDraft, extras }
       })
-      // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
-      return await this.responseOf(context, spec, values, { includeCreator: false })
+      return this.serializedResponseOf(spec, result.draft, result.extras)
     }
 
     // “命中已有行”与“插入新行”的决定必须和写库、写边在同一个事务里完成：
@@ -568,7 +673,9 @@ export class ContractWriteService {
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
         await this.writeEdges(session, spec, submittedId, edges)
         await this.runAfterWrite(spec, 'upsert', values)
-        return { values, includeCreator: false }
+        const responseDraft = this.responseDraftOf(context, spec, values, { includeCreator: false })
+        const extras = await this.responseExtrasIn(session, spec, responseDraft)
+        return { draft: responseDraft, extras }
       }
 
       await this.guardTenant(spec, existing.tenantId, tenantId)
@@ -590,15 +697,14 @@ export class ContractWriteService {
       }
       await this.writeEdges(session, spec, existing.id, edges)
       await this.runAfterWrite(spec, 'upsert', values)
-      return {
-        values,
+      const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
-      }
+      })
+      const extras = await this.responseExtrasIn(session, spec, responseDraft)
+      return { draft: responseDraft, extras }
     })
 
-    return await this.responseOf(context, spec, outcome.values, {
-      includeCreator: outcome.includeCreator,
-    })
+    return this.serializedResponseOf(spec, outcome.draft, outcome.extras)
   }
 
   /**
@@ -1202,70 +1308,6 @@ export class ContractWriteService {
       }
     }
     return affected
-  }
-
-  // ---------------------------------------------------------------------------------
-  // 响应
-  // ---------------------------------------------------------------------------------
-
-  /**
-   * 草稿 → `modifiedEntity`。
-   *
-   * 三件事只在这里做：
-   *
-   * 1. **补默认值**（`deleted` / `status` / `builtin` / `required` / `sortNo` /
-   *    `publicAccess`）：`create` 与 `upsert` 的新建分支要让它们出现（库会填，
-   *    响应也得给）；已有行的 `upsert` 不给 —— 见文件头那张表。
-   * 2. **id 视图与它的属主对象**：两者都要出现，且值都是**裸 id 字符串**。
-   * 3. **`_dictText`**：写侧查不到标签时**整键缺席**（与读侧给空串相反）。
-   */
-  private async responseOf(
-    context: HttpContext,
-    spec: ContractCrudSpec,
-    values: Draft,
-    options: { readonly includeCreator: boolean },
-  ): Promise<Record<string, unknown>> {
-    const audit = auditOf(context)
-    const out: Draft = new Map<string, unknown>()
-    for (const [name, value] of values) {
-      out.set(name, value)
-    }
-    // 没提交、但有库默认值的列：响应里出现，值 = 库会填的那一个。
-    for (const [name, text] of spec.columnDefaults) {
-      if (out.has(name)) continue
-      const property = spec.properties.find((item) => item.name === name)
-      if (property === undefined) continue
-      const value = defaultValueOf(property, text)
-      if (value === undefined) continue
-      out.set(name, value)
-    }
-    if (audit !== null) {
-      out.set('updaterId', audit)
-    }
-    // `creator` / `creatorId` 是一对，值必须**同一个**：`upsert` 的已有行分支允许
-    // 提交平铺的 `creatorId`（见 {@link upsert}），那时响应是
-    // `"creator":"7","creatorId":"7"`（JVM 实测），而不是 `"creator":"7","creatorId":"1"`。
-    // 硬写成 `audit` 会让前端拿到的「谁创建的」与库里那一列不一致。
-    if (options.includeCreator) {
-      const creator = out.get('creator')
-      if (creator !== null && creator !== undefined) {
-        out.set('creatorId', creator)
-      } else if (audit !== null) {
-        out.set('creatorId', audit)
-      }
-    } else {
-      // `creator` 只在 `includeCreator` 为真时出现（`upsert` 新建分支不给）。
-      out.delete('creator')
-      out.delete('creatorId')
-    }
-    const extras: Record<string, unknown> = {}
-    for (const property of spec.properties) {
-      if (!spec.dictProperties.includes(property.name)) continue
-      if (!out.has(property.name)) continue
-      const label = await writeDictTextOf(this.db, spec, property.name, out.get(property.name))
-      if (label !== undefined) extras[`${property.name}_dictText`] = label
-    }
-    return writeRowOf(spec, out, extras)
   }
 }
 

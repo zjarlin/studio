@@ -117,6 +117,32 @@ async function edgeIdsOf(table: string, configId: string): Promise<readonly stri
   return result.rows.map((row) => String(row.id)).sort()
 }
 
+/** 事务内的字典读取注入故障；池上字典读取立刻失败，守住“提交后才查”的旧路径。 */
+function dictOutageDb(): HarnessDatabase {
+  return new Proxy(db, {
+    get: (target, property) => {
+      if (property === 'queriesIn') {
+        return (session: never, modelName: string, properties: readonly string[]) => {
+          if (modelName === 'DictData') throw new Error('SQLite injected DictData outage')
+          return target.queriesIn(session, modelName, properties)
+        }
+      }
+      if (property === 'queries') {
+        return (modelName: string, properties: readonly string[]) => {
+          if (modelName === 'DictData') throw new Error('post-commit DictData query')
+          return target.queries(modelName, properties)
+        }
+      }
+      const value = Reflect.get(target, property, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+}
+
+function mailTemplateBody(code: string, status: number): Readonly<Record<string, unknown>> {
+  return { code, name: 'n', nickname: 'nn', title: 't', content: 'c', status }
+}
+
 describe('SQLite 后置钩子失败时整体回滚', () => {
   test('create：主行不残留', async () => {
     rule.failAfterWriteFor = 'sqlite-create-rollback'
@@ -215,6 +241,52 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     await expect(write.remove(adminContext(), spec, id)).rejects.toThrow('SQLite afterDelete 失败')
 
     expect((await storedRow(spec, id, ['title']))?.title).toBe('sqlite-physical-delete')
+  }, 60_000)
+
+  test('响应字典读取失败：create 主行不残留', async () => {
+    rule.failAfterWriteFor = null
+    rule.failAfterDelete = false
+    const spec = specOfCode('mailTemplate')
+    const isolated = ContractWriteService.of(dictOutageDb(), harness.catalog)
+    const id = '1830000999999999911'
+    await expect(isolated.create(adminContext(), spec, {
+      id, ...mailTemplateBody('SQLITE-DICT-ROLLBACK', 1),
+    })).rejects.toThrow('SQLite injected DictData outage')
+
+    expect(await storedRow(spec, id, ['code'])).toBeUndefined()
+  }, 60_000)
+
+  test('响应字典读取失败：upsert 新建分支主行不残留', async () => {
+    rule.failAfterWriteFor = null
+    rule.failAfterDelete = false
+    const spec = specOfCode('mailTemplate')
+    const isolated = ContractWriteService.of(dictOutageDb(), harness.catalog)
+    await expect(isolated.upsert(adminContext(), spec, {
+      ...mailTemplateBody('SQLITE-UPSERT-DICT-ROLLBACK', 1),
+    })).rejects.toThrow('SQLite injected DictData outage')
+
+    const rows = await db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', 'code'])
+      .where({ code: 'SQLITE-UPSERT-DICT-ROLLBACK' })
+    expect(rows).toEqual([])
+  }, 60_000)
+
+  test('响应字典读取失败：upsert 已有行保持原值', async () => {
+    rule.failAfterWriteFor = null
+    rule.failAfterDelete = false
+    const spec = specOfCode('mailTemplate')
+    const created = await write.create(adminContext(), spec, {
+      ...mailTemplateBody('SQLITE-UPSERT-OLD', 0),
+    })
+    const id = String(created.id)
+    const isolated = ContractWriteService.of(dictOutageDb(), harness.catalog)
+    await expect(isolated.upsert(adminContext(), spec, {
+      id, ...mailTemplateBody('SQLITE-UPSERT-NEW', 1),
+    })).rejects.toThrow('SQLite injected DictData outage')
+
+    const stored = await storedRow(spec, id, ['code', 'status'])
+    expect(stored?.code).toBe('SQLITE-UPSERT-OLD')
+    expect(Number(stored?.status)).toBe(0)
   }, 60_000)
 
   test('关联边更新：主行与中间表边一起回滚', async () => {

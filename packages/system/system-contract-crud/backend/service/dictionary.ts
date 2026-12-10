@@ -32,15 +32,18 @@
  * 不是缺陷，照抄。
  */
 
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession, QueryPort } from '@zjarlin/grm-db/backend'
 import { DICT_TEXT_DICTIONARY } from '../model/contract-spec.ts'
 import type { ContractCrudSpec } from '../model/contract-spec.ts'
 
 /** 字典数据表的模型名（`db.modelNamed()` 的口径，与 `system-post` 同一份）。 */
 const DICT_DATA_MODEL = 'DictData'
 
-/** 读侧服务需要的那一位。 */
+/** 读侧需要的那一位。 */
 export type DictionaryDb = Pick<Db, 'queries'>
+
+/** 事务内的字典查询。 */
+export type DictionaryDbIn = Pick<Db, 'queriesIn'>
 
 /**
  * 一批行 → 每行的 `_dictText` 后缀（键是 `<prop>_dictText`）。
@@ -88,16 +91,37 @@ export async function writeDictTextOf(
   return labels.get(String(value))
 }
 
-/** `common_status` 的 `value → label`（一趟）。 */
+/** `common_status` 的 `value → label`（一趟，池上）。 */
 export async function statusLabels(db: DictionaryDb): Promise<ReadonlyMap<string, string>> {
-  const rows = await db
-    .queries<{ value: unknown; label: unknown }>(DICT_DATA_MODEL, ['value', 'label'])
-    .list({
-      filters: [
-        { kind: 'equals', property: 'dictType', value: DICT_TEXT_DICTIONARY },
-        { kind: 'equals', property: 'deleted', value: 0 },
-      ],
-    })
+  return await commonStatusLabelsOf(
+    db.queries<{ value: unknown; label: unknown }>(DICT_DATA_MODEL, ['value', 'label']),
+  )
+}
+
+/**
+ * `common_status` 在**指定事务**里的 `value → label`。
+ *
+ * 写侧的响应依赖它：读必须与主行写入落在同一事务里，依赖失败时一起回滚，
+ * 不能等 COMMIT 之后才查、再让客户端收到一个「实际已落库」的失败。
+ */
+export async function statusLabelsIn(
+  db: DictionaryDbIn,
+  session: OrmSession,
+): Promise<ReadonlyMap<string, string>> {
+  return await commonStatusLabelsOf(
+    db.queriesIn<{ value: unknown; label: unknown }>(session, DICT_DATA_MODEL, ['value', 'label']),
+  )
+}
+
+async function commonStatusLabelsOf(
+  port: QueryPort<{ value: unknown; label: unknown }>,
+): Promise<ReadonlyMap<string, string>> {
+  const rows = await port.list({
+    filters: [
+      { kind: 'equals', property: 'dictType', value: DICT_TEXT_DICTIONARY },
+      { kind: 'equals', property: 'deleted', value: 0 },
+    ],
+  })
   return new Map(rows.map((row) => [String(row.value), String(row.label)]))
 }
 

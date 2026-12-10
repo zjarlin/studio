@@ -182,8 +182,9 @@ function install(app: AnyElysia, operation: RunnableOperation, base: string, db:
     const handler = contractOperationHandlerOf(spec.contractKey, spec.operationCode)
     if (handler === undefined) {
       // 装配期已经过滤掉了「没有内核」的操作，走到这里说明注册表在运行期被清过一次
-      // （只可能发生在用例里）。回 404 与「端点不存在」同形，不是 500。
-      throw new Error(`system-contract-crud: 契约操作 ${spec.contractKey}#${spec.operationCode} 没有内核`)
+      // （只可能发生在用例里）。抛平台 notFound，让适配器按「资源不存在」回 404，
+      // 与端点不存在保持同一语义。
+      throw platformError('notFound')
     }
     const body = operationInputOf(spec, request, rawBody)
     // 收窄成 `ContractOperationDb`：内核能拿到的能力面越小，「顺手写裸 SQL」就越不可能。
