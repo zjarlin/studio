@@ -602,6 +602,50 @@ describe('分页的四条分支（顺序即语义）', () => {
     expect(inSessionReads).toBe(1)
   }, 60_000)
 
+  test('真 PostgreSQL 的 total 与 list 共享同一快照，不被 count 后的提交撕裂', async () => {
+    const spec = specOf(harness.catalog, 'iotDeviceData')
+    const model = modelNameOf(spec)
+    const concurrentId = '1810000000000000099'
+    let injected = false
+    // 在 count 返回、list 发出之间由另一条池连接插入并提交。默认 READ COMMITTED
+    // 下 list 会看见新行而 total 仍是旧值；分页事务应已提升到 REPEATABLE READ。
+    const db = new Proxy(database.db, {
+      get(target, property, receiver) {
+        if (property === 'transaction') {
+          return async (fn: (session: never) => Promise<unknown>) => target.transaction(async (session) => {
+            const wrappedSession = {
+              ...session,
+              query: async (text: string, params?: readonly unknown[]) => {
+                const result = await session.query(text, params)
+                if (!injected && /select cast\(count\(\*\) as text\) as "total"/.test(text)) {
+                  injected = true
+                  await target.inserts(model).values({
+                    id: concurrentId, createTime: T, updateTime: T, deviceId: ASSOC.device,
+                    attributeKey: 'snapshot-race', attributeValue: 'v', description: 'd',
+                    uploadTime: '2024-01-06 00:00:00',
+                  })
+                }
+                return result
+              },
+            }
+            return fn(wrappedSession as never)
+          })
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    try {
+      const page = await ContractReadService.of(db as never).page(spec, 1, 20, {}, '2002')
+      expect(injected).toBe(true)
+      expect(page.total).toBe('5')
+      expect(page.list).toHaveLength(5)
+      expect(page.list.some((row) => row.id === concurrentId)).toBe(false)
+    } finally {
+      await database.db.deletes(model).where({ id: concurrentId })
+    }
+  }, 60_000)
+
   test('pageSize 只要不是那三个「不限」值，再大也是真分页', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
     // 2147483647 是不限量，2147483646 不是 —— 差一格的判据必须钉住，

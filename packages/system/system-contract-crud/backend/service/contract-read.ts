@@ -152,17 +152,23 @@ export class ContractReadService {
     // 那时 `offset` 已经比任何表的行数都大 —— 但**仍然要把真实 total 交回去**，
     // 所以只把 offset 钳成一个安全的大数，不改分支。
     const offset = offsetOf(pageNo, pageSize)
-    // count 与 list 必须在同一个事务会话内读取。分页端口本身不会替调用方
-    // 开事务；直接用池上的 `pages()` 会让第十一条提交落在两句之间时出现
-    // `total:"10"` 但列表已有 11 行。
-    const page = await this.db.transaction(async (session) =>
-      await this.db.pagesIn<Row>(session, modelNameOf(spec)).page({
+    // count 与 list 必须在同一个事务会话内读取。分页端口本身不会替调用方开事务；
+    // 直接用池上的 `pages()` 会让第十一条提交落在两句之间时出现 `total:"10"` 但
+    // 列表已有 11 行。PostgreSQL 默认 READ COMMITTED 下，同一事务的两条 SELECT
+    // 仍各取一次快照，所以这里在首条读之前提升到 REPEATABLE READ，让 total 与
+    // 列表共享同一数据库快照。SQLite 的写事务已串行，且不支持这句 SET。
+    const page = await this.db.transaction(async (session) => {
+      if (this.db.dialect() === 'postgres') {
+        await session.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+      }
+      return await this.db.pagesIn<Row>(session, modelNameOf(spec)).page({
         properties: projectionOf(spec),
         filters,
         orders,
         limit: pageSize,
         offset,
-      }))
+      })
+    })
     return { list: await this.viewsOf(spec, page.rows, tenantId), total: page.total }
   }
 
