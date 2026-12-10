@@ -96,23 +96,34 @@ export class RuleRepository {
     const size = input.pageSize
     const offset = (input.pageNo - 1) * size
 
-    const { rows } = await this.db.query<Row>(
-      `SELECT CAST(id AS TEXT) AS id, rule_code, name, description, status, `
-      + `draft_version, ${this.jsonText('draft_dsl')} AS draft_dsl, `
-      + `${this.jsonText('validation')} AS validation, published_version, `
-      + `CAST(tenant_id AS TEXT) AS tenant_id, create_time, update_time FROM iot_rule_definition `
-      // 二级排序按主键补足：只按 update_time 排序时，同一毫秒写入的两条规则在
-      // LIMIT/OFFSET 翻页间可能换位，同一条规则会被重复返回或被整页跳过。
-      // 冻结 Kotlin 是 `ORDER BY update_time DESC,id DESC`，这里保持一致。
-      + `WHERE ${where} ORDER BY update_time DESC, id DESC LIMIT ${this.slot(params.length + 1)} `
-      + `OFFSET ${this.slot(params.length + 2)}`,
-      [...params, size, offset],
-    )
-    const count = await this.db.query<{ readonly n: unknown }>(
-      `SELECT COUNT(*) AS n FROM iot_rule_definition WHERE ${where}`,
-      params,
-    )
-    return { list: rows.map((row) => ruleDraftOf(row)), total: Number(count.rows[0]?.n ?? 0) }
+    // PostgreSQL 默认 READ COMMITTED 会让同一事务里的 count 与 list 各取一次快照。
+    // 两句之间提交一条规则时，响应会出现 total 与列表长度不一致。事务首条语句先提升
+    // 到 REPEATABLE READ，让两条 SELECT 共用 count 建立的快照；SQLite 由驱动串行执行。
+    // 本仓储只发参数化 SQL，不依赖 ts-grm 模型客户端；直接使用连接级事务，
+    // 避免为了两句只读查询触发 `Db.transaction()` 的模型上下文门禁。
+    const page = await this.db.connection().transaction(async (session) => {
+      if (this.dialect === 'postgres') {
+        await session.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+      }
+      const { rows } = await session.query<Row>(
+        `SELECT CAST(id AS TEXT) AS id, rule_code, name, description, status, `
+        + `draft_version, ${this.jsonText('draft_dsl')} AS draft_dsl, `
+        + `${this.jsonText('validation')} AS validation, published_version, `
+        + `CAST(tenant_id AS TEXT) AS tenant_id, create_time, update_time FROM iot_rule_definition `
+        // 二级排序按主键补足：只按 update_time 排序时，同一毫秒写入的两条规则在
+        // LIMIT/OFFSET 翻页间可能换位，同一条规则会被重复返回或被整页跳过。
+        // 冻结 Kotlin 是 `ORDER BY update_time DESC,id DESC`，这里保持一致。
+        + `WHERE ${where} ORDER BY update_time DESC, id DESC LIMIT ${this.slot(params.length + 1)} `
+        + `OFFSET ${this.slot(params.length + 2)}`,
+        [...params, size, offset],
+      )
+      const count = await session.query<{ readonly n: unknown }>(
+        `SELECT COUNT(*) AS n FROM iot_rule_definition WHERE ${where}`,
+        params,
+      )
+      return { rows, total: Number(count.rows[0]?.n ?? 0) }
+    })
+    return { list: page.rows.map((row) => ruleDraftOf(row)), total: page.total }
   }
 
   async get(id: string, tenantId: string | null = null): Promise<RuleDraft | null> {

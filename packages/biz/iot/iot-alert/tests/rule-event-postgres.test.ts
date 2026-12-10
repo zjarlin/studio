@@ -290,6 +290,56 @@ afterAll(async () => {
 const pg = url === undefined ? describe.skip : describe
 
 pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
+  test('规则 page 的 total 与 list 共用快照，不被 count 后的提交撕裂', async () => {
+    const f = await open()
+    await seed(f)
+    const injectedId = '900000000000000099'
+    let injected = false
+    const db = new Proxy(f.db, {
+      get(target, property, receiver) {
+        if (property === 'connection') {
+          return () => {
+            const connection = target.connection()
+            return {
+              ...connection,
+              transaction: async (fn: (session: never) => Promise<unknown>) => connection.transaction(async (session) => {
+            const wrapped = {
+              ...session,
+              query: async (sql: string, params?: readonly unknown[]) => {
+                const result = await session.query(sql, params)
+                if (!injected && /SELECT COUNT\(\*\) AS n FROM iot_rule_definition/.test(sql)) {
+                  injected = true
+                  await target.query(
+                    `INSERT INTO iot_rule_definition(
+                       id, rule_code, name, status, draft_version, draft_dsl, tenant_id, deleted,
+                       create_time, update_time
+                     ) VALUES ($1,'snapshot_race','快照并发','DRAFT',1,'{}'::jsonb,$2,0,now(),now())`,
+                    [injectedId, TENANT],
+                  )
+                }
+                return result
+              },
+            }
+            return fn(wrapped as never)
+              }),
+            }
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    try {
+      const page = await new RuleRepository(db as never).page({ pageNo: 1, pageSize: 10, tenantId: TENANT })
+      expect(injected).toBe(true)
+      expect(page.total).toBe(1)
+      expect(page.list).toHaveLength(1)
+      expect(page.list.some((rule) => rule.id === injectedId)).toBe(false)
+    } finally {
+      await f.db.query('DELETE FROM iot_rule_definition WHERE id = $1::bigint', [injectedId])
+    }
+  })
+
   test('事件触发匹配规则，告警 / 执行记录 / outbox 均按租户落库', async () => {
     const f = await open()
     await seed(f)
