@@ -906,6 +906,35 @@ describe('解析：冻结 JVM 语义', () => {
     expect(exact.plans.map((plan) => plan.level)).toEqual([3])
   })
 
+  test('空 ruleCodes 表示不限制规则，不会静默压掉整条通知策略', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: 'ops@example.com',
+    }, '2003')
+    await repository.savePolicy({
+      name: '不限制规则',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId], ruleCodes: [] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-empty-rule-codes',
+      tenantId: '2003',
+      level: 3,
+      labels: { ruleCode: 'ANY_RULE' },
+      variables: {},
+    })
+    expect(result.plans).toHaveLength(1)
+    expect(result.plans[0]?.recipient).toBe('1001')
+  })
+
   test('生效时段按事件发生时刻的 UTC 小时判定', async () => {
     const db = sqliteDb()
     const { repository, resolver } = services(db)

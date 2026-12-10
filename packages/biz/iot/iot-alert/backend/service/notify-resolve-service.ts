@@ -152,8 +152,13 @@ export class NotifyResolveService {
     const ruleCodes = conditions.ruleCodes
     if (ruleCodes !== undefined && ruleCodes !== null) {
       const accepted = Array.isArray(ruleCodes) ? ruleCodes.map(textValue) : [textValue(ruleCodes)]
-      const code = event.labels?.ruleCode ?? event.variables?.ruleCode
-      if (code === undefined || !accepted.includes(textValue(code))) return false
+      // 冻结 JVM `matchesRuleCodes()`：空数组表示「不限制规则」，而不是「不接受任何
+      // 规则」。旧告警配置转换后会保留 `ruleCodes: []`，若把它当空集合排除，整条
+      // 通知策略会静默失效，告警产生后短信、邮件、站内信和 WebSocket 全都不会投递。
+      if (accepted.length > 0) {
+        const code = event.labels?.ruleCode ?? event.variables?.ruleCode
+        if (code === undefined || !accepted.includes(textValue(code))) return false
+      }
     }
     const match = conditions.match
     if (match !== undefined && match !== null && typeof match === 'object' && !Array.isArray(match)) {
