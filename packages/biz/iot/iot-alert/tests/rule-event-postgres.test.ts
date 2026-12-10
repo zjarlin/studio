@@ -30,7 +30,7 @@ const SCHEMA = [
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, device_node_id BIGINT NOT NULL,
     tenant_id BIGINT, configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL,
     source TEXT NOT NULL, source_time TIMESTAMPTZ, received_at TIMESTAMPTZ NOT NULL,
-    data JSONB
+    data JSONB, rule_dispatched_at TIMESTAMPTZ
   )`,
   `CREATE TABLE iot_rule_definition (
     id BIGINT PRIMARY KEY, rule_code TEXT NOT NULL, name TEXT NOT NULL, description TEXT,
