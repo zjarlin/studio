@@ -369,6 +369,38 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+  test('纯原生事件设备可以启用：无点位时仍保存事件订阅', async () => {
+    await withFixture(async (fixture) => {
+      const configuration = await roundTripConfiguration(fixture)
+      const saved = await saveRoundTrip(fixture, {
+        enabled: true,
+        productId: PRODUCT,
+        connections: [{
+          id: 'events',
+          name: '事件服务器',
+          driverId: 'opcua',
+          protocolCode: 'opcua',
+          connectionString: 'opc.tcp://127.0.0.1:4840',
+          timeoutMillis: 5000,
+          intervalMillis: 5000,
+          enabled: true,
+        }],
+        properties: [],
+        events: [{
+          ...configuration.events[0]!,
+          connectionId: 'events',
+          subscription: { address: 'ns=2;s=Events', fields: ['code'] },
+        }],
+      })
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.properties).toEqual([])
+      expect(saved.configuration.events[0]?.subscription).toEqual({
+        address: 'ns=2;s=Events',
+        fields: ['code'],
+      })
+    })
+  })
+
   test('订阅与条件同时给 → 事务内编译失败，revision 不推进', async () => {
     await withFixture(async (fixture) => {
       const views = new AssemblyViewService(fixture.db)

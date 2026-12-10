@@ -361,7 +361,21 @@ export class AssemblyWriteService {
           return target !== undefined && activeConnections.has(target)
             && typeof property.readAddress === 'string' && property.readAddress.trim().length > 0
         })
-        if (!hasReadablePoint) {
+        // 纯事件设备没有点位也应有采集任务：worker 会为原生订阅建立事件任务。
+        // 条件事件已经在 validateEnabledEventBindings() 里要求可读点位，因此这里
+        // 只把「已启用连接上的合法原生订阅」作为可读点位的替代。
+        const hasNativeEventSource = (input.events ?? []).some((event) => {
+          if (eventSubscriptionOf(event) === undefined) return false
+          const connectionIndex = input.connections.findIndex(
+            (connection) => connection.id === event.connectionId || connection.name === event.connectionId,
+          )
+          const connection = input.connections[connectionIndex]
+          if (connection === undefined || connection.enabled !== true) return false
+          const local = cleanId(connection.id) ?? `draft:connection:${connectionIndex}`
+          const target = connectionIds.get(local)
+          return target !== undefined && activeConnections.has(target)
+        })
+        if (!hasReadablePoint && !hasNativeEventSource) {
           throw businessError(400, '启用采集前请配置至少一个可读点位和启用的连接')
         }
       }
