@@ -49,6 +49,20 @@ function eventSubscriptionFieldsOf(value: unknown): string[] | null {
   return fields.every((field) => typeof field === 'string') ? fields : null
 }
 
+/** 事件类型列表与字段同一条旧数据口径：缺省为空，坏数组视为坏订阅。 */
+function eventSubscriptionTypesOf(value: unknown): string[] | null {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) return null
+  const types: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') return null
+    const type = item.trim()
+    if (type === '') return null
+    if (!types.includes(type)) types.push(type)
+  }
+  return types
+}
+
 /**
  * 事件绑定的原生订阅；旧 JVM 数据可能把可空字段写成 `null`，或者写成缺地址的
  * 非对象值。统一收敛成「没有原生订阅」，让调用方按条件事件或坏数据分支处理，
@@ -59,11 +73,16 @@ export function eventSubscriptionOf(event: EventBinding): EventBinding['subscrip
   if (subscription === null || typeof subscription !== 'object' || Array.isArray(subscription)) {
     return undefined
   }
-  const candidate = subscription as { address?: unknown; fields?: unknown }
+  const candidate = subscription as { address?: unknown; fields?: unknown; eventTypes?: unknown }
   if (typeof candidate.address !== 'string') return undefined
   const fields = eventSubscriptionFieldsOf(candidate.fields)
-  if (fields === null) return undefined
-  return { address: candidate.address, fields }
+  const eventTypes = eventSubscriptionTypesOf(candidate.eventTypes)
+  if (fields === null || eventTypes === null) return undefined
+  return {
+    address: candidate.address,
+    fields,
+    ...(eventTypes.length === 0 ? {} : { eventTypes }),
+  }
 }
 
 /** 条件事件声明；与订阅相同，存量 JSON 里的 `null` / 数组按「没有条件」处理。 */

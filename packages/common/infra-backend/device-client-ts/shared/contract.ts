@@ -122,6 +122,13 @@ export function supportsWriteAck(
 export interface DeviceEventSubscription {
   readonly address: string
   readonly fields: readonly string[]
+  /**
+   * 协议原生事件类型筛选；缺省或空数组表示不限制。
+   *
+   * OPC UA 把它解释成 EventType NodeId 列表，用 EventFilter 的 OfType 子句过滤。
+   * 没有类型维度的协议必须拒绝非空值，不能忽略后继续交付全部事件。
+   */
+  readonly eventTypes?: readonly string[]
   readonly onDiscard?: (reason: string) => void
 }
 

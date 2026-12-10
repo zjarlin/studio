@@ -33,6 +33,8 @@ MQTT。订阅型客户端的通用契约与连接运行时在 `@zjarlin/device-c
   都能报告丢弃原因，回调抛错也不能中断订阅。19 位整数原文经 `@zjarlin/json-kit/shared`
   的旁表保留，字段投影时 `copyIntegerText()` 随标量槽位复制；选择父对象或父数组时
   复用解析子树，内部整数原文同样保留。
+- MQTT 没有协议事件类型维度；`DeviceEventSubscription.eventTypes` 非空时按永久配置错误
+  在建订前拒绝，不能忽略后继续交付全部主题事件。
 - 报文按 UTF-8 严格解码：事件与点位读取都拒绝非法字节，不能靠 `U+FFFD` 替换后
   继续当合法 JSON。事件路径返回 `undefined` 丢弃当前帧；点位读取路径返回
   `INVALID_VALUE`，错误文案仍为「MQTT 报文不是有效 JSON」。点位值是 19 位整数时，

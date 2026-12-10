@@ -48,6 +48,9 @@
   空路径段在建 subscription 前明确拒绝。监控项用 `attributeId: AttributeIds.EventNotifier`，
   事件回调是 `on('changed', Variant[])`（**不是** `on('event')`），按字段名顺序
   `neutralValue` 映射成 Record。返回的取消函数 terminate 单个监控项，不影响 OBSERVE。
+- **事件类型筛选走标准 `OfType`**：`subscription.eventTypes` 是 EventType NodeId 列表，
+  多个类型用 `Or` 组合后由 `makeContentFilter()` 压平元素索引；空列表不加 WhereClause。
+  保存期拒绝非法 NodeId，建项后 `whereClauseResult` 的元素码与操作数码都必须为 Good。
 - `createOpcUaDeviceClient()` 标 `supportsInvoke: true` 与 `supportsEvents: true`；
   OBSERVE 由 `subscribe(addresses)` 承担，没有独立的 `supportsObserve` 标志。
   descriptor 声明 READ/WRITE/INVOKE/OBSERVE/EVENTS。

@@ -18,6 +18,9 @@ import {
   AttributeIds,
   ContentFilter,
   EventFilter,
+  makeContentFilter,
+  ofType,
+  or,
   QualifiedName,
   SimpleAttributeOperand,
   TimestampsToReturn,
@@ -79,6 +82,20 @@ function eventFieldsOf(value: unknown): string[] {
   return fields.length > 0 ? fields : [...DEFAULT_EVENT_FIELDS]
 }
 
+/** 事件类型 NodeId 列表；缺省表示不过滤，坏值在建 subscription 前拒绝。 */
+function eventTypesOf(value: unknown): string[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new Error('OPC UA 事件类型必须是字符串数组')
+  const types: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') throw new Error('OPC UA 事件类型必须是字符串数组')
+    const type = item.trim()
+    if (type === '') throw new Error('OPC UA 事件类型不能为空')
+    if (!types.includes(type)) types.push(type)
+  }
+  return types
+}
+
 function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
 }
@@ -121,7 +138,7 @@ function eventFieldValue(input: unknown): unknown {
  * `ConditionId` 沿用 node-opcua 的特殊语义（取条件实例的 NodeId），否则旧规则里
  * 常见的条件事件字段会从“可用”退化成“恒为 null”。
  */
-function eventFilterOf(fields: readonly string[]): EventFilter {
+function eventFilterOf(fields: readonly string[], eventTypes: readonly string[]): EventFilter {
   const selectClauses = fields.map((field) => {
     // `Message/` 这类尾斜杠在 Kotlin 会多出一段空名称，服务端只回
     // `BadBrowseNameInvalid`；保存期与建订前共用同一条分段判据。
@@ -139,7 +156,14 @@ function eventFilterOf(fields: readonly string[]): EventFilter {
       browsePath: segments.map((name) => new QualifiedName({ namespaceIndex: 0, name })),
     })
   })
-  return new EventFilter({ selectClauses, whereClause: new ContentFilter({ elements: [] }) })
+  return new EventFilter({ selectClauses, whereClause: eventTypeWhereClauseOf(eventTypes) })
+}
+
+/** 多个类型按 OR 组合；单个类型保留为标准 OfType 子句。 */
+function eventTypeWhereClauseOf(eventTypes: readonly string[]): ContentFilter {
+  if (eventTypes.length === 0) return new ContentFilter({ elements: [] })
+  const elements = eventTypes.map((type) => ofType(type))
+  return makeContentFilter(elements.reduce((left, right) => or(left, right)))
 }
 
 /** 建项结果必须为 Good；Bad 时 node-opcua 已发出 err 并移除监听器，不能报告成功。 */
@@ -160,17 +184,50 @@ function assertMonitoredStatus(status: StatusCode | undefined, address: string, 
  * 标记选择子句无法解析（典型是字段名拼错）。此时监控项照样建立、事件照样推送，
  * 只有坏字段恒为 null；不能把这种情况报告成订阅成功。
  */
-function assertEventFilterResult(filterResult: unknown, fields: readonly string[], address: string): void {
+function assertEventFilterResult(
+  filterResult: unknown,
+  fields: readonly string[],
+  eventTypes: readonly string[],
+  address: string,
+): void {
   if (filterResult === undefined || filterResult === null) return
   const selectClauseResults = (filterResult as { readonly selectClauseResults?: unknown }).selectClauseResults
-  if (!Array.isArray(selectClauseResults)) return
-  const failures = selectClauseResults.flatMap((status, index) => {
-    if (status === undefined || status === null || isGood(status as { value: number })) return []
-    return [`${fields[index] ?? `#${index}`}=${statusText(status as { toString(): string })}`]
-  })
-  if (failures.length > 0) {
-    throw new DeviceEventConfigurationError(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
+  if (Array.isArray(selectClauseResults)) {
+    const failures = selectClauseResults.flatMap((status, index) => {
+      if (status === undefined || status === null || isGood(status as { value: number })) return []
+      return [`${fields[index] ?? `#${index}`}=${statusText(status as { toString(): string })}`]
+    })
+    if (failures.length > 0) {
+      throw new DeviceEventConfigurationError(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
+    }
   }
+  if (eventTypes.length === 0) return
+  const whereFailures = whereClauseFailures((filterResult as { readonly whereClauseResult?: unknown }).whereClauseResult)
+  if (whereFailures.length > 0) {
+    throw new DeviceEventConfigurationError(
+      `OPC UA 事件类型筛选被拒绝（${address}，${eventTypes.join('，')}）：${whereFailures.join('，')}`,
+    )
+  }
+}
+
+/** WhereClause 的元素码与操作数码都要看，类型 NodeId 未知可能只落在操作数码。 */
+function whereClauseFailures(value: unknown): string[] {
+  if (value === null || typeof value !== 'object') return []
+  const results = (value as { readonly elementResults?: unknown }).elementResults
+  if (!Array.isArray(results)) return []
+  return results.flatMap((element, index) => {
+    if (element === null || typeof element !== 'object') return []
+    const status = (element as { readonly statusCode?: unknown }).statusCode
+    if (status !== undefined && status !== null && !isGood(status as { value: number })) {
+      return [`#${index}=${statusText(status as { toString(): string })}`]
+    }
+    const operands = (element as { readonly operandStatusCodes?: unknown }).operandStatusCodes
+    if (!Array.isArray(operands)) return []
+    return operands.flatMap((operand, position) => {
+      if (operand === undefined || operand === null || isGood(operand as { value: number })) return []
+      return [`#${index}.${position}=${statusText(operand as { toString(): string })}`]
+    })
+  })
 }
 
 /** 把 node-opcua 的 DataValue 归一成平台 DeviceReading（与直读口径一致）。 */
@@ -317,11 +374,13 @@ export class OpcUaSubscriptionManager {
     const address = subscription.address
     if (address.trim() === '') throw new DeviceEventConfigurationError('OPC UA 事件订阅缺少事件源地址')
     let fields: string[]
+    let eventTypes: string[]
     let filter: EventFilter
     let nodeId: NodeId
     try {
       fields = eventFieldsOf(subscription.fields)
-      filter = eventFilterOf(fields)
+      eventTypes = eventTypesOf(subscription.eventTypes)
+      filter = eventFilterOf(fields, eventTypes)
       nodeId = resolveNodeId(address)
     } catch (error) {
       throw new DeviceEventConfigurationError(`OPC UA 事件订阅配置无效：${errorMessage(error)}`, { cause: error })
@@ -334,7 +393,7 @@ export class OpcUaSubscriptionManager {
     )
     try {
       assertMonitoredStatus(item.statusCode, address, '事件')
-      assertEventFilterResult(item.filterResult, fields, address)
+      assertEventFilterResult(item.filterResult, fields, eventTypes, address)
       if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
     } catch (error) {
       await item.terminate().catch(() => undefined)

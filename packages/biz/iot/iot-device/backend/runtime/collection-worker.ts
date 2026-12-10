@@ -313,12 +313,12 @@ export class CollectionWorker {
   }
 
   /**
-   * 为每条事件建立任务：订阅型按「连接 + 事件源 + 字段」合并，条件型按周期读点位。
+   * 为每条事件建立任务：订阅型按「连接 + 事件源 + 字段 + 类型」合并，条件型按周期读点位。
    *
    * 同一台设备常把同一 OPC UA 事件源拆成多个语义事件（例如报警与维修通知）。
    * 每条绑定各建一个 EventNotifier 监控项时，协议层会向服务端申请多个发布队列，
    * 事件密集时先打满服务端默认队列，再让客户端内存增长。这里只合并身份完全相同的
-   * 声明，字段集合与顺序不同仍分别订阅，避免改变回调数据形状。
+   * 声明，字段集合、顺序或事件类型不同仍分别订阅，避免改变回调数据形状与筛选范围。
    */
   private eventTasks(
     view: AssemblyView,
@@ -530,6 +530,7 @@ export class CollectionWorker {
         handle = await this.devices.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
+          ...(subscription.eventTypes === undefined ? {} : { eventTypes: subscription.eventTypes }),
           onDiscard: (reason) => {
             // 取消后的迟到诊断不再属于当前装配，也不再写日志。
             if (!live || signal.aborted || reportedDiscards.has(reason)) return
@@ -828,7 +829,7 @@ export class CollectionWorker {
 }
 
 /**
- * 协议订阅的身份：连接、事件源地址与字段列表都相同才可共享一条监控。
+ * 协议订阅的身份：连接、事件源地址、字段列表与事件类型都相同才可共享一条监控。
  *
  * 字段顺序也参与身份：`DeviceEvent.data` 按声明顺序映射，交换字段会让下游按
  * 错误的键读值。不要在这里把字段并集塞给共享订阅；一个绑定只声明 `Message`、
@@ -844,6 +845,7 @@ function subscriptionIdentity(
     connection.id ?? connection.name,
     subscription.address,
     subscription.fields,
+    subscription.eventTypes ?? [],
   ])
 }
 

@@ -141,6 +141,16 @@ function subscriptionEvent(key: string): EventBinding {
   }
 }
 
+function typedSubscriptionEvent(key: string, eventTypes: string[]): EventBinding {
+  return {
+    ...subscriptionEvent(key),
+    subscription: {
+      ...subscriptionEvent(key).subscription!,
+      eventTypes: [...eventTypes],
+    },
+  }
+}
+
 /** 一份只含单个事件 `data` schema 的本体模型文档。 */
 function modelDocument(key: string, data: unknown): ModelDocument {
   return {
@@ -613,6 +623,26 @@ describe('CollectionWorker 事件订阅', () => {
     expect(eventCalls.map((call) => call.subscription.fields)).toEqual([
       ['Message', 'Time'],
       ['Message', 'Severity'],
+    ])
+    await worker.dispose()
+    expect(eventCalls.every((call) => call.cancelled === 1)).toBe(true)
+  })
+
+  test('事件类型参与订阅身份并原样交给协议层', async () => {
+    // 同一事件源、同一字段但类型不同，必须使用各自的 OfType 过滤。若只按地址与
+    // 字段合并，两条绑定都会收到全部类型，物模型 schema 之外的坏事件反而增加。
+    const { worker, eventCalls } = harness({
+      events: [
+        typedSubscriptionEvent('alarm', ['ns=2;s=Alarm']),
+        typedSubscriptionEvent('maintenance', ['ns=2;s=Maintenance']),
+        typedSubscriptionEvent('alarm-copy', ['ns=2;s=Alarm']),
+      ],
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 2, '事件类型不同分别建订阅')
+    expect(eventCalls.map((call) => call.subscription.eventTypes)).toEqual([
+      ['ns=2;s=Alarm'],
+      ['ns=2;s=Maintenance'],
     ])
     await worker.dispose()
     expect(eventCalls.every((call) => call.cancelled === 1)).toBe(true)

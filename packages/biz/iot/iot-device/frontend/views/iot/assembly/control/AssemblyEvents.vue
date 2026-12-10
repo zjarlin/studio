@@ -13,11 +13,17 @@
                                 value="condition">条件边沿</el-radio><el-radio
                                 value="native">原生事件</el-radio></el-radio-group></el-form-item>
                     <template v-if="event.subscription">
-                        <el-form-item label="连接"><el-select v-model="event.connectionId"><el-option
+                        <el-form-item label="连接"><el-select :model-value="event.connectionId"
+                                @update:model-value="setEventConnection(event, $event)"><el-option
                                     v-for="c in nativeConnections('EVENTS')" :key="c.id" :value="c.id!"
                                     :label="c.name" /></el-select></el-form-item>
                         <el-form-item label="事件源地址"><el-input v-model="event.subscription.address"
                                 placeholder="i=2253" /></el-form-item>
+                        <el-form-item v-if="isOpcUaEvent(event)" label="事件类型"><el-select
+                                v-model="event.subscription.eventTypes" multiple allow-create filterable
+                                default-first-option placeholder="EventType NodeId，留空接收全部"><el-option
+                                    v-for="type in event.subscription.eventTypes ?? []" :key="type" :value="type"
+                                    :label="type" /></el-select></el-form-item>
                         <el-form-item label="字段"><el-select v-model="event.subscription.fields" multiple allow-create
                                 filterable default-first-option placeholder="留空使用标准事件字段" /></el-form-item>
                     </template>
@@ -65,6 +71,22 @@ const nativeConnections = (capability: string) =>
             .find((d) => d.driverId === c.driverId)
             ?.operations.includes(capability)
     )
+function isOpcUaConnection(connectionId: string | undefined): boolean {
+    const connection = config.value.connections.find(
+        (candidate) => candidate.id === connectionId || candidate.name === connectionId
+    )
+    return String(connection?.driverId || connection?.protocolCode || '').trim().toLowerCase() === 'opcua'
+        || String(connection?.protocolCode || '').trim().toLowerCase() === 'opcua'
+}
+function isOpcUaEvent(event: EventBinding): boolean {
+    return isOpcUaConnection(event.connectionId)
+}
+function setEventConnection(event: EventBinding, connectionId: unknown) {
+    event.connectionId = typeof connectionId === 'string' ? connectionId : undefined
+    if (!isOpcUaConnection(event.connectionId) && event.subscription) {
+        event.subscription.eventTypes = undefined
+    }
+}
 const operators = {
     EQUAL: '等于',
     NOT_EQUAL: '不等于',
@@ -82,7 +104,7 @@ function addEvent(key: string) {
 }
 function setEventMode(event: EventBinding, mode: unknown) {
     event.connectionId = undefined
-    event.subscription = mode === 'native' ? { address: 'i=2253', fields: [] } : undefined
+    event.subscription = mode === 'native' ? { address: 'i=2253', fields: [], eventTypes: [] } : undefined
     event.condition =
         mode === 'condition' ? { propertyKey: '', operator: 'EQUAL', value: true } : undefined
 }

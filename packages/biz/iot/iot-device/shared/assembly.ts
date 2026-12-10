@@ -123,7 +123,18 @@ export interface PropertyConfiguration {
 }
 export interface ActionStep { kind: 'WRITE' | 'WAIT' | 'DELAY'; propertyKey?: string; value?: unknown; inputKey?: string; timeoutMillis: number; delayMillis: number }
 export interface ActionBinding { key: string; connectionId?: string; objectAddress?: string; methodAddress?: string; argumentKeys: string[]; steps: ActionStep[] }
-export interface EventBinding { key: string; connectionId?: string; subscription?: { address: string; fields: string[] }; condition?: { propertyKey: string; operator: string; value: unknown }; intervalMillis: number }
+export interface EventSubscriptionConfiguration {
+  address: string
+  fields: string[]
+  /**
+   * 协议原生事件类型；只对提供类型筛选能力的协议生效。
+   *
+   * OPC UA 使用 EventType NodeId 列表，空列表表示接收事件源上的全部类型。
+   * MQTT 等没有类型维度的协议拒绝非空值，避免保存成功后在运行期静默放宽。
+   */
+  eventTypes?: string[]
+}
+export interface EventBinding { key: string; connectionId?: string; subscription?: EventSubscriptionConfiguration; condition?: { propertyKey: string; operator: string; value: unknown }; intervalMillis: number }
 export interface AssemblyConfiguration {
   /**
    * 本体模型的 id。**可空**：`data class AssemblyConfiguration(val modelId: String? = null, …)`

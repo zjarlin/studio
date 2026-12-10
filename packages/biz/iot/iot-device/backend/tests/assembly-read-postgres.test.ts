@@ -648,7 +648,11 @@ describe.skipIf(url === undefined)('装配保存的并发守卫（真 PostgreSQL
         events: [{
           key: 'alarm',
           connectionId: localConnection,
-          subscription: { address: 'ns=2;s=Events', fields: ['Message', 'Severity'] },
+          subscription: {
+            address: 'ns=2;s=Events',
+            fields: ['Message', 'Severity'],
+            eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'],
+          },
           intervalMillis: 1000,
         }],
         enabled: true,
@@ -659,10 +663,14 @@ describe.skipIf(url === undefined)('装配保存的并发守卫（真 PostgreSQL
       expect(saved.revision).toBe('4')
       expect(saved.configuration.properties).toEqual([])
       expect(saved.configuration.events[0]?.subscription?.address).toBe('ns=2;s=Events')
+      expect(saved.configuration.events[0]?.subscription?.eventTypes)
+        .toEqual(['ns=0;i=2041', 'ns=2;s=Alarm'])
 
       const read = await views.view('device', DEVICE, '7')
       expect(read.configuration.enabled).toBe(true)
       expect(read.configuration.connections[0]?.driverId).toBe('opcua')
+      expect(read.configuration.events[0]?.subscription?.eventTypes)
+        .toEqual(['ns=0;i=2041', 'ns=2;s=Alarm'])
     })
   })
 

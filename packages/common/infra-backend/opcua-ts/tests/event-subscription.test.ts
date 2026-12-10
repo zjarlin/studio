@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { StatusCodes, type ClientSession } from 'node-opcua-client'
+import { FilterOperator, StatusCodes, type ClientSession } from 'node-opcua-client'
 import { NodeId, NodeIdType } from 'node-opcua-nodeid'
 import type { Variant } from 'node-opcua-variant'
 import {
@@ -187,6 +187,58 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     ).rejects.toThrow('事件字段不能包含空浏览路径段：Message/')
     // 过滤器的错误必须在建 subscription / 建监控项之前抛出，不能留下一条空订阅。
     expect(subscription.items).toHaveLength(0)
+  })
+
+  test('多个事件类型生成 OfType OR 过滤子句，单个类型只生成一个 OfType', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const first = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: [], eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'] },
+      () => undefined,
+    )
+    const filter = subscription.filters[0] as {
+      readonly whereClause: {
+        readonly elements: ReadonlyArray<{
+          readonly filterOperator: number
+          readonly filterOperands: ReadonlyArray<{
+            readonly value?: { readonly value?: { toString(): string } }
+            readonly index?: number
+          }>
+        }>
+      }
+    }
+    expect(filter.whereClause.elements.map((element) => element.filterOperator)).toEqual([
+      FilterOperator.Or,
+      FilterOperator.OfType,
+      FilterOperator.OfType,
+    ])
+    expect(filter.whereClause.elements.slice(1).map(
+      (element) => element.filterOperands[0]?.value?.value?.toString(),
+    )).toEqual(['ns=0;i=2041', 'ns=2;s=Alarm'])
+    expect(filter.whereClause.elements[0]?.filterOperands.map((operand) => operand.index)).toEqual([1, 2])
+    await first.cancel()
+
+    const one = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=OtherEvents', fields: [], eventTypes: ['ns=0;i=2041'] },
+      () => undefined,
+    )
+    const single = subscription.filters[1] as {
+      readonly whereClause: { readonly elements: ReadonlyArray<{ readonly filterOperator: number }> }
+    }
+    expect(single.whereClause.elements.map((element) => element.filterOperator))
+      .toEqual([FilterOperator.OfType])
+    await one.cancel()
+  })
+
+  test('事件类型不是字符串数组或含空值时在建 subscription 前拒绝', async () => {
+    for (const eventTypes of ['ns=0;i=2041', [1], ['']]) {
+      const { manager: subscriptionManager, subscription, created } = manager()
+      await expect(subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: [], eventTypes } as never,
+        () => undefined,
+      )).rejects.toThrow(/事件类型/)
+      expect(created()).toBe(0)
+      expect(subscription.items).toHaveLength(0)
+    }
   })
 
   test('字段缺省或 null 时使用默认事件字段集', async () => {
@@ -665,6 +717,29 @@ describe('OpcUaSubscriptionManager 远端健康', () => {
     await Bun.sleep(0)
     expect(seen).toHaveLength(1)
     expect(subscription.items[0]?.terminateCalls).toBe(0)
+  })
+
+  test('事件类型 WhereClause 元素或操作数为 Bad 时明确失败并终止监控项', async () => {
+    for (const whereClauseResult of [
+      { elementResults: [{ statusCode: StatusCodes.BadNodeIdUnknown, operandStatusCodes: [] }] },
+      { elementResults: [{ statusCode: StatusCodes.Good, operandStatusCodes: [StatusCodes.BadNodeIdUnknown] }] },
+    ]) {
+      const { manager: subscriptionManager, subscription } = manager()
+      subscription.nextFilterResult = {
+        selectClauseResults: [StatusCodes.Good],
+        selectClauseDiagnosticInfos: [],
+        whereClauseResult,
+      }
+
+      const error = await subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: ['Message'], eventTypes: ['ns=2;s=UnknownType'] },
+        () => undefined,
+      ).catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(DeviceEventConfigurationError)
+      expect(String((error as Error).message)).toMatch(/事件类型筛选被拒绝.*ns=2;s=UnknownType.*BadNodeIdUnknown/)
+      expect(subscription.items[0]?.terminateCalls).toBe(1)
+    }
   })
 
   test('建项结果为 Bad 时明确失败，不缓存监控项，也不假装订阅成功', async () => {

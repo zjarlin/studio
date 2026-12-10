@@ -1115,6 +1115,9 @@ export function eventOf(raw: unknown, origin: OriginalSlots): EventBinding {
         subscription: {
           address: requiredBodyText(subscription, 'address'),
           fields: stringArrayOf(subscription, 'fields'),
+          ...(subscription.eventTypes === undefined || subscription.eventTypes === null
+            ? {}
+            : { eventTypes: stringArrayOf(subscription, 'eventTypes') }),
         },
       }),
     ...(condition === undefined ? {} : { condition }),

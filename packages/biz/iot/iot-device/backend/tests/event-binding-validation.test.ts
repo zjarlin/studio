@@ -119,6 +119,72 @@ describe('启用装配的事件绑定形状', () => {
     }
   })
 
+  test('事件类型缺省时保持旧形状，字符串列表去空白与重复', () => {
+    const withTypes = event({
+      key: 'typed',
+      connectionId: 'conn-1',
+      subscription: {
+        address: 'ns=2;s=Events',
+        fields: [],
+        eventTypes: [' ns=0;i=2041 ', 'ns=2;s=Alarm', 'ns=0;i=2041'],
+      },
+    })
+    expect(eventSubscriptionOf(withTypes)?.eventTypes).toEqual(['ns=0;i=2041', 'ns=2;s=Alarm'])
+
+    const withoutTypes = event({
+      key: 'legacy',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events', fields: [] },
+    })
+    expect(eventSubscriptionOf(withoutTypes)?.eventTypes).toBeUndefined()
+  })
+
+  test('OPC UA 事件类型必须是合法 NodeId，MQTT 非空类型筛选明确拒绝', () => {
+    expect(() => validate([event({
+      key: 'valid-types',
+      connectionId: 'conn-1',
+      subscription: {
+        address: 'ns=2;s=Events',
+        fields: [],
+        eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'],
+      },
+    })])).not.toThrow()
+
+    expect(() => validate([event({
+      key: 'bad-type',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events', fields: [], eventTypes: ['not-a-node-id'] },
+    })])).toThrow('OPC UA 事件订阅不合法：bad-type')
+
+    const mqtt: ConnectionConfiguration = {
+      ...CONNECTION,
+      name: 'Broker',
+      driverId: 'mqtt',
+      protocolCode: 'mqtt',
+      connectionString: 'mqtt:tcp://127.0.0.1:1883',
+    }
+    expect(() => validate([event({
+      key: 'mqtt-typed',
+      connectionId: 'conn-1',
+      subscription: { address: 'plant/alarm', fields: [], eventTypes: ['alarm'] },
+    })], { connections: [mqtt] })).toThrow('MQTT 事件订阅不支持事件类型筛选：mqtt-typed')
+  })
+
+  test('事件类型数组形状错误与空值在保存期给出绑定级诊断', () => {
+    for (const eventTypes of ['alarm', [1], [null]]) {
+      expect(() => validate([event({
+        key: 'bad-shape',
+        connectionId: 'conn-1',
+        subscription: { address: 'ns=2;s=Events', fields: [], eventTypes },
+      } as never)])).toThrow('事件类型必须是字符串数组：bad-shape')
+    }
+    expect(() => validate([event({
+      key: 'empty-type',
+      connectionId: 'conn-1',
+      subscription: { address: 'ns=2;s=Events', fields: [], eventTypes: ['   '] },
+    })])).toThrow('事件类型不能为空：empty-type')
+  })
+
   test('OPC UA 空浏览路径段在保存期拒绝，多级字段与 ConditionId 放行', () => {
     expect(() => validate([event({
       key: 'bad-node-id',

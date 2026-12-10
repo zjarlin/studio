@@ -294,6 +294,19 @@ describe('MQTT 结构化事件订阅', () => {
     expect(source.requested).toEqual([])
   })
 
+  test('事件类型筛选用在 MQTT 上时返回永久配置错误，不建立主题订阅', async () => {
+    const source = new FakeFrameSource()
+    const error = await subscribeMqttEvents(
+      source,
+      { address: 'plant/alarm', fields: [], eventTypes: ['alarm'] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(DeviceEventConfigurationError)
+    expect(String((error as Error).message)).toContain('不支持事件类型筛选')
+    expect(source.requested).toEqual([])
+  })
+
   test('空闲主题也能建订返回，之后到达的报文逐条回调', async () => {
     const source = new FakeFrameSource()
     const events: DeviceEvent[] = []
