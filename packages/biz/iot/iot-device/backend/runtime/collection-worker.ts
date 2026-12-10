@@ -362,7 +362,9 @@ export class CollectionWorker {
       await this.wait(Math.max(0, nextReadAt - Date.now()), signal)
       if (signal.aborted) return
       try {
-        const read = await this.readPoints(connection, [point])
+        const pendingRead = this.readPoints(connection, [point])
+        const read = await waitOrAbort(pendingRead, signal)
+        if (read === undefined || signal.aborted) return
         const sample = read.samples[0]
         // 读取失败时 `readPoints()` 已经给出失败样本；不能先比较再检查错误，
         // 否则混入的旧值可能让边沿状态提前翻转，恢复后凭一次满足误触发。
@@ -785,7 +787,9 @@ export class CollectionWorker {
     while (!signal.aborted) {
       await delay(Math.max(0, nextPollAt - Date.now()), signal)
       if (signal.aborted) return
-      const read = await this.readPoints(connection, points)
+      const pendingRead = this.readPoints(connection, points)
+      const read = await waitOrAbort(pendingRead, signal)
+      if (read === undefined || signal.aborted) return
       const samples = read.samples
       const connectionError = read.connectionError
       const healthy = samples.filter((sample) => sample.quality === 'OK').length

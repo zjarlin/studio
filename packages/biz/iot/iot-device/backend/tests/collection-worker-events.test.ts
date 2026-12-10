@@ -209,6 +209,8 @@ function harness(options: {
   readonly isConnected?: () => boolean
   /** 轮询落库抛错；用于复现同一采集任务内其它分支未被取消的路径。 */
   readonly pollAppendError?: Error
+  /** 协议读取永不落定，用于验证停机不会被阻塞的 readMany 拖住。 */
+  readonly hangReads?: boolean
   /** 接管 worker 的睡眠计时，用可控时钟验证退避；只等待而不真正阻塞。 */
   readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
   /** 记录协议会话关闭来源与连接编号，验证自行结束的任务没有泄漏连接。 */
@@ -284,11 +286,12 @@ function harness(options: {
     isConnected: () => options.isConnected?.() ?? true,
     readMany: async (_connection: ConnectionConfiguration, addresses: readonly string[]) => {
       readAttempt += 1
-      const reading = options.readings?.[Math.min(readAttempt - 1, (options.readings.length ?? 1) - 1)]
-      if (reading instanceof Error) throw reading
       // 轮询任务与条件任务共用读取接口；只统计条件任务的单点读取，
       // 否则测试检查点不会干扰断言，但 dispose 之后轮询永远不读会让计数失去意义。
       if (addresses.length === 1 && addresses[0] === 'ns=2;s=P') readCalls.count += 1
+      if (options.hangReads === true) return await new Promise<never>(() => undefined)
+      const reading = options.readings?.[Math.min(readAttempt - 1, (options.readings.length ?? 1) - 1)]
+      if (reading instanceof Error) throw reading
       return addresses.map(() => reading ?? { value: 1, rawValue: 1, quality: 'OK' })
     },
     subscribeEvents: async (
@@ -1035,6 +1038,17 @@ describe('CollectionWorker 事件订阅', () => {
     } finally {
       await worker.dispose()
     }
+  })
+
+  test('协议读取永不落定时 dispose 仍有界返回，迟到结果不再落库', async () => {
+    const { worker, readCalls } = harness({ events: [], hangReads: true })
+    await worker.tick()
+    await waitFor(() => readCalls.count === 1, '轮询读取进入协议')
+    const outcome = await Promise.race([
+      worker.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(outcome).toBe('done')
   })
 
   test('原生订阅地址为空时跳过该绑定，不建订阅也不重试', async () => {
