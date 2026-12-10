@@ -53,6 +53,15 @@ export class NotificationDispatcher {
     let failed = 0
     const notified = new Map<string, string | null>()
     for (const plan of resolved.plans) {
+      if (plan.repeatIntervalSeconds !== null
+        && plan.repeatIntervalSeconds !== undefined
+        && !await this.alarms.dueForRepeat(
+          plan.eventId,
+          plan.repeatIntervalSeconds,
+          event.tenantId ?? null,
+        )) {
+        continue
+      }
       const id = await this.store.insertDelivery(plan, event.tenantId ?? null)
       if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, event.tenantId ?? null)

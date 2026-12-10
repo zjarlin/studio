@@ -26,7 +26,10 @@ function memoryDb(): Database {
       state TEXT DEFAULT 'PENDING', attempts INTEGER DEFAULT 0,
       sent_at INTEGER, error TEXT, external_id TEXT, created_at INTEGER
     );
-    CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER, tenant_id INTEGER);
+    CREATE TABLE iot_fault_alarm (
+      id INTEGER PRIMARY KEY, last_notified_at INTEGER, tenant_id INTEGER,
+      alarm_status TEXT DEFAULT 'ACTIVE'
+    );
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
     CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
     INSERT INTO system_notify_template(code, content, status) VALUES ('alarm_notify', '{{content}}', 1);
@@ -217,6 +220,71 @@ describe('S4 断线补发（outbox）', () => {
 })
 
 describe('S4 投递状态机', () => {
+  test('dueForRepeat 只允许 ACTIVE 告警在间隔后重复提醒', async () => {
+    const db = memoryDb()
+    db.run('UPDATE iot_fault_alarm SET tenant_id = 2002, last_notified_at = 1000 WHERE id = 1')
+    const alarms = new AlarmRepository({
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: async (sql: string, params: unknown[]) => {
+        const rows = db.query(sql).all(...(params as never[])) as Record<string, unknown>[]
+        return { rows, rowCount: rows.length }
+      },
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    } as never)
+
+    expect(await alarms.dueForRepeat('missing', 60, '2002', 120_000)).toBe(true)
+    expect(await alarms.dueForRepeat('1', 60, '2002', 60_000)).toBe(false)
+    expect(await alarms.dueForRepeat('1', 60, '2002', 61_000)).toBe(true)
+
+    db.run("UPDATE iot_fault_alarm SET alarm_status = 'ACKNOWLEDGED' WHERE id = 1")
+    expect(await alarms.dueForRepeat('1', 60, '2002', 120_000)).toBe(false)
+  })
+
+  test('dispatch 在重复提醒间隔内跳过发送', async () => {
+    let inserted = 0
+    let sends = 0
+    const store = {
+      insertDelivery: async () => {
+        inserted += 1
+        return '1'
+      },
+    }
+    const sender = {
+      send: async () => {
+        sends += 1
+        return { ok: true, externalId: 'sent', error: null }
+      },
+    }
+    const alarms = {
+      dueForRepeat: async () => false,
+      markNotified: async () => true,
+    }
+    const resolver = {
+      resolve: async () => ({
+        plans: [{ ...plan(), repeatIntervalSeconds: 60 }],
+        suppressed: false,
+        reason: null,
+      }),
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatch({
+      eventId: 'evt-repeat-window',
+      tenantId: '2002',
+      level: 3,
+      labels: {},
+      variables: {},
+    })).toEqual({ planned: 1, sent: 0, failed: 0, suppressedReason: null })
+    expect(inserted).toBe(0)
+    expect(sends).toBe(0)
+  })
+
   test('markNotified 只回写精确租户的告警', async () => {
     const db = memoryDb()
     db.run('UPDATE iot_fault_alarm SET tenant_id = 2002 WHERE id = 1')

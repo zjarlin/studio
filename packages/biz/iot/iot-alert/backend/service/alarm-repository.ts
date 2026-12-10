@@ -91,6 +91,37 @@ export class AlarmRepository {
   }
 
   /**
+   * 判断 ACTIVE 告警是否已到重复提醒时机。
+   *
+   * 与冻结 JVM `dueForRepeat()` 一致：只有仍在 ACTIVE、且上次通知为空或已超过
+   * repeatIntervalSeconds 时才允许再次派发。找不到告警时返回 true，让非告警事件
+   * 的手工派发保持原行为，不被重复提醒门槛误伤。
+   */
+  async dueForRepeat(
+    alarmId: string,
+    intervalSeconds: number,
+    tenantId: string | null,
+    nowMillis = Date.now(),
+  ): Promise<boolean> {
+    const d = this.dialect
+    const b = d.bindings()
+    const where = d.idEquals('id', alarmId, b)
+    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
+    const { rows } = await this.db.query<Row>(
+      d.sql(`SELECT alarm_status, last_notified_at FROM iot_fault_alarm WHERE ${where} AND ${tenantGuard} LIMIT 1`),
+      b.bindings,
+    )
+    const row = rows[0]
+    if (row === undefined) return true
+    if (String(row.alarm_status ?? 'ACTIVE') !== 'ACTIVE') return false
+    if (row.last_notified_at === null || row.last_notified_at === undefined) return true
+    const lastText = this.dialect.timeText(row.last_notified_at)
+    const lastMillis = lastText === null ? Number.NaN : Date.parse(lastText)
+    if (!Number.isFinite(lastMillis)) return true
+    return nowMillis - lastMillis >= Math.max(0, intervalSeconds) * 1000
+  }
+
+  /**
    * 告警详情。租户口径照 JVM `AlarmLifecycleQueries.detail`：
    * 访问租户存在时，只认本租户的行或 `tenant_id IS NULL` 的历史行；
    * 访问租户为空（未启用多租户）时不加租户条件。
