@@ -375,16 +375,23 @@ export class NotifyResolveService {
  *
  * 单花括号这一支不能省：正文渲染只认前两种时，用户填了 `{deviceName}` 的值也替换不掉。
  * 顺序保证 `{{x}}` 先被第二支整段吃掉，不会被拆成两个 `{x}`。
- * 未提供的 key 原样保留，与 JVM `render` 的容错口径一致。
+ * 未提供的 key 与 JVM `render` 一样收集后明确失败，避免半成品通知继续投递。
  */
 export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g,
+  const missing = new Set<string>()
+  const rendered = template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g,
     (whole: string, dollarKey: string | undefined, braceKey: string | undefined, singleKey: string | undefined) => {
       const key = dollarKey ?? braceKey ?? singleKey
       if (key === undefined) return whole
+      if (!Object.hasOwn(variables, key)) {
+        missing.add(key)
+        return whole
+      }
       const value = variables[key]
-      return value === undefined || value === null ? whole : variableText(variables, key)
+      return value === undefined || value === null ? '' : variableText(variables, key)
     })
+  if (missing.size > 0) throw new Error(`消息模板缺少变量：${[...missing].join(', ')}`)
+  return rendered
 }
 
 /**

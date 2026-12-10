@@ -38,14 +38,17 @@ describe('通知模板变量文本保真', () => {
     expect(render('${serial}/${detail}', body.variables)).toBe(`${HUGE}/20.0`)
   })
 
-  test('普通字符串、数字与缺失键保持既有口径', () => {
+  test('普通字符串、数字正常渲染，缺失键明确失败', () => {
     const variables = { name: '1号泵', level: 3 }
     expect(templateParamsOf('${name}-${level}-{missing}', variables)).toEqual({
       name: '1号泵',
       level: '3',
       missing: '',
     })
-    expect(render('${name}-${level}-${missing}', variables)).toBe('1号泵-3-${missing}')
+    expect(() => render('${name}-${level}-${missing}', variables))
+      .toThrow('消息模板缺少变量：missing')
+    expect(() => render('{{missing}}/{missing}', variables))
+      .toThrow('消息模板缺少变量：missing')
   })
 })
 
