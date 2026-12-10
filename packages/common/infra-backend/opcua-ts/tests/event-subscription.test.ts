@@ -2,6 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import { StatusCodes, type ClientSession } from 'node-opcua-client'
 import { NodeId, NodeIdType } from 'node-opcua-nodeid'
 import type { Variant } from 'node-opcua-variant'
+import {
+  DeviceEventConfigurationError,
+  isDeviceEventConfigurationError,
+} from '@zjarlin/device-client-ts/shared/contract'
 import { OpcUaSubscriptionManager } from '../backend/opcua-subscription.ts'
 
 /**
@@ -629,12 +633,14 @@ describe('OpcUaSubscriptionManager 远端健康', () => {
       whereClauseResult: { elementResults: [], elementDiagnosticInfos: [] },
     }
 
-    await expect(
-      subscriptionManager.subscribeEvents(
-        { address: 'ns=2;s=Events', fields: ['Message', 'Missing', 'Severity'] },
-        () => undefined,
-      ),
-    ).rejects.toThrow(/事件字段.*Missing.*BadNodeIdUnknown/)
+    const error = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message', 'Missing', 'Severity'] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(DeviceEventConfigurationError)
+    expect(isDeviceEventConfigurationError(error)).toBe(true)
+    expect(String((error as Error).message)).toMatch(/事件字段.*Missing.*BadNodeIdUnknown/)
 
     expect(subscription.items).toHaveLength(1)
     expect(subscription.items[0]?.terminateCalls).toBe(1)
@@ -665,12 +671,28 @@ describe('OpcUaSubscriptionManager 远端健康', () => {
     const { manager: subscriptionManager, subscription } = manager()
     subscription.nextStatusCode = StatusCodes.BadNodeIdUnknown
 
-    await expect(
-      subscriptionManager.subscribeEvents({ address: 'ns=2;s=Missing', fields: [] }, () => undefined),
-    ).rejects.toThrow(/监控项创建失败.*BadNodeIdUnknown/)
+    const error = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Missing', fields: [] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+    expect(isDeviceEventConfigurationError(error)).toBe(true)
+    expect(String((error as Error).message)).toMatch(/监控项创建失败.*BadNodeIdUnknown/)
 
     await expect(subscriptionManager.observe(['ns=2;s=Missing'])).rejects.toThrow(/监控项创建失败/)
     expect(subscriptionManager.observedAddresses()).toEqual([])
+  })
+
+  test('瞬时连接状态仍返回普通错误，由 worker 继续退避重试', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    subscription.nextStatusCode = StatusCodes.BadTimeout
+    const error = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(isDeviceEventConfigurationError(error)).toBe(false)
+    expect(String((error as Error).message)).toMatch(/BadTimeout/)
   })
 
   test('关闭发生在 monitor() 返回之前：新监控项被终止，订阅调用拒绝', async () => {

@@ -5,7 +5,10 @@ import type {
   DeviceEvent,
   DeviceEventSubscription,
 } from '@zjarlin/device-client-ts/backend'
-import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
+import {
+  DeviceEventConfigurationError,
+  type DeviceEventSubscriptionHandle,
+} from '@zjarlin/device-client-ts/shared/contract'
 import type { AssemblyView, ConnectionConfiguration, EventBinding, ModelDocument, PropertyConfiguration } from '../../shared/assembly.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -218,11 +221,14 @@ function harness(options: {
   readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
   /** 记录协议会话关闭来源与连接编号，验证自行结束的任务没有泄漏连接。 */
   readonly onClose?: (runtime: 'device' | 'plc', connectionId: string) => void
-}): Harness & { readonly readCalls: { count: number } } {
+  /** 建订阅时直接抛错；用于区分永久配置错误与瞬时重试。 */
+  readonly subscribeError?: Error
+}): Harness & { readonly readCalls: { count: number }; readonly subscribeAttempts: () => number } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
   const closeAttempts: string[] = []
   let closeFailuresRemaining = options.closeFailures ?? 0
+  let subscribeAttempts = 0
   const target = view(
     options.events,
     options.connections,
@@ -313,6 +319,8 @@ function harness(options: {
       listener: (event: DeviceEvent) => void | Promise<void>,
       signal?: AbortSignal,
     ): Promise<DeviceEventSubscriptionHandle> => {
+      subscribeAttempts += 1
+      if (options.subscribeError !== undefined) throw options.subscribeError
       let expire!: () => void
       const closed = new Promise<void>((resolve) => {
         expire = resolve
@@ -338,7 +346,7 @@ function harness(options: {
     ...(options.delay === undefined ? {} : { delay: options.delay }),
   })
 
-  return { worker, storeCalls, eventCalls, readCalls, closeAttempts }
+  return { worker, storeCalls, eventCalls, readCalls, closeAttempts, subscribeAttempts: () => subscribeAttempts }
 }
 
 async function waitFor(condition: () => boolean, message: string, timeoutMillis = 2_000): Promise<void> {
@@ -1118,6 +1126,26 @@ describe('CollectionWorker 事件订阅', () => {
     await Bun.sleep(50)
     expect(eventCalls).toHaveLength(0)
     await worker.dispose()
+  })
+
+  test('永久配置错误只建订一次，停止该事件绑定并等待装配改版', async () => {
+    const { worker, subscribeAttempts } = harness({
+      events: [subscriptionEvent('alarm')],
+      subscribeError: new DeviceEventConfigurationError('OPC UA 事件源不存在'),
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => { logged.push(args) }
+    try {
+      await worker.tick()
+      await Bun.sleep(120)
+      expect(subscribeAttempts()).toBe(1)
+      expect(logged.filter((args) => String(args[0]).includes('订阅事件 alarm 失败'))).toHaveLength(1)
+      expect(logged.some((args) => String(args[0]).includes('永久配置错误'))).toBe(true)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
   })
 
   test('落库返回 false（revision 守卫拒绝）后订阅自行结束', async () => {

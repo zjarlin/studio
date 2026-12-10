@@ -27,7 +27,10 @@ import { randomUUID } from 'node:crypto'
 import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
-import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
+import {
+  isDeviceEventConfigurationError,
+  type DeviceEventSubscriptionHandle,
+} from '@zjarlin/device-client-ts/shared/contract'
 import { readingToSample } from './sample-conversion.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
@@ -612,9 +615,14 @@ export class CollectionWorker {
         }
       } catch (error) {
         if (signal.aborted) return
+        const permanent = isDeviceEventConfigurationError(error)
         console.warn(
-          `[iot-worker] 订阅事件 ${eventKeys} 失败（连接 ${connectionName}）：${errorMessage(error)}`,
+          `[iot-worker] 订阅事件 ${eventKeys} 失败（连接 ${connectionName}）：${errorMessage(error)}`
+          + (permanent ? '；这是永久配置错误，绑定已停止，等待装配改版' : ''),
         )
+        // NodeId 不存在、EventNotifier 不可读、过滤子句被拒等错误重试不会自愈。
+        // 停掉本组事件任务，保留同设备其它轮询与条件分支继续工作。
+        if (permanent) return
       } finally {
         // 先挡旧回调，再取消句柄；顺序反过来会留下一个「取消期间仍接收」的窗口。
         live = false

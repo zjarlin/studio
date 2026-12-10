@@ -35,6 +35,7 @@ import type {
   DeviceEventSubscription,
   DeviceReading,
 } from '@zjarlin/device-client-ts/shared'
+import { DeviceEventConfigurationError } from '@zjarlin/device-client-ts/shared/contract'
 import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import { opcUaEventBrowsePath } from '../shared/event-fields.ts'
 import { neutralValue, neutralVariantValue } from '../shared/node-values.ts'
@@ -43,6 +44,29 @@ const PUBLISHING_INTERVAL_MS = 250
 
 /** 事件字段缺省集，与 Kotlin `NodeSubscriptions.DEFAULT_EVENT_FIELDS` 对齐。 */
 const DEFAULT_EVENT_FIELDS = ['EventId', 'EventType', 'SourceName', 'Time', 'Message', 'Severity'] as const
+
+/** 服务端明确表示配置无效的 Good 以外状态；网络与容量错误不在此集合。 */
+const PERMANENT_EVENT_STATUS = new Set([
+  'BadNodeIdUnknown',
+  'BadNodeIdInvalid',
+  'BadNodeIdRejected',
+  'BadAttributeIdInvalid',
+  'BadNotReadable',
+  'BadNotWritable',
+  'BadBrowseNameInvalid',
+  'BadTypeDefinitionInvalid',
+  'BadFilterNotAllowed',
+  'BadEventFilterInvalid',
+  'BadFilterElementInvalid',
+  'BadFilterOperandInvalid',
+  'BadFilterOperatorInvalid',
+  'BadMonitoringModeInvalid',
+  'BadUserAccessDenied',
+  'BadSecurityModeInsufficient',
+  'BadSecurityPolicyRejected',
+  'BadCertificateInvalid',
+  'BadCertificateUntrusted',
+])
 
 /** 归一协议事件的字段列表；缺失沿用默认集，非字符串数组在发请求前明确拒绝。 */
 function eventFieldsOf(value: unknown): string[] {
@@ -121,7 +145,12 @@ function eventFilterOf(fields: readonly string[]): EventFilter {
 /** 建项结果必须为 Good；Bad 时 node-opcua 已发出 err 并移除监听器，不能报告成功。 */
 function assertMonitoredStatus(status: StatusCode | undefined, address: string, kind: string): void {
   if (status === undefined || status.isGood()) return
-  throw new Error(`OPC UA ${kind}监控项创建失败（${address}）：${status.toString()}`)
+  const message = `OPC UA ${kind}监控项创建失败（${address}）：${status.toString()}`
+  const name = (status as StatusCode & { readonly name?: unknown }).name
+  if (kind === '事件' && typeof name === 'string' && PERMANENT_EVENT_STATUS.has(name)) {
+    throw new DeviceEventConfigurationError(message)
+  }
+  throw new Error(message)
 }
 
 /**
@@ -140,7 +169,7 @@ function assertEventFilterResult(filterResult: unknown, fields: readonly string[
     return [`${fields[index] ?? `#${index}`}=${statusText(status as { toString(): string })}`]
   })
   if (failures.length > 0) {
-    throw new Error(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
+    throw new DeviceEventConfigurationError(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
   }
 }
 
@@ -286,12 +315,20 @@ export class OpcUaSubscriptionManager {
     onEvent: (event: DeviceEvent) => void | Promise<void>,
   ): Promise<DeviceEventSubscriptionHandle> {
     const address = subscription.address
-    if (address.trim() === '') throw new Error('OPC UA 事件订阅缺少事件源地址')
-    const fields = eventFieldsOf(subscription.fields)
-    const filter = eventFilterOf(fields)
+    if (address.trim() === '') throw new DeviceEventConfigurationError('OPC UA 事件订阅缺少事件源地址')
+    let fields: string[]
+    let filter: EventFilter
+    let nodeId: NodeId
+    try {
+      fields = eventFieldsOf(subscription.fields)
+      filter = eventFilterOf(fields)
+      nodeId = resolveNodeId(address)
+    } catch (error) {
+      throw new DeviceEventConfigurationError(`OPC UA 事件订阅配置无效：${errorMessage(error)}`, { cause: error })
+    }
     const sub = await this.ensureSubscription()
     const item = await sub.monitor(
-      { nodeId: resolveNodeId(address), attributeId: AttributeIds.EventNotifier },
+      { nodeId, attributeId: AttributeIds.EventNotifier },
       { samplingInterval: 0, filter, queueSize: 100, discardOldest: true },
       TimestampsToReturn.Neither,
     )

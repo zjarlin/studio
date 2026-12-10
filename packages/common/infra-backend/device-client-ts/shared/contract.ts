@@ -152,6 +152,24 @@ export interface DeviceEventSubscriptionHandle {
   readonly closed: Promise<void>
 }
 
+/**
+ * 当前装配下无法通过重试修复的事件配置错误。
+ *
+ * 典型来源是 NodeId 指向不存在节点、EventNotifier 不可读或事件过滤子句被服务端
+ * 拒绝。采集 worker 收到该错误后应停止这条绑定，等装配改版后再重新建订。
+ */
+export class DeviceEventConfigurationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'DeviceEventConfigurationError'
+  }
+}
+
+/** 跨协议统一判断事件配置错误；普通网络与超时错误仍走退避重试。 */
+export function isDeviceEventConfigurationError(error: unknown): error is DeviceEventConfigurationError {
+  return error instanceof DeviceEventConfigurationError
+}
+
 /** 可选能力：结构化事件订阅。 */
 export interface DeviceEventSource {
   /**
