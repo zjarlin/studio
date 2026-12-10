@@ -854,7 +854,11 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
 
 describe('解析：冻结 JVM 语义', () => {
   /** 建一条能生成计划的最小策略：组 + 成员 + 指定级别的渠道。 */
-  async function seedPlan(db: Database, level: number): Promise<void> {
+  async function seedPlan(
+    db: Database,
+    level: number,
+    effectiveWindow?: Record<string, unknown>,
+  ): Promise<void> {
     const { repository } = services(db)
     const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
     await repository.saveMember({
@@ -868,6 +872,7 @@ describe('解析：冻结 JVM 语义', () => {
       name: '默认档策略',
       status: 1,
       matchConditions: { groupIds: [groupId] },
+      effectiveWindow,
       channels: [{ level, channel: 4, templateCode: null }],
     }, '2003')
   }
@@ -1121,6 +1126,29 @@ describe('解析：冻结 JVM 语义', () => {
       occurredAt: '2026-12-07T10:00:00Z',
     })
     expect(inside.plans).toHaveLength(1)
+  })
+
+  test('生效时段逐字段回退非数字并按 JVM toInt 截断小数', async () => {
+    const cases = [
+      { window: { startHour: '8', endHour: 18 }, insideHour: 2, outsideHour: 20 },
+      { window: { startHour: 8, endHour: '18' }, insideHour: 20, outsideHour: 2 },
+      { window: { startHour: 8.9, endHour: 18.1 }, insideHour: 17, outsideHour: 18 },
+    ]
+    for (const item of cases) {
+      const db = sqliteDb()
+      await seedPlan(db, 3, item.window)
+      const { resolver } = services(db)
+      const resolveAt = async (hour: number) => await resolver.resolve({
+        eventId: `evt-window-${hour}`,
+        tenantId: '2003',
+        level: 3,
+        labels: {},
+        variables: {},
+        occurredAt: `2026-12-07T${String(hour).padStart(2, '0')}:00:00Z`,
+      })
+      expect((await resolveAt(item.outsideHour)).plans).toHaveLength(0)
+      expect((await resolveAt(item.insideHour)).plans).toHaveLength(1)
+    }
   })
 
   test('抑制：target 命中本事件，source 需有 ACTIVE 告警且标签值相等', async () => {

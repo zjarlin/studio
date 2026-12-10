@@ -188,13 +188,10 @@ export class NotifyResolveService {
    */
   private inEffectiveWindow(window: Record<string, unknown> | null | undefined, event: NotifyEvent): boolean {
     if (window === null || window === undefined) return true
-    const from = window.startHour === undefined || window.startHour === null
-      ? 0
-      : numericValue(window.startHour)
-    const to = window.endHour === undefined || window.endHour === null
-      ? 24
-      : numericValue(window.endHour)
-    if (!Number.isFinite(from) || !Number.isFinite(to)) return true
+    // JVM 对每个字段单独执行 `(value as? Number)?.toInt() ?: 默认值`。
+    // 非数字字符串只让该字段回退，不能让整个有效时段失效。
+    const from = integerValue(window.startHour) ?? 0
+    const to = integerValue(window.endHour) ?? 24
     if (from === 0 && to === 24) return true
     const hour = new Date(occurredAtMillis(event)).getUTCHours()
     return from <= to ? hour >= from && hour < to : hour >= from || hour < to
@@ -516,6 +513,16 @@ function textValue(value: unknown): string {
 function numericValue(value: unknown): number {
   const token = jsonTokenText(value)
   return token === undefined ? Number(value) : Number(token)
+}
+
+/** Kotlin `(value as? Number)?.toInt()`：只接受数字 token，小数向零截断。 */
+function integerValue(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : null
+  const token = jsonTokenText(value)
+  if (token === undefined) return null
+  const numeric = Number(token)
+  return Number.isFinite(numeric) ? Math.trunc(numeric) : null
 }
 
 function alarmLabelsOf(row: Record<string, unknown>): Record<string, string> {
