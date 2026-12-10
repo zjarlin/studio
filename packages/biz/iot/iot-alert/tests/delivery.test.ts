@@ -26,7 +26,7 @@ function memoryDb(): Database {
       state TEXT DEFAULT 'PENDING', attempts INTEGER DEFAULT 0,
       sent_at INTEGER, error TEXT, external_id TEXT, created_at INTEGER
     );
-    CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER);
+    CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER, tenant_id INTEGER);
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
     CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
     INSERT INTO system_notify_template(code, content, status) VALUES ('alarm_notify', '{{content}}', 1);
@@ -217,6 +217,31 @@ describe('S4 断线补发（outbox）', () => {
 })
 
 describe('S4 投递状态机', () => {
+  test('markNotified 只回写精确租户的告警', async () => {
+    const db = memoryDb()
+    db.run('UPDATE iot_fault_alarm SET tenant_id = 2002 WHERE id = 1')
+    db.run('UPDATE iot_fault_alarm SET tenant_id = 2003 WHERE id = 2')
+    const alarms = new AlarmRepository({
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: async (sql: string, params: unknown[]) => {
+        const result = db.prepare(sql).run(...(params as never[]))
+        return { rows: [], rowCount: result.changes }
+      },
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    } as never)
+
+    expect(await alarms.markNotified('1', '2003')).toBe(false)
+    let first = db.query('SELECT last_notified_at FROM iot_fault_alarm WHERE id = 1')
+      .get() as Record<string, unknown>
+    expect(first.last_notified_at).toBeNull()
+
+    expect(await alarms.markNotified('1', '2002')).toBe(true)
+    first = db.query('SELECT last_notified_at FROM iot_fault_alarm WHERE id = 1')
+      .get() as Record<string, unknown>
+    expect(first.last_notified_at).not.toBeNull()
+  })
+
   test('回执主键无效时不发送消息', async () => {
     let sends = 0
     const store = {

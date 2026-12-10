@@ -51,14 +51,14 @@ export class NotificationDispatcher {
     }
     let sent = 0
     let failed = 0
-    const notified = new Set<string>()
+    const notified = new Map<string, string | null>()
     for (const plan of resolved.plans) {
       const id = await this.store.insertDelivery(plan, event.tenantId ?? null)
       if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, event.tenantId ?? null)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
-        notified.add(plan.eventId)
+        notified.set(plan.eventId, event.tenantId ?? null)
         sent += 1
       } else {
         await this.store.markDeliveryFailed(id, result.error ?? '发送失败')
@@ -86,14 +86,14 @@ export class NotificationDispatcher {
   ): Promise<DispatchSummary> {
     let sent = 0
     let failed = 0
-    const notified = new Set<string>()
+    const notified = new Map<string, string | null>()
     for (const plan of plans) {
       const id = await this.store.insertDelivery(plan, tenantId)
       if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, tenantId)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
-        notified.add(plan.eventId)
+        notified.set(plan.eventId, tenantId)
         sent += 1
       } else {
         await this.store.markDeliveryFailed(id, result.error ?? '发送失败')
@@ -108,7 +108,7 @@ export class NotificationDispatcher {
     const pending = await this.store.pendingPlans(tenantId, limit)
     let retried = 0
     let abandoned = 0
-    const notified = new Set<string>()
+    const notified = new Map<string, string | null>()
     for (const { id, tenantId, plan, attempts } of pending) {
       if (attempts >= MAX_ATTEMPTS) {
         await this.store.markDeliveryFailed(id, `重试超过 ${MAX_ATTEMPTS} 次，已放弃`)
@@ -118,7 +118,7 @@ export class NotificationDispatcher {
       const result = await this.safeSend(plan, tenantId)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
-        notified.add(plan.eventId)
+        notified.set(plan.eventId, tenantId)
       } else {
         await this.store.markDeliveryRetrying(id, result.error ?? '重试发送失败')
       }
@@ -131,8 +131,10 @@ export class NotificationDispatcher {
   }
 
   /** 派发成功后回写告警 `last_notified_at`，按 eventId 去重（同一告警多渠道只写一次）。 */
-  private async markNotified(eventIds: ReadonlySet<string>): Promise<void> {
-    for (const eventId of eventIds) await this.alarms.markNotified(eventId)
+  private async markNotified(eventTenants: ReadonlyMap<string, string | null>): Promise<void> {
+    for (const [eventId, tenantId] of eventTenants) {
+      await this.alarms.markNotified(eventId, tenantId)
+    }
   }
 
   private async safeSend(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {

@@ -67,13 +67,16 @@ export class AlarmRepository {
   /**
    * 通知派发成功后回写告警的最后通知时间。
    * `eventId` 即告警 id（规则触发时传 `eventId: alarmId`）；非十进制 id 由
-   * `idEquals` 生成恒假谓词，不会误伤其它记录。
+   * `idEquals` 生成恒假谓词。回写还必须带精确租户：只凭调用方提交的 id 更新会让
+   * 一个租户改写另一个租户的告警通知时间。
    */
-  async markNotified(alarmId: string): Promise<boolean> {
+  async markNotified(alarmId: string, tenantId: string | null): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
+    const where = d.idEquals('id', alarmId, b)
+    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
     const result = await this.db.query(
-      d.sql(`UPDATE iot_fault_alarm SET last_notified_at=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`),
+      d.sql(`UPDATE iot_fault_alarm SET last_notified_at=${d.nowExpr()} WHERE ${where} AND ${tenantGuard}`),
       b.bindings,
     )
     return result.rowCount > 0
