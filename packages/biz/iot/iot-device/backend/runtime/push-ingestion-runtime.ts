@@ -81,6 +81,8 @@ export interface PushIngestionRuntimeOptions {
   readonly frameRetryAttempts?: number | undefined
   /** 帧重试的线性退避基数，测试可注入 0 避免真实等待。 */
   readonly frameRetryDelayMillis?: number | undefined
+  /** 会话重建退避的 1 秒基准；测试可注入毫秒级值。 */
+  readonly backoffBaseMillis?: number | undefined
   readonly logger?: Pick<Console, 'info' | 'warn' | 'error'>
   /** 注入给测试替换的运行时；缺省用 `startWorker` 相同的 MQTT + OPC UA 客户端。 */
   readonly devices?: DeviceClientRuntime
@@ -257,8 +259,10 @@ export class PushIngestionRuntime {
     let failures = 0
     while (!signal.aborted) {
       let cancel: (() => Promise<void>) | undefined
+      let receivedFrame = false
       try {
         const subscription = await this.devices.subscribeFrames(connection, binding.topics, async (frame) => {
+          receivedFrame = true
           let payload: string
           try {
             // 非法 UTF-8 是坏报文，重试只会再次失败，因此放在持久化重试边界之外。
@@ -270,14 +274,17 @@ export class PushIngestionRuntime {
           await this.persistFrame(binding, frame, payload, receivedAtMillis(frame), signal)
         }, signal)
         cancel = subscription.cancel
-        failures = 0
         // 协议侧流结束（断线/会话关闭）或任务被取消时落定；前者需要重建会话，
         // 后者由 `signal.aborted` 直接退出。
         const outcome = await subscription.closed
         if (signal.aborted) return
         if (outcome.failed) {
+          // 只有连接实际交付过帧才算一次成功会话。SUBACK 后立即断开时保留失败
+          // 计数，连续故障才会按 2s、4s、8s… 增长，而不是永远重置到 2s。
+          if (receivedFrame) failures = 0
           throw outcome.error instanceof Error ? outcome.error : new Error(String(outcome.error))
         }
+        failures = 0
       } catch (error) {
         if (signal.aborted) return
         await this.devices.close(connectionId).catch(() => undefined)
@@ -291,7 +298,7 @@ export class PushIngestionRuntime {
         await cancel?.().catch(() => undefined)
       }
       if (signal.aborted) return
-      await sleep(backoffMillis(failures), signal)
+      await sleep(backoffMillis(failures, this.options.backoffBaseMillis ?? DEFAULT_RETRY_MILLIS), signal)
     }
   }
 
@@ -391,10 +398,10 @@ export class PushIngestionRuntime {
  *
  * 目前 `DeviceClientRuntime.subscribeFrames()` 的取消函数是幂等的，重复调用安全。
  */
-function backoffMillis(failures: number): number {
-  // 与旧实现同式：1s << failures，封顶 60s；失败 0 次（正常结束）也至少等 1s。
+function backoffMillis(failures: number, baseMillis: number): number {
+  // 与旧实现同式：base << failures，封顶 60s；失败 0 次（正常结束）也至少等 base。
   const shift = Math.min(failures, 6)
-  return Math.min(MAX_BACKOFF_MILLIS, DEFAULT_RETRY_MILLIS * 2 ** shift)
+  return Math.min(MAX_BACKOFF_MILLIS, Math.max(0, Math.floor(baseMillis)) * 2 ** shift)
 }
 
 /**

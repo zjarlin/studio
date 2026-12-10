@@ -75,6 +75,23 @@ class FakeDevices {
   }
 }
 
+/** 建订立即成功、随后立刻以 failed 结束，模拟 SUBACK 后退回的断线风暴。 */
+class ImmediateFailureDevices extends FakeDevices {
+  override async subscribeFrames(
+    connection: DeviceConnectionLike,
+    topics: readonly string[],
+    onFrame: (frame: DeviceFrame) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<DeviceFrameSubscription> {
+    const record: FrameRecord = { connection, topics, onFrame, signal, cancelled: false }
+    this.subscriptions.push(record)
+    return {
+      cancel: async () => { record.cancelled = true },
+      closed: Promise.resolve({ failed: true as const, error: new Error('订阅后立即断开') }),
+    }
+  }
+}
+
 class HeldSubscribeClient extends EventEmitter {
   connected = true
   subscribeCalls = 0
@@ -452,6 +469,36 @@ describe('PushIngestionRuntime', () => {
     // 后续正常帧仍能写入。
     await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+  })
+
+  test('建订后立即断开会持续放大退避，不会每轮重置为第一次等待', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const devices = new ImmediateFailureDevices()
+    const failures: number[] = []
+    const runtime = new PushIngestionRuntime(db, {
+      devices: devices as unknown as DeviceClientRuntime,
+      backoffBaseMillis: 1,
+      logger: {
+        info: () => undefined,
+        warn: (message: string, details?: unknown) => {
+          if (message !== 'MQTT 接入订阅中断') return
+          const value = typeof details === 'object' && details !== null
+            ? (details as { readonly failures?: unknown }).failures
+            : undefined
+          if (typeof value === 'number') failures.push(value)
+        },
+        error: () => undefined,
+      },
+    })
+    runtimes.push(runtime)
+    try {
+      await runtime.tick()
+      await waitUntil(() => failures.length >= 4, '连续四次订阅失败')
+      expect(failures.slice(0, 4)).toEqual([1, 2, 3, 4])
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   test('临时写库失败按有限次数重试，成功后只留一条历史，latest 正常更新', async () => {
