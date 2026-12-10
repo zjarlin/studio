@@ -453,6 +453,21 @@ export class RuleEventDispatcher {
     const completed = new Set(completedInput)
     const facts = eventFactValues(event.key, event.data, event.sourceChannel)
     const versions = await this.store.activeVersions(event.tenantId)
+    const ledgerEventId = eventId !== null && /^\d+$/.test(eventId) ? eventId : null
+    if (ledgerEventId !== null) {
+      // 撤回版本留下的过期 CLAIMED 不会再被 claim，若不清理会永久阻止事件收口。
+      // 生产 store 提供该方法；只实现旧接口的测试桩/组合保持兼容。
+      const store = this.store as RuleStore & {
+        clearExpiredInactiveEventVersions?: (input: {
+          observedEventId: string
+          activeVersionIds: readonly string[]
+        }) => Promise<number>
+      }
+      await store.clearExpiredInactiveEventVersions?.({
+        observedEventId: ledgerEventId,
+        activeVersionIds: versions.map((version) => String(version.id)),
+      })
+    }
     let executed = 0
     let failed = 0
     let deferred = 0
@@ -466,7 +481,6 @@ export class RuleEventDispatcher {
       if (!Object.keys(facts).some((code) => fields.has(code))) continue
       // 空编号或非十进制编号不记账：前者没有稳定键，后者会绑坏 BIGINT 查询。
       // 这时保持原有的单进程派发行为，不能因为账本不可用把整条事件丢掉。
-      const ledgerEventId = eventId !== null && /^\d+$/.test(eventId) ? eventId : null
       const claimToken = ledgerEventId === null ? null : randomUUID()
       if (ledgerEventId !== null) {
         const claim = await this.store.claimEventVersion({

@@ -103,6 +103,18 @@ function harness(): Harness {
       dispatched_at INTEGER,
       created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
     );
+    CREATE TABLE iot_rule_event_consume (
+      observed_event_id INTEGER NOT NULL,
+      rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT,
+      lease_until INTEGER,
+      consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (observed_event_id, rule_version_id)
+    );
     CREATE TABLE iot_rule_telemetry_dispatch_consume (
       dispatch_id INTEGER NOT NULL,
       rule_version_id INTEGER NOT NULL,
@@ -167,6 +179,39 @@ function consumeRow(raw: Database, versionId: string): Row | null {
     + `FROM iot_rule_telemetry_dispatch_consume WHERE dispatch_id = ? AND rule_version_id = ?`,
   ).get(Number(DISPATCH_ID), Number(versionId)) as Row | null
 }
+
+describe('事件消费账本的撤回版本清理（真实 SQLite）', () => {
+  test('只删除已过期且已不在活动版本集合中的 CLAIMED', async () => {
+    const h = harness()
+    try {
+      h.raw.exec(`
+        INSERT INTO iot_rule_event_consume(
+          observed_event_id, rule_version_id, state, claim_token, lease_until
+        ) VALUES
+          (7001, 6001, 'CLAIMED', 'expired-inactive', 1),
+          (7001, 6002, 'CLAIMED', 'expired-active', 1),
+          (7001, 6003, 'CLAIMED', 'live-inactive', 9999999999999),
+          (7001, 6004, 'COMPLETED', NULL, NULL)
+      `)
+      const cleared = await h.store.clearExpiredInactiveEventVersions({
+        observedEventId: '7001',
+        activeVersionIds: ['6002'],
+      })
+      expect(cleared).toBe(1)
+      const rows = h.raw.query(
+        `SELECT rule_version_id, state FROM iot_rule_event_consume
+         WHERE observed_event_id = 7001 ORDER BY rule_version_id`,
+      ).all() as Row[]
+      expect(rows.map((row) => [String(row.rule_version_id), row.state])).toEqual([
+        ['6002', 'CLAIMED'],
+        ['6003', 'CLAIMED'],
+        ['6004', 'COMPLETED'],
+      ])
+    } finally {
+      h.dispose()
+    }
+  })
+})
 
 describe('遥测派发头与版本账本（真实 SQLite）', () => {
   test('失败批次保留待办，下一轮仅重试失败版本并在成功后收口', async () => {

@@ -362,6 +362,47 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     expect(String(count.rows[0]?.n)).toBe('1')
   })
 
+  test('撤回版本留下的过期 CLAIMED 会被清理，事件随后可收口', async () => {
+    const f = await open()
+    await seed(f)
+    const c = f.db.connection()
+    await c.query(
+      "UPDATE iot_rule_definition SET status='DISABLED', published_version=NULL WHERE id=$1",
+      [RULE],
+    )
+    const observed = await c.query<{ readonly id: string }>(
+      `INSERT INTO iot_observed_event(
+         device_node_id, tenant_id, configuration_revision, interaction_key,
+         source, source_time, received_at, data, rule_dispatched_at
+       ) VALUES ($1, $2, 'rev-1', 'stale-claim', 'opcua', NULL, now(), '{}'::jsonb, NULL)
+       RETURNING id::text AS id`,
+      [NODE, TENANT],
+    )
+    const eventId = observed.rows[0]?.id
+    if (eventId === undefined) throw new Error('事件夹具未返回编号')
+    await c.query(
+      `INSERT INTO iot_rule_event_consume(
+         observed_event_id, rule_version_id, tenant_id, device_node_id,
+         state, claim_token, lease_until, consumed_at, updated_at
+       ) VALUES ($1, $2, $3, $4, 'CLAIMED', 'stale-token', now() - interval '1 second', NULL, now())`,
+      [eventId, VERSION, TENANT, NODE],
+    )
+
+    const result = await f.dispatcher.dispatchObserved(event({ eventId }))
+    expect(result).toEqual({ scanned: 0, executed: 0, failed: 0 })
+
+    const ledger = await c.query<Record<string, unknown>>(
+      'SELECT COUNT(*) AS n FROM iot_rule_event_consume WHERE observed_event_id=$1::bigint',
+      [eventId],
+    )
+    expect(String(ledger.rows[0]?.n)).toBe('0')
+    const dispatched = await c.query<Record<string, unknown>>(
+      'SELECT rule_dispatched_at IS NOT NULL AS dispatched FROM iot_observed_event WHERE id=$1::bigint',
+      [eventId],
+    )
+    expect(dispatched.rows[0]?.dispatched).toBe(true)
+  })
+
   test('不同 eventId 并发触发同规则同设备，只落一条 ACTIVE', async () => {
     const f = await open()
     await seed(f)

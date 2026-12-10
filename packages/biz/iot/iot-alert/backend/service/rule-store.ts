@@ -395,6 +395,33 @@ export class RuleStore {
     return await markObservedEventDispatched(this.db, eventId)
   }
 
+  /**
+   * 清理该事件上「规则版本已撤回且租约已过期」的遗留 CLAIMED。
+   *
+   * 失败释放会故意保留过期 CLAIMED 供下一次重放看见；但版本随后被撤回时，
+   * 派发器已不会再次 claim 它，事件级 `NOT EXISTS (... state <> 'COMPLETED')`
+   * 会永久挡住 `rule_dispatched_at`。只删过期行，未过期租约仍归原执行者，
+   * 不能在可能仍在运行时提前收口。
+   */
+  async clearExpiredInactiveEventVersions(input: {
+    observedEventId: string
+    activeVersionIds: readonly string[]
+  }): Promise<number> {
+    if (!decimalId(input.observedEventId)) return 0
+    const d = this.dialect
+    const b = d.bindings()
+    const eventSlot = b.add(input.observedEventId)
+    let sql = `DELETE FROM iot_rule_event_consume WHERE observed_event_id=${eventSlot} `
+      + `AND state='CLAIMED' AND lease_until < ${d.nowExpr()}`
+    const active = [...new Set(input.activeVersionIds)].filter(decimalId)
+    if (active.length > 0) {
+      const slots = active.map((id) => b.add(id))
+      sql += ` AND rule_version_id NOT IN (${slots.join(',')})`
+    }
+    const result = await this.db.query(d.sql(sql), b.bindings)
+    return result.rowCount
+  }
+
   /** 成功执行后把占位改成 COMPLETED；token 不匹配时返回 false，避免抢别人的结论。 */
   async completeEventVersion(input: {
     observedEventId: string
