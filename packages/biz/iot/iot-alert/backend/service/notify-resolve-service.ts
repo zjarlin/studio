@@ -337,7 +337,8 @@ export class NotifyResolveService {
     const fallback = channel === 3 || channel === 4
       ? '${alarmContent}'
       : '告警事件：${eventId}，级别 ${level}'
-    if (code === null || code === undefined || code === '') return fallback
+    // JVM 用 `isBlank()`：空串与仅含空白的编码都视为未配置模板。
+    if (code === null || code === undefined || code.trim() === '') return fallback
     const d = this.dialect
     let table = 'system_notify_template'
     let rawCode = code

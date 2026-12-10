@@ -67,7 +67,8 @@ describe('通知模板启用状态', () => {
       CREATE TABLE system_notify_template (code TEXT PRIMARY KEY, content TEXT, status INTEGER NOT NULL);
       INSERT INTO system_sms_template VALUES
         ('enabled', '启用短信正文', 1),
-        ('disabled', '停用短信正文', 0);
+        ('disabled', '停用短信正文', 0),
+        ('   ', '空白编码正文', 1);
     `)
     const grm = {
       connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
@@ -82,6 +83,8 @@ describe('通知模板启用状态', () => {
     try {
       expect(await service.templateContent('sms:enabled', 1)).toBe('启用短信正文')
       expect(await service.templateContent('sms:disabled', 1))
+        .toBe('告警事件：${eventId}，级别 ${level}')
+      expect(await service.templateContent('   ', 1))
         .toBe('告警事件：${eventId}，级别 ${level}')
     } finally {
       db.close()
