@@ -51,11 +51,11 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, `
-        + `status, ${d.jsonText('match_conditions')} AS match_conditions, `
-        + `${d.jsonText('effective_window')} AS effective_window, `
-        + `repeat_interval_seconds, ${d.idColumn('escalation_policy_id', 'escalation_policy_id')} `
-        + `FROM iot_notify_policy WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('p.id', 'id')}, ${d.idColumn('p.tenant_id', 'tenant_id')}, p.name, p.description, `
+        + `p.status, ${d.jsonText('p.match_conditions')} AS match_conditions, `
+        + `${d.jsonText('p.effective_window')} AS effective_window, `
+        + `p.repeat_interval_seconds, ${d.idColumn('p.escalation_policy_id', 'escalation_policy_id')} `
+        + `FROM iot_notify_policy p WHERE ${d.visibleTenantOf('p.tenant_id', tenantId, b)} ORDER BY p.id`,
       ),
       b.bindings,
     )
@@ -67,9 +67,9 @@ export class NotifyRepository {
       ? { rows: [] as Row[] }
       : await this.db.query<Row>(
         d.sql(
-          `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('policy_id', 'policy_id')}, level, channel, template_code `
-          + `FROM iot_notify_policy_channel WHERE policy_id IN (${cb.many(visibleIds)}) `
-          + `ORDER BY policy_id, level, id`,
+          `SELECT ${d.idColumn('c.id', 'id')}, ${d.idColumn('c.policy_id', 'policy_id')}, c.level, c.channel, c.template_code `
+          + `FROM iot_notify_policy_channel c WHERE c.policy_id IN (${cb.many(visibleIds)}) `
+          + `ORDER BY c.policy_id, c.level, c.id`,
         ),
         cb.bindings,
       )
@@ -230,8 +230,8 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, status `
-        + `FROM iot_notify_group WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('g.id', 'id')}, ${d.idColumn('g.tenant_id', 'tenant_id')}, g.name, g.description, g.status `
+        + `FROM iot_notify_group g WHERE ${d.visibleTenantOf('g.tenant_id', tenantId, b)} ORDER BY g.id`,
       ),
       b.bindings,
     )
@@ -456,8 +456,8 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = await this.db.query<Row>(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.jsonText('matcher')} AS matcher, starts_at, ends_at, reason, status `
-        + `FROM iot_notify_silence WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('s.id', 'id')}, ${d.jsonText('s.matcher')} AS matcher, s.starts_at, s.ends_at, s.reason, s.status `
+        + `FROM iot_notify_silence s WHERE ${d.visibleTenantOf('s.tenant_id', tenantId, b)} ORDER BY s.id`,
       ),
       b.bindings,
     )

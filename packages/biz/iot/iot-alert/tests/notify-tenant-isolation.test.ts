@@ -1110,3 +1110,40 @@ describe('通知端点：事件归属只认访问租户', () => {
     expect((thrown as { status?: number }).status).toBe(401)
   })
 })
+
+describe('通知列表跨十进制位数仍按整数编号排序', () => {
+  test('策略、渠道、通知组与免打扰列表不把 10 排到 8/9 前', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const policy = db.prepare(
+      `INSERT INTO iot_notify_policy(id, tenant_id, name, status, match_conditions)
+       VALUES (?, NULL, ?, 1, '{}')`,
+    )
+    const channel = db.prepare(
+      `INSERT INTO iot_notify_policy_channel(id, tenant_id, policy_id, level, channel)
+       VALUES (?, NULL, 8, 1, 4)`,
+    )
+    const group = db.prepare(
+      `INSERT INTO iot_notify_group(id, tenant_id, name, status) VALUES (?, NULL, ?, 1)`,
+    )
+    const silence = db.prepare(
+      `INSERT INTO iot_notify_silence(id, tenant_id, matcher, starts_at, ends_at, reason, status)
+       VALUES (?, NULL, '{}', '2026-01-01 00:00:00', '2026-01-02 00:00:00', ?, 1)`,
+    )
+    for (let id = 8; id <= 13; id += 1) {
+      policy.run(id, `策略-${id}`)
+      channel.run(id)
+      group.run(id, `组-${id}`)
+      silence.run(id, `静默-${id}`)
+    }
+
+    const policies = await repository.listPolicies(null)
+    expect(policies.map((row) => row.id)).toEqual(['8', '9', '10', '11', '12', '13'])
+    expect(policies.find((row) => row.id === '8')?.channels.map((item) => item.id))
+      .toEqual(['8', '9', '10', '11', '12', '13'])
+    expect((await repository.listGroups(null)).map((row) => row.id))
+      .toEqual(['8', '9', '10', '11', '12', '13'])
+    expect((await repository.listSilences(null)).map((row) => row.id))
+      .toEqual(['8', '9', '10', '11', '12', '13'])
+  })
+})
