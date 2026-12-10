@@ -38,12 +38,15 @@ export class DeliveryRepository {
   async insertDelivery(plan: DeliveryPlan, tenantId: string | null): Promise<string> {
     const d = this.dialect
     const b = d.bindings()
+    // 冻结 JVM 在回执写库边界截断收件人与正文；后续重试只读回执，不会再经过解析器。
+    const recipient = plan.recipient.slice(0, 1000)
+    const message = plan.message.slice(0, 2000)
     const inserted = await this.db.query<{ readonly id: unknown }>(
       d.sql(
         `INSERT INTO iot_notify_delivery(tenant_id,event_id,policy_id,channel,recipient,message,`
         + `repeat_interval_seconds,state,attempts,created_at) `
         + `VALUES (${b.add(tenantId)},${b.add(plan.eventId)},${b.add(plan.policyId)},`
-        + `${b.add(plan.channel)},${b.add(plan.recipient)},${b.add(plan.message)},`
+        + `${b.add(plan.channel)},${b.add(recipient)},${b.add(message)},`
         + `${b.add(plan.repeatIntervalSeconds ?? null)},'PENDING',0,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
@@ -68,7 +71,7 @@ export class DeliveryRepository {
   async markDeliveryFailed(id: string, error: string): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const errorSlot = b.add(error)
+    const errorSlot = b.add(error.slice(0, 1000))
     const where = d.idEquals('id', id, b)
     const result = await this.db.query(
       d.sql(`UPDATE iot_notify_delivery SET state='FAILED', attempts=attempts+1, `
@@ -82,7 +85,7 @@ export class DeliveryRepository {
   async markDeliveryRetrying(id: string, error: string): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const errorSlot = b.add(error)
+    const errorSlot = b.add(error.slice(0, 1000))
     const where = d.idEquals('id', id, b)
     const result = await this.db.query(
       d.sql(`UPDATE iot_notify_delivery SET attempts=attempts+1, error=${errorSlot} `

@@ -216,6 +216,31 @@ describe('S4 断线补发（outbox）', () => {
 })
 
 describe('S4 投递状态机', () => {
+  test('回执写库按 JVM 截断收件人、正文与失败原因', async () => {
+    const db = memoryDb()
+    const { store } = services(db)
+    const id = await store.insertDelivery(plan({
+      recipient: 'r'.repeat(1001),
+      message: 'm'.repeat(2001),
+    }), null)
+
+    let row = db.query('SELECT recipient, message FROM iot_notify_delivery WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.recipient).toBe('r'.repeat(1000))
+    expect(row.message).toBe('m'.repeat(2000))
+
+    await store.markDeliveryFailed(id, 'e'.repeat(1001))
+    row = db.query('SELECT error FROM iot_notify_delivery WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.error).toBe('e'.repeat(1000))
+
+    const retryId = await store.insertDelivery(plan({ eventId: 'retry' }), null)
+    await store.markDeliveryRetrying(retryId, 'x'.repeat(1001))
+    row = db.query('SELECT error FROM iot_notify_delivery WHERE CAST(id AS TEXT) = ?')
+      .get(retryId) as Record<string, unknown>
+    expect(row.error).toBe('x'.repeat(1000))
+  })
+
   test('dispatch：WS 渠道成功 → SENT + external_id', async () => {
     const db = memoryDb()
     const { store, dispatcher } = services(db)
