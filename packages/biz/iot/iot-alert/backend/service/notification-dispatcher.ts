@@ -119,8 +119,10 @@ export class NotificationDispatcher {
         notified.add(plan.eventId)
       } else {
         await this.store.markDeliveryRetrying(id, result.error ?? '重试发送失败')
-        retried += 1
       }
+      // 冻结 JVM `RetrySummary.retried` 统计所有未超过上限的尝试，不论成功失败；
+      // 成功只影响回执状态与告警 last_notified_at，不能从重试计数里消失。
+      retried += 1
     }
     await this.markNotified(notified)
     return { retried, abandoned }

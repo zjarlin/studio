@@ -342,7 +342,8 @@ describe('S4 投递状态机', () => {
     db.run(`UPDATE iot_notify_delivery SET channel=99 WHERE CAST(id AS TEXT) = ?`, [id])
     await dispatcher.retryPending(null, 10)
     db.run(`UPDATE iot_notify_delivery SET channel=4 WHERE CAST(id AS TEXT) = ?`, [id])
-    await dispatcher.retryPending(null, 10)
+    const success = await dispatcher.retryPending(null, 10)
+    expect(success.retried).toBe(1)
     const row = db.query('SELECT state, sent_at FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('SENT')
     expect(row.sent_at).not.toBeNull()
