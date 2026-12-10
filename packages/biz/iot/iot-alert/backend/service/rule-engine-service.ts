@@ -402,17 +402,23 @@ export class RuleEngineService {
     context: EvaluationContext,
     reason: string,
   ): Promise<number> {
-    const deviceId = deviceIdOfRoot(context.rootObjectId)
+    const scopeObjectId = context.rootObjectId
+    const deviceId = deviceIdOfRoot(scopeObjectId)
     const d = this.dialect
     const tenantId = version.tenantId ?? context.tenantId ?? null
     const b = d.bindings()
     // 告警归属必须与规则的有效租户完全一致：A 租户的同规则回落不能恢复
     // B 租户的活动告警，历史 NULL 行也不能被非空租户顺手认领。
-    const devicePredicate = deviceId === null ? 'device_id IS NULL' : `device_id = ${b.add(deviceId)}`
+    // 产品根对象共用 NULL device_id，必须再用精确 scope dedup_key 区分产品 A/B。
+    // 绑定必须按 SQL 文本顺序落位；SQLite 的 `?` 不认按名参数。
+    const ruleCodeSlot = b.add(version.ruleCode)
+    const devicePredicate = deviceId === null
+      ? `device_id IS NULL AND dedup_key = ${b.add(scopeDedupKey(version.ruleCode, scopeObjectId, null))}`
+      : `device_id = ${b.add(deviceId)}`
     const { rows } = await this.db.query<Row>(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, alarm_status FROM iot_fault_alarm `
-        + `WHERE rule_code = ${b.add(version.ruleCode)} AND ${devicePredicate} `
+        + `WHERE rule_code = ${ruleCodeSlot} AND ${devicePredicate} `
         + `AND deleted = 0 AND ${d.exactTenantOf('iot_fault_alarm', tenantId, b)} `
         + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
       ),
@@ -510,7 +516,9 @@ export class RuleEngineService {
     result: { readonly facts: Readonly<Record<string, unknown>> },
     actionId: string,
   ): Promise<boolean> {
-    const deviceId = deviceIdOfRoot(context.rootObjectId)
+    const scopeObjectId = context.rootObjectId
+    const deviceId = deviceIdOfRoot(scopeObjectId)
+    const dedupKey = scopeDedupKey(version.ruleCode, scopeObjectId, deviceId)
     const d = this.dialect
     // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
     // 活动告警不能挡住 B 租户创建同规则同设备的告警。
@@ -533,6 +541,7 @@ export class RuleEngineService {
         alarmId,
         deviceId,
         ruleCode: version.ruleCode,
+        scopeObjectId,
         alarmLevel: level,
         alarmContent: message,
       },
@@ -545,16 +554,18 @@ export class RuleEngineService {
       // 只有 PostgreSQL 支持这句；SQLite 与将来可能新增的方言都不发 PG 专属 SQL。
       if (d.name === 'postgres') {
         const lb = d.bindings()
-        const lockKeySlot = lb.add(alarmLockKey(tenantId, version.ruleCode, deviceId))
+        const lockKeySlot = lb.add(alarmLockKey(tenantId, version.ruleCode, scopeObjectId))
         await session.query(
           d.sql(`SELECT pg_advisory_xact_lock(hashtextextended(${lockKeySlot},0))`),
           lb.bindings,
         )
       }
       const b = d.bindings()
-      // 参数必须按 SQL 出现顺序绑定：rule_code → device_id（非空时）→ 租户。
+      // 参数必须按 SQL 出现顺序绑定：rule_code → 设备/范围键 → 租户。
       const ruleCodeSlot = b.add(version.ruleCode)
-      const devicePredicate = deviceId === null ? 'device_id IS NULL' : `device_id = ${b.add(deviceId)}`
+      const devicePredicate = deviceId === null
+        ? `device_id IS NULL AND dedup_key = ${b.add(dedupKey)}`
+        : `device_id = ${b.add(deviceId)}`
       const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, b)
       // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
       // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
@@ -588,7 +599,7 @@ export class RuleEngineService {
           + `${ib.add(version.ruleCode)},${ib.add(version.name)},`
           + `${ib.add(String(result.facts.expectedValue ?? ''))},'RULE_ENGINE',${ib.add(deviceId)},`
           + `${d.nowExpr()},`
-          + `${ib.add(JSON.stringify({ ruleCode: version.ruleCode, deviceId }))})`,
+          + `${ib.add(dedupKey)})`,
         ),
         ib.bindings,
       )
@@ -680,6 +691,7 @@ export class RuleEngineService {
     // 只用于读侧展示与告警回填，图节点才是归档与可见集的真源；按设备列过滤会
     // 漏掉「节点已归属租户、设备行尚未补租户」的设备，也会把已归档节点跑进来。
     const tenantPredicate = d.allowsNullTenantOf(tenantId, 'n', b)
+    const eventNodeSet = new Set(nodeIds.map((id) => String(id)))
     const selection = compiled.dsl.scope.targets
     const deviceParams = (selection?.deviceIds ?? []).map((id) => b.add(id))
     const productParams = (selection?.productIds ?? []).map((id) => b.add(id))
@@ -699,9 +711,17 @@ export class RuleEngineService {
     // EVENT 的节点过滤是「交集」，必须单独 AND：塞进上面的 scopeClauses 会被 OR 掉，
     // 结果变成绕过作用对象选择，把别的设备也跑一遍。
     const eventParams = nodeIds.map((id) => b.add(id))
+    // 产品聚合必须以「命中事件的设备的完整产品成员集合」求值。直接收窄到
+    // event node 会让 1/2 的产品被算成 1/1，MATCH_RATIO 被系统性抬高。
     const eventPredicate = eventParams.length === 0
       ? ''
-      : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
+      : productSource
+        ? ` AND EXISTS (SELECT 1 FROM base_node_relation member_edge `
+          + `JOIN base_node_relation event_edge ON event_edge.to_node_id = member_edge.to_node_id `
+          + `WHERE member_edge.from_node_id = ${d.idColumn('n.id')} `
+          + `AND member_edge.relation = 'PRODUCT' AND event_edge.relation = 'PRODUCT' `
+          + `AND event_edge.from_node_id IN (${eventParams.join(',')}))`
+        : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
     const rowLimit = b.add(limit)
     const { rows } = await this.db.query<Row>(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
@@ -732,7 +752,8 @@ export class RuleEngineService {
         + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
         + `JOIN iot_product p ON p.id = pn.source_id `
         + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
-        + `WHERE r.relation = 'PRODUCT' AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
+        + `WHERE r.relation = 'PRODUCT' AND pn.archived = FALSE AND p.deleted = 0 `
+        + `AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
         pb.bindings,
       )
       for (const row of products.rows) {
@@ -870,14 +891,19 @@ export class RuleEngineService {
     // 产品与设备选择都在查询侧展开成成员设备；items 用成员设备构造，才能让
     // MATCH_RATIO 表达多设备比例。作用对象过滤也是集合边界：被 filter 排除的
     // 设备不能进入聚合，必须先对成员 facts 求值。
-    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productRelations, telemetry)))
+    const eventFactsOf = (row: Row): Readonly<Record<string, unknown>> | undefined =>
+      factOverride === undefined
+        ? undefined
+        : eventNodeSet.size === 0 || eventNodeSet.has(String(row.node_id ?? ''))
+          ? factOverride
+          : undefined
+    const aggregateRows = rows.filter((row) =>
+      scopeHolds(compiled, deviceFactsOf(row, productRelations, telemetry, eventFactsOf(row))))
     const aggregateItems: EvaluationItem[] = aggregateRows.map((row) => ({
       id: String(row.device_id ?? ''),
       name: String(row.name ?? ''),
-      // 事件事实覆盖只属于本次触发的根对象。若把它扩进整批 items，一次事件
-      // 会把集合里其它设备也算成命中。条目用与根上下文相同的设备事实，但不带
-      // 一次性覆盖；根上下文自己的 facts 已包含覆盖。
-      facts: deviceFactsOf(row, productRelations, telemetry),
+      // 事件事实只合并到真正触发本次 run 的成员设备，不能复制给同产品的其它成员。
+      facts: deviceFactsOf(row, productRelations, telemetry, eventFactsOf(row)),
       samples: windowSamples.get(String(row.node_id ?? '')) ?? [],
     }))
     // 基线 item 与 Kotlin 一样覆盖整批设备，每台即使没有采样也保留空 samples。
@@ -943,7 +969,7 @@ export class RuleEngineService {
           rootObjectId: String(first.device_id ?? ''),
           rootObjectName: String(first.name ?? ''),
           tenantId: first.tenant_id === null || first.tenant_id === undefined ? null : String(first.tenant_id),
-          facts: deviceFactsOf(first, productRelations, telemetry, factOverride),
+          facts: deviceFactsOf(first, productRelations, telemetry, eventFactsOf(first)),
           items: aggregateItems,
           baselineItems: baselineAggregateItems,
           baselineAvailable: baselineWindow !== null,
@@ -958,7 +984,7 @@ export class RuleEngineService {
         // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
         // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
         tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-        facts: deviceFactsOf(row, productRelations, telemetry, factOverride),
+        facts: deviceFactsOf(row, productRelations, telemetry, eventFactsOf(row)),
         items: aggregateItems,
         baselineItems: baselineAggregateItems,
         baselineAvailable: baselineWindow !== null,
@@ -976,13 +1002,20 @@ export class RuleEngineService {
  * 互相等待。用 JSON 数组而不是分隔符拼接，规则编码里出现任意字符时也不会
  * 与相邻分量拼出另一组三元组的键。
  */
-function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: string | null): string {
-  return JSON.stringify(['iot.alarm', tenantId, ruleCode, deviceId])
+function alarmLockKey(tenantId: string | null, ruleCode: string, scopeObjectId: string): string {
+  return JSON.stringify(['iot.alarm', tenantId, ruleCode, scopeObjectId])
 }
 
-/** 设备根对象写设备主键；产品根对象以非数字前缀区分，告警按规则级 NULL 设备归属。 */
+/** 设备根对象写十进制主键；产品根对象共享 NULL device_id，但保持独立范围键。 */
 function deviceIdOfRoot(rootObjectId: string): string | null {
   return /^\d+$/.test(rootObjectId) ? rootObjectId : null
+}
+
+/** 活动告警的持久范围键。设备保持旧形状，产品用 scopeObjectId 区分同规则的不同产品。 */
+function scopeDedupKey(ruleCode: string, scopeObjectId: string, deviceId: string | null): string {
+  return JSON.stringify(deviceId === null
+    ? { ruleCode, scopeObjectId }
+    : { ruleCode, deviceId })
 }
 
 /**

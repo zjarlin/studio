@@ -44,6 +44,7 @@ const ALARM_SQLITE_DDL = `
     alarm_level TEXT,
     alarm_status TEXT,
     alarm_time INTEGER,
+    recover_time INTEGER,
     alarm_type TEXT,
     metric_code TEXT,
     metric_name TEXT,
@@ -1453,22 +1454,25 @@ describe('产品关系事实', () => {
         VALUES (100, 'reading', '95');
       ${ALARM_SQLITE_DDL}
     `)
+    const executeSql = (sql: string, params: readonly unknown[] = []) => {
+      const statement = raw.prepare(sql)
+      if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql) && !/\bRETURNING\b/i.test(sql)) {
+        const result = statement.run(...(params as never[]))
+        return { rows: [] as Row[], rowCount: result.changes }
+      }
+      const result = statement.all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
         transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
           await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
+            query: async (sql: string, params: readonly unknown[] = []) => executeSql(sql, params),
           }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: async (sql: string, params: readonly unknown[] = []) => executeSql(sql, params),
     }
     const saved: Array<{ readonly facts: Row }> = []
     const productRule: RuleDsl = {
@@ -1550,6 +1554,141 @@ describe('产品关系事实', () => {
       ).all() as Row[]
       expect(productAlarms).toHaveLength(1)
       expect(productAlarms[0]?.device_id).toBeNull()
+
+      raw.exec(`
+        INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
+          VALUES (2, '2号泵', 'PUMP-002', 1, 'ONLINE', 11, NULL, 0),
+                 (3, '3号泵', 'PUMP-003', 1, 'OFFLINE', 10, NULL, 0);
+        INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
+          VALUES (101, 'iot_device', 2, 0, NULL),
+                 (102, 'iot_device', 3, 0, NULL),
+                 (201, 'iot_product', 11, 0, NULL);
+        INSERT INTO base_node_relation(from_node_id, to_node_id, relation)
+          VALUES (101, 201, 'PRODUCT'), (102, 200, 'PRODUCT');
+        INSERT INTO iot_product(id, name, product_key, category_id) VALUES (11, '卧式泵', 'PRODUCT-B', 50);
+      `)
+
+      const multiRule: RuleDsl = {
+        ...aggregateRule,
+        ruleCode: 'product_multi',
+        name: '多产品聚合',
+      }
+      const multiSaved: Array<{ readonly rootObjectId: string; readonly matched: boolean }> = []
+      const multiStore = {
+        version: async () => ({ id: 'v3', ruleCode: multiRule.ruleCode, name: multiRule.name, dsl: multiRule }),
+        updateEpisode: async (_input: unknown) => null,
+        saveExecution: async (input: { readonly rootObjectId: string; readonly matched: boolean }) => {
+          multiSaved.push(input)
+          return input
+        },
+      }
+      const multiService = new RuleEngineService(
+        db as never,
+        {} as never,
+        multiStore as never,
+        { appendInSession: async () => '607' } as never,
+        { dispatch: async () => undefined } as never,
+      )
+      const multiFirst = await multiService.run({ versionId: 'v3', from: '', to: '', mode: 'SCHEDULE' })
+      expect(multiFirst.alarmsCreated).toBe(2)
+      expect(multiSaved.map((item) => item.rootObjectId).sort()).toEqual([
+        'product:10', 'product:11',
+      ])
+      const scopedAlarms = raw.query(
+        `SELECT dedup_key, alarm_status FROM iot_fault_alarm
+         WHERE rule_code = 'product_multi' ORDER BY id`,
+      ).all() as Array<{ readonly dedup_key: string; readonly alarm_status: string }>
+      expect(scopedAlarms).toHaveLength(2)
+      expect(scopedAlarms.map((row) => JSON.parse(row.dedup_key).scopeObjectId)).toEqual([
+        'product:10', 'product:11',
+      ])
+
+      const product10Key = scopedAlarms[0]?.dedup_key
+      if (product10Key === undefined) throw new Error('产品 10 缺少 dedup_key')
+      const recoverable = raw.query(
+        `SELECT id FROM iot_fault_alarm WHERE rule_code = 'product_multi'
+         AND device_id IS NULL AND dedup_key = ? AND deleted = 0
+         AND tenant_id IS NULL AND alarm_status = 'ACTIVE'`,
+      ).get(product10Key) as Row | null
+      expect(recoverable).not.toBeNull()
+      raw.run("UPDATE iot_device SET device_status = 'OFFLINE' WHERE id = 1")
+      const multiRecovered = await multiService.run({ versionId: 'v3', from: '', to: '', mode: 'SCHEDULE' })
+      expect(multiRecovered.alarmsRecovered).toBe(1)
+      const afterRecovery = raw.query(
+        `SELECT dedup_key, alarm_status FROM iot_fault_alarm
+         WHERE rule_code = 'product_multi' ORDER BY id`,
+      ).all() as Array<{ readonly dedup_key: string; readonly alarm_status: string }>
+      expect(afterRecovery.map((row) => [
+        JSON.parse(row.dedup_key).scopeObjectId,
+        row.alarm_status,
+      ])).toEqual([
+        ['product:10', 'RECOVERED'],
+        ['product:11', 'ACTIVE'],
+      ])
+
+      const eventScopedRule: RuleDsl = {
+        ...aggregateRule,
+        ruleCode: 'product_event_scope',
+        name: '事件产品聚合',
+        triggerModes: ['EVENT'],
+        when: {
+          ...aggregateRule.when,
+          having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.75 },
+        },
+      }
+      const eventSaved: Array<{ readonly matched: boolean }> = []
+      const eventStore = {
+        version: async () => ({
+          id: 'v4', ruleCode: eventScopedRule.ruleCode, name: eventScopedRule.name, dsl: eventScopedRule,
+        }),
+        updateEpisode: async (_input: unknown) => null,
+        saveExecution: async (input: { readonly matched: boolean }) => {
+          eventSaved.push(input)
+          return input
+        },
+      }
+      const eventService = new RuleEngineService(
+        db as never,
+        {} as never,
+        eventStore as never,
+        { appendInSession: async () => '608' } as never,
+        { dispatch: async () => undefined } as never,
+      )
+      const eventScoped = await eventService.run({
+        versionId: 'v4',
+        from: '',
+        to: '',
+        mode: 'EVENT',
+        nodeIds: ['100'],
+      })
+      expect(eventScoped.alarmsCreated).toBe(0)
+      expect(eventSaved).toHaveLength(1)
+      expect(eventSaved[0]?.matched).toBe(false)
+
+      const archivedRule: RuleDsl = { ...aggregateRule, ruleCode: 'product_archived' }
+      const archivedSaved: Array<{ readonly matched: boolean }> = []
+      const archivedStore = {
+        version: async () => ({
+          id: 'v5', ruleCode: archivedRule.ruleCode, name: archivedRule.name, dsl: archivedRule,
+        }),
+        updateEpisode: async (_input: unknown) => null,
+        saveExecution: async (input: { readonly matched: boolean }) => {
+          archivedSaved.push(input)
+          return input
+        },
+      }
+      const archivedService = new RuleEngineService(
+        db as never,
+        {} as never,
+        archivedStore as never,
+        { appendInSession: async () => '609' } as never,
+        { dispatch: async () => undefined } as never,
+      )
+      raw.run('UPDATE iot_node SET archived = 1 WHERE id IN (200, 201)')
+      raw.run('UPDATE iot_product SET deleted = 1 WHERE id IN (10, 11)')
+      const archived = await archivedService.run({ versionId: 'v5', from: '', to: '', mode: 'SCHEDULE' })
+      expect(archived.alarmsCreated).toBe(0)
+      expect(archivedSaved).toEqual([])
     } finally {
       raw.close()
     }
