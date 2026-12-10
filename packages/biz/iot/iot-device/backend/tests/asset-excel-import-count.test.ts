@@ -263,7 +263,8 @@ function contextOf(tenantId: number): HttpContext {
   return {
     request: new Request('http://127.0.0.1/'),
     headers: new Headers({ 'tenant-id': String(tenantId), 'visit-tenant-id': String(tenantId) }),
-    principal: { userId: 1 },
+    principal: { userId: 1, tenantId: String(tenantId) },
+    visitTenantId: String(tenantId),
   } as unknown as HttpContext
 }
 
@@ -320,8 +321,13 @@ async function tableCounts(fixture: Fixture): Promise<Record<string, number>> {
 }
 
 /** 导入一批设备，回 `data`（Jimmer 的 `totalAffectedRowCount`）。 */
-async function importDevices(fixture: Fixture, rows: readonly string[][]): Promise<number> {
-  return fixture.excel.importDevice(workbookOf(rows), false, contextOf(2002))
+async function importDevices(
+  fixture: Fixture,
+  rows: readonly string[][],
+  updateSupport = false,
+  tenantId = 2002,
+): Promise<number> {
+  return fixture.excel.importDevice(workbookOf(rows), updateSupport, contextOf(tenantId))
 }
 
 describe('设备导入的返回值 = Jimmer `getTotalAffectedRowCount()`', () => {
@@ -449,6 +455,150 @@ describe('设备导入的整批原子性（Kotlin `transaction { ... }`）', () 
         `SELECT COUNT(*) AS total FROM iot_device WHERE device_key = 'rollback-alpha'`,
       )
       expect(Number(alpha.rows[0]?.total)).toBe(0)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+
+describe('设备导入的租户边界', () => {
+  test('同主键跨租户节点不能复用，也不会删除对方的设备产品边', async () => {
+    const fixture = await openDatabase()
+    try {
+      const sharedId = '2126779607663988799'
+      await fixture.db.connection().query(
+        `INSERT INTO iot_product
+          (id, name, model, deleted, node_type, namespace, tenant_id, protocol_id, create_time)
+         VALUES (${sharedId}, '独占产品', 'S7-1200', 0, 'PRODUCT', 'iot', 2002,
+                 ${PROTOCOL_ID}, '2026-12-01 00:00:00')`,
+      )
+      await fixture.db.connection().query(
+        `INSERT INTO iot_device
+          (id, name, deleted, status, node_type, namespace, device_key, create_time)
+         VALUES (${sharedId}, '对方设备', 0, 1, 'DEVICE', 'iot',
+                 'shared-node-device', '2026-12-01 00:00:00')`,
+      )
+      const productNode = await fixture.db.connection().query<{ id: unknown }>(
+        `SELECT id FROM iot_node WHERE source_type = 'iot_product' AND source_id = ${sharedId}`,
+      )
+      const deviceNode = await fixture.db.connection().query<{ id: unknown }>(
+        `SELECT id FROM iot_node WHERE source_type = 'iot_device' AND source_id = ${sharedId}`,
+      )
+      await fixture.db.connection().query(
+        `UPDATE iot_node SET tenant_id = 3003 WHERE id IN (?, ?)`,
+        [String(productNode.rows[0]!.id), String(deviceNode.rows[0]!.id)],
+      )
+      await fixture.db.connection().query(
+        `INSERT INTO base_node_relation
+          (id, create_time, graph_version, from_node_id, to_node_id, relation, slot, sort)
+         VALUES (980001, '2026-12-01 00:00:00', 1, ?, ?, 'PRODUCT', '', 0)`,
+        [String(deviceNode.rows[0]!.id), String(productNode.rows[0]!.id)],
+      )
+
+      let caught: unknown
+      try {
+        await importDevices(fixture, [
+          withCell(rowOf('越权设备', 'isolation-device', '变电站'), '*所属产品', '独占产品'),
+        ], false, 2002)
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toBeDefined()
+      expect(String(caught)).toContain(`产品节点不存在：${sharedId}`)
+      expect(Number((await fixture.db.connection().query<{ total: unknown }>(
+        `SELECT COUNT(*) AS total FROM base_node_relation WHERE id = 980001`,
+      )).rows[0]?.total)).toBe(1)
+      expect(Number((await fixture.db.connection().query<{ total: unknown }>(
+        `SELECT COUNT(*) AS total FROM iot_device WHERE device_key = 'isolation-device'`,
+      )).rows[0]?.total)).toBe(0)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('跨租户同编码导入各自新增，不覆盖对方设备', async () => {
+    const fixture = await openDatabase()
+    try {
+      const otherId = '2126779607663988741'
+      await fixture.db.connection().query(
+        `INSERT INTO iot_product
+          (id, name, model, deleted, node_type, namespace, tenant_id, protocol_id, create_time)
+         VALUES (${otherId}, 'r368S7P', 'S7-1200', 0, 'PRODUCT', 'iot', 3003,
+                 ${PROTOCOL_ID}, '2026-11-30 12:00:00')`,
+      )
+      const source = await fixture.db.connection().query<{ id: unknown }>(
+        `INSERT INTO iot_device
+          (id, name, deleted, status, node_type, namespace, tenant_id, device_key, create_time)
+         VALUES (2126779607663988742, '租户甲设备', 0, 1, 'DEVICE', 'iot', 2002,
+                 'dup-device', '2026-12-01 00:00:00')
+         RETURNING id`,
+      )
+      const originalId = String(source.rows[0]!.id)
+
+      const affected = await importDevices(fixture, [
+        rowOf('租户乙覆盖', 'dup-device', '变电站'),
+      ], true, 3003)
+      expect(affected).toBe(3)
+
+      const rows = await fixture.db.connection().query<{
+        id: unknown
+        name: unknown
+        tenant_id: unknown
+        deleted: unknown
+      }>(
+        `SELECT id, name, tenant_id, deleted FROM iot_device
+         WHERE device_key = 'dup-device' ORDER BY tenant_id`,
+      )
+      expect(rows.rows.map((row) => ({
+        name: String(row.name),
+        tenantId: Number(row.tenant_id),
+        deleted: Number(row.deleted),
+      }))).toEqual([
+        { name: '租户甲设备', tenantId: 2002, deleted: 0 },
+        { name: '租户乙覆盖', tenantId: 3003, deleted: 0 },
+      ])
+      expect(String(rows.rows[0]!.id)).toBe(originalId)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('同租户软删设备在 updateSupport 下恢复并更新', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.db.connection().query(
+        `INSERT INTO iot_device
+          (id, name, deleted, status, node_type, namespace, tenant_id, device_key, create_time)
+         VALUES (3003, '软删设备', 1, 1, 'DEVICE', 'iot', 2002,
+                 'revive-device', '2026-12-01 00:00:00')`,
+      )
+
+      const affected = await importDevices(fixture, [
+        rowOf('恢复后的设备', 'revive-device', '变电站'),
+      ], true, 2002)
+      expect(affected).toBe(3)
+
+      const rows = await fixture.db.connection().query<{
+        id: unknown
+        name: unknown
+        tenant_id: unknown
+        deleted: unknown
+      }>(
+        `SELECT id, name, tenant_id, deleted FROM iot_device
+         WHERE device_key = 'revive-device'`,
+      )
+      expect(rows.rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        tenantId: Number(row.tenant_id),
+        deleted: Number(row.deleted),
+      }))).toEqual([{
+        id: '3003',
+        name: '恢复后的设备',
+        tenantId: 2002,
+        deleted: 0,
+      }])
     } finally {
       await fixture.dispose()
     }

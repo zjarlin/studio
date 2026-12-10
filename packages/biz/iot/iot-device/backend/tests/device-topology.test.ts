@@ -379,26 +379,26 @@ describe('GET /treeWithDevice', () => {
 })
 
 describe('POST /topology-node', () => {
-  test('新建节点不写 tenant，返回树看不到它；再提交同名的仍是新建', async () => {
+  test('新建节点写入访问租户，同一请求可见；再提交同名报重名', async () => {
     const fixture = await openDatabase()
     try {
       const response = await fixture.topology.saveTopologyNode(
         { rulePlanId: PLAN, name: '新变电站', nodeType: 'substation', pid: '0' },
         TENANT,
       )
-      expect(response.map((node) => node.deviceId)).toEqual([SUBSTATION])
+      expect(response.some((node) => node.deviceId !== SUBSTATION)).toBe(true)
       const created = await rowsOf(fixture,
         `SELECT id, tenant_id, deleted, status FROM iot_device WHERE name = '新变电站'`)
       expect(created).toHaveLength(1)
-      expect(created[0]!.tenant_id).toBeNull()
+      expect(created[0]!.tenant_id).toBe(Number(TENANT))
       expect(Number(created[0]!.deleted)).toBe(0)
       expect(Number(created[0]!.status)).toBe(1)
 
-      await fixture.topology.saveTopologyNode(
+      expect(await errorMessageOf(() => fixture.topology.saveTopologyNode(
         { rulePlanId: PLAN, name: '新变电站', nodeType: 'substation', pid: '0' },
         TENANT,
-      )
-      expect(await rowsOf(fixture, `SELECT id FROM iot_device WHERE name = '新变电站'`)).toHaveLength(2)
+      ))).toBe('供电拓扑节点名称已存在:新变电站，分类为:变电站')
+      expect(await rowsOf(fixture, `SELECT id FROM iot_device WHERE name = '新变电站'`)).toHaveLength(1)
     } finally {
       await fixture.dispose()
     }
@@ -417,14 +417,12 @@ describe('POST /topology-node', () => {
         `SELECT id FROM base_node_relation WHERE from_node_id = ${SWITCH} AND to_node_id NOT IN (${TERMINAL})`)
       expect(edge.length).toBeGreaterThan(0)
 
-      // 以新 switch 为父、变电站为 child：新建节点的 `tenant_id` 是 NULL，紧接着的
-      // 层级校验按请求租户查不到它 —— 基线在这里回「供电拓扑节点不存在：<新 id>」，
-      // 而不是层级文案。这是第 1 条反直觉行为的直接后果，照抄。
+      // 新节点与父级共用请求租户，所以后续层级校验能看到它，并命中真实层级文案。
       const message = await errorMessageOf(() => fixture.topology.saveTopologyNode(
         { rulePlanId: PLAN, name: '新刀闸', nodeType: 'switch', pid: '0', deviceIds: SUBSTATION },
         TENANT,
       ))
-      expect(message.startsWith('供电拓扑节点不存在：')).toBe(true)
+      expect(message).toBe('不允许的上级类型：substation 的上级不能是 switch')
     } finally {
       await fixture.dispose()
     }
@@ -466,6 +464,28 @@ describe('POST /topology-node', () => {
         { rulePlanId: PLAN, name: null, pid: LOW_VOLTAGE, deviceIds: TERMINAL },
         TENANT,
       ))).toBe('终端设备不可删除供电拓扑关系')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('建边原语拒绝跨租户父级，且不留下关系行', async () => {
+    const fixture = await openDatabase()
+    try {
+      expect(await errorMessageOf(() => fixture.topology.saveTopologyNode(
+        {
+          rulePlanId: PLAN,
+          name: null,
+          pid: OTHER_TENANT_DEVICE,
+          deviceIds: CABLE,
+          relation: 'inclusion',
+        },
+        TENANT,
+      ))).toBe(`设备不存在：${OTHER_TENANT_DEVICE}`)
+      expect(await rowsOf(fixture,
+        `SELECT id FROM base_node_relation
+         WHERE graph_id = ${PLAN} AND from_node_id = ${OTHER_TENANT_DEVICE} AND to_node_id = ${CABLE}`,
+      )).toEqual([])
     } finally {
       await fixture.dispose()
     }
@@ -515,9 +535,19 @@ describe('POST /topology-node', () => {
 })
 
 describe('PUT /topology-node', () => {
-  test('`pid=0` 删全部入边；未提交 `limitCurrent` 写 NULL；分类映射不动', async () => {
+  test('`pid=0` 只删两端可见的入边；保留跨租户与已删端点入边；未提交 `limitCurrent` 写 NULL', async () => {
     const fixture = await openDatabase()
     try {
+      // 同一目标下补三类入边：可见同租户、已删设备、外租户设备。
+      // 只有第一类可以随当前租户的编辑操作删除。
+      await fixture.db.connection().query(
+        `INSERT INTO base_node_relation
+          (id, graph_id, graph_version, from_node_id, to_node_id, relation, slot, sort)
+         VALUES
+          (14, ${PLAN}, 1, ${CABINET}, ${SWITCH}, 'inclusion', '', 0),
+          (15, ${PLAN}, 1, ${DELETED_DEVICE}, ${SWITCH}, 'inclusion', '', 0),
+          (16, ${PLAN}, 1, ${OTHER_TENANT_DEVICE}, ${SWITCH}, 'inclusion', '', 0)`,
+      )
       const response = await fixture.topology.editTopologyNode(
         { rulePlanId: PLAN, deviceId: SWITCH, name: '钢化炉共用刀闸', nodeType: 'switch', pid: '0' },
         TENANT,
@@ -525,7 +555,10 @@ describe('PUT /topology-node', () => {
       // 刀闸断开后成了第二个根：树按 `(类型序, 名, id)` 排根，变电站在前。
       expect(response.map((node) => node.deviceId)).toEqual([SUBSTATION, SWITCH])
       expect(await rowsOf(fixture,
-        `SELECT id FROM base_node_relation WHERE graph_id = ${PLAN} AND to_node_id = ${SWITCH}`,
+        `SELECT id FROM base_node_relation WHERE graph_id = ${PLAN} AND to_node_id = ${SWITCH} ORDER BY id`,
+      )).toEqual([{ id: 15 }, { id: 16 }])
+      expect(await rowsOf(fixture,
+        `SELECT id FROM base_node_relation WHERE id IN (2, 14)`,
       )).toEqual([])
       const row = (await rowsOf(fixture,
         `SELECT topology_limit_current, update_time FROM iot_device WHERE id = ${SWITCH}`))[0]!
@@ -601,12 +634,12 @@ describe('DELETE /topology-node', () => {
         { deviceId: LOW_VOLTAGE, rulePlanId: PLAN },
         TENANT,
       )
-      // 删除集合从「指向低压受总的全部入边」开始（含已删设备/外租户设备那两条
-      // —— 边表没有租户列），随后沿孤儿边递归展开，于是方案内的边全被删。
+      // 只有两端都属于当前租户且都可见的边可以参与级联。指向低压受总的
+      // 已删设备边（6）与外租户边（7）必须原样保留。
       const remaining = await rowsOf(fixture,
         `SELECT id FROM base_node_relation WHERE graph_id = ${PLAN} ORDER BY id`,
       )
-      expect(remaining).toEqual([])
+      expect(remaining.map((row) => String(row.id))).toEqual(['6', '7'])
       const deleted = await rowsOf(fixture,
         `SELECT id, deleted FROM iot_device WHERE id IN
          (${SUBSTATION}, ${LOW_VOLTAGE}, ${SWITCH}, ${CABLE}, ${CABINET}, ${TERMINAL}) ORDER BY id`,
@@ -618,6 +651,40 @@ describe('DELETE /topology-node', () => {
       expect(deletedSet.get(CABINET)).toBe(1)
       expect(deletedSet.get(TERMINAL)).toBe(0)
       expect(deletedSet.get(SUBSTATION)).toBe(0)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('删除根节点只级联本租户可见边，跨租户入边与外租户设备保持不变', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.db.connection().query(
+        `INSERT INTO base_node_relation
+          (id, graph_id, graph_version, from_node_id, to_node_id, relation, slot, sort)
+         VALUES (17, ${PLAN}, 1, ${SUBSTATION}, ${OTHER_TENANT_DEVICE}, 'inclusion', '', 0)`,
+      )
+      await fixture.topology.deleteTopologyNode(
+        { deviceId: SUBSTATION, rulePlanId: PLAN },
+        TENANT,
+      )
+
+      // 正常同租户链完整级联；指向已删节点（6）、来自外租户节点（7）和伸向外租户节点（17）
+      // 的边都不能成为级联入口，也不能被连带删除。
+      const remaining = await rowsOf(fixture,
+        `SELECT id FROM base_node_relation WHERE graph_id = ${PLAN} ORDER BY id`,
+      )
+      expect(remaining.map((row) => String(row.id))).toEqual(['6', '7', '17'])
+      const deleted = await rowsOf(fixture,
+        `SELECT id, deleted FROM iot_device
+         WHERE id IN (${SUBSTATION}, ${LOW_VOLTAGE}, ${SWITCH}, ${CABLE}, ${CABINET}, ${TERMINAL})
+         ORDER BY id`,
+      )
+      // 五个供电类型全部软删；终端只断边，不随拓扑级联删除。
+      expect(deleted.map((row) => Number(row.deleted))).toEqual([1, 1, 1, 1, 1, 0])
+      expect(await rowsOf(fixture,
+        `SELECT id, tenant_id, deleted FROM iot_device WHERE id = ${OTHER_TENANT_DEVICE}`,
+      )).toEqual([{ id: Number(OTHER_TENANT_DEVICE), tenant_id: Number(OTHER_TENANT), deleted: 0 }])
     } finally {
       await fixture.dispose()
     }
@@ -645,22 +712,28 @@ describe('DELETE /topology-node', () => {
 })
 
 describe('POST /fast-node', () => {
-  test('五个固定节点 + 四条边；第二次请求再次新建（新行 tenant 为 NULL，被查询过滤）', async () => {
+  test('五个固定节点 + 四条边；第二次请求复用同租户节点与关系', async () => {
     const fixture = await openDatabase()
     try {
       const first = await fixture.topology.createFastTopology({ rulePlanId: PLAN }, TENANT)
-      expect(first.map((node) => node.deviceId)).toEqual([SUBSTATION])
+      expect(first.map((node) => node.deviceId)).toContain(SUBSTATION)
+      expect(first.some((node) => node.name === '变电站1')).toBe(true)
       expect(await rowsOf(fixture,
         `SELECT id, tenant_id FROM iot_device WHERE name IN ('变电站1','低压受总1','刀闸1','电缆1','变电柜1')`,
       )).toHaveLength(5)
+      expect(await rowsOf(fixture,
+        `SELECT id FROM iot_device
+         WHERE name IN ('变电站1','低压受总1','刀闸1','电缆1','变电柜1') AND tenant_id = ${TENANT}`,
+      )).toHaveLength(5)
+      expect(first.some((node) => node.deviceId !== SUBSTATION)).toBe(true)
 
       await fixture.topology.createFastTopology({ rulePlanId: PLAN }, TENANT)
       expect(await rowsOf(fixture,
         `SELECT id FROM iot_device WHERE name IN ('变电站1','低压受总1','刀闸1','电缆1','变电柜1')`,
-      )).toHaveLength(10)
+      )).toHaveLength(5)
       expect(await rowsOf(fixture,
         `SELECT id FROM base_node_relation WHERE relation = 'inclusion' AND graph_id = ${PLAN} AND id > 13`,
-      )).toHaveLength(8)
+      )).toHaveLength(4)
     } finally {
       await fixture.dispose()
     }

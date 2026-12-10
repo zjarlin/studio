@@ -422,19 +422,21 @@ export class AssetExcelService {
   /**
    * `deviceKey in (…)` → 已有设备（`findExistingDevices`）。
    *
-   * 判据照抄 Kotlin：**不带租户、不带 `deleted` 过滤**（`where(table.deviceKey
-   * valueIn deviceKeys)`）。于是「已逻辑删除的设备」也算「已存在」—— 导入会报
-   * `设备编码已存在`（`updateSupport=false`）或在 UPDATE 分支复活它（`true`）。
-   * 这是 JVM 的现状：唯一索引 `uk_iot_device_device_key` 不看 `deleted`。
+   * 只在当前租户内查找。`deleted` 不参与命中判据，保留本租户软删除设备在
+   * `updateSupport=false` 时报「设备编码已存在」、在 `true` 时被更新的既有语义。
    */
   private async findDevicesByKeys(
     session: OrmSession,
     keys: readonly string[],
+    tenantId: string | null,
   ): Promise<ReadonlyMap<string, { readonly id: string }>> {
     const result = new Map<string, { readonly id: string }>()
     if (keys.length === 0) return result
     const rows = await this.db.queriesIn<{ id: unknown; deviceKey: unknown }>(session, DEVICE, ['id', 'deviceKey']).list({
-      filters: [{ kind: 'oneOf', property: 'deviceKey', value: [...keys] }],
+      filters: [
+        { kind: 'oneOf', property: 'deviceKey', value: [...keys] },
+        ...(tenantId === null ? [] : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
+      ],
     })
     for (const row of rows) {
       const key = textOf(row.deviceKey)
@@ -668,14 +670,18 @@ export class AssetExcelService {
             throw new ExcelValidationError(`Excel 中设备编码重复：${duplicate}`)
           }
           const keys = [...new Set(rows.map((row) => requiredCell(row, DEVICE_KEY_TITLE)))]
-          const existingByKey = await this.findDevicesByKeys(session, keys)
+          const existingByKey = await this.findDevicesByKeys(session, keys, tenantId)
           // ② 逐行：校验 + 落库（全部在同一 `session` 上，任一行失败整批回滚）。
           let total = 0
           for (const [index, row] of rows.entries()) {
             const rowNumber = rowIndexOf(index)
             const device = this.toImportedDevice(row, rowNumber, catalog, dictionary, existingByKey, update, userId)
-            await this.validateNameUniqueInCategories(session, device)
-            const values = deviceValues(device, userId)
+            await this.validateNameUniqueInCategories(session, device, tenantId)
+            const values = deviceValues(
+              device,
+              userId,
+              device.id === undefined ? tenantId : null,
+            )
             const id = device.id ?? legacyIdGenerator.next()
             if (device.id === undefined) {
               // `node_type` 必须**显式**写：PG 的 `iot_device.node_type` 有列缺省
@@ -684,11 +690,13 @@ export class AssetExcelService {
               // 漏写的症状是两条方言一边成功一边 `NOT NULL constraint failed`。
               await this.saveOn(session, DEVICE, { id, nodeType: 'DEVICE', ...values }, 'INSERT')
             } else {
-              await this.saveOn(session, DEVICE, { id, ...values }, 'UPDATE')
+              await this.db.updatesIn(session, DEVICE)
+                .where({ id, ...(tenantId === null ? {} : { tenantId: String(tenantId) }) })
+                .set(values)
             }
             const categories = await this.replaceCategories(session, id, [device.categoryId])
             const productEdge = await this.linkProduct(session, id, device.productId, tenantId)
-            await this.bumpAssemblyState(session, id)
+            await this.bumpAssemblyState(session, id, tenantId)
             // 一行的「受影响行数」= 设备主行 1 + 分类边 + 产品边（见 `deviceRowSink` 的注释）。
             total += 1 + categories + productEdge
           }
@@ -754,6 +762,7 @@ export class AssetExcelService {
   private async validateNameUniqueInCategories(
     session: OrmSession,
     device: ImportedDevice,
+    tenantId: string | null,
   ): Promise<void> {
     const name = device.name?.trim()
     if (name === undefined || name.length === 0) return
@@ -769,6 +778,7 @@ export class AssetExcelService {
           { kind: 'equals', property: 'name', value: device.name },
           { kind: 'oneOf', property: 'id', value: candidates },
           NOT_DELETED,
+          ...(tenantId === null ? [] : [{ kind: 'equals' as const, property: 'tenantId', value: String(tenantId) }]),
         ],
       })
     if (duplicated.length > 0) {
@@ -826,12 +836,12 @@ export class AssetExcelService {
     productId: string | null,
     tenantId: string | null,
   ): Promise<number> {
-    const deviceNode = await this.nodeOfSource(session, 'iot_device', deviceId)
+    const deviceNode = await this.nodeOfSource(session, 'iot_device', deviceId, tenantId)
     if (deviceNode === undefined) {
       throw platformError('validation', `设备节点不存在：${deviceId}`)
     }
     if (productId !== null) {
-      const productNode = await this.nodeOfSource(session, 'iot_product', productId)
+      const productNode = await this.nodeOfSource(session, 'iot_product', productId, tenantId)
       if (productNode === undefined) {
         throw platformError('validation', `产品节点不存在：${productId}`)
       }
@@ -844,7 +854,7 @@ export class AssetExcelService {
     // `DbQueryResult` 只承诺 `rowCount`（两种驱动都有），`affected` 是 pg 特有的。
     let changed = Number(removed.rowCount ?? 0) || 0
     if (productId === null) return changed
-    const productNode = await this.nodeOfSource(session, 'iot_product', productId)
+    const productNode = await this.nodeOfSource(session, 'iot_product', productId, tenantId)
     if (productNode === undefined) return changed
     await this.db.insertsIn(session, RELATION).values([{
       id: legacyIdGenerator.next(),
@@ -882,16 +892,31 @@ export class AssetExcelService {
     return placeholderOf(this.db.connection().placeholder, index)
   }
 
-  /** `iot_node` 按 `(source_type, source_id)` 取一行（视图 `iot_device_product_link` 的 join 键）。 */
+  /**
+   * `iot_node` 按 `(source_type, source_id)` 取一行（视图 `iot_device_product_link` 的 join 键）。
+   *
+   * `iot_node.tenant_id` 是图上的租户事实。请求带租户时只接受该租户的节点，
+   * 防止已存在的跨租户 `source_id` 命中后误删对方的 `PRODUCT` 边。迁移前的共享
+   * 节点（`tenant_id IS NULL`）仍按可见语义接受，并由调用方在写边时完成归属。
+   */
   private async nodeOfSource(
     session: OrmSession,
     sourceType: string,
     sourceId: string,
+    tenantId: string | null,
   ): Promise<{ readonly id: string } | undefined> {
-    const rows = (await this.db.selectsIn<{ id: unknown; sourceType: unknown; sourceId: unknown }>(
-      session, NODE, ['id', 'sourceType', 'sourceId'],
+    const rows = (await this.db.selectsIn<{
+      id: unknown
+      sourceType: unknown
+      sourceId: unknown
+      tenantId: unknown
+    }>(
+      session, NODE, ['id', 'sourceType', 'sourceId', 'tenantId'],
     ).whereIn('sourceId', [sourceId]))
       .filter((row) => row.sourceType === sourceType)
+      .filter((row) => tenantId === null
+        || row.tenantId === null
+        || String(row.tenantId) === String(tenantId))
     const row = rows[0]
     return row === undefined ? undefined : { id: String(row.id) }
   }
@@ -903,8 +928,12 @@ export class AssetExcelService {
    * **强制置 false**（Kotlin `UPDATE ... enabled=false`）—— 换了产品之后旧的采集
    * 配置必然失效，所以这不是「顺手重置」而是安全语义。
    */
-  private async bumpAssemblyState(session: OrmSession, deviceId: string): Promise<void> {
-    const node = await this.nodeOfSource(session, 'iot_device', deviceId)
+  private async bumpAssemblyState(
+    session: OrmSession,
+    deviceId: string,
+    tenantId: string | null,
+  ): Promise<void> {
+    const node = await this.nodeOfSource(session, 'iot_device', deviceId, tenantId)
     if (node === undefined) return
     const existing = await session.query<{ revision?: unknown }>(
       `select CAST(revision AS TEXT) AS revision from iot_assembly_state where owner_id = ${this.placeholder(1)}`,
@@ -1150,16 +1179,20 @@ interface ImportedDevice {
  * `NOT NULL constraint failed: iot_device.create_time`（PG 上同样会炸，
  * 只是 PG 的报错文案里带表名，更容易认出来）。
  *
- * **`tenant_id` 仍然不写**：Kotlin 的 `toDevice()` 不设它，实测导入的设备在带租户
- * 的读侧查不到（`iot_device.tenant_id IS NULL`）。这是 JVM 的现状，台账记为
- * 有意偏离 —— 不要顺手补上，那会变成「TS 与 JVM 对同一份文件给出不同结果」。
+ * 新建时写入当前租户，已有行只更新导入字段而不改变归属；这样同租户的
+ * `device_key` 能被下一次导入找到，跨租户的同键记录则不会命中。
  */
-function deviceValues(device: ImportedDevice, userId: string | null): Record<string, unknown> {
+function deviceValues(
+  device: ImportedDevice,
+  userId: string | null,
+  insertTenantId: string | null,
+): Record<string, unknown> {
   const now = currentTimestamp()
   return {
     createTime: now,
     updateTime: now,
     deleted: 0,
+    ...(insertTenantId === null ? {} : { tenantId: String(insertTenantId) }),
     ...(device.name.length === 0 ? {} : { name: device.name }),
     deviceKey: device.deviceKey,
     status: device.status,

@@ -109,6 +109,19 @@ const SCHEMA: readonly string[] = [
   `CREATE TABLE iot_device_protocol (device_id INTEGER NOT NULL, protocol_id INTEGER NOT NULL)`,
   `CREATE TABLE iot_product_thing_model (product_id INTEGER NOT NULL, thing_model_id INTEGER NOT NULL)`,
   `CREATE TABLE iot_product_protocol (product_id INTEGER NOT NULL, protocol_id INTEGER NOT NULL)`,
+  // 树写入只关心关系边；列形状照迁移末态，便于断言跨租户入边是否被误删。
+  `CREATE TABLE base_node_relation (
+    id INTEGER PRIMARY KEY,
+    create_time TIMESTAMP,
+    update_time TIMESTAMP,
+    graph_id INTEGER,
+    graph_version INTEGER NOT NULL DEFAULT 1,
+    from_node_id INTEGER NOT NULL,
+    to_node_id INTEGER NOT NULL,
+    relation TEXT,
+    slot TEXT NOT NULL DEFAULT '',
+    sort INTEGER NOT NULL DEFAULT 0
+  )`,
 ]
 
 const DEVICE_ID = '2127385843275091968'
@@ -161,7 +174,8 @@ function contextOf(userId: string, tenantId: number): HttpContext {
   return {
     request: new Request('http://127.0.0.1/'),
     headers: new Headers({ 'tenant-id': String(tenantId), 'visit-tenant-id': String(tenantId) }),
-    principal: { userId: Number(userId) },
+    principal: { userId: Number(userId), tenantId: String(tenantId) },
+    visitTenantId: String(tenantId),
   } as unknown as HttpContext
 }
 
@@ -228,6 +242,56 @@ describe('`updateDevice()` 真的用上了那些判据', () => {
     try {
       await fixture.write.updateDevice(contextOf('1', 2002), { id: DEVICE_ID, name: null })
       expect(await columnOf(fixture, 'name')).toBeNull()
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('更新名称时排除自身，不在同类下把自己判成重复', async () => {
+    const fixture = await openDatabase()
+    try {
+      await fixture.db.connection().query(
+        `INSERT INTO iot_device_category (id, name, namespace, node_type)
+         VALUES (9201, '更新分类', 'iot', 'DEVICE_CATEGORY')`,
+      )
+      await fixture.db.connection().query(
+        `INSERT INTO device_category_mapping (device_id, iot_device_category_do_id)
+         VALUES (${DEVICE_ID}, 9201)`,
+      )
+      const affected = await fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        name: '更新后的设备',
+        categoryIds: ['9201'],
+      })
+      expect(affected).toBeGreaterThan(0)
+      expect(await columnOf(fixture, 'name')).toBe('更新后的设备')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('更新名称与同分类另一设备冲突时拒绝写入', async () => {
+    const fixture = await openDatabase()
+    const otherId = '2127385843275091969'
+    try {
+      await fixture.db.connection().query(
+        `INSERT INTO iot_device_category (id, name, namespace, node_type)
+         VALUES (9202, '冲突分类', 'iot', 'DEVICE_CATEGORY')`,
+      )
+      await fixture.db.connection().query(
+        `INSERT INTO device_category_mapping (device_id, iot_device_category_do_id)
+         VALUES (${DEVICE_ID}, 9202), (${otherId}, 9202)`,
+      )
+      await fixture.db.connection().query(
+        `INSERT INTO iot_device (id, name, deleted, status, node_type, namespace, tenant_id, create_time)
+         VALUES (${otherId}, '同类设备', 0, 1, 'DEVICE', 'iot', 2002, '2026-11-30 12:54:44')`,
+      )
+      await expect(fixture.write.updateDevice(contextOf('1', 2002), {
+        id: DEVICE_ID,
+        name: '同类设备',
+        categoryIds: ['9202'],
+      })).rejects.toThrow('同一设备类型下设备名称不能重复：同类设备')
+      expect(await columnOf(fixture, 'name')).toBe('种子设备')
     } finally {
       await fixture.dispose()
     }
@@ -427,8 +491,8 @@ describe('`delete` 的幂等性（第二次必须回 false）', () => {
     const fixture = await openDatabase()
     try {
       const id = '2126779607663988736'
-      expect(await fixture.write.deleteProducts([id])).toBe(true)
-      expect(await fixture.write.deleteProducts([id])).toBe(false)
+      expect(await fixture.write.deleteProducts(contextOf('1', 2002), [id])).toBe(true)
+      expect(await fixture.write.deleteProducts(contextOf('1', 2002), [id])).toBe(false)
       // 行还在（逻辑删），`deleted` 是 1。
       const result = await fixture.db.connection().query(
         `SELECT deleted AS value FROM iot_product WHERE id = ${id}`,
@@ -442,8 +506,8 @@ describe('`delete` 的幂等性（第二次必须回 false）', () => {
   test('设备：第二次 `deleteDevices` 回 false', async () => {
     const fixture = await openDatabase()
     try {
-      expect(await fixture.write.deleteDevices([DEVICE_ID])).toBe(true)
-      expect(await fixture.write.deleteDevices([DEVICE_ID])).toBe(false)
+      expect(await fixture.write.deleteDevices(contextOf('1', 2002), [DEVICE_ID])).toBe(true)
+      expect(await fixture.write.deleteDevices(contextOf('1', 2002), [DEVICE_ID])).toBe(false)
       expect(await columnOf(fixture, 'deleted')).toBe(1)
     } finally {
       await fixture.dispose()
@@ -462,8 +526,8 @@ describe('`delete` 的幂等性（第二次必须回 false）', () => {
       })
       const fresh = String(created.id)
       const seeded = '2126779607663988736'
-      await fixture.write.deleteProducts([seeded])
-      expect(await fixture.write.deleteProducts([seeded, fresh])).toBe(true)
+      await fixture.write.deleteProducts(contextOf('1', 2002), [seeded])
+      expect(await fixture.write.deleteProducts(contextOf('1', 2002), [seeded, fresh])).toBe(true)
       const result = await fixture.db.connection().query(
         `SELECT id, deleted FROM iot_product WHERE id IN (${seeded}, ${fresh}) ORDER BY id`,
       )
@@ -689,6 +753,114 @@ describe('两个 JSONB 列真的落库了（缺陷 17）', () => {
         .catch((error: unknown) => { failed = error })
       expect(failed).toBeDefined()
       expect(String((failed as { message?: string })?.message)).toContain('config')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+})
+
+
+describe('树写入的租户隔离', () => {
+  const VISIBLE_SOURCE = '910000001001'
+  const VISIBLE_PARENT = '910000001002'
+  const CROSS_TENANT_NODE = '910000001003'
+
+  /** 每个用例都自己造树，避免不同断言之间共享边或残留节点。 */
+  async function seedTree(fixture: Fixture): Promise<void> {
+    await fixture.db.connection().query(
+      `INSERT INTO iot_device
+        (id, name, deleted, status, node_type, namespace, tenant_id, create_time)
+       VALUES
+        (${VISIBLE_SOURCE}, '当前租户源节点', 0, 1, 'DEVICE', 'iot', 2002, '2026-12-01 00:00:00'),
+        (${VISIBLE_PARENT}, '当前租户目标节点', 0, 1, 'DEVICE', 'iot', 2002, '2026-12-01 00:00:00'),
+        (${CROSS_TENANT_NODE}, '外租户节点', 0, 1, 'DEVICE', 'iot', 3003, '2026-12-01 00:00:00')`,
+    )
+    await fixture.db.connection().query(
+      `INSERT INTO base_node_relation
+        (id, graph_id, graph_version, from_node_id, to_node_id, relation, slot, sort, create_time, update_time)
+       VALUES
+        (801, NULL, 1, ${VISIBLE_PARENT}, ${VISIBLE_SOURCE}, 'contains', '', 0,
+         '2026-12-01 00:00:00', '2026-12-01 00:00:00'),
+        (802, NULL, 1, ${CROSS_TENANT_NODE}, ${VISIBLE_SOURCE}, 'contains', '', 0,
+         '2026-12-01 00:00:00', '2026-12-01 00:00:00')`,
+    )
+  }
+
+  async function treeEdges(fixture: Fixture): Promise<readonly Record<string, unknown>[]> {
+    const result = await fixture.db.connection().query(
+      `SELECT id, from_node_id, to_node_id, graph_id, relation
+       FROM base_node_relation ORDER BY id`,
+    )
+    return result.rows as readonly Record<string, unknown>[]
+  }
+
+  test('change-parent 挂到根只删同租户可见入边，跨租户入边保留', async () => {
+    const fixture = await openDatabase()
+    try {
+      await seedTree(fixture)
+      expect(await fixture.write.changeParentDevice(
+        contextOf('1', 2002),
+        { nodeId: VISIBLE_SOURCE, parentId: null },
+      )).toBe(true)
+
+      const edges = await treeEdges(fixture)
+      expect(edges).toHaveLength(1)
+      expect(String(edges[0]!.id)).toBe('802')
+      expect(String(edges[0]!.from_node_id)).toBe(CROSS_TENANT_NODE)
+      expect(String(edges[0]!.to_node_id)).toBe(VISIBLE_SOURCE)
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('move inner 只替换同租户可见入边，跨租户入边保留', async () => {
+    const fixture = await openDatabase()
+    try {
+      await seedTree(fixture)
+      expect(await fixture.write.moveDevice(
+        contextOf('1', 2002),
+        { sourceId: VISIBLE_SOURCE, targetId: VISIBLE_PARENT, dropType: 'inner' },
+      )).toBe(true)
+
+      const edges = await treeEdges(fixture)
+      expect(edges).toHaveLength(2)
+      expect(edges).toContainEqual(expect.objectContaining({
+        id: 802,
+        from_node_id: Number(CROSS_TENANT_NODE),
+        to_node_id: Number(VISIBLE_SOURCE),
+        relation: 'contains',
+      }))
+      const visibleEdge = edges.find((edge) => String(edge.id) !== '802')
+      expect(visibleEdge).toBeDefined()
+      expect(Number(visibleEdge!.from_node_id)).toBe(Number(VISIBLE_PARENT))
+      expect(Number(visibleEdge!.to_node_id)).toBe(Number(VISIBLE_SOURCE))
+      expect(String(visibleEdge!.relation)).toBe('contains')
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('外租户节点既不能当源，也不能当目标', async () => {
+    const fixture = await openDatabase()
+    try {
+      await seedTree(fixture)
+      let sourceError: unknown
+      await fixture.write.changeParentDevice(
+        contextOf('1', 2002),
+        { nodeId: CROSS_TENANT_NODE, parentId: null },
+      ).catch((error: unknown) => { sourceError = error })
+      expect(String((sourceError as Error | undefined)?.message))
+        .toBe(`源节点不存在：${CROSS_TENANT_NODE}`)
+
+      let targetError: unknown
+      await fixture.write.changeParentDevice(
+        contextOf('1', 2002),
+        { nodeId: VISIBLE_SOURCE, parentId: CROSS_TENANT_NODE },
+      ).catch((error: unknown) => { targetError = error })
+      expect(String((targetError as Error | undefined)?.message))
+        .toBe(`目标节点不存在：${CROSS_TENANT_NODE}`)
+
+      expect(await treeEdges(fixture)).toHaveLength(2)
     } finally {
       await fixture.dispose()
     }

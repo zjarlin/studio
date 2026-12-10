@@ -51,7 +51,7 @@
  * 设备分类的 `before` / `after` 会报 `当前图节点未配置排序字段`（实测）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { optionalText as optionalTextOf, optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
@@ -220,16 +220,23 @@ export class GrmAssetWriteService {
     // `readAssetBody()` 抛的是 `platformError('validation')`，平台层翻成 400。
     const parsed = splitProductBody(body)
     const id = requireId(body)
+    const tenantId = visitTenantIdOf(context)
     return this.db.transaction(async (session) => {
-      let affected = await this.applyUpdate(
-        session, PRODUCT, id, dropNotNullNulls(parsed.values, PRODUCT_NOT_NULL), {
-        updateTime: currentTimestamp(),
-        updater: userText(context),
-      })
-      affected += await this.replaceAssociations(
-        session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed,
+      const affected = await this.applyUpdate(
+        session,
+        PRODUCT,
+        id,
+        dropNotNullNulls(parsed.values, PRODUCT_NOT_NULL),
+        {
+          updateTime: currentTimestamp(),
+          updater: userText(context),
+        },
+        tenantId,
       )
-      return affected
+      const associationAffected = await this.replaceAssociations(
+        session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed, tenantId,
+      )
+      return affected + associationAffected
     })
   }
 
@@ -255,22 +262,25 @@ export class GrmAssetWriteService {
    * 顺带确认过**不写** `update_time` / `updater`：真库实测软删后那两列原样
    * （`foundation-write.ts` 的 `deleteAll()` 注释里有同一句）。
    */
-  async deleteProducts(ids: readonly string[]): Promise<boolean> {
+  async deleteProducts(context: HttpContext, ids: readonly string[]): Promise<boolean> {
+    const tenantId = visitTenantIdOf(context)
     let affected = 0
     for (const id of ids) {
-      affected += await this.db.updates(PRODUCT).where({ id, deleted: 0 }).set({ deleted: 1 })
+      affected += await this.db.updates(PRODUCT)
+        .where({ id, deleted: 0, ...tenantFilterValue(tenantId) })
+        .set({ deleted: 1 })
     }
     return affected > 0
   }
 
   /** `PUT /iot/product/move`：树的拖拽（`before` / `after` / `inner`）。 */
-  async moveProduct(input: TreeMoveInput): Promise<boolean> {
-    return this.moveTreeNode('product', input)
+  async moveProduct(context: HttpContext, input: TreeMoveInput): Promise<boolean> {
+    return this.moveTreeNode('product', input, visitTenantIdOf(context))
   }
 
   /** `PUT /iot/product/change-parent`。`parentId: null` = 挂到根（删入边）。 */
-  async changeParentProduct(input: TreeParentInput): Promise<boolean> {
-    return this.changeParentNode('product', input)
+  async changeParentProduct(context: HttpContext, input: TreeParentInput): Promise<boolean> {
+    return this.changeParentNode('product', input, visitTenantIdOf(context))
   }
 
   // ---------------------------------------------------------------- 设备
@@ -287,20 +297,27 @@ export class GrmAssetWriteService {
     const parsed = splitDeviceBody(body)
     rejectProductOwnership(body)
     const id = requireId(body)
+    const tenantId = visitTenantIdOf(context)
     return this.db.transaction(async (session) => {
-      await this.validateDeviceNameUnique(session, id, body)
-      let affected = await this.applyUpdate(
-        session, DEVICE, id, dropNotNullNulls(parsed.values, DEVICE_NOT_NULL), {
-        updateTime: currentTimestamp(),
-        updater: userText(context),
-      })
-      if (parsed.categories !== undefined) {
-        affected += await this.replaceCategories(session, id, parsed.categories)
-      }
-      affected += await this.replaceAssociations(
-        session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed,
+      await this.validateDeviceNameUnique(session, id, body, parsed, tenantId)
+      const affected = await this.applyUpdate(
+        session,
+        DEVICE,
+        id,
+        dropNotNullNulls(parsed.values, DEVICE_NOT_NULL),
+        {
+          updateTime: currentTimestamp(),
+          updater: userText(context),
+        },
+        tenantId,
       )
-      return affected
+      const categoryAffected = parsed.categories === undefined
+        ? 0
+        : await this.replaceCategories(session, id, parsed.categories, tenantId)
+      const associationAffected = await this.replaceAssociations(
+        session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed, tenantId,
+      )
+      return affected + categoryAffected + associationAffected
     })
   }
 
@@ -308,20 +325,23 @@ export class GrmAssetWriteService {
    * `DELETE /iot/device/delete` / `-list`。与 {@link deleteProducts} 同一条判据
    * （`where({ deleted: 0 })` 让已删的行不命中，于是第二次回 `false`）—— 实测同样。
    */
-  async deleteDevices(ids: readonly string[]): Promise<boolean> {
+  async deleteDevices(context: HttpContext, ids: readonly string[]): Promise<boolean> {
+    const tenantId = visitTenantIdOf(context)
     let affected = 0
     for (const id of ids) {
-      affected += await this.db.updates(DEVICE).where({ id, deleted: 0 }).set({ deleted: 1 })
+      affected += await this.db.updates(DEVICE)
+        .where({ id, deleted: 0, ...tenantFilterValue(tenantId) })
+        .set({ deleted: 1 })
     }
     return affected > 0
   }
 
-  async moveDevice(input: TreeMoveInput): Promise<boolean> {
-    return this.moveTreeNode('device', input)
+  async moveDevice(context: HttpContext, input: TreeMoveInput): Promise<boolean> {
+    return this.moveTreeNode('device', input, visitTenantIdOf(context))
   }
 
-  async changeParentDevice(input: TreeParentInput): Promise<boolean> {
-    return this.changeParentNode('device', input)
+  async changeParentDevice(context: HttpContext, input: TreeParentInput): Promise<boolean> {
+    return this.changeParentNode('device', input, visitTenantIdOf(context))
   }
 
   // ---------------------------------------------------------------- 分类
@@ -433,11 +453,11 @@ export class GrmAssetWriteService {
   }
 
   async moveCategory(kind: 'product' | 'device', input: TreeMoveInput): Promise<boolean> {
-    return this.moveTreeNode(kind === 'product' ? 'product-category' : 'device-category', input)
+    return this.moveTreeNode(kind === 'product' ? 'product-category' : 'device-category', input, null)
   }
 
   async changeParentCategory(kind: 'product' | 'device', input: TreeParentInput): Promise<boolean> {
-    return this.changeParentNode(kind === 'product' ? 'product-category' : 'device-category', input)
+    return this.changeParentNode(kind === 'product' ? 'product-category' : 'device-category', input, null)
   }
 
   // ---------------------------------------------------------------- 产品写入
@@ -462,7 +482,7 @@ export class GrmAssetWriteService {
       // 「新建」分支、由 `insertOrRejectUpsert()` 抛 500（与 JVM 撞主键同状态码）。
       // 用 `rowOf` 会让它落到「已存在」分支、把那一行改活 —— 见 `rowVisibleOf()` 的注释。
       const existing = mode === 'upsert' && parsed.id !== undefined
-        ? await this.rowVisibleOf(session, PRODUCT, id)
+        ? await this.rowVisibleOf(session, PRODUCT, id, tenantId)
         : undefined
       const now = currentTimestamp()
       const scalars = parsed.values
@@ -485,8 +505,8 @@ export class GrmAssetWriteService {
         // `create` 恒写上下文用户（提交值被覆盖）；`upsert` 新建分支用提交值，缺省不写。
         if (mode === 'create') values.creator = user
         // 更新一条**已存在**的行时才可能是「按主键 upsert 但行被逻辑删了」。
-        await this.insertOrRejectUpsert(session, PRODUCT, id, values, mode)
-        await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed)
+        await this.insertOrRejectUpsert(session, PRODUCT, id, values, mode, tenantId)
+        await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed, tenantId)
         return writeView(values, id, mode === 'create', body, parsed)
       }
       // 显式 `null` 在这里**同样要折叠** —— 这条分支与 `PUT .../update` 是同一张实体、
@@ -500,7 +520,7 @@ export class GrmAssetWriteService {
         ...dropNotNullNulls(scalars, PRODUCT_NOT_NULL),
       }
       await this.saveOn(session, PRODUCT, values, 'UPDATE')
-      await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed)
+      await this.replaceAssociations(session, PRODUCT_ASSOCIATIONS, 'productId', id, parsed, tenantId)
       // `upsert` **命中已有行**的回包 = **同一份 draft 视图**，与 `create` 逐键逐序一致，
       // 差别只在「哪些键出席」：`create` 恒出 `deleted` / `creator` / `creatorId`，
       // 这里只出**提交过**的。所以直接复用 `writeView()`，而不是另拼一份。
@@ -546,9 +566,9 @@ export class GrmAssetWriteService {
     const id = parsed.id ?? legacyIdGenerator.next()
     return this.db.transaction(async (session) => {
       const existing = mode === 'upsert' && parsed.id !== undefined
-        ? await this.rowVisibleOf(session, DEVICE, id)
+        ? await this.rowVisibleOf(session, DEVICE, id, tenantId)
         : undefined
-      await this.validateDeviceNameUnique(session, id, body)
+      await this.validateDeviceNameUnique(session, id, body, parsed, tenantId)
       const now = currentTimestamp()
       const scalars = parsed.values
       const categories = parsed.categories ?? []
@@ -577,9 +597,9 @@ export class GrmAssetWriteService {
           status: scalars.status ?? 1,
         }
         if (mode === 'create') values.creator = user
-        await this.insertOrRejectUpsert(session, DEVICE, id, values, mode)
-        if (parsed.hasCategories) await this.replaceCategories(session, id, categories)
-        await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed)
+        await this.insertOrRejectUpsert(session, DEVICE, id, values, mode, tenantId)
+        if (parsed.hasCategories) await this.replaceCategories(session, id, categories, tenantId)
+        await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed, tenantId)
         return deviceWriteView(values, id, mode === 'create', body, categories, user, parsed)
       }
       // 与产品 `upsert` 已有行分支同一条理（见 `writeProduct` 里那段注释）：
@@ -591,8 +611,8 @@ export class GrmAssetWriteService {
         ...dropNotNullNulls(scalars, DEVICE_NOT_NULL),
       }
       await this.saveOn(session, DEVICE, values, 'UPDATE')
-      if (parsed.hasCategories) await this.replaceCategories(session, id, categories)
-      await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed)
+      if (parsed.hasCategories) await this.replaceCategories(session, id, categories, tenantId)
+      await this.replaceAssociations(session, DEVICE_ASSOCIATIONS, 'deviceId', id, parsed, tenantId)
       // 与产品 `upsert` 已有行同一处置：复用 `deviceWriteView()`（同一份 draft 视图）。
       // 实测全字段 upsert 到已有设备，JVM 的键序与 `create` 逐字相同，只是
       // `status` / `creator` / `deleted` 这些「缺省值来自实体」的键按提交与否决定出席。
@@ -623,14 +643,16 @@ export class GrmAssetWriteService {
     session: OrmSession,
     id: string,
     body: Readonly<Record<string, unknown>>,
-    creating = bodyId(body) === undefined,
+    parsed: AssetBodyValues,
+    tenantId: string | null = null,
   ): Promise<void> {
+    const creating = parsed.id === undefined
     const submittedName = optionalText(body.name)
     const submittedCategories = hasCategories(body) ? categoryIdsOf(body) : undefined
     let name = submittedName
     let categories = submittedCategories
     if ((name === undefined || categories === undefined) && id !== '') {
-      const current = await this.rowOf(session, DEVICE, id)
+      const current = await this.rowVisibleOf(session, DEVICE, id, tenantId)
       if (current !== undefined) {
         name = name ?? optionalText(current.name)
         if (categories === undefined) {
@@ -654,6 +676,7 @@ export class GrmAssetWriteService {
           { kind: 'equals', property: 'name', value: name },
           { kind: 'oneOf', property: 'id', value: candidates },
           { kind: 'equals', property: 'deleted', value: 0 },
+          ...tenantFilter(tenantId),
         ],
       })
     if (duplicated.length > 0) {
@@ -672,7 +695,7 @@ export class GrmAssetWriteService {
    * 设备分类没有 `sort` 列，`before`/`after` 在 `reorder()` 的第一行就抛
    * `当前图节点未配置排序字段`（实测 `400`）。
    */
-  private async moveTreeNode(kind: TreeTarget, input: TreeMoveInput): Promise<boolean> {
+  private async moveTreeNode(kind: TreeTarget, input: TreeMoveInput, tenantId: string | null): Promise<boolean> {
     if (!DROP_TYPES.includes(input.dropType)) {
       throw platformError('validation', `不支持的树节点放置方式：${input.dropType}`)
     }
@@ -681,9 +704,9 @@ export class GrmAssetWriteService {
     }
     return this.db.transaction(async (session) => {
       if (input.dropType === 'inner') {
-        await this.changeParentOn(session, kind, input.sourceId, input.targetId)
+        await this.changeParentOn(session, kind, input.sourceId, input.targetId, tenantId)
       } else {
-        await this.reorderOn(session, kind, input)
+        await this.reorderOn(session, kind, input, tenantId)
       }
       return true
     })
@@ -694,9 +717,13 @@ export class GrmAssetWriteService {
    *
    * `parentId: null` 是合法入参：删掉源节点的入边（挂到根），实测回 `200 true`。
    */
-  private async changeParentNode(kind: TreeTarget, input: TreeParentInput): Promise<boolean> {
+  private async changeParentNode(
+    kind: TreeTarget,
+    input: TreeParentInput,
+    tenantId: string | null,
+  ): Promise<boolean> {
     return this.db.transaction(async (session) => {
-      await this.changeParentOn(session, kind, input.nodeId, input.parentId ?? null)
+      await this.changeParentOn(session, kind, input.nodeId, input.parentId ?? null, tenantId)
       return true
     })
   }
@@ -706,7 +733,7 @@ export class GrmAssetWriteService {
    *
    * 六步，次序不可换：
    *
-   * 1. 取**全表**节点（**无租户过滤**，与 Kotlin 的 `queryNodes(null)` 一致）；
+   * 1. 取当前租户可见节点（产品/设备按 `tenant_id`，分类表没有租户列）；
    * 2. 源节点必须存在 → `源节点不存在：<id>`；
    * 3. 目标节点必须存在 → `目标节点不存在：<id>`；
    * 4. `namespace` 必须相同 → `图节点必须属于同一命名空间`;
@@ -720,8 +747,9 @@ export class GrmAssetWriteService {
     kind: TreeTarget,
     sourceId: string,
     targetId: string | null,
+    tenantId: string | null,
   ): Promise<void> {
-    const nodes = await this.nodesOf(session, kind)
+    const nodes = await this.nodesOf(session, kind, tenantId)
     const source = nodes.find((node) => node.id === sourceId)
     if (source === undefined) throw platformError('validation', `源节点不存在：${sourceId}`)
     const target = targetId === null ? undefined : nodes.find((node) => node.id === targetId)
@@ -731,12 +759,12 @@ export class GrmAssetWriteService {
     if (target !== undefined && source.namespace !== target.namespace) {
       throw platformError('validation', '图节点必须属于同一命名空间')
     }
-    const relations = await this.treeRelationsOf(session, source.namespace)
+    const relations = await this.treeRelationsOf(session, source.namespace, nodes)
     const graphVersion = relations.reduce((max, row) => Math.max(max, row.graphVersion), 0) || DEFAULT_GRAPH_VERSION
     if (target !== undefined && createsCycle(relations, graphVersion, sourceId, target.id)) {
       throw platformError('validation', '不能把节点移动到自己的子节点下')
     }
-    await this.deleteIncomingRelations(session, sourceId, graphVersion)
+    await this.deleteIncomingRelations(session, sourceId, graphVersion, nodes)
     if (target === undefined) return
     // `base_node_relation.id` 在两种方言上都有默认值（PG `nextval`、SQLite
     // AUTOINCREMENT），所以不写。`slot` / `sort` 同样有默认值。
@@ -769,9 +797,14 @@ export class GrmAssetWriteService {
    * 「同父」的判据是**入边**（`to === 该节点` 的 `contains` 边的 `from`），不是任何
    * 列 —— 分类表没有 `parent_id`。
    */
-  private async reorderOn(session: OrmSession, kind: TreeTarget, input: TreeMoveInput): Promise<void> {
+  private async reorderOn(
+    session: OrmSession,
+    kind: TreeTarget,
+    input: TreeMoveInput,
+    tenantId: string | null,
+  ): Promise<void> {
     if (!isSortable(kind)) throw platformError('validation', '当前图节点未配置排序字段')
-    const nodes = await this.nodesOf(session, kind)
+    const nodes = await this.nodesOf(session, kind, tenantId)
     const source = nodes.find((node) => node.id === input.sourceId)
     if (source === undefined) throw platformError('validation', `源节点不存在：${input.sourceId}`)
     const target = nodes.find((node) => node.id === input.targetId)
@@ -779,14 +812,14 @@ export class GrmAssetWriteService {
     if (source.namespace !== target.namespace) {
       throw platformError('validation', '图节点必须属于同一命名空间')
     }
-    const relations = await this.treeRelationsOf(session, source.namespace)
+    const relations = await this.treeRelationsOf(session, source.namespace, nodes)
     const graphVersion = relations.reduce((max, row) => Math.max(max, row.graphVersion), 0) || DEFAULT_GRAPH_VERSION
     const current = relations.filter((row) => row.graphVersion === graphVersion)
     const incomingOfId = new Map<string, string>()
     for (const row of current) incomingOfId.set(row.toNodeId, row.fromNodeId)
     const targetParentId = incomingOfId.get(target.id) ?? null
 
-    await this.changeParentOn(session, kind, source.id, targetParentId)
+    await this.changeParentOn(session, kind, source.id, targetParentId, tenantId)
 
     const siblings = nodes
       .filter((node) => node.namespace === source.namespace)
@@ -804,14 +837,22 @@ export class GrmAssetWriteService {
     }
   }
 
-  /** 全表节点（Kotlin `queryNodes(null)`：**无租户过滤**，按 `sort, id` 排）。 */
-  private async nodesOf(session: OrmSession, kind: TreeTarget): Promise<readonly TreeNode[]> {
+  /** 当前租户可见节点；分类表没有租户列，产品与设备按 `tenant_id` 过滤。 */
+  private async nodesOf(
+    session: OrmSession,
+    kind: TreeTarget,
+    tenantId: string | null,
+  ): Promise<readonly TreeNode[]> {
     const sortable = isSortable(kind)
+    const filters: FieldFilter[] = kind === 'product' || kind === 'device'
+      ? [...NOT_DELETED_FILTERS, ...tenantFilter(tenantId)]
+      : []
     const rows = await this.db.queriesIn<Record<string, unknown>>(
       session,
       tableOf(kind),
       sortable ? ['id', 'name', 'namespace', 'sort'] : ['id', 'name', 'namespace'],
     ).list({
+      filters,
       orders: sortable
         ? [{ property: 'sort', direction: 'asc' }, { property: 'id', direction: 'asc' }]
         : [{ property: 'id', direction: 'asc' }],
@@ -823,9 +864,15 @@ export class GrmAssetWriteService {
     }))
   }
 
-  /** 某命名空间的全部 `contains` 边（Kotlin `queryRelations`：`graph_id IS NULL`）。 */
-  private async treeRelationsOf(session: OrmSession, namespace: string | undefined): Promise<readonly TreeRelation[]> {
+  /** 当前可见节点之间、某命名空间的 `contains` 边（`graph_id IS NULL`）。 */
+  private async treeRelationsOf(
+    session: OrmSession,
+    namespace: string | undefined,
+    nodes: readonly TreeNode[],
+  ): Promise<readonly TreeRelation[]> {
     void namespace
+    const nodeIds = nodes.map((node) => node.id)
+    if (nodeIds.length === 0) return []
     const rows = await this.db.queriesIn<Record<string, unknown>>(
       session,
       RELATION,
@@ -835,35 +882,50 @@ export class GrmAssetWriteService {
         { kind: 'equals', property: 'relation', value: TREE_RELATION },
         // `graphId` 缺省只认默认图，与读侧 `relations()` 同一判据。
         { kind: 'isNull', property: 'graphId' },
+        { kind: 'oneOf', property: 'fromNodeId', value: nodeIds },
+        { kind: 'oneOf', property: 'toNodeId', value: nodeIds },
       ],
       orders: [{ property: 'graphVersion', direction: 'desc' }, { property: 'id', direction: 'asc' }],
     })
-    return rows.map((row) => ({
-      graphVersion: optionalInt(row.graphVersion) ?? DEFAULT_GRAPH_VERSION,
-      fromNodeId: String(row.fromNodeId),
-      toNodeId: String(row.toNodeId),
-    }))
+    const visible = new Set(nodeIds)
+    return rows
+      .map((row) => ({
+        graphVersion: optionalInt(row.graphVersion) ?? DEFAULT_GRAPH_VERSION,
+        fromNodeId: String(row.fromNodeId),
+        toNodeId: String(row.toNodeId),
+      }))
+      .filter((row) => visible.has(row.fromNodeId) && visible.has(row.toNodeId))
   }
 
   /**
    * 删源节点的入边。
    *
-   * **不能**用 `db.deletes(RELATION).where({graphId: null, …})`：`DeletePort.where`
-   * 把每个值渲染成 `column = ?`，而 `= NULL` 在两种方言上恒为 `NULL`（不是 `true`），
-   * 命中 0 行 —— 症状是「移动成功但旧父级还在」，比报错难查得多。所以手写 SQL。
+   * 先只从当前租户可见端点之间的边里选入边，再按关系 ID 删除。这样既避开
+   * `where({graphId: null})` 的 `= NULL` 陷阱，也不会删除另一租户的父边。
    */
-  private async deleteIncomingRelations(session: OrmSession, sourceId: string, graphVersion: number): Promise<void> {
-    // 占位符必须按**连接的风格**拼：PG 只认 `$1..$n`、sql.js 只认 `?`。
-    // 这里原来手写了三个 `?` —— 在 sql.js 上侥幸正确，在 PG 上直接
-    // `syntax error at or near "and"`，于是 `change-parent` / `move inner` 全部 500。
-    // 这是写侧对拍 `pc.change-parent` 那条的唯一成因。
+  private async deleteIncomingRelations(
+    session: OrmSession,
+    sourceId: string,
+    graphVersion: number,
+    nodes: readonly TreeNode[],
+  ): Promise<void> {
+    const relations = await this.treeRelationsOf(session, undefined, nodes)
+    const incoming = relations.filter((relation) =>
+      relation.graphVersion === graphVersion && relation.toNodeId === sourceId)
+    if (incoming.length === 0) return
     const style = this.db.connection().placeholder
+    const ids = incoming.map((relation) => relation.fromNodeId)
     await session.query(
       'delete from base_node_relation'
       + ` where graph_id is null and graph_version = ${placeholderOf(style, 1)}`
-      + ` and to_node_id = ${placeholderOf(style, 2)} and relation = ${placeholderOf(style, 3)}`,
-      [graphVersion, sourceId, TREE_RELATION],
+      + ` and to_node_id = ${placeholderOf(style, 2)} and relation = ${placeholderOf(style, 3)}`
+      + ` and from_node_id in (${ids.map((_, index) => placeholderOf(style, index + 4)).join(', ')})`,
+      [graphVersion, sourceId, TREE_RELATION, ...ids],
     )
+  }
+
+  private async save(model: string, values: Record<string, unknown>, mode: 'INSERT' | 'UPDATE'): Promise<number> {
+    return await this.db.transaction(async (session) => this.saveOn(session, model, values, mode))
   }
 
   // ---------------------------------------------------------------- 写库工具
@@ -873,12 +935,18 @@ export class GrmAssetWriteService {
     session: OrmSession,
     model: string,
     id: string,
+    tenantId: string | null = null,
   ): Promise<Record<string, unknown> | undefined> {
     const rows = await this.db.queriesIn<Record<string, unknown>>(
       session,
       model,
       ['id', 'createTime', 'tenantId', 'name', 'deleted'],
-    ).list({ filters: [{ kind: 'equals', property: 'id', value: id }] })
+    ).list({
+      filters: [
+        { kind: 'equals', property: 'id', value: id },
+        ...tenantFilter(tenantId),
+      ],
+    })
     return rows[0]
   }
 
@@ -895,10 +963,13 @@ export class GrmAssetWriteService {
     id: string,
     values: Record<string, unknown>,
     mode: 'create' | 'upsert',
+    tenantId: string | null,
   ): Promise<void> {
     if (mode === 'upsert') {
       const existing = await this.rowOf(session, model, id)
-      if (existing !== undefined && optionalInt(existing.deleted) === 1) {
+      if (existing !== undefined
+        && optionalInt(existing.deleted) === 1
+        && tenantMatches(existing.tenantId, tenantId)) {
         throw new Error(`主键 ${id} 的行已被删除，无法按主键插入`)
       }
     }
@@ -917,10 +988,6 @@ export class GrmAssetWriteService {
       { root: mode },
     )
     return result.affected.$total
-  }
-
-  private async save(model: string, values: Record<string, unknown>, mode: 'INSERT' | 'UPDATE'): Promise<number> {
-    return this.db.transaction(async (session) => this.saveOn(session, model, values, mode))
   }
 
   /**
@@ -963,8 +1030,9 @@ export class GrmAssetWriteService {
     session: OrmSession,
     model: string,
     id: string,
+    tenantId: string | null = null,
   ): Promise<Record<string, unknown> | undefined> {
-    const row = await this.rowOf(session, model, id)
+    const row = await this.rowOf(session, model, id, tenantId)
     // `deleted` 可能是 PG 的 `integer` 或 sql.js 的 `number`，统一走 `optionalInt`。
     return row !== undefined && optionalInt(row.deleted) !== 1 ? row : undefined
   }
@@ -975,11 +1043,12 @@ export class GrmAssetWriteService {
     id: string,
     patch: Record<string, unknown>,
     audit: Record<string, unknown>,
+    tenantId: string | null = null,
   ): Promise<number> {
     // 已逻辑删除的行对 `UPDATE_ONLY` 不可见（JVM 的 `@LogicalDeleted` 自动补
     // `deleted <> 1`），于是命中 0 行、回 `0`、库不动。判在拼 SQL 之前，让
     // 「不可见」与「不存在」走同一条出口 —— 两者回的都是 `0`。
-    if (await this.rowVisibleOf(session, model, id) === undefined) {
+    if (await this.rowVisibleOf(session, model, id, tenantId) === undefined) {
       return 0
     }
     const values = { id, ...audit, ...patch }
@@ -1007,7 +1076,13 @@ export class GrmAssetWriteService {
     ownerProperty: string,
     ownerId: string,
     parsed: AssetBodyValues,
+    tenantId: string | null,
+    ownerAlreadyVisible = false,
   ): Promise<number> {
+    if (!ownerAlreadyVisible
+      && await this.rowVisibleOf(session, ownerModelOf(ownerProperty), ownerId, tenantId) === undefined) {
+      return 0
+    }
     let changed = 0
     for (const [property, model] of Object.entries(associations)) {
       const ids = parsed[property as 'thingModels' | 'protocols']
@@ -1040,7 +1115,15 @@ export class GrmAssetWriteService {
   }
 
   /** 设备的分类集合替换（`device_category_mapping`，列名是历史后缀）。 */
-  private async replaceCategories(session: OrmSession, deviceId: string, ids: readonly string[]): Promise<number> {
+  private async replaceCategories(
+    session: OrmSession,
+    deviceId: string,
+    ids: readonly string[],
+    tenantId: string | null,
+  ): Promise<number> {
+    if (await this.rowVisibleOf(session, DEVICE, deviceId, tenantId) === undefined) {
+      return 0
+    }
     const existing = await this.db.selectsIn(session, MAPPING, ['deviceId', 'categoryId'])
       .whereIn('deviceId', [deviceId])
     const current = new Set(existing.map((row) => String(row.categoryId)))
@@ -1069,6 +1152,31 @@ interface TreeNode {
   readonly namespace?: string
   readonly sort?: number
 }
+
+/** 产品 / 设备的租户过滤（无租户上下文时不过滤）。 */
+function tenantFilter(tenantId: string | null): readonly FieldFilter[] {
+  return tenantId === null
+    ? []
+    : [{ kind: 'equals', property: 'tenantId', value: String(tenantId) }]
+}
+
+/** 条件端口 `where()` 的租户片段（租户为空时为空对象）。 */
+function tenantFilterValue(tenantId: string | null): Readonly<Record<string, unknown>> {
+  return tenantId === null ? {} : { tenantId: String(tenantId) }
+}
+
+/** 数据库里的行是否属于本次访问租户。 */
+function tenantMatches(value: unknown, tenantId: string | null): boolean {
+  return tenantId === null || optionalText(value) === String(tenantId)
+}
+
+/** 关联表的属主属性名对应哪个模型。 */
+function ownerModelOf(ownerProperty: string): string {
+  return ownerProperty === 'productId' ? PRODUCT : DEVICE
+}
+
+/** `deleted <> 1` 的统一条件形状（读侧已有的 `NOT_DELETED` 不导出）。 */
+const NOT_DELETED_FILTERS: readonly FieldFilter[] = [{ kind: 'notEquals', property: 'deleted', value: 1 }]
 
 /** 一条 `contains` 边。 */
 interface TreeRelation {
