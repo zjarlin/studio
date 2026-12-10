@@ -30,7 +30,6 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
-import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import {
   decodeJsonTelemetry,
   decodePayloadText,
@@ -39,6 +38,7 @@ import {
   toJsonTelemetryConfig,
 } from '@zjarlin/iot-driver-ui/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import {
   emitTelemetrySampleEvent,
   type TelemetrySampleValue,
@@ -341,7 +341,7 @@ export class PushIngestionService {
           if (!this.isSqlite) {
             await session.query(this.sql('SELECT iot_ensure_telemetry_partition(?)'), [sampledAt])
           }
-          const value = JSON.stringify(event.value ?? null)
+          const value = stringifyJsonPreservingNumbers(event.value ?? null)
           await session.query(this.sql(
             `INSERT INTO iot_telemetry(sampled_at,binding_id,tenant_id,device_id,identifier,value,raw_value,`
             + `quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
@@ -386,8 +386,8 @@ export class PushIngestionService {
             route.nodeId,
             route.deviceId,
             route.tenantId,
-            stringifyTelemetryDispatchJson(committedSamples.map((sample) => sample.identifier)),
-            stringifyTelemetryDispatchJson(committedSamples),
+            stringifyJsonPreservingNumbers(committedSamples.map((sample) => sample.identifier)),
+            stringifyJsonPreservingNumbers(committedSamples),
             Date.now(),
           ])
           insertedDispatchId = textOrNull(inserted.rows[0]?.id)
@@ -527,27 +527,6 @@ function jsonObject(value: unknown): Record<string, unknown> {
     }
   }
   throw new Error('绑定配置不是合法的 JSON 对象')
-}
-
-/**
- * 遥测派发快照的 JSON 序列化。
- *
- * `event.value` 可能来自 `parseJsonPreservingNumbers()`，19 位整数在旁表里。写
- * JSON 列前必须还原数字原文，读取侧再保真解析；两次实时派发与补扫才能使用同一
- * 快照。这里与 `iot-device` 的事件 data 走同一个 helper 判据。
- */
-function stringifyTelemetryDispatchJson(value: unknown): string {
-  const rawJson = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON
-  const serialized = JSON.stringify(value, function replacer(this: unknown, key: string, node: unknown) {
-    if (typeof node === 'bigint') return node.toString()
-    if (typeof node !== 'number' || Number.isSafeInteger(node) || rawJson === undefined) return node
-    const parent = this
-    if (parent === null || typeof parent !== 'object') return node
-    const original = exactIntegerTextAt(parent, key)
-    if (original === undefined || JSON.stringify(node) === original) return node
-    return rawJson(original)
-  })
-  return serialized ?? 'null'
 }
 
 function text(value: unknown): string {

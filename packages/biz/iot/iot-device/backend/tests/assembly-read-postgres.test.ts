@@ -44,9 +44,11 @@ import {
   type OrmSession,
 } from '@zjarlin/grm-db/backend'
 import { postgresDriver } from '@zjarlin/grm-db/postgres'
+import { rawJsonNumber } from '@zjarlin/json-kit/shared'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
+import { OperationExecutionService } from '../service/operation-execution-service.ts'
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { IOT_ASSEMBLY_ENTITIES } from '../assembly-entities.ts'
@@ -1004,6 +1006,63 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
       )
       expect(state.rows[0]?.state).toBe('RUNNING')
       expect(await store.claimOperations(10)).toEqual([])
+    })
+  })
+
+  test('操作领单在 PostgreSQL 上锁住装配并直接写终态，JSONB 控制值保持原文', async () => {
+    await withFixture(async (fixture) => {
+      const view = {
+        owner: { kind: 'DEVICE', id: DEVICE },
+        nodeId: OWNER,
+        revision: '3',
+        configuration: {
+          enabled: true,
+          connections: [],
+          properties: [{ key: 'level', connectionId: 'c1', writeAddress: '40002' }],
+          actions: [],
+          events: [],
+        },
+      }
+      const service = new OperationExecutionService(fixture.db, {
+        view: async () => view,
+      } as never)
+
+      const pending = await service.execute('device', DEVICE, '7', 'WRITE', {
+        expectedRevision: '3',
+        requestKey: 'pg-operation-pending',
+        key: 'level',
+        value: rawJsonNumber('9223372036854775807'),
+      })
+      expect(pending.state).toBe('PENDING')
+      const pendingRow = await fixture.db.connection().query<{
+        readonly state: string
+        readonly input: string
+        readonly completed_at: unknown
+      }>(
+        "SELECT state, CAST(input AS TEXT) AS input, completed_at FROM iot_operation WHERE request_key = 'pg-operation-pending'",
+      )
+      expect(pendingRow.rows[0]?.state).toBe('PENDING')
+      expect(pendingRow.rows[0]?.input).toContain('9223372036854775807')
+      expect(pendingRow.rows[0]?.completed_at).toBeNull()
+
+      await update(fixture, 'iot_assembly_state', { enabled: false }, { owner_id: OWNER })
+      const rejected = await service.execute('device', DEVICE, '7', 'WRITE', {
+        expectedRevision: '3',
+        requestKey: 'pg-operation-rejected',
+        key: 'level',
+        value: 42,
+      })
+      expect(rejected.state).toBe('REJECTED')
+      const rejectedRow = await fixture.db.connection().query<{
+        readonly state: string
+        readonly result: string
+        readonly completed_at: unknown
+      }>(
+        "SELECT state, CAST(result AS TEXT) AS result, completed_at FROM iot_operation WHERE request_key = 'pg-operation-rejected'",
+      )
+      expect(rejectedRow.rows[0]?.state).toBe('REJECTED')
+      expect(rejectedRow.rows[0]?.result).toBe('"设备未启用或配置已修改"')
+      expect(rejectedRow.rows[0]?.completed_at).not.toBeNull()
     })
   })
 
