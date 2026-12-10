@@ -335,11 +335,20 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     values: Draft,
     options: { readonly includeCreator: boolean; readonly includeColumnDefaults: boolean },
+    edges: ReadonlyMap<string, readonly string[]> = new Map(),
   ): Draft {
     const audit = auditOf(context)
     const out: Draft = new Map<string, unknown>()
     for (const [name, value] of values) {
       out.set(name, value)
+    }
+    // 中间表边在提交草稿里没有自己的列，但 modifiedEntity 会把关联对象与 id 视图
+    // 都回显出来。两处引用同一份 edge 列表，避免响应说“空”而库里已有边。
+    for (const edge of ALERT_CONFIG_EDGES) {
+      const ids = edges.get(edge.idsProperty)
+      if (ids === undefined) continue
+      out.set(edge.property, [...ids])
+      out.set(edge.idsProperty, [...ids])
     }
     // 没提交、但有库默认值的列：新建行在响应里出现，值 = 库会填的那一个。
     // 已有行 upsert 不能重放这些键，否则客户端会把旧默认值误认为本次提交值。
@@ -463,7 +472,7 @@ export class ContractWriteService {
       const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: audit !== null,
         includeColumnDefaults: true,
-      })
+      }, edges)
       const extras = await this.responseExtrasIn(session, spec, responseDraft)
       return { draft: responseDraft, extras }
     })
@@ -685,7 +694,7 @@ export class ContractWriteService {
         const responseDraft = this.responseDraftOf(context, spec, values, {
           includeCreator: false,
           includeColumnDefaults: true,
-        })
+        }, edges)
         const extras = await this.responseExtrasIn(session, spec, responseDraft)
         return { draft: responseDraft, extras }
       })
@@ -710,7 +719,7 @@ export class ContractWriteService {
         const responseDraft = this.responseDraftOf(context, spec, values, {
           includeCreator: false,
           includeColumnDefaults: true,
-        })
+        }, edges)
         const extras = await this.responseExtrasIn(session, spec, responseDraft)
         return { draft: responseDraft, extras }
       }
@@ -744,7 +753,7 @@ export class ContractWriteService {
       const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
         includeColumnDefaults: false,
-      })
+      }, edges)
       const extras = await this.responseExtrasIn(session, spec, responseDraft)
       return { draft: responseDraft, extras }
     })

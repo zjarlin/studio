@@ -1011,6 +1011,46 @@ describe('`alertConfig` 中间表边：diff 语义与受影响行数', () => {
     expect(rows).toEqual([])
   }, 60_000)
 
+  test('create 响应回显已提交的关联对象 id 与 id 视图，不用空数组误导客户端', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...REQUIRED,
+      name: 'zzedge-response',
+      sceneRules: [{ id: SCENE_A }],
+      pushRecipients: [{ id: RECIPIENT }],
+    })
+    expect(created.sceneRules).toEqual([SCENE_A])
+    expect(created.sceneRuleIds).toEqual([SCENE_A])
+    expect(created.pushRecipients).toEqual([RECIPIENT])
+    expect(created.pushRecipientIds).toEqual([RECIPIENT])
+    // 写侧 `sceneRuleIds` 有真实 jsonb 列，仍按普通标量排序；读侧白名单的最终键序
+    // 不适用于 modifiedEntity。本用例只钉住两组引用与实际中间表边一致。
+    const id = String(created.id)
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_A])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+
+    const upsertNew = await harness.write.upsert(adminContext(), spec, {
+      ...REQUIRED,
+      name: 'zzedge-response-upsert-new',
+      sceneRules: [{ id: SCENE_B }],
+      pushRecipients: [{ id: RECIPIENT }],
+    })
+    expect(upsertNew.sceneRules).toEqual([SCENE_B])
+    expect(upsertNew.sceneRuleIds).toEqual([SCENE_B])
+    expect(upsertNew.pushRecipients).toEqual([RECIPIENT])
+    expect(upsertNew.pushRecipientIds).toEqual([RECIPIENT])
+
+    const upsertExisting = await harness.write.upsert(adminContext(), spec, {
+      ...REQUIRED,
+      id,
+      sceneRules: [{ id: SCENE_B }],
+    })
+    expect(upsertExisting.sceneRules).toEqual([SCENE_B])
+    expect(upsertExisting.sceneRuleIds).toEqual([SCENE_B])
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_B])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+  }, 60_000)
+
   test('同集合重放：受影响行数只算主行，边一条不增不减', async () => {
     const spec = specOfCode('iotAlertConfig')
     const created = await harness.write.create(adminContext(), spec, {
