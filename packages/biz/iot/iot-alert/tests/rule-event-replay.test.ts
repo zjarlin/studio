@@ -89,6 +89,7 @@ function dbOf(input: ReadonlyArray<Record<string, unknown>>): FakeDb {
   } as unknown as QueryPort<Record<string, unknown>>
   const db = {
     dialect: () => 'sqlite' as const,
+    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     queries: () => port,
     async query(text: string, params: readonly unknown[] = []) {
       const id = String(params[1] ?? '')

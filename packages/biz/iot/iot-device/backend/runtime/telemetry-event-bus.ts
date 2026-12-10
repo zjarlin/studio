@@ -10,6 +10,13 @@
  * 单个监听器抛错不能回滚已经写进 latest / history / observed_event 的样本。
  */
 export interface TelemetrySampleEvent {
+  /**
+   * 持久派发头 `iot_rule_telemetry_dispatch.id` 的十进制原文。
+   *
+   * 写库事务内生成并随提交返回；实时总线与补扫携带同一个编号，规则侧据此
+   * 对「派发批次 × 规则版本」做持久 claim。缺省只用于不经过采集写库的旧调用。
+   */
+  readonly dispatchId?: string
   /** `iot_node.id`；规则执行按图节点定位设备，与 `scope.targets[].deviceIds` 同口径。 */
   readonly nodeId: string
   readonly deviceId: string

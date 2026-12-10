@@ -232,6 +232,7 @@ export class RuntimeTelemetryStore {
     const outcome = await this.db.transaction(async (session): Promise<{
       readonly accepted: boolean
       readonly tenantId: string | null
+      readonly dispatchId: string | null
     }> => {
       // PG 默认 READ COMMITTED：守卫 SELECT 与后续写入之间，装配改版或设备归档事务
       // 可能提交。`FOR UPDATE OF s, n` 同时锁住装配状态与设备节点，使二者都要等本
@@ -244,7 +245,7 @@ export class RuntimeTelemetryStore {
         + `AND s.enabled = ? AND n.archived = ?`
         + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)])
-      if (current.rows.length === 0) return { accepted: false, tenantId: null }
+      if (current.rows.length === 0) return { accepted: false, tenantId: null, dispatchId: null }
 
       const now = this.timeValue(nowMillis)
       // 历史表只写压缩后的点（本批保留点 + 静默超时补交的尾部点）。
@@ -312,14 +313,47 @@ export class RuntimeTelemetryStore {
         this.id(view.nodeId), this.id(connectionId), view.revision, now,
         healthy > 0 ? now : null, this.timeValue(nextPollAt), failures, state, clip(error),
       ])
-      return { accepted: true, tenantId: textOrNull(current.rows[0]?.tenant_id) }
+      const identifiers = [...new Set(samples.map((sample) => sample.key))]
+      if (identifiers.length === 0) {
+        return {
+          accepted: true,
+          tenantId: textOrNull(current.rows[0]?.tenant_id),
+          dispatchId: null,
+        }
+      }
+      // 派发头与 latest / history 同一事务：进程在提交后、发总线前退出时，补扫
+      // 仍能从这里恢复。样本快照必须落在派发头里，不能恢复时再读 latest，否则
+      // 会把后续批次的新值冒充成本批事件。
+      const inserted = await session.query<Record<string, unknown>>(this.sql(
+        `INSERT INTO iot_rule_telemetry_dispatch(device_node_id,device_id,tenant_id,identifiers,samples,at_millis) `
+        + `VALUES (?,?,?,${this.jsonParam()},${this.jsonParam()},?) RETURNING CAST(id AS TEXT) AS id`,
+      ), [
+        this.id(view.nodeId),
+        view.owner?.kind === 'DEVICE' ? this.id(view.owner.id) : null,
+        textOrNull(current.rows[0]?.tenant_id),
+        stringifyTelemetryDispatchJson(identifiers),
+        stringifyTelemetryDispatchJson(samples.map((sample) => ({
+          identifier: sample.key,
+          value: sample.value ?? null,
+          quality: sample.quality,
+          sourceTimeMillis: sample.sourceTimeMillis ?? null,
+          error: sample.error ?? null,
+        }))),
+        nowMillis,
+      ])
+      return {
+        accepted: true,
+        tenantId: textOrNull(current.rows[0]?.tenant_id),
+        dispatchId: textOrNull(inserted.rows[0]?.id),
+      }
     })
     // 只在事务提交成功后发事件：revision 守卫失败时这批采样根本没落库，不能触发规则。
-    // 用可选链兼容测试夹具里未声明 owner 的旧视图；产品级装配没有单一设备可定位。
+    // 持久派发头已经负责崩溃恢复，进程内总线只做即时唤醒。
     if (outcome.accepted) {
       const identifiers = [...new Set(samples.map((sample) => sample.key))]
       if (identifiers.length > 0) {
         emitTelemetrySampleEvent({
+          ...(outcome.dispatchId === null ? {} : { dispatchId: outcome.dispatchId }),
           nodeId: view.nodeId,
           deviceId: view.owner?.kind === 'DEVICE' ? view.owner.id : '',
           tenantId: outcome.tenantId,
@@ -714,6 +748,18 @@ function stringifyEventData(value: unknown): string {
     return rawJson(original)
   })
   return text ?? 'null'
+}
+
+/**
+ * 遥测派发快照的 JSON 序列化。
+ *
+ * 样本值可能来自 MQTT 的保真解析：19 位整数是普通 `number` 加旁表原文。
+ * 快照写入数据库前必须把旁表命中写回数字字面量，读取侧再用
+ * `parseJsonPreservingNumbers()` 还原。不能直接 `JSON.stringify`，否则恢复出的
+ * 规则事实已经舍入，而且无法与首轮实时派发对拍。
+ */
+function stringifyTelemetryDispatchJson(value: unknown): string {
+  return stringifyEventData(value)
 }
 
 /** 一条已领到的指令：`input` 按 JSON 原文保真解析，19 位整数不经 `number`。 */

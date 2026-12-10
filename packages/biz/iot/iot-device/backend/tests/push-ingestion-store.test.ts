@@ -46,6 +46,31 @@ function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction'>; raw: D
     received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
     PRIMARY KEY (sampled_at, binding_id, identifier)
   )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_node_id INTEGER NOT NULL,
+    device_id INTEGER,
+    tenant_id INTEGER,
+    identifiers TEXT NOT NULL,
+    samples TEXT,
+    at_millis INTEGER NOT NULL,
+    claim_token TEXT,
+    lease_until INTEGER,
+    dispatched_at INTEGER,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+  )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch_consume (
+    dispatch_id INTEGER NOT NULL,
+    rule_version_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    device_node_id INTEGER,
+    state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+    claim_token TEXT,
+    lease_until INTEGER,
+    consumed_at INTEGER,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    PRIMARY KEY (dispatch_id, rule_version_id)
+  )`)
   raw.run(`CREATE TABLE iot_telemetry_latest (
     binding_id INTEGER NOT NULL, tenant_id INTEGER, device_id INTEGER NOT NULL,
     identifier TEXT NOT NULL, sampled_at TIMESTAMP NOT NULL, value TEXT, raw_value TEXT,
@@ -129,7 +154,7 @@ describe('PushIngestionService 落库', () => {
       const service = new PushIngestionService(db)
       await service.ingestConnection('21', 'topic', PAYLOAD)
       expect(events).toHaveLength(1)
-      expect(events[0]).toEqual({
+      expect(events[0]).toMatchObject({
         nodeId: '51',
         deviceId: '11',
         tenantId: '99',
@@ -143,6 +168,8 @@ describe('PushIngestionService 落库', () => {
         }],
         atMillis: expect.any(Number),
       })
+      // 实时总线带持久派发头编号；补扫与实时派发对同一批次使用同一个编号。
+      expect(events[0]?.dispatchId).toMatch(/^\d+$/)
 
       // 同一时间戳重放不会推进 latest，因此不能再触发一遍同一批规则。
       await service.ingestConnection('21', 'topic', PAYLOAD)

@@ -83,6 +83,31 @@ function sqliteDb(): { raw: Database; db: never } {
       identifier TEXT NOT NULL, value TEXT, raw_value TEXT, quality TEXT NOT NULL,
       source_time TIMESTAMP, error TEXT, provenance TEXT
     );
+    CREATE TABLE iot_rule_telemetry_dispatch (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_node_id INTEGER NOT NULL,
+      device_id INTEGER,
+      tenant_id INTEGER,
+      identifiers TEXT NOT NULL,
+      samples TEXT,
+      at_millis INTEGER NOT NULL,
+      claim_token TEXT,
+      lease_until INTEGER,
+      dispatched_at INTEGER,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    );
+    CREATE TABLE iot_rule_telemetry_dispatch_consume (
+      dispatch_id INTEGER NOT NULL,
+      rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT,
+      lease_until INTEGER,
+      consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (dispatch_id, rule_version_id)
+    );
     CREATE TABLE iot_connection_collection_state (
       device_node_id TEXT NOT NULL, connection_id TEXT NOT NULL, configuration_revision TEXT NOT NULL,
       last_attempt_at TIMESTAMP, last_success_at TIMESTAMP, next_poll_at TIMESTAMP,
@@ -193,12 +218,13 @@ function sqliteDb(): { raw: Database; db: never } {
     dialect: () => 'sqlite' as const,
     query: async (sql: string, params: readonly unknown[] = []) => {
       const statement = raw.prepare(sql)
+      if (/\bRETURNING\b/i.test(sql)) {
+        const rows = statement.all(...(params as never[])) as Array<Record<string, unknown>>
+        return { rows, rowCount: rows.length }
+      }
       if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
         const result = statement.run(...(params as never[]))
-        return {
-          rows: /RETURNING/i.test(sql) ? [{ id: result.lastInsertRowid }] : [],
-          rowCount: result.changes,
-        }
+        return { rows: [], rowCount: result.changes }
       }
       return { rows: statement.all(...(params as never[])) as Array<Record<string, unknown>>, rowCount: 0 }
     },

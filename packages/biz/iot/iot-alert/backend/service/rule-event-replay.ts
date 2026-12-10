@@ -30,8 +30,14 @@ import {
   type QueryPredicateBuilder,
 } from '@zjarlin/grm-db/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
+import { ruleSql, type RuleSql } from '../rule-sql.ts'
 import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
-import type { RuleEventDispatchResult, RuleObservedEvent } from './rule-event-dispatcher.ts'
+import type {
+  PendingRuleTelemetryDispatch,
+  RuleEventDispatchResult,
+  RuleObservedEvent,
+  RuleTelemetryEvent,
+} from './rule-event-dispatcher.ts'
 import { RuleEventDispatcher } from './rule-event-dispatcher.ts'
 
 /** 与采集侧同一张事件表；bigint 由 `queries()` 投影成十进制文本。 */
@@ -66,12 +72,16 @@ export interface RuleEventReplayOptions {
   /** 单轮最多读回的未派发事件数。 */
   readonly batchSize: number
   /**
-   * 进程内失败事件重试缓存的上限，必须不小于 `batchSize`。
+   * 每个补扫通道的失败重试缓存上限，必须不小于 `batchSize`。
    *
-   * 缺省为 `batchSize` 的 8 倍且至少 128。永久失败不能占满进程内存；超出上限时
-   * 淘汰最早进入缓存的编号，数据库中的未派发状态与发现通道负责再次恢复。
+   * 缺省为 `batchSize` 的 8 倍且至少 128。事件与遥测各维护一份集合，因此总量
+   * 最多是该值的两倍；两个通道分开口径可避免一类永久失败挤占另一类的重试窗口。
+   * 永久失败不能占满进程内存；超出上限时淘汰最早进入缓存的编号，数据库中的
+   * 未派发状态与发现通道负责再次恢复。
    */
   readonly retryCacheSize?: number
+  /** 单轮最多恢复的遥测派发头数量；缺省与事件批次相同。 */
+  readonly telemetryBatchSize?: number
 }
 
 export interface RuleEventReplayTickResult {
@@ -82,6 +92,10 @@ export interface RuleEventReplayTickResult {
   readonly deferred?: number
   /** 本轮处理的事件数。 */
   readonly replayed: number
+  /** 本轮尝试恢复的遥测批次数量；只在大于 0 时出现。 */
+  readonly replayedTelemetry?: number
+  /** 本轮遥测批次中执行失败的规则版本数；只在大于 0 时出现。 */
+  readonly telemetryFailed?: number
 }
 
 export const DEFAULT_RULE_EVENT_REPLAY_OPTIONS: RuleEventReplayOptions = {
@@ -140,6 +154,12 @@ export class RuleEventReplayScanner {
    * `null` 表示从最小编号开始。
    */
   private nextRetryAfterId: string | null = null
+  /** 遥测派发头的环形发现游标；与事件游标分开，避免两类待办互相挤占批次。 */
+  private nextTelemetryAfterId: string | null = null
+  /** 连续读取满批的遥测派发头次数；达到上限后回绕到最小待办编号。 */
+  private telemetryFullBatches = 0
+  /** 已发现但未完成的遥测派发头，用于下一轮优先重试。 */
+  private readonly pendingTelemetryIds = new Set<string>()
 
   constructor(
     @inject(GRM_DB) private readonly db: Db,
@@ -171,14 +191,15 @@ export class RuleEventReplayScanner {
       this.onError = undefined
       return Promise.resolve()
     }
-    // 本轮失败已由 runTick 交给 onError；这里只等待工作结束，不能把已经上报的
-    // 错误再抛给清理流程，否则宿主会跳过后续的事件 drain 与连接关闭。
-    return current.then(
-      () => undefined,
-      () => undefined,
-    ).finally(() => {
-      // 在途轮次结束前保留错误回调，避免 dispose 与读取失败竞态时吞掉诊断；
-      // 轮次结束后再释放引用。
+    // runTick 在创建 current 后同步登记，随后才进入 await。dispose() 若恰好
+    // 在这个窗口调用，一次微任务让步后再读一次，避免把“已启动但尚未登记”的
+    // 轮次当成空闲，让调用方提前关库。
+    return Promise.resolve().then(async () => {
+      await current
+      await this.current
+    }).catch(() => undefined).finally(() => {
+      // 本轮失败已由 runTick 交给 onError；这里只等待工作结束。在途轮次结束前
+      // 保留错误回调，轮次结束后再释放引用。
       if (this.current === undefined) this.onError = undefined
     })
   }
@@ -201,6 +222,10 @@ export class RuleEventReplayScanner {
   /**
    * 执行一轮补扫。
    *
+   * 生产入口是 `start()`，它会把轮次登记到 `current` 并由 `dispose()` 等待。
+   * 直接调用本方法只适合单次诊断或测试，调用方必须自行等待完成；不能把它当成
+   * 已经登记的定时任务。
+   *
    * 失败编号重试与未派发发现各受一次 `batchSize` 限制。发现通道用环形游标
    * 轮转未派发行；成功派发后再条件写入 `rule_dispatched_at`，失败与 deferred
    * 保持 NULL，下一轮仍能从数据库发现。
@@ -213,6 +238,10 @@ export class RuleEventReplayScanner {
     }
     if (!Number.isSafeInteger(options.lookbackMillis) || options.lookbackMillis <= 0) {
       throw new RangeError(`补扫回看时长必须是正整数：${String(options.lookbackMillis)}`)
+    }
+    const telemetryBatchSize = options.telemetryBatchSize ?? options.batchSize
+    if (!Number.isSafeInteger(telemetryBatchSize) || telemetryBatchSize <= 0) {
+      throw new RangeError(`遥测补扫批次必须是正整数：${String(telemetryBatchSize)}`)
     }
     const retryCacheSize = this.retryCacheSizeOf(options)
     this.prunePending(retryCacheSize)
@@ -274,8 +303,161 @@ export class RuleEventReplayScanner {
         firstError ??= { error }
       }
     }
+    let telemetryResult = { attempted: 0, failed: 0 }
+    try {
+      telemetryResult = await this.replayTelemetry(telemetryBatchSize, retryCacheSize)
+    } catch (error) {
+      // 两条通道互相隔离：事件通道已完成时仍返回事件结果；但遥测读取失败
+      // 必须进入整轮错误，否则调用方会把「没有抛错」误当成所有通道都成功。
+      firstError ??= { error }
+    }
     if (firstError !== null) throw firstError.error
-    return { ...dispatched, replayed: events.length }
+    return {
+      ...dispatched,
+      replayed: events.length,
+      ...(telemetryResult.attempted > 0 ? { replayedTelemetry: telemetryResult.attempted } : {}),
+      ...(telemetryResult.failed > 0 ? { telemetryFailed: telemetryResult.failed } : {}),
+    }
+  }
+
+  /**
+   * 恢复尚未收口的遥测派发头。
+   *
+   * 只读取未完成且头租约空闲或过期的行。派发器会重新原子 claim 头，因此这里
+   * 的读取不是授权，跨实例互斥仍由 `claimTelemetryDispatch` 决定。失败与延后
+   * 进入有界热缓存，下一轮优先重试；成功收口后由 `dispatched_at` 永久越过。
+   */
+  private async replayTelemetry(limit: number, retryCacheSize: number): Promise<{
+    readonly attempted: number
+    readonly failed: number
+  }> {
+    const retryIds = [...this.pendingTelemetryIds].sort(compareDecimalIds).slice(0, limit)
+    const rows: Record<string, unknown>[] = []
+    for (const id of retryIds) {
+      const found = await this.readTelemetryById(id)
+      if (found === null) {
+        this.pendingTelemetryIds.delete(id)
+        continue
+      }
+      rows.push(found)
+    }
+    const wrap = this.nextTelemetryAfterId !== null
+      && this.telemetryFullBatches >= PENDING_WRAP_AFTER_FULL_BATCHES
+    let discovered = await this.readPendingTelemetry(limit, wrap ? null : this.nextTelemetryAfterId)
+    if (wrap) {
+      this.nextTelemetryAfterId = null
+      this.telemetryFullBatches = 0
+    }
+    if (discovered.length === 0 && this.nextTelemetryAfterId !== null) {
+      this.nextTelemetryAfterId = null
+      this.telemetryFullBatches = 0
+      discovered = await this.readPendingTelemetry(limit, null)
+    }
+    for (const row of discovered) {
+      if (!rows.some((candidate) => sameId(candidate.id, row.id))) rows.push(row)
+    }
+    const last = discovered[discovered.length - 1]
+    if (last === undefined) {
+      this.nextTelemetryAfterId = null
+      this.telemetryFullBatches = 0
+    } else {
+      this.nextTelemetryAfterId = text(last.id)
+      this.telemetryFullBatches = discovered.length >= limit
+        ? this.telemetryFullBatches + 1
+        : 0
+    }
+    let attempted = 0
+    let failed = 0
+    for (const row of rows) {
+      const pending = RuleEventDispatcher.eventOfPending(row)
+      if (pending === null) {
+        this.pendingTelemetryIds.delete(text(row.id))
+        continue
+      }
+      attempted += 1
+      const event: RuleTelemetryEvent = {
+        dispatchId: pending.dispatchId,
+        nodeId: pending.deviceNodeId,
+        deviceId: pending.deviceId,
+        tenantId: pending.tenantId,
+        identifiers: pending.identifiers,
+        ...(pending.samples === undefined ? {} : { samples: pending.samples }),
+        atMillis: pending.atMillis,
+      }
+      try {
+        const result = await this.dispatcher.dispatch(event, (error, versionId) => {
+          this.reportError(error)
+          void versionId
+        })
+        failed += result.failed
+        if (result.failed === 0 && (result.deferred ?? 0) === 0) {
+          this.pendingTelemetryIds.delete(pending.dispatchId)
+        } else {
+          this.rememberTelemetryPending(pending.dispatchId, retryCacheSize)
+        }
+      } catch (error) {
+        failed += 1
+        this.rememberTelemetryPending(pending.dispatchId, retryCacheSize)
+        this.reportError(error)
+      }
+    }
+    return { attempted, failed }
+  }
+
+  /** 按编号精确读取一条可接手的派发头；租约未过期的行留给持有者。 */
+  private async readTelemetryById(id: string): Promise<Record<string, unknown> | null> {
+    if (!/^\d+$/.test(id)) return null
+    const sql = this.telemetrySql()
+    const b = sql.bindings()
+    const idCondition = sql.idEquals('id', id, b)
+    const rows = await this.db.query<Record<string, unknown>>(
+      sql.sql(
+        `SELECT ${sql.idColumn('id', 'id')}, ${sql.idColumn('device_node_id', 'device_node_id')}, `
+        + `${sql.idColumn('device_id', 'device_id')}, ${sql.idColumn('tenant_id', 'tenant_id')}, `
+        + `${sql.jsonText('identifiers')} AS identifiers, ${sql.jsonText('samples')} AS samples, `
+        + `at_millis FROM iot_rule_telemetry_dispatch `
+        + `WHERE ${idCondition} AND dispatched_at IS NULL `
+        + `AND (claim_token IS NULL OR lease_until < ${sql.nowExpr()})`,
+      ),
+      b.bindings,
+    )
+    return rows.rows[0] ?? null
+  }
+
+  /** 读一批可接手的派发头，按编号稳定分页。 */
+  private async readPendingTelemetry(
+    limit: number,
+    afterId: string | null,
+  ): Promise<Record<string, unknown>[]> {
+    const sql = this.telemetrySql()
+    const b = sql.bindings()
+    const cursorCondition = afterId === null
+      ? ''
+      : ` AND ${sql.isSqlite ? 'CAST(id AS TEXT)' : 'id'} > ${b.add(afterId)}${sql.isSqlite ? '' : '::bigint'}`
+    const limitSlot = b.add(limit)
+    const rows = await this.db.query<Record<string, unknown>>(
+      sql.sql(
+        `SELECT ${sql.idColumn('id', 'id')}, ${sql.idColumn('device_node_id', 'device_node_id')}, `
+        + `${sql.idColumn('device_id', 'device_id')}, ${sql.idColumn('tenant_id', 'tenant_id')}, `
+        + `${sql.jsonText('identifiers')} AS identifiers, ${sql.jsonText('samples')} AS samples, `
+        + `at_millis FROM iot_rule_telemetry_dispatch `
+        + `WHERE dispatched_at IS NULL AND (claim_token IS NULL OR lease_until < ${sql.nowExpr()})`
+        + `${cursorCondition} ORDER BY id ASC LIMIT ${limitSlot}`,
+      ),
+      b.bindings,
+    )
+    return rows.rows
+  }
+
+  /** 按现有有界事件重试窗口记录遥测编号；淘汰不影响数据库中的待办状态。 */
+  private rememberTelemetryPending(dispatchId: string, limit: number): void {
+    if (this.pendingTelemetryIds.has(dispatchId)) return
+    while (this.pendingTelemetryIds.size >= limit) {
+      const oldest = this.pendingTelemetryIds.values().next().value
+      if (oldest === undefined) break
+      this.pendingTelemetryIds.delete(oldest)
+    }
+    this.pendingTelemetryIds.add(dispatchId)
   }
 
   /**
@@ -419,6 +601,11 @@ export class RuleEventReplayScanner {
       // 见上。
     }
   }
+
+  /** 遥测派发头的方言适配；占位符、BIGINT 投影与 JSONB 文本化走同一份规则。 */
+  private telemetrySql(): RuleSql {
+    return ruleSql(this.db)
+  }
 }
 
 /**
@@ -466,6 +653,10 @@ function eventOf(row: Record<string, unknown>): RuleObservedEvent {
     receivedAtMillis: epochMillis(row.receivedAt) ?? 0,
     data: jsonValue(row.data),
   }
+}
+
+function sameId(left: unknown, right: unknown): boolean {
+  return text(left) === text(right)
 }
 
 function text(value: unknown): string {

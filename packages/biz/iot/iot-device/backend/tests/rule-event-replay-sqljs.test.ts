@@ -63,6 +63,55 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
   rule_dispatched_at TIMESTAMP
 )`
 
+/**
+ * 事件收口查询还会检查同事件的未完成版本。这里建真实消费账本的最小子集，
+ * 不注册它的实体描述符：补扫只通过裸 SQL 的 NOT EXISTS 读它。
+ */
+const CONSUME_SCHEMA = `CREATE TABLE iot_rule_event_consume (
+  observed_event_id INTEGER NOT NULL,
+  rule_version_id INTEGER NOT NULL,
+  tenant_id INTEGER,
+  device_node_id INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+  claim_token TEXT,
+  lease_until INTEGER,
+  consumed_at INTEGER,
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+  PRIMARY KEY (observed_event_id, rule_version_id)
+)`
+
+/**
+ * 遥测补扫会在每轮查询待派发头。这里的断言只覆盖事件通道；空表让同一轮
+ * 的遥测通道没有待办，同时保留真实 SQL 形状，不能用“临时关掉补扫”绕过。
+ */
+const TELEMETRY_SCHEMA = `
+CREATE TABLE iot_rule_telemetry_dispatch (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_node_id INTEGER NOT NULL,
+  device_id INTEGER,
+  tenant_id INTEGER,
+  identifiers TEXT NOT NULL,
+  samples TEXT,
+  at_millis INTEGER NOT NULL,
+  claim_token TEXT,
+  lease_until INTEGER,
+  dispatched_at INTEGER,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+);
+CREATE TABLE iot_rule_telemetry_dispatch_consume (
+  dispatch_id INTEGER NOT NULL,
+  rule_version_id INTEGER NOT NULL,
+  tenant_id INTEGER,
+  device_node_id INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+  claim_token TEXT,
+  lease_until INTEGER,
+  consumed_at INTEGER,
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+  PRIMARY KEY (dispatch_id, rule_version_id)
+)
+`
+
 /** 记录补扫交给派发器的事件；不启动规则库。 */
 class RecordingDispatcher {
   readonly batches: RuleObservedEvent[][] = []
@@ -99,6 +148,8 @@ async function openDatabase(): Promise<Fixture> {
   db.registerModels('iot-rule-event-replay-tests', models)
   await db.ready()
   await db.connection().query(SCHEMA)
+  await db.connection().query(CONSUME_SCHEMA)
+  await db.connection().query(TELEMETRY_SCHEMA)
   return {
     db,
     raw,

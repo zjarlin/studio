@@ -30,6 +30,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import {
   decodeJsonTelemetry,
   decodePayloadText,
@@ -297,10 +298,12 @@ export class PushIngestionService {
     events: readonly ReturnType<typeof decodeRoute>[number][],
   ): Promise<void> {
     if (events.length === 0) return
-    let committed: readonly TelemetrySampleValue[]
-    let transactionWorkCompleted = false
+    let persisted: {
+      readonly samples: readonly TelemetrySampleValue[]
+      readonly dispatchId: string | null
+    }
     try {
-      committed = await this.db.transaction(async (session) => {
+      persisted = await this.db.transaction(async (session) => {
         // 本轮样本必须在事务内确定：提交成功后用同一结果发总线。同一时间戳或更旧
         // 样本的重放不会推进 latest，因此正常重试不会再次派发规则。
         const samples = new Map<string, TelemetrySampleValue>()
@@ -345,54 +348,38 @@ export class PushIngestionService {
             error: null,
           })
         }
-        transactionWorkCompleted = true
-        return [...samples.values()]
+        const committedSamples = [...samples.values()]
+        let insertedDispatchId: string | null = null
+        if (committedSamples.length > 0 && route.nodeId !== '') {
+          const inserted = await session.query<Record<string, unknown>>(this.sql(
+            `INSERT INTO iot_rule_telemetry_dispatch(device_node_id,device_id,tenant_id,identifiers,samples,at_millis) `
+            + `VALUES (?,?,?,${this.jsonParam()},${this.jsonParam()},?) RETURNING CAST(id AS TEXT) AS id`,
+          ), [
+            route.nodeId,
+            route.deviceId,
+            route.tenantId,
+            stringifyTelemetryDispatchJson(committedSamples.map((sample) => sample.identifier)),
+            stringifyTelemetryDispatchJson(committedSamples),
+            Date.now(),
+          ])
+          insertedDispatchId = textOrNull(inserted.rows[0]?.id)
+        }
+        return { samples: committedSamples, dispatchId: insertedDispatchId }
       })
     } catch (error) {
-      // 只有事务回调完整执行后才可能已经 COMMIT、只是回执丢失。此时结果拿不到，
-      // 但 latest 已能读到完全匹配的样本；按接收时刻精确探测并补发一次。
-      // 这是进程内补偿，不覆盖进程在查询前崩溃的窗口。
-      if (transactionWorkCompleted) {
-        const recovered = await this.recoverCommittedSamples(route, events).catch(() => [])
-        this.publishCommittedSamples(route, recovered)
-      }
+      // 回执丢失时无法区分 COMMIT 成功但结果未返回，还是事务已经回滚。此时
+      // 不能发布实时事件：成功批次由持久派发头交给补扫恢复，回滚批次没有头，
+      // 两条路径都不会重复或凭空触发规则。
       throw error
     }
-    this.publishCommittedSamples(route, committed)
-  }
-
-  /** 事务回执丢失后，用 latest 的完全匹配行找回本次已经提交的样本。 */
-  private async recoverCommittedSamples(
-    route: IngestionRoute,
-    events: readonly ReturnType<typeof decodeRoute>[number][],
-  ): Promise<readonly TelemetrySampleValue[]> {
-    const samples = new Map<string, TelemetrySampleValue>()
-    for (const event of events) {
-      const sampledAt = this.timeValue(event.occurredAtEpochMillis)
-      const value = JSON.stringify(event.value ?? null)
-      const latest = await this.db.query<Record<string, unknown>>(this.sql(
-        `SELECT identifier FROM iot_telemetry_latest `
-        + `WHERE binding_id = ? AND identifier = ? AND sampled_at = ? AND value = ${this.jsonParam()} `
-        + `AND quality = ?`,
-      ), [
-        route.connectionBindingId, event.thingIdentifier, sampledAt, value, 'OK',
-      ])
-      if (latest.rows.length === 0) continue
-      samples.set(event.thingIdentifier, {
-        identifier: event.thingIdentifier,
-        value: event.value ?? null,
-        quality: 'OK',
-        sourceTimeMillis: event.occurredAtEpochMillis,
-        error: null,
-      })
-    }
-    return [...samples.values()]
+    this.publishCommittedSamples(route, persisted.samples, persisted.dispatchId)
   }
 
   /** 同步派发本进程尚未发过的样本，并用有界集合挡住提交回执反复失败时的重发。 */
   private publishCommittedSamples(
     route: IngestionRoute,
     samples: readonly TelemetrySampleValue[],
+    dispatchId: string | null = null,
   ): void {
     const fresh = samples.filter((sample) => {
       return !this.dispatchedSamples.has(sampleDispatchKey(route.connectionBindingId, sample))
@@ -410,6 +397,7 @@ export class PushIngestionService {
     // 不能把已经提交的遥测回滚，更不能让后续帧持续被判为接入失败。
     if (route.nodeId === '') return
     emitTelemetrySampleEvent({
+      ...(dispatchId === null ? {} : { dispatchId }),
       nodeId: route.nodeId,
       deviceId: route.deviceId,
       tenantId: route.tenantId,
@@ -511,6 +499,27 @@ function jsonObject(value: unknown): Record<string, unknown> {
     }
   }
   throw new Error('绑定配置不是合法的 JSON 对象')
+}
+
+/**
+ * 遥测派发快照的 JSON 序列化。
+ *
+ * `event.value` 可能来自 `parseJsonPreservingNumbers()`，19 位整数在旁表里。写
+ * JSON 列前必须还原数字原文，读取侧再保真解析；两次实时派发与补扫才能使用同一
+ * 快照。这里与 `iot-device` 的事件 data 走同一个 helper 判据。
+ */
+function stringifyTelemetryDispatchJson(value: unknown): string {
+  const rawJson = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON
+  const serialized = JSON.stringify(value, function replacer(this: unknown, key: string, node: unknown) {
+    if (typeof node === 'bigint') return node.toString()
+    if (typeof node !== 'number' || Number.isSafeInteger(node) || rawJson === undefined) return node
+    const parent = this
+    if (parent === null || typeof parent !== 'object') return node
+    const original = exactIntegerTextAt(parent, key)
+    if (original === undefined || JSON.stringify(node) === original) return node
+    return rawJson(original)
+  })
+  return serialized ?? 'null'
 }
 
 function text(value: unknown): string {

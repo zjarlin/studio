@@ -123,6 +123,31 @@ function memoryDb(): { db: PushIngestionDb; raw: Database } {
     received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
     PRIMARY KEY (sampled_at, binding_id, identifier)
   )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_node_id INTEGER NOT NULL,
+    device_id INTEGER,
+    tenant_id INTEGER,
+    identifiers TEXT NOT NULL,
+    samples TEXT,
+    at_millis INTEGER NOT NULL,
+    claim_token TEXT,
+    lease_until INTEGER,
+    dispatched_at INTEGER,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+  )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch_consume (
+    dispatch_id INTEGER NOT NULL,
+    rule_version_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    device_node_id INTEGER,
+    state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+    claim_token TEXT,
+    lease_until INTEGER,
+    consumed_at INTEGER,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    PRIMARY KEY (dispatch_id, rule_version_id)
+  )`)
   raw.run(`CREATE TABLE iot_telemetry_latest (
     binding_id INTEGER NOT NULL, tenant_id INTEGER, device_id INTEGER NOT NULL,
     identifier TEXT NOT NULL, sampled_at TIMESTAMP NOT NULL, value TEXT, raw_value TEXT,
@@ -474,14 +499,24 @@ describe('PushIngestionRuntime', () => {
       attributes: { receivedAt: String(receivedAt) },
     })
 
+    // 回执丢失后调用方不能确认提交结果。实时总线只在拿到已提交派发头时发布，
+    // 这里应静默交给补扫；持久派发头已经落库，规则不会漏，但不能重复执行。
     unsubscribe()
     expect(faults.transactionAttempts()).toBe(3)
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({
-      nodeId: '51',
-      deviceId: '11',
-      identifiers: ['property-05'],
-    })
+    expect(events).toHaveLength(0)
+    const dispatch = raw.query(
+      'SELECT identifiers, samples, dispatched_at FROM iot_rule_telemetry_dispatch',
+    ).get() as { readonly identifiers?: string; readonly samples?: string; readonly dispatched_at?: unknown } | null
+    expect(dispatch).not.toBeNull()
+    expect(JSON.parse(String(dispatch?.identifiers))).toEqual(['property-05'])
+    expect(JSON.parse(String(dispatch?.samples))).toEqual([{
+      identifier: 'property-05',
+      value: 12.5,
+      quality: 'OK',
+      sourceTimeMillis: receivedAt,
+      error: null,
+    }])
+    expect(dispatch?.dispatched_at).toBeNull()
     const history = raw.query('SELECT sampled_at, value FROM iot_telemetry').all()
     expect(history).toEqual([{ sampled_at: receivedAt, value: '12.5' }])
     expect((raw.query("SELECT sampled_at, value FROM iot_telemetry_latest WHERE identifier = 'property-05'")
@@ -515,6 +550,9 @@ describe('PushIngestionRuntime', () => {
     expect(faults.transactionAttempts()).toBe(3)
     expect(events).toHaveLength(1)
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+    // 第二次事务在 COMMIT 之前失败并回滚：派发头只能来自第一次成功提交，
+    // 不能把失败事务里的半成品样本留给补扫。
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch').get() as { n: number }).n).toBe(1)
   })
 
   test('校验错误是确定性失败，不重试且订阅仍处理后续帧', async () => {

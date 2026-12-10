@@ -88,6 +88,31 @@ CREATE TABLE iot_aggregate_latest (
   source_time TIMESTAMP,
   error TEXT
 );
+    CREATE TABLE iot_rule_telemetry_dispatch (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_node_id INTEGER NOT NULL,
+      device_id INTEGER,
+      tenant_id INTEGER,
+      identifiers TEXT NOT NULL,
+      samples TEXT,
+      at_millis INTEGER NOT NULL,
+      claim_token TEXT,
+      lease_until INTEGER,
+      dispatched_at INTEGER,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    );
+    CREATE TABLE iot_rule_telemetry_dispatch_consume (
+      dispatch_id INTEGER NOT NULL,
+      rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT,
+      lease_until INTEGER,
+      consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (dispatch_id, rule_version_id)
+    );
 CREATE TABLE iot_aggregate_telemetry (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sampled_at TIMESTAMP NOT NULL,

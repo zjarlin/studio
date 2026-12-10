@@ -65,6 +65,31 @@ function createDb(seed: (db: Database) => void = () => undefined) {
     );
     CREATE UNIQUE INDEX uk_iot_rule_episode_active
       ON iot_rule_episode(rule_version_id, scope_object_id) WHERE state='ACTIVE';
+    CREATE TABLE iot_rule_telemetry_dispatch (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_node_id INTEGER NOT NULL,
+      device_id INTEGER,
+      tenant_id INTEGER,
+      identifiers TEXT NOT NULL,
+      samples TEXT,
+      at_millis INTEGER NOT NULL,
+      claim_token TEXT,
+      lease_until INTEGER,
+      dispatched_at INTEGER,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    );
+    CREATE TABLE iot_rule_telemetry_dispatch_consume (
+      dispatch_id INTEGER NOT NULL,
+      rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT,
+      lease_until INTEGER,
+      consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (dispatch_id, rule_version_id)
+    );
     CREATE TABLE iot_rule_event_consume (
       observed_event_id INTEGER NOT NULL, rule_version_id INTEGER NOT NULL,
       tenant_id INTEGER, device_node_id INTEGER,
@@ -187,12 +212,13 @@ function createDb(seed: (db: Database) => void = () => undefined) {
     dialect: () => 'sqlite' as const,
     query: async (sql: string, params: readonly unknown[] = []) => {
       const statement = sqlite.prepare(sql)
+      if (/\bRETURNING\b/i.test(sql)) {
+        const rows = statement.all(...(params as never[])) as Array<Record<string, unknown>>
+        return { rows, rowCount: rows.length }
+      }
       if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
         const result = statement.run(...(params as never[]))
-        return {
-          rows: /RETURNING/i.test(sql) ? [{ id: result.lastInsertRowid }] : [],
-          rowCount: result.changes,
-        }
+        return { rows: [], rowCount: result.changes }
       }
       return { rows: statement.all(...(params as never[])) as Array<Record<string, unknown>>, rowCount: 0 }
     },
@@ -392,7 +418,12 @@ describe('独立进程规则运行时工厂', () => {
         receivedAtMillis: 1,
         data: { Severity: 500 },
       })
-      await flushUntil(() => alarmCount(sqlite) > 0)
+      await flushUntil(() => {
+        const row = sqlite.query(
+          'SELECT rule_dispatched_at FROM iot_observed_event WHERE CAST(id AS TEXT) = ?',
+        ).get('9007199254740993') as { readonly rule_dispatched_at?: unknown } | null
+        return alarmCount(sqlite) > 0 && row?.rule_dispatched_at !== null && row?.rule_dispatched_at !== undefined
+      })
       expect(alarmCount(sqlite)).toBe(1)
       const alarm = sqlite.query('SELECT * FROM iot_fault_alarm').get() as Record<string, unknown>
       expect(alarm.metric_value).toBe('500')
@@ -407,8 +438,9 @@ describe('独立进程规则运行时工厂', () => {
       expect(outbox[0]?.event_type).toBe('iot.fault-alarm.created')
       // 同一事件行必须由实时派发写回完成标记，补扫才不会在下一轮重复执行它。
       const observedState = sqlite.query(
-        'SELECT rule_dispatched_at FROM iot_observed_event WHERE id = 9007199254740993',
-      ).get() as { readonly rule_dispatched_at?: unknown } | null
+        'SELECT rule_dispatched_at FROM iot_observed_event WHERE CAST(id AS TEXT) = ?',
+      ).get('9007199254740993') as { readonly rule_dispatched_at?: unknown } | null
+      expect(observedState).not.toBeNull()
       expect(observedState?.rule_dispatched_at).not.toBeNull()
       expect(observedState?.rule_dispatched_at).not.toBeUndefined()
 
