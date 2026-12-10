@@ -26,11 +26,20 @@ import {
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { OperationWorker } from '../runtime/operation-worker.ts'
+import { equivalent } from '../runtime/operation-worker.ts'
 import { PlcRuntime } from '../runtime/plc-runtime.ts'
+import { rawJsonNumber } from '../../shared/json-token.ts'
 
 const DEVICE_ID = '2080523674778289001'
 const NODE_ID = '2080523674778289002'
 const OPERATION_ID = '2080523674778289003'
+
+test('WAIT 回执比较不会被保真数字标记的 null 原型击穿', () => {
+  const exact = rawJsonNumber('9007199254740993')
+  expect(equivalent(exact, 9007199254740993n)).toBe(true)
+  expect(equivalent(exact, '9007199254740993')).toBe(true)
+  expect(equivalent(exact, 9007199254740992n)).toBe(false)
+})
 
 /** 一条最小装配：两个可读点、一个可写点、一条 fake 连接。 */
 function viewOf(revision = '3'): AssemblyView {

@@ -54,7 +54,6 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
-import { stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import { optionalText as optionalTextOf, optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
 import {
   currentTimestamp,
@@ -1383,50 +1382,6 @@ export function splitDeviceBody(
   options?: ReadAssetOptions,
 ): AssetBodyValues {
   return readAssetBody(DEVICE_FIELDS, body, options)
-}
-
-/**
- * 一个设备 JSONB 列的入库文本。判据见 {@link DEVICE_JSON} 那张表。
- *
- * **绝不 `String(value)`** —— 后者给 `"[object Object]"`，正是缺陷 11 那条
- * （`iot-assembly` 的 `configuration` 列）的同一个坏法。所以对象一律 `JSON.stringify`，
- * 认不出的形状一律抛 400，没有「静默转成某个字符串」的第三条路。
- *
- * `undefined`（键存在但值为 `undefined`）按 `null` 处理 —— 与 `textOrNull()` 同判据，
- * 因为 JSON 里没有 `undefined`，走到这里的只可能是 JS 调用方。
- */
-function jsonColumnTextOf(key: 'config' | 'displayConfig', value: unknown): string | null {
-  if (value === null || value === undefined) return null
-  if (typeof value === 'string') {
-    // `config` 连「JSON 对象文本」都不收（实测 `config='{}'` 也是 400），
-    // 所以这里必须抛，不能落。`displayConfig` 反而认这个形状 —— 但仅限
-    // 「能 parse 成对象」的那些，空串 / `'null'` / `'abc'` / `'[1,2]'` 在 JVM 上
-    // 是两条不同的 400 文案，这里统一成一条（文案不作逐字承诺）。
-    if (key === 'config') {
-      throw platformError('validation', '请求参数 config 必须是对象')
-    }
-    const parsed = parseJsonObject(value)
-    if (parsed === undefined) throw platformError('validation', '请求参数 displayConfig 必须是对象')
-    return value
-  }
-  if (typeof value === 'object' && !Array.isArray(value)) return stringifyJsonPreservingNumbers(value)
-  // 数组与标量：JVM 两列都 400（`config` 是 `Cannot deserialize ... from Array`，
-  // `displayConfig` 是 `设备展示配置必须是 JSON 对象`）。TS 侧只保证「也是 400」。
-  throw platformError('validation', `请求参数 ${key} 必须是对象`)
-}
-
-/** 一段文本 → 对象；空白串 / `'null'` / 解析失败 / 不是对象 都给 `undefined`。 */
-function parseJsonObject(text: string): Readonly<Record<string, unknown>> | undefined {
-  const trimmed = text.trim()
-  if (trimmed.length === 0) return undefined
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(trimmed)
-  } catch {
-    return undefined
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
-  return parsed as Readonly<Record<string, unknown>>
 }
 
 /**

@@ -9,6 +9,7 @@
  */
 import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
 import { readingWithEngineering, removeEngineering } from '@zjarlin/plc4x-ts/shared'
+import { jsonTokenText } from '@zjarlin/json-kit/shared'
 import type { ActionBinding, AssemblyView, PropertyConfiguration } from '../../shared/assembly.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { readingOfSample } from '@zjarlin/plc4x-ts/shared'
@@ -303,9 +304,32 @@ function rawValue(value: unknown, point: PropertyConfiguration): PlcScalar {
   return removeEngineering(value, point)
 }
 
-function equivalent(left: unknown, right: unknown): boolean {
+/** 回执比较：保真数字标记、`bigint` 与普通标量都按可读原文比较。 */
+export function equivalent(left: unknown, right: unknown): boolean {
+  if (left === right) return true
   if (typeof left === 'number' && typeof right === 'number') return left === right
-  return left === right || String(left) === String(right)
+  const leftText = comparisonText(left)
+  const rightText = comparisonText(right)
+  return leftText !== undefined && rightText !== undefined && leftText === rightText
+}
+
+function comparisonText(value: unknown): string | undefined {
+  const token = jsonTokenText(value)
+  if (token !== undefined) return token
+  if (typeof value === 'bigint') return value.toString()
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+  if (value === null) return 'null'
+  if (value instanceof Uint8Array) return [...value].join(',')
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
 }
 
 function record(value: unknown): Record<string, unknown> {
