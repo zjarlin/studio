@@ -157,7 +157,32 @@ describe('EVENT 事件触发派发', () => {
     const result = await dispatcher.dispatch(event)
     expect(result).toEqual({ scanned: 3, executed: 1, failed: 0 })
     expect(runs).toHaveLength(1)
-    expect(runs[0]).toMatchObject({ versionId: 'v-event', mode: 'EVENT', nodeIds: ['3001'] })
+    expect(runs[0]).toMatchObject({ versionId: 'v-event', mode: 'EVENT', nodeIds: ['3001'], limit: 20 })
+  })
+
+  test('产品根对象的事件复判使用全量上限，避免截断产品成员', async () => {
+    const base = dsl(['EVENT'], 'device.event.alarm')
+    const productDsl: RuleDsl = {
+      ...base,
+      scope: { rootFact: 'product' },
+      when: { ...base.when, source: 'product' },
+    }
+    const { dispatcher, runs } = harness([{ id: 'v-product', dsl: productDsl }])
+    const result = await dispatcher.dispatchObserved({
+      eventId: '9007199254740993',
+      nodeId: '3001',
+      deviceId: '2001',
+      tenantId: null,
+      key: 'alarm',
+      source: 'opcua',
+      sourceTimeMillis: null,
+      receivedAtMillis: 1,
+      data: { Severity: 500 },
+    })
+    expect(result.executed).toBe(1)
+    expect(runs[0]).toMatchObject({
+      versionId: 'v-product', mode: 'EVENT', nodeIds: ['3001'], limit: 10_000,
+    })
   })
 
   test('推送样本作为本次 EVENT 事实覆盖，轮询事件仍由聚合 latest 提供', async () => {

@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
 import { eventFactValues, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
-import { RuleEngineService } from './rule-engine-service.ts'
+import { RuleEngineService, RULE_SCAN_LIMIT } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
 import { parseDecimal } from './rule-number.ts'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
@@ -507,7 +507,8 @@ export class RuleEventDispatcher {
           to: '',
           mode: 'EVENT',
           nodeIds: [event.nodeId],
-          limit: 20,
+          // 产品根对象会展开到完整成员集合，固定 20 台会截断 MATCH_RATIO 的分母。
+          limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
           facts,
           tenantId: event.tenantId,
         })
