@@ -1,7 +1,7 @@
 import { copyFile, mkdir, rm, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { Client } from 'pg'
-import Database from 'better-sqlite3'
+import { Database } from 'bun:sqlite'
 import { FlywayError } from './errors.ts'
 import {
   analyzeMigrations,
@@ -47,7 +47,7 @@ export interface DatabaseConnectionOptions {
   /**
    * 自定义驱动不再从这里拿：驱动表只有 `@zjarlin/tgm-ext` 的 `Db` 一份。
    *
-   * 迁移引擎自己开连接（PostgreSQL 用 `pg.Client`、SQLite 用 better-sqlite3 文件），
+   * 迁移引擎自己开连接（PostgreSQL 用 `pg.Client`、SQLite 用 bun:sqlite 文件），
    * 业务连接由宿主从 `Db` 取；两者都不是「按方言挑驱动」，所以本包不再需要
    * `driver` / `sqlJs` 两个参数。
    */
@@ -120,7 +120,7 @@ async function migratePostgresConnection(
 /**
  * SQLite 迁移在副本上执行，成功后才原子替换目标文件。
  *
- * 不直接改目标文件：中途失败必须留下升级前的那一份。better-sqlite3 默认
+ * 不直接改目标文件：中途失败必须留下升级前的那一份。bun:sqlite 默认
  * `foreign_keys = ON`，而既有 SQLite 迁移链是按 sql.js 的默认 OFF 写的，
  * 这里显式关掉，避免同一条链在换引擎后中途被外键拦住。
  */
@@ -137,8 +137,27 @@ async function migrateSqliteFile(
     return result
   } finally {
     scratch.database.close()
-    await rm(scratch.path, { force: true })
+    // Windows 上 close() 后文件句柄可能还会短暂占用；直接 rm 会得到
+    // `EBUSY: resource busy or locked`。给系统一点时间释放，再删临时副本。
+    await removeWithRetry(scratch.path)
   }
+}
+
+/** 删除临时 SQLite 副本；Windows 的 EBUSY/EPERM 用短重试收敛。 */
+async function removeWithRetry(path: string): Promise<void> {
+  let last: unknown
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      await rm(path, { force: true })
+      return
+    } catch (error) {
+      last = error
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'EBUSY' && code !== 'EPERM') throw error
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+  throw last
 }
 
 /** 查询 PostgreSQL 历史表；表尚不存在时返回空历史。 */
@@ -180,7 +199,7 @@ async function statusSqliteFile(
     }
     throw error
   }
-  const database = new Database(location, { readonly: true, fileMustExist: true })
+  const database = new Database(location, { readonly: true })
   try {
     const adapter = adaptSqlJsDatabase(migrationDatabase(database))
     const table = migrationOptions.table ?? DEFAULT_HISTORY_TABLE
@@ -233,10 +252,10 @@ function requireSqliteLocation(options: Pick<DatabaseConnectionOptions, 'locatio
 /**
  * 把目标文件复制到临时库再迁移。目标不存在时临时库是空文件。
  *
- * 外键在副本上关掉：迁移脚本按 sql.js 的默认 OFF 编写，better-sqlite3 默认 ON。
+ * 外键在副本上关掉：迁移脚本按 sql.js 的默认 OFF 编写，bun:sqlite 默认 ON。
  */
 async function openMigrationCopy(location: string): Promise<{
-  readonly database: Database.Database
+  readonly database: Database
   readonly path: string
   readonly adapter: SqlJsDatabaseLike
 }> {
@@ -248,25 +267,30 @@ async function openMigrationCopy(location: string): Promise<{
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   const database = new Database(path)
-  database.pragma('foreign_keys = OFF')
+  database.exec('PRAGMA foreign_keys = OFF')
   return { database, path, adapter: migrationDatabase(database) }
 }
 
 /**
- * 把 better-sqlite3 收成迁移器认识的 `exec` / `run` / `export`。
+ * 把 bun:sqlite 收成迁移器认识的 `exec` / `run` / `export`。
  *
  * `exec` 对单条查询回 sql.js 的 `{ columns, values }`，脚本则整段执行。
  * `export` 用 `serialize()`，成功后仍走原来的原子替换。
  */
-function migrationDatabase(database: Database.Database): SqlJsDatabaseLike {
+function migrationDatabase(database: Database): SqlJsDatabaseLike {
   return {
     exec(sql: string): unknown {
       const trimmed = sql.trim()
+      // bun:sqlite 的 exec('') 会抛 "Query contained no valid SQL statement"。
+      // 迁移链里确实存在「整条只有注释」的 SQLite 占位迁移（与 better-sqlite3
+      // 的宽容行为不同），这里按 no-op 处理。
+      if (!hasExecutableSql(trimmed)) return []
       if (isSingleRowQuery(trimmed)) {
         const statement = database.prepare(trimmed)
+        const columns = [...statement.columnNames]
         return [{
-          columns: statement.columns().map((column) => column.name),
-          values: statement.raw().all(),
+          columns,
+          values: columns.length === 0 ? [] : statement.values(),
         }]
       }
       database.exec(sql)
@@ -275,19 +299,19 @@ function migrationDatabase(database: Database.Database): SqlJsDatabaseLike {
     run(sql: string, params?: unknown[] | Record<string, unknown> | null): unknown {
       const statement = database.prepare(sql)
       if (Array.isArray(params)) {
-        statement.run(...params.map(sqliteBind))
+        statement.run(...params.map(sqliteBind) as never[])
         return
       }
       if (params != null) {
         const named: Record<string, unknown> = {}
         for (const [key, value] of Object.entries(params)) named[key] = sqliteBind(value)
-        statement.run(named)
+        statement.run(named as never)
         return
       }
       statement.run()
     },
     export(): Uint8Array {
-      return new Uint8Array(database.serialize())
+      return database.serialize()
     },
   }
 }
@@ -299,6 +323,14 @@ function sqliteBind(value: unknown): string | number | bigint | Uint8Array | nul
   if (typeof value === 'number' || typeof value === 'string' || typeof value === 'bigint') return value
   if (value instanceof Uint8Array) return value
   throw new TypeError(`不支持的 SQLite 参数类型: ${typeof value}`)
+}
+
+/** 去掉注释与分号后是否还有可执行语句。 */
+function hasExecutableSql(sql: string): boolean {
+  const withoutComments = sql
+    .replace(/--[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+  return withoutComments.replace(/[;\s]/g, '').length > 0
 }
 
 function isSingleRowQuery(sql: string): boolean {

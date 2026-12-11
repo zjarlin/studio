@@ -1,5 +1,5 @@
 import type { DbConnectOptions, DbConnection, Dialect } from './contract.ts'
-import { betterSqliteDriver } from './driver/better-sqlite3.ts'
+import { bunSqliteDriver } from './driver/bun-sqlite.ts'
 import { postgresDriver } from './driver/postgres.ts'
 import { grmDriverOf } from './drivers.ts'
 import { resolve } from 'node:path'
@@ -11,8 +11,8 @@ import { resolve } from 'node:path'
  * ## 为什么它单独一个子路径（`./node-connection`）
  *
  * 根入口 `.` / `./backend` 是**浏览器安全**的（内置驱动是 `sql.js`，`pg` 与
- * `better-sqlite3` 都在子路径）。本文件静态 import 了 `node:path`、`pg` 与
- * `better-sqlite3` —— 放进根入口会让浏览器图在模块求值期被 Node 原生模块打穿。
+ * 原生 SQLite 驱动都在子路径）。本文件静态 import 了 `node:path`、`pg` 与
+ * `bun:sqlite` —— 放进根入口会让浏览器图在模块求值期被 Node 内置模块打穿。
  *
  * 所以它是**只给确实要有文件 / 真网络连接的宿主**用的出口（服务端进程、独立
  * worker、CLI）。浏览器形态继续用内置 `sqljs`，不经过这里。
@@ -48,7 +48,7 @@ export interface NodeDatabaseConnectInput {
 /**
  * 摊平的连接事实 → `tgm-ext` 的 `DbConnectOptions`。
  *
- * SQLite 由 `better-sqlite3` 直接打开 `location`，不再把文件读成字节再交给
+ * SQLite 由 `bun:sqlite` 直接打开 `location`，不再把文件读成字节再交给
  * sql.js。文件不存在时驱动自己建空库；读失败不会被当成空库覆盖原文件。
  *
  * ## 为什么是 `switch` 而不是 `if (postgres) { ... } else { sqlite }`
@@ -86,7 +86,7 @@ export async function nodeConnectOptions(
       if (input.location === undefined) {
         throw new Error('tgm-ext: sqlite 方言必须给 location（库文件位置）。')
       }
-      // better-sqlite3 直接打开文件，不再把字节读进 sql.js 内存库再导出。
+      // bun:sqlite 直接打开文件，不再把字节读进 sql.js 内存库再导出。
       // 父目录由驱动在 `connect()` 里创建；这里只把路径摊平。
       return { location: resolve(input.location) }
     default:
@@ -107,5 +107,5 @@ export async function openNodeConnection(
   input: NodeDatabaseConnectInput,
 ): Promise<DbConnection> {
   const options = await nodeConnectOptions(input)
-  return (grmDriverOf(input.dialect) === 'postgres' ? postgresDriver : betterSqliteDriver).connect(options)
+  return (grmDriverOf(input.dialect) === 'postgres' ? postgresDriver : bunSqliteDriver).connect(options)
 }

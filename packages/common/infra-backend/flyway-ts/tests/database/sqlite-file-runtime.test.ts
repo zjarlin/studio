@@ -20,7 +20,7 @@ const bundle: MigrationBundle = {
   }],
 }
 
-describe('better-sqlite3 文件迁移', () => {
+describe('SQLite 文件迁移（bun:sqlite 运行时，better-sqlite3 复核）', () => {
   test('成功后原子替换目标文件，失败不留下半份库', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'wt-flyway-sqlite-'))
     const location = join(directory, 'app.sqlite')
