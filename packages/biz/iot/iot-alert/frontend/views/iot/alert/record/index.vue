@@ -75,7 +75,7 @@
       <el-table v-loading="loading" :data="list" row-key="id" stripe>
         <el-table-column label="告警时间" prop="alarmTime" width="180">
           <template #default="{ row }">
-            {{ row.alarmTime ? formatTime(row.alarmTime, 'yyyy-MM-dd HH:mm:ss') : '-' }}
+            {{ row.alarmTime ? formatTime(asUtcInstant(row.alarmTime), 'yyyy-MM-dd HH:mm:ss') : '-' }}
           </template>
         </el-table-column>
         <el-table-column label="设备" min-width="160">
@@ -120,7 +120,7 @@
           <template #default="{ row }">
             <div>{{ row.processDescription || '-' }}</div>
             <div v-if="row.processTime" class="mt-3px text-12px text-gray-500">
-              {{ formatTime(row.processTime, 'yyyy-MM-dd HH:mm:ss') }}
+              {{ formatTime(asUtcInstant(row.processTime), 'yyyy-MM-dd HH:mm:ss') }}
             </div>
           </template>
         </el-table-column>
@@ -231,6 +231,7 @@ import {
 } from '../../../../../shared/index.ts'
 import { ALARM_LEVEL_OPTIONS, alarmLevelLabel, alarmLevelTagType } from '../alarm/alarmSocket.mjs'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
+import { asUtcInstant, asUtcWallClock } from './alarm-time.ts'
 
 import { AlertWorkflow } from '@zjarlin/iot-alert-ui/alert-center'
 
@@ -308,7 +309,7 @@ const channelLabel = (channel: number) =>
   NOTIFY_CHANNELS.find((item) => item.value === channel)?.label ?? String(channel)
 
 const formatInstant = (value?: string | null) =>
-  value ? formatTime(value, 'yyyy-MM-dd HH:mm:ss') : '-'
+  (value ? formatTime(asUtcInstant(value), 'yyyy-MM-dd HH:mm:ss') : '-')
 
 const openDetail = async (row: FaultAlarmRecord) => {
   detailVisible.value = true
@@ -346,10 +347,22 @@ const handleRecover = async () => {
   }
 }
 
+// `BETWEEN` 查询字段的两端是 alarmTime / alarmTimeEnd 两个独立参数；
+// 日期选择器给的是本地墙钟，先转到 UTC 墙钟才能和库里的 alarm_time 对上。
+const requestParamsOf = () => {
+  const { alarmTime, ...rest } = queryParams
+  const [start, end] = alarmTime ?? []
+  return {
+    ...rest,
+    ...(start ? { alarmTime: asUtcWallClock(start) } : {}),
+    ...(end ? { alarmTimeEnd: asUtcWallClock(end) } : {}),
+  }
+}
+
 const getList = async () => {
   loading.value = true
   try {
-    const page = await faultAlarmService.getPage(queryParams)
+    const page = await faultAlarmService.getPage(requestParamsOf())
     list.value = page.list
     total.value = page.total
   } finally {

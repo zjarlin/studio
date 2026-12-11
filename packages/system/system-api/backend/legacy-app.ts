@@ -79,6 +79,16 @@ export interface LegacyAppOptions {
    * 直接冲突。按 `routeKey` 最长前缀匹配：`/system/menu` 不会吃掉 `/system/menu/metadata`。
    */
   readonly modules?: readonly LegacyRouteSource[]
+  /**
+   * 运行期路由来源：每次请求现取。
+   *
+   * 插件按 Fiber 装载/卸载时，它的 `ApiController` 绑定会随之进/出容器。
+   * 适配器不能把第一次 `getAll` 的结果钉死成快照 —— 否则卸载一个插件后，
+   * 它的路由仍然留在表里（处理器还在，数据源/服务已经没了），而另一个插件的
+   * 路由又必须继续可用。`modulesSource` 让「当前有哪些路由」成为装配层的职责，
+   * 适配器只在每次匹配时问一次。传了它就以它为准，`modules` 仅作静态夹具。
+   */
+  readonly modulesSource?: () => readonly LegacyRouteSource[]
 }
 
 /**
@@ -292,10 +302,15 @@ export class LegacyHttpApplication {
     throw new RouteNotRegistered()
   }
 
+  /** 当前路由来源：运行期插件装卸后必须立刻反映到下一次请求。 */
+  private moduleSources(): readonly LegacyRouteSource[] {
+    return this.options.modulesSource?.() ?? this.options.modules ?? []
+  }
+
   /** 全部已注册路由：各功能包声明，供匹配使用。 */
   private routes(): readonly LegacyRouteSpec[] {
     const specs: LegacyRouteSpec[] = []
-    for (const module of this.options.modules ?? []) {
+    for (const module of this.moduleSources()) {
       for (const route of module.routes) {
         // `RouteApp.routes` 的字段比 `LegacyRouteSpec` 少一个 `anonymous?`，
         // 形状已经兼容；这里只做一次显式转换，让「Elysia detail 上的匿名标注
@@ -386,7 +401,7 @@ export class LegacyHttpApplication {
     clientIp: string | null | undefined,
     originalMethod?: string,
   ): Promise<unknown> {
-    const modules = this.options.modules ?? []
+    const modules = this.moduleSources()
     const candidates = modules
       .filter((module) => path === module.routeKey || path.startsWith(`${module.routeKey}/`))
       .sort((left, right) => right.routeKey.length - left.routeKey.length)

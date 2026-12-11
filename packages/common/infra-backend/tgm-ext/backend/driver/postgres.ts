@@ -240,7 +240,7 @@ function connectionOnPool(input: {
         // 上游把 `nulls first/last` 与前一段方向之间的空格丢了（见 `order-executor.ts`）。
         // 这是语句出库的最后一道，四个 `ORDER BY` 出口全过它。
         executorCreator: repairNullsKeywordOf as never,
-      })),
+      }), undefined, {}, 'numbered'),
 
     async query<R extends object = Record<string, unknown>>(
       text: string,
@@ -280,7 +280,7 @@ function connectionOnPool(input: {
                 rememberPgResult(result)
                 return result.rows
               },
-            } satisfies RawSqlExecutor)
+            } satisfies RawSqlExecutor, {}, 'numbered')
         const value = await fn({ sql, query })
         await session.query('COMMIT')
         return value

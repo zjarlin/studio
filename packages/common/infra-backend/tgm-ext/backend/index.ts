@@ -1,5 +1,5 @@
 import { Context, Service } from '@deepseek-ai/cordis'
-import { dto, EntityManager, type AnyModel } from '@ts-grm/core'
+import { dsl, dto, EntityManager, type AnyModel } from '@ts-grm/core'
 import { FilterManager } from '@ts-grm/sql'
 import { createGlobalFilterManager, type GlobalFilterManager } from 'ts-grm-patches'
 import { classifyDatabaseError, classifyDbWriteFailureOf } from './errors.ts'
@@ -28,6 +28,7 @@ import { createUpdatePort, type UpdatePort } from './update.ts'
 import { createSelectPort, type SelectPort } from './select.ts'
 import { createPagePort, type PagePort } from './page.ts'
 import { useModelDescriptors, ownedDescriptorCount } from './model.ts'
+import { rawSqlOpenContext } from './raw-sql-context.ts'
 import type { View } from '@ts-grm/core'
 import type { LockHold } from './contract.ts'
 
@@ -59,6 +60,7 @@ export {
 } from './errors.ts'
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
+export { bindSqlPlaceholders, rewriteSqlPlaceholders } from './sql-placeholders.ts'
 export {
   installRawSql,
   namedResultOf,
@@ -173,6 +175,17 @@ export {
 export type { SchemaConnection, TableColumn, TableSchema } from './introspect.ts'
 
 export { LIKE_ESCAPE_CHARACTER, LIKE_SEMANTICS, containsPattern, escapeLikePredicates } from './like.ts'
+/**
+ * 业务包拼 `QueryOptions.where` 谓词时**只能**从这里取 `dsl`，不能自己
+ * `import { dsl } from '@ts-grm/core'`：本仓在 `node_modules` 与
+ * `backend-ts/node_modules/.bun` 下各装了一份 `@ts-grm/core@0.0.13`，两份的
+ * `AbstractPred` 类身份不同。用另一份的 `dsl.and()` / `dsl.or()` 组合
+ * `table.xxx.eq()` 造出的谓词时，`CompoundPred.of()` 认不出那些节点，静默返回
+ * `undefined`，`q.where(undefined)` 于是**整段 WHERE 消失** —— 归档节点重新
+ * 出现在列表里、租户隔离失效，且不报任何错。这里导出的这一份与
+ * `renderFilters()` / `createQuery()` 用的是同一份，组合结果能被查询端口接受。
+ */
+export { dsl }
 export { renderFilter, renderFilters } from './filter.ts'
 export type { FieldFilter, RenderedPredicate } from './filter.ts'
 export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'
@@ -672,11 +685,12 @@ export class Db extends Service {
    */
   client(driver?: string): SqlClient {
     const name = driver ?? this.config.driver
-    this.requireModels()
+    // `rawSql` 不依赖模型：驱动源码仓库、迁移探针等零模型场景只读裸 SQL。
+    // ORM 入口（`entities()` / `pages()` 等）仍由 `openContext()` 把关。
     // **惰性建池**：apply 阶段不连库（那时可能还没装完、也没迁移），
     // 第一次真要客户端时才创建连接资源。
     if (!this.connections.has(name)) this.connection(name)
-    if (this.stale) this.rebuild()
+    if (this.stale || !this.clients.has(name)) this.rebuild()
     const client = this.clients.get(name)
     if (!client) throw new Error(`tgm-ext: 驱动 "${name}" 没有可用客户端（驱动未注册或已卸载）`)
     return client
@@ -1065,11 +1079,11 @@ export class Db extends Service {
    */
   async transaction<T>(fn: (session: OrmSession) => Promise<T>, driver?: string): Promise<T> {
     const name = driver ?? this.config.driver
-    this.requireModels()
     const connection = this.connection(name)
     if (this.stale) this.rebuild()
+    const open = this.modelCount === 0 ? rawSqlOpenContext() : this.openContext()
     try {
-      return await connection.transaction(fn, this.openContext())
+      return await connection.transaction(fn, open)
     } catch (error) {
       throw classifyDatabaseError(error)
     }
@@ -1172,8 +1186,15 @@ export class Db extends Service {
 
   private rebuild(): void {
     // 兜底：`client()` / `transaction()` 里 stale 为真、但模型已被摘光。
+    // 零模型仍要能给裸 SQL 建客户端（`rawSqlOpenContext()` 就是为这件事留的最小面）。
     if (this.modelCount === 0) {
       this.invalidateAll()
+      const open = rawSqlOpenContext()
+      for (const name of this.drivers.keys()) {
+        const connection = this.connections.get(name)
+        if (connection) this.clients.set(name, connection.sql(open))
+      }
+      this.generation += 1
       return
     }
     const open = this.openContext()
@@ -1315,7 +1336,7 @@ export class Db extends Service {
  * 下面这段 `declare module` 因此留着，它现在是**唯一**的 `Context.db` 名字来源
  * —— 没有第二份来争它了。
  */
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     grmDb: Db
   }

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { createDecoratedContainer } from '@zjarlin/cordis-ext/frontend'
-import { createRequestClient } from '@zjarlin/ui-kit/config/axios/transport.mjs'
+import { createRequestClient } from '@zjarlin/http/session-client'
 import { HOST_REQUEST_CLIENT } from '@zjarlin/http'
 import { UploadFileApi } from '@zjarlin/ui-ports/shared/upload'
 import { FileConfigService, FileLibraryService } from '../shared/index.ts'

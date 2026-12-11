@@ -442,7 +442,7 @@ export class MenuCatalogService implements MenuCatalogApi {
    *   换包会改 component，所以它认不到 —— 那是正确的，认错等于把别人的行接管了。
    * - 本函数：「这一行是不是与声明**抢同一个地址**的残留」（清理用）。
    *   两个页面挂在同一个 `parent + path` 上时，前端路由只能挂一个：
-   *   `ui/src/router.ts` 发现同址会**把两边都停用**（`多个菜单使用同一路径`），
+   *   `ui/src/host/routing/index.ts` 发现同址会**把两边都停用**（`多个菜单使用同一路径`），
    *   于是用户看到的是「首页打不开」，而不是「多了一条菜单」。
    *
    * 实测场景（2026-11-22，本机空库跑完 90 条 SQLite 迁移）：首页页面的

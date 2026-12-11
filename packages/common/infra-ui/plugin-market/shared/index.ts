@@ -315,3 +315,5 @@ export function normalizePluginManifest(
 export function pluginRuntimeStateLabel(state: PluginRuntimeState): string {
   return PLUGIN_RUNTIME_STATE_LABELS[state];
 }
+
+export { HOST_CORDIS_PLUGINS } from "./host-plugins.ts";

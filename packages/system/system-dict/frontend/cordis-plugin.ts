@@ -37,7 +37,7 @@ interface HostAuthService {
   readonly value: SessionLike
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'host:dict': { readonly value: HostDictPort }
   }

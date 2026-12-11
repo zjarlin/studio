@@ -61,7 +61,7 @@
 | 顶层菜单（`parent_id` 为空或 0） | 绝对地址 | `/home`、`/system` |
 | 子级菜单 | 相对父级的一段 | `user`（父级 `/system` → `/system/user`） |
 
-拼父级是**前端**的事（`@zjarlin/navigation/catalog.mjs` 与 `ui/src/router.ts`
+拼父级是**前端**的事（`@zjarlin/navigation/catalog.mjs` 与 `ui/src/host/routing/index.ts`
 的 `resolvePath(parentPath, path)`：绝对路径原样用，相对路径拼父级）。服务端一旦提前拼接，
 前端会认为「它自己就是绝对地址」，`/system/user` 直接退化成 `/user`。
 

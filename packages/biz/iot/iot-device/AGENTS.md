@@ -27,7 +27,7 @@
 
 | 形态 | 入口 | 数据层 | 用法 |
 |---|---|---|---|
-| 宿主热插拔 | `./cordis-plugin` | 宿主 `HOST_REQUEST_CLIENT` → `/admin-api/iot/*` | 构建期由 `virtual:cordis-plugins` 发现并登记；市场里可装卸，默认启用 |
+| 宿主热插拔 | `./cordis-plugin` | 宿主 `HOST_REQUEST_CLIENT` → `/admin-api/iot/*` | 构建期由 宿主真实注册模块（`ui/src/host/registrations.ts`） 发现并登记；市场里可装卸，默认启用 |
 | 独立消费（无后端） | `./standalone` | 消费方给的 `store` 适配器，缺省 `localStorage` | `app.use(createIotDeviceWorkspace())`，一行即用 |
 
 - 独立形态**不碰 HTTP**，也不要求消费方先装 `@zjarlin/cordis-ext` / `system-dict` / `system-permission`：`standalone/index.ts` 自建一个只服务于本功能的容器，并把 `HOST_DICT` / `HOST_I18N` / `HOST_PERMISSION` / `HOST_VIEWPORT` / `UploadFileApi` 绑成能跑的最小实现。

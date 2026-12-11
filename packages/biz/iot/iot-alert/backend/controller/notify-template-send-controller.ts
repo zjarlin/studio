@@ -2,7 +2,7 @@
  * 三类模板列表页「测试」按钮的端点：`POST /iot/notify-template/test-send`。
  *
  * 旧芋道分别挂在 `send-mail` / `send-sms` / `notify-template/send` 三个端点上，
- * 而且只写假成功日志。这里合成一个端点，统一走 `NotifyTemplateTestService` →
+ * 而且只写假成功日志。这里合成一个端点，统一走 `NotifyTemplateSendService` →
  * 真投递发送器，前端因此只要按 `option.testSend` 声明渠道即可，不必知道三类模板
  * 各自的表与端点。
  *
@@ -16,10 +16,10 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import {
-  NotifyTemplateTestService,
-  type TemplateTestChannel,
-  type TemplateTestInput,
-} from '../service/notify-template-test.ts'
+  NotifyTemplateSendService,
+  type TemplateSendChannel,
+  type TemplateSendInput,
+} from '../service/notify-template-send-service.ts'
 
 const ROUTE_KEY = '/iot/notify-template'
 const NOTIFY_TAG = '告警通知模板'
@@ -29,12 +29,12 @@ const DOCS = {
 } as const satisfies Record<string, LegacyRouteDetail>
 
 @Single(ApiController)
-export class NotifyTemplateTestController extends ApiController {
+export class NotifyTemplateSendController extends ApiController {
   readonly routeKey = ROUTE_KEY
   readonly routeApp: RouteApp<HttpContext>
 
   constructor(
-    @inject(NotifyTemplateTestService) private readonly service: NotifyTemplateTestService,
+    @inject(NotifyTemplateSendService) private readonly service: NotifyTemplateSendService,
   ) {
     super()
     this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
@@ -45,13 +45,13 @@ export class NotifyTemplateTestController extends ApiController {
         if (channel !== 1 && channel !== 2 && channel !== 3) {
           throw platformError('validation', '通知渠道只能是 1（短信）/ 2（邮件）/ 3（站内信）')
         }
-        const input: TemplateTestInput = {
-          channel: channel as TemplateTestChannel,
+        const input: TemplateSendInput = {
+          channel: channel as TemplateSendChannel,
           code: textOf(body['code']),
           recipient: textOf(body['recipient']),
           params: paramsOf(body['params']),
         }
-        return await this.service.test(input, tenantOf(context))
+        return await this.service.sendTest(input, tenantOf(context))
       }, { detail: DOCS.testSend }),
     )
   }

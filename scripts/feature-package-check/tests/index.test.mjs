@@ -592,7 +592,7 @@ test('注册表文件缺失：点名缺哪个文件，不静默放行', () => {
 test('干净仓库：没有任何 pages.config 文件或引用，不报', () => {
   const root = fixture()
   goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
-  write(root, 'ui/src/router.ts', "import catalog from 'virtual:page-catalog'\nexport const x = catalog\n")
+  write(root, 'ui/src/main.ts', "import catalog from 'virtual:page-catalog'\nexport const x = catalog\n")
   write(root, 'ui/src/pages.json', JSON.stringify({ ok: true }))
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
 })

@@ -30,7 +30,7 @@ export { MENU_ITEMS, OPEN_SETTINGS } from '../../shared/index.ts'
  *
  * 它不描述「怎么注册贡献」：注册只有 `ctx.di.contribute()` 一条路，形状由上面的
  * 抽象类约束。这里只用来标 `./layout-plugin` 导出的那个对象 —— 虚拟模块
- * `virtual:layout-plugins` 的数组元素类型。
+ * 宿主真实注册模块（`ui/src/host/registrations.ts`） 的数组元素类型。
  */
 export type LayoutPlugin = Plugin
 

@@ -52,7 +52,7 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 
 宿主只写一句 `import '@zjarlin/plugin-market/di'`，`@Single` 在模块求值期登记。
 **装进 Vue 一律用 Cordis 原生 `inject: ['vue-app']`**：`App.vue` 属于宿主，包引用宿主的
-应用壳类（`ui/src/router.ts` 的 `RouterCompiletimePlugin`）会让「包 → 宿主」成为一条上行边，门禁直接判红。
+应用壳类（`ui/src/host/routing/index.ts` 的 `RouterCompiletimePlugin`）会让「包 → 宿主」成为一条上行边，门禁直接判红。
 
 `after-app` 阶段的 `pluginMarketRuntime` 创建市场并将同一实例绑定到容器。它只依赖 `di`；`final` 阶段的插件通过 Cordis 读市场，面板通过 `useService(PluginMarket)` 取同一市场。
 
@@ -142,7 +142,7 @@ createPluginMarketRegistration({
 
 市场把它维护成「页面 → 条目」的**归属表**，再把「归属条目当前不是 `installed`」的页面
 投影成隐藏集合（`PluginMarket.hiddenPageComponents()`），经 `HOST_PLUGIN_MENUS` 端口
-交给宿主菜单层（`@ui-kit` 的 `host/plugin-menus`）。宿主 `ui/src/router.ts` 把这个集合
+交给宿主菜单层（`@ui-kit` 的 `host/plugin-menus`）。宿主 `ui/src/host/routing/index.ts` 把这个集合
 喂给 `planMenuRoutes()` 的 `uninstalledComponents`：
 
 - 命中的菜单行**不生成路由**，于是侧栏没有它（`buildNavigation` 按可用路径裁剪）、

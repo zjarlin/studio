@@ -123,7 +123,7 @@ test('词条在 after-app 注册（早于 final 的 mount），而不是在市�
     '市场条目不得注册词条：它比 mount 晚'
   )
 
-  // `title` 必须是 getter：模块体在 i18n 端口发布前就执行（`virtual:cordis-plugins`
+  // `title` 必须是 getter：模块体在 i18n 端口发布前就执行（宿主真实注册模块（`ui/src/host/registrations.ts`）
   // 静态 import 本文件），字段初始化会把键名冻进去，设置抽屉永远显示 `login.tab`。
   assert.match(
     code('cordis-plugin.ts'),

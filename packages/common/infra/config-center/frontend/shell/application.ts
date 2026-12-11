@@ -454,7 +454,7 @@ export function createShellConfiguration(
 
 export type ShellConfiguration = ReturnType<typeof createShellConfiguration>
 
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
     interface Context {
         'host:config': { readonly value: ShellSettingsPort }
         hostConfig: { readonly value: ShellSettingsPort }

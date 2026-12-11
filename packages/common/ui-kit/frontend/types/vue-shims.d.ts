@@ -7,10 +7,8 @@ declare module 'virtual:page-catalog' {
     export const catalog: import('@zjarlin/permission-meta/menu-catalog').MenuCatalog
     export const pages: Record<string, () => Promise<{ default: Component }>>
 }
-// `virtual:layout-plugins` 与 `virtual:cordis-plugins` 的声明在
-// `ui/src/virtual-modules.d.ts`：它们各自要 import 本包的上层（`@zjarlin/layout`），
-// 留在 ui-kit 会成为 `ui-kit → layout` 的上行边并参与 9 包环。生成方是
-// `@zjarlin/permission-meta`，形状属于「这个宿主装了什么」，由宿主声明。
+// 布局插件与 Cordis 业务插件已经改成宿主真实注册模块里的显式 import
+// （`ui/src/host/registrations.ts`），不再需要虚拟模块声明。
 declare module '@iot-device/**/*.vue' {
     import type { DefineComponent } from 'vue'
     const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, unknown>

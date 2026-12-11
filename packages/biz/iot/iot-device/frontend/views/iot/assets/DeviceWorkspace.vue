@@ -179,23 +179,10 @@
                 :data="deviceRows"
                 class="assets-pane__body" height="100%" row-key="id" @selection-change="onDeviceSelectionChange">
                 <el-table-column type="selection" width="46" />
-                <el-table-column label="设备名称" min-width="200" show-overflow-tooltip>
+                <el-table-column label="设备名称" min-width="170" show-overflow-tooltip>
                     <template #default="{ row }">
                         <span class="device-name">{{ row.name }}</span>
                         <small v-if="row.serialNumber" class="device-name__serial">{{ row.serialNumber }}</small>
-                    </template>
-                </el-table-column>
-                <!--
-                  连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的四态），
-                  后者来自 status（common_status 字典）。合成一列会让「启用但掉线」的设备
-                  看起来一切正常，现场要找的恰好是这一台。
-                -->
-                <el-table-column label="连接状态" width="112" align="center">
-                    <template #default="{ row }">
-                        <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
-                            :type="deviceConnectionStatusTag(row.deviceStatus).type">
-                            {{ deviceConnectionStatusTag(row.deviceStatus).text }}
-                        </el-tag>
                     </template>
                 </el-table-column>
                 <!--
@@ -204,14 +191,14 @@
                   真正的「最后上报时刻」要读采集点位的最近采样，属于后端补字段，
                   本轮不拿别的列伪装。
                 -->
-                <el-table-column label="最后上线" width="140">
+                <el-table-column label="最后上线" min-width="150" show-overflow-tooltip>
                     <template #default="{ row }">
                         <span class="device-last-online" :title="row.onlineTime || '暂无上线记录'">
-                            {{ lastOnlineText(row.onlineTime) || '—' }}
+                            {{ formatDeviceTime(row.onlineTime) || '—' }}
                         </span>
                     </template>
                 </el-table-column>
-                <el-table-column label="启用状态" width="92" align="center">
+                <el-table-column label="启用状态" width="88" align="center">
                     <template #default="{ row }">
                         <el-tag v-if="deviceStatusTag(row.status).text" size="small"
                             :type="deviceStatusTag(row.status).type">
@@ -219,27 +206,33 @@
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="采集启用" width="90" align="center">
+                <el-table-column label="采集启用" width="84" align="center">
                     <template #default="{ row }">
                         <el-tag size="small" :type="overviewOf(row).enabled ? 'success' : 'info'">
                             {{ overviewOf(row).enabled ? '已启用' : '未启用' }}
                         </el-tag>
                     </template>
                 </el-table-column>
+                <!--
+                  连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的
+                  ONLINE / OFFLINE / HEARTBEAT_LOST / DATA_ABNORMAL 四态），后者来自
+                  status（common_status 字典）。合成一列会让「启用但掉线」的设备看起来
+                  一切正常，现场要找的恰好是这一台。
+                  这里必须与筛选下拉同源：下拉筛 device_status，列也读 deviceStatus，
+                  用 deviceConnectionStatusTag 渲染——两者都只认那四个大写枚举。
+                -->
                 <el-table-column label="连接状态" width="100" align="center">
                     <template #default="{ row }">
-                        <el-tag size="small" :type="collectionTag(overviewOf(row).connectionState).type">
-                            {{ collectionTag(overviewOf(row).connectionState).text }}
+                        <el-tag v-if="deviceConnectionStatusTag(row.deviceStatus).text" size="small"
+                            :type="deviceConnectionStatusTag(row.deviceStatus).type">
+                            {{ deviceConnectionStatusTag(row.deviceStatus).text }}
                         </el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="版本" width="80" align="center">
-                    <template #default="{ row }">{{ overviewOf(row).revision ?? '-' }}</template>
-                </el-table-column>
-                <el-table-column label="最近采样" min-width="170" show-overflow-tooltip>
+                <el-table-column label="最近采样" min-width="150" show-overflow-tooltip>
                     <template #default="{ row }">{{ formatSampledAt(overviewOf(row).lastSampledAt) }}</template>
                 </el-table-column>
-                <el-table-column label="点位/异常" width="110" align="center">
+                <el-table-column label="点位/异常" width="100" align="center">
                     <template #default="{ row }">
                         {{ overviewOf(row).pointCount }} /
                         <span :class="{ 'device-point-abnormal': overviewOf(row).abnormalPointCount > 0 }">
@@ -247,13 +240,13 @@
                         </span>
                     </template>
                 </el-table-column>
-                <el-table-column label="告警" width="120" align="center">
+                <el-table-column label="告警" min-width="130" align="center">
                     <template #default="{ row }">
-                        <el-tag v-if="overviewOf(row).activeAlarmCount > 0" size="small"
-                            :type="alarmTag(overviewOf(row).alarmLevel).type">
-                            {{ alarmTag(overviewOf(row).alarmLevel).text }} ×{{ overviewOf(row).activeAlarmCount }}
+                        <el-tag v-for="item in overviewOf(row).alarmLevels" :key="item.level" size="small"
+                            class="mr-4px" :type="alarmTag(item.level).type">
+                            {{ alarmTag(item.level).text }} ×{{ item.count }}
                         </el-tag>
-                        <span v-else class="text-gray-400">-</span>
+                        <span v-if="overviewOf(row).alarmLevels.length === 0" class="text-gray-400">-</span>
                     </template>
                 </el-table-column>
                 <!--
@@ -261,7 +254,7 @@
           物模型、连接、点位、试读都已经在「编辑」工作台里：行上再放一份就是重复入口，
           两个地方都能点，用户还要判断哪个才是正路。
         -->
-                <el-table-column label="操作" width="130" align="right">
+                <el-table-column label="操作" width="110" align="right">
                     <template #default="{ row }">
                         <el-button link type="primary" @click="run('edit', row)">编辑</el-button>
                         <el-button link type="danger" @click="run('delete', row)">删除</el-button>
@@ -305,12 +298,12 @@ import {
     categoryIdsOf,
     categoryTreeOptions,
     categoryScope,
-    deviceConnectionStatusTag,
     deviceCountLabel,
     deviceQuery as buildDeviceQuery,
+    deviceConnectionStatusTag,
     deviceStatusTag,
     DEVICE_CONNECTION_OPTIONS,
-    lastOnlineText,
+    formatDeviceTime,
     nextProductSelection,
     productCountLabel,
     productDeviceStats,
@@ -581,6 +574,7 @@ function overviewOf(row: EntityRecord): AssemblyOverviewView {
         abnormalPointCount: 0,
         activeAlarmCount: 0,
         alarmLevel: null,
+        alarmLevels: [],
     }
 }
 
@@ -594,21 +588,8 @@ function alarmTag(level: string | null): { text: string; type: string } {
     }
 }
 
-function collectionTag(state: string): { text: string; type: string } {
-    switch (state) {
-        case 'RUNNING': return { text: '运行中', type: 'success' }
-        case 'WAITING': return { text: '等待采集', type: 'warning' }
-        case 'STALE':
-        case 'ERROR': return { text: '已离线', type: 'danger' }
-        case 'DISABLED': return { text: '已停用', type: 'info' }
-        default: return { text: state || '未知', type: 'info' }
-    }
-}
-
 function formatSampledAt(value: string | null): string {
-    if (!value) return '-'
-    const date = new Date(value)
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+    return formatDeviceTime(value) || '-'
 }
 
 // 设备关键词与产品关键词保持同一种手感：边输边查，不用先点按钮或回车。

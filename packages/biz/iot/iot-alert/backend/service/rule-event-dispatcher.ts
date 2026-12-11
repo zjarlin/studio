@@ -53,6 +53,16 @@ export interface RuleObservedEvent {
   readonly data: unknown
 }
 
+/** 设备连接状态跃迁事件；形状与 `iot-device` 总线一致，不产生包依赖。 */
+export interface RuleStatusChangeEvent {
+  readonly nodeId: string
+  readonly deviceId: string
+  readonly tenantId: string | null
+  readonly oldStatus: string
+  readonly newStatus: string
+  readonly atMillis: number
+}
+
 export interface RuleEventDispatchResult {
   readonly scanned: number
   readonly executed: number
@@ -161,6 +171,46 @@ export class RuleEventDispatcher {
           limit: 20,
           ...(facts === undefined ? {} : { facts }),
           tenantId: event.tenantId,
+        })
+        executed += 1
+      } catch (error) {
+        failed += 1
+        onError?.(error, String(version.id))
+      }
+    }
+    return { scanned: versions.length, executed, failed }
+  }
+
+  /**
+   * 设备连接状态跃迁后触发规则。与遥测/原生事件分开：`device.status` 是设备级
+   * 实体属性，不绑定点位；只选中条件引用了 `device.status` 的 EVENT 规则，其余
+   * 实体/遥测条件由 `run` 读库求值。状态事实直接用本次跃迁的新值覆盖本轮上下文。
+   */
+  async dispatchStatus(
+    event: RuleStatusChangeEvent,
+    onError?: (error: unknown, versionId: string) => void,
+  ): Promise<RuleEventDispatchResult> {
+    if (event.nodeId === '') {
+      return { scanned: 0, executed: 0, failed: 0 }
+    }
+    const versions = await this.store.activeVersions(event.tenantId)
+    let executed = 0
+    let failed = 0
+    for (const version of versions) {
+      const dsl = version.dsl as RuleDsl | null
+      if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('EVENT')) continue
+      const fields = referencedFields(dsl as RuleDsl)
+      if (!fields.has('device.status')) continue
+      try {
+        await this.engine.run({
+          versionId: String(version.id),
+          from: '',
+          to: '',
+          mode: 'EVENT',
+          nodeIds: [event.nodeId],
+          limit: 20,
+          tenantId: event.tenantId,
+          facts: { 'device.status': event.newStatus },
         })
         executed += 1
       } catch (error) {

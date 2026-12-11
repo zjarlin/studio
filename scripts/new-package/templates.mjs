@@ -264,7 +264,7 @@ node studio/scripts/naming-check/cli.mjs
 
 1. 宿主 \`ui/package.json\` 加依赖 \`"__NAME__": "workspace:*"\`（或本仓 \`ui/package.json\` 的 \`file:\` 指向）。
 2. 若导出 \`./controllers\`，跑 \`bun run bundle:controllers\` 重新生成宿主装配表，不要手改生成物。
-3. 若导出 \`./di\`，\`virtual:cordis-plugins\` 会自动副作用 import，宿主不需要改装配文件。
+3. 若导出 \`./di\`，宿主 \`ui/src/host/registrations.ts\` 需要补一条按包的真实 import。
 `
 
 /**

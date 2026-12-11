@@ -308,7 +308,7 @@ function describeToken(token: unknown): string {
 
 // 只在这里声明一次 `ctx.di`：两半边的子类都继承同一个基类，若各自再声明一遍，
 // 同时 import `/backend` 与 `/frontend` 的程序会报「属性类型不一致」（TS2717）。
-declare module "@deepseek-ai/cordis" {
+declare module "@deepseek-ai/cordis/lib/types/context" {
   interface Context {
     di: InversifyBridgeBase
   }

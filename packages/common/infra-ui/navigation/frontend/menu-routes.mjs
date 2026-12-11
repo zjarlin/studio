@@ -1,6 +1,6 @@
 // 「后端菜单行 → 路由记录规格」的纯函数。
 //
-// 为什么单独成文：这段逻辑以前整块长在宿主 `ui/src/router.ts` 的 `installMenuRoutes()` 里，
+// 为什么单独成文：这段逻辑以前整块长在宿主 `ui/src/host/routing/index.ts` 的 `installMenuRoutes()` 里，
 // 与 `createRouter`、`router.addRoute`、`homePage` 的赋值缠在一起，只能靠浏览器验收间接验证。
 // 而它判的每一条都是纯规则 —— 层级拼接、成环、壳入口占用、同址冲突、组件漂移 —— 与 Vue
 // 一点关系都没有。拆出来之后同一批规则可以在 `node --test` 里逐条钉住，宿主只剩「把规格变成

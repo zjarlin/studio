@@ -96,7 +96,7 @@ export function sqliteConnection(engine: SqliteEngine, naming?: NamingOverrides)
     strategy: strategy.namingStrategy,
     // 与 PG 驱动同一条：上游的 `nulls first/last` 少了前导空格（见 `order-executor.ts`）。
     executorCreator: repairNullsKeywordOf as never,
-  }), rawExecutor, hooks)
+  }), rawExecutor, hooks, 'positional')
 
   return {
     driver: engine.name,

@@ -22,6 +22,14 @@ const NUMERIC: readonly RuleComparisonOperator[] = ['EQ', 'NE', 'GT', 'GE', 'LT'
 // Kotlin `EQUALITY_COMPARISONS`：关系属性不做大小比较。
 const EQUALITY: readonly RuleComparisonOperator[] = ['EQ', 'NE', 'IN', 'NOT_IN', 'IS_NULL', 'IS_NOT_NULL']
 
+/**
+ * 设备连接状态枚举，与设备列表筛选、`iot_device.device_status` 写侧共用同一口径。
+ *
+ * `UNKNOWN` 只保留给空值/历史脏值在规则执行侧的归一结果；触发条件下拉不把它列成
+ * 可选业务状态，避免编辑器制造第二套状态口径。
+ */
+const DEVICE_STATUS_ENUM = ['ONLINE', 'OFFLINE', 'HEARTBEAT_LOST', 'DATA_ABNORMAL'] as const
+
 function fact(
   code: string,
   name: string,
@@ -45,7 +53,7 @@ function fact(
     nullable: true,
     sensitive: false,
     costLevel: sourceType === 'TELEMETRY' ? 'HIGH' : 'LOW',
-    enumValues: dataType === 'ENUM' ? ['ONLINE', 'OFFLINE', 'UNKNOWN'] : [],
+    enumValues: dataType === 'ENUM' ? [...DEVICE_STATUS_ENUM] : [],
     ...extra,
   }
 }
@@ -88,7 +96,7 @@ export const EQUALITY_OPERATORS = ALL
 const ACTIONS = [
   { type: 'CREATE_ALARM' as const, name: '创建告警', description: '写入告警记录并按通知策略派发', highRisk: false, supportsRepeat: true, parameterSchema: { messageTemplate: 'string', level: 'string' } },
   { type: 'CREATE_WORK_ORDER' as const, name: '创建工单', description: '生成处置工单', highRisk: false, supportsRepeat: false, parameterSchema: { title: 'string', description: 'string', priority: 'string' } },
-  { type: 'DEVICE_ACTION' as const, name: '设备动作', description: '向设备下发控制指令', highRisk: true, supportsRepeat: false, parameterSchema: { target: 'string', command: 'string', value: 'any' } },
+  { type: 'DEVICE_ACTION' as const, name: '设备动作', description: '向设备下发属性写入或方法调用', highRisk: true, supportsRepeat: false, parameterSchema: { target: 'string', command: 'string', propertyKey: 'string', methodKey: 'string', value: 'any', requireOnline: 'boolean', highRisk: 'boolean', confirmed: 'boolean', startHour: 'number', endHour: 'number' } },
   { type: 'SHOW_POPUP' as const, name: '弹窗提醒（历史兼容）', description: '由通知策略承载，不再单独投递', highRisk: false, supportsRepeat: false, parameterSchema: {} },
   { type: 'SEND_NOTIFICATION' as const, name: '发送通知（历史兼容）', description: '由通知策略承载，不再单独投递', highRisk: false, supportsRepeat: false, parameterSchema: {} },
 ]

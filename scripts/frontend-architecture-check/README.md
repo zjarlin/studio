@@ -87,7 +87,7 @@ node --test studio/scripts/frontend-architecture-check/tests/index.test.mjs
    `constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient)` 注入
    （`import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'`）。
    不要写 `import request from '@zjarlin/http'`，也不要放回 `backend/di.ts`。
-3. 清单加 `./shared` 与 `./di` 导出（`"./di": "./shared/api.ts"`）；`virtual:cordis-plugins` 会自动发现 `./di`。
+3. 清单加 `./shared` 与 `./di` 导出（`"./di": "./shared/api.ts"`）；宿主 `ui/src/host/registrations.ts` 会按包显式 import `./di`。
    若包内前后两侧都有 provider，用包根 `di.ts` re-export `./shared/api.ts` 与 `./frontend/di.ts`，`exports['./di']` 保持 `"./di.ts"`。
 4. 页面改成 `useService(Service)`，删除本地的类型与 `request` 引用。
 5. 跑门禁与该包测试；删除对应例外。

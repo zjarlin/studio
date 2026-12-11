@@ -59,7 +59,7 @@ export * from "../shared/index.ts";
  */
 const runtimeStateOf = (phase: PluginEntryPhase): PluginRuntimeState => phase;
 
-declare module "@deepseek-ai/cordis" {
+declare module "@deepseek-ai/cordis/lib/types/context" {
   interface Context {
     "plugin-market": PluginMarket;
     pluginMarket: PluginMarket;

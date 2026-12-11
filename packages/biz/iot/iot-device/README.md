@@ -71,7 +71,7 @@ worker 的选主、采集调度、数据落库、指令执行和关停由本包�
 | `IotDeviceService` 产品分类方法 | `/iot/product-category/{page,get?id,simple-list,list-by-condition,create,upsert,update,delete?id,delete-list,tree,move,change-parent}` |
 | `IotDeviceService` 设备分类方法 | `/iot/device-category/{page,get?id,simple-list,list-by-condition,create,upsert,update,delete?id,delete-list,tree,move,change-parent}` |
 
-HTTP 路由只定义在 `backend/http-service.ts`。宿主的 `cordisPlugins()` 发现本包的
+HTTP 路由只定义在 `backend/http-service.ts`。宿主的 宿主注册模块里的 Cordis 插件清单 发现本包的
 `./cordis-plugin` 入口并登记成市场条目（id `iot/device-workspace`，`defaultEnabled: true`）：
 
 - **装上** → `apply()` 把 `HttpIotDeviceService` 绑进容器，页面取数开始走 `/admin-api/iot/*`；

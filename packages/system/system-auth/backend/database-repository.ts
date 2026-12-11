@@ -678,7 +678,7 @@ function permissionsOf(rows: readonly MenuRow[]): string[] {
  * 实测证据（2026-11-22）：本机空库 + 真实菜单目录 215 条同步后，
  * `030-iot-overview` 的「物联网概览」在库里是 `path = 'home'`、父级 `/iot`，
  * 补斜杠后它在 `get-permission-info` 里变成 `/home`，与根级 `scada/home/index`
- * 的 `/home` 撞车，`ui/src/router.ts:150` 判「多个菜单使用同一路径，已停用该地址」，
+ * 的 `/home` 撞车，`ui/src/host/routing/index.ts` 判「多个菜单使用同一路径，已停用该地址」，
  * 于是首页在两侧都不挂载。生产实例（`APP_PUBLIC_URL`）的同名接口
  * 返回的是 `market` / `screen` / `symbols` 这类相对路径（父级 `/extensions`、`/scada`），
  * Kotlin 基准（`SystemAuthenticationServiceImpl.findRouteMenus` 直接返回实体字段）

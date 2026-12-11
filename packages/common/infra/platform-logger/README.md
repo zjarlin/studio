@@ -27,7 +27,7 @@
 | `RuleEventRuntimeLogger` | `iot-alert`（原 `iot-rule`，2026-12 并入） | 只有 `warn`，是**收窄端口**而不是另一套实现 |
 | 裸 `console.*` | 前端 80 处 | 没有档位、没有字段、`console.log` 残留 24 处 |
 
-收口进度（可执行、不是清单）：前端已改走的调用点是**宿主壳**（`ui/src/router.ts`）、
+收口进度（可执行、不是清单）：前端已改走的调用点是**宿主壳**（`ui/src/host/routing/index.ts`）、
 **请求层**（`http/frontend/axios-client/service.ts`）、**导航装配**（`ui-kit` 的
 `useMenuNavigation.ts`）、**账号与登录**（`account.ts` / `LoginForm.vue` /
 `MobileLoginForm.vue`）、**配置中心**（`config-center/frontend/application.ts`）与

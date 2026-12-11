@@ -90,11 +90,12 @@ const getClient = (): RequestClient => {
     apiBase: appConfig.apiBase,
     dataMode: appConfig.dataMode,
   })
-  if (client === undefined || clientSignature !== signature) {
-    client = createClient()
-    clientSignature = signature
-  }
-  return client
+  const current = client
+  if (current !== undefined && clientSignature === signature) return current
+  const created = createClient()
+  client = created
+  clientSignature = signature
+  return created
 }
 
 const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): Promise<T> => {

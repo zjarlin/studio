@@ -21,7 +21,7 @@ import type { HostPermissionPort } from '../../shared/permission.ts'
  * 历史业务插件长期写 `ctx.get('host:xxx')!.value`，这条声明就是那份兼容读法的形状来源；
  * 新代码读端口时优先用 `getServiceOptional<HostXxxPort>(HOST_X)`，不要新增第三种读法。
  */
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
     interface Context {
         // `host:i18n` 的形状随端口契约在 `@zjarlin/i18n/frontend/cordis-host.d.ts` 一起声明，
         // 不在本文件重复：改了端口却漏改这里，表现是类型仍绿、运行期 `registerMessages` 不存在。

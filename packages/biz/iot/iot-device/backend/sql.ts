@@ -6,12 +6,12 @@
  * `telemetry-store.ts` / `operation-execution-service.ts` 也早已走 `query()`。
  * 所以本域的做法是：**单表读写走模型/描述符端口，join 读走裸 SQL**。
  *
- * 裸 SQL 不需要自己实现一整套方言翻译，但下面这几件事**必须**有一处统一口径，
- * 否则每加一条 SQL 就多一个分叉点：
+ * 占位符已由 `tgm-ext` 的 `rawSql` 在边界上归一（`?` / `?1` / `$1` 都接受），
+ * 本文件不再自己扫描 `?`。下面这几件事仍是 schema/业务相关的口径，必须有一处
+ * 统一维护，否则每加一条 SQL 就多一个分叉点：
  *
- * 1. 占位符：`SqlBindings` 给 `${b.add(value)}` 风格，`SqlDialect.sql()` 给
- *    先写 `?` 再整体改写的风格；两者都从同一条连接取占位符策略（PG `$n` /
- *    sql.js `?`）。`?` 改写会跳过单引号里的文本，不会误伤 `'a?b'`。
+ * 1. 占位符：`SqlBindings` 给 `${b.add(value)}` 风格，`SqlDialect.sql()` 只做
+ *    兼容转交；调用方不需要知道 PG `$n` / sql.js `?` 的差别。
  * 2. 雪花号：裸 SQL 不经描述符投影，19 位列必须自己 `CAST(x AS TEXT)`；
  *    绑定值始终是十进制字符串（见 {@link SqlDialect.id}）。
  * 3. 方言差异：bool / ISO 时间 / JSONB cast / 摘要表达式 / 完成时间 / JSON 数值
@@ -20,7 +20,7 @@
  * 另：布尔列用 `TRUE` / `FALSE` 字面量（`archived = FALSE`），不绑定 JS boolean ——
  * sql.js 的 `prepare/bind` 不认 boolean。
  */
-import { placeholderOf, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
+import { placeholderOf, rewriteSqlPlaceholders, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 
 /** 只需要知道连接策略；不收 `query` 是为了让适配层不碰执行。 */
 export type SqlDialectConnection = Pick<Db, 'connection'>
@@ -76,29 +76,9 @@ export class SqlDialect {
     return new SqlBindings(this.db.connection().placeholder)
   }
 
-  /** 把 `?` 占位符整体改写成当前连接的风格，跳过单引号里的文本。 */
+  /** 把 `?` 占位符整体改写成当前连接的风格；规则只有 `tgm-ext` 一份。 */
   sql(statement: string): string {
-    const style = this.db.connection().placeholder
-    if (style === 'positional') return statement
-    let index = 0
-    let out = ''
-    let quoted = false
-    for (let at = 0; at < statement.length; at += 1) {
-      const char = statement[at]
-      if (char === "'") {
-        // SQL 里的 `''` 是转义后的单引号，不是串的结束。
-        if (quoted && statement[at + 1] === "'") {
-          out += "''"
-          at += 1
-          continue
-        }
-        quoted = !quoted
-        out += char
-        continue
-      }
-      out += char === '?' && !quoted ? placeholderOf(style, ++index) : char
-    }
-    return out
+    return rewriteSqlPlaceholders(statement, this.db.connection().placeholder)
   }
 
   /** SQLite 的 `prepare/bind` 不认 boolean；PG 保持原生布尔。 */

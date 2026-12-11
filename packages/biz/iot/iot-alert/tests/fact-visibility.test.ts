@@ -27,6 +27,8 @@ const facts: RuleFactDefinition[] = [
   fact('device.code'),
   fact('device.name'),
   fact('device.productId'),
+  fact('device.product.name', 'RELATION_PROPERTY', '所属产品名称'),
+  fact('device.product.category', 'RELATION_PROPERTY', '所属产品分类'),
   fact('device.telemetry.temperature', 'TELEMETRY', '温度'),
   fact('device.telemetry.pump1.temperature', 'TELEMETRY', '温度'),
   fact('device.event.alarm', 'EVENT', '报警'),
@@ -48,6 +50,13 @@ const targets: RuleCatalogTarget[] = [
 ]
 
 describe('事实字段下拉', () => {
+  test('设备来源不混入所属产品名称/分类等产品维度字段', () => {
+    const codes = visibleFacts({ facts, sources, currentSource: 'device', catalogTargets: targets, selectedTargets: null })
+      .map((item) => item.code)
+    expect(codes).not.toContain('device.product.name')
+    expect(codes).not.toContain('device.product.category')
+  })
+
   test('未选作用对象时保留身份字段，用于批量筛选', () => {
     const codes = visibleFacts({ facts, sources, currentSource: 'device', catalogTargets: targets, selectedTargets: null })
       .map((item) => item.code)

@@ -4,7 +4,7 @@
 // 桌面宿主明明不用 vant，也被迫挂上整套移动组件库。现在收回给真正消费它的包：
 // 谁的组件写 `<van-*>`，谁自己装（与 ui-kit 的 `ElementPlusCompiletimePlugin` 同一原则）。
 //
-// 宿主已声明 `vant`（peer），本包只负责「装进应用」；宿主侧由 `virtual:cordis-plugins`
+// 宿主已声明 `vant`（peer），本包只负责「装进应用」；宿主侧由 宿主真实注册模块（`ui/src/host/registrations.ts`）
 // 扫描本包 `package.json` 的 `exports['./di']` 自动副作用导入，不需要宿主写一行。
 import type { Context } from '@deepseek-ai/cordis'
 import {
@@ -22,6 +22,8 @@ const vantComponents = {
   VanField: 'Field',
   VanIcon: 'Icon',
   VanNavBar: 'NavBar',
+  VanRadio: 'Radio',
+  VanRadioGroup: 'RadioGroup',
   VanTabbar: 'Tabbar',
   VanTabbarItem: 'TabbarItem',
   VanUploader: 'Uploader'

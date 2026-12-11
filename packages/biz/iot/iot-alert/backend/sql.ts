@@ -1,25 +1,26 @@
 /**
- * 告警域手写 SQL 的方言适配与参数绑定。
+ * 告警域手写 SQL 的 schema 相关表达式。
  *
  * 通知策略/组、告警记录、生命周期都是多表 join + JSONB 列 + 混合时间类型，
  * `tgm-ext` 的 `queries()`/`selects()` 表达不了，统一走 `rawSql`。
- * 本文件把「占位符风格 / 雪花号 cast / JSONB 绑定 / 时间形状」收在一处，
- * 与 `iot-assembly/backend/sql.ts` 同口径（不跨包依赖，告警域自己持有一份）。
+ *
+ * **占位符不在这里**：`rawSql` 已经把 `?` / `?1` / `$1` 按连接归一，业务代码
+ * 不再读 `db.connection().placeholder`。本文件只保留与列类型/业务语义相关的
+ * 片段：雪花号 cast、JSONB 写入、时间列投影与租户可见性谓词。
  */
-import { placeholderOf, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
+import { rewriteSqlPlaceholders, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 
 export type AlertSqlConnection = Pick<Db, 'connection'>
 
-/** 一条正在拼的 SQL 的参数表。`add()` 返回已带方言占位符的片段。 */
+/** 一条正在拼的 SQL 的参数表。`add()` 返回方言中立的 `?`，执行时由 `rawSql` 归一。 */
 export class AlertBindings {
   private readonly values: unknown[] = []
 
-  constructor(private readonly style: ReturnType<Db['connection']>['placeholder']) {}
-
   add(value: unknown): string {
     this.values.push(value)
-    return placeholderOf(this.style, this.values.length)
+    // 方言中立：`rawSql` 在边界上把 `?` 归一成 PostgreSQL 的 `$n`。
+    return '?'
   }
 
   many(values: readonly unknown[]): string {
@@ -44,31 +45,12 @@ export class AlertSql {
   }
 
   bindings(): AlertBindings {
-    return new AlertBindings(this.db.connection().placeholder)
+    return new AlertBindings()
   }
 
-  /** 把 `?` 占位符整体改写成当前连接风格，跳过单引号里的文本。 */
+  /** 把 `?` 占位符整体改写成当前连接风格；规则只有 `tgm-ext` 一份。 */
   sql(statement: string): string {
-    const style = this.db.connection().placeholder
-    if (style === 'positional') return statement
-    let index = 0
-    let out = ''
-    let quoted = false
-    for (let at = 0; at < statement.length; at += 1) {
-      const char = statement[at]
-      if (char === "'") {
-        if (quoted && statement[at + 1] === "'") {
-          out += "''"
-          at += 1
-          continue
-        }
-        quoted = !quoted
-        out += char
-        continue
-      }
-      out += char === '?' && !quoted ? placeholderOf(style, ++index) : char
-    }
-    return out
+    return rewriteSqlPlaceholders(statement, this.db.connection().placeholder)
   }
 
   /** JSON 参数：PG 显式 `::jsonb`，SQLite 裸 `?`（业务侧写库前使用保真序列化）。 */

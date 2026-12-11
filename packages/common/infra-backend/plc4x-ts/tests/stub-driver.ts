@@ -49,6 +49,9 @@ export interface StubSessionOptions {
 export class StubSession implements PlcSession {
   readonly reads: PlcReadRequest[] = []
   readonly writes: PlcWriteRequest[] = []
+  /** 记录会话层收到的批量调用，用来验证连接层确实走了批量路径。 */
+  readonly batchReads: PlcReadRequest[][] = []
+  readonly batchWrites: PlcWriteRequest[][] = []
   connects = 0
   closes = 0
   inFlight = 0
@@ -99,6 +102,18 @@ export class StubSession implements PlcSession {
     } finally {
       this.inFlight -= 1
     }
+  }
+
+  async readMany(requests: readonly PlcReadRequest[]): Promise<readonly Uint8Array[]> {
+    this.batchReads.push([...requests])
+    const out: Uint8Array[] = []
+    for (const request of requests) out.push(await this.read(request))
+    return out
+  }
+
+  async writeMany(requests: readonly PlcWriteRequest[]): Promise<void> {
+    this.batchWrites.push([...requests])
+    for (const request of requests) await this.write(request)
   }
 
   close(): void {

@@ -1,15 +1,9 @@
 import type { DemoTransport } from './session-demo.mjs'
-// `RequestFetcher` 随请求层搬进 `@zjarlin/http/contract`（原 `ui-kit/shared/http.ts`，已删）。
-// 指向旧路径的类型声明不会报错，只会让 `fetcher` 退化成 `any` —— 最安静的那种失效。
-import type { RequestFetcher } from './contract.ts'
-export interface RequestOptions {
-  url: string
-  mode?: 'api'
-  params?: object
-  data?: unknown
-  headers?: HeadersInit
-  signal?: AbortSignal
-}
+// `RequestOptions` / `RequestClient` / `RequestFetcher` 只有一份真源：
+// `@zjarlin/http/contract`。声明文件里再抄一份会让 `mode: 'demo'` 这类调用
+// 在类型层被挡下，而运行期其实是支持的。
+import type { RequestClient, RequestFetcher, RequestOptions } from './contract.ts'
+export type { RequestClient, RequestOptions }
 export interface Session {
   accessToken?: string
   refreshToken?: string
@@ -17,10 +11,6 @@ export interface Session {
   /** 被访问租户；缺省时与 `tenantId` 相同（单租户宿主）。 */
   visitTenantId?: string | number
 }
-export type RequestClient = Record<
-  'get' | 'post' | 'postOriginal' | 'put' | 'delete' | 'download' | 'upload' | 'raw',
-  (options: RequestOptions) => Promise<unknown>
->
 export function createRequestClient(options: {
   mode: string
   apiBase: string

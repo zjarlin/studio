@@ -8,6 +8,7 @@ import type { LogFields } from "@zjarlin/platform-logger/shared"
 import type {
   RuleEventDispatchResult,
   RuleObservedEvent,
+  RuleStatusChangeEvent,
   RuleTelemetryEvent,
 } from './rule-event-dispatcher.ts'
 
@@ -21,6 +22,10 @@ export interface RuleEventDispatchPort {
   ): Promise<RuleEventDispatchResult>
   dispatchObserved(
     event: RuleObservedEvent,
+    onError?: RuleEventErrorReporter,
+  ): Promise<RuleEventDispatchResult>
+  dispatchStatus(
+    event: RuleStatusChangeEvent,
     onError?: RuleEventErrorReporter,
   ): Promise<RuleEventDispatchResult>
 }
@@ -39,6 +44,7 @@ export interface AttachRuleEventRuntimeOptions {
   readonly dispatcher: RuleEventDispatchPort
   readonly subscribeTelemetry: (listener: (event: RuleTelemetryEvent) => void) => () => void
   readonly subscribeObserved: (listener: (event: RuleObservedEvent) => void) => () => void
+  readonly subscribeStatus: (listener: (event: RuleStatusChangeEvent) => void) => () => void
   readonly logger?: RuleEventRuntimeLogger
 }
 
@@ -124,14 +130,37 @@ export function attachRuleEventRuntime(
       }))
   }
 
+  const onStatus = (event: RuleStatusChangeEvent): void => {
+    if (disposed) return
+    track(Promise.resolve().then(() => dispatcher
+      .dispatchStatus(event, (error, versionId) => {
+        logger?.warn('状态触发的规则执行失败', {
+          versionId,
+          nodeId: event.nodeId,
+          error: messageOf(error),
+        })
+      }))
+      .catch((error: unknown) => {
+        logger?.warn('状态触发的规则派发失败', {
+          nodeId: event.nodeId,
+          oldStatus: event.oldStatus,
+          newStatus: event.newStatus,
+          error: messageOf(error),
+        })
+      }))
+  }
+
   let unsubscribeTelemetry: (() => void) | undefined
   let unsubscribeObserved: (() => void) | undefined
+  let unsubscribeStatus: (() => void) | undefined
   try {
     unsubscribeTelemetry = options.subscribeTelemetry(onTelemetry)
     unsubscribeObserved = options.subscribeObserved(onObserved)
+    unsubscribeStatus = options.subscribeStatus(onStatus)
   } catch (error) {
     // 第二条订阅失败时不能把第一条留在这个进程里；启动失败由调用方处理。
     safeUnsubscribe(unsubscribeTelemetry, logger, '遥测总线退订失败')
+    safeUnsubscribe(unsubscribeObserved, logger, '事件总线退订失败')
     throw error
   }
 
@@ -139,9 +168,10 @@ export function attachRuleEventRuntime(
     dispose(): void {
       if (disposed) return
       disposed = true
-      // 两条退订分别执行：其中一条实现抛错时，另一条仍必须释放。
+      // 三条退订分别执行：其中一条实现抛错时，另一条仍必须释放。
       safeUnsubscribe(unsubscribeTelemetry, logger, '遥测总线退订失败')
       safeUnsubscribe(unsubscribeObserved, logger, '事件总线退订失败')
+      safeUnsubscribe(unsubscribeStatus, logger, '状态总线退订失败')
     },
     drain(): Promise<void> {
       // 先挡新事件并退订，再等已经开始的派发。重复调用共享同一个 Promise。
@@ -163,6 +193,7 @@ export function attachRuleEventRuntime(
     disposed = true
     safeUnsubscribe(unsubscribeTelemetry, logger, '遥测总线退订失败')
     safeUnsubscribe(unsubscribeObserved, logger, '事件总线退订失败')
+    safeUnsubscribe(unsubscribeStatus, logger, '状态总线退订失败')
   }
 }
 

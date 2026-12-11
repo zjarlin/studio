@@ -111,7 +111,7 @@ export default createPluginMarketRegistration({
 `useAll()` 会立刻重算 —— 这是「换一家实现」能成立的前提。
 
 包的 `package.json` 必须导出 `"./cordis-plugin"` 且是本地路径；宿主的
-`virtual:cordis-plugins` 只扫**直接依赖**里的这个出口，漏了它市场里就没有这条。
+宿主真实注册模块（`ui/src/host/registrations.ts`） 只扫**直接依赖**里的这个出口，漏了它市场里就没有这条。
 
 ## 三种首屏状态
 

@@ -10,7 +10,7 @@ import { namedResultOf } from '@zjarlin/tgm-ext/backend'
  * - 各来源独立降级：失败只写 diagnostics，不让 `/catalog` 变成 500。
  */
 import type { Db } from '@zjarlin/tgm-ext/backend'
-import type { RuleCatalogTarget, RuleFactCatalog } from '../../shared/index.ts'
+import type { RuleCatalogTarget, RuleControlCandidate, RuleFactCatalog, RuleTemplateVariableDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../rule-sql.ts'
 import { eventFactsOf, ruleFactCatalog } from './rule-catalog.ts'
 import { loadThingModelFacts, type ThingModelFactSnapshot } from './rule-fact-source-loader.ts'
@@ -74,7 +74,7 @@ export async function loadRuleFactCatalog(
   let targets: RuleCatalogTarget[] = []
   let targetError: string | null = null
   try {
-    targets = await loadTargets(db, d, tenantId, withObserved.propertiesByNode)
+    targets = await loadTargets(db, d, tenantId, withObserved.propertiesByNode, withObserved.controlsByNode)
   } catch (error) {
     targetError = error instanceof Error ? error.message : String(error)
   }
@@ -118,6 +118,7 @@ async function loadTargets(
   d: RuleSql,
   tenantId: string | null,
   propertiesByNode: ReadonlyMap<string, readonly string[]>,
+  controlsByNode: ReadonlyMap<string, { properties: readonly RuleControlCandidate[]; actions: readonly RuleControlCandidate[] }>,
 ): Promise<RuleCatalogTarget[]> {
   const productBinding = d.bindings()
   const productType = productBinding.add('iot_product')
@@ -157,12 +158,15 @@ async function loadTargets(
   const devices: RuleCatalogTarget[] = deviceRows.rows.map((row) => {
     const id = String(row.id ?? '')
     const parentId = nullableText(row.parent_id)
+    const controls = controlsByNode.get(id)
     return {
       id,
       type: 'device',
       name: nullableText(row.name) ?? id,
       ...(parentId === null ? {} : { parentId }),
       properties: [...(propertiesByNode.get(id) ?? [])],
+      ...(controls && controls.properties.length > 0 ? { controlProperties: controls.properties } : {}),
+      ...(controls && controls.actions.length > 0 ? { controlActions: controls.actions } : {}),
     }
   })
   return [...products, ...devices]
@@ -183,10 +187,28 @@ function withCatalog(
   targetError: string | null,
 ): RuleFactCatalog {
   const diagnostics = base.diagnostics!
+  const allFacts = [...base.facts, ...facts.facts]
+  // 模板变量的静态清单只有身份/统计变量，遥测与事件事实此前只在 facts 里，
+  // 导致消息模板的「可用变量」看不到真正能用的动态字段。这里把目录里的事实码
+  // 并进清单：renderTemplate 的 values 本来就是 result.facts 全量展开，两边口径一致。
+  const factVariables: RuleTemplateVariableDefinition[] = []
+  const seen = new Set<string>()
+  for (const fact of allFacts) {
+    if (fact.code === '' || seen.has(fact.code)) continue
+    seen.add(fact.code)
+    factVariables.push({
+      code: fact.code,
+      label: fact.name,
+      description: `${fact.description}${fact.unit === undefined ? '' : `（${fact.unit}）`}`,
+      scope: 'CONTEXT',
+      group: 'FACT',
+    })
+  }
   return {
     ...base,
-    facts: [...base.facts, ...facts.facts],
+    facts: allFacts,
     targets: [...targets],
+    templateVariables: [...(base.templateVariables ?? []), ...factVariables],
     diagnostics: {
       ...diagnostics,
       providerCount: diagnostics.providers.length,

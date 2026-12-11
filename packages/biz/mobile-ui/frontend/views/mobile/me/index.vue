@@ -11,13 +11,14 @@
 
       <section class="my-page__identity" aria-label="个人资料">
         <div class="my-page__avatar" aria-hidden="true">
-          <van-icon name="manager-o" />
+          <img v-if="avatar" :src="avatar" alt="" />
+          <van-icon v-else name="manager-o" />
         </div>
         <div class="my-page__details">
-          <strong class="my-page__name">用户姓名</strong>
-          <p>工号：—</p>
-          <p>所属部门：—</p>
-          <p>联系方式：—</p>
+          <strong class="my-page__name">{{ displayName }}</strong>
+          <p>用户账号：{{ username }}</p>
+          <p>所属部门：{{ department }}</p>
+          <p>联系方式：{{ contact }}</p>
         </div>
         <!-- 「编辑资料」跳转移动端编辑页（views/mobile/edit/index.vue）。 -->
         <div class="my-page__edit" role="button" tabindex="0" @click="goEdit" @keydown.enter="goEdit">
@@ -39,8 +40,8 @@
         v-for="item in menuItems"
         :key="item.icon"
         class="my-page__menu-item"
-        :role="item.path ? 'button' : undefined"
-        :tabindex="item.path ? 0 : undefined"
+        :role="item.route ? 'button' : undefined"
+        :tabindex="item.route ? 0 : undefined"
         @click="goMenu(item)"
         @keydown.enter="goMenu(item)"
       >
@@ -60,22 +61,48 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import MobileLogoutButton from '../../../MobileLogoutButton.vue'
+import {
+  MOBILE_EDIT_ROUTE,
+  MOBILE_FORGOT_PASSWORD_ROUTE,
+  pathOfRoute
+} from '@zjarlin/navigation/router'
+import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
+import { accountState, loadProfile } from '@zjarlin/system-auth/account'
 
 const router = useRouter()
 
-/** 跳转移动端编辑资料页（v-meta 声明在 views/mobile/edit/index.vue）。 */
+const userInfo = computed(() => accountState.profile)
+const displayName = computed(() => userInfo.value?.nickname || userInfo.value?.username || '—')
+const username = computed(() => userInfo.value?.username || '—')
+const department = computed(() => userInfo.value?.dept?.name || '—')
+const contact = computed(() => userInfo.value?.mobile || userInfo.value?.email || '—')
+const avatar = computed(() => resolveApiFileUrl(userInfo.value?.avatar))
+
+onMounted(async () => {
+  try {
+    await loadProfile()
+  } catch (error) {
+    console.warn('获取用户资料失败', error)
+  }
+})
+
+/** 跳转移动端编辑资料页（路由名声明在 views/mobile/edit/index.vue）。 */
 function goEdit() {
-  void router.push('/m/edit')
+  const path = pathOfRoute(MOBILE_EDIT_ROUTE)
+  if (path) void router.push(path)
 }
 
 /**
- * 菜单点击：声明了 `path` 的项跳转对应页面（v-meta 见各页面目录），
+ * 菜单点击：声明了 `route` 的项按路由名现取已装配路径，
  * 其余项暂无落地页，点击无动作。
  */
-function goMenu(item: { path?: string }) {
-  if (item.path) void router.push(item.path)
+function goMenu(item: { route?: string }) {
+  if (!item.route) return
+  const path = pathOfRoute(item.route)
+  if (path) void router.push(path)
 }
 
 const shortcuts = [
@@ -85,17 +112,17 @@ const shortcuts = [
   { icon: 'question-o', label: '使用帮助' },
 ] as const
 
-/** 菜单项：`path` 声明落地页（有则点击跳转），无落地页的项省略。 */
+/** 菜单项：`route` 声明落地页（有则点击跳转），无落地页的项省略。 */
 type MenuItem = {
   icon: string
   label: string
   trailing: 'arrow' | 'unbound' | ''
-  path?: string
+  route?: string
 }
 
 const menuItems: readonly MenuItem[] = [
   // 修改密码页：views/mobile/forgot-password/index.vue。
-  { icon: 'lock', label: '修改密码', trailing: 'arrow', path: '/m/forgot-password' },
+  { icon: 'lock', label: '修改密码', trailing: 'arrow', route: MOBILE_FORGOT_PASSWORD_ROUTE },
   // { icon: 'volume-o', label: '系统通知', trailing: 'arrow' },
   // { icon: 'chat-o', label: '意见反馈', trailing: 'arrow' },
   { icon: 'service-o', label: '联系客服', trailing: 'arrow' },
@@ -176,11 +203,18 @@ defineOptions({ name: 'MyPageMobile', layout: 'mobile', mobileFooter: true })
   height: 58px;
   flex: 0 0 58px;
   place-items: center;
+  overflow: hidden;
   border: 2px solid rgb(255 255 255 / 70%);
   border-radius: 50%;
   background: #dceaff;
   color: #4c80df;
   font-size: 30px;
+}
+
+.my-page__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .my-page__details {

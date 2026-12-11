@@ -1,6 +1,6 @@
 // i18n 包的自注册入口。
 //
-// 宿主的依赖发现器（`virtual:cordis-plugins`）只读 `package.json` 的 `./di` 导出并显式
+// 宿主的依赖发现器（宿主真实注册模块（`ui/src/host/registrations.ts`））只读 `package.json` 的 `./di` 导出并显式
 // import 这个文件；类上的 `@Single(CompiletimePlugin)` 因此进 Inversify 元数据，
 // 组合根一次 `getAll(CompiletimePlugin)` 就把它装进启动序列。
 // 宿主 `ui/src/cordis-plugins/` 里不再有 i18n 插件，也没有「先建 vue-i18n 再 bindInstance」

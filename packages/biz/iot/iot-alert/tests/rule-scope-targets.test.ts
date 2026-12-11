@@ -139,6 +139,6 @@ describe('作用产品/设备参与规则执行', () => {
 
     const unknown = harness(null, 'CUSTOM')
     await run(unknown)
-    expect(unknown.facts[0]?.['device.status']).toBe('CUSTOM')
+    expect(unknown.facts[0]?.['device.status']).toBe('UNKNOWN')
   })
 })

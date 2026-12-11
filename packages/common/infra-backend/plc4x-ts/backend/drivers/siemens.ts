@@ -423,6 +423,52 @@ function extractItem(data: Uint8Array, raw: string): ItemPayload {
   return { transportSize, length, bytes: payload.slice(0, needed) }
 }
 
+/**
+ * 拆一条多 item 响应。每个数据项按字对齐：数据字节数为奇数时后面有一个填充字节，
+ * 下一项从偶地址开始。单点读看不到这个填充；多 item 时漏跳会让后面每一项都错位。
+ */
+function extractItems(data: Uint8Array, count: number, label: string): readonly ItemPayload[] {
+  const items: ItemPayload[] = []
+  let cursor = 0
+  for (let index = 0; index < count; index += 1) {
+    const item = extractItem(data.subarray(cursor), `${label} 第 ${index + 1} 项`)
+    items.push(item)
+    const needed =
+      item.transportSize === TRANSPORT_SIZE_BIT ? Math.ceil(item.length / 8) : item.length
+    cursor += S7_ITEM_HEADER_LENGTH + needed
+    if (needed % 2 !== 0) cursor += 1
+  }
+  return items
+}
+
+/** 把一个 S7 数据项还原成与单点 `read()` 完全相同的字节口径。 */
+function decodeItemPayload(request: PlcReadRequest, payload: ItemPayload): Uint8Array {
+  const raw = request.address.raw
+  if (request.bit) {
+    const count = request.bytes
+    if (payload.bytes.length * 8 < count) {
+      throw new PlcError({
+        code: "PROTOCOL_ERROR",
+        message: `S7 位读返回 ${payload.bytes.length} 字节，不够 ${count} 位：${raw}`,
+        detail: { raw, bits: count, bytes: payload.bytes.length },
+      })
+    }
+    const out = new Uint8Array(count)
+    for (let index = 0; index < count; index += 1) {
+      out[index] = ((payload.bytes[index >> 3] ?? 0) >> (index & 7)) & 1
+    }
+    return out
+  }
+  if (payload.bytes.length < request.bytes) {
+    throw new PlcError({
+      code: "PROTOCOL_ERROR",
+      message: `S7 读返回 ${payload.bytes.length} 字节，少于请求的 ${request.bytes}：${raw}`,
+      detail: { raw, requested: request.bytes, received: payload.bytes.length },
+    })
+  }
+  return payload.bytes.slice(0, request.bytes)
+}
+
 /** S7 数据项返回码的中文解释（手册 `Data Transport Error Code` 一表）。 */
 function describeReturnCode(code: number): string {
   switch (code) {
@@ -676,6 +722,142 @@ export class SiemensSession implements PlcSession {
     const messageId = this.nextMessageId()
     const response = await this.exchange(jobFrame(messageId, parameter, data.toBytes()), "S7 写")
     parseS7Response(response, "S7 写", messageId, S7_FUNCTION_WRITE)
+  }
+
+  /**
+   * 一条 Read 作业最多塞多少个变量项。
+   *
+   * 参数区 = 2 字节（功能码 + 项数）+ 12 字节/项。240 字节 PDU 扣掉 TPKT/COTP/S7 头
+   * 后余 221，16 项正好 194 字节，再多项就会顶到响应数据区。
+   */
+  private static readonly MAX_ITEMS_PER_JOB = 16
+
+  /**
+   * 协议层批量读：一条 S7 Read 作业携带多个变量项。
+   *
+   * S7 的 Read 服务本来就是多 item 的（参数区第二字节即项数），单点读只是 count=1
+   * 的特例。这里按 PDU 数据量与项数分批，每批一次 `transport.transact`，
+   * 返回顺序与入参一致。单项超过单帧上限时独占一批（与既有单点读口径相同）。
+   */
+  async readMany(requests: readonly PlcReadRequest[]): Promise<readonly Uint8Array[]> {
+    if (requests.length === 0) return []
+    await this.ensureConnected()
+    const results: Uint8Array[] = new Array(requests.length)
+    let cursor = 0
+    while (cursor < requests.length) {
+      const batch: { request: PlcReadRequest; index: number }[] = []
+      let used = 0
+      while (cursor < requests.length) {
+        const request = requests[cursor]
+        if (request === undefined) break
+        // 位读响应按打包字节算；数据项按字对齐，奇数长度要补一个字节。
+        // 每个额外 item 还要多占 12 字节参数区，不能只按数据区算 PDU 预算。
+        const needed = request.bit ? Math.ceil(request.bytes / 8) : request.bytes
+        const cost = needed + S7_ITEM_HEADER_LENGTH + 12 + (needed % 2 === 0 ? 0 : 1)
+        if (
+          batch.length > 0 &&
+          (batch.length >= SiemensSession.MAX_ITEMS_PER_JOB ||
+            used + cost > SIEMENS_CAPABILITIES.maxBytesPerRequest)
+        ) {
+          break
+        }
+        batch.push({ request, index: cursor })
+        used += cost
+        cursor += 1
+      }
+      const parameter = new FrameBuilder().u8s(S7_FUNCTION_READ, batch.length)
+      for (const { request } of batch) {
+        const address = request.address
+        parameter.bytes(
+          buildItem({
+            areaCode: areaCodeOf(address),
+            db: address.db ?? 0,
+            byteAddress: address.offset,
+            bit: request.bit ? (address.bit ?? 0) : 0,
+            transportSize: request.bit ? 0x01 : 0x02,
+            length: request.bytes,
+          }),
+        )
+      }
+      const messageId = this.nextMessageId()
+      const response = await this.exchange(
+        jobFrame(messageId, parameter.toBytes(), new Uint8Array(0)),
+        "S7 批量读",
+      )
+      const parsed = parseS7Response(response, "S7 批量读", messageId, S7_FUNCTION_READ)
+      const payloads = extractItems(parsed.data, batch.length, "S7 批量读")
+      batch.forEach(({ request, index }, itemIndex) => {
+        const payload = payloads[itemIndex]
+        if (payload === undefined) {
+          throw new PlcError({
+            code: "PROTOCOL_ERROR",
+            message: `S7 批量读响应缺少第 ${itemIndex + 1} 项`,
+          })
+        }
+        results[index] = decodeItemPayload(request, payload)
+      })
+    }
+    return results
+  }
+
+  /** 协议层批量写：一条 S7 Write 作业携带多个变量项，按 PDU 上限分批。 */
+  async writeMany(requests: readonly PlcWriteRequest[]): Promise<void> {
+    if (requests.length === 0) return
+    await this.ensureConnected()
+    let cursor = 0
+    while (cursor < requests.length) {
+      const batch: PlcWriteRequest[] = []
+      let used = 0
+      while (cursor < requests.length) {
+        const request = requests[cursor]
+        if (request === undefined) break
+        if (request.payload.length === 0) {
+          throw new PlcError({
+            code: "INVALID_VALUE",
+            message: `写入 ${request.address.raw} 需要至少 1 字节`,
+          })
+        }
+        const padded =
+          request.payload.length % 2 === 0 ? request.payload.length : request.payload.length + 1
+        const cost = padded + S7_ITEM_HEADER_LENGTH + 12
+        if (
+          batch.length > 0 &&
+          (batch.length >= SiemensSession.MAX_ITEMS_PER_JOB ||
+            used + cost > SIEMENS_CAPABILITIES.maxBytesPerRequest)
+        ) {
+          break
+        }
+        batch.push(request)
+        used += cost
+        cursor += 1
+      }
+      const parameter = new FrameBuilder().u8s(S7_FUNCTION_WRITE, batch.length)
+      for (const request of batch) {
+        const address = request.address
+        parameter.bytes(
+          buildItem({
+            areaCode: areaCodeOf(address),
+            db: address.db ?? 0,
+            byteAddress: address.offset,
+            bit: request.bit ? (address.bit ?? 0) : 0,
+            // 与单点写一致：写项恒按字节解释（长度是字节数），位写覆盖整字节。
+            transportSize: 0x02,
+            length: request.payload.length,
+          }),
+        )
+      }
+      const data = new FrameBuilder()
+      for (const request of batch) {
+        data.u8s(0x00, 0x04).u16be(request.payload.length * 8).bytes(request.payload)
+        if (request.payload.length % 2 !== 0) data.u8(0x00)
+      }
+      const messageId = this.nextMessageId()
+      const response = await this.exchange(
+        jobFrame(messageId, parameter.toBytes(), data.toBytes()),
+        "S7 批量写",
+      )
+      parseS7Response(response, "S7 批量写", messageId, S7_FUNCTION_WRITE)
+    }
   }
 
   private async ensureConnected(): Promise<void> {

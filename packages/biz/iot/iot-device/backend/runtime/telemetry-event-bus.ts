@@ -63,11 +63,30 @@ export interface ObservedEventCommitted {
   readonly data: unknown
 }
 
+/**
+ * 设备连接状态跃迁事件。与遥测批次、原生事件分开：状态是设备级实体属性，
+ * 不绑定具体点位；只有旧状态与新状态不同（上线/离线/心跳丢失切换）时才发出。
+ */
+export interface DeviceStatusChangeEvent {
+  /** `iot_node.id`；规则执行按图节点定位设备。 */
+  readonly nodeId: string
+  readonly deviceId: string
+  /** 节点租户的十进制文本；19 位编号不经过 JS number。 */
+  readonly tenantId: string | null
+  /** 跃迁前的连接状态（ONLINE/OFFLINE/HEARTBEAT_LOST/DATA_ABNORMAL/UNKNOWN）。 */
+  readonly oldStatus: string
+  /** 跃迁后的连接状态。 */
+  readonly newStatus: string
+  readonly atMillis: number
+}
+
 type TelemetryListener = (event: TelemetrySampleEvent) => void
 type ObservedListener = (event: ObservedEventCommitted) => void
+type StatusChangeListener = (event: DeviceStatusChangeEvent) => void
 
 const telemetryListeners = new Set<TelemetryListener>()
 const observedListeners = new Set<ObservedListener>()
+const statusChangeListeners = new Set<StatusChangeListener>()
 
 /** 采集落库成功后调用；无订阅者时不做任何事。 */
 export function emitTelemetrySampleEvent(event: TelemetrySampleEvent): void {
@@ -104,6 +123,27 @@ export function subscribeObservedEventCommitted(listener: ObservedListener): () 
 /** 仅供测试夹具清理订阅表，生产代码不调用。 */
 export function clearTelemetrySampleListeners(): void {
   telemetryListeners.clear()
+}
+
+/** 设备状态跃迁后调用；无订阅者时不做任何事。 */
+export function emitDeviceStatusChangeEvent(event: DeviceStatusChangeEvent): void {
+  for (const listener of [...statusChangeListeners]) {
+    try {
+      listener(event)
+    } catch {
+      // 下游规则执行失败不能影响采集循环；由订阅方自己记录日志。
+    }
+  }
+}
+
+export function subscribeDeviceStatusChangeEvents(listener: StatusChangeListener): () => void {
+  statusChangeListeners.add(listener)
+  return () => statusChangeListeners.delete(listener)
+}
+
+/** 仅供测试夹具清理订阅表，生产代码不调用。 */
+export function clearDeviceStatusChangeListeners(): void {
+  statusChangeListeners.clear()
 }
 
 /** 仅供测试夹具清理订阅表，生产代码不调用。 */

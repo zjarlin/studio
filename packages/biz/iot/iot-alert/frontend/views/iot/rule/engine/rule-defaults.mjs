@@ -39,7 +39,9 @@ export function defaultParamsFor(action) {
     case 'DEVICE_ACTION':
       return {
         target: '',
-        command: 'WRITE_INPUT',
+        command: 'WRITE_PROPERTY',
+        propertyKey: '',
+        methodKey: '',
         value: '',
         requireOnline: true,
         highRisk: true,

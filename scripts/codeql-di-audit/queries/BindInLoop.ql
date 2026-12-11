@@ -4,7 +4,7 @@
  * `bindInstance` 的语义是**替换**（先 `unbind` 同一 token 再绑），所以它在循环里
  * 用等于「期望追加、实际覆盖」：`getAll` 读回时只剩最后一条，而类型检查全绿。
  *
- * 实测症状：`ui/src/router.ts` 以前用
+ * 实测症状：`ui/src/host/routing/index.ts` 以前用
  * `for (const page of catalogPages.values()) ctx.di.bindInstance(Page, page)` 装构建期
  * 页面，N 个页面只剩 1 个 —— 除最后一页外，菜单点进去都 404。改用 `contribute()`。
  *

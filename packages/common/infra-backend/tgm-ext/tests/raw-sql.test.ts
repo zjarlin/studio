@@ -70,6 +70,16 @@ describe('SqlClient.rawSql（sql.js）', () => {
     )
     expect(selected).toEqual([[1, 'first']])
 
+    // 占位符由 rawSql 归一：sql.js 上也接受 PostgreSQL 写法的 $1。
+    expect(await client.rawSql<SelectRow>(
+      `SELECT id, label FROM ${table} WHERE label = $1`,
+      ['first'],
+    )).toEqual([[1, 'first']])
+
+    // 编号占位可以重复使用同一个绑定值。
+    expect(await client.rawSql<readonly [number]>(`SELECT id FROM ${table} WHERE label = ?1 OR label = ?1`, ['first']))
+      .toEqual([[1]])
+
     const transactionSelected = await db.transaction(async ({ sql }) => {
       // `Date` / 布尔走与池上执行器同一份参数归一；sql.js 的 `bind` 不认这两种 JS 值。
       await sql.rawSql(

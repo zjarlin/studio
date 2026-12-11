@@ -20,7 +20,7 @@
 // `feature-package-check` 里变成 `layout ↔ plugin-market` 的成环 —— 所以「市场按钮长在顶栏上」
 // 这句话只能由壳来说，市场那边一行都不用加。
 //
-// 宿主侧只剩一句副作用 `import '@zjarlin/layout/di'`（或由 `virtual:cordis-plugins` 自动导入）；
+// 宿主侧只剩一句副作用 `import '@zjarlin/layout/di'`（或由 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动导入）；
 // 换一个管理后台宿主，这五个插件跟着包走，不用再抄一遍。
 import type { Context } from '@deepseek-ai/cordis'
 import {
@@ -29,6 +29,7 @@ import {
   type CompiletimePluginManifest
 } from '@zjarlin/cordis-ext/frontend'
 import { createPluginMarketRegistration, PluginMarketLauncher } from '@zjarlin/plugin-market'
+import { HOST_LAYOUT_PLUGINS } from '../shared/index.ts'
 import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
 import { pageRuntime } from './page/page-runtime.ts'
@@ -60,19 +61,18 @@ export class LayoutRuntimeCompiletimePlugin extends CompiletimePlugin {
 }
 
 /**
- * 布局扩展条目：把直接依赖包导出的 `./layout-plugin` 装载成市场条目。
+ * 布局扩展条目：把宿主真实注册模块交来的 `./layout-plugin` 装载成市场条目。
  *
- * `virtual:layout-plugins` 由宿主的 `layoutPlugins()` 构建期插件生成，只扫宿主
- * `package.json` 的**直接依赖**里导出 `./layout-plugin` 的包 —— 所以这里拿到的永远是
- * 「这个应用真的装了哪些布局扩展」，本包不列任何具体功能包名。
+ * 清单由宿主的 `ui/src/host/registrations.ts` 显式 import 并绑定到
+ * {@link HOST_LAYOUT_PLUGINS} —— 本包不扫描 `package.json`，也不认识任何具体功能包。
+ * 新增或删除一个布局扩展，变更点就是宿主注册模块里那一条真实 import。
  *
- * **动态 import 而不是顶层 import**：虚拟模块只存在于 Vite 构建期。写成顶层 import 会让
- * `@zjarlin/layout/di` 在单测 / SSR / 别的构建器里一加载就 `Cannot find module`，
- * 而「装载布局扩展」这件事本身只在真实宿主里才发生。生成物里除了这个数组没有别的东西，
- * 拆成独立 chunk 反而让首屏少几个插件的静态权重。
+ * 容器里没有这个 token 时按空清单处理：单测 / SSR / 别的构建器只 import 四个能力包的
+ * `./di` 时也要能解析插件顺序，不能因为缺少宿主数据就抛错。真实宿主的绑定发生在
+ * `applyCompiletimePlugins()` 之前（见 `ui/src/quickstart/application.ts`）。
  *
  * 每条清单的 owner 是它自己的 `./layout-plugin` Fiber，市场因此可以单独装卸；
- * 宿主只负责发现与转换，不列举任何具体功能包。
+ * 宿主只负责登记与转换，不列举任何具体功能包。
  */
 @Single(CompiletimePlugin)
 export class LayoutContributionsCompiletimePlugin extends CompiletimePlugin {
@@ -89,7 +89,7 @@ export class LayoutContributionsCompiletimePlugin extends CompiletimePlugin {
   override readonly dependsOn = [PluginMarketCompiletimePlugin]
 
   override async apply(root: Context): Promise<void> {
-    const { layoutPlugins } = await import('virtual:layout-plugins')
+    const layoutPlugins = root.di.get(HOST_LAYOUT_PLUGINS, { optional: true }) ?? []
     for (const layoutPlugin of layoutPlugins) {
       const name = layoutPlugin.name ?? 'contribution'
       await root.plugin(

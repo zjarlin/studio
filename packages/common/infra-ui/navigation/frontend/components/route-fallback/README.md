@@ -3,7 +3,7 @@
 兜底路由页面：把「页面不存在」「菜单还在装配」「菜单装配失败」三种情况分开显示。
 
 ```ts
-// 宿主 `ui/src/router.ts` 的最后一条（menu 路由是运行期 addRoute 的，首帧必然先落到这里）
+// 宿主 `ui/src/host/routing/index.ts` 的最后一条（menu 路由是运行期 addRoute 的，首帧必然先落到这里）
 { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@zjarlin/navigation/RouteFallback.vue') }
 ```
 

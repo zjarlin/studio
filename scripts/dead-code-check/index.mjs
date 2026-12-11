@@ -98,7 +98,7 @@ export const ENTRY_PATTERNS = [
  * 这些入口在源码树里找不到任何 `import` —— 消费者是生成器与 Vite 插件：
  *   * `./controllers` / `./entities`：`backend-ts/scripts/bundle-{controllers,entities}.ts`
  *     扫宿主的 `dependencies`，谁导出了这个键就把谁 import 进来（少一个 = 端点静默 404）；
- *   * `./di` / `./cordis-plugin`：`virtual:cordis-plugins` 插件读清单后显式 import；
+ *   * `./di` / `./cordis-plugin`：宿主注册模块（`ui/src/host/registrations.ts`）显式 import；
  *   * `./pages`：页面目录插件按清单装载页面包。
  *
  * 只收录**这几条**：不许把「某个包自己的业务子路径」塞进来，那会让死代码换个名字活下去。
@@ -107,9 +107,9 @@ export const ENTRY_EXPORTS = new Map([
   ['./controllers', 'Controller 清单生成器按清单子路径装载（bundle-controllers.ts）'],
   ['./entities', '实体清单生成器按清单子路径装载（bundle-entities.ts）'],
   ['./operations', 'Operations 清单生成器按清单子路径装载（bundle-operations.ts）'],
-  ['./di', '宿主 DI 发现器按清单子路径装载（virtual:cordis-plugins）'],
-  ['./cordis-plugin', '宿主插件发现器按清单子路径装载（virtual:cordis-plugins）'],
-  ['./layout-plugin', '布局插件发现器按清单子路径装载（virtual:layout-plugins）'],
+  ['./di', '宿主真实注册模块按包显式装载（ui/src/host/registrations.ts）'],
+  ['./cordis-plugin', '宿主真实注册模块按包显式装载（ui/src/host/registrations.ts）'],
+  ['./layout-plugin', '宿主真实注册模块按包显式装载（ui/src/host/registrations.ts）'],
   ['./pages', '页面目录插件按清单子路径装载（page-catalog-plugin）']
 ])
 

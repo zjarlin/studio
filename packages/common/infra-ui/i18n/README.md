@@ -52,7 +52,7 @@ ctx.get('host:i18n').registerMessages(flattenMessages(messagesZhCN, 'example'))
 
 ## 宿主侧要做的唯一一件事
 
-**一句都不用写。** 宿主 `ui/src/main.ts` 的第一句静态 import 是 `virtual:cordis-plugins`，
+**一句都不用写。** 宿主 `ui/src/main.ts` 的第一句静态 import 是 宿主真实注册模块（`ui/src/host/registrations.ts`），
 它为每个直接依赖包的 `exports['./di']` 生成一句副作用 import —— 宿主的 `package.json` 里有
 `@zjarlin/i18n`，这一句就存在，`@Single(CompiletimePlugin)` 在模块求值期自己登记。
 宿主 `src/` 里没有插件清单文件，也**不要**为 i18n 加一行（新增能力包同理）。

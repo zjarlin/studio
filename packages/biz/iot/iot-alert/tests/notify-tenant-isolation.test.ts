@@ -13,7 +13,7 @@ import { NotifyRepository } from '../backend/service/notify-repository.ts'
 import { NotifyResolveService } from '../backend/service/notify-resolve-service.ts'
 import { instantMillisOrNull } from '../backend/service/instant.ts'
 import { NotifyPolicyController } from '../backend/controller/notify-policy-controller.ts'
-import { NotifyTemplateTestController } from '../backend/controller/notify-template-test-controller.ts'
+import { NotifyTemplateSendController } from '../backend/controller/notify-template-send-controller.ts'
 import { NotificationDispatcher } from '../backend/service/notification-dispatcher.ts'
 
 /** 超过 JS 安全整数的租户号；任何 `Number()` 都会改变末位。 */
@@ -1088,8 +1088,8 @@ describe('通知端点：事件归属只认访问租户', () => {
   })
 
   test('模板测试端点已注册，匿名请求被拒绝', async () => {
-    const service = { test: async () => ({ ok: true, externalId: null, error: null, rendered: '' }) }
-    const controller = new NotifyTemplateTestController(service as never)
+    const service = { sendTest: async () => ({ ok: true, externalId: null, error: null, rendered: '' }) }
+    const controller = new NotifyTemplateSendController(service as never)
     const path = '/iot/notify-template/test-send'
     const url = `http://route.test${path}`
     let thrown: unknown = null

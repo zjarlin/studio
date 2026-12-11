@@ -1,5 +1,7 @@
 import { spi } from '@ts-grm/sql'
 import type { SqlClient } from '@ts-grm/core'
+import type { PlaceholderStyle } from './contract.ts'
+import { bindSqlPlaceholders } from './sql-placeholders.ts'
 
 /**
  * `SqlClient.rawSql` 的运行时安装器。
@@ -63,6 +65,7 @@ export function installRawSql(
   client: SqlClient,
   rawExecutor?: RawSqlExecutor,
   hooks: RawSqlHooks = {},
+  placeholder?: PlaceholderStyle,
 ): GrmSqlClient {
   const target = client as RawSqlClientImplementation
   if (target.rawSql !== undefined) return target as GrmSqlClient
@@ -74,14 +77,19 @@ export function installRawSql(
       text: string,
       params: readonly unknown[] = [],
     ): Promise<T[]> => {
-      const args = params.map((value) => new spi.Value(value))
+      // 裸 SQL 的占位符在这里归一，调用方不需要读 `connection.placeholder`。
+      // 已经按当前方言写好的 `$n` / `?` 也原样通过，因此既有 SQL 不用改。
+      const bound = placeholder === undefined
+        ? { text, params }
+        : bindSqlPlaceholders(text, params, placeholder)
+      const args = bound.params.map((value) => new spi.Value(value))
       const execute = async (): Promise<T[]> => {
         const rows = rawExecutor === undefined
           ? await client.execute(async () => {
-              return await target.executor.executeStatement(text, args, { kind: 'QUERY' })
+              return await target.executor.executeStatement(bound.text, args, { kind: 'QUERY' })
             })
-          : await rawExecutor.executeStatement(text, args, { kind: 'QUERY' })
-        await hooks.afterStatement?.(text)
+          : await rawExecutor.executeStatement(bound.text, args, { kind: 'QUERY' })
+        await hooks.afterStatement?.(bound.text)
         return rows as T[]
       }
       return hooks.exclusive === undefined

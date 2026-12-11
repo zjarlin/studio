@@ -369,6 +369,11 @@ export interface AssemblyOverviewView {
   activeAlarmCount: number
   /** 活跃告警里的最高级别（归一后为 '1'/'3'/'5'）；无告警为 null。 */
   alarmLevel: string | null
+  /**
+   * 活跃告警按等级分组的条数，按严重度降序（如 `[{level:'3',count:1},{level:'1',count:1}]`）。
+   * 列表徽标按等级分别出标签，避免用最高等级配总数把低等级告警误标成高等级。
+   */
+  alarmLevels: ReadonlyArray<{ readonly level: string; readonly count: number }>
 }
 
 /**

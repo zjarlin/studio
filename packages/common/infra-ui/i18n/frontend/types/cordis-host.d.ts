@@ -18,7 +18,7 @@ import type { HostI18nPort } from '../../shared/index.ts'
 /** 端口在 Cordis 上的完整形状：端口方法 + `value`。 */
 export type CordisI18nPort = HostI18nPort & { readonly value: VueI18nInstance }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'host:i18n': CordisI18nPort
     hostI18n: CordisI18nPort

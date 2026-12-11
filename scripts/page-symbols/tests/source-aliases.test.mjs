@@ -47,9 +47,10 @@ const describeIfHost = fs.existsSync(hostMode) ? test : test.skip
 describeIfHost('真实宿主解析到宿主源码根，包内源码可回落到宿主配置', () => {
   const resolver = createSourceAliasResolver(repositoryRoot, { ts })
   // 断言的是「`@/` 落到宿主 `ui/src/**`」这条别名语义，不是某个具体文件：
-  // `@/config` 已经随配置中心下沉到 `@zjarlin/config-center/host` 一起删掉，写死它会变成
-  // 「文件删了这条测试就红」，而它本来要守的是别名的解析方向。
-  assert.equal(resolver.resolve('@/router', 'ui/src/pages/home/index.vue'), 'ui/src/router.ts')
+  // `@/config` 已经随配置中心下沉到 `@zjarlin/config-center/host` 一起删掉，
+  // 旧的 `@/router` 也已随 `ui/src/router.ts` 删除。这里选 `@/App.vue`，
+  // 它是宿主壳里最稳定的真实文件。
+  assert.equal(resolver.resolve('@/App.vue', 'ui/src/pages/home/index.vue'), 'ui/src/App.vue')
   // 断言的是「精确子入口 + 通配都按包名解析到源码」这条语义：`@ui-kit/locales` 已随
   // 词条表搬进 `@zjarlin/i18n` 而退役，写死它只会变成「文件删了这条测试就红」。
   assert.equal(
@@ -62,8 +63,8 @@ describeIfHost('真实宿主解析到宿主源码根，包内源码可回落到�
   )
   const withHostFallback = createSourceAliasResolver(repositoryRoot, { ts, fallbackConfig: hostMode })
   assert.equal(
-    withHostFallback.resolve('@/router', 'studio/packages/biz/iot/iot-device/frontend/views/iot/assets/index.vue'),
-    'ui/src/router.ts',
+    withHostFallback.resolve('@/App.vue', 'studio/packages/biz/iot/iot-device/frontend/views/iot/assets/index.vue'),
+    'ui/src/App.vue',
   )
 })
 

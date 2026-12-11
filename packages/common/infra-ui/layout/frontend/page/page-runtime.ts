@@ -31,7 +31,7 @@ export class PageContributions extends Service {
   }
 }
 
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     page: PageContributions
   }

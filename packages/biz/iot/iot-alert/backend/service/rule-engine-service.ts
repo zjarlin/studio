@@ -23,6 +23,7 @@ import { emitAlarmEvent } from '../socket-event-bus.ts'
 import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { normalizeAlertLevel } from '../../shared/index.ts'
 import type {
+  RuleActionDsl,
   RuleCompileResult,
   RuleDraft,
   RuleDsl,
@@ -39,6 +40,8 @@ import { RuleCompiler, type CompiledRule } from './rule-compiler.ts'
 import { evaluate, evaluateCondition, evaluateExpression, type EvaluationContext, type EvaluationItem } from './rule-evaluator.ts'
 import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
+import { WorkOrderStore } from './work-order-store.ts'
+import { DefaultDeviceControlPort, type DeviceControlResult } from './device-control-port.ts'
 
 type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 
@@ -65,6 +68,7 @@ export interface RunResult {
 export class RuleEngineService {
   private readonly compiler: RuleCompiler
   private readonly dialect: RuleSql
+  private readonly deviceControl: DefaultDeviceControlPort
 
   constructor(
     @inject(GRM_DB) private readonly db: EngineDb,
@@ -72,9 +76,19 @@ export class RuleEngineService {
     @inject(RuleStore) private readonly store: RuleStore,
     @inject(AlarmEventOutbox) private readonly outbox: AlarmEventOutbox,
     @inject(NotificationDispatcher) private readonly notification: NotificationDispatcher,
+    // 规则设备动作 holder：与 `DefaultNotifyChannelSender` 同一手法 —— 容器构造时
+    // `@inject` 拿到的是同一个 `@Single` 实例，宿主在 HostPorts 阶段 `setDelegate()`
+    // 回填真下发实现；delegate 缺席时 holder 如实回执 NOT_CONFIGURED。
+    //
+    // 不能用 `@unmanaged()` + 自行 `new`：那样引擎手里是裸 holder，与容器单例不是
+    // 同一实例，宿主回填的 delegate 对它不可见，症状是动作一律 NOT_CONFIGURED。
+    // 参数保留可选：独立进程/单测手动构造时省略，兜底一份空 holder。
+    @inject(DefaultDeviceControlPort) deviceControl?: DefaultDeviceControlPort,
+    @inject(WorkOrderStore) private readonly workOrders?: WorkOrderStore,
   ) {
     this.compiler = new RuleCompiler(compilerCatalogView())
     this.dialect = ruleSql(db)
+    this.deviceControl = deviceControl ?? new DefaultDeviceControlPort()
   }
 
   async catalog(tenantId: string | null = null): Promise<RuleFactCatalog> {
@@ -317,7 +331,7 @@ export class RuleEngineService {
         tenantId,
         evaluatedAt,
       })
-      const actionResults: Array<{ actionId: string; action: string; state: string; message?: string }> = []
+      const actionResults: Array<{ actionId: string; action: string; state: string; message?: string; externalRef?: string | null }> = []
       if (result.matched) {
         for (const action of compiled.dsl.then) {
           if (action.action === 'CREATE_ALARM') {
@@ -337,12 +351,11 @@ export class RuleEngineService {
               message: '弹窗/通知动作已由通知策略承载，请在通知策略中配置接收人与渠道',
             })
           } else if (action.action === 'CREATE_WORK_ORDER') {
-            actionResults.push({
-              actionId: action.id,
-              action: action.action,
-              state: 'PLANNED',
-              message: '未装配工单落点',
-            })
+            const workOrder = await this.createWorkOrder(action, context, result.facts, tenantId, version, episode?.id ?? null)
+            actionResults.push({ actionId: action.id, action: action.action, ...workOrder })
+          } else if (action.action === 'DEVICE_ACTION') {
+            const device = await this.executeDeviceAction(action, context, result.facts, tenantId, version, episode?.id ?? null, evaluatedAt)
+            actionResults.push({ actionId: action.id, action: action.action, ...device })
           } else {
             actionResults.push({
               actionId: action.id,
@@ -481,6 +494,131 @@ export class RuleEngineService {
     })
     for (const event of events) emitAlarmEvent(event)
     return events.length
+  }
+
+  /**
+   * 执行设备动作：解析目标 / 点位 / 写入值，过高风险与生效时段约束，再交设备控制
+   * 端口下发。规则包不直接依赖 iot-device 后端：端口缺席回执 `NOT_CONFIGURED`，
+   * 下发终态由端口回填；这里只做规则侧的解析、约束与回执映射。
+   */
+  /**
+   * 「创建工单」动作：渲染标题/描述后写入待办表（OPEN）。
+   *
+   * 幂等口径与告警一致：同一规则 + 设备 + 动作下已有 OPEN/CLAIMED 工单时不再开单，
+   * 回执 IDEMPOTENT；工单关闭后再次触发才允许新单。WorkOrderStore 缺席（独立进程
+   * 未装配）时如实回执 NOT_CONFIGURED，不伪造成功。
+   */
+  private async createWorkOrder(
+    action: RuleActionDsl,
+    context: EvaluationContext,
+    facts: Readonly<Record<string, unknown>>,
+    tenantId: string | null,
+    version: { readonly ruleCode: string; readonly name: string },
+    episodeId: string | null,
+  ): Promise<{ state: string; message?: string; externalRef?: string | null }> {
+    if (this.workOrders === undefined) {
+      return { state: 'NOT_CONFIGURED', message: '未装配工单落点，未执行' }
+    }
+    const params = action.params ?? {}
+    const title = renderTemplate(params.title, context, facts, {
+      ruleCode: version.ruleCode,
+      ruleName: version.name,
+    }).trim()
+    if (title.length === 0) {
+      return { state: 'REJECTED', message: '工单标题模板渲染后为空，未创建工单' }
+    }
+    const description = renderTemplate(params.description, context, facts, {
+      ruleCode: version.ruleCode,
+      ruleName: version.name,
+    })
+    const deviceId = /^\d+$/.test(context.rootObjectId) ? context.rootObjectId : null
+
+    let created: Awaited<ReturnType<WorkOrderStore['createPending']>>
+    try {
+      created = await this.workOrders.createPending({
+        tenantId,
+        ruleCode: version.ruleCode,
+        ruleName: version.name,
+        episodeId,
+        actionId: action.id,
+        deviceId,
+        rootObjectName: context.rootObjectName,
+        title,
+        description: description.trim() === '' ? null : description,
+        priority: typeof params.priority === 'string' ? params.priority : null,
+      })
+    } catch (error) {
+      return { state: 'FAILED', message: `工单创建异常：${errorMessage(error)}` }
+    }
+    return {
+      state: created.idempotent ? 'IDEMPOTENT' : 'SUCCEEDED',
+      externalRef: created.id || null,
+      ...(created.idempotent ? { message: '同对象活动工单已存在，未重复创建' } : {}),
+    }
+  }
+
+  private async executeDeviceAction(
+    action: RuleActionDsl,
+    context: EvaluationContext,
+    facts: Readonly<Record<string, unknown>>,
+    tenantId: string | null,
+    version: { readonly ruleCode: string; readonly name: string },
+    episodeId: string | null,
+    evaluatedAt: string,
+  ): Promise<{ state: string; message?: string; externalRef?: string | null }> {
+    const params = action.params ?? {}
+    const command = typeof params.command === 'string' ? params.command : ''
+    const key = command === 'INVOKE_METHOD' ? params.methodKey : params.propertyKey
+    const deviceId = nonEmptyText(params.target) ?? context.rootObjectId
+
+    if (command !== 'WRITE_PROPERTY' && command !== 'INVOKE_METHOD') {
+      return { state: 'REJECTED', message: `不支持的设备动作命令：${command || '(未选择)'}` }
+    }
+    if (!nonEmptyText(key)) {
+      return { state: 'REJECTED', message: command === 'WRITE_PROPERTY' ? '缺少属性标识' : '缺少方法标识' }
+    }
+    if (params.highRisk === true && params.confirmed !== true) {
+      return { state: 'REJECTED', message: '高风险设备动作尚未人工确认，未下发' }
+    }
+    if (!withinEffectiveHour(params.startHour, params.endHour)) {
+      return { state: 'BLOCKED', message: '当前不在动作生效时段内，未下发' }
+    }
+
+    const renderedValue = renderTemplate(params.value, context, facts, {
+      ruleCode: version.ruleCode,
+      ruleName: version.name,
+    })
+    // 写入值模板留空时回退本次命中事实的 value，与表单占位提示一致。
+    // 模板渲染恒为文本，落到数值 / 布尔点位前先把可数字化的标量归一回去；
+    // 编码层要求 number / boolean，字符串数字会被协议层判「类型需要数字」拒绝。
+    const value = normalizeControlValue(renderedValue === '' ? facts.value : renderedValue)
+
+    // 幂等键必须区分本轮求值批次：episode 按（规则版本 + 根对象）复用同一行，
+    // 跨触发批次恒定；而写入值 / 装配 revision 随批次变化，摘要随之不同。只靠
+    // episodeId + 动作拼键，下一次下发会撞上历史记录被设备包判为「不同命令」。
+    // 第四段取本轮求值时刻（与 episode、执行记录同一审计时刻），保证每次独立下发
+    // 拿到独立幂等键；设备包仍对同一请求的重投做去重短路。
+    const requestKey = `${version.ruleCode}:${episodeId ?? context.rootObjectId}:${action.id}:${evaluatedAt}`
+    let controlResult: DeviceControlResult
+    try {
+      controlResult = await this.deviceControl.control({
+        tenantId,
+        deviceId,
+        command,
+        key: String(key),
+        value,
+        requireOnline: params.requireOnline !== false,
+        requestKey,
+      })
+    } catch (error) {
+      return { state: 'FAILED', message: `设备动作执行异常：${errorMessage(error)}` }
+    }
+    const actionResult: { state: string; message?: string; externalRef?: string | null } = {
+      state: controlResult.state,
+      externalRef: controlResult.externalRef ?? null,
+    }
+    if (controlResult.message !== undefined) actionResult.message = controlResult.message
+    return actionResult
   }
 
   /**
@@ -701,9 +839,9 @@ export class RuleEngineService {
     const rowLimit = b.add(limit)
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
-      // 规则目录里的 `device.status` 是连接/业务状态（ONLINE/OFFLINE/UNKNOWN），
-      // 对应 `iot_device.device_status`；`iot_device.status` 是启用状态整数，
-      // 两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
+      // 规则目录里的 `device.status` 是连接状态（ONLINE/OFFLINE/HEARTBEAT_LOST/
+      // DATA_ABNORMAL，空值/脏值归一为 UNKNOWN），对应 `iot_device.device_status`；
+      // `iot_device.status` 是启用状态整数，两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
       + `d.device_status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
       + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
@@ -931,17 +1069,18 @@ function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: strin
 }
 
 /**
- * 设备连接状态归一：`iot_device.device_status` 存 ONLINE/OFFLINE 等文本，
- * 历史数据里也可能出现 1/0/2 或 RUNNING。在线/离线映射与 JVM
- * `RuleQueryService.normalizeStatus` 一致；NULL 与空串统一归入规则目录声明的
- * UNKNOWN，避免执行事实出现编辑器无法表达的枚举值。
+ * 设备连接状态归一：`iot_device.device_status` 存 ONLINE/OFFLINE/HEARTBEAT_LOST/
+ * DATA_ABNORMAL 等文本。历史数据里也可能出现 1/0/2 或 RUNNING；在线/离线映射与
+ * JVM `RuleQueryService.normalizeStatus` 一致。NULL、空串与目录外历史值归入
+ * UNKNOWN，避免执行事实出现编辑器无法表达的业务状态。
  */
 function normalizeDeviceStatus(value: unknown): string {
   if (value === null || value === undefined) return 'UNKNOWN'
   const text = String(value).toUpperCase()
   if (text === '1' || text === 'RUNNING' || text === 'ONLINE') return 'ONLINE'
   if (text === '0' || text === '2' || text === 'OFFLINE') return 'OFFLINE'
-  return text === '' ? 'UNKNOWN' : text
+  if (text === 'HEARTBEAT_LOST' || text === 'DATA_ABNORMAL') return text
+  return 'UNKNOWN'
 }
 
 function nullableText(value: unknown): string | null {
@@ -1216,7 +1355,7 @@ export function renderTemplate(
     ruleCode: rule?.ruleCode ?? '',
     ruleName: rule?.ruleName ?? '',
   }
-  return text.replace(/\$\{([A-Za-z0-9_.]+)\}/g, (whole, key: string) => {
+  return text.replace(/\$\{([A-Za-z0-9_.-]+)\}/g, (whole, key: string) => {
     const value = values[key]
     return value === undefined || value === null ? whole : String(value)
   })
@@ -1228,4 +1367,55 @@ function firstError(result: RuleCompileResult): string {
 
 function validationError(message: string): Error {
   return new Error(message)
+}
+
+/** 非空文本：空白串与 null/undefined 都视为未填。 */
+function nonEmptyText(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
+
+/** 十进制数字字面量（含负号、小数、指数），不含 NaN / Infinity 与千分位。 */
+const CONTROL_NUMBER_LITERAL = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+
+/**
+ * 规则动作写入值归一：模板渲染与事实回落都可能是文本，而协议编码层对整数 / 浮点 /
+ * 布尔点位要求原生 number / boolean。这里把看起来就是数字或布尔的字符串还原成标量，
+ * 其余（带占位符未替换、字符串点位取值等）保持原样，交给下发侧按点位类型校验。
+ */
+export function normalizeControlValue(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  const text = value.trim()
+  if (text === '') return value
+  if (text === 'true') return true
+  if (text === 'false') return false
+  if (CONTROL_NUMBER_LITERAL.test(text)) {
+    const number = Number(text)
+    if (Number.isFinite(number)) return number
+  }
+  return value
+}
+
+/** 解析生效时段小时；非法值返回 null。 */
+function effectiveHour(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  const hour = Number(value)
+  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : null
+}
+
+/**
+ * 生效时段判断（UTC 墙钟小时）。起止任一为空表示全天；起止交叉（start > end）
+ * 按跨零点处理。
+ */
+function withinEffectiveHour(startHour: unknown, endHour: unknown): boolean {
+  const start = effectiveHour(startHour)
+  const end = effectiveHour(endHour)
+  if (start === null || end === null) return true
+  const now = new Date().getUTCHours()
+  return start <= end ? now >= start && now <= end : now >= start || now <= end
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

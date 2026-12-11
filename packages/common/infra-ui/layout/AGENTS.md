@@ -41,12 +41,12 @@
 
 ## 内核插件（`frontend/di.ts`）
 
-五个插件全部住在本包，宿主只写一句 `import '@zjarlin/layout/di'`（或由 `virtual:cordis-plugins` 自动导入）：
+五个插件全部住在本包，宿主只写一句 `import '@zjarlin/layout/di'`（或由 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动导入）：
 
 | 插件 | 做什么 |
 | --- | --- |
 | `布局运行时` | 只发布 `ctx.page` 页面查询接缝（`pageRuntime`）；扩展点不需要运行时服务 |
-| `布局扩展` | 把依赖包导出的 `./layout-plugin`（`virtual:layout-plugins`）投影成市场条目 |
+| `布局扩展` | 把依赖包导出的 `./layout-plugin`（宿主真实注册模块（`ui/src/host/registrations.ts`））投影成市场条目 |
 | `插件市场入口` | `contribute()` 一条 `LayoutHeaderContribution`（`PluginMarketLauncher`，`order: 120`） |
 | `顶栏菜单搜索` | `contribute()` 一条 `LayoutHeaderContribution`（`MenuSearchHeader`，`order: 90`）；`MenuSearch` 组件此前全仓 0 处挂载，`Ctrl/Cmd+K` 从未生效 |
 | `顶栏主题切换` | `contribute()` 一条 `LayoutHeaderContribution`（`ThemeToggle`，`order: 130`）；这条以前写死在 `ShellHeader.vue` 模板里 |
@@ -55,7 +55,7 @@
 
 1. **依赖方向只能是「壳认识市场，市场不认识壳」。** `@zjarlin/plugin-market` 是本包 peer；反过来
    （市场 import `LayoutHeaderContribution`）就是 `feature-package-check` 里的 `layout ↔ plugin-market` 成环。
-2. **`virtual:layout-plugins` 用动态 `await import()`。** 虚拟模块只存在于 Vite 构建期；顶层 import
+2. **宿主真实注册模块（`ui/src/host/registrations.ts`） 用动态 `await import()`。** 虚拟模块只存在于 Vite 构建期；顶层 import
    会让 `@zjarlin/layout/di` 在单测 / SSR / 别的构建器里一加载就 `Cannot find module`。
    生成物里只有那个数组，拆成独立 chunk 反而让首屏少几个插件的静态权重。
 3. **`vant` 是 peer，不是 dependency。** 组件库必须与页面共用同一份实例，本包自己再装一份会造出

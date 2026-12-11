@@ -32,6 +32,7 @@ import {
   toPluginCategory,
 } from "./index.ts";
 import {
+  HOST_CORDIS_PLUGINS,
   MarketPluginStarter,
   marketStarterManifest,
   PluginRegistryGate,
@@ -199,25 +200,22 @@ export class VueMountCompiletimePlugin extends CompiletimePlugin {
 }
 
 /**
- * 功能包插件：装载直接依赖包自注册的 Cordis 插件、`MarketPluginStarter` 与市场内置条目。
+ * 功能包插件：装载宿主真实注册模块交来的 Cordis 插件、`MarketPluginStarter` 与市场内置条目。
  *
- * 三件事全是**市场包自己的知识**：`virtual:cordis-plugins` 是「这个应用装了哪些功能包」的
- * 投影（由宿主 `vite.config.ts` 的 `cordisPlugins()` 读**宿主** `package.json` 生成），
+ * 三件事全是**市场包自己的知识**：`./di` 的副作用导入把注解 provider 登记进容器，
  * `getAll(MarketPluginStarter)` 与 `installBuiltIns()` 操作的是本包的 `PluginMarket`。
- * 宿主那 60 行只是把它们串起来，换一个装了 `./di` 的宿主还得抄一遍。
+ * 宿主只负责把真实 import 的结果绑定到 {@link HOST_CORDIS_PLUGINS}。
  *
- * ## `virtual:cordis-plugins` 的两半分开求值
+ * ## 两半分别在什么时候求值
  *
- * 这个虚拟模块有两半：
- *   1. **副作用**：为每个直接依赖包的 `exports['./di']` 生成一句 `import '<abs>/di'`，
- *      而 `@Single` 就在那一刻登记。它必须早于 `new InversifyUi()` —— 桥接构造时
- *      把已登记的元数据一次性装进容器，之后再登记只是在数组里追加，容器不会回头再读
- *      （症状：服务名都在，容器里空的；业务插件一个都没装上）。所以那一句静态 import
- *      留在组合根 `ui/src/main.ts`，**不能**挪到这里（包在宿主之后才被求值）。
- *   2. **数据**：`cordisPlugins` 这个数组。它在 `apply()` 里**动态** `await import()`：
- *      模块早已被第 1 步求值过，这里只是拿缓存里的命名空间，不是「晚一步登记的副作用」。
- *      动态而不是顶层，是为了让本包的 DI 入口在没有 Vite 的场合（单测、SSR、别的
- *      构建器）仍能加载 —— 与 `@zjarlin/layout/di` 取 `virtual:layout-plugins` 同一口径。
+ *   1. **副作用**：`ui/src/host/registrations.ts` 顶部为每个直接依赖包的
+ *      `exports['./di']` 写一句真实 `import`，`@Single` 就在那一刻登记。它必须早于
+ *      `new InversifyUi()` —— 桥接构造时把已登记的元数据一次性装进容器，之后再登记
+ *      只是在数组里追加，容器不会回头再读（症状：服务名都在，容器里空的；业务插件一个
+ *      都没装上）。
+ *   2. **数据**：`cordisPlugins` 数组由同一个注册模块显式 import 每个 `./cordis-plugin`
+ *      后绑定到容器。`apply()` 里同步读；容器没有绑定时按空清单处理，单测 / SSR /
+ *      别的构建器仍能加载本包的 DI 入口。
  *
  * ## 为什么必须 `final`
  *
@@ -226,9 +224,10 @@ export class VueMountCompiletimePlugin extends CompiletimePlugin {
  * `dependsOn`，现在由阶段语义表达。
  *
  * 不再 `dependsOn: [宿主的路由插件]`：那条边原本说明「业务插件的 Vue 组件要
- * 装在路由之后」。路由装进应用由宿主 `router.ts` 在 `after-app` 里**同步 `await`** 完成
- * （`createVuePlugin` 的 Fiber 在那一刻就已经 `apply` 过），`final` 天然晚于它。
- * 写宿主类还会让「包 → 宿主」成为一条上行边，`feature-package-check` 判红。
+ * 装在路由之后」。路由装进应用由宿主的 `ui/src/host/routing` 在 `after-app` 里
+ * **同步 `await`** 完成（`createVuePlugin` 的 Fiber 在那一刻就已经 `apply` 过），
+ * `final` 天然晚于它。写宿主类还会让「包 → 宿主」成为一条上行边，
+ * `feature-package-check` 判红。
  */
 @Single(CompiletimePlugin)
 export class FeaturePluginsCompiletimePlugin extends CompiletimePlugin {
@@ -252,7 +251,7 @@ export class FeaturePluginsCompiletimePlugin extends CompiletimePlugin {
   override readonly dependsOn = [VueMountCompiletimePlugin];
 
   override async apply(root: Context): Promise<void> {
-    const { cordisPlugins } = await import("virtual:cordis-plugins");
+    const cordisPlugins = root.di.get(HOST_CORDIS_PLUGINS, { optional: true }) ?? [];
     for (const plugin of cordisPlugins) await root.plugin(plugin);
     for (const starter of root.di.getAll(MarketPluginStarter)) {
       await root.plugin(createPluginMarketRegistration(marketStarterManifest(starter)));

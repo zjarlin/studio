@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis"
 import { ACQUISITION, IOT_DEVICE_SERVICE, type AcquisitionService, type IotDeviceService } from "../shared/index.ts"
 
-declare module "@deepseek-ai/cordis" {
+declare module "@deepseek-ai/cordis/lib/types/context" {
   interface Context {
     [ACQUISITION]: AcquisitionService
     [IOT_DEVICE_SERVICE]: IotDeviceService

@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import type { OrmSession } from '@zjarlin/grm-db/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { OrmSession } from '@zjarlin/tgm-ext/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
+import { rawSqlOf } from './support/sqlite-raw-db.ts'
 import {
   clearTelemetrySampleListeners,
   subscribeTelemetrySampleEvents,
@@ -19,8 +20,9 @@ import {
  * 报文重复到达」变成双份历史或 latest 回退。
  */
 
-function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction'>; raw: Database } {
+function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction' | 'client'>; raw: Database } {
   const raw = new Database(':memory:')
+  const rawSql = rawSqlOf(raw)
   raw.run(`CREATE TABLE iot_device (
     id INTEGER PRIMARY KEY, device_key TEXT, tenant_id INTEGER,
     deleted INTEGER NOT NULL DEFAULT 0
@@ -51,8 +53,9 @@ function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction'>; raw: D
     identifier TEXT NOT NULL, sampled_at TIMESTAMP NOT NULL, value TEXT, raw_value TEXT,
     quality TEXT NOT NULL, error TEXT, PRIMARY KEY (binding_id, identifier)
   )`)
-  const db: Pick<Db, 'dialect' | 'query' | 'transaction'> = {
+  const db: Pick<Db, 'dialect' | 'query' | 'transaction' | 'client'> = {
     dialect: () => 'sqlite',
+    client: () => ({ rawSql }),
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
       if (/^\s*select/i.test(text) || /\breturning\b/i.test(text)) {
         const rows = raw.query(text).all(...(params as never[])) as R[]
@@ -62,12 +65,7 @@ function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction'>; raw: D
       return { rows: [] as R[], rowCount: result.changes }
     },
     transaction: async <R>(work: (session: OrmSession) => Promise<R>) => {
-      const session: OrmSession = {
-        query: db.query,
-        get sql(): never {
-          throw new Error('推送入站只走 session.query()')
-        },
-      }
+      const session: OrmSession = { query: db.query, sql: { rawSql } as never }
       raw.run('BEGIN')
       try {
         const result = await work(session)
@@ -78,7 +76,7 @@ function memoryDb(): { db: Pick<Db, 'dialect' | 'query' | 'transaction'>; raw: D
         throw error
       }
     },
-  } as Pick<Db, 'dialect' | 'query' | 'transaction'>
+  } as Pick<Db, 'dialect' | 'query' | 'transaction' | 'client'>
   return { db, raw }
 }
 

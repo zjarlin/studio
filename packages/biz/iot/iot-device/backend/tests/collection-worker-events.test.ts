@@ -221,6 +221,7 @@ function harness(options: {
   const readCalls = { count: 0 }
   const store = {
     active: async () => [options.activeAssembly ?? active()],
+    reconcileOffline: async () => 0,
     checkpoints: async () => options.checkpoint === undefined
       ? new Map()
       : new Map([[options.checkpoint.connectionId, options.checkpoint]]),

@@ -23,6 +23,9 @@
 
 `Db.client()` 与事务会话的 `session.sql` 都带 `rawSql(sql, params)`：原生 SQL 回**数组行**，
 写语句回 `[]`。它由驱动构造客户端时安装，因为上游 `SqlClient` 只是接口、没有可打的 prototype。
+`rawSql` 的占位符是方言中立的：写裸 `?` 或编号 `?1` / `$1` 即可，驱动在边界上归一，
+调用方不读 `db.connection().placeholder`。SQL 方言函数仍由端口或片段构造器生成，见
+[`docs/raw-sql.md`](docs/raw-sql.md)。
 
 裸 ts-grm 客户端有两个入口，共用同一份代理（`backend/sql-client-handle.ts`）：
 没有构造器的位置用根入口常量 `sqlClient`（`import { sqlClient } from '@zjarlin/tgm-ext'`），
@@ -56,10 +59,11 @@
 `tryLock` 的 `null` 语义与两种方言实现要点，见
 [`docs/connection-and-locking.md`](docs/connection-and-locking.md)。
 
-## 两处方言归一：都不许在调用点各写一份
+## 三处方言归一：都不许在调用点各写一份
 
 | 归一 | 文件 | 为什么必须在包里 |
 | --- | --- | --- |
+| `rawSql` 的占位符与参数展开 | `backend/sql-placeholders.ts` | PG 要 `$n`、better-sqlite3 只认位置 `?`；编号占位在 SQLite 上还要展开参数 |
 | `like` / `ilike` 的 `escape '\\'` | `backend/like.ts` | SQLite 默认不认反斜杠、PG 默认认 —— 同一份模式两侧给不同结果 |
 | `ORDER BY` 的 `nulls first/last` | `backend/order.ts` + `backend/order-executor.ts` | PG 把 NULL 当最大、SQLite 当最小 —— 同一个 `?orderBy=` 两侧给不同第一页 |
 

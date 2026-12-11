@@ -147,7 +147,7 @@ export class Bus extends Service {
   }
 }
 
-declare module "@deepseek-ai/cordis" {
+declare module "@deepseek-ai/cordis/lib/types/context" {
   interface Context {
     bus: Bus
   }

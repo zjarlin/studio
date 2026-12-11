@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { InversifyUi, CompiletimePlugin, resolveCompiletimePluginOrder } from '@zjarlin/cordis-ext/frontend'
 // **静态 import 是本测试的前提**：`@Single` 在模块求值时把 provider 写进全局登记表，
 // 而 `new InversifyUi()` 只读构造那一刻的表。宿主的顺序也是这样 ——
-// `virtual:cordis-plugins` 显式导入所有 `./di` 之后，组合根才 `root.plugin(InversifyUi)`。
+// 宿主真实注册模块（`ui/src/host/registrations.ts`） 显式导入所有 `./di` 之后，组合根才 `root.plugin(InversifyUi)`。
 // （反向顺序的后果见最后一条测试：插件静默消失，没有任何报错。）
 import { I18nCompiletimePlugin } from '../frontend/di.ts'
 import { HOST_I18N } from '../shared/index.ts'

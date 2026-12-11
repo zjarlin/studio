@@ -49,13 +49,18 @@ const selectedFact = computed(() => props.facts.find((fact) => fact.code === exp
 const unary = computed(() => ['IS_NULL', 'IS_NOT_NULL'].includes(expression.value.operator ?? ''))
 const setOperator = computed(() => ['IN', 'NOT_IN'].includes(expression.value.operator ?? ''))
 /** ENUM 事实只从目录声明的 enumValues 里选，显示中文标签、存英文码。 */
-const ENUM_LABELS: Record<string, string> = { ONLINE: '在线', OFFLINE: '离线', UNKNOWN: '未知' }
+const ENUM_LABELS: Record<string, string> = {
+  ONLINE: '在线',
+  OFFLINE: '离线',
+  HEARTBEAT_LOST: '心跳丢失',
+  DATA_ABNORMAL: '数据异常',
+}
 const enumOptions = computed(() => selectedFact.value?.dataType === 'ENUM'
   ? (selectedFact.value?.enumValues ?? []).map((value) => ({ value, label: ENUM_LABELS[value] ?? value }))
   : [])
 const enumSelection = computed(() => setOperator.value
   ? (expression.value.values ?? []).map(String)
-  : (expression.value.right === undefined || expression.value.right === null ? [] : [String(expression.value.right)]))
+  : (expression.value.right === undefined || expression.value.right === null ? '' : String(expression.value.right)))
 const displayValue = computed(() => setOperator.value
   ? (expression.value.values ?? []).join(', ')
   : String(expression.value.right ?? ''))

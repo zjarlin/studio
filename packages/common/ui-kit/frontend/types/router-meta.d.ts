@@ -17,7 +17,7 @@ declare module 'vue-router' {
     /**
      * 公开页面：不挂登录后的会话壳，也不做登录拦截。移动业务布局本身不表示公开。
      * 读：`ui/src/App.vue`（`RouterView v-if="route.meta.public"`）、
-     * `ui/src/router.ts` 的 `beforeEach`。
+     * `ui/src/host/routing/index.ts` 的 `beforeEach`。
      */
     public?: boolean
     /**
@@ -29,12 +29,12 @@ declare module 'vue-router' {
     /**
      * 侧栏/页签标题的 **i18n 键**（不是文案本身，例如 `'account.login'`）。
      * 读：`@zjarlin/layout` 的 `useLayoutSession`、`usePageTabs`、
-     * `ui/src/router.ts` 的 `homePage`。
+     * `ui/src/host/routing/index.ts` 的 `homePage`。
      */
     titleKey?: string
     /**
      * 页签图标名（Iconify 名；缺省时 `usePageTabs` 回落成 `'page'`）。
-     * 读：`@zjarlin/layout` 的 `usePageTabs`、`ui/src/router.ts` 的 `homePage`。
+     * 读：`@zjarlin/layout` 的 `usePageTabs`、`ui/src/host/routing/index.ts` 的 `homePage`。
      */
     icon?: string
     /**

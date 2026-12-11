@@ -8,13 +8,13 @@
 // `@inject(HOST_REQUEST_CLIENT)`），前端那几个是「端口绑定 + 装进 Vue」的内核插件。
 //
 // `exports['./di']` 只能有一条，所以包根 `di.ts` 把两边都 re-export 出来：
-// `virtual:cordis-plugins` 读导出表，一次 import 就同时见到这两批 `@Single`。
+// 宿主真实注册模块（`ui/src/host/registrations.ts`） 读导出表，一次 import 就同时见到这两批 `@Single`。
 // 千万不要把某一侧藏进另一侧 —— 他们的装配条件不同（本文件要求请求端口已绑，
 // 前端插件只要求容器存在）。
 //
 // 请求门面本身已拆成独立包 `@zjarlin/http`（`./contract` 端口 / `./client` axios 实现），
 // 本包只消费 `HOST_REQUEST_CLIENT` 契约。但登录页被独立预览与 sidecar 复用，页面不能直接持有
-// 模块级请求单例，所以这里给出一份可被 `virtual:cordis-plugins` 自动装载的实现：
+// 模块级请求单例，所以这里给出一份可被 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动装载的实现：
 // 宿主装上本包，`useService` 就有东西可用。
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'

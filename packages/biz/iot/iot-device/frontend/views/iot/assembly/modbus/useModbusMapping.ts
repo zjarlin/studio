@@ -24,7 +24,13 @@ export function useModbusMapping(
   connections: Ref<ConnectionConfiguration[]>,
   bindings: Ref<PropertyConfiguration[]>,
   /** 实例已绑定唯一连接时，新草稿直接沿用，不再逐行选择。 */
-  fixedConnectionId: Ref<string | undefined> = ref(undefined)
+  fixedConnectionId: Ref<string | undefined> = ref(undefined),
+  /**
+   * 点位 key → 交互实例节点 id。新建绑定必须带上它：后端唯一性校验
+   * `compileAssemblyPlan()` 要求每条 properties 的 `id` 非空且互不重复，
+   * 与 GenericPoints.createBinding() 从 `context.view.interactions` 取 id 同源。
+   */
+  interactionIdOf: (key: string) => string | undefined = () => undefined
 ) {
   const drafts = reactive<Record<string, MappingDraft>>({})
   const binding = (key: string) => bindings.value.find((item) => item.key === key)
@@ -69,6 +75,9 @@ export function useModbusMapping(
     address.dataType = row.property.schema.type === 'boolean' ? 'BOOL' : 'INT'
     row.address = address
     row.error = ''
+    // 草稿已经是「有未保存修改」：此后每次改动都会 commit，未落绑定前保存会
+    // 得到 properties:[]，必须在界面上可见，不能让用户以为地址已经生效。
+    row.edited = true
   }
 
   /**
@@ -116,7 +125,8 @@ export function useModbusMapping(
     try {
       validateRow(row)
       const link = connection(row)
-      if (!link || !row.address) return
+      if (!link) throw new Error('请先为当前实例绑定连接')
+      if (!row.address) throw new Error('请填写寄存器地址')
       const readAddress =
         row.access !== 'write' ? renderProtocolAddress(row.address, link.driverId) : undefined
       const writeAddress =
@@ -124,6 +134,9 @@ export function useModbusMapping(
       const existing = binding(row.property.key)
       const next = {
         ...existing,
+        // 新绑定补交互实例 id：与 GenericPoints.createBinding() 同源，
+        // 否则保存期「属性实例标识不能为空或重复」会把整次保存回滚。
+        id: existing?.id ?? interactionIdOf(row.property.key),
         key: row.property.key,
         connectionId: row.connectionId,
         readAddress,
@@ -138,6 +151,18 @@ export function useModbusMapping(
       row.addressError = ''
     } catch (error) {
       row.error = error instanceof Error ? error.message : String(error)
+    }
+  }
+  /**
+   * 保存前兜底：把仍在内存里的地址草稿统一落成绑定。
+   *
+   * 逐字输入与失焦通常都会触发 commit，但「填了又离开」偶尔只改动了控件内部值、
+   * 没有走到 change 事件；此时草稿有 address 却还没有 binding，保存就会得到
+   * properties:[]。保存前无条件 flush 一次，确保用户看到的值真的能存下来。
+   */
+  function flushDrafts() {
+    for (const row of rows.value) {
+      if (row.address && !binding(row.property.key)) commit(row)
     }
   }
   function bind(row: MappingDraft, id: string) {
@@ -195,6 +220,7 @@ export function useModbusMapping(
     commit,
     changeArea,
     startDraft,
+    flushDrafts,
     validate,
     refreshProperty: (key: string) => {
       const property = properties.value.find((item) => item.key === key)

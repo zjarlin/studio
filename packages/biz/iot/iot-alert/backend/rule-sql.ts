@@ -1,20 +1,20 @@
 /**
- * 规则引擎手写 SQL 的方言适配。
+ * 规则引擎手写 SQL 的 schema 相关表达式。
  *
- * 与 `iot-alert/backend/sql.ts` 同口径但**不跨包 import**：功能包门禁禁止
- * 跨切片直连后端内部文件（feature-package-check 第 5 条），各包持有一份薄的
- * 方言适配器是本项目既有做法（iot-assembly 也是自己一份）。
+ * 占位符由 `tgm-ext` 的 `rawSql` 在边界上归一，本文件不再自己扫描 `?`。
+ * 规则引擎已并入 `iot-alert`，这里与 `backend/sql.ts` 的重复适配器是历史遗留；
+ * 新增代码应优先走 `db.queries()` / `selects()` / `writes()`，只有 JOIN、
+ * 聚合、锁等端口表达不了的语句才保留裸 SQL。
  */
-import { placeholderOf, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
+import { rewriteSqlPlaceholders, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 
 export class RuleBindings {
   private readonly values: unknown[] = []
 
-  constructor(private readonly style: ReturnType<Db['connection']>['placeholder']) {}
-
   add(value: unknown): string {
     this.values.push(value)
-    return placeholderOf(this.style, this.values.length)
+    // 方言中立：`rawSql` 在边界上把 `?` 归一成 PostgreSQL 的 `$n`。
+    return '?'
   }
 
   get bindings(): readonly unknown[] {
@@ -34,30 +34,12 @@ export class RuleSql {
   }
 
   bindings(): RuleBindings {
-    return new RuleBindings(this.db.connection().placeholder)
+    return new RuleBindings()
   }
 
+  /** 把 `?` 占位符整体改写成当前连接风格；规则只有 `tgm-ext` 一份。 */
   sql(statement: string): string {
-    const style = this.db.connection().placeholder
-    if (style === 'positional') return statement
-    let index = 0
-    let out = ''
-    let quoted = false
-    for (let at = 0; at < statement.length; at += 1) {
-      const char = statement[at]
-      if (char === "'") {
-        if (quoted && statement[at + 1] === "'") {
-          out += "''"
-          at += 1
-          continue
-        }
-        quoted = !quoted
-        out += char
-        continue
-      }
-      out += char === '?' && !quoted ? placeholderOf(style, ++index) : char
-    }
-    return out
+    return rewriteSqlPlaceholders(statement, this.db.connection().placeholder)
   }
 
   jsonText(column: string): string {
@@ -80,7 +62,7 @@ export class RuleSql {
    * 写侧/告警链路的精确归属谓词：只命中与访问租户完全相等的行。
    *
    * 空租户只命中 NULL 行；非十进制租户恒假且不绑定参数。SQLite 用 CAST
-   * 文本比较，19 位租户号不经过 JavaScript 的 Number。
+   * 文本比较，19 位租户号不经过 JavaScript 的 Number。`alias` 是表名或别名。
    */
   exactTenantOf(alias: string, tenant: string | null, b: RuleBindings): string {
     const column = `${alias}.tenant_id`
@@ -115,6 +97,20 @@ export class RuleSql {
   /** 时间窗口的绑定值：SQLite 写整数毫秒，PG 写 ISO 文本。 */
   timeValue(millis: number): string | number {
     return this.isSqlite ? millis : new Date(millis).toISOString()
+  }
+
+  /** 无时区 timestamp 列 → UTC 墙钟文本（PG 专用）；SQLite 保持原列由业务侧处理。 */
+  timestampText(column: string): string {
+    if (this.isSqlite) return column
+    return `to_char(${column}, 'YYYY-MM-DD HH24:MI:SS.US') AS ${column}`
+  }
+
+  /** 时间读侧统一转 ISO 文本：PG 给 Date、SQLite 给毫秒整数或文本。 */
+  timeText(value: unknown): string | null {
+    if (value === null || value === undefined) return null
+    if (value instanceof Date) return value.toISOString()
+    if (typeof value === 'number') return new Date(value).toISOString()
+    return String(value)
   }
 }
 

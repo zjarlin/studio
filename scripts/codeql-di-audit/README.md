@@ -41,7 +41,7 @@ token **必须是抽象类**而不是 `interface`：`interface` 编译后被擦�
 | 3 | `BindInLoop.ql` | 循环里 `bindInstance(...)`。`bindInstance` 是**替换**语义，循环用等于「期望追加、实际覆盖」，`getAll` 只剩最后一条 |
 | 4 | `SameTokenAcrossFiles.ql` | 同一 token 在多个文件里 `bindInstance`，后装配的会解掉先装配的。每组都要人工确认是「覆盖」还是「追加」 |
 
-第 3 条是实测出来的真缺陷：`ui/src/router.ts` 曾用
+第 3 条是实测出来的真缺陷：`ui/src/host/routing/index.ts` 曾用
 `for (const page of catalogPages.values()) ctx.di.bindInstance(Page, page)` 装构建期页面，
 N 个页面只剩 1 个——除最后一页外，菜单点进去都 404，而类型检查全绿。
 

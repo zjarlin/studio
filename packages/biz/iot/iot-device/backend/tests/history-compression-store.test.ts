@@ -328,6 +328,32 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
     ).all() as { device_node_id: string; n: number }[]
     expect(perDevice.map((row) => row.n)).toEqual([2, 2])
   })
+
+  test('大批次按上限切块写入，同批重复点位保留最后一条', async () => {
+    // 多值 INSERT 一次最多 500 行，601 个点必然跨块；latest 的 ON CONFLICT
+    // 在同一条语句里两次命中 property_id 会直接报错（PG/SQLite 都是），
+    // 所以同批重复点位必须先按「后写覆盖前写」收敛，不能原样塞进 VALUES。
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const now = Date.now()
+    const batch: PropertySample[] = []
+    for (let index = 0; index < 601; index += 1) {
+      batch.push({
+        propertyId: `p${index}`, key: `k${index}`, value: index, rawValue: index,
+        quality: 'OK', sourceTimeMillis: BASE + index * 1_000,
+      })
+    }
+    batch.push({
+      propertyId: 'p0', key: 'k0', value: 999, rawValue: 999,
+      quality: 'OK', sourceTimeMillis: BASE + 999_000,
+    })
+
+    expect(await store.append(view(), 'c1', batch, now, 0)).toBe(true)
+    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_aggregate_latest')).toBe(601 - 1)
+    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_aggregate_telemetry')).toBe(601 + 1)
+    const row = raw.query("SELECT value FROM iot_aggregate_latest WHERE property_id = 'p0'").get() as { value: string }
+    expect(JSON.parse(row.value)).toBe(999)
+  })
 })
 
 describe('运行时租户文本（19 位精度）', () => {

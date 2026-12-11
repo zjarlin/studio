@@ -20,6 +20,41 @@ export type RuleActionType = 'CREATE_ALARM' | 'SHOW_POPUP' | 'CREATE_WORK_ORDER'
 export type RuleCounterScope = 'RECIPIENT' | 'TERMINAL' | 'PAGE'
 export type RuleStopReason = 'RECOVERED' | 'PROCESSED' | 'RULE_DISABLED' | 'OBJECT_DELETED'
 
+/**
+ * 设备动作（`DEVICE_ACTION`）的子命令：规则后台可下发的两类设备控制。
+ *
+ * - `WRITE_PROPERTY`：写设备物模型属性（对应设备操作 `WRITE`）。
+ * - `INVOKE_METHOD`：调用设备方法（对应设备操作 `INVOKE`）。
+ *
+ * 历史 DSL 里出现过的 `WRITE_INPUT / WRITE_DEVICE / SET_VARIABLE / RUN_FLOW /
+ * RUN_SCRIPT / HTTP_REQUEST` 是从 SCADA 画面动作照搬的旧命令，编辑器不再新增；
+ * 编译器与运行时只做兼容识别，不承诺下发。
+ */
+export type RuleDeviceCommand = 'WRITE_PROPERTY' | 'INVOKE_METHOD'
+
+/** `DEVICE_ACTION` 的结构化参数；字段缺省与历史 DSL 的空值口径一致。 */
+export interface RuleDeviceActionParams {
+  /** 目标设备标识；留空表示命中的作用对象。 */
+  target?: string
+  /** 子命令，见 {@link RuleDeviceCommand}。 */
+  command?: string
+  /** `WRITE_PROPERTY` 写入的属性标识（物模型 property key）。 */
+  propertyKey?: string
+  /** `INVOKE_METHOD` 调用的方法标识（物模型 action key）。 */
+  methodKey?: string
+  /** 写入值模板：留空取本次事实 value；支持 `${device.telemetry.xxx}` 等变量。 */
+  value?: string
+  /** 目标不在线时是否拦截不下发。 */
+  requireOnline?: boolean
+  /** 高风险动作需人工确认后才下发。 */
+  highRisk?: boolean
+  /** 高风险动作是否已人工确认。 */
+  confirmed?: boolean
+  /** 生效时段（UTC 小时，0-23）；留空表示全天可执行。 */
+  startHour?: number | null
+  endHour?: number | null
+}
+
 export interface RuleFactDefinition {
   code: string
   name: string
@@ -64,6 +99,21 @@ export interface RuleCatalogTarget {
   name: string
   parentId?: string | null
   properties: string[]
+  /** 设备动作可写属性候选（裸标识 + 名称）；目录只汇总模型声明，可写性由下发侧校验。 */
+  controlProperties?: readonly RuleControlCandidate[]
+  /** 设备动作可调用方法候选（标识 + 名称）。 */
+  controlActions?: readonly RuleControlCandidate[]
+}
+
+/** 设备动作下拉候选项：`key` 落库/下发，`name` 仅作展示。 */
+export interface RuleControlCandidate {
+  key: string
+  name: string
+  /**
+   * 是否可写（仅属性候选用）。判据与装配侧一致：模型 schema `readOnly !== true` 即
+   * 可写；未声明默认可写。现场是否配了写地址由下发侧再校验，本标记不替代兜底。
+   */
+  writable?: boolean
 }
 
 export interface RuleCatalogDiagnostics {
@@ -87,6 +137,8 @@ export interface RuleTemplateVariableDefinition {
   label: string
   description: string
   scope: 'CONTEXT' | 'AGGREGATE'
+  /** 未设置 = 身份/统计等固定变量；FACT = 目录里的动态事实码，前端折叠展示。 */
+  group?: 'FACT'
 }
 
 export interface RuleFactCatalog {
@@ -229,7 +281,7 @@ export interface RuleExecution {
   rootObjectName: string
   facts: Record<string, unknown>
   evidence: Array<{ reason?: string; matched: boolean }>
-  actionResults: Array<{ actionId: string; action: string; state: string; message?: string }>
+  actionResults: Array<{ actionId: string; action: string; state: string; message?: string; externalRef?: string | null }>
 }
 
 export interface RuleSimulation {

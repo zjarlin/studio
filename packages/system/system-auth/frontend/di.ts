@@ -33,7 +33,7 @@ const auth = {
     }
 } satisfies HostAuthPort
 
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
     interface Context {
         'host:auth': { readonly value: typeof auth }
         hostAuth: { readonly value: typeof auth }

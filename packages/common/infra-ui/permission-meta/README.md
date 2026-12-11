@@ -322,9 +322,9 @@ packages/common/infra-ui/permission-meta/
 
 宿主运行时 `dependencies` 里**装了**的包只要带页面目录（`frontend/views`，历史布局 `src/views`）就贡献页面 —— **不需要 `pages.ts`，也不需要 `exports['./pages']`**：`pageCatalog()` 在 Node 侧按目录展开成静态 import 表，「装一个依赖就出现菜单」不再依赖每个包手抄一行同样的 glob。仍可写 `pages.ts` 收窄「哪些文件算页面」（例如同目录下的表单组件不算页面）。`virtual:page-catalog` 导出合并后的 `pages` 和 `catalog`，构建同时输出 `menu-catalog.json`。不会扫描仓库里其他包或传递依赖。
 
-布局插件使用同一条直接依赖边界：功能包导出 `./layout-plugin`，宿主安装 `layoutPlugins()` 后由 `virtual:layout-plugins` 自动导入，再由宿主的 `layout/contributions` 插件在当前 Cordis 根下逐项装载；注册表经 `layout/vue-host` 注入 Vue。宿主不再手工 import 业务组件或向 `AdminLayout` 传业务参数，也不另起 Context。
+布局插件使用同一条直接依赖边界：功能包导出 `./layout-plugin`，宿主安装 宿主注册模块里的布局插件清单 后由 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动导入，再由宿主的 `layout/contributions` 插件在当前 Cordis 根下逐项装载；注册表经 `layout/vue-host` 注入 Vue。宿主不再手工 import 业务组件或向 `AdminLayout` 传业务参数，也不另起 Context。
 
-Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-plugin`，宿主安装 `cordisPlugins()` 后由 `virtual:cordis-plugins` 自动导入。该入口同时导入功能包导出的 `./di`，让注解 provider 在 DI 桥接初始化前进入元数据；桥接层统一用 `getAll` 遍历并转成 `ctx.provide`，不为每个服务恢复空插件。插件需要配置、路由、国际化、请求或身份时，通过 `inject` 声明 `host:*` 服务，不能回到宿主路径或集中式 `builtinPlugins` 清单。
+Cordis 业务插件使用同一条自注册边界：功能包导出 `./cordis-plugin`，宿主安装 宿主注册模块里的 Cordis 插件清单 后由 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动导入。该入口同时导入功能包导出的 `./di`，让注解 provider 在 DI 桥接初始化前进入元数据；桥接层统一用 `getAll` 遍历并转成 `ctx.provide`，不为每个服务恢复空插件。插件需要配置、路由、国际化、请求或身份时，通过 `inject` 声明 `host:*` 服务，不能回到宿主路径或集中式 `builtinPlugins` 清单。
 
 ### 只写中文名（推荐）
 

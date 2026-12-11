@@ -3,7 +3,7 @@
 > 从包根 `AGENTS.md` 迁出：本包自注册的每个内核插件、它们替代的宿主接线，以及验证用例。
 
 市场的**服务层**跟着本包走。宿主 `ui/src/` 里没有插件清单文件 ——
-`virtual:cordis-plugins` 会为每个直接依赖包导入 `exports['./di']`：
+宿主真实注册模块（`ui/src/host/registrations.ts`） 会为每个直接依赖包导入 `exports['./di']`：
 
 | 插件 | 阶段 | 作用 |
 | --- | --- | --- |
@@ -15,10 +15,10 @@
 
 **装进 Vue 一律用 Cordis 原生 `inject: ['vue-app']`，不用 `dependsOn` 指向宿主的应用壳类**：
 `App.vue` 属于宿主，包引用那个类会让「包 → 宿主」成为一条上行边，门禁直接判红。
-（宿主的应用壳类现在是 `ui/src/router.ts` 的 `RouterCompiletimePlugin`，一个插件里连着做
+（宿主的应用壳类现在是 `ui/src/host/routing/index.ts` 的 `RouterCompiletimePlugin`，一个插件里连着做
 `createApp` → `await createVuePlugin`（来自 `@zjarlin/cordis-ext/frontend/vue-app`）→ 绑 `host:router`。）
 
-`功能包插件` 对 `virtual:cordis-plugins` 用**动态** `await import()` 取 `cordisPlugins` 数组：
+`功能包插件` 对 宿主真实注册模块（`ui/src/host/registrations.ts`） 用**动态** `await import()` 取 `cordisPlugins` 数组：
 模块的**副作用那一半**（逐包导入 `./di`）已经在组合根 `ui/src/main.ts` 的第一句静态 import 求值过，
 这里只是拿缓存里的命名空间；写成顶层 import 会让本包的 DI 入口在没有 Vite 的场合一加载就失败。
 

@@ -50,7 +50,7 @@ export interface CompiletimeContextOptions {
  * `@Single` 注册表一次性装进 Inversify 容器。之后再 import 的 provider 只是往
  * 登记表里追加，容器不会回头再读 —— 症状是「服务名都在、容器里是空的」。
  * 因此 `./di` 的副作用 import 必须在调用本函数之前完成求值（前端是
- * `virtual:cordis-plugins`，后端是 `controllers.generated.ts` 那一串）。
+ * 宿主真实注册模块（`ui/src/host/registrations.ts`），后端是 `controllers.generated.ts` 那一串）。
  */
 export async function createCompiletimeContext(
   bridge: Plugin,

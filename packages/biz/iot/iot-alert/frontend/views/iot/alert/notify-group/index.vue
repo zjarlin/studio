@@ -1,5 +1,5 @@
 <template>
-    <AlertWorkflow v-meta="{ name: '通知组' }">
+    <AlertWorkflow v-meta="{ name: '告警中心_选择接收人' }">
         <!-- 顶层菜单：不写 parentName。挂到「物联网」(status=0) 会让整棵子树在侧栏不可见。 -->
         <ContentWrap>
             <div class="mb-10px flex items-center justify-between">
@@ -50,7 +50,7 @@
 
         <Dialog v-model="memberVisible" :title="memberTitle" width="860px">
             <div class="mb-10px text-13px text-gray-500">
-                渠道由通知策略统一决定，成员不再单独配置渠道。联系方式覆盖仅对短信/邮件渠道生效；站内信与
+                渠道由通知策略统一决定，成员不再单独配置渠道。手机号覆盖仅对短信渠道生效，邮箱覆盖仅对邮件渠道生效；站内信与
                 WebSocket 留空即可（按用户编号送达）。
             </div>
             <el-table v-loading="memberLoading" :data="members" border size="small">
@@ -60,8 +60,11 @@
                 <el-table-column label="成员" min-width="200">
                     <template #default="{ row }">{{ memberLabel(row) }}</template>
                 </el-table-column>
-                <el-table-column label="联系方式覆盖" min-width="220" prop="contactOverride" show-overflow-tooltip>
-                    <template #default="{ row }">{{ row.contactOverride || '（使用用户资料）' }}</template>
+                <el-table-column label="手机号覆盖" min-width="160" prop="mobileOverride" show-overflow-tooltip>
+                    <template #default="{ row }">{{ row.mobileOverride || '（使用用户资料）' }}</template>
+                </el-table-column>
+                <el-table-column label="邮箱覆盖" min-width="180" prop="emailOverride" show-overflow-tooltip>
+                    <template #default="{ row }">{{ row.emailOverride || '（使用用户资料）' }}</template>
                 </el-table-column>
                 <el-table-column label="操作" width="140" fixed="right">
                     <template #default="{ row }">
@@ -85,8 +88,11 @@
                             :value="option.id" />
                     </el-select>
                 </el-form-item>
-                <el-form-item label="联系方式覆盖">
-                    <el-input v-model="memberForm.contactOverride" class="!w-200px" placeholder="手机号/邮箱，站内信请留空" />
+                <el-form-item label="手机号覆盖">
+                    <el-input v-model="memberForm.mobileOverride" class="!w-200px" placeholder="短信渠道；留空用用户资料" />
+                </el-form-item>
+                <el-form-item label="邮箱覆盖">
+                    <el-input v-model="memberForm.emailOverride" class="!w-200px" placeholder="邮件渠道；留空用用户资料" />
                 </el-form-item>
                 <el-form-item>
                     <el-button type="primary" :loading="memberLoading" @click="submitMember">
@@ -138,7 +144,8 @@ const editingMemberId = ref<EntityId | undefined>(undefined)
 const memberForm = ref({
     memberType: 'ROLE' as NotifyMemberType,
     memberId: undefined as string | undefined,
-    contactOverride: ''
+    mobileOverride: '',
+    emailOverride: ''
 })
 
 /** 按成员类型给出候选；若当前编辑值已不在候选里（历史/已删除对象），补一项保证可回显。 */
@@ -241,7 +248,8 @@ function resetMemberForm() {
     memberForm.value = {
         memberType: 'ROLE',
         memberId: undefined,
-        contactOverride: ''
+        mobileOverride: '',
+        emailOverride: ''
     }
 }
 
@@ -274,7 +282,8 @@ function editMember(row: NotifyGroupMember) {
     memberForm.value = {
         memberType: row.memberType,
         memberId: positiveDecimalIdText(row.memberId),
-        contactOverride: row.contactOverride ?? ''
+        mobileOverride: row.mobileOverride ?? '',
+        emailOverride: row.emailOverride ?? ''
     }
 }
 
@@ -294,7 +303,8 @@ async function submitMember() {
             memberType: memberForm.value.memberType,
             memberId,
             channel: null,
-            contactOverride: memberForm.value.contactOverride.trim() || null
+            mobileOverride: memberForm.value.mobileOverride.trim() || null,
+            emailOverride: memberForm.value.emailOverride.trim() || null
         })
         message.success('保存成功')
         resetMemberForm()

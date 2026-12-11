@@ -380,7 +380,7 @@ describe('部分可建的模型清单', () => {
  *
  * ## 为什么这条要进用例而不只是注释
  *
- * `declare module '@deepseek-ai/cordis' { interface Context { db: … } }` 是**全局合并**
+ * `declare module '@deepseek-ai/cordis/lib/types/context' { interface Context { db: … } }` 是**全局合并**
  * —— 一个进程里只能有一个 `Context.db`。迁移期 `platform-db` 也声明了它（装的是
  * TypeORM 的 `DbConnection`），于是撞名不是「将来会疼」，而是**立即**变成编译错误：
  *

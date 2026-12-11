@@ -197,7 +197,7 @@ describe('菜单目录物化', () => {
     // 实测场景（2026-11-22，本机空库跑完 90 条 SQLite 迁移）：首页页面的 component
     // 从种子里的 `home/index` 换成了 `scada/home/index`（页面搬进 scada-runtime 包），
     // path 仍是 `/home`。旧判据要求 component 相同才算重复，于是种子行既没被认领、
-    // 也没被清理，与声明行一起留在侧栏；而 `ui/src/router.ts` 发现同址会把**两边都停用**，
+    // 也没被清理，与声明行一起留在侧栏；而 `ui/src/host/routing/index.ts` 发现同址会把**两边都停用**，
     // 用户看到的是「首页打不开」，不是「多了一条菜单」。
     await insertMenu(db, { id: 9000000000005, name: '首页', path: '/home', component: 'home/index' })
     await query(db, 'INSERT INTO role_menu_mapping (role_id, menu_id) VALUES (?, ?)', [3, 9000000000005])

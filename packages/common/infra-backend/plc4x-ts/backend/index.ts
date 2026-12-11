@@ -467,7 +467,7 @@ function defaultConnectionId(options: PlcConnectOptions): string {
   return `${options.driver}://${options.host ?? "127.0.0.1"}:${options.port ?? 0}`
 }
 
-declare module "@deepseek-ai/cordis" {
+declare module "@deepseek-ai/cordis/lib/types/context" {
   interface Context {
     plc: Plc4x
   }
@@ -490,6 +490,7 @@ export type {
   PlcDriverDescriptor,
   PlcSession,
   PlcTarget,
+  PlcWriteEntry,
 } from "./contract.ts"
 export { PlcConnectionImpl } from "./connection.ts"
 export { DriverRegistry, describeDriver, describeDriverRegistry } from "./registry.ts"

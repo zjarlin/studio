@@ -44,7 +44,7 @@ export function templateParamsOf(row) {
     if (typeof key === 'string' && key.length > 0 && !names.includes(key)) names.push(key)
   }
   const content = typeof row?.content === 'string' ? row.content : ''
-  const pattern = /\{\{([A-Za-z0-9_.]+)\}\}|\$\{([A-Za-z0-9_.]+)\}|\{([A-Za-z0-9_.]+)\}/g
+  const pattern = /\{\{([A-Za-z0-9_.-]+)\}\}|\$\{([A-Za-z0-9_.-]+)\}|\{([A-Za-z0-9_.-]+)\}/g
   for (const match of content.matchAll(pattern)) add(match[1] ?? match[2] ?? match[3])
   if (names.length === 0) {
     let params = row?.params
@@ -65,4 +65,41 @@ export function templateParamsOf(row) {
     }
   }
   return names
+}
+
+/**
+ * 告警模板示例值：只给本次模板里实际出现的参数填值，未知参数给可读占位。
+ *
+ * 与 A 方案一致：`alarmContent` 是权威写法（规则消息模板的渲染结果），
+ * `deviceName` / `rootObjectName` 等是存量模板的兼容别名，示例值都给出，
+ * 这样用户点一下就能看到「告警正文 + 信封」两层拼起来的真实效果。
+ */
+const ALARM_EXAMPLES = {
+  alarmContent: '1号泵温度超过阈值 85℃，请尽快处理',
+  content: '1号泵温度超过阈值 85℃，请尽快处理',
+  deviceName: '1号泵',
+  rootObjectName: '1号泵',
+  deviceId: '1000000000000000001',
+  rootObjectId: '1000000000000000001',
+  ruleCode: 'rule_temperature_high',
+  ruleName: '高温告警规则',
+  eventId: 'alarm-20261209-0001',
+  level: '3',
+}
+const ALARM_PARAM_KEYS = new Set(Object.keys(ALARM_EXAMPLES))
+
+/** 模板参数里是否出现告警变量；命中才显示「填入示例告警」与两层权威源提示。 */
+export function isAlarmTemplateParams(params) {
+  return Array.isArray(params) && params.some((key) => ALARM_PARAM_KEYS.has(key))
+}
+
+/** 按参数名生成示例值；未知名给 `示例<参数名>`，保证渲染后一眼能看出缺哪个。 */
+export function exampleValuesOf(params) {
+  const values = {}
+  if (!Array.isArray(params)) return values
+  for (const key of params) {
+    if (typeof key !== 'string' || key.length === 0) continue
+    values[key] = ALARM_EXAMPLES[key] ?? `示例${key}`
+  }
+  return values
 }

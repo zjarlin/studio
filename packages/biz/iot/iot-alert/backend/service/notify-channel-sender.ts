@@ -39,7 +39,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
    * 为什么是「可变 delegate」而不是让宿主 `bindInstance(DefaultNotifyChannelSender, runtime)`
    * 替换绑定：容器桥接的 `publishDecoratedProviders()` 在**每次** `bindInstance` 时都会把
    * 依赖已满足的 `@Single` 服务 `container.get()` 出来实例化并缓存。宿主注入 `GRM_DB`
-   * 的那一刻（before-app），`NotificationDispatcher` / `NotifyTemplateTestService` 就已
+   * 的那一刻（before-app），`NotificationDispatcher` / `NotifyTemplateSendService` 就已
    * 被实例化，并把当时的 `DefaultNotifyChannelSender` 单例引用冻在字段里；宿主晚一步
    * 替换绑定，已构造的消费者不会重新注入 —— 症状就是策略投递与模板测试都拿到默认实现，
    * 邮件/短信报「渠道未装配」。这与 `NotifySocketPort.setHub()` 是同一个时序问题：
@@ -129,7 +129,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
 
 /** 与 `MessageWriteService.renderNotifyTemplate` 同口径的三套占位符。 */
 export function renderNotifyTemplate(template: string, params: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\{\{([A-Za-z0-9_.]+)\}\}|\$\{([A-Za-z0-9_.]+)\}|\{([A-Za-z0-9_.]+)\}/g,
+  return template.replace(/\{\{([A-Za-z0-9_.-]+)\}\}|\$\{([A-Za-z0-9_.-]+)\}|\{([A-Za-z0-9_.-]+)\}/g,
     (_whole, a: string | undefined, b: string | undefined, c: string | undefined) => {
       const key = a ?? b ?? c
       if (key === undefined) return _whole

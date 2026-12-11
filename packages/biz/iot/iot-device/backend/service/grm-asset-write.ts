@@ -561,8 +561,13 @@ export class GrmAssetWriteService {
           updater: user,
           deleted: 0,
           tenantId,
-          ...withoutKeys(scalars, ['nodeType', 'status']),
+          ...withoutKeys(scalars, ['nodeType', 'status', 'deviceStatus']),
           nodeType: optionalText(scalars.nodeType) ?? 'DEVICE',
+          // `device_status` 缺省 **OFFLINE**：它是下拉筛选与列表连接状态共用的列，
+          // 采集写者接上后，新建设备若留 NULL 就仍是「筛不出来」的空值。NULL / 空串
+          // / 显式 null 都折成 OFFLINE（与 deviceStatusOf 的未启用口径一致）。
+          // 显式提交的非空状态值照常透传（JVM 旧协议里这是外部可写列）。
+          deviceStatus: optionalText(scalars.deviceStatus) || 'OFFLINE',
           // 设备 `status` 缺省 **1**（JVM `BaseStatus` 的默认值）。
           //
           // 注意：这个 1 **只用于落库**。回包里 `status` 只在**提交过**时出现 ——

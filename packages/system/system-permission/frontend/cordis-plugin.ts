@@ -5,7 +5,7 @@ import { HOST_PERMISSION, createPermissionChecks, type HostPermissionPort } from
 import { installPermissionDirectives } from './directives.ts'
 import { checkPermi, checkRole } from './host/permission.ts'
 
-declare module '@deepseek-ai/cordis' {
+declare module '@deepseek-ai/cordis/lib/types/context' {
     interface Context {
         'host:permission': HostPermissionPort
         hostPermission: HostPermissionPort

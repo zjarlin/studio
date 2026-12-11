@@ -32,7 +32,7 @@
 import `layout` 会成环；而它唯一的漂移判据 `menuComponentWarning()` 就在隔壁 `catalog.mjs`，
 拆开就会变成「同一件事两处口径」。
 
-宿主 `ui/src/router.ts` 只剩三件事：把容器里的 `Page` 描述成 `describePage()` 要的形状、
+宿主 `ui/src/host/routing/index.ts` 只剩三件事：把容器里的 `Page` 描述成 `describePage()` 要的形状、
 按 `mode` 选 `ComponentPage.routeComponent` 或 `PageHost` + props、`addRoute` 并刷新
 `availablePagePaths`。成环检测、非法路径、目录/按钮行跳过、壳地址占用、同址冲突双双不挂、
 `visible:false` 仍生成路由（`meta.hidden`）、`runtimeResource` / `layout`（旧 `mobileScreen`）透传、

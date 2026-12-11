@@ -90,17 +90,17 @@
 | 插件 | 定义在 | 作用 |
 | --- | --- | --- |
 | `布局运行时` | **本包** `frontend/di.ts` | 只提供 `ctx.page` 页面查询接缝（`Page` 的 `getAll` 视图） |
-| `布局扩展` | **本包** `frontend/di.ts` | 把 `virtual:layout-plugins` 的每项注册成市场条目并装载，注册动作落在各自 Fiber 上 |
+| `布局扩展` | **本包** `frontend/di.ts` | 把 宿主真实注册模块（`ui/src/host/registrations.ts`） 的每项注册成市场条目并装载，注册动作落在各自 Fiber 上 |
 | `插件市场入口` | **本包** `frontend/di.ts` | 把市场的 `PluginMarketLauncher` 作为一条 `LayoutHeaderContribution`（`order: 120`）`contribute()` 进容器 |
 | `顶栏菜单搜索` | **本包** `frontend/di.ts` | 把 `MenuSearchHeader` 作为一条 `LayoutHeaderContribution`（`order: 90`）`contribute()` 进容器；`MenuSearch` 组件以前在 ui-kit 里但全仓 0 处挂载，`Ctrl/Cmd+K` 从来没生效过 |
 | `顶栏主题切换` | **本包** `frontend/di.ts` | 把 `ThemeToggle` 作为一条 `LayoutHeaderContribution`（`order: 130`）`contribute()` 进容器；这条以前是 `ShellHeader.vue` 模板里写死的 `<button>` |
 
 五个插件都继承 `CompiletimePlugin`，市场卡片直接读类上的 `manifest`。`Vant` 曾在这里，现已迁到真正消费它的
 `@zjarlin/mobile-ui/di`（那时属于「主包替业务包装依赖」，桌面宿主也被迫挂上整套移动组件库）。**宿主一行都不用写** ——
-`@zjarlin/layout/di` 被 import 就全部生效（`virtual:cordis-plugins` 会自动导入它）。
+`@zjarlin/layout/di` 被 import 就全部生效（宿主真实注册模块（`ui/src/host/registrations.ts`） 会自动导入它）。
 
 依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包 peer；
-把 `插件市场入口` 放进市场包才会变成 `layout ↔ plugin-market` 的成环。`virtual:layout-plugins`
+把 `插件市场入口` 放进市场包才会变成 `layout ↔ plugin-market` 的成环。宿主真实注册模块（`ui/src/host/registrations.ts`）
 用动态 `await import()`：虚拟模块只存在于 Vite 构建期，顶层 import 会让本包的 DI 入口在
 单测 / SSR / 别的构建器里一加载就 `Cannot find module`。`vant` 同理是 peer 不是 dependency ——
 组件库必须与页面共用同一份实例。

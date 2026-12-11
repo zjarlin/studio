@@ -5,10 +5,11 @@
  * 这样本机 `bun test` 就能证明「规则触发」这部分的算法是对的。
  */
 import { describe, expect, test } from 'bun:test'
-import { renderTemplate } from '../backend/service/rule-engine-service.ts'
+import { renderTemplate, normalizeControlValue } from '../backend/service/rule-engine-service.ts'
 import { ruleFactCatalog } from '../backend/service/rule-catalog.ts'
 import { compilerCatalogView } from '../backend/service/rule-catalog.ts'
 import { RuleCompiler, type FactCatalogView } from '../backend/service/rule-compiler.ts'
+import { DefaultDeviceControlPort } from '../backend/service/device-control-port.ts'
 import {
   evaluate,
   evaluateCondition,
@@ -111,14 +112,21 @@ describe('S3 规则编译器：DSL 校验', () => {
     expect(result.queryPlan?.fields).toContain('device.telemetry.temperature')
   })
 
-  test('ENUM 事实只接受目录声明的枚举值', () => {
-    const online: RuleDsl = {
-      ...conditionDsl('EQ', 'ONLINE'),
-      when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' } },
-    }
-    expect(compiler.validate(online).valid).toBe(true)
+  test('设备状态枚举与设备列表共用 ONLINE/OFFLINE/HEARTBEAT_LOST/DATA_ABNORMAL', () => {
+    const statusFact = catalog.facts.find((fact) => fact.code === 'device.status')
+    expect(statusFact?.enumValues).toEqual(['ONLINE', 'OFFLINE', 'HEARTBEAT_LOST', 'DATA_ABNORMAL'])
+  })
 
-    for (const bad of ['在线', '1', 'RUNNING']) {
+  test('ENUM 事实只接受目录声明的枚举值', () => {
+    for (const status of ['ONLINE', 'OFFLINE', 'HEARTBEAT_LOST', 'DATA_ABNORMAL']) {
+      const dsl: RuleDsl = {
+        ...conditionDsl('EQ', status),
+        when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: status } },
+      }
+      expect(compiler.validate(dsl).valid).toBe(true)
+    }
+
+    for (const bad of ['在线', '1', 'RUNNING', 'UNKNOWN']) {
       const dsl: RuleDsl = {
         ...conditionDsl('EQ', bad),
         when: { type: 'CONDITION', source: 'device', predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: bad } },
@@ -575,6 +583,23 @@ describe('规则告警内容模板', () => {
     expect(text).toBe('1号泵 触发告警：temp_high')
     expect(renderTemplate('${unknown}', context, context.facts, null)).toBe('${unknown}')
   })
+
+  test('事实码含连字符（组件键带 -）也能替换，与目录插入的占位符一致', () => {
+    const facts = { 'device.telemetry.modbus-tcp-model-a.instance1.temperature': 22 }
+    expect(renderTemplate(
+      '设备 ${rootObjectName} 满足规则 ${ruleName}，温度 ${device.telemetry.modbus-tcp-model-a.instance1.temperature}',
+      context,
+      facts,
+      { ruleCode: 'sname', ruleName: 'sname' },
+    )).toBe('设备 1号泵 满足规则 sname，温度 22')
+    // 没提供值的事实仍整段原样保留，不能把连字符截断后部分匹配。
+    expect(renderTemplate(
+      '${device.telemetry.modbus-tcp-model-a.instance1.ph}',
+      context,
+      facts,
+      null,
+    )).toBe('${device.telemetry.modbus-tcp-model-a.instance1.ph}')
+  })
 })
 
 describe('模板变量目录', () => {
@@ -587,5 +612,97 @@ describe('模板变量目录', () => {
       expect(item.label.length).toBeGreaterThan(0)
       expect(item.description.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('设备动作参数校验', () => {
+  const deviceActionDsl = (params: Record<string, unknown>): RuleDsl => ({
+    ...conditionDsl('GT', 80),
+    then: [{ id: 'act1', action: 'DEVICE_ACTION', params }],
+  })
+
+  test('写属性必须填属性标识，调方法必须填方法标识', () => {
+    const noProperty = compiler.validate(deviceActionDsl({ command: 'WRITE_PROPERTY' }))
+    expect(noProperty.valid).toBe(false)
+    expect(noProperty.issues.some((i) => i.code === 'DEVICE_TARGET_KEY_REQUIRED')).toBe(true)
+
+    const noMethod = compiler.validate(deviceActionDsl({ command: 'INVOKE_METHOD' }))
+    expect(noMethod.valid).toBe(false)
+    expect(noMethod.issues.some((i) => i.code === 'DEVICE_TARGET_KEY_REQUIRED')).toBe(true)
+  })
+
+  test('合法的写属性 / 调方法规则校验通过', () => {
+    const write = compiler.validate(deviceActionDsl({ command: 'WRITE_PROPERTY', propertyKey: 'pumpSpeed', value: '1' }))
+    expect(write.valid).toBe(true)
+    const invoke = compiler.validate(deviceActionDsl({ command: 'INVOKE_METHOD', methodKey: 'startPump', value: '' }))
+    expect(invoke.valid).toBe(true)
+  })
+
+  test('历史照搬命令只告警不阻断；未知命令报错', () => {
+    const legacy = compiler.validate(deviceActionDsl({ command: 'WRITE_DEVICE' }))
+    expect(legacy.issues.some((i) => i.code === 'DEVICE_COMMAND_LEGACY' && i.severity === 'WARNING')).toBe(true)
+
+    const unknown = compiler.validate(deviceActionDsl({ command: 'NOPE' }))
+    expect(unknown.valid).toBe(false)
+    expect(unknown.issues.some((i) => i.code === 'DEVICE_COMMAND_UNSUPPORTED')).toBe(true)
+  })
+
+  test('生效时段小时必须在 0-23 整数区间', () => {
+    const bad = compiler.validate(deviceActionDsl({
+      command: 'WRITE_PROPERTY', propertyKey: 'k', startHour: 25, endHour: -1,
+    }))
+    expect(bad.issues.some((i) => i.code === 'DEVICE_WINDOW_HOUR_INVALID')).toBe(true)
+  })
+})
+
+describe('设备控制端口 holder', () => {
+  test('未装配 delegate 回执 NOT_CONFIGURED，不抛异常', async () => {
+    const holder = new DefaultDeviceControlPort()
+    const result = await holder.control({
+      tenantId: null,
+      deviceId: '1001',
+      command: 'WRITE_PROPERTY',
+      key: 'pumpSpeed',
+      value: 1,
+      requireOnline: true,
+      requestKey: 'rule:x:act1',
+    })
+    expect(result.state).toBe('NOT_CONFIGURED')
+  })
+
+  test('setDelegate 后走真实现回执', async () => {
+    const holder = new DefaultDeviceControlPort()
+    holder.setDelegate({
+      async control() { return { state: 'SUCCEEDED', externalRef: 'op-1' } },
+    })
+    const result = await holder.control({
+      tenantId: null,
+      deviceId: '1001',
+      command: 'INVOKE_METHOD',
+      key: 'startPump',
+      value: null,
+      requireOnline: true,
+      requestKey: 'rule:x:act2',
+    })
+    expect(result.state).toBe('SUCCEEDED')
+    expect(result.externalRef).toBe('op-1')
+  })
+})
+
+describe('设备动作写入值归一', () => {
+  test('数字 / 布尔字符串还原成标量，其余保持原样', () => {
+    expect(normalizeControlValue('26')).toBe(26)
+    expect(normalizeControlValue('-5.5')).toBe(-5.5)
+    expect(normalizeControlValue('1e3')).toBe(1000)
+    expect(normalizeControlValue('true')).toBe(true)
+    expect(normalizeControlValue('false')).toBe(false)
+  })
+
+  test('已是标量原样保留，非数字文本不强行转换', () => {
+    expect(normalizeControlValue(26)).toBe(26)
+    expect(normalizeControlValue(true)).toBe(true)
+    expect(normalizeControlValue('RUNNING')).toBe('RUNNING')
+    expect(normalizeControlValue('')).toBe('')
+    expect(normalizeControlValue(null)).toBeNull()
   })
 })

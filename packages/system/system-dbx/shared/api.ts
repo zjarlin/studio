@@ -3,7 +3,7 @@
  *
  * ## 为什么它在 `shared/` 而不是 `frontend/`
  *
- * 宿主的 `virtual:cordis-plugins` 按 `package.json` 的 `exports['./di']` 求值一句
+ * 宿主的 宿主真实注册模块（`ui/src/host/registrations.ts`） 按 `package.json` 的 `exports['./di']` 求值一句
  * 副作用 import（见 `@zjarlin/permission-meta/cordis-plugins`），于是 `@Single(...)`
  * 的登记在**模块求值期**完成。宿主不需要认识这个包名，也不写第二份路由表。
  *

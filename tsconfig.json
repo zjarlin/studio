@@ -32,6 +32,11 @@
     "types": ["node"],
     "typeRoots": ["../node_modules/@types"],
     "paths": {
+      // 与宿主 ui/tsconfig.json 同一原因：Cordis 的 `Service` 等增强内部 `./context.ts`，
+      // 仓库增强必须指向同一个声明模块，否则 `Context` 会分裂成两个身份。
+      "@deepseek-ai/cordis/lib/types/context": [
+        "./../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+      ],
       // scada-ui 的 api 层（scadaApi.ts、text3d/generation.ts）按宿主约定用 @/ 引用宿主实现。
       "@/*": ["./../ui/src/*"],
       "vue": ["./../node_modules/vue"],
@@ -267,7 +272,7 @@
     "packages/**/*.mjs",
     // 借宿主的全局声明：自动导入的 ref/reactive/useMessage/useI18n、*.vue 组件 shim、
     // import.meta.glob/env（pages.ts 路由发现用到）。原先写的 ../ui/types/env.d.ts 是死路径
-    // （宿主的类型声明在 ui/src/env.d.ts），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
+    // （`virtual:page-catalog` 的声明在 `ui-kit` 的 `vue-shims.d.ts`），全局声明一个都没进来，所以要逐条 Cannot find name 'ref'。
     //
     // `vite/client` 取**仓库根**那份：2026-11 起 bun workspaces 是 hoisted 布局，vite 只有根
     // 一棵（`ui/node_modules` 只剩版本冲突的 `@types/node` 与 `@zjarlin`）。写 `../ui/node_modules/...`

@@ -21,6 +21,7 @@
  */
 import type { Db } from '@zjarlin/tgm-ext/backend'
 import { AlarmEventOutbox } from './alarm-event-outbox.ts'
+import { DefaultDeviceControlPort } from './device-control-port.ts'
 import { AlarmRepository } from './alarm-repository.ts'
 import { DefaultNotifyChannelSender, type NotifyChannelSender, type SendResult } from './notify-channel-sender.ts'
 import { DeliveryRepository, type DeliveryPlan } from './delivery-repository.ts'
@@ -28,7 +29,7 @@ import { NotificationDispatcher } from './notification-dispatcher.ts'
 import { NotifyRepository } from './notify-repository.ts'
 import { NotifyResolveService } from './notify-resolve-service.ts'
 import { RuleEngineService } from './rule-engine-service.ts'
-import { RuleEventDispatcher, type RuleObservedEvent, type RuleTelemetryEvent } from './rule-event-dispatcher.ts'
+import { RuleEventDispatcher, type RuleObservedEvent, type RuleStatusChangeEvent, type RuleTelemetryEvent } from './rule-event-dispatcher.ts'
 import {
   RULE_EVENT_REPLAY_INTERVAL_MILLIS,
   RuleEventReplayScanner,
@@ -42,6 +43,7 @@ import {
 import { RuleRepository } from './rule-repository.ts'
 import { RuleScheduler } from './rule-scheduler.ts'
 import { RuleStore } from './rule-store.ts'
+import { WorkOrderStore } from './work-order-store.ts'
 
 /** 独立进程只用到 `Db` 的参数化查询、方言与事务面。 */
 export type RuleRuntimeDb = Pick<
@@ -55,6 +57,8 @@ export interface CreateRuleRuntimeOptions {
   readonly subscribeTelemetry: (listener: (event: RuleTelemetryEvent) => void) => () => void
   /** 已提交原生事件总线的订阅函数；同样由宿主传入。 */
   readonly subscribeObserved: (listener: (event: RuleObservedEvent) => void) => () => void
+  /** 设备状态跃迁总线的订阅函数；同样由宿主传入。 */
+  readonly subscribeStatus: (listener: (event: RuleStatusChangeEvent) => void) => () => void
   readonly logger?: RuleEventRuntimeLogger
   /**
    * 周期复判的扫描间隔；缺省 30 秒。
@@ -103,12 +107,14 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
   const ruleStore = new RuleStore(db)
   const outbox = new AlarmEventOutbox(db)
   const notifications = createStandaloneNotificationDispatcher(db)
-  const engine = new RuleEngineService(db, ruleRepository, ruleStore, outbox, notifications)
+  const workOrderStore = new WorkOrderStore(db)
+  const engine = new RuleEngineService(db, ruleRepository, ruleStore, outbox, notifications, new DefaultDeviceControlPort(), workOrderStore)
   const dispatcher = new RuleEventDispatcher(ruleStore, engine)
   const attachment: RuleEventRuntimeAttachment = attachRuleEventRuntime({
     dispatcher,
     subscribeTelemetry: options.subscribeTelemetry,
     subscribeObserved: options.subscribeObserved,
+    subscribeStatus: options.subscribeStatus,
     ...(options.logger === undefined ? {} : { logger: options.logger }),
   })
   const scheduler = new RuleScheduler(

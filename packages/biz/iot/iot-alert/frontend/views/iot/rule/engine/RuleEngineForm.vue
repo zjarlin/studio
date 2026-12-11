@@ -73,7 +73,8 @@
           :catalog-targets="catalog?.targets ?? []" :selected-targets="formData.scope.targets ?? null" />
         <RuleActionsEditor v-else-if="activeStep === 2" v-model="formData.then"
           :definitions="catalog?.actions ?? []" :template-variables="catalog?.templateVariables ?? []"
-          :when-type="formData.when.type" />
+          :fact-variables="visibleFactVariables" :when-type="formData.when.type"
+          :catalog-targets="catalog?.targets ?? []" :selected-device-ids="formData.scope.targets?.deviceIds ?? []" />
         <RuleSimulationPanel v-else v-model="simulationRange" :validation="validation" :simulation="simulation"
           :validating="validating" :simulating="simulating" @validate="handleValidate" @simulate="handleSimulate" />
       </el-form>
@@ -104,13 +105,15 @@ import {
   type RuleCompileResult,
   type RuleDsl,
   type RuleFactCatalog,
-  type RuleSimulation
+  type RuleSimulation,
+  type RuleTemplateVariableDefinition
 } from '../../../../../shared/index.ts'
 
 import { normalizeAlertLevel } from '../../../../../shared/index.ts'
 import RuleConditionEditor from './RuleConditionEditor.vue'
 import RuleActionsEditor from './RuleActionsEditor.vue'
 import RuleSimulationPanel from './RuleSimulationPanel.vue'
+import { factLabel, visibleFacts } from './fact-visibility.ts'
 import { defaultRule, defaultSimulationRange } from './rule-defaults.mjs'
 
 defineOptions({ name: 'RuleEngineForm' })
@@ -145,6 +148,22 @@ const title = computed(() => (formType.value === 'create' ? '新增通用规则'
 const scopeSources = computed(() => (catalog.value?.sources ?? []).filter((source) => source.code === source.rootFact))
 const productTargets = computed(() => (catalog.value?.targets ?? []).filter((target) => target.type === 'product'))
 const deviceTargets = computed(() => (catalog.value?.targets ?? []).filter((target) => target.type === 'device'))
+
+// 动作页的「事实变量」与触发条件下拉共用同一收窄口径：来源、作用对象、挂载属性
+// 任一变化都会同步反映，避免模板里出现当前规则根本拿不到的事实码。
+const visibleFactVariables = computed<RuleTemplateVariableDefinition[]>(() => visibleFacts({
+  facts: catalog.value?.facts ?? [],
+  sources: catalog.value?.sources ?? [],
+  currentSource: formData.when.source,
+  catalogTargets: catalog.value?.targets ?? [],
+  selectedTargets: formData.scope.targets ?? null,
+}).map((fact) => ({
+  code: fact.code,
+  label: factLabel(fact),
+  description: fact.description,
+  scope: 'CONTEXT',
+  group: 'FACT',
+})))
 
 const ensureTargets = () => {
   if (!formData.scope.targets) formData.scope.targets = { productIds: [], deviceIds: [] }

@@ -11,7 +11,7 @@ import {
   createRuleRuntime,
   type CreateRuleRuntimeOptions,
 } from '../backend/service/rule-runtime-factory.ts'
-import type { RuleObservedEvent, RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
+import type { RuleObservedEvent, RuleStatusChangeEvent, RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
 
 function memoryBus<T>() {
   const listeners = new Set<(event: T) => void>()
@@ -207,18 +207,20 @@ function runtime(
 ) {
   const telemetry = memoryBus<RuleTelemetryEvent>()
   const observed = memoryBus<RuleObservedEvent>()
+  const status = memoryBus<RuleStatusChangeEvent>()
   const warnings: string[] = []
   const { db, sqlite } = createDb(seed)
   const created = createRuleRuntime({
     db: db as never,
     subscribeTelemetry: telemetry.subscribe,
     subscribeObserved: observed.subscribe,
+    subscribeStatus: status.subscribe,
     logger: {
       warn: (message, fields) => warnings.push(`${message}:${JSON.stringify(fields ?? {})}`),
     },
     ...options,
   })
-  return { created, telemetry, observed, sqlite, warnings }
+  return { created, telemetry, observed, status, sqlite, warnings }
 }
 
 /** 等异步派发落地；上限避免断言失败时挂死。 */
@@ -535,6 +537,7 @@ describe('独立进程规则运行时工厂', () => {
       subscribeObserved: () => {
         throw new Error('事件总线未就绪')
       },
+      subscribeStatus: () => () => {},
     })).toThrow('事件总线未就绪')
     expect(telemetry.size).toBe(0)
   })

@@ -22,7 +22,7 @@ import {
  * `path = 'home'`、父级 `/iot`，而 `menuNodeOf()` 里曾有一层 `normalizeRootPath()`
  * 给相对路径补了前导斜杠，返回成 `/home`。前端 `resolvePath(parentPath, path)`
  * 见到绝对地址就不再拼父级，于是 `/iot/home` 变成 `/home`，与根级
- * `scada/home/index` 的 `/home` 撞车，`ui/src/router.ts` 判
+ * `scada/home/index` 的 `/home` 撞车，`ui/src/host/routing/index.ts` 判
  * 「多个菜单使用同一路径，已停用该地址」，首页在两侧都不挂载、登录后落到个人中心。
  *
  * 生产实例同接口返回的是 `market` / `screen` / `symbols` 这类**相对路径**
@@ -102,7 +102,7 @@ async function openRepository(
 /**
  * 把树摊平成 `id → path`，同时按前端 `resolvePath` 的规则算出最终地址。
  *
- * 复刻的是 `@zjarlin/navigation/catalog.mjs` 与 `ui/src/router.ts`
+ * 复刻的是 `@zjarlin/navigation/catalog.mjs` 与 `ui/src/host/routing/index.ts`
  * 里同一段逻辑：**绝对路径原样用，相对路径拼父级**。这份复刻是刻意的 ——
  * 断言必须落在「前端最终会得到哪个 URL」上，而不是「树里那个字符串」上，
  * 否则补斜杠那类改写仍然会让用例变绿。

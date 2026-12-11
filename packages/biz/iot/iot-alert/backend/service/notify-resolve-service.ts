@@ -10,6 +10,14 @@
  * - `NotifyContactResolver.templateContent(code)`：按 `sms:` / `mail:` / `notify:` 前缀路由模板表
  *
  * 本批只做 resolve planning，写投递回执（`insertDelivery`）与真正发送属后置批次。
+ *
+ * ## 两层模板的权威源（A 方案）
+ *
+ * 规则动作的「消息模板」先渲染成告警正文（`alarmContent`，同时写 `iot_fault_alarm`），
+ * 再由本文件的渠道模板渲染成最终投递正文（`plan.message`）。渠道模板只做「信封」：
+ * 新模板正文应写 `${alarmContent}`，设备名/规则名等身份信息由规则消息模板那层给出。
+ * 四渠道未配模板时统一回退到 `${alarmContent}`，不再有丢掉规则消息的兜底分支。
+ * `deviceName` / `rootObjectName` 等别名仅为兼容存量模板保留，不是权威写法。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
@@ -121,6 +129,11 @@ export class NotifyResolveService {
               ...event.labels,
               alarmContent,
               content: alarmContent,
+              // A 方案兼容别名：规则层叫 rootObjectName/rootObjectId，渠道层叫
+              // deviceName/deviceId。渠道模板沿用规则层命名时也能解析，避免存量
+              // 模板静默输出字面量；权威源仍是 alarmContent（规则消息模板渲染结果）。
+              rootObjectName: event.variables?.deviceName ?? '',
+              rootObjectId: event.variables?.deviceId ?? '',
             }
             const message = render(template, variables)
             plans.push({
@@ -300,15 +313,14 @@ export class NotifyResolveService {
 
   /** JVM `NotifyContactResolver.templateContent(code)`：按前缀路由三张模板表。 */
   private async templateContent(code: string | null | undefined, channel: number): Promise<string> {
-    // 站内信渠道没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
-    // 注意 alarm_notify 是系统内置的「外壳模板」（content={{content}}），不是正文模板，
-    // 这里即使被误选也会经下面的 render 解析成 alarmContent，不会落字面量。
-    // 站内信（3）/ WebSocket（4）没配正文模板时直接用规则告警内容；短信/邮件保持原兜底文案。
-    // WebSocket 必须走这一支：它的帧正文就是投递回执里的 message，用旧兜底会丢掉规则
-    // 算出的 alarmContent，和实时告警弹窗/告警记录里的正文对不上。
-    const fallback = channel === 3 || channel === 4
-      ? '${alarmContent}'
-      : '告警事件：${eventId}，级别 ${level}'
+    // A 方案：规则动作的「消息模板」是通知正文的唯一权威源，渲染结果以 alarmContent
+    // 注入。四个渠道没配正文模板时统一回退到 ${alarmContent}，不再保留「短信/邮件
+    // 兜底不含规则消息」的分支 —— 那条分支曾让同一条告警在站内信里带规则正文、
+    // 在邮件里却只剩「告警事件：id，级别 n」，用户以为规则消息没有生效。
+    // alarm_notify 是系统内置的「外壳模板」（content={{content}}），不是正文模板；
+    // 即使被误选为正文模板，下面的 render 也会把 {{content}} 解析成 alarmContent。
+    // channel 仍用于下面按前缀/渠道号选模板表，不参与兜底文案。
+    const fallback = '${alarmContent}'
     if (code === null || code === undefined || code === '') return fallback
     const d = this.dialect
     let table = 'system_notify_template'
@@ -345,9 +357,12 @@ export class NotifyResolveService {
  * 单花括号这一支不能省：正文渲染只认前两种时，用户填了 `{deviceName}` 的值也替换不掉。
  * 顺序保证 `{{x}}` 先被第二支整段吃掉，不会被拆成两个 `{x}`。
  * 未提供的 key 原样保留，与 JVM `render` 的容错口径一致。
+ *
+ * 权威写法：渠道模板正文用 `${alarmContent}` 引用规则消息模板的渲染结果；
+ * `${deviceName}` / `${rootObjectName}` 等是兼容别名，只用于存量模板不静默失效。
  */
 export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g,
+  return template.replace(/\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}|\{([A-Za-z0-9_.-]+)\}/g,
     (whole: string, dollarKey: string | undefined, braceKey: string | undefined, singleKey: string | undefined) => {
       const key = dollarKey ?? braceKey ?? singleKey
       if (key === undefined) return whole
@@ -366,7 +381,7 @@ export function templateParamsOf(
   variables: Readonly<Record<string, unknown>>,
 ): Record<string, string> {
   const params: Record<string, string> = {}
-  const pattern = /\$\{([A-Za-z0-9_.]+)\}|\{\{([A-Za-z0-9_.]+)\}\}|\{([A-Za-z0-9_.]+)\}/g
+  const pattern = /\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}|\{([A-Za-z0-9_.-]+)\}/g
   for (const match of template.matchAll(pattern)) {
     const key = match[1] ?? match[2] ?? match[3]
     if (key === undefined || Object.prototype.hasOwnProperty.call(params, key)) continue

@@ -227,7 +227,13 @@ export const NOTIFY_CHANNELS: ReadonlyArray<{ value: number; label: string }> = 
   { value: 4, label: 'WebSocket 弹窗' }
 ]
 
-/** 模板编码前缀：与后端 `NotifyContactResolver.templateContent` 的前缀路由一致。 */
+/**
+ * 模板编码前缀：与后端 `NotifyContactResolver.templateContent` 的前缀路由一致。
+ *
+ * 通知正文的权威源是规则动作的「消息模板」：它渲染成 `alarmContent`，渠道模板只做信封，
+ * 正文写 `${alarmContent}` 即引用规则消息。四渠道未配模板时统一回退到 `${alarmContent}`；
+ * `deviceName` / `rootObjectName` 等只是兼容别名，不是权威写法。
+ */
 export const TEMPLATE_PREFIX: Readonly<Record<number, string>> = {
   1: 'sms', // 短信 → system_sms_template
   2: 'mail', // 邮件 → system_mail_template
@@ -516,7 +522,10 @@ export interface FaultAlarmPageQuery {
   ruleName?: string
   alarmLevel?: FaultAlarmLevel
   processStatus?: FaultAlarmProcessStatus
-  alarmTime?: string[]
+  /** `BETWEEN` 下界，UTC 墙钟 `yyyy-MM-dd HH:mm:ss`。 */
+  alarmTime?: string
+  /** `BETWEEN` 上界，UTC 墙钟 `yyyy-MM-dd HH:mm:ss`。 */
+  alarmTimeEnd?: string
 }
 
 /** 状态机一次转换，用于告警记录页的轨迹展示。 */
@@ -566,6 +575,57 @@ export abstract class AlarmLifecycleService {
   abstract detail(id: EntityId): Promise<AlarmLifecycleDetail>
   abstract acknowledge(id: EntityId): Promise<boolean>
   abstract recover(id: EntityId): Promise<boolean>
+}
+
+// ---------------------------------------------------------------------------
+// 轻量待办工单（开放待办池 + 人工认领/处理/关闭）
+// ---------------------------------------------------------------------------
+
+/** 工单状态：OPEN 待办 / CLAIMED 处理中 / CLOSED 已关闭。 */
+export type WorkOrderState = 'OPEN' | 'CLAIMED' | 'CLOSED'
+
+/** 工单优先级：与规则动作参数一致。 */
+export type WorkOrderPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
+
+/** 工单列表行 / 详情。 */
+export interface WorkOrder {
+  id: EntityId
+  tenantId?: string | null
+  ruleCode?: string
+  ruleName?: string
+  episodeId?: string | null
+  actionId?: string
+  deviceId?: string | null
+  rootObjectName?: string | null
+  title: string
+  description?: string | null
+  priority?: WorkOrderPriority | null
+  state: WorkOrderState
+  claimantId?: string | null
+  claimantName?: string | null
+  claimedAt?: string | null
+  handleNote?: string | null
+  handlerId?: string | null
+  handledAt?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+/** 工单分页查询条件。 */
+export interface WorkOrderPageQuery {
+  pageNo: number
+  pageSize: number
+  state?: WorkOrderState | undefined
+  priority?: WorkOrderPriority | undefined
+  /** 标题 / 设备名称 / 规则名称关键字。 */
+  keyword?: string | undefined
+}
+
+export abstract class WorkOrderService {
+  abstract getPage(params: WorkOrderPageQuery): Promise<PageResult<WorkOrder>>
+  abstract get(id: EntityId): Promise<WorkOrder>
+  abstract claim(id: EntityId): Promise<boolean>
+  abstract close(id: EntityId, handleNote: string): Promise<boolean>
 }
 
 // 规则引擎契约（原 `@zjarlin/iot-rule-ui/shared`，2026-12-07 并入本包）。

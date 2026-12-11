@@ -52,7 +52,7 @@ export class VueAppRuntime extends Service {
   }
 }
 
-declare module "@deepseek-ai/cordis" {
+declare module "@deepseek-ai/cordis/lib/types/context" {
   interface Context {
     "vue-app": VueAppRuntime;
     vueApp: VueAppRuntime;

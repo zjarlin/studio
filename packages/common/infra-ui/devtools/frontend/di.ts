@@ -1,4 +1,4 @@
-// 本包的自注册入口：宿主 `package.json` 加一行依赖，`virtual:cordis-plugins` 就会为
+// 本包的自注册入口：宿主 `package.json` 加一行依赖，宿主真实注册模块（`ui/src/host/registrations.ts`） 就会为
 // 这一句生成副作用 import，组合根 `getAll(CompiletimePlugin)` 随即拿到下面的插件。
 // 宿主不再写「读哪个配置、认哪个角色、什么时候装钩子」——那是本包的知识。
 //

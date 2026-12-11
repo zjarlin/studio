@@ -14,6 +14,7 @@ import {
   subscribeObservedEventCommitted,
   subscribeTelemetrySampleEvents,
 } from '../runtime/telemetry-event-bus.ts'
+import { rawSqlOf } from './support/sqlite-raw-db.ts'
 
 /**
  * 协议原生事件到规则告警的端到端接线。
@@ -43,6 +44,7 @@ function sqliteDb(): { raw: Database; db: never } {
       category_id INTEGER
     );
     CREATE TABLE iot_product_category (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE iot_connection (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE iot_node (
       id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER, tenant_id INTEGER,
       kind TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP NOT NULL
@@ -183,7 +185,10 @@ function sqliteDb(): { raw: Database; db: never } {
       urgent_status TEXT, title TEXT, content TEXT, params TEXT, read_status INTEGER, read_time INTEGER
     );
   `)
+  const rawSql = rawSqlOf(raw)
   const db = {
+    client: () => ({ rawSql }),
+    sql: { rawSql },
     connection: () => ({
       dialect: 'sqlite' as const,
       placeholder: 'positional' as const,
@@ -395,6 +400,7 @@ describe('采集事件到规则告警', () => {
         db: db as never,
         subscribeTelemetry: subscribeTelemetrySampleEvents,
         subscribeObserved: subscribeObservedEventCommitted,
+        subscribeStatus: () => () => undefined,
         scheduleIntervalMillis: null,
         logger: {
           warn: (message, fields) => {
@@ -470,6 +476,7 @@ describe('采集事件到规则告警', () => {
         db: db as never,
         subscribeTelemetry: subscribeTelemetrySampleEvents,
         subscribeObserved: subscribeObservedEventCommitted,
+        subscribeStatus: () => () => undefined,
         scheduleIntervalMillis: null,
         logger: {
           warn: (message, fields) => {

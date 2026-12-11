@@ -5,7 +5,7 @@
  * 可装卸的是**呈现器**（见各业务包的 `./cordis-plugin`）与设置页签（见本包
  * `./cordis-plugin`）—— 端口本身没有「卸掉更合理」的形态。
  *
- * `./di` 由宿主 `virtual:cordis-plugins` 在 DI bridge 之前静态 import，所以
+ * `./di` 由宿主 宿主真实注册模块（`ui/src/host/registrations.ts`） 在 DI bridge 之前静态 import，所以
  * `@Single(CompiletimePlugin)` 的登记一定能进容器；`apply()` 里才拿到 Cordis 上下文，
  * 因为偏好命名空间必须挂在某个 Fiber 上（否则卸载时没人清理它）。
  */

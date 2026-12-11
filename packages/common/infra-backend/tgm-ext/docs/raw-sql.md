@@ -7,7 +7,7 @@
 
 ```ts
 const rows = await db.client().rawSql<readonly [number, string]>(
-  'select id, label from widget where label = $1',
+  'select id, label from widget where label = ?',
   ['first'],
 )
 ```
@@ -16,13 +16,21 @@ const rows = await db.client().rawSql<readonly [number, string]>(
 
 ```ts
 await db.transaction(async ({ sql }) => {
-  await sql.rawSql('insert into widget (id, label) values ($1, $2)', [1, 'first'])
+  await sql.rawSql('insert into widget (id, label) values (?, ?)', [1, 'first'])
   const rows = await sql.rawSql('select id, label from widget')
 })
 ```
 
-占位符仍由方言决定（PostgreSQL `$1`，sql.js `?`）。本包不把原生 SQL 改写成语义等价的可移植
-语句；调用方要跨方言时按 `db.connection().placeholder` 拼参数位。
+占位符由 `rawSql` 在边界上归一，调用方**不要**读 `db.connection().placeholder`：
+
+- 统一写裸 `?`（按出现顺序绑定）或编号 `?1` / `$1`（可重复使用同一个值）；
+- PostgreSQL 收到裸 `?` 时改写成 `$n`，收到 `?n` 时改写成 `$n`；
+- SQLite 保持裸 `?`，收到 `$n` / `?n` 时改写成位置 `?`，并把重复编号的参数按出现次数展开；
+- 单引号字符串、双引号标识符、注释、`$tag$…$tag$` 与 `?|` / `?&` 里的 `?` 不会被改写。
+
+这只是**占位符**归一，不是 SQL 翻译器。`now()` / `to_char()` / `::jsonb` /
+`json_each()` 这类方言函数仍必须由 `tgm-ext` 的端口或片段构造器生成；裸 SQL 里
+不要自己写 `if (dialect === 'sqlite')`。
 
 ## 返回形状
 

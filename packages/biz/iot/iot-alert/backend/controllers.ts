@@ -6,20 +6,23 @@
  */
 export { NotifyPolicyController } from './controller/notify-policy-controller.ts'
 export { FaultAlarmController, AlarmLifecycleController } from './controller/alarm-controller.ts'
-export { NotifyTemplateTestController } from './controller/notify-template-test-controller.ts'
+export { NotifyTemplateSendController } from './controller/notify-template-send-controller.ts'
 // 规则引擎 Controller（原 `@zjarlin/iot-rule-ui/controllers`，2026-12-07 并入）。
 export { RuleEngineController } from './controller/rule-engine-controller.ts'
+export { WorkOrderController } from './controller/work-order-controller.ts'
 
 import { NotifyPolicyController } from './controller/notify-policy-controller.ts'
 import { FaultAlarmController, AlarmLifecycleController } from './controller/alarm-controller.ts'
-import { NotifyTemplateTestController } from './controller/notify-template-test-controller.ts'
+import { NotifyTemplateSendController } from './controller/notify-template-send-controller.ts'
 import { RuleEngineController } from './controller/rule-engine-controller.ts'
+import { WorkOrderController } from './controller/work-order-controller.ts'
 
 /** 给宿主用例逐类求值用（`typeof X === 'function'`），不参与装载顺序。 */
 export const CONTROLLERS = [
   NotifyPolicyController,
   FaultAlarmController,
   AlarmLifecycleController,
-  NotifyTemplateTestController,
+  NotifyTemplateSendController,
   RuleEngineController,
+  WorkOrderController,
 ]

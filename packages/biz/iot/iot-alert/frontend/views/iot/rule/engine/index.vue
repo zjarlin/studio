@@ -142,7 +142,8 @@
         <el-table-column label="动作" min-width="220">
           <template #default="{ row }">
             <div v-for="action in row.actionResults" :key="action.actionId" class="mb-3px">
-              {{ action.action }} · {{ action.state }}
+              <div>{{ action.action }} · {{ action.state }}</div>
+              <div v-if="action.message" class="text-gray-500 text-xs">{{ action.message }}</div>
             </div>
             <span v-if="!row.actionResults.length" class="text-gray-500">无</span>
           </template>
