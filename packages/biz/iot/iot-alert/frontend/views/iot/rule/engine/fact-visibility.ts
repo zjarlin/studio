@@ -19,7 +19,7 @@ const IDENTITY_FACT_CODES = new Set(['device.code', 'device.name', 'device.produ
 /** 这两条从 PRODUCT 边读，是产品维度信息；设备来源的下拉里不展示。 */
 const PRODUCT_FACT_CODES = new Set(['device.product.name', 'device.product.category'])
 const TELEMETRY_PREFIX = 'device.telemetry.'
-const EVENT_PREFIX = 'device.event.'
+const EVENT_PREFIXES = ['device.event.', 'device.eventMeta.'] as const
 
 export interface FactVisibilityInput {
   readonly facts: readonly RuleFactDefinition[]
@@ -58,8 +58,8 @@ export function visibleFacts(input: FactVisibilityInput): RuleFactDefinition[] {
 export function factLabel(fact: RuleFactDefinition): string {
   const prefix = fact.sourceType === 'TELEMETRY'
     ? TELEMETRY_PREFIX
-    : fact.sourceType === 'EVENT' && fact.code.startsWith(EVENT_PREFIX)
-      ? EVENT_PREFIX
+    : fact.sourceType === 'EVENT'
+      ? EVENT_PREFIXES.find((candidate) => fact.code.startsWith(candidate)) ?? null
       : null
   if (prefix === null || !fact.code.startsWith(prefix)) return fact.name
   const identifier = fact.code.slice(prefix.length)

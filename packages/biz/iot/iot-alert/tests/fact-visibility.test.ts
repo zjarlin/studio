@@ -35,6 +35,7 @@ const facts: RuleFactDefinition[] = [
   fact('device.event.alarm.Severity', 'EVENT', '级别'),
   fact('device.event.pump1.fault', 'EVENT', '故障'),
   fact('device.event.pump1.fault.Level', 'EVENT', '等级'),
+  fact('device.eventMeta.pump1.fault.sourceChannel', 'EVENT', '来源主题'),
 ]
 
 const targets: RuleCatalogTarget[] = [
@@ -44,6 +45,7 @@ const targets: RuleCatalogTarget[] = [
       'device.telemetry.pump1.temperature',
       'device.event.pump1.fault',
       'device.event.pump1.fault.Level',
+      'device.eventMeta.pump1.fault.sourceChannel',
     ],
   },
   { id: '9002', type: 'product', name: 'P-1', properties: ['device.telemetry.temperature', 'device.event.alarm'] },
@@ -78,6 +80,7 @@ describe('事实字段下拉', () => {
     expect(codes).not.toContain('device.telemetry.temperature')
     expect(codes).toContain('device.event.pump1.fault')
     expect(codes).toContain('device.event.pump1.fault.Level')
+    expect(codes).toContain('device.eventMeta.pump1.fault.sourceChannel')
     expect(codes).not.toContain('device.event.alarm')
     expect(codes).not.toContain('device.event.alarm.Severity')
   })
@@ -90,6 +93,7 @@ describe('事实字段下拉', () => {
     expect(codes).toContain('device.telemetry.temperature')
     expect(codes).toContain('device.event.alarm')
     expect(codes).not.toContain('device.event.pump1.fault')
+    expect(codes).not.toContain('device.eventMeta.pump1.fault.sourceChannel')
   })
 
   test('产品来源保留设备状态供聚合、不混入设备身份字段', () => {
@@ -106,6 +110,7 @@ describe('事实字段下拉', () => {
   test('同名遥测与事件字段显示 identifier 后缀区分', () => {
     expect(factLabel(fact('device.telemetry.pump1.temperature', 'TELEMETRY', '温度'))).toBe('温度（pump1.temperature）')
     expect(factLabel(fact('device.event.pump1.fault', 'EVENT', '故障'))).toBe('故障（pump1.fault）')
+    expect(factLabel(fact('device.eventMeta.pump1.fault.sourceChannel', 'EVENT', '来源主题'))).toBe('来源主题（pump1.fault.sourceChannel）')
     expect(factLabel(fact('device.status'))).toBe('device.status')
   })
 })

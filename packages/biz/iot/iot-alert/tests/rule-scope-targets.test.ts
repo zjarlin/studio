@@ -2,6 +2,7 @@
  * 作用产品/设备必须真正缩小规则执行范围，而不只是过滤下拉显示。
  */
 import { describe, expect, test } from 'bun:test'
+import { ruleTestSqlClient } from './support/rule-sql-client.ts'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import type { RuleDsl, RuleScopeTargetSelection } from '../shared/index.ts'
 
@@ -28,27 +29,20 @@ function harness(targets: RuleScopeTargetSelection | null, status: unknown = 'OF
     then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
     triggerModes: ['SCHEDULE'], testSamples: [],
   }
+  const client = ruleTestSqlClient('numbered', (sql, bindings) => {
+    queries.push({ sql, bindings })
+    if (!sql.includes('FROM iot_device d')) return { rows: [], rowCount: 0 }
+    return {
+      rows: [{ device_id: '2001', name: '1号泵', device_key: 'PUMP-001', status, tenant_id: null, node_id: '3001' }],
+      rowCount: 1,
+    }
+  })
   const db = {
+    client: () => client,
     connection: () => ({
       dialect: 'postgres' as const,
-      placeholder: 'numbered' as const,
-      transaction: async (work: (session: { query: () => Promise<{ rows: Row[] }> }) => Promise<void>) =>
-        await work({ query: async () => ({ rows: [] }) }),
+      transaction: async (work: (session: { sql: typeof client }) => Promise<unknown>) => work({ sql: client }),
     }),
-    query: async (sql: string, bindings: readonly unknown[] = []) => {
-      queries.push({ sql, bindings })
-      if (sql.includes('JOIN iot_model_document') || sql.includes('FROM iot_aggregate_latest l')) {
-        return { rows: [], rowCount: 0 }
-      }
-      if (sql.includes('JOIN iot_product')) return { rows: [], rowCount: 0 }
-      if (sql.includes('FROM iot_device d')) {
-        return {
-          rows: [{ device_id: '2001', name: '1号泵', device_key: 'PUMP-001', status, product_id: '1001', node_id: '3001' }],
-          rowCount: 1,
-        }
-      }
-      return { rows: [], rowCount: 0 }
-    },
   }
   const store = {
     version: async () => ({ id: 'v1', ruleCode: 'scope_test', name: '作用对象测试', dsl }),

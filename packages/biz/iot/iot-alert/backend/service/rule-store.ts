@@ -21,6 +21,8 @@ import type {
 } from '../../shared/index.ts'
 import { ruleSql, type RuleBindings, type RuleSql } from '../rule-sql.ts'
 
+import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
+
 export type RuleStoreDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 type Row = Record<string, unknown>
 
@@ -363,6 +365,10 @@ export class RuleStore {
       check.bindings,
     ))
     return existing.rows[0]?.state === 'COMPLETED' ? 'completed' : 'busy'
+  }
+
+  async markObservedEventDispatched(eventId: string): Promise<void> {
+    await markObservedEventDispatched(this.db, eventId)
   }
 
   /** 成功执行后把占位改成 COMPLETED；token 不匹配时返回 false，避免抢别人的结论。 */

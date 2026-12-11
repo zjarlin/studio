@@ -6,12 +6,16 @@
  * 规则版本查询换成探针，聚焦工厂自身的接线与生命周期。
  */
 import { describe, expect, test } from 'bun:test'
-import { Database } from 'bun:sqlite'
+import { Context } from '@deepseek-ai/cordis'
+import { Db } from '@zjarlin/tgm-ext/backend'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import {
   createRuleRuntime,
   type CreateRuleRuntimeOptions,
 } from '../backend/service/rule-runtime-factory.ts'
 import type { RuleObservedEvent, RuleStatusChangeEvent, RuleTelemetryEvent } from '../backend/service/rule-event-dispatcher.ts'
+
+type Database = MemoryDatabase['native']
 
 function memoryBus<T>() {
   const listeners = new Set<(event: T) => void>()
@@ -35,8 +39,8 @@ function memoryBus<T>() {
  * 不可用「一律返回空行」的假 Db 代替：规则版本、设备、告警幂等与通知策略都靠
  * SQL 真实筛选，假空行会让派发器静默执行 0 条规则，测试变成假绿。
  */
-function createDb(seed: (db: Database) => void = () => undefined) {
-  const sqlite = new Database(':memory:')
+async function createDb(seed: (db: Database) => void = () => undefined) {
+  const sqlite = createMemoryDatabase().native
   sqlite.exec(`
     CREATE TABLE iot_rule_definition (
       id INTEGER PRIMARY KEY, rule_code TEXT NOT NULL, name TEXT NOT NULL, description TEXT,
@@ -81,7 +85,7 @@ function createDb(seed: (db: Database) => void = () => undefined) {
       install_date DATE, keepalive_time INTEGER, latitude NUMERIC, longitude NUMERIC,
       offline_time TIMESTAMP, online_time TIMESTAMP, rated_current REAL, rule_plan_id INTEGER,
       serial_number TEXT, topology_limit_current REAL, video_url TEXT, config TEXT,
-      display_config TEXT, area_id INTEGER, project_id INTEGER, product_id INTEGER, tenant_id INTEGER
+      display_config TEXT, area_id INTEGER, tenant_id INTEGER
     );
     CREATE TABLE iot_product (
       id INTEGER PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0, product_key TEXT,
@@ -110,7 +114,7 @@ function createDb(seed: (db: Database) => void = () => undefined) {
     CREATE TABLE iot_observed_event (
       id INTEGER PRIMARY KEY AUTOINCREMENT, device_node_id INTEGER NOT NULL, tenant_id INTEGER,
       configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL, source TEXT NOT NULL,
-      source_time TIMESTAMP, received_at TIMESTAMP NOT NULL, data TEXT
+      source_time TIMESTAMP, received_at TIMESTAMP NOT NULL, data TEXT, source_channel TEXT, rule_dispatched_at TIMESTAMP
     );
     CREATE TABLE iot_aggregate_latest (
       property_id INTEGER PRIMARY KEY, device_node_id INTEGER NOT NULL, sampled_at TIMESTAMP NOT NULL,
@@ -178,30 +182,20 @@ function createDb(seed: (db: Database) => void = () => undefined) {
     );
   `)
   seed(sqlite)
-  const grm = {
-    connection: () => ({
-      dialect: 'sqlite' as const,
-      placeholder: 'positional' as const,
-      transaction: async (work: (session: never) => Promise<unknown>) => await work(grm as never),
-    }),
-    dialect: () => 'sqlite' as const,
-    query: async (sql: string, params: readonly unknown[] = []) => {
-      const statement = sqlite.prepare(sql)
-      if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
-        const result = statement.run(...(params as never[]))
-        return {
-          rows: /RETURNING/i.test(sql) ? [{ id: result.lastInsertRowid }] : [],
-          rowCount: result.changes,
-        }
-      }
-      return { rows: statement.all(...(params as never[])) as Array<Record<string, unknown>>, rowCount: 0 }
+  const root = new Context()
+  const fiber = await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: sqlite } })
+  const db: Db = root.get(Db.provide)
+  await db.ready()
+  return {
+    sqlite, db,
+    async close() {
+      await fiber.dispose()
+      sqlite.close()
     },
-    transaction: async (work: (session: never) => Promise<unknown>) => await work(grm as never),
   }
-  return { sqlite, db: grm }
 }
 
-function runtime(
+async function runtime(
   seed?: (db: Database) => void,
   options: Partial<CreateRuleRuntimeOptions> = {},
 ) {
@@ -209,9 +203,9 @@ function runtime(
   const observed = memoryBus<RuleObservedEvent>()
   const status = memoryBus<RuleStatusChangeEvent>()
   const warnings: string[] = []
-  const { db, sqlite } = createDb(seed)
+  const { db, sqlite, close } = await createDb(seed)
   const created = createRuleRuntime({
-    db: db as never,
+    db,
     subscribeTelemetry: telemetry.subscribe,
     subscribeObserved: observed.subscribe,
     subscribeStatus: status.subscribe,
@@ -220,7 +214,16 @@ function runtime(
     },
     ...options,
   })
-  return { created, telemetry, observed, status, sqlite, warnings }
+  return {
+    created, telemetry, observed, status, sqlite, warnings,
+    async close() {
+      try {
+        await created.dispose()
+      } finally {
+        await close()
+      }
+    },
+  }
 }
 
 /** 等异步派发落地；上限避免断言失败时挂死。 */
@@ -232,7 +235,7 @@ async function flushUntil(predicate: () => boolean, timeoutMillis = 1000): Promi
 }
 
 function alarmCount(db: Database): number {
-  const row = db.query('SELECT COUNT(*) AS n FROM iot_fault_alarm').get() as { readonly n?: unknown } | null
+  const row = db.prepare('SELECT COUNT(*) AS n FROM iot_fault_alarm').get() as { readonly n?: unknown } | null
   return Number(row?.n ?? 0)
 }
 
@@ -258,7 +261,7 @@ const observedEvent: RuleObservedEvent = {
 
 describe('独立进程规则运行时工厂', () => {
   test('两条总线都接到派发器，退订后都不再触发', async () => {
-    const { created, telemetry, observed } = runtime()
+    const { telemetry, observed, close } = await runtime()
     try {
       expect(telemetry.size).toBe(1)
       expect(observed.size).toBe(1)
@@ -267,22 +270,22 @@ describe('独立进程规则运行时工厂', () => {
       // 派发器是包级对象；这里只证明两条订阅确实建立，不依赖规则库返回。
       await Bun.sleep(0)
     } finally {
-      created.dispose()
+      await close()
     }
     expect(telemetry.size).toBe(0)
     expect(observed.size).toBe(0)
   })
 
-  test('dispose 幂等', () => {
-    const { created, telemetry, observed } = runtime()
-    created.dispose()
-    created.dispose()
+  test('dispose 幂等', async () => {
+    const { created, telemetry, observed, close } = await runtime()
+    await created.dispose()
+    await close()
     expect(telemetry.size).toBe(0)
     expect(observed.size).toBe(0)
   })
 
   test('独立进程的未装配渠道落 FAILED 回执，不假报成功', async () => {
-    const { created, sqlite } = runtime()
+    const { created, sqlite, close } = await runtime()
     try {
       const plan = {
         eventId: '1001',
@@ -298,7 +301,7 @@ describe('独立进程规则运行时工厂', () => {
         { ...plan, channel: 2, eventId: 'mail' },
       ], null)
       expect(summary).toEqual({ planned: 3, sent: 0, failed: 3, suppressedReason: null })
-      const rows = sqlite.query('SELECT event_id, channel, state, error, external_id FROM iot_notify_delivery ORDER BY channel').all() as Array<Record<string, unknown>>
+      const rows = sqlite.prepare('SELECT event_id, channel, state, error, external_id FROM iot_notify_delivery ORDER BY channel').all() as Array<Record<string, unknown>>
       expect(rows.map((row) => [row.channel, row.state, row.external_id])).toEqual([
         [1, 'FAILED', null],
         [2, 'FAILED', null],
@@ -308,13 +311,12 @@ describe('独立进程规则运行时工厂', () => {
       expect(String(rows[1]?.error)).toContain('渠道 2')
       expect(String(rows[2]?.error)).toContain('WebSocket')
     } finally {
-      created.dispose()
-      sqlite.close()
+      await close()
     }
   })
 
   test('站内信渠道复用既有实现，收件人非法时如实落 FAILED', async () => {
-    const { created, sqlite } = runtime()
+    const { created, sqlite, close } = await runtime()
     try {
       const summary = await created.notification.dispatchPlans([{
         eventId: '1001',
@@ -326,14 +328,13 @@ describe('独立进程规则运行时工厂', () => {
         repeatIntervalSeconds: null,
       }], null)
       expect(summary).toEqual({ planned: 1, sent: 0, failed: 1, suppressedReason: null })
-      const row = sqlite.query('SELECT state, error FROM iot_notify_delivery').get() as Record<string, unknown>
+      const row = sqlite.prepare('SELECT state, error FROM iot_notify_delivery').get() as Record<string, unknown>
       expect(row.state).toBe('FAILED')
       // 发送器把 `system_user_message` 写入失败或收件人非法都包成失败；
       // 这里不依赖表结构，只证明渠道 3 仍走默认实现而不是被独立发送器吞掉。
       expect(String(row.error)).toContain('站内信收件人不是有效用户编号')
     } finally {
-      created.dispose()
-      sqlite.close()
+      await close()
     }
   })
 
@@ -357,7 +358,7 @@ describe('独立进程规则运行时工厂', () => {
       triggerModes: ['EVENT'],
       testSamples: [],
     }
-    const { created, observed, sqlite, warnings } = runtime((db) => {
+    const { observed, sqlite, warnings, close } = await runtime((db) => {
       db.exec(`
         INSERT INTO iot_device(id, name, node_type, create_time, deleted, status, device_key)
           VALUES (2001, '1号泵', 'DEVICE', 1, 0, 1, 'PUMP-001');
@@ -392,22 +393,21 @@ describe('独立进程规则运行时工厂', () => {
       })
       await flushUntil(() => alarmCount(sqlite) > 0)
       expect(alarmCount(sqlite)).toBe(1)
-      const alarm = sqlite.query('SELECT * FROM iot_fault_alarm').get() as Record<string, unknown>
+      const alarm = sqlite.prepare('SELECT * FROM iot_fault_alarm').get() as Record<string, unknown>
       expect(alarm.metric_value).toBe('500')
       expect(alarm.threshold_value).toBe('300')
-      const executions = sqlite.query('SELECT * FROM iot_rule_execution').all() as Array<Record<string, unknown>>
+      const executions = sqlite.prepare('SELECT * FROM iot_rule_execution').all() as Array<Record<string, unknown>>
       expect(executions).toHaveLength(1)
       expect(executions[0]?.trigger_mode).toBe('EVENT')
       expect(executions[0]?.matched).toBe(1)
       // 告警 outbox 同时写入一行；它是浏览器断线补发的游标。
-      const outbox = sqlite.query('SELECT * FROM iot_alarm_event_outbox').all() as Array<Record<string, unknown>>
+      const outbox = sqlite.prepare('SELECT * FROM iot_alarm_event_outbox').all() as Array<Record<string, unknown>>
       expect(outbox).toHaveLength(1)
       expect(outbox[0]?.event_type).toBe('iot.fault-alarm.created')
       // 目录编译、规则执行或通知派发若被日志器吞掉，这里必须失败而不是只看告警数。
       expect(warnings).toEqual([])
     } finally {
-      created.dispose()
-      sqlite.close()
+      await close()
     }
   })
 
@@ -431,7 +431,7 @@ describe('独立进程规则运行时工厂', () => {
       triggerModes: ['EVENT'],
       testSamples: [],
     }
-    const { created, observed, sqlite } = runtime((db) => {
+    const { created, observed, sqlite, close } = await runtime((db) => {
       db.exec(`
         INSERT INTO iot_device(id, name, node_type, create_time, deleted, status, device_key)
           VALUES (2001, '1号泵', 'DEVICE', 1, 0, 1, 'PUMP-001');
@@ -453,7 +453,7 @@ describe('独立进程规则运行时工厂', () => {
       `)
     })
     try {
-      created.dispose()
+      await created.dispose()
       observed.emit({
         eventId: '9007199254740993',
         nodeId: '3001',
@@ -468,7 +468,7 @@ describe('独立进程规则运行时工厂', () => {
       await Bun.sleep(20)
       expect(alarmCount(sqlite)).toBe(0)
     } finally {
-      sqlite.close()
+      await close()
     }
   })
 
@@ -478,7 +478,7 @@ describe('独立进程规则运行时工厂', () => {
     // 证明 dispose() 会等这条在途派发落定，并且退订后不再接收新事件。
     const state = { entered: 0, completed: 0 }
     const gate = { release: undefined as undefined | (() => void) }
-    const { created, observed, sqlite } = runtime()
+    const { created, observed, close } = await runtime()
     const original = created.dispatcher.dispatchObserved.bind(created.dispatcher)
     created.dispatcher.dispatchObserved = async (event, onError) => {
       state.entered += 1
@@ -523,16 +523,15 @@ describe('独立进程规则运行时工厂', () => {
       expect(state.completed).toBe(1)
     } finally {
       gate.release?.()
-      await created.dispose()
-      sqlite.close()
+      await close()
     }
   })
 
-  test('第二条订阅失败时第一条同步回滚，工厂抛出', () => {
-    const { db } = createDb()
+  test('第二条订阅失败时第一条同步回滚，工厂抛出', async () => {
+    const { db, close } = await createDb()
     const telemetry = memoryBus<RuleTelemetryEvent>()
     expect(() => createRuleRuntime({
-      db: db as never,
+      db,
       subscribeTelemetry: telemetry.subscribe,
       subscribeObserved: () => {
         throw new Error('事件总线未就绪')
@@ -540,5 +539,6 @@ describe('独立进程规则运行时工厂', () => {
       subscribeStatus: () => () => {},
     })).toThrow('事件总线未就绪')
     expect(telemetry.size).toBe(0)
+    await close()
   })
 })
