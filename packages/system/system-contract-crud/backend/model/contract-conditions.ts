@@ -9,7 +9,7 @@
  * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。十个操作符的落点：
+ * `parameterFilters()`。十一个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
@@ -18,6 +18,7 @@
  * | `GT` / `GE` | 数值下界；严格大于用 `gte` + `notEquals` 等价表达 |
  * | `LT` / `LE` | 数值上界；严格小于用 `lte` + `notEquals` 等价表达 |
  * | `IN` | 十进制切分后的集合命中，产出 `oneOf` |
+ * | `NOT_IN` | 集合外的值逐个产出 `notEquals`，以 AND 表达 `not in` |
  * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
  * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
  *
@@ -278,6 +279,7 @@ function assertOperatorSupported(field: QueryField): void {
     case 'LE':
     case 'NE':
     case 'IN':
+    case 'NOT_IN':
     case 'BETWEEN':
     case 'TIME_RANGE':
       return
@@ -292,8 +294,11 @@ function assertOperatorSupported(field: QueryField): void {
 /** 有独立判据、不经过 `parameterFilters()` 等值投影的操作符。 */
 function isDirectOperator(
   operator: string,
-): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' {
-  return isComparisonOperator(operator) || operator === 'NE' || operator === 'IN'
+): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' | 'NOT_IN' {
+  return isComparisonOperator(operator)
+    || operator === 'NE'
+    || operator === 'IN'
+    || operator === 'NOT_IN'
 }
 
 /** `NE` / `IN` 与四个比较操作符的统一出口。 */
@@ -308,7 +313,10 @@ function directFiltersOf(
   if (field.operator === 'NE') {
     return notEqualsFilterOf(field, property, conditions)
   }
-  return membershipFilterOf(field, property, conditions)
+  if (field.operator === 'IN') {
+    return membershipFilterOf(field, property, conditions)
+  }
+  return notMembershipFilterOf(field, property, conditions)
 }
 
 /** `NE` 只取首个值，并用与 `EQ` 相同的类型强转后产出 `<>`。 */
@@ -337,7 +345,26 @@ function membershipFilterOf(
   }]
 }
 
-/** 契约标量 → JVM `convertTo()` 的同口径值；只在 `NE` / `IN` 的独立判据中使用。 */
+/**
+ * `NOT_IN` 的每个值转成一条 `notEquals`，由渲染层以 AND 组合。
+ *
+ * 对标量列，`col <> a and col <> b` 与 `col not in (a, b)` 等价，且两种写法都
+ * 不会命中 `NULL`。空集合与 Kotlin 的 `takeIf(isNotEmpty)` 一样不产条件。
+ */
+function notMembershipFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const rawValues = parameterValues(conditions, field.parameterName)
+  return rawValues.map((raw): TableFilter => ({
+    kind: 'notEquals',
+    property,
+    value: scalarValueOf(field, raw),
+  }))
+}
+
+/** 契约标量 → JVM `convertTo()` 的同口径值；只在 `NE` / `IN` / `NOT_IN` 中使用。 */
 function scalarValueOf(field: QueryField, raw: string): unknown {
   switch (kindOf(field)) {
     case 'text':

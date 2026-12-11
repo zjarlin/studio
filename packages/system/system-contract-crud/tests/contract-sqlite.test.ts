@@ -564,7 +564,7 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect(strictUpper.list.map((row) => String(row.id))).toEqual(['9223372036854775805'])
   }, 60_000)
 
-  test('NE 与 IN 在 SQLite 上按字符串和 19 位整数命中', async () => {
+  test('NE 与 IN / NOT_IN 在 SQLite 上按字符串和 19 位整数命中', async () => {
     const tenant = '4101'
     const firstId = '9223372036854775790'
     const lastId = '9223372036854775792'
@@ -582,7 +582,7 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
     const original = mutable.queryFields
     const read = async (
-      operator: 'NE' | 'IN',
+      operator: 'NE' | 'IN' | 'NOT_IN',
       propertyName: string,
       type: string,
       format: string | null,
@@ -608,6 +608,7 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
       'NE', 'alarmContent', 'string', null, 'alarmContent=sqlite-ne-in-0',
     )
     const included = await read('IN', 'id', 'integer', 'int64', `id=${firstId},${lastId}`)
+    const excluded = await read('NOT_IN', 'id', 'integer', 'int64', `id=${firstId},${lastId}`)
 
     expect(notEqual.total).toBe('2')
     expect(notEqual.list.map((row) => row.alarmContent)).toEqual([
@@ -616,5 +617,7 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     ])
     expect(included.total).toBe('2')
     expect(included.list.map((row) => String(row.id))).toEqual([lastId, firstId])
+    expect(excluded.total).toBe('1')
+    expect(excluded.list.map((row) => String(row.id))).toEqual(['9223372036854775791'])
   }, 60_000)
 })

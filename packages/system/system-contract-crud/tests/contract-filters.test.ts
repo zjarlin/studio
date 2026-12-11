@@ -1269,7 +1269,7 @@ describe('查询串 → 判据（filtersOf）', () => {
   })
 })
 
-describe('独立查询判据：比较、NE、IN', () => {
+describe('独立查询判据：比较、NE、IN、NOT_IN', () => {
   /** 只保留一条比较字段，避免真实契约当前的查询清单掩盖合成声明。 */
   function queryFieldContract(
     modelCode: string,
@@ -1389,7 +1389,7 @@ describe('独立查询判据：比较、NE、IN', () => {
       .toThrow('请求参数 id 格式错误')
   })
 
-  test('IN 按逗号切分并逐项强转，空集合不产条件', () => {
+  test('IN 与 NOT_IN 按逗号切分并逐项强转，空集合不产条件', () => {
     const ids = queryFieldContract('iotAlertConfig', 'IN', {
       propertyName: 'id',
       parameterName: 'id',
@@ -1417,6 +1417,23 @@ describe('独立查询判据：比较、NE、IN', () => {
     })
     expect(filtersOf(booleans, conditionsOf(new URLSearchParams('success=true,false')), null))
       .toEqual([{ kind: 'oneOf', property: 'success', values: [true, false] }])
+
+    const excluded = queryFieldContract('iotAlertConfig', 'NOT_IN', {
+      propertyName: 'id',
+      parameterName: 'id',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(filtersOf(
+      excluded,
+      conditionsOf(new URLSearchParams('id=9223372036854775805,0')),
+      null,
+    )).toEqual([
+      { kind: 'notEquals', property: 'id', value: '9223372036854775805' },
+      { kind: 'notEquals', property: 'id', value: '0' },
+    ])
+    expect(filtersOf(excluded, conditionsOf(new URLSearchParams('id=,,')), null)).toEqual([])
   })
 })
 
@@ -1437,10 +1454,10 @@ describe('契约投影的未知声明立即失败', () => {
 
   test('未知操作符不是静默等值', () => {
     const contract = withQueryFields('powerFaultPrediction', (fields) => fields.map((field) => (
-      field.parameterName === 'confidence' ? { ...field, operator: 'NOT_IN' } : field
+      field.parameterName === 'confidence' ? { ...field, operator: 'IS_NOT_NULL' } : field
     )))
     expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('confidence=0.5')), null))
-      .toThrow('system-contract-crud: queryFields 操作符 "NOT_IN" 没有对应判据（字段 confidence）。')
+      .toThrow('system-contract-crud: queryFields 操作符 "IS_NOT_NULL" 没有对应判据（字段 confidence）。')
   })
 
   test('`number` 的非 double format 不是静默字符串等值', () => {

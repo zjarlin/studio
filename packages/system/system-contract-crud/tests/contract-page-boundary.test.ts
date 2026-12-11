@@ -270,7 +270,7 @@ describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
   })
 })
 
-describe('独立查询判据：比较、NE、IN', () => {
+describe('独立查询判据：比较、NE、IN、NOT_IN', () => {
   /** 临时换查询字段并在读取结束后恢复：描述符名绑定在原规格对象身份上。 */
   async function pageWithComparison(
     base: ContractCrudSpec,
@@ -370,7 +370,7 @@ describe('独立查询判据：比较、NE、IN', () => {
     expect(inclusiveLower.list[0]?.confidence).toBe(0.75)
   })
 
-  test('NE 与 IN 在 PostgreSQL 上按派生判据命中', async () => {
+  test('NE 与 IN / NOT_IN 在 PostgreSQL 上按派生判据命中', async () => {
     const tenant = '4001'
     const firstId = '9223372036854775800'
     const lastId = '9223372036854775802'
@@ -403,11 +403,22 @@ describe('独立查询判据：比较、NE、IN', () => {
       conditionsOf(new URLSearchParams(`id=${firstId},${lastId}`)),
       tenant,
     )
+    const excluded = await pageWithComparison(
+      base,
+      'NOT_IN',
+      'id',
+      'integer',
+      'int64',
+      conditionsOf(new URLSearchParams(`id=${firstId},${lastId}`)),
+      tenant,
+    )
 
     expect(notEqual.total).toBe('2')
     expect(notEqual.list.map((row) => row.alarmContent)).toEqual(['ne-in-2', 'ne-in-1'])
     expect(included.total).toBe('2')
     expect(included.list.map((row) => String(row.id))).toEqual([lastId, firstId])
+    expect(excluded.total).toBe('1')
+    expect(excluded.list.map((row) => String(row.id))).toEqual(['9223372036854775801'])
   })
 })
 
