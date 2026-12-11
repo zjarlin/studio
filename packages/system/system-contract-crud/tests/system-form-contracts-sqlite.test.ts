@@ -20,7 +20,7 @@ const TARGETS = [
   'post','systemRole','systemDept','systemMenu','systemUser','tenant','tenantPackage',
   'smsChannel','smsTemplate','notice','notifyTemplate',
   'iotDeviceCategory','iotProductCategory','iotAlertConfig',
-]
+] as const
 
 function toProp(raw: Record<string, unknown>) {
   return {
@@ -40,7 +40,7 @@ describe('契约表单投影（真 SQLite 迁移链，系统域 + IoT + 站内�
     const raw = createMemoryDatabase()
     await migrateSqlite(adaptSqlJsDatabase(raw) as never, MIGRATION_BUNDLES.sqlite as MigrationBundle)
     const exec = (sql: string) => (raw as unknown as { exec(s: string): { values: unknown[][] }[] }).exec(sql)
-    const expectFields: Record<string, string[]> = {
+    const expectFields: Record<typeof TARGETS[number], string[]> = {
       post: ['code','name','sort','status','remark'],
       systemRole: ['name','code','sort','status','remark'],
       systemDept: ['parentId','name','sort','personInChargeId','phone','email','status'],

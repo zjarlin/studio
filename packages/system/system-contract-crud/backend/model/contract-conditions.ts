@@ -14,7 +14,7 @@
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
- * | `BETWEEN` / `TIME_RANGE` | 两条独立判据（`gte` 下界、`lte` 上界），两端各自可选 |
+ * | `BETWEEN` / `TIME_RANGE` | `gte` 下界、`lte` 上界；`BETWEEN` 要求两端齐备 |
  *
  * `BETWEEN` / `TIME_RANGE` 只允许 `format: 'date-time'`。契约里的数值与字符串
  * **不能**走区间：`param=1&paramEnd=2` 若被当成日期会抛出「参数格式错误」，
@@ -27,10 +27,8 @@
  * 走 JVM 查询串的 `toDouble()`（十六进制、`d`/`f` 后缀、`NaN`、`±Infinity`），
  * 与请求体 `list-by-condition` 的 Jackson `double` 是两套输入集合。
  *
- * `BETWEEN` 与 `TIME_RANGE` 的差别只在**上界参数名**：`BETWEEN` 有
- * `endParameterName`（`eventTimeEnd`），`TIME_RANGE` 没有（上界写成
- * `createTime` 的第二个值，或 `createTime[1]`）。两者的取值手法都在
- * `queryDateTimeRange()` 里 —— 那是 `system-api` 已经实测过的一份。
+ * `BETWEEN` 要求传入 `endParameterName` 指定的上界（如 `eventTimeEnd`）。
+ * `TIME_RANGE` 的上界是 `createTime` 的第二个值或 `createTime[1]`。见 `rangeValuesOf()`。
  */
 
 import type { TableFilter } from '@zjarlin/tgm-ext/backend'
@@ -42,7 +40,6 @@ import {
   invalidParameter,
   parameterFilters,
   parameterValues,
-  queryDateTimeRange,
   type FieldFilter,
   type QueryFilterSpec,
 } from '@zjarlin/system-api/backend'
@@ -88,49 +85,33 @@ export function filtersOf(
   conditions: Conditions,
   tenantId: string | null,
 ): readonly TableFilter[] {
-  const simple: QueryFilterSpec[] = []
-  const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
-  const nestedFilters: TableFilter[] = []
+  const filters: TableFilter[] = []
   for (const field of spec.queryFields) {
     // 操作符白名单先于任何字段路径：嵌套 `device.*` 若声明了新操作符，也必须
     // 响亮失败，不能因为「它不是本表列」就静默跳过。
     assertOperatorSupported(field)
     if (field.propertyName.includes('.')) {
       const nested = nestedFilterOf(spec, field, conditions, tenantId)
-      if (nested !== undefined) nestedFilters.push(nested)
+      if (nested !== undefined) filters.push(nested)
       continue
     }
     const target = desiredPropertyOf(spec, field.propertyName)
     if (target === null) continue
     if (field.operator === 'BETWEEN' || field.operator === 'TIME_RANGE') {
       const [start, end] = rangeValuesOf(field, conditions)
-      ranges.push({ field, start, end })
+      if (start !== null) filters.push({ kind: 'gte', property: target, value: start })
+      if (end !== null) filters.push({ kind: 'lte', property: target, value: end })
       continue
     }
-    simple.push({
+    // 冻结 JVM 对关联编号按目标实体的 id 强转，错误文案也取该属性名。
+    const property = spec.properties.find(item => item.name === target)
+    const simple = parameterFilters(conditions, [{
       parameter: field.parameterName,
       property: target,
       kind: kindOf(field),
-      errorName: field.parameterName,
-    })
-  }
-  // 嵌套路径的条件**排在前面**：契约里 `device.*` 两条声明在最末，但 JVM 的
-  // `where(...)` 链是按「先简单后嵌套」拼的 —— 顺序不影响结果，只影响 SQL 可读性
-  // 与「同一份期望 SQL 能不能逐字对照」，所以照 JVM 那个次序。
-  //
-  // `like` 这一支要**换形状**（`contains` → `containsRaw`），理由见
-  // {@link unescapedLike}。
-  const filters: TableFilter[] = [
-    ...nestedFilters,
-    ...tableFiltersOf(parameterFilters(conditions, simple)).map(unescapedLike),
-  ]
-  for (const range of ranges) {
-    const property = desiredPropertyOf(spec, range.field.propertyName)
-    if (property === null) continue
-    for (const [value, kind] of [[range.start, 'gte'], [range.end, 'lte']] as const) {
-      if (value === null) continue
-      filters.push({ kind, property, value })
-    }
+      errorName: property?.referenceProperty && property.referenceTarget ? 'id' : target,
+    }])
+    filters.push(...tableFiltersOf(simple).map(unescapedLike))
   }
   return filters
 }
@@ -181,8 +162,8 @@ export function scopeFiltersOf(
  *
  * ## `TIME_RANGE` 与 `BETWEEN` 是两套取值规则
  *
- * `TIME_RANGE`（无 `endParameterName`）照抄 `queryDateTimeRange()`：重复键 /
- * `name[]` 优先，其次是 `name[0]` / `name[1]`，逗号切分，**最多两个**；
+ * `TIME_RANGE`（无 `endParameterName`）优先取普通键，缺键时才取 `name[]`。
+ * 切分后没有值时改取 `name[0]` / `name[1]`，并保留空下标的位置；
  * 两端各自独立，只给一端就只加那一边（`gte` 或 `lte`）。
  *
  * `BETWEEN`（有 `endParameterName`）在 JVM 上是**全有或全无**，依据是
@@ -214,28 +195,19 @@ function rangeValuesOf(
       + `（字段 ${field.parameterName}，format=${field.format ?? 'null'}）。`,
     )
   }
-  const end = field.endParameterName
-  if (end !== null) {
-    const start = parameterValues(conditions, field.parameterName)[0]
-    const stop = parameterValues(conditions, end)[0]
-    // 两端都非空才参与；缺失一侧时整条跳过，不 coerce、不报参数错。
-    if (!hasText(start) || !hasText(stop)) return [null, null]
-    return [
-      coerceDateTime(start) ?? invalidParameter(field.parameterName),
-      coerceDateTime(stop) ?? invalidParameter(end),
-    ]
+  const name = field.parameterName
+  const values = parameterValues(conditions, name)
+  let [start, end] = values
+  if (field.endParameterName !== null) {
+    end = parameterValues(conditions, field.endParameterName)[0]
+    if (!start || !end) return [null, null]
+  } else if (values.length === 0) {
+    start = conditions[`${name}[0]`]?.[0]?.trim()
+    end = conditions[`${name}[1]`]?.[0]?.trim()
   }
-  const query = new URLSearchParams()
-  for (const [key, values] of Object.entries(conditions)) {
-    for (const value of values) query.append(key, value)
-  }
-  const values = queryDateTimeRange(query, field.parameterName)
-  return [values[0] ?? null, values[1] ?? null]
-}
-
-/** Kotlin 的 `String::isNotEmpty`：空串算缺失（`BETWEEN` 的可用性判据）。 */
-function hasText(value: string | undefined): value is string {
-  return value !== undefined && value !== ''
+  const parse = (raw: string | undefined) =>
+    raw ? coerceDateTime(raw) ?? invalidParameter(field.propertyName) : null
+  return [parse(start), parse(end)]
 }
 
 /**
@@ -351,7 +323,7 @@ function nestedFilterOf(
     parameter: field.parameterName,
     property: relatedProperty,
     kind: kindOf(field),
-    errorName: field.parameterName,
+    errorName: relatedProperty,
   }])
   if (narrowed.length === 0) return undefined
   const raw = narrowed[0]

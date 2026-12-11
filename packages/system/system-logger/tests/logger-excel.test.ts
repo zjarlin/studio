@@ -272,7 +272,7 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
       { id: 1000000021, applicationName: 'wt', resultCode: 0, tenantId: 2002 },
       { id: 1000000022, applicationName: 'wt2', resultCode: 0, tenantId: 2002 },
     ])
-    // 只给一端 = 不过滤（JVM 实测，见 `betweenFilters` 的注释）。
+    // 只给一端 = 不过滤（JVM 实测，见 `loggerFieldFilters` 的注释）。
     expect(decode(await excel.export('apiAccessLog', { beginTime: ['2026-11-01 10:00:01'] }, '2002')).rows)
       .toHaveLength(2)
     // 两端都给、且区间把两行都排除掉 → 0 行。
@@ -280,6 +280,70 @@ describe('export-excel：四个模型的列、行序、租户与逻辑删', () =
       beginTime: ['2027-01-01 00:00:00'],
       beginTimeEnd: ['2027-01-02 00:00:00'],
     }, '2002')).rows).toHaveLength(0)
+  })
+
+  test('API 日志列表与导出都按契约字段顺序报错，日期上界使用实体属性名', async () => {
+    const { read, excel } = await harness()
+    const time = '2026-12-01T00:00:00'
+    for (const [model, conditions, property] of [
+      ['apiAccessLog', { beginTime: [time], beginTimeEnd: ['bad'] }, 'beginTime'],
+      ['apiAccessLog', { endTime: ['bad'], duration: ['bad'], beginTimeEnd: ['bad'], beginTime: [time] }, 'beginTime'],
+      ['apiAccessLog', { endTime: ['bad'], duration: ['bad'] }, 'duration'],
+      ['apiErrorLog', { exceptionTime: [time], exceptionTimeEnd: ['bad'] }, 'exceptionTime'],
+      ['apiErrorLog', { processStatus: ['bad'], exceptionTimeEnd: ['bad'], exceptionTime: [time] }, 'exceptionTime'],
+      ['apiErrorLog', { exceptionTime: [time], exceptionTimeEnd: ['bad'], exceptionLineNumber: ['bad'] }, 'exceptionLineNumber'],
+    ] as const) {
+      const expected = { message: `请求参数 ${property} 格式错误` }
+      await expect(read.findPage(model, 1, 10, conditions, '2002')).rejects.toMatchObject(expected)
+      await expect(excel.export(model, conditions, '2002')).rejects.toMatchObject(expected)
+    }
+  })
+
+  test('登录日志列表与导出按 logType、status、userId 顺序校验，状态值区分大小写', async () => {
+    const { db, read, excel } = await harness()
+    for (const [conditions, message] of [
+      [{ userId: ['bad'], status: ['invalid'] }, '请求参数 status 取值无效'],
+      [{ status: ['invalid'], userId: ['bad'] }, '请求参数 status 取值无效'],
+      [{ status: ['invalid'], logType: ['bad'] }, '请求参数 logType 格式错误'],
+      [{ status: ['true'], userId: ['bad'] }, '请求参数 id 格式错误'],
+      [{ status: ['TRUE'] }, '请求参数 status 取值无效'],
+      [{ status: ['False'] }, '请求参数 status 取值无效'],
+    ] as const) {
+      await expect(read.findPage('loginLog', 1, 10, conditions, '2002')).rejects.toMatchObject({ message })
+      await expect(excel.export('loginLog', conditions, '2002')).rejects.toMatchObject({ message })
+    }
+    await insertLoginLogs(db, [
+      { id: 1, logType: 100, result: 0, username: 'success', tenantId: 2002 },
+      { id: 2, logType: 100, result: 3, username: 'failure', tenantId: 2002 },
+      { id: 3, logType: 100, result: -1, username: 'negative', tenantId: 2002 },
+    ])
+    for (const [status, username] of [[' true ', 'success'], ['false', 'failure']] as const) {
+      const conditions = { status: [status] }
+      const page = await read.findPage('loginLog', 1, 10, conditions, '2002')
+      expect(page.list.map((row) => row.username)).toEqual([username])
+      const { rows } = decode(await excel.export('loginLog', conditions, '2002'))
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toContain(username)
+    }
+  })
+
+  test('日志列表与导出的编号格式错误区分关联目标主键和普通标量', async () => {
+    const { read, excel } = await harness()
+    for (const [model, parameter, property] of [
+      ['operateLog', 'bizId', 'bizId'],
+      ['operateLog', 'userId', 'userId'],
+      ['loginLog', 'userId', 'id'],
+      ['apiAccessLog', 'userId', 'id'],
+      ['apiErrorLog', 'userId', 'id'],
+      ['apiErrorLog', 'processUserId', 'id'],
+    ] as const) {
+      for (const value of ['bad', '9223372036854775808']) {
+        const conditions = { [parameter]: [value] }
+        const expected = { message: `请求参数 ${property} 格式错误` }
+        await expect(read.findPage(model, 1, 10, conditions, '2002')).rejects.toMatchObject(expected)
+        await expect(excel.export(model, conditions, '2002')).rejects.toMatchObject(expected)
+      }
+    }
   })
 
   test('导出走的是 `pageRows(1, -1)`：不写 1000 行空样式，也不截断', async () => {

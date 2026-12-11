@@ -1566,7 +1566,7 @@ function ownFilters(userId: string, types: readonly string[] | null): readonly F
  * `stateSwitchFilters()`，判据取自契约的 `stateCases`。
  *
  * 判空只能走 `where` 构造器（`FieldFilter` 没有 `isNull`），于是这个函数返回两段。
- * `where` 在**建条件时**就被求值（不是请求期延迟），所以报错顺序与其它字段一致。
+ * 遍历到状态字段时就校验其取值，以契约字段顺序决定先报告哪个错误。
  */
 function noticeConditions(conditions: MessageParameterConditions): {
   readonly filters: readonly FieldFilter[]
@@ -1582,12 +1582,12 @@ function noticeConditions(conditions: MessageParameterConditions): {
     // `parameterValues` 会先按逗号切、trim、丢空段 —— 于是 `?publishStatus=` 与
     // `?publishStatus=%20` 都等价于「没传」。
     publishStatus = parameterValues(conditions, 'publishStatus')[0]
+    if (publishStatus !== undefined && publishStatus !== '0' && publishStatus !== '1') {
+      throw platformError('validation', '请求参数 publishStatus 取值无效')
+    }
   }
   if (publishStatus === undefined) {
     return { filters }
-  }
-  if (publishStatus !== '0' && publishStatus !== '1') {
-    throw platformError('validation', '请求参数 publishStatus 取值无效')
   }
   return {
     filters,
