@@ -1478,6 +1478,48 @@ describe('独立查询判据：比较、集合与文本前后缀', () => {
         + '（字段 status，type=integer，format=int32）。',
       )
   })
+
+  test('嵌套字段的集合与前后缀判据进入同一 related 子查询并保留可见性守卫', () => {
+    const nested = (operator: string) => queryFieldContract('iotFaultAlarm', operator, {
+      propertyName: 'device.name',
+      parameterName: 'deviceName',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    })
+    const conditionsOfRelation = (filters: ReturnType<typeof filtersOf>) => {
+      const related = filters[0]
+      if (related?.kind !== 'related') throw new Error('嵌套条件没有生成 related')
+      return related.relation.conditions
+    }
+
+    expect(conditionsOfRelation(filtersOf(
+      nested('STARTS_WITH'),
+      conditionsOf(new URLSearchParams('deviceName=Pump')),
+      '2002',
+    ))).toEqual([
+      { kind: 'containsRaw', property: 'name', value: 'Pump%' },
+      { kind: 'notEquals', property: 'deleted', value: 1 },
+      { kind: 'equals', property: 'tenantId', value: '2002' },
+    ])
+    expect(conditionsOfRelation(filtersOf(
+      nested('IN'),
+      conditionsOf(new URLSearchParams('deviceName=PumpA,PumpB')),
+      '2002',
+    ))).toEqual([
+      { kind: 'oneOf', property: 'name', values: ['PumpA', 'PumpB'] },
+      { kind: 'notEquals', property: 'deleted', value: 1 },
+      { kind: 'equals', property: 'tenantId', value: '2002' },
+    ])
+    expect(conditionsOfRelation(filtersOf(
+      nested('NOT_IN'),
+      conditionsOf(new URLSearchParams('deviceName=PumpA')),
+      null,
+    ))).toEqual([
+      { kind: 'notEquals', property: 'name', value: 'PumpA' },
+      { kind: 'notEquals', property: 'deleted', value: 1 },
+    ])
+  })
 })
 
 /**
