@@ -1,0 +1,15 @@
+{
+  "marker": "66099acf-d909-43e4-a8d1-069b970bfe8f",
+  "readyEventId": "1",
+  "readyTopic": "ci/66099acfd90943e4a8d1069b970bfe8f/Ready/Alarm",
+  "productId": "919181994229760",
+  "ruleVersionId": "919181994229776",
+  "tenant": "2002",
+  "device": "919181994229761",
+  "rule": "mqtt_alarm_66099acfd90943e4a8d1069b970bfe8f",
+  "topic": "ci/66099acfd90943e4a8d1069b970bfe8f/PumpA/Alarm",
+  "key": "alarm",
+  "observedEventId": "2",
+  "alarmId": "919182082310145",
+  "alarmContent": "66099acf-d909-43e4-a8d1-069b970bfe8f @ ci/66099acfd90943e4a8d1069b970bfe8f/PumpA/Alarm"
+}
