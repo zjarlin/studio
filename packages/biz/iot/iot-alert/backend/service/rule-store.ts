@@ -20,7 +20,6 @@ import type {
   RuleVersion,
 } from '../../shared/index.ts'
 import { ruleSql, type RuleBindings, type RuleSql } from '../rule-sql.ts'
-
 import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
 
 export type RuleStoreDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
@@ -61,8 +60,8 @@ export class RuleStore {
         `INSERT INTO iot_rule_definition(id, rule_code, name, description, status, draft_version, `
         + `draft_dsl, validation, tenant_id, creator, updater, create_time, update_time) `
         + `VALUES (${b.add(id)},${b.add(input.ruleCode)},${b.add(input.name)},${b.add(input.description)},`
-        + `'DRAFT',1,${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.dsl)))},`
-        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.validation)))},${b.add(input.tenantId)},`
+        + `'DRAFT',1,${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.dsl)))},`
+        + `${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.validation)))},${b.add(input.tenantId)},`
         + `${b.add(input.creator)},${b.add(input.creator)},${d.nowExpr()},${d.nowExpr()})`,
       ),
       b.bindings,
@@ -96,8 +95,8 @@ export class RuleStore {
     const codeSlot = b.add(input.ruleCode)
     const nameSlot = b.add(input.name)
     const descSlot = b.add(input.description)
-    const dslSlot = jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.dsl)))
-    const validationSlot = jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.validation)))
+    const dslSlot = d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.dsl)))
+    const validationSlot = d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.validation)))
     const updaterSlot = b.add(input.updater)
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', input.tenantId, b)
@@ -124,7 +123,7 @@ export class RuleStore {
   ): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const validationSlot = jsonParam(d, b.add(stringifyJsonPreservingIntegers(validation)))
+    const validationSlot = d.jsonParam(b.add(stringifyJsonPreservingIntegers(validation)))
     const validSlot = b.add(validation.valid ? 1 : 0)
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
@@ -174,7 +173,7 @@ export class RuleStore {
           `INSERT INTO iot_rule_version(id, rule_id, version, rule_code, name, dsl, compiled, `
           + `published_by, published_at, tenant_id) VALUES (${ib.add(versionId)},`
           + `${ib.add(input.id)},${ib.add(input.version)},${ib.add(input.ruleCode)},${ib.add(input.name)},`
-          + `${jsonParam(d, ib.add(stringifyJsonPreservingIntegers(input.dsl)))},${jsonParam(d, ib.add(stringifyJsonPreservingIntegers(input.compiled)))},`
+          + `${d.jsonParam(ib.add(stringifyJsonPreservingIntegers(input.dsl)))},${d.jsonParam(ib.add(stringifyJsonPreservingIntegers(input.compiled)))},`
           + `${ib.add(input.publishedBy)},${d.nowExpr()},${ib.add(input.tenantId)})`,
         ),
         ib.bindings,
@@ -266,13 +265,13 @@ export class RuleStore {
     // 排序放在派生表外，PG 与 SQLite 走同一条语句形状。
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT tenant_id FROM (`
-      + `SELECT DISTINCT ${d.isSqlite ? 'CAST(v.tenant_id AS TEXT)' : 'v.tenant_id'} AS tenant_id `
+      + `SELECT DISTINCT ${d.idColumn('v.tenant_id', 'tenant_id')} `
       + `FROM iot_rule_version v JOIN iot_rule_definition d `
       + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE d.status='PUBLISHED' AND d.deleted=0 AND d.published_version=v.version `
       + `AND v.tenant_id IS NOT NULL AND v.tenant_id = d.tenant_id `
       + `UNION `
-      + `SELECT DISTINCT ${d.isSqlite ? 'CAST(x.tenant_id AS TEXT)' : 'x.tenant_id'} AS tenant_id `
+      + `SELECT DISTINCT ${d.idColumn('x.tenant_id', 'tenant_id')} `
       + `FROM iot_device x WHERE x.deleted = 0`
       + `) t ORDER BY tenant_id`,
       b.bindings,
@@ -337,7 +336,7 @@ export class RuleStore {
         `INSERT INTO iot_rule_event_consume(observed_event_id, rule_version_id, tenant_id, `
         + `device_node_id, state, claim_token, lease_until, consumed_at, updated_at) `
         + `VALUES (${eventSlot},${versionSlot},${tenantSlot},${deviceSlot},'CLAIMED',${tokenSlot},`
-        + `${nowPlus(d, leaseSlot)},NULL,${d.nowExpr()}) `
+        + `${d.nowPlusExpr(leaseSlot)},NULL,${d.nowExpr()}) `
         + `ON CONFLICT(observed_event_id, rule_version_id) DO UPDATE SET`
         + ` tenant_id=excluded.tenant_id, device_node_id=excluded.device_node_id, `
         + `state='CLAIMED', claim_token=excluded.claim_token, lease_until=excluded.lease_until, `
@@ -590,9 +589,9 @@ export class RuleStore {
         + `action_results, tenant_id) VALUES (${b.add(id)},${b.add(input.ruleVersionId)},`
         + `${b.add(input.episodeId)},${b.add(input.triggerMode)},${b.add(input.matched ? 1 : 0)},`
         + `${b.add(evaluatedAtValue)},${b.add(input.durationMillis)},${b.add(input.rootObjectId)},`
-        + `${b.add(input.rootObjectName)},${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.facts)))},`
-        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.evidence)))},`
-        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.actionResults)))},${b.add(input.tenantId)})`,
+        + `${b.add(input.rootObjectName)},${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.facts)))},`
+        + `${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.evidence)))},`
+        + `${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.actionResults)))},${b.add(input.tenantId)})`,
       ),
       b.bindings,
     ))
@@ -729,17 +728,6 @@ function validTenantOrNull(value: string | null): string | null {
   return value !== null && decimalId(value) ? value : null
 }
 
-/** 租约到期时间：PG 用 now() + interval；SQLite 用毫秒整数。 */
-function nowPlus(d: RuleSql, leaseSlot: string): string {
-  return d.isSqlite
-    ? `((unixepoch('subsec') * 1000) + ${leaseSlot})`
-    : `(now() + (${leaseSlot} * interval '1 millisecond'))`
-}
-
-function jsonParam(d: RuleSql, placeholder: string): string {
-  return d.isSqlite ? placeholder : `${placeholder}::jsonb`
-}
-
 /**
  * 求值时刻的方言绑定值。
  *
@@ -774,14 +762,9 @@ function pairedVersionTenant(
     return `${versionColumn} IS NULL AND ${definitionColumn} IS NULL`
   }
   if (!/^\d+$/.test(tenantId)) return '1 = 0'
-  const versionPlaceholder = b.add(tenantId)
-  // SQLite 的 `?` 每个占位符只能消费一个参数，不能复用同一个占位符；
-  // PG 的 `$n` 可以复用，因此只在 SQLite 下追加第二个绑定。
-  const definitionPlaceholder = d.isSqlite ? b.add(tenantId) : versionPlaceholder
-  const equality = d.isSqlite
-    ? `CAST(${versionColumn} AS TEXT) = ${versionPlaceholder} AND CAST(${definitionColumn} AS TEXT) = ${definitionPlaceholder}`
-    : `${versionColumn} = ${versionPlaceholder}::bigint AND ${definitionColumn} = ${versionPlaceholder}::bigint`
-  return `((${versionColumn} IS NULL AND ${definitionColumn} IS NULL) OR (${equality}))`
+  const versionEquality = d.idEquals(versionColumn, tenantId, b)
+  const definitionEquality = d.idEquals(definitionColumn, tenantId, b)
+  return `((${versionColumn} IS NULL AND ${definitionColumn} IS NULL) OR (${versionEquality} AND ${definitionEquality}))`
 }
 
 /**
@@ -792,10 +775,7 @@ function pairedVersionTenant(
 function tenantWhere(d: RuleSql, column: string, tenantId: string | null, b: RuleBindings): string {
   if (tenantId === null) return `${column} IS NULL`
   if (!/^\d+$/.test(tenantId)) return '1 = 0'
-  const placeholder = b.add(tenantId)
-  return d.isSqlite
-    ? `(${column} IS NULL OR CAST(${column} AS TEXT) = ${placeholder})`
-    : `(${column} IS NULL OR ${column} = ${placeholder}::bigint)`
+  return `(${column} IS NULL OR ${d.idEquals(column, tenantId, b)})`
 }
 
 function versionOf(row: Row): RuleVersionRow {

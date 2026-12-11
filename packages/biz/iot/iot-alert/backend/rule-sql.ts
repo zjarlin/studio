@@ -6,15 +6,15 @@
  * 新增代码应优先走 `db.queries()` / `selects()` / `writes()`，只有 JOIN、
  * 聚合、锁等端口表达不了的语句才保留裸 SQL。
  */
-import { rewriteSqlPlaceholders, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
+import { SqlDialect, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 
 export class RuleBindings {
   private readonly values: unknown[] = []
 
   add(value: unknown): string {
     this.values.push(value)
-    // 方言中立：`rawSql` 在边界上把 `?` 归一成 PostgreSQL 的 `$n`。
-    return '?'
+    // 编号占位：同一个值在 SQL 里出现两次时只绑一次，`rawSql` 负责按方言展开。
+    return `?${this.values.length}`
   }
 
   get bindings(): readonly unknown[] {
@@ -22,40 +22,22 @@ export class RuleBindings {
   }
 }
 
-export class RuleSql {
-  constructor(private readonly db: Pick<Db, 'connection'>) {}
-
-  get name(): Dialect {
-    return this.db.connection().dialect
+export class RuleSql extends SqlDialect {
+  constructor(db: Pick<Db, 'connection'>) {
+    super(() => db.connection().dialect)
   }
 
-  get isSqlite(): boolean {
-    return this.name === 'sqlite'
+  get name(): Dialect {
+    return this.dialect
   }
 
   bindings(): RuleBindings {
     return new RuleBindings()
   }
 
-  /** 把 `?` 占位符整体改写成当前连接风格；规则只有 `tgm-ext` 一份。 */
+  /** 兼容调用点：占位符由 `rawSql` / `db.query` 归一，这里不再改语句。 */
   sql(statement: string): string {
-    return rewriteSqlPlaceholders(statement, this.db.connection().placeholder)
-  }
-
-  jsonText(column: string): string {
-    return this.isSqlite ? column : `CAST(${column} AS TEXT)`
-  }
-
-  idColumn(column: string, alias?: string): string {
-    return `CAST(${column} AS TEXT)${alias === undefined ? '' : ` AS ${alias}`}`
-  }
-
-  idEquals(column: string, value: string, b: RuleBindings): string {
-    if (!/^\d+$/.test(value)) return '1 = 0'
-    const placeholder = b.add(value)
-    return this.isSqlite
-      ? `CAST(${column} AS TEXT) = ${placeholder}`
-      : `${column} = ${placeholder}::bigint`
+    return statement
   }
 
   /**
@@ -90,28 +72,6 @@ export class RuleSql {
       : `(${alias}.tenant_id IS NULL OR ${alias}.tenant_id = ${placeholder}::bigint)`
   }
 
-  nowExpr(): string {
-    return this.isSqlite ? "(unixepoch('subsec') * 1000)" : 'now()'
-  }
-
-  /** 时间窗口的绑定值：SQLite 写整数毫秒，PG 写 ISO 文本。 */
-  timeValue(millis: number): string | number {
-    return this.isSqlite ? millis : new Date(millis).toISOString()
-  }
-
-  /** 无时区 timestamp 列 → UTC 墙钟文本（PG 专用）；SQLite 保持原列由业务侧处理。 */
-  timestampText(column: string): string {
-    if (this.isSqlite) return column
-    return `to_char(${column}, 'YYYY-MM-DD HH24:MI:SS.US') AS ${column}`
-  }
-
-  /** 时间读侧统一转 ISO 文本：PG 给 Date、SQLite 给毫秒整数或文本。 */
-  timeText(value: unknown): string | null {
-    if (value === null || value === undefined) return null
-    if (value instanceof Date) return value.toISOString()
-    if (typeof value === 'number') return new Date(value).toISOString()
-    return String(value)
-  }
 }
 
 export function ruleSql(db: Pick<Db, 'connection'>): RuleSql {
