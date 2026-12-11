@@ -1269,7 +1269,7 @@ describe('查询串 → 判据（filtersOf）', () => {
   })
 })
 
-describe('独立查询判据：比较、NE、IN、NOT_IN', () => {
+describe('独立查询判据：比较、集合与文本前后缀', () => {
   /** 只保留一条比较字段，避免真实契约当前的查询清单掩盖合成声明。 */
   function queryFieldContract(
     modelCode: string,
@@ -1434,6 +1434,49 @@ describe('独立查询判据：比较、NE、IN、NOT_IN', () => {
       { kind: 'notEquals', property: 'id', value: '0' },
     ])
     expect(filtersOf(excluded, conditionsOf(new URLSearchParams('id=,,')), null)).toEqual([])
+  })
+
+  test('STARTS_WITH / ENDS_WITH 补单侧通配符，输入里的 % 保持通配语义', () => {
+    const name = {
+      propertyName: 'name',
+      parameterName: 'name',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    }
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'STARTS_WITH', name),
+      conditionsOf(new URLSearchParams('name=Pump')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'name', value: 'Pump%' }])
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'ENDS_WITH', name),
+      conditionsOf(new URLSearchParams('name=lic')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'name', value: '%lic' }])
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'STARTS_WITH', name),
+      conditionsOf(new URLSearchParams('name=%')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'name', value: '%%' }])
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'ENDS_WITH', name),
+      conditionsOf(new URLSearchParams('name=,,')),
+      null,
+    )).toEqual([])
+
+    const integer = queryFieldContract('iotAlertConfig', 'STARTS_WITH', {
+      propertyName: 'status',
+      parameterName: 'status',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int32',
+    })
+    expect(() => filtersOf(integer, conditionsOf(new URLSearchParams('status=1')), null))
+      .toThrow(
+        'system-contract-crud: queryFields 操作符 STARTS_WITH 只支持无 format 的 string'
+        + '（字段 status，type=integer，format=int32）。',
+      )
   })
 })
 

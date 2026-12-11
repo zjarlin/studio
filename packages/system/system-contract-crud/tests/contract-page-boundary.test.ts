@@ -270,7 +270,7 @@ describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
   })
 })
 
-describe('独立查询判据：比较、NE、IN、NOT_IN', () => {
+describe('独立查询判据：比较、集合与文本前后缀', () => {
   /** 临时换查询字段并在读取结束后恢复：描述符名绑定在原规格对象身份上。 */
   async function pageWithComparison(
     base: ContractCrudSpec,
@@ -419,6 +419,48 @@ describe('独立查询判据：比较、NE、IN、NOT_IN', () => {
     expect(included.list.map((row) => String(row.id))).toEqual([lastId, firstId])
     expect(excluded.total).toBe('1')
     expect(excluded.list.map((row) => String(row.id))).toEqual(['9223372036854775801'])
+  })
+
+  test('STARTS_WITH / ENDS_WITH 在 PostgreSQL 上按前后缀命中', async () => {
+    const tenant = '4002'
+    const rows = [
+      { id: '9223372036854775790', content: 'prefix-start' },
+      { id: '9223372036854775791', content: 'prefix-end' },
+      { id: '9223372036854775792', content: 'other-end' },
+    ]
+    for (const row of rows) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id: row.id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: row.content,
+      })
+    }
+    const base = alarmSpec()
+    const prefix = await pageWithComparison(
+      base,
+      'STARTS_WITH',
+      'alarmContent',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('alarmContent=prefix-')),
+      tenant,
+    )
+    const suffix = await pageWithComparison(
+      base,
+      'ENDS_WITH',
+      'alarmContent',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('alarmContent=-start')),
+      tenant,
+    )
+
+    expect(prefix.total).toBe('2')
+    expect(prefix.list.map((row) => row.alarmContent)).toEqual(['prefix-end', 'prefix-start'])
+    expect(suffix.total).toBe('1')
+    expect(suffix.list[0]?.alarmContent).toBe('prefix-start')
   })
 })
 

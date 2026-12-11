@@ -620,4 +620,53 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect(excluded.total).toBe('1')
     expect(excluded.list.map((row) => String(row.id))).toEqual(['9223372036854775791'])
   }, 60_000)
+
+  test('STARTS_WITH / ENDS_WITH 在 SQLite 上按前后缀命中', async () => {
+    const tenant = '4102'
+    const rows = [
+      { id: '9223372036854775780', content: 'prefix-start' },
+      { id: '9223372036854775781', content: 'prefix-end' },
+      { id: '9223372036854775782', content: 'other-end' },
+    ]
+    for (const row of rows) {
+      raw.run(
+        `INSERT INTO iot_fault_alarm(
+           id, create_time, tenant_id, deleted, alarm_content
+         ) VALUES (?, ?, ?, 0, ?)`,
+        [row.id, Date.now(), tenant, row.content],
+      )
+    }
+
+    const base = specOfCode('iotFaultAlarm')
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    const read = async (operator: 'STARTS_WITH' | 'ENDS_WITH', value: string) => {
+      mutable.queryFields = [{
+        propertyName: 'alarmContent',
+        parameterName: 'alarmContent',
+        operator,
+        endParameterName: null,
+        type: 'string',
+        format: null,
+      }]
+      try {
+        return await harness.read.page(
+          base,
+          1,
+          -1,
+          conditionsOf(new URLSearchParams(`alarmContent=${value}`)),
+          tenant,
+        )
+      } finally {
+        mutable.queryFields = original
+      }
+    }
+    const prefix = await read('STARTS_WITH', 'prefix-')
+    const suffix = await read('ENDS_WITH', '-start')
+
+    expect(prefix.total).toBe('2')
+    expect(prefix.list.map((row) => row.alarmContent)).toEqual(['prefix-end', 'prefix-start'])
+    expect(suffix.total).toBe('1')
+    expect(suffix.list[0]?.alarmContent).toBe('prefix-start')
+  }, 60_000)
 })

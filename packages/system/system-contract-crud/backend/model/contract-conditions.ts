@@ -9,7 +9,7 @@
  * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。十一个操作符的落点：
+ * `parameterFilters()`。十三个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
@@ -19,6 +19,7 @@
  * | `LT` / `LE` | 数值上界；严格小于用 `lte` + `notEquals` 等价表达 |
  * | `IN` | 十进制切分后的集合命中，产出 `oneOf` |
  * | `NOT_IN` | 集合外的值逐个产出 `notEquals`，以 AND 表达 `not in` |
+ * | `STARTS_WITH` / `ENDS_WITH` | 原文前后补一个 `%`，保留输入里的通配语义 |
  * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
  * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
  *
@@ -280,6 +281,8 @@ function assertOperatorSupported(field: QueryField): void {
     case 'NE':
     case 'IN':
     case 'NOT_IN':
+    case 'STARTS_WITH':
+    case 'ENDS_WITH':
     case 'BETWEEN':
     case 'TIME_RANGE':
       return
@@ -294,11 +297,13 @@ function assertOperatorSupported(field: QueryField): void {
 /** 有独立判据、不经过 `parameterFilters()` 等值投影的操作符。 */
 function isDirectOperator(
   operator: string,
-): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' | 'NOT_IN' {
+): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' | 'NOT_IN' | 'STARTS_WITH' | 'ENDS_WITH' {
   return isComparisonOperator(operator)
     || operator === 'NE'
     || operator === 'IN'
     || operator === 'NOT_IN'
+    || operator === 'STARTS_WITH'
+    || operator === 'ENDS_WITH'
 }
 
 /** `NE` / `IN` 与四个比较操作符的统一出口。 */
@@ -316,7 +321,10 @@ function directFiltersOf(
   if (field.operator === 'IN') {
     return membershipFilterOf(field, property, conditions)
   }
-  return notMembershipFilterOf(field, property, conditions)
+  if (field.operator === 'NOT_IN') {
+    return notMembershipFilterOf(field, property, conditions)
+  }
+  return textAffixFilterOf(field, property, conditions)
 }
 
 /** `NE` 只取首个值，并用与 `EQ` 相同的类型强转后产出 `<>`。 */
@@ -362,6 +370,29 @@ function notMembershipFilterOf(
     property,
     value: scalarValueOf(field, raw),
   }))
+}
+
+/**
+ * `STARTS_WITH` / `ENDS_WITH` → 已拼好的前后缀模式。
+ *
+ * Jimmer 的 `LikeMode.START` / `END` 只在缺 `%` 时补另一端，输入里的 `%` 仍是
+ * 通配符。这里统一多补一个 `%` 与上游可观测结果相同，`%%` 不会变成字面百分号。
+ */
+function textAffixFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  if (field.type !== 'string' || field.format !== null) {
+    throw new Error(
+      `system-contract-crud: queryFields 操作符 ${field.operator} 只支持无 format 的 string`
+      + `（字段 ${field.parameterName}，type=${field.type}，format=${field.format ?? 'null'}）。`,
+    )
+  }
+  const raw = parameterValues(conditions, field.parameterName)[0]
+  if (raw === undefined) return []
+  const value = field.operator === 'STARTS_WITH' ? `${raw}%` : `%${raw}`
+  return [{ kind: 'containsRaw', property, value }]
 }
 
 /** 契约标量 → JVM `convertTo()` 的同口径值；只在 `NE` / `IN` / `NOT_IN` 中使用。 */
