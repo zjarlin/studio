@@ -462,6 +462,39 @@ describe('独立查询判据：比较、集合与文本前后缀', () => {
     expect(suffix.total).toBe('1')
     expect(suffix.list[0]?.alarmContent).toBe('prefix-start')
   })
+
+  test('嵌套集合与前后缀在 PostgreSQL 上同时受关联可见性约束', async () => {
+    const base = alarmSpec()
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    const read = async (operator: string, query: string) => {
+      mutable.queryFields = [{
+        propertyName: 'device.name',
+        parameterName: 'deviceName',
+        operator,
+        endParameterName: null,
+        type: 'string',
+        format: null,
+      }]
+      try {
+        return await harness.read.page(
+          base,
+          1,
+          -1,
+          conditionsOf(new URLSearchParams(query)),
+          TENANT,
+        )
+      } finally {
+        mutable.queryFields = original
+      }
+    }
+
+    expect((await read('STARTS_WITH', 'deviceName=Pump')).total).toBe('4')
+    expect((await read('ENDS_WITH', 'deviceName=mpA')).total).toBe('4')
+    expect((await read('IN', 'deviceName=PumpA,PumpDeleted')).total).toBe('4')
+    expect((await read('NOT_IN', 'deviceName=PumpA')).total).toBe('0')
+    expect((await read('NE', 'deviceName=PumpA')).total).toBe('0')
+  })
 })
 
 describe('关联不可见时 id 视图一起变 null', () => {
