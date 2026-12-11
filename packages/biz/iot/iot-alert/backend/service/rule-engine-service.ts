@@ -39,6 +39,7 @@ import { RuleCompiler, type CompiledRule } from './rule-compiler.ts'
 import { evaluate, type EvaluationContext, type EvaluationItem } from './rule-evaluator.ts'
 import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
+import { WorkOrderStore } from './work-order-store.ts'
 import { DefaultDeviceControlPort, type DeviceControlResult } from './device-control-port.ts'
 
 type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction'>
@@ -82,6 +83,7 @@ export class RuleEngineService {
     // 同一实例，宿主回填的 delegate 对它不可见，症状是动作一律 NOT_CONFIGURED。
     // 参数保留可选：独立进程/单测手动构造时省略，兜底一份空 holder。
     @inject(DefaultDeviceControlPort) deviceControl?: DefaultDeviceControlPort,
+    @inject(WorkOrderStore) private readonly workOrders?: WorkOrderStore,
   ) {
     this.compiler = new RuleCompiler(compilerCatalogView())
     this.dialect = ruleSql(db)
@@ -350,12 +352,8 @@ export class RuleEngineService {
               message: '弹窗/通知动作已由通知策略承载，请在通知策略中配置接收人与渠道',
             })
           } else if (action.action === 'CREATE_WORK_ORDER') {
-            actionResults.push({
-              actionId: action.id,
-              action: action.action,
-              state: 'PLANNED',
-              message: '未装配工单落点',
-            })
+            const workOrder = await this.createWorkOrder(action, context, result.facts, tenantId, version, episode?.id ?? null)
+            actionResults.push({ actionId: action.id, action: action.action, ...workOrder })
           } else if (action.action === 'DEVICE_ACTION') {
             const device = await this.executeDeviceAction(action, context, result.facts, tenantId, version, episode?.id ?? null, evaluatedAt)
             actionResults.push({ actionId: action.id, action: action.action, ...device })
@@ -504,6 +502,62 @@ export class RuleEngineService {
    * 端口下发。规则包不直接依赖 iot-device 后端：端口缺席回执 `NOT_CONFIGURED`，
    * 下发终态由端口回填；这里只做规则侧的解析、约束与回执映射。
    */
+  /**
+   * 「创建工单」动作：渲染标题/描述后写入待办表（OPEN）。
+   *
+   * 幂等口径与告警一致：同一规则 + 设备 + 动作下已有 OPEN/CLAIMED 工单时不再开单，
+   * 回执 IDEMPOTENT；工单关闭后再次触发才允许新单。WorkOrderStore 缺席（独立进程
+   * 未装配）时如实回执 NOT_CONFIGURED，不伪造成功。
+   */
+  private async createWorkOrder(
+    action: RuleActionDsl,
+    context: EvaluationContext,
+    facts: Readonly<Record<string, unknown>>,
+    tenantId: string | null,
+    version: { readonly ruleCode: string; readonly name: string },
+    episodeId: string | null,
+  ): Promise<{ state: string; message?: string; externalRef?: string | null }> {
+    if (this.workOrders === undefined) {
+      return { state: 'NOT_CONFIGURED', message: '未装配工单落点，未执行' }
+    }
+    const params = action.params ?? {}
+    const title = renderTemplate(params.title, context, facts, {
+      ruleCode: version.ruleCode,
+      ruleName: version.name,
+    }).trim()
+    if (title.length === 0) {
+      return { state: 'REJECTED', message: '工单标题模板渲染后为空，未创建工单' }
+    }
+    const description = renderTemplate(params.description, context, facts, {
+      ruleCode: version.ruleCode,
+      ruleName: version.name,
+    })
+    const deviceId = /^\d+$/.test(context.rootObjectId) ? context.rootObjectId : null
+
+    let created: Awaited<ReturnType<WorkOrderStore['createPending']>>
+    try {
+      created = await this.workOrders.createPending({
+        tenantId,
+        ruleCode: version.ruleCode,
+        ruleName: version.name,
+        episodeId,
+        actionId: action.id,
+        deviceId,
+        rootObjectName: context.rootObjectName,
+        title,
+        description: description.trim() === '' ? null : description,
+        priority: typeof params.priority === 'string' ? params.priority : null,
+      })
+    } catch (error) {
+      return { state: 'FAILED', message: `工单创建异常：${errorMessage(error)}` }
+    }
+    return {
+      state: created.idempotent ? 'IDEMPOTENT' : 'SUCCEEDED',
+      externalRef: created.id || null,
+      ...(created.idempotent ? { message: '同对象活动工单已存在，未重复创建' } : {}),
+    }
+  }
+
   private async executeDeviceAction(
     action: RuleActionDsl,
     context: EvaluationContext,

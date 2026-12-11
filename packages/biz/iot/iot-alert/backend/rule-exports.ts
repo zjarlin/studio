@@ -36,6 +36,7 @@ export {
   type DeviceControlResult,
   type DeviceControlState,
 } from './service/device-control-port.ts'
+export { WorkOrderStore } from './service/work-order-store.ts'
 export { ruleFactCatalog, compilerCatalogView, eventFactValues } from './service/rule-catalog.ts'
 export { loadRuleFactCatalog } from './service/rule-catalog-loader.ts'
 export { evaluate, evaluateExpression, evaluateCondition } from './service/rule-evaluator.ts'

@@ -28,6 +28,7 @@
 | 告警接收人 | `frontend/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
 | 通知策略 | `frontend/views/iot/alert/notify-policy/index.vue` | `/iot/alert/notify-policy` | `NotifyPolicyPage` |
 | 通知组 | `frontend/views/iot/alert/notify-group/index.vue` | `/iot/alert/notify-group` | `NotifyGroupPage` |
+| 待办工单 | `frontend/views/iot/alert/work-order/index.vue` | `/iot/alert/work-order` | `IotWorkOrder` |
 | 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
 
 六条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
@@ -112,6 +113,7 @@ backend/rule-sql.ts                        规则域的方言适配（与告警�
 | `api/push-recipient.ts` | `/iot/push-recipient/{page,get,simple-list,create,update,delete,delete-list}` |
 | `api/notify-policy.ts` | `/iot/notify-policy/{list,save,delete,resolve,dispatch,retry,silences,silence}`（策略 CRUD、投递预览/重投、静默管理，手写 Controller） |
 | `api/notify-group.ts` | `/iot/notify-policy/group/{list,save,delete}` + `/iot/notify-policy/group/member/{list→members,save,delete}`（通知组与成员维护，手写 Controller） |
+| `api/work-order.ts` | `/iot/work-order/{page,get,claim,close}`（待办工单分页/详情/认领/关闭，手写 Controller） |
 | `api/rule-engine.ts` | `GET /iot/general-rule-engine/page`（告警配置关联规则选项） |
 | `api/scene-rule.ts` | `/iot/scene-rule/{page,get,simple-list,create,update,delete,delete-list}`（仅历史关联名称回显用 simple-list） |
 | `alarm/alarmSocket.mjs` | `GET {apiBase}/iot/alarm-ws?token=<accessToken>`（`ws:`/`wss:` 按页面协议切换） |

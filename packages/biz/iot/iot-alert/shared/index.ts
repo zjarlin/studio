@@ -577,6 +577,57 @@ export abstract class AlarmLifecycleService {
   abstract recover(id: EntityId): Promise<boolean>
 }
 
+// ---------------------------------------------------------------------------
+// 轻量待办工单（开放待办池 + 人工认领/处理/关闭）
+// ---------------------------------------------------------------------------
+
+/** 工单状态：OPEN 待办 / CLAIMED 处理中 / CLOSED 已关闭。 */
+export type WorkOrderState = 'OPEN' | 'CLAIMED' | 'CLOSED'
+
+/** 工单优先级：与规则动作参数一致。 */
+export type WorkOrderPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
+
+/** 工单列表行 / 详情。 */
+export interface WorkOrder {
+  id: EntityId
+  tenantId?: string | null
+  ruleCode?: string
+  ruleName?: string
+  episodeId?: string | null
+  actionId?: string
+  deviceId?: string | null
+  rootObjectName?: string | null
+  title: string
+  description?: string | null
+  priority?: WorkOrderPriority | null
+  state: WorkOrderState
+  claimantId?: string | null
+  claimantName?: string | null
+  claimedAt?: string | null
+  handleNote?: string | null
+  handlerId?: string | null
+  handledAt?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+/** 工单分页查询条件。 */
+export interface WorkOrderPageQuery {
+  pageNo: number
+  pageSize: number
+  state?: WorkOrderState | undefined
+  priority?: WorkOrderPriority | undefined
+  /** 标题 / 设备名称 / 规则名称关键字。 */
+  keyword?: string | undefined
+}
+
+export abstract class WorkOrderService {
+  abstract getPage(params: WorkOrderPageQuery): Promise<PageResult<WorkOrder>>
+  abstract get(id: EntityId): Promise<WorkOrder>
+  abstract claim(id: EntityId): Promise<boolean>
+  abstract close(id: EntityId, handleNote: string): Promise<boolean>
+}
+
 // 规则引擎契约（原 `@zjarlin/iot-rule-ui/shared`，2026-12-07 并入本包）。
 // 规则类型全部带 `Rule` 前缀，与告警侧的 `RuleOption` / `SceneRule*` 不重名。
 export * from './rule.ts'

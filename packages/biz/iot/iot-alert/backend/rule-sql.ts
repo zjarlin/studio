@@ -80,7 +80,7 @@ export class RuleSql {
    * 写侧/告警链路的精确归属谓词：只命中与访问租户完全相等的行。
    *
    * 空租户只命中 NULL 行；非十进制租户恒假且不绑定参数。SQLite 用 CAST
-   * 文本比较，19 位租户号不经过 JavaScript 的 Number。
+   * 文本比较，19 位租户号不经过 JavaScript 的 Number。`alias` 是表名或别名。
    */
   exactTenantOf(alias: string, tenant: string | null, b: RuleBindings): string {
     const column = `${alias}.tenant_id`
@@ -115,6 +115,20 @@ export class RuleSql {
   /** 时间窗口的绑定值：SQLite 写整数毫秒，PG 写 ISO 文本。 */
   timeValue(millis: number): string | number {
     return this.isSqlite ? millis : new Date(millis).toISOString()
+  }
+
+  /** 无时区 timestamp 列 → UTC 墙钟文本（PG 专用）；SQLite 保持原列由业务侧处理。 */
+  timestampText(column: string): string {
+    if (this.isSqlite) return column
+    return `to_char(${column}, 'YYYY-MM-DD HH24:MI:SS.US') AS ${column}`
+  }
+
+  /** 时间读侧统一转 ISO 文本：PG 给 Date、SQLite 给毫秒整数或文本。 */
+  timeText(value: unknown): string | null {
+    if (value === null || value === undefined) return null
+    if (value instanceof Date) return value.toISOString()
+    if (typeof value === 'number') return new Date(value).toISOString()
+    return String(value)
   }
 }
 
