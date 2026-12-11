@@ -37,12 +37,12 @@ BEGIN
 
         INSERT INTO "system_menu" (
             "create_time", "update_time", "creator", "updater", "id", "name", "permission", "type", "sort",
-            "parent_id", "path", "icon", "component", "component_name", "status", "visible",
+            "parent_id", "path", "icon", "component", "component_name", "visible",
             "keep_alive", "always_show"
         ) VALUES (
             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 1, order_id, '待办工单', '', 2, 5,
             alert_root_id, 'work-order', 'fa-solid:list-check', 'iot/alert/work-order/index',
-            'IotWorkOrder', 1, TRUE, TRUE, TRUE
+            'IotWorkOrder', TRUE, TRUE, TRUE
         );
     ELSE
         UPDATE "system_menu"
@@ -50,7 +50,6 @@ BEGIN
             "component" = 'iot/alert/work-order/index',
             "component_name" = 'IotWorkOrder',
             "path" = 'work-order',
-            "status" = 1,
             "visible" = TRUE,
             "update_time" = CURRENT_TIMESTAMP
         WHERE "id" = order_id
@@ -58,7 +57,6 @@ BEGIN
               "component" <> 'iot/alert/work-order/index'
               OR "component_name" <> 'IotWorkOrder'
               OR "name" <> '待办工单'
-              OR "status" <> 1
               OR "visible" IS NOT TRUE
           );
     END IF;
