@@ -731,4 +731,49 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect((await read('NOT_IN', 'deviceName=PumpA')).total).toBe('0')
     expect((await read('NE', 'deviceName=PumpA')).total).toBe('0')
   }, 60_000)
+
+  test('IS_NOT_NULL 在 SQLite 上包含空串并排除 NULL', async () => {
+    const tenant = '4105'
+    const rows = [
+      { id: '9223372036854775650', ruleName: null },
+      { id: '9223372036854775651', ruleName: '' },
+      { id: '9223372036854775652', ruleName: 'configured' },
+    ]
+    for (const row of rows) {
+      raw.run(
+        `INSERT INTO iot_fault_alarm(
+           id, create_time, tenant_id, deleted, alarm_content, rule_name
+         ) VALUES (?, ?, ?, 0, ?, ?)`,
+        [row.id, Date.now(), tenant, `sqlite-not-null-${row.id.slice(-1)}`, row.ruleName],
+      )
+    }
+
+    const base = specOfCode('iotFaultAlarm')
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    mutable.queryFields = [{
+      propertyName: 'ruleName',
+      parameterName: 'ruleName',
+      operator: 'IS_NOT_NULL',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    }]
+    try {
+      const page = await harness.read.page(
+        base,
+        1,
+        -1,
+        conditionsOf(new URLSearchParams('ruleName=ignored')),
+        tenant,
+      )
+      expect(page.total).toBe('2')
+      expect(page.list.map((row) => String(row.id))).toEqual([
+        '9223372036854775652',
+        '9223372036854775651',
+      ])
+    } finally {
+      mutable.queryFields = original
+    }
+  }, 60_000)
 })

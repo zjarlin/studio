@@ -495,6 +495,40 @@ describe('独立查询判据：比较、集合与文本前后缀', () => {
     expect((await read('NOT_IN', 'deviceName=PumpA')).total).toBe('0')
     expect((await read('NE', 'deviceName=PumpA')).total).toBe('0')
   })
+
+  test('IS_NOT_NULL 在 PostgreSQL 上包含空串并排除 NULL', async () => {
+    const tenant = '4004'
+    const rows = [
+      { id: '9223372036854775660', ruleName: null },
+      { id: '9223372036854775661', ruleName: '' },
+      { id: '9223372036854775662', ruleName: 'configured' },
+    ]
+    for (const row of rows) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id: row.id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: `not-null-${row.id.slice(-1)}`,
+        ruleName: row.ruleName,
+      })
+    }
+    const page = await pageWithComparison(
+      alarmSpec(),
+      'IS_NOT_NULL',
+      'ruleName',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('ruleName=ignored')),
+      tenant,
+    )
+
+    expect(page.total).toBe('2')
+    expect(page.list.map((row) => String(row.id))).toEqual([
+      '9223372036854775662',
+      '9223372036854775661',
+    ])
+  })
 })
 
 describe('关联不可见时 id 视图一起变 null', () => {

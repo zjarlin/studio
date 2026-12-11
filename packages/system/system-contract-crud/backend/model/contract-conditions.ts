@@ -9,7 +9,7 @@
  * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。十三个操作符的落点：
+ * `parameterFilters()`。十四个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
@@ -20,6 +20,7 @@
  * | `IN` | 十进制切分后的集合命中，产出 `oneOf` |
  * | `NOT_IN` | 集合外的值逐个产出 `notEquals`，以 AND 表达 `not in` |
  * | `STARTS_WITH` / `ENDS_WITH` | 原文前后补一个 `%`，保留输入里的通配语义 |
+ * | `IS_NOT_NULL` | 非空列转文本后匹配 `%`；SQL NULL 保持 UNKNOWN，不命中 |
  * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
  * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
  *
@@ -283,6 +284,7 @@ function assertOperatorSupported(field: QueryField): void {
     case 'NOT_IN':
     case 'STARTS_WITH':
     case 'ENDS_WITH':
+    case 'IS_NOT_NULL':
     case 'BETWEEN':
     case 'TIME_RANGE':
       return
@@ -297,13 +299,15 @@ function assertOperatorSupported(field: QueryField): void {
 /** 有独立判据、不经过 `parameterFilters()` 等值投影的操作符。 */
 function isDirectOperator(
   operator: string,
-): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' | 'NOT_IN' | 'STARTS_WITH' | 'ENDS_WITH' {
+): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' | 'NOT_IN'
+  | 'STARTS_WITH' | 'ENDS_WITH' | 'IS_NOT_NULL' {
   return isComparisonOperator(operator)
     || operator === 'NE'
     || operator === 'IN'
     || operator === 'NOT_IN'
     || operator === 'STARTS_WITH'
     || operator === 'ENDS_WITH'
+    || operator === 'IS_NOT_NULL'
 }
 
 /** `NE` / `IN` 与四个比较操作符的统一出口。 */
@@ -323,6 +327,9 @@ function directFiltersOf(
   }
   if (field.operator === 'NOT_IN') {
     return notMembershipFilterOf(field, property, conditions)
+  }
+  if (field.operator === 'IS_NOT_NULL') {
+    return notNullFilterOf(field, property, conditions)
   }
   return textAffixFilterOf(field, property, conditions)
 }
@@ -393,6 +400,22 @@ function textAffixFilterOf(
   if (raw === undefined) return []
   const value = field.operator === 'STARTS_WITH' ? `${raw}%` : `%${raw}`
   return [{ kind: 'containsRaw', property, value }]
+}
+
+/**
+ * `IS_NOT_NULL` 只要求参数非空，参数实际值不参与判据。
+ *
+ * `containsRaw` 会把列转成文本后执行 `LIKE '%' escape '\'`：任何非 NULL 文本都
+ * 匹配，包括空串；SQL NULL 参与 LIKE 的结果是 UNKNOWN，不会命中。这个表达式在
+ * PostgreSQL 与 SQLite 上语义一致，因此不需要先扩展 `TableFilter`。
+ */
+function notNullFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const present = parameterValues(conditions, field.parameterName).length > 0
+  return present ? [{ kind: 'containsRaw', property, value: '%' }] : []
 }
 
 /** 契约标量 → JVM `convertTo()` 的同口径值；只在 `NE` / `IN` / `NOT_IN` 中使用。 */

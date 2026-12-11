@@ -1479,6 +1479,24 @@ describe('独立查询判据：比较、集合与文本前后缀', () => {
       )
   })
 
+  test('IS_NOT_NULL 只要求参数非空，用 cast 后 LIKE 百分号表达', () => {
+    const contract = queryFieldContract('iotFaultAlarm', 'IS_NOT_NULL', {
+      propertyName: 'alarmTime',
+      parameterName: 'alarmTime',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    })
+    expect(filtersOf(
+      contract,
+      conditionsOf(new URLSearchParams('alarmTime=ignored')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'alarmTime', value: '%' }])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('alarmTime=,,')), null))
+      .toEqual([])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams()), null)).toEqual([])
+  })
+
   test('嵌套字段的集合与前后缀判据进入同一 related 子查询并保留可见性守卫', () => {
     const nested = (operator: string) => queryFieldContract('iotFaultAlarm', operator, {
       propertyName: 'device.name',
@@ -1539,10 +1557,10 @@ describe('契约投影的未知声明立即失败', () => {
 
   test('未知操作符不是静默等值', () => {
     const contract = withQueryFields('powerFaultPrediction', (fields) => fields.map((field) => (
-      field.parameterName === 'confidence' ? { ...field, operator: 'IS_NOT_NULL' } : field
+      field.parameterName === 'confidence' ? { ...field, operator: 'IS_NULL' } : field
     )))
     expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('confidence=0.5')), null))
-      .toThrow('system-contract-crud: queryFields 操作符 "IS_NOT_NULL" 没有对应判据（字段 confidence）。')
+      .toThrow('system-contract-crud: queryFields 操作符 "IS_NULL" 没有对应判据（字段 confidence）。')
   })
 
   test('`number` 的非 double format 不是静默字符串等值', () => {
