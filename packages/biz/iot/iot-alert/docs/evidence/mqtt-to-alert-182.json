@@ -1,15 +1,15 @@
 {
-  "marker": "66099acf-d909-43e4-a8d1-069b970bfe8f",
+  "marker": "db9a36b5-6183-4d01-b490-5c882f04feb2",
   "readyEventId": "1",
-  "readyTopic": "ci/66099acfd90943e4a8d1069b970bfe8f/Ready/Alarm",
-  "productId": "919181994229760",
-  "ruleVersionId": "919181994229776",
+  "readyTopic": "ci/db9a36b561834d01b4905c882f04feb2/Ready/Alarm",
+  "productId": "919228668444672",
+  "ruleVersionId": "919228668444688",
   "tenant": "2002",
-  "device": "919181994229761",
-  "rule": "mqtt_alarm_66099acfd90943e4a8d1069b970bfe8f",
-  "topic": "ci/66099acfd90943e4a8d1069b970bfe8f/PumpA/Alarm",
+  "device": "919228668444673",
+  "rule": "mqtt_alarm_db9a36b561834d01b4905c882f04feb2",
+  "topic": "ci/db9a36b561834d01b4905c882f04feb2/PumpA/Alarm",
   "key": "alarm",
   "observedEventId": "2",
-  "alarmId": "919182082310145",
-  "alarmContent": "66099acf-d909-43e4-a8d1-069b970bfe8f @ ci/66099acfd90943e4a8d1069b970bfe8f/PumpA/Alarm"
+  "alarmId": "919228756525058",
+  "alarmContent": "db9a36b5-6183-4d01-b490-5c882f04feb2 @ ci/db9a36b561834d01b4905c882f04feb2/PumpA/Alarm"
 }
