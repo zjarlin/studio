@@ -19,7 +19,7 @@
 import { dsl } from '@ts-grm/core'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { businessError } from '@zjarlin/system-api/backend'
-import { textOf, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
+import { textOf, type Db, type FieldFilter, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import type {
   AssemblyConfiguration,
   ComponentInstance,
@@ -27,6 +27,7 @@ import type {
   DriverDescriptor,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
+import { normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 import { sectionsOf } from '../../shared/private-model.ts'
 
 export type AssemblyKind = 'device' | 'product'
@@ -45,7 +46,7 @@ const NODE = 'IotNode'
  *
  * 原实现 `from iot_model_document m inner join iot_node n on n.id = m.id` 在
  * `db.queries()` 上写不出来 —— 那条端口按**一个模型**声明投影，没有 join 入口
- * （见 `grm-db/backend/query.ts` 文件头）。本仓既有的处置是「先取主行，再按去重后
+ * （见 `tgm-ext/backend/query.ts` 文件头）。本仓既有的处置是「先取主行，再按去重后
  * 的主键一条 `oneOf` 取回关联行」（`system-user` 的 `dept-read.ts`、
  * `system-sms` 的读侧都是这一形）。这里照抄：先按 `id in (…)` 取文档，再用
  * `oneOf` 过滤节点，最后按节点的**返回序**过滤文档。
@@ -234,8 +235,14 @@ function instantiate(
     return
   }
 
-  const driver = drivers.find((item) => item.driverId === profile.driverId)
-  if (driver === undefined || driver.code !== profile.protocolCode) {
+  // 旧装配里的协议名可能是 `s7` / `siemens-s7`；合并后统一归一到
+  // `siemens-s7-200smart` 再比较，否则存量组件在下次保存时会被判「不匹配」。
+  const sameProtocol = (left: string, right: string): boolean =>
+    normalizeProtocolName(left) === normalizeProtocolName(right)
+  const driver = drivers.find(
+    (item) => item.driverId === profile.driverId || sameProtocol(item.code, profile.protocolCode),
+  )
+  if (driver === undefined || !sameProtocol(driver.code, profile.protocolCode)) {
     throw businessError(400, `${label}协议驱动未安装或不匹配`)
   }
   const document = document_ ?? (modelId === null || modelId === undefined || modelId === ''
@@ -253,7 +260,10 @@ function instantiate(
     (item) => item.id === connectionId,
   )
   if (connection === undefined) throw businessError(400, `${label}连接不在当前装配中`)
-  if (connection.protocolCode !== profile.protocolCode || connection.driverId !== profile.driverId) {
+  if (
+    !sameProtocol(connection.protocolCode, profile.protocolCode) ||
+    !sameProtocol(connection.driverId, profile.driverId)
+  ) {
     throw businessError(400, `连接与${label}的协议不一致`)
   }
   if (existing.some((item) => item.connectionId !== connectionId)) {

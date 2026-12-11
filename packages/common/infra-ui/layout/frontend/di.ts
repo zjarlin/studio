@@ -32,8 +32,9 @@ import { createPluginMarketRegistration, PluginMarketLauncher } from '@zjarlin/p
 import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
 import { pageRuntime } from './page/page-runtime.ts'
-import { LayoutHeaderContribution } from './shell/extensions.ts'
+import { LayoutHeaderContribution, SettingsTabContribution } from './shell/extensions.ts'
 import { MenuSearchHeaderContribution } from './shell/menu-search-header.ts'
+import { SETTINGS_TAB_CONTRIBUTIONS } from './shell/settings-tabs.ts'
 import { ThemeToggleHeaderContribution } from './shell/theme-header.ts'
 
 /**
@@ -204,5 +205,35 @@ export class LayoutHeaderMenuSearchCompiletimePlugin extends CompiletimePlugin {
 
   override apply(root: Context): void {
     root.di.contribute(LayoutHeaderContribution, new MenuSearchHeaderContribution())
+  }
+}
+
+/**
+ * 设置中心的两个实例级配置页签：环境键值（配置中心）与数据库连接。
+ *
+ * 这条插件存在的原因是**依赖方向**：两个页签的正文都在 `@zjarlin/config-center`，
+ * 而 config-center 在本包下游（它要读本包的 `settings` 与身份）。页签 token
+ * （`SettingsTabContribution`）与消费方（`SettingsDrawer.vue`）都在本包，按
+ * 「token、实现、消费方同包」的判据，注册动作归这里；能力包只出正文与端点。
+ *
+ * 历史背景：这两个页签原先住在已删除的 `database-settings` 包，那个包为了页签
+ * 反向依赖了本包与市场。把正文收回 `@zjarlin/config-center`、注册收回本包之后，
+ * 它不再有存在理由。
+ */
+@Single(CompiletimePlugin)
+export class SettingsTabsCompiletimePlugin extends CompiletimePlugin {
+  readonly manifest: CompiletimePluginManifest = {
+    name: '实例设置页签',
+    description: '在设置中心提供配置中心与数据库连接两个页签。',
+    category: 'layout'
+  }
+
+  override readonly phase = 'after-app' as const
+  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin]
+
+  override apply(root: Context): void {
+    for (const contribution of SETTINGS_TAB_CONTRIBUTIONS) {
+      root.di.contribute(SettingsTabContribution, contribution)
+    }
   }
 }

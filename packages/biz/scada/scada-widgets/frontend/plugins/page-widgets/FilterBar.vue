@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Setting } from '@element-plus/icons-vue'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
-import TreeCascader from '@ui-kit/components/tree-cascader/TreeCascader.vue'
+import TreeCascader from '@zjarlin/ui-form-kit/tree-cascader'
 import { ElButton, ElInput } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { normalizeCategoryTreeOptions, resolveFilterBarConfig } from './page-widgets.mjs'

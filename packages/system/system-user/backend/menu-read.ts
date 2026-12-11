@@ -64,7 +64,7 @@ import {
   type FieldFilter,
   type QueryOrder,
   type QueryPort,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   type EntityFilterSpec,
   type EntityFilterScalar,
@@ -95,7 +95,7 @@ import {
  * 都会在 `MenuReadRow` 上立刻显形（类型上缺字段）。
  *
  * **两个编号列不再手写 `CAST`**：描述符把 `id` / `parentId` 声明成 `bigint`，
- * 端口自动投影成 `cast(… as text)`（见 `grm-db/backend/text.ts`）。这条口径与
+ * 端口自动投影成 `cast(… as text)`（见 `tgm-ext/backend/text.ts`）。这条口径与
  * 迁移前的手写 CAST 逐字相同 —— 裸投影在 `pg` 上会把 19 位编号舍成 `...000`，
  * `parent` 判断就会认错亲。
  */
@@ -118,11 +118,11 @@ const MENU_ORDER_BY_SORT: readonly QueryOrder[] = [
 ]
 
 /**
- * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
+ * 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用**模型名**而不是 import 实体常量：本包只依赖 `grm-db` 的端口形状，
+ * 用**模型名**而不是 import 实体常量：本包只依赖 `tgm-ext` 的端口形状，
  * 实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
- * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单。
+ * 名字打错会在第一次查询时报 `tgm-ext: 没有名为 "X" 的模型` 并列出已注册清单。
  */
 const MENU_MODEL = 'SystemMenu'
 

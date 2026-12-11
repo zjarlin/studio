@@ -48,8 +48,7 @@ import {
   GRM_DB,
   type Db,
   type FieldFilter,
-  type QueryOrder,
-} from '@zjarlin/grm-db/backend'
+  type QueryOrder, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import {
   boolOf,
   dateTimeText,
@@ -593,14 +592,14 @@ export class GrmAssetReadService {
     const scope = tenantId === null
       ? ''
       : ` AND ${dialect.idEquals('tenant_id', tenantId, bindings)}`
-    const rows = await this.db.query<{ readonly address: unknown }>(
+    const rows = namedResultOf<{ readonly address: unknown }>(await this.db.client().rawSql(
       `SELECT address FROM iot_device`
       + ` WHERE address IS NOT NULL AND address <> ''${scope}`
       + ` GROUP BY address`
       + ` ORDER BY MAX(update_time) DESC, MAX(create_time) DESC`
       + ` LIMIT ${RECENT_ADDRESS_LIMIT}`,
       bindings.bindings,
-    )
+    ))
     const addresses: string[] = []
     for (const row of rows.rows) {
       const address = optionalText(row.address)
@@ -784,7 +783,7 @@ export class GrmAssetReadService {
     if (pageNo < 1) return { list: [], total: '0' }
     if (pageSize < 0) throw platformError('validation', '分页范围非法')
     // `db.queries().page()` 走 `fetchCount()` + `fetchRange()`（不是 `fetchPage`：
-    // 那个会把越界页号钳回最后一页，见 grm-db `query.ts` 文件头）。
+    // 那个会把越界页号钳回最后一页，见 tgm-ext `query.ts` 文件头）。
     const result = await this.db.queries<RowT>(model, properties).page({ filters, orders: ID_DESC, pageNo, pageSize })
     return { list: await map(result.rows), total: String(result.totalRowCount) }
   }

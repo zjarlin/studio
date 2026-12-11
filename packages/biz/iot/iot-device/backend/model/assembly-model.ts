@@ -3,7 +3,7 @@
  *
  * 字段名是**模型属性名**（驼峰）—— 谓词读端口 `db.queries()` / `queriesIn()` 按
  * 属性名声明投影、按属性名给判据，于是读到的一行也按属性名给键（见
- * `grm-db/backend/query.ts`）。迁移前这里是 TypeORM `addSelect(..., 'alias')` 的
+ * `tgm-ext/backend/query.ts`）。迁移前这里是 TypeORM `addSelect(..., 'alias')` 的
  * 输出别名（snake_case），两者不能混：拼错一个键的症状是 `row.foo` 恒为
  * `undefined`，而 `undefined` 经 `String()` 之后是字符串 `"undefined"`，页面照常渲染。
  *

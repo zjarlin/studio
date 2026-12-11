@@ -1,12 +1,12 @@
 /**
- * 事务内一条按模型名的写：`@zjarlin/grm-db` 的 `saveNamedOnSession` + 受影响行数。
+ * 事务内一条按模型名的写：`@zjarlin/tgm-ext` 的 `saveNamedOnSession` + 受影响行数。
  *
  * ## 为什么本包的每一处 INSERT / 按主键 UPDATE 都从这里走
  *
  * `@ts-grm/sql@0.0.13`（也实测了 `0.0.14`）的 `SqlClient.save()` 还是
- * `throw new Error("UnsupportedOperation")`，所以本包写库走 `@zjarlin/grm-db`
+ * `throw new Error("UnsupportedOperation")`，所以本包写库走 `@zjarlin/tgm-ext`
  * 的**过渡实现** —— 签名与上游逐字相同、语义按上游 `SaveOptions` 分派。
- * 写入口收敛到这一条之后，上游落地时只改 `grm-db` 一个包，五个写服务一行不动。
+ * 写入口收敛到这一条之后，上游落地时只改 `tgm-ext` 一个包，五个写服务一行不动。
  *
  * ## 为什么参数是「模型名」而不是模型对象
  *
@@ -23,8 +23,8 @@
  * - **按非主键条件批量改**：`deleteVisible` 里 `whereIn('leaderUserId', …)` 置 NULL
  *   是一条多行 UPDATE，`save` 只按主键定位，套不上就是套不上。
  */
-import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
-import { saveNamedOnSession, type RootSaveMode } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession } from '@zjarlin/tgm-ext/backend'
+import { saveNamedOnSession, type RootSaveMode } from '@zjarlin/tgm-ext/backend'
 
 /** 这里只要两位：`connection()`（方言与占位符）与 `modelNamed()`（名字 → 模型）。 */
 export type WriteRowPort = Pick<Db, 'connection' | 'modelNamed'>

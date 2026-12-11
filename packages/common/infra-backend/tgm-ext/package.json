@@ -1,0 +1,53 @@
+{
+  "name": "@zjarlin/tgm-ext",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ts-grm 数据库半边：唯一的驱动表与连接实现（PostgreSQL + better-sqlite3），模型注册表、SqlClient 缓存、只读查询与显式写入。better-sqlite3 驱动在 ./better-sqlite3 子路径（原生 addon，不进程根入口），PostgreSQL 驱动在 ./postgres。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./contract": "./backend/contract.ts",
+    "./shared": "./backend/vocabulary.ts",
+    "./embeds": "./backend/embeds.ts",
+    "./sqljs": "./backend/driver/sqljs.ts",
+    "./postgres": "./backend/driver/postgres.ts",
+    "./better-sqlite3": "./backend/driver/better-sqlite3.ts",
+    "./sqlite-file-writer": "./backend/sqlite-file-writer.ts",
+    "./fixture-schema": "./backend/fixture-schema.ts",
+    "./di": "./backend/sql-client-bean.ts",
+    "./host-plugin": "./backend/host-plugin.ts",
+    "./drivers": "./backend/drivers.ts",
+    "./node-connection": "./backend/node-connection.ts",
+    "./sqlite-memory": "./backend/sqlite-memory.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "docs",
+    "backend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@ts-grm/core": "0.0.14",
+    "@ts-grm/sql": "0.0.14",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "better-sqlite3": "13.2.0",
+    "pg": "8.23.1",
+    "ts-grm-patches": "0.4.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "7.6.13",
+    "@types/bun": "1.4.5",
+    "@types/pg": "8.23.1",
+    "typescript": "6.0.3"
+  }
+}

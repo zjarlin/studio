@@ -3,8 +3,8 @@
  *
  * ## 为什么端点前缀与 `/iot/driver` 共用同一段
  *
- * 页面的主题是“驱动”，运行期驱动只是驱动矩阵里的另一类行。把写接口放到
- * `/iot/driver` 下而把列表另外开一张表，会出现「目录查内置、矩阵查运行期」两份
+ * 页面的主题是“驱动”，运行期驱动只是驱动阵列里的另一类卡片。把写接口放到
+ * `/iot/driver` 下而把列表另外开一张表，会出现「目录查内置、阵列查运行期」两份
  * 来源；这里统一成 `/iot/driver/runtime`，列表本身仍由 service 合并内置与运行期。
  *
  * ## 读与写的权限不同
@@ -30,7 +30,7 @@ import {
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import {
   RuntimeDriverService,
   RuntimeDriverServiceError,
@@ -54,7 +54,7 @@ type RuntimeOperation =
   | 'REMOVE'
 
 const OPERATION_DETAILS: Readonly<Record<RuntimeOperation, LegacyRouteDetail>> = {
-  LIST: { summary: '查询内置与运行期驱动矩阵', tags: [DRIVER_TAG] },
+  LIST: { summary: '查询内置与运行期驱动阵列', tags: [DRIVER_TAG] },
   GET: { summary: '读取运行期驱动源码', tags: [DRIVER_TAG] },
   TEMPLATE: { summary: '获取运行期驱动源码模板', tags: [DRIVER_TAG] },
   VALIDATE: { summary: '校验运行期驱动源码', tags: [DRIVER_TAG] },

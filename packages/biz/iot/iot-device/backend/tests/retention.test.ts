@@ -32,7 +32,7 @@ function memoryDb(): { db: RetentionDb; raw: Database } {
     payload TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL
   )`)
-  // `RetentionDb` 的 `dialect` 是**方法**（`grm-db` 的 `Db.dialect()`，惰性建池）；
+  // `RetentionDb` 的 `dialect` 是**方法**（`tgm-ext` 的 `Db.dialect()`，惰性建池）；
   // `query()` 回的是 `DbQueryResult`（只有 `rowCount`，没有 `ts-grm-ext` 垫片的
   // `affected` 别名）。两者都是本次迁移的口径，替身照抄。
   const db: RetentionDb = {

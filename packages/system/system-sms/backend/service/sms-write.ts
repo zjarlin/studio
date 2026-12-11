@@ -9,7 +9,7 @@
  * POST /system/sms-channel/create
  *   → parseSmsBody（Jackson 口径的强转）
  *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:smsChannel
- *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`grm-db` 的 save 一族）
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`tgm-ext` 的 save 一族）
  *   → writeViewOf（modifiedEntity 的形状）
  * ```
  *
@@ -71,9 +71,9 @@
  */
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import type { OrmSession } from '@zjarlin/grm-db/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import type { OrmSession } from '@zjarlin/tgm-ext/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   currentTimestamp,
   dateTimeText,

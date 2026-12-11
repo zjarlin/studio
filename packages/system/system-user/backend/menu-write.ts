@@ -212,8 +212,8 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { GRM_DB, type QueryOrder } from '@zjarlin/tgm-ext/backend'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
@@ -470,7 +470,7 @@ export class MenuWriteService {
       // ④ `parent` 链的校验全部在写库之前（文件头第十一节）：深层 0 行、
       //    沿线任何一层的 `children` 非法，都在这里就 500，一行都不落。
       await this.assertParentChain(session, parsed.parent)
-      const now = currentTimestamp()
+      const now = nowUtcText()
       const id = parsed.requestedId ?? legacyIdGenerator.next()
       const row: Record<string, unknown> = {
         id,
@@ -535,7 +535,7 @@ export class MenuWriteService {
       if (existingId !== null) {
         await this.assertChildren(session, existingId, parsed.children)
       }
-      const now = currentTimestamp()
+      const now = nowUtcText()
       const id = parsed.requestedId ?? legacyIdGenerator.next()
       const patch = menuPatchOf(parsed, now, userId)
       const updated = existingId === null
@@ -618,7 +618,7 @@ export class MenuWriteService {
       //    `ExecutionException`，顺序反了就会报错文案不一致。
       await this.assertParentChain(session, parsed.parent)
       await this.assertChildren(session, id, parsed.children)
-      const now = currentTimestamp()
+      const now = nowUtcText()
       const mainAffected = await saveRow(
         this.db,
         session,

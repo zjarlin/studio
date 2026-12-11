@@ -13,7 +13,7 @@
 // 同一个中文名只能对应一个目录、两条页面推导出同一个 URL，都会直接构建失败而不是静默挑一个 ——
 // 那种错误只会在点进菜单、或后端把两条菜单并成一条时才发现。
 import path from 'node:path'
-import { parse as parseSfc } from 'vue/compiler-sfc'
+import { parse } from 'vue/compiler-sfc'
 import {
   META_DIRECTIVE,
   describeNode,
@@ -540,7 +540,7 @@ function importOf(content: string, name: string): string | undefined {
 }
 
 function templateAstOf(content: string, filename: string): AstNode | undefined {
-  const parsed = parseSfc(content, { filename })
+  const parsed = parse(content, { filename })
   if (parsed.errors.length > 0) {
     throw new Error(`${filename}: ${parsed.errors.join(', ')}`)
   }

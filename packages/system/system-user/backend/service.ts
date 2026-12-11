@@ -1,8 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
-import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
+import { optionalText } from '@zjarlin/scalar-kit/shared'
 import {
   captureOverrides,
   declarationValues,
@@ -45,7 +45,7 @@ interface MappingRow {
 /**
  * 三张表的**模型名**（`db.queries()` / `db.upserts()` 的口径，不是表名）。
  *
- * 与 `menu-read.ts` / `role-write.ts` 同一份名字：来自 `@zjarlin/grm-db` 的
+ * 与 `menu-read.ts` / `role-write.ts` 同一份名字：来自 `@zjarlin/tgm-ext` 的
  * `modelOfDescriptor()`。名字打错会在端口构造期报「没有对应的描述符」并列出
  * 已登记清单 —— 可诊断的失败，比手写 SQL 里拼错列名好得多。
  */
@@ -60,7 +60,7 @@ const MAPPING_MODEL = 'RoleMenuMapping'
  * 键序照 Jimmer 输出），这里是**内部快照**（编号留原始类型、由 `toMenuRow` 归一）。
  * 两份形状不同是设计，不是重复 —— 合并会让任一侧为了对方的需求改键名。
  *
- * 编号列仍由端口自动 `cast(… as text)`（描述符声明了 `bigint`，见 `grm-db/text.ts`），
+ * 编号列仍由端口自动 `cast(… as text)`（描述符声明了 `bigint`，见 `tgm-ext/text.ts`），
  * 所以 `toMenuRow` 里的 `Number(...)` 是**恢复数值**而不是重复的转换 —— 快照的键
  * 是数字（`existing.get(menuId)` 用数字查），与协议投影保留字符串不同。
  */
@@ -88,7 +88,7 @@ const MENU_SNAPSHOT_PROPERTIES: readonly string[] = [
  *
  * 迁移前这份名单必须是**数据库列名**（TypeORM 的 `orUpdate()` 不翻译它，传
  * `updateTime` 会生成 `SET "updateTime" = …` → PG 42703，实测 okm252 / 0.3.31）。
- * `grm-db` 的 `upserts().values(rows, conflictOn, overwrite)` 三个参数全部收
+ * `tgm-ext` 的 `upserts().values(rows, conflictOn, overwrite)` 三个参数全部收
  * **属性名**，那条坑在端口里吸收掉了 —— 功能包不再分两种命名。
  */
 const MENU_OVERWRITE_PROPERTIES: readonly string[] = [
@@ -243,7 +243,28 @@ export class MenuCatalogService implements MenuCatalogApi {
       const state = states.get(identity) ?? statesByMenuId.get(menuId)
       const row = existing.get(menuId)
       const current = row === undefined ? undefined : menuRowValues(row)
-      const overrides = decideOverrides(state, current, defaults)
+      // 认领/升级旧行时要比对「库里的完整地址」与声明地址：只比相对 path 看不出
+      // 父级搬迁。地址变了，旧行的 `path` 覆盖不能跟过去（它是身份）；显隐不在这里
+      // 清 —— 管理员关掉的入口属于同一条菜单声明，换地址后也要保持关闭。
+      const currentUrl = row === undefined ? '' : menuRowUrl(row, existing)
+      const declarationUrl = declarationUrls.get(declaration.metaId) ?? ''
+      const overrides: Record<string, string> = { ...decideOverrides(
+        state, current, defaults, declarationUrl, currentUrl,
+      ) }
+      // 库里的行按 component / 页内身份都认不到、只能新建时，先看**同一地址**上
+      // 有没有被显式关掉的旧页面行（种子换过组件名、或页面被重新实现过）。判据是
+      // 「这个 path 在库里存在且被关掉」，不是「一行还是两行」：同一地址上的重复行
+      // 本来就是历史同步留下的，只要其中任何一行写着关闭，这个入口就是管理员关过的。
+      // 不继承 `visible = false` 的话，新行按声明默认 `true` 建出来 —— 管理员关掉的
+      // 入口会在每次重启/重新同步后复活成第二条。
+      if (state === undefined && current === undefined && declaration.type === TYPE_PAGE
+        && declarationUrl !== '') {
+        const hiddenAtAddress = [...existing.values()].filter((candidate) => candidate.type === TYPE_PAGE
+          && candidate.id !== menuId
+          && menuRowUrl(candidate, existing) === declarationUrl
+          && !isMenuEnabled(candidate))
+        if (hiddenAtAddress.length > 0) overrides.visible = 'false'
+      }
       // `component` / `componentName` 永远取源码：它们决定「这一行挂哪个页面」，
       // 人工覆盖在这里没有意义（改了也访问不到），Kotlin 也是无条件覆盖。
       const effective: MenuValues = {
@@ -331,7 +352,14 @@ export class MenuCatalogService implements MenuCatalogApi {
     for (const state of removed) {
       const row = existing.get(state.menuId)
       const current = row === undefined ? decodeValues(state.applied) : menuRowValues(row)
-      const overrides = captureOverrides(decodeValues(state.overrides), decodeValues(state.applied), current)
+      const overrides: Record<string, string> = { ...captureOverrides(
+        decodeValues(state.overrides), decodeValues(state.applied), current,
+      ) }
+      // 源码默认就是隐藏的页面，卸载/移除期间强制停用后不能把 `visible:true` 留在覆盖里：
+      // 否则重装时 case 1 会原样并回覆盖，显式隐藏的入口又出现在侧栏。
+      if (decodeValues(state.defaults).visible === 'false' && overrides.visible === 'true') {
+        delete overrides.visible
+      }
       const effective: MenuValues = keptAlive.has(state.menuId)
         ? current
         : { ...current, visible: 'false' }
@@ -581,7 +609,7 @@ export class MenuCatalogService implements MenuCatalogApi {
    * `overwrite` 不经 `replacePropertyNames`，所以那一侧必须写**真实列名**
    * （传 `updateTime` 会生成 `SET "updateTime" = EXCLUDED."updateTime"` → PG 42703，
    * 实测 okm252 / typeorm 0.3.31），而 `values()` 要写属性名 —— 一个调用点两种命名。
-   * `grm-db` 的端口把这条差异吸收在内部，调用点只剩一种命名。
+   * `tgm-ext` 的端口把这条差异吸收在内部，调用点只剩一种命名。
    *
    * `values()` 里显式给 `createTime` 与 `updateTime` 同一个 `nowUtcText()`：新建行的
    * 两列相同（Kotlin 的拦截器也是同一时刻两次取 `now()`，秒级相同）。
@@ -668,7 +696,7 @@ export class MenuCatalogService implements MenuCatalogApi {
    *
    * 迁移前这条读在 PostgreSQL 上带 `FOR UPDATE`（`setLock('pessimistic_write')`），
    * 挡住并发的人工编辑；sql.js 上 TypeORM 直接把 `lockMode` 丢掉。
-   * `grm-db` 的 `QueryPort` **没有行锁入口**，加一个只为了一处分岐的口子会与
+   * `tgm-ext` 的 `QueryPort` **没有行锁入口**，加一个只为了一处分岐的口子会与
    * 「判据收在一处」的纪律冲突 —— 所以这条锁**没有对应实现**。
    *
    * 实际影响被两条已有的保护吃掉：
@@ -763,9 +791,25 @@ function decideOverrides(
   state: MenuMetadataRow | undefined,
   current: MenuValues | undefined,
   defaults: MenuValues,
+  declarationUrl: string,
+  currentUrl: string,
 ): MenuValues {
   if (state !== undefined && current !== undefined) {
-    return captureOverrides(decodeValues(state.overrides), decodeValues(state.applied), current)
+    const overrides: Record<string, string> = { ...captureOverrides(
+      decodeValues(state.overrides),
+      decodeValues(state.applied),
+      current,
+      addressChanged(declarationUrl, currentUrl),
+    ) }
+    // 源码把默认值从「显示」改成「显式隐藏」：旧覆盖里的 `visible:true` 是旧默认的
+    // 残留，不是「管理员要它显示」的意图（真正的人工隐藏会是 `false`，保留）。
+    // 不删掉的话，登录同步每轮都会用它把刚改好的 hidden 页面顶回侧栏。
+    if (defaults.visible === 'false'
+      && overrides.visible === 'true'
+      && decodeValues(state.defaults).visible !== 'false') {
+      delete overrides.visible
+    }
+    return overrides
   }
   if (state !== undefined) {
     // 菜单行被删了：保留旧覆盖，并把它当成「被人工停用」。
@@ -779,14 +823,36 @@ function decideOverrides(
     // 「菜单目录」组行下）。把它当人工覆盖会让声明里算出来的新父级永远写不进去 ——
     // 菜单留在旧位置、组行删掉后变成孤儿，侧栏里点不到。
     // 父级是**声明与目录结构**的产物，和显隐/名称/排序不是一类，不参与覆盖捕获。
+    //
+    // `path` 在地址变化时不参与：库里的行还在旧地址上，继续把旧 path 记成覆盖
+    // 会让「声明换了地址」永远落不了库。`visible` 不跳过 —— 走到这里的覆盖只可能是
+    // 「库值 = false、源码默认 = true」（`true` 对 `true` 相等，隐藏声明被下一行
+    // 排除），也就是**管理员显式关掉**的入口。页面换了地址，这条人工隐藏意图仍属于
+    // 同一条菜单声明，必须跟着走；否则源码一改地址，管理员关掉的入口就在新地址上
+    // 重新出现。
+    // 源码默认就是隐藏（`hidden: true`）的页面更直接：认领旧行时旧行的
+    // `visible:true` 一律不算人工意图 —— 否则每次重启/重新同步都会把它复活。
+    const moved = addressChanged(declarationUrl, currentUrl)
     const overrides: Record<string, string> = {}
     for (const [key, value] of Object.entries(current)) {
       if (key === 'parentId') continue
+      if (moved && key === 'path') continue
+      if (key === 'visible' && defaults.visible === 'false') continue
       if (defaults[key] !== value) overrides[key] = value
     }
     return overrides
   }
   return {}
+}
+
+/**
+ * 声明地址与当前库行地址是否不同。
+ *
+ * 任一地址解析不出来（悬空父级、成环、非法 path）时返回 `false`：这时既不能证明
+ * 地址变了，也不该拿一份残缺数据去丢人工覆盖 —— 宁可保留原值，等下一次能解析时再判。
+ */
+function addressChanged(declarationUrl: string, currentUrl: string): boolean {
+  return declarationUrl !== '' && currentUrl !== '' && declarationUrl !== currentUrl
 }
 
 /**
@@ -849,7 +915,7 @@ function sameValues(left: MenuValues | undefined, right: MenuValues | undefined)
  * 快照行 → {@link MenuRow}。
  *
  * 键是**模型属性名**（`parentId` / `keepAlive`…），不是列名 —— 列名由
- * `grm-db` 的描述符 + 命名策略给，功能包这一层看不到它。
+ * `tgm-ext` 的描述符 + 命名策略给，功能包这一层看不到它。
  *
  * 编号列仍由端口 `cast(… as text)`（描述符声明了 `bigint`），所以这里的
  * `Number(...)` 是**恢复数值**：快照的键要用数字（`existing.get(menuId)`）。
@@ -909,7 +975,7 @@ function valuesToRow(menuId: number, values: MenuValues): MenuRow {
 }
 
 /** 可空文本：`null` / `undefined` → `null`（口径见 `@zjarlin/scalar-kit` 的 `optionalText`）。 */
-const nullableText = optionalTextOf
+const nullableText = optionalText
 
 function nullableBoolean(value: unknown): boolean | null {
   if (value === null || value === undefined) return null

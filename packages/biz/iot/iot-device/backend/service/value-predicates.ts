@@ -3,7 +3,7 @@
  *
  * ## 为什么需要这一层
  *
- * 判据层（`grm-db/backend/filter.ts` 的 {@link FieldFilter}）只有 `gte` / `lte`
+ * 判据层（`tgm-ext/backend/filter.ts` 的 {@link FieldFilter}）只有 `gte` / `lte`
  * 两条区间判据 —— 它们各自都是**闭**的。而本域的两条读都是**半开**区间：
  *
  * | 调用点 | 判据 | 写成闭区间会怎样 |
@@ -21,7 +21,7 @@
  * 两种 `kind` 等于给**全体**调用点扩一套操作符；这里只有两个读点需要它。
  * 列仍然按**属性名**取（`table[property]`），调用点不写字面量列名。
  */
-import type { QueryPredicateBuilder } from '@zjarlin/grm-db/backend'
+import type { QueryPredicateBuilder } from '@zjarlin/tgm-ext/backend'
 
 /**
  * 比较用得上的两种方法。

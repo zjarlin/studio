@@ -22,7 +22,7 @@
 /**
  * 一条设备协议（界面下拉的一项）。
  *
- * `code` 是协议自己的名字，`driverId` 是**驱动实现**的标识（`plc4x:s7`、`mqtt`）：
+ * `code` 是协议自己的名字，`driverId` 是**驱动实现**的标识（`plc4x:siemens-s7-200smart`、`mqtt`）：
  * 一个 code 可能对应多个实现（新旧驱动并存），两者不能合并成一个字段。
  */
 export interface DriverDescriptor {

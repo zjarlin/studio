@@ -24,7 +24,7 @@ export interface PlcConnectionSpec {
   readonly name: string
   /** 平台协议码（`MODBUS_TCP` / `S7`）；驱动别名解析会用它兜底。 */
   readonly protocolCode: string
-  /** 平台驱动标识（`plc4x:s7` / `fins`）；解析的**首要**输入。 */
+  /** 平台驱动标识（`plc4x:siemens-s7-200smart` / `fins`）；解析的**首要**输入。 */
   readonly driverId: string
   /** Kotlin 时期的 PLC4X 风格连接串，形如 `s7:cotp://10.0.0.5:102?cotp.remote-rack=0`。 */
   readonly connectionString: string

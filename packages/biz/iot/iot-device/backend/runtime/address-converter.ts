@@ -38,7 +38,12 @@ export type AddressDirection = PlcAddressDirection
 /** 换算结果（库类型原样透出，调用方不必再 import 库）。 */
 export type ConvertedPoint = ConvertedPlcPoint
 
-/** 平台 PLC4X 地址 → 驱动地址。协议名必须是规范名（`siemens-s7`，不是 `s7`）。 */
+/**
+ * 平台 PLC4X 地址 → 驱动地址。
+ *
+ * 协议名会先归一（`s7` / `siemens-s7` → `siemens-s7-200smart`），
+ * 旧装配里的地址不需要一次性改库。
+ */
 export const convertPointAddress = convertPlc4xAddress
 
 /** 该协议是否有地址换算实现（清单只有库那一份）。 */

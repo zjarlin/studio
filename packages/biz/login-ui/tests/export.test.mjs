@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { normalizeLoginConfiguration, validateLoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
+import { normalizeLoginConfiguration, validateLoginConfiguration } from '../../../common/infra/config-center/frontend/app-config/login.mjs'
 import { exportLoginConfiguration, LoginExportError } from '../frontend/export.mjs'
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'

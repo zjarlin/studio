@@ -479,7 +479,7 @@ defineOptions({ layout: 'fullscreen' })
 | 段 | 位置 | 做什么 |
 | --- | --- | --- |
 | 声明 | 页面 `.vue` 的 `defineOptions`（`v-meta` 为兼容别名） | 采集进 `MenuDeclaration.layout` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
-| 路由 | 宿主的 `describePage()` → `@ui-kit/features/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` / `meta.mobileFooter` |
+| 路由 | 宿主的 `describePage()` → `@zjarlin/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` / `meta.mobileFooter` |
 | 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳；`mobileFooter` 只由 `MobileLayout` 读 |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、

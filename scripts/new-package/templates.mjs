@@ -168,7 +168,7 @@ const BACKEND_SERVICE = `// 业务：这里只描述「怎么查、怎么写」�
 // 出现在实现里，否则「顺手」再建一个模型或换一次驱动就没人拦得住。
 // 复杂业务（跨聚合 / 外部副作用 / 授权编排）才另建 \`__PASCAL__Repository\`。
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import type { __PASCAL__Row } from '../model/__KEBAB__-model.ts'
 
 /** 本服务需要的连接表面：\`Pick\` 掉写侧与建模型的刀，业务里就拿不到它们。 */
@@ -435,7 +435,7 @@ function manifest(kind, { name, description, title }) {
   if (isBackend) {
     Object.assign(dependencies, {
       '@zjarlin/cordis-ext': 'workspace:*',
-      '@zjarlin/grm-db': 'workspace:*',
+      '@zjarlin/tgm-ext': 'workspace:*',
       '@zjarlin/platform-http': 'workspace:*',
       '@zjarlin/platform-http-contract': 'workspace:*'
     })

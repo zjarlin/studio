@@ -8,6 +8,7 @@
     ".": "./frontend/views/scada/text-to-3d/index.vue",
     "./pages": "./pages.ts",
     "./bridge": "./frontend/graphics/three-bridge/bridge.mjs",
+    "./three-symbol": "./frontend/graphics/three-symbol/index.ts",
     "./workbench": "./frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json"
@@ -27,6 +28,7 @@
     "@zjarlin/scada-resource": "workspace:*",
     "three": "0.187.0",
     "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26"
+    "vue-i18n": "^11.4.26",
+    "leafer-ui": "2.3.4"
   }
 }

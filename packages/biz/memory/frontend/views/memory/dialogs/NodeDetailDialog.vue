@@ -14,7 +14,7 @@ import {
   type MemoryNode,
   type WikiRevision,
 } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { MarkdownView } from '../components/public'
 import { formatTime } from '../public'
 import { publicText } from '../public'

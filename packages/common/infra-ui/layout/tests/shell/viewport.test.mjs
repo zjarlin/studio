@@ -1,4 +1,4 @@
-// 断点的唯一真相在 `@zjarlin/ui-kit/shared/viewport`，但**真正会被浏览器执行**的却是
+// 断点的唯一真相在 `@zjarlin/ui-ports/shared/viewport`，但**真正会被浏览器执行**的却是
 // 散在 43 个 `.vue` / `.css` 里的 `@media (max-width: …)`。这两边一旦不一致，
 // 症状是「CSS 说是桌面、JS 说是手机」——没有报错，只是某一屏排版不对，
 // 而且只在 767 < w <= 767.9 这一段（分数 DPR、Windows 显示缩放）出现。
@@ -13,11 +13,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { MOBILE_MAX_WIDTH, MOBILE_QUERY } from '@zjarlin/ui-kit/shared/viewport'
+import { MOBILE_MAX_WIDTH, MOBILE_QUERY } from '@zjarlin/ui-ports/shared/viewport'
 import { MOBILE_QUERY as LAYOUT_QUERY } from '../../frontend/shell/viewport.ts'
 
 const repoRoot = fileURLToPath(new URL('../../../../../../../', import.meta.url))
-const uiKitDir = join(repoRoot, 'studio/packages/common/ui-kit')
 const scanRoots = [join(repoRoot, 'studio/packages'), join(repoRoot, 'ui/src')]
 
 /**
@@ -87,11 +86,11 @@ test('MOBILE_QUERY 是 md 断点的补集（767.9px，与 UnoCSS lt-md：逐字�
   assert.equal(MOBILE_QUERY, '(max-width: 767.9px)')
 })
 
-test('布局包转发的就是 ui-kit 的那一个常量，不是第二份字面量', () => {
+test('布局包转发的就是 ui-ports 的那一个常量，不是第二份字面量', () => {
   assert.equal(LAYOUT_QUERY, MOBILE_QUERY)
 })
 
-test('断点数值只在 ui-kit 的 shared/viewport.ts 里出现一次', () => {
+test('断点数值只在 ui-ports 的 shared/viewport.ts 里出现一次', () => {
   const sources = listStyleFiles(join(repoRoot, 'studio/packages/common'))
   const offenders = []
   for (const file of sources) {
@@ -100,7 +99,7 @@ test('断点数值只在 ui-kit 的 shared/viewport.ts 里出现一次', () => {
       if (Number(match[1]) !== MOBILE_MAX_WIDTH) {
         offenders.push(`${relative(repoRoot, file)}: ${match[1]}`)
       }
-      if (!relative(repoRoot, file).startsWith('studio/packages/common/ui-kit/shared/')) {
+      if (!relative(repoRoot, file).startsWith('studio/packages/common/infra-ui/ui-ports/shared/')) {
         offenders.push(`${relative(repoRoot, file)}: 又定义了一份 MOBILE_MAX_WIDTH`)
       }
     }

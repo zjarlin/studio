@@ -9,7 +9,7 @@
  * 与 `iot-rule` / `iot-alert` 同口径但**不跨包 import**：功能包门禁禁止跨切片直连
  * 后端内部文件，各包持有一份薄的方言适配器是本仓既有做法。
  */
-import type { Db, DbDialect, DbSession } from '@zjarlin/grm-db/backend'
+import type { Db, Dialect, DbSession } from '@zjarlin/tgm-ext/backend'
 
 /**
  * 一包参数 + 一个能按顺序追加占位符的累加器。
@@ -53,7 +53,7 @@ export class MemoryBindings {
 export class MemorySql {
   constructor(private readonly db: Pick<Db, 'connection'>) {}
 
-  get dialect(): DbDialect {
+  get dialect(): Dialect {
     return this.db.connection().dialect
   }
 
@@ -84,16 +84,33 @@ export class MemorySql {
     return statement
   }
 
-  /** JSON 列读成文本。PG 的 `jsonb` 直接比较/读回对象，SQLite 是 TEXT。 */
+  /**
+   * JSON 列读成文本。PG 的 `jsonb` 直接比较/读回对象，SQLite 是 TEXT。
+   *
+   * 未交付的方言显式拒绝：`Dialect` 是上游 `Dialect`（含 mysql / oracle），
+   * 「不是 sqlite 就按 PG 拼」会把 `CAST(... AS TEXT)` 发到 MySQL 上（合法但语义不同）。
+   */
   jsonText(column: string): string {
-    return this.isSqlite ? column : `CAST(${column} AS TEXT)`
+    switch (this.dialect) {
+      case 'postgres':
+        return `CAST(${column} AS TEXT)`
+      case 'sqlite':
+        return column
+      default:
+        throw new Error(`随心记：方言 ${JSON.stringify(this.dialect)} 没有 JSON 列读取实现`)
+    }
   }
 
   /** 大小写不敏感的关键词匹配。两种方言都支持 `LIKE`，PG 侧另给 `ILIKE` 语义。 */
   like(column: string, placeholder: string): string {
-    return this.isSqlite
-      ? `LOWER(${column}) LIKE LOWER(${placeholder}) ESCAPE '\\'`
-      : `${column} ILIKE ${placeholder} ESCAPE '\\'`
+    switch (this.dialect) {
+      case 'sqlite':
+        return `LOWER(${column}) LIKE LOWER(${placeholder}) ESCAPE '\\'`
+      case 'postgres':
+        return `${column} ILIKE ${placeholder} ESCAPE '\\'`
+      default:
+        throw new Error(`随心记：方言 ${JSON.stringify(this.dialect)} 没有大小写不敏感的匹配实现`)
+    }
   }
 
   /**
@@ -105,16 +122,30 @@ export class MemorySql {
    * `skipLocked` 只给「领取任务」用：多个 worker 并发时不该互相等待。
    */
   lock(mode: 'update' | 'share' | 'update-skip', rows = ''): string {
-    if (this.isSqlite) return ''
-    const suffix = rows === '' ? '' : ` OF ${rows}`
-    if (mode === 'share') return `FOR SHARE${suffix}`
-    if (mode === 'update-skip') return `FOR UPDATE${suffix} SKIP LOCKED`
-    return `FOR UPDATE${suffix}`
+    switch (this.dialect) {
+      case 'sqlite':
+        return ''
+      case 'postgres': {
+        const suffix = rows === '' ? '' : ` OF ${rows}`
+        if (mode === 'share') return `FOR SHARE${suffix}`
+        if (mode === 'update-skip') return `FOR UPDATE${suffix} SKIP LOCKED`
+        return `FOR UPDATE${suffix}`
+      }
+      default:
+        throw new Error(`随心记：方言 ${JSON.stringify(this.dialect)} 没有行锁子句`)
+    }
   }
 
   /** 布尔列的写入值：SQLite 只认 0/1，`sql.js` 对 `true` 直接抛。 */
   bool(value: boolean): boolean | number {
-    return this.isSqlite ? (value ? 1 : 0) : value
+    switch (this.dialect) {
+      case 'sqlite':
+        return value ? 1 : 0
+      case 'postgres':
+        return value
+      default:
+        throw new Error(`随心记：方言 ${JSON.stringify(this.dialect)} 没有布尔写入值`)
+    }
   }
 }
 
@@ -125,10 +156,13 @@ export function memorySql(db: Pick<Db, 'connection'>): MemorySql {
 /**
  * 事务会话的类型面。
  *
- * 单独收窄成 `Pick<DbSession, 'query'>` 而不是直接用 `DbSession`：本包不需要
- * `session.sql`（ts-grm 客户端），收窄之后用例里的假会话也能直接传入。
+ * 只暴露 `sql.rawSql`：任意 SQL 只有这一条通道。用例里的假会话实现这一个方法即可。
  */
-export type MemorySession = Pick<DbSession, 'query'>
+export type MemorySession = {
+  sql: {
+    rawSql(text: string, params?: readonly unknown[]): Promise<readonly (readonly unknown[])[]>
+  }
+}
 
 /** 一条查询的连接面：既能非事务查询，也能开事务。 */
-export type MemoryDb = Pick<Db, 'connection' | 'query' | 'transaction'>
+export type MemoryDb = Pick<Db, 'connection' | 'client' | 'transaction'>

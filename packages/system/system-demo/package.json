@@ -1,0 +1,47 @@
+{
+  "name": "@zjarlin/system-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "系统管理域演示数据与内存传输，只在 demo 数据模式装配。",
+  "exports": {
+    "./model.mjs": "./frontend/model.mjs",
+    "./seeds.mjs": "./frontend/seeds.mjs",
+    "./di": "./frontend/di.ts",
+    "./frontend/*": "./frontend/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'"
+  },
+  "peerDependencies": {
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/navigation": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/config-center": {
+      "optional": true
+    },
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "@zjarlin/http": {
+      "optional": true
+    },
+    "@zjarlin/navigation": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0"
+  }
+}

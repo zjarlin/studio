@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { homePage } from '@ui-kit/host/router'
+import { homePage } from '@zjarlin/navigation/router'
 import {
     isPathAccessible,
     menuAccessPending,
     menuAssemblyError
-} from '@ui-kit/features/navigation/access'
-import { MENUS_CHANGED_EVENT } from '@ui-kit/features/navigation/events'
+} from '@zjarlin/navigation/access'
+import { MENUS_CHANGED_EVENT } from '@zjarlin/navigation/events'
 import { t } from '@zjarlin/i18n/messages'
-import { mobileHomePathOf } from '@ui-kit/host/router'
+import { mobileHomePathOf } from '@zjarlin/navigation/router'
 import { entryTargetOf } from './entry-target.mjs'
 import { useIsMobile } from './viewport.ts'
 

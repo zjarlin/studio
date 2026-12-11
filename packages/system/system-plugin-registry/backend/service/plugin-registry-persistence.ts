@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 运行期插件条目（表 `runtime_plugin`）的读写端口。
  *
@@ -25,8 +26,8 @@
 
 import type { EntryChange, EntryShape } from '@zjarlin/plugin-loader/shared'
 import { entryChangeKind } from '@zjarlin/plugin-loader/shared'
-import { placeholderOf } from '@zjarlin/grm-db/contract'
-import type { Db } from '@zjarlin/grm-db/backend'
+import { placeholderOf } from '@zjarlin/tgm-ext/contract'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 
 /** 表名。与两条迁移文件里的 `runtime_plugin` 逐字一致。 */
 const TABLE = 'runtime_plugin'
@@ -36,9 +37,10 @@ const TABLE = 'runtime_plugin'
  *
  * 收窄到 `connection`：它只读写一张表，签名上出现 `writes` / `models` / `transaction`
  * 就等于给下一次「顺手加个事务」留了口子。与
- * `host/runtime-configuration.ts` 的 `Pick<Db, 'queries'>` 同一条理由。
+ * `@zjarlin/config-center/backend` 的 `RuntimeConfigurationService` 收窄成
+ * `Pick<Db, 'queries' | 'client'>` 同一条理由。
  */
-export type PluginRegistryDbPort = Pick<Db, 'connection'>
+export type PluginRegistryDbPort = Pick<Db, 'connection' | 'client'>
 
 /** 一行的读回形状。 */
 export interface PluginRegistryRow {
@@ -77,10 +79,10 @@ export async function applyEntryChange(
 /** 删一行；不存在时回 `false`。 */
 export async function removeEntry(db: PluginRegistryDbPort, id: string): Promise<boolean> {
   const connection = db.connection()
-  const result = await connection.query(
+  const result = namedResultOf(await db.client().rawSql(
     `DELETE FROM ${TABLE} WHERE id = ${placeholderOf(connection.placeholder, 1)}`,
     [id],
-  )
+  ))
   return result.rowCount > 0
 }
 
@@ -100,7 +102,7 @@ export async function upsertEntry(
 ): Promise<boolean> {
   const connection = db.connection()
   const placeholders = [1, 2, 3, 4, 5].map((index) => placeholderOf(connection.placeholder, index))
-  const result = await connection.query(
+  const result = namedResultOf(await db.client().rawSql(
     `INSERT INTO ${TABLE} (id, name, config, enabled, sort)`
     + ` VALUES (${placeholders[0]}, ${placeholders[1]}, ${placeholders[2]}, ${placeholders[3]}, ${placeholders[4]})`
     + ' ON CONFLICT (id) DO UPDATE SET'
@@ -118,7 +120,7 @@ export async function upsertEntry(
       entry.enabled === false ? 0 : 1,
       entry.sort ?? 0,
     ],
-  )
+  ))
   return result.rowCount > 0
 }
 
@@ -131,9 +133,9 @@ export async function upsertEntry(
  */
 export async function listEntries(db: PluginRegistryDbPort): Promise<PluginRegistryRow[]> {
   const connection = db.connection()
-  const result = await connection.query<PluginRegistryRow>(
+  const result = namedResultOf<PluginRegistryRow>(await db.client().rawSql(
     `SELECT id, name, config, enabled, sort FROM ${TABLE} ORDER BY sort ASC, id ASC`,
-  )
+  ))
   return result.rows
 }
 

@@ -6,7 +6,7 @@
  * POST /system/notice/create
  *   → parseNoticeBody（Jackson 口径的强转）
  *   → validateModelValues(CREATE)              ← lowcode_runtime_contract 的 MODEL:notice
- *   → saveModelOnSession(root: 'INSERT')       ← ts-grm 写入口（`grm-db` 的 save 一族）
+ *   → saveModelOnSession(root: 'INSERT')       ← ts-grm 写入口（`tgm-ext` 的 save 一族）
  *   → 接收范围差集同步（system_notice_scope，按描述符的 insertsIn / deletesIn）
  *   → writeView（modifiedEntity 的形状）
  * ```
@@ -60,7 +60,7 @@
  */
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, saveModelOnSession, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, saveModelOnSession, type FieldFilter, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { dsl } from '@ts-grm/core'
 import {
   businessError,
@@ -1596,7 +1596,7 @@ function ownerFilters(
 /**
  * `dsl.or` 的一层薄包装（本文件只在 `markRead` 里用一次）。
  *
- * 返回 `never`：调用点是 `where: (table) => …`，返回类型由 `grm-db` 的端口签名
+ * 返回 `never`：调用点是 `where: (table) => …`，返回类型由 `tgm-ext` 的端口签名
  * 决定；在这里写一个具体谓词类型只会多一处要跟着端口改的声明。
  */
 function dslOr(left: unknown, right: unknown): never {

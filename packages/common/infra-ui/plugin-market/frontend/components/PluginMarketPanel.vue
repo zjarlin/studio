@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useService } from "@zjarlin/cordis-ext/frontend/vue";
-import CardMatrix from "@zjarlin/ui-kit/components/high-level/card-matrix";
+import CardMatrix from "@zjarlin/ui-compose/card-matrix";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import {

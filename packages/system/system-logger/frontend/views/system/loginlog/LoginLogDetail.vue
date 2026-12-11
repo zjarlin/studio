@@ -26,12 +26,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import type { LoginLogVO } from '@ui-kit/system-services/system/login-log'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { LoginLogService } from '@zjarlin/system-logger-ui/shared'
+import type { LoginLogVO } from '@zjarlin/system-logger-ui/shared'
 import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 
-const { loginLog } = resolveSystemServices()
+const loginLog = useService(LoginLogService)
 defineOptions({ name: 'SystemLoginLogDetail' })
 
 const dialogVisible = ref(false) // 弹窗的是否展示

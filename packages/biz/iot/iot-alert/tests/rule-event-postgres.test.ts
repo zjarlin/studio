@@ -11,8 +11,8 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import { Db, type Db as DbConnection } from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+import { Db, type Db as DbConnection } from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { AlarmEventOutbox } from '../backend/service/alarm-event-outbox.ts'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import { RuleEventDispatcher, type RuleObservedEvent } from '../backend/service/rule-event-dispatcher.ts'

@@ -1,5 +1,5 @@
 /**
- * `queryFields` → 条件判据（`grm-db` 的 `TableFilter[]`）。
+ * `queryFields` → 条件判据（`tgm-ext` 的 `TableFilter[]`）。
  *
  * ## 为什么复用 `system-api` 的判据而不自己写
  *
@@ -14,8 +14,7 @@
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
- * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
- * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
+ * | `BETWEEN` / `TIME_RANGE` | 两条独立判据（`gte` 下界、`lte` 上界），两端各自可选 |
  *
  * `BETWEEN` / `TIME_RANGE` 只允许 `format: 'date-time'`。契约里的数值与字符串
  * **不能**走区间：`param=1&paramEnd=2` 若被当成日期会抛出「参数格式错误」，
@@ -34,7 +33,7 @@
  * `queryDateTimeRange()` 里 —— 那是 `system-api` 已经实测过的一份。
  */
 
-import type { TableFilter } from '@zjarlin/grm-db/backend'
+import type { TableFilter } from '@zjarlin/tgm-ext/backend'
 import {
   coerceDateTime,
   convertToInt32,
@@ -78,7 +77,7 @@ export function conditionsOf(query: URLSearchParams): Conditions {
  * `exists (select 1 … from iot_device where id = 本行.device_id and <该表可见性> and <条件>)`。
  *
  * 所以它们翻成 `TableFilter.related`：「关联目标模型 + 该表的可见性条件 + 目标列」。
- * 表名与列名由 `grm-db` 按描述符解析（本文件不碰方言）。
+ * 表名与列名由 `tgm-ext` 按描述符解析（本文件不碰方言）。
  *
  * **关联侧的可见性与主表同源**（`ASSOCIATION_SCOPE`，逐表声明）：只加用户给的那一条
  * 会让 `?deviceName=` 变成跨租户探测（拿别的租户的设备名当过滤条件）；
@@ -165,12 +164,12 @@ export function scopeFiltersOf(
 ): readonly TableFilter[] {
   const filters: TableFilter[] = []
   // `deleted <> 1`（不是 `= 0`，也不是 `is null or <> 1`）：理由见
-  // `grm-db` 的 `TableFilter` 注释与 `TABLE_SCOPE` 文件头。
+  // `tgm-ext` 的 `TableFilter` 注释与 `TABLE_SCOPE` 文件头。
   if (spec.deletedProperty !== null) {
     filters.push({ kind: 'notEquals', property: spec.deletedProperty, value: 1 })
   }
   // 单等值。`String()` 而不是 `number`：19 位租户号在 `number` 里会舍入，
-  // 而 `grm-db` 的条件渲染把参数原样绑给库（PG 侧 `$1` 会被推成 `bigint`）。
+  // 而 `tgm-ext` 的条件渲染把参数原样绑给库（PG 侧 `$1` 会被推成 `bigint`）。
   if (spec.tenantProperty !== null && tenantId !== null) {
     filters.push({ kind: 'equals', property: spec.tenantProperty, value: String(tenantId) })
   }
@@ -183,9 +182,8 @@ export function scopeFiltersOf(
  * ## `TIME_RANGE` 与 `BETWEEN` 是两套取值规则
  *
  * `TIME_RANGE`（无 `endParameterName`）照抄 `queryDateTimeRange()`：重复键 /
- * `name[]` 优先，其次是 `name[0]` / `name[1]`，逗号切分，**最多两个**。
- * 第一个可用值作下界、第二个作上界。只有一个值时只会产出 `gte`；即使查询串
- * 只给了 `name[1]`，Kotlin 的 `mapNotNull` 也会先把它压紧成第一个值。
+ * `name[]` 优先，其次是 `name[0]` / `name[1]`，逗号切分，**最多两个**；
+ * 两端各自独立，只给一端就只加那一边（`gte` 或 `lte`）。
  *
  * `BETWEEN`（有 `endParameterName`）在 JVM 上是**全有或全无**，依据是
  * `CrudQueryPredicates.hasValue()`：
@@ -320,7 +318,7 @@ function desiredPropertyOf(spec: ContractCrudSpec, propertyName: string): string
  * ## 关联表不在这 11 张视图里的情形：显式跳过
  *
  * `ASSOCIATION_MODELS` 只有读侧真会投影的那 11 张。别的关联目标（例如某个模型
- * 指向 `iotProduct`）没有登记描述符，`grm-db` 到渲染期才会报「没有对应的描述符」——
+ * 指向 `iotProduct`）没有登记描述符，`tgm-ext` 到渲染期才会报「没有对应的描述符」——
  * 那是一条 500，而不是「这个参数不支持」。所以这里先查一次表，
  * 查不到就**不生成条件**（等同「这一位不过滤」），并保持与 JVM 对齐的判据：
  * 目前只有 `iotFaultAlarm` 有嵌套 `queryFields`，它的目标 `iotDevice` 在表里。
@@ -445,7 +443,7 @@ function foreignKeyOf(spec: ContractCrudSpec, relationProperty: string): string 
 export const CONTRACT_INT = { int32: convertToInt32, int64: convertToInt64, boolean: convertToStrictBoolean }
 
 /**
- * `system-api` 的 `FieldFilter[]` → `grm-db` 的 `TableFilter[]`。
+ * `system-api` 的 `FieldFilter[]` → `tgm-ext` 的 `TableFilter[]`。
  *
  * ## 为什么需要一次转换，而不是「两边形状一样，直接传」
  *

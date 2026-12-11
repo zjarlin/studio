@@ -71,7 +71,7 @@ import {
   type FieldFilter,
   type QueryOrder,
   type QueryPort,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   type EntityFilterSpec,
   type EntityFilterScalar,
@@ -102,9 +102,9 @@ const COMMON_STATUS_DICT = 'common_status'
  * 部门读侧的**模型属性名**投影。
  *
  * 写属性名（驼峰）而不是列名：列名由命策`lowerSnakeCaseNaming` 给，功能包不复制
- * 一份命名规则（`grm-db/backend/filter.ts` 文件头）。编号列也不再手写 `CAST`：
+ * 一份命名规则（`tgm-ext/backend/filter.ts` 文件头）。编号列也不再手写 `CAST`：
  * 描述符把 `id` / `tenantId` / `parentId` / `leaderUserId` 声明成 `bigint`，
- * `db.queries()` 会自动投影成 `cast(… as text)`（见 `grm-db/backend/text.ts`）。
+ * `db.queries()` 会自动投影成 `cast(… as text)`（见 `tgm-ext/backend/text.ts`）。
  *
  * 投影取值口径与迁移前逐列相同：19 位编号在 SQL 侧就转文本，两种方言给出同一份
  * 精确原文 —— 裸投影在 `pg` 上会被驱动舍入（`9000000000021` → `...000`）。
@@ -130,11 +130,11 @@ const USER_PROPERTIES: readonly string[] = [
 ]
 
 /**
- * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
+ * 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `grm-db` 的
+ * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `tgm-ext` 的
  * 端口形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
- * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单 ——
+ * 名字打错会在第一次查询时报 `tgm-ext: 没有名为 "X" 的模型` 并列出已注册清单 ——
  * 可诊断的失败，比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。
  */
 const DEPT_MODEL = 'SystemDept'
@@ -824,7 +824,7 @@ const DEPT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
  * 它们走 {@link DEPT_ENTITY_SPEC} 的 `ignored`。
  *
  * `property` 写模型属性名（驼峰）：列名由命名策略给，功能包不复制一份
- * （见 `grm-db/backend/filter.ts` 文件头）。
+ * （见 `tgm-ext/backend/filter.ts` 文件头）。
  */
 const DEPT_ENTITY_SCALARS: Readonly<Record<string, EntityFilterScalar>> = {
   createTime: { property: 'createTime', kind: 'datetime' },

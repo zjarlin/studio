@@ -30,7 +30,7 @@
  * `DictionaryCatalog.kt` 的硬编码。只查库会让「女」静默消失，
  * 而那种缺陷在页面上只表现为一个空标签，极难关联到字典。
  */
-import type { Db, OrmSession, QueryPort } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession, QueryPort } from '@zjarlin/tgm-ext/backend'
 
 /** 用户状态、角色状态、部门状态、岗位状态共用的字典码。 */
 export const COMMON_STATUS_DICT = 'common_status'

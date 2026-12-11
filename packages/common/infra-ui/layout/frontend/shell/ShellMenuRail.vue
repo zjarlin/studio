@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NavigationItem } from '@ui-kit/components/navigation-menu'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
 import { t } from '@zjarlin/i18n/messages'
 import { iconFor } from './menuIcons.ts'
 

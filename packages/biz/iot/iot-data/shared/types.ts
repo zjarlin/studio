@@ -4,6 +4,10 @@
  * 这些类型既被宿主页面（`frontend/views/iot-device-data`）使用，也被独立消费入口
  * （`frontend/standalone`）使用。所以它们**不能**依赖 Cordis、HTTP 适配器或任何
  * 宿主端口 —— 否则安装 `@zjarlin/iot-data-ui` 的消费方会被迫装上整个宿主。
+ *
+ * `EntityId` / `EntityInput` / `PageResult` 的平台定义在 `@zjarlin/grm-db-core`；
+ * 这里保留结构相同的本地声明，因为独立形态的 tarball 只允许 `vue` 一个外链，
+ * 声明文件里出现 `@zjarlin/*` 会让没装宿主的消费方解析不到。改这里时要同步那一份。
  */
 export type EntityId = string | number
 

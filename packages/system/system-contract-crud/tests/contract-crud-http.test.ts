@@ -25,7 +25,7 @@
  * ## 为什么用真 PostgreSQL
  *
  * 夹具与另外三份 Service 级用例共用 `openContractPostgres()`：真迁移建表、真契约行、
- * 真 `grm-db`。本文不 mock 数据访问，也不复制路由实现。
+ * 真 `tgm-ext`。本文不 mock 数据访问，也不复制路由实现。
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'

@@ -1,3 +1,4 @@
+import { namedResultOf, type OrmSession } from '@zjarlin/tgm-ext/backend'
 /**
  * 推送接入的通用服务：把「连接绑定 + 一帧原始报文」解码成属性事件并写入
  * `iot_telemetry` / `iot_telemetry_latest`（旧 JVM `InboundThingModelIngestionService`）。
@@ -29,7 +30,7 @@
  * 仍落到 500，不能为了「让网关好过」把缺陷伪装成 400。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import {
   decodeJsonTelemetry,
   decodePayloadText,
@@ -91,7 +92,7 @@ interface IngestionRoute {
  */
 @Single()
 export class PushIngestionService {
-  private readonly db: Pick<Db, 'dialect' | 'query' | 'transaction'>
+  private readonly db: Pick<Db, 'dialect' | 'query' | 'transaction' | 'client'>
   /** 本进程已派发的样本键；只用于提交回执丢失后的补发去重。 */
   private readonly dispatchedSamples = new Set<string>()
 
@@ -99,7 +100,7 @@ export class PushIngestionService {
    * 容器形态由 `@inject(GRM_DB)` 给连接；运行时/用例要自己传一个收窄后的连接
    * （`PushIngestionRuntime` 拿的是同一个 `Db`，测试用内存库适配器）。
    */
-  constructor(@inject(GRM_DB) connection: Pick<Db, 'dialect' | 'query' | 'transaction'>) {
+  constructor(@inject(GRM_DB) connection: Pick<Db, 'dialect' | 'query' | 'transaction' | 'client'>) {
     this.db = connection
   }
 
@@ -110,10 +111,10 @@ export class PushIngestionService {
    * `deleted = 0`，多行取 id 最小的一行。找不到时明确报错（不静默返回 0 条）。
    */
   async ingest(request: PushIngestionRequest): Promise<PushIngestionResult> {
-    const device = await this.db.query<Record<string, unknown>>(this.sql(
+    const device = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT CAST(id AS TEXT) AS id FROM iot_device `
       + `WHERE (device_key = ? OR CAST(id AS TEXT) = ?) AND deleted = ? ORDER BY id LIMIT 1`,
-    ), [request.sourceNodeKey, request.sourceNodeKey, 0])
+    ), [request.sourceNodeKey, request.sourceNodeKey, 0]))
     const deviceId = device.rows[0]?.id
     if (deviceId === undefined) {
       throw platformError('validation', `未找到上报设备: ${request.sourceNodeKey}`)
@@ -147,10 +148,10 @@ export class PushIngestionService {
     /** 帧重放必须复用同一接收时刻；缺省是当前时刻。 */
     receivedAtMillis: number = Date.now(),
   ): Promise<PushIngestionResult> {
-    const binding = await this.db.query<Record<string, unknown>>(this.sql(
+    const binding = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT CAST(owner_node_id AS TEXT) AS owner_node_id, CAST(tenant_id AS TEXT) AS tenant_id `
       + `FROM iot_driver_binding WHERE CAST(id AS TEXT) = ? AND deleted = ? AND status = ?`,
-    ), [connectionBindingId, 0, 1])
+    ), [connectionBindingId, 0, 1]))
     const row = binding.rows[0]
     if (row === undefined) {
       throw platformError('validation', `连接绑定不存在或已停用: ${connectionBindingId}`)
@@ -224,7 +225,7 @@ export class PushIngestionService {
     tenantId: string | null,
     connectionBindingId?: string,
   ): Promise<readonly IngestionRoute[]> {
-    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT CAST(tb.thing_model_id AS TEXT) AS thing_model_id, `
       + `CAST(n.id AS TEXT) AS device_node_id, `
       + `tb.capability_key AS binding_capability_key, tb.configuration AS binding_configuration, `
@@ -241,7 +242,7 @@ export class PushIngestionService {
       + `ORDER BY tb.id`,
     ), connectionBindingId === undefined
       ? ['iot_device', 0, ownerNodeId, 0, 1, 0, 1]
-      : ['iot_device', 0, ownerNodeId, 0, 1, 0, 1, connectionBindingId])
+      : ['iot_device', 0, ownerNodeId, 0, 1, 0, 1, connectionBindingId]))
     if (rows.rows.length === 0) {
       throw platformError('validation', '设备尚未配置可用的物模型接入映射')
     }
@@ -270,19 +271,19 @@ export class PushIngestionService {
    * HTTP 入站的遥测行失去租户归属。
    */
   private async tenantOfNode(deviceId: string): Promise<string | null> {
-    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT CAST(n.tenant_id AS TEXT) AS tenant_id FROM iot_node n `
       + `WHERE n.source_type = ? AND CAST(n.source_id AS TEXT) = ? AND n.archived = ? ORDER BY n.id LIMIT 1`,
-    ), ['iot_device', deviceId, this.bool(false)])
+    ), ['iot_device', deviceId, this.bool(false)]))
     const value = textOrNull(rows.rows[0]?.tenant_id)
     return value === null || value === '' ? null : value
   }
 
   /** 物模型里 `type='1'`（属性）的标识集合；事件/服务标识不能当遥测写。 */
   private async propertyIdentifiers(thingModelId: string): Promise<ReadonlySet<string>> {
-    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT identifier FROM iot_thing_model WHERE CAST(id AS TEXT) = ? AND deleted = ? AND type = ?`,
-    ), [thingModelId, 0, '1'])
+    ), [thingModelId, 0, '1']))
     return new Set(rows.rows.map((row) => text(row.identifier)).filter((item) => item !== ''))
   }
 
@@ -300,7 +301,7 @@ export class PushIngestionService {
     let committed: readonly TelemetrySampleValue[]
     let transactionWorkCompleted = false
     try {
-      committed = await this.db.transaction(async (session) => {
+      committed = await this.db.transaction(async (session: OrmSession) => {
         // 本轮样本必须在事务内确定：提交成功后用同一结果发总线。同一时间戳或更旧
         // 样本的重放不会推进 latest，因此正常重试不会再次派发规则。
         const samples = new Map<string, TelemetrySampleValue>()
@@ -308,10 +309,10 @@ export class PushIngestionService {
           const sampledAt = this.timeValue(event.occurredAtEpochMillis)
           // PG 的分区函数是 per-row 的：先确保当月分区存在，再插入。
           if (!this.isSqlite) {
-            await session.query(this.sql('SELECT iot_ensure_telemetry_partition(?)'), [sampledAt])
+            namedResultOf(await session.sql.rawSql(this.sql('SELECT iot_ensure_telemetry_partition(?)'), [sampledAt]))
           }
           const value = JSON.stringify(event.value ?? null)
-          await session.query(this.sql(
+          namedResultOf(await session.sql.rawSql(this.sql(
             `INSERT INTO iot_telemetry(sampled_at,binding_id,tenant_id,device_id,identifier,value,raw_value,`
             + `quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
             + `ON CONFLICT(sampled_at,binding_id,identifier) DO UPDATE SET `
@@ -320,10 +321,10 @@ export class PushIngestionService {
           ), [
             sampledAt, route.connectionBindingId, route.tenantId, route.deviceId,
             event.thingIdentifier, value, value, 'OK', null,
-          ])
+          ]))
           // 只有真正推进了 latest 的行才属于“本批新样本”。同一时间戳或更旧样本的
           // 重放必须返回空行，否则提交后回执失败的重试会把已处理样本再次送给规则引擎。
-          const latest = await session.query<Record<string, unknown>>(this.sql(
+          const latest = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(this.sql(
             `INSERT INTO iot_telemetry_latest(binding_id,tenant_id,device_id,identifier,sampled_at,value,`
             + `raw_value,quality,error) VALUES (?,?,?,?,?,${this.jsonParam()},${this.jsonParam()},?,?) `
             + `ON CONFLICT(binding_id,identifier) DO UPDATE SET `
@@ -335,7 +336,7 @@ export class PushIngestionService {
           ), [
             route.connectionBindingId, route.tenantId, route.deviceId, event.thingIdentifier,
             sampledAt, value, value, 'OK', null,
-          ])
+          ]))
           if (latest.rows.length === 0) continue
           samples.set(event.thingIdentifier, {
             identifier: event.thingIdentifier,
@@ -370,13 +371,13 @@ export class PushIngestionService {
     for (const event of events) {
       const sampledAt = this.timeValue(event.occurredAtEpochMillis)
       const value = JSON.stringify(event.value ?? null)
-      const latest = await this.db.query<Record<string, unknown>>(this.sql(
+      const latest = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
         `SELECT identifier FROM iot_telemetry_latest `
         + `WHERE binding_id = ? AND identifier = ? AND sampled_at = ? AND value = ${this.jsonParam()} `
         + `AND quality = ?`,
       ), [
         route.connectionBindingId, event.thingIdentifier, sampledAt, value, 'OK',
-      ])
+      ]))
       if (latest.rows.length === 0) continue
       samples.set(event.thingIdentifier, {
         identifier: event.thingIdentifier,

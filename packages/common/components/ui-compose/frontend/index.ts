@@ -1,0 +1,12 @@
+export { default as Auth } from './components/high-level/auth/Auth.vue'
+export { default as CardMatrix } from './components/high-level/card-matrix/CardMatrix.vue'
+export { default as ContentCard } from './components/high-level/content-card/ContentCard.vue'
+export { default as ContentWrap } from './components/high-level/content-wrap/ContentWrap.vue'
+export { default as DetailWorkspacePanel } from './components/high-level/detail-workspace-panel/DetailWorkspacePanel.vue'
+export {
+  useWorkspacePanel,
+  useWorkspacePanelEntry,
+  useWorkspaceTools,
+  type WorkspaceOwner
+} from './components/high-level/detail-workspace-panel/registry.ts'
+export { installPageComponents } from './page-components.ts'

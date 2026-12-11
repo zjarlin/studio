@@ -64,7 +64,7 @@
  * 字符串判据走 `containsRaw`（`%` 与 `_` 保持通配语义），与 JVM 逐字一致：
  * `{"name":"%"}` 回 48 行（= `name is not null` 的行数）、`{"name":"_zz"}` 回 0 行。
  * 这一条与旧协议手写模块（岗位 / 部门）的 `?name=%` 同源，所以复用
- * `grm-db` 里那个**已经存在**的 `containsRaw`，不新造判据。
+ * `tgm-ext` 里那个**已经存在**的 `containsRaw`，不新造判据。
  *
  * ## 「不过滤」的四种属性为什么都必须逐个校验形状
  *
@@ -77,7 +77,7 @@
 
 import { stringifyJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import type { TableFilter } from '@zjarlin/grm-db/backend'
+import type { TableFilter } from '@zjarlin/tgm-ext/backend'
 import {
   coerceBoolean,
   coerceDateTime,

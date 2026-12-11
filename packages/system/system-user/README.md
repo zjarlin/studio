@@ -1,6 +1,6 @@
 # 用户与权限页面包
 
-`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口来自 `@ui-kit/system-services`，通用组件来自 `@zjarlin/ui-kit`，两者都是 `peerDependencies`。
+`@zjarlin/system-user-ui` 提供系统管理域的用户、部门、角色、菜单页面，以及个人中心组件，并附带一个可跨宿主复用的侧栏菜单快捷管理件；此外承载**后端半边的菜单目录同步**（`MenuCatalogService`）。页面不自己发请求之外的任何宿主假设：接口契约在本包 `shared/`，通用组件来自 `@zjarlin/ui-kit`，菜单规则来自 `@zjarlin/navigation`。
 
 维护、扩展与宿主接入规则（含后端同步的取舍与未迁移项）见 [AGENTS.md](AGENTS.md)。
 
@@ -30,19 +30,20 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 - 菜单页的 `index.vue` 只声明 `v-meta` 并装配 [MenuManagement.vue](frontend/views/system/menu/MenuManagement.vue)，交互主体在同目录那个文件里；细节见 [menu/README.md](frontend/views/system/menu/README.md)。
 - 用户页左栏是部门树（[DeptTree.vue](frontend/views/system/user/DeptTree.vue)），点击节点把 `deptId` 塞进查询条件。
-- 部门页同时用到用户接口，用来展示/选择部门负责人（[DeptForm.vue](frontend/views/system/dept/DeptForm.vue)）。
-- 每个表单都是独立 SFC：`DeptForm` / `RoleForm` / `RoleAssignMenuForm` / `RoleDataPermissionForm` / `MenuForm` / `ResetMenuDefaults` / `UserForm` / `UserImportForm` / `UserAssignRoleForm`。
+- 部门页已换成 `MetaTable`（`runtime_resource: system_dept`）+ 树模式：搜索/表格/新增/编辑/分页来自登记，页面只补负责人下拉、上级部门树与批量删除。
+- 角色页的主表已换成 `MetaTable`（`runtime_resource: system_role`）：搜索、表格、新增/编辑、分页与基础权限位来自登记，写动作经 `option.writePath` 落到业务端点；页面只保留导出、批量删除与两个分配弹窗。`RoleForm.vue` 已删除。
+- 其余表单是独立 SFC：`RoleAssignMenuForm` / `RoleDataPermissionForm` / `MenuForm` / `ResetMenuDefaults` / `UserForm` / `UserImportForm` / `UserAssignRoleForm`。
 
 ## 个人中心
 
 `frontend/views/Profile/` 是**给宿主装配的两份实现**，都要求宿主注入能力，不绑定认证 Store：
 
-- [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，直接用 `@ui-kit/system-services/system/user/profile`。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
+- [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，通过 `UserProfileService` 获取资料与改密接口。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
 - [PersonalCenter.vue](frontend/views/Profile/PersonalCenter.vue)：无 store 依赖的纯受控编辑器，props 为 `profile`、`demo`、`t`、`readAvatar(file)`、`saveProfile(changes)`、`changePassword(old, new)`；演示模式不渲染密码框。固定路由页由 `@zjarlin/system-user-profile-ui` 装配，组件约束见 [Profile/README.md](frontend/views/Profile/README.md)。
 
 ## 后端接口
 
-按子路径从 `@ui-kit/system-services` 引入，无自带 HTTP 客户端：
+按资源服务从本包 `shared/` 引入，无自带 HTTP 客户端：
 
 | 子路径 | 使用方 |
 | --- | --- |
@@ -176,13 +177,14 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 ### 与 Kotlin 的差异
 
-1. **互斥的语义与 Kotlin 一致，实现落在 `grm-db`**。Kotlin `DatabaseLock` 在 PostgreSQL 上走
+1. **互斥的语义与 Kotlin 一致，实现落在 `tgm-ext`**。Kotlin `DatabaseLock` 在 PostgreSQL 上走
    会话级 advisory lock（跨进程），单文件 SQLite 走进程内表。TS 侧同一套语义由
-   `Db.tryLock(key, block)` 提供（`grm-db/backend/contract.ts`）：PostgreSQL 取专属会话 +
+   `Db.tryLock(key, block)` 提供（`tgm-ext/backend/contract.ts`）：PostgreSQL 取专属会话 +
    `pg_try_advisory_lock`，sql.js 按库句柄持一份键集合。`DatabaseMenuCatalogLock` 只是把
    这位能力转发给 `Db` —— 「用哪种锁」跟着「连的是哪种方言」走，服务里**不分支方言**。
    仍然保留 `MENU_CATALOG_LOCK` token 的唯一理由是：用例需要绑一把「永远占用」的假锁来验证
-   400 分支，而在真库上制造一次并发同步既慢又不稳。
+   400 分支，而在真库上制造一次并发同步既慢又不稳。真锁以 `@Single(MENU_CATALOG_LOCK)` +
+   `@inject(GRM_DB)` 自己登记，宿主不再 `new DatabaseMenuCatalogLock(...)`。
 2. **`MenuOverrides`（`CrudMutationSpi`）未迁移**。Kotlin 把后台表单提交转成人工覆盖是靠
    `afterUpdate` / `afterUpsert` 钩子，挂在 CRUD 事务里。TS 侧没有 CRUD 生命周期 SPI，
    所以「管理员在视图管理页改一行 → 记成覆盖」这一段仍由 JVM 侧或人工编辑承担；
@@ -201,7 +203,7 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 `@zjarlin/system-user-ui` 的 `layout-plugin` 不是页面，而是一个**可自动装配到任意宿主导航上的管理插件**：在侧栏菜单项上右键即可编辑/新建同级/新建子级，或直接拖拽同级排序，不用先跳去「视图管理」找那一行。宿主只需把包列入直接依赖，Vite 会发现 `./layout-plugin`；不再由 `App.vue` 手工传组件和排序工厂。
 
-装配点只有两处（[frontend/components/sidebar-menu-host](frontend/components/sidebar-menu-host/README.md) 本身不含弹层实现）：
+装配点只有两处（[frontend/components/sidebar-menu-admin-layer](frontend/components/sidebar-menu-admin-layer/README.md) 本身不含弹层实现）：
 
 - `SidebarMenuAdminLayer.vue`：右键弹层 + 视图管理同一张 `MenuForm.vue`，对外只暴露 `open(item, event)`；`onSaved` 由 `AdminLayout` 注入 `reloadNavigation`。
 - `useSidebarMenuSort(onSaved)`：拖拽排序工厂，只接受同级前后移动，走注入的 `menu.moveMenu`（`PUT /system/menu/move`）。
@@ -211,11 +213,11 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 | 层 | 位置 | 职责 |
 | --- | --- | --- |
 | 弹层 | `@ui-kit/components/context-menu` | 定位夹边、遮罩 / Esc 关闭、命令键回传、方向键与焦点归还。不认识菜单 |
-| 菜单域状态 | 本包 `frontend/components/sidebar-menu-host/useSidebarMenuAdmin.ts` | 权限（`system:menu:update` / `system:menu:create`）、命令键 `edit` / `create-sibling` / `create-child`、`menuId` 身份回读 |
+| 菜单域状态 | 本包 `frontend/components/sidebar-menu-admin-layer/useSidebarMenuAdmin.ts` | 权限（`system:menu:update` / `system:menu:create`）、命令键 `edit` / `create-sibling` / `create-child`、`menuId` 身份回读 |
 | 装配 | 本包 `SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts` | 接视图管理同一张 `MenuForm`、走注入的 `menu.moveMenu` |
 
 类型同理：`SidebarContextMenuItem` 是 `@ui-kit/components/context-menu` 的 `ContextMenuItem` 别名，
-`SidebarMenuRef` 是 `@ui-kit/features/navigation/catalog.mjs` 的 `MenuNodeData` 别名 —— 只换名字不复制字段，
+`SidebarMenuRef` 是 `@zjarlin/navigation/catalog.mjs` 的 `MenuNodeData` 别名 —— 只换名字不复制字段，
 否则两边各改一半时字段名会在运行期悄悄对不上。布局包只保留 `SidebarMenuAdminContribution` /
 `SidebarMenuSortContribution` 两个扩展点抽象类。
 
@@ -223,11 +225,11 @@ fetcher 判据污染那边，而症状是「某个字段多了一个键」，只
 
 ## 依赖
 
-前端半边：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`，全部由宿主提供
+前端半边：`vue@^3.5`、`element-plus@^2.9`、`@zjarlin/ui-kit`、`@zjarlin/navigation`，全部由宿主提供
 （`peerDependencies`，且都标了 `peerDependenciesMeta.optional` —— 后端宿主装本包时不会把 vue 拖进
 依赖图，实测 bun 1.4.2）。
 
-后端半边：`zod`、`@zjarlin/grm-db`、`@zjarlin/platform-http`、`@ui-kit/system-services`
+后端半边：`zod`、`@zjarlin/tgm-ext`、`@zjarlin/platform-http`
 写进 `dependencies`（它们是运行期必需，且都是 workspace 内的包）。**不要**为了「好看」把
 `@zjarlin/ui-kit` 从 optional 里挪出来：`bun142 install` 会在 workspace 里找不到它并直接
 `error: Workspace dependency "@zjarlin/ui-kit" not found`。

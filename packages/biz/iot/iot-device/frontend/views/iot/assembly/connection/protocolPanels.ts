@@ -7,7 +7,7 @@
  * 漏排的症状是「参数不见了」，不是「参数填了不生效」。
  *
  * 为什么要有这一层：Modbus 的人要看「主机 / 端口 / 从站地址」一行，
- * S7 的人要看「机架 / 槽位 / PDU」，三菱的人要看「网络号 / PC 号 / 监视定时器」。
+ * S7 的人要看「机架 / 槽位 / 机型 / PDU」，三菱的人要看「网络号 / PC 号 / 监视定时器」。
  * 全部塞进一张按字母序的参数表，懂协议的人反而要逐条找。
  */
 import { normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
@@ -59,7 +59,11 @@ const PANELS: ReadonlyArray<{ family: string; panel: ProtocolPanel }> = [
                         { kind: 'option', name: 'slot' }
                     ]
                 },
-                { title: 'iotAssembly.panelSession', fields: [{ kind: 'option', name: 'pdu-size' }] }
+                {
+                    title: 'iotAssembly.panelSession',
+                    // 机型决定握手 PDU 长度：合并成一个协议后，这里是唯一能选 S1200/1500 的地方。
+                    fields: [{ kind: 'option', name: 'model' }, { kind: 'option', name: 'pdu-size' }]
+                }
             ]
         }
     },
@@ -110,7 +114,7 @@ const PANELS: ReadonlyArray<{ family: string; panel: ProtocolPanel }> = [
  * `plc4x:modbus-tcp` / `s7` / `MODBUS_TCP` → 库里的规范协议名。
  *
  * 归一只有库那一份（`normalizeProtocolName()` 认 `plc4x:` 前缀、下划线与
- * `s7` → `siemens-s7` 这类别名）；页面里再写一遍就会和库分叉。
+ * `s7` / `siemens-s7` → `siemens-s7-200smart` 这类别名）；页面里再写一遍就会和库分叉。
  */
 export function panelProtocolOf(code: string | undefined): string {
     return normalizeProtocolName(code ?? '')

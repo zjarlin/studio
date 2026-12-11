@@ -4,10 +4,10 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { SWITCH_WIDGET_CODES, SWITCH_WIDGETS_PLUGIN as plugin } from '../frontend/plugins/switch-widgets/index.mjs'
+import { SWITCH_WIDGET_CODES, SWITCH_WIDGETS_PLUGIN } from '../frontend/plugins/switch-widgets/index.mjs'
 import { assertPaintResolved, assertTextClearOfShapes, assertTextLayout, centerOf, lineAngle, pathBox } from '../frontend/plugins/widget-test-kit.mjs'
 
-const catalog = plugin.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
+const catalog = SWITCH_WIDGETS_PLUGIN.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
 const byId = new Map(catalog.map(symbol => [symbol.id, symbol]))
 const partsOf = (code, config = {}) => {
     const result = resolveSymbolParts(byId.get(code), config)
@@ -19,10 +19,10 @@ const ACCENT = '#2f7cf6'
 const GRAY_TRACK = '#dcdfe6'
 
 test('42 个开关·旋钮图元编码唯一，分类、端口与参数声明齐备', () => {
-    assert.equal(plugin.symbols.length, 42)
-    assert.equal(new Set(plugin.symbols.map(symbol => symbol.id)).size, 42)
-    assert.deepEqual(Object.values(SWITCH_WIDGET_CODES).sort(), plugin.symbols.map(symbol => symbol.id).sort())
-    for (const symbol of plugin.symbols) {
+    assert.equal(SWITCH_WIDGETS_PLUGIN.symbols.length, 42)
+    assert.equal(new Set(SWITCH_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id)).size, 42)
+    assert.deepEqual(Object.values(SWITCH_WIDGET_CODES).sort(), SWITCH_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id).sort())
+    for (const symbol of SWITCH_WIDGETS_PLUGIN.symbols) {
         assert.equal(symbol.category, '开关·旋钮')
         assert.equal(symbol.ports.length, 0)
         assert.ok(symbol.parts.length > 0)
@@ -46,7 +46,7 @@ test('默认模板与静态预览一致，实例覆盖不污染另一实例或�
 })
 
 test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', () => {
-    registerPlugins(plugin)
+    registerPlugins(SWITCH_WIDGETS_PLUGIN)
     try {
         const config = normalizeSymbolConfig(SWITCH_WIDGET_CODES.knob, { position: 7, label: '自动' })
         const reloaded = JSON.parse(JSON.stringify(config))
@@ -57,7 +57,7 @@ test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', (
         assert.match(exportSymbolSvg(SWITCH_WIDGET_CODES.pair, 'idle', catalog), /viewBox="0 0 200 64"/)
         assert.match(exportSymbolSvg(SWITCH_WIDGET_CODES.vertical, 'idle', catalog), /viewBox="0 0 56 164"/)
     } finally {
-        unregisterPlugin(plugin.id)
+        unregisterPlugin(SWITCH_WIDGETS_PLUGIN.id)
     }
 })
 

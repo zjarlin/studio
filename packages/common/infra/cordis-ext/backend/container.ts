@@ -8,8 +8,8 @@ export { Container, ContainerModule }
 /**
  * 无 Cordis 运行时宿主用的容器句柄。
  *
- * 它同时是「唯一注册表」：`@ui-kit/host` 那批端口模块在模块顶层
- * 通过 `resolveService()` 读到的、Vue 组件通过 `useService()` 读到的，都是这里的绑定。
+ * 它同时是「唯一注册表」：`@zjarlin/ui-ports/host` 那批端口模块在模块顶层
+ * 通过 `getServiceOptional()` 读到的、Vue 组件通过 `useService()` 读到的，都是这里的绑定。
  * 页面图元沙箱、截图夹具、验收脚本因此不再需要 `configureHostXxx()` 那套模块级 setter。
  *
  * 读入口与 `InversifyBridgeBase` **同名同义**：只有 `get` / `getAll`。

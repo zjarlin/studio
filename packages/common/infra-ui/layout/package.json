@@ -10,7 +10,8 @@
     "./shell": "./frontend/shell/useAppShell.ts",
     "./SettingsDrawer.vue": "./frontend/shell/SettingsDrawer.vue",
     "./shared": "./shared/index.ts",
-    "./di": "./frontend/di.ts"
+    "./di": "./frontend/di.ts",
+    "./styles/shell.css": "./frontend/styles/shell.css"
   },
   "files": [
     "package.json",
@@ -28,11 +29,18 @@
   },
   "peerDependencies": {
     "@element-plus/icons-vue": "^2.3.1",
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/devtools": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/navigation": "workspace:*",
+    "@zjarlin/platform-logger": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "^2.9.0",
     "vant": "^4.10.2",
     "vue": "^3.5.0",

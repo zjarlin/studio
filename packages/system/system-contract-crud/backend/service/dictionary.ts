@@ -32,7 +32,7 @@
  * 不是缺陷，照抄。
  */
 
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { DICT_TEXT_DICTIONARY } from '../model/contract-spec.ts'
 import type { ContractCrudSpec } from '../model/contract-spec.ts'
 

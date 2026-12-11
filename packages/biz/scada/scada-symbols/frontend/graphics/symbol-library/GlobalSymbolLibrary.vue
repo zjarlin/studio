@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getGlobalSymbols } from '@scada-host/api/scadaApi.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
-import { usePermission } from '@ui-kit/host'
+import { usePermission } from '@zjarlin/ui-ports/host'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

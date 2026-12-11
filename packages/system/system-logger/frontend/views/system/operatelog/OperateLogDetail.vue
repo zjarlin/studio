@@ -51,11 +51,12 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import type { OperateLogVO } from '@ui-kit/system-services/system/operatelog'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { OperateLogService } from '@zjarlin/system-logger-ui/shared'
+import type { OperateLogVO } from '@zjarlin/system-logger-ui/shared'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 
-const { operateLog } = resolveSystemServices()
+const operateLog = useService(OperateLogService)
 defineOptions({ name: 'SystemOperateLogDetail' })
 
 /** 从 extra(JSON) 里取操作类型中文说明，与访问日志的操作类型字典标签一致 */

@@ -4,11 +4,11 @@ import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import SymbolParts from '../SymbolParts.vue'
 import { imageFileSource } from './image-source.mjs'
-import type { SymbolDraft as Draft } from './symbol-draft-types.ts'
+import type { SymbolDraft } from './symbol-draft-types.ts'
 
 // 「静态」模式：图元只有部件、没有配方（导入的图标与早期图元都走这里）。
 // 只允许换一张图，几何与端口保持原样；不改内容时原样回写同一份部件。
-const props = defineProps<{ draft: Draft; disabled?: boolean }>()
+const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
 
 const fileInput = ref<HTMLInputElement>()
 const parts = ref<SymbolPart[]>([])

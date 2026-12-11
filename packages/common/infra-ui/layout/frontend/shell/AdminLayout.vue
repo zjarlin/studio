@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { NavigationItem as MenuItem } from '@ui-kit/components/navigation-menu'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
 import {
   getNoCachePaths,
   menuAccessPending,
   menuAssemblyError
-} from '@ui-kit/features/navigation/access'
-import { appConfig, settings } from '@ui-kit/host/config'
-import { homePage } from '@ui-kit/host/router'
+} from '@zjarlin/navigation/access'
+import { appConfig, settings } from '@zjarlin/config-center/host'
+import { homePage } from '@zjarlin/navigation/router'
 import { bindScopedService, useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { getSessionState, getVisitTenantId } from '@zjarlin/system-auth/session'
@@ -39,10 +39,10 @@ const props = defineProps<{ session?: ReturnType<typeof useLayoutSession> }>()
 
 const { navigation, navigationError, refreshNavigation, title, pageTitle } =
   props.session ?? useLayoutSession()
-// 侧栏菜单的唯一实现在 @ui-kit/components/navigation-menu；导航树到菜单项的映射见 ./menuItems，
+// 侧栏菜单的唯一实现在 @zjarlin/navigation/menu；导航树到菜单项的映射见 ./menuItems，
 // 且由 `useAppShell`（宿主 `App.vue`）算好后经 MENU_ITEMS 注入 —— 移动壳读的是同一个计算值。
 const injectedMenuItems = useService(MENU_ITEMS, { optional: true })
-const menuItems = injectedMenuItems ?? computed<MenuItem[]>(() => toMenuItems(navigation.value))
+const menuItems = injectedMenuItems ?? computed<NavigationItem[]>(() => toMenuItems(navigation.value))
 // 菜单被编辑、用户点重试：必须重取身份/权限，不能复用内存里那份。
 const reloadNavigation = () => refreshNavigation({ reload: true })
 // 没有注入菜单排序能力时保持只读导航，渲染层仍可复用。
@@ -62,7 +62,7 @@ watch(
   { immediate: true }
 )
 const sidebarMenuAdminRef = ref<SidebarMenuAdminHandle>()
-const openContextMenu = (item: MenuItem, event: MouseEvent) =>
+const openContextMenu = (item: NavigationItem, event: MouseEvent) =>
   sidebarMenuAdminRef.value?.open(item, event)
 
 // 页面助手的注册表由 `system-agent` 的布局插件装进容器（`./layout-plugin`），

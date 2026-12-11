@@ -21,10 +21,11 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { AreaService } from '@zjarlin/system-area-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { area } = resolveSystemServices()
+const area = useService(AreaService)
 
 defineOptions({ name: 'SystemAreaForm' })
 
@@ -32,7 +33,7 @@ const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：提交的按钮禁用
-const formData = ref({
+const formData = ref<{ ip: string; result?: string }>({
   ip: '',
   result: undefined
 })

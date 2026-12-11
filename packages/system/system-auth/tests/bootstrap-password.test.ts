@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db, UpdatePort } from '@zjarlin/grm-db/backend'
+import type { Db, UpdatePort } from '@zjarlin/tgm-ext/backend'
 import {
   ensureBootstrapAdminPassword,
   PUBLIC_ADMIN_PASSWORD_HASHES,
@@ -38,7 +38,7 @@ afterEach(async () => {
 /**
  * 夹具：真 `Db` + 一行 admin。
  *
- * `persist` 在门禁签名上是**显式注入**的可选端口（`grm-db` 的连接没有
+ * `persist` 在门禁签名上是**显式注入**的可选端口（`tgm-ext` 的连接没有
  * `persist()`，理由见 `backend/bootstrap-password.ts` 的 `PersistPort`），
  * 所以这里不需要像迁移前那样「包一层真连接只替换 persist」——
  * 直接给一个计数器就够了。

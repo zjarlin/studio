@@ -3,6 +3,13 @@
 包名 `@zjarlin/system-post-ui`（历史名带 `-ui`，现在同时承载后端半边，包名保持不变以免与
 `ui/package.json`、后端菜单 `component`、`pages.ts` 的既有接线脱钩）。
 
+## 前端页面
+
+`frontend/views/system/post/index.vue` 已是 `<MetaTable code="system_post">` 的薄壳：
+搜索栏、表格列、新增/编辑表单、分页与权限位都来自 `runtime_resource: system_post` 的登记；
+读走 `/runtime-crud/system_post/page`，写经 `option.writePath` 落到 `/system/post/*`（不绕过业务写侧）。
+页面文件只保留登记表达不了的导出与批量删除（`#toolbar` 作用域给搜索条件与勾选行）。
+
 职责：岗位（`system_post`）的**读取、维护**与岗位页。对应 Kotlin
 `studio/lib/system/foundation` 的 `site.addzero.biz.system.post`（`PostController` 22 行 +
 `PostService(Impl)` 19 行 + `PostExcelExportImpl` 42 行 + `audit-model` 的 `Post` 实体 47 行）。

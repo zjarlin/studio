@@ -1,4 +1,7 @@
 /** 产品、设备与装配的 Controller 由同一个 `./controllers` 出口登记。 */
+
+import './environment.ts'
+
 export {
   AssetRoutes,
   DeviceCategoryController,

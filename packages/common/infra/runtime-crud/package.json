@@ -9,9 +9,12 @@
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./pages": "./pages.ts",
     "./install": "./frontend/install.ts",
+    "./MetadataForm.vue": "./frontend/MetadataForm.vue",
+    "./form-option.mjs": "./frontend/form-option.mjs",
     "./shared": "./shared/index.ts",
     "./di": "./shared/api.ts",
-    "./registration-controller": "./frontend/registration-controller.mjs"
+    "./registration-controller": "./frontend/registration-controller.mjs",
+    "./MetaTable.vue": "./frontend/MetaTable.vue"
   },
   "files": [
     "package.json",
@@ -23,17 +26,24 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
+    "@smallwei/avue": "^3.10.0",
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
+    "@zjarlin/navigation": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "@smallwei/avue": "^3.10.0",
     "axios": "^1.22.0",
+    "element-plus": "^2.9.0",
     "sortablejs": "^1.15.7",
     "vue": "^3.5.0",
     "vue-i18n": "^11.4.26",
-    "vue-router": "^5.6.1",
-    "element-plus": "^2.9.0",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "vue-router": "^5.6.1"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/navigation": {
+      "optional": true
+    }
   }
 }

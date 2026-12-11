@@ -7,6 +7,10 @@
  * 路由的装载入口是 `./controllers`（`export` 里的 `"./controllers"`），
  * 这里只给「想按名字拿到服务/工厂」的调用方与用例。
  */
+
+// 副作用 import：模块求值期注册 `STORAGE_PATH` / `MINIO_*`。
+import './environment.ts'
+
 export type {
   FileUploadInput,
   FileUploadOutput,

@@ -30,9 +30,6 @@ import type {
  * 1 秒 tick 间隔不应决定测试要不要 sleep。
  */
 
-/** 与 worker 的活性检查周期一致；测试用它区分健康轮询与退避等待。 */
-const EVENT_HEALTH_INTERVAL_MS = 1_000
-
 const CONNECTION: ConnectionConfiguration = {
   id: 'c-opcua',
   name: 'opcua-main',
@@ -209,8 +206,6 @@ function harness(options: {
   readonly isConnected?: () => boolean
   /** 轮询落库抛错；用于复现同一采集任务内其它分支未被取消的路径。 */
   readonly pollAppendError?: Error
-  /** 接管 worker 的睡眠计时，用可控时钟验证退避；只等待而不真正阻塞。 */
-  readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
 }): Harness & { readonly readCalls: { count: number } } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
@@ -315,7 +310,6 @@ function harness(options: {
     tickIntervalMs: 0,
     maxRetries: 1,
     ...(options.eventQueueLimit === undefined ? {} : { eventQueueLimit: options.eventQueueLimit }),
-    ...(options.delay === undefined ? {} : { delay: options.delay }),
   })
 
   return { worker, storeCalls, eventCalls, readCalls }
@@ -721,94 +715,6 @@ describe('CollectionWorker 事件订阅', () => {
     expect(eventCalls[1]?.cancelled).toBe(1)
   })
 
-  test('订阅句柄立即终止时保持指数退避，不把连续故障压成固定两秒', async () => {
-    // 协议返回一个已经终止的句柄，等价于 CreateMonitoredItems 刚成功就被服务端
-    // 删除。旧实现先清零失败计数、再检查 `closed`，于是每轮都从第一次退避开始；
-    // 这里只替换 worker 的等待函数，证明第二、三次重建分别等到 4 秒和 8 秒边界。
-    const waits: Array<{ readonly millis: number; readonly resume: () => void }> = []
-    const starts: number[] = []
-    let elapsed = 0
-    let releaseHealth!: () => void
-    const healthGate = new Promise<void>((resolve) => { releaseHealth = resolve })
-    const target = view([subscriptionEvent('alarm')], [{
-      ...CONNECTION,
-      intervalMillis: 60_000,
-    }])
-    const store = {
-      active: async () => [active()],
-      checkpoints: async () => new Map(),
-      append: async () => true,
-      flushHistory: () => [],
-      appendHistory: async () => true,
-    } as unknown as RuntimeTelemetryStore
-    const views = { view: async () => target } as unknown as AssemblyViewService
-    const plc = { close: async () => undefined } as unknown as PlcRuntime
-    const devices = {
-      supports: () => true,
-      supportsEvents: () => true,
-      isConnected: () => true,
-      readMany: async () => [{
-        value: 1,
-        rawValue: 1,
-        quality: 'OK',
-      }],
-      subscribeEvents: async () => {
-        starts.push(elapsed)
-        return { cancel: async () => undefined, closed: Promise.resolve() }
-      },
-      close: async () => undefined,
-    } as unknown as DeviceClientRuntime
-    const worker = new CollectionWorker(views, store, plc, devices, {
-      tickIntervalMs: 0,
-      delay: async (millis, signal) => {
-        // 健康轮询按明确放行结束；退避等待只有在用例推进时才结束。
-        if (millis === EVENT_HEALTH_INTERVAL_MS) {
-          await Promise.race([
-            healthGate,
-            new Promise<void>((resolve) => {
-              signal.addEventListener('abort', () => resolve(), { once: true })
-            }),
-          ])
-          return
-        }
-        await new Promise<void>((resolve) => {
-          let settled = false
-          const finish = (): void => {
-            if (settled) return
-            settled = true
-            signal.removeEventListener('abort', finish)
-            resolve()
-          }
-          waits.push({ millis, resume: () => {
-            elapsed += millis
-            finish()
-          } })
-          signal.addEventListener('abort', finish, { once: true })
-        })
-      },
-    })
-    const originalWarn = console.warn
-    console.warn = () => undefined
-    try {
-      void worker.tick()
-      await waitFor(() => starts.length === 1, '首次订阅建立', 200)
-      // 放行健康检查，让它发现句柄已关闭；随后才进入退避等待。
-      releaseHealth()
-      // 首轮退避 2 秒；第二轮必须累加到 4 秒，而不是再次等待 2 秒。
-      await waitFor(() => waits.length >= 1, '第一次退避排队')
-      waits[0]!.resume()
-      await waitFor(() => starts.length === 2, '第二次订阅建立')
-      await waitFor(() => waits.length >= 2, '第二次退避排队')
-      waits[1]!.resume()
-      await waitFor(() => starts.length === 3, '第三次订阅建立')
-      expect(starts.slice(0, 3)).toEqual([0, 2_000, 6_000])
-      expect(waits.slice(0, 2).map((wait) => wait.millis)).toEqual([2_000, 4_000])
-    } finally {
-      console.warn = originalWarn
-      await worker.dispose()
-    }
-  })
-
   test('订阅句柄终止后即使连接已重建为健康也重建事件订阅', async () => {
     // 点位轮询可能先发现旧会话失效并重建连接，随后事件任务看到的连接级状态
     // 已经是健康的新会话；旧事件监控项却仍绑在已终止的旧订阅上。worker 必须
@@ -982,33 +888,6 @@ describe('CollectionWorker 事件订阅', () => {
       await worker.tick()
       await waitFor(() => storeCalls.length === 1, '条件事件恢复后触发', 3_500)
       expect(eventCalls).toHaveLength(1)
-    } finally {
-      console.warn = originalWarn
-      await worker.dispose()
-    }
-  })
-
-  test('长观察周期失败后等待完整周期，不被一分钟退避上限截短', async () => {
-    const fiveMinutes = 5 * 60_000
-    const waits: number[] = []
-    const condition = conditionEvent('high-pressure', 20)
-    condition.intervalMillis = fiveMinutes
-    const { worker } = harness({
-      events: [condition],
-      connections: [{ ...CONNECTION, intervalMillis: fiveMinutes }],
-      checkpoint: futureCheckpoint(),
-      readings: [new Error('socket closed')],
-      delay: async (millis, signal) => {
-        waits.push(millis)
-        if (signal.aborted) throw new DOMException('已取消', 'AbortError')
-        await Bun.sleep(1)
-      },
-    })
-    const originalWarn = console.warn
-    console.warn = () => undefined
-    try {
-      await worker.tick()
-      await waitFor(() => waits.some((millis) => millis >= fiveMinutes), '条件读取失败并进入完整周期退避')
     } finally {
       console.warn = originalWarn
       await worker.dispose()

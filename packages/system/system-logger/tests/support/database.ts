@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import {
   ApiAccessLog,
   ApiErrorLog,
@@ -14,11 +14,12 @@ import {
   grmModelOf,
 } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 
 /**
  * 四张日志表 + 两张参照表共用的**真 sql.js** 夹具 —— 连的是 ts-grm。
@@ -238,13 +239,12 @@ export interface LoggerDatabase {
  * 5. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条。
  */
 export async function openLoggerSqlite(): Promise<LoggerDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),
     },
   })

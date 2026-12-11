@@ -29,7 +29,7 @@ import {
   type FieldFilter,
   type OrmSession,
   type QueryOptions,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { assemblyOwnerAssetId } from '../assembly-id.ts'
 import type {
@@ -96,7 +96,7 @@ interface ResolvedComponent extends ComponentInstance {
  * 与本服务无关。
  */
 export interface AssemblyWriteDbConnection
-  extends Pick<Db, 'connection' | 'transaction' | 'queries' | 'queriesIn' | 'insertsIn' | 'updatesIn' | 'deletesIn'> {}
+  extends Pick<Db, 'connection' | 'client' | 'transaction' | 'queries' | 'queriesIn' | 'insertsIn' | 'updatesIn' | 'deletesIn'> {}
 
 interface DesiredInteraction {
   readonly ownerNodeId: string
@@ -194,7 +194,7 @@ export class AssemblyWriteService {
 
       // `iot_assembly_state` 的主键就是 `owner_id`：一条 `equals` 够定位。
       // 条件里**不**手写 `cast(owner_id as text) = …` —— 参数在两种方言上都按列的
-      // 类型比较（见 `grm-db/backend/select.ts` 文件头「比较不 cast」那一段）。
+      // 类型比较（见 `tgm-ext/backend/select.ts` 文件头「比较不 cast」那一段）。
       const stateRows = await this.lockedStateRows(manager, nodeParam)
       const stateRow = stateRows[0]
       const currentRevision = textOrNull(stateRow?.revision) ?? '0'
@@ -566,7 +566,7 @@ export class AssemblyWriteService {
     const slots = new Set<string>()
     const resolved: ResolvedComponent[] = []
     // 原实现是一条 `catalog inner join node left join MODEL 边` 的语句。`db.queries()`
-    // 按**一个模型**声明投影、没有 join 入口（见 `grm-db/backend/query.ts` 文件头），
+    // 按**一个模型**声明投影、没有 join 入口（见 `tgm-ext/backend/query.ts` 文件头），
     // 所以拆成「按去重后的主键批量取主行 → 再取可见节点 → 再取 MODEL 边」三段，
     // 与 `protocol-instantiation.ts` 的 `loadModelLookup()` 同一处置。
     //
@@ -1123,7 +1123,7 @@ export class AssemblyWriteService {
    * 事务内的一条读：`queriesIn(session, 模型名, 属性名)`。
    *
    * 收成一个方法只为让调用点只写判据：属性名与模型名的口径、投影里 `bigint` 的
-   * `cast(… as text)` 都由端口给（见 `grm-db/backend/query.ts`），调用点不再出现
+   * `cast(… as text)` 都由端口给（见 `tgm-ext/backend/query.ts`），调用点不再出现
    * 一个列名或一句手写 cast。
    */
   private async rowsOf<Row>(
@@ -1212,7 +1212,7 @@ function parseJson<T>(value: unknown): T | null {
  * 采集 worker 的路径仍使用严格读取，那里必须响亮失败。
  */
 async function runtimeValidatorsOf(
-  db: Pick<AssemblyWriteDbConnection, 'connection'>,
+  db: Pick<AssemblyWriteDbConnection, 'connection' | 'client'>,
 ): Promise<readonly RuntimeDriverValidationEntry[]> {
   const sources = await loadEnabledDriverSourcesLenient(db)
   return await loadRuntimeDriverValidators(sources)

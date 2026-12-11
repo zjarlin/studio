@@ -26,8 +26,8 @@ import { dateTimeText as dateTimeTextOf } from '@zjarlin/date-kit/shared'
 /** 标量归一走 `@zjarlin/scalar-kit`：三种「没值」口径在那一处显式命名。 */
 import {
   boolOf as boolOfOf,
-  intOrUndefined as intOrUndefinedOf,
-  optionalTextOrUndefined as optionalTextOrUndefinedOf,
+  intOrUndefined,
+  optionalTextOrUndefined,
 } from '@zjarlin/scalar-kit/shared'
 
 /**
@@ -46,10 +46,10 @@ export function optional<K extends string, V>(key: K, value: V | undefined): { [
 }
 
 /** 可空文本，`null` / `undefined` → 键缺失（口径见 `@zjarlin/scalar-kit` 的 `optionalTextOrUndefined`）。 */
-export const optionalText = optionalTextOrUndefinedOf
+export const optionalText = optionalTextOrUndefined
 
 /** 可空整数，`null` / `undefined` → 键缺失（`toInt()` 语义：截断）。 */
-export const optionalInt = intOrUndefinedOf
+export const optionalInt = intOrUndefined
 
 /** PostgreSQL 给布尔，sql.js 给 0/1，历史夹具里还有 `'t'` / `'f'`。 */
 export const boolOf = boolOfOf

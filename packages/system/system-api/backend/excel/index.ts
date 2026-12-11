@@ -23,7 +23,7 @@
  *
  * ## 依赖方向
  *
- * 本目录**不** import `@zjarlin/grm-db`：导出/导入要访问库，但那是通过
+ * 本目录**不** import `@zjarlin/tgm-ext`：导出/导入要访问库，但那是通过
  * {@link ExcelRowSource} / {@link ExcelRowSink} 两个回调从外面传进来的。
  * 于是这一层可以被任何宿主复用（将来的运行期报表、命令行导出工具）。
  *

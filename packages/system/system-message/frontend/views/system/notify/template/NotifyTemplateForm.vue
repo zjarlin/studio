@@ -1,49 +1,22 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible">
-    <el-form
+  <Dialog v-model="dialogVisible" :title="dialogTitle">
+    <!--
+      字段表来自契约（`/system/contract/form-option?modelCode=notifyTemplate`）。
+      契约与旧表单的差别都是**协议事实**：
+        · 没有 `nickname`（发件人姓名）—— JVM `GET /system/notify-template/page`
+          的响应键里没有它；
+        · 没有 `type` —— 那是交付库里历史遗留的 NOT NULL 列，写侧固定落 0
+          （见 `message-write.ts` 的 `legacyColumns`），契约里不暴露。
+    -->
+    <MetadataForm
+      v-if="dialogVisible && option"
       ref="formRef"
-      :model="formData"
-      :rules="formRules"
-      label-width="140px"
-      v-loading="formLoading"
-    >
-      <el-form-item label="模版编码" prop="code">
-        <el-input v-model="formData.code" placeholder="请输入模版编码" />
-      </el-form-item>
-      <el-form-item label="模板名称" prop="name">
-        <el-input v-model="formData.name" placeholder="请输入模版名称" />
-      </el-form-item>
-      <el-form-item label="发件人名称" prop="nickname">
-        <el-input v-model="formData.nickname" placeholder="请输入发件人名称" />
-      </el-form-item>
-      <el-form-item label="模板内容" prop="content">
-        <el-input type="textarea" v-model="formData.content" placeholder="请输入模板内容" />
-      </el-form-item>
-      <el-form-item label="类型" prop="type">
-        <el-select v-model="formData.type" placeholder="请选择类型">
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_NOTIFY_TEMPLATE_TYPE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="开启状态" prop="status">
-        <el-radio-group v-model="formData.status">
-          <el-radio
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :value="dict.value"
-          >
-            {{ dict.label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="备注" prop="remark">
-        <el-input v-model="formData.remark" placeholder="请输入备注" />
-      </el-form-item>
-    </el-form>
+      v-model="formData"
+      :option="option"
+      :mode="formType"
+      :loading="formLoading"
+    />
+    <el-skeleton v-else :rows="4" animated />
     <template #footer>
       <el-button @click="submitForm" type="primary" :disabled="formLoading">确 定</el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
@@ -51,96 +24,100 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-
-
-import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
-import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { NotifyTemplateService } from '@zjarlin/system-message-ui/shared'
+import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
+import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
+import type { NotifyTemplateVO } from '@zjarlin/system-message-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { notifyTemplate } = resolveSystemServices()
+const notifyTemplate = useService(NotifyTemplateService)
+const contractForm = useService(ContractFormService)
+
+defineOptions({ name: 'SystemNotifyTemplateForm' })
+
+const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
-const dialogVisible = ref(false) // 弹窗的是否展示
-const dialogTitle = ref('') // 弹窗的标题
-const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-const formType = ref('') // 表单的类型
-const formData = ref<NotifyTemplateVO>({
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formLoading = ref(false)
+const formType = ref<'create' | 'update'>('create')
+const formRef = ref<InstanceType<typeof MetadataForm>>()
+
+/**
+ * 表单模型 = 契约里可写的列；`params` 不在表单上（模板参数是数组，由发送侧解析），
+ * 但读回来的记录里带着它，提交时原样带回。
+ */
+interface NotifyTemplateFormModel {
+  id?: number
+  code: string
+  name: string
+  content: string
+  status: number
+  remark: string
+  params?: unknown
+}
+const emptyForm = (): NotifyTemplateFormModel => ({
   id: undefined,
-  name: '',
-  nickname: '',
   code: '',
+  name: '',
   content: '',
-  type: undefined,
-  params: '',
   status: CommonStatusEnum.ENABLE,
-  remark: ''
+  remark: '',
 })
-const formRules = reactive({
-  type: [{ required: true, message: '消息类型不能为空', trigger: 'change' }],
-  status: [{ required: true, message: '开启状态不能为空', trigger: 'blur' }],
-  code: [{ required: true, message: '模板编码不能为空', trigger: 'blur' }],
-  name: [{ required: true, message: '模板名称不能为空', trigger: 'blur' }],
-  nickname: [{ required: true, message: '发件人姓名不能为空', trigger: 'blur' }],
-  content: [{ required: true, message: '模板内容不能为空', trigger: 'blur' }]
-})
-const formRef = ref() // 表单 Ref
+const formData = ref<NotifyTemplateFormModel>(emptyForm())
+
+/** 契约投影只取一次。 */
+const option = ref<Record<string, unknown> | null>(null)
+const ensureOption = async () => {
+  if (option.value !== null) return
+  const contract = await contractForm.formOption('notifyTemplate')
+  option.value = contract.option as Record<string, unknown>
+}
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
+const open = async (type: 'create' | 'update', id?: number) => {
   dialogVisible.value = true
-  dialogTitle.value = type
+  dialogTitle.value = t('action.' + type)
   formType.value = type
-  resetForm()
-  // 修改时，设置数据
-  if (id) {
-    formLoading.value = true
-    try {
-      formData.value = await notifyTemplate.getNotifyTemplate(id)
-    } finally {
-      formLoading.value = false
+  formData.value = emptyForm()
+  formLoading.value = true
+  try {
+    await ensureOption()
+    if (id !== undefined) {
+      formData.value = await notifyTemplate.getNotifyTemplate(id) as unknown as NotifyTemplateFormModel
     }
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '加载表单元数据失败')
+    dialogVisible.value = false
+  } finally {
+    formLoading.value = false
   }
+  await nextTick()
+  formRef.value?.clearValidate()
 }
-defineExpose({ open }) // 提供 open 方法，用于打开弹窗
+defineExpose({ open })
 
 /** 提交表单 */
-const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
+const emit = defineEmits(['success'])
 const submitForm = async () => {
-  // 校验表单
-  if (!formRef) return
-  const valid = await formRef.value.validate()
-  if (!valid) return
+  const valid = await formRef.value?.validate()
+  if (valid !== true) return
   formLoading.value = true
   try {
     const data = formData.value as unknown as NotifyTemplateVO
     if (formType.value === 'create') {
       await notifyTemplate.createNotifyTemplate(data)
-      message.success('新增成功')
+      message.success(t('common.createSuccess'))
     } else {
       await notifyTemplate.updateNotifyTemplate(data)
-      message.success('修改成功')
+      message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
-    // 发送操作成功的事件
     emit('success')
   } finally {
     formLoading.value = false
   }
-}
-/** 重置表单 */
-const resetForm = () => {
-  formData.value = {
-    id: undefined,
-    name: '',
-    nickname: '',
-    code: '',
-    content: '',
-    type: undefined,
-    params: '',
-    status: CommonStatusEnum.ENABLE,
-    remark: ''
-  }
-  formRef.value?.resetFields()
 }
 </script>

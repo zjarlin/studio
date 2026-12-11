@@ -225,16 +225,18 @@
 <script lang="ts" setup>
 
 
+import { SmsChannelService, SmsTemplateService } from '@zjarlin/system-sms-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@zjarlin/system-dict-ui/dict'
 import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import download from '@zjarlin/ui-foundation/file/download'
 import SmsTemplateForm from './SmsTemplateForm.vue'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
-import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/sms-template'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsTemplateVO } from '@zjarlin/system-sms-ui/shared'
 import SmsTemplateSendForm from './SmsTemplateSendForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsTemplate, smsChannel } = resolveSystemServices()
+const smsTemplate = useService(SmsTemplateService)
+const smsChannel = useService(SmsChannelService)
 
 defineOptions({ name: 'SystemSmsTemplate' })
 
@@ -243,7 +245,7 @@ const { t } = useI18n() // 国际化
 
 const loading = ref(false) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<SmsTemplateVO[]>([]) // 列表的数据
 const queryFormRef = ref() // 搜索的表单
 const queryParams = reactive({
   pageNo: 1,

@@ -15,10 +15,10 @@ import {
  *
  * 判据层是「请求 → {@link FieldFilter}」那一段，它**不知道方言**：元素怎么强转、
  * 空串算不算提交、`[1.0]` 变成 `[1]` 还是 `["1.0"]` 全在这里定，而
- * 「两段 JSON 在这个方言上怎么判等」在 `grm-db` 的渲染层。
+ * 「两段 JSON 在这个方言上怎么判等」在 `tgm-ext` 的渲染层。
  *
  * 所以这里断言的是**判据的产物**（`FieldFilter[]` 的 kind + value），
- * 不是 SQL。渲染那一半由 `grm-db/tests/json-filter.test.ts` 的双方言用例守着。
+ * 不是 SQL。渲染那一半由 `tgm-ext/tests/json-filter.test.ts` 的双方言用例守着。
  *
  * ## 断言里的字面量逐条来自 182 实测
  *

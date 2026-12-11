@@ -36,10 +36,12 @@
  * 地回 `影响 1 行`，而库里什么都没变。那比分页显示错还坏：用户以为改好了。
  * 所以「能不能写」必须在**进事务之前**由权限点决定，写就是真写。
  */
-import type { DbConnection, DbDialect } from '@zjarlin/grm-db/contract'
+import type { DbConnection, Dialect } from '@zjarlin/tgm-ext/contract'
+import { rawSqlMetaOf } from '@zjarlin/tgm-ext/backend'
+import { normalizedValueOf } from './rows.ts'
 import { ROW_ALIAS, probeLimitOf, transactionPlanOf } from './quoting.ts'
 import { analyzeStatement, wrapForRowLimit, type SqlStatementAnalysis } from './statement.ts'
-import { normalizeRow, type DbxRow } from './rows.ts'
+import type { DbxRow } from './rows.ts'
 
 /** 允许执行的语句种类（`read-into` / `unknown` / `session` 永远不在其中 —— 前两者见判定，后者恒拒）。 */
 export type SqlStatementKindAllowed = 'read' | 'meta' | 'write' | 'ddl'
@@ -107,7 +109,7 @@ export class StatementRejected extends Error {
 
 /** 执行口径。 */
 export interface ExecuteOptions {
-  readonly dialect: DbDialect
+  readonly dialect: Dialect
   readonly limit: number
   readonly timeoutMillis: number
   readonly allow: readonly SqlStatementKindAllowed[]
@@ -167,17 +169,16 @@ async function run(
     commit: writable,
     timeoutMillis: options.timeoutMillis,
     run: async (session) => {
-      const result = await session.query(executedSql)
-      const rows = result.rows
-      // 驱动的 columns 缺席时退回「第一行对象的键序」：自定义驱动可以不给它。
-      const columns = result.columns ?? (rows[0] === undefined ? [] : Object.keys(rows[0]))
+      const rows = await session.sql.rawSql(executedSql)
+      const meta = rawSqlMetaOf(rows)
+      const columns = meta.columns.length > 0
+        ? meta.columns
+        : (rows[0] === undefined ? [] : rows[0].map((_, index) => `column${index + 1}`))
       return {
         columns,
-        // `rows` 的元素类型是驱动声明的 `R extends object`；`normalizeRow` 按列名取值，
-        // 只需要「是个对象」。转换点只有这一处，所以在这里收窄而不是把签名放宽成 `unknown`。
-        rows: rows.map((row) => normalizeRow(row as Record<string, unknown>, columns)),
+        rows: rows.map((row) => row.map((value) => normalizedValueOf(value))),
         rowCount: rows.length,
-        affectedRows: rows.length > 0 ? rows.length : result.rowCount,
+        affectedRows: rows.length > 0 ? rows.length : meta.rowCount,
       }
     },
   })
@@ -300,11 +301,12 @@ function clampLimit(limit: number): number {
 async function runInTransaction<T>(
   connection: Pick<DbConnection, 'transaction'>,
   options: {
-    readonly dialect: DbDialect
+    readonly dialect: Dialect
     readonly commit: boolean
     readonly timeoutMillis: number
     readonly run: (session: {
-      query<R extends object>(text: string): Promise<{ rows: R[]; rowCount: number; columns?: readonly string[] }>
+      sql: { rawSql(text: string): Promise<readonly (readonly unknown[])[]> }
+    query(text: string): Promise<unknown>
     }) => Promise<T>
   },
 ): Promise<T> {
@@ -315,9 +317,10 @@ async function runInTransaction<T>(
   const ROLLBACK_SENTINEL = Symbol('zjarlin.dbx.rollback')
   let captured: T | undefined
   const handler = async (session: {
-    query<R extends object>(text: string): Promise<{ rows: R[]; rowCount: number; columns?: readonly string[] }>
+    sql: { rawSql(text: string): Promise<readonly (readonly unknown[])[]> }
+    query(text: string): Promise<unknown>
   }): Promise<never> => {
-    for (const statement of plan.begin) await session.query(statement)
+    for (const statement of plan.begin) await session.sql.rawSql(statement)
     captured = await options.run(session)
     if (!options.commit) throw ROLLBACK_SENTINEL
     // 提交路径：正常返回 ⇒ 驱动 `transaction()` 会 COMMIT。

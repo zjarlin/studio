@@ -9,7 +9,7 @@
 - `tests/`：协议映射与错误语义测试。
 
 数据库迁移、JWT 签发、密码校验、runtime SQL 和宿主配置不属于本包。它们分别由
-`@zjarlin/system-database`、`@zjarlin/system-auth` 与 `@zjarlin/system-runtime-crud` 提供。
+`@zjarlin/flyway-ts`、`@zjarlin/system-auth` 与 `@zjarlin/system-runtime-crud` 提供。
 
 ## 公共入口
 

@@ -6,7 +6,7 @@
  * 前端把构建产物直接 POST 上来，任何一处改名都会让字段静默变成 `null`。
  */
 
-import type { Db, OrmSession } from '@zjarlin/grm-db/backend'
+import type { Db, OrmSession } from '@zjarlin/tgm-ext/backend'
 
 /** 一条菜单/目录/按钮声明。 */
 export interface MenuDeclaration {

@@ -8,7 +8,7 @@
  * | --- | --- | --- |
  * | 读侧解析 | `database-runtime.ts` 的 `menuParentPathOf()` | 非法值按 `undefined`（顶层）继续 |
  * | 写侧校验 | `registration.ts` 的 `registrationProblemsOf()` | 非法值 → `error`，保存 400 |
- * | 前端装配 | `ui-kit/features/navigation/resource-menus.mjs` | 同一判据的 `.mjs` 副本（浏览器不能 import 后端 TS） |
+ * | 前端装配 | `@zjarlin/navigation/resource-menus.mjs` | 同一判据的 `.mjs` 副本（浏览器不能 import 后端 TS） |
  *
  * 前端那侧不能 import 这个文件（它是 `.ts` 且带后端依赖链），所以判据要在两边
  * **各自被用例钉住**：`resource-menus.test.mjs` 与 `registration.test.ts` 断言的

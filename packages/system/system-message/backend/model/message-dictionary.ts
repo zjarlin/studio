@@ -54,10 +54,10 @@
  * 变「严重」（库行覆盖静态），而按「静态优先」写死在前面会让那条改动不生效。
  */
 import {
-  intOrUndefined as intOrUndefinedOf,
-  optionalTextOrUndefined as optionalTextOrUndefinedOf,
+  intOrUndefined,
+  optionalTextOrUndefined,
 } from '@zjarlin/scalar-kit/shared'
-import type { QueryPort } from '@zjarlin/grm-db/backend'
+import type { QueryPort } from '@zjarlin/tgm-ext/backend'
 
 /** 消息类型（`UserMessage.type` / `NotifyTemplate.code`）。 */
 export const MESSAGE_TYPE_DICT = 'system_user_message_type'
@@ -203,7 +203,7 @@ async function configuredMessageTypes(
 }
 
 /** 可空文本，`null` / `undefined` → 键缺失（口径见 `@zjarlin/scalar-kit`）。 */
-const textOf = optionalTextOrUndefinedOf
+const textOf = optionalTextOrUndefined
 
 /** 可空整数，`null` / `undefined` → 键缺失（`toInt()` 语义：截断）。 */
-const intOf = intOrUndefinedOf
+const intOf = intOrUndefined

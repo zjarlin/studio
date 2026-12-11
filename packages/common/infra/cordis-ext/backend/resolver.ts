@@ -77,7 +77,7 @@ export function installServiceResolver(resolver: ServiceResolver): () => void {
  * 由一组固定绑定构造解析器。
  *
  * 页面图元沙箱没有 Cordis Fiber，也不该为几个端口把 Inversify（连同装饰器反射）
- * 打进每个图元包：它只需要让 `resolveService(HOST_DICT)` 这类调用读到装配好的对象。
+ * 打进每个图元包：它只需要让 `getServiceOptional(HOST_DICT)` 这类调用读到装配好的对象。
  * 这里给出同一个 `ServiceResolver` 契约的最小实现 —— 接缝只有一个，实现可以有多份，
  * 同一进程里同一时刻只有一份生效。
  */
@@ -94,6 +94,16 @@ export function createStaticResolver(
 
 /** 当前解析器；没有宿主时返回空解析器（`getAll` 恒为空数组）。 */
 export const activeResolver = (): ServiceResolver => installations.at(-1)?.resolver ?? emptyResolver
+
+/**
+ * 是否有宿主安装过解析器。
+ *
+ * 与「解析器里有没有绑定」是两件事：独立预览可以装一个还没有任何绑定的容器，
+ * 那也是「装了」。`di.installed` 用它回答「现在是哪个宿主在答话」这件事是否存在。
+ */
+export function hasActiveResolver(): boolean {
+  return installations.length > 0
+}
 
 /**
  * 解析唯一实现：**容错**语义，未装配返回 `undefined`。
@@ -131,7 +141,9 @@ export function resolveRequiredService<T>(token: ResolvableToken<T>, resolver = 
 
 /**
  * 无 Cordis 运行时的取服务入口只有上面两句话：`resolveRequiredService`
- * （缺装配抛错）与 `resolveService`（缺装配返回 `undefined`）。
+ * （缺装配抛错）与 `getServiceOptional`（缺装配返回 `undefined`）。
+ * 想要「与 `ctx.di` 同形」的调用点用 `di` 视图（`backend/di.ts`）：它把这两句
+ * 包成 `get(token)` / `get(token, { optional: true })`，方法名与容器逐字一致。
  *
  * 这里曾有过第三个名字 `useService(token, options?)`，它逐字等于前两者的
  * 「按 `optional` 二选一」包装。删掉的理由不是省行数，而是名字：`use*` 在本仓

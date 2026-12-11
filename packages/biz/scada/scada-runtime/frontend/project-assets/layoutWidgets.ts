@@ -93,7 +93,7 @@ export function layoutChildNodes(node: {
     // 而子控件拿不到它就会去用登记里那一条 —— 面板里配了、运行时按登记的走，
     // 界面不报错、行数也对，只是「配的那句没生效」。
     const inherited: Record<string, unknown> = {}
-    for (const key of ['rowKey', 'treeParentKey', 'writePath', 'base'] as const) {
+    for (const key of ['rowKey', 'treeParentKey', 'writePath', 'base', 'requiredOnly'] as const) {
         if (config[key] !== undefined) inherited[key] = config[key]
     }
     return layoutParts(node.symbol, config).map((part) => {

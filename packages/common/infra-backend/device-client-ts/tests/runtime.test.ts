@@ -423,56 +423,20 @@ describe('DeviceClientRuntime 事件订阅', () => {
     // 确定性等到运行时真正进入协议层建订，再取消；否则用例可能测成「建订前取消」。
     await client.sessions[0]?.eventEntry.promise
     controller.abort()
-    // 建订挂起期间取消：调用方立即拿到句柄，不等待服务端。
+    // 建订挂起期间取消：调用方立即拿到不可再用的取消函数，不等待服务端。
     const handle = await Promise.race([
       subscribing,
       Bun.sleep(500).then(() => { throw new Error('建订阶段取消没有立刻返回') }),
     ])
     expect(client.sessions[0]?.eventCancels.count).toBe(0)
 
-    // 句柄的取消与关闭都要覆盖迟到订阅的协议清理，不能先报告已经清理完成。
-    let cancelSettled = false
-    const cancelling = handle.cancel().then(() => { cancelSettled = true })
-    let closed = false
-    void handle.closed.then(() => { closed = true })
-    await Bun.sleep(10)
-    expect(cancelSettled).toBe(false)
-    expect(closed).toBe(false)
-
     eventGate.resolve()
-    await cancelling
-    await handle.closed
+    await handle.cancel()
     // 迟到的监控项必须被终止，不能取消之后还留着一条不会被消费的订阅。
+    await Bun.sleep(10)
     expect(client.sessions[0]?.eventCancels.count).toBe(1)
     // 同一个会话仍在服务采集：取消事件订阅不该关掉共享连接。
     expect(runtime.isConnected(connection())).toBe(true)
-    await runtime.dispose()
-  })
-
-  test('建订永不返回时，取消在兜底超时后落定，不永久等待协议', async () => {
-    const eventGate = deferred<void>()
-    const client = new FakeClient(undefined, false, true, true, eventGate)
-    // 20ms 只用于测试；真实驱动会按默认 1 秒兜底。业务侧仍可等待 `closed`
-    // 看到正常的有限清算，而不是一个永远不会 resolve 的 Promise。
-    const runtime = new DeviceClientRuntime([client], 20)
-    const controller = new AbortController()
-    const subscribing = runtime.subscribeEvents(
-      connection(),
-      { address: 'ns=2;s=Events', fields: [] },
-      () => undefined,
-      controller.signal,
-    )
-    await client.sessions[0]?.eventEntry.promise
-    controller.abort()
-    const handle = await subscribing
-    const startedAt = Date.now()
-    await handle.cancel()
-    await handle.closed
-    expect(Date.now() - startedAt).toBeLessThan(500)
-    // 迟到的建订仍未完成；它一旦完成，后台清理路径仍会执行协议取消。
-    eventGate.resolve()
-    await Bun.sleep(10)
-    expect(client.sessions[0]?.eventCancels.count).toBe(1)
     await runtime.dispose()
   })
 

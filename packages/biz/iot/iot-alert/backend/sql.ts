@@ -2,11 +2,11 @@
  * 告警域手写 SQL 的方言适配与参数绑定。
  *
  * 通知策略/组、告警记录、生命周期都是多表 join + JSONB 列 + 混合时间类型，
- * `grm-db` 的 `queries()`/`selects()` 表达不了，统一走 `Db.query()` 裸 SQL。
+ * `tgm-ext` 的 `queries()`/`selects()` 表达不了，统一走 `rawSql`。
  * 本文件把「占位符风格 / 雪花号 cast / JSONB 绑定 / 时间形状」收在一处，
  * 与 `iot-assembly/backend/sql.ts` 同口径（不跨包依赖，告警域自己持有一份）。
  */
-import { placeholderOf, type Db, type DbDialect } from '@zjarlin/grm-db/backend'
+import { placeholderOf, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 
 export type AlertSqlConnection = Pick<Db, 'connection'>
@@ -35,7 +35,7 @@ export class AlertBindings {
 export class AlertSql {
   constructor(private readonly db: AlertSqlConnection) {}
 
-  get name(): DbDialect {
+  get name(): Dialect {
     return this.db.connection().dialect
   }
 

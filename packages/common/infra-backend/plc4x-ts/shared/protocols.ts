@@ -16,7 +16,6 @@ export const PLC_PROTOCOLS = [
   "modbus-rtu-over-tcp",
   "modbus-ascii",
   "modbus-ascii-over-tcp",
-  "siemens-s7",
   "siemens-s7-200smart",
   "melsec-mc-tcp",
   "melsec-mc-udp",

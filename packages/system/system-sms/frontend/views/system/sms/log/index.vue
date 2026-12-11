@@ -186,15 +186,17 @@
 <script lang="ts" setup>
 
 
+import { SmsChannelService, SmsLogService } from '@zjarlin/system-sms-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DICT_TYPE, getIntDictOptions, getDictLabel } from '@zjarlin/system-dict-ui/dict'
 import { dateFormatter, formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import download from '@zjarlin/ui-foundation/file/download'
-import type { SmsLogVO } from '@ui-kit/system-services/system/sms/sms-log'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { SmsLogVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
 import SmsLogDetail from './SmsLogDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsLog, smsChannel } = resolveSystemServices()
+const smsLog = useService(SmsLogService)
+const smsChannel = useService(SmsChannelService)
 
 defineOptions({ name: 'SystemSmsLog' })
 

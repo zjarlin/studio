@@ -2,7 +2,7 @@
 //
 // 内置三张表（壳 / 账号 / 组件通用）**全部**进 `defaults`，因为它们都是「内置」：
 // 只把壳与账号并进来、组件表只叠在 `HOST_I18N` 端口的 `translate()` 上，曾经出过一个
-// 只在特定入口可见的坑 —— `@ui-kit/host` 的 `message.confirm()` 用的是本模块的 `t()`，
+// 只在特定入口可见的坑 —— `@zjarlin/ui-ports/host` 的 `message.confirm()` 用的是本模块的 `t()`，
 // 于是确认框标题/按钮显示 `common.confirmTitle` / `common.ok` / `common.cancel`，
 // 而同一页面里走 `useI18n()` 的正文却是中文。同一个键在两条路径上查两张表，
 // 谁缺表只看调用方顺手 import 了哪一个。

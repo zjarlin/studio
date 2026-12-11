@@ -150,13 +150,14 @@
 <script lang="ts" setup>
 
 
+import { SmsChannelService } from '@zjarlin/system-sms-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
 import SmsChannelForm from './SmsChannelForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsChannel } = resolveSystemServices()
+const smsChannel = useService(SmsChannelService)
 
 defineOptions({ name: 'SystemSmsChannel' })
 
@@ -165,7 +166,7 @@ const message = useMessage() // 消息弹窗
 
 const loading = ref(false) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<SmsChannelVO[]>([]) // 列表的数据
 const queryFormRef = ref() // 搜索的表单
 const queryParams = reactive({
   pageNo: 1,

@@ -15,7 +15,7 @@ import {
  *
  * 三条纪律，都是「不这么做就会静默错」的：
  *
- * 1. **只做映射，不建表**。两个方言的 DDL 归 Flyway（`system-database` 的迁移引擎）；
+ * 1. **只做映射，不建表**。两个方言的 DDL 归 Flyway（`flyway-ts` 的迁移引擎）；
  *    `synchronize` 永远是 `false`（`platform-db` 已写死），sql.js 也不支持 `synchronize`
  *    会生成的那些 DDL。所以这里**不声明任何索引/外键约束** —— 声明了也不会生效，
  *    只会让人误以为「改实体就改了库」。
@@ -115,7 +115,7 @@ export const SystemUser = defineEntity("SystemUser", "system_users", [
  * `SystemMenu.system_menu: 缺列 always_show`。判据是「声明出来的每一列必须真的在表里」，
  * 反方向（表里多一列没声明）不查，因为那正是退役列的形态。
  *
- * 别把它当成「留个兼容字段无妨」：`grm-db` 的 `queries()` 按声明拼投影，
+ * 别把它当成「留个兼容字段无妨」：`tgm-ext` 的 `queries()` 按声明拼投影，
  * 声明一个不存在的列 = 每条读这张表的路由都可能带上它。
  */
 export const SystemMenu = defineEntity("SystemMenu", "system_menu", BASE_AUDIT, {
@@ -473,7 +473,7 @@ export const SmsLog = defineEntity("SmsLog", "system_sms_log", [...BASE_AUDIT], 
  * 这张表只有 {@link SmsCodeStore} 这类内部服务在读写，TS 侧也不注册任何端点。
  *
  * `used` 是**布尔**：PG 原生 `boolean`，SQLite `INTEGER`（0/1）。声明成
- * `type: "boolean"` 而不是 integer 是必须的 —— `grm-db` 的 `booleanPropOf()`
+ * `type: "boolean"` 而不是 integer 是必须的 —— `tgm-ext` 的 `booleanPropOf()`
  * 为可空布尔列绕开了 `prop.bool()` 的 `toBoolean(null) === true` 缺陷，
  * 而这里虽然 NOT NULL，同一份 prop 也保证了 sql.js 的 `0`/`1` 读回真假。
  *
@@ -511,7 +511,7 @@ export const AuthSmsCode = defineEntity("AuthSmsCode", "system_sms_code", [
  * ## 为什么这些 `text` 列声明成 `varchar`
  *
  * `ColumnType` 里没有 `text`，而本仓的 `varchar` 只用于**建元数据**、从不生成 DDL
- * （见文件头第 1 条）。读侧没有长度约束，写侧 `grm-db` 也不校验长度，
+ * （见文件头第 1 条）。读侧没有长度约束，写侧 `tgm-ext` 也不校验长度，
  * 所以 `text` 与 `varchar(255)` 在本仓是同一个东西 —— 为一个没人读的长度位
  * 新增一种列类型，只会让低代码编辑器的类型表多一格它演进不动的枚举。
  */

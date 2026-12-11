@@ -16,11 +16,12 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DeptService } from '@zjarlin/system-user-ui/shared'
 import { defaultTreeProps, listToTree, type TreeNode } from '@zjarlin/tree-kit/shared';
-import { resolveSystemServices } from '@ui-kit/system-services/services';
 import { ElTree } from 'element-plus';
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dept } = resolveSystemServices()
+const dept = useService(DeptService)
 
 defineOptions({ name: 'SystemUserDeptTree' })
 

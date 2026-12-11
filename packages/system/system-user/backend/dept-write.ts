@@ -229,10 +229,10 @@ import {
 } from '@zjarlin/system-api/backend'
 
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { ADMIN_USERNAME } from '@zjarlin/system-auth/backend'
-import { GRM_DB, type FieldFilter } from '@zjarlin/grm-db/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { GRM_DB, type FieldFilter } from '@zjarlin/tgm-ext/backend'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
@@ -278,7 +278,7 @@ const DEFAULT_PROTECTED_ADMIN_USERNAME = PROTECTED_ADMIN_USERNAME
  * 占用期解析是本仓对「可能缺席的宿主端口」的既定读法。
  */
 function protectedAdminUsername(): string {
-  return resolveService(ADMIN_USERNAME)?.trim() || DEFAULT_PROTECTED_ADMIN_USERNAME
+  return getServiceOptional(ADMIN_USERNAME)?.trim() || DEFAULT_PROTECTED_ADMIN_USERNAME
 }
 
 /**
@@ -466,7 +466,7 @@ export class DeptWriteService {
       await this.validate('CREATE', parsed)
       // ③ `children`：新建的行在插入前还没有 id，任何子节点都「转不过来」。
       assertNoChildrenOnInsert(parsed)
-      const now = currentTimestamp()
+      const now = nowUtcText()
       const id = parsed.requestedId ?? legacyIdGenerator.next()
       const row: Record<string, unknown> = {
         id,
@@ -522,7 +522,7 @@ export class DeptWriteService {
         await this.assertWriteAccess(session, parsed.requestedId, tenantId)
       }
       await this.validate('UPSERT', parsed)
-      const now = currentTimestamp()
+      const now = nowUtcText()
       const id = parsed.requestedId ?? legacyIdGenerator.next()
       // 「更新已给出的列」；命中 0 行说明这行不存在 → 走插入分支（`upsert` 的另一半）。
       const patch = deptPatchOf(parsed, now, tenantId, userId)
@@ -602,7 +602,7 @@ export class DeptWriteService {
         // `IllegalArgumentException`，经 `StatusPages` 归一成 500 —— 这里照抄。
         throw new Error('更新部门时缺少主键，无法执行 UPDATE_ONLY')
       }
-      const now = currentTimestamp()
+      const now = nowUtcText()
       const mainAffected = await saveRow(
         this.db,
         session,

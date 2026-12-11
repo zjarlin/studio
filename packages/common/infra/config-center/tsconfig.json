@@ -12,7 +12,9 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "experimentalDecorators": true,
+    // 后端半边的用例用 `bun:test` 与 `sql.js`；与 tgm-ext / flyway-ts 同一口径。
+    "types": ["bun"],
   },
-  "include": ["backend/**/*.ts", "shared/**/*.ts"],
+  "include": ["backend/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules"]
 }

@@ -23,13 +23,12 @@
 
 
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { PermissionService } from '@zjarlin/system-user-ui/shared'
-import type { RoleVO } from '@ui-kit/system-services/system/role'
-import type { UserVO } from '@ui-kit/system-services/system/user'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import {  PermissionService, RoleService } from '@zjarlin/system-user-ui/shared'
+import type { RoleVO } from '@zjarlin/system-user-ui/shared'
+import type { UserVO } from '@zjarlin/system-user-ui/shared'
 // 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
 // 后者的 `permission` 成员已在 2026-11-29 移除。`role` 仍是旧聚合成员（本批范围外）。
-const role = resolveSystemServices().role
+const role = useService(RoleService)
 const permission = useService(PermissionService)
 
 defineOptions({ name: 'SystemUserAssignRoleForm' })

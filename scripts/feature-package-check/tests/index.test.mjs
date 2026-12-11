@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { checkBackendHalves, checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPackageDelivery, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, readLiveMenuComponents, summarize } from '../index.mjs'
+import { checkBackendHalves, checkFeaturePackages, checkHostDependencies, checkInstalledMenus, checkManualForms, checkNoSidecarPageConfig, checkPackageDelivery, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, readLiveMenuComponents, summarize } from '../index.mjs'
 
 const roots = []
 function fixture() {
@@ -132,16 +132,22 @@ test('包清单契约：页面入口必须在包根 pages.ts', () => {
   assert.ok(problems.some((p) => /必须是 `\.\/pages\.ts`/.test(p)), problems.join('\n'))
 })
 
-test('依赖声明：用了 @ui-kit 却没写进 package.json', () => {
+test('依赖声明：用了 UI 功能包却没写进 package.json', () => {
   const root = fixture()
   goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  write(root, 'studio/packages/common/infra-ui/ui-data-view/package.json', JSON.stringify({
+    name: '@zjarlin/ui-data-view',
+    exports: { './table': './frontend/table/index.ts' },
+    files: ['package.json', 'frontend']
+  }))
+  write(root, 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts', 'export const Table = String\n')
   write(
     root,
     'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
-    "import request from '@ui-kit/http'\n<template><div /></template>"
+    "import { Table } from '@zjarlin/ui-data-view/table'\n<template><div /></template>"
   )
   const { problems } = checkFeaturePackages(root)
-  assert.ok(problems.some((p) => /使用了 @zjarlin\/ui-kit/.test(p)), problems.join('\n'))
+  assert.ok(problems.some((p) => /使用了 @zjarlin\/ui-data-view/.test(p)), problems.join('\n'))
 })
 
 test('平行目录：frontend/api 只服务一个切片 = 功能被拆成两处', () => {
@@ -727,6 +733,46 @@ test('菜单显隐：测试文件与扫描范围外的文件不受限', () => {
     "const row = { mobileHidden: true }\n")
   write(root, 'studio/packages/biz/scada/scada-editor/frontend/graphics/mobileHidden.ts', 'export const d = 1\n')
   assert.deepEqual(checkSingleMenuVisibility(root).problems, [])
+})
+
+// —— 第十九条：字段录入表单一律由契约渲染 ——
+//
+// 四个方向必测：手写录入表单被抓、搜索栏放行、白名单放行、`MetadataForm` 自己放行。
+// 少了「搜索栏放行」这一条，63 个列表页会一起变红，而人只会把白名单加满。
+test('手写录入表单：非白名单的 `<el-form>` 即报', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/foo-ui/frontend/views/foo/FooForm.vue',
+    '<template><Dialog><el-form :model="form"><el-form-item prop="name" /></el-form></Dialog></template>\n')
+  const { problems, checked } = checkManualForms(root)
+  assert.equal(checked, 1)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /FooForm\.vue/)
+  assert.match(problems[0], /MetadataForm/)
+  assert.match(problems[0], /manual-form-whitelist/)
+})
+
+test('手写录入表单：`:inline="true"` 的搜索栏放行', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/foo-ui/frontend/views/foo/index.vue',
+    '<template><el-form :inline="true" :model="query"><el-form-item prop="name" /></el-form></template>\n')
+  assert.deepEqual(checkManualForms(root).problems, [])
+})
+
+test('手写录入表单：白名单文件放行（含待迁移）', () => {
+  const root = fixture()
+  // 直接从真实白名单里取一条，避免「白名单改了、用例没跟上」。
+  const rel = 'studio/packages/system/system-user/frontend/views/system/role/RoleAssignMenuForm.vue'
+  write(root, rel, '<template><el-form :model="form"><el-form-item prop="x" /></el-form></template>\n')
+  assert.deepEqual(checkManualForms(root).problems, [])
+})
+
+test('手写录入表单：`MetadataForm` 自己放行（它渲染的是 avue-form）', () => {
+  const root = fixture()
+  const rel = 'studio/packages/common/infra/runtime-crud/frontend/MetadataForm.vue'
+  write(root, rel, '<template><avue-form :option="tableOption" /></template>\n')
+  write(root, 'studio/packages/biz/foo-ui/frontend/views/foo/FooView.vue',
+    '<template><MetadataForm :option="option" /></template>\n')
+  assert.deepEqual(checkManualForms(root).problems, [])
 })
 
 test.after(() => cleanup())

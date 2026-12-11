@@ -1,9 +1,13 @@
+import {
+ recordRawSqlMeta 
+  Db,
+} from '@zjarlin/tgm-ext/backend'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
-import { Db } from '@zjarlin/grm-db/backend'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { Db } from '@zjarlin/tgm-ext/backend'
 import { Vault } from '../../backend/cipher.ts'
 import { createCore, type Core } from '../../backend/store/core.ts'
 import type { MemorySession } from '../../backend/sql.ts'
@@ -54,10 +58,9 @@ export interface MemoryDatabase {
 }
 
 export async function openMemorySqlite(): Promise<MemoryDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
-  const fiber: Fiber = await root.plugin(Db, { driver: 'sqljs', options: { sqlJsDatabase: raw } })
+  const fiber: Fiber = await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: raw.native } })
   const db = root.grmDb
   // `Db.query` 不需要模型；但 `transaction()` 会 `requireModels()`。随心记的
   // store 不用 ORM 端口，所以这里手工开 `BEGIN` / `COMMIT`，与驱动的事务语义同形
@@ -71,6 +74,21 @@ export async function openMemorySqlite(): Promise<MemoryDatabase> {
     const trimmed = statement.trim()
     if (trimmed !== '') await connection.query(trimmed)
   }
+
+function memorySessionOf(connection: { query(text: string, params?: readonly unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number; columns?: readonly string[] }> }): MemorySession {
+  return {
+    sql: {
+      rawSql: async (text, params) => {
+        const result = await connection.query(text, params)
+        const columns = result.columns ?? (result.rows[0] === undefined ? [] : Object.keys(result.rows[0]))
+        const rows = result.rows.map((row) => columns.map((column) => row[column]))
+        recordRawSqlMeta(rows, { rowCount: result.rowCount, columns })
+        return rows
+      },
+    },
+  }
+}
+
   let clock = 1_700_000_000_000
   const core = createCore({ db, vault: Vault.of('memory-tests-key'), now: () => clock })
   return {
@@ -79,7 +97,7 @@ export async function openMemorySqlite(): Promise<MemoryDatabase> {
     async transaction(run) {
       await connection.query('BEGIN IMMEDIATE')
       try {
-        const value = await run(connection as unknown as MemorySession)
+        const value = await run(memorySessionOf(connection))
         await connection.query('COMMIT')
         return value
       } catch (error) {
@@ -88,7 +106,7 @@ export async function openMemorySqlite(): Promise<MemoryDatabase> {
       }
     },
     async read(run) {
-      return run(connection as unknown as MemorySession)
+      return run(memorySessionOf(connection))
     },
     advance(milliseconds) {
       clock += milliseconds

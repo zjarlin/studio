@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+import type { Db } from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { httpContext, isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ScadaAssetRepository,
@@ -106,7 +106,7 @@ interface Harness {
  * 一个夹具：真 sql.js 库 + 真服务 + 把遥测端口装进**进程级解析器**。
  *
  * 为什么不用 `root.di.bindInstance(TELEMETRY_LATEST, …)`：`installServiceResolver()`
- * 是 `resolveService()` 唯一读的那个接缝，而 `InversifyBackend` 在 Cordis 上下文里
+ * 是 `getServiceOptional()` 唯一读的那个接缝，而 `InversifyBackend` 在 Cordis 上下文里
  * 装的就是它。这里两者都用（容器绑 + 解析器），但**只用解析器读** ——
  * 那正是生产路径（`root.di.bindInstance` 走 `notifyResolverChange` → 解析器能查到）。
  *
@@ -127,7 +127,7 @@ async function harness(options: { readonly telemetry?: boolean } = {}): Promise<
   if (options.telemetry !== false) {
     // 容器绑定让解析器查得到（`InversifyBackend` 在 `ctx.effect` 里装了 resolver）。
     root.di.bindInstance(TELEMETRY_LATEST, telemetryOf(calls, {}))
-    // 但 `resolveService()` 拿到的是**容器里那个对象**，而它闭包住的是上面那份空表。
+    // 但 `getServiceOptional()` 拿到的是**容器里那个对象**，而它闭包住的是上面那份空表。
     // 所以换数据要换对象 —— 这里用「重新绑定」而不是「改闭包变量」：
     // 重新绑定会 `notifyResolverChange`，而解析器每次都问容器（不是缓存）。
     release = installServiceResolver({

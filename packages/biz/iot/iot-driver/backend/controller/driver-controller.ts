@@ -67,7 +67,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
 import { driverConfigValidationInputOf, validateDriverConfig } from '../config-validation.ts'
 import { checkDriverHealth } from '../health-check.ts'
@@ -291,7 +291,7 @@ export class DriverController extends ApiController {
    * `config-validation.ts` 的纯函数即可（与 `listCapabilities()` 等目录调用同一处置）。
    * 少一个参数也让只造路由表、从不发请求的用例不必为一个不碰的服务补实参。
    */
-  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection'>) {
+  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>) {
     super()
     this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('/list', async () => {

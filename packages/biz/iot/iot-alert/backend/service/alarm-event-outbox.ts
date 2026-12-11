@@ -10,7 +10,7 @@
  * 保证「告警落库」与「事件可补发」要么都成功要么都失败。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { AlarmEvent } from './alarm-socket-hub.ts'
@@ -22,7 +22,7 @@ export interface OutboxEvent {
   readonly createdAt: string | null
 }
 
-export type OutboxDb = Pick<Db, 'connection' | 'query'>
+export type OutboxDb = Pick<Db, 'connection' | 'query' | 'client'>
 
 @Single()
 export class AlarmEventOutbox {
@@ -39,19 +39,19 @@ export class AlarmEventOutbox {
    * 原文写进 `jsonb`，与浏览器随后从 `replay()` 拿到的值逐字节一致。
    */
   async appendInSession(
-    session: Pick<Db, 'query'>,
+    session: { sql: { rawSql(text: string, params?: readonly unknown[]): Promise<readonly (readonly unknown[])[]> } },
     event: AlarmEvent,
   ): Promise<string> {
     const d = this.dialect
     const b = d.bindings()
-    const inserted = await session.query<{ readonly id: unknown }>(
+    const inserted = namedResultOf<{ readonly id: unknown }>(await session.sql.rawSql(
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
         + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
-    )
+    ))
     return String(inserted.rows[0]?.id ?? '')
   }
 
@@ -59,14 +59,14 @@ export class AlarmEventOutbox {
   async append(event: AlarmEvent): Promise<string> {
     const d = this.dialect
     const b = d.bindings()
-    const inserted = await this.db.query<{ readonly id: unknown }>(
+    const inserted = namedResultOf<{ readonly id: unknown }>(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
         + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
-    )
+    ))
     return String(inserted.rows[0]?.id ?? '')
   }
 
@@ -84,13 +84,13 @@ export class AlarmEventOutbox {
     const cursor = lastEventId !== null && /^\d+$/.test(lastEventId) ? lastEventId : '0'
     const conditions = [`id > ${b.add(cursor)}`]
     if (tenantId !== null) conditions.push(`tenant_id = ${b.add(tenantId)}`)
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_type, `
       + `${d.jsonText('payload')} AS payload, created_at `
       + `FROM iot_alarm_event_outbox WHERE ${conditions.join(' AND ')} `
       + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
-    )
+    ))
     return rows.map((row) => ({
       id: String(row.id),
       createdAt: d.timeText(row.created_at),

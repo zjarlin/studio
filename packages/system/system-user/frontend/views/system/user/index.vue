@@ -1,12 +1,15 @@
 <template>
   <!--
-    只写两项：菜单名 + 父目录中文名。URL 由文件位置决定 ——
-    本文件在 `frontend/views/system/user/` 下，所以页面是 `/system/user`、目录是 `/system`。
-    10 个包共用「系统管理」也不用有人钉 URL：它们的页面都在 `system/` 这一层文件夹里。
-    改中文名不改 URL，`system_menu` 的目录行与目录授权都不会漂移。
-    本页在菜单树里的字段（hidden / permission 等）加在同一个 v-meta 里；
-    「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）属于组件选项，
-    写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
+    「用户管理」列表页由 `runtime_resource: system_user` 的登记驱动：
+    搜索栏（账号 / 手机号 / 状态 / 创建时间区间）、表格列、分页与权限位都来自
+    元数据；部门树是页面级条件（`MetaTable` 的 `filter`），只影响列表查询。
+
+    页面只保留登记表达不了的三类动作：
+      · 新增 / 修改 / 导入 —— 用户的写侧不变量（密码摘要、账号唯一、三张关联表）
+        在 `UserForm.vue` / `UserImportForm.vue` 里，内置表单由
+        `option.actions` 关掉；
+      · 更多（重置密码 / 分配角色）—— 独立业务端点；
+      · 导出 / 批量删除 —— 走 `#toolbar` 作用域里的搜索条件与勾选行。
   -->
   <el-row
     v-meta="{ parentName: '系统管理', name: '用户管理' }"
@@ -18,412 +21,300 @@
         <DeptTree @node-click="handleDeptNodeClick" />
       </ContentWrap>
     </el-col>
+
     <el-col :span="20" :xs="24">
-      <!-- 搜索 -->
-      <ContentWrap>
-        <el-form
-          class="-mb-15px"
-          :model="queryParams"
-          ref="queryFormRef"
-          :inline="true"
-          label-width="68px"
+      <ContentWrap class="h-72vh">
+        <MetaTable
+          ref="tableRef"
+          code="system_user"
+          selection
+          :filter="deptFilter"
+          :column-patch="columnPatch"
         >
-          <el-form-item label="用户账号" prop="username">
-            <el-input
-              v-model="queryParams.username"
-              placeholder="请输入用户名称"
-              clearable
-              @keyup.enter="handleQuery"
-              class="!w-240px"
-            />
-          </el-form-item>
-          <el-form-item label="手机号码" prop="mobile">
-            <el-input
-              v-model="queryParams.mobile"
-              placeholder="请输入手机号码"
-              clearable
-              @keyup.enter="handleQuery"
-              class="!w-240px"
-            />
-          </el-form-item>
-          <el-form-item label="状态" prop="status">
-            <el-select
-              v-model="queryParams.status"
-              placeholder="请选择用户状态"
-              clearable
-              class="!w-240px"
-            >
-              <el-option
-                v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-                :key="dict.value"
-                :label="dict.label"
-                :value="dict.value"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="创建时间" prop="createTime">
-            <el-date-picker
-              v-model="queryParams.createTime"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              type="datetimerange"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              class="!w-240px"
-            />
-          </el-form-item>
-          <el-form-item>
-            <el-button @click="handleQuery">
-              <Icon icon="ep:search" />搜索
-            </el-button>
-            <el-button @click="resetQuery">
-              <Icon icon="ep:refresh" />重置
-            </el-button>
+          <template #toolbar="{ rawSearch, selected, reload }">
             <el-button
+              v-if="$hasPermi(['system:user:create'])"
               type="primary"
               plain
               @click="openForm('create')"
-              v-if="$hasPermi(['system:user:create'])"
             >
               <Icon icon="ep:plus" /> 新增
             </el-button>
             <el-button
+              v-if="$hasPermi(['system:user:import'])"
               type="warning"
               plain
               @click="handleImport"
-              v-if="$hasPermi(['system:user:import'])"
             >
               <Icon icon="ep:upload" /> 导入
             </el-button>
             <el-button
+              v-if="$hasPermi(['system:user:export'])"
               type="success"
               plain
-              @click="handleExport"
               :loading="exportLoading"
-              v-if="$hasPermi(['system:user:export'])"
+              @click="handleExport(rawSearch)"
             >
-              <Icon icon="ep:download" />导出
+              <Icon icon="ep:download" /> 导出
             </el-button>
             <el-button
+              v-if="$hasPermi(['system:user:delete'])"
               type="danger"
               plain
-              :disabled="checkedIds.length === 0"
-              @click="handleDeleteBatch"
-              v-if="$hasPermi(['system:user:delete'])"
+              :disabled="(selected as Record<string, unknown>[]).length === 0"
+              @click="handleDeleteBatch(selected, reload)"
             >
-              <Icon icon="ep:delete" />批量删除
+              <Icon icon="ep:delete" /> 批量删除
             </el-button>
-          </el-form-item>
-        </el-form>
-      </ContentWrap>
-      <ContentWrap class="h-72vh">
-        <el-table
-          v-loading="loading"
-          :data="list"
-          @selection-change="handleRowCheckboxChange"
-        >
-          <el-table-column type="selection" width="55" />
-          <el-table-column
-            label="用户账号"
-            align="center"
-            prop="username"
-            :show-overflow-tooltip="true"
-          />
-          <el-table-column
-            label="用户昵称"
-            align="center"
-            prop="nickname"
-            :show-overflow-tooltip="true"
-          />
-          <el-table-column
-            label="部门"
-            align="center"
-            key="deptName"
-            prop="deptName"
-            :show-overflow-tooltip="true"
-          />
-          <el-table-column
-            label="手机号码"
-            align="center"
-            prop="mobile"
-            width="120"
-          />
-          <el-table-column label="状态" key="status">
-            <template #default="scope">
-              <el-switch
-                v-model="scope.row.status"
-                :active-value="CommonStatusEnum.ENABLE"
-                :inactive-value="CommonStatusEnum.DISABLE"
-                @change="handleStatusChange(scope.row)"
-                :disabled="!checkPermi(['system:user:update'])"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="创建时间"
-            align="center"
-            prop="createTime"
-            :formatter="dateFormatter"
-            width="180"
-          />
+          </template>
+
+          <!-- 状态就地开关：与旧页面同一交互；标签仍是同一份元数据列。 -->
+          <template #status="{ row }">
+            <el-switch
+              v-model="row.status"
+              :active-value="ENABLE"
+              :inactive-value="DISABLE"
+              :disabled="!checkPermi(['system:user:update'])"
+              @change="handleStatusChange(row)"
+            />
+          </template>
+
           <!--
-            修改与删除常驻可见：这两个是每行都会用到的基础动作，折叠进「更多」等于
-            每次多点一层才能完成最常见的操作。「更多」只留重置密码、分配角色这类
-            低频动作，没有权限时整个下拉不出现。
+            修改与删除常驻可见：每行都会用到。低频动作（重置密码 / 分配角色）
+            收进「更多」，没有权限时整个下拉不出现。
           -->
-          <el-table-column label="操作" align="center" width="220">
-            <template #default="scope">
-              <div class="flex items-center justify-center">
-                <el-button
-                  type="primary"
-                  link
-                  @click="openForm('update', scope.row.id)"
-                  v-if="$hasPermi(['system:user:update'])"
-                >
-                  <Icon icon="ep:edit" />修改
-                </el-button>
-                <el-button
-                  type="danger"
-                  link
-                  @click="handleDelete(scope.row.id)"
-                  v-if="$hasPermi(['system:user:delete'])"
-                >
-                  <Icon icon="ep:delete" />删除
-                </el-button>
-                <el-dropdown
-                  @command="(command) => handleCommand(command, scope.row)"
-                  v-if="$hasPermi([
-                    'system:user:update-password',
-                    'system:permission:assign-user-role',
-                  ])"
-                >
-                  <el-button type="primary" link>
-                    <Icon icon="ep:d-arrow-right" /> 更多
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item
-                        command="handleResetPwd"
-                        v-if="checkPermi(['system:user:update-password'])"
-                      >
-                        <Icon icon="ep:key" />重置密码
-                      </el-dropdown-item>
-                      <el-dropdown-item
-                        command="handleRole"
-                        v-if="
-                          checkPermi(['system:permission:assign-user-role'])
-                        "
-                      >
-                        <Icon icon="ep:circle-check" />分配角色
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-        <Pagination
-          :total="total"
-          v-model:page="queryParams.pageNo"
-          v-model:limit="queryParams.pageSize"
-          @pagination="getList"
-        />
+          <template #menu-before="{ row }">
+            <el-button
+              v-if="$hasPermi(['system:user:update'])"
+              type="primary"
+              link
+              @click="openForm('update', row.id)"
+            >
+              <Icon icon="ep:edit" /> 修改
+            </el-button>
+            <el-button
+              v-if="$hasPermi(['system:user:delete'])"
+              type="danger"
+              link
+              @click="handleDelete(row.id)"
+            >
+              <Icon icon="ep:delete" /> 删除
+            </el-button>
+            <el-dropdown
+              v-if="$hasPermi([
+                'system:user:update-password',
+                'system:permission:assign-user-role',
+              ])"
+              @command="(command: string) => handleCommand(command, row)"
+            >
+              <el-button type="primary" link>
+                <Icon icon="ep:d-arrow-right" /> 更多
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-if="checkPermi(['system:user:update-password'])"
+                    command="handleResetPwd"
+                  >
+                    <Icon icon="ep:key" />重置密码
+                  </el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="checkPermi(['system:permission:assign-user-role'])"
+                    command="handleRole"
+                  >
+                    <Icon icon="ep:circle-check" />分配角色
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </template>
+        </MetaTable>
       </ContentWrap>
     </el-col>
   </el-row>
 
-  <!-- 添加或修改用户对话框 -->
-  <UserForm ref="formRef" @success="getList" />
+  <!-- 用户新增/修改 -->
+  <UserForm ref="formRef" @success="reload" />
   <!-- 用户导入对话框 -->
-  <UserImportForm ref="importFormRef" @success="getList" />
+  <UserImportForm ref="importFormRef" @success="reload" />
   <!-- 分配角色 -->
-  <UserAssignRoleForm ref="assignRoleFormRef" @success="getList" />
+  <UserAssignRoleForm ref="assignRoleFormRef" @success="reload" />
 </template>
+
 <script lang="ts" setup>
-import type { UserVO } from '@ui-kit/system-services/system/user'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict';
-import { checkPermi } from "@ui-kit/host";
-import { dateFormatter } from "@zjarlin/ui-foundation/time/format-time";
-import download from "@zjarlin/ui-foundation/file/download";
-import { CommonStatusEnum } from "@zjarlin/ui-foundation/enum/constants";
+import ContentWrap from '@zjarlin/ui-compose/content-wrap'
+import MetaTable from '@zjarlin/runtime-crud-ui/MetaTable.vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { UserService } from '@zjarlin/system-user-ui/shared'
+import type { UserVO } from '@zjarlin/system-user-ui/shared'
+import { checkPermi } from '@zjarlin/ui-ports/host'
+import download from '@zjarlin/ui-foundation/file/download'
+import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 
-import UserForm from "./UserForm.vue";
-import UserImportForm from "./UserImportForm.vue";
-import UserAssignRoleForm from "./UserAssignRoleForm.vue";
-import DeptTree from "./DeptTree.vue";
+import UserForm from './UserForm.vue'
+import UserImportForm from './UserImportForm.vue'
+import UserAssignRoleForm from './UserAssignRoleForm.vue'
+import DeptTree from './DeptTree.vue'
 
-const { user } = resolveSystemServices()
+defineOptions({ name: 'SystemUser' })
 
-defineOptions({ name: "SystemUser" });
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const user = useService(UserService)
+const message = useMessage()
+const { t } = useI18n()
 
-const message = useMessage(); // 消息弹窗
-const { t } = useI18n(); // 国际化
+const tableRef = ref<InstanceType<typeof MetaTable>>()
+const reload = () => tableRef.value?.reload()
 
-const loading = ref(true); // 列表的加载中
-const total = ref(0); // 列表的总页数
-const list = ref([]); // 列表的数
-const queryParams = reactive({
-  pageNo: 1,
-  pageSize: 10,
-  username: undefined,
-  mobile: undefined,
-  status: undefined,
-  deptId: undefined,
-  createTime: [],
-});
-const queryFormRef = ref(); // 搜索的表单
+// runtime-crud 的 long 列回的是字符串，开关的取值也必须是字符串，否则 `===` 匹配不到。
+const ENABLE = String(CommonStatusEnum.ENABLE)
+const DISABLE = String(CommonStatusEnum.DISABLE)
 
-/** 查询列表 */
-const getList = async () => {
-  loading.value = true;
-  try {
-    const data = await user.getUserPage(queryParams);
-    list.value = data.list;
-    total.value = Number(data.total ?? 0);
-  } finally {
-    loading.value = false;
-  }
-};
+/**
+ * 部门树选中的范围：只进列表查询，不进新增体。
+ *
+ * 新增用户属于哪些部门由 `UserForm` 的 `deptIds` 决定；这里只是「现在看哪些行」。
+ * 值通过 `MetaTable` 的 `filter` 交给控制器，部门子树展开在运行期 CRUD 的
+ * `option.relationFilters` 里完成 —— 页面不拼 `deptId` 查询串。
+ */
+const selectedDeptId = ref<string | number | undefined>()
+const deptFilter = computed<Record<string, unknown>>(() =>
+  selectedDeptId.value === undefined ? {} : { deptId: selectedDeptId.value },
+)
 
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  queryParams.pageNo = 1;
-  getList();
-};
+function handleDeptNodeClick(row: { id?: string | number } | undefined) {
+  selectedDeptId.value = row?.id
+}
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value?.resetFields();
-  handleQuery();
-};
-
-/** 处理部门被点击 */
-const handleDeptNodeClick = async (row: any) => {
-  if (row === undefined) {
-    queryParams.deptId = undefined;
-    await getList();
-  } else {
-    queryParams.deptId = row.id;
-    await getList();
-  }
-};
+/** 表格列口径：登记表达不了的只有「宽度/溢出提示」这类展示细节。 */
+const columnPatch = {
+  username: { showOverflowTooltip: true },
+  nickname: { showOverflowTooltip: true },
+  deptName: { showOverflowTooltip: true },
+  mobile: { showOverflowTooltip: true },
+}
 
 /** 添加/修改操作 */
-const formRef = ref();
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id);
-};
+const formRef = ref<InstanceType<typeof UserForm>>()
+
+/**
+ * 64 位主键从后端回来是十进制字符串。
+ *
+ * 这里**不能** `Number(id)`：19 位雪花号过一遍 `number` 会丢精度，`get` / `delete`
+ * 会指向另一行（浏览器实测：编辑弹窗打开即 `Cannot read properties of null`）。
+ * `as number` 只是兼容既有契约类型；运行期保持字符串原样。
+ */
+const idOf = (value: unknown): number => value as number
+
+const openForm = (type: 'create' | 'update', id?: unknown) => {
+  formRef.value?.open(type, id === undefined ? undefined : idOf(id))
+}
+
+/** 状态开关：确认后走 `PUT /system/user/update-status`；取消时把开关拨回去。 */
+const handleStatusChange = async (row: Record<string, unknown>) => {
+  // Avue 还会用同名列插槽渲染一份行模型不完整（没有 id / username）的表格骨架；
+  // 那里的开关也会发 change。没有主键/账号的一律不当作真实用户操作。
+  if (row?.['id'] === undefined || row?.['id'] === null
+    || typeof row?.['username'] !== 'string' || row['username'] === '') return
+  const next = String(row['status'])
+  if (next !== ENABLE && next !== DISABLE) return
+  const text = next === ENABLE ? '启用' : '停用'
+  try {
+    await message.confirm('确认要"' + text + '""' + String(row['username'] ?? '') + '"用户吗?')
+    await user.updateUserStatus(idOf(row['id']), Number(next))
+    await reload()
+  } catch {
+    row['status'] = next === ENABLE ? DISABLE : ENABLE
+  }
+}
 
 /** 用户导入 */
-const importFormRef = ref();
+const importFormRef = ref<InstanceType<typeof UserImportForm>>()
 const handleImport = () => {
-  importFormRef.value.open();
-};
-
-/** 修改用户状态 */
-const handleStatusChange = async (row: UserVO) => {
-  try {
-    // 修改状态的二次确认
-    const text = row.status === CommonStatusEnum.ENABLE ? "启用" : "停用";
-    await message.confirm('确认要"' + text + '""' + row.username + '"用户吗?');
-    // 发起修改状态
-    await user.updateUserStatus(row.id, row.status);
-    // 刷新列表
-    await getList();
-  } catch {
-    // 取消后，进行恢复按钮
-    row.status =
-      row.status === CommonStatusEnum.ENABLE
-        ? CommonStatusEnum.DISABLE
-        : CommonStatusEnum.ENABLE;
-  }
-};
+  importFormRef.value?.open()
+}
 
 /** 导出按钮操作 */
-const exportLoading = ref(false);
-const handleExport = async () => {
+const exportLoading = ref(false)
+const handleExport = async (rawSearch: Record<string, unknown>) => {
   try {
-    // 导出的二次确认
-    await message.exportConfirm();
-    // 发起导出
-    exportLoading.value = true;
-    const data = await user.exportUser(queryParams);
-    download.excel(data, "用户数据.xls");
+    await message.exportConfirm()
+    exportLoading.value = true
+    // 导出端点认业务参数名（`username` / `mobile`），不是查询栏翻译后的
+    // `username__like`；部门范围与列表当前选中的树节点保持一致。
+    const data = await user.exportUser({ ...rawSearch, ...deptFilter.value })
+    download.excel(data, '用户数据.xls')
   } catch {
+    // 用户取消导出或请求失败都由 message / 传输层提示，这里只负责释放按钮。
   } finally {
-    exportLoading.value = false;
+    exportLoading.value = false
   }
-};
+}
 
 /** 操作分发 */
-const handleCommand = (command: string, row: UserVO) => {
+const handleCommand = (command: string, row: Record<string, unknown>) => {
   switch (command) {
-    case "handleResetPwd":
-      handleResetPwd(row);
-      break;
-    case "handleRole":
-      handleRole(row);
-      break;
+    case 'handleResetPwd':
+      void handleResetPwd(row)
+      break
+    case 'handleRole':
+      handleRole(row)
+      break
     default:
-      break;
+      break
   }
-};
+}
 
 /** 删除按钮操作 */
-const handleDelete = async (id: number) => {
+const handleDelete = async (id: unknown) => {
   try {
-    // 删除的二次确认
-    await message.delConfirm();
-    // 发起删除
-    await user.deleteUser(id);
-    message.success(t("common.delSuccess"));
-    // 刷新列表
-    await getList();
-  } catch {}
-};
+    await message.delConfirm()
+    await user.deleteUser(idOf(id))
+    message.success(t('common.delSuccess'))
+    await reload()
+  } catch {
+    // 取消或失败由 message / 传输层提示。
+  }
+}
 
-/** 批量删除按钮操作 */
-const checkedIds = ref<number[]>([]);
-const handleRowCheckboxChange = (rows: UserVO[]) => {
-  checkedIds.value = rows.map((row) => row.id);
-};
-
-const handleDeleteBatch = async () => {
+/** 批量删除：勾选行由 `MetaTable` 的 `selection` + `#toolbar` 作用域提供。 */
+const handleDeleteBatch = async (
+  selected: Record<string, unknown>[],
+  refresh: () => Promise<void>,
+) => {
+  const ids = selected
+    .map((row) => row['id'])
+    .filter((id): id is string | number => id !== undefined && id !== null)
+  if (ids.length === 0) return
   try {
-    // 删除的二次确认
-    await message.delConfirm();
-    // 发起批量删除
-    await user.deleteUserList(checkedIds.value);
-    message.success(t("common.delSuccess"));
-    // 刷新列表
-    await getList();
-  } catch {}
-};
+    await message.delConfirm()
+    await user.deleteUserList(ids.map(idOf))
+    message.success(t('common.delSuccess'))
+    await refresh()
+  } catch {
+    // 同上：取消或失败不在这里重复提示。
+  }
+}
 
 /** 重置密码 */
-const handleResetPwd = async (row: UserVO) => {
+const handleResetPwd = async (row: Record<string, unknown>) => {
   try {
-    // 重置的二次确认
+    const username = String(row['username'] ?? '')
     const result = await message.prompt(
-      '请输入"' + row.username + '"的新密码',
-      t("common.reminder"),
-    );
-    const password = result.value;
-    // 发起重置
-    await user.resetUserPassword(row.id, password);
-    message.success("修改成功，新密码是：" + password);
-  } catch {}
-};
+      '请输入"' + username + '"的新密码',
+      t('common.reminder'),
+    )
+    const password = result.value
+    await user.resetUserPassword(idOf(row['id']), password)
+    message.success('修改成功，新密码是：' + password)
+  } catch {
+    // 取消或失败由 message / 传输层提示。
+  }
+}
 
 /** 分配角色 */
-const assignRoleFormRef = ref();
-const handleRole = (row: UserVO) => {
-  assignRoleFormRef.value.open(row);
-};
-
-/** 初始化 */
-onMounted(() => {
-  getList();
-});
+const assignRoleFormRef = ref<InstanceType<typeof UserAssignRoleForm>>()
+const handleRole = (row: Record<string, unknown>) => {
+  assignRoleFormRef.value?.open(row as unknown as UserVO)
+}
 </script>

@@ -102,17 +102,21 @@ const TRANSPORT_SIZE_BIT = 0x03
  * `DBB/DBW/DBD/DBX` 只是可读性后缀，**都按起始字节 + 位号**落到同一个结构上：
  * 宽度由调用方的 `dataType` 决定，地址只回答「从哪开始」。
  *
- * 机型前缀 `model=S1500;`，缺省用 `defaultModel`（`siemens-s7` → S1200，
- * `siemens-s7-200smart` → S200Smart）。机型必须是已知值，否则现场敲错一个字母
- * 会静默按错机型解释字符串头，宁可直接报错。
+ * 机型前缀 `model=S1500;`，缺省用连接级 `model`（合并后只有一个驱动
+ * `siemens-s7-200smart`，驱动缺省机型是 S200Smart；S1200/1500/300/400 由连接参数
+ * `model` 指定）。机型必须是已知值，否则现场敲错一个字母会静默按错机型解释字符串头，
+ * 宁可直接报错。
  */
 export function parseSiemensAddress(
   raw: string,
   defaults: PlcAddressDefaults = {},
-  defaultModel: SiemensModel = "S1200",
-  protocol = "siemens-s7",
+  defaultModel: SiemensModel = "S200Smart",
+  protocol = "siemens-s7-200smart",
 ): PlcAddress {
-  const { rest, model } = parseModelPrefix(raw, defaultModel)
+  // 连接级 `model` 通过 PlcAddressDefaults 传进来；地址前缀仍然逐点优先。
+  const fallbackModel =
+    typeof defaults.model === "string" ? toModel(raw, defaults.model) : defaultModel
+  const { rest, model } = parseModelPrefix(raw, fallbackModel)
   // 上游整串转大写，`db1.dbw0` 这种写法在现场点表里很常见，不能只认大写。
   const text = rest.trim().toUpperCase()
   if (text.length === 0) throw invalidAddress(raw, "地址为空")
@@ -219,11 +223,24 @@ function toModel(raw: string, value: string): SiemensModel {
   throw invalidAddress(raw, `未知机型 model=${value}，可用：${SIEMENS_MODELS.join(" / ")}`)
 }
 
-/** 会话实际使用的机型：地址前缀优先，其次驱动默认值。 */
+/** 会话实际使用的机型：地址前缀优先，其次连接级 model / 驱动默认值。 */
 function modelOf(address: PlcAddress, fallback: SiemensModel): SiemensModel {
   const fromAddress = address.options?.model
   if (typeof fromAddress !== "string") return fallback
   return toModel(address.raw, fromAddress)
+}
+
+/** 连接参数 `model` → 机型；大小写归一，非法值落回驱动缺省（URI 层已先校验）。 */
+function modelParam(
+  value: string | number | boolean | undefined,
+  fallback: SiemensModel,
+): SiemensModel {
+  if (typeof value !== "string") return fallback
+  const upper = value.trim().toUpperCase()
+  for (const candidate of SIEMENS_MODELS) {
+    if (candidate.toUpperCase() === upper) return candidate
+  }
+  return fallback
 }
 
 /**
@@ -519,7 +536,8 @@ function buildSetupCommunication(messageId: number, pduLength: number): Uint8Arr
 }
 
 interface SiemensSessionOptions {
-  readonly defaultModel: SiemensModel
+  /** 本次会话按哪个 CPU 机型握手；来自连接参数 `model`，缺省 S200Smart。 */
+  readonly model: SiemensModel
   /** 机架号（默认 0）。 */
   readonly rack: number
   /** 槽位号（默认 2 = 1200/1500 的 PG 连接）。 */
@@ -574,7 +592,7 @@ export class SiemensSession implements PlcSession {
     const bits = request.bit
     // 机型这里只用于排障：同一条报文在 200 Smart 与 1200 上的字符串头语义不同，
     // 现场看到读数偏移时，日志里必须能回答「按哪个机型解释的」。
-    const model = modelOf(address, this.options.defaultModel)
+    const model = modelOf(address, this.options.model)
     this.context.log("debug", `[siemens-s7] 读 ${address.raw}`, {
       model,
       area: address.area,
@@ -633,7 +651,7 @@ export class SiemensSession implements PlcSession {
     }
     await this.ensureConnected()
     const address = request.address
-    const model = modelOf(address, this.options.defaultModel)
+    const model = modelOf(address, this.options.model)
     this.context.log("debug", `[siemens-s7] 写 ${address.raw}`, {
       model,
       bytes: payloadBytes.length,
@@ -680,7 +698,7 @@ export class SiemensSession implements PlcSession {
 
   /** 两步握手。任一步的传输/格式失败都收敛成 CONNECT_FAILED，设备拒绝则原样抛 DEVICE_ERROR。 */
   private async handshake(): Promise<void> {
-    const pduLength = this.options.pduSize ?? requestedPduLength(this.options.defaultModel)
+    const pduLength = this.options.pduSize ?? requestedPduLength(this.options.model)
     try {
       const cc = await this.exchange(
         buildConnectionRequest(this.options.rack, this.options.slot),
@@ -703,7 +721,7 @@ export class SiemensSession implements PlcSession {
       )
       parseS7Response(setup, "Setup Communication", setupId, S7_FUNCTION_SETUP)
       this.context.log("info", "[siemens-s7] 握手完成", {
-        model: this.options.defaultModel,
+        model: this.options.model,
         rack: this.options.rack,
         slot: this.options.slot,
         pduLength,
@@ -725,7 +743,7 @@ export class SiemensSession implements PlcSession {
       if (keep.has(info.code)) throw info
       throw new PlcError({
         code: "CONNECT_FAILED",
-        message: `S7 握手失败（机型 ${this.options.defaultModel}）：${info.message}`,
+        message: `S7 握手失败（机型 ${this.options.model}）：${info.message}`,
         cause: error,
       })
     }
@@ -762,6 +780,19 @@ const SIEMENS_CONNECTION_PARAMETERS: readonly PlcParameterSpec[] = [
     description: "目标 TSAP 的低 3 位；S7-1200/1500 是 2，S7-300 常是 2，S7-400 多为 3。",
   },
   {
+    // CPU 机型是**连接级**默认值：Setup Communication 按它选 240 / 480。
+    // 地址前缀 `model=S1500;` 仍可逐点覆盖；两处都叫 model，语义都是“按哪个机型解释”。
+    // 合并驱动后不再用协议名区分机型（`siemens-s7` / `siemens-s7-200smart` → 一个协议），
+    // 现场升级时由迁移给旧 siemens-s7 连接补 model=S1200，保持原来的握手 PDU。
+    name: "model",
+    aliases: ["plc-type", "plctype", "cpu"],
+    title: "CPU 机型",
+    kind: "enum",
+    values: SIEMENS_MODELS,
+    default: "S200Smart",
+    description: "决定 Setup Communication 请求的 PDU 长度；地址前缀 model=S1500; 可逐点覆盖。",
+  },
+  {
     name: "pdu-size",
     aliases: ["pdu-length", "cotp.pdu-size"],
     title: "请求 PDU 长度",
@@ -778,8 +809,8 @@ const SIEMENS_CONNECTION_PARAMETERS: readonly PlcParameterSpec[] = [
 /**
  * S7 不适用的连接级通用参数：见 `createSiemensDriver()` 里的说明。
  *
- * 放在模块级常量而不是内联数组：`siemens-s7` 与 `siemens-s7-200smart` 共用同一份声明，
- * 两处各写一遍迟早只改一处（`siemens-s7-200smart` 就是新增第二个驱动时漏声明的那类位置）。
+ * 放在模块级常量而不是内联数组：S7 只有一个驱动，但将来新增机型或通用参数时，
+ * 排除清单与参数表必须继续共用同一份声明。
  */
 const SIEMENS_CONNECTION_PARAMETER_EXCLUSIONS: readonly string[] = ["zero-based", "byte-order"]
 
@@ -792,8 +823,9 @@ export interface SiemensDriverOptions {
 /**
  * 造一个 S7 驱动。
  *
- * `siemens-s7` 与 `siemens-s7-200smart` 的差异只有「机型默认值」
- * （影响 Setup 里请求的 PDU 长度与字符串头长度），所以共用一份会话代码。
+ * 合并后只有一个协议 `siemens-s7-200smart`：机型（S200Smart / S1200 / …）是
+ * **连接参数** `model`，不再是第二个协议名。协议名保留历史后缀，是为了让已落库的
+ * 连接、组件与地址转换不需要换一套身份；历史 `s7` / `siemens-s7` 由别名归一到它。
  */
 export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
   return {
@@ -827,8 +859,10 @@ export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
       const rack = intParam(params["rack"], 0)
       const slot = intParam(params["slot"], 2)
       const pduSize = intParam(params["pdu-size"], Number.NaN)
+      // 连接参数 `model` 在 URI/扁平入口都已按枚举校验过；这里仍做一次大小写归一，
+      // 让直接调用库的测试与脚本也拿到同一个机型，而不是静默落到缺省。
       return new SiemensSession(context, {
-        defaultModel: options.defaultModel,
+        model: modelParam(params["model"], options.defaultModel),
         rack,
         slot,
         pduSize: Number.isNaN(pduSize) ? undefined : pduSize,
@@ -838,7 +872,8 @@ export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
 }
 
 export const siemensDrivers: readonly PlcDriver[] = [
-  createSiemensDriver({ protocol: "siemens-s7", defaultModel: "S1200", defaultPort: 102 }),
+  // 只保留一个 S7 驱动：机型由连接参数 `model` 选择，不再用协议名区分。
+  // 旧名 `siemens-s7` / `s7` 等全部由 `shared/uri.ts` 的别名表归一到这个协议。
   createSiemensDriver({
     protocol: "siemens-s7-200smart",
     defaultModel: "S200Smart",

@@ -22,9 +22,10 @@
     "@deepseek-ai/cordis": "^4.1.0",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
-    "vue": "^3.5.0",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "vue": "^3.5.0"
   }
 }

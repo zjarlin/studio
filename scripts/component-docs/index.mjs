@@ -35,6 +35,16 @@ export const COMPONENT_DIRS = [
   'packages/common/components/finder',
   // 驾驶舱槽位：组件住在 `frontend/components/<name>/`，与 ui-kit 同一布局。
   'packages/common/components/large-screen-cockpit/frontend/components',
+  // ui-kit 组件拆分后的功能包。每包只放一类组件，文档与截图必须跟着源码走。
+  'packages/common/components/ui-icon/frontend',
+  'packages/common/components/ui-overlay/frontend',
+  'packages/common/components/ui-uploader/frontend',
+  'packages/common/components/ui-editor/frontend',
+  'packages/common/components/ui-map-picker/frontend',
+  'packages/common/components/ui-compose/frontend/components',
+  'packages/common/infra-ui/ui-data-view/frontend',
+  'packages/common/infra-ui/ui-form-kit/frontend',
+  'packages/common/infra-ui/navigation/frontend/components',
   // 领域包里的组件：`DictTag` / `DictSelect` 从 ui-kit 搬到字典域后，文档与截图跟着实现走，
   // 就必须继续被这条门禁盯着 —— 否则「搬走即失守」，下次改它没人发现文档腐化。
   'packages/system/system-dict/frontend/components'
@@ -74,6 +84,7 @@ const isGroupDir = (dir) =>
 function collectUnits(base) {
   const units = []
   for (const name of entriesOf(base)) {
+    if (name === 'types' || name === 'assets') continue
     const dir = join(base, name)
     if (!isDir(dir)) continue
     if (hasSource(dir)) {
@@ -103,7 +114,7 @@ function componentUnits(studioRoot) {
     // ui-kit 的 components/ 下一层是组件或分组；另外两个目录本身就是组件包。
     // 用 endsWith 而不是 includes：`packages/common/components/icon-rail` 也含 `/components`，
     // 按 includes 判会把独立组件包当成「组件容器」，进去找它下面的组件目录（一个也找不到）。
-    if (rel.endsWith('/components')) units.push(...collectUnits(base))
+    if (rel.endsWith('/components') || rel.endsWith('/frontend')) units.push(...collectUnits(base))
     else units.push(base)
   }
   return units
@@ -185,10 +196,12 @@ export function checkLinks(dir, problems = []) {
 export function checkIndexes(studioRoot, problems = []) {
   for (const rel of COMPONENT_DIRS) {
     const base = join(studioRoot, rel)
-    if (!isDir(base) || !rel.endsWith('/components')) continue
+    if (!isDir(base) || (!rel.endsWith('/components') && !rel.endsWith('/frontend'))) continue
     // 包级 README 在 `frontend/` 的上一层：components 目录位于
     // `<pkg>/frontend/components/`，索引在 `<pkg>/README.md`。
-    const indexFile = join(studioRoot, rel, '../../README.md')
+    const indexFile = rel.endsWith('/frontend')
+      ? join(studioRoot, rel, '../README.md')
+      : join(studioRoot, rel, '../../README.md')
     if (!existsSync(indexFile)) {
       problems.push(`缺少包级 README（${relative(studioRoot, indexFile)}），组件索引无从登记`)
       continue

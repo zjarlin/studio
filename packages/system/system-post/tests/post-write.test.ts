@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PostReadService, PostWriteService } from '../backend/index.ts'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import {
   insertPostContract,
   insertUserPost,

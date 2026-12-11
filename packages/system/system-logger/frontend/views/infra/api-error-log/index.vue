@@ -141,15 +141,16 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ApiErrorLogService } from '@zjarlin/system-logger-ui/shared'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
 import download from '@zjarlin/ui-foundation/file/download'
 import ApiErrorLogDetail from './ApiErrorLogDetail.vue'
-import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/api-error-log'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { ApiErrorLogVO } from '@zjarlin/system-logger-ui/shared'
 import { InfraApiErrorLogProcessStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { apiErrorLog } = resolveSystemServices()
+const apiErrorLog = useService(ApiErrorLogService)
 
 defineOptions({ name: 'InfraApiErrorLog' })
 
@@ -157,7 +158,7 @@ const message = useMessage() // 消息弹窗
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<ApiErrorLogVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,

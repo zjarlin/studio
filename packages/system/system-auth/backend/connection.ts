@@ -1,7 +1,7 @@
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 
 /**
- * 本包需要的 `grm-db`（ts-grm）连接面。
+ * 本包需要的 `tgm-ext`（ts-grm）连接面。
  *
  * 收窄成 `Pick` 而不是收整个 `Db`：`writes()` / `registerModels()` / `useDriver()`
  * 出现在签名上就会有人「顺手」在认证里再建一个模型或换一次驱动 —— 认证只该读写
@@ -13,7 +13,7 @@ import type { Db } from '@zjarlin/grm-db/backend'
  * | --- | --- |
  * | `queries` | 有模型的表（`system_users` / `system_role` / `system_dept` / `system_post` / `system_menu`） |
  * | `selects` | 四张复合主键边表（`system_user_role` / `system_user_dept` / `system_user_post` / `role_menu_mapping`），它们建不出 ts-grm 模型 |
- * | `connection` / `client` / `modelNamed` | 个人中心改资料 / 改密码两处「按主键改几列」走 `@zjarlin/grm-db` 的 `saveNamed`（上游 `SqlClient.save` 的过渡实现），这三项是它的入口面 |
+ * | `connection` / `client` / `modelNamed` | 个人中心改资料 / 改密码两处「按主键改几列」走 `@zjarlin/tgm-ext` 的 `saveNamed`（上游 `SqlClient.save` 的过渡实现），这三项是它的入口面 |
  * | `queriesIn` / `updatesIn` | 管理员口令门禁的事务内复读与乐观锁写（**不**走 `save`：它是按 `username` + 摘要的乐观锁条件更新） |
  * | `transaction` | 门禁的「事务内再读一次 → 按条件写」 |
  *

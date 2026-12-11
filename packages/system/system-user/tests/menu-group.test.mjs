@@ -5,7 +5,7 @@ import {
   absoluteMenuPath,
   applyGroupToDefinition,
   directoryTreeOf
-} from '../frontend/components/sidebar-menu-host/menu-group.mjs'
+} from '../frontend/components/sidebar-menu-admin-layer/menu-group.mjs'
 
 // 上级只认绝对路径（2026-12-01）。旧实现写的是目录中文名，两个实测缺陷：
 // 目录改名后所有资源掉回缺省目录；找不到目录时自建占位、path 取第一个遍历到的

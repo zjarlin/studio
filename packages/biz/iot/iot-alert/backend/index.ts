@@ -59,9 +59,10 @@ export type { NotifyChannelSender, SendResult } from './service/notify-channel-s
 export type { DeliveryPlan } from './service/delivery-repository.ts'
 export { alertSql } from './sql.ts'
 export type { AlertBindings, AlertSql } from './sql.ts'
-// 真投递版发送器与它的 WS 端口：宿主从 `@zjarlin/iot-alert-ui/backend` 取这两个符号，
-// 在 HostPorts 阶段 `DefaultNotifyChannelSender.setDelegate(new RuntimeNotifyChannelSender(...))`；
-// holder 在 HostPorts 阶段建好、HostServer 建好 AlarmSocketHub 后 setHub() 回填。
+// 真投递版发送器与它的 WS 端口：两者都由包内 `@Single` 注册（`RuntimeNotifyChannelSender`
+// 注入 `GRM_DB` + `NOTIFY_SOCKET_PORT`），宿主只做
+// `DefaultNotifyChannelSender.setDelegate(root.di.get(RuntimeNotifyChannelSender))`；
+// HostServer 建好 AlarmSocketHub 后对同一个 holder `setHub()` 回填。
 export { RuntimeNotifyChannelSender } from './service/runtime-notify-channel-sender.ts'
 export { NOTIFY_SOCKET_PORT, NotifySocketPort } from './service/notify-socket-port.ts'
 export type { NotifySocketTarget } from './service/notify-socket-port.ts'

@@ -46,7 +46,34 @@ Modbus RTU/ASCII 串口连接在接入页当前实例的连接卡里直接编辑
 
 弹窗正文限高落在**非 scoped** 样式里（`.component-wizard-dialog .el-dialog__body`）：`el-dialog` 会 teleport 到 body，它内部的 `__header/__body/__footer` 由 ElDialog 渲染、不带本组件的 scope id，写在 `<style scoped>` 里的同类选择器一条都命中不了。限高用 flex 分配而不是手算 header/footer 像素（手算漏掉 `el-dialog` 的 15vh 顶部外边距，超高内容会把按钮挤出 900px 视口）。浏览器验收 `bun run test:iot-component-wizard` 会塞入超高内容，断言正文出现内部滚动且按钮仍在视口内。
 
-装配交互就是**在组件库表格里打钩**：勾上即装 1 台，数量列改成几就是几台，数量归零等同于取消勾选。产品页是「成套清单」，设备页是「装配」；设备另外用 `ComponentInstances` 只读列出实例与绑定结果（绑定与点位地址都在「接入」页，那里不设第二份实例表），并可用上方「机型与成套清单」把某机型的清单整份套过来。实例键在同一组件键下自动取最小空闲序号（`instance1`、`instance2`），完整点位键仍是 `组件键.实例键.属性键`；增减数量保留前 N 个实例的标识与历史。前端只负责实例序号分配（`componentKeys.mjs`），单测为 `componentKeys.test.mjs`。
+装配交互有四条入口（三条添加/删除 + 一条改台数），**每一条都写在用户会找的位置**：
+
+| 入口 | 语义 | 位置 |
+| --- | --- | --- |
+| 行首勾选框 | 勾选＝装 1 台；取消＝整套移除 | `ComponentCatalogTable` 第一列，表头写「加入」 |
+| 「加入清单」按钮 | 未装配行的显式添加动作（等价于勾选） | 数量列（未装配时） |
+| 行内「从清单移除」 | 整套移除（等价于取消勾选） | 操作列（已装配时） |
+| 数量 stepper | 改台数；减到 0 等同整套移除 | 数量列（已装配时） |
+
+以前只有行首一个没有表头文字的复选框：未装配行数量列只有「—」、已装配行没有删除按钮，数量输入框 `min=1` 又把「减到 0」堵死，现场反馈就是「清单怎么删不了也加不了」。现在数量下限是 0。
+
+删除判据只有一处：`ComponentAssembly.confirmDoomed()`。勾选表的三条（取消勾选 / 减到 0 / 从清单移除）与同页「装配明细」、旧条目表里按台删除的按钮都走它，**只在真的会丢东西时问一句**——被删实例已绑现场连接、或挂着点位/动作/事件映射才弹确认；把 6 台减到 5 台且第 6 台没接线时不打断。（明细表的行内删除以前直接 `remove()`，已绑连接与点位映射会静默消失，这是同一次修复里补上的。）
+
+![组件页：清单与可见的增删入口](./components/docs/01-assembly-list.png)
+
+加入一台后的状态（摘要、装配计数标签、「从清单移除」与未绑定提示）。产品页的计数标签写「已选 N」，
+设备页写「已装配 N」——产品描述的是型号，说「已装配」会让人以为现场已经装好：
+
+![组件页：加入一台之后](./components/docs/02-assembly-selected.png)
+
+产品页的同一张表（标题是「成套清单」；产品只描述型号，所以没有机型选择、没有拷贝栏、
+也没有现场连接——地址与凭据都在设备的「接入」页）：
+
+![产品页：成套清单](./components/docs/03-product-bom.png)
+
+产品页是「成套清单」，设备页是「装配」；设备另外用 `ComponentInstances` 只读列出实例与绑定结果（绑定与点位地址都在「接入」页，那里不设第二份实例表），并可用上方「机型与成套清单」把某机型的清单整份套过来。实例键在同一组件键下自动取最小空闲序号（`instance1`、`instance2`），完整点位键仍是 `组件键.实例键.属性键`；增减数量保留前 N 个实例的标识与历史。前端只负责实例序号分配（`componentKeys.mjs`），单测为 `componentKeys.test.mjs`。
+
+页面顶部的「组件库」按钮直接打开 `ComponentLibraryDrawer`（新建 / 编辑 / 删除组件），关闭抽屉后自动重取组件表 —— 在抽屉里新建的组件不必刷新整页就能勾选。搜索框仍是本地过滤（`entries` 来自一次 `list()`），摘要标签显示「已选 N 种 · 共 M 台」。
 
 单体资产（没有子设备）不需要组件：本体协议与点位直接写在「模型」页的「本体协议」，点位键不带前缀。
 
@@ -57,11 +84,15 @@ Modbus RTU/ASCII 串口连接在接入页当前实例的连接卡里直接编辑
 AG Grid 高度注意：`.ag-root-wrapper` 自带 `height:100%`，宿主 `.thing-model-grid` 必须是**可解析的确定高度**。
 在「弹窗 → 页签 → 网格」的嵌套 flex 里，若宿主高度只由 flex 分配，百分比会退化为 auto，wrapper 塌缩到 2px（只剩边框），
 表现为「属性 (8) 计数正常但表格空白」。因此 `ThingModelGrid` 把宿主做成 flex 纵向容器、wrapper 用 `flex:1 1 auto;height:auto` 撑开，
-并保留 320px 最小可用高度；页签内容区空间不足时滚动（`overflow:auto`），不再裁掉表格。回归用例：`node ui/scripts/thing-model-grid.e2e.mjs`。
+并保留 320px 最小可用高度；页签内容区空间不足时滚动（`overflow:auto`），不再裁掉表格。回归用例：`cd studio/packages/biz/iot/iot-device && bun test tests/agGridWiring.test.mjs`（模块注册 / 行对象不被深拷贝 / legacy 主题三条接线约束）。
 
-AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预览` 等派生展示必须在 `commit()` 里显式刷新，不能依赖 computed；`rowData` 按引用比较，增删与上移/下移必须整体替换数组；替换 `rowData` 会清空选中，需在 `@row-data-updated` 时按行对象恢复选择；不要设置 `getRowId`（配合 `resetRowDataOnUpdate` 会清空选中，单独使用则重排不生效）。
+AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预览` 等派生展示必须在 `commit()` 里显式刷新，不能依赖 computed；增删与上移/下移必须整体替换数组；替换 `rowData` 会清空选中，需在 `@row-data-updated` 时按行对象恢复选择；不要设置 `getRowId`（配合 `resetRowDataOnUpdate` 会清空选中，单独使用则重排不生效）。
 
+AG Grid 33+ 的两个静默坑（2026-12 实测，升级 `ag-grid-community` 到 36.3.0 后连中两条）：
 
+- **模块必须注册**：社区功能已拆成模块，不注册不报错、只是不生效。症状是表格照常渲染，但双击/F2 进不了编辑、行选择与 `refreshCells()` 静默失灵，控制台只有 `AG Grid: error #200 ... moduleName=RowSelection/RenderApi`。`thing-model/agGridSetup.ts` 统一注册 `AllCommunityModule`，并由 `ThingModelGrid.vue` 以副作用 import 引入。
+- **`row-data` 属性会被深拷贝**：`ag-grid-vue3` 33+ 把普通对象行克隆一份再交给网格，网格里编辑的是副本，`rows` 与物模型文档拿不到改动（症状：能输入、保存后丢失、名称改了标识不刷新）。`ThingModelGrid` 因此不绑定 `:row-data`，而是在 `@grid-ready` 与行数组替换时调用 `api.setGridOption('rowData', toRaw(rows))`，让网格与调用方共享同一批行对象。
+- 同时引入了 `ag-grid.css` 与 `ag-theme-quartz.css` 时，还要给组件加 `theme="legacy"`，否则 v33 起默认的 Theming API 与旧 CSS 并存（`AG Grid: error #239`）。
 
 设备控制使用 `/write`、`/invoke`。网络错误后保留操作请求标识，禁止自动重发为新请求。模型按 WoT TM 导入、发布新版本和导出。
 
@@ -104,7 +135,7 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 
 旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
 
-验证入口：`bun run --cwd studio/packages/biz/iot/iot-device test`（纯逻辑：`instanceScope` / `connectionValidation` / `productTemplate` / `assemblyCopy` / `i18nKeys` / `protocolCascader`）、`node ui/scripts/iot-assembly-copy/verify.mjs`（浏览器：真实 `CopyFromDevice.vue` 与页面入口）、`node ui/scripts/iot-component-wizard/verify.mjs`（浏览器：真实 `ComponentWizard.vue`；新建第一步走完整的「选族 → 选系列」，并断言同族两条都在）。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。
+验证入口：`bun run --cwd studio/packages/biz/iot/iot-device test`（纯逻辑：`instanceScope` / `connectionValidation` / `productTemplate` / `assemblyCopy` / `i18nKeys` / `protocolCascader`）、`node ui/scripts/iot-assembly-copy/verify.mjs`（浏览器：真实 `CopyFromDevice.vue` 与页面入口）、`node ui/scripts/iot-assembly-list/verify.mjs`（浏览器：成套清单四条增删入口、确认判据与产品页差异，14 条断言）、`node ui/scripts/iot-component-wizard/verify.mjs`（浏览器：真实 `ComponentWizard.vue`；新建第一步走完整的「选族 → 选系列」，并断言同族两条都在；S7 合并后该族只有一条，Modbus 用它守分组）。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。
 
 ### 协议选择的形态
 
@@ -112,7 +143,7 @@ AG Grid 集成注意：网格直接改写传入的原始行对象，`发布预�
 第一级点开不写值。族表不在本包：`@zjarlin/plc4x-ts/shared` 的 `PLC_PROTOCOL_FAMILIES`
 （Modbus / Siemens S7 / Mitsubishi MC / Omron FINS / GE SRTP，外加未登记协议的「其他协议」），
 `authoring/protocolCascader.ts` 只把驱动目录投影成选项树并汇总搜索文本（族名中英两套 / 协议名 /
-驱动 id / 传输 / 能力词与其中文译名，所以按 `s7-200smart`、`plc4x:s7`、`订阅` 都搜得到）。
+驱动 id / 传输 / 能力词与其中文译名，所以按 `s7-200smart`、`plc4x:siemens-s7-200smart`、`订阅` 都搜得到）。
 候选行只显示**系列名**：选协议这一步只回答「哪一族、哪一档」，传输与「读取 / 写入 / 订阅」
 这类能力词属于使用协议时才关心的信息，只进搜索文本、不上屏。
 族与族内成员的先后都由族表决定，页面不排序：驱动目录是 `code` 字母序的，照搬会把 `ASCII`

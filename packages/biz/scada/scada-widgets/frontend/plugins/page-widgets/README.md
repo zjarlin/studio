@@ -125,7 +125,11 @@ iot-platform 的参考实现见 `scada-runtime/frontend/project-assets/pageDataP
 - 筛选栏：`filterCategorySource`（`product`/`device`/`none`）、`filterKeywordPlaceholder`、`showFilterCategory`、`showFilterKeyword`、`showFilterManage`、`filterManageAction`、`filterDebounce`（详见上节）。
 - 布局里的筛选行默认**不出现**：`page-crud-layout` / `page-split-layout` 要打开 `showFilter: true` 才会渲染筛选行，既有画面不会因为升级多一行。
 - 联动：源控件 `binds`（`{ port, to, input, map }`）；表格与查询栏另有 `metaRules`（命中时替换自身渲染的列/查询字段）。见下节「控件间联动」。
-- 资产表单：`source`、`title`；运行时用 Element Plus 弹窗、表单和栅格，宽屏两列，窄屏一列。
+- 资产表单：`source`、`title`、`requiredOnly`；运行时用 Element Plus 弹窗、表单和栅格，宽屏两列，窄屏一列。
+  `requiredOnly: true` 时登记 `rules[].required === true` 的字段留在主区并带红星，其余字段收进
+  「展开更多字段（n）」折叠区，点一下即可展开填写（不删除字段）；默认 `false` 保持整表平铺。
+  折叠只影响渲染分组：默认值、校验与提交体始终按全量字段算，展开后填的非必填值会随保存提交；
+  校验失败落在折叠区时会自动展开。部门、岗位等表单不配就不受影响。
   `data.form` 提供打开状态、初值、保存状态与服务端错误。表单按新增和编辑各自的字段显隐与禁用位执行；
   保存只写可编辑字段，空数字、日期、枚举按 `null` 提交。资源登记可以声明 `emptyValue: null`，也可以用
   `writeProp` 指明定制业务写路径收取的字段名（例如租户套餐的读列 `packageId`、写字段 `tenantPackageId`）。

@@ -201,14 +201,15 @@
 <script lang="ts" setup>
 
 
+import { NoticeService } from '@zjarlin/system-message-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
 import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
-import { NOTICE_LEVEL_OPTIONS, NOTICE_PUBLISH_STATUS_OPTIONS } from '@ui-kit/system-services/system/notice'
-import type { NoticeReadStatsVO, NoticeRowVO, NoticeVO } from '@ui-kit/system-services/system/notice'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { NOTICE_LEVEL_OPTIONS, NOTICE_PUBLISH_STATUS_OPTIONS } from '@zjarlin/system-message-ui/shared'
+import type { NoticeReadStatsVO, NoticeRowVO, NoticeVO } from '@zjarlin/system-message-ui/shared'
 import NoticeForm from './NoticeForm.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { notice: noticeService } = resolveSystemServices()
+const noticeService = useService(NoticeService)
 
 defineOptions({ name: 'SystemNotice' })
 

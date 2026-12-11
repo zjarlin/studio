@@ -13,7 +13,7 @@ import {
   readBuildConfiguration,
   resolveRuntimeConfigUrl,
   validateLoginConfiguration
-} from '../frontend/index.ts'
+} from '../frontend/app-config/index.ts'
 
 const build = {
   appId: 'application',
@@ -82,7 +82,7 @@ test('归一化只认白名单里的键，多余字段与脏类型全部落回�
 })
 
 test('标题的空串视为「没配」，回落到构建期默认值（应用身份不许写进种子）', async () => {
-  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  const { createConfigurationCenter } = await import('../frontend/app-config/index.ts')
   // 三种「后端没给标题」的形状：空串（种子行被清空后的真实形状）、全空、纯空白。
   // 回落目标必须是构建期默认值 —— 也就是仓库根 .env 的 `APP_TITLE`。
   for (const remote of [{ title: '' }, {}, { title: '   ' }]) {
@@ -126,7 +126,7 @@ test('带归一化器的键走各自逻辑，不会被浅拷贝冲掉嵌套默�
 })
 
 test('配置接口失败时不抛错，保持默认值与 fallback 来源', async () => {
-  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  const { createConfigurationCenter } = await import('../frontend/app-config/index.ts')
   const center = createConfigurationCenter({
     build,
     defaults: { title: '默认标题' },
@@ -141,7 +141,7 @@ test('配置接口失败时不抛错，保持默认值与 fallback 来源', asyn
 })
 
 test('配置接口成功时使用远端值，并接受平台包络与裸对象两种形状', async () => {
-  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  const { createConfigurationCenter } = await import('../frontend/app-config/index.ts')
   const envelope = createConfigurationCenter({
     build,
     defaults: { title: '默认标题' },
@@ -161,7 +161,7 @@ test('配置接口成功时使用远端值，并接受平台包络与裸对象�
 })
 
 test('非 2xx 与超时都按失败处理', async () => {
-  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  const { createConfigurationCenter } = await import('../frontend/app-config/index.ts')
   const failed = createConfigurationCenter({
     build,
     defaults: { title: 'D' },
@@ -208,7 +208,7 @@ test('没有 code 键的对象按裸配置接受，不误当包络解包', () =>
 })
 
 test('包络 code 非 0 时配置中心落回默认值而不是声称 remote', async () => {
-  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  const { createConfigurationCenter } = await import('../frontend/app-config/index.ts')
   const center = createConfigurationCenter({
     build,
     defaults: { title: '默认标题' },
@@ -269,7 +269,7 @@ test('登录页配置校验：未知字段、错类型、非受支持协议、�
 })
 
 test('登录页归一化器是配置中心内置的：宿主不传 normalizers 也会递归收敛 login 段', async () => {
-  const { createConfigurationCenter } = await import('../frontend/index.ts')
+  const { createConfigurationCenter } = await import('../frontend/app-config/index.ts')
   const center = createConfigurationCenter({
     build,
     defaults: { title: '', login: DEFAULT_LOGIN_CONFIGURATION },

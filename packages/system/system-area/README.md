@@ -98,7 +98,7 @@ const area = root.di.get(AreaService)
   回填结果，**不写库**，是只读查询而不是地区增删改。
 - 列表页没有新增/编辑/删除入口，地区数据不在这个页面维护。
 
-接口来自 `@ui-kit/system-services/system/area`：`getAreaTree()` → `GET /system/area/tree`，
+接口来自本包 `shared` 的 `AreaService`：`getAreaTree()` → `GET /system/area/tree`，
 `getAreaByIp(ip)` → `GET /system/area/get-by-ip`。
 
 ## 装配方式

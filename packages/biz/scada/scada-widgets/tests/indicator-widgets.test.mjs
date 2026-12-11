@@ -4,10 +4,10 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { INDICATOR_WIDGET_CODES, INDICATOR_WIDGETS_PLUGIN as plugin } from '../frontend/plugins/indicator-widgets/index.mjs'
+import { INDICATOR_WIDGET_CODES, INDICATOR_WIDGETS_PLUGIN } from '../frontend/plugins/indicator-widgets/index.mjs'
 import { assertTextLayout, centerOf } from '../frontend/plugins/widget-test-kit.mjs'
 
-const catalog = plugin.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
+const catalog = INDICATOR_WIDGETS_PLUGIN.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
 const byId = new Map(catalog.map(symbol => [symbol.id, symbol]))
 const partsOf = (code, config = {}) => {
     const resolved = resolveSymbolParts(byId.get(code), config)
@@ -21,10 +21,10 @@ const litShells = (parts, fill) => parts.filter(part => part.fill === fill && pa
 const fillCount = (parts, fill) => parts.filter(part => part.fill === fill).length
 
 test('26 个指示灯图元编码唯一，分类、端口与参数声明齐备', () => {
-    assert.equal(plugin.symbols.length, 26)
-    assert.equal(new Set(plugin.symbols.map(symbol => symbol.id)).size, 26)
-    assert.deepEqual(Object.values(INDICATOR_WIDGET_CODES).sort(), plugin.symbols.map(symbol => symbol.id).sort())
-    for (const symbol of plugin.symbols) {
+    assert.equal(INDICATOR_WIDGETS_PLUGIN.symbols.length, 26)
+    assert.equal(new Set(INDICATOR_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id)).size, 26)
+    assert.deepEqual(Object.values(INDICATOR_WIDGET_CODES).sort(), INDICATOR_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id).sort())
+    for (const symbol of INDICATOR_WIDGETS_PLUGIN.symbols) {
         assert.equal(symbol.category, '指示灯')
         assert.equal(symbol.ports.length, 0)
         assert.ok(symbol.parts.length > 0)
@@ -50,7 +50,7 @@ test('默认模板与静态预览一致，实例覆盖不污染另一实例或�
 })
 
 test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', () => {
-    registerPlugins(plugin)
+    registerPlugins(INDICATOR_WIDGETS_PLUGIN)
     try {
         const config = normalizeSymbolConfig(INDICATOR_WIDGET_CODES.tower, { red: true })
         const reloaded = JSON.parse(JSON.stringify(config))
@@ -60,7 +60,7 @@ test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', (
         assert.match(exportSymbolSvg(INDICATOR_WIDGET_CODES.round, 'idle', catalog), /viewBox="0 0 72 72"/)
         assert.match(exportSymbolSvg(INDICATOR_WIDGET_CODES.panel, 'idle', catalog), /viewBox="0 0 280 140"/)
     } finally {
-        unregisterPlugin(plugin.id)
+        unregisterPlugin(INDICATOR_WIDGETS_PLUGIN.id)
     }
 })
 

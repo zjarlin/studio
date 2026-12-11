@@ -1,0 +1,22 @@
+{
+  // 高德 JSAPI 2.0 的运行时对象由 loader 注入，没有可用的完整类型包；
+  // Map.vue 的局部桥接保持宽松，独立 typecheck 仍会检查导入、模板与其余显式类型。
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "jsx": "preserve",
+    "jsxImportSource": "vue",
+    "types": ["vite/client"]
+  },
+  "include": ["frontend/**/*.ts", "frontend/**/*.vue", "frontend/**/*.d.ts"],
+  "exclude": ["node_modules", "tests"]
+}

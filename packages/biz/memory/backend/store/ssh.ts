@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * SSH 主机**元数据**。
  *
@@ -148,14 +149,14 @@ export async function listSshHosts(
   userId: string,
 ): Promise<SshHost[]> {
   const b = core.sql.bindings()
-  const { rows } = await session.query<SshRow>(
+  const { rows } = namedResultOf<SshRow>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT ${SELECT_COLUMNS} FROM memory_ssh_hosts
         WHERE tenant_id = ${b.add(tenantId)} AND user_id = ${b.add(userId)}
         ORDER BY alias`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map(hostOf)
 }
 
@@ -168,13 +169,13 @@ async function loadSshHost(
 ): Promise<SshHost> {
   requireId(id)
   const b = core.sql.bindings()
-  const { rows } = await session.query<SshRow>(
+  const { rows } = namedResultOf<SshRow>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT ${SELECT_COLUMNS} FROM memory_ssh_hosts
         WHERE tenant_id = ${b.add(tenantId)} AND user_id = ${b.add(userId)} AND id = ${b.add(id)}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   return hostOf(row)
@@ -205,7 +206,7 @@ export async function createSshHost(
   const id = randomId()
   const b = core.sql.bindings()
   try {
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `INSERT INTO memory_ssh_hosts
            (id, tenant_id, user_id, alias, hostname, username, port, identity_file,
@@ -216,7 +217,7 @@ export async function createSshHost(
                  ${b.add(value.deviceId)}, ${b.add('')}, 'draft', 1, ${b.add(core.now())})`,
       ),
       b.bindings,
-    )
+    ))
   } catch (error) {
     uniqueAlias(core, session, error)
   }
@@ -245,7 +246,7 @@ export async function updateSshHost(
   const version = value.version
   if (version === undefined) throw inputError('缺少版本')
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT alias, hostname, username, port, identity_file, proxy_jump, proxy_command, device_id, status
          FROM memory_ssh_hosts
@@ -254,7 +255,7 @@ export async function updateSshHost(
         ${core.sql.lock('update')}`,
     ),
     b.bindings,
-  )
+  ))
   const current = rows[0]
   if (current === undefined) throw staleRecord()
   const unchanged = textOf(current.hostname) === value.hostname
@@ -266,7 +267,7 @@ export async function updateSshHost(
     && textOf(current.device_id) === value.deviceId
   const status = textOf(current.status) === 'registered' && unchanged ? 'registered' : 'draft'
   const u = core.sql.bindings()
-  const changed = await session.query(
+  const changed = namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_ssh_hosts
           SET alias = ${u.add(value.alias)}, hostname = ${u.add(value.hostname)}, username = ${u.add(value.user)},
@@ -278,7 +279,7 @@ export async function updateSshHost(
           AND version = ${u.add(version)}`,
     ),
     u.bindings,
-  )
+  ))
   if (changed.rowCount !== 1) throw staleRecord()
   return loadSshHost(core, session, tenantId, userId, id)
 }
@@ -298,14 +299,14 @@ export async function deleteSshHost(
 ): Promise<void> {
   const host = await loadSshHost(core, session, tenantId, userId, id)
   const b = core.sql.bindings()
-  const changed = await session.query(
+  const changed = namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `DELETE FROM memory_ssh_hosts
         WHERE id = ${b.add(id)} AND tenant_id = ${b.add(tenantId)} AND user_id = ${b.add(userId)}
           AND version = ${b.add(host.version)}`,
     ),
     b.bindings,
-  )
+  ))
   if (changed.rowCount !== 1) throw staleRecord()
 }
 

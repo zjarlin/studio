@@ -135,7 +135,7 @@ describe("readAs: 'text' 的整条透传链", () => {
     expect(entityFromDescriptor(descriptor)).toEqual(probe)
   })
 
-  test("grmModelOf 把 readAs 传给 GrmDescriptorColumn（不然 grm-db 不会 cast）", () => {
+  test("grmModelOf 把 readAs 传给 GrmDescriptorColumn（不然 tgm-ext 不会 cast）", () => {
     const grm = grmModelOf(probe)
     expect(grm.columns.happenAt?.readAs).toBe("text")
     // 没有 readAs 的列不能凭空长出来：多一处 cast 会让那一列变成文本，

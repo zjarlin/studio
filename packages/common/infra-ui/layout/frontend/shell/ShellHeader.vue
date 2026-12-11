@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Expand, Fold, FullScreen, Setting } from '@element-plus/icons-vue'
-import { NavigationMenu, type NavigationItem } from '@ui-kit/components/navigation-menu'
-import { settings } from '@ui-kit/host/config'
+import { NavigationMenu, type NavigationItem } from '@zjarlin/navigation/menu'
+import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/messages'
-import { homePage } from '@ui-kit/host/router'
+import { homePage } from '@zjarlin/navigation/router'
 // 顶栏业务组件由布局扩展注册表提供；共享壳只负责按顺序渲染。
 import Logo from './Logo.vue'
 import UserMenu from './UserMenu.vue'

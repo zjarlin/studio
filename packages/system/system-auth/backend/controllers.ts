@@ -5,6 +5,10 @@
  * 三个类都注入 `AuthenticationServiceImpl`，它的三个依赖
  * （`AUTH_REPOSITORY` / `AUTH_CONFIG` / `AUTH_PASSWORD_PORT`）由宿主 `bindInstance`。
  */
+
+// 生成物直接 import 本文件（不经过 backend/index.ts），所以注册也要在这里发生一次。
+import './environment.ts'
+
 export { AuthController, CaptchaController, ProfileController } from './controller/auth-controllers.ts'
 
 import { AuthController, CaptchaController, ProfileController } from './controller/auth-controllers.ts'

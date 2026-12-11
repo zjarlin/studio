@@ -1,4 +1,4 @@
-import type { LoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
+import type { LoginConfiguration } from '@zjarlin/config-center'
 
 export class LoginExportError extends Error {
     readonly field: 'backgroundImage' | 'heroImage'

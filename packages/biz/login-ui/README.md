@@ -80,4 +80,4 @@ installServiceResolver(createStaticResolver([[HOST_I18N, port]]))
 
 包内引用 `@zjarlin/config-center` 的配置契约时**必须走相对源码路径** `../../../common/infra/config-center/frontend/login.mjs`（从 `frontend/` 回到 `packages/` 后进入 `common/config-center`），因为 `studio/node_modules` 不保证存在，裸包名在 `node --test` 下解析不到。
 
-验证包括 `node --test frontend/export.test.mjs`、生成应用的完整类型检查，以及登录页与设置预览的浏览器工作流。
+验证包括 `bun run --cwd studio/packages/biz/login-ui test`、生成应用的完整类型检查，以及登录页与设置预览的浏览器工作流。

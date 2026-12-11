@@ -24,7 +24,7 @@
  * 反过来放会让本包为了一个枚举依赖整个认证包，而认证包又要注入本包的
  * `SmsCodeStore` —— 那就是循环。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 
 /**
  * 本包需要的连接表面。
@@ -50,7 +50,7 @@ export type SmsDbConnection = Pick<
   'queries' | 'queriesIn' | 'modelNamed' | 'connection' | 'transaction' | 'deletesIn'
 >
 
-/** 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。 */
+/** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
 export const SMS_CHANNEL_MODEL = 'SmsChannel'
 export const SMS_TEMPLATE_MODEL = 'SmsTemplate'
 export const SMS_LOG_MODEL = 'SmsLog'

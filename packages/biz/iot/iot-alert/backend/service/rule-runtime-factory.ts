@@ -19,7 +19,7 @@
  * 换成独立进程专用发送器：站内信照常落库，短信 / 邮件 / WebSocket 一律如实
  * 标失败，避免产生一条「看起来送达」的假回执。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { AlarmEventOutbox } from './alarm-event-outbox.ts'
 import { AlarmRepository } from './alarm-repository.ts'
 import { DefaultNotifyChannelSender, type NotifyChannelSender, type SendResult } from './notify-channel-sender.ts'
@@ -46,7 +46,7 @@ import { RuleStore } from './rule-store.ts'
 /** 独立进程只用到 `Db` 的参数化查询、方言与事务面。 */
 export type RuleRuntimeDb = Pick<
   Db,
-  'connection' | 'dialect' | 'query' | 'queries' | 'transaction'
+  'connection' | 'client' | 'dialect' | 'query' | 'queries' | 'transaction'
 >
 
 export interface CreateRuleRuntimeOptions {

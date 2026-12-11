@@ -577,6 +577,9 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
             ...panelAppearanceProperties,
             sourceProperty,
             { key: 'title', label: '标题', kind: 'text', default: '资产表单' },
+            // 节点级开关：打开后必填字段留在主区，非必填字段收进「更多字段」折叠区，
+            // 一键可展开（不是删除）。不做全局默认 —— 部门 / 岗位表单不打开就按登记原样展示。
+            { key: 'requiredOnly', label: '必填优先（非必填折叠）', kind: 'boolean', default: false },
             // 表单是写动作的**发起方**（提交时把值交给宿主），所以写路径也要在这里
             // 声得出来：只画一个表单、不画表格的画面同样得能指定打到哪个业务端点。
             writePathProperty

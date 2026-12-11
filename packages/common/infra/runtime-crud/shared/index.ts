@@ -274,6 +274,36 @@ export abstract class RuntimeRegistrationService {
 }
 
 /**
+ * 契约表单元数据的**读**入口（`/system/contract/form-option`）。
+ *
+ * 与 `RuntimeCrudService` 是两个面：那个回答「一张已登记的表怎么增删改查」，
+ * 这个只回答「一张契约表该长什么样」。手写业务页（字段仍是契约里那几列，
+ * 但提交走自己的 Service）因此不需要为了一个表单去登记 `runtime_resource`。
+ *
+ * 放在本包而不是某个业务包：它是 Avue 元数据的通用读取，任何功能页都会用；
+ * 而本包已经拥有「Avue option 怎么解释」的全部知识（`install.ts`、
+ * `RuntimeCrud.vue`、`form-option.mjs`）。
+ */
+export abstract class ContractFormService {
+  /** `modelCode` 是契约的模型码（`iotPushRecipient`），不是路径或类名。 */
+  abstract formOption(modelCode: string): Promise<ContractFormOption>
+}
+
+/** 一条表单列（后端投影出来的形状，未知键原样保留给 Avue）。 */
+export interface ContractFormColumn extends Record<string, unknown> {
+  prop: string
+  label?: string
+  order?: number
+}
+
+/** 一份契约表单元数据；`option` 直接交给 `MetadataForm` 的 `option` prop。 */
+export interface ContractFormOption {
+  modelCode: string
+  displayName: string
+  option: { column: ContractFormColumn[] } & Record<string, unknown>
+}
+
+/**
  * 运行期数据页的数据入口。
  *
  * 语义都是「对哪个资源做什么」，不带任何端点：固定前缀 `/runtime-crud`、
@@ -295,6 +325,15 @@ export abstract class RuntimeCrudService {
 
   /** 删除：主键按 `option.rowKey ?? 'id'` 取。 */
   abstract remove(code: string, id: unknown): Promise<void>
+
+  /**
+   * 按登记里声明的业务写路径发请求（`option.writePath`）。
+   *
+   * 可选方法：源码图元沙箱只允许五条固定资源接口，没有第二条传输通道，
+   * 所以那边的实现不提供它 —— 控制器在没有这个方法时回退到
+   * `create/update/remove`，行为与之前完全一致。
+   */
+  writeByPath?(method: 'POST' | 'PUT' | 'DELETE', path: string, data?: Row): Promise<void>
 
   /** 读资源定义原文（元数据编辑器先取回再改）。 */
   abstract definition(code: string): Promise<{ code?: string; definition?: string }>

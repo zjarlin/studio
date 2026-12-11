@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import type { RegistrationCommand } from '@zjarlin/system-auth/backend'

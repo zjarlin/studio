@@ -43,9 +43,10 @@ import { MenuCatalogService } from '../service.ts'
  * 所以不传 `undefined`：把可选留在这里，等于让「接线漏了」表现成
  * 「某几条端点在线上不存在」，而不是装配期报错。
  *
- * `MenuCatalogService` 依赖 `MENU_CATALOG_LOCK`，那把锁由宿主绑定成
- * `DatabaseMenuCatalogLock(GRM_DB)` —— 于是「PostgreSQL 跨进程 advisory lock /
- * sql.js 进程内锁」跟着方言走，宿主不必再记得按部署形态换实现。
+ * `MenuCatalogService` 依赖 `MENU_CATALOG_LOCK`，那把锁由
+ * `DatabaseMenuCatalogLock` 以 `@Single(MENU_CATALOG_LOCK)` + `@inject(GRM_DB)`
+ * 自己登记 —— 于是「PostgreSQL 跨进程 advisory lock / sql.js 进程内锁」跟着方言走，
+ * 宿主不必再记得按部署形态换实现，也不再 `new` 它。
  * 注入的是契约 `MenuCatalogApi` 而不是实现类：本 Controller 只调用
  * `synchronize` / 元数据读取那几个方法，认实现类会让它认识锁。
  */

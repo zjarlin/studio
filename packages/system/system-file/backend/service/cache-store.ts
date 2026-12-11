@@ -1,8 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { placeholderOf } from '@zjarlin/grm-db/contract'
-import type { DbConnection } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
+import { GRM_DB, namedResultOf } from '@zjarlin/tgm-ext/backend'
+import { placeholderOf } from '@zjarlin/tgm-ext/contract'
+import type { DbConnection, Dialect } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `platform_cache_entry` 上的字符串 K/V 缓存（带过期）。
@@ -58,7 +58,7 @@ export abstract class CacheStore {
 }
 
 /** 缓存只需要连接原语，不收整个 `Db`（与 `FileDbConnection` 同一条收窄口径）。 */
-export type CacheDbConnection = Pick<Db, 'connection'>
+export type CacheDbConnection = Pick<Db, 'connection' | 'client'>
 
 const TABLE = 'platform_cache_entry'
 
@@ -88,14 +88,14 @@ export class PlatformCacheStore extends CacheStore {
 
   async set(namespace: string, key: string, value: string, expiresInSeconds: number): Promise<void> {
     const connection = this.connection()
-    const text = connection.dialect === 'postgres' ? UPSERT_POSTGRES : UPSERT_SQLITE
-    await connection.query(text(connection), [namespace, key, value, expiresInSeconds, expiresInSeconds])
+    const text = upsertSqlOf(connection.dialect)
+    namedResultOf(await this.db.client().rawSql(text(connection), [namespace, key, value, expiresInSeconds, expiresInSeconds]))
   }
 
   async get(namespace: string, key: string): Promise<string | null> {
     const connection = this.connection()
-    const text = connection.dialect === 'postgres' ? SELECT_POSTGRES : SELECT_SQLITE
-    const result = await connection.query<{ cache_value: unknown }>(text(connection), [namespace, key])
+    const text = selectSqlOf(connection.dialect)
+    const result = namedResultOf<{ cache_value: unknown }>(await this.db.client().rawSql(text(connection), [namespace, key]))
     const value = result.rows[0]?.cache_value
     // `pg` 对 `text` 列回 string；sql.js 也是。防御性地接其它形状：
     // 拿到 `null` 与「行不存在」是同一件事（都已过期 / 都没有）。
@@ -104,11 +104,11 @@ export class PlatformCacheStore extends CacheStore {
 
   async delete(namespace: string, key: string): Promise<void> {
     const connection = this.connection()
-    await connection.query(
+    namedResultOf(await this.db.client().rawSql(
       `DELETE FROM ${TABLE} WHERE namespace = ${this.placeholder(connection, 1)}`
       + ` AND cache_key = ${this.placeholder(connection, 2)}`,
       [namespace, key],
-    )
+    ))
   }
 
   private connection(): DbConnection {
@@ -121,6 +121,35 @@ export class PlatformCacheStore extends CacheStore {
 }
 
 /** 写入口（`upsert`）：PG 与 SQLite 只在「现在 + N 秒」这一处不同。 */
+/**
+ * 两种方言的 upsert / select 语句。
+ *
+ * 未交付的方言显式拒绝：`Dialect` 是上游 `Dialect`（含 mysql / oracle），
+ * 它们的 upsert 语法（`ON DUPLICATE KEY` / `MERGE`）与这里的两句都不同，
+ * 按 SQLite 那支发出去只会得到一句语法错。
+ */
+function upsertSqlOf(dialect: Dialect): (connection: DbConnection) => string {
+  switch (dialect) {
+    case 'postgres':
+      return UPSERT_POSTGRES
+    case 'sqlite':
+      return UPSERT_SQLITE
+    default:
+      throw new Error(`文件缓存：方言 ${JSON.stringify(dialect)} 没有 upsert 语句`)
+  }
+}
+
+function selectSqlOf(dialect: Dialect): (connection: DbConnection) => string {
+  switch (dialect) {
+    case 'postgres':
+      return SELECT_POSTGRES
+    case 'sqlite':
+      return SELECT_SQLITE
+    default:
+      throw new Error(`文件缓存：方言 ${JSON.stringify(dialect)} 没有 select 语句`)
+  }
+}
+
 function UPSERT_POSTGRES(connection: DbConnection): string {
   const [ns, key, value, ttl1, ttl2] = slots(connection, 5)
   return `INSERT INTO ${TABLE} (namespace, cache_key, cache_value, expires_at)`

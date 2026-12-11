@@ -1,5 +1,5 @@
-import type { NavigationItem } from '@ui-kit/components/navigation-menu'
-import type { ShellMenuMode } from '@ui-kit/host'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
+import type { ShellMenuMode } from '@zjarlin/config-center/shared'
 
 /**
  * 桌面壳的菜单形态与「双栏 / 顶部」两种形态要用的树切分。

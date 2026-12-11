@@ -14,7 +14,7 @@ import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixtu
  *
  * `DriverController.directory()` 自己完成「读启用行 → 合并内置声明 → 按注册表可见性
  * 过滤」三步。只测 `visibleDriversWithRuntime()` 会漏掉控制器是不是真的把库传给
- * 了目录函数；只测 `/iot/driver/runtime/list` 又只证明矩阵有一行，不能证明协议下拉
+ * 了目录函数；只测 `/iot/driver/runtime/list` 又只证明阵列有一张卡，不能证明协议下拉
  * 与试连已经看见它。这里用真 SQLite、真 `RuntimeDriverService` 写状态，再从
  * `routeApp.handle()` 读 `/list`、`/match`、`/test`，守的是用户实际调用到的链路。
  *
@@ -101,7 +101,7 @@ describe('/iot/driver 的启停与运行期目录', () => {
     const enabled = await runtime.enable(created.id)
     expect(enabled.enabled).toBe(true)
 
-    // 这条用例证明启用动作真的改变了 HTTP 目录，而不只是让矩阵行变绿。
+    // 这条用例证明启用动作真的改变了 HTTP 目录，而不只是让卡片变绿。
     const rows = await contractLineRows(app)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({

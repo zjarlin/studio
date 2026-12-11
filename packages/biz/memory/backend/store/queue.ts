@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 整理任务队列：领取、提交、失败、待核实提案与审核接受。
  *
@@ -90,25 +91,25 @@ export async function claim(
   const now = core.now()
 
   const expired = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_tasks SET state = 'failed', lease = NULL, error = '整理租约已耗尽'
         WHERE space_id = ${expired.add(space.id)} AND state = 'running'
           AND lease_until <= ${expired.add(now)} AND attempts >= ${TASK_MAX_ATTEMPTS}`,
     ),
     expired.bindings,
-  )
+  ))
   const failedSources = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = 'failed', error = '整理租约已耗尽', updated_at = ${failedSources.add(now)}
         WHERE space_id = ${failedSources.add(space.id)} AND status = 'processing'
           AND id IN (SELECT id FROM memory_tasks WHERE state = 'failed')`,
     ),
     failedSources.bindings,
-  )
+  ))
   const revoked = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_tasks SET state = 'cancelled', lease = NULL
         WHERE space_id = ${revoked.add(space.id)} AND state IN ('pending', 'running')
@@ -118,19 +119,19 @@ export async function claim(
                AND m.role IN ('OWNER', 'EDITOR'))`,
     ),
     revoked.bindings,
-  )
+  ))
   const cancelledSources = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = 'failed', error = '提交者权限已撤销', updated_at = ${cancelledSources.add(now)}
         WHERE space_id = ${cancelledSources.add(space.id)} AND status IN ('pending', 'processing')
           AND id IN (SELECT id FROM memory_tasks WHERE state = 'cancelled')`,
     ),
     cancelledSources.bindings,
-  )
+  ))
 
   const pick = core.sql.bindings()
-  const { rows } = await session.query<{ readonly id: unknown }>(
+  const { rows } = namedResultOf<{ readonly id: unknown }>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id FROM memory_tasks
         WHERE space_id = ${pick.add(space.id)}
@@ -140,13 +141,13 @@ export async function claim(
         ORDER BY available_at, id LIMIT 1 ${core.sql.lock('update-skip')}`,
     ),
     pick.bindings,
-  )
+  ))
   const picked = rows[0]
   if (picked === undefined) return null
   const id = textOf(picked.id)
   const lease = leaseId()
   const take = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_tasks
           SET state = 'running', attempts = attempts + 1, lease = ${take.add(lease)},
@@ -154,15 +155,15 @@ export async function claim(
         WHERE id = ${take.add(id)}`,
     ),
     take.bindings,
-  )
+  ))
   const running = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = 'processing', error = NULL, updated_at = ${running.add(now)}
         WHERE id = ${running.add(id)}`,
     ),
     running.bindings,
-  )
+  ))
 
   const source = await sourceView(core, session, tenantId, userId, space.id, id)
   const recalled = await recallIn(core, session, space.id, {
@@ -211,14 +212,14 @@ async function owned(
   requireId(id)
   requireId(lease)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT space_id, actor_id, state, attempts, lease_until, worker_id, result
          FROM memory_tasks WHERE id = ${b.add(id)} AND lease = ${b.add(lease)}
         ${core.sql.lock('update')}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw staleRecord()
   const spaceId = textOf(row.space_id)
@@ -229,7 +230,7 @@ async function owned(
   await requireSpace(core, session, tenantId, userId, spaceId, true, false)
 
   const m = core.sql.bindings()
-  const { rows: members } = await session.query<{ readonly ok: unknown }>(
+  const { rows: members } = namedResultOf<{ readonly ok: unknown }>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT EXISTS (
           SELECT 1 FROM memory_members
@@ -237,7 +238,7 @@ async function owned(
              AND role IN ('OWNER', 'EDITOR')) AS ok`,
     ),
     m.bindings,
-  )
+  ))
   if (!truthy(members[0]?.ok) || workerId !== userId) throw accessDenied()
   if (state === 'running' && leaseUntil <= core.now()) throw staleRecord()
   if (!['running', 'complete', 'conflict'].includes(state)) throw staleRecord()
@@ -267,22 +268,22 @@ async function finish(
   error: string | null,
 ): Promise<void> {
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_tasks SET state = ${b.add(state)}, result = ${b.add(result === null ? null : JSON.stringify(result))},
               error = ${b.add(error)}
         WHERE id = ${b.add(id)}`,
     ),
     b.bindings,
-  )
+  ))
   const s = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = ${s.add(state)}, error = ${s.add(error)}, updated_at = ${s.add(core.now())}
         WHERE id = ${s.add(id)}`,
     ),
     s.bindings,
-  )
+  ))
 }
 
 /** 提交整理结果；`complete/conflict` 上的重复提交按结果是否相等判幂等。 */
@@ -346,22 +347,22 @@ export async function fail(
       : '模型暂不可用，等待重试'
   const delay = BACKOFF_MILLIS[Math.min(Math.max(task.attempts - 1, 0), BACKOFF_MILLIS.length - 1)] ?? 900_000
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_tasks SET state = ${b.add(state)}, attempts = ${b.add(attempts)},
               error = ${b.add(message)}, available_at = ${b.add(core.now() + delay)}, lease = NULL
         WHERE id = ${b.add(id)}`,
     ),
     b.bindings,
-  )
+  ))
   const s = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = ${s.add(state)}, error = ${s.add(message)}, updated_at = ${s.add(core.now())}
         WHERE id = ${s.add(id)}`,
     ),
     s.bindings,
-  )
+  ))
   return sourceView(core, session, tenantId, userId, task.spaceId, id)
 }
 
@@ -376,12 +377,12 @@ export async function proposal(
   const source = await sourceViewOfSource(core, session, tenantId, userId, id)
   await requireSpace(core, session, tenantId, userId, source.spaceId, true, false)
   const b = core.sql.bindings()
-  const { rows } = await session.query<{ readonly result: unknown }>(
+  const { rows } = namedResultOf<{ readonly result: unknown }>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT result FROM memory_tasks WHERE id = ${b.add(id)} AND state = 'conflict'`,
     ),
     b.bindings,
-  )
+  ))
   return resultOf(rows[0]?.result)
 }
 
@@ -394,10 +395,10 @@ async function sourceViewOfSource(
 ): Promise<SourceView> {
   requireId(id)
   const b = core.sql.bindings()
-  const { rows } = await session.query<{ readonly space_id: unknown }>(
+  const { rows } = namedResultOf<{ readonly space_id: unknown }>(await session.sql.rawSql(
     core.sql.sql(`SELECT space_id FROM memory_sources WHERE id = ${b.add(id)} AND status <> 'deleted'`),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw staleRecord()
   return sourceView(core, session, tenantId, userId, textOf(row.space_id), id)
@@ -421,13 +422,13 @@ export async function resolve(
   const source = await sourceViewOfSource(core, session, tenantId, userId, id)
   const space = await requireSpace(core, session, tenantId, userId, source.spaceId, true, false)
   const b = core.sql.bindings()
-  const { rows } = await session.query<{ readonly result: unknown }>(
+  const { rows } = namedResultOf<{ readonly result: unknown }>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT result FROM memory_tasks WHERE id = ${b.add(id)} AND state = 'conflict'
         ${core.sql.lock('update')}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   const result = resultOf(row?.result)
   if (row === undefined || result === null) throw staleRecord()
@@ -503,10 +504,10 @@ async function applyResult(
       }
       if (!reviewed) {
         const o = core.sql.bindings()
-        const { rows } = await session.query<{ readonly author_type: unknown }>(
+        const { rows } = namedResultOf<{ readonly author_type: unknown }>(await session.sql.rawSql(
           core.sql.sql(`SELECT author_type FROM memory_ownership WHERE node_id = ${o.add(existingId)}`),
           o.bindings,
-        )
+        ))
         if (textOf(rows[0]?.author_type) !== 'model') conflict = true
       }
     } else if (entry.baseVersion !== undefined && entry.baseVersion !== null) {
@@ -546,22 +547,22 @@ async function applyResult(
       sourceId: id,
     })
     const e = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `INSERT INTO memory_evidence (node_id, source_id) VALUES (${e.add(node.id)}, ${e.add(id)})
          ON CONFLICT DO NOTHING`,
       ),
       e.bindings,
-    )
+    ))
     for (const secretId of entry.secretIds ?? []) {
       const c = core.sql.bindings()
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         core.sql.sql(
           `INSERT INTO memory_credential_links (node_id, secret_id) VALUES (${c.add(node.id)}, ${c.add(secretId)})
            ON CONFLICT DO NOTHING`,
         ),
         c.bindings,
-      )
+      ))
     }
     await saveEdge(core, session, spaceId, {
       source: id,

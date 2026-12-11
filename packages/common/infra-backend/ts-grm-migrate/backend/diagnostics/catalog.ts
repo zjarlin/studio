@@ -48,7 +48,7 @@ export const diagnostics = {
   ddl_postgres_1: {
     // 上游在这里写「用 tgm resolve --applied 记账」——本仓没有 tgm（它自带的 _migrations
     // 记账表已退役）。手写的那条 SQL 应当**作为一份普通 Flyway 迁移落进
-    // backend-ts/migrations/host/postgres/**，由 system-database 执行并记账，
+    // backend-ts/migrations/host/postgres/**，由 flyway-ts 执行并记账，
     // 否则它会变成一条「跑过但库里没有记录」的幽灵变更。
     en: 'Changing the identity of existing column {0} requires a hand-written migration: add or drop GENERATED ... AS IDENTITY by hand, then commit it as a Flyway migration under migrations/host/postgres.',
     'zh-CN':

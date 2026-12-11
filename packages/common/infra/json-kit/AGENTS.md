@@ -101,7 +101,7 @@ docker exec ts-bun-dev sh -c "cd /w/studio/packages/system/system-runtime-crud &
 - 不要把资源定义校验、字段类型判断、业务必填规则搬进来：本包不认识表、租户、权限。
 - 不要在这棵树被复制之后指望旁表还跟着走：旁表按父容器身份索引，深拷贝、展开、
   结构化克隆都会让原文消失。要么按槽位 `copyIntegerText()`，要么保留原容器。
-- 不要 import `@zjarlin/platform-http` / `@zjarlin/grm-db` / `elysia` / `vue`：
+- 不要 import `@zjarlin/platform-http` / `@zjarlin/tgm-ext` / `elysia` / `vue`：
   本包是零依赖的纯函数层，加依赖就失去「三边都能用」的唯一价值。
 - 不要为了「统一入口」再加一层 1:1 转发包装：`parseJsonText` 本身已经是语义 API。
 - 不要在功能文件里保留第二份 `parseJson` / `cleanJson` / `isObject`：

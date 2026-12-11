@@ -172,17 +172,26 @@ function validateDeclaration(
  *
  * 已存在的覆盖**不因新默认值相等而消失**：把 `previous` 原样并进去，
  * 于是「人工把它改成和源码默认值一样」这种意图也能被记住。
+ *
+ * `addressChanged` 是「声明地址与当前库行地址不同」：这一行被源码换到了新 URL。
+ * 此时旧覆盖里的 `path` 属于旧地址，不能拦住声明的新路径 —— 地址是身份而不是
+ * 展示配置，源码改了地址，覆盖里的旧值必须让位。显隐覆盖不在这里动：
+ * 「显式隐藏」的收敛在 `decideOverrides()`，它同时知道新旧默认值。
  */
 export function captureOverrides(
   previous: MenuValues,
   applied: MenuValues,
   current: MenuValues,
+  addressChanged = false,
 ): MenuValues {
   const overrides: Record<string, string> = { ...previous }
   for (const [key, value] of Object.entries(current)) {
     if (applied[key] !== value) {
       overrides[key] = value
     }
+  }
+  if (addressChanged) {
+    delete overrides.path
   }
   return overrides
 }
@@ -430,6 +439,21 @@ export function legacyMenusOf(
     return rows.filter((row) => matchesLegacyDirectory(menu, row))
   }
   if (menu.type === TYPE_PAGE) {
+    // 显式隐藏（`v-meta hidden: true`）的页面：先在库里按**声明的完整地址**找行。
+    //
+    // 这是「显式关闭的菜单不许在重启/重新同步后复活」的第一道判据：种子、旧版本
+    // 同步或手工建过的行可能组件名已经对不上（或同一个组件挂了多个地址），
+    // 但**地址**是页面的用户契约 —— 同一地址上的行就是这一页的落点。
+    // 认领它之后，`decideOverrides()` 第三支不会把旧行的 `visible: true` 记成人工覆盖
+    // （见那里的注释），显隐按声明的 `false` 收敛。
+    //
+    // 只对隐藏页面生效：可见页面的认领仍按 component（换包、改组件名都发生过，
+    // 地址可能只是被种子挂错了位置，判据见下面的单组件捷径）。
+    if (menu.visible === false && declarationUrl !== '') {
+      const sameAddress = rows.filter((row) => row.type === TYPE_PAGE
+        && rowUrlOf(row) === declarationUrl)
+      if (sameAddress.length > 0) return sameAddress
+    }
     const sameComponent = rows.filter((row) => row.type === TYPE_PAGE
       && normalizeComponent(row.component ?? '') === menu.component)
     // 组件在本次构建里唯一（页面表按 component 建索引），所以「全库只有一行用这个组件」

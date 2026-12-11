@@ -224,7 +224,7 @@ export interface ContractCrudSpec {
   /**
    * 租户过滤的**属性名**（`tenantId`）；`null` = 这张表不按租户过滤。
    *
-   * 名字是**属性名**而不是列名：条件的渲染层（`grm-db` 的 `TableFilter`）只认
+   * 名字是**属性名**而不是列名：条件的渲染层（`tgm-ext` 的 `TableFilter`）只认
    * 模型属性名，列名由描述符给。这也让「契约里没有 `tenantId` 属性」的
    * `iot_protocol` 无从落进这个位置 —— `specOf()` 会抛。
    */
@@ -565,8 +565,8 @@ export function tableNameOf(path: string): string {
 /**
  * 模型属性名 → 列名（驼峰转蛇形）。
  *
- * 只处理「小写/数字 → 大写」这一种边界，与 `grm-db` 的 `snakeCase()` 同一口径。
- * 不用那个函数是因为它是 `grm-db` 的内部实现（是否导出会给本包带来一条
+ * 只处理「小写/数字 → 大写」这一种边界，与 `tgm-ext` 的 `snakeCase()` 同一口径。
+ * 不用那个函数是因为它是 `tgm-ext` 的内部实现（是否导出会给本包带来一条
  * 对内部细节的依赖），而这条规则只有四行、且有 18 个模型的真库对照守着。
  */
 export function columnNameOf(property: string): string {

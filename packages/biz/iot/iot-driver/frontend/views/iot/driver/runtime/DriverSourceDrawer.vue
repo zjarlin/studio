@@ -20,7 +20,7 @@ import DriverSourceEditor from './DriverSourceEditor.vue'
 /**
  * 源码抽屉：模板、编辑、校验与保存都在这里。
  *
- * 保存只写草稿，启用仍在矩阵页单独确认。这个边界是有意的：校验会执行工厂，
+ * 保存只写草稿，启用仍在页面卡片上单独确认。这个边界是有意的：校验会执行工厂，
  * 但只有启用才会让采集 worker 去装载，两个动作的风险不同。
  */
 const props = defineProps<{ canManage: boolean }>()
@@ -175,7 +175,7 @@ async function save() {
     }
     if (mode.value === 'create') {
       const created = await service.create(body)
-      message.success(`已保存 ${created.protocol} 的草稿，启用前还需要在矩阵页确认`)
+      message.success(`已保存 ${created.protocol} 的草稿，启用前还需要在驱动运行时页确认`)
     } else if (current.value !== undefined) {
       const updated = await service.update(current.value.id, body)
       message.success(`已保存 ${updated.protocol} v${updated.version}，源码变更会先停用`)
@@ -232,7 +232,7 @@ defineExpose({ open })
             更新于 {{ formatTime(current.updateTime, 'yyyy-MM-dd HH:mm:ss') }}
           </span>
         </template>
-        <span v-else>协议名与能力由工厂返回值决定，保存后才会出现在矩阵里。</span>
+        <span v-else>协议名与能力由工厂返回值决定，保存后才会出现在驱动运行时阵列里。</span>
       </div>
 
       <ElForm label-position="top">

@@ -15,7 +15,7 @@ import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixtu
  * - 同源码改名保留启用，源码变化强制停用并推进版本 —— 版本是 worker 比对基线；
  * - 协议名不可改 —— 它是装配、点位地址与 `driverId` 的对齐键；
  * - 内置同名拒绝 —— 一份协议只能有一条实现；
- * - 坏 descriptor 只降级那一行 —— 一条手工改坏的记录不能让整个矩阵 500；
+ * - 坏 descriptor 只降级那一行 —— 一条手工改坏的记录不能让整个阵列 500；
  * - 启用前重算哈希 —— 保存后被改过的源码不能直接激活。
  *
  * ## 为什么直接调 service
@@ -244,7 +244,7 @@ describe('RuntimeDriverService 列表与启用基线', () => {
     })
     expect(runtime[0]?.descriptor).toBeUndefined()
     expect(runtime[0]?.transportKind).toBeUndefined()
-    // 内置行不依赖运行期表的坏数据，矩阵不能整体 500。
+    // 内置行不依赖运行期表的坏数据，阵列不能整体 500。
     expect(rows.filter((item) => item.origin === 'builtin').length).toBeGreaterThan(0)
   })
 

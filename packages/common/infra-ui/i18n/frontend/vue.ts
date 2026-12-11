@@ -12,7 +12,7 @@
 // 而那条环没有任何实际收益。
 import { createI18n } from 'vue-i18n'
 import { HOST_I18N, type HostI18nPort, type LocaleMessages } from '../shared/index.ts'
-import { copyMessages, mergeMessages, t as builtinTranslate } from './messages/index.ts'
+import { copyMessages, mergeMessages, t } from './messages/index.ts'
 
 export interface VueI18nOptions {
   /**
@@ -30,7 +30,7 @@ export interface VueI18nOptions {
    *
    * **不要再**在这里单独叠 `./messages/page.ts`：那张表已经并进 `./messages` 的
    * `defaults`。两条路径各查一张表时的症状是「同一个弹窗里按钮是 `common.ok`、
-   * 正文是中文」—— `@ui-kit/host` 的 `message.confirm()` 走模块级 `t()`，
+   * 正文是中文」—— `@zjarlin/ui-ports/host` 的 `message.confirm()` 走模块级 `t()`，
    * 页面走 `useI18n()`，谁缺表只看调用方 import 了哪一个。
    *
    * 宿主需要整张换成自己的表时才覆写这一项。
@@ -47,7 +47,7 @@ export interface VueI18nOptions {
  */
 function buildVueI18n(options: VueI18nOptions = {}) {
   const locale = options.locale ?? 'zh-CN'
-  const translate = options.translate ?? builtinTranslate
+  const translate = options.translate ?? t
   const i18n = createI18n({
     legacy: false,
     globalInjection: true,
@@ -102,7 +102,7 @@ export const createVueI18n = buildVueI18n
  * 截图里露出 `pageHost.selectIcon` 这种未翻译键）。
  */
 export function createStaticI18nPort(options: Pick<VueI18nOptions, 'translate' | 'locale'> = {}): HostI18nPort {
-  const translate = options.translate ?? builtinTranslate
+  const translate = options.translate ?? t
   return {
     translate: (key: string) => translate(key),
     locale: () => options.locale ?? 'zh-CN',

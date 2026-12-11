@@ -1,6 +1,6 @@
 import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 // 行形状与命令形状是**模型**（与 Kotlin `generated/entity` + `generated/dto` 同职责）：
 // Controller 与测试都从这里取，Service 只描述「怎么查、怎么写」。
@@ -25,7 +25,7 @@ export type AreaDbSession = OrmSession
  *
  * ## 为什么这次是 ts-grm 的 `Db` 而不是 `platform-db` 的 `DbConnection`
  *
- * 本轮把后端 ORM 统一到 ts-grm（上游 `save` 尚未实现，写侧用 `grm-db` 的
+ * 本轮把后端 ORM 统一到 ts-grm（上游 `save` 尚未实现，写侧用 `tgm-ext` 的
  * `save` 垫着）。地区是最先迁的一个包，因为它只有三种库访问
  * （全量读、按主键读一列、按主键改一列），没有 `QueryBuilder`、没有关联子树 ——
  * 迁它能把「换 ORM 到底要改哪些形状」这件事问清楚，而不是一次性动 2000 行的写侧。
@@ -79,10 +79,10 @@ const INT32_MAX = 2147483647
  * 实体元数据名（`@zjarlin/entity-model` 的 `Area`）。
  *
  * 用**模型名**而不是 import 那个实体常量：本包的后端要能独立编译
- * （`system-area` 不依赖 `entity-model`，只依赖 `grm-db` 的端口形状），
+ * （`system-area` 不依赖 `entity-model`，只依赖 `tgm-ext` 的端口形状），
  * 而模型注册是宿主的责任 —— 宿主 `registerGrmModels()` 把
  * `SYSTEM_ENTITIES` 全量注册进来。取不到时 `db.modelNamed()` 抛错并列出已注册的
- * 清单（`grm-db/backend/index.ts` 的注释里有这条实测症状）。
+ * 清单（`tgm-ext/backend/index.ts` 的注释里有这条实测症状）。
  */
 const AREA_ENTITY = 'Area'
 
@@ -188,7 +188,7 @@ export class AreaService implements AreaApi {
             // `parentId === 0` 写成 NULL 是 Kotlin 的既有语义（`0` = 无父级），
             // 保留它 —— 树里有真实的 `id = 0`（全球）时 `buildAreaTree` 另行处理根判定。
             //
-            // 写侧走 `grm-db` 的 `WriteExecutor`（`writes()`）：它从**模型元数据**反查
+            // 写侧走 `tgm-ext` 的 `WriteExecutor`（`writes()`）：它从**模型元数据**反查
             // 表名 / 列名 / 主键，所以这里写的是属性名 `parentId`，落库是 `parent_id`，
             // 不需要第二处声明。`inTransaction(session)` 让语句落在当前事务的同一条连接上
             // —— 换成池上的 `writes()` 会另取一条连接，那样事务边界等于没起作用。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { settings } from '@ui-kit/host/config'
+import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/host'
 import LoginPresentation from './LoginPresentation.vue'
 

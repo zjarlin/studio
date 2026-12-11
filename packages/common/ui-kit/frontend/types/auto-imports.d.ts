@@ -16,9 +16,9 @@ declare global {
   const useSlots: (typeof import('vue'))['useSlots']
   const useRoute: (typeof import('vue-router'))['useRoute']
   const useRouter: (typeof import('vue-router'))['useRouter']
-  // 两条来源不同：消息门面在 ui-kit，词条门面在独立包 `@zjarlin/i18n`。
+  // 两条来源不同：消息门面在 @zjarlin/ui-ports，词条门面在独立包 `@zjarlin/i18n`。
   // 必须与 `ui/vite.config.ts` 的 AutoImport 配置逐条一致，否则
   // 「tsc 认为有全局 useI18n、构建期却没有注入」会表现成运行期 undefined。
-  const useMessage: (typeof import('@ui-kit/host'))['useMessage']
+  const useMessage: (typeof import('@zjarlin/ui-ports/host'))['useMessage']
   const useI18n: (typeof import('@zjarlin/i18n/host'))['useI18n']
 }

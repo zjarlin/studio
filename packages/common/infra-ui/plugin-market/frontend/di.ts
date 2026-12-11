@@ -14,8 +14,9 @@
 // `inject: ['vue-app']`：服务出现即启动，与装配顺序无关；`dependsOn` 写宿主类还会让
 // 「包 → 宿主」成为一条上行边，`feature-package-check` 直接判红。
 //
-import type { Context, Plugin as CordisPlugin } from "@deepseek-ai/cordis";
-import { appConfig, hasSession, sessionRevision } from "@ui-kit/host";
+import type { Context, Plugin } from "@deepseek-ai/cordis";
+import { appConfig } from "@zjarlin/config-center/host";
+import { hasSession, sessionRevision } from "@zjarlin/system-auth/port";
 import { watch } from "vue";
 import {
   CompiletimePlugin,
@@ -24,7 +25,7 @@ import {
 } from "@zjarlin/cordis-ext/frontend";
 import { createVueDiPlugin } from "@zjarlin/cordis-ext/frontend/vue";
 import { createVueEffectPlugin, vueMountPlugin } from "@zjarlin/cordis-ext/frontend/vue-app";
-import { installPageComponents } from "@zjarlin/ui-kit/page-components";
+import { installPageComponents } from "@zjarlin/ui-compose/page-components";
 import {
   createPluginMarketRegistration,
   pluginMarketRuntime,
@@ -193,7 +194,7 @@ export class VueMountCompiletimePlugin extends CompiletimePlugin {
   override readonly phase = "final" as const;
 
   override async apply(root: Context): Promise<void> {
-    await root.plugin(vueMountPlugin as CordisPlugin);
+    await root.plugin(vueMountPlugin as Plugin);
   }
 }
 

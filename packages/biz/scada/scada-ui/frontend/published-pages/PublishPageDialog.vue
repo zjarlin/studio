@@ -3,7 +3,7 @@ import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { pageHistory, publishPage, rollbackPage, type PageSummary } from '@scada-host/published-pages/api.ts'
-import { checkPermi } from '@ui-kit/host'
+import { checkPermi } from '@zjarlin/ui-ports/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CockpitSelectionPort } from '@zjarlin/large-screen-cockpit'
 import {

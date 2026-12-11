@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { PLC_PROBE } from '@zjarlin/iot-driver-ui/backend'
 import type { WorkerOptions } from '../../shared/worker-options.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'

@@ -3,19 +3,39 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "运行期应用配置中心：宿主用构建期变量确定身份与地址，品牌、登录页与开关由后端下发，失败时回落内置默认值。",
+  "description": "运行期配置中心：宿主身份与地址由构建期变量确定；品牌、登录页与开关由后端下发。shared 提供 Env 契约（Zod schema 推导键与类型、无默认值）、动态键读取与覆盖合并；管理页覆盖环境键值与数据库连接（下次启动生效）。",
   "exports": {
-    ".": "./frontend/index.ts",
+    ".": "./frontend/app-config/index.ts",
     "./di": "./frontend/di.ts",
-    "./application": "./frontend/application.ts",
-    "./active": "./frontend/active.ts",
+    "./application": "./frontend/shell/application.ts",
+    "./active": "./frontend/shell/active.ts",
+    "./host": "./frontend/shell/host.ts",
     "./frontend/*": "./frontend/*",
+    "./ConfigCenterManagement.vue": "./frontend/management/ConfigCenterManagement.vue",
+    "./ConnectionSettings.vue": "./frontend/database-connection/ConnectionSettings.vue",
     "./shared": "./shared/index.ts",
+    "./shared/*": "./shared/*",
+    "./shared/config": "./shared/environment/config.ts",
+    "./shared/identity": "./shared/environment/identity.ts",
+    "./shared/env": "./shared/environment/env.ts",
+    "./shared/runtime-config": "./shared/environment/runtime-config.ts",
+    "./shared/registration": "./shared/environment/registration.ts",
+    "./shared/database-connection-api": "./shared/database-connection/api.ts",
     "./package.json": "./package.json",
     "./backend": "./backend/index.ts",
     "./backend/*": "./backend/*",
-    "./host-configuration": "./frontend/host-configuration.ts",
-    "./browser-platform": "./frontend/browser-platform.ts"
+    "./backend/env": "./backend/host-env/env.ts",
+    "./backend/logger": "./backend/host-env/logger.ts",
+    "./backend/host-plugin": "./backend/host-env/host-plugin.ts",
+    "./backend/connection": "./backend/connection/index.ts",
+    "./backend/connection/*": "./backend/connection/*",
+    "./controllers": "./backend/connection/controllers.ts",
+    "./host-configuration": "./frontend/shell/host-configuration.ts",
+    "./browser-platform": "./frontend/shell/browser-platform.ts"
+  },
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "files": [
     "package.json",
@@ -30,13 +50,23 @@
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*"
+    "@zjarlin/flyway-ts": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
+    "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/http": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*",
-    "vue": "^3.5.0",
+    "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
-    "@zjarlin/platform-logger": "workspace:*"
+    "@zjarlin/platform-logger": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "element-plus": {
+      "optional": true
+    }
   }
 }

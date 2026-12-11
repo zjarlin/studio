@@ -14,7 +14,7 @@
  * （没有本体模型也没有组件）返回只有标题的空文档，与 Kotlin 的短路分支一致。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type FieldFilter } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type FieldFilter } from '@zjarlin/tgm-ext/backend'
 import type { ModelDocument } from '../../shared/assembly.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
@@ -110,7 +110,7 @@ export class EffectiveModelService {
    *
    * 走 `db.queries()` 而不是 TypeORM 形状的 `repoOf(...).createQueryBuilder()`：
    * 主键比较不需要手写 `CAST(... AS TEXT)` —— 描述符把 `id` 声明成 `bigint`，
-   * 端口投影时自动 cast（见 `grm-db/backend/text.ts`），而条件侧按 `pg` 的
+   * 端口投影时自动 cast（见 `tgm-ext/backend/text.ts`），而条件侧按 `pg` 的
    * 「参数不带类型 OID、按上下文推定」传字符串即可。
    */
   private async titleOf(kind: 'device' | 'product', id: string): Promise<string> {

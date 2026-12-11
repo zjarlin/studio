@@ -167,7 +167,7 @@ createPluginMarketRegistration({
 
 ## 写一个 Starter
 
-业务作者只写一个 `@Single(MarketPluginStarter)` 类。`manifest` 描述市场条目，`inject` 声明需要等候的 Cordis 服务，`apply(ctx)` 编写安装动作；普通服务依赖仍可用 `@inject(契约类)` 做构造函数注入。可直接参照[右上角按钮的最小示例](../layout/README.md#给右上角加一个组件)或[数据库设置的设置页签实现](../../biz/database-settings/frontend/starter.ts)（`Starter` 不一定要贡献顶栏按钮：只贡献设置页签同样成立，入口是壳的齿轮）。
+业务作者只写一个 `@Single(MarketPluginStarter)` 类。`manifest` 描述市场条目，`inject` 声明需要等候的 Cordis 服务，`apply(ctx)` 编写安装动作；普通服务依赖仍可用 `@inject(契约类)` 做构造函数注入。可直接参照[右上角按钮的最小示例](../layout/README.md#给右上角加一个组件)或[登录页的设置页签实现](../../biz/login-ui/frontend/cordis-plugin.ts)（`Starter` 不一定要贡献顶栏按钮：只贡献设置页签同样成立，入口是壳的齿轮）。
 
 1. 功能包把类放在或导出自 `package.json` 的 `exports["./di"]`，宿主直接依赖这个包。发现器导入模块时装饰器才生效，不会扫描磁盘。无需修改 `main.ts`，也不要为同一个 starter 再导出 `./cordis-plugin` 或 `./layout-plugin`。
 2. `main.ts` 批量应用宿主的 `CompiletimePlugin`。其中的市场发现步骤用 `root.di.getAll(MarketPluginStarter)` 收集功能，统一转换为 Cordis 注册插件。此时只有清单，构造函数不得操作 UI、请求接口或注册监听器。

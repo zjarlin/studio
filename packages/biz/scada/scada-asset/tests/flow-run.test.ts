@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { httpContext, isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ScadaAssetRepository,
@@ -119,7 +119,7 @@ interface Harness {
 /**
  * 夹具：真 sql.js 库 + 真服务 + 可选的遥测端口。
  *
- * 端口用 `installServiceResolver` 装进**进程级解析器**（`resolveService()` 唯一读的
+ * 端口用 `installServiceResolver` 装进**进程级解析器**（`getServiceOptional()` 唯一读的
  * 接缝），同时也 `root.di.bindInstance` —— 与生产路径同一件事，与
  * `tests/preview.test.ts` 同一份实现。`telemetry: false` 造「浏览器内嵌后端没有
  * 采集 worker」那种形态。

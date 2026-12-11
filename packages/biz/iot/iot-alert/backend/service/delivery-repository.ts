@@ -12,7 +12,7 @@
  * PENDING 队列里等下一轮，`attempts` 达到 5 才由 Dispatcher 标 FAILED 放弃。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import type { ResolveResult } from '../../shared/index.ts'
 import { alertSql, type AlertBindings, type AlertSql } from '../sql.ts'
 
@@ -25,7 +25,7 @@ export interface PendingDelivery {
   readonly attempts: number
 }
 
-export type DeliveryDb = Pick<Db, 'connection' | 'query'>
+export type DeliveryDb = Pick<Db, 'connection' | 'query' | 'client'>
 
 @Single()
 export class DeliveryRepository {
@@ -38,7 +38,7 @@ export class DeliveryRepository {
   async insertDelivery(plan: DeliveryPlan, tenantId: string | null): Promise<string> {
     const d = this.dialect
     const b = d.bindings()
-    const inserted = await this.db.query<{ readonly id: unknown }>(
+    const inserted = namedResultOf<{ readonly id: unknown }>(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_notify_delivery(tenant_id,event_id,policy_id,channel,recipient,message,`
         + `repeat_interval_seconds,state,attempts,created_at) `
@@ -47,7 +47,7 @@ export class DeliveryRepository {
         + `${b.add(plan.repeatIntervalSeconds ?? null)},'PENDING',0,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
-    )
+    ))
     return String(inserted.rows[0]?.id ?? '')
   }
 
@@ -57,11 +57,11 @@ export class DeliveryRepository {
     // 占位符顺序必须与 SQL 文本顺序一致：SET 里的 external_id 先绑定，WHERE 的 id 后绑定。
     const externalSlot = b.add(externalId)
     const where = d.idEquals('id', id, b)
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_notify_delivery SET state='SENT', attempts=attempts+1, `
         + `sent_at=${d.nowExpr()}, external_id=${externalSlot} WHERE ${where}`),
       b.bindings,
-    )
+    ))
     return result.rowCount > 0
   }
 
@@ -70,11 +70,11 @@ export class DeliveryRepository {
     const b = d.bindings()
     const errorSlot = b.add(error)
     const where = d.idEquals('id', id, b)
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_notify_delivery SET state='FAILED', attempts=attempts+1, `
         + `error=${errorSlot} WHERE ${where}`),
       b.bindings,
-    )
+    ))
     return result.rowCount > 0
   }
 
@@ -84,11 +84,11 @@ export class DeliveryRepository {
     const b = d.bindings()
     const errorSlot = b.add(error)
     const where = d.idEquals('id', id, b)
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_notify_delivery SET attempts=attempts+1, error=${errorSlot} `
         + `WHERE ${where} AND state='PENDING'`),
       b.bindings,
-    )
+    ))
     return result.rowCount > 0
   }
 
@@ -99,13 +99,13 @@ export class DeliveryRepository {
     // 非空租户只处理本租户回执。不能继续按 state 全表扫描，否则一个租户
     // 点一次「重试」会把别租户的待投递消息也发出去。
     const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_id, policy_id, `
       + `channel, recipient, message, repeat_interval_seconds, attempts `
       + `FROM iot_notify_delivery WHERE state='PENDING' AND ${tenantGuard} `
       + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
-    )
+    ))
     return rows.map((row) => ({
       id: String(row.id),
       tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),

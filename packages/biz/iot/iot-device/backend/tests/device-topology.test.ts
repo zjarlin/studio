@@ -11,7 +11,7 @@
  * 3. **`PUT` 未提交 `limitCurrent` 会把列写成 NULL**；`categoryId` 非空时整体替换映射。
  * 4. **删除只软删五个供电类型**，终端设备不动。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
@@ -22,7 +22,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { AssetRoutes } from '../controller/asset-controller.ts'
 import { DeviceTopologyService } from '../service/device-topology.ts'
@@ -136,11 +136,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

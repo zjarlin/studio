@@ -62,25 +62,25 @@ export function storageError(cause: unknown): MemoryFailure {
  *
  * | 来源 | 形状 |
  * | --- | --- |
- * | `grm-db` 事务边界翻译过的连接故障 | `DatabaseUnavailableError` / `DatabaseAuthError` |
+ * | `tgm-ext` 事务边界翻译过的连接故障 | `DatabaseUnavailableError` / `DatabaseAuthError` |
  * | 逃过翻译的驱动错误（SQLSTATE / `ECONN*` 等） | 按 `code` / `message` 判，见下 |
  *
  * 其余异常（`TypeError`、`RangeError`、`SyntaxError`…）是**程序缺陷**：假装配错误
  * 会把它伪装成「服务暂时不可用」，线上只会表现为无穷重试。这类错误直接冒到宿主，
  * 由 500 + 日志定位。
  *
- * 判据不 import `grm-db` 的错误类：那是后端半边的依赖，而 `inStore` 是纯语义层；
+ * 判据不 import `tgm-ext` 的错误类：那是后端半边的依赖，而 `inStore` 是纯语义层；
  * 按 `name` / `code` 判形状（跨 realm 安全），类名漂移由 `tests/errors.test.ts` 守。
  */
 const STORAGE_ERROR_NAMES = new Set(['DatabaseUnavailableError', 'DatabaseAuthError'])
 
 /**
- * 逃过 `grm-db` 翻译的驱动级故障码。
+ * 逃过 `tgm-ext` 翻译的驱动级故障码。
  *
- * 前 9 项与 `grm-db/backend/errors.ts` 的 `DatabaseUnavailableError` 判据**逐字一致**
+ * 前 9 项与 `tgm-ext/backend/errors.ts` 的 `DatabaseUnavailableError` 判据**逐字一致**
  * （那边改表时这里要跟着改；`tests/errors.test.ts` 钉住了代表性样本）。多出来的几项：
- * - `080xx`：SQLSTATE 连接类异常（`grm-db` 只列了 `08` 里的三个码）；
- * - `28P01` / `28000`：凭据错误 —— `grm-db` 翻成 `DatabaseAuthError`，同样属于
+ * - `080xx`：SQLSTATE 连接类异常（`tgm-ext` 只列了 `08` 里的三个码）；
+ * - `28P01` / `28000`：凭据错误 —— `tgm-ext` 翻成 `DatabaseAuthError`，同样属于
  *   「运维要看的存储故障」，不是调用方的参数错误；
  * - `SQLITE_*`：SQLite 单机版没有 PG 的 SQLSTATE，锁冲突 / IO 失败同样是存储故障。
  */

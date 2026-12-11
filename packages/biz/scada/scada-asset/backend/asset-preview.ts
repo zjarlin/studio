@@ -42,7 +42,7 @@
  *    补一个 `GOOD` 的 0 会让画布显示一个从未发生过的工况 —— 这是这一族端点里
  *    唯一不能将就的地方。
  */
-import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, getServiceOptional, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   controlInputs,
@@ -121,7 +121,7 @@ export class ScadaPreviewService {
    * 遥测端口 —— **调用期**解析，构造期不碰（理由见 {@link TELEMETRY_LATEST}）。
    */
   private get telemetry(): ScadaTelemetryLatest | undefined {
-    return resolveService(TELEMETRY_LATEST)
+    return getServiceOptional(TELEMETRY_LATEST)
   }
 
   /** `POST /preview`：拿已保存的库当世界，把草稿插进去算一次，一个字节都不写。 */

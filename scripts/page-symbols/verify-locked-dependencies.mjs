@@ -74,11 +74,11 @@ test('读得到根 bun.lock，并且能吃掉尾逗号', () => {
   assert.ok(Object.keys(read.lock.packages).length > 100)
 })
 
-hostOnly('qs 使用 ui-kit 声明的锁定版本，而不是 latest', () => {
+hostOnly('qs 使用 @zjarlin/http 声明的锁定版本，而不是 latest', () => {
   const resolver = createLockedDependencyResolver(root, { semver })
-  const locked = resolver('qs', source('studio/packages/common/ui-kit/frontend/http/service.ts', 'qs'))
+  const locked = resolver('qs', source('studio/packages/common/infra-ui/http/frontend/axios-client/service.ts', 'qs'))
   assert.equal(locked.version, '6.17.1')
-  assert.deepEqual(locked.proofs.map((proof) => proof.importer), ['studio/packages/common/ui-kit'])
+  assert.deepEqual(locked.proofs.map((proof) => proof.importer), ['studio/packages/common/infra-ui/http'])
   assert.equal(new Set(locked.proofs.map((proof) => proof.declared)).size, 1)
   assert.equal(locked.lockFile, 'bun.lock')
   assert.match(locked.lockSha256, /^[a-f0-9]{64}$/)
@@ -86,7 +86,7 @@ hostOnly('qs 使用 ui-kit 声明的锁定版本，而不是 latest', () => {
 
 hostOnly('cropperjs 继续按锁定版本解析', () => {
   const resolver = createLockedDependencyResolver(root, { semver })
-  const locked = resolver('cropperjs', source('studio/packages/common/ui-kit/frontend/components/cropper/src/CropperAvatar.vue', 'cropperjs'))
+  const locked = resolver('cropperjs', source('studio/packages/common/components/ui-uploader/frontend/cropper/src/CropperAvatar.vue', 'cropperjs'))
   // 2026-12 升到 2.x（Options 对象 → Web Components 的一次重写），封装见组件目录的 README。
   assert.equal(locked.version, '2.3.1')
   assert.equal(locked.proofs[0].declared, '^2.3.1')

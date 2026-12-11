@@ -33,7 +33,7 @@ export interface SqlTableSummary {
   readonly primaryKey: string | null
 }
 
-/** 一列的库侧事实（只读展示用，与 `grm-db` 的内省同源，但不含登记语义）。 */
+/** 一列的库侧事实（只读展示用，与 `tgm-ext` 的内省同源，但不含登记语义）。 */
 export interface SqlColumnSummary {
   readonly name: string
   readonly dataType: string

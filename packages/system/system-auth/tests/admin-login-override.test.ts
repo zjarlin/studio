@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ext/resolver'
+import { adminLoginPasswordOverrideOf } from '../backend/admin-login-override.ts'
 import { ADMIN_USERNAME } from '../backend/password.ts'
 import { FixtureAuthRepository } from '../backend/fixture-repository.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
@@ -95,5 +96,27 @@ describe('管理员应急登录：登录名可配置', () => {
   test('没配登录名时回落 admin（历史部署行为不变）', async () => {
     const legacy = createAuth({ username: 'admin' })
     await expect(legacy.login('admin', OVERRIDE_PASSWORD)).resolves.toMatchObject({ userId: 1 })
+  })
+})
+
+/**
+ * 摘要与比较住在认证包（`adminLoginPasswordOverrideOf`），宿主只搬运配置值。
+ *
+ * 这两条钉住「空白=关闭」与「配置值两端空白被裁掉」：前者防一次误配把管理员
+ * 数据库口令整个旁路掉，后者防「配了应急口令却永远不生效」——那正是运维在
+ * 登不进去时才走的最后一条路。
+ */
+describe('管理员应急登录：配置值 → 校验函数', () => {
+  test('未配置、空串与纯空白都关闭应急登录', () => {
+    expect(adminLoginPasswordOverrideOf(undefined)).toBeUndefined()
+    expect(adminLoginPasswordOverrideOf('')).toBeUndefined()
+    expect(adminLoginPasswordOverrideOf('   ')).toBeUndefined()
+  })
+
+  test('配置值两端空白被裁掉，口令逐字比较', () => {
+    const verify = adminLoginPasswordOverrideOf(`  ${OVERRIDE_PASSWORD}  `)
+    expect(verify?.(OVERRIDE_PASSWORD)).toBe(true)
+    expect(verify?.(`  ${OVERRIDE_PASSWORD}  `)).toBe(false)
+    expect(verify?.(DATABASE_PASSWORD)).toBe(false)
   })
 })

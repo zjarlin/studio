@@ -5,7 +5,7 @@ import {
   type FieldFilter,
   type QueryOrder,
   type QueryPort,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   entityFilters,
   type EntityFilterSpec,
@@ -46,11 +46,11 @@ const DEFAULT_ENUM_OUTPUT_MODE = 'source'
 const DEFAULT_ENUM_OUTPUT_PACKAGE = 'site.addzero.generated'
 
 /**
- * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
+ * 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `grm-db` 的端口
+ * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `tgm-ext` 的端口
  * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
- * 名字打错会在第一次查询时报 `grm-db: 模型 "X" 没有对应的描述符` —— 可诊断的失败。
+ * 名字打错会在第一次查询时报 `tgm-ext: 模型 "X" 没有对应的描述符` —— 可诊断的失败。
  */
 const DICT_DATA_MODEL = 'DictData'
 const DICT_TYPE_MODEL = 'DictType'
@@ -74,7 +74,7 @@ const NOT_DELETED: FieldFilter = { kind: 'notEquals', property: 'deleted', value
  * 三个模型的投影属性（**模型属性名**，驼峰）。
  *
  * 不手写 `CAST(... AS TEXT)`：描述符把 `id` / `updater` / `creator` 声明成 `bigint`，
- * `db.queries()` 就自动投影成 `cast(<列> as text)`（见 `grm-db/backend/text.ts`）。
+ * `db.queries()` 就自动投影成 `cast(<列> as text)`（见 `tgm-ext/backend/text.ts`）。
  * 迁移前那份 14 行 × 5 张的手写投影列表连同它「为什么必须写字面列名」的注释一起删掉了
  * —— 现在读侧与 `db.view()` 是同一套口径，不会再出现「某条路径忘了 cast」。
  *
@@ -121,7 +121,7 @@ const CONFIG_PROPERTIES: readonly string[] = [
  * 迁移前这里写的是 `别名.属性名`（`d.sort`），理由是被投影改过名的 `ORDER BY id`
  * 会解析到**输出别名**那个文本列，于是 `9…` < `2120…` 变成字典序倒排。端口走的是
  * `ExpressionOrder(table.id, …)`，别名不参与解析，所以那个坑在结构上消失了 ——
- * 这也正是 `grm-db/backend/query.ts` 不用 `fetchPage` 的原因之一（见该文件头）。
+ * 这也正是 `tgm-ext/backend/query.ts` 不用 `fetchPage` 的原因之一（见该文件头）。
  */
 const DICT_DATA_ORDER_BY_SORT: readonly QueryOrder[] = [
   { property: 'sort', direction: 'asc' },
@@ -251,7 +251,7 @@ const CONFIG_ENTITY_SPEC: EntityFilterSpec = {
  * 操作符；而本仓的条件层产出的是**判据**（`FieldFilter[]`：`contains` 要 `EXACT`
  * 模式的 `ilike`、逻辑删除要 `<>`、`keyword` 要三列 `or`），`Criteria` 表达不了。
  * 谓词端口 `db.queries()` 走 `createQuery(model, fn)` + `where(predicate)`，判据的
- * 渲染（含两种方言的 `LIKE ... ESCAPE '\'`）收在 `grm-db` 一处。
+ * 渲染（含两种方言的 `LIKE ... ESCAPE '\'`）收在 `tgm-ext` 一处。
  *
  * `@Single()` 以**类自身**为 token（与 Koin `@Single` 的默认行为一致）。宿主因此
  * 不再 `new FoundationService(options.db)` —— 构造参数是 `Db`（ts-grm）而不是
@@ -518,7 +518,7 @@ function idFilter(id: string): FieldFilter {
  * `%` / `_` **不转义**（`keyword=%` 回全量、`keyword=_` 也回全量），反斜杠是转义符
  * （`keyword=\` 只命中真的含 `%` 的那行）。这一条由 `containsPattern()` 保证：模式由
  * 我们拼成 `%原文%`，上游 `$icontains` 的「已带 `%` 就不补」启发式不参与
- * （见 `grm-db/backend/like.ts` 文件头的 10 组对拍表）。
+ * （见 `tgm-ext/backend/like.ts` 文件头的 10 组对拍表）。
  */
 function dictDataPageFilters(query: DictDataPageQuery): readonly FieldFilter[] {
   const filters: FieldFilter[] = [NOT_DELETED]

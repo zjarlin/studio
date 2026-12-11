@@ -211,8 +211,8 @@
 </template>
 
 <script setup lang="ts">
-import ContentWrap from '@ui-kit/components/high-level/content-wrap/ContentWrap.vue'
-import { useCache } from '@ui-kit/host'
+import ContentWrap from '@zjarlin/ui-compose/content-wrap'
+import { useCache } from '@zjarlin/ui-ports/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

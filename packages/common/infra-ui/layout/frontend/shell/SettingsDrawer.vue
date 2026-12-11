@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { appConfig, resetSettings, settings, settingsSaveState } from '@ui-kit/host/config'
+import { appConfig, resetSettings, settings, settingsSaveState } from '@zjarlin/config-center/host'
 import { devtoolsVisible } from '@zjarlin/devtools/visibility'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'

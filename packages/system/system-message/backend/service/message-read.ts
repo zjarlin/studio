@@ -63,7 +63,7 @@ import {
   type FieldFilter,
   type QueryPort,
   type QueryPredicateBuilder,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 // `dsl` 只在 `where` 构造器里用到：`FieldFilter` 表达不了 `is null` 与跨列的 `or`。
 // 直接依赖上游 DSL 在本仓有先例（`system-tenant` 的有效期那句），但边界仍守住：
 // 只有本文件这两处 `where`，业务判断不散进 DSL。
@@ -142,7 +142,7 @@ export type MessageDbConnection = Pick<
   | 'transaction'
 >
 
-/** 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。 */
+/** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
 const USER_MESSAGE_MODEL = 'UserMessage'
 const NOTIFY_TEMPLATE_MODEL = 'NotifyTemplate'
 const NOTICE_MODEL = 'Notice'
@@ -330,7 +330,7 @@ const NOTIFY_TEMPLATE_ENTITY_SPEC: EntityFilterSpec = {
     status: { property: 'status', kind: 'int' },
     // `params` 是 `List<String>`（**字符串数组**，与 `UserMessage.params` 的
     // `Map<String,String>` 同名不同型）：`{"params":["name"]}` 命中 1 行、
-    // `{"params":[]}` 命中 0 行。有序等值的方言渲染在 `grm-db` 的 `jsonArray`。
+    // `{"params":[]}` 命中 0 行。有序等值的方言渲染在 `tgm-ext` 的 `jsonArray`。
     params: { property: 'params', kind: 'jsonArray', element: 'string' },
   },
   ignored: {
@@ -719,7 +719,7 @@ export class MessageReadService {
    *
    * ⚠️ `tenantId` 形参**刻意不用**：`system_notify_template` 连 `tenant_id` 列都没有
    * （Kotlin `NotifyTemplate` 只 extends `BaseEntity, BaseAudit`，`UserMessage` 才有
-   * `tenantId`）。套上 `withTenant` 会让 `grm-db` 在渲染时抛
+   * `tenantId`）。套上 `withTenant` 会让 `tgm-ext` 在渲染时抛
    * `模型没有属性 "tenantId"` —— 而且那是个**英文 500**，与 JVM 的
    * `403 您无权访问该租户的数据` 差得远。
    *
@@ -1603,7 +1603,7 @@ function noticeConditions(conditions: MessageParameterConditions): {
  * 本服务在 `where` 构造器里用到的列（站内信）。
  *
  * 结构化收窄，不 import `@ts-grm/core` 的类型：功能包一旦直接依赖上游 DSL 的类型，
- * 「怎么拼谓词」就漏到了业务层，而本仓把它收在 `grm-db` 一处。
+ * 「怎么拼谓词」就漏到了业务层，而本仓把它收在 `tgm-ext` 一处。
  */
 interface MessageTableLike {
   readonly type: { ilike(value: string, mode: 'EXACT'): unknown }

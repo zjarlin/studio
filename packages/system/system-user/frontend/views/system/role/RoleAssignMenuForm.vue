@@ -37,15 +37,14 @@
 
 
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { PermissionService, type RoleMenuFormData } from '@zjarlin/system-user-ui/shared'
+import {  PermissionService, type RoleMenuFormData, MenuService } from '@zjarlin/system-user-ui/shared'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import type { RoleVO } from '@ui-kit/system-services/system/role'
+import type { RoleVO } from '@zjarlin/system-user-ui/shared'
 import type { ElTree, FormInstance } from 'element-plus'
 import { uniqueIds } from '@zjarlin/ui-foundation/value/id'
 // 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
 // 后者的 `permission` 成员已在 2026-11-29 移除。`menu` 仍是旧聚合成员（本批范围外）。
-const menu = resolveSystemServices().menu
+const menu = useService(MenuService)
 const permission = useService(PermissionService)
 
 defineOptions({ name: 'SystemRoleAssignMenuForm' })

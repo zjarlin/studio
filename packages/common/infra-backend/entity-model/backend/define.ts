@@ -33,8 +33,8 @@ export interface EntityColumn {
  *
  * 这个包原先导出 `EntitySchema` 实例，是所有功能包与宿主的实体真相。本轮换掉
  * TypeORM 之后，`EntitySchema` 只剩一个作用：把列声明翻译成 TypeORM 的元数据 ——
- * 而那个翻译的目的地已经没有消费者了（读走 `grm-db` 的 `queries()`，写走
- * `grm-db` 的 `saveModel*`，迁移走 `system-database` 的 Flyway 兼容层）。
+ * 而那个翻译的目的地已经没有消费者了（读走 `tgm-ext` 的 `queries()`，写走
+ * `tgm-ext` 的 `saveModel*`，迁移走 `flyway-ts` 的 Flyway 兼容层）。
  *
  * 留着它的代价是可核对性：`EntitySchema` 是**运行期对象**，带 `@instanceof`、
  * `options.target`、函数位的 `default` / `transformer`，既不能 `JSON.stringify`
@@ -42,7 +42,7 @@ export interface EntityColumn {
  * 这份声明同时是「低代码编辑器的元数据」与「ts-grm 模型的输入」，两件事都要求纯数据。
  *
  * 所以这里把声明收成字面量：`{ name, tableName, columns }`。闭环由
- * `grm-db/tests/descriptor.test.ts` 与宿主的 `entity-model-bridge.test.ts` 守 ——
+ * `tgm-ext/tests/descriptor.test.ts` 与宿主的 `entity-model-bridge.test.ts` 守 ——
  * 后者拿**真实迁移链**建出的库去对每一列。
  */
 export interface EntityDefinition {

@@ -1,4 +1,4 @@
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_REQUEST_CLIENT, type RequestClient, type RequestOptions } from '../contract.ts'
 
 /**
@@ -13,7 +13,7 @@ import { HOST_REQUEST_CLIENT, type RequestClient, type RequestOptions } from '..
  * 预览态换成内存桩），缓存在模块作用域就等于把那一次替换吞掉。
  */
 const resolve = (): RequestClient => {
-  const client = resolveService(HOST_REQUEST_CLIENT)
+  const client = getServiceOptional(HOST_REQUEST_CLIENT)
   if (!client) {
     throw new Error('[@ui-kit/http] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT 到 DI 容器')
   }

@@ -35,7 +35,7 @@
  * 插一条 `iot_node`。这样夹具表达的是「PG 上会发生的事」，而不是「测试替产品
  * 补一步」。`iot_node.id` 用 `AUTOINCREMENT`（PG 那边是雪花号，具体值不是判据）。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import {
@@ -49,7 +49,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { writeWorkbook } from '@zjarlin/system-api/backend'
 import { AssetExcelService } from '../service/asset-excel.ts'
@@ -236,11 +236,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

@@ -87,7 +87,7 @@ import {
   type ContractOperationDb,
   type ContractOperationHandler,
 } from '@zjarlin/system-api/backend'
-import type { TableFilter } from '@zjarlin/grm-db/backend'
+import type { TableFilter } from '@zjarlin/tgm-ext/backend'
 import { optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
 import '../model/mail-model.ts'
 import type { MailLogId } from '../model/mail-model.ts'

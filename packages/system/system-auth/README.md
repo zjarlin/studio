@@ -2,7 +2,7 @@
 
 宿主直接依赖 `@zjarlin/system-auth` 后，DI 发现器装载 `./di`。插件在配置中心就绪后绑定应用会话、同步跨标签页身份变更，卸载时解除监听。存储键使用当前应用的 `appId`。
 
-可信宿主使用 `./session`；旧页面通过 `./port` 消费宿主注入的窄接口。图元沙箱不装载 `./session` 或 `./di`，也不接收访问令牌。权限规则由 `system-permission` 管理。
+可信宿主使用 `./session`；旧页面通过 `./port` 消费宿主注入的窄接口；账号登录、登出、资料加载与菜单声明同步在 `./account`。带租户头、401 刷新与演示路由的请求策略在 `./request/transport`，由本包 `./di` 绑定到 `HOST_REQUEST_CLIENT`。图元沙箱不装载 `./session` 或 `./di`，也不接收访问令牌。权限规则由 `system-permission` 管理。
 
 宿主和夹具从 `@zjarlin/system-auth/shared` 导入 `HOST_AUTH` 与 `type HostAuthPort`。只导入契约不会装配认证或读取浏览器存储；键保持为 `Symbol.for('host:auth')`，与既有 Cordis 服务同名。
 
@@ -61,7 +61,7 @@
 | 顶层菜单（`parent_id` 为空或 0） | 绝对地址 | `/home`、`/system` |
 | 子级菜单 | 相对父级的一段 | `user`（父级 `/system` → `/system/user`） |
 
-拼父级是**前端**的事（`@ui-kit/features/navigation/catalog.mjs` 与 `ui/src/router.ts`
+拼父级是**前端**的事（`@zjarlin/navigation/catalog.mjs` 与 `ui/src/router.ts`
 的 `resolvePath(parentPath, path)`：绝对路径原样用，相对路径拼父级）。服务端一旦提前拼接，
 前端会认为「它自己就是绝对地址」，`/system/user` 直接退化成 `/user`。
 

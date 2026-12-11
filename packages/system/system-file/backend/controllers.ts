@@ -7,6 +7,9 @@
  *
  * 这个文件只做求值与再导出，不写装配逻辑。
  */
+
+import './environment.ts'
+
 export { StoredFileController } from './controller/file-controller.ts'
 
 import { StoredFileController } from './controller/file-controller.ts'

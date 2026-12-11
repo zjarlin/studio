@@ -32,5 +32,7 @@ styles/profile.css
 避免昵称或头像显示缓存中的旧值。加载、空数据、错误和重试均有独立状态。图元卸载、画布停用或
 会话身份变化时，宿主会取消所有在途请求并销毁旧 iframe；组件自身也会拒绝卸载后的迟到响应。
 
-页面菜单为 `ApplicationProfile`，路径 `/profile`，权限 `scada:page:profile:view`。菜单行、页面发布
-与图元跨租户共享，是否可见只由角色菜单授权决定。
+本源码包不再有对应的 `v-meta` 页面：组态侧原 `/profile` 菜单（`scada:page:profile:view`）已随页面退役
+（`V20270138_100000__retire_scada_profile_menu.sql`），个人中心固定路由仍是宿主 `ui/src/router.ts` 的
+`/user/profile`（`@zjarlin/system-user-profile-ui`）。本目录现在只作为编译器与 `verify-profile-canvas.mjs`
+的夹具；图元资产跨租户共享，是否可见只由角色菜单授权决定。

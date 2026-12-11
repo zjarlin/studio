@@ -5,8 +5,8 @@ import {
   type FilePresignedUrlResult,
   type FileUploadInput,
   type UploadResponse
-} from '@zjarlin/ui-kit/shared/upload'
-import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types/api'
+} from '@zjarlin/ui-ports/shared/upload'
+import type { EntityId, PageResult } from '@zjarlin/grm-db-core'
 import {
   FileLibraryService,
   FileConfigService,

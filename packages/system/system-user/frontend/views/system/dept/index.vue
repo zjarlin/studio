@@ -1,178 +1,101 @@
 <template>
-    <!-- 搜索工作栏 -->
-    <ContentWrap v-meta="{ parentName: '系统管理', name: '部门管理' }">
-        <el-form class="-mb-15px" :model="queryParams" ref="queryFormRef" :inline="true" label-width="68px">
-            <el-form-item label="部门名称" prop="name">
-                <el-input v-model="queryParams.name" placeholder="请输入部门名称" clearable @keyup.enter="handleQuery"
-                    class="!w-240px" />
-            </el-form-item>
-            <el-form-item label="部门状态" prop="status">
-                <el-select v-model="queryParams.status" placeholder="请选择部门状态" clearable class="!w-240px">
-                    <el-option v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)" :key="dict.value"
-                        :label="dict.label" :value="dict.value" />
-                </el-select>
-            </el-form-item>
-            <el-form-item>
-                <el-button @click="handleQuery">
-                    <Icon icon="ep:search" class="mr-5px" /> 搜索
-                </el-button>
-                <el-button @click="resetQuery">
-                    <Icon icon="ep:refresh" class="mr-5px" /> 重置
-                </el-button>
-                <el-button type="primary" plain @click="openForm('create')" v-if="$hasPermi(['system:dept:create'])">
-                    <Icon icon="ep:plus" class="mr-5px" /> 新增
-                </el-button>
-                <el-button type="danger" plain @click="toggleExpandAll">
-                    <Icon icon="ep:sort" class="mr-5px" /> 展开/折叠
-                </el-button>
-                <el-button type="danger" plain :disabled="checkedIds.length === 0" @click="handleDeleteBatch"
-                    v-if="$hasPermi(['system:dept:delete'])">
-                    <Icon icon="ep:delete" class="mr-5px" /> 批量删除
-                </el-button>
-            </el-form-item>
-        </el-form>
-    </ContentWrap>
-
-    <!-- 列表 -->
-    <ContentWrap>
-        <el-table v-loading="loading" :data="list" row-key="id" :default-expand-all="isExpandAll" v-if="refreshTable"
-            @selection-change="handleRowCheckboxChange">
-            <el-table-column type="selection" width="55" />
-            <el-table-column prop="name" label="部门名称" />
-            <el-table-column prop="leader" label="负责人">
-                <template #default="scope">
-                    {{userList.find((user) => user.id === scope.row.leaderUserId)?.nickname}}
-                </template>
-            </el-table-column>
-            <el-table-column prop="sort" label="排序" />
-            <el-table-column prop="status" label="状态">
-                <template #default="scope">
-                    <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-                </template>
-            </el-table-column>
-            <el-table-column label="创建时间" align="center" prop="createTime" width="180" :formatter="dateFormatter" />
-            <el-table-column label="操作" align="center">
-                <template #default="scope">
-                    <el-button link type="primary" @click="openForm('update', scope.row.id)"
-                        v-if="$hasPermi(['system:dept:update'])">
-                        修改
-                    </el-button>
-                    <el-button link type="danger" @click="handleDelete(scope.row.id)"
-                        v-if="$hasPermi(['system:dept:delete'])">
-                        删除
-                    </el-button>
-                </template>
-            </el-table-column>
-        </el-table>
-    </ContentWrap>
-
-    <!-- 表单弹窗：添加/修改 -->
-    <DeptForm ref="formRef" @success="getList" />
+  <!--
+    部门管理整页由 `runtime_resource: system_dept` 的登记驱动：
+    搜索（部门名称/状态）、表格列、新增/编辑表单、分页与权限位来自登记；
+    树形关系由 `MetaTable` 的 `tree` 模式按 `parentId` 现场折成 children。
+    页面只保留登记表达不了的：负责人下拉、上级部门树、批量删除。
+  -->
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '部门管理' }">
+    <MetaTable code="system_dept" tree tree-parent-key="parentId" :page-size="100" selection
+      :column-patch="columnPatch">
+      <template #toolbar="{ selected, reload }">
+        <el-button v-if="$hasPermi(['system:dept:delete'])" type="danger" plain
+          :disabled="(selected as Record<string, unknown>[]).length === 0" @click="handleDeleteBatch(selected, reload)">
+          批量删除
+        </el-button>
+      </template>
+    </MetaTable>
+  </ContentWrap>
 </template>
+
 <script lang="ts" setup>
-
-
+import ContentWrap from '@zjarlin/ui-compose/content-wrap'
+import MetaTable from '@zjarlin/runtime-crud-ui/MetaTable.vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { DeptService, UserService } from '@zjarlin/system-user-ui/shared'
 import { listToTree } from '@zjarlin/tree-kit/shared'
-import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import type { DeptVO } from '@ui-kit/system-services/system/dept'
-import type { UserVO } from '@ui-kit/system-services/system/user'
-import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
-import DeptForm from './DeptForm.vue'
-// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { dept, user } = resolveSystemServices()
+import type { DeptVO, UserVO } from '@zjarlin/system-user-ui/shared'
 
 defineOptions({ name: 'SystemDept' })
 
-const message = useMessage() // 消息弹窗
-const { t } = useI18n() // 国际化
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const dept = useService(DeptService)
+const user = useService(UserService)
+const message = useMessage()
+const { t } = useI18n()
 
-const loading = ref(true) // 列表的加载中
-const list = ref() // 列表的数据
-const queryParams = reactive({
-    pageNo: 1,
-    pageSize: 100,
-    name: undefined,
-    status: undefined
-})
-const queryFormRef = ref() // 搜索的表单
-const isExpandAll = ref(true) // 是否展开，默认全部展开
-const refreshTable = ref(true) // 重新渲染表格状态
-const userList = ref<UserVO[]>([]) // 用户列表
+const users = ref<UserVO[]>([])
+const deptTree = ref<DeptVO[]>([])
 
-/** 查询部门列表 */
-const getList = async () => {
-    loading.value = true
-    try {
-        const data = await dept.getDeptPage(queryParams)
-        list.value = listToTree(data)
-    } finally {
-        loading.value = false
+/**
+ * 登记表达不了的列口径：
+ * - `parentId` 在登记里是 input（库列是 long），表单要画成部门树；
+ * - `leaderUserId` 要显示/选择用户昵称，而不是裸 id；
+ * - 电话/邮箱只在表单里维护，列表不占宽度；
+ * - `leafFlag` 由子节点维护，表单隐藏但提交 true（契约要求必填）。
+ */
+const columnPatch = computed(() => {
+  const patch: Record<string, Record<string, unknown>> = {
+    parentId: {
+      hide: true,
+      type: 'tree',
+      dicData: deptTree.value,
+      props: { label: 'name', value: 'id', children: 'children' },
+      checkStrictly: true,
+      clearable: true,
+    },
+    phone: { hide: true },
+    email: { hide: true },
+    leafFlag: {
+      hide: true,
+      addDisplay: false,
+      editDisplay: false,
+      viewDisplay: false,
+      // 隐藏列仍参与表单初值：新建的部门下面还没有子部门，就是叶子。
+      value: true,
+    },
+  }
+  if (users.value.length > 0) {
+    patch.leaderUserId = {
+      type: 'select',
+      clearable: true,
+      dicData: users.value.map((item) => ({ label: item.nickname, value: item.id })),
     }
-}
-
-/** 展开/折叠操作 */
-const toggleExpandAll = () => {
-    refreshTable.value = false
-    isExpandAll.value = !isExpandAll.value
-    nextTick(() => {
-        refreshTable.value = true
-    })
-}
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-    getList()
-}
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-    queryParams.pageNo = 1
-    queryFormRef.value.resetFields()
-    handleQuery()
-}
-
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (type: string, id?: number) => {
-    formRef.value.open(type, id)
-}
-
-/** 删除按钮操作 */
-const handleDelete = async (id: number) => {
-    try {
-        // 删除的二次确认
-        await message.delConfirm()
-        // 发起删除
-        await dept.deleteDept(id)
-        message.success(t('common.delSuccess'))
-        // 刷新列表
-        await getList()
-    } catch { }
-}
-
-/** 批量删除按钮操作 */
-const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: DeptVO[]) => {
-    checkedIds.value = rows.map((row) => row.id)
-}
-
-const handleDeleteBatch = async () => {
-    try {
-        // 删除的二次确认
-        await message.delConfirm()
-        // 发起批量删除
-        await dept.deleteDeptList(checkedIds.value)
-        message.success(t('common.delSuccess'))
-        // 刷新列表
-        await getList()
-    } catch { }
-}
-
-/** 初始化 **/
-onMounted(async () => {
-    await getList()
-    // 获取用户列表
-    userList.value = await user.getSimpleUserList()
+  }
+  return patch
 })
+
+onMounted(async () => {
+  const [userList, deptList] = await Promise.all([
+    user.getSimpleUserList(),
+    dept.getDeptList({}),
+  ])
+  users.value = userList
+  deptTree.value = listToTree(deptList)
+})
+
+async function handleDeleteBatch(selected: Record<string, unknown>[], reload: () => Promise<void>) {
+  const ids = selected
+    .map((row) => row['id'])
+    .filter((id): id is string | number => id !== undefined && id !== null)
+  if (ids.length === 0) return
+  try {
+    await message.delConfirm()
+    await dept.deleteDeptList(ids.map((id) => Number(id)))
+    message.success(t('common.delSuccess'))
+    await reload()
+  } catch {
+    // 取消或失败由 message / 传输层提示。
+  }
+}
 </script>

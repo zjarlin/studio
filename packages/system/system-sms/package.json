@@ -9,12 +9,15 @@
     "./pages": "./pages.ts",
     "./frontend/*": "./frontend/*",
     "./backend": "./backend/index.ts",
-    "./controllers": "./backend/controllers.ts"
+    "./controllers": "./backend/controllers.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts"
   },
   "files": [
     "package.json",
     "README.md",
     "backend",
+    "shared",
     "frontend",
     "pages.ts",
     "!tests",
@@ -27,18 +30,21 @@
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/runtime-crud-ui": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-user-ui": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -52,15 +58,19 @@
     },
     "@zjarlin/ui-foundation": {
       "optional": true
+    },
+    "@zjarlin/http": {
+      "optional": true
+    },
+    "@zjarlin/system-user-ui": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "1.4.5",
-    "@types/sql.js": "1.16.1",
     "@zjarlin/entity-model": "workspace:*",
     "pg": "8.23.1",
-    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   }
 }

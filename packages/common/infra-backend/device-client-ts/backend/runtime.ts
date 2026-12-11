@@ -56,19 +56,6 @@ function abortRequested(signal: AbortSignal | undefined): boolean {
 /** 并发改版/关闭时最多重试次数，防止极端竞态下死循环。 */
 const MAX_ENSURE_ATTEMPTS = 3
 
-/** 有限等待；超时只释放调用方，底层 Promise 仍继续完成后台清理。 */
-function waitAtMost(pending: Promise<void>, millis: number): Promise<void> {
-  if (!Number.isFinite(millis) || millis <= 0) return Promise.resolve()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, millis)
-    if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref()
-  })
-  return Promise.race([pending, timeout]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer)
-  })
-}
-
 /** 事件订阅在「建链阶段就被取消」时的空句柄：没有留下监控项或消费者。 */
 function idleEventSubscription(): DeviceEventSubscriptionHandle {
   return {
@@ -93,17 +80,8 @@ export class DeviceClientRuntime {
   /** close() 递增，建链写入 managed 前校验，避免 close 返回后会话又被塞回。 */
   private readonly generations = new Map<string, number>()
 
-  /**
-   * 必须显式注入具体协议客户端；通用包本身不依赖 MQTT / OPC UA。
-   *
-   * `cancelSettleTimeoutMs` 只用于取消已经发起、但协议尚未交回句柄的建订。
-   * 真实驱动可能忽略 signal，服务端 CreateMonitoredItems 也可能长时间不返回；
-   * 超时后本运行时先把调用方释放出来，迟到句柄仍会在后台完成清理。
-   */
-  constructor(
-    clients: readonly DeviceClient[] = [],
-    private readonly cancelSettleTimeoutMs = DEFAULT_CLOSE_TIMEOUT_MS,
-  ) {
+  /** 必须显式注入具体协议客户端；通用包本身不依赖 MQTT / OPC UA。 */
+  constructor(clients: readonly DeviceClient[] = []) {
     for (const client of clients) {
       for (const id of client.driverIds) this.clients.set(id.toLowerCase(), client)
     }
@@ -284,23 +262,11 @@ export class DeviceClientRuntime {
     if (signal === undefined) return await subscribing
     const handle = await this.awaitOrCancel(subscribing, signal)
     if (handle === undefined) {
-      // 取消本身会立即返回，但句柄仍要等协议侧迟到建订完成并取消后才能落定。
-      // 直接返回空句柄会让 `dispose()` 先于 `DeleteMonitoredItems` 返回，旧监控项
-      // 可能在新装配启动后继续存在；先挂接清理 Promise，再交回等待它的句柄。
-      const late = subscribing.then(
-        (created) => created.cancel().catch(() => undefined),
+      void subscribing.then(
+        (late) => late.cancel().catch(() => undefined),
         () => undefined,
       )
-      // 取消本身不能无限等协议建订：真实驱动可能永远不返回句柄。阈值与协议
-      // 关闭兜底一致；超时只放弃等待，迟到句柄的成功分支仍会执行 cancel()，
-      // 不会被无人消费的 rejection 或永久悬挂的 Promise 困住。
-      const settled = waitAtMost(late, this.cancelSettleTimeoutMs)
-      return {
-        cancel: async () => {
-          await settled
-        },
-        closed: settled,
-      }
+      return idleEventSubscription()
     }
     // 竞速胜出但建订落定前信号已取消：句柄已经拿到，直接终止本次订阅。
     if (abortRequested(signal)) {

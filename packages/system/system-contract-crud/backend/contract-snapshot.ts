@@ -28,7 +28,7 @@
  */
 
 import { Single } from '@zjarlin/cordis-ext/backend'
-import type { ModelDescriptor } from '@zjarlin/grm-db/backend'
+import type { ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 import type { ContractOperationSpec } from '@zjarlin/system-api/backend'
 import type { ContractCrudCatalog, ContractFormCatalog } from './service/contract-catalog.ts'
 

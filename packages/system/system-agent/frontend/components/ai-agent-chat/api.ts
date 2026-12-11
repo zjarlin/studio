@@ -1,7 +1,8 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
-import { appConfig, getAccessToken, getTenantId, getVisitTenantId } from '@ui-kit/host'
+import { appConfig } from '@zjarlin/config-center/host'
+import { getAccessToken, getTenantId, getVisitTenantId } from '@zjarlin/system-auth/port'
 // 租户头名取自平台线协议：入站侧（`system-auth` 的 `parseTenantHeaders`）读的是同一个符号。
 import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
 import {
@@ -196,7 +197,7 @@ export const aiAgentApi = createAiAgentApi({
 })
 
 function requiredRequest(): RequestClient {
-  const client = resolveService<RequestClient>(HOST_REQUEST_CLIENT)
+  const client = getServiceOptional<RequestClient>(HOST_REQUEST_CLIENT)
   if (!client) {
     throw new Error('[@zjarlin/system-agent-ui] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT')
   }

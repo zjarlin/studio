@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "ts-grm 的增量迁移规划器：读取真实数据库与 ts-grm 模型，产出 Flyway 命名的增量 SQL。只规划、不记账、不执行 —— 执行仍归 @zjarlin/system-database。",
+  "description": "ts-grm 的增量迁移规划器：读取真实数据库与 ts-grm 模型，产出 Flyway 命名的增量 SQL。只规划、不记账、不执行 —— 执行仍归 @zjarlin/flyway-ts。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",

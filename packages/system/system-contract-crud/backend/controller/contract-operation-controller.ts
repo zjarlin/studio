@@ -30,7 +30,7 @@
  * 都已经有手写实现，它们**没有**注册内核，于是不会被本 Controller 注册。
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ApiController,

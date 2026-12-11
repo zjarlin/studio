@@ -30,14 +30,16 @@
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
+    "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "^2.9.0",
     "monaco-editor": "^0.58.0",
     "vue": "^3.5.0"
@@ -65,9 +67,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "1.4.5",
-    "@types/sql.js": "1.16.1",
     "pg": "8.23.1",
-    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   }
 }

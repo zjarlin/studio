@@ -6,6 +6,7 @@
  * 这与 SQL 工作台「有权限才看得见表清单」同一条判据 —— 没有权限时
  * 连「有哪些服务」都不该拿到。
  */
+import { ENV, type Env } from '@zjarlin/config-center/backend/env'
 import { platformError, type HttpContext } from '@zjarlin/platform-http/shared'
 import { grantedOf } from '@zjarlin/system-dbx-ui/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
@@ -18,7 +19,7 @@ import type {
   TunnelRelayStatus,
 } from '../../shared/models.ts'
 import { TunnelEngineClient } from './engine-client.ts'
-import { engineConfigOf } from './engine-config.ts'
+import { engineConfigFromEnv } from './engine-config.ts'
 
 /** 读隧道登记表的权限码。 */
 export const TUNNEL_READ_PERMISSION = 'infra:tunnel:read'
@@ -44,9 +45,10 @@ const EMPTY_PAGE: TunnelPage = { items: [], total: 0, page: 1, pageSize: 50, pag
 export class TunnelService {
   private readonly client: TunnelEngineClient
 
-  constructor() {
-    // 每次实例化读一次环境：配置来自部署注入，运行期不会变。
-    this.client = new TunnelEngineClient(engineConfigOf(process.env as Record<string, string | undefined>))
+  constructor(@inject(ENV) env: Env) {
+    // 从容器注入的 `Env` 读一次：它可能是进程环境、桌面壳运行期配置，
+    // 也可能已经被配置中心覆盖；隧道参数只认这一个来源。
+    this.client = new TunnelEngineClient(engineConfigFromEnv(env))
   }
 
   /** 本形态有没有接引擎（页面据此决定是否显示「接入方式」提示）。 */

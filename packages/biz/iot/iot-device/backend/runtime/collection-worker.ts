@@ -41,8 +41,6 @@ export interface CollectionWorkerOptions {
   readonly maxRetries?: number
   /** 单条事件绑定允许排队的落库任务上限；超限结束该绑定并重建，防止慢库撑爆内存。 */
   readonly eventQueueLimit?: number
-  /** 可注入的等待实现，供运行时测试用可控时钟验证退避。 */
-  readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
 }
 
 interface RunningTask {
@@ -343,7 +341,7 @@ export class CollectionWorker {
     let nextReadAt = Date.now()
 
     while (!signal.aborted) {
-      await this.wait(Math.max(0, nextReadAt - Date.now()), signal)
+      await delay(Math.max(0, nextReadAt - Date.now()), signal)
       if (signal.aborted) return
       try {
         const read = await this.readPoints(connection, [point])
@@ -410,16 +408,11 @@ export class CollectionWorker {
     }
   }
 
-  /** 本采集器的可中断等待；默认走真实计时器，测试可以替换它。 */
-  private async wait(millis: number, signal: AbortSignal): Promise<void> {
-    await (this.options.delay ?? delay)(millis, signal)
-  }
-
-  /** 条件读取失败后的退避：指数部分最长一分钟，整体不小于一个观察周期。 */
+  /** 条件读取失败后的退避，至少一个观察周期，最长一分钟。 */
   private conditionBackoff(intervalMillis: number, failures: number): number {
-    return Math.max(
-      Math.max(1, intervalMillis),
-      Math.min(MAX_BACKOFF_MS, 1_000 * (1 << Math.min(failures, 6))),
+    return Math.min(
+      MAX_BACKOFF_MS,
+      Math.max(Math.max(1, intervalMillis), 1_000 * (1 << Math.min(failures, 6))),
     )
   }
 
@@ -559,6 +552,7 @@ export class CollectionWorker {
           }
           return Promise.all(writes).then(() => undefined)
         }, signal)
+        failures = 0
         while (!signal.aborted && !stale && !expired) {
           // 订阅句柄是这组绑定的真实生命周期。只看连接级健康有一个竞态：
           // 点位轮询先发现旧会话失效并重建连接后，`isConnected()` 会重新变成
@@ -566,16 +560,10 @@ export class CollectionWorker {
           const outcome = await Promise.race([
             handle.closed.then(() => 'closed' as const),
             expiredSignal.then(() => 'expired' as const),
-            this.wait(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
+            delay(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
           ])
-          if (outcome === 'closed' || outcome === 'expired') {
-            expired = true
-            break
-          }
-          if (!this.devices.isConnected(connection)) break
-          // 只有撑过一次健康检查的订阅才算恢复。立即关闭的句柄若在这里之前
-          // 清零，每轮重试都会从第一次退避重新开始，指数退避退化成固定两秒。
-          failures = 0
+          if (outcome === 'closed' || outcome === 'expired') expired = true
+          else if (!this.devices.isConnected(connection)) break
         }
       } catch (error) {
         if (signal.aborted) return
@@ -594,7 +582,7 @@ export class CollectionWorker {
       if (signal.aborted || stale) return
       failures = Math.min(failures + 1, 8)
       const backoff = Math.min(MAX_BACKOFF_MS, 1_000 * (1 << Math.min(failures, 6)))
-      await this.wait(backoff, signal)
+      await delay(backoff, signal)
     }
   }
 

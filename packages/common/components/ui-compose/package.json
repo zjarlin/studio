@@ -1,0 +1,31 @@
+{
+  "name": "@zjarlin/ui-compose",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "通用组件组合层：权限门、内容外壳、卡片矩阵、详情面板注册表与全局组件安装。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./auth": "./frontend/components/high-level/auth/Auth.vue",
+    "./card-matrix": "./frontend/components/high-level/card-matrix/CardMatrix.vue",
+    "./content-card": "./frontend/components/high-level/content-card/ContentCard.vue",
+    "./content-wrap": "./frontend/components/high-level/content-wrap/ContentWrap.vue",
+    "./detail-workspace-panel": "./frontend/components/high-level/detail-workspace-panel/DetailWorkspacePanel.vue",
+    "./detail-workspace-panel/registry": "./frontend/components/high-level/detail-workspace-panel/registry.ts",
+    "./detail-workspace-panel/registry.ts": "./frontend/components/high-level/detail-workspace-panel/registry.ts",
+    "./page-components": "./frontend/page-components.ts",
+    "./high-level/*": "./frontend/components/high-level/*"
+  },
+  "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
+  "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/ui-data-view": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
+}

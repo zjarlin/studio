@@ -32,6 +32,7 @@ import type { PlcTag } from "./tag.ts"
 import { parsePlcDataFormat } from "./byte-order.ts"
 import { PlcError } from "./errors.ts"
 import { isPlcProtocolName, type PlcProtocolName } from "./protocols.ts"
+import { normalizeProtocolName } from "./uri.ts"
 import { PLC_AREA_LIMITS, plcAreaAliasesOf, plcAreaOf } from "./plc-areas.ts"
 import { S7_ADDRESS_LIMITS } from "./plc-point-areas.ts"
 import { modbusAreaNameOf, modbusAreaSpecOf, modbusDriverAreaOf } from "./modbus.ts"
@@ -388,14 +389,17 @@ function convertGe(text: string, direction: PlcAddressDirection): ConvertedPlcPo
 
 /** 本包内置的协议是否都有地址换算实现（清单只有一份，见 `protocols.ts`）。 */
 export function supportsPlc4xPointAddress(protocol: string): protocol is PlcProtocolName {
-  return isPlcProtocolName(protocol)
+  // 兼容判断走归一：旧装配里 `s7` / `siemens-s7` 仍算“地址可换算”，
+  // 否则迁移前后的保存校验会在这一步把旧连接判死。
+  return isPlcProtocolName(normalizeProtocolName(protocol))
 }
 
 /**
  * 平台 PLC4X 地址 → 本包驱动地址 + 点表条目。
  *
- * `protocol` 必须是**规范协议名**（`siemens-s7` 而不是 `s7`）：平台写法归一是
- * `normalizeProtocolName()` 的职责，这里不猜第二遍。
+ * 入参先走 `normalizeProtocolName()`：平台存量数据里写着 `s7` / `siemens-s7`
+ * （Kotlin 目录沿用名）时也要能换算。归一之后 `protocol` 必须是规范协议名，
+ * 这里不猜第二套映射。
  */
 export function convertPlc4xAddress(
   address: string,
@@ -404,14 +408,15 @@ export function convertPlc4xAddress(
 ): ConvertedPlcPoint {
   const text = address.trim()
   if (text === "") throw invalid(address, "点位地址为空")
-  if (!isPlcProtocolName(protocol)) {
+  const canonical = normalizeProtocolName(protocol)
+  if (!isPlcProtocolName(canonical)) {
     throw invalid(text, `协议 ${protocol} 的地址换算尚未实现：${text}`)
   }
-  if (protocol.startsWith("modbus-")) return convertModbus(text, direction, protocol)
-  if (protocol.startsWith("siemens-s7")) return convertS7(text, direction)
-  if (protocol.startsWith("melsec-mc-")) return convertMelsec(text, direction)
-  if (protocol.startsWith("omron-fins-")) return convertOmron(text, direction)
-  if (protocol === "ge-srtp") return convertGe(text, direction)
+  if (canonical.startsWith("modbus-")) return convertModbus(text, direction, canonical)
+  if (canonical.startsWith("siemens-s7")) return convertS7(text, direction)
+  if (canonical.startsWith("melsec-mc-")) return convertMelsec(text, direction)
+  if (canonical.startsWith("omron-fins-")) return convertOmron(text, direction)
+  if (canonical === "ge-srtp") return convertGe(text, direction)
   throw invalid(text, `协议 ${protocol} 的地址换算尚未实现：${text}`)
 }
 

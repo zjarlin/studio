@@ -71,7 +71,7 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
-import type { EntityId } from '@zjarlin/ui-foundation/types/api'
+import type { EntityId } from '@zjarlin/grm-db-core'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { FileConfigService, type FileConfigInput } from '@zjarlin/system-file-ui/shared'
 

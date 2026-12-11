@@ -312,12 +312,13 @@
 <script setup lang="ts">
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { LlmService } from '@zjarlin/system-llm-ui/shared'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import type { LlmConfigVO, LlmPromptVO } from '@ui-kit/system-services/system/llm'
+import type { LlmConfigVO, LlmPromptVO } from '@zjarlin/system-llm-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { llm } = resolveSystemServices()
+const llm = useService(LlmService)
 
 defineOptions({ name: 'SystemLlmConfig' })
 

@@ -23,7 +23,7 @@ import {
   type FieldFilter,
   type QueryOrder,
   type QueryPort,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { dateTimeText } from '@zjarlin/system-api/backend'
 import { thingModelViewOf } from '@zjarlin/system-contract-crud/backend'
@@ -46,7 +46,7 @@ const THING_MODEL = 'IotThingModel'
  * 两条分页共用的投影。
  *
  * `id` / `ownerNodeId` / `thingModelId` / `connectionBindingId` 都是 `bigint`：
- * 描述符把它们投影成 `cast(… as text)`（见 `grm-db/backend/text.ts`），所以这里
+ * 描述符把它们投影成 `cast(… as text)`（见 `tgm-ext/backend/text.ts`），所以这里
  * 不必再手写 `CAST(... AS TEXT)`，也不必在行形状里区分「PG 给 string、sql.js 给 number」。
  */
 /**
@@ -270,7 +270,7 @@ export class BindingPageService {
    *
    * ## 为什么是单独一趟，而不是 join
    *
-   * 谓词读端口按**一个模型**声明投影，没有 join 入口（见 `grm-db/backend/query.ts`
+   * 谓词读端口按**一个模型**声明投影，没有 join 入口（见 `tgm-ext/backend/query.ts`
    * 文件头），所以「左连接」的语义只能拆成「取主行 → 收集外键 → 再查一次」。
    * 这一趟与 `contract-associations.ts` 的 `associationViewsOf()` 是同一形状。
    *

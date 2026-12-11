@@ -8,7 +8,7 @@
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
-import { checkBackendHalves, checkFeaturePackages, checkGeneratorsOutsideSource, checkHostDependencies, checkInstalledMenus, checkNoSidecarPageConfig, checkPackageDelivery, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
+import { checkBackendHalves, checkFeaturePackages, checkGeneratorsOutsideSource, checkHostDependencies, checkInstalledMenus, checkManualForms, checkNoSidecarPageConfig, checkPackageDelivery, checkPageAnchorSettings, checkSingleMenuVisibility, checkTestPlacement, checkTreeKitUsage, summarize, CONTRACT } from './index.mjs'
 import { checkPackageBoundaries } from './boundaries.mjs'
 import { checkHostScripts } from './host-scripts.mjs'
 import { hostRootFrom, studioRel } from '../lib/packages.mjs'
@@ -104,6 +104,12 @@ problems.push(...boundaries.problems)
 const hostScripts = checkHostScripts(appRoot)
 problems.push(...hostScripts.problems)
 
+// 第十九条：字段录入表单一律由契约渲染。手写 `el-form` 等于把契约复制到前端 ——
+// 契约改了页面不跟着变，症状是「表单项少了 / 还能提交空值」，没有任何报错。
+// 放行三种：搜索栏（`:inline="true"`）、逐条登记了理由的白名单、`MetadataForm` 自己。
+const manualForms = checkManualForms(appRoot)
+problems.push(...manualForms.problems)
+
 if (problems.length) {
   console.error(`[feature-package-check] 不合格 ${problems.length} 项：`)
   for (const p of problems) console.error(`  - ${p}`)
@@ -120,5 +126,6 @@ console.log(
     `宿主 ${hostScripts.checked} 条验收脚本里 ${hostScripts.guarded} 条按源码别名解析，全部带别名加载器；` +
     ` ${testPlacement.checked} 个测试文件都放在自己的 \`tests/\` / \`test/\` 目录；` +
     ` ${delivery.checked} 个包的 \`files\` 白名单都排掉了测试与 tsconfig、包根没有预览脚手架；` +
-    `扫描的 ${generators.checked} 个源码文件里没有生成物（\`generated/\` 之外 0 个）。`
+    `扫描的 ${generators.checked} 个源码文件里没有生成物（\`generated/\` 之外 0 个）；` +
+    ` ${manualForms.checked} 个带 \`<el-form\` 的 Vue 文件里，只有搜索栏 / 白名单 / \`MetadataForm\` 自己。`
 )

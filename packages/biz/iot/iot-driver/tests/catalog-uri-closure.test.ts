@@ -50,8 +50,9 @@ const declarations = new Map(describeDriverRegistry(BUILTIN_DRIVERS).map((item) 
  * 而真实情况是「`fins` 是 `omron-fins-tcp` 的 Kotlin 别名，TS 侧已由
  * `plc4x:omron-fins-tcp` 承担，`fins` 本身不在界面下拉里」。
  *
- * `plc4x:s7` 这种别名（库里叫 `siemens-s7`）按**示例串的协议段**解析：
- * 那是目录里唯一一处已经归一化过的协议名，比在测试里再抄一张别名表可靠。
+ * 旧别名（`plc4x:s7` / `plc4x:siemens-s7`）由 `normalizeProtocolName()` 归一到
+ * `siemens-s7-200smart`；这里按**示例串的协议段**解析，那是目录里唯一一处
+ * 已经归一化过的协议名，比在测试里再抄一张别名表可靠。
  */
 function declarationOf(driver: DriverDescriptor) {
   if (!driver.driverId.startsWith('plc4x:')) return undefined

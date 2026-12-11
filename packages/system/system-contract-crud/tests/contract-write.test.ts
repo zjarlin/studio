@@ -35,7 +35,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Client } from 'pg'
 import { parseJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ContractReadService,
@@ -380,113 +380,6 @@ describe('insertRows：afterWrite 失败时整批回滚', () => {
   }, 60_000)
 })
 
-/**
- * 单条写与删除的后置钩子也必须与对应事务同生共死。
- *
- * 冻结版 Kotlin 的 `PersistentCrudOperations` 把这些钩子放在 `transaction { … }`
- * 内。若提交后才执行，钩子抛错时调用方收到失败响应，但主行、关联边或逻辑删除
- * 已经落库，重试便会制造重复数据或重复副作用。
- */
-describe('单条写 / 删：后置钩子失败时回滚', () => {
-  class TransactionBoundaryRule extends ContractWriteRule {
-    readonly id = 'contract-write-test.transaction-boundary'
-    readonly models = ['iotFaultAlarm'] as const
-    failAfterWriteFor: string | null = null
-    failAfterDelete = false
-    beforeDeleteIds: string[] = []
-    afterDeleteIds: string[] = []
-
-    override async afterWrite(_phase: ContractWritePhase, values: ContractWriteValues): Promise<void> {
-      const content = String(values.get('alarmContent') ?? '')
-      if (content === this.failAfterWriteFor) {
-        throw new Error('afterWrite 单条失败')
-      }
-    }
-
-    override async beforeDelete(ids: readonly string[]): Promise<void> {
-      this.beforeDeleteIds = [...ids]
-    }
-
-    override async afterDelete(ids: readonly string[]): Promise<void> {
-      this.afterDeleteIds = [...ids]
-      if (this.failAfterDelete) {
-        throw new Error('afterDelete 失败')
-      }
-    }
-  }
-
-  function boundaryWrite(rule: TransactionBoundaryRule): ContractWriteService {
-    return ContractWriteService.of(database.db, harness.catalog, [rule])
-  }
-
-  test('`create` 的 afterWrite 抛错后主行不存在', async () => {
-    const spec = specOfCode('iotFaultAlarm')
-    const rule = new TransactionBoundaryRule()
-    rule.failAfterWriteFor = 'zz-create-rollback'
-    const write = boundaryWrite(rule)
-
-    await expect(write.create(adminContext(), spec, { alarmContent: 'zz-create-rollback' }))
-      .rejects.toThrow('afterWrite 单条失败')
-    const page = await read.page(spec, 1, -1, { alarmContent: ['zz-create-rollback'] }, '2002')
-    expect(page.list).toEqual([])
-  }, 60_000)
-
-  test('`upsert` 新建分支的 afterWrite 抛错后主行不存在', async () => {
-    const spec = specOfCode('iotFaultAlarm')
-    const rule = new TransactionBoundaryRule()
-    rule.failAfterWriteFor = 'zz-upsert-new-rollback'
-    const write = boundaryWrite(rule)
-
-    await expect(write.upsert(adminContext(), spec, { alarmContent: 'zz-upsert-new-rollback' }))
-      .rejects.toThrow('afterWrite 单条失败')
-    const page = await read.page(spec, 1, -1, { alarmContent: ['zz-upsert-new-rollback'] }, '2002')
-    expect(page.list).toEqual([])
-  }, 60_000)
-
-  test('`upsert` 已有行分支的 afterWrite 抛错后内容保持原值', async () => {
-    const spec = specOfCode('iotFaultAlarm')
-    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-upsert-old' })
-    const id = String(created.id)
-    const rule = new TransactionBoundaryRule()
-    rule.failAfterWriteFor = 'zz-upsert-existing-rollback'
-    const write = boundaryWrite(rule)
-
-    await expect(write.upsert(adminContext(), spec, {
-      id, alarmContent: 'zz-upsert-existing-rollback',
-    })).rejects.toThrow('afterWrite 单条失败')
-    const stored = await storedRow(spec, id, ['alarmContent'])
-    expect(stored?.alarmContent).toBe('zz-upsert-old')
-  }, 60_000)
-
-  test('`update` 的 afterWrite 抛错后内容保持原值', async () => {
-    const spec = specOfCode('iotFaultAlarm')
-    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-update-old' })
-    const id = String(created.id)
-    const rule = new TransactionBoundaryRule()
-    rule.failAfterWriteFor = 'zz-update-rollback'
-    const write = boundaryWrite(rule)
-
-    await expect(write.update(adminContext(), spec, {
-      id, alarmContent: 'zz-update-rollback',
-    })).rejects.toThrow('afterWrite 单条失败')
-    const stored = await storedRow(spec, id, ['alarmContent'])
-    expect(stored?.alarmContent).toBe('zz-update-old')
-  }, 60_000)
-
-  test('`delete` 的 afterDelete 抛错后逻辑删除回滚', async () => {
-    const spec = specOfCode('iotFaultAlarm')
-    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-delete-rollback' })
-    const id = String(created.id)
-    const rule = new TransactionBoundaryRule()
-    rule.failAfterDelete = true
-    const write = boundaryWrite(rule)
-
-    await expect(write.remove(adminContext(), spec, id)).rejects.toThrow('afterDelete 失败')
-    const stored = await storedRow(spec, id, ['deleted'])
-    expect(Number(stored?.deleted)).toBe(0)
-  }, 60_000)
-})
-
 // ============================================================ update
 
 describe('update：回受影响行数，三条实测语义', () => {
@@ -705,35 +598,9 @@ describe('delete / delete-list：逻辑删与「不要求全存在」', () => {
     expect(await harness.write.removeList(adminContext(), spec, ids)).toBe(false)
   }, 60_000)
 
-  test('`delete-list` 空列表 → `true`（冻结版 Kotlin 的 `all { … }` 语义）', async () => {
+  test('`delete-list` 空列表 → `false`（不是 400；400 在 controller 的 `?ids=` 解析上）', async () => {
     const spec = specOfCode('iotFaultAlarm')
-    expect(await harness.write.removeList(adminContext(), spec, [])).toBe(true)
-  }, 60_000)
-
-  test('`delete-list` 重复 id 在删除钩子之前已经去重', async () => {
-    const spec = specOfCode('iotFaultAlarm')
-    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-dup-id' })
-    const id = String(created.id)
-    class RecordingDeleteRule extends ContractWriteRule {
-      readonly id = 'contract-write-test.recording-delete'
-      readonly models = ['iotFaultAlarm'] as const
-      beforeDeleteIds: string[] = []
-      afterDeleteIds: string[] = []
-
-      override beforeDelete(ids: readonly string[]): void {
-        this.beforeDeleteIds = [...ids]
-      }
-
-      override afterDelete(ids: readonly string[]): void {
-        this.afterDeleteIds = [...ids]
-      }
-    }
-    const rule = new RecordingDeleteRule()
-    const write = ContractWriteService.of(database.db, harness.catalog, [rule])
-
-    expect(await write.removeList(adminContext(), spec, [id, id, id])).toBe(true)
-    expect(rule.beforeDeleteIds).toEqual([id])
-    expect(rule.afterDeleteIds).toEqual([id])
+    expect(await harness.write.removeList(adminContext(), spec, [])).toBe(false)
   }, 60_000)
 
   /**

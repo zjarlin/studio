@@ -4,16 +4,16 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { COMPOSITE_WIDGET_CODES, COMPOSITE_WIDGETS_PLUGIN as plugin } from '../frontend/plugins/composite-widgets/index.mjs'
+import { COMPOSITE_WIDGET_CODES, COMPOSITE_WIDGETS_PLUGIN } from '../frontend/plugins/composite-widgets/index.mjs'
 
-const catalog = plugin.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
+const catalog = COMPOSITE_WIDGETS_PLUGIN.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
 const byId = new Map(catalog.map(symbol => [symbol.id, symbol]))
 
 test('26 个组合控件编码唯一，参数与声明一一对应', () => {
-    assert.equal(plugin.symbols.length, 26)
-    assert.equal(new Set(plugin.symbols.map(symbol => symbol.id)).size, 26)
-    assert.deepEqual(Object.values(COMPOSITE_WIDGET_CODES).sort(), plugin.symbols.map(symbol => symbol.id).sort())
-    for (const symbol of plugin.symbols) {
+    assert.equal(COMPOSITE_WIDGETS_PLUGIN.symbols.length, 26)
+    assert.equal(new Set(COMPOSITE_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id)).size, 26)
+    assert.deepEqual(Object.values(COMPOSITE_WIDGET_CODES).sort(), COMPOSITE_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id).sort())
+    for (const symbol of COMPOSITE_WIDGETS_PLUGIN.symbols) {
         assert.equal(symbol.category, '组合控件')
         assert.equal(symbol.ports.length, 0)
         assert.ok(symbol.parts.length > 0)
@@ -37,7 +37,7 @@ test('默认模板与静态预览一致，实例覆盖不污染另一实例或�
 })
 
 test('注册、归一化和 JSON 重载保留外观，SVG 使用真实尺寸与转义后的颜色', () => {
-    registerPlugins(plugin)
+    registerPlugins(COMPOSITE_WIDGETS_PLUGIN)
     try {
         const config = normalizeSymbolConfig(COMPOSITE_WIDGET_CODES.dataTable, {
             background: '#123456',
@@ -50,7 +50,7 @@ test('注册、归一化和 JSON 重载保留外观，SVG 使用真实尺寸与�
         assert.doesNotMatch(svg, /undefined/)
         assert.match(exportSymbolSvg(COMPOSITE_WIDGET_CODES.dataTable, 'idle', catalog), /viewBox="0 0 400 200"/)
     } finally {
-        unregisterPlugin(plugin.id)
+        unregisterPlugin(COMPOSITE_WIDGETS_PLUGIN.id)
     }
 })
 

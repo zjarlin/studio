@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import type { DbConnection, DbQueryResult } from '@zjarlin/grm-db/contract'
+import type { DbConnection, DbQueryResult } from '@zjarlin/tgm-ext/contract'
 import type { DriverSourceDbPort } from '../../backend/runtime/repository.ts'
 
 /**
@@ -7,7 +7,7 @@ import type { DriverSourceDbPort } from '../../backend/runtime/repository.ts'
  *
  * 用 `bun:sqlite` 而不是 sql.js：它的 `changes` 是真实受影响行数，乐观并发
  * （按 `version` 条件更新）才能被证明；sql.js 的 `getRowsModified()` 属于同一
- * 能力，但这里刻意不经过 `grm-db` 的串行闸门，直接最小端口更透明。
+ * 能力，但这里刻意不经过 `tgm-ext` 的串行闸门，直接最小端口更透明。
  *
  * 路由元数据与权限用例也使用这一份夹具：权限判断必须发生在读库之前，真库能
  * 把「处理器偷偷读库」与「只做了权限判断」区分开。
@@ -91,7 +91,7 @@ export default function createDriver(plc) {
 /**
  * 内存 SQLite 库 + service 只需要的最小端口。
  *
- * `query()` 的实现必须与 `grm-db` 驱动同口径：SELECT 回 `rows`，写语句回真实
+ * `query()` 的实现必须与 `tgm-ext` 驱动同口径：SELECT 回 `rows`，写语句回真实
  * `changes`。少了后一半，所有「按 version 条件更新」都会变成 0 行，测试会把正确
  * 的实现误判成版本冲突。
  */

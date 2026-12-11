@@ -22,10 +22,10 @@
 ## 入口与依赖
 
 [pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`
+`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、各系统包的 `shared` 服务契约、`@zjarlin/ui-kit`
 （`@ui-kit/host`、`@zjarlin/ui-foundation/{enum/constants,file/download,time/format-time}`）。
 
-接口子路径：`@ui-kit/system-services/system/sms/sms-channel`（`/system/sms-channel/*`）、
+接口子路径：本包 `shared` 的 `SmsChannelService`（`/system/sms-channel/*`）、
 `.../system/sms/smsTemplate`（`/system/sms-template/*`）、`.../system/sms/smsLog`（`/system/sms-log/*`）。
 后端 `studio/lib/system/sms` 的 `routeKey` 与之对应，另有 `/system/sms/callback` 只服务渠道回调。
 

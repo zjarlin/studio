@@ -57,14 +57,15 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { SmsChannelService } from '@zjarlin/system-sms-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsChannel } = resolveSystemServices()
+const smsChannel = useService(SmsChannelService)
 
 import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
-import type { SmsLogVO } from '@ui-kit/system-services/system/sms/sms-log'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { SmsLogVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
 
 defineOptions({ name: 'SystemSmsLogDetail' })
 

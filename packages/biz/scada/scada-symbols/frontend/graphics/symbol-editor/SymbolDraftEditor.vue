@@ -4,15 +4,15 @@ import SymbolChartEditor from './SymbolChartEditor.vue'
 import SymbolComponentEditor from './SymbolComponentEditor.vue'
 import SymbolHtmlEditor from './SymbolHtmlEditor.vue'
 import SymbolStaticEditor from './SymbolStaticEditor.vue'
-import type { SymbolDraft as Draft, SymbolDraftMode as DraftMode } from './symbol-draft-types.ts'
+import type { SymbolDraft, SymbolDraftMode } from './symbol-draft-types.ts'
 
 // 图元的四种编辑方式是同一份草稿上的模式切换，不是四个入口。
 // 模板方言并入「源码」页：它的语法本来就是 Vue 模板的基础图形子集，
 // 单列一个页签只是同一段源码的第二个入口（另见 `symbol-source.mjs` 的自动识别）。
 // 保存按钮只在宿主对话框里有一个：这里只负责把当前模式的内容收集出来。
-const props = defineProps<{ draft: Draft; disabled?: boolean }>()
+const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
 
-const mode = ref<DraftMode>('static')
+const mode = ref<SymbolDraftMode>('static')
 const staticEditor = ref<InstanceType<typeof SymbolStaticEditor>>()
 const htmlEditor = ref<InstanceType<typeof SymbolHtmlEditor>>()
 const chartEditor = ref<InstanceType<typeof SymbolChartEditor>>()

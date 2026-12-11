@@ -15,7 +15,7 @@
     </ContentWrap>
 </template>
 <script setup lang="ts">
-import ContentWrap from '@ui-kit/components/high-level/content-wrap/ContentWrap.vue'
+import ContentWrap from '@zjarlin/ui-compose/content-wrap'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'

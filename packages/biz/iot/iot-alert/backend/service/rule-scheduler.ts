@@ -10,7 +10,7 @@
  * 跨进程互斥始终交给 `Db.tryLock`，同一条规则不会被两个进程同时执行。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
 import { RULE_SCAN_LIMIT, RuleEngineService } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'

@@ -49,9 +49,10 @@ export {
 export type { LayoutPlugin, SidebarMenuAdminHandle, SidebarMenuSort } from './shell/extensions.ts'
 export { useShellLayout } from './shell/useShellLayout.ts'
 // 视口断点：壳内（`useShellLayout`）与壳外（登录页选哪一套）共用同一个判据。
-// 常量本身住在 `@zjarlin/ui-kit/shared/viewport`（宿主视口端口的一半），这里只是转发 ——
+// 常量本身住在 `@zjarlin/ui-ports/shared/viewport`（宿主视口端口的一半），这里只是转发 ——
 // 登录页（`@zjarlin/login-ui`）只声明了 `@zjarlin/layout` 这个 peer，不想为两个字符串
 // 再加一条依赖边。
 export { MOBILE_MAX_WIDTH, MOBILE_QUERY, useIsMobile } from './shell/viewport.ts'
 // 宿主根组件的选壳 + 会话装配：`ui/src/App.vue` 用它拿到 `shellOf`。
 export { useAppShell, type AppShell } from './shell/useAppShell.ts'
+export { useMenuNavigation } from './shell/useMenuNavigation.ts'

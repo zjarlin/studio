@@ -10,7 +10,7 @@
  * 存副本才能做到。代价是 30 天 / 100 条 / 256 MiB 三条上限，全部落在 `save` 里。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { createHash } from 'node:crypto'
 import {
   MAX_HISTORY_FILE_BYTES,

@@ -160,14 +160,15 @@
 <script lang="ts" setup>
 
 
+import { NotifyMessageService } from '@zjarlin/system-message-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DICT_TYPE, getBoolDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
-import type { NotifyMessageVO } from '@ui-kit/system-services/system/notify/message'
-import { NOTIFY_MESSAGE_TYPE_OPTIONS } from '@ui-kit/system-services/system/notify/message'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { NotifyMessageVO } from '@zjarlin/system-message-ui/shared'
+import { NOTIFY_MESSAGE_TYPE_OPTIONS } from '@zjarlin/system-message-ui/shared'
 import NotifyMessageDetail from './NotifyMessageDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { notifyMessage } = resolveSystemServices()
+const notifyMessage = useService(NotifyMessageService)
 
 defineOptions({ name: 'SystemNotifyMessage' })
 

@@ -48,7 +48,7 @@
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, saveModelOnSession, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, saveModelOnSession, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import {
   currentTimestamp,
   excelSpecOf,
@@ -87,7 +87,7 @@ import { LoggerReadService, type LoggerConditions, type LoggerModelCode } from '
  *
  * 与 `system-user` 的 `write-row.ts` **同名同位但不共享**：功能包之间不允许互相
  * 依赖（`feature-package-check`），而那一份的注释解释了它为什么存在（
- * `@ts-grm/sql` 的 `save()` 还没实现，本仓走 `grm-db` 的过渡实现）。本包只需要
+ * `@ts-grm/sql` 的 `save()` 还没实现，本仓走 `tgm-ext` 的过渡实现）。本包只需要
  * 一位（`INSERT`），所以直接收窄成 {@link LoggerRowWriter}，不引入四种 `root`。
  */
 type LoggerRowWriter = (

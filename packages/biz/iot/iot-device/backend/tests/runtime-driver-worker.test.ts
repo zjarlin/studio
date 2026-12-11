@@ -19,10 +19,10 @@
  * `removed` / `failed` 的结果与注册表状态。`startWorker` 的 loader 用例则验证
  * 定时刷新失败时上一份注册表仍然可读，恢复后能换成新版本。
  */
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
-import { Db } from '@zjarlin/grm-db/backend'
+import { Db } from '@zjarlin/tgm-ext/backend'
 import type {
   AssemblyView,
   ConnectionConfiguration,
@@ -105,11 +105,10 @@ CREATE TABLE iot_aggregate_telemetry (
 `
 
 async function openDb(): Promise<{ readonly db: Db; readonly dispose: () => Promise<void> }> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw } as never,
   })
   const db = root.grmDb as Db

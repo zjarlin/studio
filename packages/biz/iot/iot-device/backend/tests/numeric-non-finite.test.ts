@@ -40,7 +40,7 @@
  * sql.js 只能把它存成**文本** `'Infinity'`。两条路径都进 `String(...)` 分支之前
  * 不同、之后相同 —— 但只测其中一条会让另一条静默退化。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -49,7 +49,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { GrmAssetReadService, graphNodeOf } from '../service/grm-asset-read.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 import '../model/asset-relations.ts'
@@ -153,11 +153,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

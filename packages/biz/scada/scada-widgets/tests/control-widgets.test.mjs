@@ -4,17 +4,17 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { CONTROL_WIDGET_CODES, CONTROL_WIDGETS_PLUGIN as plugin } from '../frontend/plugins/control-widgets/index.mjs'
+import { CONTROL_WIDGET_CODES, CONTROL_WIDGETS_PLUGIN } from '../frontend/plugins/control-widgets/index.mjs'
 
-const catalog = plugin.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
+const catalog = CONTROL_WIDGETS_PLUGIN.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
 const byId = new Map(catalog.map(symbol => [symbol.id, symbol]))
 const CATEGORIES = new Set(['按钮', '开关·旋钮', '指示灯', '仪表·数值', '趋势·图表', '报警', '弹窗', '导航'])
 
 test('14 个基础控件编码唯一，分类、端口与参数声明齐备', () => {
-    assert.equal(plugin.symbols.length, 14)
-    assert.equal(new Set(plugin.symbols.map(symbol => symbol.id)).size, 14)
-    assert.deepEqual(Object.values(CONTROL_WIDGET_CODES).sort(), plugin.symbols.map(symbol => symbol.id).sort())
-    for (const symbol of plugin.symbols) {
+    assert.equal(CONTROL_WIDGETS_PLUGIN.symbols.length, 14)
+    assert.equal(new Set(CONTROL_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id)).size, 14)
+    assert.deepEqual(Object.values(CONTROL_WIDGET_CODES).sort(), CONTROL_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id).sort())
+    for (const symbol of CONTROL_WIDGETS_PLUGIN.symbols) {
         assert.ok(CATEGORIES.has(symbol.category), `${symbol.id} 分类异常：${symbol.category}`)
         assert.equal(symbol.ports.length, 0)
         assert.ok(symbol.parts.length > 0)
@@ -39,7 +39,7 @@ test('默认模板与静态预览一致，配置覆盖不污染另一实例或�
 })
 
 test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', () => {
-    registerPlugins(plugin)
+    registerPlugins(CONTROL_WIDGETS_PLUGIN)
     try {
         const config = normalizeSymbolConfig(CONTROL_WIDGET_CODES.primaryButton, { label: '示例按钮' })
         const reloaded = JSON.parse(JSON.stringify(config))
@@ -49,7 +49,7 @@ test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', (
         assert.match(exportSymbolSvg(CONTROL_WIDGET_CODES.primaryButton, 'idle', catalog), /viewBox="0 0 96 32"/)
         assert.match(exportSymbolSvg(CONTROL_WIDGET_CODES.dialog, 'idle', catalog), /viewBox="0 0 320 200"/)
     } finally {
-        unregisterPlugin(plugin.id)
+        unregisterPlugin(CONTROL_WIDGETS_PLUGIN.id)
     }
 })
 

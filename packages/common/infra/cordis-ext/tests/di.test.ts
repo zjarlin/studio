@@ -7,13 +7,13 @@ import {
   InversifyBackend,
   Single,
   type Token,
-  apply as diPlugin,
+  apply,
   createToken,
   inject,
   multiInject,
   optionalInject,
   resolveRequiredService,
-  resolveService,
+  getServiceOptional,
 } from "../backend/index.ts"
 import { useAll } from "../frontend/vue.ts"
 
@@ -138,7 +138,7 @@ class Catalog {
 describe("Cordis Inversify bridge", () => {
   test("容器只有一个单值读入口 get，可选能力靠参数表达", async () => {
     const root = new Context()
-    const fiber = await root.plugin(diPlugin)
+    const fiber = await root.plugin(apply)
 
     // 同一个 token 连取两次拿到同一个实例：`@Single()` 的语义没被读入口影响。
     expect(root.di.get(LocalDeviceDriver)).toBe(root.di.get(LocalDeviceDriver))
@@ -150,12 +150,12 @@ describe("Cordis Inversify bridge", () => {
     // 无 Cordis 侧的原语与容器读入口是同一套判据，`.frontend/vue` 只是它上面的
     // `ComputedRef` 包装 —— 它们不该各自有一套「未装配」文案。
     expect(resolveRequiredService(LocalDeviceDriver, root.di)).toBe(root.di.get(LocalDeviceDriver))
-    // `resolveService` 的可选签名返回 `T | undefined`（未装配就是 undefined），
+    // `getServiceOptional` 的签名返回 `T | undefined`（未装配就是 undefined），
     // 所以这里先断言取到了，再比对身份 —— 不能省成一句 `toBe`，那会让
     // 「两个原语读同一份绑定」这条判据在有绑定时就失去意义。
-    const resolved: LocalDeviceDriver | undefined = resolveService(LocalDeviceDriver, root.di)
+    const resolved: LocalDeviceDriver | undefined = getServiceOptional(LocalDeviceDriver, root.di)
     expect(resolved).toBe(root.di.get(LocalDeviceDriver))
-    expect(resolveService(createToken<LocalDeviceDriver>("Missing"), root.di)).toBeUndefined()
+    expect(getServiceOptional(createToken<LocalDeviceDriver>("Missing"), root.di)).toBeUndefined()
     expect(() => resolveRequiredService(createToken<LocalDeviceDriver>("Missing"), root.di)).toThrow(
       /未装配服务/,
     )
@@ -164,7 +164,7 @@ describe("Cordis Inversify bridge", () => {
   })
   test("decorated providers are collected and getAll is typed", async () => {
     const root = new Context()
-    const fiber = await root.plugin(diPlugin)
+    const fiber = await root.plugin(apply)
 
     const drivers = root.di.getAll(DeviceDriver)
     expect(drivers.map((driver) => driver.name)).toEqual(["modbus", "s7"])

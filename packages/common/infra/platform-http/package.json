@@ -33,6 +33,6 @@
     "elysia": "1.4.32"
   },
   "peerDependencies": {
-    "@zjarlin/aspectt": "workspace:*"
+    "@zjarlin/aspectt": "^0.1.1"
   }
 }

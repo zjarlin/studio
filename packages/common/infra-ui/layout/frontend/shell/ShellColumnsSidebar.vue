@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { NavigationMenu, type NavigationItem, type NavigationMove } from '@ui-kit/components/navigation-menu'
-import { settings } from '@ui-kit/host/config'
+import { NavigationMenu, type NavigationItem, type NavigationMove } from '@zjarlin/navigation/menu'
+import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/messages'
 import { computed, ref, watch } from 'vue'
 import Logo from './Logo.vue'

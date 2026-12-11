@@ -13,7 +13,7 @@
  * INSERT `system_user_message`，模板不存在时回退到告警消息本身（不静默丢弃）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { DeliveryPlan } from './delivery-repository.ts'
@@ -28,7 +28,7 @@ export interface NotifyChannelSender {
   send(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult>
 }
 
-type SenderDb = Pick<Db, 'connection' | 'query'>
+type SenderDb = Pick<Db, 'connection' | 'query' | 'client'>
 
 @Single()
 export class DefaultNotifyChannelSender implements NotifyChannelSender {
@@ -84,7 +84,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
     const template = await this.templateContent(tenantId)
     const content = template === null ? plan.message : renderNotifyTemplate(template, { content: plan.message })
     try {
-      await this.db.query(
+      namedResultOf(await this.db.client().rawSql(
         d.sql(
           `INSERT INTO system_user_message(id, create_time, update_time, creator, updater, `
           + `tenant_id, user_id, type, source_id, urgent_status, title, content, params, read_status, read_time) `
@@ -103,7 +103,7 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
           + `${b.add(false)},${b.add(null)})`,
         ),
         b.bindings,
-      )
+      ))
       return { ok: true, externalId: id, error: null }
     } catch (error) {
       return { ok: false, externalId: null, error: `站内信发布失败：${errorMessage(error)}` }
@@ -115,10 +115,10 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
     try {
       const d = this.dialect
       const b = d.bindings()
-      const { rows } = await this.db.query<Record<string, unknown>>(
+      const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
         `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} LIMIT 1`,
         b.bindings,
-      )
+      ))
       const content = rows[0]?.content
       return content === null || content === undefined ? null : String(content)
     } catch {

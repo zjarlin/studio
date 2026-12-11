@@ -19,15 +19,18 @@
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
     "@zjarlin/system-user-ui": "workspace:*",
-    "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {
       "optional": true
     },
     "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/system-auth": {
       "optional": true
     }
   }

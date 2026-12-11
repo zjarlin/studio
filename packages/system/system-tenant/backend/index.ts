@@ -1,12 +1,14 @@
 /**
  * `/system/tenant` 与 `/system/tenant-package` 的功能包后端入口。
  *
- * 三件事：读侧 {@link TenantReadService} / {@link TenantPackageReadService}
+ * 四件事：读侧 {@link TenantReadService} / {@link TenantPackageReadService}
  * （四个读端点，六个别名 + `page` + `get` + `POST list-by-condition`）、
- * 站点解析 {@link TenantSiteService}（`get-by-website`，匿名）、以及把两者
- * 装配成旧协议路由的 {@link tenantRouteApp} / {@link tenantPackageRouteApp}。
+ * 站点解析 {@link TenantSiteService}（`get-by-website`，匿名）、
+ * 宿主租户解析 {@link OwnerTenantService}（启动期读 `system_users` / `system_tenant`，
+ * 不在 REST 面上）、以及把前两者装配成旧协议路由的 {@link tenantRouteApp} /
+ * {@link tenantPackageRouteApp}。
  *
- * 没有 `TenantRepository` —— 库访问**全部**走 ts-grm（`@zjarlin/grm-db` 的 `Db`），
+ * 没有 `TenantRepository` —— 库访问**全部**走 ts-grm（`@zjarlin/tgm-ext` 的 `Db`），
  * 本包没有一行手写 SQL，也没有一处字面量列名：属性名（驼峰）进，列名由命名策略出。
  *
  * 四类端口各管一段，选择依据是**表有没有模型**：
@@ -15,7 +17,7 @@
  * | --- | --- |
  * | `db.queries()` / `queriesIn()` | 有模型的表，要判据渲染 / 排序 / 分页（六个别名、`page`、`get`） |
  * | `db.selectsIn()` / `insertsIn()` / `deletesIn()` | 四张**复合主键**边表（建不出模型），只要「按等值条件取若干列／写差集」 |
- * | `saveModelOnSession()`（`@zjarlin/grm-db`） | 主行与关联目标行的 INSERT / UPDATE —— 上游 `SqlClient.save()` 还是 `UnsupportedOperation` |
+ * | `saveModelOnSession()`（`@zjarlin/tgm-ext`） | 主行与关联目标行的 INSERT / UPDATE —— 上游 `SqlClient.save()` 还是 `UnsupportedOperation` |
  * | `@zjarlin/entity-model` 的 `longSetLiteralOf()` | 只有 JSON 数组的**落库文本形状**（`javaHashSetOrder`），不是库访问 |
  *
  * `DbSession` 全程跟着递归往下传：写侧要在**同一个事务**里读回刚写的行与字典，
@@ -34,6 +36,8 @@ export {
   TenantReadService,
 } from './tenant-read.ts'
 export type { TenantConditions, TenantDbConnection } from './tenant-read.ts'
+export { OwnerTenantService } from './owner-tenant.ts'
+export type { OwnerTenantDbConnection, OwnerTenantQuery } from './owner-tenant.ts'
 export { normalizeTenantWebsite, TenantSiteService } from './tenant-site.ts'
 export type { TenantSiteDbConnection } from './tenant-site.ts'
 export { tenantPackageRouteApp, tenantRouteApp } from './route.ts'

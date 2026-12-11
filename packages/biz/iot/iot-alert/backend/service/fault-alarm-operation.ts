@@ -47,7 +47,7 @@
  * 其中一次不带 `process_status` 条件（`totalCount`）、三次按枚举名**精确等值**。
  * 结果按字母序出、值全是十进制字符串（见 `FaultAlarmStatisticsView`）。
  */
-import type { TableFilter } from '@zjarlin/grm-db/backend'
+import type { TableFilter } from '@zjarlin/tgm-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   businessError,

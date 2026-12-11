@@ -28,7 +28,7 @@
  * 3. **读侧兜底**：库里已经有 tagged 文本（历史行 / 外部写入）时，`get` 与
  *    `graphNodeOf` 仍按 JVM 的形状输出。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -37,7 +37,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { receiveJsonBody } from '@zjarlin/platform-http/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
@@ -101,11 +101,10 @@ async function openDatabase(): Promise<{
   readonly write: GrmAssetWriteService
   readonly dispose: () => Promise<void>
 }> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

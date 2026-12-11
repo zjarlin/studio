@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   TenantPackageWriteService,

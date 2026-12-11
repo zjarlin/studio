@@ -16,7 +16,7 @@
  *
  * 原实现是五条 JOIN 语句（`instance ⋈ node ⋈ COMPONENT ⋈ MODEL ⋈ COMPONENT_CONNECTION`
  * 之类）。谓词读端口 `db.queries()` 按**一个模型**声明投影，没有 join 入口
- * （理由见 `grm-db/backend/query.ts` 文件头），所以每条 JOIN 都拆成「取主行 →
+ * （理由见 `tgm-ext/backend/query.ts` 文件头），所以每条 JOIN 都拆成「取主行 →
  * 收集外键 → `oneOf` 再查一次」，JOIN 的语义逐条搬进 JS：
  *
  * | 原 SQL | 现在的表达 |
@@ -40,7 +40,7 @@ import {
   textOf,
   type Db,
   type QueryOptions,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { parseJsonPreservingUnsafeIntegers } from '../../shared/json-token.ts'
 import type {
@@ -565,7 +565,7 @@ export class AssemblyViewService {
    * 一条读：`queries(模型名, 属性名)` 的 `list()`。
    *
    * 收成一个方法只为让调用点只写判据：属性名与模型名的口径、投影里 `bigint` 的
-   * `cast(… as text)` 都由端口给（见 `grm-db/backend/query.ts`），调用点不再出现
+   * `cast(… as text)` 都由端口给（见 `tgm-ext/backend/query.ts`），调用点不再出现
    * 一个列名或一句手写 cast。
    */
   private async rowsOf<Row>(

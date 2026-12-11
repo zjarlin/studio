@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*"

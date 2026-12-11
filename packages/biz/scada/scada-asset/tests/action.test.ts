@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { httpContext, isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ACTION_TYPES,
@@ -97,7 +97,7 @@ async function containerHarness(): Promise<Harness> {
   opened.push(handle)
   const root = new Context()
   await root.plugin(InversifyBackend)
-  const { GRM_DB } = await import('@zjarlin/grm-db/backend')
+  const { GRM_DB } = await import('@zjarlin/tgm-ext/backend')
   root.di.bindInstance(GRM_DB, handle.db)
   return { db: handle.db, actions: root.di.get(ScadaActionService) }
 }

@@ -45,7 +45,7 @@
  * `oneOf` 取回」（与 `system-user` 的 `dept-read.ts` 的 `parentRows()` 同一处置）。
  */
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { GRM_DB, type FieldFilter, type QueryOrder, type QueryPort } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type FieldFilter, type QueryOrder, type QueryPort } from '@zjarlin/tgm-ext/backend'
 import {
   coerceDateTime,
   dateTimeText,
@@ -769,7 +769,7 @@ const BETWEEN_PARAMETERS: Partial<Record<LoggerModelCode, readonly [string, stri
  * 登录日志的 `status`（`STATE_SWITCH`）。
  *
  * 契约的 `stateCases` 是逐字的：`true → EQ "0"`、`false → GT "0"`。`GT` 在
- * `grm-db` 的 `FieldFilter` 里没有对应 kind，而 `result` 是 `integer` 且**不可能为负**
+ * `tgm-ext` 的 `FieldFilter` 里没有对应 kind，而 `result` 是 `integer` 且**不可能为负**
  * （登录结果码 0/非 0），所以 `result > 0` ≡ `result >= 1` —— 用 `gte` 表达并在
  * 这里写明等价条件，而不是为一个参数给平台加一种判据。
  *

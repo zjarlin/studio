@@ -22,10 +22,10 @@ async function service(): Promise<{ plc: Plc4x; dispose: () => Promise<void> }> 
 }
 
 describe("plc4x: 命名空间前缀", () => {
-  test("`plc4x:s7://…` 查到的是 siemens-s7，而不是报「未注册 plc4x」", async () => {
+  test("`plc4x:s7://…` 查到的是合并后的 siemens-s7-200smart，而不是报「未注册 plc4x」", async () => {
     const { plc, dispose } = await service()
     const connection = plc.create("plc4x:s7://10.0.0.5:102?remote-rack=0&remote-slot=1")
-    expect(connection.protocol).toBe("siemens-s7")
+    expect(connection.protocol).toBe("siemens-s7-200smart")
     // 原文保留：这条串来自数据库/驱动目录，回显不能改写成另一种写法。
     expect(connection.uri).toBe("plc4x:s7://10.0.0.5:102?remote-rack=0&remote-slot=1")
     expect(connection.parseAddress("DB1.DBW0").offset).toBe(0)

@@ -9,7 +9,7 @@
  * `PlcDriverDescriptor` 落进 `descriptor` 列，读侧只做 JSON 校验。
  *
  * 代价是「源码没变、库升级后声明变了」不会自动反映。这由版本与重新启用覆盖：
- * 保存/启用都重新装载并重写该列，而驱动页的矩阵会显示行里的 `version`。
+ * 保存/启用都重新装载并重写该列，而驱动页的卡片会显示行里的 `version`。
  *
  * ## 为什么读侧校验是**逐字段**而不是 `as PlcDriverDescriptor`
  *
@@ -143,7 +143,7 @@ export function parseStoredDescriptor(text: string, protocol: string): RuntimeDr
   return runtimeDescriptorOf(parsed)
 }
 
-/** 能力投影：矩阵的列直接读它，不要求页面知道 `RuntimeDriverDescriptor` 的嵌套。 */
+/** 能力投影：卡片的行直接读它，不要求页面知道 `RuntimeDriverDescriptor` 的嵌套。 */
 export function capabilitiesVO(descriptor: PlcDriverDescriptor | RuntimeDriverDescriptor): RuntimeDriverCapabilities {
   return capabilitiesOf(descriptor.capabilities)
 }

@@ -9,7 +9,7 @@ import {
     htmlSymbolLiveViewport,
     htmlSymbolPageBaseStyle
 } from '@zjarlin/canvas-kernel/template/html-symbol'
-import { appConfig } from '@ui-kit/host'
+import { appConfig } from '@zjarlin/config-center/host'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 // HTML 图元的所见即所得预览。

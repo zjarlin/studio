@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Download, View } from '@element-plus/icons-vue'
-import { appConfig, resolveAssetUrl, settings } from '@ui-kit/host/config'
+import { appConfig, resolveAssetUrl, settings } from '@zjarlin/config-center/host'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { normalizeLoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
+import { normalizeLoginConfiguration } from '@zjarlin/config-center'
 import { exportLoginConfiguration, LoginExportError } from './export.mjs'
 import { t } from '@zjarlin/i18n/host'
 import ImagePicker from './ImagePicker.vue'

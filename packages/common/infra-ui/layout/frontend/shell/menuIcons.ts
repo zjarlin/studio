@@ -1,4 +1,4 @@
-import { resolveIcon } from '@ui-kit/components/icon/icons'
+import { resolveIcon } from '@zjarlin/ui-icon/icon/icons'
 import {
   Document,
   Folder,

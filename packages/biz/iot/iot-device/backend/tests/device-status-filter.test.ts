@@ -12,7 +12,7 @@
  * 第 2 条用真 sql.js + 真表，不走替身：`deviceFilters()` 里租户与 `deleted <> 1`
  * 是两条固定条件，写成替身就只能证明「我传了参数」，证明不了「结果没混进别人的行」。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
@@ -23,7 +23,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { AssetRoutes } from '../controller/asset-controller.ts'
 import { GrmAssetReadService } from '../service/grm-asset-read.ts'
@@ -143,11 +143,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

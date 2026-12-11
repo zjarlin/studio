@@ -52,14 +52,24 @@ test('根视图 path 不以 / 开头仍然报错', () => {
   assert.equal(menuPathError({ type: 2, path: '', parentId: null }), '路径必须以 / 开头')
 })
 
-test('子视图不允许以 / 开头（字符串编号与数字编号同结果）', () => {
-  assert.equal(menuPathError({ type: 2, path: '/iot/alert', parentId: 5029 }), '路径不能以 / 开头')
-  assert.equal(
-    menuPathError({ type: 2, path: '/iot/alert', parentId: '-88464600172792' }),
-    '路径不能以 / 开头'
-  )
+test('子视图可以是相对路径，也可以是绝对路径（字符串编号与数字编号同结果）', () => {
+  // 路由与侧栏都把「以 / 开头」当成绝对地址（`menu-routes.mjs` / `catalog.mjs`），
+  // 所以「挂在目录下、地址仍在站点根」是合法形态。旧规则把它判成错误，
+  // 导致同步留下的 parent=移动端 + path=/m/me 这一行在表单里连改名都保存不了。
+  assert.equal(menuPathError({ type: 2, path: '/iot/alert', parentId: 5029 }), null)
+  assert.equal(menuPathError({ type: 2, path: '/iot/alert', parentId: '-88464600172792' }), null)
   assert.equal(menuPathError({ type: 2, path: 'alert', parentId: 5029 }), null)
   assert.equal(menuPathError({ type: 2, path: 'alert', parentId: '-88464600172792' }), null)
+})
+
+test('「我的」旧地址挂在「移动端」下也能保存（2026-12-08 截图回归）', () => {
+  // 同步按声明把 mobile-me 挂到「移动端」，覆盖又把旧地址 /m/me 保留下来：
+  // 这一行在表单里显示「上级视图=移动端、路由地址=/m/me」，旧校验直接报
+  // 「路径不能以 / 开头」，改任何字段都存不下来。
+  assert.equal(
+    menuPathError({ type: 2, path: '/m/me', parentId: '-26908571709179' }),
+    null
+  )
 })
 
 test('外部链接与按钮跳过路径校验', () => {

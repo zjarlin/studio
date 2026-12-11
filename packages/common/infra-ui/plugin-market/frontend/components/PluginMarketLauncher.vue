@@ -13,7 +13,7 @@
 // Element Plus 的内部结构透传；这里只需要「遮罩 + 面板 + Esc 关闭」，自己写 30 行
 // 样式反而没有隐式依赖。
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { checkPermi, checkRole } from "@ui-kit/host";
+import { checkPermi, checkRole } from "@zjarlin/ui-ports/host";
 import PluginMarketPanel from "./PluginMarketPanel.vue";
 
 defineOptions({ name: "PluginMarketLauncher" });

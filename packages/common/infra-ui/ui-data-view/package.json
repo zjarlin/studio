@@ -1,0 +1,45 @@
+{
+  "name": "@zjarlin/ui-data-view",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "通用数据展示控件：表格、分页、描述列表、二维码、图片预览与错误页。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./table": "./frontend/table/index.ts",
+    "./table/*": "./frontend/table/*",
+    "./pagination": "./frontend/pagination/Pagination.vue",
+    "./pagination/Pagination.vue": "./frontend/pagination/Pagination.vue",
+    "./descriptions": "./frontend/descriptions/index.ts",
+    "./descriptions/*": "./frontend/descriptions/*",
+    "./qrcode": "./frontend/qrcode/Qrcode.vue",
+    "./qrcode/Qrcode.vue": "./frontend/qrcode/Qrcode.vue",
+    "./image-viewer": "./frontend/image-viewer/index.ts",
+    "./image-viewer/*": "./frontend/image-viewer/*",
+    "./error": "./frontend/error/Error.vue",
+    "./error/Error.vue": "./frontend/error/Error.vue"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "dayjs": "^1.11.10",
+    "element-plus": "^2.9.0",
+    "lodash-es": "^4.17.21",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.0"
+  }
+}

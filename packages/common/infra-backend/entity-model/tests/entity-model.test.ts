@@ -24,12 +24,12 @@ import {
  *
  * 这条边界是本轮换 ORM 的直接结果：包原先导出的读写辅助全部长在 TypeORM 的
  * `QueryBuilder` 上，于是它的用例必须先起一个真库才能验「CAST 保精度」「布尔归一」
- * —— 而那些结论现在**只属于一个包**，即 `grm-db`：
+ * —— 而那些结论现在**只属于一个包**，即 `tgm-ext`：
  *
  * | 要证明的事 | 现在守它的用例 |
  * | --- | --- |
- * | 编号列 cast 后逐字精确（两种方言） | `grm-db/tests/precision.test.ts` |
- * | 空集合 / `LIKE` 转义 / json 判据的方言一致 | `grm-db/tests/{filter,like,json-filter}.test.ts` |
+ * | 编号列 cast 后逐字精确（两种方言） | `tgm-ext/tests/precision.test.ts` |
+ * | 空集合 / `LIKE` 转义 / json 判据的方言一致 | `tgm-ext/tests/{filter,like,json-filter}.test.ts` |
  * | 描述符 → 模型 → 真表列集合 | 宿主 `backend-ts/tests/database/entity-model-bridge.test.ts` |
  *
  * 留一份在这里只会是**第三份**同一结论的副本，而三份都有自己的方言夹具要维护 ——
@@ -185,7 +185,7 @@ describe("HashSet 遍历序（落库顺序的契约）", () => {
     // 这一条**证明不了**翻倍发生过（`1..13` 在容量 16 与 32 下的桶号都是自身，
     // 遍历序都是升序）—— 所以它不是翻倍的证据，只是「小哈希值下顺序不抖动」的
     // 守门用例。真正的翻倍证据在下面那一条：`role 2` 的 204 条授权在容量 512 下
-    // 的遍历序（`grm-db` 与 `role-write` 的落库对拍覆盖）。
+    // 的遍历序（`tgm-ext` 与 `role-write` 的落库对拍覆盖）。
     //
     // 留着是因为它是 `n > cap * 0.75` 这条判据最容易被改成 `>=` 的位置：
     // 改成 `>=` 会让 12 个元素就翻倍，而在这一组输入上看不出差别 —— 也正是因此

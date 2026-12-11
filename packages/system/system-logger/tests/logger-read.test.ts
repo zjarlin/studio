@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
-import { LoggerReadService, SPECS as SPECS_FOR_TESTS } from '../backend/service/logger-read.ts'
+import { LoggerReadService, SPECS } from '../backend/service/logger-read.ts'
 import {
   insertApiAccessLogs,
   insertApiErrorLogs,
@@ -378,7 +378,7 @@ describe('两份声明各管一半：装声明被运行时消费', () => {
     expect(before.user).toBeDefined()
     expect(before.userId).toBe('9')
 
-    const mutated = SPECS_FOR_TESTS.loginLog
+    const mutated = SPECS.loginLog
     const original = mutated.inlineUsers
     try {
       ;(mutated as { inlineUsers: readonly (readonly [string, string])[] }).inlineUsers = []
@@ -404,7 +404,7 @@ describe('两份声明各管一半：装声明被运行时消费', () => {
     expect(beforeIdle).toHaveProperty('userId')
     expect(beforeIdle.userId).toBeNull()
 
-    const mutated = SPECS_FOR_TESTS.loginLog
+    const mutated = SPECS.loginLog
     const original = mutated.requiredIds
     try {
       ;(mutated as { requiredIds: readonly (readonly [string, string])[] }).requiredIds = []

@@ -24,9 +24,11 @@
         >
       </div>
     </div>
+    <!-- `theme="legacy"`：这个组件同时引入了 ag-grid.css 与 ag-theme-quartz.css，
+         必须显式关掉 v33 起默认的 Theming API，否则两套主题同时生效（AG Grid #239）。 -->
     <AgGridVue
       class="ag-theme-quartz thing-model-grid"
-      :row-data="rows"
+      theme="legacy"
       :column-defs="columns"
       :default-col-def="defaultColDef"
       :row-selection="rowSelection"
@@ -44,7 +46,8 @@ import 'ag-grid-community/styles/ag-grid.css'
 import 'ag-grid-community/styles/ag-theme-quartz.css'
 import { AgGridVue } from 'ag-grid-vue3'
 import type { ColDef, GridApi, RowSelectionOptions } from 'ag-grid-community'
-import { ref } from 'vue'
+import './agGridSetup.ts'
+import { ref, toRaw, watch } from 'vue'
 import { Plus, Top, Bottom, Delete } from '@element-plus/icons-vue'
 
 const props = defineProps<{
@@ -82,7 +85,20 @@ const defaultColDef: ColDef = {
 
 function onGridReady(event: { api: GridApi<T> }) {
   api.value = event.api
+  // 不要用 `:row-data` 绑定：ag-grid-vue3 v33 起会把普通对象行**深拷贝**一份再交给网格
+  // （内部 `cloneRowData()`），于是单元格编辑改的是副本，`rows` 与物模型文档永远拿不到改动
+  // —— 症状是「能输入、但保存后丢失 / 名称改了标识不刷新」。
+  // 直接把源数组（去掉 Vue 代理，保留对象引用）交给 API，网格与调用方共享同一批行对象。
+  event.api.setGridOption('rowData', toRaw(props.rows))
 }
+
+// 行增删/移动时调用方整体替换数组：同样走 API，避免上面说的深拷贝。
+watch(
+  () => props.rows,
+  (rows) => {
+    api.value?.setGridOption('rowData', toRaw(rows))
+  }
+)
 
 /** 网格替换 rowData 时会短暂清空选择，此时保留上次选中行，避免操作按钮被禁用。 */
 function onSelectionChanged() {

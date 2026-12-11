@@ -2,12 +2,12 @@
   协议选择：**族 → 系列**两级级联，只有末级（具体协议变体）可选。
 
   为什么改成级联而不是一张平铺下拉：同族的变体只差一个后缀
-  （`modbus-rtu` 与 `modbus-rtu-over-tcp`、`siemens-s7` 与 `siemens-s7-200smart`），
+  （`modbus-rtu` 与 `modbus-rtu-over-tcp`、`melsec-mc-tcp` 与 `melsec-mc-udp`），
   平铺时选错档位的症状不是报错，而是「连不上 / 握手协商失败 / 读到错位数据」。
   分组表只有一份，在 `@zjarlin/plc4x-ts/shared` 的 `PLC_PROTOCOL_FAMILIES`；
   这里只把驱动目录投影成选项树（`protocolCascader.ts`），不复制族表。
 
-  选中值仍是 `driverId`（`plc4x:s7` 这类），与原来下拉逐字一致：
+  选中值仍是 `driverId`（`plc4x:siemens-s7-200smart` 这类），与原来下拉逐字一致：
   落库字段、`protocolCode` 派生、`driverId` 比对都不需要改。
 -->
 <template>
@@ -172,7 +172,7 @@ const selected = computed(() =>
  * 搜索命中：族名、系列文案、协议名、驱动 id、传输、能力词。
  *
  * 不能用 Element Plus 的默认实现（`node.text.includes(keyword)`）：默认只比
- * 「Modbus / RTU」这种显示路径，用户按 `s7-200smart` 或 `plc4x:s7` 搜不到 ——
+ * 「Modbus / RTU」这种显示路径，用户按 `s7-200smart` 或 `plc4x:siemens-s7-200smart` 搜不到 ——
  * 而现场拿到的资料上写的往往就是协议名，不是我们起的中文系列名。
  */
 function filterMethod(node: { data: unknown }, keyword: string): boolean {

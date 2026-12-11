@@ -6,11 +6,11 @@
  *
  * 每次调用都重新解析、不缓存：宿主重新登录换 `apiBase` 后，这个 adapter 必须跟着换。
  */
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 
 export function requireRequestClient(): RequestClient {
-  const client = resolveService<RequestClient>(HOST_REQUEST_CLIENT)
+  const client = getServiceOptional<RequestClient>(HOST_REQUEST_CLIENT)
   if (!client) {
     throw new Error('[@zjarlin/runtime-crud-ui] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT')
   }

@@ -11,7 +11,10 @@
 | `@zjarlin/runtime-crud-ui` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
 | `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。两页：`frontend/views/data/index.vue`（资源选择页，`/infra/data`，组件名 `RuntimeData`）与 `frontend/views/registration/index.vue`（数据表登记，`/infra/registration`，组件名 `RuntimeRegistration`）。 |
 | `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
-| `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`createController(request, state, messages)`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
+| `./MetadataForm.vue` | 契约元数据驱动的**独立表单**：props `option` / `modelValue` / `mode`，以及三个逃生口 —— `columnPatch`（按列 `prop` 注入 `dicData` / `multiple` / `disabled` 等）、`hiddenColumns`（整列摘掉，不参与校验）、`#<prop>` 插槽（整列替换成树 / 富文本 / 图标选择器）。暴露 `validate()` / `clearValidate()`；内部用 `form-option.mjs` 把后端投影的 option 收成 Avue `tableOption`（关掉内置按钮，按创建/编辑态启用 `addDisabled` / `editDisabled`），不渲染表格、不碰数据提交。 |
+| `./MetaTable.vue` | 标准 CRUD 页的**二次封装**：props `code`（`runtime_resource.code`）/ `selection` / `tree` / `treeParentKey` / `pageSize` / `columnPatch` / `hiddenColumns` / `filter` / `actions`；内部复用 `RuntimeCrud`，补上标准页展示口径（隐藏主键/更新时间、状态标签、创建时间只进表格），并通过 `#toolbar`（搜索条件 / 原文搜索 / 勾选行 / reload）、`#menu-before`（行内动作）与 `#<prop>`（整格替换）留出页面扩展点。 |
+| `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`treeRowsOf`（扁平行 → 树）、`writeValuesOf`（提交前清空主键/审计/引用空值）、`createController(request, state, messages, { pageSize })`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
+| `frontend/write-path.mjs` | 纯逻辑：登记 `option.writePath` 的归一化与 `{id}` 替换。控制器在声明了写路径时改走业务端点，未声明才回落 `runtime-crud` 通用写入。 |
 | `frontend/split-search.mjs` | 纯逻辑：左树搜索的取数与合并（`splitSearchOf`、`searchTree`、`expandedKeysOf`、`childLabelOf`）；`.mjs` + `split-search.d.mts`。 |
 | `frontend/registration-controller.mjs` | 登记页的纯逻辑：`submitBlockerOf`、`definitionOf`、`codeProblemOf`、`createRegistrationController`；`.mjs` + `registration-controller.d.mts`。 |
 | `shared/index.ts` 的 `RuntimeRegistrationService` | 登记三步的契约（`listTables` / `draft` / `register` / `unregister`）。与 `RuntimeCrudService` **分开**：登记端点不需要任何资源先存在，而 CRUD 每条都要。 |
@@ -102,6 +105,44 @@ installRuntimeCrud(app)
 
 资源页面右上角的“元数据”按钮只对拥有 `runtime_resource:update`（或超管通配权限）的用户显示，
 它直接编辑当前资源的 `definition`；“基础设施 → 元数据管理”是总入口，列出全部资源登记。
+
+### 结构化元数据编辑器（表单 + 字段表格）
+
+`definition` 在后端仍然是一段 JSON 原文（接口契约不变），但页面不再让人直接面对 16 行 JSON
+文本框。两处入口共用 `frontend/MetadataEditor.vue`：
+
+| 入口 | 位置 | 编辑对象 |
+| --- | --- | --- |
+| 元数据管理 | 基础设施 → 元数据管理（`/infra/runtime-resource`）→ 新增 / 编辑 | 该行的 `definition` |
+| 页面元数据 | 任意运行时数据页右上角“元数据”（需 `runtime_resource:update`） | 当前资源（`resource`）的 `definition` |
+
+编辑弹窗分三段，**同屏可见、不用 tab**：
+
+1. **基础信息**：资源编码（锁定，必须与登记编码一致）、表名、页面标题、主键、租户列；菜单
+   （名称 / 路由 / 上级目录 `parentPath` / 图标 / 排序 / 显示）与四个权限点。
+2. **字段定义表**：一行一列，直接编辑 `prop` / 显示名称 / 渲染类型 / 数据库列 / 存储类型 /
+   必填 / 可查询 / 列表显示，支持上下移与删除；选中行后在下方编辑必填提示、查询方式、宽度、
+   栅格、新增/编辑时显示，以及该列的完整 JSON（`dicData` / `children` / `format` 等低频键都在这里）。
+3. **高级 JSON**：折叠面板里的原文兜底；语法错误只提示、不写回表单，只有合法 JSON 对象才替换
+   表单内容。展开时用当前表单内容覆盖原文（「用表单内容覆盖」按钮）。
+
+保存前检查（`frontend/metadata-editor.mjs` 的 `definitionProblems()`）与后端
+`registrationProblemsOf()` 的 error 级判据对齐：编码 / 表名 / 字段 prop 与列名、主键存在与类型、
+租户列、`menu.parentPath`、`storage.type` / `storage.defaultFrom` 等。有问题时编辑器底部一次
+列出全部，弹窗保存按钮与列表提交都不会把必然 400 的定义交出去。`menu.parent`（按目录中文名匹配）
+已退役：`parentPath` 缺省时编辑器会提示改写成绝对路径；`parentPath: null` 是「显式顶层」，不报退役。
+
+**未知键原样保留**：编辑器解析原文后只改表单覆盖到的键，`split` / `base` / `children` / `testSend` /
+`dicUrl` / 列上的其它校验规则都不动；打开登记后只看不改再保存，不会凭空补空标量。唯一的归一化是
+「容器缺失补成对象」与「`tenantColumn` 为 `null` / 空串时删键」（后端 `parseResource` 同样按未登记
+处理，语义等价）—— 所以「看一遍再保存」最多让原文少掉一个显式 `null`，不会改变实际行为。
+列表里的 `definition` 单元格显示「表名 · N 个字段」，坏定义显示「定义无效」而不是整格空白。
+
+组件契约：入参 `modelValue` 是 definition 原文，`update:modelValue` 写回原文，`invalid` 报告
+「有没写回表单的坏 JSON」。Avue 的自定义表单槽只有 value、没有 setter，所以 `RuntimeCrud` 用
+`definitionDraft` 接住原文，`row-save` / `row-update` 前再校验并写回提交体；提交成功才清草稿，
+取消/关闭弹窗时由表单重置清空。纯逻辑在 `frontend/metadata-editor.mjs`，可以直接 `node --test`
+回放（见「验证」）。
 查询条件配置在 `option.column` 的字段上，例如 `{"prop":"status","search":true}`；
 Avue 会据此生成查询栏，排序仍使用 `orderBy` / `orderDirection`。
 
@@ -183,13 +224,49 @@ Avue 的 `search-change` 只给出 `{ name: '泵' }`，它不知道这一列该�
 - 用户输入里的 `%` 与 `_` 会被转义并显式 `ESCAPE`。不转义时搜 `50%` 会命中全表，搜 `水泵_` 会命中所有「水泵X」。
 - 两个方言的 `LIKE` 大小写行为不同（PostgreSQL 区分、SQLite 对 ASCII 不区分）。运行时在 PostgreSQL 上用 `ILIKE`，保证同一份登记在两种库上搜出同一批行。
 
+日期区间用 `searchRange: true`：Avue 的区间数组被改写成 `createTime__gte` / `createTime__lte` 两个键。
+`#toolbar` 同时给出 `search`（已翻译，例如 `username__like`）与 `rawSearch`（逐字原文）——
+列表查询用前者，导出端点认业务参数名的用后者。
+
+### 关系过滤与页面级条件
+
+列都在主表上时，搜索栏就够了。用户页的部门不在 `system_users` 上，而在多对多边表
+`system_user_dept` 里；登记用 `option.relationFilters` 把这条关系说出来：
+
+```json
+{
+  "option": {
+    "relationFilters": {
+      "deptId": {
+        "type": "long",
+        "table": "system_user_dept",
+        "column": "dept_id",
+        "target": "user_id",
+        "tree": { "table": "system_dept", "id": "id", "parent": "parent_id" }
+      }
+    }
+  }
+}
+```
+
+`?deptId=101` 会先展开 `system_dept` 的整棵子树，再渲染成
+`exists (select 1 from system_user_dept where user_id = 主表.id and dept_id in (…))`。
+页面的部门树只把选中值通过 `MetaTable` 的 `filter` 传给控制器；这个条件只进列表查询，
+**不进新增体**（新建用户属于哪个部门由表单自己的 `deptIds` 决定）。
+
+页面自带表单时，用 `option.actions` 关掉 Avue 的增/改/删/查看按钮（例如
+`{"create":false,"update":false,"delete":false,"view":false}`），行内动作仍可走
+`#menu-before`；`option.menuType: "text"` 让操作列只渲染这些自定义按钮，不出现空的下拉「更多」。
+表格单元格也可以用与列 `prop` 同名的插槽整格替换（用户页的 `#status` 就是就地开关）；
+没提供插槽时，声明了 `tag` 的列按元数据渲染成只读标签。
+
 资源定义会在进程内缓存。通过运行时 CRUD 修改 `runtime_resource.definition` 时，事务提交后会立即推送新定义，
 不会继续使用旧字段；宿主若直接执行 SQL 修改登记表，提交后调用 `RuntimeCrud.clearCache(code)`（或清空全部缓存）。
 
 ## 验证
 
 ```bash
-node --test studio/packages/common/infra/runtime-crud/tests/*.test.mjs   # 仓库根执行，58 条
+node --test studio/packages/common/infra/runtime-crud/tests/*.test.mjs   # 仓库根执行，81 条
 cd ui && bun run test:runtime-crud                                       # 同一条用例的宿主入口
 cd ui && bun run test:runtime-crud:browser                               # Playwright 夹具，拦截 /admin-api/** 出截图
 ```

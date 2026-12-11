@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { DatabaseConfigCenter, type ConfigCenterDb } from '../backend/service.ts'
+import { DatabaseConfigCenter, type ConfigCenterDb } from '../backend/infra-config/service.ts'
 
 const previousValues = new Map<string, string | undefined>()
 
@@ -18,14 +18,13 @@ function setEnvironment(key: string, value: string) {
 
 function centerWith(rows: readonly Record<string, unknown>[]): DatabaseConfigCenter {
   const db: ConfigCenterDb = {
-    queries: (() => ({ list: async () => rows })) as ConfigCenterDb['queries'],
+    queries: (() => ({ list: async () => rows })) as unknown as ConfigCenterDb['queries'],
   }
   return new DatabaseConfigCenter(db)
 }
 
 describe('DatabaseConfigCenter', () => {
-  test('配置中心值覆盖进程环境，空字符串也能显式覆盖', async () => {
-    setEnvironment('MINIO_ENDPOINT', 'https://env.example.test')
+  test('配置中心的值原样返回，空字符串也是显式配置', async () => {
     const center = centerWith([
       { key: 'MINIO_ENDPOINT', value: '' , category: 'env', visible: true },
     ])
@@ -33,11 +32,13 @@ describe('DatabaseConfigCenter', () => {
     expect(await center.getEnv('MINIO_ENDPOINT')).toBe('')
   })
 
-  test('配置中心缺少键时回退进程环境', async () => {
+  test('配置中心没有这个键时返回 undefined，不回退进程环境', async () => {
+    // 回退会让「库里没配」与「环境里有」在同一个签名上不可区分；合并进程环境
+    // 是 `Env` 的职责（`applyConfigCenterRuntime` 以进程环境为基底）。
     setEnvironment('STORAGE_PATH', '/srv/storage')
     const center = centerWith([])
 
-    expect(await center.getEnv('STORAGE_PATH')).toBe('/srv/storage')
+    expect(await center.getEnv('STORAGE_PATH')).toBeUndefined()
     expect(await center.getEnv('MISSING_CONFIG_CENTER_KEY')).toBeUndefined()
   })
 
@@ -55,7 +56,7 @@ describe('DatabaseConfigCenter', () => {
     })
 
     const broken: ConfigCenterDb = {
-      queries: (() => ({ list: async () => { throw new Error('no such table') } })) as ConfigCenterDb['queries'],
+      queries: (() => ({ list: async () => { throw new Error('no such table') } })) as unknown as ConfigCenterDb['queries'],
     }
     expect(await new DatabaseConfigCenter(broken).listEnv()).toEqual({})
   })
@@ -70,12 +71,15 @@ describe('DatabaseConfigCenter', () => {
     expect(await center.getEnv('JWT_ISSUER')).toBe('first')
   })
 
-  test('隐藏的配置行不会覆盖进程环境', async () => {
+  test('隐藏的配置行不参与读取', async () => {
     setEnvironment('MINIO_BUCKET', 'env-bucket')
     const center = centerWith([
       { key: 'MINIO_BUCKET', value: 'hidden-bucket', category: 'env', visible: false },
     ])
 
-    expect(await center.getEnv('MINIO_BUCKET')).toBe('env-bucket')
+    // 隐藏行的值是「已被管理员关掉的配置」，不是「没配」—— 但它对读取方不可见，
+    // 所以单键与全量都必须拿不到它；进程环境由 `Env` 作为基底提供。
+    expect(await center.getEnv('MINIO_BUCKET')).toBeUndefined()
+    expect(await center.listEnv()).toEqual({})
   })
 })

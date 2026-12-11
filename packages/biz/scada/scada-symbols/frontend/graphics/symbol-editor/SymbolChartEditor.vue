@@ -3,11 +3,11 @@ import type { SymbolPart } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { computed, ref, watch } from 'vue'
 import SymbolParts from '../SymbolParts.vue'
 import { chartPreview, emptyChartSpec, symbolContentFromChart } from './chart-symbol-model.mjs'
-import type { SymbolDraft as Draft } from './symbol-draft-types.ts'
+import type { SymbolDraft } from './symbol-draft-types.ts'
 
 // 「图表」页：只填图表类型 + 展示参数 + 示例数据，几何由画布内核统一生成。
 // 运行态把示例数据换成接口取值（图元绑定 → 接口取值），同一个图元就能画出实时趋势。
-const props = defineProps<{ draft: Draft; disabled?: boolean }>()
+const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
 
 const KINDS = [
     { value: 'LINE', label: '折线 / 趋势' },

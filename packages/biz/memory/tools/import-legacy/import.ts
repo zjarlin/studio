@@ -27,7 +27,9 @@
  */
 import { readFileSync } from 'node:fs'
 import { Client } from 'pg'
+import '../../backend/environment.ts'
 import { Vault } from '../../backend/cipher.ts'
+import { bunEnv } from '@zjarlin/config-center/backend/env'
 import { keyFromKeyring, legacyAad, openLegacyEnvelope } from './legacy-envelope.ts'
 import {
   planMigration,
@@ -362,7 +364,7 @@ async function main() {
   report(options.dryRun ? '迁移计划（dry-run，不写库）' : '迁移计划', plan)
   if (options.dryRun) return
 
-  const vault = Vault.of(process.env.NOTE_VAULT_KEY)
+  const vault = Vault.of(bunEnv({ ...Bun.env }).get('NOTE_VAULT_KEY'))
   if (options.verifyOnly) {
     const result = await verify(options, plan, vault)
     const expected = {

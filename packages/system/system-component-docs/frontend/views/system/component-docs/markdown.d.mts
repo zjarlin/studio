@@ -3,7 +3,7 @@
 // 为什么单独写 `.d.mts` 而不是让宿主开 `allowJs`：宿主 `ui/tsconfig.json` 不开 `checkJs`，
 // `.mjs` 在那边会被推断成 `any`，`CardMatrix` 的泛型参数随之退化成 `unknown`
 // （模板里 `item.id` / `item.docs` 全部报 TS18046）。同目录的 `.mjs` 是本文件的唯一实现，
-// 这里只描述导出形状 —— 与 `ui-kit/features/navigation/*.d.mts` 同一惯例。
+// 这里只描述导出形状 —— 与 `@zjarlin/navigation/*.d.mts` 同一惯例。
 
 /** 行内片段。渲染侧逐个 `v-for`，不拼 HTML 字符串。 */
 export type InlineSpan =

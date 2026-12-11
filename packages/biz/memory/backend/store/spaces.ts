@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 空间与成员。
  *
@@ -63,7 +64,7 @@ async function loadSpace(
       WHERE s.id = ${b.add(id)} AND m.user_id = ${b.add(userId)} AND s.tenant_id = ${b.add(tenantId)}
       ${core.sql.lock('share', 'm')}`,
   )
-  const { rows } = await session.query<Record<string, unknown>>(sql, b.bindings)
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(sql, b.bindings))
   const row = rows[0]
   if (row === undefined) throw accessDenied()
   const space: SpaceLoad = {
@@ -84,30 +85,30 @@ async function loadPersonalSpace(
   userId: string,
 ): Promise<MemorySpace> {
   const b = core.sql.bindings()
-  const found = await session.query<Record<string, unknown>>(
+  const found = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(`SELECT id FROM memory_spaces WHERE personal_owner = ${b.add(userId)} AND tenant_id = ${b.add(tenantId)}`),
     b.bindings,
-  )
+  ))
   const existing = found.rows[0]
   if (existing !== undefined) {
     return loadSpace(core, session, tenantId, userId, textOf(existing.id), false, false)
   }
   const id = randomId()
   const insert = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_spaces (id, tenant_id, title, personal_owner, created_by)
        VALUES (${insert.add(id)}, ${insert.add(tenantId)}, ${insert.add('个人记忆')}, ${insert.add(userId)}, ${insert.add(userId)})`,
     ),
     insert.bindings,
-  )
+  ))
   const member = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_members (space_id, user_id, role) VALUES (${member.add(id)}, ${member.add(userId)}, 'OWNER')`,
     ),
     member.bindings,
-  )
+  ))
   return { id, title: '个人记忆', personal: true, role: 'OWNER', modelBinding: null }
 }
 
@@ -141,10 +142,10 @@ export async function requireNodeSpace(
 ): Promise<MemorySpace> {
   requireId(nodeId)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(`SELECT space_id FROM memory_ownership WHERE node_id = ${b.add(nodeId)}`),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   return requireSpace(core, session, tenantId, userId, textOf(row.space_id), write, false)
@@ -158,7 +159,7 @@ export async function listSpaces(
 ): Promise<MemorySpace[]> {
   await loadPersonalSpace(core, session, tenantId, userId)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT s.id, s.title, s.personal_owner IS NOT NULL AS personal, m.role, s.model_binding
          FROM memory_spaces s
@@ -167,7 +168,7 @@ export async function listSpaces(
         ORDER BY (s.personal_owner IS NULL), s.title`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({
     id: textOf(row.id),
     title: textOf(row.title),
@@ -195,20 +196,20 @@ export async function createSpace(
   const draft = validateSpaceDraft(title, modelBinding)
   const id = randomId()
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_spaces (id, tenant_id, title, model_binding, created_by)
        VALUES (${b.add(id)}, ${b.add(tenantId)}, ${b.add(draft.title)}, ${b.add(draft.modelBinding)}, ${b.add(userId)})`,
     ),
     b.bindings,
-  )
+  ))
   const m = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_members (space_id, user_id, role) VALUES (${m.add(id)}, ${m.add(userId)}, 'OWNER')`,
     ),
     m.bindings,
-  )
+  ))
   return { id, title: draft.title, personal: false, role: 'OWNER', modelBinding: draft.modelBinding }
 }
 
@@ -225,13 +226,13 @@ export async function updateSpace(
   const space = await requireSpace(core, session, tenantId, userId, id, false, true)
   if (space.personal) throw inputError('个人空间的名称不可修改')
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_spaces SET title = ${b.add(draft.title)}, model_binding = ${b.add(draft.modelBinding)}
         WHERE id = ${b.add(id)} AND tenant_id = ${b.add(tenantId)}`,
     ),
     b.bindings,
-  )
+  ))
   return { ...space, title: draft.title, modelBinding: draft.modelBinding }
 }
 
@@ -244,10 +245,10 @@ export async function listMembers(
 ): Promise<Array<{ userId: string; role: SpaceRole }>> {
   await requireSpace(core, session, tenantId, userId, id, false, false)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(`SELECT user_id, role FROM memory_members WHERE space_id = ${b.add(id)} ORDER BY role, user_id`),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({ userId: textOf(row.user_id), role: parseRole(textOf(row.role)) }))
 }
 
@@ -273,21 +274,21 @@ export async function upsertMember(
   //    文案变成「空间必须保留至少一位管理者」，而真正的原因是不允许改自己。
   if (space.personal || member === userId) throw inputError('不能更改个人空间或自己的成员权限')
   const existing = core.sql.bindings()
-  const found = await session.query<Record<string, unknown>>(
+  const found = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT role FROM memory_members WHERE space_id = ${existing.add(spaceId)} AND user_id = ${existing.add(member)}`,
     ),
     existing.bindings,
-  )
+  ))
   const current = found.rows[0]
   if (current !== undefined && textOf(current.role) === 'OWNER' && role !== 'OWNER') {
     const owners = core.sql.bindings()
-    const count = await session.query<Record<string, unknown>>(
+    const count = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
       core.sql.sql(
         `SELECT COUNT(*) AS n FROM memory_members WHERE space_id = ${owners.add(spaceId)} AND role = 'OWNER'`,
       ),
       owners.bindings,
-    )
+    ))
     if (numberOf(count.rows[0]?.n) <= 1) throw inputError('空间必须保留至少一位管理者')
   }
   const b = core.sql.bindings()
@@ -295,7 +296,7 @@ export async function upsertMember(
     `INSERT INTO memory_members (space_id, user_id, role) VALUES (${b.add(spaceId)}, ${b.add(member)}, ${b.add(role)})
      ON CONFLICT (space_id, user_id) DO UPDATE SET role = excluded.role`,
   )
-  await session.query(sql, b.bindings)
+  namedResultOf(await session.sql.rawSql(sql, b.bindings))
 }
 
 export async function removeMember(
@@ -310,20 +311,20 @@ export async function removeMember(
   if (space.personal) throw inputError('个人空间不能移除成员')
   if (targetUserId === userId) throw inputError('不能移除空间管理者自己')
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(`DELETE FROM memory_members WHERE space_id = ${b.add(spaceId)} AND user_id = ${b.add(targetUserId)}`),
     b.bindings,
-  )
+  ))
   // 移除成员同时撤销该空间秘密授权（旧插件语义）。
   const g = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `DELETE FROM memory_secret_grants
         WHERE user_id = ${g.add(targetUserId)}
           AND secret_id IN (SELECT id FROM memory_secrets WHERE space_id = ${g.add(spaceId)})`,
     ),
     g.bindings,
-  )
+  ))
 }
 
 export { requireAnyId }

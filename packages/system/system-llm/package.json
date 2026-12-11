@@ -7,7 +7,9 @@
   "exports": {
     ".": "./pages.ts",
     "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts"
   },
   "files": [
     "package.json",
@@ -18,14 +20,19 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/http": {
       "optional": true
     }
   }

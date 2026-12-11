@@ -1,0 +1,36 @@
+{
+  "name": "@zjarlin/ui-icon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "通用图标控件：iconify/svg 雪碧图图标与图标选择器。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./icon": "./frontend/icon/index.ts",
+    "./icon/icons": "./frontend/icon/icons.ts",
+    "./Icon.vue": "./frontend/icon/Icon.vue",
+    "./icon-select": "./frontend/icon-select/IconSelect.vue"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/i18n": {
+      "optional": true
+    }
+  }
+}

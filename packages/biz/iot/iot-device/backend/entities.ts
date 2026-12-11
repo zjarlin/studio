@@ -33,9 +33,9 @@
  * （`typeof value === 'string'` 才 `JSON.parse`）。
  *
  * `id` 是 BIGINT 雪花号：读侧一律 `CAST(... AS TEXT)`（sql.js 会把 19 位号舍成
- * 同一个 double）。`grm-db` 的投影端口已按描述符里的 `bigint` 自动加这个 cast；
+ * 同一个 double）。`tgm-ext` 的投影端口已按描述符里的 `bigint` 自动加这个 cast；
  * 裸 SQL 查询仍要自己写 `CAST(... AS TEXT)`，写侧把十进制字符串直接交给
- * `grm-db` 的描述符写入端口。
+ * `tgm-ext` 的描述符写入端口。
  */
 import { defineEntity } from '@zjarlin/entity-model/backend'
 

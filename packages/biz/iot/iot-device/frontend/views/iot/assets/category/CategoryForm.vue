@@ -14,42 +14,38 @@
     scroll
     width="min(760px, calc(100vw - 32px))"
   >
-    <el-form
+    <!--
+      字段表来自契约：产品分类 `iotProductCategory` / 设备分类 `iotDeviceCategory`
+      （两者的差别只有「有没有排序值」，那是 `columnPatch` 之外的 `hiddenColumns`）。
+      `parentId` 不在契约的可见列里（分类树的上级关系是 `changeParent` 端点管的），
+      所以用 `#parentId` 插槽单独接树，并在提交后调 `changeParent`。
+    -->
+    <MetadataForm
+      v-if="dialogVisible && option"
       ref="formRef"
-      v-loading="formLoading"
-      :model="formData"
-      :rules="formRules"
-      label-position="top"
+      v-model="formData"
+      :option="option"
+      :column-patch="columnPatch"
+      :hidden-columns="hiddenColumns"
+      :mode="formType"
+      :loading="formLoading"
     >
-      <el-row class="!mx-0" :gutter="16">
-        <el-col :span="12">
-          <el-form-item :label="`${source?.label ?? '分类'}名称`" prop="name">
-            <el-input v-model="formData.name" :placeholder="`请输入${source?.label ?? '分类'}名称`" />
-          </el-form-item>
-        </el-col>
-        <el-col v-if="source?.hasSort" :span="12">
-          <el-form-item label="排序值" prop="sort">
-            <el-input-number v-model="formData.sort" class="!w-100%" controls-position="right" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item :label="`上级${source?.label ?? '分类'}`" prop="parentId">
-            <el-tree-select
-              v-model="parentId"
-              v-loading="parentTreeLoading"
-              :data="parentTreeRows"
-              :props="parentTreeProps"
-              :filter-node-method="filterCategoryNode"
-              filterable
-              clearable
-              check-strictly
-              node-key="id"
-              :placeholder="`请选择上级${source?.label ?? '分类'}`"
-            />
-          </el-form-item>
-        </el-col>
-      </el-row>
-    </el-form>
+      <template #parentId>
+        <el-tree-select
+          v-model="parentId"
+          v-loading="parentTreeLoading"
+          :data="parentTreeRows"
+          :props="parentTreeProps"
+          :filter-node-method="filterCategoryNode"
+          filterable
+          clearable
+          check-strictly
+          node-key="id"
+          :placeholder="`请选择上级${source?.label ?? '分类'}`"
+        />
+      </template>
+    </MetadataForm>
+    <el-skeleton v-else :rows="3" animated />
 
     <template #footer>
       <el-button :disabled="formLoading" type="primary" @click="submitForm">确定</el-button>
@@ -60,9 +56,11 @@
 
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { useI18n } from '@zjarlin/i18n/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
+import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
 import { categorySource, excludeSubtree, filterCategoryNode, parentIdOf } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'
 import { IOT_DEVICE_SERVICE_TOKEN } from '../../../../../shared/index.ts'
@@ -75,28 +73,51 @@ const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
 const { t } = useI18n()
 const service = useService(IOT_DEVICE_SERVICE_TOKEN, { optional: true })
+const contractForm = useService(ContractFormService)
 
 const source = computed(() => service ? categorySource(service, props.kind) : undefined)
+
+/** 契约模型码：产品分类与设备分类各一份。 */
+const MODEL_CODE = computed(() => props.kind === 'product' ? 'iotProductCategory' : 'iotDeviceCategory')
 
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const editingId = ref<EntityId>()
-const formRef = ref()
+const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-// 只提交界面上真实存在的字段：设备分类没有排序值，混进去会让后端多收一个无用字段。
-const initialFormData = () => (source.value?.hasSort ? { name: '', sort: undefined } : { name: '' })
-const formData = ref<Record<string, any>>(initialFormData())
-const formRules = computed(() => ({
-  name: [
-    {
-      required: true,
-      message: `${source.value?.label ?? '分类'}名称不能为空`,
-      trigger: 'blur'
-    }
-  ]
-}))
+/** 表单模型 = 契约里可写的列（名称 / 命名空间 / 排序值）。 */
+interface CategoryFormModel {
+  id?: EntityId
+  name: string
+  namespace?: string
+  sort?: number
+}
+const emptyForm = (): CategoryFormModel => ({ name: '', namespace: '', sort: undefined })
+const formData = ref<CategoryFormModel>(emptyForm())
+
+/** 设备分类没有「排序值」这一列（旧表单也是这样按 `hasSort` 分叉的）。 */
+const hiddenColumns = computed(() => (source.value?.hasSort ? [] : ['sort']))
+
+/** 契约投影只按模型码取一次（两种分类各缓存一份）。 */
+const options = new Map<string, Record<string, unknown>>()
+const option = ref<Record<string, unknown> | null>(null)
+const ensureOption = async () => {
+  const code = MODEL_CODE.value
+  const cached = options.get(code)
+  if (cached !== undefined) {
+    option.value = cached
+    return
+  }
+  const contract = await contractForm.formOption(code)
+  options.set(code, contract.option as Record<string, unknown>)
+  option.value = contract.option as Record<string, unknown>
+}
+
+/** 分类没有关联下拉：`parentId` 走插槽，这里留一个空补丁占位。 */
+type ColumnPatch = Record<string, Record<string, unknown>>
+const columnPatch = computed((): ColumnPatch => ({} as ColumnPatch))
 
 const parentTreeRows = ref<CategoryNode[]>([])
 const parentId = ref<EntityId>()
@@ -125,14 +146,15 @@ const open = async (type: 'create' | 'update', id?: EntityId, defaultParentId?: 
   editingId.value = id
   parentId.value = defaultParentId
   dialogTitle.value = `${type === 'create' ? '新增' : '修改'}${source.value.label}`
-  formData.value = initialFormData()
+  formData.value = emptyForm()
   formLoading.value = true
   dialogVisible.value = true
   try {
+    await ensureOption()
     await loadParentTree()
     if (id !== undefined) {
       const record = await source.value.load(id)
-      formData.value = { ...initialFormData(), ...record }
+      formData.value = { ...emptyForm(), ...(record as unknown as CategoryFormModel) }
     }
   } finally {
     formLoading.value = false
@@ -147,12 +169,14 @@ const submitForm = async () => {
   if (formLoading.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
-  // 字段顺序固定：create 不带 id，update 带 id，其余按是否有排序值追加。
-  const fields =
-    formType.value === 'create'
-      ? ['name', ...(source.value.hasSort ? ['sort'] : [])]
-      : ['id', 'name', ...(source.value.hasSort ? ['sort'] : [])]
-  const input = Object.fromEntries(fields.map((key) => [key, formData.value[key]]))
+  // 字段集固定：create 不带 id，update 带 id；`sort` 只对产品分类提交。
+  const fields = [
+    ...(formType.value === 'create' ? [] : ['id']),
+    'name',
+    'namespace',
+    ...(source.value.hasSort ? ['sort'] : []),
+  ]
+  const input = Object.fromEntries(fields.map((key) => [key, formData.value[key as keyof CategoryFormModel]]))
 
   formLoading.value = true
   try {

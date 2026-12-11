@@ -20,14 +20,14 @@
 - 公告表单要选可见角色（`system/role` 的 `getSimpleRoleList`）；测试发送要选接收用户
   （`system/user` 的 `getSimpleUserList`），这是本包唯一跨域引用的两处接口。
 - 「我的站内信」走 `my-page` / `update-read` / `update-all-read` / `get-unread-count`，
-  与管理员侧的 `page` 是同一份 `@ui-kit/system-services/system/notify/message`。
+  与管理员侧的 `page` 是同一份 本包 `shared` 的 `NotifyMessageService`。
 
 ## 入口与依赖
 
 [pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、`@ui-kit/system-services`、`@zjarlin/ui-kit`。
+`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、本包 `shared` 服务契约、`@zjarlin/ui-kit`。
 
-接口子路径：`@ui-kit/system-services/system/notice`、`.../system/notify/template`、
+接口子路径：本包 `shared` 的 `NoticeService`、`.../system/notify/template`、
 `.../system/notify/message`，另加 `.../system/role`、`.../system/user` 各一处。
 后端 `studio/lib/system/message` 的 `routeKey`：`/system/notice`、`/system/notify-template`、
 `/system/user-message`。站内信接口之所以打成 `/system/notify-message`，是因为

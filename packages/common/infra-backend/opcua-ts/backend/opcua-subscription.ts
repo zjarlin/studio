@@ -333,20 +333,15 @@ export class OpcUaSubscriptionManager {
     const closed = new Promise<void>((resolve) => {
       finish = resolve
     })
-    let cancelling: Promise<void> | undefined
     const handle: EventSubscriptions = {
       cancel: async () => {
-        // 首次调用独占 terminate()；后续调用与并发调用等待同一个 Promise。
-        // 不能在 terminate() 前先 resolve `closed`，否则调用方会以为服务端
-        // 监控项已经删除，却仍可能在旧订阅上继续收到窗口外的事件。
-        cancelling ??= (async () => {
-          if (cancelled) return
-          cancelled = true
-          this.eventSubscriptions.delete(handle)
-          await item.terminate().catch(() => undefined)
-          finish()
-        })()
-        await cancelling
+        if (cancelled) return
+        cancelled = true
+        this.eventSubscriptions.delete(handle)
+        finish()
+        // `closed` 只应在协议侧真正终止后落定：让句柄的调用方看到「已经不能
+        // 再交付」。terminate() 失败也必须落定，否则取消路径会悬挂。
+        await item.terminate().catch(() => undefined)
       },
       closed,
       closeAll: () => {

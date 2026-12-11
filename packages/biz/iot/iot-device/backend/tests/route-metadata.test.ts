@@ -1,8 +1,8 @@
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { Db, GRM_DB } from '@zjarlin/grm-db/backend'
+import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
 import { SIMPLE_LIST_ALIASES } from '@zjarlin/system-api/backend'
 import {
@@ -95,12 +95,11 @@ const ROUTE_COUNTS: Readonly<Record<(typeof ROUTE_KEYS)[number], number>> = {
  * 桩就会让用例红在「undefined 不是对象」而不是给出可读的原因。
  */
 async function harness(): Promise<{ readonly root: Context; readonly routes: AssetRoutes }> {
-  const SQL = await initSqlJs()
   const root = new Context()
   await root.plugin(InversifyBackend)
   const fiber = await root.plugin(Db, {
-    driver: 'sqljs',
-    options: { sqlJsDatabase: new SQL.Database() },
+    driver: 'better-sqlite3',
+    options: { sqlJsDatabase: createMemoryDatabase().native },
   })
   disposed.push(async () => {
     await fiber.dispose()
@@ -313,7 +312,7 @@ describe('四组端点的文档元数据', () => {
      * | 与别的包合并跑（`bun test <多个包目录>`）| **红**（十几个） |
      *
      * 实测：`bun test packages/biz/iot/iot-device/backend/tests/ …` 绿，
-     * 加上 `grm-db` 与 `system-contract-crud` 两个目录就红。而「合并跑」正是
+     * 加上 `tgm-ext` 与 `system-contract-crud` 两个目录就红。而「合并跑」正是
      * 全量门禁的跑法 —— 于是这条用例长期在门禁里红着，谁也不看它。
      *
      * ## 为什么最后改成「按类逐个取」而不是「getAll 再 filter」

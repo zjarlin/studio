@@ -41,13 +41,35 @@ const selected = root.di.getAll(Catalog)
 
 `get` 遇到多个绑定会抛 Inversify 的歧义错误；`getAll` 没有绑定时返回 `[]`，适合直接作为前端目录或下拉框数据源。
 
+没有 `ctx` 的地方（模型顶层、独立 worker、端口模块、预览夹具）用同名的 `di` —— 就是
+`ctx.di` 换个拿法，方法名、签名、判据逐字相同，写在绑定上没有区别：
+
+```ts
+import { di } from "@zjarlin/cordis-ext/resolver"
+
+const sql = di.get(SQL_CLIENT)                          // = ctx.di.get(SQL_CLIENT)
+const maybe = di.get(SQL_CLIENT, { optional: true })     // = ctx.di.get(..., { optional: true })
+const all = di.getAll(DriverContribution)                // = ctx.di.getAll(...)
+di.installed                                            // 当前有没有宿主装过解析器
+```
+
+`get` / `getAll` 的签名直接 `Pick` 自 `DiContainerHandle`，所以 `ctx.di`、一个
+`createHostContainer()` 句柄、这个视图之间可以机械搬运调用点。它只读：写入口
+（`bindInstance` / `contribute` / `bindClass`）只在 `ctx.di` 与 `DiContainerHandle` 上 ——
+绑定必须挂在 Fiber 或可 `dispose()` 的句柄上，否则卸载不会摘。
+
+`di` 读的是**进程级** `activeResolver`（最后安装的那个宿主；单宿主时就是 `ctx.di` 那个容器）：
+Vue 组件里存在 `useResolverScope` / `bindScopedService` 作用域时仍要用 `useService` / `useAll`，
+否则会越过作用域拿到外层实现。
+
 **读入口各层只有一个名字**，这是刻意收敛的结果（同一个操作曾有三套写法，
 调用点看不出哪个要 `.value`、哪个要 `await`）：
 
 | 场合 | 取一个 | 取全部 |
 | --- | --- | --- |
 | 容器（`ctx.di` / `DiContainerHandle`） | `get(token)` / `get(token, { optional: true })` | `getAll(token)` |
-| 没有 Cordis 根时（`@zjarlin/cordis-ext/resolver`） | `resolveRequiredService(token)`（必选，抛错）/ `resolveService(token)`（容错，返回 `T \| undefined`） | — |
+| 同一个容器、没有 `ctx` 时（`di`，`@zjarlin/cordis-ext/resolver`） | `di.get(token)` / `di.get(token, { optional: true })` | `di.getAll(token)` |
+| 只要解析函数、不要视图时（`@zjarlin/cordis-ext/resolver`） | `resolveRequiredService(token)`（必选，抛错）/ `getServiceOptional(token)`（容错，返回 `T \| undefined`） | `activeResolver().getAll(token)` |
 | Vue 组合式函数（`frontend/vue`） | `useService(token)` / `useService(token, { optional: true })` / `{ reactive: true }` | `useAll(token)` |
 
 `use*` 前缀**只**属于 Vue 组合式函数：`useService` 返回 `ComputedRef`（`reactive: true`）
@@ -87,7 +109,7 @@ root.di.contribute(HeaderAction, new TenantSwitchAction())
 | 顶栏租户切换器 | `system-tenant/frontend/layout-plugin.ts`（市场条目） | `system-tenant/tenant-selector` / 100 |
 | 顶栏插件市场入口 | `layout/frontend/di.ts` 的 `PluginMarketHeaderCompiletimePlugin` | `plugin-market/header-entry` / 120 |
 | 顶栏主题切换 | `layout/frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` | `layout/theme-toggle` / 130 |
-| 设置页签 | `database-settings/frontend/starter.ts`、`login-ui/frontend/cordis-plugin.ts` … | 各自包名 |
+| 设置页签 | `layout/frontend/shell/settings-tabs.ts`（配置中心 / 数据库连接）、`login-ui/frontend/cordis-plugin.ts` … | 各自包名 |
 
 **`Contribution` 子类**用形态一登记的，本仓目前只有后端 —— `@Single(EntityContribution)`
 （`entity-model/backend/entities-contribution.ts`、`iot-device`、`iot-assembly`、
@@ -322,19 +344,19 @@ installServiceResolver(createStaticResolver([[HOST_DICT, { getDictOptions }]]))
 ```
 
 三处用的是同一个接缝（`ServiceResolver` = `{ getAll }`），所以同一进程里同一时刻只有一份
-解析结果；包内 `resolveService(HOST_DICT)` 读到的永远是它。
+解析结果；包内 `di.get(HOST_DICT, { optional: true })` 读到的永远是它。
 
 | 入口 | 用途 | 依赖 |
 |---|---|---|
 | `@zjarlin/cordis-ext/backend` | Cordis 后端宿主：`InversifyBackend`、装饰器、`CompiletimePlugin` 契约（不含 Vue） | Cordis + Inversify |
 | `@zjarlin/cordis-ext/frontend` | Cordis UI 宿主：`InversifyUi`、`CompiletimePlugin`、`createDecoratedContainer()` | Cordis + Inversify |
-| `@zjarlin/cordis-ext/container` | 无 Cordis 宿主：`createHostContainer()`（绑定即广播） | 仅 Inversify |
-| `@zjarlin/cordis-ext/resolver` | 只读接缝：`resolveService` / `onResolverChange` / `createStaticResolver` | 零依赖 |
+| `@zjarlin/cordis-ext/container` | 无 Cordis 宿主：`createHostContainer()`（绑定即广播）、`di` 视图 | 仅 Inversify |
+| `@zjarlin/cordis-ext/resolver` | 只读接缝：`di` / `getServiceOptional` / `onResolverChange` / `createStaticResolver` | 零依赖 |
 
 端口模块（如 `@ui-kit/host/dict`）只写「从容器取 → 维护 live binding」：
 
 ```ts
-const current = () => resolveService(HOST_DICT) ?? fallback
+const current = () => getServiceOptional(HOST_DICT) ?? fallback
 let port = current()
 onResolverChange(() => { port = current() })
 ```

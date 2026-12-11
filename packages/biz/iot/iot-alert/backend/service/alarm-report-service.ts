@@ -27,7 +27,7 @@
  * 结果不再依赖 TS 进程的 `TZ`。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ScadaAssetService } from '@zjarlin/scada-asset/backend'
 import type { ScadaAssetView } from '@zjarlin/scada-asset/shared'
@@ -40,7 +40,7 @@ import type {
 } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 
-type ReportDbConnection = Pick<Db, 'connection' | 'query'>
+type ReportDbConnection = Pick<Db, 'connection' | 'query' | 'client'>
 type Row = Record<string, unknown>
 
 /** 允许排序的字段白名单（Kotlin `AlarmSortField.column`）。 */
@@ -131,10 +131,10 @@ export class AlarmReportService {
 
     const countBinding = d.bindings()
     const countSql = this.filterSql(query, fromMillis, toMillis, true, countBinding)
-    const countResult = await this.db.query<Row>(
+    const countResult = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(`SELECT COUNT(*) AS total FROM iot_fault_alarm WHERE ${countSql}`),
       countBinding.bindings,
-    )
+    ))
     const total = countResult.rows[0]?.total === undefined ? '0' : String(countResult.rows[0].total)
 
     // 计数与分页共用同一份绑定值，但占位符必须重新编号：PG 的 $n 不能复用。
@@ -147,7 +147,7 @@ export class AlarmReportService {
       + `alarm_level, alarm_type, alarm_content, process_status, ${d.idColumn('device_id', 'device_id')} `
       + `FROM iot_fault_alarm WHERE ${pageWhere} ORDER BY ${orderBy} LIMIT ${pageBinding.add(query.pageSize)} OFFSET ${pageBinding.add(offset)}`,
     )
-    const pageResult = await this.db.query<Row>(pageSql, pageBinding.bindings)
+    const pageResult = namedResultOf<Row>(await this.db.client().rawSql(pageSql, pageBinding.bindings))
     return {
       list: pageResult.rows.map((row) => recordOf(row, d)),
       total,
@@ -243,14 +243,14 @@ export class AlarmReportService {
     const d = this.dialect
     const b = d.bindings()
     const where = this.windowSql(query, fromMillis, toMillis, b, false)
-    const result = await this.db.query<Row>(
+    const result = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
         `SELECT ${this.epochMillisValue('alarm_time')} AS alarm_ms, `
         + `${this.epochMillisValue('recover_time')} AS recover_ms, `
         + `metric_code, metric_name FROM iot_fault_alarm WHERE ${where}`,
       ),
       b.bindings,
-    )
+    ))
     return result.rows.flatMap((row) => {
       // 起点与恢复点保留小数毫秒：SQLite 的 `TIMESTAMP` 是弱类型，`REAL` 行
       // 与 PG numeric 文本都可能带亚毫秒。Kotlin 用 `Instant` 求差的 Duration

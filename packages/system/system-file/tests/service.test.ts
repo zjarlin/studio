@@ -9,7 +9,7 @@
  * （`/root/wt-probe/f8.py` … `f19.py`），逐条在断言旁标注脚本名。
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { classifyDbWriteFailureOf } from '@zjarlin/grm-db/backend'
+import { classifyDbWriteFailureOf } from '@zjarlin/tgm-ext/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import {

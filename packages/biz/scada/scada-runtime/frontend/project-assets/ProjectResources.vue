@@ -9,7 +9,7 @@ import {
     type VariableReading
 } from '@scada-host/workspace/desktop.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
+import { useVisibilityPolling } from '@zjarlin/ui-foundation/vue/visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'

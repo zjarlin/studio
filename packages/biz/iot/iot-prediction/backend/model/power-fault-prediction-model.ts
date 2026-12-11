@@ -12,7 +12,7 @@
  * 没有时间类型，落 `varchar` 之后 PostgreSQL 与 SQLite 都交回原文，写侧直接把
  * `yyyy-MM-dd HH:mm:ss` 文本交给库（PG 按列类型隐式转换）。
  */
-import { registerDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { registerDescriptors, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 
 /** 本包读写 `ai_power_fault_prediction` 时使用的模型名。 */
 export const POWER_FAULT_PREDICTION_RECORD = 'PowerFaultPredictionRecord'

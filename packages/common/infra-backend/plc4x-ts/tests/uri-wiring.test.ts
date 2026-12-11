@@ -94,7 +94,7 @@ describe("S7：rack/slot 进 COTP 目标 TSAP", () => {
   }
 
   test("rack=1 slot=3 → TSAP 末字节 0x23", async () => {
-    const { conn, transport } = connectionOf("siemens-s7://h:102?rack=1&slot=3", "tcp", cotpConfirm)
+    const { conn, transport } = connectionOf("siemens-s7-200smart://h:102?rack=1&slot=3", "tcp", cotpConfirm)
     // 握手会失败（没有 Setup 应答），但请求帧已经发出去了 —— 这就是要断言的东西。
     await conn.connect().catch(() => undefined)
     const frame = transport.sent[0]!.frame
@@ -104,7 +104,7 @@ describe("S7：rack/slot 进 COTP 目标 TSAP", () => {
   })
 
   test("不给参数时是机架 0 / 槽位 2（0x02），与原硬编码一致", async () => {
-    const { conn, transport } = connectionOf("siemens-s7://h:102", "tcp", cotpConfirm)
+    const { conn, transport } = connectionOf("siemens-s7-200smart://h:102", "tcp", cotpConfirm)
     await conn.connect().catch(() => undefined)
     expect(transport.sent[0]!.frame.at(-1)).toBe(0x02)
     await conn.close()

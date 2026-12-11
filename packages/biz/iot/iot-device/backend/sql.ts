@@ -2,7 +2,7 @@
  * 装配域复杂查询的方言适配与 SQL 绑定。
  *
  * 装配视图要一次拼 5~7 张表的 join（含 CASE、相关子查询、动态 IN 列表），
- * `grm-db` 的 `queries()` / `selects()` 只覆盖单表谓词读，表达不了这些形状；
+ * `tgm-ext` 的 `queries()` / `selects()` 只覆盖单表谓词读，表达不了这些形状；
  * `telemetry-store.ts` / `operation-execution-service.ts` 也早已走 `query()`。
  * 所以本域的做法是：**单表读写走模型/描述符端口，join 读走裸 SQL**。
  *
@@ -20,7 +20,7 @@
  * 另：布尔列用 `TRUE` / `FALSE` 字面量（`archived = FALSE`），不绑定 JS boolean ——
  * sql.js 的 `prepare/bind` 不认 boolean。
  */
-import { placeholderOf, type Db, type DbDialect } from '@zjarlin/grm-db/backend'
+import { placeholderOf, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 
 /** 只需要知道连接策略；不收 `query` 是为了让适配层不碰执行。 */
 export type SqlDialectConnection = Pick<Db, 'connection'>
@@ -63,7 +63,7 @@ export class SqlBindings {
 export class SqlDialect {
   constructor(private readonly db: SqlDialectConnection) {}
 
-  get name(): DbDialect {
+  get name(): Dialect {
     return this.db.connection().dialect
   }
 

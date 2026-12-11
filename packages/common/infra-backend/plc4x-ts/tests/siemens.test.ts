@@ -65,6 +65,7 @@ function connection(options: {
   tags: PlcTag[]
   responder: (frame: Uint8Array, index: number) => Uint8Array
   driver?: (typeof siemensDrivers)[number]
+  protocolParams?: Readonly<Record<string, string | number | boolean>>
 }) {
   let exchanges = 0
   const transport = new FakeTransport((frame) => {
@@ -78,6 +79,7 @@ function connection(options: {
     transport,
     reconnect: false,
     tags: options.tags,
+    ...(options.protocolParams === undefined ? {} : { protocolParams: options.protocolParams }),
   })
   return { conn, transport }
 }
@@ -119,7 +121,9 @@ describe("S7 地址解析", () => {
 
   test("model 前缀决定机型，未知机型直接拒", () => {
     expect(parseSiemensAddress("model=S1500;DB1.0").options?.model).toBe("S1500")
-    expect(parseSiemensAddress("DB1.0").options?.model).toBe("S1200")
+    // 合并后驱动缺省机型是 S200Smart；S1200 由连接参数 model 或地址前缀指定。
+    expect(parseSiemensAddress("DB1.0").options?.model).toBe("S200Smart")
+    expect(parseSiemensAddress("DB1.0", {}, "S1200").options?.model).toBe("S1200")
     expect(() => parseSiemensAddress("model=S9999;DB1.0")).toThrow(PlcError)
     expect(() => parseSiemensAddress("foo=1;DB1.0")).toThrow(PlcError)
   })
@@ -145,6 +149,36 @@ describe("S7 会话", () => {
     const setup = transport.sent[1]!.frame
     // 功能码 0xF0 在参数区（TPKT 4 + COTP 3 + S7 头 12 = 19）。
     expect(setup[19]).toBe(0xf0)
+    // 合并后缺省机型是 S200Smart，Setup Communication 里的 PDU 请求应为 240。
+    expect(((setup[19 + 6] ?? 0) << 8) | (setup[19 + 7] ?? 0)).toBe(240)
+  })
+
+  test("连接参数 model 决定握手 PDU：S1200 请求 480，S200Smart 请求 240", async () => {
+    for (const [model, expected] of [["S1200", 480], ["S1500", 480], ["S300", 240]] as const) {
+      const { conn, transport } = connection({
+        tags: [], protocolParams: { model }, responder: handshakeResponder(1),
+      })
+      await conn.connect()
+      const setup = transport.sent[1]!.frame
+      expect(((setup[19 + 6] ?? 0) << 8) | (setup[19 + 7] ?? 0)).toBe(expected)
+      await conn.close()
+    }
+  })
+
+  test("连接参数 model 进入地址解析：没有 model= 前缀的点位按连接机型解释", async () => {
+    const { conn } = connection({
+      tags: [{ id: "v", address: "DB1.DBW0", dataType: "uint16" }],
+      protocolParams: { model: "S1200" },
+      responder: (frame, index) => {
+        if (index === 0) return cotpConfirm()
+        if (index === 1) return setupAck(1)
+        return s7Response({ id: 2, parameter: [0x04, 0x01], data: readPayload(hex("00 01")) })
+      },
+    })
+    const address = conn.parseAddress("DB1.DBW0")
+    expect(address.options?.model).toBe("S1200")
+    // 逐点前缀仍然优先于连接级 model。
+    expect(conn.parseAddress("model=S1500;DB1.DBW0").options?.model).toBe("S1500")
   })
 
   test("读字：数据项位地址 = 字节 × 8 + 位号", async () => {

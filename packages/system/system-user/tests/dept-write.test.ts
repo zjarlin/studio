@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
@@ -54,7 +54,7 @@ afterEach(async () => {
 /**
  * 模拟宿主把 `ADMIN_USERNAME` 绑进容器。
  *
- * 服务的豁免判据走 `resolveService(ADMIN_USERNAME)`（调用期解析），所以这里装的
+ * 服务的豁免判据走 `getServiceOptional(ADMIN_USERNAME)`（调用期解析），所以这里装的
  * 就是那一个解析器的真形态 —— 不是「给构造参数塞一个字符串」，后者会绕开
  * 「宿主到底绑没绑」这件事。
  */

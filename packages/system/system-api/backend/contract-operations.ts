@@ -47,7 +47,7 @@
  */
 
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 
 /** 旧协议认的四种方法（与 `platform-http` 的 `RouteSpec.method` 同一口径）。 */
 export type EndpointMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'

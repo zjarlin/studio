@@ -127,7 +127,7 @@ export class LeaderLoop<S> {
       let failure: { readonly error: unknown } | undefined
       try {
         // `block` 的返回值必须**非 nullish**：`tryLock` 用 `null` 表示「没拿到锁」，
-        // 若这里返回 `undefined`，当选与落选就无法区分（`grm-db` 的用例同样钉了
+        // 若这里返回 `undefined`，当选与落选就无法区分（`tgm-ext` 的用例同样钉了
         // 「`0` 不是 `null`」这一点）。所以它返回 `true`。
         const elected = await this.db.tryLock(this.key, async () => {
           await this.tenure()

@@ -32,7 +32,7 @@
  *
  * ## 为什么读侧不碰 TypeORM 了
  *
- * 三条读路径全部走 `grm-db` 的谓词端口（`db.queries()`）：
+ * 三条读路径全部走 `tgm-ext` 的谓词端口（`db.queries()`）：
  *
  * ```
  * 请求 →（system-api 的强转判据）→ FieldFilter[] → db.queries().list/page → 行
@@ -41,10 +41,10 @@
  * 与迁移前逐条对齐的地方是**判据**（`parameterFilters` / `entityFilters` 用的还是
  * 原来那份 `parameterValues` / `convertToInt32` / `coerceDateTime`），换掉的只是
  * 最后一步「判据怎么变 SQL」。投影里 `id` 的 `CAST(… AS TEXT)` 也不再手写：
- * 描述符把 `id` 声明成 `bigint`，端口就自动投影成精确文本（见 `grm-db` 的 `text.ts`）。
+ * 描述符把 `id` 声明成 `bigint`，端口就自动投影成精确文本（见 `tgm-ext` 的 `text.ts`）。
  */
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/tgm-ext/backend'
 import {
   dateTimeText,
   entityFilters,
@@ -91,7 +91,7 @@ export type PostDbConnection = Pick<
 /** `common_status` 字典码；岗位状态与角色、菜单、部门共用同一份字典。 */
 const COMMON_STATUS_DICT = 'common_status'
 
-/** 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。 */
+/** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
 const POST_MODEL = 'Post'
 const DICT_DATA_MODEL = 'DictData'
 
@@ -102,7 +102,7 @@ const DICT_DATA_MODEL = 'DictData'
  * `allScalarFields()` 不含关联，实测响应里这两个键**从不出现**（`get` 与 `page` 都一样）。
  *
  * `id` 不在这里手写 `CAST`：描述符把它声明成 `bigint`，`db.queries()` 自动投影成
- * `cast(… as text)` —— 两条读路径（这里与 `db.view()`）同一口径，见 `grm-db/backend/text.ts`。
+ * `cast(… as text)` —— 两条读路径（这里与 `db.view()`）同一口径，见 `tgm-ext/backend/text.ts`。
  */
 const POST_PROPERTIES: readonly string[] = [
   'id', 'createTime', 'updateTime', 'code', 'name', 'remark', 'sort', 'status',
@@ -115,7 +115,7 @@ const POST_PROPERTIES: readonly string[] = [
  * `?status=abc&sort=abc` 都回 `请求参数 sort 格式错误`（契约里 `sort` 在 `status` 前）。
  *
  * `property` 写模型属性名（驼峰），不是列名 —— 列名由命名策略给，
- * 功能包不复制一份（见 `grm-db/backend/filter.ts` 文件头）。
+ * 功能包不复制一份（见 `tgm-ext/backend/filter.ts` 文件头）。
  */
 const POST_QUERY_FIELDS: readonly QueryFilterSpec[] = [
   { parameter: 'code', property: 'code', kind: 'like', errorName: 'code' },

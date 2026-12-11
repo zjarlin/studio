@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { avueDefaultSortOf, avueLongDictionaries, cleanRow, initialState, createController } from '../frontend/controller.mjs'
+import { applySearchOperators, avueDefaultSortOf, avueLongDictionaries, cleanRow, initialState, createController, treeRowsOf, writeValuesOf } from '../frontend/controller.mjs'
 const metadata = (code = 'records', permissions = {}) => ({ code, option: { rowKey: 'key', column: [{ prop: 'name' }] }, permissions: { read: true, create: true, update: true, delete: true, ...permissions } })
 /**
  * 桩服务：形状就是 `shared/index.ts` 的 `RuntimeCrudService`。
@@ -207,6 +207,54 @@ test('setBase 切到左树选中的范围：过滤生效、回到第一页、取
   assert.deepEqual(calls.at(-1).params, { pageNo: 1, pageSize: 10 })
 })
 
+test('setExtra 是页面级条件：只进列表查询、不进新增体；initialExtra 在首屏就生效', async () => {
+  const state0 = initialState()
+  const calls = []
+  const service = {
+    async metadata(code) { return metadata(code) },
+    async page(code, params) { calls.push(params); return { list: [], total: 0 } },
+    async create(code, data) { calls.push({ create: data }) },
+  }
+  const c = createController(service, state0, {
+    denied: 'denied', invalid: 'invalid', missingId: 'missing-id', failed: 'failed',
+  }, { initialExtra: () => ({ deptId: 101 }) })
+  await c.select('records')
+  // 首屏只请求一次，而且已经带上部门条件：用户页的树选中不能先闪一屏整表。
+  assert.deepEqual(calls, [{ deptId: 101, pageNo: 1, pageSize: 10 }])
+
+  await c.current(3)
+  await c.setExtra({ deptId: 202 })
+  assert.deepEqual(state0.extra, { deptId: 202 })
+  assert.equal(state0.page.currentPage, 1)
+  assert.deepEqual(calls.at(-1), { deptId: 202, pageNo: 1, pageSize: 10 })
+
+  // 新增体**不带** deptId：用户属于哪个部门由表单的 deptIds 表达。
+  await c.save({ key: 2, name: 'new' })
+  const created = calls.find((call) => call.create !== undefined).create
+  assert.equal(Object.hasOwn(created, 'deptId'), false)
+})
+
+test('搜索同时保留原文与翻译后的条件：导出用原文，查询用操作符', async () => {
+  const { controller: c, state, calls } = stubService({
+    metadata: async (code) => ({
+      ...metadata(code),
+      option: {
+        ...metadata(code).option,
+        column: [{ prop: 'name', search: true, searchOperator: 'like' }],
+      },
+    }),
+  })
+  await c.select('records')
+  await c.search({ name: '泵' })
+  assert.deepEqual(state.rawSearch, { name: '泵' })
+  assert.deepEqual(state.search, { name__like: '泵' })
+  assert.deepEqual(calls.at(-1).params, { name__like: '泵', pageNo: 1, pageSize: 10 })
+
+  await c.reset()
+  assert.deepEqual(state.rawSearch, {})
+  assert.deepEqual(state.search, {})
+})
+
 test('新增时隐藏列的空串不覆盖左树范围，用户明确填的值与 0/false 仍然优先', async () => {
   // Avue 是整表单提交：`display:false` / `hide:true` 的列也会进表单值，值是空串。
   // `{ ...scope, ...row }` 会让 `dictType: ""` 盖掉左树选中的类型 —— 接口 201，
@@ -343,4 +391,92 @@ test('字典归一化不能吞掉字符串形态的值、函数字典或没有�
   const noColumn = { title: '空表' }
   assert.equal(avueLongDictionaries(noColumn), noColumn)
   assert.equal(avueLongDictionaries(undefined), undefined)
+})
+
+test('登记声明 option.writePath 时写动作走业务端点，不落回 runtime-crud', async () => {
+  const writeCalls = []
+  const { controller: c, state } = stubService({
+    metadata: async (code) => ({
+      code,
+      option: {
+        rowKey: 'id',
+        column: [{ prop: 'name' }],
+        writePath: {
+          create: '/system/post/create',
+          update: '/system/post/update',
+          remove: '/system/post/delete?id={id}',
+        },
+      },
+      permissions: { read: true, create: true, update: true, delete: true },
+    }),
+    async writeByPath(method, path, data) { writeCalls.push({ method, path, data }) },
+  })
+  await c.select('system_post')
+  await c.save({ name: '新岗位' }, () => {})
+  await c.update({ id: '100', name: '改过的岗位' }, 0, () => {})
+  await c.remove({ id: '100' }, 0, () => {})
+  assert.deepEqual(writeCalls.map((call) => [call.method, call.path]), [
+    ['POST', '/system/post/create'],
+    ['PUT', '/system/post/update'],
+    ['DELETE', '/system/post/delete?id=100'],
+  ])
+  assert.deepEqual(writeCalls[0].data, { name: '新岗位' })
+  assert.equal(state.rows.length, 1)
+})
+
+test('searchRange 列把日期区间改写成 gte/lte 两个查询键', () => {
+  const metadata = {
+    option: { column: [
+      { prop: 'name', search: true, searchOperator: 'like' },
+      { prop: 'createTime', search: true, searchRange: true, type: 'datetime' },
+    ] },
+  }
+  assert.deepEqual(
+    applySearchOperators({ name: '泵', createTime: ['2026-01-01 00:00:00', '2026-01-31 23:59:59'] }, metadata),
+    {
+      name__like: '泵',
+      createTime__gte: '2026-01-01 00:00:00',
+      createTime__lte: '2026-01-31 23:59:59',
+    }
+  )
+  // 区间没填全 = 没有条件，不能把数组原样发给后端。
+  assert.deepEqual(applySearchOperators({ createTime: ['', ''] }, metadata), {})
+})
+
+test('treeRowsOf：parentId 扁平行折成树，根/孤儿的判定与入参不变', () => {
+  const rows = [
+    { id: '1', parentId: null, name: 'root' },
+    { id: '2', parentId: '1', name: 'child' },
+    { id: '3', parentId: 0, name: 'root-zero' },
+    { id: '4', parentId: '999', name: 'orphan' },
+  ]
+  const tree = treeRowsOf(rows)
+  assert.deepEqual(tree.map((node) => node.id), ['1', '3', '4'])
+  assert.deepEqual(tree[0].children.map((node) => node.id), ['2'])
+  assert.deepEqual(rows[0], { id: '1', parentId: null, name: 'root' })
+  assert.deepEqual(tree[0].children[0].children, [])
+})
+
+test('treeRowsOf：空输入与自定义 parentKey/rowKey', () => {
+  assert.deepEqual(treeRowsOf(null), [])
+  const tree = treeRowsOf([{ key: 'a', pid: null }, { key: 'b', pid: 'a' }], 'pid', 'key')
+  assert.equal(tree[0].children[0].key, 'b')
+})
+
+test('writeValuesOf：新增去掉空主键/审计/引用 id，保留文本空串', () => {
+  const metadata = { option: { rowKey: 'id' } }
+  assert.deepEqual(
+    writeValuesOf(metadata, 'create', {
+      id: '', name: '部门', parentId: '', leaderUserId: '', phone: '', email: '',
+      status: '1', leafFlag: true, createTime: '', updateTime: '',
+    }),
+    { name: '部门', phone: '', email: '', status: '1', leafFlag: true }
+  )
+  // 更新必须保留主键（空主键由 controller 的 missingId 拦），只清审计与引用空值。
+  assert.deepEqual(
+    writeValuesOf(metadata, 'update', {
+      id: '100', name: '部门', parentId: '', createTime: '2020-01-01 00:00:00', updateTime: '2020-01-01 00:00:00',
+    }),
+    { id: '100', name: '部门' }
+  )
 })

@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 秘密字段：列出、揭示、授权。
  *
@@ -43,7 +44,7 @@ export async function summariesIn(
 ): Promise<SecretSummary[]> {
   const b = core.sql.bindings()
   const filter = sourceId === undefined ? '' : ` AND s.source_id = ${b.add(sourceId)}`
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT s.id, s.label, s.source_id,
               (s.owner_id = ${b.add(userId)} OR COALESCE(g.can_reveal, false)) AS can_reveal,
@@ -54,7 +55,7 @@ export async function summariesIn(
         ORDER BY s.id LIMIT 200`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({
     id: textOf(row.id),
     label: textOf(row.label),
@@ -80,7 +81,7 @@ async function accessOf(
   id: string,
 ): Promise<SecretAccess> {
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT s.space_id, s.ciphertext, s.owner_id, s.source_id,
               (s.owner_id = ${b.add(userId)} OR COALESCE(g.can_reveal, false)) AS can_reveal,
@@ -90,7 +91,7 @@ async function accessOf(
         WHERE s.id = ${b.add(id)}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   return {
@@ -132,21 +133,21 @@ export async function grantSecret(
   const target = (grant.userId ?? '').trim()
   if (target === '' || target.length > 128) throw inputError('成员无效')
   const member = core.sql.bindings()
-  const { rows } = await session.query<{ readonly present: unknown }>(
+  const { rows } = namedResultOf<{ readonly present: unknown }>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT EXISTS (SELECT 1 FROM memory_members WHERE space_id = ${member.add(access.spaceId)} AND user_id = ${member.add(target)})
          AS present`,
     ),
     member.bindings,
-  )
+  ))
   if (!boolOf(rows[0]?.present)) throw inputError('目标用户不是当前空间成员')
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_secret_grants (secret_id, user_id, can_reveal, can_manage)
        VALUES (${b.add(id)}, ${b.add(target)}, ${b.add(core.sql.bool(grant.reveal === true))}, ${b.add(core.sql.bool(grant.manage === true))})
        ON CONFLICT (secret_id, user_id) DO UPDATE SET can_reveal = excluded.can_reveal, can_manage = excluded.can_manage`,
     ),
     b.bindings,
-  )
+  ))
 }

@@ -12,7 +12,8 @@
     "./frontend/*": "./frontend/*",
     "./layout-plugin": "./frontend/layout-plugin.ts",
     "./pages": "./pages.ts",
-    "./shared": "./shared/index.ts"
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts"
   },
   "files": [
     "package.json",
@@ -33,21 +34,27 @@
     "@ts-grm/core": "0.0.14",
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
   "peerDependencies": {
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/layout": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/layout": "workspace:*",
+    "@zjarlin/runtime-crud-ui": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-user-ui": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -73,13 +80,20 @@
     },
     "@zjarlin/ui-foundation": {
       "optional": true
+    },
+    "@zjarlin/http": {
+      "optional": true
+    },
+    "@zjarlin/system-user-ui": {
+      "optional": true
+    },
+    "@zjarlin/system-auth": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "@types/sql.js": "1.16.1",
     "pg": "8.23.1",
-    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   }
 }

@@ -121,7 +121,7 @@
 <script setup lang="ts">
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { PushRecipientService, type PushRecipient } from '../../../../../shared/index.ts'
-import type { EntityId } from '@zjarlin/ui-foundation/types'
+import type { EntityId } from '@zjarlin/grm-db-core'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import DrawerForm from './RecipientForm.vue'

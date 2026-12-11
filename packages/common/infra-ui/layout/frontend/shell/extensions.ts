@@ -19,7 +19,7 @@
  */
 import type { Plugin } from '@deepseek-ai/cordis'
 import { Contribution } from '@zjarlin/cordis-ext/frontend'
-import type { NavigationItem, NavigationMove } from '@ui-kit/components/navigation-menu'
+import type { NavigationItem, NavigationMove } from '@zjarlin/navigation/menu'
 import type { Component } from 'vue'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 

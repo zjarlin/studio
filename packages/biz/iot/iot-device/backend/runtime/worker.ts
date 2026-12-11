@@ -2,7 +2,7 @@
  * IoT 采集与指令执行。选主锁同时保护采集和遗留在途指令的收口，避免两个实例
  * 重复写库、重复向设备下发指令。待命实例会重试接班，仍可用进程本地的会话提供试读。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
 import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
@@ -120,7 +120,7 @@ export interface WorkerHandle {
 export async function startWorker(db: Db, options: StartWorkerOptions = {}): Promise<WorkerHandle> {
   const logger = options.logger ?? console
   const views = options.views ?? new AssemblyViewService(db)
-  // 采集写库与保留期清理直接吃 `grm-db` 的连接原语（参数化 SQL + 事务），
+  // 采集写库与保留期清理直接吃 `tgm-ext` 的连接原语（参数化 SQL + 事务），
   // 由两个运行时组件自行收窄到各自需要的连接面。
   const store = new RuntimeTelemetryStore(db)
   const retryIntervalMillis = options.collectionRetryDelayMillis ?? DEFAULT_LEADER_RETRY_MILLIS

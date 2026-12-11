@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Moon, Sunny } from '@element-plus/icons-vue'
-import { resolveAssetUrl, settings } from '@ui-kit/host/config'
+import { resolveAssetUrl, settings } from '@zjarlin/config-center/host'
 import { computed } from 'vue'
-import type { LoginConfiguration } from '../../../common/infra/config-center/frontend/login.mjs'
+import type { LoginConfiguration } from '@zjarlin/config-center'
 import { t } from '@zjarlin/i18n/host'
 
 const props = withDefaults(

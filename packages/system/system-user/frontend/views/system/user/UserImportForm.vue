@@ -42,11 +42,12 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { UserService } from '@zjarlin/system-user-ui/shared'
 import type { UploadRequestOptions } from 'element-plus'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 import download from '@zjarlin/ui-foundation/file/download'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { user } = resolveSystemServices()
+const user = useService(UserService)
 
 defineOptions({ name: 'SystemUserImportForm' })
 

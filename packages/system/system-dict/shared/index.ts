@@ -13,7 +13,7 @@ import type { Token } from '@zjarlin/cordis-ext/resolver'
  *   * 后端精简字典的解析：`./shared/dict-data.mjs`。
  *
  * 端口契约放在这里而不是 `ui-kit/shared`：它的**最低使用方**现在是本包的 store 与插件
- * （`@ui-kit/host` 不再转发）。留在 ui-kit 只会让两处都持有同一份类型，而
+ * （`@zjarlin/ui-ports/host` 不再转发）。留在 ui-kit 只会让两处都持有同一份类型，而
  * `common → system` 的依赖方向仍然成立（页面包读端口是从本包读，不再经 ui-kit）。
  */
 export const HOST_DICT: Token<HostDictPort> = Symbol.for('host:dict')

@@ -10,7 +10,7 @@ import {
 } from '@element-plus/icons-vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
+import { useVisibilityPolling } from '@zjarlin/ui-foundation/vue/visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {

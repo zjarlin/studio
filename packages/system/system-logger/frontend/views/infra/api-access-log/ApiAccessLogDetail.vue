@@ -59,12 +59,13 @@
 </template>
 
 <script lang="ts" setup>
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ApiAccessLogService } from '@zjarlin/system-logger-ui/shared'
 import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
-import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/api-access-log'
+import type { ApiAccessLogVO } from '@zjarlin/system-logger-ui/shared'
 
-const { apiAccessLog } = resolveSystemServices()
+const apiAccessLog = useService(ApiAccessLogService)
 defineOptions({ name: 'ApiAccessLogDetail' })
 
 /** 请求参数与请求结果是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */

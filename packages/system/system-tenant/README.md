@@ -15,7 +15,7 @@
   `hidden` 这些字段一个都不用写。目录 URL 由 `system-user` 的 `system/user/index.vue` 里
   页面都在 `system/` 文件夹下，`parent` 不需要写、本包不参与。表单是列表页内的弹窗，不是独立路由。
 - 租户列表用 `@zjarlin/ui-foundation/file/download` 导出 Excel，表单用 `@zjarlin/ui-foundation/enum/constants` 取状态枚举。
-- 租户套餐表单额外依赖 `@ui-kit/system-services/system/menu`（`getSimpleMenusList()` 拉菜单树）
+- 租户套餐表单额外依赖 `@zjarlin/system-user-ui/shared` 的 `MenuService`（`getSimpleMenusList()` 拉菜单树）
   与 `@zjarlin/tree-kit/shared`（把菜单树转成 `el-tree` 可用的节点结构）。
 - 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），通过
   [layout-plugin.ts](frontend/layout-plugin.ts) 自动注册到 `@zjarlin/layout` 顶栏扩展点；宿主不再手工 import 或传参。
@@ -25,10 +25,10 @@
 
 | 用途 | 前端子路径 | 后端 `routeKey` |
 | --- | --- | --- |
-| 租户 CRUD + 导出 | `@ui-kit/system-services/system/tenant` | `/system/tenant` |
-| 租户下拉（切换器） | `@ui-kit/system-services/system/tenant` 的 `getTenantList()` | `GET /system/tenant/simple-list` |
-| 租户套餐 CRUD | `@ui-kit/system-services/system/tenant-package` | `/system/tenant-package` |
-| 套餐可选菜单树 | `@ui-kit/system-services/system/menu` | `/system/menu` |
+| 租户 CRUD + 导出 | 本包 `shared` 的 `TenantService` | `/system/tenant` |
+| 租户下拉（切换器） | 本包 `shared` 的 `TenantService` 的 `getTenantList()` | `GET /system/tenant/simple-list` |
+| 租户套餐 CRUD | 本包 `shared` 的 `TenantPackageService` | `/system/tenant-package` |
+| 套餐可选菜单树 | `@zjarlin/system-user-ui/shared` 的 `MenuService` | `/system/menu` |
 
 Kotlin 基准在 `studio/lib/system/tenant`（`TenantController` / `TenantPackageController`）；菜单树在
 `studio/lib/system/user` 的 `SystemMenuController`。租户模块的 `enabledOperations` 含 `SIMPLE_LIST`，
@@ -43,6 +43,7 @@ Kotlin 基准在 `studio/lib/system/tenant`（`TenantController` / `TenantPackag
 | `TenantReadService` | `/system/tenant` 的四个读端点：六个别名、`page`、`get`、`POST list-by-condition` |
 | `TenantPackageReadService` | `/system/tenant-package` 的同四个读端点 |
 | `TenantSiteService` | `/system/tenant/get-by-website`（**匿名**，登录页按域名找租户） |
+| `OwnerTenantService` | 启动期解析宿主租户（`.env` 显式值 → 管理员账号的 `tenant_id` → 最小租户号），不进 REST 面 |
 | `tenantRouteApp` / `tenantPackageRouteApp` | 两条 `routeKey` 的路由（`defineRouteApp` 内部就是 `new Elysia`） |
 | `SYSTEM_TENANT_ENTITIES` | `system_tenant` / `system_tenant_package` 两张表的实体声明 |
 
@@ -82,7 +83,7 @@ bun x tsc --noEmit -p tsconfig.json
    `setVisitTenantId(id)`，它走 `writeSession()` 使 `sessionRevision++`；
    读侧 `getVisitTenantId()` 缺省回落 `tenantId`。经 `@ui-kit/host` 暴露给本包，本包不自己存状态
    （组件注释写明：真相源始终是宿主会话，否则刷新页面、跨标签页切换后两处会不一致）。
-2. 数据源：`@ui-kit/system-services/system/tenant` 的 `getTenantList()` 打 `GET /system/tenant/simple-list`
+2. 数据源：本包 `shared` 的 `TenantService` 的 `getTenantList()` 打 `GET /system/tenant/simple-list`
    （后端 `TenantController` 的 `enabledOperations` 含 `SIMPLE_LIST`）。
 3. 传输：传输层 `visit-tenant-id` 头已经接通，切换器只是写这个值。
 4. 权限：跨租户代访问要求登录主体持有 `GET:/system/tenant/**` 或 `*:*`
@@ -128,9 +129,9 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 
 `peerDependencies`：`vue@^3.5.0`、`element-plus@^2.9.0`、`@zjarlin/ui-kit`、`@zjarlin/layout`、
 `@zjarlin/cordis-ext`（全部 optional，见 [package.json](package.json)）；后端依赖
-`@zjarlin/grm-db`（ts-grm 的连接、读端口与 `save` 写入口）/ `@zjarlin/system-api`（契约解析、旧协议体解析）/
+`@zjarlin/tgm-ext`（ts-grm 的连接、读端口与 `save` 写入口）/ `@zjarlin/system-api`（契约解析、旧协议体解析）/
 `@zjarlin/platform-http`（`HttpContext`）/ `@zjarlin/entity-model`（只有两张表的声明与
-JSON 数组的落库文本形状）。**没有 `typeorm`，也没有第二套连接层** —— 库访问全在 ts-grm（`@zjarlin/grm-db`）上。
+JSON 数组的落库文本形状）。**没有 `typeorm`，也没有第二套连接层** —— 库访问全在 ts-grm（`@zjarlin/tgm-ext`）上。
 宿主以 `file:../studio/packages/system/system-tenant` 安装本包。
 
 ## 验证

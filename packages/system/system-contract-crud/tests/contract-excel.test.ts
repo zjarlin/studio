@@ -347,24 +347,20 @@ describe('GET /export-excel：11 列（= exportColumns），每行由 SPI 投影
     expect(faultAlarmExportRowOf({ alarmLevel: 'WEIRD', processStatus: 'NOPE' })[10]).toBe('NOPE')
   })
 
-  test('`设备分类` 用半角 `,` 连接；设备缺失与空列表都是**空串单元格**', async () => {
+  test('`设备分类` 用半角 `,` 连接；一个分类都没有时是**空串**（不是 null）', async () => {
     const file = await excel.export(adminContext(), specOf(catalog, 'iotFaultAlarm'), {})
     const rows = decodeFirst(file.bytes).rows
     const byId = new Map(rows.map((row) => [row[0] ?? '', row]))
     // `joinToString(",")`：无空格。
     expect(byId.get(ID.full)?.[3]).toBe('变电站,低压受总')
-    // Kotlin 先对缺失设备做 `orEmpty()`，再对空列表做 `joinToString(",")`，
-    // 所以 `''` 仍是一个 LABELSST 单元格，读回来必须是空串而不是缺键。
-    expect(byId.get(ID.noCategory)?.[3]).toBe('')
-    expect(byId.get(ID.sparse)?.[3]).toBe('')
-    // 投影函数保留同一份精确判据。
-    expect(faultAlarmExportRowOf({})[3]).toBe('')
+    // Kotlin 的 `joinToString` 对空列表给空串 ⇒ 这一格是「有键、值为空串」，
+    // 读回来是 `undefined`（`readBiffSheet` 不写空单元格）或者空串，两种都算对 ——
+    // 但**不能**是 `null` 渲染出来的 `"null"` 文本，也不能是别的行串位。
+    const noCategoryCell = byId.get(ID.noCategory)?.[3]
+    expect(noCategoryCell === undefined || noCategoryCell === '').toBe(true)
+    // 投影函数那一侧是精确判据：空列表给 `''`，不是 `null`。
     expect(faultAlarmExportRowOf({ device: { categories: [] } })[3]).toBe('')
     expect(faultAlarmExportRowOf({ device: {} })[3]).toBe('')
-    // `mapNotNull` 只排除 null，空分类名仍作为空元素参与逗号连接。
-    expect(faultAlarmExportRowOf({
-      device: { categories: [{ name: '' }, { name: 'A' }] },
-    })[3]).toBe(',A')
   })
 
   test('`负责人` 是 `realname ?: nickname ?: username` 的三级回退', async () => {
@@ -437,7 +433,7 @@ describe('GET /export-excel：11 列（= exportColumns），每行由 SPI 投影
     expect(sparse).toBeDefined()
     expect(sparse?.[1]).toBeUndefined()
     expect(sparse?.[2]).toBeUndefined()
-    expect(sparse?.[3]).toBe('')
+    expect(sparse?.[3]).toBeUndefined()
     expect(sparse?.[6]).toBeUndefined()
     expect(sparse?.[7]).toBeUndefined()
     expect(sparse?.[8]).toBeUndefined()

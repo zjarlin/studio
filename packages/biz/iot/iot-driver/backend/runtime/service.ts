@@ -10,7 +10,7 @@
  *
  * ## 为什么内置行与运行期行合成一个列表
  *
- * 页面是一张矩阵：「平台现在有哪些驱动」必须一眼看全。把内置行留在目录端点、
+ * 页面是一面卡片墙：「平台现在有哪些驱动」必须一眼看全。把内置行留在目录端点、
  * 运行期行另开一张表，用户会以为是两个互不相干的注册表，而实际上一份协议名
  * 只能有一条实现（保存期拒绝与内置同名）。所以 `list()` 把两边的**声明**合成
  * 一个稳定排序的数组；内置行是用 `BUILTIN_DRIVERS` 直接得到的，没有源码、没有
@@ -32,7 +32,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { BUILTIN_DRIVERS, DriverSourceError, describeDriverRegistry, loadDriverSource, RUNTIME_DRIVER_TEMPLATE } from '@zjarlin/plc4x-ts'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import type {
   RuntimeDriverDescriptor,
   RuntimeDriverDiagnostic,
@@ -121,7 +121,7 @@ const BUILTIN_PREFIX = 'builtin:'
 export class RuntimeDriverService {
   constructor(private readonly db: DriverSourceStore) {}
 
-  /** 矩阵数据：内置声明 + 运行期行（含坏声明降级）。 */
+  /** 阵列数据：内置声明 + 运行期行（含坏声明降级）。 */
   async list(): Promise<RuntimeDriverVO[]> {
     const rows = await listDriverSourceRows(this.db as DriverSourceStore)
     const builtin = BUILTIN_DESCRIPTORS.map(builtinVoOf)
@@ -343,7 +343,7 @@ export class RuntimeDriverService {
 }
 
 
-/** 一行的声明快照解析不出时，矩阵仍要显示这条记录（红色标记）。 */
+/** 一行的声明快照解析不出时，阵列仍要显示这条记录（红色标记）。 */
 function runtimeVoOf(row: DriverSourceRow, includeSource = false): RuntimeDriverVO {
   const base = {
     id: row.id,

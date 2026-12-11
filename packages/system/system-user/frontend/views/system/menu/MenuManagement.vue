@@ -47,17 +47,18 @@
 <script lang="tsx" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { MenuService } from '@zjarlin/system-user-ui/shared'
 import { listToTree } from '@zjarlin/tree-kit/shared'
-import { Icon } from '@ui-kit/components/icon'
-import { CACHE_KEY, checkPermi, useCache } from '@ui-kit/host'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import type { MenuVO } from '@ui-kit/system-services/system/menu'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { CACHE_KEY, checkPermi, useCache } from '@zjarlin/ui-ports/host'
+import type { MenuVO } from '@zjarlin/system-user-ui/shared'
 import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
 import type { VNode } from 'vue'
 import MenuForm from './MenuForm.vue'
 import { menuVisibleOf, menuVisiblePatch } from './menu-visible.mjs'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { menu: menuService } = resolveSystemServices()
+const menuService = useService(MenuService)
 
 defineOptions({ name: 'SystemMenu' })
 

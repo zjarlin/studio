@@ -295,10 +295,10 @@ import IotProductDetail from './product/ProductDetail.vue'
 import CategoryManager from './category/CategoryManager.vue'
 
 import IotDeviceDetail from './device/DeviceDetail.vue'
-import TreeCascader from '@ui-kit/components/tree-cascader/TreeCascader.vue'
+import TreeCascader from '@zjarlin/ui-form-kit/tree-cascader'
 import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { useWorkspaceTools } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
+import { useWorkspaceTools } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
 import { IOT_DEVICE_SERVICE_TOKEN, type EntityId, type EntityRecord, type TreeNode } from '../../../../shared/index.ts'
 import { IotAssemblyService, type AssemblyOverviewView } from '../../../../shared/assembly.ts'
 import {

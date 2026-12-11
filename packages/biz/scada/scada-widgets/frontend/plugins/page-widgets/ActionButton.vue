@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { checkPermi } from '@ui-kit/host'
+import { checkPermi } from '@zjarlin/ui-ports/host'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types';
 import { computed } from 'vue'
 import { allowsPermission } from './page-widgets.mjs'

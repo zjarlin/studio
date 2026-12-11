@@ -7,7 +7,7 @@
 产出 Flyway 命名的增量 SQL。
 
 **它只做「算」。不记账、不执行、不新增历史表。** 执行与记账的唯一归属是
-`@zjarlin/system-database/backend` 的 Flyway 兼容引擎（认 `flyway_schema_history`，
+`@zjarlin/flyway-ts/backend` 的 Flyway 兼容引擎（认 `flyway_schema_history`，
 本仓已运行 425 条）。打包收口在宿主 `backend-ts/scripts/bundle-migrations.ts`。
 
 ## 适用场景
@@ -21,7 +21,7 @@
 
 | 不要做 | 为什么 | 该做什么 |
 | --- | --- | --- |
-| 用本包执行迁移 | 会造成「一个库两本账」（`_migrations` vs `flyway_schema_history`），出问题先要判断哪本准 | `system-database` 的迁移引擎 |
+| 用本包执行迁移 | 会造成「一个库两本账」（`_migrations` vs `flyway_schema_history`），出问题先要判断哪本准 | `flyway-ts` 的迁移引擎 |
 | 用本包建 `_migrations` 表或加锁 | 同上；锁与事务语义已在引擎里 | 同上 |
 | 用本包替代 `tgm`（上游 `ts-grm-migrate`）做 deploy | 上游 `deploy` 自带执行与记账，理由同上 | 本包的 `plan()` + 引擎 |
 | 把 `destructive: 'allow'` 设成默认 | 删表/删列/改类型会进启动时**自动执行**的迁移 | 默认 `'reject'`；交付安全增量用 `'omit'` |
@@ -169,7 +169,7 @@ const target = { tables: [...modeled.tables, ...unmodeled.tables] }
 | `ts-grm-patches` | `default` / `autoIncrement` 的 prop 读取器（`schema/patches.ts` 结构化探测，缺了不崩） |
 | `pg`（peer，可选） | `PostgresIntrospector` 的查询能力，实际由调用方注入 |
 
-不依赖 `@zjarlin/entity-model` / `@zjarlin/grm-db`：本包是通用基础设施，那两个是业务实体与
+不依赖 `@zjarlin/entity-model` / `@zjarlin/tgm-ext`：本包是通用基础设施，那两个是业务实体与
 ORM 端口层，反向依赖会成环。描述符形状靠**结构匹配**（见 `schema/descriptors.ts` 的
 `ModelTableDescriptor`）。
 

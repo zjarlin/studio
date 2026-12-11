@@ -83,9 +83,8 @@ import {
   placeholderOf,
   projectionOfDescriptor,
   type Db,
-  type OrmSession,
-} from '@zjarlin/grm-db/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+  type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import {
   currentTimestamp,
   grmContractSource,
@@ -283,8 +282,8 @@ export class ContractWriteService {
   /**
    * 跑 `afterWrite`。
    *
-   * 所有写路径都在各自的写事务内调用。异常冒到调用方时，同一事务里的主行与关联边
-   * 会一起回滚，不会出现「请求失败但数据已提交」的半成功状态。
+   * 单条 `create` / `upsert` / `update` 在事务提交后调用，异常冒到调用方时行已落库。
+   * `insertRows()` 在整批事务内逐行调用，异常会回滚整批。
    */
   private async runAfterWrite(
     spec: ContractCrudSpec,
@@ -337,8 +336,9 @@ export class ContractWriteService {
 
     await this.db.transaction(async (session) => {
       await this.insertRowOn(session, spec, values, edges)
-      await this.runAfterWrite(spec, 'create', values)
     })
+
+    await this.runAfterWrite(spec, 'create', values)
 
     return await this.responseOf(context, spec, values, { includeCreator: audit !== null })
   }
@@ -352,7 +352,7 @@ export class ContractWriteService {
    *
    * ## 为什么不能直接循环调 `create()`
    *
-   * `create()` 自己 `await this.db.transaction(...)`，而 `grm-db` 的
+   * `create()` 自己 `await this.db.transaction(...)`，而 `tgm-ext` 的
    * `transaction()` 每次都从池里**另取一条连接**（`pool.connect()`）——
    * 外层再套一个 `transaction()` 得到的是**两条不同连接**，两条都各自
    * `BEGIN` / `COMMIT`，于是外层回滚不了内层已经提交的行。症状正是
@@ -549,8 +549,8 @@ export class ContractWriteService {
       await this.db.transaction(async (session) => {
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
         await this.writeEdges(session, spec, id, edges)
-        await this.runAfterWrite(spec, 'upsert', values)
       })
+      await this.runAfterWrite(spec, 'upsert', values)
       // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
       return await this.responseOf(context, spec, values, { includeCreator: false })
     }
@@ -568,7 +568,6 @@ export class ContractWriteService {
         await this.runBeforeWrite(spec, 'upsert', values)
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
         await this.writeEdges(session, spec, submittedId, edges)
-        await this.runAfterWrite(spec, 'upsert', values)
         return { values, includeCreator: false }
       }
 
@@ -590,13 +589,13 @@ export class ContractWriteService {
           .set(update)
       }
       await this.writeEdges(session, spec, existing.id, edges)
-      await this.runAfterWrite(spec, 'upsert', values)
       return {
         values,
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
       }
     })
 
+    await this.runAfterWrite(spec, 'upsert', outcome.values)
     return await this.responseOf(context, spec, outcome.values, {
       includeCreator: outcome.includeCreator,
     })
@@ -688,12 +687,12 @@ export class ContractWriteService {
           .where({ id: current.id })
           .set(update)
       const edgeAffected = await this.writeEdges(session, spec, current.id, edges)
-      if (merged !== undefined) {
-        await this.runAfterWrite(spec, 'update', merged)
-      }
       return mainAffected + edgeAffected
     })
 
+    if (merged !== undefined) {
+      await this.runAfterWrite(spec, 'update', merged)
+    }
     return affected
   }
 
@@ -752,9 +751,9 @@ export class ContractWriteService {
     ids: readonly string[],
   ): Promise<boolean> {
     if (ids.length === 0) {
-      return true
+      return false
     }
-    return await this.removeAll(context, spec, [...new Set(ids)])
+    return await this.removeAll(context, spec, ids)
   }
 
   /**
@@ -782,12 +781,14 @@ export class ContractWriteService {
         await rule.beforeDelete?.(visible)
       }
       await this.applyDelete(session, spec, visible)
-      for (const rule of this.rulesOf(spec)) {
-        await rule.afterDelete?.(visible)
-      }
     })
     if (visible.length === 0) {
       return false
+    }
+    // `afterDelete` 放在提交之后：钩子语义是“已经删掉了”，在事务里抛错会让调用方
+    // 以为整批没删。与原来的位置一致，只是 `visible` 现在来自锁内复核。
+    for (const rule of this.rulesOf(spec)) {
+      await rule.afterDelete?.(visible)
     }
     return true
   }
@@ -1031,7 +1032,7 @@ export class ContractWriteService {
     properties: readonly string[],
   ): Promise<Record<string, unknown> | undefined> {
     const statement = this.lockingSelectOf(spec, properties, [id])
-    const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+    const result = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(statement.sql, statement.params))
     return result.rows[0]
   }
 
@@ -1054,7 +1055,7 @@ export class ContractWriteService {
     }
     const distinct = [...new Set(ids)]
     const statement = this.lockingSelectOf(spec, this.visibilityPropertiesOf(spec), distinct)
-    const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+    const result = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(statement.sql, statement.params))
     return visibleIdsOfRows(spec, ids, result.rows, tenantId)
   }
 

@@ -1,4 +1,4 @@
-import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types/api'
+import type { EntityId, PageResult } from '@zjarlin/grm-db-core'
 
 export interface FileRecord {
   id: EntityId

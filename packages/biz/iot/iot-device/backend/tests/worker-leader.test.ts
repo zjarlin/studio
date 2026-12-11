@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { Db, GRM_DB } from '@zjarlin/grm-db/backend'
-import { sqljsDriver } from '@zjarlin/grm-db/sqljs'
+import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { betterSqliteDriver } from '@zjarlin/tgm-ext/better-sqlite3'
 import { PLC_PROBE } from '@zjarlin/iot-driver-ui/backend'
 import '@zjarlin/system-file-ui/backend'
 import { OPERATION_EXECUTOR } from '../service/operation-execution-service.ts'
@@ -22,7 +22,7 @@ import { attachWorker, COLLECTION_LOCK_KEY, startWorker } from '../worker.ts'
  * 为什么必须真 `Db`：假 `Db` 上断言「调了 tryLock」只能证明有这一行代码，
  * 证明不了「第二个进程拿不到锁」。这里用 sql.js 的两条**同库连接**
  * （`withNaming()` 造出的视图共享同一份内存库）来模拟同进程两个实例 ——
- * 与 `grm-db/tests/lock.test.ts` 里 sql.js 那几条同一口径：它是进程内证据，
+ * 与 `tgm-ext/tests/lock.test.ts` 里 sql.js 那几条同一口径：它是进程内证据，
  * 跨进程证据由那边 PG 那半条承担。
  *
  * ## 为什么不跑真采集
@@ -100,29 +100,21 @@ CREATE TABLE iot_aggregate_telemetry (
  * 在一条真实 sql.js 连接上装一个 `Db`（与宿主 `registerGrmModels` 同一条路径的简化版）。
  *
  * `shared` 传进来时**复用同一份内存库**：这正是「同进程两个实例」的形态 ——
- * 两条连接对象、同一张表（`grm-db` 的 sql.js 锁按库句柄分，见驱动注释）。
+ * 两条连接对象、同一张表（`tgm-ext` 的 sql.js 锁按库句柄分，见驱动注释）。
  */
 async function openDb(shared?: RawDatabase): Promise<{
   readonly db: Db
   readonly raw: RawDatabase
   readonly dispose: () => Promise<void>
 }> {
-  const SQL = await initSqlJs()
-  const raw = shared ?? new SQL.Database()
+  const raw = shared ?? createMemoryDatabase()
   // 驱动建连接时只认「已建好的句柄」（本包不 import sql.js：wasm 从哪来是宿主的决定）。
-  const connection = await sqljsDriver.connect({
-    host: '127.0.0.1',
-    port: 5432,
-    database: '',
-    user: '',
-    password: '',
-    sqlJsDatabase: raw,
-  } as never)
+  const connection = await betterSqliteDriver.connect({ sqlJsDatabase: raw.native })
   const root = new Context()
-  const fiber = await root.plugin(Db, { driver: 'sqljs', options: { sqlJsDatabase: raw } as never })
+  const fiber = await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: raw.native } as never })
   const db = root.grmDb as Db
   // 接管这条已经开好的连接：与宿主的 `prepareBusinessConnection → useConnection` 同形，
-  // 于是 `db.connection('sqljs')` 拿到的就是我们刚建的那一条（而不是另建一份空库）。
+  // 于是 `db.connection('better-sqlite3')` 拿到的就是我们刚建的那一条（而不是另建一份空库）。
   db.useConnection(connection)
   if (shared === undefined) {
     for (const statement of SCHEMA.split(';').map((item) => item.trim()).filter((item) => item.length > 0)) {
@@ -132,11 +124,11 @@ async function openDb(shared?: RawDatabase): Promise<{
   return { db, raw, dispose: async () => { await fiber.dispose() } }
 }
 
-type RawDatabase = Awaited<ReturnType<typeof initSqlJs>>['Database'] extends new (...args: never[]) => infer R ? R : never
+type RawDatabase = MemoryDatabase
 
 /** 一条假的「遗留 RUNNING 指令」，用来证明 `setup()` 真的被执行了。 */
 async function seedRunning(db: Db): Promise<void> {
-  await db.connection('sqljs').query(
+  await db.connection('better-sqlite3').query(
     `INSERT INTO iot_operation(device_node_id, tenant_id, request_key, request_digest, configuration_revision,
        kind, interaction_key, state, input, execution_token)
      VALUES (1, 1, 'k-1', 'd-1', '0', 'WRITE', 'temp', 'RUNNING', '{}', 'token-old')`,
@@ -152,7 +144,7 @@ async function seedRunning(db: Db): Promise<void> {
  * 那正是要挡的那个缺陷。
  */
 async function latestStateOf(db: Db): Promise<string> {
-  const rows = await db.connection('sqljs').query<{ state: string }>(
+  const rows = await db.connection('better-sqlite3').query<{ state: string }>(
     'SELECT state FROM iot_operation ORDER BY id DESC LIMIT 1',
   )
   return rows.rows[0]?.state ?? 'missing'
@@ -206,7 +198,7 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
         expect(worker.interrupted).toBe(1)
         expect(await latestStateOf(first.db)).toBe('INTERRUPTED')
         // 收口后的行必须带完成时间与可读原因；不能再被 worker 当成待办领取。
-        const row = await first.db.connection('sqljs').query<{
+        const row = await first.db.connection('better-sqlite3').query<{
           state: string; result: string | null; completed_at: unknown; execution_token: string | null
         }>(
           'SELECT state, result, completed_at, execution_token FROM iot_operation ORDER BY id DESC LIMIT 1',
@@ -248,7 +240,7 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
 
           // 新的执行端口必须服从选主：待命实例拿到 HTTP 请求时不能替 leader
           // 下发指令。这里直接调它暴露的端口，断言那条 PENDING 一个都没被领走。
-          const inserted = await first.db.connection('sqljs').query(
+          const inserted = await first.db.connection('better-sqlite3').query(
             `INSERT INTO iot_operation(device_node_id, tenant_id, request_key, request_digest,
                configuration_revision, kind, interaction_key, state, input)
              VALUES (1, 1, 'k-standby', 'd-standby', '0', 'WRITE', 'temp', 'PENDING', '{}')
@@ -256,7 +248,7 @@ describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实
           )
           const id = String((inserted.rows[0] as { id?: unknown } | undefined)?.id ?? '')
           expect(await standby.operations.executePending(id, '1')).toBe(false)
-          const stillPending = await first.db.connection('sqljs').query<{ state: string }>(
+          const stillPending = await first.db.connection('better-sqlite3').query<{ state: string }>(
             'SELECT state FROM iot_operation WHERE id = ?', [id],
           )
           expect(stillPending.rows[0]?.state).toBe('PENDING')

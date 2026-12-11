@@ -7,7 +7,7 @@
  * 真实 PostgreSQL identity 晚提交由 backend-ts 的 PG 用例覆盖。
  */
 import { describe, expect, test } from 'bun:test'
-import type { Db, QueryPort } from '@zjarlin/grm-db/backend'
+import type { Db, QueryPort } from '@zjarlin/tgm-ext/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from '../backend/service/rule-event-dispatcher.ts'
 import { RuleEventReplayScanner } from '../backend/service/rule-event-replay.ts'
 

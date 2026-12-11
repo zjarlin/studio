@@ -25,8 +25,7 @@ import {
   textOf as textProjectionOf,
   type Db,
   type OrmSession,
-  type QueryComputedBuilder,
-} from '@zjarlin/grm-db/backend'
+  type QueryComputedBuilder, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import type {
   ScadaRuntimeConfiguration,
   ScadaRuntimeSettings,
@@ -47,13 +46,13 @@ import type {
  *
  * **`queries` 不在名单里**：本包一次事务外读都没有，给了它就等于给了一个
  * 「不传会话也在池上读」的入口 —— 而那条路径的症状是「事务里写完立刻读，读到旧值」，
- * 用例里只表现为一个对不上的数字（`grm-db/backend/index.ts` 的 `queriesIn` 注释）。
+ * 用例里只表现为一个对不上的数字（`tgm-ext/backend/index.ts` 的 `queriesIn` 注释）。
  * 收窄之后，那种写法在 `tsc` 阶段就报 `Property 'queries' does not exist`。
  *
  * **`updates` 也不在名单里**：配置提交要写 `revision = revision + 1` 与三列清零
  * （`next_run_at` / `run_token` / `lease_until`），而 `UpdatePort.set()` 全是占位符
  * 绑定，表达不了自增 —— 收了它只会诱导出一段「先读 3 再写 4」的代码，而那正是
- * 乐观锁失效的写法。所以那一句走 `session.query()`，见 {@link RuntimeSession.configure}。
+ * 乐观锁失效的写法。所以那一句走 `namedResultOf(await this.session.sql.rawSql())`，见 {@link RuntimeSession.configure}。
  *
  * 四张 scada 表里只有 `iot_scada_page_release` 是复合主键（走 `selects()`），
  * 这里用到的三张 —— `iot_scada_state`（`tenant_id`）、`iot_scada_variable_latest`
@@ -136,7 +135,7 @@ const HISTORY_PROPERTIES: readonly string[] = [
  *
  * `cast(… as text)` 把两方言拉回同一个起点：PG 的 `jsonb::text` 就是那份规范原文
  * （字符串带引号），于是 `jsonValueOf()` 只需要「parse 文本」一条路。这与
- * `grm-db` 的 `textOf()`（编号列 `cast(… as text)`）是同一条纪律 ——
+ * `tgm-ext` 的 `textOf()`（编号列 `cast(… as text)`）是同一条纪律 ——
  * **让差异在 SQL 边界消失，而不是在 JS 里按方言分支**。
  *
  * ## 为什么不顺手把 `content` / `payload` 也这样写
@@ -241,7 +240,7 @@ export class ScadaRuntimeRepository {
    * 会话里的读都走 `db.queriesIn(session, …)`（`session.sql` 钉同一条连接），
    * 不是池上的 `db.queries()` —— 后者每次 `client()` 都可能借到另一条连接，
    * 读到的是另一个快照。这正是「传了会话却仍在池上读」那个静默缺陷的形状，
-   * 所以两条入口在类型上就是分开的（`grm-db/backend/index.ts` 的注释）。
+   * 所以两条入口在类型上就是分开的（`tgm-ext/backend/index.ts` 的注释）。
    */
   async transact<T>(work: (session: RuntimeSession) => Promise<T>): Promise<T> {
     return this.db.transaction((session) => work(new RuntimeSession(this.db, session)))
@@ -261,23 +260,32 @@ export class RuntimeSession {
    * 与 `AssetSession.lockAggregate` 同一份实现、同一个理由
    * （`AssemblySqlDialect.kt` 的 `if (!sqlite)`）：桌面宿主是单连接单实例，
    * 事务本身串行；而 SQLite 没有 advisory lock，`BEGIN IMMEDIATE` 会与
-   * `grm-db` 已经开好的事务打架。
+   * `tgm-ext` 已经开好的事务打架。
    *
    * 键照抄 Kotlin：`iot.scada:<tenant>`。用占位符传键而不是拼进 SQL ——
    * 键里有租户号，拼接会让「租户号来自请求」变成一次注入面。
    *
    * **为什么这里能用而读侧此前不能**：`asset-repository.ts` 落地时已经把
-   * 「`pg_advisory_xact_lock` 必须绑同一会话」这件事解决了（`session.query()`
+   * 「`pg_advisory_xact_lock` 必须绑同一会话」这件事解决了（`namedResultOf(await this.session.sql.rawSql())`
    * 就是那条连接上的语句），所以租户锁现在读写两侧都能取。
    */
   async lockAggregate(key: string): Promise<void> {
-    if (this.db.connection().dialect !== 'postgres') {
-      return
+    // 只有 PostgreSQL 有 advisory lock；SQLite 单连接单实例靠事务串行。
+    // 其余方言没有实现：显式拒绝而不是静默跳过（跳过 = 并发写会互相覆盖）。
+    switch (this.db.connection().dialect) {
+      case 'postgres':
+        break
+      case 'sqlite':
+        return
+      default:
+        throw new Error(
+          `SCADA 运行态：方言 ${JSON.stringify(this.db.connection().dialect)} 没有聚合锁实现`,
+        )
     }
-    await this.session.query(
+    await namedResultOf(await this.session.sql.rawSql(
       `SELECT pg_advisory_xact_lock(hashtextextended(${this.placeholder(1)},0))`,
       [key],
-    )
+    ))
   }
 
   /**
@@ -324,7 +332,7 @@ export class RuntimeSession {
    */
   async configure(tenantId: string, input: ScadaRuntimeConfiguration): Promise<number> {
     const at = (index: number): string => this.placeholder(index)
-    const result = await this.session.query(
+    const result = await namedResultOf(await this.session.sql.rawSql(
       `UPDATE iot_scada_state SET enabled=${at(1)},interval_millis=${at(2)},`
       + `history_enabled=${at(3)},retention_days=${at(4)},`
       + `revision=revision+1,next_run_at=0,run_token=NULL,lease_until=0,last_error=NULL`
@@ -337,7 +345,7 @@ export class RuntimeSession {
         tenantId,
         input.expectedRevision,
       ],
-    )
+    ))
     return result.rowCount
   }
 
@@ -418,10 +426,10 @@ export class RuntimeSession {
    */
   async variableExists(assetId: string, tenantId: string): Promise<boolean> {
     const at = (index: number): string => this.placeholder(index)
-    const result = await this.session.query<{ id: unknown }>(
+    const result = await namedResultOf<{ id: unknown }>(await this.session.sql.rawSql(
       `SELECT CAST(id AS TEXT) AS id FROM iot_scada_asset WHERE id=${at(1)} AND tenant_id=${at(2)} AND kind='VARIABLE'`,
       [assetId, tenantId],
-    )
+    ))
     return result.rows.length > 0
   }
 
@@ -555,7 +563,7 @@ function settingsOf(row: StateRow): ScadaRuntimeSettings {
  * 前端对 `null` 的渲染是「无值」，比整块空白更接近真相。
  *
  * 两支都要：PostgreSQL 的 `JSONB` 被 `pg` 解析成 JS 值（`object`），sql.js 的
- * `TEXT` 交回字符串。实测（`grm-db/.probe` 的 json 列探针，同一份数据两种方言）：
+ * `TEXT` 交回字符串。实测（`tgm-ext/.probe` 的 json 列探针，同一份数据两种方言）：
  *
  * ```
  * PG    typeof value = object

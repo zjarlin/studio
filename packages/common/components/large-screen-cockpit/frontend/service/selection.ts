@@ -16,7 +16,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { CustomConfigHandle } from '@zjarlin/config-center/shared'
 // `registerCustomConfig` 在 `./application` 子入口（`@zjarlin/config-center` 的 `.` 只导出
-// 运行期配置中心本身）；ui-kit 的 `@ui-kit/host/config` 也是转出的同一个实现。
+// 运行期配置中心本身）；`@zjarlin/config-center/host` 消费端门面转出的也是同一个实现。
 import { registerCustomConfig } from '@zjarlin/config-center/application'
 import { COCKPIT_CONFIG_ID, type CockpitConfig, type CockpitSelection } from '../../shared/contracts.ts'
 import { CockpitSelectionPort } from '../../shared/contracts.ts'

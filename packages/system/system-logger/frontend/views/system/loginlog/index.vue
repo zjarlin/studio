@@ -1,185 +1,73 @@
 <template>
-
-  <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '登录日志' }"
-  >
-    <!-- 搜索工作栏 -->
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
-    >
-      <el-form-item label="用户名称" prop="username">
-        <el-input
-          v-model="queryParams.username"
-          placeholder="请输入用户名称"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="登录地址" prop="userIp">
-        <el-input
-          v-model="queryParams.userIp"
-          placeholder="请输入登录地址"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="登录日期" prop="createTime">
-        <el-date-picker
-          v-model="queryParams.createTime"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          type="daterange"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
-          type="success"
-          plain
-          @click="handleExport"
-          :loading="exportLoading"
-          v-if="$hasPermi(['system:login-log:export'])"
-        >
-          <Icon icon="ep:download" class="mr-5px" /> 导出
+  <!--
+    登录日志整页由 `runtime_resource: system_login_log` 的登记驱动：
+    只读表（登记里 create/update/delete 权限点为空），搜索、列、分页全部来自登记。
+    页面只保留登记表达不了的两件事：导出，以及「详情」弹窗。
+  -->
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '登录日志' }">
+    <MetaTable code="system_login_log" :column-patch="columnPatch">
+      <template #toolbar="{ rawSearch }">
+        <el-button v-if="$hasPermi(['system:login-log:export'])" type="success" plain :loading="exportLoading"
+          @click="handleExport(rawSearch)">
+          导出
         </el-button>
-      </el-form-item>
-    </el-form>
+      </template>
+      <template #menu-before="{ row }">
+        <el-button v-if="$hasPermi(['system:login-log:query'])" link type="primary" @click="openDetail(row)">
+          详情
+        </el-button>
+      </template>
+    </MetaTable>
+    <LoginLogDetail ref="detailRef" />
   </ContentWrap>
-
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list">
-      <el-table-column label="操作类型" align="center" prop="logType">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.SYSTEM_LOGIN_TYPE" :value="scope.row.logType" />
-        </template>
-      </el-table-column>
-      <el-table-column label="用户名称" align="center" prop="username" width="180" />
-      <el-table-column label="登录地址" align="center" prop="userIp" width="180" />
-      <el-table-column label="浏览器" align="center" prop="userAgent" />
-      <el-table-column label="登陆结果" align="center" prop="result">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.SYSTEM_LOGIN_RESULT" :value="scope.row.result" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        label="登录日期"
-        align="center"
-        prop="createTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="操作" align="center">
-        <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openDetail(scope.row)"
-            v-if="$hasPermi(['system:login-log:query'])"
-          >
-            详情
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      :total="total"
-      v-model:page="queryParams.pageNo"
-      v-model:limit="queryParams.pageSize"
-      @pagination="getList"
-    />
-  </ContentWrap>
-
-  <!-- 表单弹窗：详情 -->
-  <LoginLogDetail ref="detailRef" />
 </template>
+
 <script lang="ts" setup>
-
-
-import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
-import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
+import ContentWrap from '@zjarlin/ui-compose/content-wrap'
+import MetaTable from '@zjarlin/runtime-crud-ui/MetaTable.vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { LoginLogService } from '@zjarlin/system-logger-ui/shared'
 import download from '@zjarlin/ui-foundation/file/download'
-import type { LoginLogVO } from '@ui-kit/system-services/system/login-log'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { LoginLogVO } from '@zjarlin/system-logger-ui/shared'
 import LoginLogDetail from './LoginLogDetail.vue'
-// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { loginLog } = resolveSystemServices()
 
 defineOptions({ name: 'SystemLoginLog' })
 
-const message = useMessage() // 消息弹窗
-
-const loading = ref(true) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
-const queryParams = reactive({
-  pageNo: 1,
-  pageSize: 10,
-  username: undefined,
-  userIp: undefined,
-  createTime: []
-})
-const queryFormRef = ref() // 搜索的表单
-const exportLoading = ref(false) // 导出的加载中
-
-/** 查询列表 */
-const getList = async () => {
-  loading.value = true
-  try {
-    const data = await loginLog.getLoginLogPage(queryParams)
-    list.value = data.list
-    total.value = data.total
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  queryParams.pageNo = 1
-  getList()
-}
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
-}
-
-/** 详情操作 */
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const loginLog = useService(LoginLogService)
+const message = useMessage()
 const detailRef = ref()
-const openDetail = (data: LoginLogVO) => {
-  detailRef.value.open(data)
+
+/**
+ * 登记里没有声明的展示/查询口径：
+ * - 登录地址、登录时间是旧页面的筛选条件；
+ * - 操作类型/登录结果用标签显示（颜色按旧字典口径）；
+ * - 请求方法/地址/链路只在详情里看，列表不占宽度。
+ */
+const columnPatch = {
+  userIp: { search: true, searchOperator: 'like' },
+  createTime: { search: true, searchRange: true },
+  logType: { tag: { typeMap: { 登录: 'success', 登出: 'info' } } },
+  result: { tag: { typeMap: { 成功: 'success', 失败: 'danger' } } },
+  requestMethod: { hide: true },
+  requestUrl: { hide: true },
+  traceId: { hide: true },
 }
 
-/** 导出按钮操作 */
-const handleExport = async () => {
+const exportLoading = ref(false)
+
+function openDetail(row: Record<string, unknown>) {
+  detailRef.value?.open(row as unknown as LoginLogVO)
+}
+
+async function handleExport(search: Record<string, unknown>) {
   try {
-    // 导出的二次确认
     await message.exportConfirm()
-    // 发起导出
     exportLoading.value = true
-    const data = await loginLog.exportLoginLog(queryParams)
+    const data = await loginLog.exportLoginLog({ ...search })
     download.excel(data, '登录日志.xls')
-  } catch {
   } finally {
     exportLoading.value = false
   }
 }
-
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
 </script>

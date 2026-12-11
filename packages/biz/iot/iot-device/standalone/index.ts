@@ -20,10 +20,10 @@ import { createVueDiPlugin, useResolverScope } from '@zjarlin/cordis-ext/fronten
 import { HOST_DICT, type DictDataType } from '@zjarlin/system-dict-ui/shared'
 import { HOST_PERMISSION } from '@zjarlin/system-permission/shared'
 import { HOST_I18N } from '@zjarlin/i18n/shared'
-import { HOST_VIEWPORT } from '@zjarlin/ui-kit/shared/viewport'
-import { UploadFileApi } from '@zjarlin/ui-kit/shared/upload'
+import { HOST_VIEWPORT } from '@zjarlin/ui-ports/shared/viewport'
+import { UploadFileApi } from '@zjarlin/ui-ports/shared/upload'
 import { copyMessages } from '@zjarlin/i18n/messages'
-import { installPageComponents } from '@ui-kit/page-components'
+import { installPageComponents } from '@zjarlin/ui-compose/page-components'
 import { IOT_DEVICE_SERVICE_TOKEN, type IotDeviceService } from '../shared/index.ts'
 import {
   buildCategoryTree,
@@ -256,7 +256,7 @@ export interface IotDeviceWorkspacePlugin extends ObjectPlugin {
  *
  * 组件形态与 `app.use()` 形态共用它：差别只在「谁负责安装 Element Plus / i18n / 路由」。
  * 容器通过 `useResolverScope` 只挂到**本组件子树**，
- * 所以消费方应用自己的 `@ui-kit/host` 读到的仍是它自己的绑定。
+ * 所以消费方应用自己的 `@zjarlin/ui-ports/host` 读到的仍是它自己的绑定。
  */
 function createBoundComponent(runtime: WorkspaceRuntime): Component {
   return markRaw(

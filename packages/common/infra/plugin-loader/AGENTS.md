@@ -54,7 +54,7 @@ import { createPluginEntry } from '@zjarlin/plugin-loader'
 
 const entry = createPluginEntry(ctx, {
   id: 'iot-device/runtime',
-  inject: ['grm-db'],                    // 依赖门：库没就绪就不去拉 chunk
+  inject: ['tgm-ext'],                    // 依赖门：库没就绪就不去拉 chunk
   load: () => import('./device-plugin'), // 每一代都会重新执行
   config: { pollIntervalMs: 5000 },
   volatilePaths: [['pollIntervalMs']],   // 这些路径改了就地写，不重挂

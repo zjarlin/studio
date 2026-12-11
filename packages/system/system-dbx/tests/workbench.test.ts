@@ -38,7 +38,7 @@ describe('标识符引用', () => {
     expect(quoteIdentifierSafely('user')).toBe('"user"')
     expect(quoteIdentifierSafely('order')).toBe('"order"')
     expect(quoteIdentifierSafely('a"b')).toBe('"a""b"')
-    // 非 ASCII 也必须加引号：`grm-db` 那条只给关键字加引号，中文表名会裸着拼进去。
+    // 非 ASCII 也必须加引号：`tgm-ext` 那条只给关键字加引号，中文表名会裸着拼进去。
     expect(quoteIdentifierSafely('设备台账')).toBe('"设备台账"')
     expect(quoteIdentifierSafely('a b')).toBe('"a b"')
   })

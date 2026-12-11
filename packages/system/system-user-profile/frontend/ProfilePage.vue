@@ -7,7 +7,7 @@ import {
   loadProfileData,
   updatePassword,
   updateProfile
-} from '@ui-kit/features/account/profileAccount.ts'
+} from '@zjarlin/system-auth/account/profile'
 import { LogoFileError, readLogoFile } from '@zjarlin/ui-foundation/file/logoFile'
 
 const loadProfile = () => loadProfileData()

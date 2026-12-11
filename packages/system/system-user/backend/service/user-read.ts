@@ -60,8 +60,7 @@ import {
   type Db,
   type FieldFilter,
   type QueryOrder,
-  type QueryPort,
-} from '@zjarlin/grm-db/backend'
+  type QueryPort, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import {
   // 业务码错误（JVM 的 `BusinessException` = HTTP 200 + `body.code`），与 400/500
   // 是两套语义，不在这里复制一份。
@@ -110,9 +109,9 @@ import { ENABLED_STATUS } from '../model/user-model.ts'
  * | `selects` | **三张边表** | 复合主键表建不出模型（`modelOfDescriptor()` 显式拒绝） |
  * | `connection` | `system_area` | 那一列在两处 schema 不一致，只能手写小查询 |
  */
-export type UserReadDbConnection = Pick<Db, 'queries' | 'selects' | 'connection'>
+export type UserReadDbConnection = Pick<Db, 'queries' | 'selects' | 'connection' | 'client'>
 
-/** 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。 */
+/** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
 const USER_MODEL = 'SystemUser'
 const DEPT_MODEL = 'SystemDept'
 const ROLE_MODEL = 'SystemRole'
@@ -905,10 +904,10 @@ export class UserReadService {
   ): Promise<UserAreaView | null> {
     const base = 'select id, name, type from system_area where id = ' + placeholder
     try {
-      const full = await connection.query<{ id: unknown; name: unknown; type: unknown; create_time?: unknown; update_time?: unknown }>(
+      const full = namedResultOf<{ id: unknown; name: unknown; type: unknown; create_time?: unknown; update_time?: unknown }>(await this.db.client().rawSql(
         'select id, name, type, create_time, update_time from system_area where id = ' + placeholder,
         [id],
-      )
+      ))
       const [row] = full.rows
       if (row === undefined) {
         return null
@@ -922,10 +921,10 @@ export class UserReadService {
       }
     } catch {
       // 只有四列的库（sqlite 迁移基线 / 裁剪过的部署）：退回最小投影。
-      const small = await connection.query<{ id: unknown; name: unknown; type: unknown }>(
+      const small = namedResultOf<{ id: unknown; name: unknown; type: unknown }>(await this.db.client().rawSql(
         base,
         [id],
-      )
+      ))
       const [row] = small.rows
       if (row === undefined) {
         return null

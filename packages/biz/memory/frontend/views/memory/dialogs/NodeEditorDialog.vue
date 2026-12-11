@@ -9,7 +9,7 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { EDITABLE_NODE_KINDS, MemoryService, NODE_KIND_LABELS, type MemoryNode, type NodeKind } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 
 defineOptions({ name: 'MemoryNodeEditorDialog' })
 

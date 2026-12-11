@@ -34,25 +34,25 @@
  * 也被逐模型的「契约缺失」吞掉 —— 两条的 `reason` 文案不同，混起来就分不清
  * 「迁移没跑」和「契约没发布」，而那正是运维要看的第一个信息。
  */
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import { Db, modelOfDescriptor } from '@zjarlin/grm-db/backend'
+import { Db, modelOfDescriptor } from '@zjarlin/tgm-ext/backend'
 import { LowcodeRuntimeContract, grmModelOf } from '@zjarlin/entity-model/backend'
-import initSqlJs from 'sql.js'
 import { CONTRACT_CRUD_MODELS } from '../backend/index.ts'
 import { loadContractCrudCatalog } from '../backend/service/contract-catalog.ts'
 
 /**
  * 一个空的内存库。
  *
- * `registerModels` 是可选的，因为 `grm-db` 的命名策略与模型注册是两回事：
+ * `registerModels` 是可选的，因为 `tgm-ext` 的命名策略与模型注册是两回事：
  * 只有 `db.queries()`（契约读走的端口）要求模型已注册，`db.useDescriptors()` 不要求。
  * 「注册 / 不注册」这一位本身就是第三条用例的变量。
  */
 async function emptyConnection(registerContractModel = false): Promise<{ db: Db; fiber: Fiber }> {
   const root = new Context()
   const fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJs: await initSqlJs() as never },
   })
   const db = root.grmDb as unknown as Db

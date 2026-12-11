@@ -21,7 +21,7 @@
  * `RuleObservedEvent`。本包 `devDependencies` 已带 `sql.js`，规则包的测试不因此
  * 多出一条对采集包的运行期依赖。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -30,7 +30,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from '../../../iot-alert/backend/service/rule-event-dispatcher.ts'
 import { RuleEventReplayScanner } from '../../../iot-alert/backend/service/rule-event-replay.ts'
 import { IotObservedEvent } from '../assembly-entities.ts'
@@ -83,11 +83,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

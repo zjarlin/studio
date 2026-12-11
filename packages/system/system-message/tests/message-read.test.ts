@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   MessageReadService,
@@ -609,7 +609,7 @@ describe('/system/notify-template 读侧', () => {
   test('模板是平台级（无 `tenant_id` 列）：四个读端点都不叠租户条件', async () => {
     const { read } = await harness()
     // `system_notify_template` 连 `tenant_id` 列都没有（Kotlin `NotifyTemplate` 只
-    // extends `BaseEntity, BaseAudit`）。套 `withTenant` 会让 `grm-db` 抛
+    // extends `BaseEntity, BaseAudit`）。套 `withTenant` 会让 `tgm-ext` 抛
     // `模型没有属性 "tenantId"` —— 一个**英文 500**，而 JVM 上同参数是放行（2 行）。
     // 租户边界在鉴权层（`buildHttpContextFromTenant`），不在这里。
     for (const tenantId of ['2002', '9999', null]) {

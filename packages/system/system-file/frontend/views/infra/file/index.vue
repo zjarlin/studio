@@ -82,7 +82,7 @@
     <FileForm ref="formRef" @success="getList" />
 </template>
 <script lang="ts" setup>
-import type { EntityId } from '@zjarlin/ui-foundation/types/api'
+import type { EntityId } from '@zjarlin/grm-db-core'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { FileLibraryService, type FileRecord } from '@zjarlin/system-file-ui/shared'
 

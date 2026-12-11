@@ -58,7 +58,7 @@ git add studio && git commit -m "chore: bump studio"
 先推送 Studio 的提交，再推送宿主的 gitlink（`studio/scripts/verify-submodule-pin.sh` 会强制这一点）。把仓库迁移到另一台主机是 `git -C studio remote set-url origin <url>` 加上更新 `.gitmodules`。
 
 宿主的数据库把所有内容存进一个 schema 和一张迁移历史表（`flyway_schema_history`，
-`system-database` 的兼容层按同一表名读写）。运行时资源存放在
+`@zjarlin/flyway-ts` 的兼容层按同一表名读写）。运行时资源存放在
 `runtime_resource(code, definition)`；其 definition 就是 Avue 配置，因此渲染与 CRUD
 都不需要生成源码。PostgreSQL 与 SQLite 都支持；跨应用的中央目录不属于运行时的一部分，
 构建也从不连接元数据库。

@@ -9,7 +9,7 @@ import {
     MobileLayoutContribution,
     MobileNavContribution,
 } from './extensions.ts'
-import { MOBILE_HOME_ROUTE, MOBILE_ME_ROUTE, mobileTabPath } from '@ui-kit/host/router'
+import { MOBILE_HOME_ROUTE, MOBILE_ME_ROUTE, mobileTabPath } from '@zjarlin/navigation/router'
 
 // 移动业务壳（现场页）。
 //

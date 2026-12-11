@@ -8,8 +8,8 @@ import { isInsecureAssetUrl } from '@zjarlin/ui-foundation/style/insecure-asset'
  * 与界面组件无关，所以住在 `system-file` 而不是 `ui-kit/utils`。
  *
  * 读 `@zjarlin/config-center/active` 的 `appConfig` 活绑定，而不是 ui-kit 的
- * `@ui-kit/host`：后者会让 system 包反向依赖 common 的端口工具（并且
- * `@ui-kit/host` 是按宿主装配的，文件包没有装配权）。`apiBase` 的发布方就是配置中心，
+ * `@zjarlin/ui-ports/host`：后者会让 system 包反向依赖 common 的端口工具（并且
+ * `@zjarlin/ui-ports/host` 是按宿主装配的，文件包没有装配权）。`apiBase` 的发布方就是配置中心，
  * 直接读它的活绑定与读端口拿到的是同一个对象。
  */
 

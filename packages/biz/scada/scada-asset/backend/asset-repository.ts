@@ -11,9 +11,9 @@
  * 表达不了 `revision = revision + 1`。而「修订自增」是这里唯一正确的写法：
  * 先读 3 再写 4 会让两个并发删除都成功（第二个基于过期的 3）。
  * 所以 {@link ScadaAssetRepository.archiveAsset} / {@link advance} 走
- * `session.query()`，语义与 Kotlin 的 `archive()` / `advance()` 逐字一致。
+ * `namedResultOf(await session.session.sql.rawSql())`，语义与 Kotlin 的 `archive()` / `advance()` 逐字一致。
  *
- * `session.query()` 的占位符风格由**驱动**决定（PG `$1`、sql.js `?`），所以这里
+ * `namedResultOf(await session.session.sql.rawSql())` 的占位符风格由**驱动**决定（PG `$1`、sql.js `?`），所以这里
  * 一律用 `placeholderOf(connection.placeholder, n)` 拼，不手写任何一个。
  *
  * ## 聚合锁
@@ -24,7 +24,7 @@
  * 事务本身就是串行的。这里照抄这个分叉：sqlite 直接 return，PG 才发语句。
  *
  * 为什么不「干脆都加一把锁」：SQLite 没有 advisory lock，而 `BEGIN IMMEDIATE`
- * 会与 `grm-db` 已经开好的事务打架。分叉是唯一与 Kotlin 等价的处置。
+ * 会与 `tgm-ext` 已经开好的事务打架。分叉是唯一与 Kotlin 等价的处置。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
@@ -33,10 +33,9 @@ import {
   placeholderOf,
   type Db,
   type FieldFilter,
-  type OrmSession,
-} from '@zjarlin/grm-db/backend'
+  type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { optionalTextOrUndefined as optionalTextOrUndefinedOf, textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
+import { optionalTextOrUndefined, textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { dateTimeText } from '@zjarlin/system-api/backend'
 import {
   ARCHIVABLE_ASSET_KINDS,
@@ -169,7 +168,7 @@ export class AssetSession {
   /**
    * 资产变更历史追加一行。
    *
-   * 走 `session.query()` 而不是 `insertsIn().values()`，只因为 `changed_at` 必须是
+   * 走 `namedResultOf(await session.session.sql.rawSql())` 而不是 `insertsIn().values()`，只因为 `changed_at` 必须是
    * **库侧**的 `CURRENT_TIMESTAMP`（Kotlin 那一句就是它），而 `InsertPort` 的每一列
    * 都是占位符绑定，没有「让库算」的位置。
    *
@@ -192,7 +191,7 @@ export class AssetSession {
     readonly id: string
   }): Promise<void> {
     const at = (index: number): string => this.placeholder(index)
-    await this.session.query(
+    await namedResultOf(await this.session.sql.rawSql(
       `INSERT INTO iot_scada_asset_change`
       + `(id,asset_id,tenant_id,code,name,kind,action,revision,operator_id,changed_at,digest,content_bytes,content_snapshot)`
       + ` VALUES (${at(1)},${at(2)},${at(3)},${at(4)},${at(5)},${at(6)},${at(7)},${at(8)},${at(9)},`
@@ -211,7 +210,7 @@ export class AssetSession {
         row.contentBytes,
         row.contentSnapshot,
       ],
-    )
+    ))
   }
 
   /** 一个占位符；风格由驱动决定（PG `$1` / sql.js `?`）。 */
@@ -640,11 +639,11 @@ export class ScadaAssetRepository {
    */
   async archiveAsset(session: AssetSession, assetId: string): Promise<void> {
     const id = session.placeholder(1)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `UPDATE iot_scada_asset SET deleted=1,revision=revision+1,update_time=${this.nowSql(session)}`
       + ` WHERE id=${id}`,
       [assetId],
-    )
+    ))
   }
 
   /**
@@ -659,11 +658,11 @@ export class ScadaAssetRepository {
    */
   async advance(session: AssetSession, tenantId: string): Promise<void> {
     const tenant = session.placeholder(1)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `UPDATE iot_scada_state SET revision=revision+1,next_run_at=0,run_token=NULL,lease_until=0`
       + ` WHERE tenant_id=${tenant}`,
       [tenantId],
-    )
+    ))
   }
 
   /**
@@ -689,11 +688,11 @@ export class ScadaAssetRepository {
    */
   async deviceIdsOf(session: AssetSession, tenantId: string): Promise<Set<string>> {
     const tenant = session.placeholder(1)
-    const result = await session.session.query<{ id: unknown }>(
+    const result = await namedResultOf<{ id: unknown }>(await session.session.sql.rawSql(
       `SELECT CAST(d.id AS TEXT) AS id FROM iot_device d JOIN iot_node n ON n.source_type='iot_device' AND n.source_id=d.id`
       + ` WHERE d.deleted=0 AND n.archived=false AND (n.tenant_id IS NULL OR n.tenant_id=${tenant})`,
       [tenantId],
-    )
+    ))
     return new Set(result.rows.map((row) => String(row.id)))
   }
 
@@ -710,13 +709,21 @@ export class ScadaAssetRepository {
    * 「租户号来自请求」变成一次注入面。
    */
   async lockAggregate(session: AssetSession, key: string): Promise<void> {
-    if (session.dialect !== 'postgres') {
-      return
+    // 只有 PostgreSQL 有 advisory lock；SQLite 单连接单实例靠事务串行。
+    // 其余方言（`Dialect` 是上游的完整联合）没有实现：`pg_advisory_xact_lock`
+    // 在 MySQL / Oracle 上不存在，发过去只会是一句语法错，所以显式拒绝。
+    switch (session.dialect) {
+      case 'postgres':
+        break
+      case 'sqlite':
+        return
+      default:
+        throw new Error(`SCADA 资产：方言 ${JSON.stringify(session.dialect)} 没有聚合锁实现`)
     }
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `SELECT pg_advisory_xact_lock(hashtextextended(${session.placeholder(1)},0))`,
       [key],
-    )
+    ))
   }
 
   /**
@@ -815,11 +822,11 @@ export class ScadaAssetRepository {
     revision: string,
   ): Promise<{ readonly code: string; readonly name: string; readonly content: Record<string, unknown> } | null> {
     const at = (index: number): string => session.placeholder(index)
-    const live = await session.session.query<{ code: unknown; name: unknown; content: unknown }>(
+    const live = await namedResultOf<{ code: unknown; name: unknown; content: unknown }>(await session.session.sql.rawSql(
       'SELECT code,name,content FROM iot_scada_asset'
       + ` WHERE id=${at(1)} AND revision=${at(2)} AND kind='SYMBOL'`,
       [assetId, revision],
-    )
+    ))
     const liveRow = live.rows[0]
     if (liveRow !== undefined) {
       return {
@@ -828,11 +835,11 @@ export class ScadaAssetRepository {
         content: objectOf(liveRow.content),
       }
     }
-    const archived = await session.session.query<{ code: unknown; name: unknown; contentSnapshot: unknown }>(
+    const archived = await namedResultOf<{ code: unknown; name: unknown; contentSnapshot: unknown }>(await session.session.sql.rawSql(
       'SELECT code,name,content_snapshot FROM iot_scada_asset_change'
       + ` WHERE asset_id=${at(1)} AND revision=${at(2)} AND kind='SYMBOL' AND content_snapshot IS NOT NULL`,
       [assetId, revision],
-    )
+    ))
     const archivedRow = archived.rows[0]
     if (archivedRow === undefined) {
       return null
@@ -857,17 +864,17 @@ export class ScadaAssetRepository {
    */
   async restoreAsset(session: AssetSession, assetId: string): Promise<void> {
     const id = session.placeholder(1)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `UPDATE iot_scada_asset SET deleted=0,revision=revision+1,update_time=${this.nowSql(session)}`
       + ` WHERE id=${id}`,
       [assetId],
-    )
+    ))
   }
 
   /**
    * 新建一条资产（`INSERT INTO iot_scada_asset …`，修订为库侧默认的 1）。
    *
-   * 走 `session.query()` 而不是 `insertsIn().values()`：`content` 是 JSON 列，
+   * 走 `namedResultOf(await session.session.sql.rawSql())` 而不是 `insertsIn().values()`：`content` 是 JSON 列，
    * PostgreSQL 上要 `?::jsonb` 才能从文本参数落进 `jsonb`，而 `InsertPort`
    * 只做占位符绑定（没有「让列参与表达式」的位置）。`create_time` 同理 ——
    * 它必须由库侧 `DEFAULT` 填，不能让进程时钟参与。
@@ -887,11 +894,11 @@ export class ScadaAssetRepository {
     },
   ): Promise<void> {
     const at = (index: number): string => session.placeholder(index)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       'INSERT INTO iot_scada_asset(id,tenant_id,code,name,kind,content)'
       + ` VALUES (${at(1)},${at(2)},${at(3)},${at(4)},${at(5)},${this.jsonParam(session, 6)})`,
       [asset.id, asset.tenantId, asset.code, asset.name, asset.kind, asset.content],
-    )
+    ))
   }
 
   /**
@@ -910,11 +917,11 @@ export class ScadaAssetRepository {
     },
   ): Promise<void> {
     const at = (index: number): string => session.placeholder(index)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `UPDATE iot_scada_asset SET name=${at(1)},content=${this.jsonParam(session, 2)},`
       + `revision=revision+1,update_time=${this.nowSql(session)} WHERE id=${at(3)}`,
       [asset.name, asset.content, asset.id],
-    )
+    ))
   }
 
   /**
@@ -926,10 +933,10 @@ export class ScadaAssetRepository {
    */
   async updateLayout(session: AssetSession, tenantId: string, layout: string): Promise<void> {
     const at = (index: number): string => session.placeholder(index)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `UPDATE iot_scada_state SET layout=${this.jsonParam(session, 1)} WHERE tenant_id=${at(2)}`,
       [layout, tenantId],
-    )
+    ))
   }
 
   /**
@@ -953,21 +960,35 @@ export class ScadaAssetRepository {
     layout: string,
   ): Promise<void> {
     const at = (index: number): string => session.placeholder(index)
-    await session.session.query(
+    await namedResultOf(await session.session.sql.rawSql(
       `UPDATE iot_scada_state SET layout=${this.jsonParam(session, 1)},revision=revision+1,`
       + `next_run_at=0,run_token=NULL,lease_until=0 WHERE tenant_id=${at(2)}`,
       [layout, tenantId],
-    )
+    ))
   }
 
   /** JSON 列的占位符：PostgreSQL 要 `?::jsonb`，sql.js 是裸 `?`。 */
   private jsonParam(session: AssetSession, index: number): string {
-    return session.dialect === 'sqlite' ? session.placeholder(index) : `${session.placeholder(index)}::jsonb`
+    switch (session.dialect) {
+      case 'sqlite':
+        return session.placeholder(index)
+      case 'postgres':
+        return `${session.placeholder(index)}::jsonb`
+      default:
+        throw new Error(`SCADA 资产：方言 ${JSON.stringify(session.dialect)} 没有 JSON 占位符`)
+    }
   }
 
   /** `nowSql` 的等价物：sqlite 按毫秒、PG 用 `now()`（`AssemblySqlDialect.kt:13`）。 */
   private nowSql(session: AssetSession): string {
-    return session.dialect === 'sqlite' ? "(unixepoch('subsec') * 1000)" : 'now()'
+    switch (session.dialect) {
+      case 'sqlite':
+        return "(unixepoch('subsec') * 1000)"
+      case 'postgres':
+        return 'now()'
+      default:
+        throw new Error(`SCADA 资产：方言 ${JSON.stringify(session.dialect)} 没有当前时间表达式`)
+    }
   }
 }
 
@@ -1079,7 +1100,7 @@ const textOf = textOfOf
  * 可空列（`operatorId` / `digest`）缺值是**正常状态**（系统任务写入、旧迁移行）。
  * 合成一个助手会让「审计里 operator 变成空串」看起来像真的有一个空用户。
  */
-const optionalTextOf = optionalTextOrUndefinedOf
+const optionalTextOf = optionalTextOrUndefined
 
 /**
  * 可空整数列（`content_bytes` 是 `INTEGER`）。

@@ -4,7 +4,7 @@
  *
  * ## 一条 SQL 都不手写
  *
- * 全部走 `grm-db` 的**按描述符**读端口：
+ * 全部走 `tgm-ext` 的**按描述符**读端口：
  *
  * ```
  * 请求 →（契约判据）→ TableFilter[] → db.pages() / db.selects() → 行
@@ -14,7 +14,7 @@
  *
  * 为什么不是 `db.queries()`：那条端口工作在 `client().createQuery(model, …)` 上，
  * 而运行期的 17 张表**建不出模型**（`model()` 只收一个静态 `idKey`，见
- * `grm-db/backend/model.ts` 文件头）。`db.pages()` / `db.selects()` 只读描述符，
+ * `tgm-ext/backend/model.ts` 文件头）。`db.pages()` / `db.selects()` 只读描述符，
  * 于是「表名与列名在运行期才知道」这件事在这里不构成阻塞。
  *
  * ## 分页的四条分支，顺序即语义
@@ -37,8 +37,8 @@
 
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import type { Db, PageOrder, TableFilter } from '@zjarlin/grm-db/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import type { Db, PageOrder, TableFilter } from '@zjarlin/tgm-ext/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { grmContractSource, LowcodeContractResolver } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec } from '../model/contract-spec.ts'
 import { SIMPLE_LIST_SEMANTICS } from '../model/contract-spec.ts'

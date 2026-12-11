@@ -33,7 +33,7 @@ import {
   type FieldFilter,
   type OrmSession,
   type QueryOrder,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   currentTimestamp,

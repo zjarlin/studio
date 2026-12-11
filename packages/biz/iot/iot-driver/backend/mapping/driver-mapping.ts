@@ -2,16 +2,16 @@
  * 平台驱动标识 → plc4x-ts 协议 / 连接参数。
  *
  * 三套口径必须在这里收敛（缺一就会把所有点位读成另一种设备）：
- * 1. 前端驱动目录的 `driverId`：`plc4x:s7`、`plc4x:modbus-tcp`、`modbus-strict`…；
+ * 1. 前端驱动目录的 `driverId`：`plc4x:siemens-s7-200smart`、`plc4x:modbus-tcp`、`modbus-strict`…；
  * 2. 协议接入能力的 `capabilityKey`：`S7`、`MODBUS_TCP`…；
- * 3. plc4x-ts 自己的协议名：`siemens-s7`、`modbus-tcp`、`omron-fins-tcp`…
+ * 3. plc4x-ts 自己的协议名：`siemens-s7-200smart`、`modbus-tcp`、`omron-fins-tcp`…
  *
  * 只映射**有十足把握**的协议。OPC UA / IEC 60870 / SLMP / AB 在 plc4x-ts 中没有
  * 实现，宁可抛 UnsupportedDriverError，也不能悄悄套到相近驱动上。MQTT 已由
  * `@zjarlin/mqtt-ts` 的独立协议包接入，不走本文件的 plc4x 映射。
  *
  * 连接串是 Kotlin `DeviceConnection.connectionString` 的 PLC4X URL，形如：
- * - `s7:cotp://127.0.0.1:102?cotp.remote-rack=0&cotp.remote-slot=1`
+ * - `siemens-s7-200smart:cotp://127.0.0.1:102?rack=0&slot=1&model=S1200`
  * - `modbus-tcp:tcp://127.0.0.1:502?default-unit-identifier=1`
  * - `modbus-rtu:serial:///dev/ttyUSB0?serial.baud-rate=9600&default-unit-identifier=1`
  *
@@ -40,10 +40,20 @@ export const PLC4X_PROTOCOLS: readonly string[] = PLC_PROTOCOLS
 
 export type PlcProtocol = PlcProtocolName
 
-/** 只列能无损换算的别名；`plc4x:` 前缀与大小写在下方的归一化里处理。 */
+/**
+ * 只列能无损换算的别名；`plc4x:` 前缀与大小写在下方的归一化里处理。
+ *
+ * S7 合并后，族名 / 旧协议名 / 机型名全部指向 `siemens-s7-200smart`。
+ * 机型由连接参数 `model` 选择，不再由协议名承载。
+ */
 const ALIASES: Readonly<Record<string, PlcProtocol>> = {
-  s7: 'siemens-s7',
-  siemens: 'siemens-s7',
+  s7: 'siemens-s7-200smart',
+  siemens: 'siemens-s7-200smart',
+  'siemens-s7': 'siemens-s7-200smart',
+  's7-1200': 'siemens-s7-200smart',
+  's7-1500': 'siemens-s7-200smart',
+  's7-300': 'siemens-s7-200smart',
+  's7-400': 'siemens-s7-200smart',
   's7-200smart': 'siemens-s7-200smart',
   's7-200-smart': 'siemens-s7-200smart',
   'modbus-tcp': 'modbus-tcp',
@@ -171,7 +181,7 @@ export function connectionOptionsOf(
   connection: PlcConnectionSpec,
   runtimeDrivers: readonly RuntimeDriverShape[] = [],
 ): PlcConnectOptionsInput {
-  // 先把平台词汇换成协议名：`plc4x:s7` / `MODBUS_TCP` / `fins` 都收敛到库里的协议名。
+  // 先把平台词汇换成协议名：旧 `plc4x:s7` / `MODBUS_TCP` / `fins` 都收敛到库里的协议名。
   const shape = parsePlcUriShape(connection.connectionString)
   const resolved = resolvePlcDriver(
     connection.driverId,
@@ -297,7 +307,7 @@ function impliedTransportOf(protocol: string): 'tcp' | 'udp' | 'serial' | undefi
   if (protocol.endsWith('-udp')) return 'udp'
   // `modbus-rtu-over-tcp` 以 `-tcp` 结尾，但它不是串口；顺序必须「先判 udp/serial/tcp 后缀」。
   if (protocol === 'modbus-rtu' || protocol === 'modbus-ascii') return 'serial'
-  if (protocol.endsWith('-tcp') || protocol === 'ge-srtp' || protocol === 'siemens-s7' ||
+  if (protocol.endsWith('-tcp') || protocol === 'ge-srtp' ||
       protocol === 'siemens-s7-200smart') {
     return 'tcp'
   }

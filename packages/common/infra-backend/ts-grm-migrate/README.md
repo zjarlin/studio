@@ -2,7 +2,7 @@
 
 **增量迁移规划器**：读真库 + 比 ts-grm 模型，算出差异，产出 Flyway 命名的增量 SQL。
 
-只做「算」：不记账、不执行、不新增历史表。执行与记账归 `@zjarlin/system-database`。
+只做「算」：不记账、不执行、不新增历史表。执行与记账归 `@zjarlin/flyway-ts`。
 
 ```bash
 cd backend-ts
@@ -17,12 +17,12 @@ bun run db:plan --exclude 'legacy_*'           # 这批表迁移一律不管（g
 ## 为什么不是上游 `ts-grm-migrate`
 
 上游的 `dev` / `deploy` 自带一套执行与记账（`_migrations` 表、自己的锁与事务边界）。
-本仓已经在跑 `@zjarlin/system-database` 的 Flyway 兼容引擎（`flyway_schema_history`，
+本仓已经在跑 `@zjarlin/flyway-ts` 的 Flyway 兼容引擎（`flyway_schema_history`，
 425 条历史在线上）。再造第二套就变成「同一个库两本账」—— 出问题时先要判断哪本准。
 
 所以本包只补上游缺的那一半：**算**。产出写成 `V<版本>__<描述>.sql` 落进
 `backend-ts/migrations/host/postgres/`，由既有的 `bundle-migrations` 收集、
-`system-database` 执行。
+`flyway-ts` 执行。
 
 ## 管道
 

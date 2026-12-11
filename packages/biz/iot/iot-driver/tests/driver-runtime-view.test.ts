@@ -5,11 +5,13 @@ import {
   canEnableDriver,
   capabilitiesOf,
   diagnosticLabelOf,
+  distributeRuntimeDrivers,
   driverStatusOf,
   filterRuntimeDrivers,
   originLabelOf,
   parameterCountOf,
   shortHashOf,
+  sortRuntimeDrivers,
   summarizeRuntimeDrivers,
   transportLabelOf,
   versionLabelOf
@@ -71,7 +73,7 @@ const builtinRow = (overrides: Partial<RuntimeDriverVO> = {}): RuntimeDriverVO =
   }
 }
 
-describe('运行期驱动矩阵的展示规则', () => {
+describe('运行期驱动瀑布阵列的展示规则', () => {
   test('关键字同时匹配协议与显示名，空关键字不过滤', () => {
     const rows = [runtimeRow(), builtinRow()]
     expect(filterRuntimeDrivers(rows, { keyword: '', origin: 'all', status: 'all' })).toHaveLength(2)
@@ -93,6 +95,53 @@ describe('运行期驱动矩阵的展示规则', () => {
       .toEqual(['example-line', 'bad-line'])
     expect(filterRuntimeDrivers(rows, { keyword: '', origin: 'builtin', status: 'enabled' }).map((row) => row.protocol))
       .toEqual(['modbus-tcp'])
+  })
+
+  test('族筛选与图标同一判据：选中 Modbus 只留下 Modbus，再点一次才回到全部', () => {
+    const rows = [
+      builtinRow({ id: 'builtin:modbus-tcp', protocol: 'modbus-tcp', name: 'Modbus TCP' }),
+      builtinRow({ id: 'builtin:siemens-s7', protocol: 'siemens-s7', name: 'Siemens S7' }),
+      runtimeRow({ protocol: 'demo-runtime-verify' })
+    ]
+    expect(
+      filterRuntimeDrivers(rows, { keyword: '', origin: 'all', status: 'all', family: 'modbus' })
+        .map((row) => row.protocol)
+    ).toEqual(['modbus-tcp'])
+    expect(
+      filterRuntimeDrivers(rows, { keyword: '', origin: 'all', status: 'all', family: 'custom' })
+        .map((row) => row.protocol)
+    ).toEqual(['demo-runtime-verify'])
+    expect(filterRuntimeDrivers(rows, { keyword: '', origin: 'all', status: 'all' })).toHaveLength(3)
+  })
+
+  test('瀑布阵列按族聚拢，族内运行期在前、协议名升序', () => {
+    const rows = [
+      builtinRow({ id: 'builtin:siemens-s7', protocol: 'siemens-s7' }),
+      builtinRow({ id: 'builtin:modbus-udp', protocol: 'modbus-udp' }),
+      runtimeRow({ id: 'runtime-modbus', protocol: 'modbus-tcp-custom' }),
+      builtinRow({ id: 'builtin:modbus-tcp', protocol: 'modbus-tcp' }),
+      runtimeRow({ id: 'runtime-custom', protocol: 'demo-runtime-verify' })
+    ]
+    expect(sortRuntimeDrivers(rows).map((row) => row.protocol)).toEqual([
+      'demo-runtime-verify',
+      'modbus-tcp-custom',
+      'modbus-tcp',
+      'modbus-udp',
+      'siemens-s7'
+    ])
+  })
+
+  test('瀑布列轮流发牌：行数少于列数时不渲染空列', () => {
+    const rows = Array.from({ length: 5 }, (_, index) =>
+      builtinRow({ id: `builtin:${index}`, protocol: `modbus-${index}` })
+    )
+    expect(distributeRuntimeDrivers(rows, 3).map((column) => column.length)).toEqual([2, 2, 1])
+    expect(distributeRuntimeDrivers(rows, 3)[0]!.map((row) => row.protocol)).toEqual([
+      'modbus-0',
+      'modbus-3'
+    ])
+    expect(distributeRuntimeDrivers(rows, 8)).toHaveLength(5)
+    expect(distributeRuntimeDrivers(rows, 0)).toHaveLength(1)
   })
 
   test('状态只描述声明层，不冒充设备在线', () => {

@@ -15,7 +15,9 @@
     "./messages": "./frontend/messages.ts",
     "./AxiosConfigPanel.vue": "./frontend/AxiosConfigPanel.vue",
     "./frontend/*": "./frontend/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./session-client": "./frontend/session-client.mjs",
+    "./session-request": "./frontend/session-request.mjs"
   },
   "files": [
     "package.json",
@@ -31,6 +33,12 @@
     "qs": "^6.13.0",
     "vue": "^3.5.0",
     "@zjarlin/platform-http-contract": "workspace:*",
-    "@zjarlin/platform-logger": "workspace:*"
+    "@zjarlin/platform-logger": "workspace:*",
+    "@zjarlin/json-kit": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/json-kit": {
+      "optional": true
+    }
   }
 }

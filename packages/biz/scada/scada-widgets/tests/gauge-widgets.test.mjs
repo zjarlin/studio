@@ -4,10 +4,10 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { GAUGE_WIDGET_CODES, GAUGE_WIDGETS_PLUGIN as plugin } from '../frontend/plugins/gauge-widgets/index.mjs'
+import { GAUGE_WIDGET_CODES, GAUGE_WIDGETS_PLUGIN } from '../frontend/plugins/gauge-widgets/index.mjs'
 import { assertTextLayout, boxOf, lineAngle } from '../frontend/plugins/widget-test-kit.mjs'
 
-const catalog = plugin.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
+const catalog = GAUGE_WIDGETS_PLUGIN.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
 const byId = new Map(catalog.map(symbol => [symbol.id, symbol]))
 const partsOf = (code, config = {}) => {
     const result = resolveSymbolParts(byId.get(code), config)
@@ -19,10 +19,10 @@ const ACCENT = '#2f7cf6'
 const TRACK = '#eef0f3'
 
 test('14 个仪表·数值图元编码唯一，分类、端口与参数声明齐备', () => {
-    assert.equal(plugin.symbols.length, 14)
-    assert.equal(new Set(plugin.symbols.map(symbol => symbol.id)).size, 14)
-    assert.deepEqual(Object.values(GAUGE_WIDGET_CODES).sort(), plugin.symbols.map(symbol => symbol.id).sort())
-    for (const symbol of plugin.symbols) {
+    assert.equal(GAUGE_WIDGETS_PLUGIN.symbols.length, 14)
+    assert.equal(new Set(GAUGE_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id)).size, 14)
+    assert.deepEqual(Object.values(GAUGE_WIDGET_CODES).sort(), GAUGE_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id).sort())
+    for (const symbol of GAUGE_WIDGETS_PLUGIN.symbols) {
         assert.equal(symbol.category, '仪表·数值')
         assert.equal(symbol.ports.length, 0)
         assert.ok(symbol.parts.length > 0)
@@ -46,7 +46,7 @@ test('默认模板与静态预览一致，实例覆盖不污染另一实例或�
 })
 
 test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', () => {
-    registerPlugins(plugin)
+    registerPlugins(GAUGE_WIDGETS_PLUGIN)
     try {
         const config = normalizeSymbolConfig(GAUGE_WIDGET_CODES.valuePair, { title: '示例对比' })
         const reloaded = JSON.parse(JSON.stringify(config))
@@ -57,7 +57,7 @@ test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', (
         assert.match(exportSymbolSvg(GAUGE_WIDGET_CODES.level, 'idle', catalog), /viewBox="0 0 120 240"/)
         assert.match(exportSymbolSvg(GAUGE_WIDGET_CODES.grid, 'idle', catalog), /viewBox="0 0 320 180"/)
     } finally {
-        unregisterPlugin(plugin.id)
+        unregisterPlugin(GAUGE_WIDGETS_PLUGIN.id)
     }
 })
 

@@ -12,7 +12,7 @@
  * | 读 | 走哪条 | 为什么 |
  * | --- | --- | --- |
  * | `latest` / `events` / `operations` / `history` / `history-page` | `queries()` | 判据都是等值、`oneOf`、`>=`、`<`，端口全覆盖 |
- * | `statistics` / `bucketStatistics` | 裸 SQL（`db.query()`） | 需要 `COUNT/MIN/MAX/AVG` + `GROUP BY` + 分桶表达式；端口没有聚合入口 |
+ * | `statistics` / `bucketStatistics` | 裸 SQL（`namedResultOf(await db.client().rawSql())`） | 需要 `COUNT/MIN/MAX/AVG` + `GROUP BY` + 分桶表达式；端口没有聚合入口 |
  *
  * 聚合那两条**故意**保留裸 SQL：拆成「把窗口内的行全读回 JS 再算」在 31 天窗口上
  * 是几十万行的一次传输（`/history-page` 一页只有 20 条，总数却可能是几十万），
@@ -30,13 +30,12 @@
  * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
  *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
  */
-import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, getServiceOptional, Single } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
   type Db,
   type FieldFilter,
-  type QueryOptions,
-} from '@zjarlin/grm-db/backend'
+  type QueryOptions, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { instantMillisOrNull } from '@zjarlin/platform-wire/backend'
@@ -99,7 +98,7 @@ export const DEVICE_PREVIEW: unique symbol = Symbol.for('zjarlin.iot.device-prev
  * `query()` 是**读**用的，所以这里不收 `writes()` / `transaction()`：这个服务
  * 从来不改一行。
  */
-export interface TelemetryDbConnection extends Pick<Db, 'queries' | 'dialect' | 'query'> {}
+export interface TelemetryDbConnection extends Pick<Db, 'queries' | 'dialect' | 'query' | 'client'> {}
 
 const LATEST = 'IotAggregateLatest'
 const TELEMETRY = 'IotAggregateTelemetry'
@@ -151,7 +150,7 @@ export class TelemetryQueryService {
    * 所以「先起 HTTP、后起 worker」与「只有 HTTP」两种形态都得到确定的语义。
    */
   private get devicePreview(): DevicePreview | undefined {
-    return resolveService(DEVICE_PREVIEW)
+    return getServiceOptional(DEVICE_PREVIEW)
   }
 
   /** `GET /iot/{kind}/assembly/latest?id=` → `Observation[]`。 */
@@ -522,7 +521,7 @@ export class TelemetryQueryService {
     const { start, end } = this.windowOf(query, DEFAULT_WINDOW_MILLIS)
     const nodeParam = await this.nodeOf(kind, id, tenantId)
     const numeric = this.numericValueSql('t')
-    const rows = await this.db.query<StatisticsRow>(
+    const rows = namedResultOf<StatisticsRow>(await this.db.client().rawSql(
       `SELECT t.identifier AS identifier,`
       + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
       + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value,`
@@ -535,7 +534,7 @@ export class TelemetryQueryService {
       + ` AND t.sampled_at >= ${this.placeholder(2)} AND t.sampled_at < ${this.placeholder(3)}`
       + ` GROUP BY t.identifier ORDER BY t.identifier ASC`,
       [nodeParam, this.timeValue(start.getTime()), this.timeValue(end.getTime())],
-    )
+    ))
     return rows.rows.map((row) => ({
       key: text(row.identifier),
       count: Number(row.counted ?? 0),
@@ -603,7 +602,7 @@ export class TelemetryQueryService {
     const startMillis = start.getTime()
     const bucketWidth = Number(bucketMillis)
     const bucketExpr = `(((${epoch}) - ${startMillis}) / ${bucketWidth}) * ${bucketWidth} + ${startMillis}`
-    const rows = await this.db.query<BucketRow>(
+    const rows = namedResultOf<BucketRow>(await this.db.client().rawSql(
       `SELECT t.identifier AS identifier, ${bucketExpr} AS bucket_at,`
       + ` COUNT(CASE WHEN ${numeric} IS NOT NULL THEN 1 END) AS counted,`
       + ` MIN(${numeric}) AS min_value, MAX(${numeric}) AS max_value, AVG(${numeric}) AS avg_value`
@@ -618,7 +617,7 @@ export class TelemetryQueryService {
         this.timeValue(startMillis),
         this.timeValue(end.getTime()),
       ],
-    )
+    ))
     return rows.rows.map((row) => ({
       key: text(row.identifier),
       bucketAt: Number(row.bucket_at ?? 0),
@@ -727,7 +726,7 @@ export class TelemetryQueryService {
    * 一条读：`queries(模型名, 属性名)` 的 `list()`。
    *
    * 收成一个方法只为让调用点只写判据：属性名与模型名的口径、投影里 `bigint` 的
-   * `cast(… as text)` 都由端口给（见 `grm-db/backend/query.ts`），调用点不再出现
+   * `cast(… as text)` 都由端口给（见 `tgm-ext/backend/query.ts`），调用点不再出现
    * 一个列名或一句手写 cast。
    */
   private async rowsOf<Row>(
@@ -752,7 +751,7 @@ export class TelemetryQueryService {
    * 第 `index`（从 1 开始）个占位符。
    *
    * 裸 SQL 的两条聚合语句要自己数占位符：PG 是 `$1`，sql.js 是 `?`。手写会得到
-   * 「换个方言全是语法错」——`db.query()` 直通驱动、不做风格转换。
+   * 「换个方言全是语法错」——`namedResultOf(await db.client().rawSql())` 直通驱动、不做风格转换。
    */
   private placeholder(index: number): string {
     return this.db.dialect() === 'postgres' ? `$${index}` : '?'

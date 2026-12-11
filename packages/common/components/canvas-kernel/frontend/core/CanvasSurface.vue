@@ -9,7 +9,7 @@ import {
     App,
     DragEvent,
     Group,
-    PointerEvent as LeaferPointerEvent,
+    PointerEvent,
     MoveEvent,
     ZoomEvent,
     type IUI,
@@ -255,12 +255,12 @@ onMounted(() => {
         })
     )
     for (const event of [
-        LeaferPointerEvent.TAP,
-        LeaferPointerEvent.DOUBLE_TAP,
-        LeaferPointerEvent.DOWN,
-        LeaferPointerEvent.UP,
-        LeaferPointerEvent.ENTER,
-        LeaferPointerEvent.LEAVE
+        PointerEvent.TAP,
+        PointerEvent.DOUBLE_TAP,
+        PointerEvent.DOWN,
+        PointerEvent.UP,
+        PointerEvent.ENTER,
+        PointerEvent.LEAVE
     ]) {
         app.on(event, onNativeEvent)
     }

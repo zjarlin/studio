@@ -3,7 +3,7 @@ import {
   Context,
   Service,
   type Fiber,
-  type Plugin as CordisPlugin,
+  type Plugin,
 } from "@deepseek-ai/cordis";
 import type { ResolvedCompiletimePluginManifest } from "@zjarlin/cordis-ext/frontend";
 import {
@@ -14,8 +14,8 @@ import {
 import type { EntryChange, EntryShape } from "@zjarlin/plugin-loader/shared";
 // 菜单层与市场的交接点：市场登记「哪些页面归哪个条目」，ui-kit 只读结果。
 // 方向必须是单向的（市场 → 服务 → ui-kit），反向 import 会成一条包级环。
-import { HOST_PLUGIN_MENUS } from "@zjarlin/ui-kit/shared/plugin-menus";
-import { MENUS_CHANGED_EVENT } from "@zjarlin/ui-kit/features/navigation/events";
+import { HOST_PLUGIN_MENUS } from "@zjarlin/navigation/shared/plugin-menus";
+import { MENUS_CHANGED_EVENT } from "@zjarlin/navigation/events";
 import { createConsoleLogger } from "@zjarlin/platform-logger/console";
 
 import {
@@ -97,7 +97,7 @@ function pluginRuntimeStateOf(fiber: Fiber): PluginRuntimeState {
  */
 export function createPluginMarketRegistration(
   manifest: PluginMarketManifest,
-): CordisPlugin {
+): Plugin {
   const normalizedManifest = normalizePluginManifest(manifest);
   const apply = (ctx: Context): void => {
     ctx.get("plugin-market")!.register(normalizedManifest, ctx);
@@ -120,7 +120,7 @@ export function createInjectedPluginMarketRegistration(options: {
   readonly id: string;
   readonly inject: readonly string[];
   readonly manifest: (ctx: Context) => PluginMarketManifest;
-}): CordisPlugin {
+}): Plugin {
   const apply = (ctx: Context): void => {
     const manifest = normalizePluginManifest(options.manifest(ctx));
     if (manifest.id !== options.id) {
@@ -1089,7 +1089,7 @@ export class PluginMarket extends Service {
   }
 }
 
-export const pluginMarketRuntime: CordisPlugin = {
+export const pluginMarketRuntime: Plugin = {
   name: "plugin-market/runtime",
   inject: ["di"],
   async apply(ctx, config: PluginMarketOptions = {}) {

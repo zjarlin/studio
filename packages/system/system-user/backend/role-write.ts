@@ -180,7 +180,7 @@
  */
 
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import { platformError, type HttpContext, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import {
@@ -193,7 +193,7 @@ import {
   legacyBodyText,
   legacyIdGenerator,
 } from '@zjarlin/system-api/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
@@ -294,7 +294,7 @@ type MenuWriteItems = readonly MenuWriteItem[] | undefined
 /**
  * 写侧用到的**模型名**（`db.queries()` / `db.inserts()` / `db.deletes()` 的口径）。
  *
- * 与 `role-read.ts` 同一份名字：模型名来自 `@zjarlin/grm-db` 的
+ * 与 `role-read.ts` 同一份名字：模型名来自 `@zjarlin/tgm-ext` 的
  * `modelOfDescriptor()`（装配层 `registerGrmModels()` 从 `SYSTEM_ENTITIES` 建），
  * 不是表名。写表名会在端口构造期报「没有对应的描述符」并列出已登记清单 ——
  * 可诊断的失败，比手写 SQL 里拼错列名（静默 0 行）好得多。
@@ -308,7 +308,7 @@ const USER_MODEL = 'SystemUser'
 /**
  * 一次写事务的作用域：连接 + 会话。
  *
- * 为什么成对传而不是只传 `session`：`grm-db` 的每个端口都分**池上**与**会话内**
+ * 为什么成对传而不是只传 `session`：`tgm-ext` 的每个端口都分**池上**与**会话内**
  * 两把（`queries` / `queriesIn`），而事务里的所有语句必须落在同一条连接上
  * （否则 `insert` 与随后的读看到两份快照）。把 `db` 和 `session` 拼成一个对象，
  * 让「这一次的语句都走 `…In()`」在类型上就成立。
@@ -449,7 +449,7 @@ export class RoleWriteService {
    *
    * `id` 是**请求体可控**的（实测 `{"id": 777}` 落库 777；`0` / `-1` 也照样插）。
    * 这与「主键由服务端发号」的直觉相反，但 `INSERT_ONLY` 就是照请求体插 ——
-   * 前端 `RoleForm` 的 `formData.id` 在新增时是 `undefined`，所以正常路径
+   * 前端角色新增表单的 `id` 在新增时是 `undefined`（Avue 表单不会凭空造主键），所以正常路径
    * 走的仍是发号。`{"id": null}` / `{"id": ""}` 是「没给」→ 发号。
    *
    * 重复的 `menus` id 在这里是 **500**（`wp51-B`）：Jimmer 直接照请求体插两次
@@ -463,7 +463,7 @@ export class RoleWriteService {
     const parsed = parseRoleBody(body)
     const normalized = normalizeRole(parsed)
     const id = parsed.requestedId ?? legacyIdGenerator.next()
-    const now = currentTimestamp()
+    const now = nowUtcText()
     await this.db.transaction(async (session) => {
       // `INSERT_ONLY` 的等价物：显式给全每一列（含 `createTime` / `updateTime`），
       // 不依赖实体默认值，也不走 upsert（那是「整行覆盖」语义，缺列会写 NULL）。
@@ -521,7 +521,7 @@ export class RoleWriteService {
       await this.requireMutable(id, tenantId)
     }
     const normalized = normalizeRole(parsed)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     const savedId = id ?? legacyIdGenerator.next()
     await this.db.transaction(async (session) => {
       const scope: WriteScope = { db: this.db, session }
@@ -554,7 +554,7 @@ export class RoleWriteService {
       // `undefined` 的键由 {@link roleColumnsOf} 滤掉（端口把每个出现的键都写进
       // SET，`undefined` 会变成 `= NULL`，所以过滤必须在构造 patch 时做完）。
       //
-      // 这一句**不**走 `saveRow`（= `grm-db` 的 `save`）：它按 `(id, tenant_id)`
+      // 这一句**不**走 `saveRow`（= `tgm-ext` 的 `save`）：它按 `(id, tenant_id)`
       // 定位，而 `save` 的语义是「按主键改这一行」。把租户条件折进 patch 会变成
       // 「跨租户改行」—— 那正是这条判据存在的理由。
       await this.db
@@ -594,7 +594,7 @@ export class RoleWriteService {
     }
     await this.requireMutable(id, tenantId)
     const normalized = normalizeRole(parsed)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     return this.db.transaction(async (session) => {
       const scope: WriteScope = { db: this.db, session }
       // 同上：`(id, tenant_id)` 定位，不能用 `save`（它只按主键定位）。
@@ -738,7 +738,7 @@ export class RoleWriteService {
    */
   private async countAssignedUsers(roleIds: readonly string[], tenantId: string | null): Promise<number> {
     // `innerJoin` 换成「取边 → 再按主键读主行」，与 `system-auth` 的
-    // `database-repository.ts` 同一处置：`grm-db` 的端口没有 Join 入口，
+    // `database-repository.ts` 同一处置：`tgm-ext` 的端口没有 Join 入口，
     // 而这一个计数要的只是「(边表命中的) 用户里，租户条件成立的有几个」。
     //
     // 两步的语义与原来那条 INNER JOIN 逐字相同：
@@ -1503,7 +1503,7 @@ async function rewriteMenus(
     // 只有「不写列」的计数键：仍然要碰 `update_time`（见上）。
     const write = rowWriter(scope.db, scope.session)
     for (const item of items) {
-      await write(MENU_MODEL, { id: String(item.id), updateTime: currentTimestamp() }, 'UPDATE')
+      await write(MENU_MODEL, { id: String(item.id), updateTime: nowUtcText() }, 'UPDATE')
     }
     return
   }
@@ -1524,7 +1524,7 @@ async function rewriteMenus(
     }
     // `update_time` 是 `BaseUpdateTimeDraftInterceptor` 写的：只要这一行被
     // 「保存」，它就会刷新。排在最后，与 JVM 的 SET 子句次序无关（列序不是契约）。
-    patch.updateTime = currentTimestamp()
+    patch.updateTime = nowUtcText()
     const affected = await saveRow(scope.db, scope.session, MENU_MODEL, { ...patch, id: String(item.id) }, 'UPDATE')
     if (affected === 0) {
       // 带可写列的悬挂 id：JVM 是 500（`org.babyfish.jimmer...` 那一串）。

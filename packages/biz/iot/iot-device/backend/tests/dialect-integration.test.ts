@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { dialectOf } from '../sql.ts'
 
 /** 任一时间戳即可：适配层只验证「原样透传」，不看具体值。 */
@@ -11,7 +11,7 @@ const NOW = Date.UTC(2026, 10, 28, 12)
  * 这一层是**纯字符串与参数表**的构造，跑在两种方言上都不会连库，所以放在
  * 无条件执行的 describe 里。上游 `e07b3a48` 的同名文件里还有一组
  * 「装配域双方言集成」用例，它们把服务架在裸 SQL 夹具上 —— 那是上游
- * 「服务内部全用 `db.query()`」的实现形状；本包现实现走 `grm-db` 的模型端口，
+ * 「服务内部全用 `db.query()`」的实现形状；本包现实现走 `tgm-ext` 的模型端口，
  * 同场景由 `assembly-read-sqljs.test.ts` / `assembly-read-postgres.test.ts`
  * 用真迁移链覆盖，详见文件末尾的说明。
  */
@@ -79,9 +79,9 @@ describe('SQL 方言适配器（无数据库）', () => {
 // 直接架在**裸 SQL 夹具连接**上跑（`new AssemblyViewService(fixture.db)`）。
 //
 // 那套写法属于上游的「服务内部全用 `db.query()` 裸 SQL」实现。本包的当前实现
-// 走 `grm-db` 的**模型端口**（`queries()` / `selects()`，按描述符投影），
+// 走 `tgm-ext` 的**模型端口**（`queries()` / `selects()`，按描述符投影），
 // 服务构造要求的是已注册模型的 `Db`，裸 SQL 夹具上没有模型 —— 实测报
-// `grm-db: 没有名为 "IotComponentCatalog" 的模型。已注册 0 个`。
+// `tgm-ext: 没有名为 "IotComponentCatalog" 的模型。已注册 0 个`。
 //
 // 同场景的覆盖在本地是**更强**的两份（真迁移链 + 真模型注册）：
 //   - `assembly-read-sqljs.test.ts`   （真 sql.js）

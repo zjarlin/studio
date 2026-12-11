@@ -14,7 +14,7 @@
  * 的四段 DDL 里都有 `"deleted" INTEGER` 与 `"tenant_id" BIGINT`。所以：
  *
  * - 每一条读都要带 `deleted <> 1`（Jimmer `@LogicalDeleted("1")` 是自动加的，
- *   `grm-db` 不会替你加，见 `entity-model/traits.ts` 的 `LOGICAL_DELETED.readFilter`）；
+ *   `tgm-ext` 不会替你加，见 `entity-model/traits.ts` 的 `LOGICAL_DELETED.readFilter`）；
  * - 每一条读还要带 `tenant_id = <访问租户>`（实测：`/system/login-log/page`
  *   的 `status=true` 989 行 + `status=false` 118 行 = 1107 = 该租户总行数，
  *   `/root/wt-probe/logger/p3.py`）；
@@ -23,7 +23,7 @@
  *   库里那一行仍在、`deleted = 1`、`update_time` 被顶到删除时刻
  *   （`/root/wt-probe/logger/p8.sh` 那组 `psql` 回读），且 `GET /get?id=` 回 `null`。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 
 /**
  * 本包需要的连接表面。
@@ -54,7 +54,7 @@ export type LoggerDbConnection = Pick<
   'queries' | 'queriesIn' | 'modelNamed' | 'updatesIn' | 'connection' | 'transaction'
 >
 
-/** 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。 */
+/** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
 export const OPERATE_LOG_MODEL = 'OperateLog'
 export const LOGIN_LOG_MODEL = 'LoginLog'
 export const API_ACCESS_LOG_MODEL = 'ApiAccessLog'

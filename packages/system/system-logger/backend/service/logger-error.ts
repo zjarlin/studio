@@ -32,8 +32,8 @@
  */
 import { visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import { businessError, currentTimestamp } from '@zjarlin/system-api/backend'
 import {
   API_ERROR_LOG_MODEL,

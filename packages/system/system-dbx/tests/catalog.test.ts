@@ -1,9 +1,22 @@
 import { describe, expect, test } from 'bun:test'
-import initSqlJs from 'sql.js'
-import { sqljsDriver } from '@zjarlin/grm-db/sqljs'
-import type { DbConnection } from '@zjarlin/grm-db/contract'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { betterSqliteDriver } from '@zjarlin/tgm-ext/better-sqlite3'
+import type { DbConnection } from '@zjarlin/tgm-ext/contract'
 
-import { listColumns, listTables } from '../backend/catalog.ts'
+import { listColumns, listTables, type CatalogConnection } from '../backend/catalog.ts'
+
+async function catalogOf(connection: DbConnection): Promise<CatalogConnection> {
+  return {
+    dialect: connection.dialect,
+    rawSql: async (text, params) => {
+      let rows: readonly (readonly unknown[])[] = []
+      await connection.transaction(async (session) => {
+        rows = await session.sql.rawSql(text, params ?? [])
+      })
+      return rows
+    },
+  }
+}
 
 /**
  * 表/列内省的 **SQLite 侧**验收。
@@ -20,14 +33,9 @@ import { listColumns, listTables } from '../backend/catalog.ts'
  *    照抄会让同一张表在两种方言上给出两种「可空」。
  */
 
-const SQL = await initSqlJs()
 
 async function db(): Promise<DbConnection> {
-  const connection = sqljsDriver.connect({
-    host: '', port: 1, database: '', user: '', password: '',
-    connectionTimeoutMillis: 10_000,
-    sqlJs: SQL as never,
-  })
+  const connection = betterSqliteDriver.connect({ sqlJsDatabase: createMemoryDatabase().native })
   await connection.query('create table widget (id integer primary key, label text, qty integer)')
   await connection.query('create table pair (left_key text not null, right_key text not null, note text, primary key (left_key, right_key))')
   await connection.query('create table nokey (a int, b int)')
@@ -41,7 +49,7 @@ describe('表清单', () => {
   test('只列用户表（内部 sqlite_* 排掉），列数与单列主键正确', async () => {
     const connection = await db()
     try {
-      const tables = await listTables(connection)
+      const tables = await listTables(await catalogOf(connection))
       const byName = new Map(tables.map((entry) => [entry.table, entry]))
       expect([...byName.keys()]).toEqual(['Odd Name', 'nokey', 'pair', 'seq_probe', 'widget'])
       // 每一张的内部表都不在清单里（`sqlite_sequence` 是 AUTOINCREMENT 建出来的）。
@@ -64,7 +72,7 @@ describe('列清单', () => {
   test('主键列恒非空、rowid 别名标成 generated', async () => {
     const connection = await db()
     try {
-      const columns = await listColumns(connection, 'widget')
+      const columns = await listColumns(await catalogOf(connection), 'widget')
       expect(columns.map((column) => column.name)).toEqual(['id', 'label', 'qty'])
       // `pragma` 对 `INTEGER PRIMARY KEY` 报 notnull = 0，但那一列永远读不出 NULL。
       expect(columns[0]).toMatchObject({ name: 'id', primaryKey: true, nullable: false, generated: true })
@@ -77,10 +85,10 @@ describe('列清单', () => {
   test('表名带空格与引号也能查（参数绑定，不是拼串注入）', async () => {
     const connection = await db()
     try {
-      const columns = await listColumns(connection, 'Odd Name')
+      const columns = await listColumns(await catalogOf(connection), 'Odd Name')
       expect(columns.map((column) => column.name)).toEqual(['id', 'Weird'])
       // 反例：把这段当表名拼进 SQL 会语法错或注入。走参数就不会。
-      expect(await listColumns(connection, "x' or '1'='1")).toEqual([])
+      expect(await listColumns(await catalogOf(connection), "x' or '1'='1")).toEqual([])
     } finally {
       await connection.close()
     }
@@ -89,9 +97,9 @@ describe('列清单', () => {
   test('表不存在 → 空数组（不抛：左树点到已删的表是常态）', async () => {
     const connection = await db()
     try {
-      expect(await listColumns(connection, 'no_such_table')).toEqual([])
+      expect(await listColumns(await catalogOf(connection), 'no_such_table')).toEqual([])
       // 空表名也不许把整张库的列捞出来。
-      expect(await listColumns(connection, '')).toEqual([])
+      expect(await listColumns(await catalogOf(connection), '')).toEqual([])
     } finally {
       await connection.close()
     }
@@ -101,7 +109,7 @@ describe('列清单', () => {
     const connection = await db()
     try {
       await connection.query("create table defaults (id integer primary key, flag text not null default 'x')")
-      const columns = await listColumns(connection, 'defaults')
+      const columns = await listColumns(await catalogOf(connection), 'defaults')
       expect(columns[1]).toMatchObject({ name: 'flag', dataType: 'TEXT', nullable: false, default: "'x'" })
       expect(columns[0]?.default).toBeNull()
     } finally {

@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 收件来源：捕获、列表、读取、原文、附件、修订、删除。
  *
@@ -211,12 +212,12 @@ async function lockSubmissions(
 ): Promise<void> {
   if (core.sql.isSqlite) return
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `SELECT pg_advisory_xact_lock(hashtext(${b.add(spaceId)}), hashtext(${b.add(userId)}))`,
     ),
     b.bindings,
-  )
+  ))
 }
 
 /** 来源视图：净化正文来自节点行，秘密/附件/权限在这里补。 */
@@ -230,13 +231,13 @@ export async function sourceView(
 ): Promise<SourceView> {
   const node = await getNode(core, session, spaceId, id)
   const b = core.sql.bindings()
-  const { rows } = await session.query<SourceDbRow>(
+  const { rows } = namedResultOf<SourceDbRow>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id, space_id, created_by, request_id, reference, ciphertext, status, origin, error, updated_at
          FROM memory_sources WHERE id = ${b.add(id)} AND status <> 'deleted'`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   const status = textOf(row.status) as SourceStatus
@@ -271,7 +272,7 @@ async function attachmentsOf(
   sourceId: string,
 ): Promise<AttachmentSummary[]> {
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id, source_id, filename, content_type, size_bytes, sha256, created_at
          FROM memory_attachments
@@ -279,7 +280,7 @@ async function attachmentsOf(
         ORDER BY created_at, id`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({
     id: textOf(row.id),
     sourceId: textOf(row.source_id),
@@ -300,7 +301,7 @@ async function secretSummaries(
 ): Promise<SecretSummary[]> {
   const b = core.sql.bindings()
   const filter = sourceId === undefined ? '' : ` AND s.source_id = ${b.add(sourceId)}`
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT s.id, s.label, s.source_id,
               (s.owner_id = ${b.add(userId)} OR COALESCE(g.can_reveal, false)) AS can_reveal,
@@ -311,7 +312,7 @@ async function secretSummaries(
         ORDER BY s.id LIMIT 200`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({
     id: textOf(row.id),
     label: textOf(row.label),
@@ -382,10 +383,10 @@ export async function listSources(
         ORDER BY n.updated_at DESC, s.id) AS position
       FROM memory_sources s JOIN memory_nodes n ON n.id = s.id
       WHERE ${conditions.join(' AND ')}`
-  const total = await session.query<{ readonly n: unknown }>(
+  const total = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
     core.sql.sql(`SELECT COUNT(*) AS n FROM (${candidates}) candidates WHERE position = 1`),
     b.bindings,
-  )
+  ))
   // 同一条 SQL 的 `b.bindings` 已全部用掉；分页语句必须重新编号，故重拼一遍。
   const p = core.sql.bindings()
   const pConditions = [`s.space_id = ${p.add(space.id)}`, `s.status <> 'deleted'`]
@@ -409,13 +410,13 @@ export async function listSources(
       WHERE ${pConditions.join(' AND ')}`
   const limitSlot = p.add(limit)
   const offsetSlot = p.add(offset)
-  const { rows } = await session.query<{ readonly id: unknown }>(
+  const { rows } = namedResultOf<{ readonly id: unknown }>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id FROM (${pCandidates}) candidates WHERE position = 1
         ORDER BY updated_at DESC, id LIMIT ${limitSlot} OFFSET ${offsetSlot}`,
     ),
     p.bindings,
-  )
+  ))
   const sources: SourceView[] = []
   for (const row of rows) sources.push(await sourceView(core, session, tenantId, userId, space.id, textOf(row.id)))
   const totalCount = numberOf(total.rows[0]?.n)
@@ -432,12 +433,12 @@ export async function readOriginal(
 ): Promise<{ value: string }> {
   requireId(id)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT space_id, created_by, ciphertext, status FROM memory_sources WHERE id = ${b.add(id)}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined || textOf(row.status) === 'deleted') throw missingRecord()
   if (textOf(row.created_by) !== userId) throw inputError('只有原始提交者可以查看原文')
@@ -459,13 +460,13 @@ export async function readAttachment(
   requireId(attachmentId)
   const source = await sourceViewOfNode(core, session, tenantId, userId, sourceId)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT filename, content_type, ciphertext, owner_id FROM memory_attachments
         WHERE id = ${b.add(attachmentId)} AND source_id = ${b.add(sourceId)} AND space_id = ${b.add(source.spaceId)}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   if (textOf(row.owner_id) !== userId && !source.canDelete) throw inputError('没有权限查看该图片')
@@ -501,13 +502,13 @@ async function insertSecret(
   id: string = randomId(),
 ): Promise<string> {
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_secrets (id, source_id, space_id, label, ciphertext, owner_id)
        VALUES (${b.add(id)}, ${b.add(sourceId)}, ${b.add(spaceId)}, ${b.add(label)}, ${b.add(core.vault.sealText(secretPurpose(spaceId, id), value))}, ${b.add(ownerId)})`,
     ),
     b.bindings,
-  )
+  ))
   return id
 }
 
@@ -521,14 +522,14 @@ async function insertAttachment(
 ): Promise<void> {
   const id = randomId()
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_attachments (id, source_id, space_id, owner_id, filename, content_type, size_bytes, sha256, ciphertext, created_at)
        VALUES (${b.add(id)}, ${b.add(sourceId)}, ${b.add(spaceId)}, ${b.add(ownerId)}, ${b.add(image.filename)}, ${b.add(image.contentType)},
                ${b.add(image.bytes.length)}, ${b.add(image.sha256)}, ${b.add(core.vault.seal(`${spaceId}/attachment/${id}`, image.bytes))}, ${b.add(core.now())})`,
     ),
     b.bindings,
-  )
+  ))
 }
 
 async function enqueueTask(
@@ -540,7 +541,7 @@ async function enqueueTask(
   state: 'pending' | 'cancelled' = 'pending',
 ): Promise<void> {
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_tasks (id, space_id, actor_id, state, available_at)
        VALUES (${b.add(sourceId)}, ${b.add(spaceId)}, ${b.add(userId)}, ${b.add(state)}, ${b.add(core.now())})
@@ -548,7 +549,7 @@ async function enqueueTask(
          lease = NULL, lease_until = NULL, worker_id = NULL, result = NULL, error = NULL`,
     ),
     b.bindings,
-  )
+  ))
 }
 
 /**
@@ -570,7 +571,7 @@ async function findDuplicate(
   const template = templateOf(isolate(text).text)
   const b = core.sql.bindings()
   const exclude = except === undefined ? '' : ` AND s.id <> ${b.add(except)}`
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT s.id, s.ciphertext, n.content FROM memory_sources s
          JOIN memory_nodes n ON n.id = s.id
@@ -579,7 +580,7 @@ async function findDuplicate(
         ORDER BY n.updated_at DESC, s.id LIMIT 200`,
     ),
     b.bindings,
-  )
+  ))
   for (const row of rows) {
     if (templateOf(textOf(row.content)) !== template) continue
     const id = textOf(row.id)
@@ -602,7 +603,7 @@ async function linkWikiMentions(
   for (const name of wikiLinksOf(text)) {
     if (name === sourceTitle || name.startsWith('secret:')) continue
     const b = core.sql.bindings()
-    const { rows } = await session.query<{ readonly id: unknown }>(
+    const { rows } = namedResultOf<{ readonly id: unknown }>(await session.sql.rawSql(
       core.sql.sql(
         `SELECT n.id FROM memory_nodes n
           WHERE EXISTS (SELECT 1 FROM memory_ownership o WHERE o.node_id = n.id AND o.space_id = ${b.add(spaceId)})
@@ -610,7 +611,7 @@ async function linkWikiMentions(
           LIMIT 1`,
       ),
       b.bindings,
-    )
+    ))
     const existing = rows[0]
     const concept = existing === undefined
       ? await saveNode(core, session, {
@@ -627,13 +628,13 @@ async function linkWikiMentions(
       evidence: '显式双向链接',
     })
     const e = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `INSERT INTO memory_evidence (node_id, source_id) VALUES (${e.add(concept.id)}, ${e.add(sourceId)})
          ON CONFLICT DO NOTHING`,
       ),
       e.bindings,
-    )
+    ))
   }
 }
 
@@ -659,14 +660,14 @@ async function applyClarification(
   if (label === null) return
   requireId(sourceId)
   const lock = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id FROM memory_tasks WHERE id = ${lock.add(sourceId)} ${core.sql.lock('update')}`,
     ),
     lock.bindings,
-  )
+  ))
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT ciphertext FROM memory_sources
         WHERE id = ${b.add(sourceId)} AND space_id = ${b.add(spaceId)} AND created_by = ${b.add(userId)}
@@ -674,12 +675,12 @@ async function applyClarification(
         ${core.sql.lock('update')}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) return
   const original = core.vault.openText(sourcePurpose(spaceId, sourceId), bytesOf(row.ciphertext))
   const d = core.sql.bindings()
-  await session.query(core.sql.sql(`DELETE FROM memory_secrets WHERE source_id = ${d.add(sourceId)}`), d.bindings)
+  namedResultOf(await session.sql.rawSql(core.sql.sql(`DELETE FROM memory_secrets WHERE source_id = ${d.add(sourceId)}`), d.bindings))
   const secretId = await insertSecret(core, session, spaceId, sourceId, userId, label, original)
   const current = await getNode(core, session, spaceId, sourceId)
   const revised = await saveNode(core, session, {
@@ -698,21 +699,21 @@ async function applyClarification(
     author: 'source',
   })
   const c = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_clarifications (source_id, explanation_id, source_version)
        VALUES (${c.add(sourceId)}, ${c.add(explanationId)}, ${c.add(revised.version)})`,
     ),
     c.bindings,
-  )
+  ))
   const u = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = 'pending', error = NULL, updated_at = ${u.add(core.now())}
         WHERE id = ${u.add(sourceId)}`,
     ),
     u.bindings,
-  )
+  ))
   await enqueueTask(core, session, sourceId, spaceId, userId)
 }
 
@@ -730,14 +731,14 @@ export async function capture(
   await lockSubmissions(core, session, space.id, userId)
   // 幂等查询：占位符必须经过方言翻译（PG 下裸 `?` 会直接语法错误）。
   const e = core.sql.bindings()
-  const existing = await session.query<Record<string, unknown>>(
+  const existing = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id, ciphertext, status FROM memory_sources
         WHERE space_id = ${e.add(space.id)} AND created_by = ${e.add(userId)} AND request_id = ${e.add(request.requestId)}
         ${core.sql.lock('update')}`,
     ),
     e.bindings,
-  )
+  ))
   const row = existing.rows[0]
   if (row !== undefined) {
     if (textOf(row.status) === 'deleted') throw staleRecord()
@@ -785,7 +786,7 @@ export async function capture(
     && shouldRecord(isolated.quarantined ? '' : isolated.text)
   const status = isolated.quarantined ? 'quarantined' : recorded ? 'recorded' : 'pending'
   const b = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_sources (id, space_id, created_by, request_id, reference, ciphertext, status, origin, error, updated_at)
        VALUES (${b.add(node.id)}, ${b.add(space.id)}, ${b.add(userId)}, ${b.add(request.requestId)},
@@ -793,7 +794,7 @@ export async function capture(
                ${b.add(status)}, ${b.add(origin)}, ${b.add(null)}, ${b.add(core.now())})`,
     ),
     b.bindings,
-  )
+  ))
   for (const secret of isolated.secrets) {
     await insertSecret(core, session, space.id, node.id, userId, secret.label, secret.value, secret.id)
   }
@@ -844,15 +845,15 @@ export async function updateSource(
   await lockSubmissions(core, session, space.id, userId)
   // 与后台提交保持相同锁顺序：任务 → 来源 → 内容。
   const lockTask = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(`SELECT id FROM memory_tasks WHERE id = ${lockTask.add(id)} ${core.sql.lock('update')}`),
     lockTask.bindings,
-  )
+  ))
   const lockSource = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(`SELECT id FROM memory_sources WHERE id = ${lockSource.add(id)} ${core.sql.lock('update')}`),
     lockSource.bindings,
-  )
+  ))
   const current = await sourceView(core, session, tenantId, userId, space.id, id)
   if (!current.canEdit) throw inputError('只有原始提交者可以修订来源')
   if (current.version !== version) throw staleRecord()
@@ -877,10 +878,10 @@ export async function updateSource(
   for (const secret of existing) {
     if (referenced.has(secret.id)) continue
     const del = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(`DELETE FROM memory_secrets WHERE id = ${del.add(secret.id)}`),
       del.bindings,
-    )
+    ))
   }
   for (const secret of isolated.secrets) {
     await insertSecret(core, session, space.id, id, userId, secret.label, secret.value, secret.id)
@@ -896,14 +897,14 @@ export async function updateSource(
   }
   await saveNode(core, session, { spaceId: space.id, userId, draft, existingId: id, author: 'source' })
   const u = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET ciphertext = ${u.add(core.vault.sealText(sourcePurpose(space.id, id), text))},
          status = ${u.add(isolated.quarantined ? 'quarantined' : 'pending')}, error = NULL, updated_at = ${u.add(core.now())}
        WHERE id = ${u.add(id)}`,
     ),
     u.bindings,
-  )
+  ))
   await enqueueTask(core, session, id, space.id, userId, isolated.quarantined ? 'cancelled' : 'pending')
   return sourceView(core, session, tenantId, userId, space.id, id)
 }
@@ -916,13 +917,13 @@ async function currentSecrets(
   sourceId: string,
 ): Promise<Array<{ id: string; label: string; value: string }>> {
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id, label, ciphertext FROM memory_secrets
         WHERE space_id = ${b.add(spaceId)} AND source_id = ${b.add(sourceId)} ORDER BY id`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => {
     const id = textOf(row.id)
     return {
@@ -949,22 +950,22 @@ export async function retrySource(
     throw inputError('当前状态不能重试')
   }
   const task = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_tasks SET state = 'pending', attempts = 0, available_at = ${task.add(core.now())},
          lease = NULL, lease_until = NULL, worker_id = NULL, result = NULL, error = NULL
         WHERE id = ${task.add(id)}`,
     ),
     task.bindings,
-  )
+  ))
   const s = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `UPDATE memory_sources SET status = 'pending', error = NULL, updated_at = ${s.add(core.now())}
         WHERE id = ${s.add(id)}`,
     ),
     s.bindings,
-  )
+  ))
   void space
 }
 
@@ -984,10 +985,10 @@ export async function importSource(
     origin: 'import',
   })
   const b = core.sql.bindings()
-  const count = await session.query<{ readonly n: unknown }>(
+  const count = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
     core.sql.sql(`SELECT COUNT(*) AS n FROM memory_evidence WHERE source_id = ${b.add(source.id)}`),
     b.bindings,
-  )
+  ))
   return { source, linkedNodes: numberOf(count.rows[0]?.n) }
 }
 
@@ -1002,10 +1003,10 @@ export async function sourcesOfNode(
   const space = await requireNodeSpace(core, session, tenantId, userId, nodeId, false)
   await getNode(core, session, space.id, nodeId)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(`SELECT source_id FROM memory_evidence WHERE node_id = ${b.add(nodeId)}`),
     b.bindings,
-  )
+  ))
   const out: SourceView[] = []
   for (const row of rows) out.push(await sourceView(core, session, tenantId, userId, space.id, textOf(row.source_id)))
   return out

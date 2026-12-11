@@ -224,7 +224,7 @@ export interface ProfileDuplicates {
 /**
  * 认证服务需要的那部分运行期配置。
  *
- * 只声明真的读到的五项 —— 收窄到这些而不是整个宿主 `RuntimeConfig`，
+ * 只声明真的读到的五项 —— 收窄到这些而不是整个宿主 `Env`，
  * 是为了让「顺手读一个 `API_PREFIX`」在这份签名上直接编译不过。
  */
 export interface AuthTokenConfig {

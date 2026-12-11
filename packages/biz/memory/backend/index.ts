@@ -10,6 +10,10 @@
  * `SQL` 与模型行形状也导出：将来接后台 worker（`memory:compile`）时它要拿同一份
  * `CompilationTask` 类型，而不是自己抄一遍。
  */
+
+// 副作用 import：模块求值期注册 `NOTE_VAULT_KEY`（类型补全在同一文件的 declare module）。
+import './environment.ts'
+
 export { MemoryCore } from './service/memory-core.ts'
 export { MemoryService, type MemoryActor } from './service/memory-service.ts'
 export { MemoryFailure, isMemoryFailure, type MemoryFailureKind } from './service/errors.ts'

@@ -20,7 +20,7 @@ export const HOST_REQUEST_CLIENT_NAME = 'host:request'
  * 实测教训（2026-11-22）：一开始的做法是让宿主**整体替换**
  * `HOST_REQUEST_CLIENT`，结果 6 条请求仍然打到远端域名 ——
  * `ui-kit` 自己的 `features/account/account.ts`、`profileAccount.ts`、
- * `useMenuNavigation.ts` 用的是模块级单例 `@ui-kit/config/axios`，
+ * `useMenuNavigation.ts` 曾使用模块级请求单例，
  * 配置中心读 `/system/app-config` 用 `globalThis.fetch`，
  * 刷新令牌用 `features/account/refresh.mjs` 的默认 `fetcher`。
  * 这三处**都不经过** `HOST_REQUEST_CLIENT`，替换它对它们完全不可见。
@@ -29,6 +29,15 @@ export const HOST_REQUEST_CLIENT_NAME = 'host:request'
  * 解析器取 `fetch`，而策略层一行不改，也就不会出现「两条通路各说各话」。
  */
 export const HOST_NETWORK_FETCH: Token<RequestFetcher> = Symbol.for('zjarlin.http.fetch')
+
+/** 演示模式的数据源端口；实现由独立的系统演示包绑定。 */
+export const HOST_DEMO_TRANSPORT: Token<DemoTransport> = Symbol.for('zjarlin.http.demo')
+
+/** 演示数据传输端口：请求策略只认这一个方法。 */
+export interface DemoTransport {
+  request(method: string, options: RequestOptions): Promise<unknown>
+}
+
 
 /**
  * 与 `fetch` 同形但**只接受字符串 url**。

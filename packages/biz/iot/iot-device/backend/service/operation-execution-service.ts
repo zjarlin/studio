@@ -9,8 +9,8 @@
  * 因此调用方要求等待时用 {@link executeAndWait}，只等协议下发完成，不伪造结果。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { inject, getServiceOptional, Single } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
   AssemblyOperationInput,
@@ -85,7 +85,7 @@ export function executionBudgetOf(
  * `complete()` 要在事务外单独回读一行，走的是池上的参数化执行，不是 builder。
  */
 export interface OperationDbConnection
-  extends Pick<Db, 'dialect' | 'transaction' | 'query'> {}
+  extends Pick<Db, 'dialect' | 'transaction' | 'query' | 'client'> {}
 
 interface Claim {
   readonly id: string
@@ -218,7 +218,7 @@ export class OperationExecutionService {
 
   /** 采集 worker 的立即执行端口；**调用期**解析，理由见 {@link OPERATION_EXECUTOR}。 */
   private get executor(): OperationExecutor | undefined {
-    return resolveService<OperationExecutor>(OPERATION_EXECUTOR)
+    return getServiceOptional<OperationExecutor>(OPERATION_EXECUTOR)
   }
 
   /**
@@ -307,14 +307,14 @@ export class OperationExecutionService {
 
   /** 按主键回读一条操作记录；不存在时抛错，不返回伪造记录。 */
   private async readOperation(id: string): Promise<OperationRecord> {
-    const rows = await this.db.query<Record<string, unknown>>(
+    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
       + `CAST(kind AS TEXT) AS kind, CAST(interaction_key AS TEXT) AS interaction_key, `
       + `CAST(state AS TEXT) AS state, CAST(input AS TEXT) AS input, CAST(result AS TEXT) AS result, `
       + `CAST(created_at AS TEXT) AS created_at, CAST(completed_at AS TEXT) AS completed_at `
       + `FROM iot_operation WHERE CAST(id AS TEXT) = ?`),
       [id],
-    )
+    ))
     const row = rows.rows[0]
     if (row === undefined) throw new Error('操作记录不存在')
     return operationOf(row)
@@ -336,13 +336,13 @@ export class OperationExecutionService {
       : inputJson
 
     return await this.db.transaction(async (session) => {
-      const tenantRow = await session.query<{ readonly tenant_id: unknown }>(
+      const tenantRow = namedResultOf<{ readonly tenant_id: unknown }>(await session.sql.rawSql(
         this.sql('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_node WHERE CAST(id AS TEXT) = ?'),
         [node],
-      )
+      ))
       const tenant = tenantRow.rows[0]?.tenant_id ?? null
       const jsonParam = this.db.dialect() === 'sqlite' ? '?' : '?::jsonb'
-      const inserted = await session.query(
+      const inserted = namedResultOf(await session.sql.rawSql(
         this.sql(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,`
         + `configuration_revision,kind,interaction_key,state,input) `
         + `VALUES (?,?,?,${digestExpr},?,?,?,'PENDING',${jsonParam}) `
@@ -351,8 +351,8 @@ export class OperationExecutionService {
           node, tenant, input.requestKey, digest,
           revision, kind, input.key, inputJson,
         ],
-      )
-      const rows = await session.query<Record<string, unknown>>(
+      ))
+      const rows = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
         this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
         + `(request_digest = ${digestExpr}) AS matches, `
         + `CAST(kind AS TEXT) AS kind, CAST(configuration_revision AS TEXT) AS configuration_revision, `
@@ -361,7 +361,7 @@ export class OperationExecutionService {
         + `CAST(created_at AS TEXT) AS created_at, CAST(completed_at AS TEXT) AS completed_at `
         + `FROM iot_operation WHERE device_node_id = ? AND request_key = ?`),
         [digest, node, input.requestKey],
-      )
+      ))
       const row = rows.rows[0]
       if (row === undefined) throw new Error('操作记录写入失败')
       const record = operationOf(row)
@@ -394,20 +394,20 @@ export class OperationExecutionService {
       // 条件只写 PENDING 时那一句更新会静默落空，回读到的是设备正在执行的
       // 旧状态，而调用方本应看到「校验失败」。与
       // `RuntimeTelemetryStore.completeOperation()` 的两态条件保持一致。
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         this.sql(`UPDATE iot_operation SET state = ?, result = ${jsonParam}, completed_at = ${completedAt} `
         + `WHERE CAST(id AS TEXT) = ? AND state IN (?, ?)`),
         [state, JSON.stringify(result), id, 'PENDING', 'RUNNING'],
-      )
+      ))
     })
-    const rows = await this.db.query<Record<string, unknown>>(
+    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
       + `CAST(kind AS TEXT) AS kind, CAST(interaction_key AS TEXT) AS interaction_key, `
       + `CAST(state AS TEXT) AS state, CAST(input AS TEXT) AS input, CAST(result AS TEXT) AS result, `
       + `CAST(created_at AS TEXT) AS created_at, CAST(completed_at AS TEXT) AS completed_at `
       + `FROM iot_operation WHERE CAST(id AS TEXT) = ?`),
       [id],
-    )
+    ))
     const row = rows.rows[0]
     if (row === undefined) throw new Error('操作记录不存在')
     return operationOf(row)

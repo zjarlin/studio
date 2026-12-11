@@ -140,7 +140,12 @@ export function validateConnection(
         driverId,
         code: runtime.protocol,
       }
-  if (driver !== undefined && driver.code !== protocolCode) {
+  // 存量装配里 driverId / protocolCode 可能还是 `plc4x:s7` / `s7`：
+  // 合并后规范名是 `siemens-s7-200smart`，比较必须走同一份归一，
+  // 否则升级后第一次保存旧连接就会被判成「协议不匹配」。
+  const sameProtocol = (left: string, right: string): boolean =>
+    normalizeProtocolName(left) === normalizeProtocolName(right)
+  if (driver !== undefined && !sameProtocol(driver.code, protocolCode)) {
     throw businessError(400, `驱动未安装或协议不匹配：${connection.name}`)
   }
 

@@ -1,0 +1,41 @@
+{
+  "name": "@zjarlin/ui-form-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "声明式表单功能包：Form、FormDialog、Search、InputPassword、TreeCascader 与接口选项适配器。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./form": "./frontend/form/index.ts",
+    "./form/*": "./frontend/form/*",
+    "./form-create": "./frontend/form-create/index.ts",
+    "./form-create/*": "./frontend/form-create/*",
+    "./form-dialog": "./frontend/form-dialog/FormDialog.vue",
+    "./form-dialog/FormDialog.vue": "./frontend/form-dialog/FormDialog.vue",
+    "./search": "./frontend/search/Search.vue",
+    "./search/Search.vue": "./frontend/search/Search.vue",
+    "./input-password": "./frontend/input-password/InputPassword.vue",
+    "./input-password/InputPassword.vue": "./frontend/input-password/InputPassword.vue",
+    "./tree-cascader": "./frontend/tree-cascader/TreeCascader.vue",
+    "./tree-cascader/TreeCascader.vue": "./frontend/tree-cascader/TreeCascader.vue"
+  },
+  "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
+  "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
+  "peerDependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-editor": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "@zjarlin/ui-uploader": "workspace:*",
+    "@zxcvbn-ts/core": "^4.3.0",
+    "element-plus": "^2.9.0",
+    "lodash-es": "^4.17.21",
+    "vue": "^3.5.0"
+  }
+}

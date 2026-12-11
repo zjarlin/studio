@@ -1,6 +1,6 @@
 // 画布模块的宿主注入点：包本身不依赖宿主 axios / 认证，
 // 任何框架只要能提供 get/post/put/delete 与当前身份即可安装这个模块。
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_NETWORK_FETCH, type RequestFetcher } from '@zjarlin/http/contract'
 import type { Ref } from 'vue'
 import type { CanvasIdentity } from '../host/identity'
@@ -121,7 +121,7 @@ export function canvasHost(): CanvasModuleHost | undefined {
  * ## 所以走**物理那一跳**
  *
  * `HOST_NETWORK_FETCH`（`@zjarlin/http/contract`）是「(url, init) → Response」的端口，
- * 配置中心读运行期配置时走的就是它（`config-center/frontend/client.mjs` 的注释）。
+ * 配置中心读运行期配置时走的就是它（`config-center/frontend/app-config/client.mjs` 的注释）。
  * 这里只多两件事：拼 `apiBase`、带 `Accept: application/json`。
  *
  * **不带令牌与租户头**：文档契约不鉴权（后端旁路在鉴权之前），而带上去会让
@@ -129,7 +129,7 @@ export function canvasHost(): CanvasModuleHost | undefined {
  * `canvasIdentity()`，与 `scan` 里那些要求身份的端点分开。
  */
 export async function fetchOpenApiDocument(): Promise<unknown> {
-  const fetcher = resolveService<RequestFetcher>(HOST_NETWORK_FETCH) ?? globalThis.fetch
+  const fetcher = getServiceOptional<RequestFetcher>(HOST_NETWORK_FETCH) ?? globalThis.fetch
   const base = canvasApiBase().replace(/\/+$/, '')
   const response = await fetcher(`${base}${OPENAPI_DOCS_PATH}`, {
     method: 'GET',

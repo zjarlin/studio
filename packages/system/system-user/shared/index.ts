@@ -1,22 +1,4 @@
 /**
- * 用户端口契约（`HOST_USER` 与 `HostUserProfile` / `HostUserPort`）的**唯一实现**在
- * `@zjarlin/ui-kit/shared/user`：最低使用方是 `@ui-kit/host/user`（页面包读昵称/头像、
- * 改完让顶栏立即刷新）。留在本包会让 `common/ui-kit → system/system-user` 成为上行边
- * （违反「common 不得反向依赖 system」`studio/packages/README.md`），并与另外四条上行边
- * 构成 9 包环（plugin-market ↔ ui-kit ↔ system-dict ↔ system-permission ↔ system-user ↔
- * runtime-crud ↔ online-openapi ↔ layout ↔ system-post）。
- *
- * 这里只做具名转导：既存 `@zjarlin/system-user-ui/shared` 的 import 逐字不变；
- * 绑定实现（`frontend/cordis-plugin.ts`）与页面用的表单模型仍在本包。
- */
-export {
-  HOST_USER,
-  type HostUserProfile,
-  type HostUserStoreLike,
-  type HostUserPort
-} from '@zjarlin/ui-kit/shared/user'
-
-/**
  * 用户权限功能包的共享契约。
  *
  * 这里只放「页面之间、页面与宿主之间必须同形」的东西：
@@ -113,10 +95,7 @@ export abstract class PermissionService {
  * 才是唯一开关），后来的 `f7950a8e` 又把列表开关加回来 —— 于是「列表能改、表单看
  * 不到也改不了」。源码 `hidden` 的定位是**建菜单时的默认值**，不是运行期的唯一开关。
  */
-export type MenuFormModel = Omit<
-  Partial<import('@ui-kit/system-services/system/menu').MenuVO>,
-  'createTime'
->
+export type { MenuFormModel } from './menu.ts'
 
 /** 个人中心展示的账户档案。 */
 export interface Profile {
@@ -137,3 +116,9 @@ export type ProfileChanges = Pick<Profile, 'nickname' | 'email' | 'mobile' | 'se
   avatar: string
   avatarFile?: File | null
 }
+
+export * from './user.ts'
+export * from './dept.ts'
+export * from './role.ts'
+export * from './menu.ts'
+export * from './profile.ts'

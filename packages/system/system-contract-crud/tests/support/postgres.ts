@@ -1,5 +1,5 @@
 /**
- * 用例夹具：一条**真 PostgreSQL** 连接 + 全部迁移 + `grm-db`。
+ * 用例夹具：一条**真 PostgreSQL** 连接 + 全部迁移 + `tgm-ext`。
  *
  * ## 为什么这里不用 sql.js
  *
@@ -33,10 +33,10 @@ import {
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   type NamingOverrides,
-} from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
-import { migratePostgres } from '@zjarlin/system-database/backend'
-import type { MigrationBundle } from '@zjarlin/system-database/backend/types'
+} from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
+import { migratePostgres } from '@zjarlin/flyway-ts/backend'
+import type { MigrationBundle } from '@zjarlin/flyway-ts/backend/types'
 
 const PG_ADMIN = 'postgres'
 const PG_HOST = '127.0.0.1'
@@ -81,7 +81,7 @@ export interface ContractDatabase {
 }
 
 /**
- * 建空库 → 跑全部 PG 迁移 → 装 `grm-db`。
+ * 建空库 → 跑全部 PG 迁移 → 装 `tgm-ext`。
  *
  * 顺序与 `backend-ts/tests/database/support/real-schema.ts` 逐字相同（那是宿主侧
  * 同一件事的既有实现），差别只有库名与「不传 naming」：本包的描述符由
@@ -127,7 +127,7 @@ export async function openContractPostgres(
   //
   // 生产里这两张表由 `registerGrmModels()` 一并注册（它们都在 `SYSTEM_ENTITIES`），
   // 所以夹具也必须建同样的两个模型，否则第一条 `loadContractCrudCatalog()` 就报
-  // `grm-db: 没有名为 "LowcodeRuntimeContract" 的模型。已注册 0 个`。
+  // `tgm-ext: 没有名为 "LowcodeRuntimeContract" 的模型。已注册 0 个`。
   // 建模型**先于** `ready()`：`ready()` 会拿当时的模型集合建一次过滤器快照。
   db.registerModels(CONTRACT_TEST_MODELS_OWNER, STATIC_MODELS)
   await db.ready()
@@ -158,7 +158,7 @@ const STATIC_NAMING: NamingOverrides = namingOverridesOfDescriptors(
   [LowcodeRuntimeContract, DictData].map((entity) => grmModelOf(entity)),
 )
 
-/** 只建库 + 跑迁移，**不装** `grm-db`（给「只查表结构」的用例用）。 */
+/** 只建库 + 跑迁移，**不装** `tgm-ext`（给「只查表结构」的用例用）。 */
 export async function migrateContractDatabase(
   bundle: MigrationBundle,
   database = CONTRACT_DATABASE,

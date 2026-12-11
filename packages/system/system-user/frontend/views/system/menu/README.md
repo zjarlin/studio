@@ -25,9 +25,15 @@
 
 种子与恢复库里根视图的 `parent_id` 是 `NULL`，树选择器用 `0` 表示「主类目」，读接口又把 `0` 归一成
 `parentId: null`（目录同步按 `menu.parent?.id ?: 0L` 处理，两者等价）。`MenuForm` 因此一律走
-[menu-parent.mjs](menu-parent.mjs) 的 `resolveParentId()` 回填与提交：原样回填 `null` 会被路径校验当成
-子视图，根视图（`path` 以 `/` 开头）改名都会报「路径不能以 / 开头」。
+[menu-parent.mjs](menu-parent.mjs) 的 `resolveParentId()` 回填与提交：原样回填 `null` 会让树选择器显示空白，
+提交时也无法把子视图移回「主类目」；旧版路径校验还会把根节点当子视图，根视图（`path` 以 `/` 开头）
+改名都会报「路径不能以 / 开头」。
 
-`menuPathError()` 是同一份纯函数里的校验，规则只有三条：根节点要求 `path` 以 `/` 开头、子视图不允许、
-外部链接（`http(s):` / `mailto:` / `tel:`）与按钮（`type=3`）跳过。用例在
-[menu-parent.test.mjs](menu-parent.test.mjs)，不依赖 Vue / Element Plus。
+`menuPathError()` 是同一份纯函数里的校验，规则只剩两条：根节点要求 `path` 以 `/` 开头，
+外部链接（`http(s):` / `mailto:` / `tel:`）与按钮（`type=3`）跳过。
+
+**子视图允许绝对路径**（`/` 开头）：路由装配与侧栏都把「以 `/` 开头」当成站点根地址
+（`menu-routes.mjs` / `catalog.mjs`），所以「挂在某个目录下、地址仍在站点根」是合法形态。
+旧规则把子视图的 `/` 一律判错，于是同步按声明把页面挂到目录、同时用覆盖保留旧地址时
+（2026-12-08「我的」：`parent=移动端`、`path=/m/me`），这一行在表单里连改名都保存不了。
+用例在 [menu-parent.test.mjs](../../../../tests/menu-parent.test.mjs)，不依赖 Vue / Element Plus。

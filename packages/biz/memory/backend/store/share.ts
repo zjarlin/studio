@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 匿名分享：一条来源一个令牌，只读、无登录、无秘密。
  *
@@ -70,19 +71,19 @@ export async function createShare(
   if (!Number.isFinite(expiresAt)) throw inputError('分享有效期无效')
   await requireNodeSpace(core, session, tenantId, userId, id, true)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT space_id, status FROM memory_sources WHERE id = ${b.add(id)} ${core.sql.lock('update')}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined || textOf(row.status) === 'deleted') throw missingRecord()
   if (textOf(row.status) === 'quarantined') throw inputError('保密暂存内容不能分享')
   const spaceId = textOf(row.space_id)
   const token = randomShareToken()
   const w = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_shares (source_id, token, space_id, created_by, created_at, expires_at)
        VALUES (${w.add(id)}, ${w.add(token)}, ${w.add(spaceId)}, ${w.add(userId)}, ${w.add(createdAt)}, ${w.add(expiresAt)})
@@ -90,7 +91,7 @@ export async function createShare(
          created_by = excluded.created_by, created_at = excluded.created_at, expires_at = excluded.expires_at`,
     ),
     w.bindings,
-  )
+  ))
   return { path: sharePathOf(token), expiresAt }
 }
 
@@ -104,13 +105,13 @@ export async function getShare(
 ): Promise<ShareLink | null> {
   await requireNodeSpace(core, session, tenantId, userId, id, true)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT token, expires_at FROM memory_shares
         WHERE source_id = ${b.add(id)} AND expires_at > ${b.add(core.now())}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) return null
   return { path: sharePathOf(textOf(row.token)), expiresAt: Number(row.expires_at) }
@@ -125,7 +126,7 @@ export async function revokeShare(
 ): Promise<void> {
   await requireNodeSpace(core, session, tenantId, userId, id, true)
   const b = core.sql.bindings()
-  await session.query(core.sql.sql(`DELETE FROM memory_shares WHERE source_id = ${b.add(id)}`), b.bindings)
+  namedResultOf(await session.sql.rawSql(core.sql.sql(`DELETE FROM memory_shares WHERE source_id = ${b.add(id)}`), b.bindings))
 }
 
 export interface SharedPage {
@@ -147,14 +148,14 @@ export async function renderSharedPage(
 ): Promise<SharedPage> {
   if (!isShareToken(token)) return { found: false, expired: false, html: notFoundPage() }
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT sh.source_id, sh.space_id, sh.expires_at, s.status
          FROM memory_shares sh JOIN memory_sources s ON s.id = sh.source_id
         WHERE sh.token = ${b.add(token)}`,
     ),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) return { found: false, expired: false, html: notFoundPage() }
   const expiresAt = Number(row.expires_at)
@@ -166,12 +167,12 @@ export async function renderSharedPage(
   const sourceId = textOf(row.source_id)
   const spaceId = textOf(row.space_id)
   const n = core.sql.bindings()
-  const node = await session.query<Record<string, unknown>>(
+  const node = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT n.title, n.content, n.updated_at FROM memory_nodes n WHERE n.id = ${n.add(sourceId)}`,
     ),
     n.bindings,
-  )
+  ))
   const content = textOf(node.rows[0]?.content)
   const title = textOf(node.rows[0]?.title).trim() || '未命名笔记'
   const updatedAt = Number(node.rows[0]?.updated_at ?? 0)
@@ -190,14 +191,14 @@ async function sharedImages(
   sourceId: string,
 ): Promise<Array<{ filename: string; dataUrl: string }>> {
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id, filename, content_type, ciphertext FROM memory_attachments
         WHERE space_id = ${b.add(spaceId)} AND source_id = ${b.add(sourceId)}
         ORDER BY created_at, id`,
     ),
     b.bindings,
-  )
+  ))
   const out: Array<{ filename: string; dataUrl: string }> = []
   for (const row of rows) {
     const id = textOf(row.id)

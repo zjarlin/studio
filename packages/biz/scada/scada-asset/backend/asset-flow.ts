@@ -51,8 +51,8 @@
  *
  * 照抄。改成 404 会让「标识写错」与「这条端点不存在」在前端看来一样。
  */
-import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
-import { inject, resolveService, Single } from '@zjarlin/cordis-ext/backend'
+import { optionalText } from '@zjarlin/scalar-kit/shared'
+import { inject, getServiceOptional, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   analyzeAssetReferences,
@@ -60,7 +60,7 @@ import {
   functionDefinitions,
   scriptReferences,
 } from '@zjarlin/scada-evaluator/assets.mjs'
-import { run as runScriptSource } from '@zjarlin/scada-evaluator/script.mjs'
+import { run } from '@zjarlin/scada-evaluator/script.mjs'
 import type {
   ScadaAssetView,
   ScadaFlowRunLog,
@@ -94,7 +94,7 @@ export class ScadaFlowService {
   constructor(@inject(ScadaAssetService) private readonly assets: ScadaAssetService) {}
 
   private get telemetry(): ScadaTelemetryLatest | undefined {
-    return resolveService(TELEMETRY_LATEST)
+    return getServiceOptional(TELEMETRY_LATEST)
   }
 
   /**
@@ -404,7 +404,7 @@ export class ScadaFlowService {
     for (const reading of readings) {
       resolved[reading.code] = reading.value
     }
-    const outcome = runScriptSource(source, {
+    const outcome = run(source, {
       // 先铺求值出来的位号值，再铺调用方给的表 —— 与 runner 的 `{...resolved, ...supplied}`
       // 同一个优先级：**调用方传的赢**。
       variables: { ...resolved, ...values },
@@ -467,7 +467,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * 会让「填了个空输出名」悄悄变成「写进 `value`」—— 两个都不对，但后者更难查。
  * 要「空白也算没有」的四处（`required()` 与两个 `isNullOrBlank()`）各自显式 trim。
  */
-const textOf = optionalTextOf
+const textOf = optionalText
 
 /** `required(config, name)`：`节点配置缺少 X`。 */
 function requiredConfig(config: Readonly<Record<string, unknown>>, name: string): string {

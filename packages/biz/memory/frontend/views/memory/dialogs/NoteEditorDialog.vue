@@ -12,7 +12,7 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type AttachmentDraft } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { appendImages, MAX_IMAGES } from '../public'
 import { publicText } from '../public'
 import { MarkdownView } from '../components/public'

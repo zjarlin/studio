@@ -18,9 +18,9 @@
 ## 真实入口与依赖
 
 本包未发布，以仓库路径 `packages/system/system-user` 和 workspace 依赖使用。前端半边导出
-`@zjarlin/system-user-ui/shared`（`HOST_USER` / `HostUserPort`）与 `./cordis-plugin`；页面统一走
-`resolveSystemServices()`，从 `@ui-kit/system-services/system/**` 只允许 `import type` 与纯常量。
-`@zjarlin/ui-kit` 与 `@ui-kit/system-services/services` 都是 `peerDependencies` 且标了 `optional`
+`@zjarlin/system-user-ui/shared` 中的 `UserService` / `DeptService` / `RoleService` / `MenuService` /
+`UserProfileService` 与 `./di`；页面统一 `useService(XxxService)`。`@zjarlin/ui-kit` 与
+`@zjarlin/navigation` 是 `peerDependencies` 且标了 `optional`
 （**不要**挪进 `dependencies`）。后端半边的 `routeKey` 三者不同（`/system/menu` / `/system/dept` /
 `/system/role`），**不要合并**：合了之后任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
 
@@ -98,14 +98,15 @@
   `parentId` 真过滤、报错名是 `id` 而不是参数名。写在一份实现里必然一半对不上。
 - **互斥跟着方言走，不在服务里分支方言。** `DatabaseMenuCatalogLock` 只转发
   `Db.tryLock(key, block)`：PostgreSQL 上是会话级 advisory lock（跨进程），sql.js 上是按
-  **库句柄**分的进程内键集合。想改锁的行为去 `grm-db` 的驱动，不要在本包加第二份实现，
+  **库句柄**分的进程内键集合。想改锁的行为去 `tgm-ext` 的驱动，不要在本包加第二份实现，
   也不要在 `service.ts` 里写 `if (dialect === 'postgres')`。
   - 为什么必须绑专属会话：会话级 advisory lock 挂在**连接**上。在 `transaction()` 里另发一条
     `pg_try_advisory_lock` 会把锁留在归还池的那条连接上 —— 第一次成功、之后永久拿不到。
   - 为什么是「拿不到就 `null`」而不是排队：同步要整表读写，等待会把一次并发变成长事务排队；
     用户可见行为是 `菜单目录正在同步，请重试`（400），这是契约不是实现细节。
   - `MENU_CATALOG_LOCK` token 留着的唯一用途是用例绑一把「永远占用」的假锁验证 400 分支；
-    **实现只有一个**。
+    **实现只有一个**（`DatabaseMenuCatalogLock`，`@Single(MENU_CATALOG_LOCK)` +
+    `@inject(GRM_DB)` 自己登记，宿主不再 `new`）。
 - **`component` / `componentName` 永远取源码**，人工覆盖在这两列上没有意义（改了也访问不到）。
 - **声明里消失的菜单只停用，不删。** 有子菜单的重复行也不动——只删授权不删菜单会留下
   点不开的空壳，连带删子树等于替用户做了他没要求的破坏。

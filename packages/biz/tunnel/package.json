@@ -12,7 +12,8 @@
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./environment": "./backend/environment.ts"
   },
   "files": [
     "package.json",
@@ -29,26 +30,36 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@elysiajs/eden": "^1.4.9",
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/system-dbx-ui": "workspace:*",
-    "@elysiajs/eden": "^1.4.9",
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "@zjarlin/http": "workspace:*",
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*"
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
-    "vue": { "optional": true },
-    "element-plus": { "optional": true },
-    "@zjarlin/ui-kit": { "optional": true },
-    "@zjarlin/plugin-market": { "optional": true }
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/plugin-market": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

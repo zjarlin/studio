@@ -34,7 +34,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { descriptorOfModelNamed, type Db } from '@zjarlin/grm-db/backend'
+import { descriptorOfModelNamed, type Db } from '@zjarlin/tgm-ext/backend'
 
 /** 校验阶段，与 Kotlin `LowcodeValidationPhase` 逐字对应。 */
 export type LowcodeValidationPhase = 'CREATE' | 'UPSERT' | 'UPDATE'
@@ -86,9 +86,9 @@ export interface LowcodeModelContract {
  *
  * ## 为什么不是 `{ manager(): EntityManager }`
  *
- * 那个形状把本包焊在 TypeORM 上：后端正在把 ORM 统一到 ts-grm（`grm-db` 的 `Db`），
- * 而 `Db` 上**没有** `manager()`（见 `grm-db/backend/index.ts` 的公开面）。
- * 保留 TypeORM 形状的后果是每迁一个写侧包，都要给 `grm-db` 造一个假的
+ * 那个形状把本包焊在 TypeORM 上：后端正在把 ORM 统一到 ts-grm（`tgm-ext` 的 `Db`），
+ * 而 `Db` 上**没有** `manager()`（见 `tgm-ext/backend/index.ts` 的公开面）。
+ * 保留 TypeORM 形状的后果是每迁一个写侧包，都要给 `tgm-ext` 造一个假的
  * `manager()` 兼容面 —— 那等于把「已经决定要删掉的那个 ORM」再加一层壳。
  *
  * 收成「一个方法」还顺带解决了另一个问题：本包要的其实只是一列文本
@@ -98,7 +98,7 @@ export interface LowcodeModelContract {
  *
  * | 来源 | 实现 | 用在 |
  * | --- | --- | --- |
- * | `grm-db` 的 `Db` | {@link grmContractSource} | 全部功能包（五个写侧都已迁到 ts-grm） |
+ * | `tgm-ext` 的 `Db` | {@link grmContractSource} | 全部功能包（五个写侧都已迁到 ts-grm） |
  *
  * 迁移期这里还并存过一份 `typeormContractSource`（走 `platform-db` 的
  * `EntityManager`）。它随「部门 / 菜单 / 租户三包的写侧迁到 ts-grm」一起删掉了：
@@ -181,7 +181,7 @@ export function modelContractKey(modelCode: string): string {
 }
 
 /**
- * 契约来源：**ts-grm**（`@zjarlin/grm-db` 的 `Db`）。
+ * 契约来源：**ts-grm**（`@zjarlin/tgm-ext` 的 `Db`）。
  *
  * ## 为什么走 `db.queries()` 而不是 `db.view()` + `db.reads()`
  *

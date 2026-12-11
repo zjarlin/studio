@@ -24,7 +24,7 @@
  * 被测缺陷之一就是「sql.js 把 19 位雪花号舍成 double」，而 `bun:sqlite` 走的是
  * SQLite 的 64 位整数路径，那个事实根本不会发生。`sql.js` 是浏览器形态的真宿主。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -33,7 +33,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
@@ -241,11 +241,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
       sqlJsDatabase: raw,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),

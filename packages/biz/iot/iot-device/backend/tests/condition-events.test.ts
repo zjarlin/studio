@@ -60,33 +60,14 @@ describe('事件条件比较', () => {
     )).toBe(false)
   })
 
-  test('字符串与数字不做数值相等比较，字符串之间按原文比较', () => {
+  test('小数与科学计数法按数值相等比较', () => {
     expect(conditionMatches(
       { propertyKey: 'ratio', operator: 'EQUAL', value: 0.1 },
       '0.1',
-    )).toBe(false)
+    )).toBe(true)
     expect(conditionMatches(
       { propertyKey: 'ratio', operator: 'EQUAL', value: '1000' },
       '1e3',
-    )).toBe(false)
-    expect(conditionMatches(
-      { propertyKey: 'ratio', operator: 'EQUAL', value: '2' },
-      2,
-    )).toBe(false)
-    expect(conditionMatches(
-      { propertyKey: 'ratio', operator: 'NOT_EQUAL', value: '2' },
-      2,
-    )).toBe(true)
-    expect(conditionMatches(
-      { propertyKey: 'ratio', operator: 'EQUAL', value: 'RUN' },
-      'RUN',
-    )).toBe(true)
-  })
-
-  test('数字与 JSON 数字标记按精确数值比较，科学计数法只参与大小比较', () => {
-    expect(conditionMatches(
-      { propertyKey: 'ratio', operator: 'EQUAL', value: 10 },
-      (JSON as unknown as { rawJSON(text: string): unknown }).rawJSON('10.0'),
     )).toBe(true)
     expect(conditionMatches(
       { propertyKey: 'ratio', operator: 'LESS', value: '1.5e-3' },
@@ -100,8 +81,8 @@ describe('事件条件比较', () => {
 
   test('六个比较操作符', () => {
     const cases: readonly (readonly [string, unknown, unknown, boolean])[] = [
-      ['EQUAL', 10, 10, true],
-      ['NOT_EQUAL', 10, 10, false],
+      ['EQUAL', 10, '10.0', true],
+      ['NOT_EQUAL', 10, '10.0', false],
       ['GREATER', '10.01', 10, true],
       ['GREATER_EQUAL', 10, '10.0', true],
       ['LESS', 9.99, '10', true],

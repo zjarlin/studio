@@ -9,7 +9,7 @@
  * POST /system/post/create
  *   → parsePostBody（Jackson 口径的强转）
  *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:post
- *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`grm-db` 的 save 一族）
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`tgm-ext` 的 save 一族）
  *   → writeView（modifiedEntity 的形状）
  * ```
  *
@@ -64,7 +64,7 @@
  * 而它不会报错 —— 用户详情页会显示一个点不开的岗位标签。
  *
  * 中间表是**复合主键**（`user_id + post_id`），ts-grm 的 `model()` 只收一个 `idKey`
- * 所以它建不出模型（见 `grm-db/backend/model.ts` 的拒绝分支）。因此这一步不走
+ * 所以它建不出模型（见 `tgm-ext/backend/model.ts` 的拒绝分支）。因此这一步不走
  * `saveModel`，走 `db.deletesIn()` —— 那条端口只读**描述符**，129 张表全覆盖，
  * 条件仍写属性名（`postId`），列名由命名策略给。
  *
@@ -85,8 +85,8 @@
  */
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   dateTimeText,
   grmContractSource,
@@ -101,7 +101,7 @@ import {
   optionalInt,
   validateModelValues,
 } from '@zjarlin/system-api/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 // 写响应形状属于**模型**（与 Kotlin `generated/dto` 同职责）：它只描述
 // 「`modifiedEntity` 能长什么样」，不含任何写库逻辑。
 import type { PostWriteView } from '../model/post-model.ts'
@@ -174,7 +174,7 @@ export class PostWriteService {
     const userId = auditOf(context)
     const contract = await this.contracts.requireModel(POST_MODEL_CODE)
     validate('CREATE', contract, parsed.scalars)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     const id = parsed.id ?? legacyIdGenerator.next()
     return await this.db.transaction(async (session) => {
       const save = saveModelOnSession(this.db, session)
@@ -214,7 +214,7 @@ export class PostWriteService {
     const userId = auditOf(context)
     const contract = await this.contracts.requireModel(POST_MODEL_CODE)
     validate('UPSERT', contract, parsed.scalars)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     return await this.db.transaction(async (session) => {
       const save = saveModelOnSession(this.db, session)
       const model = this.db.modelNamed(POST_MODEL)
@@ -285,7 +285,7 @@ export class PostWriteService {
     if (parsed.id === null) {
       throw new Error('更新岗位时缺少主键，无法执行 UPDATE_ONLY')
     }
-    const now = currentTimestamp()
+    const now = nowUtcText()
     return await this.db.transaction(async (session) => {
       const save = saveModelOnSession(this.db, session)
       const result = await save(
@@ -346,7 +346,7 @@ export class PostWriteService {
       return 0
     }
     const contract = await this.contracts.requireModel(POST_MODEL_CODE)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     return await this.db.transaction(async (session) => {
       const save = saveModelOnSession(this.db, session)
       const model = this.db.modelNamed(POST_MODEL)
@@ -442,7 +442,7 @@ export class PostWriteService {
     id: string,
   ): Promise<{ readonly id: string; readonly createTime: string } | undefined> {
     // 投影只要两列，且 `id` 由描述符的 `bigint` 自动 `cast(… as text)`
-    // （见 `grm-db/backend/text.ts`）—— 19 位编号裸投影在两种方言上都会舍入。
+    // （见 `tgm-ext/backend/text.ts`）—— 19 位编号裸投影在两种方言上都会舍入。
     //
     // `createTime` 必须过 `dateTimeText()`：PostgreSQL 把 `timestamp` 交成 `Date`
     // （`Tue Jan 05 2021 17:03:48 GMT+0800`），sql.js 交回原样 TEXT。

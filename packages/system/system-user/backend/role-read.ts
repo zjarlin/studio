@@ -62,7 +62,7 @@ import {
   type FieldFilter,
   type QueryOrder,
   type QueryPort,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   type EntityFilterSpec,
   type EntityFilterScalar,
@@ -85,9 +85,9 @@ const COMMON_STATUS_DICT = 'common_status'
  * `system_role` 的读侧**模型属性名**投影。
  *
  * 写属性名（驼峰）而不是列名：列名由命名策略给，功能包不复制一份命名规则
- * （`grm-db/backend/filter.ts` 文件头）。编号列也不再手写 `CAST`：描述符把
+ * （`tgm-ext/backend/filter.ts` 文件头）。编号列也不再手写 `CAST`：描述符把
  * `id` / `tenantId` 声明成 `bigint`，`db.queries()` 会自动投影成
- * `cast(… as text)`（见 `grm-db/backend/text.ts`）—— 裸投影在 `pg` 上会把 19 位
+ * `cast(… as text)`（见 `tgm-ext/backend/text.ts`）—— 裸投影在 `pg` 上会把 19 位
  * 编号舍成 `...000`，两种方言因此在 SQL 侧就给出同一份精确原文。
  *
  * `dataScopeDeptIds` 原样取回（PG 是 `jsonb` → 驱动交回 JS 数组；sql.js 是 TEXT
@@ -145,9 +145,9 @@ const ROLE_ORDER_BY_ID_DESC: readonly QueryOrder[] = [{ property: 'id', directio
 /**
  * 三张表的**模型名**（`db.queries()` / `db.selects()` 的口径，不是表名）。
  *
- * 用模型名而不是 import 那几个实体常量：本包只依赖 `grm-db` 的端口
+ * 用模型名而不是 import 那几个实体常量：本包只依赖 `tgm-ext` 的端口
  * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
- * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单 ——
+ * 名字打错会在第一次查询时报 `tgm-ext: 没有名为 "X" 的模型` 并列出已注册清单 ——
  * 可诊断的失败，比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。
  */
 const ROLE_MODEL = 'SystemRole'
@@ -496,7 +496,7 @@ export class RoleReadService {
    * 实测 `?code=SUPER_ADMIN` 与 `?code=super` 都回 `['1']`。
    *
    * `createTime` 是**闭区间**、两侧各自可选：只给起点是「>= 起点」，只给终点是
-   * 「<= 终点」。用 `gte` / `lte` 两条判据而不是让这里拼谓词：`grm-db` 的文件头
+   * 「<= 终点」。用 `gte` / `lte` 两条判据而不是让这里拼谓词：`tgm-ext` 的文件头
    * 把「怎么拼谓词」收在那一处，功能包只写属性名与判据。
    */
   private pageFilters(

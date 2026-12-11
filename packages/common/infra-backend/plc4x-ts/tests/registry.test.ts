@@ -108,7 +108,7 @@ describe("驱动注册表：同名栈", () => {
 })
 
 describe("内置驱动清单", () => {
-  test("15 个协议名齐全，且与插件能力声明一致", () => {
+  test("14 个协议名齐全，且与插件能力声明一致", () => {
     const protocols = BUILTIN_DRIVERS.map((item) => item.protocol)
     expect([...protocols].sort()).toEqual([
       "ge-srtp",
@@ -124,7 +124,6 @@ describe("内置驱动清单", () => {
       "modbus-udp",
       "omron-fins-tcp",
       "omron-fins-udp",
-      "siemens-s7",
       "siemens-s7-200smart",
     ])
   })

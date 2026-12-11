@@ -7,7 +7,7 @@
  * 这样用例可以直接 `new MemoryCore({ db, vault: Vault.of('test') })`，
  * 不必启动 Cordis 容器。
  */
-import type { DbDialect } from '@zjarlin/grm-db/backend'
+import type { Dialect } from '@zjarlin/tgm-ext/backend'
 import type { MemoryDb, MemorySql, MemorySession } from '../sql.ts'
 import { memorySql } from '../sql.ts'
 import type { Vault } from '../cipher.ts'
@@ -36,7 +36,7 @@ export function createCore(options: CoreOptions): Core {
 }
 
 export { memorySql }
-export type { DbDialect, MemoryDb, MemorySession }
+export type { Dialect, MemoryDb, MemorySession }
 
 /** 布尔列的读数归一：PG 回 `true/false`，sql.js 回 `1/0`。 */
 export function boolOf(value: unknown): boolean {

@@ -53,7 +53,7 @@ import type {
 } from '../../shared/assembly.ts'
 import { businessError, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import {
   ASSEMBLY_BODY_SHAPE_ERROR,
   assemblyBodyShapeError,
@@ -198,7 +198,7 @@ export class AssemblyRoutes {
     @inject(AssemblyWriteService) private readonly write: AssemblyWriteService,
     @inject(OperationExecutionService) private readonly operations: OperationExecutionService,
     @inject(ThingDescriptionService) private readonly descriptions: ThingDescriptionService,
-    @inject(GRM_DB) private readonly db: Pick<Db, 'connection'>,
+    @inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>,
   ) {
     this.deviceRouteApp = this.define('device', DEVICE_ROUTE_KEY)
     this.productRouteApp = this.define('product', PRODUCT_ROUTE_KEY)

@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { onResolverChange, getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { parseDictDataList } from '../shared/dict-data.mjs'
 import { HOST_DICT, type HostDictPort } from '../shared/index.ts'
 
@@ -131,10 +131,10 @@ export const useDictStore = (): DictStoreLike => ({
  * 没有绑定时是空操作：字典并非启动的硬前提（`DICT_TYPE` 的枚举值仍能用），
  * 抛错只会让整页白屏。
  */
-let port: HostDictPort | undefined = resolveService(HOST_DICT)
+let port: HostDictPort | undefined = getServiceOptional(HOST_DICT)
 
 onResolverChange(() => {
-  port = resolveService(HOST_DICT)
+  port = getServiceOptional(HOST_DICT)
 })
 
 export const loadDictOptions = async (): Promise<void> => {

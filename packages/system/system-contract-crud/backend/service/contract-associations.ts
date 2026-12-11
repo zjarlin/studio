@@ -33,7 +33,7 @@
  * 判据在 `declaration.ts` 的 `ASSOCIATION_SCOPE`（逐表显式声明，不按列名推）。
  */
 
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import type { ContractCrudSpec } from '../model/contract-spec.ts'
 import {
   ASSOCIATION_MODELS,

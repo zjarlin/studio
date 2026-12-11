@@ -16,7 +16,7 @@ import { diagnostic } from './diagnostics/error.ts'
  * ## 为什么是规划器，不是迁移引擎
  *
  * 上游 `ts-grm-migrate` 的 `dev` / `deploy` 自带一套执行与记账（`_migrations` 表、
- * 自己的锁、自己的事务边界）。本仓已经有 `@zjarlin/system-database` 那一套
+ * 自己的锁、自己的事务边界）。本仓已经有 `@zjarlin/flyway-ts` 那一套
  * Flyway 兼容引擎在跑（425 条历史、`flyway_schema_history` 已在线上），
  * 再造第二套就变成「同一个库两本账」—— 出问题时先要判断「哪本账是准的」。
  *
@@ -28,7 +28,7 @@ import { diagnostic } from './diagnostics/error.ts'
  *   数据库 ──introspect──▶ 现状 Schema ─┘
  * ```
  *
- * 产出直接写成 Flyway 命名的 `.sql`，交给既有的 `bundle-migrations` + `system-database`
+ * 产出直接写成 Flyway 命名的 `.sql`，交给既有的 `bundle-migrations` + `flyway-ts`
  * 执行与记账。不新增历史表、不新增锁、不新增事务语义。
  *
  * ## 与上游语义的三处差异（这是 fork 的全部理由）

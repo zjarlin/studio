@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   businessError,

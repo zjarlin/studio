@@ -72,7 +72,7 @@ await ctx.plc.close(line.id)
    比一条 400 难查一个数量级。读存量数据时才用宽容入口 `createFromConnectionString()`
    （把未实现的键收进 `ignored` 并打 warn 日志）。
 3. **日志与回显只用 `connection.uri`**（已打码），或自己调 `redactPlcUri()`。凭据按 PLC4X 惯例放在
-   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 15 个现场总线协议
+   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 14 个现场总线协议
    全部 `false`，写了会得到「不接受认证参数」的明确报错。
    被接受的凭据会随 `PlcSessionContext.auth` 进握手，**不**留在 `uri` 里；
    扁平入口的 `auth: { username, password, token }` 与 URI query 完全同义（同一条校验、同一份打码）。
@@ -81,7 +81,7 @@ await ctx.plc.close(line.id)
 
 | 写法 | 例子 | 用途 |
 | --- | --- | --- |
-| 规范式 | `siemens-s7://10.0.0.5:102?rack=0&slot=1` | 新代码一律用它；传输由驱动 `transportKind` 决定 |
+| 规范式 | `siemens-s7-200smart://10.0.0.5:102?rack=0&slot=1&model=S1200` | 新代码一律用它；传输由驱动 `transportKind` 决定 |
 | 存量式 | `s7:cotp://10.0.0.5:102?cotp.remote-rack=0` | Kotlin 时期存进数据库的连接串，`createFromConnectionString()` 读 |
 
 入口串上还有两条**必须**认的边界，都有用例守着（`tests/uri-entry.test.ts`）：
@@ -232,7 +232,7 @@ interface PlcSample<T> {
 
 ## 协议与传输
 
-下表由 `backend/drivers/*.ts` 的实际注册项导出（15 个），不是设计稿。
+下表由 `backend/drivers/*.ts` 的实际注册项导出（14 个），不是设计稿。
 「单帧上限」是驱动 `capabilities.maxBytesPerRequest`，连接层按它切段。
 
 | protocol                | 传输 | 默认端口 | 默认字节序 | 单帧上限            | 连接参数（URI query）                    | 说明                                |
@@ -243,8 +243,7 @@ interface PlcSample<T> {
 | `modbus-rtu-over-tcp`   | TCP  | 502      | CDAB       | 240 B               | `unit-id`                                | TCP 上跑 RTU 帧                     |
 | `modbus-ascii`          | 串口 | —        | CDAB       | 240 B               | 同 `modbus-rtu`                          | ASCII 帧 + LRC                      |
 | `modbus-ascii-over-tcp` | TCP  | 502      | CDAB       | 240 B               | `unit-id`                                | TCP 上跑 ASCII 帧                   |
-| `siemens-s7`            | TCP  | 102      | ABCD       | 222 B               | `rack`、`slot`、`pdu-size`               | S7comm / ISO-on-TCP，默认机型 S1200 |
-| `siemens-s7-200smart`   | TCP  | 102      | ABCD       | 222 B               | `rack`、`slot`、`pdu-size`               | 同上，默认机型 S200Smart            |
+| `siemens-s7-200smart`   | TCP  | 102      | ABCD       | 222 B               | `rack`、`slot`、`model`、`pdu-size`      | S7comm / ISO-on-TCP；`model` 选 S200Smart（缺省）/ S1200 / S1500 / S300 / S400 |
 | `melsec-mc-tcp`         | TCP  | 6000     | CDAB       | 960 B（480 字）     | `station`、`network-no`、`pc-no`、`module-io`、`module-station`、`monitor-timer` | MC 3E 二进制 |
 | `melsec-mc-udp`         | UDP  | 6000     | CDAB       | 960 B               | 同上                                     | MC 3E 二进制                        |
 | `melsec-mc-ascii-tcp`   | TCP  | 6000     | CDAB       | 960 B               | 同上                                     | MC 3E ASCII                         |
@@ -259,7 +258,7 @@ interface PlcSample<T> {
 `reconnect`。每个驱动实际接受哪些键由它自己的 `connectionParameters` 声明，`parsePlcUri()` 的报错
 `detail.accepted` 列的就是这份清单（`transportParametersOf()` 与 `CONNECTION_PARAMETERS` 也在其中）。
 
-**例外：有些协议把这两项钉死了，界面不该给下拉。** `siemens-s7` / `siemens-s7-200smart` 声明
+**例外：有些协议把这两项钉死了，界面不该给下拉。** `siemens-s7-200smart` 声明
 `connectionParameterExclusions: ["zero-based", "byte-order"]` —— `parseSiemensAddress()` 恒按零基
 字节地址解析（`%DB1.DBW0` 的第 0 字节），线上恒为大端 `ABCD`，两项都改不动。URI 侧仍然照旧接受
 这两个键（老连接串不会因为这次收敛读不出来），受影响的是**界面目录**
@@ -269,15 +268,15 @@ interface PlcSample<T> {
 
 ### 协议族：界面上的「族 → 系列」两级
 
-15 个协议里有 8 对只差一个后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
-`siemens-s7` / `siemens-s7-200smart`、`melsec-mc-tcp` / `melsec-mc-ascii-tcp` …）。
+14 个协议里有 7 对只差一个后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
+`modbus-ascii` / `modbus-ascii-over-tcp`、`melsec-mc-tcp` / `melsec-mc-ascii-tcp` …）。
 平铺成一张下拉时，选错档位的症状不是报错，而是「连不上 / 握手协商失败 / 读到错位数据」，
 所以界面按**协议族 → 系列**两级选择。族表住在本包的 `shared/protocol-families.ts`：
 
 | 族 id | 标题 | 成员 |
 | --- | --- | --- |
 | `modbus` | Modbus | `modbus-tcp` / `-udp` / `-rtu` / `-rtu-over-tcp` / `-ascii` / `-ascii-over-tcp` |
-| `siemens` | Siemens S7 | `siemens-s7`（1200/1500/300/400）、`siemens-s7-200smart` |
+| `siemens` | Siemens S7 | `siemens-s7-200smart`（机型由连接参数 `model` 选） |
 | `melsec` | Mitsubishi MC | `melsec-mc-{tcp,udp}`（3E binary）、`melsec-mc-ascii-{tcp,udp}`（3E ASCII） |
 | `omron` | Omron FINS | `omron-fins-tcp`、`omron-fins-udp` |
 | `ge` | GE SRTP | `ge-srtp` |
@@ -285,9 +284,9 @@ interface PlcSample<T> {
 - `PLC_PROTOCOL_FAMILIES` 只回答「谁和谁同一族、界面先列谁」，**不是第二份协议清单**：
   协议是否存在仍由 `PLC_PROTOCOLS` 回答，两者闭合由 `tests/protocol-families.test.ts` 钉住
   （少一个成员＝这个协议在界面上根本选不到）。
-- `series` 是第二列的**显示名**，不是协议名：`siemens-s7` 那一行写
-  「S7-1200 / 1500 / 300 / 400」，因为驱动内部按机型解释 PDU 与字符串头。
-  落库、拼 URI、查驱动永远只认 `protocol`。
+- `series` 是第二列的**显示名**，不是协议名：S7 那一行写
+  「S7-200 SMART / 1200 / 1500 / 300 / 400」，因为驱动内部按连接参数 `model`
+  （或逐点 `model=…;` 前缀）解释 PDU 与字符串头。落库、拼 URI、查驱动永远只认 `protocol`。
 - 归一只有 `normalizeProtocolName()` 一份：`protocolFamilyOf("plc4x:s7")`、`"S7-200SMART"`、
   `"melsec"` 都能落回族与系列，页面不要再写别名表。
 - `groupByProtocolFamily(items, identify, { otherLabel })` 给页面做投影：族顺序固定、空族丢弃、
@@ -302,7 +301,7 @@ URI 示例（串口是「没有 authority」的三斜杠；Windows 设备名也�
 
 ```
 modbus-tcp://10.0.0.5:502?unit-id=1
-siemens-s7://10.0.0.5:102?rack=0&slot=1
+siemens-s7-200smart://10.0.0.5:102?rack=0&slot=1&model=S1200
 melsec-mc-tcp://10.0.0.5:6000?network-no=0&pc-no=0xFF&station=1
 omron-fins-tcp://10.0.0.5:9600?station=1&client-node=10
 ge-srtp://10.0.0.5:18245
@@ -310,7 +309,7 @@ modbus-rtu:///dev/ttyUSB0?baud-rate=9600&parity=even&unit-id=1
 modbus-rtu://COM3?baud-rate=19200          # Windows：`///COM3` 等价
 ```
 
-- 全部 15 个驱动都声明 `read` / `write` / `bitRead` / `bitWrite` 四项能力；
+- 全部 14 个驱动都声明 `read` / `write` / `bitRead` / `bitWrite` 四项能力；
   驱动内部仍会按区拒掉不合法的组合（例：GE 的 `R` / `AI` / `AQ` 只能按字访问）。
 - 默认端口只是「不填 `port` 时的取值」，两个串口驱动没有默认端口。
 - 单帧上限是**手册/经验值**：S7 的 222 B 取的是老 CPU（300/200 Smart）PDU 240 减报文头的保守值，
@@ -486,7 +485,7 @@ import { convertPlc4xAddress, plc4xPointTag } from "@zjarlin/plc4x-ts/shared"
 convertPlc4xAddress("holding-register:419:REAL{unit-id: 7, byte-order: 'LITTLE_ENDIAN'}", "modbus-tcp")
 // → { address: "s=7;format=DCBA;holding:418", dataType: "float", length: 1, dataFormat: "DCBA" }
 
-convertPlc4xAddress("%DB1.DBW0:INT", "siemens-s7")
+convertPlc4xAddress("%DB1.DBW0:INT", "siemens-s7-200smart")
 // → { address: "DB1.0", dataType: "int16", length: 1 }
 
 plc4xPointTag({ id: "read:flow", address: "holding-register:1:INT", protocol: "modbus-tcp" })
@@ -500,7 +499,7 @@ plc4xPointTag({ id: "read:flow", address: "holding-register:1:INT", protocol: "m
 
 三条纪律：
 
-1. **协议名必须是规范名**（`siemens-s7` 而不是 `s7`）。平台写法归一是
+1. **协议名必须是规范名**（`siemens-s7-200smart` 而不是 `s7`）。平台写法归一是
    `normalizeProtocolName()` 的职责，这里不猜第二遍。
 2. **方向要显式给**（`"read"` / `"write"`）。输入区与离散输入读得到、写不了，
    换算在写入方向要直接拒绝，而不是等到设备返回异常码。
@@ -568,6 +567,8 @@ modbusReferenceOf(0, "holding-register", "modicon") // → 40001（只用于显�
   所以同一份协议代码能跑 TCP、UDP、串口和测试假传输。
 - 一条连接上的所有往返串行（`AsyncLock`）：PLC 的一问一答不允许并发，并发会让事务号串台。
 - 依赖：`@deepseek-ai/cordis`（服务与插件生命周期）、`zod`（配置与点表校验）。串口另装 `serialport`。
+  日志是**本包自己的函数端口**（`PlcLogger`，四档 + 消息 + 结构化明细），不依赖任何日志库：
+  宿主用自己的 logger 适配一次即可（`plc.onLog = (level, message, detail) => …`）。
 
 ## 现场排障
 
@@ -718,7 +719,7 @@ studio/packages/common/infra-backend/plc4x-ts/
 │   ├── serialport.d.ts     # 可选 peer 依赖的最小类型声明（没装 serialport 也能编译）
 │   ├── debug/index.ts      # TraceTransport / hexDump / probeTcp（现场排障）
 │   └── drivers/
-│       ├── index.ts        # BUILTIN_DRIVERS（15 个）
+│       ├── index.ts        # BUILTIN_DRIVERS（14 个）
 │       ├── modbus/         # address.ts / framing.ts / session.ts / index.ts
 │       ├── siemens.ts      # S7comm（含 200 Smart）
 │       ├── melsec.ts       # MC 3E（二进制 / ASCII × TCP / UDP）

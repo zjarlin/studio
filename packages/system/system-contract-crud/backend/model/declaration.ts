@@ -23,7 +23,7 @@
  * ## 两层结构
  *
  * ```
- * associationDescriptors()   → 登记进 grm-db 的 ModelDescriptor[]（描述符名带 ContractView 前缀）
+ * associationDescriptors()   → 登记进 tgm-ext 的 ModelDescriptor[]（描述符名带 ContractView 前缀）
  * <target>ViewOf(row, …)     → 库里一行 → 响应里的嵌套对象（键序 + 有值才出）
  * ```
  *
@@ -32,7 +32,7 @@
  * `updater` / `creator` **有列但没有键** —— 光有列集合推不出这个。
  */
 
-import type { DescriptorColumn, ModelDescriptor } from '@zjarlin/grm-db/backend'
+import type { DescriptorColumn, ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 import type { TableColumn } from '../service/contract-schema.ts'
 import { legacyDateText } from '@zjarlin/system-api/backend'
 import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
@@ -213,7 +213,7 @@ export const ASSOCIATION_SCOPE: Readonly<Record<string, {
 }
 
 /**
- * 关联目标表的静态描述符（纯数据，登记进 `grm-db`）。
+ * 关联目标表的静态描述符（纯数据，登记进 `tgm-ext`）。
  *
  * 十一个都**不建模型**：它们要么是复合主键（两张中间表 + 设备分类映射），要么
  * 与本包的主表一样走「按描述符读」（`db.selects()`）。登记描述符而不是建模型，

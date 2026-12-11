@@ -1,4 +1,4 @@
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
 import {
@@ -7,12 +7,12 @@ import {
   splitModelsOfDescriptors,
   type DbDriver,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   assertFixtureSchema,
   fixtureSchemaName,
   withFixtureSearchPath,
-} from '@zjarlin/grm-db/fixture-schema'
+} from '@zjarlin/tgm-ext/fixture-schema'
 import { SCADA_ASSET_ENTITIES } from '../../backend/index.ts'
 import type { ScadaAssetView, ScadaPageRelease } from '../../shared/index.ts'
 
@@ -320,19 +320,18 @@ export interface ScadaDatabase {
  * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
  *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃
  *    （`system-post` 的夹具注释里踩过同一次）。
  *
- * 第 5 点：端口在构造时就对描述符校验投影属性名（`grm-db/backend/query.ts`），
+ * 第 5 点：端口在构造时就对描述符校验投影属性名（`tgm-ext/backend/query.ts`），
  * 所以建表必须在第一次 `db.queries()` 之前 —— 本函数返回时两者都已完成。
  */
 export async function openScadaSqlite(): Promise<ScadaDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
       sqlJsDatabase: raw,
       naming: namingOverridesOfDescriptors(SCADA_DESCRIPTORS),
@@ -357,7 +356,7 @@ export async function openScadaSqlite(): Promise<ScadaDatabase> {
 /**
  * PostgreSQL 夹具（`TS_PG_URL` 门控由调用方决定）。
  *
- * `postgresDriver` 由**调用方**注入，不在这里静态 import：`grm-db` 的根入口不含
+ * `postgresDriver` 由**调用方**注入，不在这里静态 import：`tgm-ext` 的根入口不含
  * `pg`（那会让浏览器产物整片失败），本夹具照装配层的同一方式显式注册驱动。
  *
  * ## 它跑在自己的 schema 里，因为清单里有**生产表名**
@@ -365,7 +364,7 @@ export async function openScadaSqlite(): Promise<ScadaDatabase> {
  * `iot_node` / `iot_device` / `iot_scada_asset` 在真库里都是生产表（`iot_scada_asset`
  * 有 778 行真数据）。这份夹具与它们同 schema（`public`）时，「把 `TS_PG_URL` 指到
  * 真库跑测试」就等于删生产表 —— 2026-12-03 另一个包已经这么删过两次。隔离的做法
- * 与那两条判据在 `@zjarlin/grm-db/fixture-schema`，**只写一份**。
+ * 与那两条判据在 `@zjarlin/tgm-ext/fixture-schema`，**只写一份**。
  *
  * 为什么 `scada-asset` 也需要它：本包唯一一处**只有 PG 才执行**的逻辑是
  * `lockAggregate()`（SQLite 直接 return，因为桌面宿主是单连接单实例）。

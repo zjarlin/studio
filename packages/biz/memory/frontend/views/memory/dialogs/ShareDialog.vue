@@ -8,7 +8,8 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type ShareLink } from '@zjarlin/memory-ui/shared'
-import { appConfig, useMessage } from '@ui-kit/host'
+import { appConfig } from '@zjarlin/config-center/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { formatTime } from '../public'
 import { shareUrl } from '../public'
 

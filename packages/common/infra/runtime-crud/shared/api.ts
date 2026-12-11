@@ -11,8 +11,10 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
+  ContractFormService,
   RuntimeCrudService,
   RuntimeRegistrationService,
+  type ContractFormOption,
   type MetadataDocument,
   type RegistrableTable,
   type RegistrationDraft,
@@ -24,6 +26,28 @@ import {
 } from './index.ts'
 
 const endpoint = (code: string, action: string) => `/runtime-crud/${encodeURIComponent(code)}/${action}`
+
+/**
+ * 契约表单元数据的 HTTP 实现。
+ *
+ * 只发一条 GET：字段来自 `lowcode_runtime_contract` 的 `route_config.properties`，
+ * 由后端 `formOptionOf()` 投影成 Avue option。页面因此不再抄字段表 —— `id` /
+ * 审计列 / 必填 / 长度 / 顺序都跟着契约走。
+ */
+@Single(ContractFormService)
+export class HttpContractFormService extends ContractFormService {
+  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    super()
+  }
+
+  formOption(modelCode: string) {
+    return this.request.get<ContractFormOption>({
+      url: '/system/contract/form-option',
+      mode: 'api',
+      params: { modelCode },
+    })
+  }
+}
 
 @Single(RuntimeCrudService)
 export class HttpRuntimeCrudService extends RuntimeCrudService {
@@ -54,6 +78,24 @@ export class HttpRuntimeCrudService extends RuntimeCrudService {
 
   async remove(code: string, id: unknown) {
     await this.request.delete({ url: endpoint(code, 'delete'), mode: 'api', params: { id } })
+  }
+
+  /**
+   * 登记里 `option.writePath` 指向的业务端点。
+   *
+   * 路径由 `controller.mjs` 的 `writePathOf()` 归一并替换 `{id}`；这里只按动词
+   * 发请求，不再拼 URL。`DELETE` 的路径已经带了 `?id=`，不再另传 `params`。
+   */
+  async writeByPath(method: 'POST' | 'PUT' | 'DELETE', path: string, data?: Row) {
+    if (method === 'DELETE') {
+      await this.request.delete({ url: path, mode: 'api' })
+      return
+    }
+    if (method === 'PUT') {
+      await this.request.put({ url: path, mode: 'api', data })
+      return
+    }
+    await this.request.post({ url: path, mode: 'api', data })
   }
 
   /**

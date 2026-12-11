@@ -1,5 +1,7 @@
 # ui-kit 按功能拆包（最小可用功能包）
 
+> 实施状态（2026-12-11）：已完成。`ui-ports`、`ui-theme`、`ui-icon`、`ui-overlay`、`ui-data-view`、`ui-form-kit`、`ui-uploader`、`ui-editor`、`ui-map-picker`、`ui-compose` 已落地；导航展示控件归 `@zjarlin/navigation`，`ui-kit` 只保留 Element Plus/端口装配与全局类型。当前验收见宿主规格 [ui-kit-feature-split](../../../docs/features/ui-kit-feature-split/README.md)。下文的旧批次、旧包名（如 `ui-transport`/`ui-demo-seed`）保留为历史分析，不代表当前目录结构。
+
 负责人：@owner-frontend。规格：[ui-kit-package-split.feature](./ui-kit-package-split.feature)。
 工具口径：`codegraph`（`codegraph-cli@0.1.0`，bin `codemap`）建索引 + 逐文件说明符扫描，两者结论一致。
 

@@ -12,7 +12,7 @@
 // 根节点若是 `v-if` 的注释或 fragment，Vue 会报「Extraneous non-props attributes」
 // 并且 class 静默丢失。
 import { Moon, Sunny } from '@element-plus/icons-vue'
-import { settings } from '@ui-kit/host/config'
+import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/messages'
 </script>
 

@@ -6,11 +6,11 @@
  * 退化成手写 SQL；指向真实类型则「多了一个入口就多了一把刀」在类型层面立刻可见。
  *
  * 这份文件里除了连接表面与三个行形状之外**没有数据库词汇**：行形状的键是**模型
- * 属性名**（`dictType` / `colorType` / `key`），不是列名。列名由 `grm-db` 的命名
+ * 属性名**（`dictType` / `colorType` / `key`），不是列名。列名由 `tgm-ext` 的命名
  * 策略给（`SystemConfig.key → config_key` 是全域唯一那条例外，写在
  * `entity-model/entities.ts` 的声明里，不该在业务包里再抄一遍）。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { WriteViewOf } from './model/write-view.ts'
 
@@ -46,7 +46,7 @@ export type FoundationDbConnection = Pick<
  * `yyyy-MM-dd HH:mm:ss`。
  *
  * `id` / `updater` / `creator` 是 `bigint`：`db.queries()` 对 `bigint` 属性自动
- * 投影成 `cast(<列> as text)`（见 `grm-db/backend/text.ts`），所以这里拿到的一定是
+ * 投影成 `cast(<列> as text)`（见 `tgm-ext/backend/text.ts`），所以这里拿到的一定是
  * **精确十进制字符串**。迁移前那些 `CAST(d.id AS TEXT)` 手写投影连同理由一起删掉了，
  * 端口按描述符统一做，读侧与 `db.view()` 同一口径。
  */

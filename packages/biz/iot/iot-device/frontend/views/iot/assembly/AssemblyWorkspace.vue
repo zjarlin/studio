@@ -1,34 +1,71 @@
 <template>
     <section v-loading="context.busy.value || saving" class="assembly-workspace">
-        <div v-if="section !== 'history'" class="assembly-toolbar">
-            <div>
-                <el-tag :type="config?.enabled ? 'success' : 'info'">{{
-                    config?.enabled
-                        ? '采集已启用'
-                        : context.kind === 'product'
-                            ? '产品模板'
-                    : '设备草稿 / 已停用'
-                    }}</el-tag>
-                <span v-if="dirty" class="unsaved">有未保存的修改</span>
+        <header v-if="section !== 'history'" class="assembly-toolbar">
+            <div class="status">
+                <el-tag
+                    :type="config?.enabled ? 'success' : 'info'"
+                    effect="light"
+                    round
+                    size="small"
+                >
+                    {{
+                        config?.enabled
+                            ? t('iotAssembly.statusEnabled')
+                            : context.kind === 'product'
+                              ? t('iotAssembly.statusProductTemplate')
+                              : t('iotAssembly.statusDraft')
+                    }}
+                </el-tag>
+                <span v-if="dirty" class="unsaved">
+                    <el-icon class="unsaved-icon"><EditPen /></el-icon>
+                    {{ t('iotAssembly.unsavedChanges') }}
+                </span>
             </div>
             <div class="assembly-actions">
-                <el-button v-if="section !== 'observations'" @click="reload">重新加载</el-button>
-                <el-button v-if="section !== 'observations'" type="primary" @click="save(false)">保存配置</el-button>
+                <el-button v-if="section !== 'observations'" :icon="Refresh" @click="reload">
+                    {{ t('iotAssembly.reloadPanel') }}
+                </el-button>
+                <el-button
+                    v-if="section !== 'observations'"
+                    type="primary"
+                    :icon="Check"
+                    :loading="saving"
+                    @click="save(false)"
+                >
+                    {{ t('iotAssembly.saveConfiguration') }}
+                </el-button>
                 <template v-if="context.kind === 'device'">
-                    <el-button v-if="!config?.enabled" type="success" :disabled="dirty || saving"
-                        @click="save(true)">启用采集</el-button>
-                    <el-button v-else type="danger" plain @click="stop">停止采集</el-button>
+                    <el-button
+                        v-if="!config?.enabled"
+                        type="success"
+                        :icon="VideoPlay"
+                        :disabled="dirty || saving"
+                        @click="save(true)"
+                        >{{ t('iotAssembly.enableCollection') }}</el-button
+                    >
+                    <el-button v-else type="danger" plain :icon="VideoPause" @click="stop">
+                        {{ t('iotAssembly.stopCollection') }}
+                    </el-button>
                 </template>
             </div>
-        </div>
-        <el-alert v-if="saveError" :title="saveError" type="error" :closable="false" class="save-error" />
+        </header>
+        <el-alert
+            v-if="saveError"
+            :title="saveError"
+            type="error"
+            :closable="false"
+            show-icon
+            class="save-error"
+        />
         <component v-if="config" :is="panels[section]" ref="panelRef" :context="context" />
     </section>
 </template>
 <script setup lang="ts">
-import type { WorkspaceOwner } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
+import type { WorkspaceOwner } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
+import { Check, EditPen, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import AssemblyAccess from './access/AssemblyAccess.vue'
 import ComponentAssembly from './components/ComponentAssembly.vue'
 import AssemblyActions from './control/AssemblyActions.vue'
@@ -46,8 +83,12 @@ const panels = {
     observations: AssemblyObservations,
     history: AssemblyHistory
 }
-const props = defineProps<{ owner: WorkspaceOwner; section: keyof typeof panels }>()
+const props = defineProps<{
+    owner: WorkspaceOwner
+    section: keyof typeof panels
+}>()
 const emit = defineEmits<{ refresh: [] }>()
+const { t } = useI18n()
 const context = useAssembly(props.owner)
 const panelRef = ref<{
     beforeLeave?: () => Promise<boolean>
@@ -72,7 +113,7 @@ async function save(enable: boolean) {
         // 同一入口先校验，再保存装配与接入；旧接口尚不提供跨聚合事务。
         await context.save(enable || !!config.value?.enabled)
         if ((await panelRef.value?.save?.()) === false) return
-        ElMessage.success('配置已保存')
+        ElMessage.success(t('iotAssembly.saved'))
     } catch (cause) {
         saveError.value = cause instanceof Error ? cause.message : String(cause)
     } finally {
@@ -81,13 +122,19 @@ async function save(enable: boolean) {
 }
 async function stop() {
     await context.stop()
-    ElMessage.success('已停止采集')
+    ElMessage.success(t('iotAssembly.stopped'))
 }
 async function reload() {
     if ((await panelRef.value?.beforeLeave?.()) === false) return
     if (dirty.value) {
         try {
-            await ElMessageBox.confirm('重新加载会放弃未保存的修改。', '重新加载')
+            await ElMessageBox.confirm(
+                t('iotAssembly.reloadConfirm'),
+                t('iotAssembly.reloadPanel'),
+                {
+                    type: 'warning'
+                }
+            )
         } catch {
             return
         }
@@ -99,9 +146,9 @@ async function beforeLeave() {
     if ((await panelRef.value?.beforeLeave?.()) === false) return false
     if (!dirty.value) return true
     try {
-        await ElMessageBox.confirm('此页有未保存的配置，离开会放弃修改。', '未保存的配置', {
-            confirmButtonText: '放弃并离开',
-            cancelButtonText: '继续编辑',
+        await ElMessageBox.confirm(t('iotAssembly.leaveConfirm'), t('iotAssembly.leaveTitle'), {
+            confirmButtonText: t('iotAssembly.leaveDiscard'),
+            cancelButtonText: t('iotAssembly.leaveKeep'),
             type: 'warning'
         })
         return true
@@ -114,28 +161,57 @@ onMounted(context.load)
 </script>
 <style scoped>
 .assembly-workspace {
+    display: grid;
+    gap: 16px;
     min-height: 480px;
 }
 
-.assembly-toolbar,
-.assembly-actions {
+.assembly-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+    padding: 10px 14px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 12px;
+    background: var(--el-bg-color);
 }
 
-.assembly-toolbar {
-    margin-bottom: 20px;
+.status,
+.assembly-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 .unsaved {
-    margin-left: 12px;
-    color: var(--el-color-warning);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--el-color-warning-dark-2);
+    background: var(--el-color-warning-light-9);
+}
+
+.unsaved-icon {
+    font-size: 13px;
 }
 
 .save-error {
-    margin-bottom: 16px;
+    margin: 0;
+}
+
+@media (max-width: 767.9px) {
+    .assembly-toolbar {
+        align-items: stretch;
+    }
+
+    .assembly-actions :deep(.el-button) {
+        flex: 1 1 auto;
+    }
 }
 </style>

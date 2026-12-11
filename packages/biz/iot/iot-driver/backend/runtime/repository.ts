@@ -22,7 +22,7 @@
  * 时间列用 `CURRENT_TIMESTAMP` 由库赋值，避免 `new Date()` 被 pg 按 UTC 序列化后
  * 在东八区机器上差 8 小时。
  */
-import { placeholderOf, type Db } from '@zjarlin/grm-db/backend'
+import { placeholderOf, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import type { RuntimeDriverDescriptor } from '../../shared/runtime-driver.ts'
 import { parseStoredDescriptor } from './descriptor.ts'
 
@@ -35,7 +35,7 @@ const TABLE = 'iot_driver_source'
  * 收窄到 `connection`：它只读写一张表，签名上出现 `writes` / `models` / `transaction`
  * 就等于给下一次「顺手加个事务」留了口子（本表的写入都是单语句原子操作，不需要事务）。
  */
-export type DriverSourceDbPort = Pick<Db, 'connection'>
+export type DriverSourceDbPort = Pick<Db, 'connection' | 'client'>
 
 /** 一行（未解析声明）。读侧唯一的原始形状。 */
 export interface DriverSourceRow {
@@ -128,21 +128,21 @@ function rowOf(raw: Record<string, unknown>): DriverSourceRow {
 
 const COLUMNS = 'id, protocol, name, source, descriptor, enabled, version, hash, create_time, update_time'
 
-/** 全部行，按协议升序（矩阵的稳定顺序；运行期行之间没有用户可排的字段）。 */
+/** 全部行，按协议升序（页面再按族与运行期优先重排；运行期行之间没有用户可排的字段）。 */
 export async function listDriverSourceRows(db: DriverSourceDbPort): Promise<DriverSourceRow[]> {
-  const { rows } = await db.connection().query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await db.client().rawSql(
     `SELECT ${COLUMNS} FROM ${TABLE} ORDER BY protocol ASC, id ASC`,
-  )
+  ))
   return rows.map(rowOf)
 }
 
 /** 按 id 取一行；不存在回 `null`。 */
 export async function findDriverSourceRow(db: DriverSourceDbPort, id: string): Promise<DriverSourceRow | null> {
   const p = slots(db)
-  const { rows } = await db.connection().query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await db.client().rawSql(
     `SELECT ${COLUMNS} FROM ${TABLE} WHERE id = ${p(1)}`,
     [id],
-  )
+  ))
   const first = rows[0]
   return first === undefined ? null : rowOf(first)
 }
@@ -153,19 +153,19 @@ export async function findDriverSourceRowByProtocol(
   protocol: string,
 ): Promise<DriverSourceRow | null> {
   const p = slots(db)
-  const { rows } = await db.connection().query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await db.client().rawSql(
     `SELECT ${COLUMNS} FROM ${TABLE} WHERE protocol = ${p(1)}`,
     [protocol],
-  )
+  ))
   const first = rows[0]
   return first === undefined ? null : rowOf(first)
 }
 
 /** 启用行，按协议升序。worker 的启动输入。 */
 export async function listEnabledDriverSourceRows(db: DriverSourceDbPort): Promise<DriverSourceRow[]> {
-  const { rows } = await db.connection().query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await db.client().rawSql(
     `SELECT ${COLUMNS} FROM ${TABLE} WHERE enabled <> 0 ORDER BY protocol ASC, id ASC`,
-  )
+  ))
   return rows.map(rowOf)
 }
 
@@ -206,7 +206,7 @@ export async function loadEnabledDriverSources(db: DriverSourceDbPort): Promise<
  * 宽松版：坏声明**跳过**，其余照常返回。
  *
  * 请求侧目录只需要「哪些协议现在可被选择 / 匹配」，一条落库 JSON 损坏不应让
- * 组件下拉或整次装配保存 500。坏行仍会出现在驱动矩阵里并带 `validationError`，
+ * 组件下拉或整次装配保存 500。坏行仍会出现在驱动运行时阵列里并带 `validationError`，
  * 运维有明确的修复入口；采集 worker 则用严格版，不能静默少装一条。
  */
 export async function loadEnabledDriverSourcesLenient(db: DriverSourceDbPort): Promise<EnabledDriverSource[]> {
@@ -225,7 +225,7 @@ export async function loadEnabledDriverSourcesLenient(db: DriverSourceDbPort): P
         hash: row.hash,
       })
     } catch {
-      // 坏行由矩阵页的 validationError 单独暴露；这里保留其它可用协议。
+      // 坏行由驱动运行时页的 validationError 单独暴露；这里保留其它可用协议。
     }
   }
   return sources
@@ -243,11 +243,11 @@ export async function loadEnabledDriverSourcesLenient(db: DriverSourceDbPort): P
  */
 export async function insertDriverSource(db: DriverSourceDbPort, input: NewDriverSource): Promise<void> {
   const p = slots(db)
-  await db.connection().query(
+  namedResultOf(await db.client().rawSql(
     `INSERT INTO ${TABLE} (id, protocol, name, source, descriptor, enabled, version, hash, create_time, update_time)`
     + ` VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, 0, 1, ${p(6)}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
     [input.id, input.protocol, input.name, input.source, input.descriptor, input.hash],
-  )
+  ))
 }
 
 /**
@@ -265,17 +265,17 @@ export async function updateDriverSourceRow(
 ): Promise<number> {
   const p = slots(db)
   const result = input.sourceChanged
-    ? await db.connection().query(
+    ? namedResultOf(await db.client().rawSql(
       `UPDATE ${TABLE} SET name = ${p(1)}, protocol = ${p(2)}, source = ${p(3)}, descriptor = ${p(4)},`
       + ` hash = ${p(5)}, enabled = 0, version = version + 1, update_time = CURRENT_TIMESTAMP`
       + ` WHERE id = ${p(6)} AND version = ${p(7)}`,
       [input.name, input.protocol, input.source, input.descriptor, input.hash, input.id, input.expectedVersion],
-    )
-    : await db.connection().query(
+    ))
+    : namedResultOf(await db.client().rawSql(
       `UPDATE ${TABLE} SET name = ${p(1)}, protocol = ${p(2)}, descriptor = ${p(3)}, update_time = CURRENT_TIMESTAMP`
       + ` WHERE id = ${p(4)} AND version = ${p(5)}`,
       [input.name, input.protocol, input.descriptor, input.id, input.expectedVersion],
-    )
+    ))
   return result.rowCount
 }
 
@@ -292,20 +292,20 @@ export async function setDriverSourceEnabled(
   expectedVersion: number,
 ): Promise<number> {
   const p = slots(db)
-  const result = await db.connection().query(
+  const result = namedResultOf(await db.client().rawSql(
     `UPDATE ${TABLE} SET enabled = ${p(1)}, update_time = CURRENT_TIMESTAMP`
     + ` WHERE id = ${p(2)} AND version = ${p(3)}`,
     [enabled ? 1 : 0, id, expectedVersion],
-  )
+  ))
   return result.rowCount
 }
 
 /** 删除一行；返回受影响行数。启用行的拒绝在 service 里判（它要先读原因）。 */
 export async function deleteDriverSourceRow(db: DriverSourceDbPort, id: string): Promise<number> {
   const p = slots(db)
-  const result = await db.connection().query(
+  const result = namedResultOf(await db.client().rawSql(
     `DELETE FROM ${TABLE} WHERE id = ${p(1)}`,
     [id],
-  )
+  ))
   return result.rowCount
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "浏览器会话、租户身份与 Cordis 认证插件；`backend/` 是认证编排、持久化与旧协议路由（Elysia）。",
+  "description": "浏览器会话、账号编排、个人资料、请求策略与认证插件；backend/ 是认证服务端实现。",
   "files": [
     "package.json",
     "README.md",
@@ -22,33 +22,43 @@
     "./backend": "./backend/index.ts",
     "./bun-password": "./backend/bun-password.ts",
     "./controllers": "./backend/controllers.ts",
-    "./permission": "./frontend/permission.ts"
+    "./permission": "./frontend/permission.ts",
+    "./environment": "./backend/environment.ts",
+    "./account": "./frontend/account/account.ts",
+    "./account/profile": "./frontend/account/profile.ts",
+    "./account/session-refresh": "./frontend/account/session-refresh.mjs",
+    "./account/profile-upload": "./frontend/account/profile-upload.mjs"
   },
   "dependencies": {
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
     "@zjarlin/system-sms-ui": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",
-    "jose": "6.3.0"
+    "jose": "6.3.0",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "vue": "^3.5.0",
-    "@zjarlin/ui-foundation": "workspace:*"
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/platform-logger": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "@types/sql.js": "1.16.1",
     "@zjarlin/entity-model": "workspace:*",
     "pg": "8.23.1",
-    "sql.js": "1.17.0",
     "typescript": "6.0.3"
   },
   "scripts": {
@@ -59,9 +69,6 @@
     "@deepseek-ai/cordis": {
       "optional": true
     },
-    "@zjarlin/config-center": {
-      "optional": true
-    },
     "@zjarlin/cordis-ext": {
       "optional": true
     },
@@ -69,6 +76,21 @@
       "optional": true
     },
     "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/http": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/platform-http-contract": {
+      "optional": true
+    },
+    "@zjarlin/platform-logger": {
+      "optional": true
+    },
+    "element-plus": {
       "optional": true
     }
   }

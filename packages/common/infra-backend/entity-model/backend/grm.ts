@@ -18,10 +18,10 @@ import { allTraits, type ColumnSpec } from "./traits.ts"
  *
  * 一旦在这里 `import { model } from "@ts-grm/core"`，`@zjarlin/entity-model` 就
  * 同时依赖 TypeORM 与 ts-grm —— 迁移完成后还得记得把 TypeORM 那一半删掉，
- * 而「忘了删」的表现是包体翻倍而不是报错。输出纯数据则相反：调用方（`grm-db`
+ * 而「忘了删」的表现是包体翻倍而不是报错。输出纯数据则相反：调用方（`tgm-ext`
  * 的 `modelOfDescriptor`）自己决定用哪个库去消费它，本包不背这个选择。
  *
- * 这是「**按形状交付，不按包交付**」：`GrmModelDescriptor` 与 `grm-db` 的 `ModelDescriptor` 结构逐字相同，
+ * 这是「**按形状交付，不按包交付**」：`GrmModelDescriptor` 与 `tgm-ext` 的 `ModelDescriptor` 结构逐字相同，
  * 所以两者之间不需要任何适配代码，也不需要实体包依赖 db 包（那是反向依赖）。
  *
  * ## trait 展开成什么
@@ -47,7 +47,7 @@ export interface GrmModelDescriptor {
 /**
  * 一列的声明。
  *
- * 键集合与字段名逐字对齐 `@zjarlin/grm-db` 的 `DescriptorColumn`：两个包各自声明
+ * 键集合与字段名逐字对齐 `@zjarlin/tgm-ext` 的 `DescriptorColumn`：两个包各自声明
  * 自己的形状，靠**结构**匹配而不是靠互相 import。改一处名字会让另一处的赋值报
  * TS2322，而不会静默少一列。
  */
@@ -58,7 +58,7 @@ export interface GrmDescriptorColumn {
   readonly nullable?: boolean
   readonly primary?: boolean
   readonly default?: string | number | boolean
-  /** 读侧当文本取（`cast(<列> as text)`）。逐字对齐 `grm-db` 的同名位。 */
+  /** 读侧当文本取（`cast(<列> as text)`）。逐字对齐 `tgm-ext` 的同名位。 */
   readonly readAs?: "text"
 }
 

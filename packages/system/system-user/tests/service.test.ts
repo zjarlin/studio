@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { query, type DatabaseHandle } from './support/grm.ts'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
@@ -560,9 +560,14 @@ describe('空库首次同步', () => {
     expect(declared.rows[0]!.visible).toBe(0)
   })
 
-  test('同组件且末段也相同的旧行仍按冲突报错，不静默二选一', async () => {
+  test('同一地址的两条旧行仍按冲突报错，不静默二选一', async () => {
     const { db, service } = await harness()
-    await insertMenu(db, { id: 21, name: '旧页 A', path: 'published', component: 'scada/published/index', parentId: 7 })
+    // 两条旧行都必须**解析成同一个完整地址**：一条靠父目录拼出 `scada/published`，
+    // 另一条直接写绝对路径。只把 path 都写成 `published` 但父级悬空，会让其中一条
+    // 解析成空串，按现行判据（`matchesLegacyPage` 要求 rowUrl 非空）就不算同址 ——
+    // 那样测的就不是「同址冲突」，而是一条认不到的同组件行。
+    await insertMenu(db, { id: 9000000000020, name: '组态', type: 1, path: '/scada', component: '' })
+    await insertMenu(db, { id: 21, name: '旧页 A', path: 'published', component: 'scada/published/index', parentId: 9000000000020 })
     await insertMenu(db, { id: 22, name: '旧页 B', path: '/scada/published', component: 'scada/published/index', parentId: 7 })
     await expect(service.synchronize(catalogOf([
       directory('directory:/scada', '组态', '/scada', null),
@@ -571,7 +576,9 @@ describe('空库首次同步', () => {
         packageName: '@example/scada',
         name: '已发布页面',
         component: 'scada/published/index',
-        path: 'scada/published',
+        // 父级是 `/scada` 目录，页面自己的相对路径只写末段 `published`：
+        // 两条旧行解析出的完整地址都必须是 `scada/published`，冲突才是真的同址冲突。
+        path: 'published',
         parentMetaId: 'directory:/scada',
       }),
     ], ['@example/scada']))).rejects.toThrow('菜单声明匹配到多个旧菜单')
@@ -778,6 +785,124 @@ describe('人工覆盖的持久化形状', () => {
     const metadata = await readMetadata(db)
     expect(metadata.length).toBe(3)
     expect(metadata.every((row) => row.active === false)).toBe(true)
+  })
+})
+
+describe('显式隐藏的菜单：库里的 path 存在性优先于组件名', () => {
+  test('声明显式隐藏、同地址旧行换了组件名时，认领旧行并保持隐藏', async () => {
+    const { db, service } = await harness()
+    // 旧行的组件名已经对不上（页面重新实现过、或种子写的是旧组件），但地址就是
+    // 用户收藏与菜单声明的身份。显式隐藏的页面必须先按地址认领，否则同步会新建
+    // 一条 visible 默认 true 的行，管理员关掉的入口在每次重启后复活。
+    await insertMenu(db, {
+      id: 33, name: '个人中心', path: '/profile', component: 'legacy/profile/index', visible: true,
+    })
+    const hiddenProfile = declaration({
+      metaId: '@example/items:profile',
+      name: '个人中心',
+      component: 'scada/profile/index',
+      path: '/profile',
+      visible: false,
+    })
+    expect(await service.synchronize(catalogOf([hiddenProfile]))).toBe(1)
+
+    const row = await readMenu(db, 33)
+    expect(row?.component).toBe('scada/profile/index')
+    expect(row?.visible).toBe(false)
+    // 旧行的 `visible:true` 是旧默认值，不是「管理员要它显示」的人工意图。
+    // 旧行的 `visible:true` 没有被记成人工覆盖（`component` 会被记一条，但生效值
+    // 永远取源码，见 `decideOverrides` 第三支的既有行为）。
+    expect((await readMetadataValues(db, 33, 'overrides'))['visible']).toBeUndefined()
+    expect(await countMenus(db, "type = 2 AND trim(path, '/') = 'profile'")).toBe(1)
+  })
+
+  test('声明可见、同地址旧行被显式关掉时，新行继承隐藏而不是复活一条可见入口', async () => {
+    const { db, service } = await harness()
+    await insertMenu(db, {
+      id: 34, name: '个人中心（旧）', path: '/profile', component: 'legacy/profile/index', visible: false,
+    })
+    // 同一地址上两条历史重复行（旧同步反复插出来的形状）：判据是「path 存在且被关掉」，
+    // 不是「恰好一行」。只要还有一行写着关闭，这个入口就是管理员关过的。
+    await insertMenu(db, {
+      id: 36, name: '个人中心（更旧）', path: '/profile', component: 'legacy/profile/v0', visible: false,
+    })
+    const profile = declaration({
+      metaId: '@example/items:profile',
+      name: '个人中心',
+      component: 'scada/profile/index',
+      path: '/profile',
+      visible: true,
+    })
+    expect(await service.synchronize(catalogOf([profile]))).toBe(1)
+
+    const declaredId = stableMenuId('host:@example/items:profile')
+    expect((await readMenu(db, declaredId))?.visible).toBe(false)
+    expect(await readMetadataValues(db, declaredId, 'overrides')).toEqual({ visible: 'false' })
+    // 同址旧行被重复行清理删掉，侧栏不会出现两条 /profile。
+    expect(await readMenu(db, 34)).toBeNull()
+    expect(await readMenu(db, 36)).toBeNull()
+    expect(await countMenus(db, "type = 2 AND trim(path, '/') = 'profile'")).toBe(1)
+  })
+
+  test('源码从可见改成显式隐藏时，旧的 visible:true 覆盖不再把页面顶回侧栏', async () => {
+    const { db, service } = await harness()
+    const visibleManifest = catalogOf([declaration({ metaId: '@example/items:profile', path: '/profile' })])
+    await service.synchronize(visibleManifest)
+    const menuId = stableMenuId('host:@example/items:profile')
+    // 模拟旧版本/人工操作把 `visible:true` 钉进了覆盖层（真实库里的
+    // `scada-profile` 就是这一形态：`overrides = {"visible":"true"}`）。
+    await query(db, 'UPDATE system_menu_metadata SET overrides = ? WHERE menu_id = ?', [
+      JSON.stringify({ visible: 'true' }), menuId,
+    ])
+
+    await service.synchronize(catalogOf([
+      declaration({ metaId: '@example/items:profile', path: '/profile', visible: false }),
+    ]))
+    expect((await readMenu(db, menuId))?.visible).toBe(false)
+    expect(await readMetadataValues(db, menuId, 'overrides')).toEqual({})
+  })
+
+  test('源码换了地址：没有元数据的旧行上的人工隐藏跟着同一条声明走', async () => {
+    const { db, service } = await harness()
+    // 种子/旧同步留下的一行，地址是旧的，但组件仍是这一页。管理员已把它关掉
+    // （`visible = false`）。源码把地址从 `/old-profile` 换到 `/new-profile`：
+    // 认领这一行时只允许丢掉旧 `path`（地址是身份），**不能**丢掉人工隐藏，
+    // 否则换地址这个动作会把管理员关掉的入口重新放回侧栏。
+    await insertMenu(db, {
+      id: 35, name: '个人中心', path: '/old-profile', component: 'items/profile/index', visible: false,
+    })
+    const profile = declaration({
+      metaId: '@example/items:profile',
+      name: '个人中心',
+      component: 'items/profile/index',
+      path: '/new-profile',
+      visible: true,
+    })
+    expect(await service.synchronize(catalogOf([profile]))).toBe(1)
+
+    expect((await readMenu(db, 35))?.path).toBe('/new-profile')
+    expect((await readMenu(db, 35))?.visible).toBe(false)
+    expect(await readMetadataValues(db, 35, 'overrides')).toEqual({ visible: 'false' })
+    // 只换地址，不新增第二条：同一页在路由里只能挂一个地址。
+    expect(await countMenus(db, "type = 2 AND trim(path, '/') IN ('old-profile', 'new-profile')")).toBe(1)
+  })
+
+  test('源码换了地址：已有元数据时的人工隐藏也保留，不被新地址的默认值顶开', async () => {
+    const { db, service } = await harness()
+    const visibleManifest = catalogOf([declaration({
+      metaId: '@example/items:profile', component: 'items/profile/index', path: '/old-profile',
+    })])
+    await service.synchronize(visibleManifest)
+    const menuId = stableMenuId('host:@example/items:profile')
+    // 管理员在列表里关掉「导航栏显示」（与 `MenuWriteService.update` 写的是同一列）。
+    await editMenu(db, menuId, { visible: false })
+
+    await service.synchronize(catalogOf([declaration({
+      metaId: '@example/items:profile', component: 'items/profile/index', path: '/new-profile',
+    })]))
+    expect((await readMenu(db, menuId))?.path).toBe('/new-profile')
+    expect((await readMenu(db, menuId))?.visible).toBe(false)
+    expect(await readMetadataValues(db, menuId, 'overrides')).toEqual({ visible: 'false' })
   })
 })
 

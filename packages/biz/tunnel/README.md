@@ -33,15 +33,17 @@
 - 令牌缺席直接**拒绝启动**；比较是常量时间。云 AK/SK 不下发，`credentials` 只回
   `{file, configured}`。
 
-## 三个环境变量（后端运行期，不进 `host/config.ts` 的静态键表）
+## 三个后端运行期配置键（`@inject(ENV)` 的 `Env`）
 
 | 变量 | 含义 | 缺省 |
 | --- | --- | --- |
 | `TUNNEL_AGENT_URL` | 宿主机 agent 基址，如 `http://172.18.0.1:8121` | 无 → `unconfigured` |
 | `TUNNEL_AGENT_TOKEN` | 与 agent 的 `AIO_TUNNEL_AGENT_TOKEN` 一致 | 无 → `unconfigured` |
-| `TUNNEL_AGENT_TIMEOUT_MS` | 单次请求超时 | `8000` |
+| `TUNNEL_AGENT_TIMEOUT_MS` | 单次请求超时 | **没有代码默认值**；`.env` / 部署注入 / 配置中心必须给正整数 |
 
-写进 `host/config.ts` 的静态键表会让「没接引擎的部署」起不来，所以走运行期读取。
+前两项在 schema 里是可选键：没接引擎的部署（桌面单机、CI）是正常状态，不能因此起不来。
+超时是所有部署都该给的普通运行期值，所以是必填键；缺键 / 非正整数值由 `env.get()` 当场抛错。
+三个键都登记在 `config-center/shared/config.ts` 的 schema 里，读取点有补全与精确类型。
 
 ## 三态（`TunnelAvailability`）
 

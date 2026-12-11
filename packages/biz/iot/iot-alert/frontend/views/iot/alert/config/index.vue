@@ -105,7 +105,7 @@ import {
     type AlertConfig,
     type SceneRule
 } from '../../../../../shared/index.ts'
-import type { EntityId } from '@zjarlin/ui-foundation/types'
+import type { EntityId } from '@zjarlin/grm-db-core'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import AlertConfigForm from './AlertConfigForm.vue'

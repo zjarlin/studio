@@ -15,8 +15,8 @@
 - [backend/route.ts](backend/route.ts)：`runtimeCrudRouteApp`，`/admin-api/runtime-crud/**` 八端点（六个 CRUD + 两个登记入口）；用 `defineRouteApp`（内部 `new Elysia()`），声明表由 `app.routes` 反查。
 - [backend/registration.ts](backend/registration.ts)：**零代码登记**的判据 —— 表结构 → `definition` 草案（`registrationDraftOf`）、草案/登记 → 一组问题（`registrationProblemsOf`）。不落库、不判权限。
 - [backend/decimal.ts](backend/decimal.ts)、[backend/long.ts](backend/long.ts)：精确数值规范化；不可先转为 JavaScript number。
-- `@zjarlin/grm-db/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影、写失败分类，以及**表结构内省**（`tableNamesOf` / `tableSchemaOf` / `tableColumnsOf` / `storageTypeOf`）都在那里。内省**不要在本包再写一份**：方言的分支与类型词表归一化各只此一处，两处各写一份的症状是「同一张表在契约读侧与运行期 CRUD 上类型不同」。
-- `@zjarlin/grm-db/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验（纯函数、零 import，浏览器侧也安全）；写失败分类**用** `grm-db` 根入口的 `classifyDbWriteFailureOf()` —— `shared` 那份 `classifyDbWriteFailure()` 不认 `cause`，会把事务内的唯一冲突判成 500。
+- `@zjarlin/tgm-ext/backend`：库访问的**唯一入口** —— 描述符端口（`pages` / `inserts` / `updates` / `deletes` / `useDescriptors`）、字段投影、写失败分类，以及**表结构内省**（`tableNamesOf` / `tableSchemaOf` / `tableColumnsOf` / `storageTypeOf`）都在那里。内省**不要在本包再写一份**：方言的分支与类型词表归一化各只此一处，两处各写一份的症状是「同一张表在契约读侧与运行期 CRUD 上类型不同」。
+- `@zjarlin/tgm-ext/shared`：只用它的字段词表（`dbFieldTypeOf` / `avueRenderTypeOf`）与标识符校验（纯函数、零 import，浏览器侧也安全）；写失败分类**用** `tgm-ext` 根入口的 `classifyDbWriteFailureOf()` —— `shared` 那份 `classifyDbWriteFailure()` 不认 `cause`，会把事务内的唯一冲突判成 500。
 - `@zjarlin/platform-http-contract/shared`：复用调用上下文（`HttpContext`）与平台错误（`platformError` / `isPlatformError`）；认证上下文由宿主可信解析。路由一侧（`defineRouteApp` / `RouteHttpContext`）仍来自 `@zjarlin/platform-http/backend` —— 2026-12-07 拆分后 `platform-http/shared` 只是转发壳（新代码别用）。
 
 宿主传入已打开、方言为 `postgres` 或 `sqlite` 的 ts-grm `Db`（收窄成 `RuntimeCrudDbConnection`），
@@ -42,10 +42,10 @@
 会让 `400 资源编码非法` 退化成「资源不存在」）。
 
 - 表、列、字段名必须通过标识符白名单，值必须参数化。**不要在业务代码里退回 `db.query()` 手写 SQL**：
-  这一层存在的意义就是把引号/占位符/CAST 交给 `grm-db` 的端口；描述符名就是资源编码（没有 `RuntimeTable:` 前缀）。
+  这一层存在的意义就是把引号/占位符/CAST 交给 `tgm-ext` 的端口；描述符名就是资源编码（没有 `RuntimeTable:` 前缀）。
 - **不要出现裸 `db.query()`**：这一层是零手写 SQL 的，连登记表自身也走 `db.queries('RuntimeResource', …)`。
 - 方言差异**一处都不要在本包判**：`bigint` 的 CAST、`ILIKE`/`LIKE` 的选词、`contains` 的
-  `cast(列 as text)`、排序的列限定全在 `grm-db` 里按描述符决定。新增方言相关行为前先补
+  `cast(列 as text)`、排序的列限定全在 `tgm-ext` 里按描述符决定。新增方言相关行为前先补
   `tests/dialect-parity.test.ts` 的断言 —— 那条对拍是唯一能证明「两个方言语义一致」的东西。
 - 租户资源只取 `visitTenantId` 并在缺失时 403；不得回退主体 `tenantId`。跨租户访问授权由宿主负责。租户列不能登记为用户字段，查询与写操作均按访问租户限定。
 - `storage.create/update=false` 的已登记字段随整表单提交时忽略；未登记字段拒绝。metadata 递归剥离所有层级的 `storage`，并转换成 `addDisabled/editDisabled`。
@@ -57,7 +57,7 @@
   `storageTypeOf()` 把 `smallint` / `integer` / `bigint` 都归成 `long`。判据在
   `registration.ts` 的 `generatedByHost()`（读 `TableColumn.integerWidth`），
   改它之前先看那条注释里的实测：`system_area.id` 是 `integer`，按宿主发号走
-  每次新建都 `500`（`22003 out of range`）。`grm-db` 侧新增位宽请走
+  每次新建都 `500`（`22003 out of range`）。`tgm-ext` 侧新增位宽请走
   `integerWidthOf()`，**不要**给 `DbFieldType` 加 `int32` 这类词 —— 写入侧
   只有「64 位整数」一条校验路径。
 - 写失败的**三档**别合并：`conflict`（23505/23502/23514，回 409「数据约束冲突」）、
@@ -65,7 +65,7 @@
   `22` 类文本超长/时间格式/数值越界、`42` 类缺表缺列；sql.js 按 `no such table` /
   `no such column` 文案）→ 400「数据库拒绝该操作」（JVM 同形）。剩下的才是 500。
   三档分别对应「改个值能过但提示不同」的三种情形，合并任何两档都会让提示说错话 ——
-  实测见 `grm-db` 的 `isDbRejectionOf()` 里那张 JVM/TS 对照表。
+  实测见 `tgm-ext` 的 `isDbRejectionOf()` 里那张 JVM/TS 对照表。
 - 读回值必须与写入值同口径规范化：`long` 走 `longText()`（`canonicalLong()` + 按类型分层的校验错误），
   `decimal` 走 `decimalText()`。驱动原文（PG 字符串、sql.js `CAST(... AS TEXT)`）可能带前导零或已舍入，
   直接透传会让同一字段的读写表示法不一致。

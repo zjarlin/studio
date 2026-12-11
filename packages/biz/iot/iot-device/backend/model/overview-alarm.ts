@@ -10,7 +10,7 @@
  * 模块求值期 `registerDescriptors()`：service 构造（DI 解析）一定在某次 import 之后，
  * 不存在「调用顺序不对就查不到描述符」的窗口。
  */
-import { registerDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { registerDescriptors, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 
 export const DeviceListAlarm: ModelDescriptor = {
   name: 'DeviceListAlarm',

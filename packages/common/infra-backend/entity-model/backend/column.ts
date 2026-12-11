@@ -17,10 +17,10 @@
  *
  * ## 现在谁在用
  *
- * 功能包不再自己拼这段 SQL —— `grm-db` 的 `queries()` / `selects()` / `view()` 都按
- * 描述符里的列类型自动加 `cast(… as text)`（见 `grm-db/backend/text.ts` 与
+ * 功能包不再自己拼这段 SQL —— `tgm-ext` 的 `queries()` / `selects()` / `view()` 都按
+ * 描述符里的列类型自动加 `cast(… as text)`（见 `tgm-ext/backend/text.ts` 与
  * `query.ts` 的 `projectionOf()`）。本文件留下的是**那条规则的原文**与
- * 「哪些列算编号列」的判据，供诊断、迁移对拍与 `grm-db` 的用例引用同一份常量。
+ * 「哪些列算编号列」的判据，供诊断、迁移对拍与 `tgm-ext` 的用例引用同一份常量。
  *
  * `CAST(别名.属性名 AS TEXT)` 曾经依赖 TypeORM 的 `replacePropertyNames` 把属性名翻成
  * 列名；换成 ts-grm 之后列名由命名策略在投影时给，所以这里的函数收**列名**。

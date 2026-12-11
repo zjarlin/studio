@@ -65,15 +65,15 @@ import {
     detectCanvasTheme,
     watchCanvasTheme
 } from '@zjarlin/canvas-kernel/theme/canvas-theme'
+import { appConfig } from '@zjarlin/config-center/host'
+import { checkRole } from '@zjarlin/ui-ports/host'
 import {
-    appConfig,
-    checkRole,
     getTenantId,
     getVisitTenantId,
     hasSession,
     sessionRevision,
     setVisitTenantId
-} from '@ui-kit/host'
+} from '@zjarlin/system-auth/port'
 import { Ellipse, Group, Image as LeaferImage, Path, Rect, Text } from 'leafer-ui'
 import type { LiveFrame } from './types.ts'
 

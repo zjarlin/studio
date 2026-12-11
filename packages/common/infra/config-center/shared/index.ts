@@ -1,8 +1,20 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { Token } from "@zjarlin/cordis-ext/resolver";
-import type { BuildConfiguration } from "../frontend/env.ts";
+import type { BuildConfiguration } from "../frontend/app-config/env.ts";
 import type { ShellPlatform, ShellSettingsPort } from "./settings.ts";
 
+export {
+  applyConfigCenterOverrides,
+  configBoolean,
+  envFlag,
+  envPositiveInteger,
+  envValue,
+  type ApplyConfigCenterOverridesOptions,
+  type ConfigCenterEnvReader,
+  type OpenRecord,
+  type Scalar as ConfigScalar,
+  type Value as ConfigValue,
+} from "./environment/runtime-config.ts";
 export { SettingsPersistencePort } from "./settings.ts";
 export type {
   AppConfigLike,
@@ -105,6 +117,67 @@ export interface ConfigCenterEntryInput {
   readonly deletable?: boolean;
 }
 
+/**
+ * 配置中心管理页的服务端口：列表 / 保存 / 删除。
+ *
+ * 管理页（`frontend/ConfigCenterManagement.vue`）只认这个 token，不知道背后是
+ * `/infra/config` 的 HTTP 实现还是内存桩。写入协议仍归 system-foundation；
+ * 本包只声明「页面能要什么」，不复制第二套 CRUD。
+ */
+export abstract class ConfigCenterManagementService {
+  abstract list(signal?: AbortSignal): Promise<readonly ConfigCenterEntry[]>;
+  abstract save(
+    input: ConfigCenterEntryInput,
+    signal?: AbortSignal,
+  ): Promise<ConfigCenterEntry>;
+  abstract remove(id: string, signal?: AbortSignal): Promise<void>;
+}
+
+/**
+ * 主数据库连接设置的对外契约。
+ *
+ * 「连接设置长什么样」与「页面能向它要什么」都住在这里：后端
+ * （`backend/connection/connection-settings-service.ts`）用同一份类型读写覆盖文件，
+ * 页面只从 `shared` 取类型与 token，不自己拼请求。
+ *
+ * 与配置中心环境键值的分工：本组接口写的是「下次启动连哪个库」的部署事实，
+ * 保存后要重启才生效；`ConfigCenterEntry` 那一组写的是连上库之后的运行期键值。
+ */
+export const DATABASE_CONNECTION_PATH = '/system/database-connection'
+
+export type ConnectionInput =
+  | { dialect: 'postgres'; url: string }
+  | { dialect: 'sqlite'; filename: string }
+
+export interface ConnectionView {
+  dialect: ConnectionInput['dialect']
+  target: string
+}
+
+export interface ConnectionSettings {
+  active: ConnectionView
+  next: ConnectionView
+  restartRequired: boolean
+  overridden: boolean
+}
+
+/**
+ * 服务契约即运行时 token：抽象类既是类型，也是容器里的注册键。
+ *
+ * 默认实现是 `shared/database-connection/api.ts` 的 HTTP 版本；独立预览与测试可以换成
+ * 内存桩，页面只认这个 token，不知道背后是宿主 API 还是桩。
+ */
+export abstract class DatabaseConnectionService {
+  /** 读取当前连接、下次启动生效的连接与是否需要重启。 */
+  abstract load(signal?: AbortSignal): Promise<ConnectionSettings>
+
+  /** 保存下次启动生效的连接（后端会先校验可用性）。 */
+  abstract save(input: ConnectionInput, signal?: AbortSignal): Promise<ConnectionSettings>
+
+  /** 撤销覆盖，回到部署时的连接。 */
+  abstract reset(signal?: AbortSignal): Promise<ConnectionSettings>
+}
+
 /** 供后端业务服务注入的配置中心端口。 */
 export abstract class ConfigCenterService {
   abstract getEnv(key: string): Promise<string | undefined>;
@@ -122,13 +195,14 @@ export abstract class ConfigCenterService {
 export const CONFIG_CENTER_ENV_CATEGORY = "env" as const;
 
 /**
- * **推荐**的环境键清单：给配置中心的管理界面做「常见键」提示用。
+ * **宿主引导期**的环境键清单：给配置中心的管理界面做「这些键只能下次启动生效」提示用。
  *
- * 它不是白名单 —— 宿主启动用 `listEnv()` 读全量，任何键都能生效；这里列出的
- * 只是「有标准名字、多个消费者会共享」的那一批。数据库连接键用于下一次启动的引导，
- * 存储与 MinIO 键在业务库连接后覆盖运行期环境。
+ * 它不是白名单 —— 宿主启动用 `listEnv()` 读全量，任何键都能生效；这里只列
+ * 「连库 / 迁移之前就要读到」的那一批。功能包的键（`JWT_*`、`MINIO_*`、`IOT_*`…）
+ * **不在这里**：它们由各自的包在 `backend/environment.ts` 自注册，配置中心
+ * 不认识业务语义，也不该维护第二份清单。
  */
-export const CONFIG_CENTER_ENV_KEYS = {
+export const CONFIG_CENTER_BOOTSTRAP_ENV_KEYS = {
   DB_DIALECT: "DB_DIALECT",
   DATABASE_URL: "DATABASE_URL",
   DB_HOST: "DB_HOST",
@@ -138,13 +212,8 @@ export const CONFIG_CENTER_ENV_KEYS = {
   DB_PASSWORD: "DB_PASSWORD",
   DB_SCHEMA: "DB_SCHEMA",
   SQLITE_LOCATION: "SQLITE_LOCATION",
-  STORAGE_PATH: "STORAGE_PATH",
-  MINIO_ENDPOINT: "MINIO_ENDPOINT",
-  MINIO_ACCESS_KEY: "MINIO_ACCESS_KEY",
-  MINIO_SECRET_KEY: "MINIO_SECRET_KEY",
-  MINIO_BUCKET: "MINIO_BUCKET",
-  MINIO_REGION: "MINIO_REGION",
+  DB_SETTINGS_FILE: "DB_SETTINGS_FILE",
 } as const;
 
-export type ConfigCenterEnvKey =
-  (typeof CONFIG_CENTER_ENV_KEYS)[keyof typeof CONFIG_CENTER_ENV_KEYS];
+export type ConfigCenterBootstrapEnvKey =
+  (typeof CONFIG_CENTER_BOOTSTRAP_ENV_KEYS)[keyof typeof CONFIG_CENTER_BOOTSTRAP_ENV_KEYS];

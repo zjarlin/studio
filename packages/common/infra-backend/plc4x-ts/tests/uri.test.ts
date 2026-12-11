@@ -44,8 +44,9 @@ function expectPlcError(run: () => unknown, code: PlcError["code"]): PlcError {
 
 describe("协议名归一", () => {
   test("别名、前缀、大小写、下划线都收敛到规范名", () => {
-    expect(normalizeProtocolName("s7")).toBe("siemens-s7")
-    expect(normalizeProtocolName("plc4x:S7")).toBe("siemens-s7")
+    expect(normalizeProtocolName("s7")).toBe("siemens-s7-200smart")
+    expect(normalizeProtocolName("plc4x:S7")).toBe("siemens-s7-200smart")
+    expect(normalizeProtocolName("siemens-s7")).toBe("siemens-s7-200smart")
     expect(normalizeProtocolName("MODBUS_TCP")).toBe("modbus-tcp")
     expect(normalizeProtocolName("mc")).toBe("melsec-mc-tcp")
     expect(normalizeProtocolName("fins")).toBe("omron-fins-tcp")
@@ -67,7 +68,7 @@ describe("URI 形状", () => {
 
   test("存量式：`s7:cotp://…` 第一段协议、第二段传输", () => {
     const shape = parsePlcUriShape("s7:cotp://127.0.0.1:102?cotp.remote-rack=0&cotp.remote-slot=1")
-    expect(shape.protocol).toBe("siemens-s7")
+    expect(shape.protocol).toBe("siemens-s7-200smart")
     expect(shape.transport).toBe("cotp")
     expect(shape.host).toBe("127.0.0.1")
     expect(shape.port).toBe(102)
@@ -148,7 +149,7 @@ describe("解析为强类型参数", () => {
   test("S7：机架/槽位/PDU 从 URI 进来，别名（cotp.remote-*）也认", () => {
     const parsed = parsePlcUri(
       "s7:cotp://127.0.0.1:102?cotp.remote-rack=1&cotp.remote-slot=3&pdu-size=480",
-      driverOf("siemens-s7"),
+      driverOf("siemens-s7-200smart"),
     )
     expect(parsed.protocolParams["rack"]).toBe(1)
     expect(parsed.protocolParams["slot"]).toBe(3)
@@ -156,9 +157,11 @@ describe("解析为强类型参数", () => {
   })
 
   test("S7：不给机架/槽位时落声明里的默认值（0 / 2）", () => {
-    const parsed = parsePlcUri("siemens-s7://127.0.0.1:102", driverOf("siemens-s7"))
+    const parsed = parsePlcUri("siemens-s7-200smart://127.0.0.1:102", driverOf("siemens-s7-200smart"))
     expect(parsed.protocolParams["rack"]).toBe(0)
     expect(parsed.protocolParams["slot"]).toBe(2)
+    // 合并驱动后机型也是连接级默认值；缺省是 S200Smart（旧 siemens-s7 连接由迁移补 S1200）。
+    expect(parsed.protocolParams["model"]).toBe("S200Smart")
   })
 
   test("MC：十六进制参数按数值解析", () => {
@@ -228,7 +231,7 @@ describe("错误路径：静默落默认值必须变成报错", () => {
 
   test("整数参数写字母报错，而不是落到默认值", () => {
     expectPlcError(
-      () => parsePlcUri("s7://h:102?rack=abc", driverOf("siemens-s7")),
+      () => parsePlcUri("s7://h:102?rack=abc", driverOf("siemens-s7-200smart")),
       "CONNECT_FAILED",
     )
   })
@@ -377,7 +380,7 @@ describe("格式化与往返", () => {
   })
 
   test("协议别名在格式化时收敛为规范名", () => {
-    expect(formatPlcUri({ driver: "s7", host: "h", port: 102 })).toBe("siemens-s7://h:102")
+    expect(formatPlcUri({ driver: "s7", host: "h", port: 102 })).toBe("siemens-s7-200smart://h:102")
   })
 
   test("十六进制参数写成 0x：传了声明时回显串能被自己读回同一个数", () => {
@@ -458,9 +461,10 @@ describe("参数清单", () => {
       expect(stationSpecs.length).toBeLessThanOrEqual(1)
     }
     expect(driverOf("modbus-tcp").connectionParameters?.map((item) => item.name)).toEqual(["unit-id"])
-    expect(driverOf("siemens-s7").connectionParameters?.map((item) => item.name)).toEqual([
+    expect(driverOf("siemens-s7-200smart").connectionParameters?.map((item) => item.name)).toEqual([
       "rack",
       "slot",
+      "model",
       "pdu-size",
     ])
     expect(driverOf("ge-srtp").connectionParameters ?? []).toEqual([])

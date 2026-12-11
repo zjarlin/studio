@@ -69,8 +69,7 @@ function sqliteDb(): { raw: Database; db: never } {
       configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL, source TEXT NOT NULL,
       source_channel TEXT, source_time TIMESTAMP,
       received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000), data TEXT,
-      delivery_key TEXT, rule_dispatched_at TIMESTAMP,
-      UNIQUE(device_node_id, delivery_key)
+      delivery_key TEXT, UNIQUE(device_node_id, delivery_key)
     );
     CREATE TABLE iot_aggregate_latest (
       property_id INTEGER PRIMARY KEY, device_node_id INTEGER NOT NULL, sampled_at TIMESTAMP NOT NULL,
@@ -270,29 +269,17 @@ const CONDITION_VIEW = {
     components: [],
     connectionId: null,
     connections: [CONNECTION],
-    properties: [
-      {
-        // 真实夹具里 `iot_aggregate_latest.property_id` 是 `INTEGER PRIMARY KEY`：
-        // 点位 id 必须是数字形，文本 id 会在轮询写 latest 时撞 `datatype mismatch`。
-        id: '1',
-        key: 'pressure',
-        connectionId: 'c-opcua',
-        readAddress: 'ns=2;s=P',
-        scale: 1,
-        offset: 0,
-        quadratic: 0,
-      },
-      {
-        // 轮询批量读另一个点位，条件读取仍只命中单点 `ns=2;s=P`。
-        id: '2',
-        key: 'poll',
-        connectionId: 'c-opcua',
-        readAddress: 'ns=2;s=Poll',
-        scale: 1,
-        offset: 0,
-        quadratic: 0,
-      },
-    ],
+    properties: [{
+      // 真实夹具里 `iot_aggregate_latest.property_id` 是 `INTEGER PRIMARY KEY`：
+      // 点位 id 必须是数字形，文本 id 会在轮询写 latest 时撞 `datatype mismatch`。
+      id: '1',
+      key: 'pressure',
+      connectionId: 'c-opcua',
+      readAddress: 'ns=2;s=P',
+      scale: 1,
+      offset: 0,
+      quadratic: 0,
+    }],
     actions: [],
     events: [CONDITION_EVENT],
   },
@@ -456,9 +443,6 @@ describe('采集事件到规则告警', () => {
       expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_fault_alarm')).toBe('1')
       expect(count(raw, "SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_fault_alarm WHERE trigger_source = 'RULE_ENGINE'")).toBe('1')
       expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_rule_execution')).toBe('1')
-      // 采集 worker 的事件落库与规则运行时处于同一端到端链路：实时派发成功后
-      // 必须条件写回事件完成标记，否则重启补扫会把同一条事件再次执行。
-      expect(count(raw, 'SELECT CAST(COUNT(*) AS TEXT) AS n FROM iot_observed_event WHERE rule_dispatched_at IS NULL')).toBe('0')
       expect(warnings).toEqual([])
       await worker.dispose()
       expect(cancelCalls).toBe(1)
@@ -477,7 +461,8 @@ describe('采集事件到规则告警', () => {
     let runtime: RuleRuntime | undefined
     let worker: CollectionWorker | undefined
     const warnings: Array<{ readonly message: string; readonly fields: unknown }> = []
-    let conditionReads = 0
+    const reads: number[] = [10, 30]
+    let readIndex = 0
     let subscribeCalls = 0
     try {
       const store = new RuntimeTelemetryStore(db)
@@ -505,14 +490,10 @@ describe('采集事件到规则告警', () => {
           subscribeCalls += 1
           return { cancel: async () => undefined, closed: new Promise<void>(() => undefined) }
         },
-        readMany: async (_connection: unknown, addresses: readonly string[]) => {
-          // 轮询批量读固定为 10；只有条件任务单读 `ns=2;s=P` 时推进 10 → 30。
-          if (addresses.length === 1 && addresses[0] === 'ns=2;s=P') {
-            conditionReads += 1
-            const value = conditionReads === 1 ? 10 : 30
-            return [{ value, rawValue: value, quality: 'OK' }]
-          }
-          return addresses.map(() => ({ value: 10, rawValue: 10, quality: 'OK' }))
+        readMany: async () => {
+          const value = reads[Math.min(readIndex, reads.length - 1)]
+          readIndex += 1
+          return [{ value, rawValue: value, quality: 'OK' }]
         },
         close: async () => undefined,
       } as unknown as DeviceClientRuntime

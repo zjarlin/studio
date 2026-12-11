@@ -9,7 +9,7 @@ import './editor-busy.css'
 import SymbolSourcePackageEditor from './SymbolSourcePackageEditor.vue'
 import SymbolTemplateParameters from './SymbolTemplateParameters.vue'
 import { SVG_SYMBOL_PROMPT, svgPreview, symbolContentFromSvg } from './svg-symbol-model.mjs'
-import type { SymbolDraft as Draft } from './symbol-draft-types.ts'
+import type { SymbolDraft } from './symbol-draft-types.ts'
 import {
     HTML_STARTER_TEMPLATE,
     htmlParameters,
@@ -25,14 +25,14 @@ import {
     templateParts
 } from './symbol-template-model.mjs'
 
-const props = defineProps<{ draft: Draft; disabled?: boolean }>()
+const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
 const packageMode = ref(!!props.draft.sourcePackage)
 const packageEditor = ref<InstanceType<typeof SymbolSourcePackageEditor>>()
 const source = ref('')
 const script = ref('')
 /** 自动识别的源码形态：模板方言（图元模板）与 HTML / 标准 SVG / Vue SFC 并列。 */
 const format = ref<'html' | 'svg' | 'vue' | 'template'>('html')
-const parameters = ref<Draft['parameters']>([])
+const parameters = ref<SymbolDraft['parameters']>([])
 const rendered = ref('')
 const parts = ref<SymbolPart[]>([])
 const previewState = ref<SymbolState>('idle')

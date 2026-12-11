@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { DatabaseAuthRepository } from '../backend/database-repository.ts'
 import {
   type AuthDatabase,
@@ -102,7 +102,7 @@ async function openRepository(
 /**
  * 把树摊平成 `id → path`，同时按前端 `resolvePath` 的规则算出最终地址。
  *
- * 复刻的是 `@ui-kit/features/navigation/catalog.mjs` 与 `ui/src/router.ts`
+ * 复刻的是 `@zjarlin/navigation/catalog.mjs` 与 `ui/src/router.ts`
  * 里同一段逻辑：**绝对路径原样用，相对路径拼父级**。这份复刻是刻意的 ——
  * 断言必须落在「前端最终会得到哪个 URL」上，而不是「树里那个字符串」上，
  * 否则补斜杠那类改写仍然会让用例变绿。
@@ -130,7 +130,7 @@ function resolveRoutes(
  *
  * 每个用例只依赖「夹具给了什么行」，所以写成 `(database) => Promise<void>`，
  * 由 sql.js 与 PostgreSQL 两组各调一次。方言差异不是本文件的重点
- * （`grm-db` 的 `tests/*.test.ts` 在守），但 `system-auth` 的读路径有**两处**
+ * （`tgm-ext` 的 `tests/*.test.ts` 在守），但 `system-auth` 的读路径有**两处**
  * 与方言真相关：
  *
  * 1. `bigint` 投影：`id` / `parent_id` / `role_id` 都是 19 位编号，描述符声明成

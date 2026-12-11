@@ -43,17 +43,15 @@ import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import {
     PermissionService,
-    type RoleDataPermissionFormData
-} from '@zjarlin/system-user-ui/shared'
+    type RoleDataPermissionFormData, DeptService } from '@zjarlin/system-user-ui/shared'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import type { RoleVO } from '@ui-kit/system-services/system/role'
+import type { RoleVO } from '@zjarlin/system-user-ui/shared'
 import { SystemDataScopeEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { ElTree, FormInstance } from 'element-plus'
 import { uniqueIds } from '@zjarlin/ui-foundation/value/id'
 // 授权走本包契约（`PermissionService`），不再经 `SystemServices` 的旧聚合：
 // 后者的 `permission` 成员已在 2026-11-29 移除。`dept` 仍是旧聚合成员（本批范围外）。
-const dept = resolveSystemServices().dept
+const dept = useService(DeptService)
 const permission = useService(PermissionService)
 
 defineOptions({ name: 'SystemRoleDataPermissionForm' })

@@ -14,7 +14,7 @@ const { validateSymbolDefinition } = await load('studio/packages/common/componen
 const { emptyScene, validateScene } = await load('studio/packages/biz/scada/scada-kernel/frontend/graphics/scene.mjs')
 const pagination = process.argv[4] === 'pagination'
 const entry = pagination ? 'studio/packages/biz/scada/scada-ui/frontend/page-symbols/PaginationAdapter.vue' : 'studio/packages/biz/scada/scada-ui/frontend/page-symbols/CanvasNavigationAdapter.vue'
-const child = pagination ? 'studio/packages/common/ui-kit/frontend/components/pagination/Pagination.vue' : 'studio/packages/biz/scada/scada-editor/frontend/graphics/CanvasNavigation.vue'
+const child = pagination ? 'studio/packages/common/infra-ui/ui-data-view/frontend/pagination/Pagination.vue' : 'studio/packages/biz/scada/scada-editor/frontend/graphics/CanvasNavigation.vue'
 const sourcePackage = { version: 1, entry, dependencies: ['vue'], files: [entry, child].map((name) => ({ path: name, content: fs.readFileSync(path.join(root, name), 'utf8') })) }
 if (process.env.PAGE_SYMBOL_NEGATIVE === 'interaction') {
   const adapter = sourcePackage.files.find((file) => file.path === entry)

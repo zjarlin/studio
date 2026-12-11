@@ -8,7 +8,7 @@
  * 1. **要能建出 ts-grm 模型**。`grm-registration.test.ts` 钉住「本仓 129 张表里
  *    恰好 7 张建不出模型」（5 张复合主键 + `DeviceCategoryMapping` + 另一张），
  *    多一张就会红 —— 而 `device_category_mapping` / 四张关联表全是双列复合主键，
- *    本来也建不出来（`modelOfDescriptor()` 显式拒绝，见 grm-db 的 `model.ts` 文件头）。
+ *    本来也建不出来（`modelOfDescriptor()` 显式拒绝，见 tgm-ext 的 `model.ts` 文件头）。
  * 2. **实体贡献会进宿主的 `entities.generated.ts`**。这七张表里 `system_area` 属于
  *    系统域（它自己的包已经声明过），`iot_node` 是迁移期产物、业务代码一个字都不该写；
  *    把它们塞进 IoT 包的贡献里等于让两个包声明同一张表。
@@ -36,7 +36,7 @@
  * `parent_id` 之外的花样）。唯一要注意的是 `iot_node.id` 在两个方言都是
  * 雪花号（19 位）→ 一律 `bigint`，读回被投影成 `cast(… as text)`。
  */
-import { registerDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { registerDescriptors, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `iot_product_protocol` —— 产品 ↔ 附加协议（Jimmer `@ManyToMany`）。

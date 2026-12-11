@@ -64,8 +64,8 @@
  * 这是「不提交就必然失败」在表单上的唯一可视化，而不是第二份业务判据 ——
  * 它与 `storage.create` 由同一批内省位算出。
  */
-import { storageTypeOf as storageTypeOfColumn, type TableColumn, type TableSchema } from '@zjarlin/grm-db/backend'
-import { avueTypeOf, type DbFieldType } from '@zjarlin/grm-db/shared'
+import { storageTypeOf, type TableColumn, type TableSchema } from '@zjarlin/tgm-ext/backend'
+import { avueTypeOf, type DbFieldType } from '@zjarlin/tgm-ext/shared'
 import { normalizeMenuParentPath } from './menu-path.ts'
 
 /**
@@ -301,7 +301,7 @@ function placeholderPermissionsOf(code: string): Readonly<Record<'read' | 'creat
  * 知道该怪哪一层。
  */
 function registrableOrNot(column: TableColumn): DbFieldType | undefined {
-  return storageTypeOfColumn(column.dataType)
+  return storageTypeOf(column.dataType)
 }
 
 /**
@@ -594,7 +594,7 @@ export function registrationProblemsOf(
         message: `列 ${column} 被指定成租户列，不能同时登记为字段`,
       })
     }
-    if (storageTypeOfColumn(actual.dataType) === undefined) {
+    if (storageTypeOf(actual.dataType) === undefined) {
       problems.push({
         code: 'column-unregistrable',
         severity: 'error',
@@ -790,7 +790,7 @@ export function registrationProblemsOf(
     if (entry === undefined) {
       // 主键不在这里重复报：它不在登记里时 `key-missing` / `tenant-column-is-key` 已经说了。
       if (actual.name === schema.primaryKey) continue
-      const unregistrable = storageTypeOfColumn(actual.dataType) === undefined
+      const unregistrable = storageTypeOf(actual.dataType) === undefined
       const detail = unregistrable
         ? `它的类型 ${actual.dataType} 不在登记词表里，运行期 CRUD 写不了这一列，`
           + '这份登记只能提供读取（写入要走后端的业务端点），把 create 权限点留空'
@@ -897,7 +897,7 @@ export function registrationProblemsOf(
   if (id !== undefined) {
     const field = [...byColumn.entries()].find(([, entry]) => entry.prop === id)
     const actual = field === undefined ? undefined : known.get(field[0])
-    if (actual !== undefined && storageTypeOfColumn(actual.dataType) !== 'string' && storageTypeOfColumn(actual.dataType) !== 'long') {
+    if (actual !== undefined && storageTypeOf(actual.dataType) !== 'string' && storageTypeOf(actual.dataType) !== 'long') {
       problems.push({
         code: 'key-type-unsupported',
         severity: 'error',
@@ -1110,7 +1110,7 @@ function mustSubmitOnCreate(column: TableColumn): boolean {
   const isKey = column.primary && column.generated === false
   if (isKey) {
     // 主键：客户端给值的那种（`TEXT PRIMARY KEY`）要填；宿主发号的那种不要。
-    return !generatedByHost(column, storageTypeOfColumn(column.dataType) ?? 'string')
+    return !generatedByHost(column, storageTypeOf(column.dataType) ?? 'string')
   }
   return true
 }
@@ -1173,7 +1173,7 @@ function mustSubmitOnCreate(column: TableColumn): boolean {
  * 表单上出现一个编号输入框，填什么由登记人决定（`system_area` 是 `0..3661` 的
  * 行政区划码，那是业务数据，不是可以猜的东西）。
  *
- * 位宽从 `TableColumn.integerWidth` 读（`grm-db` 的内省给出）；`undefined`
+ * 位宽从 `TableColumn.integerWidth` 读（`tgm-ext` 的内省给出）；`undefined`
  * （SQLite 的 `INTEGER` 是 64 位、非整数列）按「装得下」处理。
  *
  * ## 第四道：主键**不能同时是外键**（缺陷，实测 `wt_fresh_probe`）

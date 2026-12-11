@@ -200,19 +200,9 @@ export class RuleEventDispatcher {
     // 即使这里没有记录，下一层 claim 仍会用数据库账本挡住跨实例重复。
     const completed = this.completedObserved.get(eventId) ?? new Set<string>()
     const dispatch = this.dispatchObservedOnce(event, completed, eventId, onError)
-      .then(async (outcome) => {
+      .then((outcome) => {
         this.completedObserved.set(eventId, outcome.completed)
         this.trimObservedCache()
-        // 实时总线与补扫共用事件级完成状态。只有至少执行了一条相关版本、没有
-        // 失败也没有被其它实例延后时，才能标记完成。没有相关规则不是“已派发”；
-        // 标记失败原样上抛，让调用方记录诊断并在下一轮补扫中恢复。
-        if (
-          outcome.result.executed > 0
-          && outcome.result.failed === 0
-          && (outcome.result.deferred ?? 0) === 0
-        ) {
-          await this.store.markObservedEventDispatched(eventId)
-        }
         return outcome.result
       })
       .finally(() => {

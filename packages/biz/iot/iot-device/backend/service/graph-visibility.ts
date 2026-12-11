@@ -17,10 +17,10 @@
  * 租户那一条是 OR（`tenant_id IS NULL OR tenant_id = ?`），判据层表达不了；
  * 而 `equals: null` 会渲染成 `= NULL`（两种方言上恒为 NULL，命中 0 行）。
  * 与 `system-tenant` 的 `resolve()`、`system-message` 的 `readStatus` 同一处置 ——
- * 本仓把「拼谓词」收在 `grm-db` 一处，业务包只写属性名。
+ * 本仓把「拼谓词」收在 `tgm-ext` 一处，业务包只写属性名。
  */
 import { dsl } from '@ts-grm/core'
-import type { QueryPredicateBuilder } from '@zjarlin/grm-db/backend'
+import type { QueryPredicateBuilder } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `where` 构造器里用到的那两列。
@@ -37,7 +37,7 @@ interface NodeTableLike {
  * 判据里的租户：请求上下文给 number，采集/写指令运行时给十进制文本。
  *
  * 文本形态不能在这里转回 number —— 19 位租户会先舍入；两种方言都把字符串参数
- * 与整型列直接比较（`grm-db` 的 `equals` 也按同一口径传递）。
+ * 与整型列直接比较（`tgm-ext` 的 `equals` 也按同一口径传递）。
  */
 export type TenantIdLike = number | string | null
 

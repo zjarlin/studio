@@ -8,7 +8,7 @@
 import { ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import type { CompilationResultProposal } from '@zjarlin/memory-ui/shared'
 
 defineOptions({ name: 'MemoryProposalDialog' })

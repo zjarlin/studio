@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
-import CardMatrix from '@ui-kit/components/high-level/card-matrix/CardMatrix.vue'
+import CardMatrix from '@zjarlin/ui-compose/card-matrix'
 import { nextTick, ref, watch } from 'vue'
 import SymbolLibraryCard from './SymbolLibraryCard.vue'
 import type { SymbolListItem, SymbolListSection } from './symbol-library-types.ts'

@@ -6,6 +6,7 @@
  * 脚本建表（见 `support/database.ts`），所以方言差异（`BEGIN IMMEDIATE`、
  * `ON CONFLICT`、窗口函数、`substr`）也一并被验证。
  */
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { describe, expect, test } from 'bun:test'
 import type { CompilationResult } from '../shared/index.ts'
 import { MemoryFailure } from '../backend/service/errors.ts'
@@ -252,7 +253,7 @@ describe('收件、原文与秘密隔离', () => {
         })
         expect(captured.status).toBe('recorded')
         const b = core.sql.bindings()
-        const tasks = await session.query(core.sql.sql(`SELECT COUNT(*) AS n FROM memory_tasks WHERE id = ${b.add(captured.id)}`), b.bindings)
+        const tasks = namedResultOf(await session.sql.rawSql(core.sql.sql(`SELECT COUNT(*) AS n FROM memory_tasks WHERE id = ${b.add(captured.id)}`), b.bindings))
         expect(Number(tasks.rows[0]?.n)).toBe(0)
       })
     })
@@ -377,17 +378,17 @@ describe('修订、附件与删除', () => {
         await nodes.deleteNode(core, session, TENANT, USER, captured.id)
         expect((await failureOf(() => sources.sourceView(core, session, TENANT, USER, captured.spaceId, captured.id))).kind).toBe('missing')
         const b = core.sql.bindings()
-        const row = await session.query<Record<string, unknown>>(
+        const row = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
           core.sql.sql(`SELECT status, length(ciphertext) AS n FROM memory_sources WHERE id = ${b.add(captured.id)}`),
           b.bindings,
-        )
+        ))
         expect(row.rows[0]?.status).toBe('deleted')
         expect(Number(row.rows[0]?.n)).toBe(0)
         const s = core.sql.bindings()
-        const left = await session.query<{ readonly n: unknown }>(
+        const left = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
           core.sql.sql(`SELECT COUNT(*) AS n FROM memory_secrets WHERE source_id = ${s.add(captured.id)}`),
           s.bindings,
-        )
+        ))
         expect(Number(left.rows[0]?.n)).toBe(0)
         const list = await sources.listSources(core, session, TENANT, USER, { limit: 200 })
         expect(list.total).toBe(0)

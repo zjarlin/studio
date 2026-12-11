@@ -218,8 +218,8 @@ import { trimmedOrNull as trimmedOrNullOf } from '@zjarlin/scalar-kit/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession, type RootSaveMode } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession, type RootSaveMode } from '@zjarlin/tgm-ext/backend'
 import { javaHashSetOrder } from '@zjarlin/entity-model/backend'
 import {
   businessError,
@@ -299,7 +299,7 @@ export type UserWriteDbConnection =
  *
  * 只收本仓 `SYSTEM_ENTITIES` / `SYSTEM_TENANT_ENTITIES` / `SCADA_ASSET_ENTITIES`
  * 里有的表 —— 那之外的 `iot_*` 那 40 多张在 TS 侧没有实体，也就查不了
- * （`grm-db` 按描述符读，没有描述符就没有属性名）。这条限制的后果是：
+ * （`tgm-ext` 按描述符读，没有描述符就没有属性名）。这条限制的后果是：
  * 「被 `iot_device.creator` 引用」在 TS 侧放行而 JVM 侧 500。**台账已按未复刻记账**，
  * 不用例覆盖这一格。
  */
@@ -1102,7 +1102,7 @@ export class UserWriteService {
    *
    * 为什么不再用 `db.insertsIn()` / `db.updatesIn()` 手拼 DML：`@ts-grm/sql@0.0.13`
    * 的 `save()` 目前是 `throw new Error("UnsupportedOperation")`，而
-   * `@zjarlin/grm-db` 提供**签名逐字相同**、语义按上游 `SaveOptions` 分派的过渡实现。
+   * `@zjarlin/tgm-ext` 提供**签名逐字相同**、语义按上游 `SaveOptions` 分派的过渡实现。
    * 写全走它之后，上游落地时**只有那个包要改**，五个写服务一行不动 ——
    * 这正是「临时 save api」存在的理由：现在多一层间接，将来少一轮逐处替换。
    *

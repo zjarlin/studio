@@ -36,7 +36,7 @@
  */
 
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { platformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
 import { listColumns, listTables, type ColumnEntry, type TableEntry } from '../catalog.ts'
 import {
@@ -63,7 +63,7 @@ import type {
  * 单条语句的超时。
  *
  * 30 秒是「比业务查询宽松、但仍然会回来」的量级：业务查询的池参数是 10 秒
- * （`grm-db` 的 `statement_timeout`），而手写 SQL 里带聚合/窗口函数的查询
+ * （`tgm-ext` 的 `statement_timeout`），而手写 SQL 里带聚合/窗口函数的查询
  * 常常要十几秒。**不改池参数**（那会波及所有业务查询），只在事务里
  * `SET LOCAL statement_timeout`（见 `quoting.ts`）。
  *
@@ -84,7 +84,7 @@ const SUPER_ADMIN_ROLE = 'super_admin'
  * `writes()` / `modelNamed()` / `useDriver()` 出现在这里就等于给「顺手再建一个模型」
  * 留了口子。类型上收窄之后，想多用一位就得改这一行 —— 那是一次需要解释的变更。
  */
-export type SqlWorkbenchDb = Pick<Db, 'connection' | 'dialect'>
+export type SqlWorkbenchDb = Pick<Db, 'connection' | 'dialect' | 'client'>
 
 /** 工作台能力契约（与 `shared/index.ts` 的抽象类同形，但带上 `context` 的入参）。 */
 export interface SqlWorkbenchApi {
@@ -100,14 +100,22 @@ export interface SqlWorkbenchApi {
  * `@Single()`（类自身做 token）—— Controller 用 `@inject(SqlWorkbenchService)` 拿它；
  * 端口与实现的分离见 `shared/index.ts` 的抽象类注释。
  */
+
+/** 目录内省走 `rawSql`，不走连接上的对象行查询。 */
+function catalogOf(db: SqlWorkbenchDb) {
+  return {
+    dialect: db.connection().dialect,
+    rawSql: (text: string, params?: readonly unknown[]) => db.client().rawSql(text, params ?? []),
+  }
+}
+
 @Single()
 export class SqlWorkbenchService implements SqlWorkbenchApi {
   constructor(@inject(GRM_DB) private readonly db: SqlWorkbenchDb) {}
 
   async tables(context: HttpContext): Promise<readonly SqlTableSummary[]> {
     this.authorize(context, READ_PERMISSION)
-    const connection = this.db.connection()
-    const entries = await listTables(connection)
+    const entries = await listTables(catalogOf(this.db))
     return entries.map((entry) => toSummary(entry))
   }
 
@@ -116,8 +124,7 @@ export class SqlWorkbenchService implements SqlWorkbenchApi {
     if (table.trim().length === 0) {
       throw platformError('validation', '表名不能为空')
     }
-    const connection = this.db.connection()
-    const entries = await listColumns(connection, table)
+    const entries = await listColumns(catalogOf(this.db), table)
     return entries.map((entry) => toColumnSummary(entry))
   }
 

@@ -49,13 +49,14 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { UserProfileService } from '@zjarlin/system-user-ui/shared'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
 import UserAvatar from './UserAvatar.vue'
 
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import type { ProfileVO } from '@ui-kit/system-services/system/user/profile'
+import type { ProfileVO } from '@zjarlin/system-user-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile } = resolveSystemServices()
+const profile = useService(UserProfileService)
 
 defineOptions({ name: 'ProfileUser' })
 

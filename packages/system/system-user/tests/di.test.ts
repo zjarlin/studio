@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { openTestDatabase, type TestDatabase } from './support/grm.ts'
 import {
   DeptReadService,
   DeptTreeWriteService,
   DeptWriteService,
-  DatabaseMenuCatalogLock,
   MENU_CATALOG_LOCK,
   MenuCatalogService,
   MenuReadService,
@@ -134,7 +133,8 @@ async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
   const root = new Context()
   await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, handle.db)
-  root.di.bindInstance(MENU_CATALOG_LOCK, new DatabaseMenuCatalogLock(handle.db))
+  // 锁不再由宿主 `new`：`DatabaseMenuCatalogLock` 是 `@Single(MENU_CATALOG_LOCK)`
+  // + `@inject(GRM_DB)`，容器在 `GRM_DB` 绑好之后自己给出真锁。
   // `UserWriteService` / `UserExcelService` 都要口令摘要能力。用一个**不碰 bcrypt**
   // 的假实现：这一份用例只验装配，摘要算法是 `system-auth` 的事。
   root.di.bindInstance(AUTH_PASSWORD_PORT, FAKE_PASSWORD_PORT)
@@ -199,7 +199,7 @@ describe('/system/user 的 DI 装配', () => {
 
   test('注册服务登记在 RegistrationProvider 契约上：认证包解析到的就是它', async () => {
     /**
-     * 这条断言守的是「`AuthController` 构造期 `resolveService(RegistrationProvider)`
+     * 这条断言守的是「`AuthController` 构造期 `getServiceOptional(RegistrationProvider)`
      * 能不能拿到实现」。`@Single(RegistrationProvider)` 少写一个参数、或者
      * `backend/controllers.ts` 漏了那条副作用 import，都会让容器里没有这个契约绑定 ——
      * 症状是 `/system/auth/register` 静默缺席（路由不报错，只是不存在）。
@@ -264,20 +264,22 @@ describe('/system/user 的 DI 装配', () => {
       },
     }
     /**
-     * 为什么是**新容器**而不是在 {@link harness} 那个容器里重绑：
+     * 为什么是**新容器**、且**先绑忙锁再绑 `GRM_DB`**：
      * 桥接会在每次 `bindInstance` 之后把已满足依赖的注解 provider 投影成 Cordis 服务
-     * （见 `publishDecoratedProviders`），`@Single()` 的 `MenuCatalogService` 因此在
-     * **绑锁那一刻**就被构造并缓存。Inversify 的单例不跟着后来换的绑定走 —— 这正是上一条
-     * 用例断言的行为 —— 所以同一容器里「先绑真锁、再换忙锁」拿到的仍是真锁。
-     * 新容器 + 一开始就绑忙锁，判据与原来一样硬：实现内部若写死
-     * `new InProcessMenuCatalogLock()`，`synchronize()` 会成功返回，这条立刻红。
+     * （见 `publishDecoratedProviders`），`@Single()` 的 `MenuCatalogService` 在
+     * **依赖齐备那一刻**就被构造并缓存。锁现在由 `@Single(MENU_CATALOG_LOCK)` 注册，
+     * 所以「先 `GRM_DB`、后换忙锁」会让真锁先被注入、又被单例冻住 —— 那样这条用例
+     * 测的是绑定顺序，不是「服务从容器取锁」。先绑忙锁时 `DatabaseMenuCatalogLock`
+     * 依赖还没齐、不会实例化；`GRM_DB` 绑上之后 `MenuCatalogService` 拿到的就是忙锁。
+     * 判据与原来一样硬：实现内部若写死 `new InProcessMenuCatalogLock()`，
+     * `synchronize()` 会成功返回，这条立刻红。
      */
     const handle = await openTestDatabase(EMPTY_SCHEMA)
     opened.push(handle)
     const root = new Context()
     await root.plugin(InversifyBackend)
-    root.di.bindInstance(GRM_DB, handle.db)
     root.di.bindInstance(MENU_CATALOG_LOCK, alwaysBusy)
+    root.di.bindInstance(GRM_DB, handle.db)
     const catalog = root.di.get(MenuCatalogService)
 
     let caught: unknown

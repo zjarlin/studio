@@ -1,7 +1,7 @@
 /**
  * 无 Cordis 运行时用的窄入口：只有服务解析接缝。
  *
- * 端口模块（`@ui-kit/host/*`、`system-auth/host`、`system-permission/host`）与页面图元沙箱
+ * 端口模块（`@zjarlin/ui-ports/host/*`、`system-auth/host`、`system-permission/host`）与页面图元沙箱
  * 只需要「从唯一容器取实现」，不应该连带拉进 Cordis 运行时（`@deepseek-ai/cordis` 及其
  * 依赖会整包进沙箱，而那里根本没有 Fiber 生命周期）。
  *
@@ -10,17 +10,19 @@
  */
 export {
   activeResolver,
+  hasActiveResolver,
   installServiceResolver,
   notifyResolverChange,
   onResolverChange,
   createStaticResolver,
   resolveRequiredService,
-  getServiceOptional as resolveService,
+  getServiceOptional,
   subscribeResolverChange,
   type UseServiceOptions,
   type ResolvableToken,
   type ServiceResolver
 } from './backend/resolver.ts'
+export { di, type DiView } from './backend/di.ts'
 export type {
   AbstractServiceConstructor,
   ServiceConstructor,

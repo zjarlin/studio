@@ -6,7 +6,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
-import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
+import type { EntityId, PageResult } from '@zjarlin/grm-db-core'
 import {
   RuleEngineService,
   type RuleCompileResult,

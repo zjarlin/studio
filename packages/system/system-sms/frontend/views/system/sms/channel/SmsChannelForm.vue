@@ -1,49 +1,20 @@
 <template>
   <Dialog v-model="dialogVisible" :title="dialogTitle">
-    <el-form
+    <!--
+      字段表来自契约（`/system/contract/form-option?modelCode=smsChannel`）：
+      标签、顺序、必填、`common_status` 与 `system_sms_channel_code` 字典都由它给出。
+      必填口径以 JVM 实测为准（`signature` / `code` / `status`），旧表单把 `apiKey`
+      也标成必填，但后端并不拒绝缺它。
+    -->
+    <MetadataForm
+      v-if="dialogVisible && option"
       ref="formRef"
-      v-loading="formLoading"
-      :model="formData"
-      :rules="formRules"
-      label-width="130px"
-    >
-      <el-form-item label="短信签名" prop="signature">
-        <el-input v-model="formData.signature" placeholder="请输入短信签名" />
-      </el-form-item>
-      <el-form-item label="渠道编码" prop="code">
-        <el-select v-model="formData.code" clearable placeholder="请选择渠道编码">
-          <el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.SYSTEM_SMS_CHANNEL_CODE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="启用状态">
-        <el-radio-group v-model="formData.status">
-          <el-radio
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :value="dict.value"
-          >
-            {{ dict.label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="备注" prop="remark">
-        <el-input v-model="formData.remark" placeholder="请输入备注" />
-      </el-form-item>
-      <el-form-item label="短信 API 的账号" prop="apiKey">
-        <el-input v-model="formData.apiKey" placeholder="请输入短信 API 的账号" />
-      </el-form-item>
-      <el-form-item label="短信 API 的密钥" prop="apiSecret">
-        <el-input v-model="formData.apiSecret" placeholder="请输入短信 API 的密钥" />
-      </el-form-item>
-      <el-form-item label="短信发送回调 URL" prop="callbackUrl">
-        <el-input v-model="formData.callbackUrl" placeholder="请输入短信发送回调 URL" />
-      </el-form-item>
-    </el-form>
+      v-model="formData"
+      :option="option"
+      :mode="formType"
+      :loading="formLoading"
+    />
+    <el-skeleton v-else :rows="4" animated />
     <template #footer>
       <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
@@ -51,25 +22,33 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-
-
-import { DICT_TYPE, getIntDictOptions, getStrDictOptions } from '@zjarlin/system-dict-ui/dict'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { SmsChannelService } from '@zjarlin/system-sms-ui/shared'
+import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
+import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsChannel } = resolveSystemServices()
+const smsChannel = useService(SmsChannelService)
+const contractForm = useService(ContractFormService)
 
 defineOptions({ name: 'SystemSmsChannelForm' })
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
-const dialogVisible = ref(false) // 弹窗的是否展示
-const dialogTitle = ref('') // 弹窗的标题
-const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-const formType = ref('') // 表单的类型：create - 新增；update - 修改
-const formData = ref({
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formLoading = ref(false)
+const formType = ref<'create' | 'update'>('create')
+const formRef = ref<InstanceType<typeof MetadataForm>>()
+
+/** 表单模型 = 契约里可写的列；`id` / `createTime` 在新建时没有。 */
+type SmsChannelFormModel = Omit<SmsChannelVO, 'id' | 'createTime'> & {
+  id?: SmsChannelVO['id']
+  createTime?: SmsChannelVO['createTime']
+}
+const emptyForm = (): SmsChannelFormModel => ({
   id: undefined,
   signature: '',
   code: '',
@@ -79,41 +58,44 @@ const formData = ref({
   apiSecret: '',
   callbackUrl: ''
 })
-const formRules = reactive({
-  signature: [{ required: true, message: '短信签名不能为空', trigger: 'blur' }],
-  code: [{ required: true, message: '渠道编码不能为空', trigger: 'blur' }],
-  status: [{ required: true, message: '启用状态不能为空', trigger: 'blur' }],
-  apiKey: [{ required: true, message: '短信 API 的账号不能为空', trigger: 'blur' }]
-})
-const formRef = ref() // 表单 Ref
+const formData = ref<SmsChannelFormModel>(emptyForm())
+
+/** 契约投影只取一次；失败不缓存，下次打开还能重试。 */
+const option = ref<Record<string, unknown> | null>(null)
+const ensureOption = async () => {
+  if (option.value !== null) return
+  const contract = await contractForm.formOption('smsChannel')
+  option.value = contract.option as Record<string, unknown>
+}
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
+const open = async (type: 'create' | 'update', id?: number) => {
   dialogVisible.value = true
   dialogTitle.value = t('action.' + type)
   formType.value = type
-  resetForm()
-  // 修改时，设置数据
-  if (id) {
-    formLoading.value = true
-    try {
-      formData.value = await smsChannel.getSmsChannel(id)
-      console.log(formData)
-    } finally {
-      formLoading.value = false
+  formData.value = emptyForm()
+  formLoading.value = true
+  try {
+    await ensureOption()
+    if (id) {
+      formData.value = await smsChannel.getSmsChannel(id) as unknown as SmsChannelFormModel
     }
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '加载表单元数据失败')
+    dialogVisible.value = false
+  } finally {
+    formLoading.value = false
   }
+  await nextTick()
+  formRef.value?.clearValidate()
 }
-defineExpose({ open }) // 提供 open 方法，用于打开弹窗
+defineExpose({ open })
 
 /** 提交表单 */
-const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
+const emit = defineEmits(['success'])
 const submitForm = async () => {
-  // 校验表单
-  if (!formRef) return
-  const valid = await formRef.value.validate()
-  if (!valid) return
-  // 提交请求
+  const valid = await formRef.value?.validate()
+  if (valid !== true) return
   formLoading.value = true
   try {
     const data = formData.value as unknown as SmsChannelVO
@@ -125,25 +107,9 @@ const submitForm = async () => {
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
-    // 发送操作成功的事件
     emit('success')
   } finally {
     formLoading.value = false
   }
-}
-
-/** 重置表单 */
-const resetForm = () => {
-  formData.value = {
-    id: undefined,
-    signature: '',
-    code: '',
-    status: CommonStatusEnum.ENABLE,
-    remark: '',
-    apiKey: '',
-    apiSecret: '',
-    callbackUrl: ''
-  }
-  formRef.value?.resetFields()
 }
 </script>

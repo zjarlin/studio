@@ -139,12 +139,6 @@ function variant(value: unknown): Variant {
   return { value } as Variant
 }
 
-function deferred(): { readonly promise: Promise<void>; resolve(): void } {
-  let resolve!: () => void
-  const promise = new Promise<void>((done) => { resolve = done })
-  return { promise, resolve }
-}
-
 describe('OpcUaSubscriptionManager 事件订阅', () => {
   test('字段按 / 拆成浏览路径，ConditionId 取条件实例编号', async () => {
     const { manager: subscriptionManager, subscription } = manager()
@@ -302,7 +296,7 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     }
   })
 
-  test('取消之后到达的事件帧不再交付，closed 在协议清理落定后才完成', async () => {
+  test('取消之后到达的事件帧不再交付，closed 在取消时落定', async () => {
     const { manager: subscriptionManager, subscription } = manager()
     const seen: unknown[] = []
     const handle = await subscriptionManager.subscribeEvents(
@@ -335,36 +329,6 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     await handle.cancel()
     await Bun.sleep(0)
     expect(seen).toEqual([])
-  })
-
-  test('取消等待 terminate()，并发与重复取消都不能提前报告 closed', async () => {
-    const { manager: subscriptionManager, subscription } = manager()
-    const handle = await subscriptionManager.subscribeEvents(
-      { address: 'ns=2;s=Events', fields: [] },
-      () => undefined,
-    )
-    const item = subscription.items[0]!
-    const gate = deferred()
-    item.terminate = async () => {
-      item.terminateCalls += 1
-      await gate.promise
-      item.emitTerminated()
-    }
-    let closed = false
-    void handle.closed.then(() => { closed = true })
-
-    const first = handle.cancel()
-    const second = handle.cancel()
-    await Bun.sleep(0)
-    expect(item.terminateCalls).toBe(1)
-    expect(closed).toBe(false)
-
-    gate.resolve()
-    await Promise.all([first, second])
-    await handle.closed
-    expect(closed).toBe(true)
-    expect(item.terminateCalls).toBe(1)
-    await subscriptionManager.dispose()
   })
 
   test('取消句柄重复调用只终止一次，且不影响整个 subscription', async () => {

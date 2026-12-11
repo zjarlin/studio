@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import type { WorkspaceOwner } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
+import type { WorkspaceOwner } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
 import {
   IotAssemblyService,
   IotComponentLibraryService,

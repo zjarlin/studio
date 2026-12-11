@@ -1,4 +1,4 @@
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { openTestDatabase, query, type TestDatabase } from './grm.ts'
 
 /**

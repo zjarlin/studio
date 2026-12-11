@@ -14,10 +14,10 @@
  */
 
 import type {
-  Column as SchemaColumn,
-  Constraint as SchemaConstraint,
-  Index as SchemaIndex,
-  Table as SchemaTable,
+  Column,
+  Constraint,
+  Index,
+  Table,
 } from '../schema/model.ts';
 
 /** 一次 diff 的完整结果 */
@@ -43,7 +43,7 @@ export type ColumnChange = AddColumn | DropColumn | AlterColumn;
 
 export interface AddColumn {
   readonly kind: 'ADD_COLUMN';
-  readonly column: SchemaColumn;
+  readonly column: Column;
 }
 
 export interface DropColumn {
@@ -76,29 +76,29 @@ export type ConstraintChange = AddConstraint | DropConstraint;
 
 export interface AddConstraint {
   readonly kind: 'ADD_CONSTRAINT';
-  readonly constraint: SchemaConstraint;
+  readonly constraint: Constraint;
 }
 
 export interface DropConstraint {
   readonly kind: 'DROP_CONSTRAINT';
-  readonly constraint: SchemaConstraint;
+  readonly constraint: Constraint;
 }
 
 export type IndexChange = AddIndex | DropIndex;
 
 export interface AddIndex {
   readonly kind: 'ADD_INDEX';
-  readonly index: SchemaIndex;
+  readonly index: Index;
 }
 
 export interface DropIndex {
   readonly kind: 'DROP_INDEX';
-  readonly index: SchemaIndex;
+  readonly index: Index;
 }
 
 export interface CreateTable {
   readonly kind: 'CREATE_TABLE';
-  readonly table: SchemaTable;
+  readonly table: Table;
 }
 
 export interface DropTable {

@@ -12,7 +12,7 @@
  * 这里保留字段只为契约完整）。新增协议时同步 Kotlin 侧 `protocol-*` 的
  * `DeviceProtocol(...)` 声明。
  *
- * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 15 个 key 都有地址转换，
+ * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 14 个 key 都有地址转换，
  * MQTT / OPC UA 分别由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` 协议包接入
  * （见 `IMPLEMENTED_DRIVER_IDS`）。全量
  * `allDrivers()` 仍供写服务校验已保存装配，避免隐藏协议后旧数据无法保存。未接入的
@@ -33,7 +33,12 @@
  * descriptors。没有第二份拼装逻辑，所以不会出现「静态目录认得 rack、运行期目录不认」。
  */
 import { BUILTIN_DRIVERS, describeDriverRegistry } from '@zjarlin/plc4x-ts'
-import { CONNECTION_PARAMETERS, modbusSerialDataBitsOf, transportParametersOf } from '@zjarlin/plc4x-ts/shared'
+import {
+  CONNECTION_PARAMETERS,
+  modbusSerialDataBitsOf,
+  normalizeProtocolName,
+  transportParametersOf,
+} from '@zjarlin/plc4x-ts/shared'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
 import type { PlcParameterSpec } from '@zjarlin/plc4x-ts/shared'
 import type { DriverDescriptor, DriverOptionScope } from '../../shared/index.ts'
@@ -165,8 +170,11 @@ const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
   'modbus-rtu-over-tcp': ['modbus-rtu-over-tcp://127.0.0.1:502?unit-id=1', 'holding-register:1:INT'],
   'modbus-ascii': ['modbus-ascii:///dev/ttyUSB0?baud-rate=9600&unit-id=1', 'holding-register:1:INT'],
   'modbus-ascii-over-tcp': ['modbus-ascii-over-tcp://127.0.0.1:502?unit-id=1', 'holding-register:1:INT'],
-  s7: ['siemens-s7://127.0.0.1:102?rack=0&slot=1', '%DB1.DBW0:INT'],
-  'siemens-s7-200smart': ['siemens-s7-200smart://127.0.0.1:102', '%DB1.DBW0:INT'],
+  // S7 只有一个目录项；机型由连接参数 `model` 选择（缺省 S200Smart）。
+  'siemens-s7-200smart': [
+    'siemens-s7-200smart://127.0.0.1:102?rack=0&slot=1&model=S200Smart',
+    '%DB1.DBW0:INT',
+  ],
   'melsec-mc-tcp': ['melsec-mc-tcp://127.0.0.1:6000', 'D100:INT'],
   'melsec-mc-udp': ['melsec-mc-udp://127.0.0.1:6000', 'D100:INT'],
   'melsec-mc-ascii-tcp': ['melsec-mc-ascii-tcp://127.0.0.1:6000', 'D100:INT'],
@@ -183,14 +191,6 @@ const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
 }
 
 const UNREADABLE = new Set(['ab-eth', 'eip'])
-
-/**
- * 界面目录里 `code` 与库里协议名不同的条目。
- *
- * 只有 `s7` 一个：Kotlin 平台目录沿用它做 driverId，库里叫 `siemens-s7`。
- * 这张表只做名字对照，不复制参数 —— 参数仍从驱动声明读。
- */
-const PLC4X_ALIASES: Readonly<Record<string, string>> = { s7: 'siemens-s7' }
 
 /**
  * plc4x-ts 驱动声明的连接参数 → 界面选项。
@@ -311,9 +311,8 @@ function industrialOf(descriptors: readonly PlcDriverDescriptor[]): readonly Des
       const transport = code === 'modbus-rtu' || code === 'modbus-ascii'
         ? 'serial'
         : code.endsWith('-udp') ? 'udp' : 'tcp'
-      // 驱动声明是参数的唯一来源。
-      const protocol = PLC4X_ALIASES[code] ?? code
-      const driver = byProtocol.get(protocol)
+      // 驱动声明是参数的唯一来源。目录 code 与协议名现在是同一个（S7 别名表已退役）。
+      const driver = byProtocol.get(code)
       return descriptor(
         code,
         code,
@@ -441,25 +440,35 @@ export function allDrivers(): readonly DriverDescriptor[] {
  * 界面下拉按**已注册**驱动放行；服务端校验已保存装配仍用全量 `driversOf()`。
  *
  * 判据用「注册表里有没有这个协议」而不是写死一张 id 表：运行期 `plc.register()`
- * 的扩展驱动只要注册过就出现在下拉里。`plc4x:s7` 是 Kotlin 目录沿用的别名，
- * 它对应库里的 `siemens-s7`（注册到后者即视为前者可用）。
+ * 的扩展驱动只要注册过就出现在下拉里。S7 只剩 `siemens-s7-200smart` 一个协议；
+ * 存量里的 `plc4x:s7` / `plc4x:siemens-s7` 由 `normalizeProtocolName()` 归一到它。
  */
 export function visibleDriversOf(
   descriptors: readonly PlcDriverDescriptor[] = BUILTIN_DESCRIPTORS,
 ): readonly DriverDescriptor[] {
-  const registered = new Set(descriptors.map((item) => `plc4x:${item.protocol}`))
+  const usable = usableDriverOf(descriptors)
+  return driversOf(descriptors).filter((driver) => usable(driver.driverId))
+}
+
+/**
+ * 「目录项是否真的可用」只有这一份判据。
+ *
+ * 早先 `visibleDriversOf()` 有一条手写的 `plc4x:s7 → plc4x:siemens-s7` 特判，
+ * `visibleDriversWithRuntime()` 没有；于是 S7 目录项在级联器里被静默丢掉、
+ * 运行时列表又原样显示两条。归一放到 `normalizeProtocolName()`，两条入口共用它，
+ * 不能再各写一套。
+ */
+function usableDriverOf(
+  descriptors: readonly PlcDriverDescriptor[],
+): (driverId: string) => boolean {
+  const registered = new Set(descriptors.map((item) => normalizeProtocolName(item.protocol)))
   // MQTT / OPC UA 不在 plc4x 注册表里：它们由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts`
   // 两个独立协议包接入（订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。
   const external = new Set(['mqtt', 'opcua'])
-  // 运行期源码驱动不在 `PLC4X_EXAMPLES` 里，但它们在注册表里，目录项由
-  // `driversWithRuntime()` 追加。这里只放行「驱动 id 以 plc4x: 开头且协议已注册」，
-  // 避免把一条有声明却没有实际注册的持久化行当成可选项。
-  const usable = (driverId: string): boolean =>
-    external.has(driverId) ||
-    (driverId === 'plc4x:s7'
-      ? registered.has('plc4x:siemens-s7')
-      : registered.has(driverId))
-  return driversOf(descriptors).filter((driver) => usable(driver.driverId))
+  return (driverId: string): boolean => {
+    const protocol = normalizeProtocolName(driverId)
+    return external.has(protocol) || registered.has(protocol)
+  }
 }
 
 /**
@@ -474,10 +483,9 @@ export function visibleDriversWithRuntime(
   descriptors: readonly PlcDriverDescriptor[],
   runtimeProtocols: readonly string[],
 ): readonly DriverDescriptor[] {
-  const registered = new Set(descriptors.map((item) => `plc4x:${item.protocol}`))
-  const external = new Set(['mqtt', 'opcua'])
+  const usable = usableDriverOf(descriptors)
   return driversWithRuntime(descriptors, runtimeProtocols).filter((driver) =>
-    external.has(driver.driverId) || registered.has(driver.driverId))
+    usable(driver.driverId))
 }
 
 /** 兼容入口 = 静态快照的可见目录。 */

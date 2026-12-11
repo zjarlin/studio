@@ -28,7 +28,7 @@
 
 未发布，仓库路径 `packages/system/system-llm`；唯一出口是 `./pages`（`pages.ts`）与 `./frontend/*`。
 
-页面接口只从 `@ui-kit/system-services/system/llm` 取（`LlmConfigApi` / `LlmPromptApi` /
+页面接口只从 本包 `shared` 的 `LlmService` 取（`LlmConfigApi` / `LlmPromptApi` /
 `LlmConfigVO` / `LlmPromptVO`）。**不要在页面里直连传输层** —— `frontend-architecture-check` 会拦。
 表单与表格用 `@zjarlin/ui-kit` 的通用件，字典用 `@zjarlin/system-dict-ui`，不复制一份下拉框。
 
@@ -37,6 +37,6 @@
 
 ## 测试
 
-本包只有模板，没有单测（没有可测的纯函数）。行为契约在 `@ui-kit/system-services/system/llm`；
+本包只有模板，没有单测（没有可测的纯函数）。行为契约在 本包 `shared` 的 `LlmService`；
 验收靠宿主浏览器脚本与后端契约测试。`revealApiKey` 默认不回显明文 Key —— 改这个行为要有明确需求，
 并在 README 里写清楚。

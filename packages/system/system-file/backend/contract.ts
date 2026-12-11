@@ -1,4 +1,4 @@
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `/infra/file` 的协议契约与连接表面。
@@ -36,7 +36,7 @@ import type { Db } from '@zjarlin/grm-db/backend'
  */
 export type FileDbConnection = Pick<
   Db,
-  'connection' | 'modelNamed' | 'queries' | 'transaction' | 'deletesIn'
+  'connection' | 'client' | 'modelNamed' | 'queries' | 'transaction' | 'deletesIn'
 >
 
 /**

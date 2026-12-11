@@ -1,7 +1,7 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { placeholderOf } from '@zjarlin/grm-db/contract'
-import type { DbConnection, DbSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, namedResultOf } from '@zjarlin/tgm-ext/backend'
+import { placeholderOf } from '@zjarlin/tgm-ext/contract'
+import type { DbConnection, Dialect, DbSession } from '@zjarlin/tgm-ext/backend'
 import type { FileDbConnection } from '../contract.ts'
 
 /**
@@ -9,12 +9,12 @@ import type { FileDbConnection } from '../contract.ts'
  *
  * ## 为什么是裸 SQL 而不是 ORM
  *
- * 表里有 `bytea`（SQLite 是 `BLOB`）。`grm-db` 的 `DescriptorColumnType` 只有
+ * 表里有 `bytea`（SQLite 是 `BLOB`）。`tgm-ext` 的 `DescriptorColumnType` 只有
  * `bigint / varchar / integer / boolean / simple-json / double precision` —— 没有
  * 二进制列，也没有「把一个 `Uint8Array` 绑成参数」的投影规则。为了这一张表去给
  * `entity-model` 加一个列类型，等于让低代码编辑器也认一个它演进不动的类型。
  *
- * 所以这一层走 `db.connection().query()`：两条语句、一份方言分支（只有函数名不同），
+ * 所以这一层走 `namedResultOf(await db.client().rawSql())`：两条语句、一份方言分支（只有函数名不同），
  * 与 `system-api` 的 `grmContractSource()` 用的是同一种处置思路 —— **数据库原语
  * 归驱动，业务判定归服务**。
  *
@@ -37,7 +37,7 @@ export abstract class FileStorageService {
    * 前提是两个写落在**同一条连接**上。给 `put` 一把池上连接就做不到：事务里的
    * 元数据行会先提交、`put` 另一个连接，回滚对后者无效。
    *
-   * 所以签名收 `session`（与 `grm-db` 的 `queriesIn` / `deletesIn` 把会话放第一位
+   * 所以签名收 `session`（与 `tgm-ext` 的 `queriesIn` / `deletesIn` 把会话放第一位
    * 是同一条约定），而不是让调用方在事务外调一个「池上 `put`」。
    *
    * 读侧（`read` / `readRange`）不收会话：文件内容端点没有事务边界，
@@ -80,13 +80,25 @@ const TABLE = 'platform_object_storage'
  * | 时间函数 | `CURRENT_TIMESTAMP` | `CURRENT_TIMESTAMP`（同一个词，OK） |
  *
  * 三者都靠 `connection.dialect` 分支。**这是本仓唯一允许读方言的地方之一**
- * （另一处是 `grm-db` 的 `filter.ts`）：它渲染的是数据库原语，不是业务判据。
+ * （另一处是 `tgm-ext` 的 `filter.ts`）：它渲染的是数据库原语，不是业务判据。
  *
  * ## 占位符不手写
  *
- * 用 `placeholderOf(connection.placeholder, index)`，与 `grm-db` 的写入口同一条规则
+ * 用 `placeholderOf(connection.placeholder, index)`，与 `tgm-ext` 的写入口同一条规则
  * —— 手写 `$1` 在 sql.js 上直接是语法错，而那个错的位置是驱动内部，看不出根因。
  */
+/** `substr` 的两种方言拼法；未交付方言显式拒绝，不回落 SQLite 写法。 */
+function chunkExpressionOf(dialect: Dialect, offset: string, count: string): string {
+  switch (dialect) {
+    case 'postgres':
+      return `substring(content from ${offset} for ${count})`
+    case 'sqlite':
+      return `substr(content, ${offset}, ${count})`
+    default:
+      throw new Error(`文件存储：方言 ${JSON.stringify(dialect)} 没有分段读取表达式`)
+  }
+}
+
 @Single(FileStorageService)
 export class PlatformFileStorageServiceImpl extends FileStorageService {
   constructor(@inject(GRM_DB) private readonly db: FileDbConnection) {
@@ -103,7 +115,7 @@ export class PlatformFileStorageServiceImpl extends FileStorageService {
       this.placeholder(connection, 2),
       this.placeholder(connection, 3),
     ].join(', ')
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       `INSERT INTO ${TABLE} (object_key, content, content_length, created_at, updated_at)`
       + ` VALUES (${placeholders}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
       + ' ON CONFLICT (object_key) DO UPDATE SET'
@@ -111,15 +123,15 @@ export class PlatformFileStorageServiceImpl extends FileStorageService {
       + ' content_length = excluded.content_length,'
       + ' updated_at = CURRENT_TIMESTAMP',
       [key, bytes, bytes.length],
-    )
+    ))
   }
 
   async read(key: string): Promise<Uint8Array | null> {
     const connection = this.connection()
-    const result = await connection.query<{ content: unknown }>(
+    const result = namedResultOf<{ content: unknown }>(await this.db.client().rawSql(
       `SELECT content FROM ${TABLE} WHERE object_key = ${this.placeholder(connection, 1)}`,
       [key],
-    )
+    ))
     return bytesOf(result.rows[0]?.content)
   }
 
@@ -140,13 +152,11 @@ export class PlatformFileStorageServiceImpl extends FileStorageService {
     // 对象都回 `null`（`文件内容不存在`），而 `read()` 一切正常。
     const offset = this.placeholder(connection, 1)
     const count = this.placeholder(connection, 2)
-    const expression = connection.dialect === 'postgres'
-      ? `substring(content from ${offset} for ${count})`
-      : `substr(content, ${offset}, ${count})`
-    const result = await connection.query<{ chunk: unknown }>(
+    const expression = chunkExpressionOf(connection.dialect, offset, count)
+    const result = namedResultOf<{ chunk: unknown }>(await this.db.client().rawSql(
       `SELECT ${expression} AS chunk FROM ${TABLE} WHERE object_key = ${this.placeholder(connection, 3)}`,
       [start + 1, length, key],
-    )
+    ))
     const row = result.rows[0]
     if (row === undefined) return null
     return bytesOf(row.chunk)
@@ -154,10 +164,10 @@ export class PlatformFileStorageServiceImpl extends FileStorageService {
 
   async delete(session: DbSession, key: string): Promise<boolean> {
     const connection = this.connection()
-    const result = await session.query(
+    const result = namedResultOf(await session.sql.rawSql(
       `DELETE FROM ${TABLE} WHERE object_key = ${this.placeholder(connection, 1)}`,
       [key],
-    )
+    ))
     return result.rowCount > 0
   }
 
@@ -168,7 +178,7 @@ export class PlatformFileStorageServiceImpl extends FileStorageService {
   /**
    * 一个占位符。
    *
-   * 走 `grm-db` 的 `placeholderOf()`，**不手写**：`numbered` 风格要的是 `$1`
+   * 走 `tgm-ext` 的 `placeholderOf()`，**不手写**：`numbered` 风格要的是 `$1`
    * 而不是 `1`。手写那一版在 SQLite 上看不出问题（`?` 两边一样），但到 PostgreSQL
    * 上会生成 `VALUES (1, 2, 3, CURRENT_TIMESTAMP)` —— 一个「语法错在驱动内部」的
    * 故障，而它只在真库上现形（本仓的 sql.js 用例永远绿）。

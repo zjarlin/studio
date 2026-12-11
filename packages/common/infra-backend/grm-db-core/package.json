@@ -1,0 +1,26 @@
+{
+  "name": "@zjarlin/grm-db-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "实体公共契约的唯一一份：业务主键 EntityId、动态查询条件 EntityInput、分页响应 PageResult。纯类型、零 import，页面 / SPI / 后端半边共用；不认 Cordis、HTTP、Vue 与数据库驱动。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

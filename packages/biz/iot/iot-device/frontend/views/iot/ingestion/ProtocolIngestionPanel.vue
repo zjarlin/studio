@@ -131,7 +131,7 @@
     </section>
 </template>
 <script setup lang="ts">
-import type { WorkspaceOwner } from '@ui-kit/components/high-level/detail-workspace-panel/registry'
+import type { WorkspaceOwner } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

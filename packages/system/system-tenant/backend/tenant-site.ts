@@ -48,7 +48,7 @@
  */
 import { dsl } from '@ts-grm/core'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { TenantSiteSummary } from '../shared/index.ts'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
-import ContentCard from '@ui-kit/components/high-level/content-card/ContentCard.vue'
+import ContentCard from '@zjarlin/ui-compose/content-card'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { computed } from 'vue'
 import SymbolPreview from '../SymbolPreview.vue'

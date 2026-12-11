@@ -36,7 +36,7 @@
  * 「资产已被其他成员修改，请保留草稿并重新加载」。这个假冲突比丢数据更难查。
  */
 import type { ScadaAssetView } from '../shared/index.ts'
-import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
+import { optionalText } from '@zjarlin/scalar-kit/shared'
 import { references } from './asset-references.ts'
 import {
   alarmConfig,
@@ -633,7 +633,7 @@ function cellAt(cells: readonly string[], index: number): string {
 }
 
 /** `content[key]?.toString()`：`null`/缺键回 `null`，其余按字面量。 */
-const textOf = optionalTextOf
+const textOf = optionalText
 
 /** 一份「草稿资产」：引用判定只读 `id/code/name/kind/content`。 */
 function draftAsset(

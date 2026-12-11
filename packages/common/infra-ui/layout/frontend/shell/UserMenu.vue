@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
-import { accountState, logout } from '@ui-kit/features/account/account'
+import { accountState, logout } from '@zjarlin/system-auth/account'
 import { t } from '@zjarlin/i18n/messages'
 
 const router = useRouter()

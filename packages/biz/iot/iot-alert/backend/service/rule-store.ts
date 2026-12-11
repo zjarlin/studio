@@ -9,7 +9,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { parseJsonPreservingNumbers, stringifyJsonPreservingIntegers } from '@zjarlin/platform-wire/backend'
 import type {
@@ -20,9 +20,8 @@ import type {
   RuleVersion,
 } from '../../shared/index.ts'
 import { ruleSql, type RuleBindings, type RuleSql } from '../rule-sql.ts'
-import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
 
-export type RuleStoreDb = Pick<Db, 'connection' | 'dialect' | 'query' | 'transaction'>
+export type RuleStoreDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 type Row = Record<string, unknown>
 
 export interface RuleVersionRow extends RuleVersion {
@@ -55,7 +54,7 @@ export class RuleStore {
     const id = nextId()
     const d = this.dialect
     const b = d.bindings()
-    await this.db.query(
+    namedResultOf(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_rule_definition(id, rule_code, name, description, status, draft_version, `
         + `draft_dsl, validation, tenant_id, creator, updater, create_time, update_time) `
@@ -65,7 +64,7 @@ export class RuleStore {
         + `${b.add(input.creator)},${b.add(input.creator)},${d.nowExpr()},${d.nowExpr()})`,
       ),
       b.bindings,
-    )
+    ))
     return await this.get(id, input.tenantId)
   }
 
@@ -100,7 +99,7 @@ export class RuleStore {
     const updaterSlot = b.add(input.updater)
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', input.tenantId, b)
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(
         `UPDATE iot_rule_definition SET rule_code=${codeSlot}, name=${nameSlot}, `
         + `description=${descSlot}, status='DRAFT', draft_version=draft_version+1, `
@@ -109,7 +108,7 @@ export class RuleStore {
         + `WHERE ${idSlot} AND ${tenantSlot}`,
       ),
       b.bindings,
-    )
+    ))
     // 全局 NULL 行对非空租户可读但不可写：UPDATE 命中 0 行时必须报「不存在」，
     // 不能回读仍然可见的旧行，让调用方误以为保存成功。
     if (result.rowCount === 0) return null
@@ -128,12 +127,12 @@ export class RuleStore {
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
     const where = `${idSlot} AND ${tenantSlot}`
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_rule_definition SET validation=${validationSlot}, `
         + `status=CASE WHEN ${validSlot} = 1 THEN 'VALIDATED' ELSE 'DRAFT' END, `
         + `update_time=${d.nowExpr()} WHERE ${where}`),
       b.bindings,
-    )
+    ))
     return result.rowCount > 0
   }
 
@@ -158,17 +157,17 @@ export class RuleStore {
       const versionSlot = b.add(input.version)
       const idSlot = d.idEquals('id', input.id, b)
       const tenantSlot = d.exactTenantOf('iot_rule_definition', input.tenantId, b)
-      const updated = await session.query(
+      const updated = namedResultOf(await session.sql.rawSql(
         d.sql(`UPDATE iot_rule_definition SET status='PUBLISHED', published_version=${versionSlot}, `
           + `update_time=${d.nowExpr()} WHERE ${idSlot} AND ${tenantSlot}`),
         b.bindings,
-      )
+      ))
       // 定义不属于当前租户（或已被删除/不存在）时不能插入版本行：版本的外键
       // 只校验 id 存在，不校验租户，单靠后续读侧守卫拦不住这次跨租户发布。
       if (updated.rowCount === 0) return
       claimed = true
       const ib = d.bindings()
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         d.sql(
           `INSERT INTO iot_rule_version(id, rule_id, version, rule_code, name, dsl, compiled, `
           + `published_by, published_at, tenant_id) VALUES (${ib.add(versionId)},`
@@ -177,7 +176,7 @@ export class RuleStore {
           + `${ib.add(input.publishedBy)},${d.nowExpr()},${ib.add(input.tenantId)})`,
         ),
         ib.bindings,
-      )
+      ))
     })
     if (!claimed) return null
     return await this.version(versionId, input.tenantId)
@@ -193,11 +192,11 @@ export class RuleStore {
     const statusSlot = b.add(status)
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_rule_definition SET status=${statusSlot}, update_time=${d.nowExpr()} `
         + `WHERE ${idSlot} AND ${tenantSlot}`),
       b.bindings,
-    )
+    ))
     if (result.rowCount === 0) return null
     return await this.get(id, tenantId)
   }
@@ -207,11 +206,11 @@ export class RuleStore {
     const b = d.bindings()
     const idSlot = d.idEquals('id', id, b)
     const tenantSlot = d.exactTenantOf('iot_rule_definition', tenantId, b)
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_rule_definition SET deleted=1, status='ARCHIVED', update_time=${d.nowExpr()} `
         + `WHERE ${idSlot} AND ${tenantSlot} AND deleted=0`),
       b.bindings,
-    )
+    ))
     // 冻结 Kotlin `delete()` 在命中 0 行时 `check(updated == 1) { "规则不存在" }`，
     // 而不是把布尔 false 当成成功结果返回。端点若回 200 + false，前端会以为
     // 删除成功；记录不存在与记录属于别的租户都必须报同一条「规则不存在」。
@@ -231,7 +230,7 @@ export class RuleStore {
     const d = this.dialect
     const b = d.bindings()
     const tenantSlot = pairedVersionTenant(d, 'v', 'd', tenantId, b)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, `
       + `v.version AS version, v.rule_code AS rule_code, v.name AS name, `
       + `${d.jsonText('v.dsl')} AS dsl, ${d.jsonText('v.compiled')} AS compiled, `
@@ -243,7 +242,7 @@ export class RuleStore {
       + `AND ${tenantSlot} `
       + `ORDER BY v.published_at DESC`,
       b.bindings,
-    )
+    ))
     return rows.map(versionOf)
   }
 
@@ -263,7 +262,7 @@ export class RuleStore {
     const b = d.bindings()
     // SQLite 不接受 `SELECT DISTINCT expr AS alias ... ORDER BY alias` 这种组合，
     // 排序放在派生表外，PG 与 SQLite 走同一条语句形状。
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT tenant_id FROM (`
       + `SELECT DISTINCT ${d.isSqlite ? 'CAST(v.tenant_id AS TEXT)' : 'v.tenant_id'} AS tenant_id `
       + `FROM iot_rule_version v JOIN iot_rule_definition d `
@@ -275,7 +274,7 @@ export class RuleStore {
       + `FROM iot_device x WHERE x.deleted = 0`
       + `) t ORDER BY tenant_id`,
       b.bindings,
-    )
+    ))
     const tenants: string[] = []
     let includeNull = false
     for (const row of rows) {
@@ -331,7 +330,7 @@ export class RuleStore {
     const deviceSlot = decimalId(input.deviceNodeId) ? b.add(input.deviceNodeId) : b.add(null)
     const tokenSlot = b.add(input.claimToken)
     const leaseSlot = b.add(Math.ceil(input.leaseMillis))
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_rule_event_consume(observed_event_id, rule_version_id, tenant_id, `
         + `device_node_id, state, claim_token, lease_until, consumed_at, updated_at) `
@@ -346,7 +345,7 @@ export class RuleStore {
         + `RETURNING state`,
       ),
       b.bindings,
-    )
+    ))
     if (rows.length === 1) return 'claimed'
     // 没抢到要区分「已完成」与「别人正在跑」：完成是永久跳过，不能当成临时
     // busy 记日志；否则每次重放都会报一条假失败。
@@ -356,24 +355,14 @@ export class RuleStore {
     const check = d.bindings()
     const checkEventSlot = check.add(input.observedEventId)
     const checkVersionSlot = check.add(input.ruleVersionId)
-    const existing = await this.db.query<Row>(
+    const existing = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
         `SELECT state FROM iot_rule_event_consume WHERE observed_event_id=${checkEventSlot} `
         + `AND rule_version_id=${checkVersionSlot}`,
       ),
       check.bindings,
-    )
+    ))
     return existing.rows[0]?.state === 'COMPLETED' ? 'completed' : 'busy'
-  }
-
-  /**
-   * 当前相关规则版本全部成功且没有延后时，条件写回事件级派发状态。
-   *
-   * 实时总线与重启补扫共用这一条 SQL；失败或延后不得标记，否则补扫会把尚未
-   * 完成的版本永久越过。返回 false 只表示其它实例已完成或事件行已被清理。
-   */
-  async markObservedEventDispatched(eventId: string): Promise<boolean> {
-    return await markObservedEventDispatched(this.db, eventId)
   }
 
   /** 成功执行后把占位改成 COMPLETED；token 不匹配时返回 false，避免抢别人的结论。 */
@@ -407,7 +396,7 @@ export class RuleStore {
     const versionSlot = b.add(input.ruleVersionId)
     const tokenSlot = b.add(input.claimToken)
     const result = mode === 'COMPLETED'
-      ? await this.db.query(
+      ? namedResultOf(await this.db.client().rawSql(
         d.sql(
           `UPDATE iot_rule_event_consume SET state='COMPLETED', claim_token=NULL, `
           + `lease_until=NULL, consumed_at=${d.nowExpr()}, updated_at=${d.nowExpr()} `
@@ -415,14 +404,14 @@ export class RuleStore {
           + `AND state='CLAIMED' AND claim_token=${tokenSlot}`,
         ),
         b.bindings,
-      )
-      : await this.db.query(
+      ))
+      : namedResultOf(await this.db.client().rawSql(
         d.sql(
           `DELETE FROM iot_rule_event_consume WHERE observed_event_id=${eventSlot} `
           + `AND rule_version_id=${versionSlot} AND state='CLAIMED' AND claim_token=${tokenSlot}`,
         ),
         b.bindings,
-      )
+      ))
     return result.rowCount > 0
   }
 
@@ -431,7 +420,7 @@ export class RuleStore {
     const b = d.bindings()
     const idSlot = d.idEquals('v.id', id, b)
     const tenantSlot = pairedVersionTenant(d, 'v', 'd', tenantId, b)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, `
       + `v.version, v.rule_code, v.name, `
       + `${d.jsonText('v.dsl')} AS dsl, ${d.jsonText('v.compiled')} AS compiled, `
@@ -441,7 +430,7 @@ export class RuleStore {
       + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE ${idSlot} AND ${tenantSlot}`,
       b.bindings,
-    )
+    ))
     const row = rows[0]
     return row === undefined ? null : versionOf(row)
   }
@@ -451,7 +440,7 @@ export class RuleStore {
     const b = d.bindings()
     const ruleSlot = d.idEquals('v.rule_id', ruleId, b)
     const tenantSlot = pairedVersionTenant(d, 'v', 'd', tenantId, b)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('v.id', 'id')}, ${d.idColumn('v.rule_id', 'rule_id')}, v.version, `
       + `v.rule_code, v.name, ${d.idColumn('v.published_by', 'published_by')}, `
       + `${d.idColumn('v.tenant_id', 'tenant_id')}, v.published_at `
@@ -459,7 +448,7 @@ export class RuleStore {
       + `ON ${d.idColumn('d.id')} = ${d.idColumn('v.rule_id')} `
       + `WHERE ${ruleSlot} AND ${tenantSlot} ORDER BY v.version DESC`,
       b.bindings,
-    )
+    ))
     return rows.map((row) => ({
       id: String(row.id),
       ruleId: String(row.rule_id),
@@ -517,7 +506,7 @@ export class RuleStore {
       const matchedSlot = b.add(input.matchedCount)
       const totalSlot = b.add(input.totalCount)
       const tenantSlot = b.add(validTenantOrNull(input.tenantId))
-      const { rows } = await this.db.query<Row>(
+      const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
         d.sql(
           `INSERT INTO iot_rule_episode(id, rule_version_id, scope_object_id, scope_object_name, `
           + `state, started_at, last_evaluated_at, ended_at, end_reason, match_ratio, `
@@ -535,7 +524,7 @@ export class RuleStore {
           + `RETURNING ${d.idColumn('id', 'id')}`,
         ),
         b.bindings,
-      )
+      ))
       const row = rows[0]
       return row === undefined ? null : { id: String(row.id) }
     }
@@ -550,7 +539,7 @@ export class RuleStore {
     const totalSlot = b.add(input.totalCount)
     const versionSlot = b.add(input.ruleVersionId)
     const scopeSlot = b.add(input.scopeObjectId)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
         `UPDATE iot_rule_episode SET scope_object_name=${nameSlot}, `
         + `state=CASE WHEN state='ACTIVE' THEN 'RECOVERED' ELSE state END, `
@@ -562,7 +551,7 @@ export class RuleStore {
         + `RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
-    )
+    ))
     const row = rows[0]
     return row === undefined ? null : { id: String(row.id) }
   }
@@ -588,7 +577,7 @@ export class RuleStore {
     // PostgreSQL 写 ISO 文本。不能一份写整数、另一份写文本，否则同一
     // 求值时刻在两个列里的存储类型和排序语义会分叉。
     const evaluatedAtValue = timeBindingOf(d, input.evaluatedAt)
-    await this.db.query(
+    namedResultOf(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_rule_execution(id, rule_version_id, episode_id, trigger_mode, matched, `
         + `evaluated_at, duration_millis, root_object_id, root_object_name, facts, evidence, `
@@ -600,7 +589,7 @@ export class RuleStore {
         + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(input.actionResults)))},${b.add(input.tenantId)})`,
       ),
       b.bindings,
-    )
+    ))
     return {
       id,
       ruleVersionId: input.ruleVersionId,
@@ -631,7 +620,7 @@ export class RuleStore {
     const executionTenant = tenantWhere(d, 'e.tenant_id', tenantId, b)
     const versionTenant = tenantWhere(d, 'v.tenant_id', tenantId, b)
     const definitionTenant = pairedVersionTenant(d, 'v', 'd', tenantId, b)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('e.id')} AS id, ${d.idColumn('e.rule_version_id', 'rule_version_id')}, `
       + `${d.idColumn('e.episode_id', 'episode_id')}, e.trigger_mode, e.matched, e.evaluated_at, `
       + `e.duration_millis, e.root_object_id, e.root_object_name, ${d.jsonText('e.facts')} AS facts, `
@@ -642,7 +631,7 @@ export class RuleStore {
       + `WHERE ${ruleSlot} AND ${executionTenant} AND ${versionTenant} AND ${definitionTenant} `
       + `ORDER BY e.evaluated_at DESC LIMIT ${b.add(limit)}`,
       b.bindings,
-    )
+    ))
     return rows.map((row) => ({
       id: String(row.id),
       ruleVersionId: String(row.rule_version_id),
@@ -683,13 +672,13 @@ export class RuleStore {
    */
   private async getWithPredicate(idSlot: string, tenantSlot: string, b: RuleBindings): Promise<RuleDraft | null> {
     const d = this.dialect
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('id', 'id')}, rule_code, name, description, status, draft_version, `
       + `${d.jsonText('draft_dsl')} AS draft_dsl, ${d.jsonText('validation')} AS validation, `
       + `published_version, ${d.idColumn('tenant_id', 'tenant_id')}, create_time, update_time FROM iot_rule_definition `
       + `WHERE deleted=0 AND ${idSlot} AND ${tenantSlot}`,
       b.bindings,
-    )
+    ))
     const row = rows[0]
     if (row === undefined) return null
     const description = row.description === null || row.description === undefined ? null : String(row.description)

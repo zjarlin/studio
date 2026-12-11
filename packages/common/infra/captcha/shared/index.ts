@@ -11,3 +11,5 @@ export interface SliderChallenge {
   readonly height: number
   check(offset: number): 'matched' | 'missed' | 'expired'
 }
+
+export * from './server-captcha.ts'

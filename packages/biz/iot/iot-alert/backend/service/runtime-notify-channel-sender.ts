@@ -18,7 +18,8 @@
  *  2. 未配置账号/渠道/模板时回明确错误，绝不假 SENT；
  *  3. 所有外部调用都 try/catch，异常转成一条带原因的失败记录，不让派发器炸掉。
  */
-import { type Db } from '@zjarlin/grm-db/backend'
+import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
@@ -28,7 +29,7 @@ import {
   type NotifyChannelSender,
   type SendResult,
 } from './notify-channel-sender.ts'
-import type { NotifySocketPort } from './notify-socket-port.ts'
+import { NOTIFY_SOCKET_PORT, type NotifySocketPort } from './notify-socket-port.ts'
 import { sendSmtpMail, type SmtpAccount } from './smtp-client.ts'
 import {
   sendSmsViaGateway,
@@ -36,7 +37,7 @@ import {
   type SmsGatewayResult,
 } from './sms-gateway.ts'
 
-type NotifyDb = Pick<Db, 'connection' | 'query'>
+type NotifyDb = Pick<Db, 'connection' | 'query' | 'client'>
 
 /** Kotlin 侧 `MailConstants.MAIL_SEND_SUCCESS` / `SmsSendStatusEnum.SUCCESS`。 */
 const SEND_SUCCESS = 10
@@ -137,16 +138,24 @@ function templateRefOf(code: string | null, channel: number): TemplateRef {
   }
 }
 
+@Single()
 export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   private readonly dialect: AlertSql
+  private readonly fallback: NotifyChannelSender
 
   constructor(
-    private readonly db: NotifyDb,
-    private readonly sockets: NotifySocketPort,
-    /** 站内信仍走本包实现，避免把 `system_user_message` 的写入口径复制第二份。 */
-    private readonly fallback: NotifyChannelSender = new DefaultNotifyChannelSender(db),
+    @inject(GRM_DB) private readonly db: NotifyDb,
+    @inject(NOTIFY_SOCKET_PORT) private readonly sockets: NotifySocketPort,
+    /**
+     * 站内信仍走本包实现，避免把 `system_user_message` 的写入口径复制第二份。
+     *
+     * `@unmanaged()`：这一位只给单元用例替换夹具，生产装配由上面的 `db` 造出
+     * `DefaultNotifyChannelSender(db)`，容器不需要为它找绑定。
+     */
+    @unmanaged() fallback?: NotifyChannelSender,
   ) {
     this.dialect = alertSql(db)
+    this.fallback = fallback ?? new DefaultNotifyChannelSender(db)
   }
 
   async send(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
@@ -176,12 +185,12 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
     if (!/^\d+$/.test(policyId)) return null
     const d = this.dialect
     const b = d.bindings()
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       d.sql(`SELECT template_code FROM iot_notify_policy_channel `
         + `WHERE ${d.idEquals('policy_id', policyId, b)} `
         + `AND channel = ${b.add(plan.channel)} ORDER BY id LIMIT 1`),
       b.bindings,
-    )
+    ))
     return text(rows[0]?.template_code)
   }
 
@@ -189,7 +198,7 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
     sql: string,
     bindings: readonly unknown[],
   ): Promise<T | null> {
-    const { rows } = await this.db.query<T>(this.dialect.sql(sql), bindings)
+    const { rows } = namedResultOf<T>(await this.db.client().rawSql(this.dialect.sql(sql), bindings))
     return rows[0] ?? null
   }
 
@@ -453,13 +462,13 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       b.add(clip(entry.messageId)), b.add(clip(entry.exception)),
       b.add(clip(entry.content)), jsonSlot(d, b.add('{}')), b.add(clip(entry.title)),
     ]
-    await this.db.query(
+    namedResultOf(await this.db.client().rawSql(
       d.sql(`INSERT INTO system_mail_log(id,create_time,update_time,updater,creator,`
         + `user_id,user_type,to_mails,cc_mails,bcc_mails,account_id,from_mail,template_id,`
         + `send_status,send_time,send_message_id,send_exception,content,params,title) `
         + `VALUES (${values.join(',')})`),
       b.bindings,
-    )
+    ))
   }
 
   private async writeSmsLog(entry: {
@@ -494,13 +503,13 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       b.add(`notify-${legacyIdGenerator.next()}`), b.add(null),
       b.add(SMS_RECEIVE_STATUS_INIT),
     ]
-    await this.db.query(
+    namedResultOf(await this.db.client().rawSql(
       d.sql(`INSERT INTO system_sms_log(id,create_time,update_time,updater,creator,`
         + `channel_id,channel_code,template_id,template_code,template_type,`
         + `template_content,template_params,api_template_id,mobile,user_id,user_type,`
         + `send_status,send_time,api_send_code,api_send_msg,api_request_id,api_serial_no,`
         + `receive_status) VALUES (${values.join(',')})`),
       b.bindings,
-    )
+    ))
   }
 }

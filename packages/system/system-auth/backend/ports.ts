@@ -1,13 +1,5 @@
 import type { ServiceToken } from '@zjarlin/cordis-ext/backend'
-import type {
-  AuthConfig,
-  AuthRepository,
-  PasswordHasher,
-  PasswordVerifier,
-  RegisteredIdentity,
-  RegistrationApi,
-  RegistrationCommand,
-} from './types.ts'
+import type { AuthConfig, AuthRepository, PasswordHasher, PasswordVerifier, RegisteredIdentity, RegistrationApi, RegistrationCommand } from './types.ts'
 
 /**
  * 认证服务要的三样东西，都由**宿主**提供，本包只声明形状。
@@ -37,12 +29,10 @@ import type {
  * 都用 `Symbol.for`：同一进程里多次 import 必须得到同一个值
  * （与 `AUTH_DEFAULT_TENANT_ID` / `GRM_DB` 同一理由）。
  */
-export const AUTH_REPOSITORY: ServiceToken<AuthRepository> =
-  Symbol.for('zjarlin.system-auth.repository') as ServiceToken<AuthRepository>
+export const AUTH_REPOSITORY: ServiceToken<AuthRepository> = Symbol.for('zjarlin.system-auth.repository') as ServiceToken<AuthRepository>
 
 /** 令牌五项 + 回落租户。宿主从自己的运行期配置里取这六项绑进来。 */
-export const AUTH_CONFIG: ServiceToken<AuthConfig> =
-  Symbol.for('zjarlin.system-auth.config') as ServiceToken<AuthConfig>
+export const AUTH_CONFIG: ServiceToken<AuthConfig> = Symbol.for('zjarlin.system-auth.config') as ServiceToken<AuthConfig>
 
 /**
  * 口令摘要与校验能力。
@@ -52,8 +42,7 @@ export const AUTH_CONFIG: ServiceToken<AuthConfig> =
  * 崩掉，且崩在运行期。缺绑定时由容器报 `BINDING_NOT_FOUND`，
  * 那是一条指向装配顺序的、装配期就能看到的错误。
  */
-export const AUTH_PASSWORD_PORT: ServiceToken<PasswordVerifier & PasswordHasher> =
-  Symbol.for('zjarlin.system-auth.password') as ServiceToken<PasswordVerifier & PasswordHasher>
+export const AUTH_PASSWORD_PORT: ServiceToken<PasswordVerifier & PasswordHasher> = Symbol.for('zjarlin.system-auth.password') as ServiceToken<PasswordVerifier & PasswordHasher>
 
 /**
  * 用户注册能力的可选端口。

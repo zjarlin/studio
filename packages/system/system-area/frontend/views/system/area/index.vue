@@ -31,11 +31,12 @@
   <AreaForm ref="formRef" />
 </template>
 <script setup lang="tsx">
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { AreaService, type AreaTreeNode } from '@zjarlin/system-area-ui/shared'
 import { Column } from 'element-plus'
 import AreaForm from './AreaForm.vue'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { area } = resolveSystemServices()
+const area = useService(AreaService)
 
 defineOptions({ name: 'SystemArea' })
 
@@ -56,7 +57,7 @@ const columns: Column[] = [
   }
 ]
 const loading = ref(true) // 列表的加载中
-const list = ref([]) // 表格的数据
+const list = ref<AreaTreeNode[]>([]) // 表格的数据
 
 /** 获得数据列表 */
 const getList = async () => {

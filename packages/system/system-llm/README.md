@@ -35,11 +35,11 @@
   以及 `revealApiKey` 显式取回明文 Key（**默认不回显**）。
 - **提示词配置**：同一套检索 + 分页 + CRUD 骨架。
 
-接口只来自 `@ui-kit/system-services/system/llm`（`LlmConfigApi`、`LlmPromptApi` 及
+接口只来自 本包 `shared` 的 `LlmService`（`LlmConfigApi`、`LlmPromptApi` 及
 `LlmConfigVO` / `LlmPromptVO` 类型）。
 
 ## 依赖
 
 `vue`、`element-plus`、`@zjarlin/ui-kit`、`@zjarlin/system-dict-ui` 是 peer（`@zjarlin/ui-foundation` 可选）：
 页面与宿主必须共用同一份组件实例与字典能力。没有单测 —— 这个包只有模板，行为契约在
-`@ui-kit/system-services/system/llm`；验收靠宿主浏览器（`ui/scripts/verify-web.mjs`）与后端契约测试。
+本包 `shared` 的 `LlmService`；验收靠宿主浏览器（`ui/scripts/verify-web.mjs`）与后端契约测试。

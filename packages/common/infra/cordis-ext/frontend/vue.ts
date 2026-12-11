@@ -4,7 +4,7 @@ import {
 } from 'vue'
 import {
     activeResolver, createStaticResolver, installServiceResolver,
-    resolveRequiredService, resolveService, subscribeResolverChange,
+    resolveRequiredService, getServiceOptional, subscribeResolverChange,
     type ResolvableToken, type ServiceResolver, type UseServiceOptions as CoreUseServiceOptions
 } from '../resolver.ts'
 import type { Contribution } from '../backend/contribution.ts'
@@ -81,7 +81,7 @@ export function useService<T>(
   if (options.reactive) return reactiveService(token)
   const resolver = currentResolver()
   return options.optional
-    ? resolveService(token, resolver)
+    ? getServiceOptional(token, resolver)
     : resolveRequiredService(token, resolver)
 }
 
@@ -92,7 +92,7 @@ function reactiveService<T>(token: ResolvableToken<T>): ComputedRef<T | undefine
   onScopeDispose(subscribeResolverChange(() => (revision.value += 1)))
   return computed(() => {
     void revision.value
-    return resolveService(token, resolver)
+    return getServiceOptional(token, resolver)
   })
 }
 

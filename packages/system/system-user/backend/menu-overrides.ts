@@ -55,8 +55,8 @@
  */
 
 import { optionalText } from '@zjarlin/scalar-kit/shared'
-import type { Db } from '@zjarlin/grm-db/backend'
-import { saveNamed } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
+import { saveNamed } from '@zjarlin/tgm-ext/backend'
 
 import { menuRowValues } from './catalog.ts'
 import type { MenuRow } from './contract.ts'
@@ -71,7 +71,7 @@ const MENU_MODEL = 'SystemMenu'
  * 收窄成 `Pick`，不 import 整只 `Db`：覆盖捕获是**写侧里的一个小动作**，
  * 它不该顺手能开事务或建模型。
  *
- * 写那一位是 `@zjarlin/grm-db` 的 `saveNamed`（上游 `SqlClient.save` 的过渡
+ * 写那一位是 `@zjarlin/tgm-ext` 的 `saveNamed`（上游 `SqlClient.save` 的过渡
  * 实现）需要的面：`connection()` 取方言与占位符、`modelNamed()` 把模型名解析成模型、
  * `client()` 只在带 `view` 回读时用（这里不用，但签名要求整份 `SaveDbPort`）。
  */
@@ -127,7 +127,7 @@ export interface MenuOverrideInput {
  * 无 metadata 行 → 什么都不做（这条菜单由人手工建，没有「源码默认值」可比）。
  * 菜单行不存在 → 也什么都不做（`update {id:999999}` 是 0 行，`findById` 回 null）。
  *
- * 收 `db` 而不是 `EntityManager`：本仓的写侧已经全部改走 `grm-db` 端口，事务会话
+ * 收 `db` 而不是 `EntityManager`：本仓的写侧已经全部改走 `tgm-ext` 端口，事务会话
  * 由调用方持有，这里只借池上的两个入口（`queries` / `updates`）—— 覆盖捕获
  * 与它所属的那次写**不共事务**这件事是既有行为（Kotlin 的 `afterUpdate` 也跑在
  * 已提交的那条语句之后），本轮不改。
@@ -162,7 +162,7 @@ export async function recordMenuOverrides(
     // 已有的键**保留原位**、新键按 `submitted` 的顺序追加。键序会落进 JSON 文本。
     const overrides = { ...previous, ...submitted }
     // 写走 `saveNamed`（= ts-grm 上游 `save` 的过渡实现），与其余写侧同一个入口：
-    // 上游落地后只有 `grm-db` 一个包要改。
+    // 上游落地后只有 `tgm-ext` 一个包要改。
     await saveNamed(
       db,
       METADATA_MODEL,

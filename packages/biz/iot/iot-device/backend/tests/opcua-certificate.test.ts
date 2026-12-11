@@ -3,7 +3,7 @@ import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import { FileStorageService } from '@zjarlin/system-file-ui/backend'
-import { GRM_DB, type DbSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type DbSession } from '@zjarlin/tgm-ext/backend'
 import { isPlatformError, principal } from '@zjarlin/platform-http-contract/shared'
 import {
   CERT_KEY_PREFIX,

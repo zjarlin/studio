@@ -60,12 +60,15 @@
 <script lang="ts" setup>
 
 
-import type { UserVO } from '@ui-kit/system-services/system/user'
-import type { NotifySendReqVO } from '@ui-kit/system-services/system/notify/template'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { UserService } from '@zjarlin/system-user-ui/shared'
+import { NotifyTemplateService } from '@zjarlin/system-message-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import type { UserVO } from '@zjarlin/system-user-ui/shared'
+import type { NotifySendReqVO } from '@zjarlin/system-message-ui/shared'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { user, notifyTemplate } = resolveSystemServices()
+const user = useService(UserService)
+const notifyTemplate = useService(NotifyTemplateService)
 
 defineOptions({ name: 'SystemNotifyTemplateSendForm' })
 
@@ -73,13 +76,22 @@ const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-const formData = ref({
+interface NotifySendFormData {
+  content: string
+  params: string[]
+  userId?: number
+  userType: number
+  templateCode: string
+  templateParams: Record<string, unknown>
+}
+
+const formData = ref<NotifySendFormData>({
   content: '',
-  params: {},
+  params: [],
   userId: undefined,
   userType: 1,
   templateCode: '',
-  templateParams: new Map()
+  templateParams: {}
 })
 const formRules = reactive({
   userId: [{ required: true, message: '用户编号不能为空', trigger: 'change' }],
@@ -98,7 +110,7 @@ const open = async (id: number) => {
     const data = await notifyTemplate.getNotifyTemplate(id)
     // 设置动态表单
     formData.value.content = data.content
-    formData.value.params = data.params
+    formData.value.params = data.params ?? []
     formData.value.templateCode = data.code
     formData.value.templateParams = data.params.reduce((obj, item) => {
       obj[item] = '' // 给每个动态属性赋值，避免无法读取

@@ -69,11 +69,19 @@ describe('协议码检查：与地址准备同一条件', () => {
     ))).toBe('驱动未安装或协议不匹配：B 柜')
   })
 
-  test('历史写法 MODBUS_TCP 与目录 code 不逐字相等 → 与 JVM 一样拒绝', () => {
-    // JVM 用 `DeviceProtocol.code == protocolCode`，大小写不归一。前端写入的是
-    // `driver.code`（规范小写名），历史大写码只在建链 URL 里出现时不进这一步。
-    expect(messageOf(() => validateConnection(
+  test('历史写法 MODBUS_TCP 归一后与目录 code 一致 → 接受', () => {
+    // 前端写入的是 `driver.code`（规范小写名），但存量/手写装配里可能留下大写或
+    // 下划线写法。TS 的连接串解析本来就按 `normalizeProtocolName()` 认这些写法，
+    // 这里若仍按 JVM 的逐字比较拒绝，会出现「URL 能解析、保存却说协议不匹配」。
+    expect(() => validateConnection(
       connectionOf({ protocolCode: 'MODBUS_TCP' }),
+      planOf([]),
+    )).not.toThrow()
+  })
+
+  test('真正不同的协议码 → 仍然拒绝', () => {
+    expect(messageOf(() => validateConnection(
+      connectionOf({ protocolCode: 'melsec-mc-tcp' }),
       planOf([]),
     ))).toBe('驱动未安装或协议不匹配：A 柜')
   })

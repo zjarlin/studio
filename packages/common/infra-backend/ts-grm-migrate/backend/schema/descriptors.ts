@@ -154,7 +154,7 @@ const MANAGED_CONSTRAINT_KINDS: ReadonlyArray<ConstraintKind> = ['PRIMARY_KEY'];
  * 描述符的列类型 → `driver.typeName()` 要的最小 `ColumnDef`。
  *
  * `length` 给 255 是刻意的：`entity-model` 里 `varchar` 的长度**不进 DDL**
- * （`grm-db` 的 `propOf()` 注释：「写 255 而不是真实长度，因为描述符里没有长度位」）。
+ * （`tgm-ext` 的 `propOf()` 注释：「写 255 而不是真实长度，因为描述符里没有长度位」）。
  * 这里复刻同一个数，于是「模型建的表」与「本投影」在 `STR` 上得到同一个类型字符串。
  */
 function columnDefOf(spec: DescriptorColumn): Parameters<SchemaDriver['typeName']>[0] {
@@ -174,9 +174,9 @@ function columnDefOf(spec: DescriptorColumn): Parameters<SchemaDriver['typeName'
 /**
  * 描述符类型词 → ts-grm 的 `ScalarType.kind`。
  *
- * 与 `grm-db` 的 `basePropOf()` 逐条对应（那是**唯一**决定「描述符怎么变成 prop」的地方）：
+ * 与 `tgm-ext` 的 `basePropOf()` 逐条对应（那是**唯一**决定「描述符怎么变成 prop」的地方）：
  *
- * | 描述符 | grm-db 的 prop | ScalarKind |
+ * | 描述符 | tgm-ext 的 prop | ScalarKind |
  * | --- | --- | --- |
  * | `bigint` | `prop.i64().asString()` | `I64` |
  * | `integer` | `prop.i32()` | `I32` |
@@ -204,7 +204,7 @@ function scalarKindOf(type: string): string {
       throw new Error(
         `ts-grm-migrate: 描述符里的列类型 "${type}" 没有对应的 ts-grm ScalarKind。`
           + '本投影只认 bigint / integer / varchar / simple-json / boolean / double precision —— '
-          + '与 grm-db 的 basePropOf() 保持同一份清单。新增类型时两边要一起改。',
+          + '与 tgm-ext 的 basePropOf() 保持同一份清单。新增类型时两边要一起改。',
       );
   }
 }

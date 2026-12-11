@@ -1,5 +1,5 @@
 import { evaluateActivation } from "@zjarlin/cordis-ext/frontend";
-import { resolveService } from "@zjarlin/cordis-ext/resolver";
+import { getServiceOptional } from "@zjarlin/cordis-ext/resolver";
 import { HOST_CONFIG } from "@zjarlin/config-center/shared";
 import { getSessionState } from "@zjarlin/system-auth/session";
 import { DEVTOOLS_ACTIVATION } from "./activation.ts";
@@ -14,7 +14,7 @@ import { DEVTOOLS_ACTIVATION } from "./activation.ts";
  * 求值路径，宿主没装这个包也会在容器里多出一个插件。
  */
 export const devtoolsVisible = (): boolean => {
-  const port = resolveService(HOST_CONFIG) as
+  const port = getServiceOptional(HOST_CONFIG) as
     | { appConfig?: Record<string, unknown> }
     | undefined;
   const config = port?.appConfig;

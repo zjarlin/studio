@@ -1,62 +1,21 @@
 <template>
-  <Dialog v-model="dialogVisible" :title="dialogTitle">
-    <el-form
+  <Dialog v-model="dialogVisible" :title="dialogTitle" width="800">
+    <!--
+      字段表来自契约（`/system/contract/form-option?modelCode=smsTemplate`）。
+      `channelId` 在契约里只是一个整数列，选项来自**另一个接口**（短信渠道列表），
+      所以用 `columnPatch` 把它补成下拉；`type` / `status` 的字典由契约自己的
+      `dictionaryCode` 给出，不需要页面再写一份。
+    -->
+    <MetadataForm
+      v-if="dialogVisible && option"
       ref="formRef"
-      v-loading="formLoading"
-      :model="formData"
-      :rules="formRules"
-      label-width="140px"
-    >
-      <el-form-item label="短信渠道编号" prop="channelId">
-        <el-select v-model="formData.channelId" placeholder="请选择短信渠道编号">
-          <el-option
-            v-for="channel in channelList"
-            :key="channel.id"
-            :label="
-              channel.signature +
-              `【 ${getDictLabel(DICT_TYPE.SYSTEM_SMS_CHANNEL_CODE, channel.code)}】`
-            "
-            :value="channel.id"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="短信类型" prop="type">
-        <el-select v-model="formData.type" placeholder="请选择短信类型">
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.SYSTEM_SMS_TEMPLATE_TYPE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="模板编号" prop="code">
-        <el-input v-model="formData.code" placeholder="请输入模板编号" />
-      </el-form-item>
-      <el-form-item label="模板名称" prop="name">
-        <el-input v-model="formData.name" placeholder="请输入模板名称" />
-      </el-form-item>
-      <el-form-item label="模板内容" prop="content">
-        <el-input v-model="formData.content" placeholder="请输入模板内容" type="textarea" />
-      </el-form-item>
-      <el-form-item label="开启状态" prop="status">
-        <el-radio-group v-model="formData.status">
-          <el-radio
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :value="dict.value"
-          >
-            {{ dict.label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="短信 API 模板编号" prop="apiTemplateId">
-        <el-input v-model="formData.apiTemplateId" placeholder="请输入短信 API 的模板编号" />
-      </el-form-item>
-      <el-form-item label="备注" prop="remark">
-        <el-input v-model="formData.remark" placeholder="请输入备注" />
-      </el-form-item>
-    </el-form>
+      v-model="formData"
+      :option="option"
+      :column-patch="columnPatch"
+      :mode="formType"
+      :loading="formLoading"
+    />
+    <el-skeleton v-else :rows="4" animated />
     <template #footer>
       <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
@@ -64,26 +23,36 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-
-
-import { DICT_TYPE, getDictLabel, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
-import type { SmsChannelVO } from '@ui-kit/system-services/system/sms/sms-channel'
-import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/sms-template'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { SmsChannelService, SmsTemplateService } from '@zjarlin/system-sms-ui/shared'
+import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
+import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
+import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsTemplateVO } from '@zjarlin/system-sms-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsTemplate, smsChannel } = resolveSystemServices()
+const smsTemplate = useService(SmsTemplateService)
+const smsChannel = useService(SmsChannelService)
+const contractForm = useService(ContractFormService)
 
 defineOptions({ name: 'SystemSmsTemplateForm' })
 
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
 
-const dialogVisible = ref(false) // 弹窗的是否展示
-const dialogTitle = ref('') // 弹窗的标题
-const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-const formType = ref('') // 表单的类型
-const formData = ref<SmsTemplateVO>({
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formLoading = ref(false)
+const formType = ref<'create' | 'update'>('create')
+const formRef = ref<InstanceType<typeof MetadataForm>>()
+
+/** 表单模型 = 契约里可写的列；`id` / `createTime` / `channelCode` 由后端补。 */
+type SmsTemplateFormModel = Omit<SmsTemplateVO, 'id' | 'createTime' | 'channelCode'> & {
+  id?: SmsTemplateVO['id']
+  createTime?: SmsTemplateVO['createTime']
+  channelCode?: SmsTemplateVO['channelCode']
+}
+const emptyForm = (): SmsTemplateFormModel => ({
   id: undefined,
   type: undefined,
   status: CommonStatusEnum.ENABLE,
@@ -94,47 +63,65 @@ const formData = ref<SmsTemplateVO>({
   apiTemplateId: '',
   channelId: undefined
 })
-const formRules = reactive({
-  type: [{ required: true, message: '短信类型不能为空', trigger: 'change' }],
-  status: [{ required: true, message: '开启状态不能为空', trigger: 'blur' }],
-  code: [{ required: true, message: '模板编码不能为空', trigger: 'blur' }],
-  name: [{ required: true, message: '模板名称不能为空', trigger: 'blur' }],
-  content: [{ required: true, message: '模板内容不能为空', trigger: 'blur' }],
-  apiTemplateId: [{ required: true, message: '短信 API 的模板编号不能为空', trigger: 'blur' }],
-  channelId: [{ required: true, message: '短信渠道编号不能为空', trigger: 'change' }]
-})
-const formRef = ref() // 表单 Ref
-const channelList = ref<SmsChannelVO[]>([]) // 短信渠道列表
+const formData = ref<SmsTemplateFormModel>(emptyForm())
 
-const open = async (type: string, id?: number) => {
+/** 渠道列表：`channelId` 的下拉选项来自这里，不是契约。 */
+const channels = ref<SmsChannelVO[]>([])
+
+/** 契约投影 + 渠道下拉（`columnPatch` 只在列 `prop` 命中时生效）。 */
+const option = ref<Record<string, unknown> | null>(null)
+const ensureOption = async () => {
+  if (option.value !== null) return
+  const contract = await contractForm.formOption('smsTemplate')
+  option.value = contract.option as Record<string, unknown>
+}
+
+const columnPatch = computed(() => {
+  const dicData = channels.value.map((item) => ({ label: item.signature, value: item.id }))
+  return {
+    // 有选项时才把 `channelId` 改成下拉；否则保持契约给的整数输入框，至少能用。
+    ...(dicData.length === 0 ? {} : { channelId: { type: 'select', dicData } }),
+  }
+})
+
+/** 打开弹窗 */
+const open = async (type: 'create' | 'update', id?: number) => {
   dialogVisible.value = true
   dialogTitle.value = t('action.' + type)
   formType.value = type
-  resetForm()
-  // 修改时，设置数据
-  if (id) {
-    formLoading.value = true
-    try {
-      formData.value = await smsTemplate.getSmsTemplate(id)
-    } finally {
-      formLoading.value = false
-    }
-  }
-  // 加载渠道列表
-  channelList.value = await smsChannel.getSimpleSmsChannelList()
-}
-defineExpose({ open }) // 提供 open 方法，用于打开弹窗
-
-/** 提交表单 */
-const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
-const submitForm = async () => {
-  // 校验表单
-  if (!formRef) return
-  const valid = await formRef.value.validate()
-  if (!valid) return
+  formData.value = emptyForm()
   formLoading.value = true
   try {
-    const data = formData.value as SmsTemplateVO
+    await ensureOption()
+    // 渠道选项与记录本身并行拉，少一次串行等待。
+    const [, record] = await Promise.all([
+      channels.value.length > 0
+        ? Promise.resolve()
+        : smsChannel.getSimpleSmsChannelList().then((list) => { channels.value = list }),
+      id === undefined ? Promise.resolve(undefined) : smsTemplate.getSmsTemplate(id),
+    ])
+    if (record !== undefined) {
+      formData.value = record as unknown as SmsTemplateFormModel
+    }
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '加载表单元数据失败')
+    dialogVisible.value = false
+  } finally {
+    formLoading.value = false
+  }
+  await nextTick()
+  formRef.value?.clearValidate()
+}
+defineExpose({ open })
+
+/** 提交表单 */
+const emit = defineEmits(['success'])
+const submitForm = async () => {
+  const valid = await formRef.value?.validate()
+  if (valid !== true) return
+  formLoading.value = true
+  try {
+    const data = formData.value as unknown as SmsTemplateVO
     if (formType.value === 'create') {
       await smsTemplate.createSmsTemplate(data)
       message.success(t('common.createSuccess'))
@@ -143,26 +130,9 @@ const submitForm = async () => {
       message.success(t('common.updateSuccess'))
     }
     dialogVisible.value = false
-    // 发送操作成功的事件
     emit('success')
   } finally {
     formLoading.value = false
   }
-}
-
-/** 重置表单 */
-const resetForm = () => {
-  formData.value = {
-    id: undefined,
-    type: undefined,
-    status: CommonStatusEnum.ENABLE,
-    code: '',
-    name: '',
-    content: '',
-    remark: '',
-    apiTemplateId: '',
-    channelId: undefined
-  }
-  formRef.value?.resetFields()
 }
 </script>

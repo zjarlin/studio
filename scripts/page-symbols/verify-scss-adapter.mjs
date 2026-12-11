@@ -8,7 +8,7 @@ const root = path.resolve(process.argv[2])
 const require = requireFrom(root)
 const sass = require('sass'), vue = require('@vue/compiler-sfc')
 const convert = content => preprocessSourceStyles({ entry: 'Main.vue', files: [{ path: 'Main.vue', content }] }, { sass, vue })
-for (const file of ['studio/packages/common/ui-kit/frontend/components/descriptions/src/Descriptions.vue']) {
+for (const file of ['studio/packages/common/infra-ui/ui-data-view/frontend/descriptions/src/Descriptions.vue']) {
   const source = fs.readFileSync(path.join(root, file), 'utf8')
   const result = convert(source)
   const before = vue.parse(source).descriptor, after = vue.parse(result.sourcePackage.files[0].content).descriptor

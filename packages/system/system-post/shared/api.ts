@@ -1,6 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
-import type { SystemPageParam } from '@ui-kit/system-services/transport'
+import type { PageQuery } from '@zjarlin/ui-foundation/types/api'
 import { PostService, type PostVO } from './index.ts'
 
 @Single(PostService)
@@ -9,7 +9,7 @@ export class HttpPostService extends PostService {
     super()
   }
 
-  getPostPage(params: SystemPageParam) {
+  getPostPage(params: PageQuery) {
     return this.request.get<{ list: PostVO[]; total: number }>({ url: '/system/post/page', params })
   }
 

@@ -42,8 +42,8 @@ import {
   type Db as DbConnection,
   type ModelDescriptor,
   type OrmSession,
-} from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+} from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'

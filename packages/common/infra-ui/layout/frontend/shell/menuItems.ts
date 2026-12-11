@@ -1,6 +1,6 @@
 import { treeMap } from '@zjarlin/tree-kit/shared'
-import type { NavigationItem } from '@ui-kit/components/navigation-menu'
-import type { NavigationItem as ShellNavigationItem } from '@ui-kit/features/navigation/catalog.mjs'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
+import type { NavigationItem as ShellNavigationItem } from '@zjarlin/navigation/catalog.mjs'
 
 /**
  * 壳导航树 → 共享菜单项。

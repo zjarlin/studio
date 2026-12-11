@@ -1,14 +1,14 @@
 import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 // 设置里可以带 1 MB 的 logo 或背景图，base64 后膨胀到约 4 MB；再留出 JSON 字段开销。
 const MAX_VALUE_BYTES = 4 * 1024 * 1024
 
 /**
- * `system_user_preference` 的模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
+ * `system_user_preference` 的模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。
  *
  * 这张表是**复合主键** `(user_id, application)`，建不出 ts-grm 模型
  * （`model()` 只收一个 `idKey`），所以读写都走**按描述符**的端口
@@ -18,10 +18,9 @@ const PREFERENCE_MODEL = 'SystemUserPreference'
 
 /** 一行偏好的主键：复合键 `(user_id, application)`。 */
 interface PreferenceKey {
-  readonly userId: string
-  readonly application: string
+    readonly userId: string
+    readonly application: string
 }
-
 /**
  * 本服务需要的连接面。
  *
@@ -44,12 +43,12 @@ export type UserPreferenceDbConnection = Pick<Db, 'selects' | 'upserts'>
  *
  * 迁移前这里是 TypeORM 的 `repo.upsert([…], ['userId','application'])` ——
  * 那条路径要模型元数据，而这张表是复合主键，`modelOfDescriptor()` 显式拒绝它
- * （`grm-db/backend/model.ts` 的文件头）。所以换成
+ * （`tgm-ext/backend/model.ts` 的文件头）。所以换成
  * `db.upserts('SystemUserPreference').values({…}, ['userId','application'])`：
  * 语义逐条相同（冲突时覆盖提交过的列、冲突列自身不进 SET），但只读描述符。
  *
  * 读侧同理：`selects('SystemUserPreference', ['userId','application','value'])`
- * 投影 `bigint` 的 `user_id` 会自动 `cast(… as text)`（见 `grm-db/backend/select.ts`），
+ * 投影 `bigint` 的 `user_id` 会自动 `cast(… as text)`（见 `tgm-ext/backend/select.ts`），
  * 所以金库里 19 位的用户编号回来是精确十进制字符串。
  *
  * ## 为什么构造函数改成容器装配
@@ -62,79 +61,79 @@ export type UserPreferenceDbConnection = Pick<Db, 'selects' | 'upserts'>
  */
 @Single()
 export class UserPreferenceService {
-  constructor(@inject(GRM_DB) private readonly db: UserPreferenceDbConnection) {}
+    constructor(@inject(GRM_DB) private readonly db: UserPreferenceDbConnection) { }
 
-  /** 读取偏好；没有记录时返回 null，由前端回落到本地缓存与默认值。 */
-  async load(context: HttpContext, application: string): Promise<Record<string, unknown> | null> {
-    const key: PreferenceKey = {
-      userId: bindId(requirePrincipal(context).userId) ?? '',
-      application: normalizeApplication(application),
+    /** 读取偏好；没有记录时返回 null，由前端回落到本地缓存与默认值。 */
+    async load(context: HttpContext, application: string): Promise<Record<string, unknown> | null> {
+        const key: PreferenceKey = {
+            userId: bindId(requirePrincipal(context).userId) ?? '',
+            application: normalizeApplication(application),
+        }
+        // 两张等值条件（复合主键全给）：`selects().where()` 生成
+        // `where user_id = $1 and application = $2`，行序自由但这里只取第一行。
+        const rows = await this.db
+            .selects<{ readonly value: unknown }>(
+                PREFERENCE_MODEL,
+                ['userId', 'application', 'value'],
+            )
+            .where({ userId: key.userId, application: key.application })
+        const raw = rows[0]?.value
+        if (typeof raw !== 'string' || raw.trim().length === 0) {
+            return null
+        }
+        return parsePreferenceValue(raw)
     }
-    // 两张等值条件（复合主键全给）：`selects().where()` 生成
-    // `where user_id = $1 and application = $2`，行序自由但这里只取第一行。
-    const rows = await this.db
-      .selects<{ readonly value: unknown }>(
-        PREFERENCE_MODEL,
-        ['userId', 'application', 'value'],
-      )
-      .where({ userId: key.userId, application: key.application })
-    const raw = rows[0]?.value
-    if (typeof raw !== 'string' || raw.trim().length === 0) {
-      return null
-    }
-    return parsePreferenceValue(raw)
-  }
 
-  /** 保存偏好：整行覆盖。应用标识与 JSON 对象形状在落库前统一校验。 */
-  async save(
-    context: HttpContext,
-    application: string,
-    value: Record<string, unknown>,
-  ): Promise<boolean> {
-    const userId = bindId(requirePrincipal(context).userId) ?? ''
-    const normalizedApplication = normalizeApplication(application)
-    const serialized = JSON.stringify(value)
-    if (Buffer.byteLength(serialized, 'utf8') > MAX_VALUE_BYTES) {
-      throw platformError('validation', '设置内容过大，请缩小图片或减少自定义背景')
+    /** 保存偏好：整行覆盖。应用标识与 JSON 对象形状在落库前统一校验。 */
+    async save(
+        context: HttpContext,
+        application: string,
+        value: Record<string, unknown>,
+    ): Promise<boolean> {
+        const userId = bindId(requirePrincipal(context).userId) ?? ''
+        const normalizedApplication = normalizeApplication(application)
+        const serialized = JSON.stringify(value)
+        if (Buffer.byteLength(serialized, 'utf8') > MAX_VALUE_BYTES) {
+            throw platformError('validation', '设置内容过大，请缩小图片或减少自定义背景')
+        }
+        // `updateTime` 写**文本**而不是 `new Date()`：`pg` 会按 UTC 序列化 `Date`，
+        // 在 `+08:00` 的机器上落库会差 8 小时（`entity-model/write.ts` 的纪律）。
+        // 格式与既有行一致（`CURRENT_TIMESTAMP` 在两种方言上的默认输出都是这个形状）。
+        //
+        // 冲突目标显式给 `['userId','application']` 而不是让端口从主键推断：
+        // 「这次按哪个唯一键判定冲突」是调用方的语义（`tgm-ext/backend/upsert.ts` 文件头）。
+        await this.db.upserts(PREFERENCE_MODEL).values(
+            {
+                userId,
+                application: normalizedApplication,
+                value: serialized,
+                updateTime: nowUtcText(),
+            },
+            ['userId', 'application'],
+        )
+        return true
     }
-    // `updateTime` 写**文本**而不是 `new Date()`：`pg` 会按 UTC 序列化 `Date`，
-    // 在 `+08:00` 的机器上落库会差 8 小时（`entity-model/write.ts` 的纪律）。
-    // 格式与既有行一致（`CURRENT_TIMESTAMP` 在两种方言上的默认输出都是这个形状）。
-    //
-    // 冲突目标显式给 `['userId','application']` 而不是让端口从主键推断：
-    // 「这次按哪个唯一键判定冲突」是调用方的语义（`grm-db/backend/upsert.ts` 文件头）。
-    await this.db.upserts(PREFERENCE_MODEL).values(
-      {
-        userId,
-        application: normalizedApplication,
-        value: serialized,
-        updateTime: currentTimestamp(),
-      },
-      ['userId', 'application'],
-    )
-    return true
-  }
 }
 
 /** 应用标识由宿主配置提供，最长 128 字符；空白值不能形成第二个空命名空间。 */
 export function normalizeApplication(application: string): string {
-  const value = application.trim()
-  if (value.length === 0 || value.length > 128) {
-    throw platformError('validation', '应用标识不能为空')
-  }
-  return value
+    const value = application.trim()
+    if (value.length === 0 || value.length > 128) {
+        throw platformError('validation', '应用标识不能为空')
+    }
+    return value
 }
 
 /** 只接受 JSON 对象；数组、标量与损坏的历史值都视为没有偏好。 */
 export function parsePreferenceValue(raw: string): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(raw)
-    return value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? value as Record<string, unknown>
-      : null
-  } catch {
-    return null
-  }
+    try {
+        const value: unknown = JSON.parse(raw)
+        return value !== null && typeof value === 'object' && !Array.isArray(value)
+            ? value as Record<string, unknown>
+            : null
+    } catch {
+        return null
+    }
 }
 
 /**

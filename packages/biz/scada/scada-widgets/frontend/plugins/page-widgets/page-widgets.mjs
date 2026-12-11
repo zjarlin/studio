@@ -1377,7 +1377,15 @@ export function normalizePagePayload(source, payload, columns, config = {}) {
   }
 }
 
-/** 只显示当前操作允许填写或查看的字段。 */
+/**
+ * 当前操作允许填写或查看的字段（默认全量）。
+ *
+ * `requiredOnly` **不再在这里过滤**：它只决定表单初次展开时哪些字段收在「更多字段」
+ * 折叠区（见 {@link assetFormFieldGroups}）。数据契约（默认值 / 校验 / 提交体）必须始终
+ * 按全量字段算 —— 否则用户展开后填了非必填项，保存时也会被静默丢掉。
+ *
+ * 这是**节点级开关**而不是全局默认：部门 / 岗位表单不打开时仍按登记原样展示。
+ */
 export function assetFormFields(source, config = {}, mode = 'create') {
   const edit = mode === 'edit'
   return resolvePageSource(source, config).fields
@@ -1386,6 +1394,25 @@ export function assetFormFields(source, config = {}, mode = 'create') {
       ...field,
       readonly: field.readonly === true || (edit ? field.editDisabled : field.addDisabled) === true
     }))
+}
+
+/**
+ * 把当前字段分成「主字段」与「更多字段（折叠区）」。
+ *
+ * - `requiredOnly: true`：主字段 = 登记 `rules[].required`，其余进折叠区；
+ * - 未打开：全部是主字段，折叠区为空（既有页面不多一个「更多字段」）。
+ *
+ * 只影响渲染分组，不改变默认值 / 校验 / 提交体的字段集合。
+ */
+export function assetFormFieldGroups(source, config = {}, mode = 'create') {
+  const fields = assetFormFields(source, config, mode)
+  if (config?.requiredOnly !== true) {
+    return { fields, moreFields: [] }
+  }
+  return {
+    fields: fields.filter((field) => field.required === true),
+    moreFields: fields.filter((field) => field.required !== true)
+  }
 }
 
 const NULLABLE_CONTROLS = new Set(['number', 'select', 'date', 'datetime'])

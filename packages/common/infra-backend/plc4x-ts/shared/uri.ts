@@ -7,7 +7,7 @@ import type { PlcTag } from "./tag.ts"
  *
  * ## 为什么必须是一个 URI，而不是一个扁平选项对象
  *
- * 十五个驱动共用三种传输（TCP / UDP / 串口），但**每个协议自己的连接参数并不相同**：
+ * 十四个驱动共用三种传输（TCP / UDP / 串口），但**每个协议自己的连接参数并不相同**：
  * S7 要机架/槽位，MC 要网络号/PC 号/模块 IO/监视定时器，FINS 要源节点/目标节点/单元号，
  * GE 什么都不用。上一版的 `connect({ host, port, station, baudRate, dataBits, … })`
  * 把全部字段平铺在一处，于是：
@@ -26,11 +26,11 @@ import type { PlcTag } from "./tag.ts"
  *
  * | PLC4X | 本包 |
  * | --- | --- |
- * | `s7://10.0.0.5?remote-rack=0&remote-slot=1` | `siemens-s7://10.0.0.5:102?rack=0&slot=1` |
+ * | `s7://10.0.0.5?remote-rack=0&remote-slot=1` | `siemens-s7-200smart://10.0.0.5:102?rack=0&slot=1&model=S1200` |
  * | `modbus-tcp://10.0.0.5:502?unit-identifier=1` | `modbus-tcp://10.0.0.5:502?unit-id=1` |
  * | `modbus-rtu:///dev/ttyUSB0?baud-rate=9600` | 同形 |
  *
- * 差异只有一处：**协议名是本包自己的**（`siemens-s7` 而不是 `s7`），因为驱动表以它为主键。
+ * 差异只有一处：**协议名是本包自己的**（`siemens-s7-200smart` 而不是 `s7`），因为驱动表以它为主键。
  * 但对齐社区写法：`s7:` / `modbus:` 这类别名在 {@link PROTOCOL_ALIASES} 里认。
  *
  * ## 认证：放在 query 里，但必须能被打码
@@ -39,7 +39,7 @@ import type { PlcTag } from "./tag.ts"
  * 同时提供 {@link redactPlcUri}：日志、错误详情、`GET /iot/driver-binding/page`
  * 的回显一律走它。**原文只允许落在加密列或进程内**，这一点由调用方保证，本层只提供工具。
  *
- * 目前 15 个内置协议都是无认证的现场总线，所以 `supportsAuth` 全为 `false`：
+ * 目前 14 个内置协议都是无认证的现场总线，所以 `supportsAuth` 全为 `false`：
  * URI 里写了 `username` 会得到「该协议不接受认证参数」的明确报错，而不是被静默丢掉。
  * OPC UA / MQTT 接入时把它置 `true` 即可。
  */
@@ -97,12 +97,12 @@ export interface PlcParameterSpec {
 export interface PlcUriShape {
   /** URI 原文，报错与回显都用它（不要重新拼）。 */
   readonly raw: string
-  /** 规范化后的协议名（已解别名），如 `siemens-s7`。 */
+  /** 规范化后的协议名（已解别名），如 `siemens-s7-200smart`。 */
   readonly protocol: string
   /**
    * 显式声明的传输：`tcp` / `udp` / `serial` / `cotp`（S7 的 ISO-on-TCP 写法）。
    *
-   * **只有存量式（`s7:cotp://…`）才有值**；规范式（`siemens-s7://…`）里 scheme 就是
+   * **只有存量式（`s7:cotp://…`）才有值**；规范式（`siemens-s7-200smart://…`）里 scheme 就是
    * 协议名，传输由驱动自己的 `transportKind` 决定，这里给空串。
    * 把两者混成同一个字段，就会出现「`modbus-tcp://` 的传输是 `modbus-tcp`」这种
    * 自相矛盾的校验，进而把所有规范式 URI 判成配置错误。
@@ -118,16 +118,18 @@ export interface PlcUriShape {
 /**
  * 协议名别名 → 规范名。
  *
- * 只收**能无损换算**的写法。`s7` 在 PLC4X 里是协议族名，本包把它固定到
- * `siemens-s7`（S1200 默认机型）；要 S200Smart 必须写全名，因为机型影响 PDU 与字符串头。
+ * 只收**能无损换算**的写法。S7 合并成一个驱动后，`s7` / `siemens-s7` /
+ * `s7-1200` 等族名与机型名都落到 `siemens-s7-200smart`；机型不再是协议名的一部分，
+ * 而是连接参数 `model`（缺省 S200Smart，旧的 siemens-s7 连接由迁移补 `model=S1200`）。
  */
 export const PROTOCOL_ALIASES: Readonly<Record<string, string>> = {
-  s7: "siemens-s7",
-  siemens: "siemens-s7",
-  "s7-1200": "siemens-s7",
-  "s7-1500": "siemens-s7",
-  "s7-300": "siemens-s7",
-  "s7-400": "siemens-s7",
+  s7: "siemens-s7-200smart",
+  siemens: "siemens-s7-200smart",
+  "siemens-s7": "siemens-s7-200smart",
+  "s7-1200": "siemens-s7-200smart",
+  "s7-1500": "siemens-s7-200smart",
+  "s7-300": "siemens-s7-200smart",
+  "s7-400": "siemens-s7-200smart",
   "s7-200smart": "siemens-s7-200smart",
   "s7-200-smart": "siemens-s7-200smart",
   mc: "melsec-mc-tcp",
@@ -201,7 +203,7 @@ const PREFIXED_SCHEME = /^([A-Za-z][\w.-]*):([a-z][\w+.-]*):\/\//
  * URI → 形状（不含驱动校验）。
  *
  * 两种写法都收：
- * - 规范式：`siemens-s7://10.0.0.5:102?rack=0` —— scheme 即协议，传输由驱动决定；
+ * - 规范式：`siemens-s7-200smart://10.0.0.5:102?rack=0` —— scheme 即协议，传输由驱动决定；
  * - 存量式：`s7:cotp://10.0.0.5:102?…`、`modbus-rtu:serial:///dev/ttyUSB0` ——
  *   第一段是协议、第二段是传输。Kotlin 的 `DeviceConnection.connectionString`
  *   就是后者，数据库里存着这种值，不能拒。

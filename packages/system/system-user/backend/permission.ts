@@ -170,7 +170,7 @@ import {
   type Db,
   type FieldFilter,
   type OrmSession,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   businessError,
   LEGACY_BODY_SHAPE_ERROR,
@@ -180,7 +180,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 /** `UserConstants.ROLE_NOT_EXISTS`：角色查不到（含 `roleId` 缺键）。 */
 const ROLE_NOT_EXISTS = 1002002000
@@ -328,7 +328,7 @@ export class PermissionService {
     // 出现 `(role_id, menu_id)` 主键冲突 —— 与 `/system/role/create` 的
     // `menus` 不同（那条保留重复、故意撞主键）。
     const menuIds = orderedIds(command.menuIds ?? [])
-    const now = currentTimestamp()
+    const now = nowUtcText()
     await this.db.transaction(async (session) => {
       await this.db.deletesIn(session, ROLE_MENU_MODEL).where({ roleId })
       if (menuIds.length > 0) {
@@ -374,7 +374,7 @@ export class PermissionService {
     // 落库是**数字字面量**的 JSON 数组（`[...]` 不是 `["…"]`），顺序走 `HashSet`
     // 序 —— 这一列两端共读，`jsonb_typeof(...) = 'number'` 的查询要能命中。
     const deptIds = longSetLiteralOf(orderedIds(command.dataScopeDeptIds ?? []))
-    const now = currentTimestamp()
+    const now = nowUtcText()
     await this.db.transaction(async (session) => {
       await this.db
         .updatesIn(session, ROLE_MODEL)
@@ -424,7 +424,7 @@ export class PermissionService {
     await this.requireUser(userId, tenantId)
     const roleIds = orderedIds(command.roleIds ?? [])
     await this.validateRolesRequired(roleIds, tenantId)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     await this.db.transaction(async (session) => {
       await this.db.deletesIn(session, USER_ROLE_MODEL).where({ userId })
       if (roleIds.length > 0) {

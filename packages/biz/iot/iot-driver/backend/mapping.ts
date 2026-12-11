@@ -3,9 +3,9 @@
  *
  * 这是**唯一**把三套口径收敛到一处的地方：
  *
- * 1. 前端驱动目录的 `driverId`（`plc4x:s7` / `modbus-strict`）；
+ * 1. 前端驱动目录的 `driverId`（`plc4x:siemens-s7-200smart` / `modbus-strict`）；
  * 2. 协议接入能力的 `capabilityKey`（`S7` / `MODBUS_TCP`）；
- * 3. `plc4x-ts` 自己的协议名（`siemens-s7` / `modbus-tcp`）。
+ * 3. `plc4x-ts` 自己的协议名（`siemens-s7-200smart` / `modbus-tcp`）。
  *
  * 它属于驱动域而不是装配域：映射表的两端都是驱动词汇（平台 driverId、库协议名），
  * 装配层只是传一条连接进来。装配侧的 `worker.ts` 与运行时（`PlcRuntime`、

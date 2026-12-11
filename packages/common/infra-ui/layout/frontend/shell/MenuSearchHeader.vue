@@ -3,8 +3,8 @@
 // `NavigationMenu.vue`（`<script lang="tsx">`），而宿主 `vitest.catalog.config.ts`
 // 只装了 `@vitejs/plugin-vue`、没有 JSX 插件 —— 值导入一次就会让整份用例在收集阶段
 // 挂成 `Failed to parse source … invalid JS syntax`，看起来像「这个包里没有测试」。
-import MenuSearch from '@ui-kit/components/navigation-menu/MenuSearch.vue'
-import type { NavigationItem } from '@ui-kit/components/navigation-menu'
+import MenuSearch from '@zjarlin/navigation/menu/MenuSearch.vue'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { computed } from 'vue'

@@ -61,7 +61,7 @@
 
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import MobileLogoutButton from '@ui-kit/features/account/mobile/MobileLogoutButton.vue'
+import MobileLogoutButton from '../../../MobileLogoutButton.vue'
 
 const router = useRouter()
 

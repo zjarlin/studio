@@ -21,7 +21,7 @@
  * 第二组只打 HTTP 反序列化函数，证明缺键真的落成 JVM 默认值。前者不能证明后者
  * （缺键在抵达 service 前已经被补成 0），后者也不能证明前者（编译可能根本没接线）。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -30,7 +30,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { connectionOf, eventOf, receiveIndexedBody } from '../controller/assembly-controller.ts'
 import { planAssemblyCopy } from '../../frontend/views/iot/assembly/components/assemblyCopy.mjs'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -191,11 +191,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
       sqlJsDatabase: raw,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),

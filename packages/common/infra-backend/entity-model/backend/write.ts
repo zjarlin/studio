@@ -28,7 +28,7 @@
  * | `affectedOf(result)` | `WriteResult.affected.$total`（恒为数字） |
  * | `inTransaction(manager, fn)` | `db.writes().inTransaction(session)` / `db.transaction()` |
  * | `repoOf(manager, target)` | `db.queries(模型名, 属性名)` / `db.queriesIn(session, …)` |
- * | `conflictedColumns(error)` | `classifyDatabaseError()`（`grm-db/backend/errors.ts`） |
+ * | `conflictedColumns(error)` | `classifyDatabaseError()`（`tgm-ext/backend/errors.ts`） |
  *
  * 五个都**没有调用方**（`grep` 回空），所以随 TypeORM 一起删掉 —— 留着只会让人以为
  * 还有两条写路径可选。

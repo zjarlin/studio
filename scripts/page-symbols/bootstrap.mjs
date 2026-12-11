@@ -38,7 +38,7 @@ const hostedRoute = routeMode !== 'none' && routeCapabilities.required
 const reports = ['adapted-selected-report.json', 'adapted-report.json'].filter((name) => fs.existsSync(path.join(output, name))).flatMap((name) => JSON.parse(fs.readFileSync(path.join(output, name), 'utf8')))
 const needsPermission = reports.some((record) => record.id === id && record.requiresPermission) || pack.files.some((file) => file.path.endsWith('/host/permission.ts') || /\$hasPermi|\$hasRole/.test(file.content))
 const dataProviders = providerNeeds(pack.files, ts, vue)
-const needsHostAuth = pack.files.some((file) => file.path === HOST_AUTH_IMPLEMENTATION || file.path === 'studio/packages/common/ui-kit/frontend/host/auth.ts')
+const needsHostAuth = pack.files.some((file) => file.path === HOST_AUTH_IMPLEMENTATION)
 const needsReady = needsPermission || dataProviders.dict || dataProviders.user || needsHostAuth
 const apiAssets = JSON.parse(fs.readFileSync(path.join(output, 'host-api-assets.json'), 'utf8')).assets
 const permissionApi = apiAssets.find((asset) => asset.content.transport === 'host' && asset.content.method === 'GET' && asset.content.url === '/system/auth/get-permission-info')
@@ -81,12 +81,13 @@ const sourcePaths = [
   'studio/packages/common/infra-ui/i18n/frontend/messages/page.ts',
   // 端口键与唯一的解析接缝（零依赖：不把 Cordis / Inversify 打进每个图元包）。
   'studio/packages/common/infra-ui/i18n/shared/index.ts',
-  'studio/packages/common/ui-kit/shared/icon-renderer.ts',
+  'studio/packages/common/infra-ui/ui-ports/shared/icon-renderer.ts',
   'studio/packages/common/infra/cordis-ext/resolver.ts',
   'studio/packages/common/infra/cordis-ext/frontend/vue.ts',
   'studio/packages/common/infra/cordis-ext/backend/resolver.ts',
   'studio/packages/common/infra/cordis-ext/backend/tokens.ts',
-  ...['tokens', 'base', 'element', 'shell', 'page'].map((name) => `studio/packages/common/ui-kit/frontend/styles/${name}.css`)
+  ...['tokens', 'base', 'element', 'page'].map((name) => `studio/packages/common/infra-ui/ui-theme/styles/${name}.css`),
+  'studio/packages/common/infra-ui/layout/frontend/styles/shell.css'
 ]
 const permissionPolicy = 'studio/packages/system/system-permission/shared/index.ts'
 const permissionRules = 'studio/packages/common/components/ui-foundation/frontend/value/permission.ts'
@@ -96,7 +97,7 @@ const userContract = 'studio/packages/system/system-user/shared/index.ts'
 const permissionGates = 'studio/packages/system/system-permission/frontend/host/permission.ts'
 if (needsPermission) { sourcePaths.push(permissionGates, permissionPolicy, permissionRules) }
 if (dataProviders.dict) { sourcePaths.push(dictContract, 'studio/packages/system/system-dict/shared/dict-data.mjs') }
-if (dataProviders.user) { sourcePaths.push(userContract, 'studio/packages/common/ui-kit/frontend/host/user.ts') }
+if (dataProviders.user) { sourcePaths.push(userContract) }
 if (needsHostAuth) { sourcePaths.push(HOST_AUTH_IMPLEMENTATION, authContract) }
 if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada/scada-host/frontend/host/source-route.mjs') }
 const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
@@ -195,7 +196,7 @@ import { messages as pageMessages } from '../studio/packages/common/infra-ui/i18
 import { createStaticResolver, installServiceResolver } from '../studio/packages/common/infra/cordis-ext/resolver.ts'
 import { useResolverScope } from '../studio/packages/common/infra/cordis-ext/frontend/vue.ts'
 import { HOST_I18N } from '../studio/packages/common/infra-ui/i18n/shared/index.ts'
-import { HOST_ICON_RENDERER } from '../studio/packages/common/ui-kit/shared/icon-renderer.ts'
+import { HOST_ICON_RENDERER } from '../studio/packages/common/infra-ui/ui-ports/shared/icon-renderer.ts'
 ${needsHostAuth ? `import { HOST_AUTH } from '../${authContract}'` : ''}
 ${needsPermission ? `import { HOST_PERMISSION } from '../${permissionPolicy}'
 import { createPermissionChecks } from '../${permissionRules}'

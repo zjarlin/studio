@@ -6,7 +6,7 @@
  * 装配顺序里有三条硬约束，抄错一条的症状都很远：
  *
  * 1. `loadContractCrudCatalog(db)` 必须在**任何**读写之前跑 —— 它顺手把 18 张表的
- *    描述符登记进 `grm-db`（`db.useDescriptors`），而 `db.pages()` / `db.inserts()`
+ *    描述符登记进 `tgm-ext`（`db.useDescriptors`），而 `db.pages()` / `db.inserts()`
  *    那族端口只认描述符。漏了它，第一条 `page` 会报「没有对应的描述符」。
  * 2. `bindContractCatalog(snapshot)` 是**模块级**的（`contract-snapshot.ts` 用它
  *    绕开 `@Single(TOKEN)` 的替换语义），所以每个用例必须**在结束时解绑** ——
@@ -22,7 +22,7 @@
  * `"tenantId":"2002"` 与 JVM 的输出逐字对得上 —— 自造一套等于换一套期望值。
  */
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import {
   bindContractCatalog,
   loadContractCrudCatalog,

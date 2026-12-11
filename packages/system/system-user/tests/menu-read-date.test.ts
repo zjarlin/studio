@@ -5,7 +5,7 @@ process.env.TZ = 'Asia/Shanghai'
 const { describe, expect, test } = await import('bun:test')
 const { MenuReadService } = await import('../backend/index.ts')
 type MenuReadDbConnection = import('../backend/menu-read.ts').MenuReadDbConnection
-type QueryPort<T> = import('@zjarlin/grm-db/backend').QueryPort<T>
+type QueryPort<T> = import('@zjarlin/tgm-ext/backend').QueryPort<T>
 
 /**
  * `PostgreSQL` 侧的时间列：`pg` 把 `timestamp without time zone` 解析成 `Date`

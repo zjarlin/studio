@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { appConfig } from '@ui-kit/host'
+import { appConfig } from '@zjarlin/config-center/host'
 import { isSourceNpmDependencyName, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 import { ElAutocomplete, ElButton, ElInput } from 'element-plus'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'

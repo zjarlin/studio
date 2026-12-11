@@ -19,7 +19,7 @@ import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { DbConnection, DbQueryResult } from '@zjarlin/grm-db/contract'
+import type { DbConnection, DbQueryResult } from '@zjarlin/tgm-ext/contract'
 import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 
 const PROTOCOL = 'contract-assembly-line'

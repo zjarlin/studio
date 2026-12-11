@@ -66,27 +66,36 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
         id: meta
 
+      # 这个包在 87 包工作区里，直接 npm install 会去解析根工作区的 `workspace:*`
+      # 协议（npm 不支持）而失败。复制到工作区外再装，包本身是自包含的。
+      - name: Stage package outside workspace
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/pkg
+          mkdir -p /tmp/pkg
+          cp -r "${PKG_DIR}/." /tmp/pkg/
+
       # 只装这个包构建/测试所需的依赖：不跑整个 87 包工作区的安装。
       - name: Install package dependencies
-        working-directory: ${{ env.PKG_DIR }}
+        working-directory: /tmp/pkg
         run: npm install --no-save --no-package-lock --no-audit --no-fund typescript@6.0.3 @types/node@24.19.4 vue@3.5.24
 
       - name: Typecheck
-        working-directory: ${{ env.PKG_DIR }}
+        working-directory: /tmp/pkg
         run: npx tsc --noEmit -p tsconfig.json
 
       - name: Test
-        working-directory: ${{ env.PKG_DIR }}
+        working-directory: /tmp/pkg
         run: |
           node --test opener/tests/extension.test.mjs
           bun test tests/editor-target.test.mjs opener/tests/link-contract.test.mjs opener/tests/uri-args.test.mjs
 
       - name: Build
-        working-directory: ${{ env.PKG_DIR }}
+        working-directory: /tmp/pkg
         run: node scripts/build.mjs
 
       - name: Publish (OIDC)
-        working-directory: ${{ env.PKG_DIR }}
+        working-directory: /tmp/pkg
         run: |
           set -euo pipefail
           name="$(node -p "require('./package.json').name")"

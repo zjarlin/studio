@@ -119,10 +119,13 @@ export class PlcConnectionImpl implements PlcConnection {
     this.timeoutMs = config.timeoutMs ?? 3_000
     this.reconnect = config.reconnect ?? true
     this.log = config.log ?? (() => {})
+    const model = config.protocolParams?.["model"]
     this.defaults = {
       ...(config.station === undefined ? {} : { station: config.station }),
       ...(config.zeroBased === undefined ? {} : { zeroBased: config.zeroBased }),
       ...(config.dataFormat === undefined ? {} : { dataFormat: config.dataFormat }),
+      // S7 连接级机型：地址解析继承它，逐点 `model=…;` 前缀仍优先。
+      ...(typeof model === "string" ? { model } : {}),
     }
     if (config.tags !== undefined) this.registerTags(config.tags)
     this.disposeLoss = this.transport.onLoss((error) => {

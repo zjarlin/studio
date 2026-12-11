@@ -55,7 +55,7 @@
  * （本仓读侧是全量投影，不存在「未加载」），取不到就是 `null`。台账记为「有意偏离：
  * JVM 缺陷，TS 不复制 500」。
  */
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { dateTimeText, optionalText } from '@zjarlin/system-api/backend'
 import { intOf as intOfOf } from '@zjarlin/scalar-kit/shared'

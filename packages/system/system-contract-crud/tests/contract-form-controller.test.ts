@@ -116,6 +116,35 @@ describe('GET /system/contract/form-option', () => {
     expect(orders).toEqual([...orders].sort((left, right) => right - left))
   })
 
+  test('post：系统管理域的契约补齐了表单元数据（岗位编码/名称/顺序/状态/备注）', async () => {
+    // 这条钉的是「系统管理域的契约原本 formVisible 全为 null」那个缺口：
+    // 补完之后 /system/post 的表单才能由 MetadataForm 渲染，而不是手写 el-form。
+    // 必填只认 JVM 实测的 code / status —— `name` 在 JVM 上确实可以缺省（实测
+    // POST /system/post/create {"code":"…","status":1} 回 200），旧前端表单比后端严。
+    const { payload, error } = await get('post')
+    expect(error).toBeUndefined()
+    expect(payload?.['displayName']).toBe('系统岗位')
+
+    const columns = columnsOf(payload)
+    expect(columns.map((column) => column.prop)).toEqual(['code', 'name', 'sort', 'status', 'remark'])
+    expect(columns.map((column) => column.label)).toEqual(['岗位编码', '岗位名称', '岗位顺序', '状态', '备注'])
+    expect(columns.map((column) => column.type)).toEqual(['input', 'input', 'number', 'select', 'textarea'])
+    expect(columns.find((column) => column.prop === 'status')?.dicData).toEqual([
+      { label: '开启', value: 1 },
+      { label: '关闭', value: 0 },
+    ])
+    expect(columns.find((column) => column.prop === 'code')?.rules).toEqual([
+      { required: true, message: '请输入岗位编码', trigger: 'blur' },
+    ])
+    expect(columns.find((column) => column.prop === 'status')?.rules).toEqual([
+      { required: true, message: '请选择状态', trigger: 'change' },
+    ])
+    // `name` / `sort` / `remark` 非必填：与 JVM 的写侧校验（required && createWritable）一致。
+    for (const prop of ['name', 'sort', 'remark']) {
+      expect(columns.find((column) => column.prop === prop)?.rules).toBeUndefined()
+    }
+  })
+
   test('id / 审计字段 / tenantId / deleted 都不上表单', async () => {
     const { payload } = await get('iotPushRecipient')
     const props = columnsOf(payload).map((column) => column.prop)

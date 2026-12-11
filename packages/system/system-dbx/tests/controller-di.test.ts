@@ -1,8 +1,8 @@
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/grm-db/backend'
+import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/tgm-ext/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
@@ -40,12 +40,11 @@ afterEach(async () => {
 
 /** 装一个真 ts-grm 应用：内存库 + 两张表 + 一行种子 + 容器绑定。 */
 async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
-  const SQL = await initSqlJs()
   const root = new Context()
   await root.plugin(InversifyBackend)
   const fiber = await root.plugin(Db, {
-    driver: 'sqljs',
-    options: { sqlJsDatabase: new SQL.Database(), naming: namingOverridesOfDescriptors([]) },
+    driver: 'better-sqlite3',
+    options: { sqlJsDatabase: createMemoryDatabase().native, naming: namingOverridesOfDescriptors([]) },
   })
   const db = root.grmDb as Db
   db.registerModels('dbx-probe', [])

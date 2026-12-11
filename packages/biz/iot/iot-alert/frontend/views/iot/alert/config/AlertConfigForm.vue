@@ -112,16 +112,16 @@ import {
   type SceneRule,
   type TemplateOption
 } from '../../../../../shared/index.ts'
-import type { EntityId } from '@zjarlin/ui-foundation/types'
+import type { EntityId } from '@zjarlin/grm-db-core'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
-import type { NotifyTemplateVO } from '@ui-kit/system-services/system/notify/template'
-import type { SmsTemplateVO } from '@ui-kit/system-services/system/sms/sms-template'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { NotifyTemplateService, type NotifyTemplateVO } from '@zjarlin/system-message-ui/shared'
+import { SmsTemplateService, type SmsTemplateVO } from '@zjarlin/system-sms-ui/shared'
 import { RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
 import type { FormRules } from 'element-plus'
 import AlertReceiveTypes from './AlertReceiveTypes.vue'
 
-const { notifyTemplate, smsTemplate } = resolveSystemServices()
+const notifyTemplate = useService(NotifyTemplateService)
+const smsTemplate = useService(SmsTemplateService)
 const configService = useService(AlertConfigService)
 const runtimeCrud = useService(RuntimeCrudService)
 const recipientService = useService(PushRecipientService)

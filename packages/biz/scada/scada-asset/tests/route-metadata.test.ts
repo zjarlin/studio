@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { ScadaAssetController } from '../backend/index.ts'
 import { openScadaSqlite, type ScadaDatabase } from './support/database.ts'
 

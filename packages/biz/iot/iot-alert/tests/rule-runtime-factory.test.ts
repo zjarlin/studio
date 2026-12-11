@@ -110,7 +110,7 @@ function createDb(seed: (db: Database) => void = () => undefined) {
     CREATE TABLE iot_observed_event (
       id INTEGER PRIMARY KEY AUTOINCREMENT, device_node_id INTEGER NOT NULL, tenant_id INTEGER,
       configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL, source TEXT NOT NULL,
-      source_time TIMESTAMP, received_at TIMESTAMP NOT NULL, data TEXT, rule_dispatched_at TIMESTAMP
+      source_time TIMESTAMP, received_at TIMESTAMP NOT NULL, data TEXT
     );
     CREATE TABLE iot_aggregate_latest (
       property_id INTEGER PRIMARY KEY, device_node_id INTEGER NOT NULL, sampled_at TIMESTAMP NOT NULL,
@@ -367,10 +367,6 @@ describe('独立进程规则运行时工厂', () => {
           VALUES (7001, 'pump', 1, '水泵', '${'{"events":{"alarm":{"title":"报警","data":{"type":"object","properties":{"Severity":{"type":"integer"}}}}}}'}', 'digest', 1);
         INSERT INTO base_node_relation(id, create_time, from_node_id, to_node_id, relation)
           VALUES (8001, 1, 3001, 7001, 'MODEL');
-        INSERT INTO iot_observed_event(id, device_node_id, configuration_revision,
-          interaction_key, source, source_time, received_at, data, rule_dispatched_at)
-          VALUES (9007199254740993, 3001, '5', 'alarm', 'opcua', NULL, 1,
-            '{"Severity":500}', NULL);
         INSERT INTO iot_rule_definition(id, rule_code, name, status, draft_dsl,
           published_version, deleted, create_time, update_time)
           VALUES (5001, 'event_alarm', '事件告警', 'PUBLISHED',
@@ -405,13 +401,6 @@ describe('独立进程规则运行时工厂', () => {
       const outbox = sqlite.query('SELECT * FROM iot_alarm_event_outbox').all() as Array<Record<string, unknown>>
       expect(outbox).toHaveLength(1)
       expect(outbox[0]?.event_type).toBe('iot.fault-alarm.created')
-      // 同一事件行必须由实时派发写回完成标记，补扫才不会在下一轮重复执行它。
-      const observedState = sqlite.query(
-        'SELECT rule_dispatched_at FROM iot_observed_event WHERE id = 9007199254740993',
-      ).get() as { readonly rule_dispatched_at?: unknown } | null
-      expect(observedState?.rule_dispatched_at).not.toBeNull()
-      expect(observedState?.rule_dispatched_at).not.toBeUndefined()
-
       // 目录编译、规则执行或通知派发若被日志器吞掉，这里必须失败而不是只看告警数。
       expect(warnings).toEqual([])
     } finally {

@@ -4,7 +4,7 @@ import { LeaderLoop, type LeaderDbPort } from '../runtime/leader.ts'
 /**
  * 选主循环的用例：**不跑真库**。
  *
- * 这里要验证的不是「锁能不能互斥」（那是 `grm-db/tests/lock.test.ts` 的职责，
+ * 这里要验证的不是「锁能不能互斥」（那是 `tgm-ext/tests/lock.test.ts` 的职责，
  * 两种方言各有一份），而是**锁外面的那层循环**：
  *
  * 1. 当选时先把 `setup` 的结果交出去，再进 `run`；
@@ -14,7 +14,7 @@ import { LeaderLoop, type LeaderDbPort } from '../runtime/leader.ts'
  * 4. `setup` 抛错不会静默吞掉，也不会让循环把「首次结论」改成后续任期的结果。
  *
  * 用一个记账的假锁而不是真 `Db`：真锁只有「成功/失败」两种结果，而这里要
- * 编排「第一次拿不到、第二次拿到」这种时序。真锁的那半边由 `grm-db` 自己的
+ * 编排「第一次拿不到、第二次拿到」这种时序。真锁的那半边由 `tgm-ext` 自己的
  * 用例覆盖，两边合起来才是完整证据。
  */
 

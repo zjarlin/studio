@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { appConfig, settings } from '@ui-kit/host/config'
+import { appConfig, settings } from '@zjarlin/config-center/host'
 import AppIcon from './AppIcon.vue'
 
 defineProps<{ collapsed: boolean }>()

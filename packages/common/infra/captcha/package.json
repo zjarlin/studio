@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     "./shared": "./shared/index.ts",
-    "./di": "./frontend/di.ts"
+    "./di": "./di.ts"
   },
   "files": [
     "package.json",
@@ -23,6 +23,12 @@
   "peerDependencies": {
     "vue": "^3.5.0",
     "vue-i18n": "^11.4.26",
-    "element-plus": "^2.9.0"
+    "element-plus": "^2.9.0",
+    "@zjarlin/http": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/http": {
+      "optional": true
+    }
   }
 }

@@ -64,8 +64,8 @@
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import type { Db, FieldFilter, OrmSession } from '@zjarlin/grm-db/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import type { Db, FieldFilter, OrmSession } from '@zjarlin/tgm-ext/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { AUTH_PASSWORD_PORT, type PasswordHasher } from '@zjarlin/system-auth/backend'
 import {
   businessError,

@@ -1,4 +1,4 @@
-import type { SystemPageParam } from '@ui-kit/system-services/transport'
+import type { PageQuery } from '@zjarlin/ui-foundation/types/api'
 
 export interface PostVO {
   id?: number
@@ -11,7 +11,7 @@ export interface PostVO {
 }
 
 export abstract class PostService {
-  abstract getPostPage(params: SystemPageParam): Promise<{ list: PostVO[]; total: number }>
+  abstract getPostPage(params: PageQuery): Promise<{ list: PostVO[]; total: number }>
   abstract getSimplePostList(): Promise<PostVO[]>
   abstract getPost(id: number): Promise<PostVO>
   abstract createPost(data: PostVO): Promise<PostVO>

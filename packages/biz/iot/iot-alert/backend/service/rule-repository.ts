@@ -10,7 +10,7 @@
  * - `deleted` 软删，`status` 是文本枚举（DRAFT/VALIDATED/PUBLISHED/DISABLED/ARCHIVED）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, type Db, type Dialect, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { RuleCompileResult, RuleDraft, RuleLifecycleState } from '../../shared/index.ts'
@@ -20,14 +20,14 @@ import { ruleSql } from '../rule-sql.ts'
 const MAX_PAGE_NO = 100_000
 const MAX_PAGE_SIZE = 100
 
-type RuleDbConnection = Pick<Db, 'connection' | 'query'>
+type RuleDbConnection = Pick<Db, 'connection' | 'query' | 'client'>
 type Row = Record<string, unknown>
 
 @Single()
 export class RuleRepository {
   constructor(@inject(GRM_DB) private readonly db: RuleDbConnection) {}
 
-  private get dialect(): 'postgres' | 'sqlite' {
+  private get dialect(): Dialect {
     return this.db.connection().dialect
   }
 
@@ -96,7 +96,7 @@ export class RuleRepository {
     const size = input.pageSize
     const offset = (input.pageNo - 1) * size
 
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT CAST(id AS TEXT) AS id, rule_code, name, description, status, `
       + `draft_version, ${this.jsonText('draft_dsl')} AS draft_dsl, `
       + `${this.jsonText('validation')} AS validation, published_version, `
@@ -107,11 +107,11 @@ export class RuleRepository {
       + `WHERE ${where} ORDER BY update_time DESC, id DESC LIMIT ${this.slot(params.length + 1)} `
       + `OFFSET ${this.slot(params.length + 2)}`,
       [...params, size, offset],
-    )
-    const count = await this.db.query<{ readonly n: unknown }>(
+    ))
+    const count = namedResultOf<{ readonly n: unknown }>(await this.db.client().rawSql(
       `SELECT COUNT(*) AS n FROM iot_rule_definition WHERE ${where}`,
       params,
-    )
+    ))
     return { list: rows.map((row) => ruleDraftOf(row)), total: Number(count.rows[0]?.n ?? 0) }
   }
 
@@ -121,13 +121,13 @@ export class RuleRepository {
     // 绑定顺序必须与 SQL 文本一致：谓词先出现 id，再出现租户。
     const idPredicate = d.idEquals('id', id, b)
     const tenantPredicate = d.allowsNullTenantOf(tenantId, 'iot_rule_definition', b)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('id', 'id')}, rule_code, name, description, status, draft_version, `
       + `${d.jsonText('draft_dsl')} AS draft_dsl, ${d.jsonText('validation')} AS validation, `
       + `published_version, ${d.idColumn('tenant_id', 'tenant_id')}, create_time, update_time FROM iot_rule_definition `
       + `WHERE deleted = 0 AND ${idPredicate} AND ${tenantPredicate}`,
       b.bindings,
-    )
+    ))
     const row = rows[0]
     return row === undefined ? null : ruleDraftOf(row)
   }

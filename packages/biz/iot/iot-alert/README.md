@@ -7,9 +7,9 @@
 
 > 2026-12-07：原 `@zjarlin/iot-rule-ui` 整体并入本包。规则产生告警、告警链路的派发器
 > 又被规则运行时复用，两个半边本来就是一条链路；分仓的代价是「装一个依赖」要装两个，
-> 而且告警中心的三步流程壳横跨两个包，只能落在宿主 `ui/src/`。并入后页面 `component`
+> 而且告警中心的四步流程壳横跨两个包，只能落在宿主 `ui/src/`。并入后页面 `component`
 > 与 URL 一字未变（文件仍在 `frontend/views/iot/rule/engine/`），菜单元数据由同步流程按
-> `component` 认领旧行，不需要数据迁移。
+> `component` 认领旧行，不需要数据迁移；流程壳也搬回本包，由四个步骤页在模板根部自注册。
 
 > 三层分层口径（2026-11-19 起）：**检测规则**只判断异常并留痕，**通知策略**是收件人 / 渠道 /
 > 模板 / 重复间隔 / 静默 / 抑制的唯一事实来源，**自动化**负责受约束执行。
@@ -30,10 +30,17 @@
 | 通知组 | `frontend/views/iot/alert/notify-group/index.vue` | `/iot/alert/notify-group` | `NotifyGroupPage` |
 | 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
 
-六条 `v-meta` 都只写 `parentName: '物联网'`（旧名 `group`）+ `name`，没有 `parent` / `path` / `hidden`
-这类页面字段（要覆盖就加在各自锚点上）。「物联网」目录的 URL 由 `iot-device` 的
-同一层文件夹 `iot/` 决定（`mobile/` → `/mobile` 同理），页面段按文件位置推导；
-`component` 不带包名。
+四个步骤页（规则引擎 / 通知组 / 通知策略 / 告警记录）的模板根是
+`<AlertWorkflow v-meta="…">`：流程壳只提供步骤条与上/下一步，页面身份（`parentName` / `name`）
+仍由各页自己的 `v-meta` 声明，宿主 router 不认识「告警中心」这条流程。步骤之间的真实 URL
+由流程壳按 `route.meta.pageComponent` 现查，菜单行缺失或被隐藏时该步自动消失（第 2、3 步标「可选」；
+当前页正好是隐藏步骤时只渲染页面内容，不显示步骤条）。
+
+六条 `v-meta` 的目录归属：告警配置 / 告警接收人写 `parentName: '告警管理'`，告警记录 /
+规则引擎写 `parentName: '物联网'`，通知组 / 通知策略是顶层菜单不写 `parentName`。
+旧名 `group` 也接受。没有 `parent` / `path` / `hidden` 这类页面字段（要覆盖就加在各自锚点上）。
+目录 URL 取这一组页面共用的文件夹名（`iot/` → `/iot`、`iot/alert/` → `/iot/alert`），
+页面段按文件位置推导；`component` 不带包名。
 
 告警记录页的「轨迹」按钮打开详情弹窗，展示生命周期状态、状态转换事件
 （PENDING / FIRING / ACKNOWLEDGED / RECOVERING / RECOVERED）与投递回执
@@ -45,6 +52,7 @@
 
 ```
 pages.ts                              页面入口（import.meta.glob('./frontend/views/**')）
+frontend/alert-center/                告警中心流程壳（无页面身份，不进 views/；四个步骤页在模板根部包一层）
 frontend/views/iot/alert/api/               告警配置、记录、推送人、通知策略、通知组、场景规则接口
 frontend/views/iot/alert/alarm/            实时通道（socket 纯函数 + composable + 宿主挂载点）
 frontend/views/iot/alert/{config,record,recipient,notify-policy,notify-group}/   五个页面（含各自的表单/接收方式子组件）
@@ -81,7 +89,7 @@ backend/rule-sql.ts                        规则域的方言适配（与告警�
 
 - 实时提醒的挂载点是 `frontend/layout-plugin.ts`（`Layout` 插件按清单子路径
   `./layout-plugin` 装载），它引 `alarm/AlarmNotificationHost.vue`（无可见 DOM）。
-  **没装这个包就没有实时通知**（也不会报错）：五个页面照常工作，只是不弹提醒。
+  **没装这个包就没有实时通知**（也不会报错）：六个页面照常工作，只是不弹提醒。
   `AlarmNotificationHost` 自己读 `appConfig.apiBase`，包内不读路由、不判断展示态。
 - 切片没有 `public.ts`：跨切片/宿主一律走包名导出（`@zjarlin/iot-alert-ui/...`），
   不再有「谁都可以往公开入口塞一个导出」的第二条通道。

@@ -46,8 +46,8 @@ describe("任意写法都能落回族与系列", () => {
     expect(protocolFamilyOf("plc4x:s7")?.id).toBe("siemens")
     expect(protocolFamilyOf("S7-200SMART")?.id).toBe("siemens")
     expect(protocolFamilyOf("melsec")?.id).toBe("melsec")
-    expect(protocolVariantOf("s7")?.series).toBe("S7-1200 / 1500 / 300 / 400")
-    expect(protocolVariantOf("plc4x:siemens-s7-200smart")?.series).toBe("S7-200 SMART")
+    expect(protocolVariantOf("s7")?.series).toBe("S7-200 SMART / 1200 / 1500 / 300 / 400")
+    expect(protocolVariantOf("plc4x:siemens-s7")?.series).toBe("S7-200 SMART / 1200 / 1500 / 300 / 400")
   })
 
   test("未登记协议不给假族（MQTT / OPC UA 由调用方收进「其他」）", () => {
@@ -96,10 +96,11 @@ describe("groupByProtocolFamily", () => {
       groups.find((group) => group.id === "melsec")?.leaves.map((leaf) => leaf.series),
     ).toEqual(["3E binary · TCP", "3E binary · UDP", "3E ASCII · TCP", "3E ASCII · UDP"])
     // 稳定排序的边界：同协议的两个实现保持调用方给的先后（不代表哪个「更新」）。
+    // 合并 S7 后同一族只剩一个协议，这里用 Modbus 的两个实现守同一条规则。
     const sameProtocol = groupByProtocolFamily(
       [
-        { protocol: "siemens-s7-200smart", label: "实现甲" },
-        { protocol: "siemens-s7", label: "实现乙" },
+        { protocol: "modbus-rtu", label: "实现甲" },
+        { protocol: "modbus-tcp", label: "实现乙" },
       ],
       (item) => item,
     )
@@ -126,16 +127,16 @@ describe("groupByProtocolFamily", () => {
   test("不按协议名去重（同协议两个实现都要能选到）", () => {
     const groups = groupByProtocolFamily(
       [
-        { protocol: "siemens-s7", label: "旧实现" },
-        { protocol: "siemens-s7", label: "新实现" },
+        { protocol: "siemens-s7-200smart", label: "旧实现" },
+        { protocol: "siemens-s7-200smart", label: "新实现" },
       ],
       (item) => item,
     )
     expect(groups).toHaveLength(1)
     expect(groups[0]?.leaves).toHaveLength(2)
     expect(groups[0]?.leaves.map((leaf) => leaf.series)).toEqual([
-      "S7-1200 / 1500 / 300 / 400",
-      "S7-1200 / 1500 / 300 / 400",
+      "S7-200 SMART / 1200 / 1500 / 300 / 400",
+      "S7-200 SMART / 1200 / 1500 / 300 / 400",
     ])
   })
 

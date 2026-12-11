@@ -10,7 +10,7 @@
  *   → parseFoundationBody（Jackson 口径的强转）
  *   → 新行注入（deleted = 0；config 再补 type = 2）
  *   → validateModelValues(CREATE)          ← lowcode_runtime_contract 的 MODEL:dictType
- *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`grm-db` 的 save 一族）
+ *   → saveModelOnSession(root: 'INSERT')   ← ts-grm 写入口（`tgm-ext` 的 save 一族）
  *   → viewOf（modifiedEntity 的形状）
  * ```
  *
@@ -101,8 +101,8 @@
  */
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type OrmSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type OrmSession } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   dateTimeText,
   grmContractSource,
@@ -117,7 +117,7 @@ import {
   type LowcodeModelContract,
   type LowcodeValidationPhase,
 } from '@zjarlin/system-api/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 import type {
   FoundationDbConnection,
   FoundationWriteApi,
@@ -291,7 +291,7 @@ export class FoundationWriteService implements FoundationWriteApi {
     // `deleted` 会 400（真库是 200）。
     const values = newRowValues(spec, parsed.scalars)
     validate(spec, 'CREATE', contract, values)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     const id = parsed.id ?? legacyIdGenerator.next()
     return await this.db.transaction(async (session) => {
       await insertRow(this.db, session, spec, values, {
@@ -326,7 +326,7 @@ export class FoundationWriteService implements FoundationWriteApi {
     const parsed = parseFoundationBody(body, spec)
     const userId = auditOf(context)
     const contract = await this.contracts.requireModel(spec.contractCode)
-    const now = currentTimestamp()
+    const now = nowUtcText()
     return await this.db.transaction(async (session) => {
       // `id` 缺省必然是新建：不预查（多一次往返，而这正是最常见的那条分支）。
       const existing = parsed.id === null
@@ -389,7 +389,7 @@ export class FoundationWriteService implements FoundationWriteApi {
     if (parsed.id === null) {
       throw new Error(`更新${spec.label}时缺少主键，无法执行 UPDATE_ONLY`)
     }
-    const now = currentTimestamp()
+    const now = nowUtcText()
     return await this.db.transaction(async (session) => {
       const save = saveModelOnSession(this.db, session)
       const result = await save(
@@ -480,7 +480,7 @@ export class FoundationWriteService implements FoundationWriteApi {
     if (row === undefined) {
       return undefined
     }
-    // `id` 由描述符的 `bigint` 自动 `cast(… as text)`（`grm-db/backend/text.ts`）；
+    // `id` 由描述符的 `bigint` 自动 `cast(… as text)`（`tgm-ext/backend/text.ts`）；
     // `createTime` 必须过格式化：PostgreSQL 给 `Date`，sql.js 给原样 TEXT。
     return { id: String(row.id), createTime: dateTimeText(row.createTime) ?? '' }
   }

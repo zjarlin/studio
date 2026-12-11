@@ -27,14 +27,20 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/grm-db-core": "workspace:*",
     "@zjarlin/http": "workspace:*",
+    "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/runtime-crud-ui": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-message-ui": "workspace:*",
+    "@zjarlin/system-sms-ui": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
     "element-plus": "^2.9.0",
     "vue": "^3.5.0",
     "vue-router": "^5.6.1"
@@ -52,7 +58,7 @@
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
@@ -60,5 +66,13 @@
     "@zjarlin/scada-asset": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/system-message-ui": {
+      "optional": true
+    },
+    "@zjarlin/system-sms-ui": {
+      "optional": true
+    }
   }
 }

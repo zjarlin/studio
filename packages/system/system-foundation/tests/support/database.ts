@@ -2,20 +2,21 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { DictData, DictType, LowcodeRuntimeContract, SystemConfig, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   type DbDriver,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   assertFixtureSchema,
   fixtureSchemaName,
   withFixtureSearchPath,
-} from '@zjarlin/grm-db/fixture-schema'
+} from '@zjarlin/tgm-ext/fixture-schema'
 
 /**
  * 两份用例共用的**真 sql.js** 夹具 —— 连的是 ts-grm。
@@ -106,19 +107,18 @@ export interface FoundationDatabase {
  * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
  *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃；
  * 5. `registerModels()` 之后才 `ready()`，且三者都在「第一次 `db.queries()`」之前
- *    —— 端口在构造时就对描述符校验投影属性名（`grm-db/backend/query.ts`）。
+ *    —— 端口在构造时就对描述符校验投影属性名（`tgm-ext/backend/query.ts`）。
  */
 export async function openFoundationSqlite(): Promise<FoundationDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),
     },
   })
@@ -349,11 +349,11 @@ export async function insertConfig(db: Db, input: ConfigInput): Promise<void> {
  * 就等于删生产表 —— 2026-12-03 `system-runtime-crud` 已经这么删过两次
  * （`wt_imp_jvm.runtime_resource` 的 12 条 iot 登记）。
  *
- * 隔离的做法与那两条判据写在 `@zjarlin/grm-db/fixture-schema`：**只写一份**，
+ * 隔离的做法与那两条判据写在 `@zjarlin/tgm-ext/fixture-schema`：**只写一份**，
  * 因为四个包各抄一遍等于给「四条各自漂移的机会」。
  *
  * `postgresDriver` 由**调用方**注入（`openFoundationPostgres` 的参数），不在这里
- * 静态 import：`grm-db` 的根入口不含 `pg`（那会让浏览器产物整片失败），本夹具也
+ * 静态 import：`tgm-ext` 的根入口不含 `pg`（那会让浏览器产物整片失败），本夹具也
  * 照装配层的同一方式显式注册驱动。
  */
 /** 每次 `openFoundationPostgres()` 各用一个 schema 名（`pid` 之外再串一个序号）。 */

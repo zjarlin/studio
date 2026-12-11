@@ -1,5 +1,5 @@
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import {
   AuthSmsCode,
   DictData,
@@ -16,18 +16,19 @@ import {
   grmModelOf,
 } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   namingOverridesOfDescriptors,
   placeholderOf,
   splitModelsOfDescriptors,
   type DbDriver,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   assertFixtureSchema,
   fixtureSchemaName,
   withFixtureSearchPath,
-} from '@zjarlin/grm-db/fixture-schema'
+} from '@zjarlin/tgm-ext/fixture-schema'
 
 /**
  * 两份用例共用的**真库**夹具 —— 连的是 ts-grm。
@@ -231,19 +232,18 @@ export interface AuthDatabase {
  * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
  *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃；
  * 5. `registerModels()` 之后才 `ready()`，且三者都在「第一次 `db.queries()`」之前
- *    —— 端口在构造时就对描述符校验投影属性名（`grm-db/backend/query.ts`）。
+ *    —— 端口在构造时就对描述符校验投影属性名（`tgm-ext/backend/query.ts`）。
  */
 export async function openAuthSqlite(): Promise<AuthDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(SYSTEM_DESCRIPTORS),
     },
   })
@@ -269,7 +269,7 @@ export async function openAuthSqlite(): Promise<AuthDatabase> {
  * 每个用例前都 `DROP TABLE`：PG 是**持久**的，不清表会让重复跑测试的行数翻倍。
  * 反过来说 sql.js 那份不需要（每次都是新的内存库）。
  *
- * `postgresDriver` 由**调用方**注入，不在这里静态 import：`grm-db` 的根入口不含
+ * `postgresDriver` 由**调用方**注入，不在这里静态 import：`tgm-ext` 的根入口不含
  * `pg`（那会让浏览器产物整片失败），本夹具也照装配层的同一方式显式注册驱动。
  *
  * ## 它跑在自己的 schema 里，因为清单里有**生产表名**
@@ -277,7 +277,7 @@ export async function openAuthSqlite(): Promise<AuthDatabase> {
  * `system_menu` / `system_role` / `system_users` / `system_dept` / `system_post` 在真库里
  * 都是生产表。这份夹具与它们同 schema（`public`）时，「把 `TS_PG_URL` 指到真库跑测试」
  * 就等于删生产表 —— 2026-12-03 另一个包已经这么删过两次（`wt_imp_jvm.runtime_resource`
- * 的 12 条 iot 登记）。隔离的做法与那两条判据在 `@zjarlin/grm-db/fixture-schema`，
+ * 的 12 条 iot 登记）。隔离的做法与那两条判据在 `@zjarlin/tgm-ext/fixture-schema`，
  * **只写一份**：四个包各抄一遍等于给「四条各自漂移的机会」。
  */
 /** 每次 `openAuthPostgres()` 各用一个 schema 名（`pid` 之外再串一个序号）。 */

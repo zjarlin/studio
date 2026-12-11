@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * `file_preview_history` 的读写（纯函数集合，不持有连接）。
  *
@@ -15,7 +16,7 @@
  * 前端只认 `openedAt: number`。写侧显式传时间（不依赖 `DEFAULT now()`），
  * 这样两边「刚保存的那一条」判据完全一样。
  */
-import type { Db, DbDialect, DbSession, PlaceholderStyle } from '@zjarlin/grm-db/backend'
+import type { Db, Dialect, DbSession, PlaceholderStyle } from '@zjarlin/tgm-ext/backend'
 import {
   HISTORY_RETENTION_DAYS,
   MAX_HISTORY_ENTRIES,
@@ -30,7 +31,7 @@ export interface HistoryContext {
   now(): number
 }
 
-export type HistorySession = Pick<DbSession, 'query'>
+export type HistorySession = Pick<DbSession, 'sql'>
 
 const TABLE = 'file_preview_history'
 
@@ -56,18 +57,49 @@ class Bindings {
   }
 }
 
-/** SQLite 没有 `octet_length`，`length(blob)` 返回字节数；PG 用 `octet_length`。 */
-function byteLengthOf(dialect: DbDialect, column: string): string {
-  return dialect === 'sqlite' ? `length(${column})` : `octet_length(${column})`
+/**
+ * SQLite 没有 `octet_length`，`length(blob)` 返回字节数；PG 用 `octet_length`。
+ *
+ * 未交付的方言显式拒绝：`Dialect` 是上游 `Dialect`（含 mysql / oracle），
+ * 「不是 sqlite 就按 PG 拼」在 MySQL 上会拼出 `octet_length`（不存在，运行期才炸）。
+ */
+function byteLengthOf(dialect: Dialect, column: string): string {
+  switch (dialect) {
+    case 'sqlite':
+      return `length(${column})`
+    case 'postgres':
+      return `octet_length(${column})`
+    default:
+      throw new Error(`文件预览：方言 ${JSON.stringify(dialect)} 没有字节长度表达式`)
+  }
 }
 
-function dialectOf(ctx: HistoryContext): DbDialect {
+function dialectOf(ctx: HistoryContext): Dialect {
   return ctx.db.connection().dialect
 }
 
 /** 毫秒 → 存储值。 */
-function timeOf(dialect: DbDialect, millis: number): string | Date {
-  return dialect === 'sqlite' ? new Date(millis).toISOString() : new Date(millis)
+function timeOf(dialect: Dialect, millis: number): string | Date {
+  switch (dialect) {
+    case 'sqlite':
+      return new Date(millis).toISOString()
+    case 'postgres':
+      return new Date(millis)
+    default:
+      throw new Error(`文件预览：方言 ${JSON.stringify(dialect)} 没有时间列写入值`)
+  }
+}
+
+/** `ON CONFLICT` 子句：两种方言的 `excluded` 大小写不同。 */
+function onConflictOf(dialect: Dialect): string {
+  switch (dialect) {
+    case 'sqlite':
+      return 'ON CONFLICT(tenant_id, user_id, id) DO UPDATE SET opened_at = excluded.opened_at'
+    case 'postgres':
+      return 'ON CONFLICT (tenant_id, user_id, id) DO UPDATE SET opened_at = EXCLUDED.opened_at'
+    default:
+      throw new Error(`文件预览：方言 ${JSON.stringify(dialect)} 没有 upsert 子句`)
+  }
 }
 
 /** 存储值 → 毫秒。PG 给 `Date`（或字符串），SQLite 给 ISO 文本。 */
@@ -106,10 +138,10 @@ export function retentionCutoff(now: number): number {
 export async function pruneExpired(ctx: HistoryContext, session: HistorySession): Promise<void> {
   const bindings = new Bindings(ctx.db.connection().placeholder)
   const cutoff = timeOf(dialectOf(ctx), retentionCutoff(ctx.now()))
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     `DELETE FROM ${TABLE} WHERE opened_at <= ${bindings.add(cutoff)}`,
     bindings.list,
-  )
+  ))
 }
 
 /**
@@ -141,15 +173,13 @@ export async function saveHistory(
   const user = bindings.add(input.userId)
   await pruneExpired(ctx, session)
   const now = timeOf(dialect, ctx.now())
-  const onConflict = dialect === 'sqlite'
-    ? 'ON CONFLICT(tenant_id, user_id, id) DO UPDATE SET opened_at = excluded.opened_at'
-    : 'ON CONFLICT (tenant_id, user_id, id) DO UPDATE SET opened_at = EXCLUDED.opened_at'
-  await session.query(
+  const onConflict = onConflictOf(dialect)
+  namedResultOf(await session.sql.rawSql(
     `INSERT INTO ${TABLE} (tenant_id, user_id, id, name, mime, content, opened_at)
      VALUES (${tenant}, ${user}, ${bindings.add(id)}, ${bindings.add(input.name)}, ${bindings.add(input.mime)}, ${bindings.add(input.content)}, ${bindings.add(now)})
      ${onConflict}`,
     bindings.list,
-  )
+  ))
   await trimOverflow(ctx, session, input.tenantId, input.userId)
 }
 
@@ -166,12 +196,12 @@ async function trimOverflow(
   userId: string,
 ): Promise<void> {
   const bindings = new Bindings(ctx.db.connection().placeholder)
-  const rows = await session.query<{ id: string; size: unknown }>(
+  const rows = namedResultOf<{ id: string; size: unknown }>(await session.sql.rawSql(
     `SELECT id, ${byteLengthOf(dialectOf(ctx), 'content')} AS size FROM ${TABLE}
      WHERE tenant_id = ${bindings.add(tenantId)} AND user_id = ${bindings.add(userId)}
      ORDER BY opened_at DESC, id ASC`,
     bindings.list,
-  )
+  ))
   let total = 0
   const drop: string[] = []
   rows.rows.forEach((row, position) => {
@@ -185,10 +215,10 @@ async function trimOverflow(
   const tenant = removal.add(tenantId)
   const user = removal.add(userId)
   const placeholders = drop.map((id) => removal.add(id)).join(', ')
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     `DELETE FROM ${TABLE} WHERE tenant_id = ${tenant} AND user_id = ${user} AND id IN (${placeholders})`,
     removal.list,
-  )
+  ))
 }
 
 /** 某一用户的最近 100 条（不含正文）。 */
@@ -199,12 +229,12 @@ export async function listHistory(
   userId: string,
 ): Promise<PreviewHistoryEntry[]> {
   const bindings = new Bindings(ctx.db.connection().placeholder)
-  const result = await session.query<Record<string, unknown>>(
+  const result = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     `SELECT id, name, mime, ${byteLengthOf(dialectOf(ctx), 'content')} AS size, opened_at FROM ${TABLE}
      WHERE tenant_id = ${bindings.add(tenantId)} AND user_id = ${bindings.add(userId)}
      ORDER BY opened_at DESC, id ASC LIMIT ${MAX_HISTORY_ENTRIES}`,
     bindings.list,
-  )
+  ))
   return result.rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -224,12 +254,12 @@ export async function readHistory(
 ): Promise<{ name: string; mime: string; content: Uint8Array } | null> {
   const bindings = new Bindings(ctx.db.connection().placeholder)
   const cutoff = timeOf(dialectOf(ctx), retentionCutoff(ctx.now()))
-  const result = await session.query<Record<string, unknown>>(
+  const result = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     `SELECT name, mime, content FROM ${TABLE}
      WHERE tenant_id = ${bindings.add(tenantId)} AND user_id = ${bindings.add(userId)}
        AND id = ${bindings.add(id)} AND opened_at > ${bindings.add(cutoff)}`,
     bindings.list,
-  )
+  ))
   const row = result.rows[0]
   if (row === undefined) return null
   return { name: String(row.name), mime: String(row.mime), content: bytesOf(row.content) }
@@ -244,10 +274,10 @@ export async function removeHistory(
   id: string,
 ): Promise<void> {
   const bindings = new Bindings(ctx.db.connection().placeholder)
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     `DELETE FROM ${TABLE} WHERE tenant_id = ${bindings.add(tenantId)} AND user_id = ${bindings.add(userId)} AND id = ${bindings.add(id)}`,
     bindings.list,
-  )
+  ))
 }
 
 /** 清空该用户全部历史。 */
@@ -258,8 +288,8 @@ export async function clearHistory(
   userId: string,
 ): Promise<void> {
   const bindings = new Bindings(ctx.db.connection().placeholder)
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     `DELETE FROM ${TABLE} WHERE tenant_id = ${bindings.add(tenantId)} AND user_id = ${bindings.add(userId)}`,
     bindings.list,
-  )
+  ))
 }

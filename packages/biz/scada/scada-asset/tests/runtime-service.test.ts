@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Db } from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+import type { Db } from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { httpContext, isPlatformError, principal } from '@zjarlin/platform-http-contract/shared'
 import {
   ScadaRuntimeRepository,

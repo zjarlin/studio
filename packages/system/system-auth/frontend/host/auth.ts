@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
-import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { onResolverChange, getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_AUTH, type HostAuthPort } from '../../shared/session.mjs'
 
 export type { HostAuthPort } from '../../shared/session.mjs'
@@ -13,10 +13,10 @@ const fallback: HostAuthPort = {
   sessionRevision: fallbackRevision
 }
 
-const binding = shallowRef<HostAuthPort>(resolveService(HOST_AUTH) ?? fallback)
+const binding = shallowRef<HostAuthPort>(getServiceOptional(HOST_AUTH) ?? fallback)
 
 onResolverChange(() => {
-  binding.value = resolveService(HOST_AUTH) ?? fallback
+  binding.value = getServiceOptional(HOST_AUTH) ?? fallback
 })
 
 export const sessionRevision = computed(() => binding.value.sessionRevision.value)

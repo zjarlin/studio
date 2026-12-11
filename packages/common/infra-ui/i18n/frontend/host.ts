@@ -1,4 +1,4 @@
-import { onResolverChange, resolveService } from '@zjarlin/cordis-ext/resolver'
+import { onResolverChange, getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_I18N, type HostI18nPort } from '../shared/index.ts'
 
 /**
@@ -20,7 +20,7 @@ const fallbackPort: HostI18nPort = {
   registerMessages: () => {}
 }
 
-const current = (): HostI18nPort => resolveService(HOST_I18N) ?? fallbackPort
+const current = (): HostI18nPort => getServiceOptional(HOST_I18N) ?? fallbackPort
 
 /** 宿主当前语言；未注入时按中文。 */
 export let getLocale = (): string => current().locale()

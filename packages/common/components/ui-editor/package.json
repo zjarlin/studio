@@ -1,0 +1,26 @@
+{
+  "name": "@zjarlin/ui-editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "基于 wangEditor 的通用富文本编辑器；上传头与会话值通过宿主端口读取。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./editor": "./frontend/editor/index.ts",
+    "./editor/*": "./frontend/editor/*"
+  },
+  "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
+  "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
+  "peerDependencies": {
+    "@wangeditor/editor": "^5.1.23",
+    "@wangeditor/editor-for-vue": "^5.1.10",
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-uploader": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
+}

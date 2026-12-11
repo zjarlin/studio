@@ -1,12 +1,13 @@
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { SYSTEM_ENTITIES, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 
 /**
  * 六个夹具共用的**真 sql.js** 底座 —— 连的是 ts-grm，不是 TypeORM。
@@ -63,19 +64,18 @@ export type DatabaseHandle = TestDatabase
  * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
  *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃；
- * 5. 端口在构造时校验投影属性名（`grm-db/backend/query.ts`），所以建表必须
+ * 5. 端口在构造时校验投影属性名（`tgm-ext/backend/query.ts`），所以建表必须
  *    在第一次 `db.queries()` 之前。
  */
 export async function openTestDatabase(schema: string): Promise<TestDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(SYSTEM_DESCRIPTORS),
     },
   })

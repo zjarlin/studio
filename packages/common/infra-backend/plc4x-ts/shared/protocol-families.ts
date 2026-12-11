@@ -10,17 +10,17 @@
  * ## 为什么必须住在库里
  *
  * 同一族里的成员只差一个后缀：`modbus-rtu` 与 `modbus-rtu-over-tcp`、
- * `siemens-s7` 与 `siemens-s7-200smart`。摊成一张平铺下拉时，选错档位的症状
+ * `melsec-mc-tcp` 与 `melsec-mc-udp`。摊成一张平铺下拉时，选错档位的症状
  * 不是「报错」，而是「连不上 / 握手协商失败 / 读到错位数据」，而名字只差几个字母。
  * 分组属于协议事实（谁和谁是同一族、族里先列谁），不该由每个页面各抄一张表 ——
  * 抄出来的第二份迟早漏掉新加的变体，症状是「新协议在界面上找不到」。
  *
  * ## 系列文案的边界
  *
- * `series` 是**第二列的显示名**，不是协议名：`siemens-s7` 的系列叫
- * 「S7-1200 / 1500 / 300 / 400」，因为驱动内部按机型解释 PDU 与字符串头，
- * 用户在这一步要选的正是机型档位。真正的协议名仍是 `protocol` 字段，
- * 落库、拼 URI、查驱动都只认它。
+ * `series` 是**第二列的显示名**，不是协议名：S7 只有一个协议
+ * `siemens-s7-200smart`，系列写「S7-200 SMART / 1200 / 1500 / 300 / 400」，
+ * 因为机型（连接参数 `model`）在同一驱动内解释 PDU 与字符串头。真正的协议名仍是
+ * `protocol` 字段，落库、拼 URI、查驱动都只认它。
  */
 import type { PlcProtocolName } from "./protocols.ts"
 import { normalizeProtocolName } from "./uri.ts"
@@ -67,9 +67,10 @@ export const PLC_PROTOCOL_FAMILIES: readonly PlcProtocolFamily[] = [
   {
     id: "siemens",
     label: "Siemens S7",
+    // 合并后只有一个协议：机型是连接参数 `model`，不再靠协议名分档。
+    // 级联器因此只出现一行（S7-200 SMART / 1200 / 1500 / 300 / 400 共用它）。
     variants: [
-      { protocol: "siemens-s7", series: "S7-1200 / 1500 / 300 / 400" },
-      { protocol: "siemens-s7-200smart", series: "S7-200 SMART" },
+      { protocol: "siemens-s7-200smart", series: "S7-200 SMART / 1200 / 1500 / 300 / 400" },
     ],
   },
   {
@@ -134,7 +135,7 @@ export function isPlcProtocolFamily(id: string): boolean {
 /**
  * 分组结果里的一项：第二列文案 + 协议规范名 + 调用方传进来的原始对象。
  *
- * `protocol` 是归一之后的规范名（`siemens-s7`），族内排序按它查族表里的序；
+ * `protocol` 是归一之后的规范名（`siemens-s7-200smart`），族内排序按它查族表里的序；
  * 不要把 `series` 当身份 —— 那是给人看的文案，两族之间甚至可能撞词。
  */
 export interface ProtocolFamilyLeaf<V> {

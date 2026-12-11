@@ -19,6 +19,7 @@ import {
 } from "../shared/uri.ts"
 import { PlcConnectionImpl } from "./connection.ts"
 import type { PlcConnection, PlcDriver, PlcDriverDescriptor } from "./contract.ts"
+import type { PlcLogFields, PlcLogLevel, PlcLogger } from "./log.ts"
 import { DriverRegistry, describeDriver } from "./registry.ts"
 import { createTransport } from "./transport.ts"
 import { BUILTIN_DRIVERS } from "./drivers/index.ts"
@@ -418,22 +419,14 @@ export class Plc4x extends Service {
     })
   }
 
-  private log(
-    level: "debug" | "info" | "warn" | "error",
-    message: string,
-    detail?: Readonly<Record<string, unknown>>,
-  ): void {
+  private log(level: PlcLogLevel, message: string, detail?: PlcLogFields): void {
     // Cordis 的 logger 在 Service 上没有稳定契约，用 console 兜底；
     // 宿主需要接自己的日志时替换 `plc.onLog`。
     this.onLog(level, message, detail)
   }
 
   /** 宿主可替换的日志出口。默认写 console，`debug` 不输出。 */
-  onLog: (
-    level: "debug" | "info" | "warn" | "error",
-    message: string,
-    detail?: Readonly<Record<string, unknown>>,
-  ) => void = (level, message, detail) => {
+  onLog: PlcLogger = (level, message, detail) => {
     if (level === "debug") return
     const suffix = detail === undefined ? "" : ` ${JSON.stringify(detail)}`
     if (level === "error") console.error(`[plc] ${message}${suffix}`)
@@ -517,6 +510,7 @@ export { SerialTransport, TcpTransport, UdpTransport, createTransport } from "./
 export { BUILTIN_DRIVERS } from "./drivers/index.ts"
 export type { PlcTag } from "../shared/tag.ts"
 export type { PlcHealth, PlcHealthStatus } from "../shared/health.ts"
+export type { PlcLogFields, PlcLogger, PlcLogLevel } from "./log.ts"
 
 /**
  * Zod 输出 → 对外 `PlcTag`：把「值是 undefined 的可选键」删掉。

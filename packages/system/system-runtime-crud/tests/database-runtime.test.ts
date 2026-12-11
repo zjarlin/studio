@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { descriptorOfModelNamed } from '@zjarlin/grm-db/backend'
+import { descriptorOfModelNamed } from '@zjarlin/tgm-ext/backend'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 
 import { RuntimeCrud } from '../backend/index.ts'
@@ -1447,5 +1447,61 @@ describe('服务端补技术列（storage.default / defaultFrom）', () => {
       [noLabel.id],
     )
     expect(bare.rows[0]?.label).toBeNull()
+  })
+})
+
+describe('关系过滤（option.relationFilters）', () => {
+  beforeEach(async () => {
+    for (const [id, parent] of [['1', null], ['2', '1'], ['3', '2'], ['4', null]] as const) {
+      await db.query('INSERT INTO relation_node (id, parent_id) VALUES (?, ?)', [id, parent])
+    }
+    for (const [recordId, nodeId, tenant] of [
+      ['row-1', '2', 9],
+      ['row-2', '3', 9],
+      ['row-3', '4', 9],
+      ['other-tenant', '1', 13],
+    ] as const) {
+      await db.query(
+        `INSERT INTO example_record (id, tenant_id, name, amount, serial)
+         VALUES (?, ?, ?, ?, ?)`,
+        [recordId, tenant, recordId, '1.00', '1'],
+      )
+      await db.query('INSERT INTO relation_edge (record_id, node_id) VALUES (?, ?)', [recordId, nodeId])
+    }
+  })
+
+  test('按树节点筛选会带上整棵子树，且仍受访问租户限制', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
+      { nodeId: '1' },
+    ) as { readonly list: readonly { id: string }[] }
+    // node 1 自身没有边，2 / 3 是它的子孙；4 是另一棵根。
+    expect(result.list.map((row) => row.id).sort()).toEqual(['row-1', 'row-2'])
+  })
+
+  test('只筛当前节点时不会把兄弟节点带进来', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
+      { nodeId: '4' },
+    ) as { readonly list: readonly { id: string }[] }
+    expect(result.list.map((row) => row.id)).toEqual(['row-3'])
+  })
+
+  test('不存在的节点回 0 行，而不是退化成整表', async () => {
+    const result = await runtime.page(
+      'ExampleRecord',
+      signedIn(['GET:/example-record'], { visitTenantId: '9' }),
+      { nodeId: '999999' },
+    ) as { readonly total: string }
+    expect(result.total).toBe('0')
+  })
+
+  test('非整数节点回 400（两种方言同一结果，而不是 PG 500 / SQLite 0 行）', async () => {
+    await expectPlatformError(
+      runtime.page('ExampleRecord', signedIn(['GET:/example-record']), { nodeId: 'abc' }),
+      'validation',
+    )
   })
 })

@@ -10,14 +10,14 @@
  * 同一个 double，任何读取侧的 `String(...)` 都救不回来。
  *
  * 迁移前这里是每处投影手写 `CAST(revision AS TEXT)`；现在由
- * `grm-db` 的 `projectionOf()` 按**描述符**判断哪一列是 `bigint` 并自动 cast
+ * `tgm-ext` 的 `projectionOf()` 按**描述符**判断哪一列是 `bigint` 并自动 cast
  * （`entities.ts` 把它们声明成 `bigint`），所以本文件里一处 `cast`、一处列名都
  * 不出现 —— 属性名（驼峰）进，列名由连接的命名策略出。
  *
  * 只有 `payload` / `content`（JSON 列）**不** cast：它们不是数字，`CAST` 到 TEXT 在
  * PostgreSQL 上会把 `jsonb` 规范化（键序、空白都变），而发布快照的
  * 「按引用补齐后仍逐字节可复算」正是要去读的两件事。描述符把它们声明成
- * `varchar`，端口据此直投影（`grm-db/backend/query.ts` 只对 `bigint` 加 cast）。
+ * `varchar`，端口据此直投影（`tgm-ext/backend/query.ts` 只对 `bigint` 加 cast）。
  *
  * ## 排序按原始列，不按投影别名
  *
@@ -25,11 +25,11 @@
  * 输出别名**。所以 `selects()` / `queries()` 拼排序列时一律带表名限定
  * （`order by t."revision"`）—— 否则 `cast(revision as text)` 之后排的是**文本**，
  * 「最新一版」会变成字典序最大的那一版（99 > 105）。实测输出见
- * `grm-db/tests/select.test.ts` 的「排序按原始列」一组的注释。
+ * `tgm-ext/tests/select.test.ts` 的「排序按原始列」一组的注释。
  */
 import { textOf as textOfOf } from '@zjarlin/scalar-kit/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, type Db, type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { GLOBAL_TENANT_ID } from '../shared/index.ts'
 import type {
   ScadaAssetView,
@@ -45,7 +45,7 @@ import type {
  *
  * | 表 | 主键 | 端口 | 为什么 |
  * | --- | --- | --- | --- |
- * | `iot_scada_page_release` | 复合 `(tenant_id, code, revision)` | `selects()` / `selectsIn()` | `model()` 只收一个 `idKey`，复合主键**建不出模型**（`grm-db/model.ts` 实测抛错） |
+ * | `iot_scada_page_release` | 复合 `(tenant_id, code, revision)` | `selects()` / `selectsIn()` | `model()` 只收一个 `idKey`，复合主键**建不出模型**（`tgm-ext/model.ts` 实测抛错） |
  * | `iot_scada_asset` | 单 `id` | `queries()` | 有模型，且要 `oneOf` / `notEquals` / 多列排序 |
  *
  * `queries()` 的判据、投影、排序、限量都比 `selects()` 全；发布页那边只用到
@@ -65,7 +65,7 @@ import type {
  *
  * **`insertsIn` 故意不在名单里**：发布写侧还要把列顺序与不可变快照的单条 INSERT
  * 固定在同一处，便于和 Kotlin 的发布事务逐句对照。所以
- * {@link ScadaPageRepository.appendRelease} 走 `session.query()`，与
+ * {@link ScadaPageRepository.appendRelease} 走 `namedResultOf(await this.session.sql.rawSql())`，与
  * `asset-repository.insertAsset()` 同一处置。
  */
 export type ScadaAssetDbConnection = Pick<
@@ -87,7 +87,7 @@ const ASSET_MODEL = 'IotScadaAsset'
  * 发布行的标量投影（**模型属性名**）。
  *
  * 编号列（`revision` / `publishedAt`）由端口自动 `cast(… as text)` —— 描述符把它们
- * 声明成 `bigint`（见 `grm-db/text.ts`）。所以这里写的 `revision` 回来是精确十进制
+ * 声明成 `bigint`（见 `tgm-ext/text.ts`）。所以这里写的 `revision` 回来是精确十进制
  * 字符串，而裸投影在 sql.js 上会把 19 位编号舍成同一个 double
  * （实测见 `tests/support/database.ts` 文件头）。
  *
@@ -176,13 +176,20 @@ export class PageSession {
    * 单连接单实例，事务本身就是串行的。
    */
   async lockAggregate(key: string): Promise<void> {
-    if (this.dialect !== 'postgres') {
-      return
+    // 只有 PostgreSQL 有 advisory lock；SQLite 单连接单实例靠事务串行。
+    // 其余方言没有实现：显式拒绝而不是静默跳过（跳过 = 并发写会互相覆盖）。
+    switch (this.dialect) {
+      case 'postgres':
+        break
+      case 'sqlite':
+        return
+      default:
+        throw new Error(`SCADA 页面：方言 ${JSON.stringify(this.dialect)} 没有聚合锁实现`)
     }
-    await this.session.query(
+    await namedResultOf(await this.session.sql.rawSql(
       `SELECT pg_advisory_xact_lock(hashtextextended(${this.placeholder(1)},0))`,
       [key],
-    )
+    ))
   }
 
   /**
@@ -257,7 +264,7 @@ export class PageSession {
   /**
    * 追加一行发布（`INSERT INTO iot_scada_page_release …`）。
    *
-   * 走 `session.query()` 而不是 `insertsIn().values()`：发布快照的列序和单条 INSERT
+   * 走 `namedResultOf(await this.session.sql.rawSql())` 而不是 `insertsIn().values()`：发布快照的列序和单条 INSERT
    * 需要在事务里保持可见，并与 `asset-repository.insertAsset()` 共用参数化 SQL 的
    * 写法。
    *
@@ -272,7 +279,7 @@ export class PageSession {
   }): Promise<void> {
     const at = (index: number): string => this.placeholder(index)
     const json = at(8)
-    await this.session.query(
+    await namedResultOf(await this.session.sql.rawSql(
       'INSERT INTO iot_scada_page_release'
       + '(tenant_id,code,revision,name,screen_code,published_at,operator_id,payload)'
       + ` VALUES (${at(1)},${at(2)},${at(3)},${at(4)},${at(5)},${at(6)},${at(7)},${json})`,
@@ -286,7 +293,7 @@ export class PageSession {
         row.operatorId,
         row.payload,
       ],
-    )
+    ))
   }
 }
 

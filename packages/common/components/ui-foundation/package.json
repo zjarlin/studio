@@ -34,7 +34,9 @@
     "./vue/tsxHelper": "./frontend/vue/tsxHelper.ts",
     "./vue/propTypes": "./frontend/vue/propTypes.ts",
     "./enum": "./frontend/enum/index.ts",
-    "./enum/constants": "./frontend/enum/constants.ts"
+    "./enum/constants": "./frontend/enum/constants.ts",
+    "./vue/visibility-polling": "./frontend/vue/use-visibility-polling.ts",
+    "./vue/visibility-polling.mjs": "./frontend/vue/visibility-polling.mjs"
   },
   "files": [
     "package.json",
@@ -45,6 +47,7 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
+    "@zjarlin/grm-db-core": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*"
   },
   "peerDependencies": {

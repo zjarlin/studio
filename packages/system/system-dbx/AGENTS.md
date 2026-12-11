@@ -64,7 +64,7 @@
   否则「超时」会被报成「回滚失败」。
 - **表名从 URL 原文取，不读 Elysia 的 `params`。** `params.table` 对 `%2F` 不解码、对解码失败的段给
   `undefined`，而表名可以包含 `/`、`%`、中文与引号（与 `system-runtime-crud` / `system-file` 同一条判据）。
-- **`quoteIdentifier()` 不能用。** `grm-db` 那条**只给关键字加引号**，不转义内嵌 `"`、不引非 ASCII
+- **`quoteIdentifier()` 不能用。** `tgm-ext` 那条**只给关键字加引号**，不转义内嵌 `"`、不引非 ASCII
   （`quoteIdentifier('a"b')` 原样返回 `a"b`）—— 它是给已可信的列名拼 SQL 用的。插用户点选的表名用
   `shared/workbench.ts` 的 `quoteIdentifierSafely()`（无条件加引号 + `"` 翻倍）。
 - **页面不 import 后端、不 import 传输层。** 页面 `useService(SqlWorkbenchService)`；HTTP 实现在

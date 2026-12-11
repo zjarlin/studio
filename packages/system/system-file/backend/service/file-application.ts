@@ -60,11 +60,11 @@
  * `updater` 相等，与 `system-foundation` 的 `create` 同口径。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { classifyDbWriteFailureOf, GRM_DB } from '@zjarlin/grm-db/backend'
+import { classifyDbWriteFailureOf, GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { calendarDateOf, nowText } from '@zjarlin/date-kit/shared'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
     FILE_NOT_EXISTS,
     FILE_PATH_EXISTS,
@@ -429,7 +429,7 @@ export class FileApplicationServiceImpl extends FileApplicationService {
         const rows = await this.port().list({
             filters: [
                 { kind: 'equals', property: 'contentSha256', value: contentSha256 },
-                // 布尔值直接绑参：`grm-db` 的 `equals` 对布尔列接受 `true`/`false`
+                // 布尔值直接绑参：`tgm-ext` 的 `equals` 对布尔列接受 `true`/`false`
                 // （两种方言都吃），比写 `1` / `0` 安全。
                 { kind: 'equals', property: 'publicAccess', value: publicAccess },
             ],

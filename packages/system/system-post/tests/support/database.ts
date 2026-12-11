@@ -2,16 +2,17 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { DictData, LowcodeRuntimeContract, Post, SystemUserPost, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   registerDescriptors,
   type DbSession,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 
 /**
  * `/system/post` 三份用例共用的**真 sql.js** 夹具 —— 连的是 ts-grm。
@@ -119,19 +120,18 @@ export interface PostDatabase {
  * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
  *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. `registerDescriptors()` 给复合主键表补描述符（见 {@link USER_POST_DESCRIPTOR}）；
  * 5. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃。
  */
 export async function openPostSqlite(): Promise<PostDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const descriptions = [POST_DESCRIPTOR, DICT_DATA_DESCRIPTOR, CONTRACT_DESCRIPTOR, USER_POST_DESCRIPTOR]
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(descriptions),
     },
   })
@@ -255,7 +255,7 @@ export async function userPostUsersOf(db: Db, postId: number): Promise<readonly 
  * `system_post` 的一行（断言「落库到底是什么」用，不经过被测代码）。
  *
  * `id` 走 `CAST(id AS TEXT)`：sql.js 的 `integer` 主键按 double 解析，
- * 19 位编号在**交给 JS 之前**就舍入（与 `grm-db/backend/text.ts` 同一条理由）。
+ * 19 位编号在**交给 JS 之前**就舍入（与 `tgm-ext/backend/text.ts` 同一条理由）。
  * 这里的种子是 1 位编号，cast 不改变结果 —— 但它让「用例读回的形状」与
  * 生产读端口一致，而不是「用例读得准、端点读不准」。
  */
@@ -264,10 +264,14 @@ export async function postRow(
   id: string | number,
 ): Promise<Record<string, unknown> | null> {
   const result = await db.connection().query<Record<string, unknown>>(
+    // 参数**必须是字符串**：`better-sqlite3` 把数字参数按整数绑定，`CAST(? AS TEXT)`
+    // 得到 '7' 但 `CAST(id AS TEXT)` 也是 '7' —— 看似能对；而 sql.js 把数字参数
+    // 当文本，两边结果不同。生产代码（`save/one.ts` 的 `castOf`）也是拿字符串比，
+    // 夹具必须与它同形，否则测的是一条生产上不会走的路径。
     `SELECT CAST(id AS TEXT) AS id, create_time, update_time, updater, creator,
             code, name, sort, remark, status
      FROM system_post WHERE CAST(id AS TEXT) = CAST(? AS TEXT)`,
-    [id],
+    [String(id)],
   )
   return result.rows[0] ?? null
 }

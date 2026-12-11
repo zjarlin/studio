@@ -10,7 +10,7 @@ import { PlcError } from "./errors.ts"
  *    任何一处含糊都会变成「差一个寄存器」的现场故障。
  */
 export interface PlcAddress {
-  /** 协议名，与 `PlcDriver.protocol` 一致，如 `modbus-tcp`、`siemens-s7`。 */
+  /** 协议名，与 `PlcDriver.protocol` 一致，如 `modbus-tcp`、`siemens-s7-200smart`。 */
   readonly protocol: string
   /** 用户原文。回显、日志、告警都用它，不要重新拼。 */
   readonly raw: string
@@ -39,6 +39,13 @@ export interface PlcAddressDefaults {
   readonly station?: number
   readonly zeroBased?: boolean
   readonly dataFormat?: import("./byte-order.ts").PlcDataFormat
+  /**
+   * 协议私有的地址默认值（当前只有 S7 用）：连接级 `model`。
+   *
+   * 放在这里而不是让每个地址都写 `model=…;` 前缀：同一台 PLC 的所有点位
+   * 机型一致，连接已经声明过一次，地址解析要能继承。其他驱动忽略它。
+   */
+  readonly model?: string
 }
 
 export interface PlcAddressInput {

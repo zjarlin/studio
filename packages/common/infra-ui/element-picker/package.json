@@ -4,11 +4,12 @@
   "description": "浏览器元素拾取 → 源码定位：编译期把模板元素位置写进 DOM，运行期提供 Chrome 式拾取器与 Vue 组件链解析（无业务符号，可直接被任何 Vite + Vue 项目依赖）",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zjarlin/element-picker.git"
+    "url": "git+https://github.com/zjarlin/studio.git",
+    "directory": "packages/common/infra-ui/element-picker"
   },
-  "homepage": "https://github.com/zjarlin/element-picker#readme",
+  "homepage": "https://github.com/zjarlin/studio/tree/main/packages/common/infra-ui/element-picker#readme",
   "bugs": {
-    "url": "https://github.com/zjarlin/element-picker/issues"
+    "url": "https://github.com/zjarlin/studio/issues"
   },
   "license": "MIT",
   "packageManager": "bun@1.4.5",

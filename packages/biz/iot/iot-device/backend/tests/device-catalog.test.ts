@@ -20,11 +20,11 @@
  * 数据访问走真 sql.js 建表插行，不 mock `GRM_DB`：`GROUP BY` + `MAX(...)` 的排序
  * 在两种方言上都要真的排出来，替身只能证明「我调了这个方法」。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { Db, GRM_DB } from '@zjarlin/grm-db/backend'
+import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { AssetRoutes } from '../controller/asset-controller.ts'
 import { GrmAssetReadService } from '../service/grm-asset-read.ts'
@@ -55,11 +55,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw },
   })
   const db = root.grmDb

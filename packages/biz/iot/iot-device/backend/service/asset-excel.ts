@@ -79,7 +79,7 @@
  *   `customImport` 分支会把空行集直接交给 sink，本实现照抄这句文案。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type FieldFilter, type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { platformError, userIdOf, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
 import { MODBUS_ADDRESS_LIMITS, MODBUS_MBAP_STATION_RANGE } from '@zjarlin/plc4x-ts/shared'
@@ -837,10 +837,10 @@ export class AssetExcelService {
       }
     }
     // 旧边（不论目标是谁）先删 —— `delete from base_node_relation where from_node_id = ? and relation = 'PRODUCT'`。
-    const removed = await session.query(
+    const removed = namedResultOf(await session.sql.rawSql(
       `delete from base_node_relation where from_node_id = ${this.placeholder(1)} and relation = 'PRODUCT'`,
       [deviceNode.id],
-    )
+    ))
     // `DbQueryResult` 只承诺 `rowCount`（两种驱动都有），`affected` 是 pg 特有的。
     let changed = Number(removed.rowCount ?? 0) || 0
     if (productId === null) return changed
@@ -862,11 +862,11 @@ export class AssetExcelService {
     // （`AssemblyWriteService` 首次保存时同一个动作，Kotlin `Writer :52`）。
     // 这一句是 `update`（不是 insert/delete 的关联边），Jimmer 不计入受影响行数。
     if (tenantId !== null) {
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         `update iot_node set tenant_id = ${this.placeholder(1)} where id = ${this.placeholder(2)}`
         + ' and tenant_id is null',
         [String(tenantId), deviceNode.id],
-      )
+      ))
     }
     return changed
   }
@@ -874,7 +874,7 @@ export class AssetExcelService {
   /**
    * 一个占位符，风格由**连接**决定（PG `$1` / sql.js `?`）。
    *
-   * `session.query()` 不替调用方改写占位符（见 `OrmSession.query` 的契约），所以每一条
+   * `namedResultOf(await session.sql.rawSql())` 不替调用方改写占位符（见 `OrmSession.query` 的契约），所以每一条
    * 裸 SQL 都得自己按连接的 `placeholder` 拼。手写 `?` 在 sql.js 上是对的，在 PG 上
    * 直接 `syntax error at or near "and"` —— 本文件那四条裸 SQL 原来全都手写了 `?`。
    */
@@ -906,25 +906,25 @@ export class AssetExcelService {
   private async bumpAssemblyState(session: OrmSession, deviceId: string): Promise<void> {
     const node = await this.nodeOfSource(session, 'iot_device', deviceId)
     if (node === undefined) return
-    const existing = await session.query<{ revision?: unknown }>(
+    const existing = namedResultOf<{ revision?: unknown }>(await session.sql.rawSql(
       `select CAST(revision AS TEXT) AS revision from iot_assembly_state where owner_id = ${this.placeholder(1)}`,
       [node.id],
-    )
+    ))
     if (existing.rows.length === 0) {
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         `insert into iot_assembly_state(owner_id, revision, enabled)`
         + ` values (${this.placeholder(1)}, ${this.placeholder(2)}, ${this.placeholder(3)})`,
         [node.id, 1, false],
-      )
+      ))
       return
     }
     const currentRevision = BigInt(textOf(existing.rows[0]?.revision) ?? '0')
     const nextRevision = (currentRevision + 1n).toString()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       `update iot_assembly_state set revision = ${this.placeholder(1)}, enabled = false`
       + ` where owner_id = ${this.placeholder(2)}`,
       [nextRevision, node.id],
-    )
+    ))
   }
 
   /**
@@ -1462,7 +1462,7 @@ export function deviceImportNotification(
 /**
  * 当前主体的 id（`CallContext.userId` 的翻译）。
  *
- * `grm-db` 的审计列是 BIGINT，而 `save` 收的是字符串（19 位不丢精度）；
+ * `tgm-ext` 的审计列是 BIGINT，而 `save` 收的是字符串（19 位不丢精度）；
  * `userIdOf()` 给的是 `number | null`，这里转成十进制字符串。
  */
 function userIdTextOf(context: HttpContext): string | null {

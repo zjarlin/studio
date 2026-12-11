@@ -4,29 +4,17 @@
  * 页面只从这里取类型与 token；HTTP 实现在 `shared/api.ts`，演示数据或测试桩
  * 换一个 `@Single(...)` 实现即可，页面一行不改。
  */
-import type { EntityId, PageResult } from '@zjarlin/ui-foundation/types'
+import type { EntityId, EntityInput, PageResult } from '@zjarlin/grm-db-core'
 
-export type { EntityId, PageResult }
+export type { EntityId, EntityInput, PageResult }
 
 /**
  * 一条「通用 CRUD 记录」的形状（`/iot/driver-binding/*` 的读写面都用它）。
  *
- * ## 为什么这三份类型住在这里，而不是继续从 `@zjarlin/ui-foundation/types` 取
- *
- * `ui-foundation` 只导出 `EntityId` 与 `PageResult`（实测 `frontend/types/api.ts`：
- * 两份，没有 `EntityInput` / `EntityRecord`）。本文件**曾经**从它 import 这四份，
- * 而驱动包长期没有自己的 `tsconfig.json`（后端半边没人检查），于是这条错误一直
- * 没现形；补上 tsconfig 的第一次 `tsc` 就报 TS2305「没有导出成员 EntityInput」。
- *
- * 判据：这两个是**记录形状**，不是平台契约 —— `id` 必填、其余任意，各功能包自己
- * 说得清（`iot-device/shared/index.ts` 也是同一份本地声明）。平台层只该持有
- * 「主键是什么类型」与「一页长什么样」。
- *
- * 值类型写 `unknown` 而不是 `any`：这两个类型会被页面用于 `scope.row.xxx` 之外的
- * 强类型位置，`any` 会把拼错的字段名也放过去。
+ * `EntityId` / `EntityInput` / `PageResult` 是平台契约，住 `@zjarlin/grm-db-core`：
+ * 这三份类型曾经在 `ui-foundation/types` 与各功能包里各写一遍，同名不同源。
+ * `EntityRecord` 是**记录形状**（`id` 必填、其余任意），属于本包。
  */
-export type EntityInput = Record<string, unknown>
-
 export interface EntityRecord extends EntityInput {
   id: EntityId
 }

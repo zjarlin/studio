@@ -16,7 +16,7 @@ import { getSessionState } from './session.ts'
  *   * `@zjarlin/system-permission` 的 Cordis 插件把它绑成 `HOST_PERMISSION`；
  *   * `ui/scripts/*` 的验收夹具（没有 Cordis 运行时的宿主）。
  *
- * 页面代码不要直接 import 这里 —— 页面一律 `import { checkPermi } from '@ui-kit/host'`
+ * 页面代码不要直接 import 这里 —— 页面一律 `import { checkPermi } from '@zjarlin/ui-ports/host'`
  * （走容器里的 `HOST_PERMISSION`），这样宿主的权限实现可以被整体替换（图元沙箱就是
  * 这么换的：它的会话里没有真实令牌，走的是内联的放行策略）。
  */

@@ -78,7 +78,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { useI18n } from '@zjarlin/i18n/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { Delete, Edit, Plus } from '@element-plus/icons-vue'

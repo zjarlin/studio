@@ -51,7 +51,7 @@ declare module '@deepseek-ai/cordis' {
  * 容器里的 `HOST_REQUEST_CLIENT` —— 这是「端口由谁定义、就由谁绑定」的同一条规则。
  *
  * 演示模式照常走这一次请求：宿主的请求客户端在演示下是本地传输层
- * （`@ui-kit/config/axios` 的 demo transport），`/system/dict-data/simple-list`
+ * （系统演示包的 `HOST_DEMO_TRANSPORT`），`/system/dict-data/simple-list`
  * 由它按种子数据作答 —— 于是演示与真实后端只有一次取数路径，没有第二份内置字典。
  */
 export default {

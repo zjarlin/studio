@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 推送接入运行时：对齐 `iot_driver_binding` 里的 MQTT 推送连接，常驻消费原始帧
  * （旧 JVM `PushIngestionRuntime`）。
@@ -23,7 +24,7 @@
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { DeviceFrame } from '@zjarlin/device-client-ts/shared'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { LeaderLoop, type LeaderTenure } from './leader.ts'
 import { PushIngestionService } from './push-ingestion-service.ts'
 
@@ -70,7 +71,7 @@ export interface PushBinding {
 }
 
 /** 运行时需要的连接面：读取绑定表 + 集群锁。 */
-export interface PushIngestionDb extends Pick<Db, 'dialect' | 'query' | 'transaction' | 'tryLock'> {}
+export interface PushIngestionDb extends Pick<Db, 'dialect' | 'query' | 'transaction' | 'tryLock' | 'client'> {}
 
 export interface PushIngestionRuntimeOptions {
   readonly tickIntervalMs?: number | undefined
@@ -169,13 +170,13 @@ export class PushIngestionRuntime {
     const configurationExpr = this.db.dialect() === 'sqlite'
       ? 'b.configuration'
       : 'b.configuration::text'
-    const rows = await this.db.query<Record<string, unknown>>(this.sql(
+    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT CAST(b.id AS TEXT) AS id, CAST(b.owner_node_id AS TEXT) AS owner_node_id, `
       + `${configurationExpr} AS configuration `
       + `FROM iot_driver_binding b JOIN iot_device d ON d.id = b.owner_node_id `
       + `WHERE b.deleted = ? AND b.status = ? AND d.deleted = ? `
       + `AND ${jsonText} = ? AND ${endpointText} LIKE ? AND ${topicsArray} ORDER BY b.id`,
-    ), [0, 1, 0, 'MQTT', 'mqtt:%'])
+    ), [0, 1, 0, 'MQTT', 'mqtt:%']))
     const bindings: PushBinding[] = []
     for (const row of rows.rows) {
       const raw = text(row.configuration)

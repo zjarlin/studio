@@ -81,21 +81,8 @@ for (const statement of compat.statements.filter(ts.isImportDeclaration)) {
     for (const name of clause.namedBindings.elements) { globals.set(name.name.text, { module: statement.moduleSpecifier.text, name: name.propertyName?.text ?? name.name.text }) }
   }
 }
+// 模板全局组件已经由 page-components 的 import 清单给出；具名控件按各自功能包入口解析。
 const publicComponents = new Map()
-const componentRoot = 'studio/packages/common/ui-kit/frontend/components'
-for (const directory of fs.readdirSync(path.join(root, componentRoot)).sort()) {
-  const index = `${componentRoot}/${directory}/index.ts`
-  if (!fs.existsSync(path.join(root, index))) { continue }
-  const ast = ts.createSourceFile(index, read(index), ts.ScriptTarget.Latest, true)
-  for (const declaration of ast.statements.filter(ts.isExportDeclaration)) {
-    if (declaration.isTypeOnly || !declaration.exportClause || !ts.isNamedExports(declaration.exportClause)) { continue }
-    for (const entry of declaration.exportClause.elements.filter((entry) => !entry.isTypeOnly)) {
-      const name = entry.name.text
-      const definition = { module: `@ui-kit/components/${directory}`, name, source: index }
-      publicComponents.set(name, publicComponents.has(name) ? null : definition)
-    }
-  }
-}
 const normalizeTag = (tag) => tag.replace(/(^|-)([a-z])/g, (_, prefix, letter) => letter.toUpperCase())
 const savedFileMethods = new Set(['excel', 'word', 'zip', 'html', 'markdown', 'json'])
 const transformed = new Map()

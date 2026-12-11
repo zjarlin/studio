@@ -34,6 +34,9 @@ export type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
 export { COLLECTION_LOCK_KEY, createDeviceClientRuntime, startWorker } from './runtime/worker.ts'
 export type { StartWorkerOptions, WorkerHandle } from './runtime/worker.ts'
 export type { WorkerOptions } from '../shared/worker-options.ts'
+// `Env` → `WorkerOptions` 的映射与「启动快照 + 刷新端口」同属采集运行时的知识，
+// 跟着 worker 入口走；宿主只传 `Env`，不再自己列八个键。
+export { runtimeWorkerOptionsOf, workerOptionsOf } from './runtime/worker-options.ts'
 export { attachWorker } from './runtime/worker-lifecycle.ts'
 export { RuntimeTelemetryStore } from './runtime/telemetry-store.ts'
 export type {

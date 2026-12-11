@@ -4,15 +4,16 @@ import {
     ElAlert, ElButton, ElCol, ElDatePicker, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber,
     ElOption, ElRow, ElSelect, ElSwitch, type FormInstance, type FormItemRule
 } from 'element-plus'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import {
-    assetFormFields,
+    assetFormFieldGroups,
     formDefaults,
     normalizeFormValues,
     validateAssetFormField,
     withMetaConfig
 } from './page-widgets.mjs'
 import PagePanel from './PagePanel.vue'
+import type { AssetFieldMeta } from './types'
 
 const props = defineProps<{
     node: SymbolNodeView
@@ -22,15 +23,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
-interface AssetField {
-    key: string
-    label: string
-    type: 'text' | 'password' | 'number' | 'boolean' | 'select' | 'date' | 'datetime'
-    required?: boolean
-    readonly?: boolean
-    maxLength?: number
-    options?: Array<{ label: string; value: string }>
-}
+type AssetField = AssetFieldMeta
 
 const source = computed(() => String(props.config.source ?? 'product'))
 const effectiveConfig = computed<Record<string, unknown>>((previous) => {
@@ -47,12 +40,22 @@ const background = computed(() => String(props.config.panelBackground ?? '').tri
 const border = computed(() => String(props.config.panelBorder ?? '').trim())
 const error = computed(() => String(form.value.error || props.data?.error || ''))
 const errors = computed(() => Array.isArray(form.value.errors) ? form.value.errors : [])
-const fields = computed<AssetField[]>(() => assetFormFields(source.value, effectiveConfig.value, mode.value))
+const groups = computed(() => assetFormFieldGroups(source.value, effectiveConfig.value, mode.value))
+const mainFields = computed<AssetField[]>(() => groups.value.fields as AssetField[])
+const moreFields = computed<AssetField[]>(() => groups.value.moreFields as AssetField[])
+// 「更多字段」默认收起：`requiredOnly` 打开时先给最短的必填表单，其余字段一键展开。
+// 没打开开关的页面 `moreFields` 为空，不会多出一个折叠入口。
+const moreExpanded = ref(false)
+const displayFields = computed<Array<AssetField & { more: boolean }>>(() => [
+    ...mainFields.value.map((field) => ({ ...field, more: false })),
+    ...moreFields.value.map((field) => ({ ...field, more: true }))
+])
 const formRef = ref<FormInstance>()
 const formId = useId()
 const values = ref<Record<string, string | number | boolean | null>>({})
 
 watch([visible, mode, () => form.value.id, effectiveConfig], () => {
+    moreExpanded.value = false
     if (!visible.value) {
         return
     }
@@ -116,6 +119,15 @@ async function submit() {
                     payload: { values: { ...values.value } }
                 }
             })
+            return
+        }
+        // 校验失败落在折叠区时自动展开并滚到那一栏：否则错误还藏在「更多字段」里，
+        // 用户只看到「保存没反应」。判据复用字段自己的校验函数，不依赖 Element Plus
+        // 回调里 `invalidFields` 的键形状。
+        const foldedError = moreFields.value.find((field) => validateAssetFormField(field, values.value[field.key]) !== '')
+        if (foldedError) {
+            moreExpanded.value = true
+            void nextTick(() => formRef.value?.scrollToField(foldedError.key))
         }
     })
 }
@@ -142,16 +154,25 @@ function cancel() {
             <ElForm v-if="visible" :id="formId" ref="formRef" :model="values" :disabled="saving"
                 label-width="96px" label-position="right" scroll-to-error @submit.prevent="submit">
                 <ElRow :gutter="20">
-                    <ElCol v-for="field in fields" :key="field.key" :xs="24" :sm="12">
-                        <ElFormItem :prop="[field.key]" :label="field.label" :rules="fieldRule(field)">
-                            <component :is="controls[field.type]" v-model="values[field.key]" v-bind="controlProps(field)">
-                                <template v-if="field.type === 'select'" #default>
-                                    <ElOption v-for="item in field.options" :key="item.value" :label="item.label"
-                                        :value="item.value" />
-                                </template>
-                            </component>
-                        </ElFormItem>
-                    </ElCol>
+                    <template v-for="(field, index) in displayFields" :key="field.key">
+                        <!-- 折叠入口插在必填区与更多字段之间：展开不影响必填区的红星与校验。 -->
+                        <ElCol v-if="field.more && index === mainFields.length" :span="24" class="asset-form-more-toggle">
+                            <ElButton link type="primary" data-page-widget="asset-form-more-toggle"
+                                @click="moreExpanded = !moreExpanded">
+                                {{ moreExpanded ? '收起更多字段' : `展开更多字段（${moreFields.length}）` }}
+                            </ElButton>
+                        </ElCol>
+                        <ElCol v-show="!field.more || moreExpanded" :xs="24" :sm="12">
+                            <ElFormItem :prop="[field.key]" :label="field.label" :rules="fieldRule(field)">
+                                <component :is="controls[field.type]" v-model="values[field.key]" v-bind="controlProps(field)">
+                                    <template v-if="field.type === 'select'" #default>
+                                        <ElOption v-for="item in field.options" :key="item.value" :label="item.label"
+                                            :value="item.value" />
+                                    </template>
+                                </component>
+                            </ElFormItem>
+                        </ElCol>
+                    </template>
                 </ElRow>
             </ElForm>
         </div>
@@ -176,5 +197,11 @@ function cancel() {
 
 .asset-form-error {
     margin-bottom: 16px;
+}
+
+.asset-form-more-toggle {
+    /* 与表单标签区留一点呼吸，不抢必填字段的视线。 */
+    margin: 2px 0 6px;
+    padding-left: 10px;
 }
 </style>

@@ -37,8 +37,8 @@
  * 建库 + 跑全迁移约 17 秒，所以超时统一给 300 秒。
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { descriptorOfModelNamed } from '@zjarlin/grm-db/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
+import { descriptorOfModelNamed } from '@zjarlin/tgm-ext/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ASSOCIATION_MODELS,
@@ -155,7 +155,7 @@ let harness: Harness
  *
  * 此前这里有一份 `useDescriptors('contract-read-tests', associationDescriptors())`，
  * 是为了绕开一个真缺陷（`loadContractCrudCatalog()` 只登记 18 张主表，带关联的读会抛
- * `grm-db: 模型 "ContractViewIotDevice" 没有对应的描述符`）。缺口补上之后那份垫片
+ * `tgm-ext: 模型 "ContractViewIotDevice" 没有对应的描述符`）。缺口补上之后那份垫片
  * 必须去掉：留着它，用例就不再证明「生产装配能让关联读跑起来」，而只是证明
  * 「用例自己补的那份能用」—— 那正是这个缺陷藏了这么久的原因。
  */
@@ -1137,7 +1137,7 @@ describe('关联投影（按 fetchPaths，一趟 in）', () => {
     // 本条曾经钉的是一个**真缺陷**：`associationDescriptors()` 原先只有「定义」与
     // 「从 index 导出」两处引用，`loadContractCrudCatalog()` 只登记 18 张主表 ——
     // 于是真装配下带关联的读会抛
-    // `grm-db: 模型 "ContractViewIotDevice" 没有对应的描述符`，
+    // `tgm-ext: 模型 "ContractViewIotDevice" 没有对应的描述符`，
     // 六条基址（fault-alarm / device-command-log / thing-binding / mail-log /
     // mail-template / alert-config）全部 500。
     //
@@ -1396,7 +1396,7 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
 })
 
 /**
- * `?confidence=` 的 `double` 判据必须穿过 `grm-db` 真的命中 `double precision`
+ * `?confidence=` 的 `double` 判据必须穿过 `tgm-ext` 真的命中 `double precision`
  * 列。纯判据层只能证明「产出的是数字」，不能证明 PostgreSQL 绑参时没有把它当
  * 字符串做另一次隐式转换。种子行是 `confidence=0.75`、`riskScore=0.5`。
  */

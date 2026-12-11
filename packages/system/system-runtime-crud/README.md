@@ -15,7 +15,7 @@
 | `.`、`./backend` | `RuntimeCrudIdGenerator` | 宿主主键发号器：`next(): string`，只在「long 主键 + 登记 `storage.generate: true` + 客户端未提交」时被调用 |
 
 `RuntimeCrud` 提供 `registrableTables`、`registrationDraft`、`resources`、`metadata`、`page`、`create`、`update`、`delete`，库访问走
-`@zjarlin/grm-db`（ts-grm）的**描述符端口**，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。
+`@zjarlin/tgm-ext`（ts-grm）的**描述符端口**，并使用 `@zjarlin/platform-http` 的调用上下文与语义错误。
 支持的数据库方言为 `postgres` 与 `sqlite`（sql.js）；宿主传的是 ts-grm 的 `Db`（收窄成上面的 `Pick`）。
 
 ## 零代码登记：`/tables` 与 `/registration/draft`
@@ -56,7 +56,7 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 ## 主键位宽：64 位才由宿主发号
 
 `storage.generate: true` 的语义是「客户端提交不了、库也不发号，请宿主发号器补」，
-而宿主发号器给的是 **19 位雪花号**。`grm-db` 的 `storageTypeOf()` 把
+而宿主发号器给的是 **19 位雪花号**。`tgm-ext` 的 `storageTypeOf()` 把
 `smallint` / `integer` / `bigint` 都归成 `long`（写入侧只有「64 位整数」一条校验），
 所以位宽必须单独判：
 
@@ -99,10 +99,10 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 
 | 关注点 | 谁负责 |
 | --- | --- |
-| 标识符引号 | `grm-db` 的 `DbStrategy`（来自连接，不复制判定表） |
-| 占位符风格（`?` / `$n`） | `grm-db` 的 `PlaceholderStyle`（同上） |
-| `bigint` 的 `cast(… as text)` | `grm-db` 的 `projectionOfDescriptor()`（按描述符的列类型推） |
-| 分页 / 计数 / 排序 | `grm-db` 的 `PagePort`（`total` 恒为十进制字符串） |
+| 标识符引号 | `tgm-ext` 的 `DbStrategy`（来自连接，不复制判定表） |
+| 占位符风格（`?` / `$n`） | `tgm-ext` 的 `PlaceholderStyle`（同上） |
+| `bigint` 的 `cast(… as text)` | `tgm-ext` 的 `projectionOfDescriptor()`（按描述符的列类型推） |
+| 分页 / 计数 / 排序 | `tgm-ext` 的 `PagePort`（`total` 恒为十进制字符串） |
 | 写后读回 | `InsertPort.returning()` / `UpdatePort.returning()`（一条语句） |
 | 写失败分类 | `classifyDbWriteFailureOf()`（穿过 `transaction()` 的翻译层） |
 
@@ -215,7 +215,7 @@ Avue 的 `validateOption()` 会逐列打一条「未知字段类型」告警，`
 `option.group[].column`（分组列）。这是照着 Avue `validateOption()` 的遍历范围来的 ——
 它校验哪几批列，这里就收敛哪几批列。
 
-映射函数是 `@zjarlin/grm-db/shared` 的 `avueTypeOf()` / `avueRenderTypeOf()`（与
+映射函数是 `@zjarlin/tgm-ext/shared` 的 `avueTypeOf()` / `avueRenderTypeOf()`（与
 `dbFieldTypeOf()` 互为反向），前端与后端取同一份。
 
 新增或更新成功后，调用方同时具备资源读取权限才返回完整行；仅有写权限时只返回资源主键，避免写接口扩大读取边界。
@@ -268,7 +268,7 @@ TS_PG_URL=postgresql://tst:tst@127.0.0.1:55432/tst bun run test  # 加上 Postgr
 
 ## 依赖与验证
 
-运行期依赖 `@zjarlin/grm-db`（ts-grm 半边；`./backend` 是端口与写失败分类，`./shared` 只有
+运行期依赖 `@zjarlin/tgm-ext`（ts-grm 半边；`./backend` 是端口与写失败分类，`./shared` 只有
 字段词表与标识符校验）、`@zjarlin/json-kit` 与 `@zjarlin/platform-http`。本包通过 workspace 源码使用，
 连接由宿主提供。**本包不 import `typeorm`**（`grep -rn "from 'typeorm'" packages/system packages/biz --include='*.ts'` 零命中）。`storage.create/update=false` 的已登记字段在写入时忽略，未登记字段拒绝。
 

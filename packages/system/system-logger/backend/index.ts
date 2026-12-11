@@ -8,8 +8,8 @@
  * ## 库访问：ts-grm，且没有 `repository/` 这一层
  *
  * ```
- * 读 → db.queries(modelName, properties).list/count/range   （grm-db 的谓词读端口）
- * 写 → saveModelOnSession(db, session)(model, values)        （`grm-db` 的 save 一族）
+ * 读 → db.queries(modelName, properties).list/count/range   （tgm-ext 的谓词读端口）
+ * 写 → saveModelOnSession(db, session)(model, values)        （`tgm-ext` 的 save 一族）
  * 删 → 同上，root: 'UPDATE' + deleted: 1                      （四张表都是逻辑删）
  * ```
  *

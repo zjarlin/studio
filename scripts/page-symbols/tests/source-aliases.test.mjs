@@ -47,7 +47,7 @@ const describeIfHost = fs.existsSync(hostMode) ? test : test.skip
 describeIfHost('真实宿主解析到宿主源码根，包内源码可回落到宿主配置', () => {
   const resolver = createSourceAliasResolver(repositoryRoot, { ts })
   // 断言的是「`@/` 落到宿主 `ui/src/**`」这条别名语义，不是某个具体文件：
-  // `@/config` 已经随配置中心下沉到 `@ui-kit/host/config` 一起删掉，写死它会变成
+  // `@/config` 已经随配置中心下沉到 `@zjarlin/config-center/host` 一起删掉，写死它会变成
   // 「文件删了这条测试就红」，而它本来要守的是别名的解析方向。
   assert.equal(resolver.resolve('@/router', 'ui/src/pages/home/index.vue'), 'ui/src/router.ts')
   // 断言的是「精确子入口 + 通配都按包名解析到源码」这条语义：`@ui-kit/locales` 已随
@@ -86,26 +86,29 @@ test('越界、缺失文件和无别名配置都返回空', () => {
 test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'source-aliases-workspace-'))
   try {
-    write(path.join(root, 'studio/package.json'), JSON.stringify({ name: 'studio', private: true, workspaces: ['packages/*/*'] }))
-    write(path.join(root, 'studio/packages/common/ui-kit/package.json'), JSON.stringify({ name: '@scope/ui-kit' }))
-    write(path.join(root, 'studio/packages/common/ui-kit/frontend/components/table/index.ts'), 'export const t = String\n')
-    write(path.join(root, 'studio/packages/other/ui-kit/package.json'), JSON.stringify({ name: '@scope/not-listed' }))
-    write(path.join(root, 'studio/packages/other/ui-kit/src/index.ts'), 'export const value = true\n')
+    write(path.join(root, 'studio/package.json'), JSON.stringify({ name: 'studio', private: true, workspaces: ['packages/*/*', 'packages/*/*/*'] }))
+    write(path.join(root, 'studio/packages/common/infra-ui/ui-data-view/package.json'), JSON.stringify({
+      name: '@zjarlin/ui-data-view',
+      exports: { './table': './frontend/table/index.ts' },
+    }))
+    write(path.join(root, 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts'), 'export const t = String\n')
+    write(path.join(root, 'studio/packages/other/ui-data-view/package.json'), JSON.stringify({ name: '@scope/not-listed' }))
+    write(path.join(root, 'studio/packages/other/ui-data-view/src/index.ts'), 'export const value = true\n')
     write(path.join(root, 'studio/packages/biz/iot/iot-device/tsconfig.json'), JSON.stringify({
       compilerOptions: {
         baseUrl: '.',
         paths: {
-          '@ui-kit/*': ['node_modules/@scope/ui-kit/frontend/*'],
+          '@zjarlin/ui-data-view/*': ['node_modules/@zjarlin/ui-data-view/frontend/*'],
           '@missing/*': ['node_modules/@scope/missing/src/*'],
-          '@escape/*': ['node_modules/@scope/ui-kit/../../../outside/*'],
+          '@escape/*': ['node_modules/@zjarlin/ui-data-view/../../../outside/*'],
         },
       },
     }))
     write(path.join(root, 'studio/packages/biz/iot/iot-device/frontend/page.ts'), 'export const page = true\n')
     const resolver = createSourceAliasResolver(root, { ts })
     const sourceFile = 'studio/packages/biz/iot/iot-device/frontend/page.ts'
-    assert.equal(resolver.resolve('@ui-kit/components/table', sourceFile), 'studio/packages/common/ui-kit/frontend/components/table/index.ts')
-    assert.equal(resolver.resolve('@ui-kit/features/missing', sourceFile), null)
+    assert.equal(resolver.resolve('@zjarlin/ui-data-view/table', sourceFile), 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts')
+    assert.equal(resolver.resolve('@zjarlin/ui-data-view/features/missing', sourceFile), null)
     assert.equal(resolver.resolve('@missing/value', sourceFile), null)
     assert.equal(resolver.resolve('@escape/value', sourceFile), null)
   } finally {

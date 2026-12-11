@@ -80,7 +80,7 @@ export function toPhysicalName(value: string, dialect: DialectName): string {
     // 正是这个形状，实测命中。
     //
     // 反过来的情况（用户真的建了区分大小写的列）本仓不存在：`entity-model`
-    // 的列名全部是小写蛇形，`grm-db` 的 `namingOverrides` 也只产出小写。
+    // 的列名全部是小写蛇形，`tgm-ext` 的 `namingOverrides` 也只产出小写。
     // 因此「剥引号后一律折叠」在本仓是安全且必要的。
     return dialect === 'postgres' ? body.toLowerCase() : body;
   }

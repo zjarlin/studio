@@ -51,7 +51,7 @@
 
 ## 菜单形态
 
-桌面壳的菜单形态是**用户偏好** `settings.menuMode`（`@ui-kit/host/config`），三选一：
+桌面壳的菜单形态是**用户偏好** `settings.menuMode`（`@zjarlin/config-center/host`），三选一：
 
 | 值 | 形态 | 组件 |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ Fiber，释放时一起消失。`AdminLayout` / `ShellHeader` 用 `useAll(...)` 
 
 **顶栏图标位按「目的地」分配，不按「功能」分配。** 一个目的地只有一个入口：设置中心已经由壳的
 齿轮按钮打开，「某个设置页签」就**不要**再贡献一个顶栏按钮 —— 两个图标点开同一个抽屉的同一个页签，
-用户只会以为系统里有两份设置（真实缺陷，见 [`database-settings` 的 starter](../../biz/database-settings/frontend/starter.ts)）。
+用户只会以为系统里有两份设置（真实缺陷见 `ui/test/settings-tabs.test.ts` 头部；设置页签现在由 `frontend/shell/settings-tabs.ts` 注册）。
 要缩短路径就改页签标题/顺序，或在页面内用 `useService(OPEN_SETTINGS)` 打开它（页面内动作不是壳的入口）。
 
 **不要用 `@Single(Token)` 写运行期贡献。** `InversifyUi` 构造时会把当时的 `@Single` 注册表

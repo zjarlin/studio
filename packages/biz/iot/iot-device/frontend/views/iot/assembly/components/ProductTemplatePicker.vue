@@ -3,15 +3,30 @@
     <section v-if="context.kind === 'device' && config" class="product-panel">
         <div class="heading">
             <strong>{{ t('iotSetup.deviceModel') }}</strong>
+            <span class="hint">{{ t('iotSetup.deviceModelHint') }}</span>
         </div>
         <div class="row">
-            <el-select v-model="config.productId" filterable clearable
-                :placeholder="t('iotSetup.deviceModelPlaceholder')" class="product-select">
-                <el-option v-for="product in products" :key="product.id" :value="String(product.id)"
-                    :label="product.name" />
+            <el-select
+                v-model="config.productId"
+                filterable
+                clearable
+                :placeholder="t('iotSetup.deviceModelPlaceholder')"
+                class="product-select"
+            >
+                <el-option
+                    v-for="product in products"
+                    :key="product.id"
+                    :value="String(product.id)"
+                    :label="product.name"
+                />
             </el-select>
-            <el-button :disabled="!config.productId" :loading="applying" :icon="MagicStick" @click="applyProduct">{{
-                t('iotSetup.applyBillOfMaterials') }}</el-button>
+            <el-button
+                :disabled="!config.productId"
+                :loading="applying"
+                :icon="MagicStick"
+                @click="applyProduct"
+                >{{ t('iotSetup.applyBillOfMaterials') }}</el-button
+            >
         </div>
     </section>
 </template>
@@ -56,7 +71,12 @@ async function applyProduct() {
     gap: 12px;
     padding: 16px;
     border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
+    border-radius: 12px;
+}
+
+.hint {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
 }
 
 .heading,

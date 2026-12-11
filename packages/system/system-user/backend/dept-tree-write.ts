@@ -103,13 +103,13 @@
 
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type FieldFilter, type QueryOrder } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type FieldFilter, type QueryOrder } from '@zjarlin/tgm-ext/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyLong,
   legacyBodyText,
 } from '@zjarlin/system-api/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter } from './write-row.ts'
@@ -287,7 +287,7 @@ export class DeptTreeWriteService {
       //    个数与顺序变成手算的（每层最多几十行，往返成本可以接受）。
       const write = rowWriter(this.db, session)
       for (const [id, sort] of reorderDeptSiblings(rows, sourceId, targetId, dropType as 'before' | 'after')) {
-        await write(DEPT_MODEL, { id, sort, updateTime: currentTimestamp() }, 'UPDATE')
+        await write(DEPT_MODEL, { id, sort, updateTime: nowUtcText() }, 'UPDATE')
       }
       return true
     })
@@ -307,7 +307,7 @@ export class DeptTreeWriteService {
     // 「挂到 0」也是 `null`（`ROOT_PARENT_ID` 是低代码侧「没有上级」的约定值）。
     const patch: Record<string, unknown> = {
       parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
-      updateTime: currentTimestamp(),
+      updateTime: nowUtcText(),
     }
     // 这一句**不**走 `saveRow`：它按 `(id, tenant_id)` 定位，而 `save` 的语义是
     // 「按主键改这一行」—— 把租户条件折进 patch 会变成「跨租户改行」。

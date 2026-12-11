@@ -54,12 +54,20 @@ describe("驱动目录的连接参数来自 plc4x-ts 声明", () => {
     expect(driver?.options.find((item) => item.name === "unit-id")?.defaultValue).toBe("1")
   })
 
-  test("S7：机架/槽位可填（Kotlin 目录叫 s7，库里叫 siemens-s7）", () => {
-    const driver = byDriverId("plc4x:s7")
+  test("S7：机架/槽位/机型可填（合并后只剩 siemens-s7-200smart 一个目录项）", () => {
+    const driver = byDriverId("plc4x:siemens-s7-200smart")
     const names = driver?.options.map((item) => item.name) ?? []
     expect(names).toContain("rack")
     expect(names).toContain("slot")
+    expect(names).toContain("model")
     expect(driver?.options.find((item) => item.name === "slot")?.defaultValue).toBe("2")
+    // 缺省机型是 S200Smart；S1200/1500 由这一项选，不再有第二个协议。
+    const model = driver?.options.find((item) => item.name === "model")
+    expect(model?.defaultValue).toBe("S200Smart")
+    expect(model?.enums).toEqual(["S1200", "S300", "S400", "S1500", "S200Smart", "S200"])
+    // 旧目录项不再存在：否则级联器与运行时列表又会各显示一条。
+    expect(byDriverId("plc4x:s7")).toBeUndefined()
+    expect(byDriverId("plc4x:siemens-s7")).toBeUndefined()
   })
 
   test("三菱：3E 帧头的四项都出现在表单里", () => {
@@ -100,16 +108,16 @@ describe("驱动目录的连接参数来自 plc4x-ts 声明", () => {
      * - 驱动默认字节序恒为 `ABCD`（S7 线上大端，字不交换）。
      * 只要有一条能变，这个排除就该撤掉。
      */
-    const names = byDriverId("plc4x:s7")?.options.map((item) => item.name) ?? []
+    const names = byDriverId("plc4x:siemens-s7-200smart")?.options.map((item) => item.name) ?? []
     expect(names).not.toContain("zero-based")
     expect(names).not.toContain("byte-order")
 
     // 声明（界面读的那份）已经剔除了两项；驱动本体仍然按恒定值工作。
-    expect(declarations.get("siemens-s7")?.connectionParameterExclusions).toEqual([
+    expect(declarations.get("siemens-s7-200smart")?.connectionParameterExclusions).toEqual([
       "zero-based",
       "byte-order",
     ])
-    const s7 = BUILTIN_DRIVERS.find((driver) => driver.protocol === "siemens-s7")
+    const s7 = BUILTIN_DRIVERS.find((driver) => driver.protocol === "siemens-s7-200smart")
     expect(s7?.defaultDataFormat).toBe("ABCD")
     // 传 `zeroBased: false` / `dataFormat: "CDAB"` 也照旧按零基 + ABCD 解析：
     // S7 没有「手册一基」这回事，字节序也不能改 —— 这正是不能给下拉的理由。
@@ -223,7 +231,7 @@ describe("连接参数的分块与进制来自声明出处", () => {
     const scopeOf = (driverId: string, name: string) =>
       byDriverId(driverId)?.options.find((item) => item.name === name)?.scope
     expect(scopeOf("plc4x:modbus-tcp", "unit-id")).toBe("protocol")
-    expect(scopeOf("plc4x:s7", "rack")).toBe("protocol")
+    expect(scopeOf("plc4x:siemens-s7-200smart", "rack")).toBe("protocol")
     expect(scopeOf("plc4x:melsec-mc-tcp", "pc-no")).toBe("protocol")
     expect(scopeOf("plc4x:omron-fins-tcp", "client-node")).toBe("protocol")
   })
@@ -234,7 +242,7 @@ describe("连接参数的分块与进制来自声明出处", () => {
     expect(scopeOf("plc4x:modbus-tcp", "zero-based")).toBe("common")
     expect(scopeOf("plc4x:modbus-tcp", "byte-order")).toBe("common")
     expect(scopeOf("plc4x:modbus-rtu", "baud-rate")).toBe("transport")
-    expect(scopeOf("plc4x:s7", "connect-timeout-ms")).toBe("transport")
+    expect(scopeOf("plc4x:siemens-s7-200smart", "connect-timeout-ms")).toBe("transport")
   })
 
   test("十六进制参数带 base: 16 —— 页面按它显示，否则 0xff 会显示成 255 并存成 597", () => {
@@ -248,7 +256,7 @@ describe("连接参数的分块与进制来自声明出处", () => {
       expect(option?.base).toBe(16)
     }
     // 十进制参数不许多带 base：否则页面会按十六进制渲染 `slot=2` 这类普通整数。
-    expect(byDriverId("plc4x:s7")?.options.find((item) => item.name === "slot")?.base).toBeUndefined()
+    expect(byDriverId("plc4x:siemens-s7-200smart")?.options.find((item) => item.name === "slot")?.base).toBeUndefined()
     expect(byDriverId("plc4x:modbus-tcp")?.options.find((item) => item.name === "unit-id")?.base).toBeUndefined()
   })
 

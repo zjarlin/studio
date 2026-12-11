@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
-import { Db } from '@zjarlin/grm-db/backend'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import {
+ Db 
+} from '@zjarlin/tgm-ext/backend'
 import type { HistoryContext, HistorySession } from '../../backend/store/history-store.ts'
 
 /**
@@ -44,10 +46,9 @@ export interface HistoryDatabase {
 }
 
 export async function openHistorySqlite(): Promise<HistoryDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
-  const fiber: Fiber = await root.plugin(Db, { driver: 'sqljs', options: { sqlJsDatabase: raw } })
+  const fiber: Fiber = await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: raw.native } })
   const db = root.grmDb
   const connection = db.connection()
   const schema = readFileSync(MIGRATION, 'utf8')

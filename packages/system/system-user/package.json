@@ -10,7 +10,6 @@
     "./shared": "./shared/index.ts",
     "./di": "./shared/api.ts",
     "./layout-plugin": "./frontend/layout-plugin.ts",
-    "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./backend": "./backend/index.ts",
     "./frontend/*": "./frontend/*",
     "./controllers": "./backend/controllers.ts"
@@ -35,7 +34,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
@@ -43,19 +42,27 @@
     "@zjarlin/system-auth": "workspace:*"
   },
   "peerDependencies": {
-    "@zjarlin/http": "workspace:*",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/layout": "workspace:*",
-    "@zjarlin/runtime-crud-ui": "workspace:*",
-    "@zjarlin/system-post-ui": "workspace:*",
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/layout": "workspace:*",
+    "@zjarlin/navigation": "workspace:*",
+    "@zjarlin/runtime-crud-ui": "workspace:*",
+    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-file-ui": "workspace:*",
+    "@zjarlin/system-post-ui": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/ui-compose": "workspace:*",
+    "@zjarlin/ui-form-kit": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*"
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "@zjarlin/ui-uploader": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "@zjarlin/config-center": {
@@ -90,14 +97,15 @@
     },
     "@zjarlin/ui-foundation": {
       "optional": true
+    },
+    "@zjarlin/navigation": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
     "typescript": "6.0.3",
     "pg": "8.23.1",
-    "sql.js": "1.17.0",
-    "@types/sql.js": "1.16.1",
     "@zjarlin/entity-model": "workspace:*",
     "@deepseek-ai/cordis": "4.1.0"
   }

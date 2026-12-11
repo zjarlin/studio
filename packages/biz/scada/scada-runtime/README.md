@@ -2,7 +2,7 @@
 
 「图纸跑起来」的那一半：运行态画面（`ProjectDrawing`，绑定实时读数、轮询接口资产、表单仓库、
 点击弹窗）、发布快照页与组件事件（`PublishedPage`）、变量/函数资产与运行控制、变量历史、
-以及五个页面（桌面首页、移动首页、桌面个人中心、移动个人中心、已发布页面）。趋势、资产检索、安全域三块纯能力也在这里。
+以及两个页面（桌面首页、已发布页面）。趋势、资产检索、安全域三块纯能力也在这里。
 
 单独成包的理由是**它会被「只读宿主」单独安装**：发布出去的页面只需要运行器，不需要画布编辑器
 的属性面板与图元编译器。把它留在 `scada-ui` 里，每个对外发布页都要连带下载整套编辑依赖；
@@ -28,7 +28,7 @@
 | `frontend/capabilities/asset-filter/asset-filter.mjs` | 位号与函数的检索排序（词元「与」匹配，一个租户最多 1000 条） |
 | `frontend/capabilities/security-scope/security-scope.mjs` | 安全域判定与审计留痕（点、电子签名、配方、窗口对象等作用域） |
 | `frontend/components/Echart.vue` | 运行态图表组件（只注册用到的图表与组件） |
-| `frontend/views/scada/home/index.vue` `profile/index.vue` `published/index.vue` `mobile/home/index.vue` `mobile/profile/index.vue` | 页面，见下表 |
+| `frontend/views/scada/home/index.vue` `published/index.vue` | 页面，见下表 |
 
 ## 页面来源：读走登记、写走业务端点
 
@@ -89,26 +89,24 @@
 | --- | --- | --- | --- |
 | 首页 | `frontend/views/scada/home/index.vue`（`ApplicationHome`） | `name: '首页'`（**无 `parentName`**，顶层菜单） | 渲染 `CockpitPanel`：按用户偏好（`custom.cockpit`）选一份画面；没选过时回落到发布页呈现器的 `home_overview` |
 | 移动端首页 / 我的 | 已迁到 `@zjarlin/mobile-ui`（`frontend/views/mobile/{home,me}/index.vue`） | `parentName: '移动端'`、`name` | 目录 `/mobile`、页面 `/mobile/{home,me}`，由文件夹位置推导 |
-| 个人中心 | `frontend/views/scada/profile/index.vue`（`ApplicationProfile`） | `name: '个人中心'`（**无 `parentName`**） | 渲染 `code="profile"` |
 | 已发布页面 | `frontend/views/scada/published/index.vue`（`ScadaPublishedPage`） | `parentName: '组态'`、`name: '已发布页面'` | `code` 取路由末段，菜单被移动后仍能命中唯一发布页 |
 
-「组态」目录的 URL 取文件夹名（本包三页都在 `scada/` 下 → `/scada`），本包页面只写
+「组态」目录的 URL 取文件夹名（本包两页都在 `scada/` 下 → `/scada`），本包页面只写
 `parentName` + `name`。**菜单树上的字段写在锚点上，页面形状（`keepAlive`）写在同文件的
 `defineOptions` 里** —— 源码仍是唯一事实源，只是分两处，各有归属：
 
 | 页面 | `v-meta` 里额外写的（位置与身份） | `defineOptions` 里额外写的（页面形状） |
 | --- | --- | --- |
 | `scada/home/index` | `path: '/home'`、`permission: 'scada:page:home_overview:view'` | `keepAlive: false` |
-| `scada/profile/index` | `path: '/profile'`、`permission: 'scada:page:profile:view'` | `keepAlive: false` |
 | `scada/published/index` | `hidden: true` | `keepAlive: false` |
 
-首页与个人中心是**顶层页面**（没有 `parentName`），所以 `path` 要写绝对地址；`published` 挂在
+首页是**顶层页面**（没有 `parentName`），所以 `path` 要写绝对地址；`published` 挂在
 `/scada` 下，`path` 由文件位置推导为 `published`。
 
 移动端页面（`mobile/home` / `mobile/edit` / `mobile/me`）已迁到 `@zjarlin/mobile-ui`，不在本包：
 它们的锚点只有 `name` + `parentName`，URL 由文件夹位置决定（目录 `/mobile`、页面 `/mobile/{home,edit,me}`），
 `defineOptions({ layout: 'mobile' })` 让它们渲染在移动壳里（旧写法 `mobileScreen: true` 采集期仍读，但门禁会报）。
-本包仍负责桌面侧的首页与个人中心。
+本包仍负责桌面侧的首页。
 
 ## 依赖
 
@@ -168,7 +166,6 @@ node --test studio/packages/biz/scada-runtime/tests/component-events.test.mjs
 | 类型检查与全量前端测试 | `cd ui && bun run typecheck && bun run test` |
 | 发布页与页面符号 | `cd ui && bun run verify:page-catalog`、`bun run test:page-symbol-assets:browser` |
 | 首页快照 | `cd ui && bun run verify:home-overview-symbol && bun run verify:home-overview-menu` |
-| 个人中心 | `cd ui && bun run test:profile-canvas:browser` |
 | 数据绑定 | `cd ui && bun run test:data-binding && bun run verify:data-binding` |
 
 ### 验收脚本要装 DI 容器

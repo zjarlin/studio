@@ -21,9 +21,9 @@
 
 | 形状 | 位置 | 问题 |
 | --- | --- | --- |
-| `RuntimeLogger` | `backend-ts/src/app/host/logger.ts` | 前端不可达：实现里直接 `process.stdout.write` |
+| `RuntimeLogger` | 宿主 `app/host/logger.ts`（现由 `@zjarlin/config-center/backend/logger` 装配） | 前端不可达：实现里直接 `process.stdout.write` |
 | `Pick<Console, 'info' \| 'warn' \| 'error'>` | `iot-device/shared/worker-options.ts` | 与上面结构兼容，但没人说得出「兼容」是不是巧合 |
-| `PlcLogger` | `plc4x-ts/backend/log.ts` | `(level, message, detail)` 三参形态，第四套写法 |
+| `PlcLogger` | `plc4x-ts/backend/log.ts` | `(level, message, detail)` 三参形态；领域端口，且**不依赖本包**（通用协议库不带平台日志依赖） |
 | `RuleEventRuntimeLogger` | `iot-alert`（原 `iot-rule`，2026-12 并入） | 只有 `warn`，是**收窄端口**而不是另一套实现 |
 | 裸 `console.*` | 前端 80 处 | 没有档位、没有字段、`console.log` 残留 24 处 |
 
@@ -44,7 +44,9 @@
 前三套的差异不带来任何能力，只让「一条日志长什么样」有三个答案。这个包把**契约**
 （档位、字段、保留字、序列化）收敛成一份，两个落点各自实现；`PlcLogger` 与
 `RuleEventRuntimeLogger` 是**领域端口**（一个要传结构化地址、一个只关心告警面），
-保留原样，但它们可以从这里取 `LogLevel` / `LogFields` 类型。
+保留原样。`RuleEventRuntimeLogger` 可以从这里取 `LogLevel` / `LogFields` 类型；
+`PlcLogger` **不取** —— `plc4x-ts` 是通用协议库，不依赖任何日志库（含本包），
+档位与字段类型由它自己声明，宿主把 `plc.onLog` 适配成平台 logger 即可。
 
 ## 不做什么
 

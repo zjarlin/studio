@@ -9,7 +9,7 @@
  * 走 `nodeVisible()`；没通过的设备不出现在结果里，也不回错误（列表页只显示自己可见的行）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, type FieldFilter, type TableFilter } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type FieldFilter, type TableFilter } from '@zjarlin/tgm-ext/backend'
 import type { AssemblyOverviewView } from '../../shared/assembly.ts'
 import { DeviceListAlarm } from '../model/overview-alarm.ts'
 import { nodeVisible } from './graph-visibility.ts'

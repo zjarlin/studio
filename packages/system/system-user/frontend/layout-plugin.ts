@@ -4,8 +4,8 @@ import {
   SidebarMenuSortContribution,
   type LayoutPlugin,
 } from '@zjarlin/layout'
-import SidebarMenuAdminLayer from './components/sidebar-menu-host/SidebarMenuAdminLayer.vue'
-import { useSidebarMenuSort } from './components/sidebar-menu-host/useSidebarMenuSort.ts'
+import SidebarMenuAdminLayer from './components/sidebar-menu-admin-layer/SidebarMenuAdminLayer.vue'
+import { useSidebarMenuSort } from './components/sidebar-menu-admin-layer/useSidebarMenuSort.ts'
 
 /**
  * 侧栏菜单右键管理。

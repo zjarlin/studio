@@ -21,7 +21,7 @@ describe('inStore', () => {
     expect(thrown).toBe(failure)
   })
 
-  test('grm-db 翻译过的连接故障 → storage', async () => {
+  test('tgm-ext 翻译过的连接故障 → storage', async () => {
     for (const name of ['DatabaseUnavailableError', 'DatabaseAuthError']) {
       const thrown = await inStore(async () => { throw named(name) }).catch((error) => error)
       expect(thrown).toBeInstanceOf(MemoryFailure)

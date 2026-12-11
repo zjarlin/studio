@@ -1,9 +1,9 @@
 import 'reflect-metadata'
-import { buildProviderModule, provide as inversifyProvide } from '@inversifyjs/binding-decorators'
+import { buildProviderModule, provide } from '@inversifyjs/binding-decorators'
 import {
   ContainerModule,
   decorate,
-  injectable as inversifyInjectable,
+  injectable,
   type BindInWhenOnFluentSyntax,
   type Newable,
   type ServiceIdentifier,
@@ -53,12 +53,12 @@ function registerProvider(
   configure?: (syntax: BindInWhenOnFluentSyntax<unknown>) => void,
   defaultCordisName?: string,
 ): void {
-  decorate(inversifyInjectable(), target)
+  decorate(injectable(), target)
   const implementation = target as DecoratedClass & {
     provide?: string
     cordisValue?: (value: unknown) => unknown
   }
-  inversifyProvide(implementation, configure)(implementation)
+  provide(implementation, configure)(implementation)
   decoratedProviderRegistrations.push({
     implementation,
     contract: token,

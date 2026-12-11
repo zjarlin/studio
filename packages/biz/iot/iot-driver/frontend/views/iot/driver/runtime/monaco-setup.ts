@@ -2,7 +2,7 @@
  * 运行时驱动编辑器的 Monaco 装配。
  *
  * 只在抽屉打开时动态 import 这个模块：Monaco 连同 TypeScript worker 以兆计，
- * 不应该进矩阵页的首屏。worker 用 `?worker` 交给打包器生成，生产产物里才会
+ * 不应该进驱动运行时页的首屏。worker 用 `?worker` 交给打包器生成，生产产物里才会
  * 共享 hash 与 publicPath；手写资产路径只在 dev server 成立。
  *
  * 作者面只补事件循环与传输两层类型，不把 `@zjarlin/plc4x-ts` 的整份后端契约

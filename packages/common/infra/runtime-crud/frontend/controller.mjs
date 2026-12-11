@@ -1,4 +1,6 @@
 /** 清除 Avue 在主表与动态子表注入的内部字段，不修改表单引用。 */
+import { writePathOf } from './write-path.mjs'
+
 export function cleanRow(value) {
   if (Array.isArray(value)) {
     return value.map(cleanRow)
@@ -100,33 +102,51 @@ function cleanSearch(value) {
  */
 const SEARCH_OPERATORS = new Set(['like', 'gte', 'lte', 'in'])
 
-function searchOperators(metadata) {
+/** 搜索列配置：`prop → { searchOperator, searchRange }`。 */
+function searchColumns(metadata) {
   const columns = metadata?.option?.column
   if (!Array.isArray(columns)) return new Map()
-  const operators = new Map()
+  const result = new Map()
   for (const column of columns) {
     if (!column || typeof column !== 'object') continue
-    const { prop, searchOperator } = column
-    if (typeof prop === 'string' && SEARCH_OPERATORS.has(searchOperator)) {
-      operators.set(prop, searchOperator)
+    const { prop, searchOperator, searchRange } = column
+    if (typeof prop !== 'string') continue
+    if (SEARCH_OPERATORS.has(searchOperator) || searchRange === true) {
+      result.set(prop, {
+        searchOperator: SEARCH_OPERATORS.has(searchOperator) ? searchOperator : undefined,
+        searchRange: searchRange === true,
+      })
     }
   }
-  return operators
+  return result
 }
 
 /**
- * 把 Avue 的 `{ name: 'x' }` 按元数据改写成 `{ name__like: 'x' }`。
+ * 把 Avue 的 `{ name: 'x' }` 按元数据改写成带操作符的查询键。
  *
- * 只在列自己声明了操作符时改写；未声明的键原样保留，所以后端仍然按等值处理，
- * 旧登记不需要任何改动。
+ * - `searchOperator: 'like'` → `name__like`
+ * - `searchRange: true` + 区间数组 → `createTime__gte` / `createTime__lte`
+ *   （Avue 的日期区间/数值区间统一走这两个后缀；后端 `appendFilter` 已支持）
+ * - 其余键原样保留，后端仍按等值处理，旧登记不需要任何改动。
  */
 export function applySearchOperators(search, metadata) {
-  const operators = searchOperators(metadata)
-  if (operators.size === 0) return search
-  return Object.fromEntries(Object.entries(search).map(([key, value]) => {
-    const operator = operators.get(key)
-    return operator ? [`${key}__${operator}`, value] : [key, value]
-  }))
+  const columns = searchColumns(metadata)
+  if (columns.size === 0) return search
+  const result = {}
+  for (const [key, value] of Object.entries(search)) {
+    const column = columns.get(key)
+    if (column?.searchRange === true) {
+      // 区间没填全 = 没有条件，不能把数组原样发给后端（会被拼成 `createTime=&createTime=`）。
+      const [start, end] = Array.isArray(value) ? value : []
+      if (start !== undefined && start !== null && start !== '' && end !== undefined && end !== null && end !== '') {
+        result[`${key}__gte`] = start
+        result[`${key}__lte`] = end
+      }
+      continue
+    }
+    result[column?.searchOperator ? `${key}__${column.searchOperator}` : key] = value
+  }
+  return result
 }
 
 /**
@@ -214,16 +234,77 @@ function createBody(base, scope, row) {
   return data
 }
 
+/**
+ * 把一页扁平行按 `parentKey` 折成 Avue 树表要的 `children` 结构。
+ *
+ * - 只复制节点，不修改入参；叶子保留空 `children` 数组（Avue 用它判断有没有展开箭头）。
+ * - `null` / `undefined` / `''` / `0` / `'0'` 都当根；父节点不在当前页的行也当根
+ *   （分页只取了 1000 条时，孤儿不能静默消失）。
+ * - `rowKey` 的字符串化只用于建索引，节点里的原值不动（bigint 线格式可能是字符串）。
+ */
+export function treeRowsOf(rows, parentKey = 'parentId', rowKey = 'id') {
+  const list = Array.isArray(rows) ? rows : []
+  const nodes = new Map()
+  for (const row of list) {
+    if (row === null || typeof row !== 'object') continue
+    nodes.set(String(row[rowKey]), { ...row, children: [] })
+  }
+  const roots = []
+  for (const row of list) {
+    const node = nodes.get(String(row[rowKey]))
+    if (node === undefined) continue
+    const parentId = row[parentKey]
+    const isRoot = parentId === null || parentId === undefined || parentId === ''
+      || parentId === 0 || parentId === '0'
+    const parent = isRoot ? undefined : nodes.get(String(parentId))
+    if (parent === undefined) roots.push(node)
+    else parent.children.push(node)
+  }
+  return roots
+}
+
+/**
+ * 提交前清掉「表单模型里有、但这一笔不该提交」的空值。
+ *
+ * Avue 的 `formInitVal()` 会给**所有**列一个初值：主键、创建/更新时间、引用 id
+ * 在新增时是空串。直接发给业务端点会变成 `id=` / `parentId=`，后端按 long 解析
+ * 回「请求参数 id 格式错误」——岗位端点对空 id 宽容，部门端点不宽容。
+ *
+ * 只删三类：新增时的空主键、空的创建/更新时间、空的 `xxxId` 引用。
+ * 文本列的空串**保留**（用户可能就是要清空备注/电话）。
+ */
+export function writeValuesOf(metadata, action, data) {
+  const rowKey = metadata?.option?.rowKey || 'id'
+  const result = {}
+  for (const [key, value] of Object.entries(data ?? {})) {
+    // 审计时间由服务端维护：新增/编辑都不提交（编辑时行模型里带着旧值）。
+    if (key === 'createTime' || key === 'updateTime') continue
+    if (value !== '') {
+      result[key] = value
+      continue
+    }
+    if (action === 'create' && key === rowKey) continue
+    if (/Id$/.test(key)) continue
+    result[key] = value
+  }
+  return result
+}
+
 export const initialState = () => ({
   code: '', metadata: null, rows: [], loading: false, error: '',
   page: { currentPage: 1, pageSize: 10, total: 0 }, search: {}, sort: {},
   // `base`：元数据里声明的**静态**过滤（`option.base`，例如 `{"deleted": 0}`）；
   // `scope`：页面运行期给的**动态**过滤（左树选中的字典类型）。两者分开存，
   // 否则「取消选择」会把静态条件一起清掉。
+  // `extra`：页面级动态条件（用户页的部门树 `{deptId}` 走这一位）。它与
+  // `scope` 分开，因为后者绑定 `option.split` 的「新增归属」语义；`extra`
+  // 只影响列表查询，不进入新增体（用户的新增部门由表单自己的 `deptIds` 表达）。
+  // `rawSearch`：查询栏逐字输入的值（`{name:'泵'}`）。`search` 是翻译后的
+  // 后端条件（`name__like`），而导出端点认的是业务参数名，不能拿后者去导。
   // `pick`：左树搜索命中某一条时，把右表**只留那一行**（主键等值）。
   // 它和上面两个刻意分开：`pick` 是「我现在想看这一行」，不是这一页的事实，
   // 所以它**不进**新增体 —— 否则新建的行会被钉上别人的主键。
-  base: {}, scope: {}, pick: {}
+  base: {}, scope: {}, extra: {}, pick: {}, rawSearch: {}
 })
 
 /**
@@ -233,7 +314,7 @@ export const initialState = () => ({
  * 「对哪个资源取元数据/取一页/增删改」，端点与传输形态由 backend 实现决定。
  * 这样控制器既能在应用里跑（HTTP 实现），也能在源码图元沙箱里跑（固定端点实现）。
  */
-export function createController(service, state, messages) {
+export function createController(service, state, messages, options = {}) {
   let resourceRevision = 0
   let queryRevision = 0
   const fail = (error) => { state.error = error instanceof Error ? error.message : messages.failed }
@@ -245,7 +326,7 @@ export function createController(service, state, messages) {
     state.error = ''
     try {
       const result = await service.page(state.code, {
-        ...cleanRow(state.search), ...state.base, ...state.scope, ...state.pick,
+        ...cleanRow(state.search), ...state.base, ...state.scope, ...state.extra, ...state.pick,
         ...state.sort, pageNo: state.page.currentPage, pageSize: state.page.pageSize
       })
       if (resource !== resourceRevision || query !== queryRevision) { return }
@@ -264,6 +345,7 @@ export function createController(service, state, messages) {
     const revision = ++resourceRevision
     ++queryRevision
     Object.assign(state, initialState(), { code, loading: Boolean(code) })
+    if (options.pageSize !== undefined) { state.page.pageSize = options.pageSize }
     if (!code) { return }
     try {
       const metadata = await service.metadata(code)
@@ -271,6 +353,9 @@ export function createController(service, state, messages) {
       if (metadata.code !== code || !metadata.option || !metadata.permissions) { throw new Error(messages.invalid) }
       state.metadata = metadata
       state.base = cleanFilter(metadata.option.base)
+      // 部门树这类页面级条件可能在元数据到达前就已经选中了：`select()` 重置
+      // state 之后立刻补回去，避免首屏先按整表请求一次。
+      state.extra = cleanFilter(options.initialExtra?.() ?? {})
       state.loading = false
       await load()
     } catch (error) {
@@ -288,14 +373,23 @@ export function createController(service, state, messages) {
       // 而是这一页的上下文，新增时它必须落到库里（否则字典项变成没有归属的行）。
       // 行自己的值优先 —— 用户能改的字段以表单为准。更新不带这两份条件：
       // 过滤列在新行里不可改，带上反而会把「当前范围」写进别人那一行。
-      const cleanForm = valuesForSaving(cleanRow(row), jsonTextColumns(state.metadata))
+      const cleanForm = writeValuesOf(
+        state.metadata,
+        action,
+        valuesForSaving(cleanRow(row), jsonTextColumns(state.metadata))
+      )
       const data = action === 'create'
         ? createBody(state.base, state.scope, cleanForm)
         : cleanForm
       const rowKey = state.metadata.option.rowKey || 'id'
       const id = data[rowKey]
       if (action !== 'create' && (id === undefined || id === null)) { throw new Error(messages.missingId) }
-      if (action === 'delete') {
+      // 登记里声明了 `option.writePath` 的动作走业务端点（用户/部门/租户的不变量在那边）；
+      // 未声明的动作仍走 runtime-crud 的默认写入口。
+      const write = writePathOf(state.metadata, action === 'delete' ? 'remove' : action, id)
+      if (write !== undefined && typeof service.writeByPath === 'function') {
+        await service.writeByPath(write.method, write.path, action === 'delete' ? undefined : data)
+      } else if (action === 'delete') {
         await service.remove(code, id)
       } else if (action === 'create') {
         await service.create(code, data)
@@ -322,6 +416,19 @@ export function createController(service, state, messages) {
     setBase(scope) {
       state.scope = cleanFilter(scope)
       // 换范围必须先松开「只看这一行」，否则切了类型右表还是上一行。
+      state.pick = {}
+      state.page.currentPage = 1
+      return load()
+    },
+    /**
+     * 页面级动态条件（例如用户页部门树选中的 `{ deptId }`）。
+     *
+     * 与 `setBase()` 的区别只有一处：它**不进新增体**。`setBase()` 表达
+     * 「这一页的数据属于哪个归属」（字典项属于某个字典类型），而部门树筛选
+     * 只是「现在看哪些行」—— 新建用户属于哪个部门由表单的 `deptIds` 决定。
+     */
+    setExtra(filter) {
+      state.extra = cleanFilter(filter)
       state.pick = {}
       state.page.currentPage = 1
       return load()
@@ -354,13 +461,15 @@ export function createController(service, state, messages) {
     update: (row, _index, done, stop) => mutate('update', row, done, stop),
     remove: (row, _index, done) => mutate('delete', row, done),
     async search(value, done) {
-      state.search = applySearchOperators(cleanSearch(value), state.metadata)
+      const raw = cleanSearch(value)
+      state.rawSearch = raw
+      state.search = applySearchOperators(raw, state.metadata)
       // 用户主动查询时松开「只看这一行」：否则他输了新条件，右表还是旧的那一行。
       state.pick = {}
       state.page.currentPage = 1
       try { await load() } finally { done?.() }
     },
-    reset() { state.search = {}; state.pick = {}; state.page.currentPage = 1; return load() },
+    reset() { state.search = {}; state.rawSearch = {}; state.pick = {}; state.page.currentPage = 1; return load() },
     sort({ prop, order }) {
       state.sort = order && prop ? { orderBy: prop, orderDirection: order === 'ascending' ? 'asc' : 'desc' } : {}
       state.page.currentPage = 1

@@ -51,3 +51,19 @@ export interface QueryFieldMeta {
   type?: string
   options?: ColumnOption[]
 }
+
+/**
+ * 资产表单字段：`assetFormFields` / `assetFormFieldGroups` 的输出。
+ *
+ * `required` 来自资源登记的 `rules[].required`，渲染层据此标红星。
+ * `requiredOnly` 只影响「主字段 / 更多字段」的分组，不改变字段集合。
+ */
+export interface AssetFieldMeta {
+  key: string
+  label: string
+  type: 'text' | 'password' | 'number' | 'boolean' | 'select' | 'date' | 'datetime'
+  required?: boolean
+  readonly?: boolean
+  maxLength?: number
+  options?: ColumnOption[]
+}

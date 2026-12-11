@@ -51,14 +51,14 @@
  * （`m11.py` 之后 `select tenant_id` 为空）。TS 侧照抄：不写就是 NULL，
  * 补一个「当前租户」会让两端在跨租户代访问时给出不同的行。
  */
-import { GRM_DB, type OrmSession, type FieldFilter } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type OrmSession, type FieldFilter } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   calendarDateOf,
   dateTimeText,
   isAfter,
   isBefore,
-  nowUtcText as currentTimestamp,
+  nowUtcText,
   plusMinutes,
   plusSeconds,
 } from '@zjarlin/date-kit/shared'
@@ -144,7 +144,7 @@ export class SmsCodeStore {
     scene: SmsCodeScene,
     createIp: string,
   ): Promise<string> {
-    const now = currentTimestamp()
+    const now = nowUtcText()
     const last = await this.findLast(session, mobile)
     requireCanSend(last, now)
     const todayIndex = last !== undefined && localDateOf(last.createTime) === localDateOf(now)
@@ -189,7 +189,7 @@ export class SmsCodeStore {
     if (row === undefined) {
       throw businessError(SMS_CODE_NOT_FOUND, '验证码不存在')
     }
-    const now = currentTimestamp()
+    const now = nowUtcText()
     if (isBefore(plusMinutes(row.createTime, SMS_CODE_EXPIRE_MINUTES), now)) {
       throw businessError(SMS_CODE_EXPIRED, '验证码已过期')
     }

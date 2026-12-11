@@ -8,7 +8,7 @@ const root = path.resolve(process.argv[2])
 const require = requireFrom(root)
 const runtime = { dom: require('@vue/compiler-dom'), vue: require('@vue/compiler-sfc') }
 for (const code of ['403', '404', '500']) {
-  const file = `studio/packages/common/ui-kit/frontend/assets/svgs/${code}.svg`
+  const file = `studio/packages/common/infra-ui/ui-data-view/frontend/assets/svgs/${code}.svg`
   const content = fs.readFileSync(path.join(root, file), 'utf8')
   const result = inlineImageModule(file, { content }, runtime)
   const exported = await import('data:text/javascript;base64,' + Buffer.from(result.content).toString('base64'))

@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import type { EntryChange } from '@zjarlin/plugin-loader/shared'
 import {
   applyEntryChange,

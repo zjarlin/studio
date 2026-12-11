@@ -5,7 +5,7 @@
  * 跨切片直连后端内部文件（feature-package-check 第 5 条），各包持有一份薄的
  * 方言适配器是本项目既有做法（iot-assembly 也是自己一份）。
  */
-import { placeholderOf, type Db, type DbDialect } from '@zjarlin/grm-db/backend'
+import { placeholderOf, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 
 export class RuleBindings {
   private readonly values: unknown[] = []
@@ -25,7 +25,7 @@ export class RuleBindings {
 export class RuleSql {
   constructor(private readonly db: Pick<Db, 'connection'>) {}
 
-  get name(): DbDialect {
+  get name(): Dialect {
     return this.db.connection().dialect
   }
 

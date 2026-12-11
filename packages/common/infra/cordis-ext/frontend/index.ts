@@ -20,7 +20,7 @@ export {
   optionalInject,
   Provides,
   resolveRequiredService,
-  resolveService,
+  getServiceOptional,
   Single,
   subscribeResolverChange,
   unmanaged,
@@ -34,7 +34,8 @@ export {
   type UseServiceOptions,
 } from "../backend/index.ts";
 export { InversifyBridgeBase } from "../backend/bridge.ts";
-export { activeResolver } from "../backend/resolver.ts";
+export { activeResolver, hasActiveResolver } from "../backend/resolver.ts";
+export { di, type DiView } from "../backend/di.ts";
 // 生命周期契约的实现住在 `/backend`（只依赖 Cordis，不碰 Vue）；这里继续转出，
 // 页面包与宿主仍只 import `@zjarlin/cordis-ext/frontend`。
 export {

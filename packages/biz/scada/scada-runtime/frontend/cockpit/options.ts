@@ -12,8 +12,8 @@
  * 首页是特例：它的菜单组件是 `home/index`（`ApplicationHome`），画面却来自
  * `home_overview` 这份发布页 —— 名字与 code 不同源，所以单独映射。
  */
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
-import { HOST_ROUTER } from '@zjarlin/ui-kit/shared/router'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
+import { HOST_ROUTER } from '@zjarlin/navigation/shared/router'
 import type { CockpitOption } from '@zjarlin/large-screen-cockpit/shared'
 
 /** 首页发布页的稳定标识；与种子迁移 `V20261115_030000` 的 code 一致。 */
@@ -38,7 +38,7 @@ function codeOf(path: string): string {
 export async function publishedPageOptions(): Promise<readonly CockpitOption[]> {
   // `resolveService` 的第二个参数是 resolver 而不是 options：这里要的是
   // 「未装配返回 undefined」，所以直接用默认 resolver。
-  const router = resolveService(HOST_ROUTER)?.router
+  const router = getServiceOptional(HOST_ROUTER)?.router
   if (!router) return [{ code: HOME_OVERVIEW_CODE, title: '首页概览' }]
 
   const seen = new Set<string>()

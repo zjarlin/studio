@@ -3,7 +3,8 @@
  *
  * 为什么需要这一层：种子与恢复库里根节点的 parent_id 是 `NULL`，而表单用 0 表示「主类目」。
  * 后端读接口把 0 归一成 `parentId: null`，目录同步也按 `menu.parent?.id ?: 0L` 处理，
- * 所以 0 与 `NULL` 是同一套根标记。表单如果原样回填 `null`，路径校验就会把根节点当子节点，
+ * 所以 0 与 `NULL` 是同一套根标记。表单如果原样回填 `null`，树选择器会显示空白，
+ * 提交时也无法把子视图移回「主类目」；旧版路径校验还会把根节点当子节点，
  * 根视图（path 以 `/` 开头）永远报「路径不能以 / 开头」而存不下来。
  *
  * ## 为什么键一律是**字符串**
@@ -56,17 +57,19 @@ export function isExternalPath(path) {
  * 校验「上级视图 + 路由地址」的组合，返回错误文案；通过时返回 `null`。
  *
  * - 根节点（0 / null / undefined / '0'）要求 path 以 `/` 开头；
- * - 子视图不允许以 `/` 开头；
+ * - 子视图的 path **允许**以 `/` 开头：路由与侧栏都按「以 / 开头就是绝对地址」
+ *   解析（`menu-routes.mjs` / `catalog.mjs`），所以「挂在某个目录下、地址仍在
+ *   站点根」是合法形态。旧规则把子视图的 `/` 一律判错，于是同步按声明把页面
+ *   挂到目录、同时用覆盖保留旧地址时（2026-12-08「我的」：parent=移动端、
+ *   path=/m/me），这一行在表单里连改名都保存不了；
  * - 外部链接与按钮不参与校验。
  */
 export function menuPathError({ type, path, parentId }) {
   if (!PATH_CHECKED_TYPES.has(type)) return null
   const value = path ?? ''
   if (isExternalPath(value)) return null
-  if (isRootParentId(parentId)) {
-    return value.charAt(0) === '/' ? null : '路径必须以 / 开头'
-  }
-  return value.charAt(0) === '/' ? '路径不能以 / 开头' : null
+  if (!isRootParentId(parentId)) return null
+  return value.charAt(0) === '/' ? null : '路径必须以 / 开头'
 }
 
 /**

@@ -2,11 +2,11 @@
 // 移动端登录页：展示层对齐桌面版 LoginPresentation.vue 的配置契约
 // （品牌 / 背景 / 文案 / 页脚全部读 settings.login），布局换成单列纵排——
 // 品牌区 + 圆角表单卡片 + 页脚，无桌面双栏欢迎区与插画。
-// 真实账号表单在 `@ui-kit/features/account/mobile/MobileLoginForm.vue`。
+// 真实账号表单在 `@zjarlin/login-ui 的 MobileLoginForm.vue`。
 import { computed } from 'vue'
-import { resolveAssetUrl, settings } from '@ui-kit/host/config'
-import MobileLoginForm from '@ui-kit/features/account/mobile/MobileLoginForm.vue'
-import type { LoginConfiguration } from '../../../../common/infra/config-center/frontend/login.mjs'
+import { resolveAssetUrl, settings } from '@zjarlin/config-center/host'
+import MobileLoginForm from './MobileLoginForm.vue'
+import type { LoginConfiguration } from '@zjarlin/config-center'
 
 const configuration = computed(() => settings.login)
 

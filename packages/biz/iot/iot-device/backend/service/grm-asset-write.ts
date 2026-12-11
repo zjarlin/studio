@@ -51,7 +51,7 @@
  * 设备分类的 `before` / `after` 会报 `当前图节点未配置排序字段`（实测）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, placeholderOf, saveModelOnSession, type Db, type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { optionalText as optionalTextOf, optionalTextOrUndefined } from '@zjarlin/scalar-kit/shared'
@@ -858,12 +858,12 @@ export class GrmAssetWriteService {
     // `syntax error at or near "and"`，于是 `change-parent` / `move inner` 全部 500。
     // 这是写侧对拍 `pc.change-parent` 那条的唯一成因。
     const style = this.db.connection().placeholder
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       'delete from base_node_relation'
       + ` where graph_id is null and graph_version = ${placeholderOf(style, 1)}`
       + ` and to_node_id = ${placeholderOf(style, 2)} and relation = ${placeholderOf(style, 3)}`,
       [graphVersion, sourceId, TREE_RELATION],
-    )
+    ))
   }
 
   // ---------------------------------------------------------------- 写库工具

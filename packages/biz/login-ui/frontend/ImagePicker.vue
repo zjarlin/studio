@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { Picture, Upload } from '@element-plus/icons-vue'
-import { resolveAssetUrl } from '@ui-kit/host/config'
+import { resolveAssetUrl } from '@zjarlin/config-center/host'
 import { LogoFileError, logoFileAccept, readLogoFile } from '@zjarlin/ui-foundation/file/logoFile'
 import { t } from '@zjarlin/i18n/host'
 

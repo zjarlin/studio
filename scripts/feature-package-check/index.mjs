@@ -60,6 +60,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
 import { DEFAULT_ALIASES, PACKAGE_PROVIDERS } from './aliases.mjs'
 import { mapStudioPath, studioDir, studioRel } from '../lib/packages.mjs'
+import { MANUAL_FORM_WHITELIST, PENDING_MIGRATION } from './manual-form-whitelist.mjs'
 
 export const CONTRACT = {
   pagesExport: './pages.ts',
@@ -953,6 +954,56 @@ function walkSources(dir, acc = []) {
     } else acc.push(p)
   }
   return acc
+}
+
+// —— 第十九条：字段录入表单一律由契约渲染，不再手写 `el-form` ——
+//
+// 一个「字段录入」表单的字段表早就在 `lowcode_runtime_contract` 里：标签、顺序、
+// 控件、必填、字典码都是契约的事实。手写 `el-form-item` 等于把契约复制到前端 ——
+// 契约改了页面不会跟着变，症状是「表单项少了 / 还能提交空值」且不报错。
+//
+// 三种形态**允许**出现 `<el-form>`，判据都不依赖人：
+//
+//   1. **搜索栏**：外层 `<el-form>` 带 `:inline="true"`。它是查询条件，不是录入表单。
+//   2. **白名单**：`manual-form-whitelist.mjs` 里逐条登记了「为什么不能用
+//      `MetadataForm`」（自定义控件 / 非实体表单）。白名单只减不增。
+//   3. **`MetadataForm` 自己**：它的实现里渲染 `avue-form`，不是手写字段。
+//
+// 其余任何 `.vue` 里出现 `<el-form` 即红。
+const FORM_TAG_RE = /<el-form(?!-item)[\s>]/
+const INLINE_FORM_RE = /<el-form[^>]*\s:inline="true"|<el-form[^>]*\sinline/
+/** 表单实现的容器（它渲染 Avue，不是手写字段表）。 */
+const METADATA_FORM_IMPLS = new Set([
+  'studio/packages/common/infra/runtime-crud/frontend/MetadataForm.vue',
+])
+
+export function checkManualForms(appRoot) {
+  const problems = []
+  let checked = 0
+  for (const scope of sourceScope(appRoot)) {
+    const root = join(appRoot, scope)
+    if (!existsSync(root)) continue
+    for (const file of walkSources(root)) {
+      if (!file.endsWith('.vue')) continue
+      const text = readFileSync(file, 'utf8')
+      if (!FORM_TAG_RE.test(text)) continue
+      checked += 1
+      const rel = toPosix(relativeOf(appRoot, file))
+      if (METADATA_FORM_IMPLS.has(rel)) continue
+      // 搜索栏：`:inline="true"`。只认**外层** form —— 内层 `el-form-item` 的自定义控件
+      // 由白名单解释，不在这里放行。
+      if (INLINE_FORM_RE.test(text)) continue
+      if (Object.hasOwn(MANUAL_FORM_WHITELIST, rel)) continue
+      problems.push(
+        `${rel}: 字段录入表单必须由契约渲染（\`MetadataForm\`），不要手写 \`<el-form>\`。` +
+          '字段表、标签、顺序、必填与字典都在 `lowcode_runtime_contract` 里 —— ' +
+          '手抄一份会让「契约改了页面不跟着变」变成静默缺陷（表单项少了 / 还能提交空值，都没有报错）。' +
+          '自定义控件用 `#<prop>` 插槽、关联选项用 `columnPatch`、仅新增可见用 `hiddenColumns`。' +
+          '确实表达不了的（自定义控件 / 非实体表单）登记到 `manual-form-whitelist.mjs` 并写清理由。'
+      )
+    }
+  }
+  return { problems, checked }
 }
 
 export function checkNoSidecarPageConfig(appRoot) {

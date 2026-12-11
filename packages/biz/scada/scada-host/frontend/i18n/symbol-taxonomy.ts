@@ -8,8 +8,8 @@
 // 优先级：当前语言的词条 → 词典默认中文 → 原始键。原始键是刻意的兜底 ——
 // 历史自定义分类没有词典可查，直接显示原始名称。
 import {
-  categoryLabel as dictionaryCategoryLabel,
-  equipmentLabel as dictionaryEquipmentLabel
+  categoryLabel,
+  equipmentLabel
 } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import { useI18n } from '../host/i18n'
 
@@ -24,7 +24,7 @@ export function useSymbolTaxonomy() {
     categoryLabel: (key: unknown, fallback = '') => {
       const value = text(key)
       if (!value) return fallback
-      return message(`scada.symbolCategories.${value.toLowerCase()}`) || dictionaryCategoryLabel(value, fallback)
+      return message(`scada.symbolCategories.${value.toLowerCase()}`) || categoryLabel(value, fallback)
     },
     /** `equipment` 与 `category` 一起决定名字：同一个设备族在不同分类下内容不同。 */
     equipmentLabel: (equipment: unknown, category = '', fallback = '') => {
@@ -34,7 +34,7 @@ export function useSymbolTaxonomy() {
       // 组合名优先：「treatment/tank」是成套装置，不是储罐。
       const combined = message(`scada.symbolEquipmentGroup.${categoryKey}/${value}`)
       if (combined) return combined
-      return dictionaryEquipmentLabel(value, category, message(`scada.symbolEquipment.${value}`) || fallback)
+      return equipmentLabel(value, category, message(`scada.symbolEquipment.${value}`) || fallback)
     }
   }
 }

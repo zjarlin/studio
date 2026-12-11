@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ContentCard from '@ui-kit/components/high-level/content-card/ContentCard.vue'
+import ContentCard from '@zjarlin/ui-compose/content-card'
 import { ElSelect, ElOption } from 'element-plus'
 import type { ApiAsset, ApiFolder } from '../types'
 

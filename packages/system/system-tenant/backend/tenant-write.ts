@@ -110,9 +110,9 @@
  */
 import { javaHashSetOrder, longSetLiteralOf } from '@zjarlin/entity-model/backend'
 import { platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { GRM_DB, type Db, type OrmSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   LowcodeContractResolver,
@@ -171,7 +171,7 @@ const PACKAGE_MODEL_CODE = 'tenantPackage'
  * 出现在业务里）。
  *
  * `connection()` 只为 `saveModelOnSession()` 而收：它要从连接取命名策略与占位符
- * 风格（见 `@zjarlin/grm-db` 的 `save/one.ts` 里的 `executorOfSession()`）。
+ * 风格（见 `@zjarlin/tgm-ext` 的 `save/one.ts` 里的 `executorOfSession()`）。
  */
 export type TenantWriteDbConnection = Pick<
   Db,
@@ -482,7 +482,7 @@ interface RefOutcome {
  *
  * 都是三个：`id` 与两个时间戳 —— 写侧回读快照（「这行存在吗 / 它原来什么时候建的」）
  * 与响应装配只需要这三列。`id` 不手写 `CAST`：描述符把它声明成 `bigint`，
- * 读端口自动投影成精确文本（见 `grm-db/backend/text.ts`）。
+ * 读端口自动投影成精确文本（见 `tgm-ext/backend/text.ts`）。
  */
 const SNAPSHOT_PROPERTIES: readonly string[] = ['id', 'createTime', 'updateTime']
 
@@ -2170,7 +2170,7 @@ async function snapshotOf(
   id: string,
 ): Promise<RowSnapshot | null> {
   // 投影只要三列，且 `id` 由描述符的 `bigint` 自动 `cast(… as text)`
-  // （见 `grm-db/backend/text.ts`）—— 19 位编号裸投影在两种方言上都会舍入。
+  // （见 `tgm-ext/backend/text.ts`）—— 19 位编号裸投影在两种方言上都会舍入。
   const rows = await db
     .queriesIn<{ id: unknown; createTime: unknown; updateTime: unknown }>(
       session,

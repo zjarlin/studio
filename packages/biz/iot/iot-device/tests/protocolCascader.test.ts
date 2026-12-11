@@ -32,7 +32,6 @@ function driver(overrides: Partial<DriverDescriptor> & { driverId: string; code:
 const drivers: DriverDescriptor[] = [
   driver({ driverId: 'plc4x:modbus-tcp', code: 'modbus-tcp', name: 'modbus-tcp', transports: ['tcp'] }),
   driver({ driverId: 'plc4x:modbus-rtu', code: 'modbus-rtu', name: 'modbus-rtu', transports: ['serial'] }),
-  driver({ driverId: 'plc4x:s7', code: 's7', name: 's7', transports: ['tcp'] }),
   driver({
     driverId: 'plc4x:siemens-s7-200smart',
     code: 'siemens-s7-200smart',
@@ -48,12 +47,11 @@ describe('协议级联选项树', () => {
     const options = protocolCascaderOptions(drivers, labels)
     const siemens = options.find((node) => node.label === 'Siemens S7')
     expect(siemens?.kind).toBe('family')
+    // S7 合并后只有一个目录项；机型是连接参数 `model`，不再拆成第二个协议。
     expect(siemens?.children?.map((child) => child.label)).toEqual([
-      'S7-1200 / 1500 / 300 / 400',
-      'S7-200 SMART'
+      'S7-200 SMART / 1200 / 1500 / 300 / 400'
     ])
     expect(siemens?.children?.map((child) => child.value)).toEqual([
-      'plc4x:s7',
       'plc4x:siemens-s7-200smart'
     ])
     for (const group of options) {
@@ -91,7 +89,7 @@ describe('协议级联选项树', () => {
     })
     const leaf = options
       .flatMap((group) => group.children ?? [])
-      .find((child) => child.value === 'plc4x:s7')
+      .find((child) => child.value === 'plc4x:siemens-s7-200smart')
     // 族名两套都要收：库里的英文兜底与界面语言，现场资料上两种写法都有。
     expect(leaf?.keywords).toContain('siemens s7')
     expect(leaf?.keywords).toContain('西门子 s7')

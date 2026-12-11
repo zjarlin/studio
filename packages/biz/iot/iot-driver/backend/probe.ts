@@ -1,7 +1,7 @@
 /**
  * 「试连一次」的宿主端口（`PLC_PROBE`）。
  *
- * ## 为什么必须是端口，而不是在 HTTP 侧 `resolveService(Symbol.for('plc'))`
+ * ## 为什么必须是端口，而不是在 HTTP 侧 `getServiceOptional(Symbol.for('plc'))`
  *
  * 实测（`iot-device/backend/runtime/plc-runtime.ts`）：`Plc4x` 实例是在
  * **它自己的 `Context` 隔离域**里起的 ——
@@ -14,7 +14,7 @@
  *
  * 也就是说 plc 服务只存在于那个 isolate 的 `ctx` 上，**从来不在宿主的 `root.di`
  * 容器里**。于是「HTTP 进程里按服务名取 plc」这条路不是「有时取不到」，而是
- * **恒为 `undefined`**：写 `resolveService(Symbol.for('plc'))` 会得到一个永远为空的
+ * **恒为 `undefined`**：写 `getServiceOptional(Symbol.for('plc'))` 会得到一个永远为空的
  * 分支，而它的症状是「试连永远报『当前进程没有装载 plc 服务』」——看起来像部署问题。
  *
  * ## 端口由谁兑现
@@ -35,7 +35,7 @@
  * 采集不通」。调用方（`/iot/driver/test`）只把**校验过的 URI** 传进来。
  */
 import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
-import { resolveService } from '@zjarlin/cordis-ext/backend'
+import { getServiceOptional } from '@zjarlin/cordis-ext/backend'
 
 /** 试连端口：给一条完整连接串，返回三档健康结论（**不抛**）。 */
 export interface PlcProbe {
@@ -54,5 +54,5 @@ export const PLC_PROBE: unique symbol = Symbol.for('zjarlin.iot.plc-probe')
 
 /** 调用期解析：返回 `undefined` 表示这个进程没有采集能力（合法形态，不是错误）。 */
 export function resolvePlcProbe(): PlcProbe | undefined {
-  return resolveService<PlcProbe>(PLC_PROBE)
+  return getServiceOptional<PlcProbe>(PLC_PROBE)
 }

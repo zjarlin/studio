@@ -10,14 +10,14 @@
 本包是**声明层**：不建连接、不发 SQL、不含 relations 加载与 DDL 生成（零基础设施依赖；
 唯一的运行期依赖 `@zjarlin/cordis-ext` 只用于在 `./entities` 出口里登记
 `@Single(EntityContribution)`，容器本身不在这里）。
-读走 `@zjarlin/grm-db` 的 `queries()` / `selects()` / `view()`（见该包
-[`backend/index.ts`](../grm-db/backend/index.ts) 的 `Db` 类），
-写走 [`@zjarlin/grm-db`](../grm-db/AGENTS.md) 的 `save` / `saveModel`。
+读走 `@zjarlin/tgm-ext` 的 `queries()` / `selects()` / `view()`（见该包
+[`backend/index.ts`](../tgm-ext/backend/index.ts) 的 `Db` 类），
+写走 [`@zjarlin/tgm-ext`](../tgm-ext/AGENTS.md) 的 `save` / `saveModel`。
 维护与扩展规则见 [AGENTS.md](AGENTS.md)。
 
 ## 为什么单独成包
 
-`grm-db` 是**与业务无关的 ORM 端口**（驱动注册表、模型、方言策略），它不认识
+`tgm-ext` 是**与业务无关的 ORM 端口**（驱动注册表、模型、方言策略），它不认识
 `system_dept`；而实体是「系统域」的领域知识，随 Kotlin `lib/system/audit-model` 一起演进。
 把两者混在一起，会让「换一个宿主 / 换一套表」变成改平台核心。
 
@@ -36,16 +36,16 @@
 | 声明 | `traitsOf(columns)` / `descriptorOf(definition)` / `entityFromDescriptor(descriptor)` | 反推能力 / 折叠成可 JSON 往返的形态 / 重建 |
 | 声明 | `columnNameOf(prop)` | 驼峰转蛇形（本域 151 列里 150 列成立，唯一例外显式覆盖） |
 | 声明 | `SYSTEM_ENTITY_TRAITS` | 模型名 → 这张表的能力清单（低代码编辑器据此决定某列能不能关） |
-| 桥 | `grmModelOf(definition)` / `grmModelOfDescriptor(descriptor)` / `grmModelsOf(definitions)` | → `@zjarlin/grm-db` 的 `ModelDescriptor` 形状（**按结构匹配，两个包互不 import**） |
+| 桥 | `grmModelOf(definition)` / `grmModelOfDescriptor(descriptor)` / `grmModelsOf(definitions)` | → `@zjarlin/tgm-ext` 的 `ModelDescriptor` 形状（**按结构匹配，两个包互不 import**） |
 | 归一 | `longText` `intOf` `textOf` `optionalText` `decimalText` `boolOf` `boolOrNull` `dateTimeText` `dateText` `jsonOf` `longSetOf` `longSetLiteralOf` `javaHashSetOrder` | 驱动交回的原始值 → 协议形状 |
 | 写 | `bindId(value)` | 编号绑定成字符串；越界 number 直接抛 |
-| 判据 | `castText(expression)` / `isIdentifierColumn(column)` | 编号 CAST 规则的**原文**，供诊断、迁移对拍与 `grm-db` 用例引用同一份常量 |
+| 判据 | `castText(expression)` / `isIdentifierColumn(column)` | 编号 CAST 规则的**原文**，供诊断、迁移对拍与 `tgm-ext` 用例引用同一份常量 |
 
 ## 数据形状
 
 ```ts
 export interface EntityDefinition {
-  readonly name: string          // 也是 grm-db 的 db.modelNamed() 名字
+  readonly name: string          // 也是 tgm-ext 的 db.modelNamed() 名字
   readonly tableName: string
   readonly columns: Readonly<Record<string, EntityColumn>>   // trait 已展开
 }
@@ -62,7 +62,7 @@ export interface EntityColumn {
 ## 为什么读侧不自己 cast
 
 这是本包不再提供 `castIdentifiers` / `ConditionBuilder` 的原因：那些辅助长在 TypeORM 的
-`QueryBuilder` 上。换成 ts-grm 之后同一套结论由 `grm-db` 承担 —— 它的 `queries()` /
+`QueryBuilder` 上。换成 ts-grm 之后同一套结论由 `tgm-ext` 承担 —— 它的 `queries()` /
 `selects()` / `view()` 都按描述符里的 `type: 'bigint'` 自动加 `cast(… as text)`。
 
 结论本身没变，仍是本仓的地基（实测，typeorm 0.3.31 / sql.js 1.16 / pg 15.19，2026-11-24
@@ -110,7 +110,7 @@ cd backend-ts && bun test tests/database/entity-model-bridge.test.ts
 消费方的回归：
 
 ```bash
-cd studio/packages/common/infra-backend/grm-db && bun test tests && bun x tsc --noEmit -p tsconfig.json
+cd studio/packages/common/infra-backend/tgm-ext && bun test tests && bun x tsc --noEmit -p tsconfig.json
 cd studio/packages/system/system-area && bun test tests && bun x tsc --noEmit -p tsconfig.json
 cd backend-ts && bun run typecheck && bun test tests
 ```

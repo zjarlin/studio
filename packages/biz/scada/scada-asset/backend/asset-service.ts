@@ -121,7 +121,7 @@ import { exportFunctionTable, exportVariableTable } from './asset-table.ts'
 import { planFunctionTable, parseFunctionTable } from './asset-function-table.ts'
 import { requireIntact } from './asset-guard.ts'
 import {
-  exportBundle as bundleOf,
+  exportBundle,
   fromBundleContent,
   kindLabel,
   requireBundle,
@@ -1129,7 +1129,7 @@ export class ScadaAssetService {
       // `!it.code.startsWith(CUSTOM_SYMBOL_PREFIX)` 的前缀在白名单里而不是黑名单：
       // 内置图元的标识形如 `pump_centrifugal`、`valve_gate`（没有前缀），
       // 只有项目图元带 `custom_`。见 `requireWritableSymbolCode()`。
-      return bundleOf(
+      return exportBundle(
         state.assets.filter((asset) => asset.kind !== 'SYMBOL' || asset.code.startsWith(CUSTOM_SYMBOL_PREFIX)),
         state.layout,
         state.revision,

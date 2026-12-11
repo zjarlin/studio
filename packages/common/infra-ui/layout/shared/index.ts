@@ -1,5 +1,5 @@
 import type { Token } from '@zjarlin/cordis-ext/resolver'
-import type { NavigationItem } from '@ui-kit/components/navigation-menu'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
 import type { ComputedRef } from 'vue'
 
 /** 同一布局子树共用的导航与设置入口。 */

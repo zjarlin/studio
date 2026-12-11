@@ -31,7 +31,7 @@ import type { DictSelectProps } from './types.ts'
 /**
  * 字典下拉字段（form-create 的 `dict-select`）。
  *
- * 它以前在 `@zjarlin/ui-kit/components/form-create`：那里的理由是「form-create 的字段适配器
+ * 它以前在 `@zjarlin/ui-form-kit/form-create`：那里的理由是「form-create 的字段适配器
  * 都放一起」。但字段适配分两种——`useApiSelect` 只认「一个返回列表的 URL」，与业务无关；
  * 本组件只认 `dictType`，选项来自字典 store，是**字典领域的实例化**。
  *
@@ -39,7 +39,7 @@ import type { DictSelectProps } from './types.ts'
  * 为了一个业务字段去 import 字典 store（`common → system` 的上行边），
  * 而 ui-kit 的字典依赖已经整块搬到本包。现在：
  *
- *   * 通用「URL → 选项」：`@ui-kit/components/form-create` 的 `useApiSelect`；
+ *   * 通用「URL → 选项」：`@zjarlin/ui-form-kit/form-create` 的 `useApiSelect`；
  *   * 字典「dictType → 选项」：本文件，入口 `@zjarlin/system-dict-ui/DictSelect.vue`。
  */
 defineOptions({ name: 'DictSelect' })

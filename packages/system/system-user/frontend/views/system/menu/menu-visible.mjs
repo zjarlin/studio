@@ -11,7 +11,7 @@
  * 分叉，而分叉的表现是「开关显示开、侧栏不出现」。
  */
 
-import { isMenuVisible } from '@zjarlin/ui-kit/features/navigation/catalog.mjs'
+import { isMenuVisible } from '@zjarlin/navigation/catalog.mjs'
 
 /**
  * 这一行的「导航栏显示」当前是开还是关。

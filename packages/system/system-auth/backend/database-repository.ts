@@ -5,8 +5,8 @@ import {
     type FieldFilter,
     type QueryOrder,
     type QueryPort,
-} from '@zjarlin/grm-db/backend'
-import { saveNamed } from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
+import { saveNamed } from '@zjarlin/tgm-ext/backend'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
 import {
     boolOr,
@@ -30,11 +30,11 @@ const MENU_TYPE_BUTTON = 3
 const SUPER_ADMIN_ROLE = 'super_admin'
 
 /**
- * 模型名（`grm-db` 的 `modelNamed()` 口径，不是表名）。
+ * 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。
  *
- * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `grm-db` 的端口
+ * 用**模型名**而不是 import 那几个实体常量：本包只依赖 `tgm-ext` 的端口
  * 形状，实体注册是宿主的责任（`registerGrmModels()` 从 `SYSTEM_ENTITIES` 建模型）。
- * 名字打错会在第一次查询时报 `grm-db: 没有名为 "X" 的模型` 并列出已注册清单 ——
+ * 名字打错会在第一次查询时报 `tgm-ext: 没有名为 "X" 的模型` 并列出已注册清单 ——
  * 可诊断的失败，比手写 SQL 里拼错列名（静默返回 `undefined`）好得多。
  *
  * 其中四张是**复合主键**边表（`system_user_role` / `system_user_dept` /
@@ -58,7 +58,7 @@ const MENU_MAPPING_MODEL = 'RoleMenuMapping'
  * `pg` 解析成 `Date`。两种形状都要接住，由 `timestampOf` 收敛。
  *
  * `id` / `tenantId` 是 `bigint`：`db.queries()` 对描述符里声明成 `bigint` 的属性
- * 自动投影成 `cast(<列> as text)`（见 `grm-db/backend/text.ts`），所以这里拿到的是
+ * 自动投影成 `cast(<列> as text)`（见 `tgm-ext/backend/text.ts`），所以这里拿到的是
  * 精确十进制字符串 —— 迁移前手写的 `CAST(... AS TEXT)` 投影连同理由一起删掉了。
  *
  * `userType` **不查库**：Kotlin 的登录用户恒为 `ADMIN_USER_TYPE`，那一列在库里是
@@ -164,7 +164,7 @@ const ORDER_BY_SORT: readonly QueryOrder[] = [
  *
  * 由 `AuthenticationServiceImpl` 注入；Service 不直接摸表，也不感知方言差异。
  *
- * ## 库访问：`grm-db` 的读端口
+ * ## 库访问：`tgm-ext` 的读端口
  *
  * | 表 | 端口 | 为什么 |
  * | --- | --- | --- |

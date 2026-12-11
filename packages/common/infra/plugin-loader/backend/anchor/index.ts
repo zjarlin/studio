@@ -6,8 +6,8 @@
  */
 import { existsSync } from "node:fs"
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
-import { dirname, join, resolve as resolvePath, sep } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
+import { dirname, join, resolve, sep } from "node:path"
+import { setTimeout } from "node:timers/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import {
@@ -139,7 +139,7 @@ async function writeAtomic(path: string, content: string): Promise<void> {
         throw error
       }
     }
-    await sleep(RENAME_BACKOFF_MS * (attempt + 1))
+    await setTimeout(RENAME_BACKOFF_MS * (attempt + 1))
   }
 }
 
@@ -154,7 +154,7 @@ const anchors = new Map<string, Promise<ModuleAnchor>>()
  * 这样「部署形态不支持」不会变成「插件系统整体不可用」。
  */
 export function createModuleAnchor(options: ModuleAnchorOptions): Promise<ModuleAnchor> {
-  const dir = resolvePath(options.dir)
+  const dir = resolve(options.dir)
   const cached = anchors.get(dir)
   if (cached) return cached
   const task = prepare(dir, options.fallbackResolve)
@@ -169,7 +169,7 @@ export function createModuleAnchor(options: ModuleAnchorOptions): Promise<Module
 /** 丢弃缓存（用例与「插件目录被删掉重建」的场景需要）。 */
 export function forgetModuleAnchor(dir?: string): void {
   if (dir === undefined) anchors.clear()
-  else anchors.delete(resolvePath(dir))
+  else anchors.delete(resolve(dir))
 }
 
 async function prepare(
@@ -341,7 +341,7 @@ function normalizeSpecifier(specifier: string, dir: string, helperFile: string |
   // 只有确实装上了 helper 时才需要「纠正」这一层；兜底解析器下没有 `.plugins/` 可偏。
   if (helperFile === undefined) return specifier
   // `resolvePath(dir, './x.mjs')` → `<dir>/x.mjs`；再转成 URL 让解析器只做「文件是否存在」。
-  return pathToFileURL(resolvePath(dir, specifier)).href
+  return pathToFileURL(resolve(dir, specifier)).href
 }
 
 function mentionsSpecifier(error: unknown, specifier: string): boolean {
@@ -351,7 +351,7 @@ function mentionsSpecifier(error: unknown, specifier: string): boolean {
 
 /** helper 是否已经落盘（诊断用，不触发创建）。 */
 export function moduleAnchorExists(dir: string): boolean {
-  return existsSync(join(resolvePath(dir), RESOLVE_HELPER_DIR, RESOLVE_HELPER_NAME))
+  return existsSync(join(resolve(dir), RESOLVE_HELPER_DIR, RESOLVE_HELPER_NAME))
 }
 
 /** 把 URL 变回可读路径（`node:` / `data:` 原样返回，便于日志）。 */
@@ -362,7 +362,7 @@ export function urlToDisplayPath(url: string): string {
 
 /** helper 所在目录（诊断/文档用）。 */
 export function moduleAnchorDir(dir: string): string {
-  return join(resolvePath(dir), RESOLVE_HELPER_DIR)
+  return join(resolve(dir), RESOLVE_HELPER_DIR)
 }
 
 /** 诊断：某个包在插件目录里解析到的绝对路径；不存在返回 `undefined`。 */
@@ -372,7 +372,7 @@ export async function moduleAnchorPackagePath(
 ): Promise<string | undefined> {
   const name = packageNameOf(specifier)
   if (name === undefined) return undefined
-  let current = resolvePath(dir)
+  let current = resolve(dir)
   for (;;) {
     const candidate = join(current, "node_modules", ...name.split("/"))
     const manifest = join(candidate, "package.json")

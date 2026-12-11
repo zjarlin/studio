@@ -20,7 +20,7 @@
  * 末级的 `keywords` 汇总了族名（中英两套）、系列、协议名、驱动 id、传输与能力词，
  * 因为组件库默认只比显示路径，「s7-200smart」「订阅」这类现场说法会一条都搜不到。
  */
-import { groupByProtocolFamily } from '@zjarlin/plc4x-ts/shared'
+import { groupByProtocolFamily, normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 
 import type { DriverDescriptor } from '../shared/types'
 
@@ -63,8 +63,8 @@ export function protocolCascaderOptions(
   const groups = groupByProtocolFamily(
     drivers,
     (driver) => ({
-      // `code` 是协议自己的名字（`s7` / `MODBUS_RTU`），`driverId` 是实现的标识
-      // （`plc4x:s7`）。归一函数两者都认，优先用 code，缺失时再退回 driverId。
+      // `code` 是协议自己的名字（`siemens-s7-200smart` / `MODBUS_RTU`），`driverId` 是实现的标识
+      // （`plc4x:siemens-s7-200smart`）。归一函数两者都认，优先用 code，缺失时再退回 driverId。
       protocol: driver.code || driver.driverId,
       label: driver.name,
     }),
@@ -120,7 +120,13 @@ export function protocolCascaderPath(
 ): string[] {
   if (driverId === undefined || driverId === '') return []
   for (const group of options) {
+    // 先精确命中；再按归一命中。后者只服务迁移前的旧值（`plc4x:s7` /
+    // `plc4x:siemens-s7`），让编辑器显示当前那条合并驱动，而不是一段空白。
+    // 选中值仍以目录里的规范 driverId 为准，保存时不会把旧名写回去。
     const hit = group.children?.find((child) => child.value === driverId)
+      ?? group.children?.find(
+        (child) => normalizeProtocolName(child.value) === normalizeProtocolName(driverId),
+      )
     if (hit !== undefined) return [group.value, hit.value]
   }
   return []

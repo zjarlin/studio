@@ -195,5 +195,5 @@ data、body、说明。`logic` 与 `testVariables` **不参与** —— 那两�
 | `APP_VERSION` | `0.1.0` | 文档的 `info.version` |
 | `APP_NAME` / `APP_ID` | — | 文档的 `info.title`（`APP_NAME` 优先） |
 
-三个都是运行期配置（`backend-ts/src/app/host/config.ts` 的 catchall 动态键），加一行环境变量即可，
-不需要改 TypeScript。
+三个都是 `Env` 的**动态键**（`env.get('KEY')` 的泛型重载 / `envValue` 读取），
+加一行环境变量或配置中心即可，不需要改 TypeScript schema。

@@ -1,12 +1,13 @@
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { StoredFile, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 
 /**
  * `/infra/file` 的服务层夹具：一条**真 sql.js** 连接 + ts-grm。
@@ -91,13 +92,12 @@ export interface FileDatabase {
 
 /** 打开一个**纯内存** sql.js 库并接进 ts-grm（顺序点见 `system-foundation` 的同名夹具）。 */
 export async function openFileSqlite(): Promise<FileDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),
     },
   })

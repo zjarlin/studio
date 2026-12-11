@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import {
   inject as inversifyInject,
   multiInject as inversifyMultiInject,
-  optional as inversifyOptional,
+  optional,
   unmanaged as inversifyUnmanaged,
 } from 'inversify'
 
@@ -49,15 +49,17 @@ export {
 } from './providers.ts'
 export {
   activeResolver,
+  hasActiveResolver,
   installServiceResolver,
   notifyResolverChange,
   onResolverChange,
   resolveRequiredService,
-  getServiceOptional as resolveService,
+  getServiceOptional,
   subscribeResolverChange,
   type ServiceResolver,
   type UseServiceOptions,
 } from './resolver.ts'
+export { di, type DiView } from './di.ts'
 export type { ResolvableToken } from './resolver.ts'
 // 生命周期契约是**两半边共用**的：后端组合根同样需要「按阶段装载一组插件」，
 // 而 CompiletimePlugin 只依赖 Cordis 类型、不碰 Vue。放在 backend 是因为它属于
@@ -106,7 +108,7 @@ export function inject<T>(token: ServiceToken<T>): ParameterDecorator & Property
  */
 export function optionalInject<T>(token: ServiceToken<T>): ParameterDecorator {
   const markInjected = inversifyInject(token) as ParameterDecorator
-  const markOptional = inversifyOptional() as ParameterDecorator
+  const markOptional = optional() as ParameterDecorator
   // 顺序不能反：`optional()` 是**改已有元数据**（`updateMetadataOptional`），
   // 它作用在 `inject()` 刚写下的那条记录上。反过来先标 optional、再注入，
   // `inject()` 会整条覆盖掉可选位，症状是「标了可选却仍然 BINDING_NOT_FOUND」。

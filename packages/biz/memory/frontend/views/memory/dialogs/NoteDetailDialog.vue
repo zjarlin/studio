@@ -8,7 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type AttachmentData, type AttachmentSummary, type SourceView } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { MarkdownView } from '../components/public'
 import { formatBytes, formatTime } from '../public'
 import { publicText } from '../public'

@@ -20,7 +20,7 @@
  * 「协议是从哪一列取的」—— 也就是这条修复的**全部**内容。
  */
 import { describe, expect, test } from 'bun:test'
-import type { FieldFilter } from '@zjarlin/grm-db/backend'
+import type { FieldFilter } from '@zjarlin/tgm-ext/backend'
 import { readCfb, readWorkbookSheet, workbookStreamOf } from '@zjarlin/system-api/backend'
 import { AssetExcelService } from '../service/asset-excel.ts'
 

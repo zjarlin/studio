@@ -11,6 +11,7 @@
 // | `treeParentKey` | 树表退化成平铺（`system_dept` 这种自引用表看不出层级） |
 // | `writePath` | 写动作回落 `runtime-crud`，绕过业务端点的不变量 |
 // | `base` | 节点手写的静态过滤到不了表格子控件，运行时按**登记里**那条走 |
+// | `requiredOnly` | 表单子控件不折叠，角色页会回到「九个字段平铺」的旧样子 |
 //
 // 这四条都是**静默**失效，所以必须有判据钉住。
 import assert from 'node:assert/strict'
@@ -20,14 +21,15 @@ import { layoutChildNodes, layoutParts } from '../frontend/project-assets/layout
 
 const layoutNode = (config) => ({ id: 'page_0', symbol: 'page-crud-layout', config })
 
-test('布局把自己那四项配置传给每一个子控件', () => {
+test('布局把自己那五项配置传给每一个子控件', () => {
     const writePath = { create: '/system/dept/create', update: '/system/dept/update' }
     const config = {
         source: 'system_dept',
         rowKey: 'id',
         treeParentKey: 'parentId',
         writePath,
-        base: { deleted: 1 }
+        base: { deleted: 1 },
+        requiredOnly: true
     }
     const children = layoutChildNodes(layoutNode(config))
     assert.deepEqual(
@@ -42,14 +44,20 @@ test('布局把自己那四项配置传给每一个子控件', () => {
         // `base` 是「这一页只看哪些行」。它漏传时症状最像「配了没生效」：
         // 面板上写着回收站视图，运行起来仍是登记里那条 `deleted: 0`。
         assert.deepEqual(view.config.base, { deleted: 1 }, `${part} 丢了 base`)
+        // 表单节点上的折叠开关也要跟着布局走：否则面板里「必填优先」看着开了，
+        // 运行态仍是九个字段平铺。
+        assert.equal(view.config.requiredOnly, true, `${part} 丢了 requiredOnly`)
     }
 })
 
-test('没配置的四项不凭空出现（子控件该吃来源登记里的默认值）', () => {
+test('没配置的五项不凭空出现（子控件该吃来源登记里的默认值）', () => {
     for (const { view } of layoutChildNodes(layoutNode({ source: 'system_post' }))) {
         assert.equal('rowKey' in view.config, false)
         assert.equal('treeParentKey' in view.config, false)
         assert.equal('writePath' in view.config, false)
+        // 未配置时不能补 `false`：表单默认就是「平铺全部字段」，多一个假值只会
+        // 让「配没配」和「值是什么」两件事混在一起。
+        assert.equal('requiredOnly' in view.config, false)
         // 节点没写 `base` 时不能补一个 `{}`：空对象在 `withMetaConfig()` 里
         // 会被当成「节点显式配了」，于是登记里那条 `deleted: 0` 也一起被按掉。
         assert.equal('base' in view.config, false)

@@ -1,6 +1,6 @@
 // 账号与登录词条。
 //
-// 账号与登录的键集：消费方是 `@zjarlin/ui-kit` 的 `frontend/features/account/*`
+// 账号与登录的键集：消费方是 `@zjarlin/login-ui` 的 `frontend/account/*`
 // （登录表单、验证码、个人中心），以及展示层在 `@zjarlin/login-ui` 的登录页。
 // 词条跟键的归属走、不跟组件的物理位置走 —— 拆包前它就在 ui-kit 的语言包里，
 // 现在集中在这里装配一次；页面包不再各带一份 `account.*`。

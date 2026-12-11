@@ -93,9 +93,9 @@
  * 允许任何值 —— 与 `legacyBodyRef` 的严格版分开，因为两者在 JVM 上本来就不同。
  */
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { optionalText as optionalTextOf } from '@zjarlin/scalar-kit/shared'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { optionalText } from '@zjarlin/scalar-kit/shared'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   businessError,
   currentTimestamp,
@@ -384,7 +384,7 @@ interface SendChannel {
 }
 
 /** 可空文本列的归一：`null` / `undefined` 保持 `null`，其余 `String()` 一遍。 */
-const textOf = optionalTextOf
+const textOf = optionalText
 
 /**
  * Kotlin `String?.required("…")`：`trim()` 后非空，否则 400。

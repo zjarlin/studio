@@ -2,12 +2,12 @@
 import { listSymbolComponents, resolveSymbolComponent } from '@scada-widgets/graphics/symbol-components.mjs';
 import { computed, ref, watch } from 'vue';
 import HtmlSymbolStage from '../HtmlSymbolStage.vue';
-import type { SymbolDraft as Draft } from './symbol-draft-types.ts';
+import type { SymbolDraft } from './symbol-draft-types.ts';
 
 // 「组件」模式：图元直接用宿主注册的 Vue 组件来画。
 // 资产里只保存组件键——组件源码属于应用而不是资产，所以复制图元不会带走可执行代码，
 // 没有该组件的宿主（例如别人部署的旧版本）会回退到 parts，不会白屏。
-const props = defineProps<{ draft: Draft; disabled?: boolean }>()
+const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
 
 const available = computed(() => listSymbolComponents())
 const selected = ref(props.draft.component ?? '')

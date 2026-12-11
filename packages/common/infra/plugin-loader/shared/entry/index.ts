@@ -37,7 +37,7 @@
  * 3. **不处理配置文件语义**（插值、`disabled` 表达式、拦截器补丁）：我们没有配置文件，
  *    这些只会变成没有调用方的死路径。
  */
-import type { Context, Fiber, Plugin as CordisPlugin } from "@deepseek-ai/cordis"
+import type { Context, Fiber, Plugin } from "@deepseek-ai/cordis"
 
 // 从模块文件直接取，**不**经过 `shared/index.ts` 那个 barrel：barrel 会反过来重导出
 // 本文件，形成一个初始化期的环（`createPluginEntry` 在环里读到 `undefined`）。
@@ -79,7 +79,7 @@ export interface PluginEntryOptions {
    * 允许 async（远端 chunk、授权校验都在这一步）。抛错视为**本代装载失败**，
    * 可通过 {@link PluginEntry.retry} 重来；条目不会被钉死。
    */
-  readonly load: () => CordisPlugin | Promise<CordisPlugin>
+  readonly load: () => Plugin | Promise<Plugin>
   /** 传给 inner 的配置；`updateConfig` 之后是**最新**的那份。 */
   readonly config?: unknown
   /** 只有这些路径上的改动允许就地生效（见 `shared/reload/diff.ts`）。 */
@@ -315,7 +315,7 @@ export function createPluginEntry(ctx: Context, options: PluginEntryOptions): Pl
     notify()
   })
 
-  const outerPlugin: CordisPlugin = {
+  const outerPlugin: Plugin = {
     name: `plugin-entry/${options.id}`,
     ...(options.inject === undefined || options.inject.length === 0
       ? {}
@@ -332,7 +332,7 @@ export function createPluginEntry(ctx: Context, options: PluginEntryOptions): Pl
       yield () => {
         if (myGeneration === generation) inner = undefined
       }
-      let plugin: CordisPlugin
+      let plugin: Plugin
       try {
         plugin = await options.load()
       } catch (error) {

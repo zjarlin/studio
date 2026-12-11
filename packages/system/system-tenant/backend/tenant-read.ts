@@ -32,7 +32,7 @@
  *
  * `updateTime` 之后紧跟 `accountCount` 是字母序的结果（`a` < `c` < `e` < `n` < `s` < `w`）。
  *
- * ## 库访问：`grm-db` 的谓词读端口
+ * ## 库访问：`tgm-ext` 的谓词读端口
  *
  * 三条读路径全部走 `db.queries()`：
  *
@@ -43,7 +43,7 @@
  * 与迁移前逐条对齐的是**判据**（`parameterFilters` / `entityFilters` 用的还是原来那份
  * `parameterValues` / `convertToInt32` / `coerceDateTime`），换掉的只是最后一步
  * 「判据怎么变 SQL」。投影里 `id` 的 `CAST(… AS TEXT)` 也不再手写：描述符把它声明成
- * `bigint`，端口就自动投影成精确文本（见 `grm-db` 的 `text.ts`）。
+ * `bigint`，端口就自动投影成精确文本（见 `tgm-ext` 的 `text.ts`）。
  *
  * 关联抓取**不做 JOIN**：`contact_user_id` / `package_id` 是 `ForeignKeyType.FAKE`
  * （库里没有外键约束），`INNER JOIN` 会把指向已删用户的租户整行丢掉。改成
@@ -52,7 +52,7 @@
  */
 import { dateText } from '@zjarlin/date-kit/shared'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, type FieldFilter, type QueryPort } from '@zjarlin/tgm-ext/backend'
 import {
   dateTimeText,
   entityFilters,
@@ -108,7 +108,7 @@ const USER_MODEL = 'SystemUser'
  *
  * `id` 不在这里手写 `CAST`：描述符把它声明成 `bigint`，`db.queries()` 自动投影成
  * `cast(… as text)` —— 手写会在 PG 上把 `"2080523674778288146"` 变成
- * `2080523674778288000`（见 `grm-db/backend/text.ts`）。
+ * `2080523674778288000`（见 `tgm-ext/backend/text.ts`）。
  */
 const TENANT_PROPERTIES: readonly string[] = [
   'id', 'createTime', 'updateTime', 'accountCount', 'contactMobile', 'contactName',
@@ -126,7 +126,7 @@ const TENANT_PROPERTIES: readonly string[] = [
  * 上报的是目标主键名（实测 `?contactUserId=abc` → `请求参数 id 格式错误`）。
  *
  * `property` 写模型属性名（驼峰）而不是列名：列名由命名策略给，功能包不复制一份
- * （见 `grm-db/backend/filter.ts` 文件头）。`tenantPackageId` 的**属性**是
+ * （见 `tgm-ext/backend/filter.ts` 文件头）。`tenantPackageId` 的**属性**是
  * `packageId` —— 协议键与模型属性不是同一个词，这一处差异只能在这里体现。
  */
 const TENANT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
@@ -149,7 +149,7 @@ const TENANT_QUERY_FIELDS: readonly QueryFilterSpec[] = [
  *
  * `websites` 是 `@Serialized List<String>`：**有序等值**（`["a","b"]` ≠ `["b","a"]`，
  * `[1,1]` ≠ `[1]`）。判据在 `system-api` 的 `jsonArrayLiteral()`（元素强转、
- * 数值归一），渲染在 `grm-db` 的 `jsonArrayPredicate()`（PG 的 `::jsonb` 等值 vs
+ * 数值归一），渲染在 `tgm-ext` 的 `jsonArrayPredicate()`（PG 的 `::jsonb` 等值 vs
  * SQLite 的规范签名）。实测 `{"websites":["conflict.test","shared.test"]}` 命中、
  * 顺序打乱回 0 行。
  *

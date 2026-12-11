@@ -24,8 +24,8 @@ import {
   splitModelsOfDescriptors,
   type Db as DbConnection,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+} from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { DeviceTopologyService } from '../service/device-topology.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 

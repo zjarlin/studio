@@ -1,7 +1,15 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { CompiletimePlugin, Single, type CompiletimePluginManifest } from '@zjarlin/cordis-ext/frontend'
 import { CONFIGURATION_CENTER_INPUT, SettingsPersistencePort } from '../shared/index.ts'
-import { installConfigurationCenter } from './runtime.ts'
+import { installConfigurationCenter } from './shell/runtime.ts'
+import './shell/host-configuration.ts'
+
+// 两个管理页的 HTTP 默认实现：环境键值（`ConfigCenterManagementService`）与
+// 数据库连接（`DatabaseConnectionService`）。`@Single` 在模块求值期登记，
+// `virtual:cordis-plugins` 对本包 `./di` 的副作用 import 就能把它们带进来。
+// 设置中心的页签由 `@zjarlin/layout` 注册；config-center 在其下游，不能反向 import 壳。
+export { HttpConfigCenterManagementServiceImpl } from '../shared/api.ts'
+export { HttpDatabaseConnectionServiceImpl } from '../shared/database-connection/api.ts'
 
 @Single(CompiletimePlugin)
 export class ConfigurationCenterCompiletimePlugin extends CompiletimePlugin {

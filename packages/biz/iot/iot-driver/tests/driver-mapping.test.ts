@@ -24,9 +24,23 @@ describe("connectionOptionsOf", () => {
       driverId: "plc4x:s7",
       connectionString: "s7:cotp://192.0.2.30:102?cotp.remote-rack=1&cotp.remote-slot=3",
     })
-    expect(out.driver).toBe("siemens-s7")
+    // 合并后旧 driverId / 旧 scheme 都归一到一个协议。
+    expect(out.driver).toBe("siemens-s7-200smart")
     expect(out.host).toBe("192.0.2.30")
     expect(out.protocolParams).toMatchObject({ rack: 1, slot: 3 })
+    // 旧 siemens-s7 的缺省机型是 S1200；迁移会把它写进连接串，运行期缺省则是 S200Smart。
+    expect(out.protocolParams?.["model"]).toBe("S200Smart")
+  })
+
+  test("S7：连接参数 model 从 URI 一路传到会话（合并后机型的唯一入口）", () => {
+    const out = connectionOptionsOf({
+      ...base,
+      protocolCode: "siemens-s7-200smart",
+      driverId: "plc4x:siemens-s7-200smart",
+      connectionString: "siemens-s7-200smart://192.0.2.31:102?rack=0&slot=1&model=S1200",
+    })
+    expect(out.driver).toBe("siemens-s7-200smart")
+    expect(out.protocolParams).toMatchObject({ rack: 0, slot: 1, model: "S1200" })
   })
 
   test("MC：网络号/PC 号/监视定时器一路传到会话", () => {

@@ -501,7 +501,15 @@ export function analyze({ root, sources, extraDirs = [] }) {
   // `ui-kit` 是「组件库也要用原子类」这条规则的计量对象：只看它自己的组件目录，
   // 不含 `features/`（那是宿主功能切片，不是可发布组件）。
   const componentRoots = [
-    join(root, 'studio/packages/common/ui-kit/frontend/components'),
+    join(root, 'studio/packages/common/components/ui-icon/frontend'),
+    join(root, 'studio/packages/common/components/ui-overlay/frontend'),
+    join(root, 'studio/packages/common/components/ui-uploader/frontend'),
+    join(root, 'studio/packages/common/components/ui-editor/frontend'),
+    join(root, 'studio/packages/common/components/ui-map-picker/frontend'),
+    join(root, 'studio/packages/common/components/ui-compose/frontend'),
+    join(root, 'studio/packages/common/infra-ui/ui-data-view/frontend'),
+    join(root, 'studio/packages/common/infra-ui/ui-form-kit/frontend'),
+    join(root, 'studio/packages/common/infra-ui/navigation/frontend'),
     join(root, 'packages/common/ui-kit/frontend/components')
   ].filter((dir) => existsSync(dir))
   const componentFiles = componentRoots.flatMap((dir) => walk(dir, (f) => f.endsWith('.vue')))

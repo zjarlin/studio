@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
 import { RegistrationProvider } from '../ports.ts'
 import { AuthenticationServiceImpl } from '../service.ts'
@@ -50,7 +50,7 @@ export class AuthController extends ApiController {
     @inject(AuthSmsService) private readonly sms: AuthSmsService,
   ) {
     super()
-    this.routeApp = authRouteApp(this.auth, this.sms, resolveService(RegistrationProvider))
+    this.routeApp = authRouteApp(this.auth, this.sms, getServiceOptional(RegistrationProvider))
   }
 }
 

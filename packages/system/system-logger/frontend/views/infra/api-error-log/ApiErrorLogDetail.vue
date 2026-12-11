@@ -54,12 +54,13 @@
   </Dialog>
 </template>
 <script lang="ts" setup>
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ApiErrorLogService } from '@zjarlin/system-logger-ui/shared'
 import { DICT_TYPE } from '@zjarlin/system-dict-ui/dict'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
-import type { ApiErrorLogVO } from '@ui-kit/system-services/infra/api-error-log'
+import type { ApiErrorLogVO } from '@zjarlin/system-logger-ui/shared'
 
-const { apiErrorLog } = resolveSystemServices()
+const apiErrorLog = useService(ApiErrorLogService)
 defineOptions({ name: 'ApiErrorLogDetail' })
 
 /** 请求参数是 JSON 文本，格式化缩进后更易读；非 JSON 原样展示 */

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Picture } from '@element-plus/icons-vue'
-import { appConfig, resolveAssetUrl, settings } from '@ui-kit/host/config'
+import { appConfig, resolveAssetUrl, settings } from '@zjarlin/config-center/host'
 
 withDefaults(defineProps<{ alt?: string }>(), { alt: '' })
 

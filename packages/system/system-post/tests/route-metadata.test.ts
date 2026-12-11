@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import { POST_EXCEL_ROUTE_SPECS, PostController } from '../backend/index.ts'
 import { openPostSqlite, seedPostDatabase, type PostDatabase } from './support/database.ts'

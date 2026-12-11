@@ -57,7 +57,7 @@ export interface ColumnSpec {
   /**
    * 读侧把这一列**当文本取**（投影成 `cast(<列> as text)`），而不是让驱动先解析。
    *
-   * 与 `grm-db` 的 `DescriptorColumn.readAs` 是同一件事、同一份判据。需要它是因为
+   * 与 `tgm-ext` 的 `DescriptorColumn.readAs` 是同一件事、同一份判据。需要它是因为
    * `type` 只能描述「绑定到什么」，描述不了「物理列上有几位小数」：
    * `pg` 把 `timestamptz` 解析成 JS `Date` 时**只有毫秒精度**，而库里的值可能有
    * 微秒（`…:00.123456`）。那是信息丢失，任何后置补零都补不回来。

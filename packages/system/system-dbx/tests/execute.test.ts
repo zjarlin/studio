@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import initSqlJs from 'sql.js'
-import { sqljsDriver } from '@zjarlin/grm-db/sqljs'
-import type { DbConnection } from '@zjarlin/grm-db/contract'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { betterSqliteDriver } from '@zjarlin/tgm-ext/better-sqlite3'
+import type { DbConnection } from '@zjarlin/tgm-ext/contract'
 
 import { DEFAULT_LIMIT, executeQuery, type ExecuteOptions } from '../backend/execute.ts'
 import { ROW_ALIAS } from '../backend/quoting.ts'
@@ -16,15 +16,10 @@ import { ROW_ALIAS } from '../backend/quoting.ts'
  * 5. 包一层只对可包的语句做 — `explain` 包了就语法错。
  */
 
-const SQL = await initSqlJs()
 
 /** 开一条内存库连接并建两张表。 */
 async function db(): Promise<DbConnection> {
-  const connection = sqljsDriver.connect({
-    host: '', port: 1, database: '', user: '', password: '',
-    connectionTimeoutMillis: 10_000,
-    sqlJs: SQL as never,
-  })
+  const connection = betterSqliteDriver.connect({ sqlJsDatabase: createMemoryDatabase().native })
   await connection.query('create table widget (id integer primary key, label text, qty integer)')
   await connection.query("insert into widget (label, qty) values ('a', 1), ('b', 2), ('c', 3)")
   return connection

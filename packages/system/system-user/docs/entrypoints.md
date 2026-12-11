@@ -13,16 +13,16 @@
   `system/<模块>/index.vue`；`frontend/views/Profile/` 不进入页面表（宿主用 props 装配）。
 - [frontend/views/system/menu/README.md](../frontend/views/system/menu/README.md)：视图管理页的
   「视图 ≠ 侧栏菜单」、根节点 `parentId` 两套标记与 `menu-parent.mjs` 的纯函数边界。
-- [frontend/components/sidebar-menu-host/README.md](../frontend/components/sidebar-menu-host/README.md)：
+- [frontend/components/sidebar-menu-admin-layer/README.md](../frontend/components/sidebar-menu-admin-layer/README.md)：
   侧栏右键与拖拽排序的**装配端口**（`SidebarMenuAdminLayer.vue` + `useSidebarMenuSort.ts`），
   由 `frontend/layout-plugin.ts` 注册到 `@zjarlin/layout` 的两个扩展点。分层：通用弹层在
   `@ui-kit/components/context-menu`（定位 / 关闭 / 命令键回传，不认识菜单），菜单权限与命令键在
   本包 `useSidebarMenuAdmin.ts`。`SidebarContextMenuItem` / `SidebarMenuRef` 只是
   `ContextMenuItem` / `MenuNodeData` 的别名，**不要**重新声明字段，也不要另建转导出入口。
-- 接口不直接 import：页面统一 `const { user: userService } = resolveSystemServices()`，
-  传输与实现都来自宿主注入的 `SystemServices`。从 `@ui-kit/system-services/system/**` 只允许
+- 接口不直接 import：页面统一 `const userService = useService(UserService)`，
+  传输与实现由 `./di` 注入。只允许
   `import type` 与纯常量；运行期调用统一经注入的 service。
-- 通用组件来自 `@zjarlin/ui-kit`，DI 入口来自 `@ui-kit/system-services/services`；两者都是
+- 通用组件来自 `@zjarlin/ui-kit`，DI 入口来自本包 `./di`；相关 peer 都是
   `peerDependencies` 且标了 `optional`（**不要**挪进 `dependencies`，见下）。
 
 后端半边（`backend/`）：
@@ -102,4 +102,5 @@
 - [backend/access.ts](../backend/access.ts) / [backend/parameters.ts](../backend/parameters.ts)：
   REST 路由共用的准入判定与入参解析（文案是契约，分散写必然漏改）。
 - [backend/lock.ts](../backend/lock.ts)：`MenuCatalogLock` 端口、`DatabaseMenuCatalogLock`（转发 `Db.tryLock`）
-  与 `supportsRowLock(dialect)`。锁的能力面只有一位，宿主绑 `new DatabaseMenuCatalogLock(grmDb)`。
+  与 `supportsRowLock(dialect)`。锁的能力面只有一位：`DatabaseMenuCatalogLock` 以
+  `@Single(MENU_CATALOG_LOCK)` + `@inject(GRM_DB)` 自己登记，宿主只解析、不再 `new`。

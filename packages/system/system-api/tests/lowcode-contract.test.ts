@@ -7,7 +7,7 @@ import {
   validateModelValues,
   type LowcodeContractSource,
 } from '../backend/index.ts'
-import { useModelDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { useModelDescriptors, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `LowcodeContractResolver` 的**端口协议**测试。
@@ -35,7 +35,7 @@ import { useModelDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backe
  * 十五列 `OperateLog`。后者撞上缓存，拿到的是那份三列影子，于是：
  *
  * ```
- * grm-db: 模型 OperateLog 没有属性 createTime, updateTime, updater, … 无法声明投影
+ * tgm-ext: 模型 OperateLog 没有属性 createTime, updateTime, updater, … 无法声明投影
  * ```
  *
  * 症状只在**两个包一起跑**时出现（`bun test system-api/tests system-logger/tests`：

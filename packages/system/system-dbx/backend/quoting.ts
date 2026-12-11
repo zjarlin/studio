@@ -16,7 +16,7 @@
  *
  * 见 {@link transactionPlanOf} 的注释 —— 那是一条踩过的坑，写在这里以免有人「优化」回去。
  */
-import type { DbDialect } from '@zjarlin/grm-db/contract'
+import type { Dialect } from '@zjarlin/tgm-ext/contract'
 
 /**
  * 临时子查询的别名。
@@ -67,7 +67,7 @@ export interface TransactionPlan {
  * 实际是我们自己装的闸。能不能写由**权限点**在进事务之前决定。
  */
 export function transactionPlanOf(
-  dialect: DbDialect,
+  dialect: Dialect,
   options: { readonly write: boolean; readonly timeoutMillis: number },
 ): TransactionPlan {
   const timeout = Math.max(1, Math.trunc(options.timeoutMillis))
@@ -76,16 +76,23 @@ export function transactionPlanOf(
   // `session.query('BEGIN')`）。再发一条在 SQLite 上是
   // `cannot start a transaction within a transaction`（实测），在 PG 上是
   // 一条 warning 并把事务状态搞乱。这里只放**事务内**的语句。
-  if (options.write) {
-    // 写路径也装超时：一条 `update` 锁住大表同样该被取消。
-    return dialect === 'sqlite'
-      ? { begin: [], commit: true }
-      : { begin: [setLocalStatementTimeout(timeout)], commit: true }
-  }
-  if (dialect === 'sqlite') return { begin: [], commit: false }
-  return {
-    begin: ['set transaction read only', setLocalStatementTimeout(timeout)],
-    commit: false,
+  switch (dialect) {
+    case 'sqlite':
+      // SQLite 设超时要换连接配置，不在语句里；事务语义由驱动自己保证。
+      return { begin: [], commit: options.write }
+    case 'postgres':
+      if (options.write) {
+        // 写路径也装超时：一条 `update` 锁住大表同样该被取消。
+        return { begin: [setLocalStatementTimeout(timeout)], commit: true }
+      }
+      return {
+        begin: ['set transaction read only', setLocalStatementTimeout(timeout)],
+        commit: false,
+      }
+    default:
+      // 不回落任一分支：mysql / oracle 的事务与只读语义都没有在这里实现过，
+      // 猜一个会把「只读工作台」变成能写真库的入口。
+      throw new Error(`SQL 工作台：方言 ${JSON.stringify(dialect)} 没有事务计划`)
   }
 }
 

@@ -1,7 +1,8 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 左树要的两份数据：**有哪些表**、**一张表有哪些列**。
  *
- * ## 为什么不用 `grm-db` 的 `tableNamesOf` / `tableSchemaOf`
+ * ## 为什么不用 `tgm-ext` 的 `tableNamesOf` / `tableSchemaOf`
  *
  * 那两条是给**登记**用的，判据比工作台需要的多得多：
  *
@@ -34,7 +35,7 @@
  * 既不转义内嵌的 `"`，也不给非 ASCII 标识符加引号 —— 拿它拼用户输入就是注入。
  */
 
-import type { DbConnection } from '@zjarlin/grm-db/contract'
+import type { DbConnection, Dialect } from '@zjarlin/tgm-ext/contract'
 
 /** 左树里的一行。 */
 export interface TableEntry {
@@ -54,8 +55,11 @@ export interface ColumnEntry {
   readonly generated: boolean
 }
 
-/** 内省只需要连接的这三位（与 `grm-db` 的 `SchemaConnection` 同形，但不 import 它的语义）。 */
-export type CatalogConnection = Pick<DbConnection, 'dialect' | 'query'>
+/** 内省只需要连接的这三位（与 `tgm-ext` 的 `SchemaConnection` 同形，但不 import 它的语义）。 */
+export interface CatalogConnection {
+  readonly dialect: DbConnection['dialect']
+  rawSql(text: string, params?: readonly unknown[]): Promise<readonly (readonly unknown[])[]>
+}
 
 /**
  * PostgreSQL：一张表的「列数 + 单列主键」。
@@ -110,7 +114,7 @@ select t.table_name as table_name,
  * 于是「哪些是用户表」这个判据还是得再加一条 `not like 'sqlite\_%'` —— 那就回到
  * 了 `sqlite_master`，而多一条路径只会多一处可能不一致。
  *
- * `sqlite_master` 与 `grm-db` 的 `tableNamesOf()` **逐字同一条查询**：这个判据
+ * `sqlite_master` 与 `tgm-ext` 的 `tableNamesOf()` **逐字同一条查询**：这个判据
  * 「什么算用户表」本来就只有一份答案，不因为消费方不同而变。
  *
  * ## 列数为什么走 `pragma_table_info`
@@ -129,7 +133,7 @@ const SQLITE_TABLES_SQL = `select m.name as table_name,
 /**
  * PostgreSQL 的列：`information_schema.columns` + 一条 `is_primary` 子查询。
  *
- * `is_identity` / `nextval(` 是「值由库生成」的两个来源（与 `grm-db` 的
+ * `is_identity` / `nextval(` 是「值由库生成」的两个来源（与 `tgm-ext` 的
  * `TableColumn.generated` 同一判据：identity 与 serial 语义相同）。
  */
 const POSTGRES_COLUMNS_SQL = `select c.column_name as column_name,
@@ -155,7 +159,7 @@ const POSTGRES_COLUMNS_SQL = `select c.column_name as column_name,
  * SQLite 的列：表值函数 + 参数绑定。
  *
  * `notnull` 与 `pk` 都是 **0/1**（不是布尔）。主键列**恒非空** —— 这一条是
- * `grm-db` 内省里唯一「不照抄库上写的」的地方，判据相同：`INTEGER PRIMARY KEY`
+ * `tgm-ext` 内省里唯一「不照抄库上写的」的地方，判据相同：`INTEGER PRIMARY KEY`
  * 是 rowid 别名，`pragma` 对它报 `notnull = 0`，但那一列永远读不出 NULL。
  * 照抄会让同一张表在两种方言上给出两种「可空」。
  */
@@ -165,7 +169,7 @@ const SQLITE_COLUMNS_SQL = `select name as column_name,
        -- not_null 是「非空」的正向标记，所以主键写 1。
        case when pk > 0 then 1 else "notnull" end as not_null,
        dflt_value as column_default,
-       -- rowid 别名（单列 INTEGER PRIMARY KEY）的值由库补，判据与 grm-db 的同名逻辑一致。
+       -- rowid 别名（单列 INTEGER PRIMARY KEY）的值由库补，判据与 tgm-ext 的同名逻辑一致。
        case when pk > 0 and upper(trim(type)) = 'INTEGER' then 1 else 0 end as generated,
        pk > 0 as is_primary
   from pragma_table_info(?)
@@ -173,12 +177,12 @@ const SQLITE_COLUMNS_SQL = `select name as column_name,
 
 /** 当前连接上的用户表。 */
 export async function listTables(connection: CatalogConnection): Promise<readonly TableEntry[]> {
-  const sql = connection.dialect === 'sqlite' ? SQLITE_TABLES_SQL : POSTGRES_TABLES_SQL
-  const result = await connection.query<{
+  const sql = catalogSqlOf(connection.dialect, SQLITE_TABLES_SQL, POSTGRES_TABLES_SQL, '表目录')
+  const result = namedResultOf<{
     table_name: unknown
     column_count: unknown
     primary_key: unknown
-  }>(sql)
+  }>(await connection.rawSql(sql))
   return result.rows.map((row) => ({
     table: String(row.table_name),
     // `count(*)` 在 PG 上返回 bigint → `pg` 给字符串；SQLite 给数字。统一成 number。
@@ -192,7 +196,7 @@ export async function listTables(connection: CatalogConnection): Promise<readonl
 /**
  * 一张表的列。表不存在时返回**空数组**（不抛）。
  *
- * 空数组而不是错误，判据与 `grm-db` 的同名函数一致：`information_schema` 与
+ * 空数组而不是错误，判据与 `tgm-ext` 的同名函数一致：`information_schema` 与
  * `pragma` 对不存在的表都只是「查不到行」。而左树会先列一遍表，点到刚被别的会话
  * 删掉的表是常态 —— 那时页面该显示「这张表不存在了」，不该弹一个 500。
  */
@@ -201,9 +205,9 @@ export async function listColumns(
   table: string,
 ): Promise<readonly ColumnEntry[]> {
   if (table.length === 0) return []
-  const sql = connection.dialect === 'sqlite' ? SQLITE_COLUMNS_SQL : POSTGRES_COLUMNS_SQL
+  const sql = catalogSqlOf(connection.dialect, SQLITE_COLUMNS_SQL, POSTGRES_COLUMNS_SQL, '列目录')
   // 参数风格由驱动决定（`$1` / `?`），但**位置**一致：两条语句都只有一个占位符。
-  const result = await connection.query<{
+  const result = namedResultOf<{
     column_name: unknown
     data_type: unknown
     is_nullable?: unknown
@@ -211,13 +215,13 @@ export async function listColumns(
     column_default: unknown
     generated: unknown
     is_primary: unknown
-  }>(sql, [table])
+  }>(await connection.rawSql(sql, [table]))
   return result.rows.map((row) => ({
     name: String(row.column_name),
     dataType: String(row.data_type ?? ''),
     // 两种方言给的是**两种形状**：PG 给 `'YES'/'NO'`，SQLite 给 `not_null` 的 0/1。
     // 归一成「是不是可空」放在下面，判据一处（{@link nullableOf}）。
-    nullable: connection.dialect === 'sqlite' ? Number(row.not_null) === 0 : nullableOf(row.is_nullable),
+    nullable: nullableOf(connection.dialect, row),
     default: row.column_default === null || row.column_default === undefined
       ? null
       : String(row.column_default),
@@ -227,16 +231,50 @@ export async function listColumns(
 }
 
 /**
- * PG 的「可空」判据：`information_schema.columns.is_nullable` 是 `'YES'` / `'NO'`。
+ * 两种方言的「可空」判据。
+ *
+ * PG 的 `information_schema.columns.is_nullable` 是 `'YES'` / `'NO'`；
+ * SQLite 的 `pragma_table_info.not_null` 是 0/1（`nullable = !not_null`）。
  *
  * 为什么单列一个函数：把这个字段当布尔用（`if (row.is_nullable)`）会让 `'NO'`
  * 为真 —— 于是**每一列都可空**，而页面上那只是个不起眼的提示。
- * SQLite 侧不走这里（它给的是 `not_null` 的 0/1，见调用点）。
+ *
+ * 未交付的方言显式拒绝：`Dialect` 是上游 `Dialect`（含 mysql / oracle），
+ * 它们的内省语句与列形状都不一样，不能按 PG 猜。
  */
-function nullableOf(value: unknown): boolean {
+function nullableOf(dialect: Dialect, row: Record<string, unknown>): boolean {
+  switch (dialect) {
+    case 'sqlite':
+      return Number(row.not_null) === 0
+    case 'postgres':
+      return pgNullableOf(row.is_nullable)
+    default:
+      throw new Error(`SQL 工作台：方言 ${JSON.stringify(dialect)} 没有列内省实现`)
+  }
+}
+
+/** PG 的 `is_nullable` 读值：`'YES'` / `'NO'`（驱动给字符串，不排除布尔）。 */
+function pgNullableOf(value: unknown): boolean {
   if (typeof value === 'boolean') return value
   if (typeof value === 'number') return value !== 0
   return String(value).toUpperCase() === 'YES'
+}
+
+/** 目录 SQL 只有两种：SQLite 的 `pragma` 与 PG 的 `information_schema`。 */
+function catalogSqlOf(
+  dialect: Dialect,
+  sqliteSql: string,
+  postgresSql: string,
+  what: string,
+): string {
+  switch (dialect) {
+    case 'sqlite':
+      return sqliteSql
+    case 'postgres':
+      return postgresSql
+    default:
+      throw new Error(`SQL 工作台：方言 ${JSON.stringify(dialect)} 没有${what}实现`)
+  }
 }
 
 /** PG 的 `exists(...)` 给 `true`/`'true'`/`'t'`，sql.js 给 0/1 —— 三种都认。 */

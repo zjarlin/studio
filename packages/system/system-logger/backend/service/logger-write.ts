@@ -9,7 +9,7 @@
  * POST /system/operate-log/create
  *   → parseLoggerBody（Jackson 口径的强转）
  *   → validateModelValues(CREATE)         ← lowcode_runtime_contract 的 MODEL:operateLog
- *   → saveModelOnSession(root: 'INSERT')  ← ts-grm 写入口（`grm-db` 的 save 一族）
+ *   → saveModelOnSession(root: 'INSERT')  ← ts-grm 写入口（`tgm-ext` 的 save 一族）
  *   → writeViewOf（modifiedEntity 的形状）
  * ```
  *
@@ -60,8 +60,8 @@
  */
 import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type OrmSession } from '@zjarlin/grm-db/backend'
-import { saveModelOnSession } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type OrmSession } from '@zjarlin/tgm-ext/backend'
+import { saveModelOnSession } from '@zjarlin/tgm-ext/backend'
 import {
   currentTimestamp,
   dateTimeText,
@@ -581,7 +581,7 @@ interface InsertAudit {
  * 每个标量都显式给值（没提交的给 `null`）：`INSERT` 的语义是「这一行现在就长这样」，
  * 让库默认值接手会让「响应里的键」与「库里的列」从第一次写入起就不一致。
  *
- * `deleted` 显式写 `0`（Kotlin 侧是 `@Default("0")`，而 `grm-db` 的 `save` 不会替你应用
+ * `deleted` 显式写 `0`（Kotlin 侧是 `@Default("0")`，而 `tgm-ext` 的 `save` 不会替你应用
  * 模型上的默认值 —— 它按「`undefined` 的键整条跳过」处理）。
  */
 async function insertRow(

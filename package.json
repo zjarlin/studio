@@ -15,8 +15,8 @@
     "preinstall": "node scripts/assert-package-manager.mjs && node scripts/assert-standalone-install.mjs",
     "assert:package-manager": "node scripts/assert-package-manager.mjs",
     "check": "bun run check:agents && bun run test && bun run typecheck",
-    "test": "bun run test:tree-kit && bun run test:date-kit && bun run test:scalar-kit && bun run test:i18n && bun run test:ui-foundation && bun run test:ui-kit && bun run test:layout && bun run test:finder && bun run test:config-center && bun run test:login-ui && bun run test:openapi-workbench && bun run test:permission-meta && bun run test:feature-package && bun run test:composition && bun run test:page-symbols && bun run test:system-user && bun run test:component-docs && bun run test:naming && bun run test:cohesion && bun run test:package-manager && bun run test:new-package && bun run test:dead-code && bun run test:agents",
-    "test:config-center": "node --test 'packages/common/infra/config-center/tests/**/*.test.mjs'",
+    "test": "bun run test:tree-kit && bun run test:date-kit && bun run test:scalar-kit && bun run test:i18n && bun run test:ui-foundation && bun run test:ui-kit && bun run test:navigation && bun run test:layout && bun run test:finder && bun run test:config-center && bun run test:system-auth && bun run test:system-demo && bun run test:login-ui && bun run test:openapi-workbench && bun run test:permission-meta && bun run test:feature-package && bun run test:composition && bun run test:page-symbols && bun run test:system-user && bun run test:component-docs && bun run test:naming && bun run test:cohesion && bun run test:package-manager && bun run test:new-package && bun run test:dead-code && bun run test:agents",
+    "test:config-center": "node --test 'packages/common/infra/config-center/tests/**/*.test.mjs' && bun test packages/common/infra/config-center/tests/*.test.ts",
     "test:login-ui": "node --test 'packages/biz/login-ui/tests/**/*.test.mjs'",
     "test:layout": "node --test 'packages/common/infra-ui/layout/tests/**/*.test.mjs'",
     "test:openapi-workbench": "bun run --cwd packages/common/infra-backend/openapi-workbench test",
@@ -31,7 +31,7 @@
     "test:system-user": "node --test 'packages/system/system-user/tests/**/*.test.mjs'",
     "test:page-symbols": "node --test scripts/page-symbols/tests/virtual-page-catalog.test.mjs && node --test scripts/page-symbols/tests/source-aliases.test.mjs && node --test scripts/page-symbols/tests/archive-source.test.mjs && node --test scripts/page-symbols/tests/source-api-calls.test.mjs && node --test scripts/page-symbols/verify-locked-dependencies.mjs",
     "test:ui-foundation": "node --test 'packages/common/components/ui-foundation/tests/**/*.test.mjs'",
-    "test:ui-kit": "node --test 'packages/common/ui-kit/tests/**/*.test.mjs'",
+    "test:ui-kit": "node --test 'packages/common/infra-ui/ui-ports/tests/**/*.test.mjs' 'packages/common/components/ui-overlay/tests/**/*.test.mjs' 'packages/common/components/ui-uploader/tests/**/*.test.mjs'",
     "test:finder": "node --test 'packages/common/components/finder/tests/**/*.test.mjs'",
     "test:component-docs": "node --test scripts/component-docs/tests/index.test.mjs && node scripts/component-docs/index.mjs",
     "test:tree-kit": "node --test 'packages/common/infra/tree-kit/tests/**/*.test.mjs'",
@@ -44,7 +44,10 @@
     "test:new-package": "node --test 'scripts/new-package/tests/*.test.mjs'",
     "test:dead-code": "node --test scripts/dead-code-check/tests/index.test.mjs && node scripts/dead-code-check/cli.mjs",
     "check:agents": "node scripts/check-agents-budget.mjs",
-    "test:agents": "node --test scripts/tests/agents-budget.test.mjs"
+    "test:agents": "node --test scripts/tests/agents-budget.test.mjs",
+    "test:navigation": "node --test 'packages/common/infra-ui/navigation/tests/**/*.test.mjs' && bun test packages/common/infra-ui/navigation/tests/access.test.ts",
+    "test:system-auth": "bun run --cwd packages/system/system-auth test",
+    "test:system-demo": "node --test 'packages/system/system-demo/tests/**/*.test.mjs'"
   },
   "devDependencies": {
     "@typescript/native": "npm:typescript@7.0.2",

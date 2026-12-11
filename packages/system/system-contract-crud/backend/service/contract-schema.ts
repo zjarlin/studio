@@ -39,9 +39,9 @@
  * | `sqlite` | `pragma table_info("t")` |
  *
  * 这是本包**唯一**一处按方言分支的地方，而且它只回答「有哪些列、什么类型」——
- * 不拼条件、不选函数、不碰引号（那些全在 `grm-db` 里）。理由：内省语句本身没有
+ * 不拼条件、不选函数、不碰引号（那些全在 `tgm-ext` 里）。理由：内省语句本身没有
  * 可移植写法（`pragma` 不是 SQL 标准的一部分，PG 也没有 `pragma`），而它又与业务
- * 语义无关；下沉到 `grm-db` 会让那个包多一个「表结构」概念，那是 129 张静态表
+ * 语义无关；下沉到 `tgm-ext` 会让那个包多一个「表结构」概念，那是 129 张静态表
  * 根本用不到的东西。
  *
  * 语句本身仍走 {@link DbConnection.query}（参数化），表名由 `tableNameOf()` 给
@@ -49,24 +49,24 @@
  * `pragma` 那条没法参数化，这是唯一一处拼表名。
  */
 
-import type { DbConnection } from '@zjarlin/grm-db/contract'
+import type { DbConnection } from '@zjarlin/tgm-ext/contract'
 
 /**
- * 表结构内省**已下沉到 `@zjarlin/grm-db`**（2026-12 本轮）。
+ * 表结构内省**已下沉到 `@zjarlin/tgm-ext`**（2026-12 本轮）。
  *
- * 这个文件只留一个转出 —— 不再是实现。原因写在 `grm-db/backend/introspect.ts`
+ * 这个文件只留一个转出 —— 不再是实现。原因写在 `tgm-ext/backend/introspect.ts`
  * 的文件头：运行期 CRUD 的「零代码登记」入口也需要同一份内省，而两处各写一份
  * 的代价不是「多几个文件」，是 `information_schema` 与 `pragma` 的类型词表
  * 归一化分叉（症状：同一张表在契约读侧与运行期 CRUD 上类型不同）。
  *
  * | 之前 | 现在 |
  * | --- | --- |
- * | 本文件 145 行：两条方言语句 + `normalizeSqliteType()` | `grm-db` 的 `introspect.ts`，本文件三行转出 |
+ * | 本文件 145 行：两条方言语句 + `normalizeSqliteType()` | `tgm-ext` 的 `introspect.ts`，本文件三行转出 |
  * | `TableColumn` 只有 `name` / `dataType` / `nullable` / `default` | 多了 `primary` / `generated` / `generatedAlways` 与 `TableSchema` / `tableNamesOf()` |
  *
  * 多出来的三位对契约读侧**没有**行为变化：`contract-catalog.ts` 只读前四位。
  * 它们属于运行期 CRUD 的登记入口（`storage.create` / `storage.generate` 的唯一
  * 正确来源）。合在一份内省里是因为「另一处再内省一遍」迟早与这一份对不上。
  */
-export { normalizeSqliteType, tableColumnsOf } from '@zjarlin/grm-db/backend'
-export type { TableColumn } from '@zjarlin/grm-db/backend'
+export { normalizeSqliteType, tableColumnsOf } from '@zjarlin/tgm-ext/backend'
+export type { TableColumn } from '@zjarlin/tgm-ext/backend'

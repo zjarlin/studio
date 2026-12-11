@@ -2,7 +2,7 @@
 import { getGlobalSymbols } from '@scada-host/api/scadaApi.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { SCADA_SYMBOL_PLUGINS } from '@scada-widgets/workspace/symbol-plugins.ts'
-import { usePermission } from '@ui-kit/host'
+import { usePermission } from '@zjarlin/ui-ports/host'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'

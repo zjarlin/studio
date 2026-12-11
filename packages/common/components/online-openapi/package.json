@@ -28,6 +28,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "peerDependencies": {
+    "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "element-plus": "^2.9.0",

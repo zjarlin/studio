@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { resolveService } from '@zjarlin/cordis-ext/resolver'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { platformError, type LoginPrincipal } from '@zjarlin/platform-http/shared'
 import { safeIntegerOf } from '@zjarlin/scalar-kit/shared'
 import {
@@ -37,7 +37,7 @@ const SUPER_ADMIN_ROLE = 'super_admin'
  * `undefined`，于是回落 `admin`，与历史部署逐字同义。
  */
 function adminUsernameOf(): string {
-  return resolveService(ADMIN_USERNAME)?.trim() || DEFAULT_ADMIN_USERNAME
+  return getServiceOptional(ADMIN_USERNAME)?.trim() || DEFAULT_ADMIN_USERNAME
 }
 
 /**

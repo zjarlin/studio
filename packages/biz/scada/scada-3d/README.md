@@ -21,6 +21,7 @@
 | `frontend/views/scada/text-to-3d/Text3dWorkbench.vue` `SceneViewport.vue` | 基础几何工作台与视口（撤销 20 步、本地草稿、GLB 导出） |
 | `frontend/views/scada/text-to-3d/generation.ts` | 智能体传输：`/agent/definitions/{code}`、`/agent/structured-output`、`/agent/settings`、`/agent/models` |
 | `frontend/graphics/three-bridge/bridge.mjs` | `drawingToIndustrial(drawing, catalog, options)`：2D 图元 → 工业 DSL，含默认设备族映射与尺寸覆盖 |
+| `frontend/graphics/three-symbol/` | Three.js 图元三种接法（Vue 组件 / Leafer 原生节点）的实验实现与说明，见[包内 README](frontend/graphics/three-symbol/README.md) |
 | `frontend/graphics/model-library/` | GLB 素材预览：`GLTFLoader` 载入 `@zjarlin/scada-resource` 的实体模型，只读看点/材质/包围盒；图元工坊「模型素材」页签的正文（[README](frontend/graphics/model-library/README.md)） |
 | `frontend/views/scada/text-to-3d/messages.ts` | 本包中英文词条 |
 

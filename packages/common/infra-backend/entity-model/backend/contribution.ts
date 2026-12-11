@@ -8,7 +8,7 @@ import type { EntityDefinition } from './define.ts'
  * 实体清单原先由 `backend-ts/scripts/bundle-entities.ts` 扫 `package.json` 的直接依赖、
  * 生成 `entities.generated.ts` 再拼数组。那一步只解决了「不手抄」，没有解决**装载**：
  * 数组是纯数据，谁 import 谁才有；而「装了包就该有这张表」这件事仍要靠 import 顺序
- * 与一个生成物同时成立。漏掉一处的症状是那张表的端点全部 500（`grm-db: 没有名为
+ * 与一个生成物同时成立。漏掉一处的症状是那张表的端点全部 500（`tgm-ext: 没有名为
  * "X" 的模型`），堆栈里却没有任何一行指向清单。
  *
  * 改成贡献点之后，两件事合成一件：
@@ -27,8 +27,8 @@ import type { EntityDefinition } from './define.ts'
  *
  * ## 为什么这个抽象类不依赖 cordis-ext
  *
- * 本包是「实体声明唯一真相」，被 `grm-db` / 每个业务后端依赖，
- * 而它们里有一部分刻意不依赖 DI（`grm-db` 要能进浏览器产物）。契约用纯抽象类声明，
+ * 本包是「实体声明唯一真相」，被 `tgm-ext` / 每个业务后端依赖，
+ * 而它们里有一部分刻意不依赖 DI（`tgm-ext` 要能进浏览器产物）。契约用纯抽象类声明，
  * 装饰器 `@Single(...)` 由**贡献方**从 `@zjarlin/cordis-ext/backend` 取 —— 于是
  * 「实体长什么样」与「用哪个容器装」是两件可以分开演进的事。
  *
@@ -54,7 +54,7 @@ export abstract class EntityContribution {
    * 子类 `override readonly order = 100` 直接 TS2416。
    *
    * 顺序只在**两个包声明了同一张表**时才有意义（后到的覆盖，与
-   * `grm-db.registerModels()` 的语义一致），缺省 `0` 已经够用；提供它是为了让
+   * `tgm-ext.registerModels()` 的语义一致），缺省 `0` 已经够用；提供它是为了让
    * 「某个包必须最后覆盖」这件事可以被显式表达，而不是靠 import 顺序。
    */
   readonly order: number = 0
@@ -64,7 +64,7 @@ export abstract class EntityContribution {
  * 按 `order` 升序、同 `order` 保持容器原序地摊平全部实体。
  *
  * 去重判据是**实体名**而不是 `id`：同一张表被两个包各声明一次时，后到的那份赢 ——
- * 与 `grm-db.registerModels()` 的既有语义一致，两处不该有两种规则。
+ * 与 `tgm-ext.registerModels()` 的既有语义一致，两处不该有两种规则。
  */
 export function entitiesOfContributions(
   contributions: Iterable<EntityContribution>,

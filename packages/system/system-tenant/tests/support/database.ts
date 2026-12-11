@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import {
   Area,
   DictData,
@@ -19,11 +19,12 @@ import {
   grmModelOf,
 } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { SYSTEM_TENANT_ENTITIES } from '../../backend/entities.ts'
 
 /**
@@ -262,7 +263,7 @@ const DESCRIPTORS: readonly ModelDescriptor[] = ENTITIES.map(grmModelOf)
  * 不是被测代码：
  *
  * ```
- * error: grm-db: 模型 SystemUserRole（表 system_user_role）是复合主键（userId + roleId），
+ * error: tgm-ext: 模型 SystemUserRole（表 system_user_role）是复合主键（userId + roleId），
  *   而 ts-grm 的 model() 只收一个 idKey。…
  *   at openTenantSqlite (tests/support/database.ts:300:8)
  * ```
@@ -287,20 +288,19 @@ export interface TenantDatabase {
  * 2. `registerModels()` 必须在 `ready()` **之前**：`ready()` 会
  *    `createGlobalFilterManager(entities())` 建一次过滤器快照；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. `splitModelsOfDescriptors()` 顺带把复合主键表的描述符登记掉（见
  *    {@link COMPOSITE_MODELS}）—— 写侧的 `db.selectsIn()` / `db.insertsIn()` /
  *    `db.deletesIn()` 只读描述符、不要模型；
  * 5. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃。
  */
 export async function openTenantSqlite(): Promise<TenantDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),
     },
   })

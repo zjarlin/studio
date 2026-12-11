@@ -16,7 +16,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { AlarmEventOutbox } from './alarm-event-outbox.ts'
 import { NotificationDispatcher } from './notification-dispatcher.ts'
 import { emitAlarmEvent } from '../socket-event-bus.ts'
@@ -40,7 +40,7 @@ import { evaluate, evaluateCondition, evaluateExpression, type EvaluationContext
 import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
 
-type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction'>
+type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 
 /**
  * 一次规则执行最多扫描的对象数。
@@ -409,7 +409,7 @@ export class RuleEngineService {
     const b = d.bindings()
     // 告警归属必须与规则的有效租户完全一致：A 租户的同规则回落不能恢复
     // B 租户的活动告警，历史 NULL 行也不能被非空租户顺手认领。
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, alarm_status FROM iot_fault_alarm `
         + `WHERE rule_code = ${b.add(version.ruleCode)} AND device_id = ${b.add(deviceId)} `
@@ -417,7 +417,7 @@ export class RuleEngineService {
         + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
       ),
       b.bindings,
-    )
+    ))
     if (rows.length === 0) return 0
     const note = `规则条件不满足（${reason}），自动恢复`
     const events: Array<{
@@ -437,17 +437,17 @@ export class RuleEngineService {
         // 也不能跨租户命中。绑定顺序与 SQL 文本保持一致：id → 租户。
         const idSlot = d.idEquals('id', alarmId, ub)
         const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, ub)
-        const updated = await session.query(
+        const updated = namedResultOf(await session.sql.rawSql(
           d.sql(
             `UPDATE iot_fault_alarm SET alarm_status='RECOVERED', recover_time=${d.nowExpr()}, `
             + `update_time=${d.nowExpr()} WHERE ${idSlot} AND ${tenantSlot} `
             + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
           ),
           ub.bindings,
-        )
+        ))
         if (Number(updated.rowCount ?? 0) === 0) continue
         const eb = d.bindings()
-        await session.query(
+        namedResultOf(await session.sql.rawSql(
           d.sql(
             // actor_id 是 BIGINT，系统自动收敛不能写 'system'（PG 会直接报
             // invalid input syntax for type bigint）；留 NULL，用 event_type + note 标记来源。
@@ -456,7 +456,7 @@ export class RuleEngineService {
             + `'AUTO_RECOVER',${eb.add(fromState)},'RECOVERED',${eb.add(note)},${d.nowExpr()})`,
           ),
           eb.bindings,
-        )
+        ))
         const event: {
           type: 'iot.fault-alarm.recovered'
           payload: Record<string, unknown>
@@ -547,10 +547,10 @@ export class RuleEngineService {
       if (d.name === 'postgres') {
         const lb = d.bindings()
         const lockKeySlot = lb.add(alarmLockKey(tenantId, version.ruleCode, deviceId))
-        await session.query(
+        namedResultOf(await session.sql.rawSql(
           d.sql(`SELECT pg_advisory_xact_lock(hashtextextended(${lockKeySlot},0))`),
           lb.bindings,
-        )
+        ))
       }
       const b = d.bindings()
       // 参数必须按 SQL 出现顺序绑定：rule_code → device_id → 租户。
@@ -562,7 +562,7 @@ export class RuleEngineService {
       // - `/iot/alarm-lifecycle/recover` 把 alarm_status 改成 RECOVERED。
       // alarm_status 已是唯一状态列（三态 ACTIVE/ACKNOWLEDGED/RECOVERED），
       // 历史 NULL 行仍按「活动」看待。
-      const existing = await session.query<{ readonly n: unknown }>(
+      const existing = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
         d.sql(
           `SELECT COUNT(*) AS n FROM iot_fault_alarm `
           + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
@@ -571,11 +571,11 @@ export class RuleEngineService {
           + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
         ),
         b.bindings,
-      )
+      ))
       if (Number(existing.rows[0]?.n ?? 0) > 0) return null
 
       const ib = d.bindings()
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         d.sql(
           `INSERT INTO iot_fault_alarm(id, create_time, update_time, tenant_id, deleted, `
           + `alarm_content, alarm_level, alarm_status, alarm_time, alarm_type, metric_code, `
@@ -592,16 +592,16 @@ export class RuleEngineService {
           + `${ib.add(JSON.stringify({ ruleCode: version.ruleCode, deviceId }))})`,
         ),
         ib.bindings,
-      )
+      ))
       const eb = d.bindings()
-      await session.query(
+      namedResultOf(await session.sql.rawSql(
         d.sql(
           `INSERT INTO iot_alarm_lifecycle_event(tenant_id, alarm_id, event_type, from_state, `
           + `to_state, note, occurred_at) VALUES (${eb.add(tenantId)},${eb.add(alarmId)},`
           + `'STATE_CHANGE',NULL,'ACTIVE','规则触发',${d.nowExpr()})`,
         ),
         eb.bindings,
-      )
+      ))
       // 实时帧带 outbox 自增 id 作 eventId；回放帧由 outbox.replay() 注入同一个 id，
       // 两端一致浏览器才能跨刷新去重，不会把历史告警反复弹出来。游标必须与告警
       // 同一事务写入，否则「告警已提交、outbox 失败」会让重连永远收不到这一帧。
@@ -699,7 +699,7 @@ export class RuleEngineService {
       ? ''
       : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
     const rowLimit = b.add(limit)
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
       // 规则目录里的 `device.status` 是连接/业务状态（ONLINE/OFFLINE/UNKNOWN），
       // 对应 `iot_device.device_status`；`iot_device.status` 是启用状态整数，
@@ -711,7 +711,7 @@ export class RuleEngineService {
       + `WHERE d.deleted = 0 AND n.archived = FALSE AND ${tenantPredicate}${scopePredicate}${eventPredicate} `
       + `ORDER BY d.id LIMIT ${rowLimit}`,
       b.bindings,
-    )
+    ))
     // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
     // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
     // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
@@ -719,7 +719,7 @@ export class RuleEngineService {
     if (rows.length > 0) {
       const pb = d.bindings()
       const productNodes = rows.map((row) => pb.add(String(row.node_id ?? '')))
-      const products = await this.db.query<Row>(
+      const products = namedResultOf<Row>(await this.db.client().rawSql(
         `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, p.name AS product_name, `
         + `pc.name AS category_name FROM base_node_relation r `
         + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
@@ -727,7 +727,7 @@ export class RuleEngineService {
         + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
         + `WHERE r.relation = 'PRODUCT' AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
         pb.bindings,
-      )
+      ))
       for (const row of products.rows) {
         const nodeId = String(row.node_id ?? '')
         if (nodeId === '') continue
@@ -769,16 +769,16 @@ export class RuleEngineService {
       const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
       const inScope = d.idColumn('l.device_node_id') + ` IN (${scopeNodes.join(',')})`
       const observed = window === null
-        ? (await this.db.query<Row>(
+        ? (namedResultOf<Row>(await this.db.client().rawSql(
           `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
           + `${d.jsonText('l.value')} AS value `
           + `FROM iot_aggregate_latest l WHERE ${inScope}`,
           tb.bindings,
-        )).rows
+        ))).rows
         // 同一 (节点, identifier) 在窗口内可能有多条；按时间倒序取第一条就是
         // 「窗口结束时该点位的最后观测」，与 JVM `ORDER BY ... sampled_at, id`
         // 逐条覆盖的结论一致，但不必把整个窗口搬进内存。
-        : (await this.db.query<Row>(
+        : (namedResultOf<Row>(await this.db.client().rawSql(
           `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
           + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
           + `l.sampled_at AS sampled_at `
@@ -789,7 +789,7 @@ export class RuleEngineService {
           + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC `
           + `LIMIT ${telemetrySampleLimit}`,
           tb.bindings,
-        )).rows
+        ))).rows
       // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
       // 按点位去重后的数量；同一 identifier 在窗口内多条也要算进去。
       // 当前值模式读的是 latest 快照，不是窗口采样，计数保持 0。
@@ -827,7 +827,7 @@ export class RuleEngineService {
       if (baselineWindow !== null) {
         const bb = d.bindings()
         const baselineNodes = rows.map((row) => bb.add(String(row.node_id ?? '')))
-        const baselineRows = (await this.db.query<Row>(
+        const baselineRows = (namedResultOf<Row>(await this.db.client().rawSql(
           `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
           + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
           + `l.sampled_at AS sampled_at `
@@ -838,7 +838,7 @@ export class RuleEngineService {
           + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC `
           + `LIMIT ${telemetrySampleLimit}`,
           bb.bindings,
-        )).rows
+        ))).rows
         baselineTelemetryPoints = baselineRows.length
         for (const row of baselineRows) {
           const identifier = nullableText(row.identifier)

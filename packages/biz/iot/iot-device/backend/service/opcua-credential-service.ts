@@ -32,8 +32,8 @@
  * 与 Kotlin `if (!STORED_KEY.matches(key)) return null` 同一判据。
  */
 import { randomUUID } from 'node:crypto'
-import { inject, resolveService, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { inject, getServiceOptional, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { FileStorageService } from '@zjarlin/system-file-ui/backend'
 import type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
 import { SecretTextCipher } from './secret-text-cipher.ts'
@@ -153,7 +153,7 @@ export class OpcUaCredentialService {
    * 拿旧口令加密的证书将再也解不开 —— 那是运维明确选择了轮换，不该被缓存悄悄掩盖。
    */
   private cipherOf(): SecretTextCipher {
-    const secret = resolveService(OPCUA_CREDENTIAL_SECRET)?.trim()
+    const secret = getServiceOptional(OPCUA_CREDENTIAL_SECRET)?.trim()
     if (secret === undefined || secret.length === 0) {
       throw new Error(MISSING_SECRET_MESSAGE)
     }

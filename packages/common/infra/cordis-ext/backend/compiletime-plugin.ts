@@ -1,4 +1,4 @@
-import type { Context, Plugin as CordisPlugin } from "@deepseek-ai/cordis";
+import type { Context, Plugin } from "@deepseek-ai/cordis";
 
 import {
   activationOf,
@@ -201,7 +201,7 @@ export abstract class CompiletimePlugin<
    * 都在自己的子 fiber 里运行，而 `ctx.di` 只有在 Fiber 声明了该依赖后才可读。
    * 直接 `ctx.plugin(plugin.toCordisPlugin())` 的用例不读 DI 时可以不传。
    */
-  toCordisPlugin(options: { readonly inject?: readonly string[] } = {}): CordisPlugin<Config> {
+  toCordisPlugin(options: { readonly inject?: readonly string[] } = {}): Plugin<Config> {
     const plugin = this;
     return {
       name: plugin.id,

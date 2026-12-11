@@ -33,13 +33,14 @@
     "@zjarlin/platform-http": "workspace:*"
   },
   "peerDependencies": {
-    "@zjarlin/grm-db": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "@zjarlin/cordis-ext": "workspace:*"
+    "@zjarlin/tgm-ext": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "vue": {

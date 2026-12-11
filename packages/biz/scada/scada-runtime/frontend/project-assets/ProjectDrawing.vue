@@ -36,7 +36,7 @@ import { validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog
 import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import type { CanvasPlugin, EventPayload, NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
+import { useVisibilityPolling } from '@zjarlin/ui-foundation/vue/visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { defineAsyncComponent, h, inject, provide, computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {

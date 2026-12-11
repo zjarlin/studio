@@ -20,7 +20,7 @@
  *  3. 发送器返回什么就回什么，失败如实报错，绝不假 SENT。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { DeliveryPlan } from './delivery-repository.ts'
@@ -30,7 +30,7 @@ import {
   type NotifyChannelSender,
 } from './notify-channel-sender.ts'
 
-type TestDb = Pick<Db, 'connection' | 'query'>
+type TestDb = Pick<Db, 'connection' | 'query' | 'client'>
 
 /** 只支持三类有正文模板的渠道；WebSocket 弹窗没有模板，不在本端点范围内。 */
 export type TemplateTestChannel = 1 | 2 | 3
@@ -122,10 +122,10 @@ export class NotifyTemplateTestService {
 
   private async templateContent(channel: TemplateTestChannel, code: string): Promise<string | null> {
     const b = this.dialect.bindings()
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       `SELECT content FROM ${TABLE_OF[channel]} WHERE code = ${b.add(code)} LIMIT 1`,
       b.bindings,
-    )
+    ))
     const content = rows[0]?.content
     return content === null || content === undefined ? null : String(content)
   }

@@ -1,4 +1,4 @@
-import type { Context, Plugin as CordisPlugin } from "@deepseek-ai/cordis";
+import type { Context, Plugin } from "@deepseek-ai/cordis";
 import type { EntryChange } from "@zjarlin/plugin-loader/shared";
 export type { Context as PluginContext } from "@deepseek-ai/cordis";
 export type { EntryChange } from "@zjarlin/plugin-loader/shared";
@@ -146,9 +146,9 @@ export interface PluginMarketManifest {
    * `inject` 会自动填进来（见 {@link marketStarterManifest}），业务作者不用写两遍。
    */
   readonly inject?: readonly string[];
-  readonly plugin?: CordisPlugin;
+  readonly plugin?: Plugin;
   /** 授权成功后才执行的动态插件加载器；付费插件不要把实现直接放到首屏入口。 */
-  readonly load?: () => Promise<CordisPlugin>;
+  readonly load?: () => Promise<Plugin>;
   readonly pricing?: PluginPricing;
   readonly config?: unknown;
 }
@@ -163,12 +163,12 @@ export function toPluginCategory(value?: string): PluginCategory {
 /** 直接依赖包用这个抽象类作为多绑定 token；构造和发现阶段不执行插件。 */
 export abstract class MarketPluginStarter {
   abstract readonly manifest: Omit<PluginMarketManifest, "plugin" | "load">;
-  readonly inject: NonNullable<CordisPlugin["inject"]> = [];
+  readonly inject: NonNullable<Plugin["inject"]> = [];
   abstract apply(ctx: Context, config: unknown): void | Promise<void>;
 }
 
 /** 把 Cordis 的数组/对象两种 inject 形状统一成市场清单的名字数组。 */
-function injectNamesOf(inject: NonNullable<CordisPlugin["inject"]>): readonly string[] {
+function injectNamesOf(inject: NonNullable<Plugin["inject"]>): readonly string[] {
   return Array.isArray(inject) ? inject : Object.keys(inject)
 }
 

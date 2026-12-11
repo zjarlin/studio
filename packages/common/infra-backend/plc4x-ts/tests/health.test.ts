@@ -29,16 +29,16 @@ describe("describeDrivers()", () => {
   test("返回可序列化声明，含连接参数与 auth 标志", async () => {
     const { plc, dispose } = await service()
     const drivers = plc.describeDrivers()
-    expect(drivers.length).toBeGreaterThanOrEqual(15)
-    const s7 = drivers.find((driver) => driver.protocol === "siemens-s7")
+    expect(drivers.length).toBeGreaterThanOrEqual(14)
+    const s7 = drivers.find((driver) => driver.protocol === "siemens-s7-200smart")
     expect(s7).toBeDefined()
     expect(s7?.transportKind).toBe("tcp")
     expect(s7?.defaultPort).toBe(102)
     expect(s7?.supportsAuth).toBe(false)
     // 协议参数必须带上：界面按它渲染表单，缺了就只能手写 query。
-    expect(s7?.connectionParameters.map((spec) => spec.name)).toEqual(["rack", "slot", "pdu-size"])
+    expect(s7?.connectionParameters.map((spec) => spec.name)).toEqual(["rack", "slot", "model", "pdu-size"])
     // 序列化不能丢东西（`PlcDriver` 有函数成员，直接 JSON 会得到 {}）。
-    expect(JSON.parse(JSON.stringify(s7)).connectionParameters).toHaveLength(3)
+    expect(JSON.parse(JSON.stringify(s7)).connectionParameters).toHaveLength(4)
     await dispose()
   })
 
@@ -114,7 +114,7 @@ describe("probe()", () => {
     const { plc, dispose } = await service()
     const server = silentServer()
     try {
-      const health = await plc.probe(`siemens-s7://127.0.0.1:${server.port}`)
+      const health = await plc.probe(`siemens-s7-200smart://127.0.0.1:${server.port}`)
       expect(health.status).toBe("DOWN")
       expect(health.code).toBe("TIMEOUT")
     } finally {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createRequestClient } from '../../../../common/ui-kit/frontend/config/axios/transport.mjs'
+import { createRequestClient } from '../../../../common/infra-ui/http/frontend/session-client.mjs'
 
 /**
  * 「接口库同步后端 OpenAPI」这条读取路径的形状测试。
@@ -81,7 +81,9 @@ test('fetchOpenApiDocument 走物理那一跳：拼 apiBase、带 Accept、不�
   assert.ok(start > 0, 'fetchOpenApiDocument 必须存在（接口库同步的唯一读取口）')
   const body = source.slice(start)
 
-  assert.match(body, /resolveService<RequestFetcher>\(HOST_NETWORK_FETCH\)/, '必须走物理跳，不用策略层')
+  // 读口在调用期问容器（`getServiceOptional`），拿不到就退到 `globalThis.fetch`：
+  // 这是「物理那一跳」的兜底，不是配置默认值。断言用**当前**入口名，改名时这里跟着红。
+  assert.match(body, /getServiceOptional<RequestFetcher>\(HOST_NETWORK_FETCH\)/, '必须走物理跳，不用策略层')
   assert.match(body, /canvasApiBase\(\)/, '必须拼宿主传入的 apiBase（前缀只在一处）')
   assert.match(body, /Accept: 'application\/json'/, '带 Accept: application/json')
   assert.match(body, /cache: 'no-store'/, '路由表随装配变化，不能吃缓存')

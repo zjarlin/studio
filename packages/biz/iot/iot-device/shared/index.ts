@@ -1,3 +1,5 @@
+import type { EntityId, EntityInput, PageResult as CorePageResult } from '@zjarlin/grm-db-core'
+
 export type ServiceToken<T> = symbol & { readonly __serviceType?: T }
 
 export const PLC_DATA_TYPES = [
@@ -31,17 +33,14 @@ export interface AcquisitionService {
 
 export const ACQUISITION = "iot.acquisition" as const
 
-export type EntityId = string | number
-export type EntityInput = Record<string, any>
+export type { EntityId, EntityInput }
 
 export interface EntityRecord extends EntityInput {
   id: EntityId
 }
 
-export interface PageResult<T extends EntityRecord = EntityRecord> {
-  list: T[]
-  total: number
-}
+/** 分页响应：形状与平台契约同一份，默认泛型收窄成「任意记录」。 */
+export type PageResult<T extends EntityRecord = EntityRecord> = CorePageResult<T>
 
 export interface TreeNode extends EntityRecord {
   children: TreeNode[]
@@ -165,10 +164,14 @@ export interface DeviceRelationFormValues {
 /**
  * 设备表单模型。
  *
- * 设备字段本身是开放的（`EntityInput`，后端按元数据校验），表单额外携带的是
- * 「分类关联」这两种表达：平铺 ID 用于提交，对象列表用于回显。
+ * 设备字段本身是开放的（后端按元数据校验），表单额外携带的是「分类关联」这两种表达：
+ * 平铺 ID 用于提交，对象列表用于回显。
+ *
+ * 开放字段写 `Record<string, any>` 而不是 `EntityInput`（`Record<string, unknown>`）：
+ * 这些字段直接绑在 `v-model` 上，`unknown` 会让模板里每个静态字段都要求一次收窄，
+ * 而表单本来就不知道后端会给哪些字段。`EntityInput` 是平台契约，表单模型不是它。
  */
-export type IotDeviceFormData = EntityInput & DeviceRelationFormValues
+export type IotDeviceFormData = Record<string, any> & DeviceRelationFormValues
 
 /** 产品表单的分类关联：产品只有一个所属分类，提交 `categoryId`。 */
 export interface ProductRelationFormValues {
@@ -176,7 +179,7 @@ export interface ProductRelationFormValues {
   category?: RelationOption
 }
 
-export type IotProductFormData = EntityInput & ProductRelationFormValues
+export type IotProductFormData = Record<string, any> & ProductRelationFormValues
 
 export const IOT_DEVICE_SERVICE = "iot.device.service" as const
 

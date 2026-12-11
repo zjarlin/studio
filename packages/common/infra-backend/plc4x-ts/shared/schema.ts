@@ -44,7 +44,7 @@ export const PlcTagSchema = z.object({
 export const PlcConnectOptionsSchema = z.object({
   /** 连接名，日志与注册表用。不写则按 `protocol://host:port` 生成。 */
   name: z.string().min(1).optional(),
-  /** 驱动名，如 `modbus-tcp` / `siemens-s7` / `melsec-mc-tcp`。 */
+  /** 驱动名，如 `modbus-tcp` / `siemens-s7-200smart` / `melsec-mc-tcp`。 */
   driver: z.string().min(1),
   /** TCP/UDP 目标。串口连接不需要。 */
   host: z.string().min(1).optional(),

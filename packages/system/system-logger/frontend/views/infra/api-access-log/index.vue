@@ -120,14 +120,15 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ApiAccessLogService } from '@zjarlin/system-logger-ui/shared'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import download from '@zjarlin/ui-foundation/file/download'
 import { formatDate } from '@zjarlin/ui-foundation/time/format-time'
-import type { ApiAccessLogVO } from '@ui-kit/system-services/infra/api-access-log'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import type { ApiAccessLogVO } from '@zjarlin/system-logger-ui/shared'
 import ApiAccessLogDetail from './ApiAccessLogDetail.vue'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { apiAccessLog } = resolveSystemServices()
+const apiAccessLog = useService(ApiAccessLogService)
 
 defineOptions({ name: 'InfraApiAccessLog' })
 
@@ -135,7 +136,7 @@ const message = useMessage() // 消息弹窗
 
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
+const list = ref<ApiAccessLogVO[]>([]) // 列表的数据
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,

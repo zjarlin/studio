@@ -105,13 +105,13 @@
 
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type QueryOrder } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type QueryOrder } from '@zjarlin/tgm-ext/backend'
 import {
   LEGACY_BODY_SHAPE_ERROR,
   legacyBodyLong,
   legacyBodyText,
 } from '@zjarlin/system-api/backend'
-import { nowUtcText as currentTimestamp } from '@zjarlin/date-kit/shared'
+import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 import type { MenuCatalogDbConnection, MenuCatalogDbSession } from './contract.ts'
 import { rowWriter, saveRow } from './write-row.ts'
@@ -287,7 +287,7 @@ export class MenuTreeWriteService {
       //    `indexOf(target)` 落空 → `目标节点不在当前层级`（`pv46` 实测）。
       // ⑦ 逐行 UPDATE 而不是一条 `CASE`：每层的 `sort` 各不相同，拼 `CASE` 会让
       //    参数个数与顺序变成手算的（每层最多几十行，往返成本可以接受）。
-      const now = currentTimestamp()
+      const now = nowUtcText()
       // 走到这里的 `dropType` 只剩 `before` / `after`（上面已把 `inner` 分出去），
       // 收窄成联合类型交给纯逻辑层 —— 在那里再判一次就是两处判据。
       const write = rowWriter(this.db, session)
@@ -324,7 +324,7 @@ export class MenuTreeWriteService {
       {
         id: nodeId,
         parentId: parentId === null || parentId === ROOT_PARENT_ID ? null : parentId,
-        updateTime: currentTimestamp(),
+        updateTime: nowUtcText(),
       },
       'UPDATE',
     )

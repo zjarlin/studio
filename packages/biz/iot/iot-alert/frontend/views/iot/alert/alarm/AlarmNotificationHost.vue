@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { appConfig } from '@ui-kit/host'
+import { appConfig } from '@zjarlin/config-center/host'
 import { useAlarmSocket } from './useAlarmSocket'
 
 /**

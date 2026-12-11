@@ -16,7 +16,7 @@
  * `processDescription` 在契约 DTO 里只声明了 `notBlank`，没有长度上限。这里不能
  * 照搬 `iot-alert` 的 1000 字符限制：冻结实现没有这条判据。
  */
-import type { TableFilter } from '@zjarlin/grm-db/backend'
+import type { TableFilter } from '@zjarlin/tgm-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   businessError,

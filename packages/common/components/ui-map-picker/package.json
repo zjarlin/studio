@@ -1,0 +1,20 @@
+{
+  "name": "@zjarlin/ui-map-picker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "高德 JSAPI 地图选点控件。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./map": "./frontend/map/Map.vue",
+    "./map/Map.vue": "./frontend/map/Map.vue"
+  },
+  "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
+  "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
+  "peerDependencies": {
+    "@amap/amap-jsapi-loader": "^1.0.1",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
+  }
+}

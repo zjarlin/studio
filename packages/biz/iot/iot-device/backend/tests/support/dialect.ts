@@ -10,9 +10,9 @@
  * IF EXISTS` 自己那几张表，指向共用测试库会打断其他套件的用例。未设时调用方
  * `describe.skip`，本地与浏览器交付都能直接 `bun test`。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import { Db, type DbDriver } from '@zjarlin/grm-db/backend'
+import { Db, type DbDriver } from '@zjarlin/tgm-ext/backend'
 import { dialectOf } from '../../sql.ts'
 
 export interface DialectDatabase {
@@ -209,11 +209,10 @@ function wrap(db: Db, dispose: () => Promise<void>): DialectDatabase {
 
 /** 纯内存 sql.js 库 + 最小 schema。 */
 export async function openDialectSqlite(): Promise<DialectDatabase> {
-  const SQL = await initSqlJs()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
-    options: { sqlJsDatabase: new SQL.Database() },
+    driver: 'better-sqlite3',
+    options: { sqlJsDatabase: createMemoryDatabase().native },
   })
   const db = root.grmDb
   await db.ready()

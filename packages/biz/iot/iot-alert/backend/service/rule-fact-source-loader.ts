@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 遥测事实 provider：`ThingModelTelemetryFactProvider` 的 TS 对应。
  *
@@ -13,7 +14,7 @@
  * 事实码，前端按作用对象过滤下拉时不需要再做口径转换。读取失败只降级为空集合
  * 并在 diagnostics 里如实报错，不让 `/catalog` 变成 500。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import { jsonTokenText, parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import type { RuleFactDefinition } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../rule-sql.ts'
@@ -26,7 +27,7 @@ import {
   type EventDefinition,
 } from './rule-catalog.ts'
 
-type CatalogDb = Pick<Db, 'query'>
+type CatalogDb = Pick<Db, 'query' | 'client'>
 type Row = Record<string, unknown>
 
 export interface ThingModelFactSnapshot {
@@ -71,18 +72,18 @@ export async function loadThingModelFacts(
     const tenantBinding = d.bindings()
     const tenantPredicate = tenantClause(tenantBinding, tenantId)
 
-    const modelRows = (await db.query<Row>(
+    const modelRows = (namedResultOf<Row>(await db.client().rawSql(
       `SELECT ${d.idColumn('n.id', 'node_id')}, ${d.jsonText('m.document')} AS document `
       + `FROM iot_node n `
       + `JOIN base_node_relation r ON r.from_node_id = n.id AND r.relation = 'MODEL' `
       + `JOIN iot_model_document m ON m.id = r.to_node_id `
       + `WHERE n.archived = FALSE AND ${tenantPredicate('n')}`,
       tenantBinding.bindings,
-    )).rows
+    ))).rows
 
     const componentBinding = d.bindings()
     const componentTenant = tenantClause(componentBinding, tenantId)
-    const componentRows = (await db.query<Row>(
+    const componentRows = (namedResultOf<Row>(await db.client().rawSql(
       `SELECT ${d.idColumn('n.id', 'node_id')}, c.component_key AS component_key, `
       + `c.instance_key AS instance_key, ${d.jsonText('m.document')} AS document `
       + `FROM iot_node n `
@@ -92,7 +93,7 @@ export async function loadThingModelFacts(
       + `JOIN iot_model_document m ON m.id = r.to_node_id `
       + `WHERE n.archived = FALSE AND ${componentTenant('n')}`,
       componentBinding.bindings,
-    )).rows
+    ))).rows
 
     // 私有能力与本体模型同处一个命名空间，必须先于组件前缀收集，但晚于本体模型：
     // 同名键由本体模型优先，避免一次现场微调静默覆盖已发布的物模型定义。
@@ -103,7 +104,7 @@ export async function loadThingModelFacts(
     try {
       const privateBinding = d.bindings()
       const privateTenant = tenantClause(privateBinding, tenantId)
-      privateRows = (await db.query<Row>(
+      privateRows = (namedResultOf<Row>(await db.client().rawSql(
         `SELECT ${d.idColumn('s.owner_id', 'owner_id')}, `
         + `${d.jsonText('s.private_model')} AS private_model `
         + `FROM iot_assembly_state s `
@@ -111,21 +112,21 @@ export async function loadThingModelFacts(
         + `WHERE n.archived = FALSE AND s.private_model IS NOT NULL AND ${privateTenant('n')} `
         + `ORDER BY s.owner_id LIMIT 2000`,
         privateBinding.bindings,
-      )).rows
+      ))).rows
     } catch (error) {
       privateModelError = error instanceof Error ? error.message : String(error)
     }
 
     const observedBinding = d.bindings()
     const observedTenant = tenantClause(observedBinding, tenantId)
-    const observedRows = (await db.query<Row>(
+    const observedRows = (namedResultOf<Row>(await db.client().rawSql(
       `SELECT ${d.idColumn('l.device_node_id', 'device_node_id')}, `
       + `l.identifier AS identifier, ${d.jsonText('l.value')} AS value `
       + `FROM iot_aggregate_latest l `
       + `JOIN iot_node n ON n.id = l.device_node_id `
       + `WHERE ${observedTenant('n')}`,
       observedBinding.bindings,
-    )).rows
+    ))).rows
 
     const byCode = new Map<string, RuleFactDefinition>()
     const eventDefinitions = new Map<string, EventDefinition>()

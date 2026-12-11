@@ -38,7 +38,7 @@
  * 后静态」，同名会互相盖 —— 所以这里用 `MailTemplateRecord` / `MailAccountRecord` /
  * `MailLogRecord`，三份互不干扰。
  */
-import { registerDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { registerDescriptors, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `system_mail_template`（14 列）里本包要的 5 列。
@@ -79,7 +79,7 @@ export const MailAccountRecord: ModelDescriptor = {
  *
  * 两个 NOT NULL 列是 `id` 与 `create_time`（实测 `information_schema`），其余 18 列
  * 全可空。可空位在这里显式标出来：写侧 `undefined` 是「这次不动这一列」，`null` 是
- * 「写 NULL」—— 两者的区分是本仓既有纪律（见 `grm-db` 的 `save/one.ts` 文件头），
+ * 「写 NULL」—— 两者的区分是本仓既有纪律（见 `tgm-ext` 的 `save/one.ts` 文件头），
  * 而本条端点要写的是**显式 null**（`send_exception = null`、`cc_mails = '[]'`）。
  */
 export const MailLogRecord: ModelDescriptor = {

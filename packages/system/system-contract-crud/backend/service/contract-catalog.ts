@@ -1,6 +1,6 @@
 /**
  * 契约**目录**：把「库里的 `lowcode_runtime_contract` 契约 + 真表结构」一次性投影成
- * 运行期要用的 {@link ContractCrudSpec} 表，并顺手把每张表的**描述符**登记进 `grm-db`。
+ * 运行期要用的 {@link ContractCrudSpec} 表，并顺手把每张表的**描述符**登记进 `tgm-ext`。
  *
  * ## 为什么要有「一次全量、同步可得」的目录
  *
@@ -16,7 +16,7 @@
  * ## 描述符名为什么带 `Contract` 前缀
  *
  * 本包给每张表登记一份描述符（`db.useDescriptors()`），读走 `db.pages()`、写走
- * `db.inserts()` —— 三条端口都只读描述符、不建模型（理由见 `grm-db/backend/model.ts`）。
+ * `db.inserts()` —— 三条端口都只读描述符、不建模型（理由见 `tgm-ext/backend/model.ts`）。
  *
  * 名字**不能**直接用契约的 `className`：`IotProtocol` / `IotThingModel` /
  * `IotDriverBinding` / `IotThingBinding` 四张表已经有**静态**实体声明
@@ -28,7 +28,7 @@
  * 带前缀之后两套并存、互不影响，而「哪份描述符属于谁」在错误文案里也一眼可辨。
  */
 
-import type { Db, ModelDescriptor, DescriptorColumn } from '@zjarlin/grm-db/backend'
+import type { Db, ModelDescriptor, DescriptorColumn } from '@zjarlin/tgm-ext/backend'
 import {
   grmContractSource,
   loadContractOperations,
@@ -46,7 +46,7 @@ import type { ContractFormSpec } from '../model/contract-form.ts'
 import { associationDescriptors } from '../model/declaration.ts'
 
 /**
- * 本包在 `grm-db` 里登记描述符的 owner（`db.useDescriptors()` 的整组替换单位）。
+ * 本包在 `tgm-ext` 里登记描述符的 owner（`db.useDescriptors()` 的整组替换单位）。
  *
  * 与包名一致：同一个 owner 再登记是**整组替换**，卸载时整组摘除 —— 于是「重新加载
  * 契约」不会留下上一轮的表名。
@@ -60,7 +60,7 @@ export const CONTRACT_CRUD_DESCRIPTOR_OWNER = 'system-contract-crud'
  * 其余所有契约读都走 `system-api` 的 `grmContractSource()`（按模型名读，不认表名），
  * 所以这里写死一个表名不会变成第二处「表名真相」——它是唯一一处，而且只在这一条探测里出现。
  *
- * 派生不出来的原因：模型名 → 表名要过 `grm-db` 的命名策略（`SystemConfig` 那类有例外），
+ * 派生不出来的原因：模型名 → 表名要过 `tgm-ext` 的命名策略（`SystemConfig` 那类有例外），
  * 而本包不持有那个策略实例；`db.modelNamed(name)` 也拿不到表名（`AnyModel` 没暴露）。
  */
 const CONTRACT_TABLE = 'lowcode_runtime_contract'
@@ -177,7 +177,7 @@ export async function loadContractCrudCatalog(
   // 关联目标表的描述符**必须**一起登记：读侧 `associationViewsOf()` 走的是
   // `db.selects('ContractViewIotDevice', …)`，而 `selects()` 只认已登记的描述符。
   // 少了这一步，任何带 `fetchPaths` 的读都会抛
-  // `grm-db: 模型 "ContractViewIotDevice" 没有对应的描述符`（`iotFaultAlarm` /
+  // `tgm-ext: 模型 "ContractViewIotDevice" 没有对应的描述符`（`iotFaultAlarm` /
   // `iotDeviceCommandLog` / `iotThingBinding` / `mailLog` / `mailTemplate` /
   // `iotAlertConfig` 六条基址全部 500）。
   //
@@ -242,7 +242,7 @@ function textValueOf(value: unknown): string | null {
   return text === '' ? null : text
 }
 
-/** 规格 → `grm-db` 的描述符（只含**契约里声明过**的那些列）。 */
+/** 规格 → `tgm-ext` 的描述符（只含**契约里声明过**的那些列）。 */
 export function descriptorOf(
   spec: ContractCrudSpec,
   columns: readonly TableColumn[],
@@ -287,9 +287,9 @@ export function descriptorOf(
  *
  * | 库侧 | 描述符 | 为什么 |
  * | --- | --- | --- |
- * | `timestamp*` / `date` | `varchar` | 描述符没有时间类型（见 `grm-db` 的 `DescriptorColumnType`）。落 `varchar` 之后两种方言都交**原文**，读侧再按契约类型序列化 —— 与静态实体把 `create_time` 声明成 `varchar` 是同一条口径。 |
+ * | `timestamp*` / `date` | `varchar` | 描述符没有时间类型（见 `tgm-ext` 的 `DescriptorColumnType`）。落 `varchar` 之后两种方言都交**原文**，读侧再按契约类型序列化 —— 与静态实体把 `create_time` 声明成 `varchar` 是同一条口径。 |
  * | `jsonb` / `json` | `varchar` | 同 `iot-device` 的 `IotThingModel.*_spec`：`simple-json` 会在写出前 `JSON.stringify`，而这 18 个模型的契约要的是「原样交给调用方」。 |
- * | `numeric` | `double precision` | `numeric` 在本仓静态实体里根本不存在，`grm-db` 的 `basePropOf()` 对它显式抛错（`prop.num` 需要精度位，描述符没有位置存）。 |
+ * | `numeric` | `double precision` | `numeric` 在本仓静态实体里根本不存在，`tgm-ext` 的 `basePropOf()` 对它显式抛错（`prop.num` 需要精度位，描述符没有位置存）。 |
  *
  * `bigint` 保持 `bigint`：投影会自动 `cast(… as text)`，19 位编号不丢精度。
  */

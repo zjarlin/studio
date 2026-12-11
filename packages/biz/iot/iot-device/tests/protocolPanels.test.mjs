@@ -37,9 +37,10 @@ const option = (name, extra = {}) => ({
 test('协议名归一：目录 driverId、大小写、下划线都收敛到库里的规范名', () => {
   assert.equal(panelProtocolOf('plc4x:modbus-tcp'), 'modbus-tcp')
   assert.equal(panelProtocolOf('MODBUS_TCP'), 'modbus-tcp')
-  // `s7` 是 PLC4X 的别名，库里叫 `siemens-s7`：面板查表必须按规范名。
-  assert.equal(panelProtocolOf('s7'), 'siemens-s7')
-  assert.equal(panelProtocolOf('plc4x:s7'), 'siemens-s7')
+  // `s7` / `siemens-s7` 都是合并前的旧写法：面板查表必须落到唯一的规范名。
+  assert.equal(panelProtocolOf('s7'), 'siemens-s7-200smart')
+  assert.equal(panelProtocolOf('plc4x:s7'), 'siemens-s7-200smart')
+  assert.equal(panelProtocolOf('siemens-s7'), 'siemens-s7-200smart')
   assert.equal(panelOf('s7')?.rows.length, 2)
 })
 
@@ -47,7 +48,6 @@ test('每种有专属表单的协议都能查到摆放；其它协议回落到�
   for (const code of [
     'modbus-tcp',
     'modbus-rtu-over-tcp',
-    'siemens-s7',
     'siemens-s7-200smart',
     'melsec-mc-tcp',
     'melsec-mc-ascii-udp',
@@ -63,7 +63,7 @@ test('每种有专属表单的协议都能查到摆放；其它协议回落到�
 })
 
 test('契约没声明的字段不渲染（布局不能创造字段）', () => {
-  const panel = panelOf('siemens-s7')
+  const panel = panelOf('siemens-s7-200smart')
   // 只给 rack，不给 slot / pdu-size：面板里摆过它们，但没有声明就得消失。
   const rows = renderPanel(panel, [option('rack')], false)
   const names = rows.flatMap((row) => row.options.map((item) => item.name))

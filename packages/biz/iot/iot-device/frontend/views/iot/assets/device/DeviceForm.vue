@@ -67,14 +67,14 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, nextTick } from 'vue'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import { useI18n } from '@zjarlin/i18n/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { useWindowSize } from '@vueuse/core'
-import { UploadImg } from '@ui-kit/components/upload-file'
-import AMap from '@ui-kit/components/map/Map.vue'
+import { UploadImg } from '@zjarlin/ui-uploader/upload-file'
+import AMap from '@zjarlin/ui-map-picker/map/Map.vue'
 import {
     IOT_DEVICE_SERVICE_TOKEN,
     type EntityId,

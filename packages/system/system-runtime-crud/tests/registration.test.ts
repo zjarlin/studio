@@ -112,7 +112,7 @@ afterEach(async () => {
 
 /** 从真库拿一张表的内部省结果（草案与校验共用同一个入口）。 */
 async function schemaOf(table: string) {
-  const { tableSchemaOf } = await import('@zjarlin/grm-db/backend')
+  const { tableSchemaOf } = await import('@zjarlin/tgm-ext/backend')
   return await tableSchemaOf(db.db.connection(), table)
 }
 
@@ -638,7 +638,7 @@ describe('登记校验：坏登记在**登记期**就被拒', () => {
     const schema = await schemaOf('generated_record')
     // SQLite 的自增列**接受**显式值，所以它只有 `warning`（`generate-on-generated`），
     // 不是 error —— 这一位在 PostgreSQL 的 `GENERATED ALWAYS` 上才是 error。
-    // 两个方言的这一处差别由 `generatedAlways` 表达，`grm-db` 的
+    // 两个方言的这一处差别由 `generatedAlways` 表达，`tgm-ext` 的
     // `tests/introspect.test.ts` 各钉一遍。
     expect(registrationProblemsOf(definition, schema)).toContainEqual(
       expect.objectContaining({ code: 'generate-on-generated', severity: 'warning', column: 'id' }),

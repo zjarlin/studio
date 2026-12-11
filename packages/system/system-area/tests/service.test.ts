@@ -1,6 +1,6 @@
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import {
   AreaController,
@@ -11,7 +11,7 @@ import {
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import { type RouteApp } from '@zjarlin/platform-http/backend'
 import { Area } from '@zjarlin/entity-model/backend'
-import { Db, modelOfDescriptor, namingOverridesOfDescriptors, snakeCase, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { Db, modelOfDescriptor, namingOverridesOfDescriptors, snakeCase, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
 
 /**
@@ -51,11 +51,10 @@ CREATE TABLE system_area (
  * 例外清单里，所以这里给的是空覆盖 —— 与实际装配逐字同形。
  */
 async function openDb(): Promise<{ db: Db; dispose: () => Promise<void> }> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
       sqlJsDatabase: raw,
       naming: namingOverridesOfDescriptors([AREA_DESCRIPTOR]),

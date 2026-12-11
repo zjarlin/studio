@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 知识节点与关系。
  *
@@ -110,10 +111,10 @@ interface NodeQueryRow {
 async function nodeOf(core: Core, session: MemorySession, row: NodeQueryRow): Promise<MemoryNode> {
   const id = textOf(row.id)
   const b = core.sql.bindings()
-  const aliases = await session.query<{ readonly alias: unknown }>(
+  const aliases = namedResultOf<{ readonly alias: unknown }>(await session.sql.rawSql(
     core.sql.sql(`SELECT alias FROM memory_aliases WHERE node_id = ${b.add(id)} ORDER BY alias`),
     b.bindings,
-  )
+  ))
   return {
     id,
     title: textOf(row.title),
@@ -141,7 +142,7 @@ export async function getNode(
        FROM memory_nodes n
       WHERE ${visible} AND n.id = ${b.add(id)}`,
   )
-  const { rows } = await session.query<NodeQueryRow>(sql, b.bindings)
+  const { rows } = namedResultOf<NodeQueryRow>(await session.sql.rawSql(sql, b.bindings))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   return nodeOf(core, session, row)
@@ -165,10 +166,10 @@ export async function visibleIds(
   if (ids.length === 0) return []
   const b = core.sql.bindings()
   const list = b.list(ids)
-  const { rows } = await session.query<{ readonly id: unknown }>(
+  const { rows } = namedResultOf<{ readonly id: unknown }>(await session.sql.rawSql(
     core.sql.sql(visibilityClause(core, b, spaceId, list)),
     b.bindings,
-  )
+  ))
   return [...new Set(rows.map((row) => textOf(row.id)))].sort()
 }
 
@@ -200,13 +201,13 @@ export async function saveNode(
               updated_at = ${b.add(core.now())}, version = version + 1
         WHERE id = ${b.add(id)} AND version = ${b.add(value.version)}`,
     )
-    const changed = await session.query(sql, b.bindings)
+    const changed = namedResultOf(await session.sql.rawSql(sql, b.bindings))
     if (changed.rowCount === 0) throw staleRecord()
     const o = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(`UPDATE memory_ownership SET author_type = ${o.add(options.author)} WHERE node_id = ${o.add(id)}`),
       o.bindings,
-    )
+    ))
   } else {
     if (options.author !== 'source' && value.kind === 'SOURCE') {
       throw inputError('来源只能通过收件管线新增或修订')
@@ -215,46 +216,46 @@ export async function saveNode(
       throw inputError('来源只能通过收件管线新增或修订')
     }
     const b = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `INSERT INTO memory_nodes (id, title, kind, content, url, tags, updated_at)
          VALUES (${b.add(id)}, ${b.add(value.title)}, ${b.add(value.kind)}, ${b.add(value.content)},
                  ${b.add(value.url)}, ${b.add(JSON.stringify(value.tags))}, ${b.add(core.now())})`,
       ),
       b.bindings,
-    )
+    ))
     const o = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `INSERT INTO memory_ownership (node_id, space_id, created_by, author_type)
          VALUES (${o.add(id)}, ${o.add(options.spaceId)}, ${o.add(options.userId)}, ${o.add(options.author)})`,
       ),
       o.bindings,
-    )
+    ))
   }
   const a = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(`DELETE FROM memory_aliases WHERE node_id = ${a.add(id)}`),
     a.bindings,
-  )
+  ))
   for (const alias of value.aliases) {
     const item = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(`INSERT INTO memory_aliases (node_id, alias) VALUES (${item.add(id)}, ${item.add(alias)})`),
       item.bindings,
-    )
+    ))
   }
   const result = await getNode(core, session, options.spaceId, id)
   const revisionId = randomId()
   const r = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_revisions (id, node_id, version, draft, author_id, author_type, source_id, updated_at)
        VALUES (${r.add(revisionId)}, ${r.add(id)}, ${r.add(result.version)}, ${r.add(JSON.stringify({ ...value, version: result.version }))},
                ${r.add(options.userId)}, ${r.add(options.author)}, ${r.add(options.sourceId ?? null)}, ${r.add(core.now())})`,
     ),
     r.bindings,
-  )
+  ))
   /**
    * 模型整理的修订要记下「当时依据的是哪一版来源」。
    *
@@ -263,18 +264,18 @@ export async function saveNode(
    */
   if (options.sourceId !== undefined) {
     const sv = core.sql.bindings()
-    const source = await session.query<{ readonly version: unknown }>(
+    const source = namedResultOf<{ readonly version: unknown }>(await session.sql.rawSql(
       core.sql.sql(`SELECT version FROM memory_nodes WHERE id = ${sv.add(options.sourceId)}`),
       sv.bindings,
-    )
+    ))
     const linked = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `INSERT INTO memory_revision_sources (revision_id, source_id, source_version)
          VALUES (${linked.add(revisionId)}, ${linked.add(options.sourceId)}, ${linked.add(numberOf(source.rows[0]?.version))})`,
       ),
       linked.bindings,
-    )
+    ))
   }
   return result
 }
@@ -288,47 +289,47 @@ export async function deleteNode(
 ): Promise<void> {
   const space = await requireNodeSpace(core, session, tenantId, userId, id, true)
   const lock = core.sql.bindings()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(`SELECT id FROM memory_tasks WHERE id = ${lock.add(id)} ${core.sql.lock('update')}`),
     lock.bindings,
-  )
+  ))
   await getNode(core, session, space.id, id)
   const s = core.sql.bindings()
-  const source = await session.query<{ readonly n: unknown }>(
+  const source = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
     core.sql.sql(`SELECT COUNT(*) AS n FROM memory_sources WHERE id = ${s.add(id)}`),
     s.bindings,
-  )
+  ))
   if (numberOf(source.rows[0]?.n) > 0) {
     const u = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `UPDATE memory_sources SET status = 'deleted', ciphertext = ${u.add(new Uint8Array(0))}, updated_at = ${u.add(core.now())}
           WHERE id = ${u.add(id)}`,
       ),
       u.bindings,
-    )
+    ))
     const n = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `UPDATE memory_nodes SET content = '', title = '已删除来源', version = version + 1 WHERE id = ${n.add(id)}`,
       ),
       n.bindings,
-    )
+    ))
     const x = core.sql.bindings()
-    await session.query(core.sql.sql(`DELETE FROM memory_secrets WHERE source_id = ${x.add(id)}`), x.bindings)
+    namedResultOf(await session.sql.rawSql(core.sql.sql(`DELETE FROM memory_secrets WHERE source_id = ${x.add(id)}`), x.bindings))
     const t = core.sql.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       core.sql.sql(
         `UPDATE memory_tasks SET state = 'cancelled', lease = NULL, result = NULL WHERE id = ${t.add(id)}`,
       ),
       t.bindings,
-    )
+    ))
     const r = core.sql.bindings()
-    await session.query(core.sql.sql(`DELETE FROM memory_revisions WHERE node_id = ${r.add(id)}`), r.bindings)
+    namedResultOf(await session.sql.rawSql(core.sql.sql(`DELETE FROM memory_revisions WHERE node_id = ${r.add(id)}`), r.bindings))
     return
   }
   const d = core.sql.bindings()
-  await session.query(core.sql.sql(`DELETE FROM memory_nodes WHERE id = ${d.add(id)}`), d.bindings)
+  namedResultOf(await session.sql.rawSql(core.sql.sql(`DELETE FROM memory_nodes WHERE id = ${d.add(id)}`), d.bindings))
 }
 
 export async function links(
@@ -346,7 +347,7 @@ export async function links(
   const list = b.list(ids)
   const operator = internalOnly ? 'AND' : 'OR'
   const visibleSql = visibleClause(core, b, spaceId)
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT e.id, e.source, e.target, e.relation, e.evidence
          FROM memory_edges e
@@ -356,7 +357,7 @@ export async function links(
         ORDER BY e.id LIMIT 801`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({
     id: textOf(row.id),
     source: textOf(row.source),
@@ -377,22 +378,22 @@ export async function saveEdge(
   if (visible.length !== 2) throw missingRecord()
   const b = core.sql.bindings()
   const id = randomId()
-  await session.query(
+  namedResultOf(await session.sql.rawSql(
     core.sql.sql(
       `INSERT INTO memory_edges (id, source, target, relation, evidence)
        VALUES (${b.add(id)}, ${b.add(value.source)}, ${b.add(value.target)}, ${b.add(value.relation)}, ${b.add(value.evidence)})
        ON CONFLICT (source, target, relation) DO UPDATE SET evidence = excluded.evidence`,
     ),
     b.bindings,
-  )
+  ))
   const q = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT id, source, target, relation, evidence FROM memory_edges
         WHERE source = ${q.add(value.source)} AND target = ${q.add(value.target)} AND relation = ${q.add(value.relation)}`,
     ),
     q.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   return {
@@ -413,10 +414,10 @@ export async function deleteEdge(
 ): Promise<void> {
   requireId(id)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(`SELECT source, target FROM memory_edges WHERE id = ${b.add(id)}`),
     b.bindings,
-  )
+  ))
   const row = rows[0]
   if (row === undefined) throw missingRecord()
   const source = textOf(row.source)
@@ -424,7 +425,7 @@ export async function deleteEdge(
   const space = await requireNodeSpace(core, session, tenantId, userId, source, true)
   await getNode(core, session, space.id, target)
   const d = core.sql.bindings()
-  await session.query(core.sql.sql(`DELETE FROM memory_edges WHERE id = ${d.add(id)}`), d.bindings)
+  namedResultOf(await session.sql.rawSql(core.sql.sql(`DELETE FROM memory_edges WHERE id = ${d.add(id)}`), d.bindings))
 }
 
 export async function revisions(
@@ -442,13 +443,13 @@ export async function revisions(
 }>> {
   await getNode(core, session, spaceId, id)
   const b = core.sql.bindings()
-  const { rows } = await session.query<Record<string, unknown>>(
+  const { rows } = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT version, draft, author_id, author_type, source_id, updated_at
          FROM memory_revisions WHERE node_id = ${b.add(id)} ORDER BY version DESC LIMIT 100`,
     ),
     b.bindings,
-  )
+  ))
   return rows.map((row) => ({
     version: numberOf(row.version),
     draft: jsonOf<NodeDraft>(row.draft, { title: '' }),
@@ -504,14 +505,14 @@ export async function graphOf(
   const kind = search.kind ?? ''
   const c = core.sql.bindings()
   const where = searchConditions(core, c, spaceId, query, kind, overviewOnly).join(' AND ')
-  const count = await session.query<{ readonly n: unknown }>(
+  const count = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
     core.sql.sql(`SELECT COUNT(*) AS n FROM memory_nodes n WHERE ${where}`),
     c.bindings,
-  )
+  ))
   const q = core.sql.bindings()
   const conditions = searchConditions(core, q, spaceId, query, kind, overviewOnly)
   const limitSlot = q.add(limit)
-  const page = await session.query<NodeQueryRow>(
+  const page = namedResultOf<NodeQueryRow>(await session.sql.rawSql(
     core.sql.sql(
       `SELECT n.id, n.title, n.kind, ${core.sql.isSqlite ? 'substr(n.content, 1, 180)' : 'substring(n.content, 1, 180)'} AS content,
               n.url, n.tags, n.version, n.updated_at
@@ -519,7 +520,7 @@ export async function graphOf(
         ORDER BY n.updated_at DESC, n.id LIMIT ${limitSlot}`,
     ),
     q.bindings,
-  )
+  ))
   const nodes: MemoryNode[] = []
   for (const row of page.rows) nodes.push(await nodeOf(core, session, row))
   const nodeIds = nodes.map((node) => node.id)

@@ -1,20 +1,21 @@
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { RuntimeResource, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   registerDescriptors,
   type DbSession,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
-import { postgresDriver } from '@zjarlin/grm-db/postgres'
+} from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import {
   assertFixtureSchema,
   fixtureSchemaName,
   withFixtureSearchPath,
-} from '@zjarlin/grm-db/fixture-schema'
+} from '@zjarlin/tgm-ext/fixture-schema'
 
 /**
  * 运行时 CRUD 的用例夹具：一条**真的** ts-grm 连接 + 真 sql.js / 真 PostgreSQL。
@@ -40,9 +41,9 @@ import {
  * 2. 登记表的模型（`RuntimeResource`）与一个不参与被测逻辑的静态模型必须在
  *    `ready()` **之前**注册 —— `ready()` 会 `createGlobalFilterManager(entities())`
  *    建一次过滤器快照，而 `db.transaction()` 对「零模型」是显式抛错
- *    （`grm-db: 没有任何已注册模型，无法构造客户端`）；
+ *    （`tgm-ext: 没有任何已注册模型，无法构造客户端`）；
  * 3. `ready()` 必须在任何 `client()` / `transaction()` 之前，否则报
- *    `grm-db: 过滤器尚未初始化，装配层必须先 await db.ready()`；
+ *    `tgm-ext: 过滤器尚未初始化，装配层必须先 await db.ready()`；
  * 4. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条，其余静默丢弃；
  *    PostgreSQL 的 `query()` 也不接受一整个串里的多条语句（实测 `42601`）。
  *
@@ -109,6 +110,20 @@ CREATE TABLE datetime_record (
   happen_at TIMESTAMP,
   start_date DATE,
   start_time TIME,
+  PRIMARY KEY (id)
+);
+
+-- 关系过滤夹具：example_record 与一棵两个层级的树通过边表关联。
+-- 形状对齐生产 system_user_dept + system_dept：边表是复合主键、树表自关联。
+CREATE TABLE relation_edge (
+  record_id TEXT NOT NULL,
+  node_id INTEGER NOT NULL,
+  PRIMARY KEY (record_id, node_id)
+);
+
+CREATE TABLE relation_node (
+  id INTEGER NOT NULL,
+  parent_id INTEGER,
   PRIMARY KEY (id)
 );
 
@@ -208,7 +223,7 @@ function databaseOf(db: Db, dialect: 'postgres' | 'sqlite', dispose: () => Promi
  * 把判定写成「整串盲替换」就等于埋一颗「以后某个字面量带了问号就错位」的雷。
  * SQL 的单引号转义是 `''`，这里照它处理。
  *
- * 为什么不直接 import `@zjarlin/grm-db/shared` 的 `toDialectPlaceholders()`：
+ * 为什么不直接 import `@zjarlin/tgm-ext/shared` 的 `toDialectPlaceholders()`：
  * 那是个只按方言名分支的纯函数，而本包的目标是「夹具与被测代码用**同一条**连接」。
  * 连接自己已经声明了 `placeholder`（`'numbered' | 'positional'`），照它翻就是夹具与
  * 驱动同源；抄一份方言判断则要维护第二份「postgres 用 $n」的知识。
@@ -254,13 +269,12 @@ function numberedPlaceholders(sql: string): string {
  * 在第一次查库时按登记自己 `useDescriptors()`，那正是要验的行为。
  */
 export async function openRuntimeSqlite(): Promise<RuntimeDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors([REGISTRY_DESCRIPTOR]),
     },
   })
@@ -438,7 +452,7 @@ export async function openRuntimePostgres(url: string): Promise<RuntimeDatabase>
       PRIMARY KEY (id)
     )`,
     // 主键由库生成的那张表：PostgreSQL 走序列、sql.js 走 rowid。`returning`
-    // 一条语句覆盖两种方言（`grm-db/tests/returning.test.ts` 各跑一遍）。
+    // 一条语句覆盖两种方言（`tgm-ext/tests/returning.test.ts` 各跑一遍）。
     `DROP TABLE IF EXISTS generated_record`,
     `CREATE TABLE generated_record (
       id BIGSERIAL PRIMARY KEY,
@@ -608,6 +622,17 @@ export const EXAMPLE_RESOURCE = {
   },
   option: {
     title: '示例记录',
+    // 左树筛选：`?nodeId=1` 会展开 `relation_node` 的整棵子树，再经边表
+    // `relation_edge` 命中 `example_record` —— 与用户页按部门树筛人同形。
+    relationFilters: {
+      nodeId: {
+        type: 'long',
+        table: 'relation_edge',
+        column: 'node_id',
+        target: 'record_id',
+        tree: { table: 'relation_node', id: 'id', parent: 'parent_id' },
+      },
+    },
     column: [
       {
         prop: 'id',
@@ -724,7 +749,7 @@ export const TECH_COLUMN_RESOURCE = {
  * | SQLite | `RAISE(ABORT, …)` | `SQLITE_CONSTRAINT_TRIGGER` |
  *
  * 这两个码在修前给出**两个不同答案**（PG → 500，sqlite → 409），而 JVM 给的是
- * 第三个（400）。三个答案对应同一件事，见 `grm-db/backend/errors.ts` 的
+ * 第三个（400）。三个答案对应同一件事，见 `tgm-ext/backend/errors.ts` 的
  * `isTriggerGuardCode()`。
  */
 export const GUARDED_RESOURCE = {

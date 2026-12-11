@@ -1,8 +1,8 @@
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/grm-db/backend'
+import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/tgm-ext/backend'
 import { ApiController } from '@zjarlin/platform-http/backend'
 import { Area, grmModelOf } from '@zjarlin/entity-model/backend'
 import { AreaController, AreaService } from '../backend/index.ts'
@@ -54,12 +54,11 @@ afterEach(async () => {
  * 会红 —— 那正是它存在的理由（业务用例直接 `new`，看不见注入失败）。
  */
 async function harness(): Promise<{ readonly root: Context; readonly db: Db }> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   await root.plugin(InversifyBackend)
   const fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors([grmModelOf(Area)]) },
   })
   const db = root.grmDb as Db

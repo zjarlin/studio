@@ -14,10 +14,10 @@
  *
  * ## 入参的键是**模型属性名**（驼峰），不是列名
  *
- * 迁移到 `grm-db` 之后本文件收的是 `db.queries()` 返回的行，键就是端口的
+ * 迁移到 `tgm-ext` 之后本文件收的是 `db.queries()` 返回的行，键就是端口的
  * `properties`（`colorType` / `dictType` / `key`）。旧版按列名取值（`color_type`），
  * 理由是 TypeORM 的投影被显式 `AS 列名`；那一层投影已经删掉了 —— 列名由
- * `grm-db` 的命名策略给（`SystemConfig.key → config_key` 的唯一例外写在
+ * `tgm-ext` 的命名策略给（`SystemConfig.key → config_key` 的唯一例外写在
  * `entity-model/entities.ts` 的声明里）。所以这里一行 `row.color_type` 都不该再有：
  * 它会在两种方言上都静默取到 `undefined`，然后把 `colorType` 整个键吞掉。
  */
@@ -60,7 +60,7 @@ export function dateTimeText(value: unknown): string | null {
  * `Long` → 十进制字符串。
  *
  * 编号的精确性由**端口**保证，不在这里补：`db.queries()` 对描述符里声明成 `bigint`
- * 的属性自动投影成 `cast(<列> as text)`（`grm-db/backend/text.ts`）。为什么必须在
+ * 的属性自动投影成 `cast(<列> as text)`（`tgm-ext/backend/text.ts`）。为什么必须在
  * SQL 侧 cast 而不是读回来再转：`pg` 把 `int8` 交给 ts-grm 时会按 `INTEGER` 走
  * `parseInt`，sql.js 更早在自己那一层就把整数解析成 JS `number` —— 19 位雪花编号
  * （真库里有 `2080523674778288146`）超过 2^53，**在值离开数据库时**就已经舍入，

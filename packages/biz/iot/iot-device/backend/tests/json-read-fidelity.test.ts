@@ -32,7 +32,7 @@
  * 「未知键 / 文本字段 / `serviceSpec.value`」这一档 —— 那才是 JVM 走 `Object`
  * 通道、原文逐字还原的部分（真库对拍见台账第八十九轮）。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -41,7 +41,7 @@ import {
   namingOverridesOfDescriptors,
   splitModelsOfDescriptors,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import { GrmAssetReadService, graphNodeOf } from '../service/grm-asset-read.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 import '../model/asset-relations.ts'
@@ -155,11 +155,10 @@ interface Fixture {
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb

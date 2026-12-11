@@ -82,18 +82,18 @@ export class PostController extends ApiController {
 2. **`routeApp` 在构造函数里赋值，不写字段初始化器。** 求值顺序是 `super()` → 字段初始化 → 参数属性赋值，字段初始化阶段 `this.read` 还是 `undefined`。**唯一例外**：`routeApp` 是否挂载取决于宿主**可选端口**的 Controller，必须改成 getter（见下面第 5 条），否则会被 eager 实例化钉死在「端口还没绑」的那一刻。
 3. **服务用自己的类做 token，不复用页面的 `XxxService` 抽象类。** 页面的抽象类已被前端 HTTP 适配器 `@Single(XxxService)` 绑定；后端实现再绑同一个 token 会让 `get()` 报 `Ambiguous bindings`，而 `getAll()` 只是静默返回两个（失败点离得很远）。Koin 的 `@Single` 默认也是「类自身为 token」，语义一致。
 4. **可选构造参数必须标 `@unmanaged()`。** TypeScript 的可选参数仍计入 `constructor.length`，Inversify 会要求那一位也有注入元数据，缺了就在**桥接构造期**抛错——此时所有 `@Single` 都还没装配，整个宿主起不来。
-5. **宿主可选端口不要在构造期注入，改成调用期 `resolveService(token)`。** `InversifyBackend` 在**每次 `bindInstance` 之后**都 `publishDecoratedProviders()`，对每个已满足依赖的 `@Single` provider 直接 `container.get(实现)`；而它是单例，之后再绑什么都不重算。宿主的真实顺序是「`registerGrmModels()` 绑 `GRM_DB` → 认证若干绑定 → 最后绑可选端口」，于是 `@optionalInject(PORT) private readonly port?: X` 在**生产形态**上永远是 `undefined`：端点静默 404、构建全绿、日志干净。`@optionalInject` 只解决「缺绑定不抛 `BINDING_NOT_FOUND`」，不解决「绑晚了看不见」。
+5. **宿主可选端口不要在构造期注入，改成调用期 `getServiceOptional(token)`（或 `import { di } from '@zjarlin/cordis-ext/resolver'` 后的 `di.get(token, { optional: true })`，同一判据）。** `InversifyBackend` 在**每次 `bindInstance` 之后**都 `publishDecoratedProviders()`，对每个已满足依赖的 `@Single` provider 直接 `container.get(实现)`；而它是单例，之后再绑什么都不重算。宿主的真实顺序是「`registerGrmModels()` 绑 `GRM_DB` → 认证若干绑定 → 最后绑可选端口」，于是 `@optionalInject(PORT) private readonly port?: X` 在**生产形态**上永远是 `undefined`：端点静默 404、构建全绿、日志干净。`@optionalInject` 只解决「缺绑定不抛 `BINDING_NOT_FOUND`」，不解决「绑晚了看不见」。
 
    ```ts
    // ✅ 调用期现问容器；绑定顺序不再重要
    get available(): boolean { return this.deploymentOrUndefined() !== undefined }
-   private deploymentOrUndefined() { return resolveService(DEPLOYMENT) }
+   private deploymentOrUndefined() { return getServiceOptional(DEPLOYMENT) }
 
    // ❌ 构造期快照：宿主先绑 GRM_DB 时它被永久固化成 undefined
    constructor(@optionalInject(DEPLOYMENT) private readonly deployment?: Deployment) {}
    ```
 
-   沿用这个钩子的现成样板：`biz/database-settings` 的 `ConnectionSettingsService`（`available` 是 getter、端口调用期解析）与 `DatabaseSettingsController`（`routeApp` 是 getter）。判据用例在 `biz/database-settings/tests/connection-settings.test.ts`，它**刻意按宿主的绑定顺序**（先 `GRM_DB`、后部署端口）装配。
+   沿用这个钩子的现成样板：`common/infra/config-center` 的 `ConnectionSettingsService`（`available` 是 getter、端口调用期解析）与 `DatabaseConnectionController`（`routeApp` 是 getter）。判据用例在 `common/infra/config-center/tests/database-connection.test.ts`，它**刻意按宿主的绑定顺序**（先 `GRM_DB`、后部署端口）装配。
 
 **Controller 的构造参数类型写契约、token 仍写实现类。** 例：`constructor(@inject(AreaService) private readonly area: AreaApi)`。容器注入真实实现，用例可以传 stub 把路由层单独测完；若把类型也写成具体类，路由层测试就只能 `as unknown as` 强行绕过私有字段。
 
@@ -105,7 +105,7 @@ export class PostController extends ApiController {
 | ----------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `system/system-post`    | 读写拆两个 Service，Controller 串联 14 端点 + 3 条 `reserved`      | 通用 CRUD 形态、`@unmanaged()` 可选参数、Excel 未实现端点走 `reserved`                               |
 | `system/system-area`    | 一个 Service 承载五个端点，树/命令形状全在 `model/`                | 依赖方向能压到最简（Controller → Service → `GRM_DB`），无 `repository/` 也成立                       |
-| `biz/database-settings` | Controller → Service 单链，Service 自己 `@inject(GRM_DB)` 复核账号 | 宿主**可选端口**的唯一正确形态：`available` / `routeApp` 都是 getter，端口调用期解析（绑定顺序无关） |
+| `common/infra/config-center`（`backend/connection/`） | Controller → Service 单链，Service 自己 `@inject(GRM_DB)` 复核账号 | 宿主**可选端口**的唯一正确形态：`available` / `routeApp` 都是 getter，端口调用期解析（绑定顺序无关） |
 
 `system-area` 还多一条：Service 用 `@Single()` 登记后，**进程内端口**（业务插件读 `ctx.system.area`）与 **REST 路由**（`AreaController` 注入的同一个 token）拿到的是同一个单例。宿主里不许再写第二处 `new AreaService(db)`。
 
@@ -135,16 +135,16 @@ await applyCompiletimePlugins(root); // 排序 + shouldApply() 复核 + 逐个 a
 
 `GRM_DB`（ts-grm 的 `Db`）是**唯一**的库访问端口。`DB_CONNECTION` 这个 token
 **已不存在**（2026-12-05 随 TypeORM 整层删掉）。`@zjarlin/platform-db` 那一层
-**2026-12-06 已整包并入 `@zjarlin/grm-db`**：连接原语那一半进了 `system-database`
-与 `grm-db` 的驱动表，纯函数词表成了 `@zjarlin/grm-db/shared`，`save` 一族成了
-`@zjarlin/grm-db/backend` 的 `save/*`。`grep -rn 'typeorm' studio/packages backend-ts`
+**2026-12-06 已整包并入 `@zjarlin/tgm-ext`**：连接原语那一半进了 `@zjarlin/flyway-ts`
+与 `tgm-ext` 的驱动表，纯函数词表成了 `@zjarlin/tgm-ext/shared`，`save` 一族成了
+`@zjarlin/tgm-ext/backend` 的 `save/*`。`grep -rn 'typeorm' studio/packages backend-ts`
 零命中；`@zjarlin/platform-db` 现在只应出现在「它去哪了」这类历史说明里。
 
 `@zjarlin/ts-grm-ext` 是**唯一的例外**，而且是**临时**的：它是承接「TypeORM 形状
 的调用点」的垫片（`manager()` / `transaction()` / `repoOf().createQueryBuilder()` /
 `In()` / `affectedOf()`），本身只翻译属性名与方言占位符，真正的执行仍落到
 `GRM_DB`。存在理由是把「换 ORM」与「改写 200+ 处调用点」拆成两次独立风险 ——
-**新写的代码不要 import 它**，新增读写直接走 `grm-db` 的 `queries()` / `save/*`。
+**新写的代码不要 import 它**，新增读写直接走 `tgm-ext` 的 `queries()` / `save/*`。
 退役条件写在 `packages/common/infra-backend/ts-grm-ext/backend/index.ts` 的文件头
 （三条都满足时整包删除）。
 

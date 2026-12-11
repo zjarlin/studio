@@ -12,7 +12,7 @@
  * 本批只做 resolve planning，写投递回执（`insertDelivery`）与真正发送属后置批次。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import {
   exactIntegerTextAt,
   jsonTokenText,
@@ -27,7 +27,7 @@ import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import { NotifyRepository } from './notify-repository.ts'
 
-type NotifyResolveDb = Pick<Db, 'connection' | 'query'>
+type NotifyResolveDb = Pick<Db, 'connection' | 'query' | 'client'>
 
 /** 与 shared `NotifyPolicyService.resolve` 入参同形。 */
 export interface NotifyEvent {
@@ -218,7 +218,7 @@ export class NotifyResolveService {
     const d = this.dialect
     const b = d.bindings()
     // 绑定顺序必须与 SQL 文本一致：role_id 先出现，角色/用户租户谓词随后。
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       d.sql(
         `SELECT DISTINCT ${d.idColumn('u.id', 'user_id')} FROM system_user_role ur `
         + `JOIN system_users u ON u.id = ur.user_id JOIN system_role r ON r.id = ur.role_id `
@@ -228,7 +228,7 @@ export class NotifyResolveService {
         + `ORDER BY CAST(u.id AS TEXT)`,
       ),
       b.bindings,
-    )
+    ))
     return rows.map((row) => ({
       id: String(row.user_id),
       groupId: '',
@@ -275,10 +275,10 @@ export class NotifyResolveService {
       // `system_role` 没有 mobile/email 列；带覆盖值的 ROLE 到这里时只要
       // 校验角色归属，联系方式就是覆盖值本身。无覆盖值的 ROLE 在上游
       // 已展开成 USER，不会落到这一支。
-      const { rows } = await this.db.query<Record<string, unknown>>(
+      const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
         `SELECT ${d.idColumn('id', 'id')} FROM system_role WHERE ${where} LIMIT 1`,
         b.bindings,
-      )
+      ))
       if (rows.length === 0) return null
       return this.overrideOf(member, channel)
     }
@@ -287,10 +287,10 @@ export class NotifyResolveService {
     // `2080523674778288136` → `2080523674778288000`），发送器再用
     // `Number(recipient)` 定向时投给不存在的 id。必须走方言的精确文本列。
     const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : d.idColumn('id')
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       `SELECT ${column} AS contact FROM system_users WHERE ${where} LIMIT 1`,
       b.bindings,
-    )
+    ))
     if (rows.length === 0) return null
     const override = this.overrideOf(member, channel)
     if (override !== null) return override
@@ -328,10 +328,10 @@ export class NotifyResolveService {
       table = 'system_mail_template'
     }
     const b = d.bindings()
-    const { rows } = await this.db.query<Record<string, unknown>>(
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
       `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} LIMIT 1`,
       b.bindings,
-    )
+    ))
     return rows[0]?.content === null || rows[0]?.content === undefined ? fallback : String(rows[0].content)
   }
 }

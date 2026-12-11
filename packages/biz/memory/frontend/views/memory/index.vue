@@ -24,8 +24,8 @@ import {
   type SshApplyResult,
   type SshHost,
 } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@ui-kit/host'
-import { useVisibilityPolling } from '@zjarlin/ui-kit/composables/use-visibility-polling'
+import { useMessage } from '@zjarlin/ui-ports/host'
+import { useVisibilityPolling } from '@zjarlin/ui-foundation/vue/visibility-polling'
 import {
   DEFAULT_QUERY,
   MEMORY_TAB_LABELS,

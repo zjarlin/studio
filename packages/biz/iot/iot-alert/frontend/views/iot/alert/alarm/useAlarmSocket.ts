@@ -1,6 +1,6 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { ElNotification } from 'element-plus'
-import { getAccessToken, getTenantId, sessionRevision } from '@ui-kit/host'
+import { getAccessToken, getTenantId, sessionRevision } from '@zjarlin/system-auth/port'
 import { getSessionState } from '@zjarlin/system-auth/session'
 import {
   alarmCursorKey,

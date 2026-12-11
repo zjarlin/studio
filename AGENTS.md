@@ -113,7 +113,7 @@
 
 - `system/`：平台自身管理域（用户、角色、菜单、字典、租户、运行时 CRUD、实体注册），**与具体业务无关**；
 - `biz/`：**业务领域能力**（IoT、SCADA、告警、工单），只被需要它的宿主装配；
-- `common/`：**跨业务复用**的通用库（`ui-kit`、`cordis-ext`、`grm-db`、`tree-kit`、`layout`），
+- `common/`：**跨业务复用**的通用库（`ui-kit`、`cordis-ext`、`tgm-ext`、`tree-kit`、`layout`），
   **不得反向依赖 `biz/`**。
 - **禁止把业务实现下沉到 `system` / `common`**；与业务数据源无关的通用组件必须下沉 `packages/common/*`，
   **不得在宿主 `ui/` 与 Studio 各留一份**。

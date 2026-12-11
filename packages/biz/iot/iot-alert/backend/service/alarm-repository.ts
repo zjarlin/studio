@@ -18,7 +18,7 @@
  * 本类只留「契约推不出来的那几件事」（生命周期事件、回执、跨表状态流转）。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import type {
   AlarmLifecycleDetail,
   DeliveryReceiptView,
@@ -28,7 +28,7 @@ import type {
 import { emitAlarmEvent } from '../socket-event-bus.ts'
 import { alertSql, type AlertBindings, type AlertSql } from '../sql.ts'
 
-type AlarmDbConnection = Pick<Db, 'connection' | 'query' | 'transaction'>
+type AlarmDbConnection = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 type Row = Record<string, unknown>
 
 @Single()
@@ -43,12 +43,12 @@ export class AlarmRepository {
     const d = this.dialect
     const changed = await this.db.connection().transaction(async (session) => {
       const b = d.bindings()
-      const updated = await session.query(
+      const updated = namedResultOf(await session.sql.rawSql(
         `UPDATE iot_fault_alarm SET process_status='PROCESSED', process_description=${b.add(description)}, `
         + `process_time=${d.nowExpr()}, updater=${b.add(operatorId)}, `
         + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', id, b)}`,
         b.bindings,
-      )
+      ))
       if (updated.rowCount > 0) {
         await this.recordEvent(session, id, 'STATE_CHANGE', null, 'PROCESSED', operatorId, description)
       }
@@ -72,10 +72,10 @@ export class AlarmRepository {
   async markNotified(alarmId: string): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const result = await this.db.query(
+    const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_fault_alarm SET last_notified_at=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`),
       b.bindings,
-    )
+    ))
     return result.rowCount > 0
   }
 
@@ -90,7 +90,7 @@ export class AlarmRepository {
   async detail(alarmId: string, tenantId: string | null = null): Promise<AlarmLifecycleDetail> {
     const d = this.dialect
     const b = d.bindings()
-    const { rows } = await this.db.query<Row>(
+    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       // `recover_time` 是 `timestamp without time zone`，必须投影成 UTC 文本；
       // 其余生命周期列是 `TIMESTAMPTZ`，驱动给的是绝对时刻，保持原列即可。
       `SELECT ${d.idColumn('id', 'id')}, alarm_status, firing_since, clear_since, `
@@ -98,7 +98,7 @@ export class AlarmRepository {
       + `FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, b)}`
       + `${allowsNullTenantOf(tenantId, d, b)}`,
       b.bindings,
-    )
+    ))
     const row = rows[0]
     if (row === undefined) {
       return { alarmId, events: [], deliveries: [] }
@@ -106,20 +106,20 @@ export class AlarmRepository {
     // 从属表只在该告警对本访问租户可见后才查：事件表的 tenant_id 允许为空，
     // 不能拿它单独做守卫，否则会漏掉「行已隐藏但轨迹仍按 alarm_id 返回」。
     const eventBinding = d.bindings()
-    const eventRows = await this.db.query<Row>(
+    const eventRows = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('id', 'id')}, event_type, from_state, to_state, `
       + `${d.idColumn('actor_id', 'actor_id')}, note, occurred_at `
       + `FROM iot_alarm_lifecycle_event `
       + `WHERE ${d.idEquals('alarm_id', alarmId, eventBinding)} ORDER BY occurred_at, id`,
       eventBinding.bindings,
-    )
+    ))
     const deliveryBinding = d.bindings()
-    const deliveryRows = await this.db.query<Row>(
+    const deliveryRows = namedResultOf<Row>(await this.db.client().rawSql(
       `SELECT ${d.idColumn('id', 'id')}, event_id, channel, recipient, state, attempts, `
       + `sent_at, error, created_at FROM iot_notify_delivery `
       + `WHERE event_id = ${deliveryBinding.add(alarmId)} ORDER BY created_at, id`,
       deliveryBinding.bindings,
-    )
+    ))
     const events: LifecycleEventView[] = eventRows.rows.map((event) => ({
       id: String(event.id),
       eventType: String(event.event_type ?? ''),
@@ -188,11 +188,11 @@ export class AlarmRepository {
       const read = d.bindings()
       // 与 detail 同一条租户守卫：跨租户的告警按「不存在」处理，读和写都加，
       // 否则知道 id 的调用者仍能改别的租户的状态并写生命周期轨迹。
-      const before = await session.query<Row>(
+      const before = namedResultOf<Row>(await session.sql.rawSql(
         `SELECT alarm_status FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, read)}`
         + `${allowsNullTenantOf(tenantId, d, read)}`,
         read.bindings,
-      )
+      ))
       const current = before.rows[0]
       if (current === undefined) return false
       // 旧告警 alarm_status 可能为 NULL，按 ACTIVE 看待，仍允许确认/恢复。
@@ -206,12 +206,12 @@ export class AlarmRepository {
       const ack = state === 'ACKNOWLEDGED'
         ? `, ack_by=${b.add(operatorId)}, ack_at=${d.nowExpr()}`
         : ''
-      const updated = await session.query(
+      const updated = namedResultOf(await session.sql.rawSql(
         `UPDATE iot_fault_alarm SET alarm_status=${stateSlot}${ack}${extra}, `
         + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`
         + `${allowsNullTenantOf(tenantId, d, b)}`,
         b.bindings,
-      )
+      ))
       if (updated.rowCount > 0) {
         await this.recordEvent(session, alarmId, eventType, fromState, state, operatorId, null)
       }
@@ -227,7 +227,7 @@ export class AlarmRepository {
   }
 
   private async recordEvent(
-    session: { query: (text: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> },
+    session: { sql: { rawSql(text: string, params?: readonly unknown[]): Promise<readonly (readonly unknown[])[]> } },
     alarmId: string,
     eventType: string,
     fromState: string | null,
@@ -237,12 +237,12 @@ export class AlarmRepository {
   ): Promise<void> {
     const d = this.dialect
     const b = d.bindings()
-    await session.query(
+    namedResultOf(await session.sql.rawSql(
       `INSERT INTO iot_alarm_lifecycle_event(alarm_id,event_type,from_state,to_state,actor_id,note,occurred_at) `
       + `VALUES (${b.add(alarmId)},${b.add(eventType)},${b.add(fromState)},${b.add(toState)},${b.add(actorId)},`
       + `${b.add(note)},${d.nowExpr()})`,
       b.bindings,
-    )
+    ))
   }
 }
 

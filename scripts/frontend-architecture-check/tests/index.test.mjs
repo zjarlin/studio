@@ -43,7 +43,7 @@ test('功能包拥有宿主 token，容器只拥有解析器 token', () => {
   try {
     const dir = 'studio/packages/common/infra/cordis-ext'
     write(root, 'studio/packages/system/system-auth/shared/session.mjs', "export const HOST_AUTH = Symbol.for('host:auth')")
-    write(root, `${dir}/resolver.ts`, "// 示例：resolveService(HOST_AUTH)\nexport const key = Symbol.for('zjarlin.di.service-resolver')")
+    write(root, `${dir}/resolver.ts`, "// 示例：getServiceOptional(HOST_AUTH)\nexport const key = Symbol.for('zjarlin.di.service-resolver')")
     assert.deepEqual(checkHostTokenOwnership(root, { ts }), [])
 
     for (const source of [

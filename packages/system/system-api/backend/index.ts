@@ -112,7 +112,7 @@ export {
 //
 // `projection.ts`（`readRows` / `countRows` / `andCondition` / `applyOrder`）已删：
 // 它整套建立在 TypeORM 的 `SelectQueryBuilder` 上，而最后一个调用点
-// （`system-user` 的部门/角色/菜单读侧）在迁到 `grm-db` 的 `queries()` 时就没了。
+// （`system-user` 的部门/角色/菜单读侧）在迁到 `tgm-ext` 的 `queries()` 时就没了。
 // 留着它的唯一效果是让 `system-api` 继续依赖 `typeorm` 与 `entity-model` 的
 // `repoOf()` —— 一个没有任何调用方的 TypeORM 面。
 export {

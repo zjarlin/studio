@@ -1,7 +1,7 @@
 import {
   WorkspacePanelContribution,
   WorkspaceToolContribution
-} from '@zjarlin/ui-kit/components/high-level/detail-workspace-panel/registry.ts'
+} from '@zjarlin/ui-compose/detail-workspace-panel/registry'
 import type { PluginContext } from '@zjarlin/plugin-market/shared'
 import type { Component } from 'vue'
 

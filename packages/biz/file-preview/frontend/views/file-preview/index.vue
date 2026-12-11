@@ -37,7 +37,7 @@ import {
   type Renderer,
 } from '@zjarlin/file-preview-ui/shared'
 import { blobOf, formatBytes, extensionOf } from '../../viewers/contract.ts'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 import ViewerStage from './components/ViewerStage.vue'
 
 defineOptions({ name: 'FilePreviewWorkspace' })

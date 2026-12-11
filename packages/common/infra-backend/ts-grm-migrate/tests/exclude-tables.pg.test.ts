@@ -22,7 +22,7 @@ import { PostgresIntrospector } from '../backend/introspector/postgres.ts'
  *
  * ## 连库约定
  *
- * 与 `grm-db/tests/support/harness.ts` 同一个口径：本机 `pg-tst-252`
+ * 与 `tgm-ext/tests/support/harness.ts` 同一个口径：本机 `pg-tst-252`
  * （`127.0.0.1:55432`，`tst/tst`）。连不上就**跳过**而不是失败 ——
  * 本包的默认门禁（`bun test tests`）必须在没有库的机器上也是绿的，
  * 那是 CI 的第一道，不是「有库才跑」的那道。

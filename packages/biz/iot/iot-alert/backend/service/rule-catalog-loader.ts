@@ -1,3 +1,4 @@
+import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
  * 为规则目录填充动态事实与作用对象（产品/设备图节点）。
  *
@@ -8,13 +9,13 @@
  * - device 的 parentId 走 `base_node_relation` 的 PRODUCT 边；
  * - 各来源独立降级：失败只写 diagnostics，不让 `/catalog` 变成 500。
  */
-import type { Db } from '@zjarlin/grm-db/backend'
+import type { Db } from '@zjarlin/tgm-ext/backend'
 import type { RuleCatalogTarget, RuleFactCatalog } from '../../shared/index.ts'
 import type { RuleBindings, RuleSql } from '../rule-sql.ts'
 import { eventFactsOf, ruleFactCatalog } from './rule-catalog.ts'
 import { loadThingModelFacts, type ThingModelFactSnapshot } from './rule-fact-source-loader.ts'
 
-type CatalogDb = Pick<Db, 'connection' | 'query'>
+type CatalogDb = Pick<Db, 'connection' | 'query' | 'client'>
 type Row = Record<string, unknown>
 
 export async function loadRuleFactCatalog(
@@ -93,13 +94,13 @@ async function loadObservedEventDefinitions(
 ): Promise<ReadonlyMap<string, readonly string[]>> {
   const b = d.bindings()
   const tenant = tenantClause(b, tenantId)
-  const { rows } = await db.query<Row>(
+  const { rows } = namedResultOf<Row>(await db.client().rawSql(
     `SELECT DISTINCT ${d.idColumn('e.device_node_id', 'device_node_id')}, `
     + `e.interaction_key AS interaction_key FROM iot_observed_event e `
     + `JOIN iot_node n ON n.id = e.device_node_id `
     + `WHERE ${tenant('n')} ORDER BY e.interaction_key LIMIT 500`,
     b.bindings,
-  )
+  ))
   const byNode = new Map<string, string[]>()
   for (const row of rows) {
     const nodeId = nullableText(row.device_node_id)
@@ -121,7 +122,7 @@ async function loadTargets(
   const productBinding = d.bindings()
   const productType = productBinding.add('iot_product')
   const productTenant = tenantClause(productBinding, tenantId)
-  const productRows = await db.query<Row>(
+  const productRows = namedResultOf<Row>(await db.client().rawSql(
     `SELECT ${d.idColumn('n.id', 'id')}, `
     + `COALESCE(p.name, p.product_key, ${d.idColumn('p.id')}) AS name `
     + `FROM iot_node n `
@@ -130,12 +131,12 @@ async function loadTargets(
     + `AND ${productTenant('n')} `
     + `ORDER BY p.name LIMIT 500`,
     productBinding.bindings,
-  )
+  ))
 
   const deviceBinding = d.bindings()
   const deviceType = deviceBinding.add('iot_device')
   const deviceTenant = tenantClause(deviceBinding, tenantId)
-  const deviceRows = await db.query<Row>(
+  const deviceRows = namedResultOf<Row>(await db.client().rawSql(
     `SELECT ${d.idColumn('n.id', 'id')}, `
     + `COALESCE(d.name, d.device_key, ${d.idColumn('d.id')}) AS name, `
     + `${d.idColumn('pn.id', 'parent_id')} `
@@ -147,7 +148,7 @@ async function loadTargets(
     + `AND ${deviceTenant('n')} `
     + `ORDER BY d.name LIMIT 2000`,
     deviceBinding.bindings,
-  )
+  ))
 
   const products: RuleCatalogTarget[] = productRows.rows.map((row) => {
     const id = String(row.id ?? '')

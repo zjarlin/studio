@@ -21,6 +21,8 @@
   ],
   "peerDependencies": {
     "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/navigation": "workspace:*",
     "@zjarlin/scada-agent": "workspace:*",
     "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/scada-fbd": "workspace:*",
@@ -28,12 +30,22 @@
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/scada-symbols": "workspace:*",
     "@zjarlin/scada-widgets": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "^2.9.0",
     "leafer-ui": "2.3.4",
     "vue": "^3.5.0",
     "vue-i18n": "^11.4.26",
     "vue-router": "^5.6.1"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/system-auth": {
+      "optional": true
+    },
+    "@zjarlin/navigation": {
+      "optional": true
+    }
   }
 }

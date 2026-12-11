@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import {
   DictData,
   LowcodeRuntimeContract,
@@ -18,13 +18,14 @@ import {
   grmModelOf,
 } from '@zjarlin/entity-model/backend'
 import {
+
   Db,
   modelOfDescriptor,
   namingOverridesOfDescriptors,
   registerDescriptors,
   type DbSession,
   type ModelDescriptor,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 
 /**
  * `system/message` 三份用例共用的**真 sql.js** 夹具 —— 连的是 ts-grm。
@@ -242,14 +243,13 @@ export interface MessageDatabase {
  * 5. 建表语句**逐条**执行：sql.js 的 `prepare()` 只执行串里的第一条。
  */
 export async function openMessageSqlite(): Promise<MessageDatabase> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase()
   const root = new Context()
   const descriptions = DESCRIPTORS
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(descriptions),
     },
   })

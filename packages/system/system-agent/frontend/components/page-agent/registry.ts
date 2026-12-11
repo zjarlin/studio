@@ -22,7 +22,7 @@ export interface PageAgentOptions {
  * 它同时是**容器里的单值端口**：`createPageAgentRegistry()` 产出的实例由
  * `system-agent` 的布局插件 `ctx.di.bindInstance` 绑进唯一容器，于是
  * - 页面里的 `usePageAgent`（可能在深层的 RouterView / KeepAlive 子树）按容器读，
- *   形状与 `@ui-kit/host/*` 那批端口一致，不需要「祖先组件恰好是壳」这一隐式前提；
+ *   形状与 `@zjarlin/ui-ports/host/*` 那批端口一致，不需要「祖先组件恰好是壳」这一隐式前提；
  * - 无 Cordis 的夹具 / 探针仍可用 `providePageAgent()` 在局部作用域覆盖（同一 token）。
  *
  * 绑定在容器而不是「壳组件的作用域」是有意的：壳属于 common，不能反向依赖 system，

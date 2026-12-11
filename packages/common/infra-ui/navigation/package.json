@@ -1,0 +1,64 @@
+{
+  "name": "@zjarlin/navigation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "菜单目录、访问态、路由规格、菜单事件、宿主路由端口与路由兜底页。",
+  "exports": {
+    ".": "./frontend/index.ts",
+    "./access": "./frontend/access.ts",
+    "./catalog.mjs": "./frontend/catalog.mjs",
+    "./defaults.mjs": "./frontend/defaults.mjs",
+    "./events": "./frontend/events.ts",
+    "./menu-routes.mjs": "./frontend/menu-routes.mjs",
+    "./resource-menus.mjs": "./frontend/resource-menus.mjs",
+    "./route-refresh.mjs": "./frontend/route-refresh.mjs",
+    "./router": "./frontend/router.ts",
+    "./plugin-menus": "./frontend/plugin-menus.ts",
+    "./RouteFallback.vue": "./frontend/components/route-fallback/RouteFallback.vue",
+    "./shared/router": "./shared/router.ts",
+    "./shared/plugin-menus": "./shared/plugin-menus.ts",
+    "./frontend/*": "./frontend/*",
+    "./package.json": "./package.json",
+    "./menu": "./frontend/components/navigation-menu/index.ts",
+    "./menu/*": "./frontend/components/navigation-menu/*",
+    "./NavigationMenu.vue": "./frontend/components/navigation-menu/NavigationMenu.vue",
+    "./MenuSearch.vue": "./frontend/components/navigation-menu/MenuSearch.vue"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "node --test 'tests/**/*.test.mjs' && bun test tests/access.test.ts"
+  },
+  "peerDependencies": {
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0",
+    "vue-router": "^5.6.1"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    }
+  }
+}

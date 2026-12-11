@@ -7,7 +7,7 @@
  * 这里用只实现 `queries()` 的假数据库把调用次数钉成断言。
  */
 import { describe, expect, test } from 'bun:test'
-import type { Db, FieldFilter, QueryPort } from '@zjarlin/grm-db/backend'
+import type { Db, FieldFilter, QueryPort } from '@zjarlin/tgm-ext/backend'
 import {
   ContractCatalogHolder,
   ContractFormService,

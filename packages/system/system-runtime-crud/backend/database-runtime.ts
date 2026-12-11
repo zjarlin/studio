@@ -18,16 +18,16 @@
  *
  * | 关注点 | 谁负责 |
  * | --- | --- |
- * | 标识符引号 | `grm-db` 的 `DbStrategy.keywordStrategy`（来自连接，不复制判定表） |
- * | 占位符风格（`?` / `$n`） | `grm-db` 的 `PlaceholderStyle`（同上） |
- * | `bigint` 的 `cast(… as text)` | `grm-db` 的 `projectionOfDescriptor()`（按描述符的类型推） |
- * | 分页 / 计数 / 排序 | `grm-db` 的 `PagePort` |
- * | 写后读回 | `grm-db` 的 `InsertPort.returning()` / `UpdatePort.returning()` |
+ * | 标识符引号 | `tgm-ext` 的 `DbStrategy.keywordStrategy`（来自连接，不复制判定表） |
+ * | 占位符风格（`?` / `$n`） | `tgm-ext` 的 `PlaceholderStyle`（同上） |
+ * | `bigint` 的 `cast(… as text)` | `tgm-ext` 的 `projectionOfDescriptor()`（按描述符的类型推） |
+ * | 分页 / 计数 / 排序 | `tgm-ext` 的 `PagePort` |
+ * | 写后读回 | `tgm-ext` 的 `InsertPort.returning()` / `UpdatePort.returning()` |
  *
  * ## 逐条实测（`okm252`，Bun 1.4.2，sql.js 1.17 / SQLite 3.54.1，PostgreSQL 15.19）
  *
  * 1. **`RETURNING` 两种方言都支持**：`insert … returning cast(id as text) as "id"`
- *    在 sql.js 与 PostgreSQL 上都回 `[{"id":"3"}]`（`grm-db/tests/returning.test.ts`
+ *    在 sql.js 与 PostgreSQL 上都回 `[{"id":"3"}]`（`tgm-ext/tests/returning.test.ts`
  *    两个 describe 各跑一遍）。迁移前「PostgreSQL 走 `.returning()`、sql.js 读
  *    `last_insert_rowid()`」的两条分支是 **TypeORM 按驱动类型拦掉 sql.js 的**
  *    （`InsertQueryBuilder.returning()` 抛 `OUTPUT or RETURNING clause only supported by …`），
@@ -43,21 +43,21 @@
  *    PostgreSQL 侧驱动仍按列类型交回 `Date`，由 {@link dateTimeOf} / {@link dateOf} /
  *    {@link timeOf} 归一 —— 两个方言同一个出口。
  * 5. **`LIKE` 要显式 `ESCAPE '\'`**：SQLite 的 `LIKE` **没有**默认转义符，PostgreSQL
- *    的默认是反斜杠。`grm-db` 的 `renderTableFilters()` 补的就是这一句。
+ *    的默认是反斜杠。`tgm-ext` 的 `renderTableFilters()` 补的就是这一句。
  * 6. **`LIKE` 不能直接作用在 `timestamp` 列上**：PostgreSQL 报
  *    `operator does not exist: timestamp without time zone ~~* text`（实测）。
- *    所以 `contains` 判据在 `grm-db` 里**一律** `cast(列 as text)` —— 一条规则覆盖
+ *    所以 `contains` 判据在 `tgm-ext` 里**一律** `cast(列 as text)` —— 一条规则覆盖
  *    两种列，就不存在「哪一列该 cast」这份第二处维护的清单。
  * 7. **比较参数不需要 CAST**：`t.serial = $1` 传字符串在两种方言上都命中
  *    （PostgreSQL 按列类型推断参数类型，SQLite 按列的亲和性转换）。
  * 8. **排序必须带表名限定**：不带时 `order by "revision"` 解析到投影别名
- *    （cast 后的文本），`99` 会排在 `105` 前面（`grm-db/tests/page.test.ts` 有断言）。
+ *    （cast 后的文本），`99` 会排在 `105` 前面（`tgm-ext/tests/page.test.ts` 有断言）。
  *    `PagePort` 内部已经限定，本文件只管给出属性名。
  * 9. **事务内的唯一冲突会被翻译成 `DatabaseConflictError`**：`db.transaction()`
  *    在边界上做一次 `classifyDatabaseError()`，于是上层看到的是没有 `code` 的错误。
  *    `classifyDbWriteFailure()`（`platform-db` 那份）不认 `cause`，判成 `rejected`
- *    → 405/500。这里改用 `grm-db` 的 `classifyDbWriteFailureOf()`，它先看领域类型
- *    再看 `cause`（实测三种情形见 `grm-db/.probe/err-classify.ts`）。
+ *    → 405/500。这里改用 `tgm-ext` 的 `classifyDbWriteFailureOf()`，它先看领域类型
+ *    再看 `cause`（实测三种情形见 `tgm-ext/.probe/err-classify.ts`）。
  *
  * ## 权限 / 租户 / 白名单口径一条没动
  *
@@ -66,11 +66,11 @@
  * 逐条仍在 {@link RuntimeCrud} 的方法体里。
  */
 import { inject, optionalInject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB } from '@zjarlin/grm-db/backend'
+import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import {
-  dateText as dateTextOf,
-  dateTimeText as dateTimeTextOf,
-  timeText as timeTextOf,
+  dateText,
+  dateTimeText,
+  timeText,
 } from '@zjarlin/date-kit/shared'
 import { hasJsonDirectives, isJsonObject, parseJsonText, stripJsonDirectives } from '@zjarlin/json-kit/shared'
 import { trimmedOrNull } from '@zjarlin/scalar-kit/shared'
@@ -85,14 +85,14 @@ import {
   type ModelDescriptor,
   type PageOrder,
   type TableFilter,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   avueRenderTypeOf,
   dbFieldTypeOf,
   isDbFieldType,
   isDbIdentifier,
   type DbFieldType,
-} from '@zjarlin/grm-db/shared'
+} from '@zjarlin/tgm-ext/shared'
 import { isPlatformError, platformError, userIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
@@ -169,6 +169,7 @@ export type RuntimeCrudDbConnection = Pick<
   | 'transaction'
   | 'pages'
   | 'pagesIn'
+  | 'selects'
   | 'queries'
   | 'queriesIn'
   | 'inserts'
@@ -436,6 +437,40 @@ interface RuntimeResourceDefinition {
   readonly menu: RuntimeResourceMenu
   readonly fields: readonly RuntimeField[]
   readonly option: Record<string, unknown>
+}
+
+/**
+ * 登记里的**关系过滤**（`option.relationFilters`）。
+ *
+ * 典型来源是「左树 + 右表」：用户列表按部门树筛选，而部门不在 `system_users`
+ * 上，而在多对多边表 `system_user_dept` 里。把这条关系写在元数据里，`page()`
+ * 就能把 `?deptId=101` 翻成一条 `exists` 条件 —— 页面不再为某张表写死一个
+ * 查询端点，运行期 CRUD 也不需要认识「用户」或「部门」。
+ *
+ * 三个名字都是**物理表名 / 列名**，不是模型属性：元数据是登记人填的 JSON，
+ * 而模型属性名只有描述符知道。本类会按它们建一份临时描述符，再交给
+ * `tgm-ext` 的 `related` 条件渲染 —— 引号、方言差异都不在这里重写。
+ */
+interface RuntimeRelationFilter {
+  /** 边表两列与树节点 id 的类型；缺省跟本资源主键一致。 */
+  readonly type?: DbFieldType
+  /** 关系边表（例如 `system_user_dept`）。 */
+  readonly table: string
+  /** 边表上**被筛选**的列（例如 `dept_id`）。 */
+  readonly column: string
+  /** 边表上指向本资源主键的列（例如 `user_id`）。 */
+  readonly target: string
+  /**
+   * 可选：筛选值是树节点，需要先展开整棵子树。
+   *
+   * 用户页点「研发部」时，JVM 会把子孙部门一起带上；没有这一位，
+   * 只筛当前部门会让「父部门下明明有人却查不到」变成静默的行为退化。
+   */
+  readonly tree?: {
+    readonly table: string
+    readonly id: string
+    readonly parent: string
+  }
 }
 
 export interface RuntimeResourceMenu {
@@ -844,7 +879,13 @@ export class RuntimeCrud implements RuntimeCrudApi {
       !QUERY_DIRECTIVES.has(key) && !key.startsWith('$'))
     const conditions: TableFilter[] = []
     appendTenant(resource, context, conditions)
+    const relations = relationFiltersOf(resource)
     for (const [key, raw] of filters) {
+      const relation = relations.get(key)
+      if (relation !== undefined) {
+        conditions.push(await this.relationConditionOf(resource, relation, key, raw))
+        continue
+      }
       appendFilter(resource, conditions, key, raw)
     }
     /**
@@ -894,7 +935,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
         /**
          * 计数与列表在**同一个事务**里各发一条 —— 与迁移前的 TypeORM 实现逐字对齐。
          *
-         * 不合并成一条语句的理由见 `grm-db/backend/page.ts` 文件头：`READ COMMITTED` 下
+         * 不合并成一条语句的理由见 `tgm-ext/backend/page.ts` 文件头：`READ COMMITTED` 下
          * 同一事务的两条语句仍各取一次快照，所以「一个事务」给的是「同一个库 + 同一条
          * 连接」，不是「同一瞬间」。调用方要的正是前者。
          *
@@ -1226,6 +1267,81 @@ export class RuntimeCrud implements RuntimeCrudApi {
    * 每次都新建。所以这里用**结构相等**：把上一份与新那份逐键比。
    * 结构比较的代价是每列比一次，比「每请求换一次描述符」便宜得多。
    */
+  /**
+   * 把一条 `option.relationFilters` 翻成 `exists` 条件。
+   *
+   * 边表与树表都**没有**自己的资源登记（它们是复合主键边表 / 辅助树），所以这里
+   * 按物理列建一份临时描述符，并复用 `tgm-ext` 的 `related` 渲染。好处是
+   * 「本表列怎么引号」「边表列怎么引号」「主键参数怎么绑定」都只有一份。
+   */
+  private async relationConditionOf(
+    resource: RuntimeResourceDefinition,
+    relation: RuntimeRelationFilter,
+    key: string,
+    raw: string,
+  ): Promise<TableFilter> {
+    const type = relation.type ?? resource.idField.type
+    const values = relationValuesOf(raw, key, type)
+    const expanded = relation.tree === undefined
+      ? values
+      : await this.expandRelationTree(type, relation.tree, values)
+    const edgeName = relationDescriptorName(relation.table, 'edge')
+    this.ensureRelationDescriptor(edgeName, relationDescriptorOf(
+      edgeName,
+      relation.table,
+      type,
+      [['target', relation.target], ['source', relation.column]],
+    ))
+    return {
+      kind: 'related',
+      relation: {
+        model: edgeName,
+        conditions: [{ kind: 'oneOf', property: 'source', values: [...expanded] }],
+        targetProperty: 'target',
+      },
+      property: resource.id,
+    }
+  }
+
+  /** 树节点 → 自身 + 全部子孙。逐层 `parent in (frontier)`，与 JVM 的递归口径一致。 */
+  private async expandRelationTree(
+    type: DbFieldType,
+    tree: NonNullable<RuntimeRelationFilter['tree']>,
+    roots: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    const name = relationDescriptorName(tree.table, 'tree')
+    this.ensureRelationDescriptor(name, relationDescriptorOf(
+      name,
+      tree.table,
+      type,
+      [['id', tree.id], ['parent', tree.parent]],
+    ))
+    const result = new Set(roots)
+    let frontier = [...roots]
+    // `result` 同时承担去重与「脏数据成环」保护：JVM 那边用的也是 Set。
+    while (frontier.length > 0) {
+      const rows = await this.db.selects<Record<string, unknown>>(name, ['id'])
+        .whereIn('parent', frontier)
+      const next: string[] = []
+      for (const row of rows) {
+        const id = String(row.id)
+        if (result.has(id)) continue
+        result.add(id)
+        next.push(id)
+      }
+      frontier = next
+    }
+    return result
+  }
+
+  /** 关系表描述符与业务资源同住一个 owner：主资源查询前先确保它在登记表里。 */
+  private ensureRelationDescriptor(name: string, descriptor: ModelDescriptor): void {
+    const previous = this.descriptors.get(name)
+    if (previous !== undefined && sameDescriptor(previous, descriptor)) return
+    this.descriptors.set(name, descriptor)
+    this.republishDescriptors()
+  }
+
   private async ensureTableDescriptor(resource: RuntimeResourceDefinition): Promise<string> {
     const name = descriptorNameOf(resource)
     const descriptor = descriptorOf(resource)
@@ -1400,7 +1516,7 @@ function descriptorOf(resource: RuntimeResourceDefinition): ModelDescriptor {
       // 库里可能是 `timestamp` / `date` / `time`，而 `pg` 遇到 `timestamp` 会先解析成
       // 只有毫秒精度的 `Date` —— 库里 `.683802` 到 JS 手里就成了 `.683`。JVM 那条
       // 运行期 CRUD 给的是原文（实测），所以要绕开驱动的解析。完整实测见
-      // `grm-db` 的 `DescriptorColumn.readAs` 与下面的 {@link dateTimeOf}。
+      // `tgm-ext` 的 `DescriptorColumn.readAs` 与下面的 {@link dateTimeOf}。
       //
       // **JSON 列同理，但丢的不是精度而是「它是不是字符串」**：`jsonb` 由驱动先
       // `JSON.parse` 一遍，于是库里的 JSON 字符串标量 `"hello"` 到 JS 手里就变成
@@ -1419,11 +1535,88 @@ function descriptorOf(resource: RuntimeResourceDefinition): ModelDescriptor {
   return { name: descriptorNameOf(resource), tableName: resource.table, columns }
 }
 
+/** 登记里的关系过滤；没声明就是空 Map（既有资源逐字不变）。 */
+function relationFiltersOf(resource: RuntimeResourceDefinition): ReadonlyMap<string, RuntimeRelationFilter> {
+  const raw = resource.option.relationFilters
+  if (!isJsonObject(raw)) return new Map()
+  const result = new Map<string, RuntimeRelationFilter>()
+  for (const [key, value] of Object.entries(raw)) {
+    if (!isJsonObject(value)) {
+      throw platformError('validation', `关系过滤 ${key} 必须是对象`)
+    }
+    const table = requiredIdentifier(value.table, `关系过滤 ${key} 的表名`)
+    const column = requiredIdentifier(value.column, `关系过滤 ${key} 的列名`)
+    const target = requiredIdentifier(value.target, `关系过滤 ${key} 的目标列名`)
+    const type = value.type === undefined
+      ? undefined
+      : (isDbFieldType(value.type) ? value.type : undefined)
+    if (value.type !== undefined && type === undefined) {
+      throw platformError('validation', `关系过滤 ${key} 的类型非法`)
+    }
+    let tree: RuntimeRelationFilter['tree']
+    if (value.tree !== undefined) {
+      if (!isJsonObject(value.tree)) {
+        throw platformError('validation', `关系过滤 ${key} 的树配置必须是对象`)
+      }
+      tree = {
+        table: requiredIdentifier(value.tree.table, `关系过滤 ${key} 的树表名`),
+        id: requiredIdentifier(value.tree.id, `关系过滤 ${key} 的树主键列`),
+        parent: requiredIdentifier(value.tree.parent, `关系过滤 ${key} 的树父列`),
+      }
+    }
+    result.set(key, {
+      ...(type === undefined ? {} : { type }),
+      table,
+      column,
+      target,
+      ...(tree === undefined ? {} : { tree }),
+    })
+  }
+  return result
+}
+
+/** 关系表 / 树表的临时描述符名：与业务资源编码同一张表，但不能撞码。 */
+function relationDescriptorName(table: string, kind: 'edge' | 'tree'): string {
+  return `__relation__${kind}__${table}`
+}
+
+/** 按物理列建一份只读描述符；`idProp` 只是描述符的查找键，不会参与写入。 */
+function relationDescriptorOf(
+  name: string,
+  table: string,
+  idType: DbFieldType,
+  columns: readonly (readonly [prop: string, column: string])[],
+): ModelDescriptor {
+  const mapped: Record<string, ModelDescriptor['columns'][string]> = {}
+  for (const [prop, column] of columns) {
+    mapped[prop] = { type: DESCRIPTOR_TYPE_OF[idType], name: column, nullable: true }
+  }
+  return { name, tableName: table, columns: mapped }
+}
+
+/**
+ * 关系过滤的查询值：逗号分隔（与 `?ids=a,b` 同形）。
+ *
+ * 长整型只收十进制字面量：`deptId=abc` 若被当成字符串绑进 `bigint` 比较，
+ * PostgreSQL 会回 500（类型转换失败），SQLite 会静默回 0 行 —— 同一请求两种
+ * 结果，而用户看到的只是「没有数据」。这里提前 400，文案点名参数。
+ */
+function relationValuesOf(raw: string, key: string, type: DbFieldType): readonly string[] {
+  const values = raw.split(',').map((value) => value.trim()).filter((value) => value.length > 0)
+  if (values.length === 0) {
+    throw platformError('validation', `关系过滤 ${key} 至少需要一个值`)
+  }
+  if (type === 'long' && values.some((value) => !/^\d+$/.test(value))) {
+    throw platformError('validation', `关系过滤 ${key} 的值必须是整数`)
+  }
+  return values
+}
+
 /**
  * 进投影的属性（`storage.read: false` 的列**不进**）。
  *
  * 迁移前这里还要按方言判 `bigint` 要不要 `CAST`，现在不用了：cast 由
- * `grm-db` 的 `projectionOfDescriptor()` 按**描述符的列类型**加，一处判据。
+ * `tgm-ext` 的 `projectionOfDescriptor()` 按**描述符的列类型**加，一处判据。
  * 这一位只回答「哪些列进 SELECT」—— 而那是登记的事，不是方言的事。
  *
  * 口令、密钥列必须是这个形状：脱敏（`****`）仍把长度与是否为空泄漏出去，
@@ -1735,7 +1928,7 @@ function splitFilterKey(resource: RuntimeResourceDefinition, key: string): {
  *
  * 迁移前这里把条件拼成 `t.col ILIKE :p0 ESCAPE '\'` 这样的片段，再由 TypeORM 的
  * `where()` 拼进语句。现在产出的是结构化的判据（属性名 + 值与判据种类），
- * 由 `grm-db` 的 `renderTableFilters()` 渲染 —— 于是「`cast(列 as text)` 要不要加」
+ * 由 `tgm-ext` 的 `renderTableFilters()` 渲染 —— 于是「`cast(列 as text)` 要不要加」
  * 「`ILIKE` 还是 `LIKE`」「转义符写在哪」三件事都只有一处判据。
  *
  * ## 逐条口径一条没动
@@ -1782,7 +1975,7 @@ function appendFilter(
     }
     // 两个方言的 `LIKE` 大小写行为不同：PostgreSQL 区分、SQLite 对 ASCII 不区分。
     // 同一份资源登记要给出同样的结果，所以 PostgreSQL 用 `ILIKE` —— 这个分支
-    // 在 `grm-db` 的 `renderTableFilters()` 里按连接的方言选，本文件一个字面量方言名不出现。
+    // 在 `tgm-ext` 的 `renderTableFilters()` 里按连接的方言选，本文件一个字面量方言名不出现。
     // `datetime` 列要先 cast（文件头第 6 条）：PostgreSQL 上 `timestamp ~~* text` 直接报错。
     conditions.push({ kind: 'contains', property: field.prop, value: raw })
     return
@@ -2087,7 +2280,7 @@ function decimalText(value: unknown): string {
  * `2026-11-30 11:44:29.683802` 到 JS 手里是 `2026-11-30T03:44:29.683Z`，第 4~6 位
  * 已经变 0，任何后置格式化都补不回来。所以这一列**不让驱动解析**：描述符上挂
  * `readAs: 'text'`，投影拼 `cast(<列> as text)`，`pg` 于是交回
- * `2026-11-30 11:44:29.683802` 原文（实测同一行的两条语句对照见 `grm-db` 的
+ * `2026-11-30 11:44:29.683802` 原文（实测同一行的两条语句对照见 `tgm-ext` 的
  * `DescriptorColumn.readAs`）。`Date` 分支只剩兜底作用。
  */
 function dateTimeOf(value: unknown): string {
@@ -2209,12 +2402,12 @@ function padded(part: number, width = 2): string {
 
 /** `date` → `yyyy-MM-dd`；理由同 {@link dateTimeOf}（不能用 `toISOString()`）。 */
 function dateOf(value: unknown): string {
-  return dateTextOf(value) ?? ''
+  return dateText(value) ?? ''
 }
 
 /** `time` → `HH:mm:ss`。PostgreSQL 把它解析成 `1970-01-01` 那天的 `Date`。 */
 function timeOf(value: unknown): string {
-  return timeTextOf(value) ?? ''
+  return timeText(value) ?? ''
 }
 
 function requiredIdentifier(value: unknown, label: string): string {
@@ -2369,9 +2562,9 @@ function databaseError(error: unknown): unknown {
     return error
   }
   /**
-   * 判据来自 `grm-db` 的 `classifyDbWriteFailureOf()`，**不是** `platform-db` 那份。
+   * 判据来自 `tgm-ext` 的 `classifyDbWriteFailureOf()`，**不是** `platform-db` 那份。
    *
-   * 理由（实测，`grm-db/.probe/err-classify.ts`）：一次事务内的唯一冲突在 PostgreSQL 上
+   * 理由（实测，`tgm-ext/.probe/err-classify.ts`）：一次事务内的唯一冲突在 PostgreSQL 上
    * 会被 `db.transaction()` 翻译成 `DatabaseConflictError`（`code` 是 `undefined`、
    * `cause.code` 是 `'23505'`），而 `platform-db` 的 `classifyDbWriteFailure()` 不读
    * `cause` → 判成 `rejected` → 500。运行期 CRUD 的 `create` / `update` **全在事务里**，
@@ -2390,7 +2583,7 @@ function databaseError(error: unknown): unknown {
    * 开头 → 409「数据约束冲突」，**其余 `SQLException`** → 400「数据库拒绝该操作」，
    * 非 SQL 异常 → 500。TS 迁移时只收了 `23` 那一支，于是文本超长（`22001`）、
    * 时间格式不对（`22007`）、登记指向不存在的表（`42P01`）全落成 500 ——
-   * 实测两端各打一次，见 `grm-db` 的 `isDbRejectionOf()` 里那张表。
+   * 实测两端各打一次，见 `tgm-ext` 的 `isDbRejectionOf()` 里那张表。
    *
    * 文案逐字沿用 JVM 的「数据库拒绝该操作」：它会出现在提示条里，运维与用户
    * 拿它当「是哪一类错」的判据，跨实现对得上才有用。

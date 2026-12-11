@@ -21,8 +21,8 @@
  * 不必再借一个实现类。
  */
 
-import type { Token } from '@zjarlin/cordis-ext/backend'
-import type { Db } from '@zjarlin/grm-db/backend'
+import { inject, Single, type Token } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 
 /**
  * 互斥执行；已被占用时返回 `null`。
@@ -40,8 +40,8 @@ export interface MenuCatalogLock {
  * 为什么仍然保留一个 token，而不是让 `MenuCatalogService` 直接调 `db.tryLock`：
  * 用例要能绑一把「永远占用」的锁来验证 400 分支（`tests/di.test.ts`），
  * 而真库上制造一次并发同步既慢又不稳。token 让「替换」保持一行，同时**实现**
- * 只有一个（{@link DatabaseMenuCatalogLock}）—— 宿主的绑定也从
- * `new InProcessMenuCatalogLock()` 变成 `new DatabaseMenuCatalogLock(db)`。
+ * 只有一个（{@link DatabaseMenuCatalogLock}）—— 它靠 `@Single(MENU_CATALOG_LOCK)`
+ * + `@inject(GRM_DB)` 自己登记，宿主不再 `new` 它。
  *
  * 用 `Symbol.for` 而不是 `Symbol()`：`Symbol()` 在两次动态 import 之间会得到两个
  * 不同的值 —— 症状是「宿主绑定了、服务却解析不到」，与 `GRM_DB` 同一理由。
@@ -52,13 +52,14 @@ export const MENU_CATALOG_LOCK: Token<MenuCatalogLock> = Symbol.for('zjarlin.men
 export type MenuCatalogLockDbPort = Pick<Db, 'tryLock'>
 
 /**
- * 真锁：转发给连接自己的 `tryLock`（见 `grm-db/contract.ts` 的 `DbConnection.tryLock`）。
+ * 真锁：转发给连接自己的 `tryLock`（见 `tgm-ext/contract.ts` 的 `DbConnection.tryLock`）。
  *
  * 收窄成 `Pick<Db, 'tryLock'>` 而不是整个 `Db`：这个类只做一件事，
  * 收全量会让「它会不会偷偷读表」变成一个要读实现才能回答的问题。
  */
+@Single(MENU_CATALOG_LOCK)
 export class DatabaseMenuCatalogLock implements MenuCatalogLock {
-  constructor(private readonly db: MenuCatalogLockDbPort) {}
+  constructor(@inject(GRM_DB) private readonly db: MenuCatalogLockDbPort) {}
 
   async tryExecute<T>(key: string, block: () => Promise<T>): Promise<T | null> {
     return await this.db.tryLock(key, block)
@@ -74,5 +75,7 @@ export class DatabaseMenuCatalogLock implements MenuCatalogLock {
  */
 export function supportsRowLock(dialect: string): boolean {
   // sql.js 是单文件嵌入式库，没有并发行写者；PostgreSQL 需要行锁挡住并发的手工编辑。
+  // 入参是 `string`（调用方可能来自请求上下文），所以只有精确等于 postgres 才加锁：
+  // mysql / oracle 的行锁语法不同，静默当成 PG 会把 `FOR UPDATE SKIP LOCKED` 发过去。
   return dialect === 'postgres'
 }

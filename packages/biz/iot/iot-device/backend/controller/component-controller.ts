@@ -12,7 +12,7 @@ import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type Ro
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { ktorIntOrNull, ktorTextOrNull } from '../ktor-query.ts'
 import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
@@ -71,7 +71,7 @@ export class ComponentController extends ApiController {
 
   constructor(
     @inject(ComponentCatalogService) private readonly service: ComponentCatalogService,
-    @inject(GRM_DB) private readonly db: Pick<Db, 'connection'>,
+    @inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>,
   ) {
     super()
     // 根端点必须写空串而不是 `'/'`：Elysia 把 `'/'` 注册成 `/iot/component/`，

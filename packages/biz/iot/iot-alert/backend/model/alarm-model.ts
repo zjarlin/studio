@@ -36,12 +36,12 @@
  * 空串，它们不属于任何一种状态，于是「三项之和 ≠ total」是**正确**行为（实测
  * 180 = 0 + 0 + 30 + 150 个 `NULL`）。
  */
-import { registerDescriptors, type ModelDescriptor } from '@zjarlin/grm-db/backend'
+import { registerDescriptors, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 
 /**
  * `iot_fault_alarm` 里本包用到的九列。
  *
- * 时间列声明成 `varchar`：描述符类型表里没有时间类型（见 `grm-db` 的
+ * 时间列声明成 `varchar`：描述符类型表里没有时间类型（见 `tgm-ext` 的
  * `DescriptorColumnType`），落 `varchar` 之后两种方言都交**原文**，写侧把
  * `yyyy-MM-dd HH:mm:ss` 文本直接交给库（PG 按列类型隐式转换）。这与
  * `contract-catalog.ts` 的 `descriptorTypeOf()` 对 `timestamp` 的处置是同一条口径。

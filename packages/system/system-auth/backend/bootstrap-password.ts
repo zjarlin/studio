@@ -1,15 +1,15 @@
-import type { OrmSession } from '@zjarlin/grm-db/backend'
+import type { OrmSession } from '@zjarlin/tgm-ext/backend'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
 import type { SystemAuthDbConnection } from './connection.ts'
 import { DEFAULT_ADMIN_USERNAME } from './password.ts'
 import type { PasswordHasher } from './types.ts'
 
 /**
- * `system_users` 的模型名（`grm-db` 的 `modelNamed()` 口径）。
+ * `system_users` 的模型名（`tgm-ext` 的 `modelNamed()` 口径）。
  *
  * 用模型名而不是 import 实体常量：本模块只需要「名字 + 属性」，模型注册是宿主
  * `registerGrmModels()` 的责任。名字打错会在第一次查询时报
- * `grm-db: 没有名为 "SystemUser" 的模型` 并列出已注册清单 —— 可诊断的失败。
+ * `tgm-ext: 没有名为 "SystemUser" 的模型` 并列出已注册清单 —— 可诊断的失败。
  */
 const USER_MODEL = 'SystemUser'
 
@@ -35,7 +35,7 @@ export interface BootstrapConfig {
 }
 
 /** 本次启动认定的管理员登录名（空串 / 全空白一律按缺省处理）。 */
-function adminUsernameOf(config: BootstrapConfig): string {
+export function adminUsernameOf(config: BootstrapConfig): string {
   const configured = config.ADMIN_USERNAME?.trim() ?? ''
   return configured.length === 0 ? DEFAULT_ADMIN_USERNAME : configured
 }
@@ -57,11 +57,11 @@ type BootstrapDatabase = Pick<SystemAuthDbConnection, 'queries' | 'queriesIn' | 
 /**
  * 落盘端口（sql.js 用）。
  *
- * `grm-db` 的 `DbConnection` **没有** `persist()`：内存库句柄归宿主持有
+ * `tgm-ext` 的 `DbConnection` **没有** `persist()`：内存库句柄归宿主持有
  * （`DbConnectOptions.sqlJsDatabase`），`sqljsDriver.close()` 是空实现。所以
  * 「事务提交后把字节写回文件」只能由宿主提供 —— 这里只声明「有一个可选的落盘动作」。
  *
- * 为什么不给 `grm-db` 加 `persist()`：那会让一个纯 ORM 端口知道「文件在哪」，
+ * 为什么不给 `tgm-ext` 加 `persist()`：那会让一个纯 ORM 端口知道「文件在哪」，
  * 而浏览器形态根本没有文件（它把字节存 IndexedDB，走的是另一条注入路径）。
  * 与 `platform-db` 的 `persistWriter` 是同一条结论，只是那一份在 TypeORM 连接上。
  */
@@ -81,7 +81,7 @@ interface BootstrapDependencies {
   /**
    * 事务提交后的落盘动作（只有 sql.js 形态需要）。
    *
-   * 迁移前这里读的是 `platform-db` 的 `DbConnection.persist?`；换成 `grm-db` 之后
+   * 迁移前这里读的是 `platform-db` 的 `DbConnection.persist?`；换成 `tgm-ext` 之后
    * 连接上没有那一项，所以改成**显式注入**。不注入就是「不落盘」，与 PostgreSQL
    * 形态逐字相同的行为。
    */

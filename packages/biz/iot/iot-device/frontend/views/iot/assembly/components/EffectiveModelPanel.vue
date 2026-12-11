@@ -7,26 +7,48 @@
     <div class="heading">
       <strong>{{ t('iotSetup.effectiveModel') }}</strong>
       <span class="spacer" />
-      <el-button size="small" :loading="loading" @click="load">{{ t('iotSetup.effectiveModelReload') }}</el-button>
-      <el-button size="small" type="primary" plain :disabled="!document" @click="preview = true">
+      <el-button size="small" :icon="Refresh" :loading="loading" @click="load">
+        {{ t('iotSetup.effectiveModelReload') }}
+      </el-button>
+      <el-button
+        size="small"
+        type="primary"
+        plain
+        :icon="View"
+        :disabled="!document"
+        @click="preview = true"
+      >
         {{ t('iotSetup.effectiveModelPreview') }}
       </el-button>
-      <el-button size="small" :disabled="!document" @click="download">
+      <el-button size="small" :icon="Download" :disabled="!document" @click="download">
         {{ t('iotSetup.effectiveModelExport') }}
       </el-button>
     </div>
-    <el-alert v-if="error" :title="error" type="error" :closable="false" />
+    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <div class="summary">
-      <el-tag size="small" type="info">{{ t('iotSetup.effectiveProperties', { count: counts.properties }) }}</el-tag>
-      <el-tag size="small" type="info">{{ t('iotSetup.effectiveActions', { count: counts.actions }) }}</el-tag>
-      <el-tag size="small" type="info">{{ t('iotSetup.effectiveEvents', { count: counts.events }) }}</el-tag>
+      <el-tag size="small" type="info" effect="light" round>{{
+        t('iotSetup.effectiveProperties', { count: counts.properties })
+      }}</el-tag>
+      <el-tag size="small" type="info" effect="light" round>{{
+        t('iotSetup.effectiveActions', { count: counts.actions })
+      }}</el-tag>
+      <el-tag size="small" type="info" effect="light" round>{{
+        t('iotSetup.effectiveEvents', { count: counts.events })
+      }}</el-tag>
+      <span class="note">{{ t('iotSetup.effectiveModelHint') }}</span>
     </div>
-    <el-dialog v-model="preview" :title="t('iotSetup.effectiveModel')" width="min(880px, 96vw)" append-to-body>
+    <el-dialog
+      v-model="preview"
+      :title="t('iotSetup.effectiveModel')"
+      width="min(880px, 96vw)"
+      append-to-body
+    >
       <pre class="document">{{ document }}</pre>
     </el-dialog>
   </section>
 </template>
 <script setup lang="ts">
+import { Download, Refresh, View } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from '../shared/useAssembly'
@@ -48,7 +70,11 @@ const counts = computed(() => {
       parsed[section] && typeof parsed[section] === 'object'
         ? Object.keys(parsed[section] as Record<string, unknown>).length
         : 0
-    return { properties: size('properties'), actions: size('actions'), events: size('events') }
+    return {
+      properties: size('properties'),
+      actions: size('actions'),
+      events: size('events')
+    }
   } catch {
     return empty
   }
@@ -88,7 +114,7 @@ onMounted(load)
   gap: 10px;
   padding: 16px;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .heading {
   display: flex;
@@ -101,8 +127,13 @@ onMounted(load)
 }
 .summary {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.note {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .document {
   max-height: 60vh;

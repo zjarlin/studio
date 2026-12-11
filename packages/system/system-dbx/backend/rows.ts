@@ -39,7 +39,7 @@
  * 于是 `normalizeRow` 只保证「列名几位、值几位」，重名列的值会重复同一个（两者都是
  * 最后那个值）。要真拿回两个值只有两条路，都**不做**：
  *
- * 1. 让 `grm-db` 的 PostgreSQL 驱动改用 `rowMode: 'array'` —— 那会改掉 `DbQueryResult`
+ * 1. 让 `tgm-ext` 的 PostgreSQL 驱动改用 `rowMode: 'array'` —— 那会改掉 `DbQueryResult`
  *    的行形状，几十个调用方按对象取字段，代价与收益完全不成比例；
  * 2. 在工作台里把用户的 `select` 改写一遍给每列起唯一别名 —— 那要求理解 SQL 的投影列表
  *    （`*`、`t.*`、表达式、窗口函数），而本包的分层是「不解析语法树」（见 `statement.ts`）。

@@ -29,7 +29,7 @@
  * 在 Asia/Shanghai 的开发机上会与生产差 8 小时。非 UTC 部署与夏令时尚未验收。
  */
 import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import { optionalText } from '@zjarlin/system-api/backend'
@@ -115,7 +115,7 @@ type Bucket = 'minute' | 'hour' | 'day'
  */
 @Single()
 export class IotStatsService {
-  private readonly db: Pick<Db, 'connection' | 'dialect' | 'query'>
+  private readonly db: Pick<Db, 'connection' | 'dialect' | 'query' | 'client'>
   private readonly clock: () => number
 
   /**
@@ -216,13 +216,13 @@ export class IotStatsService {
     // 两种方言的整数除法都向零截断；这里先减去已对齐的 `first`，被除数非负，
     // 所以与 Kotlin `truncate` 的向下取整一致。`first` 是已校验的毫秒常数，不带参数。
     const bucketExpr = `(((${epoch}) - ${first}) / ${width}) * ${width} + ${first}`
-    const rows = await this.db.query<TrendRow>(
+    const rows = namedResultOf<TrendRow>(await this.db.client().rawSql(
       `SELECT ${bucketExpr} AS bucket_at, COUNT(*) AS counted`
       + ` FROM iot_device_data d2 JOIN iot_device d ON d.id = d2.device_id`
       + ` WHERE ${epoch} >= ${startSlot} AND ${epoch} < ${endSlot}${scope}`
       + ` GROUP BY ${bucketExpr} ORDER BY ${bucketExpr}`,
       bindings.bindings,
-    )
+    ))
     const counts = new Map<number, bigint>()
     for (const row of rows.rows) {
       const at = Number(row.bucket_at)
@@ -240,7 +240,7 @@ export class IotStatsService {
     const dialect = dialectOf(this.db)
     const bindings = dialect.bindings()
     const scope = this.tenantCondition('d', tenantId, dialect, bindings)
-    const rows = await this.db.query<DistributionRow>(
+    const rows = namedResultOf<DistributionRow>(await this.db.client().rawSql(
       `SELECT CAST(d.id AS TEXT) AS id, d.name AS name, d.device_key AS device_key,`
       + ` CAST((SELECT p.product_id FROM iot_device_product_link p`
       + ` WHERE p.device_id = d.id ORDER BY p.product_id LIMIT 1) AS TEXT) AS product_id,`
@@ -250,7 +250,7 @@ export class IotStatsService {
       + ` WHERE d.deleted <> 1 AND d.longitude IS NOT NULL AND d.latitude IS NOT NULL${scope}`
       + ` ORDER BY d.id ASC`,
       bindings.bindings,
-    )
+    ))
     if (rows.rows.length === 0) return []
 
     const ids = rows.rows.map((row) => String(row.id))
@@ -312,11 +312,11 @@ export class IotStatsService {
     const dialect = dialectOf(this.db)
     const bindings = dialect.bindings()
     const scope = this.tenantCondition('p', tenantId, dialect, bindings)
-    const rows = await this.db.query<ProductStateRow>(
+    const rows = namedResultOf<ProductStateRow>(await this.db.client().rawSql(
       `SELECT p.state AS state, COUNT(*) AS counted FROM iot_product p`
       + ` WHERE p.deleted <> 1${scope} GROUP BY p.state`,
       bindings.bindings,
-    )
+    ))
     let total = 0n
     let normal = 0n
     let disabled = 0n
@@ -392,11 +392,11 @@ export class IotStatsService {
     const dialect = dialectOf(this.db)
     const bindings = dialect.bindings()
     const scope = this.tenantCondition('d', tenantId, dialect, bindings)
-    const result = await this.db.query<DeviceStatusRow>(
+    const result = namedResultOf<DeviceStatusRow>(await this.db.client().rawSql(
       `SELECT d.device_status AS device_status, COUNT(*) AS counted FROM iot_device d`
       + ` WHERE d.deleted <> 1${scope} GROUP BY d.device_status`,
       bindings.bindings,
-    )
+    ))
     return result.rows
   }
 
@@ -412,11 +412,11 @@ export class IotStatsService {
     // 原语义；PG 的 `timestamp` 若带微秒，`<=` 仍与 Kotlin 的 `between` 一致。
     const to = bindings.add(todayStart)
     const scope = this.tenantCondition('d', tenantId, dialect, bindings)
-    const result = await this.db.query<{ readonly counted: unknown }>(
+    const result = namedResultOf<{ readonly counted: unknown }>(await this.db.client().rawSql(
       `SELECT COUNT(*) AS counted FROM iot_device d`
       + ` WHERE d.deleted <> 1 AND ${epoch} >= ${from} AND ${epoch} <= ${to}${scope}`,
       bindings.bindings,
-    )
+    ))
     return bigintOf(result.rows[0]?.counted).toString()
   }
 
@@ -437,12 +437,12 @@ export class IotStatsService {
     const from = bindings.add(start)
     const to = bindings.add(end)
     const scope = this.tenantCondition('d', tenantId, dialect, bindings)
-    const result = await this.db.query<{ readonly counted: unknown }>(
+    const result = namedResultOf<{ readonly counted: unknown }>(await this.db.client().rawSql(
       `SELECT COUNT(*) AS counted FROM iot_device_data d2`
       + ` JOIN iot_device d ON d.id = d2.device_id`
       + ` WHERE d.deleted <> 1 AND ${epoch} >= ${from} AND ${epoch} < ${to}${scope}`,
       bindings.bindings,
-    )
+    ))
     return bigintOf(result.rows[0]?.counted).toString()
   }
 
@@ -472,7 +472,7 @@ export class IotStatsService {
     const dialect = dialectOf(this.db)
     const bindings = dialect.bindings()
     const slots = ids.map((id) => bindings.add(id)).join(', ')
-    const rows = await this.db.query<Row>(`${prefix} (${slots})${suffix}`, bindings.bindings)
+    const rows = namedResultOf<Row>(await this.db.client().rawSql(`${prefix} (${slots})${suffix}`, bindings.bindings))
     return rows.rows
   }
 
@@ -496,11 +496,11 @@ export class IotStatsService {
     const bindings = dialect.bindings()
     const slots = productIds.map((id) => bindings.add(id)).join(', ')
     const scope = this.tenantCondition('p', tenantId, dialect, bindings)
-    const rows = await this.db.query<ProductRow>(
+    const rows = namedResultOf<ProductRow>(await this.db.client().rawSql(
       `SELECT CAST(p.id AS TEXT) AS id, p.name AS name FROM iot_product p`
       + ` WHERE p.deleted <> 1 AND CAST(p.id AS TEXT) IN (${slots})${scope}`,
       bindings.bindings,
-    )
+    ))
     return rows.rows
   }
 }

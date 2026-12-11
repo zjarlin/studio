@@ -367,7 +367,7 @@ test('F8 <style src> 不重复计入分类（外部皮肤只在页面口径里�
 
 test('F9 组件库口径：可迁移 = 布局 + 皮肤，许可与其余不摊进工作量', () => {
   const root = fixture()
-  write(root, 'studio/packages/common/ui-kit/frontend/components/demo/Demo.vue',
+  write(root, 'studio/packages/common/components/ui-icon/frontend/demo/Demo.vue',
     `${cssOf('.a{display:flex;gap:8px;color:var(--el-text-color-regular)}\n.b::before{content:""}')}`)
   const r = run(root)
   cleanup()

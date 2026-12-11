@@ -9,10 +9,10 @@
  * 时钟由构造函数第二位固定：日、月边界与 `now` 的排他端都必须可复现，
  * 不能让用例在午夜或月初附近随机变红。
  */
-import initSqlJs from 'sql.js'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
-import { Db } from '@zjarlin/grm-db/backend'
+import { Db } from '@zjarlin/tgm-ext/backend'
 import { IotStatsService } from '../service/stats-service.ts'
 
 const NOW = Date.UTC(2026, 11, 8, 12, 34, 56, 789)
@@ -92,11 +92,10 @@ function sqliteTime(millis: number): string {
 
 /** 逐条执行：sql.js 的 `prepare()` 只跑多语句串的第一条。 */
 async function openDatabase(now = NOW): Promise<Fixture> {
-  const SQL = await initSqlJs()
-  const raw = new SQL.Database()
+  const raw = createMemoryDatabase().native
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
-    driver: 'sqljs',
+    driver: 'better-sqlite3',
     options: { sqlJsDatabase: raw },
   })
   const db = root.grmDb

@@ -32,8 +32,7 @@ import {
   type Db,
   type FieldFilter,
   type OrmSession,
-  type QueryOptions,
-} from '@zjarlin/grm-db/backend'
+  type QueryOptions, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
 import type {
@@ -58,12 +57,12 @@ import { nodeVisible } from './graph-visibility.ts'
  * - `query()` —— `latestOnly` 与 `referenceCount` 两处相关子查询（见文件头）。
  *
  * `dialect()` 也收：三条裸 SQL 的占位符风格按方言生成（PG 是 `$1`、sql.js 是 `?`），
- * 而 `db.query()` 直通驱动、不做风格转换 —— 手写会得到「换个方言全是语法错」。
+ * 而 `namedResultOf(await db.client().rawSql())` 直通驱动、不做风格转换 —— 手写会得到「换个方言全是语法错」。
  */
 export interface ComponentDbConnection
   extends Pick<
     Db,
-    'queries' | 'queriesIn' | 'insertsIn' | 'updatesIn' | 'deletesIn' | 'transaction' | 'query' | 'dialect'
+    'queries' | 'queriesIn' | 'insertsIn' | 'updatesIn' | 'deletesIn' | 'transaction' | 'query' | 'dialect' | 'client'
   > {}
 
 const CATALOG = 'IotComponentCatalog'
@@ -121,7 +120,7 @@ export class ComponentCatalogService {
     if (trimmed.length > 0) {
       // 原 SQL 是 `LOWER(col) LIKE '%kw%'`；判据层的 `anyContains` 就是
       // `or(ilike(a), ilike(b))`，与 `LOWER(...) LIKE` 在两种方言上同义
-      // （见 `grm-db/backend/like.ts` 的对拍表）。
+      // （见 `tgm-ext/backend/like.ts` 的对拍表）。
       filters.push({ kind: 'anyContains', properties: ['componentKey', 'title'], value: trimmed })
     }
     const catalogRows = await this.rowsOf<{
@@ -520,12 +519,12 @@ export class ComponentCatalogService {
   private async latestVersion(session: OrmSession, candidate: string, tenantId: string | null): Promise<number> {
     if (candidate.length === 0 || !MODEL_KEY_PATTERN.test(candidate)) return 0
     const tenantClause = tenantId === null ? 'n.tenant_id IS NULL' : 'n.tenant_id = ' + this.placeholder(2)
-    const rows = await session.query<{ readonly latest: unknown }>(
+    const rows = namedResultOf<{ readonly latest: unknown }>(await session.sql.rawSql(
       `SELECT COALESCE(MAX(m.version), 0) AS latest`
       + ` FROM iot_model_document m JOIN iot_node n ON n.id = m.id`
       + ` WHERE m.model_key = ${this.placeholder(1)} AND n.archived = false AND ${tenantClause}`,
       tenantId === null ? [candidate] : [candidate, tenantId],
-    )
+    ))
     return Number(rows.rows[0]?.latest ?? 0)
   }
 
@@ -536,13 +535,13 @@ export class ComponentCatalogService {
    * 再 `length` 等于把一张边表搬进内存只为一行数字。
    */
   private async referenceCount(modelId: string): Promise<number> {
-    const rows = await this.db.query<{ readonly used: unknown }>(
+    const rows = namedResultOf<{ readonly used: unknown }>(await this.db.client().rawSql(
       `SELECT COUNT(*) AS used FROM base_node_relation ref`
       + ` JOIN iot_node ref_owner ON ref_owner.id = ref.from_node_id`
       + ` WHERE ref.to_node_id = ${this.placeholder(1)} AND ref.relation = ${this.placeholder(2)}`
       + ` AND ref_owner.archived = false`,
       [modelId, MODEL_EDGE],
-    )
+    ))
     return Number(rows.rows[0]?.used ?? 0)
   }
 
@@ -618,9 +617,9 @@ export class ComponentCatalogService {
 
     // 别名**必须加双引号**：PostgreSQL 对未加引号的标识符做小写折叠，`AS modelKey`
     // 出来的键是 `modelkey` —— 于是 `row.modelKey` 恒 `undefined`、`key` 变空串，
-    // 而 sql.js 不折叠大小写，这个错在那边完全看不出来。`grm-db/backend/select.ts`
+    // 而 sql.js 不折叠大小写，这个错在那边完全看不出来。`tgm-ext/backend/select.ts`
     // 的投影自己一律加引号，手写裸 SQL 时这一条要照做。
-    const rows = await this.db.query<ModelRow & { readonly reference_count: unknown }>(
+    const rows = namedResultOf<ModelRow & { readonly reference_count: unknown }>(await this.db.client().rawSql(
       `SELECT CAST(m.id AS TEXT) AS "id", m.model_key AS "modelKey", m.version AS "version",`
       + ` m.title AS "title",`
       + ` CAST(m.document AS TEXT) AS "document",`
@@ -635,7 +634,7 @@ export class ComponentCatalogService {
       + ` ORDER BY m.title ASC, m.model_key ASC, m.version DESC`
       + limitClause,
       params,
-    )
+    ))
     return rows.rows.map((row) => modelViewOf(row, Number(row.reference_count)))
   }
 
@@ -643,7 +642,7 @@ export class ComponentCatalogService {
    * 第 `index`（从 1 开始）个占位符。
    *
    * 裸 SQL 要自己数占位符：PG 是 `$1`，sql.js 是 `?`。手写会得到「换个方言全是
-   * 语法错」——`db.query()` 直通驱动、不做风格转换。`index` 由调用点按
+   * 语法错」——`namedResultOf(await db.client().rawSql())` 直通驱动、不做风格转换。`index` 由调用点按
    * 「已经 push 了几个参数」推，写错一位的症状是参数错位（那是**静默**的错数据）。
    */
   private placeholder(index: number): string {

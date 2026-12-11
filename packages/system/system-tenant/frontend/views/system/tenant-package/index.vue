@@ -1,215 +1,94 @@
 <template>
+  <!--
+    套餐管理整页由 `runtime_resource: system_tenant_package` 驱动：
+    查询栏（套餐名 / 状态 / 创建时间区间）、表格列、分页与权限位来自登记。
+    页面只保留登记表达不了的：新增/修改表单（套餐要勾菜单树）与批量删除。
+  -->
+  <ContentWrap v-meta="{ parentName: '系统管理', name: '租户套餐' }">
+    <MetaTable code="system_tenant_package" selection :actions="HIDDEN_ACTIONS" :column-patch="columnPatch">
+      <template #toolbar="{ selected, reload }">
+        <el-button v-if="$hasPermi(['system:tenant-package:create'])" type="primary" plain
+          @click="openForm('create')">
+          <Icon icon="ep:plus" /> 新增
+        </el-button>
+        <el-button v-if="$hasPermi(['system:tenant-package:delete'])" type="danger" plain
+          :disabled="(selected as Record<string, unknown>[]).length === 0" @click="handleDeleteBatch(selected, reload)">
+          <Icon icon="ep:delete" /> 批量删除
+        </el-button>
+      </template>
 
-  <!-- 搜索 -->
-  <ContentWrap
-    v-meta="{ parentName: '系统管理', name: '租户套餐' }"
-  >
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
-    >
-      <el-form-item label="套餐名" prop="name">
-        <el-input
-          v-model="queryParams.name"
-          placeholder="请输入套餐名"
-          clearable
-          @keyup.enter="handleQuery"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="状态" prop="status">
-        <el-select v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
-          <el-option
-            v-for="dict in getIntDictOptions(DICT_TYPE.COMMON_STATUS)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="创建时间" prop="createTime">
-        <el-date-picker
-          v-model="queryParams.createTime"
-          type="daterange"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button
-          type="primary"
-          plain
-          @click="openForm('create')"
-          v-if="$hasPermi(['system:tenant-package:create'])"
-        >
-          <Icon icon="ep:plus" class="mr-5px" />
-          新增
+      <template #menu-before="{ row }">
+        <el-button v-if="$hasPermi(['system:tenant-package:update'])" type="primary" link
+          @click="openForm('update', row.id)">
+          修改
         </el-button>
-        <el-button
-          type="danger"
-          plain
-          :disabled="checkedIds.length === 0"
-          @click="handleDeleteBatch"
-          v-if="$hasPermi(['system:tenant-package:delete'])"
-        >
-          <Icon icon="ep:delete" class="mr-5px" />
-          批量删除
+        <el-button v-if="$hasPermi(['system:tenant-package:delete'])" type="danger" link
+          @click="handleDelete(row.id)">
+          删除
         </el-button>
-      </el-form-item>
-    </el-form>
+      </template>
+    </MetaTable>
   </ContentWrap>
 
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
-      <el-table-column type="selection" width="55" />
-      <el-table-column label="套餐编号" align="center" prop="id" width="120" />
-      <el-table-column label="套餐名" align="center" prop="name" />
-      <el-table-column label="状态" align="center" prop="status" width="100">
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
-        </template>
-      </el-table-column>
-      <el-table-column label="备注" align="center" prop="remark" />
-      <el-table-column
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        width="180"
-        :formatter="dateFormatter"
-      />
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-        <template #default="scope">
-          <el-button
-            link
-            type="primary"
-            @click="openForm('update', scope.row.id)"
-            v-if="$hasPermi(['system:tenant-package:update'])"
-          >
-            修改
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            @click="handleDelete(scope.row.id)"
-            v-if="$hasPermi(['system:tenant-package:delete'])"
-          >
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    <!-- 分页 -->
-    <Pagination
-      :total="total"
-      v-model:page="queryParams.pageNo"
-      v-model:limit="queryParams.pageSize"
-      @pagination="getList"
-    />
-  </ContentWrap>
-
-  <!-- 表单弹窗：添加/修改 -->
-  <TenantPackageForm ref="formRef" @success="getList" />
+  <!-- 表单弹窗：添加/修改（菜单树在契约表单里） -->
+  <TenantPackageForm ref="formRef" @success="reload" />
 </template>
 <script lang="ts" setup>
-
-
-import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
+import ContentWrap from '@zjarlin/ui-compose/content-wrap'
+import MetaTable from '@zjarlin/runtime-crud-ui/MetaTable.vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { TenantPackageService } from '@zjarlin/system-tenant-ui/shared'
 import { dateFormatter } from '@zjarlin/ui-foundation/time/format-time'
-import type { TenantPackageVO } from '@ui-kit/system-services/system/tenant-package'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
 import TenantPackageForm from './TenantPackageForm.vue'
-// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { tenantPackage } = resolveSystemServices()
 
 defineOptions({ name: 'SystemTenantPackage' })
 
-const message = useMessage() // 消息弹窗
-const { t } = useI18n() // 国际化
+// 接口经注入的 service 取实现：页面不认 URL，也不认传输。
+const tenantPackage = useService(TenantPackageService)
+const message = useMessage()
+const { t } = useI18n()
 
-const loading = ref(true) // 列表的加载中
-const total = ref(0) // 列表的总页数
-const list = ref([]) // 列表的数据
-const queryParams = reactive({
-  pageNo: 1,
-  pageSize: 10,
-  name: undefined,
-  status: undefined,
-  remark: undefined,
-  createTime: []
-})
-const queryFormRef = ref() // 搜索的表单
+/** 页面自带表单：关掉 Avue 内建的增/改/删/查看按钮。 */
+const HIDDEN_ACTIONS = { create: false, update: false, delete: false, view: false }
 
-/** 查询列表 */
-const getList = async () => {
-  loading.value = true
+/** 登记没声明的查询口径：创建时间区间。 */
+const columnPatch = {
+  createTime: { search: true, searchRange: true, formatter: dateFormatter },
+}
+
+const tableRef = ref<InstanceType<typeof MetaTable>>()
+const reload = () => tableRef.value?.reload()
+
+/** 64 位主键保持字符串；`as number` 只兼容旧契约类型。 */
+const idOf = (value: unknown): number => value as number
+
+const formRef = ref<InstanceType<typeof TenantPackageForm>>()
+const openForm = (type: 'create' | 'update', id?: unknown) => {
+  formRef.value?.open(type, id === undefined ? undefined : idOf(id))
+}
+
+const handleDelete = async (id: unknown) => {
   try {
-    const data = await tenantPackage.getTenantPackagePage(queryParams)
-    list.value = data.list
-    total.value = data.total
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 搜索按钮操作 */
-const handleQuery = () => {
-  queryParams.pageNo = 1
-  getList()
-}
-
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value?.resetFields()
-  getList()
-}
-
-/** 添加/修改操作 */
-const formRef = ref()
-const openForm = (type: string, id?: number) => {
-  formRef.value.open(type, id)
-}
-
-/** 删除按钮操作 */
-const handleDelete = async (id: number) => {
-  try {
-    // 删除的二次确认
     await message.delConfirm()
-    // 发起删除
-    await tenantPackage.deleteTenantPackage(id)
+    await tenantPackage.deleteTenantPackage(idOf(id))
     message.success(t('common.delSuccess'))
-    // 刷新列表
-    await getList()
+    await reload()
   } catch {}
 }
 
-/** 批量删除按钮操作 */
-const checkedIds = ref<number[]>([])
-const handleRowCheckboxChange = (rows: TenantPackageVO[]) => {
-  checkedIds.value = rows.map((row) => row.id)
-}
-
-const handleDeleteBatch = async () => {
+const handleDeleteBatch = async (
+  selected: Record<string, unknown>[],
+  refresh: () => Promise<void>,
+) => {
+  const ids = selected
+    .map((row) => row['id'])
+    .filter((id): id is string | number => id !== undefined && id !== null)
+  if (ids.length === 0) return
   try {
-    // 删除的二次确认
     await message.delConfirm()
-    // 发起批量删除
-    await tenantPackage.deleteTenantPackageList(checkedIds.value)
+    await tenantPackage.deleteTenantPackageList(ids.map(idOf))
     message.success(t('common.delSuccess'))
-    // 刷新列表
-    await getList()
+    await refresh()
   } catch {}
 }
-
-/** 初始化 **/
-onMounted(() => {
-  getList()
-})
 </script>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import CardMatrix from '@ui-kit/components/high-level/card-matrix/CardMatrix.vue'
+import CardMatrix from '@zjarlin/ui-compose/card-matrix'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { checkPermi, message } from '@ui-kit/host'
+import { checkPermi, message } from '@zjarlin/ui-ports/host'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types'
 import {
     ElButton,
@@ -58,7 +58,7 @@ const resolvedColumns = computed(() => effectiveColumns(source.value, effectiveC
 /**
  * 权限判定入口。
  *
- * 控件不自己读会话：`checkPermi` 是 `@ui-kit/host` 的端口函数，宿主把会话实现绑进来，
+ * 控件不自己读会话：`checkPermi` 是 `@zjarlin/ui-ports/host` 的端口函数，宿主把会话实现绑进来，
  * 换宿主（桌面端、只读大屏）时这里一行不改。设计态（`editing`）不门控 ——
  * 编排页面时要看见全部按钮，否则「配了什么」在画上根本看不出来。
  */

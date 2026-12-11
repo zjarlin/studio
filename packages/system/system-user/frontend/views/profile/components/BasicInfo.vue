@@ -15,19 +15,19 @@
 <script lang="ts" setup>
 
 
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { UserProfileService } from '@zjarlin/system-user-ui/shared'
 import type { FormRules } from 'element-plus'
 import type { FormExpose, FormSchema } from '@zjarlin/ui-foundation/types'
-import type { UserProfileUpdateReqVO } from '@ui-kit/system-services/system/user/profile'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
-import { useUserStore } from '@ui-kit/host'
+import type { UserProfileUpdateReqVO } from '@zjarlin/system-user-ui/shared'
+import { accountState } from '@zjarlin/system-auth/account'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { profile } = resolveSystemServices()
+const profile = useService(UserProfileService)
 
 defineOptions({ name: 'BasicInfo' })
 
 const { t } = useI18n()
 const message = useMessage() // 消息弹窗
-const userStore = useUserStore()
 
 // 定义事件
 const emit = defineEmits<{
@@ -88,8 +88,8 @@ const submit = () => {
       await profile.updateUserProfile(data)
       message.success(t('common.updateSuccess'))
       const updatedProfile = await init()
-      if (updatedProfile.nickname) {
-        await userStore.setUserNicknameAction?.(updatedProfile.nickname)
+      if (accountState.profile && updatedProfile.nickname) {
+        accountState.profile.nickname = updatedProfile.nickname
       }
       // 发送成功事件
       emit('success')

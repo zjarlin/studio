@@ -8,3 +8,5 @@
  * 不带 `@deepseek-ai/cordis`：这些宿主没有 Fiber，容器卸载由调用方自己 `dispose()`。
  */
 export { createHostContainer, type DiContainerHandle } from './backend/container.ts'
+// 同一个容器的读视图（与 `ctx.di` 同名同形）：夹具 / 预览先 `bindInstance`，模块顶层再用 `di` 读。
+export { di, type DiView } from './backend/di.ts'

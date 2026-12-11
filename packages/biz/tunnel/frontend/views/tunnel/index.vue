@@ -24,7 +24,7 @@ import {
   type TunnelQuery,
   type TunnelRow,
 } from '@zjarlin/tunnel-ui/shared'
-import { useMessage } from '@ui-kit/host'
+import { useMessage } from '@zjarlin/ui-ports/host'
 
 const route = useRoute()
 const router = useRouter()

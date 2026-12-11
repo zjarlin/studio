@@ -39,6 +39,14 @@ export const INTEGER_TEXT = /^[+-]?\d+$/
  *
  * 单层 `ESCAPE '\'` 而不是双层：双层在 sql.js 直接报错。
  */
+/**
+ * `LIKE` / `ILIKE` 子句。
+ *
+ * `dialect` 是 `string`（这一层还要吃旧协议带来的值），所以判据只能是「精确等于
+ * postgres 用 ILIKE，其余用 LIKE」—— 与 PG 之外的真实语义不完全一致（MySQL 的
+ * `LIKE` 跟着列的 collation 走，Oracle 区分大小写），这是旧协议读侧的既有偏离，
+ * 不在本轮方言收敛范围内。
+ */
 export function likeClause(column: string, dialect: string, parameter: string): string {
   return dialect === 'postgres'
     ? `${column} ILIKE :${parameter} ESCAPE '\\'`
@@ -1203,15 +1211,15 @@ export function queryDateTimeRange(
 /**
  * 一条**与数据库无关**的过滤判据：属性名 + 判据 + 已强转的值。
  *
- * ## 为什么形状在这里再声明一份，而不是 import `@zjarlin/grm-db` 的那一份
+ * ## 为什么形状在这里再声明一份，而不是 import `@zjarlin/tgm-ext` 的那一份
  *
- * 依赖方向是单向的：功能包同时依赖 `system-api`（判据）与 `grm-db`（渲染），
+ * 依赖方向是单向的：功能包同时依赖 `system-api`（判据）与 `tgm-ext`（渲染），
  * 而 `system-api` 是**旧协议适配层**，不该知道用哪个 ORM —— 那一层换了 ORM 之后
  * 要改的应该是渲染，不是协议。
  *
- * 所以这里按**结构**声明，`grm-db` 的 `renderFilters()` 按结构接收；两个形状
+ * 所以这里按**结构**声明，`tgm-ext` 的 `renderFilters()` 按结构接收；两个形状
  * 逐字相同，由 `system-post/tests/post-read.test.ts` 的一条赋值断言守着
- * （`system-api` 的 `FieldFilter[]` 必须能直接交给 `grm-db` 的同名函数）。
+ * （`system-api` 的 `FieldFilter[]` 必须能直接交给 `tgm-ext` 的同名函数）。
  *
  * 与 `entity-model/grm.ts` 的 `GrmModelDescriptor` 是同一种手法：**按形状交付，
  * 不按包交付**。
@@ -1220,7 +1228,7 @@ export type FieldFilter =
   | {
     /** 等值。整型已归一成十进制字符串（19 位主键过 `Number` 会丢精度）。 */
     readonly kind: 'equals'
-    /** 模型属性名（驼峰），不是列名 —— 列名由 `grm-db` 的命名策略给。 */
+    /** 模型属性名（驼峰），不是列名 —— 列名由 `tgm-ext` 的命名策略给。 */
     readonly property: string
     readonly value: unknown
   }
@@ -1236,7 +1244,7 @@ export type FieldFilter =
      *
      * `value` 是已归一成库内形状的 JSON 文本 —— 归一的判据在
      * {@link jsonArrayLiteral}（Jackson 怎么读这个 token、`1.0` 要不要变 `1`），
-     * 渲染（方言怎么判两段 JSON 相等）在 `grm-db`。两半分界见 {@link FieldFilter}。
+     * 渲染（方言怎么判两段 JSON 相等）在 `tgm-ext`。两半分界见 {@link FieldFilter}。
      */
     readonly kind: 'jsonArray'
     readonly property: string
@@ -1247,7 +1255,7 @@ export type FieldFilter =
      * `in (…)`：一列命中给定集合里的任意一个值。
      *
      * 判据（元素怎么强转）由调用方给 —— 编号一律是字符串，理由同
-     * {@link FieldFilter.equals}。渲染在 `grm-db`：空数组是**恒假**而不是不发条件
+     * {@link FieldFilter.equals}。渲染在 `tgm-ext`：空数组是**恒假**而不是不发条件
      * （「这批 id 是空集合」的真意是一个都不命中，丢条件会变成「全部」）。
      */
     readonly kind: 'oneOf'
@@ -1358,7 +1366,7 @@ export interface QueryFilterSpec {
  * 一个实体标量**按判据表达**的声明（`POST list-by-condition` 那一路）。
  *
  * `longset` / `jsonArray` 两条在这里是**完整支持**的：判据产出
- * {@link FieldFilter} 的对应 kind，方言相关的 SQL 构造在 `grm-db` 的渲染层
+ * {@link FieldFilter} 的对应 kind，方言相关的 SQL 构造在 `tgm-ext` 的渲染层
  * （`jsonb` 值等值 vs SQLite 的规范签名，见 `filter.ts` 的 `jsonArrayPredicate`）。
  */
 export interface EntityFilterScalar {
@@ -1384,13 +1392,13 @@ export interface EntityFilterSpec {
  *
  * 租户条件（`visitTenantId`）**不在这里**：它要挂一列，而「哪一列」是包的事
  * （菜单没有 `tenant_id`）。调用方用读端口的 `where` 构造器追加，
- * 见 `grm-db` 的 `createQueryPort()`。
+ * 见 `tgm-ext` 的 `createQueryPort()`。
  *
  * ## 为什么 `like` 是 `contains` 而不是 `equals`
  *
  * 旧实现发 `col ILIKE :p ESCAPE '\'` 配 `p = '%' + text + '%'`，即「任意位置、
  * 大小写不敏感包含」。`contains` 就是这件事，且 `%` 由渲染层补 —— 模式由**我们**
- * 拼，上游 `$icontains` 的拼接启发式不参与（理由见 `grm-db/backend/like.ts` 文件头）。
+ * 拼，上游 `$icontains` 的拼接启发式不参与（理由见 `tgm-ext/backend/like.ts` 文件头）。
  */
 export function parameterFilters(
   conditions: ParameterConditions,
@@ -1475,9 +1483,9 @@ export function parameterFilters(
  * 这两种的**判据**（元素强转、`HashSet` 的桶序、`jsonb` 的数值归一）与
  * `entityConditions()` 共用同一批函数（{@link canonicalLongSet} /
  * {@link jsonArrayLiteral}），只是把结果装进一条 {@link FieldFilter} 而不是拼 SQL
- * —— 方言那一半在 `grm-db` 的渲染层。所以两条路径的**判据**是一条，
+ * —— 方言那一半在 `tgm-ext` 的渲染层。所以两条路径的**判据**是一条，
  * 分歧只可能出现在渲染上，而渲染有一组双方言用例守着
- * （`grm-db/tests/json-filter.test.ts`）。
+ * （`tgm-ext/tests/json-filter.test.ts`）。
  */
 export function entityFilters(
   condition: Readonly<Record<string, unknown>>,
@@ -1486,7 +1494,7 @@ export function entityFilters(
   const filters: FieldFilter[] = []
   for (const [name, raw] of Object.entries(condition)) {
     if (raw === null || raw === undefined) {
-      // 与 `entityConditions` 同一分岔，只有文案不同：这条通道的调用方（`grm-db` 的
+      // 与 `entityConditions` 同一分岔，只有文案不同：这条通道的调用方（`tgm-ext` 的
       // `FieldFilter`）把形状错误统一成 `请求参数 <name> 格式错误`。
       if (spec.ignored[name] === 'longlist' && raw === null) {
         throw platformError('validation', `请求参数 ${name} 格式错误`)

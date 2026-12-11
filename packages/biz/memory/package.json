@@ -12,7 +12,8 @@
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
-    "./frontend/*": "./frontend/*"
+    "./frontend/*": "./frontend/*",
+    "./environment": "./backend/environment.ts"
   },
   "files": [
     "package.json",
@@ -30,17 +31,21 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/grm-db": "workspace:*",
-    "@zjarlin/platform-http": "workspace:*"
+    "@zjarlin/tgm-ext": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
-    "@zjarlin/http": "workspace:*",
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
-    "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*"
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "^2.9.0",
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -59,8 +64,6 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.2",
-    "@types/sql.js": "^1.4.9",
-    "sql.js": "^1.16.0",
     "typescript": "6.0.3"
   }
 }

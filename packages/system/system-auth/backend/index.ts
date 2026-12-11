@@ -6,8 +6,13 @@
  * 表达端点，不写 `if (method && path)`。
  *
  * 本包**不依赖宿主配置对象**：令牌五项与默认租户由调用方按 `AuthConfig`
- * 传入 —— 功能包不知道宿主的 `RuntimeConfig` 长什么样，也不知道它是从哪读的。
+ * 传入 —— 功能包不知道宿主的 `Env` 长什么样，也不知道它是从哪读的。
  */
+
+// 副作用 import：模块求值期注册本包的环境键（`JWT_SECRET` / 派生秒数 / 启动期键）。
+// 宿主 import 本包的 backend 半边即可，不维护包名清单；类型补全靠同文件的 declare module。
+import './environment.ts'
+
 export {
   buildAuthenticatedHttpContext,
   buildHttpContext,
@@ -23,7 +28,7 @@ export {
  *
  * 两者都必须出包：宿主装配要 `root.di.bindInstance(AUTH_DEFAULT_TENANT_ID, …)`，
  * 而它绑进容器的那条连接还得能被类型检查认出来是 `SystemAuthDbConnection`
- * （`GRM_DB` 的 token 在 `grm-db`，两边各自收窄，交叉验证靠这个别名）。
+ * （`GRM_DB` 的 token 在 `tgm-ext`，两边各自收窄，交叉验证靠这个别名）。
  */
 export { AUTH_DEFAULT_TENANT_ID, type SystemAuthDbConnection } from './connection.ts'
 export {
@@ -56,12 +61,19 @@ export { DatabaseAuthRepository } from './database-repository.ts'
 export { FixtureAuthRepository } from './fixture-repository.ts'
 export { authRouteApp, captchaRouteApp, profileRouteApp } from './route.ts'
 export {
+  adminUsernameOf,
   ensureBootstrapAdminPassword,
   PUBLIC_ADMIN_PASSWORD_HASHES,
   type BootstrapAdminResult,
   type BootstrapConfig,
   type BootstrapPasswordDatabase,
 } from './bootstrap-password.ts'
+export {
+  BootstrapAdminGate,
+  bootstrapConfigOf,
+  runBootstrapAdminGate,
+} from './bootstrap-gate.ts'
+export { adminLoginPasswordOverrideOf } from './admin-login-override.ts'
 export { JwtTokenService } from './tokens.ts'
 export type {
   AuthConfig,

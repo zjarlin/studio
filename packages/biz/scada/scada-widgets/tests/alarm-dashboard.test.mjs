@@ -4,9 +4,9 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { ALARM_DASHBOARD_PLUGIN as plugin } from '../frontend/plugins/alarm-dashboard/index.mjs'
+import { ALARM_DASHBOARD_PLUGIN } from '../frontend/plugins/alarm-dashboard/index.mjs'
 
-const catalog = plugin.symbols.map(s => ({ ...s, code: s.id, signals: [] }))
+const catalog = ALARM_DASHBOARD_PLUGIN.symbols.map(s => ({ ...s, code: s.id, signals: [] }))
 test('默认模板与静态预览一致，实例覆盖不污染另一实例或定义', () => {
     for (const symbol of catalog) {
         assert.deepEqual(resolveSymbolParts(symbol, {}).parts, symbol.parts)
@@ -20,7 +20,7 @@ test('默认模板与静态预览一致，实例覆盖不污染另一实例或�
     assert.equal(resolveSymbolParts(card, {}).parts[0].fill, '#21a64a')
 })
 test('注册、归一化和 JSON 重载保留颜色，SVG 使用真实尺寸与转义后的颜色', () => {
-    registerPlugins(plugin)
+    registerPlugins(ALARM_DASHBOARD_PLUGIN)
     try {
         const config = normalizeSymbolConfig('alarm-dashboard', { severeBackground: '#123456' })
         const reloaded = JSON.parse(JSON.stringify(config))
@@ -28,7 +28,7 @@ test('注册、归一化和 JSON 重载保留颜色，SVG 使用真实尺寸与�
         assert.match(svg, /fill="#123456"/)
         assert.doesNotMatch(svg, /undefined/)
         assert.match(exportSymbolSvg('alarm-dashboard', 'idle', catalog), /viewBox="0 0 1000 480"/)
-    } finally { unregisterPlugin(plugin.id) }
+    } finally { unregisterPlugin(ALARM_DASHBOARD_PLUGIN.id) }
 })
 test('排名越界值夹取，零值和负值趋势不产生非法几何', () => {
     const ranking = resolveSymbolParts(catalog[2], { percent1: -10, percent2: 150 })

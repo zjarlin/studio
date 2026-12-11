@@ -1,7 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { watch } from 'vue'
 import { ConfigurationCenterCompiletimePlugin } from '@zjarlin/config-center/di'
-import { CompiletimePlugin, Single, type CompiletimePluginManifest } from '@zjarlin/cordis-ext/frontend'
+import { CompiletimePlugin, Single, registerActivationSource, type CompiletimePluginManifest } from '@zjarlin/cordis-ext/frontend'
+import { appConfig } from '@zjarlin/config-center/host'
 import { HOST_AUTH, type HostAuthPort } from '../shared/session.mjs'
 import {
     cancelSessionExpiry,
@@ -77,3 +78,13 @@ export class BrowserAuthPlugin extends CompiletimePlugin {
         })
     }
 }
+
+export { HostRequestCompiletimePlugin } from './request/di.ts'
+
+
+// 插件激活条件依赖的会话与配置事实由本包提供，插件市场只读取求值结果。
+registerActivationSource('system-auth/runtime', () => ({
+  config: appConfig as unknown as Record<string, unknown>,
+  roles: typeof localStorage === 'undefined' ? [] : (getSessionState().roles ?? []),
+  demo: appConfig.dataMode === 'demo'
+}))

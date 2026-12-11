@@ -51,7 +51,7 @@ CRUD、树图和别名全部注册。当前路由数量由 `backend/tests/route-
 
 ## 跨方言纪律
 
-- 19 位编号列由 `grm-db` 描述符自动 `CAST(... AS TEXT)`；裸 SQL 里要自己显式 cast，
+- 19 位编号列由 `tgm-ext` 描述符自动 `CAST(... AS TEXT)`；裸 SQL 里要自己显式 cast，
   `connection_binding_id` 之类的大数在 JS 侧按字符串比较，不让 sql.js 舍入丢精度。
 - 关联读与树操作走 `queries()` 谓词端口与 `selects()` 描述符端口（复合主键表用后者），
   不手写占位符；确实需要裸 SQL 时用 `connection().placeholder` 生成方言占位符。

@@ -34,7 +34,7 @@
  *
  * ## 库访问
  *
- * 全部走 `grm-db` 的谓词端口（`db.queries()`），没有一处列名、没有一句 SQL：
+ * 全部走 `tgm-ext` 的谓词端口（`db.queries()`），没有一处列名、没有一句 SQL：
  *
  * ```
  * 请求 →（system-api 的强转判据）→ FieldFilter[] → db.queries().list/count/range → 行
@@ -50,7 +50,7 @@ import {
   type FieldFilter,
   type QueryOrder,
   type QueryPort,
-} from '@zjarlin/grm-db/backend'
+} from '@zjarlin/tgm-ext/backend'
 import {
   dateTimeText,
   entityFilters,
@@ -294,7 +294,7 @@ const CHANNEL_ENTITY_SPEC: EntityFilterSpec = {
  *
  * `params` 用现成的 `jsonArray`（**有序等值**）：`["code"]` → 7 行、
  * `["operation","code"]` → 1 行、`["code","operation"]` → 0 行、`[]` → 只命中库里
- * 真是 `[]` 的那行（`id=12`）。两侧方言的渲染在 `grm-db`（PG `::jsonb` 等值 /
+ * 真是 `[]` 的那行（`id=12`）。两侧方言的渲染在 `tgm-ext`（PG `::jsonb` 等值 /
  * SQLite 规范签名）。
  *
  * `channelId` 登记成 `long` 但**不参与过滤**：`{"channelId":4}` / `{"channelId":999999}`
@@ -327,7 +327,7 @@ const TEMPLATE_ENTITY_SPEC: EntityFilterSpec = {
  *
  * 唯一的特殊项是 `templateParams`（`Map<String,String>`，PG `jsonb`、SQLite `TEXT`）：
  * 它**真按值等值**过滤（`{"code":"1"}` ≡ `{"code":1}` → 1 行；`{}` 只命中库里 `{}`；
- * `null` = 不过滤）。`grm-db` 的 `FieldFilter` 没有「jsonb 对象等值」这一 kind，
+ * `null` = 不过滤）。`tgm-ext` 的 `FieldFilter` 没有「jsonb 对象等值」这一 kind，
  * 所以它不进 `scalars`（进了也没法渲染），由 {@link SmsReadService.findListByCondition}
  * 在内存里筛（见那个方法的注释：三条路线的取舍）。**不要**把它登记成 `ignored` ——
  * 那会让 `{"templateParams":"x"}` 静默通过，而 JVM 是 400。
@@ -371,7 +371,7 @@ const LOG_ENTITY_SPEC: EntityFilterSpec = {
  *
  * 写**模型属性名**（不是列名）：端口走 `ExpressionOrder(table.id, desc)`，
  * 于是「`ORDER BY id` 命中文本列别名、按字典序排」这个坑在结构上不存在
- * （`grm-db/backend/query.ts` 的注释里有同一句）。
+ * （`tgm-ext/backend/query.ts` 的注释里有同一句）。
  *
  * 六个 `SIMPLE_LIST` 别名**不给** `orders` —— 那是另一条实测口径（无 ORDER BY）。
  */
@@ -485,7 +485,7 @@ export class SmsReadService {
    *
    * | 方案 | 否决理由 |
    * | --- | --- |
-   * | 扩 `FieldFilter` 加 `jsonObject` kind | `grm-db` 的判据类型被 129 张表的读端口共用，为一张表的一个属性加一支没人用的分支 |
+   * | 扩 `FieldFilter` 加 `jsonObject` kind | `tgm-ext` 的判据类型被 129 张表的读端口共用，为一张表的一个属性加一支没人用的分支 |
    * | 业务包里拼 `dsl.native.str` 原生表达式 | 两侧方言语义不同：PG 的 `jsonb = jsonb` 键序无关、`1` ≠ `"1"`；SQLite 的 `json(json(x)) = json(json(y))` 键序**相关**，于是同一个请求在两种方言上给出不同行数 |
    * | **内存过滤**（本实现） | 见下 |
    *

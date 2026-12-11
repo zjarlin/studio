@@ -11,7 +11,7 @@
 // 3. 不写 DOM 属性：metaId 直接进指令参数（编译期常量），运行期不解析属性。
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { parse as parseSfc } from 'vue/compiler-sfc'
+import { parse } from 'vue/compiler-sfc'
 import type { CompilerOptions } from 'vue/compiler-sfc'
 import type { TemplateNodeTransform } from './directive.ts'
 import type { Plugin, ResolvedConfig } from 'vite'
@@ -345,7 +345,7 @@ export function permissionMeta(options: PermissionMetaOptions = {}): Plugin {
     }
     let ast: AstNode | undefined
     try {
-      ast = parseSfc(source, { filename: absolute }).descriptor.template?.ast as AstNode | undefined
+      ast = parse(source, { filename: absolute }).descriptor.template?.ast as AstNode | undefined
     } catch {
       return
     }

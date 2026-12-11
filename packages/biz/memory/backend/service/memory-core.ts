@@ -18,14 +18,16 @@
  * `NOTE_VAULT_KEY` 在宿主启动期不一定已经就位（`--env-file` 的加载顺序），而
  * 未配置时**必须响亮失败**（`vaultKeyOf` 的文案），不能退回空密钥。懒加载让
  * 「配了密钥就工作、没配就 503」两件事都发生在请求期，而且错误文案指向配置项本身。
+ * 读取走注入的 `Env`，不直接摸 `process.env`：配置中心覆盖后的值才是唯一真相。
  *
  * ## 可注入覆盖
  *
- * 用例用 `new MemoryCore(db)` + `useVault(Vault.of('test'))`：不碰进程环境。
- * 生产装配走 `@Single()` + `@inject(GRM_DB)`。
+ * 用例用 `new MemoryCore(db, env)` + `useVault(Vault.of('test'))`：不碰进程环境。
+ * 生产装配走 `@Single()` + `@inject(GRM_DB)` + `@inject(ENV)`。
  */
+import { ENV, type Env } from '@zjarlin/config-center/backend/env'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/grm-db/backend'
+import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { Vault } from '../cipher.ts'
 import { storageError } from './errors.ts'
 import { createCore, type Core } from '../store/core.ts'
@@ -41,7 +43,10 @@ export class MemoryCore {
    * 服务 token，装配期直接 `No bindings found for service: "Vault"`（实测），
    * 整个宿主起不来。用例通过 `useVault()` 换密钥，不是通过构造函数。
    */
-  constructor(@inject(GRM_DB) db: Db) {
+  constructor(
+    @inject(GRM_DB) db: Db,
+    @inject(ENV) private readonly env: Env,
+  ) {
     this.db = db
     this.vaultCache = null
   }
@@ -50,7 +55,7 @@ export class MemoryCore {
   get vault(): Vault {
     if (this.vaultCache === null) {
       try {
-        this.vaultCache = Vault.of(process.env.NOTE_VAULT_KEY)
+        this.vaultCache = Vault.of(this.env.get('NOTE_VAULT_KEY'))
       } catch (error) {
         throw storageError(error)
       }
@@ -83,7 +88,9 @@ export class MemoryCore {
   async read<T>(run: (core: Core, session: MemorySession) => Promise<T>): Promise<T> {
     const core = this.core()
     const session: MemorySession = {
-      query: (text, params) => this.db.query(text, params),
+      sql: {
+        rawSql: (text, params) => this.db.client().rawSql(text, params ?? []),
+      },
     }
     return run(core, session)
   }

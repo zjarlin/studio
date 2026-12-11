@@ -22,16 +22,16 @@ declare global {
 
 declare module 'vue' {
   export interface GlobalComponents {
-    // 模板全局组件的唯一实现在 studio/packages/common/ui-kit（compat 只做注册）。
+    // 模板全局组件的实现分散在各自的 UI 功能包（compat 只做注册）。
     // 类型一律 `typeof import(<真实 .vue>)['default']`：这些目录没有 barrel，
-    // 写 `@ui-kit/components/high-level/auth` 解析不到文件（TS2307），也就没有命名的 `Auth` 导出。
-    Auth: (typeof import('@ui-kit/components/high-level/auth/Auth.vue'))['default']
-    ContentWrap: (typeof import('@ui-kit/components/high-level/content-wrap/ContentWrap.vue'))['default']
-    Dialog: (typeof import('@ui-kit/components/dialog/Dialog.vue'))['default']
-    Icon: (typeof import('@ui-kit/components/icon'))['Icon']
-    IconSelect: (typeof import('@ui-kit/components/icon-select/IconSelect.vue'))['default']
-    Pagination: (typeof import('@ui-kit/components/pagination/Pagination.vue'))['default']
-    Tooltip: (typeof import('@ui-kit/components/tooltip/Tooltip.vue'))['default']
+    // 写 `@zjarlin/ui-compose/auth` 解析不到文件（TS2307），也就没有命名的 `Auth` 导出。
+    Auth: (typeof import('@zjarlin/ui-compose/auth'))['default']
+    ContentWrap: (typeof import('@zjarlin/ui-compose/content-wrap'))['default']
+    Dialog: (typeof import('@zjarlin/ui-overlay/dialog'))['default']
+    Icon: (typeof import('@zjarlin/ui-icon/icon'))['Icon']
+    IconSelect: (typeof import('@zjarlin/ui-icon/icon-select'))['default']
+    Pagination: (typeof import('@zjarlin/ui-data-view/pagination'))['default']
+    Tooltip: (typeof import('@zjarlin/ui-overlay/tooltip'))['default']
   }
 
 }

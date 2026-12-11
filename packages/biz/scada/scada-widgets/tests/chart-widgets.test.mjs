@@ -4,10 +4,10 @@ import { normalizeSymbolConfig } from '../../../../common/components/canvas-kern
 import { registerPlugins, unregisterPlugin } from '../../../../common/components/canvas-kernel/frontend/plugin/registry.mjs'
 import { resolveSymbolParts } from '../../../../common/components/canvas-kernel/frontend/template/symbol-runtime.mjs'
 import { exportSymbolSvg, symbolSvgParts } from '../../scada-kernel/frontend/graphics/scene.mjs'
-import { CHART_WIDGET_CODES, CHART_WIDGETS_PLUGIN as plugin } from '../frontend/plugins/chart-widgets/index.mjs'
+import { CHART_WIDGET_CODES, CHART_WIDGETS_PLUGIN } from '../frontend/plugins/chart-widgets/index.mjs'
 import { assertTextLayout, boxOf, centerOf } from '../frontend/plugins/widget-test-kit.mjs'
 
-const catalog = plugin.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
+const catalog = CHART_WIDGETS_PLUGIN.symbols.map(symbol => ({ ...symbol, code: symbol.id, signals: [] }))
 const byId = new Map(catalog.map(symbol => [symbol.id, symbol]))
 const partsOf = (code, config = {}) => {
     const result = resolveSymbolParts(byId.get(code), config)
@@ -38,10 +38,10 @@ const vertices = (part) => {
 }
 
 test('14 个趋势·图表图元编码唯一，分类、端口与参数声明齐备', () => {
-    assert.equal(plugin.symbols.length, 14)
-    assert.equal(new Set(plugin.symbols.map(symbol => symbol.id)).size, 14)
-    assert.deepEqual(Object.values(CHART_WIDGET_CODES).sort(), plugin.symbols.map(symbol => symbol.id).sort())
-    for (const symbol of plugin.symbols) {
+    assert.equal(CHART_WIDGETS_PLUGIN.symbols.length, 14)
+    assert.equal(new Set(CHART_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id)).size, 14)
+    assert.deepEqual(Object.values(CHART_WIDGET_CODES).sort(), CHART_WIDGETS_PLUGIN.symbols.map(symbol => symbol.id).sort())
+    for (const symbol of CHART_WIDGETS_PLUGIN.symbols) {
         assert.equal(symbol.category, '趋势·图表')
         assert.deepEqual(symbol.ports, [])
         assert.ok(symbol.parts.length > 0)
@@ -64,7 +64,7 @@ test('默认模板与静态预览一致，实例覆盖不污染另一实例或�
 })
 
 test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', () => {
-    registerPlugins(plugin)
+    registerPlugins(CHART_WIDGETS_PLUGIN)
     try {
         const config = normalizeSymbolConfig(CHART_WIDGET_CODES.pie, { title: '示例占比' })
         const reloaded = JSON.parse(JSON.stringify(config))
@@ -76,7 +76,7 @@ test('注册、归一化与 JSON 重载保留外观，SVG 使用真实尺寸', (
         assert.match(exportSymbolSvg(CHART_WIDGET_CODES.share, 'idle', catalog), /viewBox="0 0 300 96"/)
         assert.match(exportSymbolSvg(CHART_WIDGET_CODES.gantt, 'idle', catalog), /viewBox="0 0 380 200"/)
     } finally {
-        unregisterPlugin(plugin.id)
+        unregisterPlugin(CHART_WIDGETS_PLUGIN.id)
     }
 })
 

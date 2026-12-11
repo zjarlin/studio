@@ -3,7 +3,7 @@
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
 `"@zjarlin/iot-driver-ui": "file:../studio/packages/biz/iot-driver"`，
 驱动目录（协议、连接参数、能力清单与试连）、驱动连接配置与**运行期 TS 驱动作者面**
-（`/iot/driver/runtime`，矩阵 + Monaco 源码编辑 + 启停）就同时到位，
+（`/iot/driver/runtime`，瀑布阵列 + 驱动族图标 + Monaco 源码编辑 + 启停）就同时到位，
 不需要再引用包内任何深层文件。
 
 **后端半边也在这一个包里**：`/iot/driver` 的八条端点 + `/iot/driver/runtime` 的九条端点、
@@ -62,7 +62,7 @@ shared/runtime-driver.ts              浏览器侧运行期驱动契约（与后
   `element-plus`、`@zjarlin/ui-kit`、`@zjarlin/ui-foundation`、`@zjarlin/system-dict-ui`；
   后端侧要 `@zjarlin/platform-http`、`@zjarlin/cordis-ext`、`@zjarlin/system-api`、
   `@zjarlin/plc4x-ts`（目录的 `options` 与 URI 解析都来自它）。注意**没有**
-  `@ui-kit/system-services`：本包不走系统服务的实体 CRUD 客户端，全部接口都写在
+  本包不走系统服务的实体 CRUD 客户端，全部接口都写在
   `shared/api.ts`，经容器里的 `HOST_REQUEST_CLIENT` 发出。
 - 宿主别名 `@iot-driver` 指向本包 `frontend`（`ui/vite.config.ts`、`ui/tsconfig.json`、
   `studio/tsconfig.json` 三份都写了），必须排在 `@iot` 之前。
@@ -88,7 +88,7 @@ shared/runtime-driver.ts              浏览器侧运行期驱动契约（与后
 | --- | --- |
 | `backend/catalog/driver-catalog.ts` | 设备协议下拉项（`DriverDescriptor`）。连接参数（`options`）**由 `plc4x-ts` 的驱动声明生成**，不手抄 —— 手抄的症状是「界面能填、库不认」 |
 | `backend/catalog/capability-catalog.ts` | `/iot/driver/capabilities` 的 6 个编解码能力 + `/iot/ingestion/*-schema` 的两份通用 JSON schema |
-| `backend/mapping/driver-mapping.ts` | 三套词汇收敛到一处：平台 `driverId`（`plc4x:s7`）、能力 `capabilityKey`（`S7`）、库协议名（`siemens-s7`）。**URI 解析不在这里**，在 `plc4x-ts/shared/uri.ts` |
+| `backend/mapping/driver-mapping.ts` | 三套词汇收敛到一处：平台 `driverId`（`plc4x:siemens-s7-200smart`，旧 `plc4x:s7` / `plc4x:siemens-s7` 仍按别名认）、能力 `capabilityKey`（`S7`）、库协议名（`siemens-s7-200smart`）。**URI 解析不在这里**，在 `plc4x-ts/shared/uri.ts` |
 | `backend/controller/driver-controller.ts` | `/iot/driver` 八条端点（见下表） |
 | `backend/probe.ts` | 试连端口 `PLC_PROBE`：端口契约 + 调用期解析 |
 
@@ -188,14 +188,15 @@ node studio/scripts/feature-package-check/cli.mjs
 ## 驱动运行时（运行期 TS 驱动）
 
 `frontend/views/iot/driver/runtime/` 是运行期 PLC4X 驱动的作者面，路由 `/iot/driver/runtime`，
-菜单「驱动运行时」挂在「物联网」下。矩阵合并内置驱动与持久化声明；抽屉提供模板、Monaco 编辑、
+菜单「驱动运行时」挂在「物联网」下。瀑布阵列合并内置驱动与持久化声明，每张卡带由协议名前缀
+推导的驱动族图标；抽屉提供模板、Monaco 编辑、
 服务端校验、草稿保存与启停。源码在采集 worker 主进程执行，启用前二次确认信任边界。
 
 - HTTP 适配器：`shared/api.ts` 的 `HttpRuntimeDriverService`，端点前缀 `/iot/driver/runtime`。
 - 浏览器安全契约：`shared/runtime-driver.ts`（包导出 `@zjarlin/iot-driver-ui/shared/runtime-driver`），
   与后端 `loadDriverSource()` 的 `PlcDriverDescriptor` 逐字对齐，不把 `plc4x-ts` 的后端入口引进浏览器。
 - 校验与写操作需要 `iot:driver:manage`；`list` / `get` / `template` 登录可读。
-- 矩阵只描述声明与装载状态，**不显示连接健康**；运行期真源是持久化声明加 worker 注册表。
+- 卡片只描述声明与装载状态，**不显示连接健康**；运行期真源是持久化声明加 worker 注册表。
 
 页面细节、权限表与 API 契约见
 [`frontend/views/iot/driver/runtime/README.md`](./frontend/views/iot/driver/runtime/README.md)。

@@ -1,0 +1,20 @@
+{
+  "name": "@zjarlin/ui-theme",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "通用 UI 设计令牌、Element Plus 变量覆盖与页面样式；shell.css 由 @zjarlin/layout 提供并在聚合入口按顺序引入。",
+  "exports": {
+    "./package.json": "./package.json",
+    "./theme.css": "./styles/theme.css",
+    "./tokens.css": "./styles/tokens.css",
+    "./base.css": "./styles/base.css",
+    "./element.css": "./styles/element.css",
+    "./page.css": "./styles/page.css"
+  },
+  "files": ["package.json", "README.md", "styles"],
+  "peerDependencies": {
+    "@zjarlin/layout": "workspace:*",
+    "element-plus": "^2.9.0"
+  }
+}

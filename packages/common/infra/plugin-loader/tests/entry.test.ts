@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Context, type Fiber, type Plugin as CordisPlugin } from "@deepseek-ai/cordis"
+import { Context, type Fiber, type Plugin } from "@deepseek-ai/cordis"
 
 import { createPluginEntry, type PluginEntry } from "../shared/index.ts"
 
@@ -18,7 +18,7 @@ import { createPluginEntry, type PluginEntry } from "../shared/index.ts"
  * 新建一个插件对象，按值传进去的 `failTimes` 会随对象一起重置 —— 于是「只失败一次」
  * 变成「每代都失败」，用例断言「依赖重来后 inner 重建成功」会永远红。
  */
-function probe(name: string, log: string[], options: { failures?: { remaining: number } } = {}): CordisPlugin {
+function probe(name: string, log: string[], options: { failures?: { remaining: number } } = {}): Plugin {
   const budget = options.failures
   return {
     name,
@@ -304,7 +304,7 @@ describe("retry 与 dispose", () => {
 
 describe("配置更新", () => {
   /** 读 `ctx` 里最新的配置，证明「就地写入」真的被插件看到。 */
-  function configReader(seen: unknown[]): CordisPlugin {
+  function configReader(seen: unknown[]): Plugin {
     return {
       name: "config-reader",
       apply(ctx: Context, config: unknown) {

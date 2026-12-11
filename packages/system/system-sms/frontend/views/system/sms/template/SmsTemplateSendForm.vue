@@ -39,10 +39,11 @@
 <script lang="ts" setup>
 
 
-import type { SendSmsReqVO } from '@ui-kit/system-services/system/sms/sms-template'
-import { resolveSystemServices } from '@ui-kit/system-services/services'
+import { SmsTemplateService } from '@zjarlin/system-sms-ui/shared'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import type { SendSmsReqVO } from '@zjarlin/system-sms-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
-const { smsTemplate } = resolveSystemServices()
+const smsTemplate = useService(SmsTemplateService)
 
 defineOptions({ name: 'SystemSmsTemplateSendForm' })
 
@@ -52,12 +53,20 @@ const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 
 // 发送短信表单相关
-const formData = ref({
+interface SmsSendFormData {
+  content: string
+  params: string[]
+  mobile: string
+  templateCode: string
+  templateParams: Record<string, unknown>
+}
+
+const formData = ref<SmsSendFormData>({
   content: '',
-  params: {},
+  params: [],
   mobile: '',
   templateCode: '',
-  templateParams: new Map()
+  templateParams: {}
 })
 const formRules = reactive({
   mobile: [{ required: true, message: '手机不能为空', trigger: 'blur' }],
@@ -75,13 +84,13 @@ const open = async (id: number) => {
     const data = await smsTemplate.getSmsTemplate(id)
     // 设置动态表单
     formData.value.content = data.content
-    formData.value.params = data.params
+    formData.value.params = data.params ?? []
     formData.value.templateCode = data.code
-    formData.value.templateParams = data.params.reduce((obj, item) => {
+    formData.value.templateParams = (data.params ?? []).reduce((obj, item) => {
       obj[item] = '' // 给每个动态属性赋值，避免无法读取
       return obj
     }, {})
-    formRules.templateParams = data.params.reduce((obj, item) => {
+    formRules.templateParams = (data.params ?? []).reduce((obj, item) => {
       obj[item] = { required: true, message: '参数 ' + item + ' 不能为空', trigger: 'blur' }
       return obj
     }, {})
@@ -115,10 +124,10 @@ const submitForm = async () => {
 const resetForm = () => {
   formData.value = {
     content: '',
-    params: {},
+    params: [],
     mobile: '',
     templateCode: '',
-    templateParams: new Map()
+    templateParams: {}
   }
   formRef.value?.resetFields()
 }
