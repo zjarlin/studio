@@ -669,4 +669,66 @@ describe('SQLite 后置钩子失败时整体回滚', () => {
     expect(suffix.total).toBe('1')
     expect(suffix.list[0]?.alarmContent).toBe('prefix-start')
   }, 60_000)
+
+  test('嵌套集合与前后缀在 SQLite 上同时受关联可见性约束', async () => {
+    const tenant = '4104'
+    const devices = [
+      { id: '8010000000000000001', name: 'PumpA', tenantId: tenant, deleted: 0 },
+      { id: '8010000000000000002', name: 'PumpDeleted', tenantId: tenant, deleted: 1 },
+      { id: '8010000000000000003', name: 'PumpOtherTenant', tenantId: '9999', deleted: 0 },
+    ]
+    for (const device of devices) {
+      raw.run(
+        `INSERT INTO iot_device(
+           id, name, node_type, create_time, deleted, status, device_key, tenant_id
+         ) VALUES (?, ?, 'DEVICE', ?, ?, 1, ?, ?)`,
+        [device.id, device.name, Date.now(), device.deleted, device.name.toLowerCase(), device.tenantId],
+      )
+    }
+    for (const [index, device] of devices.entries()) {
+      raw.run(
+        `INSERT INTO iot_fault_alarm(
+           id, create_time, tenant_id, deleted, alarm_content, device_id
+         ) VALUES (?, ?, ?, 0, ?, ?)`,
+        [
+          `922337203685477570${index}`,
+          Date.now(),
+          tenant,
+          `sqlite-nested-${index}`,
+          device.id,
+        ],
+      )
+    }
+
+    const base = specOfCode('iotFaultAlarm')
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    const read = async (operator: string, query: string) => {
+      mutable.queryFields = [{
+        propertyName: 'device.name',
+        parameterName: 'deviceName',
+        operator,
+        endParameterName: null,
+        type: 'string',
+        format: null,
+      }]
+      try {
+        return await harness.read.page(
+          base,
+          1,
+          -1,
+          conditionsOf(new URLSearchParams(query)),
+          tenant,
+        )
+      } finally {
+        mutable.queryFields = original
+      }
+    }
+
+    expect((await read('STARTS_WITH', 'deviceName=Pump')).total).toBe('1')
+    expect((await read('ENDS_WITH', 'deviceName=mpA')).total).toBe('1')
+    expect((await read('IN', 'deviceName=PumpA,PumpDeleted')).total).toBe('1')
+    expect((await read('NOT_IN', 'deviceName=PumpA')).total).toBe('0')
+    expect((await read('NE', 'deviceName=PumpA')).total).toBe('0')
+  }, 60_000)
 })
