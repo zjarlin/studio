@@ -65,6 +65,7 @@ import {
   type QueryPort,
   type QueryPredicateBuilder,
 } from '@zjarlin/tgm-ext/backend'
+import { javaHashSetOrder, longSetOf } from '@zjarlin/entity-model/backend'
 // `dsl` 只在 `where` 构造器里用到：`FieldFilter` 表达不了 `is null` 与跨列的 `or`。
 // 必须从 `@zjarlin/grm-db/backend` 取，与表谓词共用同一份 core 实例，否则 AND/OR 静默失效。
 import {
@@ -123,6 +124,8 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
  * | `queries` | 池上谓词读：四个基址的全部读端点 |
  * | `selects` | 按**描述符**读：`system_user_dept` / `system_user_role` /
  *   `system_notice_scope` 三张建不出模型的表（复合主键 / 序列主键） |
+ * | `query` | 角色接收对象要把 `jsonb` 原文取回；`data_scope_dept_ids` 的 19 位
+ *   元素不能交给驱动先解析成 JS number。 |
  *
  * 写侧的成员列在这里是为了**一个类型覆盖两侧**：`MessageWriteService` 复用同一个
  * `Pick`，于是「读侧拿着事务开写」在类型上就不成立。
@@ -139,6 +142,7 @@ export type MessageDbConnection = Pick<
   | 'modelNamed'
   | 'connection'
   | 'transaction'
+  | 'query'
 >
 
 /** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
@@ -148,7 +152,6 @@ const NOTICE_MODEL = 'Notice'
 const NOTICE_SCOPE_MODEL = 'NoticeScope'
 const USER_MODEL = 'SystemUser'
 const DEPT_MODEL = 'SystemDept'
-const ROLE_MODEL = 'SystemRole'
 const USER_DEPT_MODEL = 'SystemUserDept'
 const USER_ROLE_MODEL = 'SystemUserRole'
 const DICT_DATA_MODEL = 'DictData'
@@ -207,12 +210,6 @@ const USER_DEPT_PROPERTIES: readonly string[] = ['userId', 'deptId']
 /** 嵌套 `depts[]`（`SystemDept` 全标量，关联列 `parent` / `leaderUser` 不在）。 */
 const DEPT_PROPERTIES: readonly string[] = [
   'id', 'createTime', 'updateTime', 'email', 'leafFlag', 'name', 'phone', 'sort', 'status', 'tenantId',
-]
-
-/** 嵌套 `roles[]`（`SystemRole` 全标量）。 */
-const ROLE_PROPERTIES: readonly string[] = [
-  'id', 'createTime', 'updateTime', 'code', 'dataScope', 'name', 'remark', 'sort', 'status',
-  'tenantId', 'type',
 ]
 
 /**
@@ -501,6 +498,7 @@ interface RoleRow {
   readonly dataScope: unknown
   readonly name: unknown
   readonly remark: unknown
+  readonly dataScopeDeptIds: unknown
   readonly sort: unknown
   readonly status: unknown
   readonly tenantId: unknown
@@ -1143,9 +1141,10 @@ export class MessageReadService {
         users: edge.users.map((scopeId) => users.get(scopeId)).filter(isDefined),
         depts: edge.depts.map((scopeId) => depts.get(scopeId)).filter(isDefined),
         roles: edge.roles.map((scopeId) => roles.get(scopeId)).filter(isDefined),
-        userIds: edge.users,
-        deptIds: edge.depts,
-        roleIds: edge.roles,
+        // Jimmer 的关联只装载目标行仍存在的边；脏边可以留在边表，但不能进入 id 视图。
+        userIds: edge.users.filter((scopeId) => users.has(scopeId)),
+        deptIds: edge.depts.filter((scopeId) => depts.has(scopeId)),
+        roleIds: edge.roles.filter((scopeId) => roles.has(scopeId)),
         ...optional('level_dictText', level === undefined ? undefined : levelLabels.get(level)),
         ...optional('messageType_dictText', typeLabels.get(messageType)),
         ...optional('publishStatus_dictText', publishLabels.get(publishStatus)),
@@ -1319,28 +1318,61 @@ export class MessageReadService {
       return out
     }
     const [rows, statusLabels] = await Promise.all([
-      this.db
-        .queries<RoleRow>(ROLE_MODEL, ROLE_PROPERTIES)
-        .list({ filters: [{ kind: 'oneOf', property: 'id', value: [...roleIds] }] }),
+      this.roleRowsOf(roleIds),
       dictionaryLabels(dictionaryPortOf(this.db), COMMON_STATUS_DICT),
     ])
     for (const row of rows) {
+      const dataScopeDeptIds = longSetOf(row.dataScopeDeptIds)
       out.set(idTextOf(row.id), {
         id: idTextOf(row.id),
         createTime: dateTimeText(row.createTime) ?? '',
         ...optional('updateTime', dateTimeText(row.updateTime) ?? undefined),
         code: optionalText(row.code) ?? '',
-        dataScope: optionalInt(row.dataScope) ?? 0,
-        name: optionalText(row.name) ?? '',
+        ...optional('dataScope', optionalInt(row.dataScope)),
+        ...optional('name', optionalText(row.name)),
         ...optional('remark', optionalText(row.remark)),
-        sort: optionalInt(row.sort) ?? 0,
+        ...optional('dataScopeDeptIds', dataScopeDeptIds === null
+          ? undefined
+          : javaHashSetOrder(dataScopeDeptIds)),
+        ...optional('sort', optionalInt(row.sort)),
         status: optionalInt(row.status) ?? 0,
         ...optional('tenantId', optionalText(row.tenantId)),
-        type: optionalInt(row.type) ?? 0,
+        ...optional('type', optionalInt(row.type)),
         ...optional('status_dictText', statusLabels.get(String(optionalInt(row.status) ?? ''))),
       })
     }
     return out
+  }
+
+  /**
+   * 角色接收对象：编号与 JSONB 都先投影成文本原文。
+   *
+   * `data_scope_dept_ids` 是 `Set<Long>`。若让 PG 先按 `jsonb` 解析，超过 2^53 的
+   * 19 位元素已经被舍入，之后转回字符串也无法恢复。SQLite 原本是 TEXT，两边都
+   * `CAST(... AS TEXT)` 后交给 {@link longSetOf} 的文本分支解析。
+   */
+  private async roleRowsOf(roleIds: readonly string[]): Promise<readonly RoleRow[]> {
+    if (roleIds.length === 0) return []
+    const placeholders = roleIds.map(() => '?').join(', ')
+    const result = await this.db.query<RoleRow>(
+      `SELECT
+         CAST(id AS TEXT) AS id,
+         create_time AS "createTime",
+         update_time AS "updateTime",
+         code,
+         data_scope AS "dataScope",
+         name,
+         remark,
+         CAST(data_scope_dept_ids AS TEXT) AS "dataScopeDeptIds",
+         sort,
+         status,
+         tenant_id AS "tenantId",
+         type
+       FROM system_role
+       WHERE id IN (${placeholders})`,
+      roleIds,
+    )
+    return result.rows
   }
 
   /**
