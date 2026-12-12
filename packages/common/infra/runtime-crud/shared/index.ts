@@ -13,6 +13,15 @@
 /** Avue 表单/表格的一行：字段由后端元数据决定，未知字段原样保留。 */
 export type Row = Record<string, unknown>
 
+/**
+ * 列级叠加：按列 `prop` 覆盖 Avue 的列配置。
+ *
+ * 运行时 CRUD 的列由后端元数据决定，页面只在少数列上做局部改写（下拉选项、
+ * 只读、隐藏等）。这个形状是页面与 MetadataForm 的共同契约，不再在每个表单里
+ * 各写一份 `Record<string, Record<string, unknown>>`。
+ */
+export type ColumnPatch = Record<string, Record<string, unknown>>
+
 /** 元数据里的一列：`prop` 是主键，`search` 决定它是否进查询栏。 */
 export interface MetadataField {
   prop: string

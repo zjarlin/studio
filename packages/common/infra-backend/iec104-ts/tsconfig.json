@@ -1,0 +1,22 @@
+{
+  // 与 plc4x-ts 同一套编译口径：shared 是纯函数（浏览器可 import），backend 用 node:net。
+  // 依赖由根 bun workspaces 安装（hoisted），本包不带 node_modules。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "types": ["bun"]
+  },
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

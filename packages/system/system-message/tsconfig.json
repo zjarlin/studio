@@ -8,6 +8,13 @@
     "module": "Preserve",
     "moduleDetection": "force",
     "moduleResolution": "bundler",
+    // 将 Cordis 的 Context 类型增强合并到同一份声明，兼容宿主与 Studio 独立安装。
+    "paths": {
+      "@deepseek-ai/cordis/lib/types/context": [
+        "../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts",
+        "../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+      ]
+    },
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,

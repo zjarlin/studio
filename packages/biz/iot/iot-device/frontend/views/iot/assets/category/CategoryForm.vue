@@ -60,9 +60,10 @@ import { useMessage } from '@zjarlin/ui-ports/host'
 import { useI18n } from '@zjarlin/i18n/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
-import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { ContractFormService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { categorySource, excludeSubtree, filterCategoryNode, parentIdOf } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'
+import type { CategoryFormModel } from './types.ts'
 import { IOT_DEVICE_SERVICE_TOKEN } from '../../../../../shared/index.ts'
 
 defineOptions({ name: 'CategoryForm' })
@@ -87,13 +88,6 @@ const formType = ref<'create' | 'update'>('create')
 const editingId = ref<EntityId>()
 const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-/** 表单模型 = 契约里可写的列（名称 / 命名空间 / 排序值）。 */
-interface CategoryFormModel {
-  id?: EntityId
-  name: string
-  namespace?: string
-  sort?: number
-}
 const emptyForm = (): CategoryFormModel => ({ name: '', namespace: '', sort: undefined })
 const formData = ref<CategoryFormModel>(emptyForm())
 
@@ -116,7 +110,6 @@ const ensureOption = async () => {
 }
 
 /** 分类没有关联下拉：`parentId` 走插槽，这里留一个空补丁占位。 */
-type ColumnPatch = Record<string, Record<string, unknown>>
 const columnPatch = computed((): ColumnPatch => ({} as ColumnPatch))
 
 const parentTreeRows = ref<CategoryNode[]>([])

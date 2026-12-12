@@ -65,6 +65,7 @@ import { NotifyTemplateService } from '@zjarlin/system-message-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { UserVO } from '@zjarlin/system-user-ui/shared'
 import type { NotifySendReqVO } from '@zjarlin/system-message-ui/shared'
+import type { NotifySendFormData } from './types.ts'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const user = useService(UserService)
@@ -76,15 +77,6 @@ const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-interface NotifySendFormData {
-  content: string
-  params: string[]
-  userId?: number
-  userType: number
-  templateCode: string
-  templateParams: Record<string, unknown>
-}
-
 const formData = ref<NotifySendFormData>({
   content: '',
   params: [],

@@ -58,6 +58,12 @@ const RULE_SIMULATION_LIMIT = 1_000
 
 type Row = Record<string, unknown>
 
+interface DeviceProduct {
+  readonly id: string
+  readonly name: string | null
+  readonly category: string | null
+}
+
 export interface RunResult {
   readonly executions: RuleExecution[]
   readonly alarmsCreated: number
@@ -842,7 +848,7 @@ export class RuleEngineService {
       // 规则目录里的 `device.status` 是连接状态（ONLINE/OFFLINE/HEARTBEAT_LOST/
       // DATA_ABNORMAL，空值/脏值归一为 UNKNOWN），对应 `iot_device.device_status`；
       // `iot_device.status` 是启用状态整数，两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
-      + `d.device_status AS status, ${d.idColumn('d.product_id', 'product_id')}, `
+      + `d.device_status AS status, `
       + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
       + `FROM iot_device d `
       + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
@@ -853,12 +859,12 @@ export class RuleEngineService {
     // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
     // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
     // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
-    const productNames = new Map<string, { name: string | null; category: string | null }>()
+    const productsByNode = new Map<string, DeviceProduct>()
     if (rows.length > 0) {
       const pb = d.bindings()
       const productNodes = rows.map((row) => pb.add(String(row.node_id ?? '')))
       const products = namedResultOf<Row>(await this.db.client().rawSql(
-        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, p.name AS product_name, `
+        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, ${d.idColumn('p.id', 'product_id')}, p.name AS product_name, `
         + `pc.name AS category_name FROM base_node_relation r `
         + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
         + `JOIN iot_product p ON p.id = pn.source_id `
@@ -869,7 +875,8 @@ export class RuleEngineService {
       for (const row of products.rows) {
         const nodeId = String(row.node_id ?? '')
         if (nodeId === '') continue
-        productNames.set(nodeId, {
+        productsByNode.set(nodeId, {
+          id: String(row.product_id),
           name: nullableText(row.product_name),
           category: nullableText(row.category_name),
         })
@@ -1003,14 +1010,14 @@ export class RuleEngineService {
     // 作用对象过滤（历史草稿里的 scope.filter / filterExpression）也是集合边界：
     // 被过滤掉的设备不能因为“数据库里扫到了”就进入聚合。逐设备求值时这条谓词
     // 由 evaluate() 对根 facts 执行，集合上下文没有逐设备入口，必须先过滤成员。
-    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productNames, telemetry)))
+    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productsByNode, telemetry)))
     const aggregateItems: EvaluationItem[] = aggregateRows.map((row) => ({
       id: String(row.device_id ?? ''),
       name: String(row.name ?? ''),
       // 事件事实覆盖只属于本次触发的根对象。若把它扩进整批 items，一次事件
       // 会把集合里其它设备也算成命中。条目用与根上下文相同的设备事实，但不带
       // 一次性覆盖；根上下文自己的 facts 已包含覆盖。
-      facts: deviceFactsOf(row, productNames, telemetry),
+      facts: deviceFactsOf(row, productsByNode, telemetry),
       samples: windowSamples.get(String(row.node_id ?? '')) ?? [],
     }))
     // 基线 item 与 Kotlin 一样覆盖整批设备，每台即使没有采样也保留空 samples。
@@ -1019,7 +1026,7 @@ export class RuleEngineService {
       : aggregateRows.map((row) => baselineItemOf(
         row,
         baselineTelemetry.get(String(row.node_id ?? '')) ?? [],
-        productNames.get(String(row.node_id ?? '')),
+        productsByNode.get(String(row.node_id ?? '')),
       ))
     // 单事实条件按设备逐台判定；聚合规则的集合是整批作用对象，逐设备重复
     // 求值会让同一个集合命中写出 N 条告警。这里把聚合收敛成一个集合级上下文：
@@ -1031,7 +1038,7 @@ export class RuleEngineService {
           rootObjectId: String(first.device_id ?? ''),
           rootObjectName: String(first.name ?? ''),
           tenantId: first.tenant_id === null || first.tenant_id === undefined ? null : String(first.tenant_id),
-          facts: deviceFactsOf(first, productNames, telemetry, factOverride),
+          facts: deviceFactsOf(first, productsByNode, telemetry, factOverride),
           items: aggregateItems,
           baselineItems: baselineAggregateItems,
           baselineAvailable: baselineWindow !== null,
@@ -1046,7 +1053,7 @@ export class RuleEngineService {
         // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
         // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
         tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-        facts: deviceFactsOf(row, productNames, telemetry, factOverride),
+        facts: deviceFactsOf(row, productsByNode, telemetry, factOverride),
         items: aggregateItems,
         baselineItems: baselineAggregateItems,
         baselineAvailable: baselineWindow !== null,
@@ -1225,18 +1232,19 @@ function scopeHolds(compiled: CompiledRule, facts: Readonly<Record<string, unkno
  */
 function deviceFactsOf(
   row: Row,
-  productNames: ReadonlyMap<string, { readonly name: string | null; readonly category: string | null }>,
+  productsByNode: ReadonlyMap<string, DeviceProduct>,
   telemetry: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
   factOverride?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
+  const product = productsByNode.get(String(row.node_id ?? ''))
   return {
     status: normalizeDeviceStatus(row.status),
     'device.status': normalizeDeviceStatus(row.status),
     'device.code': String(row.device_key ?? row.name ?? ''),
     'device.name': String(row.name ?? ''),
-    'device.productId': String(row.product_id ?? ''),
-    'device.product.name': productNames.get(String(row.node_id ?? ''))?.name ?? null,
-    'device.product.category': productNames.get(String(row.node_id ?? ''))?.category ?? null,
+    'device.productId': product?.id ?? '',
+    'device.product.name': product?.name ?? null,
+    'device.product.category': product?.category ?? null,
     ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
     ...(factOverride ?? {}),
   }
@@ -1253,7 +1261,7 @@ function deviceFactsOf(
 function baselineItemOf(
   row: Row,
   samples: readonly ObservationSample[],
-  product: { readonly name: string | null; readonly category: string | null } | undefined,
+  product: DeviceProduct | undefined,
 ): EvaluationItem {
   return {
     id: String(row.device_id ?? ''),
@@ -1265,7 +1273,7 @@ function baselineItemOf(
       'device.status': normalizeDeviceStatus(row.status),
       'device.code': String(row.device_key ?? row.name ?? ''),
       'device.name': String(row.name ?? ''),
-      'device.productId': String(row.product_id ?? ''),
+      'device.productId': product?.id ?? '',
       'device.product.name': product?.name ?? null,
       'device.product.category': product?.category ?? null,
     },

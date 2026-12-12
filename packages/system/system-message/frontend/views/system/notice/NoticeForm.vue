@@ -31,10 +31,11 @@
 import { RoleService } from '@zjarlin/system-user-ui/shared'
 import { NoticeService } from '@zjarlin/system-message-ui/shared'
 import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
-import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { ContractFormService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { RoleVO } from '@zjarlin/system-user-ui/shared'
 import type { NoticeVO } from '@zjarlin/system-message-ui/shared'
+import type { NoticeFormModel } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const noticeService = useService(NoticeService)
 const role = useService(RoleService)
@@ -58,7 +59,6 @@ const formRef = ref<InstanceType<typeof MetadataForm>>()
  * `""` 直接 400（`Cannot deserialize value … from String ""`）。所以在 `submitForm`
  * 里统一裁一次，而不是在控件上想办法。
  */
-type NoticeFormModel = Omit<NoticeVO, 'id'> & { id?: number }
 const emptyForm = (): NoticeFormModel => ({
   id: undefined,
   title: '',
@@ -76,7 +76,6 @@ const formData = ref<NoticeFormModel>(emptyForm())
 
 /** 角色下拉的选项：来自角色接口，契约表达不了。 */
 const roles = ref<RoleVO[]>([])
-type ColumnPatch = Record<string, Record<string, unknown>>
 const columnPatch = computed((): ColumnPatch => {
   if (roles.value.length === 0) return {} as ColumnPatch
   return {

@@ -54,7 +54,7 @@ const updateLabel = computed(() =>
 
 <template>
   <article
-    class="driver-tile overflow-hidden rounded-10px border border-solid border-[var(--el-border-color-light)] bg-[var(--el-bg-color)]"
+    class="driver-tile flex h-full flex-col overflow-hidden rounded-10px border border-solid border-[var(--el-border-color-light)] bg-[var(--el-bg-color)]"
     :class="{ 'driver-tile--invalid': invalid }"
     :aria-label="`${row.protocol}（${originLabelOf(row.origin)}，${status.label}）`"
   >
@@ -93,7 +93,7 @@ const updateLabel = computed(() =>
     </p>
 
     <dl
-      class="mx-12px mt-10px mb-0 grid grid-cols-[40px_minmax(0,1fr)] items-baseline gap-x-8px gap-y-5px border-t border-t-solid border-t-[var(--el-border-color-lighter)] pt-9px text-12px leading-18px"
+      class="mx-12px mt-10px mb-0 grid flex-1 grid-cols-[40px_minmax(0,1fr)] content-start items-baseline gap-x-8px gap-y-5px border-t border-t-solid border-t-[var(--el-border-color-lighter)] pt-9px text-12px leading-18px"
     >
       <dt class="text-[var(--el-text-color-placeholder)]">能力</dt>
       <dd class="m-0 flex flex-wrap items-center gap-4px">

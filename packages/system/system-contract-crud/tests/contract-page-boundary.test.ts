@@ -263,10 +263,10 @@ describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
     expect(page.total).toBe('3')
   })
 
-  test('两端齐备但格式非法 → 400 逐参数点名', async () => {
+  test('上界非法时按冻结 JVM 的实体属性 alarmTime 报错', async () => {
     await expect(harness.read.page(alarmSpec(), 1, -1,
       btwConditions('alarmTime=2021-06-01 00:00:00&alarmTimeEnd=zzz'), BETWEEN_TENANT))
-      .rejects.toThrow('请求参数 alarmTimeEnd 格式错误')
+      .rejects.toThrow('请求参数 alarmTime 格式错误')
   })
 })
 

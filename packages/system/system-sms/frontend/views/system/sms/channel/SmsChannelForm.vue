@@ -27,6 +27,7 @@ import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
 import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsChannelFormModel } from './types.ts'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const smsChannel = useService(SmsChannelService)
@@ -43,11 +44,6 @@ const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-/** 表单模型 = 契约里可写的列；`id` / `createTime` 在新建时没有。 */
-type SmsChannelFormModel = Omit<SmsChannelVO, 'id' | 'createTime'> & {
-  id?: SmsChannelVO['id']
-  createTime?: SmsChannelVO['createTime']
-}
 const emptyForm = (): SmsChannelFormModel => ({
   id: undefined,
   signature: '',

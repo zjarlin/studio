@@ -42,7 +42,7 @@ import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MenuService } from '@zjarlin/system-user-ui/shared'
 import IconSelect from '@zjarlin/ui-icon/icon-select'
 import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
-import { ContractFormService, RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
+import { ContractFormService, RuntimeCrudService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { applyGroupToDefinition, directoryTreeOf, type MenuGroupNode } from '../../../components/sidebar-menu-admin-layer/menu-group.mjs'
 import ResetMenuDefaults from './ResetMenuDefaults.vue'
 import { CACHE_KEY, useCache } from '@zjarlin/ui-ports/host'
@@ -138,7 +138,6 @@ const hiddenColumns = computed<readonly string[]>(() => {
 })
 
 /** 契约管不到的两位：资源分支的名称只读；源码默认值存在时组件地址禁用。 */
-type ColumnPatch = Record<string, Record<string, unknown>>
 const columnPatch = computed((): ColumnPatch => {
   const patch: ColumnPatch = {}
   if (resourceCode.value) {

@@ -131,6 +131,15 @@ backend/rule-sql.ts                        规则域的方言适配（与告警�
 `iot.fault-alarm.created / updated / recovered`，与后端 `IotAlarmEvent` 对齐；
 订阅帧是 `{"type","content"}` 的字符串包裹格式，`content` 里再放 `{"subscribed":true}`。
 
+## 182 隔离验收
+
+2026-12-11 在 `okm182` 用 504 条 PostgreSQL 迁移、BifroMQ、宿主、Vite 与 Chromium
+重放真实 MQTT 消息。浏览器经正式 HTTP 创建私有设备装配并发布 EVENT 规则，先收到
+独立主题的就绪事件，然后业务主题只发布一次；设备事件、规则执行、告警查询与页面可见行
+都落在同一条消息上。完整命令与失败修复见宿主迁移台账，机器可读结果为
+[checks.json](docs/evidence/mqtt-to-alert-182.json)，页面行为证据为
+[alarm-row.png](docs/evidence/mqtt-to-alert-182.png)。
+
 ## 验证
 
 ```bash

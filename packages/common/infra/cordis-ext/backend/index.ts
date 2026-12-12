@@ -59,7 +59,7 @@ export {
   type ServiceResolver,
   type UseServiceOptions,
 } from './resolver.ts'
-export { di, type DiView } from './di.ts'
+export { di, type DiView } from '../shared/di.ts'
 export type { ResolvableToken } from './resolver.ts'
 // 生命周期契约是**两半边共用**的：后端组合根同样需要「按阶段装载一组插件」，
 // 而 CompiletimePlugin 只依赖 Cordis 类型、不碰 Vue。放在 backend 是因为它属于

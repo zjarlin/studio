@@ -12,7 +12,8 @@ import {
 } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { generateScene, getGenerationSettings, saveGenerationModel, type GenerationSettings } from '../generation.ts'
+import { generateScene, getGenerationSettings, getProviderModels, saveGenerationModel, type GenerationSettings, type ProviderModel } from '../generation.ts'
+import { modelUnavailableInCatalog } from '../model-selection.mjs'
 import { text3dMessages } from '../messages.ts'
 import IndustrialViewport from './IndustrialViewport.vue'
 
@@ -28,6 +29,8 @@ const draft = ref({ label: '', tag: '' })
 watch(selected, (item) => { draft.value = { label: item?.label || '', tag: item?.tag || '' } }, { immediate: true })
 const prompt = ref('')
 const model = ref('')
+const models = ref<ProviderModel[]>([])
+const modelUnavailable = computed(() => modelUnavailableInCatalog(model.value, models.value))
 const settings = ref<GenerationSettings>()
 const viewport = ref<InstanceType<typeof IndustrialViewport>>()
 const fileInput = ref<HTMLInputElement>()
@@ -106,6 +109,7 @@ function applyCommands() {
 async function generate() {
     if (!prompt.value.trim() || generating.value) { return }
     if (!model.value.trim()) { error.value = t('modelMissing'); return }
+    if (modelUnavailable.value) { error.value = t('modelUnavailable', { model: model.value.trim() }); return }
     const controller = new AbortController()
     pending = controller
     const expectedRevision = revision
@@ -175,6 +179,8 @@ onMounted(async () => {
         settings.value = await getGenerationSettings(AGENT)
         model.value = settings.value.modelCode
     } catch (cause) { showError(cause) }
+    try { models.value = await getProviderModels() }
+    catch { models.value = [] }
 })
 onBeforeUnmount(() => { cancel() })
 </script>
@@ -204,10 +210,14 @@ onBeforeUnmount(() => { cancel() })
                 <el-input id="industrial-prompt" v-model="prompt" type="textarea" :rows="5" :maxlength="4000"
                     :placeholder="t('industrialPlaceholder')" :disabled="generating" />
                 <label for="industrial-model">{{ t('model') }}</label>
-                <el-input id="industrial-model" v-model="model" :disabled="generating"
-                    :placeholder="t('modelMissing')" />
+                <el-select id="industrial-model" v-model="model" filterable allow-create default-first-option
+                    :disabled="generating" :aria-label="t('model')">
+                    <el-option v-for="item in models" :key="item.id" :label="item.id" :value="item.id" />
+                </el-select>
                 <small>{{ t('industrialModelHint') }}</small>
-                <el-button v-if="!generating" type="primary" :disabled="!prompt.trim()" @click="generate">{{
+                <el-alert v-if="modelUnavailable" type="warning" :closable="false" show-icon role="alert"
+                    :title="t('modelUnavailable', { model: model.trim() })" />
+                <el-button v-if="!generating" type="primary" :disabled="!prompt.trim() || modelUnavailable" @click="generate">{{
                     t('generate') }}</el-button>
                 <el-button v-else @click="cancel">{{ t('cancel') }}</el-button>
                 <p v-if="generating" role="status">{{ t('generating') }}</p>

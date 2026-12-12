@@ -89,17 +89,19 @@ function dbOf(input: ReadonlyArray<Record<string, unknown>>): FakeDb {
   } as unknown as QueryPort<Record<string, unknown>>
   const db = {
     dialect: () => 'sqlite' as const,
+    connection: () => ({ dialect: 'sqlite' }),
     queries: () => port,
-    async query(text: string, params: readonly unknown[] = []) {
-      const id = String(params[1] ?? '')
-      const row = rows.find((candidate) => String(candidate.id) === id)
-      if (/UPDATE iot_observed_event SET rule_dispatched_at/.test(text) && row?.ruleDispatchedAt === null) {
-        row.ruleDispatchedAt = params[0] as string | number
-        marks.push(id)
-        return { rows: [], rowCount: 1 }
-      }
-      return { rows: [], rowCount: 0 }
-    },
+    client: () => ({
+      async rawSql(text: string, params: readonly unknown[] = []) {
+        const id = String(params[1] ?? '')
+        const row = rows.find((candidate) => String(candidate.id) === id)
+        if (/UPDATE iot_observed_event SET rule_dispatched_at/.test(text) && row?.ruleDispatchedAt === null) {
+          row.ruleDispatchedAt = params[0] as string | number
+          marks.push(id)
+        }
+        return []
+      },
+    }),
   } as unknown as Db
   return { db, rows, calls, marks }
 }
@@ -111,6 +113,7 @@ const ROWS: ReadonlyArray<Record<string, unknown>> = [
     tenantId: '7',
     interactionKey: 'alarm',
     source: 'opcua',
+    sourceChannel: null,
     // `queries()` 把 `readAs: 'text'` 的时间列投影成文本：SQLite 存整数毫秒，
     // 经 `cast(... as text)` 后到这里是十进制串，不是 number。
     sourceTime: '1900000000000',
@@ -123,6 +126,7 @@ const ROWS: ReadonlyArray<Record<string, unknown>> = [
     tenantId: null,
     interactionKey: 'high-pressure',
     source: 'POLLING',
+    sourceChannel: null,
     sourceTime: null,
     receivedAt: '1900000000200',
     data: '21',
@@ -199,6 +203,40 @@ describe('已提交事件补扫（持久派发标记）', () => {
 
     expect(result.replayed).toBe(1)
     expect(second.batches.flat().map((event) => event.eventId)).toEqual(['9007199254740992'])
+  })
+
+  test('来源主题从数据库行进入派发事件，空值保持旧事件形状', async () => {
+    const fake = dbOf([
+      { ...ROWS[0]!, sourceChannel: 'plant/pump-1/alarm' },
+      ROWS[1]!,
+    ])
+    const dispatcher = new RecordingDispatcher()
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+
+    await scanner.tick({ lookbackMillis: 1, batchSize: 10 })
+
+    const [withChannel, withoutChannel] = dispatcher.batches.flat()
+    expect(withChannel).toMatchObject({ sourceChannel: 'plant/pump-1/alarm' })
+    expect(withoutChannel).not.toHaveProperty('sourceChannel')
+  })
+
+  test('零命中也是完整评估并写标记，不永久留在补扫池', async () => {
+    const fake = dbOf([ROWS[0]!])
+    const dispatcher = new RecordingDispatcher()
+    // 事件已读取，但当前没有匹配任何 EVENT 规则版本。
+    dispatcher.results.push({ scanned: 0, executed: 0, failed: 0 })
+    const scanner = new RuleEventReplayScanner(fake.db, dispatcher as never)
+    const options = { lookbackMillis: 1, batchSize: 10 }
+
+    const first = await scanner.tick(options)
+    expect(first).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 1 })
+    expect(fake.marks).toEqual([String(ROWS[0]!.id)])
+    expect(fake.rows[0]?.ruleDispatchedAt).not.toBeNull()
+
+    // 后续新发布的规则不会追溯执行这条已经结束的历史事件。
+    const second = await scanner.tick(options)
+    expect(second).toEqual({ scanned: 0, executed: 0, failed: 0, replayed: 0 })
+    expect(dispatcher.batches).toHaveLength(1)
   })
 
   test('成功后才标记，第二轮不再返回已派发行', async () => {

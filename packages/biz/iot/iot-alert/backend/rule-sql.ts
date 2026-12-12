@@ -13,8 +13,8 @@ export class RuleBindings {
 
   add(value: unknown): string {
     this.values.push(value)
-    // 方言中立：`rawSql` 在边界上把 `?` 归一成 PostgreSQL 的 `$n`。
-    return '?'
+    // 编号占位：同一个值在 SQL 里出现两次时只绑一次，`rawSql` 负责按方言展开。
+    return `?${this.values.length}`
   }
 
   get bindings(): readonly unknown[] {

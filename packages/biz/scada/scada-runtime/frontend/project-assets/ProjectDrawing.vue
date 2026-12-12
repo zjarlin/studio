@@ -32,13 +32,14 @@ import AssetChanges from '@scada-symbols/graphics/asset-history/AssetChanges.vue
 import AssetReferences from '@scada-symbols/graphics/asset-history/AssetReferences.vue'
 import { mergeGlobalSymbols } from '@scada-symbols/graphics/symbol-library/global-symbols.ts'
 import { PAGE_WIDGET_SYMBOLS, pageSourceOptions, isBuiltinPageSource, resolveColumns, resolveQueryFields } from '@scada-widgets/plugins/page-widgets/page-widgets.mjs'
+import { EMBEDDED_SCREEN } from '@scada-widgets/plugins/page-widgets/embedded-screen.ts'
 import { validateSymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { CanvasEventType } from '@zjarlin/canvas-kernel/events/event-map'
 import type { CanvasPlugin, EventPayload, NodeDataRequest } from '@zjarlin/canvas-kernel/plugin/types'
-import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { bindScopedService, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useVisibilityPolling } from '@zjarlin/ui-foundation/vue/visibility-polling'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { defineAsyncComponent, h, inject, provide, computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { defineAsyncComponent, h, computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
     ScadaAssetService,
     ScadaPageDataService,
@@ -50,6 +51,7 @@ import { SECURITY_SCOPES } from '../capabilities/security-scope/security-scope.m
 import { componentEvent } from '../published-pages/component-events.mjs'
 import DrawingBindingDialog from './DrawingBindingDialog.vue'
 import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
+import { SCREEN_ANCESTORS } from './screen-context.ts'
 import { createPageDataStore, seedPageWidgets, toCanvasPageData } from './pageDataProvider'
 
 // 图元动作仍由宿主执行，JVM 校验租户隔离和操作权限。
@@ -211,12 +213,12 @@ const emit = defineEmits<{
 }>()
 
 // 每个子画面拥有独立的运行器；引用链仅沿当前嵌套分支传递。
-const ancestors = inject<() => string[]>('scada:screen-ancestors', () => [])
+const ancestors = useService(SCREEN_ANCESTORS, { optional: true }) ?? (() => [])
 const path = () => [...ancestors(), props.viewId]
-provide('scada:screen-ancestors', path)
+bindScopedService(SCREEN_ANCESTORS, path)
 const draftChild = defineAsyncComponent(() => import('./ProjectDrawing.vue'))
 const releasedChild = defineAsyncComponent(() => import('../published-pages/PublishedPage.vue'))
-provide('scada:embedded-screen', (child: { screen: string }) => {
+bindScopedService(EMBEDDED_SCREEN, (child: { screen: string }) => {
     if (path().includes(child.screen)) return h('p', { role: 'alert' }, '子画面存在循环引用')
     if (props.publishedState) return h(releasedChild, { screen: child.screen, embedded: true })
     return h(draftChild, { viewId: child.screen, mode: 'run', plugins: props.plugins,
@@ -297,7 +299,7 @@ watch(
     { immediate: true }
 )
 const draft = ref<DrawingScene>()
-provide(identifierOptions, async (kind, source, nodeId) => {
+bindScopedService(identifierOptions, async (kind, source, nodeId) => {
     if (kind === 'nodes' || kind === 'tables') {
         return (draft.value?.nodes ?? []).filter(node => node.id !== nodeId &&
             (kind !== 'tables' || node.symbol === PAGE_WIDGET_SYMBOLS.assetTable))

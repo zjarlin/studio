@@ -8,7 +8,7 @@
       <el-option v-for="item in transports" :key="item" :value="item" :label="item.toUpperCase()" />
     </el-select>
   </el-form-item>
-  <el-row v-if="networkable && endpoint && variant === 'endpoint'" :gutter="16">
+  <el-row v-if="networkable && !serial && endpoint && variant === 'endpoint'" :gutter="16">
     <el-col :xs="24" :sm="16"
       ><el-form-item :label="t('iotAssembly.host')"
         ><el-input
@@ -31,13 +31,32 @@
           " /></el-form-item
     ></el-col>
   </el-row>
+  <!-- 串口设备名。没有专属面板的串口协议（DL/T 645、CJ/T 188）走到这里：
+      除了 `modbus`/`s7` 那几族写了面板的协议，其余协议的端点格只有本组件这一处。
+      少了它，草稿是 `dlt645://`，页面上没有任何一个能填设备名的框，
+      而保存校验只会说「请填 IP / 主机名和端口」—— 那条串口连接根本不需要 IP。 -->
+  <el-row v-if="serialField" :gutter="16">
+    <el-col :xs="24" :sm="16"
+      ><el-form-item :label="t('iotAssembly.serialPort')"
+        ><el-input
+          :model-value="serialName"
+          placeholder="/dev/ttyUSB0 / COM3"
+          :aria-label="t('iotAssembly.serialPort')"
+          @update:model-value="model = updateSerialPort(model, $event)" /></el-form-item
+    ></el-col>
+  </el-row>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DriverDescriptor } from '../shared/types'
 import { changeTransport, networkEndpoint, setNetworkEndpoint } from './connectionEndpoint.ts'
-import { connectionTransport } from './connectionParameters.ts'
+import {
+  connectionTransport,
+  isSerialConnection,
+  serialPort,
+  updateSerialPort
+} from './connectionParameters.ts'
 const props = withDefaults(
   defineProps<{ driver?: DriverDescriptor; variant?: 'transport' | 'endpoint' }>(),
   { variant: 'endpoint' }
@@ -70,6 +89,21 @@ const transports = computed(() => {
   return props.driver?.transports?.filter((item) => item !== 'test') || []
 })
 const transport = computed(() => connectionTransport(model.value) || props.driver?.defaultTransport)
+const serial = computed(() => isSerialConnection(model.value))
+const serialName = computed(() => serialPort(model.value))
+/**
+ * 要不要画「串口设备」这一格。
+ *
+ * 判据是驱动的传输声明 + 地址形状，不是协议名：`dlt645` / `cjt188` / `modbus-rtu`
+ * 都是纯串口驱动（`transports: ['serial']`），而 `-over-tcp` 变体是另一条驱动。
+ * 纯串口驱动即使草稿还是 `dlt645://`（`isSerialConnection` 认不出两斜杠的空地址）
+ * 也必须画出来，否则用户没有任何地方填设备名，永远过不了保存校验。
+ */
+const serialField = computed(() => {
+  const declared = props.driver?.transports?.filter((item) => item !== 'test') ?? []
+  if (declared.length === 0) return false
+  return declared.includes('serial') && (!networkable.value || serial.value)
+})
 </script>
 <style scoped>
 .el-input-number,

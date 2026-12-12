@@ -120,6 +120,9 @@ export function jsonOf(value: unknown): unknown {
  * 「数据权限丢了必须炸」），这份回 `null` —— 供 `null` 与「没有这一列」走同一条路。
  */
 export function longSetOf(value: unknown): readonly (string | null)[] | null {
+  if (typeof value === 'string') {
+    return longSetTextOf(value)
+  }
   const parsed = jsonOf(value)
   if (!Array.isArray(parsed)) {
     return null
@@ -131,6 +134,82 @@ export function longSetOf(value: unknown): readonly (string | null)[] | null {
         ? String(element)
         : String(element),
   )
+}
+
+/**
+ * JSON 文本形态的 `Set<Long>` → 十进制字符串数组，**不经过 JS number**。
+ *
+ * PostgreSQL 的 `jsonb` 一旦交给 `pg` 的默认解析器，超过 2^53 的编号已经被舍入；
+ * 因而调用方应先 `CAST(... AS TEXT)`，再用这一支解析。`JSON.parse()` 同样会先
+ * 生成 number，不能用于长整型的原文。
+ *
+ * 只接受 Jackson 会产出的标量数组：数字、`null`、或字符串元素。不是合法数组时回
+ * `null`，与 {@link longSetOf} 的其余分支一致。
+ */
+function longSetTextOf(text: string): readonly (string | null)[] | null {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) {
+    return null
+  }
+  const body = trimmed.slice(1, -1).trim()
+  if (body.length === 0) {
+    return []
+  }
+
+  const tokens: string[] = []
+  let start = 0
+  let inString = false
+  let escaped = false
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body[index]
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (character === '\\') {
+        escaped = true
+      } else if (character === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (character === '"') {
+      inString = true
+      continue
+    }
+    if (character === ',') {
+      tokens.push(body.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+  if (inString || escaped) {
+    return null
+  }
+  tokens.push(body.slice(start).trim())
+
+  const values: (string | null)[] = []
+  for (const token of tokens) {
+    if (token === 'null') {
+      values.push(null)
+      continue
+    }
+    if (/^-?(?:0|[1-9]\d*)$/.test(token)) {
+      values.push(token)
+      continue
+    }
+    if (!token.startsWith('"') || !token.endsWith('"')) {
+      return null
+    }
+    try {
+      const parsed = JSON.parse(token) as unknown
+      if (typeof parsed !== 'string') {
+        return null
+      }
+      values.push(parsed)
+    } catch {
+      return null
+    }
+  }
+  return values
 }
 
 /**

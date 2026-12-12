@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, ref, type Component } from 'vue'
+import { computed, ref } from 'vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { EMBEDDED_SCREEN } from './embedded-screen.ts'
 const props = defineProps<{ config: Record<string, unknown>; editing?: boolean }>()
-const renderer = inject<Component | null>('scada:embedded-screen', null)
+const renderer = useService(EMBEDDED_SCREEN, { optional: true })
 const tabs = computed(() => Array.isArray(props.config.tabs) ? props.config.tabs : [])
 const selected = ref(0)
 const index = computed(() => selected.value < tabs.value.length ? selected.value : 0)

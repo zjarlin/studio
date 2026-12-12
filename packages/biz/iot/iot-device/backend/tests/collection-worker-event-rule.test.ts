@@ -37,7 +37,7 @@ function sqliteDb(): { raw: Database; db: never } {
       latitude NUMERIC, longitude NUMERIC, offline_time TIMESTAMP, online_time TIMESTAMP,
       rated_current REAL, rule_plan_id INTEGER, serial_number TEXT, topology_limit_current REAL,
       video_url TEXT, config TEXT, display_config TEXT, area_id INTEGER, project_id INTEGER,
-      product_id INTEGER, tenant_id INTEGER
+      tenant_id INTEGER
     );
     CREATE TABLE iot_product (
       id INTEGER PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0, product_key TEXT,
@@ -71,7 +71,7 @@ function sqliteDb(): { raw: Database; db: never } {
       configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL, source TEXT NOT NULL,
       source_channel TEXT, source_time TIMESTAMP,
       received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000), data TEXT,
-      delivery_key TEXT, UNIQUE(device_node_id, delivery_key)
+      delivery_key TEXT, rule_dispatched_at TIMESTAMP, UNIQUE(device_node_id, delivery_key)
     );
     CREATE TABLE iot_aggregate_latest (
       property_id INTEGER PRIMARY KEY, device_node_id INTEGER NOT NULL, sampled_at TIMESTAMP NOT NULL,

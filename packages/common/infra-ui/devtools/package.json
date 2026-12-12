@@ -24,7 +24,7 @@
   "peerDependencies": {
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/element-picker": "workspace:*",
+    "@zjarlin/element-picker": "^0.2.0",
     "@zjarlin/system-auth": "workspace:*"
   }
 }

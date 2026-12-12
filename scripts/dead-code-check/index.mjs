@@ -64,14 +64,14 @@ const TESTKIT_RE = /(^|\/)[^/]*(?:[.-]testkit|test-kit|testkit)\.[^.]+$/
 /**
  * 不属于「包源码」的目录：示例工程、独立 demo、发布取证、技能样例、拾取器启动器、工具脚本。
  *
- * 为什么 `scripts/` 不在门禁的节点集里：工具的调用方式是**命令行按路径**（`node
- * studio/scripts/x/cli.mjs`），不是 `import`。把它塞进 import 图只有两种后果 ——
- * 要么把「文档里记过一句怎么跑」当成引用（死脚本永远活着），要么把「只有一句
- * 历史验收记录」的脚本判死（正在进行的迁移工具被误删）。两种都不是这个门禁能判的事：
- * 工具脚本的生命周期由它所属功能的验收文档管，不由代码引用图管。
- * 这里只管「被 import 的代码」—— 它们没有第二种消费者，零引用即死。
+ * 为什么 `scripts/` / `docs/` / `tools/` 不在门禁的节点集里：它们的调用方式是**命令行按路径**
+ * （`node studio/packages/biz/memory/docs/router-selftest.mjs`、`bun …/tools/import-legacy/import.ts`），
+ * 不是 `import`。把它们塞进 import 图只有两种后果 —— 要么把「文档里记过一句怎么跑」当成引用
+ * （死脚本永远活着），要么把「只有一句历史验收记录」的脚本判死（正在进行的迁移工具被误删）。
+ * 两种都不是这个门禁能判的事：验收脚本与一次性工具的生命周期由它所属功能的 README / AGENTS 管，
+ * 不由代码引用图管。这里只管「被 import 的代码」—— 它们没有第二种消费者，零引用即死。
  */
-const NON_NODE_DIR_RE = /(^|\/)(examples?|standalone|demo|proof|skills|opener|scripts)\//
+const NON_NODE_DIR_RE = /(^|\/)(examples?|standalone|demo|proof|skills|opener|scripts|docs|tools)\//
 
 /**
  * 结构性入口：按路径被启动 / 装载，天然没有 import 语句。
@@ -257,6 +257,16 @@ const SUFFIXES = [
  */
 const DECLARATION_ONLY = Symbol('declaration-only')
 const DECLARATION_RE = /\.d\.(ts|mts)$/
+
+/**
+ * 生成器输出：`backend-ts/generated/` 下的 `*.generated.ts` / `*.bundle.ts`。
+ *
+ * 干净检出里这些文件不存在（构建前先跑 `bun run bundle:*`），但它们**不是**解析失败：
+ * 生成物本来就不进源码树，也不进本门禁的节点集。把它们报成 unresolved 会让门禁依赖
+ * 生成步骤先跑，与「生成物不进源码目录」的约束相矛盾；拼错的生成物路径仍由 tsc / build 拦住。
+ */
+const GENERATED_OUTPUT_RE = /(^|\/)generated\/[^/]*\.(generated|bundle)\.(ts|mts|mjs|js)$/
+const isGeneratedOutputPath = (file) => GENERATED_OUTPUT_RE.test(toPosix(file))
 
 function toExistingFile(base, wantSource = false) {
   const found = findFileBySuffix(base, wantSource)
@@ -461,12 +471,16 @@ function createSpecResolver(appRoot, packageIndex, aliasTable) {
     if (ASSET_RE.test(spec)) return { file: null, inRepo: false, asset: true }
 
     if (spec.startsWith('.')) {
-      const file = toExistingFile(resolve(dirname(fromFile), spec), true)
+      const base = resolve(dirname(fromFile), spec)
+      const file = toExistingFile(base, true)
+      // 干净检出缺 `generated/*.bundle.ts` 是正常状态：生成物不是源码节点，也不算解析失败。
+      if (file === null && isGeneratedOutputPath(base)) return { file: null, inRepo: false, asset: true }
       return file === DECLARATION_ONLY ? { file: null, inRepo: false, asset: true } : { file, inRepo: true }
     }
 
     if (spec.startsWith('/')) {
       const file = toExistingFile(spec, true)
+      if (file === null && isGeneratedOutputPath(spec)) return { file: null, inRepo: false, asset: true }
       return file === DECLARATION_ONLY ? { file: null, inRepo: false, asset: true } : { file, inRepo: true }
     }
 

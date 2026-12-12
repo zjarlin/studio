@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { appConfig } from '@zjarlin/config-center/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { isSourceNpmDependencyName, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 import { ElAutocomplete, ElButton, ElInput } from 'element-plus'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -8,8 +9,10 @@ import type { SymbolSourcePackage } from '../symbol-source-package/index.mjs'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import type { SymbolDraft } from './symbol-draft-types.ts'
 import { symbolContentFromHtml } from './symbol-html-model.mjs'
+import { NpmRegistryService } from '../../../shared/index.ts'
 
 const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
+const npmRegistry = useService(NpmRegistryService)
 const emit = defineEmits<{ change: [value: SymbolSourcePackage] }>()
 const clone = (value: SymbolSourcePackage): SymbolSourcePackage => JSON.parse(JSON.stringify(value))
 const starter = (): SymbolSourcePackage => ({
@@ -206,20 +209,6 @@ function cancelNpmLookup() {
     npmRequest.value = undefined
 }
 
-async function fetchLatestNpmVersion(name: string, signal: AbortSignal): Promise<string> {
-    const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`, {
-        credentials: 'omit',
-        signal
-    })
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-    }
-    const { version } = await response.json()
-    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
-        throw new Error(npmText.value.missing)
-    }
-    return version
-}
 
 async function addDependency() {
     if (props.disabled || npmRequest.value) {
@@ -237,7 +226,7 @@ async function addDependency() {
     npmRequest.value = request
     try {
         const version = request
-            ? await fetchLatestNpmVersion(name, AbortSignal.any([request.signal, AbortSignal.timeout(10000)]))
+            ? await npmRegistry.latest(name, AbortSignal.any([request.signal, AbortSignal.timeout(10000)]))
             : input
         if (request?.signal.aborted || props.disabled) {
             return

@@ -142,7 +142,7 @@ export function resolveRequiredService<T>(token: ResolvableToken<T>, resolver = 
 /**
  * 无 Cordis 运行时的取服务入口只有上面两句话：`resolveRequiredService`
  * （缺装配抛错）与 `getServiceOptional`（缺装配返回 `undefined`）。
- * 想要「与 `ctx.di` 同形」的调用点用 `di` 视图（`backend/di.ts`）：它把这两句
+ * 想要「与 `ctx.di` 同形」的调用点用 `di` 视图（`shared/di.ts`）：它把这两句
  * 包成 `get(token)` / `get(token, { optional: true })`，方法名与容器逐字一致。
  *
  * 这里曾有过第三个名字 `useService(token, options?)`，它逐字等于前两者的

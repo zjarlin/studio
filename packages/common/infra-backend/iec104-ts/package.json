@@ -1,0 +1,32 @@
+{
+  "name": "@zjarlin/iec104-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IEC 60870-5-104 订阅型设备协议：APCI/ASDU 编解码、总召唤、品质与时标映射、会话与客户端。通用契约在 @zjarlin/device-client-ts，本包只有 shared + backend 两半。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@zjarlin/device-client-ts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,7 +1,15 @@
 # 平台 AI 能力包
 
-`@zjarlin/system-agent-ui` 是**平台里 AI 能力的唯一归属**：两套助手 UI + 两套 OpenAI 协议实现。它**没有页面** ——
-模型配置页已独立成 [`@zjarlin/system-llm-ui`](../system-llm/README.md)。
+`@zjarlin/system-agent-ui` 是**平台里 AI 能力的唯一归属**：两套助手 UI + 两套 OpenAI 协议实现 +
+JVM `/agent/*` 的兼容后端。它**没有页面** —— 模型配置页已独立成
+[`@zjarlin/system-llm-ui`](../system-llm/README.md)。
+
+后端半边（`backend/controller/agent-controller.ts`）提供
+`GET/PUT /agent/settings`、`GET /agent/models`、`GET/PUT /agent/definitions/{agentCode}`、
+`POST /agent/structured-output`。它直接读写 JVM 迁移留下的
+`platform_agent_provider_settings` / `platform_agent_definition`，凭据密文与 Kotlin
+`SecretTextCipher`（JWE PBES2-HS512+A256KW / A256GCM）互通；聊天流式仍走浏览器直连或
+宿主 `/ai/agent` 契约，不在本包代理。
 
 | 出口 | 是什么 | 落位 |
 | --- | --- | --- |

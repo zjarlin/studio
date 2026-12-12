@@ -183,13 +183,16 @@ export interface RoleRefView {
   readonly createTime: string
   readonly updateTime?: string
   readonly code: string
-  readonly dataScope: number
-  readonly name: string
+  /** JVM 的 `NON_NULL` 序列化：数据库为 NULL 时整键缺席，显式 0 / 空串仍保留。 */
+  readonly dataScope?: number
+  readonly name?: string
   readonly remark?: string
-  readonly sort: number
+  /** `@Serialized Set<Long>`；NULL 时缺键，空数组仍出现。元素可能是 `null`。 */
+  readonly dataScopeDeptIds?: readonly (string | null)[]
+  readonly sort?: number
   readonly status: number
   readonly tenantId?: string
-  readonly type: number
+  readonly type?: number
   readonly status_dictText?: string
 }
 

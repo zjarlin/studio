@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import { BUILTIN_DRIVERS, describeDriverRegistry } from "@zjarlin/plc4x-ts"
 import { parsePlcUri } from "@zjarlin/plc4x-ts/shared"
+import { parseIec104Connection } from "@zjarlin/iec104-ts/shared"
 
-import { allDrivers, driversOf } from "../backend/catalog/driver-catalog.ts"
+import { allDrivers, driversOf, visibleDriversOf } from "../backend/catalog/driver-catalog.ts"
 import type { DriverDescriptor } from "../shared/index.ts"
 
 /**
@@ -288,5 +289,177 @@ describe("连接参数的分块与进制来自声明出处", () => {
       byDriverId(driverId)?.options.find((item) => item.name === "data-bits")?.enums
     expect(dataBits("plc4x:modbus-rtu")).toEqual(["8"])
     expect(dataBits("plc4x:modbus-ascii")).toEqual(["7", "8"])
+  })
+})
+
+/**
+ * 表计四条是**手写**目录项（`driverId` = 裸协议名），参数不会像 `plc4x:*` 那样
+ * 由 `industrialOf()` 生成 —— 这组用例钉住三件事：
+ *
+ * 1. **手写项也必须有参数**：能力位只给 READ/OBSERVE 时写步骤选不到连接；更隐蔽的是
+ *    连接表单里没有 `level-2-password`，会话层对 14H / 1CH / 1DH 直接拒绝，
+ *    用户没有任何地方能填 —— 声明可写而不给参数，等于每条命令都注定失败。
+ * 2. **一个变体一条目录项**：族表里 645 / 188 各有「RS-485」与「透传」两支，
+ *    目录只放一条时级联器就只出一行，现场装的串口服务器在界面上选不到。
+ * 3. **`transports` 与变体一致**：`dlt645` 在库里是串口驱动，
+ *    写成 `transports: ['tcp']` 就是「选 RS-485、实际走 TCP」的自相矛盾项。
+ */
+describe("表计驱动：645 可写可遥控，188 仍只读", () => {
+  const optionNames = (driverId: string) =>
+    (byDriverId(driverId)?.options ?? []).map((option) => option.name)
+  /** 两个变体都要检查：参数来自各自的驱动声明，漏一条就有一个变体填不了表号。 */
+  const METER_IDS = ["dlt645", "dlt645-over-tcp", "cjt188", "cjt188-over-tcp"] as const
+
+  test("645 两个变体都声明 WRITE，且参数覆盖密码、操作者与控制布局", () => {
+    for (const driverId of ["dlt645", "dlt645-over-tcp"] as const) {
+      const driver = byDriverId(driverId)
+      expect(driver?.operations).toEqual(["READ", "WRITE", "OBSERVE"])
+      expect(optionNames(driverId)).toEqual(expect.arrayContaining([
+        "meter-address",
+        "wakeup-bytes",
+        "level-2-password",
+        "operator-code",
+        "control-layout",
+        "control-codes",
+      ]))
+      // 密码必须标成 secret：连接页据此用密码框，且回显时打码。
+      expect(driver?.options.find((option) => option.name === "level-2-password")?.secret).toBe(true)
+      // 控制布局是二选一，页面渲染下拉，不让用户自由输入。
+      expect(driver?.options.find((option) => option.name === "control-layout")?.enums).toEqual([
+        "code",
+        "word",
+      ])
+    }
+  })
+
+  test("645 不给「地址零基 / 字节序」：两个值由协议钉死，露出下拉等于「填了不生效」", () => {
+    for (const driverId of ["dlt645", "dlt645-over-tcp"] as const) {
+      expect(optionNames(driverId)).not.toContain("zero-based")
+      expect(optionNames(driverId)).not.toContain("byte-order")
+    }
+  })
+
+  test("188 两个变体都只有 READ/OBSERVE，但参数可填（否则表号与表类型只能在串里手写）", () => {
+    for (const driverId of ["cjt188", "cjt188-over-tcp"] as const) {
+      expect(byDriverId(driverId)?.operations).toEqual(["READ", "OBSERVE"])
+      expect(optionNames(driverId)).toEqual(expect.arrayContaining(["meter-address", "meter-type"]))
+    }
+  })
+
+  test("每个变体一条目录项，传输与变体一致（RS-485 是 serial，透传是 tcp）", () => {
+    for (const driverId of METER_IDS) {
+      const driver = byDriverId(driverId)
+      const serial = driverId === "dlt645" || driverId === "cjt188"
+      expect(driver?.transports).toEqual([serial ? "serial" : "tcp"])
+      // 连接页在示例串里取不到传输时用 `defaultTransport` 兜底：它也必须跟着变体走，
+      // 否则选「RS-485」会渲染出主机/端口两格。
+      expect(driver?.defaultTransport).toBe(serial ? "serial" : "tcp")
+    }
+    // 串口变体要能填波特率（现场 645 / 188 多为 2400），TCP 变体不该出现串口项。
+    for (const driverId of ["dlt645", "cjt188"] as const) {
+      expect(optionNames(driverId)).toContain("baud-rate")
+    }
+    for (const driverId of ["dlt645-over-tcp", "cjt188-over-tcp"] as const) {
+      expect(optionNames(driverId)).not.toContain("baud-rate")
+    }
+  })
+
+  test("四条示例连接串各自解析回自己的变体（示例与变体不能错位）", () => {
+    for (const driverId of METER_IDS) {
+      const driver = byDriverId(driverId)
+      expect(driver?.connectionExample).toBeDefined()
+      // 参数白名单由驱动声明给出：`meter-address` 写在示例串里，声明没带就会报未知参数。
+      const declaration = declarations.get(driverId)
+      expect(declaration).toBeDefined()
+      const parsed = parsePlcUri(driver!.connectionExample!, declaration!)
+      expect(parsed.protocol).toBe(driverId)
+      // 解析结果没有 `transport` 字段：串口落 `serialPath`、TCP 落 `host`，
+      // 用它反证示例串与变体一致（写反了会在这里分别得到 undefined）。
+      if (driverId.endsWith("-over-tcp")) {
+        expect(parsed.host).toBeDefined()
+        expect(parsed.serialPath).toBeUndefined()
+      } else {
+        expect(parsed.serialPath).toBeDefined()
+        expect(parsed.host).toBeUndefined()
+      }
+    }
+  })
+
+  test("`opcua` 只出现一条（plc4x 示例表里那条重复项已移除）", () => {
+    const entries = drivers.filter((driver) => driver.code === "opcua")
+    expect(entries.length).toBe(1)
+    // 留下的这条是 `@zjarlin/opcua-ts` 的那份声明：`plc4x:opcua` 那一份被
+    // `industrialOf()` 一律写成 READ/WRITE/OBSERVE，选到它之后事件绑定就选不到这条连接。
+    expect(entries[0]?.driverId).toBe("opcua")
+    expect(entries[0]?.operations).toEqual(["READ", "WRITE", "INVOKE", "OBSERVE", "EVENTS"])
+  })
+})
+
+/**
+ * IEC 60870-5-104 的目录项。
+ *
+ * 它与 plc4x 族的两点不同，这两点也正是它一度「实现了却选不到」的原因：
+ *
+ * 1. 实现方是 `@zjarlin/iec104-ts`（订阅栈 `DeviceClient`），**没有**
+ *    `PlcDriverDescriptor`，参数表只能由那个包自己导出（`IEC104_CONNECTION_PARAMETERS`），
+ *    平台侧再抄一份就会出现「界面默认 15s、解析器默认 10s」这种只能靠现场抓包发现的漂移；
+ * 2. `usableDriverOf()` 的放行清单原先只有 `mqtt` / `opcua`，104 虽然躺在
+ *    `PLC4X_EXAMPLES` 里，却在下拉里被静默过滤 —— 界面没有、也不报错。
+ */
+describe("104 远动：界面上能选到，参数与解析器同源", () => {
+  const entry = () => byDriverId("iec-60870-5-104")
+
+  test("目录项可见，能力位含 WRITE（遥控），且是订阅型", () => {
+    // 关键判据：`visibleDriversOf()` 才是协议下拉的数据源；只测 `allDrivers()` 会漏掉
+    // 「目录里有、下拉里没有」这种最要命的形态。
+    const visible = visibleDriversOf().find((driver) => driver.driverId === "iec-60870-5-104")
+    expect(visible).toBeDefined()
+    expect(entry()?.operations).toEqual(["READ", "WRITE", "OBSERVE"])
+    expect(entry()?.transports).toEqual(["tcp"])
+    expect(entry()?.defaultTransport).toBe("tcp")
+    // 总召唤 + 自发上送：装配页据此走订阅分支，不当成轮询。
+    expect(entry()?.subscriptionBased).toBe(true)
+  })
+
+  test("只出现一条（plc4x 示例表里那条同名项已移除）", () => {
+    expect(drivers.filter((driver) => driver.code === "iec-60870-5-104").length).toBe(1)
+  })
+
+  test("表单上的每个键都能被 parseIec104Connection 接受，默认值与解析器一致", () => {
+    const driver = entry()
+    expect(driver?.options.length).toBeGreaterThan(0)
+    for (const option of driver?.options ?? []) {
+      // 一次只带一个键，与页面「只改这一个字段」时按下保存的形状一致。
+      const value = option.defaultValue ?? (option.type === "BOOLEAN" ? "true" : "5000")
+      const settings = parseIec104Connection(
+        `iec-60870-5-104:tcp://127.0.0.1:2404?${option.name}=${encodeURIComponent(value)}`,
+      )
+      // 声明里的默认值必须与解析器实际生效的值相同，否则占位提示在骗人。
+      if (option.defaultValue === undefined) continue
+      const applied: Record<string, string> = {
+        "common-address": String(settings.commonAddress),
+        k: String(settings.k),
+        w: String(settings.w),
+        "t0-ms": String(settings.connectTimeoutMs),
+        "t1-ms": String(settings.t1Ms),
+        "t2-ms": String(settings.t2Ms),
+        "t3-ms": String(settings.t3Ms),
+        "select-before-operate": String(settings.selectBeforeOperate),
+      }
+      expect(applied[option.name] ?? "<未映射>").toBe(option.defaultValue)
+    }
+  })
+
+  test("示例连接串能被 104 解析器接受（试连与占位都依赖它）", () => {
+    const example = entry()?.connectionExample
+    expect(example).toBeDefined()
+    const settings = parseIec104Connection(example!)
+    expect(settings.host).toBe("127.0.0.1")
+    expect(settings.port).toBe(2404)
+    expect(settings.commonAddress).toBe(1)
+  })
+
+  test("地址示例是「公共地址/IOA」写法（104 的点位地址不是寄存器号）", () => {
+    expect(entry()?.addressExample).toBe("1/4001")
   })
 })

@@ -34,8 +34,8 @@
  * 也被逐模型的「契约缺失」吞掉 —— 两条的 `reason` 文案不同，混起来就分不清
  * 「迁移没跑」和「契约没发布」，而那正是运维要看的第一个信息。
  */
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterAll, describe, expect, test } from 'bun:test'
+import '@zjarlin/tgm-ext/better-sqlite3'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { Db, modelOfDescriptor } from '@zjarlin/tgm-ext/backend'
 import { LowcodeRuntimeContract, grmModelOf } from '@zjarlin/entity-model/backend'
@@ -53,7 +53,7 @@ async function emptyConnection(registerContractModel = false): Promise<{ db: Db;
   const root = new Context()
   const fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
-    options: { sqlJs: await initSqlJs() as never },
+    options: { location: ':memory:' },
   })
   const db = root.grmDb as unknown as Db
   if (registerContractModel) {

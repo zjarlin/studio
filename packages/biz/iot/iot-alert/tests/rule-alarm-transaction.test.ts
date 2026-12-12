@@ -17,8 +17,10 @@ import { Database } from 'bun:sqlite'
 import { subscribeAlarmEvents } from '../backend/socket-event-bus.ts'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
+import { ruleTestSqlClient } from './support/rule-sql-client.ts'
 
 type Row = Record<string, unknown>
+type Session = { readonly sql: ReturnType<typeof ruleTestSqlClient> }
 
 const dsl: RuleDsl = {
   dslVersion: '1.0',
@@ -51,7 +53,7 @@ function lifecycleCount(raw: Database): number {
 }
 
 /**
- * 真实 SQLite 事务夹具：`session.query` 与池上查询都落在同一个库上，
+ * 真实 SQLite 事务夹具：`session.sql.rawSql` 与池上查询都落在同一个库上，
  * ROLLBACK 会真的撤掉已经写入的告警行与生命周期行。
  */
 function sqliteHarness(options: {
@@ -62,7 +64,7 @@ function sqliteHarness(options: {
   raw.exec(`
     CREATE TABLE iot_device (
       id INTEGER PRIMARY KEY, name TEXT, device_key TEXT, status INTEGER, device_status TEXT,
-      product_id INTEGER, tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
+      tenant_id INTEGER, deleted INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE iot_node (
       id INTEGER PRIMARY KEY, source_type TEXT, source_id INTEGER,
@@ -91,8 +93,8 @@ function sqliteHarness(options: {
       tenant_id INTEGER, alarm_id INTEGER, event_type TEXT, from_state TEXT,
       to_state TEXT, note TEXT, occurred_at INTEGER
     );
-    INSERT INTO iot_device(id, name, device_key, status, device_status, product_id, tenant_id, deleted)
-      VALUES (${DEVICE_ID}, '1号泵', 'PUMP-001', 1, 'OFFLINE', 1001, ${TENANT_ID}, 0);
+    INSERT INTO iot_device(id, name, device_key, status, device_status, tenant_id, deleted)
+      VALUES (${DEVICE_ID}, '1号泵', 'PUMP-001', 1, 'OFFLINE', ${TENANT_ID}, 0);
     INSERT INTO iot_node(id, source_type, source_id, archived, tenant_id)
       VALUES (${NODE_ID}, 'iot_device', ${DEVICE_ID}, 0, ${TENANT_ID});
   `)
@@ -104,22 +106,21 @@ function sqliteHarness(options: {
       const result = statement.run(...(params as never[]))
       return { rows: [] as Row[], rowCount: result.changes }
     }
-    return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
+    const rows = statement.all(...(params as never[])) as Row[]
+    return { rows, rowCount: rows.length }
   }
   const db = {
     connection: () => ({
       dialect: 'sqlite' as const,
       placeholder: 'positional' as const,
-      transaction: async <T>(
-        work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<T>,
-      ): Promise<T> => {
+      transaction: async <T>(work: (session: Session) => Promise<T>): Promise<T> => {
         raw.exec('BEGIN')
         try {
           const value = await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
+            sql: ruleTestSqlClient('positional', (sql, params) => {
               transactionQueries.push({ sql, params })
-              return await execute(sql, params)
-            },
+              return execute(sql, params)
+            }),
           })
           raw.exec('COMMIT')
           return value
@@ -129,7 +130,7 @@ function sqliteHarness(options: {
         }
       },
     }),
-    query: execute,
+    client: () => ruleTestSqlClient('positional', execute),
   }
 
   const outboxEvents: Row[] = []
@@ -273,13 +274,14 @@ function pgHarness() {
     if (sql.includes('pg_advisory_xact_lock')) {
       const key = String(params[0])
       acquiredKeys.push(key)
-      const release = await acquire(key)
       // 事务外的锁没有意义；出现即视为缺陷。
       if (tx === undefined) throw new Error('advisory lock outside transaction')
+      const release = await acquire(key)
       tx.held.push(release)
       return { rows: [], rowCount: 0 }
     }
     if (sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm')) {
+      if (!tx?.held.length) throw new Error('active alarm read without transaction lock')
       const [ruleCode, deviceId] = params
       const tenant = params.length > 2 ? String(params[2]) : null
       const rows = visibleAlarms(tx).filter((row) =>
@@ -314,7 +316,6 @@ function pgHarness() {
           name: '1号泵',
           device_key: 'PUMP-001',
           status: 0,
-          product_id: '1001',
           tenant_id: TENANT_ID,
           node_id: NODE_ID,
         }],
@@ -328,10 +329,10 @@ function pgHarness() {
     connection: () => ({
       dialect: 'postgres' as const,
       placeholder: 'numbered' as const,
-      transaction: async <T>(work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<T>): Promise<T> => {
+      transaction: async <T>(work: (session: Session) => Promise<T>): Promise<T> => {
         const tx: Tx = { alarms: [], lifecycle: [], held: [] }
         try {
-          const value = await work({ query: (sql, params = []) => interpret(sql, params, tx) })
+          const value = await work({ sql: ruleTestSqlClient('numbered', (sql, params) => interpret(sql, params, tx)) })
           // 先提交再放锁：下一个等待者读到的一定是本事务已提交的行。
           alarms.push(...tx.alarms)
           lifecycle.push(...tx.lifecycle)
@@ -343,7 +344,7 @@ function pgHarness() {
         }
       },
     }),
-    query: (sql: string, params: readonly unknown[] = []) => interpret(sql, params, undefined),
+    client: () => ruleTestSqlClient('numbered', (sql, params) => interpret(sql, params, undefined)),
   }
 
   const outboxEvents: Row[] = []

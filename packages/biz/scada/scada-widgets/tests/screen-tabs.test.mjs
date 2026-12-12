@@ -16,14 +16,23 @@ test('点击切换子页会卸载旧表单，父操作区保留；设计态不�
     const compiled = compileScript(parse(source, { filename }).descriptor, { id: 'probe', inlineTemplate: true })
     const js = ts.transpile(compiled.content, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 })
     const module = { exports: {} }
-    new Function('require', 'exports', js)(createRequire(import.meta.url), module.exports)
+    const requireFromTest = createRequire(import.meta.url)
+    const TOKEN = Symbol.for('zjarlin.scada.embedded-screen')
+    // SFC 编译成 CJS 后，相对导入按测试文件所在目录解析；把 token 模块映射成
+    // 同一枚全局 symbol，组件与测试必须命中同一个容器键。
+    const requireForSfc = (id) => id === './embedded-screen.ts'
+        ? { EMBEDDED_SCREEN: TOKEN }
+        : requireFromTest(id)
+    new Function('require', 'exports', js)(requireForSfc, module.exports)
+    const { createVueDiPlugin } = requireFromTest('@zjarlin/cordis-ext/frontend/vue')
+    const { createStaticResolver } = requireFromTest('@zjarlin/cordis-ext/resolver')
     const editing = ref(false), disposed = [], requests = []
     const config = { tabs: [{ label: '邮件账号', screen: 'account' }, { label: '邮件模板', screen: 'template' }] }
     const app = createApp({ render: () => h('main', [h('input'), h(module.exports.default, { config, editing: editing.value })]) })
-    app.provide('scada:embedded-screen', { props: ['screen'], setup(props) {
+    app.use(createVueDiPlugin(createStaticResolver([[TOKEN, { props: ['screen'], setup(props) {
         onUnmounted(() => disposed.push(props.screen))
         return () => h('button', { class: 'submit', onClick: () => requests.push(props.screen) }, '提交')
-    } })
+    } }]])))
     try {
         app.mount('#app')
         const toolbar = document.querySelector('input')

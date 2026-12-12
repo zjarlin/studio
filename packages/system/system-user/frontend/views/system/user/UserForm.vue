@@ -34,12 +34,13 @@
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DeptService, UserService } from '@zjarlin/system-user-ui/shared'
 import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
-import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { ContractFormService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import { PostService } from '@zjarlin/system-post-ui/shared'
 import type { UserVO } from '@zjarlin/system-user-ui/shared'
+import type { UserFormModel } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const dept = useService(DeptService)
 const user = useService(UserService)
@@ -57,22 +58,6 @@ const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-/** 表单模型 = 契约里可写的列（`UserVO` 的只读列在这里不出现）。 */
-interface UserFormModel {
-  id?: number
-  nickname: string
-  deptIds: string[]
-  mobile: string
-  email: string
-  username: string
-  /** 仅新增可见；编辑态整键不提交（空串会被后端判「密码不能为空」）。 */
-  password?: string
-  sex?: number
-  postIds: string[]
-  remark: string
-  status: number
-  userType?: number
-}
 const emptyForm = (): UserFormModel => ({
   id: undefined,
   nickname: '',
@@ -100,7 +85,6 @@ const hiddenColumns = computed(() => (formType.value === 'create' ? [] : ['usern
 
 /** 岗位下拉的选项：来自岗位接口，契约表达不了。 */
 const posts = ref<PostVO[]>([])
-type ColumnPatch = Record<string, Record<string, unknown>>
 const columnPatch = computed((): ColumnPatch => {
   if (posts.value.length === 0) return {} as ColumnPatch
   return {

@@ -42,6 +42,7 @@
 import { SmsTemplateService } from '@zjarlin/system-sms-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { SendSmsReqVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsSendFormData } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const smsTemplate = useService(SmsTemplateService)
 
@@ -51,15 +52,6 @@ const message = useMessage() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
-
-// 发送短信表单相关
-interface SmsSendFormData {
-  content: string
-  params: string[]
-  mobile: string
-  templateCode: string
-  templateParams: Record<string, unknown>
-}
 
 const formData = ref<SmsSendFormData>({
   content: '',
