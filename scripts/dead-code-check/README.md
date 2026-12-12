@@ -25,8 +25,9 @@
 
 **节点**：`studio/packages`、`studio/lib`、`ui/src`、`backend-ts/src` 下的 `.ts` / `.tsx` / `.mjs`
 / `.mts` / `.vue`。跳过生成物（`.generated.`）、声明文件（`.d.ts` / `.d.mts`）与非代码资源。
-`examples/` / `standalone/` / `demo/` / `proof/` / `skills/` / `opener/` / `scripts/` 目录不进图
-（工具的调用方式是命令行按路径，不是 import；判据写在 `index.mjs` 的 `NON_NODE_DIR_RE` 注释里）。
+`examples/` / `standalone/` / `demo/` / `proof/` / `skills/` / `opener/` / `scripts/` /
+`docs/` / `tools/` 目录不进图（验收脚本与一次性工具的调用方式是命令行按路径，不是 import，
+生命周期由所属功能的 README / AGENTS 管；判据写在 `index.mjs` 的 `NON_NODE_DIR_RE` 注释里）。
 
 **边**：静态 `import` / `export … from`、动态 `import()` / `require()`、`new URL(…, import.meta.url)`、
 `import.meta.glob()`（花括号展开）、按路径字符串引用、`<script setup>` 里的 import。
@@ -52,6 +53,10 @@
 —— 那是误报，不是死代码。所以这类说明符单列 `unresolved`，门禁一样红：
 
 > 先修解析，再谈死代码。
+
+例外只有**生成物**：指向 `*/generated/**/*.generated.ts` / `*.bundle.ts` 的相对说明符在干净检出里
+解析不到是正常状态（生成器还没跑）。生成物本来就不进节点集，因此不报 `unresolved`；
+文件名拼错（例如 `*.bundel.ts`）仍会如实报出，构建时的 `bun run bundle:*` 与 `tsc` 也会拦住。
 
 本仓 scope 从**包索引现取**（`@zjarlin` / `@studio`），不写死：`import '@zjarlin/typo'` 当成第三方
 依赖静默跳过时，症状是「目标文件被判死」+「拼错的名字没人管」两件事同时静默发生。
