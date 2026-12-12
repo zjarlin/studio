@@ -372,7 +372,7 @@ test('不误报：`.vue` 的 `<script setup>` 里的 import 也算边', () => {
 test('不误报：示例工程 / 独立 demo / 工具脚本目录不是包源码', () => {
   const root = fixture()
   write(root, 'backend-ts/src/main.ts', 'export const boot = 1\n')
-  for (const dir of ['examples', 'standalone', 'demo', 'proof', 'scripts']) {
+  for (const dir of ['examples', 'standalone', 'demo', 'proof', 'scripts', 'docs', 'tools']) {
     write(root, `studio/packages/common/appkit/${dir}/tool.mjs`, 'export const tool = 1\n')
   }
   write(root, 'studio/packages/common/appkit/frontend/generated.generated.ts', 'export const generated = 1\n')
@@ -383,6 +383,23 @@ test('不误报：示例工程 / 独立 demo / 工具脚本目录不是包源码
   // 只有真正的人写源码进节点集；其余一个都不该被报死（它们压根不属于这个门禁）。
   assert.equal(result.nodes, 2)
   assert.deepEqual(deadFiles(result), ['studio/packages/common/appkit/frontend/class.ts'])
+})
+
+test('不误报：干净检出缺 generated 产物不算解析失败，生成目录里的拼错仍然红', () => {
+  const root = fixture()
+  write(
+    root,
+    'backend-ts/src/main.ts',
+    "import '../generated/migrations.bundle.ts'\nimport '../generated/migrations.bundel.ts'\n"
+  )
+
+  const result = checkDeadCode(root)
+  // 生成物（*.bundle.ts / *.generated.ts）在干净检出里不存在是正常状态；
+  // 文件名拼错则不是生成物，必须照常报 unresolved。
+  assert.deepEqual(
+    result.unresolved.map((item) => item.spec),
+    ['../generated/migrations.bundel.ts']
+  )
 })
 
 test('分析自身可信：仓内说明符解析不到时单列 unresolved（门禁一样红）', () => {
