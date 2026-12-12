@@ -6,6 +6,7 @@ import SceneViewport from './SceneViewport.vue'
 import { text3dMessages } from './messages.ts'
 import { emptyScene, exampleScene, parseScene, validateScene, SceneError, MAX_DOCUMENT_BYTES, type SceneDocument, type SceneObject } from './protocol.mjs'
 import { generateScene, getGenerationSettings, saveGenerationModel, type GenerationSettings, getProviderSettings, saveProviderSettings, getProviderModels, type ProviderSettings, type ProviderModel } from './generation.ts'
+import { modelUnavailableInCatalog } from './model-selection.mjs'
 
 const { t } = useI18n({ useScope: 'local', messages: text3dMessages })
 const storageKey = `scada.text3d.v1.${canvasIdentity().tenantId || 'default'}.${canvasIdentity().userId || 'anonymous'}`
@@ -26,6 +27,7 @@ const providerBusy = ref(false)
 const providerOpen = ref(false)
 const models = ref<ProviderModel[]>([])
 const providerSaved = ref(false)
+const modelUnavailable = computed(() => modelUnavailableInCatalog(model.value, models.value))
 
 async function refreshModels() {
     providerBusy.value = true
@@ -110,6 +112,7 @@ function applyCommands() {
 async function generate() {
     if (!prompt.value.trim() || generating.value) { return }
     if (!model.value.trim()) { error.value = t('modelMissing'); return }
+    if (modelUnavailable.value) { error.value = t('modelUnavailable', { model: model.value.trim() }); return }
     const controller = new AbortController()
     pending = controller
     const expectedRevision = revision
@@ -219,6 +222,8 @@ onBeforeUnmount(() => { cancel(); apiKey.value = '' })
                 <el-button size="small" :loading="providerBusy" :disabled="generating || providerBusy"
                     @click="refreshModels">{{ t('refreshModels') }}</el-button>
                 <small>{{ t('modelHint') }}</small>
+                <el-alert v-if="modelUnavailable" type="warning" :closable="false" show-icon role="alert"
+                    :title="t('modelUnavailable', { model: model.trim() })" />
                 <el-button size="small" :disabled="generating || providerBusy" @click="providerOpen = !providerOpen">{{
                     t('providerSettings') }}</el-button>
                 <div v-if="providerOpen" class="provider-settings">
@@ -237,8 +242,8 @@ onBeforeUnmount(() => { cancel(); apiKey.value = '' })
                         @click="saveProvider">{{ t('saveProvider') }}</el-button>
                     <small v-if="providerSaved" role="status">{{ t('providerSaved') }}</small>
                 </div>
-                <el-button v-if="!generating" type="primary" :disabled="!prompt.trim()" @click="generate">{{
-                    t('generate') }}</el-button>
+                <el-button v-if="!generating" type="primary" :disabled="!prompt.trim() || modelUnavailable"
+                    @click="generate">{{ t('generate') }}</el-button>
                 <el-button v-else @click="cancel">{{ t('cancel') }}</el-button>
                 <p v-if="generating" role="status">{{ t('generating') }}</p>
                 <div class="object-heading"><strong>{{ t('objects') }}</strong><span>{{ t('count', {
