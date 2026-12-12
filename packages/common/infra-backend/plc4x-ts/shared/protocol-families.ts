@@ -96,6 +96,23 @@ export const PLC_PROTOCOL_FAMILIES: readonly PlcProtocolFamily[] = [
     label: "GE SRTP",
     variants: [{ protocol: "ge-srtp", series: "SRTP" }],
   },
+  {
+    id: "dlt645",
+    label: "DL/T 645 电能表",
+    // 表计协议与 PLC 的区别只在「一总线多表」：表号在点位地址里，连接对应一条物理总线。
+    variants: [
+      { protocol: "dlt645", series: "2007 版 · RS-485" },
+      { protocol: "dlt645-over-tcp", series: "2007 版 · 串口服务器透传" },
+    ],
+  },
+  {
+    id: "cjt188",
+    label: "CJ/T 188 水表 / 热量表",
+    variants: [
+      { protocol: "cjt188", series: "RS-485" },
+      { protocol: "cjt188-over-tcp", series: "采集终端透传" },
+    ],
+  },
 ]
 
 /** 族 id → 族定义；未登记返回 `undefined`（调用方自己决定回落到哪一组）。 */

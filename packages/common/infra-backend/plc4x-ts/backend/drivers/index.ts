@@ -4,6 +4,8 @@ import { siemensDrivers } from "./siemens.ts"
 import { melsecDrivers } from "./melsec.ts"
 import { omronDrivers } from "./omron.ts"
 import { geDrivers } from "./ge.ts"
+import { dlt645Drivers } from "./dlt645/index.ts"
+import { cjt188Drivers } from "./cjt188/index.ts"
 
 /**
  * 内置驱动清单。
@@ -18,4 +20,6 @@ export const BUILTIN_DRIVERS: readonly PlcDriver[] = [
   ...melsecDrivers,
   ...omronDrivers,
   ...geDrivers,
+  ...dlt645Drivers,
+  ...cjt188Drivers,
 ]

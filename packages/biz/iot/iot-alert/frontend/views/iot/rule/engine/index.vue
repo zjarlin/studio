@@ -107,6 +107,7 @@
               立即执行
             </el-button>
 
+            <el-button link type="info" @click="openEvidence(row)">运行证据</el-button>
             <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
           </template>
         </el-table-column>

@@ -177,25 +177,6 @@ export function shortHashOf(row: RuntimeDriverVO): string {
   return row.hash.slice(0, 10)
 }
 
-/**
- * 把排好序的驱动分到瀑布阵列的各列。
- *
- * 轮流发牌而不是切连续片段：连续切片会把 6 条 Modbus 全塞进一列，
- * 列高差出一大截；轮流发牌让每列高度接近，卡片的族仍然由卡片自己的图标与标签表达。
- * 空列直接丢掉 —— 行数少于列数时不该渲染空气泡。
- */
-export function distributeRuntimeDrivers(
-  rows: readonly RuntimeDriverVO[],
-  columns: number
-): RuntimeDriverVO[][] {
-  const count = Math.max(1, Math.floor(columns))
-  const buckets = Array.from({ length: count }, () => [] as RuntimeDriverVO[])
-  rows.forEach((row, index) => {
-    buckets[index % count]!.push(row)
-  })
-  return buckets.filter((bucket) => bucket.length > 0)
-}
-
 /** 内置版本的版本属于库的发布节奏，不在这里伪造成 v0。 */
 export function versionLabelOf(row: RuntimeDriverVO): string {
   return row.origin === 'builtin' ? '内置' : `v${row.version}`

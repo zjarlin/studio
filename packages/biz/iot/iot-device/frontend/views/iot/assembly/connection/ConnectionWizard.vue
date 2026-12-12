@@ -99,6 +99,11 @@ const compatible = computed(() =>
         (item) => item.driverId === driver.value?.driverId && item.protocolCode === driver.value?.code
     )
 )
+/** 这条协议只能走串口（`transports: ['serial']`）：校验文案与可填字段都按串口算。 */
+const serialDriver = computed(() => {
+    const declared = driver.value?.transports?.filter((item) => item !== 'test') ?? []
+    return declared.length > 0 && declared.includes('serial') && !declared.some((item) => item !== 'serial')
+})
 const selectedConnection = computed(() =>
     mode.value === 'existing'
         ? compatible.value.find((item) => item.id === sharedId.value)
@@ -127,7 +132,13 @@ function next() {
         !value.connectionString.trim() ||
         !validConnectionAddress(value.connectionString)
     ) {
-        failure.value = t('iotAssembly.invalidEndpoint')
+        // 串口驱动（DL/T 645、CJ/T 188）没有主机和端口，照搬网络那句会让人在那张表单里
+        // 找一个不存在的字段：`dlt645://` 就是因为「说缺 IP、又没有设备名输入框」卡住的。
+        failure.value = t(
+            serialDriver.value
+                ? 'iotAssembly.invalidSerialEndpoint'
+                : 'iotAssembly.invalidEndpoint'
+        )
         return
     }
     emit('configure', slot.value, JSON.parse(JSON.stringify(value)))

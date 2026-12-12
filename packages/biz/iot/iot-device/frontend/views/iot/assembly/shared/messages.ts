@@ -26,6 +26,9 @@ export const zhCN = {
   port: '端口',
   serialPort: '串口设备',
   invalidEndpoint: '请填写连接名称、有效的 IP / 主机名和端口。',
+  // 串口连接没有主机与端口：照搬上面那句会让人去找一个不存在的字段（DL/T 645 / CJ/T 188 就是这么卡的）。
+  invalidSerialEndpoint: '请填写连接名称和串口设备（例如 COM3 或 /dev/ttyUSB0）。',
+  incompleteConnection: '请先在下方完成这条连接的配置：名称、协议参数与现场地址。',
   connectionName: '连接名称',
   connectionAddress: '协议地址',
   pollInterval: '采集周期（毫秒）',
@@ -522,6 +525,9 @@ export const en = {
   port: 'Port',
   serialPort: 'Serial port',
   invalidEndpoint: 'Enter a connection name, a valid IP / hostname and port.',
+  invalidSerialEndpoint: 'Enter a connection name and a serial device (for example COM3 or /dev/ttyUSB0).',
+  incompleteConnection:
+    'Finish configuring this connection below first: name, protocol parameters and the site address.',
   connectionName: 'Connection name',
   connectionAddress: 'Protocol address',
   pollInterval: 'Poll interval (ms)',

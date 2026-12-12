@@ -78,6 +78,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/device-client-ts": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/iec104-ts": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/iot-driver-ui": "workspace:*",
     "@zjarlin/json-kit": "workspace:*",

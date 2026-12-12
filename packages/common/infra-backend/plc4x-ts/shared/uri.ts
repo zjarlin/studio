@@ -143,6 +143,12 @@ export const PROTOCOL_ALIASES: Readonly<Record<string, string>> = {
   modbus: "modbus-tcp",
   ge: "ge-srtp",
   srtp: "ge-srtp",
+  // 表计协议的现场写法：`645`、`DL/T 645`、带年份、`188` 的几种常见拼法。
+  "dlt-645": "dlt645",
+  "dl-t-645": "dlt645",
+  "dlt645-2007": "dlt645",
+  "cjt-188": "cjt188",
+  "cjt188-2018": "cjt188",
   // PLC4X 给 OPC UA 的规范 scheme 是 `opc.tcp://`（点号是 scheme 的一部分，合法）。
   // 本包现在没有 OPC UA 驱动（它在 `@zjarlin/opcua-ts` 里），但别名先收：
   // 否则将来 `plc.register(opcuaDriver)` 之后，社区写法 `opc.tcp://…` 仍然会被
@@ -178,6 +184,12 @@ const TRANSPORT_QUALIFIED_PROTOCOLS: Readonly<Record<string, string>> = {
   "modbus:serial": "modbus-rtu",
   "modbus:tcp": "modbus-tcp",
   "modbus:udp": "modbus-udp",
+  // 表计协议：`dlt645:tcp://…` 是平台目录里的存量写法（串口服务器透传），
+  // `serial://` 表示直连 485。不查这张表会被「URI 写 tcp、驱动走 serial」拒掉。
+  "dlt645:tcp": "dlt645-over-tcp",
+  "dlt645:serial": "dlt645",
+  "cjt188:tcp": "cjt188-over-tcp",
+  "cjt188:serial": "cjt188",
 }
 
 /**
@@ -194,6 +206,23 @@ export function normalizeProtocolName(raw: string): string {
     .replace(/[\s_]+/g, "-")
   if (key.length === 0) return key
   return PROTOCOL_ALIASES[key] ?? key
+}
+
+/**
+ * 协议名 + 传输 → 该传输下的变体（`dlt645` + `tcp` → `dlt645-over-tcp`）。
+ *
+ * `parsePlcUri()` 内部早就按这张表选变体，但**平台侧还有一条不经过 URI 的路径**：
+ * 采集 worker 先 `resolvePlcDriver()` 拿到协议名去换算点位地址，再拿同一份协议名
+ * 找驱动。若那里只按 `protocolCode` 归一（`dlt645`），就会拿到串口驱动，随后
+ * `dlt645:tcp://…` 在 `parsePlcUri()` 里被「传输与驱动不一致」拒掉 —— 用户在页面上
+ * 明明选的是串口服务器透传。
+ *
+ * 所以这张表的读取入口只留两个：`parsePlcUri()` 与本函数。平台不要自己判 `-over-tcp`。
+ */
+export function protocolAtTransport(protocol: string, transport?: string): string {
+  const text = normalizeProtocolName(protocol)
+  if (transport === undefined || transport === "") return text
+  return transportQualifiedProtocol(text, transport) ?? text
 }
 
 /** 两个 scheme 都是「业务前缀」的写法，如 `s7:cotp://…`、`modbus-rtu:serial://…`。 */

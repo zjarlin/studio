@@ -36,6 +36,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db-core": "workspace:*",
     "@zjarlin/http": "workspace:*",
+    "@zjarlin/iec104-ts": "workspace:*",
     "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",

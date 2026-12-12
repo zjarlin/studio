@@ -4,6 +4,7 @@
  */
 import type { Db } from '@zjarlin/tgm-ext/backend'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import { createIec104DeviceClient } from '@zjarlin/iec104-ts/backend'
 import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
 import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
 import type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
@@ -320,6 +321,7 @@ export function createDeviceClientRuntime(certificateStore?: OpcUaCertificateSto
   return new DeviceClientRuntime([
     createMqttDeviceClient(),
     createOpcUaDeviceClient(certificateStore),
+    createIec104DeviceClient(),
   ])
 }
 
