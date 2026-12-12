@@ -144,4 +144,12 @@ ln -sfn "${case_prev}/releases/r2" "${case_prev}/current"
 [[ "$(previous_release_target "${case_prev}")" = "${case_prev}/releases/r2" ]] || fail '绝对目标链接未被识别'
 pass '上一发行解析：空 / 自指 / 悬空一律不参与回滚'
 
+# —— 回归：后端制品形态 ——
+# Bun standalone 交付的是 Linux ELF：必须校验 ELF 头并以 0755 落盘，容器才能直接 exec。
+# 默认档仍保留 JVM 应用使用的归档形态，所以两种分支都要在实现里。
+grep -q 'APP_BACKEND_KIND' "$deploy_script" || fail '缺少后端制品形态声明'
+grep -q '7f454c46' "$deploy_script" || fail 'elf 形态缺少 ELF 头校验'
+grep -q 'install -m "$backend_install_mode"' "$deploy_script" || fail '后端制品没有按形态选择安装权限'
+pass '后端制品形态：elf 校验 ELF 头并安装为 0755，归档形态保留兼容'
+
 pass '全部用例通过'

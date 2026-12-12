@@ -86,6 +86,20 @@ api_prefix="${API_PREFIX:-/admin-api}"
 app_env_file="$APP_ENV_FILE"
 [[ -f "$app_env_file" ]] || fail "应用环境文件不存在：$app_env_file"
 
+# 后端制品形态由应用声明，套件只按声明的形态校验与落盘：
+#   jar（默认，兼容仍在用 JVM 的应用）—— 带 Main-Class 的可执行归档，安装名 application.jar
+#   elf（Bun standalone）—— Linux ELF，安装名 backend，0755，容器直接 exec
+backend_kind="${APP_BACKEND_KIND:-jar}"
+case "$backend_kind" in
+    jar|elf) ;;
+    *) fail "APP_BACKEND_KIND 只能是 jar 或 elf：${backend_kind}" ;;
+esac
+default_backend_file='application.jar'
+[[ "$backend_kind" = elf ]] && default_backend_file='backend'
+backend_file="${APP_BACKEND_FILE:-$default_backend_file}"
+[[ "$backend_file" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
+    || fail "APP_BACKEND_FILE 只能包含字母、数字、点、下划线和短横线：${backend_file}"
+
 # 应用启动即要求这些变量；缺了会立刻抛异常，而健康检查要等满 150 次才判失败。
 missing=()
 for name in DB_JDBC_URL DB_USERNAME DB_PASSWORD JWT_SECRET ADMIN_PASSWORD_HASH PORT; do
@@ -101,7 +115,7 @@ repo_root="${DEPLOY_REPO_ROOT:-$(cd -- "$engine_dir/../../.." && pwd -P)}"
 
 # 发行目录布局随运行态不同：
 #   compose  —— <运行目录>/backend/releases 与 <运行目录>/web/releases
-#   systemd  —— <运行目录>/releases（宿主单元直接吃 application.jar 链接）与 <WEB_ROOT>/releases
+#   systemd  —— <运行目录>/releases（宿主单元直接吃后端制品链接）与 <WEB_ROOT>/releases
 release_id="${RELEASE_ID:-$revision}"
 [[ "$release_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "release id 只能包含字母、数字、点、下划线和短横线：${release_id}"
 if [[ "$runtime_mode" = compose ]]; then
@@ -114,7 +128,7 @@ else
     backend_root="${runtime_root}"
     web_state_root="${WEB_STATE_DIR:-${runtime_root}/web}"
     web_root="${WEB_ROOT:-$web_state_root}"
-    jar_link="${runtime_root}/${APP_JAR_LINK:-application.jar}"
+    backend_link="${runtime_root}/${APP_BACKEND_LINK:-$backend_file}"
 fi
 [[ "$web_state_root" = /* && "$web_root" = /* ]] || fail "WEB_STATE_DIR 与 WEB_ROOT 必须是绝对路径：$web_state_root / $web_root"
 
@@ -158,7 +172,7 @@ mkdir -p "${backend_root}/releases" "${web_state_root}/releases"
 # 渲染而不是原样拷贝：把「现役发行身份」写进服务定义。
 # 绑定挂载源是 backend/current 符号链接，Docker 在创建容器时就把它解析成具体 inode，
 # 之后切链接不影响已存在的容器；而发行目录文件是原地重写（inode 不变）。
-# 因此服务定义不变时 `docker compose up -d` 判定 no-op，新 JAR 永远不生效。
+# 因此服务定义不变时 `docker compose up -d` 判定 no-op，新后端制品永远不生效。
 # 后端的发行号、站点的渲染配置哈希都是服务定义的一部分，一变就真正重建容器。
 if [[ "$nginx_mode" = managed ]]; then
     rendered_nginx="${runtime_root}/nginx.conf"
@@ -187,9 +201,9 @@ is_current_release() {
 artifacts_match_release() {
     local backend_dir="$backend_release" web_dir="$web_release"
     [[ -d "$backend_dir" && -d "$web_dir" ]] || return 1
-    [[ -f "${backend_dir}/application.jar" && -f "${web_dir}/index.html" ]] || return 1
+    [[ -f "${backend_dir}/${backend_file}" && -f "${web_dir}/index.html" ]] || return 1
     if [[ "$role" = backend || "$role" = both ]]; then
-        cmp -s -- "$ARTIFACT" "${backend_dir}/application.jar" || return 1
+        cmp -s -- "$ARTIFACT" "${backend_dir}/${backend_file}" || return 1
     fi
     if [[ "$role" = frontend || "$role" = both ]]; then
         cmp -s -- "${FRONTEND_ARTIFACT}/index.html" "${web_dir}/index.html" || return 1
@@ -216,25 +230,32 @@ prepare_release_dir() {
 if [[ "$role" = backend || "$role" = both ]]; then
     : "${ARTIFACT:?ARTIFACT is required for backend deploy}"
     [[ -f "$ARTIFACT" ]] || fail "后端制品不存在：$ARTIFACT"
-    python3 - "$ARTIFACT" <<'PY'
+    if [[ "$backend_kind" = jar ]]; then
+        python3 - "$ARTIFACT" <<'PY'
 import sys, zipfile
-jar = zipfile.ZipFile(sys.argv[1], "r", allowZip64=True)
+archive = zipfile.ZipFile(sys.argv[1], "r", allowZip64=True)
 try:
-    broken = jar.testzip()
+    broken = archive.testzip()
     if broken:
-        raise SystemExit("JAR CRC check failed: %r" % broken)
-    manifest = jar.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
+        raise SystemExit("archive CRC check failed: %r" % broken)
+    manifest = archive.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
 finally:
-    jar.close()
+    archive.close()
 if not any(line.startswith("Main-Class:") and line.split(":", 1)[1].strip()
            for line in manifest.splitlines()):
-    raise SystemExit("Executable JAR requires Main-Class in its manifest")
+    raise SystemExit("Executable archive requires Main-Class in its manifest")
 PY
+        backend_install_mode=644
+    else
+        [[ "$(head -c 4 "$ARTIFACT" | od -An -tx1 | tr -d ' \n')" = '7f454c46' ]] \
+            || fail "后端制品必须是 Linux ELF（Bun standalone）：$ARTIFACT"
+        backend_install_mode=755
+    fi
     prepare_release_dir "$backend_release" "$backend_root"
     if [[ "$reuse_release" = true ]]; then
         log "后端制品与现役发行一致，跳过复制"
     else
-        install -m 644 "$ARTIFACT" "${backend_release}/application.jar"
+        install -m "$backend_install_mode" "$ARTIFACT" "${backend_release}/${backend_file}"
         printf '%s\n' "$revision" >"${backend_release}/application-revision.txt"
     fi
 fi
@@ -307,7 +328,7 @@ dump_runtime_logs() {
 
 # —— 端上实测：运行态真的切到本次发行了吗 ——
 # 健康/首页三段验收只看接口能否通过，旧进程同样能让它们通过（2026-10-30 实际踩到：
-# compose 绑定挂载源是 current 符号链接，切链接不重建容器，新 JAR 永远不生效但发布报成功）。
+# compose 绑定挂载源是 current 符号链接，切链接不重建容器，新后端制品永远不生效但发布报成功）。
 # 因此发布结束前必须直接核对运行态身份，而不是只信任 HTTP 200。
 runtime_active_release() {
     local container="${APP_CONTAINER_NAME:-}"
@@ -321,9 +342,9 @@ verify_runtime_release() {
         *) return 0 ;;
     esac
     if [[ "$runtime_mode" = systemd ]]; then
-        # systemd 由单元重新 exec：核对现役 JAR 链接指向本次发行即可。
-        [[ "$(basename -- "$(readlink -f -- "$jar_link" 2>/dev/null)")" = application.jar ]] || return 1
-        [[ "$(basename -- "$(dirname -- "$(readlink -f -- "$jar_link" 2>/dev/null)")")" = "$release_id" ]]
+        # systemd 由单元重新 exec：核对现役后端制品链接指向本次发行即可。
+        [[ "$(basename -- "$(readlink -f -- "$backend_link" 2>/dev/null)")" = "$backend_file" ]] || return 1
+        [[ "$(basename -- "$(dirname -- "$(readlink -f -- "$backend_link" 2>/dev/null)")")" = "$release_id" ]]
         return
     fi
     active="$(runtime_active_release)" || return 1
@@ -357,7 +378,7 @@ rollback() {
         if [[ -n "$previous_backend" && ( "$role" = backend || "$role" = both ) ]]; then
             switch_link "releases/$(basename -- "$previous_backend")" "${backend_root}/current"
             if [[ "$runtime_mode" = systemd ]]; then
-                switch_link "releases/$(basename -- "$previous_backend")/application.jar" "$jar_link"
+                switch_link "releases/$(basename -- "$previous_backend")/${backend_file}" "$backend_link"
             fi
         fi
         # 回滚同样走 restart_runtime：发行身份由钩子在启动前按当前 current 链接重新渲染，
@@ -376,9 +397,9 @@ if [[ "$role" = frontend || "$role" = both ]]; then
 fi
 if [[ "$role" = backend || "$role" = both ]]; then
     switch_link "releases/${release_id}" "${backend_root}/current"
-    # systemd 单元从固定文件名加载 JAR；链接同样用相对目标。
+    # systemd 单元从固定文件名加载后端制品；链接同样用相对目标。
     if [[ "$runtime_mode" = systemd ]]; then
-        switch_link "releases/${release_id}/application.jar" "$jar_link"
+        switch_link "releases/${release_id}/${backend_file}" "$backend_link"
     fi
 fi
 

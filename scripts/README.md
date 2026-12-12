@@ -4,7 +4,7 @@
 
 | 目录 / 文件 | 内容 |
 | --- | --- |
-| `deploy/` | 发布套件的**唯一实现**：发行引擎 `deploy.sh`、宿主初始化 `bootstrap.sh`、站点模板 `nginx.conf`、`host-deploy.sh.tpl`、`templates/` 两个 env 模板、回归测试 `deploy.test.sh`。**不含运行编排模板**：镜像 / command / healthcheck / 网络属于应用，由应用模板 + `RUNTIME_RESTART_COMMAND` 钩子提供（`docker-compose.yml` 已于 2026-11-30 删除，它记录的还是退役的 JVM/JAR 形态） |
+| `deploy/` | 发布套件的**唯一实现**：发行引擎 `deploy.sh`、宿主初始化 `bootstrap.sh`、站点模板 `nginx.conf`、`host-deploy.sh.tpl`、`templates/` 两个 env 模板、回归测试 `deploy.test.sh`。**不含运行编排模板**：镜像 / command / healthcheck / 网络属于应用，由应用模板 + `RUNTIME_RESTART_COMMAND` 钩子提供（套件自带的旧模板已于 2026-11-30 删除，它记录的还是退役的 JVM 形态） |
 | `feature-package-check/` | 功能包自包含门禁：一个功能 = 一个包 = 装一个依赖就完整组装（入口契约、半成品包、依赖声明、平行目录、跨切片引用、悬空引用），见该目录 README |
 | `scada-symbols/` | 工业图元种子生成器：读 `migrations/fixtures/scada-symbols/` 下的夹具（批 1 `industrial-symbols.json` 254 条、批 2/3/4 `industrial-symbols-batch<N>.json` 各 108 条；`plans/` 是批次清单、`src/batch<N>/` 是人写的 SVG 源），按 `seed-format.mjs` 的 `SEED_BATCHES` 生成 iot-scada 的 PostgreSQL + SQLite 迁移（`iot_scada_asset`，`kind='SYMBOL'`，tenant 0）；`--check` 判定产物是否过期（EXIT 1），`--batch 1\|2\|3` 限定单批。批 2 / 批 3 的源是 `compile-symbol-sources.mjs --batch N`（SVG→parts+像素验收）与 `merge-symbol-batch.mjs --batch N`（按 `plans/batch<N>-plan.json` 合并；`merge-symbol-batch2.mjs` 只是薄壳）。**所有 SQL 不得手改**；`audit-batch-fixture.mjs --batch N` 独立复核合并产物（清单顺序、名称、生产校验器逐条、与批 1 无撞码、验收证据齐，证据路径按批次解析）；`audit-batch-canvas-export.mjs --batch N` 走生产导出引擎 `scada-kernel/frontend/graphics/scene-core.mjs` 复核「放置 → 逐端口连线（批 2：239 端口、批 3：272 端口全解析）→ 导出 SVG → Chrome 按 bbox 区域采样」，含三条负样本；必须复用 `ui/scripts/scada/resolve-dependencies.mjs` 别名钩子，不要另写几何实现 |
 | `frontend-architecture-check/` | 前端分层门禁：`.vue` 里不许有类型/模型/接口定义，也不许直连传输层；页面按 `useService(shared token)` 取服务，HTTP 默认实现在各包 `backend/`。见该目录 README 与 `docs/features/frontend-layering` |
@@ -30,7 +30,7 @@
 | `NGINX_MODE` | `managed`（渲染套件站点模板）或 `external`（站点由应用维护） |
 | `APP_PORT` / `WEB_PORT` / `APP_IMAGE` / `WEB_IMAGE` | compose 运行态的端口与镜像 |
 | `APP_SERVICE` | systemd 运行态的单元名 |
-| `APP_ENV_FILE` / `APP_JAR_LINK` / `WEB_STATE_DIR` / `WEB_ROOT` | 应用环境、JAR 链接名、宿主发行根、容器内挂载根 |
+| `APP_ENV_FILE` / `APP_BACKEND_KIND` / `APP_BACKEND_FILE` / `APP_BACKEND_LINK` / `WEB_STATE_DIR` / `WEB_ROOT` | 应用环境、后端制品形态（`elf`/`jar` 兼容档）、安装名、systemd 链接名、宿主发行根、容器内挂载根 |
 | `HEALTH_ATTEMPTS` / `RELEASE_KEEP` | 验收窗口与保留的发行数量 |
 
 回归测试：`bash scripts/deploy/deploy.test.sh`（纯文件系统，不碰 systemd/docker）。
@@ -49,10 +49,10 @@ sudo bash <repo>/scripts/bootstrap.sh
 
 ## 为什么 compose 运行态的「发行身份」要进服务定义
 
-绑定挂载源写的是 `<运行目录>/backend/current/application.jar`。Docker 在**创建容器时**
+绑定挂载源写的是 `<运行目录>/backend/current/<后端制品>`（Bun ELF 形态是 `backend`）。Docker 在**创建容器时**
 就把 `current` 这个符号链接解析成具体 inode，之后切链接不影响已存在容器；而发行目录里的
 文件是 `install` 原地重写（inode 不变）。渲染出的 `docker-compose.yml` 各次发布若完全相同，
-`docker compose up -d` 会判定 no-op，**新 JAR 永远不生效**，而健康/登录/首页三段验收在旧进程上
+`docker compose up -d` 会判定 no-op，**新后端制品永远不生效**，而健康/登录/首页三段验收在旧进程上
 照样通过 —— 发布报成功但运行态没换（2026-10-30 实际踩到，某应用后端三次发布全属此例）。
 
 因此**应用侧的编排模板**渲染 compose 时，必须把**现役后端发行号**（`code-studio.backend-release`）
@@ -61,12 +61,12 @@ sudo bash <repo>/scripts/bootstrap.sh
 
 套件本身不再渲染 compose —— 2026-11-30 起，`deploy.sh` 只调用 `RUNTIME_RESTART_COMMAND`
 （`water-treatment` 的实现是 `scripts/deploy-runtime.sh`：先按当前 `current` 链接重渲染
-`scripts/deploy/docker-compose.yml`，再 `docker compose up -d`）。这条约束因此由应用模板守住，
+仓库根的 `docker-compose.yml`，再 `docker compose up -d`）。这条约束因此由应用模板守住，
 `deploy.test.sh` 只断言套件不再自带编排、且回滚仍走同一条 `restart_runtime`。
 
 发布收尾另有**端上实测**：核对容器 label 是否等于本次发行号，不等即判失败并回滚。
 只信任 HTTP 200 会漏掉「旧进程仍在服务」这一类假阳性。systemd 运行态不受此缺陷影响
-（链接切换后由 `systemctl restart` 重新 exec），其断言核对 JAR 链接指向。
+（链接切换后由 `systemctl restart` 重新 exec），其断言核对后端制品链接指向。
 
 ## 换实现时必须同步宿主
 

@@ -66,7 +66,7 @@ if [[ "$runtime_mode" = compose ]]; then
         log "保留既有 ${runtime_root}/.app.env"
     fi
     # 套件不自带运行编排模板：docker-compose.yml 由应用自己的模板渲染
-    # （water-treatment 是 scripts/deploy/docker-compose.yml，经 scripts/deploy-runtime.sh 在
+    # （water-treatment 是仓库根 docker-compose.yml，经 scripts/deploy-runtime.sh 在
     #  每次启动/回滚时重渲染）。这里只负责在缺失时给出明确提示，不写一份占位文件——
     # 占位编排既跑不起来，又会让「应用忘了带模板」变成发布中途才暴露的故障。
     if [[ ! -f "${runtime_root}/docker-compose.yml" ]]; then
