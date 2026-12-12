@@ -22,6 +22,8 @@ import type {
 import { ruleSql, type RuleBindings, type RuleSql } from '../rule-sql.ts'
 import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
 
+import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
+
 export type RuleStoreDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 type Row = Record<string, unknown>
 

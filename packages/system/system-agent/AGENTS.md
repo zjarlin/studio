@@ -9,7 +9,11 @@
 - `frontend/layout/page-agent-contribution.ts` —— 往宿主容器里装注册表 + 顶栏入口。
 
 **不含**：模型/提示词配置**页面**（在 [`@zjarlin/system-llm-ui`](../system-llm)，它与助手是装不装两个独立决定）、
-LLM 服务端实现（Kotlin `lib/system/agent`，TS 侧未开始）、任何后端代理（本包**不提供**，浏览器直连或走宿主契约）。
+聊天流式代理（`ai-agent-chat` 仍走浏览器直连或宿主 `/ai/agent` 契约，不在本包中转）。
+
+**后端半边**（2026-12-12 起）：`backend/` 提供 JVM `/agent/*` 的兼容管理端点
+（settings / models / definitions / structured-output），见下方「后端半边」。
+它不是聊天代理，也不改变两套前端协议的边界。
 
 ## 三个不许
 
@@ -38,6 +42,30 @@ LLM 服务端实现（Kotlin `lib/system/agent`，TS 侧未开始）、任何后
 
 `vue` / `element-plus` / `deep-chat` / `@element-plus/icons-vue` / `@zjarlin/layout` 都是 peer：
 宿主必须与页面共用同一份实例，本包再装一份会造出两套组件注册与两份 CSS。
+
+## 后端半边（`/agent/*`）
+
+2026-12-12 起本包同时拥有 TS 后端的管理端点，目标是让旧前端与 `scada-3d` 的
+`/agent/*` 调用不再 404：
+
+| 路径 | 文件 | 说明 |
+| --- | --- | --- |
+| `GET/PUT /agent/settings` | `backend/controller/agent-controller.ts` | Base URL + API Key（Key 加密后落库，GET 只回末四位） |
+| `GET /agent/models` | 同上 | 上游 `/v1/models`，去重排序 |
+| `GET/PUT /agent/definitions/{agentCode}` | 同上 | 模型 / 系统提示词 / 输出 Schema |
+| `POST /agent/structured-output` | 同上 | Responses API `text.format` + JSON Schema 校验 |
+
+- `backend/service/agent-store.ts` 直接读写 JVM 留下的
+  `platform_agent_provider_settings` / `platform_agent_definition`；**不要另建表或新迁移**。
+- `backend/service/agent-credential-cipher.ts` 必须与 Kotlin `SecretTextCipher` 互通：
+  JWE `PBES2-HS512+A256KW` / `A256GCM`，`JWT_SECRET` 来自 `@zjarlin/system-auth`；
+  另有 `v1.` 旧格式兼容。不要把密文格式改成另一套。
+- `backend/service/agent-provider-client.ts` 走 OpenAI Responses；模型不支持
+  `text.format` 时按 JVM 文案返回「模型请求失败」/「无效的结构化结果」。
+- `package.json` 的 `./controllers` 是宿主发现契约；`backend-ts/package.json` 必须同时
+  声明 `@zjarlin/system-agent-ui` 直接依赖（否则生成器会挂上、依赖门禁会红）。
+- 回归在 `backend-ts/tests/agent-*.test.ts`；新增/修改端点时同步
+  `backend-ts/tests/contracts/controllers-manifest.test.ts` 的包清单与类数。
 
 ## 测试
 

@@ -16,19 +16,21 @@ import type { Dialect } from './contract.ts'
  * 本文件**零 import 运行期模块**（只取类型），因此浏览器图可以安全引用：
  * 它不拖 `pg` / `sql.js` / `node:*`。
  */
-export function grmDriverOf(dialect: Dialect | string): 'postgres' | 'better-sqlite3' {
+export function grmDriverOf(dialect: Dialect | string): 'postgres' | 'bun-sqlite' {
   switch (dialect) {
     case 'postgres':
       return 'postgres'
     case 'sqlite':
-      // Node / Bun 的 SQLite 走 better-sqlite3。Bun 1.4.5 上不再 panic，
-      // `bun build --compile` 也能把 addon 编进单机二进制。浏览器形态不走这条
-      // 映射，继续用内置 `sqljs`（原生模块进不了浏览器图）。
-      return 'better-sqlite3'
+      // 服务端 SQLite 走 Bun 内置的 `bun:sqlite`：它没有原生 addon，
+      // `bun build --compile --target=bun-windows-x64` 交叉编译后也能直接运行。
+      // better-sqlite3 的 `.node` 在交叉编译时会被留成构建机绝对路径，客户机启动即
+      // `Cannot find module ...better_sqlite3.node`。浏览器形态不走这条映射，
+      // 继续用内置 `sqljs`。
+      return 'bun-sqlite'
     default:
       throw new Error(
         `装配失败：不支持数据库方言 ${JSON.stringify(dialect)}。`
-        + '本发行版只交付 postgres / sqlite（Node 上是 better-sqlite3，浏览器上是 sql.js）；'
+        + '本发行版只交付 postgres / sqlite（Node/Bun 上是 bun:sqlite，浏览器上是 sql.js）；'
         + 'oracle / sqlserver / mysql 的驱动没有被编译进单机产物'
         + '（见 backend-ts/scripts/build-standalone.ts），'
         + '要支持它们必须先在发行版里加驱动，而不是改一个配置值。',

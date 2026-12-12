@@ -9,7 +9,7 @@ import { rawSqlOpenContext } from '../../backend/raw-sql-context.ts'
 
 describe('better-sqlite3 驱动', () => {
   test('Bun 1.4.5 上能建表、写入、回滚，并且外键默认打开', async () => {
-    expect(grmDriverOf('sqlite')).toBe('better-sqlite3')
+    expect(grmDriverOf('sqlite')).toBe('bun-sqlite')
     const db = betterSqliteDriver.connect({})
     try {
       expect(db.driver).toBe('better-sqlite3')
