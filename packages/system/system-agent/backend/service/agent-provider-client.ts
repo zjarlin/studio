@@ -104,8 +104,10 @@ export class AgentProviderClient {
     }
     const payload = await readJson(response)
     if (!response.ok) {
-      // 上游错误原文可能带 Key / 内部地址；客户端只认 JVM 的固定文案。
-      throw new Error(MODEL_REQUEST_FAILED)
+      // 模型不在上游目录时给可行动的提示（例如定义里还存着已下线的 gpt-5.4-mini）；
+      // 其它失败仍用 JVM 的固定文案，避免把上游原文 / Key / 内部地址透给前端。
+      const missing = await this.unavailableModelMessage(baseUrl, connection.apiKey, definition.modelCode)
+      throw new Error(missing ?? MODEL_REQUEST_FAILED)
     }
     const raw = outputTextOf(payload)
     if (raw.trim().length === 0) throw new Error(INVALID_STRUCTURED_OUTPUT)
@@ -120,6 +122,23 @@ export class AgentProviderClient {
     }
     validateAgainstSchema(parsed, output.schema)
     return parsed as Record<string, unknown>
+  }
+
+  /**
+   * 只在上游请求失败后调用：读一次模型目录，判断是不是「定义里的模型已不在目录」。
+   * 目录读取失败时返回 `null`，让调用方退回固定文案，不让诊断逻辑覆盖真实错误。
+   */
+  private async unavailableModelMessage(baseUrl: string, apiKey: string, modelCode: string): Promise<string | null> {
+    try {
+      const catalog = await this.models(baseUrl, apiKey)
+      if (catalog.some((model) => model.id === modelCode)) return null
+      const examples = catalog.slice(0, 5).map((model) => model.id).join('、')
+      return examples.length === 0
+        ? `上游模型目录中没有 ${modelCode}，请在模型选择器里切换可用模型。`
+        : `上游模型目录中没有 ${modelCode}，请在模型选择器里切换到可用模型（如 ${examples}）。`
+    } catch {
+      return null
+    }
   }
 }
 
