@@ -90,6 +90,8 @@
       "@zjarlin/finder/*": ["./packages/common/components/finder/frontend/*"],
       "@zjarlin/icon-rail": ["./packages/common/components/icon-rail/frontend/index.ts"],
       "@zjarlin/icon-rail/*": ["./packages/common/components/icon-rail/frontend/*"],
+      "@zjarlin/okm-echarts": ["./packages/common/components/okm-echarts/frontend/index.ts"],
+      "@zjarlin/okm-echarts/*": ["./packages/common/components/okm-echarts/frontend/*"],
       // 通用组件库：目录级通配（.vue 不是目录入口，导入写到组件文件）。
       "@zjarlin/components/*": ["./packages/common/components/*"],
       "@zjarlin/canvas-kernel": ["./packages/common/components/canvas-kernel/frontend/index.ts"],
