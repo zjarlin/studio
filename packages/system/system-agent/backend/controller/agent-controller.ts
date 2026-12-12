@@ -7,7 +7,7 @@
  * 前端两套助手分别走浏览器直连与宿主契约，不调用它们。
  */
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { requireLegacyPrincipal, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type {
@@ -32,11 +32,11 @@ const DOCS = {
 @Single(ApiController)
 export class AgentController extends ApiController {
   readonly routeKey = AGENT_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(AgentService) private readonly service: AgentService) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app
         .get('/settings', ({ context }) => {
           requireLegacyPrincipal(context)
