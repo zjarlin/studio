@@ -30,6 +30,7 @@ import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { SmsChannelVO } from '@zjarlin/system-sms-ui/shared'
 import type { SmsTemplateVO } from '@zjarlin/system-sms-ui/shared'
+import type { SmsTemplateFormModel } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const smsTemplate = useService(SmsTemplateService)
 const smsChannel = useService(SmsChannelService)
@@ -46,12 +47,6 @@ const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-/** 表单模型 = 契约里可写的列；`id` / `createTime` / `channelCode` 由后端补。 */
-type SmsTemplateFormModel = Omit<SmsTemplateVO, 'id' | 'createTime' | 'channelCode'> & {
-  id?: SmsTemplateVO['id']
-  createTime?: SmsTemplateVO['createTime']
-  channelCode?: SmsTemplateVO['channelCode']
-}
 const emptyForm = (): SmsTemplateFormModel => ({
   id: undefined,
   type: undefined,

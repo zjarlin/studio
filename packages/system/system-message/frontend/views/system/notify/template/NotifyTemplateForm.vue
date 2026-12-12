@@ -30,6 +30,7 @@ import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { NotifyTemplateVO } from '@zjarlin/system-message-ui/shared'
+import type { NotifyTemplateFormModel } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const notifyTemplate = useService(NotifyTemplateService)
 const contractForm = useService(ContractFormService)
@@ -45,19 +46,6 @@ const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-/**
- * 表单模型 = 契约里可写的列；`params` 不在表单上（模板参数是数组，由发送侧解析），
- * 但读回来的记录里带着它，提交时原样带回。
- */
-interface NotifyTemplateFormModel {
-  id?: number
-  code: string
-  name: string
-  content: string
-  status: number
-  remark: string
-  params?: unknown
-}
 const emptyForm = (): NotifyTemplateFormModel => ({
   id: undefined,
   code: '',

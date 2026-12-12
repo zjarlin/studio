@@ -168,6 +168,7 @@ import {
 } from '../../../../../shared/index.ts'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import RuleEngineForm from './RuleEngineForm.vue'
+import type { Expression } from './types.ts'
 
 import { AlertWorkflow } from '@zjarlin/iot-alert-ui/alert-center'
 
@@ -215,7 +216,6 @@ const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTa
     type: 'info'
   }
 
-type Expression = RuleDraft['dsl']['when']['predicate']
 const missingField = (expr: Expression): boolean =>
   expr.type === 'GROUP' ? Boolean(expr.children?.some(missingField)) : !expr.left?.trim()
 const needsField = (dsl: RuleDraft['dsl']) =>

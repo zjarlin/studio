@@ -37,6 +37,7 @@ import {
   type Renderer,
 } from '@zjarlin/file-preview-ui/shared'
 import { blobOf, formatBytes, extensionOf } from '../../viewers/contract.ts'
+import type { OpenedFile } from './types.ts'
 import { useMessage } from '@zjarlin/ui-ports/host'
 import ViewerStage from './components/ViewerStage.vue'
 
@@ -46,16 +47,6 @@ const service = useService(FilePreviewService)
 const message = useMessage()
 const route = useRoute()
 const router = useRouter()
-
-interface OpenedFile {
-  readonly id: string
-  readonly name: string
-  readonly mime: string
-  readonly bytes: Uint8Array
-  readonly renderer: Renderer
-  /** 打开时保存到历史的 id（超限 / 失败时为 `null`）。 */
-  readonly historyId: string | null
-}
 
 const opened = ref<OpenedFile[]>([])
 const currentId = ref<string | null>(null)

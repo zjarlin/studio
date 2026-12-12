@@ -22,7 +22,7 @@ export {
   type ResolvableToken,
   type ServiceResolver
 } from './backend/resolver.ts'
-export { di, type DiView } from './backend/di.ts'
+export { di, type DiView } from './shared/di.ts'
 export type {
   AbstractServiceConstructor,
   ServiceConstructor,

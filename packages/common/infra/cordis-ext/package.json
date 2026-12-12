@@ -19,6 +19,7 @@
     "AGENTS.md",
     "README.md",
     "backend",
+    "shared",
     "container.ts",
     "frontend",
     "resolver.ts",

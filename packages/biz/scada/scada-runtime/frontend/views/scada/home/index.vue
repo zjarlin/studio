@@ -11,5 +11,5 @@ defineOptions({ name: 'ApplicationHome', keepAlive: false })
 </script>
 
 <template>
-  <CockpitPanel v-meta="{ name: '首页', path: '/home' }" bare />
+  <CockpitPanel v-meta="{ name: '首页', path: '/home', permission: 'scada:page:home_overview:view' }" bare />
 </template>
