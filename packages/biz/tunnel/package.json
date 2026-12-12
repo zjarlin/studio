@@ -41,6 +41,7 @@
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
+    "@zjarlin/layout": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",

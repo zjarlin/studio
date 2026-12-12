@@ -19,8 +19,8 @@ import { DriverController } from '../backend/controller/driver-controller.ts'
  *
  * ## 为什么 `sources` 必须是同一次解析
  *
- * `receiveJsonBody()` 与 `parseJsonWithNumberSources()` 各解一次原文。控制器若
- * 拿前者的值配后者的 `WeakMap`，`qos: 1.0` 与 19 位参数会静默退回舍入值 ——
+ * `receiveJsonBody()` 调用 `parseJsonWithNumberSources()` 解析原文。控制器若
+ * 拿另一次解析的值去查 `WeakMap`，`qos: 1.0` 与 19 位参数会静默退回舍入值 ——
  * 这里用同一份请求体在两条前缀上比对响应，任何「只修了一边」都会立刻红。
  */
 
@@ -164,7 +164,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
     })
   })
 
-  test('专有能力不存在 / 不支持 / 未迁移分别是 400 / 400 / 500', async () => {
+  test('专有能力不存在、不支持方向与缺少网关属性返回原业务错误', async () => {
     const base = {
       channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
     }
@@ -173,9 +173,11 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
     expect((await post(`${DRIVER_KEY}/decode-preview`, {
       ...base, capabilityKey: 'SIXIN_WG_DIANLI',
     })).body).toEqual({ ...failureEnvelope(400, '专有编解码能力不支持解码: SIXIN_WG_DIANLI') })
-    const unmigrated = await post(`${DRIVER_KEY}/decode-preview`, { ...base, capabilityKey: 'SIXIN_WG' })
-    expect(unmigrated.status).toBe(200)
-    expect(unmigrated.body).toEqual({ ...failureEnvelope(500, '服务器内部错误') })
+    const missingGateway = await post(`${DRIVER_KEY}/encode-preview`, {
+      config: {}, parameters: {}, thingIdentifier: 't', capabilityKey: 'XUNRAO_WG1_KK',
+    })
+    expect(missingGateway.status).toBe(200)
+    expect(missingGateway.body).toEqual({ ...failureEnvelope(400, '讯饶命令缺少 gatewayDeviceKey') })
   })
 
   test('通用映射配置缺 mappings 且没有单属性模式时是 400，不返回「解析正常、0 条」', async () => {
@@ -212,4 +214,116 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
         .toEqual({ ...failureEnvelope(400, BODY_SHAPE_ERROR) })
     }
   })
+  test('S7：空对象是空事件列表，数组是业务 400', async () => {
+    const empty = await post(`${DRIVER_KEY}/decode-preview`, {
+      capabilityKey: 'S7', channel: 'c', payload: '{}', config: {}, attributes: {},
+    })
+    expect(empty.body.code).toBe(0)
+    expect(empty.body.data).toEqual([])
+
+    const array = await post(`${DRIVER_KEY}/decode-preview`, {
+      capabilityKey: 'S7', channel: 'c', payload: '[]', config: {}, attributes: {},
+    })
+    expect(array.body).toEqual({ ...failureEnvelope(400, 'S7 轮询结果必须是标识到值的对象') })
+
+    const reported = await post(`${DRIVER_KEY}/decode-preview`, {
+      capabilityKey: 'S7',
+      channel: 'c',
+      payload: '{"temperature":12.5,"running":true}',
+      config: {},
+      attributes: { sourceNodeKey: 'plc-1' },
+    })
+    expect(reported.body.data).toEqual([
+      {
+        eventType: 'PROPERTY_REPORTED', sourceNodeKey: 'plc-1', thingIdentifier: 'temperature',
+        value: 12.5, occurredAtEpochMillis: expect.any(Number), attributes: {},
+      },
+      {
+        eventType: 'PROPERTY_REPORTED', sourceNodeKey: 'plc-1', thingIdentifier: 'running',
+        value: true, occurredAtEpochMillis: expect.any(Number), attributes: {},
+      },
+    ])
+  })
+
+  test('Modbus：空载荷是业务 400，合法寄存器帧解出一条属性', async () => {
+    const empty = await post(`${DRIVER_KEY}/decode-preview`, {
+      capabilityKey: 'MODBUS_TCP', channel: 'c', payload: '', config: {}, attributes: {},
+    })
+    expect(empty.body).toEqual({ ...failureEnvelope(400, 'Modbus TCP 响应长度不足') })
+
+    const sample = await post(`${DRIVER_KEY}/decode-preview`, {
+      capabilityKey: 'MODBUS_TCP',
+      channel: 'c',
+      payload: '0000000000050103020064',
+      payloadEncoding: 'HEX',
+      config: {},
+      attributes: { sourceNodeKey: 'meter-1' },
+    })
+    expect(sample.body.code).toBe(0)
+    expect(sample.body.data).toEqual([{
+      eventType: 'PROPERTY_REPORTED',
+      sourceNodeKey: 'meter-1',
+      thingIdentifier: 'register_0',
+      value: 100,
+      occurredAtEpochMillis: expect.any(Number),
+      attributes: { functionCode: '3' },
+    }])
+
+    // 点位绑定上下文优先于连接配置：前缀、起始偏移、从站与字节序都按
+    // 「context → config → 默认值」取，且只写进事件属性、不在解码时换算端序。
+    const contextual = await post(`${DRIVER_KEY}/decode-preview`, {
+      capabilityKey: 'MODBUS_TCP',
+      channel: 'c',
+      payload: '0000000000060105000AFF00',
+      payloadEncoding: 'HEX',
+      config: { identifierPrefix: 'cfg_', startAddress: 1 },
+      context: { identifierPrefix: 'ctx_', address: 9, unitId: 7, byteOrder: 'ABCD' },
+      attributes: { sourceNodeKey: 'meter-1' },
+    })
+    expect(contextual.body.data).toEqual([{
+      eventType: 'PROPERTY_REPORTED',
+      sourceNodeKey: 'meter-1',
+      thingIdentifier: 'ctx_9',
+      value: 65_280,
+      occurredAtEpochMillis: expect.any(Number),
+      attributes: { functionCode: '5', unitId: '7', byteOrder: 'ABCD' },
+    }])
+  })
+
+  test('通用编码：显式 parameters:null 合法，整串占位渲染成 JSON null', async () => {
+    const response = await post(`${DRIVER_KEY}/encode-preview`, {
+      capabilityKey: null,
+      thingIdentifier: 'pump',
+      parameters: null,
+      config: { outbound: { channelTemplate: '/c', payloadTemplate: '{parameters}' } },
+      attributes: {},
+    })
+    expect(response.body.code).toBe(0)
+    expect((response.body.data as Record<string, unknown>).payload).toBe('null')
+  })
+
+  test('qos：2.9999999999999999999 按 Jackson double 规范化成 3', async () => {
+    const text = [
+      '{"capabilityKey":null,"thingIdentifier":"t","parameters":{},',
+      '"config":{"outbound":{"channelTemplate":"/c","payloadTemplate":{"ok":true},',
+      '"qos":2.9999999999999999999}},"attributes":{}}',
+    ].join('')
+    const response = await post(`${DRIVER_KEY}/encode-preview`, text)
+    expect(response.body.code).toBe(0)
+    expect((response.body.data as Record<string, unknown>).attributes).toEqual({ qos: '3' })
+  })
+
+  test('S7 / MODBUS_TCP 的编码方向仍未迁移：保留 500 迁移缺口，不伪装成 400', async () => {
+    for (const capabilityKey of ['S7', 'MODBUS_TCP'] as const) {
+      const response = await post(`${DRIVER_KEY}/encode-preview`, {
+        capabilityKey,
+        thingIdentifier: 't',
+        parameters: {},
+        config: {},
+        attributes: {},
+      })
+      expect(response.body).toEqual({ ...failureEnvelope(500, '服务器内部错误') })
+    }
+  })
+
 })

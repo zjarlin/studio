@@ -16,9 +16,10 @@ import { createRequestClient } from '../../../../common/infra-ui/http/frontend/s
  * 于是点「同步后端 OpenAPI」必然得到 `API 响应缺少业务状态码 code。` ——
  * 一句把人引向后端、实际是前端读错协议的错误。这个文件把两侧都钉住：
  *
- * 1. 裸文档**不能**交给策略层读（第一个用例，直接复现那句报错）；
- * 2. `fetchOpenApiDocument()` 的契约是「返回裸 JSON、不要求 code、不要求令牌」，
- *    用同一个 `HOST_NETWORK_FETCH` 接缝可以被完整替换（第二个与第三个用例）。
+ * 1. JSON 策略层已改走 Eden，裸文档不再因为缺 `code` 被拒绝；
+ * 2. 同步仍然不能改走策略层：那条通道会注入会话头并进入 401 刷新，
+ *    文档端点在鉴权之前发布，读取必须保持匿名；
+ * 3. `fetchOpenApiDocument()` 的契约是「返回裸 JSON、不要求 code、不要求令牌」。
  *
  * 断言读的是**真的源码**（`frontend/api/http.ts`）：`.mjs` 用例里 import 那个 `.ts`
  * 需要 `@scada-host` 与 `@zjarlin/cordis-ext` 两组别名（`ui/scripts/scada/run-tests.mjs`
@@ -55,14 +56,9 @@ const policyClient = (body) =>
       })
   })
 
-test('裸 OpenAPI 文档不能交给策略层客户端：它会要求 code 信封（回归证据）', async () => {
-  // 这一条**故意**断言旧接线的失败形状。它绿说明缺陷仍然「可复现」，
-  // 而不是说明「现在的实现坏了」——真正的实现走 `fetchOpenApiDocument`。
-  await assert.rejects(
-    () => policyClient(DOCUMENT).get({ url: '/studio/api/openapi/v3/api-docs' }),
-    /API 响应缺少业务状态码 code/,
-    '策略层接受裸文档的那一天，这条断言会红：那时要重新判断「同步」该走哪条通道'
-  )
+test('Eden 策略层接受裸 OpenAPI 文档，不再要求 code 信封', async () => {
+  const value = await policyClient(DOCUMENT).get({ url: '/studio/api/openapi/v3/api-docs' })
+  assert.deepEqual(value, DOCUMENT)
 })
 
 test('同一份文档套上信封后策略层能读，说明差别只在信封而不在内容', async () => {
@@ -99,11 +95,11 @@ test('组态工作台把 fetchOpenApi 接到那个读取口，而不是策略层
     'utf8'
   )
   assert.match(panel, /fetchOpenApi: \(\) => fetchOpenApiDocument\(\)/)
-  // 旧写法必须消失：`canvasRequest().get(...)` 在这里读不了裸文档。
+  // 旧写法必须消失：策略层会带会话头，文档端点要保持匿名。
   assert.doesNotMatch(
     panel,
     /fetchOpenApi: \(\) => canvasRequest\(\)/,
-    'get(OPENAPI_DOCS_PATH) 会抛「API 响应缺少业务状态码 code。」'
+    '同步不得改走会注入会话头的策略层'
   )
 })
 

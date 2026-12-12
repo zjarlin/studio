@@ -4,12 +4,16 @@
 //
 // 用法（在应用仓库根）：
 //   node studio/scripts/frontend-architecture-check/cli.mjs [appRoot] [--json] [--update-baseline]
+//   node studio/scripts/frontend-architecture-check/cli.mjs [appRoot] --host-plugin-lifecycle
 //
 // 只读，除非显式 `--update-baseline`（把当前全部违规写进例外台账，仅用于首批登记）。
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync, writeFileSync } from 'node:fs'
 import {
+  checkControllerPeerBackendImports,
+  checkHostPluginImplementations,
+  checkPluginBackendImports,
   checkHostTokenOwnership,
   checkVueInjection,
   checkVueTypes,
@@ -22,7 +26,7 @@ import { hostRootFrom, studioRel } from '../lib/packages.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // 仓库根：宿主检出与 studio 单独检出的层数不同，用与 `packages.mjs` 同一口径的探测。
-const appRoot = resolve(process.argv[2] ?? hostRootFrom(import.meta.url))
+const appRoot = resolve(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? hostRootFrom(import.meta.url))
 const json = process.argv.includes('--json')
 const updateBaseline = process.argv.includes('--update-baseline')
 
@@ -32,11 +36,23 @@ if (!existsSync(join(appRoot, studioRel(appRoot, 'packages')))) {
   process.exit(2)
 }
 
+if (process.argv.includes('--host-plugin-lifecycle')) {
+  const findings = [
+    ...checkPluginBackendImports(appRoot),
+    ...checkControllerPeerBackendImports(appRoot),
+    ...checkHostPluginImplementations(appRoot),
+  ]
+  for (const item of findings) console.error(`${item.file}:${item.line} [${item.rule}] ${item.message}`)
+  console.log(`[host-plugin-lifecycle] R4.1 检出 ${findings.length} 项`)
+  process.exit(findings.length ? 1 : 0)
+}
+
 const findings = [
   ...checkHostTokenOwnership(appRoot),
   ...checkVueInjection(appRoot),
   ...checkVueTypes(appRoot),
   ...checkVueTransport(appRoot),
+  ...checkControllerPeerBackendImports(appRoot),
   ...checkPackageServiceContract(appRoot),
   ...checkTransportInjection(appRoot)
 ]

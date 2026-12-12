@@ -14,9 +14,9 @@
 //
 // 请求门面本身已拆成独立包 `@zjarlin/http`（`./contract` 端口 / `./client` axios 实现），
 // 本包只消费 `HOST_REQUEST_CLIENT` 契约。但登录页被独立预览与 sidecar 复用，页面不能直接持有
-// 模块级请求单例，所以这里给出一份可被 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动装载的实现：
+// 模块级请求单例，所以这里给出一份可被宿主真实注册模块（`ui/src/host/registrations.ts`）自动装载的实现：
 // 宿主装上本包，`useService` 就有东西可用。
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   ServerCaptchaService,

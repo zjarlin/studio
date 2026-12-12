@@ -83,5 +83,5 @@ export {
   PlatformCacheStore,
   type CacheDbConnection,
 } from './service/cache-store.ts'
-export { FILE_ROUTE_KEY, fileRouteApp } from './route.ts'
+export { FILE_ROUTE_KEY, fileHttpPlugin } from './route.ts'
 export { StoredFileController } from './controller/file-controller.ts'

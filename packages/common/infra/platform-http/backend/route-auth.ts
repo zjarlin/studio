@@ -20,7 +20,7 @@
  * | 与业务代码混在同一个函数里 | 「这个端点要求登录吗」要读完整段才能回答 |
  * | 每处各写一句文案 | 同一类失败出现两句提示 |
  *
- * 现在只剩一条声明（{@link installRouteAuthAspect}），并且 `defineRouteApp`
+ * 现在只剩一条声明（{@link installRouteAuthAspect}），并且 `createRoutePlugin`
  * 建路由时**自动装上** —— 「忘了加鉴权」从「可能发生」变成「结构上不可能」。
  *
  * ## 默认方向：拦住
@@ -71,7 +71,7 @@ export function installRouteAuthAspect(
   options: { readonly message?: string; readonly id?: string } = {},
 ): () => void {
   const id = options.id ?? ROUTE_AUTH_ASPECT_ID
-  // 幂等按 id 判：`defineRouteApp` 每建一个 RouteApp 都会调一次，
+  // 幂等按 id 判：`createRoutePlugin` 每建一个 Elysia 插件 都会调一次，
   // 重复注册会抛「id 重复」—— 那条错误会让宿主在建第二个 Controller 时就起不来。
   if (registry.get(id) !== undefined) return () => {}
   return registry.register(createRouteAuthAspect(options))
@@ -95,7 +95,7 @@ export function createRouteAuthAspect(options: { readonly message?: string; read
  * 当前调用的身份载体（`HttpContext`）。
  *
  * 这是「从 DI 拿登录态」的入口：服务层不再需要 `context` 形参，直接调它。
- * 值来自 `RouteApp.handle` 建的流程上下文（见 `aspects.ts` 的 `withCallFrame`），
+ * 值来自 `Elysia 分发` 建的流程上下文（见 `aspects.ts` 的 `withCallFrame`），
  * 所以**并发请求之间不会串号**（每个异步调用链一份）。
  *
  * 不在任何调用里时返回 `undefined`：定时任务 / 启动期 / 单测直接调 service

@@ -30,7 +30,7 @@
  * `routeAppsOf` 按 routeKey 认领，同 key 不能有两个类。
  */
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
   legacyOptionalInt,
@@ -82,11 +82,11 @@ const DOCS = {
 @Single(ApiController)
 export class FaultAlarmController extends ApiController {
   readonly routeKey = FAULT_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(AlarmReportService) private readonly reports: AlarmReportService) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app
         .get('/report/records', ({ context, request }) => {
           requireLegacyPrincipal(context)
@@ -112,11 +112,11 @@ export class FaultAlarmController extends ApiController {
 @Single(ApiController)
 export class AlarmLifecycleController extends ApiController {
   readonly routeKey = LIFECYCLE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(AlarmRepository) private readonly store: AlarmRepository) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app
         .get('/detail', ({ context, request }) => {
           requireLegacyPrincipal(context)

@@ -1,5 +1,5 @@
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { PageQuery, PageResult } from '@zjarlin/ui-foundation/types/api'
 import { TenantPackageService, type TenantPackageVO } from './tenant-package.ts'
 import { TenantService, type TenantExportReqVO, type TenantPageReqVO, type TenantVO } from './tenant.ts'
@@ -7,7 +7,7 @@ import { TenantService, type TenantExportReqVO, type TenantPageReqVO, type Tenan
 /** 租户资源的 HTTP 默认实现。 */
 @Single(TenantService)
 export class HttpTenantService extends TenantService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -47,7 +47,7 @@ export class HttpTenantService extends TenantService {
 /** 租户套餐资源的 HTTP 默认实现。 */
 @Single(TenantPackageService)
 export class HttpTenantPackageService extends TenantPackageService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import {
   menuIdOf,
-  menuRouteApp,
+  menuHttpPlugin,
   requireCatalogInstaller,
   type MenuCatalog,
   type MenuCatalogApi,
@@ -64,7 +64,7 @@ const VIEWER = contextOf(['viewer'])
  * 传 `null` 表示不带该头。
  */
 async function call(
-  module: RouteApp<HttpContext>,
+  module: HttpPlugin<HttpContext>,
   input: {
     readonly method: string
     readonly path: string
@@ -150,7 +150,7 @@ function recordingRead() {
 describe('菜单目录 REST 端点', () => {
   test('POST /metadata/sync 把载荷交给目录并用返回条数作答', async () => {
     const { api, calls } = recordingApi({ synchronize: 4 })
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     const payload = catalogOf([declaration()])
 
     expect(await call(module, {
@@ -161,7 +161,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('GET /metadata/exists 与 PUT /metadata/reset 走 query 里的 id', async () => {
     const { api, calls } = recordingApi({ hasDefaults: true, reset: true })
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
 
     expect(await call(module, {
       method: 'GET', path: '/system/menu/metadata/exists', query: 'id=17',
@@ -175,7 +175,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('十二条端点全部真实注册：没有一条落回 NOT_HANDLED', async () => {
     const { api } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     // 写侧与树写侧**不传**：那十条路由仍然存在（`app.routes` 反查得到），只是
     // 调用即抛。这条用例证明的是「路由表」，不是「服务实现」——
     // 「调用即抛」的文案由 `menu-write.test.ts` / `menu-tree-write.test.ts` 覆盖。
@@ -210,21 +210,21 @@ describe('菜单目录 REST 端点', () => {
 
   test('写侧未装配时调用即抛，而不是静默回空', async () => {
     const { api } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     // 缺省写侧服务是**显式**的：抛一句带服务名的错，说明「装配漏了」。
     // 静默回空会让「菜单新建按钮点了没反应」变成一次纯前端排查。
     expect((await rejected(() => call(module, {
       method: 'POST', path: '/system/menu/create', context: ADMIN, rawBody: '{"name":"x"}',
-    })) as Error).message).toBe('菜单通用 CRUD 写侧未装配：请在 menuRouteApp 传入 MenuWriteService')
+    })) as Error).message).toBe('菜单通用 CRUD 写侧未装配：请在 menuHttpPlugin 传入 MenuWriteService')
     expect((await rejected(() => call(module, {
       method: 'PUT', path: '/system/menu/move', context: ADMIN, rawBody: '{}',
-    })) as Error).message).toBe('菜单树写侧未装配：请在 menuRouteApp 传入 MenuTreeWriteService')
+    })) as Error).message).toBe('菜单树写侧未装配：请在 menuHttpPlugin 传入 MenuTreeWriteService')
   })
 
   test('读侧五个端点各自命中，且把 query 原样交给服务', async () => {
     const { api } = recordingApi()
     const { read, calls } = recordingRead()
-    const module = menuRouteApp(read, api)
+    const module = menuHttpPlugin(read, api)
 
     // `list` 的唯一条件是可选的：缺键是 `null`，不是 `''`。菜单已无 `status`
     // 列（迁移 `20261124.120000` 删除），多传的 `?status=1` 被静默忽略。
@@ -251,7 +251,7 @@ describe('菜单目录 REST 端点', () => {
 
   test('非平台管理员三个端点全拒，且不解析请求体、不碰业务', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
 
     expectRejected(
       await rejected(() => call(module, {
@@ -285,9 +285,9 @@ describe('菜单目录 REST 端点', () => {
 
   test('匿名访问报未登录（401），不是无权限', async () => {
     const { api } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     // 文案是**旧协议**的 `未登录或令牌已失效`，不再取决于「哪一层先拦到」：
-    // `defineRouteApp` 给每条非匿名路由都织了鉴权切面（`platform-http` 的
+    // `defineHttpPlugin` 给每条非匿名路由都织了鉴权切面（`platform-http` 的
     // `route-auth.ts`），它在进处理器之前就抛。以前这里断言的是 `requireCatalogInstaller`
     // 的平台文案 `未登录` —— 那意味着匿名请求一路走到了处理器里，靠业务代码兜底。
     //
@@ -306,7 +306,7 @@ describe('菜单目录 REST 端点', () => {
 describe('载荷形状', () => {
   test('非 JSON、非对象、数组体都是同一句 400', async () => {
     const { api } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     const sync = (input: {
       readonly rawBody?: string
       readonly body?: unknown
@@ -340,7 +340,7 @@ describe('载荷形状', () => {
 
   test('形状不合法的载荷报 Kotlin 的请求体文案，而不是 TypeError → 500', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     const sync = (body: unknown) => rejected(() => call(module, {
       method: 'POST', path: '/system/menu/metadata/sync', body,
     }))
@@ -375,7 +375,7 @@ describe('载荷形状', () => {
 
   test('标量字段按 Jackson 的强制转换语义收下', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     // JVM 的 `platformObjectMapper()` 没关 `ALLOW_COERCION_OF_SCALARS`：
     // `{"name": 1}` 在 Kotlin 上读成 `"1"`。只收字符串会让同一份载荷
     // 出现「JVM 收、TS 拒」的分叉，而那类分叉只会在切后端那天暴露。
@@ -395,7 +395,7 @@ describe('载荷形状', () => {
 
   test('parentMetaId 允许 null 与缺省，两者都归一成 null', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     const payload = {
       schemaVersion: 1,
       application: 'host',
@@ -421,7 +421,7 @@ describe('载荷形状', () => {
 
   test('目录按钮的完整形状能一路穿过去（不被形状校验吃掉）', async () => {
     const { api, calls } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     const page = declaration()
     const add = button(`${page.metaId}#btn-add`, '新增', page.metaId, 'items:add')
     await call(module, {
@@ -434,7 +434,7 @@ describe('载荷形状', () => {
 describe('id 参数', () => {
   test('缺省与非整数分开报，与 Kotlin 的两条文案一致', async () => {
     const { api } = recordingApi()
-    const module = menuRouteApp(recordingRead().read, api)
+    const module = menuHttpPlugin(recordingRead().read, api)
     const exists = (query: string) => rejected(() => call(module, {
       method: 'GET', path: '/system/menu/metadata/exists', query,
     }))

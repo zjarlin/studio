@@ -27,7 +27,7 @@
  * 判据是：**契约里有、内核也有 → 注册；契约里有、内核没有 → 不注册（404）**。
  * 后者必须 404 而不是 501/500：JVM 上从来就没有这条端点时，匿名探测拿到的是
  * 404，而带上「已注册但未实现」会让外部靠状态码把「哪些操作还没迁」读出来
- * （与 `defineRouteApp` 的 `reserved` 注释同一条纪律）。
+ * （与 `createRoutePlugin` 的 `reserved` 注释同一条纪律）。
  *
  * 反过来（内核有、契约没有）也不注册：契约是**部署期快照**，它说没有就是没有 ——
  * 这条让「热发布契约」不需要重启进程，也让 `unknown operation` 不会因为代码里
@@ -180,7 +180,7 @@ export interface ContractOperationSpec {
  *
  * 把库端口作为**调用期形参**传进来，注册表里存的是纯函数，容器只负责在
  * `ContractOperationController` 构造时提供一次 `GRM_DB`，再逐次转交给内核。
- * 这条与 `defineRouteApp` 的 handler 收 `{ context }` 是同一种处置。
+ * 这条与 `createRoutePlugin` 的 handler 收 `{ context }` 是同一种处置。
  *
  * 类型是 `Pick<Db, …>` 而不是 `Db`：内核拿到的能力面越小，「顺手开个事务 / 建个模型」
  * 就越不可能发生（与 `system-post` 的 `PostDbConnection` 同一条纪律）。

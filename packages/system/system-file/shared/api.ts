@@ -1,4 +1,4 @@
-import { Single, inject } from '@zjarlin/cordis-ext/backend'
+import { Single, inject } from '@zjarlin/cordis-ext/shared'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   UploadFileApi,

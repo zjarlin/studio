@@ -37,7 +37,7 @@
  * `OwnerTenantDbConnection` 收窄成 `Pick<Db, 'queries'>`，签名上出现
  * `writes()` / `transaction()` 就等于给下一次「顺手改租户」留了口子。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 
 /** 模型名（`db.queries()` 的口径，不是表名）。 */
@@ -76,7 +76,11 @@ export interface OwnerTenantQuery {
  *
  * @throws 三条来源都不成立时抛出，文案指向「该配哪一个」而不是「哪里没找到」。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const OWNER_TENANT_SERVICE: ServiceToken<OwnerTenantService> =
+  Symbol.for('zjarlin.system-tenant.owner-tenant') as ServiceToken<OwnerTenantService>
+
+@Single(OWNER_TENANT_SERVICE)
 export class OwnerTenantService {
   constructor(@inject(GRM_DB) private readonly db: OwnerTenantDbConnection) {}
 

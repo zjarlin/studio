@@ -1,5 +1,3 @@
-export { LegacyHttpApplication } from './legacy-app.ts'
-export type { LegacyAppOptions } from './legacy-app.ts'
 export { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
 export { requireLegacyPrincipal } from './legacy-principal.ts'
 export { currentTimestamp } from './legacy-clock.ts'
@@ -33,6 +31,8 @@ export {
   SLOT_LOCK_KEY_PREFIX,
   UNASSIGNED_SLOT,
   claimInstanceSlot,
+  INSTANCE_SLOT_CLAIMER,
+  InstanceSlotClaimer,
 } from './legacy-ids.ts'
 export type { SlotLease, SlotLockPort } from './legacy-ids.ts'
 export {

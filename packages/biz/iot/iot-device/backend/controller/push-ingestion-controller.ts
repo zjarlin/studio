@@ -6,7 +6,7 @@
  * 它只负责把请求体交给 `PushIngestionService`，解码与落库都在服务里 —— 这条
  * 端点与 `/iot/ingestion` 预览面板是两件事（后者要登录态、只做配置校验）。
  */
-import { ApiController, defineRouteApp, LEGACY_BODY_SHAPE_ERROR, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
@@ -76,10 +76,10 @@ function attributesOf(value: unknown): Readonly<Record<string, string>> {
 
 @Single()
 export class PushIngestionRoutes {
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(PushIngestionService) private readonly ingestion: PushIngestionService) {
-    this.routeApp = defineRouteApp<HttpContext>(PUSH_INGESTION_ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(PUSH_INGESTION_ROUTE_KEY, (app: AnyElysia) => app
       .post('/ingest', async ({ rawBody, request }) => {
         return await this.ingestion.ingest(requestOf(rawBody, request))
       }, {
@@ -99,7 +99,7 @@ export class PushIngestionRoutes {
 @Single(ApiController)
 export class PushIngestionController extends ApiController {
   readonly routeKey = PUSH_INGESTION_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(PushIngestionRoutes) routes: PushIngestionRoutes) {
     super()

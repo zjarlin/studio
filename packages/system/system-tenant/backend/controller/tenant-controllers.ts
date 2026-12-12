@@ -1,16 +1,16 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp, type RouteHttpContext } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia, type RouteHttpContext } from '@zjarlin/platform-http/backend'
 import { TenantPackageReadService, TenantReadService } from '../tenant-read.ts'
 import { TenantSiteService } from '../tenant-site.ts'
 import { TenantPackageWriteService, TenantWriteService } from '../tenant-write.ts'
-import { tenantPackageRouteApp, tenantRouteApp } from '../route.ts'
+import { tenantPackageHttpPlugin, tenantHttpPlugin } from '../route.ts'
 
 /**
  * `/system/tenant` 与 `/system/tenant-package` 的两个 Controller。
  *
  * ## 为什么 `get-by-website` 的匿名性不出现在这里
  *
- * 它由 `tenantRouteApp` 内部的 `defineRouteApp` detail 标注（`anonymous: true`），
+ * 它由 `tenantElysia 插件` 内部的 `createRoutePlugin` detail 标注（`anonymous: true`），
  * 本文件不重复声明。两处各写一遍的话，「标了但没生效」不会有任何报错 ——
  * 适配器只读 `routeApp.routes` 里那份，而人看的是这里。所以唯一事实源留在
  * `route.ts`，本文件只回答「这个 Controller 从容器要哪几个服务」。
@@ -24,7 +24,7 @@ import { tenantPackageRouteApp, tenantRouteApp } from '../route.ts'
 @Single(ApiController)
 export class TenantController extends ApiController {
   readonly routeKey = '/system/tenant'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(TenantReadService) private readonly read: TenantReadService,
@@ -32,20 +32,20 @@ export class TenantController extends ApiController {
     @inject(TenantWriteService) private readonly write: TenantWriteService,
   ) {
     super()
-    this.routeApp = tenantRouteApp(this.read, this.site, this.write)
+    this.routeApp = tenantHttpPlugin(this.read, this.site, this.write)
   }
 }
 
 @Single(ApiController)
 export class TenantPackageController extends ApiController {
   readonly routeKey = '/system/tenant-package'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(TenantPackageReadService) private readonly read: TenantPackageReadService,
     @inject(TenantPackageWriteService) private readonly write: TenantPackageWriteService,
   ) {
     super()
-    this.routeApp = tenantPackageRouteApp(this.read, this.write)
+    this.routeApp = tenantPackageHttpPlugin(this.read, this.write)
   }
 }

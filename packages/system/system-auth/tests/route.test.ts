@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type RouteApp } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
-  authRouteApp,
-  captchaRouteApp,
+  authHttpPlugin,
+  captchaHttpPlugin,
   FixtureAuthRepository,
-  profileRouteApp,
+  profileHttpPlugin,
 } from '../backend/index.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
 import type {
@@ -24,13 +24,13 @@ import type {
  * 认证端点的路由层用例。
  *
  * 这些断言原本写在 `@zjarlin/system-api` 的 `tests/legacy-app.test.ts` 里，测的是
- * **适配器**替认证端点做路由。认证搬进本包的 `route.ts`（`defineRouteApp` →
+ * **适配器**替认证端点做路由。认证搬进本包的 `route.ts`（`defineHttpPlugin` →
  * `new Elysia()`）之后，同一批断言必须跟着搬 —— 否则「`detail.anonymous` 真的
  * 生效」「受保护端点真的 401」这两件事在新位置无人守。
  *
- * 直接 `RouteApp.handle` 而不经过适配器：适配器只负责信封与分发，它的匿名判定
+ * 直接 `HttpPlugin.handle` 而不经过适配器：适配器只负责信封与分发，它的匿名判定
  * 已经有自己的用例；这里要证明的是**本包注册的路由**在被正确上下文调用时行为对。
- * 所以 `context` 由用例显式给出 —— 这正是 `RouteAppRequest.context` 的设计意图。
+ * 所以 `context` 由用例显式给出 —— 这正是 `HttpPluginRequest.context` 的设计意图。
  */
 
 const CONFIG: AuthConfig = {
@@ -133,8 +133,8 @@ const SMS = recordingSms()
  * 第二参恒为打桩 —— `AuthController` 那条真实路径在
  * `tests/controllers.test.ts`（`routeKey` 与 `routeApp` 的接线）与宿主契约用例里。
  */
-function authApp(auth: AuthenticationServiceImpl = service()): RouteApp {
-  return authRouteApp(auth, SMS.api)
+function authApp(auth: AuthenticationServiceImpl = service()): HttpPlugin {
+  return authHttpPlugin(auth, SMS.api)
 }
 
 const ANONYMOUS: HttpContext = { principal: null, visitTenantId: '2002', accessToken: null }
@@ -153,7 +153,7 @@ const AUTHENTICATED: HttpContext = {
 
 /** 调一条路由。`raw` 是**未解析**的请求体原文，判据由处理器自己复刻。 */
 async function call(
-  app: RouteApp,
+  app: HttpPlugin,
   path: string,
   init: {
     method?: string
@@ -195,7 +195,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; s
  * 十一条端点在接口库里的分栏名。
  *
  * 与 `backend/route.ts` 的 `DOC_TAG` **逐字**相同。这里抄一份而不是 import 那个
- * 常量：那个常量没有 export（`route.ts` 只导出三个 `*RouteApp` 工厂），而为了让
+ * 常量：那个常量没有 export（`route.ts` 只导出三个 `*HttpPlugin` 工厂），而为了让
  * 用例少写一个字符串去 export 一个实现细节，等于把「文档元数据」变成公开 API。
  * 抄错的后果由下面三条 `toEqual` 挡住 —— 它们逐字断言整张表。
  */
@@ -261,7 +261,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
     // 个人中心三条**不是** `system-user` 包的 `/system/user` 那一族：它们属于
     // 认证包（`UserProfileController`），所以分栏也是「认证」——
     // 让「我要改密码」的人在两个分栏里各找一遍是这一条要避免的事。
-    expect(profileRouteApp(auth).routes).toEqual([
+    expect(profileHttpPlugin(auth).routes).toEqual([
       {
         method: 'GET',
         path: '/system/user/profile/get',
@@ -281,7 +281,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
         tags: [DOC_TAG],
       },
     ])
-    expect(captchaRouteApp().routes).toEqual([
+    expect(captchaHttpPlugin().routes).toEqual([
       {
         method: 'GET',
         path: '/system/captcha/config',
@@ -298,7 +298,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
    * 方法不对），与 JVM 分叉 —— 判据见 `backend/route.ts` 的注释。
    */
   test('captcha 只注册 config：get / check 交回 NOT_HANDLED', async () => {
-    const app = captchaRouteApp()
+    const app = captchaHttpPlugin()
     for (const path of ['/system/captcha/get', '/system/captcha/check']) {
       expect({ path, result: await call(app, path) }).toEqual({ path, result: NOT_HANDLED })
     }
@@ -337,7 +337,7 @@ describe('认证路由：匿名可登录，受保护端点要主体', () => {
     expect(permission.user.id).toBe(7)
     expect(permission.permissions).toEqual(['orders:read'])
 
-    const profile = await call(profileRouteApp(auth), '/system/user/profile/get', {
+    const profile = await call(profileHttpPlugin(auth), '/system/user/profile/get', {
       context: AUTHENTICATED,
     }) as { id: number; nickname: string }
     expect(profile).toMatchObject({ id: 7, nickname: '操作员' })
@@ -464,7 +464,7 @@ describe('认证路由：请求体判据是 call.receive<T>() 那一套（严格
   })
 
   test('profile/update 也是同一条严格通道：text/plain 被拒', async () => {
-    const error = await rejectionOf(call(profileRouteApp(service()), '/system/user/profile/update', {
+    const error = await rejectionOf(call(profileHttpPlugin(service()), '/system/user/profile/update', {
       method: 'PUT',
       raw: JSON.stringify({ nickname: '操作员' }),
       contentType: 'text/plain',
@@ -477,11 +477,11 @@ describe('认证路由：请求体判据是 call.receive<T>() 那一套（严格
 describe('认证路由：三条短信端点把原文与地址原样转交', () => {
   /**
    * `call()` 不传 `clientIp`，这里给它加一条入口：地址是**监听器给的套接字对端**，
-   * 只能由 `RouteApp.handle({ …clientIp })` 这条通道进来（handler 的入参里没有
+   * 只能由 `HttpPlugin.handle({ …clientIp })` 这条通道进来（handler 的入参里没有
    * 这个字段，见 `backend/route.ts` 的注释）。
    */
   async function callWithIp(
-    app: RouteApp,
+    app: HttpPlugin,
     path: string,
     body: string,
     init: { contentType?: string; clientIp?: string | null } = {},
@@ -504,7 +504,7 @@ describe('认证路由：三条短信端点把原文与地址原样转交', () =
 
   test('send-sms-code：mobile / scene 原样交服务，clientIp 从套接字对端来', async () => {
     const sms = recordingSms()
-    const app = authRouteApp(service(), sms.api)
+    const app = authHttpPlugin(service(), sms.api)
     const result = await callWithIp(
       app,
       '/system/auth/send-sms-code',
@@ -521,7 +521,7 @@ describe('认证路由：三条短信端点把原文与地址原样转交', () =
 
   test('sms-login：mobile / code 交服务；拿不到地址时写空串而不是跳过', async () => {
     const sms = recordingSms()
-    const app = authRouteApp(service(), sms.api)
+    const app = authHttpPlugin(service(), sms.api)
     const result = await callWithIp(
       app,
       '/system/auth/sms-login',
@@ -538,7 +538,7 @@ describe('认证路由：三条短信端点把原文与地址原样转交', () =
 
   test('reset-password：mobile / code / password 三个参数都在，次序不能换', async () => {
     const sms = recordingSms()
-    const app = authRouteApp(service(), sms.api)
+    const app = authHttpPlugin(service(), sms.api)
     const result = await callWithIp(
       app,
       '/system/auth/reset-password',
@@ -553,7 +553,7 @@ describe('认证路由：三条短信端点把原文与地址原样转交', () =
 
   test('三条端点的请求体走 receiveJsonBody：缺 Content-Type 时是那句固定文案', async () => {
     const sms = recordingSms()
-    const app = authRouteApp(service(), sms.api)
+    const app = authHttpPlugin(service(), sms.api)
     const body = JSON.stringify({ mobile: '13900000001', scene: 22, code: '1', password: 'abcd' })
     for (const path of [
       '/system/auth/send-sms-code',
@@ -619,7 +619,7 @@ describe('认证路由：业务校验错误的文案与类别', () => {
   })
 
   test('新密码与旧密码相同时报业务校验错', async () => {
-    const error = await rejectionOf(call(profileRouteApp(service()), '/system/user/profile/update-password', {
+    const error = await rejectionOf(call(profileHttpPlugin(service()), '/system/user/profile/update-password', {
       method: 'PUT',
       raw: JSON.stringify({ oldPassword: 'same', newPassword: 'same' }),
       contentType: 'application/json',
@@ -654,7 +654,7 @@ function recordingRegistration() {
 describe('认证路由：用户注册（可选端口）', () => {
   test('有 provider 时注册 POST /system/auth/register，且匿名', () => {
     const { api } = recordingRegistration()
-    const routes = authRouteApp(service(), SMS.api, api).routes
+    const routes = authHttpPlugin(service(), SMS.api, api).routes
     expect(routes.filter((route) => route.path === '/system/auth/register')).toEqual([
       {
         method: 'POST',
@@ -676,7 +676,7 @@ describe('认证路由：用户注册（可选端口）', () => {
 
   test('四个字段原样交给 provider，响应是签好的令牌对', async () => {
     const recording = recordingRegistration()
-    const app = authRouteApp(service(), SMS.api, recording.api)
+    const app = authHttpPlugin(service(), SMS.api, recording.api)
     const result = await call(app, '/system/auth/register', {
       method: 'POST',
       raw: JSON.stringify({
@@ -706,7 +706,7 @@ describe('认证路由：用户注册（可选端口）', () => {
   test('签出来的令牌属于注册用户：空租户也能验签', async () => {
     const recording = recordingRegistration()
     const auth = service()
-    const app = authRouteApp(auth, SMS.api, recording.api)
+    const app = authHttpPlugin(auth, SMS.api, recording.api)
     const result = await call(app, '/system/auth/register', {
       method: 'POST',
       raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
@@ -732,7 +732,7 @@ describe('认证路由：用户注册（可选端口）', () => {
     }
     let caught: unknown
     try {
-      await call(authRouteApp(service(), SMS.api, api), '/system/auth/register', {
+      await call(authHttpPlugin(service(), SMS.api, api), '/system/auth/register', {
         method: 'POST',
         raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
         contentType: 'application/json',
@@ -753,7 +753,7 @@ describe('认证路由：用户注册（可选端口）', () => {
     }
     let caught: unknown
     try {
-      await call(authRouteApp(service(), SMS.api, api), '/system/auth/register', {
+      await call(authHttpPlugin(service(), SMS.api, api), '/system/auth/register', {
         method: 'POST',
         raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
         contentType: 'application/json',

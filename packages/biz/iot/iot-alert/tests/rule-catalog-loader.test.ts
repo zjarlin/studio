@@ -6,10 +6,13 @@
  * 以及读取失败时只降级 diagnostics 不让 /catalog 变成 500。
  */
 import { describe, expect, test } from 'bun:test'
-import { Database } from 'bun:sqlite'
+import { Context } from '@deepseek-ai/cordis'
+import { Db } from '@zjarlin/tgm-ext/backend'
+import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { loadThingModelFacts } from '../backend/service/rule-fact-source-loader.ts'
 import { loadRuleFactCatalog } from '../backend/service/rule-catalog-loader.ts'
 import { ruleSql } from '../backend/rule-sql.ts'
+import { ruleTestSqlClient } from './support/rule-sql-client.ts'
 
 type Row = Record<string, unknown>
 
@@ -25,19 +28,35 @@ const componentDocument = JSON.stringify({
   },
 })
 
-function fakeDb(rowsOf: (sql: string) => Row[]): {
-  db: { connection: () => { dialect: 'postgres'; placeholder: 'numbered' }; query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }
-  seen: string[]
-} {
+function fakeDb(rowsOf: (sql: string) => Row[]) {
   const seen: string[] = []
+  const client = ruleTestSqlClient('numbered', (sql) => {
+    seen.push(sql)
+    const rows = rowsOf(sql)
+    return { rows, rowCount: rows.length }
+  })
+  // 故障注入只替换 PostgreSQL 读端；下方 SQLite 夹具走完整的 Db 和驱动。
   const db = {
-    connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-    query: async (sql: string, _params: readonly unknown[] = []) => {
-      seen.push(sql)
-      return { rows: rowsOf(sql), rowCount: 0 }
+    connection: () => ({ dialect: 'postgres', placeholder: 'numbered' }),
+    client: () => client,
+  } as unknown as Pick<Db, 'connection' | 'query' | 'client'>
+  return { db, seen }
+}
+
+async function sqliteFixture() {
+  const raw = createMemoryDatabase()
+  const root = new Context()
+  const fiber = await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: raw.native } })
+  const db: Db = root.get(Db.provide)
+  await db.ready()
+  return {
+    raw,
+    db,
+    async close() {
+      await fiber.dispose()
+      raw.close()
     },
   }
-  return { db, seen }
 }
 
 function rowsFor(sql: string): Row[] {
@@ -69,7 +88,7 @@ function rowsFor(sql: string): Row[] {
 describe('规则目录：遥测事实来自物模型与已观测点位', () => {
   test('静态假字段消失，动态属性按真实 identifier 生成事实码', async () => {
     const { db, seen } = fakeDb(rowsFor)
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
 
     for (const sql of seen) expect(sql).not.toContain('?')
     const codes = catalog.facts.map((fact) => fact.code)
@@ -99,7 +118,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
 
   test('每个作用对象只列自己挂载的属性，设备带 PRODUCT 父节点', async () => {
     const { db } = fakeDb(rowsFor)
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
 
     expect(catalog.targets).toHaveLength(4)
     const products = catalog.targets.filter((target) => target.type === 'product')
@@ -160,7 +179,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       if (sql.includes('JOIN iot_product')) return [{ id: '1001', name: '污水泵产品' }]
       return [{ id: '2001', name: '1号泵', parent_id: '1001' }]
     })
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
 
     const alarm = catalog.facts.find((fact) => fact.code === 'device.event.alarm')
     expect(alarm).toMatchObject({ name: '报警', dataType: 'BOOLEAN', sourceType: 'EVENT', aggregatable: false })
@@ -170,6 +189,9 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       sourceType: 'EVENT',
     })
     expect(catalog.facts.find((fact) => fact.code === 'device.event.alarm.Message')?.dataType).toBe('STRING')
+    const channel = catalog.facts.find((fact) => fact.code === 'device.eventMeta.alarm.sourceChannel')
+    expect(channel).toMatchObject({ name: '来源主题', dataType: 'STRING', sourceType: 'EVENT' })
+    expect(channel?.operators).toContain('EQ')
     // `required` / `properties` / `type` 是 schema 关键字，不能变成可选事实。
     expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm.required')).toBe(false)
     expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm.properties')).toBe(false)
@@ -179,9 +201,10 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
 
     const device = catalog.targets.find((target) => target.id === '2001')
     expect(device?.properties).toContain('device.event.alarm')
+    expect(device?.properties).toContain('device.eventMeta.alarm.sourceChannel')
     expect(device?.properties).toContain('device.event.motor.main.fault')
     const eventProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'observed-event')
-    expect(eventProvider?.factCount).toBe(5)
+    expect(eventProvider?.factCount).toBe(7)
     expect(eventProvider?.details.definedEventCount).toBe(2)
     // 遥测 provider 只数遥测，不能把事件事实也算进去。
     const telemetryProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'thing-model-telemetry')
@@ -237,7 +260,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
         { id: '2002', name: '2号泵', parent_id: null },
       ]
     })
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
     const codes = catalog.facts.map((fact) => fact.code)
 
     expect(codes).toContain('device.event.highPressure')
@@ -264,20 +287,22 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
     const scalarDevice = catalog.targets.find((target) => target.id === '2001')
     expect(scalarDevice?.properties).toEqual([
       'device.event.highPressure',
+      'device.eventMeta.highPressure.sourceChannel',
       'device.event.highPressure.value',
     ])
     const flatDevice = catalog.targets.find((target) => target.id === '2002')
     expect(flatDevice?.properties).toEqual([
       'device.event.legacy',
+      'device.eventMeta.legacy.sourceChannel',
       'device.event.legacy.Code',
       'device.event.legacy.Alert',
     ])
     const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
-    expect(provider?.factCount).toBe(5)
+    expect(provider?.factCount).toBe(7)
   })
 
   test('已观测事件补齐物模型未声明的事件键，并按设备节点租户收窄', async () => {
-    const raw = new Database(':memory:')
+    const { raw, db, close } = await sqliteFixture()
     raw.exec(`
       CREATE TABLE iot_node (
         id INTEGER PRIMARY KEY,
@@ -333,16 +358,8 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
         (12, 3, 'global_alarm'),
         (13, 1, 'legacy_alarm');
     `)
-    const db = {
-      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const statement = raw.prepare(sql)
-        const rows = statement.all(...(params as never[])) as Row[]
-        return { rows, rowCount: rows.length }
-      },
-    }
     try {
-      const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never), '9223372036854775807')
+      const catalog = await loadRuleFactCatalog(db, ruleSql(db), '9223372036854775807')
       const codes = catalog.facts.map((fact) => fact.code)
       expect(codes).toContain('device.event.legacy_alarm')
       expect(codes).toContain('device.event.global_alarm')
@@ -358,9 +375,9 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       expect(codes).not.toContain('device.event.adjacent_alarm')
       const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
       expect(provider?.details.observedEventKeyCount).toBe(2)
-      expect(provider?.factCount).toBe(2)
+      expect(provider?.factCount).toBe(4)
     } finally {
-      raw.close()
+      await close()
     }
   })
 
@@ -374,7 +391,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       if (sql.includes('JOIN iot_product')) return []
       return [{ id: '2001', name: '1号泵', parent_id: null }]
     })
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
     expect(catalog.facts.some((fact) => fact.code === 'device.event.alarm')).toBe(true)
     const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
     expect(provider?.error).toContain('iot_observed_event')
@@ -382,7 +399,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
   })
 
   test('装配私有能力的属性与事件在首次采样前进入目录，并按节点租户收窄', async () => {
-    const raw = new Database(':memory:')
+    const { raw, db, close } = await sqliteFixture()
     raw.exec(`
       CREATE TABLE iot_node (
         id INTEGER PRIMARY KEY,
@@ -447,15 +464,8 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
         (4, '{"events":{"archived_alarm":{"data":{"type":"number"}}}}'),
         (5, '{"events":{"product_event":{"data":{"type":"number"}}}}');
     `)
-    const db = {
-      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const statement = raw.prepare(sql)
-        return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
-      },
-    }
     try {
-      const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never), '9223372036854775807')
+      const catalog = await loadRuleFactCatalog(db, ruleSql(db), '9223372036854775807')
       const codes = catalog.facts.map((fact) => fact.code)
 
       // 私有能力与本体模型同处一个无前缀命名空间：首次采样前就要能选到字段。
@@ -497,12 +507,12 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       expect(eventProvider?.details.privateEventCount).toBe(3)
       expect(eventProvider?.error).toBeUndefined()
     } finally {
-      raw.close()
+      await close()
     }
   })
 
   test('私有能力坏 JSON 与同键事件按“没有”处理，不让目录 500 也不覆盖模型定义', async () => {
-    const raw = new Database(':memory:')
+    const { raw, db, close } = await sqliteFixture()
     raw.exec(`
       CREATE TABLE iot_node (
         id INTEGER PRIMARY KEY,
@@ -561,15 +571,8 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
         (1, '{not json'),
         (2, '{"events":{"alarm":{"title":"私有报警","data":{"type":"object","properties":{"Message":{"type":"string"}}}}}}');
     `)
-    const db = {
-      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const statement = raw.prepare(sql)
-        return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
-      },
-    }
     try {
-      const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never), null)
+      const catalog = await loadRuleFactCatalog(db, ruleSql(db), null)
       const codes = catalog.facts.map((fact) => fact.code)
       expect(codes).toContain('device.event.alarm')
       expect(codes).toContain('device.event.alarm.Severity')
@@ -585,7 +588,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       const provider = catalog.diagnostics?.providers.find((item) => item.domain === 'observed-event')
       expect(provider?.error).toBeUndefined()
     } finally {
-      raw.close()
+      await close()
     }
   })
 
@@ -599,7 +602,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       if (sql.includes('JOIN iot_product')) return []
       return [{ id: '2001', name: '1号泵', parent_id: null }]
     })
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
 
     expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.temperature')).toBe(true)
     expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.pressure')).toBe(true)
@@ -611,15 +614,12 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
   })
 
   test('图节点读取失败时保留基础事实与已加载事实，只把错误写进 diagnostics', async () => {
-    const db = {
-      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string) => {
-        if (sql.includes('JOIN iot_product')) throw new Error('relation "iot_node" does not exist')
-        return { rows: rowsFor(sql), rowCount: 0 }
-      },
-    }
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('JOIN iot_product')) throw new Error('relation "iot_node" does not exist')
+      return rowsFor(sql)
+    })
 
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
     expect(catalog.targets).toEqual([])
     expect(catalog.facts.length).toBeGreaterThan(0)
     expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.temperature')).toBe(true)
@@ -628,15 +628,12 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
   })
 
   test('物模型读取失败时不丢作用对象，错误计入 telemetry provider', async () => {
-    const db = {
-      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string) => {
-        if (sql.includes('JOIN iot_model_document')) throw new Error('permission denied for table iot_model_document')
-        return { rows: rowsFor(sql), rowCount: 0 }
-      },
-    }
+    const { db } = fakeDb((sql) => {
+      if (sql.includes('JOIN iot_model_document')) throw new Error('permission denied for table iot_model_document')
+      return rowsFor(sql)
+    })
 
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
     expect(catalog.targets).toHaveLength(4)
     expect(catalog.facts.some((fact) => fact.code === 'device.telemetry.temperature')).toBe(false)
     const telemetryProvider = catalog.diagnostics?.providers.find((provider) => provider.domain === 'thing-model-telemetry')
@@ -644,7 +641,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
   })
 
   test('已观测点位按设备节点租户收窄：只取本租户与 NULL 全局节点', async () => {
-    const raw = new Database(':memory:')
+    const { raw, db, close } = await sqliteFixture()
     raw.exec(`
       CREATE TABLE iot_node (
         id INTEGER PRIMARY KEY,
@@ -676,22 +673,15 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
         (2, 'adjacent_point', '2'),
         (3, 'global_point', '3');
     `)
-    const db = {
-      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const statement = raw.prepare(sql)
-        return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
-      },
-    }
     try {
-      const facts = await loadThingModelFacts(db as never, ruleSql(db as never), '9223372036854775807')
+      const facts = await loadThingModelFacts(db, ruleSql(db), '9223372036854775807')
       expect(facts.facts.map((fact) => fact.code)).toEqual([
         'device.telemetry.own_point',
         'device.telemetry.global_point',
       ])
       expect(facts.observedIdentifierCount).toBe(2)
     } finally {
-      raw.close()
+      await close()
     }
   })
 
@@ -706,7 +696,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       }
       return []
     })
-    const facts = await loadThingModelFacts(db as never, ruleSql(db as never), null)
+    const facts = await loadThingModelFacts(db, ruleSql(db), null)
 
     // 原始 token 是数字，即便保真后进入规则事实会变成十进制文本，目录仍要给出数值算子。
     const counter = facts.facts.find((fact) => fact.code === 'device.telemetry.counter')
@@ -733,7 +723,7 @@ describe('规则目录：遥测事实来自物模型与已观测点位', () => {
       if (sql.includes('JOIN iot_product')) return []
       return [{ id: '2001', name: '1号泵', parent_id: null }]
     })
-    const catalog = await loadRuleFactCatalog(db as never, ruleSql(db as never))
+    const catalog = await loadRuleFactCatalog(db, ruleSql(db))
     const device = catalog.targets.find((target) => target.id === '2001')
     expect(device?.controlProperties).toEqual([
       { key: 'temperature', name: '温度', writable: true },

@@ -16,7 +16,7 @@
 //
 import type { Context, Plugin } from "@deepseek-ai/cordis";
 import { appConfig } from "@zjarlin/config-center/host";
-import { hasSession, sessionRevision } from "@zjarlin/system-auth/port";
+import { hasSession, sessionRevision } from "@zjarlin/ui-ports/host/auth";
 import { watch } from "vue";
 import {
   CompiletimePlugin,
@@ -72,7 +72,7 @@ export class PluginMarketCompiletimePlugin extends CompiletimePlugin {
      * 并且同一批 401 会在登录页堆成十几条错误提示。这里只把「有没有会话」
      * 这个事实交给市场，市场自己决定何时落盘（见 `PluginRegistryGate`）。
      *
-     * 会话与档位都从 `@zjarlin/system-auth/session` 现读，不在装配期拍快照：
+     * 会话与档位都从 `@zjarlin/ui-ports/host/auth` 现读，不在装配期拍快照：
      * 登录、刷新权限、换租户之后同一份门自然给出新答案。
      */
     const gate: PluginRegistryGate = {

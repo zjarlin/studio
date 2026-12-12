@@ -11,7 +11,7 @@ import {
   summarizeBody,
 } from "../backend/log-redaction.ts"
 import { installRequestLog, installRouteLog, logRejectedRequest } from "../backend/route-log.ts"
-import { defineRouteApp } from "../backend/route-app.ts"
+import { defineHttpPlugin } from "../backend/route-app.ts"
 import { status } from "elysia"
 
 /**
@@ -208,7 +208,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: { phase: string; fields: Record<string, unknown> }[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia.post("/login", () => ({ token: "issued-secret-token" }), { detail: { anonymous: true } }),
       )
       const request = new Request("http://localhost/probe/login", {
@@ -238,7 +238,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: { phase: string; fields: Record<string, unknown> }[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia.post("/upload", () => true, { detail: { anonymous: true } }),
       )
       const request = new Request("http://localhost/probe/upload", {
@@ -258,7 +258,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: { phase: string; fields: Record<string, unknown> }[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia
           .get("/ok", () => ({ ok: 1 }), { detail: { anonymous: true } })
           .get("/bad", () => {
@@ -289,7 +289,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: { phase: string; fields: Record<string, unknown> }[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia
           .get("/bytes", () => new Response("x", { status: 206 }), { detail: { anonymous: true, rawResponse: true } })
           .get("/missing", () => status(404, { nope: 1 }), { detail: { anonymous: true } })
@@ -314,7 +314,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: unknown[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia.get("/known", () => true, { detail: { anonymous: true } }),
       )
       const request = new Request("http://localhost/probe/nope")
@@ -330,7 +330,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: unknown[] = []
     const release = installRequestLog({ enabled: false, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia.get("/ok", () => ({ ok: 1 }), { detail: { anonymous: true } }),
       )
       const request = new Request("http://localhost/probe/ok")
@@ -345,10 +345,10 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
     const entries: { fields: Record<string, unknown> }[] = []
     const release = installRequestLog({ enabled: true, log: (entry) => entries.push(entry) })
     try {
-      const app = defineRouteApp("/probe", (elysia) =>
+      const app = defineHttpPlugin("/probe", (elysia) =>
         elysia.get("/page", () => ({ items: [] }), { detail: { anonymous: true } }),
       )
-      // 适配器把 HEAD 重派成 GET，并把**原始方法**作为入参交给 `RouteApp.handle`，
+      // 适配器把 HEAD 重派成 GET，并把**原始方法**作为入参交给 `HttpPlugin.handle`，
       // 由它挂到转发请求的符号上 —— 走的是 `originalMethod` 这条路，不是请求头。
       const forwarded = new Request("http://localhost/probe/page", { method: "GET" })
       await app.handle({
@@ -365,7 +365,7 @@ describe("端到端：请求日志不漏凭据、不记响应正文", () => {
   })
 })
 
-// `installRouteLog` 只被 `defineRouteApp` 调用；这里引用一次，让「导出的接线函数」
+// `installRouteLog` 只被 `defineHttpPlugin` 调用；这里引用一次，让「导出的接线函数」
 // 与被测路径之间的关系在类型上可见（少写一个 import 会让 tree-shaking 报未使用）。
 void installRouteLog
 

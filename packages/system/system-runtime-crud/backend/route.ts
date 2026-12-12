@@ -1,5 +1,5 @@
 import { KtorUrlDecodeException, ktorDecodeUrlPathPart } from '@zjarlin/platform-wire/backend'
-import { defineRouteApp, LEGACY_BODY_SHAPE_ERROR, receiveObjectBody, requirePrincipalOf, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, receiveObjectBody, requirePrincipalOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { RuntimeCrudApi } from './database-runtime.ts'
 
@@ -14,7 +14,7 @@ const ROUTE_KEY = '/runtime-crud'
  */
 const RUNTIME_CRUD_DOC_TAG = '运行期 CRUD'
 
-/** 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。 */
+/** 一条端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。 */
 interface RuntimeCrudRouteDetail {
   readonly summary: string
   readonly tags: string[]
@@ -52,7 +52,7 @@ function docOf(summary: string): RuntimeCrudRouteDetail {
  * 都要改适配器，而适配器是公共层，改它等于给所有模块冒风险。
  *
  * 现在端点表由 `app.routes` 反查，适配器只剩信封 / 鉴权 / 404 / 405。
- * 这也是适配器里**最后一批**手写分支；搬完之后 `LegacyHttpApplication` 不再有
+ * 这也是适配器里**最后一批**手写分支；搬完之后 `官方 Elysia App` 不再有
  * 业务路径知识。
  *
  * ## 动态段为什么不读 Elysia 的 `params.code`
@@ -75,8 +75,8 @@ function docOf(summary: string): RuntimeCrudRouteDetail {
  * 适配器按 Ktor 的规则归一过（逐段解码 + 段内 `/` 重新转义成 `%2F`），所以这条
  * 取法与迁移前 `runtime[1]` 的取值逐字等价。
  */
-export function runtimeCrudRouteApp(runtime: RuntimeCrudApi): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(ROUTE_KEY, (app) =>
+export function runtimeCrudHttpPlugin(runtime: RuntimeCrudApi): AnyElysia {
+  return createRoutePlugin<HttpContext>(ROUTE_KEY, (app) =>
     app
       // 只有 `GET`：其它方法在适配器层就是 405 空体（静态路径），走不到这里。
       .get('/resources', ({ context }) => runtime.resources(context), {

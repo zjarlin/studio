@@ -27,7 +27,7 @@ export const ADMIN_USERNAME: ServiceToken<string> =
  * 口令校验/摘要的**端口**，不在这里实现。
  *
  * 为什么不直接在这里调 `Bun.password`：本包的后端半边也会被前端构建图与契约测试
- * 加载（`platform-http` 的 `defineRouteApp` 就是为了在没有 socket 的宿主里
+ * 加载（`platform-http` 的 `createRoutePlugin` 就是为了在没有 socket 的宿主里
  * 当处理器跑）。`Bun` 是宿主运行时的全局，在那里是 `undefined` ——
  * 编译期看不出来，只有那条分支被真的执行时才炸，而它恰好是登录入口。
  *

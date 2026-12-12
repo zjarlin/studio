@@ -9,7 +9,7 @@
  * 进程的 `createRuleRuntime()`。这里只暴露 `start()` / `dispose()`，不自己读环境变量；
  * 跨进程互斥始终交给 `Db.tryLock`，同一条规则不会被两个进程同时执行。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
 import { RULE_SCAN_LIMIT, RuleEngineService } from './rule-engine-service.ts'
@@ -28,7 +28,11 @@ export interface RuleSchedulerTickResult {
   readonly skipped: boolean
 }
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const RULE_SCHEDULER_SERVICE: ServiceToken<RuleScheduler> =
+  Symbol.for('zjarlin.iot-alert.rule-scheduler') as ServiceToken<RuleScheduler>
+
+@Single(RULE_SCHEDULER_SERVICE)
 export class RuleScheduler {
   private timer: ReturnType<typeof setInterval> | undefined
   private running = false

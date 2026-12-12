@@ -4,7 +4,7 @@ import { appConfig, settings } from '@zjarlin/config-center/host'
 import { menuAccessPending, menuAssemblyError } from '@zjarlin/navigation/access'
 import { MENUS_CHANGED_EVENT } from '@zjarlin/navigation/events'
 import { useMenuNavigation } from './useMenuNavigation.ts'
-import { hasSession } from '@zjarlin/system-auth/session'
+import { hasSession } from '@zjarlin/ui-ports/host/auth'
 import { t } from '@zjarlin/i18n/messages'
 import { useIsMobile } from './viewport.ts'
 

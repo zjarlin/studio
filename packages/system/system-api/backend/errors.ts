@@ -29,7 +29,7 @@ export interface NormalizedError {
  * 未知异常 → 旧协议信封。
  *
  * **这里只兜底，不判错误类型**：语义错误（`platformError`）与业务码错误
- * （`LegacyBusinessError`）在 `LegacyHttpApplication.errorResponse()` 里更早分支，
+ * （`LegacyBusinessError`）在 `官方 Elysia App.errorResponse()` 里更早分支，
  * 走到本函数的只剩「谁也不认识」的异常。
  *
  * 这里曾经有一张「协议错误码 → 旧信封码」的映射表。仓库里只剩 REST 一条协议后，

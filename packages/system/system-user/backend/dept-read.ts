@@ -85,7 +85,7 @@ import {
   optionalInt,
   optionalText,
 } from '@zjarlin/system-api/backend'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 import type { MenuCatalogDbConnection } from './contract.ts'
 import {
@@ -323,7 +323,11 @@ export interface DeptPage {
  * 都是这个判据。`visitTenantId` 为 `null`（匿名/无租户）时**不加**条件 ——
  * 与 Kotlin `?: return null` 一致，那种请求在鉴权层就已经 401 了。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const DEPT_READ_SERVICE: ServiceToken<DeptReadService> =
+  Symbol.for('zjarlin.system-user.dept-read') as ServiceToken<DeptReadService>
+
+@Single(DEPT_READ_SERVICE)
 export class DeptReadService {
   constructor(@inject(GRM_DB) private readonly db: DeptReadDbConnection) {}
 

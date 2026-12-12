@@ -1,0 +1,58 @@
+diff --git a/dist/avue.js b/dist/avue.js
+index 9bea18da4d6b4e3e1eaa2df46ceeebc3a3442eb1..e0c7b859f686895ee7f2037dbe7afbc5a2e60725 100644
+--- a/dist/avue.js
++++ b/dist/avue.js
+@@ -1,7 +1,7 @@
+ /*! Avue.js v3.10.0 | (c) 2017-2026 Smallwei | Released under the MIT License. */
+ (function (global, factory) {
+-  typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory(require('vue'), require('element-plus'), require('axios'), require('@element-plus/icons-vue')) :
+-  typeof define === 'function' && define.amd ? define(['vue', 'element-plus', 'axios', '@element-plus/icons-vue'], factory) :
++  typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory(require('vue'), require('element-plus'), ({default:function(){throw new Error('Avue 需要宿主传入请求适配器')}}), require('@element-plus/icons-vue')) :
++  typeof define === 'function' && define.amd ? define(['vue', 'element-plus', '@element-plus/icons-vue', '@element-plus/icons-vue'], function (vue, elementPlus, _unused, Icons) { return factory(vue, elementPlus, { default: function () { throw new Error('Avue 需要宿主传入请求适配器') } }, Icons) }) :
+   (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.AVUE = factory(global.Vue, global.ElementPlus, global.axios, global.ElementPlusIconsVue));
+ })(this, (function (vue, elementPlus, axios, Icons) { 'use strict';
+ 
+diff --git a/es/_virtual/axios.mjs b/es/_virtual/axios.mjs
+index f03d8deab45fb6fc54ed13ded83cda64554e9c81..8786b0de7a731174bddc36ddd3aa6d32cbf22c3a 100644
+--- a/es/_virtual/axios.mjs
++++ b/es/_virtual/axios.mjs
+@@ -1,8 +1,6 @@
+-/*! Avue.js v3.10.0 | (c) 2017-2026 Smallwei | Released under the MIT License. */
+-import { getDefaultExportFromCjs } from './_commonjsHelpers.mjs';
+-import { __require as requireAxios } from '../node_modules/axios/dist/axios.mjs';
+-
+-var axiosExports = requireAxios();
+-var axios = /*@__PURE__*/getDefaultExportFromCjs(axiosExports);
+-
+-export { axios as default };
++const axios = function avueHttpFallback() {
++  throw new Error('Avue 需要宿主传入请求适配器')
++}
++axios.CancelToken = { source() { return { token: {}, cancel() {} } } }
++axios.isCancel = () => false
++export { axios as default }
+diff --git a/lib/src/index.js b/lib/src/index.js
+index 5c39a8f58e00dfaaa7f882a37293fe69483ad415..f06ca91975902c35d82ef4711be54be47a604b52 100644
+--- a/lib/src/index.js
++++ b/lib/src/index.js
+@@ -5,7 +5,7 @@ Object.defineProperty(exports, '__esModule', { value: true });
+ 
+ var src_ui_index = require('./ui/index.js');
+ var src_version = require('./version.js');
+-var axios = require('axios');
++var axios = { default: function avueHttpFallback() { throw new Error('Avue 需要宿主传入请求适配器'); } };
+ var src_utils_validate = require('./utils/validate.js');
+ var src_utils_util = require('./utils/util.js');
+ var packages_core_directive_contextmenu = require('../packages/core/directive/contextmenu.js');
+diff --git a/package.json b/package.json
+index 9689a2a9a8c6ec7f10def2576525740cf0cd5316..b764a6da745f5547ba32cc5d6f5b3aa542d85a42 100644
+--- a/package.json
++++ b/package.json
+@@ -71,7 +71,6 @@
+   },
+   "dependencies": {
+     "async-validator": "4.2.5",
+-    "axios": "^0.21.1",
+     "countup.js": "^1.9.3",
+     "dayjs": "^1.10.4",
+     "lodash": "^4.17.21",

@@ -19,7 +19,7 @@
  *
  * JVM 上一条操作如果不存在，匿名探测拿到的是 404。若这里注册一个
  * 「已注册但回 501」的桩，外部就能靠状态码把「哪些操作还没迁」读出来 ——
- * 与 `defineRouteApp` 的 `reserved` 注释是同一条纪律。
+ * 与 `createRoutePlugin` 的 `reserved` 注释是同一条纪律。
  *
  * ## 端点冲突仍由 `routeAppsOf` 兜底
  *
@@ -32,14 +32,7 @@
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  LEGACY_BODY_SHAPE_ERROR,
-  rawSearchOf,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, rawSearchOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   KtorUrlDecodeException,
   ktorDecodeUrlQueryComponent,
@@ -61,7 +54,7 @@ export const CONTRACT_OPERATION_ROUTE_KEY = '/contract-operation'
 /**
  * 一条可注册的操作：契约规格 + 它的基址/相对路径。
  *
- * 契约里 `path` 是**绝对路径**，而 `defineRouteApp(prefix, …)` 的处理器只看到
+ * 契约里 `path` 是**绝对路径**，而 `createRoutePlugin(prefix, …)` 的处理器只看到
  * 相对路径。所以先切出基址（最后一个 `/` 之前），再把相对路径指给它 ——
  * 切法必须与适配器的 `pathMatches` 一致，否则会出现「路由表里有、请求匹配不到」。
  */
@@ -81,9 +74,9 @@ export class ContractOperationController extends ApiController {
   readonly routeKey = CONTRACT_OPERATION_ROUTE_KEY
 
   /** 本 Controller 不贡献单条路由（每条操作一个基址，见 {@link routeApps}）。 */
-  override readonly routeApp: RouteApp<HttpContext> | undefined = undefined
+  override readonly routeApp: AnyElysia | undefined = undefined
 
-  declare readonly routeApps: readonly RouteApp<HttpContext>[]
+  declare readonly routeApps: readonly AnyElysia[]
 
   constructor(
     @inject(ContractCatalogHolder) snapshot: ContractCatalogHolder,
@@ -100,9 +93,9 @@ export class ContractOperationController extends ApiController {
       if (bucket === undefined) grouped.set(operation.base, [operation])
       else bucket.push(operation)
     }
-    const apps: RouteApp<HttpContext>[] = []
+    const apps: AnyElysia[] = []
     for (const [base, operations] of grouped) {
-      apps.push(defineRouteApp<HttpContext>(base, (app) => installAll(app, operations, base, this.db)))
+      apps.push(createRoutePlugin<HttpContext>(base, (app) => installAll(app, operations, base, this.db)))
     }
     this.routeApps = apps
   }
@@ -517,7 +510,7 @@ function parameterRawValueOf(
 /**
  * 按契约路径模板从请求 URL 取 PATH 参数。
  *
- * `defineRouteApp` 的 handler 只提供 `request`，不像原生 Elysia 那样暴露 `params`。
+ * `createRoutePlugin` 的 handler 只提供 `request`，不像原生 Elysia 那样暴露 `params`。
  * 这里按段匹配同一份契约模板，既供注册转换，也供取值使用。模板字面量段必须
  * 完全相同；`{name}` 段取 URL 对应段并解码。段数不一致或字面量不匹配时返回空表，
  * 后续按「参数缺失」处理。

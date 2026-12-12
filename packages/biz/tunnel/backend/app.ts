@@ -1,7 +1,7 @@
 /**
  * tunnel 功能包的单 App 出口。
  *
- * 迁移期生产宿主仍通过 `tunnelRouteApp()` 走旧适配器。这个文件先把官方插件
+ * 迁移期生产宿主仍通过 `tunnelHttpPlugin()` 走旧适配器。这个文件先把官方插件
  * 组合成一个独立 App，给 E3 的 Eden 客户端一个具体的 `~Routes` 类型来源。
  * 后续宿主改为单 App 时，把 `tunnelPlugin()` 继续交给宿主的 `createApiApp()`
  * 即可，不需要改这里。

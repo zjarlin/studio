@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 import { OperationExecutionService, type OperationDbConnection } from '../service/operation-execution-service.ts'
 
 const HIGH_TENANT_ID = '9007199254740993'
@@ -18,6 +19,23 @@ test('操作 claim 以文本保留高位 tenant_id', async () => {
     created_at: '2026-01-01T00:00:00Z',
     completed_at: null,
   }
+  const rawRows = async (sql: string, params: readonly unknown[] = []) => {
+    if (sql.startsWith('SELECT CAST(tenant_id AS TEXT)')) {
+      const rows = [[HIGH_TENANT_ID]]
+      recordRawSqlMeta(rows, { rowCount: 1, columns: ['tenant_id'] })
+      return rows
+    }
+    if (sql.startsWith('INSERT INTO iot_operation')) {
+      inserted.push([...params])
+      const rows: unknown[][] = []
+      recordRawSqlMeta(rows, { rowCount: 1, columns: [] })
+      return rows
+    }
+    const columns = Object.keys(record)
+    const rows = [columns.map((column) => record[column as keyof typeof record])]
+    recordRawSqlMeta(rows, { rowCount: 1, columns })
+    return rows
+  }
   const session = {
     query: async <T extends object>(sql: string, params: readonly unknown[] = []) => {
       if (sql.startsWith('SELECT CAST(tenant_id AS TEXT)')) {
@@ -29,10 +47,12 @@ test('操作 claim 以文本保留高位 tenant_id', async () => {
       }
       return { rows: [record as T], rowCount: 1 }
     },
+    sql: { rawSql: rawRows },
   }
   const db = {
     dialect: () => 'sqlite' as const,
     query: async () => ({ rows: [], rowCount: 0 }),
+    client: () => ({ rawSql: rawRows }),
     transaction: async <T>(work: (current: typeof session) => Promise<T>) => work(session),
   } as unknown as OperationDbConnection
   const views = {

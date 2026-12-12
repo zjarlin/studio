@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import { isRawRouteResponse } from '@zjarlin/platform-http-contract/shared'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { UserController } from '../backend/controller/user-controller.ts'
 import { UserReadService } from '../backend/service/user-read.ts'
 import { UserWriteService } from '../backend/service/user-write.ts'
@@ -131,7 +131,7 @@ function recording() {
 }
 
 async function call<C extends HttpContext>(
-  app: RouteApp<C>,
+  app: HttpPlugin<C>,
   path: string,
   init: {
     readonly method?: string
@@ -168,7 +168,7 @@ function excelFileOf(fileName: string): ExcelFile {
 }
 
 /** `app.routes` 反查出来的端点表（`METHOD path`，排序后比）。 */
-function routesOf(app: RouteApp<HttpContext>): string[] {
+function routesOf(app: HttpPlugin<HttpContext>): string[] {
   return [...app.routes].map((route) => `${route.method} ${route.path}`).sort()
 }
 
@@ -234,7 +234,7 @@ describe('/system/user 的端点表', () => {
 
   test('`POST /import` 的装配缺失排在**上传判据之后**（先撞 6 步，不是 404）', async () => {
     const { app } = recording()
-    // 与 `roleRouteApp(excel?)` 同一手法：没 multipart 时先撞那一步。
+    // 与 `roleHttpPlugin(excel?)` 同一手法：没 multipart 时先撞那一步。
     await expectValidation(
       call(app, '/system/user/import', { method: 'POST', rawBody: 'x', contentType: 'text/plain' }),
       '请求体缺失、格式错误或 Content-Type 不受支持',

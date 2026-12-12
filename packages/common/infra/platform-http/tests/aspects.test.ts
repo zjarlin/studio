@@ -6,7 +6,7 @@ import {
 } from '@zjarlin/aspectt/shared'
 import { createAuthAspect } from '@zjarlin/aspectt/http'
 import { AspectElysia, installRouteAspects, withCallFrame } from '../backend/aspects.ts'
-import { defineRouteApp } from '../backend/route-app.ts'
+import { defineHttpPlugin } from '../backend/route-app.ts'
 import type { RouteMeta } from '../backend/route-app.ts'
 
 /**
@@ -35,7 +35,7 @@ describe('installRouteAspects：无切面时行为不变', () => {
    * 空注册表。
    *
    * 不能省掉：缺省用的是**进程级**注册表（`processAspectRegistry`），而
-   * `defineRouteApp` 会往那里装鉴权切面。于是同一份代码在「单独跑这个文件」
+   * `defineHttpPlugin` 会往那里装鉴权切面。于是同一份代码在「单独跑这个文件」
    * 时全绿、在「跑整个 tests 目录」时变 401 —— 这条用例因此必须显式说
    * 「这里一个切面都没有」，否则它测的就不是「无切面时行为不变」。
    */
@@ -135,8 +135,8 @@ describe('AspectElysia.create', () => {
   })
 })
 
-describe('defineRouteApp 带上切面', () => {
-  test('通过 `defineRouteApp` 建的路由，非匿名请求会经过切面链', async () => {
+describe('defineHttpPlugin 带上切面', () => {
+  test('通过 `defineHttpPlugin` 建的路由，非匿名请求会经过切面链', async () => {
     const registry = createAspectRegistry()
     const seen: string[] = []
     registry.register(defineAspect({
@@ -147,9 +147,9 @@ describe('defineRouteApp 带上切面', () => {
         seen.push(`${target?.path ?? '?'}:${String(target?.anonymous)}`)
       },
     }))
-    // `defineRouteApp` 读的是进程级注册表；这里临时换不了，所以改用显式安装的实例验证
-    // 「同一套接线在真实 RouteApp 上成立」这件事本身（见下一条用例）。
-    const app = defineRouteApp('/demo', (elysia) => elysia.get('/ok', () => ({ ok: true }), { detail: detail({ anonymous: true }) }))
+    // `defineHttpPlugin` 读的是进程级注册表；这里临时换不了，所以改用显式安装的实例验证
+    // 「同一套接线在真实 HttpPlugin 上成立」这件事本身（见下一条用例）。
+    const app = defineHttpPlugin('/demo', (elysia) => elysia.get('/ok', () => ({ ok: true }), { detail: detail({ anonymous: true }) }))
     expect(app.routes.map((route) => route.path)).toEqual(['/demo/ok'])
     expect(seen).toEqual([])
   })

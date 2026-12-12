@@ -43,6 +43,9 @@ export const messages: Record<string, string> = {
   'mobile.me': '我的',
   // 菜单路由尚未装配完成时的占位（不是 404：路由还没注册，不代表页面不存在）。
   'app.pageLoading': '正在加载页面…',
+  // 最小宿主（只装基础设施、没有登录与业务插件）的入口说明。
+  'app.hostReady': '基础设施已就绪',
+  'app.hostReadyHint': '未安装登录与业务插件，最小宿主已能正常启动。',
   'app.home': '首页',
   'app.menu': '切换菜单',
   // 顶栏菜单搜索（`Ctrl/Cmd+K`）。三条都要：按钮的可读名称、弹窗里的占位、

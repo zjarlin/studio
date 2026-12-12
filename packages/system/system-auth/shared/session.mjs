@@ -1,22 +1,7 @@
-export const HOST_AUTH = Symbol.for('host:auth')
-
-// 登录回跳只允许应用内的绝对路径。
-export function safeRedirect(value, fallback = '/') {
-  if (typeof value !== 'string' || !value.startsWith('/') || /[\\\u0000-\u0020]/.test(value)) {
-    return fallback
-  }
-  let decoded
-  try {
-    decoded = decodeURIComponent(value)
-  } catch {
-    return fallback
-  }
-  if (decoded.startsWith('//') || /[\\\u0000-\u0020]/.test(decoded)) {
-    return fallback
-  }
-  const pathname = new URL(decoded, 'https://application.invalid').pathname.replace(/\/+$/, '')
-  return pathname === '/login' ? fallback : value
-}
+// 宿主认证端口与两个纯判据住在基础设施包 `@zjarlin/ui-ports/shared/auth`：
+// 布局、菜单、DevTools 只消费端口，不应把本功能包变成它们的编译期依赖。
+// 这里保留同名再导出，登录表单与既有调用方继续从 `system-auth/session` 取值。
+export { HOST_AUTH, safeRedirect, sessionFailureOf } from '@zjarlin/ui-ports/shared/auth'
 
 // 数据模式只影响业务数据，会话始终要求后端访问令牌。
 //
@@ -178,26 +163,4 @@ export function sessionTenantDrifted(credentials) {
   const value = String(raw).trim()
   if (value === '') return false
   return value !== String(fromToken)
-}
-
-/**
- * 「这次失败说明会话本身有问题，用户该重新登录」——而不是业务拒绝。
- *
- * 只有两种形状算：
- * - **401**：令牌过期/无效，服务端明说；
- * - **403 + `tenantDrift`**：传输层先续期、再比对会话租户与令牌租户，仍不一致。
- *   这是「令牌签发时的租户已被并库搬走」那类**会话级**越界，续期也救不回来。
- *
- * **普通 403 不算**：`不可导出` / `没有该按钮权限` 这类业务拒绝也是 403，把它们当会话
- * 失效会把人踢回登录页 —— 用户重登一次，仍然做不了那件事，只会更困惑。所以判据必须是
- * 「传输层已判定为租户分叉」（`tenantDrift` 由 `createRequestClient` 打上），
- * 而不是「状态码是 403」。文案也不参与判断：它随实现漂。
- *
- * `error` 是任意抛出物，形状不认识一律回 false（宁可留在原地，也不误踢）。
- */
-export function sessionFailureOf(error) {
-  if (error === null || typeof error !== 'object') return false
-  const failure = error
-  if (failure.status === 401 || Number(failure.code) === 401) return true
-  return failure.tenantDrift === true
 }

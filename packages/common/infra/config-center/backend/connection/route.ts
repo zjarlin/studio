@@ -1,4 +1,4 @@
-import { defineRouteApp, receiveObjectBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { DATABASE_CONNECTION_PATH, type ConnectionInput } from '../../shared/index.ts'
 import type { DatabaseConnectionApi } from './connection-model.ts'
@@ -17,7 +17,7 @@ import { parseConnection } from './connection-policy.ts'
  * ## 401 现在由切面给，不再由这几行给
  *
  * 以前每条处理器第一行是 `requirePrincipalOf(context)`（旧协议文案
- * `未登录或令牌已失效`）。`defineRouteApp` 现在自动装「非匿名路由需要主体」的切面，
+ * `未登录或令牌已失效`）。`createRoutePlugin` 现在自动装「非匿名路由需要主体」的切面，
  * 401 在进处理器之前就抛了，文案逐字不变 —— 所以那几行被删掉，而不是换成
  * `requireCurrentPrincipal()`：这里根本不需要主体，只需要「已经登录过」这件事。
  *
@@ -36,8 +36,8 @@ import { parseConnection } from './connection-policy.ts'
  * 写成 `'/'` 会多注册一条带尾斜杠的路由，而 `/system/database-connection/` 在 JVM 上是
  * 404（末尾斜杠不折叠）。
  */
-export function databaseConnectionRouteApp(dependencies: DatabaseConnectionApi): RouteApp {
-  return defineRouteApp<HttpContext>(DATABASE_CONNECTION_PATH, (app) =>
+export function databaseConnectionHttpPlugin(dependencies: DatabaseConnectionApi): AnyElysia {
+  return createRoutePlugin<HttpContext>(DATABASE_CONNECTION_PATH, (app) =>
     app
       .get('', async () => {
         await dependencies.authorize()

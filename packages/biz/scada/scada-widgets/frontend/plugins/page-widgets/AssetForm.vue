@@ -23,8 +23,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
 
-type AssetField = AssetFieldMeta
-
 const source = computed(() => String(props.config.source ?? 'product'))
 const effectiveConfig = computed<Record<string, unknown>>((previous) => {
     const next = withMetaConfig(props.config, { sourceDescriptor: props.data?.sourceDescriptor })
@@ -41,12 +39,12 @@ const border = computed(() => String(props.config.panelBorder ?? '').trim())
 const error = computed(() => String(form.value.error || props.data?.error || ''))
 const errors = computed(() => Array.isArray(form.value.errors) ? form.value.errors : [])
 const groups = computed(() => assetFormFieldGroups(source.value, effectiveConfig.value, mode.value))
-const mainFields = computed<AssetField[]>(() => groups.value.fields as AssetField[])
-const moreFields = computed<AssetField[]>(() => groups.value.moreFields as AssetField[])
+const mainFields = computed<AssetFieldMeta[]>(() => groups.value.fields as AssetFieldMeta[])
+const moreFields = computed<AssetFieldMeta[]>(() => groups.value.moreFields as AssetFieldMeta[])
 // 「更多字段」默认收起：`requiredOnly` 打开时先给最短的必填表单，其余字段一键展开。
 // 没打开开关的页面 `moreFields` 为空，不会多出一个折叠入口。
 const moreExpanded = ref(false)
-const displayFields = computed<Array<AssetField & { more: boolean }>>(() => [
+const displayFields = computed<Array<AssetFieldMeta & { more: boolean }>>(() => [
     ...mainFields.value.map((field) => ({ ...field, more: false })),
     ...moreFields.value.map((field) => ({ ...field, more: true }))
 ])
@@ -76,7 +74,7 @@ const controls = {
     datetime: ElDatePicker
 }
 
-function controlProps(field: AssetField) {
+function controlProps(field: AssetFieldMeta) {
     const date = field.type === 'date' || field.type === 'datetime'
     const picker = date || field.type === 'select'
     return {
@@ -91,7 +89,7 @@ function controlProps(field: AssetField) {
     }
 }
 
-function fieldRule(field: AssetField): FormItemRule | undefined {
+function fieldRule(field: AssetFieldMeta): FormItemRule | undefined {
     if (field.readonly) {
         return undefined
     }

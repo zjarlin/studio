@@ -59,12 +59,28 @@
 ## 页面
 
 `frontend/views/tunnel/index.vue`，菜单组件键 `tunnel/index`，
-`v-meta="{ parentName: '基础设施', name: '隧道门户' }"` → 真实地址 **`/#/infra/tunnel`**。
+`v-meta="{ parentName: '基础设施', name: '隧道门户', permission: 'infra:tunnel:read' }"`
+→ 真实地址 **`/#/infra/tunnel`**。菜单与路由按同一个权限码裁剪；后端
+`TunnelService.authorize()` 仍做最终校验。
 
 !!! 直达 `/#/tunnel` 会被兜底路由踢回 `#/home`：菜单路径由父目录拼出来（`/infra` + `tunnel`）。
 
 筛选状态全部落 URL（`q` / `visibility` / `sort` / `dir` / `page` / `pageSize`），刷新与复制链接
 恢复同一视图。表格每行「复制命令」给的是宿主机上可直接执行的 `aio tunnel ...` 语句。
+
+## 配置 schema 与设置中心
+
+同一个插件还提供设置中心的「隧道门户」页签：
+
+| 声明 | 落点 |
+| --- | --- |
+| 配置键清单 | `shared/settings.ts` 的 `TUNNEL_SETTING_FIELDS`（与 `backend/environment.ts` 的 Zod schema 键集合逐字一致） |
+| 设置页 | `frontend/components/tunnel-settings/TunnelSettings.vue` |
+| 注册 | `frontend/cordis-plugin.ts` 的 `TunnelSettingsContribution` + `ctx.di.contribute(SettingsTabContribution, …)` |
+| 权限 | `TUNNEL_READ_PERMISSION = 'infra:tunnel:read'`，页面 `v-meta` 与后端授权共用 |
+
+令牌与云凭据只在服务端读取；设置页只显示引擎 health 与快照里非机密的部分。
+市场条目卸载时页签随 Fiber 一起回收。
 
 ## 市场条目与热插拔
 
@@ -91,7 +107,8 @@ docs/shots/                      验收截图
 
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
-| 单元测试 | `bun test studio/packages/biz/tunnel/tests` | 15 pass / 0 fail |
+| 单元测试 | `bun test studio/packages/biz/tunnel/tests/settings.test.ts` | 3 pass / 0 fail（设置字段 / 权限码 / 插件声明） |
+| 单元测试 | `bun test studio/packages/biz/tunnel/tests` | 30 pass / 1 既有失败（`eden-client.test.ts` 的旧 `ui-kit` 路径，非本切片） |
 | 包类型检查 | `bunx tsc -p studio/packages/biz/tunnel/tsconfig.json` | 0 |
 | 宿主前端类型 | `bun run --cwd ui typecheck` | 0 |
 | 页面目录 | `bun run --cwd ui verify:page-catalog` | 通过（`component=tunnel/index`） |

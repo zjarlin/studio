@@ -58,7 +58,7 @@ import {
   legacySingleParameter,
   type LegacyRouteDetail,
 } from '@zjarlin/system-api/backend'
-import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type {
   FileUploadInput,
   FileUploadOutput,
@@ -95,7 +95,7 @@ export const FILE_ROUTE_KEY = '/infra/file'
 const FILE_DOC_TAG = '文件管理'
 
 /**
- * 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。
+ * 一条端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。
  *
  * ## 为什么不复用 `crudDetailOf`
  *
@@ -114,7 +114,7 @@ function fileDocOf(summary: string): LegacyRouteDetail {
 /**
  * `content/:id` 的路径段下标（0 起）。
  *
- * 转发进来的路径带 `routeKey`（`RouteAppRequest.path` 的定义是「去掉 API 前缀」，
+ * 转发进来的路径带 `routeKey`（`AnyElysiaRequest.path` 的定义是「去掉 API 前缀」，
  * 不是「去掉 routeKey」）：`/infra/file/content/1` 切出来是
  * `['', 'infra', 'file', 'content', '1']`，所以 id 在第 **4** 段。
  *
@@ -756,7 +756,7 @@ function uploadProgressStream(progress: FileUploadProgressService, uploadId: str
 }
 
 /**
- * 把 8 条路由装到一个 `RouteApp` 上。
+ * 把 8 条路由装到一个 `AnyElysia` 上。
  *
  * 三条注册次序上的注意点：
  *
@@ -771,11 +771,11 @@ function uploadProgressStream(progress: FileUploadProgressService, uploadId: str
  * 3. 上传四条都在 `anonymous` 块里：前端上传控件在登录页也可能用到，
  *    而 JVM 那两侧的 `allowAnonymous` 就是这么圈的。
  */
-export function fileRouteApp(
+export function fileHttpPlugin(
   service: FileApplicationService,
   progress: FileUploadProgressService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(FILE_ROUTE_KEY, (app) => app
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(FILE_ROUTE_KEY, (app) => app
     .post(
       '/upload',
       async ({ rawBytes, request, context }) => {

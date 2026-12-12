@@ -20,7 +20,7 @@ import { DATABASE_CONNECTION_PATH } from '../shared/index.ts'
 import { DATABASE_DEPLOYMENT, readOverride, type DatabaseDeployment } from '../backend/connection/deployment.ts'
 import { ConnectionSettingsService } from '../backend/connection/connection-settings-service.ts'
 import { DatabaseConnectionController } from '../backend/connection/database-connection-controller.ts'
-import { databaseConnectionRouteApp } from '../backend/connection/route.ts'
+import { databaseConnectionHttpPlugin } from '../backend/connection/route.ts'
 
 /**
  * 真 sql.js 连接 + 真 ts-grm 的夹具。
@@ -164,7 +164,7 @@ function principalOf(overrides: Partial<LoginPrincipal> = {}): LoginPrincipal {
   }
 }
 
-function callOf(routes: ReturnType<typeof databaseConnectionRouteApp>) {
+function callOf(routes: ReturnType<typeof databaseConnectionHttpPlugin>) {
   return (method: string, context: HttpContext) => routes.handle({
     request: new Request('http://localhost' + DATABASE_CONNECTION_PATH, { method }),
     path: DATABASE_CONNECTION_PATH,
@@ -186,7 +186,7 @@ describe('装配：可选端口只决定「有没有这三条端点」', () => {
     // 按类取（理由见 `system-post/tests/post-di.test.ts` 同名用例）。
     const controller = root.di.get(DatabaseConnectionController)
     expect(controller.routeKey).toBe(DATABASE_CONNECTION_PATH)
-    // 关键断言：`undefined` 而不是「空 RouteApp」。空 RouteApp 会把该前缀从 404
+    // 关键断言：`undefined` 而不是「空 HttpPlugin」。空 HttpPlugin 会把该前缀从 404
     // 变成 405，匿名探测据此就能判断「这台机器有没有这个端点」。
     expect(controller.routeApp).toBeUndefined()
 
@@ -209,14 +209,14 @@ describe('装配：可选端口只决定「有没有这三条端点」', () => {
 
 /** 挂好三条端点的一套东西。 */
 async function mounted(file: string): Promise<{
-  readonly routes: ReturnType<typeof databaseConnectionRouteApp>
+  readonly routes: ReturnType<typeof databaseConnectionHttpPlugin>
   readonly service: ConnectionSettingsService
   readonly db: DbService
 }> {
   const { root, db } = await openFixture()
   root.di.bindInstance(DATABASE_DEPLOYMENT, deploymentAt(file))
   const service = root.di.get(ConnectionSettingsService)
-  return { routes: databaseConnectionRouteApp(service), service, db }
+  return { routes: databaseConnectionHttpPlugin(service), service, db }
 }
 
 describe('三条端点的三道闸门', () => {

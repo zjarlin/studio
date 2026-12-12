@@ -3,11 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统短信页面包：短信渠道/模板/日志三个页面，以及 `/system/sms-*` 的读写两侧后端能力与渠道回调。",
+  "description": "系统短信后端与共享契约（前端页面已删除；渠道 / 模板 / 日志 CRUD 与渠道回调仍由后端提供）。",
   "exports": {
-    ".": "./pages.ts",
-    "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*",
     "./backend": "./backend/index.ts",
     "./controllers": "./backend/controllers.ts",
     "./shared": "./shared/index.ts",
@@ -18,8 +15,6 @@
     "README.md",
     "backend",
     "shared",
-    "frontend",
-    "pages.ts",
     "!tests",
     "!**/tsconfig.json"
   ],

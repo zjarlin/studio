@@ -17,6 +17,6 @@
     "emitDecoratorMetadata": true,
     "types": ["bun"]
   },
-  "include": ["backend/**/*.ts", "frontend/**/*.ts", "tests/**/*.ts"],
+  "include": ["backend/**/*.ts", "shared/**/*.ts", "frontend/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules"]
 }

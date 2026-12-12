@@ -7,7 +7,13 @@
 | --- | --- | --- |
 | `backend/url-codec.ts` | Ktor 兼容的百分号解码：`ktorDecodeUrlPathPart` / `ktorDecodeUrlQueryComponent` / `parseKtorSearchParams` / `decodeUtf8LikeJdk` / `KtorUrlDecodeException` | `decodeURIComponent` 与 Ktor 在「非法 UTF-8」上判据相反（Ktor 替换成 U+FFFD，前者抛错）；`URLSearchParams` 对坏百分号静默成功而 JVM 回 400 |
 | `backend/multipart.ts` | RFC 7578 解析 + Ktor `PartData` 语义：`parseMultipartFormData` / `parseMultipartBody` / `isMultipartContentType` / `boundaryOf` / `MultipartPart` | `Response.formData()` 会给 `File.type` 补 `;charset=utf-8`，落库后与 JVM 不一致；part 头必须按 UTF-8 解码 |
-| `backend/numbers.ts` | JSON 数字原文保真：`parseJsonPreservingNumbers` / `parseJsonTextPreservingNumbers` / `jsonNumberValue` / `jsonTokenText` / `jacksonNumberText` / `javaDoubleText` | 19 位整数经 `JSON.parse` 会被舍到邻近值；JVM 侧小数一律过 `Double.toString()` 写 |
+| `shared/numbers.ts` | JSON 数字原文保真：`parseJsonPreservingNumbers` / `parseJsonTextPreservingNumbers` / `jsonNumberValue` / `jsonTokenText` / `jacksonNumberText` / `javaDoubleText` | 19 位整数经 `JSON.parse` 会被舍到邻近值；JVM 侧小数一律过 `Double.toString()` 写 |
+
+## 两个入口
+
+- `@zjarlin/platform-wire/backend`：服务端入站（URL 解码、multipart）与数字保真，后端实现继续从这里取。
+- `@zjarlin/platform-wire/shared`：浏览器可用的数字保真子集。`shared/numbers.ts` 只做 JSON token 原文保真，
+  不碰 Node API；功能包的 `shared/*` 用它，避免为了两个纯函数 import 整个 `backend/` 入口。
 
 ## 为什么单独成包（2026-12-07 从 `platform-http` 拆出）
 

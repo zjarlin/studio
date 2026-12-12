@@ -1,3 +1,4 @@
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import type {
   AuthProfileUpdate,
   AuthRepository,
@@ -98,5 +99,17 @@ export class FixtureAuthRepository implements AuthRepository {
       password: passwordHash,
     }
     return true
+  }
+}
+
+
+/** 契约夹具需要的认证仓储工厂；宿主只取工厂，不直接构造实现类。 */
+export const FIXTURE_AUTH_REPOSITORY_FACTORY: ServiceToken<FixtureAuthRepositoryFactory> =
+  Symbol.for('zjarlin.system-auth.fixture-repository-factory') as ServiceToken<FixtureAuthRepositoryFactory>
+
+@Single(FIXTURE_AUTH_REPOSITORY_FACTORY)
+export class FixtureAuthRepositoryFactory {
+  create(user: AuthUser): AuthRepository {
+    return new FixtureAuthRepository(user)
   }
 }

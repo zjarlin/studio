@@ -1,7 +1,7 @@
 import { evaluateActivation } from "@zjarlin/cordis-ext/frontend";
 import { getServiceOptional } from "@zjarlin/cordis-ext/resolver";
 import { HOST_CONFIG } from "@zjarlin/config-center/shared";
-import { getSessionState } from "@zjarlin/system-auth/session";
+import { getSessionState } from "@zjarlin/ui-ports/host/auth";
 import { DEVTOOLS_ACTIVATION } from "./activation.ts";
 
 /**

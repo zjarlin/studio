@@ -1,5 +1,5 @@
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
   legacySingleParameter,
@@ -50,11 +50,11 @@ import {
  * 无令牌打 `POST /assign-role-menu` 带坏 JSON 在 JVM 上是 401 而不是 400
  * （实测匿名矩阵），否则错误文案会泄露「这个端点存在」。
  *
- * 这条次序现在**不需要在这里写**：`defineRouteApp` 给每条非匿名路由织了鉴权切面，
+ * 这条次序现在**不需要在这里写**：`createRoutePlugin` 给每条非匿名路由织了鉴权切面，
  * 它在进处理器之前就抛 —— 以前那三句手写 `requirePrincipalOf(context)` 已删除。
  */
-export function permissionRouteApp(permission: PermissionService): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(PERMISSION_ROUTE_KEY, (app) =>
+export function permissionHttpPlugin(permission: PermissionService): AnyElysia {
+  return createRoutePlugin<HttpContext>(PERMISSION_ROUTE_KEY, (app) =>
     app
       .get('/list-role-menus', ({ context, request }) =>
         permission.listRoleMenuIds(

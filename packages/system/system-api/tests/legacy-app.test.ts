@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
+import { defineHttpPlugin, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { platformError, rawResponse, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { LegacyHttpApplication } from '../backend/legacy-app.ts'
+import { LegacyHttpApplication } from './legacy-app.ts'
 import { LEGACY_INVALID_TOKEN_MESSAGE, NOT_HANDLED } from '../shared/index.ts'
 import type { LegacyRouteModule, LegacyRouteRequest, SystemRequestContextResolver } from '../shared/index.ts'
 
@@ -31,7 +31,7 @@ describe('旧管理端 REST 适配器', () => {
    * `@zjarlin/system-auth`，内建表里只剩 runtime CRUD（六条全部受保护）。
    * 如果继续照着旧路径断言，这条用例会在适配器删干净的将来「通过但什么也没测」。
    *
-   * 现在测的是适配器自己的职责：`RouteApp` 在注册那一行写的
+   * 现在测的是适配器自己的职责：`HttpPlugin` 在注册那一行写的
    * `detail: { anonymous: true }` 必须被它读到并据此走 `anonymous()`
    * 而不是 `authenticated()`。端点内容无关 —— 那属于功能包自己的用例。
    */
@@ -39,7 +39,7 @@ describe('旧管理端 REST 适配器', () => {
    * 适配器对**功能包抛出的平台错误**只做信封映射，不改文案、不改 HTTP 语义。
    *
    * 这条曾经借用 runtime CRUD 的 stub 来触发，现在 runtime CRUD 也是
-   * `RouteApp` 了，所以直接用一条会抛 `validation` 的路由 —— 测的是适配器，
+   * `HttpPlugin` 了，所以直接用一条会抛 `validation` 的路由 —— 测的是适配器，
    * 不该依赖某个业务包的错误分支。
    *
    * 业务错误：HTTP 200 + body.code 400（JVM 的信封协议，见 `legacy-app.ts` 的
@@ -48,7 +48,7 @@ describe('旧管理端 REST 适配器', () => {
   test('功能包抛的平台错误映射成 HTTP 200 + body.code，文案原样', async () => {
     const app = createLegacyApp({
       contexts: new RecordingContexts(),
-      modules: [defineRouteApp('/runtime-crud', (router) => router
+      modules: [defineHttpPlugin('/runtime-crud', (router) => router
         .get('/:code/page', () => {
           throw platformError('validation', '分页范围非法')
         }))],
@@ -169,11 +169,11 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
   })
 
   test('动态路径的方法不匹配是 404：叶子根本不存在', async () => {
-    // 用一条**动态**的 `RouteApp`：声明里带 `:code` 段，`DELETE` 时叶子不存在。
+    // 用一条**动态**的 `HttpPlugin`：声明里带 `:code` 段，`DELETE` 时叶子不存在。
     // 判据仍是适配器的 `matchRoute`（`spec.path.includes(':')`），与具体模块无关。
     const app = createLegacyApp({
       contexts: new RecordingContexts(),
-      modules: [defineRouteApp('/runtime-crud', (router) => router
+      modules: [defineHttpPlugin('/runtime-crud', (router) => router
         .get('/:code/page', () => ({})))],
     })
 
@@ -251,10 +251,10 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
 
   test('HEAD 的中文正文按**字节**算长度，不是码元数', async () => {
     const contexts = new RecordingContexts()
-    // `countingModule` 回 `[]`，中文要靠一条读端点回值 —— 直接用 RouteApp 造一条。
+    // `countingModule` 回 `[]`，中文要靠一条读端点回值 —— 直接用 HttpPlugin 造一条。
     const app = createLegacyApp({
       contexts,
-      modules: [defineRouteApp('/system/dept', (router) => router.get('/list', () => '配电柜'))],
+      modules: [defineHttpPlugin('/system/dept', (router) => router.get('/list', () => '配电柜'))],
     })
 
     const get = await app.handleRequest(new Request('http://example.test/admin-api/system/dept/list'))
@@ -316,7 +316,7 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
    */
   test('HEAD 丢掉流式正文时必须 cancel（否则定时器永久泄漏）', async () => {
     const state = { started: 0, cancelled: 0 }
-    const streamingModule = defineRouteApp('/system/stream', (router) =>
+    const streamingModule = defineHttpPlugin('/system/stream', (router) =>
       router.get('/events', () => {
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {
@@ -366,12 +366,12 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
     const document = JSON.stringify({ id: 'urn:iot:device:1', title: '配电柜', properties: {} })
     const app = createLegacyApp({
       contexts,
-      modules: [defineRouteApp('/iot/device', (router) => router.get(
+      modules: [defineHttpPlugin('/iot/device', (router) => router.get(
         '/assembly/description',
         // `rawResponse` 走的是「正文 + content-type」那条通道，不套信封。
         //
         // **不要加 `detail.rawResponse: true`**：那是另一个开关（「响应原样交回」，
-        // 给文件字节与 SSE 用），加了它 `RouteApp` 会把 `Response` 直接交出去、
+        // 给文件字节与 SSE 用），加了它 `HttpPlugin` 会把 `Response` 直接交出去、
         // 适配器就看不到 `RAW_RESPONSE_MARK` 了。真实端点也没加 —— 见
         // `iot-assembly` 的 `assembly-controller.ts` 里 `/assembly/description`。
         () => rawResponse(document, 'application/td+json; charset=utf-8'),
@@ -415,13 +415,13 @@ describe('路由匹配 → 鉴权 → 405 三段次序', () => {
     })
   })
 
-  test('RouteApp 标注 anonymous 的路由走 anonymous()，且不读 Authorization', async () => {
+  test('HttpPlugin 标注 anonymous 的路由走 anonymous()，且不读 Authorization', async () => {
     const contexts = new RecordingContexts()
     // `Bearer garbage` 在真实解析器里会让 `authenticated()` 抛 401；这里用
     // 记录器把它记下来即可 —— 关键在于 `authenticated()` **一次都没被调**。
     const app = createLegacyApp({
       contexts,
-      modules: [anonymousRouteApp(), protectedRouteApp()],
+      modules: [anonymousHttpPlugin(), protectedHttpPlugin()],
     })
 
     const anonymousResponse = await app.handleRequest(new Request('http://example.test/admin-api/system/public/ping', {
@@ -532,23 +532,23 @@ class RecordingContexts implements SystemRequestContextResolver {
 /**
  * 一条标注了匿名的 `new Elysia()` 路由（`routeKey: /system/public`）。
  *
- * 用真 `defineRouteApp` 而不是手写 `LegacyRouteModule`：这条用例要证明的正是
+ * 用真 `defineHttpPlugin` 而不是手写 `LegacyRouteModule`：这条用例要证明的正是
  * 「`detail.anonymous` → `RouteSpec.anonymous` → 适配器走 `anonymous()`」这条链路，
  * 手写模块会绕过它、让整条链路上游缺失也照样绿。
  */
-function anonymousRouteApp(): RouteApp {
-  return defineRouteApp('/system/public', (app) =>
+function anonymousHttpPlugin(): HttpPlugin {
+  return defineHttpPlugin('/system/public', (app) =>
     app.get('/ping', () => 'pong', { detail: { anonymous: true } }))
 }
 
 /** 对照组的受保护路由：同一个工厂、**没有** anonymous 标注。 */
-function protectedRouteApp(): RouteApp {
-  return defineRouteApp('/system/private', (app) => app.get('/ping', () => 'pong'))
+function protectedHttpPlugin(): HttpPlugin {
+  return defineHttpPlugin('/system/private', (app) => app.get('/ping', () => 'pong'))
 }
 
 function createLegacyApp(options: {
   readonly contexts: SystemRequestContextResolver
-  readonly modules?: readonly (LegacyRouteModule | RouteApp)[]
+  readonly modules?: readonly (LegacyRouteModule | HttpPlugin)[]
 }): LegacyHttpApplication {
   return new LegacyHttpApplication({
     apiPrefix: '/admin-api',
@@ -689,7 +689,7 @@ describe('百分号编码在路由解析层解不开 → 400（不是 404 / 401 
   })
 
   test('Ktor 查询通道：键不解 `+`、值解 `+`；`%25` 一次解码；坏 UTF-8 是替换字符', async () => {
-    // 这条只能用**手写模块**测：`RouteApp` 的处理器拿到的是 Elysia 自己解析的
+    // 这条只能用**手写模块**测：`HttpPlugin` 的处理器拿到的是 Elysia 自己解析的
     // `query`（普通对象，且 `+` 在键上也解成空格），与 `call.request.queryParameters`
     // 的语义不同 —— 用它断言会把「Elysia 怎么解」当成「Ktor 怎么解」。
     // 适配器解出来的那份在 `LegacyRouteRequest.query`，手写模块能原样看到。
@@ -729,7 +729,7 @@ describe('百分号编码在路由解析层解不开 → 400（不是 404 / 401 
     ])
   })
 
-  test('转发给 RouteApp 的路径是「一次解码 + 段内 `/` `%` 转义回去」，查询串原样转发', async () => {
+  test('转发给 HttpPlugin 的路径是「一次解码 + 段内 `/` `%` 转义回去」，查询串原样转发', async () => {
     // 适配器对路径段解一次码（Ktor 在 `RoutingResolveContext` 里做的那次），
     // 然后把段内的 `/` 与 `%` 转义回去再交给 Elysia —— 否则下游再解一次会把
     // `a/b` 当两个段、把 `a%zz` 当坏转义。
@@ -740,7 +740,7 @@ describe('百分号编码在路由解析层解不开 → 400（不是 404 / 401 
     const seen: string[] = []
     const app = createLegacyApp({
       contexts: new RecordingContexts(),
-      modules: [defineRouteApp('/system/probe', (router) => router
+      modules: [defineHttpPlugin('/system/probe', (router) => router
         .get('/echo/:code', ({ request, path }) => {
           seen.push(JSON.stringify({ path, url: request.url }))
           return null

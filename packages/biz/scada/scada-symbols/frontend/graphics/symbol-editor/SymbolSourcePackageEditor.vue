@@ -8,6 +8,7 @@ import type { SymbolSourcePackage } from '../symbol-source-package/index.mjs'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import type { SymbolDraft } from './symbol-draft-types.ts'
 import { symbolContentFromHtml } from './symbol-html-model.mjs'
+import { fetchLatestNpmVersion } from '../../../shared/npm-registry.ts'
 
 const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
 const emit = defineEmits<{ change: [value: SymbolSourcePackage] }>()
@@ -206,21 +207,6 @@ function cancelNpmLookup() {
     npmRequest.value = undefined
 }
 
-async function fetchLatestNpmVersion(name: string, signal: AbortSignal): Promise<string> {
-    const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(name)}/latest`, {
-        credentials: 'omit',
-        signal
-    })
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-    }
-    const { version } = await response.json()
-    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
-        throw new Error(npmText.value.missing)
-    }
-    return version
-}
-
 async function addDependency() {
     if (props.disabled || npmRequest.value) {
         return
@@ -236,9 +222,13 @@ async function addDependency() {
     const request = lookup ? new AbortController() : undefined
     npmRequest.value = request
     try {
-        const version = request
+        const lookedUp = request
             ? await fetchLatestNpmVersion(name, AbortSignal.any([request.signal, AbortSignal.timeout(10000)]))
             : input
+        if (lookedUp === null) {
+            throw new Error(npmText.value.missing)
+        }
+        const version = lookedUp
         if (request?.signal.aborted || props.disabled) {
             return
         }

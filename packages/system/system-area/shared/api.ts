@@ -1,11 +1,11 @@
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { AreaService, type AreaTreeNode } from './index.ts'
 
 /** 地区资源的 HTTP 默认实现。 */
 @Single(AreaService)
 export class HttpAreaService extends AreaService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

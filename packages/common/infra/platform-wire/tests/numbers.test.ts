@@ -12,7 +12,7 @@ import {
   jsonTokenText,
   parseJsonPreservingNumbers,
   parseJsonTextPreservingNumbers,
-} from "../backend/numbers.ts"
+} from "../shared/numbers.ts"
 
 /** 契约包那一半（租户头名、错误语义）的用例在 `@zjarlin/platform-http-contract` 的 `tests/` 里。 */
 

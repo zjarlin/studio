@@ -46,7 +46,7 @@ export function bindSqlPlaceholders(
       if (token.index > params.length) {
         throw new Error(
           `tgm-ext: rawSql 的占位符编号超出参数个数：SQL 用了 $${token.index}，`
-          + `但只传了 ${params.length} 个参数。`,
+          + `但只传了 ${params.length} 个参数。SQL=${sql.replace(/\s+/g, ' ').slice(0, 500)}`,
         )
       }
     }
@@ -58,7 +58,7 @@ export function bindSqlPlaceholders(
     if (token.index > params.length) {
       throw new Error(
         `tgm-ext: rawSql 的占位符编号超出参数个数：SQL 用了 $${token.index}，`
-        + `但只传了 ${params.length} 个参数。`,
+        + `但只传了 ${params.length} 个参数。SQL=${sql.replace(/\s+/g, ' ').slice(0, 500)}`,
       )
     }
     return params[token.index - 1]

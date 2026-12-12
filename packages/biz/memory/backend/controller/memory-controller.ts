@@ -16,15 +16,7 @@
  *   / `distinct`），不是 JSON 体。
  */
 import { platformError, visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  rawRouteResponse,
-  ROUTE_BUSINESS_CODE,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, rawRouteResponse, ROUTE_BUSINESS_CODE, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { NODE_KINDS, SOURCE_ORIGINS } from '../../shared/index.ts'
 import type {
@@ -389,7 +381,7 @@ function nodeDraftOf(body: JsonObject): NodeDraft {
 @Single(ApiController)
 export class MemoryController extends ApiController {
   readonly routeKey = MEMORY_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(MemoryService) private readonly service: MemoryService,
@@ -718,8 +710,8 @@ export class MemoryController extends ApiController {
       }), { detail: doc('拼装上下文 Markdown（深度 1~3，上限 100000 字符）') })
   }
 
-  private defineRoutes(): RouteApp<HttpContext> {
-    return defineRouteApp<HttpContext>(this.routeKey, (app) => {
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin<HttpContext>(this.routeKey, (app) => {
       const withCapture = this.installCaptureRoutes(app)
       const withTasks = this.installTaskRoutes(withCapture)
       const withSpaces = this.installSpaceRoutes(withTasks)

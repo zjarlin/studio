@@ -97,7 +97,7 @@
 
 五个插件都继承 `CompiletimePlugin`，市场卡片直接读类上的 `manifest`。`Vant` 曾在这里，现已迁到真正消费它的
 `@zjarlin/mobile-ui/di`（那时属于「主包替业务包装依赖」，桌面宿主也被迫挂上整套移动组件库）。**宿主一行都不用写** ——
-`@zjarlin/layout/di` 被 import 就全部生效（宿主真实注册模块（`ui/src/host/registrations.ts`） 会自动导入它）。
+`@zjarlin/layout/di` 被 import 就全部生效（宿主真实注册模块（`ui/src/host/registrations.ts`）会显式 import 它）。
 
 依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包 peer；
 把 `插件市场入口` 放进市场包才会变成 `layout ↔ plugin-market` 的成环。宿主真实注册模块（`ui/src/host/registrations.ts`）

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { SIMPLE_LIST_ALIASES } from '@zjarlin/system-api/backend'
 import {
   AssetRoutes,
@@ -111,12 +111,12 @@ async function harness(): Promise<{ readonly root: Context; readonly routes: Ass
 }
 
 /** 四条链按基址索引，断言里按 `ROUTE_KEYS` 顺序读。 */
-function routeAppsOf(routes: AssetRoutes): Readonly<Record<string, RouteApp>> {
+function routeAppsOf(routes: AssetRoutes): Readonly<Record<string, HttpPlugin>> {
   return {
-    '/iot/product': routes.productRouteApp,
-    '/iot/device': routes.deviceRouteApp,
-    '/iot/product-category': routes.productCategoryRouteApp,
-    '/iot/device-category': routes.deviceCategoryRouteApp,
+    '/iot/product': routes.productHttpPlugin,
+    '/iot/device': routes.deviceHttpPlugin,
+    '/iot/product-category': routes.productCategoryHttpPlugin,
+    '/iot/device-category': routes.deviceCategoryHttpPlugin,
   }
 }
 
@@ -348,9 +348,9 @@ describe('四组端点的文档元数据', () => {
     ])
     // 四个薄壳拿到的就是 `AssetRoutes` 的那四条链（同一个实例，不是重建的一份）。
     const routes = root.di.get(AssetRoutes)
-    expect(root.di.get(ProductController).routeApp).toBe(routes.productRouteApp)
-    expect(root.di.get(DeviceController).routeApp).toBe(routes.deviceRouteApp)
-    expect(root.di.get(ProductCategoryController).routeApp).toBe(routes.productCategoryRouteApp)
-    expect(root.di.get(DeviceCategoryController).routeApp).toBe(routes.deviceCategoryRouteApp)
+    expect(root.di.get(ProductController).routeApp).toBe(routes.productHttpPlugin)
+    expect(root.di.get(DeviceController).routeApp).toBe(routes.deviceHttpPlugin)
+    expect(root.di.get(ProductCategoryController).routeApp).toBe(routes.productCategoryHttpPlugin)
+    expect(root.di.get(DeviceCategoryController).routeApp).toBe(routes.deviceCategoryHttpPlugin)
   })
 })

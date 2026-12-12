@@ -55,12 +55,14 @@ test('API 网络、HTTP、业务和协议错误全部拒绝且不回退到演示
     },
     async () => new Response('failure', { status: 503 }),
     async () => Response.json({ code: 401, msg: '认证失效' }),
-    async () => Response.json({ data: [] }),
     async () => Response.json({ code: null, data: [] })
   ]
   for (const fetcher of failures) {
     await assert.rejects(apiClient(fetcher, demo).get({ url: '/system/user/page' }))
   }
+  // 官方 Elysia 的 2xx JSON 没有 {code,data,msg}，直接就是业务数据。
+  const official = apiClient(async () => Response.json([{ id: 1 }]), demo)
+  assert.deepEqual(await official.get({ url: '/system/user/page' }), [{ id: 1 }])
   assert.equal(demoCalls, 0)
 })
 

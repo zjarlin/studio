@@ -1,9 +1,9 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { FileApplicationService } from '../service/file-application.ts'
 import { FileUploadProgressService } from '../service/upload-progress.ts'
-import { fileRouteApp } from '../route.ts'
+import { fileHttpPlugin } from '../route.ts'
 
 /**
  * 系统文件的 Controller。
@@ -33,7 +33,7 @@ import { fileRouteApp } from '../route.ts'
 @Single(ApiController)
 export class StoredFileController extends ApiController {
   readonly routeKey = '/infra/file'
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(FileApplicationService) private readonly service: FileApplicationService,
@@ -46,7 +46,7 @@ export class StoredFileController extends ApiController {
     this.routeApp = this.defineRoutes()
   }
 
-  private defineRoutes(): RouteApp<HttpContext> {
-    return fileRouteApp(this.service, this.progress)
+  private defineRoutes(): AnyElysia {
+    return fileHttpPlugin(this.service, this.progress)
   }
 }

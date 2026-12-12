@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
-import { FoundationService, FoundationWriteService, configRouteApp, dictDataRouteApp, dictTypeRouteApp } from '../backend/index.ts'
+import { FoundationService, FoundationWriteService, configHttpPlugin, dictDataHttpPlugin, dictTypeHttpPlugin } from '../backend/index.ts'
 import {
   type FoundationDatabase,
   insertDictData,
@@ -19,7 +19,7 @@ import {
  *
  * 为什么这一份在 `system-post` 之外还要有：`system-post` 的 Controller 是
  * `@Single(ApiController)`（有基类可 `getAll`），而本包**没有 Controller** ——
- * 三条路由由宿主直接把 `FoundationApi` 交给 `dictDataRouteApp(foundation)` 等三个
+ * 三条路由由宿主直接把 `FoundationApi` 交给 `dictDataHttpPlugin(foundation)` 等三个
  * 装配函数。所以这里断言的是「以类自身为 token 的 `@Single`」，并顺带钉住
  * 「三个 `routeApp` 收的是同一个容器实例」。
  */
@@ -82,9 +82,9 @@ describe('/system/foundation 的 DI 装配', () => {
     // 三个 `routeApp` 的 routeKey 与 Kotlin `Controller.routeKey` 逐字一致 ——
     // 适配器按最长前缀分发，`/system/dict-data` 与 `/system/dict-type` 共享
     // `/system/dict` 前缀，是最容易错位的一对。
-    expect(dictDataRouteApp(foundation, write).routeKey).toBe('/system/dict-data')
-    expect(dictTypeRouteApp(foundation, write).routeKey).toBe('/system/dict-type')
-    expect(configRouteApp(foundation, write).routeKey).toBe('/infra/config')
+    expect(dictDataHttpPlugin(foundation, write).routeKey).toBe('/system/dict-data')
+    expect(dictTypeHttpPlugin(foundation, write).routeKey).toBe('/system/dict-type')
+    expect(configHttpPlugin(foundation, write).routeKey).toBe('/infra/config')
 
     // 同一份实例：三个模块读到的是同一个库里的同一批行。
     expect((await foundation.dictDataSimpleList()).length).toBe(1)

@@ -3,22 +3,24 @@ import request from '@zjarlin/http/client'
 import { appConfig } from '@zjarlin/config-center/host'
 import { hasSession, sessionRevision } from '../session.ts'
 import { t } from '@zjarlin/i18n/messages'
+import {
+  type HostAccountProfile,
+  type HostPermissionInfo
+} from '@zjarlin/ui-ports/shared/account'
 import { buildAvatarUploadForm, withResolvedAvatar } from './profile-upload.mjs'
 
-export interface AccountProfile {
+/**
+ * 个人资料快照。字段表的事实源在 `@zjarlin/ui-ports/shared/account`
+ * （布局只读昵称/头像等展示字段），这里补上服务端必带的字段。
+ */
+export interface AccountProfile extends HostAccountProfile {
   id: number
   username: string
-  /** 登录租户；`get-permission-info` 返回，个人资料接口可能不带。 */
-  tenantId?: string | number
   nickname: string
   email: string
   mobile: string
   sex: number
   avatar: string
-  createTime?: string | number
-  dept?: { id?: number; name: string } | null
-  roles?: { id?: number; name: string; code?: string }[]
-  posts?: { id?: number; name: string }[]
 }
 
 export type ProfileChanges = Pick<AccountProfile, 'nickname' | 'email' | 'mobile' | 'sex'> & {
@@ -26,18 +28,13 @@ export type ProfileChanges = Pick<AccountProfile, 'nickname' | 'email' | 'mobile
   avatarFile?: File | null
 }
 
-export interface PermissionInfo {
+export interface PermissionInfo extends HostPermissionInfo {
   user?: AccountProfile
-  roles: string[]
-  permissions: string[]
-  menus: unknown[]
 }
 
 /**
- * 个人资料图元共享的状态。
- *
- * 这里只承载页面渲染需要的资料与权限快照，不保存访问令牌，也不执行菜单声明同步。
- * 宿主登录、刷新权限和菜单初始化继续留在 account.ts。
+ * 个人资料图元共享的状态；端口 `host:account` 把它交给布局。
+ * 这里只承载页面渲染需要的资料与权限快照，不保存访问令牌。
  */
 export const accountState = reactive<{
   profile: AccountProfile | null

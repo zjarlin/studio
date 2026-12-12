@@ -6,12 +6,29 @@
  *   2. 资源清单（`/runtime-crud/resources`）长什么样；
  *   3. 页面能向它要什么——`RuntimeCrudService` 抽象类就是页面唯一认识的入口。
  *
- * 传输层是宿主的装配细节：默认实现在 `shared/api.ts`（`@inject(HOST_REQUEST_CLIENT)`），
+ * 传输层是宿主的装配细节：默认实现在 `shared/api.ts`（`@inject(EDEN_CLIENT)`），
  * 换数据源（内存桩、源码图元沙箱的固定端点适配器）只换 provider，页面一行不改。
  */
 
 /** Avue 表单/表格的一行：字段由后端元数据决定，未知字段原样保留。 */
 export type Row = Record<string, unknown>
+
+/** Avue 列级叠加：按列 `prop` 覆盖控件类型、字典等，页面只声明契约表达不了的部分。 */
+export type ColumnPatch = Record<string, Record<string, unknown>>
+
+/** 元数据编辑器的三个页签。 */
+export type MetadataTab = 'basic' | 'fields' | 'json'
+
+/**
+ * Avue `Form` 暴露给本仓的两个方法。
+ *
+ * Avue 的类型声明把 `Form` 写成 `Component`，`InstanceType` 展不开；这里只声明
+ * 真正调用的两个方法，由 Avue 的 `initFormMethods` 在挂载后转发。
+ */
+export interface AvueFormInstance {
+  validate(callback?: (valid: boolean, fields: unknown) => void): Promise<boolean>
+  clearValidate(): void
+}
 
 /** 元数据里的一列：`prop` 是主键，`search` 决定它是否进查询栏。 */
 export interface MetadataField {

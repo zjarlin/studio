@@ -13,6 +13,7 @@
     "./menu-routes.mjs": "./frontend/menu-routes.mjs",
     "./resource-menus.mjs": "./frontend/resource-menus.mjs",
     "./route-refresh.mjs": "./frontend/route-refresh.mjs",
+    "./contributed-routes": "./frontend/contributed-routes.ts",
     "./router": "./frontend/router.ts",
     "./plugin-menus": "./frontend/plugin-menus.ts",
     "./RouteFallback.vue": "./frontend/components/route-fallback/RouteFallback.vue",

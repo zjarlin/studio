@@ -1,5 +1,5 @@
 /**
- * 路由切面的接线：把 `@zjarlin/aspectt` 挂到 `defineRouteApp` 上。
+ * 路由切面的接线：把 `@zjarlin/aspectt` 挂到 `createRoutePlugin` 上。
  *
  * ## 为什么接在这里，而不是每个功能包各写一次
  *
@@ -70,7 +70,7 @@ export class AspectElysia extends Elysia {
     ): AspectElysia {
         const instance = new AspectElysia(options as never)
         const registry = wiring.registry ?? processAspectRegistry
-        // `routeKey` 从 prefix 里取：`defineRouteApp` 建实例时一定带了它。
+        // `routeKey` 从 prefix 里取：`createRoutePlugin` 建实例时一定带了它。
         const routeKey = typeof options?.prefix === "string" ? options.prefix : ""
             ; (instance as AspectElysiaInternal).__routeWeaver = createRouteWeaver({
                 aspectsOf: () => registry.all(),
@@ -81,7 +81,7 @@ export class AspectElysia extends Elysia {
         return instance
     }
 
-    /** 内部：本实例的织入器（`defineRouteApp` 不直接用，留给诊断与用例）。 */
+    /** 内部：本实例的织入器（`createRoutePlugin` 不直接用，留给诊断与用例）。 */
     get routeWeaver(): RouteWeaver | undefined {
         return (this as AspectElysiaInternal).__routeWeaver
     }

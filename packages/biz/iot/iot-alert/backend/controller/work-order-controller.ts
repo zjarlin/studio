@@ -7,9 +7,9 @@
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ApiController,
-  defineRouteApp,
+  createRoutePlugin,
   receiveJsonBody,
-  type RouteApp,
+  type AnyElysia,
 } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
@@ -55,11 +55,11 @@ function validatedPriority(value: string | null): WorkOrderPriority | undefined 
 @Single(ApiController)
 export class WorkOrderController extends ApiController {
   readonly routeKey = WORK_ORDER_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(WorkOrderStore) private readonly store: WorkOrderStore) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app
         .get('/page', ({ context, request }) => {
           requireLegacyPrincipal(context)

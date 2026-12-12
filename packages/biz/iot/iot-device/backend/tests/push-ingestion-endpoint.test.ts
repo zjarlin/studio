@@ -10,7 +10,7 @@ import type { PushIngestionResult, PushIngestionService } from '../runtime/push-
  * `POST /iot/thing-ingestion/ingest` 的**真实路由**契约：匿名标注、原始体通道、
  * 成功信封与错误信封。
  *
- * 为什么必须经过 `LegacyHttpApplication` 而不是只调 `defineRouteApp` 的处理器：
+ * 为什么必须经过 `LegacyHttpApplication` 而不是只调 `defineHttpPlugin` 的处理器：
  * 这条端点有三处判据都只在适配器那一层才成立 ——
  *
  * 1. `detail.anonymous === true` 决定它走 `anonymous()`。少了它，网关没有平台

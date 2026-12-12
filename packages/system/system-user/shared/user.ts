@@ -33,3 +33,23 @@ export abstract class UserService {
   abstract updateUserStatus(id: number, status: number): Promise<unknown>
   abstract getSimpleUserList(): Promise<UserVO[]>
 }
+
+/**
+ * 用户表单模型 = 契约可写列（`UserVO` 的只读列不出现）。
+ *
+ * `password` 仅新增可见；`userType` 由管理端统一给 `ADMIN(2)`。
+ */
+export interface UserFormModel {
+  id?: number
+  nickname: string
+  deptIds: string[]
+  mobile: string
+  email: string
+  username: string
+  password?: string
+  sex?: number
+  postIds: string[]
+  remark: string
+  status: number
+  userType?: number
+}

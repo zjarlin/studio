@@ -21,15 +21,17 @@
  * 永久失败事件留在进程内待重试集合，下一轮有限重试；发现通道的游标只用于
  * 环形遍历，不把「读过」误当成「已派发」。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
   type Db,
   type FieldFilter,
-  type QueryPredicateBuilder, namedResultOf } from '@zjarlin/tgm-ext/backend'
+  type QueryPredicateBuilder,
+} from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import type { RuleEventDispatchResult, RuleObservedEvent } from './rule-event-dispatcher.ts'
 import { RuleEventDispatcher } from './rule-event-dispatcher.ts'
+import { markObservedEventDispatched } from './observed-event-dispatch-state.ts'
 
 /** 与采集侧同一张事件表；bigint 由 `queries()` 投影成十进制文本。 */
 const OBSERVED_EVENT = 'IotObservedEvent'
@@ -42,7 +44,7 @@ const OBSERVED_EVENT = 'IotObservedEvent'
  * 也避免把查询状态混进派发事件的载荷。
  */
 const OBSERVED_EVENT_PROPERTIES = [
-  'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceTime', 'receivedAt', 'data',
+  'id', 'deviceNodeId', 'tenantId', 'interactionKey', 'source', 'sourceChannel', 'sourceTime', 'receivedAt', 'data',
 ] as const
 
 /** 权威的未派发条件；结构化判据让 SQL 端口与各层查询桩都能逐项解释。 */
@@ -92,7 +94,11 @@ export const RULE_EVENT_REPLAY_INTERVAL_MILLIS = 60_000
  */
 const PENDING_WRAP_AFTER_FULL_BATCHES = 16
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const RULE_EVENT_REPLAY_SERVICE: ServiceToken<RuleEventReplayScanner> =
+  Symbol.for('zjarlin.iot-alert.rule-event-replay') as ServiceToken<RuleEventReplayScanner>
+
+@Single(RULE_EVENT_REPLAY_SERVICE)
 export class RuleEventReplayScanner {
   private timer: ReturnType<typeof setInterval> | undefined
   private running = false
@@ -333,7 +339,7 @@ export class RuleEventReplayScanner {
         this.reportError(error)
       })
       if (result.failed === 0 && (result.deferred ?? 0) === 0) {
-        await this.markDispatched(event.eventId)
+        await markObservedEventDispatched(this.db, event.eventId)
         this.pendingEventIds.delete(event.eventId)
       } else {
         this.pendingEventIds.add(event.eventId)
@@ -343,25 +349,6 @@ export class RuleEventReplayScanner {
       this.pendingEventIds.add(event.eventId)
       throw error
     }
-  }
-
-  /**
-   * 条件写派发完成时间。
-   *
-   * 多实例并发时只有先写成功的一行命中；`rowCount = 0` 表示另一个实例已完成或
-   * 事件行已被清理，都不是错误。PG 的时间列绑 ISO，SQLite 绑毫秒整数。
-   * 驱动抛错（语法、连接、超时）必须原样上抛：若吞掉它，事件下一轮会被再次派发。
-   */
-  private async markDispatched(eventId: string): Promise<void> {
-    if (!/^\d+$/.test(eventId)) {
-      throw new Error(`事件编号不是十进制文本：${eventId}`)
-    }
-    const isSqlite = this.db.dialect() === 'sqlite'
-    const statement = isSqlite
-      ? 'UPDATE iot_observed_event SET rule_dispatched_at = ? WHERE CAST(id AS TEXT) = ? AND rule_dispatched_at IS NULL'
-      : 'UPDATE iot_observed_event SET rule_dispatched_at = $1 WHERE id = $2::bigint AND rule_dispatched_at IS NULL'
-    const timestamp = isSqlite ? Date.now() : new Date().toISOString()
-    namedResultOf(await this.db.client().rawSql(statement, [timestamp, eventId]))
   }
 
   /** 诊断回调自身失败不能把已经处理的批次重新炸掉。 */
@@ -412,6 +399,7 @@ function eventOf(row: Record<string, unknown>): RuleObservedEvent {
     tenantId: row.tenantId === null || row.tenantId === undefined ? null : text(row.tenantId),
     key: text(row.interactionKey),
     source: text(row.source),
+    ...(row.sourceChannel == null ? {} : { sourceChannel: text(row.sourceChannel) }),
     sourceTimeMillis: epochMillis(row.sourceTime),
     receivedAtMillis: epochMillis(row.receivedAt) ?? 0,
     data: jsonValue(row.data),

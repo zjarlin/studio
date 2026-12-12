@@ -40,11 +40,11 @@ export { DatabaseMenuCatalogLock, MENU_CATALOG_LOCK, supportsRowLock } from './l
 export type { MenuCatalogLock, MenuCatalogLockDbPort } from './lock.ts'
 export { menuIdOf } from './parameters.ts'
 export {
-  deptRouteApp,
-  menuRouteApp,
+  deptHttpPlugin,
+  menuHttpPlugin,
   ROLE_EXCEL_ROUTE_SPECS,
-  roleRouteApp,
-  userPreferenceRouteApp,
+  roleHttpPlugin,
+  userPreferenceHttpPlugin,
 } from './route.ts'
 export { USER_EXCEL_ROUTE_SPECS } from './controller/user-controller.ts'
 export {
@@ -69,7 +69,7 @@ export {
   parseStatusCommand as parseUserStatusCommand,
 } from './service/user-write.ts'
 export type { UserWriteDbConnection } from './service/user-write.ts'
-export { DeptReadService, deptTreeRowOf } from './dept-read.ts'
+export { DeptReadService, DEPT_READ_SERVICE, deptTreeRowOf } from './dept-read.ts'
 export type {
   DeptBreadcrumb,
   DeptConditions,
@@ -93,8 +93,8 @@ export {
   PermissionService,
 } from './permission.ts'
 export type { PermissionDbConnection } from './permission.ts'
-export { permissionRouteApp } from './permission-route.ts'
-export { RoleReadService } from './role-read.ts'
+export { permissionHttpPlugin } from './permission-route.ts'
+export { RoleReadService, ROLE_READ_SERVICE } from './role-read.ts'
 export { RoleExcelService, roleExportProperties } from './role-excel.ts'
 export { RoleWriteService } from './role-write.ts'
 export { javaHashSetOrder } from '@zjarlin/entity-model/backend'
@@ -118,7 +118,7 @@ export type {
   RolePageQuery,
   RoleView,
 } from './role-read.ts'
-export { MenuReadService } from './menu-read.ts'
+export { MenuReadService, MENU_READ_SERVICE } from './menu-read.ts'
 export type {
   MenuBreadcrumb,
   MenuConditions,
@@ -151,4 +151,5 @@ export {
   normalizeApplication,
   parsePreferenceValue,
   UserPreferenceService,
+  USER_PREFERENCE_SERVICE,
 } from './preference-service.ts'

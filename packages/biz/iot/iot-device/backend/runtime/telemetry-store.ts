@@ -14,7 +14,7 @@ import { namedResultOf } from '@zjarlin/tgm-ext/backend'
  * 跨方言：PG 用 `?::jsonb` + ISO 时间，SQLite 用裸 `?` + 毫秒整数。
  */
 import { randomUUID } from 'node:crypto'
-import type { Db, OrmSession } from '@zjarlin/tgm-ext/backend'
+import { SqlDialect, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { currentTimestamp } from '@zjarlin/system-api/backend'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
@@ -26,6 +26,7 @@ import {
   worstOf,
 } from '../service/connection-state.ts'
 import { HistoryCompressionBuffer } from './history-compression-buffer.ts'
+import { aggregateLatestInsertSql } from './aggregate-telemetry-sql.ts'
 import {
   emitDeviceStatusChangeEvent,
   emitObservedEventCommitted,
@@ -322,15 +323,7 @@ export class RuntimeTelemetryStore {
         : this.timeValue(sample.sourceTimeMillis),
       clip(sample.error),
     ])
-    await this.insertRows(session, (rowCount) =>
-      `INSERT INTO iot_aggregate_latest(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
-      + `quality,source_time,error) VALUES `
-      + Array.from({ length: rowCount }, () => `(?,?,?,?,${json},${json},?,?,?)`).join(',')
-      + ` ON CONFLICT(property_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, `
-      + `identifier = EXCLUDED.identifier, value = EXCLUDED.value, raw_value = EXCLUDED.raw_value, `
-      + `quality = EXCLUDED.quality, source_time = EXCLUDED.source_time, error = EXCLUDED.error `
-      + `WHERE iot_aggregate_latest.sampled_at <= EXCLUDED.sampled_at`,
-    rows)
+    await this.insertRows(session, (rowCount) => aggregateLatestInsertSql(rowCount, json), rows)
   }
 
   /**
@@ -380,7 +373,7 @@ export class RuntimeTelemetryStore {
         + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
         + `AND s.enabled = ? AND n.archived = ?`
-        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
+        + this.dialectSql.forUpdateOf('s', 'n'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)]))
       if (current.rows.length === 0) return { accepted: false, tenantId: null, oldStatus: null, newStatus: null }
 
@@ -561,7 +554,7 @@ export class RuntimeTelemetryStore {
         + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
         + `AND s.enabled = ? AND n.archived = ?`
-        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
+        + this.dialectSql.forUpdateOf('s', 'n'),
       ), [view.nodeId, view.revision, this.bool(true), this.bool(false)]))
       const owner = current.rows[0]
       if (owner === undefined) return null
@@ -667,7 +660,7 @@ export class RuntimeTelemetryStore {
         `SELECT 1 FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
         + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
         + `AND n.archived = ?`
-        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
+        + this.dialectSql.forUpdateOf('s', 'n'),
       ), [view.nodeId, view.revision, this.bool(false)]))
       // 注意这里**不**校验 `enabled`：任务是被「停用」取消的，停用前的采样仍然有效，
       // 不该因为它刚好被停用就把最后一段历史丢掉。只挡改版（revision 变化）。
@@ -809,8 +802,12 @@ export class RuntimeTelemetryStore {
     return this.db.dialect() === 'sqlite'
   }
 
+  private get dialectSql(): SqlDialect {
+    return new SqlDialect(() => this.db.dialect())
+  }
+
   private jsonParam(): string {
-    return this.isSqlite ? '?' : '?::jsonb'
+    return new SqlDialect(() => this.db.dialect()).jsonParam('?')
   }
 
   private timeValue(millis: number): string | number {
@@ -829,12 +826,8 @@ export class RuntimeTelemetryStore {
     return value
   }
 
-  /** platform-db 的 QueryRunner 在 PG 下不替换 `?`，这里显式转成 `$n`。 */
+  /** 兼容调用点：占位符由 `rawSql` / `db.query` 归一，这里不再改语句。 */
   private sql(statement: string): string {
-    if (!this.isSqlite) {
-      let index = 0
-      return statement.replace(/\?/g, () => `$${++index}`)
-    }
     return statement
   }
 }

@@ -1,7 +1,18 @@
+import { SettingsTabContribution } from '@zjarlin/layout'
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import type { RequestClient } from '@zjarlin/http'
 import { TunnelService } from '../shared/service.ts'
 import { HttpTunnelServiceImpl } from './api.ts'
+import TunnelSettings from './components/tunnel-settings/TunnelSettings.vue'
+
+/** 设置中心的「隧道门户」页签；字段清单与后端 schema 共用 `shared/settings.ts`。 */
+class TunnelSettingsContribution extends SettingsTabContribution {
+  readonly id = 'tunnel'
+  readonly title = '隧道门户'
+  readonly description = '查看隧道引擎的接通参数与健康状态。'
+  override readonly order = -60
+  readonly component = TunnelSettings
+}
 
 /**
  * 「隧道门户」在插件市场里的条目，同时是它前端服务的**唯一**安装点。
@@ -31,6 +42,7 @@ export default createPluginMarketRegistration({
         throw new Error('tunnel/portal: host:request 未绑定，无法创建 HTTP 实现')
       }
       ctx.di.bindInstance(TunnelService, new HttpTunnelServiceImpl(request))
+      ctx.di.contribute(SettingsTabContribution, new TunnelSettingsContribution())
     }
   }
 })

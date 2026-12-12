@@ -12,7 +12,7 @@
  * 后端半边对外的**唯一**出口：测试与宿主只从这里取。
  */
 export { SqlWorkbenchController } from './controller/sql-workbench-controller.ts'
-export { sqlWorkbenchRouteApp } from './route.ts'
+export { sqlWorkbenchHttpPlugin } from './route.ts'
 export {
   QUERY_TIMEOUT_MILLIS,
   SqlWorkbenchService,

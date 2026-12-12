@@ -16,7 +16,7 @@ import { AreaController, type AreaApi, type AreaNode } from '../backend/index.ts
  * 2. **分栏只有一个词**：`tags` 多写一个会让同一条端点在接口库里出现在两个分栏下，
  *    `toEqual` 到数组（而不是 `toContain`）才拦得住。
  *
- * 走 `AreaController` 的真构造而不是 `defineRouteApp` 的单路由片段：文档字段
+ * 走 `AreaController` 的真构造而不是 `defineHttpPlugin` 的单路由片段：文档字段
  * 一旦被写成「只在某个 `routeKey` 下生效」的常量表，只有经过真 Controller 才看得见。
  */
 

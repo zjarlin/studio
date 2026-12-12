@@ -3,8 +3,8 @@
  *
  * ## 为什么是四个薄类而不是让 `route.ts` 的工厂自带路由表
  *
- * `route.ts` 的四个工厂（`smsChannelRouteApp` / `smsTemplateRouteApp` /
- * `smsLogRouteApp` / `smsCallbackRouteApp`）保持纯函数形态：用例直接传 stub 就能
+ * `route.ts` 的四个工厂（`smsChannelHttpPlugin` / `smsTemplateHttpPlugin` /
+ * `smsLogHttpPlugin` / `smsCallbackHttpPlugin`）保持纯函数形态：用例直接传 stub 就能
  * 测端点形状，不需要容器、不需要库。Controller 只回答「我是谁、我从容器要什么」，
  * 路由行为一个字都不重复 —— 与 `system-post` / `system-foundation` 同一处置。
  *
@@ -26,20 +26,20 @@
  * | --- | --- |
  * | `@Single class SmsChannelController(service, smsService) : CrudController<SmsChannel>` | `@Single(ApiController) class SmsChannelController extends ApiController` |
  * | `override val routeKey = "/system/sms-channel"` | `readonly routeKey = SMS_CHANNEL_ROUTE_KEY` |
- * | `override fun Route.installEndpoints()` | `readonly routeApp = defineRouteApp(...)`（在 `route.ts`） |
+ * | `override fun Route.installEndpoints()` | `readonly routeApp = createRoutePlugin(...)`（在 `route.ts`） |
  * | 构造参数由 Koin 注入 | `constructor(@inject(XxxService) …)` |
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   SMS_CALLBACK_ROUTE_KEY,
   SMS_CHANNEL_ROUTE_KEY,
   SMS_LOG_ROUTE_KEY,
   SMS_TEMPLATE_ROUTE_KEY,
-  smsCallbackRouteApp,
-  smsChannelRouteApp,
-  smsLogRouteApp,
-  smsTemplateRouteApp,
+  smsCallbackHttpPlugin,
+  smsChannelHttpPlugin,
+  smsLogHttpPlugin,
+  smsTemplateHttpPlugin,
 } from '../route.ts'
 import { SmsReadService } from '../service/sms-read.ts'
 import { SmsService } from '../service/sms-service.ts'
@@ -54,7 +54,7 @@ import { SmsWriteService } from '../service/sms-write.ts'
 @Single(ApiController)
 export class SmsChannelController extends ApiController {
   readonly routeKey = SMS_CHANNEL_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(SmsReadService) private readonly read: SmsReadService,
@@ -65,7 +65,7 @@ export class SmsChannelController extends ApiController {
     // 构造函数里赋值，不能写成字段初始化器：TS 的求值顺序是
     // `super()` → 字段初始化器 → 参数属性赋值，字段初始化器阶段
     // `this.read` 还是 `undefined`（`studio/AGENTS.md` 的第二条硬约束）。
-    this.routeApp = smsChannelRouteApp(this.read, this.write, this.sms)
+    this.routeApp = smsChannelHttpPlugin(this.read, this.write, this.sms)
   }
 }
 
@@ -73,7 +73,7 @@ export class SmsChannelController extends ApiController {
 @Single(ApiController)
 export class SmsTemplateController extends ApiController {
   readonly routeKey = SMS_TEMPLATE_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(SmsReadService) private readonly read: SmsReadService,
@@ -81,7 +81,7 @@ export class SmsTemplateController extends ApiController {
     @inject(SmsService) private readonly sms: SmsService,
   ) {
     super()
-    this.routeApp = smsTemplateRouteApp(this.read, this.write, this.sms)
+    this.routeApp = smsTemplateHttpPlugin(this.read, this.write, this.sms)
   }
 }
 
@@ -94,14 +94,14 @@ export class SmsTemplateController extends ApiController {
 @Single(ApiController)
 export class SmsLogController extends ApiController {
   readonly routeKey = SMS_LOG_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(SmsReadService) private readonly read: SmsReadService,
     @inject(SmsWriteService) private readonly write: SmsWriteService,
   ) {
     super()
-    this.routeApp = smsLogRouteApp(this.read, this.write)
+    this.routeApp = smsLogHttpPlugin(this.read, this.write)
   }
 }
 
@@ -113,10 +113,10 @@ export class SmsLogController extends ApiController {
 @Single(ApiController)
 export class SmsCallbackController extends ApiController {
   readonly routeKey = SMS_CALLBACK_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor() {
     super()
-    this.routeApp = smsCallbackRouteApp()
+    this.routeApp = smsCallbackHttpPlugin()
   }
 }

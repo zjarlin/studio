@@ -1,8 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { SqlWorkbenchService } from '../service/sql-workbench-service.ts'
-import { sqlWorkbenchRouteApp } from '../route.ts'
+import { sqlWorkbenchHttpPlugin } from '../route.ts'
 
 /**
  * SQL 工作台的唯一协议入口。
@@ -29,10 +29,10 @@ import { sqlWorkbenchRouteApp } from '../route.ts'
 @Single(ApiController)
 export class SqlWorkbenchController extends ApiController {
   readonly routeKey = '/system/dbx'
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(SqlWorkbenchService) private readonly service: SqlWorkbenchService) {
     super()
-    this.routeApp = sqlWorkbenchRouteApp(this.service)
+    this.routeApp = sqlWorkbenchHttpPlugin(this.service)
   }
 }

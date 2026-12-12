@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createRequestClient } from '../../../common/ui-kit/frontend/config/axios/transport.mjs'
+import { createRequestClient } from '@zjarlin/http/session-client'
 import type { RequestClient } from '@zjarlin/http/contract'
 
 import { HttpTunnelServiceImpl } from '../frontend/api.ts'
@@ -37,7 +37,7 @@ function clientOf(fetcher: (url: string, init: RequestInit) => Promise<Response>
       },
     },
     fetcher,
-  }) as unknown as RequestClient
+  })
 }
 
 function envelope(data: unknown): Response {
@@ -108,7 +108,7 @@ describe('隧道 Eden 前端客户端', () => {
           attempts += 1
           return attempts === 1 ? new Response(null, { status: 401 }) : envelope(OVERVIEW)
         },
-      }) as unknown as RequestClient,
+      }),
     )
 
     expect(await service.overview()).toEqual(OVERVIEW)
@@ -139,7 +139,7 @@ describe('隧道 Eden 前端客户端', () => {
             ? Response.json({ code: 401, msg: '登录已过期' })
             : envelope(HEALTH)
         },
-      }) as unknown as RequestClient,
+      }),
     )
 
     expect(await service.health()).toEqual(HEALTH)

@@ -224,19 +224,14 @@ function withTransientFailures(db: PushIngestionDb): TransientFailureDb {
   let commitFailures = 0
   let failure: unknown = Object.assign(new Error('database is busy'), { code: 'SQLITE_BUSY' })
   let attempts = 0
-  const wrapped = Object.create(db) as {
-    dialect(): string
-    query<R extends object>(text: string, params?: readonly unknown[]): Promise<{ rows: R[]; rowCount: number }>
-    transaction<R>(work: (session: OrmSession) => Promise<R>): Promise<R>
-    tryLock(key: string): Promise<boolean>
-  }
-  wrapped.transaction = async <R>(work: (session: OrmSession) => Promise<R>): Promise<R> => {
+  const wrapped: PushIngestionDb = Object.create(db)
+  wrapped.transaction = async (work, driver) => {
     attempts += 1
     if (failures > 0) {
       failures -= 1
       throw failure
     }
-    const result = await db.transaction(work)
+    const result = await db.transaction(work, driver)
     if (commitFailures > 0) {
       commitFailures -= 1
       throw failure
@@ -244,7 +239,7 @@ function withTransientFailures(db: PushIngestionDb): TransientFailureDb {
     return result
   }
   return {
-    db: wrapped as PushIngestionDb,
+    db: wrapped,
     failNextTransactions(count, error) {
       failures = count
       if (error !== undefined) failure = error

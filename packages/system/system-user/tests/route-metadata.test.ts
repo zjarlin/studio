@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { type RouteSpec } from '@zjarlin/platform-http/backend'
 import {
-  deptRouteApp,
-  menuRouteApp,
-  permissionRouteApp,
-  roleRouteApp,
-  userPreferenceRouteApp,
+  deptHttpPlugin,
+  menuHttpPlugin,
+  permissionHttpPlugin,
+  roleHttpPlugin,
+  userPreferenceHttpPlugin,
   type DeptReadService,
   type DeptTreeWriteService,
   type MenuCatalogApi,
@@ -34,7 +34,7 @@ import { UserController } from '../backend/controller/user-controller.ts'
  * 多一张看不懂的卡片。这与 `system-api` 的 `crudDetailOf` 把动作词表收成一份
  * 是同一件事的两面：**名字可以少写，但不该少出现**。
  *
- * 桩一律传 `{}`：`defineRouteApp` 只注册处理器、不在构造期调用任何服务方法，
+ * 桩一律传 `{}`：`defineHttpPlugin` 只注册处理器、不在构造期调用任何服务方法，
  * 所以路由表能在没有数据库的地方读出（与 `platform-http` 的 `routesOf` 同一条判据）。
  */
 function metaOf(route: RouteSpec): { readonly summary: string; readonly tags: readonly string[] } {
@@ -60,7 +60,7 @@ const MENU_ROUTES = 18
 
 describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据', () => {
   test('/system/dept 十八条逐条有 summary，分栏只有「部门」', () => {
-    const app = deptRouteApp(stub<DeptReadService>(), stub<DeptTreeWriteService>())
+    const app = deptHttpPlugin(stub<DeptReadService>(), stub<DeptTreeWriteService>())
     expect(app.routes).toHaveLength(18)
     for (const route of app.routes) {
       expect(metaOf(route).tags).toEqual(['部门'])
@@ -79,7 +79,7 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
   })
 
   test('/system/role 十七条：七项 CRUD + 六个别名 + 一条 POST 条件查询 + 三条 Excel', () => {
-    const app = roleRouteApp(stub<RoleReadService>(), stub<RoleWriteService>())
+    const app = roleHttpPlugin(stub<RoleReadService>(), stub<RoleWriteService>())
     expect(app.routes).toHaveLength(17)
     for (const route of app.routes) {
       expect(metaOf(route).tags).toEqual(['角色'])
@@ -96,7 +96,7 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
   })
 
   test('/system/menu 十八条里两个 SIMPLE_LIST 别名与 /list 不是同一条卡片', () => {
-    const app = menuRouteApp(stub<MenuReadService>(), stub<MenuCatalogApi>())
+    const app = menuHttpPlugin(stub<MenuReadService>(), stub<MenuCatalogApi>())
     expect(app.routes).toHaveLength(MENU_ROUTES)
     for (const route of app.routes) {
       expect(metaOf(route).tags).toEqual(['菜单'])
@@ -135,7 +135,7 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
   })
 
   test('/system/permission 五条全是授权命令（CRUD 词表里没有「授权」）', () => {
-    const app = permissionRouteApp(stub<PermissionService>())
+    const app = permissionHttpPlugin(stub<PermissionService>())
     expect(app.routes).toHaveLength(5)
     for (const route of app.routes) {
       expect(metaOf(route).tags).toEqual(['授权'])
@@ -143,7 +143,7 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
   })
 
   test('/system/user/preferences 两条归「设置中心」而不是「用户」', () => {
-    const app = userPreferenceRouteApp(stub<UserPreferenceService>())
+    const app = userPreferenceHttpPlugin(stub<UserPreferenceService>())
     expect(app.routes).toHaveLength(2)
     for (const route of app.routes) {
       expect(metaOf(route).tags).toEqual(['设置中心'])

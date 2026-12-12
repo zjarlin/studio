@@ -34,7 +34,7 @@
  * `ModelDocumentStore.list()` / `DeviceClient.protocols()` 同源。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
   textOf,
@@ -111,7 +111,11 @@ interface EdgeRow {
   readonly relation?: unknown
 }
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const ASSEMBLY_VIEW_SERVICE: ServiceToken<AssemblyViewService> =
+  Symbol.for('zjarlin.iot-device.assembly-view') as ServiceToken<AssemblyViewService>
+
+@Single(ASSEMBLY_VIEW_SERVICE)
 export class AssemblyViewService {
   private readonly db: AssemblyDbConnection
 

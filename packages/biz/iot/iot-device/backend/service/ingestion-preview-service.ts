@@ -30,7 +30,7 @@ export type IngestionPreviewBody = DriverPreviewBody
  * 接入面板的预览服务。
  *
  * 路由层用 `receiveDriverPreviewBody()` 取「值 + 数字原文」，再用真实宿主组装
- * `LegacyHttpApplication` 跑请求；本服务不碰数据库、不建立设备连接。
+ * `官方 Elysia App` 跑请求；本服务不碰数据库、不建立设备连接。
  */
 @Single()
 export class IngestionPreviewService {

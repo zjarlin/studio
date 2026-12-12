@@ -546,7 +546,7 @@ describe('空库首次同步', () => {
       ['scada/published/index'])
     const paths = rows.rows.map((row) => String(row.path))
     // 十行画布页原样保留（它们不是这条声明的页面），声明自己落成一条新行。
-    for (const [, , code] of canvasPages) expect(paths).toContain(`/scada/${code}`)
+    for (const [,  code] of canvasPages) expect(paths).toContain(`/scada/${code}`)
     expect(paths).toContain('published')
     expect(paths).toHaveLength(canvasPages.length + 1)
     const metadata = await readMetadata(db)

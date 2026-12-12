@@ -2,6 +2,8 @@
 
 日常检索、规划和进度汇报默认排除此目录；仅在明确追溯或当前问题确需历史证据时读取。
 
+- [系统管理旧页面源码](./system-handwritten-pages/README.md)（2026-12-11），收录公告与站内信、短信、模型配置共 8 个页面及配套组件，可按包取回。
+
 - [CLI 初始化对齐完成阶段](cli-alignment.md)：历史记录；脚手架 CLI（`packages/common/cli`）已于 2026-11-14 整体删除，不再有活动文档。
 - [IoT 旧重构记录](iot-refactor/README.md)：2026-09 已完成阶段，保留原始边界与计数。
 - [IoT 旧协议采集验收](iot-refactor/protocol-collection-e2e.md)：保留当时的协议矩阵及同目录 JSON 证据，不作为当前模拟器架构或部署方式。

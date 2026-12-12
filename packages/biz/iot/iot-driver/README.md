@@ -119,6 +119,26 @@ shared/runtime-driver.ts              浏览器侧运行期驱动契约（与后
 `iot-device` 的接入面板调前者，改一边会掉线。标题也刻意不同（「协议编解码能力清单」
 vs「驱动能力列表」），否则接口库里是两张一模一样的卡片。
 
+### 网关上报预览
+
+`POST /iot/driver/decode-preview`、`POST /iot/ingestion/decode-preview` 与 HTTP、MQTT 被动上报共用只读解码器。
+`SIXIN_WG` 使用连接配置解析四信子设备数据，属性编号按 `nodeMappings` 中首个命中的区间或额外编号选择来源设备。
+已验证目录默认时间格式 `yyyy/MM/dd HH:mm:ss`、偏移小时、自定义数字日期和默认编号正则。含本地化月份名称的格式需要额外语言支持，Java 专有正则语法尚未覆盖。
+`XUNRAO_WG1` 展开讯饶设备测量数组，按 `decimalScale` 对十进制数做 HALF_UP 舍入，结果保留指定精度的文本。单个非零测值的十进制展开超过一百万位时预览报错。
+
+被动上报按物模型绑定上的 `sourceNodeKey` 与 `thingIdentifier` 过滤事件，再核对属性是否属于绑定模型。通过的样本归当前绑定的设备。旧遥测历史、最新值和规则事件的租户在 HTTP 上报时取设备图节点的租户，在 MQTT 上报时取当前连接绑定的租户。WoT 绑定只接受该设备未归档图节点下的本体和组件属性，聚合历史使用该设备图节点的租户。
+
+报文缺设备时间时沿用本帧接收时刻，重试复用该时刻。负设备时间按零毫秒入库，超出可存储日期的正毫秒返回业务码 400。
+
+包内 `tests/sixin-telemetry.test.ts`、`tests/xunrao-telemetry.test.ts` 覆盖解码；接入包的 `backend/tests/ingestion-preview.test.ts` 和 `backend/tests/push-ingestion-store.test.ts` 分别覆盖预览与被动上报。
+
+### 网关编码预览
+
+`POST /iot/driver/encode-preview` 与 `POST /iot/ingestion/encode-preview` 共用文本编码器。
+四信 `SIXIN_WG_DIANLI` 按配置包裹完整的 `parameters`。讯饶 `XUNRAO_WG1_KK` 选取配置指定的值字段，连同来源设备键和物模型标识生成 JSON；来源缺省时写入 JSON `null`。
+两者均以 `attributes.gatewayDeviceKey` 替换频道模板内的同名占位符，返回的 `attributes.qos` 缺省为字符串 `"1"`。
+接入包 `backend/tests/ingestion-preview.test.ts` 从两个 HTTP 前缀检查响应，覆盖数字样式键的写入顺序、19 位整数、字段覆盖及配置错误的先后顺序。
+
 ### 试连为什么要一个端口（`PLC_PROBE`）而不是 `resolveService(Symbol.for('plc'))`
 
 实测（`iot-device/backend/runtime/plc-runtime.ts`）：`Plc4x` 起在

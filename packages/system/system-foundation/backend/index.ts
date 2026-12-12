@@ -48,8 +48,8 @@ export type {
 } from './model/write-view.ts'
 export { FoundationWriteService } from './service/foundation-write.ts'
 export {
-  configRouteApp,
-  dictDataRouteApp,
-  dictTypeRouteApp,
+  configHttpPlugin,
+  dictDataHttpPlugin,
+  dictTypeHttpPlugin,
 } from './route.ts'
 export { FoundationService } from './service.ts'

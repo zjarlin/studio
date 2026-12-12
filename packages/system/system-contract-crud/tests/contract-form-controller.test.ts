@@ -6,7 +6,7 @@
  * 纯映射已经由 `contract-form.test.ts` 用合成属性覆盖了。这一份守的是另外两件事：
  *
  * 1. 控制器真的注册了 `/system/contract/form-option`，且 `?modelCode=` 真的从
- *    **请求 URL** 读出来（`RouteApp.handle()` 的形参里没有 query 对象）；
+ *    **请求 URL** 读出来（`HttpPlugin.handle()` 的形参里没有 query 对象）；
  * 2. 真实迁移里 `MODEL:iotPushRecipient` 的属性排出来是 `name/email/mobile/status`，
  *    而不是「某次改契约之后悄悄变成另一组字段」；
  * 3. 表单目录覆盖全部 `MODEL:*`，所以 `iotScadaAsset` 这类不在 CRUD 清单里的
@@ -46,7 +46,7 @@ afterAll(async () => {
   await database?.dispose()
 }, 600_000)
 
-/** 打一条 GET；`RouteApp.handle()` 抛原始错误，这里分两支接住。 */
+/** 打一条 GET；`HttpPlugin.handle()` 抛原始错误，这里分两支接住。 */
 async function get(
   modelCode: string | null,
 ): Promise<{ readonly payload?: Record<string, unknown>; readonly error?: string }> {

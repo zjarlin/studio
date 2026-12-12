@@ -44,9 +44,6 @@ const CORE_WHITELIST = Object.freeze({
     'AI 会话设置：本地偏好（模型 / 温度），不落业务表。',
   'studio/packages/common/infra/runtime-crud/frontend/MetadataEditor.vue':
     '元数据编辑器：它编辑的就是 Avue option 本身，不能用 option 渲染它自己。',
-  'studio/packages/system/system-llm/frontend/views/system/llm/config/index.vue':
-    'LLM 供应商配置：字段集合随供应商类型变化（每家 key 不同），契约里是一张动态表。',
-
   // ── 自定义控件：不是「一字段一控件」 ───────────────────────────────────────
   'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ComponentWizard.vue':
     '组态组件创作向导：多步、每步字段集合不同，且要实时预览。',
@@ -121,10 +118,6 @@ const ASSOCIATION_FORMS = Object.freeze({
     '不是业务实体 —— 用 `MetadataForm` 渲染它等于让 option 描述它自己。',
   'studio/packages/system/system-area/frontend/views/system/area/AreaForm.vue':
     'IP 归属地查询工具：输入一个 IP、只读展示结果，不落任何业务表（`/system/area` 的 `enabledOperations` 为空）。',
-  'studio/packages/system/system-message/frontend/views/system/notify/template/NotifyTemplateSendForm.vue':
-    '发送站内信：单收件人 + 模板参数，是「发一次消息」的动作，不是实体 CRUD。',
-  'studio/packages/system/system-sms/frontend/views/system/sms/template/SmsTemplateSendForm.vue':
-    '发送短信：单手机号 + 模板参数，同上。',
   'studio/packages/system/system-user/frontend/views/system/role/RoleAssignMenuForm.vue':
     '分配角色菜单：菜单树的勾选结果直接写 `role_menu_mapping`，没有「字段表」可言。',
   'studio/packages/system/system-user/frontend/views/system/role/RoleDataPermissionForm.vue':

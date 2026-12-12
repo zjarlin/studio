@@ -356,3 +356,6 @@ export abstract class RuleEngineService {
  * 但色值类型要在多处复用，所以放 shared 而不是页面里各写一份。
  */
 export type StatusTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
+
+/** 规则触发条件的表达式节点；别名只服务页面递归判空。 */
+export type RuleExpression = RuleDraft['dsl']['when']['predicate']

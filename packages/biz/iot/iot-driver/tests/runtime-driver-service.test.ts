@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Database } from 'bun:sqlite'
+import type { MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import {
   RuntimeDriverService,
   RuntimeDriverServiceError,
 } from '../backend/runtime/service.ts'
-import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
+import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
 
 /**
  * `RuntimeDriverService` 的**行为契约**（真 SQLite，不是记录 SQL 的假连接）。
@@ -25,7 +25,7 @@ import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixtu
  * 条件更新里，只有真库的真实受影响行数能证明。
  */
 
-const opened: { dispose: () => void }[] = []
+const opened: { dispose: () => Promise<void> }[] = []
 
 type StoredRow = {
   readonly protocol: string
@@ -37,15 +37,15 @@ type StoredRow = {
   readonly hash: string
 }
 
-afterEach(() => {
-  while (opened.length > 0) opened.pop()?.dispose()
+afterEach(async () => {
+  while (opened.length > 0) await opened.pop()?.dispose()
 })
 
 async function harness(): Promise<{
   readonly service: RuntimeDriverService
-  readonly database: Database
+  readonly database: MemoryDatabase['native']
 }> {
-  const fixture = await openBunSqlitePort()
+  const fixture = await openSqlitePort()
   opened.push(fixture)
   return {
     service: new RuntimeDriverService(fixture.port),
@@ -53,14 +53,15 @@ async function harness(): Promise<{
   }
 }
 
-function rowOf(database: Database, id: string): StoredRow | null {
-  return database.query(
+function rowOf(database: MemoryDatabase['native'], id: string): StoredRow | null {
+  const row = database.prepare(
     'SELECT protocol, name, source, descriptor, enabled, version, hash FROM iot_driver_source WHERE id = ?',
-  ).get(id) as StoredRow | null
+  ).get(id) as StoredRow | undefined
+  return row ?? null
 }
 
-function countOf(database: Database): number {
-  const row = database.query('SELECT COUNT(*) AS total FROM iot_driver_source').get() as { total: number }
+function countOf(database: MemoryDatabase['native']): number {
+  const row = database.prepare('SELECT COUNT(*) AS total FROM iot_driver_source').get() as { total: number }
   return row.total
 }
 
@@ -230,7 +231,7 @@ describe('RuntimeDriverService 列表与启用基线', () => {
   test('坏 descriptor 只让那一行带 validationError，列表其余照常', async () => {
     const { service, database } = await harness()
     const created = await service.create({ source: runtimeSource() })
-    database.query('UPDATE iot_driver_source SET descriptor = ? WHERE id = ?')
+    database.prepare('UPDATE iot_driver_source SET descriptor = ? WHERE id = ?')
       .run('{"protocol":', created.id)
 
     const rows = await service.list()
@@ -274,7 +275,7 @@ describe('RuntimeDriverService 列表与启用基线', () => {
     const created = await service.create({ source: runtimeSource() })
     const savedHash = created.hash
     // 模拟保存后被手工改库：源码仍是那份能执行的源码，哈希基线却已失真。
-    database.query('UPDATE iot_driver_source SET hash = ? WHERE id = ?')
+    database.prepare('UPDATE iot_driver_source SET hash = ? WHERE id = ?')
       .run('0000000000000000000000000000000000000000000000000000000000000000', created.id)
 
     const error = await errorOf(service.enable(created.id))

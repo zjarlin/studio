@@ -1,4 +1,4 @@
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
 import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { PageQuery } from '@zjarlin/ui-foundation/types/api'
 import { PostService, type PostVO } from './index.ts'

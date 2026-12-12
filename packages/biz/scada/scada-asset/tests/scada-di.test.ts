@@ -23,7 +23,7 @@ import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/data
  *
  * 这个文件守的不是业务语义（那两份 `*-service.test.ts` 在守），而是「Controller
  * 确实由容器装配，注入的服务读的是宿主绑定的那条连接」。少了它，以后有人把
- * `@Single(ApiController)` 改回 `scadaAssetRouteApp(new ScadaPageService(new
+ * `@Single(ApiController)` 改回 `scadaAssetHttpPlugin(new ScadaPageService(new
  * ScadaPageRepository(db)))`、或者把 `@inject(GRM_DB)` 写掉，业务用例依然全绿 ——
  * 因为它们直接 `new`，根本不走容器。
  *
@@ -37,7 +37,7 @@ import { insertAsset, openScadaSqlite, type ScadaDatabase } from './support/data
  * 2. `routeKey` 与 Kotlin 逐字一致 —— 适配器按它做最长前缀匹配；
  * 3. `routeApp.routes` 由实现反查，四十三条实现 + 零条 reserved，一条不多不少 ——
  *    reserved 少一条就是「匿名探测拿到 404」，多一条就是「已实现的又列了一遍」
- *    （`defineRouteApp` 会当场抛错）；
+ *    （`defineHttpPlugin` 会当场抛错）；
  * 4. 九个 provider 都以**类自身**为 token 且是单例 —— 仓库与服务各解析两次
  *    必须是同一个对象，否则每请求多开一次事务；
  * 5. 注入的连接就是宿主绑的那条 —— 读到的是真库里的行，不是空壳。

@@ -1,24 +1,10 @@
-import { namedResultOf, type OrmSession } from '@zjarlin/tgm-ext/backend'
 /**
- * 推送接入的通用服务：把「连接绑定 + 一帧原始报文」解码成属性事件并写入
- * `iot_telemetry` / `iot_telemetry_latest`（旧 JVM `InboundThingModelIngestionService`）。
+ * 推送接入按设备时间写旧遥测历史与最新值。WoT 绑定另按接收时间写聚合历史与最新值，
+ * 属性、设备节点、租户和装配版本均来自绑定图，与 JVM 的 InboundThingModelIngestionService 一致。
  *
- * ## 为什么写旧的两张表而不是聚合表
- *
- * 绑定表（`iot_driver_binding` / `iot_thing_binding`）是旧协议接入域的配置，
- * 它们指向 `iot_thing_model`，没有 `iot_interaction_instance` 图身份。聚合表
- * `iot_aggregate_telemetry` 的主键是 `property_id`（必须已有交互实例），原始帧
- * 绑定不一定有；硬造一个 property 等于把两条数据通道混在一起。旧 JVM 的读侧
- * （`iot-collection/CollectionQueryService`）也读 `iot_telemetry`，所以这里按旧
- * 契约落表，等协议接入域整体退役时两张表一起处理。
- *
- * ## 与旧实现的差异（有意缩小，且都写进台账）
- *
- * - 专有编解码（`capabilityKey` 非空，例如 `SIXIN_WG`）在 TS 侧还没有编解码器
- *   注册表；这里明确报「专有编解码能力未迁移」，不伪造空结果。
- * - 通用 JSON 映射只接受 `capabilityKey` 为空或空串的绑定。
- * - 载荷按 `payloadEncoding` 解码后交给通用映射；MQTT 帧是原始字节，按 UTF-8
- *   文本进入（与旧 JVM `frame.payload.decodeToString()` 同口径）。
+ * 载荷按 `payloadEncoding` 转成 UTF-8 文本。四信、讯饶网关按连接配置解码，
+ * 通用 JSON 按物模型绑定配置解码。报文内的来源键只用于映射过滤；
+ * 写入的设备、节点和租户始终取当前路由。
  *
  * ## 错误语义与旧 JVM 对齐
  *
@@ -29,15 +15,19 @@ import { namedResultOf, type OrmSession } from '@zjarlin/tgm-ext/backend'
  * （数据库写失败、绑定配置是坏 JSON、报文不是合法 JSON）保持普通 `Error`，
  * 仍落到 500，不能为了「让网关好过」把缺陷伪装成 400。
  */
+import { createHash } from 'node:crypto'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
+import { jsonTokenText } from '@zjarlin/json-kit/shared'
+import { GRM_DB, namedResultOf, SqlDialect, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import {
+  decodeGatewayTelemetry,
   decodeJsonTelemetry,
   decodePayloadText,
-  listCapabilities,
   TelemetryInputError,
   toJsonTelemetryConfig,
+  type JsonTelemetryEvent,
 } from '@zjarlin/iot-driver-ui/backend'
+import { aggregateLatestInsertSql } from './aggregate-telemetry-sql.ts'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   emitTelemetrySampleEvent,
@@ -70,6 +60,7 @@ export interface PushIngestionResult {
 
 /** 一条「设备 → 绑定」路由；`connectionBindingId` 是写库时的 binding_id。 */
 interface IngestionRoute {
+  readonly thingBindingId: string
   readonly deviceId: string
   /** 对应未归档 DEVICE 图节点的十进制文本；规则引擎按它定位设备。 */
   readonly nodeId: string
@@ -82,6 +73,12 @@ interface IngestionRoute {
   readonly connectionConfiguration: Record<string, unknown>
   readonly sourceNodeKey: string | null
   readonly thingIdentifier: string | null
+}
+
+interface AggregateTarget {
+  readonly propertyId: string
+  readonly ownerId: string
+  readonly revision: string
 }
 
 /**
@@ -177,37 +174,21 @@ export class PushIngestionService {
     // 与旧 JVM 一致：先把载荷按编码解成文本，再交给解码器。
     // 编码/报文形状错误是 `TelemetryInputError`，统一翻成 400。
     const text = inputOrThrow(() => decodePayloadText(payload, payloadEncoding))
+    // 重放复用原接收时刻；帧摘要区分同一毫秒到达的不同报文，库里不保存原始载荷。
+    let digest: string | undefined
+    const frameDigest = () => digest ??= createHash('sha256').update(JSON.stringify([channel, text])).digest('hex')
     for (const route of routes) {
       // 同一帧的重试必须使用同一个接收时刻；报文缺设备时间时，解码器会拿它
       // 作为 sampled_at，重试若重新取时钟会绕过历史主键，留下重复行。
       const decoded = inputOrThrow(() => decodeRoute(route, text, receivedAtMillis))
       decodedCount += decoded.length
-      const identifiers = await this.propertyIdentifiers(route.thingModelId)
-      const accepted: Array<(typeof decoded)[number]> = []
-      for (const event of decoded) {
-        const identifier = event.thingIdentifier
-        if (identifier === '') {
-          results.push({
-            eventType: event.eventType,
-            thingIdentifier: identifier,
-            accepted: false,
-            reason: '解码结果缺少属性标识',
-          })
-          continue
-        }
-        if (!identifiers.has(identifier)) {
-          results.push({
-            eventType: event.eventType,
-            thingIdentifier: identifier,
-            accepted: false,
-            reason: '属性不属于绑定物模型',
-          })
-          continue
-        }
-        results.push({ eventType: event.eventType, thingIdentifier: identifier, accepted: true })
-        accepted.push(event)
+      const events = decoded.filter((event) =>
+        (route.sourceNodeKey === null || event.sourceNodeKey === route.sourceNodeKey)
+        && (route.capabilityKey === null || route.thingIdentifier === null || event.thingIdentifier === route.thingIdentifier))
+      const outcomes = await this.persist(route, events, receivedAtMillis, frameDigest)
+      for (const outcome of outcomes) {
+        results.push(outcome)
       }
-      await this.persist(route, accepted)
     }
     const accepted = results.filter((item) => item.accepted).length
     return { accepted, ignored: decodedCount - accepted, events: results }
@@ -226,7 +207,7 @@ export class PushIngestionService {
     connectionBindingId?: string,
   ): Promise<readonly IngestionRoute[]> {
     const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
-      `SELECT CAST(tb.thing_model_id AS TEXT) AS thing_model_id, `
+      `SELECT CAST(tb.id AS TEXT) AS thing_binding_id, CAST(tb.thing_model_id AS TEXT) AS thing_model_id, `
       + `CAST(n.id AS TEXT) AS device_node_id, `
       + `tb.capability_key AS binding_capability_key, tb.configuration AS binding_configuration, `
       + `CAST(db.id AS TEXT) AS connection_binding_id, db.capability_key AS connection_capability_key, `
@@ -241,14 +222,15 @@ export class PushIngestionService {
       + (connectionBindingId === undefined ? '' : 'AND CAST(db.id AS TEXT) = ? ')
       + `ORDER BY tb.id`,
     ), connectionBindingId === undefined
-      ? ['iot_device', 0, ownerNodeId, 0, 1, 0, 1]
-      : ['iot_device', 0, ownerNodeId, 0, 1, 0, 1, connectionBindingId]))
+      ? ['iot_device', this.bool(false), ownerNodeId, 0, 1, 0, 1]
+      : ['iot_device', this.bool(false), ownerNodeId, 0, 1, 0, 1, connectionBindingId]))
     if (rows.rows.length === 0) {
       throw platformError('validation', '设备尚未配置可用的物模型接入映射')
     }
     return rows.rows.map((row) => {
       const binding = jsonObject(row.binding_configuration)
       return {
+        thingBindingId: text(row.thing_binding_id),
         deviceId: ownerNodeId,
         nodeId: text(row.device_node_id),
         tenantId,
@@ -279,12 +261,47 @@ export class PushIngestionService {
     return value === null || value === '' ? null : value
   }
 
-  /** 物模型里 `type='1'`（属性）的标识集合；事件/服务标识不能当遥测写。 */
-  private async propertyIdentifiers(thingModelId: string): Promise<ReadonlySet<string>> {
-    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
-      `SELECT identifier FROM iot_thing_model WHERE CAST(id AS TEXT) = ? AND deleted = ? AND type = ?`,
-    ), [thingModelId, 0, '1']))
-    return new Set(rows.rows.map((row) => text(row.identifier)).filter((item) => item !== ''))
+  /** 旧物模型只有标识。WoT 绑定另外取本体及组件属性的图节点坐标与装配版本。 */
+  private async propertyTargets(route: IngestionRoute, session: OrmSession): Promise<ReadonlyMap<string, AggregateTarget | null>> {
+    if (BigInt(route.thingModelId) > 0n) {
+      const rows = namedResultOf<{ identifier: string }>(await session.sql.rawSql(
+        'SELECT identifier FROM iot_thing_model WHERE CAST(id AS TEXT) = ? AND deleted = ? AND type = ?',
+        [route.thingModelId, 0, '1'],
+      ))
+      return new Map(rows.rows.map(({ identifier }) => [identifier, null]))
+    }
+    // 网关只能写当前绑定的设备图。通用映射仍可绑定产品，按业务编号优先选设备。
+    const gateway = route.capabilityKey !== null
+    if (gateway && route.nodeId === '') {
+      return new Map()
+    }
+    const rootFilter = gateway
+      ? "id = ? AND source_type = 'iot_device'"
+      : "source_type IN ('iot_device', 'iot_product')"
+    const rows = namedResultOf<{ identifier: string; property_id: string; owner_id: string; revision: string | null }>(
+      await session.sql.rawSql(
+        `WITH root AS (
+           SELECT id FROM iot_node WHERE ${rootFilter}
+             AND CAST(source_id AS TEXT) = ? AND archived = ?
+           ORDER BY CASE source_type WHEN 'iot_device' THEN 0 ELSE 1 END, id LIMIT 1
+         ), owners AS (
+           SELECT id, '' AS prefix FROM root
+           UNION ALL
+           SELECT c.id, c.component_key || '.' || c.instance_key || '.'
+           FROM root JOIN base_node_relation r ON r.from_node_id = root.id AND r.relation = 'COMPONENT'
+           JOIN iot_component_instance c ON c.id = r.to_node_id
+         )
+         SELECT o.prefix || i.identifier AS identifier, CAST(i.id AS TEXT) AS property_id,
+           CAST(root.id AS TEXT) AS owner_id, CAST(s.revision AS TEXT) AS revision
+         FROM owners o CROSS JOIN root LEFT JOIN iot_assembly_state s ON s.owner_id = root.id
+         JOIN base_node_relation r ON r.from_node_id = o.id AND r.relation = 'PROPERTY'
+         JOIN iot_interaction_instance i ON i.id = r.to_node_id
+         JOIN iot_node n ON n.id = i.id AND n.archived = ?`,
+        [...(gateway ? [route.nodeId] : []), route.deviceId, this.bool(false), this.bool(false)],
+      ))
+    return new Map(rows.rows.map((row) => [row.identifier, {
+      propertyId: row.property_id, ownerId: row.owner_id, revision: row.revision ?? '0',
+    }]))
   }
 
   /**
@@ -295,9 +312,13 @@ export class PushIngestionService {
    */
   private async persist(
     route: IngestionRoute,
-    events: readonly ReturnType<typeof decodeRoute>[number][],
-  ): Promise<void> {
-    if (events.length === 0) return
+    events: readonly JsonTelemetryEvent[],
+    receivedAtMillis: number,
+    frameDigest: () => string,
+  ): Promise<readonly PushIngestionEventResult[]> {
+    if (events.length === 0) return []
+    const results: PushIngestionEventResult[] = []
+    const accepted: JsonTelemetryEvent[] = []
     let committed: readonly TelemetrySampleValue[]
     let transactionWorkCompleted = false
     try {
@@ -305,7 +326,18 @@ export class PushIngestionService {
         // 本轮样本必须在事务内确定：提交成功后用同一结果发总线。同一时间戳或更旧
         // 样本的重放不会推进 latest，因此正常重试不会再次派发规则。
         const samples = new Map<string, TelemetrySampleValue>()
-        for (const event of events) {
+        const targets = await this.propertyTargets(route, session)
+        const receivedAt = this.timeValue(receivedAtMillis)
+        for (const [index, event] of events.entries()) {
+          const { eventType, thingIdentifier } = event
+          const target = targets.get(thingIdentifier)
+          if (thingIdentifier.trim() === '' || target === undefined) {
+            const reason = thingIdentifier.trim() === '' ? '解码结果缺少属性标识' : '属性不属于绑定物模型'
+            results.push({ eventType, thingIdentifier, accepted: false, reason })
+            continue
+          }
+          results.push({ eventType, thingIdentifier, accepted: true })
+          accepted.push(event)
           const sampledAt = this.timeValue(event.occurredAtEpochMillis)
           // PG 的分区函数是 per-row 的：先确保当月分区存在，再插入。
           if (!this.isSqlite) {
@@ -322,6 +354,12 @@ export class PushIngestionService {
             sampledAt, route.connectionBindingId, route.tenantId, route.deviceId,
             event.thingIdentifier, value, value, 'OK', null,
           ]))
+          if (target !== null) {
+            const provenance = JSON.stringify({ thingBindingId: route.thingBindingId, frameDigest: frameDigest(), index })
+            const sourceTime = this.timeValue(Math.max(0, event.occurredAtEpochMillis))
+            const aggregateValue = event.value === undefined ? null : value
+            await this.appendAggregate(session, target, thingIdentifier, aggregateValue, sourceTime, receivedAt, provenance)
+          }
           // 只有真正推进了 latest 的行才属于“本批新样本”。同一时间戳或更旧样本的
           // 重放必须返回空行，否则提交后回执失败的重试会把已处理样本再次送给规则引擎。
           const latest = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(this.sql(
@@ -354,12 +392,37 @@ export class PushIngestionService {
       // 但 latest 已能读到完全匹配的样本；按接收时刻精确探测并补发一次。
       // 这是进程内补偿，不覆盖进程在查询前崩溃的窗口。
       if (transactionWorkCompleted) {
-        const recovered = await this.recoverCommittedSamples(route, events).catch(() => [])
+        const recovered = await this.recoverCommittedSamples(route, accepted).catch(() => [])
         this.publishCommittedSamples(route, recovered)
       }
       throw error
     }
     this.publishCommittedSamples(route, committed)
+    return results
+  }
+
+  private async appendAggregate(
+    session: OrmSession, target: AggregateTarget, identifier: string, value: string | null,
+    sourceTime: string | number, receivedAt: string | number, provenance: string,
+  ): Promise<void> {
+    if (!this.isSqlite) {
+      await session.sql.rawSql('SELECT iot_ensure_aggregate_partition(?)', [receivedAt])
+    }
+    const json = this.jsonParam()
+    // 前一条审计 upsert 已串行化同一绑定、属性和设备时间的并发重放。聚合表允许同毫秒多行，
+    // 用现有 provenance 区分绑定、原帧和帧内序号，避免吞掉同一属性的第二次采样。
+    const inserted = namedResultOf(await session.sql.rawSql(
+      `INSERT INTO iot_aggregate_telemetry(property_id,device_node_id,sampled_at,identifier,value,raw_value,`
+      + `quality,source_time,error,configuration_revision,tenant_id,provenance) `
+      + `SELECT ?,?,?,?,${json},${json},'OK',?,NULL,?,(SELECT tenant_id FROM iot_node WHERE id = ?),${json} `
+      + `WHERE NOT EXISTS (SELECT 1 FROM iot_aggregate_telemetry `
+      + `WHERE property_id = ? AND sampled_at = ? AND provenance = ${json}) RETURNING property_id`,
+      [target.propertyId, target.ownerId, receivedAt, identifier, value, value, sourceTime, target.revision,
+        target.ownerId, provenance, target.propertyId, receivedAt, provenance],
+    ))
+    if (inserted.rows.length === 0) return
+    await session.sql.rawSql(aggregateLatestInsertSql(1, json, { updateOwner: true }),
+      [target.propertyId, target.ownerId, receivedAt, identifier, value, value, 'OK', sourceTime, null])
   }
 
   /** 事务回执丢失后，用 latest 的完全匹配行找回本次已经提交的样本。 */
@@ -429,18 +492,16 @@ export class PushIngestionService {
   }
 
   private jsonParam(): string {
-    return this.isSqlite ? '?' : '?::jsonb'
+    return new SqlDialect(() => this.db.dialect()).jsonParam('?')
   }
 
   private timeValue(millis: number): string | number {
     return this.isSqlite ? millis : new Date(millis).toISOString()
   }
 
-  /** PG 的 `QueryRunner` 不替换 `?`，这里显式转成 `$n`；SQLite 原样。 */
+  /** 兼容调用点：占位符由 `rawSql` / `db.query` 归一，这里不再改语句。 */
   private sql(statement: string): string {
-    if (this.isSqlite) return statement
-    let index = 0
-    return statement.replace(/\?/g, () => `$${++index}`)
+    return statement
   }
 }
 
@@ -454,24 +515,26 @@ function decodeRoute(
   route: IngestionRoute,
   payload: string,
   receivedAtMillis: number,
-): readonly ReturnType<typeof decodeJsonTelemetry>[number][] {
-  if (route.capabilityKey !== null && route.capabilityKey !== '') {
-    // 旧 `DriverCatalog.requireBinding()`：键不存在 → IllegalArgumentException（400）。
-    // 键存在但 TS 侧还没有对应编解码器 → 迁移缺口，必须是 500，不能告诉网关
-    // 「你的配置错了」。
-    if (!listCapabilities().some((capability) => capability.capabilityKey === route.capabilityKey)) {
-      throw new TelemetryInputError(`专有编解码能力不存在: ${route.capabilityKey}`)
-    }
-    throw new Error(`专有编解码能力未迁移: ${route.capabilityKey}`)
+): readonly JsonTelemetryEvent[] {
+  if (route.capabilityKey !== null) {
+    const events = decodeGatewayTelemetry(route.capabilityKey, payload, route.connectionConfiguration, receivedAtMillis)
+    return events.map((event) => ({
+      ...event,
+      occurredAtEpochMillis: gatewaySampleTime(event.occurredAtEpochMillis),
+    }))
   }
   const config = toJsonTelemetryConfig(route.bindingConfiguration)
-  return decodeJsonTelemetry(payload, config, receivedAtMillis).filter((event) => {
-    // 与旧 `acceptsDecodedEvent()` 同口径：绑定声明的来源设备/属性标识是过滤条件，
-    // 通用映射自身已经按映射表产出来源键，这里再按绑定声明收一次。
-    if (route.sourceNodeKey !== null && event.sourceNodeKey !== route.sourceNodeKey) return false
-    if (route.thingIdentifier !== null && event.thingIdentifier !== route.thingIdentifier) return false
-    return event.eventType === 'PROPERTY_REPORTED'
-  })
+  return decodeJsonTelemetry(payload, config, receivedAtMillis, { preserveMissingValue: true })
+}
+
+/** 专有报文的 Long 在预览可原样输出；落库和总线使用可精确表示的日期毫秒，负数按 JVM 归零。 */
+function gatewaySampleTime(value: unknown): number {
+  const raw = typeof value === 'number' ? value : jsonTokenText(value)
+  const millis = Math.max(0, Number(raw))
+  if (!Number.isSafeInteger(millis) || Number.isNaN(new Date(millis).getTime())) {
+    throw new TelemetryInputError(`设备时间超出可存储的毫秒范围: ${raw}`)
+  }
+  return millis
 }
 
 /**

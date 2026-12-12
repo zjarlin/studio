@@ -1,7 +1,7 @@
 /**
  * IoT 装配功能包的 HTTP 默认实现。
  *
- * 传输层从容器取（`HOST_REQUEST_CLIENT`），不 import `@zjarlin/http` 单例：
+ * 传输层从容器取（`EDEN_CLIENT`），不 import `@zjarlin/http` 单例：
  * 应用壳与独立预览是两个宿主，各自绑一份请求客户端；页面因此完全不用知道
  * 请求是 axios、fetch 还是内存桩。
  *
@@ -11,8 +11,8 @@
  *   * `IotIngestionService` —— 协议接入（连接绑定、点位绑定、报文预览）。
  * 它们共用一个 `target` 形状，但前缀不同，所以不合并成一个胖服务。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   IotAssemblyService,
   IotComponentLibraryService,
@@ -56,7 +56,7 @@ const bindingPath = (kind: IngestionBindingKind) =>
 
 @Single(IotAssemblyService)
 export class HttpIotAssemblyService extends IotAssemblyService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -242,7 +242,7 @@ export class HttpIotAssemblyService extends IotAssemblyService {
 
 @Single(IotComponentLibraryService)
 export class HttpIotComponentLibraryService extends IotComponentLibraryService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -289,7 +289,7 @@ export class HttpIotComponentLibraryService extends IotComponentLibraryService {
 
 @Single(IotIngestionService)
 export class HttpIotIngestionService extends IotIngestionService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

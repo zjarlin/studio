@@ -177,7 +177,7 @@ interface ProbeApp {
   }): Promise<unknown>
 }
 
-/** 只装一条操作，返回它的 RouteApp（每个 operation 一个基址）。 */
+/** 只装一条操作，返回它的 HttpPlugin（每个 operation 一个基址）。 */
 function build(operation: ContractOperationSpec): ProbeApp {
   unbind = bindContractCatalog({
     catalog: new Map(),
@@ -190,14 +190,14 @@ function build(operation: ContractOperationSpec): ProbeApp {
     {} as ContractOperationDb as never,
   )
   const app = controller.routeApps[0]
-  if (app === undefined) throw new Error(`操作 ${operation.operationCode} 没有装配出 RouteApp`)
+  if (app === undefined) throw new Error(`操作 ${operation.operationCode} 没有装配出 HttpPlugin`)
   return app as never
 }
 
 /**
  * 发一条请求，回 `{payload}` 或 `{error}`。
  *
- * `RouteApp.handle()` 抛的是原始错误（信封由适配器套），所以分两支接住。
+ * `HttpPlugin.handle()` 抛的是原始错误（信封由适配器套），所以分两支接住。
  * `query` 从 URL 里重算：路由层用的是 `request.url`，夹具里另给一份会掩盖
  * 「URL 与 query 参数不一致」这种装配缺陷。
  */
@@ -209,7 +209,7 @@ async function call(
   const separator = pathWithQuery.indexOf('?')
   const path = separator < 0 ? pathWithQuery : pathWithQuery.slice(0, separator)
   const search = separator < 0 ? '' : pathWithQuery.slice(separator)
-  // 适配器交给 RouteApp 的 `path` 是**去掉 query** 的那一段，`query` 单独一份。
+  // 适配器交给 HttpPlugin 的 `path` 是**去掉 query** 的那一段，`query` 单独一份。
   // 夹具里若把整串塞进 `path`，Elysia 会把查询串再拼一次（`?id=21?id=21`）——
   // 那是夹具形状错，不是路由缺陷。
   const request = new Request(`http://route.test${pathWithQuery}`, {

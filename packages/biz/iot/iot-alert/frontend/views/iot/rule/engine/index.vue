@@ -157,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import type { RuleExpression } from '@zjarlin/iot-alert-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
@@ -215,8 +216,7 @@ const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTa
     type: 'info'
   }
 
-type Expression = RuleDraft['dsl']['when']['predicate']
-const missingField = (expr: Expression): boolean =>
+const missingField = (expr: RuleExpression): boolean =>
   expr.type === 'GROUP' ? Boolean(expr.children?.some(missingField)) : !expr.left?.trim()
 const needsField = (dsl: RuleDraft['dsl']) =>
   dsl.when.type === 'CONDITION' && missingField(dsl.when.predicate)

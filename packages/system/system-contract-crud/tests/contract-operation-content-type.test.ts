@@ -97,7 +97,7 @@ function build(): {
 /**
  * 打一条 POST，回 `{payload}` 或 `{error}`。
  *
- * `RouteApp.handle()` 抛的是**原始错误**（信封由适配器套，见 `route-app.ts`），
+ * `HttpPlugin.handle()` 抛的是**原始错误**（信封由适配器套，见 `route-app.ts`），
  * 所以这里分两支接住 —— 断言「被拒」看 `error.message`，断言「放行」看 `payload`。
  */
 async function post(

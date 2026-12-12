@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import {
   TenantPackageReadService,
   TenantPackageWriteService,
   TenantReadService,
   TenantSiteService,
   TenantWriteService,
-  tenantPackageRouteApp,
-  tenantRouteApp,
+  tenantPackageHttpPlugin,
+  tenantHttpPlugin,
 } from '../backend/index.ts'
 
 /**
@@ -109,7 +109,7 @@ const ADMIN = contextOf(['super_admin'])
 
 /** 选一个靶路径：root 是 ENDPOINT 时才打；否则抛。 */
 async function call(
-  module: RouteApp<HttpContext>,
+  module: HttpPlugin<HttpContext>,
   input: {
     readonly method: string
     readonly path: string
@@ -135,7 +135,7 @@ async function call(
 }
 
 /** 找模块里某条路径的 `anonymous` 标注（没这条路由就抛）。 */
-function anonymousOf(module: RouteApp<HttpContext>, method: string, path: string): boolean {
+function anonymousOf(module: HttpPlugin<HttpContext>, method: string, path: string): boolean {
   const route = module.routes.find((route) => route.method === method && route.path === path)
   if (route === undefined) {
     throw new Error(`路由表里没有 ${method} ${path}`)
@@ -171,7 +171,7 @@ function tenantModule() {
     calls,
     read,
     wrote,
-    module: tenantRouteApp(
+    module: tenantHttpPlugin(
       read as unknown as TenantReadService,
       site as unknown as TenantSiteService,
       write as unknown as TenantWriteService,
@@ -188,7 +188,7 @@ function packageModule() {
   return {
     calls,
     wrote,
-    module: tenantPackageRouteApp(
+    module: tenantPackageHttpPlugin(
       read as unknown as TenantPackageReadService,
       write as unknown as TenantPackageWriteService,
     ),
@@ -430,7 +430,7 @@ describe('写侧五条：真实实现（不再是 `NOT_HANDLED`）', () => {
     const { module, wrote } = tenantModule()
     const { module: packages, wrote: wrotePackages } = packageModule()
     const cases: readonly {
-      readonly module: RouteApp<HttpContext>
+      readonly module: HttpPlugin<HttpContext>
       readonly wrote: RecordedWrite
       readonly method: string
       readonly path: string

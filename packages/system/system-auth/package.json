@@ -15,10 +15,10 @@
   ],
   "exports": {
     ".": "./frontend/session.ts",
-    "./di": "./frontend/di.ts",
+    "./di": "./di.ts",
     "./session": "./frontend/session.ts",
     "./port": "./frontend/host/auth.ts",
-    "./shared": "./shared/session.mjs",
+    "./shared": "./shared/index.ts",
     "./backend": "./backend/index.ts",
     "./bun-password": "./backend/bun-password.ts",
     "./controllers": "./backend/controllers.ts",

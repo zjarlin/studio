@@ -15,7 +15,7 @@ const specs = (() => {
     null as never, null as never, null as never, null as never,
     null as never, null as never, null as never, null as never,
   )
-  return [...routes.deviceRouteApp.routes, ...routes.productRouteApp.routes]
+  return [...routes.deviceHttpPlugin.routes, ...routes.productHttpPlugin.routes]
 })()
 
 test('events 端点在两个前缀下都注册了', () => {

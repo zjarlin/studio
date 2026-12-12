@@ -1,6 +1,7 @@
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { asRawResponse, isPlatformError, isRawRouteResponse, platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { KtorUrlDecodeException, ktorDecodeUrlPathPart, parseKtorSearchParams } from '@zjarlin/platform-wire/backend'
-import { LEGACY_BODY_SHAPE_ERROR, logRejectedRequest, rawSearchOf, type RouteApp } from '@zjarlin/platform-http/backend'
+import { LEGACY_BODY_SHAPE_ERROR, logRejectedRequest, rawSearchOf, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
   NOT_HANDLED,
@@ -9,14 +10,14 @@ import {
   type LegacyRouteSpec,
   type SystemRequestContextResolver,
 } from '../shared/index.ts'
-import { failureEnvelope, jsonResponse, successEnvelope } from './envelope.ts'
-import type { LegacyBusinessError } from './legacy-business-error.ts'
+import { failureEnvelope, jsonResponse, successEnvelope } from '../backend/envelope.ts'
+import type { LegacyBusinessError } from '../backend/legacy-business-error.ts'
 import {
   businessError,
   isBusinessError,
   LEGACY_BUSINESS_CODE,
-} from './legacy-business-error.ts'
-import { normalizeError } from './errors.ts'
+} from '../backend/legacy-business-error.ts'
+import { normalizeError } from '../backend/errors.ts'
 
 /**
  * 「这条路径根本没有对应的路由」—— 与业务里的 `notFound`（资源不存在）是两回事。
@@ -95,16 +96,16 @@ export interface LegacyAppOptions {
  * 适配器接受两种路由来源。
  *
  * - {@link LegacyRouteModule}：早期手写的「声明表 + `if (method && path)` 分支」。
- *   现在所有功能包都已改成 {@link RouteApp}，这条形状只剩测试夹具在用；
+ *   现在所有功能包都已改成 {@link HttpPlugin}，这条形状只剩测试夹具在用；
  *   保留类型是为了让「按声明表分发」这条路径仍被用例钉住。
- * - {@link RouteApp}：`new Elysia()` 实现的路由。声明表由实现反查得到，
+ * - {@link HttpPlugin}：`new Elysia()` 实现的路由。声明表由实现反查得到，
  *   `handle` 只把命中结果或 {@link NOT_HANDLED} 交回来。
  *
  * 两者在适配器里被归一成同一个内部形状（{@link NormalizedModule}），
  * 所以分发逻辑只有一份 —— 不存在「Elysia 路由走一条、手写路由走另一条」
  * 的双份 404/405/鉴权判定。
  */
-export type LegacyRouteSource = LegacyRouteModule | RouteApp
+export type LegacyRouteSource = LegacyRouteModule | HttpPlugin
 
 /** 把旧 `/admin-api/**` 请求映射到共享认证与 runtime 能力。 */
 export class LegacyHttpApplication {
@@ -174,7 +175,7 @@ export class LegacyHttpApplication {
         clientIp,
         // 原始方法要**跟着走**：重派之后处理器看到的是 `GET`，而 HEAD 与 GET 在
         // 协议上确实有不同结果（`/infra/file/content/{id}` + `Range` 时 GET 是 206、
-        // HEAD 是 200，`/root/wt-probe/f18.py`）。交给 `RouteApp.handle` 的
+        // HEAD 是 200，`/root/wt-probe/f18.py`）。交给 `HttpPlugin.handle` 的
         // `originalMethod`，由它挂到转发请求的符号上（见 `platform-http` 的
         // `ROUTE_ORIGINAL_METHOD`）—— 不走请求头，那条通道客户端能伪造。
         isHead ? 'HEAD' : undefined,
@@ -312,7 +313,7 @@ export class LegacyHttpApplication {
     const specs: LegacyRouteSpec[] = []
     for (const module of this.moduleSources()) {
       for (const route of module.routes) {
-        // `RouteApp.routes` 的字段比 `LegacyRouteSpec` 少一个 `anonymous?`，
+        // `HttpPlugin.routes` 的字段比 `LegacyRouteSpec` 少一个 `anonymous?`，
         // 形状已经兼容；这里只做一次显式转换，让「Elysia detail 上的匿名标注
         // 是否真的被适配器读到」在类型上可见，而不是靠结构化子类型悄悄通过。
         specs.push({ method: route.method, path: route.path, ...(route.anonymous === true ? { anonymous: true } : {}) })
@@ -350,7 +351,7 @@ export class LegacyHttpApplication {
    * 全部分发交给功能包。
    *
    * 这里**没有**内建端点表了：认证、个人中心、设置中心偏好与 runtime CRUD 都已
-   * 各自成为 `RouteApp`（`system-auth` / `system-user` / `system-runtime-crud`）。
+   * 各自成为 `HttpPlugin`（`system-auth` / `system-user` / `system-runtime-crud`）。
    * 适配器只剩四件事 —— 信封、错误翻译、鉴权次序、404/405 判定。
    *
    * 为什么这件事重要而不只是「搬得干净」：`builtinRequest` 曾经是一串
@@ -407,7 +408,7 @@ export class LegacyHttpApplication {
       .sort((left, right) => right.routeKey.length - left.routeKey.length)
     // `context` 两种来源都要传，但传法不同：
     // - 手写模块（`LegacyRouteModule`）直接放进入参对象；
-    // - Elysia 应用（`RouteApp`）交给 `defineRouteApp`，由它挂到转发的 `Request`
+    // - Elysia 应用（`HttpPlugin`）交给 `defineHttpPlugin`，由它挂到转发的 `Request`
     //   符号上再 `.derive()` 出来（`app.handle(request, extra)` 的第二个参数
     //   不会出现在处理器里 —— 实测过，那条通道是静默失效的）。
     //
@@ -417,7 +418,7 @@ export class LegacyHttpApplication {
     // 每个受保护端点都会变成 401。
     const legacyInput: LegacyRouteRequest = { request, context, path, query }
     for (const module of candidates) {
-      const result = isRouteApp(module)
+      const result = isHttpPlugin(module)
         ? await module.handle({
           request,
           path,
@@ -703,19 +704,19 @@ function decodePath(path: string): string {
 }
 
 /**
- * 判一个来源是不是 `RouteApp`。
+ * 判一个来源是不是 `HttpPlugin`。
  *
  * 判据是 `handle` 的**声明**而不是 instanceof：适配器在 `system-api`（下层），
- * `RouteApp` 是 `platform-http` 的接口，两者都不该互相 import 实现类。
+ * `HttpPlugin` 是 `platform-http` 的接口，两者都不该互相 import 实现类。
  * 用 `routes` 是不是数组来判：手写模块的 `routes` 也有，但它的 `routeKey`
- * 与 `handle` 签名不同 —— 真正能区分的是 `handle` 的参数个数（`RouteApp` 收
+ * 与 `handle` 签名不同 —— 真正能区分的是 `handle` 的参数个数（`HttpPlugin` 收
  * 一个对象，手写模块也收一个对象），所以取「有没有 `routeKey` 且 `routes`
  * 元素带 `method`/`path`」并不够。
  *
- * 唯一稳定的判据是对象上有没有 `isRouteApp` 标记 —— 由 `defineRouteApp`
+ * 唯一稳定的判据是对象上有没有 `isHttpPlugin` 标记 —— 由 `defineHttpPlugin`
  * 写入。缺了它就只能靠 `instanceof` 或参数形状猜，两者都会在某一侧静默失效。
  */
-function isRouteApp(module: LegacyRouteSource): module is RouteApp {
+function isHttpPlugin(module: LegacyRouteSource): module is HttpPlugin {
   return (module as { __routeApp?: unknown }).__routeApp === true
 }
 
@@ -750,4 +751,16 @@ async function headOnlyOf(response: Response): Promise<Response> {
     await response.body.cancel().catch(() => undefined)
   }
   return new Response(null, { status: response.status, headers: response.headers })
+}
+
+
+/** 旧协议 HTTP 适配器工厂；生命周期归宿主，构造知识归适配层。 */
+export const LEGACY_HTTP_APPLICATION_FACTORY: ServiceToken<LegacyHttpApplicationFactory> =
+  Symbol.for('zjarlin.system-api.legacy-http-application-factory') as ServiceToken<LegacyHttpApplicationFactory>
+
+@Single(LEGACY_HTTP_APPLICATION_FACTORY)
+export class LegacyHttpApplicationFactory {
+  create(options: LegacyAppOptions): LegacyHttpApplication {
+    return new LegacyHttpApplication(options)
+  }
 }

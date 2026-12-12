@@ -103,20 +103,9 @@ export function canvasHost(): CanvasModuleHost | undefined {
  *
  * ## 为什么**不能**用 `canvasRequest().get(OPENAPI_DOCS_PATH)`
  *
- * 那条端点是**裸 JSON**（`plugins.ts` 的注释写着「不套信封」），而 `canvasRequest()`
- * 拿到的是宿主**策略层**（`@zjarlin/http` → `ui-kit/config/axios/transport.mjs`），
- * 它对每个响应都要求 `{code,data,msg}`：拿不到 `code` 键就抛
- * `API 响应缺少业务状态码 code。`（`transport.mjs:113` 那一句，实测见
- * `tests/openapi-docs.test.mjs`）。也就是说「按文档接线」的写法在第一个请求上就失败，
- * 症状是接口库点「同步后端 OpenAPI」永远弹一句缺业务状态码 —— 而那句文案会让人
- * 去查后端，实际是前端把裸文档当成信封在读。
- *
- * ## 也不放宽策略层
- *
- * 给 `transport.mjs` 加一个「没有 code 就原样返回」的分支，等于让**所有**业务端点
- * 都接受裸响应：那条判据正是「端点没部署 / 要登录」与「拿到了数据」的分界
- * （`readEnvelope` 的注释解释过 `{"code":401,...}` 也是 HTTP 200），放宽之后
- * 一次 401 会变成一份「看起来像数据的错误体」。
+ * JSON 策略层已经改走 Eden，裸文档不再因为缺 `code` 被拒绝。仍然不能用它同步：
+ * 策略层会注入会话头，并在 401 时刷新令牌。文档端点在鉴权之前发布，读取路径
+ * 必须保持匿名，否则「同步失败」会混进「令牌过期」这个无关原因。
  *
  * ## 所以走**物理那一跳**
  *

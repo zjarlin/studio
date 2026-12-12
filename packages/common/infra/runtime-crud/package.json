@@ -31,15 +31,14 @@
     "@zjarlin/http": "workspace:*",
     "@zjarlin/navigation": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "axios": "^1.22.0",
     "element-plus": "^2.9.0",
     "sortablejs": "^1.15.7",
     "vue": "^3.5.0",
     "vue-i18n": "^11.4.26",
-    "vue-router": "^5.6.1"
+    "vue-router": "^5.6.1",
+    "@zjarlin/ui-ports": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/navigation": {

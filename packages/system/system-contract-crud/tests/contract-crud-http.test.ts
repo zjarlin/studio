@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import type { HttpPlugin } from '@zjarlin/platform-http/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ContractCatalogHolder,
@@ -88,7 +88,7 @@ const CASES: readonly HttpCrudCase[] = [
 let database: ContractDatabase
 let catalog: ContractCrudCatalog
 let unbind: (() => void) | undefined
-const apps = new Map<string, RouteApp<HttpContext>>()
+const apps = new Map<string, HttpPlugin<HttpContext>>()
 
 beforeAll(async () => {
   database = await openContractPostgres(MIGRATION_BUNDLES.postgres)
@@ -115,7 +115,7 @@ function specOfCode(modelCode: string): ContractCrudSpec {
   return specOf(catalog, modelCode)
 }
 
-function routeAppOf(httpCase: HttpCrudCase): RouteApp<HttpContext> {
+function routeAppOf(httpCase: HttpCrudCase): HttpPlugin<HttpContext> {
   const app = apps.get(httpCase.path)
   if (app === undefined) {
     throw new Error(`Controller 没有注册契约基址 ${httpCase.path}`)
@@ -131,7 +131,7 @@ function recordOf(value: unknown): Record<string, unknown> {
 }
 
 async function call(
-  app: RouteApp<HttpContext>,
+  app: HttpPlugin<HttpContext>,
   path: string,
   method: string,
   query: Readonly<Record<string, string>> = {},
@@ -153,7 +153,7 @@ async function call(
   })
 }
 
-function hasRoute(app: RouteApp<HttpContext>, method: string, path: string): boolean {
+function hasRoute(app: HttpPlugin<HttpContext>, method: string, path: string): boolean {
   return app.routes.some((route) => route.method === method && route.path === path)
 }
 

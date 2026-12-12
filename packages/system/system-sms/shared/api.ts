@@ -1,5 +1,5 @@
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { PageQuery, PageResult } from '@zjarlin/ui-foundation/types/api'
 import { SmsChannelService, type SmsChannelVO } from './sms-channel.ts'
 import { SmsLogService, type SmsLogVO } from './sms-log.ts'
@@ -7,7 +7,7 @@ import { SmsTemplateService, type SendSmsReqVO, type SmsTemplateVO } from './sms
 
 @Single(SmsChannelService)
 export class HttpSmsChannelService extends SmsChannelService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -42,7 +42,7 @@ export class HttpSmsChannelService extends SmsChannelService {
 
 @Single(SmsTemplateService)
 export class HttpSmsTemplateService extends SmsTemplateService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -81,7 +81,7 @@ export class HttpSmsTemplateService extends SmsTemplateService {
 
 @Single(SmsLogService)
 export class HttpSmsLogService extends SmsLogService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

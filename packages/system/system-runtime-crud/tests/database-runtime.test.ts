@@ -434,7 +434,7 @@ describe('查询操作符', () => {
 
   test('__in 的空值列表是 400，不静默变成「无条件」', async () => {
     await expectPlatformError(
-      runtime.page('ExampleRecord', signedIn(['GET:/example-record']), { serial__in: ' , , ' }),
+      runtime.page('ExampleRecord', signedIn(['GET:/example-record']), { serial__in: ' ,  ' }),
       'validation',
     )
   })

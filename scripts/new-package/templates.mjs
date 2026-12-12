@@ -123,9 +123,9 @@ const BACKEND_CONTROLLER = `// 端点编排：只认 Service，不碰库、不�
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   ApiController,
-  defineRouteApp,
+  defineHttpPlugin,
   queryText,
-  type RouteApp
+  type HttpPlugin
 } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 // 注入的是**后端实现类**（类自身作 token），不是 \`shared/\` 的抽象契约：
@@ -135,11 +135,11 @@ import { __PASCAL__Service } from '../service/__KEBAB__-service.ts'
 @Single(ApiController)
 export class __PASCAL__Controller extends ApiController {
   readonly routeKey = '__ROUTE__'
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: HttpPlugin<HttpContext>
 
   constructor(@inject(__PASCAL__Service) readonly service: __PASCAL__Service) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = defineHttpPlugin<HttpContext>(this.routeKey, (app) =>
       // 处理器拿到的 \`query\` 已是**解析好的对象**（不是在 \`request.url\` 里再切一次）：
       // \`queryText\` 会把重复键按「取第一个」处理，与旧协议 \`searchParams.get()\` 同义，
       // 直接 \`query.pageNo\` 在 \`?pageNo=1&pageNo=2\` 时会拿到数组。

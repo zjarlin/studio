@@ -23,6 +23,13 @@
     "module": "Preserve",
     "moduleDetection": "force",
     "moduleResolution": "bundler",
+    // Cordis 的 Context 声明不在包 exports 中，宿主与 Studio 单独检出时共用同一个增强目标。
+    "paths": {
+      "@deepseek-ai/cordis/lib/types/context": [
+        "../../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts",
+        "../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+      ]
+    },
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { type RouteSpec } from '@zjarlin/platform-http/backend'
 import {
-  authRouteApp,
-  captchaRouteApp,
+  authHttpPlugin,
+  captchaHttpPlugin,
   FixtureAuthRepository,
-  profileRouteApp,
+  profileHttpPlugin,
 } from '../backend/index.ts'
 import { AuthenticationServiceImpl } from '../backend/service.ts'
 import type { AuthConfig, AuthSmsApi, AuthUser, RegistrationApi } from '../backend/types.ts'
@@ -95,9 +95,9 @@ const REGISTRATION: RegistrationApi = {
 function allRoutes(): readonly RouteSpec[] {
   const service = auth()
   return [
-    ...authRouteApp(service, SMS).routes,
-    ...profileRouteApp(service).routes,
-    ...captchaRouteApp().routes,
+    ...authHttpPlugin(service, SMS).routes,
+    ...profileHttpPlugin(service).routes,
+    ...captchaHttpPlugin().routes,
   ]
 }
 
@@ -105,9 +105,9 @@ function allRoutes(): readonly RouteSpec[] {
 function allRoutesWithRegistration(): readonly RouteSpec[] {
   const service = auth()
   return [
-    ...authRouteApp(service, SMS, REGISTRATION).routes,
-    ...profileRouteApp(service).routes,
-    ...captchaRouteApp().routes,
+    ...authHttpPlugin(service, SMS, REGISTRATION).routes,
+    ...profileHttpPlugin(service).routes,
+    ...captchaHttpPlugin().routes,
   ]
 }
 
@@ -174,7 +174,7 @@ describe('认证包的接口文档元数据', () => {
   })
 
   test('profile 三条的分栏不是「个人中心」也不是「用户」：它属于认证包', () => {
-    const tags = profileRouteApp(auth()).routes.map((route) => route.tags)
+    const tags = profileHttpPlugin(auth()).routes.map((route) => route.tags)
 
     // `/system/user/profile` 这个前缀与 `system-user` 包的 `/system/user` 长得很像，
     // 而它们属于两个不同的包、两个不同的 Controller。按前缀分栏会让改密码的人

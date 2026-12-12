@@ -7,8 +7,8 @@
  *
  * ## 唯一入口
  *
- * 功能包写路由只用 `defineRouteApp`；它产出 {@link RouteApp}，由宿主的
- * `LegacyHttpApplication` 的信封/鉴权/404-405 判定统一分发 —— 生产监听与
+ * 功能包写路由只用 `createRoutePlugin`；它产出 {@link Elysia 插件}，由宿主的
+ * `官方 Elysia App` 的信封/鉴权/404-405 判定统一分发 —— 生产监听与
  * 契约测试用的是同一份实现。
  *
  * ## 三个包的分工（2026-12-07 拆分）
@@ -17,7 +17,7 @@
  * | --- | --- | --- |
  * | `@zjarlin/platform-http-contract` | 租户头名、成功码、信封错误语义、`HttpContext`、原样返回标记 | 路由、服务器、Node |
  * | `@zjarlin/platform-wire` | URL 百分号解码、multipart 解析、JSON 数字原文保真 | 路由、请求对象、租户 |
- * | 本包 | `defineRouteApp`、切面、访问日志、OpenAPI 投影 | 具体协议编解码 |
+ * | 本包 | `createRoutePlugin`、切面、访问日志、OpenAPI 投影 | 具体协议编解码 |
  *
  * 本出口**只导出自己拥有的符号**：编解码已整包搬走，这里不再转发。功能包要用
  * multipart / Ktor 解码 / 数字保真时从 `@zjarlin/platform-wire/backend` 取，
@@ -29,7 +29,8 @@ export {
   LEGACY_BODY_SHAPE_ERROR,
   rawSearchOf,
   routeAppsOf,
-  defineRouteApp,
+  routeSpecsOf,
+  defineHttpPlugin,
   NOT_HANDLED,
   type AnyElysia,
   RAW_BODY,
@@ -47,8 +48,8 @@ export {
   ROUTE_CONTEXT,
   ROUTE_ERROR_MARK,
   type RawRouteResponse,
-  type RouteApp,
-  type RouteAppRequest,
+  type HttpPlugin,
+  type HttpPluginRequest,
   isRawRouteResponse,
   type RouteMeta,
   rawRouteResponse,
@@ -71,10 +72,18 @@ export {
   type ApiApp,
   type ApiAppOptions,
 } from "./app.ts"
+export {
+  attachClientIp,
+  createComposedApp,
+  elysiaPluginsOf,
+  type ComposedApp,
+  type ComposedAppOptions,
+  type ComposedContextSource,
+} from "./composed-app.ts"
 /**
  * 路由切面与「从流程上下文取登录态」。
  *
- * `defineRouteApp` 已经自动装上「非匿名路由需要主体」这条切面，所以业务代码**不再**
+ * `createRoutePlugin` 已经自动装上「非匿名路由需要主体」这条切面，所以业务代码**不再**
  * 需要每条路由第一行写 `requirePrincipalOf(context)`。服务层需要身份时用
  * `requireCurrentPrincipal()` / `currentVisitTenantId()` **现取**，不必把
  * `HttpContext` 一路当形参传下去。
@@ -97,14 +106,14 @@ export {
 } from "./route-auth.ts"
 export { AspectElysia, installRouteAspects, withCallFrame, type RouteAspectWiringOptions } from "./aspects.ts"
 /**
- * 访问日志：`defineRouteApp` 已经自动挂上，宿主只需要装一个**出口**。
+ * 访问日志：`createRoutePlugin` 已经自动挂上，宿主只需要装一个**出口**。
  *
  * ```ts
  * // 宿主启动期（插件阶段）装一次；返回的句柄在关停时调用
  * const release = installRequestLog({ enabled: level !== 'error', log: (entry) => … })
  * ```
  *
- * 为什么出口是进程级的而不是 `defineRouteApp` 的入参：`RouteApp` 在容器注入那一刻
+ * 为什么出口是进程级的而不是 `createRoutePlugin` 的入参：`Elysia 插件` 在容器注入那一刻
  * 就建好了，而 `LOG_LEVEL` 要到插件阶段才解析完。按「注册时传快照」实现，症状是
  * 日志永远不打且没有报错。详见 `route-log.ts` 的文件头。
  *
@@ -137,7 +146,7 @@ export {
  * 业务包不该自己再依赖 `@zjarlin/aspectt` 才能「建一帧」：那会让「本包用的是哪个
  * HTTP 层」分成两处声明。直接从本包取 —— 它保证同一份 `AsyncLocalStorage`。
  *
- * 生产路径上**不需要**手动建帧（`RouteApp.handle` 已经建好了）。这两个只在
+ * 生产路径上**不需要**手动建帧（`Elysia 插件.handle` 已经建好了）。这两个只在
  * 「单测直接调服务」与「定时任务要显式带一个身份」时用。
  */
 export { currentCall, requireCall, runInCall, type CallFrame } from "@zjarlin/aspectt/http"

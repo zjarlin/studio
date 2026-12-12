@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/frontend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { PluginRegistryPort, type PluginRegistryEntry } from '@zjarlin/plugin-market/shared'
 import type {
   PluginRegistryChangeDto,
@@ -9,7 +9,7 @@ import type {
 /** 浏览器侧的插件注册表 HTTP 实现。 */
 @Single(PluginRegistryPort)
 export class HttpPluginRegistry extends PluginRegistryPort {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

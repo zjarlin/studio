@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { ensureBootstrapAdminPassword, type BootstrapAdminResult, type BootstrapConfig } from './bootstrap-password.ts'
 import type { PasswordHasher } from './types.ts'
@@ -26,7 +26,11 @@ import type { PasswordHasher } from './types.ts'
  * 那是一个启动阶段的事实，由宿主的 `CompiletimePlugin` 声明顺序 —— 所以本类只提供
  * `run(...)`，不自己挂生命周期。
  */
-@Single()
+/** 宿主据契约 token 执行门禁。 */
+export const BOOTSTRAP_ADMIN_GATE: ServiceToken<BootstrapAdminGate> =
+  Symbol.for('zjarlin.system-auth.bootstrap-gate') as ServiceToken<BootstrapAdminGate>
+
+@Single(BOOTSTRAP_ADMIN_GATE)
 export class BootstrapAdminGate {
   constructor(@inject(GRM_DB) private readonly db: Db) {}
 
@@ -36,6 +40,13 @@ export class BootstrapAdminGate {
    * `persist` 从连接上取一次并 `bind`：sql.js 形态要事务提交后把字节写回文件，
    * 而 `Db` 端口上不暴露「文件在哪」。取不到（PostgreSQL）就是「不需要落盘」。
    */
+  /** 把宿主的配置对象收窄成门禁输入，配置键的归属仍由认证包决定。 */
+  configOf(env: {
+    get(key: 'ADMIN_BOOTSTRAP_PASSWORD' | 'ADMIN_USERNAME'): string | undefined
+  }): BootstrapConfig {
+    return bootstrapConfigOf(env)
+  }
+
   async run(
     config: BootstrapConfig,
     dependencies: { readonly hasher: PasswordHasher },

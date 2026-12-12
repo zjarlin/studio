@@ -19,7 +19,7 @@ const specs = (() => {
     null as never, null as never, null as never, null as never,
     null as never, null as never, null as never, null as never,
   )
-  return [...routes.deviceRouteApp.routes, ...routes.productRouteApp.routes]
+  return [...routes.deviceHttpPlugin.routes, ...routes.productHttpPlugin.routes]
 })()
 
 const find = (method: string, path: string) =>

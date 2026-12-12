@@ -48,9 +48,9 @@ export {
   NOTIFY_TEMPLATE_ROUTE_KEY,
   USER_MESSAGE_ROUTE_KEY,
   MESSAGE_CRUD_ROUTES,
-  noticeRouteApp,
-  notifyTemplateRouteApp,
-  userMessageRouteApp,
+  noticeHttpPlugin,
+  notifyTemplateHttpPlugin,
+  userMessageHttpPlugin,
 } from './route.ts'
 export { MessageReadService } from './service/message-read.ts'
 export type { MessageDbConnection, MessageParameterConditions, MessageUserRow } from './service/message-read.ts'

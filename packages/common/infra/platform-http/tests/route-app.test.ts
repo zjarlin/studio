@@ -3,7 +3,7 @@ import { t } from "elysia"
 
 import {
   ApiController,
-  defineRouteApp,
+  defineHttpPlugin,
   isRawRouteResponse,
   NOT_HANDLED,
   rawRouteResponse,
@@ -13,7 +13,7 @@ import {
   requirePrincipalOf,
   ROUTE_BUSINESS_CODE,
   routeAppsOf,
-  type RouteApp,
+  type HttpPlugin,
 } from "../backend/route-app.ts"
 import { exactIntegerTextAt } from "@zjarlin/json-kit/shared"
 import { isPlatformError, platformError } from "@zjarlin/platform-http-contract/shared"
@@ -22,7 +22,7 @@ import { parseJsonPreservingNumbers } from "@zjarlin/platform-wire/backend"
 /**
  * 用例里的登录主体。
  *
- * `defineRouteApp` 自动装上了「非匿名路由需要主体」的切面，所以除匿名端点外
+ * `defineHttpPlugin` 自动装上了「非匿名路由需要主体」的切面，所以除匿名端点外
  * 都必须带主体，否则会在进处理器之前拿到 401。缺省给它是为了让这些用例
  * 继续只测自己那一件事（协议形状 / 错误通道），而不是每条都写一遍身份。
  */
@@ -31,8 +31,8 @@ const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0"
 /**
  * 一个最小的功能包后端：只用一个 `new Elysia()`，没有手写路由表。
  */
-function sample(): RouteApp {
-  return defineRouteApp("/system/area", (app) =>
+function sample(): HttpPlugin {
+  return defineHttpPlugin("/system/area", (app) =>
     app
       .get("/tree", ({ query }) => [{ id: "1", keyword: query.keyword ?? null }])
       .get("/get-by-ip", ({ query, set }) => {
@@ -51,7 +51,7 @@ function sample(): RouteApp {
 }
 
 async function call(
-  app: RouteApp,
+  app: HttpPlugin,
   path: string,
   init: {
     method?: string
@@ -69,7 +69,7 @@ async function call(
     ...(init.headers === undefined ? {} : { headers: init.headers }),
     ...(raw === undefined ? {} : { body: raw }),
   })
-  // 路由层自己从 `rawBody` 符号读原文，**不**消费请求体流：`defineRouteApp`
+  // 路由层自己从 `rawBody` 符号读原文，**不**消费请求体流：`defineHttpPlugin`
   // 已经把原文挂上去（适配器路径上由它挂、这里由 `Request` 自带 body 提供）。
   return app.handle({
     request,
@@ -81,7 +81,7 @@ async function call(
 
 describe("Elysia 路由层", () => {
   test("路由表由实现推导，含前缀与匿名标注", () => {
-    const app = defineRouteApp("/system/area", (elysia) =>
+    const app = defineHttpPlugin("/system/area", (elysia) =>
       elysia
         .get("/tree", () => [], { detail: { anonymous: true } })
         .put("/move", () => true),
@@ -183,8 +183,8 @@ describe("Elysia 路由层", () => {
   })
 
   test("routeKey 必须是以 / 开头的绝对路径", () => {
-    expect(() => defineRouteApp("system/area", (app) => app)).toThrow(/routeKey/)
-    expect(() => defineRouteApp("/", (app) => app)).toThrow(/routeKey/)
+    expect(() => defineHttpPlugin("system/area", (app) => app)).toThrow(/routeKey/)
+    expect(() => defineHttpPlugin("/", (app) => app)).toThrow(/routeKey/)
   })
 })
 
@@ -293,7 +293,7 @@ describe("请求体判据（两条旧协议路径）", () => {
   })
 
   test("Elysia 的 body 恒为 undefined —— 处理器必须用 rawBody", async () => {
-    const app = defineRouteApp("/system/probe", (elysia) =>
+    const app = defineHttpPlugin("/system/probe", (elysia) =>
       elysia.put("/x", ({ body, rawBody }) => ({ body, rawBody })),
     )
     expect(await call(app, "/system/probe/x", {
@@ -306,7 +306,7 @@ describe("请求体判据（两条旧协议路径）", () => {
   test("坏 JSON 不再在进入处理器之前被 Elysia 拦下", async () => {
     // 这是本轮修掉的缺陷本身：Elysia 会先抛 `JSON Parse error`，
     // 被归成 `JSON 格式非法`，把 `receive<T>()` 的文案串成了 `receiveText()` 的。
-    const app = defineRouteApp("/system/probe", (elysia) =>
+    const app = defineHttpPlugin("/system/probe", (elysia) =>
       elysia.put("/x", ({ rawBody }) => ({ rawBody })),
     )
     expect(await call(app, "/system/probe/x", {
@@ -319,7 +319,7 @@ describe("请求体判据（两条旧协议路径）", () => {
 
 describe("查询串语义", () => {
   test("处理器拿到的 request.url 保留重复键与未重新编码的查询串", async () => {
-    const app = defineRouteApp("/system/dict", (elysia) =>
+    const app = defineHttpPlugin("/system/dict", (elysia) =>
       elysia.get("/page", ({ request }) => {
         const sp = new URL(request.url).searchParams
         return { all: sp.getAll("a"), first: sp.get("a"), raw: new URL(request.url).search }
@@ -342,7 +342,7 @@ describe("查询串语义", () => {
   })
 
   test("重复键能被 old protocol 的 legacySingleParameter 识别为 400", async () => {
-    const app = defineRouteApp("/system/dict", (elysia) =>
+    const app = defineHttpPlugin("/system/dict", (elysia) =>
       elysia.get("/page", ({ request }) => {
         const sp = new URL(request.url).searchParams
         if (sp.getAll("pageNo").length > 1) {
@@ -363,7 +363,7 @@ describe("查询串语义", () => {
 
 describe("预留路由（已声明但未实现）", () => {
   test("reserved 进入 routes，但 handle 仍回 NOT_HANDLED", async () => {
-    const app = defineRouteApp(
+    const app = defineHttpPlugin(
       "/system/dict-data",
       (elysia) => elysia.get("/page", () => []),
       [
@@ -383,7 +383,7 @@ describe("预留路由（已声明但未实现）", () => {
 
   test("已实现的路由不能再列进 reserved（改完忘了删预留项要当场报）", () => {
     expect(() =>
-      defineRouteApp(
+      defineHttpPlugin(
         "/system/dict-data",
         (elysia) => elysia.get("/page", () => []),
         [{ method: "GET", path: "/system/dict-data/page" }],
@@ -408,7 +408,7 @@ describe("鉴权与请求体解析的次序", () => {
 
   test("处理器完全不碰请求体流，鉴权可先于一切", async () => {
     let rawSeen: string | undefined
-    const app = defineRouteApp("/system/dept", (elysia) =>
+    const app = defineHttpPlugin("/system/dept", (elysia) =>
       elysia.put("/create", ({ rawBody }) => {
         requirePrincipalOf({ principal: null })
         rawSeen = rawBody
@@ -431,7 +431,7 @@ describe("鉴权与请求体解析的次序", () => {
   })
 
   test("有主体时拿到原字节，且它能按任一条判据解析", async () => {
-    const app = defineRouteApp("/system/dept", (elysia) =>
+    const app = defineHttpPlugin("/system/dept", (elysia) =>
       elysia.put("/create", ({ rawBody, request }) => {
         const principal = requirePrincipalOf({ principal: { userId: 7 } })
         return {
@@ -454,7 +454,7 @@ describe("鉴权与请求体解析的次序", () => {
   })
 
   test("坏 JSON + 无令牌只可能是 401：坏体不再被提前解析成 400", async () => {
-    const app = defineRouteApp("/system/dept", (elysia) =>
+    const app = defineHttpPlugin("/system/dept", (elysia) =>
       elysia.put("/create", ({ rawBody }) => {
         requirePrincipalOf({ principal: null })
         return { rawBody }
@@ -485,7 +485,7 @@ describe("业务码错误穿透 Elysia", () => {
   }
 
   test("带业务码标记的错误被还原成同码同文案，且不带 kind/status", async () => {
-    const app = defineRouteApp("/system/role", (elysia) =>
+    const app = defineHttpPlugin("/system/role", (elysia) =>
       elysia.put("/update", () => {
         throw businessError(1002002005, "超级管理员角色不允许修改")
       }),
@@ -512,7 +512,7 @@ describe("业务码错误穿透 Elysia", () => {
 
   test("业务码先于平台错误判定（同一对象上两者不会同时存在，但顺序必须固定）", async () => {
     // 平台错误没有业务码标记 → 走平台分支
-    const app = defineRouteApp("/system/role", (elysia) =>
+    const app = defineHttpPlugin("/system/role", (elysia) =>
       elysia.get("/x", () => {
         throw platformError("validation", "请求参数 id 不能为空")
       }),
@@ -530,7 +530,7 @@ describe("业务码错误穿透 Elysia", () => {
   test("碰巧带 `code` 字段的普通错误不会被当成业务码", async () => {
     // `pg` 的 `error.code = '23505'` 是 SQLSTATE，按字段判会把它塞进 `body.code`
     // 变成 `23505` —— 一个数据库错误变成了业务码。所以标记只用符号。
-    const app = defineRouteApp("/system/role", (elysia) =>
+    const app = defineHttpPlugin("/system/role", (elysia) =>
       elysia.get("/x", () => {
         throw Object.assign(new Error("duplicate key"), { code: "23505" })
       }),
@@ -554,8 +554,8 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
    * 关键在于两个开关**分开**用：`upload` 只 `rawBody`（回 JSON 信封）、
    * `content` 只 `rawResponse`（回字节）。合成一个开关的后果是上传响应丢掉信封。
    */
-  function fileModule(): RouteApp {
-    return defineRouteApp("/infra/file", (elysia) =>
+  function fileModule(): HttpPlugin {
+    return defineHttpPlugin("/infra/file", (elysia) =>
       elysia
         .post("/upload", async ({ rawBytes, request }) => {
           if (rawBytes === undefined) throw platformError("validation", "没有原始字节")
@@ -626,7 +626,7 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
   test("未声明 rawBody 的路上 rawBytes 是 undefined（不是空数组）", async () => {
     // 空数组与 undefined 的区别是有意义的：前者会让「忘了声明」静默变成
     // 「客户端上传了一个 0 字节文件」，报错晚到三步之外的「文件内容不能为空」。
-    const app = defineRouteApp("/infra/file", (elysia) =>
+    const app = defineHttpPlugin("/infra/file", (elysia) =>
       elysia.post("/plain", ({ rawBytes, rawBody }) => ({ hasBytes: rawBytes !== undefined, rawBody })),
     )
     const payload = await call(app, "/infra/file/plain", { method: "POST", body: "hello" })
@@ -654,7 +654,7 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
     // 所以断言必须看**字节**。只看 `isRawRouteResponse(result)` 的用例在这里全绿，
     // 客户端拿到的却是 `{}`（`/iot/*/assembly/thing/properties/{key}` 就是这么
     // 静默走样了一整轮）。
-    const app = defineRouteApp("/infra/file", (elysia) =>
+    const app = defineHttpPlugin("/infra/file", (elysia) =>
       elysia
         .get("/wrapped", () => rawRouteResponse(new Response("plain-wrapped", {
           status: 200,
@@ -734,10 +734,10 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
     //
     // 所以断言的不是「第一块读到了什么」，而是**第二块仍然拿到原字节**。
     const { body, contentType } = multipartBody()
-    const assembly = defineRouteApp("/iot/product", (elysia) =>
+    const assembly = defineHttpPlugin("/iot/product", (elysia) =>
       elysia.get("/assembly/tree", () => []),
     )
-    const assets = defineRouteApp("/iot/product", (elysia) =>
+    const assets = defineHttpPlugin("/iot/product", (elysia) =>
       elysia.post("/import", ({ rawBytes }) => ({
         size: rawBytes === undefined ? -1 : rawBytes.length,
         head: rawBytes === undefined ? [] : [...rawBytes.slice(0, 4)],
@@ -764,7 +764,7 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
     // 不等价的症状很具体 —— `receiveTextBody()` 的「请求体缺失 / 格式非法」会对
     // 同一个请求改变判据（`fatal: true` 会抛错、`ignoreBOM: true` 会让带 BOM 的
     // JSON 解析失败），而那种改动的表现是「某条老接口换了文案」。
-    const app = defineRouteApp("/iot/device", (elysia) =>
+    const app = defineHttpPlugin("/iot/device", (elysia) =>
       elysia.post("/create", ({ rawBody }) => ({ rawBody })),
     )
     const bytes = new Uint8Array([
@@ -818,16 +818,21 @@ describe("字节通道（detail.rawBody / detail.rawResponse）", () => {
  *
  * 这里钉住五件事：
  * 1. 多条基址**真的**都进了 `routeAppsOf` 的结果（不是只有 `routeKey` 那条）；
- * 2. `routeKey` 只作诊断标识 —— 它不必是任何一条 `RouteApp` 的基址；
+ * 2. `routeKey` 只作诊断标识 —— 它不必是任何一条 `HttpPlugin` 的基址；
  * 3. `routeApp` 与 `routeApps` 同时声明时取并集，`routeApp` 在前；
- * 4. 同一个 `RouteApp` 实例声明两次不会被判成「自己和自己冲突」；
+ * 4. 同一个 `HttpPlugin` 实例声明两次不会被判成「自己和自己冲突」；
  * 5. 端点冲突判据在**跨 Controller** 时仍然响亮失败，且文案点名两个类。
  */
+
+function routeKeyOf(app: { readonly routeKey?: string } | object): string {
+  return "routeKey" in app && typeof app.routeKey === "string" ? app.routeKey : ""
+}
+
 describe("一个 Controller 贡献多条基址", () => {
   test("全部基址都装载，且 routeKey 只作诊断标识", () => {
     const apps = [
-      defineRouteApp("/crud/a", (app) => app.get("/page", () => ({ list: [], total: "0" }))),
-      defineRouteApp("/crud/b", (app) => app.get("/page", () => ({ list: [], total: "0" }))),
+      defineHttpPlugin("/crud/a", (app) => app.get("/page", () => ({ list: [], total: "0" }))),
+      defineHttpPlugin("/crud/b", (app) => app.get("/page", () => ({ list: [], total: "0" }))),
     ]
     class MultiController extends ApiController {
       override readonly routeKey = "/crud"
@@ -836,7 +841,7 @@ describe("一个 Controller 贡献多条基址", () => {
       override readonly routeApps = apps
     }
     const loaded = routeAppsOf([new MultiController()])
-    expect(loaded.map((app) => app.routeKey)).toEqual(["/crud/a", "/crud/b"])
+    expect(loaded.map((app) => routeKeyOf(app))).toEqual(["/crud/a", "/crud/b"])
     expect(loaded.map((app) => app.routes.map((route) => route.path))).toEqual([
       ["/crud/a/page"],
       ["/crud/b/page"],
@@ -844,36 +849,36 @@ describe("一个 Controller 贡献多条基址", () => {
   })
 
   test("routeApp 与 routeApps 同时声明时取并集，routeApp 在前", () => {
-    const single = defineRouteApp("/crud/c", (app) => app.get("/page", () => null))
-    const apps = [defineRouteApp("/crud/a", (app) => app.get("/page", () => null))]
+    const single = defineHttpPlugin("/crud/c", (app) => app.get("/page", () => null))
+    const apps = [defineHttpPlugin("/crud/a", (app) => app.get("/page", () => null))]
     class BothController extends ApiController {
       override readonly routeKey = "/crud"
       override readonly routeApp = single
       override readonly routeApps = apps
     }
-    expect(routeAppsOf([new BothController()]).map((app) => app.routeKey)).toEqual(["/crud/c", "/crud/a"])
+    expect(routeAppsOf([new BothController()]).map((app) => routeKeyOf(app))).toEqual(["/crud/c", "/crud/a"])
   })
 
-  test("同一条 RouteApp 实例声明两次不会被判成「自己和自己冲突」", () => {
-    const only = defineRouteApp("/crud/a", (app) => app.get("/page", () => null))
+  test("同一条 HttpPlugin 实例声明两次不会被判成「自己和自己冲突」", () => {
+    const only = defineHttpPlugin("/crud/a", (app) => app.get("/page", () => null))
     class DupController extends ApiController {
       override readonly routeKey = "/crud"
       override readonly routeApp = only
       override readonly routeApps = [only]
     }
-    expect(routeAppsOf([new DupController()]).map((app) => app.routeKey)).toEqual(["/crud/a"])
+    expect(routeAppsOf([new DupController()]).map((app) => routeKeyOf(app))).toEqual(["/crud/a"])
   })
 
   test("跨 Controller 的端点冲突仍然响亮失败，并点名两个类", () => {
     class First extends ApiController {
       override readonly routeKey = "/crud"
       override readonly routeApp = undefined
-      override readonly routeApps = [defineRouteApp("/crud/a", (app) => app.get("/page", () => null))]
+      override readonly routeApps = [defineHttpPlugin("/crud/a", (app) => app.get("/page", () => null))]
     }
     class Second extends ApiController {
       override readonly routeKey = "/crud"
       override readonly routeApp = undefined
-      override readonly routeApps = [defineRouteApp("/crud/a", (app) => app.get("/page", () => null))]
+      override readonly routeApps = [defineHttpPlugin("/crud/a", (app) => app.get("/page", () => null))]
     }
     expect(() => routeAppsOf([new First(), new Second()])).toThrow(/GET \/crud\/a\/page/)
     expect(() => routeAppsOf([new First(), new Second()])).toThrow(/First 与 Second/)
@@ -917,9 +922,9 @@ describe("ApiController.routeApp 不能是带初始值的字段（会遮住子�
     // 运行期拿到基类的 `undefined`。
     class GetterController extends ApiController {
       override readonly routeKey = "/crud"
-      private mounted?: ReturnType<typeof defineRouteApp>
-      get routeApp(): ReturnType<typeof defineRouteApp> | undefined {
-        this.mounted ??= defineRouteApp("/crud", (app) => app.get("/page", () => null))
+      private mounted?: ReturnType<typeof defineHttpPlugin>
+      get routeApp(): ReturnType<typeof defineHttpPlugin> | undefined {
+        this.mounted ??= defineHttpPlugin("/crud", (app) => app.get("/page", () => null))
         return this.mounted
       }
     }
@@ -935,7 +940,7 @@ describe("ApiController.routeApp 不能是带初始值的字段（会遮住子�
   test("字段写法仍然可用，且「本次不贡献」只靠值，不靠自有属性的有无", () => {
     class FieldController extends ApiController {
       override readonly routeKey = "/crud"
-      override readonly routeApp = defineRouteApp("/crud", (app) => app.get("/page", () => null))
+      override readonly routeApp = defineHttpPlugin("/crud", (app) => app.get("/page", () => null))
     }
     expect(new FieldController().routeApp?.routes).toHaveLength(1)
     // 字段写法**应该**有自有属性：那是子类自己的声明，不是基类强加的。
@@ -947,7 +952,7 @@ describe("ApiController.routeApp 不能是带初始值的字段（会遮住子�
  * 数字保真要**穿过适配器**才算成立。
  *
  * 这一条是本轮踩到的真缺陷：处理器里 `parseJsonPreservingNumbers()` 把数字包成
- * `JSON.rawJSON` 标记，Elysia 写出的正文是对的；但 `RouteApp.handle` 把那段正文
+ * `JSON.rawJSON` 标记，Elysia 写出的正文是对的；但 `HttpPlugin.handle` 把那段正文
  * 读回来时会**再解析一次**（为了信封与错误标记），朴素 `JSON.parse` 在那一步把标记
  * 变成普通 `number` —— 19 位整数于是回到 `9223372036854776000`。
  *
@@ -956,7 +961,7 @@ describe("ApiController.routeApp 不能是带初始值的字段（会遮住子�
  */
 describe("数字保真穿过适配器", () => {
   test("19 位整数与 `20.0` 经 handle() 出来仍是原文（不被重新解析舍掉）", async () => {
-    const app = defineRouteApp("/probe", (elysia) =>
+    const app = defineHttpPlugin("/probe", (elysia) =>
       elysia.get("/numbers", () => ({
         big: parseJsonPreservingNumbers("9223372036854775807"),
         float: parseJsonPreservingNumbers("20.0"),
@@ -973,7 +978,7 @@ describe("数字保真穿过适配器", () => {
     // 回归点：`errorPayloadOfPayload()` 用 `typeof status === 'number'` 判形状。
     // 保真解析会把 `404` 变成 `{rawJSON:"404"}`，直接判就会漏 —— 症状是**错误体被
     // 当成普通返回**，客户端拿到 HTTP 200 里塞着一条错误信息。
-    const app = defineRouteApp("/probe", (elysia) =>
+    const app = defineHttpPlugin("/probe", (elysia) =>
       elysia.get("/boom", () => {
         throw Object.assign(new Error("请求资源不存在"), { status: 404, kind: "notFound" })
       }),

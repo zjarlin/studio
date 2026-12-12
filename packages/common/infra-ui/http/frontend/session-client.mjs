@@ -1,3 +1,4 @@
+import { treaty } from '@elysiajs/eden'
 import { parseRequest } from './session-request.mjs'
 // 租户头名从平台线协议取，不在这里写字面量：入站侧（`system-auth` 的 `parseTenantHeaders`）
 // 读的是同一个符号。两边各写一遍的症状是**所有人静默落到默认租户** —— 请求 200，
@@ -162,7 +163,10 @@ export function createRequestClient({
       headers.set(VISIT_TENANT_HEADER, String(visitTenantId))
     }
     let body
-    if (!['GET', 'HEAD'].includes(method) && options.data != null) {
+    if (typeof options.rawBody === 'string') {
+      body = options.rawBody
+      if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    } else if (!['GET', 'HEAD'].includes(method) && options.data != null) {
       if (options.data instanceof FormData) {
         body = options.data
         headers.delete('Content-Type')
@@ -248,7 +252,17 @@ export function createRequestClient({
       return payload
     }
     if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
-      throw new Error('API 响应缺少业务状态码 code。')
+      // 官方 Elysia 成功响应就是业务 JSON，不再要求 {code,data,msg}。
+      if (response.status >= 200 && response.status < 300) {
+        return kind === 'upload' ? { code: 0, data: payload } : payload
+      }
+      const message = payload && typeof payload === 'object'
+        ? (payload.message || payload.msg || `API 请求失败（HTTP ${response.status}）。`)
+        : `API 请求失败（HTTP ${response.status}）。`
+      throw Object.assign(new Error(String(message)), {
+        status: response.status,
+        ...(payload && typeof payload === 'object' && payload.code !== undefined ? { code: payload.code } : {})
+      })
     }
     if (!isSuccessCode(payload.code)) {
       if (Number(payload.code) === 401 && !retried) {
@@ -339,14 +353,123 @@ export function createRequestClient({
 
   const request = (method, options, kind) => decode(method, options, kind)
 
+  /**
+   * JSON 业务调用走 Eden Treaty。
+   *
+   * 路径、方法和查询串由 treaty 拼出来；鉴权、租户头和 401 刷新仍只经过 `send`，
+   * 不另写一套。下载、上传和原始信封不进这条通道。
+   */
+  const eden = treaty('http://eden.local', {
+    fetcher: async (url, init) => {
+      const parsed = new URL(url)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      try {
+        const response = await send(method, {
+          url: `${parsed.pathname}${parsed.search}`,
+          rawBody: typeof init?.body === 'string' ? init.body : undefined,
+          headers: init?.headers,
+          signal: init?.signal
+        }, false, true)
+        // 用字节交回，避免 Eden 自己 JSON.parse 把超安全整数舍掉。
+        return new Response(await response.arrayBuffer(), {
+          status: response.status,
+          headers: { 'content-type': 'application/octet-stream' }
+        })
+      } catch (error) {
+        const status = Number(error?.status) || 500
+        return Response.json({
+          message: error instanceof Error ? error.message : '请求失败',
+          code: error?.code
+        }, { status })
+      }
+    }
+  })
+
+  const edenJson = async (method, options, retried = false) => {
+    if (servedByDemo(options)) return decode(method, options)
+    const { path, params } = parseRequest(options)
+    const node = path.split('/').filter(Boolean).reduce((current, part) => current[part], eden)
+    const verb = method.toLowerCase()
+    if (typeof node?.[verb] !== 'function') {
+      throw new Error(`Eden 没有 ${method} ${path}`)
+    }
+    const body = options.data == null
+      ? undefined
+      : typeof options.data === 'string'
+        ? options.data
+        : stringifyJsonPreservingIntegers(options.data)
+    let result
+    try {
+      result = method === 'GET' || method === 'DELETE'
+        ? await node[verb]({ query: params })
+        : body === undefined
+          ? await node[verb]()
+          : await node[verb](body)
+    } catch (error) {
+      const decoded = decodeEdenValue(error?.value)
+      const code = decoded?.code ?? error?.code
+      throw Object.assign(new Error(edenMessage(decoded ?? error)), {
+        status: error?.status ?? decoded?.status,
+        ...(code === undefined ? {} : { code })
+      })
+    }
+    if (result?.error != null) {
+      throw Object.assign(new Error(edenMessage(result.error)), {
+        status: result.status ?? result.error?.status,
+        code: result.error?.value?.code ?? result.error?.code
+      })
+    }
+    const data = decodeEdenValue(result?.data)
+    if (data && typeof data === 'object' && Object.hasOwn(data, 'code')) {
+      if (isSuccessCode(data.code)) return data.data
+      if (Number(data.code) === 401 && !retried && (await refreshOnce())) {
+        return edenJson(method, options, true)
+      }
+      if (Number(data.code) === 403 && !retried && tenantDrifted(session())) {
+        const refreshed = await refreshOnce()
+        if (refreshed) {
+          if (!tenantDrifted(session())) return edenJson(method, options, true)
+          throw Object.assign(new Error(data.msg || data.message || `API 业务错误：${data.code}`), {
+            code: data.code,
+            tenantDrift: true
+          })
+        }
+      }
+      throw Object.assign(new Error(data.msg || data.message || `API 业务错误：${data.code}`), {
+        code: data.code
+      })
+    }
+    return data
+  }
+
   return {
-    get: (options) => request('GET', options),
-    post: (options) => request('POST', options),
+    get: (options) => edenJson('GET', options),
+    post: (options) => edenJson('POST', options),
     postOriginal: (options) => request('POST', options, 'original'),
-    put: (options) => request('PUT', options),
-    delete: (options) => request('DELETE', options),
+    put: (options) => edenJson('PUT', options),
+    delete: (options) => edenJson('DELETE', options),
     download: (options) => request('GET', options, 'download'),
     upload: (options) => request('POST', options, 'upload'),
     raw: (options) => rawRequest(options)
   }
+}
+
+
+function decodeEdenValue(value) {
+  if (value instanceof ArrayBuffer) {
+    const text = new TextDecoder().decode(value)
+    if (text.length === 0) return null
+    return parseJsonPreservingIntegers(text)
+  }
+  return value
+}
+
+function edenMessage(error) {
+  const value = error?.value instanceof ArrayBuffer ? decodeEdenValue(error.value) : (error?.value ?? error)
+  if (value && typeof value === 'object') {
+    if (typeof value.msg === 'string' && value.msg !== '') return value.msg
+    if (typeof value.message === 'string' && value.message !== '') return value.message
+  }
+  if (typeof value === 'string' && value !== '') return value
+  return '请求失败'
 }

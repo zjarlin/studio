@@ -2,8 +2,8 @@
  * 装配工作台（`/iot/{device,product}/assembly`）的旧协议路由。
  *
  * Kotlin 侧由 `IotAssemblyController.install(parent, kind)` 挂在两个既有聚合
- * 控制器之下，所以这里登记两个 `RouteApp`，`routeKey` 与 `AssetController` 的
- * `/iot/device` / `/iot/product` **相同** —— `LegacyHttpApplication` 会把同一
+ * 控制器之下，所以这里登记两个 `AnyElysia`，`routeKey` 与 `AssetController` 的
+ * `/iot/device` / `/iot/product` **相同** —— `官方 Elysia App` 会把同一
  * 前缀下的多个模块按最长前缀逐个分发，子路径互不重叠即可共存。
  *
  * 覆盖的端点：
@@ -33,7 +33,7 @@
  * —— 与 `system-message` 的别名 Controller 同一形态。这样 `routeAppsOf()` 的
  * 端点冲突检测看到的仍是「每条 (方法,路径) 只有一个声明者」。
  */
-import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt, parseJsonWithNumberSources, type NumberSources } from '@zjarlin/json-kit/shared'
@@ -52,8 +52,7 @@ import type {
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
 import { businessError, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
-import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
-import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
+import { DriverHostPort } from '@zjarlin/iot-driver-ui/shared'
 import {
   ASSEMBLY_BODY_SHAPE_ERROR,
   assemblyBodyShapeError,
@@ -170,7 +169,7 @@ const DEVICE_ONLY: ReadonlySet<AssemblyOperation> = new Set<AssemblyOperation>([
 ])
 
 /**
- * 一条装配端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。
+ * 一条装配端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。
  *
  * 产品链上只能对设备执行的那六条（{@link DEVICE_ONLY}）在标题末尾带 `（仅设备）`：
  * 同一份动作词表喂两条链，产品版必须自己说明它为什么打不通，否则接口库里就是
@@ -187,8 +186,8 @@ function assemblyDetailOf(kind: 'device' | 'product', operation: AssemblyOperati
 
 @Single()
 export class AssemblyRoutes {
-  readonly deviceRouteApp: RouteApp<HttpContext>
-  readonly productRouteApp: RouteApp<HttpContext>
+  readonly deviceHttpPlugin: AnyElysia
+  readonly productHttpPlugin: AnyElysia
 
   constructor(
     @inject(AssemblyViewService) private readonly views: AssemblyViewService,
@@ -198,14 +197,14 @@ export class AssemblyRoutes {
     @inject(AssemblyWriteService) private readonly write: AssemblyWriteService,
     @inject(OperationExecutionService) private readonly operations: OperationExecutionService,
     @inject(ThingDescriptionService) private readonly descriptions: ThingDescriptionService,
-    @inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>,
+    @inject(DriverHostPort) private readonly driverHost: DriverHostPort,
   ) {
-    this.deviceRouteApp = this.define('device', DEVICE_ROUTE_KEY)
-    this.productRouteApp = this.define('product', PRODUCT_ROUTE_KEY)
+    this.deviceHttpPlugin = this.define('device', DEVICE_ROUTE_KEY)
+    this.productHttpPlugin = this.define('product', PRODUCT_ROUTE_KEY)
   }
 
-  private define(kind: 'device' | 'product', routeKey: string): RouteApp<HttpContext> {
-    return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
+  private define(kind: 'device' | 'product', routeKey: string): AnyElysia {
+    return createRoutePlugin<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/assembly', ({ request, context }) => {
         return this.views.view(kind, assemblyOwnerText(request), visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'VIEW') })
@@ -272,7 +271,7 @@ export class AssemblyRoutes {
         // 与组件库 `/iot/component/protocols` 同源：静态内置 + 已启用的运行期驱动。
         // 只读落库的声明快照，不执行作者源码；否则用户启用了自定义协议，装配页
         // 仍然只能看到内置协议，保存期却按动态目录放行，两页面的判据会分叉。
-        return { drivers: await visibleDriverDirectoryForRequest(this.db) }
+        return { drivers: await this.driverHost.visibleDrivers() }
       }, { detail: assemblyDetailOf(kind, 'CAPABILITIES') })
       // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
       .get('/assembly/connections', ({ context }) => {
@@ -538,22 +537,22 @@ export class AssemblyRoutes {
 @Single(ApiController)
 export class AssemblyDeviceController extends ApiController {
   readonly routeKey = DEVICE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(AssemblyRoutes) routes: AssemblyRoutes) {
     super()
-    this.routeApp = routes.deviceRouteApp
+    this.routeApp = routes.deviceHttpPlugin
   }
 }
 
 @Single(ApiController)
 export class AssemblyProductController extends ApiController {
   readonly routeKey = PRODUCT_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(AssemblyRoutes) routes: AssemblyRoutes) {
     super()
-    this.routeApp = routes.productRouteApp
+    this.routeApp = routes.productHttpPlugin
   }
 }
 

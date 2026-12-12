@@ -1,7 +1,7 @@
 /**
  * 组态装配壳的 HTTP 默认实现。
  *
- * 传输层从容器取（`HOST_REQUEST_CLIENT`），不 import `@zjarlin/http` 单例：
+ * 传输层从容器取（`EDEN_CLIENT`），不 import `@zjarlin/http` 单例：
  * 应用壳与独立预览是两个宿主，各自绑一份请求客户端；页面因此完全不用知道
  * 请求是 axios、fetch 还是内存桩。
  *
@@ -13,14 +13,14 @@
  * 它们共用一个前缀，但失败时的用户可见后果不同，所以不合并。
  */
 import type { FlowDocument } from '@scada-kernel/flow/flow-graph.mjs'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
 import type {
     ArchivedFlow,
     FlowApi,
     FlowAsset,
     FlowSummary
 } from '@zjarlin/scada-flow/types'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
     ScadaDeviceWorkspaceService,
     ScadaFlowService,
@@ -44,7 +44,7 @@ const assemblyBase = (deviceId: string) => `/iot/device/assembly?id=${encodeURIC
 
 @Single(ScadaWorkspaceService)
 export class HttpScadaWorkspaceService extends ScadaWorkspaceService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -85,7 +85,7 @@ export class HttpScadaWorkspaceService extends ScadaWorkspaceService {
 
 @Single(ScadaDeviceWorkspaceService)
 export class HttpScadaDeviceWorkspaceService extends ScadaDeviceWorkspaceService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -165,7 +165,7 @@ export class HttpScadaDeviceWorkspaceService extends ScadaDeviceWorkspaceService
 
 @Single(ScadaFlowService)
 export class HttpScadaFlowService extends ScadaFlowService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -231,7 +231,7 @@ export class HttpScadaFlowService extends ScadaFlowService {
 
 @Single(ScadaWorkshopService)
 export class HttpScadaWorkshopService extends ScadaWorkshopService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 

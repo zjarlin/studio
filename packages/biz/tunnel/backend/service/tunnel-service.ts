@@ -18,11 +18,12 @@ import type {
   TunnelQuery,
   TunnelRelayStatus,
 } from '../../shared/models.ts'
+import { TUNNEL_READ_PERMISSION } from '../../shared/settings.ts'
 import { TunnelEngineClient } from './engine-client.ts'
 import { engineConfigFromEnv } from './engine-config.ts'
 
-/** 读隧道登记表的权限码。 */
-export const TUNNEL_READ_PERMISSION = 'infra:tunnel:read'
+/** 权限码的唯一真源在 `shared/settings.ts`；这里转出保持后端出口兼容。 */
+export { TUNNEL_READ_PERMISSION }
 
 /**
  * 判据复用 `system-dbx` 的 `grantedOf`：那条函数已经是「精确码 / `*:*` / `*:*:*` /

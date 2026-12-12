@@ -749,7 +749,7 @@ describe('六条路由的参数接线', () => {
         headers: { 'content-type': 'application/json' },
       }),
     })
-    return routes.deviceRouteApp.handle({
+    return routes.deviceHttpPlugin.handle({
       request,
       path: new URL(request.url).pathname,
       query: new URL(request.url).searchParams,
@@ -905,7 +905,7 @@ describe('六条路由的参数接线', () => {
   test('六条只在设备链上，产品链与分类链没有', async () => {
     const { routes } = await harness()
     const suffixes = ['/topology', '/treeWithDevice', '/topology-node', '/fast-node']
-    for (const app of [routes.productRouteApp, routes.productCategoryRouteApp, routes.deviceCategoryRouteApp]) {
+    for (const app of [routes.productHttpPlugin, routes.productCategoryHttpPlugin, routes.deviceCategoryHttpPlugin]) {
       expect(app.routes.filter((route) => suffixes.some((suffix) => route.path.endsWith(suffix)))).toEqual([])
     }
   })

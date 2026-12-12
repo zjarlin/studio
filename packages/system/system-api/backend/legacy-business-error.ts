@@ -20,7 +20,7 @@
  * 往里加一个「任意码」的 kind 会让 `kind → status` 的穷尽映射失去意义，
  * 而且这些码只在旧 `/admin-api/**` 协议里有意义 —— 它们不是平台语义。
  * 所以业务码只活在适配层：{@link LegacyBusinessError} 由
- * `LegacyHttpApplication.errorResponse()` 单独分支处理。
+ * `官方 Elysia App.errorResponse()` 单独分支处理。
  *
  * ## 为什么不用 `Error` + 自定义字段
  *

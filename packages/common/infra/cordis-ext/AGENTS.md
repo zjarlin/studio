@@ -13,7 +13,7 @@
 
 ## 真实依赖入口
 
-- `.` 与 `./backend` 都指向 `backend/index.ts`，导出 `InversifyBackend` 与后端装饰器；`./frontend` 是 UI 半边入口，导出 `InversifyUi`、编译期插件与 `createDecoratedContainer`；`./frontend/vue` 是 resolver 入口；`./frontend/vue-app` 是 Vue 应用生命周期入口。两个桥接子类共用 `backend/bridge.ts` 的同一份容器实现，不要复制第二套。
+- `.` 与 `./backend` 都指向 `backend/index.ts`，导出 `InversifyBackend` 与后端装饰器；`./shared` 是**不含宿主桥接**的共享入口，只转出 `Single` / `inject` / token 等装饰器与类型，供功能包 `shared/api.ts` 使用；`./frontend` 是 UI 半边入口，导出 `InversifyUi`、编译期插件与 `createDecoratedContainer`；`./frontend/vue` 是 resolver 入口；`./frontend/vue-app` 是 Vue 应用生命周期入口。两个桥接子类共用 `backend/bridge.ts` 的同一份容器实现，不要复制第二套。
 - 运行时依赖是 `@deepseek-ai/cordis`、`inversify`、`@inversifyjs/binding-decorators` 和 `reflect-metadata`。
 - 包内已经导入 `reflect-metadata`；宿主不需要重复初始化，但仍应保持装饰器相关 tsconfig 选项开启。
 

@@ -18,8 +18,7 @@
  * ## 为什么放在 `iot-device` 而不是 `iot-alert`
  *
  * 事件表与它的实体描述符属于本包；规则包刻意不依赖本包，只按字段形状声明
- * `RuleObservedEvent`。本包 `devDependencies` 已带 `sql.js`，规则包的测试不因此
- * 多出一条对采集包的运行期依赖。
+ * `RuleObservedEvent`。夹具通过 tgm-ext 打开独立的内存 SQLite。
  */
 import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
@@ -31,8 +30,9 @@ import {
   splitModelsOfDescriptors,
   type ModelDescriptor,
 } from '@zjarlin/tgm-ext/backend'
-import type { RuleEventDispatchResult, RuleObservedEvent } from '../../../iot-alert/backend/service/rule-event-dispatcher.ts'
+import { RuleEventDispatcher, type RuleEventDispatchResult, type RuleObservedEvent } from '../../../iot-alert/backend/service/rule-event-dispatcher.ts'
 import { RuleEventReplayScanner } from '../../../iot-alert/backend/service/rule-event-replay.ts'
+import { RuleStore } from '../../../iot-alert/backend/service/rule-store.ts'
 import { IotObservedEvent } from '../assembly-entities.ts'
 
 /**
@@ -56,6 +56,7 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
   configuration_revision TEXT NOT NULL,
   interaction_key TEXT NOT NULL,
   source TEXT NOT NULL,
+  source_channel TEXT,
   source_time TIMESTAMP,
   received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
   data TEXT,
@@ -78,16 +79,16 @@ class RecordingDispatcher {
 
 interface Fixture {
   readonly db: Db
-  readonly raw: initSqlJs.Database
+  readonly raw: ReturnType<typeof createMemoryDatabase>
   readonly dispose: () => Promise<void>
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const raw = createMemoryDatabase().native
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
-    options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
+    options: { sqlJsDatabase: raw.native, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb
   const { models } = splitModelsOfDescriptors(DESCRIPTORS)
@@ -99,6 +100,7 @@ async function openDatabase(): Promise<Fixture> {
     raw,
     dispose: async () => {
       await fiber.dispose()
+      raw.close()
     },
   }
 }
@@ -120,22 +122,46 @@ function seed(fixture: Fixture): void {
   fixture.raw.run(
     `INSERT INTO iot_observed_event(
        id, device_node_id, tenant_id, configuration_revision,
-       interaction_key, source, source_time, received_at, data, rule_dispatched_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-    [EVENT_ID, NODE_ID, TENANT_ID, '5', 'alarm', 'opcua', SOURCE_TIME, RECEIVED_AT,
+       interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    [EVENT_ID, NODE_ID, TENANT_ID, '5', 'alarm', 'MQTT', 'plant/pump-1/alarm', SOURCE_TIME, RECEIVED_AT,
       '{"Severity":500,"Message":"泵过载"}'],
   )
   // 第二条：源时间缺席、载荷是标量，且落库时间就在回看窗口内。
   fixture.raw.run(
     `INSERT INTO iot_observed_event(
        id, device_node_id, tenant_id, configuration_revision,
-       interaction_key, source, source_time, received_at, data, rule_dispatched_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-    ['9007199254740994', NODE_ID, null, '5', 'highPressure', 'POLLING', null, Date.now() - 30_000, '30'],
+       interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    ['9007199254740994', NODE_ID, null, '5', 'highPressure', 'POLLING', null, null, Date.now() - 30_000, '30'],
   )
 }
 
-describe('已提交事件补扫（真 sql.js）', () => {
+describe('已提交事件补扫（内存 SQLite）', () => {
+  test('实时零命中写回完成时间，重启后的扫描只读剩余事件', async () => {
+    const fixture = await openDatabase()
+    try {
+      seed(fixture)
+      const store = new RuleStore(fixture.db)
+      const live = new RuleEventDispatcher({
+        activeVersions: async () => [],
+        markObservedEventDispatched: store.markObservedEventDispatched.bind(store),
+      } as never, {} as never)
+      const result = await live.dispatchObserved({
+        eventId: EVENT_ID, nodeId: NODE_ID, deviceId: '', tenantId: TENANT_ID,
+        key: 'alarm', source: 'MQTT', sourceChannel: 'plant/pump-1/alarm',
+        sourceTimeMillis: SOURCE_TIME, receivedAtMillis: RECEIVED_AT, data: {},
+      })
+      expect(result).toEqual({ scanned: 0, executed: 0, failed: 0 })
+      const recorded = new RecordingDispatcher()
+      const scanner = new RuleEventReplayScanner(fixture.db, recorded as never)
+      await scanner.tick({ lookbackMillis: 60_000, batchSize: 10 })
+      expect(recorded.batches.flat().map((event) => event.eventId)).toEqual(['9007199254740994'])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
   test('真实描述符投影：19 位编号保持文本，毫秒时间不经 Date.parse 归零', async () => {
     const fixture = await openDatabase()
     try {
@@ -156,7 +182,8 @@ describe('已提交事件补扫（真 sql.js）', () => {
         deviceId: '',
         tenantId: TENANT_ID,
         key: 'alarm',
-        source: 'opcua',
+        source: 'MQTT',
+        sourceChannel: 'plant/pump-1/alarm',
         sourceTimeMillis: SOURCE_TIME,
         receivedAtMillis: RECEIVED_AT,
         data: { Severity: 500, Message: '泵过载' },
@@ -164,6 +191,7 @@ describe('已提交事件补扫（真 sql.js）', () => {
       expect(second?.eventId).toBe('9007199254740994')
       expect(second?.tenantId).toBeNull()
       expect(second?.sourceTimeMillis).toBeNull()
+      expect(second).not.toHaveProperty('sourceChannel')
       // 这条的 receivedAt 是 `Date.now()`，只断言它是一个可用的毫秒值；修前会
       // 因文本解析失败退回 0，表现为「补扫看到的事件发生在 1970 年」。
       expect(second?.receivedAtMillis).toBeGreaterThan(0)
@@ -256,9 +284,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, null, Date.now(), `{"id":${id}}`],
         )
       }
       class TailRecoversDispatcher {
@@ -315,9 +343,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, null, Date.now(), `{"id":${id}}`],
         )
       }
       const dispatcher = new RecordingDispatcher()
@@ -329,18 +357,18 @@ describe('已提交事件补扫（真 sql.js）', () => {
       fixture.raw.run(
         `INSERT INTO iot_observed_event(
            id, device_node_id, tenant_id, configuration_revision,
-           interaction_key, source, source_time, received_at, data, rule_dispatched_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-        ['5', '3001', null, '5', 'late-commit', 'opcua', null, Date.now(), '{"late":true}'],
+           interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        ['5', '3001', null, '5', 'late-commit', 'opcua', null, null, Date.now(), '{"late":true}'],
       )
       for (let index = 0; index < 20; index += 1) {
         await scanner.tick(options)
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [String(200 + index), '3001', null, '5', `continuous-${index}`, 'opcua', null,
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [String(200 + index), '3001', null, '5', `continuous-${index}`, 'opcua', null, null,
             Date.now(), `{"id":${200 + index}}`],
         )
       }
@@ -360,9 +388,9 @@ describe('已提交事件补扫（真 sql.js）', () => {
         fixture.raw.run(
           `INSERT INTO iot_observed_event(
              id, device_node_id, tenant_id, configuration_revision,
-             interaction_key, source, source_time, received_at, data, rule_dispatched_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, Date.now(), `{"id":${id}}`],
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `alarm-${id}`, 'opcua', null, null, Date.now(), `{"id":${id}}`],
         )
       }
       class FirstAlwaysFailsDispatcher {

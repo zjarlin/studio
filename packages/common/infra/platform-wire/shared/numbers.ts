@@ -9,7 +9,7 @@
  * | 段 | 谁做 | 丢什么 |
  * | --- | --- | --- |
  * | 处理器 → Elysia | `JSON.stringify` 写正文 | 若值只是 JS `number`，19 位整数早被舍 |
- * | Elysia → 适配器 | `RouteApp.handle` 的 `parseJson(text)` 再解析一遍 | `rawJSON` 标记若有，就在这里丢 |
+ * | Elysia → 适配器 | `Elysia 分发` 的 `parseJson(text)` 再解析一遍 | `rawJSON` 标记若有，就在这里丢 |
  * | 适配器 → 客户端 | `jsonResponse()` 再 `JSON.stringify` 一次 | —— |
  *
  * 中间那次「解析回来」是最容易漏的一环：单看处理器或单看信封层都测不出问题，
@@ -40,7 +40,7 @@ export function parseJsonPreservingNumbers(value: unknown): unknown {
 /**
  * 与 {@link parseJsonPreservingNumbers} 同判据，但**宽容**：坏 JSON 回原串。
  *
- * 这是路由适配器要的那一条（`RouteApp.handle` 把处理器正文读回来那一处）：
+ * 这是路由适配器要的那一条（`Elysia 分发` 把处理器正文读回来那一处）：
  * 处理器可能返回纯文本（`return 'ok'`），Elysia 原样写出，适配器读回来时它不是 JSON。
  * 那条路径必须保持那个字符串 —— 不能因为「想保真数字」把非 JSON 响应变成 `null`。
  *

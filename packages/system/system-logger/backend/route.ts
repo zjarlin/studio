@@ -70,7 +70,7 @@ import {
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
-import { defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { visitTenantIdOf, platformError } from '@zjarlin/platform-http-contract/shared'
 import { LoggerPageService } from './service/logger-page.ts'
 import { LoggerReadService, type LoggerConditions, type LoggerModelCode } from './service/logger-read.ts'
@@ -117,14 +117,14 @@ const CRUD_OPERATIONS = [
  * `/page-list` 与 `/page` 是两条不同的路径），但写在前面更容易与 Kotlin 的
  * `installOperateLogEndpoints()` 对照。
  */
-export function operateLogRouteApp(
+export function operateLogHttpPlugin(
   read: LoggerReadService,
   write: LoggerWriteService,
   pages: LoggerPageService,
   /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
   excel?: LoggerExcelService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(OPERATE_LOG_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(OPERATE_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'operateLog',
       OPERATE_LOG_META,
@@ -172,14 +172,14 @@ export function operateLogRouteApp(
 }
 
 /** `/system/login-log`：满 CRUD + 手写 `page-list`。 */
-export function loginLogRouteApp(
+export function loginLogHttpPlugin(
   read: LoggerReadService,
   write: LoggerWriteService,
   pages: LoggerPageService,
   /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
   excel?: LoggerExcelService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(LOGIN_LOG_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(LOGIN_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'loginLog',
       LOGIN_LOG_META,
@@ -225,13 +225,13 @@ export function loginLogRouteApp(
 }
 
 /** `/infra/api-access-log`：满 CRUD，**没有** `page-list`、**没有** `update-status`。 */
-export function apiAccessLogRouteApp(
+export function apiAccessLogHttpPlugin(
   read: LoggerReadService,
   write: LoggerWriteService,
   /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
   excel?: LoggerExcelService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(API_ACCESS_LOG_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(API_ACCESS_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'apiAccessLog',
       API_ACCESS_LOG_META,
@@ -268,14 +268,14 @@ export function apiAccessLogRouteApp(
 }
 
 /** `/infra/api-error-log`：满 CRUD + 手写 `PUT /update-status`。 */
-export function apiErrorLogRouteApp(
+export function apiErrorLogHttpPlugin(
   read: LoggerReadService,
   write: LoggerWriteService,
   commands: ApiErrorLogCommandService,
   /** Excel 三端点；缺省是**装配事故**，见 {@link requireExcel}。 */
   excel?: LoggerExcelService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(API_ERROR_LOG_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(API_ERROR_LOG_ROUTE_KEY, (app) =>
     excelEndpoints(
       'apiErrorLog',
       API_ERROR_LOG_META,
@@ -388,13 +388,13 @@ function excelEndpoints(
 /** Excel 服务实例；缺省是**装配事故**，不是「这条端点不存在」。 */
 function requireExcel(excel: LoggerExcelService | undefined): LoggerExcelService {
   if (excel === undefined) {
-    throw new Error('日志 Excel 能力未装配：请在 xxxRouteApp 传入 LoggerExcelService')
+    throw new Error('日志 Excel 能力未装配：请在 xxxHttpPlugin 传入 LoggerExcelService')
   }
   return excel
 }
 
 /**
- * 六个 `SIMPLE_LIST` 别名（相对路径，`defineRouteApp` 已带前缀）。
+ * 六个 `SIMPLE_LIST` 别名（相对路径，`createRoutePlugin` 已带前缀）。
  *
  * 循环注册而不是抄六遍：Kotlin 那六条是 `SIMPLE_LIST_PATHS.forEach` 里的同一个
  * lambda。`/list-by-condition` 这一条与 `POST /list-by-condition` 是**两条**路由
@@ -481,7 +481,7 @@ const LOGGER_MODELS: readonly (readonly [string, LegacyCrudMetadata])[] = [
  *
  * 这九条**曾经**在 `reserved` 里（`NOT_HANDLED` → 404 `请求地址不存在`）。
  * 现在是真实现：`mergeRoutes` 的判据是「已实现的端点不能再列进 `reserved`」，
- * 所以四个工厂的 `defineRouteApp` 一律不传第二个实参 —— 端点表完全由
+ * 所以四个工厂的 `createRoutePlugin` 一律不传第二个实参 —— 端点表完全由
  * `app.routes` 反查出来。留着这份常量是为了让用例能问「这九条应该有吗」，
  * 它**不参与**路由装配。
  *

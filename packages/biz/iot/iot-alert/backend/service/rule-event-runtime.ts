@@ -4,6 +4,7 @@
  * 规则引擎半边不直接依赖 `iot-device`。总线订阅函数由调用方传入，宿主和独立进程
  * 因此可以复用同一份订阅、失败隔离与退订逻辑，而不必各自复制一遍。
  */
+import { Single, type ServiceToken } from "@zjarlin/cordis-ext/backend"
 import type { LogFields } from "@zjarlin/platform-logger/shared"
 import type {
   RuleEventDispatchResult,
@@ -213,4 +214,16 @@ function safeUnsubscribe(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+
+/** 规则事件接线工厂；宿主只提供总线订阅与日志端口。 */
+export const RULE_EVENT_RUNTIME_FACTORY: ServiceToken<RuleEventRuntimeFactory> =
+  Symbol.for('zjarlin.iot-alert.rule-event-runtime-factory') as ServiceToken<RuleEventRuntimeFactory>
+
+@Single(RULE_EVENT_RUNTIME_FACTORY)
+export class RuleEventRuntimeFactory {
+  attach(options: AttachRuleEventRuntimeOptions): RuleEventRuntimeAttachment {
+    return attachRuleEventRuntime(options)
+  }
 }

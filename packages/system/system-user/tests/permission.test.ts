@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import {
   parseRoleDataScopeCommand,
   parseRoleMenuCommand,
   parseUserRoleCommand,
   PermissionService,
-  permissionRouteApp,
+  permissionHttpPlugin,
 } from '../backend/index.ts'
 import {
   openPermissionSqlite,
@@ -62,12 +62,12 @@ const NO_TENANT: HttpContext = {
 
 const databases: PermissionDatabase[] = []
 
-async function open(): Promise<{ db: PermissionDatabase; service: PermissionService; app: RouteApp }> {
+async function open(): Promise<{ db: PermissionDatabase; service: PermissionService; app: HttpPlugin }> {
   const db = await openPermissionSqlite()
   databases.push(db)
   await seedPermissionDatabase(db.db)
   const service = new PermissionService(db.db)
-  return { db, service, app: permissionRouteApp(service) }
+  return { db, service, app: permissionHttpPlugin(service) }
 }
 
 afterEach(async () => {
@@ -89,7 +89,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; m
 }
 
 async function call(
-  app: RouteApp,
+  app: HttpPlugin,
   path: string,
   init: {
     method?: string

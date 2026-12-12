@@ -1,5 +1,5 @@
 import { listToTree, treeMap } from '@zjarlin/tree-kit/shared'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import {
     GRM_DB,
     type FieldFilter,
@@ -188,7 +188,11 @@ const ORDER_BY_SORT: readonly QueryOrder[] = [
  * —— 那个签名里的 `options.db` 是 `platform-db` 的 TypeORM 连接，与这里要的
  * `Db` 是两回事。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const AUTH_DATABASE_REPOSITORY: ServiceToken<DatabaseAuthRepository> =
+  Symbol.for('zjarlin.system-auth.database-repository') as ServiceToken<DatabaseAuthRepository>
+
+@Single(AUTH_DATABASE_REPOSITORY)
 export class DatabaseAuthRepository implements AuthRepository {
     constructor(
         @inject(GRM_DB) private readonly db: SystemAuthDbConnection,

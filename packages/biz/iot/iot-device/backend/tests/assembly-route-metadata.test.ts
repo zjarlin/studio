@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type RouteApp, type RouteSpec } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 import { ComponentController } from '../controller/component-controller.ts'
 import { IngestionRoutes } from '../controller/ingestion-controller.ts'
@@ -46,7 +46,7 @@ interface Chain {
   /** 接口基址（`routeKey`），报错时用来定位是哪条链。 */
   readonly key: string
   /** 该链的端点表。 */
-  readonly app: RouteApp
+  readonly app: HttpPlugin
 }
 
 function assembly(): AssemblyRoutes {
@@ -60,12 +60,12 @@ function chains(): readonly Chain[] {
   const routes = assembly()
   const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService(), new IngestionConfigValidationService())
   return [
-    { key: '/iot/device', app: routes.deviceRouteApp },
-    { key: '/iot/product', app: routes.productRouteApp },
+    { key: '/iot/device', app: routes.deviceHttpPlugin },
+    { key: '/iot/product', app: routes.productHttpPlugin },
     { key: '/iot/component', app: new ComponentController(null as never, null as never).routeApp },
-    { key: '/iot/driver-binding', app: ingestion.driverBindingRouteApp },
-    { key: '/iot/thing-binding', app: ingestion.thingBindingRouteApp },
-    { key: '/iot/ingestion', app: ingestion.ingestionRouteApp },
+    { key: '/iot/driver-binding', app: ingestion.driverBindingHttpPlugin },
+    { key: '/iot/thing-binding', app: ingestion.thingBindingHttpPlugin },
+    { key: '/iot/ingestion', app: ingestion.ingestionHttpPlugin },
     { key: '/iot/opcua/certificates', app: new OpcUaCertificateController(null as never).routeApp },
   ]
 }
@@ -77,7 +77,7 @@ const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 const allRoutes = (): readonly RouteSpec[] => chains().flatMap(({ app }) => app.routes)
 
 /** 一条链上 `方法 完整路径 → summary`。键里必须带方法（同名不同方法是常态）。 */
-function summariesOf(app: RouteApp): Map<string, string> {
+function summariesOf(app: HttpPlugin): Map<string, string> {
   return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
 }
 
@@ -167,8 +167,8 @@ describe('本包 68 条端点的文档元数据', () => {
   test('装配工作台：设备版标题写「设备」、产品版写「产品」，逐条对齐动作词表', () => {
     const routes = assembly()
     for (const [app, kind, name] of [
-      [routes.deviceRouteApp, 'device', '设备'],
-      [routes.productRouteApp, 'product', '产品'],
+      [routes.deviceHttpPlugin, 'device', '设备'],
+      [routes.productHttpPlugin, 'product', '产品'],
     ] as const) {
       const summaries = summariesOf(app)
       // 与 `kind` 无关的三条：服务侧两支只有设备能跑（或本来就与设备无关），
@@ -232,8 +232,8 @@ describe('本包 68 条端点的文档元数据', () => {
       ['POST', 'thing/actions/:key'],
     ] as const
 
-    const device = summariesOf(routes.deviceRouteApp)
-    const product = summariesOf(routes.productRouteApp)
+    const device = summariesOf(routes.deviceHttpPlugin)
+    const product = summariesOf(routes.productHttpPlugin)
     for (const [method, tail] of deviceOnly) {
       const productSummary = product.get(`${method} /iot/product/assembly/${tail}`) ?? ''
       const deviceSummary = device.get(`${method} /iot/device/assembly/${tail}`) ?? ''
@@ -264,9 +264,9 @@ describe('本包 68 条端点的文档元数据', () => {
     const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService(), new IngestionConfigValidationService())
     const summaries = new Map<string, string>()
     for (const app of [
-      ingestion.driverBindingRouteApp,
-      ingestion.thingBindingRouteApp,
-      ingestion.ingestionRouteApp,
+      ingestion.driverBindingHttpPlugin,
+      ingestion.thingBindingHttpPlugin,
+      ingestion.ingestionHttpPlugin,
     ]) {
       for (const [id, summary] of summariesOf(app)) summaries.set(id, summary)
     }

@@ -15,7 +15,7 @@
 // broadcast 与 iframe 两条通道即可。生产环境没有 dev server，
 // Vite 专属能力（打开源码、Vite Inspect）一律不注册。
 
-import type { EditorLink } from '../../element-picker/frontend/browser.ts'
+import type { EditorLink } from '@zjarlin/element-picker/browser'
 
 /**
  * 开发服务已经由 vite-plugin-vue-devtools 提供整套 DevTools（浮按钮 + `__devtools__/`），
@@ -155,7 +155,7 @@ export const installDevTools = (options: InstallDevToolsOptions = {}): Promise<b
         if (options.editorLink && !detachInspectorBridge) {
             void (async () => {
                 const { installInspectorEditorBridge } = await import(
-                    '../../element-picker/frontend/editor-bridge.ts'
+                    '@zjarlin/element-picker/editor-bridge'
                 )
                 detachInspectorBridge = installInspectorEditorBridge({
                     editorLink: options.editorLink,
@@ -450,7 +450,7 @@ const ensureIframe = async (state: Overlay, options: DevToolsClientOptions): Pro
 /** 拾取器：懒加载，只有真的点了十字准星才下载这一小块。 */
 const ensurePicker = async (state: Overlay): Promise<SourcePickerLike> => {
     if (picker) return picker
-    const { createSourcePicker } = await import('../../element-picker/frontend/browser.ts')
+    const { createSourcePicker } = await import('@zjarlin/element-picker/browser')
     picker = createSourcePicker({
         // 结果卡片与胶囊同轴，落在「屏幕中央底部」而不是右下角。
         cardPosition: 'bottom-center',

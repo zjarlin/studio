@@ -20,23 +20,19 @@
  */
 import {
   decodeJsonTelemetry,
+  decodePayloadBytes,
   decodePayloadText,
   TelemetryInputError,
   toJsonTelemetryConfig,
 } from './mapping/json-telemetry.ts'
-import { listCapabilities } from './catalog/capability-catalog.ts'
+import { decodeGatewayTelemetry, rejectUnavailableCodec } from './mapping/gateway-codec.ts'
+import { encodeGatewayCommandPreview } from './mapping/gateway-command-preview.ts'
 import { LEGACY_BODY_SHAPE_ERROR, receiveJsonBody } from '@zjarlin/platform-http/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt, parseJsonWithNumberSources, type NumberSources } from '@zjarlin/json-kit/shared'
+import type { DriverPreviewBody, DriverPreviewMode } from '../shared/driver-host-port.ts'
 
-/** 预览方向；与前端 `IngestionPreviewMode` 逐字一致。 */
-export type DriverPreviewMode = 'decode' | 'encode'
-
-/** 解析后的请求体与同一棵树的数字原文索引。 */
-export interface DriverPreviewBody {
-  readonly body: Readonly<Record<string, unknown>>
-  readonly sources: NumberSources
-}
+export type { DriverPreviewBody, DriverPreviewMode } from '../shared/driver-host-port.ts'
 
 /** 一条已渲染的模板值；`original` 是待写回目标槽位的 19 位整数原文。 */
 interface RenderedValue {
@@ -103,7 +99,7 @@ export function previewDriverPayload(mode: DriverPreviewMode, parsed: DriverPrev
   try {
     return mode === 'decode'
       ? decodePreview(parsed.body)
-      : encodePreview(parsed.body, parsed.sources)
+      : encodePreview(parsed)
   } catch (error) {
     if (error instanceof TelemetryInputError) {
       throw platformError('validation', error.message)
@@ -120,29 +116,42 @@ function decodePreview(body: Readonly<Record<string, unknown>>): unknown {
   const payload = requiredTextOf(body, 'payload')
   const payloadEncoding = payloadEncodingOf(body.payloadEncoding)
   const config = requiredObjectOf(body, 'config')
-  attributesOf(body.attributes)
-  optionalObjectOf(body.context)
+  const attributes = attributesOf(body.attributes)
+  const context = optionalObjectOf(body.context)
 
-  // 与 Kotlin 同序：先把载荷解成文本（坏 HEX / BASE64 是输入错误 400），
-  // 再按能力键分发。
+  // 与 Kotlin 同序：先把载荷按编码解成字节（坏 HEX / BASE64 是输入错误 400），
+  // 再按能力键分发。S7 / Modbus 的冻结实现读 `ByteArray`，所以专有能力走字节；
+  // 通用 JSON 映射按文本读，保持既有的 TEXT 原文直通。
+  if (capabilityKey !== null) {
+    const bytes = decodePayloadBytes(payload, payloadEncoding)
+    return decodeGatewayTelemetry(capabilityKey, bytes, config, Date.now(), attributes, context)
+  }
   const text = decodePayloadText(payload, payloadEncoding)
-  requireCodec(capabilityKey, 'DECODE')
   return decodeJsonTelemetry(text, toJsonTelemetryConfig(config))
 }
 
 /** 编码预览：按 `outbound` 模板渲染频道、载荷与 MQTT 属性。 */
-function encodePreview(body: Readonly<Record<string, unknown>>, sources: NumberSources): unknown {
+function encodePreview(parsed: DriverPreviewBody): unknown {
+  const { body, sources } = parsed
   const capabilityKey = capabilityKeyOf(body.capabilityKey)
+  if (capabilityKey === 'SIXIN_WG_DIANLI' || capabilityKey === 'XUNRAO_WG1_KK') {
+    return encodeGatewayCommandPreview(capabilityKey, parsed)
+  }
   const sourceNodeKey = optionalTextOf(body, 'sourceNodeKey') ?? ''
   const thingIdentifier = requiredTextOf(body, 'thingIdentifier')
-  if (!Object.prototype.hasOwnProperty.call(body, 'parameters') || body.parameters === null) {
+  // 冻结 DTO 的 `parameters` 是非空 `JsonNode` 字段：JSON `null` 反序列化成
+  // `NullNode`（而不是缺参），模板里的 `{parameters}` 因此合法地渲染出 `null`。
+  // 只有「缺键」才是请求体形状错误。
+  if (!Object.prototype.hasOwnProperty.call(body, 'parameters')) {
     throw bodyShapeError()
   }
   const parameters = body.parameters
   const config = requiredObjectOf(body, 'config')
   const attributes = attributesOf(body.attributes)
 
-  requireCodec(capabilityKey, 'ENCODE')
+  if (capabilityKey !== null) {
+    rejectUnavailableCodec(capabilityKey, 'ENCODE')
+  }
   return encodeGeneric(body, sources, config, {
     sourceNodeKey,
     thingIdentifier,
@@ -154,21 +163,20 @@ function encodePreview(body: Readonly<Record<string, unknown>>, sources: NumberS
 /**
  * 四条预览端点共用的请求入口。
  *
- * `receiveJsonBody()` 先按 `call.receive<T>()` 的判据判 Content-Type、空体与
- * 顶层形状；随后 `parseJsonWithNumberSources()` 再解一次原文，并同时交回
- * 「值」与「数字原文索引」。后者必须来自**同一棵树** —— 拿首次解析的值去查
- * 第二次解析的 `WeakMap` 永远查不到，`qos: 1.0` 与 19 位整数都会退回旧值。
+ * 在 HTTP 的 Content-Type 与顶层形状校验中直接解析数字原文，确保索引与
+ * 命令参数属于同一棵树。原始文本还保留 JSON 对象中整数样式键的写入顺序。
  */
 export function receiveDriverPreviewBody(
   rawBody: string,
   contentType: string | null,
 ): DriverPreviewBody {
-  receiveJsonBody(rawBody, contentType)
-  const parsed = parseJsonWithNumberSources(rawBody)
-  return {
-    body: parsed.value as Readonly<Record<string, unknown>>,
-    sources: parsed.sources,
-  }
+  let sources!: NumberSources
+  const body = receiveJsonBody(rawBody, contentType, (text) => {
+    const parsed = parseJsonWithNumberSources(text)
+    sources = parsed.sources
+    return parsed.value
+  })
+  return { body, sources, rawBody }
 }
 
 /** 能力键为空或全空白时走通用 JSON 映射；与 Kotlin `takeIf(String::isNotBlank)` 一致。 */
@@ -176,27 +184,6 @@ function capabilityKeyOf(value: unknown): string | null {
   if (value === undefined || value === null) return null
   if (typeof value !== 'string') throw bodyShapeError()
   return value.trim() === '' ? null : value
-}
-
-/**
- * 能力分发。
- *
- * - 不存在：旧 `requireBinding()` 的 `IllegalArgumentException`，业务 400；
- * - 存在但不支持该操作：`require(...)` 的 400；
- * - 存在且支持：TS 还没有对应编解码器，普通错误 → 500，明确暴露迁移缺口。
- */
-function requireCodec(capabilityKey: string | null, operation: 'DECODE' | 'ENCODE'): void {
-  if (capabilityKey === null) return
-  const capability = listCapabilities().find((item) => item.capabilityKey === capabilityKey)
-  if (capability === undefined) {
-    throw new TelemetryInputError(`专有编解码能力不存在: ${capabilityKey}`)
-  }
-  if (!capability.operations.includes(operation)) {
-    throw new TelemetryInputError(
-      `专有编解码能力不支持${operation === 'DECODE' ? '解码' : '编码'}: ${capabilityKey}`,
-    )
-  }
-  throw new Error(`专有编解码能力未迁移: ${capabilityKey}`)
 }
 
 /** 编码：`ThingModelIngestionRuntime.encode()` 的模板语义。 */
@@ -366,10 +353,15 @@ function replacerOf(
 /**
  * `qos` 只在存在时输出；按 Jackson 3 的 `JsonNode.intValue()` 取整。
  *
- * 实测（Jackson 3.1.5）：整数字面量和「小数部分为零」的小数都接受，例如
- * `1.0` / `1e2` / `2.9999999999999999999`；`1.5` / 布尔 / 字符串 / `null`
- * / 对象 / 数组抛 `JsonNodeException`；超出 int32 范围的整数也抛。这里按
- * 原文 token 还原这组判据，不做 `Math.trunc()`，避免把 `1.5` 静默截成 `1`。
+ * 判据分两类（与 Jackson 解析出来的节点类型一致）：
+ *
+ * - 整数字面量：按十进制精确比较 int32 范围（`LongNode` / `BigIntegerNode`
+ *   的 `intValue()` 越界会抛）；
+ * - 小数 / 指数字面量：先按 `double` 解析（Jackson 默认 `DoubleNode`），
+ *   再要求「落在 int32 范围内且没有小数部分」。所以 `1.0` / `1e2` 接受，
+ *   `2.9999999999999999999` 因 double 舍入恰好是 `3.0` 而规范化为 `3`；
+ *   `1.5` 仍抛 `JsonNodeException`。布尔 / 字符串 / `null` / 对象 / 数组
+ *   没有数字原文索引，同样是 400，不做 `Math.trunc()` 静默截断。
  */
 function qosOf(
   outbound: Readonly<Record<string, unknown>>,
@@ -377,51 +369,30 @@ function qosOf(
 ): string | null {
   if (!Object.prototype.hasOwnProperty.call(outbound, 'qos')) return null
   const token = sources.slots.get(outbound as object)?.get('qos')
-  const decimal = token === undefined ? null : decimalOf(token)
-  const value = decimal === null ? null : boundedIntegerOf(decimal)
+  const value = token === undefined ? null : int32OfToken(token)
   if (value === null) {
     throw new TelemetryInputError('物模型接入配置的 outbound.qos 必须是整数')
   }
   return value.toString()
 }
 
-/**
- * JSON 数字 token → 十进制整数展开的系数与指数。
- *
- * `1e2` → `{coefficient: 1n, exponent: 2n}`，`1.0` → `{coefficient: 10n, exponent: -1n}`。
- * 只接受 RFC 8259 的数字写法；越界的指数不展开，避免构造巨大 `BigInt`。
- */
-function decimalOf(token: string): { readonly coefficient: bigint; readonly exponent: bigint } | null {
-  const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token)
-  if (match === null) return null
-  const sign = match[1] ?? ''
-  const whole = match[2] ?? ''
-  const fraction = match[3] ?? ''
-  const exponent = BigInt(match[4] ?? '0')
-  if (exponent > 1000n || exponent < -1000n) return null
-  const digits = `${whole}${fraction}`
-  const coefficient = BigInt(`${sign}${digits}`)
-  return { coefficient, exponent: exponent - BigInt(fraction.length) }
-}
+const INT32_MIN = -2_147_483_648
+const INT32_MAX = 2_147_483_647
 
 /**
- * 展开 `coefficient * 10^exponent`，只接受可以写整数的底数，且结果落在 int32 内。
+ * JSON 数字 token → Jackson `intValue()` 的结果；不可转换时返回 `null`。
  *
- * 指数超过 12 位时直接拒绝：int32 最多 10 位十进制数，继续构造 `10n ** 1000n`
- * 没有意义；负指数超过 12 位也不可能得到非零整数。
+ * 整数写法保持精确（`BigInt`），浮点写法复刻 Jackson 的 `double` 中转：
+ * `_value != Math.rint(_value)` 即「有小数部分」，抛错而不是截断。
  */
-function boundedIntegerOf(decimal: { readonly coefficient: bigint; readonly exponent: bigint }): bigint | null {
-  if (decimal.exponent > 12n || decimal.exponent < -12n) return null
-  return integerOf(decimal)
-}
-
-/** 展开系数与指数，非整数返回 `null`。 */
-function integerOf(decimal: { readonly coefficient: bigint; readonly exponent: bigint }): bigint | null {
-  if (decimal.exponent >= 0n) {
-    return decimal.coefficient * (10n ** decimal.exponent)
+function int32OfToken(token: string): number | null {
+  if (/^-?\d+$/.test(token)) {
+    const value = BigInt(token)
+    return value < BigInt(INT32_MIN) || value > BigInt(INT32_MAX) ? null : Number(value)
   }
-  const divisor = 10n ** -decimal.exponent
-  return decimal.coefficient % divisor === 0n ? decimal.coefficient / divisor : null
+  const value = Number(token)
+  if (!Number.isFinite(value) || value < INT32_MIN || value > INT32_MAX) return null
+  return Number.isInteger(value) ? value : null
 }
 
 function requiredTextOf(body: Readonly<Record<string, unknown>>, key: string): string {

@@ -26,7 +26,7 @@
  * 新端点没有那个历史，列一遍反而会给出「这里本该有个端点」的错觉。
  */
 
-import { defineRouteApp, receiveObjectBody, requirePrincipalOf, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveObjectBody, requirePrincipalOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { SqlWorkbenchApi } from './service/sql-workbench-service.ts'
 
@@ -40,7 +40,7 @@ const ROUTE_KEY = '/system/dbx'
  */
 const DOC_TAG = 'SQL 工作台'
 
-/** 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。 */
+/** 一条端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。 */
 function docOf(summary: string): { summary: string; tags: string[] } {
   return { summary, tags: [DOC_TAG] }
 }
@@ -48,8 +48,8 @@ function docOf(summary: string): { summary: string; tags: string[] } {
 /** `/tables/:table/columns` 里表名所在的下标（见文件头）。 */
 const TABLE_SEGMENT = 4
 
-export function sqlWorkbenchRouteApp(service: SqlWorkbenchApi): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(ROUTE_KEY, (app) => app
+export function sqlWorkbenchHttpPlugin(service: SqlWorkbenchApi): AnyElysia {
+  return createRoutePlugin<HttpContext>(ROUTE_KEY, (app) => app
     .get(
       '/tables',
       async ({ context }) => ({ tables: await service.tables(context) }),

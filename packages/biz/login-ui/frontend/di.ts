@@ -21,6 +21,7 @@ import {
   Single,
   type CompiletimePluginManifest
 } from '@zjarlin/cordis-ext/frontend'
+import './host-routes.ts'
 import { messages } from './messages'
 
 /**

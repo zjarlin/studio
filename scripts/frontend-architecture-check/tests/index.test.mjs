@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import {
+  checkControllerPeerBackendImports,
+  checkHostPluginImplementations,
+  checkPluginBackendImports,
   checkHostTokenOwnership,
   checkVueInjection,
   checkVueTypes,
@@ -37,6 +40,150 @@ function cleanup() {
 }
 
 const manifest = (name, exports) => JSON.stringify({ name, version: '0.0.0', exports })
+
+test('Controller 不得直接导入另一个 biz 功能包的 backend', () => {
+  const root = fixture()
+  try {
+    const device = 'studio/packages/biz/group/device'
+    const driver = 'studio/packages/biz/group/driver'
+    write(root, `${device}/package.json`, manifest('@example/device', { './shared': './shared/index.ts' }))
+    write(root, `${driver}/package.json`, manifest('@example/driver', { './shared': './shared/index.ts' }))
+    write(root, `${driver}/shared/index.ts`, 'export interface DriverPort {}')
+    write(root, `${driver}/backend/value.ts`, 'export const peerValue = 1')
+    write(root, `${device}/backend/controller/a.ts`, "import { peerValue } from '../../../driver/backend/value.ts'\n")
+    const problems = checkControllerPeerBackendImports(root, { ts })
+    assert.deepEqual(problems.map((it) => it.rule), ['controller-peer-backend-import'])
+    assert.match(problems[0].message, /driver\/backend\/value\.ts/)
+  } finally { cleanup() }
+})
+
+test('Controller 跨包 backend 规则同样覆盖 system 功能包', () => {
+  const root = fixture()
+  try {
+    const source = 'studio/packages/system/audit'
+    const target = 'studio/packages/system/tenant'
+    write(root, `${source}/package.json`, manifest('@example/audit', { './shared': './shared/index.ts' }))
+    write(root, `${target}/package.json`, manifest('@example/tenant', { './shared': './shared/index.ts' }))
+    write(root, `${target}/backend/value.ts`, 'export const tenantValue = 1')
+    write(root, `${source}/backend/controller/a.ts`, "import { tenantValue } from '../../../tenant/backend/value.ts'\n")
+    const problems = checkControllerPeerBackendImports(root, { ts })
+    assert.deepEqual(problems.map((it) => it.rule), ['controller-peer-backend-import'])
+    assert.match(problems[0].message, /tenant\/backend\/value\.ts/)
+  } finally { cleanup() }
+})
+
+test('插件和宿主前端按真实导入目标隔离业务后端半边', () => {
+  const root = fixture()
+  try {
+    const feature = 'studio/packages/biz/group/example'
+    const shared = '@example/feature/shared'
+    const server = '@example/feature/service'
+    const entry = 'ui/src/main.ts'
+    write(root, `${feature}/package.json`, manifest('@example/feature', {
+      './shared': './shared/index.ts', './service': './backend/service.ts', './di': './frontend/di.ts'
+    }))
+    write(root, `${feature}/backend/service.ts`, 'export class Service {}')
+    write(root, `${feature}/shared/index.ts`, 'export interface Contract {}')
+    write(root, `${feature}/frontend/di.ts`, 'export {}')
+    write(root, 'ui/tsconfig.json', JSON.stringify({ compilerOptions: { paths: { '@source/*': [`../${feature}/*`] } } }))
+    write(root, 'ui/src/host/registrations.ts', "import '@example/feature/di'")
+    write(root, `${feature}/frontend/view.vue`, `<script setup lang="ts">
+import type { Contract } from '${shared}'
+// import '../backend/service.ts'
+</script>
+<template><p>import '../backend/service.ts'</p></template>`)
+    write(root, entry, `import type { Contract } from '${shared}'`)
+    assert.deepEqual(checkPluginBackendImports(root, { ts }), [])
+
+    write(root, `${feature}/frontend/view.vue`, `<script setup lang="ts">
+import type { Service } from '../backend/service.js'
+</script>`)
+    write(root, `${feature}/mobile/view.ts`, `const load = () => import('${server}')`)
+    write(root, `${feature}/shared/index.ts`, "export * from '@source/backend/service'")
+    write(root, entry, `import { Service } from '${server}'`)
+    const findings = checkPluginBackendImports(root, { ts })
+    assert.deepEqual(findings.map(({ file, line }) => `${file}:${line}`).sort(), [
+      `${feature}/frontend/view.vue:2`, `${feature}/mobile/view.ts:1`, `${feature}/shared/index.ts:1`, `${entry}:1`
+    ].sort())
+    for (const finding of findings) {
+      assert.equal(finding.rule, 'plugin-backend-import')
+      assert.ok(finding.message.includes(`${feature}/backend/service.ts`))
+    }
+  } finally {
+    cleanup()
+  }
+})
+
+test('业务前端可取基础设施的共享契约和浏览器出口，直接取服务实现时报告实际文件', () => {
+  const root = fixture()
+  try {
+    const feature = 'studio/packages/biz/example'
+    const infra = 'studio/packages/common/infra-backend/tgm-ext'
+    const caller = `${feature}/frontend/view.ts`
+    write(root, `${feature}/package.json`, manifest('@example/ui', {}))
+    write(root, `${infra}/package.json`, manifest('@zjarlin/tgm-ext', {
+      '.': { browser: './frontend/index.ts', default: './backend/service.ts' },
+      './shared': './backend/vocabulary.ts',
+      './service': './backend/service.ts'
+    }))
+    write(root, `${infra}/frontend/index.ts`, 'export const browser = true')
+    write(root, `${infra}/backend/vocabulary.ts`, "import type { Dialect } from './types.ts'; export type { Dialect }")
+    write(root, `${infra}/backend/service.ts`, 'export function runJob() {}')
+    write(root, caller, `import '@zjarlin/tgm-ext'
+import type { Dialect } from '@zjarlin/tgm-ext/shared'
+import { runJob } from '@zjarlin/tgm-ext/service'`)
+    const [finding, ...other] = checkPluginBackendImports(root, { ts })
+    assert.deepEqual(other, [])
+    assert.equal(finding.file, caller)
+    assert.equal(finding.line, 3)
+    assert.ok(finding.message.includes(`${infra}/backend/service.ts`))
+
+    write(root, `${infra}/backend/vocabulary.ts`, "export * from './service.ts'")
+    assert.deepEqual(checkPluginBackendImports(root, { ts }).map(({ line }) => line), [2, 3])
+  } finally {
+    cleanup()
+  }
+})
+
+test('后端宿主调用业务实现或按具体类取服务时报告实现位置，端口和生命周期注册可通过', () => {
+  const root = fixture()
+  try {
+    const feature = 'studio/packages/system/example'
+    write(root, `${feature}/package.json`, manifest('@example/feature', {
+      './service': './backend/index.ts', './di': './backend/register.ts', './shared': './shared/index.ts'
+    }))
+    write(root, `${feature}/shared/index.ts`, 'export const port = Symbol(); export abstract class Contract { abstract read(): void }')
+    write(root, `${feature}/backend/repository.ts`, 'export class DatabaseRepository { read() {} }')
+    write(root, `${feature}/backend/index.ts`, `export { DatabaseRepository as Reader } from './repository.ts'
+export abstract class LegacyPort { abstract read(): void }
+export const portId = Symbol()
+export interface Types { value: string }
+export function runJob() {}`)
+    write(root, `${feature}/backend/register.ts`, "import './repository.ts'")
+    const caller = 'backend-ts/src/app/host/adapters/reader.ts'
+    const registration = `import '@example/feature/di'
+import { Contract, port } from '@example/feature/shared'
+import { LegacyPort, portId, type Types } from '@example/feature/service'
+declare const di: { get(token: unknown): unknown }
+di.get(Contract)
+di.get(port)
+di.get(LegacyPort)
+di.get(portId)
+export type Info = Types`
+    write(root, caller, registration)
+    assert.deepEqual(checkHostPluginImplementations(root, { ts }), [])
+    write(root, caller, registration + `
+import { Reader as Service } from '@example/feature/service'
+import * as feature from '@example/feature/service'
+di.get(Service)
+feature.runJob()`)
+    const findings = checkHostPluginImplementations(root, { ts })
+    assert.deepEqual(findings.map(({ file, symbol }) => [file, symbol]), [[caller, 'DatabaseRepository'], [caller, 'runJob']])
+    assert.ok(findings[0].message.includes(`${feature}/backend/repository.ts`))
+  } finally {
+    cleanup()
+  }
+})
 
 test('功能包拥有宿主 token，容器只拥有解析器 token', () => {
   const root = fixture()

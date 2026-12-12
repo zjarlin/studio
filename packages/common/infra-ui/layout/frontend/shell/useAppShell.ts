@@ -1,7 +1,7 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { bindScopedService } from '@zjarlin/cordis-ext/frontend/vue'
-import { hasSession, sessionRevision } from '@zjarlin/system-auth/session'
+import { hasSession, sessionRevision } from '@zjarlin/ui-ports/host/auth'
 import { MENU_ITEMS } from './extensions.ts'
 import { toMenuItems } from './menuItems.ts'
 import { useLayoutSession } from './useShellLayout.ts'

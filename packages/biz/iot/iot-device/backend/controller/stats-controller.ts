@@ -16,13 +16,7 @@
  * 由 `home-stats-controller.ts` 独立注册。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  ApiController,
-  defineRouteApp,
-  queryFirst,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, queryFirst, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -43,11 +37,11 @@ const DETAILS = {
 @Single(ApiController)
 export class IotStatsController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(IotStatsService) private readonly service: IotStatsService) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('/dashboard', ({ query, context }) => this.service.dashboard(
         optionalLongOf(queryFirst(query, 'startTime'), 'startTime'),
         optionalLongOf(queryFirst(query, 'endTime'), 'endTime'),

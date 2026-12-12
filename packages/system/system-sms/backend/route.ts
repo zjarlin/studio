@@ -62,7 +62,7 @@
  * 「查询短信渠道列表」「新建短信模板」这种既对又没用的标题。
  */
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   crudDetailOf,
   legacyIdentifier,
@@ -133,12 +133,12 @@ const LOG_OPERATIONS: readonly CrudOperation[] = [...CHANNEL_OPERATIONS, 'SIMPLE
  * 契约里有、但**一条都不注册**的路径是 `SIMPLE_LIST` 的其余四个别名与
  * Excel 三条 —— 见文件头。
  */
-export function smsChannelRouteApp(
+export function smsChannelHttpPlugin(
   read: SmsReadService,
   write: SmsWriteService,
   sms: SmsService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(SMS_CHANNEL_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(SMS_CHANNEL_ROUTE_KEY, (app) =>
     writeEndpoints(
       app
         .get('/page', ({ request }) => {
@@ -185,12 +185,12 @@ export function smsChannelRouteApp(
  * 空体与裸 `text/plain` 在 JVM 上都是 400 `请求体缺失、格式错误或 Content-Type 不受支持`
  * （`s1.py`），与写侧那三条宽容通道不同。
  */
-export function smsTemplateRouteApp(
+export function smsTemplateHttpPlugin(
   read: SmsReadService,
   write: SmsWriteService,
   sms: SmsService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(SMS_TEMPLATE_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(SMS_TEMPLATE_ROUTE_KEY, (app) =>
     writeEndpoints(
       simpleListEndpoints(
         app
@@ -226,11 +226,11 @@ export function smsTemplateRouteApp(
  * 日志的 `/send-sms` 在 JVM 上是 404（`SmsLogController` 没有覆盖任何端点）——
  * 补一条会让匿名矩阵从 `404|404` 变成 `405|-`。
  */
-export function smsLogRouteApp(
+export function smsLogHttpPlugin(
   read: SmsReadService,
   write: SmsWriteService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(SMS_LOG_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(SMS_LOG_ROUTE_KEY, (app) =>
     writeEndpoints(
       simpleListEndpoints(
         app
@@ -266,15 +266,15 @@ export function smsLogRouteApp(
  * （`a1.py`），所以这里也**不要**加 wildcard。四条都是匿名（`allowAnonymous`），
  * 因为短信服务商回调时不会带平台令牌。
  */
-export function smsCallbackRouteApp(): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(SMS_CALLBACK_ROUTE_KEY, (app) => {
+export function smsCallbackHttpPlugin(): AnyElysia {
+  return createRoutePlugin<HttpContext>(SMS_CALLBACK_ROUTE_KEY, (app) => {
     let configured: AnyElysia = app
     for (const provider of SMS_CALLBACK_PROVIDERS) {
       configured = configured.post(
         `/${provider}`,
         () => true,
         // 匿名标注写在这一行：适配器据此走 `anonymous()` 而不是 `authenticated()`
-        // （`defineRouteApp` 从 `app.routes[i].hooks.detail` 反查）。
+        // （`createRoutePlugin` 从 `app.routes[i].hooks.detail` 反查）。
         //
         // `summary` 展开在同一个对象里而不是再传一次 `detail`：后者会把
         // `anonymous` 覆盖掉，症状是四条回调突然要令牌（服务商那边只会看到 401，

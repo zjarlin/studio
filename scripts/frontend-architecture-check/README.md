@@ -33,6 +33,12 @@
 | 5 | `di-impl-in-backend` | `backend/di.ts` 存在即报红。判据是文件是否存在，不看内容——`export * from '../shared/api.ts'` 能编译，但落点错了 |
 | 6 | `host-token-ownership` | `cordis-ext` 不定义或转导 `HOST_*` 和宿主端口，不反向依赖功能包；全局 symbol 只使用桥自己的 `zjarlin.di.*` 命名空间。功能包从自己的 `shared` 发布契约。 |
 
+宿主插件生命周期规格 R4.1 在后端兼容迁移阶段有单独的验收命令。从宿主仓库根运行 `node studio/scripts/frontend-architecture-check/cli.mjs . --host-plugin-lifecycle`，任一违规退出 1。
+
+- `plugin-backend-import` 检查业务和系统包的 `frontend/`、`mobile/`、`shared/` 以及整个 `ui/src`。导入目标落在工作区任一包（含 `common`）的 `backend/` 就报错，包含类型导入、再导出和字面量动态导入。相对路径、别名和工作区包的浏览器条件出口按真实文件解析。[tgm-ext 的公开契约](../../packages/common/infra-backend/tgm-ext/AGENTS.md)中，`./shared`、`./contract` 与 `./drivers` 可以通过，门禁会核对目标文件并确认擦除类型后没有运行期导入。
+- `controller-peer-backend-import` 检查各 `biz/**` 与 `system/**` 包的 `backend/controller`。Controller 导入另一个功能包的 `backend/` 会报错，跨功能包能力必须经 `shared/` 契约或宿主端口提供；`system-api/backend` 作为旧协议公共适配层例外。该规则同时进入常规门禁与 `--host-plugin-lifecycle`。[R4.1 的驱动域端口](../../packages/biz/iot/iot-driver/shared/driver-host-port.ts)
+- `host-plugin-implementation` 检查 `backend-ts/src/app/host` 全树。对函数调用、构造调用及其传入的参数追踪 TypeScript 符号，按每个宿主文件列出引用到的业务插件具体类和函数以及定义位置。只引入类型、使用共享端口、以符号或抽象类取服务、加载注册模块都可以通过。此项仅检查调用处可静态解析的标识符和成员，不推断动态计算的目标。
+
 判定用 TypeScript AST（宿主 `ui/node_modules/typescript`，与 `vue-tsc` 同一份编译器），
 所以注释里写反例不会误报，`import type { X } from '...'` 也不会被当成类型声明。
 

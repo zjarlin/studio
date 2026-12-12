@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { isRawRouteResponse } from '@zjarlin/platform-http/backend'
 import { writeWorkbook } from '@zjarlin/system-api/backend'
 import {
-  deptRouteApp,
-  roleRouteApp,
+  deptHttpPlugin,
+  roleHttpPlugin,
   type DeptReadService,
   type DeptTreeWriteService,
   type DeptWriteService,
@@ -132,7 +132,7 @@ function anonymous(): HttpContext {
 
 /** 打一次路由。`contentType: null` 表示不带该头。 */
 async function call<C extends HttpContext>(
-  app: RouteApp<C>,
+  app: HttpPlugin<C>,
   path: string,
   init: {
     readonly method?: string
@@ -184,7 +184,7 @@ const BODY_SHAPE = '请求体缺失、格式错误或 Content-Type 不受支持'
 describe('部门路由：路由表', () => {
   test('读侧十一条 + 写侧两条，与 Kotlin 的端点表逐条一致', () => {
     const { read, write } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     const specs = app.routes.map((route) => `${route.method} ${route.path}`).sort()
     expect(specs).toEqual([
       // 六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`）
@@ -212,7 +212,7 @@ describe('部门路由：路由表', () => {
 
   test('dept 契约没有 Excel 能力，那两个路径是**真 404** 不在表里', () => {
     const { read, write } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     const paths = app.routes.map((route) => route.path)
     expect(paths).not.toContain('/system/dept/export-excel')
     expect(paths).not.toContain('/system/dept/get-import-template')
@@ -224,7 +224,7 @@ describe('部门路由：路由表', () => {
 describe('部门路由：别名与参数', () => {
   test('六个别名全部命中，条件与租户原样交给服务', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     for (const alias of ['/simple-list', '/list', '/list-all', '/list-simple',
       '/list-all-simple', '/list-by-condition']) {
       expect(await call(app, `/system/dept${alias}`)).toEqual([])
@@ -235,7 +235,7 @@ describe('部门路由：别名与参数', () => {
 
   test('八个条件参数各取第一个值，`name[]` 也参与', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     await call(app, '/system/dept/list', {
       query: 'name=%E9%83%A8%E9%97%A8&name=x&status=0&leafFlag=false&name[]=y&foo=bar',
     })
@@ -251,7 +251,7 @@ describe('部门路由：别名与参数', () => {
 
   test('page 的三个委托参数先解析，再解析条件（次序是契约）', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     await call(app, '/system/dept/page')
     expect(calls.page[0]).toEqual({
       pageNo: 1, pageSize: 10, conditions: {}, tenant: '2002',
@@ -271,7 +271,7 @@ describe('部门路由：别名与参数', () => {
 
   test('重复的分页参数是 400（委托参数语义），重复的条件参数不报错', async () => {
     const { read, write } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     expectRejected(
       await rejected(() => call(app, '/system/dept/page', { query: 'pageNo=2&pageNo=1' })),
       'validation', '请求参数 pageNo 格式错误',
@@ -282,7 +282,7 @@ describe('部门路由：别名与参数', () => {
 
   test('get / tree / breadcrumb 的参数各有自己的文案', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     expectRejected(
       await rejected(() => call(app, '/system/dept/get')),
       'validation', '请求参数 id 不能为空',
@@ -307,7 +307,7 @@ describe('部门路由：别名与参数', () => {
 describe('部门路由：两条请求体判据', () => {
   test('POST list-by-condition 走 receiveText()：不看 Content-Type，空体是「无条件」', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     await call(app, '/system/dept/list-by-condition', {
       method: 'POST', contentType: 'text/plain', rawBody: '{"a":1}',
     })
@@ -333,7 +333,7 @@ describe('部门路由：两条请求体判据', () => {
 
   test('change-parent / move 走 receive<T>()：只认 application/json，null 也拒', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     await call(app, '/system/dept/change-parent', {
       method: 'PUT', body: { nodeId: 5, parentId: 0 },
     })
@@ -362,7 +362,7 @@ describe('部门路由：两条请求体判据', () => {
 
   test('鉴权在解析请求体之前：匿名 + 坏 JSON 是 401，不是 400', async () => {
     const { read, write, calls } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     for (const [method, path] of [
       ['POST', '/system/dept/list-by-condition'],
       ['PUT', '/system/dept/change-parent'],
@@ -385,7 +385,7 @@ describe('部门路由：两条请求体判据', () => {
 describe('部门路由：通用 CRUD 写侧的装配', () => {
   test('create / upsert / update 走 receiveText() 通道（不看 Content-Type）', async () => {
     const { read, write, crud, calls } = recordingDept()
-    const app = deptRouteApp(read, write, crud)
+    const app = deptHttpPlugin(read, write, crud)
     await call(app, '/system/dept/create', {
       method: 'POST',
       body: { leafFlag: true, status: 1 },
@@ -409,7 +409,7 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
 
   test('空体 / 坏 JSON / 字面量 null / 非对象都是同一句 400，且一个服务都没调用', async () => {
     const { read, write, crud, calls } = recordingDept()
-    const app = deptRouteApp(read, write, crud)
+    const app = deptHttpPlugin(read, write, crud)
     for (const rawBody of ['', '   ', '{', '{"id":', 'null', '[]', '123', '"str"', 'true']) {
       const error = await rejected(() => call(app, '/system/dept/create', {
         method: 'POST',
@@ -422,7 +422,7 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
 
   test('delete / delete-list 读 query 不读请求体；逗号不是分隔符', async () => {
     const { read, write, crud, calls } = recordingDept()
-    const app = deptRouteApp(read, write, crud)
+    const app = deptHttpPlugin(read, write, crud)
     await call(app, '/system/dept/delete', { method: 'DELETE', query: 'id=105' })
     expect(calls.remove).toEqual(['105'])
     await call(app, '/system/dept/delete-list', { method: 'DELETE', query: 'ids=104&ids=105' })
@@ -444,7 +444,7 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
 
   test('匿名 401 在读请求体之前：坏 JSON 也先报未登录', async () => {
     const { read, write, crud, calls } = recordingDept()
-    const app = deptRouteApp(read, write, crud)
+    const app = deptHttpPlugin(read, write, crud)
     for (const [method, path] of [
       ['POST', '/system/dept/create'],
       ['POST', '/system/dept/upsert'],
@@ -465,7 +465,7 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
 
   test('没装配写侧服务时路由仍在表里，调用即抛（不是 404）', async () => {
     const { read, write } = recordingDept()
-    const app = deptRouteApp(read, write)
+    const app = deptHttpPlugin(read, write)
     // 路由表里有这五条 —— 匿名探测必须拿到 401，不能靠 404/401 的差别把
     // 「哪些端点还没迁」读出来。
     const specs = app.routes.map((route) => `${route.method} ${route.path}`)
@@ -480,7 +480,7 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
 
   test('方法不对与路径不存在都交回 NOT_HANDLED（适配器再分 405 / 404）', async () => {
     const { read, write, crud } = recordingDept()
-    const app = deptRouteApp(read, write, crud)
+    const app = deptHttpPlugin(read, write, crud)
     // 路径存在、方法不对 → 适配器按声明表判 405 空体
     expect(await call(app, '/system/dept/create')).toBe(NOT_HANDLED)
     // 路径根本不存在 → 404 信封
@@ -595,7 +595,7 @@ function recordingExcel() {
  * `rawBytes` 变 `undefined`，症状是「合法 multipart 被判成 malformed」。
  */
 async function callBytes<C extends HttpContext>(
-  app: RouteApp<C>,
+  app: HttpPlugin<C>,
   path: string,
   init: {
     readonly method: string
@@ -664,7 +664,7 @@ function multipartBodyOf(
 describe('角色路由：路由表与 Excel 三端点', () => {
   test('读侧十一条 + 写侧五条 + Excel 三条（全部真实现）', () => {
     const { read, write } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     const specs = app.routes.map((route) => `${route.method} ${route.path}`).sort()
     expect(specs).toEqual([
       'GET /system/role/list',
@@ -690,8 +690,8 @@ describe('角色路由：路由表与 Excel 三端点', () => {
 
   test('没装配 Excel 服务时三条路由仍在表里，调用即抛（不是 404）', async () => {
     const { read, write } = recordingRole()
-    const app = roleRouteApp(read, write)
-    // 与 `deptRouteApp(crud?)` 同一手法：缺省时端点**仍要在表里**，
+    const app = roleHttpPlugin(read, write)
+    // 与 `deptHttpPlugin(crud?)` 同一手法：缺省时端点**仍要在表里**，
     // 否则匿名探测会靠 404/401 的差别把「哪些端点还没装配」读出来。
     for (const path of ['/system/role/export-excel', '/system/role/get-import-template']) {
       const error = await rejected(() => call(app, path))
@@ -715,8 +715,8 @@ describe('角色路由：路由表与 Excel 三端点', () => {
   test('装配后不再是 NOT_HANDLED：导出/模板回 Response，导入回数字', async () => {
     const { read, write } = recordingRole()
     const { service, calls: excelCalls } = recordingExcel()
-    const app = roleRouteApp(read, write, service)
-    // 两条 GET 走 `rawResponse`（正文是文件本身，不套信封）。`RouteApp.handle()`
+    const app = roleHttpPlugin(read, write, service)
+    // 两条 GET 走 `rawResponse`（正文是文件本身，不套信封）。`HttpPlugin.handle()`
     // 把这类响应包成 `{ __rawResponse, response }`（适配器层再拆包），
     // 所以这里按 `isRawRouteResponse` 取值，而不是期待一个裸 `Response`。
     const exported = await call(app, '/system/role/export-excel', { query: 'code=super' })
@@ -741,7 +741,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
   test('导入走 `rawBody` 通道：multipart 解析 + 信封里的数字', async () => {
     const { read, write } = recordingRole()
     const excel = recordingExcel()
-    const app = roleRouteApp(read, write, excel.service)
+    const app = roleHttpPlugin(read, write, excel.service)
     const template = excel.templateBytes
     const upload = multipartBodyOf([
       { name: 'file', fileName: 'Role导入模板.xls', bytes: template },
@@ -760,7 +760,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
   test('导入的 `updateSupport` 两条通道：query 宽容、form 严格', async () => {
     const { read, write } = recordingRole()
     const excel = recordingExcel()
-    const app = roleRouteApp(read, write, excel.service)
+    const app = roleHttpPlugin(read, write, excel.service)
     const uploadOf = (value: string) => multipartBodyOf([
       { name: 'updateSupport', value },
       { name: 'file', fileName: 't.xls', bytes: excel.templateBytes },
@@ -805,7 +805,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
   test('非 multipart / 缺 file part / 垃圾字节都是 400（且次序照抄 JVM）', async () => {
     const { read, write } = recordingRole()
     const excel = recordingExcel()
-    const app = roleRouteApp(read, write, excel.service)
+    const app = roleHttpPlugin(read, write, excel.service)
 
     // ① 非 multipart：`receiveMultipart()` 之前那层的 body-shape 文案。
     expectRejected(
@@ -841,7 +841,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
   test('匿名打 Excel 三条都是 401，且不碰 Excel 服务', async () => {
     const { read, write } = recordingRole()
     const excel = recordingExcel()
-    const app = roleRouteApp(read, write, excel.service)
+    const app = roleHttpPlugin(read, write, excel.service)
     for (const [method, path] of [
       ['GET', '/system/role/export-excel'],
       ['GET', '/system/role/get-import-template'],
@@ -863,7 +863,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
 describe('角色路由：page 的解析次序是契约', () => {
   test('createTime → name → code → status → pageNo → pageSize', async () => {
     const { read, write, calls } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     await call(app, '/system/role/page')
     expect(calls.page[0]).toEqual({
       pageNo: 1, pageSize: 10, tenant: '2002',
@@ -887,7 +887,7 @@ describe('角色路由：page 的解析次序是契约', () => {
 
   test('空串在 `page` 上是 400，在六个别名上是「等于没给」', async () => {
     const { read, write } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     for (const name of ['status', 'pageNo', 'pageSize']) {
       expectRejected(
         await rejected(() => call(app, '/system/role/page', { query: `${name}=` })),
@@ -904,7 +904,7 @@ describe('角色路由：page 的解析次序是契约', () => {
 describe('角色路由：写侧', () => {
   test('create / upsert / update 走 receive<SystemRole>()', async () => {
     const { read, write, calls } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     await call(app, '/system/role/create', { method: 'POST', body: { code: 'a', name: 'b' } })
     await call(app, '/system/role/upsert', { method: 'POST', body: { code: 'a' } })
     await call(app, '/system/role/update', { method: 'PUT', body: { id: 3 } })
@@ -930,7 +930,7 @@ describe('角色路由：写侧', () => {
 
   test('delete / delete-list 读 query，不读请求体', async () => {
     const { read, write, calls } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     await call(app, '/system/role/delete', { method: 'DELETE', query: 'id=3' })
     expect(calls.remove).toEqual(['3'])
     // `ids` 是重复键形态（逗号不是分隔符）
@@ -944,7 +944,7 @@ describe('角色路由：写侧', () => {
 
   test('鉴权兜底：匿名打写侧一律 401，且不碰服务', async () => {
     const { read, write, calls } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     for (const [method, path] of [
       ['GET', '/system/role/list'],
       ['POST', '/system/role/create'],
@@ -967,7 +967,7 @@ describe('角色路由：写侧', () => {
 
   test('方法不对与路径不存在都交回 NOT_HANDLED', async () => {
     const { read, write } = recordingRole()
-    const app = roleRouteApp(read, write)
+    const app = roleHttpPlugin(read, write)
     // role 契约没有 TREE 能力 → 路径不存在 → 404
     expect(await call(app, '/system/role/tree')).toBe(NOT_HANDLED)
     // 路径存在、方法不对 → 适配器判 405 空体

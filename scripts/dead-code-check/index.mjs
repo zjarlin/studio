@@ -397,7 +397,7 @@ function aliasTableOf(appRoot) {
  * 返回值 `{ file, inRepo }`：`file` 为 null 且 `inRepo` 为 true 表示「这是仓内说明符但
  * 解析不到」，门禁必须把它报出来，而不是当成第三方依赖跳过。
  */
-function createSpecResolver(appRoot, packageIndex, aliasTable) {
+export function createSpecResolver(appRoot, { packageIndex = createPackageIndex(appRoot), aliasTable = aliasTableOf(appRoot), browser = false } = {}) {
   /** 别名的全部候选（最长前缀在前）：精确键只在完全相等时命中，通配键按前缀切。 */
   const aliasCandidates = (spec) =>
     aliasTable
@@ -418,6 +418,18 @@ function createSpecResolver(appRoot, packageIndex, aliasTable) {
   const looksInternal = (spec) =>
     repoScopes.has(spec.startsWith('@') ? spec.split('/')[0] : null) || spec.startsWith('@studio/')
 
+  // 浏览器构建会按声明顺序取匹配的条件；默认保留服务端扫描原有的 import/default 口径。
+  const exportTarget = (value) => {
+    if (typeof value === 'string') return value
+    if (!value || typeof value !== 'object') return undefined
+    if (!browser) return value.import ?? value.default
+    for (const [condition, nested] of Object.entries(value)) {
+      if (condition !== 'browser' && condition !== 'import' && condition !== 'default') continue
+      const target = exportTarget(nested)
+      if (target !== undefined) return target
+    }
+  }
+
   const resolveBare = (spec) => {
     const parts = spec.split('/')
     const nameLength = spec.startsWith('@') ? 2 : 1
@@ -430,7 +442,7 @@ function createSpecResolver(appRoot, packageIndex, aliasTable) {
     const keys = typeof table === 'object' && table !== null ? Object.keys(table) : []
     const exact = typeof table === 'object' && table !== null ? table[subpath] : undefined
     const candidates = []
-    if (exact !== undefined) candidates.push(exact)
+    if (exact !== undefined) candidates.push(exportTarget(exact))
     // 通配键：按前缀长度降序，模拟 Node 的「最具体匹配优先」。
     const patterns = keys
       .filter((key) => key.includes('*'))
@@ -439,10 +451,10 @@ function createSpecResolver(appRoot, packageIndex, aliasTable) {
       const [prefix, suffix = ''] = key.split('*')
       if (!subpath.startsWith(prefix) || !subpath.endsWith(suffix)) continue
       const middle = subpath.slice(prefix.length, subpath.length - suffix.length)
-      candidates.push(String(table[key]).replace('*', middle))
+      const target = exportTarget(table[key])
+      if (typeof target === 'string') candidates.push(target.replace('*', middle))
     }
-    for (const candidate of candidates) {
-      const target = typeof candidate === 'string' ? candidate : candidate?.import ?? candidate?.default
+    for (const target of candidates) {
       if (typeof target !== 'string') continue
       const file = resolveExport(pkg.dir, target)
       // 声明文件模块（`.d.mts`）：被真实 import 了，但它不是本门禁的节点，也不算解析失败。
@@ -715,7 +727,7 @@ export function checkDeadCode(appRoot, options = {}) {
 
   const packageIndex = createPackageIndex(root)
   const aliasTable = aliasTableOf(root)
-  const resolveSpec = createSpecResolver(root, packageIndex, aliasTable)
+  const resolveSpec = createSpecResolver(root, { packageIndex, aliasTable })
   const edges = new Map()
   const testRefs = new Map()
   const unresolved = []

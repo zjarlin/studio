@@ -11,9 +11,9 @@
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ApiController,
-  defineRouteApp,
+  createRoutePlugin,
   receiveJsonBody,
-  type RouteApp,
+  type AnyElysia,
 } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
@@ -88,11 +88,11 @@ function tenantOf(context: HttpContext): string | null {
 @Single(ApiController)
 export class RuleEngineController extends ApiController {
   readonly routeKey = RULE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(RuleEngineService) private readonly service: RuleEngineService) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app
         .get('/catalog', ({ context }) => {
           requireLegacyPrincipal(context)

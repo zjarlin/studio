@@ -9,7 +9,7 @@
     "./pages": "./pages.ts",
     "./shared": "./shared/index.ts",
     "./shared/*": "./shared/*",
-    "./di": "./frontend/di.ts",
+    "./di": "./di.ts",
     "./backend": "./backend/index.ts",
     "./backend/*": "./backend/*",
     "./controllers": "./backend/controllers.ts",

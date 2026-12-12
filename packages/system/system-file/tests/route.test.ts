@@ -18,13 +18,13 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { isRawRouteResponse } from '@zjarlin/platform-http-contract/shared'
-import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type RouteApp } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import {
   FILE_NOT_EXISTS,
   FileApplicationService,
   InMemoryCacheStore,
   PlatformFileUploadProgressService,
-  fileRouteApp,
+  fileHttpPlugin,
   storedFileResponse,
   type FileUploadInput,
   type StoredFileView,
@@ -200,7 +200,7 @@ const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0"
  * `http://localhost${path}`（`urlOf()`），而 `content/:id` 按**第 4 段**取 id ——
  * 多一段前缀会把下标整体挪一位，测到的就不是生产形状。
  */
-async function call(app: RouteApp, path: string, init: CallInit = {}): Promise<unknown> {
+async function call(app: HttpPlugin, path: string, init: CallInit = {}): Promise<unknown> {
   const query = init.query ?? ''
   const request = new Request(`http://route.test${path}${query.length === 0 ? '' : `?${query}`}`, {
     method: init.method ?? 'GET',
@@ -211,7 +211,7 @@ async function call(app: RouteApp, path: string, init: CallInit = {}): Promise<u
     request,
     path,
     query: new URLSearchParams(query),
-    // 缺省给**登录主体**：`defineRouteApp` 自动装上了「非匿名路由需要主体」的切面，
+    // 缺省给**登录主体**：`defineHttpPlugin` 自动装上了「非匿名路由需要主体」的切面，
     // 匿名上下文会得到 401（以前这里缺省 `{}` 而端点全部 200 —— 那正是漏洞本身）。
     // 需要匿名上下文的分支自己显式传 `context: {}`。
     context: init.context ?? AUTHORIZED,
@@ -315,9 +315,9 @@ function dispositionOf(part: PartSpec): Uint8Array {
   return out
 }
 
-function appOf(): { readonly app: RouteApp; readonly service: RecordingFileService } {
+function appOf(): { readonly app: HttpPlugin; readonly service: RecordingFileService } {
   const service = new RecordingFileService()
-  return { app: fileRouteApp(service, progressServiceOf()), service }
+  return { app: fileHttpPlugin(service, progressServiceOf()), service }
 }
 
 /** 真进度服务 + 内存存储替身（生产用的是 `platform_cache_entry`）。 */
@@ -690,7 +690,7 @@ describe('`/upload-stream-with-id` 的查询串', () => {
     body: Uint8Array = encoder.encode('hello'),
     headers: Record<string, string> = {},
     contentLength: string | null = String(body.byteLength),
-  ): Promise<{ readonly app: RouteApp; readonly service: RecordingFileService; readonly run: Promise<unknown> }> {
+  ): Promise<{ readonly app: HttpPlugin; readonly service: RecordingFileService; readonly run: Promise<unknown> }> {
     const { app, service } = appOf()
     return {
       app,
@@ -752,7 +752,7 @@ describe('`/upload-stream-with-id` 的查询串', () => {
   test('进度起一次、成一次：`fileId` 是落库后的编号', async () => {
     const { app } = appOf()
     const progress = progressServiceOf()
-    const scoped = fileRouteApp(new RecordingFileService(), progress)
+    const scoped = fileHttpPlugin(new RecordingFileService(), progress)
     expect(app).toBeDefined()
     await call(scoped, '/infra/file/upload-stream-with-id', {
       method: 'POST',
@@ -937,7 +937,7 @@ describe('`/upload-stream-with-id` 失败时写进度', () => {
     contentLength: string | null = String(body.byteLength),
   ): Promise<readonly [string, unknown]> {
     const progress = progressServiceOf()
-    const app = fileRouteApp(new RecordingFileService(), progress)
+    const app = fileHttpPlugin(new RecordingFileService(), progress)
     const uploadId = new URLSearchParams(query).get('uploadId') ?? ''
     let outcome = 'OK'
     try {
@@ -1088,7 +1088,7 @@ describe('`/upload-progress` 与 SSE', () => {
 
   test('SSE 先推一条 `progress` 事件，取消即停掉定时器', async () => {
     const progress = progressServiceOf()
-    const app = fileRouteApp(new RecordingFileService(), progress)
+    const app = fileHttpPlugin(new RecordingFileService(), progress)
     await progress.start('sse-1', 20)
     await progress.report('sse-1', 20, 5)
     const response = await rawResponseOf(call(app, '/infra/file/upload-progress/stream', { query: 'uploadId=sse-1' }))
@@ -1115,7 +1115,7 @@ describe('`/upload-progress` 与 SSE', () => {
 
   test('首帧就是终态：发完一帧就关流，且**不装**定时器', async () => {
     const progress = progressServiceOf()
-    const app = fileRouteApp(new RecordingFileService(), progress)
+    const app = fileHttpPlugin(new RecordingFileService(), progress)
     await progress.start('sse-done', 4)
     await progress.complete('sse-done', 4, 'file-1')
     const response = await rawResponseOf(

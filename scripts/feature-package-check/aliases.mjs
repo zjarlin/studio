@@ -102,7 +102,7 @@ export const DEFAULT_ALIASES = [
   // 线协议编解码（`@zjarlin/platform-wire/backend`）：multipart / Ktor 解码 / 数字保真。
   // 只依赖 `json-kit`，不认识路由与请求对象；`backend/` 半边用 `types:[bun]`，不进浏览器。
   ['@zjarlin/platform-wire/', 'studio/packages/common/infra/platform-wire/'],
-  // 路由框架本身（`defineRouteApp` 等）。`backend/` 只服务服务端，浏览器侧不该出现。
+  // 路由框架本身（`defineHttpPlugin` 等）。`backend/` 只服务服务端，浏览器侧不该出现。
   // 精确条目先于通配：`shared/` 是迁移期只做转发的 shim，不登记就会被拼成目录再靠后缀试解析。
   ['@zjarlin/platform-http/shared', 'studio/packages/common/infra/platform-http/shared/index.ts'],
   ['@zjarlin/platform-http/', 'studio/packages/common/infra/platform-http/'],

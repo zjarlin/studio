@@ -77,7 +77,7 @@ let currentMultipartError: MultipartErrorFactory = DEFAULT_MULTIPART_ERROR
 /**
  * 换掉 multipart 的 400 错误工厂；返回的句柄恢复成之前那一个。
  *
- * 唯一的生产调用点是 `@zjarlin/platform-http/backend` 的 `installRouteAppDefaults()`
+ * 唯一的生产调用点是 `@zjarlin/platform-http/backend` 的 `installHttpPluginDefaults()`
  * —— 它把契约包的 `platformError` 传进来，于是两个包的错误对象形状仍然只有一份。
  */
 export function installMultipartErrorFactory(factory: MultipartErrorFactory): () => void {

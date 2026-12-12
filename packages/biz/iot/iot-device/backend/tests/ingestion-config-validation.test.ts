@@ -309,7 +309,7 @@ describe('真实路由：POST /iot/ingestion/config/validate', () => {
       null as unknown as BindingPageService,
       new IngestionPreviewService(),
       new IngestionConfigValidationService(),
-    ).ingestionRouteApp.routes
+    ).ingestionHttpPlugin.routes
       .find((item) => item.method === 'POST' && item.path === `${ROUTE_KEY}/config/validate`)
     expect(route).toBeDefined()
     expect(route?.anonymous).toBeUndefined()

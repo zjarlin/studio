@@ -1,4 +1,4 @@
-import { namedResultOf } from '@zjarlin/tgm-ext/backend'
+import { namedResultOf, SqlDialect } from '@zjarlin/tgm-ext/backend'
 /**
  * 推送接入运行时：对齐 `iot_driver_binding` 里的 MQTT 推送连接，常驻消费原始帧
  * （旧 JVM `PushIngestionRuntime`）。
@@ -156,20 +156,13 @@ export class PushIngestionRuntime {
 
   /** 读取期望集合；SQL 按方言处理 JSON 字段。 */
   async pushBindings(): Promise<readonly PushBinding[]> {
-    const jsonText = this.db.dialect() === 'sqlite'
-      ? 'json_extract(b.configuration, \'$.transport\')'
-      : "b.configuration->>'transport'"
-    const endpointText = this.db.dialect() === 'sqlite'
-      ? 'json_extract(b.configuration, \'$.endpoint\')'
-      : "b.configuration->>'endpoint'"
-    const topicsArray = this.db.dialect() === 'sqlite'
-      ? "json_type(b.configuration, '$.subscribeTopics') = 'array'"
-      : "jsonb_typeof(b.configuration->'subscribeTopics') = 'array'"
-    // `text()` 让 SQLite 的 TEXT 与 PG 的 jsonb 都交出同一份原文；这是变更检测的
+    const d = new SqlDialect(() => this.db.dialect())
+    const jsonText = d.jsonExtractText('b.configuration', 'transport')
+    const endpointText = d.jsonExtractText('b.configuration', 'endpoint')
+    const topicsArray = `${d.jsonTypeOf('b.configuration', 'subscribeTopics')} = 'array'`
+    // `jsonText()` 让 SQLite 的 TEXT 与 PG 的 jsonb 都交出同一份原文；这是变更检测的
     // 唯一依据，不能让驱动按方言给出不同形状（对象 vs 字符串）。
-    const configurationExpr = this.db.dialect() === 'sqlite'
-      ? 'b.configuration'
-      : 'b.configuration::text'
+    const configurationExpr = d.jsonText('b.configuration')
     const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(this.sql(
       `SELECT CAST(b.id AS TEXT) AS id, CAST(b.owner_node_id AS TEXT) AS owner_node_id, `
       + `${configurationExpr} AS configuration `
@@ -376,11 +369,9 @@ export class PushIngestionRuntime {
     }
   }
 
-  /** PG 的 `QueryRunner` 不替换 `?`；SQLite 原样。 */
+  /** 兼容调用点：占位符由 `rawSql` / `db.query` 归一，这里不再改语句。 */
   private sql(statement: string): string {
-    if (this.db.dialect() === 'sqlite') return statement
-    let index = 0
-    return statement.replace(/\?/g, () => `$${++index}`)
+    return statement
   }
 }
 

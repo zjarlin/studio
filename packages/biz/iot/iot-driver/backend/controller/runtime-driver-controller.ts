@@ -20,13 +20,7 @@
  * 校验失败不是 HTTP 错误（200 + `valid:false`），因为编辑器边输入边校验，
  * 请求拦截器不该为每一段未完成的源码弹一次错误。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -68,13 +62,13 @@ const OPERATION_DETAILS: Readonly<Record<RuntimeOperation, LegacyRouteDetail>> =
 @Single(ApiController)
 export class RuntimeDriverController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
   private readonly service: RuntimeDriverService
 
   constructor(@inject(GRM_DB) db: Pick<Db, 'connection' | 'client'>) {
     super()
     this.service = new RuntimeDriverService(db)
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('/list', ({ context }) => {
         this.authorizeRead(context)
         return this.service.list()

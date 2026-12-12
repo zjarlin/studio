@@ -1,5 +1,5 @@
 /**
- * 组件库（`/iot/component`）的旧协议路由：一个 `RouteApp`，八个端点，
+ * 组件库（`/iot/component`）的旧协议路由：一个 `AnyElysia`，八个端点，
  * 与 Kotlin `IotComponentController.routeKey` 逐字一致。
  *
  * 鉴权只校验登录（`requirePrincipalOf`），与 Kotlin `CrudController` 一致；
@@ -8,14 +8,13 @@
  * 路径段自己从 `request.url` 取而不是用 Elysia 的 `params`（见 scada-asset 路由
  * 文件头：`bun` 下 `%2F` 不解码、非法编码直接丢段）。
  */
-import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
-import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import { ktorIntOrNull, ktorTextOrNull } from '../ktor-query.ts'
-import { visibleDriverDirectoryForRequest } from '@zjarlin/iot-driver-ui/backend/runtime'
+import { DriverHostPort } from '@zjarlin/iot-driver-ui/shared'
 import type { ComponentSaveInput, ModelPublishInput, ProtocolConfiguration } from '../model/component-model.ts'
 
 const ROUTE_KEY = '/iot/component'
@@ -67,11 +66,11 @@ const COMPONENT_DETAILS: Readonly<Record<ComponentOperation, LegacyRouteDetail>>
 @Single(ApiController)
 export class ComponentController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(ComponentCatalogService) private readonly service: ComponentCatalogService,
-    @inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>,
+    @inject(DriverHostPort) private readonly driverHost: DriverHostPort,
   ) {
     super()
     // 根端点必须写空串而不是 `'/'`：Elysia 把 `'/'` 注册成 `/iot/component/`，
@@ -79,7 +78,7 @@ export class ComponentController extends ApiController {
     // 前端发的是 `/iot/component`（无尾斜杠）→ 在路由表阶段就被判 404，
     // 根本走不到 Elysia（它自己其实两种都匹配）。空串注册成 `/iot/component`，
     // 与 Kotlin `routeKey` + `get("/")` 的实际对外路径一致。
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('', ({ request, context }) => {
         const query = searchParamsOf(request)
         // Kotlin `IotComponentController.kt`：`val keyword: String?` → `val limit: Int?`
@@ -93,7 +92,7 @@ export class ComponentController extends ApiController {
       .get('/protocols', async () => {
         // 装配页新建组件时选协议；已启用的源码驱动必须出现在这里，
         // 否则用户即使启用了自定义协议，也选不到它。只读声明快照，不执行源码。
-        return { drivers: await visibleDriverDirectoryForRequest(this.db) }
+        return { drivers: await this.driverHost.visibleDrivers() }
       }, { detail: COMPONENT_DETAILS.PROTOCOLS })
       .get('/models', ({ request, context }) => {
         const query = searchParamsOf(request)

@@ -145,7 +145,7 @@ export class NotifyRepository {
           d.sql(
             `INSERT INTO iot_notify_policy(tenant_id,name,status,match_conditions,effective_window,`
             + `repeat_interval_seconds,escalation_policy_id,created_at,updated_at) `
-            + `VALUES (${tenant},${v.name},${v.status},${jsonSlot(d, v.match)},${jsonSlot(d, v.window)},`
+            + `VALUES (${tenant},${v.name},${v.status},${d.jsonParam(v.match)},${d.jsonParam(v.window)},`
             + `${v.repeat},${v.escalation},${nowSql},${nowSql}) RETURNING ${d.idColumn('id', 'id')}`,
           ),
           b.bindings,
@@ -162,7 +162,7 @@ export class NotifyRepository {
         const updated = namedResultOf(await session.sql.rawSql(
           d.sql(
             `UPDATE iot_notify_policy SET name=${v.name}, status=${v.status}, `
-            + `match_conditions=${jsonSlot(d, v.match)}, effective_window=${jsonSlot(d, v.window)}, `
+            + `match_conditions=${d.jsonParam(v.match)}, effective_window=${d.jsonParam(v.window)}, `
             + `repeat_interval_seconds=${v.repeat}, escalation_policy_id=${v.escalation}, `
             + `updated_at=${nowSql} WHERE ${whereId} AND ${tenantGuard}`,
           ),
@@ -478,7 +478,7 @@ export class NotifyRepository {
     const inserted = namedResultOf<{ readonly id: unknown }>(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_notify_silence(tenant_id,matcher,starts_at,ends_at,reason,status,created_at) `
-        + `VALUES (${b.add(tenantId)},${jsonSlot(d, b.add(stringifyJsonPreservingIntegers(input.matcher ?? {})))},`
+        + `VALUES (${b.add(tenantId)},${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.matcher ?? {})))},`
         + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(input.reason)},`
         + `1,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
@@ -502,7 +502,7 @@ export class NotifyRepository {
     const tenantGuard = ` AND ${d.exactTenantOf('tenant_id', tenantId, b)}`
     const updated = namedResultOf(await this.db.client().rawSql(
       d.sql(
-        `UPDATE iot_notify_silence SET matcher=${jsonSlot(d, matcher)}, `
+        `UPDATE iot_notify_silence SET matcher=${d.jsonParam(matcher)}, `
         + `starts_at=${startsAt}, ends_at=${endsAt}, reason=${reason} `
         + `WHERE ${whereId} AND status = 1${tenantGuard}`,
       ),
@@ -597,10 +597,6 @@ export class NotifyRepository {
   }
 }
 
-/** PG 的 JSON 绑定要 `::jsonb`；占位符已由 bindings 生成，只需在片段后追加 cast。 */
-function jsonSlot(d: AlertSql, placeholderText: string): string {
-  return d.isSqlite ? placeholderText : `${placeholderText}::jsonb`
-}
 
 /**
  * 响应 DTO 边界把 `groupIds` 收敛成十进制字符串数组。

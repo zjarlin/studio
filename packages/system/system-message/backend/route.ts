@@ -99,7 +99,7 @@ import {
   type LegacyCrudMetadata,
   type ParameterConditions,
 } from '@zjarlin/system-api/backend'
-import { currentHttpContext, defineRouteApp, receiveJsonBody, receiveTextBody, requireCurrentPrincipal, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { currentHttpContext, createRoutePlugin, receiveJsonBody, receiveTextBody, requireCurrentPrincipal, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   ALL_MESSAGE_TYPE,
   DEFAULT_PAGE_SIZE,
@@ -175,12 +175,12 @@ const NOTIFY_TEMPLATE_META: LegacyCrudMetadata = { displayName: '通知模板', 
  * 把同一套 `installCrud()` + `installEndpoints()` 装两遍。手抄一遍第二个基址只会在
  * 「改了一个漏了另一个」时悄悄漂移，而那正是别名最容易出事的地方。
  */
-export function userMessageRouteApp(
+export function userMessageHttpPlugin(
   read: MessageReadService,
   write: MessageWriteService,
   routeKey: string = USER_MESSAGE_ROUTE_KEY,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(routeKey, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(routeKey, (app) =>
     messageCommandEndpoints(
       userMessageReadEndpoints(
         crudEndpoints(app, {
@@ -354,11 +354,11 @@ function lenientBooleanOf(raw: string | null): boolean | null {
 // ── /system/notice ─────────────────────────────────────────────────────────
 
 /** `/system/notice`：满 CRUD + 手写 `POST /publish`。 */
-export function noticeRouteApp(
+export function noticeHttpPlugin(
   read: MessageReadService,
   write: MessageWriteService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(NOTICE_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(NOTICE_ROUTE_KEY, (app) =>
     crudEndpoints(
       app.post('/publish', ({ request, context }) => {
         return write.publish(
@@ -388,11 +388,11 @@ export function noticeRouteApp(
 // ── /system/notify-template ────────────────────────────────────────────────
 
 /** `/system/notify-template`：满 CRUD + 手写 `POST /send-notify`。 */
-export function notifyTemplateRouteApp(
+export function notifyTemplateHttpPlugin(
   read: MessageReadService,
   write: MessageWriteService,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(NOTIFY_TEMPLATE_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(NOTIFY_TEMPLATE_ROUTE_KEY, (app) =>
     crudEndpoints(
       app.post('/send-notify', ({ context, rawBody, request }) => {
         // 这里**是**严格通道：`call.receive<T>()` 走 `ContentNegotiation`，

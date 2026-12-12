@@ -12,7 +12,7 @@
  * 做审计与租户解析，而投递器是后台/请求无关的端口。这里按 JVM 同构的字段直接
  * INSERT `system_user_message`，模板不存在时回退到告警消息本身（不静默丢弃）。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { alertSql, type AlertSql } from '../sql.ts'
@@ -30,7 +30,11 @@ export interface NotifyChannelSender {
 
 type SenderDb = Pick<Db, 'connection' | 'query' | 'client'>
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const DEFAULT_NOTIFY_CHANNEL_SENDER: ServiceToken<DefaultNotifyChannelSender> =
+  Symbol.for('zjarlin.iot-alert.notify-channel-sender') as ServiceToken<DefaultNotifyChannelSender>
+
+@Single(DEFAULT_NOTIFY_CHANNEL_SENDER)
 export class DefaultNotifyChannelSender implements NotifyChannelSender {
   private readonly dialect: AlertSql
   /**
@@ -92,11 +96,11 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
           + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(null)},${b.add(null)},`
           // PG 上 content 是 VARCHAR(255)、params 是 JSONB：模板渲染出的告警正文会
           // 撑爆前者（22001），JS 字符串直接绑后者会报 42804。SQLite 侧两列是 TEXT，
-          // 只需截断、不需要 cast。占位符由 b.add 生成，jsonSlot 只追加 ::jsonb，
+          // 只需截断、不需要 cast。占位符由 b.add 生成，jsonParam 只追加 ::jsonb，
           // 与 alarm-event-outbox / notify-repository 的写法一致，不会和 d.sql() 的
           // 裸 ? 改写冲突。
           + `${b.add('告警通知')},${b.add(clip(content))},`
-          + `${jsonSlot(d, b.add(JSON.stringify({ content: plan.message })))},`
+          + `${d.jsonParam(b.add(JSON.stringify({ content: plan.message })))},`
           // `read_status` 在 PG 上是 boolean（NOT NULL DEFAULT false），SQLite 上是
           // INTEGER。绑定 JS false 让两种方言各自落成正确类型；写裸 0 会在 PG 上报
           // 「字段 read_status 的类型为 boolean, 但表达式的类型为 integer」。
@@ -138,10 +142,6 @@ export function renderNotifyTemplate(template: string, params: Readonly<Record<s
     })
 }
 
-/** PG 的 JSON 列是 jsonb，字符串参数必须显式 `::jsonb`；SQLite 是 TEXT，原样绑定。 */
-function jsonSlot(d: AlertSql, slot: string): string {
-  return d.isSqlite ? slot : `${slot}::jsonb`
-}
 
 /** `system_user_message.content` 在 PG 上是 VARCHAR(255)，模板渲染结果需要截断。 */
 function clip(value: string, max = 240): string {

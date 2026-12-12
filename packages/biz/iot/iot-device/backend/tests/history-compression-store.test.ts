@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import type { OrmSession } from '@zjarlin/tgm-ext/backend'
+import { namedResultOf, recordRawSqlMeta, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { mqttEventDataOf, mqttEventSelectionOf } from '@zjarlin/mqtt-ts/shared'
@@ -14,6 +14,7 @@ import {
   type TelemetrySampleEvent,
 } from '../runtime/telemetry-event-bus.ts'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
+import { rawSqlOf } from './support/sqlite-raw-db.ts'
 
 /**
  * 历史压缩接进采集写库路径（`RuntimeTelemetryStore.append`）。
@@ -103,31 +104,15 @@ function memoryDb(
   let commits = 0
   let firstCommitAckLost = false
 
-  // `OperationDb` 的 `dialect` 是**方法**（`tgm-ext` 的 `Db.dialect()`）；`query()`
-  // 回的是 `DbQueryResult`（只有 `rowCount`，没有垫片的 `affected` 别名）。
+  // 普通读写和事务会话共用这一个内存库，RETURNING 的列名与受影响行数按驱动口径返回。
+  const sql = { rawSql: rawSqlOf(raw) } as OrmSession['sql']
   const db: OperationDb = {
     dialect: () => 'sqlite',
-    query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
-      const statement = raw.query(text)
-      // `INSERT ... RETURNING` 也要取回生成行，不能只按 SELECT 前缀判断。
-      if (/^\s*select/i.test(text) || /\breturning\b/i.test(text)) {
-        const rows = statement.all(...(params as never[])) as R[]
-        return { rows, rowCount: rows.length }
-      }
-      const result = statement.run(...(params as never[]))
-      return { rows: [] as R[], rowCount: result.changes }
-    },
+    client: () => sql,
+    query: async <R extends object>(text: string, params: readonly unknown[] = []) =>
+      namedResultOf<R>(await sql.rawSql(text, params)),
     transaction: async <R>(work: (session: OrmSession) => Promise<R>) => {
-      // 回调收到的是 `OrmSession`（`Db['transaction']` 的签名），比本用例用到的多一个
-      // `sql`。采集写侧全程只走 `session.query()`，碰 `sql` 就是本用例漏了一条断言，
-      // 所以这里给它一个**抛异常**的 getter 而不是 `null` —— 假装有会让漏掉的
-      // 语句在真库上才炸。
-      const session: OrmSession = {
-        query: db.query,
-        get sql(): never {
-          throw new Error('本用例不碰 ts-grm 客户端：采集写侧只走 session.query()')
-        },
-      }
+      const session: OrmSession = { query: db.query, sql }
       raw.run('BEGIN')
       let committed = false
       try {
@@ -149,7 +134,7 @@ function memoryDb(
         throw error
       }
     },
-  } as OperationDb
+  }
   return { db, raw, commits: () => commits }
 }
 
@@ -337,7 +322,8 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
     const store = new RuntimeTelemetryStore(db)
     const now = Date.now()
     const batch: PropertySample[] = []
-    for (let index = 0; index < 601; index += 1) {
+    const distinctProperties = 601
+    for (let index = 0; index < distinctProperties; index += 1) {
       batch.push({
         propertyId: `p${index}`, key: `k${index}`, value: index, rawValue: index,
         quality: 'OK', sourceTimeMillis: BASE + index * 1_000,
@@ -349,8 +335,8 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
     })
 
     expect(await store.append(view(), 'c1', batch, now, 0)).toBe(true)
-    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_aggregate_latest')).toBe(601 - 1)
-    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_aggregate_telemetry')).toBe(601 + 1)
+    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_aggregate_latest')).toBe(distinctProperties)
+    expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_aggregate_telemetry')).toBe(batch.length)
     const row = raw.query("SELECT value FROM iot_aggregate_latest WHERE property_id = 'p0'").get() as { value: string }
     expect(JSON.parse(row.value)).toBe(999)
   })
@@ -946,32 +932,8 @@ describe('协议原生事件落库（iot_observed_event）', () => {
   })
 
   test('PostgreSQL 方言的守卫同时锁住装配状态与设备节点', async () => {
-    const { db } = memoryDb()
-    const statements: string[] = []
-    // 只断言 SQL 形状：真实 PG 并发时序需要独立库与两个事务，本地 SQLite 无法证明。
-    // `s` 挡改版，`n` 挡设备归档；缺少 `n` 时触发器更新节点行不会与事件事务互斥。
-    const store = new RuntimeTelemetryStore({
-      dialect: () => 'postgres',
-      query: async () => ({ rows: [], rowCount: 0 }),
-      transaction: async (work) => {
-        const session = {
-          query: async (text: string) => {
-            statements.push(text)
-            if (/^\s*SELECT/i.test(text)) {
-              return { rows: [{ tenant_id: '7', device_id: '11' }], rowCount: 1 }
-            }
-            if (/INSERT INTO iot_observed_event/i.test(text)) {
-              return { rows: [{ id: '9007199254740993', received_at: '2026-12-06 10:00:00+00' }], rowCount: 1 }
-            }
-            return { rows: [], rowCount: 1 }
-          },
-          get sql(): never {
-            throw new Error('本用例只检查 SQL 形状')
-          },
-        } as unknown as OrmSession
-        return await work(session)
-      },
-    } as OperationDb)
+    // `s` 挡改版，`n` 挡设备归档；锁竞争的时序另在有两条事务连接时验证。
+    const { store, statements } = guardSqlFixture('postgres')
 
     const committed = await store.appendObservedEvent(view(), {
       key: 'alarm',
@@ -987,26 +949,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
   })
 
   test('PostgreSQL 方言的 append() / appendHistory() 守卫也同时锁两行', async () => {
-    const statements: string[] = []
-    const store = new RuntimeTelemetryStore({
-      dialect: () => 'postgres',
-      query: async () => ({ rows: [], rowCount: 0 }),
-      transaction: async (work) => {
-        const session = {
-          query: async (text: string) => {
-            statements.push(text)
-            if (/^\s*SELECT/i.test(text)) {
-              return { rows: [{ tenant_id: '7' }], rowCount: 1 }
-            }
-            return { rows: [], rowCount: 1 }
-          },
-          get sql(): never {
-            throw new Error('本用例只检查 SQL 形状')
-          },
-        } as unknown as OrmSession
-        return await work(session)
-      },
-    } as OperationDb)
+    const { store, statements } = guardSqlFixture('postgres')
 
     expect(await store.append(view(), 'c1', samples(0, 1), Date.now(), 0)).toBe(true)
     expect(statements[0]).toMatch(/SELECT[\s\S]*FOR UPDATE OF s, n/)
@@ -1024,30 +967,7 @@ describe('协议原生事件落库（iot_observed_event）', () => {
   })
 
   test('SQLite 方言的守卫不带 FOR UPDATE', async () => {
-    const { db } = memoryDb()
-    const statements: string[] = []
-    const store = new RuntimeTelemetryStore({
-      dialect: () => 'sqlite',
-      query: async () => ({ rows: [], rowCount: 0 }),
-      transaction: async (work) => {
-        const session = {
-          query: async (text: string) => {
-            statements.push(text)
-            if (/^\s*SELECT/i.test(text)) {
-              return { rows: [{ tenant_id: '7', device_id: '11' }], rowCount: 1 }
-            }
-            if (/INSERT INTO iot_observed_event/i.test(text)) {
-              return { rows: [{ id: '9007199254740993', received_at: 1 }], rowCount: 1 }
-            }
-            return { rows: [], rowCount: 1 }
-          },
-          get sql(): never {
-            throw new Error('本用例只检查 SQL 形状')
-          },
-        } as unknown as OrmSession
-        return await work(session)
-      },
-    } as OperationDb)
+    const { store, statements } = guardSqlFixture('sqlite')
 
     expect(await store.appendObservedEvent(view(), {
       key: 'alarm',
@@ -1058,3 +978,34 @@ describe('协议原生事件落库（iot_observed_event）', () => {
     expect(statements[0]).not.toMatch(/FOR UPDATE/i)
   })
 })
+
+/** 守卫的 SQL 形状测试只记录事务内语句；返回与 rawSql 执行器一致的数组行和列名。 */
+function guardSqlFixture(dialect: 'postgres' | 'sqlite') {
+  const statements: string[] = []
+  const sql = {
+    rawSql: async (statement: string) => {
+      statements.push(statement)
+      let columns: string[] = []
+      let rows: unknown[][] = []
+      if (statement.includes('FROM iot_assembly_state s JOIN iot_node n')) {
+        columns = ['tenant_id', 'device_id']
+        rows = [['7', '11']]
+      } else if (statement.includes('INSERT INTO iot_observed_event')) {
+        columns = ['id', 'received_at']
+        rows = [['9007199254740993', dialect === 'postgres' ? '2026-12-06 10:00:00+00' : 1]]
+      }
+      recordRawSqlMeta(rows, { columns, rowCount: rows.length })
+      return rows
+    },
+  } as OrmSession['sql']
+  const unexpectedQuery = (): never => {
+    throw new Error('守卫 SQL 应经事务的 rawSql 执行')
+  }
+  const store = new RuntimeTelemetryStore({
+    dialect: () => dialect,
+    query: unexpectedQuery,
+    client: unexpectedQuery,
+    transaction: (work) => work({ sql, query: unexpectedQuery }),
+  })
+  return { store, statements }
+}

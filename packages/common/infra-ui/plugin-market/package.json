@@ -30,7 +30,6 @@
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/navigation": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
-    "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
@@ -38,9 +37,6 @@
     "vue-router": "^5.6.1"
   },
   "peerDependenciesMeta": {
-    "@zjarlin/system-auth": {
-      "optional": true
-    },
     "@zjarlin/navigation": {
       "optional": true
     }

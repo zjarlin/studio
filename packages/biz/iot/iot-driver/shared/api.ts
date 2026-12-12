@@ -1,11 +1,11 @@
 /**
  * 驱动功能包的 HTTP 默认实现。
  *
- * 传输层从容器注入（`HOST_REQUEST_CLIENT`），功能包不再持模块级请求单例：
+ * 传输层从容器注入（`EDEN_CLIENT`），功能包不再持模块级请求单例：
  * 应用壳、独立预览、截图夹具各绑一份，页面用 `useService` 取。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { EntityId, PageResult } from '@zjarlin/grm-db-core'
 import {
     DriverBindingService,
@@ -27,7 +27,7 @@ import {
 
 @Single(IotDriverService)
 export class HttpIotDriverService extends IotDriverService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -58,7 +58,7 @@ export class HttpIotDriverService extends IotDriverService {
 
 @Single(DriverBindingService)
 export class HttpDriverBindingService extends DriverBindingService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -89,7 +89,7 @@ export class HttpDriverBindingService extends DriverBindingService {
  */
 @Single(RuntimeDriverService)
 export class HttpRuntimeDriverService extends RuntimeDriverService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 

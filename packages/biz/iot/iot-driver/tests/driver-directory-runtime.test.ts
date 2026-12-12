@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import type { HttpPlugin } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
 import { RuntimeDriverService } from '../backend/runtime/service.ts'
 import type { IotDriverHealthVO, IotDriverMatchVO, IotDriverVO } from '../shared/index.ts'
-import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
+import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
 
 /**
  * `/iot/driver` 的**目录投影契约**：运行期驱动只有在启用后才进入 HTTP 目录。
@@ -22,7 +22,7 @@ import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixtu
  *
  * 启用状态是整条链里唯一会改变目录结果的输入。共享一个库时，前一条用例留下的
  * 启用行会让下一条用例的「停用后不可见」失去意义；夹具还会把不同断言的失败混在
- * 一起。所以每个用例自己 `openBunSqlitePort()`，并在 `afterEach` 关闭。
+ * 一起。所以每个用例自己 `openSqlitePort()`，并在 `afterEach` 关闭。
  *
  * 请求路径按真实适配器的形状带 `/admin-api`，但传给 `handle()` 的 `path` 仍是去掉
  * API 前缀后的 `/iot/driver/...` —— 与仓库既有控制器用例的调用约定一致。
@@ -33,20 +33,20 @@ const PROTOCOL = 'contract-line'
 const DRIVER_KEY = `plc4x:${PROTOCOL}`
 const CONNECTION_URL = `${PROTOCOL}:tcp://127.0.0.1:9100`
 
-const disposals: (() => void)[] = []
+const disposals: (() => Promise<void>)[] = []
 
-afterEach(() => {
-  while (disposals.length > 0) disposals.pop()?.()
+afterEach(async () => {
+  while (disposals.length > 0) await disposals.pop()?.()
 })
 
 interface Harness {
-  readonly app: RouteApp<HttpContext>
+  readonly app: HttpPlugin<HttpContext>
   readonly runtime: RuntimeDriverService
 }
 
 /** 每个用例各开一份内存 SQLite；这里不使用共享可变夹具。 */
 async function harness(): Promise<Harness> {
-  const fixture = await openBunSqlitePort()
+  const fixture = await openSqlitePort()
   disposals.push(fixture.dispose)
   return {
     app: new DriverController(fixture.port).routeApp,
@@ -62,7 +62,7 @@ function httpContextOf(value: ReturnType<typeof principal>): HttpContext {
 }
 
 async function call(
-  app: RouteApp<HttpContext>,
+  app: HttpPlugin<HttpContext>,
   path: string,
   query?: string,
 ): Promise<unknown> {
@@ -77,7 +77,7 @@ async function call(
 }
 
 /** 只取运行期用例协议对应的目录项，避免受内置目录数量变化影响。 */
-async function contractLineRows(app: RouteApp<HttpContext>): Promise<readonly IotDriverVO[]> {
+async function contractLineRows(app: HttpPlugin<HttpContext>): Promise<readonly IotDriverVO[]> {
   const list = await call(app, `${ROUTE_KEY}/list`) as readonly IotDriverVO[]
   return list.filter((driver) =>
     driver.driverKey === DRIVER_KEY || driver.protocolKeys?.includes(PROTOCOL) === true)

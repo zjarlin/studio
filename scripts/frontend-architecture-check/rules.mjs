@@ -23,6 +23,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { readScriptBlocks, readTypeScriptBlocks, loadTypeScript } from './sfc.mjs'
 import { studioDir } from '../lib/packages.mjs'
 import { readImports, readCallNames } from './imports.mjs'
+import { createSpecResolver, isTestFile as isTestSource } from '../dead-code-check/index.mjs'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'examples', 'artifacts', 'public'])
 /**
@@ -62,7 +63,7 @@ const TRANSPORT_SPECS = new Set([
 /**
  * 只取端口契约（`HOST_REQUEST_CLIENT` 等 token 与类型）不算「持有传输层」。
  *
- * `shared/api.ts` 的正确写法就是 `@inject(HOST_REQUEST_CLIENT)` —— 那必须先 import 这个 token；
+ * `shared/api.ts` 的正确写法就是 `@inject(EDEN_CLIENT)` 或下载/上传仍用的 `@inject(HOST_REQUEST_CLIENT)` —— 那必须先 import 这个 token；
  * 把契约入口也算成传输层，会让唯一正确的写法被判违规。
  */
 const TRANSPORT_CONTRACT_SPECS = new Set(['@zjarlin/http/contract'])
@@ -435,6 +436,157 @@ function collectManifests(packagesRoot) {
   }
   collect(packagesRoot, '', '', 0)
   return out
+}
+
+function businessPackageDirs(manifests) {
+  return manifests
+    .filter(({ bucket }) => bucket === 'biz' || bucket === 'system')
+    .map(({ file }) => dirname(file))
+}
+
+// tgm-ext 在包指南中明确公开这三个契约文件。它们存放在 backend/，只允许从公开入口取用，
+// 且擦除类型后不可带入驱动或其它运行期模块。
+const TGM_BROWSER_CONTRACTS = new Map([
+  ['@zjarlin/tgm-ext/shared', 'vocabulary.ts'],
+  ['@zjarlin/tgm-ext/contract', 'contract.ts'],
+  ['@zjarlin/tgm-ext/drivers', 'drivers.ts']
+])
+
+function isBrowserContract(appRoot, ts, spec, target) {
+  const filename = TGM_BROWSER_CONTRACTS.get(spec)
+  if (!filename || target !== toPosix(studioDir(appRoot, 'packages/common/infra-backend/tgm-ext/backend', filename))) return false
+  const { outputText } = ts.transpileModule(readFileSync(target, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true }
+  })
+  return ts.preProcessFile(outputText, true, true).importedFiles.length === 0
+}
+
+/** 浏览器侧不得直接导入工作区包的服务端实现。按目标文件归属判，子路径可以叫任意名字。 */
+export function checkPluginBackendImports(appRoot, options = {}) {
+  const ts = options.ts ?? loadTypeScript(appRoot)
+  const manifests = collectManifests(studioDir(appRoot, 'packages'))
+  const packages = businessPackageDirs(manifests)
+  const serverDirs = manifests.map(({ file }) => toPosix(join(dirname(file), 'backend')) + '/')
+  const files = options.files ?? [
+    ...packages.flatMap((dir) => ['frontend', 'mobile', 'shared'].flatMap((part) => walk(join(dir, part)))),
+    ...walk(join(appRoot, 'ui/src'))
+  ]
+  const resolveSpec = createSpecResolver(appRoot, { browser: true })
+  const findings = []
+  for (const file of files) {
+    if (!SOURCE_RE.test(file) || isTestSource(relative(appRoot, file))) continue
+    const text = readFileSync(file, 'utf8')
+    const blocks = file.endsWith('.vue') ? readScriptBlocks(text) : [{ code: text, line: 1 }]
+    for (const { code, line } of blocks) {
+      for (const { fileName: spec, pos } of ts.preProcessFile(code, true, true).importedFiles) {
+        const target = resolveSpec(file, spec).file
+        if (!target || !serverDirs.some((dir) => target.startsWith(dir))) continue
+        if (isBrowserContract(appRoot, ts, spec, target)) continue
+        findings.push(problem('plugin-backend-import', file, appRoot,
+          `${spec} 指向工作区包的后端实现 ${posixRelative(appRoot, target)}，请使用公开的共享契约或浏览器入口。`,
+          { line: line + lineAt(code, pos) - 1, symbol: spec }))
+      }
+    }
+  }
+  return findings
+}
+
+/**
+ * 后端 Controller 只能依赖本功能包后端、shared 契约或宿主端口。
+ *
+ * 浏览器侧的 `plugin-backend-import` 只扫 `frontend/mobile/shared`，宿主规则只扫
+ * `backend-ts/src/app/host`；如果这里不补一条，Controller 直接 import 另一个
+ * `biz/**` 或 `system/**` 包的 backend 会让「功能包边界」看起来全绿。
+ */
+export function checkControllerPeerBackendImports(appRoot, options = {}) {
+  const ts = options.ts ?? loadTypeScript(appRoot)
+  const manifests = collectManifests(studioDir(appRoot, 'packages'))
+  const featureManifests = manifests.filter(({ bucket }) => bucket === 'biz' || bucket === 'system')
+  const packageDirs = featureManifests.map(({ file }) => toPosix(dirname(file)))
+  const resolveSpec = createSpecResolver(appRoot)
+  const findings = []
+
+  const packageOf = (file) => {
+    const normalized = toPosix(file)
+    return packageDirs
+      .filter((dir) => normalized === dir || normalized.startsWith(`${dir}/`))
+      .sort((a, b) => b.length - a.length)[0]
+  }
+
+  for (const dir of packageDirs) {
+    const sourcePackage = packageOf(dir)
+    for (const file of walk(join(dir, 'backend', 'controller'))) {
+      if (!SOURCE_RE.test(file) || isTestSource(relative(appRoot, file))) continue
+      const code = readFileSync(file, 'utf8')
+      for (const { fileName: spec, pos } of ts.preProcessFile(code, true, true).importedFiles) {
+        const target = resolveSpec(file, spec).file
+        if (!target) continue
+        const targetPackage = packageOf(target)
+        if (targetPackage === undefined || targetPackage === sourcePackage) continue
+        if (!toPosix(target).startsWith(`${targetPackage}/backend/`)) continue
+        // `system-api/backend` 是各功能的旧协议适配器与请求/错误公共层，不承载独立业务。
+        if (posixRelative(studioDir(appRoot, 'packages'), targetPackage) === 'system/system-api') continue
+        findings.push(problem(
+          'controller-peer-backend-import',
+          file,
+          appRoot,
+          `${spec} 指向另一个功能包的 backend（${posixRelative(appRoot, target)}）；Controller 必须依赖 shared 契约或宿主端口。`,
+          { line: 1 + lineAt(code, pos) - 1, symbol: spec },
+        ))
+      }
+    }
+  }
+  return findings
+}
+
+/** 后端宿主只登记包和端口；直接调用业务包的函数、构造或取出具体类，都会让该实现成为宿主启动依赖。 */
+export function checkHostPluginImplementations(appRoot, options = {}) {
+  const ts = options.ts ?? loadTypeScript(appRoot)
+  const files = walk(join(appRoot, 'backend-ts/src/app/host')).filter((file) => SOURCE_RE.test(file) && !isTestSource(relative(appRoot, file)))
+  if (!files.length) throw new Error('缺少 backend-ts/src/app/host 源码，宿主插件契约需要在宿主检出中执行')
+  const serverDirs = businessPackageDirs(collectManifests(studioDir(appRoot, 'packages'))).map((dir) => toPosix(join(dir, 'backend')) + '/')
+  const resolveSpec = createSpecResolver(appRoot)
+  const compilerOptions = { noEmit: true, noLib: true, types: [], allowJs: true, module: ts.ModuleKind.ESNext }
+  const compilerHost = ts.createCompilerHost(compilerOptions)
+  // 只需仓内符号和再导出，第三方库的类型不参与「实现归哪个插件」的判断。
+  compilerHost.resolveModuleNames = (specs, from) => specs.map((spec) => {
+    const target = resolveSpec(from, spec).file
+    return target && /\.[cm]?[jt]sx?$/.test(target) ? { resolvedFileName: target, extension: ts.extensionFromPath(target) } : undefined
+  })
+  const program = ts.createProgram(files, compilerOptions, compilerHost)
+  const checker = program.getTypeChecker()
+  const findings = []
+  for (const file of files) {
+    const source = program.getSourceFile(file)
+    const reported = new Set()
+    const inspect = (expression) => {
+      const name = ts.isPropertyAccessExpression(expression) ? expression.name : expression
+      if (!ts.isIdentifier(name)) return
+      let symbol = checker.getSymbolAtLocation(name)
+      if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
+      const decl = symbol?.valueDeclaration
+      if (!decl) return
+      const target = toPosix(decl.getSourceFile().fileName)
+      if (!serverDirs.some((dir) => target.startsWith(dir)) || reported.has(symbol)) return
+      const concrete = ts.isClassDeclaration(decl) && !(ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Abstract)
+      const declaredFunction = ts.isFunctionDeclaration(decl) && decl.body !== undefined
+      const functionValue = ts.isVariableDeclaration(decl) && decl.initializer && (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))
+      if (!concrete && !declaredFunction && !functionValue) return
+      reported.add(symbol)
+      findings.push(problem('host-plugin-implementation', file, appRoot,
+        `宿主使用了 ${symbol.name}（${posixRelative(appRoot, target)}），功能实现应由插件装配。`,
+        { line: source.getLineAndCharacterOfPosition(name.getStart(source)).line + 1, symbol: symbol.name }))
+    }
+    const visit = (node) => {
+      if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+        inspect(node.expression)
+        for (const argument of node.arguments ?? []) inspect(argument)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  return findings
 }
 
 /** 同一个位置可能被两条规则同时抓到（例如 import 与调用），去重后仍保留规则名。 */

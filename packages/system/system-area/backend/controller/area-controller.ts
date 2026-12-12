@@ -1,6 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, queryFirst, queryText, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, queryFirst, queryText, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 // 文档字段的形状（`summary` + `tags`）与平台 `RouteMeta` 是同一件事的两种写法：
 // `LegacyRouteDetail` 是「喂给 `{ detail }` 的那个对象」，用它而不是就地写字面量，
 // 是为了让「少写 `tags`」在编译期就红，而不是等接口库里那张卡片掉进未分组。
@@ -22,7 +22,7 @@ import { AreaService, type AreaApi } from '../service/area-service.ts'
 const DOC_TAG = '地区'
 
 /**
- * 五条端点的文档字段（`summary` + `tags`），直接喂给 `defineRouteApp` 的 `{ detail }`。
+ * 五条端点的文档字段（`summary` + `tags`），直接喂给 `createRoutePlugin` 的 `{ detail }`。
  *
  * ## 为什么不复用 `crudDetailOf`
  *
@@ -68,7 +68,7 @@ const IP_PARAMETER = 'ip'
  * 路由、方法匹配、请求体解析都由 Elysia 负责，**不再手写 `if (method === … && path === …)`
  * 与手抄的路由表**：
  *
- * - `routes` 由 `defineRouteApp` 从 `app.routes` 反查，于是不存在「声明了没实现」
+ * - `routes` 由 `createRoutePlugin` 从 `app.routes` 反查，于是不存在「声明了没实现」
  *   或「实现了忘了声明」这一整类缺陷 —— 旧设计里这张表只能靠用例守；
  * - 路径常量只在 `app.get("/tree", …)` 写一次，不再出现「声明表写
  *   `/system/area/tree`、分支里又拼一遍」的双份真相。
@@ -83,11 +83,11 @@ const IP_PARAMETER = 'ip'
  * | --- | --- |
  * | `@Single class AreaController(private val sqlClient: KSqlClient) : Controller` | `@Single(ApiController) class AreaController extends ApiController` |
  * | `override val routeKey: String = "/system/area"` | `readonly routeKey = AREA_ROUTE_KEY` |
- * | `override fun install(route: Route)` + `route.installAreaEndpoints(sqlClient)` | `readonly routeApp = defineRouteApp(...)` |
+ * | `override fun install(route: Route)` + `route.installAreaEndpoints(sqlClient)` | `readonly routeApp = createRoutePlugin(...)` |
  * | 构造参数由 Koin 注入 `KSqlClient` | 构造参数由容器注入 `AreaService`（`@inject`） |
  *
  * 唯一的形态差异：Kotlin 的 Controller 主动往 Ktor `Route` 上装端点，这里的
- * Controller 产出 `RouteApp` 交给平台适配器。端点表仍由实现反查
+ * Controller 产出 `AnyElysia` 交给平台适配器。端点表仍由实现反查
  * （`app.routes`），所以「声明了没实现」结构上不存在。
  */
 @Single(ApiController)
@@ -102,15 +102,15 @@ export class AreaController extends ApiController {
    * 参数属性赋值，字段初始化器阶段 `this.area` 还是 `undefined`
    * （`studio/AGENTS.md` 的「Controller 写法」第 2 条）。
    */
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(@inject(AreaService) private readonly area: AreaApi) {
     super()
     this.routeApp = this.defineRoutes()
   }
 
-  private defineRoutes(): RouteApp {
-    return defineRouteApp(AREA_ROUTE_KEY, (app: AnyElysia) =>
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin(AREA_ROUTE_KEY, (app: AnyElysia) =>
       app
         // 182 逐个方法探过：五个端点各自只认一个方法；`create` / `page` /
         // `simple-list` 这类没挂的路径连静态前缀都不存在 → 404。

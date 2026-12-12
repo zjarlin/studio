@@ -127,7 +127,7 @@ function setEnabled(database: Database, enabled: boolean): void {
 async function capabilitiesOf(routes: AssemblyRoutes): Promise<readonly unknown[]> {
   const path = '/iot/device/assembly/capabilities'
   const request = new Request(`http://localhost/admin-api${path}`)
-  const response = await routes.deviceRouteApp.handle({
+  const response = await routes.deviceHttpPlugin.handle({
     request,
     path,
     query: new URL(request.url).searchParams,

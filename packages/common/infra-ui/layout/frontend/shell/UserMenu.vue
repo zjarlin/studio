@@ -3,14 +3,14 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
-import { accountState, logout } from '@zjarlin/system-auth/account'
+import { getAccountState, logout } from '@zjarlin/ui-ports/host/account'
 import { t } from '@zjarlin/i18n/messages'
 
 const router = useRouter()
 const busy = ref(false)
 const displayName = computed(
     () =>
-        accountState.profile?.nickname || accountState.profile?.username || t('account.personalCenter')
+        getAccountState().profile?.nickname || getAccountState().profile?.username || t('account.personalCenter')
 )
 const handleCommand = async (command: string) => {
     if (command === 'profile') {
@@ -41,7 +41,7 @@ const handleCommand = async (command: string) => {
 <template>
     <ElDropdown trigger="click" @command="handleCommand">
         <button class="header-user" :disabled="busy" :aria-label="t('account.userMenu')">
-            <ElAvatar :size="26" :src="accountState.profile?.avatar || undefined" :icon="UserFilled" />
+            <ElAvatar :size="26" :src="getAccountState().profile?.avatar || undefined" :icon="UserFilled" />
             <span class="header-user-name">{{ displayName }}</span>
             <ElIcon class="header-user-arrow">
                 <ArrowDown />

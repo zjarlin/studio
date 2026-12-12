@@ -54,12 +54,13 @@ export interface JsonTelemetryConfig {
 }
 
 /** 解码出的一条属性上报。 */
-export interface JsonTelemetryEvent {
+export interface JsonTelemetryEvent<EpochMillis = number> {
   readonly eventType: 'PROPERTY_REPORTED'
-  readonly sourceNodeKey: string
+  /** 上报帧里的来源设备键；S7 这类不携带来源的帧与 Kotlin 一样是 `null`。 */
+  readonly sourceNodeKey: string | null
   readonly thingIdentifier: string
   readonly value: unknown
-  readonly occurredAtEpochMillis: number
+  readonly occurredAtEpochMillis: EpochMillis
   readonly attributes: Readonly<Record<string, string>>
 }
 
@@ -79,6 +80,7 @@ export function decodeJsonTelemetry(
   payload: Uint8Array | string,
   config: JsonTelemetryConfig,
   nowMillis: number = Date.now(),
+  options: { preserveMissingValue?: boolean } = {},
 ): readonly JsonTelemetryEvent[] {
   const root = parseRoot(payload)
   const records = pathAt(root, config.recordsPath)
@@ -113,7 +115,8 @@ export function decodeJsonTelemetry(
       eventType: 'PROPERTY_REPORTED',
       sourceNodeKey: mapping.sourceNodeKey,
       thingIdentifier: identifier,
-      value: value ?? null,
+      // 预览信封把缺值显示为 null；入站聚合写侧要区分 SQL NULL 与显式上报的 JSON null。
+      value: options.preserveMissingValue ? value : (value ?? null),
       occurredAtEpochMillis: occurredAt,
       attributes: { source },
     })
@@ -246,17 +249,30 @@ function stringOrNull(value: unknown): string | null {
   return trimmed === '' ? null : trimmed
 }
 
-export function decodePayloadText(payload: string, encoding: string): string {
+/**
+ * 报文编码 → 原始字节。
+ *
+ * S7 / Modbus 的解码器与 Kotlin 一样读 `ByteArray`（Modbus 是二进制帧，
+ * 不能先过 UTF-8 文本），所以编码这一层必须同时提供文本与字节两个视图。
+ * TEXT 按 UTF-8 编码 —— 与 Kotlin `String.encodeToByteArray()` 同口径。
+ */
+export function decodePayloadBytes(payload: string, encoding: string): Uint8Array {
   switch (encoding.toUpperCase()) {
     case 'TEXT':
-      return payload
+      return new TextEncoder().encode(payload)
     case 'HEX':
-      return new TextDecoder().decode(parseHex(payload))
+      return parseHex(payload)
     case 'BASE64':
-      return new TextDecoder().decode(parseBase64(payload))
+      return parseBase64(payload)
     default:
       throw new Error(`不支持的报文编码: ${encoding}`)
   }
+}
+
+export function decodePayloadText(payload: string, encoding: string): string {
+  // TEXT 保持原文（不经过 UTF-8 往返），其余编码先解字节再宽松解码成文本。
+  if (encoding.toUpperCase() === 'TEXT') return payload
+  return new TextDecoder().decode(decodePayloadBytes(payload, encoding))
 }
 
 function parseHex(payload: string): Uint8Array {

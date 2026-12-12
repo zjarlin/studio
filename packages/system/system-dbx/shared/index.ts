@@ -88,7 +88,7 @@ export interface SqlQueryResult {
    * | 中间层 | 它把 `42703 column "x" does not exist` 变成 |
    * | --- | --- |
    * | `platform-http` 的 `onError` | `{ kind: 'unknown', status: 500 }` |
-   * | `LegacyHttpApplication.errorResponse` | `服务器内部错误`（`normalizeError` 恒返回这一句） |
+   * | `官方 Elysia App.errorResponse` | `服务器内部错误`（`normalizeError` 恒返回这一句） |
    * | `@zjarlin/http` 拦截器 | `ElNotification` 弹一句 + `reject(new Error(msg))` |
    *
    * 到页面上只剩四个字，而排查需要的恰恰是原文与位置。判据拒绝更糟：它的 `hint`

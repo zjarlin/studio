@@ -9,7 +9,7 @@ import {
   type AreaNode,
 } from '../backend/index.ts'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { Area } from '@zjarlin/entity-model/backend'
 import { Db, modelOfDescriptor, namingOverridesOfDescriptors, snakeCase, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -272,7 +272,7 @@ describe('AreaService 写入', () => {
  * 是否正确由 `controller-di.test.ts` 单独守。直接 `new` 也让 stub 能拿到注入位
  * —— `AreaController` 的构造参数类型是契约 `AreaApi`，不是具体类。
  */
-function routeOf(area: AreaApi): RouteApp {
+function routeOf(area: AreaApi): HttpPlugin {
   return new AreaController(area).routeApp
 }
 
@@ -299,7 +299,7 @@ function stubArea(overrides: Partial<AreaApi> = {}): AreaApi {
 
 /**
  * `new URL(url).searchParams` 在 `types: ["bun"]` 下解析到 **node:url** 的类，
- * 它缺 `toJSON`，于是不能赋给 `RouteAppRequest.query` 的全局 `URLSearchParams`
+ * 它缺 `toJSON`，于是不能赋给 `HttpPluginRequest.query` 的全局 `URLSearchParams`
  * （TS2741）。重新构造一次走的是全局类，形状才对得上 —— 这也是生产适配器的
  * 实际取值方式（它把 `URL` 拆开再交出去，不是直接透传 node 的实现）。
  */
@@ -319,7 +319,7 @@ describe('area 路由', () => {
   const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
   function call(
-    app: RouteApp,
+    app: HttpPlugin,
     path: string,
     method = 'GET',
     init: { query?: string; body?: unknown; rawBody?: string } = {},
@@ -332,7 +332,7 @@ describe('area 路由', () => {
         ? {}
         : { body, headers: { 'content-type': 'application/json' } }),
     })
-    // `context` 必填，且**必须有主体**：`defineRouteApp` 自动装上「非匿名路由需要
+    // `context` 必填，且**必须有主体**：`defineHttpPlugin` 自动装上「非匿名路由需要
     // 主体」的鉴权切面（见 `platform-http` 的 `route-auth.ts`），空上下文会得到 401。
     //
     // 这一点对用例是有价值的：以前这里给 `{}` 而端点全部 200，说明 `system-area`

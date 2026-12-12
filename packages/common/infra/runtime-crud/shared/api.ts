@@ -1,15 +1,15 @@
 /**
  * 运行期 CRUD 的 HTTP 默认实现。
  *
- * 传输层从容器取（`HOST_REQUEST_CLIENT`），不 import `@zjarlin/http` 单例：
+ * 传输层从容器取（`EDEN_CLIENT`），不 import `@zjarlin/http` 单例：
  * 应用壳与独立预览是两个宿主，各自绑一份请求客户端；页面因此完全不用知道
  * 请求是 axios、fetch 还是内存桩。
  *
  * 端点全部收在这里：`/runtime-crud` 前缀、`code` 的路径编码、主键走 query
  * 都是传输细节，页面与控制器只认「对哪个资源做什么」。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   ContractFormService,
   RuntimeCrudService,
@@ -36,7 +36,7 @@ const endpoint = (code: string, action: string) => `/runtime-crud/${encodeURICom
  */
 @Single(ContractFormService)
 export class HttpContractFormService extends ContractFormService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -51,7 +51,7 @@ export class HttpContractFormService extends ContractFormService {
 
 @Single(RuntimeCrudService)
 export class HttpRuntimeCrudService extends RuntimeCrudService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -126,7 +126,7 @@ export class HttpRuntimeCrudService extends RuntimeCrudService {
  */
 @Single(RuntimeRegistrationService)
 export class HttpRuntimeRegistrationService extends RuntimeRegistrationService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

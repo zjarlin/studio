@@ -1,7 +1,7 @@
 /**
  * 运行态功能包的 HTTP 默认实现。
  *
- * 传输层从容器取（`HOST_REQUEST_CLIENT`），不 import `@zjarlin/http` 单例：
+ * 传输层从容器取（`EDEN_CLIENT`），不 import `@zjarlin/http` 单例：
  * 应用壳与独立预览是两个宿主，各自绑一份请求客户端；页面因此完全不用知道
  * 请求是 axios、fetch 还是内存桩。
  *
@@ -10,8 +10,8 @@
  *   * `ScadaAssetService` —— 资产写库（回收站、变更版本、变量点表、函数试算）。
  * 它们共用一个前缀，但一个读运行态、一个改资产，失败语义不同，所以不合并。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   ScadaAssetService,
   ScadaPageDataService,
@@ -53,7 +53,7 @@ const resourceBase = (code: string) => `/runtime-crud/${encodeURIComponent(code)
 
 @Single(ScadaRuntimeService)
 export class HttpScadaRuntimeService extends ScadaRuntimeService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -128,7 +128,7 @@ export class HttpScadaRuntimeService extends ScadaRuntimeService {
 
 @Single(ScadaPageDataService)
 export class HttpScadaPageDataService extends ScadaPageDataService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -218,7 +218,7 @@ export class HttpScadaPageDataService extends ScadaPageDataService {
 
 @Single(ScadaAssetService)
 export class HttpScadaAssetService extends ScadaAssetService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

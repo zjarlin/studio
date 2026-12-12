@@ -5,7 +5,7 @@
  *
  * 每个基址的端点表都由**契约**决定（`endpointsOf(spec)`），而规格来自
  * `CONTRACT_CATALOG` 那份快照。十八个薄壳类每个只会写一行
- * `this.routeApps.push(defineRouteApp(spec.path, …))`，除了让 `routeKey` 说得通
+ * `this.routeApps.push(createRoutePlugin(spec.path, …))`，除了让 `routeKey` 说得通
  * 之外没有任何逻辑 —— 而每加一个受管模型就要加一个类、改一次 `CONTROLLERS`。
  * `ApiController.routeApps` 的注释里记着同一条判断（`system-message` 的四条基址、
  * `iot-assembly` 的四条基址都吃过那个形态）。
@@ -41,7 +41,7 @@
  *
  * ## 鉴权不在这里写
  *
- * `defineRouteApp` 给每条非匿名路由都织了鉴权切面（`platform-http` 的
+ * `createRoutePlugin` 给每条非匿名路由都织了鉴权切面（`platform-http` 的
  * `route-auth.ts`），它在**进处理器之前**执行。所以「无令牌打 `POST /create`
  * 带坏 JSON 回 401 而不是 400」这件事是结构性的：以前靠每条 handler 第一行手写
  * 一句鉴权维持顺序（本文件原有 12 处），漏一条就静默少一次鉴权。
@@ -51,7 +51,7 @@
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   crudDetailOf,
   excelDetailOf,
@@ -96,10 +96,10 @@ export class ContractCrudController extends ApiController {
   readonly routeKey = CONTRACT_CRUD_ROUTE_KEY
 
   /** 本 Controller 不贡献单条路由（十八个基址在 {@link routeApps} 里）。 */
-  override readonly routeApp: RouteApp<HttpContext> | undefined = undefined
+  override readonly routeApp: AnyElysia | undefined = undefined
 
   /** 十八个基址的路由模块，顺序 = 契约清单顺序。 */
-  declare readonly routeApps: readonly RouteApp<HttpContext>[]
+  declare readonly routeApps: readonly AnyElysia[]
 
   constructor(
     @inject(ContractCatalogHolder) private readonly snapshot: ContractCatalogHolder,
@@ -108,7 +108,7 @@ export class ContractCrudController extends ApiController {
     @inject(ContractExcelService) private readonly excel: ContractExcelService,
   ) {
     super()
-    const apps: RouteApp<HttpContext>[] = []
+    const apps: AnyElysia[] = []
     for (const spec of this.snapshot.catalog.values()) {
       apps.push(this.routeAppOf(spec))
     }
@@ -123,9 +123,9 @@ export class ContractCrudController extends ApiController {
    * 「哪九条」都不该写死 —— `endpointsOf(spec)` 按契约的 `enabledOperations`
    * 裁剪，`HANDLED_ELSEWHERE` 再剔掉手写包已经认领的那几条。
    */
-  private routeAppOf(spec: ContractCrudSpec): RouteApp<HttpContext> {
+  private routeAppOf(spec: ContractCrudSpec): AnyElysia {
     const meta: LegacyCrudMetadata = { displayName: spec.displayName, tag: tagOf(spec) }
-    return defineRouteApp<HttpContext>(spec.path, (app) => {
+    return createRoutePlugin<HttpContext>(spec.path, (app) => {
       let configured = app
       for (const endpoint of endpointsOf(spec)) {
         configured = this.install(configured, spec, meta, endpoint.operation, endpoint.suffix)

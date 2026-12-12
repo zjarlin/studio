@@ -64,7 +64,7 @@ export interface ContractCatalogSnapshot {
 /**
  * 目录的持有者。
  *
- * 唯一的构造点是宿主的 `HostContractCatalogCompiletimePlugin` —— 它 `await`
+ * 唯一的构造点是本包的 `ContractCatalogCompiletimePlugin` —— 它 `await`
  * `loadContractCrudCatalog(grmDb)` 之后 `bindInstance(CONTRACT_CATALOG, snapshot)`，
  * 再由本类的 `@Single(CONTRACT_CATALOG)` 把同一个对象交出去。
  *
@@ -115,7 +115,7 @@ function required(): ContractCatalogSnapshot {
     throw new Error(
       'system-contract-crud: 契约目录快照没有被绑定。'
       + '宿主必须在装配期先跑 loadContractCrudCatalog() 并 di.bindInstance(CONTRACT_CATALOG, …) —— '
-      + '见 backend-ts/src/app/host/plugins.ts 的 HostContractCatalogCompiletimePlugin。',
+      + '见 system-contract-crud/backend/host-plugin.ts 的 ContractCatalogCompiletimePlugin。',
     )
   }
   return holder

@@ -14,7 +14,7 @@ import { HOST_DICT, type HostDictPort } from '../shared/index.ts'
  *   * 端口契约与类型（`HOST_DICT` / `DictDataType` / `HostDictPort`）：`../shared/index.ts`；
  *   * store + `DICT_TYPE` 常量：本文件（入口 `@zjarlin/system-dict-ui/dict`）；
  *   * 后端精简字典的解析：`../shared/dict-data.mjs`；
- *   * 取数那一跳：`./cordis-plugin.ts`（用容器里的 `HOST_REQUEST_CLIENT`）；
+ *   * 取数那一跳：`./cordis-plugin.ts`（用容器里的 `EDEN_CLIENT`）；
  *   * 标签组件：`./components/dict-tag/DictTag.vue`。
  *
  * 页面因此**不再经 ui-kit** 拿字典：`DICT_TYPE` / `getIntDictOptions` / `DictTag`
@@ -125,7 +125,7 @@ export const useDictStore = (): DictStoreLike => ({
  * 「把字典拉下来」的命令式入口。
  *
  * 它**不自己发请求**：取数那一跳由绑定 `HOST_DICT` 的实现负责（本包的
- * `cordis-plugin.ts` 用容器里的 `HOST_REQUEST_CLIENT`，独立预览/沙箱用各自的桩）。
+ * `cordis-plugin.ts` 用容器里的 `EDEN_CLIENT`，独立预览/沙箱用各自的桩）。
  * 这种分工让商店保持纯读模型，同时给「进入壳时预热一次」这类调用方留一个稳定名字。
  *
  * 没有绑定时是空操作：字典并非启动的硬前提（`DICT_TYPE` 的枚举值仍能用），

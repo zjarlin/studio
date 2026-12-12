@@ -77,7 +77,7 @@ import {
   optionalInt,
   optionalText,
 } from '@zjarlin/system-api/backend'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 import type { MenuCatalogDbConnection } from './contract.ts'
 import {
@@ -270,7 +270,11 @@ export interface MenuPage {
  */
 export type MenuConditions = ParameterConditions
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const MENU_READ_SERVICE: ServiceToken<MenuReadService> =
+  Symbol.for('zjarlin.system-user.menu-read') as ServiceToken<MenuReadService>
+
+@Single(MENU_READ_SERVICE)
 export class MenuReadService {
   constructor(@inject(GRM_DB) private readonly db: MenuReadDbConnection) {}
 

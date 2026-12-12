@@ -61,6 +61,7 @@ export {
 export type { DbWriteFailure } from './errors.ts'
 export { createWriteExecutor } from './write.ts'
 export { bindSqlPlaceholders, rewriteSqlPlaceholders } from './sql-placeholders.ts'
+export { SqlDialect, sqlDialectOf, type SqlBinder, type SqlDialectSource } from './sql-dialect.ts'
 export {
   installRawSql,
   namedResultOf,

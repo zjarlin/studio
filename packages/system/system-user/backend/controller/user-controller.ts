@@ -93,7 +93,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 
 import type { UserPageQuery } from '../service/user-read.ts'
@@ -139,7 +139,7 @@ export class UserController extends ApiController {
    * 这里其实也不会崩，但与 `PostController` / 部门那三个 Controller 保持同一种写法，
    * 读代码的人不必再判断一次求值顺序。
    */
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(UserReadService) private readonly read: UserReadService,
@@ -178,7 +178,7 @@ export class UserController extends ApiController {
     let configured = app
     for (const alias of USER_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ context }) => {
-        // 鉴权不在这里：`defineRouteApp` 织的切面已经在进处理器之前拦过匿名请求
+        // 鉴权不在这里：`createRoutePlugin` 织的切面已经在进处理器之前拦过匿名请求
         // （以前这里有一句手写兜底，现在是结构性的）。租户仍从处理器上下文取 ——
         // 它是「这次请求看哪个租户」，不是登录态。
         return this.read.findSimpleList(visitTenantIdOf(context))
@@ -187,8 +187,8 @@ export class UserController extends ApiController {
     return configured
   }
 
-  private defineRoutes(): RouteApp<HttpContext> {
-    return defineRouteApp<HttpContext>(USER_ROUTE_KEY, (app) =>
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin<HttpContext>(USER_ROUTE_KEY, (app) =>
       this.installSimpleListAliases(app)
         .get('/page', ({ request, context }) => {
           const query = searchParamsOf(request)

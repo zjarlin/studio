@@ -21,7 +21,7 @@ import type {
   UserProfileResponse,
 } from './types.ts'
 import { ADMIN_USERNAME, DEFAULT_ADMIN_USERNAME, lenientVerifier } from './password.ts'
-import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY } from './ports.ts'
+import { AUTH_CONFIG, AUTH_PASSWORD_PORT, AUTH_REPOSITORY, AUTH_SERVICE } from './ports.ts'
 import { JwtTokenService } from './tokens.ts'
 
 const SUPER_ADMIN_ROLE = 'super_admin'
@@ -77,7 +77,7 @@ const LEGACY_LOGIN_WILDCARD = '*:*'
  * `bindInstance`。副作用是**装配错误提前**：缺哪个 token，是装配期
  * `BINDING_NOT_FOUND` 并指名 token，而不是请求期某个 `undefined.verify`。
  */
-@Single()
+@Single(AUTH_SERVICE)
 export class AuthenticationServiceImpl {
   private readonly password: PasswordVerifier
   private readonly hasher: PasswordHasher

@@ -1,8 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { PreviewService } from '../service/preview-service.ts'
-import { filePreviewRouteApp } from '../route.ts'
+import { filePreviewHttpPlugin } from '../route.ts'
 
 /**
  * 万能预览的唯一协议入口。
@@ -13,10 +13,10 @@ import { filePreviewRouteApp } from '../route.ts'
 @Single(ApiController)
 export class FilePreviewController extends ApiController {
   readonly routeKey = '/file-preview'
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(PreviewService) private readonly service: PreviewService) {
     super()
-    this.routeApp = filePreviewRouteApp(this.service)
+    this.routeApp = filePreviewHttpPlugin(this.service)
   }
 }

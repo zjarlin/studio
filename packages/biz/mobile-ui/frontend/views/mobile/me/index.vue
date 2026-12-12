@@ -62,6 +62,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import type { MenuItem } from '../../../../shared/models.ts'
 import { useRouter } from 'vue-router'
 import MobileLogoutButton from '../../../MobileLogoutButton.vue'
 import {
@@ -111,14 +112,6 @@ const shortcuts = [
   { icon: 'records', label: '上报记录' },
   { icon: 'question-o', label: '使用帮助' },
 ] as const
-
-/** 菜单项：`route` 声明落地页（有则点击跳转），无落地页的项省略。 */
-type MenuItem = {
-  icon: string
-  label: string
-  trailing: 'arrow' | 'unbound' | ''
-  route?: string
-}
 
 const menuItems: readonly MenuItem[] = [
   // 修改密码页：views/mobile/forgot-password/index.vue。

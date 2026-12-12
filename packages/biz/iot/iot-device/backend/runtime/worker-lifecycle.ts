@@ -1,5 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
+import type { Env } from '@zjarlin/config-center/backend/env'
 import { PLC_PROBE } from '@zjarlin/iot-driver-ui/backend'
 import type { WorkerOptions } from '../../shared/worker-options.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -8,6 +10,7 @@ import { OPERATION_EXECUTOR } from '../service/operation-execution-service.ts'
 import { DEVICE_PREVIEW } from '../service/telemetry-query-service.ts'
 import { DEFAULT_RETENTION_DAYS, DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS } from './retention.ts'
 import { startWorker } from './worker.ts'
+import { runtimeWorkerOptionsOf } from './worker-options.ts'
 
 /** 将采集绑定到已有的服务端容器，试读和试连共享同一个 worker。 */
 export async function attachWorker(ctx: Context, options: WorkerOptions = {}): Promise<void> {
@@ -31,4 +34,17 @@ export async function attachWorker(ctx: Context, options: WorkerOptions = {}): P
       ? DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS
       : options.retentionSweepIntervalMillis,
   })
+}
+
+
+/** 宿主采集启动端口；环境键到 worker 参数的映射仍留在采集包内。 */
+export const IOT_WORKER_STARTER: ServiceToken<IotWorkerStarter> =
+  Symbol.for('zjarlin.iot-device.worker-starter') as ServiceToken<IotWorkerStarter>
+
+@Single(IOT_WORKER_STARTER)
+export class IotWorkerStarter {
+  async start(ctx: Context, env: Env): Promise<void> {
+    const options = await runtimeWorkerOptionsOf(ctx.di.get(GRM_DB), env)
+    await attachWorker(ctx, options)
+  }
 }

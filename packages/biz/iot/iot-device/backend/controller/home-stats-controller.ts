@@ -9,12 +9,7 @@
  * （`IotStatsService.deviceStatusCount()`），没有第二套状态常量或租户判据。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import {
-  ApiController,
-  defineRouteApp,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { IotStatsService } from '../service/stats-service.ts'
@@ -29,12 +24,12 @@ const DETAILS = {
 @Single(ApiController)
 export class IotHomeStatsController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(IotStatsService) private readonly service: IotStatsService) {
     super()
     // 与 Kotlin `getMapping("/statusCount")` 的路径大小写逐字一致。
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) =>
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) =>
       app.get('/statusCount', ({ context }) => this.service.deviceStatusCount(visitTenantIdOf(context)),
         { detail: DETAILS.STATUS_COUNT }))
   }

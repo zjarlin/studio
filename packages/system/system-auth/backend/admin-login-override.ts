@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 /**
  * `ADMIN_LOGIN_PASSWORD_OVERRIDE` 的**认证规则**：应急登录口令摘要。
@@ -24,4 +25,16 @@ export function adminLoginPasswordOverrideOf(value: string | undefined): ((passw
   if (secret === undefined || secret === '') return undefined
   const digest = createHash('sha256').update(secret).digest()
   return (password: string) => timingSafeEqual(createHash('sha256').update(password).digest(), digest)
+}
+
+
+/** 应急登录配置的转换服务；配置值仍由宿主传入。 */
+export const ADMIN_LOGIN_PASSWORD_OVERRIDE: ServiceToken<AdminLoginPasswordOverride> =
+  Symbol.for('zjarlin.system-auth.admin-login-password-override') as ServiceToken<AdminLoginPasswordOverride>
+
+@Single(ADMIN_LOGIN_PASSWORD_OVERRIDE)
+export class AdminLoginPasswordOverride {
+  of(value: string | undefined): ((password: string) => boolean) | undefined {
+    return adminLoginPasswordOverrideOf(value)
+  }
 }

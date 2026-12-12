@@ -1,0 +1,24 @@
+{
+  // 独立发布仓：`shared/`（切入点与签名模型）、`backend/`（织入与通知链）、
+  // `http/`（把切面接到路由层的结构型适配）。零运行时依赖，Node / Bun 两边都可运行；
+  // 浏览器侧不 import 它（`AsyncLocalStorage` 只出现在 `http/`）。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "types": ["bun"]
+  },
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "http/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

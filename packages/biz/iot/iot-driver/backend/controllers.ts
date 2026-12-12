@@ -33,3 +33,7 @@ import { RuntimeDriverController } from './controller/runtime-driver-controller.
  * 顺序不影响装载（`getAll` 的顺序由模块求值顺序决定，`routeAppsOf` 也不依赖它）。
  */
 export const CONTROLLERS = [DriverController, RuntimeDriverController]
+
+// 驱动域也向设备域 Controller 提供 `DriverHostPort`；从本入口单独装载本包时
+// provider 必须自足，不能依赖设备域服务的传递 import。
+import './host-port.ts'

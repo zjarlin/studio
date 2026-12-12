@@ -76,7 +76,7 @@ import {
   optionalInt,
   optionalText,
 } from '@zjarlin/system-api/backend'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 /** `common_status` 字典码。角色状态与菜单状态、部门状态共用同一份字典。 */
 const COMMON_STATUS_DICT = 'common_status'
@@ -324,7 +324,11 @@ export interface RolePageQuery {
  */
 export type RoleReadDbConnection = Pick<Db, 'queries' | 'selects'>
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const ROLE_READ_SERVICE: ServiceToken<RoleReadService> =
+  Symbol.for('zjarlin.system-user.role-read') as ServiceToken<RoleReadService>
+
+@Single(ROLE_READ_SERVICE)
 export class RoleReadService {
   constructor(@inject(GRM_DB) private readonly db: RoleReadDbConnection) {}
 

@@ -4,6 +4,8 @@ import { ConfigurationCenterCompiletimePlugin } from '@zjarlin/config-center/di'
 import { CompiletimePlugin, Single, registerActivationSource, type CompiletimePluginManifest } from '@zjarlin/cordis-ext/frontend'
 import { appConfig } from '@zjarlin/config-center/host'
 import { HOST_AUTH, type HostAuthPort } from '../shared/session.mjs'
+// 账号端口 `host:account` 的实现也在这里登记：布局从 ui-ports 读取，不再直接 import 本包。
+import './account/di.ts'
 import {
     cancelSessionExpiry,
     getAccessToken,

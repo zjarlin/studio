@@ -16,8 +16,10 @@ const NOW = Date.UTC(2026, 10, 28, 12)
  * 用真迁移链覆盖，详见文件末尾的说明。
  */
 /**
- * 不依赖任何数据库的适配器用例：PG 套件默认跳过时，`$n` 改写也要有覆盖，
- * 否则「改坏了 PG 分支」在本地永远是绿的。
+ * 不依赖任何数据库的适配器用例。
+ *
+ * 占位符由 `rawSql` / `db.query` 在边界上归一；适配器只产出方言中立的 `?N`，
+ * 因此这里断言的是「片段形状」与「绑定器顺序」，不是最终的 `$n` 文本。
  */
 describe('SQL 方言适配器（无数据库）', () => {
   const fake = (dialect: 'postgres' | 'sqlite', placeholder: 'numbered' | 'positional') =>
@@ -29,23 +31,23 @@ describe('SQL 方言适配器（无数据库）', () => {
         ({ dialect, placeholder }) as unknown as ReturnType<Db['connection']>,
     })
 
-  test('PG 按出现顺序生成 $n，且不改写单引号里的问号', () => {
+  test('PG 的列类型片段；占位符文本交给 rawSql 归一', () => {
     const d = fake('postgres', 'numbered')
-    expect(d.sql(`SELECT 'when? ' AS literal, ? AS a, ? AS b`))
-      .toBe(`SELECT 'when? ' AS literal, $1 AS a, $2 AS b`)
-    expect(d.jsonParam()).toBe('?::jsonb')
+    expect(d.sql(`SELECT 'when? ' AS literal, ?1 AS a, ?2 AS b`))
+      .toBe(`SELECT 'when? ' AS literal, ?1 AS a, ?2 AS b`)
+    expect(d.jsonParam('?')).toBe('?::jsonb')
     expect(d.digestExpr('?')).toBe('md5(?::jsonb::text)')
     expect(d.completedAtExpr()).toBe('now()')
     expect(d.completedAtParams(123)).toEqual([])
   })
 
-  test('SQLite 保留 ? 占位符，bool/时间/完成时间走参数', () => {
+  test('SQLite 的列类型片段；占位符文本交给 rawSql 归一', () => {
     const d = fake('sqlite', 'positional')
-    expect(d.sql(`SELECT 'when? ' AS literal, ? AS a, ? AS b`))
-      .toBe(`SELECT 'when? ' AS literal, ? AS a, ? AS b`)
+    expect(d.sql(`SELECT 'when? ' AS literal, ?1 AS a, ?2 AS b`))
+      .toBe(`SELECT 'when? ' AS literal, ?1 AS a, ?2 AS b`)
     expect(d.bool(true)).toBe(1)
     expect(d.timeValue(NOW)).toBe(NOW)
-    expect(d.jsonParam()).toBe('?')
+    expect(d.jsonParam('?')).toBe('?')
     expect(d.digestExpr('?')).toBe('?')
     expect(d.completedAtExpr()).toBe('?')
     expect(d.completedAtParams(123)).toEqual([123])
@@ -56,8 +58,8 @@ describe('SQL 方言适配器（无数据库）', () => {
     const sqlite = fake('sqlite', 'positional')
     const bPg = pg.bindings()
     const bSqlite = sqlite.bindings()
-    expect(pg.idEquals('t.device_node_id', '10', bPg)).toBe('t.device_node_id = $1::bigint')
-    expect(sqlite.idEquals('t.device_node_id', '10', bSqlite)).toBe('CAST(t.device_node_id AS TEXT) = ?')
+    expect(pg.idEquals('t.device_node_id', '10', bPg)).toBe('t.device_node_id = ?1::bigint')
+    expect(sqlite.idEquals('t.device_node_id', '10', bSqlite)).toBe('CAST(t.device_node_id AS TEXT) = ?1')
     expect(bPg.bindings).toEqual(['10'])
     expect(bSqlite.bindings).toEqual(['10'])
     // 非十进制值不产生占位符：PG 的 ::bigint 会抛 invalid input syntax。
@@ -66,7 +68,7 @@ describe('SQL 方言适配器（无数据库）', () => {
     expect(bPg2.bindings).toEqual([])
 
     // sql() 模板风格（worker / 操作记录）共用同一口径。
-    expect(pg.sql(`WHERE ${pg.idEqualsParam('id')}`)).toBe('WHERE id = $1::bigint')
+    expect(pg.sql(`WHERE ${pg.idEqualsParam('id')}`)).toBe('WHERE id = ?::bigint')
     expect(sqlite.sql(`WHERE ${sqlite.idEqualsParam('id')}`)).toBe('WHERE CAST(id AS TEXT) = ?')
   })
 })

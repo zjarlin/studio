@@ -246,7 +246,7 @@ export interface AuthConfig extends AuthTokenConfig {
  *
  * ## 为什么单独抽一个接口，而不是让 `route.ts` 直接收 `AuthSmsService`
  *
- * `route.ts` 的工厂是**纯函数**：`authRouteApp(auth, sms)` 拿到什么就用什么，
+ * `route.ts` 的工厂是**纯函数**：`authHttpPlugin(auth, sms)` 拿到什么就用什么，
  * 不碰容器、不碰库。用例因此可以用「记录实现」打桩（与
  * `system-foundation` 的 `FoundationApi`、本文件里的 `AuthRepository` 同一处置），
  * 专门证明「协议怎么翻成语义」—— 而「语义怎么落库」由 `tests/auth-sms.test.ts`
@@ -297,7 +297,7 @@ export interface RegistrationCommand {
 /**
  * 认证路由需要的注册能力。
  *
- * 单独一层接口是为了让 `authRouteApp()` 的第三参可以是一个**普通对象**（测试桩、
+ * 单独一层接口是为了让 `authHttpPlugin()` 的第三参可以是一个**普通对象**（测试桩、
  * 组合根里的替代实现）；{@link RegistrationProvider} 继承它并补上容器 token 需要的
  * 运行期身份。少这一层时路由签名只能收抽象类，用例被迫 `new` 一个子类。
  */

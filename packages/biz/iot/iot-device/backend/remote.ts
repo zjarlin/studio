@@ -16,7 +16,7 @@ export function createHttpIotDeviceService(request: RequestClient): IotDeviceSer
 }
 
 export interface HttpIotDeviceConfig {
-  /** 宿主绑定的请求客户端；与 `@inject(HOST_REQUEST_CLIENT)` 拿到的是同一份实例。 */
+  /** 宿主绑定的请求客户端；与 `@inject(EDEN_CLIENT)` 拿到的是同一份实例。 */
   readonly request: RequestClient
 }
 

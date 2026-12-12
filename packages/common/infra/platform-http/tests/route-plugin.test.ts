@@ -55,7 +55,10 @@ describe("Elysia 插件工厂", () => {
     const response = await host.handle(requestWithContext("/secure/private", null))
 
     expect(response.status).toBe(401)
-    expect(await response.text()).toBe("未登录或令牌已失效")
+    expect(await response.json()).toMatchObject({
+      message: "未登录或令牌已失效",
+      kind: "authentication",
+    })
   })
 
   test("两个插件拥有独立实例与路由表", async () => {

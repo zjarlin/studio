@@ -1,5 +1,5 @@
 import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http'
 import { IOT_DEVICE_SERVICE_TOKEN } from '../shared/index.ts'
 import { HttpIotDeviceService } from '../shared/http-service.ts'
 
@@ -15,7 +15,7 @@ import { HttpIotDeviceService } from '../shared/http-service.ts'
  * 这也是不能再用 `@Single` 的原因 —— 它是启动期全局清单，与 Fiber 无关。
  *
  * 数据层由**装配方**决定，这里只绑「宿主 HTTP」这一种：
- *   * 宿主实现从容器取 `HOST_REQUEST_CLIENT`，打 `/admin-api/iot/*`；
+ *   * 宿主实现从容器取 `EDEN_CLIENT`，打 `/admin-api/iot/*`；
  *   * npm 消费方用 `@zjarlin/iot-device-ui/standalone` 的 `createIotDeviceWorkspace()`，
  *     自带一个本地数据实现（消费方给存储适配器，不给就连内存），完全不碰 HTTP。
  * 两条路共用同一份 `IotDeviceService` 契约与同一个 Vue 页面，页面不需要知道自己跑在哪。

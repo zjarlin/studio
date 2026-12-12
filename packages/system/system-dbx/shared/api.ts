@@ -9,12 +9,12 @@
  *
  * ## 传输层从容器来，不 import 门面
  *
- * `@inject(HOST_REQUEST_CLIENT)` 是唯一正确的写法：直接 `import request from '@zjarlin/http'`
+ * `@inject(EDEN_CLIENT)` 是唯一正确的写法：直接 `import request from '@zjarlin/http'`
  * 会让这个页面「只能用装了 axios 门面的宿主」，演示数据 / Electron sidecar / fetch 形态
  * 全部失效（`frontend-architecture-check` 的规则 D 拦的就是它）。
  */
-import { Single, inject } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { Single, inject } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import {
   SqlWorkbenchService,
   type SqlColumnSummary,
@@ -35,7 +35,7 @@ const ROUTE_KEY = '/system/dbx'
 
 @Single(SqlWorkbenchService)
 export class HttpSqlWorkbench implements SqlWorkbenchService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {}
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {}
 
   async tables(): Promise<readonly SqlTableSummary[]> {
     const body = await this.request.get<{ tables: readonly SqlTableSummary[] }>({

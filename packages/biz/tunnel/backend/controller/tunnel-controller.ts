@@ -1,8 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http/shared'
 import { TunnelService } from '../service/tunnel-service.ts'
-import { tunnelRouteApp } from '../route.ts'
+import { tunnelHttpPlugin } from '../route.ts'
 
 /**
  * 隧道门户的唯一协议入口。
@@ -13,10 +13,10 @@ import { tunnelRouteApp } from '../route.ts'
 @Single(ApiController)
 export class TunnelController extends ApiController {
   readonly routeKey = '/tunnel'
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(TunnelService) private readonly service: TunnelService) {
     super()
-    this.routeApp = tunnelRouteApp(this.service)
+    this.routeApp = tunnelHttpPlugin(this.service)
   }
 }

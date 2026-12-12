@@ -41,7 +41,7 @@
 
 ## 内核插件（`frontend/di.ts`）
 
-五个插件全部住在本包，宿主只写一句 `import '@zjarlin/layout/di'`（或由 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动导入）：
+五个插件全部住在本包，宿主只写一句 `import '@zjarlin/layout/di'`（宿主注册模块 `ui/src/host/registrations.ts` 会显式 import 它）：
 
 | 插件 | 做什么 |
 | --- | --- |

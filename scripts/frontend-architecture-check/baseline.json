@@ -1,3 +1,22 @@
 {
-  "exceptions": []
+  "exceptions": [
+    {
+      "rule": "vue-inject",
+      "file": "studio/packages/biz/scada/scada-editor/frontend/graphics/IdentifierInput.vue",
+      "reason": "这里的 inject 是 Vue 组件作用域的标识建议上下文（InjectionKey），不是 DI 服务；useService 无法替代组件 provide/inject。",
+      "plan": "若标识建议改为宿主端口或 props 传递，删除本例外。"
+    },
+    {
+      "rule": "vue-inject",
+      "file": "studio/packages/biz/scada/scada-runtime/frontend/project-assets/ProjectDrawing.vue",
+      "reason": "子画面渲染器与标识建议是 Vue 组件树内的 provide/inject（祖先链、嵌入画面），不是容器服务；useService 取不到这些 InjectionKey。",
+      "plan": "若子画面渲染改为显式 props 或宿主端口，删除本例外。"
+    },
+    {
+      "rule": "vue-inject",
+      "file": "studio/packages/biz/scada/scada-widgets/frontend/plugins/page-widgets/ScreenTabs.vue",
+      "reason": "嵌入画面渲染器由外层画面通过 Vue provide 注入；这是组件组合上下文，不是 DI 服务。",
+      "plan": "若画布插件改为显式 renderer prop，删除本例外。"
+    }
+  ]
 }

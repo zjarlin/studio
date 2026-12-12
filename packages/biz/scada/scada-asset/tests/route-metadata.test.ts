@@ -24,7 +24,7 @@ import { openScadaSqlite, type ScadaDatabase } from './support/database.ts'
  * `routes` 是**适配器与文档生成器共同消费**的那一份（`OpenAPI` 的 operation
  * 就是从它投影出来的）。断言 `detail` 原文只能证明「我写了这个字段」，
  * 断言 `routes` 才能证明「这个字段一路活到了消费者手里」——
- * `defineRouteApp` 里那条 `...(summary === undefined ? {} : { summary })` 一旦
+ * `defineHttpPlugin` 里那条 `...(summary === undefined ? {} : { summary })` 一旦
  * 改成无条件写，`undefined` 会污染整张表，而只有断言 `routes` 的用例会红。
  */
 

@@ -1,5 +1,5 @@
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { PageQuery, PageResult } from '@zjarlin/ui-foundation/types/api'
 import {
   ApiAccessLogService,
@@ -12,10 +12,18 @@ import {
   type OperateLogVO
 } from './index.ts'
 
+/** 日期选择器返回二元数组，日志 BETWEEN 契约按两个具名参数取值。 */
+function dateRangeParams(params: Record<string, unknown>, field: 'beginTime' | 'exceptionTime') {
+  const range = params[field]
+  if (!Array.isArray(range)) return params
+  const endField = field + 'End'
+  return { ...params, [field]: range[0], [endField]: params[endField] === undefined ? range[1] : params[endField] }
+}
+
 /** 登录日志的 HTTP 默认实现。 */
 @Single(LoginLogService)
 export class HttpLoginLogService extends LoginLogService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -31,7 +39,7 @@ export class HttpLoginLogService extends LoginLogService {
 /** 操作日志的 HTTP 默认实现。 */
 @Single(OperateLogService)
 export class HttpOperateLogService extends OperateLogService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -47,33 +55,36 @@ export class HttpOperateLogService extends OperateLogService {
 /** API 访问日志的 HTTP 默认实现。 */
 @Single(ApiAccessLogService)
 export class HttpApiAccessLogService extends ApiAccessLogService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
   getApiAccessLogPage(params: PageQuery) {
     return this.request.get<PageResult<ApiAccessLogVO>>({
       url: '/infra/api-access-log/page',
-      params
+      params: dateRangeParams(params, 'beginTime')
     })
   }
 
   exportApiAccessLog(params: Record<string, unknown>) {
-    return this.request.download<Blob>({ url: '/infra/api-access-log/export-excel', params })
+    return this.request.download<Blob>({
+      url: '/infra/api-access-log/export-excel',
+      params: dateRangeParams(params, 'beginTime')
+    })
   }
 }
 
 /** API 错误日志的 HTTP 默认实现。 */
 @Single(ApiErrorLogService)
 export class HttpApiErrorLogService extends ApiErrorLogService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
   getApiErrorLogPage(params: PageQuery) {
     return this.request.get<PageResult<ApiErrorLogVO>>({
       url: '/infra/api-error-log/page',
-      params
+      params: dateRangeParams(params, 'exceptionTime')
     })
   }
 
@@ -84,6 +95,9 @@ export class HttpApiErrorLogService extends ApiErrorLogService {
   }
 
   exportApiErrorLog(params: Record<string, unknown>) {
-    return this.request.download<Blob>({ url: '/infra/api-error-log/export-excel', params })
+    return this.request.download<Blob>({
+      url: '/infra/api-error-log/export-excel',
+      params: dateRangeParams(params, 'exceptionTime')
+    })
   }
 }

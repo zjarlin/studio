@@ -66,10 +66,10 @@ export {
   SMS_CHANNEL_ROUTE_KEY,
   SMS_LOG_ROUTE_KEY,
   SMS_TEMPLATE_ROUTE_KEY,
-  smsCallbackRouteApp,
-  smsChannelRouteApp,
-  smsLogRouteApp,
-  smsTemplateRouteApp,
+  smsCallbackHttpPlugin,
+  smsChannelHttpPlugin,
+  smsLogHttpPlugin,
+  smsTemplateHttpPlugin,
 } from './route.ts'
 export type { SmsChannelView, SmsChannelWriteView } from './model/sms-channel-model.ts'
 export type { SmsLogView, SmsLogWriteView } from './model/sms-log-model.ts'

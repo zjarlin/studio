@@ -8,7 +8,7 @@ import { isNumber } from '@zjarlin/ui-foundation/value/is'
 import { ElMessage } from 'element-plus'
 // 租户头名取自平台线协议（`@zjarlin/platform-http-contract/shared`），两侧同一符号。
 import { TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
-import { getRefreshToken, getTenantId } from '@zjarlin/system-auth/port'
+import { getRefreshToken, getTenantId } from '@zjarlin/ui-ports/host/auth'
 // `getLocale` 随 i18n 一起搬到了 `@zjarlin/i18n`（ui-kit/host 明确不转发，避免同一个符号
 // 两条 import 路径）。这里原来还从 host 取，是这个包长期没 typecheck 才留下的死引用。
 import { getLocale } from '@zjarlin/i18n/host'

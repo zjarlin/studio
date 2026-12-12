@@ -43,11 +43,11 @@
  * | --- | --- |
  * | `@Single class PostController(service, …) : CrudController<Post>` | `@Single(ApiController) class PostController extends ApiController` |
  * | `override val routeKey = "/system/post"` | `readonly routeKey = POST_ROUTE_KEY` |
- * | `override fun Route.installEndpoints()` | `readonly routeApp = defineRouteApp(...)` |
+ * | `override fun Route.installEndpoints()` | `readonly routeApp = createRoutePlugin(...)` |
  * | 构造参数 `service` 由 Koin 注入 | `constructor(@inject(PostReadService) …)` |
  *
  * 区别只有一处：Kotlin 是 `Controller` 主动往 Ktor 的 `Route` 上装端点，这里是
- * Controller 产出 `RouteApp` 交给平台的协议适配器。端点表仍由实现反查
+ * Controller 产出 `AnyElysia` 交给平台的协议适配器。端点表仍由实现反查
  * （`app.routes`），所以「声明了没实现」这类缺陷结构上不存在 —— 与 Kotlin 侧
  * 靠 `route { get { } }` 直接注册是同一个效果。
  */
@@ -68,7 +68,7 @@ import {
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 // 契约类与实现类都从 `service/` 取：Controller 只依赖**服务**，不碰库、不碰 SQL。
 import type { PostConditions } from '../service/post-read.ts'
 import { PostExcelService } from '../service/post-excel.ts'
@@ -88,9 +88,9 @@ export class PostController extends ApiController {
    * `super()` → 字段初始化器 → 参数属性赋值，所以字段初始化器阶段
    * `this.read` / `this.write` 还是 `undefined`。虽然 handler 是闭包（请求期才求值）、
    * 这里其实也不会崩，但把「构造路由树」放在构造函数末尾能保证读代码的人不需要
-   * 知道这条求值顺序，也不需要赌 Elysia 不会在 `defineRouteApp` 里同步调用 handler。
+   * 知道这条求值顺序，也不需要赌 Elysia 不会在 `createRoutePlugin` 里同步调用 handler。
    */
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(PostReadService) private readonly read: PostReadService,
@@ -102,7 +102,7 @@ export class PostController extends ApiController {
   }
 
   /**
-   * 六个 `SIMPLE_LIST` 别名，**相对**路径（`defineRouteApp` 已带前缀）。
+   * 六个 `SIMPLE_LIST` 别名，**相对**路径（`createRoutePlugin` 已带前缀）。
    *
    * 循环注册而不是抄六遍：Kotlin 那六条是 `SIMPLE_LIST_PATHS.forEach` 里的同一个
    * lambda，手抄之后「改了一处漏了五处」不会报错、只会让某个别名悄悄走旧逻辑。
@@ -116,15 +116,15 @@ export class PostController extends ApiController {
     let configured = app
     for (const alias of POST_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ request }) => {
-        // 鉴权由 `defineRouteApp` 织的切面在进处理器之前完成（这里不再手写兜底）。
+        // 鉴权由 `createRoutePlugin` 织的切面在进处理器之前完成（这里不再手写兜底）。
         return this.read.findSimpleList(postConditionsOf(searchParamsOf(request)))
       }, { detail: crudDetailOf(POST_META, 'SIMPLE_LIST') })
     }
     return configured
   }
 
-  private defineRoutes(): RouteApp<HttpContext> {
-    return defineRouteApp<HttpContext>(this.routeKey, (app) =>
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       this.installSimpleListAliases(app)
         .get('/page', ({ request }) => {
           const query = searchParamsOf(request)

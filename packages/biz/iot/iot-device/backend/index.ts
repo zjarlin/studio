@@ -104,13 +104,13 @@ export {
   ThingBindingController,
 } from './controller/ingestion-controller.ts'
 export { ComponentCatalogService } from './service/component-catalog-service.ts'
-export { AssemblyViewService } from './service/assembly-view-service.ts'
+export { AssemblyViewService, ASSEMBLY_VIEW_SERVICE } from './service/assembly-view-service.ts'
 export { compileAssemblyPlan } from './service/assembly-plan.ts'
 export type { AssemblyPlan, PlanInteraction } from './service/assembly-plan.ts'
 export { AssemblyWriteService } from './service/assembly-write-service.ts'
 export type { AssemblyWriteDbConnection } from './service/assembly-write-service.ts'
 export { EffectiveModelService } from './service/effective-model-service.ts'
-export { TelemetryQueryService } from './service/telemetry-query-service.ts'
+export { TelemetryQueryService, TELEMETRY_QUERY_SERVICE } from './service/telemetry-query-service.ts'
 export {
   boolOf,
   effectiveConnectionStateOf,
@@ -135,7 +135,7 @@ export type {
 export { CONTROLLERS } from './controllers.ts'
 export { DEVICE_PREVIEW } from './service/telemetry-query-service.ts'
 export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
-export { OperationExecutionService, OPERATION_EXECUTOR } from './service/operation-execution-service.ts'
+export { OperationExecutionService, OPERATION_EXECUTION_SERVICE, OPERATION_EXECUTOR } from './service/operation-execution-service.ts'
 export type { OperationKind, OperationDbConnection, OperationExecutor } from './service/operation-execution-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
 export {

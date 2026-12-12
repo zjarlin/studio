@@ -5,22 +5,22 @@
  * `tgm-ext` 的 `queries()`/`selects()` 表达不了，统一走 `rawSql`。
  *
  * **占位符不在这里**：`rawSql` 已经把 `?` / `?1` / `$1` 按连接归一，业务代码
- * 不再读 `db.connection().placeholder`。本文件只保留与列类型/业务语义相关的
- * 片段：雪花号 cast、JSONB 写入、时间列投影与租户可见性谓词。
+ * 不再读 `db.connection().placeholder`。雪花号 cast、JSONB 写入、时间列投影
+ * 继承 `tgm-ext` 的 `SqlDialect`；本文件只保留租户可见性谓词与 `Instant` 格式化。
  */
-import { rewriteSqlPlaceholders, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
+import { SqlDialect, type Db, type Dialect } from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 
 export type AlertSqlConnection = Pick<Db, 'connection'>
 
-/** 一条正在拼的 SQL 的参数表。`add()` 返回方言中立的 `?`，执行时由 `rawSql` 归一。 */
+/** 一条正在拼的 SQL 的参数表。`add()` 返回方言中立的 `?N`，执行时由 `rawSql` 归一。 */
 export class AlertBindings {
   private readonly values: unknown[] = []
 
   add(value: unknown): string {
     this.values.push(value)
-    // 方言中立：`rawSql` 在边界上把 `?` 归一成 PostgreSQL 的 `$n`。
-    return '?'
+    // 编号占位：同一个值在 SQL 里出现两次时只绑一次，`rawSql` 负责按方言展开。
+    return `?${this.values.length}`
   }
 
   many(values: readonly unknown[]): string {
@@ -32,49 +32,23 @@ export class AlertBindings {
   }
 }
 
-/** 告警域唯一允许读方言的地方。 */
-export class AlertSql {
-  constructor(private readonly db: AlertSqlConnection) {}
-
-  get name(): Dialect {
-    return this.db.connection().dialect
+/** 告警域唯一允许读方言的地方；通用片段继承 `tgm-ext` 的 `SqlDialect`。 */
+export class AlertSql extends SqlDialect {
+  constructor(db: AlertSqlConnection) {
+    super(() => db.connection().dialect)
   }
 
-  get isSqlite(): boolean {
-    return this.name === 'sqlite'
+  get name(): Dialect {
+    return this.dialect
   }
 
   bindings(): AlertBindings {
     return new AlertBindings()
   }
 
-  /** 把 `?` 占位符整体改写成当前连接风格；规则只有 `tgm-ext` 一份。 */
+  /** 兼容调用点：占位符由 `rawSql` / `db.query` 归一，这里不再改语句。 */
   sql(statement: string): string {
-    return rewriteSqlPlaceholders(statement, this.db.connection().placeholder)
-  }
-
-  /** JSON 参数：PG 显式 `::jsonb`，SQLite 裸 `?`（业务侧写库前使用保真序列化）。 */
-  jsonParam(): string {
-    return this.isSqlite ? '?' : '?::jsonb'
-  }
-
-  /** 读 JSON 列：PG 驱动给对象、sql.js 给文本，统一在业务侧解析。 */
-  jsonText(column: string): string {
-    return this.isSqlite ? column : `CAST(${column} AS TEXT)`
-  }
-
-  /** 雪花号读：两种方言都 cast 成文本，避免 JS number 丢精度。 */
-  idColumn(column: string, alias?: string): string {
-    return `CAST(${column} AS TEXT)${alias === undefined ? '' : ` AS ${alias}`}`
-  }
-
-  /** 雪花号写：始终以十进制字符串绑定；非十进制生成恒假谓词。 */
-  idEquals(column: string, value: string, b: AlertBindings): string {
-    if (!/^\d+$/.test(value)) return '1 = 0'
-    const placeholder = b.add(value)
-    return this.isSqlite
-      ? `CAST(${column} AS TEXT) = ${placeholder}`
-      : `${column} = ${placeholder}::bigint`
+    return statement
   }
 
   /**
@@ -105,46 +79,6 @@ export class AlertSql {
     return this.isSqlite
       ? `(${column} IS NULL OR CAST(${column} AS TEXT) = ${placeholder})`
       : `(${column} IS NULL OR ${column} = ${placeholder}::bigint)`
-  }
-
-  idEqualsParam(column: string): string {
-    return this.isSqlite ? `CAST(${column} AS TEXT) = ?` : `${column} = ?::bigint`
-  }
-
-  /** PG 的 `now()` / SQLite 的毫秒 epoch，用于库侧当前时间。 */
-  nowExpr(): string {
-    return this.isSqlite ? "(unixepoch('subsec') * 1000)" : 'now()'
-  }
-
-  /**
-   * 无时区 `timestamp` 列 → UTC 墙钟文本（PG 专用）。
-   *
-   * `pg` 驱动把 `timestamp without time zone` 按 **Node 进程本地时区** 解析成
-   * `Date`，而 JVM（JDBC + `Etc/UTC`）按 UTC 墙钟解释。带 `TIMESTAMPTZ` 的列不受
-   * 影响，因为驱动拿到的是绝对时刻。凡是读这一类列的地方都改成投影本函数给出的
-   * 文本，再由 `timeText()` / `instantTextOf()` 统一格式化。
-   *
-   * `to_char` 只按库里的字段值格式化，不读会话时区；`U` 前缀给 6 位微秒，
-   * 与 `Instant.toString()` 的微秒形状一致。SQLite 的 `TIMESTAMP` 是弱类型，
-   * 保持原列由业务侧处理整数毫秒与文本两种存储形态。
-   */
-  timestampText(column: string): string {
-    if (this.isSqlite) return column
-    return `to_char(${column}, 'YYYY-MM-DD HH24:MI:SS.US') AS ${column}`
-  }
-
-  /**
-   * 时间值归一化：SQLite 的通知表是毫秒整数、`iot_alarm_lifecycle_event.occurred_at`
-   * 是秒级 `CURRENT_TIMESTAMP` 字符串，PG 给 Date。读侧统一转 ISO 文本。
-   *
-   * 无时区 `timestamp` 的 PG 列必须先经 {@link timestampText} 投影成文本，否则
-   * `Date` 已经带上了进程时区偏移，这里无从还原。
-   */
-  timeText(value: unknown): string | null {
-    if (value === null || value === undefined) return null
-    if (value instanceof Date) return value.toISOString()
-    if (typeof value === 'number') return new Date(value).toISOString()
-    return String(value)
   }
 
   /**

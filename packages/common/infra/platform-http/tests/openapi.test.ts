@@ -7,8 +7,8 @@ import {
   openApiTextOf,
   pathParametersOf,
 } from "../backend/openapi.ts"
-import { defineRouteApp } from "../backend/route-app.ts"
-import type { RouteApp, RouteSpec } from "../backend/route-app.ts"
+import { defineHttpPlugin } from "../backend/route-app.ts"
+import type { HttpPlugin, RouteSpec } from "../backend/route-app.ts"
 
 const INFO = { title: "测试应用", version: "1.0.0" }
 
@@ -257,8 +257,8 @@ describe("文档整体", () => {
 })
 
 describe("从真实的 Elysia 注册结果读元数据", () => {
-  function app(): RouteApp {
-    return defineRouteApp(
+  function app(): HttpPlugin {
+    return defineHttpPlugin(
       "/system/area",
       (elysia) =>
         elysia

@@ -45,7 +45,7 @@ import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import { uniqueIds } from '@zjarlin/ui-foundation/value/id'
-import type { TenantPackageVO } from '@zjarlin/system-tenant-ui/shared'
+import type { TenantPackageFormModel, TenantPackageVO } from '@zjarlin/system-tenant-ui/shared'
 import { ElTree } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const tenantPackage = useService(TenantPackageService)
@@ -70,16 +70,6 @@ const formRef = ref<InstanceType<typeof MetadataForm>>()
  * 初次渲染，用户勾选后由 `handleCheck` 回写。所以提交前必须现取一次树状态，
  * 不能信 `formData.menuIds`（它在用户操作后是旧的）。
  */
-type TenantPackageFormModel = Omit<
-  TenantPackageVO,
-  'id' | 'creator' | 'updater' | 'updateTime' | 'createTime'
-> & {
-  id?: TenantPackageVO['id']
-  creator?: TenantPackageVO['creator']
-  updater?: TenantPackageVO['updater']
-  updateTime?: TenantPackageVO['updateTime']
-  createTime?: TenantPackageVO['createTime']
-}
 const emptyForm = (): TenantPackageFormModel => ({
   id: undefined,
   name: '',

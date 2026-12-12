@@ -32,6 +32,14 @@
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
+  "dependencies": {
+    "@js-joda/core": "6.3.2",
+    "decimal.js": "10.6.0",
+    "jsonc-parser": "3.3.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0"
+  },
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/grm-db-core": "workspace:*",

@@ -9,8 +9,8 @@
  * 因此调用方要求等待时用 {@link executeAndWait}，只等协议下发完成，不伪造结果。
  */
 import { bindId } from '@zjarlin/entity-model/backend'
-import { inject, getServiceOptional, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
+import { inject, getServiceOptional, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
+import { GRM_DB, SqlDialect, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
   AssemblyOperationInput,
@@ -130,7 +130,11 @@ interface ExecutorFailure {
 
 export const OPERATION_EXECUTOR: unique symbol = Symbol.for('zjarlin.iot.operation-executor')
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const OPERATION_EXECUTION_SERVICE: ServiceToken<OperationExecutionService> =
+  Symbol.for('zjarlin.iot-device.operation-execution') as ServiceToken<OperationExecutionService>
+
+@Single(OPERATION_EXECUTION_SERVICE)
 export class OperationExecutionService {
   private readonly db: OperationDbConnection
 
@@ -341,7 +345,7 @@ export class OperationExecutionService {
         [node],
       ))
       const tenant = tenantRow.rows[0]?.tenant_id ?? null
-      const jsonParam = this.db.dialect() === 'sqlite' ? '?' : '?::jsonb'
+      const jsonParam = new SqlDialect(() => this.db.dialect()).jsonParam('?')
       const inserted = namedResultOf(await session.sql.rawSql(
         this.sql(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,`
         + `configuration_revision,kind,interaction_key,state,input) `
@@ -378,15 +382,13 @@ export class OperationExecutionService {
     })
   }
 
-  /** platform-db 的 QueryRunner 在 PG 下不替换 `?`，这里显式转成 `$n`。 */
+  /** 兼容调用点：占位符由 `rawSql` / `db.query` 归一，这里不再改语句。 */
   private sql(text: string): string {
-    if (this.db.dialect() !== 'postgres') return text
-    let index = 0
-    return text.replace(/\?/g, () => `$${++index}`)
+    return text
   }
 
   private async complete(id: string, state: string, result: unknown): Promise<OperationRecord> {
-    const jsonParam = this.db.dialect() === 'sqlite' ? '?' : '?::jsonb'
+    const jsonParam = new SqlDialect(() => this.db.dialect()).jsonParam('?')
     const completedAt = this.db.dialect() === 'sqlite' ? currentTimestampMillis() : 'now()'
     await this.db.transaction(async (session) => {
       // 允许 PENDING 与 RUNNING：`executeAndWait()` 在落 `REJECTED` 之前，

@@ -11,8 +11,8 @@ import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 export const rawSqlOf = (raw: Database) =>
   async (text: string, params: readonly unknown[] = []): Promise<readonly unknown[][]> => {
     const statement = raw.prepare(text)
-    if (/^\s*select/i.test(text) || /\breturning\b/i.test(text)) {
-      const columns = statement.columnNames
+    const columns = statement.columnNames
+    if (columns.length > 0) {
       const rows = statement.values(...(params as never[])) as unknown[][]
       recordRawSqlMeta(rows, { rowCount: rows.length, columns })
       return rows

@@ -33,10 +33,10 @@
 <script lang="ts" setup>
 import { TenantPackageService, TenantService } from '@zjarlin/system-tenant-ui/shared'
 import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
-import { ContractFormService } from '@zjarlin/runtime-crud-ui/shared'
+import { ContractFormService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
-import type { TenantVO } from '@zjarlin/system-tenant-ui/shared'
+import type { TenantFormModel, TenantVO } from '@zjarlin/system-tenant-ui/shared'
 import type { TenantPackageVO } from '@zjarlin/system-tenant-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const tenant = useService(TenantService)
@@ -62,21 +62,6 @@ const formRef = ref<InstanceType<typeof MetadataForm>>()
  * 「新租户的管理员账号」，属于**建租户**这条端点的附加入参。契约没有它们，
  * 所以这里作为附加字段单独维护，不进 `MetadataForm`。
  */
-interface TenantFormModel {
-  id?: number
-  name: string
-  tenantPackageId?: number
-  contactName: string
-  contactMobile: string
-  accountCount?: number
-  expireTime?: string
-  websites: string[]
-  status: number
-  /** 仅新增：新租户的管理员账号。 */
-  username?: string
-  /** 仅新增：新租户的管理员密码。 */
-  password?: string
-}
 const emptyForm = (): TenantFormModel => ({
   id: undefined,
   name: '',
@@ -97,7 +82,6 @@ const hiddenColumns = computed<string[]>(() => [])
 
 /** 套餐下拉的选项：来自套餐接口，契约表达不了。 */
 const packages = ref<TenantPackageVO[]>([])
-type ColumnPatch = Record<string, Record<string, unknown>>
 const columnPatch = computed((): ColumnPatch => {
   if (packages.value.length === 0) return {} as ColumnPatch
   return {

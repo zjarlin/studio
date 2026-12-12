@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { FaultAlarmController } from '../backend/controller/alarm-controller.ts'
 import type { AlarmReportService } from '../backend/service/alarm-report-service.ts'
 
@@ -80,7 +80,7 @@ function recording() {
 }
 
 async function call<C extends HttpContext>(
-  app: RouteApp<C>,
+  app: HttpPlugin<C>,
   path: string,
   init: {
     readonly method?: string

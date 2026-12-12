@@ -53,6 +53,7 @@
  */
 
 import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 /** `2020-01-01T00:00:00Z`。30 位秒数从这一刻起算能覆盖到 2054 年。 */
 const EPOCH_SECONDS = 1577836800
@@ -256,4 +257,16 @@ export async function claimInstanceSlot(port: SlotLockPort): Promise<SlotLease |
     }
   }
   return null
+}
+
+
+/** 实例槽位抢占服务；宿主只依赖该端口，不直接调用领域函数。 */
+export const INSTANCE_SLOT_CLAIMER: ServiceToken<InstanceSlotClaimer> =
+  Symbol.for('zjarlin.system-api.instance-slot-claimer') as ServiceToken<InstanceSlotClaimer>
+
+@Single(INSTANCE_SLOT_CLAIMER)
+export class InstanceSlotClaimer {
+  claim(port: SlotLockPort): Promise<SlotLease | null> {
+    return claimInstanceSlot(port)
+  }
 }

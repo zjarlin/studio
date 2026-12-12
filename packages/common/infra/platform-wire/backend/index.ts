@@ -32,7 +32,7 @@ export {
   jsonTokenText,
   parseJsonPreservingNumbers,
   parseJsonTextPreservingNumbers,
-} from "./numbers.ts"
+} from "../shared/numbers.ts"
 export {
   copyIntegerText,
   exactIntegerTextAt,

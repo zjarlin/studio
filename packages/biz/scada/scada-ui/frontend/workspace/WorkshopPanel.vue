@@ -88,9 +88,8 @@ const apiPorts: ApiLibraryPorts = {
     // 后端实时 OpenAPI：接口库的「同步后端」按钮靠它。
     //
     // 走 `fetchOpenApiDocument()`（`@scada-host/api/http`）而不是
-    // `canvasRequest().get(...)`：后者是策略层，要求 `{code,data,msg}` 信封，而
-    // 文档端点是裸 JSON —— 实测会抛「API 响应缺少业务状态码 code。」（那条读取
-    // 走 `HOST_NETWORK_FETCH` 物理跳，理由写在 `fetchOpenApiDocument` 的注释里）。
+    // `canvasRequest().get(...)`：文档端点在鉴权之前发布，策略层会注入会话头。
+    // 读取走 `HOST_NETWORK_FETCH` 物理跳，理由写在 `fetchOpenApiDocument` 的注释里。
     fetchOpenApi: () => fetchOpenApiDocument()
 }
 

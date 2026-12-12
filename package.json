@@ -54,5 +54,8 @@
     "pinyin-pro": "3.29.5",
     "semver": "7.8.6",
     "typescript": "6.0.3"
+  },
+  "patchedDependencies": {
+    "@smallwei/avue@3.10.0": "patches/@smallwei%2Favue@3.10.0.patch"
   }
 }

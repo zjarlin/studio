@@ -1,6 +1,13 @@
 import type { Token } from '@zjarlin/cordis-ext/resolver'
 
 export const HOST_REQUEST_CLIENT: Token<RequestClient> = Symbol.for('zjarlin.http.client')
+/**
+ * JSON 业务调用的注入名。
+ *
+ * 与 `HOST_REQUEST_CLIENT` 是同一个容器键：Eden 的 get/post/put/delete 和
+ * 下载/上传共用一份会话策略。业务页面注入这个名字，避免再检索出旧传输名。
+ */
+export const EDEN_CLIENT: Token<RequestClient> = HOST_REQUEST_CLIENT
 /** Cordis 上沿用的服务名，与容器键的历史名称不同。 */
 export const HOST_REQUEST_CLIENT_NAME = 'host:request'
 

@@ -13,7 +13,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import type { RouteApp } from '@zjarlin/platform-http/backend'
+import type { HttpPlugin } from '@zjarlin/platform-http/backend'
 import { RuleEngineController } from '../backend/controller/rule-engine-controller.ts'
 import type { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 
@@ -44,7 +44,7 @@ function recording() {
 }
 
 async function call(
-  app: RouteApp<HttpContext>,
+  app: HttpPlugin<HttpContext>,
   path: string,
   query?: string,
 ): Promise<unknown> {

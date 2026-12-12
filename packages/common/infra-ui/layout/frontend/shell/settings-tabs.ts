@@ -1,6 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import type { Component } from 'vue'
-import { getSessionState, getTenantId, getVisitTenantId } from '@zjarlin/system-auth/session'
+import { getSessionState, getTenantId, getVisitTenantId } from '@zjarlin/ui-ports/host/auth'
 import { SettingsTabContribution } from './extensions.ts'
 
 /**

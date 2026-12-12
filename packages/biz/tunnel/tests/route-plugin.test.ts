@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Elysia } from 'elysia'
 
+import { loadConfig } from '@zjarlin/config-center/shared/config'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   createApiApp,
@@ -11,6 +12,7 @@ import {
 import {
   createTunnelApiApp,
   tunnelPlugin,
+  TunnelService,
   type TunnelApiApp,
   type TunnelRouteService,
 } from '../backend/index.ts'
@@ -71,9 +73,9 @@ function fixture(): { service: TunnelRouteService; calls: Calls } {
   return { service, calls }
 }
 
-function request(path: string): Request {
+function request(path: string, context: HttpContext = CONTEXT): Request {
   const request = new Request(`http://localhost${path}`)
-  ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = CONTEXT
+  ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = context
   return request
 }
 
@@ -131,8 +133,26 @@ describe('隧道官方 Elysia 插件', () => {
     const response = await host.handle(new Request('http://localhost/tunnel/overview'))
 
     expect(response.status).toBe(401)
-    expect(await response.text()).toBe('未登录或令牌已失效')
+    expect(await response.json()).toMatchObject({ message: '未登录或令牌已失效', kind: 'authentication' })
     expect(calls.overview).toEqual([])
+  })
+
+  test('已登录的普通用户需要页面声明的读权限才能读取真实概览服务', async () => {
+    const app = createTunnelApiApp(new TunnelService(loadConfig({
+      TUNNEL_AGENT_TIMEOUT_MS: 1000,
+      TUNNEL_AGENT_URL: '',
+      TUNNEL_AGENT_TOKEN: '',
+    })))
+    const denied = await app.handle(request('/tunnel/overview', {
+      ...CONTEXT,
+      principal: { ...CONTEXT.principal!, permissions: [] },
+    }))
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toMatchObject({ message: '没有隧道面板的访问权限', kind: 'authorization' })
+
+    const allowed = await app.handle(request('/tunnel/overview'))
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ health: { availability: 'unconfigured' }, snapshot: null })
   })
 
   test('单 App 组合 tunnel 与第二插件后 ~Routes 同时保留两棵路由树', async () => {

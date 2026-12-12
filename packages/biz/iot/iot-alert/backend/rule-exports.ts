@@ -5,11 +5,13 @@ export { RuleCompiler } from './service/rule-compiler.ts'
 export { RuleEngineService } from './service/rule-engine-service.ts'
 export {
   RuleScheduler,
+  RULE_SCHEDULER_SERVICE,
   RULE_SCHEDULE_INTERVAL_MILLIS,
   type RuleSchedulerTickResult,
 } from './service/rule-scheduler.ts'
 export {
   RuleEventDispatcher,
+  RULE_EVENT_DISPATCHER_SERVICE,
   type RuleTelemetryEvent,
   type RuleTelemetrySampleValue,
   type RuleObservedEvent,
@@ -18,6 +20,7 @@ export {
 } from './service/rule-event-dispatcher.ts'
 export {
   RuleEventReplayScanner,
+  RULE_EVENT_REPLAY_SERVICE,
   DEFAULT_RULE_EVENT_REPLAY_OPTIONS,
   RULE_EVENT_REPLAY_INTERVAL_MILLIS,
   type RuleEventReplayOptions,
@@ -30,6 +33,8 @@ export {
   type RuleRuntimeDb,
 } from './service/rule-runtime-factory.ts'
 export {
+  RULE_EVENT_RUNTIME_FACTORY,
+  RuleEventRuntimeFactory,
   attachRuleEventRuntime,
   type AttachRuleEventRuntimeOptions,
   type RuleEventDispatchPort,
@@ -38,6 +43,7 @@ export {
   type RuleEventRuntimeLogger,
 } from './service/rule-event-runtime.ts'
 export {
+  DEFAULT_DEVICE_CONTROL_PORT,
   DefaultDeviceControlPort,
   type DeviceControlPort,
   type DeviceControlRequest,

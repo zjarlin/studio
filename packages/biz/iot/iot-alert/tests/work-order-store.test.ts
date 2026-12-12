@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
+import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 import { WorkOrderStore } from '../backend/service/work-order-store.ts'
 
 type Row = Record<string, unknown>
@@ -59,11 +60,28 @@ function harness(): Harness {
     }
     return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
   }
+  /** `rawSql` 交数组行；列名/受影响行数按真实驱动记在数组上。 */
+  const executeRaw = async (sql: string, params: readonly unknown[] = []) => {
+    const statement = raw.prepare(sql)
+    if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql) && !/RETURNING/i.test(sql)) {
+      const result = statement.run(...(params as never[]))
+      const rows: unknown[][] = []
+      recordRawSqlMeta(rows, { rowCount: result.changes, columns: [] })
+      return rows
+    }
+    const objects = statement.all(...(params as never[])) as Row[]
+    const columns = objects.length === 0 ? [] : Object.keys(objects[0]!)
+    const rows = objects.map((row) => columns.map((column) => row[column]))
+    recordRawSqlMeta(rows, { rowCount: rows.length, columns })
+    return rows
+  }
   const db = {
     connection: () => ({
       dialect: 'sqlite' as const,
       placeholder: 'positional' as const,
-      transaction: async <T>(work: (session: { query: typeof execute }) => Promise<T>) => work({ query: execute }),
+      transaction: async <T>(
+        work: (session: { query: typeof execute; sql: { rawSql: typeof executeRaw } }) => Promise<T>,
+      ) => work({ query: execute, sql: { rawSql: executeRaw } }),
     }),
     query: execute,
   }
@@ -96,6 +114,15 @@ test('首次创建落库为 OPEN，同活动态重复触发命中幂等', async 
   const page = await store.page({ pageNo: 1, pageSize: 10 }, TENANT_A)
   expect(page.total).toBe('1')
   expect(page.list[0].state).toBe('OPEN')
+})
+
+test('关键字过滤复用同一个编号占位符', async () => {
+  const { store } = harness()
+  await store.createPending({ tenantId: TENANT_A, ...baseInput })
+
+  const page = await store.page({ pageNo: 1, pageSize: 10, keyword: '泵' }, TENANT_A)
+  expect(page.total).toBe('1')
+  expect(page.list[0]?.title).toContain('泵')
 })
 
 test('认领仅 OPEN 可成功；重复认领与关闭后再认领被拒', async () => {

@@ -9,4 +9,4 @@
  */
 export { createHostContainer, type DiContainerHandle } from './backend/container.ts'
 // 同一个容器的读视图（与 `ctx.di` 同名同形）：夹具 / 预览先 `bindInstance`，模块顶层再用 `di` 读。
-export { di, type DiView } from './backend/di.ts'
+export { di, type DiView } from './shared/api.ts'

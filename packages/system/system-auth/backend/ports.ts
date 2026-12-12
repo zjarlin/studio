@@ -44,6 +44,10 @@ export const AUTH_CONFIG: ServiceToken<AuthConfig> = Symbol.for('zjarlin.system-
  */
 export const AUTH_PASSWORD_PORT: ServiceToken<PasswordVerifier & PasswordHasher> = Symbol.for('zjarlin.system-auth.password') as ServiceToken<PasswordVerifier & PasswordHasher>
 
+/** 认证编排服务的契约 token；宿主据它取会话能力，不依赖具体实现类。 */
+export const AUTH_SERVICE: ServiceToken<import('./service.ts').AuthenticationServiceImpl> =
+  Symbol.for('zjarlin.system-auth.service') as ServiceToken<import('./service.ts').AuthenticationServiceImpl>
+
 /**
  * 用户注册能力的可选端口。
  *

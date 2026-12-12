@@ -3,11 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统 LLM 配置页面包：模型服务商与提示词的检索、分页与增删改查。",
+  "description": "LLM 共享 API 契约（前端配置页面已删除；保留 LlmService 供后端契约测试与后续接入）。",
   "exports": {
-    ".": "./pages.ts",
-    "./pages": "./pages.ts",
-    "./frontend/*": "./frontend/*",
     "./shared": "./shared/index.ts",
     "./di": "./shared/api.ts"
   },
@@ -15,8 +12,6 @@
     "package.json",
     "AGENTS.md",
     "README.md",
-    "frontend",
-    "pages.ts",
     "!**/tsconfig.json"
   ],
   "peerDependencies": {

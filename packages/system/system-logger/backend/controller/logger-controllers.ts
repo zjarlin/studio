@@ -25,20 +25,20 @@
  * | --- | --- |
  * | `@Single class OperateLogController(service, queries) : CrudController<OperateLog>, ExcelController<OperateLog>` | `@Single(ApiController) class OperateLogController extends ApiController` |
  * | `override val routeKey = "/system/operate-log"` | `readonly routeKey = OPERATE_LOG_ROUTE_KEY` |
- * | `override fun Route.installEndpoints()` | `readonly routeApp = defineRouteApp(...)`（在 `route.ts`） |
+ * | `override fun Route.installEndpoints()` | `readonly routeApp = createRoutePlugin(...)`（在 `route.ts`） |
  * | 构造参数由 Koin 注入 | `constructor(@inject(XxxService) …)` |
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   API_ACCESS_LOG_ROUTE_KEY,
   API_ERROR_LOG_ROUTE_KEY,
   LOGIN_LOG_ROUTE_KEY,
   OPERATE_LOG_ROUTE_KEY,
-  apiAccessLogRouteApp,
-  apiErrorLogRouteApp,
-  loginLogRouteApp,
-  operateLogRouteApp,
+  apiAccessLogHttpPlugin,
+  apiErrorLogHttpPlugin,
+  loginLogHttpPlugin,
+  operateLogHttpPlugin,
 } from '../route.ts'
 import { LoggerExcelService } from '../logger-excel.ts'
 import { ApiErrorLogCommandService } from '../service/logger-error.ts'
@@ -50,7 +50,7 @@ import { LoggerWriteService } from '../service/logger-write.ts'
 @Single(ApiController)
 export class OperateLogController extends ApiController {
   readonly routeKey = OPERATE_LOG_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(LoggerReadService) private readonly read: LoggerReadService,
@@ -62,7 +62,7 @@ export class OperateLogController extends ApiController {
     // 构造函数里赋值，不能写成字段初始化器：TS 的求值顺序是
     // `super()` → 字段初始化器 → 参数属性赋值，字段初始化器阶段 `this.read` 还是
     // `undefined`（`studio/AGENTS.md` 的第二条硬约束）。
-    this.routeApp = operateLogRouteApp(this.read, this.write, this.pages, this.excel)
+    this.routeApp = operateLogHttpPlugin(this.read, this.write, this.pages, this.excel)
   }
 }
 
@@ -70,7 +70,7 @@ export class OperateLogController extends ApiController {
 @Single(ApiController)
 export class LoginLogController extends ApiController {
   readonly routeKey = LOGIN_LOG_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(LoggerReadService) private readonly read: LoggerReadService,
@@ -79,7 +79,7 @@ export class LoginLogController extends ApiController {
     @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
-    this.routeApp = loginLogRouteApp(this.read, this.write, this.pages, this.excel)
+    this.routeApp = loginLogHttpPlugin(this.read, this.write, this.pages, this.excel)
   }
 }
 
@@ -87,7 +87,7 @@ export class LoginLogController extends ApiController {
 @Single(ApiController)
 export class ApiAccessLogController extends ApiController {
   readonly routeKey = API_ACCESS_LOG_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(LoggerReadService) private readonly read: LoggerReadService,
@@ -95,7 +95,7 @@ export class ApiAccessLogController extends ApiController {
     @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
-    this.routeApp = apiAccessLogRouteApp(this.read, this.write, this.excel)
+    this.routeApp = apiAccessLogHttpPlugin(this.read, this.write, this.excel)
   }
 }
 
@@ -103,7 +103,7 @@ export class ApiAccessLogController extends ApiController {
 @Single(ApiController)
 export class ApiErrorLogController extends ApiController {
   readonly routeKey = API_ERROR_LOG_ROUTE_KEY
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(LoggerReadService) private readonly read: LoggerReadService,
@@ -112,6 +112,6 @@ export class ApiErrorLogController extends ApiController {
     @inject(LoggerExcelService) private readonly excel: LoggerExcelService,
   ) {
     super()
-    this.routeApp = apiErrorLogRouteApp(this.read, this.write, this.commands, this.excel)
+    this.routeApp = apiErrorLogHttpPlugin(this.read, this.write, this.commands, this.excel)
   }
 }

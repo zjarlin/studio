@@ -32,16 +32,16 @@
  * 那正是本轮要避免的漂移。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   NOTICE_ROUTE_KEY,
   NOTIFY_MESSAGE_ROUTE_KEY,
   NOTIFY_TEMPLATE_ROUTE_KEY,
   USER_MESSAGE_ROUTE_KEY,
-  noticeRouteApp,
-  notifyTemplateRouteApp,
-  userMessageRouteApp,
+  noticeHttpPlugin,
+  notifyTemplateHttpPlugin,
+  userMessageHttpPlugin,
 } from '../route.ts'
 import { MessageReadService } from '../service/message-read.ts'
 import { MessageWriteService } from '../service/message-write.ts'
@@ -50,7 +50,7 @@ import { MessageWriteService } from '../service/message-write.ts'
 @Single(ApiController)
 export class UserMessageController extends ApiController {
   readonly routeKey = USER_MESSAGE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(MessageReadService) private readonly read: MessageReadService,
@@ -60,7 +60,7 @@ export class UserMessageController extends ApiController {
     // 构造函数里赋值，不能写成字段初始化器：TS 的求值顺序是
     // `super()` → 字段初始化器 → 参数属性赋值，字段初始化器阶段 `this.read` 还是
     // `undefined`（`studio/AGENTS.md` 的第二条硬约束）。
-    this.routeApp = userMessageRouteApp(this.read, this.write, USER_MESSAGE_ROUTE_KEY)
+    this.routeApp = userMessageHttpPlugin(this.read, this.write, USER_MESSAGE_ROUTE_KEY)
   }
 }
 
@@ -71,14 +71,14 @@ export class UserMessageController extends ApiController {
 @Single(ApiController)
 export class NotifyMessageAliasController extends ApiController {
   readonly routeKey = NOTIFY_MESSAGE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(MessageReadService) private readonly read: MessageReadService,
     @inject(MessageWriteService) private readonly write: MessageWriteService,
   ) {
     super()
-    this.routeApp = userMessageRouteApp(this.read, this.write, NOTIFY_MESSAGE_ROUTE_KEY)
+    this.routeApp = userMessageHttpPlugin(this.read, this.write, NOTIFY_MESSAGE_ROUTE_KEY)
   }
 }
 
@@ -86,14 +86,14 @@ export class NotifyMessageAliasController extends ApiController {
 @Single(ApiController)
 export class NoticeController extends ApiController {
   readonly routeKey = NOTICE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(MessageReadService) private readonly read: MessageReadService,
     @inject(MessageWriteService) private readonly write: MessageWriteService,
   ) {
     super()
-    this.routeApp = noticeRouteApp(this.read, this.write)
+    this.routeApp = noticeHttpPlugin(this.read, this.write)
   }
 }
 
@@ -101,13 +101,13 @@ export class NoticeController extends ApiController {
 @Single(ApiController)
 export class NotifyTemplateController extends ApiController {
   readonly routeKey = NOTIFY_TEMPLATE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(MessageReadService) private readonly read: MessageReadService,
     @inject(MessageWriteService) private readonly write: MessageWriteService,
   ) {
     super()
-    this.routeApp = notifyTemplateRouteApp(this.read, this.write)
+    this.routeApp = notifyTemplateHttpPlugin(this.read, this.write)
   }
 }

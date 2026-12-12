@@ -10,7 +10,7 @@
     "./shell": "./frontend/shell/useAppShell.ts",
     "./SettingsDrawer.vue": "./frontend/shell/SettingsDrawer.vue",
     "./shared": "./shared/index.ts",
-    "./di": "./frontend/di.ts",
+    "./di": "./di.ts",
     "./styles/shell.css": "./frontend/styles/shell.css"
   },
   "files": [
@@ -36,7 +36,6 @@
     "@zjarlin/navigation": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",

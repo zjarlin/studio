@@ -1,12 +1,12 @@
 /**
  * 告警功能包的 HTTP 默认实现。
  *
- * 传输层从容器取（`HOST_REQUEST_CLIENT`），不 import `@zjarlin/http` 单例：
+ * 传输层从容器取（`EDEN_CLIENT`），不 import `@zjarlin/http` 单例：
  * 应用壳与独立预览是两个宿主，各自绑一份请求客户端；页面因此完全不用知道
  * 请求是 axios、fetch 还是内存桩。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { EntityId, PageResult } from '@zjarlin/grm-db-core'
 import {
     AlertConfigService,
@@ -71,7 +71,7 @@ function normalizeRule(rule: RuleOption): RuleOption {
 
 @Single(PushRecipientService)
 export class HttpPushRecipientService extends PushRecipientService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -109,7 +109,7 @@ export class HttpPushRecipientService extends PushRecipientService {
 
 @Single(AlertConfigService)
 export class HttpAlertConfigService extends AlertConfigService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -149,7 +149,7 @@ export class HttpAlertConfigService extends AlertConfigService {
 
 @Single(NotifyPolicyService)
 export class HttpNotifyPolicyService extends NotifyPolicyService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -251,7 +251,7 @@ export class HttpNotifyPolicyService extends NotifyPolicyService {
 
 @Single(NotifyGroupService)
 export class HttpNotifyGroupService extends NotifyGroupService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -290,7 +290,7 @@ export class HttpNotifyGroupService extends NotifyGroupService {
 
 @Single(RuleOptionService)
 export class HttpRuleOptionService extends RuleOptionService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -324,7 +324,7 @@ export class HttpRuleOptionService extends RuleOptionService {
 
 @Single(SceneRuleService)
 export class HttpSceneRuleService extends SceneRuleService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -364,7 +364,7 @@ export class HttpSceneRuleService extends SceneRuleService {
 
 @Single(FaultAlarmService)
 export class HttpFaultAlarmService extends FaultAlarmService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -403,7 +403,7 @@ export class HttpFaultAlarmService extends FaultAlarmService {
 
 @Single(AlarmLifecycleService)
 export class HttpAlarmLifecycleService extends AlarmLifecycleService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -422,7 +422,7 @@ export class HttpAlarmLifecycleService extends AlarmLifecycleService {
 
 @Single(WorkOrderService)
 export class HttpWorkOrderService extends WorkOrderService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 

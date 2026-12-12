@@ -254,11 +254,11 @@ describe('两条端点的路由层接线', () => {
     const tree = [{ code: 'substation', desc: '变电站', children: [] }]
     const routes = await harness({ deviceNodeTypeTree: () => tree })
     let calls = 0
-    const read = routes.deviceRouteApp.routes.find((route) => route.path === '/iot/device/nodeType')
+    const read = routes.deviceHttpPlugin.routes.find((route) => route.path === '/iot/device/nodeType')
     expect(read).toBeDefined()
 
     const request = new Request('http://contract.test/iot/device/nodeType?depth=abc&x=1')
-    const value = await routes.deviceRouteApp.handle({
+    const value = await routes.deviceHttpPlugin.handle({
       request,
       path: '/iot/device/nodeType',
       query: new URL(request.url).searchParams,
@@ -278,7 +278,7 @@ describe('两条端点的路由层接线', () => {
       },
     })
     const request = new Request('http://contract.test/iot/device/recent-addresses?limit=2&foo=bar')
-    const value = await routes.deviceRouteApp.handle({
+    const value = await routes.deviceHttpPlugin.handle({
       request,
       path: '/iot/device/recent-addresses',
       query: new URL(request.url).searchParams,
@@ -290,7 +290,7 @@ describe('两条端点的路由层接线', () => {
 
   test('产品链上这两条不存在（冻结 JVM 只在设备控制器注册）', async () => {
     const routes = await harness({})
-    const paths = routes.productRouteApp.routes.map((route) => route.path)
+    const paths = routes.productHttpPlugin.routes.map((route) => route.path)
     expect(paths.filter((path) => path.endsWith('/nodeType') || path.endsWith('/recent-addresses'))).toEqual([])
   })
 })

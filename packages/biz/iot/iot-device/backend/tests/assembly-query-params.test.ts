@@ -96,7 +96,7 @@ function assemblyHarness(): {
 }
 
 /**
- * 走真实 `RouteApp.handle()`。语义错误在 handler 里以异常抛出（旧协议适配器把它
+ * 走真实 `HttpPlugin.handle()`。语义错误在 handler 里以异常抛出（旧协议适配器把它
  * 翻成 `{code, msg}` 信封），所以这里捕异常、取 `message`。
  */
 async function thrownBy(path: string, method: 'GET' | 'POST' = 'GET'): Promise<string | null> {
@@ -114,7 +114,7 @@ async function errorOf(
 ): Promise<(Error & { kind?: string }) | null> {
   const url = `http://contract.test/iot/device${path}`
   try {
-    await harness.routes.deviceRouteApp.handle({
+    await harness.routes.deviceHttpPlugin.handle({
       request: new Request(url, { method }),
       path: new URL(url).pathname,
       query: new URL(url).searchParams,
@@ -197,7 +197,7 @@ describe('GET /assembly/statistics/buckets 的绑定顺序', () => {
     // 这里用桩断言「没绑」：交给 service 的是 null。
     const { routes, telemetryCalls } = assemblyHarness()
     const url = 'http://contract.test/iot/device/assembly/statistics/buckets?id=1&bucketMillis=abc'
-    await routes.deviceRouteApp.handle({
+    await routes.deviceHttpPlugin.handle({
       request: new Request(url),
       path: new URL(url).pathname,
       query: new URL(url).searchParams,
@@ -225,7 +225,7 @@ describe('GET /assembly/events 的游标绑定', () => {
   test('单值原样传给服务层（空串不是缺失）', async () => {
     const { routes, telemetryCalls } = assemblyHarness()
     const url = 'http://contract.test/iot/device/assembly/events?id=1&after='
-    await routes.deviceRouteApp.handle({
+    await routes.deviceHttpPlugin.handle({
       request: new Request(url),
       path: '/iot/device/assembly/events',
       query: new URL(url).searchParams,
@@ -240,7 +240,7 @@ describe('POST /assembly/read 的 component', () => {
     for (const value of ['', ' core ', '\t']) {
       const { routes, telemetryCalls } = assemblyHarness()
       const url = `http://contract.test/iot/device/assembly/read?id=1&component=${encodeURIComponent(value)}`
-      await routes.deviceRouteApp.handle({
+      await routes.deviceHttpPlugin.handle({
         request: new Request(url, { method: 'POST' }),
         path: '/iot/device/assembly/read',
         query: new URL(url).searchParams,

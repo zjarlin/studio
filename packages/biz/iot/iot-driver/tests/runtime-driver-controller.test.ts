@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { RouteApp, RouteSpec } from '@zjarlin/platform-http/backend'
+import type { HttpPlugin, RouteSpec } from '@zjarlin/platform-http/backend'
 import { RuntimeDriverController } from '../backend/controller/runtime-driver-controller.ts'
-import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
+import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
 
 /**
  * `/iot/driver/runtime` 的 **HTTP 面契约**。
@@ -13,7 +13,7 @@ import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixtu
  * 九条端点的 `summary` / `tags` 决定接口库卡片；`anonymous` 缺席决定路由切面
  * 必须拦住匿名请求。这两条都只在路由注册结果里可见，调 service 看不出来。
  *
- * 权限分成两层：路由切面（`defineRouteApp` 自动装）负责「有没有登录」，处理器
+ * 权限分成两层：路由切面（`defineHttpPlugin` 自动装）负责「有没有登录」，处理器
  * 里的 `authorizeWrite()` 负责「有没有 `iot:driver:manage`」。只测 service 或只
  * 断言 `route.anonymous` 都会漏掉后者 —— 一个只读账号仍然能进处理器，而写接口
  * 会执行作者源码。所以这里直接调 `routeApp.handle()`，用真实请求走完两条闸门。
@@ -28,14 +28,14 @@ import { openBunSqlitePort, runtimeSource } from './support/runtime-driver-fixtu
 const ROUTE_KEY = '/iot/driver/runtime'
 const WRITE_PERMISSION = 'iot:driver:manage'
 
-const disposals: (() => void)[] = []
+const disposals: (() => Promise<void>)[] = []
 
-afterEach(() => {
-  while (disposals.length > 0) disposals.pop()?.()
+afterEach(async () => {
+  while (disposals.length > 0) await disposals.pop()?.()
 })
 
 async function controller(): Promise<RuntimeDriverController> {
-  const { port, dispose } = await openBunSqlitePort()
+  const { port, dispose } = await openSqlitePort()
   disposals.push(dispose)
   return new RuntimeDriverController(port)
 }
@@ -52,7 +52,7 @@ function httpContextOf(value: ReturnType<typeof principal>): HttpContext {
 const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 
 async function call(
-  app: RouteApp<HttpContext>,
+  app: HttpPlugin<HttpContext>,
   path: string,
   init: { method?: string; query?: string; body?: string; context?: HttpContext } = {},
 ): Promise<unknown> {

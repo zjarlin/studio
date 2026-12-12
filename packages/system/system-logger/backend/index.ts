@@ -52,10 +52,10 @@ export {
   OPERATE_LOG_ROUTE_KEY,
   LOGGER_CRUD_ROUTE_SPECS,
   LOGGER_EXCEL_ROUTE_SPECS,
-  apiAccessLogRouteApp,
-  apiErrorLogRouteApp,
-  loginLogRouteApp,
-  operateLogRouteApp,
+  apiAccessLogHttpPlugin,
+  apiErrorLogHttpPlugin,
+  loginLogHttpPlugin,
+  operateLogHttpPlugin,
 } from './route.ts'
 export type { OperateLogExtra } from './model/operate-log-extra.ts'
 export type { OperateLogPageRow, OperateLogView, OperateLogWriteView } from './model/operate-log-model.ts'

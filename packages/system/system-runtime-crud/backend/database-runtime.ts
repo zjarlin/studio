@@ -65,7 +65,7 @@
  * 未登记字段拒绝、只读字段随整表单提交时忽略、写成功但无读权限时只回主键 ——
  * 逐条仍在 {@link RuntimeCrud} 的方法体里。
  */
-import { inject, optionalInject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, optionalInject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import {
   dateText,
@@ -558,7 +558,11 @@ export const RUNTIME_CRUD_ID_GENERATOR: unique symbol =
 const REGISTRY_STAMP_TTL_MS = 1_000
 
 /** 从 runtime_resource 登记表执行受权限与租户约束的 CRUD。 */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const RUNTIME_CRUD_SERVICE: ServiceToken<RuntimeCrud> =
+  Symbol.for('zjarlin.system-runtime-crud.service') as ServiceToken<RuntimeCrud>
+
+@Single(RUNTIME_CRUD_SERVICE)
 export class RuntimeCrud implements RuntimeCrudApi {
   private readonly resourceCache = new Map<string, RuntimeResourceDefinition>()
   private resourceListCache: readonly RuntimeResourceDefinition[] | undefined

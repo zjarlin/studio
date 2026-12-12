@@ -31,7 +31,9 @@ import {
   GRM_DB,
   notNullFlagOf,
   placeholderOf,
+  SqlDialect,
   type Db,
+  type Dialect,
   type FieldFilter,
   type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
@@ -967,28 +969,14 @@ export class ScadaAssetRepository {
     ))
   }
 
-  /** JSON 列的占位符：PostgreSQL 要 `?::jsonb`，sql.js 是裸 `?`。 */
+  /** JSON 列的占位符：PostgreSQL 要 `?::jsonb`，sql.js 是裸 `?`；规则在 `tgm-ext`。 */
   private jsonParam(session: AssetSession, index: number): string {
-    switch (session.dialect) {
-      case 'sqlite':
-        return session.placeholder(index)
-      case 'postgres':
-        return `${session.placeholder(index)}::jsonb`
-      default:
-        throw new Error(`SCADA 资产：方言 ${JSON.stringify(session.dialect)} 没有 JSON 占位符`)
-    }
+    return new SqlDialect(session.dialect as Dialect).jsonParam(session.placeholder(index))
   }
 
-  /** `nowSql` 的等价物：sqlite 按毫秒、PG 用 `now()`（`AssemblySqlDialect.kt:13`）。 */
+  /** `nowSql` 的等价物：sqlite 按毫秒、PG 用 `now()`；规则在 `tgm-ext`。 */
   private nowSql(session: AssetSession): string {
-    switch (session.dialect) {
-      case 'sqlite':
-        return "(unixepoch('subsec') * 1000)"
-      case 'postgres':
-        return 'now()'
-      default:
-        throw new Error(`SCADA 资产：方言 ${JSON.stringify(session.dialect)} 没有当前时间表达式`)
-    }
+    return new SqlDialect(session.dialect as Dialect).nowExpr()
   }
 }
 

@@ -69,7 +69,7 @@ export const ROUTE_ORIGINAL_METHOD: unique symbol = Symbol.for(
  *
  * 值由**监听器**（`Bun.serve` 的 `fetch(request, server)` 里 `server.requestIP(request)`）
  * 取得，经 `app.http.handleRequest(request, clientIp)` → 适配器 →
- * `RouteAppRequest.clientIp` 一路传到本符号，处理器用 {@link clientIpOf} 取。
+ * `HttpPluginRequest.clientIp` 一路传到本符号，处理器用 {@link clientIpOf} 取。
  * 不走请求头：那是客户端能伪造的通道，而这一位的全部用途是「这条请求从哪来」。
  */
 export const ROUTE_CLIENT_IP: unique symbol = Symbol.for("zjarlin.platform-http.client-ip")

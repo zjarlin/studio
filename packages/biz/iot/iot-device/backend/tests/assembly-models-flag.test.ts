@@ -11,7 +11,7 @@ import type { ComponentCatalogService } from '../service/component-catalog-servi
  * Kotlin 里 `/iot/component/models` 写的是 `latestOnly == "true"`，两条路由的
  * 宽松度不同，所以这里只钉装配这一条，避免把组件库一并放宽成另一种语义。
  *
- * 走真实 `RouteApp.handle()` 而不是只读 `RouteSpec`：解析发生在 handler 里，
+ * 走真实 `HttpPlugin.handle()` 而不是只读 `RouteSpec`：解析发生在 handler 里，
  * 路由表本身看不到这次转换的结果。
  */
 
@@ -46,7 +46,7 @@ async function search(query: string): Promise<Captured | undefined> {
   const { routes, captured } = harness()
   const url = `http://contract.test/iot/device/assembly/models${query}`
   const request = new Request(url)
-  await routes.deviceRouteApp.handle({
+  await routes.deviceHttpPlugin.handle({
     request,
     path: '/iot/device/assembly/models',
     query: new URL(url).searchParams,

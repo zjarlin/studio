@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   TenantPackageReadService,
@@ -7,8 +7,8 @@ import {
   TenantReadService,
   TenantSiteService,
   TenantWriteService,
-  tenantPackageRouteApp,
-  tenantRouteApp,
+  tenantPackageHttpPlugin,
+  tenantHttpPlugin,
 } from '../backend/index.ts'
 
 /**
@@ -24,7 +24,7 @@ import {
  *
  * ## 用记录实现而不是真库
  *
- * 这里断言的全是**路由表**（`RouteApp.routes`），handler 一次都不会被调用；
+ * 这里断言的全是**路由表**（`HttpPlugin.routes`），handler 一次都不会被调用；
  * 注入什么服务因此无关紧要。与 `route.test.ts` 同一套最小实现，
  * 但**不复用**它的 helper —— 那个文件的自述是「协议契约」，将来它改夹具时
  * 不该连带改这一份。
@@ -48,23 +48,23 @@ const WRITE = {
   async deleteList() { return true },
 }
 
-function tenant(): RouteApp<HttpContext> {
-  return tenantRouteApp(
+function tenant(): HttpPlugin<HttpContext> {
+  return tenantHttpPlugin(
     READ as unknown as TenantReadService,
     READ as unknown as TenantSiteService,
     WRITE as unknown as TenantWriteService,
   )
 }
 
-function packages(): RouteApp<HttpContext> {
-  return tenantPackageRouteApp(
+function packages(): HttpPlugin<HttpContext> {
+  return tenantPackageHttpPlugin(
     READ as unknown as TenantPackageReadService,
     WRITE as unknown as TenantPackageWriteService,
   )
 }
 
 /** 逐条断言「有中文标题 + 分栏恒为「租户」」；返回断言过的条数。 */
-function expectDocumented(app: RouteApp<HttpContext>, expected: number): void {
+function expectDocumented(app: HttpPlugin<HttpContext>, expected: number): void {
   expect(app.routes).toHaveLength(expected)
   for (const route of app.routes) {
     const id = `${route.method} ${route.path}`
@@ -125,7 +125,7 @@ describe('/system/tenant-package 的接口文档元数据', () => {
   test('两条 routeKey 的标题不串味：租户的标题里不出现「套餐」', () => {
     const summaries = tenant().routes.map((route) => route.summary ?? '')
 
-    // 复制 `tenantRouteApp` 改成 `tenantPackageRouteApp` 时最容易忘的就是
+    // 复制 `tenantHttpPlugin` 改成 `tenantPackageHttpPlugin` 时最容易忘的就是
     // 把 `TENANT_META` 换掉 —— 编译通过、功能正确，只有接口库里十六条标题
     // 写着「租户」。这条断言是那个错误唯一会红的地方。
     for (const summary of summaries) {

@@ -41,8 +41,8 @@
  * - **不是快照**：常量对象，但每次调用现解析；宿主换代或卸载后立刻指向新解析器（或空态）。
  *   比「模块顶层取一次服务存起来」正确 —— 后者在插件卸载后指向旧对象。
  */
-import { activeResolver, getServiceOptional, hasActiveResolver, resolveRequiredService, type ResolvableToken } from './resolver.ts'
-import type { DiContainerHandle } from './container.ts'
+import { activeResolver, getServiceOptional, hasActiveResolver, resolveRequiredService, type ResolvableToken } from '../backend/resolver.ts'
+import type { DiContainerHandle } from '../backend/container.ts'
 
 /**
  * `ctx.di` 的只读半边，外加一个 `installed`。

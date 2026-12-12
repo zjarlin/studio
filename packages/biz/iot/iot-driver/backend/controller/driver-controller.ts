@@ -27,7 +27,7 @@
  * | `GET /match` | 有：能力清单 + 协议名归一化 | 实现 |
  * | `GET /rest-endpoint-list` | **没有**：TS 侧驱动是进程内类，没有 REST 描述符 | 返回空数组并写明理由 |
  * | `POST /config/validate` | 有：`config-validation.ts` 的共享校验器 + 能力目录 | 实现（Kotlin 同名端点） |
- * | `POST /decode-preview` / `encode-preview` | 有：通用 JSON 映射 + 模板编码；专有能力明确报未迁移 | 实现（Kotlin 同名端点） |
+ * | `POST /decode-preview` / `encode-preview` | 通用 JSON 映射与模板、四信与讯饶网关的上报解码与指令编码预览 | 实现（Kotlin 同名端点） |
  * | `POST /health-check` | 有：能力目录 + 冻结默认结论；`config` 只校验键存在 | 实现（Kotlin 同名端点） |
  *
  * `config/validate` 的判据（能力目录 + 两套通用 schema + 逐条收集）与接入面板的
@@ -56,13 +56,7 @@
  * 这次测的是示例而不是现场配置 —— 早先的实现在缺参数时直接报「驱动未注册」，
  * 把「没填地址」误报成「驱动没装」。
  */
-import {
-  ApiController,
-  defineRouteApp,
-  receiveJsonBody,
-  type AnyElysia,
-  type RouteApp,
-} from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -284,7 +278,7 @@ function healthVoOf(health: PlcHealth, driver: DriverDescriptor): IotDriverHealt
 @Single(ApiController)
 export class DriverController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   /**
    * 只注入连接端口。校验服务**不**进构造参数：它无状态、无依赖，直接调
@@ -293,7 +287,7 @@ export class DriverController extends ApiController {
    */
   constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('/list', async () => {
         // 已启用的运行期驱动也要出现在目录里；只读声明快照，不执行作者源码。
         const directory = await this.directory()

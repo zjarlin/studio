@@ -1,7 +1,7 @@
 import { SettingsPersistencePort } from '@zjarlin/config-center/shared'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
 import { HOST_AUTH, type HostAuthPort } from '@zjarlin/system-auth/shared'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { EDEN_CLIENT, HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { PageQuery, PageResult } from '@zjarlin/ui-foundation/types/api'
 import { MENUS_CHANGED_EVENT } from '@zjarlin/navigation/events'
 import { watch } from 'vue'
@@ -21,7 +21,7 @@ import { UserService, type UserVO } from './user.ts'
 export class UserPreferences implements SettingsPersistencePort {
     constructor(
         @inject(HOST_AUTH) private readonly auth: HostAuthPort,
-        @inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient
+        @inject(EDEN_CLIENT) private readonly request: RequestClient
     ) { }
 
     cacheKey(): string {
@@ -61,7 +61,7 @@ export class UserPreferences implements SettingsPersistencePort {
  */
 @Single(PermissionService)
 export class HttpPermissionService extends PermissionService {
-    constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
         super()
     }
 
@@ -146,7 +146,7 @@ export class HttpUserService extends UserService {
 /** 部门资源的 HTTP 默认实现。 */
 @Single(DeptService)
 export class HttpDeptService extends DeptService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -255,7 +255,7 @@ const notifyMenusChanged = (): void => {
 /** 菜单资源的 HTTP 默认实现。 */
 @Single(MenuService)
 export class HttpMenuService extends MenuService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -318,7 +318,7 @@ export class HttpMenuService extends MenuService {
 /** 个人资料资源的 HTTP 默认实现。 */
 @Single(UserProfileService)
 export class HttpUserProfileService extends UserProfileService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

@@ -1,4 +1,4 @@
-import { clientIpOf, defineRouteApp, queryText, receiveJsonBody, requireCurrentPrincipal, type RouteApp } from '@zjarlin/platform-http/backend'
+import { clientIpOf, createRoutePlugin, queryText, receiveJsonBody, requireCurrentPrincipal, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { AuthenticationServiceImpl } from './service.ts'
 import type { AuthSmsApi, RegistrationApi } from './types.ts'
@@ -48,7 +48,7 @@ function anonymousDetailOf(summary: string): LegacyRouteDetail & { readonly anon
 /**
  * `/system/auth` 的旧协议路由。
  *
- * ## 为什么这里终于是 `new Elysia()`（`defineRouteApp`）
+ * ## 为什么这里终于是 `new Elysia()`（`createRoutePlugin`）
  *
  * 迁移前这四条端点写在 `system-api/backend/legacy-app.ts` 的 `builtinRequest` 里，
  * 是一串 `if (request.method === 'POST' && path === '/system/auth/login')`。那是
@@ -66,7 +66,7 @@ function anonymousDetailOf(summary: string): LegacyRouteDetail & { readonly anon
  * ## 匿名访问
  *
  * 六条（`login` / `refresh-token` / 三条短信 / `captcha/config`）用
- * `detail.anonymous = true` 标出来，`defineRouteApp` 从 `app.routes[i].hooks.detail`
+ * `detail.anonymous = true` 标出来，`createRoutePlugin` 从 `app.routes[i].hooks.detail`
  * 反查后写进 `RouteSpec.anonymous`（实测该槽原样保留），适配器据此走 `anonymous()`
  * 而不是 `authenticated()`。这不是「先判 HTTP 方法再判路径」那种两处真相 ——
  * 标注就在注册那一行。
@@ -102,24 +102,24 @@ function anonymousDetailOf(summary: string): LegacyRouteDetail & { readonly anon
  *
  * 三条短信端点要写 `create_ip` / `used_ip`，取自 `clientIpOf(request)`
  * —— 监听器给的**套接字对端**，经适配器挂到转发请求的符号上（handler 的入参里
- * **没有** `clientIp` 字段：`defineRouteApp` 的 `derive` 只暴露
+ * **没有** `clientIp` 字段：`createRoutePlugin` 的 `derive` 只暴露
  * `context` / `rawBody` / `rawBytes`，地址是 `Request` 上的符号）。取不到时传空串而不是跳过：`system_sms_code.create_ip`
  * 是 NOT NULL，为了少一个 IP 把「发一条验证码」变成 500 不划算 —— 详见
  * `service/auth-sms.ts` 的类注释。
  */
-export function authRouteApp(
+export function authHttpPlugin(
   auth: AuthenticationServiceImpl,
   sms: AuthSmsApi,
   /**
    * 注册能力的可选端口。
    *
    * 缺席时不注册 `/register` —— 与 Kotlin `registrationProviders.singleOrNull()
-   * ?: return` 逐字同义。**不能**先注册一条永远 404 的路：`defineRouteApp` 里
+   * ?: return` 逐字同义。**不能**先注册一条永远 404 的路：`createRoutePlugin` 里
    * 存在路径会让其它方法变成 405，而 JVM 上那条路径根本不存在（四方法全 404）。
    */
   registration?: RegistrationApi,
-): RouteApp {
-  return defineRouteApp(AUTH_ROUTE_KEY, (app) => {
+): AnyElysia {
+  return createRoutePlugin(AUTH_ROUTE_KEY, (app) => {
     const routes = app
       // 登录：`body.username` / `body.password` 原样交给 Service，由它做
       // 「非空 → 查用户 → 校验口令 → 禁用判定」四步。非法值在这里不预判，
@@ -223,13 +223,13 @@ function jsonBody(
 /**
  * `/system/user/profile` 的旧协议路由（个人中心三条）。
  *
- * 单独一个 `routeKey` 而不是塞进 `authRouteApp`：Kotlin 侧它们就是不同的
+ * 单独一个 `routeKey` 而不是塞进 `authHttpPlugin`：Kotlin 侧它们就是不同的
  * Controller（`AuthController` vs `UserProfileController`），前缀不同，
  * 适配器按最长前缀分发，混进一个 app 会让 `/system/user/**` 的其它模块
  * 全部落在这个 `routeKey` 之下。
  */
-export function profileRouteApp(auth: AuthenticationServiceImpl): RouteApp {
-  return defineRouteApp(PROFILE_ROUTE_KEY, (app) =>
+export function profileHttpPlugin(auth: AuthenticationServiceImpl): AnyElysia {
+  return createRoutePlugin(PROFILE_ROUTE_KEY, (app) =>
     app
       .get('/get', () => auth.profile(requireCurrentPrincipal().userId),
         { detail: authDetailOf('读取个人资料') })
@@ -268,8 +268,8 @@ export function profileRouteApp(auth: AuthenticationServiceImpl): RouteApp {
  * 这条约束对「未迁移」与「JVM 上不存在」是**两种**情况：
  * 前者用 `reserved`（端点确实存在，只是没实现），后者一个字都不写。
  */
-export function captchaRouteApp(): RouteApp {
-  return defineRouteApp(CAPTCHA_ROUTE_KEY, (app) =>
+export function captchaHttpPlugin(): AnyElysia {
+  return createRoutePlugin(CAPTCHA_ROUTE_KEY, (app) =>
     app.get(
       '/config',
       () => ({ enabled: false, type: 'blockPuzzle' }),

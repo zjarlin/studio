@@ -4,7 +4,7 @@
  * ## 为什么不装 `@elysiajs/openapi`
  *
  * 那个插件按「一个 Elysia 实例 = 一份文档」工作，而本仓的应用是**一个** Elysia
- * 之外的装配：`LegacyHttpApplication` 把 45 个功能包的 `RouteApp` 合到一条请求链上
+ * 之外的装配：`官方 Elysia App` 把 45 个功能包的 `Elysia 插件` 合到一条请求链上
  * （最长前缀分发、信封、鉴权、404/405 判定都在适配器里）。插件看到的是单包实例，
  * 于是每份文档只描述自己那几十条端点，而接口库要的是**整套**。另外它会往里塞
  * Swagger UI 的静态资源与一个可关的暴露开关，那是宿主部署策略，不该由路由层决定。
@@ -24,7 +24,7 @@
  *    唯一的例外是 `rawResponse` 端点（文件字节），它们标 `x-envelope: false`。
  */
 
-import type { RouteApp, RouteInput, RouteSpec } from "./route-app.ts"
+import type { HttpPlugin, RouteInput, RouteSpec } from "./route-app.ts"
 
 /** 文档头。`version` 由宿主给（通常是构建版本或应用版本），不在这里编一个。 */
 export interface OpenApiInfo {
@@ -49,14 +49,14 @@ export interface OpenApiSecurityScheme {
 
 export interface OpenApiDocumentOptions {
   /** 已装配好的路由模块（宿主把 `routeAppsOf(...)` 的结果直接给它）。 */
-  readonly apps?: readonly RouteApp[]
+  readonly apps?: readonly HttpPlugin[]
   /**
    * 或者直接给路由表。与 {@link apps} 二选一：`routes` 优先（用例里更直观），
    * 两者都给时只读 `routes`，不做合并 —— 合并会造出「同一条路由此刻在、此刻不在」
    * 这种只在特定调用顺序下复现的差异。
    */
   readonly routes?: readonly RouteSpec[]
-  /** 未实现的预留端点；{@link routes} 里也可能含它们（`RouteApp.routes` 是合并结果）。 */
+  /** 未实现的预留端点；{@link routes} 里也可能含它们（`Elysia 插件.routes` 是合并结果）。 */
   readonly reserved?: readonly RouteSpec[]
   readonly info: OpenApiInfo
   readonly servers?: readonly OpenApiServer[]
@@ -135,7 +135,7 @@ export function openApiDocumentOf(options: OpenApiDocumentOptions): OpenApiDocum
     ...(options.apps?.flatMap((app) => app.reserved ?? []) ?? []),
   ]
   const reservedKeys = new Set(reserved.map(keyOf))
-  // `RouteApp.routes` 已经是「实现 + 预留」的合并结果，而 `reserved` 又单独列了一遍。
+  // `Elysia 插件.routes` 已经是「实现 + 预留」的合并结果，而 `reserved` 又单独列了一遍。
   // 按 `METHOD path` 去重，且**先**遍历已实现的那批：同一条端点在两处出现时，
   // 留下的是实现那条（它的 schema / summary 才是文档该描述的东西）。
   const seenRoute = new Set<string>()
@@ -157,7 +157,7 @@ export function openApiDocumentOf(options: OpenApiDocumentOptions): OpenApiDocum
     },
   }
 
-  /** `METHOD path` → 该端点是否只是预留（`RouteApp.routes` 已合并两者）。 */
+  /** `METHOD path` → 该端点是否只是预留（`Elysia 插件.routes` 已合并两者）。 */
   const documented = routes
     // 内部通道（文档端点自己、健康检查这类）不进文档：它们不是给应用调的，
     // 混进接口库只会多出几张点了也白点的卡片。

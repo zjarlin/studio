@@ -1,5 +1,5 @@
 import { dropUnreachable, filterTree, listToTree, treeMap } from '@zjarlin/tree-kit/shared'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 // 行形状与命令形状是**模型**（与 Kotlin `generated/entity` + `generated/dto` 同职责）：
@@ -149,7 +149,11 @@ interface AreaRow {
  *    `id = 0` 是「全球」，国家都以它为父；Kotlin 又同时把 `parentId == 0L` 当
  *    「无父级」，于是 200 多个国家在顶层被重复列出。详见 `buildAreaTree` 的注释。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const AREA_SERVICE: ServiceToken<AreaService> =
+  Symbol.for('zjarlin.system-area.service') as ServiceToken<AreaService>
+
+@Single(AREA_SERVICE)
 export class AreaService implements AreaApi {
     constructor(@inject(GRM_DB) private readonly db: AreaDbConnection) { }
 

@@ -150,7 +150,7 @@ export class ConnectionSettingsService implements DatabaseConnectionApi {
    * .get('', () => { await api.authorize(); return api.state() })
    * ```
    *
-   * 值仍然来自同一次请求（`RouteApp.handle` 在分发前建帧），所以并发不串号；
+   * 值仍然来自同一次请求（`Elysia 分发` 在分发前建帧），所以并发不串号；
    * 差别只在「不再需要调用方知道这件事」。定时任务 / 启动期 / 单测直接调它时
    * 没有流程上下文 → 401，与「无主体」同一句，不会把越权洗成合法。
    */

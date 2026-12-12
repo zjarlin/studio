@@ -10,7 +10,7 @@
  */
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { requireLegacyPrincipal } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -31,13 +31,13 @@ const DOCS = {
 @Single(ApiController)
 export class NotifyTemplateSendController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(NotifyTemplateSendService) private readonly service: NotifyTemplateSendService,
   ) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app.post('/test-send', async ({ context, rawBody, request }) => {
         requireLegacyPrincipal(context)
         const body = json<Record<string, unknown>>(rawBody, request.headers.get('content-type'))

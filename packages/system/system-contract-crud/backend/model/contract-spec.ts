@@ -502,7 +502,7 @@ export const HANDLED_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
   //
   // `/process` 与 `/statistics` 从来不在本包（它们是 `CONTRACT:iotFaultAlarmOperation`
   // 的契约操作，由 `iot-alert` 的 `operations.ts` 注册），这里剔不剔都一样。
-  // `system-file` 的 `fileRouteApp()` 已经注册了这八条（`route.ts:574-646`）。
+  // `system-file` 的 `fileHttpPlugin()` 已经注册了这八条（`route.ts:574-646`）。
   // 契约只声明了 `PAGE`，所以这张表目前**不改变任何结果** —— 它存在是为了
   // 「将来契约给 `storedFile` 补上 `DELETE` 时，不会与本包的通用删除撞车」。
   storedFile: [

@@ -140,7 +140,7 @@ onMounted(() => void load())
 </script>
 
 <template>
-  <ContentWrap v-meta="{ parentName: '基础设施', name: '隧道门户' }">
+  <ContentWrap v-meta="{ parentName: '基础设施', name: '隧道门户', permission: 'infra:tunnel:read' }">
     <div class="tunnel">
       <header class="tunnel__head">
         <div>

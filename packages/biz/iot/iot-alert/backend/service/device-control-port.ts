@@ -11,7 +11,7 @@
  * 与 `DefaultNotifyChannelSender` 的 holder 手法同一理由：晚到的实现不能靠
  * `bindInstance` 替换绑定——消费者在 GRM_DB 绑定时已被 eager 实例化并冻住旧引用。
  */
-import { Single } from '@zjarlin/cordis-ext/backend'
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 /** 设备动作回执终态；与规则执行记录的 actionResults.state 同口径。 */
 export type DeviceControlState =
@@ -56,7 +56,11 @@ export interface DeviceControlPort {
  *
  * 标 `@Single` 便于容器按类 token 注入；它自身不依赖任何缺席端口，构造不会失败。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const DEFAULT_DEVICE_CONTROL_PORT: ServiceToken<DefaultDeviceControlPort> =
+  Symbol.for('zjarlin.iot-alert.device-control-port') as ServiceToken<DefaultDeviceControlPort>
+
+@Single(DEFAULT_DEVICE_CONTROL_PORT)
 export class DefaultDeviceControlPort implements DeviceControlPort {
   private delegate: DeviceControlPort | null = null
 

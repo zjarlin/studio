@@ -1,5 +1,5 @@
 import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { nowUtcText } from '@zjarlin/date-kit/shared'
@@ -59,7 +59,11 @@ export type UserPreferenceDbConnection = Pick<Db, 'selects' | 'upserts'>
  * （也是迁移前 `installSystemService` 里 `new UserPreferenceService(db)` 的问题：
  * 那个 `db` 是 `platform-db` 的 TypeORM 连接，不是 ts-grm 的 `Db`）。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const USER_PREFERENCE_SERVICE: ServiceToken<UserPreferenceService> =
+  Symbol.for('zjarlin.system-user.preference') as ServiceToken<UserPreferenceService>
+
+@Single(USER_PREFERENCE_SERVICE)
 export class UserPreferenceService {
     constructor(@inject(GRM_DB) private readonly db: UserPreferenceDbConnection) { }
 

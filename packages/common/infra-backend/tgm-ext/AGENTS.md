@@ -59,11 +59,12 @@
 `tryLock` 的 `null` 语义与两种方言实现要点，见
 [`docs/connection-and-locking.md`](docs/connection-and-locking.md)。
 
-## 三处方言归一：都不许在调用点各写一份
+## 四处方言归一：都不许在调用点各写一份
 
 | 归一 | 文件 | 为什么必须在包里 |
 | --- | --- | --- |
 | `rawSql` 的占位符与参数展开 | `backend/sql-placeholders.ts` | PG 要 `$n`、better-sqlite3 只认位置 `?`；编号占位在 SQLite 上还要展开参数 |
+| 裸 SQL 的 JSON / 时间 / 雪花号片段 | `backend/sql-dialect.ts` | `jsonb` cast、库侧 `now()`、无时区 timestamp 投影、`bigint` 谓词都是列类型相关，不能在功能包里各判一次 |
 | `like` / `ilike` 的 `escape '\\'` | `backend/like.ts` | SQLite 默认不认反斜杠、PG 默认认 —— 同一份模式两侧给不同结果 |
 | `ORDER BY` 的 `nulls first/last` | `backend/order.ts` + `backend/order-executor.ts` | PG 把 NULL 当最大、SQLite 当最小 —— 同一个 `?orderBy=` 两侧给不同第一页 |
 

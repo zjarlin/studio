@@ -23,9 +23,9 @@
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   ApiController,
-  defineRouteApp,
+  createRoutePlugin,
   receiveJsonBody,
-  type RouteApp,
+  type AnyElysia,
 } from '@zjarlin/platform-http/backend'
 import {
   jsonResponse,
@@ -82,7 +82,7 @@ const DOCS = {
 @Single(ApiController)
 export class NotifyPolicyController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(NotifyRepository) private readonly store: NotifyRepository,
@@ -90,7 +90,7 @@ export class NotifyPolicyController extends ApiController {
     @inject(NotificationDispatcher) private readonly dispatcher: NotificationDispatcher,
   ) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(this.routeKey, (app) =>
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
       app
         .get('/list', ({ context }) => {
           requireLegacyPrincipal(context)

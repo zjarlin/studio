@@ -10,7 +10,7 @@
  * 都由宿主接线，互相不产生包依赖。
  */
 import { randomUUID } from 'node:crypto'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
 import { eventFactValues, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
 import { RuleEngineService } from './rule-engine-service.ts'
@@ -48,6 +48,8 @@ export interface RuleObservedEvent {
   readonly tenantId: string | null
   readonly key: string
   readonly source: string
+  /** 此次 MQTT 消息的实际主题。 */
+  readonly sourceChannel?: string
   readonly sourceTimeMillis: number | null
   readonly receivedAtMillis: number
   readonly data: unknown
@@ -109,7 +111,11 @@ function telemetryFactsOf(
  */
 const EVENT_CONSUME_LEASE_MILLIS = 10 * 60 * 1000
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const RULE_EVENT_DISPATCHER_SERVICE: ServiceToken<RuleEventDispatcher> =
+  Symbol.for('zjarlin.iot-alert.rule-event-dispatcher') as ServiceToken<RuleEventDispatcher>
+
+@Single(RULE_EVENT_DISPATCHER_SERVICE)
 export class RuleEventDispatcher {
   /**
    * 同一进程内已处理事件的结论与在途派发。
@@ -232,6 +238,19 @@ export class RuleEventDispatcher {
     event: RuleObservedEvent,
     onError?: (error: unknown, versionId: string) => void,
   ): Promise<RuleEventDispatchResult> {
+    const result = await this.evaluateObserved(event, onError)
+    const id = event.eventId.trim()
+    if (event.nodeId !== '' && event.key.trim() !== '' && /^\d+$/.test(id)
+      && result.failed === 0 && (result.deferred ?? 0) === 0) {
+      await this.store.markObservedEventDispatched(id)
+    }
+    return result
+  }
+
+  private async evaluateObserved(
+    event: RuleObservedEvent,
+    onError: ((error: unknown, versionId: string) => void) | undefined,
+  ): Promise<RuleEventDispatchResult> {
     if (event.nodeId === '' || event.key.trim() === '') {
       return { scanned: 0, executed: 0, failed: 0 }
     }
@@ -280,7 +299,7 @@ export class RuleEventDispatcher {
     let deferred = 0
     for (const event of events) {
       try {
-        const result = await this.dispatchObserved(event, onError)
+        const result = await this.evaluateObserved(event, onError)
         scanned += result.scanned
         executed += result.executed
         failed += result.failed
@@ -318,7 +337,7 @@ export class RuleEventDispatcher {
     onError?: (error: unknown, versionId: string) => void,
   ): Promise<{ readonly result: RuleEventDispatchResult; readonly completed: Set<string> }> {
     const completed = new Set(completedInput)
-    const facts = eventFactValues(event.key, event.data)
+    const facts = eventFactValues(event.key, event.data, event.sourceChannel)
     const versions = await this.store.activeVersions(event.tenantId)
     let executed = 0
     let failed = 0

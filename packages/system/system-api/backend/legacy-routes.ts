@@ -107,7 +107,7 @@ const EXCEL_SUMMARIES = {
 } as const
 
 /**
- * 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。
+ * 一条端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。
  *
  * `tags` 声明成**可变** `string[]` 而不是 `readonly string[]`：这个对象会被并进
  * Elysia 自己的 `DocumentDecoration`（`detail?: DocumentDecoration`），那一侧写的是

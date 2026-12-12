@@ -25,6 +25,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
   placeholderOf,
+  SqlDialect,
   type Db,
   type FieldFilter,
   type OrmSession,
@@ -502,7 +503,7 @@ export class AssemblyWriteService {
     ownerId: unknown,
   ): Promise<readonly StateRow[]> {
     const style = this.db.connection().placeholder
-    const lock = this.db.connection().driver === 'postgres' ? ' FOR UPDATE' : ''
+    const lock = new SqlDialect(() => this.db.connection().dialect).forUpdate()
     const rows = await manager.query<StateRow>(
       // 原始 SQL 绕过读端口的 `bigint -> text` 投影；不显式 CAST 的话 sql.js 会把
       // 19 位 revision 读成 double，下一次加一从舍入后的值起步。

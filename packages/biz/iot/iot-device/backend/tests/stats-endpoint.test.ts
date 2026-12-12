@@ -1,7 +1,7 @@
 /**
  * `IotStatsController` 的四条 HTTP 端点行为。
  *
- * 走真实 `RouteApp.handle()`，服务用只记录入参的替身：本文件关心的不是聚合
+ * 走真实 `HttpPlugin.handle()`，服务用只记录入参的替身：本文件关心的不是聚合
  * SQL（那份由 `stats-service.test.ts` 在真 sql.js 上证明），而是参数在路由层
  * 被读成什么、非法值是否在进入服务前就回 validation，以及访问租户是否原样
  * 传给四个方法。

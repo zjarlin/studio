@@ -108,6 +108,11 @@ const ID_DESC: readonly QueryOrder[] = [{ property: 'id', direction: 'desc' }]
 /** 逻辑删除判据（`LOGICAL_DELETED.readFilter` 的同义表达）。 */
 const NOT_DELETED: FieldFilter = { kind: 'notEquals', property: 'deleted', value: 1 }
 
+type LoggerQueryField = QueryFilterSpec
+  | { readonly kind: 'between'; readonly parameter: string; readonly endParameter: string }
+  | { readonly kind: 'gte'; readonly parameter: string }
+  | { readonly kind: 'loginStatus'; readonly parameter: 'status' }
+
 /**
  * 一个模型的元数据。
  *
@@ -120,7 +125,7 @@ interface LoggerSpec {
   readonly contract: string
   readonly label: string
   readonly properties: readonly string[]
-  readonly queryFields: readonly QueryFilterSpec[]
+  readonly queryFields: readonly LoggerQueryField[]
   readonly entitySpec: EntityFilterSpec
   /**
    * `fetchPaths` 里点名的属性：值为空时**写 `null`** 而不是整键省略。
@@ -137,8 +142,8 @@ interface LoggerSpec {
  * 契约 `queryFields` 的逐字翻译（`R__lowcode_runtime_contract_lib_biz_system_logger.sql`）。
  *
  * `operator` 的映射规则：`EQ` → `kind`（text/int/long）、`LIKE` → `like`、
- * `BETWEEN` → 由 {@link betweenFilters} 单独处理（`QueryFilterSpec` 表达不了
- * 两个参数）、`GE` → `gte`、`STATE_SWITCH` → 由 {@link stateSwitchFilters} 处理。
+ * `BETWEEN` → `between`、`GE` → `gte`、登录日志的 `STATE_SWITCH` → `loginStatus`。
+ * 各字段按契约顺序校验。
  */
 const OPERATE_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
   { parameter: 'action', property: 'action', kind: 'like', errorName: 'action' },
@@ -154,19 +159,22 @@ const OPERATE_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
   { parameter: 'userIp', property: 'userIp', kind: 'like', errorName: 'userIp' },
 ]
 
-const LOGIN_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+const LOGIN_LOG_QUERY_FIELDS: readonly LoggerQueryField[] = [
   { parameter: 'logType', property: 'logType', kind: 'int', errorName: 'logType' },
   { parameter: 'requestMethod', property: 'requestMethod', kind: 'text', errorName: 'requestMethod' },
   { parameter: 'requestUrl', property: 'requestUrl', kind: 'like', errorName: 'requestUrl' },
+  { kind: 'loginStatus', parameter: 'status' },
   { parameter: 'traceId', property: 'traceId', kind: 'text', errorName: 'traceId' },
   { parameter: 'userAgent', property: 'userAgent', kind: 'text', errorName: 'userAgent' },
-  { parameter: 'userId', property: 'userId', kind: 'long', errorName: 'userId' },
+  { parameter: 'userId', property: 'userId', kind: 'long', errorName: 'id' },
   { parameter: 'userIp', property: 'userIp', kind: 'like', errorName: 'userIp' },
   { parameter: 'username', property: 'username', kind: 'like', errorName: 'username' },
 ]
 
-const API_ACCESS_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+const API_ACCESS_LOG_QUERY_FIELDS: readonly LoggerQueryField[] = [
   { parameter: 'applicationName', property: 'applicationName', kind: 'text', errorName: 'applicationName' },
+  { kind: 'between', parameter: 'beginTime', endParameter: 'beginTimeEnd' },
+  { kind: 'gte', parameter: 'duration' },
   { parameter: 'endTime', property: 'endTime', kind: 'datetime', errorName: 'endTime' },
   { parameter: 'operateModule', property: 'operateModule', kind: 'text', errorName: 'operateModule' },
   { parameter: 'operateName', property: 'operateName', kind: 'text', errorName: 'operateName' },
@@ -179,11 +187,11 @@ const API_ACCESS_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
   { parameter: 'resultMsg', property: 'resultMsg', kind: 'text', errorName: 'resultMsg' },
   { parameter: 'traceId', property: 'traceId', kind: 'text', errorName: 'traceId' },
   { parameter: 'userAgent', property: 'userAgent', kind: 'text', errorName: 'userAgent' },
-  { parameter: 'userId', property: 'userId', kind: 'long', errorName: 'userId' },
+  { parameter: 'userId', property: 'userId', kind: 'long', errorName: 'id' },
   { parameter: 'userIp', property: 'userIp', kind: 'like', errorName: 'userIp' },
 ]
 
-const API_ERROR_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
+const API_ERROR_LOG_QUERY_FIELDS: readonly LoggerQueryField[] = [
   { parameter: 'applicationName', property: 'applicationName', kind: 'text', errorName: 'applicationName' },
   { parameter: 'exceptionClassName', property: 'exceptionClassName', kind: 'text', errorName: 'exceptionClassName' },
   { parameter: 'exceptionFileName', property: 'exceptionFileName', kind: 'text', errorName: 'exceptionFileName' },
@@ -198,15 +206,16 @@ const API_ERROR_LOG_QUERY_FIELDS: readonly QueryFilterSpec[] = [
     errorName: 'exceptionRootCauseMessage',
   },
   { parameter: 'exceptionStackTrace', property: 'exceptionStackTrace', kind: 'text', errorName: 'exceptionStackTrace' },
+  { kind: 'between', parameter: 'exceptionTime', endParameter: 'exceptionTimeEnd' },
   { parameter: 'processStatus', property: 'processStatus', kind: 'int', errorName: 'processStatus' },
   { parameter: 'processTime', property: 'processTime', kind: 'datetime', errorName: 'processTime' },
-  { parameter: 'processUserId', property: 'processUserId', kind: 'long', errorName: 'processUserId' },
+  { parameter: 'processUserId', property: 'processUserId', kind: 'long', errorName: 'id' },
   { parameter: 'requestMethod', property: 'requestMethod', kind: 'text', errorName: 'requestMethod' },
   { parameter: 'requestParams', property: 'requestParams', kind: 'text', errorName: 'requestParams' },
   { parameter: 'requestUrl', property: 'requestUrl', kind: 'like', errorName: 'requestUrl' },
   { parameter: 'traceId', property: 'traceId', kind: 'text', errorName: 'traceId' },
   { parameter: 'userAgent', property: 'userAgent', kind: 'text', errorName: 'userAgent' },
-  { parameter: 'userId', property: 'userId', kind: 'long', errorName: 'userId' },
+  { parameter: 'userId', property: 'userId', kind: 'long', errorName: 'id' },
   { parameter: 'userIp', property: 'userIp', kind: 'like', errorName: 'userIp' },
 ]
 
@@ -588,7 +597,7 @@ export class LoggerReadService {
     return view ?? null
   }
 
-  /** `page` / 六别名共用的条件：`queryFields` 那一路 + 三条特殊判据 + 作用域。 */
+  /** `page` / 六别名共用契约查询字段与租户作用域。 */
   private filtersOf(
     model: LoggerModelCode,
     conditions: LoggerConditions,
@@ -596,10 +605,7 @@ export class LoggerReadService {
   ): readonly FieldFilter[] {
     const spec = SPECS[model]
     return [
-      ...parameterFilters(conditions, spec.queryFields),
-      ...betweenFilters(model, conditions),
-      ...stateSwitchFilters(model, conditions),
-      ...geFilters(model, conditions),
+      ...spec.queryFields.flatMap((field) => loggerFieldFilters(field, conditions)),
       ...this.scopeFilters(model, tenantId),
     ]
   }
@@ -725,7 +731,7 @@ function tenantFilter(tenantId: string): FieldFilter {
 }
 
 /**
- * `BETWEEN` 参数（`beginTime` / `exceptionTime`）。
+ * 日志查询字段中的 `BETWEEN`（`beginTime` / `exceptionTime`）与 `GE`（`duration`）。
  *
  * 契约里 `BETWEEN` 是**两个参数**（`parameterName` + `endParameterName`），
  * `QueryFilterSpec` 表达不了，所以单独一条通道。实测（`/root/wt-probe/logger/p4.py`）：
@@ -739,74 +745,47 @@ function tenantFilter(tenantId: string): FieldFilter {
  * 所以判据是「**两个都给了才过滤**」，只给一个等于没给 —— 这与「缺一端就退化成
  * 开区间」的直觉相反，照抄 JVM。
  */
-function betweenFilters(
-  model: LoggerModelCode,
+function loggerFieldFilters(
+  field: LoggerQueryField,
   conditions: LoggerConditions,
 ): readonly FieldFilter[] {
-  const spec = BETWEEN_PARAMETERS[model]
-  if (spec === undefined) {
-    return []
+  if (field.kind === 'loginStatus') return loginStatusFilters(parameterValues(conditions, field.parameter)[0])
+  if (field.kind === 'gte') {
+    const raw = parameterValues(conditions, field.parameter)[0]
+    return raw === undefined ? [] : [
+      { kind: 'gte', property: field.parameter, value: convertToInt32(raw, field.parameter) },
+    ]
   }
-  const [fromParameter, toParameter, property] = spec
-  const from = parameterValues(conditions, fromParameter)[0]
-  const to = parameterValues(conditions, toParameter)[0]
+  if (field.kind !== 'between') return parameterFilters(conditions, [field])
+  const property = field.parameter
+  const from = parameterValues(conditions, property)[0]
+  const to = parameterValues(conditions, field.endParameter)[0]
   if (from === undefined || to === undefined) {
     return []
   }
   return [
-    { kind: 'gte', property, value: coerceDateTime(from) ?? invalidParameter(fromParameter) },
-    { kind: 'lte', property, value: coerceDateTime(to) ?? invalidParameter(toParameter) },
+    { kind: 'gte', property, value: coerceDateTime(from) ?? invalidParameter(property) },
+    { kind: 'lte', property, value: coerceDateTime(to) ?? invalidParameter(property) },
   ]
-}
-
-/** 哪个模型有 `BETWEEN` 参数：`[起点参数, 终点参数, 属性]`。 */
-const BETWEEN_PARAMETERS: Partial<Record<LoggerModelCode, readonly [string, string, string]>> = {
-  apiAccessLog: ['beginTime', 'beginTimeEnd', 'beginTime'],
-  apiErrorLog: ['exceptionTime', 'exceptionTimeEnd', 'exceptionTime'],
 }
 
 /**
  * 登录日志的 `status`（`STATE_SWITCH`）。
  *
- * 契约的 `stateCases` 是逐字的：`true → EQ "0"`、`false → GT "0"`。`GT` 在
- * `tgm-ext` 的 `FieldFilter` 里没有对应 kind，而 `result` 是 `integer` 且**不可能为负**
- * （登录结果码 0/非 0），所以 `result > 0` ≡ `result >= 1` —— 用 `gte` 表达并在
- * 这里写明等价条件，而不是为一个参数给平台加一种判据。
- *
- * 只认 `true` / `false`（大小写不敏感、要 trim）：实测 `?status=0`、`?status=1`、
- * `?status=2`、`?status=成功` 全部 400 `请求参数 status 取值无效`（`p3.py`）。
+ * Kotlin 按字面比较去除首尾空白后的值。true 对应 result = 0，false 对应 result > 0。
+ * result 为整数，正数条件等价于 result >= 1。
  */
-function stateSwitchFilters(
-  model: LoggerModelCode,
-  conditions: LoggerConditions,
-): readonly FieldFilter[] {
-  if (model !== 'loginLog') {
+function loginStatusFilters(value: string | undefined): readonly FieldFilter[] {
+  if (value === undefined) {
     return []
   }
-  const raw = parameterValues(conditions, 'status')[0]
-  if (raw === undefined) {
-    return []
-  }
-  const text = raw.trim().toLowerCase()
-  if (text === 'true') {
+  if (value === 'true') {
     return [{ kind: 'equals', property: 'result', value: 0 }]
   }
-  if (text === 'false') {
+  if (value === 'false') {
     return [{ kind: 'gte', property: 'result', value: 1 }]
   }
   throw platformError('validation', '请求参数 status 取值无效')
-}
-
-/** `GE` 参数：目前只有 api-access-log 的 `duration`（`>= 值`）。 */
-function geFilters(model: LoggerModelCode, conditions: LoggerConditions): readonly FieldFilter[] {
-  if (model !== 'apiAccessLog') {
-    return []
-  }
-  const raw = parameterValues(conditions, 'duration')[0]
-  if (raw === undefined) {
-    return []
-  }
-  return [{ kind: 'gte', property: 'duration', value: convertToInt32(raw, 'duration') }]
 }
 
 /** `LoggerModelCode` → 读视图 / 库行的类型映射。 */

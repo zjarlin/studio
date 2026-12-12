@@ -12,6 +12,7 @@
 export { AreaController } from './controller/area-controller.ts'
 export {
   AreaService,
+  AREA_SERVICE,
   areaIdOf,
   buildAreaBreadcrumb,
   buildAreaTree,

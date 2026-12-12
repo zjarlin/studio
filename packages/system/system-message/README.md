@@ -1,49 +1,24 @@
-# 消息中心页面包
+# @zjarlin/system-message-ui
 
-包名 `@zjarlin/system-message-ui`：通知公告、站内信模板、站内信消息（管理端）与「我的站内信」。
+系统消息的**后端 + 共享契约**包。公告、站内信模板、站内信消息和我的站内信的旧页面与弹窗见[系统管理旧页面源码归档](../../../docs/finished/system-handwritten-pages/README.md)。
 
-## 页面
+## 保留的部分
 
-| 页面 | 组件路径 | 后端 component |
-| --- | --- | --- |
-| 公告管理（列表页） | [frontend/views/system/notice/index.vue](frontend/views/system/notice/index.vue) | `system/notice/index` |
-| 公告表单 | [frontend/views/system/notice/NoticeForm.vue](frontend/views/system/notice/NoticeForm.vue) | 无（列表页弹窗） |
-| 站内信模板（列表页） | [frontend/views/system/notify/template/index.vue](frontend/views/system/notify/template/index.vue) | `system/notify/template/index` |
-| 模板表单 / 测试发送 | [NotifyTemplateForm.vue](frontend/views/system/notify/template/NotifyTemplateForm.vue) / [NotifyTemplateSendForm.vue](frontend/views/system/notify/template/NotifyTemplateSendForm.vue) | 无（列表页弹窗） |
-| 站内信消息（列表页） | [frontend/views/system/notify/message/index.vue](frontend/views/system/notify/message/index.vue) | `system/notify/message/index` |
-| 消息详情 | [NotifyMessageDetail.vue](frontend/views/system/notify/message/NotifyMessageDetail.vue) | 无（列表页弹窗） |
-| 我的站内信（下钻页，`hidden`） | [frontend/views/system/notify/my/index.vue](frontend/views/system/notify/my/index.vue) | 无独立菜单（`/system/notify/my`） |
-| 我的消息详情 | [MyNotifyMessageDetail.vue](frontend/views/system/notify/my/MyNotifyMessageDetail.vue) | 无（列表页弹窗） |
+| 出口 | 内容 |
+| --- | --- |
+| `./backend` | `/system/notice`、`/system/notify-template`、`/system/user-message` 的读写服务与路由 |
+| `./controllers` | 后端组合根收集的 Controller 清单 |
+| `./shared` | `NoticeService` / `NotifyTemplateService` / `NotifyMessageService` 的 HTTP 契约与 VO |
+| `./di` | 共享服务的默认 HTTP 实现 |
 
-- 模板列表页的路由记录名是 `NotifySmsTemplate`（取 `defineOptions({ name })`，历史命名，实际是站内信模板），
-  别按名字去 `system-sms` 找。
-- 公告表单要选可见角色（`system/role` 的 `getSimpleRoleList`）；测试发送要选接收用户
-  （`system/user` 的 `getSimpleUserList`），这是本包唯一跨域引用的两处接口。
-- 「我的站内信」走 `my-page` / `update-read` / `update-all-read` / `get-unread-count`，
-  与管理员侧的 `page` 是同一份 本包 `shared` 的 `NotifyMessageService`。
+## 当前消费者
 
-## 入口与依赖
-
-[pages.ts](pages.ts)：`export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')`。
-`peerDependencies`：`vue@^3.5`、`element-plus@^2.9`、本包 `shared` 服务契约、`@zjarlin/ui-kit`。
-
-接口子路径：本包 `shared` 的 `NoticeService`、`.../system/notify/template`、
-`.../system/notify/message`，另加 `.../system/role`、`.../system/user` 各一处。
-后端 `studio/lib/system/message` 的 `routeKey`：`/system/notice`、`/system/notify-template`、
-`/system/user-message`。站内信接口之所以打成 `/system/notify-message`，是因为
-`UserMessageController` 的元数据 `aliasPaths: ["/system/notify-message"]` 在同一路由下挂了第二份
-CRUD + 自定义端点（`/page`、`/get-unread-count`、`/update-read`、`/update-all-read` 等）。
-
-## 装配方式
-
-由后端菜单 `component` 解析到本包页面；宿主只装依赖不写路由表。
-「我的站内信」的 `v-meta` 里带 `hidden: true`，所以它可路由、可作为下钻页打开，但不占导航位；
-`parentName: '系统管理'` 让它挂进 `/system`（URL 取文件夹名：页面都在 `system/` 下）。
+- `backend-ts`：Controller 由 `controllers.generated.ts` 装载；
+- `@zjarlin/iot-alert-ui`：告警配置通过本包 `shared` 读取站内信模板（`NotifyTemplateService`）。
 
 ## 验证
 
 ```bash
-cd ui && bun run typecheck
+cd studio/packages/system/system-message && bun run typecheck
+cd studio/packages/system/system-message && bun test tests
 ```
-
-本包没有 `test` 脚本，验证随宿主：`cd ui && bun run typecheck` 本地可跑，生产打包在 182 TeamCity 执行。

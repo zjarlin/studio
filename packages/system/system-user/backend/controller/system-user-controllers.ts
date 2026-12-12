@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp, type RouteHttpContext } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia, type RouteHttpContext } from '@zjarlin/platform-http/backend'
 import { DeptReadService } from '../dept-read.ts'
 import { DeptTreeWriteService } from '../dept-tree-write.ts'
 import { DeptWriteService } from '../dept-write.ts'
@@ -7,14 +7,14 @@ import { MenuReadService } from '../menu-read.ts'
 import { MenuTreeWriteService } from '../menu-tree-write.ts'
 import { MenuWriteService } from '../menu-write.ts'
 import { PermissionService } from '../permission.ts'
-import { permissionRouteApp } from '../permission-route.ts'
+import { permissionHttpPlugin } from '../permission-route.ts'
 import { UserPreferenceService } from '../preference-service.ts'
 import { RoleExcelService } from '../role-excel.ts'
 import { RoleReadService } from '../role-read.ts'
 import { RoleWriteService } from '../role-write.ts'
 import { UserReadService } from '../service/user-read.ts'
 import { UserWriteService } from '../service/user-write.ts'
-import { deptRouteApp, menuRouteApp, roleRouteApp, userPreferenceRouteApp } from '../route.ts'
+import { deptHttpPlugin, menuHttpPlugin, roleHttpPlugin, userPreferenceHttpPlugin } from '../route.ts'
 import { UserController } from './user-controller.ts'
 
 export { UserController }
@@ -53,7 +53,7 @@ import { MenuCatalogService } from '../service.ts'
 @Single(ApiController)
 export class DeptController extends ApiController {
   readonly routeKey = '/system/dept'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(DeptReadService) private readonly read: DeptReadService,
@@ -61,14 +61,14 @@ export class DeptController extends ApiController {
     @inject(DeptWriteService) private readonly write: DeptWriteService,
   ) {
     super()
-    this.routeApp = deptRouteApp(this.read, this.treeWrite, this.write)
+    this.routeApp = deptHttpPlugin(this.read, this.treeWrite, this.write)
   }
 }
 
 @Single(ApiController)
 export class RoleController extends ApiController {
   readonly routeKey = '/system/role'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(RoleReadService) private readonly read: RoleReadService,
@@ -76,14 +76,14 @@ export class RoleController extends ApiController {
     @inject(RoleExcelService) private readonly excel: RoleExcelService,
   ) {
     super()
-    this.routeApp = roleRouteApp(this.read, this.write, this.excel)
+    this.routeApp = roleHttpPlugin(this.read, this.write, this.excel)
   }
 }
 
 @Single(ApiController)
 export class MenuController extends ApiController {
   readonly routeKey = '/system/menu'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(MenuReadService) private readonly read: MenuReadService,
@@ -92,7 +92,7 @@ export class MenuController extends ApiController {
     @inject(MenuTreeWriteService) private readonly treeWrite: MenuTreeWriteService,
   ) {
     super()
-    this.routeApp = menuRouteApp(this.read, this.catalog, this.write, this.treeWrite)
+    this.routeApp = menuHttpPlugin(this.read, this.catalog, this.write, this.treeWrite)
   }
 }
 
@@ -110,11 +110,11 @@ export class MenuController extends ApiController {
 @Single(ApiController)
 export class PermissionController extends ApiController {
   readonly routeKey = '/system/permission'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(PermissionService) private readonly permission: PermissionService) {
     super()
-    this.routeApp = permissionRouteApp(this.permission)
+    this.routeApp = permissionHttpPlugin(this.permission)
   }
 }
 
@@ -129,10 +129,10 @@ export class PermissionController extends ApiController {
 @Single(ApiController)
 export class UserPreferenceController extends ApiController {
   readonly routeKey = '/system/user/preferences'
-  readonly routeApp: RouteApp<RouteHttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(UserPreferenceService) private readonly preferences: UserPreferenceService) {
     super()
-    this.routeApp = userPreferenceRouteApp(this.preferences)
+    this.routeApp = userPreferenceHttpPlugin(this.preferences)
   }
 }

@@ -25,6 +25,7 @@
  * | 本包的用例 | 上面那些 + 两个 Service 类 |
  * | 别的功能包 | **不该**用（契约驱动的表由本包独占；手写包走自己的 service） |
  */
+export { ContractCatalogCompiletimePlugin } from './host-plugin.ts'
 export {
   bindContractCatalog,
   CONTRACT_CATALOG,

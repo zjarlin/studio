@@ -10,6 +10,7 @@
  * 宿主的 `Bun.serve` 只负责 upgrade 与把 socket 交给 Hub；token 校验、
  * 订阅鉴权与事件广播都在这里，宿主不需要知道告警业务。
  */
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { ALARM_TOPIC } from '../socket-protocol.ts'
 
 /** JWT 校验端口：由宿主把 system-auth 的 verifyAccess 绑进来。 */
@@ -205,4 +206,16 @@ function normalizeUserId(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   const userId = Number(value)
   return Number.isFinite(userId) ? userId : null
+}
+
+
+/** 告警 WebSocket Hub 工厂；token 校验端口由宿主传入。 */
+export const ALARM_SOCKET_HUB_FACTORY: ServiceToken<AlarmSocketHubFactory> =
+  Symbol.for('zjarlin.iot-alert.alarm-socket-hub-factory') as ServiceToken<AlarmSocketHubFactory>
+
+@Single(ALARM_SOCKET_HUB_FACTORY)
+export class AlarmSocketHubFactory {
+  create(verifier: AlarmTokenVerifier): AlarmSocketHub {
+    return new AlarmSocketHub(verifier)
+  }
 }

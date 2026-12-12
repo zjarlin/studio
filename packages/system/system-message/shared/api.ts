@@ -1,5 +1,5 @@
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { PageQuery, PageResult } from '@zjarlin/ui-foundation/types/api'
 import {
   NoticeService,
@@ -24,7 +24,7 @@ import {
 /** 公告资源的 HTTP 默认实现。 */
 @Single(NoticeService)
 export class HttpNoticeService extends NoticeService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -76,7 +76,7 @@ export class HttpNoticeService extends NoticeService {
 /** 站内信消息的 HTTP 默认实现。 */
 @Single(NotifyMessageService)
 export class HttpNotifyMessageService extends NotifyMessageService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 
@@ -117,7 +117,7 @@ export class HttpNotifyMessageService extends NotifyMessageService {
 /** 站内信模板的 HTTP 默认实现。 */
 @Single(NotifyTemplateService)
 export class HttpNotifyTemplateService extends NotifyTemplateService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

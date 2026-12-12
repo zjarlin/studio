@@ -30,7 +30,7 @@
  * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
  *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
  */
-import { inject, getServiceOptional, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, getServiceOptional, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
   type Db,
@@ -130,7 +130,11 @@ const SAMPLE_PROPERTIES = [
   'sampledAt', 'propertyId', 'identifier', 'value', 'rawValue', 'quality', 'sourceTime', 'error',
 ] as const
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const TELEMETRY_QUERY_SERVICE: ServiceToken<TelemetryQueryService> =
+  Symbol.for('zjarlin.iot-device.telemetry-query') as ServiceToken<TelemetryQueryService>
+
+@Single(TELEMETRY_QUERY_SERVICE)
 export class TelemetryQueryService {
   private readonly db: TelemetryDbConnection
 

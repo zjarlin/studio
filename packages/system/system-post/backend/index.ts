@@ -26,7 +26,7 @@
  */
 export { POST_EXCEL_ROUTE_SPECS, PostController } from './controller/post-controller.ts'
 export { PostExcelService } from './service/post-excel.ts'
-export { PostReadService } from './service/post-read.ts'
+export { PostReadService, POST_READ_SERVICE } from './service/post-read.ts'
 export type { PostConditions, PostDbConnection } from './service/post-read.ts'
 export { PostWriteService } from './service/post-write.ts'
 export type { PostPage, PostView, PostWriteView } from './model/post-model.ts'

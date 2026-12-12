@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
-import { InversifyBackend, InversifyBridgeBase as BackendBase, Single } from '../backend/index.ts'
+import { Component, InversifyBackend, InversifyBridgeBase as BackendBase, Single } from '../backend/index.ts'
 import { createHostContainer } from '../backend/container.ts'
 import { InversifyBridgeBase as FrontendBase, InversifyUi } from '../frontend/index.ts'
 
@@ -101,6 +101,29 @@ describe('cordis-ext 两半边入口', () => {
     } finally {
       handle.dispose()
     }
+  })
+
+  /**
+   * 共享入口是浏览器/移动侧取装饰器的唯一来源：它必须转出同一批函数对象
+   * （同一份注册表），且**不能**顺带把 Cordis 宿主桥接或 `apply` 带出去。
+   * 功能包 `shared/api.ts` 曾经 import `@zjarlin/cordis-ext/backend`，
+   * 正是 `plugin-backend-import` 拦下的依赖方向。
+   */
+  test('共享入口只转出装饰器，不泄漏宿主桥接', async () => {
+    const shared = await import('../shared/index.ts')
+    expect(shared.Single).toBe(Single)
+    expect(shared.Component).toBe(Component)
+    expect(shared.inject).toBeTypeOf('function')
+    expect(shared.optionalInject).toBeTypeOf('function')
+    expect('InversifyBackend' in shared).toBe(false)
+    expect('InversifyUi' in shared).toBe(false)
+    expect('apply' in shared).toBe(false)
+  })
+
+  test('共享入口源码不 import 后端宿主入口或 Cordis', () => {
+    const source = readFileSync(new URL('../shared/index.ts', import.meta.url), 'utf8')
+    expect(source).not.toContain('../backend/index.ts')
+    expect(source).not.toContain('@deepseek-ai/cordis')
   })
 
   test('前端入口不再用星号导出，避免把后端桥接顺带带出去', () => {

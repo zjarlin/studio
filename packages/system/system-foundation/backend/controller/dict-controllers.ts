@@ -1,15 +1,15 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { FoundationService } from '../service.ts'
 import { FoundationWriteService } from '../service/foundation-write.ts'
-import { configRouteApp, dictDataRouteApp, dictTypeRouteApp } from '../route.ts'
+import { configHttpPlugin, dictDataHttpPlugin, dictTypeHttpPlugin } from '../route.ts'
 
 /**
  * 字典与系统参数的三个 Controller。
  *
  * ## 为什么是三个薄类，而不是让三个工厂函数自带路由表
  *
- * `route.ts` 里那三个工厂（`dictDataRouteApp` / `dictTypeRouteApp` / `configRouteApp`）
+ * `route.ts` 里那三个工厂（`dictDataHttpPlugin` / `dictTypeHttpPlugin` / `configHttpPlugin`）
  * 保持原样：它们的入参是 `FoundationApi`，用例直接传 stub 就能测端点形状，
  * 不需要容器、不需要库。**Controller 只负责「我是谁、我从容器要什么」**，
  * 路由行为一个字都不重复 —— 三个类的 `routeApp` 就是把已注入的服务转发给工厂。
@@ -31,7 +31,7 @@ import { configRouteApp, dictDataRouteApp, dictTypeRouteApp } from '../route.ts'
 @Single(ApiController)
 export class DictDataController extends ApiController {
   readonly routeKey = '/system/dict-data'
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(FoundationService) private readonly foundation: FoundationService,
@@ -41,34 +41,34 @@ export class DictDataController extends ApiController {
     // 构造函数里赋值，不能写成字段初始化器：TS 的求值顺序是
     // `super()` → 字段初始化器 → 参数属性赋值，字段初始化器阶段
     // `this.foundation` 还是 `undefined`（`ApiController` 的实现要点第 2 条）。
-    this.routeApp = dictDataRouteApp(this.foundation, this.write)
+    this.routeApp = dictDataHttpPlugin(this.foundation, this.write)
   }
 }
 
 @Single(ApiController)
 export class DictTypeController extends ApiController {
   readonly routeKey = '/system/dict-type'
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(FoundationService) private readonly foundation: FoundationService,
     @inject(FoundationWriteService) private readonly write: FoundationWriteService,
   ) {
     super()
-    this.routeApp = dictTypeRouteApp(this.foundation, this.write)
+    this.routeApp = dictTypeHttpPlugin(this.foundation, this.write)
   }
 }
 
 @Single(ApiController)
 export class ConfigController extends ApiController {
   readonly routeKey = '/infra/config'
-  readonly routeApp: RouteApp
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(FoundationService) private readonly foundation: FoundationService,
     @inject(FoundationWriteService) private readonly write: FoundationWriteService,
   ) {
     super()
-    this.routeApp = configRouteApp(this.foundation, this.write)
+    this.routeApp = configHttpPlugin(this.foundation, this.write)
   }
 }

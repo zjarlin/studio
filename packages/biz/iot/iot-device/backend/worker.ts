@@ -37,7 +37,7 @@ export type { WorkerOptions } from '../shared/worker-options.ts'
 // `Env` → `WorkerOptions` 的映射与「启动快照 + 刷新端口」同属采集运行时的知识，
 // 跟着 worker 入口走；宿主只传 `Env`，不再自己列八个键。
 export { runtimeWorkerOptionsOf, workerOptionsOf } from './runtime/worker-options.ts'
-export { attachWorker } from './runtime/worker-lifecycle.ts'
+export { attachWorker, IOT_WORKER_STARTER, IotWorkerStarter } from './runtime/worker-lifecycle.ts'
 export { RuntimeTelemetryStore } from './runtime/telemetry-store.ts'
 export type {
   ActiveAssembly,

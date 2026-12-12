@@ -3,4 +3,4 @@
  */
 export { FilePreviewController } from './controller/file-preview-controller.ts'
 export { PreviewService, historyIdOf } from './service/preview-service.ts'
-export { filePreviewRouteApp } from './route.ts'
+export { filePreviewHttpPlugin } from './route.ts'

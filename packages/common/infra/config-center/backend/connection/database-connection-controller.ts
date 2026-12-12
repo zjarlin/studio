@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, defineRouteApp, receiveObjectBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ConnectionSettingsService } from './connection-settings-service.ts'
 import type { DatabaseConnectionApi } from './connection-model.ts'
@@ -33,7 +33,7 @@ import { parseConnection } from './connection-policy.ts'
  * - 用 `@inject(DATABASE_DEPLOYMENT)` 会让缺绑定时 `BINDING_NOT_FOUND` 把
  *   `root.di.getAll(ApiController)` **整体抛出** —— 其余 Controller 一条路由都挂不上，
  *   症状是「整站 404」，根因却是「这台机器没有数据库连接设置功能」；
- * - 用空 `defineRouteApp` 冒充「没挂」会注册出一个真实前缀，把
+ * - 用空 `createRoutePlugin` 冒充「没挂」会注册出一个真实前缀，把
  *   `/system/database-connection/**` 从 404 变成 405，匿名探测据此就能判断
  *   「这台机器有没有这个端点」。
  *
@@ -45,20 +45,20 @@ export class DatabaseConnectionController extends ApiController {
   readonly routeKey = '/system/database-connection'
 
   /** 首次问到时才建一次；端口未绑时恒为 `undefined`（`routeAppsOf` 跳过）。 */
-  private mounted: RouteApp | undefined
+  private mounted: AnyElysia | undefined
 
   constructor(@inject(ConnectionSettingsService) private readonly settings: DatabaseConnectionApi) {
     super()
   }
 
-  get routeApp(): RouteApp | undefined {
+  get routeApp(): AnyElysia | undefined {
     if (!this.settings.available) return undefined
     this.mounted ??= this.defineRoutes()
     return this.mounted
   }
 
-  private defineRoutes(): RouteApp {
-    return defineRouteApp<HttpContext>(DATABASE_CONNECTION_PATH, (app) => app
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin<HttpContext>(DATABASE_CONNECTION_PATH, (app) => app
       .get('', async () => {
         await this.settings.authorize()
         return this.settings.state()

@@ -250,7 +250,6 @@
       "@zjarlin/login-ui/preview": ["./packages/biz/login-ui/frontend/LoginPreviewDialog.vue"],
       "@zjarlin/login-ui/*": ["./packages/biz/login-ui/frontend/*"],
       "@zjarlin/devtools/*": ["./packages/common/infra-ui/devtools/frontend/*"],
-      "@zjarlin/element-picker/*": ["./packages/common/infra-ui/element-picker/frontend/*"],
       "@zjarlin/permission-meta/*": ["./packages/common/infra-ui/permission-meta/frontend/*"],
       // scada-ui 的入口在 packages/biz/scada/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
       // 直接写一条通配会把 `@zjarlin/scada-ui/frontend/...` 解析成 frontend/frontend/...，要分开写。

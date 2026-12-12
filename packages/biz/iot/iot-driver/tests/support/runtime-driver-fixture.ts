@@ -1,13 +1,13 @@
-import { Database } from 'bun:sqlite'
-import type { DbConnection, DbQueryResult } from '@zjarlin/tgm-ext/contract'
+import { Context } from '@deepseek-ai/cordis'
+import { Db } from '@zjarlin/tgm-ext/backend'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import type { DriverSourceDbPort } from '../../backend/runtime/repository.ts'
 
 /**
  * 运行期驱动用例的**真实 SQLite** 夹具。
  *
- * 用 `bun:sqlite` 而不是 sql.js：它的 `changes` 是真实受影响行数，乐观并发
- * （按 `version` 条件更新）才能被证明；sql.js 的 `getRowsModified()` 属于同一
- * 能力，但这里刻意不经过 `tgm-ext` 的串行闸门，直接最小端口更透明。
+ * 生产驱动与直接查表断言共用同一个 better-sqlite3 内存句柄。
+ * SqlClient.rawSql 同时返回实际列名与受影响行数，供版本竞争判定。
  *
  * 路由元数据与权限用例也使用这一份夹具：权限判断必须发生在读库之前，真库能
  * 把「处理器偷偷读库」与「只做了权限判断」区分开。
@@ -88,42 +88,29 @@ export default function createDriver(plc) {
 `
 }
 
-/**
- * 内存 SQLite 库 + service 只需要的最小端口。
- *
- * `query()` 的实现必须与 `tgm-ext` 驱动同口径：SELECT 回 `rows`，写语句回真实
- * `changes`。少了后一半，所有「按 version 条件更新」都会变成 0 行，测试会把正确
- * 的实现误判成版本冲突。
- */
-export async function openBunSqlitePort(): Promise<{
+/** 在独立的 Cordis 根中创建生产 Db，释放时一并关闭夹具借入的 SQLite 句柄。 */
+export async function openSqlitePort(): Promise<{
   readonly port: DriverSourceDbPort
-  readonly database: Database
-  readonly dispose: () => void
+  readonly database: MemoryDatabase['native']
+  readonly dispose: () => Promise<void>
 }> {
-  const database = new Database(':memory:')
-  database.exec(SCHEMA)
-  const connection: Pick<DbConnection, 'placeholder' | 'query'> = {
-    placeholder: 'positional',
-    async query<R extends object = Record<string, unknown>>(
-      text: string,
-      params: readonly unknown[] = [],
-    ): Promise<DbQueryResult<R>> {
-      const statement = database.prepare(text)
-      try {
-        if (text.trimStart().toLowerCase().startsWith('select')) {
-          const rows = statement.all(...params as never[]) as R[]
-          return { rows, rowCount: rows.length }
-        }
-        const result = statement.run(...params as never[])
-        return { rows: [], rowCount: result.changes }
-      } finally {
-        statement.finalize()
-      }
-    },
+  const database = createMemoryDatabase()
+  const root = new Context()
+  const dispose = async () => {
+    try {
+      await root.fiber.dispose()
+    } finally {
+      database.close()
+    }
   }
-  return {
-    port: { connection: () => connection as DbConnection },
-    database,
-    dispose: () => database.close(),
+  try {
+    database.exec(SCHEMA)
+    await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: database.native } })
+    const db = root.grmDb
+    if (!db) throw new Error('运行期驱动夹具未能装载 Db')
+    return { port: db, database: database.native, dispose }
+  } catch (error) {
+    await dispose()
+    throw error
   }
 }

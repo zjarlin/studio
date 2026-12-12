@@ -5,8 +5,8 @@
  * （四个读端点，六个别名 + `page` + `get` + `POST list-by-condition`）、
  * 站点解析 {@link TenantSiteService}（`get-by-website`，匿名）、
  * 宿主租户解析 {@link OwnerTenantService}（启动期读 `system_users` / `system_tenant`，
- * 不在 REST 面上）、以及把前两者装配成旧协议路由的 {@link tenantRouteApp} /
- * {@link tenantPackageRouteApp}。
+ * 不在 REST 面上）、以及把前两者装配成旧协议路由的 {@link tenantHttpPlugin} /
+ * {@link tenantPackageHttpPlugin}。
  *
  * 没有 `TenantRepository` —— 库访问**全部**走 ts-grm（`@zjarlin/tgm-ext` 的 `Db`），
  * 本包没有一行手写 SQL，也没有一处字面量列名：属性名（驼峰）进，列名由命名策略出。
@@ -36,11 +36,11 @@ export {
   TenantReadService,
 } from './tenant-read.ts'
 export type { TenantConditions, TenantDbConnection } from './tenant-read.ts'
-export { OwnerTenantService } from './owner-tenant.ts'
+export { OwnerTenantService, OWNER_TENANT_SERVICE } from './owner-tenant.ts'
 export type { OwnerTenantDbConnection, OwnerTenantQuery } from './owner-tenant.ts'
 export { normalizeTenantWebsite, TenantSiteService } from './tenant-site.ts'
 export type { TenantSiteDbConnection } from './tenant-site.ts'
-export { tenantPackageRouteApp, tenantRouteApp } from './route.ts'
+export { tenantPackageHttpPlugin, tenantHttpPlugin } from './route.ts'
 export {
   TenantPackageWriteService,
   TenantWriteService,

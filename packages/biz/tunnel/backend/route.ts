@@ -19,7 +19,7 @@
  * 与引擎 `query()` 的同名参数逐字对齐：`search` / `visibility` / `sort` / `order` /
  * `page` / `pageSize`。控制面自己再发明一套参数名，两边就会在下次加筛选项时分叉。
  */
-import { createRoutePlugin, defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { TUNNEL_PATH } from '../shared/api.ts'
 import type { TunnelQuery } from '../shared/models.ts'
@@ -37,7 +37,7 @@ function doc(summary: string): { summary: string; tags: string[] } {
 /** 路由层真正依赖的服务能力；用例可以用结构对象替换，不必构造引擎客户端。 */
 export type TunnelRouteService = Pick<TunnelService, 'overview' | 'list' | 'health'>
 
-/** 查询串 → 契约形状；旧 RouteApp 与官方插件共用同一份实现。 */
+/** 查询串 → 契约形状；旧 AnyElysia 与官方插件共用同一份实现。 */
 export const queryOf = tunnelQueryOf
 
 type TunnelHandlerContext = {
@@ -45,7 +45,7 @@ type TunnelHandlerContext = {
 }
 
 /**
- * 三条端点共用同一组处理器，避免兼容 `RouteApp` 与官方插件在迁移期出现分支逻辑。
+ * 三条端点共用同一组处理器，避免兼容 `AnyElysia` 与官方插件在迁移期出现分支逻辑。
  */
 function handlersOf(service: TunnelRouteService) {
   return {
@@ -55,9 +55,9 @@ function handlersOf(service: TunnelRouteService) {
   }
 }
 
-export function tunnelRouteApp(service: TunnelRouteService): RouteApp<HttpContext> {
+export function tunnelHttpPlugin(service: TunnelRouteService): AnyElysia {
   const handlers = handlersOf(service)
-  return defineRouteApp(ROUTE_KEY, (app) =>
+  return createRoutePlugin(ROUTE_KEY, (app) =>
     app
       .get('/overview', ({ context }) => handlers.overview({ context: context as HttpContext }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
       .get('/list', ({ context, request }) => handlers.list(

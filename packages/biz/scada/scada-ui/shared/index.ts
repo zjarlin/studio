@@ -8,7 +8,7 @@
  * 所以这里回答三件事：
  *   1. 工作台/发布对话框/设备控制台用到的载荷长什么样；
  *   2. 页面（`.vue`）向谁要数据——抽象类就是运行时 token；
- *   3. 默认实现在 `shared/api.ts`，传输层从容器取（`HOST_REQUEST_CLIENT`）；
+ *   3. 默认实现在 `shared/api.ts`，传输层从容器取（`EDEN_CLIENT`）；
  *      验收脚本与演示宿主换一个 `@Single(...)` 实现即可，页面一行不改。
  *
  * 与 `@zjarlin/scada-runtime/shared` 的分工：那边是「运行态资产与读数」，这边是

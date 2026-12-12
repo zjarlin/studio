@@ -1,3 +1,5 @@
+import { Single } from '@zjarlin/cordis-ext/backend'
+import { AUTH_PASSWORD_PORT } from './ports.ts'
 import type { PasswordHasher, PasswordVerifier } from './types.ts'
 
 /**
@@ -38,7 +40,7 @@ function bunPassword(): BunPasswordRuntime['password'] {
  * 宿主凭空多一个只服务这一条端口的目录，而包自己的 README 还要反过来指路。
  *
  * 但仍**不**放进 `backend/index.ts` 的 barrel：`./backend` 会被契约测试、`sql.js`
- * 形态与 `defineRouteApp` 的内存处理器加载，让「某种运行时的全局」跟着 barrel
+ * 形态与 `createRoutePlugin` 的内存处理器加载，让「某种运行时的全局」跟着 barrel
  * 出现在每个消费者的依赖图里，等于把一条「换运行时才炸」的隐患挂在登录入口旁边。
  * 所以只有**明确知道自己跑在 Bun 上**的装配处（`backend-ts/src/startup/application.ts` 的
  * 生产入口、启动门禁用例）走 `@zjarlin/system-auth/bun-password`。
@@ -60,5 +62,21 @@ export class BunPasswordVerifier implements PasswordVerifier {
 export class BunPasswordHasher implements PasswordHasher {
   async hash(plain: string): Promise<string> {
     return bunPassword().hash(plain, { algorithm: 'bcrypt', cost: 12 })
+  }
+}
+
+
+/** Bun 宿主的口令端口默认实现；宿主可用 bindInstance 覆盖同一 token。 */
+@Single(AUTH_PASSWORD_PORT)
+export class BunPasswordPort implements PasswordVerifier, PasswordHasher {
+  private readonly verifier = new BunPasswordVerifier()
+  private readonly hasher = new BunPasswordHasher()
+
+  verify(plain: string, encoded: string): Promise<boolean> {
+    return this.verifier.verify(plain, encoded)
+  }
+
+  hash(plain: string): Promise<string> {
+    return this.hasher.hash(plain)
   }
 }

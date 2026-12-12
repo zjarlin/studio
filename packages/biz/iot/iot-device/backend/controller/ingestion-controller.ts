@@ -19,18 +19,17 @@
  * CrudController 有这三条，TS 宿主此前只注册 `/page`，导致上报接入面板保存 404、
  * 两表始终为空。
  */
-import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
-import { receiveDriverPreviewBody } from '@zjarlin/iot-driver-ui/backend'
 import {
   legacyIdentifier,
   legacyOptionalInt,
   legacySingleParameter,
   type LegacyRouteDetail,
 } from '@zjarlin/system-api/backend'
-import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { DriverHostPort, genericSchemas } from '@zjarlin/iot-driver-ui/shared'
 import { BindingPageService } from '../service/binding-page-service.ts'
 import {
   IngestionPreviewService,
@@ -100,19 +99,20 @@ const BINDING_DETAILS: Readonly<Record<BindingKind, LegacyRouteDetail>> = {
 
 @Single()
 export class IngestionRoutes {
-  readonly driverBindingRouteApp: RouteApp<HttpContext>
-  readonly thingBindingRouteApp: RouteApp<HttpContext>
-  readonly ingestionRouteApp: RouteApp<HttpContext>
+  readonly driverBindingHttpPlugin: AnyElysia
+  readonly thingBindingHttpPlugin: AnyElysia
+  readonly ingestionHttpPlugin: AnyElysia
 
   constructor(
     @inject(BindingPageService) private readonly bindings: BindingPageService,
     @inject(IngestionPreviewService) private readonly preview: IngestionPreviewService,
     @inject(IngestionConfigValidationService) private readonly configValidation: IngestionConfigValidationService,
+    @inject(DriverHostPort) private readonly driverHost: DriverHostPort,
   ) {
-    this.driverBindingRouteApp = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
-    this.thingBindingRouteApp = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
+    this.driverBindingHttpPlugin = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
+    this.thingBindingHttpPlugin = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
 
-    this.ingestionRouteApp = defineRouteApp<HttpContext>(INGESTION_ROUTE_KEY, (app: AnyElysia) => app
+    this.ingestionHttpPlugin = createRoutePlugin<HttpContext>(INGESTION_ROUTE_KEY, (app: AnyElysia) => app
       .get('/connection-schema', () => {
         return genericSchemas().connectionSchema
       }, { detail: INGESTION_DETAILS.CONNECTION_SCHEMA })
@@ -144,7 +144,7 @@ export class IngestionRoutes {
    * 「同一份报文在一条前缀能过、在另一条 400」。
    */
   private previewRequest(mode: IngestionPreviewMode, rawBody: string, request: Request): unknown {
-    const parsed: IngestionPreviewBody = receiveDriverPreviewBody(
+    const parsed: IngestionPreviewBody = this.driverHost.readPreviewBody(
       rawBody,
       request.headers.get('content-type'),
     )
@@ -160,11 +160,11 @@ export class IngestionRoutes {
    * （两个模型都按 `ownerNodeId` 过滤，而 thing-binding 的契约 `queryFields`
    * 是空的），所以不能交给通用实现。
    */
-  private defineBindingRoutes(routeKey: string, kind: BindingKind): RouteApp<HttpContext> {
+  private defineBindingRoutes(routeKey: string, kind: BindingKind): AnyElysia {
     // 一份词表喂工厂的两条链（驱动绑定 / 点位绑定）：写成字面量常量会让点位绑定的
     // 标题也叫「驱动绑定」，而编译不报错。
     const detail = BINDING_DETAILS[kind]
-    return defineRouteApp<HttpContext>(routeKey, (app: AnyElysia) => app
+    return createRoutePlugin<HttpContext>(routeKey, (app: AnyElysia) => app
       .get('/page', ({ request, context }) => {
         const query = searchParamsOf(request)
         /**
@@ -209,33 +209,33 @@ export class IngestionRoutes {
 @Single(ApiController)
 export class DriverBindingController extends ApiController {
   readonly routeKey = DRIVER_BINDING_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(IngestionRoutes) routes: IngestionRoutes) {
     super()
-    this.routeApp = routes.driverBindingRouteApp
+    this.routeApp = routes.driverBindingHttpPlugin
   }
 }
 
 @Single(ApiController)
 export class ThingBindingController extends ApiController {
   readonly routeKey = THING_BINDING_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(IngestionRoutes) routes: IngestionRoutes) {
     super()
-    this.routeApp = routes.thingBindingRouteApp
+    this.routeApp = routes.thingBindingHttpPlugin
   }
 }
 
 @Single(ApiController)
 export class IngestionApiController extends ApiController {
   readonly routeKey = INGESTION_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(IngestionRoutes) routes: IngestionRoutes) {
     super()
-    this.routeApp = routes.ingestionRouteApp
+    this.routeApp = routes.ingestionHttpPlugin
   }
 }
 

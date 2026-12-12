@@ -22,12 +22,12 @@
  *
  * ## 鉴权
  *
- * `defineRouteApp` 自动给非匿名路由装上鉴权切面，所以这里不写鉴权 —— 匿名访问
+ * `createRoutePlugin` 自动给非匿名路由装上鉴权切面，所以这里不写鉴权 —— 匿名访问
  * 在进处理器之前就回 401。该路径不在 JVM 的匿名矩阵里，不要往那份矩阵加条目。
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, defineRouteApp, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { ContractFormService } from '../service/contract-form.ts'
 
 /** 诊断用的基址（真实路径是 `/system/contract`，与 `ContractCrudController` 的基址不重叠）。 */
@@ -44,7 +44,7 @@ export const CONTRACT_FORM_ROUTE_KEY = '/system/contract'
 export class ContractFormController extends ApiController {
   readonly routeKey = CONTRACT_FORM_ROUTE_KEY
 
-  override readonly routeApp: RouteApp<HttpContext> = defineRouteApp<HttpContext>(
+  override readonly routeApp: AnyElysia = createRoutePlugin<HttpContext>(
     CONTRACT_FORM_ROUTE_KEY,
     (app) => app.get('/form-option', async ({ request }) => {
       const modelCode = new URL(request.url).searchParams.get('modelCode') ?? ''

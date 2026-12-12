@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/platform-http/backend'
-import { runtimeCrudRouteApp } from '../backend/route.ts'
+import { runtimeCrudHttpPlugin } from '../backend/route.ts'
 import { RuntimeCrudController } from '../backend/controller/runtime-crud-controller.ts'
 import type { RuntimeCrud, RuntimeCrudApi } from '../backend/database-runtime.ts'
 
@@ -10,7 +10,7 @@ import type { RuntimeCrud, RuntimeCrudApi } from '../backend/database-runtime.ts
  *
  * 这六条曾经写在 `@zjarlin/system-api` 的 `legacy-app.ts` 里：一张手写的
  * `BUILTIN_ROUTES` 声明表 + `builtinRequest` 里的 `if (path === … && method === …)`。
- * 搬进本包（`defineRouteApp` → `new Elysia()`）时最容易走样的是三处，也是这一份守的东西：
+ * 搬进本包（`defineHttpPlugin` → `new Elysia()`）时最容易走样的是三处，也是这一份守的东西：
  *
  * 1. **动态段必须自己解码**。Elysia 的 `params.code` 对非法百分号给 `undefined`
  *    （实测），而旧协议回的是 `400 资源编码非法`；直接读 `params` 会让那条 400
@@ -76,7 +76,7 @@ function facade() {
  * 只在带查询串的端点上出现，正好是最容易漏测的那一半。
  */
 async function call(
-  app: ReturnType<typeof runtimeCrudRouteApp>,
+  app: ReturnType<typeof runtimeCrudHttpPlugin>,
   target: string,
   init: { method?: string; raw?: string } = {},
 ): Promise<unknown | typeof NOT_HANDLED> {
@@ -118,7 +118,7 @@ describe('runtime CRUD 路由', () => {
     // 这张表写成整表而不是「长度 + 首条」：多注册一条、少注册一条、或者把静态段
     // 写成动态段（`/resources` → `/:code/metadata` 那类）都要立刻看得见。
     const tag = '运行期 CRUD'
-    expect(runtimeCrudRouteApp(api).routes).toEqual([
+    expect(runtimeCrudHttpPlugin(api).routes).toEqual([
       { method: 'GET', path: '/runtime-crud/resources', summary: '查询已登记的运行期资源清单', tags: [tag] },
       // 两条登记入口（第三十四轮）。它们**必须**是静态段：`/:code/metadata` 这类动态段
       // 会让 `GET /runtime-crud/tables` 命中「资源编码 = tables」那条，而症状是
@@ -135,7 +135,7 @@ describe('runtime CRUD 路由', () => {
 
   test('六个操作各自把 code 与参数交给同一 facade', async () => {
     const { api, calls } = facade()
-    const app = runtimeCrudRouteApp(api)
+    const app = runtimeCrudHttpPlugin(api)
 
     await call(app, '/runtime-crud/resources')
     await call(app, '/runtime-crud/orders/metadata')
@@ -175,7 +175,7 @@ describe('runtime CRUD 路由', () => {
    */
   test('非法百分号是 400 请求体缺失（两条通道同一份答案，不是 500）', async () => {
     const { api, calls } = facade()
-    const app = runtimeCrudRouteApp(api)
+    const app = runtimeCrudHttpPlugin(api)
     for (const path of ['/runtime-crud/%zz/metadata', '/runtime-crud/%E0%A4%A/metadata']) {
       const error = await rejectionOf(call(app, path))
       expect({ path, ...error }).toMatchObject({
@@ -197,13 +197,13 @@ describe('runtime CRUD 路由', () => {
    */
   test('段内的 `/` 不造段边界：`a%2Fb` 是一个资源编码', async () => {
     const { api, calls } = facade()
-    await call(runtimeCrudRouteApp(api), '/runtime-crud/a%2Fb/metadata')
+    await call(runtimeCrudHttpPlugin(api), '/runtime-crud/a%2Fb/metadata')
     expect(calls).toEqual([{ operation: 'metadata', args: ['a/b'] }])
   })
 
   test('delete 缺 id 在路由边界拒绝「缺少主键」', async () => {
     const { api, calls } = facade()
-    const app = runtimeCrudRouteApp(api)
+    const app = runtimeCrudHttpPlugin(api)
     for (const path of ['/runtime-crud/orders/delete', '/runtime-crud/orders/delete?id=']) {
       const error = await rejectionOf(call(app, path, { method: 'DELETE' }))
       expect({ path, ...error }).toMatchObject({ path, kind: 'validation', message: '缺少主键' })
@@ -213,7 +213,7 @@ describe('runtime CRUD 路由', () => {
 
   test('page 的重复键取最后一个（与 legacySingleParameter 的 400 是两条通道）', async () => {
     const { api, calls } = facade()
-    await call(runtimeCrudRouteApp(api), '/runtime-crud/orders/page?pageNo=2&pageNo=1')
+    await call(runtimeCrudHttpPlugin(api), '/runtime-crud/orders/page?pageNo=2&pageNo=1')
     expect(calls).toEqual([{ operation: 'page', args: ['orders', { pageNo: '1' }] }])
   })
 
@@ -227,7 +227,7 @@ describe('runtime CRUD 路由', () => {
    */
   test('请求体判据是 receiveObjectBody：空体与非对象各一句', async () => {
     const { api } = facade()
-    const app = runtimeCrudRouteApp(api)
+    const app = runtimeCrudHttpPlugin(api)
     expect((await rejectionOf(call(app, '/runtime-crud/orders/create', { method: 'POST' }))).message)
       .toBe('请求必须是 JSON 对象')
     expect((await rejectionOf(call(app, '/runtime-crud/orders/create', {
@@ -237,7 +237,7 @@ describe('runtime CRUD 路由', () => {
 
   test('未注册的子路径交回 NOT_HANDLED', async () => {
     const { api } = facade()
-    const app = runtimeCrudRouteApp(api)
+    const app = runtimeCrudHttpPlugin(api)
     for (const path of ['/runtime-crud/orders/unknown', '/runtime-crud']) {
       expect({ path, result: await call(app, path) }).toEqual({ path, result: NOT_HANDLED })
     }
@@ -249,22 +249,22 @@ describe('runtime CRUD 路由', () => {
  *
  * ## 为什么「只有一处」值得写一条用例
  *
- * 这六条路由曾经有**两份**声明：`backend/route.ts` 的 `runtimeCrudRouteApp`，以及
- * `backend/controller/runtime-crud-controller.ts` 里另写的一份 `defineRouteApp` 链
+ * 这六条路由曾经有**两份**声明：`backend/route.ts` 的 `runtimeCrudHttpPlugin`，以及
+ * `backend/controller/runtime-crud-controller.ts` 里另写的一份 `defineHttpPlugin` 链
  * （连 `resourceCodeOf` / `queryRecordOf` 都各有一份私有副本）。
  *
  * 两份一模一样**纯属运气**，而后果在接口文档上直接可见：真正被挂到宿主上的是
  * Controller 那一份，元数据写在 `route.ts` 里等于没写 —— 而两边的包内用例都还是绿的
  * （Controller 那份没有对应的路由表用例）。
  *
- * 现在 Controller 只剩一句 `return runtimeCrudRouteApp(this.runtime)`。这条用例守的是
+ * 现在 Controller 只剩一句 `return runtimeCrudHttpPlugin(this.runtime)`。这条用例守的是
  * 那个决定本身：Controller 交出来的路由表与 `route.ts` 的交出来**逐字节相同**。
  * 谁再在 Controller 里复制一份，标题、标签或端点次序一旦漂移，这条立刻红。
  */
 describe('runtime CRUD 的文档元数据', () => {
   test('八条都有中文 summary，且同属一个栏目', () => {
     const { api } = facade()
-    const routes = runtimeCrudRouteApp(api).routes
+    const routes = runtimeCrudHttpPlugin(api).routes
     expect(routes).toHaveLength(8)
     for (const route of routes) {
       expect(typeof route.summary).toBe('string')
@@ -282,12 +282,12 @@ describe('runtime CRUD 的文档元数据', () => {
     const { api } = facade()
     // 桩传 `{}` 就够：Controller 只在构造期**登记** handler，不调用任何 facade 方法。
     const controller = new RuntimeCrudController(api as unknown as RuntimeCrud)
-    expect(controller.routeApp.routes).toEqual(runtimeCrudRouteApp(api).routes)
+    expect(controller.routeApp.routes).toEqual(runtimeCrudHttpPlugin(api).routes)
   })
 
   test('文档字段没有挤掉行为开关：八条都不收 rawBody、不回 rawResponse', () => {
     const { api } = facade()
-    for (const route of runtimeCrudRouteApp(api).routes) {
+    for (const route of runtimeCrudHttpPlugin(api).routes) {
       // 八条都是 JSON 信封端点。误写 `rawBody` 会让 `receiveObjectBody` 拿不到 JSON，
       // 误写 `rawResponse` 会让响应不套信封 —— 而路由表用例读的是同一个 `detail`，
       // 这两种错在那边是看不出来的。

@@ -1,11 +1,11 @@
 /**
  * 规则引擎的 HTTP 默认实现。
  *
- * 传输层由宿主绑定到 `HOST_REQUEST_CLIENT`：应用壳用 axios/fetch，预览壳用空桩，
+ * 传输层由宿主绑定到 `EDEN_CLIENT`：应用壳用 axios/fetch，预览壳用空桩，
  * 页面只通过 `useService` 拿服务，不认传输也不认 URL 之外的任何东西。
  */
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { EntityId, PageResult } from '@zjarlin/grm-db-core'
 import {
   RuleEngineService,
@@ -22,7 +22,7 @@ import {
 
 @Single(RuleEngineService)
 export class HttpRuleEngineService extends RuleEngineService {
-  constructor(@inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient) {
+  constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
     super()
   }
 

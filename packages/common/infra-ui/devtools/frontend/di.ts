@@ -22,8 +22,8 @@ import {
   type CompiletimePluginManifest,
 } from "@zjarlin/cordis-ext/frontend";
 import { DEVTOOLS_ACTIVATION } from "./activation.ts";
-import { getSessionState } from "@zjarlin/system-auth/session";
-import type { EditorLink } from "../../element-picker/frontend/browser.ts";
+import { getSessionState } from "@zjarlin/ui-ports/host/auth";
+import type { EditorLink } from "@zjarlin/element-picker/browser";
 
 interface ShellConfigLike {
   appConfig?: Record<string, unknown>;

@@ -2,7 +2,7 @@
  * 认证功能包的后端半边。
  *
  * 分层：`types.ts`（契约）→ `service.ts`（编排）→ `database-repository.ts`
- * （持久化）。路由在 `route.ts`，用 `defineRouteApp`（内部 `new Elysia()`）
+ * （持久化）。路由在 `route.ts`，用 `createRoutePlugin`（内部 `new Elysia()`）
  * 表达端点，不写 `if (method && path)`。
  *
  * 本包**不依赖宿主配置对象**：令牌五项与默认租户由调用方按 `AuthConfig`
@@ -38,6 +38,11 @@ export {
   type PasswordPort,
 } from './password.ts'
 export { AuthenticationServiceImpl } from './service.ts'
+export { AUTH_SERVICE } from './ports.ts'
+export { ADMIN_LOGIN_PASSWORD_OVERRIDE, AdminLoginPasswordOverride } from './admin-login-override.ts'
+export { BOOTSTRAP_ADMIN_GATE } from './bootstrap-gate.ts'
+export { REQUEST_CONTEXT_RESOLVER_FACTORY, RequestContextResolverFactory } from './context-resolver.ts'
+export { FIXTURE_AUTH_REPOSITORY_FACTORY, FixtureAuthRepositoryFactory } from './fixture-repository.ts'
 /**
  * 三条短信认证端点背后的服务（`AuthSmsServiceImpl.kt` 的同构翻译）。
  *
@@ -57,9 +62,9 @@ export {
   AUTH_REPOSITORY,
   RegistrationProvider,
 } from './ports.ts'
-export { DatabaseAuthRepository } from './database-repository.ts'
+export { AUTH_DATABASE_REPOSITORY, DatabaseAuthRepository } from './database-repository.ts'
 export { FixtureAuthRepository } from './fixture-repository.ts'
-export { authRouteApp, captchaRouteApp, profileRouteApp } from './route.ts'
+export { authHttpPlugin, captchaHttpPlugin, profileHttpPlugin } from './route.ts'
 export {
   adminUsernameOf,
   ensureBootstrapAdminPassword,

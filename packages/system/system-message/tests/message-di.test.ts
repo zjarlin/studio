@@ -214,7 +214,7 @@ describe('/system/message 的 DI 装配', () => {
       root.di.get(NotifyTemplateController),
     ]
     for (const controller of ours) {
-      // 只可能是「注册了」或「完全不存在」两种：`RouteApp` 没有 `reserved` 概念，
+      // 只可能是「注册了」或「完全不存在」两种：`HttpPlugin` 没有 `reserved` 概念，
       // 所以这三条只能不进路由表。JVM 上它们是 **404**（`matrix.txt` 全 `404|404`）；
       // 塞进 reserved 会变成 `405|-`，匿名探测据此能读出「这个端点其实有」。
       for (const name of ['/export-excel', '/get-import-template', '/import']) {

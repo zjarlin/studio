@@ -290,7 +290,7 @@ export function httpContext(
  *
  * ## 为什么需要它
  *
- * 旧协议的信封层（`system-api` 的 `LegacyHttpApplication`）对每个处理器的返回值
+ * 旧协议的信封层对每个处理器的返回值
  * 都做一次 `successEnvelope(payload)` + `JSON.stringify`。这对 `{id, name}` 这类
  * 载荷是对的，对**文件字节**是灾难：`JSON.stringify(new Uint8Array([1,2,3]))`
  * 得到 `{"0":1,"1":2,"2":3}`，而状态码 `206` / 头 `Content-Range` / `ETag` 全被抹掉。
@@ -301,7 +301,7 @@ export function httpContext(
  * 「要求原样返回」在运行时同形，判据必须显式。
  *
  * 判据是 `=== true` 的属性而不是 `instanceof`（跨 realm / 跨打包器都安全），
- * 与 `RouteApp.__routeApp` 同一手法。
+ * 与 `Elysia 插件.__routeApp` 同一手法。
  */
 export interface RawRouteResponse {
   readonly __rawResponse: true

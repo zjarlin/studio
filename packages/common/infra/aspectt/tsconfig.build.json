@@ -1,0 +1,16 @@
+{
+  // 只用于生成 npm 发布产物：源码保持 `.ts` 直出（本地开发），这里把相对导入
+  // 改写成 `.js` 并连同 `.d.ts` 落到 `dist/`。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "http/**/*.ts"],
+  "exclude": ["node_modules", "tests", "dist"]
+}

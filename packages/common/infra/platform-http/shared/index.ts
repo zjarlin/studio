@@ -6,7 +6,7 @@
  * - 身份与错误语义（`TENANT_HEADER` / `PLATFORM_SUCCESS_CODE` / `platformError` /
  *   `HttpContext` / 原样返回标记）→ `@zjarlin/platform-http-contract/shared`；
  * - 线协议编解码（Ktor URL 解码 / RFC 7578 multipart / JSON 数字保真）→
- *   `@zjarlin/platform-wire/backend`。
+ *   `@zjarlin/platform-wire/shared`（数字保真，浏览器可用）与 `/backend`（服务端入站）。
  *
  * 这个文件**只做转发，不新增任何实现**，存在的唯一理由是让正在并行改动的调用点
  * （`iot-alert` 的租户隔离批次此刻还在同一个工作区里写它）不会因包名迁移而炸掉。
@@ -58,7 +58,7 @@ export {
   jsonTokenText,
   parseJsonPreservingNumbers,
   parseJsonTextPreservingNumbers,
-} from "@zjarlin/platform-wire/backend"
+} from "@zjarlin/platform-wire/shared"
 export {
   copyIntegerText,
   exactIntegerTextAt,

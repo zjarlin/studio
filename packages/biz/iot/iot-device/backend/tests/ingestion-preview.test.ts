@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LegacyHttpApplication, failureEnvelope, successEnvelope } from '@zjarlin/system-api/backend'
 import { principal } from '@zjarlin/platform-http-contract/shared'
-import { DriverController } from '@zjarlin/iot-driver-ui/backend'
+import { DriverController, listCapabilities } from '@zjarlin/iot-driver-ui/backend'
 import {
   IngestionApiController,
   IngestionRoutes,
@@ -108,7 +108,7 @@ describe('预览路由注册', () => {
       new IngestionPreviewService(),
       new IngestionConfigValidationService(),
     )
-    const specs = routes.ingestionRouteApp.routes
+    const specs = routes.ingestionHttpPlugin.routes
     for (const tail of ['decode-preview', 'encode-preview']) {
       const route = specs.find((item) => item.method === 'POST' && item.path === `${ROUTE_KEY}/${tail}`)
       expect(route?.anonymous).toBeUndefined()
@@ -208,7 +208,7 @@ describe('POST /iot/ingestion/decode-preview', () => {
     expect(brokenJson.body).toEqual({ ...failureEnvelope(500, '服务器内部错误') })
   })
 
-  test('专有能力不存在 / 不支持解码 / 支持解码但未迁移分别是 400 / 400 / 500', async () => {
+  test('专有能力不存在、不支持解码、缺少报文字段均为业务 400', async () => {
     const missing = await post('decode-preview', {
       capabilityKey: 'NOPE', channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
     })
@@ -219,11 +219,11 @@ describe('POST /iot/ingestion/decode-preview', () => {
     })
     expect(unsupported.body).toEqual({ ...failureEnvelope(400, '专有编解码能力不支持解码: SIXIN_WG_DIANLI') })
 
-    const unmigrated = await post('decode-preview', {
-      capabilityKey: 'SIXIN_WG', channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
+    const missingField = await post('decode-preview', {
+      capabilityKey: 'XUNRAO_WG1', channel: 'c', payload: '{}', config: { devicesField: 'devs' }, attributes: {},
     })
-    expect(unmigrated.status).toBe(200)
-    expect(unmigrated.body).toEqual({ ...failureEnvelope(500, '服务器内部错误') })
+    expect(missingField.status).toBe(200)
+    expect(missingField.body).toEqual({ ...failureEnvelope(400, '讯饶报文缺少数组字段: devs') })
   })
 })
 
@@ -414,6 +414,120 @@ async function equivalent(
 }
 
 describe('驱动前缀与接入前缀逐字等价', () => {
+  const topic = 'preview/{gatewayDeviceKey}/{gatewayDeviceKey}/{literal}'
+  const sixin = {
+    capabilityKey: 'SIXIN_WG_DIANLI', thingIdentifier: 'example', parameters: {},
+    attributes: { gatewayDeviceKey: '$&', ignored: 'example' },
+    config: { commandDataField: 'samples', commandDeviceField: '__proto__', commandTopicTemplate: topic },
+  }
+  const xunrao = {
+    ...sixin, capabilityKey: 'XUNRAO_WG1_KK', sourceNodeKey: 'unit', parameters: { sample: null },
+    config: {
+      commandSourceNodeField: '20', commandIdentifierField: '2', commandValueField: 'sample',
+      commandRootField: '', commandTopicTemplate: topic, commandQos: 2,
+    },
+  }
+
+  async function expectEncoding(body: unknown, envelope: unknown) {
+    const [driver, ingestion] = await equivalent('encode-preview', body)
+    expect(driver).toBe(ingestion)
+    if (driver === undefined) throw new Error('缺少编码预览响应')
+    expect(JSON.parse(driver)).toEqual(envelope)
+  }
+
+  test('四信嵌入整段参数，讯饶只取配置的值，同时保留原始对象键顺序和 Jackson 数字文本', async () => {
+    const number = '2121000000000000009'
+    const tree = '{"20":1.0,"2":[1e-7,' + number + '],"x":"\\u001f","dup":false,"dup":true}'
+    const expectedTree = '{"20":1.0,"2":[1.0E-7,' + number + '],"x":"\\u001F","dup":true}'
+    const samples = [
+      [sixin, number, '{"__proto__":{"samples":' + number + '}}', '1'],
+      [sixin, 'null', '{"__proto__":{"samples":null}}', '1'],
+      [sixin, tree, '{"__proto__":{"samples":' + expectedTree + '}}', '1'],
+      [xunrao, '{"sample":' + number + '}', '{"":{"20":"unit","2":"example","sample":' + number + '}}', '2'],
+      [xunrao, '{"extra":false,"sample":' + tree + '}', '{"":{"20":"unit","2":"example","sample":' + expectedTree + '}}', '2'],
+    ] as const
+    for (const [command, parameters, payload, qos] of samples) {
+      const body = JSON.stringify({ ...command, parameters: '__parameters__' }).replace('"__parameters__"', () => parameters)
+      await expectEncoding(body, successEnvelope({
+        channel: 'preview/$&/$&/{literal}', payload, payloadEncoding: 'TEXT', attributes: { qos },
+      }))
+    }
+  })
+
+  test('讯饶允许显式 null、同名覆盖与空网关键，缺省来源为 JSON null', async () => {
+    const config = { ...xunrao.config, commandSourceNodeField: '', commandIdentifierField: 'sample', commandQos: -1 }
+    await expectEncoding({ ...xunrao, sourceNodeKey: undefined, attributes: { gatewayDeviceKey: '' }, config }, successEnvelope({
+      channel: 'preview///{literal}', payload: '{"":{"":null,"sample":null}}', payloadEncoding: 'TEXT', attributes: { qos: '-1' },
+    }))
+  })
+
+  test('冻结 DTO 的文本值接受数字原文与布尔值', async () => {
+    const command = {
+      ...xunrao, sourceNodeKey: true, thingIdentifier: 'NUMBER', attributes: { gatewayDeviceKey: 'NUMBER' },
+    }
+    const raw = JSON.stringify(command).replaceAll('"NUMBER"', '1e+03')
+    await expectEncoding(raw, successEnvelope({
+      channel: 'preview/1e+03/1e+03/{literal}', payload: '{"":{"20":"true","2":"1e+03","sample":null}}',
+      payloadEncoding: 'TEXT', attributes: { qos: '2' },
+    }))
+  })
+
+  test('专有编码按 DTO、方向、网关、参数、字段名、频道、QoS 的顺序返回冻结错误', async () => {
+    const cases: readonly [unknown, number, string][] = [
+      [{ ...sixin, attributes: { gatewayDeviceKey: null } }, 400, BODY_SHAPE_ERROR],
+      [{ ...xunrao, parameters: undefined, attributes: {} }, 400, BODY_SHAPE_ERROR],
+      [{ ...xunrao, parameters: null }, 400, '讯饶命令缺少配置的值字段'],
+      [{ ...xunrao, config: undefined }, 400, BODY_SHAPE_ERROR],
+      [{ ...xunrao, config: null }, 400, '讯饶配置缺少 commandValueField'],
+      [{ ...sixin, config: [] }, 400, '四信配置缺少 commandDataField'],
+      [{ ...sixin, capabilityKey: 'NOPE', config: {}, attributes: {} }, 400, '专有编解码能力不存在: NOPE'],
+      [{ ...xunrao, capabilityKey: 'XUNRAO_WG1', config: {}, attributes: {} }, 400, '专有编解码能力不支持编码: XUNRAO_WG1'],
+      [{ ...sixin, config: {}, attributes: {} }, 400, '四信命令缺少 gatewayDeviceKey'],
+      [{ ...sixin, config: {} }, 400, '四信配置缺少 commandDataField'],
+      [{ ...sixin, config: { commandDataField: '' } }, 400, '四信配置缺少 commandDeviceField'],
+      [{ ...xunrao, config: {}, attributes: {} }, 400, '讯饶命令缺少 gatewayDeviceKey'],
+      [{ ...xunrao, config: {} }, 400, '讯饶配置缺少 commandValueField'],
+      [{ ...xunrao, config: { commandValueField: 'sample' }, parameters: [] }, 400, '讯饶命令缺少配置的值字段'],
+      [{ ...xunrao, config: { commandValueField: 'toString' }, parameters: {} }, 400, '讯饶命令缺少配置的值字段'],
+      [{ ...xunrao, config: { commandValueField: 'sample' } }, 400, '讯饶配置缺少 commandSourceNodeField'],
+      [{ ...xunrao, config: { ...xunrao.config, commandIdentifierField: null, commandRootField: null } }, 400, '讯饶配置缺少 commandIdentifierField'],
+      [{ ...xunrao, config: { ...xunrao.config, commandRootField: null, commandTopicTemplate: null } }, 400, '讯饶配置缺少 commandRootField'],
+      [{ ...sixin, config: { ...sixin.config, commandTopicTemplate: null, commandQos: '1' } }, 400, '四信配置缺少 commandTopicTemplate'],
+      [{ ...sixin, config: { ...sixin.config, commandDataField: false } }, 500, '服务器内部错误'],
+      ...[null, true, 1.5, 2147483648, '1'].map((commandQos): [unknown, number, string] =>
+        [{ ...xunrao, config: { ...xunrao.config, commandQos } }, 500, '服务器内部错误']),
+    ]
+    for (const [body, code, message] of cases) await expectEncoding(body, failureEnvelope(code, message))
+  })
+
+  test('冻结四信样帧从两个受保护的预览入口得到相同的属性上报', async () => {
+    const config = listCapabilities().find((capability) => capability.capabilityKey === 'SIXIN_WG')?.defaultConfig
+    const [driver, ingestion] = await equivalent('decode-preview', {
+      capabilityKey: 'SIXIN_WG', channel: '/GW/user/get', config,
+      payload: '{"ctime":"2026/08/24 16:00:00","subdev":{"A":{"data":{"YX36":1,"YC2":12.5}}}}',
+    })
+    expect(driver).toBe(ingestion)
+    const reported = { eventType: 'PROPERTY_REPORTED', attributes: {}, occurredAtEpochMillis: Date.UTC(2026, 7, 24, 8) }
+    if (driver === undefined) throw new Error('缺少驱动预览响应')
+    expect(JSON.parse(driver)).toEqual(successEnvelope([
+      { ...reported, sourceNodeKey: 'JXG9', thingIdentifier: 'YX36', value: 1 },
+      { ...reported, sourceNodeKey: 'CXG6', thingIdentifier: 'YC2', value: 12.5 },
+    ]))
+  })
+
+  test('冻结讯饶样帧从两个预览入口得到相同的属性、定标文本和毫秒时间', async () => {
+    const config = listCapabilities().find((capability) => capability.capabilityKey === 'XUNRAO_WG1')?.defaultConfig
+    const [driver, ingestion] = await equivalent('decode-preview', {
+      capabilityKey: 'XUNRAO_WG1', channel: '/GW/user/get', config,
+      payload: '{"ts":100,"devs":[{"dev":"K1","d":[{"m":"UA","v":"12.34567"}]}]}',
+    })
+    expect(driver).toBe(ingestion)
+    if (driver === undefined) throw new Error('缺少驱动预览响应')
+    expect(JSON.parse(driver)).toEqual(successEnvelope([{
+      eventType: 'PROPERTY_REPORTED', sourceNodeKey: 'K1', thingIdentifier: 'UA', value: '12.346', occurredAtEpochMillis: 100_000, attributes: {},
+    }]))
+  })
+
   test('解码：TEXT / HEX / BASE64 的响应完全一致', async () => {
     /**
      * 每帧都带显式时间戳：不带时两侧各自 `Date.now()`，跨毫秒时响应会差 1ms，
@@ -453,13 +567,13 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     expect(data.attributes).toEqual({ qos: '1' })
   })
 
-  test('错误分支也一致：坏 HEX、非法模板变量与未迁移能力同文案', async () => {
+  test('错误分支也一致：坏 HEX、非法模板变量与缺少网关属性同文案', async () => {
     const cases: readonly ['decode-preview' | 'encode-preview', unknown][] = [
       ['decode-preview', {
         channel: 'c', payload: 'zz', payloadEncoding: 'HEX', config: GENERIC_CONFIG, attributes: {},
       }],
-      ['decode-preview', {
-        capabilityKey: 'SIXIN_WG', channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
+      ['encode-preview', {
+        capabilityKey: 'XUNRAO_WG1_KK', thingIdentifier: 't', parameters: {}, config: {}, attributes: {},
       }],
       ['encode-preview', {
         capabilityKey: null,
@@ -474,4 +588,54 @@ describe('驱动前缀与接入前缀逐字等价', () => {
       expect(driver).toBe(ingestion)
     }
   })
+  test('S7 空对象报文在两个前缀都解出空事件列表，数组报文都是业务 400', async () => {
+    const empty = { capabilityKey: 'S7', channel: 'c', payload: '{}', config: {}, attributes: {} }
+    const [emptyDriver, emptyIngestion] = await equivalent('decode-preview', empty)
+    expect(emptyDriver).toBe(emptyIngestion)
+    if (emptyDriver === undefined) throw new Error('缺少 S7 空对象响应')
+    expect(JSON.parse(emptyDriver)).toEqual(successEnvelope([]))
+
+    const array = { ...empty, payload: '[]' }
+    const [arrayDriver, arrayIngestion] = await equivalent('decode-preview', array)
+    expect(arrayDriver).toBe(arrayIngestion)
+    if (arrayDriver === undefined) throw new Error('缺少 S7 数组响应')
+    expect(JSON.parse(arrayDriver)).toEqual(failureEnvelope(400, 'S7 轮询结果必须是标识到值的对象'))
+  })
+
+  test('MODBUS_TCP 空载荷在两个前缀都是业务 400', async () => {
+    const body = { capabilityKey: 'MODBUS_TCP', channel: 'c', payload: '', config: {}, attributes: {} }
+    const [driver, ingestion] = await equivalent('decode-preview', body)
+    expect(driver).toBe(ingestion)
+    if (driver === undefined) throw new Error('缺少 Modbus 响应')
+    expect(JSON.parse(driver)).toEqual(failureEnvelope(400, 'Modbus TCP 响应长度不足'))
+  })
+
+  test('通用编码显式 parameters:null 在两个前缀都成功并渲染 JSON null', async () => {
+    const body = {
+      capabilityKey: null,
+      thingIdentifier: 't',
+      parameters: null,
+      config: { outbound: { channelTemplate: '/c', payloadTemplate: '{parameters}' } },
+      attributes: {},
+    }
+    const [driver, ingestion] = await equivalent('encode-preview', body)
+    expect(driver).toBe(ingestion)
+    if (driver === undefined) throw new Error('缺少编码预览响应')
+    expect((JSON.parse(driver) as { data: unknown }).data).toEqual({
+      channel: '/c', payload: 'null', payloadEncoding: 'TEXT', attributes: {},
+    })
+  })
+
+  test('qos:2.9999999999999999999 在两个前缀都规范化为 3', async () => {
+    const text = [
+      '{"capabilityKey":null,"thingIdentifier":"t","parameters":{},',
+      '"config":{"outbound":{"channelTemplate":"/c","payloadTemplate":{"ok":true},',
+      '"qos":2.9999999999999999999}},"attributes":{}}',
+    ].join('')
+    const [driver, ingestion] = await equivalent('encode-preview', text)
+    expect(driver).toBe(ingestion)
+    if (driver === undefined) throw new Error('缺少编码预览响应')
+    expect((JSON.parse(driver) as { data: Record<string, unknown> }).data.attributes).toEqual({ qos: '3' })
+  })
+
 })

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { type RouteApp, type RouteSpec } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin, type RouteSpec } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
-  smsCallbackRouteApp,
-  smsChannelRouteApp,
-  smsLogRouteApp,
-  smsTemplateRouteApp,
+  smsCallbackHttpPlugin,
+  smsChannelHttpPlugin,
+  smsLogHttpPlugin,
+  smsTemplateHttpPlugin,
 } from '../backend/route.ts'
 import type { SmsReadService } from '../backend/service/sms-read.ts'
 import type { SmsService } from '../backend/service/sms-service.ts'
@@ -22,13 +22,13 @@ import type { SmsWriteService } from '../backend/service/sms-write.ts'
  *
  * ## 为什么直接 `new` 工厂而不是跑容器
  *
- * `route.ts` 的四个工厂是纯函数（`smsChannelRouteApp(read, write, sms)`），
+ * `route.ts` 的四个工厂是纯函数（`smsChannelHttpPlugin(read, write, sms)`），
  * 端点形状与文档字段都不依赖库 —— 这与 `backend-ts/tests/contracts/sms.test.ts`
  * 里「同一份路由跑真 sql.js」的分工不冲突：那一份守语义（分页边界、字典文案、
  * 写侧校验），这一份只守文档字段，跑容器只会让「漏了一个 `summary`」这条缺陷
  * 多绕一层装配。
  *
- * 唯一被真实求值的是 `smsCallbackRouteApp()`（零参数），它的四条**匿名**标注意义
+ * 唯一被真实求值的是 `smsCallbackHttpPlugin()`（零参数），它的四条**匿名**标注意义
  * 重大，所以那一条用例顺带把 `anonymous` 也钉住：`summary` 与 `anonymous` 写在
  * 同一个 `detail` 对象里，用 `{ detail: { summary } }` 覆盖掉前者的写法会让四条回调
  * 突然要令牌，而本仓的用例全绿 —— 服务商那边只会看到 401。
@@ -62,28 +62,28 @@ function metaOf(route: RouteSpec): { readonly summary: string; readonly tags: re
 }
 
 /**
- * 四个 RouteApp。
+ * 四个 HttpPlugin。
  *
  * Service 用 `as` 空壳：工厂只把 handler 闭包起来、**不调用**它们，所以这四条
  * 路由表在这个上下文里就是纯数据。用真 Service 需要一条 sql.js 库 + 契约快照，
  * 而那份夹具在这里一分钱都不增加判据。
  */
-function routeApps(): readonly RouteApp<HttpContext>[] {
+function routeApps(): readonly HttpPlugin<HttpContext>[] {
   const read = {} as SmsReadService
   const write = {} as SmsWriteService
   const sms = {} as SmsService
   return [
-    smsChannelRouteApp(read, write, sms),
-    smsTemplateRouteApp(read, write, sms),
-    smsLogRouteApp(read, write),
-    smsCallbackRouteApp(),
+    smsChannelHttpPlugin(read, write, sms),
+    smsTemplateHttpPlugin(read, write, sms),
+    smsLogHttpPlugin(read, write),
+    smsCallbackHttpPlugin(),
   ]
 }
 
-function appOf(routeKey: string): RouteApp<HttpContext> {
+function appOf(routeKey: string): HttpPlugin<HttpContext> {
   const app = routeApps().find((item) => item.routeKey === routeKey)
   if (app === undefined) {
-    throw new Error(`${routeKey} 的 RouteApp 没构造出来（工厂改了签名？）`)
+    throw new Error(`${routeKey} 的 HttpPlugin 没构造出来（工厂改了签名？）`)
   }
   return app
 }

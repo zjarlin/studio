@@ -7,7 +7,8 @@
   "exports": {
     ".": "./frontend/ProfilePage.vue",
     "./frontend/*": "./frontend/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./di": "./frontend/di.ts"
   },
   "files": [
     "package.json",
@@ -21,7 +22,8 @@
     "@zjarlin/system-user-ui": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/system-auth": "workspace:*"
+    "@zjarlin/system-auth": "workspace:*",
+    "@zjarlin/navigation": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {

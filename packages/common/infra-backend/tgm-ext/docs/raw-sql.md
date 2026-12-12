@@ -32,6 +32,21 @@ await db.transaction(async ({ sql }) => {
 `json_each()` 这类方言函数仍必须由 `tgm-ext` 的端口或片段构造器生成；裸 SQL 里
 不要自己写 `if (dialect === 'sqlite')`。
 
+列类型相关的片段用 `SqlDialect`：
+
+```ts
+import { SqlDialect } from '@zjarlin/tgm-ext/backend'
+
+const d = new SqlDialect(() => db.connection().dialect)
+d.jsonParam(b.add(payload))       // PG: ?::jsonb / SQLite: ?
+d.idEquals('id', id, b)           // PG: id = ?::bigint / SQLite: CAST(id AS TEXT) = ?
+d.nowExpr()                       // PG: now() / SQLite: unixepoch('subsec') * 1000
+d.timestampText('recover_time')   // PG: to_char(... 'US') / SQLite: 原列
+```
+
+`timestampText()` 只处理 PG 的 `timestamp without time zone` 按 UTC 墙钟投影；
+SQLite 的 `TIMESTAMP` 是弱类型，保持原列由业务侧处理。
+
 ## 返回形状
 
 行是**数组**，列序就是 SQL 里的选择顺序，与上游 ts-grm 的 `DataRow = ReadonlyArray<any>` 一致：

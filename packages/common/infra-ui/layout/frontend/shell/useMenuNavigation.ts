@@ -1,7 +1,7 @@
 import { catalog } from 'virtual:page-catalog'
-import { sessionFailureOf } from '@zjarlin/system-auth/shared'
+import { sessionFailureOf } from '@zjarlin/ui-ports/shared/auth'
 import request from '@zjarlin/http/client'
-import { accountState, loadProfile } from '@zjarlin/system-auth/account'
+import { getAccountState, loadProfile } from '@zjarlin/ui-ports/host/account'
 import { appConfig } from '@zjarlin/config-center/host'
 import { availablePagePaths, installMenuRoutes, router } from '@zjarlin/navigation/router'
 import { t } from '@zjarlin/i18n/messages'
@@ -82,7 +82,7 @@ const saveCatalogDigest = (digest: string): void => {
  * 数据库被改成旧组件名时同样会触发重发。
  */
 const syncCatalogIfNeeded = async (): Promise<void> => {
-    const permissionInfo = accountState.permissionInfo
+    const permissionInfo = getAccountState().permissionInfo
     if (appConfig.dataMode !== 'api' || !permissionInfo?.roles?.includes('super_admin')) {
         return
     }
@@ -174,7 +174,7 @@ export function useMenuNavigation() {
             const baseMenus =
                 appConfig.dataMode === 'demo'
                     ? await request.get<MenuRecord[]>({ url: '/system/menu/list' })
-                    : (accountState.permissionInfo?.menus ?? []) as readonly MenuRecord[]
+                    : (getAccountState().permissionInfo?.menus ?? []) as readonly MenuRecord[]
             failureKey = 'app.navigationRoutesFailed'
             const menus = appendRuntimeResourceMenus(
                 markDeprecatedSystemMenus(baseMenus),

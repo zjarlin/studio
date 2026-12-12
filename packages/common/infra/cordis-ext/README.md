@@ -349,6 +349,7 @@ installServiceResolver(createStaticResolver([[HOST_DICT, { getDictOptions }]]))
 | 入口 | 用途 | 依赖 |
 |---|---|---|
 | `@zjarlin/cordis-ext/backend` | Cordis 后端宿主：`InversifyBackend`、装饰器、`CompiletimePlugin` 契约（不含 Vue） | Cordis + Inversify |
+| `@zjarlin/cordis-ext/shared` | 共享契约：`Single` / `inject` / token，**不导出** `InversifyBackend` / `InversifyUi`；功能包 `shared/api.ts` 的 HTTP 默认实现从这里取装饰器 | 仅 Inversify |
 | `@zjarlin/cordis-ext/frontend` | Cordis UI 宿主：`InversifyUi`、`CompiletimePlugin`、`createDecoratedContainer()` | Cordis + Inversify |
 | `@zjarlin/cordis-ext/container` | 无 Cordis 宿主：`createHostContainer()`（绑定即广播）、`di` 视图 | 仅 Inversify |
 | `@zjarlin/cordis-ext/resolver` | 只读接缝：`di` / `getServiceOptional` / `onResolverChange` / `createStaticResolver` | 零依赖 |

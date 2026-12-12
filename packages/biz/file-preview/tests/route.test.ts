@@ -10,8 +10,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http/shared'
-import { NOT_HANDLED, type RouteApp } from '@zjarlin/platform-http/backend'
-import { filePreviewRouteApp } from '../backend/route.ts'
+import { NOT_HANDLED, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { filePreviewHttpPlugin } from '../backend/route.ts'
 import type { PreviewService } from '../backend/service/preview-service.ts'
 import type {
   PreviewCapabilities,
@@ -86,11 +86,11 @@ class RecordingService {
 }
 
 /** 服务契约是**结构**的：路由只调上面这几个方法，不需要构造真的 `PreviewService`。 */
-function app(service: RecordingService): RouteApp {
-  return filePreviewRouteApp(service as unknown as PreviewService)
+function app(service: RecordingService): HttpPlugin {
+  return filePreviewHttpPlugin(service as unknown as PreviewService)
 }
 
-async function call(route: RouteApp, path: string, init: CallInit = {}): Promise<unknown> {
+async function call(route: HttpPlugin, path: string, init: CallInit = {}): Promise<unknown> {
   const query = init.query ?? ''
   const request = new Request(`http://route.test${path}${query === '' ? '' : `?${query}`}`, {
     method: init.method ?? 'GET',
@@ -101,7 +101,7 @@ async function call(route: RouteApp, path: string, init: CallInit = {}): Promise
     request,
     path,
     query: new URLSearchParams(query),
-    // 缺省给登录主体：`defineRouteApp` 自动装上「非匿名路由需要主体」的切面。
+    // 缺省给登录主体：`defineHttpPlugin` 自动装上「非匿名路由需要主体」的切面。
     // 需要匿名上下文的分支自己显式传 `context: {}`。
     context: init.context ?? AUTHORIZED,
   })

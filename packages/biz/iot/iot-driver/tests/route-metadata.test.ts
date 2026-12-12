@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { RouteApp, RouteSpec } from '@zjarlin/platform-http/backend'
+import type { HttpPlugin, RouteSpec } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
 
 /**
@@ -31,7 +31,7 @@ import { DriverController } from '../backend/controller/driver-controller.ts'
 
 const DRIVER_TAG = '驱动程序'
 
-function driverApp(): RouteApp {
+function driverApp(): HttpPlugin {
   // 路由表只在构造期生成；这里没有请求进来，所以连接端口不会被调用。
   return new DriverController({} as never).routeApp
 }

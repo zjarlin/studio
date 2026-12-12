@@ -2,7 +2,7 @@
  * 配置中心管理页的 HTTP 默认实现。
  *
  * 写入继续复用 system-foundation 的 `/infra/config` CRUD —— 配置中心包不复制
- * 第二条写协议，也不新建配置表。传输层从容器取（`HOST_REQUEST_CLIENT`）：
+ * 第二条写协议，也不新建配置表。传输层从容器取（`EDEN_CLIENT`）：
  * 应用壳与独立预览各自绑一份请求客户端，页面只认 `ConfigCenterManagementService`。
  *
  * 注意本文件**不**被 `shared/index.ts` re-export：`api.ts` 里 `class … extends
@@ -10,9 +10,9 @@
  * 就成环，ESM 的 TDZ 会让容器装载阶段抛 `Cannot access … before initialization`。
  * 唯一入口是 `exports['./di']`。
  */
-import { inject, Single } from "@zjarlin/cordis-ext/backend";
+import { inject, Single } from "@zjarlin/cordis-ext/shared";
 import {
-  HOST_REQUEST_CLIENT,
+  EDEN_CLIENT,
   type RequestClient,
 } from "@zjarlin/http/contract";
 import {
@@ -26,7 +26,7 @@ import {
 @Single(ConfigCenterManagementService)
 export class HttpConfigCenterManagementServiceImpl extends ConfigCenterManagementService {
   constructor(
-    @inject(HOST_REQUEST_CLIENT) private readonly request: RequestClient,
+    @inject(EDEN_CLIENT) private readonly request: RequestClient,
   ) {
     super();
   }

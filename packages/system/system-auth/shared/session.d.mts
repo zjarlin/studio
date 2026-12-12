@@ -1,21 +1,8 @@
-import type { Token } from '@zjarlin/cordis-ext/resolver'
+// 端口与纯判据的唯一声明在 `@zjarlin/ui-ports/shared/auth`；本文件只保留
+// `system-auth` 自己的会话生命周期函数，并再导出租约以兼容既有 import。
+export { HOST_AUTH, safeRedirect, sessionFailureOf } from '@zjarlin/ui-ports/shared/auth'
+export type { HostAuthPort, HostSessionState } from '@zjarlin/ui-ports/shared/auth'
 
-/** 页面可用的会话端口；独立图元只绑定脱敏的租户快照。 */
-export interface HostAuthPort {
-  getAccessToken: () => string | undefined
-  getRefreshToken?: () => string | undefined
-  getTenantId: () => string | number | undefined
-  getVisitTenantId?: () => string | number | undefined
-  /** 切换被访问租户后递增 sessionRevision，页面与缓存据此重建。 */
-  setVisitTenantId?: (id: string | number) => void
-  hasSession: () => boolean
-  sessionRevision: { value: number }
-  getSessionState?: () => { userId?: number | string; roles?: string[]; permissions?: string[] }
-}
-
-export const HOST_AUTH: Token<HostAuthPort>
-
-export function safeRedirect(value: unknown, fallback?: string): string
 export function sameSessionIdentity(previous: object, next: object): boolean
 /**
  * 会话是否仍然有效：有令牌**且**没到期。
@@ -68,15 +55,6 @@ export function tokenTenantId(token: string | null | undefined): number | null
 export function sessionTenantDrifted(
   credentials: { accessToken?: string; tenantId?: string | number | null } | null | undefined
 ): boolean
-
-/**
- * 「这次失败说明会话本身有问题，用户该重新登录」——而不是业务拒绝。
- *
- * 只认**401**，以及**403 + `tenantDrift`**（传输层续期后仍判定会话租户与令牌租户分叉）。
- * 普通业务 403（`不可导出` / 没有某按钮权限）刻意不算：把它当会话失效会把人踢回登录页，
- * 而重登一次那件事照样做不了。
- */
-export function sessionFailureOf(error: unknown): boolean
 
 /** 补齐会话租户；空值或同租户返回 null（表示不需要写入）。 */
 export function sessionWithTenant<T extends object>(

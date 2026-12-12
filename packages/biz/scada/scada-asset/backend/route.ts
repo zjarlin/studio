@@ -6,10 +6,10 @@
  *
  * ## 为什么这里直接是 Elysia
  *
- * 全部端点用 `defineRouteApp` 表达，它内部就是 `new Elysia({ prefix })`
+ * 全部端点用 `createRoutePlugin` 表达，它内部就是 `new Elysia({ prefix })`
  * （`packages/common/infra/platform-http/backend/route-app.ts` 的 `ELYSIA_OPTIONS`），
  * 端点是 `app.get(...)` 链式注册的，`routes` 由 `app.routes` 反查 —— 不再有
- * 「手抄一张端点表」的可能。适配器（`system-api` 的 `LegacyHttpApplication`）
+ * 「手抄一张端点表」的可能。适配器（`system-api` 的 `官方 Elysia App`）
  * 只剩信封、错误翻译、鉴权次序与 404/405 判定。
  *
  * 形态与 `PostController` / `AreaController` 一致：`@Single(ApiController)` +
@@ -81,7 +81,7 @@
  * 自己 `decodeURIComponent`，解不开就保留原文交给 service 的 `PAGE_CODE_PATTERN`
  * 判 400 —— 与 Ktor 的次序一致（路由先匹配、再在处理器里校验形状）。
  */
-import { ApiController, defineRouteApp, receiveJsonBody, type RouteApp, type RouteSpec } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
@@ -135,7 +135,7 @@ const ROUTE_KEY = '/iot/scada-asset'
 const DOC_TAG = '组态资产'
 
 /**
- * 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。
+ * 一条端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。
  *
  * ## 为什么不复用 `crudDetailOf` 的动作词表
  *
@@ -204,11 +204,25 @@ const API_CODE_SEGMENT = 4
 /**
  * 请求路径的某一段，已百分号解码；解不开保留原文。
  *
- * 段号是**去掉 routeKey 后**的（`/iot/scada-asset/pages/home_overview` → 段 2 是
- * `home_overview`）。用 `pathname` 而不是 Elysia 的 `params`（见文件头）。
+ * 段号是**去掉 `API_PREFIX`、保留 routeKey 后**的（`/iot/scada-asset/pages/home_overview`
+ * → 段 4 是 `home_overview`）。官方组合根把 `API_PREFIX` 作为 Elysia 的 mount prefix，
+ * 不会改写 `Request.url`，所以线上路径比本包单元测试里的 `HttpPluginRequest.path`
+ * 多出 `API_PREFIX` 的段数。这里按 routeKey 在路径中的实际位置换算偏移，
+ * 两种入口（`app.handle()` 与真实 HTTP）都能取到同一段。
+ *
+ * 不用 Elysia 的 `params`：`%ZZ` 这类解不开的段要交回 service 判 400「标识无效」，
+ * 而 Elysia 在匹配阶段就会解码失败；用原文路径可以保持「路由命中后再校验」的次序。
  */
 function segmentOf(request: Request, index: number): string {
-  const segment = new URL(request.url).pathname.split('/')[index] ?? ''
+  const segments = new URL(request.url).pathname.split('/')
+  const routeSegments = ROUTE_KEY.split('/').filter(Boolean)
+  const routeAt = segments.findIndex((_, at) =>
+    routeSegments.every((part, offset) => segments[at + offset] === part),
+  )
+  // 单元测试入口的 path 从 routeKey 开始（`at === 1`）；官方组合根前面还有
+  // `API_PREFIX`，`at > 1` 的部分就是需要补的偏移。
+  const shift = routeAt > 1 ? routeAt - 1 : 0
+  const segment = segments[index + shift] ?? ''
   try {
     return decodeURIComponent(segment)
   } catch {
@@ -257,7 +271,7 @@ export class ScadaAssetController extends ApiController {
    * 参数属性赋值，字段初始化器阶段 `this.pages` / `this.runtime` / `this.assets`
    * 还是 `undefined`（`studio/AGENTS.md` 的「Controller 写法」第 2 条）。
    */
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(
     @inject(ScadaPageService) private readonly pages: ScadaPageService,
@@ -271,8 +285,8 @@ export class ScadaAssetController extends ApiController {
     this.routeApp = this.defineRoutes()
   }
 
-  private defineRoutes(): RouteApp<HttpContext> {
-    return defineRouteApp<HttpContext>(
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin<HttpContext>(
       this.routeKey,
       (app) =>
         app
@@ -732,7 +746,6 @@ export class ScadaAssetController extends ApiController {
             const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
             return this.assets.saveFunctionTable(context, tableSaveOf(body))
           }, { detail: assetDetailOf('保存函数点表') }),
-      SCADA_PAGE_RESERVED,
     )
   }
 }
@@ -1444,7 +1457,7 @@ function runtimeConfigurationOf(body: Readonly<Record<string, unknown>>): ScadaR
 /**
  * 已注册、未实现的端点。
  *
- * 这张表**手写**是必须的：`defineRouteApp` 从 `app.routes` 反查实现，反查不到
+ * 这张表**手写**是必须的：`createRoutePlugin` 从 `app.routes` 反查实现，反查不到
  * 没实现的东西。每一条都在 `tests/scada-di.test.ts`（本包）与
  * `backend-ts/tests/contracts/scada-pages.test.ts`（协议层）里有「带令牌 404、
  * 匿名 401」的断言 —— 没有断言的 reserved 会变成「声明了、既没实现也没报错」。

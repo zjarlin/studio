@@ -18,7 +18,7 @@
  *  2. 未配置账号/渠道/模板时回明确错误，绝不假 SENT；
  *  3. 所有外部调用都 try/catch，异常转成一条带原因的失败记录，不让派发器炸掉。
  */
-import { inject, Single, unmanaged } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, unmanaged, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { TEMPLATE_PREFIX } from '../../shared/index.ts'
@@ -80,16 +80,6 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * PG 的 JSON 列是 `jsonb`，把 JS 字符串绑上去会报 42804
- * （`column ... is of type jsonb but expression is of type text`）；SQLite 侧是 TEXT，
- * 原样绑定即可。占位符已由 `bindings()` 编号，这里只在片段后追加 cast —— 不能改用
- * `AlertSql.jsonParam()`：那个返回裸 `?`，与 `b.add()` 生成的 `$n` 混在同一条
- * 语句里会被 `d.sql()` 重新编号，参数全部错位。
- */
-function jsonSlot(d: AlertSql, slot: string): string {
-  return d.isSqlite ? slot : `${slot}::jsonb`
-}
 
 /**
  * 芋道日志表在 PG 上多处是 `VARCHAR(255)`：邮件 content/title/send_exception、
@@ -138,7 +128,11 @@ function templateRefOf(code: string | null, channel: number): TemplateRef {
   }
 }
 
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const RUNTIME_NOTIFY_CHANNEL_SENDER: ServiceToken<RuntimeNotifyChannelSender> =
+  Symbol.for('zjarlin.iot-alert.runtime-notify-channel-sender') as ServiceToken<RuntimeNotifyChannelSender>
+
+@Single(RUNTIME_NOTIFY_CHANNEL_SENDER)
 export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   private readonly dialect: AlertSql
   private readonly fallback: NotifyChannelSender
@@ -452,15 +446,15 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       b.add(null), b.add(null),                 // updater / creator
       b.add(null), b.add(ADMIN_USER_TYPE),     // user_id / user_type
       // PG 上这四列是 jsonb：JS 字符串必须显式 ::jsonb，否则 42804。
-      jsonSlot(d, b.add(JSON.stringify([entry.recipient]))), // to_mails
-      jsonSlot(d, b.add('[]')),                 // cc_mails
-      jsonSlot(d, b.add('[]')),                 // bcc_mails
+      d.jsonParam(b.add(JSON.stringify([entry.recipient]))), // to_mails
+      d.jsonParam(b.add('[]')),                 // cc_mails
+      d.jsonParam(b.add('[]')),                 // bcc_mails
       b.add(entry.accountId), b.add(clip(entry.fromMail)),
       b.add(entry.templateId),
       b.add(entry.ok ? SEND_SUCCESS : SEND_FAILURE),
       d.nowExpr(),                              // send_time
       b.add(clip(entry.messageId)), b.add(clip(entry.exception)),
-      b.add(clip(entry.content)), jsonSlot(d, b.add('{}')), b.add(clip(entry.title)),
+      b.add(clip(entry.content)), d.jsonParam(b.add('{}')), b.add(clip(entry.title)),
     ]
     namedResultOf(await this.db.client().rawSql(
       d.sql(`INSERT INTO system_mail_log(id,create_time,update_time,updater,creator,`
@@ -495,7 +489,7 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
       b.add(entry.templateId), b.add(clip(entry.templateCode)), b.add(entry.templateType),
       // template_content / template_params / api_send_* 在 PG 上分别是 VARCHAR(255) / JSONB。
       b.add(clip(entry.content)),
-      jsonSlot(d, b.add(JSON.stringify(entry.templateParams))),
+      d.jsonParam(b.add(JSON.stringify(entry.templateParams))),
       b.add(clip(entry.apiTemplateId)),
       b.add(entry.recipient), b.add(entry.userId), b.add(ADMIN_USER_TYPE),
       b.add(ok ? SEND_SUCCESS : SEND_FAILURE), d.nowExpr(),

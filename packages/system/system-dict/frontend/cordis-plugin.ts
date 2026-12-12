@@ -1,6 +1,6 @@
 import type { Plugin } from '@deepseek-ai/cordis'
 import { createVueEffectPlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
-import { HOST_REQUEST_CLIENT, type RequestClient } from '@zjarlin/http/contract'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import { HOST_DICT, type HostDictPort } from '../shared/index.ts'
 import { clearDictMap, getDictMap, getDictOptions, setDictMap } from './dict-store.ts'
 import { installDictPageComponents } from './page-components.ts'
@@ -48,7 +48,7 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
  *
  * 为什么取数在插件里而不在 store 里：store 是纯读模型（`setDictMap` 是唯一写入口），
  * 它不该知道自己是被 axios、fetch 还是内存桩喂的。插件本来就在装配期，天然能拿到
- * 容器里的 `HOST_REQUEST_CLIENT` —— 这是「端口由谁定义、就由谁绑定」的同一条规则。
+ * 容器里的 `EDEN_CLIENT` —— 这是「端口由谁定义、就由谁绑定」的同一条规则。
  *
  * 演示模式照常走这一次请求：宿主的请求客户端在演示下是本地传输层
  * （系统演示包的 `HOST_DEMO_TRANSPORT`），`/system/dict-data/simple-list`
@@ -62,7 +62,7 @@ export default {
     // （请求端口在 `provide` 阶段绑，本插件可能先被求值）。取早一次拿到 `undefined`
     // 就会让字典永久为空，而症状只是「标签全是空的」—— 太难查。
     const loadDictOptions = async (): Promise<void> => {
-      const request = ctx.di.get(HOST_REQUEST_CLIENT, { optional: true }) as
+      const request = ctx.di.get(EDEN_CLIENT, { optional: true }) as
         | RequestClient
         | undefined
       if (!request) {

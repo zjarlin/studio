@@ -22,6 +22,20 @@ export type Renderer =
   | 'archive'
   | 'download'
 
+/**
+ * 本次会话打开的一个文件。
+ *
+ * `bytes` 是浏览器内存里的原文；`historyId` 是落库后的历史编号（超限或失败为 null）。
+ */
+export interface OpenedFile {
+  readonly id: string
+  readonly name: string
+  readonly mime: string
+  readonly bytes: Uint8Array
+  readonly renderer: Renderer
+  readonly historyId: string | null
+}
+
 /** 一组格式声明。 */
 export interface PreviewFormat {
   readonly renderer: Renderer

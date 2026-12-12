@@ -48,7 +48,7 @@ export class AlarmEventOutbox {
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
-        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
+        + `${d.jsonParam(b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     ))
@@ -63,7 +63,7 @@ export class AlarmEventOutbox {
       d.sql(
         `INSERT INTO iot_alarm_event_outbox(tenant_id,event_type,payload,created_at) `
         + `VALUES (${b.add(event.tenantId ?? null)},${b.add(event.type)},`
-        + `${jsonParam(d, b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
+        + `${d.jsonParam(b.add(stringifyJsonPreservingIntegers(event.payload)))},${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
     ))
@@ -106,9 +106,4 @@ export class AlarmEventOutbox {
       },
     }))
   }
-}
-
-/** PG 的 JSON 绑定要 `::jsonb`；参数占位符已由 bindings 生成。 */
-function jsonParam(d: AlertSql, placeholder: string): string {
-  return d.isSqlite ? placeholder : `${placeholder}::jsonb`
 }

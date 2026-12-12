@@ -1,7 +1,7 @@
 /**
  * `/system/tenant` 与 `/system/tenant-package` 的旧协议路由。
  *
- * 两条 `routeKey` 各自一个 `defineRouteApp`（Elysia 的 `prefix` 是单值）：
+ * 两条 `routeKey` 各自一个 `createRoutePlugin`（Elysia 的 `prefix` 是单值）：
  *
  * | 端点 | 方法 | 归谁 |
  * | --- | --- | --- |
@@ -52,7 +52,7 @@ import {
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { TenantConditions, TenantPackageReadService, TenantReadService } from './tenant-read.ts'
 import type { TenantSiteService } from './tenant-site.ts'
 import {
@@ -115,11 +115,11 @@ const TENANT_QUERY_PARAMETERS: readonly string[] = [
 const PACKAGE_QUERY_PARAMETERS: readonly string[] = ['name', 'remark', 'status']
 
 /** `/system/tenant` 的读侧 + 站点解析 + 写侧。 */
-export function tenantRouteApp(
+export function tenantHttpPlugin(
   read: TenantReadService,
   site: TenantSiteService,
   write: TenantWriteService,
-): RouteApp<HttpContext> {
+): AnyElysia {
   /**
    * 六个 `SIMPLE_LIST` 别名。
    *
@@ -131,14 +131,14 @@ export function tenantRouteApp(
     let configured = app
     for (const alias of SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ request }) => {
-        // 鉴权由 `defineRouteApp` 织的切面在进处理器之前完成（这里不再手写兜底）。
+        // 鉴权由 `createRoutePlugin` 织的切面在进处理器之前完成（这里不再手写兜底）。
         return read.findSimpleList(tenantConditionsOf(searchParamsOf(request)))
       }, { detail: crudDetailOf(TENANT_META, 'SIMPLE_LIST') })
     }
     return configured
   }
 
-  return defineRouteApp<HttpContext>(
+  return createRoutePlugin<HttpContext>(
     TENANT_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -203,10 +203,10 @@ export function tenantRouteApp(
 }
 
 /** `/system/tenant-package` 的读侧 + 写侧（Excel 不存在：两端契约的 `excel` 都是 `null`）。 */
-export function tenantPackageRouteApp(
+export function tenantPackageHttpPlugin(
   read: TenantPackageReadService,
   write: TenantPackageWriteService,
-): RouteApp<HttpContext> {
+): AnyElysia {
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
     for (const alias of SIMPLE_LIST_ALIASES) {
@@ -217,7 +217,7 @@ export function tenantPackageRouteApp(
     return configured
   }
 
-  return defineRouteApp<HttpContext>(
+  return createRoutePlugin<HttpContext>(
     TENANT_PACKAGE_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)

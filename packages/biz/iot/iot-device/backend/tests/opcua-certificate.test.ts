@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ApiController, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import { FileStorageService } from '@zjarlin/system-file-ui/backend'
@@ -210,7 +210,7 @@ function credentialService(secret: string | undefined): {
 
 const ROUTE_KEY = '/iot/opcua/certificates'
 
-const specsOf = (app: RouteApp) => app.routes
+const specsOf = (app: HttpPlugin) => app.routes
 
 describe('端点注册契约', () => {
   test('/upload 注册在 /iot/opcua/certificates 下，且声明了 rawBody', () => {

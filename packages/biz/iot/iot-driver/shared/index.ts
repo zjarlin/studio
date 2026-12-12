@@ -172,3 +172,9 @@ export {
   type RuntimeDriverVO,
   type RuntimeDriverWriteBody
 } from './runtime-driver.ts'
+
+// 通用 JSON 接入表单 schema：Controller 与页面都从这里取，不跨包 import backend。
+export { genericSchemas } from './generic-schema.ts'
+
+// 设备域 Controller 使用的驱动能力端口与预览请求类型。
+export { DriverHostPort, type DriverPreviewBody, type DriverPreviewMode } from './driver-host-port.ts'

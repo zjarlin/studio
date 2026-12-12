@@ -10,7 +10,7 @@ import {
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { defineRouteApp, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type {
   ConfigCondition,
   FoundationApi,
@@ -153,11 +153,11 @@ function writeEndpoints(
  * 真 JVM 上 `GET /infra/config/export-excel` 匿名也是 `404|404` —— 那条路径根本
  * 不存在。补一条「注册但未实现」会让它从 404 变成 401，等于凭空造了一个端点。
  */
-export function dictDataRouteApp(
+export function dictDataHttpPlugin(
   foundation: FoundationApi,
   write: FoundationWriteApi,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(DICT_DATA_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(DICT_DATA_ROUTE_KEY, (app) =>
     writeEndpoints(
       installSimpleListAliases(
         app
@@ -195,11 +195,11 @@ export function dictDataRouteApp(
 }
 
 /** `/system/dict-type` 的旧协议路由（读侧带一个 `jdbc2enum-options`）。 */
-export function dictTypeRouteApp(
+export function dictTypeHttpPlugin(
   foundation: FoundationApi,
   write: FoundationWriteApi,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(DICT_TYPE_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(DICT_TYPE_ROUTE_KEY, (app) =>
     writeEndpoints(
       installSimpleListAliases(
         app
@@ -241,11 +241,11 @@ export function dictTypeRouteApp(
  * 这个模块的删除是**物理**删除（`infra_config` 没有 `deleted` 列），由写服务按
  * 模型元数据分派，路由层看不出来也不该看出来。
  */
-export function configRouteApp(
+export function configHttpPlugin(
   foundation: FoundationApi,
   write: FoundationWriteApi,
-): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(CONFIG_ROUTE_KEY, (app) =>
+): AnyElysia {
+  return createRoutePlugin<HttpContext>(CONFIG_ROUTE_KEY, (app) =>
     writeEndpoints(
       installConfigSimpleListAliases(
         app
@@ -284,7 +284,7 @@ export function configRouteApp(
  * （`legacySingleParameter` 在 `?pageNo=2&pageNo=1` 时抛 400，182 逐条实测），
  * 而 Elysia 的 query 对象在重复键时给的是数组、`?a` 与 `?a=` 都给空串 ——
  * 部分语义相同但拿不到「出现了几次」。`request.url` 里的原始串是唯一无损来源，
- * 且 `defineRouteApp` 已保证它未被重新编码。
+ * 且 `createRoutePlugin` 已保证它未被重新编码。
  */
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams

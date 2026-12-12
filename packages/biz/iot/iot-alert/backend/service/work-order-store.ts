@@ -8,7 +8,7 @@
  * 本期不做转派、重开、指派人选择；认领是乐观抢占，只有 OPEN 能被认领。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
+import { GRM_DB, namedResultOf, type Db } from '@zjarlin/tgm-ext/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import type { WorkOrder, WorkOrderPageQuery, WorkOrderPriority, WorkOrderState } from '../../shared/index.ts'
 import { ruleSql, type RuleBindings, type RuleSql } from '../rule-sql.ts'
@@ -77,15 +77,15 @@ export class WorkOrderStore {
       if (d.name === 'postgres') {
         const lb = d.bindings()
         const lockKey = JSON.stringify(['iot.work-order', tenantId, input.ruleCode, input.deviceId, input.actionId])
-        await session.query(
-          d.sql(`SELECT pg_advisory_xact_lock(hashtextextended(${lb.add(lockKey)},0))`),
+        await session.sql.rawSql(
+          `SELECT pg_advisory_xact_lock(hashtextextended(${lb.add(lockKey)},0))`,
           lb.bindings,
         )
       }
 
       // 活动态幂等检查：OPEN / CLAIMED 视为仍未处置。
       const eb = d.bindings()
-      const existing = await session.query<Row>(
+      const existing = namedResultOf<Row>(await session.sql.rawSql(
         d.sql(
           `SELECT ${d.idColumn('id', 'id')} FROM iot_rule_work_order `
           + `WHERE rule_code = ${eb.add(input.ruleCode)} `
@@ -96,14 +96,14 @@ export class WorkOrderStore {
           + `ORDER BY id DESC LIMIT 1`,
         ),
         eb.bindings,
-      )
+      ))
       const activeId = existing.rows[0]?.id
       if (activeId !== undefined && activeId !== null) {
         return { id: String(activeId), idempotent: true }
       }
 
       const ib = d.bindings()
-      const inserted = await session.query<{ readonly id: unknown }>(
+      const inserted = namedResultOf<{ readonly id: unknown }>(await session.sql.rawSql(
         d.sql(
           `INSERT INTO iot_rule_work_order(tenant_id, rule_code, rule_name, episode_id, action_id, `
           + `device_id, root_object_name, title, description, priority, state, created_at, updated_at) `
@@ -114,7 +114,7 @@ export class WorkOrderStore {
           + `RETURNING ${d.idColumn('id', 'id')}`,
         ),
         ib.bindings,
-      )
+      ))
       const newId = inserted.rows[0]?.id
       if (newId === undefined || newId === null) {
         throw businessError(WORK_ORDER_NOT_EXISTS, '工单创建未返回主键')

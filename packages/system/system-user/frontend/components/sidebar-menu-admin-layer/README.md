@@ -31,7 +31,7 @@
 
 ## 装配链路
 
-`frontend/layout-plugin.ts` 是唯一装配点，由宿主 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动发现，不需要
+`frontend/layout-plugin.ts` 是唯一装配点，由宿主真实注册模块（`ui/src/host/registrations.ts`）显式 import，不需要
 `App.vue` 手工传组件：
 
 ```ts

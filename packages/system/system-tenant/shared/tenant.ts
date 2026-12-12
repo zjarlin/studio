@@ -45,3 +45,23 @@ export abstract class TenantService {
   abstract deleteTenantList(ids: number[]): Promise<unknown>
   abstract exportTenant(params: TenantExportReqVO): Promise<Blob>
 }
+
+/**
+ * 租户表单模型 = 契约可写列 + 仅新增的管理员账号。
+ *
+ * `username` / `password` 不在 `system_tenant` 表里，它们是建租户端点额外的入参；
+ * 单独放在表单模型里，避免污染 `TenantVO` 的响应形状。
+ */
+export interface TenantFormModel {
+  id?: number
+  name: string
+  tenantPackageId?: number
+  contactName: string
+  contactMobile: string
+  accountCount?: number
+  expireTime?: string
+  websites: string[]
+  status: number
+  username?: string
+  password?: string
+}

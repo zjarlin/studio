@@ -246,7 +246,7 @@ describe('设备读侧的 `deviceStatus` 精确筛选', () => {
 /**
  * 控制器白名单：service 单测证明「读侧会用这个键」，这一条证明「HTTP 层没丢它」。
  *
- * `AssetRoutes` 的 `deviceRouteApp.handle()` 是适配器真正调用的入口。用替身读服务
+ * `AssetRoutes` 的 `deviceHttpPlugin.handle()` 是适配器真正调用的入口。用替身读服务
  * 只回答「收到了什么条件」，这样失败时能直接看到参数在控制器那一跳就消失了，
  * 而不是在几十行 SQL 之后才发现。
  */
@@ -283,7 +283,7 @@ describe('设备 page 的查询参数白名单', () => {
       principal: { userId: 1, userType: 0, tenantId: '2002', permissions: [], roles: [] },
       visitTenantId: '2002',
     }
-    await routes.deviceRouteApp.handle({
+    await routes.deviceHttpPlugin.handle({
       request,
       path: '/iot/device/page',
       query: new URL(request.url).searchParams,

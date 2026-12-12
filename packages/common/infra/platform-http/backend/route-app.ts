@@ -58,7 +58,7 @@ export const ROUTE_ERROR_MARK = "__zjarlinRouteError"
  *
  * 挂在 `Request` 上是被实测支持的：`app.handle()` **不复制** 请求对象
  * （`ctx.request === 传入的那个` 为 `true`，`Object.isExtensible` 也为 `true`），
- * 所以 `defineRouteApp` 用 `.derive()` 在这个符号上取值，处理器就能拿到主体。
+ * 所以 `defineHttpPlugin` 用 `.derive()` 在这个符号上取值，处理器就能拿到主体。
  */
 export const ROUTE_CONTEXT: unique symbol = Symbol.for("zjarlin.platform-http.route-context")
 
@@ -117,7 +117,7 @@ export const ROUTE_ERROR_HEADER = "x-zjarlin-route-error"
 /**
  * 「这个错误带业务码」的标记符号。
  *
- * 两件事都靠它：`defineRouteApp` 用它**认出**带业务码的错误（Elysia 的 `onError`
+ * 两件事都靠它：`defineHttpPlugin` 用它**认出**带业务码的错误（Elysia 的 `onError`
  * 里拿到的就是原始 JS 错误对象），适配器用它**重建**业务码错误。
  *
  * 不用「有没有 `code` 字段」判：第三方库的带 `code` 错误会被误伤
@@ -264,7 +264,7 @@ export interface RouteInput {
  * 3. **不绑定 Bun。** 只用 `app.handle(Request): Promise<Response>`，同一个 app
  *    既能挂 `Bun.serve`，也能被契约测试当内存处理器直接调用（不需要起端口）。
  */
-export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
+export interface HttpPlugin<Ctx extends RouteHttpContext = RouteHttpContext> {
   /**
    * 形状标记，供上层适配器用 `=== true` 判「这是 Elysia 路由」。
    *
@@ -279,7 +279,7 @@ export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
   /** 本模块真实注册过的全部 `(方法, 路径)`，路径已含前缀。 */
   readonly routes: readonly RouteSpec[]
   /**
-   * 「在路由表里、但**没有实现**」的那些端点（{@link defineRouteApp} 的第三个入参）。
+   * 「在路由表里、但**没有实现**」的那些端点（{@link defineHttpPlugin} 的第三个入参）。
    *
    * 为什么单独留一份而不是在 {@link routes} 的元素上打标记：多份用例对 `routes` 做
    * 逐字断言（`route-app.test.ts`、`system-post` / `system-area` / `system-auth` 的
@@ -289,7 +289,7 @@ export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
    * 是**能调的端点** —— 少读这一份，文档会把未实现的端点一起发布出去，接口库于是
    * 为它们各生成一张卡片，点「测试」得到 404，看起来像后端坏了。
    *
-   * 可选（`?`）：手写模块（用例里的假 `RouteApp`）没有这份清单，读的地方按空表处理。
+   * 可选（`?`）：手写模块（用例里的假 `HttpPlugin`）没有这份清单，读的地方按空表处理。
    */
   readonly reserved?: readonly RouteSpec[]
   /**
@@ -299,11 +299,11 @@ export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
    * 传这两个而不是让本层再切一次，是因为适配器已经算过一遍，再算一次就会有两份
    * 「前缀怎么切」的实现，而它们一定会漂移。
    */
-  handle(input: RouteAppRequest<Ctx>): Promise<unknown | typeof NOT_HANDLED>
+  handle(input: HttpPluginRequest<Ctx>): Promise<unknown | typeof NOT_HANDLED>
 }
 
 /**
- * 交给 {@link RouteApp.handle} 的一次请求。
+ * 交给 {@link HttpPlugin.handle} 的一次请求。
  *
  * `Ctx` 泛型只服务于一个目的：让**功能包**能把自己的完整身份载体类型（`HttpContext`）传进来，
  * 而不是被迫在路由层做类型断言，也不是这里再造一个「上下文」概念。
@@ -315,7 +315,7 @@ export interface RouteApp<Ctx extends RouteHttpContext = RouteHttpContext> {
  * `HttpContext` —— 若这里锁死成窄类型，每个功能包都得写一次 `as HttpContext`，
  * 那正是「用断言绕过类型检查、把错误推到运行时」的形态。
  */
-export interface RouteAppRequest<Ctx extends RouteHttpContext = RouteHttpContext> {
+export interface HttpPluginRequest<Ctx extends RouteHttpContext = RouteHttpContext> {
   readonly request: Request
   /** 去掉了 API 前缀的路径，例如 `/system/area/tree`。 */
   readonly path: string
@@ -415,8 +415,8 @@ const ELYSIA_OPTIONS = { aot: false } as const
  * 建一个功能包的路由。
  *
  * ```ts
- * export function areaRouteApp(area: AreaApi): RouteApp {
- *   return defineRouteApp("/system/area", (app) => app
+ * export function areaHttpPlugin(area: AreaApi): HttpPlugin {
+ *   return defineHttpPlugin("/system/area", (app) => app
  *     .get("/tree", ({ query }) => area.tree(query.keyword))
  *     .get("/get-by-ip", ({ query }) => area.nameByIp(query.ip)))
  * }
@@ -425,7 +425,7 @@ const ELYSIA_OPTIONS = { aot: false } as const
  * `configure` 收到的是**已带前缀**的实例：写路径时不重复写 `/system/area`，
  * 而 `app.routes` 拿到的是含前缀的完整路径，两边不会出现「一处带前缀一处不带」。
  */
-export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
+export function defineHttpPlugin<Ctx extends RouteHttpContext = RouteHttpContext>(
   routeKey: string,
   /**
    * 收到的是 `AnyElysia` 而不是 `Elysia<"", …>`。
@@ -447,13 +447,13 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
    * 于是外部能靠 401/404 的差别把「哪些端点还没迁」读出来 —— 这是原设计明令禁止的
    * （见 `system-api` 的 `LegacyRouteModule.routes` 注释）。
    *
-   * `defineRouteApp` 从 `app.routes` 反查实现，反查不到未实现的东西，
+   * `defineHttpPlugin` 从 `app.routes` 反查实现，反查不到未实现的东西，
    * 所以这类端点只能显式补。它不是「声明表」的复活：已实现的端点一律由代码推导，
    * 两边不会漂移；这里只列**确定没有实现**的那些，且每条都配一个用例证明
    * 它确实回 `NOT_HANDLED`（否则就变成「声明了但既没实现也没报错」）。
    */
   reserved?: readonly RouteSpec[],
-): RouteApp<Ctx> {
+): HttpPlugin<Ctx> {
   assertRouteKey(routeKey)
   /**
    * 路由实例。它比 `new Elysia(...)` 多一件事：**注册 handler 时把它包一层切面**
@@ -464,9 +464,9 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
    * handler 并返回它的原值（同步处理器仍然同步返回）。
    */
   // 默认装上「非匿名路由必须有主体」这条切面。它是**幂等**的：每个 Controller
-  // 建 RouteApp 时都会调一次，但同一个进程里只会有一条（按 id 判）。
+  // 建 HttpPlugin 时都会调一次，但同一个进程里只会有一条（按 id 判）。
   //
-  // 装在 `defineRouteApp` 里而不是宿主的启动代码里，是为了让「没有装配任何鉴权」
+  // 装在 `defineHttpPlugin` 里而不是宿主的启动代码里，是为了让「没有装配任何鉴权」
   // 这件事不再可能：这个包是唯一的 Elysia 创建点（Studio 约束），
   // 于是「这个包建出来的路由一定受保护」就成了结构性事实。
   installRouteAuthAspect()
@@ -496,14 +496,14 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
       /**
        * 把「适配器已经算好的两样东西」暴露给处理器。
        *
-       * `as: "global"`：`defineRouteApp` 之后再 `use()` 进来的子应用也要能拿到，
+       * `as: "global"`：`defineHttpPlugin` 之后再 `use()` 进来的子应用也要能拿到，
        * 而不是只有本实例直接注册的那几条。实测 `onAfterHandle` 等 hook 对
        * `use()` 进来的子应用生效，`derive` 同理。
        *
        * 取值来源是挂载在 `Request` 上的两个符号（见 {@link ROUTE_CONTEXT} /
        * {@link RAW_BODY}）。取不到时给 `null` / `""` 而不是抛错：功能包的用例
        * 会直接调 `handle`（不经过适配器）并自己传 `context`，那条路径上
-       * 由 {@link defineRouteApp} 在转发前挂好符号；真取不到说明装配缺陷，
+       * 由 {@link defineHttpPlugin} 在转发前挂好符号；真取不到说明装配缺陷，
        * 此时 `requirePrincipalOf` 会给 401，同样不会静默放行。
        */
       .derive({ as: "global" }, ({ request }) => ({
@@ -575,9 +575,9 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
   return {
     __routeApp: true,
     routeKey,
-    routes: mergeRoutes(routesOf(app), reserved ?? []),
+    routes: mergeRoutes(routeSpecsOf(app), reserved ?? []),
     reserved: reserved ?? [],
-    async handle({ request, path, query, context, originalMethod, clientIp }: RouteAppRequest<Ctx>) {
+    async handle({ request, path, query, context, originalMethod, clientIp }: HttpPluginRequest<Ctx>) {
       // 查询串**原样**转发，不重新序列化。
       //
       // 两步都不是省事：
@@ -613,7 +613,7 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
        * 流只能用一次：这里唯一一次 `arrayBuffer()` 之后，转发出去的是**新建**
        * 的 `Request`，它的 body 来自内存里的字节，不会与外层抢同一个流。
        */
-      // 同一 `routeKey` 下可以有多个 RouteApp（旧协议把不同子路径分给不同模块，
+      // 同一 `routeKey` 下可以有多个 HttpPlugin（旧协议把不同子路径分给不同模块，
       // 例如 `/iot/device` 同时挂着设备目录与装配工作台）。适配器按最长前缀
       // 逐个试，没命中的模块返回 NOT_HANDLED 再试下一个；读体函数会消耗
       // 原始 Request 的流，第二个模块于是读到空，带体的 PUT/POST 被误判成
@@ -736,7 +736,7 @@ export function defineRouteApp<Ctx extends RouteHttpContext = RouteHttpContext>(
  *
  * 每一个键都**只在有值时**才写进结果：多份用例对这个数组做逐字断言。
  */
-function routesOf(app: AnyElysia): readonly RouteSpec[] {
+export function routeSpecsOf(app: AnyElysia): readonly RouteSpec[] {
   const specs: RouteSpec[] = []
   for (const route of app.routes) {
     const method = String(route.method).toUpperCase()
@@ -855,7 +855,7 @@ function textOf(value: unknown): string | undefined {
  * 就只能在读完之后 —— 而读的那一刻转发已经发生了。所以这里用 `app.routes` 里的
  * 路径模板自己比一次。判据与 `system-api` 的 `pathMatches` 同形（`:name` 段通配、
  * 段数必须相等），**两边都是含 `routeKey` 的完整路径**：`app.routes[i].path` 带前缀，
- * `handle` 收到的 `path` 也带前缀（`RouteAppRequest.path` 的定义是「去掉 API 前缀」，
+ * `handle` 收到的 `path` 也带前缀（`HttpPluginRequest.path` 的定义是「去掉 API 前缀」，
  * 不是「去掉 routeKey」）。
  *
  * 段数严格相等这一条是必须的：`/content/:id` 不能吃掉 `/content/1/`（末段是空串，
@@ -865,7 +865,7 @@ function routeMatcher(
   app: AnyElysia,
   declared: (route: RouteSpec) => boolean,
 ): (method: string, path: string) => boolean {
-  const patterns = routesOf(app)
+  const patterns = routeSpecsOf(app)
     .filter(declared)
     .map((route) => ({ method: route.method, segments: route.path.split("/") }))
   if (patterns.length === 0) return () => false
@@ -1045,6 +1045,7 @@ export function assertRouteKey(routeKey: string): void {
 export function receiveJsonBody(
   raw: string,
   contentType: string | null,
+  parse: (text: string) => unknown = parseJsonPreservingIntegers,
 ): Readonly<Record<string, unknown>> {
   if (!isJsonContentType(contentType)) {
     throw bodyShapeError()
@@ -1054,7 +1055,7 @@ export function receiveJsonBody(
   }
   let value: unknown
   try {
-    value = parseJsonPreservingIntegers(raw)
+    value = parse(raw)
   } catch {
     throw bodyShapeError()
   }
@@ -1257,7 +1258,7 @@ function mergeRoutes(
  * 取已鉴权主体；没有就抛 401。
  *
  * 用在「路由层也要兜一次」的场景：适配器已经拦过，但功能包的用例会直接调
- * `RouteApp.handle`（不经过适配器），不能靠上游保证一定过了鉴权。
+ * `HttpPlugin.handle`（不经过适配器），不能靠上游保证一定过了鉴权。
  * 文案与 `system-api` 的 `LEGACY_INVALID_TOKEN_MESSAGE` 一致
  * （`未登录或令牌已失效`）：旧协议（Kotlin）与已发布的前端产物都逐字比对过它。
  *
@@ -1297,7 +1298,7 @@ export {
  * 把客户端的请求体**原字节**读出来（二进制端点用）。
  *
  * 这是**唯一**一次读到流的地方：文本通道不再自己 `request.text()`，而是由
- * {@link textOfBytes} 从这同一份字节解出（见 `defineRouteApp` 的 `handle()`）。
+ * {@link textOfBytes} 从这同一份字节解出（见 `defineHttpPlugin` 的 `handle()`）。
  * 两条通道同源之后，「同一 `routeKey` 下前一块读走了流、后一块读到空」那类
  * 装配顺序缺陷才不可能再出现。
  *
@@ -1416,7 +1417,7 @@ function forwardedRequest(
   carrier[RAW_BYTES] = bytes
   carrier[ROUTE_ORIGINAL_METHOD] = originalMethod
   // 客户端地址：只在**给了**的时候挂（`undefined` = 这条通道没接，见
-  // `RouteAppRequest.clientIp` 的说明）。显式 `null` 也挂，行为上等价于不挂，
+  // `HttpPluginRequest.clientIp` 的说明）。显式 `null` 也挂，行为上等价于不挂，
   // 但让「问了没有」与「没问」在调试时能分开看。
   if (clientIp !== undefined) {
     carrier[ROUTE_CLIENT_IP] = clientIp
@@ -1450,12 +1451,12 @@ function forwardedRequest(
  * ## 为什么是抽象类而不是 `interface`
  *
  * `@Single(Token)` 的 token 必须有**运行时值**：`interface` 在编译后被完全擦除，
- * `@Single(RouteApp)` 会直接抛 `ReferenceError: RouteApp is not defined`（实测）。
+ * `@Single(HttpPlugin)` 会直接抛 `ReferenceError: HttpPlugin is not defined`（实测）。
  * 抽象类既是类型又是值，还允许 `getAll()` 拿到「全部 Controller」这个目录。
  *
  * ## 为什么 Controller 自己持有 `routeApp` 而不是提供 `install()`
  *
- * Elysia 的 `defineRouteApp` 已经把「路由表从实现反查」这件事做掉了（`app.routes`），
+ * Elysia 的 `defineHttpPlugin` 已经把「路由表从实现反查」这件事做掉了（`app.routes`），
  * 再让 Controller 去碰 `new Elysia()` 就会把 Elysia 泄漏进每个功能包。
  * Controller 只声明「我的路由长这样」，装配、信封、404/405 判定留在适配器里 ——
  * 这与 Kotlin 侧 `Controller.install(route)` 里只写 `route { get { … } }` 是同一条边界。
@@ -1468,7 +1469,7 @@ function forwardedRequest(
  *    `Found unexpected missing metadata on type "X"`。
  * 2. **字段初始化器里不要立即读注入字段**：`super()` → 字段初始化 → 参数属性赋值，
  *    所以 `readonly x = this.service.foo()` 拿到的是 `undefined`。写在方法体或
- *    `defineRouteApp` 的 handler 闭包里（请求期求值）才是对的。
+ *    `defineHttpPlugin` 的 handler 闭包里（请求期求值）才是对的。
  * 3. **一个契约一个 token，不复用页面的 `XxxService`**：前端 HTTP 适配器也用
  *    `@Single(XxxService)`，后端实现再绑同一个 token 会让 `get()` 报
  *    `Ambiguous bindings`，而 `getAll()` 只是静默回两个（失败点离得很远）。
@@ -1486,7 +1487,7 @@ export abstract class ApiController {
   /**
    * 本 Controller 的完整路由。
    *
-   * 用 `defineRouteApp(this.routeKey, …)` 构造；端点表由 `app.routes` 反查，
+   * 用 `defineHttpPlugin(this.routeKey, …)` 构造；端点表由 `app.routes` 反查，
    * 不需要另写一份声明。
    *
    * ## 为什么允许 `undefined`
@@ -1498,11 +1499,11 @@ export abstract class ApiController {
    * 十六个 Controller 一起消失。
    *
    * 所以语义定成「本 Controller 这次不贡献路由」：`undefined` 由 {@link routeAppsOf}
-   * 过滤掉，其余 Controller 照常装载。**不要**用空 `defineRouteApp` 冒充「没挂」——
+   * 过滤掉，其余 Controller 照常装载。**不要**用空 `defineHttpPlugin` 冒充「没挂」——
    * 那会注册出一个空 routeKey，让 `matchRoute` 的前缀匹配把相邻路径吃掉。
    */
   /**
-   * 本 Controller 的单条路由（`defineRouteApp(this.routeKey, …)` 的产物）。
+   * 本 Controller 的单条路由（`defineHttpPlugin(this.routeKey, …)` 的产物）。
    *
    * ## 为什么必须是 `abstract` —— 不能是带初始值的字段，也不能是访问器
    *
@@ -1529,7 +1530,13 @@ export abstract class ApiController {
    * `override readonly routeApp = undefined`。这一行的代价换来的是「getter 一定生效」，
    * 权衡见上面的表。
    */
-  abstract readonly routeApp: RouteApp<RouteHttpContext> | undefined
+  /**
+   * 本 Controller 的路由插件。
+   *
+   * 新代码返回 `createRoutePlugin()` 的 Elysia 实例。`HttpPlugin` 只留给还没迁完的测试夹具；
+   * 生产宿主拒绝它。
+   */
+  abstract readonly routeApp: HttpPlugin<RouteHttpContext> | AnyElysia | undefined
 
   /**
    * 本 Controller 贡献的**全部**路由模块（多基址）。
@@ -1537,7 +1544,7 @@ export abstract class ApiController {
    * ## 为什么需要它，而不是「一个基址一个 Controller 类」
    *
    * {@link routeKey} 是**单值**的，于是「一个能力横跨 18 个基址」在旧形状下只能
-   * 写成 18 个薄壳类 —— 每个类一行 `this.routeApp = routes.xxxRouteApp`，没有任何
+   * 写成 18 个薄壳类 —— 每个类一行 `this.routeApp = routes.xxxHttpPlugin`，没有任何
    * 逻辑，只为了让 `routeKey` 说得通。`system-message` 的四条基址、`iot-assembly`
    * 的四条基址都吃过这个形态；到「契约驱动的通用 CRUD」要覆盖 18 个基址时，
    * 18 个壳类就成了纯粹的噪音，而且每加一个模块就要加一个类 + 改一次 `CONTROLLERS`。
@@ -1555,7 +1562,7 @@ export abstract class ApiController {
    * 仍然是**端点**粒度（`METHOD path`），不是基址。基址共享是合法的，见
    * {@link routeAppsOf} 里的实测记录；多个 Controller 声明同一个端点在装配时抛错。
    */
-  readonly routeApps?: readonly RouteApp<RouteHttpContext>[]
+  readonly routeApps?: readonly (HttpPlugin<RouteHttpContext> | AnyElysia)[]
 
   /**
    * 未实现但必须在路由表里的端点（Excel 导入导出这类）。
@@ -1588,18 +1595,20 @@ export abstract class ApiController {
  *    而 `getAll()` 的顺序取决于模块求值顺序（打包器可以改）。基址共享则是**合法**
  *    的（见下面 `routeAppsOf` 里的实测记录）。
  */
-export function routeAppsOf(controllers: Iterable<ApiController>): readonly RouteApp[] {
+export type MountedRouteModule = HttpPlugin<RouteHttpContext> | AnyElysia
+
+export function routeAppsOf(controllers: Iterable<ApiController>): readonly MountedRouteModule[] {
   /** routeKey → 已认领该基址的 Controller（用于报错文案）。 */
   const owners = new Map<string, ApiController>()
   /** `METHOD path` → 认领它的 Controller。**这才是真正的冲突判据**。 */
   const claimed = new Map<string, ApiController>()
-  const apps: RouteApp[] = []
+  const apps: MountedRouteModule[] = []
   for (const controller of controllers) {
     // 基址可以共享，**端点**不行。
     //
     // 迁移前这里按 routeKey 去重，理由是「两个 Controller 认领同一基址时，谁先生效
     // 取决于 getAll() 顺序」。但那条推理对**端点**成立，对**基址**并不成立：
-    // 适配器（`system-api` 的 LegacyHttpApplication）本来就是「同一前缀下多个模块
+    // 旧适配器本来就是「同一前缀下多个模块
     // 按最长前缀逐个试、谁返回 NOT_HANDLED 就试下一个」，而端点表由 `app.routes`
     // 反查 —— 两组端点互不重叠时顺序无关紧要。
     //
@@ -1613,10 +1622,10 @@ export function routeAppsOf(controllers: Iterable<ApiController>): readonly Rout
     // 单条 + 多条两种声明**并集**，`routeApp` 在前 —— 渐进改造时旧的那条仍然先装载，
     // 于是「改了一半」的 Controller 也有确定顺序。
     //
-    // 这里不接受「同一个 RouteApp 实例在同一个 Controller 里被声明两次」：那会让
+    // 这里不接受「同一个 HttpPlugin 实例在同一个 Controller 里被声明两次」：那会让
     // 下面的端点判据把它自己和自己撞上。`new Set` 按**实例身份**去重，正好表达
     // 「同一份路由不要装载两遍」。
-    const contributed: readonly RouteApp[] = controller.routeApps === undefined
+    const contributed: readonly MountedRouteModule[] = controller.routeApps === undefined
       ? (controller.routeApp === undefined ? [] : [controller.routeApp])
       : (controller.routeApp === undefined
         ? controller.routeApps

@@ -21,6 +21,12 @@ const route = useRoute()
 const isMobile = useIsMobile()
 // 装配彻底失败（自动重试也没救回来）：错误态 + 重试，不落到个人中心去挂一条告警条。
 const failed = computed(() => !menuAccessPending.value && Boolean(menuAssemblyError.value))
+/**
+ * 最小宿主：登录页由功能包贡献，路由表里没有 `/login` 时不要把人送去
+ * 一个不存在的地址，也不要把入口门永久停在骨架屏。这里渲染一条
+ * 「基础设施就绪」的静态说明；装回登录插件后自动恢复正常的登录/菜单流程。
+ */
+const hostOnly = computed(() => !router.hasRoute('login'))
 
 /**
  * 应用根入口。
@@ -40,6 +46,7 @@ watchEffect(() => {
     // 被硬拽回 `/home`（`afterEach` 里能看到 `push /iot/device` 紧跟着 `replace /home`）。
     // 以当前路由为准：不在 `/` 上就没有「进首页」这件事要做。
     if (route.name !== 'app-entry') return
+    if (hostOnly.value) return
     if (menuAccessPending.value || menuAssemblyError.value) return
     // 落点规则在 `entry-target.mjs`（纯函数，`node --test` 可钉）：窄屏且有移动首页时先看那一页，
     // 否则看授权菜单的首页，都没有就退到个人中心。
@@ -60,7 +67,10 @@ watchEffect(() => {
 </script>
 
 <template>
-    <section v-if="failed" class="error-page error-state" role="alert">
+    <section v-if="hostOnly" class="host-ready">
+        <ElResult icon="success" :title="t('app.hostReady')" :sub-title="t('app.hostReadyHint')" />
+    </section>
+    <section v-else-if="failed" class="error-page error-state" role="alert">
         <ElResult icon="warning" :title="menuAssemblyError" :sub-title="t('app.navigationFailedHint')">
             <template #extra>
                 <ElButton type="primary" @click="reload">{{ t('app.retryNavigation') }}</ElButton>

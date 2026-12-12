@@ -23,9 +23,9 @@
  * 一个用户可以用别人 id 的请求读别人的历史。
  */
 import {
-  defineRouteApp,
+  createRoutePlugin,
   receiveJsonBody,
-  type RouteApp,
+  type AnyElysia,
 } from '@zjarlin/platform-http/backend'
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
 import type { PreviewHistorySave } from '../shared/models.ts'
@@ -64,8 +64,8 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function filePreviewRouteApp(service: PreviewService): RouteApp<HttpContext> {
-  return defineRouteApp(ROUTE_KEY, (app) =>
+export function filePreviewHttpPlugin(service: PreviewService): AnyElysia {
+  return createRoutePlugin(ROUTE_KEY, (app) =>
     app
       .get('/formats', () => service.capabilities(), { detail: doc('列出支持的格式与内联上限') })
       .post(

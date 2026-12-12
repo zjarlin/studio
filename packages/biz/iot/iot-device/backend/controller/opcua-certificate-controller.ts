@@ -32,7 +32,7 @@
  * 前端 `ConnectionOptions.vue` 只取 `reference`（`path` 是旧后端的兼容回退）。
  */
 import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-wire/backend'
-import { ApiController, defineRouteApp, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -91,11 +91,11 @@ const KIND_ALIASES: Readonly<Record<string, keyof typeof CERTIFICATE_KINDS>> = {
 @Single(ApiController)
 export class OpcUaCertificateController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(OpcUaCredentialService) private readonly credentials: OpcUaCredentialService) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .post(
         '/upload',
         async ({ rawBytes, request }) => {

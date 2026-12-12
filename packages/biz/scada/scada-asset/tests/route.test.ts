@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Context } from '@deepseek-ai/cordis'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
-import { isPlatformError, principal } from '@zjarlin/platform-http-contract/shared'
+import { isPlatformError, platformError, principal } from '@zjarlin/platform-http-contract/shared'
+import { ROUTE_CONTEXT } from '@zjarlin/platform-http/backend'
 import { ScadaAssetController } from '../backend/index.ts'
 import {
   insertAsset,
@@ -46,6 +47,52 @@ afterEach(async () => {
 
 const TENANT = '2002'
 
+/**
+ * 包级路由测试仍按旧 `handle({ request, context })` 形态书写。
+ * 用 Elysia 的真实 `handle(Request)` 执行，再把官方响应还原成「业务值或平台错误」，
+ * 这样用例继续验证处理器行为，同时走当前生产路由实现。
+ */
+function legacyHandleAdapter(app: ScadaAssetController['routeApp']) {
+  return {
+    routes: app.routes,
+    async handle(input: {
+      readonly request: Request
+      readonly context?: unknown
+    }): Promise<unknown> {
+      ;(input.request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = input.context
+      const response = await app.handle(input.request)
+      const text = await response.text()
+      if (!response.ok) {
+        let payload: Record<string, unknown> | null = null
+        try {
+          const parsed: unknown = text === '' ? null : JSON.parse(text)
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            payload = parsed as Record<string, unknown>
+          }
+        } catch {
+          // 原生 404 等响应可能是纯文本；下面统一按状态码分类。
+        }
+        const message = typeof payload?.message === 'string'
+          ? payload.message
+          : typeof payload?.msg === 'string' ? payload.msg : text
+        const kind = typeof payload?.kind === 'string'
+          ? payload.kind
+          : response.status === 401 ? 'authentication'
+            : response.status === 403 ? 'authorization'
+              : response.status === 404 ? 'notFound'
+                : response.status >= 500 ? 'internal' : 'validation'
+        throw platformError(kind as never, message)
+      }
+      if (text === '') return null
+      try {
+        return JSON.parse(text)
+      } catch {
+        return text
+      }
+    },
+  }
+}
+
 /** 一条夹具连接 + 真正由容器装配出来的 Controller。 */
 async function harness(): Promise<{
   readonly db: Db
@@ -56,13 +103,15 @@ async function harness(): Promise<{
   const root = new Context()
   await root.plugin(InversifyBackend)
   root.di.bindInstance(GRM_DB, database.db)
-  return { db: database.db, controller: root.di.get(ScadaAssetController) }
+  const controller = root.di.get(ScadaAssetController)
+  Object.defineProperty(controller, 'routeApp', { value: legacyHandleAdapter(controller.routeApp) })
+  return { db: database.db, controller }
 }
 
 /**
  * 发一条路由请求。
  *
- * `path` 必须带 `routeKey`（`/iot/scada-asset/...`）：`RouteAppRequest.path` 的口径是
+ * `path` 必须带 `routeKey`（`/iot/scada-asset/...`）：`HttpPluginRequest.path` 的口径是
  * 「去掉 API 前缀之后的完整路径」，与 `app.routes[i].path` 同形。少写前缀的症状是
  * 每条请求都落进 `NOT_HANDLED`（看起来像「路由没注册」）。
  */
@@ -551,7 +600,7 @@ describe('GET /symbols：图元目录读侧', () => {
 /**
  * 一条带请求体的路由请求（`PUT /symbols` 与两条 `POST`）。
  *
- * 体走真实的 `Request` 流：`defineRouteApp().handle()` 会自己
+ * 体走真实的 `Request` 流：`defineHttpPlugin().handle()` 会自己
  * `readRawBody(request)` 之后再挂到符号上，所以这里**不必**手工挂 `RAW_BODY`
  * —— 手工挂反而绕过了被测的那一段（「原文怎么来」）。
  *

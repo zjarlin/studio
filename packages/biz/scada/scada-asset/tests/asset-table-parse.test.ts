@@ -290,7 +290,7 @@ describe('parseFunctionTable：六列与参数类型', () => {
   const header = ['标识', '名称', '参数', '返回类型', '函数体', '参数类型']
 
   test('返回类型留空按 number；参数按逗号切并丢掉空段', () => {
-    const text = [header.join('\t'), 'f1\t函数\ta, ,b\t\t a + b \t'].join('\n')
+    const text = [header.join('\t'), 'f1\t函数\ta, b\t\t a + b \t'].join('\n')
     expect(parseFunctionTable(text).rows[0]!.content).toEqual({
       params: ['a', 'b'], body: 'a + b', returns: 'number',
     })

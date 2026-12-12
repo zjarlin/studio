@@ -1,7 +1,7 @@
 /**
  * `IotHomeStatsController` 的唯一端点：`GET /iot/home/statusCount`。
  *
- * 走真实 `RouteApp.handle()`，服务用只记录租户的替身。这里证明三件事：
+ * 走真实 `HttpPlugin.handle()`，服务用只记录租户的替身。这里证明三件事：
  * 路径与 Kotlin `getMapping("/statusCount")` 逐字一致、路由只认 GET 与访问租户、
  * 文档元数据不会回落到 operationId。设备状态的聚合口径与真库行为由
  * `stats-service.test.ts` 的 SQLite 用例证明。

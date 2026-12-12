@@ -6,12 +6,12 @@
  * [Response] [GET] /admin-api/system/dept/list
  * ```
  *
- * 装在 {@link defineRouteApp} 里，所以「一个功能包写路由就自动有日志」是结构性事实，
+ * 装在 {@link createRoutePlugin} 里，所以「一个功能包写路由就自动有日志」是结构性事实，
  * 不需要每个 Controller 记得包一层。
  *
  * ## 为什么不用 `mapResponse`（截图那种写法在这里不生效）
  *
- * 截图用的是 `.mapResponse('global', …)`。本仓的 `defineRouteApp` 固定 `aot: false`
+ * 截图用的是 `.mapResponse('global', …)`。本仓的 `createRoutePlugin` 固定 `aot: false`
  * （见 `route-app.ts` 的 `ELYSIA_OPTIONS` 注释）。实测（bun 1.4.2 / elysia 1.4.32）：
  *
  * | 钩子 | `aot: false` 下的行为 |
@@ -32,7 +32,7 @@
  * | 处理器抛错 / 校验失败 / 请求体坏 | `onError` |
  * | 路由没命中（本模块不认这条路径） | **不记**，交回适配器由真正处理它的模块记 |
  *
- * 最后一条不是遗漏：同一 `routeKey` 下可能挂着多个 `RouteApp`（`/iot/device` 同时有
+ * 最后一条不是遗漏：同一 `routeKey` 下可能挂着多个 `Elysia 插件`（`/iot/device` 同时有
  * 资产目录与装配工作台），适配器逐个试、谁返回 `NOT_HANDLED` 就试下一个。若在这里记
  * 「没命中」，一条请求会产出两三条日志而只有一条是真的。实测路径不匹配时 Elysia 在
  * 进入 `beforeHandle` **之前**就 404 了，所以本模块天然不会记到别人头上。
@@ -101,9 +101,9 @@ const DISABLED_SINK: RequestLogSink = {
 /**
  * 进程级出口。
  *
- * 为什么是进程级而不是 `defineRouteApp` 的入参：`RouteApp` 在**容器注入**那一刻就
+ * 为什么是进程级而不是 `createRoutePlugin` 的入参：`Elysia 插件` 在**容器注入**那一刻就
  * 建好了（`@Single(ApiController)` 的 eager 单例），而宿主的配置（`LOG_LEVEL`）
- * 要到插件阶段才解析完 —— 那时所有 RouteApp 早已注册完毕。按「注册时传快照」实现，
+ * 要到插件阶段才解析完 —— 那时所有 Elysia 插件 早已注册完毕。按「注册时传快照」实现，
  * 症状是**日志永远不打**且没有任何报错。
  *
  * 与 `installRouteAuthAspect()` 同一条取舍：进程级表 + 调用期读取。
@@ -135,32 +135,39 @@ export function resetRequestLog(): void {
 
 /** 这条路由的静态事实，注册期就知道，放进闭包比每次请求反推更省也更准。 */
 export interface RouteLogOptions {
-  /** 路由模块键（`/system/dept`），来自 `defineRouteApp`。 */
+  /** 路由模块键（`/system/dept`），来自 `createRoutePlugin`。 */
   readonly routeKey: string
 }
 
 /**
- * 把访问日志的三个钩子装到 `defineRouteApp` 建的那个实例上。
+ * 把访问日志的三个钩子装到 `createRoutePlugin` 建的那个实例上。
  *
  * 调用点**必须在**平台的 `onError` / `onAfterHandle` 之前（理由见文件头）。
- * 这里的三个钩子都是 `as: 'global'`：`configure` 里再 `use()` 进来的子应用也要覆盖。
+ * 三个钩子都是**本实例作用域**（Elysia 的默认 local），不是 `as: 'global'`。
+ *
+ * 官方组合把几十个功能包插件 `.use()` 到同一个 App 上之后，`as:'global'` 的钩子
+ * 会跨插件生效：每个包都装一份同名 `logRequestHook`，Elysia 按钩子名去重，
+ * 最后只剩**一个包**的 `options.routeKey` —— 实测 `/system/auth/login` 的日志
+ * 被打成 `routeKey: '/iot/driver'`，而路由本身完全正确。local 钩子只覆盖本实例
+ * 注册的路由，`routeKey` 与命中的插件一致；功能包都是在本实例上直接写
+ * `.get()/.post()`，没有再 `use()` 子应用。
  */
 export function installRouteLog(instance: AnyElysia, options: RouteLogOptions): void {
   /** 请求开始时刻。用 `WeakMap` 而不是往 `ctx` 上加字段：`ctx` 是 Elysia 的，不该被污染。 */
   const startedAt = new WeakMap<Request, number>()
   instance
-    .onBeforeHandle({ as: "global" }, function logRequestHook(ctx) {
+    .onBeforeHandle(function logRequestHook(ctx) {
       if (!currentSink.enabled) return
       const view = ctx as unknown as LogContext
       startedAt.set(view.request, performance.now())
       currentSink.log(requestEntryOf(view, options))
     })
-    .onAfterHandle({ as: "global" }, function logResponseHook(ctx) {
+    .onAfterHandle(function logResponseHook(ctx) {
       if (!currentSink.enabled) return
       const view = ctx as unknown as LogContext
       currentSink.log(responseEntryOf(view, options, startedAt.get(view.request)))
     })
-    .onError({ as: "global" }, function logErrorHook(ctx) {
+    .onError(function logErrorHook(ctx) {
       if (!currentSink.enabled) return
       const view = ctx as unknown as LogContext
       // 「本模块不认这条路径」不是一次失败，而是「请交给下一个模块」。
@@ -366,7 +373,7 @@ function valueKindOf(value: unknown): string {
  * ## 为什么这一层必须自己记
  *
  * 上面三条钩子挂在 Elysia 实例上，而下面这些请求在**进 Elysia 之前**就被
- * `LegacyHttpApplication` 拒了：
+ * `官方 Elysia App` 拒了：
  *
  * | 情况 | 谁拒的 | 进 Elysia 了吗 |
  * | --- | --- | --- |

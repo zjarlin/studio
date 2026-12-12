@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, defineRouteApp, receiveObjectBody, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PluginRegistryService } from '../service/plugin-registry-service.ts'
 import { pluginRegistryChangeOf, pluginRegistryIdOf } from '../model/plugin-registry-model.ts'
@@ -14,7 +14,7 @@ const ROUTE_KEY = '/system/runtime-plugin'
  */
 const RUNTIME_PLUGIN_DOC_TAG = '插件注册表'
 
-/** 一条端点的文档字段，直接喂给 `defineRouteApp` 的 `{ detail }`。 */
+/** 一条端点的文档字段，直接喂给 `createRoutePlugin` 的 `{ detail }`。 */
 interface PluginRegistryRouteDetail {
   readonly summary: string
   readonly tags: string[]
@@ -29,15 +29,15 @@ function docOf(summary: string): PluginRegistryRouteDetail {
 @Single(ApiController)
 export class PluginRegistryController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(PluginRegistryService) private readonly service: PluginRegistryService) {
     super()
     this.routeApp = this.defineRoutes()
   }
 
-  private defineRoutes(): RouteApp<HttpContext> {
-    return defineRouteApp<HttpContext>(ROUTE_KEY, (app) => app
+  private defineRoutes(): AnyElysia {
+    return createRoutePlugin<HttpContext>(ROUTE_KEY, (app) => app
       .get('', async ({ context }) => {
         this.authorize(context)
         const rows = await this.service.list()

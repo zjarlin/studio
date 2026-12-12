@@ -26,7 +26,7 @@ export { faultAlarmStatistics, processFaultAlarm } from './service/fault-alarm-o
 export { IotFaultAlarmRecord } from './model/alarm-model.ts'
 export type { FaultAlarmStatisticsView } from './model/alarm-model.ts'
 // 告警实时通道：宿主 WS 插件构造 Hub、订阅事件总线；规则包在告警落库后 emit。
-export { AlarmSocketHub } from './service/alarm-socket-hub.ts'
+export { ALARM_SOCKET_HUB_FACTORY, AlarmSocketHub, AlarmSocketHubFactory } from './service/alarm-socket-hub.ts'
 export type {
   AlarmEvent,
   AlarmSocketConnection,
@@ -54,7 +54,7 @@ export type { NotifyEvent } from './service/notify-resolve-service.ts'
 // bindInstance 替换绑定：消费者在 GRM_DB 绑定那一刻就被容器提前实例化并冻住了旧引用，
 // 晚替换绑定不会重新注入（见 `notify-channel-sender.ts` 的 delegate 注释）。
 // 顺带把告警域的 SQL 方言适配导出去，宿主发送器写发送记录时与平台同口径。
-export { DefaultNotifyChannelSender } from './service/notify-channel-sender.ts'
+export { DefaultNotifyChannelSender, DEFAULT_NOTIFY_CHANNEL_SENDER } from './service/notify-channel-sender.ts'
 export type { NotifyChannelSender, SendResult } from './service/notify-channel-sender.ts'
 export type { DeliveryPlan } from './service/delivery-repository.ts'
 export { alertSql } from './sql.ts'
@@ -63,7 +63,7 @@ export type { AlertBindings, AlertSql } from './sql.ts'
 // 注入 `GRM_DB` + `NOTIFY_SOCKET_PORT`），宿主只做
 // `DefaultNotifyChannelSender.setDelegate(root.di.get(RuntimeNotifyChannelSender))`；
 // HostServer 建好 AlarmSocketHub 后对同一个 holder `setHub()` 回填。
-export { RuntimeNotifyChannelSender } from './service/runtime-notify-channel-sender.ts'
+export { RuntimeNotifyChannelSender, RUNTIME_NOTIFY_CHANNEL_SENDER } from './service/runtime-notify-channel-sender.ts'
 export { NOTIFY_SOCKET_PORT, NotifySocketPort } from './service/notify-socket-port.ts'
 export type { NotifySocketTarget } from './service/notify-socket-port.ts'
 

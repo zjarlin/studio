@@ -28,6 +28,6 @@ export {
   type DatabaseRuntimeOptions,
   type DatabaseStartupFacts,
 } from './deployment-runtime.ts'
-export { databaseConnectionRouteApp } from './route.ts'
+export { databaseConnectionHttpPlugin } from './route.ts'
 export { DatabaseConnectionController } from './database-connection-controller.ts'
 export { CONTROLLERS } from './controllers.ts'

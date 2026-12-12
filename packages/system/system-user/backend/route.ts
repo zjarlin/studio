@@ -18,7 +18,7 @@ import {
 
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { defineRouteApp, queryFirst, queryText, receiveJsonBody, receiveObjectBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, queryFirst, queryText, receiveJsonBody, receiveObjectBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
@@ -62,7 +62,7 @@ import { normalizeApplication, type UserPreferenceService } from './preference-s
  * 所以可以各自实现、互不知道对方。**不要**为了「省一个模块」把它们并在一个
  * `routeKey` 下：那样任一侧的 `NOT_HANDLED` 都会落到另一侧的兜底上。
  */
-export function deptRouteApp(
+export function deptHttpPlugin(
   read: DeptReadService,
   write: DeptTreeWriteService,
   /**
@@ -72,7 +72,7 @@ export function deptRouteApp(
    * `DepartmentServiceImpl` 里手写的树操作，两者的钩子与次序都不同。
    */
   crud?: DeptWriteService,
-): RouteApp<HttpContext> {
+): AnyElysia {
   /**
    * 六个别名共用一份实现。
    *
@@ -91,7 +91,7 @@ export function deptRouteApp(
     return configured
   }
 
-  return defineRouteApp<HttpContext>(
+  return createRoutePlugin<HttpContext>(
     DEPT_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -132,7 +132,7 @@ export function deptRouteApp(
         //
         // 鉴权在解析请求体**之前**（182 实测：无令牌打 `POST` 带坏 JSON 回 401
         // 而不是 400，否则错误文案会泄露「这个端点存在」）。这条次序现在由
-        // `defineRouteApp` 织的鉴权切面保证，不靠处理器里手写一句。
+        // `createRoutePlugin` 织的鉴权切面保证，不靠处理器里手写一句。
         .post('/list-by-condition', ({ context, rawBody }) => {
           return read.findListByCondition(deptConditionBody(rawBody), tenantOf(context))
         }, { detail: crudDetailOf(DEPT_META, 'LIST_BY_CONDITION') })
@@ -200,7 +200,7 @@ const DEPT_META: LegacyCrudMetadata = { displayName: '部门', tag: '部门' }
  */
 function requireCrudWrite(crud: DeptWriteService | undefined): DeptWriteService {
   if (crud === undefined) {
-    throw new Error('部门通用 CRUD 写侧未装配：请在 deptRouteApp 传入 DeptWriteService')
+    throw new Error('部门通用 CRUD 写侧未装配：请在 deptHttpPlugin 传入 DeptWriteService')
   }
   return crud
 }
@@ -208,7 +208,7 @@ function requireCrudWrite(crud: DeptWriteService | undefined): DeptWriteService 
 /**
  * `SIMPLE_LIST_PATHS` 的六个别名，**相对** `DEPT_ROUTE_KEY`。
  *
- * 改成相对路径是本轮 `new Elysia()` 改造的直接结果：`defineRouteApp` 建实例时
+ * 改成相对路径是本轮 `new Elysia()` 改造的直接结果：`createRoutePlugin` 建实例时
  * 已经带了 `prefix: routeKey`，注册用相对路径、`app.routes` 反查出来是绝对路径。
  *
  * 旧实现是手写模块，`handle` 拿到的是**绝对** path，所以必须自己把别名拼成绝对
@@ -232,7 +232,7 @@ const DEFAULT_PAGE_SIZE = 10
  * 「出现了几次」在它上面只能靠 `Array.isArray` 间接推断，且 `?a` 与 `?a=` 都给空串，
  * 分不出「键存在但值为空」与「键不存在」这两条在旧协议里结果不同的形状。
  *
- * `request.url` 里的原始串是唯一无损来源，`defineRouteApp` 已保证它未被重新编码。
+ * `request.url` 里的原始串是唯一无损来源，`createRoutePlugin` 已保证它未被重新编码。
  */
 function searchParamsOf(request: Request): URLSearchParams {
   return new URL(request.url).searchParams
@@ -462,7 +462,7 @@ function deptConditionBody(rawBody: string): Readonly<Record<string, unknown>> {
  * 也必须先被 401 挡住；若让 `handle` 自己先返回 `NOT_HANDLED`，适配器只能看到
  * 「没命中」，于是匿名探测靠 401/404 的差别就能把端点表读出来。
  */
-export function roleRouteApp(
+export function roleHttpPlugin(
   read: RoleReadService,
   write: RoleWriteService,
   /**
@@ -471,12 +471,12 @@ export function roleRouteApp(
    * 可选形参只为**单元用例**（只测读侧/写侧端点形状时不必造真库与契约）。
    * 容器里它由 `RoleController` 注入（`@inject(RoleExcelService)`），没有
    * 「缺一个」的正当情形 —— 缺省时三条路由**仍在表里**，调用即抛，见
-   * {@link requireExcel}。与 `deptRouteApp(crud?)` 同一手法。
+   * {@link requireExcel}。与 `deptHttpPlugin(crud?)` 同一手法。
    */
   excel?: RoleExcelService,
-): RouteApp<HttpContext> {
+): AnyElysia {
   /**
-   * 六个 `SIMPLE_LIST` 别名，**相对**路径（`defineRouteApp` 已带前缀）。
+   * 六个 `SIMPLE_LIST` 别名，**相对**路径（`createRoutePlugin` 已带前缀）。
    *
    * 其中 `list-by-condition` 是 **GET** 版，与下面那个 POST 同路径不同方法 ——
    * 两者在 Elysia 里是两条独立路由（按 `(方法, 完整路径)` 登记），不存在
@@ -487,7 +487,7 @@ export function roleRouteApp(
     let configured = app
     for (const alias of ROLE_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ request, context }) => {
-        // 鉴权由 `defineRouteApp` 织的切面在进处理器之前完成（这里不再手写兜底）。
+        // 鉴权由 `createRoutePlugin` 织的切面在进处理器之前完成（这里不再手写兜底）。
         // 租户仍从处理器上下文取：它是「这次请求看哪个租户」，不是登录态。
         return read.findSimpleList(roleConditionsOf(searchParamsOf(request)), tenantOf(context))
       }, { detail: crudDetailOf(ROLE_META, 'SIMPLE_LIST') })
@@ -495,7 +495,7 @@ export function roleRouteApp(
     return configured
   }
 
-  return defineRouteApp<HttpContext>(
+  return createRoutePlugin<HttpContext>(
     ROLE_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -619,7 +619,7 @@ export const ROLE_EXCEL_ROUTE_SPECS: readonly LegacyRouteSpec[] = crudRouteSpecs
 /** Excel 服务实例；缺省是**装配事故**，不是「这条端点不存在」。 */
 function requireExcel(excel: RoleExcelService | undefined): RoleExcelService {
   if (excel === undefined) {
-    throw new Error('角色 Excel 能力未装配：请在 roleRouteApp 传入 RoleExcelService')
+    throw new Error('角色 Excel 能力未装配：请在 roleHttpPlugin 传入 RoleExcelService')
   }
   return excel
 }
@@ -774,17 +774,17 @@ const MENU_SIMPLE_LIST_ALIASES: readonly string[] = ['/simple-list', '/list-all-
  *
  * ## 写侧的服务是可选参数
  *
- * 与 `deptRouteApp` 同一个理由：功能包的 `route.test.ts` 只测读侧与目录元数据的
+ * 与 `deptHttpPlugin` 同一个理由：功能包的 `route.test.ts` 只测读侧与目录元数据的
  * 路由形状，不必为了「构造得出实例」去造一个真库。缺省时那十条路由**仍然存在**
  * （`app.routes` 反查得到），只是调用即抛 —— 那比「路由悄悄消失」好：后者会让
  * 匿名探测靠 404/401 的差别把端点表读出来。
  */
-export function menuRouteApp(
+export function menuHttpPlugin(
   read: MenuReadService,
   catalog: MenuCatalogApi,
   write?: MenuWriteService,
   treeWrite?: MenuTreeWriteService,
-): RouteApp<HttpContext> {
+): AnyElysia {
   /** 两个 `SIMPLE_LIST` 别名共用一份实现（Kotlin 两处都是 `findSimpleList()`）。 */
   const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
     let configured = app
@@ -795,7 +795,7 @@ export function menuRouteApp(
     return configured
   }
 
-  return defineRouteApp<HttpContext>(
+  return createRoutePlugin<HttpContext>(
     MENU_ROUTE_KEY,
     (app) =>
       installSimpleListAliases(app)
@@ -901,31 +901,14 @@ export function menuRouteApp(
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
         }, { detail: crudDetailOf(MENU_META, 'DELETE_LIST') }),
-    /**
-     * **没有预留项**：菜单的十二条端点全部真实注册了。
-     *
-     * 三处「看起来该有却没有」的路径在 JVM 上本来就缺席，180+ 次探针逐方法确认过：
-     *
-     * | 路径 | JVM | 为什么 |
-     * | --- | --- | --- |
-     * | `GET /system/menu/list-all` | **404** | 菜单没有这个别名 |
-     * | `GET /system/menu/list-simple` | **404** | 同上 |
-     * | `GET /system/menu/list-by-condition` | **405** | 只有 `POST`；`GET` 落到静态节点上但没有 method 叶子 |
-     *
-     * 前两行「没有注册就没有路径」自然成立；第三行的 405 不需要预留也能出来 ——
-     * `POST /list-by-condition` 已注册，适配器的 `matchRoute` 在方法不匹配时只要
-     * 发现有一条**静态**路径匹配就抛 `MethodNotAllowed`（`legacy-app.ts` 那一节）。
-     * 早先那条 `{ method: 'POST', path: … }` 预留现在反而会撞上
-     * `mergeRoutes` 的「已实现不能再列进 reserved」当场抛错 —— 那正是它要挡的。
-     */
-    [],
+    // 十二条端点都已注册。官方 Elysia 不再接收预留表；没注册的方法走原生 404。
   )
 }
 
-/** 菜单通用 CRUD 写侧实例；缺省时调用即抛（见 {@link menuRouteApp} 的文件头说明）。 */
+/** 菜单通用 CRUD 写侧实例；缺省时调用即抛（见 {@link menuHttpPlugin} 的文件头说明）。 */
 function requireMenuCrudWrite(write: MenuWriteService | undefined): MenuWriteService {
   if (write === undefined) {
-    throw new Error('菜单通用 CRUD 写侧未装配：请在 menuRouteApp 传入 MenuWriteService')
+    throw new Error('菜单通用 CRUD 写侧未装配：请在 menuHttpPlugin 传入 MenuWriteService')
   }
   return write
 }
@@ -933,7 +916,7 @@ function requireMenuCrudWrite(write: MenuWriteService | undefined): MenuWriteSer
 /** 树写侧服务实例；同上。 */
 function requireTreeWrite(treeWrite: MenuTreeWriteService | undefined): MenuTreeWriteService {
   if (treeWrite === undefined) {
-    throw new Error('菜单树写侧未装配：请在 menuRouteApp 传入 MenuTreeWriteService')
+    throw new Error('菜单树写侧未装配：请在 menuHttpPlugin 传入 MenuTreeWriteService')
   }
   return treeWrite
 }
@@ -1107,14 +1090,14 @@ function menuListQueryOf(query: URLSearchParams): { name: string | null } {
  * （`应用标识不能为空` / `设置必须是 JSON 对象`），不是协议层的
  * `JSON 格式非法` / `请求必须是 JSON 对象`。
  */
-export function userPreferenceRouteApp(preferences: UserPreferenceService): RouteApp<HttpContext> {
-  return defineRouteApp<HttpContext>(PREFERENCE_ROUTE_KEY, (app) =>
+export function userPreferenceHttpPlugin(preferences: UserPreferenceService): AnyElysia {
+  return createRoutePlugin<HttpContext>(PREFERENCE_ROUTE_KEY, (app) =>
     app
       .get('/get', ({ context, query }) =>
         preferences.load(context, normalizeApplication(queryText(query, 'application'))),
       { detail: { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag] } })
       .put('/update', ({ context, rawBody }) => {
-        // 这里**不再**手写鉴权：`defineRouteApp` 给每条非匿名路由织了鉴权切面
+        // 这里**不再**手写鉴权：`createRoutePlugin` 给每条非匿名路由织了鉴权切面
         // （`platform-http` 的 `route-auth.ts`），它在进处理器之前就抛 ——
         // 所以「鉴权先于读请求体」从「记得写的顺序」变成了结构性事实，
         // 匿名打这条（哪怕体是坏的）得到的是一句 401，探不出「这条端点读请求体」。

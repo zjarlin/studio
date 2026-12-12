@@ -8,17 +8,20 @@
   "exports": {
     ".": "./backend/index.ts",
     "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts",
     "./frontend": "./frontend/index.ts",
     "./frontend/vue": "./frontend/vue.ts",
     "./frontend/vue-app": "./frontend/vue-app.ts",
     "./resolver": "./resolver.ts",
-    "./container": "./container.ts"
+    "./container": "./container.ts",
+    "./di": "./shared/api.ts"
   },
   "files": [
     "package.json",
     "AGENTS.md",
     "README.md",
     "backend",
+    "shared",
     "container.ts",
     "frontend",
     "resolver.ts",

@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
-import { type RouteApp } from '@zjarlin/platform-http/backend'
+import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import type { FoundationWriteApi, FoundationWriteModelCode } from '../backend/index.ts'
 import {
-  configRouteApp,
-  dictDataRouteApp,
-  dictTypeRouteApp,
+  configHttpPlugin,
+  dictDataHttpPlugin,
+  dictTypeHttpPlugin,
   type ConfigCondition,
   type ConfigView,
   type DictDataPageQuery,
@@ -172,13 +172,13 @@ function recordingWrite(): { readonly write: FoundationWriteApi; readonly calls:
 const WRITE_STUB = recordingWrite().write
 
 function dataModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB) {
-  return dictDataRouteApp(api, write)
+  return dictDataHttpPlugin(api, write)
 }
 function typeModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB) {
-  return dictTypeRouteApp(api, write)
+  return dictTypeHttpPlugin(api, write)
 }
 function configModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB) {
-  return configRouteApp(api, write)
+  return configHttpPlugin(api, write)
 }
 
 /** 不带请求体的 `GET`；`query` 用原始串拼接，便于构造重复键与空值。 */
@@ -186,7 +186,7 @@ function configModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB
 const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
 async function get(
-  app: RouteApp,
+  app: HttpPlugin,
   path: string,
   query = '',
 ): Promise<unknown> {
@@ -194,7 +194,7 @@ async function get(
     request: new Request(`http://route.test/admin-api${path}${query}`),
     path,
     query: new URLSearchParams(query),
-    // 这里必须给**有主体**的上下文：`defineRouteApp` 自动装上了「非匿名路由需要主体」
+    // 这里必须给**有主体**的上下文：`defineHttpPlugin` 自动装上了「非匿名路由需要主体」
     // 的鉴权切面。以前这里是 `{}` 而全部端点 200，说明这一族路由对匿名请求是放行的。
     //
     // 本包要证明的是「参数形状与委托关系」，与「谁被允许调用」无关，所以给一个登录主体。
@@ -203,7 +203,7 @@ async function get(
 }
 
 async function call(
-  app: RouteApp,
+  app: HttpPlugin,
   path: string,
   init: { readonly method?: string; readonly body?: string; readonly query?: string },
 ): Promise<unknown> {
@@ -218,7 +218,7 @@ async function call(
  * （`g4.py` 前两组）。所以这一层要能把 `contentType` 传成 `null`。
  */
 async function rawCall(
-  app: RouteApp,
+  app: HttpPlugin,
   path: string,
   method: string,
   contentType: string | null,

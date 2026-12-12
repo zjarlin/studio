@@ -117,8 +117,8 @@
             destroy-on-close>
             <el-alert v-if="metadataError" :title="metadataError" type="error" :closable="false" show-icon />
             <!--
-                与「元数据管理」页同一份编辑器：表单 + 字段表格 + 高级 JSON。
-                以前这里三个 tab（表格列 / 查询条件 / JSON）只能改显示名与 `search`，
+                与「元数据管理」页同一份编辑器：基础信息 / 字段定义 / 高级 JSON 三个页签。
+                此前那版三个 tab（表格列 / 查询条件 / JSON）只能改显示名与 `search`，
                 必填、存储类型、权限点都改不到 —— 用户只能在 JSON tab 里手改。
             -->
             <MetadataEditor v-if="metadataDialogVisible" v-model="metadataText" :code="resource" code-locked
@@ -182,7 +182,7 @@ import { avueDefaultSortOf, avueLongDictionaries, createController, initialState
 import { messages } from './messages.ts'
 import { exampleValuesOf, isAlarmTemplateParams, templateParamsOf, testSendOf } from './template-test.mjs'
 import { isTagColumn, tagViewOf } from './tag-display.mjs'
-import { getDictOptions } from '@zjarlin/system-dict-ui/dict'
+import { getDictOptions } from '@zjarlin/ui-ports/host/dict'
 import { requireRequestClient } from './transport.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'

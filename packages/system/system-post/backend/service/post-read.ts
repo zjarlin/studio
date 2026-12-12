@@ -61,7 +61,7 @@ import {
 // 行形状与分页形状是**模型**（与 Kotlin `generated/entity` 同职责）：读写两侧共用，
 // 所以住在 `model/`，服务只负责「怎么查出这些行」。
 import type { PostPage, PostView } from '../model/post-model.ts'
-import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 
 /**
  * 岗位**读写两侧**共用的连接表面。
@@ -208,7 +208,11 @@ export type PostConditions = ParameterConditions
  * 后端实现若也绑那个抽象类，`get()` 会报 `Ambiguous bindings`，而 `getAll()`
  * 只是静默返回两个 —— 失败点离得很远。两个契约不共用 token。
  */
-@Single()
+/** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
+export const POST_READ_SERVICE: ServiceToken<PostReadService> =
+  Symbol.for('zjarlin.system-post.post-read') as ServiceToken<PostReadService>
+
+@Single(POST_READ_SERVICE)
 export class PostReadService {
   constructor(@inject(GRM_DB) private readonly db: PostDbConnection) {}
 

@@ -1,3 +1,4 @@
+import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { isPlatformError, platformError } from '@zjarlin/platform-http-contract/shared'
 import {
   LEGACY_INVALID_TOKEN_MESSAGE,
@@ -48,5 +49,17 @@ export function createRequestContextResolver(
         throw error
       }
     },
+  }
+}
+
+
+/** 请求上下文解析器工厂；适配器选项的构造归认证包。 */
+export const REQUEST_CONTEXT_RESOLVER_FACTORY: ServiceToken<RequestContextResolverFactory> =
+  Symbol.for('zjarlin.system-auth.request-context-resolver-factory') as ServiceToken<RequestContextResolverFactory>
+
+@Single(REQUEST_CONTEXT_RESOLVER_FACTORY)
+export class RequestContextResolverFactory {
+  create(tokens: Pick<JwtTokenService, 'verifyAccess'>): SystemRequestContextResolver {
+    return createRequestContextResolver(tokens)
   }
 }

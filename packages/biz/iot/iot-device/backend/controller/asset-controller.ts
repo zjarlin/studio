@@ -60,7 +60,7 @@
  * 会把 `rawResponse` / `rawBody` 覆盖掉，症状是文件字节被多套一层信封、上传体不被转发。
  * 四组分栏统一叫「物联网资产」（理由见 {@link PRODUCT_META}）。
  */
-import { ApiController, defineRouteApp, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
@@ -188,10 +188,10 @@ const CATALOG_DETAIL = {
 /** 四组基址共用的「路由 + Controller」装配。 */
 @Single()
 export class AssetRoutes {
-  readonly productRouteApp: RouteApp<HttpContext>
-  readonly deviceRouteApp: RouteApp<HttpContext>
-  readonly productCategoryRouteApp: RouteApp<HttpContext>
-  readonly deviceCategoryRouteApp: RouteApp<HttpContext>
+  readonly productHttpPlugin: AnyElysia
+  readonly deviceHttpPlugin: AnyElysia
+  readonly productCategoryHttpPlugin: AnyElysia
+  readonly deviceCategoryHttpPlugin: AnyElysia
 
   constructor(
     @inject(GrmAssetReadService) private readonly read: GrmAssetReadService,
@@ -199,18 +199,18 @@ export class AssetRoutes {
     @inject(AssetExcelService) private readonly excel: AssetExcelService,
     @inject(DeviceTopologyService) private readonly topology: DeviceTopologyService,
   ) {
-    this.productRouteApp = this.defineProductRoutes()
-    this.deviceRouteApp = this.defineDeviceRoutes()
-    this.productCategoryRouteApp = this.defineCategoryRoutes('product')
-    this.deviceCategoryRouteApp = this.defineCategoryRoutes('device')
+    this.productHttpPlugin = this.defineProductRoutes()
+    this.deviceHttpPlugin = this.defineDeviceRoutes()
+    this.productCategoryHttpPlugin = this.defineCategoryRoutes('product')
+    this.deviceCategoryHttpPlugin = this.defineCategoryRoutes('device')
   }
 
-  private defineProductRoutes(): RouteApp<HttpContext> {
+  private defineProductRoutes(): AnyElysia {
     // 六个别名与 `page` 是同一件事的不同入口（旧 Avue 页面用 `/list`、选择器用
     // `/list-all-simple`），所以六条**共用同一份**文档字段：逐条新建对象会让接口库
     // 里出现六张叫法不同的同一张卡片，也在循环里白造五次。
     const simpleListDetail = crudDetailOf(PRODUCT_META, 'SIMPLE_LIST')
-    return defineRouteApp<HttpContext>(PRODUCT_ROUTE_KEY, (initial: AnyElysia) => {
+    return createRoutePlugin<HttpContext>(PRODUCT_ROUTE_KEY, (initial: AnyElysia) => {
       let app = initial
         // `page` 的判据顺序就是 Kotlin 的逐行顺序：`pageNo` → `pageSize` → 条件。
         // **不要**内联进调用：`?pageSize=2147483648` 在 JVM 上回
@@ -303,10 +303,10 @@ export class AssetRoutes {
     })
   }
 
-  private defineDeviceRoutes(): RouteApp<HttpContext> {
+  private defineDeviceRoutes(): AnyElysia {
     // 同 `defineProductRoutes`：六个别名一份文档字段。
     const simpleListDetail = crudDetailOf(DEVICE_META, 'SIMPLE_LIST')
-    return defineRouteApp<HttpContext>(DEVICE_ROUTE_KEY, (initial: AnyElysia) => {
+    return createRoutePlugin<HttpContext>(DEVICE_ROUTE_KEY, (initial: AnyElysia) => {
       let app = initial
         .get('/page', ({ request, context }) => {
           const query = searchParamsOf(request)
@@ -429,14 +429,14 @@ export class AssetRoutes {
     })
   }
 
-  private defineCategoryRoutes(kind: 'product' | 'device'): RouteApp<HttpContext> {
+  private defineCategoryRoutes(kind: 'product' | 'device'): AnyElysia {
     const routeKey = kind === 'product' ? PRODUCT_CATEGORY_ROUTE_KEY : DEVICE_CATEGORY_ROUTE_KEY
     // 两条分类链逐字相同，只有「哪个模型」不同 —— 文档元数据同理，按 `kind` 取一次
     // 就在整条链上复用，不要在每处 `crudDetailOf` 里再选一遍（那十七处一旦漏一处，
     // 症状是「设备分类」的那张卡片标题写着「产品分类」，而不是编译失败）。
     const metadata = categoryMeta(kind)
     const simpleListDetail = crudDetailOf(metadata, 'SIMPLE_LIST')
-    return defineRouteApp<HttpContext>(routeKey, (initial: AnyElysia) => {
+    return createRoutePlugin<HttpContext>(routeKey, (initial: AnyElysia) => {
       let app = initial
         .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
@@ -497,40 +497,40 @@ export class AssetRoutes {
 @Single(ApiController)
 export class ProductController extends ApiController {
   readonly routeKey = PRODUCT_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
   constructor(@inject(AssetRoutes) routes: AssetRoutes) {
     super()
-    this.routeApp = routes.productRouteApp
+    this.routeApp = routes.productHttpPlugin
   }
 }
 
 @Single(ApiController)
 export class DeviceController extends ApiController {
   readonly routeKey = DEVICE_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
   constructor(@inject(AssetRoutes) routes: AssetRoutes) {
     super()
-    this.routeApp = routes.deviceRouteApp
+    this.routeApp = routes.deviceHttpPlugin
   }
 }
 
 @Single(ApiController)
 export class ProductCategoryController extends ApiController {
   readonly routeKey = PRODUCT_CATEGORY_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
   constructor(@inject(AssetRoutes) routes: AssetRoutes) {
     super()
-    this.routeApp = routes.productCategoryRouteApp
+    this.routeApp = routes.productCategoryHttpPlugin
   }
 }
 
 @Single(ApiController)
 export class DeviceCategoryController extends ApiController {
   readonly routeKey = DEVICE_CATEGORY_ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
   constructor(@inject(AssetRoutes) routes: AssetRoutes) {
     super()
-    this.routeApp = routes.deviceCategoryRouteApp
+    this.routeApp = routes.deviceCategoryHttpPlugin
   }
 }
 
