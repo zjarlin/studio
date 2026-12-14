@@ -10,12 +10,9 @@
     </el-table-column>
     <el-table-column :label="t('iotAssembly.property')" min-width="210">
       <template #default="{ row }">
-        <strong>{{ affordance(row.sample.key)?.title || row.sample.key }}</strong>
+        <strong>{{ titleOf(row.sample.key) }}</strong>
         <div
-          v-if="
-            affordance(row.sample.key)?.title &&
-            affordance(row.sample.key)?.title !== row.sample.key
-          "
+          v-if="titleOf(row.sample.key) !== row.sample.key"
           class="sample-key"
         >
           {{ row.sample.key }}
@@ -31,7 +28,7 @@
           </el-tag>
         </el-tooltip>
         <span v-if="row.sample.value != null" class="sample-unit">
-          {{ affordance(row.sample.key)?.schema.unit }}
+          {{ unitOf(row.sample.key) }}
         </span>
       </template>
     </el-table-column>
@@ -80,6 +77,16 @@ const props = defineProps<{
 const { t, te, locale } = useI18n()
 const affordance = (key: string) =>
   props.context.affordances.value.find((item) => item.kind === 'PROPERTY' && item.key === key)
+/**
+ * 行标签：先查物模型能力，再查计算点位。
+ *
+ * 计算点是「用已有测点算出来的新测点」，它有自己的名称/单位，但**不写进物模型**
+ * （物模型描述的是设备实际具备的属性，计算点没有寄存器地址）。只查 affordance 会
+ * 让实时表把 `actualTemp` 这种键直接当名称显示，与配置页写的「实际温度」对不上。
+ */
+const computedPoint = (key: string) => props.context.computedPoint(key)
+const titleOf = (key: string) => affordance(key)?.title || computedPoint(key)?.title || key
+const unitOf = (key: string) => affordance(key)?.schema.unit || computedPoint(key)?.unit || ''
 const qualityLabel = (quality: string) =>
   te(`iotAssembly.qualities.${quality}`) ? t(`iotAssembly.qualities.${quality}`) : quality
 // 点位绑定里声明的字典（内联 valueMap 或引用系统 dictType）。
