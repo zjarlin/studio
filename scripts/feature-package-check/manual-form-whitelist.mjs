@@ -60,6 +60,13 @@ const CORE_WHITELIST = Object.freeze({
     '连接选项：键值对集合，不是固定字段表。',
   'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionWizard.vue':
     '连接向导：多步 + 上一步结果决定下一步字段。',
+  // 不会「跟着契约变」的那一半是公式：字段是固定的（名称/键/类型/单位/精度/窗口），
+  // 但核心录入是一棵可嵌套的表达式树（测点引用 + 四则 + 函数），一个字段一个控件的
+  // MetadataForm 表达不了「左子表达式 / 右子表达式」这种递归结构。等低代码契约长出
+  // 「树形字段」再回收这条。另外它也没有实体契约：定义存在 `iot_computed_point`，
+  // 不是元数据驱动的业务实体。
+  'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/computed/ComputedPoints.vue':
+    '计算点位：核心录入是可嵌套的表达式树（递归组件 ExpressionEditor），MetadataForm 无法表达树形字段。',
   'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ProtocolParameterPanel.vue':
     '协议参数面板：字段由协议能力描述符驱动，运行期才知道有哪些。',
   'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/SshTunnelPanel.vue':

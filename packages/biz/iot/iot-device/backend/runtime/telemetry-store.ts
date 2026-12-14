@@ -18,6 +18,7 @@ import type { Db, OrmSession } from '@zjarlin/tgm-ext/backend'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { currentTimestamp } from '@zjarlin/system-api/backend'
 import type { AssemblyView, PropertySample } from '../../shared/assembly.ts'
+import type { ComputedPointState } from '../../shared/computed-point.ts'
 import {
   boolOf,
   deviceStatusOf,
@@ -508,6 +509,86 @@ export class RuntimeTelemetryStore {
       }
     }
     return outcome.accepted
+  }
+
+  /**
+   * 写入一批**计算点**样本与它们的状态。
+   *
+   * 为什么与 `append()` 分开而不是加一个参数：
+   *
+   * - 计算点的节奏由自己的循环决定（默认 5 秒一轮），与每条连接的轮询周期无关；
+   * - 计算样本**不参与**连接健康判定：它没有连接，把它的质量混进
+   *   `iot_connection_collection_state` 会让一条断了线的连接看起来是 DEGRADED
+   *   而不是 ERROR，现场排查方向会被带偏；
+   * - 计算点的状态（积分累计、窗口基线）必须和样本**同一个事务**，否则进程在两次
+   *   写之间崩溃会让累计值比历史曲线少一段或多一段。
+   *
+   * 守卫与 `append()` 同口径（revision + enabled + 未归档）：装配改版后旧任务的
+   * 计算结果不能再写进新版本。返回 false 表示调用方应当结束这条任务。
+   *
+   * 历史仍走压缩缓冲，精度取定义上的 `historyPrecision`：累计类点位每秒一个点，
+   * 不压缩的话一天就是几万行。
+   */
+  async appendDerived(
+    view: AssemblyView,
+    samples: readonly PropertySample[],
+    states: readonly ComputedPointState[],
+    precisions: ReadonlyMap<string, number | null>,
+    nowMillis: number = Date.now(),
+  ): Promise<boolean> {
+    if (samples.length === 0 && states.length === 0) return true
+    // 与 `append()` 同一条取舍：压缩是有状态的，必须在事务之前推进，
+    // 否则回滚不会退回缓冲，数据没写进去但点已经被「吃掉」了。
+    const retained = samples.flatMap((sample) =>
+      this.historyBuffer.accept(`${view.nodeId}:${sample.key}`, sample, precisions.get(sample.key) ?? null))
+
+    const outcome = await this.db.transaction(async (session): Promise<boolean> => {
+      const current = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(this.sql(
+        `SELECT CAST(n.tenant_id AS TEXT) AS tenant_id `
+        + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
+        + `WHERE CAST(s.owner_id AS TEXT) = ? AND CAST(s.revision AS TEXT) = ? `
+        + `AND s.enabled = ? AND n.archived = ?`
+        + (this.isSqlite ? '' : ' FOR UPDATE OF s, n'),
+      ), [view.nodeId, view.revision, this.bool(true), this.bool(false)]))
+      if (current.rows.length === 0) return false
+
+      const now = this.timeValue(nowMillis)
+      if (retained.length > 0 && !this.isSqlite) {
+        namedResultOf(await session.sql.rawSql(this.sql('SELECT iot_ensure_aggregate_partition(?)'), [now]))
+      }
+      await this.insertHistory(session, view, retained, now)
+      await this.insertLatest(session, view, samples, now)
+      await this.upsertComputedStates(session, states, now)
+      return true
+    })
+    return outcome
+  }
+
+  /** 计算点运行状态的回写：一张行数等于「启用中的计算点」的小表，逐条 upsert。 */
+  private async upsertComputedStates(
+    session: OrmSession,
+    states: readonly ComputedPointState[],
+    now: string | number,
+  ): Promise<void> {
+    for (const state of states) {
+      namedResultOf(await session.sql.rawSql(this.sql(
+        `INSERT INTO iot_computed_state(point_id, accumulator, last_source_millis, window_start_millis, `
+        + `window_baseline, window_emitted_millis, updated_at) VALUES (?,?,?,?,?,?,?) `
+        + `ON CONFLICT(point_id) DO UPDATE SET accumulator = EXCLUDED.accumulator, `
+        + `last_source_millis = EXCLUDED.last_source_millis, `
+        + `window_start_millis = EXCLUDED.window_start_millis, `
+        + `window_baseline = EXCLUDED.window_baseline, `
+        + `window_emitted_millis = EXCLUDED.window_emitted_millis, updated_at = EXCLUDED.updated_at`,
+      ), [
+        this.id(state.pointId),
+        state.accumulator,
+        state.lastSourceMillis,
+        state.windowStartMillis,
+        state.windowBaseline === null ? null : JSON.stringify(state.windowBaseline),
+        state.windowEmittedMillis,
+        now,
+      ]))
+    }
   }
 
   /**

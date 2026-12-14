@@ -163,17 +163,21 @@ function nextKey(list: { key: string }[], base: string): string {
 }
 
 // AG Grid 按引用比较 rowData，增删必须整体替换数组才刷新。
+// 新行的焦点交给「名称」列：标识由名称派生、列本身只读，和物模型库保持同一套体验。
 function addProperty() {
     rows.value.properties = [...rows.value.properties, createPropertyRow(nextKey(rows.value.properties, 'property'))]
     commit()
+    propertyGrid.value?.focusTitleOfLastRow()
 }
 function addAction() {
     rows.value.actions = [...rows.value.actions, createActionRow(nextKey(rows.value.actions, 'action'))]
     commit()
+    actionGrid.value?.focusTitleOfLastRow()
 }
 function addEvent() {
     rows.value.events = [...rows.value.events, createEventRow(nextKey(rows.value.events, 'event'))]
     commit()
+    eventGrid.value?.focusTitleOfLastRow()
 }
 
 function moveSelected<T>(list: T[], row: T, delta: number) {

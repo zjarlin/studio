@@ -47,7 +47,7 @@ import 'ag-grid-community/styles/ag-theme-quartz.css'
 import { AgGridVue } from 'ag-grid-vue3'
 import type { ColDef, GridApi, RowSelectionOptions } from 'ag-grid-community'
 import './agGridSetup.ts'
-import { ref, toRaw, watch } from 'vue'
+import { nextTick, ref, toRaw, watch } from 'vue'
 import { Plus, Top, Bottom, Delete } from '@element-plus/icons-vue'
 
 const props = defineProps<{
@@ -116,7 +116,18 @@ defineExpose({
   /** 结束正在编辑的单元格；取值/校验前必须先提交 pending 输入。 */
   stopEditing: () => api.value?.stopEditing(),
   /** AG Grid 直接改写行对象，派生展示需显式刷新单元格。 */
-  refreshCells: () => api.value?.refreshCells({ force: true })
+  refreshCells: () => api.value?.refreshCells({ force: true }),
+  /**
+   * 新增行后把输入焦点落到该行的「名称」列。
+   * 标识列只读、由名称派生，用户要做的第一步就是填名称；自动聚焦避免出现
+   * 「加了一行却停在只读标识上、以为输入框坏了」的错觉。
+   */
+  focusTitleOfLastRow: () => {
+    void nextTick(() => {
+      const count = api.value?.getDisplayedRowCount() ?? 0
+      if (count > 0) api.value?.startEditingCell({ rowIndex: count - 1, colKey: 'title' })
+    })
+  }
 })
 </script>
 

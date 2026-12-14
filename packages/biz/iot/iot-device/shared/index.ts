@@ -194,3 +194,5 @@ export const ACQUISITION_TOKEN = Symbol.for(
 ) as ServiceToken<AcquisitionService>
 
 export * from './assembly.ts'
+export * from './computed-point.ts'
+export * from './computed-point-service.ts'

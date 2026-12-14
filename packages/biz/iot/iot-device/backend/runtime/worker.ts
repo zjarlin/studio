@@ -12,6 +12,8 @@ import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
 import type { RuntimeDriverSource } from '../../shared/runtime-driver.ts'
 import type { WorkerOptions } from '../../shared/worker-options.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
+import { ComputedPointRepository } from '../service/computed-point-repository.ts'
+import { ComputedPointService } from '../service/computed-point-service.ts'
 import type { DevicePreview } from '../service/telemetry-query-service.ts'
 import { CollectionWorker } from './collection-worker.ts'
 import { DevicePreviewService } from './device-preview-service.ts'
@@ -142,8 +144,13 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       refreshingDrivers = value
     })
     const activeDevices = devices = createDeviceClientRuntime(options.certificateStore)
+    // 计算点位：定义表 + 状态表的读写都在这两个组件里，与采集视图共用同一个 `Db`。
+    // 内嵌形态下 REST 用的 `ComputedPointService` 由容器给出，这里是独立进程形态，
+    // 直接按同一个 `views` 现造一份——两个实例操作的是同一批行，语义一致。
+    const computed = new ComputedPointService(views, new ComputedPointRepository(db))
     const collection = new CollectionWorker(views, store, activePlc, activeDevices, {
       tickIntervalMs: options.collectionTickMs,
+      computed,
     })
     const operations = new OperationWorker(views, store, activePlc, activeDevices, {
       batchSize: options.operationBatch,

@@ -18,6 +18,7 @@ import {
 } from './controller/asset-controller.ts'
 
 export { ComponentController } from './controller/component-controller.ts'
+export { ComputedPointController } from './controller/computed-point-controller.ts'
 export {
   CERTIFICATE_KINDS,
   MAX_CERTIFICATE_BYTES,
@@ -43,6 +44,7 @@ export { IotStatsController } from './controller/stats-controller.ts'
 export { IotHomeStatsController } from './controller/home-stats-controller.ts'
 
 import { ComponentController } from './controller/component-controller.ts'
+import { ComputedPointController } from './controller/computed-point-controller.ts'
 import { OpcUaCertificateController } from './controller/opcua-certificate-controller.ts'
 import {
   AssemblyDeviceController,
@@ -67,6 +69,7 @@ export const CONTROLLERS = [
   ProductCategoryController,
   DeviceCategoryController,
   ComponentController,
+  ComputedPointController,
   AssemblyDeviceController,
   AssemblyProductController,
   AssemblyOverviewController,
