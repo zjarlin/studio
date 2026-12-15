@@ -1,0 +1,54 @@
+# Std Studio Plugin SDK
+
+独立开发入口模板 `templates/start.ts` 随插件检入为 `scripts/start.ts`，安装前仅使用 Bun 和内置模块。插件在根 `package.json` 配置数字 `devPort`，`predev` 运行 `bun --no-install scripts/start.ts --prepare`，`dev` 运行 `bun --no-install scripts/start.ts`。安装与加载分进程执行，避免依赖尚未就绪时由全局缓存解析 Vite。模板不需要运行时访问 SDK 源码仓库。
+
+`http` 回调第二参数 `Principal` 来自底座会话，包含 `user`、`tenant` 和 `role`。旧底座可能不提供角色，插件对缺失或未知角色应拒绝授权。跨插件调用需透传会话身份，不能用客户端参数构造身份。
+
+SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`，与底座共享提交。发布前执行 `bun test tests`，然后在本目录运行 `bun publish --access public --registry https://registry.npmjs.org`；发布新版本时先递增 `package.json` 版本。只发布 SDK 的 `*.js`、`*.d.ts` 和 `README.md`，不发布插件和宿主源码。
+
+可选静态资源放入 `dist/assets/`，文件名主体仅允许 1 至 128 个 ASCII 字母、数字、下划线或连字符，扩展名可用 `svg`、`glb`、`png`、`webp`、`jpg`、`woff2`、`wasm`。前端用 `new URL('./assets/pump.glb', import.meta.url)` 获取当前版本的资源。全部文件最多 256 个，展开后总计不超过 96 MiB，压缩后不超过 32 MiB。插件停用后资源地址失效。
+
+根入口提供 `definePlugin` 和 `defineManifest`，`/frontend` 提供页面与插槽贡献，`/backend` 提供数据库和受鉴权的 HTTP 注册。使用的服务必须列入插件的 `inject`。插件与宿主同进程运行，只允许可信发布者。
+
+```js
+import { definePlugin, http } from '@zjarlin/plugin-sdk/backend'
+export default definePlugin({
+  name: 'std-plugin-example', inject: ['std:http'],
+  apply(ctx) { http(ctx, '/example', (_, principal) => Response.json({ tenant: principal.tenant })) }
+})
+```
+
+把每端打包成自包含的 `.mjs`，入口使用默认导出。制品目录的 `manifest.json` 示例：
+
+```json
+{"schemaVersion":1,"hostApi":1,"id":"std-plugin-example","name":"Example","version":"1.0.0","publisher":"example","entry":{"backend":"backend/index.mjs"},"requires":[],"optional":[]}
+```
+
+支持独立操作授权的后端插件可在清单声明 `"scopedOperator": true`。管理员可将该插件的全部 HTTP 操作权限授予指定租户的只读账号；处理器收到本次请求的有效 `principal.role`。不按 URL 前缀授权，不改变整个会话的基础角色。聚合其他插件数据的入口不得将本插件的操作权限当作其他插件的操作权限；未完成跨插件授权核对的聚合入口不要声明此字段。同进程插件必须来自可信来源。
+
+需要单独授权时，在有后端入口的清单中加入以下字段。已有整插件授权仍然有效；仅需确认告警的账号只分配 `alert-ack`，不要再授予整插件操作权限。
+
+```json
+{
+  "scopedOperator": true,
+  "scopedActions": [
+    { "code": "alert-ack", "name": "确认告警", "requests": ["POST /iot/alerts/acknowledge"] }
+  ]
+}
+```
+
+`scopedActions` 可省略，声明时为 1 至 64 项。操作码以小写字母开头，后续允许小写字母、数字和短横线，最长 64 位，插件内唯一；名称去除首尾空白后为 1 至 64 个字符。每项列出 1 至 128 个请求，方法限 `POST`、`PUT`、`PATCH`、`DELETE`，后接一个空格和精确路径，合计不超过 256 个字符。每段路径仅用英文字母、数字、下划线和短横线，不写 `/api/plugins` 前缀、查询串和通配符。一个方法与路径组合只能归属一个操作。
+
+`principal.actions` 是当前插件对只读账号生效的操作码列表，缺失时不推断授权。界面可以按权限控制按钮，但前端显隐不能替代服务端鉴权。后端仍须核对租户和资源权限，不要用同一请求通过不同参数分派权限不同的操作。
+
+在插件仓库执行 `bun run std-plugin-pack dist`，原子生成 `.stdplug` 并输出摘要。`requires` 为自动安装的强依赖；`optional` 只声明协作关系。SDK 本身用 `bun install --frozen-lockfile` 和 `bun run test` 验证。
+
+## 制作与部署
+
+在仓库根目录执行 `bun make`，生成 `<id>-<version>.stdplug`，然后运行 `bun run deploy`。Bun 1.4.5 将 `bun deploy` 保留为内置命令。修改已发布内容必须同时递增 package.json 和 manifest.json 的版本；本地允许重新制作，底座拒绝同版本不同摘要。
+
+在不提交的 .env 配置 STD_STUDIO_URL 和 STD_STUDIO_PASSWORD，或用环境变量注入。推荐 HTTPS，HTTP 只用于可信内网。SDK 用管理员会话向目标底座上传已经制作的文件并核对回执，不直接连接现场数据库。首次入库后在市场点击安装；已安装版本自动升级。离线交付同一份文件，强依赖的包也要随附。
+
+独立开发使用 STD_DEV_DATABASE_URL，支持 sqlite:.local/dev.sqlite（默认）或 postgresql://user:password@host:5432/dev。请使用隔离开发库。生产使用底座注入的 std:db，不读取开发库配置。私有 tgm-ext 运行包仅供开发宿主使用，不装入插件制品。
+
+插件 scripts.make 使用 bun run build && bun run std-plugin-pack dist --project；scripts.deploy 使用 bun run std-plugin-deploy。私有运行包由维护者执行 bun scripts/runtime.ts <tgm-ext 包目录> <输出文件.mjs> 构建，传入 /host 的 openDatabase(url, runtime)，不随公共 SDK 发布。

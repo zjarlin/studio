@@ -1,0 +1,48 @@
+{
+  "name": "@zjarlin/plugin-sdk",
+  "version": "0.1.5",
+  "type": "module",
+  "description": "Std Studio plugin contracts and offline package tooling",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitlab.lyokm.cn/zjarlin/code-studio.git",
+    "directory": "packages/plugin-foundation/std-plugin-sdk"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./frontend": {
+      "types": "./frontend.d.ts",
+      "import": "./frontend.js"
+    },
+    "./backend": {
+      "types": "./backend.d.ts",
+      "import": "./backend.js"
+    },
+    "./host": {
+      "types": "./host.d.ts",
+      "import": "./host.js"
+    }
+  },
+  "files": [
+    "*.js",
+    "*.d.ts",
+    "README.md"
+  ],
+  "bin": {
+    "std-plugin-pack": "pack.js",
+    "std-plugin-deploy": "deploy.js"
+  },
+  "dependencies": {
+    "fflate": "0.8.3"
+  },
+  "scripts": {
+    "test": "bun test tests"
+  }
+}

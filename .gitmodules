@@ -1,4 +1,0 @@
-[submodule "packages/common/plugin-sdk"]
-	path = packages/common/plugin-sdk
-	url = https://gitlab.lyokm.cn/zjarlin/std-plugin-sdk.git
-	branch = main
