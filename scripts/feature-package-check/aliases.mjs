@@ -6,7 +6,7 @@ export const DEFAULT_ALIASES = [
   ['@iot-driver/', 'studio/packages/biz/iot/iot-driver/frontend/'],
   ['@iot-data/', 'studio/packages/biz/iot/iot-data/frontend/'],
   ['@iot-device/', 'studio/packages/biz/iot/iot-device/frontend/'],
-  // 组态功能包：11 个能力包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
+  // 组态功能包：12 个能力包 + 素材包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
   ['@zjarlin/scada-evaluator/', 'studio/packages/biz/scada/scada-evaluator/'],
   ['@scada-kernel/', 'studio/packages/biz/scada/scada-kernel/frontend/'],
   ['@scada-host/', 'studio/packages/biz/scada/scada-host/frontend/'],

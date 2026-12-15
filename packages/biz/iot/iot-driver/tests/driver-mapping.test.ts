@@ -145,3 +145,51 @@ describe("connectionOptionsOf", () => {
     ).toThrow()
   })
 })
+
+describe("表计协议：协议名 + 传输选变体", () => {
+  test("DL/T 645 走串口服务器透传：归一成 -over-tcp 变体，表号参数不丢", () => {
+    const out = connectionOptionsOf({
+      ...base,
+      protocolCode: "dlt645",
+      driverId: "plc4x:dlt645",
+      connectionString: "dlt645:tcp://192.0.2.60:37120?meter-address=000000000001",
+    })
+    // 只按 protocolCode 归一 → `dlt645`（串口驱动），随后被「传输与驱动不一致」拒掉。
+    expect(out.driver).toBe("dlt645-over-tcp")
+    expect(out.host).toBe("192.0.2.60")
+    expect(out.port).toBe(37120)
+    expect(out.protocolParams?.["meter-address"]).toBe("000000000001")
+  })
+
+  test("DL/T 645 直连 485：`serial://` 落到串口变体，串口参数与表号并存", () => {
+    const out = connectionOptionsOf({
+      ...base,
+      protocolCode: "dlt645",
+      driverId: "plc4x:dlt645",
+      connectionString: "dlt645:serial:///dev/ttyS1?serial.baud-rate=2400&meter-address=000000000007",
+    })
+    expect(out.driver).toBe("dlt645")
+    expect(out.serialPath).toBe("/dev/ttyS1")
+    expect(out.baudRate).toBe(2400)
+    expect(out.protocolParams?.["meter-address"]).toBe("000000000007")
+  })
+
+  test("CJ/T 188：表类型按十六进制解析，默认取声明里的 0x10", () => {
+    const explicit = connectionOptionsOf({
+      ...base,
+      protocolCode: "cjt188",
+      driverId: "plc4x:cjt188",
+      connectionString: "cjt188:tcp://192.0.2.61:37121?meter-address=00000000000001&meter-type=16",
+    })
+    expect(explicit.driver).toBe("cjt188-over-tcp")
+    expect(explicit.protocolParams).toMatchObject({ "meter-type": 16 })
+
+    const fallback = connectionOptionsOf({
+      ...base,
+      protocolCode: "cjt188",
+      driverId: "plc4x:cjt188",
+      connectionString: "cjt188:tcp://192.0.2.61:37121",
+    })
+    expect(fallback.protocolParams?.["meter-type"]).toBe(0x10)
+  })
+})

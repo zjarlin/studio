@@ -39,7 +39,8 @@ import { defaultTreeProps, listToTree } from '@zjarlin/tree-kit/shared'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
 import type { PostVO } from '@zjarlin/system-post-ui/shared'
 import { PostService } from '@zjarlin/system-post-ui/shared'
-import type { UserFormModel, UserVO } from '@zjarlin/system-user-ui/shared'
+import type { UserVO } from '@zjarlin/system-user-ui/shared'
+import type { UserFormModel } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const dept = useService(DeptService)
 const user = useService(UserService)

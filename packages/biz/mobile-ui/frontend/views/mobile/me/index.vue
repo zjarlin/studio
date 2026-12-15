@@ -62,7 +62,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import type { MenuItem } from '../../../../shared/models.ts'
 import { useRouter } from 'vue-router'
 import MobileLogoutButton from '../../../MobileLogoutButton.vue'
 import {
@@ -72,6 +71,7 @@ import {
 } from '@zjarlin/navigation/router'
 import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
 import { accountState, loadProfile } from '@zjarlin/system-auth/account'
+import type { MenuItem } from './types.ts'
 
 const router = useRouter()
 

@@ -33,6 +33,7 @@
 import { businessError } from '@zjarlin/system-api/backend'
 import { allDrivers, builtinDriverDescriptors, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
 import { parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
+import { parseCommandAddress, parseIec104Connection, parseIoa } from '@zjarlin/iec104-ts/shared'
 import { parseNodeId } from '@zjarlin/opcua-ts/backend'
 import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
@@ -157,6 +158,13 @@ export function validateConnection(
     validateOpcUa(connection, plan)
     return
   }
+  if (isIec104(connection)) {
+    // 104 不经过 plc4x：它是订阅型（子站主动上送），连接串与点位地址都由
+    // `@zjarlin/iec104-ts/shared` 解析。放在 plc4x 分支之前，否则会被
+    // `NOT_IMPLEMENTED` 的旧口径报成「驱动未安装」。
+    validateIec104(connection, plan)
+    return
+  }
 
   // plc4x 家族：连接串本身要能被驱动解析（不建链），绑定到该连接的属性读写地址要能换算。
   let protocol: string
@@ -199,6 +207,50 @@ export function validateConnection(
         }
       } catch (error) {
         throw businessError(400, errorMessage(error))
+      }
+    }
+  }
+}
+
+const IEC104_DRIVER_IDS = new Set([
+  'iec-60870-5-104',
+  'plc4x:iec-60870-5-104',
+  'iec104',
+  'iec_60870_5_104',
+  'iec-104',
+])
+
+/** 这条连接是否归 104 客户端（三种 driverId 写法都认，见 `createIec104DeviceClient`）。 */
+function isIec104(connection: ConnectionConfiguration): boolean {
+  const driverId = String(connection.driverId ?? '').trim().toLowerCase()
+  const protocolCode = String(connection.protocolCode ?? '').trim().toLowerCase()
+  return IEC104_DRIVER_IDS.has(driverId) || IEC104_DRIVER_IDS.has(protocolCode)
+}
+
+/**
+ * 104 的离线检查：连接串（含 t1..t3、公共地址）、读地址的 IOA、写地址的命令类型。
+ *
+ * 与 JVM 同边界——不建链。读写分开判：读地址是 IOA（`3001` / `1/4001`），写地址
+ * 必须写清命令类型（`45/6001` 单点遥控、`46/6002` 双点遥控、`50/6101` 设定值、
+ * `103/0` 时钟同步）。把遥测地址直接填进写地址是最常见的一种错，放行只会让
+ * 运维以为「配了就能控」，真正下发时才失败。
+ */
+function validateIec104(connection: ConnectionConfiguration, plan: AssemblyPlan): void {
+  try {
+    // 只解析不建链：公共地址、k/w、t1..t3 在保存期就报错。
+    parseIec104Connection(connection.connectionString, connection.timeoutMillis)
+  } catch (error) {
+    throw businessError(400, errorMessage(error))
+  }
+  for (const point of propertiesOf(plan, connection)) {
+    for (const direction of ['read', 'write'] as const) {
+      const address = direction === 'read' ? point.readAddress : point.writeAddress
+      if (!hasText(address)) continue
+      try {
+        if (direction === 'write') parseCommandAddress(address)
+        else parseIoa(address)
+      } catch (error) {
+        throw businessError(400, `${point.key}：${errorMessage(error)}`)
       }
     }
   }

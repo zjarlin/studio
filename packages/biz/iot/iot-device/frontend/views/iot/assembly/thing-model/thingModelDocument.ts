@@ -16,10 +16,11 @@ export const thingModelDictExtension = 'x-dict-type'
 
 export const propertyTypes = ['', 'number', 'integer', 'string', 'boolean', 'object', 'array', 'null']
 
-/** EL 表格/网格的句柄：提交 pending 输入与刷新派生单元格。 */
+/** 物模型网格的句柄：提交 pending 输入、刷新派生单元格、把焦点交给新增行的名称列。 */
 export interface ThingModelGridHandle {
   stopEditing: () => void
   refreshCells: () => void
+  focusTitleOfLastRow: () => void
 }
 
 /** 下拉候选项：枚举列与字典列共用的最小形状。 */
@@ -402,10 +403,11 @@ export function validateThingModelRows(rows: ThingModelRows): string[] {
 }
 
 /**
- * 新增行：键留空，等名称填进来再派生（见 `keyForTitle`）。
+ * 新增行：`key` 留空，等名称填进来再派生（见 `keyForTitle`）。
  *
- * 不在这里给 `property` / `action` / `event` 这类占位键：占位键会随文档发布进库，
- * 而标识一旦落库就不可改，占位键等于永久错名。空键在发布校验里会被明确拦下。
+ * 编辑器会传 `property` / `action` / `event` 这类临时键，只用于「表格 ↔ JSON」往返时不丢行；
+ * 它不是给人看的：名称为空时表格显示「填写名称后自动生成」（见 `thingModelColumns.ts`），
+ * 发布校验也会拦下「有键无名」的残留（见 `validateThingModelRows`），不会作为标识落库。
  */
 export function createPropertyRow(key = ''): ThingPropertyRow {
   return { rid: nextRowId(), keyLocked: false, key, title: '', type: 'number', unit: '', readOnly: false, writeOnly: false, dictType: '', enumText: '', defaultText: '', hasDefault: false, minimum: '', maximum: '', description: '', extra: {} }

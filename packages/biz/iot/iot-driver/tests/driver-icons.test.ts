@@ -18,6 +18,13 @@ describe('驱动族与图标', () => {
   test('内置驱动按厂商归族，一个都不漏', () => {
     const expected: Record<string, string> = {
       'ge-srtp': 'ge',
+      // 表计与远动是内置驱动，不是「自定义」：645 / 188 各两个变体都要归到 meter，
+      // 104 归 power。缺规则时它们会落 custom，页面上被标成「自定义驱动」。
+      cjt188: 'meter',
+      'cjt188-over-tcp': 'meter',
+      dlt645: 'meter',
+      'dlt645-over-tcp': 'meter',
+      'iec-60870-5-104': 'power',
       'melsec-mc-ascii-tcp': 'melsec',
       'melsec-mc-ascii-udp': 'melsec',
       'melsec-mc-tcp': 'melsec',
@@ -45,11 +52,22 @@ describe('驱动族与图标', () => {
     expect(driverFamilyOf('mqtt-gateway').key).toBe('mqtt')
   })
 
+  test('表计族与远动族的短标注可读，且不复用「自定义」', () => {
+    expect(driverFamilyOf('dlt645').short).toBe('表计')
+    expect(driverFamilyOf('cjt188-over-tcp').short).toBe('表计')
+    expect(driverFamilyOf('iec-60870-5-104').short).toBe('IEC 104')
+    expect(driverFamilyOf('dlt645').short).not.toBe(driverFamilyOf('demo-runtime-verify').short)
+  })
+
   test('族顺序固定：自定义在最前，其余按厂商', () => {
     expect(driverFamilyRankOf('demo-runtime-verify')).toBe(0)
     expect(driverFamilyRankOf('modbus-tcp')).toBeLessThan(driverFamilyRankOf('siemens-s7'))
     expect(driverFamilyRankOf('siemens-s7')).toBeLessThan(driverFamilyRankOf('melsec-mc-tcp'))
-    expect(DRIVER_FAMILY_ORDER).toHaveLength(8)
+    // 表计与远动排在厂商族之后、订阅栈之前：追加在末尾不改变既有卡片的相对顺序。
+    expect(driverFamilyRankOf('ge-srtp')).toBeLessThan(driverFamilyRankOf('dlt645'))
+    expect(driverFamilyRankOf('dlt645')).toBeLessThan(driverFamilyRankOf('iec-60870-5-104'))
+    expect(driverFamilyRankOf('iec-60870-5-104')).toBeLessThan(driverFamilyRankOf('mqtt-x'))
+    expect(DRIVER_FAMILY_ORDER).toHaveLength(10)
   })
 
   test('筛选条的族计数只含有驱动的族，顺序与族顺序一致', () => {

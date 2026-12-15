@@ -5,7 +5,6 @@ import {
   canEnableDriver,
   capabilitiesOf,
   diagnosticLabelOf,
-  distributeRuntimeDrivers,
   driverStatusOf,
   filterRuntimeDrivers,
   originLabelOf,
@@ -129,19 +128,6 @@ describe('运行期驱动瀑布阵列的展示规则', () => {
       'modbus-udp',
       'siemens-s7'
     ])
-  })
-
-  test('瀑布列轮流发牌：行数少于列数时不渲染空列', () => {
-    const rows = Array.from({ length: 5 }, (_, index) =>
-      builtinRow({ id: `builtin:${index}`, protocol: `modbus-${index}` })
-    )
-    expect(distributeRuntimeDrivers(rows, 3).map((column) => column.length)).toEqual([2, 2, 1])
-    expect(distributeRuntimeDrivers(rows, 3)[0]!.map((row) => row.protocol)).toEqual([
-      'modbus-0',
-      'modbus-3'
-    ])
-    expect(distributeRuntimeDrivers(rows, 8)).toHaveLength(5)
-    expect(distributeRuntimeDrivers(rows, 0)).toHaveLength(1)
   })
 
   test('状态只描述声明层，不冒充设备在线', () => {

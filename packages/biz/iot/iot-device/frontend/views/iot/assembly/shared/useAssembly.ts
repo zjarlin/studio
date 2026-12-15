@@ -17,6 +17,8 @@ import {
   type ComponentDefinition,
   type DeviceOptionView
 } from '../../../../../shared/assembly.ts'
+import { IotComputedPointService } from '../../../../../shared/computed-point-service.ts'
+import type { ComputedPointRow } from '../../../../../shared/computed-point.ts'
 import { mergeModels, modelOptionsAfterSearch, modelSearchParams } from '../thing-model/modelLibrary.mjs'
 import { PRIVATE_MODEL_SECTIONS, sectionsOf } from '../../../../../shared/private-model.ts'
 import { assemblySaveDraft, snapshotAssembly } from './assemblyDraft.ts'
@@ -26,6 +28,7 @@ export function useAssembly(owner: WorkspaceOwner) {
   const target: AssemblyTarget = { kind, id: String(owner.id) }
   // 页面只拿 token：传输（宿主 API / 内存桩 / 演示数据）由装配决定。
   const service = useService(IotAssemblyService)
+  const computedService = useService(IotComputedPointService)
   const busy = ref(false)
   const view = ref<AssemblyView>()
   const configuration = ref<AssemblyConfiguration>()
@@ -34,6 +37,26 @@ export function useAssembly(owner: WorkspaceOwner) {
   /** 下拉选项池：load 时是整库，搜索时收窄成搜索结果 + 当前已选项。 */
   const modelOptions = ref<ModelDocument[]>([])
   const drivers = ref<DriverDescriptor[]>([])
+  /**
+   * 计算点位清单：它们**不在物模型里**，所以 `affordances` 查不到，实时/历史表只能退回
+   * 显示点位键（`actualTemp` 而不是「实际温度」）。这里按设备把名称/单位取回来，供展示层兜底。
+   *
+   * 取值失败只是少了个显示名，不该让采集面板整块报错，所以吞掉异常、留空清单。
+   */
+  const computedPoints = ref<ComputedPointRow[]>([])
+  let computedPointsToken = 0
+  async function reloadComputedPoints() {
+    if (kind !== 'device') { computedPoints.value = []; return }
+    const token = ++computedPointsToken
+    try {
+      const page = await computedService.page(target.id, { pageNo: 1, pageSize: 200 })
+      if (token === computedPointsToken) computedPoints.value = [...page.list]
+    } catch {
+      if (token === computedPointsToken) computedPoints.value = []
+    }
+  }
+  /** 按点位键取计算点定义（找不到就是普通测点/未配置）。 */
+  const computedPoint = (key: string) => computedPoints.value.find((point) => point.key === key)
   const describe = () => service.describe(target)
   /** 有效物模型：本体字段 + 各组件实例字段（`组件键.实例键.` 前缀）的并集文档。 */
   const effectiveModel = () => service.effectiveModel(target)
@@ -60,6 +83,7 @@ export function useAssembly(owner: WorkspaceOwner) {
       modelOptions.value = documents
       drivers.value = capabilities
       accept(assembly)
+      await reloadComputedPoints()
     } finally { busy.value = false }
   }
   async function save(enabled = configuration.value?.enabled ?? false) {
@@ -206,7 +230,8 @@ export function useAssembly(owner: WorkspaceOwner) {
 
   const dirty = computed(() => JSON.stringify(configuration.value) !== JSON.stringify(view.value?.configuration))
   return {
-    kind, owner, target, busy, view, configuration, models, modelOptions, drivers, affordances, dirty,
+    kind, owner, target, busy, view, configuration, models, modelOptions, drivers, affordances,
+    computedPoints, computedPoint, reloadComputedPoints, dirty,
     load, save, stop, applyProduct, publish, removeModel, searchModels, listModels, describe, effectiveModel, listComponents,
     latest, status, operations, events, history, readPoints, listConnections, productOptions, operate,
     deviceOptions, sourceAssembly, adopt

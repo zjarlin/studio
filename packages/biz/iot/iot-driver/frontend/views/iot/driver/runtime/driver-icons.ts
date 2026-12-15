@@ -39,6 +39,8 @@ export const DRIVER_FAMILY_ORDER = [
   'melsec',
   'omron',
   'ge',
+  'meter',
+  'power',
   'opcua',
   'mqtt'
 ] as const
@@ -113,6 +115,26 @@ const FAMILIES: Readonly<Record<DriverFamilyKey, DriverFamily>> = {
     color: '#1E3A8A',
     glyph: [{ d: 'M17.4 5.6a8.4 8.4 0 1 0 3 6.4h-6.4', stroke: 2.3 }]
   },
+  meter: {
+    key: 'meter',
+    label: '表计 DL/T 645 · CJ/T 188',
+    short: '表计',
+    color: '#0E8A7B',
+    // 表盘：外圈 + 一根指向右上的指针 + 底部刻度。比「电表箱」在 20px 上更分得开。
+    glyph: [
+      { d: 'M12 3.4a8.6 8.6 0 1 1 0 17.2 8.6 8.6 0 0 1 0-17.2Z', stroke: 1.9 },
+      { d: 'M12 12l4.2-4.6', stroke: 1.9 },
+      { d: 'M8.2 16.4h7.6', stroke: 1.6 }
+    ]
+  },
+  power: {
+    key: 'power',
+    label: '电力远动 IEC 60870-5-104',
+    short: 'IEC 104',
+    color: '#C2410C',
+    // 电流符号：远动是「送电」语义，用闪电比用铁塔在 20px 上更清楚。
+    glyph: [{ d: 'M13.6 3.2 6.9 13.2h4.1l-1.3 7.6 7-10.6h-4.2Z' }]
+  },
   opcua: {
     key: 'opcua',
     label: 'OPC UA',
@@ -148,6 +170,11 @@ const FAMILY_RULES: readonly { readonly key: Exclude<DriverFamilyKey, 'custom'>;
   { key: 'melsec', pattern: /^(melsec|mc[-_])/ },
   { key: 'omron', pattern: /^(omron|fins[-_]|fins$)/ },
   { key: 'ge', pattern: /^(ge[-_]|srtp)/ },
+  // 表计与远动是**内置**驱动（645 / 188 在 plc4x 栈，104 在订阅栈），
+  // 没有这两条规则时它们会落到 `custom`，页面上显示成「自定义驱动」并和作者
+  // 自己写的源码驱动混在一个筛选里 —— 内置驱动被标成自定义，是纯粹的误读。
+  { key: 'meter', pattern: /^(dlt[-_]?645|cjt[-_]?188)/ },
+  { key: 'power', pattern: /^(iec[-_]?60870|iec[-_]?104|iec104)/ },
   { key: 'opcua', pattern: /^opc[-_]?ua/ },
   { key: 'mqtt', pattern: /^mqtt/ }
 ]

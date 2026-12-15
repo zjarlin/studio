@@ -38,8 +38,11 @@ function booleanColumn(field: string, headerName: string, width = 72): ColDef {
  * 标识列：**只读**。
  *
  * 标识由「名称」自动派生（中文转拼音），且一旦写进数据库就不可更改 —— 点位、告警规则、
- * 组态绑定全都按这个字符串对齐，允许手工改会把既有绑定全部挂空。`valueFormatter`
- * 负责在「新增了行但名称还没填」时给出占位文案，而不是留一片空白让用户以为列坏了。
+ * 组态绑定全都按这个字符串对齐，允许手工改会把既有绑定全部挂空。
+ *
+ * 新增行会带一个 `property` / `action` / `event` 临时键，只用于「表格 ↔ JSON」往返时
+ * 不丢行；它不是给人看的。名称还没填时一律显示「填写名称后自动生成」，否则用户会把
+ * 这个临时键当成已生效的标识（甚至以为是输入框坏了、试图双击去改它）。
  */
 const keyColumn = (width: number): ColDef => ({
   field: 'key',
@@ -47,7 +50,11 @@ const keyColumn = (width: number): ColDef => ({
   minWidth: width,
   editable: false,
   headerTooltip: '由「名称」自动转拼音生成；已保存的标识不可修改',
-  valueFormatter: (params) => (params.value ? params.value : '（填写名称后自动生成）')
+  valueFormatter: (params) => {
+    const title = typeof params.data?.title === 'string' ? params.data.title.trim() : ''
+    if (!title) return '（填写名称后自动生成）'
+    return params.value ? params.value : '（填写名称后自动生成）'
+  }
 })
 
 export const propertyColumns: ColDef[] = [

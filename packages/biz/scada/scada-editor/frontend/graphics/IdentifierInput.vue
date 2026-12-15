@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { inject, ref, useId, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { identifierOptions, type IdentifierKind, type IdentifierOption } from './identifier-options'
 import PanelInput from './PanelInput.vue'
 const props = defineProps<{ kind: IdentifierKind; source: string; nodeId: string; modelValue: string; disabled?: boolean; label: string }>()
 const emit = defineEmits<{ change: [value: string] }>()
-const load = inject(identifierOptions, null)
+const load = useService(identifierOptions, { optional: true })
 const list = useId()
 const options = ref<IdentifierOption[]>([])
 let generation = 0

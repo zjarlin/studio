@@ -36,8 +36,9 @@ import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
 import { ContractFormService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CommonStatusEnum } from '@zjarlin/ui-foundation/enum/constants'
-import type { TenantFormModel, TenantVO } from '@zjarlin/system-tenant-ui/shared'
+import type { TenantVO } from '@zjarlin/system-tenant-ui/shared'
 import type { TenantPackageVO } from '@zjarlin/system-tenant-ui/shared'
+import type { TenantFormModel } from './types.ts'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const tenant = useService(TenantService)
 const tenantPackage = useService(TenantPackageService)
@@ -54,14 +55,6 @@ const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
 
-/**
- * 表单模型 = 契约里可写的列。
- *
- * `websites` 是数组（库列 `jsonb`）；`tenantPackageId` 是套餐编号。
- * `username` / `password` 不在契约里（`system_tenant` 表没有这两列）—— 它们是
- * 「新租户的管理员账号」，属于**建租户**这条端点的附加入参。契约没有它们，
- * 所以这里作为附加字段单独维护，不进 `MetadataForm`。
- */
 const emptyForm = (): TenantFormModel => ({
   id: undefined,
   name: '',

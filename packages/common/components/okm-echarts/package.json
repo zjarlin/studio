@@ -1,0 +1,26 @@
+{
+  "name": "@zjarlin/okm-echarts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "通用 ECharts 容器：宿主传入 option，组件负责渲染、自适应与销毁。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./OkmEcharts.vue": "./frontend/OkmEcharts.vue"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "frontend",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "echarts": "^6.1.0",
+    "vue": "^3.5.0"
+  }
+}

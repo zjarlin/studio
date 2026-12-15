@@ -69,7 +69,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ProtocolIngestionPanel } from '../../ingestion/public.ts'
-import { invalidConnection } from '../connection/connectionValidation.mjs'
+import { invalidConnection, invalidConnectionMessageKey } from '../connection/connectionValidation.mjs'
 import ConnectionWizard from '../connection/ConnectionWizard.vue'
 import ModbusMappingTable from '../modbus/ModbusMappingTable.vue'
 import type { AssemblyContext } from '../shared/useAssembly.ts'
@@ -172,11 +172,14 @@ defineExpose({
     ),
     validate: () => {
         if (setup.visible.value && setup.stage.value === 'configure') {
-            ElMessage.error(t('iotAssembly.invalidEndpoint'))
+            // 向导还开着，这条连接还没有落进 `config.connections`：说「缺 IP」会把人指到
+            // 一个还没生成的表单上去，这里只说「先完成向导」。
+            ElMessage.error(t('iotAssembly.incompleteConnection'))
             return false
         }
-        if (invalidConnection(config.value.connections)) {
-            ElMessage.error(t('iotAssembly.invalidEndpoint'))
+        const broken = invalidConnection(config.value.connections)
+        if (broken) {
+            ElMessage.error(t(invalidConnectionMessageKey(broken)))
             return false
         }
         if (ingestionRef.value?.dirty) {

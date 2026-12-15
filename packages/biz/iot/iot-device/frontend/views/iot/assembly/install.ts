@@ -45,6 +45,8 @@ export function installAssemblyPanels(ctx: PluginContext): void {
   // 保留这条注册是因为注册表是公开契约 —— 其它宿主（或某个只想要模型库的页面）
   // 仍可以自己 `useWorkspacePanel('iot.assembly.models')` 挂出来；
   // 「本包提供哪些 section」与「默认详情页排哪几个页签」是两件事。
+  // 「计算点位」是唯一不参与装配保存的页签：它读写的是另一张表（`iot_computed_point`），
+  // 顶部的「保存配置 / 启用采集」对它没有意义 —— 见 `AssemblyWorkspace` 里那条排除。
   for (const section of [
     'models',
     'components',
@@ -52,7 +54,8 @@ export function installAssemblyPanels(ctx: PluginContext): void {
     'actions',
     'events',
     'observations',
-    'history'
+    'history',
+    'computed'
   ]) {
     ctx.di.contribute(WorkspacePanelContribution, new AssemblyPanelContribution(`iot.assembly.${section}`, { section }))
   }

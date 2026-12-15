@@ -437,3 +437,25 @@ test('uninstalledComponents 只挡它自己那一行，不误伤同路径兜底�
     '按路径兜底出来的页面归兜底组件所有，与数据库里写的过期名字无关'
   )
 })
+test('停用菜单（status=0）不生成路由，启用行照常生成', () => {
+  const menus = [
+    { id: 1, type: 2, path: '/custom/disabled', name: '停用', component: 'custom/disabled/index', status: 0 },
+    { id: 2, type: 2, path: '/custom/active', name: '启用', component: 'custom/active/index', status: 1 }
+  ]
+  const planned = planMenuRoutes(menus, {
+    componentByPath: new Map([
+      ['/custom/disabled', 'custom/disabled/index'],
+      ['/custom/active', 'custom/active/index']
+    ]),
+    describePage: describe({
+      'custom/disabled/index': { kind: 'component' },
+      'custom/active/index': { kind: 'component' }
+    })
+  })
+
+  assert.deepEqual(
+    planned.routes.map((route) => route.path),
+    ['/custom/active'],
+    '停用行不装配路由，直链由兜底路由判定为已下线'
+  )
+})

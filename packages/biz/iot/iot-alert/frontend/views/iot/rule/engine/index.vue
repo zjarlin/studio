@@ -107,6 +107,7 @@
               立即执行
             </el-button>
 
+            <el-button link type="info" @click="openEvidence(row)">运行证据</el-button>
             <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
           </template>
         </el-table-column>
@@ -157,7 +158,6 @@
 </template>
 
 <script setup lang="ts">
-import type { RuleExpression } from '@zjarlin/iot-alert-ui/shared'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   RuleEngineService,
@@ -169,6 +169,7 @@ import {
 } from '../../../../../shared/index.ts'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import RuleEngineForm from './RuleEngineForm.vue'
+import type { Expression } from './types.ts'
 
 import { AlertWorkflow } from '@zjarlin/iot-alert-ui/alert-center'
 
@@ -216,7 +217,7 @@ const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTa
     type: 'info'
   }
 
-const missingField = (expr: RuleExpression): boolean =>
+const missingField = (expr: Expression): boolean =>
   expr.type === 'GROUP' ? Boolean(expr.children?.some(missingField)) : !expr.left?.trim()
 const needsField = (dsl: RuleDraft['dsl']) =>
   dsl.when.type === 'CONDITION' && missingField(dsl.when.predicate)

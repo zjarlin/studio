@@ -9,6 +9,7 @@
     "README.md",
     "backend",
     "frontend",
+    "di.ts",
     "shared",
     "!tests",
     "!**/tsconfig.json"

@@ -39,12 +39,20 @@ import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint }
 import { ConditionEventLatchImpl, conditionMatches } from './condition-events.ts'
 import { eventDataSchemasOf } from '../service/assembly-plan.ts'
 import { EventSchemaError, validateEventData } from './event-schema.ts'
+import { ComputedPointService } from '../service/computed-point-service.ts'
 
 export interface CollectionWorkerOptions {
   readonly tickIntervalMs?: number | undefined
   readonly maxRetries?: number
   /** 单条事件绑定允许排队的落库任务上限；超限结束该绑定并重建，防止慢库撑爆内存。 */
   readonly eventQueueLimit?: number
+  /**
+   * 计算点位求值端口。
+   *
+   * 缺席时整段计算点逻辑不启动——测试夹具与「只跑采集」的调用方不必构造它，
+   * 行为与实现计算点之前逐字一致。
+   */
+  readonly computed?: ComputedPointService | undefined
 }
 
 interface RunningTask {
@@ -71,6 +79,28 @@ const EVENT_HEALTH_INTERVAL_MS = 1_000
 const EVENT_WRITE_ATTEMPTS = 3
 /** 事件落库重试的基础间隔，按指数退避且可被 AbortSignal 打断。 */
 const EVENT_WRITE_RETRY_MS = 100
+/**
+ * 计算点位的求值周期。
+ *
+ * 固定 5 秒而**不**跟着连接周期走：一台设备可能有三条不同周期的连接（1 秒的 PLC、
+ * 60 秒的 MQTT），计算点的输入往往跨连接。跟着某一条连接算，就会让另一条连接
+ * 的值变旧或重复参与积分；而积分本身按真实 Δt 计算，周期短只是多几次空转。
+ */
+const COMPUTED_INTERVAL_MS = 5_000
+/**
+ * 没有计算点的设备：把探测周期放长，避免每台设备每 5 秒都白查一次定义表。
+ *
+ * 之所以仍要周期性探测（而不是「没有就退出这条分支」）：新增计算点不该要求重启
+ * worker。15 秒的探测成本远低于一次重启带来的采集空窗。
+ */
+const COMPUTED_IDLE_INTERVAL_MS = 15_000
+/**
+ * 同一批计算点说明的重打间隔。
+ *
+ * 说明本身是**状态**而不是**事件**（源测点离线会一直成立），所以只在内容变化时打一行；
+ * 内容一直不变也每 5 分钟补打一次，免得「日志里最后一次出现是三天前」被当成已经恢复。
+ */
+const COMPUTED_NOTES_REPEAT_MS = 300_000
 /**
  * 单条事件绑定的落库队列上限。
  *
@@ -240,6 +270,7 @@ export class CollectionWorker {
     const branches = Promise.all([
       ...connections.map((connection) => this.pollConnection(view, connection, checkpoints, signal)),
       ...eventTasks,
+      this.pollComputed(view, signal),
     ])
     try {
       await branches
@@ -790,6 +821,73 @@ export class CollectionWorker {
       nextPollAt = Date.now() + (connectionError === undefined ? interval : ERROR_RETRY_MS)
       const accepted = await this.store.append(view, connectionId, samples, nextPollAt, failures, connectionError)
       if (!accepted) return
+    }
+  }
+
+  /**
+   * 计算点位的求值循环（每台设备一条）。
+   *
+   * 三条设计取舍：
+   *
+   * - **与连接解耦**：输入来自 `iot_aggregate_latest`（连接刚写进去的就是那些行），
+   *   不依赖某一批采样，也不需要跨连接的批合并；
+   * - **错误不打断采集**：这里捕获所有异常并打一行告警。计算点配错（表达式坏、
+   *   引用不存在的点）是配置问题，不该让整台设备停止上报；
+   * - **只在主任期跑**：本循环属于采集任务，任务只在 `LeaderLoop` 当选时启动，
+   *   所以积分累加与窗口边界不会在多实例上各算一遍。
+   */
+  private async pollComputed(view: AssemblyView, signal: AbortSignal): Promise<void> {
+    const computed = this.options.computed
+    if (computed === undefined) return
+    /**
+     * 源测点的采集周期（各连接里最大的那个）。过期判据的默认值要按它算：
+     * 求值节拍是 5 秒，但源点可能 60 秒才采一次，只按求值节拍判过期会让
+     * 正常上报的设备每个周期后半段都刷「已过期」，计算点长期停在 STALE。
+     */
+    const sourceIntervalMillis = view.configuration.connections
+      .reduce((max, connection) => Math.max(max, Number(connection.intervalMillis) || 0), 0)
+    let hasDefinitions = false
+    let failures = 0
+    /** 上一批说明的签名与打印时刻：同一批说明只在变化时打，或每 5 分钟重打一次。 */
+    let lastNotes = ''
+    let lastNotesAt = 0
+    while (!signal.aborted) {
+      await delay(hasDefinitions ? COMPUTED_INTERVAL_MS : COMPUTED_IDLE_INTERVAL_MS, signal)
+      if (signal.aborted) return
+      const now = Date.now()
+      try {
+        const evaluation = await computed.evaluate(view.nodeId, now, COMPUTED_INTERVAL_MS, sourceIntervalMillis)
+        failures = 0
+        if (evaluation === null) continue
+        hasDefinitions = true
+        const accepted = await this.store.appendDerived(
+          view,
+          evaluation.samples,
+          evaluation.states,
+          evaluation.precisions,
+          now,
+        )
+        if (!accepted) return
+        if (evaluation.notes.length > 0) {
+          // 每个被跳过的点每轮都会产生一条说明：按设备去重成一行，**且只在说明变化时打**。
+          // 源测点离线/过期会一直成立，每 5 秒重打同一行只会把日志刷满；状态变了才值得再看一眼。
+          const notes = evaluation.notes.slice(0, 5).join('；')
+          if (notes !== lastNotes || now - lastNotesAt >= COMPUTED_NOTES_REPEAT_MS) {
+            console.warn(`[iot-worker] 设备 ${view.nodeId} 的计算点：${notes}`)
+            lastNotes = notes
+            lastNotesAt = now
+          }
+        } else {
+          lastNotes = ''
+        }
+      } catch (error) {
+        failures += 1
+        // 连续失败只打一行，退避到 30 秒；成功一轮就清零。
+        if (failures === 1 || failures % 12 === 0) {
+          console.warn(`[iot-worker] 设备 ${view.nodeId} 的计算点求值失败：${errorMessage(error)}`)
+        }
+        await delay(Math.min(30_000, COMPUTED_INTERVAL_MS * failures), signal)
+      }
     }
   }
 }

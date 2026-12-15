@@ -83,6 +83,7 @@ export type {
 
 // 装配与采集读侧共用本包的服务和 Controller。
 export { ComponentController } from './controller/component-controller.ts'
+export { ComputedPointController } from './controller/computed-point-controller.ts'
 export {
   CERTIFICATE_KINDS,
   MAX_CERTIFICATE_BYTES,
@@ -105,6 +106,18 @@ export {
 } from './controller/ingestion-controller.ts'
 export { ComponentCatalogService } from './service/component-catalog-service.ts'
 export { AssemblyViewService, ASSEMBLY_VIEW_SERVICE } from './service/assembly-view-service.ts'
+export { ComputedPointRepository } from './service/computed-point-repository.ts'
+export type { ComputedDb, ComputedPointDetailRow, ComputedPointQuery } from './service/computed-point-repository.ts'
+export { ComputedPointService } from './service/computed-point-service.ts'
+export type { ComputedPointTestInput } from './service/computed-point-service.ts'
+export { evaluateComputedPoints } from './service/computed-evaluation.ts'
+export type { ComputedEvaluation, ComputedEvaluationInput } from './service/computed-evaluation.ts'
+export {
+  evaluateComputedExpression,
+  parseComputedExpression,
+  roundToPrecision,
+} from './service/computed-expression.ts'
+export type { ComputedExpressionResult } from './service/computed-expression.ts'
 export { compileAssemblyPlan } from './service/assembly-plan.ts'
 export type { AssemblyPlan, PlanInteraction } from './service/assembly-plan.ts'
 export { AssemblyWriteService } from './service/assembly-write-service.ts'

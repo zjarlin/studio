@@ -108,9 +108,13 @@ describe("驱动注册表：同名栈", () => {
 })
 
 describe("内置驱动清单", () => {
-  test("14 个协议名齐全，且与插件能力声明一致", () => {
+  test("18 个协议名齐全，且与插件能力声明一致", () => {
     const protocols = BUILTIN_DRIVERS.map((item) => item.protocol)
     expect([...protocols].sort()).toEqual([
+      "cjt188",
+      "cjt188-over-tcp",
+      "dlt645",
+      "dlt645-over-tcp",
       "ge-srtp",
       "melsec-mc-ascii-tcp",
       "melsec-mc-ascii-udp",

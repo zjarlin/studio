@@ -38,6 +38,7 @@ import {
   type Renderer,
 } from '@zjarlin/file-preview-ui/shared'
 import { blobOf, formatBytes, extensionOf } from '../../viewers/contract.ts'
+import type { OpenedFile } from './types.ts'
 import { useMessage } from '@zjarlin/ui-ports/host'
 import ViewerStage from './components/ViewerStage.vue'
 

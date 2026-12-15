@@ -112,6 +112,10 @@ export function planMenuRoutes(menus, options) {
   const warnings = []
 
   for (const row of rows.values()) {
+    // 停用的菜单行（`status: 0`）既不出现在侧栏，也不装配路由：直链应落到兜底路由
+    // 并提示「已下线」，而不是打开一个管理员已经停用的页面。缺键 / 1 仍是启用，
+    // 兼容旧行没有状态列的情况。
+    if (Number(row.status) === 0) continue
     // 权限接口不返回 type：有 component 即可挂载页面，只有显式 type=1/3 才是目录/按钮。
     //
     // 路由装配**不看** `visible`：详情页（`visible = false`）也要能直达，只是不进侧栏

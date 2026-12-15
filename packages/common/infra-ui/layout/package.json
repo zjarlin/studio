@@ -18,6 +18,7 @@
     "AGENTS.md",
     "README.md",
     "frontend",
+    "di.ts",
     "shared",
     "!tests",
     "!**/tsconfig.json"

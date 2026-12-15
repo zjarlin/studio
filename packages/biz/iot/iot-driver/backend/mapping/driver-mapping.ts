@@ -22,7 +22,7 @@
  * 平台认 `default-unit-identifier`」这类漂移只能靠人对齐。
  */
 import { BUILTIN_DRIVERS, DriverSourceError, loadDriverSource } from '@zjarlin/plc4x-ts'
-import { PLC_PROTOCOLS, parsePlcDataFormat, parsePlcUri, parsePlcUriShape } from '@zjarlin/plc4x-ts/shared'
+import { PLC_PROTOCOLS, parsePlcDataFormat, parsePlcUri, parsePlcUriShape, protocolAtTransport } from '@zjarlin/plc4x-ts/shared'
 import type { PlcDataFormat, PlcParameterSpec } from '@zjarlin/plc4x-ts/shared'
 
 import type { PlcConnectOptionsInput, PlcProtocolName } from '@zjarlin/plc4x-ts/shared'
@@ -72,7 +72,7 @@ const ALIASES: Readonly<Record<string, PlcProtocol>> = {
 /** 明确告知哪些协议没实现，避免运维以为「配了就能采」。 */
 const NOT_IMPLEMENTED = [
   'opcua',
-  'iec-60870-5-104',
+  'iec61850',
   'slmp',
   'ab-eth',
   'eip',
@@ -82,7 +82,6 @@ const NOT_IMPLEMENTED = [
   'modbus-strict',
   'http-json',
   'bacnet',
-  'dlt645',
 ]
 
 /** 平台连接串在运行期驱动里的协议名（加载源码驱动后由调用方传入）。 */
@@ -140,9 +139,14 @@ export function resolvePlcDriver(
   }
   const canonical = key.replace(/_/g, '-')
   const alias = ALIASES[canonical] ?? ALIASES[key]
-  if (alias !== undefined) return { driverId: raw, protocol: alias }
+  // 传输提示参与选变体：`dlt645` 族有串口与「串口服务器透传」两个变体，
+  // 只按协议名归一的话，`dlt645:tcp://…` 会拿到串口驱动，随后在 `parsePlcUri()`
+  // 里被「传输与驱动不一致」拒掉。变体表只有一份，在库里（`protocolAtTransport`）。
+  const atTransport = (protocol: string): PlcProtocol =>
+    protocolAtTransport(protocol, transportHint) as PlcProtocol
+  if (alias !== undefined) return { driverId: raw, protocol: atTransport(alias) }
   if ((PLC4X_PROTOCOLS as readonly string[]).includes(canonical)) {
-    return { driverId: raw, protocol: canonical as PlcProtocol }
+    return { driverId: raw, protocol: atTransport(canonical) }
   }
   if (runtimeProtocols.includes(canonical)) {
     return { driverId: raw, protocol: canonical as PlcProtocol }

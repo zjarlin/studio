@@ -172,9 +172,26 @@ export class TelemetryQueryService {
     // 点位节点被归档就不出现。判据在 `iot_node` 上，只能另查一次 —— 交互实例
     // 自己没有租户列，归属由 owner 决定（owner 已在入口校验），所以这里**不带租户**。
     const alive = await this.unarchivedNodeIds(rows.map((row) => String(row.propertyId)))
+    // 计算点位的 `property_id` 是 `iot_computed_point.id`，不是图节点 id，会被上面
+    // 那条「未归档」判据整批滤掉。它们的可见性跟着所属设备走（设备归档时整台设备的
+    // 装配已经不采集了），所以这里按设备节点补一份 id 白名单。
+    // 只在「有行没通过节点校验」时多查一次：常态下这张表只有普通测点，零额外开销。
+    const computed = alive.size < rows.length
+      ? await this.computedPointIds(nodeParam)
+      : new Set<string>()
     return rows
-      .filter((row) => alive.has(String(row.propertyId)))
+      .filter((row) => alive.has(String(row.propertyId)) || computed.has(String(row.propertyId)))
       .map((row) => observationOf(row, String(row.propertyId)))
+  }
+
+  /** 某台设备上的计算点 id 集合（只读一列，供 {@link latest} 放行）。 */
+  private async computedPointIds(nodeId: string): Promise<ReadonlySet<string>> {
+    const rows = namedResultOf<{ readonly id: unknown }>(await this.db.client().rawSql(
+      `SELECT CAST(id AS TEXT) AS id FROM iot_computed_point `
+      + `WHERE CAST(device_node_id AS TEXT) = ${this.placeholder(1)}`,
+      [nodeId],
+    ))
+    return new Set(rows.rows.map((row) => String(row.id)))
   }
 
   /**

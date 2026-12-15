@@ -57,6 +57,21 @@
           />
           </template>
         </el-tab-pane>
+        <!-- 计算点位紧跟采集历史：它产出的是同一种样本（实时值 + 历史曲线 + 可进告警），
+             只是来源从「现场地址」换成「已有测点的公式」。放在配置类页签之后会让人
+             以为它只是又一份配置。 -->
+        <el-tab-pane v-if="computedPanel" label="计算点位" name="computed" :disabled="detail?.id == null">
+          <template v-if="activeTab === 'computed'">
+          <DetailWorkspacePanel
+            ref="activePanel"
+            v-if="activeTab === 'computed'"
+            panel-key="iot.assembly.computed"
+            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+            :record="detail"
+            @refresh="refreshPanel"
+          />
+          </template>
+        </el-tab-pane>
         <el-tab-pane v-if="componentsPanel" label="组件" name="components" :disabled="detail?.id == null">
           <template v-if="activeTab === 'components'">
           <DetailWorkspacePanel
@@ -143,6 +158,8 @@ const activeTab = ref('basic')
 // `v-if` 永远成立 —— 页签装上就再也去不掉（卸载后点开是空白面板）。
 const observationsPanel = useWorkspacePanel('iot.assembly.observations')
 const historyPanel = useWorkspacePanel('iot.assembly.history')
+// 计算点位：用已有测点算新测点。产出与现场测点同一份样本，所以与上面两页并排。
+const computedPanel = useWorkspacePanel('iot.assembly.computed')
 // 「模型」不再是独立页签：设备的能力来源（组件 / 本体模型 / 私有能力）是同一件事，
 // 统一在「组件」页里分块呈现（见 `ComponentAssembly.vue`）。注册表的
 // `iot.assembly.models` 仍然存在，兼容其它宿主把它单独挂出来的形态。

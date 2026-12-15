@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { usePermission } from '@zjarlin/ui-ports/host'
 import { RuntimeDriverService, type RuntimeDriverVO } from '../../../../../shared/index.ts'
@@ -10,7 +10,6 @@ import { familyCountsOf, type DriverFamilyKey } from './driver-icons.ts'
 import {
   canDeleteDriver,
   canEnableDriver,
-  distributeRuntimeDrivers,
   filterRuntimeDrivers,
   sortRuntimeDrivers,
   summarizeRuntimeDrivers,
@@ -20,15 +19,17 @@ import {
 defineOptions({ name: 'IotDriverRuntime' })
 
 /**
- * 驱动运行时 —— 瀑布阵列。
+ * 驱动运行时 —— 对齐网格。
  *
  * 卡片来自后端把内置注册表与持久化声明合并后的结果，页面不 import 协议表，
  * 也不缓存第二份运行期状态。卡片只描述**声明与装载状态**，不显示连接健康：
  * VO 里没有心跳字段，用「已启用」冒充在线会让现场误判。
  *
- * 布局是瀑布式多列：卡片高度随内容（是否声明异常、是否带源码版本）自然不等，
- * 列与列之间错落，比等高表格更容易扫到「哪一族、哪一条」。族由协议名前缀推导，
- * 图标与筛选条共用同一份映射，见 `driver-icons.ts`。
+ * 布局曾是「瀑布」：每列整体下沉 16px 阶梯、卡片各自等高。现场看到的是
+ * 「同一行几个块没对齐」—— 阶梯是**列**的偏移，不是卡片的，读起来像没排版。
+ * 现在改成等高网格：同一行的卡片上沿、下沿都对齐，卡片内底部操作条由
+ * `DriverTile` 的 `mt-auto` 顶到卡片底边，行与行之间仍是整齐的 12px。
+ * 族由协议名前缀推导，图标与筛选条共用同一份映射，见 `driver-icons.ts`。
  */
 const service = useService(RuntimeDriverService)
 const message = useMessage()
@@ -49,25 +50,6 @@ const visibleRows = computed(() => sortRuntimeDrivers(filterRuntimeDrivers(rows.
 const summary = computed(() => summarizeRuntimeDrivers(rows.value))
 const families = computed(() => familyCountsOf(rows.value.map((row) => row.protocol)))
 
-/**
- * 瀑布列数：与 CSS 断点一一对应，但列数的真源在这里 —— 卡片要按列分桶，
- * 只写 CSS `column-count` 的话，分桶无从得知，列与列的阶梯也就落不下来。
- */
-const COLUMN_BREAKPOINTS = [
-  { query: '(min-width: 1440px)', columns: 4 },
-  { query: '(min-width: 1120px)', columns: 3 },
-  { query: '(min-width: 720px)', columns: 2 }
-] as const
-
-const columnCount = ref(1)
-const mediaQueries: MediaQueryList[] = []
-
-function syncColumns() {
-  columnCount.value =
-    COLUMN_BREAKPOINTS.find((entry) => window.matchMedia(entry.query).matches)?.columns ?? 1
-}
-
-const columns = computed(() => distributeRuntimeDrivers(visibleRows.value, columnCount.value))
 const drawerRef = ref<{ open: (mode: 'create' | 'update', row?: RuntimeDriverVO) => Promise<void> }>()
 const busyId = ref('')
 
@@ -158,20 +140,7 @@ async function remove(row: RuntimeDriverVO) {
 }
 
 onMounted(() => {
-  syncColumns()
-  for (const entry of COLUMN_BREAKPOINTS) {
-    const media = window.matchMedia(entry.query)
-    media.addEventListener('change', syncColumns)
-    mediaQueries.push(media)
-  }
   void load()
-})
-
-onBeforeUnmount(() => {
-  for (const media of mediaQueries) {
-    media.removeEventListener('change', syncColumns)
-  }
-  mediaQueries.length = 0
 })
 </script>
 
@@ -286,18 +255,12 @@ onBeforeUnmount(() => {
         :image-size="48"
       />
       <div v-else class="driver-wall">
-        <div
-          v-for="(column, columnIndex) in columns"
-          :key="columnIndex"
-          class="driver-wall__column"
-          :style="{ '--cascade': `${columnIndex * 16}px` }"
+        <DriverTile
+          v-for="row in visibleRows"
+          :key="row.id"
+          :row="row"
+          :invalid="isInvalid(row)"
         >
-          <DriverTile
-            v-for="row in column"
-            :key="row.id"
-            :row="row"
-            :invalid="isInvalid(row)"
-          >
             <template #actions>
               <ElButton
                 v-if="canManage"
@@ -345,8 +308,7 @@ onBeforeUnmount(() => {
                 删除
               </ElButton>
             </template>
-          </DriverTile>
-        </div>
+        </DriverTile>
       </div>
     </div>
   </ContentWrap>
@@ -356,25 +318,18 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /**
- * 瀑布阵列：每一列是一条独立的竖向流，列与列之间按 `--cascade` 阶梯错落。
+ * 等高网格：一行几张卡片上沿对齐、下沿对齐。
  *
- * 不用 CSS `column-count`：它没法让某一列整体下沉，也拿不到「这一张属于第几列」；
- * 用 flex 列 + 轮流分桶后，列数、阶梯与列内间距都在一处控制，卡片高度不等时
- * 列的底边自然参差 —— 这才是「瀑布」而不是等高网格。
+ * `auto-fill` + `minmax(360px, 1fr)` 自己算列数，窗口宽度变化时不再需要
+ * JS 维护断点表；`align-items: stretch` 让同一行的卡片等高，卡片内部
+ * 靠 `DriverTile` 的 `mt-auto` 把底部操作条压到同一条线上。
+ * 列宽下限与 README §8.11 记录的一致，改这里要同步那条说明。
  */
 .driver-wall {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  align-items: stretch;
   gap: 12px;
-}
-
-.driver-wall__column {
-  display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: var(--cascade, 0);
 }
 
 .driver-family-chip {

@@ -181,6 +181,7 @@ export {
   normalizeProtocolName,
   parsePlcUri,
   parsePlcUriShape,
+  protocolAtTransport,
   redactPlcUri,
   transportParametersOf,
   validateProtocolParams,

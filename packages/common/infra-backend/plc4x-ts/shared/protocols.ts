@@ -24,6 +24,10 @@ export const PLC_PROTOCOLS = [
   "omron-fins-tcp",
   "omron-fins-udp",
   "ge-srtp",
+  "dlt645",
+  "dlt645-over-tcp",
+  "cjt188",
+  "cjt188-over-tcp",
 ] as const
 
 export type PlcProtocolName = (typeof PLC_PROTOCOLS)[number]

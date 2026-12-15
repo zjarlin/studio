@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { appConfig } from '@zjarlin/config-center/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { isSourceNpmDependencyName, validateSourcePackage } from '@zjarlin/canvas-kernel/template/source-package'
 import { ElAutocomplete, ElButton, ElInput } from 'element-plus'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -8,9 +9,10 @@ import type { SymbolSourcePackage } from '../symbol-source-package/index.mjs'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import type { SymbolDraft } from './symbol-draft-types.ts'
 import { symbolContentFromHtml } from './symbol-html-model.mjs'
-import { fetchLatestNpmVersion } from '../../../shared/npm-registry.ts'
+import { NpmRegistryService } from '../../../shared/index.ts'
 
 const props = defineProps<{ draft: SymbolDraft; disabled?: boolean }>()
+const npmRegistry = useService(NpmRegistryService)
 const emit = defineEmits<{ change: [value: SymbolSourcePackage] }>()
 const clone = (value: SymbolSourcePackage): SymbolSourcePackage => JSON.parse(JSON.stringify(value))
 const starter = (): SymbolSourcePackage => ({
@@ -222,13 +224,9 @@ async function addDependency() {
     const request = lookup ? new AbortController() : undefined
     npmRequest.value = request
     try {
-        const lookedUp = request
-            ? await fetchLatestNpmVersion(name, AbortSignal.any([request.signal, AbortSignal.timeout(10000)]))
+        const version = request
+            ? await npmRegistry.latest(name, AbortSignal.any([request.signal, AbortSignal.timeout(10000)]))
             : input
-        if (lookedUp === null) {
-            throw new Error(npmText.value.missing)
-        }
-        const version = lookedUp
         if (request?.signal.aborted || props.disabled) {
             return
         }

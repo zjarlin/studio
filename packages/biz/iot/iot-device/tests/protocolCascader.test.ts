@@ -120,4 +120,44 @@ describe('协议级联选项树', () => {
     const leaves = options.flatMap((group) => group.children ?? [])
     expect(leaves.map((leaf) => leaf.value)).toEqual(['plc4x:s7', 'plc4x:s7-legacy'])
   })
+
+  /**
+   * 表计族：一个变体一条目录项才会有两行。
+   *
+   * 现场症状：目录里 645 / 188 各只有一条时，级联器只出「2007 版 · RS-485」一行，
+   * 而现场装的是串口服务器 / 采集终端（TCP 透传），协议在这一步就选不到了。
+   * 系列文案来自库的 `PLC_PROTOCOL_FAMILIES`，所以这里同时钉住「两行分别是哪两支」。
+   */
+  test('表计族有两个变体时级联器出两行，且能选到 TCP 透传那一支', () => {
+    const meters = [
+      driver({ driverId: 'dlt645', code: 'dlt645', name: 'DL/T 645-2007', transports: ['serial'] }),
+      driver({
+        driverId: 'dlt645-over-tcp',
+        code: 'dlt645-over-tcp',
+        name: 'DL/T 645-2007（串口服务器透传）',
+        transports: ['tcp']
+      }),
+      driver({ driverId: 'cjt188', code: 'cjt188', name: 'CJ/T 188-2004', transports: ['serial'] }),
+      driver({
+        driverId: 'cjt188-over-tcp',
+        code: 'cjt188-over-tcp',
+        name: 'CJ/T 188-2004（采集终端透传）',
+        transports: ['tcp']
+      })
+    ]
+    const options = protocolCascaderOptions(meters, labels)
+    const dlt = options.find((node) => node.label === 'DL/T 645 电能表')
+    expect(dlt?.children?.map((child) => child.label)).toEqual([
+      '2007 版 · RS-485',
+      '2007 版 · 串口服务器透传'
+    ])
+    expect(dlt?.children?.map((child) => child.value)).toEqual(['dlt645', 'dlt645-over-tcp'])
+    const cjt = options.find((node) => node.label === 'CJ/T 188 水表 / 热量表')
+    expect(cjt?.children?.map((child) => child.value)).toEqual(['cjt188', 'cjt188-over-tcp'])
+    // 反解：存量连接存的是裸协议名，打开编辑器要落在对应变体那一行。
+    expect(protocolCascaderPath(options, 'dlt645-over-tcp')).toEqual([
+      `${FAMILY_VALUE_PREFIX}dlt645`,
+      'dlt645-over-tcp'
+    ])
+  })
 })

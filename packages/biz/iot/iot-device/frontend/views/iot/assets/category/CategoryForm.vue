@@ -63,7 +63,8 @@ import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
 import { ContractFormService, type ColumnPatch } from '@zjarlin/runtime-crud-ui/shared'
 import { categorySource, excludeSubtree, filterCategoryNode, parentIdOf } from './category-source'
 import type { CategoryKind, CategoryNode, EntityId } from './category-source'
-import { IOT_DEVICE_SERVICE_TOKEN, type CategoryFormModel } from '../../../../../shared/index.ts'
+import type { CategoryFormModel } from './types.ts'
+import { IOT_DEVICE_SERVICE_TOKEN } from '../../../../../shared/index.ts'
 
 defineOptions({ name: 'CategoryForm' })
 

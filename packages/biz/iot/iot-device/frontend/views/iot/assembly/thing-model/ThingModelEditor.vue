@@ -178,6 +178,7 @@ function addProperty() {
         createPropertyRow(nextKey(rows.value.properties, 'property'))
     ]
     commit()
+    propertyGrid.value?.focusTitleOfLastRow()
 }
 function addAction() {
     rows.value.actions = [
@@ -185,6 +186,7 @@ function addAction() {
         createActionRow(nextKey(rows.value.actions, 'action'))
     ]
     commit()
+    actionGrid.value?.focusTitleOfLastRow()
 }
 function addEvent() {
     rows.value.events = [
@@ -192,6 +194,7 @@ function addEvent() {
         createEventRow(nextKey(rows.value.events, 'event'))
     ]
     commit()
+    eventGrid.value?.focusTitleOfLastRow()
 }
 
 function moveSelected<T>(list: T[], row: T, delta: number) {

@@ -301,3 +301,59 @@ describe('原生事件的连接能力：与 worker 的 supportsEvents 同义', (
     })).not.toThrow()
   })
 })
+
+describe('IEC 60870-5-104：订阅型连接的离线检查', () => {
+  const iec104 = (over: Partial<ConnectionConfiguration> = {}): ConnectionConfiguration =>
+    connectionOf({
+      name: '远动',
+      driverId: 'plc4x:iec-60870-5-104',
+      protocolCode: 'iec-60870-5-104',
+      connectionString: 'iec-60870-5-104:tcp://127.0.0.1:2404',
+      ...over,
+    })
+
+  test('连接串与「公共地址/IOA」地址合法 → 通过', () => {
+    const plan = planOf([
+      { key: 'u1', connectionId: 'conn-1', readAddress: '1/4001', scale: 1, offset: 0, quadratic: 0 },
+      { key: 'u2', connectionId: 'conn-1', readAddress: '3001', scale: 1, offset: 0, quadratic: 0 },
+    ])
+    expect(() => validateConnection(iec104(), plan)).not.toThrow()
+  })
+
+  test('地址里的类型标识越界 → 保存期拒绝，且点名点位', () => {
+    const plan = planOf([
+      { key: 'u1', connectionId: 'conn-1', readAddress: '200/4001', scale: 1, offset: 0, quadratic: 0 },
+    ])
+    const message = messageOf(() => validateConnection(iec104(), plan))
+    expect(message).toContain('u1')
+    expect(message).toContain('类型标识')
+  })
+
+  test('104 写地址带命令类型 → 通过（45 单点 / 50 设定值 / 103 时钟同步）', () => {
+    const plan = planOf([
+      { key: 'yk', connectionId: 'conn-1', readAddress: '1/4001', writeAddress: '45/6001', scale: 1, offset: 0, quadratic: 0 },
+      { key: 'set', connectionId: 'conn-1', readAddress: '3001', writeAddress: '50/6101', scale: 1, offset: 0, quadratic: 0 },
+      { key: 'clock', connectionId: 'conn-1', readAddress: '3001', writeAddress: '103/0', scale: 1, offset: 0, quadratic: 0 },
+    ])
+    expect(() => validateConnection(iec104(), plan)).not.toThrow()
+  })
+
+  test('把遥测地址填进写地址 → 保存期拒绝并点名点位', () => {
+    const plan = planOf([
+      { key: 'set', connectionId: 'conn-1', readAddress: '3001', writeAddress: '3001', scale: 1, offset: 0, quadratic: 0 },
+    ])
+    const message = messageOf(() => validateConnection(iec104(), plan))
+    expect(message).toContain('set')
+    expect(message).toContain('命令类型')
+  })
+
+  test('连接参数写错 → 保留解析器原文，不报「驱动未安装」', () => {
+    const plan = planOf([
+      { key: 'u1', connectionId: 'conn-1', readAddress: '1/4001', scale: 1, offset: 0, quadratic: 0 },
+    ])
+    expect(messageOf(() => validateConnection(
+      iec104({ connectionString: 'iec-60870-5-104:tcp://127.0.0.1:2404?t1=5' }),
+      plan,
+    ))).toContain('t2')
+  })
+})

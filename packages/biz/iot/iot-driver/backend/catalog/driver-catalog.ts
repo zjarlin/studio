@@ -33,6 +33,7 @@
  * descriptors。没有第二份拼装逻辑，所以不会出现「静态目录认得 rack、运行期目录不认」。
  */
 import { BUILTIN_DRIVERS, describeDriverRegistry } from '@zjarlin/plc4x-ts'
+import { IEC104_CONNECTION_PARAMETERS } from '@zjarlin/iec104-ts/shared'
 import {
   CONNECTION_PARAMETERS,
   modbusSerialDataBitsOf,
@@ -87,6 +88,75 @@ const MQTT_OPERATIONS = ['READ', 'WRITE', 'OBSERVE', 'EVENTS']
  * 内置驱动（对应 `DeviceClientRegistry.defaults()`，去掉已由 PLC4X 声明的 opcua 之外的重复）。
  * 顺序无关，返回前统一排序。
  */
+/**
+ * 表计四条目录项：**一个变体一条**。
+ *
+ * 645 / 188 在库里各注册了两个协议（`dlt645` 串口、`dlt645-over-tcp` 透传，
+ * 188 同理），而族表里也各有两支。目录只放一条时级联器就只出一行，
+ * 装了串口服务器的现场在界面上选不到那个变体 —— 这正是「只有一个 RS-485」的成因。
+ *
+ * 参数不在这里抄：`optionsOf()` 从库里那份驱动声明生成，串口变体自动带波特率、
+ * TCP 变体自动不带。示例串按变体写全（`meter-address` 在声明里，写错会解析失败），
+ * 声明查不到就给空参数而不是编一张表。
+ */
+const METER_ENTRIES: readonly {
+  readonly code: string
+  readonly name: string
+  readonly operations: readonly string[]
+  readonly connectionExample: string
+  readonly addressExample: string
+}[] = [
+  {
+    code: 'dlt645',
+    name: 'DL/T 645-2007 电能表',
+    operations: READ_WRITE_OBSERVE,
+    connectionExample: 'dlt645:///dev/ttyUSB0?baud-rate=2400&meter-address=999999999999',
+    addressExample: '02010100',
+  },
+  {
+    code: 'dlt645-over-tcp',
+    name: 'DL/T 645-2007 电能表 · TCP 透传',
+    operations: READ_WRITE_OBSERVE,
+    connectionExample: 'dlt645-over-tcp://127.0.0.1:37120?meter-address=999999999999',
+    addressExample: '02010100',
+  },
+  {
+    code: 'cjt188',
+    name: 'CJ/T 188 水表 / 热量表',
+    operations: READ_OBSERVE,
+    connectionExample: 'cjt188:///dev/ttyUSB0?baud-rate=2400&meter-address=00000000000001&meter-type=16',
+    addressExample: '901F',
+  },
+  {
+    code: 'cjt188-over-tcp',
+    name: 'CJ/T 188 水表 / 热量表 · TCP 透传',
+    operations: READ_OBSERVE,
+    connectionExample: 'cjt188-over-tcp://127.0.0.1:37121?meter-address=00000000000001&meter-type=16',
+    addressExample: '901F',
+  },
+]
+
+function meterEntries(): readonly Descriptor[] {
+  // 声明取自静态快照（与 `BUILTIN_DESCRIPTORS` 同一来源），这里不新建第二份：
+  // 传输能力（`transportKind`）也从声明读，目录才不会写成「选 RS-485、实际走 TCP」。
+  const byProtocol = new Map(describeDriverRegistry(BUILTIN_DRIVERS).map((item) => [item.protocol, item]))
+  return METER_ENTRIES.map((entry) => {
+    const driver = byProtocol.get(entry.code)
+    const transport = driver?.transportKind ?? (entry.code.endsWith('-over-tcp') ? 'tcp' : 'serial')
+    return descriptor(
+      entry.code,
+      entry.name,
+      entry.code,
+      entry.operations,
+      [transport],
+      transport,
+      entry.connectionExample,
+      entry.addressExample,
+      driver === undefined ? {} : { options: optionsOf(driver) },
+    )
+  })
+}
+
 const INSTALLED: readonly Descriptor[] = [
   descriptor('custom-tcp', '自定义 TCP 帧', 'custom-tcp', READ_OBSERVE, ['tcp'], 'tcp',
     'custom:tcp://127.0.0.1:38000?request=01&frame-mode=raw&byte-order=big-endian', '0:FLOAT32'),
@@ -102,10 +172,18 @@ const INSTALLED: readonly Descriptor[] = [
     'gb28181:udp://0.0.0.0:5060?server-id=34020000002000000001&password=pf-probe-2026', 'Query:DeviceStatus/Online'),
   descriptor('mewtocol', 'Panasonic MEWTOCOL-COM', 'mewtocol', READ_OBSERVE, ['tcp'], 'tcp',
     'mewtocol:tcp://127.0.0.1:2049?station=1', 'DT100:FLOAT32'),
-  descriptor('cjt188', 'CJ/T 188-2004', 'cjt188', READ_OBSERVE, ['tcp'], 'tcp',
-    'cjt188:tcp://127.0.0.1:37121?meter-address=00000000000001&meter-type=16', '901F/total-volume'),
-  descriptor('dlt645', 'DL/T 645-2007', 'dlt645', READ_OBSERVE, ['tcp'], 'tcp',
-    'dlt645:tcp://127.0.0.1:37120?meter-address=000000000001', '02010100'),
+  // 104 由 `@zjarlin/iec104-ts`（订阅栈）实现，不是 plc4x 驱动，所以只能手写目录项：
+  // 它没有 `PlcDriverDescriptor`，参数表由那个包自己导出（`IEC104_CONNECTION_PARAMETERS`）。
+  // `WRITE` 是**遥控**（选择-执行、设定值、时钟同步）—— 少了这一项，装配页的动作绑定
+  // 按 `operations.includes('WRITE')` 筛连接，遥控就选不到这条连接。
+  descriptor('iec-60870-5-104', 'IEC 60870-5-104 远动', 'iec-60870-5-104', READ_WRITE_OBSERVE,
+    ['tcp'], 'tcp',
+    'iec-60870-5-104:tcp://127.0.0.1:2404?common-address=1', '1/4001',
+    {
+      subscriptionBased: true,
+      options: IEC104_CONNECTION_PARAMETERS.map((spec) => toOption(spec, 'protocol')),
+    }),
+  ...meterEntries(),
   descriptor('fins', 'Omron FINS', 'fins', READ_OBSERVE, ['tcp', 'udp'], 'tcp',
     'fins:tcp://127.0.0.1:9600', 'DM100:FLOAT32'),
   descriptor('bacnet', 'BACnet/IP', 'bacnet', READ_OBSERVE, ['udp'], 'udp',
@@ -182,8 +260,6 @@ const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
   'omron-fins-tcp': ['omron-fins-tcp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
   'omron-fins-udp': ['omron-fins-udp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
   'ge-srtp': ['ge-srtp://127.0.0.1:18245', 'R1:INT'],
-  opcua: ['opcua:tcp://127.0.0.1:4840', 'ns=2;s=Temperature'],
-  'iec-60870-5-104': ['iec-60870-5-104:tcp://127.0.0.1:2404', '1/4001'],
   slmp: ['slmp:tcp://127.0.0.1:5000', 'D0:INT'],
   'ab-eth': ['ab-eth://127.0.0.1:44818', 'N7:0:WORD'],
   eip: ['eip://127.0.0.1:44818', 'Tag1'],
@@ -191,6 +267,8 @@ const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
 }
 
 const UNREADABLE = new Set(['ab-eth', 'eip'])
+
+
 
 /**
  * plc4x-ts 驱动声明的连接参数 → 界面选项。
@@ -303,10 +381,7 @@ function industrialOf(descriptors: readonly PlcDriverDescriptor[]): readonly Des
   const byProtocol = new Map(descriptors.map((item) => [item.protocol, item]))
   return Object.entries(PLC4X_EXAMPLES).map(
     ([code, [connectionExample, addressExample]]) => {
-      const subscription = code === 'iec-60870-5-104'
-      const operations = subscription
-        ? ['OBSERVE']
-        : UNREADABLE.has(code) ? [] : READ_WRITE_OBSERVE
+      const operations = UNREADABLE.has(code) ? [] : READ_WRITE_OBSERVE
       // 只有原生串口变体走 serial；`*-over-tcp`、三菱 ASCII（仍是 TCP/UDP）不能被误判。
       const transport = code === 'modbus-rtu' || code === 'modbus-ascii'
         ? 'serial'
@@ -323,7 +398,6 @@ function industrialOf(descriptors: readonly PlcDriverDescriptor[]): readonly Des
         connectionExample,
         addressExample,
         {
-          ...(subscription ? { subscriptionBased: true } : {}),
           ...(driver === undefined ? {} : { options: optionsOf(driver) }),
         },
       )
@@ -464,7 +538,11 @@ function usableDriverOf(
   const registered = new Set(descriptors.map((item) => normalizeProtocolName(item.protocol)))
   // MQTT / OPC UA 不在 plc4x 注册表里：它们由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts`
   // 两个独立协议包接入（订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。
-  const external = new Set(['mqtt', 'opcua'])
+  // 不在 plc4x 注册表里的三条订阅栈协议：MQTT / OPC UA / IEC 60870-5-104 分别由
+  // `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` / `@zjarlin/iec104-ts` 三个独立包接入
+  // （订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。漏放行一条的症状是
+  // 「`allDrivers()` 里有、协议下拉里没有」，不报错、也不显示。
+  const external = new Set(['mqtt', 'opcua', 'iec-60870-5-104', 'iec104'])
   return (driverId: string): boolean => {
     const protocol = normalizeProtocolName(driverId)
     return external.has(protocol) || registered.has(protocol)

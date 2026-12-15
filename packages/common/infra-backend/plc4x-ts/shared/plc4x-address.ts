@@ -387,6 +387,37 @@ function convertGe(text: string, direction: PlcAddressDirection): ConvertedPlcPo
   return { address: `${area}${number}`, dataType, length: count }
 }
 
+/**
+ * 表计协议（DL/T 645、CJ/T 188）的地址换算。
+ *
+ * 平台地址 = 驱动地址 + 可选 `:TYPE` 后缀，例如 `02010100:INT32`、
+ * `s=000000000001;901F.1:INT64`。**不在这里展开默认表号**：表号缺省由驱动按连接参数补，
+ * 两处都补就会出现「连接改了、点位地址还钉着旧表号」。
+ */
+function convertMeter(
+  text: string,
+  direction: PlcAddressDirection,
+  options: {
+    readonly pattern: RegExp
+    readonly defaultType: string
+    readonly label: string
+    readonly writable: boolean
+    readonly example: string
+  },
+): ConvertedPlcPoint {
+  if (direction === "write" && !options.writable) {
+    throw invalid(text, `${options.label} 暂不支持写入（第一期只读）`)
+  }
+  const match = /^(.*?)(?::([A-Z][A-Z0-9_]*))?$/u.exec(text)
+  const body = (match?.[1] ?? text).trim()
+  if (!options.pattern.test(body)) {
+    throw invalid(text, `${options.label} 地址格式不对（示例：${options.example}）`)
+  }
+  const typeName = match?.[2]
+  const dataType = typeName === undefined ? plcDataType(options.defaultType, text) : plcDataType(typeName, text)
+  return { address: body, dataType, length: 1 }
+}
+
 /** 本包内置的协议是否都有地址换算实现（清单只有一份，见 `protocols.ts`）。 */
 export function supportsPlc4xPointAddress(protocol: string): protocol is PlcProtocolName {
   // 兼容判断走归一：旧装配里 `s7` / `siemens-s7` 仍算“地址可换算”，
@@ -417,6 +448,24 @@ export function convertPlc4xAddress(
   if (canonical.startsWith("melsec-mc-")) return convertMelsec(text, direction)
   if (canonical.startsWith("omron-fins-")) return convertOmron(text, direction)
   if (canonical === "ge-srtp") return convertGe(text, direction)
+  if (canonical.startsWith("dlt645")) {
+    return convertMeter(text, direction, {
+      pattern: /^(?:s=\d{1,12};)?(?:ctl|control|[0-9A-Fa-f]{8}(?:\.\d{1,3})?)$/iu,
+      defaultType: "UINT32",
+      label: "DL/T 645",
+      writable: true,
+      example: "02010100:INT32 / s=000000000001;00010000 / ctl（跳合闸，写 1 合 0 分）",
+    })
+  }
+  if (canonical.startsWith("cjt188")) {
+    return convertMeter(text, direction, {
+      pattern: /^(?:s=\d{1,14};)?[0-9A-Fa-f]{4}(?:\.\d{1,3})?$/u,
+      defaultType: "UINT64",
+      label: "CJ/T 188",
+      writable: false,
+      example: "901F.1:INT64",
+    })
+  }
   throw invalid(text, `协议 ${protocol} 的地址换算尚未实现：${text}`)
 }
 

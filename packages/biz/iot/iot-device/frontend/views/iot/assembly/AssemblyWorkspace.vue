@@ -1,6 +1,6 @@
 <template>
     <section v-loading="context.busy.value || saving" class="assembly-workspace">
-        <header v-if="section !== 'history'" class="assembly-toolbar">
+        <header v-if="section !== 'history' && section !== 'computed'" class="assembly-toolbar">
             <div class="status">
                 <el-tag
                     :type="config?.enabled ? 'success' : 'info'"
@@ -57,7 +57,10 @@
             show-icon
             class="save-error"
         />
-        <component v-if="config" :is="panels[section]" ref="panelRef" :context="context" />
+        <!-- 计算点位不读装配配置：设备还没装配过、`config` 为空时也要能进这一页
+             （没有测点就配不出公式，但页面本身不该是一片空白）。 -->
+        <component v-if="config || section === 'computed'" :is="panels[section]" ref="panelRef"
+            :context="context" />
     </section>
 </template>
 <script setup lang="ts">
@@ -68,6 +71,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AssemblyAccess from './access/AssemblyAccess.vue'
 import ComponentAssembly from './components/ComponentAssembly.vue'
+import ComputedPoints from './computed/ComputedPoints.vue'
 import AssemblyActions from './control/AssemblyActions.vue'
 import AssemblyEvents from './control/AssemblyEvents.vue'
 import AssemblyHistory from './history/AssemblyHistory.vue'
@@ -81,7 +85,9 @@ const panels = {
     actions: AssemblyActions,
     events: AssemblyEvents,
     observations: AssemblyObservations,
-    history: AssemblyHistory
+    history: AssemblyHistory,
+    // 唯一不参与装配保存的页签：读写的是 `iot_computed_point` 那张表。
+    computed: ComputedPoints
 }
 const props = defineProps<{
     owner: WorkspaceOwner
