@@ -5,8 +5,12 @@
   "description": "Std Studio plugin contracts and offline package tooling",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.lyokm.cn/zjarlin/code-studio.git",
+    "url": "git+https://github.com/zjarlin/studio.git",
     "directory": "packages/plugin-foundation/std-plugin-sdk"
+  },
+  "homepage": "https://github.com/zjarlin/studio/tree/main/packages/plugin-foundation/std-plugin-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/zjarlin/studio/issues"
   },
   "publishConfig": {
     "access": "public",

@@ -4,7 +4,7 @@
 
 `http` 回调第二参数 `Principal` 来自底座会话，包含 `user`、`tenant` 和 `role`。旧底座可能不提供角色，插件对缺失或未知角色应拒绝授权。跨插件调用需透传会话身份，不能用客户端参数构造身份。
 
-SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`，与底座共享提交。发布前执行 `bun test tests`，然后在本目录运行 `bun publish --access public --registry https://registry.npmjs.org`；发布新版本时先递增 `package.json` 版本。只发布 SDK 的 `*.js`、`*.d.ts` 和 `README.md`，不发布插件和宿主源码。
+SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`，与底座共享提交。发布前执行 `bun test tests`；发布通过 GitHub OIDC Trusted Publishing 工作流完成，不保存 npm 长期 token。递增 `package.json` 版本并推送 `plugin-sdk-v<版本>` tag 后，工作流会在独立目录验证并发布。只发布 SDK 的 `*.js`、`*.d.ts` 和 `README.md`，不发布插件和宿主源码。
 
 可选静态资源放入 `dist/assets/`，文件名主体仅允许 1 至 128 个 ASCII 字母、数字、下划线或连字符，扩展名可用 `svg`、`glb`、`png`、`webp`、`jpg`、`woff2`、`wasm`。前端用 `new URL('./assets/pump.glb', import.meta.url)` 获取当前版本的资源。全部文件最多 256 个，展开后总计不超过 96 MiB，压缩后不超过 32 MiB。插件停用后资源地址失效。
 

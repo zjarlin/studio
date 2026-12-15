@@ -2,13 +2,14 @@
 #
 #   element-picker-v0.2.0 → packages/common/infra-ui/element-picker
 #   aspectt-v0.1.2        → packages/common/infra/aspectt
+#   plugin-sdk-v0.1.6     → packages/plugin-foundation/std-plugin-sdk
 #
 # 注意：本文件会被 GitLab → GitHub 的 push mirror 同步到 zjarlin/studio。
 name: Publish
 
 on:
   push:
-    tags: ["element-picker-v*", "aspectt-v*"]
+    tags: ["element-picker-v*", "aspectt-v*", "plugin-sdk-v*"]
   workflow_dispatch:
     inputs:
       package:
@@ -52,6 +53,7 @@ jobs:
             case "$ref" in
               element-picker-v*) pkg="packages/common/infra-ui/element-picker"; prefix="element-picker" ;;
               aspectt-v*) pkg="packages/common/infra/aspectt"; prefix="aspectt" ;;
+              plugin-sdk-v*) pkg="packages/plugin-foundation/std-plugin-sdk"; prefix="plugin-sdk" ;;
               *) echo "未知 tag: $ref"; exit 1 ;;
             esac
             tag="latest"
@@ -62,6 +64,9 @@ jobs:
             test "$ref" = "${prefix}-v${version}" || { echo "tag $ref 与版本 ${prefix}-v${version} 不一致"; exit 1; }
           fi
           echo "dir=$pkg" >> "$GITHUB_OUTPUT"
+          echo "has_typecheck=$(node -p "Boolean(require('./${pkg}/package.json').scripts?.typecheck)")" >> "$GITHUB_OUTPUT"
+          echo "has_test=$(node -p "Boolean(require('./${pkg}/package.json').scripts?.test)")" >> "$GITHUB_OUTPUT"
+          echo "has_build=$(node -p "Boolean(require('./${pkg}/package.json').scripts?.build)")" >> "$GITHUB_OUTPUT"
           echo "PKG_DIR=$pkg" >> "$GITHUB_ENV"
           echo "DIST_TAG=$tag" >> "$GITHUB_ENV"
           echo "publish ${pkg}@${version} -> ${tag}"
@@ -97,14 +102,17 @@ jobs:
         run: npm install --no-save --no-package-lock --no-audit --no-fund typescript@6.0.3 @types/node@24.19.4 @types/bun@1.4.5 vue@3.5.24
 
       - name: Typecheck
+        if: steps.which.outputs.has_typecheck == 'true'
         working-directory: /tmp/pkg
         run: bun run typecheck
 
       - name: Test
+        if: steps.which.outputs.has_test == 'true'
         working-directory: /tmp/pkg
         run: bun run test
 
       - name: Build
+        if: steps.which.outputs.has_build == 'true'
         working-directory: /tmp/pkg
         run: bun run build
 
