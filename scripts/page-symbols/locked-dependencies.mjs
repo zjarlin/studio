@@ -41,6 +41,22 @@ export function createLockedDependencyResolver(root, { semver }) {
   const { lock, sha256 } = read
   const workspaces = lock.workspaces ?? {}
   const packages = lock.packages ?? {}
+  const catalog = lock.catalog ?? {}
+  const catalogs = lock.catalogs ?? {}
+  /**
+   * `catalog:` / `catalog:peer` 不是 semver 范围，而是根清单的**引用**。
+   * 解析器必须先从锁文件的 `catalog` / `catalogs.<组>` 取回真实范围，再交给 semver；
+   * 直接把字面量交给 `semver.validRange()` 会得到 null，症状是每个走 catalog 的依赖
+   * 都被记成「未锁定」（2026-12 统一 catalog 后，`ui/vite.config.ts` 的 `vite` 就是这样）。
+   */
+  const rangeOf = (name, declared) => {
+    const match = /^catalog:(.*)$/.exec(declared)
+    if (match === null) { return declared }
+    const group = match[1]
+    const table = group === '' ? catalog : catalogs[group]
+    const value = table?.[name]
+    return typeof value === 'string' ? value : null
+  }
   const ownerCache = new Map()
   const owner = source => {
     if (ownerCache.has(source)) { return ownerCache.get(source) }
@@ -78,10 +94,20 @@ export function createLockedDependencyResolver(root, { semver }) {
       // 重装），这时宁可报「未锁定」也不要拿一个可能已经不对的版本去打包。
       const recorded = ['dependencies', 'optionalDependencies', 'devDependencies', 'peerDependencies'].map(key => pkg.record[key]?.[name]).find(Boolean)
       if (!declared || recorded !== declared) { return null }
+      const range = rangeOf(name, declared)
+      if (range === null) { return null }
       const resolved = resolution(`${pkg.name}/${name}`) ?? resolution(name)
       if (resolved === null) { return null }
-      if (!semver.valid(resolved.version) || !semver.validRange(declared) || !semver.satisfies(resolved.version, declared, { includePrerelease: true })) { return null }
-      proofs.push({ source: source.path, packageJson: pkg.file, importer: pkg.importer, declared, version: resolved.version, lockKey: resolved.key })
+      if (!semver.valid(resolved.version) || !semver.validRange(range) || !semver.satisfies(resolved.version, range, { includePrerelease: true })) { return null }
+      proofs.push({
+        source: source.path,
+        packageJson: pkg.file,
+        importer: pkg.importer,
+        declared,
+        ...(range === declared ? {} : { range }),
+        version: resolved.version,
+        lockKey: resolved.key,
+      })
     }
     const versions = [...new Set(proofs.map(proof => proof.version))]
     if (versions.length !== 1) { throw new Error(`源码包锁定版本冲突：${name}:${versions.join(',')}`) }

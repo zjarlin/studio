@@ -17,7 +17,6 @@
 -->
 <script setup lang="ts">
 import {
-    Box,
     DArrowLeft,
     DArrowRight,
     EditPen,
@@ -91,7 +90,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const ROOT_ICONS = { views: Monitor, symbols: Grid, apis: Link, models: Box } as const
+const ROOT_ICONS = { views: Monitor, symbols: Grid, apis: Link } as const
 
 const railItems = computed<IconRailEntry[]>(() => {
     const items: IconRailEntry[] = []
@@ -105,13 +104,12 @@ const railItems = computed<IconRailEntry[]>(() => {
             disabled: props.symbolLibrary === false
         })
         items.push({ id: 'apis', label: t('scada.workshopApis'), disabled: props.apiLibrary === false })
-        items.push({ id: 'models', label: t('scada.workshopModels') })
     }
     return items
 })
 
 /** 当前工具对应的根；工坊靠页签区分两个根，其余工具都落回「画面」。 */
-const activeRoot = computed<string>(() => {
+const activeRoot = computed<ExplorerRoot | ''>(() => {
     if (props.tool === 'workshop') return props.workshopTab
     if (props.tool === 'drawing' || props.tool === 'views') return 'views'
     return ''
@@ -122,7 +120,7 @@ const shownRoot = ref<ExplorerRoot>('views')
 watch(
     activeRoot,
     (value) => {
-        if (value === 'views' || value === 'symbols' || value === 'apis' || value === 'models') shownRoot.value = value
+        if (value) shownRoot.value = value
     },
     { immediate: true }
 )
@@ -138,30 +136,6 @@ watch(
 const collapsed = ref(false)
 
 const showPanel = computed(() => !collapsed.value)
-const modelRoot = computed(() => shownRoot.value === 'models')
-const modelEntries = ref<ExplorerItem[]>([])
-const modelLoadError = ref('')
-watch(
-    modelRoot,
-    async (active) => {
-        if (!active || modelEntries.value.length) {
-            return
-        }
-        try {
-            const { modelCatalog } = await import('@scada-3d/graphics/model-library/models.catalog.mjs')
-            modelEntries.value = modelCatalog.map((model) => ({
-                code: model.id,
-                label: model.name,
-                category: model.cat,
-                categoryLabel: model.category
-            }))
-            modelLoadError.value = ''
-        } catch (cause) {
-            modelLoadError.value = cause instanceof Error ? cause.message : String(cause)
-        }
-    },
-    { immediate: true }
-)
 
 /** 折叠按钮：图标栏顶部常驻，展开与收起是同一个位置，不另造第二个入口。 */
 function toggleCollapsed() {
@@ -182,7 +156,6 @@ const entries = computed<ExplorerItem[]>(() => {
             disabled: view.editor !== 'drawing'
         }))
     }
-    if (modelRoot.value) return modelEntries.value
     const kind = shownRoot.value === 'symbols' ? 'SYMBOL' : 'API'
     const list = (props.assets ?? []).filter((asset) => asset.kind === kind)
     // 资产种类是 `API`；`HTTP_REQUEST` 是事件动作类型，拿它过滤只会得到空列表。
@@ -212,6 +185,8 @@ const nodes = computed<FinderNode[]>(() =>
 )
 
 const path = ref<string[]>([])
+const columnWidth = 220
+const panelWidth = computed(() => buildColumns(nodes.value, path.value).length * columnWidth)
 
 /**
  * 外部选中（打开某张画面、切根）时把分栏展开到它那一层；用户自己点目录不改这条路径。
@@ -228,11 +203,11 @@ function selectionPath(): string[] {
     return code ? nodeChain(nodes.value, `${root}:${code}`) : []
 }
 watch(
-    [shownRoot, () => props.selectedViewId, () => props.selectedAssetCode, modelEntries],
+    [shownRoot, () => props.selectedViewId, () => props.selectedAssetCode],
     () => {
         path.value = selectionPath()
     },
-    { immediate: true, deep: true }
+    { immediate: true }
 )
 
 // 树本身变了（布局首次到达、删目录）只在「当前路径已经走不通」时重算：
@@ -285,9 +260,8 @@ function onSelect(node: FinderNode) {
         emit('selectView', data.code)
         return
     }
-    // 三个根共用「工作台」这一个工具：页签由分栏的根决定，条目另发一条给右侧列表高亮。
     emit('selectAsset', data.code)
-    emit('selectTool', 'workshop', data.root === 'symbols' ? 'symbols' : data.root === 'apis' ? 'apis' : 'models')
+    emit('selectTool', 'workshop', data.root)
 }
 
 function onOpen(node: FinderNode) {
@@ -305,7 +279,6 @@ function iconOf(node: FinderNode) {
     if (!data) return Folder
     if (data.kind === 'folder' || data.kind === 'category') return Folder
     if (data.root === 'views') return Picture
-    if (data.root === 'models') return Box
     return data.root === 'symbols' ? Grid : Link
 }
 
@@ -324,9 +297,6 @@ const menu = ref<{ open: boolean; x: number; y: number; node: FinderNode | null 
 const menuData = computed(() => (menu.value.node ? dataOf(menu.value.node) : null))
 
 function openMenu(event: MouseEvent | Event, node: FinderNode | null) {
-    if (modelRoot.value) {
-        return
-    }
     const pointer = event as MouseEvent
     menu.value = { open: true, x: pointer.clientX ?? 0, y: pointer.clientY ?? 0, node }
 }
@@ -589,7 +559,7 @@ function clearDrag() {
 
 function rowBindings(node: FinderNode) {
     const data = dataOf(node)
-    if (!data || modelRoot.value || props.disabled) return {}
+    if (!data || props.disabled) return {}
     if (data.kind === 'item' && data.code) {
         // 图元的「单击即打开」挂在这一行上，而不是依赖 `select`：`Finder` 在选中
         // 没有变化时不发事件，用户关掉编辑器再点同一条会以为坏了。拖拽是按下+移动，
@@ -639,7 +609,7 @@ function rowBindings(node: FinderNode) {
 </script>
 
 <template>
-    <aside class="workspace-explorer" :class="{ 'is-collapsed': collapsed }"
+    <aside class="workspace-explorer w-max max-w-[clamp(240px,30vw,460px)]" :class="{ 'is-collapsed': collapsed }"
         :aria-label="t('scada.explorerLabel')">
         <div class="workspace-explorer__rail">
             <!-- 折叠是纯布局动作：workspace 忙/只读时（disabled）也照样能用，所以不跟 disabled 联动。 -->
@@ -662,10 +632,10 @@ function rowBindings(node: FinderNode) {
             </IconRail>
         </div>
 
-        <div v-if="showPanel" class="workspace-explorer__panel">
+        <div v-if="showPanel" class="workspace-explorer__panel" :style="{ width: `${panelWidth}px` }">
             <header class="workspace-explorer__header">
                 <span class="workspace-explorer__title">{{ rootLabel }}</span>
-                <div v-if="!modelRoot" class="shrink-0 whitespace-nowrap">
+                <div class="shrink-0 whitespace-nowrap">
                     <ElButton v-if="selectedDirectory" text size="small" :icon="EditPen"
                         :title="t('scada.explorerRename')" :aria-label="t('scada.explorerRename')"
                         :disabled="disabled || !canManage" @click="openNameDialog('', selectedDirectory)" />
@@ -675,8 +645,7 @@ function rowBindings(node: FinderNode) {
                 </div>
             </header>
             <div class="workspace-explorer__columns" @contextmenu.prevent="onBlankContextMenu">
-                <ElAlert v-if="modelRoot && modelLoadError" :title="modelLoadError" type="error" :closable="false" />
-                <Finder v-else :items="nodes" :path="path" :label="rootLabel" :empty-text="t('scada.explorerEmpty')"
+                <Finder :items="nodes" :path="path" :column-width="columnWidth" :label="rootLabel" :empty-text="t('scada.explorerEmpty')"
                     :pager-prev-label="t('scada.explorerPagerPrev')" :pager-next-label="t('scada.explorerPagerNext')"
                     :disabled="disabled" :row-bindings="rowBindings" data-explorer-columns @update:path="path = $event" @select="onSelect"
                     @open="onOpen" @contextmenu="(node, event) => openMenu(event, node)">
@@ -692,7 +661,7 @@ function rowBindings(node: FinderNode) {
                     </template>
                 </Finder>
             </div>
-            <footer v-if="!modelRoot" class="workspace-explorer__footer">
+            <footer class="workspace-explorer__footer">
                 <ElButton text size="small" :icon="FolderAdd" :disabled="disabled || !canManage"
                     data-explorer-new-folder @click="openNameDialog()">{{ t('scada.explorerNewFolder') }}
                 </ElButton>
@@ -752,7 +721,6 @@ function rowBindings(node: FinderNode) {
 .workspace-explorer__panel {
     display: flex;
     flex-direction: column;
-    flex: 1;
     min-width: 0;
     min-height: 0;
 }
@@ -802,11 +770,6 @@ function rowBindings(node: FinderNode) {
 .workspace-explorer__collapse:focus-visible {
     outline: 2px solid var(--el-color-primary);
     outline-offset: 1px;
-}
-
-/* 收起后宽度交给内容（只剩图标栏），不再占 clamp 的 240–460px。 */
-.workspace-explorer.is-collapsed {
-    width: auto;
 }
 
 .workspace-explorer__header {

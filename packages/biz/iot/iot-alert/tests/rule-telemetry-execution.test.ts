@@ -9,6 +9,7 @@ import { Database } from 'bun:sqlite'
 import { subscribeAlarmEvents } from '../backend/socket-event-bus.ts'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 type Row = Record<string, unknown>
 
@@ -95,23 +96,7 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, h
     properties: { temperature: { title: '温度', type: 'number' } },
     events: { alarm: { title: '报警', data: { Severity: { type: 'integer' } } } },
   })
-  const db = {
-    connection: () => ({
-      dialect: 'postgres' as const,
-      placeholder: 'numbered' as const,
-      transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-        await work({
-          query: async (sql: string, params: readonly unknown[] = []) => {
-            transactionQueries.push({ sql, params })
-            // 活动告警检查现在必须走事务会话；池上再出现这条 COUNT 就是缺陷。
-            if (sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm')) {
-              return { rows: [{ n: 0 }], rowCount: 1 }
-            }
-            return { rows: [], rowCount: 1 }
-          },
-        }),
-    }),
-    query: async (sql: string, params: readonly unknown[] = []) => {
+  const execute = async (sql: string, params: readonly unknown[] = []) => {
       seen.push(sql)
       seenParams.push([...params])
       if (sql.includes('FROM iot_fault_alarm')) {
@@ -145,7 +130,26 @@ function harness(value: string, activeAlarmId?: string, dslOverride?: RuleDsl, h
         }
       }
       return { rows: [], rowCount: 0 }
-    },
+  }
+  const client = fakeSqlClient(execute, 'numbered')
+  const transactionClient = fakeSqlClient(async (sql, params) => {
+    transactionQueries.push({ sql, params })
+    // 活动告警检查现在必须走事务会话；池上再出现这条 COUNT 就是缺陷。
+    if (sql.includes('SELECT COUNT(*) AS n FROM iot_fault_alarm')) {
+      return { rows: [{ n: 0 }], rowCount: 1 }
+    }
+    return { rows: [], rowCount: 1 }
+  }, 'numbered')
+  const db = {
+    connection: () => ({
+      dialect: 'postgres' as const,
+      placeholder: 'numbered' as const,
+      transaction: async (work: (session: { sql: typeof transactionClient }) => Promise<void>) =>
+        await work({ sql: transactionClient }),
+    }),
+    query: execute,
+    client: () => client,
+    transaction: async (work: (session: { sql: typeof transactionClient }) => Promise<unknown>) => await work({ sql: transactionClient }),
   }
   const activeDsl = dslOverride ?? dsl
   const store = {
@@ -617,22 +621,20 @@ describe('遥测最新值的数字化原文', () => {
       INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
         VALUES (100, 'reading', '9007199254740993');
     `)
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
     const highPrecision: RuleDsl = {
@@ -727,22 +729,20 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
     insert.run(Date.parse('2026-01-02T00:00:00Z'), '99')
     insert.run(Date.parse('2026-01-03T00:00:00Z'), '120')
 
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
     const replay: RuleDsl = {
@@ -832,22 +832,20 @@ describe('时间窗在真实 SQLite 上的过滤与取值', () => {
     insert.run(Date.parse('2026-01-01T12:00:00Z'), '100')
     insert.run(Date.parse('2026-01-01T23:59:59Z'), '100')
 
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
     const delta: RuleDsl = {
@@ -953,22 +951,20 @@ describe('多设备集合聚合', () => {
     insert.run(Date.parse('2026-01-01T00:00:00Z'), 200, '140')
     insert.run(Date.parse('2026-01-01T00:00:00Z'), 300, '60')
 
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
     const aggregateRule: RuleDsl = {
@@ -1068,22 +1064,20 @@ describe('多设备集合聚合', () => {
       insert.run(Date.parse('2026-01-01T00:00:00Z') + step * 30_000, '130')
     }
 
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const captured: Array<{ readonly facts: Row; readonly matched: boolean }> = []
     const continuousRule: RuleDsl = {
@@ -1163,22 +1157,20 @@ describe('EVENT 节点收窄与作用对象互斥', () => {
       INSERT INTO iot_aggregate_latest(device_node_id, identifier, value)
         VALUES (100, 'reading', '95');
     `)
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const scoped: RuleDsl = {
       ...dsl,
@@ -1261,22 +1253,20 @@ describe('设备状态事实取连接状态而非启用状态', () => {
         VALUES (100, 'reading', '95'), (101, 'reading', '95'), (102, 'reading', '95');
       ${ALARM_SQLITE_DDL}
     `)
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const saved: Array<{ readonly facts: Row }> = []
     const statusRule: RuleDsl = {
@@ -1354,22 +1344,20 @@ describe('产品关系事实', () => {
         VALUES (100, 'reading', '95');
       ${ALARM_SQLITE_DDL}
     `)
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const saved: Array<{ readonly facts: Row }> = []
     const productRule: RuleDsl = {
@@ -1447,22 +1435,20 @@ describe('设备可见集以图节点为准', () => {
       ${ALARM_SQLITE_DDL}
     `)
     raw.run('UPDATE iot_node SET tenant_id = ? WHERE id = 100', [TENANT])
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     // 用静态事实而不是遥测字段：空租户的目录里看不到只属于大租户的物模型，
     // 会先在编译期被拒绝，测不到可见集本身。
@@ -1545,22 +1531,20 @@ describe('设备可见集以图节点为准', () => {
         VALUES (100, 'reading', '95');
       ${ALARM_SQLITE_DDL}
     `)
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = raw.query(sql).all(...(params as never[])) as Row[]
+      return { rows: result, rowCount: result.length }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const db = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async (work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<void>) =>
-          await work({
-            query: async (sql: string, params: readonly unknown[] = []) => {
-              const result = raw.query(sql).all(...(params as never[])) as Row[]
-              return { rows: result, rowCount: result.length }
-            },
-          }),
+        transaction: async (work: (session: { sql: typeof client }) => Promise<void>) =>
+          await work({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const result = raw.query(sql).all(...(params as never[])) as Row[]
-        return { rows: result, rowCount: result.length }
-      },
+      query: execute,
+      client: () => client,
     }
     const archivedRule: RuleDsl = {
       ...dsl,

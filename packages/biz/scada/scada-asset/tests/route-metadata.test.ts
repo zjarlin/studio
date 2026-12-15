@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { ScadaAssetController } from '../backend/index.ts'
 import { openScadaSqlite, type ScadaDatabase } from './support/database.ts'
 
@@ -19,11 +20,11 @@ import { openScadaSqlite, type ScadaDatabase } from './support/database.ts'
  * 这种），分栏变成未分组。这是「文档掉了一个字段」里最难被人发现的那一类，
  * 因为它不影响任何功能。
  *
- * ## 为什么断言的是 `routeApp.routes` 而不是 `detail` 原文
+ * ## 为什么断言的是 `routeSpecsOf(routeApp)` 而不是 `detail` 原文
  *
- * `routes` 是**适配器与文档生成器共同消费**的那一份（`OpenAPI` 的 operation
+ * `routeSpecsOf` 是**适配器与文档生成器共同消费**的那一份（`OpenAPI` 的 operation
  * 就是从它投影出来的）。断言 `detail` 原文只能证明「我写了这个字段」，
- * 断言 `routes` 才能证明「这个字段一路活到了消费者手里」——
+ * 断言投影结果才能证明「这个字段一路活到了消费者手里」——
  * `defineHttpPlugin` 里那条 `...(summary === undefined ? {} : { summary })` 一旦
  * 改成无条件写，`undefined` 会污染整张表，而只有断言 `routes` 的用例会红。
  */
@@ -54,7 +55,7 @@ async function controller(): Promise<ScadaAssetController> {
 
 describe('/iot/scada-asset 的接口文档元数据', () => {
   test('四十三条端点每条都有中文 summary，且分栏恒为「组态资产」', async () => {
-    const routes = (await controller()).routeApp.routes
+    const routes = routeSpecsOf((await controller()).routeApp)
 
     // 总数先钉住：43 是 Kotlin `installEndpoints()` 的端点数。少了说明有人删了
     // 一条端点（那件事在 `scada-di.test.ts` 已经被守着，这里再钉一次是为了让
@@ -74,7 +75,7 @@ describe('/iot/scada-asset 的接口文档元数据', () => {
   })
 
   test('summary 互不相同：四十三条是四十三个动作，没有复制粘贴出来的重名', async () => {
-    const summaries = (await controller()).routeApp.routes.map((route) => route.summary)
+    const summaries = routeSpecsOf((await controller()).routeApp).map((route) => route.summary)
 
     // 重名不是「文档难看」而是「有两张卡片的标题一样，点开才知道是哪一条」。
     // 最容易发生的方式是复制上一行改路径忘改文案 —— 这里当场拦下。
@@ -82,7 +83,7 @@ describe('/iot/scada-asset 的接口文档元数据', () => {
   })
 
   test('文档字段不携带 anonymous：这个包一条匿名端点都没有', async () => {
-    const routes = (await controller()).routeApp.routes
+    const routes = routeSpecsOf((await controller()).routeApp)
 
     // 反方向断言：`detail` 是单槽，写文档字段时顺手把 `anonymous` 丢了（或反过来
     // 多写一个）不会有任何报错 —— 前者让匿名探测从 401 变成 200，后者从 401

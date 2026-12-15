@@ -1,5 +1,7 @@
 # plugin-market
 
+清单 `requires` 声明必须先安装的插件 ID，`optional` 只声明可选协作方；Cordis 服务依赖仍用 `inject`。例如 `requires: ['metrics'], optional: ['charts']` 会先装 `metrics`，不会自动装 `charts`。市场从 `entries` 按 ID 选择最新三段正式版，无版本条目保留给编译期插件。依赖缺席时等待登记，停用后需要显式启用，循环依赖在装载前拒绝。这里只装载宿主提供的清单，不直接执行远程索引里的代码。
+
 `@zjarlin/plugin-market` 提供一个参考 VS Code 扩展商店的内置插件市场。Vue 应用生命周期桥接属于通用的 `@zjarlin/cordis-ext/frontend/vue-app`，市场只消费它提供的 `vue-app` 服务。
 
 ## 两个入口：侧栏页面与右上角按钮

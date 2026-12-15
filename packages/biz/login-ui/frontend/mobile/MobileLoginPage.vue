@@ -6,25 +6,12 @@
 import { computed } from 'vue'
 import { resolveAssetUrl, settings } from '@zjarlin/config-center/host'
 import MobileLoginForm from './MobileLoginForm.vue'
-import type { LoginConfiguration } from '@zjarlin/config-center'
+import { loginColors } from '../presentation.ts'
 
 const configuration = computed(() => settings.login)
-
-// 与 LoginPresentation.vue 同一套明暗墨色规则：浅色背景配深字，反之配浅字。
-const colors = computed(() => {
-  const color = configuration.value.backgroundColor
-  const channels = [1, 3, 5].map((offset) => Number.parseInt(color.slice(offset, offset + 2), 16))
-  const light =
-    configuration.value.backgroundType !== 'image' &&
-    channels[0] * 0.299 + channels[1] * 0.587 + channels[2] * 0.114 > 165
-  return {
-    '--login-base': color,
-    '--login-overlay': String(configuration.value.backgroundOverlay),
-    '--login-ink': light ? '#15213a' : '#f4f8ff',
-    '--login-muted': light ? '#40506b' : '#c3d0e4',
-    '--login-card': light ? '#ffffffd9' : '#0b1530d9'
-  }
-})
+const colors = computed(() => loginColors(configuration.value))
+const showWelcome = computed(() => configuration.value.showHero &&
+  (configuration.value.heroTitle || configuration.value.heroDescription))
 </script>
 
 <template>
@@ -42,29 +29,31 @@ const colors = computed(() => {
     />
 
     <div class="mobile-login__body">
-      <header class="mobile-login__hero">
+      <header v-if="configuration.showBrand || showWelcome" class="mobile-login__hero">
         <div v-if="configuration.showBrand" class="mobile-login__brand">
           <img v-if="settings.logo" :src="resolveAssetUrl(settings.logo)" alt="" />
           <span>{{ settings.title }}</span>
         </div>
-        <p v-if="configuration.heroTitle" class="mobile-login__headline">
+        <p v-if="showWelcome && configuration.heroTitle" class="mobile-login__headline">
           {{ configuration.heroTitle }}
         </p>
         <p
-          v-if="configuration.showHero && configuration.heroDescription"
+          v-if="showWelcome && configuration.heroDescription"
           class="mobile-login__subline"
         >
           {{ configuration.heroDescription }}
         </p>
       </header>
 
-      <section class="mobile-login__card" :aria-label="configuration.formTitle || settings.title">
-        <h1 v-if="configuration.formTitle" class="mobile-login__form-title">
-          {{ configuration.formTitle }}
-        </h1>
-        <p v-if="configuration.formDescription" class="mobile-login__form-description">
-          {{ configuration.formDescription }}
-        </p>
+      <section class="mobile-login__card rounded-[8px] bg-surface px-5 py-6 text-strong" :aria-label="configuration.formTitle || settings.title">
+        <header v-if="configuration.formTitle || configuration.formDescription" class="mb-5 grid gap-2">
+          <h1 v-if="configuration.formTitle" class="mobile-login__form-title m-0 text-[21px] font-semibold">
+            {{ configuration.formTitle }}
+          </h1>
+          <p v-if="configuration.formDescription" class="mobile-login__form-description m-0 whitespace-pre-line text-body leading-relaxed">
+            {{ configuration.formDescription }}
+          </p>
+        </header>
         <MobileLoginForm
           :show-tenant="configuration.showTenant"
           :remember-account="configuration.rememberAccount"
@@ -85,8 +74,9 @@ const colors = computed(() => {
   min-height: 100dvh;
   isolation: isolate;
   flex-direction: column;
-  background: var(--login-base);
+  background-color: var(--login-base);
   color: var(--login-ink);
+  overflow-wrap: anywhere;
 }
 
 .mobile-login__backdrop,
@@ -112,12 +102,14 @@ const colors = computed(() => {
   min-height: inherit;
   margin-inline: auto;
   flex-direction: column;
-  padding: max(28px, env(safe-area-inset-top)) 22px max(20px, env(safe-area-inset-bottom));
-  background-image: radial-gradient(ellipse at 9% 19%, color-mix(in srgb, var(--el-color-primary) 87%, transparent), transparent 103%), radial-gradient(ellipse at 16% 3%, #24b5ad20, transparent 48%)
+  justify-content: center;
+  padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
 }
 
 .mobile-login__hero {
-  padding: 18px 4px 34px;
+  display: grid;
+  gap: 12px;
+  padding: 0 4px 24px;
 }
 
 .mobile-login__brand {
@@ -125,9 +117,7 @@ const colors = computed(() => {
   align-items: center;
   gap: 11px;
   font-size: 18px;
-  font-weight: 650;
-  letter-spacing: 0.3px;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 
 .mobile-login__brand img {
@@ -138,43 +128,16 @@ const colors = computed(() => {
 }
 
 .mobile-login__headline {
-  margin: 26px 0 0;
-  font-size: 27px;
-  font-weight: 650;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.02em;
   white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 
 .mobile-login__subline {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: 14px;
-  line-height: 1.7;
-  color: var(--login-muted);
-  white-space: pre-line;
-}
-
-.mobile-login__card {
-  position: relative;
-  /* margin-top: auto; */
-  padding: 24px 20px 20px;
-  border-radius: 18px;
-  background: var(--login-card);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 18px 50px #040c221f;
-}
-
-.mobile-login__form-title {
-  margin: 0 0 6px;
-  font-size: 21px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.mobile-login__form-description {
-  margin: 0 0 18px;
-  font-size: 13px;
   line-height: 1.7;
   color: var(--login-muted);
   white-space: pre-line;

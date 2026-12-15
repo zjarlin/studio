@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import {
   deviceConnectionStatusTag,
   deviceStatusTag,
-  lastOnlineText
+  formatDeviceTime
 } from '../frontend/views/iot/assets/asset-tree.mjs'
 
 test('四个连接状态按精确大小写给出文案', () => {
@@ -40,30 +40,22 @@ test('启用状态与连接状态是两件事', () => {
   assert.equal(deviceConnectionStatusTag('OFFLINE').text, '离线')
 })
 
-test('最后上线按时间距离给相对时间', () => {
-  const now = Date.UTC(2026, 11, 5, 12, 0, 0)
-  assert.equal(lastOnlineText(new Date(now - 3_000).toISOString(), now), '刚刚')
-  assert.equal(lastOnlineText(new Date(now - 35_000).toISOString(), now), '35 秒前')
-  assert.equal(lastOnlineText(new Date(now - 18 * 60_000).toISOString(), now), '18 分钟前')
-  assert.equal(lastOnlineText(new Date(now - 5 * 3_600_000).toISOString(), now), '5 小时前')
-  assert.equal(lastOnlineText(new Date(now - 2 * 86_400_000 - 3_600_000).toISOString(), now), '2 天前')
+test('最后上线与「最近采样」同口径：绝对时间，不用相对时间', () => {
+  // `2026-11-20 08:35:00` 是库里的无时区 UTC 墙钟文本；展示时必须先补 `Z`，
+  // 否则 CST 机器会按本地时区读成早 8 小时。断言到 `toLocaleString()` 的同一份结果，
+  // 不绑死 Node 的 LANG。
+  const expected = new Date('2026-11-20T08:35:00Z').toLocaleString()
+  assert.equal(formatDeviceTime('2026-11-20 08:35:00'), expected)
 })
 
-test('超过三天给日期（本地时区到分钟）', () => {
-  const value = '2026-11-20 08:35:00'
-  assert.equal(lastOnlineText(value, new Date('2026-12-05 12:00:00').getTime()), '2026-11-20 08:35')
+test('带时区的 ISO 按原偏移解析', () => {
+  const value = '2026-12-09T11:49:11+08:00'
+  assert.equal(formatDeviceTime(value), new Date(value).toLocaleString())
 })
 
-test('空值与坏值不渲染，未来时间不编「0 秒前」', () => {
-  const now = Date.UTC(2026, 11, 5, 12, 0, 0)
-  assert.equal(lastOnlineText(''), '')
-  assert.equal(lastOnlineText(null), '')
-  assert.equal(lastOnlineText('不是时间', now), '')
-  // 设备时钟比服务端快：照日期显示，不补成「刚刚」。
-  const pad = (value) => String(value).padStart(2, '0')
-  const future = new Date(now + 60_000)
-  assert.equal(
-    lastOnlineText(future, now),
-    `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())} ${pad(future.getHours())}:${pad(future.getMinutes())}`
-  )
+test('空值不渲染，坏值原样交回（不伪造时间）', () => {
+  assert.equal(formatDeviceTime(''), '')
+  assert.equal(formatDeviceTime(null), '')
+  assert.equal(formatDeviceTime(undefined), '')
+  assert.equal(formatDeviceTime('不是时间'), '不是时间')
 })

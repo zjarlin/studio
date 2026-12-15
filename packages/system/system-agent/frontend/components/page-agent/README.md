@@ -25,7 +25,8 @@
 「顶栏助手槽」`LayoutHeaderAgentContribution`，由本包的 `./layout-plugin` 往里贡献，壳不认识本包。
 
 两种落位由 `placement` 选择：`bottom`（默认）是页面底部居中的悬浮胶囊，避开底部 48px 的
-DevTools；`header` 把胶囊排进宿主顶栏（管理后台壳里紧贴头像左侧）。两者共用同一面板，
+DevTools；`header` 把入口排进宿主顶栏（管理后台壳里紧贴头像左侧），面板统一从视口底部居中呼出
+（底部抽屉形态，不再贴着被点击的图标展开）。两者共用同一面板，
 非模态、不遮断页面操作；Deep Chat 仅在首次展开时懒加载。支持 Chat Completions / Responses、
 当前页面提示词、最新上下文与白名单工具多轮调用（最多 8 轮）。
 
@@ -39,7 +40,7 @@ DevTools；`header` 把胶囊排进宿主顶栏（管理后台壳里紧贴头像
 | `providePageAgent()`    | 函数 | 无 Cordis 的夹具 / 探针用：在局部作用域覆盖注册表（正常宿主不需要调） |
 | `usePageAgent(options)` | 函数 | 页面/画布组件 setup 里注册能力                          |
 | `PageAgentTool`         | 类型 | `{ name, description, parameters, execute }`            |
-| `PageAgentOptions`      | 类型 | `{ id, prompt, getContext, tools }`                     |
+| `PageAgentOptions`      | 类型 | `{ id, prompt, getContext, tools, enabled?, panelTarget? }` |
 | `JSONSchema`            | 类型 | `Record<string, unknown>`，工具参数 JSON Schema         |
 
 `frontend/registry.ts` 里还有 `injectPageAgent()`、`createPageAgentRegistry()` 与 `PAGE_AGENT_REGISTRY`，
@@ -47,6 +48,11 @@ DevTools；`header` 把胶囊排进宿主顶栏（管理后台壳里紧贴头像
 `PAGE_AGENT_REGISTRY` 是给本包 `./layout-plugin` 用的容器 token。别在宿主里 import 它们。
 
 ### 注册表怎么进容器（宿主必读）
+
+通用包可用 `@zjarlin/ui-ports/shared/page-agent.ts` 的 `HOST_PAGE_AGENT` 可选读取同一注册表的
+`usePageAgent`。`enabled()` 控制是否注册；当前目标可从返回的计算属性取得顶栏面板的打开函数。
+`panelTarget()` 可返回编辑弹窗内的挂载元素，顶栏面板随之移动到弹窗焦点范围内，沿用本次会话和模型配置。
+不要另建面板。弹窗关闭时切换目标 id 可使旧请求和历史失效。
 
 注册表是**容器里的单值端口**，由本包的布局插件绑定：
 
@@ -172,11 +178,13 @@ usePageAgent({
   图标由使用方用 `icon` prop 注入（管理后台壳的顶栏入口由本包 `./layout-plugin` 传 Element Plus 的
   `ChatDotRound` 对话气泡 —— 图标归「往槽里放什么」的那一侧，壳不引图标库），本组件本身不依赖任何图标库，
   不传时回退到内置的 ✦ 字形；可读名称只走 `aria-label` + `title` 提示，顶栏里不出现文字。
-  面板 `position: fixed`、贴视口右侧（`right: 12px`）、顶部对齐 `--top-tool-height + 6px`。
+  面板 `position: fixed`、`left: 50%/translateX(-50%)`、`bottom: 12px`（加安全区），
+  从视口底部居中呼出，进入时有一段 180ms 上滑（`prefers-reduced-motion` 下关闭）。
   - **顶栏不放文字**：同一排全是图标位，混进一个带文字按钮会让工具条高度与左缘参差；
     窄视口因此不需要「收起文字」，只靠定宽保持几何恒定。
-  - 面板**不能**以按钮为锚 `absolute`：按钮离右缘只有「头像 + 名字」那么宽，窄视口下左缘会算出负值，面板被裁掉一半。
-  - 顶栏是 `sticky`，所以面板用 `fixed` 与它偏移恒等，滚动时不会错位。
+  - 面板**不能**贴着入口按钮展开：入口在右上角，以它为锚就是「从光标位置呼出」；
+    以按钮为锚 `absolute` 还会在窄视口下把左缘算成负值，面板被裁掉一半。
+  - 面板以视口为参照 `fixed`，顶栏是 `sticky`、页面滚动都不影响抽屉位置。
 
 面板布局有四条硬约束（都踩过坑，改动前先读）：
 

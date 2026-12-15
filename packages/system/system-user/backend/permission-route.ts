@@ -1,4 +1,8 @@
-import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import {
+  platformError,
+  type HttpContext,
+  type LoginPrincipal,
+} from '@zjarlin/platform-http-contract/shared'
 import { createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
@@ -56,23 +60,29 @@ import {
 export function permissionHttpPlugin(permission: PermissionService): AnyElysia {
   return createRoutePlugin<HttpContext>(PERMISSION_ROUTE_KEY, (app) =>
     app
-      .get('/list-role-menus', ({ context, request }) =>
-        permission.listRoleMenuIds(
+      .get('/list-role-menus', ({ context, request }) => {
+        requireRestPermission(context, 'GET', '/system/permission/list-role-menus')
+        return permission.listRoleMenuIds(
           context,
           legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'roleId'), 'roleId'),
-        ), { detail: { summary: '查询角色已授权的菜单编号', tags: [PERMISSION_META.tag] } })
-      .get('/list-user-roles', ({ context, request }) =>
-        permission.listUserRoleIds(
+        )
+      }, { detail: { summary: '查询角色已授权的菜单编号', tags: [PERMISSION_META.tag] } })
+      .get('/list-user-roles', ({ context, request }) => {
+        requireRestPermission(context, 'GET', '/system/permission/list-user-roles')
+        return permission.listUserRoleIds(
           context,
           legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'userId'), 'userId'),
-        ), { detail: { summary: '查询用户已授权的角色编号', tags: [PERMISSION_META.tag] } })
+        )
+      }, { detail: { summary: '查询用户已授权的角色编号', tags: [PERMISSION_META.tag] } })
       .post('/assign-role-menu', ({ context, rawBody, request }) => {
+        requireRestPermission(context, 'POST', '/system/permission/assign-role-menu')
         return permission.assignRoleMenus(
           context,
           parseRoleMenuCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
         )
       }, { detail: { summary: '为角色分配菜单权限', tags: [PERMISSION_META.tag] } })
       .post('/assign-role-data-scope', ({ context, rawBody, request }) => {
+        requireRestPermission(context, 'POST', '/system/permission/assign-role-data-scope')
         return permission.assignRoleDataScope(
           context,
           parseRoleDataScopeCommand(
@@ -81,6 +91,7 @@ export function permissionHttpPlugin(permission: PermissionService): AnyElysia {
         )
       }, { detail: { summary: '为角色分配数据范围', tags: [PERMISSION_META.tag] } })
       .post('/assign-user-role', ({ context, rawBody, request }) => {
+        requireRestPermission(context, 'POST', '/system/permission/assign-user-role')
         return permission.assignUserRoles(
           context,
           parseUserRoleCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
@@ -103,6 +114,61 @@ const PERMISSION_ROUTE_KEY = '/system/permission'
  * 里没有「授权」），所以 `displayName` 只用于分栏，五条 summary 各自写在注册行上。
  */
 const PERMISSION_META: LegacyCrudMetadata = { displayName: '授权', tag: '授权' }
+
+/**
+ * 平台级 REST 权限校验（`web-runtime` 的 `ApiRequestSecurity` 的同一判据）。
+ *
+ * JVM 的 `RestPermission.isGrantedBy` 有三档：
+ * 1. 令牌里的 `*:*` 全量放行；
+ * 2. 完全相等的 `METHOD:/path` 放行；
+ * 3. 同一方法下，权限路径与请求路径逐段相等（`*` 可匹配单段），
+ *    或以 `/**` 结尾且请求路径落在该前缀内。
+ *
+ * 这里只给 `/system/permission` 五条路由补上这一道：TS 宿主没有通用的
+ * REST 权限切面，而授权端点正是「无权限账号不得写入」的验收对象。错误文案
+ * 也照 JVM：`缺少权限: METHOD:/path`。
+ */
+function requireRestPermission(
+  context: HttpContext,
+  method: 'GET' | 'POST',
+  path: string,
+): void {
+  const principal = context.principal
+  if (principal === undefined || principal === null) {
+    throw platformError('authentication')
+  }
+  if (!isRestPermissionGranted(principal, method, path)) {
+    throw platformError('authorization', `缺少权限: ${method}:${path}`)
+  }
+}
+
+function isRestPermissionGranted(
+  principal: LoginPrincipal,
+  method: string,
+  path: string,
+): boolean {
+  const value = `${method}:${path}`
+  for (const granted of principal.permissions) {
+    if (granted === '*:*' || granted === value) return true
+    const colon = granted.indexOf(':')
+    if (colon <= 0) continue
+    if (granted.slice(0, colon) !== method) continue
+    const grantedPath = granted.slice(colon + 1)
+    if (matchesSingleSegmentPermission(grantedPath, path)) return true
+    if (!grantedPath.endsWith('/**')) continue
+    const prefix = grantedPath.slice(0, -'/**'.length).replace(/\/+$/, '')
+    if (path === prefix || path.startsWith(`${prefix}/`)) return true
+  }
+  return false
+}
+
+/** JVM `matchesSingleSegmentPermission`：按 `/` 切段后逐段比较，`*` 匹配任意一段。 */
+function matchesSingleSegmentPermission(granted: string, actual: string): boolean {
+  const grantedSegments = granted.trim().split('/').filter((segment) => segment.length > 0)
+  const actualSegments = actual.trim().split('/').filter((segment) => segment.length > 0)
+  if (grantedSegments.length !== actualSegments.length) return false
+  return grantedSegments.every((segment, index) => segment === '*' || segment === actualSegments[index])
+}
 
 /** 与 `route.ts` 里那几处同义；`Request` 上没有直接可用的 `URLSearchParams`。 */
 function searchParamsOf(request: Request): URLSearchParams {

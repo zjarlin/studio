@@ -1,13 +1,11 @@
 // 工作台分栏浏览的数据模型（纯函数）。
 //
-// 四个根（画面 / 图元 / 接口 / 模型素材）共用同一套「目录树 + 条目归属」结构：
 // - 目录是用户自己建的，可以任意嵌套，跟着租户布局（layout.explorer）落库；
 // - 条目本身仍以资产库为唯一事实源，目录里只存 `<code>` 引用；资产被删掉时引用自然失效；
 // - 图元分类目录由资产元数据推导；用户改的显示名称单独保存在租户布局里。
 //
 // 这里不出现任何业务名词：根名、空目录提示、未分类名都由调用方传入。
-// 模型素材按素材包分类生成只读目录，不使用租户布局中的目录与归属。
-export const EXPLORER_ROOTS = ['views', 'symbols', 'apis', 'models']
+export const EXPLORER_ROOTS = ['views', 'symbols', 'apis']
 const VERSION = 1
 const MAX_NAME = 40
 
@@ -15,8 +13,8 @@ const MAX_NAME = 40
 export function emptyExplorerTree() {
   return {
     version: VERSION,
-    folders: { views: [], symbols: [], apis: [], models: [] },
-    placement: { views: {}, symbols: {}, apis: {}, models: {} },
+    folders: { views: [], symbols: [], apis: [] },
+    placement: { views: {}, symbols: {}, apis: {} },
     symbolCategoryNames: {}
   }
 }
@@ -80,14 +78,12 @@ function cloneTree(tree) {
     folders: {
       views: cloneFolders(tree.folders.views),
       symbols: cloneFolders(tree.folders.symbols),
-      apis: cloneFolders(tree.folders.apis),
-      models: cloneFolders(tree.folders.models)
+      apis: cloneFolders(tree.folders.apis)
     },
     placement: {
       views: { ...tree.placement.views },
       symbols: { ...tree.placement.symbols },
-      apis: { ...tree.placement.apis },
-      models: { ...tree.placement.models }
+      apis: { ...tree.placement.apis }
     },
     symbolCategoryNames: { ...tree.symbolCategoryNames }
   }
@@ -297,15 +293,15 @@ export function folderOptions(tree, root, emptyLabel = '') {
  *
  * `items` 是当前根的条目（`{ code, label, category?, categoryLabel?, group?, groupLabel?, disabled? }`），
  * 已归属某个现存目录的条目出现在该目录里，其余留在根层；
- * 图元和模型素材在根层按分类自动分组。
+ * 图元在根层按分类自动分组。
  *
  * 分类节点的 id 由原始 `category` 键生成（`category:treatment`），显示名称不会改变它。
  * 同一分类里若有 ≥2 个非空 `group`，再插入一层设备族目录（`category:treatment/basin`）。
  * 分不分、按什么顺序，全由调用方决定（本文件里的标签与顺序都来自条目自己，不查词典）。
  */
 export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel = '' }) {
-  const folders = root === 'models' ? [] : (tree?.folders?.[root] ?? [])
-  const placement = root === 'models' ? {} : (tree?.placement?.[root] ?? {})
+  const folders = tree?.folders?.[root] ?? []
+  const placement = tree?.placement?.[root] ?? {}
   const categoryNames = root === 'symbols' ? (tree?.symbolCategoryNames ?? {}) : {}
   const byFolder = new Map()
   const loose = []
@@ -338,7 +334,7 @@ export function buildExplorerNodes({ root, items = [], tree, uncategorizedLabel 
     children: [...folder.children.map(folderNode), ...(byFolder.get(folder.id) ?? []).map(leaf)]
   })
   const nodes = folders.map(folderNode)
-  if (root === 'symbols' || root === 'models') {
+  if (root === 'symbols') {
     // 按分类归堆；顺序就是条目顺序（调用方已按词典排好），本函数不再排序。
     const groups = new Map()
     for (const item of loose) {

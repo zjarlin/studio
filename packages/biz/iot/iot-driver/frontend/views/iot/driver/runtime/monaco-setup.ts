@@ -88,14 +88,14 @@ interface PlcAuthorDriver {
 declare function defineDriver(factory: (plc: PlcAuthorApi) => PlcAuthorDriver): (plc: PlcAuthorApi) => PlcAuthorDriver
 `
 
-monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-  target: monaco.languages.typescript.ScriptTarget.ESNext,
-  module: monaco.languages.typescript.ModuleKind.ESNext,
-  moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
+monaco.typescript.typescriptDefaults.setCompilerOptions({
+  target: monaco.typescript.ScriptTarget.ESNext,
+  module: monaco.typescript.ModuleKind.ESNext,
+  moduleResolution: monaco.typescript.ModuleResolutionKind.NodeJs,
   allowNonTsExtensions: true,
   noImplicitAny: false,
   strict: false
 })
-monaco.languages.typescript.typescriptDefaults.addExtraLib(AUTHOR_TYPES, 'file:///runtime-driver-author-api.d.ts')
+monaco.typescript.typescriptDefaults.addExtraLib(AUTHOR_TYPES, 'file:///runtime-driver-author-api.d.ts')
 
 export { monaco }

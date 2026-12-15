@@ -154,7 +154,7 @@ export class ConnectionSettingsService implements DatabaseConnectionApi {
    * 差别只在「不再需要调用方知道这件事」。定时任务 / 启动期 / 单测直接调它时
    * 没有流程上下文 → 401，与「无主体」同一句，不会把越权洗成合法。
    */
-  async authorize(): Promise<void> {
+  async authorize(resource = '数据库连接'): Promise<void> {
     const deployment = this.requireDeployment()
     const context = currentHttpContext()
     if (context === undefined) throw platformError('authentication')
@@ -164,14 +164,14 @@ export class ConnectionSettingsService implements DatabaseConnectionApi {
     if (!principal.roles.includes(SUPER_ADMIN_ROLE)
       || principal.tenantId !== ownerTenant
       || (currentVisitTenantId() ?? principal.tenantId) !== ownerTenant) {
-      throw platformError('authorization', '只有宿主租户超级管理员可管理数据库连接')
+      throw platformError('authorization', `只有宿主租户超级管理员可管理${resource}`)
     }
     const account = await this.accountOf(principal.userId)
     if (account === null
       || account.status !== 1
       || account.tenantId !== ownerTenant
       || !account.roles.includes(SUPER_ADMIN_ROLE)) {
-      throw platformError('authorization', '当前账号无权管理数据库连接')
+      throw platformError('authorization', `当前账号无权管理${resource}`)
     }
   }
 

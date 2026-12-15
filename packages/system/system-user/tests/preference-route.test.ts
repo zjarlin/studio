@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { NOT_HANDLED, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { userPreferenceHttpPlugin, type UserPreferenceService } from '../backend/index.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * `/system/user/preferences` 的请求体与查询判据。
@@ -48,20 +49,17 @@ const SIGNED_IN: HttpContext = {
 }
 
 async function call(
-  app: HttpPlugin,
+  app: ReturnType<typeof userPreferenceHttpPlugin>,
   path: string,
   init: { method?: string; query?: string; context?: HttpContext; raw?: string } = {},
 ): Promise<unknown | typeof NOT_HANDLED> {
-  const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const request = new Request(url, {
+  return await callRoute(app, {
     method: init.method ?? 'GET',
-    ...(init.raw === undefined ? {} : { body: init.raw, headers: { 'content-type': 'application/json' } }),
-  })
-  return app.handle({
-    request,
     path,
-    query: new URL(request.url).searchParams,
     context: init.context ?? SIGNED_IN,
+    query: init.query,
+    rawBody: init.raw,
+    contentType: init.raw === undefined ? null : 'application/json',
   })
 }
 
@@ -80,7 +78,7 @@ describe('偏好路由', () => {
     const { stub } = service()
     // `summary` / `tags` 是接口文档元数据（卡片标题与分栏），进 `RouteSpec` 是
     // 预期变化；路径与方法一个字没动，顺序也照旧。
-    expect(userPreferenceHttpPlugin(stub).routes).toEqual([
+    expect(routeSpecsOf(userPreferenceHttpPlugin(stub))).toEqual([
       {
         method: 'GET',
         path: '/system/user/preferences/get',

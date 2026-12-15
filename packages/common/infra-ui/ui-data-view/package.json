@@ -36,10 +36,10 @@
     "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "dayjs": "^1.11.10",
-    "element-plus": "^2.9.0",
-    "lodash-es": "^4.17.21",
+    "dayjs": "catalog:peer",
+    "element-plus": "catalog:peer",
+    "lodash-es": "catalog:peer",
     "qrcode": "^1.5.4",
-    "vue": "^3.5.0"
+    "vue": "catalog:peer"
   }
 }

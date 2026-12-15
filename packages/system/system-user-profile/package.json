@@ -17,8 +17,8 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
     "@zjarlin/system-user-ui": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",

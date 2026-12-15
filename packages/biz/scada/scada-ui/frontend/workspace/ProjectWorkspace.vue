@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-    Box,
     Collection,
     Download,
     Folder,
@@ -19,12 +18,14 @@ import FlowEditor from '@scada-flow/flow/FlowEditor.vue'
 import ProjectDrawing from '@scada-runtime/project-assets/ProjectDrawing.vue'
 import ProjectResources from '@scada-runtime/project-assets/ProjectResources.vue'
 import { useI18n } from '@scada-host/host/i18n.ts'
+import { DRAWING_ACTION_HOST } from '@scada-host/workspace/action-host.ts'
 import type { WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
 import { desktopState } from '@scada-host/workspace/desktop.ts'
 import { dispatchFormSubmit, formSubmitPayload } from '@scada-host/workspace/form-submit.ts'
 import { loadScadaAssets, scadaAssetsState } from '@scada-host/workspace/scada-asset-cache.ts'
 import { SCADA_SYMBOL_PLUGINS } from '@scada-widgets/workspace/symbol-plugins.ts'
-import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { EDEN_CLIENT } from '@zjarlin/http/contract'
+import { bindScopedService, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CockpitSelectionPort } from '@zjarlin/large-screen-cockpit'
 import { ElDrawer, ElMessage } from 'element-plus'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -48,6 +49,7 @@ import WorkspaceExplorer from './WorkspaceExplorer.vue'
 const { t } = useI18n()
 // 工程包与流程端口都由装配壳服务给：页面只说「导入/导出」，端点归 backend。
 const workspaceService = useService(ScadaWorkspaceService)
+const request = useService(EDEN_CLIENT)
 const flowApi = useService(ScadaFlowService).api()
 // 宽屏用左侧双栏（IconRail + 分栏）；窄屏放不下两栏，退回顶部的紧凑页签。
 // 两套入口操作的是同一份 tool/workshopTab 状态，不存在第二个导航来源。
@@ -59,8 +61,7 @@ const workspaceOptions = computed(() => [
     ...(capabilities.tools.includes('workshop')
         ? [
             { label: t('scada.workshopSymbols'), value: 'symbols', icon: Grid },
-            { label: t('scada.workshopApis'), value: 'apis', icon: Link },
-            { label: t('scada.workshopModels'), value: 'models', icon: Box }
+            { label: t('scada.workshopApis'), value: 'apis', icon: Link }
         ]
         : [])
 ])
@@ -76,9 +77,7 @@ function switchWorkspaceTab(value: string | number | boolean) {
         void changeTool('views')
         return
     }
-    // 三个页签各自映射到自己的名字；未知值退回图元工坊而不是猜一个近似项。
-    const tab = value === 'apis' ? 'apis' : value === 'models' ? 'models' : 'symbols'
-    void changeTool('workshop', tab)
+    void changeTool('workshop', value === 'apis' ? 'apis' : 'symbols')
 }
 
 // 由页面设计器入口传入的分类即「设计器模式」：隐藏工程包导入之类的维护项。
@@ -96,7 +95,6 @@ const toolLabels = {
 const props = defineProps<{
     initialMode?: 'edit' | 'run'
     initialTool?: WorkspaceTool
-    /** 工作台页签初始值（`?tool=workshop&workshopTab=symbols|apis|models` 深链接落到对应页签）。 */
     initialWorkshopTab?: WorkshopTab
     initialDeviceTab?: string
     /** 调色板初始分类：需要直接聚焦某个控件分类时传入（如「页面」）。 */
@@ -105,14 +103,36 @@ const props = defineProps<{
 
 const drawingRef = ref<InstanceType<typeof ProjectDrawing>>()
 /**
- * 当前图纸的实际画布尺寸（来自编辑器草稿，未保存时也准）。
+ * 画布动作的顶栏落点。
  *
- * 顶栏标签原先读 `selectedView.width/height`，那是**资产 profile**，只在保存图纸时
- * 由 `withDrawingContent` 同步。往页面里放一颗 1400×840 的图元会把画布撑到 1580×1662，
- * 而保存之前标签一直写着 1440×900 —— 看上去像「画布变了但尺寸没变」。
- * 切换画面时清空，让标签先回到该画面的 profile，再由编辑器上报真实尺寸。
+ * CAD / 3D / 合成保存按钮仍由编辑器自己渲染（它们要读写编辑器状态），
+ * 但 DOM 落到这条工具栏里，不再各占一行画布高度。没有宿主时编辑器退回原位。
  */
-const canvasSize = ref<{ width: number; height: number }>()
+const drawingActionHost = ref<HTMLElement | null>(null)
+bindScopedService(DRAWING_ACTION_HOST, drawingActionHost)
+/**
+ * 组件图元的整层渲染偏好：`auto` 交给 ComponentLayer 探测 drawable canvas，
+ * `dom` 强制浏览器合成。偏好属于当前浏览器，不进画面文档，也不触发未保存标记。
+ * 非法值一律回退 `auto`，避免本地存储被手工改坏后整块画布打不开。
+ */
+const COMPONENT_RENDERER_KEY = 'scada.component-renderer'
+function readComponentRenderer(): 'auto' | 'dom' {
+    try {
+        return localStorage.getItem(COMPONENT_RENDERER_KEY) === 'dom' ? 'dom' : 'auto'
+    } catch {
+        return 'auto'
+    }
+}
+const componentRenderer = ref<'auto' | 'dom'>(readComponentRenderer())
+function changeComponentRenderer(value: string | number | boolean | undefined) {
+    const next = value === 'dom' ? 'dom' : 'auto'
+    componentRenderer.value = next
+    try {
+        localStorage.setItem(COMPONENT_RENDERER_KEY, next)
+    } catch {
+        // 隐私模式 / 存储禁用时只影响偏好记忆，不影响本次切换。
+    }
+}
 // `ProjectDrawing` 暴露的是 getter `savedRevision`（返回 `Ref<string>`），而
 // `defineExpose` 的公开形状会把 ref **解包成裸值**，所以这里拿到的是 `string`。
 // 再加一个 `.value` 就是「在 string 上读 value」（TS2551，也是运行期 undefined）。
@@ -134,6 +154,10 @@ const {
     startupView,
     selectedView,
     mode,
+    sceneView,
+    canSwitchSceneView,
+    onSceneContent,
+    changeSceneView,
     tool,
     workshopTab,
     deviceId,
@@ -179,11 +203,6 @@ const {
     async () => (await drawingRef.value?.save()) ?? false
 )
 
-// 切画面时先清空：新画面的 profile 才是它的初始尺寸，不能让上一张的草稿尺寸留着。
-watch(selectedViewId, () => {
-    canvasSize.value = undefined
-})
-
 /** 分栏里选中的图元/接口标识；右侧工坊据此高亮同一条，两边不会各指一个。 */
 const explorerAsset = ref('')
 function symbolCategoryDisplayName(category: string, equipmentType?: string) {
@@ -221,7 +240,7 @@ function ensureWorkshop(tab?: WorkshopTab): Promise<boolean> {
     // 放在「已经在目标页签」之前：上一次拉取失败时（`loaded` 仍是 false），
     // 再点一次图标栏/条目就是用户的重试动作，不能因为页签没变就跳过。
     if ((capabilities.symbolLibrary || capabilities.apiLibrary) && !scadaAssetsState.loaded)
-        void loadScadaAssets().catch(() => undefined)
+        void loadScadaAssets(request).catch(() => undefined)
     if (tool.value === 'workshop' && workshopTab.value === target) return Promise.resolve(true)
     const current = workshopSwitch
     if (!current) return switchWorkshop(target)
@@ -496,7 +515,7 @@ async function importBundle(event: Event) {
 </script>
 
 <template>
-    <section ref="workspace" class="project-workspace" :class="{
+    <section ref="workspace" class="project-workspace relative flex flex-[0_0_auto] flex-col overflow-hidden text-strong bg-surface border border-[var(--el-border-color)] h-[max(360px,calc(100dvh-var(--top-tool-height)-var(--tags-view-height)-var(--app-content-padding)-var(--app-content-padding)))] max-h-[max(360px,calc(100dvh-var(--top-tool-height)-var(--tags-view-height)-var(--app-content-padding)-var(--app-content-padding)))] min-h-0 [&:fullscreen]:h-[100dvh] [&:fullscreen]:max-h-[100dvh] [&:fullscreen]:min-h-0 [&:fullscreen]:border-0 [&.project-workspace--runtime]:h-[100dvh] [&.project-workspace--runtime]:max-h-[100dvh] [&.project-workspace--runtime]:min-h-0 [&.project-workspace--runtime]:border-0 [&.project-workspace--runtime]:[--scada-runtime-top-inset:44px] max-md:flex-[1_1_auto] max-md:min-h-[360px] max-md:max-h-none" :class="{
         'project-workspace--runtime': runPresentation,
         'project-workspace--designer': designerMode
     }" :aria-label="t('scada.engineering')">
@@ -505,13 +524,13 @@ async function importBundle(event: Event) {
         <!-- 独立运行态直接不渲染顶栏：运行浮条与「保存 / 全屏 / 编辑-运行」同处右上角，
          靠 `.project-workspace--runtime` 的 display:none 兜底不够稳 —— 根节点 class 一旦没落到
          DOM 上（实测 hash 直跳进入运行态时会丢），两排按钮就叠在同一位置。 -->
-        <header v-if="!runPresentation" class="workspace-toolbar">
-            <div class="project-tools">
+        <header v-if="!runPresentation" class="workspace-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px] min-h-[40px] px-[12px] py-[4px] border-b border-[var(--el-border-color)] text-muted text-[13px] leading-[1.6] [.project-workspace--designer_&]:min-h-[36px] [.project-workspace--designer_&]:px-[8px] [.project-workspace--designer_&]:py-[2px] max-md:gap-[8px] max-md:p-[8px]">
+            <div class="project-tools flex items-center min-w-0 flex-[0_1_auto] gap-[6px] text-muted text-[13px] leading-[1.6] max-md:basis-full max-md:flex-wrap">
                 <!-- 工程包导入属于低频维护动作，和导出成对收在「更多操作」里，不占常驻工具栏。 -->
                 <input v-if="!designerMode && capabilities.bundles" ref="bundleInput" type="file"
-                    accept="application/json,.json" class="bundle-input" hidden @change="importBundle" />
-                <nav class="workspace-tabs workspace-tabs--compact" :aria-label="t('scada.workspaceTools')">
-                    <button v-for="item in workspaceOptions" :key="item.value" type="button" class="workspace-tab"
+                    accept="application/json,.json" hidden @change="importBundle" />
+                <nav class="workspace-tabs workspace-tabs--compact hidden gap-[4px] min-w-0 p-[4px] border border-line-extra rounded-[12px] bg-fill max-md:flex max-md:w-full" :aria-label="t('scada.workspaceTools')">
+                    <button v-for="item in workspaceOptions" :key="item.value" type="button" class="workspace-tab inline-flex items-center justify-center gap-[8px] min-h-[36px] px-[18px] py-[6px] border-0 rounded-[8px] bg-transparent text-muted whitespace-nowrap cursor-pointer [font:inherit] [transition:background_160ms_ease,color_160ms_ease] hover:text-primary [&.is-active]:bg-surface [&.is-active]:text-primary [&.is-active]:shadow-[var(--el-box-shadow-lighter)] [&.is-active]:font-semibold focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed motion-reduce:transition-none max-md:flex-1 max-md:px-[8px]"
                         :class="{ 'is-active': activeTab === item.value }"
                         :aria-current="activeTab === item.value ? 'page' : undefined" :disabled="controlsDisabled"
                         @click="switchWorkspaceTab(item.value)">
@@ -522,7 +541,8 @@ async function importBundle(event: Event) {
                     </button>
                 </nav>
             </div>
-            <div class="editor-tools">
+            <div ref="drawingActionHost" class="drawing-action-host flex flex-[1_1_320px] items-center gap-[8px] min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:thin] empty:hidden max-md:basis-full" />
+            <div class="editor-tools flex items-center min-w-0 gap-[6px] text-muted text-[13px] leading-[1.6] max-md:w-full max-md:justify-end">
                 <slot name="toolbar-extra" />
                 <PublishPageDialog v-if="tool === 'drawing' && selectedView && mode === 'edit'"
                     :screen-code="selectedViewId" :screen-name="selectedView.name"
@@ -537,13 +557,32 @@ async function importBundle(event: Event) {
                     :title="t('scada.viewSetCockpit')" :disabled="controlsDisabled" @click="setAsCockpit">
                     {{ t('scada.viewSetCockpit') }}
                 </ElButton>
-                <span v-if="editorDirty" class="unsaved-indicator">{{ t('scada.unsavedDrawing') }}</span>
+                <span v-if="editorDirty" class="unsaved-indicator text-warning text-[12px] whitespace-nowrap">{{ t('scada.unsavedDrawing') }}</span>
                 <ElButton v-if="tool === 'drawing'" size="small" :type="editorDirty ? 'primary' : 'default'"
                     :disabled="!editorDirty || drawingSaving" :loading="drawingSaving" @click="saveDrawing">{{
                         t('scada.save') }}</ElButton>
                 <ElButton :icon="FullScreen" :title="t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')"
-                    :aria-label="t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')" class="tool-button"
+                    :aria-label="t(fullscreen ? 'scada.exitFullscreen' : 'scada.fullscreen')" class="tool-button w-[24px] h-[24px] m-0 p-0 shrink-0"
                     @click="toggleFullscreen" />
+                <!-- 2D/3D 是画面视图，不是组件渲染方式：3D 直接编辑随画面保存的 industrialScene。 -->
+                <template v-if="canSwitchSceneView">
+                    <span class="scene-view-label text-muted text-[12px] whitespace-nowrap">{{ t('scada.sceneView') }}</span>
+                    <ElRadioGroup :model-value="sceneView" :aria-label="t('scada.sceneView')"
+                        :title="t('scada.sceneViewHint')" :disabled="controlsDisabled" size="small" @change="changeSceneView">
+                        <ElRadioButton value="2d">{{ t('scada.sceneView2d') }}</ElRadioButton>
+                        <ElRadioButton value="3d">{{ t('scada.sceneView3d') }}</ElRadioButton>
+                    </ElRadioGroup>
+                </template>
+                <!-- 组件层渲染偏好：auto 会探测原生 drawable canvas，dom 强制浏览器合成。
+                     只在设计态显示；运行态不把编辑器诊断开关带进业务画面。 -->
+                <span v-if="tool === 'drawing' && mode === 'edit'" class="component-renderer-label text-muted text-[12px] whitespace-nowrap">{{
+                    t('scada.componentRenderer') }}</span>
+                <ElRadioGroup v-if="tool === 'drawing' && mode === 'edit'" :model-value="componentRenderer"
+                    :aria-label="t('scada.componentRenderer')" :title="t('scada.componentRendererHint')"
+                    :disabled="controlsDisabled" size="small" @change="changeComponentRenderer">
+                    <ElRadioButton value="auto">{{ t('scada.componentRendererAuto') }}</ElRadioButton>
+                    <ElRadioButton value="dom">{{ t('scada.componentRendererDom') }}</ElRadioButton>
+                </ElRadioGroup>
                 <ElRadioGroup v-if="tool === 'drawing'" :model-value="mode" :aria-label="t('scada.editorMode')"
                     :disabled="controlsDisabled || selectedView?.editor !== 'drawing'" size="small"
                     @change="changeMode">
@@ -551,7 +590,7 @@ async function importBundle(event: Event) {
                     <ElRadioButton value="run">{{ t('scada.runMode') }}</ElRadioButton>
                 </ElRadioGroup>
                 <ElDropdown :append-to="workspace" trigger="click" @command="handleToolbarCommand">
-                    <ElButton :icon="MoreFilled" :aria-label="t('scada.moreActions')" class="tool-button" />
+                    <ElButton :icon="MoreFilled" :aria-label="t('scada.moreActions')" class="tool-button w-[24px] h-[24px] m-0 p-0 shrink-0" />
                     <template #dropdown>
                         <ElDropdownMenu>
                             <ElDropdownItem v-if="capabilities.bundles" command="export-bundle" :icon="Download"
@@ -574,9 +613,9 @@ async function importBundle(event: Event) {
             </div>
         </header>
 
-        <div class="workspace-body">
+        <div class="workspace-body relative grid flex-1 min-h-0 grid-cols-[auto_minmax(0,1fr)] [.project-workspace--runtime_&]:grid-cols-[minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
             <!-- 运行态不渲染导航：独立运行画面只有画布与浮条。 -->
-            <WorkspaceExplorer v-if="!runPresentation" class="workspace-explorer" :views="views"
+            <WorkspaceExplorer v-if="!runPresentation" class="max-md:hidden" :views="views"
                 :selected-view-id="selectedViewId" :start-view-id="startViewId" :tool="tool" :workshop-tab="workshopTab"
                 :tools="capabilities.tools" :tree="explorerTree" :disabled="controlsDisabled"
                 :can-manage="!runPresentation" :can-recycle="capabilities.archivedViews"
@@ -585,46 +624,42 @@ async function importBundle(event: Event) {
                 @select-asset="explorerAsset = $event" @select-view="openExplorerView" @select-tool="handleExplorerTool"
                 @open-symbol="openExplorerSymbol"
                 @view-command="viewCommand" @create="openDialog('viewCreate')" @recycle="openArchivedViews" />
-            <div class="editor-surface">
-                <!-- 集合页的标题由顶栏切换与页签正文各自呈现，标题行不再重复一遍。 -->
-                <header v-if="!runPresentation && tool !== 'workshop' && tool !== 'views'" class="editor-heading">
-                    <div class="editor-path">
-                        <strong class="view-title">{{
-                            tool === 'drawing' ? selectedView?.name ?? t('scada.views') : t(toolLabels[tool])
+            <div class="editor-surface flex min-w-0 min-h-0 flex-col">
+                <!-- 集合页与画面的标题已由左侧目录 / 顶栏各自呈现，标题行不再重复一遍。
+                     画面连尺寸标签一起收掉：尺寸属于画面内部状态，不再占一行画布高度。 -->
+                <header v-if="!runPresentation && !designerMode && tool !== 'workshop' && tool !== 'views' && tool !== 'drawing'"
+                    class="editor-heading flex shrink-0 items-center min-h-[36px] gap-[10px] px-[10px] py-[3px] border-b border-[var(--el-border-color)] text-muted text-[13px] leading-[1.6] max-md:gap-[6px] max-md:px-[8px] max-md:py-[6px]">
+                    <div class="editor-path flex flex-1 min-w-0 items-center gap-[8px] text-[12px]">
+                        <strong class="view-title min-w-0 truncate text-[13px] font-medium">{{
+                            t(toolLabels[tool])
                         }}</strong>
                     </div>
-                    <!-- 优先读草稿里的真实画布尺寸：资产 profile 只在保存时同步，
-                         画布被撑开（放了大图元）到保存之前，标签会一直停在旧尺寸。 -->
-                    <span v-if="selectedView && tool === 'drawing'" class="view-dimensions"
-                        :title="selectedView.assetId ? t('scada.assetId') + ': ' + selectedView.assetId : ''">{{
-                            canvasSize?.width ?? selectedView.width }} × {{ canvasSize?.height ?? selectedView.height
-                        }}</span>
                 </header>
                 <!-- 地址栏里的画面不在当前租户：已退回本租户默认画面，这里只说清发生了什么，
                      正文照常渲染（切租户后原来的实现会整块变成红色错误页，工坊也一起打不开）。
                      只在看画面/画面矩阵时提示——当时人在图元工坊或接口库，那条失效的画面参数
                      与他此刻要做的事无关，静默修正即可；独立运行态是给别人看的画面，也不挂提示。 -->
                 <ElAlert v-if="unavailableViewId && !runPresentation && (tool === 'drawing' || tool === 'views')"
-                    class="view-fallback-hint" type="warning" :closable="true" show-icon
+                    class="view-fallback-hint shrink-0 [margin:6px_10px]" type="warning" :closable="true" show-icon
                     :title="t('scada.viewFallback')" @close="dismissUnavailableView" />
-                <div class="editor-content" :aria-busy="busy">
-                    <div v-if="desktopState.error || operationError" class="workspace-state" role="alert">
-                        <ElIcon class="state-icon error-icon">
+                <div class="editor-content relative flex flex-1 min-h-0 overflow-auto [.project-workspace--runtime_&]:overflow-hidden" :aria-busy="busy">
+                    <div v-if="desktopState.error || operationError" class="workspace-state flex flex-1 flex-col items-center justify-center gap-[12px] min-w-0 p-[24px]" role="alert">
+                        <ElIcon class="state-icon error-icon text-[28px] text-danger">
                             <WarningFilled />
                         </ElIcon>
-                        <p>{{ desktopState.error || operationError }}</p>
+                        <p class="max-w-[560px] m-0 text-[13px] text-center [overflow-wrap:anywhere]">{{ desktopState.error || operationError }}</p>
                         <ElButton :icon="Refresh" :disabled="busy" @click="reloadWorkspace(false)">{{
                             t('scada.retry')
                         }}</ElButton>
                     </div>
-                    <div v-else-if="busy || (!desktopState.connected && mode === 'run')" class="workspace-state"
+                    <div v-else-if="busy || (!desktopState.connected && mode === 'run')" class="workspace-state flex flex-1 flex-col items-center justify-center gap-[12px] min-w-0 p-[24px]"
                         role="status">
-                        <ElIcon class="state-icon is-loading">
+                        <ElIcon class="state-icon is-loading text-[28px] text-muted">
                             <Loading />
                         </ElIcon>
-                        <p>{{ t(busy ? 'scada.loadingWorkspace' : 'scada.connecting') }}</p>
+                        <p class="max-w-[560px] m-0 text-[13px] text-center [overflow-wrap:anywhere]">{{ t(busy ? 'scada.loadingWorkspace' : 'scada.connecting') }}</p>
                     </div>
-                    <div v-else-if="!desktopState.connected && mode === 'edit'" class="workspace-connection-hint"
+                    <div v-else-if="!desktopState.connected && mode === 'edit'" class="workspace-connection-hint absolute top-[6px] right-[10px] z-[4] flex items-center gap-[6px] px-[10px] py-[3px] border border-[var(--el-color-warning-light-5)] rounded-[12px] bg-[var(--el-color-warning-light-9)] text-[var(--el-color-warning-dark-2)] text-[12px]"
                         role="status">
                         <ElIcon>
                             <WarningFilled />
@@ -643,19 +678,19 @@ async function importBundle(event: Event) {
                         @dirty="editorDirty = $event" @saving="drawingSaving = $event" />
                     <DeviceWorkspace v-else-if="tool === 'devices'" :key="'devices:' + generation"
                         :initial-device-id="deviceId" :initial-tab="deviceTab" @context="updateDeviceContext" />
-                    <div v-else-if="tool === 'flows'" class="workspace-tool-content workspace-tool-content--flows">
+                    <div v-else-if="tool === 'flows'" class="workspace-tool-content workspace-tool-content--flows flex h-full min-w-0 flex-1 flex-col">
                         <ElAlert :title="t('scada.flowScope')" type="info" :closable="false" />
-                        <FlowEditor :key="'flows:' + generation" :flow-api="flowApi" @dirty="editorDirty = $event"
+                        <FlowEditor :key="'flows:' + generation" class="min-h-0 flex-1" :flow-api="flowApi" @dirty="editorDirty = $event"
                             @saving="drawingSaving = $event" />
                     </div>
                     <div v-else-if="tool === 'drawing' && selectedView?.editor === 'unsupported'"
-                        class="workspace-state" role="status">
-                        <ElIcon class="state-icon">
+                        class="workspace-state flex flex-1 flex-col items-center justify-center gap-[12px] min-w-0 p-[24px]" role="status">
+                        <ElIcon class="state-icon text-[28px] text-muted">
                             <Collection />
                         </ElIcon>
                         <h2>{{ t('scada.legacyView') }}</h2>
-                        <p>{{ t('scada.legacyViewHint') }}</p>
-                        <p>{{ t('scada.createViewHint') }}</p>
+                        <p class="max-w-[560px] m-0 text-[13px] text-center [overflow-wrap:anywhere]">{{ t('scada.legacyViewHint') }}</p>
+                        <p class="max-w-[560px] m-0 text-[13px] text-center [overflow-wrap:anywhere]">{{ t('scada.createViewHint') }}</p>
                     </div>
                     <WorkshopPanel v-else-if="tool === 'workshop'" :key="'workshop:' + generation" :tab="workshopTab"
                         :disabled="controlsDisabled" :symbol-library="capabilities.symbolLibrary"
@@ -664,22 +699,24 @@ async function importBundle(event: Event) {
                         @opened="symbolOpened" @dirty="editorDirty = $event" @saving="drawingSaving = $event" />
                     <RuntimeEntryPanel v-else-if="tool === 'run-link'" :view-id="selectedViewId"
                         :view-name="selectedView?.name ?? ''" @open="enterRuntime" />
-                    <ElEmpty v-else-if="!selectedView" :description="t('scada.createViewHint')" />
+                    <ElEmpty v-else-if="!selectedView" class="min-w-0 flex-1" :description="t('scada.createViewHint')" />
                     <ProjectDrawing v-else-if="selectedView.editor === 'drawing' && editorVisible" ref="drawingRef"
+                        class="min-w-0 flex-1"
                         :key="selectedViewId + ':' + generation" :view-id="selectedViewId"
                         :plugins="SCADA_SYMBOL_PLUGINS" :symbol-library="capabilities.symbolLibrary"
                         :asset-history="capabilities.assetHistory" :device-binding="capabilities.deviceBindings"
                         :initial-category="props.initialCategory ?? ''" :highlight-node="highlightNode" :mode="mode"
                         :connected="desktopState.connected" :startup-view-name="startupView?.name ?? ''"
+                        :component-renderer="componentRenderer" :scene-view="sceneView"
+                        @scene-content="onSceneContent"
                         @dirty="editorDirty = $event" @saving="drawingSaving = $event"
                         @restored="reloadWorkspace(false)" @mode="changeMode" @device="inspectDevice"
-                        @size="canvasSize = $event"
                         @screen="openDrawingScreen" @startup="openStartupSettings" @request="handleDrawingRequest" />
                 </div>
-                <footer v-if="tool !== 'drawing'" class="editor-status">
-                    <span>{{ t(desktopState.connected ? 'scada.ready' : 'scada.connecting') }}</span>
-                    <span v-if="startupView">
-                        <ElIcon class="startup-icon">
+                <footer v-if="tool !== 'drawing'" class="editor-status flex shrink-0 items-center justify-between min-h-[27px] gap-[16px] px-[12px] py-[4px] border-t border-[var(--el-border-color)] text-[11px] text-muted max-md:px-[8px] max-md:py-[4px]">
+                    <span class="flex items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap">{{ t(desktopState.connected ? 'scada.ready' : 'scada.connecting') }}</span>
+                    <span v-if="startupView" class="flex items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap">
+                        <ElIcon class="startup-icon text-success">
                             <StarFilled />
                         </ElIcon>{{ t('scada.startupView') }}:
                         {{ startupView.name }}
@@ -697,8 +734,8 @@ async function importBundle(event: Event) {
 
         <ElDialog v-model="startupDialogVisible" :append-to="workspace ?? 'body'" :title="t('scada.startupView')"
             width="min(420px, 94vw)">
-            <p class="startup-dialog-hint">{{ t('scada.startupViewHint') }}</p>
-            <ElSelect v-model="startupTargetId" :placeholder="t('scada.startupViewEmpty')" style="width: 100%">
+            <p class="startup-dialog-hint [margin:0_0_12px] text-muted text-[13px] leading-[1.6]">{{ t('scada.startupViewHint') }}</p>
+            <ElSelect v-model="startupTargetId" class="w-full" :placeholder="t('scada.startupViewEmpty')">
                 <ElOption v-for="view in drawingViews" :key="view.id" :value="view.id" :label="view.name" />
             </ElSelect>
             <template #footer>
@@ -711,14 +748,14 @@ async function importBundle(event: Event) {
 
         <ElDialog v-model="bundlePlanVisible" :append-to="workspace ?? 'body'" :title="t('scada.bundlePlanTitle')"
             width="640px" @closed="resetBundlePlan">
-            <p class="bundle-plan-hint">{{ t('scada.bundlePlanHint') }}</p>
-            <p v-if="bundleFileName" class="bundle-plan-file">
+            <p class="bundle-plan-hint [margin:0_0_10px] text-muted text-[12px]">{{ t('scada.bundlePlanHint') }}</p>
+            <p v-if="bundleFileName" class="bundle-plan-file [margin:0_0_10px] text-muted text-[12px] break-all">
                 {{ t('scada.bundleFileSelected', { name: bundleFileName }) }}
             </p>
             <ElCheckbox v-model="bundleOverwrite" @change="previewBundle">
                 {{ t('scada.bundleOverwrite') }}
             </ElCheckbox>
-            <p v-if="bundlePlan" class="bundle-plan-summary">
+            <p v-if="bundlePlan" class="bundle-plan-summary my-[10px] font-semibold">
                 {{
                     t('scada.bundlePlanSummary', {
                         creates: bundlePlan.creates,
@@ -789,7 +826,7 @@ async function importBundle(event: Event) {
                     想建 1920×1080 的大屏只能先建再进编辑器改尺寸、手画分区。
                 -->
                 <ElFormItem v-if="form.action === 'viewCreate'" :label="t('scada.viewTemplate')">
-                    <ElRadioGroup v-model="form.preset" :disabled="dialogBusy" class="preset-group">
+                    <ElRadioGroup v-model="form.preset" :disabled="dialogBusy">
                         <ElRadioButton v-for="preset in screenPresets" :key="preset.id" :value="preset.id">
                             {{ t(preset.label) }}
                         </ElRadioButton>
@@ -808,4 +845,30 @@ async function importBundle(event: Event) {
     </section>
 </template>
 
-<style scoped src="./ProjectWorkspace.css" />
+<style scoped>
+/* composition-allow: 画布动作由 CanvasAgentTools / IndustrialLibrary Teleport 进顶栏，
+   它们的内部结构不在本组件模板里；排版只能在宿主侧用 :deep 覆写，原子类够不到子组件内部。 */
+.drawing-action-host :deep(.canvas-agent-actions) {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+  overflow: visible;
+}
+.drawing-action-host :deep(.canvas-agent-actions > span) {
+  display: none;
+}
+.drawing-action-host :deep(.composition-actions) {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.drawing-action-host :deep(.canvas-agent-actions .el-button),
+.drawing-action-host :deep(.composition-actions .el-button) {
+  justify-content: center;
+  min-width: 96px;
+}
+</style>

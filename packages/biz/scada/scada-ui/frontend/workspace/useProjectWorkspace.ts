@@ -10,6 +10,7 @@ import {
     type ScadaViewState,
     type ScadaViewTemplate
 } from '@scada-host/workspace/desktop.ts'
+import type { DrawingContentKind } from '@scada-host/workspace/screen-content.mjs'
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -27,10 +28,10 @@ import {
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ScadaWorkspaceService, type ArchivedAssetView } from '../../shared/index.ts'
 import { emptyExplorerTree, normalizeExplorerTree, type ExplorerTree } from './explorer-tree.mjs'
-import { assetQuery, compactQuery, missingRequestedView, sameQuery } from './query-sync.mjs'
+import { assetQuery, compactQuery, missingRequestedView, resolveSceneView, sameQuery } from './query-sync.mjs'
 import { designQuery, isRuntimePresentation } from './runtime-presentation.mjs'
 import { SCREEN_PRESETS, buildScreenScene, isScreenPreset } from './screen-preset.mjs'
-import { isWorkshopTab, resolveTool, resolveWorkshopTab } from './tool-route.mjs'
+import { resolveTool } from './tool-route.mjs'
 import { useRuntimeFullscreen } from './useRuntimeFullscreen.ts'
 
 export type { EditorMode, WorkshopTab, WorkspaceTool } from '@scada-host/workspace/contracts.ts'
@@ -52,6 +53,7 @@ interface WorkspaceSnapshot {
     viewState: ScadaViewState
     selectedId: string
     selectedTool?: WorkspaceTool
+    createdBlank?: boolean
     /** 地址栏里指向本租户不存在画面的 `?view=`；只有 `fetchWorkspace` 会带。 */
     unavailableView?: string
 }
@@ -97,7 +99,10 @@ export function useProjectWorkspace(
             ? (queryString('mode') as EditorMode)
             : initialMode
     )
-    const resolvedTool = resolveTool(queryString('tool'))
+    const sceneView = ref<'2d' | '3d'>(resolveSceneView(route.query.sceneView, undefined))
+    const sceneState = ref<DrawingContentKind | 'creating' | 'new'>()
+    const routeTool = computed(() => resolveTool(queryString('tool'), queryString('workshopTab')))
+    const resolvedTool = routeTool.value
     const tool = ref<WorkspaceTool>(
         resolvedTool.tool && tools.includes(resolvedTool.tool as WorkspaceTool)
             ? (resolvedTool.tool as WorkspaceTool)
@@ -105,9 +110,7 @@ export function useProjectWorkspace(
                 ? 'drawing'
                 : defaultTool
     )
-    const workshopTab = ref<WorkshopTab>(
-        resolveWorkshopTab(queryString('tool'), queryString('workshopTab'), initialWorkshopTab) as WorkshopTab
-    )
+    const workshopTab = ref<WorkshopTab>(resolvedTool.tab ?? initialWorkshopTab)
     const deviceId = ref(queryString('device'))
     const deviceTab = ref(queryString('deviceTab') || initialDeviceTab)
     const drawingSaving = ref(false)
@@ -171,6 +174,13 @@ export function useProjectWorkspace(
             (mode.value === 'edit' || desktopState.connected)
     )
     const dialogTitle = computed(() => t(`scada.${form.action}`))
+    const canSwitchSceneView = computed(() =>
+        sceneState.value === 'new' && tool.value === 'drawing' && mode.value === 'edit' && editorVisible.value
+    )
+    watch([generation, tool], () => {
+        sceneState.value = undefined
+        sceneView.value = queryString('view') === selectedViewId.value && queryString('sceneView') === '3d' ? '3d' : '2d'
+    }, { flush: 'sync' })
 
     function chooseView(state: ScadaViewState, preferredId = '') {
         const drawingStartup = state.views.find(
@@ -293,6 +303,10 @@ export function useProjectWorkspace(
             if (requested.tab) workshopTab.value = requested.tab
         }
         generation.value++
+        if (snapshot.createdBlank) {
+            sceneState.value = 'creating'
+            sceneView.value = '2d'
+        }
         editorDirty.value = false
     }
 
@@ -427,6 +441,23 @@ export function useProjectWorkspace(
         await syncUrl()
     }
 
+    function restoreSceneView(requested: unknown) {
+        sceneView.value = resolveSceneView(requested, sceneState.value)
+        if (requested !== sceneView.value && tool.value === 'drawing') void syncUrl(false)
+    }
+
+    function onSceneContent(kind: DrawingContentKind) {
+        sceneState.value = sceneState.value === 'creating' && kind === 'empty' ? 'new' : kind
+        restoreSceneView(sceneView.value)
+    }
+
+    function changeSceneView(value: string | number | boolean | undefined) {
+        if (!canSwitchSceneView.value || controlsDisabled.value || value === sceneView.value) return
+        if (value !== '2d' && value !== '3d') return
+        sceneView.value = value
+        void syncUrl()
+    }
+
     async function changeMode(value: string | number | boolean | undefined) {
         if ((value !== 'edit' && value !== 'run') || controlsDisabled.value) {
             return
@@ -503,6 +534,7 @@ export function useProjectWorkspace(
                     projectState,
                     viewState: saved,
                     selectedId: chooseView(saved, created),
+                    createdBlank: preset === 'blank' && template === 'drawing' && created === viewState.viewId,
                     selectedTool: 'drawing'
                 }
             },
@@ -755,6 +787,7 @@ export function useProjectWorkspace(
         if (!workspaceActive.value) {
             return
         }
+        const symbolView = routeTool.value.symbolView ?? route.query.symbolView
         const query = compactQuery({
             ...route.query,
             // 画面统一使用 view，并清理旧大屏深链接的 dash 参数。
@@ -762,8 +795,10 @@ export function useProjectWorkspace(
             dash: undefined,
             ...assetQuery(selectedView.value),
             mode: mode.value,
+            sceneView: tool.value === 'drawing' || tool.value === 'run-link' ? sceneView.value : undefined,
             tool: tool.value,
             workshopTab: tool.value === 'workshop' ? workshopTab.value : undefined,
+            symbolView: tool.value === 'workshop' && workshopTab.value === 'symbols' && symbolView === '3d' ? '3d' : undefined,
             asset:
                 ['variables', 'functions'].includes(tool.value) && route.query.tool === tool.value
                     ? route.query.asset
@@ -838,14 +873,12 @@ export function useProjectWorkspace(
             if (!workspaceActive.value || !desktopState.connected || busy.value) {
                 return
             }
-            const requested = resolveTool(queryString('tool'))
+            const requested = routeTool.value
             if (requested.tool && tools.includes(requested.tool as WorkspaceTool)) {
                 tool.value = requested.tool as WorkspaceTool
             }
             if (requested.tab) workshopTab.value = requested.tab
-            else if (isWorkshopTab(queryString('workshopTab'))) {
-                workshopTab.value = queryString('workshopTab') as WorkshopTab
-            }
+            else if (requested.tool === 'workshop') workshopTab.value = initialWorkshopTab
             mode.value = queryString('mode') === 'run' ? 'run' : 'edit'
             deviceId.value = queryString('device')
             deviceTab.value = queryString('deviceTab') || initialDeviceTab
@@ -853,8 +886,10 @@ export function useProjectWorkspace(
                 queryString('view') && queryString('view') !== selectedViewId.value
             ) {
                 await reloadWorkspace(false)
-            } else if (queryString('tool') === 'dashboards' || queryString('dash')) {
+            } else if (requested.symbolView || queryString('tool') === 'dashboards' || queryString('dash')) {
                 await syncUrl(false)
+            } else {
+                restoreSceneView(route.query.sceneView)
             }
         }
     )
@@ -965,6 +1000,10 @@ export function useProjectWorkspace(
         startupView,
         selectedView,
         mode,
+        sceneView,
+        canSwitchSceneView,
+        onSceneContent,
+        changeSceneView,
         tool,
         deviceId,
         deviceTab,

@@ -9,9 +9,9 @@
 import { emptyScene, type DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
-import { canvasRequest } from '../api/http'
+import type { RequestClient } from '@zjarlin/http/contract'
 import { canvasIdentity } from '../host/identity'
-import { withDrawingContent } from './screen-content.mjs'
+import { withDrawingContent, withoutScreenLayout } from './screen-content.mjs'
 import type {
     CanvasViewStore,
     ScadaProjectState,
@@ -126,8 +126,8 @@ function blankContent(id: string, name: string): ScreenContent {
 }
 
 /** 首次读取资产库前补齐当前租户的页面接口声明；服务端保证只补缺失项。 */
-export async function ensureDefaultScadaApis(): Promise<void> {
-    await canvasRequest().post<ScadaAssetStateResponse>({
+export async function ensureDefaultScadaApis(request: RequestClient): Promise<void> {
+    await request.post<ScadaAssetStateResponse>({
         url: '/iot/scada-asset/default-apis'
     })
 }
@@ -139,8 +139,7 @@ export async function ensureDefaultScadaApis(): Promise<void> {
  * - 画面以 `kind=SCREEN` 的资产落库，每次写入都用租户状态修订做乐观锁；
  * - 模板与运行态直接复用 `/iot/scada-asset/*`，不另开写入通道。
  */
-export function createAssetViewStore(): CanvasViewStore {
-    const request = () => canvasRequest()
+export function createAssetViewStore(request: RequestClient): CanvasViewStore {
     let queue: Promise<unknown> = Promise.resolve()
 
     /** 同一浏览器的写操作串行，跨窗口并发仍由服务端修订保护。 */
@@ -151,14 +150,14 @@ export function createAssetViewStore(): CanvasViewStore {
     }
 
     const readState = () =>
-        request().get<ScadaAssetStateResponse>({ url: '/iot/scada-asset/state' })
+        request.get<ScadaAssetStateResponse>({ url: '/iot/scada-asset/state' })
 
     const saveDrawings = (
         expectedRevision: string,
         views: ScreenContent[],
         layout: Record<string, unknown>
     ) =>
-        request().put<ScadaAssetStateResponse>({
+        request.put<ScadaAssetStateResponse>({
             url: '/iot/scada-asset/drawings',
             data: { expectedRevision, views, layout }
         })
@@ -317,11 +316,12 @@ export function createAssetViewStore(): CanvasViewStore {
                     const state = await readState()
                     const asset = screenAssets(state.assets).find((item) => item.code === input.id)
                     if (!asset) throw new Error('画面不存在')
-                    const next = await request().post<ScadaAssetStateResponse>({
-                        url: '/iot/scada-asset/delete-resource',
-                        data: { id: asset.id, expectedRevision: asset.revision }
-                    })
-                    return viewState(next)
+                    // 画面删除只能走整批替换：`/delete-resource` 对 `kind=SCREEN` 按设计
+                    // 返回 404「资产不存在」（它只归档非画面资产）。把剩下的画面原样交回去，
+                    // 服务端会归档没交上来的那一张；布局里的悬空引用同步摘掉。
+                    const views = viewState(state).views.filter((view) => view.id !== asset.code)
+                    const layout = withoutScreenLayout(state.layout, asset.code)
+                    return viewState(await writeViews(state, views, layout))
                 })
             }
             case 'startup': {
@@ -348,7 +348,7 @@ export function createAssetViewStore(): CanvasViewStore {
             }
             case 'save-asset': {
                 if (!input.resource) throw new Error('资产内容不能为空')
-                const next = await request().put<ScadaAssetStateResponse>({
+                const next = await request.put<ScadaAssetStateResponse>({
                     url: '/iot/scada-asset/resource',
                     data: input.resource
                 })
@@ -360,7 +360,7 @@ export function createAssetViewStore(): CanvasViewStore {
                     (item) => item.id === input.id || item.code === input.id
                 )
                 if (!asset) throw new Error('资产不存在')
-                const next = await request().post<ScadaAssetStateResponse>({
+                const next = await request.post<ScadaAssetStateResponse>({
                     url: '/iot/scada-asset/delete-resource',
                     data: { id: asset.id, expectedRevision: asset.revision }
                 })
@@ -370,7 +370,7 @@ export function createAssetViewStore(): CanvasViewStore {
                 const state = await readState()
                 const asset = screenAssets(state.assets).find((item) => item.code === input.id)
                 if (!asset || !input.content) throw new Error('画面不存在')
-                const next = await request().put<ScadaAssetStateResponse>({
+                const next = await request.put<ScadaAssetStateResponse>({
                     url: '/iot/scada-asset/drawings',
                     data: {
                         expectedRevision: state.revision,
@@ -387,7 +387,7 @@ export function createAssetViewStore(): CanvasViewStore {
                 return viewState(next, asset.code)
             }
             case 'runtime': {
-                const runtime = await request().get<{ values?: unknown[]; errors?: string[] }>({
+                const runtime = await request.get<{ values?: unknown[]; errors?: string[] }>({
                     url: '/iot/scada-asset/runtime',
                 })
                 return {

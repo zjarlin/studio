@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { AssemblyRoutes, eventStream } from '../controller/assembly-controller.ts'
 import type { AssemblyEventView } from '../../shared/assembly.ts'
 import type { TelemetryQueryService } from '../service/telemetry-query-service.ts'
@@ -15,7 +16,7 @@ const specs = (() => {
     null as never, null as never, null as never, null as never,
     null as never, null as never, null as never, null as never,
   )
-  return [...routes.deviceHttpPlugin.routes, ...routes.productHttpPlugin.routes]
+  return [...routeSpecsOf(routes.deviceHttpPlugin), ...routeSpecsOf(routes.productHttpPlugin)]
 })()
 
 test('events 端点在两个前缀下都注册了', () => {

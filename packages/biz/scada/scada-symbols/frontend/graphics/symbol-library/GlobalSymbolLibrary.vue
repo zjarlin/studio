@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { getGlobalSymbols } from '@scada-host/api/scadaApi.ts'
+import { ScadaHostApiService } from '@scada-host/api/scadaApi.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { usePermission } from '@zjarlin/ui-ports/host'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ProjectSymbolLibrary from './ProjectSymbolLibrary.vue'
 import { mergeGlobalSymbols } from './global-symbols.ts'
 import type { SymbolCategoryDisplayName } from './symbol-library-types.ts'
+
+const api = useService(ScadaHostApiService)
 
 const props = withDefaults(
     defineProps<{
@@ -44,7 +47,7 @@ async function load() {
     loading.value = true
     error.value = ''
     try {
-        const result = await getGlobalSymbols()
+        const result = await api.getGlobalSymbols()
         if (current !== request) return
         symbols.value = mergeGlobalSymbols([], result)
         loaded.value = true
@@ -77,7 +80,7 @@ onBeforeUnmount(() => { request++ })
 </script>
 
 <template>
-    <section class="global-symbol-library" :aria-busy="loading">
+    <section class="global-symbol-library flex h-full min-h-0 flex-col" :aria-busy="loading">
         <ElAlert v-if="!allowed" :title="t('scada.globalSymbolsDenied')" type="warning" :closable="false" />
         <template v-else>
             <ElAlert v-if="error" :title="error" type="error" :closable="false">
@@ -88,25 +91,14 @@ onBeforeUnmount(() => { request++ })
                 把一次性请求混进去会让每次点击都重建整个工坊（丢搜索词、重排分页）。
                 `ProjectSymbolLibrary` 自己按序号去重，只有它知道清单到没到。
             -->
-            <ProjectSymbolLibrary v-if="loaded" :key="epoch" variant="page" :assets="assets"
-                :disabled="disabled || loading" :selected-code="selectedCode" :open-symbol="openSymbol"
-                :category-display-name="categoryDisplayName" @assets="update"
-                @dirty="emit('dirty', $event)" @saving="emit('saving', $event)"
-                @opened="emit('opened', $event)" />
+            <div v-if="loaded" class="min-h-0 flex-1">
+                <ProjectSymbolLibrary :key="epoch" :assets="assets"
+                    :disabled="disabled || loading" :selected-code="selectedCode" :open-symbol="openSymbol"
+                    :category-display-name="categoryDisplayName" @assets="update"
+                    @dirty="emit('dirty', $event)" @saving="emit('saving', $event)"
+                    @opened="emit('opened', $event)" />
+            </div>
             <p v-else-if="loading">{{ t('scada.globalSymbolsLoading') }}</p>
         </template>
     </section>
 </template>
-
-<style scoped>
-.global-symbol-library {
-    height: 100%;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-}
-
-.global-symbol-library>.symbol-workshop {
-    flex: 1;
-}
-</style>

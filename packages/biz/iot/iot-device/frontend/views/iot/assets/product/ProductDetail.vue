@@ -14,12 +14,40 @@
           <strong>{{ workspaceTitle }}</strong>
           <span v-if="workspaceSubtitle">{{ workspaceSubtitle }}</span>
         </div>
-        <dict-tag v-if="detail?.status != null" type="common_status" :value="detail.status" />
+        <dict-tag
+          v-if="detail?.status != null"
+          type="common_status"
+          :value="detail.status"
+        />
       </div>
     </template>
 
     <div class="detail-workspace">
-      <el-tabs v-model="activeTab" class="detail-workspace__tabs" :before-leave="leavePanel" @tab-change="loadActiveTab">
+      <div
+        v-if="detail && mode !== 'create'"
+        class="detail-workspace__summary-bar flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md bg-fill px-3 py-2 text-[13px]"
+      >
+        <span
+          v-for="item in summaryItems"
+          :key="item.label"
+          class="detail-workspace__summary-item inline-flex items-baseline gap-1.5"
+        >
+          <span class="text-muted">{{ item.label }}</span>
+          <strong class="text-strong">{{ item.value }}</strong>
+        </span>
+      </div>
+      <p
+        v-if="detail && mode !== 'create' && !componentsPanel"
+        class="detail-workspace__panels-note m-0 rounded-md border border-dashed border-line px-3 py-2 text-[12px] text-muted"
+      >
+        组件面板未启用，产品组件装配不可用。
+      </p>
+      <el-tabs
+        v-model="activeTab"
+        class="detail-workspace__tabs"
+        :before-leave="leavePanel"
+        @tab-change="loadActiveTab"
+      >
         <el-tab-pane label="基本信息" name="basic">
           <div class="detail-workspace__pane-scroll">
             <IotProductForm
@@ -31,16 +59,21 @@
             />
           </div>
         </el-tab-pane>
-        <el-tab-pane v-if="componentsPanel" label="组件" name="components" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="componentsPanel"
+          label="组件"
+          name="components"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'components'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'components'"
-            panel-key="iot.assembly.components"
-            :owner="{ modelCode: 'iotProduct', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'components'"
+              panel-key="iot.assembly.components"
+              :owner="{ modelCode: 'iotProduct', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
       </el-tabs>
@@ -49,126 +82,171 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
-import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ref, computed, nextTick } from "vue";
+import { useService } from "@zjarlin/cordis-ext/frontend/vue";
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
-import '../detail-workspace.css'
-import DetailWorkspacePanel from '@zjarlin/ui-compose/detail-workspace-panel'
-import { useWorkspacePanel } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
-import IotProductForm from './ProductForm.vue'
+import "../detail-workspace.css";
+import DetailWorkspacePanel from "@zjarlin/ui-compose/detail-workspace-panel";
+import { useWorkspacePanel } from "@zjarlin/ui-compose/detail-workspace-panel/registry";
+import IotProductForm from "./ProductForm.vue";
 import {
   IOT_DEVICE_SERVICE_TOKEN,
   type EntityId,
   type EntityRecord,
   type WorkspaceMode,
-} from '../../../../../shared/index.ts'
+} from "../../../../../shared/index.ts";
 
-defineOptions({ name: 'IotProductDetailWorkspace' })
+defineOptions({ name: "IotProductDetailWorkspace" });
 
-const dialogVisible = ref(false)
-const loading = ref(false)
-const detail = ref<EntityRecord>()
+const dialogVisible = ref(false);
+const loading = ref(false);
+const detail = ref<EntityRecord>();
 // 服务可装卸：用会重算的 `useService(..., { reactive: true })`（一次性读会在卸载后仍握旧实例）。
-const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
-const activeTab = ref('basic')
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true });
+const activeTab = ref("basic");
 // 产品详情的两个页签同样由注册表决定：装配包没装时不该出现两个点开是空白的标签页。
 // 顶层 ref 才会被 `<script setup>` 自动解包；收进对象里 `v-if` 永远为真（见设备详情同一处注释）。
 // 「模型」不再是独立页签：能力来源（组件 / 本体模型 / 私有能力）都是同一件事，
 // 统一在「组件」页里分块呈现（见 `ComponentAssembly.vue`）。
-const componentsPanel = useWorkspacePanel('iot.assembly.components')
+const summaryItems = computed(() => {
+  if (!detail.value) return [];
+  return [
+    {
+      label: "产品标识",
+      value: displayValue(readValue(detail.value, "productKey")),
+    },
+    {
+      label: "分类",
+      value: displayValue(readValue(detail.value, "category.name")),
+    },
+    { label: "型号", value: displayValue(readValue(detail.value, "model")) },
+    {
+      label: "设备数",
+      value: displayValue(readValue(detail.value, "deviceCount")),
+    },
+  ];
+});
 
-const emit = defineEmits<{ success: [id?: EntityId] }>()
-const mode = ref<WorkspaceMode>('view')
-const formRef = ref()
+const componentsPanel = useWorkspacePanel("iot.assembly.components");
+
+const emit = defineEmits<{ success: [id?: EntityId] }>();
+const mode = ref<WorkspaceMode>("view");
+const formRef = ref();
 
 const loadDetail = async (id: EntityId) => {
-  if (!service.value) return
-  loading.value = true
+  if (!service.value) return;
+  loading.value = true;
   try {
-    detail.value = await service.value.getIotProduct(id)
+    detail.value = await service.value.getIotProduct(id);
   } finally {
-    loading.value = false
+    loading.value = false;
   }
-}
+};
 
 const handleFormSuccess = async (savedId?: EntityId) => {
   // 把新记录 id 交给父级：设备归属产品只能通过装配接口写入，父级需要这个 id。
-  emit('success', savedId)
+  emit("success", savedId);
   if (savedId === undefined) {
-    dialogVisible.value = false
-    return
+    dialogVisible.value = false;
+    return;
   }
-  await loadDetail(savedId)
-  mode.value = 'update'
-  await loadActiveTab()
-}
+  await loadDetail(savedId);
+  mode.value = "update";
+  await loadActiveTab();
+};
 
-const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<string, unknown>) => {
-  activeTab.value = 'basic'
-  mode.value = nextMode
-  detail.value = undefined
-  dialogVisible.value = true
+const open = async (
+  nextMode: WorkspaceMode,
+  id?: EntityId,
+  defaults?: Record<string, unknown>,
+) => {
+  activeTab.value = "basic";
+  mode.value = nextMode;
+  detail.value = undefined;
+  dialogVisible.value = true;
   if (id !== undefined) {
-    await loadDetail(id)
-    await loadActiveTab()
+    await loadDetail(id);
+    await loadActiveTab();
   }
-  await nextTick()
-  await formRef.value?.open(nextMode === 'view' ? 'update' : nextMode, id, defaults, detail.value)
-}
-const activePanel = ref<{ beforeLeave?: () => Promise<boolean> }>()
+  await nextTick();
+  await formRef.value?.open(
+    nextMode === "view" ? "update" : nextMode,
+    id,
+    defaults,
+    detail.value,
+  );
+};
+const activePanel = ref<{ beforeLeave?: () => Promise<boolean> }>();
 const leavePanel = async () => {
-  if ((await formRef.value?.beforeLeave?.()) === false) return false
-  return (await activePanel.value?.beforeLeave?.()) !== false
-}
+  if ((await formRef.value?.beforeLeave?.()) === false) return false;
+  return (await activePanel.value?.beforeLeave?.()) !== false;
+};
 // leavePanel 已经覆盖基本信息表单和子页签，关闭时不要重复询问。
 const closeWorkspace = async (done: () => void) => {
-  if (!(await leavePanel())) return
-  done()
-}
+  if (!(await leavePanel())) return;
+  done();
+};
 const refreshPanel = async () => {
-  if (!detail.value || !service.value) return
-  detail.value = await service.value.getIotProduct(detail.value.id)
-  emit('success')
-}
-
-
+  if (!detail.value || !service.value) return;
+  detail.value = await service.value.getIotProduct(detail.value.id);
+  emit("success");
+};
 
 const loadActiveTab = async () => {
-  if (!detail.value) return
+  if (!detail.value) return;
   switch (activeTab.value) {
-
   }
-}
+};
 
 const readValue = (source: unknown, propertyPath: string): unknown => {
-  return propertyPath.split('.').reduce<unknown>((value, key) => {
-    if (!value || typeof value !== 'object') return undefined
-    return (value as Record<string, unknown>)[key]
-  }, source)
-}
+  return propertyPath.split(".").reduce<unknown>((value, key) => {
+    if (!value || typeof value !== "object") return undefined;
+    return (value as Record<string, unknown>)[key];
+  }, source);
+};
 
 const displayValue = (value: unknown): string => {
-  if (value === undefined || value === null || value === '') return '-'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
+  if (value === undefined || value === null || value === "") return "-";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+};
 
 const workspaceTitle = computed(() => {
-  if (mode.value === 'create') return '新增产品'
-  return displayValue(readValue(detail.value, 'name'))
-})
-const workspaceSubtitle = computed(() => detail.value ? '产品标识：' + displayValue(readValue(detail.value, 'productKey')) : '')
+  if (mode.value === "create") return "新增产品";
+  return displayValue(readValue(detail.value, "name"));
+});
+const workspaceSubtitle = computed(() =>
+  detail.value
+    ? "产品标识：" + displayValue(readValue(detail.value, "productKey"))
+    : "",
+);
 
-
-
-defineExpose({ open })
+defineExpose({ open });
 </script>
 <style scoped>
-.detail-workspace__overview { display: flex; align-items: flex-start; gap: 16px; }
-.detail-workspace__summary { flex: 1; min-width: 0; }
-.detail-workspace__image { width: 112px; height: 112px; flex-shrink: 0; }
-@media (max-width: 640px) { .detail-workspace__overview { flex-wrap: wrap; } .detail-workspace__summary { flex-basis: 100%; } }
+.detail-workspace__overview {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.detail-workspace__summary {
+  flex: 1;
+  min-width: 0;
+}
+.detail-workspace__image {
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .detail-workspace__overview {
+    flex-wrap: wrap;
+  }
+  .detail-workspace__summary {
+    flex-basis: 100%;
+  }
+}
 .detail-workspace {
   display: flex;
   flex-direction: column;

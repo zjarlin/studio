@@ -338,14 +338,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section class="device-console" :aria-busy="busy">
-        <header class="console-header">
-            <div class="heading-copy">
-                <h1>{{ t('scada.devices') }}</h1>
-                <span class="console-scope">{{ t('scada.consoleEyebrow') }}</span>
+    <section class="device-console flex flex-[1_1_auto] flex-col h-full min-h-0 min-w-0 gap-[10px] overflow-hidden bp-561:gap-[12px]" :aria-busy="busy">
+        <header class="console-header flex shrink-0 flex-col items-start justify-between gap-[16px] bp-861:flex-row bp-861:items-center">
+            <div class="heading-copy flex flex-col items-start min-w-0 gap-[2px] bp-561:flex-row bp-561:items-baseline bp-561:gap-[12px]">
+                <h1 class="m-0 text-strong text-[17px] font-semibold leading-[1.3] tracking-normal bp-561:text-[19px]">{{ t('scada.devices') }}</h1>
+                <span class="console-scope shrink-0 text-muted text-[12px]">{{ t('scada.consoleEyebrow') }}</span>
             </div>
-            <div class="header-actions">
-                <span v-if="busy" class="sync-state" role="status">
+            <div class="header-actions flex flex-wrap items-center justify-start gap-[8px] w-full bp-561:w-auto bp-861:justify-end">
+                <span v-if="busy" class="sync-state inline-flex items-center gap-[6px] text-muted text-[12px]" role="status">
                     <ElIcon class="is-loading">
                         <Loading />
                     </ElIcon>
@@ -361,101 +361,101 @@ onBeforeUnmount(() => {
             </div>
         </header>
 
-        <div class="runtime-band" :aria-label="t('scada.runtimeSummary')">
-            <div class="band-cell band-identity">
-                <span class="band-label">{{ t('scada.devices') }}</span>
-                <span class="band-value band-name">{{ selectedName || t('scada.unselected') }}</span>
-                <span v-if="selected" class="band-sub mono">{{ t('scada.id') }} {{ selected }}</span>
+        <div class="runtime-band shrink-0 grid grid-cols-[minmax(0,1fr)] overflow-hidden border border-[var(--el-border-color)] rounded-[4px] bg-surface bp-561:grid-cols-[repeat(2,minmax(0,1fr))] bp-861:grid-cols-[repeat(3,minmax(0,1fr))] bp-1181:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,0.7fr)]" :aria-label="t('scada.runtimeSummary')">
+            <div class="band-cell band-identity relative grid content-center min-w-0 min-h-0 gap-[3px] px-[12px] py-[8px] bp-561:min-h-[58px] bp-561:px-[14px] bp-561:py-[9px] bp-561:[&:nth-child(n+3)]:border-t bp-561:[&:nth-child(3)]:before:hidden bp-561:[&:nth-child(4)]:before:block bp-861:[&:nth-child(3)]:border-t-0 bp-861:[&:nth-child(n+4)]:border-t bp-861:[&:nth-child(3)]:before:block bp-861:[&:nth-child(4)]:before:hidden bp-1181:[&:nth-child(n+3)]:border-t-0 bp-1181:[&:nth-child(4)]:before:block">
+                <span class="band-label text-muted text-[11px] leading-[1.2]">{{ t('scada.devices') }}</span>
+                <span class="band-value band-name inline-flex items-center min-w-0 overflow-hidden text-strong text-[13px] font-semibold leading-[1.3] text-ellipsis whitespace-nowrap">{{ selectedName || t('scada.unselected') }}</span>
+                <span v-if="selected" class="band-sub min-w-0 overflow-hidden text-placeholder text-[11px] leading-[1.2] text-ellipsis whitespace-nowrap font-code">{{ t('scada.id') }} {{ selected }}</span>
             </div>
-            <div class="band-cell">
-                <span class="band-label">{{ t('scada.collectionStatus') }}</span>
-                <span class="band-value state-value" :class="`is-${collectionState.tone}`">
-                    <i />
+            <div class="band-cell relative grid content-center min-w-0 min-h-0 gap-[3px] px-[12px] py-[8px] bp-561:min-h-[58px] bp-561:px-[14px] bp-561:py-[9px] bp-561:[&:nth-child(n+3)]:border-t bp-561:[&:nth-child(3)]:before:hidden bp-561:[&:nth-child(4)]:before:block bp-861:[&:nth-child(3)]:border-t-0 bp-861:[&:nth-child(n+4)]:border-t bp-861:[&:nth-child(3)]:before:block bp-861:[&:nth-child(4)]:before:hidden bp-1181:[&:nth-child(n+3)]:border-t-0 bp-1181:[&:nth-child(4)]:before:block">
+                <span class="band-label text-muted text-[11px] leading-[1.2]">{{ t('scada.collectionStatus') }}</span>
+                <span class="band-value state-value inline-flex items-center gap-[6px] min-w-0 overflow-hidden text-strong text-[13px] font-semibold leading-[1.3] text-ellipsis whitespace-nowrap [&.is-running]:text-success [&.is-stopped]:text-muted [&.is-neutral]:text-muted [&.is-pending]:text-warning" :class="`is-${collectionState.tone}`">
+                    <i class="inline-block w-[7px] h-[7px] shrink-0 rounded-full bg-current" />
                     {{ collectionState.label }}
                 </span>
-                <span v-if="assembly" class="band-sub mono">
+                <span v-if="assembly" class="band-sub min-w-0 overflow-hidden text-placeholder text-[11px] leading-[1.2] text-ellipsis whitespace-nowrap font-code">
                     {{ t('scada.revision') }} {{ assembly.revision }}
                 </span>
             </div>
-            <div class="band-cell">
-                <span class="band-label">{{ t('scada.lastSample') }}</span>
-                <span class="band-value mono">{{ selected ? time(lastSample?.sampledAt) : '—' }}</span>
-                <span class="band-sub">
+            <div class="band-cell relative grid content-center min-w-0 min-h-0 gap-[3px] px-[12px] py-[8px] bp-561:min-h-[58px] bp-561:px-[14px] bp-561:py-[9px] bp-561:[&:nth-child(n+3)]:border-t bp-561:[&:nth-child(3)]:before:hidden bp-561:[&:nth-child(4)]:before:block bp-861:[&:nth-child(3)]:border-t-0 bp-861:[&:nth-child(n+4)]:border-t bp-861:[&:nth-child(3)]:before:block bp-861:[&:nth-child(4)]:before:hidden bp-1181:[&:nth-child(n+3)]:border-t-0 bp-1181:[&:nth-child(4)]:before:block">
+                <span class="band-label text-muted text-[11px] leading-[1.2]">{{ t('scada.lastSample') }}</span>
+                <span class="band-value inline-flex items-center min-w-0 overflow-hidden text-strong text-[13px] font-semibold leading-[1.3] text-ellipsis whitespace-nowrap font-code">{{ selected ? time(lastSample?.sampledAt) : '—' }}</span>
+                <span class="band-sub min-w-0 overflow-hidden text-placeholder text-[11px] leading-[1.2] text-ellipsis whitespace-nowrap">
                     {{ t('scada.livePointCount') }} {{ selected ? latest.length : '—' }}
                 </span>
             </div>
-            <div class="band-cell">
-                <span class="band-label">{{ t('scada.points') }}</span>
-                <span class="band-value">
+            <div class="band-cell relative grid content-center min-w-0 min-h-0 gap-[3px] px-[12px] py-[8px] bp-561:min-h-[58px] bp-561:px-[14px] bp-561:py-[9px] bp-561:[&:nth-child(n+3)]:border-t bp-561:[&:nth-child(3)]:before:hidden bp-561:[&:nth-child(4)]:before:block bp-861:[&:nth-child(3)]:border-t-0 bp-861:[&:nth-child(n+4)]:border-t bp-861:[&:nth-child(3)]:before:block bp-861:[&:nth-child(4)]:before:hidden bp-1181:[&:nth-child(n+3)]:border-t-0 bp-1181:[&:nth-child(4)]:before:block">
+                <span class="band-label text-muted text-[11px] leading-[1.2]">{{ t('scada.points') }}</span>
+                <span class="band-value inline-flex items-center min-w-0 overflow-hidden text-strong text-[13px] font-semibold leading-[1.3] text-ellipsis whitespace-nowrap">
                     <template v-if="selected">{{ healthyPointCount }}/{{ configuredPointCount }}</template>
                     <template v-else>—</template>
                 </span>
-                <span class="band-sub">
-                    <span class="band-alert" :class="{ 'is-alert': abnormalPointCount > 0 }">
-                        <i v-if="abnormalPointCount > 0" />
+                <span class="band-sub min-w-0 overflow-hidden text-placeholder text-[11px] leading-[1.2] text-ellipsis whitespace-nowrap">
+                    <span class="band-alert inline-flex items-center gap-[5px] text-placeholder [&.is-alert]:text-danger [&.is-alert]:font-semibold" :class="{ 'is-alert': abnormalPointCount > 0 }">
+                        <i v-if="abnormalPointCount > 0" class="inline-block w-[7px] h-[7px] shrink-0 rounded-full bg-current" />
                         {{ selected ? `${abnormalPointCount} ${t('scada.qualityAbnormal')}` : '—' }}
                     </span>
                 </span>
             </div>
-            <div class="band-cell band-total">
-                <span class="band-label">{{ t('scada.deviceCount') }}</span>
-                <span class="band-value mono">{{ total }}</span>
-                <span class="band-sub">{{ t('scada.devicesUnit') }}</span>
+            <div class="band-cell band-total relative grid content-center min-w-0 min-h-0 gap-[3px] px-[12px] py-[8px] bp-561:min-h-[58px] bp-561:px-[14px] bp-561:py-[9px] bp-561:[&:nth-child(n+3)]:border-t bp-561:[&:nth-child(3)]:before:hidden bp-561:[&:nth-child(4)]:before:block bp-861:[&:nth-child(3)]:border-t-0 bp-861:[&:nth-child(n+4)]:border-t bp-861:[&:nth-child(3)]:before:block bp-861:[&:nth-child(4)]:before:hidden bp-1181:[&:nth-child(n+3)]:border-t-0 bp-1181:[&:nth-child(4)]:before:block">
+                <span class="band-label text-muted text-[11px] leading-[1.2]">{{ t('scada.deviceCount') }}</span>
+                <span class="band-value inline-flex items-center min-w-0 overflow-hidden text-strong text-[13px] font-semibold leading-[1.3] text-ellipsis whitespace-nowrap font-code">{{ total }}</span>
+                <span class="band-sub min-w-0 overflow-hidden text-placeholder text-[11px] leading-[1.2] text-ellipsis whitespace-nowrap">{{ t('scada.devicesUnit') }}</span>
             </div>
         </div>
 
-        <ElAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
+        <ElAlert v-if="error" class="shrink-0" :title="error" type="error" :closable="false" show-icon />
 
-        <div class="device-layout">
-            <aside class="device-rail">
-                <header class="rail-heading">
-                    <strong>{{ t('scada.deviceList') }}</strong>
-                    <span class="rail-count mono">{{ total }}</span>
+        <div class="device-layout grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto] flex-[1_1_auto] h-auto max-h-none min-h-[240px] overflow-hidden border border-[var(--el-border-color)] rounded-[4px] bg-surface bp-861:grid-cols-[264px_minmax(0,1fr)] bp-861:grid-rows-[minmax(0,1fr)]">
+            <aside class="device-rail flex min-w-0 min-h-0 flex-col h-[340px] border-b border-b-[var(--el-border-color)] bg-[var(--el-fill-color-extra-light)] bp-861:h-auto bp-861:border-b-0 bp-861:border-r bp-861:border-r-[var(--el-border-color)]">
+                <header class="rail-heading flex items-center min-h-[42px] gap-[8px] pl-[12px] pr-[8px] border-b border-[var(--el-border-color)] bg-surface">
+                    <strong class="text-strong text-[13px] font-semibold">{{ t('scada.deviceList') }}</strong>
+                    <span class="rail-count text-muted text-[11px] font-code">{{ total }}</span>
                     <ElButton :icon="Plus" text :aria-label="t('scada.create')" @click="run(create)" />
                 </header>
-                <div class="device-search">
+                <div class="device-search p-[8px] border-b border-[var(--el-border-color)]">
                     <ElInput v-model="deviceKeyword" clearable :placeholder="t('scada.searchPlaceholder')"
                         :aria-label="t('scada.searchPlaceholder')" :prefix-icon="Search"
                         @keyup.enter="run(searchDevices)" @clear="run(searchDevices)" />
                 </div>
-                <div v-loading="devicesLoading" element-loading-background="transparent" class="device-list">
-                    <button v-for="item in devices" :key="item.id" type="button" class="device-item"
+                <div v-loading="devicesLoading" element-loading-background="transparent" class="device-list min-h-[90px] flex-1 overflow-y-auto">
+                    <button v-for="item in devices" :key="item.id" type="button" class="device-item relative flex items-center w-full min-h-[46px] pl-[15px] pr-[12px] py-[6px] text-body text-left bg-transparent border-0 border-b border-line-lighter rounded-none [transition:color_0.12s_ease,background_0.12s_ease] hover:text-strong hover:bg-fill [&.is-selected]:text-strong [&.is-selected]:bg-primary-light-9"
                         :class="{ 'is-selected': String(item.id) === selected }"
                         @click="run(() => select(String(item.id)))">
-                        <span class="device-item-copy">
-                            <strong>{{ item.name }}</strong>
-                            <small class="mono">{{ t('scada.id') }} {{ item.id }}</small>
+                        <span class="device-item-copy grid min-w-0 gap-[3px]">
+                            <strong class="overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-semibold text-inherit">{{ item.name }}</strong>
+                            <small class="overflow-hidden text-ellipsis whitespace-nowrap text-placeholder text-[11px] font-code">{{ t('scada.id') }} {{ item.id }}</small>
                         </span>
                     </button>
                     <ElEmpty v-if="!devicesLoading && !devices.length" :description="t('scada.noDevices')"
                         :image-size="68" />
                 </div>
-                <footer class="rail-footer">
+                <footer class="rail-footer flex justify-center min-h-[44px] items-center px-[8px] py-[6px] border-t border-[var(--el-border-color)] bg-surface">
                     <ElPagination v-model:current-page="page" :total="total" :page-size="20" layout="prev, pager, next"
                         size="small" background @current-change="run(loadDevices)" />
                 </footer>
             </aside>
 
-            <main class="device-detail">
+            <main class="device-detail flex min-w-0 flex-col overflow-hidden min-h-[560px] bp-861:min-h-0">
                 <template v-if="selected && assembly">
-                    <header class="detail-header">
-                        <div class="asset-identity">
+                    <header class="detail-header flex flex-col items-start justify-between min-h-[64px] gap-[10px] px-[10px] py-[10px] border-b border-[var(--el-border-color)] bp-561:px-[16px] bp-1181:flex-row bp-1181:items-center bp-1181:gap-[16px]">
+                        <div class="asset-identity min-w-0">
                             <div>
-                                <div class="asset-title">
-                                    <h2>{{ selectedName }}</h2>
-                                    <span class="state-value" :class="`is-${collectionState.tone}`">
-                                        <i />
+                                <div class="asset-title flex flex-col items-start min-w-0 gap-[4px] bp-561:flex-row bp-561:items-center bp-561:gap-[10px]">
+                                    <h2 class="min-w-0 m-0 overflow-hidden text-strong text-[15px] font-semibold leading-[1.3] text-ellipsis whitespace-normal bp-561:whitespace-nowrap">{{ selectedName }}</h2>
+                                    <span class="state-value inline-flex shrink-0 items-center gap-[6px] text-[12px] font-semibold [&.is-running]:text-success [&.is-stopped]:text-muted [&.is-neutral]:text-muted [&.is-pending]:text-warning" :class="`is-${collectionState.tone}`">
+                                        <i class="inline-block w-[7px] h-[7px] shrink-0 rounded-full bg-current" />
                                         {{ collectionState.label }}
                                     </span>
                                 </div>
-                                <p>
+                                <p class="min-w-0 mt-[4px] overflow-hidden text-muted text-[12px] text-ellipsis whitespace-nowrap">
                                     {{ t('scada.id') }} <code>{{ selected }}</code>
-                                    <span>·</span>
+                                    <span class="px-[6px] text-placeholder">·</span>
                                     {{ t('scada.revision') }} <code>{{ assembly.revision }}</code>
                                 </p>
                             </div>
                         </div>
-                        <div class="detail-actions">
+                        <div class="detail-actions flex shrink-0 items-center justify-start flex-wrap gap-[8px] w-full bp-561:w-auto bp-1181:justify-end">
                             <ElButton :icon="Refresh" :loading="busy" @click="run(read)">{{
                                 t('scada.read')
                             }}</ElButton>
@@ -478,60 +478,60 @@ onBeforeUnmount(() => {
                         </div>
                     </header>
 
-                    <div class="detail-summary">
-                        <div>
-                            <span>{{ t('scada.lastSample') }}</span>
-                            <strong class="mono">{{ time(lastSample?.sampledAt) }}</strong>
+                    <div class="detail-summary grid grid-cols-[minmax(0,1fr)] min-h-[50px] border-b border-[var(--el-border-color)] bg-[var(--el-fill-color-extra-light)] bp-561:grid-cols-[repeat(2,minmax(0,1fr))] bp-561:[&>div:nth-child(n+3)]:border-t bp-561:[&>div:nth-child(3)]:before:hidden bp-1181:grid-cols-[1.5fr_1fr_1fr_1fr] bp-1181:[&>div:nth-child(n+3)]:border-t-0 bp-1181:[&>div:nth-child(3)]:before:block">
+                        <div class="relative grid content-center min-w-0 gap-[3px] px-[14px] py-[8px]">
+                            <span class="text-muted text-[11px]">{{ t('scada.lastSample') }}</span>
+                            <strong class="min-w-0 overflow-hidden text-strong text-[12px] font-semibold text-ellipsis whitespace-nowrap font-code">{{ time(lastSample?.sampledAt) }}</strong>
                         </div>
-                        <div>
-                            <span>{{ t('scada.configuredPoints') }}</span>
-                            <strong class="mono">{{ configuredPointCount }}</strong>
+                        <div class="relative grid content-center min-w-0 gap-[3px] px-[14px] py-[8px]">
+                            <span class="text-muted text-[11px]">{{ t('scada.configuredPoints') }}</span>
+                            <strong class="min-w-0 overflow-hidden text-strong text-[12px] font-semibold text-ellipsis whitespace-nowrap font-code">{{ configuredPointCount }}</strong>
                         </div>
-                        <div>
-                            <span>{{ t('scada.healthyPoints') }}</span>
-                            <strong class="mono">{{ healthyPointCount }} / {{ latest.length }}</strong>
+                        <div class="relative grid content-center min-w-0 gap-[3px] px-[14px] py-[8px]">
+                            <span class="text-muted text-[11px]">{{ t('scada.healthyPoints') }}</span>
+                            <strong class="min-w-0 overflow-hidden text-strong text-[12px] font-semibold text-ellipsis whitespace-nowrap font-code">{{ healthyPointCount }} / {{ latest.length }}</strong>
                         </div>
-                        <div>
-                            <span>{{ t('scada.abnormalQuality') }}</span>
-                            <strong class="mono" :class="{ 'is-alert': abnormalPointCount > 0 }">{{
+                        <div class="relative grid content-center min-w-0 gap-[3px] px-[14px] py-[8px]">
+                            <span class="text-muted text-[11px]">{{ t('scada.abnormalQuality') }}</span>
+                            <strong class="min-w-0 overflow-hidden text-strong text-[12px] font-semibold text-ellipsis whitespace-nowrap font-code [&.is-alert]:text-danger" :class="{ 'is-alert': abnormalPointCount > 0 }">{{
                                 qualitySummary
                             }}</strong>
                         </div>
                     </div>
 
                     <ElAlert :title="t('scada.bindInDrawing')" type="info" :closable="false" />
-                    <ElTabs v-model="tab" class="detail-tabs">
+                    <ElTabs v-model="tab" class="detail-tabs flex min-h-0 flex-1">
                         <ElTabPane name="live">
                             <template #label>
-                                <span class="tab-label">{{ t('scada.live') }}<b class="mono">{{ latest.length
+                                <span class="tab-label inline-flex items-baseline gap-[6px]">{{ t('scada.live') }}<b class="text-placeholder text-[11px] font-normal font-code">{{ latest.length
                                 }}</b></span>
                             </template>
-                            <div class="tab-view">
-                                <div class="tab-toolbar">
-                                    <div>
-                                        <strong>{{ t('scada.live') }}</strong>
-                                        <span>{{ latest.length }} {{ t('scada.points') }}</span>
+                            <div class="tab-view min-h-[100%] px-[10px] pb-[12px] bp-561:px-[12px]">
+                                <div class="tab-toolbar flex items-center justify-between min-h-[44px] gap-[12px]">
+                                    <div class="flex items-center min-w-0 gap-[8px]">
+                                        <strong class="text-strong text-[13px]">{{ t('scada.live') }}</strong>
+                                        <span class="text-muted text-[12px]">{{ latest.length }} {{ t('scada.points') }}</span>
                                     </div>
                                     <ElButton :icon="Refresh" :loading="busy" text @click="run(read)">{{
                                         t('scada.read')
                                     }}</ElButton>
                                 </div>
-                                <ElTable v-if="latest.length" :data="latest" class="data-table">
+                                <ElTable v-if="latest.length" :data="latest" class="data-table w-full border border-line-lighter rounded-none [--el-table-border-color:var(--el-border-color-lighter)] [--el-table-header-bg-color:var(--el-fill-color-extra-light)] [--el-table-row-hover-bg-color:var(--el-fill-color-light)] [--el-table-header-text-color:var(--el-text-color-secondary)] [--el-table-text-color:var(--el-text-color-regular)]">
                                     <ElTableColumn prop="sample.key" :label="t('scada.property')" min-width="190">
                                         <template #default="{ row }">
-                                            <span class="point-key">{{ row.sample.key }}</span>
+                                            <span class="point-key text-strong font-semibold font-code">{{ row.sample.key }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn :label="t('scada.value')" min-width="150">
                                         <template #default="{ row }">
-                                            <span class="point-value">{{ display(row.sample.value) }}</span>
+                                            <span class="point-value text-primary font-code">{{ display(row.sample.value) }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn :label="t('scada.quality')" width="104">
                                         <template #default="{ row }">
-                                            <span class="quality-text"
+                                            <span class="quality-text inline-flex items-center gap-[6px] text-[12px] [&.is-good]:text-success [&.is-bad]:text-danger [&.is-bad]:font-semibold [&.is-unknown]:text-warning"
                                                 :class="`is-${qualityLevel(row.sample.quality)}`">
-                                                <i />
+                                                <i class="inline-block w-[7px] h-[7px] shrink-0 rounded-full bg-current" />
                                                 {{ qualityLabel(row.sample.quality) }}
                                             </span>
                                         </template>
@@ -555,35 +555,35 @@ onBeforeUnmount(() => {
 
                         <ElTabPane name="history">
                             <template #label>
-                                <span class="tab-label">{{ t('scada.history') }}<b class="mono">{{ historyTotal
+                                <span class="tab-label inline-flex items-baseline gap-[6px]">{{ t('scada.history') }}<b class="text-placeholder text-[11px] font-normal font-code">{{ historyTotal
                                 }}</b></span>
                             </template>
-                            <div class="tab-view">
-                                <div class="tab-toolbar">
-                                    <div>
-                                        <strong>{{ t('scada.history') }}</strong>
-                                        <span>{{ historyTotal }} {{ t('scada.records') }}</span>
+                            <div class="tab-view min-h-[100%] px-[10px] pb-[12px] bp-561:px-[12px]">
+                                <div class="tab-toolbar flex items-center justify-between min-h-[44px] gap-[12px]">
+                                    <div class="flex items-center min-w-0 gap-[8px]">
+                                        <strong class="text-strong text-[13px]">{{ t('scada.history') }}</strong>
+                                        <span class="text-muted text-[12px]">{{ historyTotal }} {{ t('scada.records') }}</span>
                                     </div>
                                     <ElButton :icon="Refresh" :loading="busy" text @click="run(refresh)">{{
                                         t('scada.refresh')
                                     }}</ElButton>
                                 </div>
-                                <ElTable v-if="history.length" :data="history" class="data-table">
+                                <ElTable v-if="history.length" :data="history" class="data-table w-full border border-line-lighter rounded-none [--el-table-border-color:var(--el-border-color-lighter)] [--el-table-header-bg-color:var(--el-fill-color-extra-light)] [--el-table-row-hover-bg-color:var(--el-fill-color-light)] [--el-table-header-text-color:var(--el-text-color-secondary)] [--el-table-text-color:var(--el-text-color-regular)]">
                                     <ElTableColumn prop="sample.key" :label="t('scada.property')" min-width="190">
                                         <template #default="{ row }">
-                                            <span class="point-key">{{ row.sample.key }}</span>
+                                            <span class="point-key text-strong font-semibold font-code">{{ row.sample.key }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn :label="t('scada.value')" min-width="150">
                                         <template #default="{ row }">
-                                            <span class="point-value">{{ display(row.sample.value) }}</span>
+                                            <span class="point-value text-primary font-code">{{ display(row.sample.value) }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn :label="t('scada.quality')" width="104">
                                         <template #default="{ row }">
-                                            <span class="quality-text"
+                                            <span class="quality-text inline-flex items-center gap-[6px] text-[12px] [&.is-good]:text-success [&.is-bad]:text-danger [&.is-bad]:font-semibold [&.is-unknown]:text-warning"
                                                 :class="`is-${qualityLevel(row.sample.quality)}`">
-                                                <i />
+                                                <i class="inline-block w-[7px] h-[7px] shrink-0 rounded-full bg-current" />
                                                 {{ qualityLabel(row.sample.quality) }}
                                             </span>
                                         </template>
@@ -593,7 +593,7 @@ onBeforeUnmount(() => {
                                     </ElTableColumn>
                                 </ElTable>
                                 <ElEmpty v-else :description="t('scada.noHistory')" :image-size="96" />
-                                <div v-if="historyTotal > 10" class="table-pagination">
+                                <div v-if="historyTotal > 10" class="table-pagination flex justify-end pt-[12px]">
                                     <ElPagination v-model:current-page="historyPage" :total="historyTotal"
                                         :page-size="10" layout="prev, pager, next" background
                                         @current-change="run(refresh)" />
@@ -603,47 +603,47 @@ onBeforeUnmount(() => {
 
                         <ElTabPane name="query">
                             <template #label>
-                                <span class="tab-label">{{ t('scada.queryGuide') }}</span>
+                                <span class="tab-label inline-flex items-baseline gap-[6px]">{{ t('scada.queryGuide') }}</span>
                             </template>
-                            <div class="tab-view">
+                            <div class="tab-view min-h-[100%] px-[10px] pb-[12px] bp-561:px-[12px]">
                                 <QueryGuidePanel v-if="tab === 'query'" :device-id="selected" />
                             </div>
                         </ElTabPane>
 
                         <ElTabPane name="operations">
                             <template #label>
-                                <span class="tab-label">{{ t('scada.operations') }}<b class="mono">{{ operations.length
+                                <span class="tab-label inline-flex items-baseline gap-[6px]">{{ t('scada.operations') }}<b class="text-placeholder text-[11px] font-normal font-code">{{ operations.length
                                 }}</b></span>
                             </template>
-                            <div class="tab-view">
-                                <div class="tab-toolbar">
-                                    <div>
-                                        <strong>{{ t('scada.operations') }}</strong>
-                                        <span>{{ operations.length }} {{ t('scada.records') }}</span>
+                            <div class="tab-view min-h-[100%] px-[10px] pb-[12px] bp-561:px-[12px]">
+                                <div class="tab-toolbar flex items-center justify-between min-h-[44px] gap-[12px]">
+                                    <div class="flex items-center min-w-0 gap-[8px]">
+                                        <strong class="text-strong text-[13px]">{{ t('scada.operations') }}</strong>
+                                        <span class="text-muted text-[12px]">{{ operations.length }} {{ t('scada.records') }}</span>
                                     </div>
                                     <ElButton :icon="Refresh" :loading="busy" text @click="run(refresh)">{{
                                         t('scada.refresh')
                                     }}</ElButton>
                                 </div>
-                                <ElTable v-if="operations.length" :data="operations" class="data-table">
+                                <ElTable v-if="operations.length" :data="operations" class="data-table w-full border border-line-lighter rounded-none [--el-table-border-color:var(--el-border-color-lighter)] [--el-table-header-bg-color:var(--el-fill-color-extra-light)] [--el-table-row-hover-bg-color:var(--el-fill-color-light)] [--el-table-header-text-color:var(--el-text-color-secondary)] [--el-table-text-color:var(--el-text-color-regular)]">
                                     <ElTableColumn prop="key" :label="t('scada.property')" min-width="170">
                                         <template #default="{ row }">
-                                            <span class="point-key">{{ row.key }}</span>
+                                            <span class="point-key text-strong font-semibold font-code">{{ row.key }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn prop="kind" :label="t('scada.kind')" width="96">
                                         <template #default="{ row }">
-                                            <span class="mono">{{ row.kind }}</span>
+                                            <span class="font-code">{{ row.kind }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn :label="t('scada.state')" width="120">
                                         <template #default="{ row }">
-                                            <span class="op-state mono">{{ row.state }}</span>
+                                            <span class="op-state text-body text-[12px] font-code">{{ row.state }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn prop="requestKey" :label="t('scada.requestKey')" min-width="230">
                                         <template #default="{ row }">
-                                            <span class="mono request-key">{{ row.requestKey }}</span>
+                                            <span class="request-key text-muted text-[11px] font-code">{{ row.requestKey }}</span>
                                         </template>
                                     </ElTableColumn>
                                     <ElTableColumn :label="t('scada.time')" min-width="190">
@@ -656,11 +656,11 @@ onBeforeUnmount(() => {
                     </ElTabs>
                 </template>
 
-                <div v-else-if="selected" class="detail-state" role="status">
-                    <ElIcon class="is-loading state-spinner">
+                <div v-else-if="selected" class="detail-state flex flex-1 min-h-[400px] flex-col items-center justify-center gap-[12px] text-muted" role="status">
+                    <ElIcon class="is-loading state-spinner text-primary text-[22px]">
                         <Loading />
                     </ElIcon>
-                    <strong>{{ t('scada.loadingDevice') }}</strong>
+                    <strong class="text-body text-[13px]">{{ t('scada.loadingDevice') }}</strong>
                 </div>
 
                 <ElEmpty v-else :description="t('scada.selectDevice')" :image-size="110">
@@ -673,7 +673,7 @@ onBeforeUnmount(() => {
 
         <ElDialog v-model="configVisible" :title="t('scada.configure')" width="min(880px, 94vw)"
             :close-on-click-modal="false" destroy-on-close>
-            <p class="dialog-description">
+            <p class="dialog-description [margin:-4px_0_14px] text-muted text-[12px]">
                 {{ selectedName }} · {{ t('scada.revision') }} {{ assembly?.revision }}
             </p>
             <ElInput v-model="configText" class="code-editor" type="textarea" :rows="22" spellcheck="false" />
@@ -691,7 +691,7 @@ onBeforeUnmount(() => {
                     <ElInput :model-value="modelKey" :placeholder="t('scada.modelKeyHint')" readonly
                         :aria-label="t('scada.modelKey')" />
                     <!-- title 一填就有值，placeholder 永远看不到：说明常显。 -->
-                    <div class="model-key-hint">{{ t('scada.modelKeyHint') }}</div>
+                    <div class="model-key-hint mt-[4px] text-[12px] text-muted">{{ t('scada.modelKeyHint') }}</div>
                 </ElFormItem>
                 <ElFormItem :label="t('scada.modelJson')">
                     <ElInput v-model="modelText" class="code-editor" type="textarea" :rows="18" spellcheck="false" />
@@ -706,935 +706,190 @@ onBeforeUnmount(() => {
         </ElDialog>
     </section>
 </template>
-
 <style scoped>
-.device-console {
-    --console-border: var(--el-border-color);
-    --console-border-soft: var(--el-border-color-lighter);
-    --console-surface: var(--el-bg-color);
-    --console-subtle: var(--el-fill-color-extra-light);
-    /* 头两段（标题行、运行概览条）固定，只有下方「设备列表 + 详情」吃剩余高度。
-       原来是 grid + 固定 `clamp(620px, calc(100dvh - 236px), 920px)`：在 1165px 高的
-       视口里那个 clamp 算到 920px，加上标题行与概览条共 978px，比可用高度多 43px，
-       于是整块被父级 `.editor-content` 滚走 —— 页头会跟着滚出视口。 */
-    display: flex;
-    /* 父级 `.editor-content` 是横向 flex：不写 `flex: 1` 时本块会按内容收缩，
-       在 1760 宽的视口里只剩 930px，右边留一条空白。 */
-    flex: 1 1 auto;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    gap: 12px;
-    min-width: 0;
-    overflow: hidden;
-}
-
-.device-console > .console-header,
-.device-console > .runtime-band,
-.device-console > .el-alert {
-    flex: 0 0 auto;
-}
-
-.mono {
-    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-}
-
-.model-key-hint {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-}
-
-.console-header,
-.header-actions,
-.asset-identity,
-.asset-title,
-.detail-actions,
-.tab-toolbar,
-.tab-toolbar>div {
-    display: flex;
-    align-items: center;
-}
-
-.console-header {
-    justify-content: space-between;
-    gap: 16px;
-}
-
-.heading-copy {
-    display: flex;
-    align-items: baseline;
-    min-width: 0;
-    gap: 12px;
-}
-
-h1 {
-    margin: 0;
-    color: var(--el-text-color-primary);
-    font-size: 19px;
-    font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: 0;
-}
-
-.console-scope {
-    flex-shrink: 0;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-}
-
-.header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 8px;
-}
-
+/* composition-allow: Element Plus 的树、页签、分页内部节点没有对应 props；
+   概览条 / 摘要条 / 列表选中条的分隔线是伪元素装饰。两类都只能留在 :deep / ::before 里。 */
 .header-actions :deep(.el-button) {
-    border-radius: 4px;
+  border-radius: 4px;
 }
-
 .header-actions :deep(.el-button + .el-button) {
-    margin-left: 0;
-}
-
-.sync-state {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-}
-
-/* ---- 运行状态带 ---- */
-
-.runtime-band {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1.1fr) minmax(0,
-            0.7fr);
-    overflow: hidden;
-    border: 1px solid var(--console-border);
-    border-radius: 4px;
-    background: var(--console-surface);
-}
-
-.band-cell {
-    position: relative;
-    display: grid;
-    align-content: center;
-    min-width: 0;
-    min-height: 58px;
-    gap: 3px;
-    padding: 9px 14px;
-}
-
-.band-cell+.band-cell::before {
-    position: absolute;
-    top: 10px;
-    bottom: 10px;
-    left: 0;
-    width: 1px;
-    background: var(--console-border-soft);
-    content: '';
-}
-
-.band-label {
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
-    line-height: 1.2;
-}
-
-.band-value {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--el-text-color-primary);
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.band-sub {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--el-text-color-placeholder);
-    font-size: 11px;
-    line-height: 1.2;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.band-alert {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--el-text-color-placeholder);
-}
-
-.band-alert.is-alert {
-    color: var(--el-color-danger);
-    font-weight: 600;
-}
-
-.band-alert i {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.state-value {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.state-value i {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.state-value.is-running {
-    color: var(--el-color-success);
-}
-
-.state-value.is-stopped,
-.state-value.is-neutral {
-    color: var(--el-text-color-secondary);
-}
-
-.state-value.is-pending {
-    color: var(--el-color-warning);
-}
-
-.detail-summary strong.is-alert {
-    color: var(--el-color-danger);
-}
-
-/* ---- 布局：左栏 + 详情 ---- */
-
-.device-layout {
-    display: grid;
-    grid-template-columns: 264px minmax(0, 1fr);
-    /* 只有列定义时隐式行是 `auto`：行高按内容长（左栏 210 + 详情头/摘要/页签），
-       而本块已被 flex 压到 344px，多出的 58px 被 `overflow: hidden` 直接裁掉——
-       左栏底部与详情页签一起消失，且没有滚动条提示还有内容。
-       显式 `minmax(0, 1fr)` 把行锁在本块高度内，两个子项各自 `min-height: 0` +
-       内层 `overflow: auto`，于是溢出发生在该滚的那一块里。 */
-    grid-template-rows: minmax(0, 1fr);
-    flex: 1 1 auto;
-    /* 高度由父级剩余空间决定；`min-height` 只兜底「视口被压得很矮」时左栏还能用。
-       写死 `calc(100dvh - 236px)` 会随标题行折行/提示条出现而算错，正是整页滚动的成因。
-
-       这个兜底不能取 420px：运行概览条在窄窗（≤1180px）会折成三行、涨到 138px，
-       标题行 + 概览条 + 间距已占掉 194px，1024×768 下剩余空间只有 344px。420 的地板
-       会让本块比父级还高——整块被 `.device-console` 的 `overflow: hidden` 从底部裁掉
-       76px，设备列表最后几行既滚不到也点不到（实测 console 614px / 可用 538px）。
-       240px 是左栏「标题 42 + 搜索 48 + 至少 3 行设备」的最小可用高度，再矮就该让
-       内层各自滚动，而不是把整块顶出视口。 */
-    height: auto;
-    min-height: 240px;
-    overflow: hidden;
-    border: 1px solid var(--console-border);
-    border-radius: 4px;
-    background: var(--console-surface);
-}
-
-.device-rail {
-    display: flex;
-    min-width: 0;
-    min-height: 0;
-    flex-direction: column;
-    border-right: 1px solid var(--console-border);
-    background: var(--console-subtle);
-}
-
-.rail-heading {
-    display: flex;
-    align-items: center;
-    min-height: 42px;
-    gap: 8px;
-    padding: 0 8px 0 12px;
-    border-bottom: 1px solid var(--console-border);
-    background: var(--console-surface);
-}
-
-.rail-heading strong {
-    color: var(--el-text-color-primary);
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.rail-count {
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
+  margin-left: 0;
 }
 
 .rail-heading :deep(.el-button) {
-    width: 26px;
-    height: 26px;
-    margin-left: auto;
-    border-radius: 4px;
-}
-
-.device-search {
-    padding: 8px;
-    border-bottom: 1px solid var(--console-border);
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border-radius: 4px;
 }
 
 .device-search :deep(.el-input__wrapper) {
-    border-radius: 4px;
-    box-shadow: 0 0 0 1px var(--console-border-soft) inset;
-}
-
-/* 列表是全栏唯一可压缩的一段：栏顶 42 + 搜索 48 + 底部分页 44 = 134，
-   240px 的左栏地板只给列表留下 106px（约 2 行）。这里若写 120px，
-   整栏最小高度变成 254px > 240px，短视口下栏底分页会被栏边裁掉 12px 且滚不到
-   （1280×600 实测 rail scrollHeight 255 / clientHeight 243）。 */
-.device-list {
-    min-height: 90px;
-    flex: 1;
-    overflow-y: auto;
-}
-
-.device-item {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: 100%;
-    min-height: 46px;
-    padding: 6px 12px 6px 15px;
-    color: var(--el-text-color-regular);
-    text-align: left;
-    background: transparent;
-    border: 0;
-    border-bottom: 1px solid var(--console-border-soft);
-    border-radius: 0;
-    transition:
-        color 0.12s ease,
-        background 0.12s ease;
-}
-
-.device-item::before {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 3px;
-    background: transparent;
-    content: '';
-}
-
-.device-item:hover {
-    color: var(--el-text-color-primary);
-    background: var(--el-fill-color-light);
-}
-
-.device-item.is-selected {
-    color: var(--el-text-color-primary);
-    background: var(--el-color-primary-light-9);
-}
-
-.device-item.is-selected::before {
-    background: var(--el-color-primary);
-}
-
-.device-item-copy {
-    display: grid;
-    min-width: 0;
-    gap: 3px;
-}
-
-.device-item-copy strong,
-.device-item-copy small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.device-item-copy strong {
-    color: inherit;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.device-item-copy small {
-    color: var(--el-text-color-placeholder);
-    font-size: 11px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--el-border-color-lighter) inset;
 }
 
 .device-list :deep(.el-empty) {
-    padding: 42px 8px;
-}
-
-.rail-footer {
-    display: flex;
-    justify-content: center;
-    min-height: 44px;
-    align-items: center;
-    padding: 6px 8px;
-    border-top: 1px solid var(--console-border);
-    background: var(--console-surface);
+  padding: 42px 8px;
 }
 
 .rail-footer :deep(.el-pagination) {
-    flex-wrap: nowrap;
+  flex-wrap: nowrap;
 }
-
 .rail-footer :deep(.el-pagination button),
 .rail-footer :deep(.el-pager li) {
-    border-radius: 3px;
-}
-
-/* ---- 详情 ---- */
-
-.device-detail {
-    display: flex;
-    min-width: 0;
-    min-height: 0;
-    flex-direction: column;
-    /* 详情是右栏唯一的定高容器：标题行 / 摘要条 / 提示条固定，页签内容自己滚。
-       `overflow: hidden` 只是兜底裁剪——真要把固定段挤出可用高度，说明上面又多了一块
-       固定件，应该在固定段里处理，而不是让整页滚。 */
-    overflow: hidden;
-}
-
-.detail-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 64px;
-    gap: 16px;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--console-border);
-}
-
-.asset-identity {
-    min-width: 0;
-}
-
-.asset-title {
-    min-width: 0;
-    gap: 10px;
-}
-
-.asset-title h2 {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    color: var(--el-text-color-primary);
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.asset-title .state-value {
-    flex-shrink: 0;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.asset-identity p {
-    min-width: 0;
-    margin-top: 4px;
-    overflow: hidden;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.asset-identity p span {
-    padding: 0 6px;
-    color: var(--el-text-color-placeholder);
-}
-
-.asset-identity code {
-    color: var(--el-text-color-regular);
-    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-    font-size: 12px;
-}
-
-.detail-actions {
-    flex-shrink: 0;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 8px;
+  border-radius: 3px;
 }
 
 .detail-actions :deep(.el-button) {
-    border-radius: 4px;
+  border-radius: 4px;
 }
-
 .detail-actions :deep(.el-button + .el-button) {
-    margin-left: 0;
-}
-
-/* 详情内的摘要条：字段/取值单元格，紧凑排版 */
-
-.detail-summary {
-    display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr 1fr;
-    min-height: 50px;
-    border-bottom: 1px solid var(--console-border);
-    background: var(--console-subtle);
-}
-
-.detail-summary>div {
-    position: relative;
-    display: grid;
-    align-content: center;
-    min-width: 0;
-    gap: 3px;
-    padding: 8px 14px;
-}
-
-.detail-summary>div+div::before {
-    position: absolute;
-    top: 10px;
-    bottom: 10px;
-    left: 0;
-    width: 1px;
-    background: var(--console-border-soft);
-    content: '';
-}
-
-.detail-summary span {
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
-}
-
-.detail-summary strong {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--el-text-color-primary);
-    font-size: 12px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* ---- 页签 ---- */
-
-/* 方向由 Element Plus 的 .el-tabs--top 决定（2.10.7 起 column + order:-1，之前是 column-reverse）；
-   这里只分配高度，写死某一版的 flex-direction 会在升级后把页签头翻到内容下方。 */
-.detail-tabs {
-    display: flex;
-    min-height: 0;
-    flex: 1;
+  margin-left: 0;
 }
 
 .detail-tabs :deep(.el-tabs__header) {
-    flex-shrink: 0;
-    margin: 0;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--console-border);
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--el-border-color);
 }
-
 .detail-tabs :deep(.el-tabs__nav-wrap::after) {
-    display: none;
+  display: none;
 }
-
 .detail-tabs :deep(.el-tabs__item) {
-    height: 38px;
-    padding: 0 14px;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
+  height: 38px;
+  padding: 0 14px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
-
 .detail-tabs :deep(.el-tabs__item.is-active) {
-    color: var(--el-color-primary);
-    font-weight: 600;
+  color: var(--el-color-primary);
+  font-weight: 600;
 }
-
 .detail-tabs :deep(.el-tabs__active-bar) {
-    height: 2px;
+  height: 2px;
 }
-
 .detail-tabs :deep(.el-tabs__content) {
-    min-height: 0;
-    flex: 1;
-    overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
 }
-
 .detail-tabs :deep(.el-tab-pane) {
-    min-height: 100%;
+  min-height: 100%;
 }
-
-.tab-label {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-}
-
-.tab-label b {
-    color: var(--el-text-color-placeholder);
-    font-size: 11px;
-    font-weight: 400;
-}
-
 .detail-tabs :deep(.el-tabs__item.is-active) .tab-label b {
-    color: var(--el-color-primary);
-}
-
-.tab-view {
-    min-height: 100%;
-    padding: 0 12px 12px;
-}
-
-.tab-toolbar {
-    justify-content: space-between;
-    min-height: 44px;
-    gap: 12px;
-}
-
-.tab-toolbar>div {
-    min-width: 0;
-    gap: 8px;
-}
-
-.tab-toolbar strong {
-    color: var(--el-text-color-primary);
-    font-size: 13px;
-}
-
-.tab-toolbar span {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-}
-
-/* ---- 表格 ---- */
-
-.data-table {
-    width: 100%;
-    --el-table-border-color: var(--console-border-soft);
-    --el-table-header-bg-color: var(--console-subtle);
-    --el-table-row-hover-bg-color: var(--el-fill-color-light);
-    --el-table-header-text-color: var(--el-text-color-secondary);
-    --el-table-text-color: var(--el-text-color-regular);
-    border: 1px solid var(--console-border-soft);
-    border-radius: 0;
+  color: var(--el-color-primary);
 }
 
 .data-table :deep(th.el-table__cell) {
-    height: 34px;
-    font-size: 12px;
-    font-weight: 600;
+  height: 34px;
+  font-size: 12px;
+  font-weight: 600;
 }
-
 .data-table :deep(td.el-table__cell) {
-    height: 38px;
-    font-size: 12px;
+  height: 38px;
+  font-size: 12px;
 }
-
 .data-table :deep(.el-table__cell) {
-    padding: 6px 0;
-}
-
-.point-key,
-.point-value {
-    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-}
-
-.point-key {
-    color: var(--el-text-color-primary);
-    font-weight: 600;
-}
-
-.point-value {
-    color: var(--el-color-primary);
-}
-
-.quality-text {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-}
-
-.quality-text i {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.quality-text.is-good {
-    color: var(--el-color-success);
-}
-
-.quality-text.is-bad {
-    color: var(--el-color-danger);
-    font-weight: 600;
-}
-
-.quality-text.is-unknown {
-    color: var(--el-color-warning);
-}
-
-.op-state {
-    color: var(--el-text-color-regular);
-    font-size: 12px;
-}
-
-.request-key {
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
+  padding: 6px 0;
 }
 
 .tab-view :deep(.el-empty) {
-    min-height: 340px;
-}
-
-.table-pagination {
-    display: flex;
-    justify-content: flex-end;
-    padding-top: 12px;
+  min-height: 340px;
 }
 
 .table-pagination :deep(.el-pagination button),
 .table-pagination :deep(.el-pager li) {
-    border-radius: 3px;
+  border-radius: 3px;
 }
 
-/* ---- 状态与对话框 ---- */
-
-.detail-state {
-    display: flex;
-    flex: 1;
-    min-height: 400px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    color: var(--el-text-color-secondary);
-}
-
-.detail-state strong {
-    color: var(--el-text-color-regular);
-    font-size: 13px;
-}
-
-.state-spinner {
-    color: var(--el-color-primary);
-    font-size: 22px;
-}
-
-/* 未选中设备时的空态：`min-height: 400px` 在 1024×768 下比右栏可用高度（342px）还大，
-   整块被 `.device-detail` 裁掉 58px，底部的空态文案跟着消失。空态占满剩余高度即可，
-   不需要一个比自己容器还高的地板。 */
-.device-detail> :deep(.el-empty) {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-}
-
-.dialog-description {
-    margin: -4px 0 14px;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
+.device-detail > :deep(.el-empty) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 .code-editor :deep(textarea) {
-    color: var(--el-text-color-primary);
-    border-radius: 4px;
-    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-    font-size: 12px;
-    line-height: 1.65;
-    tab-size: 2;
+  color: var(--el-text-color-primary);
+  border-radius: 4px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  tab-size: 2;
 }
 
-/* ---- 响应式 ---- */
-
-@media (max-width: 1180px) {
-    .runtime-band {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .band-cell:nth-child(4)::before {
-        display: none;
-    }
-
-    .band-cell:nth-child(n + 4) {
-        border-top: 1px solid var(--console-border-soft);
-    }
-
-    .detail-header {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 10px;
-    }
-
-    .detail-actions {
-        justify-content: flex-start;
-    }
-
-    .detail-summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .detail-summary>div:nth-child(3)::before {
-        display: none;
-    }
-
-    .detail-summary>div:nth-child(n + 3) {
-        border-top: 1px solid var(--console-border-soft);
-    }
+/* 概览条分隔线：伪元素装饰，选择器保持原样。 */
+.band-cell + .band-cell::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 1px;
+  background: var(--el-border-color-lighter);
+  content: '';
 }
 
-@media (max-width: 860px) {
-    .console-header {
-        align-items: flex-start;
-        flex-direction: column;
-    }
+.device-item::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: transparent;
+  content: '';
+}
+.device-item.is-selected::before {
+  background: var(--el-color-primary);
+}
 
-    .header-actions {
-        justify-content: flex-start;
-    }
-
-    .runtime-band {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .band-cell:nth-child(4)::before {
-        display: block;
-    }
-
-    .band-cell:nth-child(3)::before {
-        display: none;
-    }
-
-    .band-cell:nth-child(n + 3) {
-        border-top: 1px solid var(--console-border-soft);
-    }
-
-    .device-layout {
-        grid-template-columns: minmax(0, 1fr);
-        /* 窄屏改成上下两段、整块允许随内容长：这里不能沿用单行 1fr。 */
-        grid-template-rows: auto auto;
-        height: auto;
-        max-height: none;
-    }
-
-    .device-rail {
-        height: 340px;
-        border-right: 0;
-        border-bottom: 1px solid var(--console-border);
-    }
-
-    .device-detail {
-        min-height: 560px;
-    }
+.detail-summary > div + div::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 1px;
+  background: var(--el-border-color-lighter);
+  content: '';
 }
 
 @media (max-width: 560px) {
-    .device-console {
-        gap: 10px;
-    }
+  /* breakpoint-ok: 复用设备工作台既有 560px 窄屏档，只把纵向分隔线改成横向。 */
+  .band-cell + .band-cell::before,
+  .band-cell:nth-child(3)::before {
+    top: 0;
+    right: 12px;
+    bottom: auto;
+    left: 12px;
+    display: block;
+    width: auto;
+    height: 1px;
+  }
 
-    h1 {
-        font-size: 17px;
-    }
+  .detail-summary > div + div::before,
+  .detail-summary > div:nth-child(3)::before {
+    top: 0;
+    right: 14px;
+    bottom: auto;
+    left: 14px;
+    display: block;
+    width: auto;
+    height: 1px;
+  }
 
-    .heading-copy {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 2px;
-    }
+  .header-actions :deep(.el-button) {
+    flex: 1 1 auto;
+  }
 
-    .header-actions {
-        width: 100%;
-    }
+  .detail-actions :deep(.el-button) {
+    flex: 1 1 calc(50% - 8px);
+  }
 
-    .header-actions :deep(.el-button) {
-        flex: 1 1 auto;
-    }
+  .detail-tabs :deep(.el-tabs__header) {
+    padding: 0 6px;
+  }
 
-    .runtime-band {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .band-cell {
-        min-height: 0;
-        padding: 8px 12px;
-    }
-
-    .band-cell+.band-cell::before,
-    .band-cell:nth-child(3)::before {
-        top: 0;
-        right: 12px;
-        bottom: auto;
-        left: 12px;
-        display: block;
-        width: auto;
-        height: 1px;
-    }
-
-    .band-cell:nth-child(n + 2) {
-        border-top: 0;
-    }
-
-    .detail-header,
-    .tab-view {
-        padding-right: 10px;
-        padding-left: 10px;
-    }
-
-    .asset-title {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 4px;
-    }
-
-    .asset-title h2 {
-        white-space: normal;
-    }
-
-    .detail-actions {
-        width: 100%;
-    }
-
-    .detail-actions :deep(.el-button) {
-        flex: 1 1 calc(50% - 8px);
-    }
-
-    .detail-summary {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .detail-summary>div+div::before,
-    .detail-summary>div:nth-child(3)::before {
-        top: 0;
-        right: 14px;
-        bottom: auto;
-        left: 14px;
-        display: block;
-        width: auto;
-        height: 1px;
-    }
-
-    .detail-summary>div:nth-child(n + 2) {
-        border-top: 0;
-    }
-
-    .detail-tabs :deep(.el-tabs__header) {
-        padding: 0 6px;
-    }
-
-    .detail-tabs :deep(.el-tabs__item) {
-        padding: 0 9px;
-    }
+  .detail-tabs :deep(.el-tabs__item) {
+    padding: 0 9px;
+  }
 }
 </style>

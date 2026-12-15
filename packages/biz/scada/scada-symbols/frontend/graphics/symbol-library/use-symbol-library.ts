@@ -1,14 +1,8 @@
 // 全局图元库的状态与动作：列表、导入、编辑（含绘制）、归档和回收站。
 // 组件只负责布局；保存、校验、分页和防重入都留在这里，避免模板里散落第二套规则。
-import {
-    archiveGlobalSymbol,
-    getArchivedGlobalSymbols,
-    getGlobalSymbolChange,
-    restoreGlobalSymbol,
-    saveGlobalSymbol,
-    type ScadaArchivedAsset
-} from '@scada-host/api/scadaApi'
+import { ScadaHostApiService, type ScadaArchivedAsset } from '@scada-host/api/scadaApi'
 import { canvasIdentityRevision } from '@scada-host/host/identity'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { useSymbolTaxonomy } from '@scada-host/i18n/symbol-taxonomy.ts'
 import { validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
@@ -47,12 +41,14 @@ export interface SymbolLibraryIo {
 
 export function useSymbolLibrary(io: SymbolLibraryIo) {
     const { t } = useI18n({ useScope: 'global' })
+    const api = useService(ScadaHostApiService)
     // 分类与设备族的中文名来自 kernel 的同一份词典（画布调色板与工作台分栏也用它），
     // 这里不复制第二套映射；宿主换语言时由词条覆盖。
     const taxonomy = useSymbolTaxonomy()
     let context = 0
     let archiveRequest = 0
     const editorVisible = ref(false)
+    const industrialEditor = ref(false)
     const recycleVisible = ref(false)
     const saving = ref(false)
     const recycleBusy = ref(false)
@@ -69,7 +65,8 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         category: '共享图库',
         equipmentType: ''
     })
-    const symbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
+    const allSymbols = computed(() => io.assets().filter((asset) => asset.kind === 'SYMBOL'))
+    const symbols = computed(() => allSymbols.value.filter((asset) => asset.content.industrialSymbol === undefined))
     const catalog = computed(() => symbols.value.map((asset) => definition(asset)))
     // runtime 标记 = 该图元存了模板 / HTML 配方，画布上可按节点参数覆盖后实时求值。
     // 分组用的标签也在这里算好：卡片副标题要显示「处理设备 › 池体」而不是原始键
@@ -233,7 +230,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
      * 名称没变就派生出同一个标识，序号不会被自己顶成 `2`。
      */
     function derivedCode(name: string) {
-        return symbolCodeFromName(name, symbols.value.map((asset) => asset.code))
+        return symbolCodeFromName(name, allSymbols.value.map((asset) => asset.code))
     }
 
     /** 导入图标也是新建图元：文件变成草稿里的图片部件，随后在同一个编辑器里继续改。 */
@@ -265,11 +262,15 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
      * 唯一编辑入口：新建传空白草稿，已有图元按当前内容回编。
      * 元数据与几何在同一次保存里提交，不再区分「编辑」与「绘制」两条链路。
      */
-    function openEditor(asset?: ScadaResource) {
+    function openEditor(asset?: ScadaResource, industrial = false) {
         if (io.disabled() || saving.value) return
         // 新建：名称先空着，标识也只有前缀（`custom_`），等用户填名称后由 `syncCode` 派生。
         // 不编 `custom_untitled` 之类回退名 —— 那会跟着发布进库，而标识落库后不可改。
-        if (!asset) return openEditorWith(null, emptySymbolDraft(SYMBOL_PREFIX, ''))
+        if (!asset) {
+            const draft = emptySymbolDraft(SYMBOL_PREFIX, '')
+            if (industrial) draft.category = '3D'
+            return openEditorWith(null, draft, '', industrial)
+        }
         const symbol = definition(asset)
         const draft = draftFromSymbol(asset)
         draft.name = asset.name
@@ -277,8 +278,9 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         openEditorWith(asset, draft, symbol.equipmentType)
     }
 
-    function openEditorWith(asset: ScadaResource | null, draft: SymbolDraft, equipmentType = '') {
+    function openEditorWith(asset: ScadaResource | null, draft: SymbolDraft, equipmentType = '', industrial = false) {
         editorTarget.value = asset
+        industrialEditor.value = asset ? asset.content.industrialSymbol !== undefined : industrial
         editorDraft.value = draft
         Object.assign(form, {
             id: asset?.id ?? '',
@@ -341,7 +343,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
                 code: form.code,
                 name: form.name
             })
-            const state = await saveGlobalSymbol({
+            const state = await api.saveGlobalSymbol({
                 ...(form.id ? { id: form.id } : {}),
                 expectedRevision: form.revision,
                 code: form.code,
@@ -375,12 +377,12 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         if (current !== context || assetId !== form.id || saving.value || io.disabled()) return
         saving.value = true
         try {
-            const version = await getGlobalSymbolChange(assetId, changeId)
+            const version = await api.getGlobalSymbolChange(assetId, changeId)
             if (current !== context) return
             if (version.assetId !== assetId || version.kind !== 'SYMBOL' || version.code !== form.code) {
                 throw new Error(t('scada.assetUnavailable'))
             }
-            const state = await saveGlobalSymbol({
+            const state = await api.saveGlobalSymbol({
                 id: assetId,
                 expectedRevision,
                 kind: 'SYMBOL',
@@ -401,6 +403,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
                     equipmentType: symbol.equipmentType ?? ''
                 })
                 editorTarget.value = restored
+                industrialEditor.value = restored.content.industrialSymbol !== undefined
                 const draft = draftFromSymbol(restored)
                 draft.name = restored.name
                 draft.category = symbol.category
@@ -428,7 +431,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         if (current !== context || io.disabled() || saving.value) return
         saving.value = true
         try {
-            const state = await archiveGlobalSymbol({
+            const state = await api.archiveGlobalSymbol({
                 id: asset.id,
                 expectedRevision: asset.revision
             })
@@ -452,7 +455,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         recycleBusy.value = true
         recycleError.value = ''
         try {
-            const result = await getArchivedGlobalSymbols({
+            const result = await api.getArchivedGlobalSymbols({
                 pageNo: page,
                 pageSize: 20
             })
@@ -475,7 +478,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         recycleBusy.value = true
         recycleError.value = ''
         try {
-            const state = await restoreGlobalSymbol({
+            const state = await api.restoreGlobalSymbol({
                 id: asset.id,
                 expectedRevision: asset.revision
             })
@@ -498,6 +501,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         form,
         categoryChoices,
         editorVisible,
+        industrialEditor,
         recycleVisible,
         saving,
         recycleBusy,
@@ -505,6 +509,7 @@ export function useSymbolLibrary(io: SymbolLibraryIo) {
         archived,
         archivedTotal,
         archivedPage,
+        allSymbols,
         symbols,
         catalog,
         items,

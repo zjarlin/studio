@@ -9,16 +9,16 @@ import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
  * 查询结果全是 `undefined` —— 所以这里按驱动口径实现，而不是按调用方方便实现。
  */
 export const rawSqlOf = (raw: Database) =>
-  async (text: string, params: readonly unknown[] = []): Promise<readonly unknown[][]> => {
+  async <T = readonly unknown[]>(text: string, params: readonly unknown[] = []): Promise<T[]> => {
     const statement = raw.prepare(text)
     const columns = statement.columnNames
     if (columns.length > 0) {
       const rows = statement.values(...(params as never[])) as unknown[][]
       recordRawSqlMeta(rows, { rowCount: rows.length, columns })
-      return rows
+      return rows as T[]
     }
     const result = statement.run(...(params as never[]))
     const rows: unknown[][] = []
     recordRawSqlMeta(rows, { rowCount: Number(result.changes), columns: [] })
-    return rows
+    return rows as T[]
   }

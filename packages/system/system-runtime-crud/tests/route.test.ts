@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { NOT_HANDLED } from '@zjarlin/platform-http/backend'
+import { principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { NOT_HANDLED, ROUTE_CONTEXT, routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { runtimeCrudHttpPlugin } from '../backend/route.ts'
 import { RuntimeCrudController } from '../backend/controller/runtime-crud-controller.ts'
 import type { RuntimeCrud, RuntimeCrudApi } from '../backend/database-runtime.ts'
@@ -67,43 +67,86 @@ function facade() {
   return { api, calls }
 }
 
+class RouteRejection extends Error {
+  readonly kind: string
+
+  constructor(kind: string, message: string) {
+    super(message)
+    this.name = 'RouteRejection'
+    this.kind = kind
+  }
+}
+
+function kindOfStatus(status: number): string {
+  switch (status) {
+    case 400: return 'validation'
+    case 401: return 'authentication'
+    case 403: return 'authorization'
+    case 404: return 'notFound'
+    case 409: return 'conflict'
+    default: return status >= 500 ? 'internal' : 'unknown'
+  }
+}
+
 /**
  * 调一条路由。
  *
- * `target` 是「路径 + 可选查询串」；交给处理器的 `path` **必须剥掉查询串** ——
- * 真实适配器就是这么传的（`routePath()` 只取 `pathname`）。不剥的话
- * 从 URL 原文取动态段的处理器会把 `?id=1` 当成段的一部分，而那种错法
- * 只在带查询串的端点上出现，正好是最容易漏测的那一半。
+ * `createRoutePlugin` 返回的是**官方 Elysia 实例**，直接 `app.handle(request)`。
+ * 宿主鉴权后把登录态挂在 `Request` 的 `ROUTE_CONTEXT` 符号上，这里照同一条通道挂 ——
+ * 处理器不重新解析令牌，也拿不到 `handle()` 的第二个参数。
+ *
+ * `target` 是「路径 + 可选查询串」。网关注入的 `/admin-api` 前缀在到达 Elysia 前剥掉，
+ * 因为本插件注册的是 `/runtime-crud/**`。Elysia 原生 404 映射回平台的 `NOT_HANDLED`；
+ * 平台错误响应是带 HTTP 状态码的 JSON，这里归一成可断言的 `{kind,message}`。
  */
 async function call(
   app: ReturnType<typeof runtimeCrudHttpPlugin>,
   target: string,
   init: { method?: string; raw?: string } = {},
 ): Promise<unknown | typeof NOT_HANDLED> {
-  const request = new Request(`http://localhost/admin-api${target}`, {
+  const path = target.startsWith('/admin-api') ? target.slice('/admin-api'.length) : target
+  const request = new Request(`http://localhost${path}`, {
     method: init.method ?? 'GET',
     ...(init.raw === undefined ? {} : { body: init.raw, headers: { 'content-type': 'application/json' } }),
   })
-  const url = new URL(request.url)
-  return app.handle({
-    request,
-    path: url.pathname.replace(/^\/admin-api/, ''),
-    query: url.searchParams,
-    context: SIGNED_IN,
-  })
+  ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = SIGNED_IN
+
+  const response = await app.handle(request)
+  if (response.status === 404) return NOT_HANDLED
+
+  const text = await response.text()
+  if (response.status >= 400) {
+    let payload: unknown
+    try {
+      payload = text.length === 0 ? undefined : JSON.parse(text)
+    } catch {
+      payload = undefined
+    }
+    const body = payload !== null && typeof payload === 'object'
+      ? payload as { readonly kind?: unknown; readonly message?: unknown; readonly msg?: unknown }
+      : undefined
+    const kind = typeof body?.kind === 'string' ? body.kind : kindOfStatus(response.status)
+    const message = typeof body?.message === 'string'
+      ? body.message
+      : typeof body?.msg === 'string'
+        ? body.msg
+        : text.length > 0 ? text : `HTTP ${response.status}`
+    throw new RouteRejection(kind, message)
+  }
+  return text.length === 0 ? null : JSON.parse(text)
 }
 
 /**
- * 取出平台错误的 `{kind, message}` **普通对象**。
+ * 取出路由错误的 `{kind, message}` **普通对象**。
  *
- * 不直接返回那个 `Error`：`Error` 的 `message` 是不可枚举属性，`{...error}`
- * 展开后拿不到它 —— 断言会变成「期望有 message、实际没有」，看起来像实现错了。
+ * `RouteRejection` 是 harness 内部形状；这里只把两个字段复制成普通对象，
+ * 既保留 `{...error}` 的可枚举语义，也不会把真实异常吞成「期望的 400」。
  */
 async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; message: string }> {
   try {
     await promise
   } catch (error) {
-    if (isPlatformError(error)) return { kind: error.kind, message: error.message }
+    if (error instanceof RouteRejection) return { kind: error.kind, message: error.message }
     throw error
   }
   throw new Error('期望抛错，但调用成功返回了')
@@ -118,7 +161,7 @@ describe('runtime CRUD 路由', () => {
     // 这张表写成整表而不是「长度 + 首条」：多注册一条、少注册一条、或者把静态段
     // 写成动态段（`/resources` → `/:code/metadata` 那类）都要立刻看得见。
     const tag = '运行期 CRUD'
-    expect(runtimeCrudHttpPlugin(api).routes).toEqual([
+    expect(routeSpecsOf(runtimeCrudHttpPlugin(api))).toEqual([
       { method: 'GET', path: '/runtime-crud/resources', summary: '查询已登记的运行期资源清单', tags: [tag] },
       // 两条登记入口（第三十四轮）。它们**必须**是静态段：`/:code/metadata` 这类动态段
       // 会让 `GET /runtime-crud/tables` 命中「资源编码 = tables」那条，而症状是
@@ -264,7 +307,7 @@ describe('runtime CRUD 路由', () => {
 describe('runtime CRUD 的文档元数据', () => {
   test('八条都有中文 summary，且同属一个栏目', () => {
     const { api } = facade()
-    const routes = runtimeCrudHttpPlugin(api).routes
+    const routes = routeSpecsOf(runtimeCrudHttpPlugin(api))
     expect(routes).toHaveLength(8)
     for (const route of routes) {
       expect(typeof route.summary).toBe('string')
@@ -282,12 +325,12 @@ describe('runtime CRUD 的文档元数据', () => {
     const { api } = facade()
     // 桩传 `{}` 就够：Controller 只在构造期**登记** handler，不调用任何 facade 方法。
     const controller = new RuntimeCrudController(api as unknown as RuntimeCrud)
-    expect(controller.routeApp.routes).toEqual(runtimeCrudHttpPlugin(api).routes)
+    expect(routeSpecsOf(controller.routeApp)).toEqual(routeSpecsOf(runtimeCrudHttpPlugin(api)))
   })
 
   test('文档字段没有挤掉行为开关：八条都不收 rawBody、不回 rawResponse', () => {
     const { api } = facade()
-    for (const route of runtimeCrudHttpPlugin(api).routes) {
+    for (const route of routeSpecsOf(runtimeCrudHttpPlugin(api))) {
       // 八条都是 JSON 信封端点。误写 `rawBody` 会让 `receiveObjectBody` 拿不到 JSON，
       // 误写 `rawResponse` 会让响应不套信封 —— 而路由表用例读的是同一个 `detail`，
       // 这两种错在那边是看不出来的。

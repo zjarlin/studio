@@ -50,8 +50,9 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 `POST /runtime-crud/runtime_resource/create` 必须自己
 `JSON.stringify(definition)` —— 放在
 `{ code, definition: JSON.stringify(definition) }` 里原样传递会回 400
-`definition 必须是字符串`。前端 `HttpRuntimeRegistrationService.register()`
-就是这么做的。
+`definition 必须是字符串`。已退役的「数据表登记」页曾在前端
+`HttpRuntimeRegistrationService.register()` 里这么做；现在由「元数据管理」页的
+结构化编辑器提交同一形状的 `{ code, definition }`。
 
 ## 主键位宽：64 位才由宿主发号
 
@@ -130,7 +131,7 @@ GET /runtime-crud/registration/draft?table=iot_notify_group
 资源定义按 code 做进程内缓存。通过 `runtime_resource` 资源自身修改 definition 后，事务提交会主动回写缓存；
 宿主若绕过运行时 CRUD 直接写登记表，必须在提交后调用 `RuntimeCrud.clearCache(code)`，否则新字段不会立即生效。
 
-`GET /tables`（「登记资源」的第一个页面）走 `tableSchemasOf()`：PostgreSQL 上是**一条**
+`GET /tables`（登记端点的第一步，页面已退役、端点保留）走 `tableSchemasOf()`：PostgreSQL 上是**一条**
 `information_schema.columns` 查询再按表名分组，SQLite 上逐表 `pragma`。早先是逐表
 `tableSchemaOf()`，本机 151 张表约 60ms 看着没问题，验收库在另一台机器上时每条往返
 ~26ms、158 张表实测 4.1–4.3s。**不要**为了「少写一条 SQL」把它改回逐表。

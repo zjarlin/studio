@@ -20,6 +20,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   registerContractOperation,
   type ContractOperationDb,
@@ -27,6 +28,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import { ContractOperationController } from '../backend/controller/contract-operation-controller.ts'
 import { bindContractCatalog } from '../backend/contract-snapshot.ts'
+import { callRoute } from './support/route-call.ts'
 
 /** 一条只有 `process` 的操作声明（路径照 `CONTRACT:iotFaultAlarmOperation` 抄）。 */
 const OPERATION: ContractOperationSpec = {
@@ -69,12 +71,7 @@ registerContractOperation(OPERATION.contractKey, OPERATION.operationCode, async 
 })
 
 function build(): {
-  readonly app: { handle(input: {
-    readonly request: Request
-    readonly path: string
-    readonly query: URLSearchParams
-    readonly context: HttpContext
-  }): Promise<unknown> }
+  readonly app: AnyElysia
   readonly calls: { count: number }
 } {
   // 计数在每个用例开始时归零：注册只做一次，但被调次数是**逐条**的判据。
@@ -91,7 +88,7 @@ function build(): {
     {} as ContractOperationDb as never,
   )
   const app = controller.routeApps[0]!
-  return { app: app as never, calls: CALLS }
+  return { app, calls: CALLS }
 }
 
 /**
@@ -101,23 +98,16 @@ function build(): {
  * 所以这里分两支接住 —— 断言「被拒」看 `error.message`，断言「放行」看 `payload`。
  */
 async function post(
-  app: { handle(input: {
-    readonly request: Request
-    readonly path: string
-    readonly query: URLSearchParams
-    readonly context: HttpContext
-  }): Promise<unknown> },
+  app: AnyElysia,
   contentType: string | null,
   body = '{"probe":1}',
 ): Promise<{ readonly payload?: unknown; readonly error?: string }> {
-  const headers: Record<string, string> = {}
-  if (contentType !== null) headers['content-type'] = contentType
-  const request = new Request('http://route.test/iot/fault-alarm/process', { method: 'POST', headers, body })
   try {
-    const payload = await app.handle({
-      request,
+    const payload = await callRoute(app, {
+      method: 'POST',
       path: '/iot/fault-alarm/process',
-      query: new URLSearchParams(),
+      rawBody: body,
+      contentType,
       context: ADMIN,
     })
     return { payload }

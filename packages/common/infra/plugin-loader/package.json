@@ -25,10 +25,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0"
+    "@deepseek-ai/cordis": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "typescript": "6.0.3"
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
   }
 }

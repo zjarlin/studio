@@ -1,11 +1,13 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
+import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 import {
   DEFAULT_RETENTION_DAYS,
   pruneAggregates,
   startRetention,
   type RetentionDb,
 } from '../runtime/retention.ts'
+import { rawSqlOf } from './support/sqlite-raw-db.ts'
 
 /**
  * 保留期清理的用例，跑在**真 SQLite** 上（`bun:sqlite`，内存库）。
@@ -37,6 +39,9 @@ function memoryDb(): { db: RetentionDb; raw: Database } {
   // `affected` 别名）。两者都是本次迁移的口径，替身照抄。
   const db: RetentionDb = {
     dialect: () => 'sqlite',
+    // 生产走 `db.client().rawSql()`；替身也按驱动口径给数组行 + 列元数据，
+    // 否则 `namedResultOf()` 会拿到没有列名的对象行，删 0 行却看不出异常。
+    client: () => ({ rawSql: rawSqlOf(raw) }) as never,
     query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
       const statement = raw.query(text)
       // SQLite 的 `run()` 对 SELECT 也给 `changes = 0`，所以按语句种类分流。
@@ -154,9 +159,14 @@ describe('保留期循环（Kotlin `AggregateRetentionStarter` 的等价物）',
     let calls = 0
     const flaky: RetentionDb = {
       dialect: () => 'sqlite',
+      client: () => ({
+        rawSql: async (text: string, params?: readonly unknown[]) => {
+          calls += 1
+          if (calls === 1) throw new Error('database is locked')
+          return await db.client().rawSql(text, params)
+        },
+      }) as never,
       query: async (text, params) => {
-        calls += 1
-        if (calls === 1) throw new Error('database is locked')
         return await db.query(text, params)
       },
     }
@@ -187,30 +197,34 @@ describe('PG 分支的语句形状', () => {
    */
   function recording(): { db: RetentionDb; statements: { text: string; params: readonly unknown[] }[] } {
     const statements: { text: string; params: readonly unknown[] }[] = []
+    const respond = async <T = readonly unknown[]>(
+      text: string,
+      params: readonly unknown[] = [],
+    ): Promise<T[]> => {
+      statements.push({ text, params })
+      // 第一次问分区列表时给两个：一个过期月、一个边界月。
+      if (text.includes('pg_inherits')) {
+        const rows: unknown[][] = [['iot_aggregate_telemetry_202401'], ['iot_aggregate_telemetry_202611']]
+        recordRawSqlMeta(rows, { rowCount: rows.length, columns: ['name'] })
+        return rows as T[]
+      }
+      // 之后的分批删除：第一批给一行、第二批给空，退出循环。
+      const isSelect = /^\s*SELECT/i.test(text)
+      const already = statements.filter((item) => item.text.startsWith('SELECT id FROM')).length
+      const rows: unknown[][] = isSelect && already === 1 ? [[1]] : []
+      recordRawSqlMeta(rows, {
+        rowCount: rows.length,
+        columns: isSelect ? ['id'] : [],
+      })
+      return rows as T[]
+    }
     return {
       statements,
       db: {
         dialect: () => 'postgres',
-        query: async <R extends object>(text: string, params: readonly unknown[] = []) => {
-          statements.push({ text, params })
-          // 第一次问分区列表时给两个：一个过期月、一个边界月。
-          if (text.includes('pg_inherits')) {
-            return {
-              rows: [
-                { name: 'iot_aggregate_telemetry_202401' },
-                { name: 'iot_aggregate_telemetry_202611' },
-              ] as R[],
-              rowCount: 2,
-            }
-          }
-          // 之后的分批删除：第一批给一行、第二批给空，退出循环。
-          const isSelect = /^\s*SELECT/i.test(text)
-          const already = statements.filter((item) => item.text.startsWith('SELECT id FROM')).length
-          if (isSelect) {
-            return { rows: (already === 1 ? [{ id: 1 }] : []) as R[], rowCount: 1 }
-          }
-          return { rows: [] as R[], rowCount: 1 }
-        },
+        // 生产清理只走 `client().rawSql()`；`query` 仍保留以满足收窄后的端口类型。
+        client: () => ({ rawSql: respond }) as never,
+        query: (async () => ({ rows: [], rowCount: 0 })) as never,
       },
     }
   }

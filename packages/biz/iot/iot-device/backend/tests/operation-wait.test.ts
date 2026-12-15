@@ -12,6 +12,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { installServiceResolver } from '@zjarlin/cordis-ext/backend'
+import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 import type { DeviceClient, DeviceConnectionLike, DeviceReading, DeviceSession } from '@zjarlin/device-client-ts/shared/contract'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { AssemblyView, PropertyConfiguration } from '../../shared/assembly.ts'
@@ -158,8 +159,7 @@ function memoryOperations(
     completed_at: null,
     ...initial,
   })
-  const session = {
-    query: async <T extends object>(sql: string, params: readonly unknown[] = []) => {
+  const query = async <T extends object>(sql: string, params: readonly unknown[] = []) => {
       // 按 id 领取的读回：占位符顺序是 id、state、令牌；只有 UPDATE 已把它改成
       // RUNNING 且令牌一致才读得到。这与真实实现「先更新、再读回」的顺序一致。
       if (sql.includes('FROM iot_operation') && sql.includes('o.state = ?') && sql.includes('o.execution_token = ?')) {
@@ -234,14 +234,40 @@ function memoryOperations(
         return { rows: [] as T[], rowCount: created ? 1 : 0 }
       }
       return { rows: [] as T[], rowCount: 0 }
-    },
+  }
+  // 现行 `Db.transaction()` 交给服务的会话是 `{ sql: { rawSql } }`；旧夹具只实现了
+  // `query()`，`OperationExecutionService.claim()` 调 `session.sql.rawSql` 时就会
+  // 在领取第一步抛 TypeError。两条通道指向同一份内存 SQL 判定。
+  const session = {
+    sql: { rawSql: rawSqlOf(query) },
+    query,
   }
   const db = {
     dialect: () => 'sqlite' as const,
+    client: () => ({ rawSql: rawSqlOf(query) }),
     query: async <T extends object>(sql: string, params: readonly unknown[] = []) => session.query<T>(sql, params),
     transaction: async <T>(work: (current: typeof session) => Promise<T>) => work(session),
   }
   return { db: db as unknown as OperationDbConnection & OperationDb, rows }
+}
+
+/**
+ * 把记账替身的对象行转成驱动口径：**数组行** + 列名 / 受影响行数元数据。
+ *
+ * 生产裸 SQL 端口（`session.sql.rawSql` / `db.client().rawSql`）返回的是数组行，
+ * `namedResultOf()` 依赖同一数组上的元数据转回对象。旧夹具直接回
+ * `{rows,rowCount}`，在新端口上会在 `rows.map` 处炸掉。
+ */
+function rawSqlOf(
+  query: <T extends object>(sql: string, params?: readonly unknown[]) => Promise<{ readonly rows: T[]; readonly rowCount: number }>,
+): (sql: string, params?: readonly unknown[]) => Promise<readonly unknown[][]> {
+  return async (sql, params = []) => {
+    const result = await query<Record<string, unknown>>(sql, params)
+    const columns = result.rows.length === 0 ? [] : Object.keys(result.rows[0]!)
+    const rows = result.rows.map((row) => columns.map((column) => row[column]))
+    recordRawSqlMeta(rows, { rowCount: result.rowCount, columns })
+    return rows
+  }
 }
 
 const devicePreviewResolver = (read: (points: readonly PropertyConfiguration[]) => void): (() => void) =>

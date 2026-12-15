@@ -12,6 +12,14 @@ export const INDUSTRIAL_HINT_BYTES = 2 * 1024 * 1024
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
+export function drawingContentKind(drawing, industrial) {
+  const hasDrawing = drawing.nodes.length || drawing.shapes?.length || drawing.connections.length ||
+    drawing.backgroundImage || drawing.background
+  const hasScene = industrial?.equipment?.length || industrial?.pipelines?.length
+  if (hasScene) return hasDrawing ? 'mixed' : '3d'
+  return hasDrawing ? '2d' : 'empty'
+}
+
 /** UTF-8 字节数：后端按序列化后的 JSON 字节判限，不按字符数。 */
 export function byteSize(value) {
   return new TextEncoder().encode(JSON.stringify(value ?? null)).length
@@ -52,6 +60,37 @@ export function withDrawingContent(content, document, options = {}) {
   next.scadaDrawing = scene
   applyIndustrialScene(next, options.industrialScene)
   applyOptionalField(next, 'industrialMapping', options.industrialMapping)
+  return next
+}
+
+/**
+ * 从租户布局里摘掉一张已删除的画面。
+ *
+ * 画面删除走 `PUT /drawings` 的整批替换：服务端归档「本批没交上来的画面」，
+ * 但不会替前端清理布局。`layout.start` / `layout.views` / `layout.navigation.items`
+ * 都按画面 `code` 引用，不在这里摘掉就会留下悬空首屏与导航项 —— 下次恢复画面时
+ * 后端还会按旧布局判断「已经有了」，把它补不回来。
+ *
+ * 返回新对象，不改入参。
+ *
+ * @param layout 当前租户布局（形状由工作台解释，这里只处理有明确定义的三个引用）
+ * @param code 被删除的画面标识
+ */
+export function withoutScreenLayout(layout, code) {
+  const next = clone(layout ?? {})
+  if (String(next.start ?? '') === code) next.start = ''
+  if (Array.isArray(next.views)) {
+    next.views = next.views.filter((view) => !(view && view.id === code))
+  }
+  const navigation = next.navigation
+  if (navigation && typeof navigation === 'object' && !Array.isArray(navigation)) {
+    if (Array.isArray(navigation.items)) {
+      next.navigation = {
+        ...navigation,
+        items: navigation.items.filter((item) => !(item && item.view === code))
+      }
+    }
+  }
   return next
 }
 

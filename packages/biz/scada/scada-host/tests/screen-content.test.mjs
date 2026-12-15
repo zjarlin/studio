@@ -6,9 +6,11 @@ import {
   applyIndustrialScene,
   applyOptionalField,
   byteSize,
+  drawingContentKind,
   mappingOverride,
   measureContent,
-  withDrawingContent
+  withDrawingContent,
+  withoutScreenLayout
 } from '../frontend/workspace/screen-content.mjs'
 
 const drawing = (width = 1440, height = 900) => ({
@@ -29,6 +31,27 @@ const scene = (equipment = 1) => ({
   media: [],
   equipment: Array.from({ length: equipment }, (_, index) => ({ id: `e_${index}` })),
   pipelines: []
+})
+
+test('底图、底色、分区、图元或连线任一存在均是 2D 画面', () => {
+  for (const content of [
+    { backgroundImage: 'data:image/svg+xml;base64,PHN2Zy8+' },
+    { background: '#123456' },
+    { shapes: [{ kind: 'rectangle' }] },
+    { nodes: [{ id: 'pump' }] },
+    { connections: [{ id: 'pipe' }] }
+  ]) {
+    const document = { ...drawing(), ...content }
+    assert.equal(drawingContentKind(document, scene(0)), '2d')
+    assert.equal(drawingContentKind(document, scene()), 'mixed')
+  }
+})
+
+test('区分空图、空工业场景和有设备或管道的纯 3D 画面', () => {
+  assert.equal(drawingContentKind(drawing()), 'empty')
+  assert.equal(drawingContentKind(drawing(), scene(0)), 'empty')
+  assert.equal(drawingContentKind(drawing(), scene()), '3d')
+  assert.equal(drawingContentKind(drawing(), { ...scene(0), pipelines: [{ id: 'pipe' }] }), '3d')
 })
 
 test('写图纸保留画面里其余字段，并同步画布尺寸', () => {
@@ -156,4 +179,42 @@ test('applyIndustrialScene 只处理三态，不改原对象', () => {
   const kept = applyIndustrialScene(target, undefined)
   assert.equal(kept, target)
   assert.equal(kept.industrialScene.equipment.length, 1)
+})
+
+test('删除画面时摘掉布局里的 start / views / navigation.items 引用', () => {
+  const layout = {
+    start: 'screen_a',
+    views: [
+      { id: 'screen_a', name: 'A', editor: 'drawing' },
+      { id: 'screen_b', name: 'B', editor: 'drawing' }
+    ],
+    navigation: {
+      mode: 'over',
+      type: 'inline',
+      items: [
+        { icon: 'dashboard', view: 'screen_a', text: 'A', link: '' },
+        { icon: 'dashboard', view: 'screen_b', text: 'B', link: '' }
+      ]
+    },
+    explorer: { folders: { views: [] } }
+  }
+  const next = withoutScreenLayout(layout, 'screen_a')
+
+  assert.equal(next.start, '')
+  assert.deepEqual(next.views.map((view) => view.id), ['screen_b'])
+  assert.deepEqual(next.navigation.items.map((item) => item.view), ['screen_b'])
+  assert.equal(next.navigation.mode, 'over')
+  assert.deepEqual(next.explorer, layout.explorer)
+
+  // 不改入参：这份布局属于当前快照，调用方还要拿它做其它判断。
+  assert.equal(layout.start, 'screen_a')
+  assert.deepEqual(layout.views.map((view) => view.id), ['screen_a', 'screen_b'])
+})
+
+test('删除非首屏画面只摘引用，不误清 start', () => {
+  const layout = { start: 'screen_a', views: [{ id: 'screen_a' }, { id: 'screen_b' }] }
+  const next = withoutScreenLayout(layout, 'screen_b')
+  assert.equal(next.start, 'screen_a')
+  assert.deepEqual(next.views.map((view) => view.id), ['screen_a'])
+  assert.equal('navigation' in next, false)
 })

@@ -70,9 +70,13 @@ const getIconName = computed(() => (unref(textType) === 'password' ? 'ep:hide' :
     <div
       v-if="strength"
       :class="`${prefixCls}__bar`"
-      class="relative mb-6px ml-auto mr-auto mt-10px h-6px"
+      class="relative mb-6px ml-auto mr-auto mt-10px h-6px bg-[var(--el-text-color-disabled)] rounded-[var(--el-border-radius-base)]"
     >
-      <div :class="`${prefixCls}__bar--fill`" :data-score="getPasswordStrength"></div>
+      <div
+        :class="`${prefixCls}__bar--fill`"
+        class="absolute w-0 h-[inherit] bg-transparent rounded-[inherit] transition-[width,background-color] duration-[500ms,250ms] ease-[ease-in-out,ease] data-[score=0]:w-[20%] data-[score=0]:bg-danger data-[score=1]:w-[40%] data-[score=1]:bg-danger data-[score=2]:w-[60%] data-[score=2]:bg-warning data-[score=3]:w-[80%] data-[score=3]:bg-success data-[score=4]:w-full data-[score=4]:bg-success"
+        :data-score="getPasswordStrength"
+      ></div>
     </div>
   </div>
 </template>
@@ -86,9 +90,6 @@ $prefix-cls: v-input-password;
   }
 
   &__bar {
-    background-color: var(--el-text-color-disabled);
-    border-radius: var(--el-border-radius-base);
-
     &::before,
     &::after {
       position: absolute;
@@ -111,41 +112,6 @@ $prefix-cls: v-input-password;
       right: 20%;
     }
 
-    &--fill {
-      position: absolute;
-      width: 0;
-      height: inherit;
-      background-color: transparent;
-      border-radius: inherit;
-      transition:
-        width 0.5s ease-in-out,
-        background 0.25s;
-
-      &[data-score='0'] {
-        width: 20%;
-        background-color: var(--el-color-danger);
-      }
-
-      &[data-score='1'] {
-        width: 40%;
-        background-color: var(--el-color-danger);
-      }
-
-      &[data-score='2'] {
-        width: 60%;
-        background-color: var(--el-color-warning);
-      }
-
-      &[data-score='3'] {
-        width: 80%;
-        background-color: var(--el-color-success);
-      }
-
-      &[data-score='4'] {
-        width: 100%;
-        background-color: var(--el-color-success);
-      }
-    }
   }
 }
 </style>

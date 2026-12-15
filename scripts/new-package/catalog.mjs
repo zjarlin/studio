@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // 依赖版本的**单一真源**：`catalog:` 与清单字面量的一致性工具。
 //
-// 为什么需要它：本仓 84 份包清单、951 条依赖声明（169 个包名 / 192 种 `name@spec` 组合），
-// 其中 19 个包名有不止一种写法（`vue`：52 处 `^3.5.0` 加 1 处 `3.5.44`、1 处 `3.5.12`）。
+// 为什么需要它：本仓 101 份包清单、1205 条依赖声明（204 个包名 / 232 种 `name@spec` 组合），
+// 其中仍有 1 个包名有不止一种写法（`@types/node`：`22.20.7` 与 `24.19.4`）。
 // 数字由 `node studio/scripts/new-package/frequency.mjs` 现算，不是抄来的。谁是对的只能靠
 // 比对锁文件；而锁文件是**结果**，不是**决策**。bun 的 `catalog` 把决策挪到根清单一行。
 //
-// 但 `catalog:` 有两个只有实测才知道的性质（本仓 bun 1.4.2）：
+// 但 `catalog:` 有两个只有实测才知道的性质（本仓 bun 1.4.5）：
 //
 //   1. **只在根 `package.json` 生效**。子工作区自带 catalog 直接报
 //      `error: vue@catalog: is not in the catalog`。
@@ -56,13 +56,36 @@ const FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optional
  * `is not in the catalog`）。
  */
 export function workspaceRootOf(start = HERE) {
-  let outermost = null
+  let fallback = null
+  let nearestWorkspace = null
+  let outermostWorkspace = null
+  let bounded = false
   for (let dir = start; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'bun.lock')) && existsSync(join(dir, 'package.json'))) outermost = dir
-    if (isDirectory(join(dir, '.git'))) break
+    if (existsSync(join(dir, 'bun.lock')) && existsSync(join(dir, 'package.json'))) {
+      // `fallback` 只是最后兜底：没有声明 workspaces 的目录也能当根。
+      fallback = dir
+      try {
+        const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+        if (Array.isArray(manifest.workspaces)) {
+          // 真实检出里 `studio/.git` 是 gitfile（不是目录），宿主的 `.git` 是目录；
+          // 碰到目录边界时取**最外层**（宿主根），否则 catalog 写在 studio 根不生效。
+          // 没有 `.git` 目录（临时副本 / 测试夹具）时取**最近**的一层：文件系统根目录
+          // 与 `/tmp` 可能被人留下带 workspaces 的 package.json + bun.lock，
+          // 继续向上找会把「别人家的工作区」当成根（实测 `/` 与 `/tmp` 都有过）。
+          nearestWorkspace ??= dir
+          outermostWorkspace = dir
+        }
+      } catch {
+        // 清单坏了不在这里报：调用方会在真正读取时得到更具体的错误。
+      }
+    }
+    if (isDirectory(join(dir, '.git'))) {
+      bounded = true
+      break
+    }
     if (dirname(dir) === dir) break
   }
-  return outermost
+  return (bounded ? outermostWorkspace : null) ?? nearestWorkspace ?? fallback
 }
 
 const isDirectory = (path) => {
@@ -98,9 +121,50 @@ export function resolvedOf(root) {
   return out
 }
 
-/** 工作区里所有包清单（跳过 node_modules / dist 与不被 workspaces 收录的夹具目录）。 */
-export function manifestsOf(root) {
+/**
+ * 工作区根 `workspaces` 的收录/排除模式。
+ *
+ * 没有 `workspaces` 字段时返回 `include: null`，扫描全部候选目录 —— 这是测试夹具
+ * 与「单独检出的最小工作区」的兼容路径；真实根清单一律有 `workspaces`。
+ */
+export function workspacePatternsOf(root) {
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  if (!Array.isArray(manifest.workspaces)) return { include: null, exclude: [] }
+  const patterns = manifest.workspaces.filter((entry) => typeof entry === 'string')
+  return {
+    include: patterns.filter((entry) => !entry.startsWith('!')),
+    exclude: patterns.filter((entry) => entry.startsWith('!')).map((entry) => entry.slice(1))
+  }
+}
+
+/** 只实现本仓用到的段级通配：`*` 匹配一段，`**` 匹配任意段。 */
+export function matchesWorkspacePattern(dir, pattern) {
+  const dirs = dir.split('/').filter(Boolean)
+  const parts = pattern.split('/').filter(Boolean)
+  const walk = (i, j) => {
+    if (j === parts.length) return i === dirs.length
+    if (parts[j] === '**') {
+      for (let k = i; k <= dirs.length; k += 1) if (walk(k, j + 1)) return true
+      return false
+    }
+    if (i === dirs.length) return false
+    if (parts[j] !== '*' && parts[j] !== dirs[i]) return false
+    return walk(i + 1, j + 1)
+  }
+  return walk(0, 0)
+}
+
+/**
+ * 工作区实际收录的包清单。
+ *
+ * `workspaces` 的否定模式是**契约的一部分**：`!studio/packages/common/infra-ui/element-picker`
+ * 是一个独立发布包（peer 必须写成真 semver，`catalog:` 会原样进 npm 包），
+ * 不能按「目录在 studio/packages 下」就算成员。把它当外部包处理，否则
+ * `--rewrite` 会改坏它的 `peerDependencies`，而 `--check` 会把宿主对它的正常版本依赖判红。
+ */
+export function workspaceMembersOf(root) {
   const out = []
+  const { include, exclude } = workspacePatternsOf(root)
   const walk = (dir) => {
     if (!existsSync(dir)) return
     for (const entry of readdirSyncSafe(dir)) {
@@ -108,11 +172,22 @@ export function manifestsOf(root) {
       if (entry.isDirectory()) {
         if (SKIP.has(entry.name)) continue
         walk(full)
-      } else if (entry.name === 'package.json') out.push(full)
+      } else if (entry.name === 'package.json') {
+        const rel = relative(root, dirname(full)).split('\\').join('/')
+        const included = include === null || include.some((pattern) => matchesWorkspacePattern(rel, pattern))
+        const excluded = exclude.some((pattern) => matchesWorkspacePattern(rel, pattern))
+        if (!included || excluded) continue
+        out.push({ file: full, dir: dirname(full), manifest: JSON.parse(readFileSync(full, 'utf8')) })
+      }
     }
   }
   for (const base of ['ui', 'backend-ts', 'studio/packages', 'packages']) walk(join(root, base))
-  return out.sort()
+  return out.sort((a, b) => a.file.localeCompare(b.file))
+}
+
+/** 工作区里所有包清单（只含 workspaces 实际收录的目录）。 */
+export function manifestsOf(root) {
+  return workspaceMembersOf(root).map((member) => member.file)
 }
 
 const SKIP = new Set(['node_modules', 'dist', 'build', 'artifacts', 'target', 'coverage', 'proof', 'examples', 'opener'])
@@ -135,7 +210,8 @@ export function check(root) {
   const warnings = []
   const { catalog, peer } = catalogOf(root)
   const resolved = resolvedOf(root)
-  const manifests = manifestsOf(root)
+  const members = workspaceMembersOf(root)
+  const internal = new Set(members.map((member) => member.manifest.name).filter(Boolean))
   let entries = 0
   let catalogUses = 0
   let peerCatalogUses = 0
@@ -143,9 +219,8 @@ export function check(root) {
   const usedPeer = new Set()
   const loose = new Map()
 
-  for (const file of manifests) {
+  for (const { file, manifest } of members) {
     const rel = relative(root, file).split('\\').join('/')
-    const manifest = JSON.parse(readFileSync(file, 'utf8'))
     for (const field of FIELDS) {
       for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
         if (typeof spec !== 'string') continue
@@ -166,13 +241,13 @@ export function check(root) {
           // 内包即使 catalog 里有一条（`--emit` 会写 `workspace:*`），也不能用 `catalog:` 引用：
           // `feature-package-check/boundaries.mjs` 判的是**字面量** `workspace:*`，
           // 写成 `catalog:` 会在门禁里判红（实测：78 条 peer 因此全红）。
-          if (name.startsWith('@zjarlin/')) {
+          if (internal.has(name)) {
             problems.push(`${rel} ${field}["${name}"] = ${spec}：仓库内包必须写 workspace:*（catalog 里那条只是给外部包看的）`)
           }
           continue
         }
         // 内包写死 schema（workspace:* 是唯一正确写法，且不受 catalog 管）。
-        if (name.startsWith('@zjarlin/')) {
+        if (internal.has(name)) {
           if (!spec.startsWith('workspace:') && !spec.startsWith('file:')) {
             problems.push(`${rel} ${field}["${name}"] = ${spec}：仓库内包必须写 workspace:*`)
           }
@@ -212,6 +287,7 @@ export function check(root) {
   // 按名字聚合会把这种「多余的范围条目」藏起来。
   const unused = Object.keys(catalog).filter((name) => !usedCatalog.has(name))
   const unusedPeer = Object.keys(peer).filter((name) => !usedPeer.has(name))
+  const internalUnused = unused.filter((name) => internal.has(name))
   // 「还没收进 catalog 的包名」按规模排序：被 52 份清单写着的 `vue` 显然比只出现一次
   // 的 `ts-grm-migrate` 更值得先看。
   const uncatalogued = [...loose.entries()]
@@ -225,7 +301,7 @@ export function check(root) {
   return {
     problems,
     warnings,
-    stats: { manifests: manifests.length, entries, catalogUses, peerCatalogUses, catalog: Object.keys(catalog).length, peer: Object.keys(peer).length, unused, unusedPeer, uncatalogued }
+    stats: { manifests: members.length, entries, catalogUses, peerCatalogUses, catalog: Object.keys(catalog).length, peer: Object.keys(peer).length, unused, unusedPeer, internalUnused, uncatalogued }
   }
 }
 
@@ -238,6 +314,8 @@ export function check(root) {
 export function emit(root) {
   const resolved = resolvedOf(root)
   const { catalog: existing, peer: existingPeer } = catalogOf(root)
+  const members = workspaceMembersOf(root)
+  const internal = new Set(members.map((member) => member.manifest.name).filter(Boolean))
   /**
    * 已迁移的清单里写法是 `catalog:` / `catalog:peer`，不是版本。
    *
@@ -251,8 +329,7 @@ export function emit(root) {
   // 猜错的两种后果都实测过：多留一条精确条目（`qs` 只被 `catalog:peer` 引用 → 死条目），
   // 或漏留一条（第二次跑 `--emit` 与第一次结果不同 → 无法判断迁移是否收敛）。
   const counts = new Map() // name -> { count, fields:Set, ranges:Map, precise:bool, ranged:bool }
-  for (const file of manifestsOf(root)) {
-    const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  for (const { manifest } of members) {
     for (const field of FIELDS) {
       for (const [name, raw] of Object.entries(manifest[field] ?? {})) {
         if (typeof raw !== 'string') continue
@@ -291,7 +368,7 @@ export function emit(root) {
     // 永远没人能引用 —— 它是死条目，而且会诱导下一个人写 `catalog:` 然后被门禁打回。
     // 实测：迁移副本里 61 条内包条目从未被引用（`--check` 报 62 个 unused，
     // 另一个是只用 `catalog:peer` 的 `qs`）。
-    if (name.startsWith('@zjarlin/')) continue
+    if (internal.has(name)) continue
     const version = resolved.get(name)
     if (version === undefined) continue // 没解析出精确版本（链接），交给人工
     if (row.count < 2) continue
@@ -412,24 +489,25 @@ function satisfies(version, spec) {
  *   * 已经在 catalog 里的包名但**写法与 catalog 不一致**（`--emit` 报的 conflicts）→ 不动，
  *     并记进 `skipped`。改写它们等于替人决定版本，见 `emit()` 的注释。
  *
- * 为什么改写要单独成一个命令、而且要 `--apply` 才落盘：这一步会碰 77 份清单，
+ * 为什么改写要单独成一个命令、而且要 `--apply` 才落盘：这一步会碰 97 份清单，
  * 而它的正确性只能靠「改完后锁文件不变」验证（R2.2）。默认打印计划，人才敢按下去。
  */
 export function rewrite(root, { apply = false } = {}) {
   const { catalog, peer } = catalogOf(root)
+  const members = workspaceMembersOf(root)
+  const internal = new Set(members.map((member) => member.manifest.name).filter(Boolean))
   const changes = []
   const skipped = []
   const touched = new Set()
-  for (const file of manifestsOf(root)) {
+  for (const { file, manifest } of members) {
     const rel = relative(root, file).split('\\').join('/')
     const raw = readFileSync(file, 'utf8')
-    const manifest = JSON.parse(raw)
     let next = raw
     for (const field of FIELDS) {
       for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
         if (typeof spec !== 'string') continue
         if (spec.startsWith('catalog:')) continue
-        if (name.startsWith('@zjarlin/') || spec.startsWith('file:') || spec.startsWith('workspace:')) continue
+        if (internal.has(name) || spec.startsWith('file:') || spec.startsWith('workspace:')) continue
         const want = field === 'peerDependencies' && Object.hasOwn(peer, name) ? 'catalog:peer' : Object.hasOwn(catalog, name) ? 'catalog:' : null
         if (want === null) {
           // 只在 `catalogs.peer` 里有范围的包名（`zod` / `@types/pg` 这种）不能在
@@ -530,9 +608,8 @@ if (invokedDirectly) {
   if (stats.unused.length) {
     console.log(`[catalog] catalog 里暂无引用的条目 ${stats.unused.length} 个：${stats.unused.join(', ')}`)
     // 内包条目是最常见的「死条目」：门禁要求字面量 `workspace:*`，这一条永远引用不到。
-    const internalUnused = stats.unused.filter((name) => name.startsWith('@zjarlin/'))
-    if (internalUnused.length) {
-      console.log(`  其中 ${internalUnused.length} 条是仓库内包 —— 内包不进 catalog（门禁只认字面量 workspace:*），可直接删掉`)
+    if (stats.internalUnused.length) {
+      console.log(`  其中 ${stats.internalUnused.length} 条是仓库内包 —— 内包不进 catalog（门禁只认字面量 workspace:*），可直接删掉`)
     }
   }
   if (stats.unusedPeer.length) console.log(`[catalog] catalogs.peer 里暂无引用的条目 ${stats.unusedPeer.length} 个：${stats.unusedPeer.join(', ')}`)

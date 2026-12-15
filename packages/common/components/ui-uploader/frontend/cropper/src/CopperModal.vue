@@ -7,9 +7,9 @@
       max-height="380px"
       width="800px"
     >
-      <div :class="prefixCls">
-        <div :class="`${prefixCls}-left`">
-          <div :class="`${prefixCls}-cropper`">
+      <div :class="prefixCls" class="flex">
+        <div :class="`${prefixCls}-left`" class="h-[340px] w-[55%]">
+          <div :class="`${prefixCls}-cropper`" class="h-[300px]">
             <CropperImage
               v-if="src"
               :circled="circled"
@@ -20,7 +20,7 @@
             />
           </div>
 
-          <div :class="`${prefixCls}-toolbar`">
+          <div :class="`${prefixCls}-toolbar`" class="flex justify-between items-center mt-[10px]">
             <el-upload :before-upload="handleBeforeUpload" :file-list="[]" accept="image/*">
               <el-tooltip :content="t('cropper.selectImage')" placement="bottom">
                 <XButton pre-icon="ant-design:upload-outlined" type="primary" />
@@ -93,12 +93,12 @@
             </el-space>
           </div>
         </div>
-        <div :class="`${prefixCls}-right`">
-          <div :class="`${prefixCls}-preview`">
-            <img v-if="previewSource" :alt="t('cropper.preview')" :src="previewSource" />
+        <div :class="`${prefixCls}-right`" class="h-[340px] w-[45%]">
+          <div :class="`${prefixCls}-preview`" class="w-[220px] h-[220px] mx-auto overflow-hidden border border-solid rounded-full">
+            <img v-if="previewSource" :alt="t('cropper.preview')" :src="previewSource" class="w-full h-full" />
           </div>
           <template v-if="previewSource">
-            <div :class="`${prefixCls}-group`">
+            <div :class="`${prefixCls}-group`" class="flex items-center justify-around pt-[8px] mt-[8px] border-t border-solid">
               <el-avatar :src="previewSource" size="large" />
               <el-avatar :size="48" :src="previewSource" />
               <el-avatar :size="64" :src="previewSource" />
@@ -196,76 +196,13 @@ function closeModal() {
 
 defineExpose({ openModal, closeModal })
 </script>
-<style lang="scss">
-$prefix-cls: ui-cropper-am;
-
-.#{$prefix-cls} {
-  display: flex;
-
-  &-left,
-  &-right {
-    height: 340px;
-  }
-
-  &-left {
-    width: 55%;
-  }
-
-  &-right {
-    width: 45%;
-  }
-
-  &-cropper {
-    height: 300px;
-    background: #eee;
-    background-image: linear-gradient(
-        45deg,
-        rgb(0 0 0 / 25%) 25%,
-        transparent 0,
-        transparent 75%,
-        rgb(0 0 0 / 25%) 0
-      ),
-      linear-gradient(
-        45deg,
-        rgb(0 0 0 / 25%) 25%,
-        transparent 0,
-        transparent 75%,
-        rgb(0 0 0 / 25%) 0
-      );
-    background-position:
-      0 0,
-      12px 12px;
-    background-size: 24px 24px;
-  }
-
-  &-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 10px;
-  }
-
-  &-preview {
-    width: 220px;
-    height: 220px;
-    margin: 0 auto;
-    overflow: hidden;
-    border: 1px solid;
-    border-radius: 50%;
-
-    img {
-      width: 100%;
-      height: 100%;
-    }
-  }
-
-  &-group {
-    display: flex;
-    padding-top: 8px;
-    margin-top: 8px;
-    border-top: 1px solid;
-    justify-content: space-around;
-    align-items: center;
-  }
+<style>
+.ui-cropper-am-cropper {
+  background:
+    linear-gradient(45deg, rgb(0 0 0 / 25%) 25%, transparent 0, transparent 75%, rgb(0 0 0 / 25%) 0)
+      0 0 / 24px 24px,
+    linear-gradient(45deg, rgb(0 0 0 / 25%) 25%, transparent 0, transparent 75%, rgb(0 0 0 / 25%) 0)
+      12px 12px / 24px 24px,
+    #eee;
 }
 </style>

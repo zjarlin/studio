@@ -114,12 +114,12 @@ fetchOpenApi: () => fetchOpenApiDocument()
 ### 这个端口不能交给「要求信封」的请求客户端
 
 `fetchOpenApiDocument()`（`@scada-host/api/http`）走的是宿主的**物理那一跳**
-`HOST_NETWORK_FETCH`，不是 `canvasRequest()`。
+`HOST_NETWORK_FETCH`，不是平台请求客户端（`EDEN_CLIENT`）。
 
-理由是一条实测过的缺陷：`canvasRequest()` 拿到的是宿主策略层（`@zjarlin/http` →
+理由是一条实测过的缺陷：平台请求客户端拿到的是宿主策略层（`@zjarlin/http` →
 `ui-kit/config/axios/transport.mjs`），它对每个响应都要求 `{code,data,msg}`，拿不到 `code`
 就抛 `API 响应缺少业务状态码 code。`。而文档端点**故意**是裸 JSON。于是
-`fetchOpenApi: () => canvasRequest().get({ url: OPENAPI_DOCS_PATH })` 会在第一个请求上失败，
+`fetchOpenApi: () => request.get({ url: OPENAPI_DOCS_PATH })` 会在第一个请求上失败，
 症状是点「同步后端 OpenAPI」永远弹一句缺业务状态码 —— 那句文案会让人去查后端，
 实际是前端把裸文档当成信封在读。回归证据在
 `studio/packages/biz/scada/scada-host/tests/openapi-docs.test.mjs`。

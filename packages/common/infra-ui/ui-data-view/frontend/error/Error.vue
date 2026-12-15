@@ -46,7 +46,7 @@ const btnClick = () => {
   <div class="flex justify-center">
     <div class="text-center">
       <img :src="currentError.url" alt="" width="350" />
-      <div class="text-14px text-[var(--el-color-info)]">{{ currentError.message }}</div>
+      <div class="text-14px text-info">{{ currentError.message }}</div>
       <div class="mt-20px">
         <ElButton type="primary" @click="btnClick">{{ currentError.buttonText }}</ElButton>
       </div>

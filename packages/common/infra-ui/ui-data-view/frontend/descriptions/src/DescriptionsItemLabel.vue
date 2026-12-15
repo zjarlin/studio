@@ -12,17 +12,13 @@ const { label } = defineProps({
 </script>
 
 <template>
-  <div class="cell-item">
+  <div class="cell-item inline">
     <Icon :icon="icon" v-if="icon" style="vertical-align: middle" :size="18" />
     {{ label }}
   </div>
 </template>
 
 <style scoped lang="scss">
-.cell-item {
-  display: inline;
-}
-
 .cell-item::after {
   content: ':';
 }

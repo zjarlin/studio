@@ -155,6 +155,8 @@ bun run build:official
 - `workbench.css` 与页面控件组件全部消费 `--scada-*` 令牌；两处各自 `<style src>` 引入同一份非 scoped 主题文件（Vite 去重），因此页面控件在画布外渲染时同样拿得到令牌。
 - 画布上的底色、网格、标签与图元由 Leafer 绘制，读不到 CSS 变量，取值在 `canvas-kernel/frontend/theme/canvas-theme.mjs`（`canvasPalette(theme)`、`symbolPalette(state, theme)`）。`DrawingCanvas.vue` 监听 `html` 上的类变化并重画；`CanvasSurface.vue` 的编辑态选框在挂载时按主题取一次色。
 - 网格只画在页面尺寸（默认 1440×900）内；页面外的舞台留白用 `--scada-bg-canvas`，页面底色用 `--scada-canvas`，两者必须不同色，并由 `pageBorder` 画出页面边框。否则同色背景下网格会在页面边缘突然消失，看起来像漏画。
+- 画面带 `backgroundImage`（CAD 底图）时，底图铺在底色之上、网格与图元之下，且**不画编辑网格**：网格横穿管道与文字会把图纸变成带坐标纸的截图。底图是 `hittable: false`，不参与选择/拖拽；需要绑定的设备另行作为图元摆放。
+- 底图画面在编辑态也走 `contain`，不能沿用普通页面的 `cover`：`cover` 会按长边放大后裁掉标题栏和半张图，用户会以为导入失败。运行态本来就是 `contain`，两者一致。
 - 工作台的自动适配默认用 `cover`（从左上对齐铺满可视区），避免页面四周出现大片舞台留白；用户点「适应画布」时仍按 `contain` 展示整页。网格与页面边框始终只画在页面尺寸内，不因为铺满而扩到舞台。
 - 编辑态图元与形状的 `dragBounds` 固定为页面，拖动/缩放时不会进入页面外的留白；数据层 `validateScene` 同样把导入和命令更新产生的越界坐标收敛回页面，页面外不允许留下无网格的图元。
 - `symbolPalette` 的第二参数缺省为深色，因此既有调用方与 SVG 导出输出不变。
@@ -304,3 +306,4 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 ## 页面对话、CAD 与 3D
 
 编辑态挂载 [CanvasAgentTools](agent/README.md)，提供 DXF 导入、预览确认与撤销、工业 3D 转换及来源归档。底部对话使用公共 PageAgent；文生 3D 复用现有工业 DSL 和预览器。
+宿主 provide `DRAWING_ACTION_HOST` 时，CAD 导入、转 3D 与「保存所选对象 / 保存整个画面」Teleport 到工作台顶栏，不再各占画布上方一行；没有该槽（独立挂载、页面设计器探针）时留在原位。

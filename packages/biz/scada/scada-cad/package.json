@@ -17,8 +17,8 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@mlightcad/libredwg-web": "^0.9.10",
+    "@mlightcad/libredwg-web": "catalog:peer",
     "@zjarlin/scada-kernel": "workspace:*",
-    "dxf-parser": "1.1.2"
+    "dxf-parser": "catalog:"
   }
 }

@@ -39,21 +39,23 @@
     "@zjarlin/system-message-ui": "workspace:*",
     "@zjarlin/system-sms-ui": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-form-kit": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "vue-router": "^5.6.1"
+    "element-plus": "catalog:peer",
+    "monaco-editor": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-router": "catalog:peer"
   },
   "scripts": {
     "test": "bun test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@types/bun": "1.4.5",
+    "@deepseek-ai/cordis": "catalog:",
+    "@types/bun": "catalog:",
     "@zjarlin/entity-model": "workspace:*",
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   },
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",

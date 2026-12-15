@@ -27,7 +27,7 @@ scada-ui               本包：装配壳（工作台 + 发布对话框 + 模块
 
 | 路径 | 职责 |
 | --- | --- |
-| `frontend/module.ts` | **模块入口**：`createCanvasModule(host?)`、`canvasModule`、`CanvasModuleManifest`；re-export `configureCanvasModule` / `canvasRequest` / `canvasApiBase` / `createAssetViewStore` / `configureCanvasWorkspace` / 类型与 `scadaMessages` |
+| `frontend/module.ts` | **模块入口**：`createCanvasModule(host?)`、`canvasModule`、`CanvasModuleManifest`；re-export `configureCanvasModule` / `canvasApiBase` / `createAssetViewStore` / `configureCanvasWorkspace` / 类型与 `scadaMessages` |
 | `frontend/workspace/ProjectWorkspace.vue` | 工作台容器：集合导航（画面/图元/接口）、编辑与运行切换、全屏、URL 同步、右键菜单；工具条含「设为驾驶舱」 |
 | `frontend/workspace/screen-preset.mjs` | 新建画面的初始图纸预设（空白 / 16:9 驾驶舱 / 9:16 竖屏）与「工作台画面 → 驾驶舱」的纯规则，有本机用例 |
 | `frontend/workspace/useProjectWorkspace.ts` | 工作台状态机：工具（`views`/`drawing`/`workshop`/`variables`/`functions`/`devices`/`flows`/`run-link`）、选中、保存、脏标记、深链接 |
@@ -103,9 +103,18 @@ createCanvasModule({
 ## 工作台与运行态
 
 - 在左侧选中目录后可用标题栏的重命名按钮，也可右键选择「重命名目录」。图元分类和设备族目录的显示名称随租户布局保存，图元原有的分类与归属保持不变。
-- 工作台顶部在「画面 / 图元工坊 / 接口库 / 模型素材」四个集合间切换，各自是卡片矩阵；再次点击当前集合返回矩阵。
-  「模型素材」按素材包分类生成只读目录，点选条目即可在工坊预览。
+- 桌面侧栏和手机顶部都在「画面 / 图元工坊 / 接口库」间切换。GLB 是三维图元的外观来源，
+  通过「图元工坊 → 3D 图元 → 新建 3D 图元 → GLB 素材」选择和预览，不占单独的目录根或工具页。
   编辑画面时左侧不再有第二套画面树，新建、搜索、回收站与画面管理动作集中在矩阵页。
+- **画面编辑动作只占顶栏一行**：CAD 导入、转 3D、保存所选对象 / 保存整个画面由编辑器 Teleport 到
+  顶栏的 `.drawing-action-host`，画布上方不再各占一条横条；画面名已在左栏选中项上，画布重复的标题行
+  与 `1440 × 900` 尺寸标签一并去掉（尺寸仍随画面保存进资产 profile）。四个动作按钮等宽，顶栏按钮、
+  图标按钮与单选组统一 24px 高，避免新动作与发布/模式控件各高一头。
+- **仅新建空白画面显示「场景视图 2D / 3D」**。首次保存成功后收起；保存失败仍可切换。
+  从矩阵、目录或链接重开任何画面（包括空图），以及从分区预设创建时，都不显示这组按钮。
+  纯 2D 或纯 3D 画面按已保存内容打开，忽略旧浏览器偏好和不匹配的视图参数。混合画面尊重
+  `sceneView=2d|3d`，未指定时默认 2D。组件渲染「自动 / DOM」与「转为 3D」不受影响。
+  运行前保存修改，运行链接带上当前视图。3D 运行视口可旋转、缩放，不显示编辑工具。
 - 左侧分栏里**单击一条条目就是打开它**：画面进画布，图元弹出 `SymbolEditorDialog`（2026-12-03 起，
   与画布上点节点弹属性面板同一语义）。图元的「打开」是独立的 `open-symbol` 事件，挂在行上的
   `click` 而不是 `select`：`Finder` 在选中没变化时不再发 `select`，否则关掉编辑器再点同一条会静默无反应。
@@ -116,7 +125,9 @@ createCanvasModule({
   每点一张目录就自己合上，得再点一次才能挑下一张）。图标栏顶部常驻折叠按钮，展开/收起同一个位置，
   收起状态下点图标栏会先展开再切根。
 - 旧深链接继续可用：`?tool=drawing|flows|workshop|variables|functions|devices|run-link`、
-  `?view=`、`?workshopTab=symbols|apis|models`；`tool=dashboards` 归一到画面工作台（大屏按普通画面创建与运行）。
+  `?view=`、`?workshopTab=symbols|apis`；`tool=dashboards` 归一到画面工作台（大屏按普通画面创建与运行）。
+  `tool=models` 和 `tool=workshop&workshopTab=models` 自动替换成 `tool=workshop&workshopTab=symbols&symbolView=3d`，
+  不新增历史记录；旧布局中只读的模型根不再参与目录归属。
 - **失效的 `?view=` 只降级、不锁死整页**：画面清单按租户隔离，切换租户（或画面被删、链接来自别的租户）后
   URL 里的旧 id 必然查不到。这种情形退回本租户默认画面、摘掉死参数、页内给一条可关闭的提示；
   早先的实现直接 `throw`，异常被 `performChange` 写成 `operationError`，编辑区整块变成红色错误页，
@@ -131,7 +142,7 @@ createCanvasModule({
   ③Finder 每栏是「栏不滚、列表滚」，分页条 `flex: 0 0 auto` 常驻栏底 —— 整栏滚动时分页条会被
   内容顶到看不见的地方。形状由 `ui/test/workspace-height-guard.test.mjs` 守，含负样本自检。
 - 左侧 Finder 每栏按 16 条分页（`Finder` 的 `pageSize`），栏底常驻「‹ 第几页 / 共几页 ›」：
-  图元一栏 579 条、模型 99 条时不加长滚动条。每栏独立页码、换根重置、跨页选中先翻页、
+  图元一栏 579 条时不加长滚动条。每栏独立页码、换根重置、跨页选中先翻页、
   `↑↓` 到页边界自动翻页，纯逻辑与用例在 `common/components/finder`。
 - **画面/流程/运行预览共用同一个 `ProjectWorkspace`**，不存在第二套 SVG 设计器或第二套运行渲染器。
 - 独立运行态由 `mode=run` 表达（`standalone=1` 自动补齐），进入后隐藏应用外壳与工作台；
@@ -157,7 +168,6 @@ createCanvasModule({
 | `@zjarlin/scada-editor` | `peerDependencies` | 画布与 `IndustrialLibrary`（工作台编辑区） |
 | `@zjarlin/scada-runtime` | `peerDependencies` | 运行态画面与发布页 |
 | `@zjarlin/scada-symbols` | `peerDependencies` | 图元工坊与图库 |
-| `@zjarlin/scada-3d` | `peerDependencies` | 「模型素材」页签；按需动态载入，不进首屏 |
 | `@zjarlin/scada-flow` | `peerDependencies` | 流程工具页 |
 | `@zjarlin/scada-host` | `peerDependencies` | 注入的 request/identity、资产端点、发布页 API、词条（本包引用最多） |
 | `@zjarlin/scada-kernel` | `peerDependencies` | 缩略图导出、场景类型、流程内核 |
@@ -177,19 +187,23 @@ createCanvasModule({
 
 - 不做画布实现：不存在第二套 `DrawingCanvas`；编辑用 `scada-editor`，运行用 `scada-runtime`。
 - 不做图元编译：模板/HTML/SVG/源码包编译在 `scada-kernel` + `scada-symbols`。
-- 不做三维实现：Three.js 视口与 DSL 编译在 `scada-3d`；「模型素材」页签只是把它的
-  `graphics/model-library/ModelLibrary.vue` 挂进来，装配壳不 import `three`。
-- 不为只读页签付首屏代价：`defineAsyncComponent` 之外还加了一层「首次访问才挂载」
-  （`WorkshopPanel` 的 `modelsVisited`）。两层各管一件事——前者拆 chunk，后者保证
-  打开工坊但只看图元时，连那个 chunk 都不请求；挂载之后改用 `v-show` 保留筛选与选中，
-  所以别把它改成 `v-if`。这条由 `bun run test:workshop-models:browser` 的
-  第一条/最后一条断言守着。
+- 不做三维实现：`scada-symbols` 按需载入三维图元，`scada-3d` 负责模型目录、Three.js 视口和 DSL 编译。
+  工作台只保留图元工坊、接口库各自的草稿状态，不加载 GLB 或维护模型选中状态。
 - 不做设备/流程引擎：设备页只调接口，流程执行在服务端。
 - 不做请求注入实现：端点集中在 `shared/api.ts` 的四个服务实现里，页面只 `useService(token)`；
   页面里既没有 URL 常量也没有 `request.xxx` 调用。传输层是宿主绑定的 `HOST_REQUEST_CLIENT`。
 - 不写数据库：资产、状态、变更历史、变量读数都在后端；前端不把图元或画面写进 localStorage。
 
 ## 验收
+
+场景视图顶栏对照：上行为新建空白画面，下行为重开已有 2D 画面。
+
+![工作台新建与重开画面时的顶栏](docs/scene-view-toolbar.png)
+
+2026-12-14，`ui/` 目录下用 Playwright 经 CDP 连接构建机的隔离 Chromium 151，使用内存资产、
+未连接生产库。`node scripts/verify-component-renderer-workspace.mjs`（8 项）、
+`node scripts/verify-canvas-scene-view.mjs`（11 项）、`node scripts/verify-cad-3d.mjs`（8 项）
+均退出 0。覆盖矩阵新建、首次保存、重开、旧链接纠正、CAD 转换以及桌面与手机 WebGL 渲染。
 
 ```bash
 cd <repo>
@@ -237,6 +251,4 @@ node scripts/scada/run-tests.mjs '../studio/packages/biz/scada/scada-ui/tests/*.
 平行目录 / 跨切片引用 / 悬空引用 / 页面锚点与目录登记 全部为 0）；本包 5 个测试文件
 `# tests 35 / pass 35 / fail 0`。
 
-「模型素材」页签的两套浏览器验收在 `scada-3d/frontend/graphics/model-library/README.md`：
-`test:model-library:browser` 验组件本身，`test:workshop-models:browser` 验它接进本包的
-`WorkshopPanel` 之后的行为（首屏不下载、切回来状态还在）。
+导航、旧模型链接和 GLB 选用的浏览器验收见[三维图元工坊](../scada-3d/frontend/graphics/industrial-symbols/README.md)。

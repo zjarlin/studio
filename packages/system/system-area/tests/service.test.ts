@@ -9,7 +9,8 @@ import {
   type AreaNode,
 } from '../backend/index.ts'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { callRoute } from './support/route-call.ts'
 import { Area } from '@zjarlin/entity-model/backend'
 import { Db, modelOfDescriptor, namingOverridesOfDescriptors, snakeCase, type ModelDescriptor } from '@zjarlin/tgm-ext/backend'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -272,7 +273,7 @@ describe('AreaService 写入', () => {
  * 是否正确由 `controller-di.test.ts` 单独守。直接 `new` 也让 stub 能拿到注入位
  * —— `AreaController` 的构造参数类型是契约 `AreaApi`，不是具体类。
  */
-function routeOf(area: AreaApi): HttpPlugin {
+function routeOf(area: AreaApi): AnyElysia {
   return new AreaController(area).routeApp
 }
 
@@ -297,16 +298,6 @@ function stubArea(overrides: Partial<AreaApi> = {}): AreaApi {
   return { ...base, ...overrides }
 }
 
-/**
- * `new URL(url).searchParams` 在 `types: ["bun"]` 下解析到 **node:url** 的类，
- * 它缺 `toJSON`，于是不能赋给 `HttpPluginRequest.query` 的全局 `URLSearchParams`
- * （TS2741）。重新构造一次走的是全局类，形状才对得上 —— 这也是生产适配器的
- * 实际取值方式（它把 `URL` 拆开再交出去，不是直接透传 node 的实现）。
- */
-function searchParamsOf(url: string): URLSearchParams {
-  return new URLSearchParams(new URL(url).search)
-}
-
 describe('area 路由', () => {
   /**
    * 直接打 Elysia 应用，**不经过** `system-api` 适配器。
@@ -319,26 +310,19 @@ describe('area 路由', () => {
   const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
   function call(
-    app: HttpPlugin,
+    app: AnyElysia,
     path: string,
     method = 'GET',
     init: { query?: string; body?: unknown; rawBody?: string } = {},
   ): Promise<unknown | typeof NOT_HANDLED> {
-    const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
-    const body = init.rawBody ?? (init.body === undefined ? undefined : JSON.stringify(init.body))
-    const request = new Request(url, {
+    return callRoute(app, {
       method,
-      ...(body === undefined
-        ? {}
-        : { body, headers: { 'content-type': 'application/json' } }),
+      path,
+      query: init.query,
+      body: init.body,
+      rawBody: init.rawBody,
+      context: AUTHORIZED,
     })
-    // `context` 必填，且**必须有主体**：`defineHttpPlugin` 自动装上「非匿名路由需要
-    // 主体」的鉴权切面（见 `platform-http` 的 `route-auth.ts`），空上下文会得到 401。
-    //
-    // 这一点对用例是有价值的：以前这里给 `{}` 而端点全部 200，说明 `system-area`
-    // 的读端点对匿名请求是放行的 —— 那正是这轮要消灭的形态。现在给一个登录主体，
-    // 用例测的仍然是「协议与参数解析」，但它同时证明了「不能匿名读整张表」。
-    return app.handle({ request, path, query: searchParamsOf(request.url), context: AUTHORIZED })
   }
 
   /**
@@ -352,7 +336,7 @@ describe('area 路由', () => {
    */
   test('路由表由实现反查：五个端点各一个方法，不多不少', () => {
     const app = routeOf(stubArea())
-    expect(app.routes).toEqual([
+    expect(routeSpecsOf(app)).toEqual([
       { method: 'GET', path: '/system/area/tree', summary: '查询地区树', tags: ['地区'] },
       {
         method: 'GET',
@@ -452,26 +436,20 @@ describe('area 路由', () => {
     const app = routeOf(stubArea())
     // 这条是 receive<T>() 与 receiveText() 最关键的分叉：体是好的，头不对。
     const body = JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' })
-    const request = new Request('http://localhost/admin-api/system/area/move', {
+    await expect(callRoute(app, {
       method: 'PUT',
-      body,
-      headers: { 'content-type': 'text/plain' },
-    })
-    await expect(app.handle({
-      request,
       path: '/system/area/move',
-      query: searchParamsOf(request.url),
+      rawBody: body,
+      contentType: 'text/plain',
       context: AUTHORIZED,
     })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
     // 参数段与大小写都容忍（Ktor 的行为）。
     for (const contentType of ['application/json;charset=UTF-8', 'APPLICATION/JSON']) {
-      const ok = new Request('http://localhost/admin-api/system/area/move', {
-        method: 'PUT', body, headers: { 'content-type': contentType },
-      })
-      expect(await app.handle({
-        request: ok,
+      expect(await callRoute(app, {
+        method: 'PUT',
         path: '/system/area/move',
-        query: searchParamsOf(ok.url),
+        rawBody: body,
+        contentType,
         context: AUTHORIZED,
       })).toBe(true)
     }
@@ -479,13 +457,11 @@ describe('area 路由', () => {
 
   test('缺 Content-Type 也是那一句（脚本与探针最容易忘的一条）', async () => {
     const app = routeOf(stubArea())
-    const request = new Request('http://localhost/admin-api/system/area/move', {
-      method: 'PUT', body: JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' }),
-    })
-    await expect(app.handle({
-      request,
+    await expect(callRoute(app, {
+      method: 'PUT',
       path: '/system/area/move',
-      query: searchParamsOf(request.url),
+      rawBody: JSON.stringify({ sourceId: 1, targetId: 2, dropType: 'inner' }),
+      contentType: null,
       context: AUTHORIZED,
     })).rejects.toThrow('请求体缺失、格式错误或 Content-Type 不受支持')
   })

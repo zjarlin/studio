@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { HttpPlugin, RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { RuntimeDriverController } from '../backend/controller/runtime-driver-controller.ts'
+import { callRoute } from './support/route-call.ts'
 import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
 
 /**
@@ -16,13 +17,14 @@ import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.
  * 权限分成两层：路由切面（`defineHttpPlugin` 自动装）负责「有没有登录」，处理器
  * 里的 `authorizeWrite()` 负责「有没有 `iot:driver:manage`」。只测 service 或只
  * 断言 `route.anonymous` 都会漏掉后者 —— 一个只读账号仍然能进处理器，而写接口
- * 会执行作者源码。所以这里直接调 `routeApp.handle()`，用真实请求走完两条闸门。
+ * 会执行作者源码。所以这里直接调官方 Elysia 插件的 `handle(Request)`，用真实请求
+ * 走完两条闸门。
  *
  * ## 为什么用 `handle()` 而不是起 HTTP 服务器
  *
  * `handle()` 是适配器调用的同一入口：查询串、原字节体、`HttpContext` 与切面
- * 都在这一层装好，返回的也是处理器原始值 / 平台错误。它不会起端口，也不会把
- * 信封层掺进来；权限与状态码语义因此是**这一层**的事实。
+ * 都在这一层装好；`tests/support/route-call.ts` 把处理器原始值 / 平台错误还原成
+ * 原用例能断言的形状。它不会起端口，权限与状态码语义因此是**这一层**的事实。
  */
 
 const ROUTE_KEY = '/iot/driver/runtime'
@@ -52,29 +54,22 @@ function httpContextOf(value: ReturnType<typeof principal>): HttpContext {
 const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 
 async function call(
-  app: HttpPlugin<HttpContext>,
+  app: AnyElysia,
   path: string,
   init: { method?: string; query?: string; body?: string; context?: HttpContext } = {},
 ): Promise<unknown> {
-  const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const request = new Request(url, {
-    method: init.method ?? 'GET',
-    ...(init.body === undefined ? {} : {
-      headers: { 'content-type': 'application/json' },
-      body: init.body,
-    }),
-  })
-  return await app.handle({
-    request,
+  return await callRoute(app, {
     path,
-    query: new URL(request.url).searchParams,
+    ...(init.method === undefined ? {} : { method: init.method }),
+    ...(init.query === undefined ? {} : { query: init.query }),
+    ...(init.body === undefined ? {} : { rawBody: init.body }),
     context: init.context ?? unauthorized(),
   })
 }
 
 describe('/iot/driver/runtime 的路由元数据', () => {
   test('九条端点，方法、路径与顺序都是契约', async () => {
-    const routes = (await controller()).routeApp.routes
+    const routes = routeSpecsOf((await controller()).routeApp)
     expect(routes.map(idOf)).toEqual([
       'GET /iot/driver/runtime/list',
       'GET /iot/driver/runtime/get',
@@ -89,7 +84,7 @@ describe('/iot/driver/runtime 的路由元数据', () => {
   })
 
   test('每条都有非空 summary 与中文分栏，且 summary 不是路径', async () => {
-    const routes = (await controller()).routeApp.routes
+    const routes = routeSpecsOf((await controller()).routeApp)
     const problems: string[] = []
     for (const route of routes) {
       const summary = route.summary
@@ -104,14 +99,14 @@ describe('/iot/driver/runtime 的路由元数据', () => {
   })
 
   test('九条都不是匿名路由（匿名会让写接口绕过登录）', async () => {
-    for (const route of (await controller()).routeApp.routes) {
+    for (const route of routeSpecsOf((await controller()).routeApp)) {
       expect({ route: idOf(route), anonymous: route.anonymous })
         .toEqual({ route: idOf(route), anonymous: undefined })
     }
   })
 
   test('不是字节通道：这九条都是纯 JSON', async () => {
-    for (const route of (await controller()).routeApp.routes) {
+    for (const route of routeSpecsOf((await controller()).routeApp)) {
       expect({ route: idOf(route), rawBody: route.rawBody, rawResponse: route.rawResponse })
         .toEqual({ route: idOf(route), rawBody: undefined, rawResponse: undefined })
     }

@@ -64,6 +64,19 @@ export function absoluteMenuPath(rowsById, row) {
 }
 
 /**
+ * 目录编号 → 目录行的绝对路径。
+ *
+ * 分组提交时，系统菜单写 `parent_id`（编号），运行期资源写
+ * `menu.parentPath`（绝对路径）；两者必须由同一份行集合推导，否则
+ * 「选的是这个目录、写的却是另一个地址」。
+ */
+export function groupPathOf(rows, groupId) {
+  const byId = new Map(rows.map((row) => [String(row.id), row]))
+  const row = byId.get(String(groupId))
+  return row ? absoluteMenuPath(byId, row) : ''
+}
+
+/**
  * 候选目录树：扁平菜单行 → `{ id, name, path, children }`。
  *
  * 只收 `type = 1`（目录）。页面行不能当分组容器 —— 后端 `change-parent` 会接受

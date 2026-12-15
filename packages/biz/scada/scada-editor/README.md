@@ -32,7 +32,8 @@
 `IndustrialLibrary` 的 props：`plugins`、`catalog`、`document`、`documentKey`、`managed`、`mode`、
 `saving`、`readings`、`highlightNode`、`pageData`、`initialCategory`、`layout`（`auto` / `standard` / `cad`）、
 `fill`、`runtimeState`、`formValues`、`connected`、`startupViewName`、`apiAssets`、`screens`、`flows`、
-`scripts`、`industrialScene`、`industrialMapping`；emits：`assets`、`action`、`input`、`event`、`save`、`dirty`、`change`、`mode`、
+`scripts`、`industrialScene`、`industrialMapping`、`componentRenderer`（`auto` / `dom`）、
+`sceneView`（`2d` / `3d`，只用于隐藏 2D 顶栏动作并让键盘不再删除隐藏画布里的对象）；emits：`assets`、`action`、`input`、`event`、`save`、`dirty`、`change`、`mode`、
 `request`、`startup`、`industrial-scene`、`industrial-mapping`；expose：`markSaved`、`dispatch`、
 `document`、`dirty`、`openDrawing`、`downloadDrawing`、`exportDrawingSvg`。
 

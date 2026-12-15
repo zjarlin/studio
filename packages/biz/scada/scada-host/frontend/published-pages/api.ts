@@ -1,5 +1,6 @@
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
-import request from '../host/request'
+import { inject, Single } from '@zjarlin/cordis-ext/shared'
+import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 import type { ScadaResource, ScadaViewState } from '../workspace/view-store'
 
 export interface PageSummary {
@@ -28,27 +29,43 @@ export interface PageResolution {
 }
 
 const base = '/iot/scada-asset/pages'
-export const readPage = (code: string) =>
-    request.get<PageRelease>({ url: `${base}/${encodeURIComponent(code)}` })
-export const pageHistory = (code: string) =>
-    request.get<PageSummary[]>({
-        url: `${base}/${encodeURIComponent(code)}/history`
-    })
-/** 图纸跳转只取可打开的唯一发布页；不存在和无权限都是 UNAVAILABLE。 */
-export const resolvePage = (screen: string) =>
-    request.get<PageResolution>({ url: `${base}/resolve`, params: { screen } })
-export const publishPage = (data: {
-    code: string
-    name: string
-    screenCode: string
-    expectedStateRevision: string
-    expectedRevision: string
-}) => request.post<PageRelease>({ url: base, data })
-export const rollbackPage = (code: string, revision: string, expectedRevision: string) =>
-    request.post<PageRelease>({
-        url: `${base}/${encodeURIComponent(code)}/rollback`,
-        data: { revision, expectedRevision }
-    })
+
+@Single()
+export class ScadaPublishedPageService {
+    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {}
+
+    readPage(code: string) {
+        return this.request.get<PageRelease>({ url: `${base}/${encodeURIComponent(code)}` })
+    }
+
+    pageHistory(code: string) {
+        return this.request.get<PageSummary[]>({
+            url: `${base}/${encodeURIComponent(code)}/history`
+        })
+    }
+
+    /** 图纸跳转只取可打开的唯一发布页；不存在和无权限都是 UNAVAILABLE。 */
+    resolvePage(screen: string) {
+        return this.request.get<PageResolution>({ url: `${base}/resolve`, params: { screen } })
+    }
+
+    publishPage(data: {
+        code: string
+        name: string
+        screenCode: string
+        expectedStateRevision: string
+        expectedRevision: string
+    }) {
+        return this.request.post<PageRelease>({ url: base, data })
+    }
+
+    rollbackPage(code: string, revision: string, expectedRevision: string) {
+        return this.request.post<PageRelease>({
+            url: `${base}/${encodeURIComponent(code)}/rollback`,
+            data: { revision, expectedRevision }
+        })
+    }
+}
 
 /** 直接向现有运行器提供发布快照，不替换全局存储端口，也不再补取资产全集。 */
 export function pageViewState(page: PageRelease): ScadaViewState {

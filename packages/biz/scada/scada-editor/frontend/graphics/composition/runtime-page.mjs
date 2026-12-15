@@ -50,14 +50,18 @@ export function runtimePageStyle(node, natural, viewport) {
 }
 
 /**
- * 设计态是否应该跳过这颗图元的静态 parts。
+ * 运行态是否应该跳过这颗图元的静态 parts。
  *
  * 运行态的页面控件已经由 `.runtime-page-layer` 用真实 DOM 画了一遍；如果画布上
  * 再叠一层静态缩略图（灰白描边 + 白底），它就压在真实控件下面 —— 表现为
  * 「改了画面背景看不见」与「运行态看着像一张图」。设计态则相反：必须画，因为
  * 缩略图是它在画布上可被选中、可被拖动的那个外观。
+ *
+ * `mounted` 必须由调用方按「这个节点真的挂上了 DOM 组件」计算，不能只看图元
+ * 类别：旧宿主可能认识定义、却没有注册 Vue 实现（例如升级期只读缓存），这时
+ * 跳过静态 parts 就等于白屏。默认 true 只服务不关心挂载态的纯函数调用。
  */
-export function shouldSkipCanvasParts(editing, symbol, pageCodes) {
-  if (editing) return false
+export function shouldSkipCanvasParts(editing, symbol, pageCodes, mounted = true) {
+  if (editing || !mounted) return false
   return Boolean(pageCodes && pageCodes.has(String(symbol)))
 }

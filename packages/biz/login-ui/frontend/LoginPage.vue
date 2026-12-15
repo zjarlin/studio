@@ -34,6 +34,7 @@ function openSettings() {
       <ElButton
         :icon="Setting"
         circle
+        text
         :aria-label="t('login.settings')"
         :title="t('login.settings')"
         @pointerenter="warmSettingsDrawer"

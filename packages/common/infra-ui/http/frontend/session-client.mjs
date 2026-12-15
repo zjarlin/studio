@@ -13,6 +13,33 @@ import {
   stringifyJsonPreservingIntegers
 } from '@zjarlin/json-kit/shared'
 
+/**
+ * 是否是旧协议的业务信封 `{ code, msg, data }`。
+ *
+ * 不能只看「有 `code` 字段」：运行期 CRUD 的元数据响应本身就带一个字符串
+ * `code`（`system_role` / `system_user`），那是资源标识，不是业务码。按旧判据
+ * 会把整份元数据当成失败信封，页面显示「API 业务错误：system_role」。
+ *
+ * 判据收窄到三类：
+ * - `code` 是成功码、数字或纯数字字符串（旧协议业务码都是数字）；
+ * - 有 `msg` / `message` 字段（错误信封的文案位）；
+ * - 有 `data` 字段（成功信封的数据位）。
+ *
+ * 三者都不满足时，`code` 只是普通业务字段，原样返回。
+ */
+function isLegacyEnvelope(payload) {
+  if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
+    return false
+  }
+  const code = payload.code
+  return isSuccessCode(code)
+    || typeof code === 'number'
+    || (typeof code === 'string' && /^\d+$/.test(code))
+    || Object.hasOwn(payload, 'msg')
+    || Object.hasOwn(payload, 'message')
+    || Object.hasOwn(payload, 'data')
+}
+
 export function createRequestClient({
   mode,
   apiBase,
@@ -87,7 +114,7 @@ export function createRequestClient({
     const text = await response.text()
     if (text.length === 0) return { response }
     const payload = parseJsonPreservingIntegers(text)
-    if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
+    if (!isLegacyEnvelope(payload)) {
       return {
         response: new Response(text, {
           status: response.status,
@@ -251,7 +278,7 @@ export function createRequestClient({
     if (kind === 'original') {
       return payload
     }
-    if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'code')) {
+    if (!isLegacyEnvelope(payload)) {
       // 官方 Elysia 成功响应就是业务 JSON，不再要求 {code,data,msg}。
       if (response.status >= 200 && response.status < 300) {
         return kind === 'upload' ? { code: 0, data: payload } : payload
@@ -398,13 +425,33 @@ export function createRequestClient({
       : typeof options.data === 'string'
         ? options.data
         : stringifyJsonPreservingIntegers(options.data)
+    // Eden 对字符串 body 默认标成 `text/plain`；本入口的 body 始终是 JSON 文本
+    // （对象已经过保真序列化）。严格 `receiveJsonBody` 的端点会因此回
+    // `400 请求体缺失、格式错误或 Content-Type 不受支持`。调用方显式给出的
+    // Content-Type 仍优先，只有缺省时才补 `application/json`。
+    //
+    // 这里必须传**普通对象**而不是 `Headers`：Eden 在写入 text/plain 之后
+    // 只从 `d.headers['content-type']` 做最后一次覆盖，`Headers` 实例取不到
+    // 这个下标。转换同时把调用方请求头（如登录租户头）真正透传下去。
+    const requestHeaders = Object.fromEntries(new Headers(options.headers).entries())
+    if (body !== undefined && requestHeaders['content-type'] === undefined) {
+      requestHeaders['content-type'] = 'application/json'
+    }
     let result
     try {
-      result = method === 'GET' || method === 'DELETE'
-        ? await node[verb]({ query: params })
-        : body === undefined
-          ? await node[verb]()
-          : await node[verb](body)
+      // Eden treaty 的 query 位置随方法不同：GET 的 query 在**第一个**参数里；
+      // DELETE / PUT / POST 的第一个参数是请求体，query / headers 在**第二个**参数。
+      // 把 `{ query, headers }` 误当第一个参数时，它们会被序列化成 JSON 请求体，
+      // URL 上反而没有 `?id=` —— 后端报「请求参数 id 不能为空」。
+      // 无 body 的 POST / PUT / DELETE 也要显式占用第一个参数（传 `undefined`）：
+      // 只传 `{ query }` 会被 Eden 当成请求体或直接忽略，查询串同样丢失。
+      result = method === 'GET'
+        ? await node[verb]({ query: params, headers: requestHeaders })
+        : method === 'DELETE'
+          ? await node[verb](body, { query: params, headers: requestHeaders })
+          : body === undefined
+            ? await node[verb](undefined, { query: params, headers: requestHeaders })
+            : await node[verb](body, { query: params, headers: requestHeaders })
     } catch (error) {
       const decoded = decodeEdenValue(error?.value)
       const code = decoded?.code ?? error?.code
@@ -420,7 +467,7 @@ export function createRequestClient({
       })
     }
     const data = decodeEdenValue(result?.data)
-    if (data && typeof data === 'object' && Object.hasOwn(data, 'code')) {
+    if (isLegacyEnvelope(data)) {
       if (isSuccessCode(data.code)) return data.data
       if (Number(data.code) === 401 && !retried && (await refreshOnce())) {
         return edenJson(method, options, true)

@@ -23,7 +23,7 @@
   "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
   "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
   "peerDependencies": {
-    "@element-plus/icons-vue": "^2.3.1",
+    "@element-plus/icons-vue": "catalog:peer",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
@@ -33,9 +33,9 @@
     "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "@zjarlin/ui-uploader": "workspace:*",
-    "@zxcvbn-ts/core": "^4.3.0",
-    "element-plus": "^2.9.0",
-    "lodash-es": "^4.17.21",
-    "vue": "^3.5.0"
+    "@zxcvbn-ts/core": "catalog:peer",
+    "element-plus": "catalog:peer",
+    "lodash-es": "catalog:peer",
+    "vue": "catalog:peer"
   }
 }

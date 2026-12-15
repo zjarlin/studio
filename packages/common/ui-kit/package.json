@@ -18,7 +18,7 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis": "catalog:peer",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
@@ -28,9 +28,9 @@
     "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "vue-router": "^5.6.1"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-router": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {

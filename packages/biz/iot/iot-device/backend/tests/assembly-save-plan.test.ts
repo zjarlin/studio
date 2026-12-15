@@ -21,7 +21,7 @@
  * 第二组只打 HTTP 反序列化函数，证明缺键真的落成 JVM 默认值。前者不能证明后者
  * （缺键在抵达 service 前已经被补成 0），后者也不能证明前者（编译可能根本没接线）。
  */
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -175,6 +175,9 @@ const PROPERTY = '2080523674778290005'
 const PROPERTY_BINDING = '2080523674778290006'
 const EVENT = '2080523674778290007'
 const EVENT_BINDING = '2080523674778290008'
+const CATALOG = '2080523674778290011'
+const COMPONENT = '2080523674778290012'
+const MODEL_V2 = '2080523674778290013'
 
 const MODEL_DOC = JSON.stringify({
   '@context': 'https://www.w3.org/2022/wot/td/v1.1',
@@ -184,19 +187,29 @@ const MODEL_DOC = JSON.stringify({
   events: { alarm: { data: { type: 'object', properties: { code: { type: 'string' } } } } },
 })
 
+const MODEL_V2_DOC = JSON.stringify({
+  '@context': 'https://www.w3.org/2022/wot/td/v1.1',
+  '@type': 'tm:ThingModel',
+  title: '电表',
+  properties: { power: { type: 'number' }, voltage: { type: 'number' } },
+  events: { alarm: { data: { type: 'object', properties: { code: { type: 'string' } } } } },
+})
+
 interface Fixture {
-  readonly raw: InstanceType<Awaited<ReturnType<typeof initSqlJs>>['Database']>
+  readonly raw: MemoryDatabase
   readonly db: Db
   readonly dispose: () => Promise<void>
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const raw = createMemoryDatabase().native
+  // 测试侧要 sql.js 形状的 `run` / `exec`；驱动只认 better-sqlite3 的原生句柄。
+  // `MemoryDatabase` 同时提供两者，交给驱动的仍是 `.native`。
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),
     },
   })
@@ -291,6 +304,47 @@ function seed(fixture: Fixture): void {
   edge(fixture, EVENT_BINDING, CONN, 'CONNECTION')
 }
 
+/**
+ * 组件库已发布 v2，但设备上的组件实例仍挂着保存时的 v1。
+ *
+ * 这是「模型库发布新版本」的正常状态：发布不改已保存实例的 MODEL 边。
+ * 下一次保存装配时，写侧必须按组件目录回填 v2，并让计划编译与落库使用同一批实例。
+ */
+function seedComponentVersionDrift(fixture: Fixture): void {
+  insert(fixture, 'iot_node', { id: MODEL_V2, kind: 'MODEL', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_model_document', {
+    id: MODEL_V2, model_key: 'meter', version: 2, title: '电表',
+    document: MODEL_V2_DOC, digest: 'save-plan-v2',
+  })
+  insert(fixture, 'iot_node', {
+    id: CATALOG, kind: 'COMPONENT_DEFINITION', tenant_id: 7, archived: 0,
+  })
+  const protocol = JSON.stringify({
+    driverId: 'plc4x:modbus-tcp', protocolCode: 'modbus-tcp', properties: [],
+  })
+  insert(fixture, 'iot_component_catalog', {
+    id: CATALOG,
+    component_key: 'modbus-tcp-meter',
+    title: '电表组件',
+    protocol_configuration: protocol,
+  })
+  insert(fixture, 'iot_node', { id: COMPONENT, kind: 'COMPONENT', tenant_id: 7, archived: 0 })
+  insert(fixture, 'iot_component_instance', {
+    id: COMPONENT,
+    component_key: 'modbus-tcp-meter',
+    instance_key: 'instance1',
+    title: '电表组件',
+    catalog_id: CATALOG,
+    archived: 0,
+    protocol_configuration: protocol,
+  })
+  // 实例边仍指 v1；目录边指 v2。保存时必须以后者为准。
+  edge(fixture, COMPONENT, MODEL, 'MODEL')
+  edge(fixture, CATALOG, MODEL_V2, 'MODEL')
+  edge(fixture, OWNER, COMPONENT, 'COMPONENT')
+  edge(fixture, COMPONENT, CONN, 'COMPONENT_CONNECTION')
+}
+
 async function messageOf(work: () => Promise<unknown>): Promise<string> {
   try {
     await work()
@@ -368,6 +422,40 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+  test('组件库已发布 v2、实例仍挂 v1 → 重存按 v2 编译并升级实例边', async () => {
+    await withFixture(async (fixture) => {
+      seedComponentVersionDrift(fixture)
+      const views = new AssemblyViewService(fixture.db)
+      const configuration = await roundTripConfiguration(fixture)
+      expect(configuration.components[0]?.modelId).toBe(MODEL)
+
+      const saved = await saveRoundTrip(fixture, {
+        components: configuration.components.map((component) => ({
+          ...component,
+          connectionId: 'conn-1',
+        })),
+        properties: [{
+          id: 'draft:voltage',
+          key: 'modbus-tcp-meter.instance1.voltage',
+          connectionId: 'conn-1',
+          readAddress: '40002',
+          scale: 1,
+          offset: 0,
+          quadratic: 0,
+          pointType: 'NUMERIC',
+          historyPrecision: 0,
+        }],
+      })
+
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.components[0]?.modelId).toBe(MODEL_V2)
+      expect(saved.configuration.properties.map((property) => property.key)).toContain(
+        'modbus-tcp-meter.instance1.voltage',
+      )
+      expect((await views.view('device', DEVICE, 7)).revision).toBe('4')
+    })
+  })
+
   test('首次新建点位前端拿不到 id → 保存期按 key 回填真实交互实例 id', async () => {
     await withFixture(async (fixture) => {
       const views = new AssemblyViewService(fixture.db)
@@ -378,7 +466,7 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
       //  否则 compileAssemblyPlan 的「属性实例标识不能为空」会回滚整次保存。
       const noId = configuration.properties.map(({ id: _id, ...rest }) => rest)
       expect(noId.length).toBeGreaterThan(0)
-      expect(noId.every((point) => point.id === undefined)).toBe(true)
+      expect(noId.every((point) => (point as { readonly id?: unknown }).id === undefined)).toBe(true)
 
       const write = new AssemblyWriteService(fixture.db, views)
       const view = await views.view('device', DEVICE, 7)

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Db, GRM_DB, modelOfDescriptor, namingOverridesOfDescriptors } from '@zjarlin/tgm-ext/backend'
-import { ApiController } from '@zjarlin/platform-http/backend'
+import { ApiController, routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { Area, grmModelOf } from '@zjarlin/entity-model/backend'
 import { AreaController, AreaService } from '../backend/index.ts'
 
@@ -105,7 +105,7 @@ describe('/system/area 的 DI 装配', () => {
     const { root } = await harness()
     const controller = root.di.get(AreaController)
 
-    expect(controller.routeApp.routes.map((route) => `${route.method} ${route.path}`).sort())
+    expect(routeSpecsOf(controller.routeApp).map((route) => `${route.method} ${route.path}`).sort())
       .toEqual([
         'GET /system/area/breadcrumb',
         'GET /system/area/get-by-ip',

@@ -181,6 +181,39 @@ describe('S3 规则编译器：DSL 校验', () => {
     expect(codes).toContain('ACTION_UNSUPPORTED')
   })
 
+  test('WebSocket 弹窗动作接受消息模板，并与入告警库可同时出现', () => {
+    const dsl = conditionDsl('GT', 80)
+    dsl.then = [
+      { id: 'popup', action: 'SHOW_POPUP', params: { level: 5, messageTemplate: '${rootObjectName}温度 ${device.telemetry.temperature}' } },
+      { id: 'alarm', action: 'CREATE_ALARM', params: { level: 3, messageTemplate: '${rootObjectName}超过阈值' } },
+    ]
+    const result = compiler.validate(dsl)
+    expect(result.valid).toBe(true)
+    expect(result.issues.map((issue) => issue.code)).not.toContain('ACTION_NOTIFICATION_PARAM_DEPRECATED')
+  })
+
+  test('消息 TypeScript 回调：保存前拦截语法错误与缺少导出', () => {
+    const scriptDsl = (source: string): RuleDsl => ({
+      ...conditionDsl('GT', 80),
+      then: [{
+        id: 'alarm',
+        action: 'CREATE_ALARM',
+        params: { messageMode: 'SCRIPT', messageScript: source, messageTemplate: '兜底' },
+      }],
+    })
+    expect(compiler.validate(scriptDsl(
+      'export default (datas: RuleMessageDatas): string => `${datas.rootObjectName}`',
+    )).valid).toBe(true)
+
+    const noExport = compiler.validate(scriptDsl('const x = 1'))
+    expect(noExport.valid).toBe(false)
+    expect(noExport.issues.some((issue) => issue.code === 'MESSAGE_SCRIPT_INVALID')).toBe(true)
+
+    const syntax = compiler.validate(scriptDsl('export default ('))
+    expect(syntax.valid).toBe(false)
+    expect(syntax.issues.some((issue) => issue.code === 'MESSAGE_SCRIPT_INVALID')).toBe(true)
+  })
+
   test('读库后的保真数字阈值仍能通过聚合 DSL 校验', () => {
     const exact = Object.assign(Object.create(null) as Record<string, unknown>, { rawJSON: '9007199254740993' })
     const dsl = conditionDsl('GT', 80)

@@ -35,7 +35,7 @@ function setElement(id: string, element: Element | ComponentPublicInstance | nul
         elements.delete(id)
     }
 }
-const { native, reason, requestPaint, paintCount } = useDrawableCanvas(root, canvas, {
+const { native, reason, requestPaint, paintCount, paintStats } = useDrawableCanvas(root, canvas, {
     items: () =>
         props.nodes.flatMap((item) => {
             const element = elements.get(item.node.id)
@@ -45,7 +45,7 @@ const { native, reason, requestPaint, paintCount } = useDrawableCanvas(root, can
     renderer: () => props.renderer ?? 'auto',
     continuous: () => props.continuous ?? false
 })
-defineExpose({ renderer: native, reason, requestPaint, paintCount })
+defineExpose({ renderer: native, reason, requestPaint, paintCount, paintStats })
 onBeforeUnmount(() => {
     unmounted = true
     elements.clear()
@@ -87,7 +87,8 @@ function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNo
 </script>
 
 <template>
-    <div ref="root" class="component-layer" :data-renderer="native ? 'canvas' : 'dom'" :data-renderer-reason="reason">
+    <div ref="root" class="component-layer" :data-renderer="native ? 'canvas' : 'dom'"
+        :data-renderer-mode="renderer ?? 'auto'" :data-renderer-reason="reason">
         <canvas ref="canvas" v-show="native" class="component-canvas" />
         <Teleport :to="canvas" :disabled="!native">
             <div v-for="item in nodes" :key="item.node.id" :ref="(element) => setElement(item.node.id, element)"

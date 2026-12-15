@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { LegacyHttpApplication, failureEnvelope, successEnvelope } from '@zjarlin/system-api/backend'
-import { principal } from '@zjarlin/platform-http-contract/shared'
-import { DriverController, listCapabilities } from '@zjarlin/iot-driver-ui/backend'
+import { principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import {
+  createApiApp,
+  ROUTE_CONTEXT,
+  routeSpecsOf,
+  type AnyElysia,
+} from '@zjarlin/platform-http/backend'
+import { DriverController, DriverHostPortImpl, listCapabilities } from '@zjarlin/iot-driver-ui/backend'
 import {
   IngestionApiController,
   IngestionRoutes,
@@ -13,19 +18,18 @@ import { IngestionConfigValidationService } from '../service/ingestion-config-va
 /**
  * 协议接入的两条预览端点：路由注册、请求体形状、通用映射、错误语义与 19 位数字。
  *
- * 为什么经过 `LegacyHttpApplication` 而不是直接调 service：
+ * 为什么经过真实 Elysia 路由而不是直接调 service：
  *
  * - `decode-preview` / `encode-preview` 的 JSON 通道判据在适配器那一层：
  *   Content-Type 必须正好是 `application/json`，空体、非对象顶层与截断 JSON
- *   都回同一句 400；
+ *   都回同一句 400 平台错误；
  * - `platformError('validation')` 与普通错误的区别也只在适配器那一层显形：
- *   前者是 HTTP 200 + 信封 `code:400`，后者是 HTTP 200 + `code:500`；
- * - 19 位整数靠 `LegacyHttpApplication` 转发原始正文给处理器，直接调 service
+ *   前者是 HTTP 400 + `kind: 'validation'`，后者是 HTTP 500 `服务器内部错误`；
+ * - 19 位整数靠路由插件转发原始正文给处理器，直接调 service
  *   会绕过这条通道。
  *
  * 运行期只依赖内存与纯函数：不连接数据库、不建立设备连接。
  */
-const API_PREFIX = '/admin-api'
 const ROUTE_KEY = '/iot/ingestion'
 const BODY_SHAPE_ERROR = '请求体缺失、格式错误或 Content-Type 不受支持'
 
@@ -58,47 +62,78 @@ const OUTBOUND_CONFIG = {
   },
 }
 
-/** 与生产宿主同一条装配路径：真实路由 + 请求上下文解析器 + 信封。 */
-function application(): LegacyHttpApplication {
-  const routes = new IngestionRoutes(
+const CONTEXT: HttpContext = {
+  principal: principal({ userId: 1, tenantId: '2002' }),
+  visitTenantId: '2002',
+  accessToken: null,
+}
+
+function ingestionRoutes(): IngestionRoutes {
+  return new IngestionRoutes(
     { driverPage: () => { throw new Error('预览不应访问分页服务') } } as unknown as BindingPageService,
     new IngestionPreviewService(),
     new IngestionConfigValidationService(),
+    new DriverHostPortImpl({} as never),
   )
-  const controller = new IngestionApiController(routes)
-  return new LegacyHttpApplication({
-    apiPrefix: API_PREFIX,
-    contexts: {
-      validate: () => undefined,
-      authenticated: async () => ({
-        principal: principal({ userId: 1, tenantId: '2002' }),
-        visitTenantId: '2002',
-        accessToken: null,
-      }),
-      anonymous: () => ({ principal: null, visitTenantId: null, accessToken: null }),
-    },
-    modules: [controller.routeApp],
-  })
+}
+
+/** 与生产宿主同一条装配路径：Controller 的官方 Elysia 插件。 */
+function application(): AnyElysia {
+  return new IngestionApiController(ingestionRoutes()).routeApp
 }
 
 async function post(
   path: 'decode-preview' | 'encode-preview',
   body: unknown,
   contentType: string | null = 'application/json',
-): Promise<{ readonly status: number; readonly body: Record<string, unknown>; readonly text: string }> {
+): Promise<{ readonly status: number; readonly body: unknown; readonly text: string }> {
   const text = typeof body === 'string' ? body : JSON.stringify(body)
   const headers = contentType === null ? {} : { 'content-type': contentType }
-  const response = await application().handleRequest(new Request(
-    `http://host.test${API_PREFIX}${ROUTE_KEY}/${path}`,
+  const request = new Request(
+    `http://host.test${ROUTE_KEY}/${path}`,
     { method: 'POST', headers, body: text },
-  ))
+  )
+  ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = CONTEXT
+  const response = await application().handle(request)
   const responseText = await response.text()
-  const parsed: unknown = responseText === '' ? {} : JSON.parse(responseText)
-  return { status: response.status, body: parsed as Record<string, unknown>, text: responseText }
+  return {
+    status: response.status,
+    body: responseText === '' ? {} : JSON.parse(responseText) as unknown,
+    text: responseText,
+  }
 }
 
-function dataOf(response: { readonly body: Record<string, unknown> }): unknown {
-  return response.body.data
+function dataOf(response: { readonly body: unknown }): unknown {
+  return response.body
+}
+
+/**
+ * 错误体只保留跨适配器稳定的三件事：HTTP 状态、平台错误类别与文案。
+ *
+ * 旧信封的 `code` 已由 HTTP 状态承载；`data` 在失败分支本来就不存在。
+ */
+function failureOf(response: {
+  readonly status: number
+  readonly body: unknown
+}): { readonly status: number; readonly kind?: string; readonly message: string } {
+  const record = response.body !== null && typeof response.body === 'object' && !Array.isArray(response.body)
+    ? response.body as Record<string, unknown>
+    : {}
+  const kind = typeof record.kind === 'string' ? record.kind : undefined
+  const message = typeof record.message === 'string' ? record.message : ''
+  return kind === undefined ? { status: response.status, message } : { status: response.status, kind, message }
+}
+
+function expectFailure(
+  response: { readonly status: number; readonly body: unknown; readonly text: string },
+  status: number,
+  message: string,
+): void {
+  expect(failureOf(response)).toEqual({
+    status,
+    ...(status === 400 ? { kind: 'validation' } : {}),
+    message,
+  })
 }
 
 describe('预览路由注册', () => {
@@ -107,8 +142,9 @@ describe('预览路由注册', () => {
       null as never,
       new IngestionPreviewService(),
       new IngestionConfigValidationService(),
+      new DriverHostPortImpl({} as never),
     )
-    const specs = routes.ingestionHttpPlugin.routes
+    const specs = routeSpecsOf(routes.ingestionHttpPlugin)
     for (const tail of ['decode-preview', 'encode-preview']) {
       const route = specs.find((item) => item.method === 'POST' && item.path === `${ROUTE_KEY}/${tail}`)
       expect(route?.anonymous).toBeUndefined()
@@ -181,7 +217,7 @@ describe('POST /iot/ingestion/decode-preview', () => {
     expect(data[0]).toMatchObject({ thingIdentifier: 'temperature', value: 42, sourceNodeKey: 'meter-x' })
   })
 
-  test('配置缺 mappings 且没有单属性模式 → 200 + code 400（不是 500，也不是空成功）', async () => {
+  test('配置缺 mappings 且没有单属性模式 → 400 平台 validation（不是 500，也不是空成功）', async () => {
     const response = await post('decode-preview', {
       capabilityKey: '',
       channel: 'c',
@@ -193,37 +229,36 @@ describe('POST /iot/ingestion/decode-preview', () => {
       },
       attributes: {},
     })
-    expect(response.body).toEqual({ ...failureEnvelope(400, '物模型接入配置缺少 mappings') })
+    expectFailure(response, 400, '物模型接入配置缺少 mappings')
   })
 
-  test('非法 HEX → 200 + code 400 原始文案；坏 JSON → code 500', async () => {
+  test('非法 HEX → 400 平台 validation 原始文案；坏 JSON → 500', async () => {
     const invalidHex = await post('decode-preview', {
       channel: 'c', payload: 'zz', payloadEncoding: 'HEX', config: GENERIC_CONFIG, attributes: {},
     })
-    expect(invalidHex.body).toEqual({ ...failureEnvelope(400, 'HEX 报文包含非法字符') })
+    expectFailure(invalidHex, 400, 'HEX 报文包含非法字符')
 
     const brokenJson = await post('decode-preview', {
       channel: 'c', payload: '{bad', config: GENERIC_CONFIG, attributes: {},
     })
-    expect(brokenJson.body).toEqual({ ...failureEnvelope(500, '服务器内部错误') })
+    expectFailure(brokenJson, 500, '服务器内部错误')
   })
 
   test('专有能力不存在、不支持解码、缺少报文字段均为业务 400', async () => {
     const missing = await post('decode-preview', {
       capabilityKey: 'NOPE', channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
     })
-    expect(missing.body).toEqual({ ...failureEnvelope(400, '专有编解码能力不存在: NOPE') })
+    expectFailure(missing, 400, '专有编解码能力不存在: NOPE')
 
     const unsupported = await post('decode-preview', {
       capabilityKey: 'SIXIN_WG_DIANLI', channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
     })
-    expect(unsupported.body).toEqual({ ...failureEnvelope(400, '专有编解码能力不支持解码: SIXIN_WG_DIANLI') })
+    expectFailure(unsupported, 400, '专有编解码能力不支持解码: SIXIN_WG_DIANLI')
 
     const missingField = await post('decode-preview', {
       capabilityKey: 'XUNRAO_WG1', channel: 'c', payload: '{}', config: { devicesField: 'devs' }, attributes: {},
     })
-    expect(missingField.status).toBe(200)
-    expect(missingField.body).toEqual({ ...failureEnvelope(400, '讯饶报文缺少数组字段: devs') })
+    expectFailure(missingField, 400, '讯饶报文缺少数组字段: devs')
   })
 })
 
@@ -240,7 +275,7 @@ describe('POST /iot/ingestion/encode-preview', () => {
 
   test('渲染频道、载荷、qos，并保留整串占位符的 JSON 类型', async () => {
     const response = await encode()
-    expect(response.body.code).toBe(0)
+    expect(response.status).toBe(200)
     const data = dataOf(response) as Record<string, unknown>
     expect(data.channel).toBe('/example-1/command')
     expect(data.payloadEncoding).toBe('TEXT')
@@ -253,7 +288,7 @@ describe('POST /iot/ingestion/encode-preview', () => {
     })
   })
 
-  test('缺 outbound / channelTemplate / payloadTemplate → 200 + code 400 逐字文案', async () => {
+  test('缺 outbound / channelTemplate / payloadTemplate → 400 逐字文案', async () => {
     const cases = [
       [{ outbound: undefined }, '物模型接入配置缺少 outbound'],
       [{ outbound: { payloadTemplate: {} } }, '物模型接入配置缺少 outbound.channelTemplate'],
@@ -261,11 +296,11 @@ describe('POST /iot/ingestion/encode-preview', () => {
     ] as const
     for (const [config, message] of cases) {
       const response = await encode({ config })
-      expect(response.body).toEqual({ ...failureEnvelope(400, message) })
+      expectFailure(response, 400, message)
     }
   })
 
-  test('未知变量 / 缺参数 / 缺属性 → 200 + code 400', async () => {
+  test('未知变量 / 缺参数 / 缺属性 → 400', async () => {
     const cases: readonly [Record<string, unknown>, string][] = [
       [{ payloadTemplate: { x: '{nope}' } }, '不支持的命令模板变量: nope'],
       [{ payloadTemplate: { x: '{parameters.missing}' } }, '命令参数不存在: parameters.missing'],
@@ -273,16 +308,16 @@ describe('POST /iot/ingestion/encode-preview', () => {
     ]
     for (const [outbound, message] of cases) {
       const response = await encode({ config: { outbound: { channelTemplate: '/c', ...outbound } } })
-      expect(response.body).toEqual({ ...failureEnvelope(400, message) })
+      expectFailure(response, 400, message)
     }
   })
 
-  test('内嵌数值变量不是 stringValue() 能读的文本 → 200 + code 400', async () => {
+  test('内嵌数值变量不是 stringValue() 能读的文本 → 400', async () => {
     const response = await encode({
       config: { outbound: { channelTemplate: '/c', payloadTemplate: { n: 'value={parameters.n}' } } },
       parameters: { n: 3 },
     })
-    expect(response.body).toEqual({ ...failureEnvelope(400, '命令模板变量不是文本: parameters.n') })
+    expectFailure(response, 400, '命令模板变量不是文本: parameters.n')
   })
 
   test('qos：小数部分为零的数按 Jackson intValue() 取整；1.5 与非数字是 400', async () => {
@@ -303,7 +338,7 @@ describe('POST /iot/ingestion/encode-preview', () => {
         config: { outbound: { channelTemplate: '/c', payloadTemplate: { ok: true }, qos } },
         attributes: {},
       })
-      expect(response.body).toEqual({ ...failureEnvelope(400, '物模型接入配置的 outbound.qos 必须是整数') })
+      expectFailure(response, 400, '物模型接入配置的 outbound.qos 必须是整数')
     }
   })
 
@@ -316,7 +351,7 @@ describe('POST /iot/ingestion/encode-preview', () => {
       `{"id":"{parameters.id}","nested":"{parameters.nested}","list":["{parameters.id}"],"all":"{parameters}"}}},`,
       '"attributes":{}}',
     ].join(''))
-    expect(response.body.code).toBe(0)
+    expect(response.status).toBe(200)
     const payload = (dataOf(response) as Record<string, unknown>).payload as string
     expect(payload).toContain(`"id":${literal}`)
     expect(payload.match(new RegExp(`",|:${literal}`, 'g'))).not.toBeNull()
@@ -329,7 +364,7 @@ describe('POST /iot/ingestion/encode-preview', () => {
 })
 
 describe('请求体形状', () => {
-  test('缺字段 / 类型不对 / attributes 非字符串 → 200 + code 400 固定文案', async () => {
+  test('缺字段 / 类型不对 / attributes 非字符串 → 400 固定文案', async () => {
     const cases: readonly unknown[] = [
       { capabilityKey: null, config: GENERIC_CONFIG, attributes: {} },
       { capabilityKey: null, channel: 1, payload: '{}', config: GENERIC_CONFIG, attributes: {} },
@@ -340,22 +375,21 @@ describe('请求体形状', () => {
     ]
     for (const body of cases) {
       const response = await post('decode-preview', body)
-      expect(response.status).toBe(200)
-      expect(response.body).toEqual({ ...failureEnvelope(400, BODY_SHAPE_ERROR) })
+      expectFailure(response, 400, BODY_SHAPE_ERROR)
     }
   })
 
-  test('Content-Type 不是 application/json → 200 + code 400，且不进服务', async () => {
+  test('Content-Type 不是 application/json → 400，且不进服务', async () => {
     const response = await post('decode-preview', {
       capabilityKey: null, channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
     }, 'text/plain')
-    expect(response.body).toEqual({ ...failureEnvelope(400, BODY_SHAPE_ERROR) })
+    expectFailure(response, 400, BODY_SHAPE_ERROR)
   })
 
   test('空体 / 非对象顶层 / 截断 JSON → 同一句 400', async () => {
     for (const text of ['', '[]', '42', '{bad']) {
       const response = await post('decode-preview', text)
-      expect(response.body).toEqual({ ...failureEnvelope(400, BODY_SHAPE_ERROR) })
+      expectFailure(response, 400, BODY_SHAPE_ERROR)
     }
   })
 })
@@ -366,34 +400,23 @@ describe('请求体形状', () => {
  * 冻结 Kotlin 的 `/iot/driver/*-preview` 与 `/iot/ingestion/*-preview` 是同一个
  * `DriverCatalog.decode()` / `encode().toPreview()` 的两处挂载。TS 把判据下沉到
  * 驱动包后，接入侧只剩一层委托。这条用例把两个 Controller 装进**同一个**应用，
- * 对同一份请求逐个比较信封文本：
+ * 对同一份请求逐个比较响应文本（成功体是业务 JSON，失败体是平台错误 JSON）：
  *
  * - 驱动包若偷偷维护第二份模板渲染，这里会先红；
  * - 接入侧若在委托前后多解析/少解析一次正文，`qos: 1.0` 与 19 位整数也会红；
- * - 两侧的 400 / 500 分类若有任何漂移，`code` 与文案会直接不同。
+ * - 两侧的 400 / 500 分类若有任何漂移，HTTP 状态对应的错误体与文案会直接不同。
  */
-function bothApplications(): LegacyHttpApplication {
+function bothApplications(): AnyElysia {
   const ingestionRoutes = new IngestionRoutes(
     { driverPage: () => { throw new Error('预览不应访问分页服务') } } as unknown as BindingPageService,
     new IngestionPreviewService(),
     new IngestionConfigValidationService(),
+    new DriverHostPortImpl({} as never),
   )
-  return new LegacyHttpApplication({
-    apiPrefix: API_PREFIX,
-    contexts: {
-      validate: () => undefined,
-      authenticated: async () => ({
-        principal: principal({ userId: 1, tenantId: '2002' }),
-        visitTenantId: '2002',
-        accessToken: null,
-      }),
-      anonymous: () => ({ principal: null, visitTenantId: null, accessToken: null }),
-    },
-    modules: [
+  return createApiApp({ name: 'ingestion-preview-parity' }, [
       new DriverController({} as never).routeApp,
       new IngestionApiController(ingestionRoutes).routeApp,
-    ],
-  })
+  ])
 }
 
 async function equivalent(
@@ -404,10 +427,12 @@ async function equivalent(
   const text = typeof body === 'string' ? body : JSON.stringify(body)
   const responses: string[] = []
   for (const prefix of ['/iot/driver', ROUTE_KEY]) {
-    const response = await app.handleRequest(new Request(
-      `http://host.test${API_PREFIX}${prefix}/${tail}`,
+    const request = new Request(
+      `http://host.test${prefix}/${tail}`,
       { method: 'POST', headers: { 'content-type': 'application/json' }, body: text },
-    ))
+    )
+    ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = CONTEXT
+    const response = await app.handle(request)
     responses.push(await response.text())
   }
   return responses
@@ -428,11 +453,17 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     },
   }
 
-  async function expectEncoding(body: unknown, envelope: unknown) {
+  function platformFailure(status: number, message: string): Record<string, unknown> {
+    return status === 400
+      ? { message, msg: message, kind: 'validation' }
+      : { message, msg: message }
+  }
+
+  async function expectEncoding(body: unknown, expected: unknown) {
     const [driver, ingestion] = await equivalent('encode-preview', body)
     expect(driver).toBe(ingestion)
     if (driver === undefined) throw new Error('缺少编码预览响应')
-    expect(JSON.parse(driver)).toEqual(envelope)
+    expect(JSON.parse(driver)).toEqual(expected)
   }
 
   test('四信嵌入整段参数，讯饶只取配置的值，同时保留原始对象键顺序和 Jackson 数字文本', async () => {
@@ -448,7 +479,7 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     ] as const
     for (const [command, parameters, payload, qos] of samples) {
       const body = JSON.stringify({ ...command, parameters: '__parameters__' }).replace('"__parameters__"', () => parameters)
-      await expectEncoding(body, successEnvelope({
+      await expectEncoding(body, ({
         channel: 'preview/$&/$&/{literal}', payload, payloadEncoding: 'TEXT', attributes: { qos },
       }))
     }
@@ -456,9 +487,9 @@ describe('驱动前缀与接入前缀逐字等价', () => {
 
   test('讯饶允许显式 null、同名覆盖与空网关键，缺省来源为 JSON null', async () => {
     const config = { ...xunrao.config, commandSourceNodeField: '', commandIdentifierField: 'sample', commandQos: -1 }
-    await expectEncoding({ ...xunrao, sourceNodeKey: undefined, attributes: { gatewayDeviceKey: '' }, config }, successEnvelope({
+    await expectEncoding({ ...xunrao, sourceNodeKey: undefined, attributes: { gatewayDeviceKey: '' }, config }, {
       channel: 'preview///{literal}', payload: '{"":{"":null,"sample":null}}', payloadEncoding: 'TEXT', attributes: { qos: '-1' },
-    }))
+    })
   })
 
   test('冻结 DTO 的文本值接受数字原文与布尔值', async () => {
@@ -466,10 +497,10 @@ describe('驱动前缀与接入前缀逐字等价', () => {
       ...xunrao, sourceNodeKey: true, thingIdentifier: 'NUMBER', attributes: { gatewayDeviceKey: 'NUMBER' },
     }
     const raw = JSON.stringify(command).replaceAll('"NUMBER"', '1e+03')
-    await expectEncoding(raw, successEnvelope({
+    await expectEncoding(raw, {
       channel: 'preview/1e+03/1e+03/{literal}', payload: '{"":{"20":"true","2":"1e+03","sample":null}}',
       payloadEncoding: 'TEXT', attributes: { qos: '2' },
-    }))
+    })
   })
 
   test('专有编码按 DTO、方向、网关、参数、字段名、频道、QoS 的顺序返回冻结错误', async () => {
@@ -497,7 +528,7 @@ describe('驱动前缀与接入前缀逐字等价', () => {
       ...[null, true, 1.5, 2147483648, '1'].map((commandQos): [unknown, number, string] =>
         [{ ...xunrao, config: { ...xunrao.config, commandQos } }, 500, '服务器内部错误']),
     ]
-    for (const [body, code, message] of cases) await expectEncoding(body, failureEnvelope(code, message))
+    for (const [body, code, message] of cases) await expectEncoding(body, platformFailure(code, message))
   })
 
   test('冻结四信样帧从两个受保护的预览入口得到相同的属性上报', async () => {
@@ -509,10 +540,10 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     expect(driver).toBe(ingestion)
     const reported = { eventType: 'PROPERTY_REPORTED', attributes: {}, occurredAtEpochMillis: Date.UTC(2026, 7, 24, 8) }
     if (driver === undefined) throw new Error('缺少驱动预览响应')
-    expect(JSON.parse(driver)).toEqual(successEnvelope([
+    expect(JSON.parse(driver)).toEqual([
       { ...reported, sourceNodeKey: 'JXG9', thingIdentifier: 'YX36', value: 1 },
       { ...reported, sourceNodeKey: 'CXG6', thingIdentifier: 'YC2', value: 12.5 },
-    ]))
+    ])
   })
 
   test('冻结讯饶样帧从两个预览入口得到相同的属性、定标文本和毫秒时间', async () => {
@@ -523,9 +554,9 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     })
     expect(driver).toBe(ingestion)
     if (driver === undefined) throw new Error('缺少驱动预览响应')
-    expect(JSON.parse(driver)).toEqual(successEnvelope([{
+    expect(JSON.parse(driver)).toEqual([{
       eventType: 'PROPERTY_REPORTED', sourceNodeKey: 'K1', thingIdentifier: 'UA', value: '12.346', occurredAtEpochMillis: 100_000, attributes: {},
-    }]))
+    }])
   })
 
   test('解码：TEXT / HEX / BASE64 的响应完全一致', async () => {
@@ -559,7 +590,7 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     if (driver === undefined || ingestion === undefined) throw new Error('两条前缀都必须返回响应')
     expect(driver).toBe(ingestion)
     // 再钉一次保真：两条前缀都通过同一条原文旁表，而不是恰好一起舍入。
-    const data = (JSON.parse(driver) as { data: Record<string, unknown> }).data
+    const data = JSON.parse(driver) as Record<string, unknown>
     const payload = data.payload as string
     expect(payload).toContain(`"id":${literal}`)
     expect(payload).toContain(`"nested":{"id":${literal}}`)
@@ -593,13 +624,13 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     const [emptyDriver, emptyIngestion] = await equivalent('decode-preview', empty)
     expect(emptyDriver).toBe(emptyIngestion)
     if (emptyDriver === undefined) throw new Error('缺少 S7 空对象响应')
-    expect(JSON.parse(emptyDriver)).toEqual(successEnvelope([]))
+    expect(JSON.parse(emptyDriver)).toEqual([])
 
     const array = { ...empty, payload: '[]' }
     const [arrayDriver, arrayIngestion] = await equivalent('decode-preview', array)
     expect(arrayDriver).toBe(arrayIngestion)
     if (arrayDriver === undefined) throw new Error('缺少 S7 数组响应')
-    expect(JSON.parse(arrayDriver)).toEqual(failureEnvelope(400, 'S7 轮询结果必须是标识到值的对象'))
+    expect(JSON.parse(arrayDriver)).toEqual(platformFailure(400, 'S7 轮询结果必须是标识到值的对象'))
   })
 
   test('MODBUS_TCP 空载荷在两个前缀都是业务 400', async () => {
@@ -607,7 +638,7 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     const [driver, ingestion] = await equivalent('decode-preview', body)
     expect(driver).toBe(ingestion)
     if (driver === undefined) throw new Error('缺少 Modbus 响应')
-    expect(JSON.parse(driver)).toEqual(failureEnvelope(400, 'Modbus TCP 响应长度不足'))
+    expect(JSON.parse(driver)).toEqual(platformFailure(400, 'Modbus TCP 响应长度不足'))
   })
 
   test('通用编码显式 parameters:null 在两个前缀都成功并渲染 JSON null', async () => {
@@ -621,7 +652,7 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     const [driver, ingestion] = await equivalent('encode-preview', body)
     expect(driver).toBe(ingestion)
     if (driver === undefined) throw new Error('缺少编码预览响应')
-    expect((JSON.parse(driver) as { data: unknown }).data).toEqual({
+    expect(JSON.parse(driver)).toEqual({
       channel: '/c', payload: 'null', payloadEncoding: 'TEXT', attributes: {},
     })
   })
@@ -635,7 +666,7 @@ describe('驱动前缀与接入前缀逐字等价', () => {
     const [driver, ingestion] = await equivalent('encode-preview', text)
     expect(driver).toBe(ingestion)
     if (driver === undefined) throw new Error('缺少编码预览响应')
-    expect((JSON.parse(driver) as { data: Record<string, unknown> }).data.attributes).toEqual({ qos: '3' })
+    expect((JSON.parse(driver) as Record<string, unknown>).attributes).toEqual({ qos: '3' })
   })
 
 })

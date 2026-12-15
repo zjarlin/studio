@@ -107,7 +107,16 @@ export interface ConfigCenterEntry {
   readonly description: string;
   readonly deletable: boolean;
   readonly category?: string;
+  readonly builtin?: boolean;
+  readonly readOnly?: boolean;
+  readonly masked?: boolean;
+  readonly configured?: boolean;
+  readonly kind?: 'boolean' | 'integer' | 'text';
+  readonly options?: readonly string[];
+  readonly required?: boolean;
 }
+
+export const CONFIG_CENTER_PATH = '/system/config-center';
 
 export interface ConfigCenterEntryInput {
   readonly id?: string;

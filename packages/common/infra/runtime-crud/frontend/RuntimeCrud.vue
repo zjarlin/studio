@@ -3,13 +3,9 @@
         <el-alert v-if="state.error" :title="state.error" type="error" :closable="false" show-icon>
             <el-button link @click="controller.select(resource)">{{ t('retry') }}</el-button>
         </el-alert>
-        <div v-if="state.metadata?.permissions.read" class="runtime-crud__toolbar">
+        <div v-if="state.metadata?.permissions.read && (state.metadata.option?.title || metadataEditable)" class="runtime-crud__toolbar">
             <h2 v-if="state.metadata.option?.title" class="m-0 text-lg font-semibold">{{ state.metadata.option.title }}</h2>
-            <!-- 页面级动作（导出 / 批量删除…）进这个槽；搜索条件与勾选行随作用域给出。 -->
-            <div class="runtime-crud__toolbar-extra">
-                <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
-            </div>
-            <el-button v-if="metadataEditable" :icon="Setting" :loading="metadataLoading" @click="openMetadataEditor">
+            <el-button v-if="metadataEditable" :icon="Setting" :loading="metadataLoading" @click="openMetadataEditor()">
                 {{ t('metadata') }}
             </el-button>
         </div>
@@ -44,6 +40,10 @@
                     @selection-change="handleSelectionChange" @sort-change="controller.sort"
                     @current-change="controller.current" @size-change="controller.size"
                     @refresh-change="controller.load">
+                    <!-- 页面级动作（导出 / 批量删除…）与内置「新增」同一排，避免按钮散在标题区、搜索区与表格工具条。 -->
+                    <template #menu-left>
+                        <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
+                    </template>
                     <!-- 枚举列按元数据 tag 标记渲染成标签；有 dictType 时颜色取数据字典配置。 -->
                     <template v-for="column in tagColumns" #[column.prop]="scope">
                         <!-- 页面给了同名列插槽就整格替换（例如用户状态要就地开关，而不是只读标签）。 -->
@@ -59,7 +59,8 @@
                     -->
                     <template v-if="isRuntimeRegistry" #definition-form="{ value, type, readonly }">
                         <MetadataEditor v-if="type !== 'view' && !readonly" :model-value="asDefinitionText(value)"
-                            :code="String(form.code ?? '')" code-locked
+                            ref="rowEditor" :creating="type === 'add'" :open-assistant="openAssistant"
+                            :code="String(form.code ?? '')" code-locked @update:code="form.code = $event"
                             @update:model-value="writeDefinitionDraft" @invalid="definitionInvalid = $event" />
                         <!-- 查看态也走表单 + 表格；原文坏到解析不了时才退回原文，问题不能藏进空骨架。 -->
                         <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
@@ -87,13 +88,17 @@
             @search-change="controller.search" @search-reset="controller.reset"
             @selection-change="handleSelectionChange" @sort-change="controller.sort" @current-change="controller.current"
             @size-change="controller.size" @refresh-change="controller.load">
+            <template #menu-left>
+                <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
+            </template>
             <template v-for="column in tagColumns" #[column.prop]="scope">
                 <slot v-if="$slots[column.prop]" :name="column.prop" v-bind="scope" />
                 <el-tag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</el-tag>
             </template>
             <template v-if="isRuntimeRegistry" #definition-form="{ value, type, readonly }">
                 <MetadataEditor v-if="type !== 'view' && !readonly" :model-value="asDefinitionText(value)"
-                    :code="String(form.code ?? '')" code-locked
+                    ref="rowEditor" :creating="type === 'add'" :open-assistant="openAssistant"
+                    :code="String(form.code ?? '')" code-locked @update:code="form.code = $event"
                     @update:model-value="writeDefinitionDraft" @invalid="definitionInvalid = $event" />
                 <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
                     :code="String(form.code ?? '')" code-locked readonly />
@@ -114,7 +119,7 @@
         <el-empty v-else-if="state.metadata" :description="t('denied')" />
 
         <el-dialog v-model="metadataDialogVisible" :title="t('metadataTitle')" width="min(1100px, 94vw)"
-            destroy-on-close>
+            destroy-on-close top="5vh" :close-on-click-modal="false">
             <el-alert v-if="metadataError" :title="metadataError" type="error" :closable="false" show-icon />
             <!--
                 与「元数据管理」页同一份编辑器：基础信息 / 字段定义 / 高级 JSON 三个页签。
@@ -122,7 +127,7 @@
                 必填、存储类型、权限点都改不到 —— 用户只能在 JSON tab 里手改。
             -->
             <MetadataEditor v-if="metadataDialogVisible" v-model="metadataText" :code="resource" code-locked
-                @invalid="metadataInvalid = $event" />
+                ref="pageEditor" :open-assistant="openAssistant" @invalid="metadataInvalid = $event" />
             <template #footer>
                 <el-button @click="metadataDialogVisible = false">{{ t('cancel') }}</el-button>
                 <el-button type="primary" :loading="metadataSaving" @click="saveMetadata">{{ t('save') }}</el-button>
@@ -173,7 +178,10 @@
 import { Refresh, Search, Setting } from '@element-plus/icons-vue'
 import { MENUS_CHANGED_EVENT } from '@zjarlin/navigation/events'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { HOST_PAGE_AGENT } from '@zjarlin/ui-ports/shared/page-agent.ts'
+import { metadataContext, metadataParameters, metadataPrompt } from './metadata-assistant.mjs'
 import { useI18n } from 'vue-i18n'
 import type { MetadataField, RuntimeSplitOption } from '../shared/index.ts'
 import MetadataEditor from './MetadataEditor.vue'
@@ -187,7 +195,7 @@ import { requireRequestClient } from './transport.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     resource: string
     metadataEditable?: boolean
     /** 整列摘掉（表格 / 表单 / 查询都不渲染）。用于页面明确不要的列。 */
@@ -200,7 +208,7 @@ const props = defineProps<{
     tree?: boolean
     treeParentKey?: string
     defaultExpandAll?: boolean
-    /** 树表一次取多少行（默认仍是 10；树形/登记页通常传 1000）。 */
+    /** 树表一次取多少行（默认仍是 10；树形页通常传 1000）。 */
     pageSize?: number
     /**
      * 页面级动态条件（例如用户页左树选中的 `{ deptId }`）。
@@ -214,7 +222,7 @@ const props = defineProps<{
      * 页面自带新增/修改表单时用（例如租户页），不必为了这一位再写一条迁移。
      */
     actions?: Record<string, boolean>
-}>()
+}>(), { metadataEditable: true })
 const { t } = useI18n({ useScope: 'local', messages })
 const state = reactive(initialState())
 const form = ref<Row>({})
@@ -237,7 +245,9 @@ const service = useRuntimeCrudService()
 const controller = createController(service, state, {
     failed: t('failed'), invalid: t('invalid'), denied: t('denied'), missingId: t('missingId')
 }, { pageSize: props.pageSize, initialExtra: () => props.filter ?? {} })
-const metadataEditable = computed(() => props.metadataEditable === true && state.metadata?.metadataEditable !== false)
+// 服务端 `metadata` 已经把「元数据资源存在且当前用户可读可改」算成一位；
+// 页面显式传 `false` 仍能整体关掉（`MetaTable` 就是这么做的）。
+const metadataEditable = computed(() => props.metadataEditable !== false && state.metadata?.metadataEditable === true)
 
 /**
  * 测试发送：只有元数据声明了 `option.testSend` 的资源才追加按钮。
@@ -288,6 +298,45 @@ const definitionDraft = ref<string | null>(null)
 const definitionInvalid = ref(false)
 /** 当前页是不是「元数据管理」自己（`runtime_resource` 的登记表）。 */
 const isRuntimeRegistry = computed(() => props.resource === 'runtime_resource')
+const pageEditor = shallowRef<InstanceType<typeof MetadataEditor>>()
+const rowEditor = shallowRef<InstanceType<typeof MetadataEditor>>()
+const editor = computed(() => rowEditor.value ?? pageEditor.value)
+const canFill = computed(() => {
+    const permissions = state.metadata?.permissions
+    if (!permissions?.read || state.metadata?.code !== props.resource) return false
+    if (!rowEditor.value) return metadataEditable.value
+    return isRuntimeRegistry.value && (rowEditor.value.creating ? permissions.create : permissions.update)
+})
+// 由顶栏发起的请求会打开编辑器，打开时不切换会话。关闭后旧请求、历史与草稿一起失效。
+const session = ref(0)
+watch(metadataDialogVisible, visible => { if (!visible) session.value++ }, { flush: 'sync' })
+let requestedSnapshot: string | undefined
+const openAssistant = useService(HOST_PAGE_AGENT, { optional: true })?.usePageAgent({
+    id: () => rowEditor.value
+        ? `registry:${rowEditor.value.creating ? 'new' : form.value.code}`
+        : `metadata:${props.resource}:${session.value}`,
+    enabled: () => canFill.value,
+    panelTarget: () => editor.value?.panelTarget ?? null,
+    prompt: () => metadataPrompt,
+    getContext() {
+        requestedSnapshot = editor.value?.snapshot()
+        return editor.value?.context() ?? (state.metadata && metadataContext(state.metadata))
+    },
+    tools: [{
+        name: 'fill_metadata', description: '按资源编码和字段标识填写当前元数据草稿，不保存。',
+        parameters: metadataParameters,
+        async execute(args, signal) {
+            signal.throwIfAborted()
+            if (!canFill.value || metadataLoading.value || metadataSaving.value) throw new Error(t('denied'))
+            if (requestedSnapshot !== editor.value?.snapshot()) throw new Error(t('aiStale'))
+            if (!editor.value) await openMetadataEditor(signal)
+            signal.throwIfAborted()
+            const target = editor.value
+            if (!target || !canFill.value || metadataSaving.value) throw new Error(t('aiStale'))
+            return target.fillDraft(args)
+        }
+    }]
+})
 
 /**
  * 左树右表的布局声明：`option.split`。
@@ -559,6 +608,7 @@ watch(form, (value) => {
     }
 })
 watch(() => props.resource, (code) => {
+    metadataDialogVisible.value = false
     form.value = {}
     clearDefinitionDraft()
     treeRows.value = []
@@ -754,12 +804,15 @@ function selectTreeNode(row: TreeNode | null) {
     void controller.setBase(row === null ? {} : { [current.filterProp]: row[current.valueProp] })
 }
 
-async function openMetadataEditor() {
+async function openMetadataEditor(signal?: AbortSignal) {
+    if (!metadataEditable.value || metadataLoading.value || metadataDialogVisible.value) return
+    const resource = props.resource
     metadataLoading.value = true
     metadataError.value = ''
     try {
-        const row = await service.definition(props.resource)
-        if (row?.code !== props.resource || typeof row.definition !== 'string') {
+        const row = await service.definition(resource)
+        if (resource !== props.resource || signal?.aborted || !metadataEditable.value || rowEditor.value) return
+        if (row?.code !== resource || typeof row.definition !== 'string') {
             throw new Error(t('metadataMissing'))
         }
         const parsed = parseDefinition(row.definition)
@@ -769,7 +822,9 @@ async function openMetadataEditor() {
         metadataText.value = row.definition
         metadataInvalid.value = false
         metadataDialogVisible.value = true
+        await nextTick()
     } catch (error) {
+        if (signal) throw error
         ElMessage.error(error instanceof Error ? error.message : t('failed'))
     } finally {
         metadataLoading.value = false
@@ -831,13 +886,6 @@ defineExpose({ reload: () => controller.load() })
     margin-bottom: 8px;
 }
 .runtime-crud__toolbar > .el-button { margin-inline-start: auto; }
-.runtime-crud__toolbar-extra {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-inline-start: auto;
-}
-
 .runtime-crud__metadata-form {
     margin-bottom: 12px;
 }

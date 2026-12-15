@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
-import { failureEnvelope, LegacyHttpApplication, successEnvelope } from '@zjarlin/system-api/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * `/iot/driver/{decode,encode}-preview`：驱动面板的两条报文预览。
@@ -24,7 +26,6 @@ import { DriverController } from '../backend/controller/driver-controller.ts'
  * 这里用同一份请求体在两条前缀上比对响应，任何「只修了一边」都会立刻红。
  */
 
-const API_PREFIX = '/admin-api'
 const DRIVER_KEY = '/iot/driver'
 const BODY_SHAPE_ERROR = '请求体缺失、格式错误或 Content-Type 不受支持'
 
@@ -58,53 +59,38 @@ const OUTBOUND_CONFIG = {
 }
 
 /**
- * 真实宿主装配：路由 + 请求上下文 + 信封。
+ * 官方 Elysia 插件 + 请求上下文。
  *
  * `DriverController` 只把连接端口存进字段；预览处理器不读它（目录读取只在
  * `/list`、`/match`、`/test` 上发生），所以传空对象即可，不建数据库。
  */
-function application(): LegacyHttpApplication {
-  const controller = new DriverController({} as never)
-  return new LegacyHttpApplication({
-    apiPrefix: API_PREFIX,
-    contexts: {
-      validate: () => undefined,
-      authenticated: async () => ({
-        principal: principal({ userId: 1, tenantId: '2002' }),
-        visitTenantId: '2002',
-        accessToken: null,
-      }),
-      anonymous: () => ({ principal: null, visitTenantId: null, accessToken: null }),
-    },
-    modules: [controller.routeApp],
-  })
+function driverApp(): AnyElysia {
+  return new DriverController({} as never).routeApp
 }
 
-interface Envelope {
-  readonly status: number
-  readonly body: Record<string, unknown>
-  readonly text: string
-}
+const authenticated = (): HttpContext => ({
+  principal: principal({ userId: 1, tenantId: '2002' }),
+  visitTenantId: '2002',
+  accessToken: null,
+})
 
 async function post(
   path: string,
   body: unknown,
   contentType: string | null = 'application/json',
-): Promise<Envelope> {
-  const text = typeof body === 'string' ? body : JSON.stringify(body)
-  const headers = contentType === null ? {} : { 'content-type': contentType }
-  const response = await application().handleRequest(new Request(
-    `http://host.test${API_PREFIX}${path}`,
-    { method: 'POST', headers, body: text },
-  ))
-  const responseText = await response.text()
-  const parsed: unknown = responseText === '' ? {} : JSON.parse(responseText)
-  return { status: response.status, body: parsed as Record<string, unknown>, text: responseText }
+): Promise<unknown> {
+  return await callRoute(driverApp(), {
+    method: 'POST',
+    path,
+    context: authenticated(),
+    contentType,
+    ...(typeof body === 'string' ? { rawBody: body } : { body }),
+  })
 }
 
 describe('真实路由：/iot/driver 的两条预览端点', () => {
   test('端点受保护、JSON 走文本通道，标题与分栏进接口库', () => {
-    const routes = new DriverController({} as never).routeApp.routes
+    const routes = routeSpecsOf(driverApp())
     for (const tail of ['decode-preview', 'encode-preview']) {
       const route = routes.find((item) => item.method === 'POST' && item.path === `${DRIVER_KEY}/${tail}`)
       expect(route).toBeDefined()
@@ -117,7 +103,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
   })
 
   test('解码：通用 JSON 映射解出一条属性事件', async () => {
-    const response = await post(`${DRIVER_KEY}/decode-preview`, {
+    const events = await post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: null,
       channel: 'telemetry/device-1',
       payload: JSON.stringify({
@@ -128,10 +114,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       config: GENERIC_CONFIG,
       context: null,
       attributes: {},
-    })
-    expect(response.status).toBe(200)
-    expect(response.body.code).toBe(0)
-    const events = response.body.data as readonly Record<string, unknown>[]
+    }) as readonly Record<string, unknown>[]
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({
       eventType: 'PROPERTY_REPORTED',
@@ -143,16 +126,14 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
   })
 
   test('编码：模板渲染频道与载荷，qos 保留原文', async () => {
-    const response = await post(`${DRIVER_KEY}/encode-preview`, {
+    const preview = await post(`${DRIVER_KEY}/encode-preview`, {
       capabilityKey: null,
       thingIdentifier: 'pump',
       parameters: { speed: 50 },
       sourceNodeKey: 'meter-1',
       config: OUTBOUND_CONFIG,
       attributes: { deviceKey: 'dev-9', echo: 'ok' },
-    })
-    expect(response.body.code).toBe(0)
-    const preview = response.body.data as Record<string, unknown>
+    }) as Record<string, unknown>
     expect(preview.channel).toBe('/dev-9/command')
     expect(preview.payloadEncoding).toBe('TEXT')
     expect(preview.attributes).toEqual({ qos: '1' })
@@ -164,20 +145,20 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
     })
   })
 
-  test('专有能力不存在、不支持方向与缺少网关属性返回原业务错误', async () => {
+  test('专有能力不存在、不支持方向与缺少网关属性返回平台校验错误', async () => {
     const base = {
       channel: 'c', payload: '{}', config: GENERIC_CONFIG, attributes: {},
     }
-    expect((await post(`${DRIVER_KEY}/decode-preview`, { ...base, capabilityKey: 'NOPE' })).body)
-      .toEqual({ ...failureEnvelope(400, '专有编解码能力不存在: NOPE') })
-    expect((await post(`${DRIVER_KEY}/decode-preview`, {
+    await expect(post(`${DRIVER_KEY}/decode-preview`, { ...base, capabilityKey: 'NOPE' }))
+      .rejects.toMatchObject({ kind: 'validation', status: 400, message: '专有编解码能力不存在: NOPE' })
+    await expect(post(`${DRIVER_KEY}/decode-preview`, {
       ...base, capabilityKey: 'SIXIN_WG_DIANLI',
-    })).body).toEqual({ ...failureEnvelope(400, '专有编解码能力不支持解码: SIXIN_WG_DIANLI') })
-    const missingGateway = await post(`${DRIVER_KEY}/encode-preview`, {
-      config: {}, parameters: {}, thingIdentifier: 't', capabilityKey: 'XUNRAO_WG1_KK',
+    })).rejects.toMatchObject({
+      kind: 'validation', status: 400, message: '专有编解码能力不支持解码: SIXIN_WG_DIANLI',
     })
-    expect(missingGateway.status).toBe(200)
-    expect(missingGateway.body).toEqual({ ...failureEnvelope(400, '讯饶命令缺少 gatewayDeviceKey') })
+    await expect(post(`${DRIVER_KEY}/encode-preview`, {
+      config: {}, parameters: {}, thingIdentifier: 't', capabilityKey: 'XUNRAO_WG1_KK',
+    })).rejects.toMatchObject({ kind: 'validation', status: 400, message: '讯饶命令缺少 gatewayDeviceKey' })
   })
 
   test('通用映射配置缺 mappings 且没有单属性模式时是 400，不返回「解析正常、0 条」', async () => {
@@ -186,15 +167,14 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
      * 抛 `IllegalArgumentException` → 业务 400。若这里静默返回空数组，面板会显示
      * 「预览成功」而现场永远收不到数据。
      */
-    const incomplete = await post(`${DRIVER_KEY}/decode-preview`, {
+    await expect(post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: null,
       channel: 'c',
       payload: '{"points":[]}',
       payloadEncoding: 'TEXT',
       config: { recordsPath: '$.points[*]', sourcePath: '$.address', sourceNumberPattern: '\\D*(\\d+)' },
       attributes: {},
-    })
-    expect(incomplete.body).toEqual({ ...failureEnvelope(400, '物模型接入配置缺少 mappings') })
+    })).rejects.toMatchObject({ kind: 'validation', status: 400, message: '物模型接入配置缺少 mappings' })
   })
 
   test('请求体形状：缺字段、错误 Content-Type、空体与非对象顶层都是同一句 400', async () => {
@@ -210,21 +190,19 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       ['{bad', 'application/json'],
     ]
     for (const [body, contentType] of cases) {
-      expect((await post(`${DRIVER_KEY}/decode-preview`, body, contentType)).body)
-        .toEqual({ ...failureEnvelope(400, BODY_SHAPE_ERROR) })
+      await expect(post(`${DRIVER_KEY}/decode-preview`, body, contentType))
+        .rejects.toMatchObject({ kind: 'validation', status: 400, message: BODY_SHAPE_ERROR })
     }
   })
   test('S7：空对象是空事件列表，数组是业务 400', async () => {
     const empty = await post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: 'S7', channel: 'c', payload: '{}', config: {}, attributes: {},
     })
-    expect(empty.body.code).toBe(0)
-    expect(empty.body.data).toEqual([])
+    expect(empty).toEqual([])
 
-    const array = await post(`${DRIVER_KEY}/decode-preview`, {
+    await expect(post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: 'S7', channel: 'c', payload: '[]', config: {}, attributes: {},
-    })
-    expect(array.body).toEqual({ ...failureEnvelope(400, 'S7 轮询结果必须是标识到值的对象') })
+    })).rejects.toMatchObject({ kind: 'validation', status: 400, message: 'S7 轮询结果必须是标识到值的对象' })
 
     const reported = await post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: 'S7',
@@ -233,7 +211,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       config: {},
       attributes: { sourceNodeKey: 'plc-1' },
     })
-    expect(reported.body.data).toEqual([
+    expect(reported).toEqual([
       {
         eventType: 'PROPERTY_REPORTED', sourceNodeKey: 'plc-1', thingIdentifier: 'temperature',
         value: 12.5, occurredAtEpochMillis: expect.any(Number), attributes: {},
@@ -246,10 +224,9 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
   })
 
   test('Modbus：空载荷是业务 400，合法寄存器帧解出一条属性', async () => {
-    const empty = await post(`${DRIVER_KEY}/decode-preview`, {
+    await expect(post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: 'MODBUS_TCP', channel: 'c', payload: '', config: {}, attributes: {},
-    })
-    expect(empty.body).toEqual({ ...failureEnvelope(400, 'Modbus TCP 响应长度不足') })
+    })).rejects.toMatchObject({ kind: 'validation', status: 400, message: 'Modbus TCP 响应长度不足' })
 
     const sample = await post(`${DRIVER_KEY}/decode-preview`, {
       capabilityKey: 'MODBUS_TCP',
@@ -259,8 +236,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       config: {},
       attributes: { sourceNodeKey: 'meter-1' },
     })
-    expect(sample.body.code).toBe(0)
-    expect(sample.body.data).toEqual([{
+    expect(sample).toEqual([{
       eventType: 'PROPERTY_REPORTED',
       sourceNodeKey: 'meter-1',
       thingIdentifier: 'register_0',
@@ -280,7 +256,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       context: { identifierPrefix: 'ctx_', address: 9, unitId: 7, byteOrder: 'ABCD' },
       attributes: { sourceNodeKey: 'meter-1' },
     })
-    expect(contextual.body.data).toEqual([{
+    expect(contextual).toEqual([{
       eventType: 'PROPERTY_REPORTED',
       sourceNodeKey: 'meter-1',
       thingIdentifier: 'ctx_9',
@@ -298,8 +274,7 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       config: { outbound: { channelTemplate: '/c', payloadTemplate: '{parameters}' } },
       attributes: {},
     })
-    expect(response.body.code).toBe(0)
-    expect((response.body.data as Record<string, unknown>).payload).toBe('null')
+    expect((response as Record<string, unknown>).payload).toBe('null')
   })
 
   test('qos：2.9999999999999999999 按 Jackson double 规范化成 3', async () => {
@@ -309,20 +284,18 @@ describe('真实路由：/iot/driver 的两条预览端点', () => {
       '"qos":2.9999999999999999999}},"attributes":{}}',
     ].join('')
     const response = await post(`${DRIVER_KEY}/encode-preview`, text)
-    expect(response.body.code).toBe(0)
-    expect((response.body.data as Record<string, unknown>).attributes).toEqual({ qos: '3' })
+    expect((response as Record<string, unknown>).attributes).toEqual({ qos: '3' })
   })
 
   test('S7 / MODBUS_TCP 的编码方向仍未迁移：保留 500 迁移缺口，不伪装成 400', async () => {
     for (const capabilityKey of ['S7', 'MODBUS_TCP'] as const) {
-      const response = await post(`${DRIVER_KEY}/encode-preview`, {
+      await expect(post(`${DRIVER_KEY}/encode-preview`, {
         capabilityKey,
         thingIdentifier: 't',
         parameters: {},
         config: {},
         attributes: {},
-      })
-      expect(response.body).toEqual({ ...failureEnvelope(500, '服务器内部错误') })
+      })).rejects.toMatchObject({ status: 500, message: '服务器内部错误' })
     }
   })
 

@@ -1,7 +1,7 @@
 // `catalog.mjs` 的回归测试。
 //
 // 为什么这层测试必须存在：这个脚本的每一条判据都是**实测出来的反直觉行为**，
-// 而不是从文档抄来的。bun 1.4.2 的 catalog 有三条不出现在文档里的性质：
+// 而不是从文档抄来的。bun 1.4.5 的 catalog 有三条不出现在文档里的性质：
 //
 //   1. 只在**工作区根**的 `package.json` 生效，子工作区自带 catalog 直接报
 //      `error: vue@catalog: is not in the catalog`；
@@ -20,7 +20,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { catalogOf, check, emit, resolvedOf, rewrite, workspaceRootOf } from '../catalog.mjs'
+import { catalogOf, check, emit, matchesWorkspacePattern, resolvedOf, rewrite, workspaceRootOf, workspacePatternsOf } from '../catalog.mjs'
 
 /**
  * 造一个最小工作区。
@@ -31,7 +31,10 @@ import { catalogOf, check, emit, resolvedOf, rewrite, workspaceRootOf } from '..
  */
 function workspace({ root = {}, resolved = {}, manifests = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'catalog-'))
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture', private: true, ...root }, null, 2))
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ name: 'fixture', private: true, workspaces: ['packages/*', 'packages/*/*'], ...root }, null, 2)
+  )
   writeFileSync(join(dir, 'bun.lock'), lockOf(resolved))
   writeFileSync(join(dir, 'bunfig.toml'), '')
   for (const [rel, manifest] of Object.entries(manifests)) {
@@ -77,6 +80,30 @@ test('workspaceRootOf 取最外层，且不被 submodule 的 gitfile 截断', ()
   assert.equal(workspaceRootOf(inner), outer)
 })
 
+test('workspaceRootOf 忽略父目录里没有真实 workspace 目录的 package.json', () => {
+  const upper = workspace({ root: { workspaces: ['ui'] } })
+  const lower = join(upper, 'nested')
+  mkdirSync(lower, { recursive: true })
+  writeFileSync(join(lower, 'package.json'), JSON.stringify({ name: 'nested', workspaces: ['packages/*'] }, null, 2))
+  writeFileSync(join(lower, 'bun.lock'), lockOf({}))
+  mkdirSync(join(lower, 'packages', 'a'), { recursive: true })
+  writeFileSync(join(lower, 'packages', 'a', 'package.json'), JSON.stringify(pkg({}), null, 2))
+  // 上层的 `ui/` 并不存在，`/` 与 `/tmp` 里也可能有人留下同类清单 —— 只有
+  // 「workspaces 模式真的落在目录里」的那一层才是工作区根。
+  assert.equal(workspaceRootOf(join(lower, 'packages', 'a')), lower)
+})
+
+test('workspacePatternsOf 与 matchesWorkspacePattern 认否定模式', () => {
+  const root = workspace({ root: { workspaces: ['ui', 'studio/packages/*/*/*', '!studio/packages/common/infra-ui/element-picker'] } })
+  const { include, exclude } = workspacePatternsOf(root)
+  assert.deepEqual(include, ['ui', 'studio/packages/*/*/*'])
+  assert.deepEqual(exclude, ['studio/packages/common/infra-ui/element-picker'])
+  assert.equal(matchesWorkspacePattern('studio/packages/biz/iot/iot-device', 'studio/packages/*/*/*'), true)
+  assert.equal(matchesWorkspacePattern('studio/packages/common/infra-ui/element-picker', 'studio/packages/*/*/*'), true)
+  assert.equal(matchesWorkspacePattern('studio/packages/common/infra-ui/element-picker', exclude[0]), true)
+  assert.equal(matchesWorkspacePattern('studio/packages/biz/iot/iot-device', exclude[0]), false)
+})
+
 test('catalogOf 只认工作区根的 package.json，且 catalog 与 catalogs.peer 分开', () => {
   const root = workspace({ root: { catalog: { vue: '3.5.12' }, catalogs: { peer: { vue: '^3.5.0' } } } })
   const { catalog, peer } = catalogOf(root)
@@ -116,6 +143,7 @@ test('仓库内包写 catalog: → problem，写 workspace:* → 通过', () => 
   const root = workspace({
     root: { catalog: { '@zjarlin/http': 'workspace:*' } },
     manifests: {
+      'http/package.json': { name: '@zjarlin/http', version: '0.1.0', dependencies: {} },
       'a/package.json': pkg({ '@zjarlin/http': 'catalog:' }),
       'b/package.json': pkg({ '@zjarlin/http': 'workspace:*' })
     }
@@ -126,6 +154,41 @@ test('仓库内包写 catalog: → problem，写 workspace:* → 通过', () => 
   // 判据是「必须 workspace:*」，而不是「catalog 里有这个条目就行」：
   // feature-package-check/boundaries.mjs 对 `@zjarlin/*` 的 peer 硬断言 workspace:*。
   assert.match(problems[0], /workspace:\*/)
+})
+
+test('workspaces 排除的独立发布包按外部包处理：可进 catalog，且不改它的清单', () => {
+  const root = workspace({
+    root: {
+      workspaces: ['packages/*', '!packages/excluded'],
+      catalog: { '@zjarlin/picker': '0.2.0' },
+      catalogs: { peer: { '@zjarlin/picker': '^0.2.0' } }
+    },
+    resolved: { '@zjarlin/picker': '0.2.0' },
+    manifests: {
+      // 独立发布包：被 workspaces 排除，peer 必须保持真 semver，不能被改写成 catalog:peer。
+      'excluded/package.json': { name: '@zjarlin/picker', version: '0.2.0', peerDependencies: { vue: '^3.5.0' } },
+      // 真正的仓库内包：不存在于 workspaces 排除名单里，必须写 workspace:*。
+      'internal/package.json': { name: '@zjarlin/internal', version: '0.1.0', dependencies: {} },
+      'a/package.json': pkg({ '@zjarlin/picker': '^0.2.0', '@zjarlin/internal': 'workspace:*' }),
+      'b/package.json': { name: 'b', version: '0.0.0', peerDependencies: { '@zjarlin/picker': '^0.2.0' } }
+    }
+  })
+  const result = check(root)
+  assert.equal(result.stats.manifests, 3)
+  assert.equal(result.problems.length, 0)
+  assert.equal(result.warnings.length, 2)
+
+  const candidate = emit(root)
+  assert.equal(candidate.catalog['@zjarlin/picker'], '0.2.0')
+  assert.equal(candidate.catalogs.peer['@zjarlin/picker'], '^0.2.0')
+  assert.equal(candidate.catalog['@zjarlin/internal'], undefined)
+
+  const plan = rewrite(root)
+  assert.deepEqual(
+    plan.changes.map((change) => `${change.manifest} ${change.field} ${change.name} -> ${change.to}`).sort(),
+    ['packages/a/package.json dependencies @zjarlin/picker -> catalog:', 'packages/b/package.json peerDependencies @zjarlin/picker -> catalog:peer']
+  )
+  assert.equal(plan.changes.some((change) => change.manifest === 'packages/excluded/package.json'), false)
 })
 
 test('字面量等于 catalog → 0 problem；等于锁解析版本 → warning；都不等 → problem', () => {
@@ -216,6 +279,7 @@ test('emit：仓库内包**不**进 catalog（门禁只认字面量 workspace:*�
   const root = workspace({
     resolved: {},
     manifests: {
+      'http/package.json': { name: '@zjarlin/http', version: '0.1.0', dependencies: {} },
       'a/package.json': pkg({ '@zjarlin/http': 'workspace:*' }),
       'b/package.json': pkg({ '@zjarlin/http': 'workspace:*' })
     }
@@ -348,6 +412,7 @@ test('rewrite：只改能确定等价的写法，仓库内包与 catalog 缺失�
     root: { catalog: { vue: '3.5.12' }, catalogs: { peer: { vue: '^3.5.0' } } },
     resolved: { vue: '3.5.12', lodash: '4.17.21' },
     manifests: {
+      'http/package.json': { name: '@zjarlin/http', version: '0.1.0', dependencies: {} },
       a: {
         name: 'a',
         dependencies: { vue: '3.5.12', lodash: '^4.17.21', '@zjarlin/http': 'workspace:*' },

@@ -391,6 +391,74 @@ export function setOptionalText(target, key, value) {
   return target
 }
 
+/**
+ * 一个权限点的**缺省值**：`<资源编码>:<动作>`。
+ *
+ * 与后端 `placeholderPermissionsOf()` 同一口径（编码还没填时只给动作名，与表单此前的
+ * placeholder 一致）。勾选权限点时写它，取消时不写。
+ *
+ * @param {unknown} code 资源编码
+ * @param {string} key 操作键（`read` / `create` / `update` / `delete`）
+ * @returns {string}
+ */
+export function permissionPointOf(code, key) {
+  const prefix = textOf(code).trim()
+  return prefix === '' ? key : `${prefix}:${key}`
+}
+
+/**
+ * 这一项权限点是否「提供」：非空串才算。
+ *
+ * 与后端 `allowed()` 的第一句同一判据：空串表示**这个操作不存在**，连 `*:*` 与
+ * `super_admin` 都不放行 —— 勾选框的方向必须与它一致，不能把「有键」当「可用」。
+ *
+ * @param {unknown} permissions
+ * @param {string} key
+ * @returns {boolean}
+ */
+export function permissionEnabledOf(permissions, key) {
+  return isPlainObject(permissions) && textOf(permissions[key]).trim() !== ''
+}
+
+/**
+ * 勾选 / 取消一个权限点。
+ *
+ * - 勾选：优先恢复 `previous`（取消前那条值），其次保留字段上已有的值，最后才写缺省
+ *   {@link permissionPointOf}；
+ * - 取消：写空串，不删键 —— 四个键是固定词表，空串明确表达「不提供该操作」；
+ *   也避开「打开登记、点了取消、再保存」把原文里显式的 `""` 变成缺键。
+ *
+ * 为什么要有 `previous`：权限点是**按值匹配**的。`system_login_log` 的 `read` 在线上是
+ * 路由权限 `GET:/system/login-log/**`，误点两次勾选框不能把它换成本地拼出来的
+ * `system_login_log:read` —— 那是静默改权限，保存后只在角色的授权行里对不上。
+ *
+ * @param {unknown} permissions
+ * @param {string} key
+ * @param {boolean} enabled
+ * @param {unknown} code 资源编码（拼缺省权限点用）
+ * @param {unknown} [previous] 取消勾选前的权限点
+ * @returns {Record<string, unknown>} 同一个 `permissions` 对象（就地写回）
+ */
+export function setPermissionEnabled(permissions, key, enabled, code, previous = '') {
+  const target = isPlainObject(permissions) ? permissions : {}
+  if (!enabled) {
+    target[key] = ''
+    return target
+  }
+  const restored = textOf(previous).trim()
+  if (restored !== '') {
+    target[key] = previous
+    return target
+  }
+  // 已经有值时只「保留」，绝不改写：登记里的权限点是角色按值授权的凭据，
+  // 例如 `GET:/system/login-log/**` 不能因为一次勾选就被换成本地拼出来的缺省值。
+  if (textOf(target[key]).trim() !== '') {
+    return target
+  }
+  target[key] = permissionPointOf(code, key)
+  return target
+}
+
 /** 数字键写回：`null` / `undefined` / 空串删除该键。 */
 export function setOptionalNumber(target, key, value) {
   if (value === null || value === undefined || value === '') {

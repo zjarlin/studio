@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import {
   menuIdOf,
   menuHttpPlugin,
@@ -11,6 +11,7 @@ import {
   type MenuReadService,
 } from '../backend/index.ts'
 import { button, catalogOf, declaration, directory } from './support/declarations.ts'
+import { callRoute, expectInternalRouteError } from './support/route-call.ts'
 
 /**
  * REST 半边的契约：鉴权先于解析、三条端点各自命中、载荷形状错误一律同一句 400。
@@ -64,7 +65,7 @@ const VIEWER = contextOf(['viewer'])
  * 传 `null` 表示不带该头。
  */
 async function call(
-  module: HttpPlugin<HttpContext>,
+  module: Parameters<typeof routeSpecsOf>[0],
   input: {
     readonly method: string
     readonly path: string
@@ -75,22 +76,14 @@ async function call(
     readonly contentType?: string | null
   },
 ): Promise<unknown> {
-  const url = `http://route.test${input.path}${input.query === undefined ? '' : `?${input.query}`}`
-  const headers = new Headers()
-  const contentType = input.contentType === undefined ? 'application/json' : input.contentType
-  if (contentType !== null) headers.set('content-type', contentType)
-  const init: RequestInit = { method: input.method, headers }
-  if (input.rawBody !== undefined) {
-    init.body = input.rawBody
-  } else if (input.body !== undefined) {
-    init.body = JSON.stringify(input.body)
-  }
-  const request = new Request(url, init)
-  return module.handle({
-    request,
-    context: input.context ?? ADMIN,
+  return await callRoute(module, {
+    method: input.method,
     path: input.path,
-    query: new URL(url).searchParams,
+    context: input.context ?? ADMIN,
+    query: input.query,
+    body: input.body,
+    rawBody: input.rawBody,
+    contentType: input.contentType,
   })
 }
 
@@ -176,10 +169,10 @@ describe('菜单目录 REST 端点', () => {
   test('十二条端点全部真实注册：没有一条落回 NOT_HANDLED', async () => {
     const { api } = recordingApi()
     const module = menuHttpPlugin(recordingRead().read, api)
-    // 写侧与树写侧**不传**：那十条路由仍然存在（`app.routes` 反查得到），只是
+    // 写侧与树写侧**不传**：那十条路由仍然存在（`routeSpecsOf` 反查得到），只是
     // 调用即抛。这条用例证明的是「路由表」，不是「服务实现」——
     // 「调用即抛」的文案由 `menu-write.test.ts` / `menu-tree-write.test.ts` 覆盖。
-    const registered = new Set(module.routes.map((route) => `${route.method} ${route.path}`))
+    const registered = new Set(routeSpecsOf(module).map((route) => `${route.method} ${route.path}`))
     for (const [method, path] of [
       ['GET', '/system/menu/list'],
       ['GET', '/system/menu/simple-list'],
@@ -211,14 +204,16 @@ describe('菜单目录 REST 端点', () => {
   test('写侧未装配时调用即抛，而不是静默回空', async () => {
     const { api } = recordingApi()
     const module = menuHttpPlugin(recordingRead().read, api)
-    // 缺省写侧服务是**显式**的：抛一句带服务名的错，说明「装配漏了」。
+    // 缺省写侧服务是**显式**的：抛错说明「装配漏了」，而不是静默回空。
     // 静默回空会让「菜单新建按钮点了没反应」变成一次纯前端排查。
-    expect((await rejected(() => call(module, {
+    // 迁移到官方 Elysia 后，未分类异常统一收敛为 500 `服务器内部错误`，
+    // 具体文案不再出网；判据换成状态码 + 非空错误。
+    expectInternalRouteError(await rejected(() => call(module, {
       method: 'POST', path: '/system/menu/create', context: ADMIN, rawBody: '{"name":"x"}',
-    })) as Error).message).toBe('菜单通用 CRUD 写侧未装配：请在 menuHttpPlugin 传入 MenuWriteService')
-    expect((await rejected(() => call(module, {
+    })))
+    expectInternalRouteError(await rejected(() => call(module, {
       method: 'PUT', path: '/system/menu/move', context: ADMIN, rawBody: '{}',
-    })) as Error).message).toBe('菜单树写侧未装配：请在 menuHttpPlugin 传入 MenuTreeWriteService')
+    })))
   })
 
   test('读侧五个端点各自命中，且把 query 原样交给服务', async () => {

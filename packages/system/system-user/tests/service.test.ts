@@ -410,6 +410,43 @@ describe('菜单目录物化', () => {
     expect((await readMenu(db, 17))?.parentId).toBeNull()
   })
 
+  test('种子目录在任意层级都按完整 URL 认领；页面绝对路由仍挂在目录下', async () => {
+    const { db, service } = await harness()
+    // 平台种子：物联网 5000 在根级，告警中心 5028 是它的子目录，告警记录 5029 在 5028 下。
+    // 三行都没有元数据行，模拟「全新库首次登录同步」。
+    await insertMenu(db, { id: 5000, name: '物联网', type: 1, path: '/iot', component: '' })
+    await insertMenu(db, {
+      id: 5028, name: '告警中心', type: 1, parentId: 5000, path: '/iot/alert-center', component: '',
+    })
+    await insertMenu(db, {
+      id: 5029, name: '告警记录', type: 2, parentId: 5028,
+      path: '/iot/alert/record', component: 'iot/alert/record/index',
+    })
+
+    const iot = directory('directory:/iot', '物联网', '/iot', null)
+    const alert = directory('directory:/iot/alert-center', '告警中心', 'alert-center', iot.metaId)
+    const record = declaration({
+      metaId: '@example/items:iot-alert-record',
+      name: '告警记录',
+      component: 'iot/alert/record/index',
+      path: '/iot/alert/record',
+      parentMetaId: alert.metaId,
+    })
+
+    expect(await service.synchronize(catalogOf([iot, alert, record]))).toBe(3)
+    // 不能因为旧行不在根级就新建一条目录：行数仍是种子那三行，编号与父子关系都沿用。
+    expect(await countMenus(db)).toBe(3)
+    expect((await readMenu(db, 5028))?.parentId).toBe(5000)
+    expect((await readMenu(db, 5028))?.name).toBe('告警中心')
+    expect((await readMenu(db, 5029))?.parentId).toBe(5028)
+    expect((await readMenu(db, 5029))?.path).toBe('/iot/alert/record')
+
+    // 第二轮同步必须幂等：不新建目录、不改父级。
+    expect(await service.synchronize(catalogOf([iot, alert, record]))).toBe(3)
+    expect(await countMenus(db)).toBe(3)
+    expect((await readMenu(db, 5028))?.parentId).toBe(5000)
+  })
+
   test('旧「菜单目录」组行（空组件）占着声明地址时被接管清理，而不是留下两条同址路由', async () => {
     const { db, service } = await harness()
     const infra = directory('directory:/infra', '基础设施', '/infra', null)
@@ -546,7 +583,7 @@ describe('空库首次同步', () => {
       ['scada/published/index'])
     const paths = rows.rows.map((row) => String(row.path))
     // 十行画布页原样保留（它们不是这条声明的页面），声明自己落成一条新行。
-    for (const [,  code] of canvasPages) expect(paths).toContain(`/scada/${code}`)
+    for (const [, , code] of canvasPages) expect(paths).toContain(`/scada/${code}`)
     expect(paths).toContain('published')
     expect(paths).toHaveLength(canvasPages.length + 1)
     const metadata = await readMetadata(db)

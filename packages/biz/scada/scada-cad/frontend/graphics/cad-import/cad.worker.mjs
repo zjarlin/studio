@@ -1,10 +1,15 @@
 import { importDxf, inspectDxf, validateCadFile, CadImportError } from './index.mjs'
+import { buildCadGraphics } from './blocks.mjs'
 import { decodeDxf } from './decode.mjs'
 
 self.onmessage = async ({ data }) => {
   try {
     if (data.kind === 'preview') {
-      self.postMessage({ result: importDxf(data.source, { layers: data.layers }) })
+      self.postMessage({ result: importDxf(data.source, { layers: data.layers, viewport: data.viewport }) })
+      return
+    }
+    if (data.kind === 'graphics') {
+      self.postMessage({ result: buildCadGraphics(data.source, data.options) })
       return
     }
     validateCadFile({ name: data.name, size: data.buffer.byteLength })

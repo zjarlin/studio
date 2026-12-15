@@ -35,7 +35,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   },
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
@@ -44,8 +44,8 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -62,8 +62,8 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@types/bun": "^1.4.2",
-    "typescript": "6.0.3"
+    "@deepseek-ai/cordis": "catalog:",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
   }
 }

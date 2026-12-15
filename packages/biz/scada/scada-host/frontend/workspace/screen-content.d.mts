@@ -4,6 +4,9 @@ import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-ds
 export const ASSET_LIMIT_BYTES: number
 export const INDUSTRIAL_HINT_BYTES: number
 
+export type DrawingContentKind = 'empty' | '2d' | '3d' | 'mixed'
+export function drawingContentKind(drawing: DrawingScene, industrial?: IndustrialScene): DrawingContentKind
+
 export interface ScreenContentWithDrawing {
     [key: string]: unknown
     type?: string
@@ -38,6 +41,12 @@ export function withDrawingContent(
         industrialMapping?: IndustrialMapping | null
     }
 ): ScreenContentWithDrawing
+
+/** 删除画面时从布局里摘掉对它的 `start` / `views` / `navigation.items` 引用。 */
+export function withoutScreenLayout(
+    layout: Record<string, unknown> | undefined,
+    code: string
+): Record<string, unknown>
 
 export function mappingOverride(
     mapping: IndustrialMapping | undefined,

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { checkPermi } from '@zjarlin/ui-ports/host'
+import { ElButton } from 'element-plus'
 import type { NodeDataRequest, SymbolNodeView } from '@zjarlin/canvas-kernel/plugin/types';
 import { computed } from 'vue'
-import { allowsPermission } from './page-widgets.mjs'
+import { allowsPermission, resolveActionButtonType } from './page-widgets.mjs'
 
 // 按钮控件：把配置化的动作/链接上抛，宿主决定执行什么，控件不自行访问网络。
 const props = defineProps<{
@@ -12,6 +13,9 @@ const props = defineProps<{
     editing?: boolean
 }>()
 const emit = defineEmits<{ request: [request: Omit<NodeDataRequest, 'nodeId'>] }>()
+
+/** 视觉类型来自配置（面板可选）；已存画面没有这一项时回落 `primary`，见契约层白名单。 */
+const buttonType = computed(() => resolveActionButtonType(props.config))
 
 /**
  * 权限门控：配了 `permission` 就按宿主的 `checkPermi` 判，没配就一律显示。
@@ -54,27 +58,11 @@ function fire() {
 
 <template>
     <!-- 无权限时整块不渲染：留一个灰按钮在画布上会让人以为「点了会有反应」。 -->
-    <button v-if="permitted" type="button" class="action-button" :disabled="editing === true"
+    <!-- 必须是真 `el-button`：手写 <button> 没有 Element Plus 的主题/焦点/禁用样式，
+         在画布上看起来就像一个没套任何组件库的原生按钮。`type` 是视觉类型，
+         原生元素的 type="button" 语义走 `native-type`，不能混在一起。 -->
+    <ElButton v-if="permitted" :type="buttonType" native-type="button" :disabled="editing === true"
         :style="{ width: String(config.width ?? ''), height: String(config.height ?? '') }" @click="fire">
         {{ String(config.text ?? '按钮') }}
-    </button>
+    </ElButton>
 </template>
-
-<style scoped>
-.action-button {
-    background: var(--scada-widget-active);
-    border: 1px solid var(--scada-widget-button-border);
-    border-radius: 4px;
-    color: var(--scada-widget-text);
-    cursor: pointer;
-    display: inline-block;
-    font-size: 12px;
-    min-width: 56px;
-    padding: 4px 10px;
-}
-
-.action-button:disabled {
-    cursor: default;
-    opacity: 0.85;
-}
-</style>

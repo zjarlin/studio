@@ -991,6 +991,13 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     return `/${prefix.map((part) => slugOf(part, '目录路径（文件夹名）')).join('/')}`
   }
 
+  /** 目录 URL 的上一级：`/iot/alert-center` → `/iot`；没有上一级时返回 undefined。 */
+  const parentPathOf = (value: string): string | undefined => {
+    const normalized = trimSlash(value)
+    const index = normalized.lastIndexOf('/')
+    return index <= 0 ? undefined : normalized.slice(0, index)
+  }
+
   const createDirectory = (name: string, where: string, explicitPath?: string): Draft => {
     // 优先级：显式 `parent` / 目录 `path` > 文件夹位置（约定）> 中文名拼音（兜底）。
     const pinned = explicitPath ?? declaredDirPath(name) ?? folderDirPath(name)
@@ -1039,6 +1046,38 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     dirByPath.set(path, draft)
   }
 
+  // 显式声明为目录的节点先登记自己：它们可能正是别的页面 parentName 的目标，
+  // 不能被下面的「预创建」当成同名的新目录（否则会报「目录声明冲突」）。
+  const explicitDirectories = drafts.filter(
+    (draft) => draft.kind === 'directory' && draft.raw !== null,
+  )
+  for (const draft of explicitDirectories) registerDir(draft)
+  // 目录自己的显式 path（`v-meta="{ directory: true, name: 'X', path: '/Y' }"`）；
+  // 与页面上写的 parent 指向不同 URL 时 pinDirectory 会报冲突，不会静默挑一个。
+  for (const draft of explicitDirectories) {
+    const pinned = draft.explicitPath ?? declaredDirPath(draft.name)
+    if (pinned !== undefined) pinDirectory(draft, pinned)
+  }
+
+  // 再把「URL 来自文件夹位置」与「由页面的 parent 钉住」的目录登记出来。
+  // 目录的父级按 URL 前缀认（见 resolveParent）；如果父目录等到解析阶段才懒创建，
+  // 子目录（实测：种子里的「告警中心」/iot/alert-center）就找不到「物联网」/iot，
+  // 于是又被当成根级目录、侧栏少一层。目录本身仍按需创建，这里只是把登记顺序提前。
+  const explicitDirNames = new Set<string>()
+  for (const draft of drafts) {
+    if (draft.kind === 'action') continue
+    if (draft.parentPath !== undefined && draft.parentName !== undefined) {
+      explicitDirNames.add(draft.parentName)
+    }
+  }
+  const explicitNodeNames = new Set(explicitDirectories.map((draft) => draft.name))
+  for (const name of new Set([...dirFolders.keys(), ...explicitDirNames])) {
+    // 同名的是页面（parentName 指向页面）或已显式声明的目录时，不要另造目录。
+    const candidates = byName.get(name) ?? []
+    if (candidates.some((draft) => draft.kind === 'page') || explicitNodeNames.has(name)) continue
+    createDirectory(name, `目录「${name}」（URL 来源：文件夹位置或页面的 parent）`)
+  }
+
   // 第一遍：人写下 `parent` + 中文名 的目录全部登记，避免被拼音默认值抢先。
   for (const draft of drafts) {
     if (draft.kind === 'action') continue
@@ -1047,16 +1086,6 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     if (path === undefined || name === undefined) continue
     createDirectory(name, draft.where, path)
   }
-  // 显式声明为目录的节点也登记自己。
-  for (const draft of drafts) if (draft.kind === 'directory' && draft.raw !== null) registerDir(draft)
-  // 目录自己的显式 path（`v-meta="{ directory: true, name: 'X', path: '/Y' }"`）；
-  // 与页面上写的 parent 指向不同 URL 时 pinDirectory 会报冲突，不会静默挑一个。
-  for (const draft of drafts) {
-    if (draft.kind !== 'directory' || draft.raw === null) continue
-    const pinned = draft.explicitPath ?? declaredDirPath(draft.name)
-    if (pinned !== undefined) pinDirectory(draft, pinned)
-  }
-
   const resolving = new Set<Draft>()
   const fullPathOf = (draft: Draft): string => resolve(draft).fullPath
 
@@ -1093,6 +1122,15 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
       if (target !== null) return target
       return createDirectory(draft.parentName, draft.where)
     }
+    // 合成目录（只由页面的 `parentName` + `parent` 产生）没有自己的 parentName：
+    // 它的 URL 已经写死在 parent 里，若前缀正好是另一个目录的 URL，就挂到那个目录下。
+    // 侧栏层级与 URL 是两件事 —— `/iot/alert-center` 仍是完整路由，同时可以是
+    // 「物联网」/iot 的子目录；不这样认，同步会把种子里的子目录当成新建的根级目录。
+    if (draft.kind === 'directory' && draft.raw === null && draft.explicitPath !== undefined) {
+      const parentPath = parentPathOf(draft.explicitPath)
+      const parent = parentPath === undefined ? undefined : dirByPath.get(parentPath)
+      if (parent !== undefined) return parent
+    }
     return draft.structural
   }
   function resolve(draft: Draft): Draft {
@@ -1116,21 +1154,25 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
       return draft
     }
     const parentPath = parent === null ? undefined : fullPathOf(parent)
+    // 页面写绝对 path 时，路由不必落在父目录 URL 之下。侧栏层级与路由前缀是两件事：
+    // 种子里的「告警中心」是 `/iot/alert-center`，四个流程页的路由仍是 `/iot/alert/record`
+    // 等独立地址；把页面 URL 强行拼进目录只会改掉已有路由（2026-12-14 实测侧栏还多出
+    // 一个 `/gao-jing-zhong-xin` 的同名目录）。目录自己的 path 仍必须落在父目录之下。
+    let absolutePagePath = false
     if (draft.explicitPath !== undefined) {
       const explicit = draft.explicitPath
       if (parentPath === undefined) {
-        if (raw?.fields.path !== undefined && draft.kind !== 'directory') {
-          // 页面写绝对 path 且没有父级：这就是完整 URL。
-          draft.fullPath = trimSlash(explicit)
-        } else {
-          draft.fullPath = trimSlash(explicit)
-        }
+        // 没有父级时，显式 path 就是完整 URL（页面与顶层目录同一口径）。
+        draft.fullPath = trimSlash(explicit)
       } else {
         const prefix = trimSlash(parentPath)
-        if (explicit !== prefix && !explicit.startsWith(`${prefix}/`)) {
+        const outsideParent = explicit !== prefix && !explicit.startsWith(`${prefix}/`)
+        absolutePagePath = draft.kind === 'page' && outsideParent
+        if (outsideParent && !absolutePagePath) {
           throw new Error(
-            `${draft.where}: 路径 ${explicit} 不在目录 ${prefix} 之下；` +
-              `父级是 ${prefix} 时，path 要么省掉、要么写成 ${prefix}/… 或只写最后一段`,
+            `${draft.where}: 目录路径 ${explicit} 不在父目录 ${prefix} 之下；` +
+              `目录的 path 要么省掉、要么写成 ${prefix}/… 或只写最后一段` +
+              `（页面可以写目录之外的绝对路由，侧栏层级与路由前缀是两件事）`,
           )
         }
         // 目录的显式路径是完整路径，页面写的是完整路径（存量写法），两种都收。
@@ -1146,7 +1188,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
     }
     // 段 = fullPath 去掉父前缀后的剩余部分：显式多段 path（/system/dict/data/:type）不能只留 :type。
     draft.segment =
-      parentPath === undefined
+      parentPath === undefined || absolutePagePath
         ? draft.fullPath.replace(/^\/+/, '')
         : trimSlash(draft.fullPath).slice(trimSlash(parentPath).length + 1)
     if (draft.kind === 'directory') {
@@ -1161,7 +1203,7 @@ function buildMenus(raws: readonly RawNode[], context: CatalogContext): MenuDecl
       draft.path = parentPath === undefined ? draft.fullPath : draft.segment
       draft.metaId = `directory:${draft.fullPath}`
     } else {
-      draft.path = parentPath === undefined ? draft.fullPath : draft.segment
+      draft.path = parentPath === undefined || absolutePagePath ? draft.fullPath : draft.segment
       draft.metaId = pageMetaId(draft, slugOf)
     }
     draft.resolved = true

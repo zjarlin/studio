@@ -1,7 +1,7 @@
 <template>
   <Drawer v-model="visible" :title="title" size="82%">
-    <div v-loading="loading" class="rule-workbench">
-      <div class="rule-workbench__steps">
+    <div v-loading="loading" class="rule-workbench min-h-[520px]">
+      <div class="rule-workbench__steps mb-[20px]">
         <el-steps :active="activeStep" finish-status="success" simple>
           <el-step title="基础信息" />
           <el-step title="触发条件" />
@@ -12,7 +12,7 @@
 
       <el-form ref="formRef" :model="formData" label-position="top" class="rule-form">
         <template v-if="activeStep === 0">
-          <div class="rule-grid rule-grid--2">
+          <div class="rule-grid rule-grid--2 grid gap-[16px] grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
             <el-form-item label="规则名称" prop="name" :rules="[{ required: true, message: '请输入规则名称' }]">
               <el-input v-model="formData.name" maxlength="80" placeholder="请输入规则名称" />
             </el-form-item>
@@ -23,7 +23,7 @@
           <el-form-item label="规则说明">
             <el-input v-model="formData.description" type="textarea" :rows="3" maxlength="500" show-word-limit />
           </el-form-item>
-          <div class="rule-grid rule-grid--2">
+          <div class="rule-grid rule-grid--2 grid gap-[16px] grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
             <el-form-item label="作用产品（不选表示全部）">
               <el-select v-model="selectedProductIds" multiple filterable clearable collapse-tags class="w-full"
                 placeholder="可多选，产品维度按成员设备聚合">
@@ -37,10 +37,10 @@
               </el-select>
             </el-form-item>
           </div>
-          <div v-if="catalog && (catalog.targets ?? []).length === 0" class="rule-muted mb-18px">
+          <div v-if="catalog && (catalog.targets ?? []).length === 0" class="rule-muted mb-18px text-muted text-[12px] leading-[20px]">
             目录未返回作用对象：请确认后端已重启到新版本，且产品/设备已建立图节点；可从 /catalog 的 diagnostics 查看读取错误。
           </div>
-          <div class="rule-grid rule-grid--3">
+          <div class="rule-grid rule-grid--3 grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
             <el-form-item label="根业务对象">
               <el-select v-model="formData.scope.rootFact" class="w-full" @change="handleRootFactChange">
                 <el-option
@@ -57,8 +57,8 @@
                 <el-option label="事件触发" value="EVENT" />
                 <el-option label="手动模拟" value="MANUAL" />
               </el-select>
-              <div class="rule-muted mt-4px">周期复判每 30 秒评估一次；手动模式通过列表页「立即执行」触发。</div>
-              <div v-if="(formData.triggerModes ?? []).includes('BACKFILL')" class="rule-muted mt-4px">
+              <div class="rule-muted mt-4px text-muted text-[12px] leading-[20px]">周期复判每 30 秒评估一次；手动模式通过列表页「立即执行」触发。</div>
+              <div v-if="(formData.triggerModes ?? []).includes('BACKFILL')" class="rule-muted mt-4px text-muted text-[12px] leading-[20px]">
                 历史回放已下线：草稿里的 BACKFILL 不会执行，保存时请改为其它模式。
               </div>
             </el-form-item>
@@ -73,15 +73,14 @@
           :catalog-targets="catalog?.targets ?? []" :selected-targets="formData.scope.targets ?? null" />
         <RuleActionsEditor v-else-if="activeStep === 2" v-model="formData.then"
           :definitions="catalog?.actions ?? []" :template-variables="catalog?.templateVariables ?? []"
-          :fact-variables="visibleFactVariables" :when-type="formData.when.type"
-          :catalog-targets="catalog?.targets ?? []" :selected-device-ids="formData.scope.targets?.deviceIds ?? []" />
+          :fact-variables="visibleFactVariables" :when-type="formData.when.type" />
         <RuleSimulationPanel v-else v-model="simulationRange" :validation="validation" :simulation="simulation"
           :validating="validating" :simulating="simulating" @validate="handleValidate" @simulate="handleSimulate" />
       </el-form>
     </div>
 
     <template #footer>
-      <div class="rule-footer">
+      <div class="rule-footer flex items-center justify-between gap-[12px] w-full">
         <el-button @click="visible = false">取消</el-button>
         <div>
           <el-button v-if="activeStep > 0" @click="activeStep--">上一步</el-button>
@@ -114,7 +113,7 @@ import RuleConditionEditor from './RuleConditionEditor.vue'
 import RuleActionsEditor from './RuleActionsEditor.vue'
 import RuleSimulationPanel from './RuleSimulationPanel.vue'
 import { factLabel, visibleFacts } from './fact-visibility.ts'
-import { defaultRule, defaultSimulationRange } from './rule-defaults.mjs'
+import { defaultMessageScript, defaultParamsFor, defaultRule, defaultSimulationRange } from './rule-defaults.mjs'
 
 defineOptions({ name: 'RuleEngineForm' })
 
@@ -201,9 +200,22 @@ const open = async (type: 'create' | 'update', id?: string, step = 0) => {
     Object.assign(formData, detail.dsl)
     ensureTargets()
     // 历史 DSL 里的 NORMAL/WARN/ERROR/FATAL 归一为 1/3/5，保存后不再回退旧值。
+    // 弹窗动作此前是「历史兼容」空参数，这里补一份正文模板，升级后立即能用。
     for (const action of formData.then ?? []) {
-      if (action.action === 'CREATE_ALARM' && action.params) {
+      action.params ??= {}
+      if (action.action === 'CREATE_ALARM') {
         action.params.level = normalizeAlertLevel(action.params.level)
+      }
+      if (action.action === 'SHOW_POPUP') {
+        action.params.level = normalizeAlertLevel(action.params.level)
+        if (!action.params.messageTemplate) {
+          action.params.messageTemplate = defaultParamsFor('SHOW_POPUP').messageTemplate
+        }
+      }
+      if ((action.action === 'CREATE_ALARM' || action.action === 'SHOW_POPUP')
+        && action.params.messageMode === 'SCRIPT'
+        && !action.params.messageScript) {
+        action.params.messageScript = defaultMessageScript()
       }
     }
     currentVersion.value = detail.version
@@ -272,5 +284,3 @@ const handleSave = async () => {
 
 defineExpose({ open })
 </script>
-
-<style scoped src="./rule-form.css"></style>

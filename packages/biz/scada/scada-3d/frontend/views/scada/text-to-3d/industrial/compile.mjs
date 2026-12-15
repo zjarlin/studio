@@ -5,6 +5,7 @@ import { routeAllPipelines } from './route.mjs'
 
 const HALF_PI = Math.PI / 2
 const DEFAULT_WATER = '#2f7fb5'
+const modelInstances = new WeakSet()
 
 // 编译整个场景；options.supports 控制是否生成管道支托，便于导出干净模型。
 export function buildIndustrialScene(THREE, input, options = {}) {
@@ -12,22 +13,22 @@ export function buildIndustrialScene(THREE, input, options = {}) {
   const scene = validateIndustrialScene(input, { allowEmpty: true })
   const root = new THREE.Group()
   root.name = scene.name
-  const material = createMaterials(THREE)
   if (options.ground !== false) {
-    root.add(buildGround(THREE, scene.site, material))
+    root.add(buildGround(THREE, scene.site))
   }
   if (options.grid !== false) {
     root.add(buildGrid(THREE, scene.site))
   }
   for (const equipment of scene.equipment) {
-    const group = buildEquipment(THREE, equipment, material)
+    const group = buildEquipment(THREE, equipment, options.models)
     group.position.fromArray(equipment.position)
     group.rotation.y = equipment.rotation * Math.PI / 180
     root.add(group)
     // 标签依赖 canvas；Node 端导出时跳过，浏览器与 Electron 正常显示。
-    if (options.labels !== false && equipment.label && typeof document !== 'undefined') {
+    if (options.labels !== false && (equipment.label || equipment.tag) && typeof document !== 'undefined') {
       const label = buildLabel(THREE, equipment)
-      label.position.set(equipment.position[0], equipment.position[1] + equipment.size[1] / 2 + 2.2, equipment.position[2])
+      label.position.copy(group.position)
+      label.position.y = new THREE.Box3().setFromObject(group).max.y
       root.add(label)
     }
   }
@@ -40,9 +41,15 @@ export function buildIndustrialScene(THREE, input, options = {}) {
 }
 
 // 厂区地面：按 site 尺寸生成薄板，便于判断设备与管线的尺度关系。
-function buildGround(THREE, site, material) {
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(site.width, 0.2, site.depth), material.concreteDark)
-  ground.position.set(0, -0.1, 0)
+function buildGround(THREE, site) {
+  const surface = new THREE.MeshStandardMaterial({ color: '#cbd3d6', roughness: 0.94 })
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(site.width, 0.16, site.depth), surface)
+  ground.position.set(0, -0.08, 0)
+  ground.receiveShadow = true
+  const base = new THREE.Mesh(new THREE.BoxGeometry(site.width * 0.992, 0.12, site.depth * 0.992),
+    new THREE.MeshStandardMaterial({ color: '#596e79', roughness: 0.75 }))
+  base.position.y = -0.14
+  ground.add(base)
   ground.name = 'site-ground'
   ground.userData = { id: 'site-ground', type: 'ground' }
   return ground
@@ -50,46 +57,79 @@ function buildGround(THREE, site, material) {
 
 // 厂区网格：与设备地面同一高度，线框不参与导出 GLB。
 function buildGrid(THREE, site) {
-  const grid = new THREE.GridHelper(Math.max(site.width, site.depth), Math.round(Math.max(site.width, site.depth) / 2), '#2b3d55', '#1b2738')
+  const halfWidth = site.width / 2
+  const halfDepth = site.depth / 2
+  const step = Math.max(1, Math.ceil(Math.max(site.width, site.depth) / 48))
+  const vertices = []
+  for (let column = -Math.floor(halfWidth / step); column <= halfWidth / step; column++) {
+    vertices.push(column * step, 0, -halfDepth, column * step, 0, halfDepth)
+  }
+  for (let row = -Math.floor(halfDepth / step); row <= halfDepth / step; row++) {
+    vertices.push(-halfWidth, 0, row * step, halfWidth, 0, row * step)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+  const grid = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+    color: '#465e6c', transparent: true, opacity: 0.23, depthWrite: false
+  }))
+  grid.raycast = () => {}
   grid.name = 'site-grid'
   grid.userData = { id: 'site-grid', type: 'grid' }
-  grid.position.y = 0.02
+  grid.position.y = 0.009
   return grid
 }
 
 // 设备标签：用 canvas 生成透明贴图，位号为主、名称为辅；不依赖 DOM 或字体文件。
 function buildLabel(THREE, equipment) {
-  const width = 512
-  const height = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d')
-  context.clearRect(0, 0, width, height)
-  context.fillStyle = 'rgba(8, 15, 26, 0.82)'
-  context.fillRect(0, 0, width, height)
-  context.strokeStyle = 'rgba(120, 180, 230, 0.85)'
-  context.lineWidth = 4
-  context.strokeRect(2, 2, width - 4, height - 4)
-  context.textAlign = 'center'
-  context.textBaseline = 'middle'
-  // 位号与名称相同（或没有位号）时只画一行；否则标签会把同一个名字上下叠两遍。
   const primary = equipment.tag || equipment.label
-  const secondary = equipment.tag && equipment.tag !== equipment.label ? equipment.label : ''
-  context.fillStyle = '#e6f2ff'
-  context.font = 'bold 52px sans-serif'
-  context.fillText(primary, width / 2, secondary ? 46 : height / 2)
+  const secondary = equipment.tag ? equipment.label.replace(equipment.tag, '').trim() : ''
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')
+  const font = '600 13px system-ui, sans-serif'
+  context.font = font
+  const width = Math.min(188, Math.ceil(Math.max(context.measureText(primary).width, context.measureText(secondary).width)) + 30)
+  const height = secondary ? 44 : 28
+  const stem = 24
+  const anchor = equipment.type === 'pump' ? width - 12 : width / 2
+  canvas.width = width * 3
+  canvas.height = (height + stem) * 3
+  context.scale(3, 3)
+  context.fillStyle = '#304859'
+  context.fillRect(anchor - 0.75, height - 1, 1.5, stem - 2)
+  context.beginPath()
+  context.arc(anchor, height + stem - 4, 3, 0, Math.PI * 2)
+  context.fill()
+  context.strokeStyle = '#ffffff'
+  context.stroke()
+  context.beginPath()
+  context.roundRect(0.5, 0.5, width - 1, height - 1, 5)
+  context.fillStyle = '#182f3f'
+  context.fill()
+  context.strokeStyle = '#ffffff80'
+  context.stroke()
+  context.fillStyle = equipment.color
+  context.fillRect(8, 8, 3, height - 16)
+  context.textBaseline = 'middle'
+  context.fillStyle = '#ffffff'
+  context.font = font
+  context.fillText(primary, 17, 14, width - 26)
   if (secondary) {
-    context.fillStyle = '#9fc4e2'
-    context.font = '32px sans-serif'
-    context.fillText(secondary, width / 2, 96)
+    context.fillStyle = '#c6dae3'
+    context.font = '12px system-ui, sans-serif'
+    context.fillText(secondary, 17, 30, width - 26)
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }))
-  sprite.scale.set(4.5, 1.125, 1)
+  texture.minFilter = THREE.LinearFilter
+  texture.generateMipmaps = false
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false
+  }))
+  sprite.center.set(anchor / width, 0)
+  sprite.scale.set(width / 800, (height + stem) / 800, 1)
+  sprite.renderOrder = 10
   sprite.name = `${equipment.id}-label`
-  sprite.userData = { id: `${equipment.id}-label`, type: 'label', target: equipment.id }
+  sprite.userData = { id: `${equipment.id}-label`, type: 'label', target: equipment.id, width, height: height + stem }
   return sprite
 }
 
@@ -97,6 +137,10 @@ function buildLabel(THREE, equipment) {
 export function disposeIndustrialScene(root) {
   const materials = new Set()
   root.traverse((object) => {
+    if (modelInstances.has(object)) {
+      for (const item of Array.isArray(object.material) ? object.material : [object.material]) item.dispose()
+      return
+    }
     object.geometry?.dispose()
     if (object.material) {
       for (const item of Array.isArray(object.material) ? object.material : [object.material]) {
@@ -105,19 +149,23 @@ export function disposeIndustrialScene(root) {
     }
   })
   for (const item of materials) {
-    item.map?.dispose()
+    for (const value of Object.values(item)) {
+      if (value?.isTexture) { value.dispose() }
+    }
     item.dispose()
   }
 }
 
-function createMaterials(THREE) {
+function createMaterials(THREE, equipment) {
+  const paint = new THREE.MeshStandardMaterial({ color: equipment.color, roughness: 0.38, metalness: 0.18 })
   return {
-    concrete: new THREE.MeshStandardMaterial({ color: '#a9b6c3', roughness: 0.85, metalness: 0.04 }),
-    concreteDark: new THREE.MeshStandardMaterial({ color: '#7d8a97', roughness: 0.9, metalness: 0.04 }),
-    steel: new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.35, metalness: 0.65 }),
-    darkSteel: new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.6, metalness: 0.4 }),
-    equipment: new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.45, metalness: 0.35 }),
-    tank: new THREE.MeshStandardMaterial({ color: '#c9b458', roughness: 0.55, metalness: 0.2 }),
+    concrete: new THREE.MeshStandardMaterial({ color: equipment.color, roughness: 0.85, metalness: 0.04 }),
+    concreteDark: new THREE.MeshStandardMaterial({ color: '#687d88', roughness: 0.9, metalness: 0.04 }),
+    steel: new THREE.MeshStandardMaterial({ color: '#b5c6d0', roughness: 0.48, metalness: 0.36 }),
+    darkSteel: new THREE.MeshStandardMaterial({ color: '#344a59', roughness: 0.48, metalness: 0.32 }),
+    equipment: paint,
+    enamel: new THREE.MeshStandardMaterial({ color: '#147e89', roughness: 0.32, metalness: 0.22 }),
+    shell: new THREE.MeshStandardMaterial({ color: '#e0e9ec', roughness: 0.34, metalness: 0.24 }),
     sand: new THREE.MeshStandardMaterial({ color: '#c2b280', roughness: 0.95, metalness: 0.02 }),
     water: new THREE.MeshStandardMaterial({ color: DEFAULT_WATER, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.88 })
   }
@@ -138,6 +186,8 @@ function createContext(THREE, equipment, material) {
   }
   const add = (geometry, surface, position = [0, 0, 0], rotation) => {
     const mesh = new THREE.Mesh(geometry, surface)
+    mesh.castShadow = !surface.transparent
+    mesh.receiveShadow = true
     mesh.position.fromArray(position)
     if (rotation) {
       mesh.rotation.set(...rotation)
@@ -151,10 +201,61 @@ function createContext(THREE, equipment, material) {
   return { THREE, group, equipment, material, add, cylinder }
 }
 
-function buildEquipment(THREE, equipment, material) {
-  const context = createContext(THREE, equipment, material)
-  EQUIPMENT_BUILDERS[equipment.type](context)
+function buildEquipment(THREE, equipment, models) {
+  const context = createContext(THREE, equipment, createMaterials(THREE, equipment))
+  const visual = equipment.symbol?.visual
+  if (visual?.kind === 'sfc') {
+    buildShapes(context, visual)
+  } else if (visual?.kind === 'glb') {
+    const model = models?.get(visual.modelId)
+    if (!model) { throw new Error(`GLB: ${visual.modelId}`) }
+    addModel(context, model)
+  } else {
+    EQUIPMENT_BUILDERS[equipment.type](context)
+  }
   return context.group
+}
+
+function buildShapes({ THREE, equipment, group, add, material }, visual) {
+  const assembly = new THREE.Group()
+  assembly.scale.fromArray(equipment.size.map((value, axis) => value / visual.size[axis]))
+  group.add(assembly)
+  for (const shape of visual.shapes) {
+    const geometry = shape.type === 'Sphere' ? new THREE.SphereGeometry(0.5, 28, 18)
+      : shape.type === 'Cylinder' ? new THREE.CylinderGeometry(0.5, 0.5, 1, 36) : new THREE.BoxGeometry()
+    const surface = shape.color === 'color' ? material.equipment : new THREE.MeshStandardMaterial({ color: shape.color, roughness: 0.44, metalness: 0.18 })
+    const mesh = add(geometry, surface, shape.position, shape.rotation.map(THREE.MathUtils.degToRad))
+    mesh.scale.fromArray(shape.size)
+    mesh.name = shape.type
+    assembly.add(mesh)
+    if (shape.type === 'Motor') {
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.35, 24), material.darkSteel)
+      const rotor = new THREE.Mesh(new THREE.BoxGeometry(0.87, 0.17, 0.24), material.steel)
+      rotor.position.y = 0.77
+      rotor.userData.spinning = shape.spin && visual.running
+      mesh.add(hub, rotor)
+    }
+  }
+}
+
+function addModel({ THREE, equipment, group }, original) {
+  const model = original.clone(true)
+  const bounds = new THREE.Box3().setFromObject(model, true)
+  const extent = bounds.getSize(new THREE.Vector3())
+  const scale = new THREE.Vector3().fromArray(equipment.size).divide(extent)
+  const wrapper = new THREE.Group()
+  wrapper.scale.copy(scale)
+  model.position.sub(bounds.getCenter(new THREE.Vector3()))
+  model.traverse((node) => {
+    node.userData = {}
+    if (!node.isMesh) { return }
+    node.castShadow = true
+    node.receiveShadow = true
+    node.material = Array.isArray(node.material) ? node.material.map(item => item.clone()) : node.material.clone()
+    modelInstances.add(node)
+  })
+  wrapper.add(model)
+  group.add(wrapper)
 }
 
 // 设备动画由类型决定，运行态只切换播放状态，不修改几何。
@@ -226,39 +327,71 @@ function buildTank({ THREE, equipment, material, add, cylinder }) {
   const [diameter, height] = equipment.size
   const radius = diameter / 2
   const fill = equipment.params.fill ?? 0.75
-  const waterHeight = Math.max(0.05, height * 0.86 * fill)
-  const water = waterMaterial(THREE, equipment, material)
-  const bodyHeight = height * 0.72
-  cylinder(radius, bodyHeight, material.tank, [0, height * 0.04, 0])
-  add(new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, HALF_PI), material.tank, [0, height * 0.4, 0])
-  add(new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, HALF_PI, HALF_PI), material.tank, [0, -height * 0.32, 0])
-  cylinder(radius - 0.05, waterHeight, water, [0, -height * 0.32 + waterHeight / 2, 0])
-  for (const x of [-1, 1]) {
-    for (const z of [-1, 1]) {
-      cylinder(radius * 0.07, height * 0.22, material.steel, [x * radius * 0.62, -height * 0.43, z * radius * 0.62])
-    }
+  const trim = Math.min(radius * 0.018, height * 0.01)
+  const ring = (at, thickness, surface) => {
+    add(new THREE.CylinderGeometry(radius + trim, radius + trim, height * thickness, 48), surface, [0, height * at, 0])
   }
-  const ladderZ = -radius - 0.08
-  for (const x of [-0.22, 0.22]) {
-    add(new THREE.BoxGeometry(0.05, height * 0.8, 0.05), material.steel, [x, height * 0.04, ladderZ])
+  add(new THREE.CylinderGeometry(radius, radius, height * 0.72, 48), material.shell)
+  for (const side of [-1, 1]) {
+    const cap = new THREE.SphereGeometry(radius, 48, 12, 0, Math.PI * 2, side < 0 ? HALF_PI : 0, HALF_PI)
+    add(cap, material.steel, [0, side * height * 0.36, 0]).scale.y = height * 0.09 / radius
+    ring(side * 0.36, 0.022, material.darkSteel)
   }
-  for (let step = 1; step <= 6; step += 1) {
-    add(new THREE.BoxGeometry(0.5, 0.03, 0.03), material.steel, [0, -height * 0.36 + (step * height * 0.8) / 7, ladderZ])
+  ring(0.235, 0.102, material.equipment)
+  ring(0.149, 0.023, material.equipment)
+  ring(-0.266, 0.014, material.steel)
+  cylinder(radius * 0.86, height * 0.12, material.darkSteel, [0, -height * 0.427, 0])
+  cylinder(radius * 1.03, height * 0.032, material.steel, [0, -height * 0.484, 0])
+  cylinder(radius * 0.19, height * 0.05, material.darkSteel, [0, height * 0.462, 0])
+  cylinder(radius * 0.24, height * 0.017, material.equipment, [0, height * 0.49, 0])
+  const gauge = (width, length, offset, distance, surface) => {
+    const angle = -0.83
+    add(new THREE.BoxGeometry(radius * width, height * length, trim * 2), surface,
+      [Math.sin(angle) * distance, height * offset, Math.cos(angle) * distance], [0, angle, 0])
   }
-  addCircularRailing(THREE, add, material.steel, { radius: radius + 0.05, y: height * 0.47 })
+  gauge(0.12, 0.56, -0.025, radius + trim, material.darkSteel)
+  if (fill > 0) {
+    gauge(0.065, 0.52 * fill, -0.285 + 0.26 * fill, radius + trim * 2.1, waterMaterial(THREE, equipment, material))
+  }
+  const ladderZ = radius + trim * 3
+  const spacing = Math.min(radius * 0.19, 0.28)
+  for (const sign of [-1, 1]) {
+    cylinder(trim, height * 0.92, material.darkSteel, [sign * spacing, 0, ladderZ])
+  }
+  for (let step = 1; step < 12; step++) {
+    add(new THREE.BoxGeometry(2 * spacing, trim, trim), material.darkSteel, [0, height * (step / 12 - 0.5) * 0.92, ladderZ])
+  }
+  addCircularRailing(THREE, add, material.darkSteel, {
+    radius: radius * 0.95, y: height * 0.5, rise: height * 0.13, thickness: trim, segments: 10
+  })
 }
 
 // 卧式离心泵：底座、蜗壳、电机、联轴器与进出口法兰。
 function buildPump({ THREE, equipment, material, add, cylinder }) {
   const [width, height, depth] = equipment.size
-  add(new THREE.BoxGeometry(width, height * 0.16, depth), material.concreteDark, [0, -height * 0.42, 0])
-  const volute = cylinder(height * 0.32, width * 0.34, material.equipment, [width * 0.16, 0, 0], [0, 0, HALF_PI])
-  volute.scale.z = depth / height
-  add(new THREE.SphereGeometry(height * 0.26, 20, 14), material.equipment, [-width * 0.28, 0, 0]).scale.set(1.4, 1, 1)
-  add(new THREE.BoxGeometry(width * 0.32, height * 0.5, depth * 0.7), material.darkSteel, [-width * 0.26, 0, 0])
-  cylinder(height * 0.09, width * 0.12, material.steel, [width * 0.02, 0, 0], [0, 0, HALF_PI])
-  cylinder(height * 0.13, 0.5, material.steel, [width * 0.16, height * 0.32, 0])
-  add(new THREE.TorusGeometry(height * 0.16, 0.04, 8, 20), material.steel, [width * 0.16, height * 0.36, 0], [HALF_PI, 0, 0])
+  const radius = Math.min(height, depth)
+  const shaft = (at, length, size, surface) => cylinder(radius * size, width * length, surface, [width * at, 0, 0], [0, 0, HALF_PI])
+  add(new THREE.BoxGeometry(width, height * 0.13, depth), material.concreteDark, [0, -height * 0.435, 0])
+  add(new THREE.BoxGeometry(width * 0.96, height * 0.055, depth * 0.94), material.steel, [0, -height * 0.345, 0])
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(width * 0.22, height * 0.18, depth * 0.46), material.darkSteel, [side * width * 0.23, -height * 0.24, 0])
+  }
+  shaft(-0.235, 0.38, 0.26, material.enamel)
+  shaft(-0.431, 0.045, 0.27, material.darkSteel)
+  shaft(-0.46, 0.02, 0.18, material.steel)
+  for (let index = 0; index < 10; index++) {
+    const angle = Math.PI * 2 * index / 10
+    add(new THREE.BoxGeometry(width * 0.29, radius * 0.055, radius * 0.027), material.enamel,
+      [-width * 0.23, Math.cos(angle) * radius * 0.273, Math.sin(angle) * radius * 0.273], [angle, 0, 0])
+  }
+  add(new THREE.BoxGeometry(width * 0.14, height * 0.13, depth * 0.25), material.darkSteel, [-width * 0.24, height * 0.28, 0])
+  shaft(0.052, 0.21, 0.116, material.steel)
+  shaft(0.19, 0.17, 0.31, material.enamel)
+  shaft(0.28, 0.05, 0.3, material.equipment)
+  shaft(0.36, 0.16, 0.112, material.enamel)
+  shaft(0.445, 0.035, 0.185, material.steel)
+  cylinder(radius * 0.1, height * 0.22, material.enamel, [width * 0.195, height * 0.345, 0])
+  cylinder(radius * 0.16, height * 0.055, material.steel, [width * 0.195, height * 0.47, 0])
 }
 
 // 罗茨鼓风机：底座、两个转子筒体、电机、进出口。
@@ -293,7 +426,7 @@ function buildMotor({ THREE, equipment, material, add, cylinder }) {
 function buildMixer({ THREE, equipment, material, add, cylinder }) {
   const height = equipment.size[1]
   const blades = equipment.params.blades ?? 3
-  add(new THREE.BoxGeometry(0.7, 0.45, 0.7), material.darkSteel, [0, height / 2 - 0.22, 0])
+  add(new THREE.BoxGeometry(0.7, 0.45, 0.7), material.equipment, [0, height / 2 - 0.22, 0])
   cylinder(0.08, height - 0.4, material.steel, [0, -0.2, 0])
   for (let index = 0; index < blades; index += 1) {
     const angle = (index * Math.PI * 2) / blades
@@ -305,7 +438,7 @@ function buildMixer({ THREE, equipment, material, add, cylinder }) {
 function buildScraper({ THREE, equipment, material, add, cylinder }) {
   const radius = Math.max(equipment.size[0], 0.1) / 2
   cylinder(0.3, equipment.size[1], material.darkSteel)
-  add(new THREE.BoxGeometry(radius * 2, 0.22, 0.5), material.steel, [0, equipment.size[1] * 0.4, 0])
+  add(new THREE.BoxGeometry(radius * 2, 0.22, 0.5), material.equipment, [0, equipment.size[1] * 0.4, 0])
   for (const sign of [-1, 1]) {
     add(new THREE.BoxGeometry(radius * 0.9, 0.16, 0.16), material.darkSteel, [sign * radius * 0.45, -equipment.size[1] * 0.3, 0])
     add(new THREE.BoxGeometry(0.18, 0.5, 0.9), material.steel, [sign * radius * 0.8, -equipment.size[1] * 0.4, 0])
@@ -458,62 +591,67 @@ function addRailing(THREE, add, steel, { width, depth, y, inset }) {
 }
 
 // 圆形栏杆：沿圆周均布立柱与环形扶手。
-function addCircularRailing(THREE, add, steel, { radius, y, segments = 16 }) {
+function addCircularRailing(THREE, add, steel, { radius, y, segments = 16, rise = 1, thickness = 0.035 }) {
   for (let index = 0; index < segments; index += 1) {
     const angle = (index * Math.PI * 2) / segments
-    add(new THREE.CylinderGeometry(0.035, 0.035, 1.0, 6), steel, [Math.cos(angle) * radius, y - 0.5, Math.sin(angle) * radius])
+    add(new THREE.CylinderGeometry(thickness, thickness, rise, 6), steel, [Math.cos(angle) * radius, y - rise / 2, Math.sin(angle) * radius])
   }
-  add(new THREE.TorusGeometry(radius, 0.035, 6, 48), steel, [0, y, 0], [HALF_PI, 0, 0])
+  add(new THREE.TorusGeometry(radius, thickness, 6, 48), steel, [0, y, 0], [HALF_PI, 0, 0])
 }
 
-// 管线：按路由折线生成管段、弯头球体与支托。
+// 管段和弯头沿同一条中心线相切，短段两端各最多裁去四成。
 export function buildPipeline(THREE, pipeline, color = '#7fb2d0', supports = true) {
   const group = new THREE.Group()
   group.name = pipeline.id
   group.userData = { id: pipeline.id, medium: pipeline.medium, label: pipeline.label, diameter: pipeline.diameter }
-  const surface = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2 })
+  const surface = new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.16 })
+  const metal = new THREE.MeshStandardMaterial({ color: '#8ca0ad', roughness: 0.44, metalness: 0.36 })
   const radius = Math.max(pipeline.diameter, 0.01) / 2
-  const points = pipeline.points
-  for (let index = 1; index < points.length; index += 1) {
-    const start = new THREE.Vector3(...points[index - 1])
-    const end = new THREE.Vector3(...points[index])
-    const direction = end.clone().sub(start)
-    const length = direction.length()
-    if (length < 1e-4) {
-      continue
-    }
-    const segment = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 16), surface)
-    segment.position.copy(start).add(end).multiplyScalar(0.5)
-    segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize())
-    group.add(segment)
-    if (index < points.length - 1) {
-      const elbow = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.15, 14, 10), surface)
-      elbow.position.fromArray(points[index])
-      group.add(elbow)
-    }
+  const points = pipeline.points.map(point => new THREE.Vector3(...point))
+  const up = new THREE.Vector3(0, 1, 0)
+  const part = (geometry, material, center) => {
+    const mesh = new THREE.Mesh(geometry, material)
+    if (center) { mesh.position.copy(center) }
+    mesh.castShadow = true
+    group.add(mesh)
+    return mesh
   }
-  if (supports) {
-    addPipeSupports(THREE, group, points, radius)
+  let start = points[0]
+  for (let index = 1; index < points.length; index += 1) {
+    const corner = points[index]
+    const next = points[index + 1]
+    const direction = corner.clone().sub(start).normalize()
+    const end = corner.clone()
+    let after = corner
+    if (next) {
+      const outgoing = next.clone().sub(corner).normalize()
+      const bend = Math.min(radius * 2.5, corner.distanceTo(points[index - 1]) * 0.4, corner.distanceTo(next) * 0.4)
+      if (bend > 0.0001 && Math.abs(direction.dot(outgoing)) < 0.999) {
+        end.addScaledVector(direction, -bend)
+        after = corner.clone().addScaledVector(outgoing, bend)
+        const path = new THREE.QuadraticBezierCurve3(end, corner, after)
+        part(new THREE.TubeGeometry(path, 8, radius, 16, false), surface)
+      }
+    }
+    const length = end.distanceTo(start)
+    const middle = start.clone().lerp(end, 0.5)
+    start = after
+    if (length < 0.0001) { continue }
+    const segment = part(new THREE.CylinderGeometry(radius, radius, length, 16), surface, middle)
+    segment.quaternion.setFromUnitVectors(up, direction)
+    if (length > radius * 6) {
+      for (const side of [-1, 1]) {
+        const center = middle.clone().addScaledVector(direction, side * (length / 2 - radius))
+        const collar = part(new THREE.CylinderGeometry(radius * 1.28, radius * 1.28, radius * 0.66, 16), metal, center)
+        collar.quaternion.copy(segment.quaternion)
+      }
+    }
+    const height = middle.y - radius
+    if (!supports || Math.abs(direction.y) > 0.001 || height < 0.5 || length < Math.max(1.2, radius * 8)) { continue }
+    const width = Math.max(0.09, radius * 1.5)
+    part(new THREE.BoxGeometry(width, height, width), metal).position.set(middle.x, height / 2, middle.z)
+    part(new THREE.BoxGeometry(width * 3, 0.12, width * 3), metal).position.set(middle.x, 0.06, middle.z)
+    part(new THREE.BoxGeometry(width * 2.5, width, width * 2.5), metal).position.set(middle.x, height - width / 2, middle.z)
   }
   return group
-}
-
-// 支托只加在离地水平管段的中部，避免与设备本体交叉。
-function addPipeSupports(THREE, group, points, radius) {
-  const surface = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.6, metalness: 0.3 })
-  for (let index = 1; index < points.length; index += 1) {
-    const start = points[index - 1]
-    const end = points[index]
-    if (Math.abs(start[1] - end[1]) > 1e-4 || start[1] < 0.6) {
-      continue
-    }
-    const middle = [(start[0] + end[0]) / 2, (start[2] + end[2]) / 2]
-    const height = start[1] - radius
-    if (height < 0.4) {
-      continue
-    }
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.35, radius * 0.45, height, 8), surface)
-    post.position.set(middle[0], height / 2, middle[1])
-    group.add(post)
-  }
 }

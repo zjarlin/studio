@@ -40,6 +40,9 @@ const CORE_WHITELIST = Object.freeze({
     '个人中心：读的是登录用户自己的资料，走的是 profile 端点而不是实体 CRUD。',
   'studio/packages/system/system-user/frontend/views/profile/components/ResetPwd.vue':
     '修改密码：两次输入一致性与旧密码校验是页面语义，契约表达不了。',
+  'studio/packages/system/system-user/frontend/components/sidebar-menu-admin-layer/MenuGroupDialog.vue':
+    '侧栏「移入分组」弹窗：改的是菜单树父子关系（`parent_id` / `definition.menu.parentPath`），' +
+    '没有 lowcode 契约模型；字段是「现有目录选择 / 新建目录名与路径」两套互斥状态。',
   'studio/packages/system/system-agent/frontend/components/ai-agent-chat/ChatSettingsDialog.vue':
     'AI 会话设置：本地偏好（模型 / 温度），不落业务表。',
   'studio/packages/common/infra/runtime-crud/frontend/MetadataEditor.vue':

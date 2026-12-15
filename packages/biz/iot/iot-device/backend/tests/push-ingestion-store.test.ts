@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/tgm-ext/backend'
 import type { Db } from '@zjarlin/tgm-ext/backend'
 import { ANONYMOUS_CONTEXT, isPlatformError } from '@zjarlin/platform-http-contract/shared'
+import { callRoute } from './support/route-call.ts'
 import { listCapabilities } from '@zjarlin/iot-driver-ui/backend'
 import { PushIngestionRoutes } from '../controller/push-ingestion-controller.ts'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
@@ -475,15 +476,16 @@ describe('PushIngestionService 落库', () => {
       configureGateway(raw, 'SIXIN_WG', 'JXG9')
       raw.run("UPDATE iot_thing_model SET identifier = 'YX36' WHERE id = 41")
       const path = '/iot/thing-ingestion/ingest'
-      const request = new Request(`http://host.test${path}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+      const routes = new PushIngestionRoutes(new PushIngestionService(db))
+      const result = await callRoute(routes.routeApp, {
+        method: 'POST',
+        path,
+        context: ANONYMOUS_CONTEXT,
+        body: {
           sourceNodeKey: 'device-1', channel: '/GW/user/get',
           payload: '{"ctime":"2026/08/24 16:00:00","subdev":{"A":{"data":{"YX36":1,"YC2":12.5}}}}',
-        }),
+        },
       })
-      const routes = new PushIngestionRoutes(new PushIngestionService(db))
-      const result = await routes.routeApp.handle({ request, path, query: new URLSearchParams(), context: ANONYMOUS_CONTEXT })
       expect(result).toEqual({
         accepted: 1, ignored: 1, events: [{ eventType: 'PROPERTY_REPORTED', thingIdentifier: 'YX36', accepted: true }],
       })

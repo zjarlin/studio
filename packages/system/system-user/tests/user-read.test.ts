@@ -450,3 +450,15 @@ function emptyQuery(): {
     roleId: null,
   }
 }
+
+describe('findResponseRequired：写侧事务内回读', () => {
+  test('传 session 时走 *In 端口，能读到本事务里的行', async () => {
+    const { db, read } = await harness()
+    // `create` / `upsert` 的响应回读发生在事务里。池上连接在 PostgreSQL 上看不到
+    // 未提交行，所以这条路径必须把 `session` 一路传到行 / 边表 / 字典 / 区域查询。
+    const view = await db.transaction(async (session) =>
+      await read.findResponseRequired('1', '2002', session))
+    expect(view.username).toBe('admin')
+    expect(view.tenantId).toBe('2002')
+  })
+})

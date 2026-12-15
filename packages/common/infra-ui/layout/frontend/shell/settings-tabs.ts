@@ -1,6 +1,11 @@
 import { defineAsyncComponent } from 'vue'
 import type { Component } from 'vue'
-import { getSessionState, getTenantId, getVisitTenantId } from '@zjarlin/ui-ports/host/auth'
+import {
+  getSessionState,
+  getTenantId,
+  getVisitTenantId,
+  hasSession,
+} from '@zjarlin/ui-ports/host/auth'
 import { SettingsTabContribution } from './extensions.ts'
 
 /**
@@ -27,8 +32,7 @@ import { SettingsTabContribution } from './extensions.ts'
 const visible = (): boolean => {
   const session = getSessionState()
   return (
-    !!session.accessToken &&
-    !session.signedOut &&
+    hasSession() &&
     session.roles?.includes('super_admin') === true &&
     getTenantId() === getVisitTenantId()
   )

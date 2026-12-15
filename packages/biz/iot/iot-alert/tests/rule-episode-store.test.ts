@@ -9,6 +9,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { RuleStore } from '../backend/service/rule-store.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 type Row = Record<string, unknown>
 
@@ -74,9 +75,11 @@ function harness(): Harness {
     }
     return { rows: statement.all(...(params as never[])) as Row[], rowCount: 0 }
   }
+  const client = fakeSqlClient(execute, 'positional')
   const db = {
     connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     query: execute,
+    client: () => client,
   }
   const store = new RuleStore(db as never)
   return { store, raw }

@@ -24,7 +24,7 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@element-plus/icons-vue": "^2.3.1",
+    "@element-plus/icons-vue": "catalog:peer",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/finder": "workspace:*",
@@ -34,7 +34,6 @@
     "@zjarlin/large-screen-cockpit": "workspace:*",
     "@zjarlin/online-openapi-ui": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "@zjarlin/scada-3d": "workspace:*",
     "@zjarlin/scada-editor": "workspace:*",
     "@zjarlin/scada-flow": "workspace:*",
     "@zjarlin/scada-host": "workspace:*",
@@ -47,8 +46,8 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "vue-router": "^5.6.1"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-router": "catalog:peer"
   }
 }

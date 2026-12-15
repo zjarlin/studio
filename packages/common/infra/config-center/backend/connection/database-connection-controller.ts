@@ -62,7 +62,7 @@ export class DatabaseConnectionController extends ApiController {
       .get('', async () => {
         await this.settings.authorize()
         return this.settings.state()
-      })
+      }, { detail: { summary: '读取数据库连接设置', tags: ['系统'] } })
       .put('', async ({ rawBody }) => {
         await this.settings.authorize()
         let value: ConnectionInput
@@ -73,11 +73,11 @@ export class DatabaseConnectionController extends ApiController {
         }
         await this.settings.save(value)
         return this.settings.state()
-      })
+      }, { detail: { summary: '保存数据库连接设置', tags: ['系统'] } })
       .delete('', async () => {
         await this.settings.authorize()
         await this.settings.reset()
         return this.settings.state()
-      }))
+      }, { detail: { summary: '重置数据库连接设置', tags: ['系统'] } }))
   }
 }

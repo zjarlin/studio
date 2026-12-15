@@ -1,4 +1,5 @@
 import { shallowRef } from "vue";
+import { installationOrder, latestReleases } from "../shared/dependencies.ts";
 import {
   Context,
   Service,
@@ -21,6 +22,7 @@ import { createConsoleLogger } from "@zjarlin/platform-logger/console";
 import {
   normalizePluginManifest,
   type PluginRegistryEntry,
+  type ExternalRelease,
   type PluginRegistryGate,
   type PluginRegistryPort,
   type PluginEntitlement,
@@ -182,6 +184,9 @@ export class PluginMarket extends Service {
    */
   private readonly installing = new Set<string>();
   private readonly pending = new Map<string, Promise<void>>();
+  private readonly waiting = new Map<string, string>();
+  private readonly external = new Map<string, ExternalRelease>();
+  private catalogTask = Promise.resolve();
   private readonly entitlementChecks = new Map<string, Promise<boolean>>();
   private readonly persistedFibers = new Map<string, Fiber>();
   private readonly entitlementProvider: PluginEntitlementProvider | undefined;
@@ -231,6 +236,18 @@ export class PluginMarket extends Service {
     this.entitlementProvider = config.entitlementProvider;
     this.registry = config.registry;
     this.registryGate = config.registryGate;
+    if (this.registry?.catalog) {
+      ctx.effect(() => {
+        const sync = () => this.syncCatalog().catch(error => logger.warn('外部插件同步失败', { error }));
+        const unsubscribe = this.registryGate?.subscribe?.(sync);
+        const timer = setInterval(sync, 30000);
+        void sync();
+        return () => {
+          clearInterval(timer);
+          unsubscribe?.();
+        };
+      }, 'plugin-market.external');
+    }
     ctx.effect(() => {
       // 「登录前攒下的东西」在登录那一刻补上。
       //
@@ -268,7 +285,9 @@ export class PluginMarket extends Service {
         disposeStatus();
       };
     }, "plugin-market.observe-fibers");
-    for (const entry of config.entries ?? []) this.register(entry);
+    for (const entry of latestReleases(config.entries ?? [])) {
+      this.register(entry);
+    }
   }
 
   /**
@@ -345,6 +364,13 @@ export class PluginMarket extends Service {
   register(manifest: PluginMarketManifest, owner: Context = this.ctx): void {
     const normalizedManifest = normalizePluginManifest(manifest);
     const existing = this.manifests.get(normalizedManifest.id);
+    if (normalizedManifest.version !== undefined) {
+      const candidates = existing?.version ? [existing, normalizedManifest] : [normalizedManifest];
+      const latest = latestReleases(candidates).next().value;
+      if (!latest || (latest === existing && existing?.version !== normalizedManifest.version)) {
+        return;
+      }
+    }
     if (existing) {
       const wasPlaceholder = this.placeholders.has(normalizedManifest.id);
       const sameRegistration =
@@ -371,6 +397,7 @@ export class PluginMarket extends Service {
         runtimeState: this.registrationState(normalizedManifest.id),
       });
       this.bindRegistrationOwner(normalizedManifest.id, owner);
+      this.resumeWaiting(normalizedManifest.id);
       if (
         wasPlaceholder &&
         (normalizedManifest.builtIn || normalizedManifest.defaultEnabled) &&
@@ -389,6 +416,7 @@ export class PluginMarket extends Service {
       runtimeState: "not-loaded",
     });
     this.bindRegistrationOwner(normalizedManifest.id, owner);
+    this.resumeWaiting(normalizedManifest.id);
   }
 
   /**
@@ -513,6 +541,7 @@ export class PluginMarket extends Service {
   unregister(id: string): void {
     if (this.entries.has(id))
       throw new Error(`插件仍在运行，不能移除清单：${id}`);
+    this.waiting.delete(id);
     this.manifests.delete(id);
     this.rebuildPageOwners();
     this.registrationOwners.delete(id);
@@ -582,8 +611,122 @@ export class PluginMarket extends Service {
     this.lastPageVisibility = this.pageVisibilitySignature();
   }
 
+  private syncCatalog(command?: { id: string; action: 'install' | 'uninstall' }) {
+    this.catalogTask = this.catalogTask.then(async () => {
+      const registry = this.registry;
+      if (!registry?.catalog) return;
+      if (command && this.registryAllowed()) {
+        await registry.change?.(command.id, command.action);
+      }
+      const rows = this.registryAllowed() ? await registry.catalog() : [];
+      const current = new Set(rows.map(row => row.id));
+      for (const id of this.external.keys()) {
+        if (!current.has(id)) {
+          await this.disposeEntry(id);
+          this.external.delete(id);
+          this.unregister(id);
+        }
+      }
+      for (const row of rows) {
+        await this.syncRelease(row);
+      }
+    }).catch(error => {
+      if (command) {
+        this.refresh(command.id, { error: String(error) });
+      }
+      logger.warn('同步外部插件失败', { error });
+    });
+    return this.catalogTask;
+  }
+
+  private async syncRelease(row: ExternalRelease) {
+    const { id, name, version, description, active, sha256 } = row;
+    const previous = this.external.get(id);
+    if (!previous && this.manifests.has(id)) {
+      logger.warn('外部插件与本地注册冲突', { id });
+      return;
+    }
+    if (previous && previous.sha256 === sha256 && previous.active === active && previous.version === version
+      && (!active || !row.frontend || this.entries.get(id)?.phase === 'active')) {
+      this.external.set(id, row);
+      if (previous.error !== row.error) {
+        this.refresh(id, { error: row.error });
+      }
+      return;
+    }
+    this.external.set(id, row);
+    await this.disposeEntry(id);
+    const manifest: PluginMarketManifest = { id, name, version, description, category: 'business' };
+    if (previous) {
+      this.manifests.set(id, manifest);
+    } else {
+      this.register(manifest);
+    }
+    if (!active || !row.frontend || !sha256) {
+      this.refresh(id, { state: active ? 'installed' : 'available', runtimeState: active ? 'active' : 'not-loaded', error: row.error });
+      return;
+    }
+    this.manifests.set(id, { ...manifest, load: () => this.registry!.frontend!(id, sha256) });
+    await this.installOne(id);
+    if (row.error) this.refresh(id, { error: row.error });
+  }
+
   async install(id: string): Promise<void> {
     this.ensurePageProjectionLive();
+    if (this.external.has(id)) {
+      return this.syncCatalog({ id, action: 'install' });
+    }
+    if (!this.manifests.has(id)) {
+      throw new Error(`插件不存在：${id}`);
+    }
+    this.waiting.delete(id);
+    let order: string[];
+    try {
+      order = installationOrder(id, this.manifests);
+    } catch (error) {
+      this.refresh(id, { state: "error", runtimeState: "failed", error: String(error) });
+      return;
+    }
+    // 整条链先检查停用意图；不能为了一个已停用的提供者启动它的下游依赖。
+    const blocked = order.find((key) => key !== id && (!this.manifests.has(key) || this.disabledPersisted.has(key)));
+    if (blocked) {
+      this.waitFor(id, blocked, this.disabledPersisted.has(blocked) ? "已停用" : "未提供正式版");
+      return;
+    }
+    for (const dependency of order) {
+      if (dependency === id) {
+        return this.installOne(id);
+      }
+      const manifest = this.manifests.get(dependency);
+      if (manifest?.hostManaged) {
+        continue;
+      }
+      if (!manifest || this.disabledPersisted.has(dependency)) {
+        this.waitFor(id, dependency, manifest ? "已停用" : "未提供正式版");
+        return;
+      }
+      await this.installOne(dependency);
+      if (this.entries.get(dependency)?.phase !== "active") {
+        this.waitFor(id, dependency, "未就绪");
+        return;
+      }
+    }
+  }
+
+  private waitFor(id: string, dependency: string, reason: string): void {
+    this.waiting.set(id, dependency);
+    this.refresh(id, { state: "available", runtimeState: "pending", error: `等待依赖：${dependency}（${reason}）` });
+  }
+
+  private resumeWaiting(dependency: string): void {
+    for (const [id, required] of [...this.waiting]) {
+      if (required === dependency) {
+        void this.install(id).catch((error) => logger.warn("恢复依赖失败", { id, error }));
+      }
+    }
+  }
+
+  private async installOne(id: string): Promise<void> {
     const existing = this.pending.get(id);
     if (existing) return existing;
     const task = this.installNow(id);
@@ -611,10 +754,19 @@ export class PluginMarket extends Service {
    */
   async uninstall(id: string): Promise<void> {
     this.ensurePageProjectionLive();
+    if (this.external.has(id)) {
+      return this.syncCatalog({ id, action: 'uninstall' });
+    }
     const manifest = this.manifests.get(id);
     if (manifest?.builtIn) {
       throw new Error(`内置插件由宿主生命周期管理：${id}`);
     }
+    const consumers = [...this.entries.keys()].filter((key) => this.manifests.get(key)?.requires?.includes(id));
+    if (consumers.length) {
+      this.refresh(id, { error: `请先卸载依赖此插件的条目：${consumers.join("、")}` });
+      return;
+    }
+    this.waiting.delete(id);
     await this.disposeEntry(id);
     this.disabledPersisted.add(id);
     await this.persist({
@@ -661,6 +813,7 @@ export class PluginMarket extends Service {
     }
     this.disabledPersisted.clear();
     for (const row of rows) {
+      if (this.external.has(row.id)) continue;
       const manifest = this.manifests.get(row.id);
       if (!manifest) {
         logger.warn("注册表中的插件当前未提供", { pluginId: row.id });
@@ -682,12 +835,15 @@ export class PluginMarket extends Service {
     // 顺序放在安装循环**之前**：先关掉该关的，再装该装的，避免同一个 id 在一轮里
     // 先被装上又被拆掉。`disposeEntry` 对「本来就没装」的条目是 no-op。
     for (const row of rows) {
+      if (this.external.has(row.id)) continue;
       if (row.enabled) continue;
+      this.waiting.delete(row.id);
       const manifest = this.manifests.get(row.id);
       if (!manifest || manifest.builtIn || manifest.hostManaged) continue;
       await this.disposeEntry(row.id);
     }
     for (const row of rows) {
+      if (this.external.has(row.id)) continue;
       const manifest = this.manifests.get(row.id);
       if (!manifest || !row.enabled || manifest.hostManaged) continue;
       const running = this.entries.get(row.id);
@@ -740,6 +896,7 @@ export class PluginMarket extends Service {
    * 丢弃会让「登录前装上的插件在刷新后消失」，而那条变更本来就是用户动作的结果。
    */
   private async persist(change: EntryChange): Promise<void> {
+    if (this.external.has(change.id)) return;
     if (!this.registry) return;
     // 启动 / 读回流程里的安装不是用户动作，不落库（见 `quietDepth`）。
     if (this.quietDepth > 0) return;
@@ -938,6 +1095,7 @@ export class PluginMarket extends Service {
       ...(phase === "active" ? { licenseStatus: "active" as const } : {}),
     });
     if (phase === "active") {
+      this.resumeWaiting(id);
       const fiber = entry.innerFiber;
       if (fiber !== undefined && this.persistedFibers.get(id) !== fiber) {
         this.persistedFibers.set(id, fiber);

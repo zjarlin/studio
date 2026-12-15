@@ -1,28 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isWorkshopTab, resolveTool, resolveWorkshopTab } from '../frontend/workspace/tool-route.mjs'
+import { resolveTool } from '../frontend/workspace/tool-route.mjs'
 
 test('旧工具名落到工作台入口，其它工具原样返回', () => {
   assert.deepEqual(resolveTool('symbols'), { tool: 'workshop', tab: 'symbols' })
   assert.deepEqual(resolveTool('apis'), { tool: 'workshop', tab: 'apis' })
-  assert.deepEqual(resolveTool('models'), { tool: 'workshop', tab: 'models' })
   assert.deepEqual(resolveTool('dashboards'), { tool: 'drawing' })
   assert.deepEqual(resolveTool('drawing'), { tool: 'drawing' })
   assert.deepEqual(resolveTool(undefined), {})
 })
 
-test('工作台页签按旧深链接、查询参数、页面默认值依次回落', () => {
-  assert.equal(resolveWorkshopTab('apis', '', 'symbols'), 'apis')
-  assert.equal(resolveWorkshopTab('workshop', 'apis', 'symbols'), 'apis')
-  assert.equal(resolveWorkshopTab('workshop', 'models', 'symbols'), 'models')
-  assert.equal(resolveWorkshopTab('workshop', 'bogus', 'symbols'), 'symbols')
-  assert.equal(resolveWorkshopTab(undefined, undefined, 'apis'), 'apis')
+test('工坊只识别图元和接口页签，旧工具名优先，其他工具不读取页签', () => {
+  assert.equal(resolveTool('apis', 'symbols').tab, 'apis')
+  assert.equal(resolveTool('workshop', 'apis').tab, 'apis')
+  assert.equal(resolveTool('workshop', 'symbols').tab, 'symbols')
+  assert.equal(resolveTool('workshop', 'bogus').tab, undefined)
+  assert.deepEqual(resolveTool('drawing', 'models'), { tool: 'drawing' })
 })
 
-test('页签只接受图元工坊、接口库与模型素材', () => {
-  assert.equal(isWorkshopTab('symbols'), true)
-  assert.equal(isWorkshopTab('apis'), true)
-  assert.equal(isWorkshopTab('models'), true)
-  assert.equal(isWorkshopTab('drawing'), false)
-  assert.equal(isWorkshopTab(undefined), false)
+test('两种旧模型深链接都定位三维图元，不再产生独立页签', () => {
+  const target = { tool: 'workshop', tab: 'symbols', symbolView: '3d' }
+  assert.deepEqual(resolveTool('models'), target)
+  assert.deepEqual(resolveTool('workshop', 'models'), target)
+  assert.deepEqual(resolveTool('apis', 'models'), { tool: 'workshop', tab: 'apis' })
 })

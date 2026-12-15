@@ -15,6 +15,6 @@
   "files": ["package.json", "README.md", "styles"],
   "peerDependencies": {
     "@zjarlin/layout": "workspace:*",
-    "element-plus": "^2.9.0"
+    "element-plus": "catalog:peer"
   }
 }

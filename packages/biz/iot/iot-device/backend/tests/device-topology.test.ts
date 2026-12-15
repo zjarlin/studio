@@ -24,7 +24,9 @@ import {
   type ModelDescriptor,
 } from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { AssetRoutes } from '../controller/asset-controller.ts'
+import { callRoute } from './support/route-call.ts'
 import { DeviceTopologyService } from '../service/device-topology.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
 
@@ -741,18 +743,11 @@ describe('六条路由的参数接线', () => {
     options: { readonly method?: string; readonly body?: string } = {},
     routes: AssetRoutes,
   ): Promise<unknown> {
-    const url = `http://contract.test${path}`
-    const request = new Request(url, {
+    return await callRoute(routes.deviceHttpPlugin, {
       method: options.method ?? 'GET',
-      ...(options.body === undefined ? {} : {
-        body: options.body,
-        headers: { 'content-type': 'application/json' },
-      }),
-    })
-    return routes.deviceHttpPlugin.handle({
-      request,
-      path: new URL(request.url).pathname,
-      query: new URL(request.url).searchParams,
+      path: new URL(`http://contract.test${path}`).pathname,
+      query: new URL(`http://contract.test${path}`).searchParams.toString(),
+      ...(options.body === undefined ? {} : { rawBody: options.body }),
       context,
     })
   }
@@ -906,7 +901,7 @@ describe('六条路由的参数接线', () => {
     const { routes } = await harness()
     const suffixes = ['/topology', '/treeWithDevice', '/topology-node', '/fast-node']
     for (const app of [routes.productHttpPlugin, routes.productCategoryHttpPlugin, routes.deviceCategoryHttpPlugin]) {
-      expect(app.routes.filter((route) => suffixes.some((suffix) => route.path.endsWith(suffix)))).toEqual([])
+      expect(routeSpecsOf(app).filter((route) => suffixes.some((suffix) => route.path.endsWith(suffix)))).toEqual([])
     }
   })
 })

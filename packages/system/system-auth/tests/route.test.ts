@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import {
+  NOT_HANDLED,
+  ROUTE_BUSINESS_CODE,
+  routeSpecsOf,
+  type AnyElysia,
+} from '@zjarlin/platform-http/backend'
 import { businessError } from '@zjarlin/system-api/backend'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
@@ -19,6 +24,7 @@ import type {
   RegistrationApi,
   RegistrationCommand,
 } from '../backend/types.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * 认证端点的路由层用例。
@@ -28,9 +34,9 @@ import type {
  * `new Elysia()`）之后，同一批断言必须跟着搬 —— 否则「`detail.anonymous` 真的
  * 生效」「受保护端点真的 401」这两件事在新位置无人守。
  *
- * 直接 `HttpPlugin.handle` 而不经过适配器：适配器只负责信封与分发，它的匿名判定
+ * 直接打官方 Elysia 实例而不经过适配器：适配器只负责信封与分发，它的匿名判定
  * 已经有自己的用例；这里要证明的是**本包注册的路由**在被正确上下文调用时行为对。
- * 所以 `context` 由用例显式给出 —— 这正是 `HttpPluginRequest.context` 的设计意图。
+ * 所以 `context` 由用例显式给出 —— 与宿主组合根挂到 `Request` 上的 `ROUTE_CONTEXT` 同一条通道。
  */
 
 const CONFIG: AuthConfig = {
@@ -133,7 +139,7 @@ const SMS = recordingSms()
  * 第二参恒为打桩 —— `AuthController` 那条真实路径在
  * `tests/controllers.test.ts`（`routeKey` 与 `routeApp` 的接线）与宿主契约用例里。
  */
-function authApp(auth: AuthenticationServiceImpl = service()): HttpPlugin {
+function authApp(auth: AuthenticationServiceImpl = service()): AnyElysia {
   return authHttpPlugin(auth, SMS.api)
 }
 
@@ -153,7 +159,7 @@ const AUTHENTICATED: HttpContext = {
 
 /** 调一条路由。`raw` 是**未解析**的请求体原文，判据由处理器自己复刻。 */
 async function call(
-  app: HttpPlugin,
+  app: AnyElysia,
   path: string,
   init: {
     method?: string
@@ -163,21 +169,14 @@ async function call(
     contentType?: string
   } = {},
 ): Promise<unknown | typeof NOT_HANDLED> {
-  const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const headers: Record<string, string> = {}
-  if (init.contentType !== undefined) headers['content-type'] = init.contentType
-  const request = new Request(url, {
-    method: init.method ?? 'GET',
-    headers,
-    ...(init.raw === undefined ? {} : { body: init.raw }),
-  })
-  const result = await app.handle({
-    request,
+  return await callRoute(app, {
     path,
-    query: new URL(request.url).searchParams,
+    method: init.method ?? 'GET',
+    query: init.query,
     context: init.context ?? ANONYMOUS,
+    rawBody: init.raw,
+    contentType: init.contentType,
   })
-  return result
 }
 
 /** 处理器抛出的平台错误（`{kind,status}` 形状），用来断言文案与类别。 */
@@ -212,7 +211,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
    */
   test('login / refresh-token 标了 anonymous，其余端点没有', () => {
     const auth = service()
-    expect(authApp(auth).routes).toEqual([
+    expect(routeSpecsOf(authApp(auth))).toEqual([
       {
         method: 'POST',
         path: '/system/auth/login',
@@ -261,7 +260,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
     // 个人中心三条**不是** `system-user` 包的 `/system/user` 那一族：它们属于
     // 认证包（`UserProfileController`），所以分栏也是「认证」——
     // 让「我要改密码」的人在两个分栏里各找一遍是这一条要避免的事。
-    expect(profileHttpPlugin(auth).routes).toEqual([
+    expect(routeSpecsOf(profileHttpPlugin(auth))).toEqual([
       {
         method: 'GET',
         path: '/system/user/profile/get',
@@ -281,7 +280,7 @@ describe('认证路由：匿名标注来自注册那一行', () => {
         tags: [DOC_TAG],
       },
     ])
-    expect(captchaHttpPlugin().routes).toEqual([
+    expect(routeSpecsOf(captchaHttpPlugin())).toEqual([
       {
         method: 'GET',
         path: '/system/captcha/config',
@@ -481,24 +480,18 @@ describe('认证路由：三条短信端点把原文与地址原样转交', () =
    * 这个字段，见 `backend/route.ts` 的注释）。
    */
   async function callWithIp(
-    app: HttpPlugin,
+    app: AnyElysia,
     path: string,
     body: string,
     init: { contentType?: string; clientIp?: string | null } = {},
   ): Promise<unknown> {
-    const headers: Record<string, string> = {}
-    if (init.contentType !== undefined) headers['content-type'] = init.contentType
-    const request = new Request(`http://localhost/admin-api${path}`, {
-      method: 'POST',
-      headers,
-      body,
-    })
-    return await app.handle({
-      request,
+    return await callRoute(app, {
       path,
-      query: new URL(request.url).searchParams,
+      method: 'POST',
       context: ANONYMOUS,
-      ...(init.clientIp === undefined ? {} : { clientIp: init.clientIp }),
+      rawBody: body,
+      contentType: init.contentType,
+      clientIp: init.clientIp,
     })
   }
 
@@ -654,7 +647,7 @@ function recordingRegistration() {
 describe('认证路由：用户注册（可选端口）', () => {
   test('有 provider 时注册 POST /system/auth/register，且匿名', () => {
     const { api } = recordingRegistration()
-    const routes = authHttpPlugin(service(), SMS.api, api).routes
+    const routes = routeSpecsOf(authHttpPlugin(service(), SMS.api, api))
     expect(routes.filter((route) => route.path === '/system/auth/register')).toEqual([
       {
         method: 'POST',
@@ -668,7 +661,7 @@ describe('认证路由：用户注册（可选端口）', () => {
 
   test('没有 provider 时完全不注册这条路径（不是注册一条永远 404 的路）', async () => {
     const app = authApp()
-    expect(app.routes.some((route) => route.path === '/system/auth/register')).toBe(false)
+    expect(routeSpecsOf(app).some((route) => route.path === '/system/auth/register')).toBe(false)
     // 连 GET 也是 NOT_HANDLED：JVM 上这条路径不存在，四方法全 404。
     expect(await call(app, '/system/auth/register', { method: 'POST' })).toBe(NOT_HANDLED)
     expect(await call(app, '/system/auth/register')).toBe(NOT_HANDLED)
@@ -730,9 +723,28 @@ describe('认证路由：用户注册（可选端口）', () => {
         return { userId: '9007199254740992', userType: 2, tenantId: null }
       },
     }
+    const auth = service()
+
+    // 守卫本身（不经传输层）：编号越界时服务必须报错，而不是舍入成别人的 userId。
+    let serviceError: unknown
+    try {
+      await auth.register(api, {
+        username: 'user2026',
+        nickname: 'n',
+        password: 'secret',
+        mobile: '',
+      })
+    } catch (error) {
+      serviceError = error
+    }
+    expect((serviceError as { message?: string } | undefined)?.message)
+      .toBe('注册用户编号超出安全整数范围')
+
+    // 经官方 Elysia 传输层：未分类内部异常统一收敛成 500，不把内部文案出网。
+    // 判据仍是「拒绝签发」——请求失败，而不是带着一枚错误的令牌成功返回。
     let caught: unknown
     try {
-      await call(authHttpPlugin(service(), SMS.api, api), '/system/auth/register', {
+      await call(authHttpPlugin(auth, SMS.api, api), '/system/auth/register', {
         method: 'POST',
         raw: JSON.stringify({ username: 'user2026', nickname: 'n', password: 'secret', mobile: '' }),
         contentType: 'application/json',
@@ -741,8 +753,7 @@ describe('认证路由：用户注册（可选端口）', () => {
     } catch (error) {
       caught = error
     }
-    expect((caught as { message?: string } | undefined)?.message)
-      .toBe('注册用户编号超出安全整数范围')
+    expect(caught).toMatchObject({ status: 500, message: '服务器内部错误' })
   })
 
   test('注册失败的业务码错误原样冒泡，不被改写成 500', async () => {

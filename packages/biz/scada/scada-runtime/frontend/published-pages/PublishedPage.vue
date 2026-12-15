@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
-import { pageViewState, readPage, resolvePage, type PageRelease } from '@scada-host/published-pages/api.ts'
+import { pageViewState, ScadaPublishedPageService, type PageRelease } from '@scada-host/published-pages/api.ts'
 import { dispatchFormSubmit, formSubmitPayload } from '@scada-host/workspace/form-submit.ts'
 import { SCADA_SYMBOL_PLUGINS } from '@scada-widgets/workspace/symbol-plugins.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -29,6 +29,7 @@ const router = useRouter()
 // 运行器与装配壳是两半边，反过来引用会成环。
 const runPresentation = computed(() => route.query.mode === 'run')
 const openSettings = useService(OPEN_SETTINGS, { optional: true })
+const pages = useService(ScadaPublishedPageService)
 const release = shallowRef<PageRelease>()
 const state = computed(() => (release.value ? pageViewState(release.value) : undefined))
 const error = ref('')
@@ -54,14 +55,14 @@ async function load() {
     try {
         let code = props.code
         if (props.screen) {
-            const resolution = await resolvePage(props.screen)
+            const resolution = await pages.resolvePage(props.screen)
             if (sequence !== current) return
             if (resolution.status !== 'RESOLVED' || !resolution.target) throw new Error(t(
                 resolution.status === 'AMBIGUOUS' ? 'scada.pageTargetAmbiguous' : 'scada.pageTargetUnavailable'))
             code = resolution.target.code
         }
         if (!code) throw new Error(t('scada.pageChoose'))
-        const result = await readPage(code)
+        const result = await pages.readPage(code)
         pageViewState(result)
         if (current === sequence) release.value = result
     } catch (cause) {
@@ -91,7 +92,7 @@ async function openScreen(screen: string) {
     const source = release.value?.code
     if (!source) return
     try {
-        const resolution = await resolvePage(screen)
+        const resolution = await pages.resolvePage(screen)
         if (current !== navigationSequence || !active.value || release.value?.code !== source) return
         if (resolution.status !== 'RESOLVED' || !resolution.target) {
             const message =

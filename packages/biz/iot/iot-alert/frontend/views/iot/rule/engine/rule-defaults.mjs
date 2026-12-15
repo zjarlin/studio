@@ -30,11 +30,11 @@ export function defaultParamsFor(action) {
         level: 1,
         messageTemplate: '${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}'
       }
-    case 'CREATE_WORK_ORDER':
+    case 'SHOW_POPUP':
       return {
-        priority: 'NORMAL',
-        title: '${rootObjectName} 待处理告警',
-        description: ''
+        // WebSocket 弹窗不落库；等级只决定前端通知的颜色/图标。
+        level: 1,
+        messageTemplate: '${rootObjectName}满足规则 ${ruleName}'
       }
     case 'DEVICE_ACTION':
       return {
@@ -54,13 +54,25 @@ export function defaultParamsFor(action) {
   }
 }
 
-export function defaultAction(id) {
-  // 新增动作默认用 CREATE_ALARM（唯一完整闭环且按 trigger_source 幂等）。
-  // SHOW_POPUP / SEND_NOTIFICATION 已弃用，仅用于回显历史 DSL，不再由默认值工厂产出。
+/**
+ * TypeScript 回调的起始代码。datas 的类型由 Monaco 里的 RuleMessageDatas 提供，
+ * 服务端执行时也使用同一份 datas 形状（rule-message.ts）。
+ */
+export function defaultMessageScript() {
+  return [
+    'export default (datas: RuleMessageDatas): string => {',
+    '  return `${datas.rootObjectName}满足规则 ${datas.ruleName}`',
+    '}',
+  ].join('\n')
+}
+
+export function defaultAction(id, action = 'CREATE_ALARM') {
+  // 编辑器只内置两种动作：CREATE_ALARM（入告警库）与 SHOW_POPUP（WebSocket 弹窗）。
+  // 其它类型不从默认值工厂产出，只在历史 DSL 里回显。
   return {
     id,
-    action: 'CREATE_ALARM',
-    params: defaultParamsFor('CREATE_ALARM')
+    action,
+    params: defaultParamsFor(action)
   }
 }
 

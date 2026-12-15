@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
-import { isRawRouteResponse } from '@zjarlin/platform-http/backend'
+import { isRawRouteResponse, routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { writeWorkbook } from '@zjarlin/system-api/backend'
 import {
   deptHttpPlugin,
@@ -14,6 +13,7 @@ import {
   type RoleReadService,
   type RoleWriteService,
 } from '../backend/index.ts'
+import { callRoute, expectInternalRouteError } from './support/route-call.ts'
 
 /**
  * `/system/dept` 与 `/system/role` 的 REST 契约。
@@ -132,7 +132,7 @@ function anonymous(): HttpContext {
 
 /** 打一次路由。`contentType: null` 表示不带该头。 */
 async function call<C extends HttpContext>(
-  app: HttpPlugin<C>,
+  app: Parameters<typeof routeSpecsOf>[0],
   path: string,
   init: {
     readonly method?: string
@@ -143,22 +143,14 @@ async function call<C extends HttpContext>(
     readonly contentType?: string | null
   } = {},
 ): Promise<unknown> {
-  const url = `http://route.test${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const headers = new Headers()
-  const contentType = init.contentType === undefined ? 'application/json' : init.contentType
-  if (contentType !== null) headers.set('content-type', contentType)
-  const requestInit: RequestInit = { method: init.method ?? 'GET', headers }
-  if (init.rawBody !== undefined) {
-    requestInit.body = init.rawBody
-  } else if (init.body !== undefined) {
-    requestInit.body = JSON.stringify(init.body)
-  }
-  const request = new Request(url, requestInit)
-  return app.handle({
-    request,
+  return await callRoute(app, {
+    method: init.method ?? 'GET',
     path,
-    query: new URL(url).searchParams,
     context: init.context ?? (admin() as C),
+    query: init.query,
+    body: init.body,
+    rawBody: init.rawBody,
+    contentType: init.contentType,
   })
 }
 
@@ -185,7 +177,7 @@ describe('部门路由：路由表', () => {
   test('读侧十一条 + 写侧两条，与 Kotlin 的端点表逐条一致', () => {
     const { read, write } = recordingDept()
     const app = deptHttpPlugin(read, write)
-    const specs = app.routes.map((route) => `${route.method} ${route.path}`).sort()
+    const specs = routeSpecsOf(app).map((route) => `${route.method} ${route.path}`).sort()
     expect(specs).toEqual([
       // 六个 `SIMPLE_LIST` 别名（含 GET 版 `list-by-condition`）
       'GET /system/dept/list',
@@ -213,7 +205,7 @@ describe('部门路由：路由表', () => {
   test('dept 契约没有 Excel 能力，那两个路径是**真 404** 不在表里', () => {
     const { read, write } = recordingDept()
     const app = deptHttpPlugin(read, write)
-    const paths = app.routes.map((route) => route.path)
+    const paths = routeSpecsOf(app).map((route) => route.path)
     expect(paths).not.toContain('/system/dept/export-excel')
     expect(paths).not.toContain('/system/dept/get-import-template')
     // 补进路由表就是凭空造端点，而且造出来的是一条匿名可见的端点 ——
@@ -468,14 +460,13 @@ describe('部门路由：通用 CRUD 写侧的装配', () => {
     const app = deptHttpPlugin(read, write)
     // 路由表里有这五条 —— 匿名探测必须拿到 401，不能靠 404/401 的差别把
     // 「哪些端点还没迁」读出来。
-    const specs = app.routes.map((route) => `${route.method} ${route.path}`)
+    const specs = routeSpecsOf(app).map((route) => `${route.method} ${route.path}`)
     expect(specs).toContain('POST /system/dept/create')
     const error = await rejected(() => call(app, '/system/dept/create', {
       method: 'POST',
       body: { leafFlag: true, status: 1 },
     }))
-    expect(error).toBeInstanceOf(Error)
-    expect((error as Error).message).toContain('未装配')
+    expectInternalRouteError(error)
   })
 
   test('方法不对与路径不存在都交回 NOT_HANDLED（适配器再分 405 / 404）', async () => {
@@ -595,7 +586,7 @@ function recordingExcel() {
  * `rawBytes` 变 `undefined`，症状是「合法 multipart 被判成 malformed」。
  */
 async function callBytes<C extends HttpContext>(
-  app: HttpPlugin<C>,
+  app: Parameters<typeof routeSpecsOf>[0],
   path: string,
   init: {
     readonly method: string
@@ -605,19 +596,13 @@ async function callBytes<C extends HttpContext>(
     readonly context?: C
   },
 ): Promise<unknown> {
-  const url = `http://route.test${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const headers = new Headers({ 'content-type': init.contentType })
-  const request = new Request(url, {
+  return await callRoute(app, {
     method: init.method,
-    headers,
-    body: init.bytes as unknown as ConstructorParameters<typeof Request>[1] extends
-      { body?: infer B } | undefined ? B : never,
-  })
-  return app.handle({
-    request,
     path,
-    query: new URL(url).searchParams,
     context: init.context ?? (admin() as C),
+    query: init.query,
+    bytes: init.bytes,
+    contentType: init.contentType,
   })
 }
 
@@ -665,7 +650,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
   test('读侧十一条 + 写侧五条 + Excel 三条（全部真实现）', () => {
     const { read, write } = recordingRole()
     const app = roleHttpPlugin(read, write)
-    const specs = app.routes.map((route) => `${route.method} ${route.path}`).sort()
+    const specs = routeSpecsOf(app).map((route) => `${route.method} ${route.path}`).sort()
     expect(specs).toEqual([
       'GET /system/role/list',
       'GET /system/role/list-all',
@@ -695,8 +680,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
     // 否则匿名探测会靠 404/401 的差别把「哪些端点还没装配」读出来。
     for (const path of ['/system/role/export-excel', '/system/role/get-import-template']) {
       const error = await rejected(() => call(app, path))
-      expect(error).toBeInstanceOf(Error)
-      expect((error as Error).message).toContain('未装配')
+      expectInternalRouteError(error)
     }
     // `POST /import` 上「装配缺失」排在**上传判据之后**（那六步在平台层，
     // 与有没有 Excel 服务无关）—— 所以先给一份合法 multipart 才看得到它。
@@ -704,7 +688,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
     const error = await rejected(() => callBytes(app, '/system/role/import', {
       method: 'POST', bytes: upload.bytes, contentType: upload.contentType,
     }))
-    expect((error as Error).message).toContain('未装配')
+    expectInternalRouteError(error)
     // 而没有 multipart 时先撞的是那一步（不是 404、也不是「未装配」）。
     expectRejected(
       await rejected(() => call(app, '/system/role/import', { method: 'POST', rawBody: 'x', contentType: 'text/plain' })),
@@ -716,7 +700,7 @@ describe('角色路由：路由表与 Excel 三端点', () => {
     const { read, write } = recordingRole()
     const { service, calls: excelCalls } = recordingExcel()
     const app = roleHttpPlugin(read, write, service)
-    // 两条 GET 走 `rawResponse`（正文是文件本身，不套信封）。`HttpPlugin.handle()`
+    // 两条 GET 走 `rawResponse`（正文是文件本身，不套信封）。`callRoute()`
     // 把这类响应包成 `{ __rawResponse, response }`（适配器层再拆包），
     // 所以这里按 `isRawRouteResponse` 取值，而不是期待一个裸 `Response`。
     const exported = await call(app, '/system/role/export-excel', { query: 'code=super' })

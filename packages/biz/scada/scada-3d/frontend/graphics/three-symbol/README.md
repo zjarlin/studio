@@ -12,6 +12,13 @@
 | `ComponentLayer` + Vue SFC（`dom`） | 同上，`renderer="dom"` | **否**，就是普通 DOM 叠层；Three.js 自己合成，最稳 | 不要求 SVG 导出、不要求单 canvas |
 | 自定义 Leafer `Rect`（覆写绘制入口） | `leafer-node.ts` | **是**。Three.js 先渲染到离屏 canvas，再由 Leafer 主画布同一帧 `drawImage` | 要选择/拖拽/缩放归 Leafer、要单 canvas 合成、可作为导出快照起点 |
 
+`auto` 与 `dom` 的每帧成本不同：`auto` 会在每个 paint 周期调用
+`drawElementImage` 回读组件，`dom` 交给浏览器合成、不做回读。`ui/scripts/three-leafer`
+的验收页已提供 `auto` / `dom` 切换与 `paintStats()` 读数；2026-12-12 本机
+headless Chromium + SwiftShader 下，Three.js 罐体连续动画的自动模式平均 paint
+约 31.25 ms，切到 `dom` 后 420 ms 内不再增长。真实 GPU 的绝对数字需另测，
+但连续 Three.js 动画优先 `dom` 的成本结论成立。
+
 ## 为什么不能把 WebGL canvas 直接塞进 `Leafer Image`
 
 - `leafer-ui` 的 `Image` 公开字段是 `url?: string`（以及 fill/background），

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import { Picture, Upload } from '@element-plus/icons-vue'
+import { Upload } from '@element-plus/icons-vue'
 import { resolveAssetUrl } from '@zjarlin/config-center/host'
 import { LogoFileError, logoFileAccept, readLogoFile } from '@zjarlin/ui-foundation/file/logoFile'
 import { t } from '@zjarlin/i18n/host'
@@ -60,79 +60,25 @@ const removeImage = () => {
 </script>
 
 <template>
-    <div class="login-image-picker" :aria-busy="loading">
-        <div class="login-image-preview">
-            <img v-if="value" :src="resolveAssetUrl(value)" :alt="label" />
-            <div v-else class="login-image-empty">
-                <ElIcon>
-                    <Picture />
-                </ElIcon>
-                <span>{{ t('login.imageEmpty') }}</span>
-            </div>
-        </div>
-        <div class="login-image-actions">
+    <div class="login-image-picker w-full" :aria-busy="loading">
+        <div class="login-image-actions flex flex-wrap items-center gap-2">
+            <img v-if="value" class="h-[52px] w-[84px] rounded-[6px] bg-fill object-contain"
+                :src="resolveAssetUrl(value)" :alt="label" />
             <input ref="input" type="file" :accept="logoFileAccept" :aria-label="label" hidden :disabled="loading"
                 @change="selectImage" />
             <ElButton :icon="Upload" :loading="loading" @click="input?.click()">{{
                 t('login.chooseImage')
                 }}</ElButton>
-            <ElButton text :disabled="!value && !loading" @click="removeImage">{{
+            <ElButton v-if="value || loading" text @click="removeImage">{{
                 t('login.removeImage')
                 }}</ElButton>
         </div>
-        <p class="login-field-hint">{{ t('login.imageHint') }}</p>
         <p v-if="errorMessage" class="settings-error" role="alert">{{ errorMessage }}</p>
     </div>
 </template>
 
 <style scoped>
-.login-image-picker {
-    width: 100%;
-}
-
-.login-image-preview {
-    display: grid;
-    place-items: center;
-    height: 132px;
-    overflow: hidden;
-    border: 1px dashed var(--el-border-color);
-    border-radius: 10px;
-    background: var(--el-fill-color-light);
-}
-
-.login-image-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-
-.login-image-empty {
-    display: grid;
-    justify-items: center;
-    gap: 8px;
-    color: var(--el-text-color-placeholder);
-    font-size: 12px;
-}
-
-.login-image-empty .el-icon {
-    font-size: 26px;
-}
-
-.login-image-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 10px;
-}
-
 .login-image-actions .el-button+.el-button {
     margin-left: 0;
-}
-
-.login-field-hint {
-    margin-top: 8px;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    line-height: 1.6;
 }
 </style>

@@ -225,27 +225,13 @@ const disabledClick = () => {
     <div
       v-if="disabled"
       :class="`${prefixCls}--disabled`"
-      class="absolute left-0 top-0 h-full w-full flex items-center justify-center"
+      class="absolute left-0 top-0 h-full w-full flex items-center justify-center bg-white/95"
       @click="disabledClick"
     >
-      <div class="absolute left-[50%] top-[50%] font-bold">
+      <div class="absolute left-[50%] top-[50%] font-bold -translate-x-1/2 -translate-y-1/2">
         <Icon :size="30" color="var(--el-color-primary)" icon="ep:refresh-right" />
         <div>{{ disabledText }}</div>
       </div>
     </div>
   </div>
 </template>
-
-<style lang="scss" scoped>
-$prefix-cls: v-qrcode;
-
-.#{$prefix-cls} {
-  &--disabled {
-    background: rgb(255 255 255 / 95%);
-
-    & > div {
-      transform: translate(-50%, -50%);
-    }
-  }
-}
-</style>

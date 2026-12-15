@@ -1,0 +1,24 @@
+import type { Token } from '@zjarlin/cordis-ext/resolver'
+import type { ComputedRef } from 'vue'
+
+export interface PageAgentTool {
+  name: string
+  description: string
+  parameters: Record<string, unknown>
+  execute: (args: unknown, signal: AbortSignal) => unknown | Promise<unknown>
+}
+
+export interface PageAgentOptions {
+  id: () => string
+  prompt: () => string
+  getContext: () => unknown
+  tools: PageAgentTool[]
+  enabled?: () => boolean
+  /** 弹窗内的挂载点，让全局对话框处于同一个焦点域。 */
+  panelTarget?: () => HTMLElement | null
+}
+
+/** 通用组件只依赖注册能力，注册栈、对话与模型配置仍由助手插件持有。 */
+export const HOST_PAGE_AGENT: Token<{
+  usePageAgent: (options: PageAgentOptions) => ComputedRef<(() => void) | undefined>
+}> = Symbol.for('zjarlin.page-agent.registry')

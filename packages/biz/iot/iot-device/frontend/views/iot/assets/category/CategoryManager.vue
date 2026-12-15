@@ -10,9 +10,18 @@
 -->
 <template>
   <ContentWrap>
-    <div class="category-toolbar">
-      <el-input v-model="keyword" clearable :placeholder="`搜索${source?.label ?? '分类'}`" />
-      <div class="category-toolbar__actions">
+    <div
+      class="category-toolbar flex flex-wrap items-center justify-between gap-3"
+    >
+      <el-input
+        v-model="keyword"
+        class="flex-[1_1_100%] max-w-none"
+        clearable
+        :placeholder="`搜索${source?.label ?? '分类'}`"
+      />
+      <div
+        class="category-toolbar__actions flex flex-[1_1_100%] items-center justify-end gap-2"
+      >
         <el-tooltip content="批量删除所选分类" placement="top">
           <el-button
             :icon="Delete"
@@ -22,7 +31,7 @@
           />
         </el-tooltip>
         <el-button type="primary" :icon="Plus" @click="openForm('create')"
-          >新增{{ source?.label ?? '分类' }}</el-button
+          >新增{{ source?.label ?? "分类" }}</el-button
         >
       </div>
     </div>
@@ -45,13 +54,34 @@
       @node-drop="onDrop"
     >
       <template #default="{ data }">
-        <div class="category-node">
-          <span class="category-node__name" :title="data.name">{{ data.name }}</span>
+        <div
+          class="category-node flex w-full min-w-0 items-center gap-1.5"
+          :class="{ 'category-node--current': isCurrent(data) }"
+        >
+          <span
+            class="category-node__name min-w-0 flex-[1_1_auto] truncate"
+            :class="isCurrent(data) ? 'text-primary font-semibold' : ''"
+            :title="data.name"
+            >{{ data.name }}</span
+          >
+          <span
+            v-if="isCurrent(data)"
+            class="category-node__current shrink-0 rounded bg-primary/12 px-1.5 py-0.5 text-[11px] text-primary"
+            >当前筛选</span
+          >
           <!-- 排序值只有产品分类有；设备分类的元数据里 sortProperty 为空，不显示空列。 -->
-          <span v-if="source?.hasSort" class="category-node__sort">{{ data.sort ?? '-' }}</span>
-          <span class="category-node__actions" @click.stop>
+          <span
+            v-if="source?.hasSort"
+            class="category-node__sort shrink-0 text-[12px] tabular-nums text-muted"
+            >{{ data.sort ?? "-" }}</span
+          >
+          <span
+            class="category-node__actions shrink-0 inline-flex items-center opacity-60 [transition:opacity_0.15s_ease] focus-within:opacity-100 [.el-tree-node\_\_content:hover_&]:opacity-100"
+            @click.stop
+          >
             <el-tooltip :content="`编辑 ${data.name}`" placement="top">
               <el-button
+                class="!m-0 !h-6 !w-6 !min-w-6 !p-0"
                 :icon="Edit"
                 text
                 :aria-label="`编辑${source?.label ?? '分类'} ${data.name}`"
@@ -60,6 +90,7 @@
             </el-tooltip>
             <el-tooltip :content="`删除 ${data.name}`" placement="top">
               <el-button
+                class="!m-0 !h-6 !w-6 !min-w-6 !p-0"
                 :icon="Delete"
                 text
                 type="danger"
@@ -77,153 +108,118 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
-import { useMessage } from '@zjarlin/ui-ports/host'
-import { useI18n } from '@zjarlin/i18n/host'
-import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { Delete, Edit, Plus } from '@element-plus/icons-vue'
-import { categorySource, filterCategoryNode } from './category-source'
-import type { CategoryKind, CategoryNode, EntityId } from './category-source'
-import CategoryForm from './CategoryForm.vue'
-import { IOT_DEVICE_SERVICE_TOKEN } from '../../../../../shared/index.ts'
+import { ref, computed, watch, onMounted } from "vue";
+import { useMessage } from "@zjarlin/ui-ports/host";
+import { useI18n } from "@zjarlin/i18n/host";
+import { useService } from "@zjarlin/cordis-ext/frontend/vue";
+import { Delete, Edit, Plus } from "@element-plus/icons-vue";
+import { categorySource, filterCategoryNode } from "./category-source";
+import type { CategoryKind, CategoryNode, EntityId } from "./category-source";
+import CategoryForm from "./CategoryForm.vue";
+import { IOT_DEVICE_SERVICE_TOKEN } from "../../../../../shared/index.ts";
 
-defineOptions({ name: 'CategoryManager' })
+defineOptions({ name: "CategoryManager" });
 
-const props = defineProps<{ kind: CategoryKind }>()
+const props = defineProps<{ kind: CategoryKind; currentId?: EntityId }>();
 
-const message = useMessage()
-const { t } = useI18n()
-const service = useService(IOT_DEVICE_SERVICE_TOKEN, { optional: true })
-const source = computed(() => service ? categorySource(service, props.kind) : undefined)
+const message = useMessage();
+const { t } = useI18n();
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { optional: true });
+const source = computed(() =>
+  service ? categorySource(service, props.kind) : undefined,
+);
 
-const loading = ref(false)
-const keyword = ref('')
-const rows = ref<CategoryNode[]>([])
-const treeRef = ref()
-const checkedIds = ref<EntityId[]>([])
-const treeProps = { children: 'children', label: 'name' }
+const loading = ref(false);
+const keyword = ref("");
+const rows = ref<CategoryNode[]>([]);
+const treeRef = ref();
+const checkedIds = ref<EntityId[]>([]);
+const treeProps = { children: "children", label: "name" };
+const isCurrent = (data: CategoryNode) =>
+  props.currentId !== undefined && String(data.id) === String(props.currentId);
 
-watch(keyword, (value) => treeRef.value?.filter(value))
+watch(keyword, (value) => treeRef.value?.filter(value));
 
 async function loadTree() {
-  if (!source.value) return
-  loading.value = true
+  if (!source.value) return;
+  loading.value = true;
   try {
-    rows.value = await source.value.tree()
-    checkedIds.value = []
+    rows.value = await source.value.tree();
+    checkedIds.value = [];
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
-const formRef = ref()
-const openForm = (type: 'create' | 'update', id?: EntityId) => {
-  formRef.value?.open(type, id)
-}
+const formRef = ref();
+const openForm = (type: "create" | "update", id?: EntityId) => {
+  formRef.value?.open(type, id);
+};
 
-const onCheck = (_data: CategoryNode, checked: { checkedKeys: Array<string | number> }) => {
-  checkedIds.value = checked.checkedKeys
-}
+const onCheck = (
+  _data: CategoryNode,
+  checked: { checkedKeys: Array<string | number> },
+) => {
+  checkedIds.value = checked.checkedKeys;
+};
 
 /** 取消确认不是失败：吞掉 MessageBox 的 reject，避免点「取消」抛未处理异常。 */
 async function confirmRemove(tip: string) {
   return message.delConfirm(tip).then(
     () => true,
-    () => false
-  )
+    () => false,
+  );
 }
 
 async function removeOne(id: EntityId) {
-  if (!source.value) return
-  if (!(await confirmRemove(`删除该${source.value.label}？`))) return
-  await source.value.remove(id)
-  message.success(t('common.delSuccess'))
-  await loadTree()
+  if (!source.value) return;
+  if (!(await confirmRemove(`删除该${source.value.label}？`))) return;
+  await source.value.remove(id);
+  message.success(t("common.delSuccess"));
+  await loadTree();
 }
 
 async function removeChecked() {
-  if (!source.value) return
-  if (!checkedIds.value.length) return
-  if (!(await confirmRemove(`删除选中的 ${checkedIds.value.length} 个${source.value.label}？`)))
-    return
-  await source.value.removeMany(checkedIds.value)
-  message.success(t('common.delSuccess'))
-  await loadTree()
+  if (!source.value) return;
+  if (!checkedIds.value.length) return;
+  if (
+    !(await confirmRemove(
+      `删除选中的 ${checkedIds.value.length} 个${source.value.label}？`,
+    ))
+  )
+    return;
+  await source.value.removeMany(checkedIds.value);
+  message.success(t("common.delSuccess"));
+  await loadTree();
 }
 
 // 分类树只有层级关系：拖到节点之间（before/after）没有语义，只允许拖进内部。
-const allowDrop = (_draggingNode: unknown, _dropNode: unknown, dropType: string) =>
-  dropType === 'inner'
+const allowDrop = (
+  _draggingNode: unknown,
+  _dropNode: unknown,
+  dropType: string,
+) => dropType === "inner";
 
 async function onDrop(
   draggingNode: { data: CategoryNode },
   dropNode: { data: CategoryNode },
-  dropType: 'before' | 'after' | 'inner'
+  dropType: "before" | "after" | "inner",
 ) {
-  if (!source.value) return
-  if (dropType !== 'inner') return
-  loading.value = true
+  if (!source.value) return;
+  if (dropType !== "inner") return;
+  loading.value = true;
   try {
     await source.value.move({
       sourceId: draggingNode.data.id,
       targetId: dropNode.data.id,
-      dropType
-    })
-    message.success(`上级${source.value.label}已更新`)
+      dropType,
+    });
+    message.success(`上级${source.value.label}已更新`);
   } finally {
-    await loadTree()
+    await loadTree();
   }
 }
 
 // 抽屉每次按 kind 打开都会重新挂载，这里直接按当前种类加载一次即可。
-onMounted(loadTree)
+onMounted(loadTree);
 </script>
-
-<style scoped>
-.category-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.category-toolbar :deep(.el-input) {
-  max-width: 280px;
-}
-.category-toolbar__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.category-node {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-}
-.category-node__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.category-node__sort {
-  flex: 0 0 auto;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-/* 行级图标按钮常驻可见，用次级颜色压住存在感；悬停该行时提亮到主色。 */
-.category-node__actions {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  opacity: 0.6;
-  transition: opacity 0.15s ease;
-}
-.el-tree-node__content:hover .category-node__actions,
-.category-node__actions:focus-within {
-  opacity: 1;
-}
-</style>

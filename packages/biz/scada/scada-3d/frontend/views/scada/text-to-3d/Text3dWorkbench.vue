@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { canvasIdentity } from '@scada-host/host/identity.ts'
+import { EDEN_CLIENT } from '@zjarlin/http/contract'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import SceneViewport from './SceneViewport.vue'
 import { text3dMessages } from './messages.ts'
 import { emptyScene, exampleScene, parseScene, validateScene, SceneError, MAX_DOCUMENT_BYTES, type SceneDocument, type SceneObject } from './protocol.mjs'
@@ -9,6 +11,7 @@ import { generateScene, getGenerationSettings, saveGenerationModel, type Generat
 import { modelUnavailableInCatalog } from './model-selection.mjs'
 
 const { t } = useI18n({ useScope: 'local', messages: text3dMessages })
+const request = useService(EDEN_CLIENT)
 const storageKey = `scada.text3d.v1.${canvasIdentity().tenantId || 'default'}.${canvasIdentity().userId || 'anonymous'}`
 const scene = ref<SceneDocument>(emptyScene())
 const selectedId = ref('')
@@ -31,7 +34,7 @@ const modelUnavailable = computed(() => modelUnavailableInCatalog(model.value, m
 
 async function refreshModels() {
     providerBusy.value = true
-    try { models.value = await getProviderModels() }
+    try { models.value = await getProviderModels(request) }
     catch (cause) { models.value = []; showError(cause) }
     finally { providerBusy.value = false }
 }
@@ -40,12 +43,12 @@ async function saveProvider() {
     providerBusy.value = true
     providerSaved.value = false
     try {
-        provider.value = await saveProviderSettings(baseUrl.value.trim(), apiKey.value)
+        provider.value = await saveProviderSettings(request, baseUrl.value.trim(), apiKey.value)
         baseUrl.value = provider.value.baseUrl
         apiKey.value = ''
         providerSaved.value = true
         error.value = ''
-        models.value = await getProviderModels()
+        models.value = await getProviderModels(request)
     } catch (cause) { models.value = []; showError(cause) }
     finally { providerBusy.value = false }
 }
@@ -119,14 +122,14 @@ async function generate() {
     generating.value = true
     error.value = ''
     try {
-        const currentSettings = settings.value || await getGenerationSettings()
+        const currentSettings = settings.value || await getGenerationSettings(request)
         if (controller.signal.aborted) { return }
         if (currentSettings.modelCode !== model.value.trim()) {
-            await saveGenerationModel(currentSettings, model.value.trim())
+            await saveGenerationModel(request, currentSettings, model.value.trim())
         }
         settings.value = { ...currentSettings, modelCode: model.value.trim() }
         if (controller.signal.aborted) { return }
-        const result = await generateScene(prompt.value.trim(), scene.value, controller.signal)
+        const result = await generateScene(request, prompt.value.trim(), scene.value, controller.signal)
         if (!controller.signal.aborted && revision === expectedRevision) { commit(result, true) }
     } catch (cause) {
         if (!controller.signal.aborted) { showError(cause) }
@@ -179,13 +182,13 @@ onMounted(async () => {
         commands.value = JSON.stringify(scene.value, null, 2)
     } catch (cause) { showError(cause) }
     try {
-        provider.value = await getProviderSettings()
+        provider.value = await getProviderSettings(request)
         baseUrl.value = provider.value.baseUrl
         if (provider.value.apiKeyConfigured) { await refreshModels() }
         else { providerOpen.value = true }
     } catch (cause) { providerOpen.value = true; showError(cause) }
     try {
-        settings.value = await getGenerationSettings()
+        settings.value = await getGenerationSettings(request)
         model.value = settings.value.modelCode
     } catch (cause) { showError(cause) }
 })

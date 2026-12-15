@@ -21,11 +21,11 @@
  * 「这里已经与 JVM 逐字一致」。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
-import { LegacyHttpApplication } from '@zjarlin/system-api/backend'
-import { principal } from '@zjarlin/platform-http-contract/shared'
+import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
 import { genericSchemas } from '@zjarlin/iot-driver-ui/backend/catalog'
+import { DriverHostPortImpl } from '@zjarlin/iot-driver-ui/backend'
 import {
   ingestionConfigValidationInputOf,
   validateIngestionConfig,
@@ -39,8 +39,8 @@ import { IngestionConfigValidationService } from '../service/ingestion-config-va
 import { CapabilityBindingRule } from '../rule/binding-write-rules.ts'
 import type { ContractWriteValues } from '@zjarlin/system-contract-crud/backend'
 import { IngestionPreviewService } from '../service/ingestion-preview-service.ts'
+import { callRoute } from './support/route-call.ts'
 
-const API_PREFIX = '/admin-api'
 const ROUTE_KEY = '/iot/ingestion'
 const BODY_SHAPE_ERROR = '请求体缺失、格式错误或 Content-Type 不受支持'
 
@@ -269,47 +269,57 @@ describe('写侧与只读端点共用同一份收集：差别只在 `；` 拼接
 })
 
 describe('真实路由：POST /iot/ingestion/config/validate', () => {
-  function application(): LegacyHttpApplication {
+  function application() {
     const routes = new IngestionRoutes(
       null as unknown as BindingPageService,
       new IngestionPreviewService(),
       new IngestionConfigValidationService(),
+      new DriverHostPortImpl({} as never),
     )
-    return new LegacyHttpApplication({
-      apiPrefix: API_PREFIX,
-      contexts: {
-        validate: () => undefined,
-        authenticated: async () => ({
-          principal: principal({ userId: 1, tenantId: '2002' }),
-          visitTenantId: '2002',
-          accessToken: null,
-        }),
-        anonymous: () => ({ principal: null, visitTenantId: null, accessToken: null }),
-      },
-      modules: [new IngestionApiController(routes).routeApp],
+    return new IngestionApiController(routes).routeApp
+  }
+
+  const CONTEXT: HttpContext = {
+    principal: principal({ userId: 1, tenantId: '2002' }),
+    visitTenantId: '2002',
+    accessToken: null,
+  }
+
+  async function call(
+    body: unknown,
+    contentType: string | null = 'application/json',
+  ): Promise<unknown> {
+    const text = typeof body === 'string' ? body : JSON.stringify(body)
+    return await callRoute(application(), {
+      method: 'POST',
+      path: `${ROUTE_KEY}/config/validate`,
+      rawBody: text,
+      contentType,
+      context: CONTEXT,
     })
   }
 
   async function post(
     body: unknown,
     contentType: string | null = 'application/json',
-  ): Promise<{ readonly body: Record<string, unknown>; readonly text: string }> {
-    const text = typeof body === 'string' ? body : JSON.stringify(body)
-    const headers = contentType === null ? {} : { 'content-type': contentType }
-    const response = await application().handleRequest(new Request(
-      `http://host.test${API_PREFIX}${ROUTE_KEY}/config/validate`,
-      { method: 'POST', headers, body: text },
-    ))
-    const responseText = await response.text()
-    return { body: JSON.parse(responseText) as Record<string, unknown>, text: responseText }
+  ): Promise<{ readonly kind: string; readonly status: number; readonly message: string }> {
+    try {
+      await call(body, contentType)
+    } catch (error) {
+      if (!isPlatformError(error)) throw error
+      return { kind: error.kind, status: error.status, message: error.message }
+    }
+    throw new Error('本用例期望被拒绝，但路由返回成功')
   }
 
   test('声明受保护、JSON 走文本通道（无 rawBody），标题与分栏进接口库', () => {
-    const route = new IngestionRoutes(
+    const routes = new IngestionRoutes(
       null as unknown as BindingPageService,
       new IngestionPreviewService(),
       new IngestionConfigValidationService(),
-    ).ingestionHttpPlugin.routes
+      new DriverHostPortImpl({} as never),
+    )
+    const route = routeSpecsOf(routes.ingestionHttpPlugin)
       .find((item) => item.method === 'POST' && item.path === `${ROUTE_KEY}/config/validate`)
     expect(route).toBeDefined()
     expect(route?.anonymous).toBeUndefined()
@@ -318,21 +328,19 @@ describe('真实路由：POST /iot/ingestion/config/validate', () => {
     expect(route?.tags).toEqual(['协议接入'])
   })
 
-  test('成功与失败都是 200 信封，`data` 是 `{valid, errors}`', async () => {
-    const ok = await post({ config: GENERIC_CONNECTION, binding: false })
-    expect(ok.body).toEqual({ code: 0, msg: '', data: { valid: true, errors: [] } })
+  test('成功返回 `{valid, errors}`；配置不合法仍是 200 的业务结果', async () => {
+    expect(await call({ config: GENERIC_CONNECTION, binding: false }))
+      .toEqual({ valid: true, errors: [] })
 
-    const bad = await post({ capabilityKey: 'MODBUS_TCP', config: {}, binding: false })
-    expect(bad.body).toEqual({
-      code: 0,
-      msg: '',
-      data: { valid: false, errors: ['配置.host 不能为空', '配置.port 不能为空', '配置.unitId 不能为空'] },
+    expect(await call({ capabilityKey: 'MODBUS_TCP', config: {}, binding: false })).toEqual({
+      valid: false,
+      errors: ['配置.host 不能为空', '配置.port 不能为空', '配置.unitId 不能为空'],
     })
   })
 
-  test('未知能力键与顶层形状错误分别是 code 400 的两种文案', async () => {
+  test('未知能力键与顶层形状错误都是 400 平台错误', async () => {
     const missing = await post({ capabilityKey: 'NOPE', config: {}, binding: false })
-    expect(missing.body).toEqual({ code: 400, msg: '专有编解码能力不存在: NOPE', data: null })
+    expect(missing).toEqual({ kind: 'validation', status: 400, message: '专有编解码能力不存在: NOPE' })
 
     for (const [body, contentType] of [
       [{ binding: false }, 'application/json'],
@@ -341,7 +349,7 @@ describe('真实路由：POST /iot/ingestion/config/validate', () => {
       [{ config: GENERIC_CONNECTION }, 'text/plain'],
     ] as const) {
       const response = await post(body, contentType)
-      expect(response.body).toEqual({ code: 400, msg: BODY_SHAPE_ERROR, data: null })
+      expect(response).toEqual({ kind: 'validation', status: 400, message: BODY_SHAPE_ERROR })
     }
   })
 
@@ -352,10 +360,10 @@ describe('真实路由：POST /iot/ingestion/config/validate', () => {
       ['1e3', '1e3'],
     ] as const) {
       const response = await post(`{"capabilityKey":${raw},"config":{},"binding":false}`)
-      expect(response.body).toEqual({
-        code: 400,
-        msg: `专有编解码能力不存在: ${expected}`,
-        data: null,
+      expect(response).toEqual({
+        kind: 'validation',
+        status: 400,
+        message: `专有编解码能力不存在: ${expected}`,
       })
     }
   })

@@ -27,6 +27,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json"
   },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   }
 }

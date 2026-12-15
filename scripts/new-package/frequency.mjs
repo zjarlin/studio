@@ -12,37 +12,14 @@
 //
 // 「频率」的口径：**声明了该包名的包数 / 该半边的包数**。不是出现次数 —— 一个包在
 // dependencies 和 devDependencies 各写一次（本仓真有）算一个包，否则同一份选择会被算两票。
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { workspaceRootOf } from './catalog.mjs'
+import { workspaceMembersOf, workspaceRootOf } from './catalog.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
-const SKIP = new Set(['node_modules', 'dist', 'build', 'artifacts', 'target', 'coverage', 'proof', 'examples', 'opener'])
-
-/** 与 `catalog.mjs` 同一组扫描根：workspaces 实际收录的地方，多一个都不算。 */
-function rootsOf(root) {
-  return ['ui', 'backend-ts', 'studio/packages', 'packages'].map((rel) => join(root, rel)).filter(existsSync)
-}
-
-function walk(dir, out) {
-  let entries
-  try {
-    entries = readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return out
-  }
-  for (const entry of entries) {
-    if (SKIP.has(entry.name)) continue
-    const full = join(dir, entry.name)
-    if (entry.isDirectory()) walk(full, out)
-    else if (entry.name === 'package.json') out.push(full)
-  }
-  return out
-}
-
 /**
  * 半边判定与 `feature-package-check` 同源：有 `frontend/` 或 `pages.ts` 就是前端半边，
  * 有 `backend/` 就是后端半边。两边都没有的叫 `shared`。
@@ -55,11 +32,8 @@ function halfOf(dir) {
 }
 
 export function survey(root = workspaceRootOf(HERE) ?? process.cwd()) {
-  const files = []
-  for (const base of rootsOf(root)) walk(base, files)
-  const packages = files.sort().map((file) => {
-    const manifest = JSON.parse(readFileSync(file, 'utf8'))
-    const dir = dirname(file)
+  const members = workspaceMembersOf(root)
+  const packages = members.map(({ file, dir, manifest }) => {
     const kinds = new Map() // name -> Set(field)
     let entries = 0
     for (const field of FIELDS) {
@@ -129,7 +103,10 @@ export function survey(root = workspaceRootOf(HERE) ?? process.cwd()) {
           row = { name, specs: new Map(), manifests: new Set() }
           disputes.push(row)
         }
-        const spec = pkg.manifest[field][name]
+        // `catalog:` / `catalog:peer` 是同一条「由根 catalog 决定」的写法，不该被算成
+        // 两种分歧；迁移完成后这里应当只剩真正的字面量版本分歧（当前是 `@types/node`）。
+        const raw = pkg.manifest[field][name]
+        const spec = raw === 'catalog:' || raw === 'catalog:peer' ? 'catalog' : raw
         row.specs.set(spec, (row.specs.get(spec) ?? 0) + 1)
         row.manifests.add(pkg.file)
       }

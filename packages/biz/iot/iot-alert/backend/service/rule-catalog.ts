@@ -93,11 +93,23 @@ export const EVENT_CODE_PREFIX = 'device.event.'
 export const NUMERIC_OPERATORS: readonly RuleComparisonOperator[] = NUMERIC
 export const EQUALITY_OPERATORS = ALL
 
+/**
+ * 新建规则只提供两种执行动作（可多选）：
+ * - `SHOW_POPUP`：规则命中的瞬间通过告警 WebSocket 向在线用户推一条弹窗；
+ * - `CREATE_ALARM`：写入告警库，再交给通知策略按收件人/渠道派发。
+ *
+ * 其余类型保留在目录里只为历史 DSL 能被编译、回显与删除；编辑器不再让用户新增。
+ * 直接把旧类型从 `ACTIONS` 删掉会让存量规则在保存时被 `ACTION_UNSUPPORTED` 拒绝。
+ */
 const ACTIONS = [
-  { type: 'CREATE_ALARM' as const, name: '创建告警', description: '写入告警记录并按通知策略派发', highRisk: false, supportsRepeat: true, parameterSchema: { messageTemplate: 'string', level: 'string' } },
-  { type: 'CREATE_WORK_ORDER' as const, name: '创建工单', description: '生成处置工单', highRisk: false, supportsRepeat: false, parameterSchema: { title: 'string', description: 'string', priority: 'string' } },
-  { type: 'DEVICE_ACTION' as const, name: '设备动作', description: '向设备下发属性写入或方法调用', highRisk: true, supportsRepeat: false, parameterSchema: { target: 'string', command: 'string', propertyKey: 'string', methodKey: 'string', value: 'any', requireOnline: 'boolean', highRisk: 'boolean', confirmed: 'boolean', startHour: 'number', endHour: 'number' } },
-  { type: 'SHOW_POPUP' as const, name: '弹窗提醒（历史兼容）', description: '由通知策略承载，不再单独投递', highRisk: false, supportsRepeat: false, parameterSchema: {} },
+  { type: 'CREATE_ALARM' as const, name: '入告警库', description: '写入告警记录并按通知策略派发', highRisk: false, supportsRepeat: true, parameterSchema: { messageMode: 'string', messageTemplate: 'string', messageScript: 'string', level: 'string' } },
+  { type: 'SHOW_POPUP' as const, name: 'WebSocket 弹窗通知', description: '向当前租户在线用户推送实时弹窗，不写告警记录', highRisk: false, supportsRepeat: true, parameterSchema: { messageMode: 'string', messageTemplate: 'string', messageScript: 'string', level: 'string' } },
+  // 历史兼容动作：目录保留类型名，规则编辑器只读回显并可删除。
+  // 待办工单已于 2026-12-12 退役：类型留在目录里只为存量已发布规则仍能编译
+  // （从 `ACTIONS` 删掉会让它们在运行期 `compile()` 时 `ACTION_UNSUPPORTED`），
+  // 运行期只回执 `SKIPPED`，编辑器里是只读的「历史动作」。
+  { type: 'CREATE_WORK_ORDER' as const, name: '创建工单（已退役）', description: '待办工单已下线，存量规则可编译但不再创建工单', highRisk: false, supportsRepeat: false, parameterSchema: { title: 'string', description: 'string', priority: 'string' } },
+  { type: 'DEVICE_ACTION' as const, name: '设备动作（历史兼容）', description: '历史规则仍可编译；新规则不再提供设备下发', highRisk: true, supportsRepeat: false, parameterSchema: { target: 'string', command: 'string', propertyKey: 'string', methodKey: 'string', value: 'any', requireOnline: 'boolean', highRisk: 'boolean', confirmed: 'boolean', startHour: 'number', endHour: 'number' } },
   { type: 'SEND_NOTIFICATION' as const, name: '发送通知（历史兼容）', description: '由通知策略承载，不再单独投递', highRisk: false, supportsRepeat: false, parameterSchema: {} },
 ]
 

@@ -43,7 +43,6 @@ import {
 import { RuleRepository } from './rule-repository.ts'
 import { RuleScheduler } from './rule-scheduler.ts'
 import { RuleStore } from './rule-store.ts'
-import { WorkOrderStore } from './work-order-store.ts'
 
 /** 独立进程只用到 `Db` 的参数化查询、方言与事务面。 */
 export type RuleRuntimeDb = Pick<
@@ -107,8 +106,7 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
   const ruleStore = new RuleStore(db)
   const outbox = new AlarmEventOutbox(db)
   const notifications = createStandaloneNotificationDispatcher(db)
-  const workOrderStore = new WorkOrderStore(db)
-  const engine = new RuleEngineService(db, ruleRepository, ruleStore, outbox, notifications, new DefaultDeviceControlPort(), workOrderStore)
+  const engine = new RuleEngineService(db, ruleRepository, ruleStore, outbox, notifications, new DefaultDeviceControlPort())
   const dispatcher = new RuleEventDispatcher(ruleStore, engine)
   const attachment: RuleEventRuntimeAttachment = attachRuleEventRuntime({
     dispatcher,

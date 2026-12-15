@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { callRoute } from './support/route-call.ts'
 import {
   TenantPackageReadService,
   TenantPackageWriteService,
@@ -109,7 +110,7 @@ const ADMIN = contextOf(['super_admin'])
 
 /** 选一个靶路径：root 是 ENDPOINT 时才打；否则抛。 */
 async function call(
-  module: HttpPlugin<HttpContext>,
+  module: AnyElysia,
   input: {
     readonly method: string
     readonly path: string
@@ -119,24 +120,19 @@ async function call(
     readonly contentType?: string | null
   },
 ): Promise<unknown> {
-  const url = `http://route.test${input.path}${input.query === undefined ? '' : `?${input.query}`}`
-  const headers = new Headers()
-  const contentType = input.contentType === undefined ? 'application/json' : input.contentType
-  if (contentType !== null) headers.set('content-type', contentType)
-  const init: RequestInit = { method: input.method, headers }
-  if (input.rawBody !== undefined) init.body = input.rawBody
-  const request = new Request(url, init)
-  return module.handle({
-    request,
-    context: input.context ?? ADMIN,
+  return callRoute(module, {
+    method: input.method,
     path: input.path,
-    query: new URL(url).searchParams,
+    query: input.query,
+    ...(input.rawBody === undefined ? {} : { rawBody: input.rawBody }),
+    contentType: input.contentType,
+    context: input.context ?? ADMIN,
   })
 }
 
 /** 找模块里某条路径的 `anonymous` 标注（没这条路由就抛）。 */
-function anonymousOf(module: HttpPlugin<HttpContext>, method: string, path: string): boolean {
-  const route = module.routes.find((route) => route.method === method && route.path === path)
+function anonymousOf(module: AnyElysia, method: string, path: string): boolean {
+  const route = routeSpecsOf(module).find((route) => route.method === method && route.path === path)
   if (route === undefined) {
     throw new Error(`路由表里没有 ${method} ${path}`)
   }
@@ -200,7 +196,7 @@ describe('路由表：端点集合与匿名标注', () => {
     const { module } = tenantModule()
     // Excel 三端点在 JVM 上**四个方法全 404**（两个契约的 `excel` 都是 `null`），
     // 所以这里**一条都不能有** —— 不是用 reserved 补，那会让它们变成 405。
-    const paths = module.routes.map((route) => `${route.method} ${route.path}`)
+    const paths = routeSpecsOf(module).map((route) => `${route.method} ${route.path}`)
     expect(paths).toHaveLength(15)
     expect(paths).not.toContain('GET /system/tenant/export-excel')
     expect(paths).not.toContain('GET /system/tenant/get-import-template')
@@ -221,7 +217,7 @@ describe('路由表：端点集合与匿名标注', () => {
 
   test('`/system/tenant-package` 共 14 条：没有 `get-by-website`', () => {
     const { module } = packageModule()
-    const paths = module.routes.map((route) => `${route.method} ${route.path}`)
+    const paths = routeSpecsOf(module).map((route) => `${route.method} ${route.path}`)
     expect(paths).toHaveLength(14)
     expect(paths).not.toContain('GET /system/tenant-package/get-by-website')
     expect(paths).not.toContain('GET /system/tenant-package/export-excel')
@@ -234,7 +230,7 @@ describe('路由表：端点集合与匿名标注', () => {
       expect(anonymousOf(module, 'GET', `/system/tenant/${alias}`)).toBe(false)
     }
     const { module: packages } = packageModule()
-    for (const route of packages.routes) {
+    for (const route of routeSpecsOf(packages)) {
       expect(route.anonymous === true).toBe(false)
     }
   })
@@ -430,7 +426,7 @@ describe('写侧五条：真实实现（不再是 `NOT_HANDLED`）', () => {
     const { module, wrote } = tenantModule()
     const { module: packages, wrote: wrotePackages } = packageModule()
     const cases: readonly {
-      readonly module: HttpPlugin<HttpContext>
+      readonly module: AnyElysia
       readonly wrote: RecordedWrite
       readonly method: string
       readonly path: string

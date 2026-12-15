@@ -179,12 +179,22 @@ describe('目录校验', () => {
     )
   })
 
-  test('子菜单路径不能是绝对路径', () => {
+  test('目录的子菜单路径必须相对；页面可以写绝对路由', () => {
     const root = directory('@example/items:directory:/a', '甲', '/a', null)
+    // 目录的完整 URL 由父级拼出来，所以子目录只能写相对段。
     expectCatalogRejected(
-      () => validateCatalog(catalogOf([root, declaration({ path: '/items', parentMetaId: root.metaId })])),
+      () => validateCatalog(catalogOf([
+        root,
+        directory('@example/items:directory:/a/b', '乙', '/a/b', root.metaId),
+      ])),
       '子菜单路径必须相对目录',
     )
+    // 页面不同：侧栏层级与前端路由是两件事。`/iot/alert-center` 下的流程页
+    // 仍保留 `/iot/alert/record` 这类绝对地址，不能为了挂目录把路由改掉。
+    expect(() => validateCatalog(catalogOf([
+      root,
+      declaration({ path: '/items', parentMetaId: root.metaId }),
+    ]))).not.toThrow()
   })
 
   test('页面组件必须唯一：两个页面指向同一 component 会让路由二选一', () => {

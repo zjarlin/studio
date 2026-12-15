@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { Search } from '@element-plus/icons-vue'
+import { Plus, Search } from '@element-plus/icons-vue'
+import { text3dMessages } from '@scada-3d/views/scada/text-to-3d/messages.ts'
+import type { EquipmentType } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
-import { computed, nextTick, ref, watch } from 'vue'
+import CardMatrix from '@zjarlin/ui-compose/card-matrix'
+import SectionList from '@zjarlin/ui-compose/section-list'
+import { computed, defineAsyncComponent, inject, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { routerKey } from 'vue-router'
 import SymbolEditorDialog from './SymbolEditorDialog.vue'
-import SymbolLibraryList from './SymbolLibraryList.vue'
+import SymbolLibraryCard from './SymbolLibraryCard.vue'
 import SymbolRecycleDialog from './SymbolRecycleDialog.vue'
 import type { SymbolCategoryDisplayName } from './symbol-library-types.ts'
 import { useSymbolLibrary } from './use-symbol-library.ts'
 
-// 全局图元的唯一入口：列表、导入、编辑（含绘制）和回收站。
+// 全局图元的唯一入口：工坊页、导入、编辑（含绘制）和回收站。
 // 宿主只提供资产数组与权限禁用态，不再复制保存/校验逻辑。
 const props = withDefaults(
     defineProps<{
         assets: ScadaResource[]
         disabled?: boolean
-        /** inline：画布侧栏可折叠块；page：工作台「图元工坊」整页。 */
-        variant?: 'inline' | 'page'
         /** 左侧分栏选中的图元标识：列表里高亮同一条。 */
         selectedCode?: string
         /**
@@ -27,7 +31,7 @@ const props = withDefaults(
         openSymbol?: { code: string; seq: number }
         categoryDisplayName?: SymbolCategoryDisplayName
     }>(),
-    { variant: 'inline', selectedCode: '' }
+    { selectedCode: '' }
 )
 const emit = defineEmits<{
     assets: [assets: ScadaResource[]]
@@ -38,6 +42,38 @@ const emit = defineEmits<{
 }>()
 
 const fileInput = ref<HTMLInputElement>()
+const IndustrialSymbolGallery = defineAsyncComponent(() => import('@scada-3d/graphics/industrial-symbols/IndustrialSymbolGallery.vue'))
+const { t } = useI18n({ useScope: 'local', messages: text3dMessages })
+const router = inject(routerKey, null)
+const localDimension = ref('2d')
+const dimension = computed(() => {
+    const value = router ? router.currentRoute.value.query.symbolView : localDimension.value
+    return value === '3d' ? '3d' : '2d'
+})
+const industrial = computed(() => dimension.value === '3d')
+const preset = ref<EquipmentType>()
+
+function changeDimension(value: string) {
+    if (value === dimension.value) { return }
+    keyword.value = ''
+    if (!router) {
+        localDimension.value = value
+        return
+    }
+    const route = router.currentRoute.value
+    const query = { ...route.query, symbolView: value === '3d' ? '3d' : undefined }
+    void router.push({ query, hash: route.hash })
+}
+
+function createIndustrial(type?: EquipmentType) {
+    preset.value = type
+    openEditor(undefined, true)
+}
+
+function actOnSymbol(code: string, action: (item: ScadaResource) => void) {
+    const asset = allSymbols.value.find(item => item.code === code)
+    if (asset) { action(asset) }
+}
 /**
  * 空态文案：两种空白是两件事，不能共用一句话。
  *
@@ -57,6 +93,7 @@ const {
     form,
     categoryChoices,
     editorVisible,
+    industrialEditor,
     recycleVisible,
     saving,
     recycleBusy,
@@ -64,9 +101,9 @@ const {
     archived,
     archivedTotal,
     archivedPage,
+    allSymbols,
     symbols,
     catalog,
-    items,
     groups,
     keyword,
     page,
@@ -94,8 +131,10 @@ const {
     reloadChanges: () => editorDialog.value?.reloadChanges()
 })
 
+const listRoot = ref<HTMLElement>()
+
 /**
- * 左侧分栏选中一条图元：先把它所在的那一页翻出来，再交给列表去滚动高亮。
+ * 左侧分栏选中一条图元：先把它所在的那一页翻出来，再滚动高亮。
  *
  * 顺序不能反 —— 卡片不在本页时列表里根本没有那个 DOM，直接滚会静默什么也不做。
  * `reveal()` 只翻页、不改关键词：被搜索词挡住的条目翻过去也仍然不可见，此时保持原页，
@@ -107,8 +146,10 @@ watch(
         if (!code) return
         // 已经在本页就不翻：翻到同一页也会重置滚动位置。
         if (!reveal(code)) return
-        // 翻页后本页卡片在下一帧才渲染出来，列表的滚动逻辑要等它。
+        // 翻页后本页卡片在下一帧才渲染出来，滚动要等它。
         await nextTick()
+        const cards = Array.from(listRoot.value?.querySelectorAll<HTMLElement>('[data-asset-code]') ?? [])
+        cards.find((card) => card.dataset.assetCode === code)?.scrollIntoView({ block: 'nearest' })
     }
 )
 
@@ -125,17 +166,20 @@ watch(
  */
 let handledSeq = 0
 watch(
-    () => [props.openSymbol?.seq ?? 0, props.openSymbol?.code ?? '', symbols.value] as const,
+    () => [props.openSymbol?.seq ?? 0, props.openSymbol?.code ?? '', allSymbols.value] as const,
     ([seq, code]) => {
         if (!seq || seq === handledSeq) return
         // 先记账再开：`openEditor()` 对不合法的图元（历史脏数据、缺部件）会抛，
         // 那也算这条请求处理完了，否则列表每变一次就重试一遍、反复报同一个错。
         handledSeq = seq
         try {
-            const asset = symbols.value.find((item) => item.code === code)
+            const asset = allSymbols.value.find((item) => item.code === code)
             // 编辑器已经开在这条上就不再重开：双击会连发三条请求，重开等于把
             // 用户刚改的草稿按库里的旧内容重置一遍（表现为「刚打的字自己没了」）。
-            if (asset && !(editorVisible.value && form.code === asset.code)) openEditor(asset)
+            if (asset && !(editorVisible.value && form.code === asset.code)) {
+                changeDimension(asset.content.industrialSymbol ? '3d' : '2d')
+                openEditor(asset)
+            }
         } finally {
             // 打不开也要回执：宿主留着请求的话，换工具再回来会重挂载并再试一遍。
             emit('opened', seq)
@@ -146,20 +190,31 @@ watch(
 </script>
 
 <template>
-    <!-- 同一份列表、导入、编辑与回收站逻辑：侧栏是折叠块，工坊是整页，不复制第二套保存链路。 -->
-    <section v-if="variant === 'page'" class="symbol-workshop">
-        <header class="symbol-workshop__header">
-            <h2>图元工坊</h2>
-            <div class="symbol-workshop__actions">
-                <ElInput v-model="keyword" class="symbol-workshop__search" clearable :prefix-icon="Search"
+    <section class="symbol-workshop flex h-full min-h-0 flex-col gap-[10px] overflow-hidden px-[16px] py-[14px]">
+        <header class="symbol-workshop__header flex flex-none flex-wrap items-center justify-between gap-[12px]">
+            <div class="flex flex-wrap items-center gap-[12px]">
+                <h2 class="m-0 text-[15px] font-semibold">图元工坊</h2>
+                <el-radio-group :model-value="dimension" :aria-label="t('dimension')" :disabled="saving || editorVisible" size="small"
+                    @change="changeDimension(String($event))">
+                    <el-radio-button value="2d">{{ t('library2d') }}</el-radio-button>
+                    <el-radio-button value="3d">{{ t('library3d') }}</el-radio-button>
+                </el-radio-group>
+            </div>
+            <div class="symbol-workshop__actions flex flex-wrap items-center gap-[6px] [&_.el-button]:ml-0">
+                <ElInput v-model="keyword" class="symbol-workshop__search w-[220px] max-w-full" clearable
+                    :prefix-icon="Search"
                     placeholder="搜索名称、标识或分类" aria-label="搜索图元" />
-                <ElButton type="primary" :disabled="disabled || saving" @click="openEditor()">新建图元</ElButton>
-                <ElButton :disabled="disabled || saving" @click="fileInput?.click()">导入图标</ElButton>
-                <ElButton :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>
+                <ElButton v-if="industrial" type="primary" :icon="Plus" :disabled="disabled || saving" @click="createIndustrial()">{{ t('newSymbol') }}</ElButton>
+                <ElButton v-else class="!ml-0" type="primary" :disabled="disabled || saving" @click="openEditor()">新建图元</ElButton>
+                <ElButton v-if="!industrial" class="!ml-0" :disabled="disabled || saving" @click="fileInput?.click()">导入图标</ElButton>
+                <ElButton class="!ml-0" :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>
                 <slot name="summary-actions" />
             </div>
         </header>
-        <div class="symbol-workshop__summary">
+        <IndustrialSymbolGallery v-if="industrial" :assets="allSymbols" :disabled="disabled || saving" :keyword="keyword" :selected-code="selectedCode"
+            @create="createIndustrial" @edit="actOnSymbol($event, openEditor)" @archive="actOnSymbol($event, archive)" />
+        <template v-else>
+        <div class="symbol-workshop__summary flex flex-none flex-wrap gap-[12px] text-[11px] text-muted">
             <span>共 {{ symbols.length }} 个全局图元</span>
             <span>{{ groups.length }} 个分类</span>
             <span>{{ templateCount }} 个模板图元</span>
@@ -169,216 +224,41 @@ watch(
         </div>
         <input ref="fileInput" hidden type="file" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
             @change="importFile" />
-        <!-- 整页工坊按「分类 › 设备族」分小节，再按最终顺序切页：579 个图元一屏铺不下，
-             找一类只能靠搜索，翻到第几屏只由页码决定。 -->
-        <SymbolLibraryList class="symbol-workshop__list" variant="page" :items="view.items"
-            :groups="view.sections" :catalog="catalog" :disabled="disabled" :busy="saving"
-            :selected-code="selectedCode" :empty-description="emptyDescription" @edit="openEditor" @archive="archive" />
-        <div v-if="view.pageCount > 1" class="symbol-workshop__pager">
-            <span class="symbol-workshop__range">第 {{ view.start }}–{{ view.end }} 条 / 共 {{ view.total }} 条</span>
+        <!-- 分类 › 设备族两层小节由 SectionList 渲染，卡片阵列由 CardMatrix 渲染。
+             一屏铺不下时按最终顺序切页；找一类只靠搜索，翻到第几屏只由页码决定。 -->
+        <div ref="listRoot" class="symbol-workshop__list min-h-0 flex-auto overflow-y-auto pr-[4px]">
+            <!-- 折叠状态交给 SectionList 自己维护：它只记被用户收起的键，
+                 搜索或翻页后新出现的小节默认展开，收起过的保持收起。 -->
+            <SectionList v-if="view.items.length" :sections="view.sections">
+                <template #section="{ items }">
+                    <CardMatrix :items="items" :key-of="(item) => item.asset.id">
+                        <template #default="{ item }">
+                            <SymbolLibraryCard :item="item" :catalog="catalog"
+                                :selected="item.asset.code === selectedCode" :disabled="disabled" :busy="saving"
+                                @edit="openEditor" @archive="archive" />
+                        </template>
+                    </CardMatrix>
+                </template>
+            </SectionList>
+            <ElEmpty v-else :description="emptyDescription" :image-size="32" />
+        </div>
+        <div v-if="view.pageCount > 1"
+            class="symbol-workshop__pager flex flex-none flex-wrap items-center justify-between gap-[8px]">
+            <span class="symbol-workshop__range text-[11px] text-muted">第 {{ view.start }}–{{ view.end }} 条 / 共 {{
+                view.total }} 条</span>
             <!-- `aria-label` 是给验收脚本定位用的锚点：分页条与接口库的分页条同页出现时，
                  按角色查会撞名。 -->
             <ElPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="pageSizes"
                 :total="view.total" layout="sizes, prev, pager, next" background aria-label="图元分页" />
         </div>
+        </template>
     </section>
 
-    <details v-else class="project-symbols">
-        <summary>
-            <span class="project-symbols__title">共享图库</span>
-            <span class="project-symbols__level">全局共享</span>
-            <span class="project-symbols__count">{{ symbols.length }}</span>
-            <span class="project-symbols__summary-actions">
-                <slot name="summary-actions" />
-            </span>
-        </summary>
-        <div class="project-symbols__body">
-            <div class="project-symbols__actions">
-                <ElButton size="small" type="primary" :disabled="disabled || saving" @click="fileInput?.click()">导入图标
-                </ElButton>
-                <ElButton size="small" :disabled="disabled || saving" @click="openEditor()">新建图元</ElButton>
-                <ElButton size="small" :disabled="disabled || saving" @click="openRecycle">回收站</ElButton>
-                <input ref="fileInput" hidden type="file"
-                    accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml" @change="importFile" />
-            </div>
-            <!-- 侧栏空间小：不插小节头，保持一条紧凑清单。 -->
-            <SymbolLibraryList :items="items" :catalog="catalog" :disabled="disabled" :busy="saving"
-                :selected-code="selectedCode" @edit="openEditor" @archive="archive" />
-        </div>
-    </details>
-
     <SymbolEditorDialog ref="editorDialog" v-model="editorVisible" :form="form" :draft="editorDraft" :assets="assets"
+        :industrial="industrialEditor" :preset="preset"
         :category-choices="categoryChoices" :disabled="disabled" :saving="saving"
         @save="saveDraft" @restore="restoreVersion" />
     <SymbolRecycleDialog v-model="recycleVisible" :items="archived" :total="archivedTotal" :page="archivedPage"
         :busy="recycleBusy" :error="recycleError" :disabled="disabled" :saving="saving" @page="loadArchived"
         @restore="restore" />
 </template>
-
-<style scoped>
-/*
- * 整页工坊是一屏固定布局：页头、统计、分页条都不动，只有卡片网格自己滚。
- *
- * 不这么做时 24 张卡片会把分页条推到两屏之外 —— 想翻页得先滚到底，
- * 翻完还要滚回顶部找刚才看的那一排；分页的存在感直接消失。
- */
-.symbol-workshop {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    height: 100%;
-    min-height: 0;
-    padding: 14px 16px;
-    overflow: hidden;
-}
-
-.symbol-workshop__header,
-.symbol-workshop__summary,
-.symbol-workshop__pager {
-    flex: 0 0 auto;
-}
-
-.symbol-workshop__header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    justify-content: space-between;
-}
-
-.symbol-workshop__header h2 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.symbol-workshop__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-}
-
-/* 搜索框宽度固定，但它比按钮先让位：窄屏上按钮会折行，输入框不该被挤成 60px。 */
-.symbol-workshop__search {
-    width: 220px;
-    max-width: 100%;
-}
-
-.symbol-workshop__actions .el-button {
-    margin-left: 0;
-}
-
-.symbol-workshop__summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
-}
-
-.symbol-workshop__list {
-    flex: 1 1 auto;
-    min-height: 0;
-    /* 只有网格滚动：页头、统计与分页条始终在屏幕上。 */
-    overflow-y: auto;
-    padding-right: 4px;
-}
-
-/* 分页条与「第几页」同一条视觉通道：左边是条目区间，右边是页码。 */
-.symbol-workshop__pager {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.symbol-workshop__range {
-    color: var(--el-text-color-secondary);
-    font-size: 11px;
-}
-
-.project-symbols {
-    flex: 0 0 auto;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
-    background: transparent;
-}
-
-.project-symbols>summary {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 24px;
-    padding: 2px 2px;
-    cursor: pointer;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--el-text-color-regular);
-    list-style: none;
-}
-
-.project-symbols>summary::-webkit-details-marker {
-    display: none;
-}
-
-.project-symbols>summary::before {
-    content: '▸';
-    color: var(--el-text-color-secondary);
-    font-size: 9px;
-    flex: 0 0 9px;
-}
-
-.project-symbols[open]>summary::before {
-    content: '▾';
-}
-
-.project-symbols__title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.project-symbols__level {
-    flex: 0 0 auto;
-    padding: 0 3px;
-    border-radius: 3px;
-    background: var(--el-fill-color-light);
-    color: var(--el-text-color-secondary);
-    font-size: 9px;
-    font-weight: 400;
-}
-
-.project-symbols__count {
-    color: var(--el-text-color-secondary);
-    font: 9px monospace;
-}
-
-.project-symbols__summary-actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-weight: 400;
-}
-
-.project-symbols__body {
-    max-height: 180px;
-    overflow-y: auto;
-    padding: 4px 2px 6px 13px;
-}
-
-.project-symbols__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin: 2px 0 6px;
-}
-
-.project-symbols__actions .el-button {
-    margin-left: 0;
-}
-</style>

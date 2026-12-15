@@ -1,10 +1,10 @@
 # 侧栏菜单快捷管理（装配点 `sidebar-menu-admin-layer`）
 
-平台管理员可以在侧栏菜单项上右键「编辑菜单 / 新建同级菜单 / 新建子菜单」，
+平台管理员可以在侧栏菜单项上右键「编辑菜单 / 移入分组 / 新建同级菜单 / 新建子菜单」，
 也可以直接把菜单拖到同级条目的上半区或下半区排序，不必先绕到「系统管理 → 视图管理」找那一行。
 
-目录名带 `host` 不是随手起的：这里放的是**接宿主的装配件**（表单、刷新回调、排序工厂），
-通用弹层在 `@ui-kit/components/context-menu`。两边曾经同名 `sidebar-menu-admin`，
+目录名带 `-layer` 不是随手起的：这里放的是**接宿主的装配件**（表单、刷新回调、排序工厂），
+通用弹层在 `@zjarlin/ui-overlay/context-menu`。两边曾经同名 `sidebar-menu-admin`，
 结果是「一份定位逻辑」看起来像「两份实现」，也让想复用弹层的人以为必须连带系统权限。
 改名后从路径就能看出哪层是通用的、哪层要接宿主。
 
@@ -12,9 +12,10 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `SidebarMenuAdminLayer.vue` | 把 `ContextMenu`、视图管理的 `MenuForm.vue` 接在一起，对外暴露 `open(item, event)` |
+| `SidebarMenuAdminLayer.vue` | 把 `ContextMenu`、视图管理的 `MenuForm.vue` 与分组弹窗接在一起，对外暴露 `open(item, event)` |
 | `useSidebarMenuAdmin.ts` | 菜单域状态：权限判定、命令键映射、`menuId` / `runtimeResource` 身份回读、保存后回调 |
-| `menu-group.mjs` | 纯规则（无 Vue / 无 IO）：目录候选树与运行期资源定义改写，Node 侧可直接断言 |
+| `MenuGroupDialog.vue` | 「移入分组」弹窗：建根目录、挂系统菜单、改写运行期资源 `menu.parentPath` |
+| `menu-group.mjs` | 纯规则（无 Vue / 无 IO）：目录候选树、目录绝对路径与运行期资源定义改写，Node 侧可直接断言 |
 | `useSidebarMenuSort.ts` | 拖拽排序能力工厂：`canDrag` / `canDrop` / `move`，接到 `NavigationMenu` |
 | `types.ts` | 两个别名（`ContextMenuItem`、`MenuNodeData`）与带文案的 `SidebarMenuTarget`，不重新声明字段 |
 
@@ -22,7 +23,7 @@
 
 | 层 | 位置 | 认识菜单吗 |
 | --- | --- | --- |
-| 弹层定位、遮罩 / Esc 关闭、命令键回传 | `@ui-kit/components/context-menu` | 不认识。拿到一组 `{ key, label }`，回传 `key` |
+| 弹层定位、遮罩 / Esc 关闭、命令键回传 | `@zjarlin/ui-overlay/context-menu` | 不认识。拿到一组 `{ key, label }`，回传 `key` |
 | 权限、命令键语义、菜单身份 | 本目录 `useSidebarMenuAdmin.ts` | 认识 |
 | 表单与保存后刷新 | 本目录 `SidebarMenuAdminLayer.vue` + 宿主回调 | 认识 |
 
@@ -53,8 +54,9 @@ ctx.di.contribute(SidebarMenuSortContribution, new SidebarMenuSortContributionIm
 
 ## 宿主端口与边界
 
-- **权限**：走 `@ui-kit/host` 的 `checkPermi`，编辑 `system:menu:update`、新建
-  `system:menu:create`。两者都没有时右键不弹空菜单，拖拽也不可用。
+- **权限**：走 `@ui-kit/host` 的 `checkPermi`，编辑 / 分组 / 新建分别按节点类型判
+  `system:menu:update`、`system:menu:create`、`runtime_resource:update`。没有可用命令时
+  右键不弹空菜单，拖拽也不可用。
 - **菜单身份**：由宿主导航树塞进 `NavigationItem.data`（`SidebarMenuRef` =
   `MenuNodeData`：`menuId/menuType/menuParentId/runtimeResource`）。静态壳路由没有身份，
   右键与拖拽都不出现。
@@ -65,6 +67,10 @@ ctx.di.contribute(SidebarMenuSortContribution, new SidebarMenuSortContributionIm
   只判数字 id 的旧实现会让「基础设施」下那一串资源页连右键都弹不出来。
 - **表单**：视图管理、侧栏与顶部菜单共用 `MenuForm.vue`。调整归属时修改「上级视图」；
   运行期资源只编辑上级，保存通过 `RuntimeCrudService` 更新 `definition.menu.parentPath`。
+- **分组**：`MenuGroupDialog.vue` 只收 `type = 1` 的目录候选，并排除目标自身子树。
+  系统菜单写 `PUT /system/menu/change-parent`；运行期资源没有 `system_menu` 行，只能改
+  `definition.menu.parentPath`（目录绝对路径，如 `/infra`）。勾「新建分组并移入」先建根目录
+  （`path` 必须以 `/` 开头），挂靠失败会 `deleteMenu` 回删。
 - **刷新**：`SidebarMenuAdminLayer` 的 `onSaved` 由 `AdminLayout` 注入 `reloadNavigation`
   （重取菜单与权限身份）；排序同理，保存成功才刷新，失败保留原顺序。
 - **排序请求**：`useSidebarMenuSort` 通过注入的 `useService(MenuService).moveMenu()`

@@ -20,16 +20,16 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@element-plus/icons-vue": "^2.3.1",
-    "@form-create/element-ui": "^3.3.6",
+    "@element-plus/icons-vue": "catalog:peer",
+    "@form-create/element-ui": "catalog:peer",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/ui-form-kit": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "echarts": "^6.1.0",
-    "element-plus": "^2.9.0",
-    "leafer-ui": "2.3.4",
-    "vue": "^3.5.0",
+    "echarts": "catalog:peer",
+    "element-plus": "catalog:peer",
+    "leafer-ui": "catalog:",
+    "vue": "catalog:peer",
     "@zjarlin/cordis-ext": "workspace:*"
   }
 }

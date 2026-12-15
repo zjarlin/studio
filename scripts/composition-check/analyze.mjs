@@ -20,9 +20,9 @@ const count = (text, re) => [...text.matchAll(re)].length
 const toPosix = (p) => p.split('\\').join('/')
 const stripCssComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const nonBlank = (css) => stripCssComments(css).split('\n').filter((l) => l.trim()).length
-const templateOf = (text) => TEMPLATE_RE.exec(text)?.[1] ?? ''
+export const templateOf = (text) => TEMPLATE_RE.exec(text)?.[1] ?? ''
 /** 注释替换为等长空白：保留字符偏移，避免把注释里写的标签当真实标签。 */
-const blankComments = (tpl) => tpl.replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
+export const blankComments = (tpl) => tpl.replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
 
 /**
  * 把一份 `<style>` 按「最内层选择器」拆块并分类，回答「有多少行是原子类能表达的」。
@@ -130,7 +130,7 @@ function stripLineComments(css) {
   return out
 }
 
-export function classifyStyle(text) {
+export function classifyCssBlock(css) {
   // 四个桶的语义必须一眼分清，否则「布局占多少」这种结论会算错：
   //   layout  可原子化的布局声明（display/flex/grid/gap/margin/padding/尺寸/定位/溢出）
   //   skin    可原子化的皮肤声明（border/color/background/font/shadow/cursor/transition…）
@@ -155,30 +155,61 @@ export function classifyStyle(text) {
   }
   // `lang="scss"` 允许 `.a { display: flex; @media (…) { padding: 4px } }`：
   // 包装层自己的声明虽然写在 @media 的括号里，语义上仍属于最近的选择器。
-  const walk = (node, owner = null) => {
+  const walk = (node, owner = null, inDeep = false) => {
     for (const child of node.children) {
       const head = child.head || ''
       if (STYLE_KEYFRAMES.test(head)) { addKeyframes(child); continue }
+      // `:deep(.el-upload){ .el-upload-dragger{…} }`：`lang="scss"` 的嵌套子规则
+      // 不会重复写 `:deep(`，但语义上仍是 Element Plus 内部结构，必须整棵子树都算许可。
+      const deepHere = inDeep || head.includes(':deep(')
       if (STYLE_WRAPPER.test(head)) {
-        if (owner) bucket(child.decls)
-        walk(child, owner)
+        if (owner) {
+          if (deepHere) out.deep += child.decls.length
+          else bucket(child.decls)
+        }
+        walk(child, owner, deepHere)
         continue
       }
       const decls = child.decls
-      if (head.includes(':deep(')) out.deep += decls.length
+      if (deepHere) out.deep += decls.length
       else if (STYLE_PSEUDO.test(head)) out.pseudo += decls.length
       else bucket(decls)
       // `&::before` 这类嵌套规则（`<style lang="scss">`）要单独归类，不能并进父规则的声明。
-      if (child.children.length) walk(child, head)
+      if (child.children.length) walk(child, head, deepHere)
     }
   }
-  for (const m of text.matchAll(/<style([^>]*?)>([\s\S]*?)<\/style>/g)) {
-    if (/\bsrc\s*=/.test(m[1])) continue
-    const css = stripLineComments(m[2].replace(/\/\*[\s\S]*?\*\//g, ''))
-    walk(parseCssTree(css))
-  }
+  walk(parseCssTree(stripLineComments(css.replace(/\/\*[\s\S]*?\*\//g, ''))))
   out.total = out.layout + out.skin + out.keyframes + out.deep + out.pseudo + out.other
   return out
+}
+
+export function classifyStyle(text) {
+  const out = { layout: 0, skin: 0, keyframes: 0, deep: 0, pseudo: 0, other: 0, total: 0 }
+  for (const block of styleBlocksOf(text)) {
+    for (const key of Object.keys(out)) out[key] += block.counts[key]
+  }
+  return out
+}
+
+/**
+ * 把一份 SFC 的每个内联 `<style>` 块分开返回。C1b 要回答的是「这个块为什么还留着
+ * layout/skin 声明」，按文件聚合会把「一块有注释、一块没有」混成同一个结论。
+ */
+export function styleBlocksOf(text) {
+  const blocks = []
+  for (const m of text.matchAll(/<style([^>]*?)>([\s\S]*?)<\/style>/g)) {
+    if (/\bsrc\s*=/.test(m[1])) continue
+    if (!m[2].trim()) continue
+    const start = text.slice(0, m.index).split('\n').length
+    blocks.push({
+      index: m.index,
+      line: start,
+      header: m[1],
+      css: m[2],
+      counts: classifyCssBlock(m[2])
+    })
+  }
+  return blocks
 }
 
 function walk(dir, filter, out = []) {

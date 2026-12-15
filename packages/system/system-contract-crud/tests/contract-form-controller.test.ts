@@ -16,6 +16,7 @@
  * `contract-crud-http.test.ts` 一样用真 PostgreSQL 夹具。
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ContractCatalogHolder,
@@ -27,6 +28,7 @@ import {
 import { ContractFormController } from '../backend/controller/contract-form-controller.ts'
 import { adminContext } from './support/harness.ts'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
+import { callRoute } from './support/route-call.ts'
 
 let database: ContractDatabase | undefined
 let unbind: (() => void) | undefined
@@ -54,14 +56,11 @@ async function get(
   if (modelCode !== null) {
     query.set('modelCode', modelCode)
   }
-  const suffix = query.size === 0 ? '' : `?${query.toString()}`
   const path = '/system/contract/form-option'
-  const request = new Request(`http://route.test${path}${suffix}`, { method: 'GET' })
   try {
-    const payload = await controller.routeApp.handle({
-      request,
+    const payload = await callRoute(controller.routeApp, {
       path,
-      query,
+      query: query.toString(),
       context: adminContext(),
     })
     return { payload: payload as Record<string, unknown> }
@@ -84,7 +83,7 @@ function columnsOf(payload: Record<string, unknown> | undefined): readonly Contr
 
 describe('GET /system/contract/form-option', () => {
   test('只注册这一条路由（不按 18 张表各开一份）', () => {
-    const routes = controller.routeApp.routes
+    const routes = routeSpecsOf(controller.routeApp)
       .filter((route) => route.method === 'GET')
       .map((route) => route.path)
     expect(routes).toEqual(['/system/contract/form-option'])

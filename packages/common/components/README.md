@@ -55,23 +55,3 @@ node studio/scripts/component-docs/index.mjs
 门禁只覆盖 `ui-kit` / `icon-rail` / `finder` / `large-screen-cockpit` / `system-dict`
 五处组件根；`mobile-components` 目前没有独立清单（移动件由业务页面直接按文件引用），
 所以它的 README 靠评审保证。
-
-## 站内文档页
-
-本目录下所有 `README.md` 会被 `@zjarlin/system-component-docs-ui` 的页面
-「扩展 → 组件库文档」（`/extensions/component-docs`）在站内渲染：
-
-- 左栏是包 → 文档的分栏浏览，选中项进 URL（`?doc=<包>/<子文档>`），可直接分享；
-- 右栏把 Markdown 解析成块结构渲染（标题 / 段落 / 列表 / 表格 / 代码 / 引用 / 图片），
-  源码里的 `` `反引号` `` 与相对链接照常工作，站内 `.md` 链接会切成另一篇文档；
-- 未选中文档时是卡片矩阵总览，可按标题、包名与正文关键词过滤。
-
-页面只读**元数据**（`system-component-docs/frontend/views/system/component-docs/doc-model.mjs`
-的 `DOC_MODEL`）来决定有哪些包、哪些文档、侧栏顺序；文案与截图仍然只住在各自的目录里。
-README 原文与 `docs/*.png` 由同目录的 `doc-sources.ts` 在**构建期**用 `import.meta.glob` 内联，
-不经后端、不新增运行时依赖。
-
-因此**新增能力包时补一份 `README.md` 就够，但要同时加一条元数据**：在 `DOC_MODEL` 里追加
-`{ doc, package, packageLabel, packageSummary, title, summary }`。漏登记不会报错，只会让
-这篇文档在站内点不到 —— `system-component-docs/tests/doc-model.test.mjs` 的
-「每个能力包的 README 都登记了」就是守这一条（也顺手校验链接、截图与锚点可达）。

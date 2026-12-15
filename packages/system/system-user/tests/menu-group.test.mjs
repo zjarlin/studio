@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import {
   absoluteMenuPath,
   applyGroupToDefinition,
-  directoryTreeOf
+  directoryTreeOf,
+  groupPathOf
 } from '../frontend/components/sidebar-menu-admin-layer/menu-group.mjs'
 
 // 上级只认绝对路径（2026-12-01）。旧实现写的是目录中文名，两个实测缺陷：
@@ -86,4 +87,15 @@ test('候选树只收目录，父级不是目录的行提升为根', () => {
   // 路径仍按完整父链拼（与导航一致）：它在候选树里被提升为根只是为了能选到，
   // 挂进去之后侧栏层级仍由 `parent_id` 决定。
   assert.equal(tree[1].path, '/infra/ops/order/odd')
+})
+
+test('目录编号换成绝对路径，缺行时为空串', () => {
+  const rows = [
+    { id: 1, path: '/infra', parentId: 0 },
+    { id: 2, path: 'ops', parentId: 1 },
+    { id: 3, path: 'order', type: 2, parentId: 2 }
+  ]
+  assert.equal(groupPathOf(rows, 2), '/infra/ops')
+  assert.equal(groupPathOf(rows, '2'), '/infra/ops')
+  assert.equal(groupPathOf(rows, 404), '')
 })

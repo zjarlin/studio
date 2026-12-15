@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyDrawingCommands, validateScene } from '../frontend/graphics/scene.mjs'
+import { applyDrawingCommands, exportSceneSvg, MAX_BACKGROUND_IMAGE_CHARS, validateScene } from '../frontend/graphics/scene.mjs'
 
 // 节点落位的夹取规则：小图标要给右下角名称标签留位置（144×145 的标签框），
 // 而整页级图元（1024×640 的多文件源码包）比标签框宽得多，右/下边界必须按图元自身尺寸算。
@@ -103,4 +103,63 @@ test('resize 超出 320..8192 / 240..8192 直接拒绝', () => {
   for (const [width, height] of [[319, 900], [1440, 239], [8193, 900], [1440, 8193]]) {
     assert.throws(() => applyDrawingCommands(base, [{ op: 'resize', width, height }]), /invalidDocument/)
   }
+})
+
+// ---- backgroundImage：CAD 底图 ----
+//
+// CAD 整套图纸动辄上万实体，逐个转成可编辑对象会撞上 500 个对象的场景上限。
+// 底图是画面的显示属性：随画面一起入库、不参与选择/命中/对象计数，因此必须
+// 走白名单往返，而不是在保存时被静默裁掉（那正是「导入成功但刷新后什么都没有」）。
+const imageDataUrl = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4='
+
+test('底图 data URL 原样往返，且不会被改写成别的字段', () => {
+    for (const value of [
+        imageDataUrl,
+        'data:image/png;base64,iVBORw0KGgo=',
+        'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        'data:image/webp;base64,UklGRg=='
+    ]) {
+        const result = validateScene({ ...scene(1440, 900, []), backgroundImage: value }, catalog)
+        assert.equal(result.backgroundImage, value)
+        assert.equal('background' in result, false)
+    }
+})
+
+test('没声明底图时输出里不出现 backgroundImage（存量画面不新增字段）', () => {
+    const result = validateScene(scene(1440, 900, []), catalog)
+    assert.equal('backgroundImage' in result, false)
+})
+
+test('底图只收内嵌 data:image base64；外链、明文 SVG、空 base64 与非图片统一拒绝', () => {
+    for (const value of [
+        'https://example.com/plan.svg',
+        'data:image/svg+xml;utf8,<svg/>',
+        'data:image/png;base64,',
+        'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+        'data:image/svg+xml;base64,PHN2Zy8+ #fragment',
+        `data:image/png;base64,${'A'.repeat(MAX_BACKGROUND_IMAGE_CHARS + 1)}`
+    ]) {
+        assert.throws(
+            () => validateScene({ ...scene(1440, 900, []), backgroundImage: value }, catalog),
+            /invalidBackgroundImage/,
+            `应当拒绝 ${JSON.stringify(value.slice(0, 40))}`
+        )
+    }
+})
+
+test('导出 SVG 时底图位于底色之上、对象之下，且 local 组合不继承外层底图', () => {
+    const svg = exportSceneSvg(
+        { ...scene(1440, 900, []), background: '#FFFFFF', backgroundImage: imageDataUrl },
+        catalog
+    )
+    assert.match(svg, /<rect width="100%" height="100%" fill="#ffffff"\/>/)
+    assert.ok(svg.includes(`<image href="${imageDataUrl}" x="0" y="0" width="1440" height="900"`))
+    assert.ok(svg.indexOf('<rect') < svg.indexOf('<image'))
+
+    const local = exportSceneSvg(
+        { ...scene(1440, 900, []), backgroundImage: imageDataUrl },
+        catalog,
+        { local: true }
+    )
+    assert.equal(local.includes('<image'), false)
 })

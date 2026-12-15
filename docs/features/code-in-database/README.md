@@ -326,7 +326,7 @@ CODE_PACKAGE_JAVA=/java/bin/java CODE_PACKAGE_BACKEND_JAR=/backend.jar CHROME_EX
 
 菜单行「存在」与「点开能看到图」是两件事，两个故障都不报错：
 
-1. **`component` 挂成 `data/index`** → 点开看到 avue 运行时 CRUD 页，不是画布。
+1. **`component` 挂成 `resource/index`**（旧的 `data/index`）→ 点开看到 avue 运行时 CRUD 页，不是画布。
 2. **路径末段没有对应快照** → 点开是 404，而菜单本身看起来完全正常。
 
 两条迁移各带断言兜这两条；`V20261224`（第三批）在真实库上第一次就抓到了第 2 条

@@ -4,10 +4,12 @@ import IndustrialLibrary from '@scada-editor/graphics/IndustrialLibrary.vue'
 import { useDrawingRuntimeEvents } from '@scada-editor/graphics/useDrawingRuntimeEvents.ts'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { runApiLogic } from '@scada-host/project-assets/api-logic.ts'
-import { invokeSymbolApi, disposeApiPolling, fetchApiValues, type ApiBindings, type ApiNodeValue } from '@scada-host/project-assets/api-polling.ts'
+import { ScadaProjectApiService, disposeApiPolling, type ApiBindings, type ApiNodeValue } from '@scada-host/project-assets/api-polling.ts'
 import { scadaClient, type ScadaResource, type VariableReading } from '@scada-host/workspace/desktop.ts'
 import {
     ASSET_LIMIT_BYTES,
+    drawingContentKind,
+    type DrawingContentKind,
     measureContent,
     withDrawingContent
 } from '@scada-host/workspace/screen-content.mjs'
@@ -54,9 +56,17 @@ import { collectLayoutChildren, layoutChildRequest } from './layoutWidgets'
 import { SCREEN_ANCESTORS } from './screen-context.ts'
 import { createPageDataStore, seedPageWidgets, toCanvasPageData } from './pageDataProvider'
 
+// Three.js 与 3D 图元只在切到 3D 时加载，2D 画面不背这部分首屏体积。
+const IndustrialWorkbench = defineAsyncComponent(
+    () => import('@scada-3d/views/scada/text-to-3d/industrial/IndustrialWorkbench.vue')
+)
+const IndustrialViewport = defineAsyncComponent(
+    () => import('@scada-3d/views/scada/text-to-3d/industrial/IndustrialViewport.vue')
+)
+
 // 图元动作仍由宿主执行，JVM 校验租户隔离和操作权限。
 async function executePluginActions(actions: ScadaAction[]) {
-    if (props.mode !== 'run') return
+    if (!running2d.value) { return }
     const context = {
         viewId: props.viewId,
         sequence: loadSequence,
@@ -65,7 +75,7 @@ async function executePluginActions(actions: ScadaAction[]) {
     try {
         for (const action of actions) {
             if (
-                props.mode !== 'run' ||
+                !running2d.value ||
                 disposed ||
                 loading.value ||
                 props.viewId !== context.viewId ||
@@ -112,8 +122,8 @@ async function executePluginActions(actions: ScadaAction[]) {
                 const logic = action.expression?.trim() || apiAssets.value.find(api => api.code === action.apiKey)?.logic
                 const ctx = logic ? JSON.parse(JSON.stringify({ viewId: props.viewId, state: drawingState.value,
                     forms: formValues.value, readings: readings.value })) : undefined
-                const current = () => !disposed && props.mode === 'run' && props.viewId === context.viewId && loadSequence === context.sequence && pollSequence === context.poll
-                const data = await invokeSymbolApi(action.apiKey, params)
+                const current = () => !disposed && running2d.value && props.viewId === context.viewId && loadSequence === context.sequence && pollSequence === context.poll
+                const data = await projectApi.invokeSymbolApi(action.apiKey, params)
                 if (!current()) return
                 if (logic && !(data instanceof Blob)) {
                     const { variables } = await runApiLogic(logic, { data, body: JSON.stringify(data) ?? '', vars: { ...params, ctx } })
@@ -157,11 +167,18 @@ const props = defineProps<{
     assetHistory?: boolean
     /** 是否支持按「设备 + 点位」绑定。 */
     deviceBinding?: boolean
+    /** 组件图元的整层渲染偏好：`dom` 强制 DOM，`auto` 保留表单安全边界。 */
+    componentRenderer?: 'auto' | 'dom'
+    /** 工作台指定要编辑或运行的场景；未指定的发布页和嵌入画面仍使用 2D。 */
+    sceneView?: '2d' | '3d'
 }>()
+const running2d = computed(() => props.mode === 'run' && props.sceneView !== '3d')
+const running3d = computed(() => props.mode === 'run' && props.sceneView === '3d')
 const { t } = useI18n()
 const runtimeService = useService(ScadaRuntimeService)
 const assetService = useService(ScadaAssetService)
 const pageDataService = useService(ScadaPageDataService)
+const projectApi = useService(ScadaProjectApiService)
 // 页面控件数据提供者：把画布控件上抛的取数/动作请求转成真实接口调用。
 const pageDataStore = createPageDataStore(pageDataService)
 const layoutChildren = shallowRef<ReturnType<typeof collectLayoutChildren>>([])
@@ -201,6 +218,7 @@ const layoutTemplateNodes = computed(() =>
 const emit = defineEmits<{
     dirty: [value: boolean]
     saving: [value: boolean]
+    sceneContent: [kind: DrawingContentKind]
     mode: [value: 'edit' | 'run']
     device: [id: string]
     restored: []
@@ -208,8 +226,6 @@ const emit = defineEmits<{
     request: [request: unknown]
     'component-event': [event: { nodeId: string; event: string; args: unknown[] }]
     startup: []
-    /** 画布尺寸（未保存时也算）：顶栏标签读它，而不是资产 profile。 */
-    size: [value: { width: number; height: number }]
 }>()
 
 // 每个子画面拥有独立的运行器；引用链仅沿当前嵌套分支传递。
@@ -227,7 +243,7 @@ bindScopedService(EMBEDDED_SCREEN, (child: { screen: string }) => {
 })
 
 function dispatchEvent(type: CanvasEventType, nodeId: string, value?: unknown) {
-    if (props.mode !== 'run') return
+    if (!running2d.value) { return }
     editor.value?.dispatch({ type, nodeId, value })
 }
 
@@ -315,18 +331,6 @@ bindScopedService(identifierOptions, async (kind, source, nodeId) => {
     return fields.map((item: { key: string; label: string }) => ({ value: item.key, label: item.label }))
 })
 /**
- * 当前图纸的实际画布尺寸。
- *
- * 顶栏那行 `1440 × 900` 读的是**资产 profile**，它只在保存时随 `withDrawingContent`
- * 同步。画布被撑开（往页面里放大图元，`resize` 指令）到保存之前，标签就会一直停在
- * 旧尺寸 —— 用户看到的是「画布明明变高了，右上角还写着 1440×900」。这里把草稿里的
- * 真实尺寸上抛给宿主，未保存时也显示对的数。
- */
-const draftSize = computed(() => {
-    const scene = draft.value ?? document.value
-    return scene ? { width: scene.width, height: scene.height } : undefined
-})
-/**
  * 画面随图纸一起保存的 3D 场景，界面上可配置（图元→设备族映射、CAD 覆盖、自然语言生成），
  * 也可由页面助手（`convert_drawing_to_3d` / `preview_industrial_scene`）产出。
  * 与图纸同源但不同文档：保存时作为 `industrialScene` 一并提交，读取时回填。
@@ -398,7 +402,7 @@ function disposeFormStore() {
 
 function createFormState() {
     disposeFormStore()
-    if (props.mode !== 'run') return
+    if (!running2d.value) { return }
     formStore = createFormStore()
     // 快照交给画布做显隐判定：matchesVisibleWhen 是纯函数，不直接读仓库。
     stopForm = formStore.subscribe((snapshot) => {
@@ -407,7 +411,7 @@ function createFormState() {
 }
 
 // 切画面、换模式、换了文档都要归零：上一张表单的值不能带进新画面。
-watch([() => props.viewId, () => props.mode, () => document.value], createFormState)
+watch([() => props.viewId, running2d, document], createFormState)
 onBeforeUnmount(disposeFormStore)
 const runtimeErrors = ref<string[]>([])
 const inputVisible = ref(false)
@@ -423,7 +427,7 @@ const inputRequest = ref<{
 const inputValue = ref<string | number | boolean>('')
 
 function requestShapeInput(request: { shapeId: string; input: ShapeInput; value?: unknown }) {
-    if (props.mode !== 'run') return
+    if (!running2d.value) { return }
     inputRequest.value = {
         ...request,
         viewId: props.viewId,
@@ -442,9 +446,9 @@ function requestShapeInput(request: { shapeId: string; input: ShapeInput; value?
 
 // 画面加载后登记页面控件并取数：设计态与运行态都支持所见即所得预览。
 watch(
-    () => document.value,
-    async (scene) => {
-        if (!scene) return
+    [document, running3d],
+    async ([scene, in3d]) => {
+        if (!scene || in3d) { return }
         // 设计态同样取数：页面控件所见即所得，搭出来就能看到真实数据。
         // 变更类动作仍只在运行态执行（handlePageRequest 拦截 action）。
         // 布局内部子控件跟随画面一起登记，首次出现时取一次数。
@@ -459,7 +463,7 @@ watch(
 )
 
 async function handlePageRequest(request: NodeDataRequest) {
-    if (!request?.nodeId) return
+    if (!request?.nodeId || running3d.value) { return }
     // 运行态表单提交：值先并入 formStore，让仍在显示的图元立刻读到最新值，
     // 再把整份请求上抛给宿主。表单提交是业务动作，宿主决定写哪个接口。
     if (request.kind === 'submit' && request.params?.source === 'form') {
@@ -479,7 +483,7 @@ async function handlePageRequest(request: NodeDataRequest) {
     const layoutRequest = layoutChildRequest(request)
     if (layoutRequest) {
         if (request.kind === 'action') {
-            if (props.mode !== 'run') return
+            if (!running2d.value) { return }
             await pageDataStore.runAction(layoutRequest)
             return
         }
@@ -489,7 +493,7 @@ async function handlePageRequest(request: NodeDataRequest) {
     // 取数类请求（查询/重置/刷新/翻页）设计态也执行，用于所见即所得预览；
     // 变更类动作只在运行态执行，避免设计态误改业务数据。
     if (request.kind === 'action') {
-        if (props.mode !== 'run') return
+        if (!running2d.value) { return }
         await pageDataStore.runAction(request)
         return
     }
@@ -502,7 +506,7 @@ async function handlePageRequest(request: NodeDataRequest) {
 // 上抛的是完整请求（含 `params.payload`），不只是动作名：宿主需要知道「打开哪一类
 // 分类维护」这类细节。只发字符串会把 payload 丢掉，宿主只能靠猜。
 pageDataStore.onAction((request) => {
-    if (props.mode !== 'run') {
+    if (!running2d.value) {
         return
     }
     emit('request', {
@@ -516,7 +520,7 @@ pageDataStore.onAction((request) => {
  * 这里写进运行态仓库；其它事件仍由 IndustrialLibrary 的采集动作处理。
  */
 function handleCanvasEvent(payload: EventPayload) {
-    if (props.mode !== 'run' || payload.type !== 'CHANGE' || !payload.nodeId) return
+    if (!running2d.value || payload.type !== 'CHANGE' || !payload.nodeId) { return }
     const component = componentEvent(payload)
     if (component) emit('component-event', component)
     const value = payload.value as { source?: unknown; values?: unknown } | undefined
@@ -534,7 +538,7 @@ async function submitShapeInput() {
     if (
         !current ||
         inputSubmitting.value ||
-        props.mode !== 'run' ||
+        !running2d.value ||
         props.viewId !== current.viewId ||
         loadSequence !== current.sequence
     )
@@ -552,7 +556,7 @@ async function submitShapeInput() {
             )
         }
         if (
-            props.mode !== 'run' ||
+            !running2d.value ||
             props.viewId !== current.viewId ||
             loadSequence !== current.sequence
         )
@@ -625,7 +629,7 @@ const scripts = computed(() => assetChoice('SCRIPT'))
 const CUSTOM_SYMBOL_PREFIX = 'custom_'
 const catalog = computed(() =>
     resources.value
-        .filter((asset) => asset.kind === 'SYMBOL')
+        .filter((asset) => asset.kind === 'SYMBOL' && asset.content.industrialSymbol === undefined)
         .map((asset) =>
             validateSymbolDefinition({
                 ...asset.content,
@@ -640,9 +644,6 @@ const catalog = computed(() =>
 // 2D 图纸与 3D 场景任一处未保存都算脏：宿主据此阻止切画面/重载。
 const anyDirty = computed(() => drawingDirty.value || industrialDirty.value)
 watch(anyDirty, (value) => emit('dirty', value), { immediate: true })
-watch(draftSize, (value) => {
-    if (value) emit('size', value)
-}, { immediate: true })
 watch(saving, (value) => emit('saving', value), { immediate: true })
 const screenAsset = computed(() =>
     resources.value.find((asset) => asset.kind === 'SCREEN' && asset.code === props.viewId)
@@ -668,7 +669,7 @@ const readings = computed<Record<string, DrawingReading>>(() => {
     return drawingReadings(scene, observations.value, now.value, mergedValues.value, apiValues.value)
 })
 useDrawingRuntimeEvents({
-    active: () => props.mode === 'run' && !loading.value && !!document.value,
+    active: () => running2d.value && !loading.value && !!document.value,
     context: () => props.viewId,
     scene: () => draft.value ?? document.value,
     readings: () => (document.value ? readings.value : {}),
@@ -711,7 +712,7 @@ const deviceIds = computed(() =>
 )
 let loadSequence = 0
 let pollSequence = 0
-watch([() => props.viewId, () => props.mode], () => {
+watch([() => props.viewId, running2d], () => {
     inputVisible.value = false
     inputRequest.value = undefined
 })
@@ -750,6 +751,7 @@ async function load(confirm = true) {
             savedIndustrialMapping.value = { ...(state.industrialMapping ?? {}) }
             revision.value = state.revision
             resources.value = assets
+            emit('sceneContent', drawingContentKind(state.document, state.industrialScene))
             emit('dirty', false)
         }
     } catch (cause) {
@@ -803,6 +805,7 @@ async function save(scene: DrawingScene): Promise<boolean> {
         industrialMapping.value = { ...storedMapping }
         savedIndustrialMapping.value = { ...storedMapping }
         editor.value?.markSaved(scene)
+        emit('sceneContent', drawingContentKind(state.document ?? scene, stored))
         if (state.assets) resources.value = state.assets
         await changes.value?.reload()
         return true
@@ -881,7 +884,7 @@ async function restoreVersion(changeId: string) {
 }
 
 async function poll(current: number) {
-    if (disposed || current !== pollSequence || props.mode !== 'run') {
+    if (disposed || current !== pollSequence || !running2d.value) {
         return
     }
     const ids = deviceIds.value
@@ -901,7 +904,7 @@ async function poll(current: number) {
                 values: [] as VariableReading[],
                 errors: [String(cause.message ?? cause)]
             })),
-        fetchApiValues(apis),
+        projectApi.fetchApiValues(apis),
         fetchDataBindings(sources, runtimeService.bindingPorts())
     ])
     if (disposed || current !== pollSequence) {
@@ -926,7 +929,7 @@ async function poll(current: number) {
 const polling = useVisibilityPolling({
     callback: () => poll(pollSequence),
     intervalMs: 2000,
-    enabled: () => props.mode === 'run' && !!document.value,
+    enabled: () => running2d.value && !!document.value,
     immediate: false
 })
 watch(
@@ -937,7 +940,7 @@ watch(
     { immediate: true }
 )
 watch(
-    [() => props.mode, deviceIds, apiBindings],
+    [running2d, deviceIds, apiBindings],
     () => {
         observations.value = {}
         apiValues.value = {}
@@ -965,27 +968,40 @@ onBeforeUnmount(() => {
             <span v-if="document">{{ t('scada.drawingFailureHint') }}</span>
         </ElAlert>
         <ElAlert v-if="runtimeErrors.length" type="warning" :closable="false" :title="runtimeErrors.join(' · ')" />
-        <ElAlert v-if="mode === 'run' && alarmed.length" type="error" :closable="false" class="drawing-alarms" :title="alarmed
+        <ElAlert v-if="running2d && alarmed.length" type="error" :closable="false" class="drawing-alarms" :title="alarmed
             .map((item) => item.id + ' ' + t('scada.drawingAlarmBadge', { state: item.state }))
             .join(' · ')
             " />
-        <IndustrialLibrary v-if="document && !loading" ref="editor" :document="document" :document-key="props.viewId"
-            :catalog="catalog" :plugins="props.plugins" managed :mode="mode" :saving="saving" :readings="readings"
-            :runtime-state="drawingState" :form-values="formValues" :api-assets="apiAssets" :screens="screens"
-            :flows="flows" :scripts="scripts"
-            :highlight-node="props.highlightNode" :initial-category="props.initialCategory ?? ''" :connected="connected"
-            :startup-view-name="startupViewName" :page-data="canvasPageData" :industrial-scene="industrialScene"
-            :industrial-mapping="industrialMapping" @action="executePluginActions" @event="handleCanvasEvent"
-            @input="requestShapeInput" @save="save" @assets="resources = mergeGlobalSymbols(resources, $event)"
-            @change="draft = $event" @dirty="drawingDirty = $event" @mode="emit('mode', $event)"
-            @industrial-scene="industrialScene = $event" @industrial-mapping="industrialMapping = $event"
-            @request="handlePageRequest" @startup="emit('startup')">
-            <template #binding="{ node, update, editing }">
-                <DrawingBindingDialog v-if="node" :key="node.id" :node="node" :update="update" :editing="editing"
-                    :variables="resources.filter((asset) => asset.kind === 'VARIABLE')" :apis="apiAssets"
-                    :device-binding="props.deviceBinding" @device="emit('device', $event)" />
+        <template v-if="document && !loading">
+            <!-- 隐藏的 2D 编辑器保留撤销栈，但不能跟着 3D 启动图元动作和计时器。 -->
+            <IndustrialLibrary v-show="sceneView !== '3d'" ref="editor" :document="document"
+                :document-key="props.viewId" :catalog="catalog" :plugins="props.plugins" managed :mode="running2d ? 'run' : 'edit'"
+                :saving="saving" :readings="readings" :runtime-state="drawingState" :form-values="formValues"
+                :api-assets="apiAssets" :screens="screens" :flows="flows" :scripts="scripts"
+                :highlight-node="props.highlightNode" :initial-category="props.initialCategory ?? ''"
+                :connected="connected" :startup-view-name="startupViewName" :page-data="canvasPageData"
+                :industrial-scene="industrialScene" :saved-industrial-scene="savedIndustrialScene ?? null"
+                :industrial-mapping="industrialMapping"
+                :component-renderer="componentRenderer" :scene-view="sceneView"
+                @action="executePluginActions" @event="handleCanvasEvent"
+                @input="requestShapeInput" @save="save" @assets="resources = mergeGlobalSymbols(resources, $event)"
+                @change="draft = $event" @dirty="drawingDirty = $event" @mode="emit('mode', $event)"
+                @industrial-scene="industrialScene = $event" @industrial-mapping="industrialMapping = $event"
+                @request="handlePageRequest" @startup="emit('startup')">
+                <template #binding="{ node, update, editing }">
+                    <DrawingBindingDialog v-if="node" :key="node.id" :node="node" :update="update" :editing="editing"
+                        :variables="resources.filter((asset) => asset.kind === 'VARIABLE')" :apis="apiAssets"
+                        :device-binding="props.deviceBinding" @device="emit('device', $event)" />
+                </template>
+            </IndustrialLibrary>
+            <template v-if="running3d">
+                <IndustrialViewport v-if="industrialScene?.equipment.length || industrialScene?.pipelines.length"
+                    :document="industrialScene" selected-id="" :label="t('scada.sceneView3d')" @error="error = $event" />
+                <ElEmpty v-else class="flex-1" :description="t('scada.sceneView3dEmpty')" />
             </template>
-        </IndustrialLibrary>
+            <IndustrialWorkbench v-else-if="sceneView === '3d'" :model-value="industrialScene" :assets="resources" embedded
+                @update:model-value="industrialScene = $event" />
+        </template>
         <ElEmpty v-else :description="t(loading ? 'scada.loading' : 'scada.drawingUnavailable')" />
         <ElDialog v-model="inputVisible" :title="t('scada.shapeInputTitle')" width="520px" destroy-on-close>
             <template v-if="inputRequest">
@@ -1050,6 +1066,11 @@ onBeforeUnmount(() => {
 }
 
 .project-drawing>.industrial-library {
+    flex: 1;
+    min-height: 0;
+}
+
+.project-drawing>.industrial-workbench {
     flex: 1;
     min-height: 0;
 }

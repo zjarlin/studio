@@ -22,20 +22,20 @@ import type { WorkerOptions } from '../../shared/worker-options.ts'
  * 让每个调用点各写一遍。
  */
 export function workerOptionsOf(env: Env, logger = createLogger(env)): WorkerOptions {
-  return {
-    logger,
-    // 这五项是「可省略的调节项」：schema 里是 optional，缺键返回 undefined，
-    // 语义是「交给采集组件自己的缺省」，**不是**宿主默认值。要固定它们就在
-    // `.env` / 配置中心里显式给；给错（0 / 负数）仍然当场抛错。
-    plcTimeoutMs: env.get('PLC_TIMEOUT_MS'),
-    collectionTickMs: env.get('WORKER_COLLECTION_TICK_MS'),
-    operationBatch: env.get('WORKER_OPERATION_BATCH'),
-    operationPollMs: env.get('WORKER_OPERATION_POLL_MS'),
-    collectionRetryDelayMillis: env.get('IOT_COLLECTION_RETRY_DELAY_MILLIS'),
-    retentionDays: env.get('IOT_RETENTION_DAYS'),
-    retentionSweepIntervalMillis: env.get('IOT_RETENTION_SWEEP_INTERVAL_MILLIS'),
-    pushIngestionEnabled: env.get('IOT_PUSH_INGESTION_ENABLED'),
-  }
+    return {
+        logger,
+        // 这五项是「可省略的调节项」：schema 里是 optional，缺键返回 undefined，
+        // 语义是「交给采集组件自己的缺省」，**不是**宿主默认值。要固定它们就在
+        // `.env` / 配置中心里显式给；给错（0 / 负数）仍然当场抛错。
+        plcTimeoutMs: env.get('PLC_TIMEOUT_MS'),
+        collectionTickMs: env.get('WORKER_COLLECTION_TICK_MS'),
+        operationBatch: env.get('WORKER_OPERATION_BATCH'),
+        operationPollMs: env.get('WORKER_OPERATION_POLL_MS'),
+        collectionRetryDelayMillis: env.get('IOT_COLLECTION_RETRY_DELAY_MILLIS'),
+        retentionDays: env.get('IOT_RETENTION_DAYS'),
+        retentionSweepIntervalMillis: env.get('IOT_RETENTION_SWEEP_INTERVAL_MILLIS'),
+        pushIngestionEnabled: env.get('IOT_PUSH_INGESTION_ENABLED'),
+    }
 }
 
 /**
@@ -50,14 +50,14 @@ export function workerOptionsOf(env: Env, logger = createLogger(env)): WorkerOpt
  * 失败，并在消息里带协议名。静默跳过会让「启用着却不在采集」没有任何可见症状。
  */
 export async function runtimeWorkerOptionsOf(
-  db: Pick<Db, 'connection' | 'client'>,
-  env: Env,
-  logger = createLogger(env),
+    db: Pick<Db, 'connection' | 'client'>,
+    env: Env,
+    logger = createLogger(env),
 ): Promise<WorkerOptions> {
-  const runtimeDrivers = await loadEnabledDriverSources(db)
-  return {
-    ...workerOptionsOf(env, logger),
-    runtimeDrivers,
-    runtimeDriverLoader: () => loadEnabledDriverSources(db),
-  }
+    const runtimeDrivers = await loadEnabledDriverSources(db)
+    return {
+        ...workerOptionsOf(env, logger),
+        runtimeDrivers,
+        runtimeDriverLoader: () => loadEnabledDriverSources(db),
+    }
 }

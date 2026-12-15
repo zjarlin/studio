@@ -23,7 +23,7 @@
  * 关联的取法（一趟 `in (…)` vs 逐行）是性能取向，不是协议；协议只关心响应。
  * 钉住语句条数会让「以后改成一次批量」变成改用例，而它本来不该被看见。
  */
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -117,7 +117,7 @@ const MODEL = '8810000000000000041'
 const MODEL_DELETED = '8810000000000000042'
 
 interface Fixture {
-  readonly raw: initSqlJs.Database
+  readonly raw: MemoryDatabase
   readonly db: Db
   readonly service: BindingPageService
   dispose(): Promise<void>
@@ -135,11 +135,11 @@ function insert(table: string, values: Readonly<Record<string, unknown>>): void 
 }
 
 beforeAll(async () => {
-  const raw = createMemoryDatabase().native
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
-    options: { sqlJsDatabase: raw, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
+    options: { sqlJsDatabase: raw.native, naming: namingOverridesOfDescriptors(DESCRIPTORS) },
   })
   const db = root.grmDb
   const { models } = splitModelsOfDescriptors(DESCRIPTORS)

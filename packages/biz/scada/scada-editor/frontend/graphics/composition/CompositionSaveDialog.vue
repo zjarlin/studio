@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { saveGlobalSymbol } from '@scada-host/api/scadaApi'
+import { ScadaHostApiService } from '@scada-host/api/scadaApi'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { compositionDependencies, createCompositionSymbol } from '@scada-kernel/graphics/composition/model.mjs'
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import { nodeSymbol } from '@scada-kernel/graphics/scene.mjs'
@@ -18,6 +19,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ saved: [assets: ScadaResource[]] }>()
 const { t } = useI18n({ useScope: 'local', messages: compositionMessages })
+const api = useService(ScadaHostApiService)
 const visible = ref(false)
 const ids = ref<string[]>([])
 const removals = ref<string[]>([])
@@ -121,7 +123,7 @@ async function save() {
         const { code: symbolCode, name: symbolName, assetVersion: _version, ...content } = definition
         stage.value = 'upload'
         await paint()
-        const assets = await saveGlobalSymbol({
+        const assets = await api.saveGlobalSymbol({
             expectedRevision: '0',
             code: symbolCode,
             name: symbolName ?? name.value.trim(),

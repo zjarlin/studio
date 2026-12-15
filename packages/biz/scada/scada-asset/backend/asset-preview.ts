@@ -30,8 +30,8 @@
  * 而 `scada-asset` **不依赖** `@zjarlin/iot-device-ui`（两个包互不依赖，
  * 让「组态」与「装配」保持可分别交付）。
  *
- * 所以这里声明一个端口（{@link TELEMETRY_LATEST}），宿主在组合根把它绑成
- * `TelemetryQueryService` 的 `latest`。三条约束与 `iot-assembly` 的
+ * 消费 IoT 自己注册的查询服务，只声明 {@link ScadaTelemetryLatest} 所需的读方法。
+ * 宿主不转发、不缓存服务实例。三条约束与 `iot-device` 的
  * `DEVICE_PREVIEW` 逐字同源（`telemetry-query-service.ts:45-66` 有完整的实测账）：
  *
  * 1. **必须调用期解析**（`resolveService`），不能构造注入：`@inject` 会让
@@ -83,7 +83,7 @@ export interface ScadaTelemetryLatest {
  * `Symbol.for(...)` 而不是 `Symbol(...)`：宿主与功能包可能来自不同的模块实例
  * （打包产物里尤其如此），只有全局注册表的 key 才能对齐。
  */
-export const TELEMETRY_LATEST: unique symbol = Symbol.for('zjarlin.scada.telemetry-latest')
+export const TELEMETRY_LATEST: unique symbol = Symbol.for('zjarlin.iot-device.telemetry-query')
 
 /**
  * 试算读库之后的中间结果（Kotlin `ScadaPreviewState`）。

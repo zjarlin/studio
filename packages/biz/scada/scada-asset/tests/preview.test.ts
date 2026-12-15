@@ -529,6 +529,42 @@ describe('POST /preview：变量/函数试算', () => {
 })
 
 describe('POST /preview：设备采样与遥测端口', () => {
+  test('同一试算服务随遥测提供者装卸切换，不沿用旧采样', async () => {
+    const h = await harness({ telemetry: false })
+    const root = new Context()
+    const di = await root.plugin(InversifyBackend)
+    const mount = (value: number) => root.plugin({
+      name: 'test/telemetry',
+      inject: ['di'],
+      apply(ctx: Context) {
+        const service = telemetryOf(h.calls, { '500000002': [observation('ph', value, Date.now())] })
+        ctx.di.bindInstance(TELEMETRY_LATEST, service)
+      },
+    })
+    const read = async () => (await h.previews.preview(contextOf(), {
+      resource: saveOf('VARIABLE', 'ph_copy', { type: 'number', source: 'EXPRESSION', expression: 'ph' }),
+      arguments: [],
+    })).result
+    try {
+      await insertDevice(h.db, { id: 500000002, tenantId: TENANT })
+      await seed(h.db, '9000009502', 'ph', 'VARIABLE', {
+        type: 'number', source: 'DEVICE', deviceId: '500000002', key: 'ph',
+      })
+      expect(await read()).toMatchObject({ quality: 'MISSING', value: null })
+      const first = await mount(7.2)
+      expect((await read()).value).toBe(7.2)
+      await first.dispose()
+      expect(await read()).toMatchObject({ quality: 'MISSING', value: null })
+      const next = await mount(7.5)
+      expect((await read()).value).toBe(7.5)
+      await next.dispose()
+      expect(h.calls).toEqual(['500000002', '500000002'])
+    } finally {
+      await di.dispose()
+      await h.dispose()
+    }
+  })
+
   test('没绑遥测端口（浏览器内嵌后端形态）：设备变量回 MISSING，**绝不补零**', async () => {
     const h = await harness({ telemetry: false })
     try {

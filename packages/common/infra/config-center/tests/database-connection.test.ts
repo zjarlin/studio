@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
-import { SystemRole, SystemUser, SystemUserRole, grmModelOf } from '@zjarlin/entity-model/backend'
+import { SystemConfig, SystemRole, SystemUser, SystemUserRole, grmModelOf } from '@zjarlin/entity-model/backend'
 import {
   Db,
   GRM_DB,
@@ -14,9 +14,20 @@ import {
   type Db as DbService,
   type ModelDescriptor,
 } from '@zjarlin/tgm-ext/backend'
-import { ApiController, NOT_HANDLED, runInCall } from '@zjarlin/platform-http/backend'
+import {
+  ApiController,
+  NOT_HANDLED,
+  ROUTE_CONTEXT,
+  routeAppsOf,
+  runInCall,
+  withCallFrame,
+} from '@zjarlin/platform-http/backend'
 import { isPlatformError, type HttpContext, type LoginPrincipal } from '@zjarlin/platform-http-contract/shared'
-import { DATABASE_CONNECTION_PATH } from '../shared/index.ts'
+import { CONFIG_CENTER_PATH, DATABASE_CONNECTION_PATH, type ConfigCenterEntry } from '../shared/index.ts'
+import { Env, applyConfigCenterRuntime } from '../shared/environment/config.ts'
+import { ConfigCatalogController } from '../backend/infra-config/catalog-controller.ts'
+import { ConfigCatalogService } from '../backend/infra-config/catalog-service.ts'
+import { DatabaseConfigCenter } from '../backend/infra-config/service.ts'
 import { DATABASE_DEPLOYMENT, readOverride, type DatabaseDeployment } from '../backend/connection/deployment.ts'
 import { ConnectionSettingsService } from '../backend/connection/connection-settings-service.ts'
 import { DatabaseConnectionController } from '../backend/connection/database-connection-controller.ts'
@@ -32,7 +43,7 @@ import { databaseConnectionHttpPlugin } from '../backend/connection/route.ts'
  * **行为**（角色被撤 / 账号被停 / 租户被挪之后旧令牌不能再改实例配置）才是那道闸门
  * 真正的判据，也才守得住「管理员被降级后，直到令牌过期前还能改数据库地址」这类越权。
  *
- * ## 只建三张表、只声明投影要用的列
+ * ## 只建授权与配置目录用到的表和列
  *
  * `system_users`（`tenantId` / `status`）、`system_role`（`code`）、`system_user_role`
  * （边表，复合主键 → 建不出模型，服务走 `selects()`）。列集合是**显式投影**的产物 ——
@@ -45,12 +56,14 @@ import { databaseConnectionHttpPlugin } from '../backend/connection/route.ts'
  * `@inject(GRM_DB)`，所以用例必须走容器，不能 `new`。
  */
 const DESCRIPTORS: readonly ModelDescriptor[] = [
+  grmModelOf(SystemConfig),
   grmModelOf(SystemUser),
   grmModelOf(SystemRole),
   grmModelOf(SystemUserRole),
 ]
 
 const SCHEMA = `
+CREATE TABLE infra_config (id INTEGER PRIMARY KEY, category TEXT, config_key TEXT, value TEXT, visible INTEGER, deletable INTEGER, remark TEXT);
 CREATE TABLE system_users (id INTEGER PRIMARY KEY, tenant_id TEXT, status INTEGER);
 CREATE TABLE system_role (id INTEGER PRIMARY KEY, code TEXT);
 CREATE TABLE system_user_role (user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (user_id, role_id));
@@ -164,14 +177,80 @@ function principalOf(overrides: Partial<LoginPrincipal> = {}): LoginPrincipal {
   }
 }
 
-function callOf(routes: ReturnType<typeof databaseConnectionHttpPlugin>) {
-  return (method: string, context: HttpContext) => routes.handle({
-    request: new Request('http://localhost' + DATABASE_CONNECTION_PATH, { method }),
-    path: DATABASE_CONNECTION_PATH,
-    query: new URLSearchParams(),
-    context,
-  })
+function callOf(routes: ReturnType<typeof databaseConnectionHttpPlugin>, path: string = DATABASE_CONNECTION_PATH) {
+  return async (method: string, context: HttpContext): Promise<unknown | typeof NOT_HANDLED> => {
+    const request = new Request('http://localhost' + path, { method })
+    // 官方 Elysia 插件从 `Request` 上的符号取登录态，与宿主组合根同一条通道。
+    ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] = context
+    // `authorize()` 从流程上下文现取登录态；宿主组合根在分发前建帧，直接调插件时
+    // 这一层要照同一条通道补上，否则服务恒判「没有主体」→ 401。
+    const response = await withCallFrame(
+      { context, routeKey: path, method, path },
+      () => routes.handle(request),
+    )
+    const text = await response.text()
+    const contentType = response.headers.get('content-type') ?? ''
+    // 路由未命中（含方法不对）是 Elysia 原生纯文本 404，交回 `NOT_HANDLED`。
+    if (response.status === 404 && !contentType.includes('json') && text.trim() === 'NOT_FOUND') {
+      return NOT_HANDLED
+    }
+    if (response.status >= 400) {
+      const payload = text.length === 0 ? undefined : JSON.parse(text) as {
+        readonly kind?: string
+        readonly message?: string
+        readonly msg?: string
+      }
+      const message = payload?.message ?? payload?.msg ?? `HTTP ${response.status}`
+      throw Object.assign(new Error(message), { kind: payload?.kind, status: response.status })
+    }
+    return text.length === 0 ? null : JSON.parse(text)
+  }
 }
+
+test('配置目录：仅宿主超管可见，空库显示内置值，移除覆盖后恢复启动基底', async () => {
+  const { root, db } = await openFixture()
+  const controller = root.di.get(ConfigCatalogController)
+  expect(routeAppsOf([controller])).toHaveLength(0)
+  root.di.bindInstance(DATABASE_DEPLOYMENT, deploymentAt(await temporaryFile()))
+  const routes = controller.routeApp
+  if (!routes) {
+    throw new Error('缺少配置目录路由')
+  }
+  expect(routeAppsOf([controller])).toEqual([routes])
+  const call = callOf(routes, CONFIG_CENTER_PATH)
+  await seedAccount(db, { id: ADMIN_ID, tenantId: OWNER, status: 1, roles: [[1, 'super_admin']] })
+  const env = new Env({ LOG_LEVEL: 'info', PORT: 8080, DATABASE_URL: 'private-db',
+    VITE_APP_TITLE: 'Example', UNRELATED_PROCESS_VALUE: 'private-process' })
+  const catalog = root.di.get(ConfigCatalogService)
+  catalog.captureDefaults(env)
+  await expect(call('GET', {})).rejects.toThrow('未登录')
+  await expect(call('GET', { principal: principalOf({ roles: [] }) })).rejects.toThrow('宿主租户')
+  await expect(call('GET', { principal: principalOf(), visitTenantId: '2' })).rejects.toThrow('宿主租户')
+  const list = async () => await call('GET', { principal: principalOf() }) as ConfigCenterEntry[]
+  const defaults = await list()
+  expect(defaults.find(row => row.key === 'LOG_LEVEL')).toMatchObject({ builtin: true, value: 'info',
+    readOnly: false, deletable: false, options: ['debug', 'info', 'warn', 'error'] })
+  expect(defaults.find(row => row.key === 'PORT')).toMatchObject({ readOnly: true, value: '8080' })
+  expect(defaults.find(row => row.key === 'DATABASE_URL')).toMatchObject({ masked: true, value: '' })
+  expect(defaults.find(row => row.key === 'VITE_APP_TITLE')).toMatchObject({ readOnly: true, value: 'Example' })
+  expect(JSON.stringify(defaults)).not.toMatch(/private-|UNRELATED_PROCESS_VALUE/)
+  await db.connection().query(`INSERT INTO infra_config VALUES
+    (1, 'env', 'LOG_LEVEL', 'debug', 0, 1, NULL),
+    (2, 'env', 'LOG_LEVEL', 'warn', 1, 1, '日志'),
+    (3, 'env', 'LOG_LEVEL', 'error', 1, 1, NULL),
+    (4, 'env', 'CUSTOM_FLAG', '', 1, 1, NULL),
+    (5, 'env', 'CUSTOM_SECRET', 'private-secret', 1, 1, NULL),
+    (6, 'ui', 'title', 'private-ui', 1, 1, NULL)`)
+  await applyConfigCenterRuntime(env, new DatabaseConfigCenter(db))
+  expect(env.get('LOG_LEVEL')).toBe('warn')
+  const entries = await list()
+  expect(entries.filter(row => row.key === 'LOG_LEVEL')).toHaveLength(1)
+  expect(entries.find(row => row.key === 'LOG_LEVEL')).toMatchObject({ id: '2', value: 'warn', deletable: true })
+  expect(entries.find(row => row.key === 'CUSTOM_FLAG')).toMatchObject({ id: '4', value: '' })
+  expect(JSON.stringify(entries)).not.toContain('private-')
+  await db.connection().query('DELETE FROM infra_config')
+  expect(await list()).toEqual(defaults)
+})
 
 describe('装配：可选端口只决定「有没有这三条端点」', () => {
   test('没绑 DATABASE_DEPLOYMENT 时服务仍在，available=false，Controller 交出 undefined', async () => {

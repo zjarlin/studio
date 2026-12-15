@@ -16,7 +16,13 @@ export type RuleAggregateMetric = 'MATCHED_COUNT' | 'TOTAL_COUNT' | 'MATCH_RATIO
 export type RuleBaselineKind = 'PREVIOUS_PERIOD' | 'SAME_PERIOD_LAST_YEAR' | 'FIXED_PERIOD'
 export type RuleBaselineAggregate = 'AVG' | 'SUM' | 'MAX' | 'MIN' | 'LAST'
 export type RuleGroupOperator = 'AND' | 'OR' | 'NOT'
+/** 规则执行动作。`SHOW_POPUP` 是 WebSocket 实时弹窗，`CREATE_ALARM` 是入告警库；
+ * 其余类型只为历史 DSL 回显/删除保留，编辑页不再提供新增。
+ * `CREATE_WORK_ORDER` 自 2026-12-12 起已退役（待办工单页面与写库实现删除），
+ * 类型留在联合里只为存量已发布规则仍能通过编译；运行期只回执 `SKIPPED`。 */
 export type RuleActionType = 'CREATE_ALARM' | 'SHOW_POPUP' | 'CREATE_WORK_ORDER' | 'SEND_NOTIFICATION' | 'DEVICE_ACTION'
+/** 文案来源：变量模板或 TypeScript 回调（`params.messageScript`）。 */
+export type RuleMessageMode = 'TEMPLATE' | 'SCRIPT'
 export type RuleCounterScope = 'RECIPIENT' | 'TERMINAL' | 'PAGE'
 export type RuleStopReason = 'RECOVERED' | 'PROCESSED' | 'RULE_DISABLED' | 'OBJECT_DELETED'
 

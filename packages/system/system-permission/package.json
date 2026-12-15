@@ -19,13 +19,13 @@
     "@zjarlin/plugin-market": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis": "catalog:peer",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "vue": "^3.5.0"
+    "vue": "catalog:peer"
   }
 }

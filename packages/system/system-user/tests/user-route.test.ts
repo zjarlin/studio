@@ -2,12 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import { isRawRouteResponse } from '@zjarlin/platform-http-contract/shared'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { UserController } from '../backend/controller/user-controller.ts'
 import { UserReadService } from '../backend/service/user-read.ts'
 import { UserWriteService } from '../backend/service/user-write.ts'
 import type { UserExcelService } from '../backend/user-excel.ts'
 import type { ExcelFile } from '@zjarlin/system-api/backend'
+import { callRoute, expectInternalRouteError } from './support/route-call.ts'
 
 /**
  * `/system/user` 的 REST 契约（端点集合 + 参数解析次序 + 请求体通道 + 鉴权兜底）。
@@ -131,7 +132,7 @@ function recording() {
 }
 
 async function call<C extends HttpContext>(
-  app: HttpPlugin<C>,
+  app: Parameters<typeof routeSpecsOf>[0],
   path: string,
   init: {
     readonly method?: string
@@ -142,22 +143,14 @@ async function call<C extends HttpContext>(
     readonly contentType?: string | null
   } = {},
 ): Promise<unknown> {
-  const url = `http://route.test${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const headers = new Headers()
-  const contentType = init.contentType === undefined ? 'application/json' : init.contentType
-  if (contentType !== null) headers.set('content-type', contentType)
-  const requestInit: RequestInit = { method: init.method ?? 'GET', headers }
-  if (init.rawBody !== undefined) {
-    requestInit.body = init.rawBody
-  } else if (init.body !== undefined) {
-    requestInit.body = JSON.stringify(init.body)
-  }
-  const request = new Request(url, requestInit)
-  return app.handle({
-    request,
+  return await callRoute(app, {
+    method: init.method ?? 'GET',
     path,
-    query: new URL(url).searchParams,
     context: init.context ?? (admin() as C),
+    query: init.query,
+    body: init.body,
+    rawBody: init.rawBody,
+    contentType: init.contentType,
   })
 }
 
@@ -167,9 +160,9 @@ function excelFileOf(fileName: string): ExcelFile {
   return { fileName, bytes: new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) }
 }
 
-/** `app.routes` 反查出来的端点表（`METHOD path`，排序后比）。 */
-function routesOf(app: HttpPlugin<HttpContext>): string[] {
-  return [...app.routes].map((route) => `${route.method} ${route.path}`).sort()
+/** `routeSpecsOf` 反查出来的端点表（`METHOD path`，排序后比）。 */
+function routesOf(app: Parameters<typeof routeSpecsOf>[0]): string[] {
+  return routeSpecsOf(app).map((route) => `${route.method} ${route.path}`).sort()
 }
 
 async function expectValidation(pending: Promise<unknown>, message: string): Promise<void> {
@@ -264,7 +257,7 @@ describe('/system/user 的端点表', () => {
       } catch (error) {
         thrown = error
       }
-      expect((thrown as Error | null)?.message).toContain('未装配')
+      expectInternalRouteError(thrown)
     }
   })
 })

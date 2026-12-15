@@ -13,9 +13,9 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import type { HttpPlugin } from '@zjarlin/platform-http/backend'
 import { RuleEngineController } from '../backend/controller/rule-engine-controller.ts'
 import type { RuleEngineService } from '../backend/service/rule-engine-service.ts'
+import { callRoute } from './support/route-call.ts'
 
 // 租户在运行时契约里统一是十进制字符串，19 位编号不得经 number 中转。
 const AUTHORIZED: HttpContext = {
@@ -44,18 +44,11 @@ function recording() {
 }
 
 async function call(
-  app: HttpPlugin<HttpContext>,
+  app: { handle(request: Request): Promise<Response> },
   path: string,
   query?: string,
 ): Promise<unknown> {
-  const url = `http://route.test${path}${query === undefined ? '' : `?${query}`}`
-  const request = new Request(url, { method: 'GET' })
-  return app.handle({
-    request,
-    path,
-    query: new URL(url).searchParams,
-    context: AUTHORIZED,
-  })
+  return callRoute(app, path, { query, context: AUTHORIZED })
 }
 
 async function expectValidation(pending: Promise<unknown>, message: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ApiController, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { ApiController, routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend, installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import { FileStorageService } from '@zjarlin/system-file-ui/backend'
@@ -23,6 +23,7 @@ import {
   receiveCertificate,
 } from '../controller/opcua-certificate-controller.ts'
 import type { MultipartPart } from '@zjarlin/platform-wire/backend'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * `POST /iot/opcua/certificates/upload` 的行为 + 加密格式 + 凭证存储。
@@ -186,6 +187,11 @@ function fakeDb(): { transaction<T>(fn: (session: DbSession) => Promise<T>): Pro
     async query() {
       throw new Error('证书路径不写元数据行')
     },
+    sql: {
+      async rawSql() {
+        throw new Error('证书路径不写元数据行')
+      },
+    } as never,
   }
   return {
     async transaction<T>(fn: (session: DbSession) => Promise<T>): Promise<T> {
@@ -210,7 +216,7 @@ function credentialService(secret: string | undefined): {
 
 const ROUTE_KEY = '/iot/opcua/certificates'
 
-const specsOf = (app: HttpPlugin) => app.routes
+const specsOf = (app: AnyElysia) => routeSpecsOf(app)
 
 describe('端点注册契约', () => {
   test('/upload 注册在 /iot/opcua/certificates 下，且声明了 rawBody', () => {
@@ -285,19 +291,16 @@ async function upload(
   input: { readonly kind?: string; readonly parts: readonly { readonly name: string; readonly fileName?: string; readonly body: Uint8Array }[] },
   context: Record<string, unknown> = AUTHENTICATED,
 ): Promise<unknown> {
-  const query = input.kind === undefined ? '' : `?kind=${encodeURIComponent(input.kind)}`
+  const query = input.kind === undefined ? undefined : `kind=${encodeURIComponent(input.kind)}`
   const form = multipartOf(input.parts)
   const path = `${ROUTE_KEY}/upload`
-  const request = new Request(`http://route.test${path}${query}`, {
+  return await callRoute(controller.routeApp, {
     method: 'POST',
-    headers: { 'content-type': form.contentType },
-    body: form.body,
-  })
-  return controller.routeApp.handle({
-    request,
     path,
-    query: new URLSearchParams(query),
-    context: context as never,
+    ...(query === undefined ? {} : { query }),
+    bytes: form.body,
+    contentType: form.contentType,
+    context,
   })
 }
 
@@ -451,16 +454,12 @@ describe('入参校验：文案逐字对齐 Kotlin', () => {
     const { service } = credentialService('secret-0123456789abcdef0123456789abcdef')
     const controller = new OpcUaCertificateController(service)
     const path = `${ROUTE_KEY}/upload`
-    const request = new Request(`http://route.test${path}?kind=keystore`, {
+    const caught = await callRoute(controller.routeApp, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: new TextEncoder().encode('{}'),
-    })
-    const caught = await controller.routeApp.handle({
-      request,
       path,
-      query: new URLSearchParams('kind=keystore'),
-      context: AUTHENTICATED as never,
+      query: 'kind=keystore',
+      rawBody: '{}',
+      context: AUTHENTICATED,
     }).catch((error: unknown) => error)
     expect((caught as { message?: string }).message).toBe('请求必须使用 multipart/form-data')
   })

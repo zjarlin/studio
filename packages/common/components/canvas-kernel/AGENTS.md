@@ -90,7 +90,7 @@ npm 包并非全部兼容，但拒绝的理由只能是「离线内联的编译�
 
 ## ComponentLayer 原生叠层
 
-源码入口 `frontend/core/ComponentLayer.vue`，原生能力边界在 `frontend/core/drawable-dom.ts`，调度在 `frontend/core/useDrawableCanvas.ts`。自动探测三项 API，失败退回普通 DOM；`renderer="dom"` 强制 DOM，`continuous` 显式开启动画刷新。绘制只在 overlay 自己的 paint 事件中执行，rAF 只能请求 paint，不订阅或清空 Leafer 主画布。
+源码入口 `frontend/core/ComponentLayer.vue`，原生能力边界在 `frontend/core/drawable-dom.ts`，调度在 `frontend/core/useDrawableCanvas.ts`。自动探测三项 API，失败退回普通 DOM；`renderer="dom"` 强制 DOM，`continuous` 显式开启动画刷新。绘制只在 overlay 自己的 paint 事件中执行，rAF 只能请求 paint，不订阅或清空 Leafer 主画布。根节点的 `data-renderer-mode` 是请求模式，`data-renderer` 是实际路径，`paintStats()` 是诊断读数；宿主切换模式时不要复制这三份状态。
 
 组件应由宿主构建并注册。不得把作者 HTML 移出既有 iframe sandbox，不得为本能力引入 eval 或运行时 Vue 模板编译。图元表达式、VB 取值和业务脚本引擎不属于本渲染层的替代范围。普通 DOM 回退可用 CSS transform，原生位置用绘制矩阵及几何同步。
 

@@ -2,6 +2,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { ApiController, createRoutePlugin, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PluginRegistryService } from '../service/plugin-registry-service.ts'
+import { pluginId } from '../model/artifact.ts'
 import { pluginRegistryChangeOf, pluginRegistryIdOf } from '../model/plugin-registry-model.ts'
 
 const ROUTE_KEY = '/system/runtime-plugin'
@@ -38,6 +39,37 @@ export class PluginRegistryController extends ApiController {
 
   private defineRoutes(): AnyElysia {
     return createRoutePlugin<HttpContext>(ROUTE_KEY, (app) => app
+      .get('/catalog', ({ context }) => {
+        const admin = this.marketAdmin(context)
+        return this.service.market?.list(admin) ?? []
+      }, { detail: docOf('查询外部插件目录') })
+      .get('/frontend', ({ context, request }) => {
+        this.marketAdmin(context)
+        const params = new URL(request.url).searchParams
+        const code = this.service.market?.frontend(params.get('id') ?? '', params.get('sha256') ?? '')
+        return { code }
+      }, { detail: docOf('读取已激活插件前端入口') })
+      .post('/installation', async ({ context, rawBody }) => {
+        if (!this.marketAdmin(context)) {
+          throw platformError('authorization', '仅平台管理员可以变更外部插件')
+        }
+        const body = receiveObjectBody(rawBody)
+        const id = pluginId.safeParse(body.id)
+        const action = body.action
+        if (!id.success || (action !== 'install' && action !== 'disable' && action !== 'uninstall')) {
+          throw platformError('validation', '无效的插件或操作')
+        }
+        const market = this.service.market
+        if (!market) {
+          throw platformError('validation', '插件市场尚未就绪')
+        }
+        try {
+          await market.change(id.data, action)
+        } catch (error) {
+          throw platformError('validation', error instanceof Error ? error.message : '插件操作失败')
+        }
+        return { ok: true }
+      }, { detail: docOf('安装、停用或卸载外部插件') })
       .get('', async ({ context }) => {
         this.authorize(context)
         const rows = await this.service.list()
@@ -74,6 +106,13 @@ export class PluginRegistryController extends ApiController {
         // 两种都留着是兼容已有调用方（旧客户端用 `POST` + body，新代码用 `DELETE`）。
         detail: docOf('删除运行期插件条目（编号走请求体）'),
       }))
+  }
+
+  private marketAdmin(context: HttpContext) {
+    if (!context.principal) {
+      throw platformError('authentication')
+    }
+    return context.principal.roles.includes('super_admin') || context.principal.permissions.includes('*:*:*')
   }
 
   private authorize(context: HttpContext): void {

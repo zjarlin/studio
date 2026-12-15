@@ -36,10 +36,7 @@ import {
     type SceneRule,
     type SceneRulePageQuery,
     type SilenceInput,
-    type SilenceView,
-    type WorkOrder,
-    type WorkOrderPageQuery,
-    WorkOrderService
+    type SilenceView
 } from './index.ts'
 
 /** 后端 `/page` 接口把 pageSize 限制在 1..100。 */
@@ -417,32 +414,6 @@ export class HttpAlarmLifecycleService extends AlarmLifecycleService {
 
     recover(id: EntityId) {
         return this.request.post<boolean>({ url: '/iot/alarm-lifecycle/recover', data: { alarmId: id } })
-    }
-}
-
-@Single(WorkOrderService)
-export class HttpWorkOrderService extends WorkOrderService {
-    constructor(@inject(EDEN_CLIENT) private readonly request: RequestClient) {
-        super()
-    }
-
-    async getPage(params: WorkOrderPageQuery) {
-        return toPageResult(await this.request.get<{ list?: WorkOrder[]; total?: number | string }>({
-            url: '/iot/work-order/page',
-            params
-        }))
-    }
-
-    get(id: EntityId) {
-        return this.request.get<WorkOrder>({ url: '/iot/work-order/get', params: { id } })
-    }
-
-    claim(id: EntityId) {
-        return this.request.post<boolean>({ url: '/iot/work-order/claim', data: { id } })
-    }
-
-    close(id: EntityId, handleNote: string) {
-        return this.request.post<boolean>({ url: '/iot/work-order/close', data: { id, handleNote } })
     }
 }
 

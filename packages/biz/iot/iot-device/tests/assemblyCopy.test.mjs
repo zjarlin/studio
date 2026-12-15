@@ -327,7 +327,13 @@ test('已经有点位的实例不当作空壳：换序号，绝不覆盖既有�
 
 test('沿用本设备实例时，该实例的物模型里没有的属性不硬挂（计入 missing）', () => {
   const fresh = target()
-  fresh.components = [{ ...component('meter', 'instance1', null), connectionId: null }]
+  // 本设备挂的是另一条仍指向旧模型的组件定义；同一条定义升级时保存会自动跟进，
+  // 不能按实例上的旧 modelId 过滤（见下一条用例）。
+  fresh.components = [{
+    ...component('meter', 'instance1', null),
+    catalogId: 'catalog-meter-old',
+    connectionId: null
+  }]
   fresh.connections = [connection('t1', '本机 A 柜', 'modbus-tcp://10.0.0.9:502')]
   const { configuration, summary } = planAssemblyCopy(source(), fresh, {
     connections: { c1: 't1' },
@@ -346,9 +352,33 @@ test('沿用本设备实例时，该实例的物模型里没有的属性不硬�
   assert.equal(configuration.events.length, 0)
 })
 
-test('动作步骤/事件条件引用的属性被跳过时，动作/事件也跳过（否则保存整体回滚）', () => {
+test('同一组件定义升级到新模型后，不按实例旧 modelId 误判缺项', () => {
   const fresh = target()
   fresh.components = [{ ...component('meter', 'instance1', null), connectionId: null }]
+  fresh.connections = [connection('t1', '本机 A 柜', 'modbus-tcp://10.0.0.9:502')]
+  const { configuration, summary } = planAssemblyCopy(source(), fresh, {
+    connections: { c1: 't1' },
+    // 实例视图还停在旧 modelId，但 catalogId 与来源相同：保存会解析到同一个
+    // 最新模型，新版本多出来的属性/动作/事件都应照常落地。
+    instanceIdentifiers: { 'meter.instance1': { properties: ['energy'], actions: [], events: [] } }
+  })
+  assert.deepEqual(summary.missing, { properties: 0, actions: 0, events: 0 })
+  assert.deepEqual(summary.missingKeys, [])
+  assert.deepEqual(configuration.properties.map((item) => item.key), [
+    'meter.instance1.energy',
+    'meter.instance1.power'
+  ])
+  assert.equal(configuration.actions.length, 1)
+  assert.equal(configuration.events.length, 1)
+})
+
+test('动作步骤/事件条件引用的属性被跳过时，动作/事件也跳过（否则保存整体回滚）', () => {
+  const fresh = target()
+  fresh.components = [{
+    ...component('meter', 'instance1', null),
+    catalogId: 'catalog-meter-old',
+    connectionId: null
+  }]
   fresh.connections = [connection('t1', '本机 A 柜', 'modbus-tcp://10.0.0.9:502')]
   const { configuration, summary } = planAssemblyCopy(source(), fresh, {
     connections: { c1: 't1' },

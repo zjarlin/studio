@@ -11,6 +11,7 @@ import { receiveJsonBody } from '@zjarlin/platform-http/backend'
 import { jsonTokenText } from '@zjarlin/platform-wire/backend'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 type Row = Record<string, unknown>
 
@@ -53,10 +54,12 @@ function executorOf(db: Database) {
 
 function grmOf(db: Database) {
   const execute = executorOf(db)
+  const client = fakeSqlClient(execute, 'positional')
   return {
     connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     query: execute,
-    transaction: async (run: (session: { query: typeof execute }) => Promise<unknown>) => await run({ query: execute }),
+    client: () => client,
+    transaction: async (run: (session: { sql: typeof client }) => Promise<unknown>) => await run({ sql: client }),
   }
 }
 

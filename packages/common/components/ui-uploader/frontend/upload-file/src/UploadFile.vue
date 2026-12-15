@@ -17,7 +17,7 @@
       :on-remove="handleRemove"
       :on-success="handleFileSuccess"
       :show-file-list="true"
-      class="upload-file-uploader"
+      class="upload-file-uploader mb-[5px]"
       name="file"
     >
       <el-button type="primary">
@@ -56,7 +56,7 @@
 
   <!-- 上传操作禁用时 -->
   <div v-if="disabled" class="upload-file">
-    <div v-for="(file, index) in fileList" :key="index" class="flex items-center file-list-item">
+    <div v-for="(file, index) in fileList" :key="index" class="flex items-center file-list-item border border-dashed border-[var(--el-border-color-darker)] rounded-[8px]">
       <span>{{ file.name }}</span>
       <div class="ml-10px">
         <el-link :href="file.url" :underline="false" download target="_blank" type="primary">
@@ -203,10 +203,6 @@ const emitUpdateModelValue = () => {
 }
 </script>
 <style lang="scss" scoped>
-.upload-file-uploader {
-  margin-bottom: 5px;
-}
-
 :deep(.upload-file-list .el-upload-list__item) {
   position: relative;
   margin-bottom: 10px;
@@ -227,10 +223,5 @@ const emitUpdateModelValue = () => {
 
 :deep(.ele-upload-list__item-content-action .el-link) {
   margin-right: 10px;
-}
-
-.file-list-item {
-  border: 1px dashed var(--el-border-color-darker);
-  border-radius: 8px;
 }
 </style>

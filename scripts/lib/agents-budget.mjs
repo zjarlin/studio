@@ -35,6 +35,7 @@ export const SKIP_DIRS = new Set([
   'output',
   'artifacts',
   '.cache',
+  '.pack',
   'generated',
   'coverage'
 ])

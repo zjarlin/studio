@@ -1,5 +1,5 @@
 <template>
-          <div class="rule-simulation-bar">
+          <div class="rule-simulation-bar flex items-center justify-between gap-[12px] max-bp-761:items-stretch max-bp-761:flex-col">
             <el-date-picker
               v-model="simulationRange"
               type="datetimerange"
@@ -25,7 +25,7 @@
           >
             <template #title>{{ validation.valid ? 'DSL 校验通过' : 'DSL 校验失败' }}</template>
             <template #default>
-              <div v-if="validation.queryPlan" class="rule-plan-summary">
+              <div v-if="validation.queryPlan" class="rule-plan-summary mb-[6px]">
                 预计扫描 {{ validation.queryPlan.estimatedObjects }} 个对象，时序点
                 {{ validation.queryPlan.estimatedTelemetryPoints }} 个，成本 {{ validation.queryPlan.estimatedCost }}
               </div>
@@ -35,12 +35,12 @@
             </template>
           </el-alert>
 
-          <el-card v-if="simulation" shadow="never" class="rule-simulation-card">
-            <div class="rule-grid rule-grid--4">
-              <div><div class="rule-muted">评估对象</div><div class="rule-metric">{{ simulation.evaluatedObjects }}</div></div>
-              <div><div class="rule-muted">命中对象</div><div class="rule-metric">{{ simulation.matchedObjects }}</div></div>
-              <div><div class="rule-muted">时序读取</div><div class="rule-metric">{{ simulation.estimatedTelemetryPoints }}</div></div>
-              <div><div class="rule-muted">耗时</div><div class="rule-metric">{{ simulation.durationMillis }} ms</div></div>
+          <el-card v-if="simulation" shadow="never" class="rule-simulation-card rounded-[6px]">
+            <div class="rule-grid rule-grid--4 grid gap-[16px] grid-cols-[repeat(4,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
+              <div><div class="rule-muted text-muted text-[12px] leading-[20px]">评估对象</div><div class="rule-metric mt-[4px] text-[20px] font-600">{{ simulation.evaluatedObjects }}</div></div>
+              <div><div class="rule-muted text-muted text-[12px] leading-[20px]">命中对象</div><div class="rule-metric mt-[4px] text-[20px] font-600">{{ simulation.matchedObjects }}</div></div>
+              <div><div class="rule-muted text-muted text-[12px] leading-[20px]">时序读取</div><div class="rule-metric mt-[4px] text-[20px] font-600">{{ simulation.estimatedTelemetryPoints }}</div></div>
+              <div><div class="rule-muted text-muted text-[12px] leading-[20px]">耗时</div><div class="rule-metric mt-[4px] text-[20px] font-600">{{ simulation.durationMillis }} ms</div></div>
             </div>
             <el-table :data="simulation.evidence" max-height="360" class="mt-16px">
               <el-table-column prop="rootObjectName" label="业务对象" min-width="180" />
@@ -59,4 +59,3 @@ const simulationRange = defineModel<[string, string]>({ required: true })
 defineProps<{ validation?: RuleCompileResult; simulation?: RuleSimulation; validating: boolean; simulating: boolean }>()
 const emit = defineEmits<{ validate: []; simulate: [] }>()
 </script>
-<style scoped src="./rule-form.css"></style>

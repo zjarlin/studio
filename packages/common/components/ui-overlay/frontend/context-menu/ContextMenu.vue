@@ -102,14 +102,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   <Teleport to="body">
     <div
       v-if="visible"
-      class="context-menu__backdrop"
+      class="context-menu__backdrop fixed inset-0 z-[2999]"
       @mousedown="emit('close')"
       @contextmenu.prevent="emit('close')"
     />
     <ul
       v-if="visible"
       ref="menuRef"
-      class="context-menu"
+      class="context-menu fixed z-[3000] min-w-[168px] m-0 p-[4px] border border-solid border-line rounded-[6px] bg-overlay shadow-light list-none"
       role="menu"
       :style="style"
       @contextmenu.prevent
@@ -119,67 +119,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         :key="item.key"
         role="menuitem"
         tabindex="-1"
-        :class="['context-menu__item', { 'is-divided': item.divided, 'is-danger': item.danger }]"
+        :class="[
+          'context-menu__item flex items-center py-[6px] px-[12px] text-[13px] leading-[22px] cursor-pointer outline-none hover:bg-fill focus-visible:bg-fill hover:text-primary focus-visible:text-primary',
+          item.divided
+            ? 'mt-[4px] border-t border-solid border-[var(--el-border-color-lighter)] rounded-b-[4px] pt-[8px]'
+            : 'rounded-[4px]',
+          item.danger ? 'text-danger' : 'text-body'
+        ]"
         @click="emit('select', item.key)"
         @keydown.enter.prevent="emit('select', item.key)"
       >
-        <Icon v-if="item.icon" :icon="item.icon" class="context-menu__icon" />
+        <Icon v-if="item.icon" :icon="item.icon" class="context-menu__icon mr-[8px]" />
         <span>{{ item.label }}</span>
       </li>
     </ul>
   </Teleport>
 </template>
-
-<style scoped>
-.context-menu__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2999;
-}
-
-.context-menu {
-  position: fixed;
-  z-index: 3000;
-  min-width: 168px;
-  margin: 0;
-  padding: 4px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
-  background: var(--el-bg-color-overlay);
-  box-shadow: var(--el-box-shadow-light);
-  list-style: none;
-}
-
-.context-menu__item {
-  display: flex;
-  align-items: center;
-  padding: 6px 12px;
-  border-radius: 4px;
-  color: var(--el-text-color-regular);
-  font-size: 13px;
-  line-height: 22px;
-  cursor: pointer;
-  outline: none;
-}
-
-.context-menu__icon {
-  margin-right: 8px;
-}
-
-.context-menu__item:hover,
-.context-menu__item:focus-visible {
-  background: var(--el-fill-color-light);
-  color: var(--el-color-primary);
-}
-
-.context-menu__item.is-divided {
-  margin-top: 4px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  border-radius: 0 0 4px 4px;
-  padding-top: 8px;
-}
-
-.context-menu__item.is-danger {
-  color: var(--el-color-danger);
-}
-</style>

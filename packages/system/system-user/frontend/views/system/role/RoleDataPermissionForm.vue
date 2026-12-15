@@ -86,7 +86,11 @@ const open = async (row: RoleVO) => {
         formData.id = row.id
         formData.name = row.name
         formData.code = row.code
-        formData.dataScope = row.dataScope
+        // 列表行里的 long 列被 Avue 归一化成字符串，而字典项的值是数字；
+        // 不转回数字时 `el-select` 匹配不到标签，`v-if`（指定部门）也永远为假。
+        formData.dataScope = row.dataScope === undefined || row.dataScope === null || String(row.dataScope) === ''
+            ? undefined
+            : Number(row.dataScope)
         formData.dataScopeDeptIds = [...(row.dataScopeDeptIds ?? [])]
         await nextTick()
         formData.dataScopeDeptIds.forEach((deptId) => {

@@ -12,20 +12,21 @@
 
 ## 为什么没有「一份公共 package.json」
 
-先给结论：**本仓 84 份清单的依赖交集是空集**（`node studio/scripts/new-package/frequency.mjs`）。
+先给结论：**本仓 101 份 workspace 清单的依赖交集是空集**（`node studio/scripts/new-package/frequency.mjs`）。
 不是「接近空集」，是真的一个包名都没有。
 
-| 量 | 数值（2026-12-01 现算） |
+| 量 | 数值（2026-12-13 现算） |
 | --- | --- |
-| 包清单 | 84 份（`ui` + `backend-ts` + `studio/packages/**`） |
-| 依赖声明 | 951 条 |
-| 不同包名 | 169 个 |
-| 不同 `name@spec` 写法 | 192 种 |
-| `workspace:*` 声明 | 492 条 |
-| 同一包名有 ≥2 种写法的 | 19 个 |
+| 包清单 | 101 份（`ui` + `backend-ts` + `studio/packages/**`，不含被 `workspaces` 排除的 `element-picker`） |
+| 依赖声明 | 1205 条 |
+| 不同包名 | 204 个 |
+| 不同 `name@spec` 组合 | 232 种 |
+| 不同版本写法（`spec` 去重） | 50 种（catalog 迁移后） |
+| `workspace:*` 声明 | 709 条 |
+| 同一包名有 ≥2 种写法的 | 28 个包名（迁移前）；`catalog:` 与 `catalog:peer` 归一后只剩 `@types/node` 1 个 |
 | 全部清单的依赖交集 | **0** |
-| 半边形态 | `ui+backend` 19 / `ui` 38 / `backend` 19 / `shared` 8 |
-| 候选 catalog | 45 条精确值 + 20 条 `catalogs.peer`（6 个包名有冲突，未收） |
+| 半边形态 | `ui+backend` 20 / `ui` 45 / `backend` 24 / `shared` 12 |
+| 根 catalog | 54 条精确值 + 27 条 `catalogs.peer`（`@types/node` 1 个冲突未收） |
 
 所以任何「从现有包抽一份公共清单」的做法都会立刻退化成空文件。模板只能是**新写的**，
 并且只包含模板自身要用的东西。
@@ -39,7 +40,7 @@
 | pnpm `catalog:`（`pnpm-workspace.yaml`） | 工作区 YAML | `"vue": "catalog:"` | 能 | 不适用（本仓只认 bun） |
 | **bun `catalog`（根 `package.json`）** | **根清单的两个字段** | `"vue": "catalog:"` | **能，但有坑（见下）** | **本仓采用** |
 
-本仓采用第三行那套写法，落到根 `package.json` 的两个字段：
+本仓采用最后一行那套写法，落到根 `package.json` 的两个字段：
 
 ```jsonc
 {
@@ -55,17 +56,17 @@
 它们各自在 `catalogs.peer` 里留了一条没人用的范围（实测 `--check` 报 unused，
 `--emit` 在迁移前后给出两份不同的 catalog）。
 
-## 九条实测行为（bun 1.4.2，逐条有命令/证据）
+## 十一条实测行为（bun 1.4.5，逐条有命令/证据）
 
 这些不是读文档得到的，每一条都是踩过之后钉住的；`scripts/new-package/tests/catalog.test.mjs`
-把其中可离线复现的部分做成了 19 条用例（`tests/index.test.mjs` 另有 10 条守模板）。
+把其中可离线复现的部分做成了 22 条用例（`tests/index.test.mjs` 另有 10 条守模板）。
 
 1. **`catalog:` 三个字段都能用**（`dependencies` / `devDependencies` / `peerDependencies`），
    具名目录写 `catalog:peer`。
 2. **catalog 只在工作区根的 `package.json` 生效**。子工作区自带 catalog 直接报
-   `error: vue@catalog: is not in the catalog`。所以 `workspaceRootOf()` 取的是
-   「含 `bun.lock` + `package.json` 的**最外层**目录」，并且 `.git` 只有在是**目录**时
-   才算边界（`studio/.git` 是 31 字节 gitfile，在那里停下会得到 `studio/package.json`）。
+   `error: vue@catalog: is not in the catalog`。所以 `workspaceRootOf()` 在碰到 `.git`
+   **目录**时取最外层（宿主根；`studio/.git` 是 gitfile，不在那里停）；没有 `.git` 目录的
+   临时副本取**最近**一层，避免被 `/` 或 `/tmp` 里遗留的 `package.json` + `bun.lock` 抢走。
 3. **catalog 里的范围会解析到最高版**。catalog 写 `^3.5.0`，锁里出现 `vue@3.5.46`
    —— 钉版被悄悄放宽。所以 peer 的范围必须进具名目录 `catalogs.peer`。
 4. **`overrides` 优先于 catalog**（两者冲突时以 overrides 为准）。
@@ -78,29 +79,22 @@
 7. **两份 program 都要有**：后端 `types: ["bun"]`；前端 `types: ["bun", "vite/client"]` 且
    `lib` 含 DOM（否则 `import.meta.glob` 报 TS2339）。`emitDecoratorMetadata` **故意不开**：
    Bun 按进程级 tsconfig 决定是否生成它，包级设置无效。
-8. **零破坏迁移已验证，而且是「同一份源码、只差 catalog」的对照实验**：
-   `/tmp/wtfinal` 是全仓副本，先 `bun install --lockfile-only` 得到基线
-   `/tmp/lock-final-baseline.txt`（1149 条解析项 / 0 处 `catalog:`），再 `--emit` 写入
-   45 条 + 20 条 peer、`--rewrite --apply` 改写 **283 行 / 78 份清单**，重新
-   `bun install --lockfile-only`：`bun.lock` 的 `packages` 段**逐字节相同**，
-   只多了 283 处 `catalog:` 引用；该副本 `--check` 绿、`feature-package-check` 与
-   `naming-check` 全绿。归档前的副本 `/tmp/wtcat3.urV4jT`（282 行 / 77 份清单）对
-   `/tmp/lock-ref.txt` 同样 0 差异。
-   > 注意：`studio/packages/common/infra/aspectt` 是本机未提交的新包，任何一次
-   > `bun install --lockfile-only` 都会把它写进 `bun.lock`（与 catalog 无关：没加 catalog
-   > 的副本 `/tmp/wtcat5` 跑一次同样多这一条）。所以对照实验的基线要在**加 catalog 之前**
-   > 取，而不是拿仓库里已提交的锁文件当基线。
-9. **`--emit` 必须幂等**：把候选写进根清单、把 77 份清单的 282 行改写成
+8. **零破坏迁移已验证**：2026-12-13 在本工作树把 54 条精确值 + 27 条 peer 写进根清单，
+   `--rewrite --apply` 改写 **440 行 / 97 份清单**；改写前备份 `bun.lock`，重新
+   `bun install --lockfile-only` 后 `packages` 段逐字节相同（421605 B / 1357 条解析项），
+   `bun install --frozen-lockfile` EXIT=0。更早的临时副本对照（283 行 / 78 份清单）
+   结论同向。基线必须在**加 catalog 之前**取，而不是拿仓库里旧锁文件当基线。
+9. **`--emit` 必须幂等**：把候选写进根清单、把 97 份清单的 440 行改写成
    `catalog:` / `catalog:peer` / `workspace:*` 之后再跑一次，输出必须逐字不变
    （否则「迁移有没有收敛」就只能靠人眼看）。这一条最初不成立：`catalog:` 被当成
    「不覆盖任何版本的范围写法」，每个已迁移包名都变成 conflict（副本里 52 个）；
    补上解引用 + 「只按 peer 字段产 `catalogs.peer`」两条之后才稳定。
-10. **三处不能盲目统一**：`@types/node`（24.19.4 / 24.1.0 / 22.12.0）、`vite`（8.2.2 / 8.3.6）、
-   `vue`（3.5.12 / 3.5.44）；另 `@types/bun`、`@types/sql.js`、`sql.js` 是「36 处 `^1.4.2` +
-   1 处精确 `1.4.2`」——范围写法覆盖得住，但 `bunfig.toml` 是 `exact = true`，`^1.4.2` 解成
-   1.4.5，写进 catalog 会让 `backend-ts` 升版（实测锁里 `app-backend/@types/bun` 当场变版）。
-   所以 `--emit` 的判据是「**精确值必须等于锁解析版本**」，这类一律进 `conflicts` 等人工决定，
-   不自动收进 catalog。
+10. **不能盲目统一的只剩 `@types/node`**（`ui` 的 22.20.7 与 `permission-meta` 的 24.19.4）。
+   `--emit` 的判据是「**精确值必须等于锁解析版本**」，这类一律进 `conflicts` 等人工决定，
+   不自动收进 catalog。`@types/bun` / `vite` / `vue` / `sql.js` 等早期分歧已收敛。
+11. **`workspaces` 的否定模式是契约**：`!studio/packages/common/infra-ui/element-picker`
+   是独立发布包。`workspaceMembersOf()` 按正/负模式算成员，把它当外部包（可写 `catalog:`），
+   但**不扫描、不改写它的清单** —— 它的 peer 会原样进 npm 包，`catalog:peer` 会让消费者装不上。
 
 ## 「最小功能模板」的口径
 
@@ -111,38 +105,37 @@
 
 | 包 | UI 半边声明率 | 模板里有没有 | 为什么 |
 | --- | --- | --- | --- |
-| `vue` | 51/57 = 89% | 有（peer + dev） | 页面 `import { ref } from 'vue'` |
-| `element-plus` | 38/57 = 67% | 有（peer + dev） | 页面用 `v-loading`（宿主注册，不在包内 import） |
-| `@zjarlin/cordis-ext` | 36/57 = 63% | 有（peer / dependencies） | `@Single` / `@inject` |
-| `@zjarlin/ui-kit` | 33/57 = 58% | 有（peer） | 页面用 `<ContentWrap>` |
-| `@zjarlin/ui-foundation` | 31/57 = 54% | **没有** | 模板一行都没 import；要用 `PageResult` 时再加 |
-| `@deepseek-ai/cordis` | 24/57 = 42% | **没有** | 只有 `CompiletimePlugin` 类包需要它 |
-| `typescript` | 23/57 = 40% | 有（dev） | `scripts.typecheck` 的执行者 |
+| `vue` | 56/65 = 86% | 有（peer + dev） | 页面 `import { ref } from 'vue'` |
+| `element-plus` | 47/65 = 72% | 有（peer + dev） | 页面用 `v-loading`（宿主注册，不在包内 import） |
+| `@zjarlin/cordis-ext` | 39/65 = 60% | 有（peer / dependencies） | `@Single` / `@inject` |
+| `@zjarlin/ui-kit` | 27/65 = 42% | 有（peer） | 页面用 `<ContentWrap>` |
+| `@zjarlin/ui-foundation` | 32/65 = 49% | **没有** | 模板一行都没 import；要用 `PageResult` 时再加 |
+| `@deepseek-ai/cordis` | 26/65 = 40% | **没有** | 只有 `CompiletimePlugin` 类包需要它 |
+| `typescript` | 22/65 = 34% | 有（dev） | `scripts.typecheck` 的执行者 |
 
 按频率累加的覆盖率（`frequency.mjs` 现算；读法：同时声明前 k 个包的包数）：
 
 单独声明率与「同时声明前 k 个」的差，正是「交集为空」的另一种说法：
 
 ```
-UI 半边（分母 57）        单独声明  与前面全部同时声明
-vue                       51      89%   52   89%
-element-plus              38      67%   38   67%
-@zjarlin/cordis-ext       36      63%   28   49%
-@zjarlin/ui-kit           33      58%   24   42%
-@zjarlin/ui-foundation    31      54%   20   35%
-typescript                23      40%   14   25%
+UI 半边（分母 65）        单独声明  与前面全部同时声明
+vue                       56      86%   56   86%
+element-plus              47      72%   47   72%
+@zjarlin/cordis-ext       39      60%   31   48%
+@zjarlin/ui-foundation    32      49%   23   35%
+@zjarlin/http             28      43%   21   32%
+@zjarlin/ui-kit           27      42%   16   25%
 
-后端半边（分母 38）
-@types/bun                34      89%   34   89%
-typescript                34      89%   ·    ·
-@deepseek-ai/cordis       26      68%   24   63%
-@zjarlin/cordis-ext       24      63%   19   50%
-@zjarlin/platform-http    23      61%   ·    ·
-@zjarlin/tgm-ext           22      58%   ·    ·
+后端半边（分母 44）
+typescript                39      89%   39   89%
+@types/bun                38      86%   38   86%
+@deepseek-ai/cordis       28      64%   25   57%
+@zjarlin/cordis-ext       27      61%   21   48%
+@zjarlin/platform-http-contract 25 57%   18   41%
+@zjarlin/tgm-ext          25      57%   17   39%
 ```
 
-`·` 是「同时声明前 k 个的包数没变」——那一行被前面几个完全包含，不提供新信息，
-脚本会跳过它（打印出来的行号因此不连续，不是截断）。
+脚本到第 6 个就停：交集已经降到 25% 以下，再往下加只会更小；没有新增信息。
 
 「最小」靠两条用例守住（`tests/index.test.mjs`）：清单里有、源码没 import → 红；
 源码 import 了、清单没写 → 红（`typescript` / `vue-tsc` / `@types/bun` / `vue` / `element-plus`
@@ -192,37 +185,40 @@ node studio/scripts/new-package/index.mjs --kind ui-backend --name @zjarlin/demo
 ## 验收命令
 
 ```bash
-# 脚手架与 catalog 的回归用例（29 条）；在 studio 根跑
+# 脚手架与 catalog 的回归用例（32 条：10 条守模板、22 条守 catalog）；在 studio 根跑
 bun run test:new-package
 
-# 端到端：生成包 → 包内 typecheck / test → 两条门禁
-cd /tmp/wtgate.GBxnZa && node studio/scripts/new-package/index.mjs --kind ui-backend \
+# 端到端：在隔离副本里生成包 → 包内 typecheck / test → 两条门禁（别污染工作树）
+cd /tmp/pkg-template-e2e && node studio/scripts/new-package/index.mjs --kind ui-backend \
   --name @zjarlin/gate2-demo-ui --dir studio/packages/biz/gate2-demo --slice gate2 \
   --title 门禁验证二 --route /gate2/demo --description "门禁验证二。"
 node studio/scripts/feature-package-check/cli.mjs     # 28 个页面包 0 问题
 node studio/scripts/naming-check/cli.mjs              # 86 个包名全一致
 
-# 迁移零破坏：`packages` 段逐字节相同（副本 wtfinal：加 catalog 前取的基线 vs 改写后 relock）
-node -e "const fs=require('fs');const grab=f=>{const t=fs.readFileSync(f,'utf8');return t.slice(t.indexOf('\"packages\": {'))};console.log(grab('/tmp/lock-final-baseline.txt')===grab('/tmp/wtfinal/bun.lock'))"
+# 迁移零破坏：`packages` 段逐字节相同（加 catalog 前取的基线 vs 改写后 relock）
+node -e "const fs=require('fs');const grab=f=>{const t=fs.readFileSync(f,'utf8');return t.slice(t.indexOf('\"packages\": {'))};console.log(grab('/tmp/bun.lock.before-catalog')===grab('bun.lock'))"
 ```
 
 ## 不做
 
 - 不自动写根 `package.json`：`--emit` 只打印候选，`--rewrite` 也只改**子包清单**的字面量
   （默认 `--dry-run`，要加 `--apply` 才落盘）。catalog 本身要不要收某个包名、收成什么版本，
-  是人工比对锁文件后的决定（本仓此刻 19 个包名有多种写法）。
-- 不替人决定那 6 个冲突包（`@types/node` / `vite` / `vue` / `@types/bun` / `@types/sql.js` / `sql.js`）。
+  是人工比对锁文件后的决定；`--emit` 只收至少被 2 份清单声明的外部包，单次出现的依赖
+  保留在子包字面量。
+- 不替人决定唯一的冲突包 `@types/node`（`22.20.7` vs `24.19.4`）；其余单份清单的独有依赖
+  按 `--emit` 规则不进 catalog。
 - 不做 npm / pnpm 的等价物，也不生成 `package-lock.json`、`pnpm-workspace.yaml`。
 - 不产出构建物，不做发布；生成的包仍是不产物化的源码包（Vite 直吃源码）。
-- 不在模板里塞「因为大家都这么写」的依赖（例：`@zjarlin/ui-foundation` 54% 的 UI 半边在用，
+- 不在模板里塞「因为大家都这么写」的依赖（例：`@zjarlin/ui-foundation` 49% 的 UI 半边在用，
   但模板一行都没 import 它）。
 
 ## 证据路径
 
 | 内容 | 路径 |
 | --- | --- |
-| 迁移前锁文件基线 | `/tmp/lock-ref.txt` |
-| 迁移后（含 catalog）工作区副本 | `/tmp/wtcat3.urV4jT` |
-| 生成包的端到端副本（含运行期探针） | `/tmp/wtgate.GBxnZa` |
-| 当前候选 catalog（45 条 + peer 20 条） | `/tmp/catalog-final.json`（重跑 `--emit` 覆盖） |
+| 迁移前锁文件基线 | `/tmp/bun.lock.before-catalog` |
+| 迁移前 109 份清单快照 | `/tmp/pkg-manifests-before-catalog.tgz` |
+| `--emit` 迁移后两次输出（必须逐字相同） | `/tmp/catalog-emit2.json`、`/tmp/catalog-emit3.json` |
+| 改写后频率原始数据 | `/tmp/frequency-after.json` |
+| 隔离工作区副本（用于验证 workspace 否定模式） | `/tmp/wt-catalog-verify.SKTQ7z` |
 | 频率原始数据 | `node studio/scripts/new-package/frequency.mjs --json` |

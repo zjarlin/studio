@@ -17,13 +17,13 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis": "catalog:",
     "@zjarlin/cordis-ext": "workspace:*"
   },
   "peerDependencies": {
-    "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26",
-    "element-plus": "^2.9.0",
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer",
+    "element-plus": "catalog:peer",
     "@zjarlin/http": "workspace:*"
   },
   "peerDependenciesMeta": {

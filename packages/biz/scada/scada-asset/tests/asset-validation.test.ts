@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, platformError } from '@zjarlin/platform-http-contract/shared'
+import { exampleIndustrialScene } from '@zjarlin/scada-kernel/protocol'
 import {
   deepEqual,
   normalizedSnapshot,
   validateApiResource,
+  validateDrawingReferences,
+  validateSymbolContent,
   validateSymbolSnapshot,
 } from '../backend/asset-validation.ts'
 
@@ -132,6 +135,43 @@ describe('deepEqual：Kotlin `Map == Map` 的等价物', () => {
     expect(deepEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false)
     // `null` 与缺键不同：`{a:null}` 有两个键，`{}` 没有。
     expect(deepEqual({ a: null }, {})).toBe(false)
+  })
+})
+
+describe('三维工坊图元', () => {
+  const industrialSymbol = { type: 'pump', color: '#127788', size: [3, 2, 2], visual: { kind: 'preset' } }
+
+  test('三维图元沿用全局图元的缩略图与快照校验', async () => {
+    const asset = symbol('custom_pump', {
+      industrialSymbol, category: '3D', width: 160, height: 160,
+      parts: [{ id: 'preview', image: 'data:image/png;base64,iVBORw0KGgo=', x: 0, y: 0, width: 160, height: 160 }],
+    })
+    await validateSymbolSnapshot(asset)
+    expect((await failureOf(validateSymbolContent({ ...asset, parts: [] }))).kind).toBe('validation')
+  })
+
+  test('拒绝混用配方、外部模型和未校验的形状', async () => {
+    for (const fields of [
+      { industrialSymbol, html: { source: '<p>test</p>' } },
+      { industrialSymbol: { ...industrialSymbol, visual: { kind: 'glb', modelId: 'https://example.com/test.glb' } } },
+      { industrialSymbol: { ...industrialSymbol, visual: { kind: 'sfc', shapes: [{}] } } },
+    ]) {
+      const failure = await failureOf(validateSymbolContent(symbol('custom_pump', fields)))
+      expect(failure.kind).toBe('validation')
+      expect(failure.message).toContain('三维图元')
+    }
+  })
+
+  test('画面可独立回放已归档的版本，但不能在快照内夹带源码', async () => {
+    const industrialScene = exampleIndustrialScene()
+    const snapshot = { code: 'custom_pump', revision: '2', visual: { kind: 'preset' as const } }
+    const equipment = industrialScene.equipment[0]
+    if (!equipment) throw new Error('示例场景缺少设备')
+    equipment.symbol = snapshot
+    await validateDrawingReferences({ industrialScene }, [])
+    Object.assign(snapshot, { source: 'arbitrary' })
+    const failure = await failureOf(validateDrawingReferences({ industrialScene }, []))
+    expect(failure.message).toContain('三维画面图元快照无效')
   })
 })
 

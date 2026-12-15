@@ -236,6 +236,12 @@ export class AssemblyWriteService {
       const assemblyDrivers = driversOf(driverDescriptors)
       input = {
         ...input,
+        // 计划编译与落库必须用同一批组件实例。`resolveComponents()` 会按组件库
+        // 回填 `key / title / protocol / modelId`（组件库可以发布新模型版本，而
+        // 已保存实例的 MODEL 边仍是旧版本）；只把回填结果交给 `saveComponents()`
+        // 而让 `configuration.components` 留着请求里的旧 `modelId`，会出现
+        // 「模型文档按 v2 加载、实例仍按 v1 组合」，保存期误报「属性不存在」。
+        components: [...components],
         protocol: coreProtocol,
         properties: instantiateProtocols(
           kind,

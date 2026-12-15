@@ -113,7 +113,9 @@ export const setItemComponentSlots = (
  * @description 生成对应的formModel
  */
 export const initModel = (schema: FormSchema[], formModel: Recordable) => {
-  const model: Recordable = { ...formModel }
+  // 原地写入：`Form` 的 `model` / `v-model` 与外部对象是同一个引用，
+  // 这里若返回副本，外部对象收不到 schema 默认值，`v-model` 也就断开了。
+  const model = formModel
   schema.map((v) => {
     // 如果是hidden，就删除对应的值
     if (v.hidden) {

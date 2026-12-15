@@ -53,7 +53,7 @@ export const PACKAGE = /^(@[a-z][a-z0-9]*(-[a-z0-9]+)*\/)?[a-z][a-z0-9]*(-[a-z0-
 /** 组件名：PascalCase，允许数字（`Scada3d`、`IotAlert`）。 */
 export const PASCAL = /^[A-Z][A-Za-z0-9]*$/
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git', '.turbo', 'coverage', 'artifacts', 'target'])
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git', '.turbo', '.pack', 'coverage', 'artifacts', 'target'])
 /** 组件目录里不是「组件」的子目录。 */
 const NON_NAMESPACES = new Set(['src', 'docs', 'assets'])
 

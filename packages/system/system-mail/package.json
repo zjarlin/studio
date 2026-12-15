@@ -26,8 +26,8 @@
     "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "catalog:",
     "@zjarlin/entity-model": "workspace:*",
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   }
 }

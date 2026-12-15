@@ -22,8 +22,8 @@
     "@baklavajs/engine": "2.8.1",
     "@zjarlin/canvas-kernel": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer"
   }
 }

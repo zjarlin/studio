@@ -51,11 +51,11 @@
     "@zjarlin/scalar-kit": "workspace:*"
   },
   "peerDependencies": {
-    "dayjs": "^1.11.10",
-    "pinyin-pro": "^3.29.4",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "vue-types": "^7.1.0"
+    "dayjs": "catalog:peer",
+    "pinyin-pro": "catalog:peer",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-types": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "dayjs": {
@@ -75,11 +75,11 @@
     }
   },
   "devDependencies": {
-    "dayjs": "1.11.23",
-    "element-plus": "2.14.9",
-    "typescript": "6.0.3",
-    "vue": "3.5.47",
-    "vue-types": "7.1.0"
+    "dayjs": "catalog:",
+    "element-plus": "catalog:",
+    "typescript": "catalog:",
+    "vue": "catalog:",
+    "vue-types": "catalog:"
   },
   "scripts": {
     "test": "node --test 'tests/**/*.test.mjs'",

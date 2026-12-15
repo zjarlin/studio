@@ -1,35 +1,35 @@
 <template>
     <el-card shadow="never" :body-style="{ padding: '10px' }">
-        <el-form :model="form" :rules="formRules" style="display: flex;justify-content: space-between;flex-wrap: wrap;">
-            <el-form-item label="省" prop="provinces" style="flex: 1;">
+        <el-form :model="form" :rules="formRules" class="flex flex-wrap justify-between">
+            <el-form-item label="省" prop="provinces" class="flex-1 mr-[10px]">
                 <el-select v-model="form.provinces" @change="state.loadCities" placeholder="请选择">
                     <el-option v-for="item in state.provinces" :key="item.value" :label="item.label"
                         :value="item.value" />
                 </el-select>
             </el-form-item>
-            <el-form-item label="市" prop="city" style="flex: 1;">
+            <el-form-item label="市" prop="city" class="flex-1 mr-[10px]">
                 <el-select v-model="form.city" @change="state.loadDistricts" placeholder="请选择">
                     <el-option v-for="item in state.cities" :key="item.value" :label="item.label" :value="item.value" />
                 </el-select>
             </el-form-item>
-            <el-form-item label="区/县" prop="district" style="flex: 1;">
+            <el-form-item label="区/县" prop="district" class="flex-1 mr-[10px]">
                 <el-select v-model="form.district" @change="state.loadAddress" placeholder="请选择">
                     <el-option v-for="item in state.districts" :key="item.value" :label="item.label"
                         :value="item.value" />
                 </el-select>
             </el-form-item>
             <!-- 地址 -->
-            <el-form-item label="设备地址" prop="address" style="width: 100%;">
+            <el-form-item label="设备地址" prop="address" class="w-full mr-[10px]">
                 <el-select v-model="form.address" clearable filterable remote placeholder="请输入详细地址"
                     @clear="clearLocation"
-                    :remote-method="state.searchAddress" :loading="loading" style="width: 100%">
+                    :remote-method="state.searchAddress" :loading="loading" class="w-full">
                     <el-option v-for="item in addrList" :key="item.id" :label="`${item.address + item.name}`"
                         :value="`${item.address + item.name}`" />
                 </el-select>
             </el-form-item>
         </el-form>
 
-        <div class="map" ref="container"></div>
+        <div class="map w-full h-[400px] border border-solid border-[aqua] box-border" ref="container"></div>
     </el-card>
 </template>
 
@@ -367,16 +367,3 @@ onUnmounted(() => {
 })
 
 </script>
-
-<style scoped>
-.el-form-item {
-    margin-right: 10px;
-}
-
-.map {
-    width: 100%;
-    height: 400px;
-    border: aqua 1px solid;
-    box-sizing: border-box;
-}
-</style>

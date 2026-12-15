@@ -27,6 +27,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { type AnyElysia } from '@zjarlin/platform-http/backend'
 import {
   registerContractOperation,
   type ContractOperationDb,
@@ -34,6 +35,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import { ContractOperationController } from '../backend/controller/contract-operation-controller.ts'
 import { bindContractCatalog } from '../backend/contract-snapshot.ts'
+import { callRoute } from './support/route-call.ts'
 
 /** 已登录的管理员。鉴权在 handler 的第一行，必须先过。 */
 const ADMIN: HttpContext = {
@@ -168,17 +170,8 @@ afterEach(() => {
   CALLS.bodies = []
 })
 
-interface ProbeApp {
-  handle(input: {
-    readonly request: Request
-    readonly path: string
-    readonly query: URLSearchParams
-    readonly context: HttpContext
-  }): Promise<unknown>
-}
-
 /** 只装一条操作，返回它的 HttpPlugin（每个 operation 一个基址）。 */
-function build(operation: ContractOperationSpec): ProbeApp {
+function build(operation: ContractOperationSpec): AnyElysia {
   unbind = bindContractCatalog({
     catalog: new Map(),
     descriptors: [],
@@ -191,7 +184,7 @@ function build(operation: ContractOperationSpec): ProbeApp {
   )
   const app = controller.routeApps[0]
   if (app === undefined) throw new Error(`操作 ${operation.operationCode} 没有装配出 HttpPlugin`)
-  return app as never
+  return app
 }
 
 /**
@@ -202,31 +195,28 @@ function build(operation: ContractOperationSpec): ProbeApp {
  * 「URL 与 query 参数不一致」这种装配缺陷。
  */
 async function call(
-  app: ProbeApp,
+  app: AnyElysia,
   pathWithQuery: string,
   init: { readonly method: string; readonly headers?: Record<string, string>; readonly body?: string },
-): Promise<{ readonly payload?: unknown; readonly error?: string }> {
+): Promise<{ readonly payload?: unknown; readonly error?: string; readonly status?: number | undefined }> {
   const separator = pathWithQuery.indexOf('?')
   const path = separator < 0 ? pathWithQuery : pathWithQuery.slice(0, separator)
-  const search = separator < 0 ? '' : pathWithQuery.slice(separator)
-  // 适配器交给 HttpPlugin 的 `path` 是**去掉 query** 的那一段，`query` 单独一份。
-  // 夹具里若把整串塞进 `path`，Elysia 会把查询串再拼一次（`?id=21?id=21`）——
-  // 那是夹具形状错，不是路由缺陷。
-  const request = new Request(`http://route.test${pathWithQuery}`, {
-    method: init.method,
-    ...(init.headers === undefined ? {} : { headers: init.headers }),
-    ...(init.body === undefined ? {} : { body: init.body }),
-  })
+  const search = separator < 0 ? '' : pathWithQuery.slice(separator + 1)
   try {
-    const payload = await app.handle({
-      request,
+    const payload = await callRoute(app, {
+      method: init.method,
       path,
-      query: new URLSearchParams(search),
+      query: search,
+      ...(init.headers === undefined ? {} : { headers: init.headers }),
+      ...(init.body === undefined ? {} : { rawBody: init.body }),
       context: ADMIN,
     })
     return { payload }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return {
+      error: error instanceof Error ? error.message : String(error),
+      status: (error as { readonly status?: number }).status,
+    }
   }
 }
 
@@ -583,7 +573,7 @@ describe('COOKIE 参数按 Ktor 的 request.cookies 语义绑定', () => {
    * 既让键唯一，也不依赖用例执行顺序。
    */
   let cookieSequence = 0
-  function buildCookie(parameter: ContractOperationSpec['parameters'][number]): ProbeApp {
+  function buildCookie(parameter: ContractOperationSpec['parameters'][number]): AnyElysia {
     cookieSequence += 1
     const operation: ContractOperationSpec = {
       ...START,
@@ -710,11 +700,13 @@ describe('COOKIE 参数按 Ktor 的 request.cookies 语义绑定', () => {
 
   test('cookie 值里的坏百分号按未分类异常上抛（Kotlin 落到 500 分支）', async () => {
     const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
-    const { error } = await call(app, '/probe/cookie', {
+    const { error, status } = await call(app, '/probe/cookie', {
       method: 'GET',
       headers: { cookie: 'session=%zz' },
     })
-    expect(error).toContain('Wrong HEX escape')
+    // 官方 Elysia 路由把未分类异常统一收敛成 500「服务器内部错误」，
+    // 不再把解码器的内部文案漏给调用方；判据仍是「没有静默回 200」。
+    expect({ error, status }).toEqual({ error: '服务器内部错误', status: 500 })
     expect(CALLS.bodies).toEqual([])
   })
 
@@ -731,11 +723,11 @@ describe('COOKIE 参数按 Ktor 的 request.cookies 语义绑定', () => {
 
   test('被请求的名字坏掉才抛：解码失败不外溢到同一条头的其它键', async () => {
     const app = buildCookie({ name: 'session', location: 'COOKIE', required: true, type: 'string' })
-    const { error } = await call(app, '/probe/cookie', {
+    const { error, status } = await call(app, '/probe/cookie', {
       method: 'GET',
       headers: { cookie: 'session=%zz; other=ok' },
     })
-    expect(error).toContain('Wrong HEX escape')
+    expect({ error, status }).toEqual({ error: '服务器内部错误', status: 500 })
     expect(CALLS.bodies).toEqual([])
   })
 

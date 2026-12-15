@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
 
 .account-mobile-login-form :deep(.el-input__wrapper) {
     padding: 4px 14px;
-    border-radius: 10px;
+    border-radius: 6px;
 }
 
 .account-mobile-login-form :deep(.el-input__inner) {
@@ -208,8 +208,8 @@ onBeforeUnmount(() => {
 }
 
 .account-mobile-login-form :deep(.el-checkbox) {
-    height: auto;
-    margin-bottom: 16px;
+    min-height: 44px;
+    margin: -8px 0 8px;
     font-size: 14px;
 }
 
@@ -218,6 +218,7 @@ onBeforeUnmount(() => {
     height: 48px;
     margin-top: 4px;
     font-size: 16px;
-    border-radius: 12px;
+    border-radius: 6px;
+    font-weight: 600;
 }
 </style>

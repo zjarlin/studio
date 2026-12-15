@@ -18,7 +18,8 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { isRawRouteResponse } from '@zjarlin/platform-http-contract/shared'
-import { NOT_HANDLED, ROUTE_BUSINESS_CODE, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, ROUTE_BUSINESS_CODE, routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { callRoute } from './support/route-call.ts'
 import {
   FILE_NOT_EXISTS,
   FileApplicationService,
@@ -200,20 +201,14 @@ const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0"
  * `http://localhost${path}`（`urlOf()`），而 `content/:id` 按**第 4 段**取 id ——
  * 多一段前缀会把下标整体挪一位，测到的就不是生产形状。
  */
-async function call(app: HttpPlugin, path: string, init: CallInit = {}): Promise<unknown> {
+async function call(app: AnyElysia, path: string, init: CallInit = {}): Promise<unknown> {
   const query = init.query ?? ''
-  const request = new Request(`http://route.test${path}${query.length === 0 ? '' : `?${query}`}`, {
+  return callRoute(app, {
     method: init.method ?? 'GET',
+    path,
+    query,
     ...(init.headers === undefined ? {} : { headers: init.headers }),
     ...(init.body === undefined ? {} : { body: init.body }),
-  })
-  return app.handle({
-    request,
-    path,
-    query: new URLSearchParams(query),
-    // 缺省给**登录主体**：`defineHttpPlugin` 自动装上了「非匿名路由需要主体」的切面，
-    // 匿名上下文会得到 401（以前这里缺省 `{}` 而端点全部 200 —— 那正是漏洞本身）。
-    // 需要匿名上下文的分支自己显式传 `context: {}`。
     context: init.context ?? AUTHORIZED,
     ...(init.originalMethod === undefined ? {} : { originalMethod: init.originalMethod }),
   })
@@ -315,7 +310,7 @@ function dispositionOf(part: PartSpec): Uint8Array {
   return out
 }
 
-function appOf(): { readonly app: HttpPlugin; readonly service: RecordingFileService } {
+function appOf(): { readonly app: AnyElysia; readonly service: RecordingFileService } {
   const service = new RecordingFileService()
   return { app: fileHttpPlugin(service, progressServiceOf()), service }
 }
@@ -337,7 +332,7 @@ async function rawResponseOf(run: Promise<unknown>): Promise<Response> {
 describe('/infra/file 路由表', () => {
   test('八条端点的路径、方法与两个开关逐条对得上', () => {
     const { app } = appOf()
-    const specs = app.routes.map((route) => [
+    const specs = routeSpecsOf(app).map((route) => [
       route.method,
       route.path,
       route.anonymous === true ? 'anonymous' : '',
@@ -370,7 +365,7 @@ describe('/infra/file 路由表', () => {
    */
   test('八条端点都有中文 summary，且同属一个栏目', () => {
     const { app } = appOf()
-    const rows = app.routes.map((route) => ({
+    const rows = routeSpecsOf(app).map((route) => ({
       endpoint: `${route.method} ${route.path}`,
       summary: route.summary,
       tags: route.tags,
@@ -399,7 +394,7 @@ describe('/infra/file 路由表', () => {
    */
   test('行为开关与文档字段并存，没被 detail 覆盖掉', () => {
     const { app } = appOf()
-    const byEndpoint = new Map(app.routes.map((route) => [`${route.method} ${route.path}`, route]))
+    const byEndpoint = new Map(routeSpecsOf(app).map((route) => [`${route.method} ${route.path}`, route]))
     const expectations = [
       ['POST /infra/file/upload', { anonymous: true, rawBody: true }],
       ['POST /infra/file/upload-with-id', { anonymous: true, rawBody: true }],
@@ -690,7 +685,7 @@ describe('`/upload-stream-with-id` 的查询串', () => {
     body: Uint8Array = encoder.encode('hello'),
     headers: Record<string, string> = {},
     contentLength: string | null = String(body.byteLength),
-  ): Promise<{ readonly app: HttpPlugin; readonly service: RecordingFileService; readonly run: Promise<unknown> }> {
+  ): Promise<{ readonly app: AnyElysia; readonly service: RecordingFileService; readonly run: Promise<unknown> }> {
     const { app, service } = appOf()
     return {
       app,

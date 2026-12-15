@@ -55,17 +55,13 @@ const getBindValue = computed(() => {
 
 <template>
   <ElButton link v-bind="getBindValue" @click="onClick">
-    <Icon v-if="preIcon" :icon="preIcon" class="x-button__icon" />
+    <Icon v-if="preIcon" :icon="preIcon" class="x-button__icon mr-[1px]" />
     {{ title ? title : '' }}
-    <Icon v-if="postIcon" :icon="postIcon" class="x-button__icon" />
+    <Icon v-if="postIcon" :icon="postIcon" class="x-button__icon mr-[1px]" />
   </ElButton>
 </template>
 
 <style lang="scss" scoped>
-.x-button__icon {
-  margin-right: 1px;
-}
-
 :deep(.el-button.is-text) {
   padding: 8px 4px;
   margin-left: 0;

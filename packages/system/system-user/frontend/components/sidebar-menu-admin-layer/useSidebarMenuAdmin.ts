@@ -9,6 +9,8 @@ import type { SidebarContextMenuItem, SidebarMenuRef, SidebarMenuTarget } from '
 export interface SidebarMenuAdminOptions {
     /** 编辑与新建都复用视图管理的同一个表单，宿主只负责打开它。 */
     onEditMenu?: (target: SidebarMenuTarget) => void
+    /** 打开「移入分组」弹窗；系统菜单与运行期资源由弹窗按身份选择写通道。 */
+    onGroupMenu?: (target: SidebarMenuTarget) => void
     /** 目标上级的编号（字符串形态；`'0'` = 主类目）。 */
     onCreateMenu?: (parentId: string) => void
     /**
@@ -57,11 +59,24 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
         const editAllowed = node !== undefined && (node.runtimeResource
             ? canWriteRuntimeResource()
             : isSystemMenu(node) && canUpdate())
+        // 「移入分组」对两类节点都成立：系统菜单改 `parent_id`，
+        // 运行期资源改 `definition.menu.parentPath`。权限也按类型分流。
+        const groupAllowed = node !== undefined && (node.runtimeResource
+            ? canWriteRuntimeResource()
+            : isSystemMenu(node) && canUpdate())
         if (editAllowed) {
             entries.push({
                 key: 'edit',
                 label: tr('sidebarMenuAdmin.edit'),
                 icon: 'ep:edit-pen'
+            })
+        }
+        if (groupAllowed) {
+            entries.push({
+                key: 'move-to-group',
+                label: tr('sidebarMenuAdmin.moveToGroup'),
+                icon: 'ep:folder-opened',
+                divided: entries.length > 0
             })
         }
         if (canCreate() && node !== undefined && isSystemMenu(node)) {
@@ -108,6 +123,8 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
         const menuId = toIntText(node.menuId)
         if (key === 'edit') {
             options.onEditMenu?.(node)
+        } else if (key === 'move-to-group') {
+            options.onGroupMenu?.(node)
         } else if (key === 'create-sibling') {
             // 根的 `menuParentId` 由 `catalog.mjs` 写成 `'0'`（与表单的「主类目」同形），
             // 不再补数字 0：两个形状混用会让选择器回填空白。

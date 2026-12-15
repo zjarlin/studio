@@ -3,7 +3,7 @@ import ComponentLayer from '@canvas-kernel/core/ComponentLayer.vue'
 import HtmlLiveLayer from '@canvas-kernel/core/HtmlLiveLayer.vue'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
 import { useSourceRouteHost, useSourceRouteSnapshot } from '@scada-host/host/source-route.ts'
-import { invokeSymbolApi, uploadSymbolApi } from '@scada-host/project-assets/api-polling.ts'
+import { ScadaProjectApiService } from '@scada-host/project-assets/api-polling.ts'
 import { blockType } from '@scada-kernel/graphics/fbd/model.mjs'
 import type { DrawingReading } from '@scada-kernel/graphics/runtime.mjs'
 import { saveHtmlBlob } from '@zjarlin/canvas-kernel/core/html-api-bridge'
@@ -27,6 +27,7 @@ import {
     resolveSymbolHtml,
     resolveSymbolParts
 } from '@zjarlin/canvas-kernel/template/symbol-runtime'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CanvasDataDialog from './CanvasDataDialog.vue'
@@ -104,6 +105,14 @@ const props = withDefaults(
         /** 源码图元原生合成可显式关闭；逐帧动画需由宿主明确开启。 */
         sourceRenderer?: 'auto' | 'dom'
         sourceContinuous?: boolean
+        /**
+         * 组件图元的整层渲染偏好。
+         *
+         * `dom` 强制组件保留在普通 DOM；`auto` 仍按既有规则让表单图元走 DOM，
+         * 其余交给 `ComponentLayer` 探测原生 drawable canvas。这里不直接接受
+         * `canvas`：探测失败必须还能回退，不能把用户锁在一条不可用的路径上。
+         */
+        componentRenderer?: 'auto' | 'dom'
         /** 宿主画面的稳定标识；用于图元私有 Storage 隔离，不使用场景 hash。 */
         documentKey?: string | number
     }>(),
@@ -113,7 +122,8 @@ const props = withDefaults(
         highlightNode: '',
         pageData: () => ({}),
         formValues: () => ({}),
-        fitMode: 'contain'
+        fitMode: 'contain',
+        componentRenderer: 'auto'
     }
 )
 const emit = defineEmits<{
@@ -268,9 +278,16 @@ const componentNodes = computed(() =>
         : mountedNodes.value.filter((item) => (!pageLayerCodes.has(String(item.node.symbol)) || composition.value.parents.has(item.node.id)))
 )
 // 表单在设计态或组合图元中仍走组件层；同层含表单时保留 DOM，避免原生光栅化接管控件。
-function componentRenderer(nodes: readonly { node: { symbol: string } }[]): 'auto' | 'dom' {
+// 宿主显式选择 `dom` 时整层强制 DOM；选择 `auto` 时仍保留这条表单安全边界。
+function resolveComponentRenderer(nodes: readonly { node: { symbol: string } }[]): 'auto' | 'dom' {
+    if (props.componentRenderer === 'dom') return 'dom'
     return nodes.some((item) => FORM_WIDGET_CODES.includes(item.node.symbol)) ? 'dom' : 'auto'
 }
+const projectApi = useService(ScadaProjectApiService)
+const invokeApi = (code: string, variables: Record<string, unknown>, signal: AbortSignal) =>
+    projectApi.invokeSymbolApi(code, variables, signal)
+const uploadApi = (code: string, form: FormData, variables: Record<string, unknown>, signal: AbortSignal) =>
+    projectApi.uploadSymbolApi(code, form, variables, signal)
 
 /**
  * 实时文档缓存：`srcdoc` 只要字符串变了，浏览器就换一个浏览上下文——作者的
@@ -506,6 +523,14 @@ const sharedPeers = computed(() => {
 /** 运行态的页面图元（全部页面控件与表单图元）：与画布层同源，只是不走画布缩放。 */
 const runtimeLayoutNodes = computed(() =>
     props.editing ? [] : mountedNodes.value.filter((item) => isRuntimePageNode(item.node, pageLayerCodes, composition.value.parents))
+)
+/**
+ * 已经由 DOM 层真正挂载的节点：页面控件在 `.runtime-page-layer`，其余组件在
+ * `.component-layer`。静态 parts 只在节点确实有 DOM 实现时跳过；否则旧宿主
+ * （认得定义、没有注册 Vue 实现）会既没有 DOM 也没有画布草图，整块空白。
+ */
+const domMountedIds = computed(
+    () => new Set([...componentNodes.value, ...runtimeLayoutNodes.value].map((item) => item.node.id))
 )
 const runtimePage = computed(() => {
     const items = runtimeLayoutNodes.value
@@ -760,7 +785,23 @@ function draw() {
                 hittable: false
             })
         )
-        if (props.editing) {
+        // 底图铺在底色之上、网格与对象之下：CAD 整图这类十万级实体不能逐个变成
+        // 可编辑对象（场景上限 500），按底图导入后只需要显示，不参与选中与拖拽。
+        if (props.scene.backgroundImage !== undefined) {
+            world.add(
+                new LeaferImage({
+                    url: props.scene.backgroundImage,
+                    x: 0,
+                    y: 0,
+                    width: props.scene.width,
+                    height: props.scene.height,
+                    hittable: false
+                })
+            )
+        }
+        // 底图已经是完整图纸时不再铺编辑网格：网格画在底图之上，会横穿管道与文字，
+        // 让原本可读的图变成「带坐标纸的截图」。普通空白画面仍保留网格。
+        if (props.editing && props.scene.backgroundImage === undefined) {
             const grid: string[] = []
             for (let x = 0; x <= props.scene.width; x += 40) {
                 grid.push(`M ${x} 0 L ${x} ${props.scene.height}`)
@@ -892,7 +933,7 @@ function draw() {
                 // 画布上再画一份静态 parts 就会变成「一张假图压在表格下面」：
                 // 它既没有事件，也把画面背景与图层关系盖住（用户看到的「像一张图元」）。
                 // 设计态仍要画：那是未挂载 DOM 时的缩略图与命中区。
-                if (shouldSkipCanvasParts(props.editing, node.symbol, pageLayerCodes)) {
+                if (shouldSkipCanvasParts(props.editing, node.symbol, pageLayerCodes, domMountedIds.value.has(node.id))) {
                     continue
                 }
                 const ghost = props.editing && node.hidden === true
@@ -1182,11 +1223,11 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
         :selected-id="selectedId" :fit-mode="fitMode" @ready="draw" @event="dispatch" @viewport="viewport = $event"
         @select="(id) => emit('select', id)" @open="(id) => emit('open', id)" @reshape="updateConnections"
         @commit="commitGeometry" />
-    <ComponentLayer v-if="componentNodes.length" :nodes="componentNodes" :renderer="componentRenderer(componentNodes)"
+    <ComponentLayer v-if="componentNodes.length" :nodes="componentNodes" :renderer="resolveComponentRenderer(componentNodes)"
         :viewport="viewport" :editing="editing" @event="dispatch" @request="requestData" />
     <!-- 带脚本的 HTML 图元：脚本只有放进真正的浏览上下文才会执行。 -->
     <HtmlLiveLayer v-if="htmlLiveNodes.length" ref="htmlLiveLayer" :items="htmlLiveNodes" :viewport="viewport"
-        :editing="editing" :peers="sharedPeers" :invoke-api="invokeSymbolApi" :upload-api="uploadSymbolApi"
+        :editing="editing" :peers="sharedPeers" :invoke-api="invokeApi" :upload-api="uploadApi"
         :save-file="saveHtmlBlob" :navigate-source-route="navigateSourceRoute" :host-auth="htmlHostAuth"
         :host-storage="htmlHostStorage" :storage-scope="htmlStorageScope" :context-key="htmlContextKey"
         :renderer="sourceRenderer" :continuous="sourceContinuous" @event="dispatch" @pointer="onLivePointer" />
@@ -1216,7 +1257,7 @@ defineExpose({ fit, zoom, point, redraw: draw, viewport })
     </div>
     <div ref="dataDialogHost" class="runtime-data-dialog-layer" :class="{ 'is-open': dataDialogNodes.length }">
         <ComponentLayer v-if="dataDialogNodes.length" :nodes="dataDialogNodes"
-            :renderer="componentRenderer(dataDialogNodes)" :viewport="{ x: 0, y: 0, scale: 1 }" :editing="false"
+            :renderer="resolveComponentRenderer(dataDialogNodes)" :viewport="{ x: 0, y: 0, scale: 1 }" :editing="false"
             @event="(payload) => { if (payload.value === 'close') dataDialogId = '' }" />
     </div>
 </template>

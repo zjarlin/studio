@@ -41,6 +41,8 @@ export function useDrawableCanvas(
   let failed = false
   let generation = 0
   let paints = 0
+  let paintMsTotal = 0
+  let paintMsLast = 0
 
   function cancelPending() {
     cancelAnimationFrame(frame)
@@ -82,7 +84,10 @@ export function useDrawableCanvas(
       return
     }
     try {
+      const started = performance.now()
       paintDrawableItems(canvas.value, context, options.items(), options.viewport())
+      paintMsLast = performance.now() - started
+      paintMsTotal += paintMsLast
       paints++
       clearTimeout(watchdog)
       watchdog = undefined
@@ -202,5 +207,16 @@ export function useDrawableCanvas(
     frame = 0
     requestPaint()
   })
-  return { native, reason, requestPaint, paintCount: () => paints }
+  return {
+    native,
+    reason,
+    requestPaint,
+    paintCount: () => paints,
+    paintStats: () => ({
+      count: paints,
+      totalMs: paintMsTotal,
+      lastMs: paintMsLast,
+      avgMs: paints ? paintMsTotal / paints : 0
+    })
+  }
 }

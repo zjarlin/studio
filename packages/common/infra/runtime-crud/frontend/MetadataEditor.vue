@@ -1,22 +1,25 @@
 <template>
-    <!-- 查看态用同一套表单 + 表格：`inert` 落在页签内容上，页签头仍可切换；写操作与 JSON 编辑隐藏。 -->
-    <div class="metadata-editor">
-        <!--
-            一段资源定义分三个页签：基础信息 / 字段定义 / 高级 JSON 兜底。
-            高频键（标题 / 菜单 / 权限点 / 每列的必填与存储类型）走表单与表格，
-            低频键（dicData / children / split / rules 里的其它校验）留在逐列 JSON
-            与整份 JSON 里，保存时未知键原样保留。
-        -->
+    <div class="metadata-editor w-full min-w-0">
+        <div ref="panelTarget" class="metadata-editor__assistant"></div>
+        <div v-if="undo && !readonly" role="status" class="flex items-center gap-3 text-sm text-primary">
+            {{ t('aiDraft') }}
+            <el-button link type="primary" :icon="RefreshLeft" @click="undoFill">{{ t('undoFill') }}</el-button>
+        </div>
+        <div v-if="!readonly && (openAssistant || activeTab === 'fields')" class="metadata-editor__actions">
+            <el-button v-if="openAssistant" type="primary" plain :icon="MagicStick" @click="openAssistant()">{{ t('aiFill') }}</el-button>
+            <el-button v-if="activeTab === 'fields'" type="primary" :icon="Plus" @click="fieldIndex = doc.option.column.length">
+                {{ t('addField') }}
+            </el-button>
+        </div>
         <el-tabs v-model="activeTab" class="metadata-editor__tabs">
             <el-tab-pane :label="t('basicInfo')" name="basic">
-                <section v-if="activeTab === 'basic'" class="metadata-editor__section" :inert="readonly || undefined">
-                    <div class="metadata-editor__section-title">{{ t('basicInfo') }}</div>
+                <section v-if="activeTab === 'basic'" :inert="readonly || undefined">
                     <el-form label-position="top" size="small" class="metadata-editor__form">
                         <el-row :gutter="12">
                             <el-col :span="12">
                                 <el-form-item :label="t('code')" required>
-                                    <el-input v-model="doc.code" :disabled="codeLocked" :placeholder="t('code')" />
-                                    <div v-if="codeLocked && !readonly" class="metadata-editor__hint">{{ t('codeLocked') }}</div>
+                                    <el-input v-model="doc.code" :disabled="codeLocked" :placeholder="t('code')"
+                                        :title="codeLocked ? t('codeLocked') : undefined" />
                                 </el-form-item>
                             </el-col>
                             <el-col :span="12">
@@ -86,186 +89,99 @@
                             </el-col>
                         </el-row>
 
-                        <div class="metadata-editor__subsection">{{ t('permissionSection') }}</div>
-                        <div class="metadata-editor__hint">{{ t('permissionHint') }}</div>
-                        <el-row :gutter="12">
-                            <el-col v-for="key in PERMISSION_KEYS" :key="key" :span="6">
-                                <el-form-item :label="permissionLabelOf(key)">
-                                    <el-input :model-value="doc.permissions[key] ?? ''"
-                                        :placeholder="doc.code === '' ? key : `${doc.code}:${key}`"
-                                        @update:model-value="setOptionalText(doc.permissions, key, $event)" />
-                                </el-form-item>
-                            </el-col>
-                        </el-row>
+                        <div class="metadata-editor__subsection flex items-center gap-1">{{ t('permissionSection') }}
+                            <el-tooltip :content="t('permissionHint')"><el-icon tabindex="0"><QuestionFilled /></el-icon></el-tooltip>
+                        </div>
+                        <!--
+                            四个权限点是「这个操作提不提供」的开关，不是一个要背下来的字符串：
+                            勾上 = 写入缺省权限点（`<资源编码>:<操作>`），取消 = 写空串。
+                            勾选后把实际生效的权限点原样显示在下面：线上有资源用路由权限
+                            （`GET:/system/login-log/**`）做读权限，勾选框不能把它藏起来。
+                        -->
+                        <div class="metadata-editor__permissions">
+                            <div v-for="key in PERMISSION_KEYS" :key="key" class="metadata-editor__permission">
+                                <el-checkbox :model-value="permissionChecked(key)"
+                                    @change="togglePermission(key, $event === true)">
+                                    {{ permissionLabelOf(key) }}
+                                </el-checkbox>
+                                <div class="metadata-editor__hint metadata-editor__permission-code"
+                                    :class="{ 'metadata-editor__permission-code--pending': !permissionChecked(key) }">
+                                    {{ permissionChecked(key)
+                                        ? permissionTextOf(key)
+                                        : permissionBackup[key] ?? defaultPermissionPoint(doc.code, key) }}
+                                </div>
+                            </div>
+                        </div>
                     </el-form>
                 </section>
             </el-tab-pane>
 
             <el-tab-pane :label="fieldTabLabel" name="fields">
-                <section v-if="activeTab === 'fields'" class="metadata-editor__section" :inert="readonly || undefined">
-                    <div class="metadata-editor__section-head">
-                        <div>
-                            <div class="metadata-editor__section-title">{{ t('fieldColumns') }}</div>
-                            <div class="metadata-editor__hint">{{ t('fieldTableHint') }}</div>
-                        </div>
-                        <el-button v-if="!readonly" type="primary" size="small" :icon="Plus" @click="addField">
-                            {{ t('addField') }}
-                        </el-button>
-                    </div>
-                    <el-table ref="columnTable" :data="doc.option.column" :row-key="rowKeyOf" max-height="46vh" border
-                        highlight-current-row class="metadata-editor__columns" empty-text="" @current-change="selectColumn">
-                        <template #empty><el-empty :description="t('schemaEmpty')" :image-size="60" /></template>
-                        <el-table-column :label="t('fieldKey')" min-width="120">
-                            <template #default="{ row }">
-                                <el-input :model-value="row.prop" :aria-label="t('fieldKey')"
-                                    @update:model-value="changeProp(row, $event)" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('fieldLabel')" min-width="120">
-                            <template #default="{ row }">
-                                <el-input v-model="row.label" :aria-label="t('fieldLabel')" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('renderType')" width="130">
-                            <template #default="{ row }">
-                                <el-select :model-value="row.type || ''" filterable allow-create default-first-option
-                                    :aria-label="t('renderType')" @update:model-value="setRenderType(row, $event)">
-                                    <el-option v-for="type in RENDER_TYPES" :key="type" :label="type" :value="type" />
-                                </el-select>
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('storageColumn')" min-width="120">
-                            <template #default="{ row }">
-                                <el-input :model-value="row.storage.column ?? ''" :placeholder="row.prop"
-                                    :aria-label="t('storageColumn')" @update:model-value="setStorageText(row, 'column', $event)" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('storageType')" width="110">
-                            <template #default="{ row }">
-                                <el-select :model-value="row.storage.type || ''" :aria-label="t('storageType')"
-                                    @update:model-value="setStorageText(row, 'type', $event)">
-                                    <el-option v-for="type in STORAGE_TYPES" :key="type" :label="type" :value="type" />
-                                </el-select>
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('required')" width="64" align="center">
-                            <template #default="{ row }">
-                                <el-switch :model-value="requiredRuleOf(row).enabled" :aria-label="`${t('required')} ${row.prop}`"
-                                    @change="toggleRequired(row, $event === true)" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('searchable')" width="64" align="center">
-                            <template #default="{ row }">
-                                <el-switch :model-value="row.search === true" :aria-label="`${t('searchable')} ${row.prop}`"
-                                    @change="setFlag(row, 'search', $event === true)" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column :label="t('rowVisible')" width="64" align="center">
-                            <template #default="{ row }">
-                                <el-switch :model-value="row.hide !== true" :aria-label="`${t('rowVisible')} ${row.prop}`"
-                                    @change="setRowVisible(row, $event === true)" />
-                            </template>
-                        </el-table-column>
-                        <el-table-column v-if="!readonly" :label="t('order')" width="96" fixed="right">
-                            <template #default="{ $index }">
-                                <el-button link :icon="ArrowUp" :title="t('up')" :aria-label="t('up')"
-                                    :disabled="$index === 0" @click="move($index, -1)" />
-                                <el-button link :icon="ArrowDown" :title="t('down')" :aria-label="t('down')"
-                                    :disabled="$index === doc.option.column.length - 1" @click="move($index, 1)" />
-                                <el-button link type="danger" :icon="Delete" :title="t('removeField')"
-                                    :aria-label="t('removeField')" @click="removeField($index)" />
-                            </template>
-                        </el-table-column>
-                    </el-table>
-
-                    <!-- 选中一行后展开低频键：必填提示 / 查询方式 / 宽度栅格 / 增改显示 / 整列 JSON。 -->
-                    <div v-if="activeRow" class="metadata-editor__detail">
-                        <div class="metadata-editor__subsection">
-                            {{ t('columnDetail') }} · {{ activeField.prop || '—' }}
-                        </div>
-                        <el-form label-position="top" size="small" class="metadata-editor__form">
-                            <el-row :gutter="12">
-                                <el-col v-if="requiredRuleOf(activeField).enabled" :span="10">
-                                    <el-form-item :label="t('requiredMessage')">
-                                        <el-input :model-value="requiredRuleOf(activeField).message"
-                                            :placeholder="`${activeField.label || activeField.prop}${t('required')}`"
-                                            @update:model-value="setRequiredMessage(activeField, $event)" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col v-if="requiredRuleOf(activeField).enabled" :span="6">
-                                    <el-form-item :label="t('requiredTrigger')">
-                                        <el-select :model-value="requiredRuleOf(activeField).trigger"
-                                            @update:model-value="setRequiredTrigger(activeField, $event)">
-                                            <el-option :label="t('triggerBlur')" value="blur" />
-                                            <el-option :label="t('triggerChange')" value="change" />
-                                        </el-select>
-                                    </el-form-item>
-                                </el-col>
-                                <el-col v-if="activeField.search === true" :span="8">
-                                    <el-form-item :label="t('searchOperator')">
-                                        <el-select :model-value="activeField.searchOperator ?? ''"
-                                            @update:model-value="setOptionalText(activeField, 'searchOperator', $event)">
-                                            <el-option v-for="operator in SEARCH_OPERATORS" :key="operator"
-                                                :label="operatorLabelOf(operator)" :value="operator" />
-                                        </el-select>
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="6">
-                                    <el-form-item :label="t('width')">
-                                        <el-input-number :model-value="numberOf(activeField.width)" :controls="false" :min="0"
-                                            class="metadata-editor__number" @update:model-value="setOptionalNumber(activeField, 'width', $event)" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="6">
-                                    <el-form-item :label="t('span')">
-                                        <el-input-number :model-value="numberOf(activeField.span)" :controls="false" :min="1"
-                                            :max="24" class="metadata-editor__number"
-                                            @update:model-value="setOptionalNumber(activeField, 'span', $event)" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="6">
-                                    <el-form-item :label="t('addDisplay')">
-                                        <el-switch :model-value="activeField.addDisplay !== false"
-                                            @change="setDefaultTrueFlag(activeField, 'addDisplay', $event === true)" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="6">
-                                    <el-form-item :label="t('editDisplay')">
-                                        <el-switch :model-value="activeField.editDisplay !== false"
-                                            @change="setDefaultTrueFlag(activeField, 'editDisplay', $event === true)" />
-                                    </el-form-item>
-                                </el-col>
-                                <el-col :span="24">
-                                    <el-form-item :label="t('columnJson')">
-                                        <el-input v-model="columnJsonDraft" type="textarea" :rows="6" spellcheck="false"
-                                            :placeholder="t('columnJsonHint')" />
-                                        <div class="metadata-editor__row">
-                                            <el-button size="small" @click="resetColumnJson">{{ t('jsonReset') }}</el-button>
-                                            <el-button size="small" type="primary" @click="applyColumnJson">
-                                                {{ t('jsonApply') }}
-                                            </el-button>
-                                        </div>
-                                        <div v-if="columnJsonError" class="metadata-editor__error">{{ columnJsonError }}</div>
-                                    </el-form-item>
-                                </el-col>
-                            </el-row>
-                        </el-form>
-                    </div>
-                </section>
+                <el-table v-if="activeTab === 'fields'" :data="doc.option.column" :row-key="rowKeyOf" max-height="52vh"
+                    class="metadata-editor__fields" :empty-text="t('schemaEmpty')">
+                    <el-table-column type="index" width="46" align="center" />
+                    <el-table-column :label="t('fieldLabel')" min-width="200">
+                        <template #default="{ row }">
+                            <span v-if="readonly">{{ row.label }}</span>
+                            <el-input v-else v-model="row.label" :placeholder="t('fieldPlaceholder')" :aria-label="`${t('fieldLabel')} ${row.prop}`" />
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="t('fieldKey')" min-width="146" show-overflow-tooltip>
+                        <template #default="{ row }"><code class="text-xs">{{ row.prop }}</code></template>
+                    </el-table-column>
+                    <el-table-column :label="t('renderType')" width="108" show-overflow-tooltip>
+                        <template #default="{ row }">{{ row.type || 'input' }}</template>
+                    </el-table-column>
+                    <el-table-column :label="t('required')" width="80" align="center">
+                        <template #default="{ row }">
+                            <el-checkbox :disabled="readonly" :aria-label="`${row.prop} ${t('required')}`" :model-value="requiredRuleOf(row).enabled"
+                                @change="toggleRequired(row, $event === true)" />
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="t('searchable')" width="100" align="center">
+                        <template #default="{ row }">
+                            <el-checkbox :disabled="readonly" :aria-label="`${row.prop} ${t('searchable')}`" :model-value="row.search === true"
+                                @change="setFlag(row, 'search', $event === true)" />
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="t('visible')" width="74" align="center">
+                        <template #default="{ row }">
+                            <el-checkbox :disabled="readonly" :aria-label="`${row.prop} ${t('rowVisible')}`" :model-value="row.hide !== true"
+                                @change="setFlag(row, 'hide', !$event)" />
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="t('actions')" :width="readonly ? 100 : 190" align="center" :fixed="narrow ? false : 'right'">
+                        <template #default="{ row, $index }">
+                            <div class="flex items-center justify-center">
+                                <el-button link type="primary" :icon="readonly ? View : EditPen" @click="fieldIndex = $index">{{ t('fieldDetails') }}</el-button>
+                                <template v-if="!readonly">
+                                    <el-button link :icon="ArrowUp" :disabled="!$index" :title="t('up')" :aria-label="t('up')" @click="moveColumn(doc, $index, -1)" />
+                                    <el-button link :icon="ArrowDown" :disabled="$index === doc.option.column.length - 1" :title="t('down')" :aria-label="t('down')" @click="moveColumn(doc, $index, 1)" />
+                                    <el-popconfirm :title="t('removeConfirm', { name: row.label || row.prop })" :confirm-button-text="t('confirm')"
+                                        :cancel-button-text="t('cancel')" @confirm="removeColumnAt(doc, $index)">
+                                        <template #reference><el-button link type="danger" :icon="Delete" :title="t('removeField')" :aria-label="t('removeField')" /></template>
+                                    </el-popconfirm>
+                                </template>
+                            </div>
+                        </template>
+                    </el-table-column>
+                </el-table>
             </el-tab-pane>
 
             <el-tab-pane v-if="!readonly" :label="t('advancedJson')" name="json">
-                <section v-if="activeTab === 'json'" class="metadata-editor__section">
-                    <el-alert :title="t('advancedJsonHint')" type="info" :closable="false" show-icon />
+                <section v-if="activeTab === 'json'">
                     <el-input v-model="jsonText" type="textarea" :rows="14" spellcheck="false"
                         class="metadata-editor__json" @input="syncJson" />
                     <div v-if="jsonError" class="metadata-editor__error">{{ jsonError }}</div>
                     <div class="metadata-editor__row metadata-editor__row--end">
-                        <el-button size="small" @click="resetJson">{{ t('jsonReset') }}</el-button>
+                        <el-tooltip :content="t('advancedJsonHint')"><el-icon tabindex="0"><QuestionFilled /></el-icon></el-tooltip>
+                        <el-button size="small" :icon="RefreshLeft" @click="resetJson">{{ t('jsonReset') }}</el-button>
                     </div>
                 </section>
             </el-tab-pane>
         </el-tabs>
+        <FieldDialog v-if="fieldIndex !== null" :doc="doc" :index="fieldIndex" :readonly="readonly"
+            @apply="applyField" @close="fieldIndex = null" />
 
         <el-alert v-if="errors.length" :title="t('problemsTitle')" type="error" :closable="false" show-icon
             class="metadata-editor__problems">
@@ -283,18 +199,17 @@
 </template>
 <script setup lang="ts">
 import type { MetadataTab } from '@zjarlin/runtime-crud-ui/shared'
-import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { mobile as narrow } from '@zjarlin/ui-ports/host/viewport'
+import { ArrowDown, ArrowUp, Delete, EditPen, MagicStick, Plus, QuestionFilled, RefreshLeft, View } from '@element-plus/icons-vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Row } from './controller.mjs'
+import FieldDialog from './FieldDialog.vue'
+import { PERMISSION_KEYS, metadataContext, prepareMetadataDraft } from './metadata-assistant.mjs'
 import {
-    addColumn, definitionProblems, definitionTextOf, emptyDefinition, isPlainObject, moveColumn,
-    normalizeDefinition, parseDefinition, removeColumnAt, renameColumnProp, renameColumnReferences,
-    requiredRuleOf as readRequiredRule, setDefaultTrueFlag, setDocumentId, setFlag, setOptionalNumber,
-    setOptionalText, setRenderType as writeRenderType, setRequired as writeRequired,
-    setRequiredMessage as writeRequiredMessage, setRequiredTrigger as writeRequiredTrigger, setStorageText,
-    RENDER_TYPES, SEARCH_OPERATORS, STORAGE_TYPES,
-    type DefinitionProblem, type EditorColumn, type EditorDocument
+    definitionProblems, definitionTextOf, emptyDefinition, moveColumn, normalizeDefinition, parseDefinition,
+    removeColumnAt, renameColumnReferences, permissionEnabledOf as isPermissionEnabled, permissionPointOf as defaultPermissionPoint,
+    requiredRuleOf, setDefaultTrueFlag, setDocumentId, setFlag, setOptionalNumber, setOptionalText, setPermissionEnabled as writePermissionEnabled,
+    setRequired as writeRequired, type DefinitionProblem, type EditorColumn, type EditorDocument
 } from './metadata-editor.mjs'
 import { messages } from './messages.ts'
 
@@ -302,7 +217,7 @@ import { messages } from './messages.ts'
  * 资源定义的结构化编辑器：基础信息 / 字段定义 / 高级 JSON 三个页签。
  *
  * 入参是 `definition` **原文**（字符串），出参也是原文：调用方（Avue 表单槽、元数据
- * 弹窗、登记页）不需要知道这是一棵树还是一段文本，保存链路完全不变。
+ * 弹窗）不需要知道这是一棵树还是一段文本，保存链路完全不变。
  *
  * 文本 → 文档的解析只在「外部文本变了」时发生（`watch` 比较上一次写回的值，
  * 避免自己 emit 出去再回来的回声把用户正在编辑的表格重置掉）。
@@ -314,26 +229,43 @@ const props = defineProps<{
     code?: string
     /** 编码只读（编辑已有登记 / 资源管理页的编辑弹窗）。 */
     codeLocked?: boolean
-    /** 查看态：表单 + 字段表照常渲染，但整棵子树不可交互，写操作与 JSON 编辑隐藏。 */
+    /** 查看态保留字段详情入口，禁用编辑，隐藏写操作与 JSON。 */
     readonly?: boolean
+    openAssistant?: () => void
+    creating?: boolean
 }>()
 const emit = defineEmits<{
     'update:modelValue': [value: string]
+    'update:code': [value: string]
     /** 当前是否有「有改动但还没写回」的 JSON（调用方据此拦保存）。 */
     invalid: [value: boolean]
 }>()
 
 const { t, te } = useI18n({ useScope: 'local', messages })
-const PERMISSION_KEYS = ['read', 'create', 'update', 'delete'] as const
+
+/**
+ * 取消勾选前的权限点：再次勾选时原样恢复。
+ *
+ * 权限点是**按值匹配**的：`system_login_log.read` 在线上是路由权限
+ * `GET:/system/login-log/**`。取消再勾选如果直接写缺省值，保存后就是一次静默改权限，
+ * 只在角色的授权行里对不上。点错了也要能复原，所以这里记住取消前的那条值。
+ */
+const permissionBackup = ref<Record<string, string>>({})
+/**
+ * 由勾选框**自动生成**的权限点：资源编码改变时跟着换前缀。
+ *
+ * 新建登记时用户可能先勾权限点、后填资源编码；手填/登记里原有的值不在这个集合里，
+ * 不会被改前缀。
+ */
+const generatedPermissions = new Set<string>()
 
 const jsonError = ref('')
-const columnJsonError = ref('')
 /** 新建的空定义在用户动手之前不报「表名/字段为空」：那是骨架，不是错误。 */
 const problemsVisible = ref(false)
 const activeTab = ref<MetadataTab>('basic')
-const activeRow = ref<EditorColumn | null>(null)
-const columnJsonDraft = ref('')
-const columnTable = ref<{ setCurrentRow?: (row: EditorColumn) => void } | null>(null)
+const fieldIndex = ref<number | null>(null)
+const panelTarget = ref<HTMLElement>()
+const undo = ref<{ before: string; after: string; backup: Record<string, string>; generated: string[] }>()
 
 const doc = ref<EditorDocument>(emptyDefinition(props.code ?? ''))
 /** 最近一次由本组件写回外部的文本：回声与它相同就不重新解析。 */
@@ -342,7 +274,6 @@ let lastEmitted = ''
 let lastCode = typeof props.code === 'string' ? props.code : ''
 
 const jsonText = ref('')
-const requiredRuleOf = (column?: Row) => readRequiredRule(column)
 
 /** 表格 row-key：按对象身份发号，新增行的空 prop 不会撞键，改 prop 也不会重挂行。 */
 const rowIds = new WeakMap<object, number>()
@@ -368,14 +299,12 @@ const tenantColumn = computed<string>({
         }
     }
 })
-/** 当前选中的那一列；面板里始终有一个可写的对象（`v-if` 保证只在选中时渲染）。 */
-const activeField = computed<EditorColumn>(() => activeRow.value ?? { prop: '', storage: {} })
 const problems = computed(() =>
     problemsVisible.value ? definitionProblems(doc.value, props.code ?? '') : []
 )
 const errors = computed(() => problems.value.filter((problem) => problem.severity === 'error'))
 const warnings = computed(() => problems.value.filter((problem) => problem.severity === 'warning'))
-const invalid = computed(() => jsonError.value !== '' || columnJsonError.value !== '')
+const invalid = computed(() => jsonError.value !== '')
 
 watch(invalid, (value) => emit('invalid', value), { immediate: true })
 
@@ -410,6 +339,17 @@ watch(() => props.code, (value) => {
 }, { immediate: true })
 
 /**
+ * 资源编码变化 → 跟着改**自动生成**的权限点前缀。
+ *
+ * 只动勾选框生成的那几条：登记里原有的值（含路由权限）是管理员/迁移写下的，不跟着猜。
+ */
+watch(() => doc.value.code, (code) => {
+    for (const key of generatedPermissions) {
+        doc.value.permissions[key] = defaultPermissionPoint(code, key)
+    }
+})
+
+/**
  * 文档变化 → 写回原文。
  *
  * `deep: true` 覆盖表格里的行内编辑；`lastEmitted` 让父组件把同一段文本回传时
@@ -418,6 +358,7 @@ watch(() => props.code, (value) => {
  */
 watch(doc, () => {
     const text = definitionTextOf(doc.value)
+    if (undo.value && undo.value.after !== text) undo.value = undefined
     if (text === lastEmitted) {
         return
     }
@@ -427,14 +368,9 @@ watch(doc, () => {
 }, { deep: true })
 
 // 切到高级 JSON 时同步一次表单内容（若上一次输入有语法错，保留用户的原文让他继续修）。
-// 切回字段定义时恢复表格选中行：页签内容用 `v-if` 卸载，重新挂载不会自己记住 current-row。
-watch(activeTab, async (tab) => {
+watch(activeTab, (tab) => {
     if (tab === 'json' && jsonError.value === '') {
         jsonText.value = definitionTextOf(doc.value)
-    }
-    if (tab === 'fields' && activeRow.value) {
-        await nextTick()
-        columnTable.value?.setCurrentRow?.(activeRow.value)
     }
 })
 
@@ -448,6 +384,9 @@ watch(() => props.readonly, (readonly) => {
 
 /** 装载一份原文（开头第一次装载与外部改写共用）。 */
 function loadFrom(text: string) {
+    undo.value = undefined
+    fieldIndex.value = null
+    resetPermissionState()
     const parsed = parseDefinition(text)
     // 空串 = 新建（骨架），不是坏原文。`parseDefinition('')` 同样返回 doc:null，
     // 所以这里必须再看 error，否则新建弹窗会被当成语法错误自动切到 JSON 页签。
@@ -461,7 +400,6 @@ function loadFrom(text: string) {
         jsonError.value = parsed.error === 'shape' ? t('definitionShapeError') : t('jsonInvalid')
         activeTab.value = props.readonly ? 'basic' : 'json'
         problemsVisible.value = false
-        clearSelection()
         return
     }
     doc.value = normalizeDefinition(parsed.doc, props.code ?? '')
@@ -469,49 +407,47 @@ function loadFrom(text: string) {
     // 已有登记带着问题打开时立刻显示（坏定义要看得见）；新建的空骨架等用户动手再检查。
     problemsVisible.value = text.trim() !== ''
     resetJson()
-    clearSelection()
 }
 
-function clearSelection() {
-    activeRow.value = null
-    columnJsonDraft.value = ''
-    columnJsonError.value = ''
+function applyField(column: EditorColumn) {
+    const index = fieldIndex.value
+    if (index === null || props.readonly) return
+    const [previous] = doc.value.option.column.splice(index, 1, column)
+    if (previous && previous.prop !== column.prop) renameColumnReferences(doc.value, previous.prop, column.prop)
 }
 
-function selectColumn(row: EditorColumn | null) {
-    if (row === null) {
-        return
+function fillDraft(args: unknown) {
+    if (props.readonly || (!props.code && !props.creating) || doc.value.code !== props.code) throw new Error(t('aiStale'))
+    if (invalid.value || fieldIndex.value !== null) throw new Error(t('aiBusy'))
+    const before = definitionTextOf(doc.value)
+    const draft = prepareMetadataDraft(before, args, props.creating)
+    const backup = { ...permissionBackup.value }
+    const generated = [...generatedPermissions]
+    doc.value = draft.doc
+    if (!props.code) emit('update:code', draft.doc.code)
+    for (const [key, enabled] of Object.entries(draft.permissions)) {
+        if (permissionChecked(key) !== enabled) togglePermission(key, enabled)
     }
-    activeRow.value = row
-    resetColumnJson()
+    resetJson()
+    if (before !== jsonText.value) undo.value = { before, after: jsonText.value, backup, generated }
+    activeTab.value = draft.fields ? 'fields' : 'basic'
+    return { saved: false, fields: draft.fields, changed: before !== jsonText.value }
 }
 
-function resetColumnJson() {
-    columnJsonDraft.value = activeRow.value ? JSON.stringify(activeRow.value, null, 2) : ''
-    columnJsonError.value = ''
+function undoFill() {
+    const snapshot = undo.value
+    if (!snapshot || props.readonly) return
+    doc.value = JSON.parse(snapshot.before)
+    if (props.creating && props.code !== doc.value.code) emit('update:code', doc.value.code)
+    permissionBackup.value = snapshot.backup
+    generatedPermissions.clear()
+    snapshot.generated.forEach(key => generatedPermissions.add(key))
+    undo.value = undefined
+    resetJson()
 }
 
-function addField() {
-    const column = addColumn(doc.value)
-    selectColumn(column)
-    void nextTick(() => columnTable.value?.setCurrentRow?.(column))
-}
-
-function removeField(index: number) {
-    const removed = removeColumnAt(doc.value, index)
-    if (removed !== undefined && removed === activeRow.value) {
-        clearSelection()
-    }
-}
-
-function move(index: number, delta: number) {
-    moveColumn(doc.value, index, delta)
-}
-
-function changeProp(column: EditorColumn, value: string) {
-    const previous = renameColumnProp(column, value)
-    renameColumnReferences(doc.value, previous, column.prop)
-}
+defineExpose({ panelTarget, creating: computed(() => props.creating), fillDraft,
+    context: () => metadataContext(doc.value), snapshot: () => definitionTextOf(doc.value) })
 
 function changeId(value: string) {
     setDocumentId(doc.value, value)
@@ -526,23 +462,6 @@ function toggleRequired(column: EditorColumn, enabled: boolean) {
     writeRequired(column, enabled, { message: `${column.label || column.prop}${t('required')}`, trigger: 'blur' })
 }
 
-function setRequiredMessage(column: Row, message: string) {
-    writeRequiredMessage(column, message)
-}
-
-function setRequiredTrigger(column: Row, trigger: string) {
-    writeRequiredTrigger(column, trigger)
-}
-
-function setRenderType(column: EditorColumn, value: string) {
-    writeRenderType(column, value)
-}
-
-/** 表格里的「列表显示」对应 Avue 的 `hide`（缺省可见），不是列设置里的 `showColumn`。 */
-function setRowVisible(column: EditorColumn, visible: boolean) {
-    setFlag(column, 'hide', !visible)
-}
-
 function numberOf(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
@@ -551,18 +470,59 @@ function permissionLabelOf(key: string): string {
     return t(`permission${key.charAt(0).toUpperCase()}${key.slice(1)}`)
 }
 
-function operatorLabelOf(operator: string): string {
-    if (operator === '') return t('operatorEq')
-    if (operator === 'like') return t('operatorLike')
-    if (operator === 'gte') return t('operatorGte')
-    if (operator === 'lte') return t('operatorLte')
-    if (operator === 'in') return t('operatorIn')
-    return operator
+/** 登记里这一项权限点的原文（非字符串按「没填」处理，与后端 `optionalText` 同口径）。 */
+function permissionTextOf(key: string): string {
+    const value = doc.value.permissions?.[key]
+    return typeof value === 'string' ? value : ''
+}
+
+/** 勾选框状态：非空串 = 提供该操作（与后端 `allowed()` 的第一句同一判据）。 */
+function permissionChecked(key: string): boolean {
+    return isPermissionEnabled(doc.value.permissions, key)
+}
+
+/**
+ * 勾选 / 取消一个权限点。
+ *
+ * - 取消：写空串；**不是自动生成**的原值留进 `permissionBackup`（再次勾选时恢复），
+ *   自动生成的那条不暂存 —— 重新勾选按当前资源编码重算，免得编码改了还带着旧前缀；
+ * - 勾选：恢复取消前的原值，否则保留字段上已有的值，最后才写缺省
+ *   `<资源编码>:<操作>` 并记进 `generatedPermissions`（编码后填时跟着改前缀）。
+ */
+function togglePermission(key: string, enabled: boolean) {
+    if (!enabled) {
+        const value = permissionTextOf(key)
+        if (value.trim() !== '' && !generatedPermissions.has(key)) {
+            permissionBackup.value[key] = value
+        }
+        generatedPermissions.delete(key)
+        writePermissionEnabled(doc.value.permissions, key, false, doc.value.code)
+        return
+    }
+    const previous = permissionBackup.value[key]
+    if (previous !== undefined) {
+        delete permissionBackup.value[key]
+        generatedPermissions.delete(key)
+        writePermissionEnabled(doc.value.permissions, key, true, doc.value.code, previous)
+        return
+    }
+    if (permissionTextOf(key).trim() !== '') {
+        generatedPermissions.delete(key)
+        return
+    }
+    generatedPermissions.add(key)
+    writePermissionEnabled(doc.value.permissions, key, true, doc.value.code)
+}
+
+/** 换一份文档（外部原文 / 高级 JSON 写回）时，取消勾选的暂存与「自动生成」标记都作废。 */
+function resetPermissionState() {
+    permissionBackup.value = {}
+    generatedPermissions.clear()
 }
 
 /** 诊断码 → 词条：参数由纯逻辑层给，文案只在这里拼，两种语言各一份。 */
 function problemTextOf(problem: DefinitionProblem): string {
-    const key = `problem${problem.code.charAt(0).toUpperCase()}${problem.code.slice(1)}`
+    const key = 'problem' + problem.code.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join('')
     if (!te(key)) {
         return problem.code
     }
@@ -571,6 +531,7 @@ function problemTextOf(problem: DefinitionProblem): string {
 
 /** 高级 JSON 写回：只有合法对象才替换表单文档；语法错误只提示、不丢用户原文。 */
 function syncJson() {
+    undo.value = undefined
     const parsed = parseDefinition(jsonText.value)
     if (parsed.error === 'syntax') {
         jsonError.value = t('jsonInvalid')
@@ -584,43 +545,13 @@ function syncJson() {
     if (parsed.doc === null) {
         return
     }
-    clearSelection()
     doc.value = normalizeDefinition(parsed.doc, props.code ?? '')
+    resetPermissionState()
 }
 
 function resetJson() {
     jsonText.value = definitionTextOf(doc.value)
     jsonError.value = ''
-}
-
-/** 逐列 JSON 写回：整列替换（低频键都在这份 JSON 里），坏 JSON 不落表。 */
-function applyColumnJson() {
-    const column = activeRow.value
-    if (!column) {
-        return
-    }
-    let parsed: unknown
-    try {
-        parsed = JSON.parse(columnJsonDraft.value)
-    } catch {
-        columnJsonError.value = t('jsonInvalid')
-        return
-    }
-    if (!isPlainObject(parsed)) {
-        columnJsonError.value = t('definitionShapeError')
-        return
-    }
-    const columns = doc.value.option.column
-    const index = columns.indexOf(column)
-    if (index < 0) {
-        return
-    }
-    columnJsonError.value = ''
-    const normalized = normalizeDefinition({ option: { column: [parsed] } }, '').option.column[0]
-    columns.splice(index, 1, normalized)
-    activeRow.value = normalized
-    resetColumnJson()
-    void nextTick(() => columnTable.value?.setCurrentRow?.(normalized))
 }
 
 // 首次装载放在所有状态与函数就绪之后：坏原文的 JSON 页签、错误提示与 invalid 都走同一条路径。
@@ -630,6 +561,7 @@ defineOptions({ name: 'RuntimeMetadataEditor' })
 </script>
 <style scoped>
 .metadata-editor {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -644,25 +576,19 @@ defineOptions({ name: 'RuntimeMetadataEditor' })
 .metadata-editor__tabs :deep(.el-tabs__header) {
     margin-bottom: 12px;
 }
-.metadata-editor__section {
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 6px;
-    padding: 12px 14px;
+.metadata-editor__assistant:not(:has(.page-agent-panel)) { display: none; }
+.metadata-editor__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.metadata-editor__actions :deep(.el-button + .el-button) { margin-left: 0; }
+@container (min-width: 768px) {
+    .metadata-editor__actions { align-self: flex-end; position: relative; top: 4px; height: 0; margin-bottom: -12px; z-index: 2; }
+    .metadata-editor__actions + .metadata-editor__tabs :deep(.el-tabs__nav-wrap) { padding-right: 310px; }
 }
-.metadata-editor__section-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 8px;
-}
-.metadata-editor__section-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-}
+.metadata-editor__fields { --el-table-header-bg-color: var(--el-fill-color-light); }
+.metadata-editor__fields :deep(.el-button + .el-button) { margin-left: 6px; }
 .metadata-editor__subsection {
-    margin: 4px 0 8px;
+    border-top: 1px solid var(--el-border-color-lighter);
+    padding-top: 12px;
+    margin: 4px 0 10px;
     font-size: 13px;
     font-weight: 600;
     color: var(--el-text-color-regular);
@@ -675,19 +601,28 @@ defineOptions({ name: 'RuntimeMetadataEditor' })
     line-height: 1.6;
     color: var(--el-text-color-secondary);
 }
-.metadata-editor__table-hint {
-    margin-top: 6px;
+.metadata-editor__permissions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 8px 16px;
+    margin-top: 2px;
+}
+.metadata-editor__permission {
+    min-width: 0;
+}
+.metadata-editor__permission-code {
+    margin: 0 0 0 24px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    word-break: break-all;
+}
+.metadata-editor__permission-code--pending {
+    opacity: 0.75;
 }
 .metadata-editor__number {
     width: 100%;
 }
 .metadata-editor__number :deep(.el-input__inner) {
     text-align: left;
-}
-.metadata-editor__detail {
-    margin-top: 12px;
-    padding-top: 8px;
-    border-top: 1px dashed var(--el-border-color-lighter);
 }
 .metadata-editor__row {
     display: flex;

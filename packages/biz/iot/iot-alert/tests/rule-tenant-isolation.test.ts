@@ -10,6 +10,7 @@ import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
 import type { RuleCompileResult } from '../shared/index.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 const LARGE_TENANT = '9223372036854775807'
 const ADJACENT_TENANT = '9223372036854775806'
@@ -101,14 +102,15 @@ function services(db: Database): {
     }
     return { rows: stmt.all(...values) as Row[], rowCount: 0 }
   }
+  const client = fakeSqlClient(execute, 'positional')
   // `RuleStore.publish()` 在连接上开事务，`connection().transaction` 与
   // `transaction()` 都指向同一个实现；测试夹具按生产 `Db` 的形状同时暴露。
   const transaction = async <T>(
-    work: (session: { query: (sql: string, params?: readonly unknown[]) => Promise<{ rows: Row[]; rowCount: number }> }) => Promise<T>,
+    work: (session: { sql: typeof client }) => Promise<T>,
   ): Promise<T> => {
     db.exec('BEGIN')
     try {
-      const result = await work({ query: execute })
+      const result = await work({ sql: client })
       db.exec('COMMIT')
       return result
     } catch (error) {
@@ -121,6 +123,7 @@ function services(db: Database): {
     placeholder: 'positional',
     connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const, transaction }),
     query: execute,
+    client: () => client,
     transaction,
   }
   return {

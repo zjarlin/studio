@@ -40,8 +40,10 @@ import { RuleCompiler, type CompiledRule } from './rule-compiler.ts'
 import { evaluate, evaluateCondition, evaluateExpression, type EvaluationContext, type EvaluationItem } from './rule-evaluator.ts'
 import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
-import { WorkOrderStore } from './work-order-store.ts'
 import { DefaultDeviceControlPort, type DeviceControlResult } from './device-control-port.ts'
+import { renderActionMessage } from './rule-message.ts'
+import { renderTemplate } from './rule-template.ts'
+import { NOTIFY_SOCKET_PORT, type NotifySocketPort } from './notify-socket-port.ts'
 
 type EngineDb = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 
@@ -90,7 +92,9 @@ export class RuleEngineService {
     // 同一实例，宿主回填的 delegate 对它不可见，症状是动作一律 NOT_CONFIGURED。
     // 参数保留可选：独立进程/单测手动构造时省略，兜底一份空 holder。
     @inject(DefaultDeviceControlPort) deviceControl?: DefaultDeviceControlPort,
-    @inject(WorkOrderStore) private readonly workOrders?: WorkOrderStore,
+    // 规则动作「WebSocket 弹窗通知」的落点。宿主在 HostServer 阶段把 AlarmSocketHub
+    // 回填进同一个 holder；独立采集进程没有 Hub，动作会如实记 NOT_CONFIGURED。
+    @inject(NOTIFY_SOCKET_PORT) private readonly sockets?: NotifySocketPort,
   ) {
     this.compiler = new RuleCompiler(compilerCatalogView())
     this.dialect = ruleSql(db)
@@ -341,24 +345,32 @@ export class RuleEngineService {
       if (result.matched) {
         for (const action of compiled.dsl.then) {
           if (action.action === 'CREATE_ALARM') {
-            const created = await this.createAlarm(version, compiled, context, result, action.id)
-            if (created) alarmsCreated += 1
+            const alarm = await this.createAlarm(version, compiled, context, result, action.id)
+            if (alarm.created) alarmsCreated += 1
             actionResults.push({
               actionId: action.id,
               action: action.action,
-              state: created ? 'SUCCEEDED' : 'IDEMPOTENT',
-              ...(created ? {} : { message: '告警已存在' }),
+              state: alarm.state,
+              ...(alarm.message === undefined ? {} : { message: alarm.message }),
             })
-          } else if (action.action === 'SHOW_POPUP' || action.action === 'SEND_NOTIFICATION') {
+          } else if (action.action === 'SHOW_POPUP') {
+            const popup = await this.sendPopup(action, context, result.facts, version, tenantId, evaluatedAt)
+            actionResults.push({ actionId: action.id, action: action.action, ...popup })
+          } else if (action.action === 'SEND_NOTIFICATION') {
             actionResults.push({
               actionId: action.id,
               action: action.action,
               state: 'SKIPPED',
-              message: '弹窗/通知动作已由通知策略承载，请在通知策略中配置接收人与渠道',
+              message: '发送通知已由通知策略承载，请在通知策略中配置接收人与渠道',
             })
           } else if (action.action === 'CREATE_WORK_ORDER') {
-            const workOrder = await this.createWorkOrder(action, context, result.facts, tenantId, version, episode?.id ?? null)
-            actionResults.push({ actionId: action.id, action: action.action, ...workOrder })
+            // 待办工单功能已退役；类型仍留在规则目录里只为存量 DSL 能编译（见 rule-catalog）。
+            actionResults.push({
+              actionId: action.id,
+              action: action.action,
+              state: 'SKIPPED',
+              message: '待办工单已退役，该动作不再写入任何记录',
+            })
           } else if (action.action === 'DEVICE_ACTION') {
             const device = await this.executeDeviceAction(action, context, result.facts, tenantId, version, episode?.id ?? null, evaluatedAt)
             actionResults.push({ actionId: action.id, action: action.action, ...device })
@@ -507,62 +519,6 @@ export class RuleEngineService {
    * 端口下发。规则包不直接依赖 iot-device 后端：端口缺席回执 `NOT_CONFIGURED`，
    * 下发终态由端口回填；这里只做规则侧的解析、约束与回执映射。
    */
-  /**
-   * 「创建工单」动作：渲染标题/描述后写入待办表（OPEN）。
-   *
-   * 幂等口径与告警一致：同一规则 + 设备 + 动作下已有 OPEN/CLAIMED 工单时不再开单，
-   * 回执 IDEMPOTENT；工单关闭后再次触发才允许新单。WorkOrderStore 缺席（独立进程
-   * 未装配）时如实回执 NOT_CONFIGURED，不伪造成功。
-   */
-  private async createWorkOrder(
-    action: RuleActionDsl,
-    context: EvaluationContext,
-    facts: Readonly<Record<string, unknown>>,
-    tenantId: string | null,
-    version: { readonly ruleCode: string; readonly name: string },
-    episodeId: string | null,
-  ): Promise<{ state: string; message?: string; externalRef?: string | null }> {
-    if (this.workOrders === undefined) {
-      return { state: 'NOT_CONFIGURED', message: '未装配工单落点，未执行' }
-    }
-    const params = action.params ?? {}
-    const title = renderTemplate(params.title, context, facts, {
-      ruleCode: version.ruleCode,
-      ruleName: version.name,
-    }).trim()
-    if (title.length === 0) {
-      return { state: 'REJECTED', message: '工单标题模板渲染后为空，未创建工单' }
-    }
-    const description = renderTemplate(params.description, context, facts, {
-      ruleCode: version.ruleCode,
-      ruleName: version.name,
-    })
-    const deviceId = /^\d+$/.test(context.rootObjectId) ? context.rootObjectId : null
-
-    let created: Awaited<ReturnType<WorkOrderStore['createPending']>>
-    try {
-      created = await this.workOrders.createPending({
-        tenantId,
-        ruleCode: version.ruleCode,
-        ruleName: version.name,
-        episodeId,
-        actionId: action.id,
-        deviceId,
-        rootObjectName: context.rootObjectName,
-        title,
-        description: description.trim() === '' ? null : description,
-        priority: typeof params.priority === 'string' ? params.priority : null,
-      })
-    } catch (error) {
-      return { state: 'FAILED', message: `工单创建异常：${errorMessage(error)}` }
-    }
-    return {
-      state: created.idempotent ? 'IDEMPOTENT' : 'SUCCEEDED',
-      externalRef: created.id || null,
-      ...(created.idempotent ? { message: '同对象活动工单已存在，未重复创建' } : {}),
-    }
-  }
-
   private async executeDeviceAction(
     action: RuleActionDsl,
     context: EvaluationContext,
@@ -628,6 +584,59 @@ export class RuleEngineService {
   }
 
   /**
+   * 「WebSocket 弹窗通知」动作：渲染模板后经告警 Hub 广播给本租户在线订阅者。
+   *
+   * 它不写告警库、不走通知策略的收件人解析 —— 与「入告警库」是两条独立动作，
+   * 用户可以只弹窗不留库，也可以两者都选。没有在线订阅者时回执 SKIPPED，
+   * 避免在执行记录里伪造一次「已送达」。
+   */
+  private async sendPopup(
+    action: RuleActionDsl,
+    context: EvaluationContext,
+    facts: Readonly<Record<string, unknown>>,
+    version: { readonly ruleCode: string; readonly name: string },
+    tenantId: string | null,
+    evaluatedAt: string,
+  ): Promise<{ state: string; message?: string; externalRef?: string | null }> {
+    if (this.sockets === undefined) {
+      return { state: 'NOT_CONFIGURED', message: '未装配告警 WebSocket Hub，未推送弹窗' }
+    }
+    const params = action.params ?? {}
+    const rendered = await renderActionMessage(params, context, facts, {
+      ruleCode: version.ruleCode,
+      ruleName: version.name,
+    })
+    const message = rendered.text.trim() || `${context.rootObjectName}满足规则 ${version.name}`
+    const sent = this.sockets.broadcast({
+      type: 'iot.fault-alarm.created',
+      payload: {
+        // `notifyDelivery` 让前端按「直接通知」处理：用下面渲染好的正文弹窗，
+        // 不推进告警游标；`popup` 仅用于与告警广播区分，便于日志排查。
+        eventId: `rule-popup:${version.ruleCode}:${context.rootObjectId}:${action.id}:${evaluatedAt}`,
+        notifyDelivery: true,
+        popup: true,
+        alarmLevel: normalizeAlertLevel(params.level),
+        alarmContent: message,
+        content: message,
+        title: '规则通知',
+      },
+      ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
+    })
+    if (sent === 0) {
+      return {
+        state: 'SKIPPED',
+        message: '当前没有在线的 WebSocket 订阅者，未弹出通知'
+          + (rendered.scriptError === undefined ? '' : `；${rendered.scriptError}`),
+      }
+    }
+    return {
+      state: 'SUCCEEDED',
+      externalRef: `ws:broadcast:${sent}`,
+      ...(rendered.scriptError === undefined ? {} : { message: rendered.scriptError }),
+    }
+  }
+
+  /**
    * 规则产生告警：同一事务内取锁 → 活动告警检查 → 写 `iot_fault_alarm` →
    * 生命周期事件 → outbox；提交后才广播实时帧并派发通知。
    *
@@ -653,9 +662,11 @@ export class RuleEngineService {
     context: EvaluationContext,
     result: { readonly facts: Readonly<Record<string, unknown>> },
     actionId: string,
-  ): Promise<boolean> {
+  ): Promise<{ created: boolean; state: string; message?: string }> {
     const deviceId = context.rootObjectId
-    if (!/^\d+$/.test(deviceId)) return false
+    if (!/^\d+$/.test(deviceId)) {
+      return { created: false, state: 'FAILED', message: '根对象不是有效设备编号，未创建告警' }
+    }
     const d = this.dialect
     // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
     // 活动告警不能挡住 B 租户创建同规则同设备的告警。
@@ -664,12 +675,14 @@ export class RuleEngineService {
     // 在同一毫秒内存在可测的主键冲突概率；发号器返回十进制字符串，不需要
     // `Number`，进程内序列也不会重复。
     const alarmId = legacyIdGenerator.next()
-    const message = renderTemplate(
-      findAction(compiled, actionId)?.params?.messageTemplate,
+    const action = findAction(compiled, actionId)
+    const rendered = await renderActionMessage(
+      action?.params,
       context,
       result.facts,
       { ruleCode: version.ruleCode, ruleName: version.name },
     )
+    const message = rendered.text
     // 告警等级统一落 1/3/5；历史 DSL 里的 NORMAL/WARN/ERROR/FATAL 在这里兜底归一。
     const level = normalizeAlertLevel(findAction(compiled, actionId)?.params?.level)
     const event = {
@@ -752,7 +765,7 @@ export class RuleEngineService {
       const eventId = await this.outbox.appendInSession(session, event)
       return { eventId }
     })
-    if (committed === null) return false
+    if (committed === null) return { created: false, state: 'IDEMPOTENT', message: '告警已存在' }
 
     emitAlarmEvent({ ...event, payload: { ...event.payload, eventId: committed.eventId } })
     await this.notification.dispatch({
@@ -768,7 +781,11 @@ export class RuleEngineService {
         deviceId,
       },
     })
-    return true
+    return {
+      created: true,
+      state: 'SUCCEEDED',
+      ...(rendered.scriptError === undefined ? {} : { message: rendered.scriptError }),
+    }
   }
 
   /**
@@ -1348,27 +1365,6 @@ function finiteNumberFact(facts: Readonly<Record<string, unknown>>, key: string)
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-export function renderTemplate(
-  template: unknown,
-  context: EvaluationContext,
-  facts: Readonly<Record<string, unknown>>,
-  rule?: { readonly ruleCode?: string; readonly ruleName?: string } | null,
-): string {
-  const text = template === null || template === undefined ? '${rootObjectName} 触发告警：${ruleCode}' : String(template)
-  const values: Record<string, unknown> = {
-    rootObjectId: context.rootObjectId,
-    rootObjectName: context.rootObjectName,
-    ...facts,
-    // 规则身份不是遥测事实，旧实现没把它放进 values，导致 ${ruleCode} 原样落库。
-    ruleCode: rule?.ruleCode ?? '',
-    ruleName: rule?.ruleName ?? '',
-  }
-  return text.replace(/\$\{([A-Za-z0-9_.-]+)\}/g, (whole, key: string) => {
-    const value = values[key]
-    return value === undefined || value === null ? whole : String(value)
-  })
-}
-
 function firstError(result: RuleCompileResult): string {
   return result.issues.find((issue) => issue.severity === 'ERROR')?.message ?? '规则校验失败'
 }
@@ -1427,3 +1423,6 @@ function withinEffectiveHour(startHour: unknown, endHour: unknown): boolean {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
+
+/** 兼容既有调用方：模板渲染仍从本文件导出，实现已移到 `rule-template.ts`。 */
+export { renderTemplate } from './rule-template.ts'

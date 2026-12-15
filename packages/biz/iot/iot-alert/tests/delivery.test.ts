@@ -12,6 +12,7 @@ import { DefaultNotifyChannelSender } from '../backend/service/notify-channel-se
 import { NotificationDispatcher, MAX_ATTEMPTS } from '../backend/service/notification-dispatcher.ts'
 import { AlarmEventOutbox } from '../backend/service/alarm-event-outbox.ts'
 import type { DeliveryPlan } from '../backend/service/delivery-repository.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 /** 超过 JS 安全整数的租户号；经过 `Number()` 会丢掉末位。 */
 const LARGE_TENANT = '9223372036854775807'
@@ -51,23 +52,26 @@ function plan(overrides: Partial<DeliveryPlan> = {}): DeliveryPlan {
 }
 
 function services(db: Database) {
+  const execute = async (sql: string, params: unknown[] = []) => {
+    const stmt = db.prepare(sql)
+    const values = params as never[]
+    if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
+      const result = stmt.run(...values)
+      const rows = /RETURNING/i.test(sql)
+        ? [{ id: result.lastInsertRowid }] as Record<string, unknown>[]
+        : []
+      return { rows, rowCount: result.changes }
+    }
+    return { rows: stmt.all(...values) as Record<string, unknown>[], rowCount: 0 }
+  }
+  const client = fakeSqlClient(execute, 'positional')
   const grm = {
     dialect: 'sqlite',
     placeholder: 'positional',
-    query: async (sql: string, params: unknown[]) => {
-      const stmt = db.prepare(sql)
-      const values = params as never[]
-      if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
-        const result = stmt.run(...values)
-        const rows = /RETURNING/i.test(sql)
-          ? [{ id: result.lastInsertRowid }] as Record<string, unknown>[]
-          : []
-        return { rows, rowCount: result.changes }
-      }
-      return { rows: stmt.all(...values) as Record<string, unknown>[], rowCount: 0 }
-    },
+    query: execute,
+    client: () => client,
     connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-    transaction: async <T>(fn: (session: never) => Promise<T>) => await fn(grm as never),
+    transaction: async <T>(fn: (session: { sql: typeof client }) => Promise<T>) => await fn({ sql: client }),
   }
   const store = new DeliveryRepository(grm as never)
   const alarms = new AlarmRepository(grm as never)
@@ -90,21 +94,24 @@ describe('S4 断线补发（outbox）', () => {
   }
 
   function outboxServices(db: Database) {
+    const execute = async (sql: string, params: unknown[] = []) => {
+      const stmt = db.prepare(sql)
+      const values = params as never[]
+      if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
+        const result = stmt.run(...values)
+        return {
+          rows: /RETURNING/i.test(sql) ? [{ id: result.lastInsertRowid }] as Record<string, unknown>[] : [],
+          rowCount: result.changes,
+        }
+      }
+      return { rows: stmt.all(...values) as Record<string, unknown>[], rowCount: 0 }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const grm = {
       dialect: 'sqlite',
       placeholder: 'positional',
-      query: async (sql: string, params: unknown[]) => {
-        const stmt = db.prepare(sql)
-        const values = params as never[]
-        if (/^\s*(INSERT|UPDATE|DELETE)/i.test(sql)) {
-          const result = stmt.run(...values)
-          return {
-            rows: /RETURNING/i.test(sql) ? [{ id: result.lastInsertRowid }] as Record<string, unknown>[] : [],
-            rowCount: result.changes,
-          }
-        }
-        return { rows: stmt.all(...values) as Record<string, unknown>[], rowCount: 0 }
-      },
+      query: execute,
+      client: () => client,
       connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     }
     return new AlarmEventOutbox(grm as never)
@@ -142,23 +149,26 @@ describe('S4 断线补发（outbox）', () => {
 
   test('19 位租户：append 与 replay 都直接绑定字符串，回放事件原样保留租户', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = []
+    const execute = async (sql: string, params: unknown[] = []) => {
+      calls.push({ sql, params })
+      if (/^\s*INSERT/i.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 }
+      return {
+        rows: [{
+          id: '1',
+          tenant_id: LARGE_TENANT,
+          event_type: 'iot.fault-alarm.created',
+          payload: JSON.stringify({ alarmId: 'large' }),
+          created_at: 0,
+        }],
+        rowCount: 1,
+      }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const grm = {
       dialect: 'sqlite',
       placeholder: 'positional',
-      query: async (sql: string, params: unknown[]) => {
-        calls.push({ sql, params })
-        if (/^\s*INSERT/i.test(sql)) return { rows: [{ id: 1 }], rowCount: 1 }
-        return {
-          rows: [{
-            id: '1',
-            tenant_id: LARGE_TENANT,
-            event_type: 'iot.fault-alarm.created',
-            payload: JSON.stringify({ alarmId: 'large' }),
-            created_at: 0,
-          }],
-          rowCount: 1,
-        }
-      },
+      query: execute,
+      client: () => client,
       connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     }
     const outbox = new AlarmEventOutbox(grm as never)
@@ -255,28 +265,31 @@ describe('S4 投递状态机', () => {
 
   test('retry：回执租户原文直接传给发送器，19 位不经过 Number', async () => {
     const sends: Array<{ plan: DeliveryPlan; tenantId: string | null }> = []
+    const execute = async (sql: string) => {
+      if (/FROM iot_notify_delivery/i.test(sql)) {
+        return {
+          rows: [{
+            id: '41',
+            tenant_id: LARGE_TENANT,
+            event_id: 'evt-large',
+            policy_id: '7',
+            channel: 3,
+            recipient: '88',
+            message: '温度过高',
+            repeat_interval_seconds: null,
+            attempts: 1,
+          }],
+          rowCount: 1,
+        }
+      }
+      return { rows: [], rowCount: 1 }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const grm = {
       dialect: 'sqlite',
       placeholder: 'positional',
-      query: async (sql: string) => {
-        if (/FROM iot_notify_delivery/i.test(sql)) {
-          return {
-            rows: [{
-              id: '41',
-              tenant_id: LARGE_TENANT,
-              event_id: 'evt-large',
-              policy_id: '7',
-              channel: 3,
-              recipient: '88',
-              message: '温度过高',
-              repeat_interval_seconds: null,
-              attempts: 1,
-            }],
-            rowCount: 1,
-          }
-        }
-        return { rows: [], rowCount: 1 }
-      },
+      query: execute,
+      client: () => client,
       connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     }
     const sender = {

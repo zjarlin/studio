@@ -1,5 +1,6 @@
-// 画布模块的宿主注入点：包本身不依赖宿主 axios / 认证，
-// 任何框架只要能提供 get/post/put/delete 与当前身份即可安装这个模块。
+// 画布模块的宿主注入点：身份、画面存储与工作台能力由宿主注入。
+// HTTP 不在这里另立端口：平台请求层（`@zjarlin/http` 的 Eden 策略层）已经是
+// 「鉴权 / 租户 / 401 刷新 / 演示路由」的唯一实现，画布与其它业务包共用它。
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_NETWORK_FETCH, type RequestFetcher } from '@zjarlin/http/contract'
 import type { Ref } from 'vue'
@@ -10,35 +11,14 @@ import { configureScadaViewStore } from '../workspace/view-store'
 import type { CanvasWorkspaceCapabilities } from '../workspace/capabilities'
 import { configureCanvasWorkspace } from '../workspace/capabilities'
 
-export interface CanvasRequestOptions {
-  url: string
-  params?: Record<string, unknown>
-  data?: unknown
-  headers?: Record<string, string>
-  [key: string]: unknown
-}
-
-export interface CanvasRequest {
-  get<T = unknown>(options: CanvasRequestOptions): Promise<T>
-  post<T = unknown>(options: CanvasRequestOptions): Promise<T>
-  put<T = unknown>(options: CanvasRequestOptions): Promise<T>
-  delete<T = unknown>(options: CanvasRequestOptions): Promise<T>
-  patch?<T = unknown>(options: CanvasRequestOptions): Promise<T>
-  head?<T = unknown>(options: CanvasRequestOptions): Promise<T>
-  download?(options: CanvasRequestOptions): Promise<Blob>
-  upload?<T = unknown>(options: CanvasRequestOptions): Promise<T>
-}
-
 export interface CanvasModuleHost {
-  /** 宿主 HTTP 客户端；模块内所有 /scada/* 与 /iot/scada-asset/* 请求都走它。 */
-  request: CanvasRequest
   /** 当前登录身份；在请求发出时读取，避免启动早于登录完成。 */
   identity?: () => CanvasIdentity
   /** 宿主登录/租户版本号；变化时重建桌面会话。 */
   identityRevision?: Ref<number>
   /**
    * 画面存储适配器。桌面端/IPC 与浏览器资产网关不注入时自动可用；
-   * 只有既没有 sidecar 又需要统一页面的宿主才注入（如 `createAssetViewStore()`）。
+   * 只有既没有 sidecar 又需要统一页面的宿主才注入（如 `createAssetViewStore(request)`）。
    */
   views?: CanvasViewStore
   /** 运行态 WebSocket/API 基地址；宿主应传入运行时配置的 apiBase。 */
@@ -47,13 +27,11 @@ export interface CanvasModuleHost {
   workspace?: CanvasWorkspaceCapabilities
 }
 
-let client: CanvasRequest | undefined
 let apiBase = ''
 let host: CanvasModuleHost | undefined
 
 /** 宿主启动时调用一次；可重复调用以热更新（例如登录状态恢复后）。 */
-export function configureCanvasModule(options: CanvasModuleHost): void {
-  client = options.request
+export function configureCanvasModule(options: CanvasModuleHost = {}): void {
   host = options
   if (options.apiBase) apiBase = options.apiBase
   if (options.identity) {
@@ -68,13 +46,6 @@ export function configureCanvasModule(options: CanvasModuleHost): void {
   if (options.workspace) {
     configureCanvasWorkspace(options.workspace)
   }
-}
-
-export function canvasRequest(): CanvasRequest {
-  if (!client) {
-    throw new Error('画布模块尚未配置 HTTP 客户端：宿主需调用 createCanvasModule({ request })')
-  }
-  return client
 }
 
 /** 运行态 WebSocket 基地址；宿主未注入时按管理端默认前缀。 */
@@ -101,7 +72,7 @@ export function canvasHost(): CanvasModuleHost | undefined {
 /**
  * 拉后端实时 OpenAPI 文档。
  *
- * ## 为什么**不能**用 `canvasRequest().get(OPENAPI_DOCS_PATH)`
+ * ## 为什么**不能**用平台请求客户端（`EDEN_CLIENT`）读
  *
  * JSON 策略层已经改走 Eden，裸文档不再因为缺 `code` 被拒绝。仍然不能用它同步：
  * 策略层会注入会话头，并在 401 时刷新令牌。文档端点在鉴权之前发布，读取路径
@@ -124,7 +95,7 @@ export async function fetchOpenApiDocument(): Promise<unknown> {
     method: 'GET',
     headers: { Accept: 'application/json' },
     // 路由表随装配变化：缓存会让「刚加的端点同步不出来」看起来像后端没装那个包。
-    cache: 'no-store',
+    cache: 'no-store'
   })
   if (!response.ok) {
     throw new Error(`后端 OpenAPI 文档不可用（HTTP ${response.status}）：${base}${OPENAPI_DOCS_PATH}`)

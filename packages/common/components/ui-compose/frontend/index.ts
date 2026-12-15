@@ -3,6 +3,8 @@ export { default as CardMatrix } from './components/high-level/card-matrix/CardM
 export { default as ContentCard } from './components/high-level/content-card/ContentCard.vue'
 export { default as ContentWrap } from './components/high-level/content-wrap/ContentWrap.vue'
 export { default as DetailWorkspacePanel } from './components/high-level/detail-workspace-panel/DetailWorkspacePanel.vue'
+export { default as SectionList } from './components/high-level/section-list/SectionList.vue'
+export { default as SplitPane } from './components/high-level/split-pane/SplitPane.vue'
 export {
   useWorkspacePanel,
   useWorkspacePanelEntry,

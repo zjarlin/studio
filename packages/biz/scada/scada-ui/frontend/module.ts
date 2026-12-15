@@ -1,4 +1,4 @@
-// 可安装的组态画布模块：页面由 pages.ts + v-meta 提供，宿主只需注入 HTTP 与身份。
+// 可安装的组态画布模块：页面由 pages.ts + v-meta 提供，宿主只需绑定平台请求客户端与身份。
 // 第三方框架（v-meta、pageCatalog 或自建路由）只要把 pages 注册为路由，就能打开同一套画布页面。
 import { configureCanvasModule, type CanvasModuleHost } from '@scada-host/api/http'
 import { htmlScriptEngine } from '@scada-kernel/runtime/html-script-engine.mjs'
@@ -32,7 +32,7 @@ export interface CanvasModuleManifest {
 /**
  * 创建/配置画布模块。
  * - 不传 host 时只拿清单（例如宿主在构建期生成菜单）；
- * - 传 host 时同时把 HTTP 与身份接到模块内，之后页面即可直接使用。
+ * - 传 host 时把身份/存储/能力接到模块内；HTTP 走容器里的 `EDEN_CLIENT`，不需要另行传入。
  */
 export function createCanvasModule(host?: CanvasModuleHost): CanvasModuleManifest {
     if (host) configureCanvasModule(host)
@@ -50,12 +50,11 @@ export const canvasModule = createCanvasModule()
 
 export {
     canvasApiBase,
-    canvasRequest,
     configureCanvasModule,
     fetchOpenApiDocument,
     OPENAPI_DOCS_PATH
 } from '@scada-host/api/http'
-export type { CanvasModuleHost, CanvasRequest, CanvasRequestOptions } from '@scada-host/api/http'
+export type { CanvasModuleHost } from '@scada-host/api/http'
 export type { CanvasIdentity } from '@scada-host/host/identity'
 export { messages as scadaMessages } from '@scada-host/i18n/messages'
 export { createAssetViewStore } from '@scada-host/workspace/asset-client'

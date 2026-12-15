@@ -1,7 +1,7 @@
 // 画面存储端口：画布页面只依赖这一组操作，不关心宿主把画面存在哪里。
 //
 // - 桌面端 / 浏览器资产网关通过 `window.iotPlatformDesktop` 提供实现；
-// - 纯浏览器宿主（没有 sidecar）注入 `createAssetViewStore()`，直接读写
+// - 纯浏览器宿主（没有 sidecar）注入 `createAssetViewStore(request)`，直接读写
 //   `/iot/scada-asset/*`；
 // - 其他宿主（例如 Rust 后端）只要实现同一组方法，就能复用同一套页面。
 import type { DrawingScene } from '@scada-kernel/graphics/scene.mjs'

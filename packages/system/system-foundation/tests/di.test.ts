@@ -82,9 +82,9 @@ describe('/system/foundation 的 DI 装配', () => {
     // 三个 `routeApp` 的 routeKey 与 Kotlin `Controller.routeKey` 逐字一致 ——
     // 适配器按最长前缀分发，`/system/dict-data` 与 `/system/dict-type` 共享
     // `/system/dict` 前缀，是最容易错位的一对。
-    expect(dictDataHttpPlugin(foundation, write).routeKey).toBe('/system/dict-data')
-    expect(dictTypeHttpPlugin(foundation, write).routeKey).toBe('/system/dict-type')
-    expect(configHttpPlugin(foundation, write).routeKey).toBe('/infra/config')
+    expect(routeKeyOf(dictDataHttpPlugin(foundation, write))).toBe('/system/dict-data')
+    expect(routeKeyOf(dictTypeHttpPlugin(foundation, write))).toBe('/system/dict-type')
+    expect(routeKeyOf(configHttpPlugin(foundation, write))).toBe('/infra/config')
 
     // 同一份实例：三个模块读到的是同一个库里的同一批行。
     expect((await foundation.dictDataSimpleList()).length).toBe(1)
@@ -92,3 +92,8 @@ describe('/system/foundation 的 DI 装配', () => {
     expect(await foundation.configSimpleList({})).toEqual([])
   })
 })
+
+/** `createRoutePlugin` 把基址放在 Elysia 的 `config.prefix` 上（类型未公开）。 */
+function routeKeyOf(app: unknown): unknown {
+  return (app as { config?: { prefix?: unknown } }).config?.prefix
+}

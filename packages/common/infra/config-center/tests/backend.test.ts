@@ -1,7 +1,47 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import type { RequestClient, RequestOptions } from '@zjarlin/http/contract'
+import { HttpConfigCenterManagementServiceImpl } from '../shared/api.ts'
 import { DatabaseConfigCenter, type ConfigCenterDb } from '../backend/infra-config/service.ts'
 
 const previousValues = new Map<string, string | undefined>()
+
+test('管理页读配置目录，首次覆盖走新增，再次保存按原 id 更新，恢复只删除覆盖记录', async () => {
+  const requests: RequestOptions[] = []
+  const id = '9223372036854775806'
+  const builtin = { key: 'LOG_LEVEL', value: 'info', builtin: true, deletable: false, description: '' }
+  const request = {
+    async get(options: RequestOptions) {
+      requests.push(options)
+      return [builtin]
+    },
+    async post(options: RequestOptions) {
+      requests.push(options)
+      return { ...options.data as object, id }
+    },
+    async put(options: RequestOptions) {
+      requests.push(options)
+      return 1
+    },
+    async delete(options: RequestOptions) {
+      requests.push(options)
+      return true
+    },
+  } as RequestClient
+  const service = new HttpConfigCenterManagementServiceImpl(request)
+  expect(await service.list()).toEqual([builtin])
+  const created = await service.save({ key: builtin.key, value: 'warn', description: '日志' })
+  expect(created).toMatchObject({ id, deletable: true, value: 'warn' })
+  const updated = await service.save({ ...created, value: 'error' })
+  expect(updated).toMatchObject({ id, value: 'error', description: '日志' })
+  await service.remove(id)
+  expect(requests.map(item => item.url)).toEqual([
+    '/system/config-center', '/infra/config/create', '/infra/config/update', '/infra/config/delete',
+  ])
+  expect(requests[1]?.data).toMatchObject({ category: 'env', visible: true, deletable: true })
+  expect(requests[1]?.data).not.toHaveProperty('id')
+  expect(requests[2]?.data).toMatchObject({ id, category: 'env', key: 'LOG_LEVEL' })
+  expect(requests[3]?.params).toEqual({ id })
+})
 
 afterEach(() => {
   for (const [key, value] of previousValues) {

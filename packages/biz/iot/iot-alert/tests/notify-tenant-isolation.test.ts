@@ -15,6 +15,8 @@ import { instantMillisOrNull } from '../backend/service/instant.ts'
 import { NotifyPolicyController } from '../backend/controller/notify-policy-controller.ts'
 import { NotifyTemplateSendController } from '../backend/controller/notify-template-send-controller.ts'
 import { NotificationDispatcher } from '../backend/service/notification-dispatcher.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
+import { callRoute } from './support/route-call.ts'
 
 /** 超过 JS 安全整数的租户号；任何 `Number()` 都会改变末位。 */
 const HUGE_TENANT = '9223372036854775807'
@@ -95,10 +97,13 @@ function connectionOf(db: Database) {
     }
     return { rows: statement.all(...values) as Record<string, unknown>[], rowCount: 0 }
   }
+  const client = fakeSqlClient(async (sql, params) => run(sql, params), 'positional')
   const grm = {
     dialect: 'sqlite' as const,
     placeholder: 'positional' as const,
     query: async (sql: string, params: readonly unknown[] = []) => run(sql, params),
+    client: () => client,
+    sql: client,
     connection: () => grm,
     transaction: async <T>(fn: (session: unknown) => Promise<T>) => await fn(grm),
   }
@@ -1057,19 +1062,13 @@ describe('通知端点：事件归属只认访问租户', () => {
       principal: { userId: 1, userType: 2, tenantId: '2003', permissions: [], roles: [] },
       visitTenantId: '2003',
     }
-    const request = async (path: string, body: unknown) => {
-      const url = `http://route.test${path}`
-      return await controller.routeApp.handle({
-        request: new Request(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
-        path,
-        query: new URL(url).searchParams,
+    const request = async (path: string, body: unknown) =>
+      await callRoute(controller.routeApp, path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
         context,
       })
-    }
 
     await request('/iot/notify-policy/resolve', {
       eventId: '9007199254740993',
@@ -1091,17 +1090,12 @@ describe('通知端点：事件归属只认访问租户', () => {
     const service = { sendTest: async () => ({ ok: true, externalId: null, error: null, rendered: '' }) }
     const controller = new NotifyTemplateSendController(service as never)
     const path = '/iot/notify-template/test-send'
-    const url = `http://route.test${path}`
     let thrown: unknown = null
     try {
-      await controller.routeApp.handle({
-        request: new Request(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ channel: 1, code: 'sms:x', recipient: '13800000000' }),
-        }),
-        path,
-        query: new URL(url).searchParams,
+      await callRoute(controller.routeApp, path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ channel: 1, code: 'sms:x', recipient: '13800000000' }),
         context: { principal: null },
       })
     } catch (error) {

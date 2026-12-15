@@ -66,18 +66,14 @@ export async function openHistorySqlite(): Promise<HistoryDatabase> {
   return {
     ctx,
     async transaction(run) {
-      await connection.query('BEGIN IMMEDIATE')
-      try {
-        const value = await run(connection as unknown as HistorySession)
-        await connection.query('COMMIT')
-        return value
-      } catch (error) {
-        await connection.query('ROLLBACK')
-        throw error
-      }
+      return db.transaction(run)
     },
     async read(run) {
-      return run(connection as unknown as HistorySession)
+      // 读也用事务会话：store 的读路径同样走 `session.sql.rawSql`（见
+      // `history-store.ts` 的 `findHistory`），只有 `db.transaction()` 派生的
+      // 会话才带 `sql` 客户端；直接用 `connection` 会在第一次 `rawSql` 上抛
+      // `session.sql.rawSql is not a function`。
+      return db.transaction(run)
     },
     advance(milliseconds) {
       clock += milliseconds

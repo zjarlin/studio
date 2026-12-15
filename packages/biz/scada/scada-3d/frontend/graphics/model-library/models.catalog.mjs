@@ -13,7 +13,7 @@
  * 本文件只做两件 Node 里做不到的事：glob 与 `?raw`。
  */
 import targetsRaw from '@scada-resource/specs/targets.json?raw'
-import { buildModelCatalog as build, groupModels as group } from './models.core.mjs'
+import { buildModelCatalog } from './models.core.mjs'
 
 const assets = import.meta.glob('@scada-resource/glb/**/*.glb', {
   eager: true,
@@ -36,12 +36,4 @@ function readTargets() {
   }
 }
 
-export function buildModelCatalog(input) {
-  return build(input)
-}
-
-export function groupModels(models) {
-  return group(models)
-}
-
-export const modelCatalog = build({ urls: assets, targets: readTargets() })
+export const modelCatalog = buildModelCatalog({ urls: assets, targets: readTargets() })

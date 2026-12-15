@@ -66,6 +66,7 @@ test('搜索同时匹配键名与描述，匹配为空时不返回空分组', ()
     { query: '主库' },
   )
   assert.deepEqual(idsOf(groups), ['database'])
+  assert.deepEqual(keysOf(groupConfigCenterEntries([entry('IOT_RETENTION_DAYS')], { query: '保留天数' })), ['IOT_RETENTION_DAYS'])
   assert.deepEqual(keysOf(groups), ['DB_HOST'])
   assert.deepEqual(groupConfigCenterEntries([], {}), [])
   assert.deepEqual(groupConfigCenterEntries([entry('DB_HOST')], { query: '不存在' }), [])

@@ -13,7 +13,6 @@
     "./form-option.mjs": "./frontend/form-option.mjs",
     "./shared": "./shared/index.ts",
     "./di": "./shared/api.ts",
-    "./registration-controller": "./frontend/registration-controller.mjs",
     "./MetaTable.vue": "./frontend/MetaTable.vue"
   },
   "files": [
@@ -26,19 +25,20 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@smallwei/avue": "^3.10.0",
+    "@smallwei/avue": "catalog:peer",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/navigation": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "element-plus": "^2.9.0",
-    "sortablejs": "^1.15.7",
-    "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26",
-    "vue-router": "^5.6.1",
-    "@zjarlin/ui-ports": "workspace:*"
+    "element-plus": "catalog:peer",
+    "sortablejs": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer",
+    "vue-router": "catalog:peer",
+    "@zjarlin/ui-ports": "workspace:*",
+    "zod": "catalog:"
   },
   "peerDependenciesMeta": {
     "@zjarlin/navigation": {

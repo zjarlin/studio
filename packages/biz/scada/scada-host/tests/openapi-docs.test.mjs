@@ -8,8 +8,8 @@ import { createRequestClient } from '../../../../common/infra-ui/http/frontend/s
  *
  * ## 它守的是一条**已经踩过**的回归
  *
- * 第一版接线是 `fetchOpenApi: () => canvasRequest().get({ url: OPENAPI_DOCS_PATH })`。
- * 那看起来最自然（组态里所有请求都那么写），但 `canvasRequest()` 拿的是宿主
+ * 第一版接线是 `fetchOpenApi: () => request.get({ url: OPENAPI_DOCS_PATH })`。
+ * 那看起来最自然（组态里所有请求都那么写），但那个模块级请求门面拿的是宿主
  * **策略层**（这里 import 的 `createRequestClient`），它对每个响应都要求
  * `{code,data,msg}` 信封；文档端点是**裸 JSON**（`plugins.ts` 故意不套信封）。
  *
@@ -98,7 +98,7 @@ test('组态工作台把 fetchOpenApi 接到那个读取口，而不是策略层
   // 旧写法必须消失：策略层会带会话头，文档端点要保持匿名。
   assert.doesNotMatch(
     panel,
-    /fetchOpenApi: \(\) => canvasRequest\(\)/,
+    /fetchOpenApi: \(\) => request\.get\(/,
     '同步不得改走会注入会话头的策略层'
   )
 })

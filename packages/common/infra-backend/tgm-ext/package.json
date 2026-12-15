@@ -35,19 +35,19 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@ts-grm/core": "0.0.14",
-    "@ts-grm/sql": "0.0.14",
+    "@deepseek-ai/cordis": "catalog:",
+    "@ts-grm/core": "catalog:",
+    "@ts-grm/sql": "catalog:",
     "@zjarlin/cordis-ext": "workspace:*",
-    "better-sqlite3": "13.2.0",
-    "pg": "8.23.1",
-    "ts-grm-patches": "0.4.3",
-    "zod": "4.6.7"
+    "better-sqlite3": "catalog:",
+    "pg": "catalog:",
+    "ts-grm-patches": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "7.6.13",
-    "@types/bun": "1.4.5",
-    "@types/pg": "8.23.1",
-    "typescript": "6.0.3"
+    "@types/better-sqlite3": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/pg": "catalog:",
+    "typescript": "catalog:"
   }
 }

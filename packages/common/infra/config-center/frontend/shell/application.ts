@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import {
     createConfigurationCenter,
+    DEFAULT_LOGIN_CONFIGURATION,
     normalizeApiBase,
     normalizeDevToolsConfiguration,
     normalizeLoginConfiguration,
@@ -33,6 +34,15 @@ import { createConsoleLogger } from '@zjarlin/platform-logger/console'
 const logger = createConsoleLogger({ level: 'warn', prefix: 'config' })
 
 export type { AppSettings, SettingsPersistencePort, ShellPlatform } from '../../shared/settings.ts'
+
+function loginPreferences(value: unknown, defaults = DEFAULT_LOGIN_CONFIGURATION): LoginConfiguration {
+    const login = normalizeLoginConfiguration(value, defaults)
+    if (login.heroDescription === '在这里，高效开启每一天的工作。' && login.formDescription === '请输入您的账号和密码') {
+        login.heroDescription = defaults.heroDescription
+        login.formDescription = defaults.formDescription
+    }
+    return login
+}
 
 /** 回落原因的可读文本：`Error` 取 message，其余按字符串化。 */
 function reasonOf(error: unknown): string {
@@ -120,7 +130,7 @@ export function createShellConfiguration(
             apiBase: normalizeApiBase(runtime.apiBase, build.apiBase),
             dataMode: build.dataMode,
             runtimeConfigPath: build.runtimeConfigPath,
-            login: normalizeLoginConfiguration(runtime.login)
+            login: loginPreferences(runtime.login)
         }) as AppConfig & Record<string, unknown>
 
     /**
@@ -327,7 +337,7 @@ export function createShellConfiguration(
     const applyPreferences = (raw: Record<string, unknown>): void => {
         const fallback = defaults()
         const result = normalizePreferences(raw, fallback)
-        result.login = normalizeLoginConfiguration(raw.login, fallback.login)
+        result.login = loginPreferences(raw.login, fallback.login)
         // 形态是枚举，不是「类型对就收」的自由字符串。
         result.menuMode = normalizeShellMenuMode(result.menuMode)
         const rawCustom = raw.custom

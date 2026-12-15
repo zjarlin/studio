@@ -14,6 +14,25 @@
 API Key 由后端加密保存，页面只读取掩码；留空保留已有密钥，保存成功清空输入，不写入场景或浏览器本地存储。保存后读取最新模型目录，失败显示真实错误。
 调用已有 `/agent/structured-output`，输入为 `{agentCode, input: {request, currentScene}}`。
 
+### 手工搭建
+
+「工艺 3D」左侧的「3D 图元」是设备族目录，不调用模型也能从零搭建：
+
+- 点击图元加入场景，默认尺寸、端口和落位由 `industrial/authoring.mjs` 计算；
+- 选中设备后使用「移动 / 旋转」手柄，平移吸附 0.5 m、旋转吸附 5°；
+- 属性面板可改名称、位号、颜色、位置、尺寸、旋转，可复制设备或删除；
+- 「连线」模式显示选中设备的端口球，依次点击两个端口生成管线，方向按
+  `out/both → in/both` 自动纠正；
+- 删除设备会级联删除引用它的管线；撤销恢复上一次场景；
+- 厂区默认 40×30 m，放不下时在左侧厂区宽/深输入框扩大后再添加。
+
+这套目录与规则的单元测试在 `tests/authoring.test.mjs`，浏览器验收在
+`ui/scripts/verify-industrial-authoring.mjs`。搭建结果仍是 `industrialScene` DSL，
+不引入第二套三维文档；本地草稿、JSON 和 GLB 导出行为与生成模式相同。
+同一组件也以 `embedded` 受控模式嵌进画面工作台的「2D / 3D 场景视图」：此时不读写本地草稿，
+每次提交回写画面的 `industrialScene`，与 2D 图纸一起保存；验收见
+`ui/scripts/verify-canvas-scene-view.mjs`。
+
 ### 智能体定义由迁移种子提供
 
 两个模式各有一条 `platform_agent_definition`，缺任一条页面打开就报

@@ -236,6 +236,52 @@ describe('页面路径：文件位置，显式 path 永远赢', () => {
     expect(catalog.menus.filter((menu) => menu.type === 2).map((menu) => menu.path).sort()).toEqual(['faultList', 'repair-task'])
   })
 
+  it('页面写绝对 path 时可以挂到分组目录下：目录只管侧栏层级，不拼进页面路由', () => {
+    // 种子里的「告警中心」是 `/iot/alert-center`，而四个流程页的路由仍是 `/iot/alert/*`
+    // 与 `/iot/rule/*`。目录 URL 与页面 URL 分属两套契约；强行要求前缀一致会把已有路由
+    // 改成 `/iot/alert-center/alert/record`，或者在侧栏多出一个 `/gao-jing-zhong-xin` 目录。
+    const catalog = catalogOf({
+      'Alert/record/index.vue': page(
+        meta("parentName: '告警中心', parent: '/iot/alert-center', path: '/iot/alert/record'", '记录'),
+      ),
+      'Alert/notify/index.vue': page(meta("parentName: '告警中心', path: '/iot/alert/notify'", '通知')),
+    })
+    expect(catalog.menus.find((menu) => menu.type === 1)).toMatchObject({
+      name: '告警中心',
+      path: '/iot/alert-center',
+    })
+    expect(
+      catalog.menus
+        .filter((menu) => menu.type === 2)
+        .map((menu) => menu.path)
+        .sort(),
+    ).toEqual(['/iot/alert/notify', '/iot/alert/record'])
+  })
+
+  it('分组目录的 URL 落在另一个目录下时，分组目录自己也挂到那个目录下', () => {
+    // 「物联网」由文件位置 `/iot` 推导出来；「告警中心」的 URL 由页面的 parent
+    // 钉成 `/iot/alert-center`，它的上一级正好是「物联网」。侧栏层级与 URL 是两件事：
+    // 目录仍用完整 URL `/iot/alert-center`，但在树里排在「物联网」下面。
+    const catalog = catalogOf({
+      'iot/home/index.vue': page(meta("parentName: '物联网'", '首页')),
+      'Alert/record/index.vue': page(
+        meta("parentName: '告警中心', parent: '/iot/alert-center', path: '/iot/alert/record'", '记录'),
+      ),
+    })
+    const byName = new Map(catalog.menus.map((menu) => [menu.name, menu]))
+    expect(byName.get('物联网')).toMatchObject({ type: 1, path: '/iot', parentMetaId: null })
+    expect(byName.get('告警中心')).toMatchObject({
+      type: 1,
+      path: 'alert-center',
+      parentMetaId: 'directory:/iot',
+    })
+    expect(byName.get('记录')).toMatchObject({
+      type: 2,
+      path: '/iot/alert/record',
+      parentMetaId: 'directory:/iot/alert-center',
+    })
+  })
+
   it('不写 parentName 的页面是一级菜单，路径取文件位置', () => {
     const catalog = catalogOf({ 'home/index.vue': page(meta('', '首页')) })
     expect(catalog.menus).toHaveLength(1)

@@ -3,7 +3,9 @@ import {
   computed,
   defineComponent,
   h,
+  nextTick,
   onBeforeUnmount,
+  onMounted,
   reactive,
   ref,
   type Component,
@@ -22,7 +24,10 @@ const props = withDefaults(
     context?: object
     prompt?: string
     locale?: string
-    /** `bottom`：页面底部居中悬浮胶囊（默认，组态/画布类全屏页面用）；`header`：宿主顶栏内联图标按钮（管理后台壳用）。 */
+    /**
+     * `bottom`：页面底部居中悬浮胶囊（默认，组态/画布类全屏页面用）。
+     * `header`：宿主顶栏内联图标按钮（管理后台壳用）；入口在顶栏，面板仍从视口底部居中呼出。
+     */
     placement?: 'bottom' | 'header'
     /**
      * 顶栏形态使用的图标组件，由宿主注入（例如 Element Plus 的 `ChatDotRound`）。
@@ -87,8 +92,32 @@ function missingConfig(): string[] {
     !config.model.trim() && t.value.model
   ].filter((value): value is string => Boolean(value))
 }
-const { revision, registry } = injectPageAgent()
+const { revision, registry, openPanel } = injectPageAgent()
 const open = ref(false)
+const localPanel = ref<HTMLElement>()
+const panelTarget = computed(() => {
+  void revision.value
+  return props.placement === 'header' ? registry.current()?.panelTarget?.() : null
+})
+function showPanel() {
+  open.value = true
+  void nextTick(() => panelTarget.value?.scrollIntoView?.({ block: 'nearest' }))
+}
+onMounted(() => {
+  if (props.placement === 'header') {
+    openPanel.value = showPanel
+  }
+})
+onBeforeUnmount(() => {
+  if (openPanel.value === showPanel) {
+    openPanel.value = undefined
+  }
+})
+watch(panelTarget, (target, previous) => {
+  if (previous && !target) {
+    open.value = false
+  }
+})
 // 面板打开时不展开设置区：四个字段会把面板撑满，聊天输入框被挤到可视区外
 // （用户报障：点开「页面助手」先看到一整屏配置）。需要改配置时点标题栏的「设置」。
 const settings = ref(false)
@@ -331,7 +360,10 @@ const Chat = defineComponent({
     }"
     :aria-label="t.agent"
   >
-    <section v-if="open" class="page-agent-panel" :aria-label="`${t.agent}: ${pageTitle}`">
+    <div ref="localPanel" class="page-agent-anchor"></div>
+    <Teleport v-if="open && localPanel" :to="panelTarget || localPanel">
+    <section class="page-agent-panel" :aria-label="`${t.agent}: ${pageTitle}`" @keydown.enter.stop
+      :class="{ 'is-docked': panelTarget, 'is-started': started, 'is-settings': settings }">
       <header>
         <strong>{{ pageTitle || t.agent }}</strong>
         <div class="page-agent-actions">
@@ -341,7 +373,7 @@ const Chat = defineComponent({
           ><button type="button" @click="open = false">{{ t.close }}</button>
         </div>
       </header>
-      <form v-if="settings" class="page-agent-settings" @submit.prevent="settings = false">
+      <div v-if="settings" class="page-agent-settings">
         <label
           >{{ t.base
           }}<input
@@ -365,7 +397,7 @@ const Chat = defineComponent({
           >{{ t.prompt }}<textarea v-model="customPrompt" rows="2" />
         </label>
         <p class="page-agent-wide">{{ t.memory }}</p>
-      </form>
+      </div>
       <p v-if="error" role="alert" class="page-agent-error">
         {{ error }}
         <button v-if="settingsSuggested" type="button" @click="settings = true">
@@ -381,6 +413,7 @@ const Chat = defineComponent({
         {{ t.cancel }}
       </button>
     </section>
+    </Teleport>
     <!-- 顶栏形态是纯图标按钮（与主题/全屏/设置同一尺寸），名称只走 aria-label + title 提示；
          底部形态保留文字胶囊，那里没有相邻图标可参照。 -->
     <button
@@ -400,6 +433,7 @@ const Chat = defineComponent({
 </template>
 
 <style scoped>
+.page-agent-anchor { display: contents; }
 /* 定宽 + 左右留白：胶囊和面板都按这个宽度排版。
    不能只靠 left:50%/translate 居中——fixed 且无宽度的 flex 容器里，
    面板的 min-width:auto 取 min-content，deep-chat（:host width:320px）会把面板
@@ -430,9 +464,10 @@ const Chat = defineComponent({
   border: 1px solid var(--el-border-color, #d5dbe5);
   box-shadow: 0 12px 40px #0002;
 }
-/* 顶栏内联形态（管理后台壳）：胶囊跟着工具条排，面板从按钮下方右下对齐展开。
-   这里必须留在文档流里（position: relative），不能用 fixed：
-   顶栏是 sticky，宽高由 .header-actions 决定，脱离文档流就会把图标组挤出可见区。 */
+/* 顶栏内联形态（管理后台壳）：胶囊跟着工具条排；面板按「底部抽屉」从视口底部居中呼出。
+   入口留在文档流里（position: relative），不能用 fixed：
+   顶栏是 sticky，宽高由 .header-actions 决定，脱离文档流就会把图标组挤出可见区。
+   只有面板用 fixed —— 它不能以按钮为锚，否则就变成「在点击位置（右上角）展开」。 */
 .page-agent.is-header {
   position: relative;
   bottom: auto;
@@ -485,15 +520,34 @@ const Chat = defineComponent({
   background: var(--top-header-hover-color, #f6f6f6);
   color: var(--el-text-color-primary, #172033);
 }
-/* 面板用 fixed 贴视口右侧展开：胶囊离右缘只有「头像 + 名字」那么宽，
-   以胶囊为锚右对齐时窄视口下左缘会算出负值（面板被裁掉一半）。fixed 与胶囊脱钩，
-   左右都夹在视口内，代价是顶栏为 sticky —— 它本来就恒在视口顶部，偏移量一致。 */
+/* 面板从视口底部居中呼出：入口在顶栏右上角，面板却按「底部抽屉」定位 ——
+   不再贴着被点击的图标展开，也不以胶囊为锚（窄视口下以按钮为锚会把左缘算出负值）。
+   左右留 12px、底部留 12px，滚动页面时固定不动；进入用一段短促的上滑，
+   尊重 prefers-reduced-motion。 */
 .page-agent.is-header .page-agent-panel {
   position: fixed;
-  top: calc(var(--top-tool-height, 50px) + 6px);
-  right: 12px;
+  left: 50%;
+  right: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   width: min(560px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--top-tool-height, 50px) - 24px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  animation: page-agent-sheet-in 180ms ease-out;
+}
+@keyframes page-agent-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-agent.is-header .page-agent-panel {
+    animation: none;
+  }
 }
 .page-agent-panel {
   display: flex;
@@ -553,7 +607,15 @@ textarea:focus-visible {
    display 不覆盖就按 min-content 收缩成约 295px（输入框被压成两行）；
    flex 不锁死就会被压到自动最小尺寸 0（:host{overflow:hidden}），
    设置区一展开就把输入框顶出面板底边。 */
-.page-agent deep-chat {
+.page-agent-panel.is-docked {
+  box-sizing: border-box;
+  max-height: min(42dvh, 420px);
+  border-radius: 6px;
+  box-shadow: none;
+  color: var(--el-text-color-primary);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+.page-agent-panel deep-chat {
   display: block;
   width: 100%;
   max-width: 100%;
@@ -564,11 +626,14 @@ textarea:focus-visible {
   border-radius: 0 0 15px 15px;
 }
 /* 有对话后给聊天区固定高度；设置区展开时让位，避免把「当前页面提示词」截断。 */
-.page-agent.is-started deep-chat {
+.page-agent-panel.is-started deep-chat {
   height: min(26vh, 200px);
 }
-.page-agent.is-started:not(.is-settings) deep-chat {
+.page-agent-panel.is-started:not(.is-settings) deep-chat {
   height: min(44vh, 360px);
+}
+.page-agent-panel.is-docked.is-started deep-chat {
+  height: min(25dvh, 220px);
 }
 /* minmax(0, 1fr) 而不是 1fr：1fr 的下限是 min-content，长 URL 输入框
    （input 固有宽度约 200px）会把两栏撑出面板。

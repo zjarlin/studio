@@ -194,7 +194,8 @@ ASCII 原样保留，中文才转拼音。所以改「水处理」→「水务�
 带路径参数（`/asset/:id` 这类详情页）同样写在 `path` 里。`iot-driver` 的运行期驱动页
 没写 `path`：它靠目录结构推出 `driver/runtime`，拼上目录 `/iot` 就是 `/iot/driver/runtime`。
 
-页面的 `path` 必须落在它所属目录的前缀之下，否则报「路径 … 不在目录 … 之下」。
+目录的 `path` 必须落在父目录的前缀之下，否则报「目录路径 … 不在父目录 … 之下」；
+页面的 `path` 是完整路由，可以写在该目录 URL 之外 —— 侧栏层级与路由前缀是两件事。
 目录要用别的地址（例如保住历史 `/Repair`）时，才在某**一页**上写 `parent: '/Repair'` ——
 那是逃生口，写两处不同值会构建失败。
 字段清单（含 `layout` 这类新语义）只有一处定义：`permission-meta/frontend/catalog/meta-fields.ts`（`componentOwned: true` 标出「属于 defineOptions」的那一组）。
@@ -369,5 +370,5 @@ console.log(c.menus.filter(m => m.type === 2).map(m => m.component + '  ' + m.pa
 ```
 
 `dist/menu-catalog.json` 是上一次构建的产物；改完锚点要重新构建（182）才会更新，
-但构建期若锚点违规（路径不在目录之下、目录重名、页面没被 glob 命中、路径重复）会直接失败，
+但构建期若锚点违规（目录路径不在父目录之下、目录重名、页面没被 glob 命中、路径重复）会直接失败，
 不会带着坏锚点产出。

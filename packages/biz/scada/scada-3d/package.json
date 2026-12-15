@@ -22,13 +22,16 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
+    "@element-plus/icons-vue": "catalog:peer",
     "@zjarlin/canvas-kernel": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/scada-host": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/scada-resource": "workspace:*",
-    "three": "0.187.0",
-    "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26",
-    "leafer-ui": "2.3.4"
+    "three": "catalog:",
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer",
+    "leafer-ui": "catalog:"
   }
 }

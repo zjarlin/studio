@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { HttpPlugin } from '@zjarlin/platform-http/backend'
+import type { AnyElysia } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
 import { RuntimeDriverService } from '../backend/runtime/service.ts'
 import type { IotDriverHealthVO, IotDriverMatchVO, IotDriverVO } from '../shared/index.ts'
+import { callRoute } from './support/route-call.ts'
 import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.ts'
 
 /**
@@ -16,7 +17,8 @@ import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.
  * 过滤」三步。只测 `visibleDriversWithRuntime()` 会漏掉控制器是不是真的把库传给
  * 了目录函数；只测 `/iot/driver/runtime/list` 又只证明阵列有一张卡，不能证明协议下拉
  * 与试连已经看见它。这里用真 SQLite、真 `RuntimeDriverService` 写状态，再从
- * `routeApp.handle()` 读 `/list`、`/match`、`/test`，守的是用户实际调用到的链路。
+ * 官方 Elysia 插件的 `handle(Request)` 读 `/list`、`/match`、`/test`，守的是用户
+ * 实际调用到的链路。
  *
  * ## 为什么每个用例独立开库
  *
@@ -24,8 +26,8 @@ import { openSqlitePort, runtimeSource } from './support/runtime-driver-fixture.
  * 启用行会让下一条用例的「停用后不可见」失去意义；夹具还会把不同断言的失败混在
  * 一起。所以每个用例自己 `openSqlitePort()`，并在 `afterEach` 关闭。
  *
- * 请求路径按真实适配器的形状带 `/admin-api`，但传给 `handle()` 的 `path` 仍是去掉
- * API 前缀后的 `/iot/driver/...` —— 与仓库既有控制器用例的调用约定一致。
+ * `tests/support/route-call.ts` 负责挂 `ROUTE_CONTEXT`、剥 `/admin-api`，并把手
+ * 处理器返回值 / 平台错误还原成原用例能断言的形状。
  */
 
 const ROUTE_KEY = '/iot/driver'
@@ -40,7 +42,7 @@ afterEach(async () => {
 })
 
 interface Harness {
-  readonly app: HttpPlugin<HttpContext>
+  readonly app: AnyElysia
   readonly runtime: RuntimeDriverService
 }
 
@@ -62,22 +64,15 @@ function httpContextOf(value: ReturnType<typeof principal>): HttpContext {
 }
 
 async function call(
-  app: HttpPlugin<HttpContext>,
+  app: AnyElysia,
   path: string,
   query?: string,
 ): Promise<unknown> {
-  const url = `http://localhost/admin-api${path}${query === undefined ? '' : `?${query}`}`
-  const request = new Request(url)
-  return await app.handle({
-    request,
-    path,
-    query: new URL(request.url).searchParams,
-    context: reader(),
-  })
+  return await callRoute(app, { path, ...(query === undefined ? {} : { query }), context: reader() })
 }
 
 /** 只取运行期用例协议对应的目录项，避免受内置目录数量变化影响。 */
-async function contractLineRows(app: HttpPlugin<HttpContext>): Promise<readonly IotDriverVO[]> {
+async function contractLineRows(app: AnyElysia): Promise<readonly IotDriverVO[]> {
   const list = await call(app, `${ROUTE_KEY}/list`) as readonly IotDriverVO[]
   return list.filter((driver) =>
     driver.driverKey === DRIVER_KEY || driver.protocolKeys?.includes(PROTOCOL) === true)

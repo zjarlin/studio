@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from '@scada-host/host/i18n'
-import { invokeProjectApi } from '@scada-host/project-assets/api-polling'
+import { ScadaProjectApiService } from '@scada-host/project-assets/api-polling'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { DrawingBinding } from '@scada-kernel/graphics/scene.mjs'
 import { API_SCRIPT_MAX } from '@scada-kernel/graphics/scene.mjs'
 import { ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
@@ -12,6 +13,7 @@ import { computed, ref, watch } from 'vue'
 // 接口取值配置：接口资产 + 取值方式（字段路径 / 取值脚本）+ 有效期。
 //「试读选字段」由 ApiFieldProbe 承担（试读请求、变量 JSON、字段清单都在那里），
 // 这里只负责把选中的路径写回绑定；绑定整体（单位、小数位、告警值）仍由容器渲染。
+const projectApi = useService(ScadaProjectApiService)
 const props = defineProps<{
     /** 接口摘要；`logic` 是资产里声明的调用逻辑源码，有它时取值路径读的是逻辑产出的变量表。 */
     apis: { code: string; name: string; logic?: string }[]
@@ -156,7 +158,7 @@ function changeScript(value: string) {
                 </label>
                 <!-- 试读不放进 label：点字段按钮不该触发「聚焦路径输入框」的标签语义。 -->
                 <ApiFieldProbe :code="code" :current-path="path"
-                    :invoke="({ code: target, variables }) => invokeProjectApi(target, variables)" @pick="pickField" />
+                    :invoke="({ code: target, variables }) => projectApi.invokeProjectApi(target, variables)" @pick="pickField" />
             </template>
             <label v-else>
                 {{ t('scada.bindingApiScript') }}

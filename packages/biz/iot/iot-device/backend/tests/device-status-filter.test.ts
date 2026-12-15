@@ -29,6 +29,7 @@ import { AssetRoutes } from '../controller/asset-controller.ts'
 import { GrmAssetReadService } from '../service/grm-asset-read.ts'
 import type { AssetConditions, AssetPage, DeviceView } from '../model/asset-model.ts'
 import { IOT_DEVICE_ENTITIES } from '../entities.ts'
+import { callRoute } from './support/route-call.ts'
 
 const DESCRIPTORS: readonly ModelDescriptor[] = IOT_DEVICE_ENTITIES.map(grmModelOf)
 
@@ -276,17 +277,13 @@ describe('设备 page 的查询参数白名单', () => {
     }
     const routes = new AssetRoutes(read as never, {} as never, {} as never, {} as never)
     root.di.bindInstance(GRM_DB, {} as never)
-    const request = new Request(
-      'http://contract.test/iot/device/page?pageNo=1&pageSize=10&deviceStatus=ONLINE&status=0',
-    )
     const context: HttpContext = {
       principal: { userId: 1, userType: 0, tenantId: '2002', permissions: [], roles: [] },
       visitTenantId: '2002',
     }
-    await routes.deviceHttpPlugin.handle({
-      request,
+    await callRoute(routes.deviceHttpPlugin, {
       path: '/iot/device/page',
-      query: new URL(request.url).searchParams,
+      query: 'pageNo=1&pageSize=10&deviceStatus=ONLINE&status=0',
       context,
     })
     expect(captured).toEqual({ deviceStatus: ['ONLINE'] })

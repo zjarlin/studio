@@ -25,12 +25,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@ts-grm/core": "0.0.14",
-    "@ts-grm/sql": "0.0.14",
-    "ts-grm-patches": "0.4.3"
+    "@ts-grm/core": "catalog:",
+    "@ts-grm/sql": "catalog:",
+    "ts-grm-patches": "catalog:"
   },
   "peerDependencies": {
-    "pg": "^8.23.1"
+    "pg": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "pg": {
@@ -38,9 +38,9 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "@types/pg": "8.23.1",
-    "pg": "8.23.1",
-    "typescript": "6.0.3"
+    "@types/bun": "catalog:",
+    "@types/pg": "catalog:",
+    "pg": "catalog:",
+    "typescript": "catalog:"
   }
 }

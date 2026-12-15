@@ -42,7 +42,7 @@ export function databaseConnectionHttpPlugin(dependencies: DatabaseConnectionApi
       .get('', async () => {
         await dependencies.authorize()
         return dependencies.state()
-      })
+      }, { detail: { summary: '读取数据库连接设置', tags: ['系统'] } })
       .put('', async ({ rawBody }) => {
         await dependencies.authorize()
         const body = receiveObjectBody(rawBody)
@@ -57,11 +57,11 @@ export function databaseConnectionHttpPlugin(dependencies: DatabaseConnectionApi
         }
         await dependencies.save(value)
         return dependencies.state()
-      })
+      }, { detail: { summary: '保存数据库连接设置', tags: ['系统'] } })
       .delete('', async () => {
         await dependencies.authorize()
         await dependencies.reset()
         return dependencies.state()
-      }),
+      }, { detail: { summary: '重置数据库连接设置', tags: ['系统'] } }),
   )
 }

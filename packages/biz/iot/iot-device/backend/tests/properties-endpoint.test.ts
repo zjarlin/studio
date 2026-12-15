@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { AssemblyRoutes, actionOutputOf, jsonResponse } from '../controller/assembly-controller.ts'
 
 /**
@@ -19,7 +20,7 @@ const specs = (() => {
     null as never, null as never, null as never, null as never,
     null as never, null as never, null as never, null as never,
   )
-  return [...routes.deviceHttpPlugin.routes, ...routes.productHttpPlugin.routes]
+  return [...routeSpecsOf(routes.deviceHttpPlugin), ...routeSpecsOf(routes.productHttpPlugin)]
 })()
 
 const find = (method: string, path: string) =>

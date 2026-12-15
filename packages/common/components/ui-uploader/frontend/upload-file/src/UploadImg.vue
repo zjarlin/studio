@@ -40,7 +40,7 @@
         </div>
       </template>
     </el-upload>
-    <div class="el-upload__tip">
+    <div class="el-upload__tip leading-[18px] text-center">
       <slot name="tip"></slot>
     </div>
   </div>
@@ -256,9 +256,5 @@ const uploadError = () => {
     }
   }
 
-  .el-upload__tip {
-    line-height: 18px;
-    text-align: center;
-  }
 }
 </style>

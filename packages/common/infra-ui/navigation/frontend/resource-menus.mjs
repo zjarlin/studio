@@ -198,8 +198,8 @@ export function runtimeResourceMenusOf(menus, resources) {
       type: 2,
       visible: menu.visible !== false,
       keepAlive: true,
-      component: 'data/index',
-      componentName: 'RuntimeData',
+      component: 'resource/index',
+      componentName: 'RuntimeResourcePage',
       runtimeResource: code
     })
   }

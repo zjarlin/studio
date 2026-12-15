@@ -1,0 +1,1656 @@
+{
+  "exceptions": [
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/file-preview/frontend/views/file-preview/components/ViewerStage.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/file-preview/frontend/views/file-preview/components/ViewerStage.vue",
+      "symbol": "layout=17;skin=8",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/file-preview/frontend/views/file-preview/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/file-preview/frontend/views/file-preview/index.vue",
+      "symbol": "layout=75;skin=53",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/recipient/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/recipient/index.vue",
+      "symbol": "layout=1;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessConnectionCard.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessConnectionCard.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessConnectionCard.vue",
+      "symbol": "layout=9;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessInstanceList.vue",
+      "symbol": ":deep(.el- x2",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessInstanceList.vue",
+      "symbol": "grid-template-columns: minmax(0, 1fr) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessInstanceList.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessInstanceList.vue",
+      "symbol": "layout=12;skin=17",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessOrphanPoints.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AccessOrphanPoints.vue",
+      "symbol": "layout=2;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AssemblyAccess.vue",
+      "symbol": "grid-template-columns: 1fr x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AssemblyAccess.vue",
+      "symbol": "grid-template-columns: 200px minmax(0, 1fr) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AssemblyAccess.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/AssemblyAccess.vue",
+      "symbol": "layout=24;skin=6",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/ConnectionVerification.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/ConnectionVerification.vue",
+      "symbol": "layout=3;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/GenericPoints.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/access/GenericPoints.vue",
+      "symbol": "layout=8;skin=1",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/AssemblyWorkspace.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/AssemblyWorkspace.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/AssemblyWorkspace.vue",
+      "symbol": "layout=19;skin=8",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ComponentLibraryDrawer.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ComponentLibraryDrawer.vue",
+      "symbol": "layout=8;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ComponentWizard.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ComponentWizard.vue",
+      "symbol": "block:1",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ComponentWizard.vue",
+      "symbol": "layout=20;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/CoreProtocolPanel.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/CoreProtocolPanel.vue",
+      "symbol": "layout=8;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ProtocolSelect.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ProtocolSelect.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/authoring/ProtocolSelect.vue",
+      "symbol": "layout=4;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentAssembly.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentAssembly.vue",
+      "symbol": "layout=7;skin=6",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentCatalogTable.vue",
+      "symbol": ":deep(.el- x2",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentCatalogTable.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentCatalogTable.vue",
+      "symbol": "layout=9;skin=15",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentInstances.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentInstances.vue",
+      "symbol": "layout=8;skin=9",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentLibraryToolbar.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ComponentLibraryToolbar.vue",
+      "symbol": "layout=16;skin=9",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/CopyFromDevice.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/CopyFromDevice.vue",
+      "symbol": "layout=12;skin=3",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/EffectiveModelPanel.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/EffectiveModelPanel.vue",
+      "symbol": "layout=15;skin=6",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/LegacyCapabilitiesMigration.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/LegacyCapabilitiesMigration.vue",
+      "symbol": "layout=9;skin=5",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/LegacyComponentsNotice.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/LegacyComponentsNotice.vue",
+      "symbol": "layout=2;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/LegacyProductSetup.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/LegacyProductSetup.vue",
+      "symbol": "layout=4;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/PrivateAffordancesPanel.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/PrivateAffordancesPanel.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/PrivateAffordancesPanel.vue",
+      "symbol": "layout=11;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ProductTemplatePicker.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/components/ProductTemplatePicker.vue",
+      "symbol": "layout=10;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/computed/ComputedPoints.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/computed/ComputedPoints.vue",
+      "symbol": "layout=28;skin=9",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/computed/ExpressionEditor.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/computed/ExpressionEditor.vue",
+      "symbol": "layout=11;skin=3",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionEditor.vue",
+      "symbol": "grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionEditor.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionEditor.vue",
+      "symbol": "layout=12;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "dead-literal-branch",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionEndpointFields.vue",
+      "symbol": "ConnectionEndpointFields:transport",
+      "reason": "字面量联合的取值在所有调用点都不可达，尚未删除或明确外部契约",
+      "plan": "删除不可达分支，或明确外部消费契约"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionEndpointFields.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionEndpointFields.vue",
+      "symbol": "layout=1;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionOptions.vue",
+      "symbol": "grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionOptions.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionOptions.vue",
+      "symbol": "layout=4;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionWizard.vue",
+      "symbol": "grid-template-columns: 1fr 1fr x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionWizard.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ConnectionWizard.vue",
+      "symbol": "layout=11;skin=3",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ParameterField.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ParameterField.vue",
+      "symbol": "layout=6;skin=5",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ProtocolParameterPanel.vue",
+      "symbol": "grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ProtocolParameterPanel.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/ProtocolParameterPanel.vue",
+      "symbol": "layout=10;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/SshTunnelPanel.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/connection/SshTunnelPanel.vue",
+      "symbol": "layout=6;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/control/AssemblyActions.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/control/AssemblyActions.vue",
+      "symbol": "layout=10;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/control/AssemblyEvents.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/control/AssemblyEvents.vue",
+      "symbol": "layout=10;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/history/AssemblyHistory.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/history/AssemblyHistory.vue",
+      "symbol": "layout=17;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusAddressColumns.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusAddressColumns.vue",
+      "symbol": "layout=1;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusMappingTable.vue",
+      "symbol": ":deep(.el- x2",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusMappingTable.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusMappingTable.vue",
+      "symbol": "layout=14;skin=7",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusOffsetInput.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusOffsetInput.vue",
+      "symbol": "layout=1;skin=3",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/PropertyConversionColumns.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/PropertyConversionColumns.vue",
+      "symbol": "layout=1;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ProtocolAddressFields.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ProtocolAddressFields.vue",
+      "symbol": "layout=2;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ProtocolAddressInput.vue",
+      "symbol": ":deep(.el- x7",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ProtocolAddressInput.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ProtocolAddressInput.vue",
+      "symbol": "layout=16;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/observations/AssemblyObservations.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/observations/AssemblyObservations.vue",
+      "symbol": "layout=13;skin=6",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/observations/AssemblySamples.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/observations/AssemblySamples.vue",
+      "symbol": "layout=2;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/AssemblyModels.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/AssemblyModels.vue",
+      "symbol": "layout=12;skin=1",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ModelDocumentEditor.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ModelDocumentEditor.vue",
+      "symbol": "layout=10;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ModelLibraryTable.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ModelLibraryTable.vue",
+      "symbol": "layout=12;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelDictCell.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelDictCell.vue",
+      "symbol": "layout=1;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelDraft.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelDraft.vue",
+      "symbol": "layout=21;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelEditor.vue",
+      "symbol": ":deep(.el- x5",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelEditor.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelEditor.vue",
+      "symbol": "layout=17;skin=3",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelEnumCell.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelEnumCell.vue",
+      "symbol": "layout=1;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelGrid.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/thing-model/ThingModelGrid.vue",
+      "symbol": "layout=17;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/device/DeviceDetail.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/device/DeviceDetail.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/device/DeviceDetail.vue",
+      "symbol": "layout=32;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/device/DeviceForm.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/device/DeviceForm.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/device/DeviceForm.vue",
+      "symbol": "layout=16;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/DeviceWorkspace.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/product/ProductDetail.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/product/ProductDetail.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/product/ProductDetail.vue",
+      "symbol": "layout=32;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/product/ProductForm.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/product/ProductForm.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/assets/product/ProductForm.vue",
+      "symbol": "layout=15;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/JsonFieldInput.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/JsonFieldInput.vue",
+      "symbol": "layout=1;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/ProtocolIngestionPanel.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/ProtocolIngestionPanel.vue",
+      "symbol": "layout=16;skin=10",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/ProtocolPreview.vue",
+      "symbol": "grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/ProtocolPreview.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/ProtocolPreview.vue",
+      "symbol": "layout=10;skin=3",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/RangeMappingEditor.vue",
+      "symbol": "grid-template-columns: repeat(7, minmax(90px, 1fr)) auto x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/RangeMappingEditor.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/RangeMappingEditor.vue",
+      "symbol": "layout=16;skin=16",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SamplePathPicker.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SamplePathPicker.vue",
+      "symbol": "layout=3;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaFields.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaFields.vue",
+      "symbol": "grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaFields.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaFields.vue",
+      "symbol": "layout=13;skin=12",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaInput.vue",
+      "symbol": ":deep(.el- x2",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaInput.vue",
+      "symbol": "grid-template-columns: 22px minmax(0, 1fr) auto x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaInput.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-device/frontend/views/iot/ingestion/SchemaInput.vue",
+      "symbol": "layout=11;skin=5",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverSourceDrawer.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x3",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverSourceEditor.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverSourceEditor.vue",
+      "symbol": "layout=20;skin=19",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "layout=0;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "bg-[var(--el-bg-color)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "border-[var(--el-border-color-light)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "text-[var(--el-color-danger)] x2",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "text-[var(--el-text-color-placeholder)] x3",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/DriverTile.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x4",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/index.vue",
+      "symbol": "grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/index.vue",
+      "symbol": "layout=8;skin=16",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/iot/iot-driver/frontend/views/iot/driver/runtime/index.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/components/MemoryGraph.vue",
+      "symbol": "bg-[var(--el-bg-color-overlay)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/components/MemoryGraph.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/ImportDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/NodeDetailDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/NoteDetailDialog.vue",
+      "symbol": "bg-[var(--el-fill-color-light)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/NoteDetailDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x2",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/NoteEditorDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x3",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/ProposalDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/SecretValueDialog.vue",
+      "symbol": "bg-[var(--el-fill-color-light)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/SecretValueDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/ShareDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x2",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/dialogs/SshEditorDialog.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/memory/frontend/views/memory/index.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/index.vue",
+      "symbol": "text-[var(--el-text-color-regular)] x1",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "theme-token-shortcut",
+      "file": "studio/packages/biz/memory/frontend/views/memory/index.vue",
+      "symbol": "text-[var(--el-text-color-secondary)] x8",
+      "reason": "模板仍写可直接映射的 --el-* 长串，尚未改 uno.config.ts 的语义类",
+      "plan": "批次 1–5 改用 uno.config.ts 的语义类"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/mobile-ui/frontend/MobileLogoutButton.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/mobile-ui/frontend/MobileLogoutButton.vue",
+      "symbol": "layout=4;skin=10",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/edit/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/edit/index.vue",
+      "symbol": "layout=30;skin=19",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/forgot-password/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/forgot-password/index.vue",
+      "symbol": "layout=9;skin=6",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/home/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/home/index.vue",
+      "symbol": "layout=4;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/me/index.vue",
+      "symbol": "grid-template-columns: repeat(4, minmax(0, 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/me/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/mobile-ui/frontend/views/mobile/me/index.vue",
+      "symbol": "layout=56;skin=36",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/index.vue",
+      "symbol": "layout=4;skin=0",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/SceneViewport.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/SceneViewport.vue",
+      "symbol": "layout=4;skin=1",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
+      "symbol": "layout=76;skin=32",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/biz/tunnel/frontend/views/tunnel/index.vue",
+      "symbol": "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/biz/tunnel/frontend/views/tunnel/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/biz/tunnel/frontend/views/tunnel/index.vue",
+      "symbol": "layout=27;skin=22",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/common/infra/runtime-crud/frontend/RuntimeCrud.vue",
+      "symbol": "grid-template-columns: 260px minmax(0, 1fr) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/common/infra/runtime-crud/frontend/RuntimeCrud.vue",
+      "symbol": "grid-template-columns: minmax(0, 1fr) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/common/infra/runtime-crud/frontend/RuntimeCrud.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/common/infra/runtime-crud/frontend/RuntimeCrud.vue",
+      "symbol": "layout=25;skin=13",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-area/frontend/views/system/area/index.vue",
+      "symbol": "style=\"width: 100%; height: 700px\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/system/system-dbx/frontend/views/infra/sql-workbench/index.vue",
+      "symbol": ":deep(.el- x3",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/system/system-dbx/frontend/views/infra/sql-workbench/index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/system/system-dbx/frontend/views/infra/sql-workbench/index.vue",
+      "symbol": "layout=102;skin=62",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/system/system-file/frontend/views/infra/file/FileForm.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/system/system-file/frontend/views/infra/file/FileForm.vue",
+      "symbol": "layout=8;skin=4",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-logger/frontend/views/infra/api-access-log/ApiAccessLogDetail.vue",
+      "symbol": "style=\"margin-top: 4px; white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-logger/frontend/views/infra/api-access-log/ApiAccessLogDetail.vue",
+      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto\" x2",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-logger/frontend/views/infra/api-error-log/ApiErrorLogDetail.vue",
+      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-logger/frontend/views/system/operatelog/OperateLogDetail.vue",
+      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-logger/frontend/views/system/operatelog/OperateLogDetail.vue",
+      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-user/frontend/views/profile/components/BasicInfo.vue",
+      "symbol": "style=\"text-align: center\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/system/system-user/frontend/views/profile/components/ProfileUser.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/system/system-user/frontend/views/profile/components/ProfileUser.vue",
+      "symbol": "layout=7;skin=8",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/system/system-user/frontend/views/profile/components/UserAvatar.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/system/system-user/frontend/views/profile/components/UserAvatar.vue",
+      "symbol": "layout=2;skin=1",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-deep-element",
+      "file": "studio/packages/system/system-user/frontend/views/profile/Index.vue",
+      "symbol": ":deep(.el- x1",
+      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
+      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-user/frontend/views/profile/Index.vue",
+      "symbol": "style=\"height: 400px\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/system/system-user/frontend/views/profile/Index.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/system/system-user/frontend/views/profile/Index.vue",
+      "symbol": "layout=7;skin=2",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/system/system-user/frontend/views/profile/PersonalCenter.vue",
+      "symbol": "grid-template-columns: minmax(0, 1fr) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "page-grid-template",
+      "file": "studio/packages/system/system-user/frontend/views/profile/PersonalCenter.vue",
+      "symbol": "grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) x1",
+      "reason": "页面仍手写 grid-template-columns，尚未改用 SplitPane / CardMatrix / 原子 grid",
+      "plan": "迁移到 SplitPane / CardMatrix"
+    },
+    {
+      "rule": "style-block-unexplained",
+      "file": "studio/packages/system/system-user/frontend/views/profile/PersonalCenter.vue",
+      "symbol": "block:0",
+      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
+      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
+    },
+    {
+      "rule": "style-layout-declaration",
+      "file": "studio/packages/system/system-user/frontend/views/profile/PersonalCenter.vue",
+      "symbol": "layout=30;skin=11",
+      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
+      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
+    },
+    {
+      "rule": "page-static-style",
+      "file": "studio/packages/system/system-user/frontend/views/system/user/UserImportForm.vue",
+      "symbol": "style=\"font-size: 12px; vertical-align: baseline\" x1",
+      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
+      "plan": "批次 1–5 改为原子类或数据驱动样式"
+    }
+  ]
+}

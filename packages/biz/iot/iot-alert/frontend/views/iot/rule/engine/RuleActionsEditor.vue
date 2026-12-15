@@ -1,174 +1,169 @@
 <template>
-  <div class="rule-action-list">
-    <div v-for="(action, index) in actions" :key="action.id" class="rule-action-card">
-      <div class="rule-action-card__header">
+  <div class="rule-action-list grid gap-[14px] mb-[14px]">
+    <div class="rule-action-picker grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[12px] max-bp-761:grid-cols-[minmax(0,1fr)]">
+      <RuleActionChoice v-model="popupEnabled" :disabled="popupLocked" :title="popupName"
+        description="命中时向在线用户推送右上角弹窗，不写告警记录" />
+      <RuleActionChoice v-model="alarmEnabled" :disabled="alarmLocked" :title="alarmName"
+        description="写入告警库，并按通知策略派发收件人与渠道" />
+    </div>
+
+    <div v-if="popupAction" class="rule-action-card border border-solid border-line-lighter rounded-[6px] p-[16px]">
+      <div class="rule-action-card__header flex items-center justify-between gap-[12px] mb-[14px]">
         <div>
-          <span class="font-600">{{ actionDefinition(action.action)?.name ?? action.action }}</span>
-          <el-tag v-if="actionDefinition(action.action)?.highRisk" type="danger" size="small" class="ml-8px">
-            高风险
-          </el-tag>
-          <el-tag v-if="isDeprecated(action.action)" type="info" size="small" class="ml-8px">已弃用</el-tag>
+          <span class="font-600">{{ popupName }}</span>
+          <el-tag type="success" size="small" class="ml-8px">实时</el-tag>
         </div>
-        <el-button text type="danger" :disabled="actions.length <= 1" @click="removeAction(index)">
+      </div>
+      <div class="rule-grid rule-grid--3 grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
+        <el-form-item label="通知等级">
+          <el-select v-model="popupAction.params.level" class="w-full">
+            <el-option
+              v-for="level in ALERT_LEVELS"
+              :key="level.value"
+              :label="level.label"
+              :value="level.value"
+            />
+          </el-select>
+        </el-form-item>
+      </div>
+      <el-form-item label="文案来源">
+        <el-radio-group
+          :model-value="messageModeOf(popupAction)"
+          size="small"
+          @update:model-value="setMessageMode(popupAction, $event)"
+        >
+          <el-radio-button value="TEMPLATE">变量模板</el-radio-button>
+          <el-radio-button value="SCRIPT">TypeScript 回调</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <TemplateField
+        v-if="messageModeOf(popupAction) === 'TEMPLATE'"
+        label="弹窗内容"
+        :model-value="textParam(popupAction, 'messageTemplate')"
+        :variables="usableVariables"
+        :warnings="templateWarnings(popupAction, 'messageTemplate')"
+        placeholder="${rootObjectName}满足规则 ${ruleName}"
+        @update:model-value="setParam(popupAction, 'messageTemplate', $event)"
+      />
+      <template v-else>
+        <el-form-item label="TypeScript 回调">
+          <MessageScriptEditor
+            :model-value="scriptOf(popupAction)"
+            :height="260"
+            @update:model-value="setScript(popupAction, $event)"
+          />
+        </el-form-item>
+        <div class="rule-muted mb-8px text-muted text-[12px] leading-[20px]">
+          必须 `export default (datas: RuleMessageDatas) => string`，或 `export function render(datas)`。
+          datas 提供 rootObjectName / ruleName / facts / value / matchedCount / totalCount / matchRatio；
+          脚本抛错或返回空串时回退到下方兜底模板。脚本在服务端规则进程内执行，仅受信规则作者可编辑，请避免死循环。
+        </div>
+        <TemplateField
+          label="兜底模板（脚本失败时使用）"
+          :model-value="textParam(popupAction, 'messageTemplate')"
+          :variables="usableVariables"
+          :warnings="templateWarnings(popupAction, 'messageTemplate')"
+          placeholder="${rootObjectName}满足规则 ${ruleName}"
+          @update:model-value="setParam(popupAction, 'messageTemplate', $event)"
+        />
+      </template>
+      <div class="rule-muted text-muted text-[12px] leading-[20px]">
+        命中后立即向本租户下已连接的用户推送右上角弹窗；不写告警记录，也不经过通知策略。
+        升级前已配置的「弹窗提醒」规则从本次起按新语义推送。
+      </div>
+    </div>
+
+    <div v-if="alarmAction" class="rule-action-card border border-solid border-line-lighter rounded-[6px] p-[16px]">
+      <div class="rule-action-card__header flex items-center justify-between gap-[12px] mb-[14px]">
+        <div>
+          <span class="font-600">{{ alarmName }}</span>
+        </div>
+      </div>
+      <div class="rule-grid rule-grid--3 grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
+        <el-form-item label="告警等级">
+          <el-select v-model="alarmAction.params.level" class="w-full">
+            <el-option
+              v-for="level in ALERT_LEVELS"
+              :key="level.value"
+              :label="level.label"
+              :value="level.value"
+            />
+          </el-select>
+        </el-form-item>
+      </div>
+      <el-form-item label="文案来源">
+        <el-radio-group
+          :model-value="messageModeOf(alarmAction)"
+          size="small"
+          @update:model-value="setMessageMode(alarmAction, $event)"
+        >
+          <el-radio-button value="TEMPLATE">变量模板</el-radio-button>
+          <el-radio-button value="SCRIPT">TypeScript 回调</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <TemplateField
+        v-if="messageModeOf(alarmAction) === 'TEMPLATE'"
+        label="告警消息"
+        :model-value="textParam(alarmAction, 'messageTemplate')"
+        :variables="usableVariables"
+        :warnings="templateWarnings(alarmAction, 'messageTemplate')"
+        placeholder="${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}"
+        @update:model-value="setParam(alarmAction, 'messageTemplate', $event)"
+      />
+      <template v-else>
+        <el-form-item label="TypeScript 回调">
+          <MessageScriptEditor
+            :model-value="scriptOf(alarmAction)"
+            :height="260"
+            @update:model-value="setScript(alarmAction, $event)"
+          />
+        </el-form-item>
+        <div class="rule-muted mb-8px text-muted text-[12px] leading-[20px]">
+          必须 `export default (datas: RuleMessageDatas) => string`，或 `export function render(datas)`。
+          datas 提供 rootObjectName / ruleName / facts / value / matchedCount / totalCount / matchRatio；
+          脚本抛错或返回空串时回退到下方兜底模板。脚本在服务端规则进程内执行，仅受信规则作者可编辑，请避免死循环。
+        </div>
+        <TemplateField
+          label="兜底模板（脚本失败时使用）"
+          :model-value="textParam(alarmAction, 'messageTemplate')"
+          :variables="usableVariables"
+          :warnings="templateWarnings(alarmAction, 'messageTemplate')"
+          placeholder="${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}"
+          @update:model-value="setParam(alarmAction, 'messageTemplate', $event)"
+        />
+      </template>
+      <div class="rule-muted text-muted text-[12px] leading-[20px]">
+        写入告警库后由通知策略按收件人与渠道派发；这里是告警正文的唯一来源，
+        渠道模板可通过 ${alarmContent} 引用。条件恢复时自动置为已恢复。
+      </div>
+    </div>
+
+    <div v-if="legacyActions.length" class="rule-action-card border border-solid border-line-lighter rounded-[6px] p-[16px]">
+      <div class="rule-action-card__header flex items-center justify-between gap-[12px] mb-[14px]">
+        <span class="font-600">历史动作</span>
+      </div>
+      <div class="rule-muted mb-8px text-muted text-[12px] leading-[20px]">
+        当前编辑器只内置「{{ popupName }}」和「{{ alarmName }}」。以下动作会在保存时原样保留；
+        需要移除请点右侧删除。
+      </div>
+      <div v-for="action in legacyActions" :key="action.id" class="rule-legacy-action flex items-center justify-between gap-[12px] py-[6px] border-t border-solid border-line-lighter">
+        <span>
+          {{ actionDefinition(action.action)?.name ?? action.action }}
+          <span class="rule-muted text-muted text-[12px] leading-[20px]">· {{ action.id }}</span>
+        </span>
+        <el-button text type="danger" @click="removeAction(action)">
           <Icon icon="ep:delete" />
         </el-button>
       </div>
-      <div class="rule-grid rule-grid--3">
-        <el-form-item label="动作 ID">
-          <el-input v-model="action.id" placeholder="例如 idle_alarm" />
-        </el-form-item>
-        <el-form-item label="动作类型">
-          <el-select v-model="action.action" class="w-full" @change="handleTypeChange(action)">
-            <el-option
-              v-for="definition in selectableDefinitions()"
-              :key="definition.type"
-              :label="definition.name"
-              :value="definition.type"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="依赖动作">
-          <el-select v-model="action.dependsOn" clearable class="w-full" placeholder="无（与其他动作并行）">
-            <el-option
-              v-for="candidate in actions.slice(0, index)"
-              :key="candidate.id"
-              :label="candidate.id"
-              :value="candidate.id"
-            />
-          </el-select>
-          <div class="rule-muted">仅能选前面的动作；前序未成功时本动作记 BLOCKED，不执行。</div>
-        </el-form-item>
-      </div>
-
-      <div v-if="isDeprecated(action.action)" class="rule-action-deprecated">
-        该动作已由通知策略承载，历史规则运行时记 SKIPPED。收件人、渠道与消息模板请在「通知策略」配置。
-      </div>
-
-      <template v-if="action.action === 'CREATE_ALARM'">
-        <div class="rule-grid rule-grid--3">
-          <el-form-item label="告警等级">
-            <el-select v-model="action.params.level" class="w-full">
-              <el-option
-                v-for="level in ALERT_LEVELS"
-                :key="level.value"
-                :label="level.label"
-                :value="level.value"
-              />
-            </el-select>
-          </el-form-item>
-        </div>
-        <TemplateField
-          label="消息模板"
-          :model-value="textParam(action, 'messageTemplate')"
-          :variables="usableVariables"
-          :warnings="templateWarnings(action, 'messageTemplate')"
-          placeholder="${rootObjectName}满足规则 ${ruleName}，命中 ${matchedCount}/${totalCount}"
-          @update:model-value="setParam(action, 'messageTemplate', $event)"
-        />
-        <div class="rule-muted">
-            这里是告警正文的唯一来源：先写告警记录，再由通知策略的渠道模板用 ${alarmContent} 引用。
-            设备名、规则名请在此处用 ${rootObjectName} / ${ruleName} 填写；温度等实时值请引用目录里的遥测事实变量，不要写死数字。
-        </div>
-      </template>
-
-      <template v-else-if="action.action === 'CREATE_WORK_ORDER'">
-        <div class="rule-grid rule-grid--3">
-          <el-form-item label="优先级">
-            <el-select v-model="action.params.priority" clearable class="w-full" placeholder="默认">
-              <el-option label="低" value="LOW" />
-              <el-option label="中" value="NORMAL" />
-              <el-option label="高" value="HIGH" />
-              <el-option label="紧急" value="URGENT" />
-            </el-select>
-          </el-form-item>
-        </div>
-        <TemplateField
-          label="标题模板"
-          :model-value="textParam(action, 'title')"
-          :variables="usableVariables"
-          :warnings="templateWarnings(action, 'title')"
-          placeholder="例如 ${rootObjectName} 待处理告警"
-          @update:model-value="setParam(action, 'title', $event)"
-        />
-        <TemplateField
-          label="描述模板"
-          :model-value="textParam(action, 'description')"
-          :variables="usableVariables"
-          :warnings="templateWarnings(action, 'description')"
-          placeholder="可引用设备名称、规则名称、遥测事实等变量"
-          @update:model-value="setParam(action, 'description', $event)"
-        />
-        <div class="rule-muted">写入待办表（state=OPEN）由宿主工单流程消费；当前触发周期按规则 + 动作幂等。</div>
-      </template>
-
-      <template v-else-if="action.action === 'DEVICE_ACTION'">
-        <div class="rule-grid rule-grid--3">
-          <el-form-item label="目标设备">
-            <el-select v-model="action.params.target" class="w-full" filterable clearable allow-create default-first-option
-              placeholder="留空=命中的作用对象">
-              <el-option v-for="target in deviceTargetOptions" :key="target.id" :label="target.name" :value="target.id" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="动作标识">
-            <el-select v-model="action.params.command" class="w-full" filterable allow-create default-first-option>
-              <el-option v-for="type in deviceCommands" :key="type.value" :label="type.label" :value="type.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="要求在线">
-            <el-switch v-model="action.params.requireOnline" />
-          </el-form-item>
-        </div>
-        <div class="rule-grid rule-grid--3">
-          <el-form-item v-if="action.params.command === 'INVOKE_METHOD'" label="方法标识">
-            <el-select v-model="action.params.methodKey" class="w-full" filterable clearable allow-create default-first-option
-              placeholder="调用的设备方法标识">
-              <el-option v-for="candidate in controlCandidates(action, 'actions')" :key="candidate.key"
-                :label="`${candidate.name}（${candidate.key}）`" :value="candidate.key" />
-            </el-select>
-          </el-form-item>
-          <el-form-item v-else label="属性标识">
-            <el-select v-model="action.params.propertyKey" class="w-full" filterable clearable allow-create default-first-option
-              placeholder="写入的设备属性标识">
-              <el-option v-for="candidate in controlCandidates(action, 'properties')" :key="candidate.key"
-                :label="controlPropertyLabel(candidate)" :value="candidate.key"
-                :disabled="candidate.writable === false" />
-            </el-select>
-          </el-form-item>
-        </div>
-        <TemplateField
-          label="写入值（模板）"
-          :model-value="textParam(action, 'value')"
-          :variables="usableVariables"
-          :warnings="templateWarnings(action, 'value')"
-          placeholder="留空取事实 value；支持 ${device.telemetry.xxx}"
-          @update:model-value="setParam(action, 'value', $event)"
-        />
-        <div class="rule-grid rule-grid--4">
-          <el-form-item label="高风险">
-            <el-switch v-model="action.params.highRisk" />
-          </el-form-item>
-          <el-form-item label="已人工确认">
-            <el-switch v-model="action.params.confirmed" />
-          </el-form-item>
-          <el-form-item label="生效起(UTC)">
-            <el-input-number v-model="action.params.startHour" :min="0" :max="23" controls-position="right" class="w-full" />
-          </el-form-item>
-          <el-form-item label="生效止(UTC)">
-            <el-input-number v-model="action.params.endHour" :min="0" :max="23" controls-position="right" class="w-full" />
-          </el-form-item>
-        </div>
-        <div class="rule-muted">
-          高风险默认需勾选「已人工确认」才下发；时段留空表示全天可执行；返回「已受理」不等于现场完成。
-        </div>
-      </template>
-
-      <div v-if="allVariables.length === 0" class="rule-muted">
-        目录未返回模板变量清单，请确认后端已升级；变量仍可手动填写。
-      </div>
     </div>
-    <el-button plain type="primary" @click="addAction">
-      <Icon icon="ep:plus" class="mr-4px" />添加动作
-    </el-button>
+
+    <div v-if="!popupAction && !alarmAction" class="rule-muted text-muted text-[12px] leading-[20px]">
+      至少选择一个执行动作。
+    </div>
+
+    <div v-if="allVariables.length === 0" class="rule-muted text-muted text-[12px] leading-[20px]">
+      目录未返回模板变量清单，请确认后端已升级；变量仍可手动填写。
+    </div>
   </div>
 </template>
 <script setup lang="ts">
@@ -177,13 +172,15 @@ import { ALERT_LEVELS } from '../../../../../shared/index.ts'
 import type {
   RuleActionDsl,
   RuleActionDefinition,
-  RuleCatalogTarget,
-  RuleControlCandidate,
+  RuleActionType,
+  RuleMessageMode,
   RuleTemplateVariableDefinition,
   RuleWhenType,
 } from '../../../../../shared/index.ts'
-import { defaultAction, defaultParamsFor } from './rule-defaults.mjs'
+import { defaultAction, defaultMessageScript } from './rule-defaults.mjs'
+import MessageScriptEditor from './MessageScriptEditor.vue'
 import TemplateField from './TemplateField.vue'
+import RuleActionChoice from './RuleActionChoice.vue'
 
 const actions = defineModel<RuleActionDsl[]>({ required: true })
 const props = defineProps<{
@@ -192,22 +189,73 @@ const props = defineProps<{
   /** 与触发条件下拉同口径的动态事实；未传时退回目录全集。 */
   factVariables?: RuleTemplateVariableDefinition[]
   whenType?: RuleWhenType
-  /** 目录作用对象（产品/设备），供设备动作按设备联动点位/方法候选。 */
-  catalogTargets?: RuleCatalogTarget[]
-  /** 规则作用设备 id 列表；动作未指定目标设备时回退合并这些设备的候选。 */
-  selectedDeviceIds?: string[]
 }>()
 
+const MANAGED_ACTIONS = new Set<RuleActionType>(['CREATE_ALARM', 'SHOW_POPUP'])
 const actionDefinition = (type: string) => props.definitions.find((item) => item.type === type)
-// 弹窗提醒 / 发送通知已弃用，不再允许新增；历史 DSL 仍可通过 actionDefinition 回显名称。
-const DEPRECATED_ACTIONS = new Set(['SHOW_POPUP', 'SEND_NOTIFICATION'])
-const isDeprecated = (type: string) => DEPRECATED_ACTIONS.has(type)
-const selectableDefinitions = () => props.definitions.filter((item) => !DEPRECATED_ACTIONS.has(item.type))
+const popupName = computed(() => actionDefinition('SHOW_POPUP')?.name ?? 'WebSocket 弹窗通知')
+const alarmName = computed(() => actionDefinition('CREATE_ALARM')?.name ?? '入告警库')
 
-const deviceCommands = [
-  { value: 'WRITE_PROPERTY', label: '写设备属性' },
-  { value: 'INVOKE_METHOD', label: '调设备方法' },
-]
+const popupActions = computed(() => actions.value.filter((item) => item.action === 'SHOW_POPUP'))
+const alarmActions = computed(() => actions.value.filter((item) => item.action === 'CREATE_ALARM'))
+const popupAction = computed(() => popupActions.value[0])
+const alarmAction = computed(() => alarmActions.value[0])
+// 多出来的同类动作（历史 DSL 可能重复）和旧类型一起只读展示，不能被静默吞掉。
+const legacyActions = computed(() => [
+  ...actions.value.filter((item) => !MANAGED_ACTIONS.has(item.action)),
+  ...popupActions.value.slice(1),
+  ...alarmActions.value.slice(1),
+])
+
+const nextActionId = (preferred: string) => {
+  if (!actions.value.some((item) => item.id === preferred)) return preferred
+  let index = 2
+  while (actions.value.some((item) => item.id === `${preferred}_${index}`)) index += 1
+  return `${preferred}_${index}`
+}
+const ensureAction = (action: RuleActionType, id: string) => {
+  if (actions.value.some((item) => item.action === action)) return
+  actions.value.push(defaultAction(nextActionId(id), action))
+}
+const clearDependents = (removedIds: ReadonlySet<string>) => {
+  if (removedIds.size === 0) return
+  for (const action of actions.value) {
+    if (action.dependsOn !== undefined && removedIds.has(action.dependsOn)) delete action.dependsOn
+  }
+}
+const dropActions = (action: RuleActionType) => {
+  const removedIds = new Set<string>()
+  for (let index = actions.value.length - 1; index >= 0; index -= 1) {
+    const current = actions.value[index]
+    if (current?.action !== action) continue
+    removedIds.add(current.id)
+    actions.value.splice(index, 1)
+  }
+  clearDependents(removedIds)
+}
+
+// 多选：两种动作互不排斥，但至少保留一个，避免存出 `then: []` 的无效规则。
+const popupLocked = computed(() => popupAction.value !== undefined
+  && alarmAction.value === undefined
+  && legacyActions.value.length === 0)
+const alarmLocked = computed(() => alarmAction.value !== undefined
+  && popupAction.value === undefined
+  && legacyActions.value.length === 0)
+
+const popupEnabled = computed({
+  get: () => popupAction.value !== undefined,
+  set: (enabled: boolean) => {
+    if (enabled) ensureAction('SHOW_POPUP', 'websocket_popup')
+    else if (alarmAction.value !== undefined || legacyActions.value.length > 0) dropActions('SHOW_POPUP')
+  },
+})
+const alarmEnabled = computed({
+  get: () => alarmAction.value !== undefined,
+  set: (enabled: boolean) => {
+    if (enabled) ensureAction('CREATE_ALARM', 'create_alarm')
+    else if (popupAction.value !== undefined || legacyActions.value.length > 0) dropActions('CREATE_ALARM')
+  },
+})
 
 /**
  * 固定变量取目录清单，动态事实取触发条件同口径的可见集合（前端现算），
@@ -227,6 +275,23 @@ const usableVariables = computed(() =>
   ),
 )
 
+const scriptOf = (action: RuleActionDsl): string =>
+  typeof action.params?.messageScript === 'string' ? action.params.messageScript : ''
+const messageModeOf = (action: RuleActionDsl): RuleMessageMode =>
+  action.params?.messageMode === 'SCRIPT' ? 'SCRIPT' : 'TEMPLATE'
+const setScript = (action: RuleActionDsl, value: string) => {
+  if (!action.params) action.params = {}
+  action.params.messageScript = value
+}
+const setMessageMode = (action: RuleActionDsl, mode: string | number | boolean | undefined) => {
+  if (!action.params) action.params = {}
+  const next = mode === 'SCRIPT' ? 'SCRIPT' : 'TEMPLATE'
+  action.params.messageMode = next
+  if (next === 'SCRIPT' && scriptOf(action).trim() === '') {
+    action.params.messageScript = defaultMessageScript()
+  }
+}
+
 const textParam = (action: RuleActionDsl, key: string): string => {
   const value = action.params?.[key]
   return value == null ? '' : String(value)
@@ -235,35 +300,6 @@ const setParam = (action: RuleActionDsl, key: string, value: string) => {
   if (!action.params) action.params = {}
   if (value === '') delete action.params[key]
   else action.params[key] = value
-}
-
-const deviceTargetOptions = computed(() => (props.catalogTargets ?? []).filter((target) => target.type === 'device'))
-
-/**
- * 取当前动作的点位/方法候选：动作显式指定了目标设备就只列该设备的候选；
- * 未指定时回退合并规则作用设备清单上的候选（多设备取并集，键去重）。
- */
-const controlCandidates = (action: RuleActionDsl, kind: 'properties' | 'actions'): readonly RuleControlCandidate[] => {
-  const targetId = textParam(action, 'target')
-  const picked = (props.catalogTargets ?? []).find((target) => target.id === targetId)
-  if (picked) {
-    return kind === 'properties' ? (picked.controlProperties ?? []) : (picked.controlActions ?? [])
-  }
-  const merged = new Map<string, RuleControlCandidate>()
-  for (const id of props.selectedDeviceIds ?? []) {
-    const target = (props.catalogTargets ?? []).find((item) => item.id === id)
-    const list = kind === 'properties' ? (target?.controlProperties ?? []) : (target?.controlActions ?? [])
-    for (const candidate of list) {
-      if (!merged.has(candidate.key)) merged.set(candidate.key, candidate)
-    }
-  }
-  return [...merged.values()]
-}
-
-/** 属性候选项标签：模型声明只读的后缀「只读」，便于在下拉里区分。 */
-const controlPropertyLabel = (candidate: RuleControlCandidate): string => {
-  const base = `${candidate.name}（${candidate.key}）`
-  return candidate.writable === false ? `${base} · 只读` : base
 }
 
 /** 前端即时提示，与后端 RuleCompiler.validateTemplateVariables 同口径。 */
@@ -285,12 +321,10 @@ const templateWarnings = (action: RuleActionDsl, key: string): string[] => {
   return warnings
 }
 
-const handleTypeChange = (action: RuleActionDsl) => {
-  // 切换动作类型时重置为该类型的默认参数，避免残留其它动作的字段造成误读。
-  action.params = defaultParamsFor(action.action)
+const removeAction = (target: RuleActionDsl) => {
+  const index = actions.value.indexOf(target)
+  if (index < 0) return
+  actions.value.splice(index, 1)
+  clearDependents(new Set([target.id]))
 }
-
-const addAction = () => actions.value.push(defaultAction(`action_${actions.value.length + 1}`))
-const removeAction = (index: number) => actions.value.splice(index, 1)
 </script>
-<style scoped src="./rule-form.css"></style>

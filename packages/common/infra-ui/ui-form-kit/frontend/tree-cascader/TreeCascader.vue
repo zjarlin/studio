@@ -14,9 +14,10 @@
     （它内部把手写 attrs 只并进了 wrapper 的 class）。调用方要挂测试钩子、要写无障碍名字，
     都得落在一个稳定元素上 —— 所以由本组件给出这个元素，调用方的 class/属性落在这一层。
   -->
-  <span ref="rootRef" class="tree-cascader" :class="{ 'is-disabled': disabled }">
+  <span ref="rootRef" class="tree-cascader inline-block w-full" :class="{ 'is-disabled': disabled }">
     <ElCascader
       ref="cascaderRef"
+      class="w-full"
       :model-value="modelValue"
       :options="cascaderOptions"
       :props="cascaderProps"
@@ -162,14 +163,6 @@ onBeforeUnmount(unbindPanel)
 </script>
 
 <style scoped>
-/* 根就是「这一件」：占满宿主给的一档宽度，内部级联器跟着铺满。 */
-.tree-cascader {
-  display: inline-block;
-  width: 100%;
-}
-.tree-cascader > .el-cascader {
-  width: 100%;
-}
 /*
  * 宽度交给宿主栏：级联器只是那一行的其中一件，和旁边谁先让位由栏的布局决定，
  * 这里不写死第二份宽度。只补级联器自己的表现：选完的路径要能整段省略，不能把图标挤出去。

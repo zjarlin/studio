@@ -17,7 +17,7 @@
 - 四个页面都只写 `v-meta="{ parentName: '系统管理', name: '登录日志' }"`（`infra/*` 的 parentName 为「基础设施」）：
   页面段按文件位置推导，`page: true` / `path` / `hidden` 一个都不用写，上表里的路由是**推导结果**。
   目录 URL 由别的页面钉住（`系统管理 → /system` 在 `system-user` 的 `system/user/index.vue`，
-  `基础设施 → /infra` 在 `runtime-crud` 的 `data/index.vue`）—— 一个目录只钉一处，
+  `基础设施 → /infra` 在 `runtime-crud` 的 `resource/index.vue`）—— 一个目录只钉一处，
   钉在那个目录更「根」的一页上，本包四页都不参与。
 - 登录日志与操作日志列表都已换成 `MetaTable`（`runtime_resource: system_login_log` / `system_operate_log`）：搜索、表格、分页与只读权限位来自登记，页面只保留导出、操作人/操作类型映射与详情弹窗。操作日志的 `extra` 列由 `V20270146_100000__runtime_operate_log_extra.sql` 补进登记。
 - API 错误日志是唯一有写操作的页面：`updateApiErrorLogPage(id, processStatus)` 落「处理状态」。

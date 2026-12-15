@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
 import { betterSqliteDriver } from '@zjarlin/tgm-ext/better-sqlite3'

@@ -41,6 +41,11 @@ export default defineComponent({
       type: Object as PropType<Recordable>,
       default: () => ({})
     },
+    // `v-model` 入口；与 `model` 指向同一个对象，保留 `model` 兼容既有调用方。
+    modelValue: {
+      type: Object as PropType<Recordable>,
+      default: undefined
+    },
     // 是否自动设置placeholder
     autoSetPlaceholder: propTypes.bool.def(true),
     // 是否自定义内容
@@ -50,7 +55,7 @@ export default defineComponent({
     // 是否 loading 数据中 add by 芋艿
     vLoading: propTypes.bool.def(false)
   },
-  emits: ['register'],
+  emits: ['register', 'update:modelValue'],
   setup(props, { slots, expose, emit }) {
     // element form 实例
     const elFormRef = ref<FormInstance>()
@@ -66,8 +71,8 @@ export default defineComponent({
       return propsObj
     })
 
-    // 表单数据
-    const formModel = ref<Recordable>({})
+    // 表单数据：优先使用 `v-model`，其次使用 `model`；两者都是外部对象本身。
+    const formModel = ref<Recordable>(props.modelValue ?? props.model)
 
     onMounted(() => {
       emit('register', unref(elFormRef)?.$parent, unref(elFormRef))
@@ -138,11 +143,27 @@ export default defineComponent({
       }
     )
 
+    // 外部替换整个模型对象时重新绑定；字段级编辑已由同一个引用直接同步。
+    watch(
+      () => props.modelValue ?? props.model,
+      (model) => {
+        if (!model || model === unref(formModel)) return
+        formModel.value = initModel(unref(getProps).schema ?? [], model)
+      }
+    )
+
+    // `v-model` 的更新事件；`:model` 调用方没有监听器时不会产生副作用。
+    watch(formModel, (value) => emit('update:modelValue', value), {
+      deep: true
+    })
+
     // 渲染包裹标签，是否使用栅格布局
     const renderWrap = () => {
       const { isCol } = unref(getProps)
       const content = isCol ? (
-        <ElRow gutter={20}>{renderFormItemWrap()}</ElRow>
+        <ElRow gutter={20} class="!mx-0">
+          {renderFormItemWrap()}
+        </ElRow>
       ) : (
         renderFormItemWrap()
       )
@@ -266,7 +287,7 @@ export default defineComponent({
     // 过滤传入Form组件的属性
     const getFormBindValue = () => {
       // 避免在标签上出现多余的属性
-      const delKeys = ['schema', 'isCol', 'autoSetPlaceholder', 'isCustom', 'model']
+      const delKeys = ['schema', 'isCol', 'autoSetPlaceholder', 'isCustom', 'model', 'modelValue']
       const props: Record<string, unknown> = { ...unref(getProps) }
       for (const key in props) {
         if (delKeys.indexOf(key) !== -1) {
@@ -296,10 +317,3 @@ export default defineComponent({
   }
 })
 </script>
-
-<style lang="scss" scoped>
-.el-form.ui-form .el-row {
-  margin-right: 0 !important;
-  margin-left: 0 !important;
-}
-</style>

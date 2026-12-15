@@ -234,6 +234,25 @@ export class RoleExcelService {
       return 0
     }
     const contract = await this.contracts.requireModel(ROLE_MODEL_CODE)
+    // 导入的必填口径来自 `importColumns`，不是模型属性：JVM 实测 `name` 为空时
+    // 允许落 NULL（见文件头「导入不跑 RoleServiceImpl 的业务校验」），而模型属性
+    // 把 `name` 标成 required。按模型校验会在导入第一行就回
+    // `字段 name 不能为空`，与 182 的 200 + NULL 分叉。这里只把导入列里
+    // required 的属性保留为必填，其余属性仍参与 maxLength / enum 校验。
+    const importSpec = excelSpecOf(contract.route)
+    const requiredImportColumns = new Set(
+      (importSpec?.importColumns ?? [])
+        .filter((column) => column.required)
+        .map((column) => column.propertyName),
+    )
+    const importContract = importSpec === null
+      ? contract
+      : {
+          ...contract,
+          properties: contract.properties.map((property) =>
+            requiredImportColumns.has(property.name) ? property : { ...property, required: false },
+          ),
+        }
     const now = currentTimestamp()
     const userId = auditOf(context)
     const tenantId = visitTenantIdOf(context)
@@ -254,7 +273,7 @@ export class RoleExcelService {
           }
           folded.set(name, value)
         }
-        validateModelValues(contract, updateSupport ? 'UPSERT' : 'CREATE', folded)
+        validateModelValues(importContract, updateSupport ? 'UPSERT' : 'CREATE', folded)
         const existing = updateSupport
           ? await this.existingByCode(session, textOf(scalars, 'code') ?? '', tenantId)
           : undefined

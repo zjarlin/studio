@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { normalizeLoginConfiguration } from '@zjarlin/config-center'
 import { exportLoginConfiguration, LoginExportError } from './export.mjs'
 import { t } from '@zjarlin/i18n/host'
+import Tooltip from '@zjarlin/ui-overlay/tooltip'
 import ImagePicker from './ImagePicker.vue'
 
 withDefaults(defineProps<{ previewAvailable?: boolean }>(), { previewAvailable: true })
@@ -76,34 +77,36 @@ const exportLogin = async () => {
 
 <template>
     <div class="login-settings">
-        <p class="settings-description">{{ t('login.description') }}</p>
-        <ElButton v-if="previewAvailable" :icon="View" class="login-preview-button" @click="emit('preview')">
-            {{ t('login.preview') }}
-        </ElButton>
-        <p v-else class="login-field-hint login-live-preview">{{ t('login.livePreview') }}</p>
         <ElForm label-position="top" class="settings-form">
-            <h3>{{ t('login.layout') }}</h3>
-            <ElFormItem :label="t('login.layout')">
+            <div class="settings-row">
+                <h3>{{ t('login.layout') }}</h3>
+                <ElButton v-if="previewAvailable" :icon="View" text type="primary" @click="emit('preview')">
+                    {{ t('login.preview') }}
+                </ElButton>
+            </div>
+            <div class="settings-row">
                 <ElRadioGroup v-model="settings.login.layout" :aria-label="t('login.layout')">
                     <ElRadioButton value="split">{{ t('login.split') }}</ElRadioButton>
                     <ElRadioButton value="centered">{{ t('login.centered') }}</ElRadioButton>
                 </ElRadioGroup>
-            </ElFormItem>
-            <ElFormItem v-if="settings.login.layout === 'split'" :label="t('login.panelPosition')">
+            </div>
+            <div v-if="settings.login.layout === 'split'" class="settings-row">
+                <span>{{ t('login.panelPosition') }}</span>
                 <ElRadioGroup v-model="settings.login.panelPosition" :aria-label="t('login.panelPosition')">
                     <ElRadioButton value="left">{{ t('login.left') }}</ElRadioButton>
                     <ElRadioButton value="right">{{ t('login.right') }}</ElRadioButton>
                 </ElRadioGroup>
-            </ElFormItem>
+            </div>
             <ElDivider />
             <h3>{{ t('login.background') }}</h3>
-            <ElFormItem :label="t('login.backgroundType')">
+            <div class="settings-row">
+                <span>{{ t('login.backgroundType') }}</span>
                 <ElRadioGroup v-model="settings.login.backgroundType" :aria-label="t('login.backgroundType')">
                     <ElRadioButton value="gradient">{{ t('login.gradient') }}</ElRadioButton>
                     <ElRadioButton value="solid">{{ t('login.solid') }}</ElRadioButton>
                     <ElRadioButton value="image">{{ t('login.image') }}</ElRadioButton>
                 </ElRadioGroup>
-            </ElFormItem>
+            </div>
             <div class="settings-row">
                 <span>{{ t('login.backgroundColor') }}</span>
                 <ElColorPicker :model-value="settings.login.backgroundColor" :predefine="colors"
@@ -112,7 +115,10 @@ const exportLogin = async () => {
                         " />
             </div>
             <template v-if="settings.login.backgroundType === 'image'">
-                <ElFormItem :label="t('login.backgroundImage')" class="login-image-field">
+                <ElFormItem class="mt-3">
+                    <template #label>
+                        <Tooltip :title="t('login.backgroundImage')" :message="t('login.imageHint')" />
+                    </template>
                     <ImagePicker v-model="settings.login.backgroundImage" :label="t('login.backgroundImage')"
                         @loading="imageLoading.background = $event" />
                 </ElFormItem>
@@ -123,9 +129,8 @@ const exportLogin = async () => {
                 </ElFormItem>
             </template>
             <ElDivider />
-            <h3>{{ t('login.hero') }}</h3>
             <div class="settings-row">
-                <span>{{ t('login.showHero') }}</span>
+                <h3>{{ t('login.hero') }}</h3>
                 <ElSwitch v-model="settings.login.showHero" :aria-label="t('login.showHero')" />
             </div>
             <template v-if="settings.login.showHero">
@@ -133,12 +138,14 @@ const exportLogin = async () => {
                     <ElInput v-model="settings.login.heroTitle" maxlength="120" />
                 </ElFormItem>
                 <ElFormItem :label="t('login.heroDescription')">
-                    <ElInput v-model="settings.login.heroDescription" type="textarea" :rows="3" maxlength="400" />
+                    <ElInput v-model="settings.login.heroDescription" type="textarea" :rows="2" maxlength="400" />
                 </ElFormItem>
-                <ElFormItem :label="t('login.heroImage')">
+                <ElFormItem>
+                    <template #label>
+                        <Tooltip :title="t('login.heroImage')" :message="t('login.imageHint')" />
+                    </template>
                     <ImagePicker v-model="settings.login.heroImage" :label="t('login.heroImage')"
                         @loading="imageLoading.hero = $event" />
-                    <p class="login-field-hint">{{ t('login.heroImageHint') }}</p>
                 </ElFormItem>
             </template>
             <ElDivider />
@@ -166,33 +173,11 @@ const exportLogin = async () => {
                 }}</ElButton>
             <ElButton :disabled="loading" @click="resetLogin">{{ t('login.reset') }}</ElButton>
         </div>
-        <p class="login-field-hint">{{ t('login.exportHint') }}</p>
         <p v-if="exportError" class="settings-error" role="alert">{{ exportError }}</p>
     </div>
 </template>
 
 <style scoped>
-.login-preview-button {
-    width: 100%;
-    margin-bottom: 26px;
-}
-
-.login-field-hint {
-    margin-top: 8px;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    line-height: 1.7;
-}
-
-.login-live-preview {
-    margin-top: -14px;
-    margin-bottom: 25px;
-}
-
-.login-image-field {
-    margin-top: 14px;
-}
-
 .login-settings-actions {
     display: flex;
     flex-wrap: wrap;

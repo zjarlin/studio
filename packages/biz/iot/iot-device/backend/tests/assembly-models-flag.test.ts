@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 import type { ComponentCatalogService } from '../service/component-catalog-service.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * `GET /iot/{kind}/assembly/models` 的查询参数解析。
@@ -45,11 +46,9 @@ const context: HttpContext = {
 async function search(query: string): Promise<Captured | undefined> {
   const { routes, captured } = harness()
   const url = `http://contract.test/iot/device/assembly/models${query}`
-  const request = new Request(url)
-  await routes.deviceHttpPlugin.handle({
-    request,
+  await callRoute(routes.deviceHttpPlugin, {
     path: '/iot/device/assembly/models',
-    query: new URL(url).searchParams,
+    query: new URL(url).searchParams.toString(),
     context,
   })
   return captured[0]

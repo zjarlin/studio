@@ -26,7 +26,7 @@
     "node-opcua-variant": "2.189.0"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "typescript": "6.0.3"
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
   }
 }

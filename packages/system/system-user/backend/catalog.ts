@@ -150,7 +150,12 @@ function validateDeclaration(
     if (!byId.has(menu.parentMetaId)) {
       throw platformError('validation', `菜单父级不存在：${menu.parentMetaId}`)
     }
-    if (menu.type !== TYPE_BUTTON && menu.path.startsWith('/')) {
+    // 目录的 path 必须相对父目录：它的完整 URL 由父级拼出来。
+    // 页面可以写绝对 path：侧栏层级（parentMetaId）与前端路由（path）是两件事。
+    // 实测 2026-12-14：「告警中心」/iot/alert-center 是「物联网」/iot 的子目录，
+    // 四个流程页作为它的子级仍保留 /iot/alert/record 等绝对路由；若强制页面
+    // path 相对目录，只能把路由改成 /iot/alert-center/alert/record，破坏既有地址。
+    if (menu.type === TYPE_DIRECTORY && menu.path.startsWith('/')) {
       throw platformError('validation', '子菜单路径必须相对目录')
     }
   } else {
@@ -263,11 +268,24 @@ function substringAfter(value: string, delimiter: string): string {
   return index < 0 ? value : value.slice(index + delimiter.length)
 }
 
-/** 目录：URL（去掉首尾斜杠）相同，且都挂在根级。 */
-export function matchesLegacyDirectory(menu: MenuDeclaration, row: MenuRow): boolean {
+/**
+ * 目录：**完整 URL** 相同，不限旧行挂在根级还是某个目录下。
+ *
+ * 早期只认根级，是因为同步出来的目录都是顶层。实测 2026-12-14：「告警中心」
+ * 是平台种子写在「物联网」/iot 下的子目录（`/iot/alert-center`），源码用
+ * `parentName` + `parent` 声明它时会被当成新目录，侧栏于是出现两条同名目录。
+ * 目录的身份是 URL（`resolveMenuUrl` 拼出来的完整地址），层级只是摆放位置：
+ * 声明在「物联网」下、库行也在「物联网」下时，完整地址相同就该认领同一行。
+ * 旧行在别的层级也没关系 —— 认领后父级由声明改回来，URL 不变。
+ */
+export function matchesLegacyDirectory(
+  row: MenuRow,
+  declarationUrl: string,
+  rowUrl: string,
+): boolean {
   return row.type === TYPE_DIRECTORY
-    && trimSlashes(row.path ?? '') === trimSlashes(menu.path)
-    && (row.parentId === null || row.parentId === 0)
+    && declarationUrl !== ''
+    && rowUrl === declarationUrl
 }
 
 /**
@@ -409,7 +427,7 @@ export function uniqueOrNone<TRow>(candidates: readonly TRow[]): readonly TRow[]
  *
  * | 类型 | 首选 | 兜底 |
  * | --- | --- | --- |
- * | 目录 | URL 相同且在根级 | 无（URL 就是目录的身份） |
+ * | 目录 | 完整 URL 相同（不限层级） | 无（URL 就是目录的身份） |
  * | 页面 | component 唯一命中时直接认；共用组件时 component + 完整 URL | 页内身份相同（包内路径改过、但写了 `v-meta:id`） |
  * | 按钮 | 页内身份相同 | 文案 + 权限码 + **同一父级**（早期种子数据没有元数据行） |
  *
@@ -436,7 +454,7 @@ export function legacyMenusOf(
   /** 库行的完整 URL：父级按**同步前的整表快照**解析，悬空/成环时为空串。 */
   const rowUrlOf = (row: MenuRow): string => menuRowUrl(row, existing)
   if (menu.type === TYPE_DIRECTORY) {
-    return rows.filter((row) => matchesLegacyDirectory(menu, row))
+    return rows.filter((row) => matchesLegacyDirectory(row, declarationUrl, rowUrlOf(row)))
   }
   if (menu.type === TYPE_PAGE) {
     // 显式隐藏（`v-meta hidden: true`）的页面：先在库里按**声明的完整地址**找行。

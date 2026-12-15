@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type HttpPlugin, type RouteSpec } from '@zjarlin/platform-http/backend'
-import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { routeSpecsOf, type RouteSpec } from '@zjarlin/platform-http/backend'
 import {
   smsCallbackHttpPlugin,
   smsChannelHttpPlugin,
@@ -62,25 +61,30 @@ function metaOf(route: RouteSpec): { readonly summary: string; readonly tags: re
 }
 
 /**
- * 四个 HttpPlugin。
+ * 四个路由模块的文档投影。
  *
  * Service 用 `as` 空壳：工厂只把 handler 闭包起来、**不调用**它们，所以这四条
  * 路由表在这个上下文里就是纯数据。用真 Service 需要一条 sql.js 库 + 契约快照，
  * 而那份夹具在这里一分钱都不增加判据。
  */
-function routeApps(): readonly HttpPlugin<HttpContext>[] {
+interface SmsRouteApp {
+  readonly routeKey: string
+  readonly routes: readonly RouteSpec[]
+}
+
+function routeApps(): readonly SmsRouteApp[] {
   const read = {} as SmsReadService
   const write = {} as SmsWriteService
   const sms = {} as SmsService
   return [
-    smsChannelHttpPlugin(read, write, sms),
-    smsTemplateHttpPlugin(read, write, sms),
-    smsLogHttpPlugin(read, write),
-    smsCallbackHttpPlugin(),
+    { routeKey: '/system/sms-channel', routes: routeSpecsOf(smsChannelHttpPlugin(read, write, sms)) },
+    { routeKey: '/system/sms-template', routes: routeSpecsOf(smsTemplateHttpPlugin(read, write, sms)) },
+    { routeKey: '/system/sms-log', routes: routeSpecsOf(smsLogHttpPlugin(read, write)) },
+    { routeKey: '/system/sms/callback', routes: routeSpecsOf(smsCallbackHttpPlugin()) },
   ]
 }
 
-function appOf(routeKey: string): HttpPlugin<HttpContext> {
+function appOf(routeKey: string): SmsRouteApp {
   const app = routeApps().find((item) => item.routeKey === routeKey)
   if (app === undefined) {
     throw new Error(`${routeKey} 的 HttpPlugin 没构造出来（工厂改了签名？）`)

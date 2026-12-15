@@ -9,6 +9,7 @@ import { HostGrmCompiletimePlugin } from '@zjarlin/tgm-ext/host-plugin'
 import { ConfigCenterService } from '../../shared/index.ts'
 import { applyConfigCenterRuntime } from '../../shared/environment/config.ts'
 import { ENV } from './env.ts'
+import { ConfigCatalogService } from '../infra-config/catalog-service.ts'
 import { createLogger } from './logger.ts'
 
 /**
@@ -41,6 +42,7 @@ export class HostConfigCenterCompiletimePlugin extends CompiletimePlugin {
     const env = root.di.get(ENV)
     const center = root.di.get(ConfigCenterService)
     const logger = createLogger(env)
+    root.di.get(ConfigCatalogService).captureDefaults(env)
     await applyConfigCenterRuntime(env, center, (ignored) => {
       // 引导期键（连库 / 迁移 / 监听）此时已经用完，配置中心再下发改不动任何东西。
       // 静默跳过会让运维以为「界面上改了、已经生效」，所以必须留一条。

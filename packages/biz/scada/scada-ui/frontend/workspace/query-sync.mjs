@@ -16,6 +16,12 @@ export function assetQuery(view) {
   return view.editor === 'drawing' ? { view: id } : {}
 }
 
+export function resolveSceneView(requested, content) {
+  if (content === '3d') return '3d'
+  if (content === '2d' || content === 'empty') return '2d'
+  return requested === '3d' ? '3d' : '2d'
+}
+
 /**
  * 链接里指定的画面在当前视图清单里找不到时返回 `true`。
  *

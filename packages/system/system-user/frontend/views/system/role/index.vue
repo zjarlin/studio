@@ -74,7 +74,14 @@ const columnPatch = {
 }
 
 const openAssignMenuForm = (row: RoleVO) => assignMenuFormRef.value?.open(row)
-const openDataPermissionForm = (row: RoleVO) => dataPermissionFormRef.value?.open(row)
+/**
+ * 列表行由 Avue 归一化，`dataScopeDeptIds` 不是列、会被丢掉；打开前回读一次
+ * `/system/role/get`，否则弹窗只能看到数据范围、看不到已选部门。
+ */
+const openDataPermissionForm = async (row: RoleVO) => {
+  const detail = await role.getRole(Number(row.id))
+  await dataPermissionFormRef.value?.open(detail)
+}
 
 async function handleExport(search: Record<string, unknown>) {
   try {

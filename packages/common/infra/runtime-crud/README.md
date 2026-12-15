@@ -9,16 +9,14 @@
 | 入口 | 内容 |
 | --- | --- |
 | `@zjarlin/runtime-crud-ui` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
-| `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。两页：`frontend/views/data/index.vue`（资源选择页，`/infra/data`，组件名 `RuntimeData`）与 `frontend/views/registration/index.vue`（数据表登记，`/infra/registration`，组件名 `RuntimeRegistration`）。 |
+| `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。只有 `frontend/views/resource/index.vue`（运行期资源渲染页，`/infra/resource`，组件名 `RuntimeResourcePage`；`hidden` 不进侧栏，也不提供资源选择器 —— 资源编码只来自菜单行的 `runtimeResource`，设备运维 / 数据资产等资源各自从自己的菜单进入）。 |
 | `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
 | `./MetadataForm.vue` | 契约元数据驱动的**独立表单**：props `option` / `modelValue` / `mode`，以及三个逃生口 —— `columnPatch`（按列 `prop` 注入 `dicData` / `multiple` / `disabled` 等）、`hiddenColumns`（整列摘掉，不参与校验）、`#<prop>` 插槽（整列替换成树 / 富文本 / 图标选择器）。暴露 `validate()` / `clearValidate()`；内部用 `form-option.mjs` 把后端投影的 option 收成 Avue `tableOption`（关掉内置按钮，按创建/编辑态启用 `addDisabled` / `editDisabled`），不渲染表格、不碰数据提交。 |
-| `./MetaTable.vue` | 标准 CRUD 页的**二次封装**：props `code`（`runtime_resource.code`）/ `selection` / `tree` / `treeParentKey` / `pageSize` / `columnPatch` / `hiddenColumns` / `filter` / `actions`；内部复用 `RuntimeCrud`，补上标准页展示口径（隐藏主键/更新时间、状态标签、创建时间只进表格），并通过 `#toolbar`（搜索条件 / 原文搜索 / 勾选行 / reload）、`#menu-before`（行内动作）与 `#<prop>`（整格替换）留出页面扩展点。 |
+| `./MetaTable.vue` | 标准 CRUD 页的**二次封装**：props `code`（`runtime_resource.code`）/ `selection` / `tree` / `treeParentKey` / `pageSize` / `columnPatch` / `hiddenColumns` / `filter` / `actions`；内部复用 `RuntimeCrud`，补上标准页展示口径（隐藏主键/更新时间、状态标签、创建时间只进表格），并通过 `#toolbar`（搜索条件 / 原文搜索 / 勾选行 / reload；渲染在表格工具条里，与内置「新增」同一排）、`#menu-before`（行内动作）与 `#<prop>`（整格替换）留出页面扩展点。 |
 | `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`treeRowsOf`（扁平行 → 树）、`writeValuesOf`（提交前清空主键/审计/引用空值）、`createController(request, state, messages, { pageSize })`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
 | `frontend/write-path.mjs` | 纯逻辑：登记 `option.writePath` 的归一化与 `{id}` 替换。控制器在声明了写路径时改走业务端点，未声明才回落 `runtime-crud` 通用写入。 |
 | `frontend/split-search.mjs` | 纯逻辑：左树搜索的取数与合并（`splitSearchOf`、`searchTree`、`expandedKeysOf`、`childLabelOf`）；`.mjs` + `split-search.d.mts`。 |
-| `frontend/registration-controller.mjs` | 登记页的纯逻辑：`submitBlockerOf`、`definitionOf`、`codeProblemOf`、`createRegistrationController`；`.mjs` + `registration-controller.d.mts`。 |
-| `shared/index.ts` 的 `RuntimeRegistrationService` | 登记三步的契约（`listTables` / `draft` / `register` / `unregister`）。与 `RuntimeCrudService` **分开**：登记端点不需要任何资源先存在，而 CRUD 每条都要。 |
-| `frontend/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`，以及登记页那一组）。 |
+| `frontend/messages.ts` | `zh-CN` / `en-US` 本地词条（`resource`/`choose`/`empty`/`denied`/`failed`/`invalid`/`missingId`/`remove`/`confirm`/`cancel`/`retry`）。 |
 
 ## 安装
 
@@ -42,35 +40,19 @@ installRuntimeCrud(app)
 组态侧另有 `studio/packages/biz/scada-runtime/frontend/project-assets/ResourceBindingEditor.vue` 复用同一批
 `/runtime-crud/*` 接口做数据绑定选源。
 
-## 零代码登记（`/infra/registration`）
+## 新增资源（元数据管理）
 
-**一张还没登记的表，怎么变成一个有增删改查的页面**——三步全在界面上，不需要写代码、不需要 psql：
+「数据表登记」页（`/infra/registration`）已退役：它和「元数据管理」都在写同一张
+`runtime_resource`，两个入口的职责重叠。现在新增 / 修改资源统一走
+「基础设施 → 元数据管理」（`/infra/runtime-resource`）：
 
-| 步骤 | 调用的端点 | 页面做什么 |
-| --- | --- | --- |
-| 选表 | `GET /runtime-crud/tables` | 列出库里全部表，标出「已登记 / 可登记 / 不能登记」；不能登记的给出原因原文 |
-| 看草案 | `GET /runtime-crud/registration/draft?table=<表名>` | 按表结构算出 `definition`（列、类型、必填、租户列），并把这份登记的问题一次列全 |
-| 落库 | `POST /runtime-crud/runtime_resource/create` | 提交 `{code, definition}`；登记表就是一张普通资源，权限位与校验没有第二份实现 |
-| 撤销 | `DELETE /runtime-crud/runtime_resource/delete?id=<code>` | 删登记，不删数据；清单立刻变回「可登记」 |
+1. 新增一行，填资源编码；
+2. 在结构化编辑器里填表名、主键、租户列、菜单与权限点，再逐列填字段定义；
+3. 保存时后端按 `registrationProblemsOf()` 校验编码、表名、列名、主键与权限点，
+   不合法直接 400。
 
-三个设计要点，都是被真实缺陷逼出来的：
-
-1. **清单与草案共用一份判据。** `/tables` 的 `registrable` **就是**草案里有没有 `error`（连 `reason`
-   都是那条 error 的原文）。曾经 `/tables` 自己写了一句 `schema.primaryKey !== undefined`，
-   于是 `iot_scada_state` 在清单里说「能」，点进去的草案提交必然 400。
-2. **草案只给「起点」，不给业务决定。** `menu` / 搜索列故意留空；但
-   「哪一列不填就会失败」会写成 `rules:[{required:true}]` —— 否则用户在表单上分不出必填与可空。
-   `permissions` 例外：它给的是 `<code>:<动作>` 四条**占位**，不是空串 —— 空串在
-   `allowed()` 里恒假（连超管都不放行），照草案登记会得到一张谁也访问不了的表。
-   占位不像「随便猜一个业务权限」那样有害：权限点要经角色配置才落到人身上，
-   而「改了编码要跟着改前缀」这一条由 `renameCode()` 兜住。
-3. **撤销必须是一等能力。** `code` 是全局键，占住了就没有界面上的办法让出来。验收一条能力时
-   先问「怎么撤销」。
-
-`submitBlockerOf` / `definitionOf` / `codeProblemOf` 住在 `frontend/registration-controller.mjs`
-（纯 `.mjs`，可被 `node --test` 直测）；页面只负责画。缩进与错误文案的判据都在控制器里，
-所以「页面上显示的定义」与「真提交的定义」是**同一个函数**的输出，不可能分叉。
-
+后端仍保留 `GET /runtime-crud/tables` 与 `GET /runtime-crud/registration/draft`
+两条只读辅助端点（表清单与草案生成），但不再有独立页面调用它们。
 ## 元数据与接口契约
 
 固定前缀 `/runtime-crud`（`controller.mjs` 的 `endpoint(code, action)`，`code` 走 `encodeURIComponent`）：
@@ -97,7 +79,7 @@ installRuntimeCrud(app)
   `pick` 是「只看这一行」的临时视图。前两份进 `page` 与 `create`，`pick` **只**进 `page`
   —— 带进 `create` 会让新行被钉上别人的主键。
 
-资源列表返回的 `menu` 会被宿主登录装配遍历成侧边菜单，菜单页仍复用本包的 `RuntimeData`。
+资源列表返回的 `menu` 会被宿主登录装配遍历成侧边菜单，菜单页统一由本包的 `RuntimeResourcePage` 渲染（组件 `resource/index`）。
 `menu.parentPath` 缺省（或空串）= 侧栏顶层；路径上没有对应目录时宿主会按路径**逐段**补占位目录并在控制台
 告警，所以「挂到 `/ops/monitor`」不会因为 `/ops` 还没建就整支消失。
 其中 `runtime_resource` 是内置的“元数据管理”资源，编辑它的 `definition` 就能注册新资源；保存时
@@ -119,13 +101,26 @@ installRuntimeCrud(app)
 编辑弹窗分三个页签，页签头固定在内容上方：
 
 1. **基础信息**：资源编码（锁定，必须与登记编码一致）、表名、页面标题、主键、租户列；菜单
-   （名称 / 路由 / 上级目录 `parentPath` / 图标 / 排序 / 显示）与四个权限点。
-2. **字段定义**：页签标题带当前字段数；表格一行一列，直接编辑 `prop` / 显示名称 / 渲染类型 /
-   数据库列 / 存储类型 / 必填 / 可查询 / 列表显示，支持上下移与删除；选中行后在下方编辑必填提示、
-   查询方式、宽度、栅格、新增/编辑时显示，以及该列的完整 JSON（`dicData` / `children` / `format`
-   等低频键都在这里）。切走再切回会恢复选中行。
+   （名称 / 路由 / 上级目录 `parentPath` / 图标 / 排序 / 显示）与四个权限点的**勾选框**
+   （查看 / 新增 / 修改 / 删除）。勾上 = 提供该操作，缺省写入 `<资源编码>:<操作>`；取消 = 写空串
+   （空串在后端 `allowed()` 里就是「不提供」，连超管也不放行）。登记里已有的权限点原样显示、
+   原样保留 —— 例如 `system_login_log` 的读权限是路由权限 `GET:/system/login-log/**`，勾选框
+   不能把它改写成拼出来的缺省值；需要自定义权限点时到「高级 JSON」页签改 `permissions`。
+2. **字段定义**：表格里直接改显示名称，勾选必填、可查询、显示，可上下移动或确认删除。
+   「详情」和「添加字段」打开 `frontend/FieldDialog.vue`，在独立副本上编辑显示与校验、数据映射，
+   或切换到字段 JSON 修改 `dicData` / `children` / `format` 等。应用时校验并写回，取消丢弃副本。
 3. **高级 JSON**：原文兜底；语法错误只提示、不写回表单，只有合法 JSON 对象才替换表单内容。
    切到该页签时用当前表单内容覆盖原文（「用表单内容覆盖」按钮）。查看态不显示该页签。
+
+**通过全局页面助手填写**：有编辑权限时，在运行时页面点顶栏「页面助手」，或在编辑器点「AI 辅助填写」
+打开同一个会话。例如：「把 userName 显示为登录账号，loginTime 显示为登录时间并允许查询」。
+新增登记时可直接描述资源编码、真实表名、主键、字段映射、菜单与权限。登记行按新增或修改权限启用。
+`MetaTable` 标准页默认关闭页面元数据入口，显式传 `metadata-editable` 后仍需服务端授权。
+
+`fill_metadata` 按 `prop` 合并并校验，只回填未保存草稿；可撤销最近一次填写，继续手改后撤销入口失效。
+列表记录、字典内容、原始权限串和高级配置不进入工具上下文。助手没有保存或修改请求地址的工具。
+组件用例：仓库根 `bun run --cwd ui test:catalog test/metadata-page-agent.test.ts`（jsdom、模拟模型响应）。
+本次未附字段弹窗与助手截图：真实浏览器验收限定在 okm182 TeamCity，当前环境没有该验收会话与模型凭据。
 
 保存前检查（`frontend/metadata-editor.mjs` 的 `definitionProblems()`）与后端
 `registrationProblemsOf()` 的 error 级判据对齐：编码 / 表名 / 字段 prop 与列名、主键存在与类型、

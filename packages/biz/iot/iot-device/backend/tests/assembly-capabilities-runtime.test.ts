@@ -20,7 +20,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { DbConnection, DbQueryResult } from '@zjarlin/tgm-ext/contract'
+import { DriverHostPortImpl } from '@zjarlin/iot-driver-ui/backend'
 import { AssemblyRoutes } from '../controller/assembly-controller.ts'
+import { callRoute } from './support/route-call.ts'
+import { rawSqlOf } from './support/sqlite-raw-db.ts'
 
 const PROTOCOL = 'contract-assembly-line'
 const DRIVER_KEY = `plc4x:${PROTOCOL}`
@@ -110,7 +113,12 @@ async function harness(): Promise<Harness> {
   const routes = new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
     null as never, null as never, null as never,
-    { connection: () => connection as DbConnection },
+    // 装配能力目录走驱动域的宿主端口（只读 `iot_driver_source` 的声明快照）。
+    // 旧夹具把裸 connection 当端口传进来，`visibleDrivers()` 根本不存在。
+    new DriverHostPortImpl({
+      connection: () => connection as DbConnection,
+      client: () => ({ rawSql: rawSqlOf(database) }),
+    } as never),
   )
   return { routes, database }
 }
@@ -126,11 +134,8 @@ function setEnabled(database: Database, enabled: boolean): void {
 
 async function capabilitiesOf(routes: AssemblyRoutes): Promise<readonly unknown[]> {
   const path = '/iot/device/assembly/capabilities'
-  const request = new Request(`http://localhost/admin-api${path}`)
-  const response = await routes.deviceHttpPlugin.handle({
-    request,
+  const response = await callRoute(routes.deviceHttpPlugin, {
     path,
-    query: new URL(request.url).searchParams,
     context: reader(),
   })
   return (response as { drivers: readonly unknown[] }).drivers

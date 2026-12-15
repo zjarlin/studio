@@ -26,9 +26,9 @@
   },
   "peerDependencies": {
     "@zjarlin/http": "workspace:*",
-    "@deepseek-ai/cordis": "^4.1.0",
-    "vue": "^3.5.0",
-    "element-plus": "^2.9.0",
+    "@deepseek-ai/cordis": "catalog:peer",
+    "vue": "catalog:peer",
+    "element-plus": "catalog:peer",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
@@ -52,8 +52,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "typescript": "6.0.3",
-    "vue-tsc": "3.4.0"
+    "@types/bun": "catalog:",
+    "typescript": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }

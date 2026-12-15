@@ -1,12 +1,13 @@
 // 功能包的最小模板： 每种「半边组合」只有一种合法形状。
 //
-// 为什么要有模板而不是继续复制粘贴：本仓此刻有 84 份 `package.json`、951 条依赖声明
-// （169 个包名 / 192 种 `name@spec` 写法 / 492 条 `workspace:*`）。同一件事（「我要 vue」）
-// 有 `^3.5.0` / `3.5.12` / `3.5.44` 三种写法同时存在，谁对谁错只能靠比对锁文件。
-// 模板把「最小可用功能」定成一组**确定的**字段，新包不再做选择。
+// 为什么要有模板而不是继续复制粘贴：本仓此刻有 101 份 `package.json`、1205 条依赖声明
+// （204 个包名 / 232 种 `name@spec` 写法 / 709 条 `workspace:*`）。迁移前同一件事
+// （「我要 vue」）有 `^3.5.0` / `3.5.12` / `3.5.44` 三种写法同时存在，谁对谁错只能靠
+// 比对锁文件；现在版本收进根 catalog，模板继续只写 `catalog:`。模板把「最小可用功能」
+// 定成一组**确定的**字段，新包不再做选择。
 //
 // 「最小」的口径：**模板渲染出来的文件真的 import 了什么**，而不是「本仓最常见的几个」。
-// 两者在本仓会给出不同答案（`@zjarlin/ui-foundation` 被 54% 的 UI 包声明，但模板一行都没
+// 两者在本仓会给出不同答案（`@zjarlin/ui-foundation` 被 49% 的 UI 包声明，但模板一行都没
 // import 它），而「因为大家都这么写」正是这次要消灭的东西。频率只用来选**边界的形状**
 // （peer 还是 dependencies、要不要 devDependencies），不直接充当清单内容。
 // 数字现算：`node studio/scripts/new-package/frequency.mjs`；`tests/index.test.mjs` 用
@@ -40,7 +41,7 @@ const DIRS = {
  *   * `@zjarlin/http` — `shared/api.ts` 的 `HOST_REQUEST_CLIENT` / `RequestClient`；
  *   * `@zjarlin/cordis-ext` — `shared/api.ts` 的 `@Single` / `@inject`（后端半边也用它）。
  *
- * 这里刻意**没有** `@zjarlin/ui-foundation`（本仓 31/57 的 UI 半边都在用它）：模板一行都
+ * 这里刻意**没有** `@zjarlin/ui-foundation`（本仓 32/65 的 UI 半边都在用它）：模板一行都
  * 没 import，加上就是「因为大家都这么写」。需要 `PageResult` / 分页类型时再补一行 peer。
  */
 const UI_PEERS = ['vue', 'element-plus', '@zjarlin/http', '@zjarlin/cordis-ext', '@zjarlin/ui-kit']
@@ -391,7 +392,7 @@ function config({ flags, types, include, exclude }) {
 
 /**
  * 包清单。字段顺序固定（diff 可读），`catalog:` 指向根 `package.json` 的 catalog ——
- * 版本只有一处真源，改版本是改一行 catalog，不是搜 84 个清单。
+ * 版本只有一处真源，改版本是改一行 catalog，不是搜 101 个清单。
  */
 function manifest(kind, { name, description, title }) {
   const isUI = kind === 'ui' || kind === 'ui-backend'
@@ -410,7 +411,7 @@ function manifest(kind, { name, description, title }) {
 
   // 为什么 UI 半边用 `vue-tsc` 而不是 `tsc`：模板生成的 `index.vue` 里只有 `v-meta` 与
   // `<el-*>`，`tsc` 根本不读 `.vue`（不认识的扩展名直接跳过），于是「页面写错」在包内
-  // 永远是绿的 —— 本仓现有 38 个 UI 包里有 19 个连 tsconfig 都没有，页面只能等宿主
+  // 永远是绿的 —— 本仓不少 UI 包连 tsconfig 都没有，页面只能等宿主
   // `vue-tsc` 才发现。多一条 devDependency 换「新包一落地就自检」，值得。
   // `ui-backend` 两段：后端 program（`tsconfig.json`）用 `tsc`，前端 program（`tsconfig.ui.json`）用 `vue-tsc`。
   const scripts = {
@@ -425,8 +426,8 @@ function manifest(kind, { name, description, title }) {
   // 内包一律 `workspace:*`，外部包一律 `catalog:` —— 这两条**不是风格**：
   //   * `scripts/feature-package-check/boundaries.mjs` 对 `@zjarlin/*` 的 peer 断言
   //     `version === 'workspace:*'`，写 `catalog:` 直接判红（副本里实测过：78 条）。
-  //   * 外部包的版本只有 catalog 一处真源；写死 `^3.5.0` 正是本仓现有 9 个包名
-  //     出现多种写法的成因（`vue` 同时有 `^3.5.0` 与 `3.5.44`）。
+  //   * 外部包的版本只有 catalog 一处真源；写死 `^3.5.0` 正是迁移前多个包名
+  //     出现多种写法的成因（`vue` 曾同时有 `^3.5.0` 与 `3.5.44`）。
   // 「最小」= 模板文件**真的 import 了**的那些，一条不多。判据不是「常见」，是本文件的
   // import 表：`tests/index.test.mjs` 有一条用例扫渲染结果的 `import … from '<裸包名>'`，
   // 与清单逐字比对（工具链依赖 `typescript` / `vue-tsc` / `@types/bun` 单列白名单）。

@@ -23,13 +23,25 @@ import {
 
 const codes = (nodes) => nodes.map((node) => node.id)
 
-test('空树四个根都有 folders 与 placement', () => {
+test('目录只保留画面、图元和接口三个根', () => {
   const tree = emptyExplorerTree()
+  assert.deepEqual(EXPLORER_ROOTS, ['views', 'symbols', 'apis'])
   assert.deepEqual(Object.keys(tree.folders).sort(), [...EXPLORER_ROOTS].sort())
   for (const root of EXPLORER_ROOTS) {
     assert.deepEqual(tree.folders[root], [])
     assert.deepEqual(tree.placement[root], {})
   }
+})
+
+test('旧布局忽略只读模型根，保留原有图元目录和归属', () => {
+  const { tree, folder } = createFolder(emptyExplorerTree(), 'symbols', { id: 'f_pump', name: '泵' })
+  const original = placeItem(tree, 'symbols', 'pump', folder.id)
+  const legacy = {
+    ...original,
+    folders: { ...original.folders, models: [] },
+    placement: { ...original.placement, models: {} }
+  }
+  assert.deepEqual(normalizeExplorerTree(legacy), original)
 })
 
 test('目录名收敛空白并截到 40 字', () => {

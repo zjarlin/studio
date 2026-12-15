@@ -1,5 +1,5 @@
 <template>
-  <div :class="getClass" :style="getWrapperStyle">
+  <div class="relative" :class="getClass" :style="getWrapperStyle">
     <!--
       2.x 的入口元素仍然是 `<img>`（或 canvas），Cropper 构造时在它旁边插入
       `<cropper-canvas>` 这一整块 Web Components，并把这个 `<img>` 设为 `display:none`。
@@ -11,9 +11,10 @@
       `element.parentElement` 或其祖先链上的同一个节点，否则 `insertBefore` 会抛
       NotFoundError（node 不是该节点的子节点）。所以舞台必须包住 `<img>`，不能做兄弟。
     -->
-    <div ref="stageElRef" class="ui-cropper-image-stage">
+    <div ref="stageElRef" class="ui-cropper-image-stage absolute inset-0 overflow-hidden">
       <img
         ref="imgElRef"
+        class="hidden"
         :alt="alt"
         :crossorigin="crossorigin"
         :src="src"
@@ -280,24 +281,3 @@ function blobToDataURL(blob: Blob): Promise<string> {
   })
 }
 </script>
-<style lang="scss">
-$prefix-cls: ui-cropper-image;
-
-.#{$prefix-cls} {
-  position: relative;
-
-  // `<img>` 只是 cropperjs 的取图源：2.x 构造时会把它的 `src` 抄给 `<cropper-image>`
-  // 并把自身设为 `display:none`。这里用样式兜底，避免别的样式把它又显示出来。
-  &-stage > img {
-    display: none;
-  }
-
-  // `<img>` 被 cropper 设为 display:none，容器高度由外层 style 给；
-  // 裁剪层绝对定位铺满，避免 Web Components 撑开容器导致布局跳动。
-  &-stage {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-  }
-}
-</style>

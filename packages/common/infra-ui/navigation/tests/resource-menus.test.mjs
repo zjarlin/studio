@@ -28,10 +28,10 @@ const baseMenus = () => [
     id: 3,
     parentId: 2,
     type: 2,
-    path: 'data',
-    name: '数据管理',
-    component: 'data/index',
-    componentName: 'RuntimeData'
+    path: 'file',
+    name: '文件管理',
+    component: 'infra/file/index',
+    componentName: 'InfraFile'
   }
 ]
 
@@ -60,7 +60,8 @@ test('挂到已有目录：parentId 是真实目录 id，path 拼成 /infra/<cod
   assert.equal(created.path, 'maintenance-plan')
   assert.equal(created.name, '保养计划')
   assert.equal(created.runtimeResource, 'iot_maintenance_plan')
-  assert.equal(created.component, 'data/index')
+  assert.equal(created.componentName, 'RuntimeResourcePage')
+  assert.equal(created.component, 'resource/index')
   // 侧栏最终 URL 由 `catalog.mjs` 逐级拼：`/infra` + `maintenance-plan`
   assert.equal(indexDirectoryPaths(menus).has('/infra'), true)
 })
@@ -104,8 +105,8 @@ test('目录不存在时按路径补占位目录，路径由登记决定而不�
 
 test('路径与已有菜单撞名时改写成 resource-<code>，并告警', () => {
   const { menus, warnings } = runtimeResourceMenusOf(baseMenus(), [
-    // `data` 已经是 `/infra` 下的静态页面
-    resource('iot_data', { name: '数据', path: 'data', parentPath: '/infra' })
+    // `file` 已经是 `/infra` 下的静态页面
+    resource('iot_data', { name: '数据', path: 'file', parentPath: '/infra' })
   ])
   const created = menus.at(-1)
   assert.equal(created.path, 'resource-iot_data')

@@ -178,7 +178,13 @@ describe('隧道 Eden 契约', () => {
     const app = createTunnelApiApp(service)
     const anonymous = await app.handle(new Request('http://localhost/tunnel/overview'))
     expect(anonymous.status).toBe(401)
-    expect(await anonymous.text()).toBe('未登录或令牌已失效')
+    // 官方 Elysia 传输把平台错误写成 JSON 信封（`message` / `msg` / `kind`）；
+    // 401 的判据是状态码 + 同一句文案 + `authentication`，不是纯文本。
+    expect(await anonymous.json()).toMatchObject({
+      message: '未登录或令牌已失效',
+      msg: '未登录或令牌已失效',
+      kind: 'authentication',
+    })
 
     const authed = await app.handle(request('/tunnel/overview'))
     expect(authed.status).toBe(200)

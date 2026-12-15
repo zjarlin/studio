@@ -17,7 +17,7 @@ const props = withDefaults(
 
 <template>
   <div
-    class="card-matrix"
+    class="card-matrix grid min-w-0 auto-rows-min content-start-any gap-[var(--card-matrix-gap)] grid-cols-[repeat(auto-fill,minmax(min(var(--card-matrix-min-column-width),100%),1fr))]"
     :style="{
       '--card-matrix-min-column-width': props.minColumnWidth,
       '--card-matrix-gap': props.gap,
@@ -26,27 +26,9 @@ const props = withDefaults(
     <div
       v-for="(item, index) in props.items"
       :key="props.keyOf?.(item, index) ?? index"
-      class="card-matrix-item"
+      class="card-matrix-item min-w-0"
     >
       <slot :item="item" :index="index" />
     </div>
   </div>
 </template>
-
-<style scoped>
-.card-matrix {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(var(--card-matrix-min-column-width), 100%), 1fr)
-  );
-  grid-auto-rows: min-content;
-  align-content: start;
-  gap: var(--card-matrix-gap);
-  min-width: 0;
-}
-
-.card-matrix-item {
-  min-width: 0;
-}
-</style>

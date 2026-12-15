@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type RouteSpec } from '@zjarlin/platform-http/backend'
 import {
   authHttpPlugin,
   captchaHttpPlugin,
@@ -95,9 +95,9 @@ const REGISTRATION: RegistrationApi = {
 function allRoutes(): readonly RouteSpec[] {
   const service = auth()
   return [
-    ...authHttpPlugin(service, SMS).routes,
-    ...profileHttpPlugin(service).routes,
-    ...captchaHttpPlugin().routes,
+    ...routeSpecsOf(authHttpPlugin(service, SMS)),
+    ...routeSpecsOf(profileHttpPlugin(service)),
+    ...routeSpecsOf(captchaHttpPlugin()),
   ]
 }
 
@@ -105,9 +105,9 @@ function allRoutes(): readonly RouteSpec[] {
 function allRoutesWithRegistration(): readonly RouteSpec[] {
   const service = auth()
   return [
-    ...authHttpPlugin(service, SMS, REGISTRATION).routes,
-    ...profileHttpPlugin(service).routes,
-    ...captchaHttpPlugin().routes,
+    ...routeSpecsOf(authHttpPlugin(service, SMS, REGISTRATION)),
+    ...routeSpecsOf(profileHttpPlugin(service)),
+    ...routeSpecsOf(captchaHttpPlugin()),
   ]
 }
 
@@ -174,7 +174,7 @@ describe('认证包的接口文档元数据', () => {
   })
 
   test('profile 三条的分栏不是「个人中心」也不是「用户」：它属于认证包', () => {
-    const tags = profileHttpPlugin(auth()).routes.map((route) => route.tags)
+    const tags = routeSpecsOf(profileHttpPlugin(auth())).map((route) => route.tags)
 
     // `/system/user/profile` 这个前缀与 `system-user` 包的 `/system/user` 长得很像，
     // 而它们属于两个不同的包、两个不同的 Controller。按前缀分栏会让改密码的人

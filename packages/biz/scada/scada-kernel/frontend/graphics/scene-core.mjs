@@ -117,6 +117,29 @@ export function sceneBackground(value) {
     return value.toLowerCase()
 }
 
+/**
+ * 画面底图：CAD 转出来的整图 SVG（或位图）以 data URL 形式铺在画布最下层。
+ *
+ * 只接受 `data:image/{svg+xml|png|jpeg|webp};base64,`：
+ * - 拒绝外链 —— 底图会随画面一起入库，外链在离线现场会变成空白；
+ * - 拒绝 `jpeg` 之外的 `jpg` 拼写差异由 MIME 统一；
+ * - 上限 16 MiB 字符串（约 12 MiB 原始字节）。一张十万元素的 CAD 图渲成 SVG
+ *   通常 1–6 MiB，再大的图应该先在 CAD 里裁剪，而不是把库撑爆。
+ */
+const SCENE_BACKGROUND_IMAGE = /^data:image\/(?:svg\+xml|png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/
+export const MAX_BACKGROUND_IMAGE_CHARS = 16 * 1024 * 1024
+
+export function sceneBackgroundImage(value) {
+    if (value === undefined) return undefined
+    if (typeof value !== 'string' || value.length === 0 || value.length > MAX_BACKGROUND_IMAGE_CHARS) {
+        throw new DrawingError('invalidBackgroundImage')
+    }
+    if (!SCENE_BACKGROUND_IMAGE.test(value)) {
+        throw new DrawingError('invalidBackgroundImage')
+    }
+    return value
+}
+
 // 接口取值的字段路径：只接受 a.b[0].c 这种点/下标访问，不执行任何表达式。
 // `$` 单独出现表示整个响应体（设备点位接口返回裸标量 777 / true），其余 `$name` 仍是普通键。
 // 因此 `$` 由 parseValuePath 单独识别，不会与普通键冲突。
@@ -632,6 +655,9 @@ export function validateScene(value, catalog = [], options = {}) {
         ...(value.background !== undefined
             ? { background: sceneBackground(value.background) }
             : {}),
+        ...(value.backgroundImage !== undefined
+            ? { backgroundImage: sceneBackgroundImage(value.backgroundImage) }
+            : {}),
         shapes,
         nodes: value.nodes.map(
             ({
@@ -1002,7 +1028,10 @@ export function exportSceneSvg(input, catalog = [], options = {}) {
     // `local` 是组合图元的内嵌渲染：底色由外层画面决定，子场景不铺底。
     const background = options.local
         ? ''
-        : `<rect width="100%" height="100%" fill="${scene.background ?? '#0f1b28'}"/>`
+        : `<rect width="100%" height="100%" fill="${scene.background ?? '#0f1b28'}"/>` +
+          (scene.backgroundImage === undefined
+              ? ''
+              : `<image href="${scene.backgroundImage}" x="0" y="0" width="${scene.width}" height="${scene.height}" preserveAspectRatio="none"/>`)
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">${background}${lines}${shapes}${nodes}</svg>`
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { AreaController, type AreaApi, type AreaNode } from '../backend/index.ts'
 
 /**
@@ -33,7 +34,7 @@ function stubArea(): AreaApi {
 
 describe('/system/area 的接口文档元数据', () => {
   test('五条端点各有独立的中文标题，分栏恒为「地区」', () => {
-    const routes = new AreaController(stubArea()).routeApp.routes
+    const routes = routeSpecsOf(new AreaController(stubArea()).routeApp)
 
     expect(routes).toHaveLength(5)
     for (const route of routes) {
@@ -46,7 +47,7 @@ describe('/system/area 的接口文档元数据', () => {
   })
 
   test('标题是「动作 + 地区」，不含路径字面量（tree / move / get-by-ip）', () => {
-    const summaries = new AreaController(stubArea()).routeApp.routes
+    const summaries = routeSpecsOf(new AreaController(stubArea()).routeApp)
       .map((route) => route.summary ?? '')
 
     // 直接拼路径末段会得到「查询 tree」「按 get-by-ip 反查」——那是路径改了之后

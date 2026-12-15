@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
-import { ApiController, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { ApiController, routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { SIMPLE_LIST_ALIASES } from '@zjarlin/system-api/backend'
 import {
   AssetRoutes,
@@ -111,7 +111,7 @@ async function harness(): Promise<{ readonly root: Context; readonly routes: Ass
 }
 
 /** 四条链按基址索引，断言里按 `ROUTE_KEYS` 顺序读。 */
-function routeAppsOf(routes: AssetRoutes): Readonly<Record<string, HttpPlugin>> {
+function routeAppsOf(routes: AssetRoutes): Readonly<Record<string, AnyElysia>> {
   return {
     '/iot/product': routes.productHttpPlugin,
     '/iot/device': routes.deviceHttpPlugin,
@@ -119,6 +119,9 @@ function routeAppsOf(routes: AssetRoutes): Readonly<Record<string, HttpPlugin>> 
     '/iot/device-category': routes.deviceCategoryHttpPlugin,
   }
 }
+
+/** 官方 Elysia 实例的路由表由 `app.routes` 推导，文档字段在 `hooks.detail`。 */
+const specsOf = (app: AnyElysia) => routeSpecsOf(app)
 
 /** 分栏名；四组共用，写成一个常量而不是四处字面量。 */
 const ASSET_TAG = '物联网资产'
@@ -128,7 +131,7 @@ describe('四组端点的文档元数据', () => {
     const { routes } = await harness()
     const apps = routeAppsOf(routes)
 
-    const counts = ROUTE_KEYS.map((key) => apps[key]!.routes.length)
+    const counts = ROUTE_KEYS.map((key) => specsOf(apps[key]!).length)
     expect(counts).toEqual(ROUTE_KEYS.map((key) => ROUTE_COUNTS[key]))
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(86)
   })
@@ -140,7 +143,7 @@ describe('四组端点的文档元数据', () => {
     const missing: string[] = []
     const leaking: string[] = []
     for (const key of ROUTE_KEYS) {
-      for (const route of apps[key]!.routes) {
+      for (const route of specsOf(apps[key]!)) {
         const id = `${route.method} ${route.path}`
         // `summary` 在没声明时**根本不出现**（`routesOf()` 只在有值时写键），
         // 所以这里判的是 `undefined`，不是空串兜底。
@@ -159,7 +162,7 @@ describe('四组端点的文档元数据', () => {
 
     const wrong: string[] = []
     for (const key of ROUTE_KEYS) {
-      for (const route of apps[key]!.routes) {
+      for (const route of specsOf(apps[key]!)) {
         if (JSON.stringify(route.tags) !== JSON.stringify([ASSET_TAG])) {
           wrong.push(`${route.method} ${route.path} → ${JSON.stringify(route.tags)}`)
         }
@@ -180,7 +183,7 @@ describe('四组端点的文档元数据', () => {
      * 覆盖前一条 —— 于是「POST 的标题是条件查询」这条断言永远看不到真值。
      */
     const summariesOf = (key: (typeof ROUTE_KEYS)[number]): Map<string, string> =>
-      new Map(apps[key]!.routes.map((route) => [
+      new Map(specsOf(apps[key]!).map((route) => [
         `${route.method} ${route.path.slice(key.length)}`,
         route.summary ?? '',
       ]))
@@ -227,7 +230,7 @@ describe('四组端点的文档元数据', () => {
     const { routes } = await harness()
     const apps = routeAppsOf(routes)
 
-    const device = new Map(apps['/iot/device']!.routes.map((route) => [
+    const device = new Map(specsOf(apps['/iot/device']!).map((route) => [
       `${route.method} ${route.path}`,
       route.summary ?? '',
     ]))
@@ -255,7 +258,7 @@ describe('四组端点的文档元数据', () => {
     // 产品链多一条会让匿名探测从 404 变成 401，等于对外泄露不存在的端点。
     const deviceOnlyPaths = ['/nodeType', '/recent-addresses', '/topology', '/treeWithDevice', '/topology-node', '/fast-node']
     for (const key of ['/iot/product', '/iot/product-category', '/iot/device-category'] as const) {
-      const paths = apps[key]!.routes.map((route) => route.path)
+      const paths = specsOf(apps[key]!).map((route) => route.path)
       expect({
         key,
         leaked: deviceOnlyPaths.filter((suffix) => paths.some((path) => path.endsWith(suffix))),
@@ -268,7 +271,7 @@ describe('四组端点的文档元数据', () => {
     const apps = routeAppsOf(routes)
 
     for (const [key, displayName] of [['/iot/product', '产品'], ['/iot/device', '设备']] as const) {
-      const byPath = new Map(apps[key]!.routes.map((route) => [route.path, route]))
+      const byPath = new Map(specsOf(apps[key]!).map((route) => [route.path, route]))
       expect({
         export: byPath.get(`${key}/export-excel`)?.rawResponse,
         template: byPath.get(`${key}/get-import-template`)?.rawResponse,
@@ -288,7 +291,7 @@ describe('四组端点的文档元数据', () => {
 
     // 两个分类的契约里 `excel` 是 `null`：多出这三条会让匿名探测从 404 变成 401。
     for (const key of ['/iot/product-category', '/iot/device-category'] as const) {
-      expect(apps[key]!.routes.filter((route) => /excel|import/.test(route.path))).toEqual([])
+      expect(specsOf(apps[key]!).filter((route) => /excel|import/.test(route.path))).toEqual([])
     }
   })
 

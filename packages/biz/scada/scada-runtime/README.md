@@ -12,7 +12,7 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `frontend/project-assets/ProjectDrawing.vue` | **运行态画面**：包 `IndustrialLibrary` 为 `mode: 'run'`，注入读数、运行事件、数据绑定、表单仓库与三维场景；事件动作的资产引用候选（`screens` / `flows` / `scripts`）也从这里按 kind 交给编辑器 |
+| `frontend/project-assets/ProjectDrawing.vue` | **画面宿主**：2D 运行时为 `IndustrialLibrary` 注入读数、运行事件、数据绑定和表单仓库。`sceneView=3d` 时保留隐藏的 2D 编辑器，不启动其运行动作与轮询；编辑使用受控 `IndustrialWorkbench`，运行使用只读 `IndustrialViewport`，共用 `industrialScene`。事件动作的资产引用候选（`screens` / `flows` / `scripts`）也从这里按 kind 交给编辑器 |
 | `frontend/project-assets/DrawingBindingDialog.vue` `DrawingPointBinding.vue` `DrawingApiBinding.vue` `ResourceBindingEditor.vue` | 数据绑定三入口：设备点位 / 租户变量 / 接口资产 |
 | `frontend/project-assets/ProjectResources.vue` | 变量与函数资产表（`kind: 'VARIABLE' | 'FUNCTION'`），含取数与保存；标识只读回显 |
 | `frontend/project-assets/asset-key.mjs` | 变量/函数标识派生：`assetCodeFromName`（名称 → 拼音，上限 80）+ `sharedAssetCodes`（画面之外共用一个撞名命名空间） |
@@ -167,6 +167,13 @@ node --test studio/packages/biz/scada-runtime/tests/component-events.test.mjs
 | 发布页与页面符号 | `cd ui && bun run verify:page-catalog`、`bun run test:page-symbol-assets:browser` |
 | 首页快照 | `cd ui && bun run verify:home-overview-symbol && bun run verify:home-overview-menu` |
 | 数据绑定 | `cd ui && bun run test:data-binding && bun run verify:data-binding` |
+
+### 画布运行视图
+
+2026-12-14 在 182 TeamCity 主机的隔离目录，用 Bun 1.4.5、Node 22.23.3 和 Chromium 执行
+`CHROMIUM_PATH=/usr/bin/chromium bun run --cwd ui test:canvas-scene-view:browser`，退出码 0，11/11 通过。
+使用真实画布组件和夹具存储，验证运行前保存、3D 视口像素和相机拖动、刷新、退出以及 2D 运行。
+[桌面视口](docs/4-runtime.png) · [手机尺寸视口](docs/5-runtime-mobile.png)
 
 ### 验收脚本要装 DI 容器
 

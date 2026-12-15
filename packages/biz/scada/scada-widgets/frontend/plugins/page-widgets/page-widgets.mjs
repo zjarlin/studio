@@ -1019,6 +1019,20 @@ export function filterActionsByPermission(actions, check) {
   })
 }
 
+/** 画布「按钮」图元的 Element Plus 类型白名单（含空串＝默认按钮）。 */
+export const ACTION_BUTTON_TYPES = ['', 'default', 'primary', 'success', 'warning', 'danger', 'info']
+
+/**
+ * 解析按钮图元的 `ElButton` 类型：已存的画面配置里不会有这一项（它是在
+ * 「按钮必须是真 `el-button`」之后才有的配置），缺失时回落 `primary`，
+ * 与 CRUD 布局内置的「新增」一致；白名单外的脏值同样回落，不把任意字符串
+ * 当成类型传给 Element Plus。
+ */
+export function resolveActionButtonType(config = {}) {
+  const value = String(config?.buttonType ?? 'primary')
+  return ACTION_BUTTON_TYPES.includes(value) ? value : 'primary'
+}
+
 /** 单个权限码（可能是逗号/空格分隔的一串）是否放行；`check` 缺席时一律放行。 */
 export function allowsPermission(permission, check) {
   const codes = String(permission ?? '')

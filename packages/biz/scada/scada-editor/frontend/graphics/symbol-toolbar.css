@@ -43,7 +43,9 @@
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  align-content: center;
+  /* 内容超过两行时必须是 flex-start：center 会把溢出的一半推到滚动容器的负方向，
+   * 那部分永远滚不到（实测第 1 行的离心泵 bbox.y=-253，点不到也看不见）。 */
+  align-content: flex-start;
   align-items: center;
   gap: 4px;
   overflow-x: hidden;

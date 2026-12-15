@@ -1072,7 +1072,10 @@ function rowRulePlanIdOf(row: DeviceRow): string | null {
 }
 
 function isSession(value: Db | OrmSession): value is OrmSession {
-  return typeof (value as OrmSession).query === 'function'
+  // `Db` 自己也有 `query()`（裸 SQL 通道），所以不能拿它当会话判据 ——
+  // 那会把「直接读」误送进 `selectsIn()`，随后在 `session.sql.rawSql` 上炸掉。
+  // 会话独有的形状是 `sql.rawSql`。
+  return typeof (value as OrmSession).sql?.rawSql === 'function'
 }
 
 function treeGraphOf(

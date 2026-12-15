@@ -12,7 +12,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `frontend/graphics/agent/CanvasAgentTools.vue` | 唯一对外组件：输入框/对话、CAD 导入面板、图层选择、3D 预览、`preview_industrial_scene` 等工具注册 |
+| `frontend/graphics/agent/CanvasAgentTools.vue` | 唯一对外组件：输入框/对话、CAD 导入入口、3D 预览、`preview_industrial_scene` 等工具注册 |
+| `frontend/graphics/agent/CadImportWizard.vue` | CAD 4 步表单：选择文件 / 图幅与图层 / 识别与预览 / 确认导入；含位号映射、AI 复核与底图切换 |
 | `frontend/graphics/agent/messages.ts` | 中英文词条：导入 CAD、转 3D、归档下载、助手提示等 |
 | `frontend/graphics/agent/README.md` | 交互与保存语义的详细说明（3D 场景随画面保存、工具不写服务端等） |
 | `frontend/graphics/agent/AGENTS.md` | 维护者须知：工具边界与不可越权项 |
@@ -21,7 +22,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| props | `scene`（当前 `DrawingScene`）、`catalog`（图元定义）、`selectedId`、`applyDocument(document)`（应用 2D 修改，返回是否成功）、`savedScene?`（已随画面保存的三维场景，用于回填）、`savedMapping?`（已保存的「图元 → 设备族」覆盖项） |
+| props | `scene`（当前 `DrawingScene`）、`catalog`（图元定义）、`selectedId`、`applyDocument(document)`（应用 2D 修改，返回是否成功）、`saveSymbols?(definitions)`（写 `custom_*` 图元到全局图库）、`recognize?(input)`（`cadRecognition` 结构化输出）、`savedScene?`（已随画面保存的三维场景，用于回填）、`savedMapping?`（已保存的「图元 → 设备族」覆盖项） |
 | emits | `scene`（仅在生成/转换时上抛新场景）、`mapping`（只上抛与默认值不同的项） |
 | 依赖的宿主能力 | `usePageAgent`（模型调用、工具分发、会话）、宿主请求通道 |
 
@@ -30,8 +31,12 @@
 
 ## 能力与安全边界
 
-- DWG / DXF → 浏览器 Worker 解码 → 按图层预览 → 应用到现有可编辑图元；应用作为**一次撤销记录**，
-  随后仍走宿主原有保存按钮保存 2D。
+- DWG / DXF → **4 步表单**（文件 → 图幅与图层 → 识别与预览 → 确认导入）。默认把 P&ID 的块、设备与管道
+  转成「图元 + 连线」，识别出的新 `custom_*` 图元可先写进全局图库；应用作为**一次撤销记录**，
+  随后仍走宿主原有保存按钮保存 2D。第 3 步可选「请 AI 复核」，模型固定 `free`，只回填位号→设备族映射。
+- 超过 500 个对象的图纸可「作为底图」：`inspectDxf` 自动识别多张标准图幅并默认选内容最多的一张，
+  `renderCadSvg` 渲染成单张 SVG 写进 `DrawingScene.backgroundImage`；图幅在第 2 步选择。底图不参与选择/拖拽/对象计数，
+  也不占 500 个可编辑对象上限；设备与点位仍由用户在图元库里另放。
 - 画布 → `drawingToIndustrial`（`@scada-3d/graphics/three-bridge/bridge.mjs`）→ 已有工业 DSL 校验器 →
   已有 `IndustrialViewport` / Three.js 编译器。
 - 自然语言 → 同一 PageAgent 的 `preview_industrial_scene` 工具 → 同一 DSL 与预览器；可继续对话修改，
@@ -39,8 +44,8 @@
 - AI 的 2D 命令先验证/预览、人工应用；页面变化、切运行态、请求取消后**不执行迟到工具**；
   画布版本改变后预览不得覆盖新编辑。
 - 工具**从不写服务端**：产生的场景随画面保存才落库；不生成可执行代码、不生成事件绑定。
-- CAD 几何不自动等同设备：必须由用户或 AI 明确指定 shape ID 的 `equipmentOverrides.type`；
-  缺尺寸时用示意尺寸并给警告，不承诺由一张二维图恢复工程精确三维。
+- CAD 几何不自动等同设备：位号/中文名只给出**建议映射**，用户可逐行修正；3D 仍要求明确指定 shape ID 的
+  `equipmentOverrides.type`，缺尺寸时用示意尺寸并给警告，不承诺由一张二维图恢复工程精确三维。
 
 ## 依赖
 

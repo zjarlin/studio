@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { Box, Close, Download, FolderOpened, QuestionFilled, View } from '@element-plus/icons-vue'
 import {
     CONVERSION_OPTIONS_SCHEMA,
     SYMBOL_EQUIPMENT_TYPES,
     drawingToIndustrial,
     type ConversionOptions
 } from '@scada-3d/graphics/three-bridge/bridge.mjs'
-import type { CadImportResult, CadInspection } from '@scada-cad/graphics/cad-import/index.mjs'
+import type { CadInspection } from '@scada-cad/graphics/cad-import/index.mjs'
 import { applyDrawingCommands, exportSceneSvg, type DrawingScene } from '@scada-kernel/graphics/scene.mjs'
 import {
     EQUIPMENT_TYPES,
@@ -17,7 +18,7 @@ import {
 } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { usePageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
-import { ElButton, ElCheckbox, ElCheckboxGroup, ElOption, ElSelect } from 'element-plus'
+import { ElAlert, ElButton, ElOption, ElSelect, ElTooltip } from 'element-plus'
 import {
     computed,
     defineAsyncComponent,
@@ -28,6 +29,7 @@ import {
     watch
 } from 'vue'
 import { useI18n } from 'vue-i18n'
+import CadImportWizard from './CadImportWizard.vue'
 import { words } from './messages'
 
 const props = defineProps<{
@@ -39,6 +41,10 @@ const props = defineProps<{
     savedScene?: IndustrialScene
     /** 已随画面保存的「图元 → 设备族」覆盖项（只含与默认值不同的项）。 */
     savedMapping?: Record<string, string>
+    /** 把 CAD 识别出的新图元写入全局图库；不提供时只能导入已有定义的图纸。 */
+    saveSymbols?: (definitions: SymbolDefinition[]) => Promise<SymbolDefinition[]>
+    /** 调用智能体结构化输出；不提供时分步表单隐藏 AI 复核。 */
+    recognize?: (input: Record<string, unknown>) => Promise<Record<string, unknown>>
 }>()
 const emit = defineEmits<{
     /**
@@ -54,7 +60,7 @@ const t = computed(() => (locale.value.startsWith('en') ? words.en : words.zh))
 const Viewport = defineAsyncComponent(
     () => import('@scada-3d/views/scada/text-to-3d/industrial/IndustrialViewport.vue')
 )
-const input = ref<HTMLInputElement>()
+const cadWizard = ref<InstanceType<typeof CadImportWizard>>()
 const visible = ref(false)
 const error = ref('')
 /**
@@ -104,16 +110,6 @@ function checkedMapping(value: Record<string, string>): Record<string, Equipment
     return result
 }
 
-/**
- * 图层多选的写回：`el-checkbox-group` 交回的就是「当前勾选的名称集合」。
- *
- * 不再写成「按单个名称增删」：那样每个 checkbox 都要自己判断自己是开还是关，
- * 而组件库的多选组已经算好了结果；照抄它会多一份可能与组件库不一致的状态机。
- */
-function setLayers(value: (string | number)[] | string | number | boolean | undefined) {
-    // 多选组只会给数组；其它分支只是为了让签名与组件库的联合类型对上。
-    layers.value = Array.isArray(value) ? [...new Set(value.map(String))] : []
-}
 function setMapping(code: string, value: string | number | boolean | undefined) {
     if (typeof value !== 'string') return
     hint.value = ''
@@ -155,24 +151,20 @@ function reconvert() {
 }
 const viewport = ref<{ exportGlb(): Promise<ArrayBuffer> }>()
 const selected3d = ref('')
-const inspection = shallowRef<CadInspection>()
-const layers = ref<string[]>([])
-const cad = shallowRef<CadImportResult>()
-const readingCad = ref(false)
 const originalCad = shallowRef<File>()
-let pendingOriginal: File | undefined
-let cadRequest: AbortController | undefined
+/**
+ * 最近一次 CAD 导入的来源摘要。只保留原始 DXF 文本与图幅/图层检查结果：
+ * 新的图元组态导入不再生成逐条 DrawingShape 的 sources 映射，页面助手需要的是
+ * 「这张图来自哪张图幅、单位是什么」，不是旧的 shape ID 对照表。
+ */
 const cadArchive = shallowRef<{
     source: string
     filename: string
-    result: CadImportResult
+    inspection: CadInspection
 }>()
-let source = ''
-let filename = ''
 let revision = 0
 let baseRevision = 0
 let requestRevision = 0
-let fileEpoch = 0
 /**
  * 预览是否由「本次会话的 2D 画布」推导而来。
  * 从画面回填的 3D 场景不是推导结果，2D 再改也不该把它标成「已过期」。
@@ -207,13 +199,9 @@ watch(model, (next) => {
     if (next && next !== props.savedScene) emit('scene', next)
 })
 onBeforeUnmount(() => {
-    fileEpoch++
-    cadRequest?.abort()
+    visible.value = false
 })
 onDeactivated(() => {
-    fileEpoch++
-    cadRequest?.abort()
-    readingCad.value = false
     visible.value = false
 })
 const preview = computed(() =>
@@ -263,8 +251,8 @@ usePageAgent({
             shapes: props.scene.shapes?.length ?? 0,
             cad: cadArchive.value
                 ? {
-                    units: cadArchive.value.result.units,
-                    transform: cadArchive.value.result.transform
+                    units: cadArchive.value.inspection.units,
+                    sheet: cadArchive.value.inspection.sheets[0]?.name ?? null
                 }
                 : null,
             // 用户在图元→设备族面板里做过的覆盖：助手改 3D 时必须沿用，不能自己另选一套。
@@ -293,19 +281,13 @@ usePageAgent({
                     })),
                     cad: cadArchive.value
                         ? {
-                            units: cadArchive.value.result.units,
-                            transform: cadArchive.value.result.transform,
-                            sources: Object.fromEntries(
-                                Object.entries(cadArchive.value.result.sources).map(([id, item]) => [
-                                    id,
-                                    {
-                                        entityType: item.entityType,
-                                        layer: item.layer,
-                                        matrix: item.matrix,
-                                        handle: item.handle
-                                    }
-                                ])
-                            )
+                            units: cadArchive.value.inspection.units,
+                            sheets: cadArchive.value.inspection.sheets.map((sheet) => ({
+                                name: sheet.name,
+                                number: sheet.number,
+                                entityCount: sheet.entityCount
+                            })),
+                            layers: cadArchive.value.inspection.layers.map((layer) => layer.name)
                         }
                         : null
                 }
@@ -334,7 +316,6 @@ usePageAgent({
                 const next = applyDrawingCommands(props.scene, commands, props.catalog)
                 begin()
                 proposal.value = next
-                cad.value = undefined
                 model.value = undefined
                 warnings.value = []
                 return result()
@@ -385,76 +366,13 @@ usePageAgent({
         }
     ]
 })
-async function openCad(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0]
-        ; (event.target as HTMLInputElement).value = ''
-    if (!file) return
-    const epoch = ++fileEpoch
-    cadRequest?.abort()
-    const request = new AbortController()
-    cadRequest = request
-    begin()
-    readingCad.value = true
-    inspection.value = undefined
-    proposal.value = undefined
-    model.value = undefined
-    cad.value = undefined
-    warnings.value = []
-    source = ''
-    pendingOriginal = undefined
-    try {
-        const { readCadFile } = await import('@scada-cad/graphics/cad-import/browser.mjs')
-        const read = await readCadFile(file, request.signal)
-        if (epoch !== fileEpoch) return
-        source = read.source
-        filename = read.filename
-        pendingOriginal = file
-        inspection.value = read.inspection
-        layers.value = read.inspection.layers.map((layer) => layer.name)
-        warnings.value = read.inspection.warnings
-    } catch (reason) {
-        if (epoch !== fileEpoch || request.signal.aborted) return
-        error.value = reason instanceof Error ? reason.message : String(reason)
-    } finally {
-        if (epoch === fileEpoch) readingCad.value = false
-    }
-}
-async function previewCad() {
-    const epoch = fileEpoch
-    cadRequest?.abort()
-    const request = new AbortController()
-    cadRequest = request
-    begin()
-    readingCad.value = true
-    proposal.value = undefined
-    cad.value = undefined
-    try {
-        const { previewCadFile } = await import('@scada-cad/graphics/cad-import/browser.mjs')
-        const imported = await previewCadFile(source, [...layers.value], request.signal)
-        if (epoch !== fileEpoch || request.signal.aborted) return
-        cad.value = imported
-        proposal.value = imported.document
-        model.value = undefined
-        warnings.value = [...new Set([...(inspection.value?.warnings ?? []), ...imported.warnings])]
-    } catch (reason) {
-        if (epoch !== fileEpoch || request.signal.aborted) return
-        error.value = reason instanceof Error ? reason.message : String(reason)
-    } finally {
-        if (epoch === fileEpoch && cadRequest === request) readingCad.value = false
-    }
-}
 function apply() {
     if (!proposal.value || revision !== baseRevision) {
         error.value = t.value.stale
         return
     }
     if (props.applyDocument(proposal.value)) {
-        if (cad.value) {
-            cadArchive.value = { source, filename, result: cad.value }
-            originalCad.value = pendingOriginal
-        }
         proposal.value = undefined
-        inspection.value = undefined
         visible.value = false
     }
 }
@@ -469,7 +387,6 @@ function convert() {
         begin()
         model.value = converted.document
         proposal.value = undefined
-        inspection.value = undefined
         warnings.value = converted.warnings
     } catch (reason) {
         error.value = String(reason)
@@ -482,6 +399,22 @@ async function exportGlb() {
     } catch (reason) {
         error.value = String(reason)
     }
+}
+function cadApplied(payload: {
+    file: File
+    source: string
+    filename: string
+    inspection: CadInspection
+    scene: DrawingScene
+}) {
+    originalCad.value = payload.file
+    cadArchive.value = {
+        source: payload.source,
+        filename: payload.filename,
+        inspection: payload.inspection
+    }
+    // 图元组态已经由向导直接写进画布；这里只保留来源归档，不再走旧的逐条 shape 预览。
+    error.value = ''
 }
 function archive() {
     download(
@@ -502,93 +435,78 @@ function archive() {
 
 <template>
     <div class="canvas-agent-actions">
-        <input ref="input" hidden type="file" accept=".dxf,.dwg" @change="openCad" />
-        <ElButton size="small" @click="input?.click()">{{ t.importCad }}</ElButton>
-        <ElButton size="small" type="primary" @click="convert">{{ t.convert }}</ElButton>
-        <ElButton v-if="model || proposal || inspection" size="small" @click="visible = !visible">
+        <ElButton size="small" :icon="FolderOpened" @click="cadWizard?.open()">{{ t.importCad }}</ElButton>
+        <ElButton size="small" :icon="Box" type="primary" @click="convert">{{ t.convert }}</ElButton>
+        <ElButton v-if="model || proposal" size="small" :icon="View" @click="visible = !visible">
             {{ t.preview }}
         </ElButton>
-        <ElButton v-if="cadArchive || model" size="small" @click="archive">
+        <ElButton v-if="cadArchive || model" size="small" :icon="Download" @click="archive">
             {{ t.archive }}
         </ElButton>
-        <ElButton v-if="originalCad" size="small"
+        <ElButton v-if="originalCad" size="small" :icon="Download"
             @click="download(originalCad.name, originalCad, 'application/octet-stream')">
             {{ t.originalCad }}
         </ElButton>
-        <span>{{ t.chatHint }}</span>
+        <ElTooltip :content="t.chatHint" placement="bottom">
+            <ElButton size="small" text circle :icon="QuestionFilled" :aria-label="t.chatHelp" />
+        </ElTooltip>
     </div>
+    <CadImportWizard ref="cadWizard" :scene="scene" :catalog="catalog" :apply-document="applyDocument"
+        :save-symbols="saveSymbols" :recognize="recognize" @applied="cadApplied" />
     <Teleport to="body">
-        <section v-if="visible" class="canvas-agent-preview" role="dialog" :aria-label="t.preview"
+        <section v-if="visible" class="canvas-agent-preview fixed top-[5dvh] right-[3vw] z-[1990] w-[min(960px,94vw)] max-h-[90dvh] flex flex-col box-border overflow-auto bg-surface text-strong border border-solid border-line rounded-[8px] shadow-dark text-[13px]"
+            :class="{ 'h-[min(760px,84dvh)]': model }" role="dialog" :aria-label="t.preview"
             @keydown.esc="visible = false">
-            <header>
-                <strong>{{ t.preview }}</strong>
-                <ElButton text size="small" @click="visible = false">{{ t.close }}</ElButton>
+            <header class="flex items-center shrink-0 gap-[8px] px-[14px] py-[10px] border-b border-b-solid border-line">
+                <strong class="text-[15px]">{{ t.preview }}</strong>
+                <ElTooltip :content="t.local" placement="bottom">
+                    <ElButton size="small" text circle :icon="QuestionFilled" :aria-label="t.saveHelp" />
+                </ElTooltip>
+                <ElButton class="ml-auto!" text size="small" :icon="Close" :aria-label="t.close" :title="t.close" @click="visible = false" />
             </header>
-            <p>{{ t.local }}</p>
-            <p v-if="readingCad" role="status">{{ t.readingCad }}</p>
-            <p v-if="error" role="alert">{{ error }}</p>
-            <p v-if="stale" role="status">{{ t.stale }}</p>
-            <fieldset v-if="inspection" :disabled="readingCad">
-                <legend>{{ t.layers }} · {{ inspection.units.name }}</legend>
-                <p>{{ t.cadLimit }}</p>
-                <ElButton size="small" @click="layers = inspection.layers.map((layer) => layer.name)">
-                    {{ t.selectAll }}
-                </ElButton>
-                <ElButton size="small" @click="layers = []">{{ t.clearLayers }}</ElButton>
-                <div class="cad-layer-list">
-                    <!-- 图层多选是 el-checkbox-group：原生 checkbox 在深色弹层里几乎看不见边框，
-                         且与面板里其它开关形态不一致。
-                         多选组把「当前勾选集合」交给 `model-value`，单个候选取值由 `:value` 决定；
-                         `el-checkbox` 自己的 `model-value` 是单个值，多选必须由组承载。 -->
-                    <ElCheckboxGroup :model-value="layers" @update:model-value="setLayers">
-                        <ElCheckbox v-for="layer in inspection.layers" :key="layer.name" :value="layer.name">
-                            {{ layer.name }} ({{ layer.entityCount }})
-                        </ElCheckbox>
-                    </ElCheckboxGroup>
-                </div>
-                <ElButton size="small" :disabled="!layers.length" @click="previewCad">
-                    {{ t.previewCad }}
-                </ElButton>
-            </fieldset>
-            <p v-if="model" role="status">{{ sceneDirty ? t.sceneDirty : t.sceneSaved }}</p>
-            <details v-if="mappableSymbols.length" class="canvas-agent-mapping">
-                <summary>{{ t.mapping }} ({{ mappableSymbols.length }})</summary>
-                <p>{{ t.mappingHint }}</p>
-                <p v-if="hint" role="status">{{ hint }}</p>
-                <div class="canvas-agent-mapping-list">
-                    <label v-for="item in mappableSymbols" :key="item.code">
-                        <span class="code">{{ item.name }}</span>
-                        <ElSelect :model-value="mapping[item.code] ?? item.fallback" size="small"
-                            :aria-label="item.name" popper-class="scada-select-popper"
-                            @change="(value) => setMapping(item.code, value)">
-                            <ElOption v-for="type in EQUIPMENT_TYPES" :key="type" :value="type"
-                                :label="type === item.fallback ? `${type} (${t.mappingDefault})` : type" />
-                        </ElSelect>
-                    </label>
-                </div>
-                <ElButton size="small" @click="resetMapping">{{ t.mappingReset }}</ElButton>
-            </details>
-            <details v-if="warnings.length">
-                <summary>{{ t.warnings }} ({{ warnings.length }})</summary>
-                <ul>
-                    <li v-for="(warning, index) in warnings" :key="index">
-                        {{ warning }}
-                    </li>
-                </ul>
-            </details>
-            <img v-if="proposal" :src="preview" :alt="t.preview" />
-            <template v-if="model">
-                <Viewport ref="viewport" :document="model" :selected-id="selected3d" :label="t.preview"
-                    @select="selected3d = $event" @error="error = $event" />
-                <ElButton size="small"
+            <ElAlert v-if="error" type="error" show-icon :closable="false" :title="error" role="alert" />
+            <div v-if="mappableSymbols.length || warnings.length" class="flex flex-wrap items-start gap-x-[22px] gap-y-[6px] max-h-[28dvh] shrink-0 overflow-auto px-[16px] py-[10px] text-body border-b border-b-solid border-line">
+                <details v-if="mappableSymbols.length" class="canvas-agent-mapping open:w-full">
+                    <summary class="cursor-pointer hover:text-primary">{{ t.mapping }} ({{ mappableSymbols.length }})</summary>
+                    <p>{{ t.mappingHint }}</p>
+                    <p v-if="hint" role="status">{{ hint }}</p>
+                    <div class="canvas-agent-mapping-list">
+                        <label v-for="item in mappableSymbols" :key="item.code">
+                            <span class="code">{{ item.name }}</span>
+                            <ElSelect :model-value="mapping[item.code] ?? item.fallback" size="small"
+                                :aria-label="item.name" popper-class="scada-select-popper"
+                                @change="(value) => setMapping(item.code, value)">
+                                <ElOption v-for="type in EQUIPMENT_TYPES" :key="type" :value="type"
+                                    :label="type === item.fallback ? `${type} (${t.mappingDefault})` : type" />
+                            </ElSelect>
+                        </label>
+                    </div>
+                    <ElButton size="small" @click="resetMapping">{{ t.mappingReset }}</ElButton>
+                </details>
+                <details v-if="warnings.length" class="open:w-full">
+                    <summary class="cursor-pointer hover:text-primary">{{ t.warnings }} ({{ warnings.length }})</summary>
+                    <ul class="pl-[18px] mt-[6px] text-[12px] break-words">
+                        <li v-for="(warning, index) in warnings" :key="index">
+                            {{ warning }}
+                        </li>
+                    </ul>
+                </details>
+            </div>
+            <img v-if="proposal" class="block w-full max-h-[56dvh] object-contain" :src="preview" :alt="t.preview" />
+            <Viewport v-if="model" ref="viewport" class="flex-1 min-h-[210px]!" :document="model" :selected-id="selected3d" :label="t.preview"
+                @select="selected3d = $event" @error="error = $event" />
+            <footer v-if="model || proposal" class="flex flex-wrap items-center justify-end gap-[8px] shrink-0 px-[16px] py-[12px] border-t border-t-solid border-line [&>button]:ml-0!">
+                <p v-if="model" class="flex items-center gap-[8px] m-0 mr-auto text-[12px] text-body" role="status">
+                    <span class="shrink-0 w-[7px] h-[7px] rounded-full" :class="sceneDirty ? 'bg-warning' : 'bg-success'" />
+                    {{ sceneDirty ? t.sceneDirty : t.sceneSaved }}
+                </p>
+                <ElButton v-if="model" size="small" :icon="Download"
                     @click="download('scene.industrial.json', JSON.stringify(model, null, 2))">
                     {{ t.exportScene }}
                 </ElButton>
-                <ElButton size="small" @click="exportGlb">{{ t.exportGlb }}</ElButton>
-            </template>
-            <ElButton v-if="proposal" size="small" type="primary" :disabled="stale" @click="apply">
-                {{ t.apply }}
-            </ElButton>
+                <ElButton v-if="model" size="small" type="primary" :icon="Download" @click="exportGlb">{{ t.exportGlb }}</ElButton>
+                <ElButton v-if="proposal" size="small" type="primary" :disabled="stale" @click="apply">{{ t.apply }}</ElButton>
+            </footer>
         </section>
     </Teleport>
 </template>
@@ -604,59 +522,11 @@ function archive() {
     font-size: 12px;
 }
 
-.canvas-agent-actions span {
-    color: var(--el-text-color-secondary);
-}
-
 /* 工具条与预览面板里的按钮都是 el-button：这里只补排布间距，
  * 不写 `button { 背景/边框/内边距 }` —— 那是「类 + 类型」选择器，
  * 优先级高于 `.el-button`，会把组件库皮肤整片盖回原生按钮。 */
 .canvas-agent-actions .el-button + .el-button {
     margin-left: 0;
-}
-
-.canvas-agent-preview {
-    position: fixed;
-    inset: 8vh 3vw 22vh auto;
-    width: min(850px, 94vw);
-    z-index: 1990;
-    overflow: auto;
-    box-sizing: border-box;
-    background: var(--el-bg-color);
-    color: var(--el-text-color-primary);
-    border: 1px solid var(--el-border-color);
-    border-radius: 12px;
-    box-shadow: 0 12px 40px #0003;
-    padding: 16px;
-}
-
-.canvas-agent-preview header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.canvas-agent-preview p,
-.canvas-agent-preview li {
-    font-size: 13px;
-}
-
-.canvas-agent-preview img {
-    display: block;
-    width: 100%;
-    max-height: 440px;
-    object-fit: contain;
-}
-
-.canvas-agent-preview fieldset label {
-    display: inline-flex;
-    margin: 6px;
-    gap: 4px;
-}
-
-.cad-layer-list {
-    max-height: 160px;
-    overflow: auto;
 }
 
 .canvas-agent-mapping-list {
@@ -680,16 +550,4 @@ function archive() {
     white-space: nowrap;
 }
 
-.canvas-agent-preview .el-button {
-    margin: 4px;
-}
-
-.canvas-agent-preview .el-button + .el-button {
-    margin-left: 4px;
-}
-
-.canvas-agent-preview .cad-layer-list .el-checkbox {
-    display: flex;
-    margin: 4px 6px;
-}
 </style>

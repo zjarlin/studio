@@ -1,8 +1,8 @@
 <template>
-  <div class="user-info-head" @click="open()">
-    <el-avatar v-if="sourceValue" :src="sourceValue" alt="avatar" class="img-circle img-lg" />
-    <el-avatar v-if="!sourceValue" :src="avatar" alt="avatar" class="img-circle img-lg" />
-    <el-button v-if="showBtn" :class="`${prefixCls}-upload-btn`" @click="open()">
+  <div class="user-info-head relative inline-block" @click="open()">
+    <el-avatar v-if="sourceValue" :src="sourceValue" alt="avatar" class="img-circle img-lg rounded-full w-[120px] h-[120px]" />
+    <el-avatar v-if="!sourceValue" :src="avatar" alt="avatar" class="img-circle img-lg rounded-full w-[120px] h-[120px]" />
+    <el-button v-if="showBtn" :class="`${prefixCls}-upload-btn`" class="my-[10px] mx-auto" @click="open()">
       {{ btnText ? btnText : t('cropper.selectImage') }}
     </el-button>
     <CopperModal
@@ -68,62 +68,6 @@ defineExpose({
 })
 </script>
 <style lang="scss" scoped>
-$prefix-cls: ui-cropper-avatar;
-
-.#{$prefix-cls} {
-  display: inline-block;
-  text-align: center;
-
-  &-image-wrapper {
-    overflow: hidden;
-    cursor: pointer;
-    border: 1px solid;
-    border-radius: 50%;
-
-    img {
-      width: 100%;
-    }
-  }
-
-  &-image-mask {
-    position: absolute;
-    width: inherit;
-    height: inherit;
-    cursor: pointer;
-    background: rgb(0 0 0 / 40%);
-    border: inherit;
-    border-radius: inherit;
-    opacity: 0;
-    transition: opacity 0.4s;
-
-    ::v-deep(svg) {
-      margin: auto;
-    }
-  }
-
-  &-image-mask:hover {
-    opacity: 40;
-  }
-
-  &-upload-btn {
-    margin: 10px auto;
-  }
-}
-
-.user-info-head {
-  position: relative;
-  display: inline-block;
-}
-
-.img-circle {
-  border-radius: 50%;
-}
-
-.img-lg {
-  width: 120px;
-  height: 120px;
-}
-
 .user-info-head:hover::after {
   position: absolute;
   inset: 0;

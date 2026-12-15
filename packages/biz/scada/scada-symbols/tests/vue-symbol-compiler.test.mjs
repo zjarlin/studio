@@ -242,10 +242,10 @@ test('既没有 template 也没有 script 时明确报错', () => {
     assert.throws(() => compileVueSymbol('<style>a{}</style>', options), /需要 <template> 或 <script>/)
 })
 
-test('产物能被实时文档二次包装而不失效（预览 / 组件库走的就是这条路）', () => {
+test('产物能被实时文档二次包装而不失效（预览 / 图元库走的就是这条路）', () => {
     // `HtmlSymbolStage` 与 `SymbolPreview` 把编译产物当成一份 HTML 交给
     // `htmlLiveDocument`。这条路径曾经把 importmap 与内联运行时一起冲掉
-    // （「二次清洗把包装拆掉」），症状是组件库里每个 Vue 图元都是一格空白。
+    // （「二次清洗把包装拆掉」），症状是图元库里每个 Vue 图元都是一格空白。
     const artifact = compileVueSymbol(
         `<script setup lang="ts">
 import { ref } from 'vue'

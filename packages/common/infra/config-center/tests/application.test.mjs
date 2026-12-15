@@ -84,6 +84,40 @@ test('配置加载单飞并保持端口对象身份，远端可以更新业务 A
   assert.equal(config.appConfig.apiBase, '/foreign')
 })
 
+test('登录说明：默认留空，旧部署和缓存中的成对默认文案不再占位', async () => {
+  const login = {
+    heroDescription: '在这里，高效开启每一天的工作。',
+    formDescription: '请输入您的账号和密码',
+    heroTitle: '值班室',
+    showTenant: true
+  }
+  globalThis.fetch = async () => Response.json({ login })
+  stored.set('admin-shell:example:settings:v1:shared', JSON.stringify({ login }))
+  const config = create()
+  assert.equal(config.appConfig.login.heroDescription, '')
+  assert.equal(config.appConfig.login.formDescription, '')
+  await config.initializeConfigurationCenter()
+  for (const source of [config.appConfig.login, config.settings.login]) {
+    assert.equal(source.heroDescription, '')
+    assert.equal(source.formDescription, '')
+    assert.equal(source.heroTitle, login.heroTitle)
+    assert.equal(source.showTenant, true)
+  }
+})
+
+test('登录说明：保留自定义部署文案和部分修改的个人偏好', async () => {
+  const login = { heroDescription: '维护通知', formDescription: '使用工号登录' }
+  globalThis.fetch = async () => Response.json({ login })
+  const preferred = { heroDescription: '在这里，高效开启每一天的工作。', formDescription: '使用工作账号' }
+  stored.set('admin-shell:example:settings:v1:shared', JSON.stringify({ login: preferred }))
+  const config = create()
+  await config.initializeConfigurationCenter()
+  assert.equal(config.appConfig.login.heroDescription, login.heroDescription)
+  assert.equal(config.appConfig.login.formDescription, login.formDescription)
+  assert.equal(config.settings.login.heroDescription, preferred.heroDescription)
+  assert.equal(config.settings.login.formDescription, preferred.formDescription)
+})
+
 test('偏好按应用隔离，历史脏类型和未知键不进入配置', async () => {
   stored.set('admin-shell:example:settings:v1:shared', JSON.stringify({
     title: 'Preferred', dark: true, showLogo: 'false', unknown: 'discard', login: {}

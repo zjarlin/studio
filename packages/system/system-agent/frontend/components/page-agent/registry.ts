@@ -1,21 +1,11 @@
 import { bindScopedService, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { Token } from '@zjarlin/cordis-ext/resolver'
-import { onActivated, onDeactivated, onMounted, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onScopeDispose, shallowRef, watch } from 'vue'
+import { HOST_PAGE_AGENT, type PageAgentOptions } from '@zjarlin/ui-ports/shared/page-agent.ts'
 import { createRegistry } from './runtime.mjs'
 
 export type JSONSchema = Record<string, unknown>
-export interface PageAgentTool {
-  name: string
-  description: string
-  parameters: JSONSchema
-  execute: (args: unknown, signal: AbortSignal) => unknown | Promise<unknown>
-}
-export interface PageAgentOptions {
-  id: () => string
-  prompt: () => string
-  getContext: () => unknown
-  tools: PageAgentTool[]
-}
+export type { PageAgentOptions, PageAgentTool } from '@zjarlin/ui-ports/shared/page-agent.ts'
 /**
  * 页面助手注册表：激活栈 + 一个随注册变化的版本号（面板据此重算工具与提示词）。
  *
@@ -32,7 +22,15 @@ export interface PageAgentOptions {
 export function createPageAgentRegistry() {
   const revision = shallowRef(0)
   const registry = createRegistry(() => revision.value++)
-  return { revision, registry }
+  const openPanel = shallowRef<() => void>()
+  function usePageAgent(options: PageAgentOptions) {
+    registerTarget(registry, options)
+    return computed(() => {
+      void revision.value
+      return registry.current()?.id === options.id ? openPanel.value : undefined
+    })
+  }
+  return { revision, registry, openPanel, usePageAgent }
 }
 /**
  * 注册表的容器 token。导出是给 `./layout-plugin` 用的：它要把实例 `bindInstance` 进
@@ -41,7 +39,7 @@ export function createPageAgentRegistry() {
  * 两份模块实例也得落到同一个键上。
  */
 export const PAGE_AGENT_REGISTRY: Token<ReturnType<typeof createPageAgentRegistry>> =
-  Symbol.for('zjarlin.page-agent.registry')
+  HOST_PAGE_AGENT as symbol
 const key = PAGE_AGENT_REGISTRY
 /**
  * deep-chat 的连接回调信号：面板只用到「开流 / 关流 / 回填 / 停止」四个钩子。
@@ -73,19 +71,28 @@ export function injectPageAgent() {
 }
 export function usePageAgent(options: PageAgentOptions) {
   const value = useService(key, { optional: true })
-  if (!value) return
-  const { registry } = value
+  return value?.usePageAgent(options)
+}
+
+function registerTarget(registry: ReturnType<typeof createRegistry>, options: PageAgentOptions) {
   let dispose: (() => void) | undefined
   let active = false
   const unregister = () => { dispose?.(); dispose = undefined }
   const register = () => {
-    if (dispose) return
     active = true
+    if (dispose || options.enabled?.() === false) {
+      return
+    }
     dispose = registry.register(options)
   }
   onMounted(register)
   onActivated(register)
   onDeactivated(() => { active = false; unregister() })
   onScopeDispose(() => { active = false; unregister() })
-  watch(options.id, () => { if (active) { unregister(); register() } }, { flush: 'sync' })
+  watch([options.id, () => options.enabled?.() ?? true], () => {
+    if (active) {
+      unregister()
+      register()
+    }
+  }, { flush: 'sync' })
 }

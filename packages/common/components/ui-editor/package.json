@@ -27,8 +27,8 @@
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-uploader": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
     "@zjarlin/ui-ports": "workspace:*"
   }
 }

@@ -10,6 +10,8 @@ import {
   moveColumn,
   normalizeDefinition,
   parseDefinition,
+  permissionEnabledOf,
+  permissionPointOf,
   removeColumnAt,
   renameColumnProp,
   renameColumnReferences,
@@ -19,6 +21,7 @@ import {
   setFlag,
   setOptionalNumber,
   setOptionalText,
+  setPermissionEnabled,
   setRenderType,
   setRequired,
   setRequiredMessage,
@@ -291,6 +294,45 @@ test('setOptionalText / setOptionalNumber / setStorageText / setRenderType 空�
   const bare = { prop: 'y' }
   setStorageText(bare, 'type', 'long')
   assert.deepEqual(bare.storage, { type: 'long' })
+})
+
+test('permissionPointOf / permissionEnabledOf：缺省权限点与「提供」判据', () => {
+  assert.equal(permissionPointOf('system_login_log', 'read'), 'system_login_log:read')
+  // 编码还没填：只给动作名（与表单此前的 placeholder 同口径）。
+  assert.equal(permissionPointOf('', 'delete'), 'delete')
+  assert.equal(permissionPointOf('  system_login_log  ', 'create'), 'system_login_log:create')
+
+  // 空串（含只有空白的串）= 不提供：后端 `allowed()` 对空串恒假，
+  // 勾选框不能把「有这个键」当成「这个操作可用」。
+  assert.equal(permissionEnabledOf({ read: '', create: 'a:create' }, 'read'), false)
+  assert.equal(permissionEnabledOf({ read: '  ', create: 'a:create' }, 'read'), false)
+  assert.equal(permissionEnabledOf({ create: 'a:create' }, 'create'), true)
+  assert.equal(permissionEnabledOf(undefined, 'read'), false)
+  assert.equal(permissionEnabledOf({ read: 1 }, 'read'), false)
+})
+
+test('setPermissionEnabled：勾选写缺省值、保留原有权限点，取消写空串而不是删键', () => {
+  const permissions = { read: 'GET:/system/login-log/**', create: '', update: '', delete: '' }
+
+  // 空着的那项：勾选写 `<code>:<action>`。
+  setPermissionEnabled(permissions, 'create', true, 'system_login_log')
+  assert.equal(permissions.create, 'system_login_log:create')
+
+  // 已经有权限点（路由形式）：勾选不覆盖 —— 那是角色按值授权的凭据。
+  setPermissionEnabled(permissions, 'read', true, 'system_login_log')
+  assert.equal(permissions.read, 'GET:/system/login-log/**')
+
+  // 取消：写空串，四个键都还在（不删键）。
+  setPermissionEnabled(permissions, 'create', false, 'system_login_log')
+  assert.deepEqual(Object.keys(permissions), ['read', 'create', 'update', 'delete'])
+  assert.equal(permissions.create, '')
+
+  // 取消 → 再勾选：调用方把取消前的值当 previous 传回来，恢复原值而不是缺省值。
+  setPermissionEnabled(permissions, 'delete', true, 'system_login_log', 'handmade:delete')
+  assert.equal(permissions.delete, 'handmade:delete')
+
+  // 归一之前 `permissions` 不是对象也不抛（就地写回不可能，返回新对象）。
+  assert.deepEqual(setPermissionEnabled(undefined, 'read', true, 'demo'), { read: 'demo:read' })
 })
 
 test('definitionProblems：合法登记没有 error', () => {

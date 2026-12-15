@@ -212,27 +212,20 @@ defineExpose({ open })
         show-icon
       />
 
-      <ElAlert
-        type="warning"
-        :closable="false"
-        show-icon
-        title="信任边界：源码会在采集 worker 的主进程里执行，能访问宿主的全局对象与网络。只启用你信任的源码。"
-      />
-
-      <div class="flex flex-wrap items-center gap-8px text-12px text-[var(--el-text-color-secondary)]">
-        <template v-if="current">
-          <span>协议 <b class="text-[var(--el-text-color-primary)]">{{ current.protocol }}</b></span>
-          <span>版本 <b class="text-[var(--el-text-color-primary)]">{{ versionLabelOf(current) }}</b></span>
-          <span>传输 <b class="text-[var(--el-text-color-primary)]">{{ transportLabelOf(current.transportKind) }}</b></span>
-          <span>连接参数 <b class="text-[var(--el-text-color-primary)]">{{ parameterCountOf(current) }}</b></span>
-          <span v-if="current.validationError" class="text-[var(--el-color-danger)]">
-            声明异常 {{ current.validationError }}
-          </span>
-          <span v-if="current.updateTime">
-            更新于 {{ formatTime(current.updateTime, 'yyyy-MM-dd HH:mm:ss') }}
-          </span>
-        </template>
-        <span v-else>协议名与能力由工厂返回值决定，保存后才会出现在驱动运行时阵列里。</span>
+      <div
+        v-if="current"
+        class="flex flex-wrap items-center gap-8px text-12px text-[var(--el-text-color-secondary)]"
+      >
+        <span>协议 <b class="text-[var(--el-text-color-primary)]">{{ current.protocol }}</b></span>
+        <span>版本 <b class="text-[var(--el-text-color-primary)]">{{ versionLabelOf(current) }}</b></span>
+        <span>传输 <b class="text-[var(--el-text-color-primary)]">{{ transportLabelOf(current.transportKind) }}</b></span>
+        <span>连接参数 <b class="text-[var(--el-text-color-primary)]">{{ parameterCountOf(current) }}</b></span>
+        <span v-if="current.validationError" class="text-[var(--el-color-danger)]">
+          声明异常 {{ current.validationError }}
+        </span>
+        <span v-if="current.updateTime">
+          更新于 {{ formatTime(current.updateTime, 'yyyy-MM-dd HH:mm:ss') }}
+        </span>
       </div>
 
       <ElForm label-position="top">
@@ -242,7 +235,7 @@ defineExpose({ open })
             maxlength="80"
             show-word-limit
             clearable
-            placeholder="可选；留空时使用驱动声明的 protocol"
+            placeholder="可选"
           />
         </ElFormItem>
       </ElForm>
@@ -276,7 +269,6 @@ defineExpose({ open })
           <div v-if="validation.diagnostic?.line !== undefined">
             源代码第 {{ validation.diagnostic.line }} 行
           </div>
-          <div v-else>该诊断没有行号，请结合错误消息检查工厂返回值与声明字段。</div>
         </div>
       </ElAlert>
 
@@ -285,7 +277,7 @@ defineExpose({ open })
         type="success"
         :closable="false"
         show-icon
-        title="校验通过，当前源码与保存按钮一致"
+        title="校验通过"
       >
         <div class="grid grid-cols-2 gap-x-24px gap-y-4px text-12px leading-20px md:grid-cols-3">
           <span>协议：<b>{{ descriptor.protocol }}</b></span>
@@ -314,19 +306,14 @@ defineExpose({ open })
         type="info"
         :closable="false"
         show-icon
-        title="源码为空时不能校验。先加载模板或粘贴一份 `export default` 工厂。"
+        title="源码为空，无法校验"
       />
-
-      <div class="text-12px leading-20px text-[var(--el-text-color-secondary)]">
-        保存只写草稿。每次保存源码都会提升版本并强制停用；启用动作会重新校验，并让采集 worker
-        在下次装载时读取这份声明。源码相同则不会清掉当前的启用状态。
-      </div>
     </div>
 
     <template #footer>
       <div class="flex items-center justify-between gap-12px">
         <span class="text-12px text-[var(--el-text-color-secondary)]">
-          {{ canSave ? '已通过校验，可以保存' : '保存前需要先校验当前源码' }}
+          {{ canSave ? '校验通过' : '请先校验源码' }}
         </span>
         <div class="flex items-center gap-8px">
           <ElButton @click="close">取消</ElButton>

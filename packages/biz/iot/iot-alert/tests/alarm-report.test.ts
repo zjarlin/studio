@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { ScadaAssetState, ScadaAssetView } from '@zjarlin/scada-asset/shared'
 import { AlarmReportService, locateTargets } from '../backend/service/alarm-report-service.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 const FROM = Date.parse('2026-11-30T00:00:00Z')
 const TO = Date.parse('2026-11-30T03:00:00Z')
@@ -51,12 +52,14 @@ function memoryDb(): Database {
 }
 
 function serviceOf(db: Database, assets: readonly ScadaAssetView[] = []): AlarmReportService {
+  const execute = async (sql: string, params: readonly unknown[] = []) => {
+    const rows = db.prepare(sql).all(...(params as never[])) as Record<string, unknown>[]
+    return { rows, rowCount: rows.length }
+  }
   const grm = {
     connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
-    query: async (sql: string, params: readonly unknown[] = []) => {
-      const rows = db.prepare(sql).all(...(params as never[])) as Record<string, unknown>[]
-      return { rows, rowCount: rows.length }
-    },
+    query: execute,
+    client: () => fakeSqlClient(execute, 'positional'),
   }
   const scada = {
     state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets, layout: {} }),
@@ -358,6 +361,10 @@ describe('告警报表 PostgreSQL 时间投影', () => {
         statements.push({ sql, params })
         return { rows: [], rowCount: 0 }
       },
+      client: () => fakeSqlClient(async (sql: string, params: readonly unknown[] = []) => {
+        statements.push({ sql, params })
+        return { rows: [], rowCount: 0 }
+      }, 'numbered'),
     }
     const scada = { state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets: [], layout: {} }) }
     const service = new AlarmReportService(grm as never, scada as never)
@@ -379,6 +386,10 @@ describe('告警报表 PostgreSQL 时间投影', () => {
         // 模拟 pg 的 numeric 文本：PG 的 `floor(extract(epoch …) * 1000)` 走 numeric。
         return { rows: [{ alarm_ms: '1795996801234', recover_ms: '1795997401234', metric_code: 'level', metric_name: '液位' }], rowCount: 1 }
       },
+      client: () => fakeSqlClient(async (sql: string, params: readonly unknown[] = []) => {
+        statements.push({ sql, params })
+        return { rows: [{ alarm_ms: '1795996801234', recover_ms: '1795997401234', metric_code: 'level', metric_name: '液位' }], rowCount: 1 }
+      }, 'numbered'),
     }
     const scada = { state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets: [], layout: {} }) }
     const service = new AlarmReportService(grm as never, scada as never)
@@ -416,6 +427,18 @@ describe('告警时间格式与进程时区', () => {
           rowCount: 1,
         }
       },
+      client: () => fakeSqlClient(async (sql: string) => {
+        if (sql.includes('COUNT(*)')) return { rows: [{ total: 1 }], rowCount: 1 }
+        return {
+          rows: [{
+            alarm_ms: FROM + 30 * 60_000 + 0.75,
+            recover_ms: FROM + 40 * 60_000 + 0.25,
+            metric_code: 'level',
+            metric_name: '液位',
+          }],
+          rowCount: 1,
+        }
+      }, 'positional'),
     }
     const scada = { state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets: [], layout: {} }) }
     const service = new AlarmReportService(grm as never, scada as never)
@@ -522,6 +545,7 @@ describe('告警画面图元定位', () => {
     const grm = {
       connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
       query: async () => ({ rows: [], rowCount: 0 }),
+      client: () => fakeSqlClient(async () => ({ rows: [], rowCount: 0 }), 'positional'),
     }
     const scada = {
       state: async (): Promise<ScadaAssetState> => {

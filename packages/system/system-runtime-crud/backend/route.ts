@@ -82,9 +82,10 @@ export function runtimeCrudHttpPlugin(runtime: RuntimeCrudApi): AnyElysia {
       .get('/resources', ({ context }) => runtime.resources(context), {
         detail: docOf('查询已登记的运行期资源清单'),
       })
-      // 两条**登记入口**：`/tables` 回答「库里有什么表」，`/registration/draft`
-      // 回答「这张表该登记成什么样」。它们都是静态路径（不是 `/:code/...`），
-      // 所以在适配器上「方法不匹配 → 405 空体」而不是 404 —— 与 `/resources` 同一档。
+      // 两条**只读辅助端点**（「数据表登记」页已退役，端点保留给表结构内省与草案生成）：
+      // `/tables` 回答「库里有什么表」，`/registration/draft` 回答「这张表该登记成什么样」。
+      // 它们都是静态路径（不是 `/:code/...`），所以在适配器上「方法不匹配 → 405 空体」
+      // 而不是 404 —— 与 `/resources` 同一档。
       .get('/tables', ({ context }) => runtime.registrableTables(context), {
         detail: docOf('查询可登记为运行期资源的表'),
       })

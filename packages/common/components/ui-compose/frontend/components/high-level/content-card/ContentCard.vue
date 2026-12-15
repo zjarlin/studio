@@ -4,90 +4,37 @@ defineProps<{ compact?: boolean }>()
 </script>
 
 <template>
-  <article class="content-card" :class="{ 'content-card--compact': compact }">
-    <div v-if="$slots.preview" class="content-card__preview">
+  <!--
+    互斥属性（display / 圆角 / border-color / padding / margin）走两套整串分支，
+    不要写成「基础类 + 覆盖类」：presetWind3 的生成顺序不保证后写覆盖先写
+    （实测 `.flex` 排在 `.grid` 之后、`.rounded-xl` 排在 `.rounded` 之后），
+    叠着写会让 compact 形态静默退回常规卡片。
+  -->
+  <article
+    class="content-card min-w-0 overflow-hidden border border-solid bg-surface transition-[border-color,box-shadow] duration-160 ease-[ease] motion-reduce:transition-none hover:border-primary-light-5 hover:shadow-light focus-within:border-primary-light-5 focus-within:shadow-light"
+    :class="compact
+      ? 'grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-[4px] rounded-[4px] border-transparent px-[3px] py-[2px]'
+      : 'flex flex-col rounded-[12px] border-line'"
+  >
+    <div
+      v-if="$slots.preview"
+      class="content-card__preview flex items-center justify-center overflow-hidden bg-fill"
+      :class="compact ? 'size-[22px] m-0 rounded-[3px]' : 'h-[144px] m-[10px_10px_0] rounded-[8px]'"
+    >
       <slot name="preview" />
     </div>
-    <div class="content-card__body"><slot /></div>
-    <footer v-if="$slots.actions" class="content-card__actions">
+    <div
+      class="content-card__body grid content-start-any min-w-0"
+      :class="compact ? 'p-0 gap-0' : 'gap-[8px] p-[14px]'"
+    >
+      <slot />
+    </div>
+    <footer
+      v-if="$slots.actions"
+      class="content-card__actions flex flex-wrap items-center justify-end"
+      :class="compact ? 'm-0 gap-[2px] p-0' : 'mt-auto gap-[8px] border-t border-solid border-line-extra px-[14px] py-[10px]'"
+    >
       <slot name="actions" />
     </footer>
   </article>
 </template>
-
-<style scoped>
-.content-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 12px;
-  background: var(--el-bg-color);
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
-}
-.content-card:hover,
-.content-card:focus-within {
-  border-color: var(--el-color-primary-light-5);
-  box-shadow: var(--el-box-shadow-light);
-}
-.content-card__preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 144px;
-  margin: 10px 10px 0;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--el-fill-color-light);
-}
-.content-card__body {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  min-width: 0;
-  padding: 14px;
-}
-.content-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding: 10px 14px;
-  border-top: 1px solid var(--el-border-color-extra-light);
-}
-.content-card--compact {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 3px;
-  border-color: transparent;
-  border-radius: 4px;
-}
-.content-card--compact .content-card__preview {
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  border-radius: 3px;
-}
-.content-card--compact .content-card__body {
-  padding: 0;
-  gap: 0;
-}
-.content-card--compact .content-card__actions {
-  padding: 0;
-  border: 0;
-  margin: 0;
-  gap: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .content-card {
-    transition: none;
-  }
-}
-</style>

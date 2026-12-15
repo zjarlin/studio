@@ -44,9 +44,9 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0",
-    "vue-router": "^5.6.1"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer",
+    "vue-router": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/cordis-ext": {

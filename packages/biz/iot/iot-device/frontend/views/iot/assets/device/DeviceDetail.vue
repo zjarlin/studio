@@ -14,12 +14,40 @@
           <strong>{{ workspaceTitle }}</strong>
           <span v-if="workspaceSubtitle">{{ workspaceSubtitle }}</span>
         </div>
-        <dict-tag v-if="detail?.status != null" type="common_status" :value="detail.status" />
+        <dict-tag
+          v-if="detail?.status != null"
+          type="common_status"
+          :value="detail.status"
+        />
       </div>
     </template>
 
     <div class="detail-workspace">
-      <el-tabs v-model="activeTab" class="detail-workspace__tabs" :before-leave="leavePanel" @tab-change="loadActiveTab">
+      <div
+        v-if="detail && mode !== 'create'"
+        class="detail-workspace__summary-bar flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md bg-fill px-3 py-2 text-[13px]"
+      >
+        <span
+          v-for="item in summaryItems"
+          :key="item.label"
+          class="detail-workspace__summary-item inline-flex items-baseline gap-1.5"
+        >
+          <span class="text-muted">{{ item.label }}</span>
+          <strong class="text-strong">{{ item.value }}</strong>
+        </span>
+      </div>
+      <p
+        v-if="detail && mode !== 'create' && !hasAssemblyPanels"
+        class="detail-workspace__panels-note m-0 rounded-md border border-dashed border-line px-3 py-2 text-[12px] text-muted"
+      >
+        装配面板未启用，实时数据 / 采集历史 / 接入 / 动作 / 事件不可用。
+      </p>
+      <el-tabs
+        v-model="activeTab"
+        class="detail-workspace__tabs"
+        :before-leave="leavePanel"
+        @tab-change="loadActiveTab"
+      >
         <el-tab-pane label="基本信息" name="basic">
           <div class="detail-workspace__pane-scroll">
             <IotDeviceForm
@@ -31,95 +59,130 @@
             />
           </div>
         </el-tab-pane>
-        <el-tab-pane v-if="observationsPanel" label="实时数据" name="observations" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="observationsPanel"
+          label="实时数据"
+          name="observations"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'observations'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'observations'"
-            panel-key="iot.assembly.observations"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'observations'"
+              panel-key="iot.assembly.observations"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
         <!-- 采集历史紧跟实时数据：两者是同一份数据的两个时间尺度（此刻 / 过去），
              中间隔着配置页签会让人以为它们是两件不相干的事。 -->
-        <el-tab-pane v-if="historyPanel" label="采集历史" name="history" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="historyPanel"
+          label="采集历史"
+          name="history"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'history'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'history'"
-            panel-key="iot.assembly.history"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'history'"
+              panel-key="iot.assembly.history"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
         <!-- 计算点位紧跟采集历史：它产出的是同一种样本（实时值 + 历史曲线 + 可进告警），
              只是来源从「现场地址」换成「已有测点的公式」。放在配置类页签之后会让人
              以为它只是又一份配置。 -->
-        <el-tab-pane v-if="computedPanel" label="计算点位" name="computed" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="computedPanel"
+          label="计算点位"
+          name="computed"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'computed'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'computed'"
-            panel-key="iot.assembly.computed"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'computed'"
+              panel-key="iot.assembly.computed"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
-        <el-tab-pane v-if="componentsPanel" label="组件" name="components" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="componentsPanel"
+          label="组件"
+          name="components"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'components'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'components'"
-            panel-key="iot.assembly.components"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'components'"
+              panel-key="iot.assembly.components"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
         <!-- 连接与点位按实例合并为「接入」：一个实例只有一条连接，点位就挂在这条连接下，
              拆成两个页签等于让人来回跳着确认自己配的是同一台表。 -->
-        <el-tab-pane v-if="accessPanel" label="接入" name="access" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="accessPanel"
+          label="接入"
+          name="access"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'access'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'access'"
-            panel-key="iot.assembly.access"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'access'"
+              panel-key="iot.assembly.access"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
-        <el-tab-pane v-if="actionsPanel" label="动作" name="actions" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="actionsPanel"
+          label="动作"
+          name="actions"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'actions'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'actions'"
-            panel-key="iot.assembly.actions"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'actions'"
+              panel-key="iot.assembly.actions"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
-        <el-tab-pane v-if="eventsPanel" label="事件" name="events" :disabled="detail?.id == null">
+        <el-tab-pane
+          v-if="eventsPanel"
+          label="事件"
+          name="events"
+          :disabled="detail?.id == null"
+        >
           <template v-if="activeTab === 'events'">
-          <DetailWorkspacePanel
-            ref="activePanel"
-            v-if="activeTab === 'events'"
-            panel-key="iot.assembly.events"
-            :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
-            :record="detail"
-            @refresh="refreshPanel"
-          />
+            <DetailWorkspacePanel
+              ref="activePanel"
+              v-if="activeTab === 'events'"
+              panel-key="iot.assembly.events"
+              :owner="{ modelCode: 'iotDevice', id: detail?.id ?? '' }"
+              :record="detail"
+              @refresh="refreshPanel"
+            />
           </template>
         </el-tab-pane>
       </el-tabs>
@@ -128,137 +191,212 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
-import { useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { ref, computed, nextTick } from "vue";
+import { useService } from "@zjarlin/cordis-ext/frontend/vue";
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：
 // .el-overlay-dialog 在组件作用域之外，只能走模块级样式表。
-import '../detail-workspace.css'
-import DetailWorkspacePanel from '@zjarlin/ui-compose/detail-workspace-panel'
-import { useWorkspacePanel } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
-import IotDeviceForm from './DeviceForm.vue'
+import "../detail-workspace.css";
+import DetailWorkspacePanel from "@zjarlin/ui-compose/detail-workspace-panel";
+import { useWorkspacePanel } from "@zjarlin/ui-compose/detail-workspace-panel/registry";
+import IotDeviceForm from "./DeviceForm.vue";
 import {
   IOT_DEVICE_SERVICE_TOKEN,
   type EntityId,
   type EntityRecord,
   type WorkspaceMode,
-} from '../../../../../shared/index.ts'
+} from "../../../../../shared/index.ts";
+import type { AssemblyOverviewView } from "../../../../../shared/assembly.ts";
 
-defineOptions({ name: 'IotDeviceDetailWorkspace' })
+defineOptions({ name: "IotDeviceDetailWorkspace" });
 
-const dialogVisible = ref(false)
-const loading = ref(false)
-const detail = ref<EntityRecord>()
+const dialogVisible = ref(false);
+const loading = ref(false);
+const detail = ref<EntityRecord>();
+const overview = ref<AssemblyOverviewView>();
 // 服务可装卸：用会重算的 `useService(..., { reactive: true })`（一次性读会在卸载后仍握旧实例）。
-const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true })
-const activeTab = ref('basic')
+const service = useService(IOT_DEVICE_SERVICE_TOKEN, { reactive: true });
+const activeTab = ref("basic");
 // 页签由注册表决定：提供方（装配包）装着才有这些标签页，卸掉就整组消失。
 // 不能写成静态 v-if="false" 或干脆常显空白面板 —— 前者让功能装不上，后者让人以为页面坏了。
 // 每个页签的开关都是**顶层** `const`，不能收进一个普通对象再 `panels.models`：
 // `<script setup>` 只自动解包顶层 ref，对象里的 ref 在模板里是「真值对象」，
 // `v-if` 永远成立 —— 页签装上就再也去不掉（卸载后点开是空白面板）。
-const observationsPanel = useWorkspacePanel('iot.assembly.observations')
-const historyPanel = useWorkspacePanel('iot.assembly.history')
+const observationsPanel = useWorkspacePanel("iot.assembly.observations");
+const historyPanel = useWorkspacePanel("iot.assembly.history");
 // 计算点位：用已有测点算新测点。产出与现场测点同一份样本，所以与上面两页并排。
-const computedPanel = useWorkspacePanel('iot.assembly.computed')
+const computedPanel = useWorkspacePanel("iot.assembly.computed");
 // 「模型」不再是独立页签：设备的能力来源（组件 / 本体模型 / 私有能力）是同一件事，
 // 统一在「组件」页里分块呈现（见 `ComponentAssembly.vue`）。注册表的
 // `iot.assembly.models` 仍然存在，兼容其它宿主把它单独挂出来的形态。
-const componentsPanel = useWorkspacePanel('iot.assembly.components')
-const accessPanel = useWorkspacePanel('iot.assembly.access')
-const actionsPanel = useWorkspacePanel('iot.assembly.actions')
-const eventsPanel = useWorkspacePanel('iot.assembly.events')
+const componentsPanel = useWorkspacePanel("iot.assembly.components");
+const accessPanel = useWorkspacePanel("iot.assembly.access");
+const actionsPanel = useWorkspacePanel("iot.assembly.actions");
+const eventsPanel = useWorkspacePanel("iot.assembly.events");
 
-const emit = defineEmits<{ success: [id?: EntityId] }>()
-const mode = ref<WorkspaceMode>('view')
-const formRef = ref()
+const hasAssemblyPanels = computed(
+  () =>
+    observationsPanel.value ||
+    historyPanel.value ||
+    componentsPanel.value ||
+    accessPanel.value ||
+    actionsPanel.value ||
+    eventsPanel.value,
+);
+
+const emit = defineEmits<{ success: [id?: EntityId] }>();
+const mode = ref<WorkspaceMode>("view");
+const formRef = ref();
 
 const loadDetail = async (id: EntityId) => {
-  if (!service.value) return
-  loading.value = true
+  if (!service.value) return;
+  loading.value = true;
   try {
-    detail.value = await service.value.getIotDevice(id)
+    detail.value = await service.value.getIotDevice(id);
   } finally {
-    loading.value = false
+    loading.value = false;
   }
-}
+};
 
 const handleFormSuccess = async (savedId?: EntityId) => {
   // 把新记录 id 交给父级：设备归属产品只能通过装配接口写入，父级需要这个 id。
-  emit('success', savedId)
+  emit("success", savedId);
   if (savedId === undefined) {
-    dialogVisible.value = false
-    return
+    dialogVisible.value = false;
+    return;
   }
-  await loadDetail(savedId)
-  mode.value = 'update'
-  await loadActiveTab()
-}
+  await loadDetail(savedId);
+  mode.value = "update";
+  await loadActiveTab();
+};
 
-const open = async (nextMode: WorkspaceMode, id?: EntityId, defaults?: Record<string, unknown>) => {
-  activeTab.value = 'basic'
-  mode.value = nextMode
-  detail.value = undefined
-  dialogVisible.value = true
+const open = async (
+  nextMode: WorkspaceMode,
+  id?: EntityId,
+  defaults?: Record<string, unknown>,
+  nextOverview?: AssemblyOverviewView,
+) => {
+  activeTab.value = "basic";
+  mode.value = nextMode;
+  detail.value = undefined;
+  overview.value = nextOverview;
+  dialogVisible.value = true;
   if (id !== undefined) {
-    await loadDetail(id)
-    await loadActiveTab()
+    await loadDetail(id);
+    await loadActiveTab();
   }
-  await nextTick()
-  await formRef.value?.open(nextMode === 'view' ? 'update' : nextMode, id, defaults, detail.value)
-}
-const activePanel = ref<{ beforeLeave?: () => Promise<boolean> }>()
+  await nextTick();
+  await formRef.value?.open(
+    nextMode === "view" ? "update" : nextMode,
+    id,
+    defaults,
+    detail.value,
+  );
+};
+const activePanel = ref<{ beforeLeave?: () => Promise<boolean> }>();
 const leavePanel = async () => {
-  if ((await formRef.value?.beforeLeave?.()) === false) return false
-  return (await activePanel.value?.beforeLeave?.()) !== false
-}
+  if ((await formRef.value?.beforeLeave?.()) === false) return false;
+  return (await activePanel.value?.beforeLeave?.()) !== false;
+};
 // leavePanel 已经覆盖基本信息表单和子页签，关闭时不要重复询问。
 const closeWorkspace = async (done: () => void) => {
-  if (!(await leavePanel())) return
-  done()
-}
+  if (!(await leavePanel())) return;
+  done();
+};
 const refreshPanel = async () => {
-  if (!detail.value || !service.value) return
-  detail.value = await service.value.getIotDevice(detail.value.id)
-  emit('success')
-}
-
-
+  if (!detail.value || !service.value) return;
+  detail.value = await service.value.getIotDevice(detail.value.id);
+  emit("success");
+};
 
 const loadActiveTab = async () => {
-  if (!detail.value) return
+  if (!detail.value) return;
   switch (activeTab.value) {
-
   }
-}
+};
 
 const readValue = (source: unknown, propertyPath: string): unknown => {
-  return propertyPath.split('.').reduce<unknown>((value, key) => {
-    if (!value || typeof value !== 'object') return undefined
-    return (value as Record<string, unknown>)[key]
-  }, source)
-}
+  return propertyPath.split(".").reduce<unknown>((value, key) => {
+    if (!value || typeof value !== "object") return undefined;
+    return (value as Record<string, unknown>)[key];
+  }, source);
+};
 
 const displayValue = (value: unknown): string => {
-  if (value === undefined || value === null || value === '') return '-'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
+  if (value === undefined || value === null || value === "") return "-";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+};
 
 const workspaceTitle = computed(() => {
-  if (mode.value === 'create') return '新增设备'
-  return displayValue(readValue(detail.value, 'name'))
-})
-const workspaceSubtitle = computed(() => detail.value ? '设备唯一标识：' + displayValue(readValue(detail.value, 'deviceKey')) : '')
+  if (mode.value === "create") return "新增设备";
+  return displayValue(readValue(detail.value, "name"));
+});
+const workspaceSubtitle = computed(() =>
+  detail.value
+    ? "设备唯一标识：" + displayValue(readValue(detail.value, "deviceKey"))
+    : "",
+);
 
+const summaryItems = computed(() => {
+  if (!detail.value) return [];
+  const categories = Array.isArray(detail.value.categories)
+    ? detail.value.categories
+        .map((item) =>
+          item && typeof item === "object"
+            ? String((item as Record<string, unknown>).name ?? "")
+            : "",
+        )
+        .filter(Boolean)
+    : [];
+  return [
+    {
+      label: "所属产品",
+      value: displayValue(readValue(detail.value, "product.name")),
+    },
+    {
+      label: "分类",
+      value: categories.length > 0 ? categories.join(" / ") : "-",
+    },
+    {
+      label: "最后上报",
+      value:
+        overview.value?.lastSampledAt ||
+        displayValue(detail.value.activeTime ?? detail.value.onlineTime),
+    },
+    { label: "安装日期", value: displayValue(detail.value.installDate) },
+    {
+      label: "采集点数",
+      value:
+        overview.value === undefined ? "-" : String(overview.value.pointCount),
+    },
+  ];
+});
 
-
-defineExpose({ open })
+defineExpose({ open });
 </script>
 <style scoped>
-.detail-workspace__overview { display: flex; align-items: flex-start; gap: 16px; }
-.detail-workspace__summary { flex: 1; min-width: 0; }
-.detail-workspace__image { width: 112px; height: 112px; flex-shrink: 0; }
-@media (max-width: 640px) { .detail-workspace__overview { flex-wrap: wrap; } .detail-workspace__summary { flex-basis: 100%; } }
+.detail-workspace__overview {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.detail-workspace__summary {
+  flex: 1;
+  min-width: 0;
+}
+.detail-workspace__image {
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .detail-workspace__overview {
+    flex-wrap: wrap;
+  }
+  .detail-workspace__summary {
+    flex-basis: 100%;
+  }
+}
 .detail-workspace {
   display: flex;
   flex-direction: column;

@@ -6,6 +6,7 @@
 //
 // 这里只负责「取一次、大家共用、写回后就地替换」，不做业务加工：
 // 图元合并、接口过滤都由各自的消费方决定。
+import type { RequestClient } from '@zjarlin/http/contract'
 import { reactive, watch } from 'vue'
 import { canvasIdentityRevision } from '../host/identity'
 import { ensureDefaultScadaApis } from './asset-client'
@@ -46,7 +47,7 @@ export function resetScadaAssets(): void {
  * 已加载过就直接返回缓存，除非 `force`。
  * 失败不写 `loaded`，下一次调用会自己重试。
  */
-export async function loadScadaAssets(force = false): Promise<ScadaResource[]> {
+export async function loadScadaAssets(request: RequestClient, force = false): Promise<ScadaResource[]> {
   if (!force && scadaAssetsState.loaded) return scadaAssetsState.assets
   if (!force && inflight) return inflight
   const current = generation
@@ -54,7 +55,7 @@ export async function loadScadaAssets(force = false): Promise<ScadaResource[]> {
   scadaAssetsState.error = ''
   inflight = (async () => {
     try {
-      await ensureDefaultScadaApis()
+      await ensureDefaultScadaApis(request)
       const state = await scadaClient.scadaViews({ action: 'assets' })
       const assets = state.assets ?? []
       if (current === generation) applyScadaAssets(assets)

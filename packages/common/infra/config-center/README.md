@@ -6,7 +6,7 @@
 
 ## 管理页（设置中心 →「配置中心」）
 
-管理页正文在 `frontend/ConfigCenterManagement.vue`，页面服务端口与 HTTP 默认实现分别在
+管理页正文在 `frontend/management/ConfigCenterManagement.vue`，页面服务端口与 HTTP 默认实现分别在
 `shared/index.ts`（`ConfigCenterManagementService`）与 `shared/api.ts`
 （`HttpConfigCenterManagementServiceImpl`，由 `./di` 导出）。
 
@@ -23,13 +23,15 @@ HTTP 实现 `HttpDatabaseConnectionServiceImpl` 在 `shared/database-connection-
 分组是**展示层**，不落库：`infra_config.category` 固定是 `env`，它是后端 `listEnv()`
 的筛选条件，改成「数据库」「认证」会让这些行不再被运行期配置读取。页面按键名前缀
 （`DB_*` / `JWT_*` / `MINIO_*` / `IOT_*` …）派生分组，认不出的键落进「其它」；
-规则只有一份，在 `frontend/config-groups.ts`，同一条记录的分组永远可由键名复算。
+规则只有一份，在 `frontend/management/config-groups.ts`，同一条记录的分组永远可由键名复算。
 
-- 「下次启动」标记只来自 `CONFIG_CENTER_BOOTSTRAP_ENV_KEYS`（随前端发布的宿主引导期键）。
-  功能包 `startupOnly` 声明只在后端注册表里，浏览器拿不到，页面不假装知道。
-- 敏感键（`*_PASSWORD` / `*_SECRET` / `*_TOKEN` / `DATABASE_URL` 等）默认遮罩值，可逐行临时显示。
-  遮罩只是肩窥防护：`/infra/config` 仍会把值下发给宿主租户超管浏览器，权限边界仍由
-  「仅超管可见」与后端接口决定，不能把遮罩当成脱敏。
+- `GET /system/config-center` 复用数据库连接页的宿主租户超管授权与账号复核。启动时在应用覆盖之前，
+  从注入的 `Env` 按宿主和已装载包的 schema 以及公开部署键提取内置值。不会返回整个进程环境，
+  不会将内置值写入数据库。部署环境未提供的前端构建键不展示。
+- 目录按 `listEnv()` 的顺序合并可见覆盖行，保留动态键和显式空值。首次编辑走新增，后续按 id 更新；
+  「恢复内置」删除可删除的覆盖行，不改 `.env`。列表展示保存结果，运行中的服务需重启才会重新读取。
+- 引导键、构建键及敏感项只读。目录对密码、密钥、数据库连接串等只返回配置状态；
+  该脱敏仅适用于目录接口，不改变旧 `/infra/config` CRUD 的响应契约。
 
 配置项统一包含：
 

@@ -15,6 +15,7 @@
  * `RuleCompileResult` 按 shared 口径只暴露 valid/issues/queryPlan。
  */
 import { compareDecimal, parseDecimal } from './rule-number.ts'
+import { validateMessageScript } from './rule-message.ts'
 import type {
   RuleActionDsl,
   RuleComparisonOperator,
@@ -394,12 +395,34 @@ export class RuleCompiler {
         this.error(issues, 'REPEAT_STOP_REQUIRED', 'repeat.stopOn 至少需要一个停止条件', `${path}.repeat.stopOn`)
       }
     }
-    if ((action.action === 'SHOW_POPUP' || action.action === 'SEND_NOTIFICATION')
+    if (action.action === 'SEND_NOTIFICATION'
       && (present(action.params?.recipient) || present(action.params?.channel) || present(action.params?.templateCode))) {
-      this.warning(issues, 'ACTION_NOTIFICATION_PARAM_DEPRECATED', '弹窗/通知动作已由通知策略承载，请在通知策略中配置接收人与渠道', `${path}.params`)
+      this.warning(issues, 'ACTION_NOTIFICATION_PARAM_DEPRECATED', '发送通知已由通知策略承载，请在通知策略中配置接收人与渠道', `${path}.params`)
+    }
+    if (action.action === 'CREATE_ALARM' || action.action === 'SHOW_POPUP') {
+      this.validateMessageAction(action, issues, path)
     }
     if (action.action === 'DEVICE_ACTION') {
       this.validateDeviceAction(action, issues, path)
+    }
+  }
+
+  /**
+   * 文案动作的消息来源：默认 `${变量}` 模板；切到 SCRIPT 时校验 TS 源码。
+   *
+   * 这里只编译、不执行用户代码：保存阶段不应该触发回调里的副作用或死循环。
+   * 运行期错误由 `renderActionMessage()` 回退模板，并在动作回执里留痕。
+   */
+  private validateMessageAction(action: RuleActionDsl, issues: RuleCompileIssue[], path: string): void {
+    const mode = action.params?.messageMode
+    if (mode !== undefined && mode !== 'TEMPLATE' && mode !== 'SCRIPT') {
+      this.error(issues, 'MESSAGE_MODE_INVALID', '消息来源只能是 TEMPLATE 或 SCRIPT', `${path}.params.messageMode`)
+      return
+    }
+    if (mode !== 'SCRIPT') return
+    const problem = validateMessageScript(action.params?.messageScript)
+    if (problem !== null) {
+      this.error(issues, 'MESSAGE_SCRIPT_INVALID', problem, `${path}.params.messageScript`)
     }
   }
 

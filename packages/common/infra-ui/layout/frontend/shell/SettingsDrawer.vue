@@ -4,6 +4,7 @@ import { devtoolsVisible } from '@zjarlin/devtools/visibility'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
 import { t } from '@zjarlin/i18n/messages'
+import Tooltip from '@zjarlin/ui-overlay/tooltip'
 import { computed, ref, watch } from 'vue'
 import { SettingsTabContribution } from './extensions.ts'
 import LogoPicker from './LogoPicker.vue'
@@ -57,17 +58,19 @@ const updateThemeColor = (color: string | null) => {
         <ElTabs v-model="section" class="settings-tabs">
             <ElTabPane :label="t('settings.appearance')" name="appearance">
                 <template v-if="section === 'appearance'">
-                    <p class="settings-description">{{ t('settings.description') }}</p>
                     <ElForm label-position="top" class="settings-form">
                         <h3>{{ t('settings.brand') }}</h3>
                         <ElFormItem :label="t('settings.appTitle')">
                             <ElInput v-model="settings.title" :placeholder="appConfig.title" maxlength="40" />
                         </ElFormItem>
-                        <ElFormItem :label="t('settings.logo')">
+                        <ElFormItem>
+                            <template #label>
+                                <Tooltip :title="t('settings.logo')" :message="t('settings.logoHint')" />
+                            </template>
                             <LogoPicker @loading="logoLoading = $event" />
                         </ElFormItem>
                         <ElDivider />
-                        <h3>{{ t('settings.appearance') }}</h3>
+                        <h3>{{ t('settings.theme') }}</h3>
                         <div class="settings-row">
                             <span>{{ t('settings.themeColor') }}</span>
                             <ElColorPicker :model-value="settings.themeColor" :predefine="colors"
@@ -79,14 +82,16 @@ const updateThemeColor = (color: string | null) => {
                         </div>
                         <ElDivider />
                         <h3>{{ t('settings.layout') }}</h3>
-                        <ElFormItem :label="t('settings.menuModeLabel')">
+                        <ElFormItem>
+                            <template #label>
+                                <Tooltip :title="t('settings.menuModeLabel')" :message="t('settings.menuModeHint')" />
+                            </template>
                             <ElRadioGroup v-model="settings.menuMode" class="settings-menu-mode"
                                 :aria-label="t('settings.menuModeLabel')">
                                 <ElRadioButton v-for="mode in MENU_MODES" :key="mode" :value="mode">
                                     {{ t(`settings.menuMode.${mode}`) }}
                                 </ElRadioButton>
                             </ElRadioGroup>
-                            <p class="settings-field-hint">{{ t('settings.menuModeHint') }}</p>
                         </ElFormItem>
                         <div v-for="entry in [
                             'showLogo',
@@ -122,23 +127,38 @@ const updateThemeColor = (color: string | null) => {
                     v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
             </ElTabPane>
         </ElTabs>
-        <p v-if="!managesOwnSave" class="settings-hint" :class="{
-            'settings-error': saveState === 'error',
-            'settings-saving': saveState === 'saving',
-        }" role="status" aria-live="polite">
-            {{ t(saveMessageKey) }}
-        </p>
         <template #footer>
-            <ElButton v-if="!managesOwnSave" :disabled="logoLoading || tabLoading" @click="resetSettings">{{
-                t('settings.reset')
-            }}</ElButton>
-            <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <p v-if="!managesOwnSave" class="settings-hint" :class="{
+                    'settings-error': saveState === 'error',
+                    'settings-saving': saveState === 'saving',
+                }" role="status" aria-live="polite">
+                    {{ t(saveMessageKey) }}
+                </p>
+                <div class="flex items-center">
+                    <ElButton v-if="!managesOwnSave" :disabled="logoLoading || tabLoading" @click="resetSettings">
+                        {{ t('settings.reset') }}
+                    </ElButton>
+                    <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
+                </div>
+            </div>
         </template>
     </ElDrawer>
 </template>
 
 <style scoped>
-.settings-tabs :deep(.el-tabs__header) {
-    margin-bottom: 24px;
+.settings-tabs {
+    height: 100%;
+}
+
+.settings-tabs > :deep(.el-tabs__header) {
+    flex-shrink: 0;
+    margin-bottom: 0;
+}
+
+.settings-tabs > :deep(.el-tabs__content) {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 2px;
 }
 </style>

@@ -12,7 +12,10 @@
   // 依赖包的 `.d.ts` 经由 `node_modules/@zjarlin/*` 软链参与检查；
   // `emitDecoratorMetadata` 不开：Bun 只按进程级 tsconfig 决定是否生成它，
   // 依赖它会得到「包内 tsc 绿、宿主运行期报 missing metadata」。本包只写类装饰器
-  // （`@Single`），没有参数装饰器，所以 `experimentalDecorators` 也不需要。
+  // （`@Single`），但 `frontend/di.ts` 会经 `@zjarlin/config-center/di` 传递加载
+  // 带 `@inject` 参数装饰器的类；Bun 按**测试 cwd 的 tsconfig** 编译这条依赖链，
+  // 缺 `experimentalDecorators` 时参数元数据不会登记，容器报
+  // `Found unexpected missing metadata on type "HttpConfigCenterManagementServiceImpl"`。
   "compilerOptions": {
     "lib": ["ESNext", "DOM"],
     "target": "ESNext",
@@ -27,6 +30,7 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    "experimentalDecorators": true,
     "types": ["bun"]
   },
   // `frontend/types/**` 故意不在 include 里：那是**全局增强**（`declare module '@deepseek-ai/cordis'`），

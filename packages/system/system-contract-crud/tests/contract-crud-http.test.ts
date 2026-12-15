@@ -29,7 +29,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { HttpPlugin } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { callRoute } from './support/route-call.ts'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
 import {
   ContractCatalogHolder,
@@ -88,7 +89,7 @@ const CASES: readonly HttpCrudCase[] = [
 let database: ContractDatabase
 let catalog: ContractCrudCatalog
 let unbind: (() => void) | undefined
-const apps = new Map<string, HttpPlugin<HttpContext>>()
+const apps = new Map<string, AnyElysia>()
 
 beforeAll(async () => {
   database = await openContractPostgres(MIGRATION_BUNDLES.postgres)
@@ -102,7 +103,7 @@ beforeAll(async () => {
   const controller = new ContractCrudController(new ContractCatalogHolder(), read, write, excel)
 
   for (const app of controller.routeApps) {
-    apps.set(app.routeKey, app)
+    apps.set(routeKeyOf(app), app)
   }
 }, 300_000)
 
@@ -115,7 +116,7 @@ function specOfCode(modelCode: string): ContractCrudSpec {
   return specOf(catalog, modelCode)
 }
 
-function routeAppOf(httpCase: HttpCrudCase): HttpPlugin<HttpContext> {
+function routeAppOf(httpCase: HttpCrudCase): AnyElysia {
   const app = apps.get(httpCase.path)
   if (app === undefined) {
     throw new Error(`Controller 没有注册契约基址 ${httpCase.path}`)
@@ -131,30 +132,30 @@ function recordOf(value: unknown): Record<string, unknown> {
 }
 
 async function call(
-  app: HttpPlugin<HttpContext>,
+  app: AnyElysia,
   path: string,
   method: string,
   query: Readonly<Record<string, string>> = {},
   body?: Readonly<Record<string, unknown>>,
 ): Promise<unknown> {
   const search = new URLSearchParams(query)
-  const suffix = search.size === 0 ? '' : `?${search.toString()}`
-  const headers = body === undefined ? {} : { 'content-type': 'application/json' }
-  const request = new Request(`http://route.test${path}${suffix}`, {
+  return callRoute(app, {
     method,
-    headers,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
-  return await app.handle({
-    request,
     path,
-    query: search,
+    query: search.toString(),
+    ...(body === undefined ? {} : { body }),
     context: adminContext(),
   })
 }
 
-function hasRoute(app: HttpPlugin<HttpContext>, method: string, path: string): boolean {
-  return app.routes.some((route) => route.method === method && route.path === path)
+function hasRoute(app: AnyElysia, method: string, path: string): boolean {
+  return routeSpecsOf(app).some((route) => route.method === method && route.path === path)
+}
+
+/** `createRoutePlugin` 把基址放在 Elysia 的 `config.prefix` 上（类型未公开）。 */
+function routeKeyOf(app: unknown): string {
+  const prefix = (app as { config?: { prefix?: unknown } }).config?.prefix
+  return typeof prefix === 'string' ? prefix : ''
 }
 
 describe('三个 IoT 契约基址的 Controller 真实 HTTP CRUD', () => {

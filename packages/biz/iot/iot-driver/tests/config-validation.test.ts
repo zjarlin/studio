@@ -22,10 +22,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { principal } from '@zjarlin/platform-http-contract/shared'
-import { LegacyHttpApplication } from '@zjarlin/system-api/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
+import { callRoute } from './support/route-call.ts'
 
-const API_PREFIX = '/admin-api'
 const ROUTE_KEY = '/iot/driver'
 const BODY_SHAPE_ERROR = '请求体缺失、格式错误或 Content-Type 不受支持'
 
@@ -33,39 +34,32 @@ const BODY_SHAPE_ERROR = '请求体缺失、格式错误或 Content-Type 不受�
  * 只造一条路由表、从不发请求的用例也用它：`DriverController` 只把连接端口存进字段，
  * 构造期不读它（`directory()` 是请求期才调用）。
  */
-function application(): LegacyHttpApplication {
-  const controller = new DriverController({} as never)
-  return new LegacyHttpApplication({
-    apiPrefix: API_PREFIX,
-    contexts: {
-      validate: () => undefined,
-      authenticated: async () => ({
-        principal: principal({ userId: 1, tenantId: '2002' }),
-        visitTenantId: '2002',
-        accessToken: null,
-      }),
-      anonymous: () => ({ principal: null, visitTenantId: null, accessToken: null }),
-    },
-    modules: [controller.routeApp],
-  })
+function driverApp(): AnyElysia {
+  return new DriverController({} as never).routeApp
 }
+
+const authenticated = (): HttpContext => ({
+  principal: principal({ userId: 1, tenantId: '2002' }),
+  visitTenantId: '2002',
+  accessToken: null,
+})
 
 async function post(
   body: unknown,
   contentType: string | null = 'application/json',
-): Promise<Record<string, unknown>> {
-  const text = typeof body === 'string' ? body : JSON.stringify(body)
-  const headers = contentType === null ? {} : { 'content-type': contentType }
-  const response = await application().handleRequest(new Request(
-    `http://host.test${API_PREFIX}${ROUTE_KEY}/config/validate`,
-    { method: 'POST', headers, body: text },
-  ))
-  return JSON.parse(await response.text()) as Record<string, unknown>
+): Promise<unknown> {
+  return await callRoute(driverApp(), {
+    method: 'POST',
+    path: `${ROUTE_KEY}/config/validate`,
+    context: authenticated(),
+    contentType,
+    ...(typeof body === 'string' ? { rawBody: body } : { body }),
+  })
 }
 
 describe('真实路由：POST /iot/driver/config/validate', () => {
   test('端点受保护、JSON 走文本通道，标题与分栏进接口库', () => {
-    const route = new DriverController({} as never).routeApp.routes
+    const route = routeSpecsOf(driverApp())
       .find((item) => item.method === 'POST' && item.path === `${ROUTE_KEY}/config/validate`)
     expect(route).toBeDefined()
     expect(route?.anonymous).toBeUndefined()
@@ -74,33 +68,25 @@ describe('真实路由：POST /iot/driver/config/validate', () => {
     expect(route?.tags).toEqual(['驱动程序'])
   })
 
-  test('成功与失败都是 200 信封，`data` 是 `{valid, errors}`', async () => {
+  test('成功与失败都是 200，正文是原始 `{valid, errors}`', async () => {
     expect(await post({ config: { transport: 'MQTT', endpoint: 'mqtt:tcp://a:1883' }, binding: false }))
-      .toEqual({ code: 0, msg: '', data: { valid: true, errors: [] } })
+      .toEqual({ valid: true, errors: [] })
 
     expect(await post({ capabilityKey: 'MODBUS_TCP', config: {}, binding: false }))
-      .toEqual({
-        code: 0,
-        msg: '',
-        data: { valid: false, errors: ['配置.host 不能为空', '配置.port 不能为空', '配置.unitId 不能为空'] },
-      })
+      .toEqual({ valid: false, errors: ['配置.host 不能为空', '配置.port 不能为空', '配置.unitId 不能为空'] })
   })
 
   test('逐条收集：缺 host 与 port 类型错会同时出现，不在第一条处停止', async () => {
     expect(await post({ capabilityKey: 'MODBUS_TCP', config: { port: 'x' }, binding: false }))
       .toEqual({
-        code: 0,
-        msg: '',
-        data: {
-          valid: false,
-          errors: ['配置.host 不能为空', '配置.unitId 不能为空', '配置.port 类型必须为 integer'],
-        },
+        valid: false,
+        errors: ['配置.host 不能为空', '配置.unitId 不能为空', '配置.port 类型必须为 integer'],
       })
   })
 
-  test('未知能力键与顶层形状错误分别是 code 400 的两种文案', async () => {
-    expect(await post({ capabilityKey: 'NOPE', config: {}, binding: false }))
-      .toEqual({ code: 400, msg: '专有编解码能力不存在: NOPE', data: null })
+  test('未知能力键与顶层形状错误分别是 400 的两种文案', async () => {
+    await expect(post({ capabilityKey: 'NOPE', config: {}, binding: false }))
+      .rejects.toMatchObject({ kind: 'validation', status: 400, message: '专有编解码能力不存在: NOPE' })
 
     for (const [body, contentType] of [
       [{ binding: false }, 'application/json'],
@@ -108,22 +94,19 @@ describe('真实路由：POST /iot/driver/config/validate', () => {
       ['{"config":{"transport":"MQTT"}', 'application/json'],
       [{ config: { transport: 'MQTT' } }, 'text/plain'],
     ] as const) {
-      expect(await post(body, contentType)).toEqual({ code: 400, msg: BODY_SHAPE_ERROR, data: null })
+      await expect(post(body, contentType))
+        .rejects.toMatchObject({ kind: 'validation', status: 400, message: BODY_SHAPE_ERROR })
     }
   })
 
   test('`integer` 按 token 原文判定：`1` / 19 位整数通过，`1.0` / `1e3` / `502.0` 报类型错', async () => {
     for (const port of ['1', '502', '9223372036854775807']) {
       expect(await post(`{"capabilityKey":"MODBUS_TCP","config":{"host":"h","port":${port},"unitId":1},"binding":false}`))
-        .toEqual({ code: 0, msg: '', data: { valid: true, errors: [] } })
+        .toEqual({ valid: true, errors: [] })
     }
     for (const port of ['1.0', '1e3', '502.0']) {
       expect(await post(`{"capabilityKey":"MODBUS_TCP","config":{"host":"h","port":${port},"unitId":1},"binding":false}`))
-        .toEqual({
-          code: 0,
-          msg: '',
-          data: { valid: false, errors: ['配置.port 类型必须为 integer'] },
-        })
+        .toEqual({ valid: false, errors: ['配置.port 类型必须为 integer'] })
     }
   })
 
@@ -133,15 +116,15 @@ describe('真实路由：POST /iot/driver/config/validate', () => {
       ['1.0', '1.0'],
       ['1e3', '1e3'],
     ] as const) {
-      expect(await post(`{"capabilityKey":${raw},"config":{},"binding":false}`))
-        .toEqual({ code: 400, msg: `专有编解码能力不存在: ${expected}`, data: null })
+      await expect(post(`{"capabilityKey":${raw},"config":{},"binding":false}`))
+        .rejects.toMatchObject({ kind: 'validation', status: 400, message: `专有编解码能力不存在: ${expected}` })
     }
   })
 
   test('`binding` 的浮点 token 是顶层形状 400', async () => {
     for (const binding of ['1.0', '1e0', '1.5']) {
-      expect(await post(`{"config":{"transport":"MQTT"},"binding":${binding}}`))
-        .toEqual({ code: 400, msg: BODY_SHAPE_ERROR, data: null })
+      await expect(post(`{"config":{"transport":"MQTT"},"binding":${binding}}`))
+        .rejects.toMatchObject({ kind: 'validation', status: 400, message: BODY_SHAPE_ERROR })
     }
   })
 })

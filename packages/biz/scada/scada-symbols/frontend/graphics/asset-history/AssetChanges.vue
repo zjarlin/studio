@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { getAssetChanges, type ScadaAssetChange } from '@scada-host/api/scadaApi';
+import { ScadaHostApiService, type ScadaAssetChange } from '@scada-host/api/scadaApi';
+import { useService } from '@zjarlin/cordis-ext/frontend/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-const props = defineProps<{ assetId: string; currentRevision: string; disabled?: boolean; loadChanges?: typeof getAssetChanges }>()
+type LoadChanges = (params: { assetId: string; pageNo: number; pageSize: number }) => Promise<{ list: ScadaAssetChange[]; total: number | string }>
+
+const props = defineProps<{ assetId: string; currentRevision: string; disabled?: boolean; loadChanges?: LoadChanges }>()
 const emit = defineEmits<{ restore: [changeId: string] }>()
 const { t } = useI18n({ useScope: 'global' })
+const api = useService(ScadaHostApiService)
 
 const rows = ref<ScadaAssetChange[]>([])
 const total = ref(0)
@@ -24,7 +28,7 @@ async function load() {
     loading.value = true
     error.value = ''
     try {
-        const page = await (props.loadChanges ?? getAssetChanges)({
+        const page = await (props.loadChanges ?? ((params) => api.getAssetChanges(params)))({
             assetId: props.assetId,
             pageNo: 1,
             pageSize: 20

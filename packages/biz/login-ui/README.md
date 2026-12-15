@@ -48,7 +48,7 @@ installServiceResolver(createStaticResolver([[HOST_I18N, port]]))
 | `layout`、`panelPosition`                   | 左右分栏或居中卡片，以及分栏时的表单位置       |
 | `backgroundType`、`backgroundColor`         | 渐变、纯色或图片背景及其底色                   |
 | `backgroundImage`、`backgroundOverlay`      | 背景图片与 0–1 的暗色遮罩强度                  |
-| `heroTitle`、`heroDescription`、`heroImage` | 欢迎文案和配图；分栏未配图片时显示默认中性插画 |
+| `heroTitle`、`heroDescription`、`heroImage` | 欢迎标题、可选说明和配图；留空不占位           |
 | `formTitle`、`formDescription`              | 登录表单的标题和说明                           |
 | `showBrand`、`showHero`                     | 显示应用标识、欢迎区域                         |
 | `showTenant`、`rememberAccount`             | 显示租户输入和记住账号选项                     |

@@ -35,8 +35,8 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "vue": "^3.4.0",
-    "vue-router": "^4.0.0 || ^5.0.0"
+    "vue": "catalog:peer",
+    "vue-router": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/cordis-ext": {

@@ -88,27 +88,31 @@ function closedHandler() {
     :width="width"
     destroy-on-close
     draggable
+    align-center
     class="com-dialog"
+    header-class="h-[54px] !p-0 !mr-0 border-b border-solid border-[var(--el-border-color)]"
+    body-class="!p-[15px]"
+    footer-class="border-t border-solid border-[var(--el-border-color)]"
     :show-close="false"
     lock-scroll
     @close="closeHandler"
     @closed="closedHandler"
   >
     <template #header="{ close }">
-      <div class="com-dialog__header-inner">
+      <div class="com-dialog__header-inner relative flex items-center justify-between h-[54px] pl-[15px] pr-[15px]">
         <slot name="title">
           {{ title }}
         </slot>
-        <div class="com-dialog__actions">
+        <div class="com-dialog__actions absolute top-1/2 right-[15px] flex items-center justify-between h-[54px] -translate-y-1/2">
           <Icon
             v-if="fullscreen"
-            class="com-dialog__action com-dialog__action--gap"
+            class="com-dialog__action com-dialog__action--gap cursor-pointer hover:text-primary mr-[10px]"
             :icon="isFullscreen ? 'radix-icons:exit-full-screen' : 'radix-icons:enter-full-screen'"
             color="var(--el-color-info)"
             @click="toggleFull"
           />
           <Icon
-            class="com-dialog__action"
+            class="com-dialog__action cursor-pointer hover:text-primary"
             icon="ep:close"
             color="var(--el-color-info)"
             @click.stop="close"
@@ -128,67 +132,3 @@ function closedHandler() {
     </template>
   </ElDialog>
 </template>
-
-<style>
-.com-dialog .el-overlay-dialog {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.com-dialog .el-dialog {
-  margin: 0 !important;
-}
-
-.com-dialog .el-dialog__header {
-  height: 54px;
-  padding: 0;
-  margin-right: 0 !important;
-  border-bottom: 1px solid var(--el-border-color);
-}
-
-.com-dialog .el-dialog__body {
-  padding: 15px !important;
-}
-
-.com-dialog .el-dialog__footer {
-  border-top: 1px solid var(--el-border-color);
-}
-
-.com-dialog .el-dialog__headerbtn {
-  top: 0;
-}
-
-.com-dialog__header-inner {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 54px;
-  padding-left: 15px;
-  padding-right: 15px;
-}
-
-.com-dialog__actions {
-  position: absolute;
-  top: 50%;
-  right: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 54px;
-  transform: translateY(-50%);
-}
-
-.com-dialog__action {
-  cursor: pointer;
-}
-
-.com-dialog__action--gap {
-  margin-right: 10px;
-}
-
-.com-dialog__action:hover {
-  color: var(--el-color-primary);
-}
-</style>

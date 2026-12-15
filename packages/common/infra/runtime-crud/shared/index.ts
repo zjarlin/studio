@@ -133,7 +133,8 @@ export interface RuntimeResourceMetadata {
 }
 
 /**
- * 资源清单条目：宿主会把 `menu` 遍历成侧边菜单，页面组件统一复用 RuntimeData。
+ * 资源清单条目：宿主会把 `menu` 遍历成侧边菜单，页面组件统一是 `RuntimeResourcePage`
+ * （`resource/index`，只读菜单行透传的 `runtimeResource`）。
  *
  * 上级只有 `parentPath`（绝对路径，形如 `/infra`）。旧的 `parent`（目录中文名）已退役：
  * 按名字匹配意味着改一次目录名就让所有资源掉到顶层，且自建目录的 URL 取决于遍历顺序。
@@ -157,131 +158,6 @@ export interface RuntimeResourceEntry {
 export interface RuntimeCrudPage {
   list: Row[]
   total: number | string
-}
-
-/**
- * 登记清单的一行：`GET /runtime-crud/tables` 的 `tables[]`。
- *
- * 三个布尔位是**互斥的语义**，不是三份判据：
- *
- * | 位 | 含义 |
- * | --- | --- |
- * | `registrable: true` | 草案提交得过去（复合主键 / 无主键 / 主键就是租户列的都是 `false`） |
- * | `registered: true` | 已经有资源登记了；`code` 是那条登记的编码 |
- * | `reason` | 只在 `registrable: false` 时出现，**就是**草案里那条 `error` 的原文 |
- *
- * 只回答「能不能」，不回答「该不该」：不能登记的表照样列出来并给 `reason`，
- * 因为「这张表为什么不能登记」本身就是用户要看的信息。
- */
-export interface RegistrableTable {
-  table: string
-  /** 已登记时是资源编码；未登记时缺席。 */
-  code?: string
-  registered: boolean
-  registrable: boolean
-  /** 不能登记的原因（草案里那条 `error` 的原文）。 */
-  reason?: string
-  columnCount: number
-  /** 单列主键列名；无主键表缺席。 */
-  keyColumn?: string
-}
-
-/** `GET /runtime-crud/registration/draft` 的一条问题。 */
-export interface RegistrationProblem {
-  code: string
-  severity: 'error' | 'warning' | 'info'
-  /** 指向哪一列（列级问题才有）。 */
-  column?: string
-  message: string
-}
-
-/** 内省出来的一列（表单要给用户看「库里到底有什么」）。 */
-export interface RegistrationColumn {
-  name: string
-  dataType: string
-  nullable: boolean
-  default: string | null
-  primary: boolean
-  generated: boolean
-  generatedAlways: boolean
-}
-
-/**
- * 一份登记草案：`definition` 可以直接提交给 `runtime_resource`，
- * `problems` 是这份登记当前的全部问题（表单要一次显示完，不是报第一个）。
- *
- * `excluded` 是被自动排除的列（租户列）：它们不登记为用户字段、不进响应。
- */
-export interface RegistrationDraft {
-  code: string
-  definition: MetadataDocument & Record<string, unknown>
-  schema: { table: string; columns: RegistrationColumn[] }
-  excluded: string[]
-  problems: RegistrationProblem[]
-}
-
-/**
- * 一条已有登记的原文。
- *
- * `definition` 是**字符串**（登记表那一列是 `text`，存的是 JSON 原文），
- * 不是解析好的对象 —— 让调用方自己 `JSON.parse` 才能在语法坏掉时给出
- * 「坏在哪」而不是「undefined 不是对象」。
- */
-export interface RegistrationRecord {
-  /** 有登记时是资源编码。 */
-  code?: string
-  /** 登记表里那一列 JSON 原文。 */
-  definition?: string
-}
-
-/**
- * 「零代码登记」的入口 —— 与 CRUD 六个端点分开放。
- *
- * 为什么单列一个契约面：前三条**没有被登记的资源**可以调（它们回答的正是
- * 「该登记成什么」），而 CRUD 六个端点每一条都要先有一条登记。把它们塞进
- * `RuntimeCrudService` 会让「页面对哪个资源做什么」这句话出现例外。
- *
- * 后两条（`definition` / `saveDefinition`）是「登记完之后要改它」的那一段：
- * 它们操作的是**登记表本身**，语义上属于登记而不是数据页。
- */
-export abstract class RuntimeRegistrationService {
-  /** 库里有哪些表、哪些能登记、哪些已登记。 */
-  abstract listTables(): Promise<RegistrableTable[]>
-
-  /** 一张表该登记成什么样（`definition` 草案 + 全部问题）。 */
-  abstract draft(table: string, options?: { code?: string }): Promise<RegistrationDraft>
-
-  /**
-   * 把草案落成一条登记。
-   *
-   * 走的是 `runtime_resource` 这条**普通资源**的 `create`（它自己就是一张登记过的表），
-   * 不另开端点 —— 于是「登记」与「删登记」用的是同一套权限位与同一份校验。
-   */
-  abstract register(code: string, definition: MetadataDocument): Promise<void>
-
-  /** 撤销一条登记（对 `runtime_resource` 发 `DELETE`）。 */
-  abstract unregister(code: string): Promise<void>
-
-  /**
-   * 读一条**已有**登记的 definition 原文。
-   *
-   * ## 为什么这条必须在这里，而不是「去数据页的元数据对话框里改」
-   *
-   * 那条路径在代码里是真的（`RuntimeCrud.vue` 的 `openMetadataEditor`），但它要求
-   * 用户先**在侧边菜单里找到那张表的数据页** —— 而权限点全空的登记压根不会出现在
-   * 菜单里（`/resources` 只发调用方有读权限的资源，空权限点是「永远拒绝」）。
-   *
-   * 于是「登记成功但看不见」这一格，在登记页上没有任何出口：列表里它标着
-   * `registered` 且能撤销，但用户真正想做的（把权限点填上、让它出现）做不到。
-   * 这条端点让登记页能把它读回来、在同一个表单里改。
-   *
-   * 走的是 `runtime_resource` 这条普通资源的 `page`（按 `code` 过滤），
-   * 不另开端点：那条路径的租户与权限判据与删登记完全一致。
-   */
-  abstract definition(code: string): Promise<RegistrationRecord>
-
-  /** 把一份改过的 definition 写回已有登记（对 `runtime_resource` 发 `PUT update`）。 */
-  abstract saveDefinition(code: string, definition: MetadataDocument): Promise<void>
 }
 
 /**

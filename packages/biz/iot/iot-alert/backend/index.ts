@@ -65,7 +65,7 @@ export type { AlertBindings, AlertSql } from './sql.ts'
 // HostServer 建好 AlarmSocketHub 后对同一个 holder `setHub()` 回填。
 export { RuntimeNotifyChannelSender, RUNTIME_NOTIFY_CHANNEL_SENDER } from './service/runtime-notify-channel-sender.ts'
 export { NOTIFY_SOCKET_PORT, NotifySocketPort } from './service/notify-socket-port.ts'
-export type { NotifySocketTarget } from './service/notify-socket-port.ts'
+export type { NotifySocketEvent, NotifySocketTarget } from './service/notify-socket-port.ts'
 
 // 规则引擎后端半边（原 `@zjarlin/iot-rule-ui`，2026-12-07 并入本包）。
 // 与告警侧同住 `backend/`：规则产生告警、告警链路的派发器被规则运行时复用，

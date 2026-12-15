@@ -261,11 +261,11 @@ test('运行期资源节点带上资源编码，右键才能识别它们的身�
       name: '基础设施',
       children: [
         { id: 'runtime-resource:iot_work_order', type: 2, path: 'iot_work_order', name: '工单', runtimeResource: 'iot_work_order' },
-        { id: 30, type: 2, path: 'data', name: '数据管理', component: 'data/index', componentName: 'RuntimeData' }
+        { id: 30, type: 2, path: 'resource', name: '运行期资源', component: 'resource/index', componentName: 'RuntimeResourcePage' }
       ]
     }
   ]
-  const [dir] = buildNavigation(runtimeMenus, ['/infra/iot_work_order', '/infra/data'])
+  const [dir] = buildNavigation(runtimeMenus, ['/infra/iot_work_order', '/infra/resource'])
   const [runtimeNode, staticNode] = dir.children
   assert.deepEqual(runtimeNode.data, {
     menuId: undefined,

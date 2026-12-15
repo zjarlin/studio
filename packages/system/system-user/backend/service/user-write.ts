@@ -552,7 +552,7 @@ export class UserWriteService {
       const password = await this.preparedPassword(parsed, null, true)
       await this.saveRow(session, USER_MODEL, this.insertRowOf(parsed, id, now, tenantId, password), 'INSERT')
       await this.writeAssociations(session, id, parsed, now)
-      return await this.read.findResponseRequired(id, tenantId)
+      return await this.read.findResponseRequired(id, tenantId, session)
     })
   }
 
@@ -594,7 +594,7 @@ export class UserWriteService {
         await this.saveRow(session, USER_MODEL, this.insertRowOf(parsed, id, now, tenantId, password), 'INSERT')
       }
       await this.writeAssociations(session, id, parsed, now)
-      return await this.read.findResponseRequired(id, tenantId)
+      return await this.read.findResponseRequired(id, tenantId, session)
     })
   }
 

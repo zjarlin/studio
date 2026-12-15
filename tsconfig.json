@@ -158,6 +158,8 @@
       "@zjarlin/ui-compose/content-wrap": ["./packages/common/components/ui-compose/frontend/components/high-level/content-wrap/ContentWrap.vue"],
       "@zjarlin/ui-compose/detail-workspace-panel": ["./packages/common/components/ui-compose/frontend/components/high-level/detail-workspace-panel/DetailWorkspacePanel.vue"],
       "@zjarlin/ui-compose/detail-workspace-panel/registry": ["./packages/common/components/ui-compose/frontend/components/high-level/detail-workspace-panel/registry.ts"],
+      "@zjarlin/ui-compose/section-list": ["./packages/common/components/ui-compose/frontend/components/high-level/section-list/SectionList.vue"],
+      "@zjarlin/ui-compose/split-pane": ["./packages/common/components/ui-compose/frontend/components/high-level/split-pane/SplitPane.vue"],
       "@zjarlin/ui-compose/page-components": ["./packages/common/components/ui-compose/frontend/page-components.ts"],
       "@zjarlin/ui-compose/*": ["./packages/common/components/ui-compose/frontend/*"],
       "@zjarlin/ui-form-kit": ["./packages/common/infra-ui/ui-form-kit/frontend/index.ts"],

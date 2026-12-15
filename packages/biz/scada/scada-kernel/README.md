@@ -34,6 +34,20 @@ FBD 与组合图元的**模型**、工业三维场景 DSL，以及 JVM 侧也在
 改 `common/canvas-kernel`（目录/模板）或 `lib/biz/scada`（脚本与资产校验）。转发文件的好处是前端与 Kotlin
 求值器读同一份源码，不会出现「前端能算、后端算不了」。
 
+## 画面底色与 CAD 底图
+
+`DrawingScene` 有两个画面级显示字段，都是**图纸属性**，不是铺满画布的矩形图元：
+
+| 字段 | 取值 | 用途 |
+| --- | --- | --- |
+| `background` | `#rrggbb` | 画面底色；不写时跟随主题 |
+| `backgroundImage` | `data:image/{svg+xml,png,jpeg,webp};base64,…` | CAD 整套图纸渲染出的底图 |
+
+`validateScene` 是白名单，两个字段必须显式放行才能保存后刷新仍在。底图只接受内嵌 data URL
+（拒绝外链、明文 SVG、非图片 MIME 与超过 16 MiB 字符的串），不参与节点/形状/连线计数；
+`exportSceneSvg` 会先铺底色、再输出 `<image>`，最后才是连线、形状与图元，保证导出图与画布层级一致。
+组合图元的 `local` 导出不铺外层底图和底色。
+
 ## 依赖
 
 | 依赖 | 形式 | 说明 |

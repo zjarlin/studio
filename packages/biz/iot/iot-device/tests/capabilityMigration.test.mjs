@@ -11,6 +11,7 @@ import test from 'node:test'
 
 import {
   componentTitleOf,
+  migrationConnectionId,
   migrationModelKey,
   migrationModelPlan,
   migrationModelTitle,
@@ -56,6 +57,29 @@ test('迁移标题是给人看的名字，不是标识', () => {
   // 标识走 `migrationModelKey`；标题可以是非法标识形状（用户按它找这条模型）。
   assert.equal(typeof migrationModelTitle, 'string')
   assert.ok(migrationModelTitle.length > 0)
+})
+
+test('新组件连接优先取本体列；本体列为空时从本体绑定点位继承', () => {
+  assert.deepEqual(
+    migrationConnectionId({ core: 'c1', bindings: [{ connectionId: 'c1' }] }),
+    { id: 'c1', conflict: [] }
+  )
+  // 存量形态：本体连接列没填，但每条点位都绑定在同一条连接上。
+  assert.deepEqual(
+    migrationConnectionId({ core: null, bindings: [{ connectionId: 'c1' }, { connectionId: 'c1' }] }),
+    { id: 'c1', conflict: [] }
+  )
+  assert.deepEqual(
+    migrationConnectionId({ core: undefined, bindings: [] }),
+    { id: null, conflict: [] }
+  )
+})
+
+test('本体连接与绑定点位落在不同连接上时拒绝迁移，不发布孤儿版本', () => {
+  assert.deepEqual(
+    migrationConnectionId({ core: 'c1', bindings: [{ connectionId: 'c2' }] }),
+    { id: null, conflict: ['c1', 'c2'] }
+  )
 })
 
 

@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { type HttpPlugin, type RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 import { ComponentController } from '../controller/component-controller.ts'
 import { IngestionRoutes } from '../controller/ingestion-controller.ts'
 import { IngestionPreviewService } from '../service/ingestion-preview-service.ts'
 import { IngestionConfigValidationService } from '../service/ingestion-config-validation-service.ts'
 import { OpcUaCertificateController } from '../controller/opcua-certificate-controller.ts'
+import { DriverHostPortImpl } from '@zjarlin/iot-driver-ui/backend'
 
 /**
  * 本包 66 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
@@ -46,7 +47,7 @@ interface Chain {
   /** 接口基址（`routeKey`），报错时用来定位是哪条链。 */
   readonly key: string
   /** 该链的端点表。 */
-  readonly app: HttpPlugin
+  readonly app: AnyElysia
 }
 
 function assembly(): AssemblyRoutes {
@@ -58,7 +59,12 @@ function assembly(): AssemblyRoutes {
 
 function chains(): readonly Chain[] {
   const routes = assembly()
-  const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService(), new IngestionConfigValidationService())
+  const ingestion = new IngestionRoutes(
+    null as never,
+    new IngestionPreviewService(),
+    new IngestionConfigValidationService(),
+    new DriverHostPortImpl({} as never),
+  )
   return [
     { key: '/iot/device', app: routes.deviceHttpPlugin },
     { key: '/iot/product', app: routes.productHttpPlugin },
@@ -74,11 +80,11 @@ function chains(): readonly Chain[] {
 const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 
 /** 七条链的全部路由。 */
-const allRoutes = (): readonly RouteSpec[] => chains().flatMap(({ app }) => app.routes)
+const allRoutes = (): readonly RouteSpec[] => chains().flatMap(({ app }) => routeSpecsOf(app))
 
 /** 一条链上 `方法 完整路径 → summary`。键里必须带方法（同名不同方法是常态）。 */
-function summariesOf(app: HttpPlugin): Map<string, string> {
-  return new Map(app.routes.map((route) => [idOf(route), route.summary ?? '']))
+function summariesOf(app: AnyElysia): Map<string, string> {
+  return new Map(routeSpecsOf(app).map((route) => [idOf(route), route.summary ?? '']))
 }
 
 describe('本包 68 条端点的文档元数据', () => {
@@ -92,7 +98,7 @@ describe('本包 68 条端点的文档元数据', () => {
      * 本文件只数**本包自己注册的**那几条；契约 CRUD 那边有
      * `contract-crud-controller` 自己的元数据用例。
      */
-    const counts = chains().map(({ key, app }) => ({ key, count: app.routes.length }))
+    const counts = chains().map(({ key, app }) => ({ key, count: routeSpecsOf(app).length }))
     expect(counts).toEqual([
       { key: '/iot/device', count: 26 },
       { key: '/iot/product', count: 26 },
@@ -151,7 +157,7 @@ describe('本包 68 条端点的文档元数据', () => {
      */
     const tagsByPrefix = new Map(chains().map(({ key, app }) => [
       key,
-      [...new Set(app.routes.flatMap((route) => route.tags ?? []))],
+      [...new Set(routeSpecsOf(app).flatMap((route) => route.tags ?? []))],
     ]))
     expect(tagsByPrefix).toEqual(new Map([
       ['/iot/device', [ASSEMBLY_TAG]],
@@ -261,7 +267,12 @@ describe('本包 68 条端点的文档元数据', () => {
   })
 
   test('协议接入七条标题逐条对齐（两类绑定同一个动词，名词各自正确）', () => {
-    const ingestion = new IngestionRoutes(null as never, new IngestionPreviewService(), new IngestionConfigValidationService())
+    const ingestion = new IngestionRoutes(
+      null as never,
+      new IngestionPreviewService(),
+      new IngestionConfigValidationService(),
+      new DriverHostPortImpl({} as never),
+    )
     const summaries = new Map<string, string>()
     for (const app of [
       ingestion.driverBindingHttpPlugin,
@@ -291,7 +302,8 @@ describe('本包 68 条端点的文档元数据', () => {
 
   test('证书上传：标题、分栏、rawBody 都在，且没有 rawResponse、不匿名', () => {
     const app = new OpcUaCertificateController(null as never).routeApp
-    const upload = app.routes.find((route) => route.method === 'POST' && route.path === '/iot/opcua/certificates/upload')
+    const upload = routeSpecsOf(app)
+      .find((route) => route.method === 'POST' && route.path === '/iot/opcua/certificates/upload')
     expect(upload).toBeDefined()
     /**
      * 这条**只有 `rawBody`**：正文是 multipart 字节，必须原样转发；响应却是普通

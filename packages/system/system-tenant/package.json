@@ -30,8 +30,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@ts-grm/core": "0.0.14",
+    "@deepseek-ai/cordis": "catalog:",
+    "@ts-grm/core": "catalog:",
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
@@ -53,8 +53,8 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "vue": {
@@ -92,8 +92,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "pg": "8.23.1",
-    "typescript": "6.0.3"
+    "@types/bun": "catalog:",
+    "pg": "catalog:",
+    "typescript": "catalog:"
   }
 }

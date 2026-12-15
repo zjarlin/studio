@@ -64,7 +64,6 @@ const resetLogo = () => {
                 </ElButton>
             </div>
         </div>
-        <p class="logo-picker-hint">{{ t('settings.logoHint') }}</p>
         <p v-if="errorMessage" class="settings-error" role="alert">{{ errorMessage }}</p>
     </div>
 </template>
@@ -77,43 +76,36 @@ const resetLogo = () => {
 .logo-picker-controls {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
 }
 
 .logo-preview {
     display: grid;
     place-items: center;
-    width: 76px;
-    height: 76px;
+    width: 52px;
+    height: 52px;
     flex-shrink: 0;
     border: 1px solid var(--panel-border-color);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--el-fill-color-light);
 }
 
 .logo-preview :deep(img),
 .logo-preview :deep(.el-icon) {
-    width: 48px;
-    height: 48px;
+    width: 34px;
+    height: 34px;
     object-fit: contain;
     border-radius: 8px;
 }
 
 .logo-picker-actions {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 4px;
 }
 
 .logo-picker-actions .el-button+.el-button {
     margin-left: 0;
-}
-
-.logo-picker-hint {
-    margin-top: 10px;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    line-height: 1.6;
 }
 </style>

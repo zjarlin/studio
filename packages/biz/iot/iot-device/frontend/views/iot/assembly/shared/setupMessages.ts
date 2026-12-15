@@ -156,6 +156,7 @@ export const zhCN = {
   migrationConfirm: '将把本体能力搬进一个新组件：{points} 条点位换前缀、{privateCount} 条私有能力发布成模型。采集会停用，保存后生效。是否继续？',
   migrationNeedsProtocol: '本体还没有协议：请先在「组件库」里按这个物模型建一个组件，再回来装配。',
   migrationNothing: '没有可转换的本体模型或私有能力。',
+  migrationConnectionConflict: '本体点位/动作/事件分布在 {count} 条现场连接上，无法合并成一个组件；请先在「接入」页统一到同一条连接。',
   migrationKeyFailed: '无法为私有能力生成模型键，请先在组件库手动新建组件。',
   migrationDone: '已转为组件草稿，核对无误后点顶部「保存配置」'
 }
@@ -318,6 +319,7 @@ export const en: Record<keyof typeof zhCN, string> = {
   migrationConfirm: 'This moves core capabilities into a new component: {points} points are re-keyed and {privateCount} private affordances are published as a model. Collection stops until saved. Continue?',
   migrationNeedsProtocol: 'The core has no protocol yet: create a component for this thing model in the component library, then assemble it here.',
   migrationNothing: 'There is no core model or private affordance to convert.',
+  migrationConnectionConflict: 'Core points/actions/events span {count} site connections and cannot be merged into one component; unify them on one connection in Access first.',
   migrationKeyFailed: 'Could not derive a model key for the private affordances; create the component manually in the component library.',
   migrationDone: 'Converted into the draft; review it and use Save configuration'
 }

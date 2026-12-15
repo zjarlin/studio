@@ -38,14 +38,14 @@
     "@zjarlin/platform-wire": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@types/bun": "1.4.5",
+    "@deepseek-ai/cordis": "catalog:",
+    "@types/bun": "catalog:",
     "@zjarlin/entity-model": "workspace:*",
-    "pg": "8.23.1",
-    "typescript": "6.0.3"
+    "pg": "catalog:",
+    "typescript": "catalog:"
   },
   "peerDependencies": {
     "@zjarlin/grm-db-core": "workspace:*",
@@ -54,8 +54,8 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {}
 }

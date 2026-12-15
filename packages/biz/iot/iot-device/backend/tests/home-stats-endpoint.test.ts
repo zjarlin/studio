@@ -7,10 +7,12 @@
  * `stats-service.test.ts` 的 SQLite 用例证明。
  */
 import { describe, expect, test } from 'bun:test'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { IotHomeStatsController } from '../controller/home-stats-controller.ts'
 import type { DeviceStatusCount } from '../model/stats-model.ts'
 import type { IotStatsService } from '../service/stats-service.ts'
+import { callRoute } from './support/route-call.ts'
 
 const ROUTE_KEY = '/iot/home'
 const TENANT = '2080523674778288001'
@@ -49,10 +51,9 @@ async function request(
   context: HttpContext = CONTEXT,
 ): Promise<unknown> {
   const url = `http://contract.test${ROUTE_KEY}${path}`
-  return await controller.routeApp.handle({
-    request: new Request(url),
-    path: `${ROUTE_KEY}${path.split('?')[0] ?? ''}`,
-    query: new URL(url).searchParams,
+  return await callRoute(controller.routeApp, {
+    path: url.slice('http://contract.test'.length).split('?')[0] ?? `${ROUTE_KEY}${path}`,
+    query: new URL(url).searchParams.toString(),
     context,
   })
 }
@@ -68,7 +69,7 @@ describe('IotHomeStatsController 的路由表', () => {
 
   test('声明中文标题与固定的「物联网首页」分栏，且不是匿名路由', () => {
     const { controller } = harness()
-    const route = controller.routeApp.routes[0]
+    const route = routeSpecsOf(controller.routeApp)[0]
     expect(route?.summary).toBe('查询设备状态数量')
     expect(route?.tags).toEqual(['物联网首页'])
     expect(route?.anonymous).toBeFalsy()

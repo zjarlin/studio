@@ -12,7 +12,16 @@ export interface CadSource {
     original: Record<string, unknown>
     matrix: number[]
 }
-export interface CadInspection { layers: CadLayer[]; units: CadUnits; warnings: string[] }
+export interface CadBounds { minX: number; maxX: number; minY: number; maxY: number }
+export interface CadSheet extends CadBounds {
+    id: string
+    name: string
+    title: string
+    number: string
+    /** 框内线段与文字数量：用于默认选中内容最多的一张图幅。 */
+    entityCount: number
+}
+export interface CadInspection { layers: CadLayer[]; units: CadUnits; warnings: string[]; sheets: CadSheet[] }
 export interface CadImportResult extends CadInspection {
     document: DrawingScene
     sources: Record<string, CadSource>
@@ -20,4 +29,5 @@ export interface CadImportResult extends CadInspection {
 }
 export function validateCadFile(file: { name: string; size: number }): void
 export function inspectDxf(text: string): CadInspection
-export function importDxf(text: string, options?: { layers?: string[]; width?: number; height?: number }): CadImportResult
+export function collectDxfItems(text: string, options?: { layers?: string[]; maxObjects?: number; viewport?: CadBounds }): { items: unknown[]; layers: CadLayer[]; units: CadUnits; warnings: string[] }
+export function importDxf(text: string, options?: { layers?: string[]; width?: number; height?: number; viewport?: CadBounds }): CadImportResult

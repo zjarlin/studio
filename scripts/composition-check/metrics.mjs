@@ -23,15 +23,19 @@ const here = dirname(fileURLToPath(import.meta.url))
 /** 仓库根：宿主检出的本文件在 `studio/scripts/...`，studio 单独检出在 `scripts/...`。 */
 function findRoot(start) {
   let dir = start
+  let studioRoot = null
   for (let i = 0; i < 6; i += 1) {
     if (existsSync(join(dir, 'studio/packages')) && existsSync(join(dir, 'studio/package.json'))) {
       return { root: dir, packages: join(dir, 'studio/packages') }
     }
     if (existsSync(join(dir, 'packages')) && existsSync(join(dir, 'package.json'))) {
-      return { root: dir, packages: join(dir, 'packages') }
+      // 宿主检出的 `studio/` 自己也有 `packages` 与 `package.json`；先记下它，继续向上找
+      // 真正的应用根。找不到时才按 studio 单独检出处理。
+      studioRoot ??= { root: dir, packages: join(dir, 'packages') }
     }
     dir = dirname(dir)
   }
+  if (studioRoot) return studioRoot
   throw new Error(`找不到 studio/packages 或 packages（从 ${start} 上溯）`)
 }
 

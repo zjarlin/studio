@@ -48,6 +48,7 @@
  */
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { validateApiContent } from '@zjarlin/scada-evaluator/assets.mjs'
+import { validateIndustrialScene, validateIndustrialSymbol } from '@zjarlin/scada-kernel/protocol'
 import {
   type DrawingActionReference,
   drawingApis,
@@ -353,6 +354,16 @@ function listOf(value: unknown): readonly unknown[] | null {
  * 报成部件错误 —— 用户会去改对的地方却改不出结果。
  */
 export async function validateSymbolContent(content: Content): Promise<void> {
+  if (content.industrialSymbol !== undefined) {
+    if (['html', 'template', 'svg', 'chart', 'component', 'composition'].some((key) => present(content[key]))) {
+      throw platformError('validation', '三维图元不能同时声明二维渲染配方')
+    }
+    try {
+      validateIndustrialSymbol(content.industrialSymbol)
+    } catch (error) {
+      throw platformError('validation', `三维图元无效：${String(error)}`)
+    }
+  }
   // 复合图元（把别的图元摆成一个小场景）允许到 8192：它的局部场景本身可以有那么大。
   const maximumSize = present(content.composition) ? 8192 : 1024
   const category = textOf(content.category)
@@ -2508,6 +2519,14 @@ export async function validateDrawingReferences(
   content: Content,
   assets: readonly ScadaAssetLike[],
 ): Promise<void> {
+  const scene = content.industrialScene
+  if (isRecord(scene) && Array.isArray(scene.equipment) && scene.equipment.some(item => isRecord(item) && item.symbol !== undefined)) {
+    try {
+      validateIndustrialScene(scene)
+    } catch (error) {
+      throw platformError('validation', `三维画面图元快照无效：${String(error)}`)
+    }
+  }
   // 与 `validateSymbolSnapshot` 同为异步：它内部的 `verify` 要回表核版本。
   // 这里**不传** `verify` —— Kotlin 同一处也不传：画面的版本核验在
   // `validateSnapshots(kind = "SCREEN")` 那一步做（错了会连着报两次同一句话）。

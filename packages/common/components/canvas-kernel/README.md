@@ -186,7 +186,7 @@ export default defineComponent({
 
 ## ComponentLayer 的 HTML-in-Canvas
 
-`frontend/core/ComponentLayer.vue` 对构建期注册的 Vue 组件自动启用独立 drawable canvas；能力缺失、paint 超时或绘制异常时回退到普通 DOM，保留同一 Vue 实例。`renderer="dom"` 可强制 DOM；`continuous` 默认关闭，合成动画按需开启。实际绘制只发生在叠层自己的 paint 事件，不修改 Leafer 主画布。
+`frontend/core/ComponentLayer.vue` 对构建期注册的 Vue 组件自动启用独立 drawable canvas；能力缺失、paint 超时或绘制异常时回退到普通 DOM，保留同一 Vue 实例。`renderer="dom"` 可强制 DOM；`continuous` 默认关闭，合成动画按需开启。实际绘制只发生在叠层自己的 paint 事件，不修改 Leafer 主画布。根节点同时输出 `data-renderer-mode`（请求的模式）、`data-renderer`（实际 path）与 `data-renderer-reason`；`paintStats()` 给出 count / totalMs / lastMs / avgMs，只用于诊断与验收。
 
 可信 Vue 组件无需新增模板解释器。作者 HTML 的图元表达式与业务取值脚本保留（那是编译模型的表达力，不是安全策略）；带脚本的 HTML 图元 iframe 不设 sandbox，见上文「不设安全边界」。DOM 光栅化本身不是隔离。独立叠层不会自动进入 Leafer 的主画布导出。
 

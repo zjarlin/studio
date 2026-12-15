@@ -80,9 +80,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
 </script>
 
 <template>
+  <!-- 窄屏不占顶栏：用 CSS 隐藏而不是 v-if，根节点保持单元素，宿主透传的 class 才落得上。 -->
   <button
     type="button"
-    class="icon-button menu-search-trigger"
+    class="icon-button menu-search-trigger max-[767.9px]:hidden"
     :aria-label="title"
     :title="title"
     aria-keyshortcuts="Control+k Meta+k"
@@ -104,7 +105,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
     <ElSelect
       ref="select"
       v-model="selected"
-      class="menu-search-select"
+      class="menu-search-select w-full"
       filterable
       automatic-dropdown
       default-first-option
@@ -125,18 +126,3 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
     </ElSelect>
   </ElDialog>
 </template>
-
-<style scoped>
-/* 窄屏（与移动壳同一个断点）不占顶栏：顶栏宽度实测 390px 时已经没有第二个图标位，
-   而手机上 `Ctrl/Cmd+K` 也不会出现。隐藏用 CSS 而不是 `v-if`：根节点保持单元素，
-   宿主透传的 class 才落得上（`v-if` 为假时根是注释节点，Vue 会报 Extraneous attributes）。 */
-@media (max-width: 767.9px) {
-  .menu-search-trigger {
-    display: none;
-  }
-}
-
-.menu-search-select {
-  width: 100%;
-}
-</style>

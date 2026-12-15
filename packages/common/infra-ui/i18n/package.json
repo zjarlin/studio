@@ -27,16 +27,16 @@
     "!**/tsconfig.json"
   ],
   "scripts": {
-    "test": "bun test tests",
+    "test": "bun --env-file=../../../../../.env test tests",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis": "catalog:",
     "@zjarlin/cordis-ext": "workspace:*"
   },
   "peerDependencies": {
     "@zjarlin/config-center": "workspace:*",
-    "vue-i18n": "^11.4.26"
+    "vue-i18n": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/config-center": {
@@ -44,8 +44,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "typescript": "6.0.3",
-    "vue-i18n": "11.4.26"
+    "@types/bun": "catalog:",
+    "typescript": "catalog:",
+    "vue-i18n": "catalog:"
   }
 }

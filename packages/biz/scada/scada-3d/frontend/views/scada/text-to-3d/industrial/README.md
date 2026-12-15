@@ -58,18 +58,22 @@
 | 类型 | 参数 | 端口约定 |
 | --- | --- | --- |
 | `basin` | `fill`、`wall`、`partitions`、`waterColor` | 池壁顶端进出水口 |
-| `circular-basin` | `fill`、`wall`、`bridge`、`scraper`、`waterColor` | 切线进水、顶部出水、底部排泥 |
+| `circular-basin` | `fill`、`wall`、`bridge`、`scraper`、`waterColor` | 图元默认 `inlet`/`outlet`；切线进水与排泥口按工艺补 |
 | `tank` | `fill`、`wall`、`waterColor` | 顶部进液、下部出液 |
 | `pump` | 无 | `suction` 吸入、`discharge` 排出 |
-| `blower` | 无 | `outlet` 出风 |
+| `blower` | 无 | 图元默认 `inlet`/`outlet`；只需出风时删掉 inlet |
 | `mixer` | `blades` | 无工艺端口，仅机械连接 |
 | `scraper` | 无 | 无工艺端口 |
 | `motor` | 无 | 无工艺端口；出轴为机械连接 |
-| `valve` | `wheel` | 由管线折点表达 |
+| `valve` | `wheel` | 图元默认 `inlet`/`outlet`；复杂管件仍可由管线折点表达 |
 
 参数白名单按设备类型硬校验：`bridge`/`scraper` 只属于 `circular-basin`，`partitions` 只属于 `basin`，
 `blades` 只属于 `mixer`，`wheel` 只属于 `valve`，`waterColor` 只属于 `basin`/`circular-basin`/`tank`。
 写错键名直接抛 `params: <设备>.<参数>`，不会静默忽略。
+
+上表的“端口约定”是工艺语义；`authoring.mjs` 给新图元的默认口是**可连线的简化起点**，
+不替代工艺设计。需要切线进水、排泥、多介质支路或额外仪表口时，仍在 JSON 里扩展 `ports`；
+DSL 只要求端口坐标、介质、方向与管径合法，不把某台设备的口数写死。
 
 新增设备族必须同时修改 `dsl.mjs` 的类型表、参数白名单与 `compile.mjs` 的构造器，并补协议与几何测试。
 新增字段必须同步更新 `INDUSTRIAL_SCENE_SCHEMA`、`GENERATION_INSTRUCTIONS` 与本文档。
@@ -140,26 +144,50 @@ v1 扁平 primitive 协议（`box/tank/pump/pipe`）作为**基础几何**模式
 
 ```sh
 node --test studio/packages/biz/scada-kernel/tests/industrial-scene-dsl.test.mjs
+node --test studio/packages/biz/scada/scada-3d/tests/authoring.test.mjs
+cd ui && CHROMIUM_PATH=/nix/store/…/bin/chromium bun run test:industrial-authoring:browser
 ```
 
 覆盖：strict Schema 合规扫描（含负样本）、`null` 归一化、参数白名单与类型联动、
-`waterColor` 白名单、设备越界拒绝、示例场景。端口世界坐标与几何构造在 `compile.mjs`，
-端上渲染验收走宿主构建。
+`waterColor` 白名单、设备越界拒绝、示例场景；另覆盖 12 个图元的默认落位、端口方向纠正、
+复制/删除/撤销与浏览器里的真实 WebGL 出图和刷新恢复。端口世界坐标与几何构造在 `compile.mjs`。
 
 ## 页面接入
 
 `views/scada/text-to-3d/index.vue` 提供两个模式：
 
 - **工艺 3D**（默认）：`IndustrialWorkbench.vue` + `IndustrialViewport.vue`，使用 `scadaText3dIndustrial` 智能体，
-  生成请求携带 `{request, currentScene}`，响应经 `validateIndustrialScene` 校验后整体替换场景。
+  生成请求携带 `{request, currentScene}`，响应经 `validateIndustrialScene` 校验后整体替换场景；
+  左侧「3D 图元」用 `authoring.mjs` 从零放置设备，视口提供移动/旋转手柄和端口连线。
 - **基础几何**：保留原有 `Text3dWorkbench.vue`，继续服务已有 v1 草稿、JSON 与 GLB 兼容。
+
+画面工作台复用同一个 `IndustrialWorkbench`，以 `embedded` + `modelValue` 受控挂载：
+不显示生成/示例/下载区域，也不读写独立页的本地草稿；用户每次提交，场景以纯 JSON 快照
+回写 `ProjectDrawing` 的 `industrialScene`，再由同一个「保存」与 2D 图纸一起提交。
+2D 编辑器在 3D 视图下保持挂载，切回时不丢未保存节点。
 
 `generation.ts` 统一封装两个 Agent 的传输，只切换 `agentCode` 与校验函数；
 `binding` 只作为标识写入设备 `userData`，不读取实时数据。
 
+手工搭建的落位、默认端口、复制与连线规则在 `authoring.mjs`，单测为
+`tests/authoring.test.mjs`；独立页浏览器验收为 `ui/scripts/verify-industrial-authoring.mjs`，
+画面内 2D/3D 切换为 `ui/scripts/verify-canvas-scene-view.mjs`。
+
 ## 可视化验收
 
-`buildIndustrialScene(THREE, document)` 是纯函数（显式接收 `THREE`，不读全局、不发请求），
-DSL → 几何可以在 Node 里直接断言网格数量与 `userData`。端上渲染验收走宿主构建
-（`cd ui && command bun run typecheck && command bun run test && command bun run build`），
-页面登录态下的真实 WebGL 效果不在本包里自证。
+![CAD 导入后的 3D 工作台](docs/cad-workbench.png)
+
+`ui/scripts/fixtures/cad-3d.dxf` 是合成图纸，识别出 P0101 离心泵、V0101 储罐和一条管线。
+[场景 JSON](docs/cad-scene.industrial.json) 取自画面保存请求，尺寸为示意值。宿主开发服务下打开
+`/scripts/industrial-authoring/index.html?scene=cad` 可直接操作这份示例；不带参数进入独立页。
+示例页只在内存中编辑，不读取或覆盖独立页草稿。
+
+- 图元库用当前 Three.js 渲染器一次生成 12 张缩略图，复用同一张图集。每台设备的材质独立，选择不会让同色设备一起高亮。
+- 适应视图根据厂区、设备、管线及标签的投影边界取景，选中设备的标签优先。标签和网格可单独隐藏，不进入 GLB。
+- [手机视图](docs/cad-mobile.png) 默认收起图元库，属性和图元面板轮流覆盖画布。切换显示选项不会把画面标为已修改。
+
+2026-12-14 验证：在 `ui` 下执行 `node scripts/scada/run-tests.mjs '../studio/packages/biz/scada/scada-3d/tests/**/*.test.mjs' '../studio/packages/biz/scada/scada-cad/tests/**/*.test.mjs'`，82 项通过（退出 0）。
+Playwright 通过 CDP 连接 182 TeamCity 代理主机的独立 Chromium 151（SwiftShader），运行
+`scripts/verify-cad-3d.mjs` 8 项、`scripts/verify-canvas-scene-view.mjs` 6 项、`scripts/verify-industrial-authoring.mjs` 11 项，均退出 0。
+检查包含 1440×1000 和 390×844 下的 WebGL 像素、相机操作、图元编辑、2D/3D 切换和保存回填。
+宿主使用测试数据，未运行 TeamCity 发布流水线或登录态生产验收。

@@ -131,7 +131,7 @@ onBeforeUnmount(() => {
     <div class="account-login-form">
         <el-alert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" show-icon role="alert" />
         <el-alert v-if="storageMessage" :title="storageMessage" type="warning" :closable="false" show-icon />
-        <el-form label-position="top" :disabled="busy || !!challenge" @submit.prevent="submit">
+        <el-form label-position="top" size="large" :disabled="busy || !!challenge" @submit.prevent="submit">
             <el-form-item :label="t('account.username')" required>
                 <el-input v-model="credentials.username" :aria-label="t('account.username')" autocomplete="username"
                     autofocus />
@@ -143,10 +143,10 @@ onBeforeUnmount(() => {
             <el-form-item v-if="showTenant" :label="t('account.tenantId')">
                 <el-input v-model="credentials.tenantId" :aria-label="t('account.tenantId')" autocomplete="off" />
             </el-form-item>
-            <el-checkbox v-if="rememberAccount" v-model="remember" class="remember-account">
+            <el-checkbox v-if="rememberAccount" v-model="remember" size="default" class="remember-account">
                 {{ t('account.rememberAccount') }}
             </el-checkbox>
-            <el-button class="login-submit" native-type="submit" type="primary" size="large" :disabled="!!challenge"
+            <el-button class="login-submit" native-type="submit" type="primary" :disabled="!!challenge"
                 :loading="busy">
                 {{ t('account.login') }}
             </el-button>
@@ -167,11 +167,12 @@ onBeforeUnmount(() => {
 }
 
 .remember-account {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 .login-submit {
     width: 100%;
-    margin-top: 8px;
+    margin-top: 4px;
+    font-weight: 600;
 }
 </style>

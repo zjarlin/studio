@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildIndustrialScene } from '../frontend/views/scada/text-to-3d/industrial/compile.mjs'
+import { buildIndustrialScene, buildPipeline } from '../frontend/views/scada/text-to-3d/industrial/compile.mjs'
 
 // three 是宿主提供的运行时依赖，不是本包的依赖；找不到就跳过几何用例，
 // 不能让「没装宿主依赖」变成红测试。构建机装了 three 时必须真跑。
@@ -38,6 +38,45 @@ const compile = (input) => buildIndustrialScene(THREE, input, { ground: false, g
 
 // 设备组按 id 命名；几何用例都从组里取子网格，不去断言具体三角面数。
 const groupOf = (root, id) => root.children.find((child) => child.name === id)
+
+test('矩形厂区网格不越界、不遮挡拾取，关闭后不生成网格', { skip }, () => {
+  const input = document([])
+  const grid = groupOf(buildIndustrialScene(THREE, input), 'site-grid')
+  const bounds = new THREE.Box3().setFromObject(grid)
+  assert.equal(bounds.max.x - bounds.min.x, input.site.width)
+  assert.equal(bounds.max.z - bounds.min.z, input.site.depth)
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, 5, 0), new THREE.Vector3(0, -1, 0))
+  assert.deepEqual(ray.intersectObject(grid), [])
+  assert.equal(groupOf(compile(input), 'site-grid'), undefined)
+})
+
+test('储罐底座贴地，指定颜色与选中高亮不串到另一台设备', { skip }, () => {
+  const tank = {
+    id: 'first', type: 'tank', label: '储罐', tag: '', position: [-3, 2, 0], rotation: 0,
+    size: [3, 4, 3], color: '#549eb1', params: { ...NO_PARAMS }, ports: [], binding: {}
+  }
+  const root = compile(document([tank, { ...tank, id: 'second', position: [3, 2, 0], color: '#dc9037' }]))
+  const first = groupOf(root, 'first')
+  const second = groupOf(root, 'second')
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(first).min.y) < 1e-6)
+  assert.ok(first.children.some(mesh => mesh.material.color.getHexString() === '549eb1'))
+  assert.ok(second.children.some(mesh => mesh.material.color.getHexString() === 'dc9037'))
+  for (const mesh of first.children) mesh.material.emissive.set('#105a84')
+  assert.ok(second.children.every(mesh => mesh.material.emissive.getHex() === 0))
+})
+
+test('管线弯头衔接短直段且不生成退化顶点，支架可以关闭', { skip }, () => {
+  const pipe = { id: 'riser', diameter: 0.15, points: [[0, 0, 0], [0, 4, 0], [0.2, 4, 0], [0.2, 4, 6]] }
+  const built = buildPipeline(THREE, pipe)
+  const bends = built.children.filter(mesh => mesh.geometry.type === 'TubeGeometry')
+  assert.equal(bends.length, 2)
+  for (const mesh of built.children) {
+    assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+  }
+  assert.ok(bends[0].geometry.parameters.path.getPoint(1).x < bends[1].geometry.parameters.path.getPoint(0).x)
+  assert.ok(built.children.some(mesh => mesh.geometry.type === 'BoxGeometry'))
+  assert.ok(buildPipeline(THREE, pipe, '#1e88b8', false).children.every(mesh => mesh.geometry.type !== 'BoxGeometry'))
+})
 
 test('filter 编译出滤料层与水面，fill 只改变滤层以上水深', { skip }, () => {
   const base = {

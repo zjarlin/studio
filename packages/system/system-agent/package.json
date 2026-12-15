@@ -24,7 +24,7 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@element-plus/icons-vue": "^2.3.1",
+    "@element-plus/icons-vue": "catalog:peer",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
@@ -38,11 +38,12 @@
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "ajv": "8.20.0",
-    "deep-chat": "2.5.1",
-    "element-plus": "^2.9.0",
-    "markdown-it": "^15.0.3",
-    "vue": "^3.5.0"
+    "@zjarlin/ui-ports": "workspace:*",
+    "ajv": "catalog:",
+    "deep-chat": "catalog:",
+    "element-plus": "catalog:peer",
+    "markdown-it": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/ui-foundation": {

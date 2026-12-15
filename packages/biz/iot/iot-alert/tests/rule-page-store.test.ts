@@ -16,6 +16,7 @@ import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { isPlatformError, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 type Row = Record<string, unknown>
 
@@ -59,6 +60,7 @@ function repositoryOf(db: Database): RuleRepository {
     placeholder: 'positional',
     connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
     query: execute,
+    client: () => fakeSqlClient(execute, 'positional'),
   }
   return new RuleRepository(grm as never)
 }
@@ -206,6 +208,10 @@ describe('规则列表的 PostgreSQL 语句形状', () => {
         seen.push({ sql, params })
         return { rows: [] as Row[], rowCount: 0 }
       },
+      client: () => fakeSqlClient(async (sql: string, params: readonly unknown[] = []) => {
+        seen.push({ sql, params })
+        return { rows: [] as Row[], rowCount: 0 }
+      }, 'numbered'),
     }
     const repository = new RuleRepository(grm as never)
     await repository.page({

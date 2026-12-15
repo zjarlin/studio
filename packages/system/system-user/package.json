@@ -61,8 +61,8 @@
     "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "@zjarlin/ui-uploader": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/config-center": {
@@ -103,10 +103,10 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "typescript": "6.0.3",
-    "pg": "8.23.1",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:",
+    "pg": "catalog:",
     "@zjarlin/entity-model": "workspace:*",
-    "@deepseek-ai/cordis": "4.1.0"
+    "@deepseek-ai/cordis": "catalog:"
   }
 }

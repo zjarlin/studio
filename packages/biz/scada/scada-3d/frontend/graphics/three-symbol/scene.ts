@@ -41,7 +41,7 @@ function disposeMaterial(material: THREE.Material) {
 
 /**
  * 释放一棵 Three 子树。共享几何/材质用 Set 去重，避免同一份资源 release 两次。
- * 与 `ModelViewport` 的 `disposeModel` 同一口径：只释放本场景创建的 GPU 资源。
+ * 只释放本场景创建的 GPU 资源。
  */
 function disposeTree(root: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>()

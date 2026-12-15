@@ -22,6 +22,12 @@ export interface MenuGroupNode {
   children?: MenuGroupNode[]
 }
 
+/** 目录编号 → 目录行的绝对路径；行不存在时返回空串。 */
+export declare function groupPathOf(
+  rows: readonly { id: number | string; path?: unknown; parentId?: unknown }[],
+  groupId: unknown
+): string
+
 /**
  * 扁平菜单行 → 目录候选树（只收 `type = 1`）。
  *

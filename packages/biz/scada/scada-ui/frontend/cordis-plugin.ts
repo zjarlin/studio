@@ -23,6 +23,8 @@ export default createInjectedPluginMarketRegistration({
         // `inject` 保证这三个端口在 apply 之前就绪；但 `ctx.get(name)` 的返回类型是
         // `undefined | …`（服务可能未提供），所以要显式收一次。取不到就是装配错误，
         // 直接抛 —— 比在下面 `Cannot read properties of undefined` 好查得多。
+        // `host:request` 只用来提前确认平台请求客户端已绑定；画布与宿主服务
+        // 都通过容器注入 `EDEN_CLIENT`，不再经过模块级请求门面。
         const auth = ctx.get('host:auth')?.value
         const request = ctx.get('host:request')?.value
         const configuration = ctx.get('host:configuration')?.value
@@ -30,7 +32,6 @@ export default createInjectedPluginMarketRegistration({
           throw new Error('scada/canvas: host:auth / host:request / host:configuration 未绑定')
         }
         createCanvasModule({
-          request,
           identity: () => ({
             tenantId: auth.getVisitTenantId() || auth.getTenantId(),
             userId: String(auth.getSessionState().userId ?? ''),
@@ -38,7 +39,7 @@ export default createInjectedPluginMarketRegistration({
           }),
           identityRevision: auth.sessionRevision,
           apiBase: configuration.appConfig.apiBase,
-          views: createAssetViewStore(),
+          views: createAssetViewStore(request),
           workspace: { categoryManager: CategoryManager },
         })
       },

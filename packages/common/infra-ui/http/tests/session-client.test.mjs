@@ -41,6 +41,20 @@ test('API 处理内联参数、数组查询、token 与 tenant 请求头并解�
   )
 })
 
+test('DELETE 的查询参数进 URL，不序列化成请求体', async () => {
+  const calls = []
+  const client = apiClient(async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body, headers: options.headers })
+    return Response.json({ code: 0, data: false })
+  })
+  assert.equal(await client.delete({ url: '/system/menu/delete?id=7' }), false)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/admin-api/system/menu/delete?id=7')
+  assert.equal(calls[0].method, 'DELETE')
+  assert.equal(calls[0].body, undefined)
+  assert.equal(calls[0].headers.get('tenant-id'), '7')
+})
+
 test('API 网络、HTTP、业务和协议错误全部拒绝且不回退到演示', async () => {
   let demoCalls = 0
   const demo = {
@@ -416,6 +430,43 @@ test('API 请求体按旁表原文写数字，不把阈值舍成相邻 double', 
   assert.equal(await client.post({ url: '/iot/device/assembly/save', data: body }), true)
 })
 
+test('Eden 的 JSON 写请求使用 application/json，并透传调用方请求头', async () => {
+  const seen = []
+  const client = apiClient(async (url, options) => {
+    seen.push({ url, headers: options.headers, body: options.body })
+    return Response.json({ ok: true })
+  })
+  assert.deepEqual(await client.post({
+    url: '/system/menu/metadata/sync',
+    data: { schemaVersion: 1, menus: [] },
+    headers: { 'x-trace-id': 'trace-1' }
+  }), { ok: true })
+  assert.equal(seen[0].headers.get('content-type'), 'application/json')
+  assert.equal(seen[0].headers.get('x-trace-id'), 'trace-1')
+  assert.deepEqual(JSON.parse(seen[0].body), { schemaVersion: 1, menus: [] })
+})
+
+test('Eden 的 PUT / POST 把查询参数放进 URL，不写进请求体', async () => {
+  const seen = []
+  const client = apiClient(async (url, options) => {
+    seen.push({ url, method: options.method, body: options.body })
+    return Response.json({ ok: true })
+  })
+  assert.deepEqual(await client.put({
+    url: '/iot/device/assembly/save?id=9',
+    data: { revision: 3 }
+  }), { ok: true })
+  assert.deepEqual(await client.post({ url: '/iot/device/assembly/save?id=10' }), { ok: true })
+
+  assert.equal(seen[0].url, '/admin-api/iot/device/assembly/save?id=9')
+  assert.equal(seen[0].method, 'PUT')
+  assert.deepEqual(JSON.parse(seen[0].body), { revision: 3 })
+
+  assert.equal(seen[1].url, '/admin-api/iot/device/assembly/save?id=10')
+  assert.equal(seen[1].method, 'POST')
+  assert.equal(seen[1].body, undefined)
+})
+
 /**
  * Eden 这类客户端需要自己决定 HTTP 状态与正文，`raw` 是策略层的唯一出口。
  *
@@ -618,6 +669,20 @@ test('raw 的业务码 403 在租户未分叉时保留 403 Response，不刷新'
   assert.equal(response.status, 403)
   assert.equal(refreshes, 0)
   assert.equal((await response.json()).msg, '不可导出')
+})
+
+test('API 数据自带非数字 code 字段时按裸数据返回，不误判成业务错误', async () => {
+  // `/runtime-crud/<resource>/metadata` 的响应以资源标识开头：
+  // `{ code: 'system_role', menu, option }`。它既没有 `data` 也没有 `msg`，
+  // `code` 也不是数字 —— 不能按旧协议信封解包，否则页面显示
+  // 「API 业务错误：system_role」。
+  const metadata = {
+    code: 'system_role',
+    menu: { name: '角色管理', path: 'role-page', parentPath: '/system' },
+    option: { title: '角色管理', column: [] }
+  }
+  const client = apiClient(async () => Response.json(metadata))
+  assert.deepEqual(await client.get({ url: '/runtime-crud/system_role/metadata' }), metadata)
 })
 
 test('raw 在演示数据通道直接交回模型，不按信封解包', async () => {

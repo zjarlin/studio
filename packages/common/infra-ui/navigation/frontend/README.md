@@ -8,7 +8,7 @@
 业务入口来自依赖包 `/pages` 与页面 `v-meta:id` 锚点。后端生效菜单决定名称、图标、路径、层级、显隐及缓存；菜单行到路由的规则在 `menu-routes.mjs`，宿主只做「规格 → `RouteRecordRaw`」的适配，不从组件文件名猜路径。
 
 运行期 CRUD 资源是一个受控例外：宿主在同一轮导航装配中读取 `/runtime-crud/resources`，把资源定义里的 `menu`
-遍历成菜单记录，并将 `runtimeResource` 写入路由元信息；页面组件仍复用 `@zjarlin/runtime-crud-ui` 的 `RuntimeData`。
+遍历成菜单记录，并将 `runtimeResource` 写入路由元信息；页面组件统一是 `@zjarlin/runtime-crud-ui` 的 `RuntimeResourcePage`（`resource/index`，隐藏页，只从菜单行的 `runtimeResource` 取资源编码）。
 
 旧 `系统管理` 目录下可被普通 CRUD 替代的页面继续保留，用于与运行期资源逐项对照；导航装配只在内存副本的页面名称后追加
 `（已弃用）`，不修改 `system_menu`、权限或旧路由。`视图管理` 仍保留原有树形菜单管理实现，不追加该标记；运行期资源在追加到菜单树后也不带该标记。

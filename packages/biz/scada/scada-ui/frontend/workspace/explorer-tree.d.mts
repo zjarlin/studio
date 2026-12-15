@@ -1,9 +1,4 @@
-/**
- * 分栏浏览的四个根：画面 / 图元 / 接口 / 模型素材。
- *
- * 模型素材的分类目录来自素材包。
- */
-export const EXPLORER_ROOTS: readonly ['views', 'symbols', 'apis', 'models']
+export const EXPLORER_ROOTS: readonly ['views', 'symbols', 'apis']
 export type ExplorerRoot = (typeof EXPLORER_ROOTS)[number]
 
 export interface ExplorerFolder {

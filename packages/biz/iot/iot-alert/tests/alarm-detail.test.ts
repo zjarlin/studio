@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { AlarmRepository } from '../backend/service/alarm-repository.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
 
 const ALARM_ID = '2122953578135658496'
 
@@ -15,54 +16,58 @@ type Call = { readonly sql: string; readonly params: readonly unknown[] }
 
 function fakePostgresDb(): { store: AlarmRepository; calls: Call[] } {
   const calls: Call[] = []
-  const db = {
-    connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-    query: async (sql: string, params: readonly unknown[] = []) => {
-      calls.push({ sql, params })
-      if (sql.includes('FROM iot_alarm_lifecycle_event')) {
-        return {
-          rows: [{
-            id: '91',
-            event_type: 'STATE_CHANGE',
-            from_state: null,
-            to_state: 'ACTIVE',
-            actor_id: null,
-            note: null,
-            occurred_at: new Date('2026-11-30T05:00:00.000Z'),
-          }],
-          rowCount: 1,
-        }
-      }
-      if (sql.includes('FROM iot_notify_delivery')) {
-        return {
-          rows: [{
-            id: '77',
-            event_id: ALARM_ID,
-            channel: 4,
-            recipient: '1001',
-            state: 'SENT',
-            attempts: 1,
-            sent_at: new Date('2026-11-30T05:01:00.000Z'),
-            error: null,
-            created_at: new Date('2026-11-30T05:00:01.000Z'),
-          }],
-          rowCount: 1,
-        }
-      }
+  const execute = async (sql: string, params: readonly unknown[] = []) => {
+    calls.push({ sql, params })
+    if (sql.includes('FROM iot_alarm_lifecycle_event')) {
       return {
         rows: [{
-          id: ALARM_ID,
-          alarm_status: 'ACTIVE',
-          firing_since: new Date('2026-11-30T05:00:00.000Z'),
-          clear_since: null,
-          ack_by: null,
-          ack_at: null,
-          last_notified_at: null,
-          recover_time: null,
+          id: '91',
+          event_type: 'STATE_CHANGE',
+          from_state: null,
+          to_state: 'ACTIVE',
+          actor_id: null,
+          note: null,
+          occurred_at: new Date('2026-11-30T05:00:00.000Z'),
         }],
         rowCount: 1,
       }
-    },
+    }
+    if (sql.includes('FROM iot_notify_delivery')) {
+      return {
+        rows: [{
+          id: '77',
+          event_id: ALARM_ID,
+          channel: 4,
+          recipient: '1001',
+          state: 'SENT',
+          attempts: 1,
+          sent_at: new Date('2026-11-30T05:01:00.000Z'),
+          error: null,
+          created_at: new Date('2026-11-30T05:00:01.000Z'),
+        }],
+        rowCount: 1,
+      }
+    }
+    return {
+      rows: [{
+        id: ALARM_ID,
+        alarm_status: 'ACTIVE',
+        firing_since: new Date('2026-11-30T05:00:00.000Z'),
+        clear_since: null,
+        ack_by: null,
+        ack_at: null,
+        last_notified_at: null,
+        recover_time: null,
+      }],
+      rowCount: 1,
+    }
+  }
+  const client = fakeSqlClient(execute, 'numbered')
+  const db = {
+    connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
+    query: execute,
+    client: () => client,
+    sql: client,
     transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(db as never),
   }
   return { store: new AlarmRepository(db as never), calls }
@@ -112,26 +117,30 @@ describe('告警详情：PostgreSQL 无时区时间列', () => {
     calls: Call[]
   } {
     const calls: Call[] = []
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      calls.push({ sql, params })
+      if (sql.includes('FROM iot_alarm_lifecycle_event')) return { rows: [], rowCount: 0 }
+      if (sql.includes('FROM iot_notify_delivery')) return { rows: [], rowCount: 0 }
+      return {
+        rows: [{
+          id: ALARM_ID,
+          alarm_status: 'RECOVERED',
+          firing_since: new Date('2026-11-30T05:00:00.000Z'),
+          clear_since: null,
+          ack_by: null,
+          ack_at: null,
+          last_notified_at: null,
+          recover_time: value,
+        }],
+        rowCount: 1,
+      }
+    }
+    const client = fakeSqlClient(execute, 'numbered')
     const db = {
       connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        calls.push({ sql, params })
-        if (sql.includes('FROM iot_alarm_lifecycle_event')) return { rows: [], rowCount: 0 }
-        if (sql.includes('FROM iot_notify_delivery')) return { rows: [], rowCount: 0 }
-        return {
-          rows: [{
-            id: ALARM_ID,
-            alarm_status: 'RECOVERED',
-            firing_since: new Date('2026-11-30T05:00:00.000Z'),
-            clear_since: null,
-            ack_by: null,
-            ack_at: null,
-            last_notified_at: null,
-            recover_time: value,
-          }],
-          rowCount: 1,
-        }
-      },
+      query: execute,
+      client: () => client,
+      sql: client,
       transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(db as never),
     }
     return { store: new AlarmRepository(db as never), calls }
@@ -165,26 +174,30 @@ describe('告警详情：PostgreSQL 无时区时间列', () => {
     // `pg` 把无时区 timestamp 解析成 Date 时已带上进程时区偏移，无法还原墙钟。
     // 这里模拟「有人把 recover_time 改回裸列」的回归，要求响亮失败而不是静默偏 8 小时。
     const calls: Call[] = []
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      calls.push({ sql, params })
+      if (sql.includes('FROM iot_alarm_lifecycle_event')) return { rows: [], rowCount: 0 }
+      if (sql.includes('FROM iot_notify_delivery')) return { rows: [], rowCount: 0 }
+      return {
+        rows: [{
+          id: ALARM_ID,
+          alarm_status: 'RECOVERED',
+          firing_since: null,
+          clear_since: null,
+          ack_by: null,
+          ack_at: null,
+          last_notified_at: null,
+          recover_time: new Date('2026-11-30T00:10:01.234Z'),
+        }],
+        rowCount: 1,
+      }
+    }
+    const client = fakeSqlClient(execute, 'numbered')
     const db = {
       connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        calls.push({ sql, params })
-        if (sql.includes('FROM iot_alarm_lifecycle_event')) return { rows: [], rowCount: 0 }
-        if (sql.includes('FROM iot_notify_delivery')) return { rows: [], rowCount: 0 }
-        return {
-          rows: [{
-            id: ALARM_ID,
-            alarm_status: 'RECOVERED',
-            firing_since: null,
-            clear_since: null,
-            ack_by: null,
-            ack_at: null,
-            last_notified_at: null,
-            recover_time: new Date('2026-11-30T00:10:01.234Z'),
-          }],
-          rowCount: 1,
-        }
-      },
+      query: execute,
+      client: () => client,
+      sql: client,
       transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(db as never),
     }
     const store = new AlarmRepository(db as never)
@@ -206,19 +219,23 @@ describe('告警详情：PostgreSQL 无时区时间列', () => {
 describe('告警生命周期三态流转', () => {
   function fakeLifecycleDb(currentState: string | null): { store: AlarmRepository; calls: Call[] } {
     const calls: Call[] = []
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      calls.push({ sql, params })
+      if (sql.includes('FROM iot_fault_alarm')) {
+        return { rows: [{ alarm_status: currentState }], rowCount: 1 }
+      }
+      return { rows: [], rowCount: 1 }
+    }
+    const client = fakeSqlClient(execute, 'numbered')
     const db = {
       connection: () => ({
         dialect: 'postgres' as const,
         placeholder: 'numbered' as const,
         transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(db as never),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        calls.push({ sql, params })
-        if (sql.includes('FROM iot_fault_alarm')) {
-          return { rows: [{ alarm_status: currentState }], rowCount: 1 }
-        }
-        return { rows: [], rowCount: 1 }
-      },
+      query: execute,
+      client: () => client,
+      sql: client,
     }
     return { store: new AlarmRepository(db as never), calls }
   }
@@ -289,23 +306,27 @@ describe('告警生命周期 detail：租户隔离', () => {
   }
 
   function repository(db: Database): AlarmRepository {
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const statement = db.prepare(sql)
+      // 写语句没有返回行，`all()` 给空数组；rowCount 必须按 changes() 取，
+      // 否则「本租户确认成功」这条断言永远看到 0，而真实库已经改了行。
+      const rows = sql.trimStart().toUpperCase().startsWith('SELECT')
+        ? statement.all(...(params as never[]))
+        : []
+      if (!sql.trimStart().toUpperCase().startsWith('SELECT')) statement.run(...(params as never[]))
+      const changed = db.query('SELECT changes() AS n').get() as { n: number }
+      return { rows: rows as Record<string, unknown>[], rowCount: changed.n }
+    }
+    const client = fakeSqlClient(execute, 'positional')
     const grm = {
       connection: () => ({
         dialect: 'sqlite' as const,
         placeholder: 'positional' as const,
-        transaction: async <T>(fn: (session: never) => Promise<T>): Promise<T> => await fn(grm as never),
+        transaction: async <T>(fn: (session: { sql: typeof client }) => Promise<T>): Promise<T> => await fn({ sql: client }),
       }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        const statement = db.prepare(sql)
-        // 写语句没有返回行，`all()` 给空数组；rowCount 必须按 changes() 取，
-        // 否则「本租户确认成功」这条断言永远看到 0，而真实库已经改了行。
-        const rows = sql.trimStart().toUpperCase().startsWith('SELECT')
-          ? statement.all(...(params as never[]))
-          : []
-        if (!sql.trimStart().toUpperCase().startsWith('SELECT')) statement.run(...(params as never[]))
-        const changed = db.query('SELECT changes() AS n').get() as { n: number }
-        return { rows: rows as Record<string, unknown>[], rowCount: changed.n }
-      },
+      query: execute,
+      client: () => client,
+      sql: client,
     }
     return new AlarmRepository(grm as never)
   }

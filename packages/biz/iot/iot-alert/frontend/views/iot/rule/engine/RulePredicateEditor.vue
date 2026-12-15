@@ -1,6 +1,6 @@
 <template>
-  <div class="rule-condition-editor">
-    <div class="rule-condition-editor__header">
+  <div class="rule-condition-editor border border-solid border-line-lighter rounded-[6px] p-[16px]">
+    <div class="rule-condition-editor__header flex items-center justify-between gap-[12px] mb-[14px]">
       <el-select :model-value="expression.type" aria-label="表达式类型" @change="changeType">
         <el-option label="字段比较" value="CONDITION" />
         <el-option label="条件组合" value="GROUP" />
@@ -21,7 +21,7 @@
           @click="expression.children?.splice(index, 1)">删除此条件</el-button>
       </div>
     </template>
-    <div v-else class="rule-condition-row">
+    <div v-else class="rule-condition-row grid grid-cols-[minmax(260px,1.5fr)_minmax(130px,0.55fr)_minmax(220px,1fr)_36px] gap-[10px] items-center mb-[10px] max-bp-761:grid-cols-[minmax(0,1fr)]">
       <el-select v-model="expression.left" filterable placeholder="选择事实字段" aria-label="事实字段" @change="changeFact">
         <el-option v-for="fact in facts" :key="fact.code" :value="fact.code" :label="factLabel(fact)" />
       </el-select>
@@ -115,4 +115,3 @@ const updateEnumValue = (value: string | string[]) => {
   }
 }
 </script>
-<style scoped src="./rule-form.css"></style>

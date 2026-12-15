@@ -20,14 +20,16 @@
  * 数据访问走真 sql.js 建表插行，不 mock `GRM_DB`：`GROUP BY` + `MAX(...)` 的排序
  * 在两种方言上都要真的排出来，替身只能证明「我调了这个方法」。
  */
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { afterEach, describe, expect, test } from 'bun:test'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { Db, GRM_DB } from '@zjarlin/tgm-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { AssetRoutes } from '../controller/asset-controller.ts'
 import { GrmAssetReadService } from '../service/grm-asset-read.ts'
+import { callRoute } from './support/route-call.ts'
 
 const TENANT = '2002'
 const OTHER_TENANT = '2003'
@@ -49,17 +51,17 @@ CREATE TABLE iot_device (
 )`
 
 interface Fixture {
-  readonly raw: initSqlJs.Database
+  readonly raw: MemoryDatabase
   readonly read: GrmAssetReadService
   readonly dispose: () => Promise<void>
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const raw = createMemoryDatabase().native
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
-    options: { sqlJsDatabase: raw },
+    options: { sqlJsDatabase: raw.native },
   })
   const db = root.grmDb
   await db.ready()
@@ -254,14 +256,12 @@ describe('两条端点的路由层接线', () => {
     const tree = [{ code: 'substation', desc: '变电站', children: [] }]
     const routes = await harness({ deviceNodeTypeTree: () => tree })
     let calls = 0
-    const read = routes.deviceHttpPlugin.routes.find((route) => route.path === '/iot/device/nodeType')
+    const read = routeSpecsOf(routes.deviceHttpPlugin).find((route) => route.path === '/iot/device/nodeType')
     expect(read).toBeDefined()
 
-    const request = new Request('http://contract.test/iot/device/nodeType?depth=abc&x=1')
-    const value = await routes.deviceHttpPlugin.handle({
-      request,
+    const value = await callRoute(routes.deviceHttpPlugin, {
       path: '/iot/device/nodeType',
-      query: new URL(request.url).searchParams,
+      query: 'depth=abc&x=1',
       context: contextOf(TENANT),
     })
     calls += 1
@@ -277,11 +277,9 @@ describe('两条端点的路由层接线', () => {
         return ['1.5']
       },
     })
-    const request = new Request('http://contract.test/iot/device/recent-addresses?limit=2&foo=bar')
-    const value = await routes.deviceHttpPlugin.handle({
-      request,
+    const value = await callRoute(routes.deviceHttpPlugin, {
       path: '/iot/device/recent-addresses',
-      query: new URL(request.url).searchParams,
+      query: 'limit=2&foo=bar',
       context: contextOf(TENANT),
     })
     expect(value).toEqual(['1.5'])
@@ -290,7 +288,7 @@ describe('两条端点的路由层接线', () => {
 
   test('产品链上这两条不存在（冻结 JVM 只在设备控制器注册）', async () => {
     const routes = await harness({})
-    const paths = routes.productHttpPlugin.routes.map((route) => route.path)
+    const paths = routeSpecsOf(routes.productHttpPlugin).map((route) => route.path)
     expect(paths.filter((path) => path.endsWith('/nodeType') || path.endsWith('/recent-addresses'))).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { HttpPlugin, RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { DriverController } from '../backend/controller/driver-controller.ts'
 
 /**
@@ -31,7 +31,7 @@ import { DriverController } from '../backend/controller/driver-controller.ts'
 
 const DRIVER_TAG = '驱动程序'
 
-function driverApp(): HttpPlugin {
+function driverApp(): AnyElysia {
   // 路由表只在构造期生成；这里没有请求进来，所以连接端口不会被调用。
   return new DriverController({} as never).routeApp
 }
@@ -40,7 +40,7 @@ const idOf = (route: RouteSpec): string => `${route.method} ${route.path}`
 
 describe('/iot/driver 的文档元数据', () => {
   test('十二条端点，全部挂在 `/iot/driver` 前缀下', () => {
-    const routes = driverApp().routes
+    const routes = routeSpecsOf(driverApp())
     expect(routes.map(idOf).sort()).toEqual([
       'GET /iot/driver/capabilities',
       'GET /iot/driver/capabilities/:key',
@@ -59,7 +59,7 @@ describe('/iot/driver 的文档元数据', () => {
 
   test('每条都有非空 summary，且不是路径 / operationId 风格', () => {
     const problems: string[] = []
-    for (const route of driverApp().routes) {
+    for (const route of routeSpecsOf(driverApp())) {
       const summary = route.summary
       if (typeof summary !== 'string' || summary.trim() === '') {
         problems.push(`${idOf(route)}：缺 summary（卡片标题会回落成 operationId）`)
@@ -72,7 +72,7 @@ describe('/iot/driver 的文档元数据', () => {
   })
 
   test('分栏恒为「驱动程序」，且没有第二条中文栏目', () => {
-    const tags = new Set(driverApp().routes.flatMap((route) => route.tags ?? []))
+    const tags = new Set(routeSpecsOf(driverApp()).flatMap((route) => route.tags ?? []))
     expect([...tags]).toEqual([DRIVER_TAG])
   })
 
@@ -82,7 +82,7 @@ describe('/iot/driver 的文档元数据', () => {
      * bindingSchema），`capability-list` 返回前端的 `IotDriverCapabilityVO[]`（拍平）。
      * 标题写成同一句会让接口库里出现两张一样的卡片，而调哪张都对不上返回结构。
      */
-    const summaries = new Map(driverApp().routes.map((route) => [idOf(route), route.summary ?? '']))
+    const summaries = new Map(routeSpecsOf(driverApp()).map((route) => [idOf(route), route.summary ?? '']))
     expect(summaries).toEqual(new Map([
       ['GET /iot/driver/list', '查询驱动列表'],
       ['GET /iot/driver/capabilities', '查询协议编解码能力清单'],
@@ -100,7 +100,7 @@ describe('/iot/driver 的文档元数据', () => {
   })
 
   test('十二条都不匿名（驱动目录只对已登录主体开放）', () => {
-    for (const route of driverApp().routes) {
+    for (const route of routeSpecsOf(driverApp())) {
       expect({ route: idOf(route), anonymous: route.anonymous }).toEqual({ route: idOf(route), anonymous: undefined })
     }
   })
@@ -111,7 +111,7 @@ describe('/iot/driver 的文档元数据', () => {
      * `rawResponse` 开关（两者都是可选键，类型检查完全允许）。反过来，这里也不可能
      * 多出开关 —— 驱动目录没有字节载荷，也没有 SSE。
      */
-    for (const route of driverApp().routes) {
+    for (const route of routeSpecsOf(driverApp())) {
       expect({ route: idOf(route), rawBody: route.rawBody, rawResponse: route.rawResponse })
         .toEqual({ route: idOf(route), rawBody: undefined, rawResponse: undefined })
     }

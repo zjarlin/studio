@@ -98,6 +98,15 @@ export function setDocumentId(doc: EditorDocument | Record<string, unknown>, val
 export function setFlag(target: Record<string, unknown>, key: string, value: boolean, defaultValue?: boolean): Record<string, unknown>
 export function setDefaultTrueFlag(target: Record<string, unknown>, key: string, enabled: boolean): Record<string, unknown>
 export function setOptionalText(target: Record<string, unknown>, key: string, value: unknown): Record<string, unknown>
+export function permissionPointOf(code: unknown, key: string): string
+export function permissionEnabledOf(permissions: unknown, key: string): boolean
+export function setPermissionEnabled(
+  permissions: Record<string, unknown>,
+  key: string,
+  enabled: boolean,
+  code: unknown,
+  previous?: unknown
+): Record<string, unknown>
 export function setOptionalNumber(target: Record<string, unknown>, key: string, value: unknown): Record<string, unknown>
 export function setStorageText(column: Record<string, unknown>, key: string, value: unknown): Record<string, unknown>
 export function setRenderType(column: Record<string, unknown>, value: unknown): Record<string, unknown>

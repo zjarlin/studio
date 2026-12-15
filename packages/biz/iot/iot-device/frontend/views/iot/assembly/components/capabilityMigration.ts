@@ -40,6 +40,35 @@ export function componentTitleOf(modelTitle: string | undefined): string {
 }
 
 /**
+ * 迁移后新组件应绑哪条现场连接。
+ *
+ * 存量装配的 `configuration.connectionId`（本体连接）与点位上的 `connectionId`
+ * 是两个来源：老数据可能只把连接写在交互绑定上，本体列仍为 `null`；也可能两处
+ * 都有且一致。新组件只有一个 `connectionId` 槽位，因此先把两个来源去重：
+ *
+ * - 只有一个候选 → 直接用它（这就是「点位在 A 上、本体列没填」的存量形态）；
+ * - 没有候选 → `null`，由保存侧按「没有点位就不要求连接」的规则处理；
+ * - 多于一个候选 → 无法合并成单个组件；必须在发任何写请求**之前**报出来，
+ *   否则会给模型库和组件库留下孤儿版本（迁移的全网写失败残留）。
+ */
+export function migrationConnectionId(input: {
+    core: string | null | undefined
+    bindings: readonly { connectionId?: string | null }[]
+}): { id: string | null; conflict: string[] } {
+    const ids = new Set<string>()
+    const add = (value: string | null | undefined): void => {
+        if (typeof value !== 'string') return
+        const trimmed = value.trim()
+        if (trimmed.length > 0) ids.add(trimmed)
+    }
+    add(input.core)
+    for (const binding of input.bindings) add(binding.connectionId)
+    const unique = [...ids]
+    if (unique.length > 1) return { id: null, conflict: unique }
+    return { id: unique[0] ?? null, conflict: [] }
+}
+
+/**
  * 迁移后组件的模型内容：私有能力并进同一份模型，**只产出一个 `modelId`**。
  *
  * 组件只能引用一条模型版本。存量装配同时带着本体模型与私有能力时，若直接复用

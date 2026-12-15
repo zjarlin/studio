@@ -1,4 +1,8 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import '../environment.ts'
+import type { Context } from '@deepseek-ai/cordis'
+import { ArtifactRepository } from './artifact-repository.ts'
+import { ExternalMarket } from './external-market.ts'
 import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import type { EntryChange } from '@zjarlin/plugin-loader/shared'
 import {
@@ -20,6 +24,18 @@ import type { PluginRegistryEntryDto } from '../../shared/index.ts'
  */
 @Single()
 export class PluginRegistryService {
+  market?: ExternalMarket
+
+  async start(root: Context, url: string | undefined, interval: number | undefined, safe: boolean | undefined) {
+    if (url && !interval) {
+      throw new Error('配置市场地址时必须指定 PLUGIN_MARKET_INTERVAL_MS')
+    }
+    const market = new ExternalMarket(root, new ArtifactRepository(this.db), url ? new URL(url) : undefined, fetch, safe)
+    root.effect(() => () => market.stop())
+    await market.start(interval)
+    this.market = market
+  }
+
   constructor(@inject(GRM_DB) private readonly db: PluginRegistryDbPort) {}
 
   async list(): Promise<PluginRegistryEntryDto[]> {

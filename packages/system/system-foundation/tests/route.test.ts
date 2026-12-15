@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
 import { LEGACY_BODY_SHAPE_ERROR } from '@zjarlin/system-api/backend'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { type AnyElysia } from '@zjarlin/platform-http/backend'
+import { callRoute } from './support/route-call.ts'
 import type { FoundationWriteApi, FoundationWriteModelCode } from '../backend/index.ts'
 import {
   configHttpPlugin,
@@ -186,24 +187,19 @@ function configModule(api: FoundationApi, write: FoundationWriteApi = WRITE_STUB
 const AUTHORIZED = { principal: { userId: 1, tenantId: "0" }, visitTenantId: "0", accessToken: null }
 
 async function get(
-  app: HttpPlugin,
+  app: AnyElysia,
   path: string,
   query = '',
 ): Promise<unknown> {
-  return app.handle({
-    request: new Request(`http://route.test/admin-api${path}${query}`),
+  return callRoute(app, {
     path,
-    query: new URLSearchParams(query),
-    // 这里必须给**有主体**的上下文：`defineHttpPlugin` 自动装上了「非匿名路由需要主体」
-    // 的鉴权切面。以前这里是 `{}` 而全部端点 200，说明这一族路由对匿名请求是放行的。
-    //
-    // 本包要证明的是「参数形状与委托关系」，与「谁被允许调用」无关，所以给一个登录主体。
+    query: query.replace(/^\?/, ''),
     context: AUTHORIZED,
   })
 }
 
 async function call(
-  app: HttpPlugin,
+  app: AnyElysia,
   path: string,
   init: { readonly method?: string; readonly body?: string; readonly query?: string },
 ): Promise<unknown> {
@@ -218,21 +214,19 @@ async function call(
  * （`g4.py` 前两组）。所以这一层要能把 `contentType` 传成 `null`。
  */
 async function rawCall(
-  app: HttpPlugin,
+  app: AnyElysia,
   path: string,
   method: string,
   contentType: string | null,
   body?: string,
   query = '',
 ): Promise<unknown> {
-  const headers: Record<string, string> = contentType === null ? {} : { 'content-type': contentType }
-  return app.handle({
-    request: new Request(`http://route.test/admin-api${path}${query}`, {
-      method,
-      ...(body === undefined ? {} : { body, headers }),
-    }),
+  return callRoute(app, {
+    method,
     path,
-    query: new URLSearchParams(query),
+    query: query.replace(/^\?/, ''),
+    ...(body === undefined ? {} : { rawBody: body }),
+    contentType,
     context: AUTHORIZED,
   })
 }
@@ -533,8 +527,13 @@ describe('系统参数路由', () => {
 describe('三个模块的 routeKey', () => {
   test('各自只认自己的前缀', async () => {
     const { api } = recordingApi()
-    expect(dataModule(api).routeKey).toBe('/system/dict-data')
-    expect(typeModule(api).routeKey).toBe('/system/dict-type')
-    expect(configModule(api).routeKey).toBe('/infra/config')
+    expect(routeKeyOf(dataModule(api))).toBe('/system/dict-data')
+    expect(routeKeyOf(typeModule(api))).toBe('/system/dict-type')
+    expect(routeKeyOf(configModule(api))).toBe('/infra/config')
   })
 })
+
+/** `createRoutePlugin` 把基址放在 Elysia 的 `config.prefix` 上（类型未公开）。 */
+function routeKeyOf(app: unknown): unknown {
+  return (app as { config?: { prefix?: unknown } }).config?.prefix
+}

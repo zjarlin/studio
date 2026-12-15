@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { isPlatformError, principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { NOT_HANDLED, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { NOT_HANDLED, routeSpecsOf } from '@zjarlin/platform-http/backend'
 import { isBusinessError } from '@zjarlin/system-api/backend'
 import {
   parseRoleDataScopeCommand,
@@ -22,6 +22,7 @@ import {
   userUpdateTimeOf,
   type PermissionDatabase,
 } from './support/permission.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * `/system/permission` 五条端点的行为断言。
@@ -39,7 +40,7 @@ const SIGNED_IN: HttpContext = {
     userId: 1,
     userType: 1,
     tenantId: '2002',
-    permissions: [],
+    permissions: ['*:*'],
     roles: ['super_admin'],
   }),
   visitTenantId: '2002',
@@ -62,7 +63,11 @@ const NO_TENANT: HttpContext = {
 
 const databases: PermissionDatabase[] = []
 
-async function open(): Promise<{ db: PermissionDatabase; service: PermissionService; app: HttpPlugin }> {
+async function open(): Promise<{
+  db: PermissionDatabase
+  service: PermissionService
+  app: ReturnType<typeof permissionHttpPlugin>
+}> {
   const db = await openPermissionSqlite()
   databases.push(db)
   await seedPermissionDatabase(db.db)
@@ -89,7 +94,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<{ kind: string; m
 }
 
 async function call(
-  app: HttpPlugin,
+  app: ReturnType<typeof permissionHttpPlugin>,
   path: string,
   init: {
     method?: string
@@ -99,24 +104,18 @@ async function call(
     contentType?: string | null
   } = {},
 ): Promise<unknown | typeof NOT_HANDLED> {
-  const url = `http://localhost/admin-api${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const headers: Record<string, string> = {}
   // `'contentType' in init` 而不是 `?? `：`?? ` 会把显式的 `null`（「故意不发
   // Content-Type」）当成「没传」，于是那一条用例静默退化成「正常发 JSON」。
   const contentType = 'contentType' in init
     ? init.contentType
     : (init.raw === undefined ? null : 'application/json')
-  if (contentType !== null && contentType !== undefined) headers['content-type'] = contentType
-  const request = new Request(url, {
+  return await callRoute(app, {
     method: init.method ?? 'GET',
-    headers,
-    ...(init.raw === undefined ? {} : { body: init.raw }),
-  })
-  return app.handle({
-    request,
     path,
-    query: new URL(request.url).searchParams,
     context: init.context ?? SIGNED_IN,
+    query: init.query,
+    rawBody: init.raw,
+    contentType,
   })
 }
 
@@ -124,7 +123,7 @@ describe('路由表', () => {
   test('五条，方法/路径与 Kotlin installPermissionEndpoints 逐条一致', async () => {
     const { app } = await open()
     // `summary` / `tags` 是接口文档元数据（卡片标题与分栏）；路径、方法、顺序不动。
-    expect(app.routes).toEqual([
+    expect(routeSpecsOf(app)).toEqual([
       {
         method: 'GET',
         path: '/system/permission/list-role-menus',

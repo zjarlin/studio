@@ -7,14 +7,14 @@
       :placeholder="placeholder"
       @update:model-value="emit('update:modelValue', $event)"
     />
-    <div class="rule-template-variables">
-      <span class="rule-muted">可用变量（点击插入）：</span>
+    <div class="rule-template-variables flex flex-wrap items-center gap-[6px] mt-[6px]">
+      <span class="rule-muted text-muted text-[12px] leading-[20px]">可用变量（点击插入）：</span>
       <el-tag
         v-for="variable in baseVariables"
         :key="variable.code"
         size="small"
         type="info"
-        class="rule-variable-tag"
+        class="rule-variable-tag cursor-pointer"
         :title="variable.description"
         @click="insert(variable.code)"
       >
@@ -27,32 +27,32 @@
         trigger="click"
       >
         <template #reference>
-          <el-tag size="small" type="success" class="rule-variable-tag" title="与触发条件同口径的事实变量">
+          <el-tag size="small" type="success" class="rule-variable-tag cursor-pointer" title="与触发条件同口径的事实变量">
             + 事实变量（{{ factVariables.length }}）
           </el-tag>
         </template>
         <div class="rule-fact-picker">
-          <div class="rule-fact-picker__hint">与触发条件下拉同口径，点击插入</div>
+          <div class="rule-fact-picker__hint text-muted text-[12px] leading-[20px] mb-[6px]">与触发条件下拉同口径，点击插入</div>
           <el-input v-model="factFilter" size="small" clearable placeholder="搜索名称或事实码" />
-          <div class="rule-fact-picker__list">
+          <div class="rule-fact-picker__list max-h-[280px] overflow-y-auto mt-[6px] border-t border-solid border-line-lighter">
             <button
               v-for="variable in filteredFactVariables"
               :key="variable.code"
               type="button"
-              class="rule-fact-picker__item"
+              class="rule-fact-picker__item flex flex-col items-start gap-[2px] w-full p-[7px_8px] border-x-0 border-t-0 border-b border-solid border-line-lighter bg-transparent text-strong cursor-pointer text-left hover:bg-fill"
               :title="variable.description"
               @click="insert(variable.code)"
             >
-              <span class="rule-fact-picker__name">{{ variable.label }}</span>
-              <span class="rule-fact-picker__code">{{ '${' + variable.code + '}' }}</span>
+              <span class="rule-fact-picker__name max-w-full truncate text-[12px] leading-[18px]">{{ variable.label }}</span>
+              <span class="rule-fact-picker__code max-w-full truncate text-muted text-[11px] leading-[16px]">{{ '${' + variable.code + '}' }}</span>
             </button>
-            <div v-if="filteredFactVariables.length === 0" class="rule-muted">无匹配事实</div>
+            <div v-if="filteredFactVariables.length === 0" class="rule-muted text-muted text-[12px] leading-[20px]">无匹配事实</div>
           </div>
         </div>
       </el-popover>
-      <span v-if="variables.length === 0" class="rule-muted">无</span>
+      <span v-if="variables.length === 0" class="rule-muted text-muted text-[12px] leading-[20px]">无</span>
     </div>
-    <div v-for="warning in warnings" :key="warning" class="rule-template-warning">{{ warning }}</div>
+    <div v-for="warning in warnings" :key="warning" class="rule-template-warning text-warning text-[12px] leading-[20px] mt-[4px]">{{ warning }}</div>
   </el-form-item>
 </template>
 <script setup lang="ts">
@@ -83,4 +83,3 @@ const insert = (code: string) => {
   emit('update:modelValue', `${props.modelValue}\${${code}}`)
 }
 </script>
-<style scoped src="./rule-form.css"></style>

@@ -48,5 +48,6 @@ export function runtimePageStyle(
 export function shouldSkipCanvasParts(
   editing: boolean,
   symbol: unknown,
-  pageCodes: ReadonlySet<string> | undefined
+  pageCodes: ReadonlySet<string> | undefined,
+  mounted?: boolean
 ): boolean

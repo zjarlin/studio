@@ -27,6 +27,15 @@ export async function readCadFile(file, signal) {
   return task({ kind: 'read', name: file.name, buffer }, signal, [buffer])
 }
 
-export function previewCadFile(source, layers, signal) {
-  return task({ kind: 'preview', source, layers }, signal)
+export function previewCadFile(source, layers, signal, viewport) {
+  return task({ kind: 'preview', source, layers, viewport }, signal)
+}
+
+/**
+ * P&ID 图纸 → 图元组态场景。与 `previewCadFile` 的逐条几何导入是两条路径：
+ * 这里按块/位号/名称重建节点与连线，适合「把 CAD 画成组态」；输入同样走 Worker，
+ * 解析 12 MiB 的 DWG 转 DXF 时不会卡住编辑主线程。
+ */
+export function cadGraphicsOf(source, options, signal) {
+  return task({ kind: 'graphics', source, options }, signal)
 }

@@ -12,6 +12,7 @@ import {
   CONFIG_CENTER_BOOTSTRAP_ENV_KEYS,
   type ConfigCenterEntry,
 } from '../../shared/index.ts'
+import { configLabels } from './frontend-config.ts'
 
 /** 一个分组在页面上的形状；`entries` 已按分组顺序与键名排序。 */
 export interface ConfigCenterGroupView {
@@ -98,54 +99,7 @@ export function isBootstrapOnlyKey(key: string): boolean {
   return BOOTSTRAP_ONLY_KEYS.has(key.trim())
 }
 
-/**
- * 敏感键的**显示层**判据：命中时默认遮罩值。
- *
- * 这不是权限边界 —— 现有 `/infra/config` 读取接口仍会把值下发到超管浏览器；
- * 遮罩只防止肩窥与截图泄露。真正的权限仍由「仅宿主租户超管可见」与后端接口决定。
- *
- * 判据按 `_` 切段而不是看后缀：`ADMIN_LOGIN_PASSWORD_OVERRIDE`、`MINIO_ACCESS_KEY`
- * 这类键的敏感词在中间，只看结尾会漏。`TOKEN_VALIDATION` 是布尔开关，显式豁免。
- */
-/** 末段命中即遮挡：`*_TOKEN` / `*_KEY` / `*_PASSWORD` 都是值。 */
-const SENSITIVE_LAST_SEGMENTS: ReadonlySet<string> = new Set([
-  'PASSWORD',
-  'PASSWD',
-  'SECRET',
-  'CREDENTIAL',
-  'VAULT',
-  'TOKEN',
-  'KEY',
-])
-
-/** 中间段命中即遮挡：这些词出现在中间也说明整条记录是凭证型配置。 */
-const SENSITIVE_MIDDLE_SEGMENTS: ReadonlySet<string> = new Set([
-  'PASSWORD',
-  'PASSWD',
-  'SECRET',
-  'CREDENTIAL',
-])
-
-/**
- * 只看 `_` 分段而不是后缀字符串：
- *
- * - `JWT_ACCESS_TOKEN_DAYS` 的 `TOKEN` 在中间、末段是 `DAYS`（数值），不能遮；
- * - `ADMIN_LOGIN_PASSWORD_OVERRIDE` 的敏感词在中间、末段是 `OVERRIDE`（就是密码），要遮；
- * - `MINIO_ACCESS_KEY` / `TUNNEL_AGENT_TOKEN` 末段命中，要遮。
- */
-const SENSITIVE_EXACT_KEYS: ReadonlySet<string> = new Set(['DATABASE_URL'])
-
-/** 值默认遮罩的键（密码、令牌、密钥、含账号口令的连接串）。 */
-export function isSensitiveKey(key: string): boolean {
-  const normalized = key.trim().toUpperCase()
-  if (SENSITIVE_EXACT_KEYS.has(normalized)) return true
-  const segments = normalized.split('_')
-  const last = segments[segments.length - 1] ?? ''
-  if (SENSITIVE_LAST_SEGMENTS.has(last)) return true
-  return segments
-    .slice(0, -1)
-    .some((segment) => SENSITIVE_MIDDLE_SEGMENTS.has(segment))
-}
+export { isSensitiveKey } from '../../shared/environment/sensitive.ts'
 
 /** 某个键会落进哪个分组 id（保存后切到那一组用）。 */
 export function configCenterGroupIdOf(key: string): string {
@@ -162,7 +116,8 @@ function matchesQuery(entry: ConfigCenterEntry, query: string): boolean {
   if (query === '') return true
   return (
     entry.key.toLowerCase().includes(query) ||
-    entry.description.toLowerCase().includes(query)
+    entry.description.toLowerCase().includes(query) ||
+    Boolean(configLabels[entry.key]?.toLowerCase().includes(query))
   )
 }
 

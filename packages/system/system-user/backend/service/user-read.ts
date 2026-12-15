@@ -59,8 +59,9 @@ import {
   GRM_DB,
   type Db,
   type FieldFilter,
+  type OrmSession,
   type QueryOrder,
-  type QueryPort, namedResultOf } from '@zjarlin/tgm-ext/backend'
+  type QueryPort } from '@zjarlin/tgm-ext/backend'
 import {
   // 业务码错误（JVM 的 `BusinessException` = HTTP 200 + `body.code`），与 400/500
   // 是两套语义，不在这里复制一份。
@@ -92,6 +93,7 @@ import type {
 } from '../model/user-model.ts'
 import {
   commonStatusLabels,
+  dictionaryPortIn,
   dictionaryPortOf,
   userSexLabels,
 } from '../user-dictionary.ts'
@@ -105,11 +107,14 @@ import { ENABLED_STATUS } from '../model/user-model.ts'
  *
  * | 成员 | 谁来 | 用来做什么 |
  * | --- | --- | --- |
- * | `queries` | 用户行 / 字典 | 谓词读（`page` / `get` / `simple-list` / 关联目标行） |
- * | `selects` | **三张边表** | 复合主键表建不出模型（`modelOfDescriptor()` 显式拒绝） |
- * | `connection` | `system_area` | 那一列在两处 schema 不一致，只能手写小查询 |
+ * | `queries` / `queriesIn` | 用户行 / 字典 / 关联目标行 | 池上读；`*In` 是写侧事务内回读（看不到未提交行会让 `create` 回 `用户不存在`） |
+ * | `selects` / `selectsIn` | **三张边表** | 复合主键表建不出模型（`modelOfDescriptor()` 显式拒绝），事务内同形 |
+ * | `connection` | `system_area` | 占位符风格与 `system_area` 小查询（那一列在两处 schema 不一致） |
  */
-export type UserReadDbConnection = Pick<Db, 'queries' | 'selects' | 'connection' | 'client'>
+export type UserReadDbConnection = Pick<
+  Db,
+  'queries' | 'queriesIn' | 'selects' | 'selectsIn' | 'connection'
+>
 
 /** 模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。 */
 const USER_MODEL = 'SystemUser'
@@ -534,14 +539,19 @@ export class UserReadService {
    * 不存在时回 `null`（不是 404）—— 实测 `?id=888001`（另一个租户的用户）回
    * `{code:0, data:null}`。
    */
-  async findOne(id: string, visitTenantId: string | null = null): Promise<UserView | null> {
+  async findOne(
+    id: string,
+    visitTenantId: string | null = null,
+    session?: OrmSession,
+  ): Promise<UserView | null> {
     // `id` 是 `long`：判据用 `equals` + **字符串**值（19 位编号过 `Number` 会丢精度）。
     const rows = await this.userRows(
       withTenant([{ kind: 'equals', property: 'id', value: id }], visitTenantId),
       [],
       { limit: 1 },
+      session,
     )
-    const [view] = await this.viewsOf(rows)
+    const [view] = await this.viewsOf(rows, session)
     return view ?? null
   }
 
@@ -706,8 +716,9 @@ export class UserReadService {
     filters: readonly FieldFilter[],
     orders: readonly QueryOrder[] = [],
     page?: { readonly limit: number; readonly offset?: number },
+    session?: OrmSession,
   ): Promise<readonly UserRow[]> {
-    const port = this.userPort()
+    const port = this.userPort(session)
     if (page === undefined) {
       return port.list({ filters, orders })
     }
@@ -757,8 +768,12 @@ export class UserReadService {
    * 与 {@link findOne} 的差别只有失败语义：这里查不到要抛业务错误
    * `1002003003 用户不存在`，`findOne` 回 `null`。两条都是 Kotlin 的原文。
    */
-  async findResponseRequired(id: string, visitTenantId: string | null): Promise<UserView> {
-    const view = await this.findOne(id, visitTenantId)
+  async findResponseRequired(
+    id: string,
+    visitTenantId: string | null,
+    session?: OrmSession,
+  ): Promise<UserView> {
+    const view = await this.findOne(id, visitTenantId, session)
     if (view === null) {
       throw userNotExists()
     }
@@ -766,8 +781,10 @@ export class UserReadService {
   }
 
   /** 用户行的唯一投影入口：属性清单只有这一份。 */
-  userPort(): QueryPort<UserRow> {
-    return this.db.queries<UserRow>(USER_MODEL, USER_PROPERTIES)
+  userPort(session?: OrmSession): QueryPort<UserRow> {
+    return session === undefined
+      ? this.db.queries<UserRow>(USER_MODEL, USER_PROPERTIES)
+      : this.db.queriesIn<UserRow>(session, USER_MODEL, USER_PROPERTIES)
   }
 
   /**
@@ -776,24 +793,37 @@ export class UserReadService {
    * 一次批处理、四条额外查询（三张边表 + 目标行），没有 N+1：用户页一次 10 行，
    * 逐行查会变成 40 条语句。
    */
-  async viewsOf(rows: readonly UserRow[]): Promise<readonly UserView[]> {
+  async viewsOf(
+    rows: readonly UserRow[],
+    session?: OrmSession,
+  ): Promise<readonly UserView[]> {
     if (rows.length === 0) {
       return []
     }
     const userIds = rows.map((row) => String(row.id))
-    // 三张边表各一条 `IN`；复合主键表没有模型，只能走 `selects()`。
+    // 三张边表各一条 `IN`；复合主键表没有模型，只能走 `selects()` / `selectsIn()`。
+    // 事务内回读必须落在 `session` 上，否则 PostgreSQL 上看不到本事务刚写的边。
     const [deptEdges, roleEdges, postEdges] = await Promise.all([
-      this.db.selects<UserDeptEdge>(USER_DEPT_MODEL, USER_DEPT_PROPERTIES).whereIn('userId', userIds),
-      this.db.selects<UserRoleEdge>(USER_ROLE_MODEL, USER_ROLE_PROPERTIES).whereIn('userId', userIds),
-      this.db.selects<UserPostEdge>(USER_POST_MODEL, USER_POST_PROPERTIES).whereIn('userId', userIds),
+      session === undefined
+        ? this.db.selects<UserDeptEdge>(USER_DEPT_MODEL, USER_DEPT_PROPERTIES).whereIn('userId', userIds)
+        : this.db.selectsIn<UserDeptEdge>(session, USER_DEPT_MODEL, USER_DEPT_PROPERTIES).whereIn('userId', userIds),
+      session === undefined
+        ? this.db.selects<UserRoleEdge>(USER_ROLE_MODEL, USER_ROLE_PROPERTIES).whereIn('userId', userIds)
+        : this.db.selectsIn<UserRoleEdge>(session, USER_ROLE_MODEL, USER_ROLE_PROPERTIES).whereIn('userId', userIds),
+      session === undefined
+        ? this.db.selects<UserPostEdge>(USER_POST_MODEL, USER_POST_PROPERTIES).whereIn('userId', userIds)
+        : this.db.selectsIn<UserPostEdge>(session, USER_POST_MODEL, USER_POST_PROPERTIES).whereIn('userId', userIds),
     ])
+    const dictPort = session === undefined
+      ? dictionaryPortOf(this.db)
+      : dictionaryPortIn(this.db, session)
     const [depts, roles, posts, labels, sexLabels, areas] = await Promise.all([
-      this.targetRows<DeptRow>(DEPT_MODEL, DEPT_PROPERTIES, deptEdges.map((edge) => edge.deptId)),
-      this.targetRows<RoleRow>(ROLE_MODEL, ROLE_PROPERTIES, roleEdges.map((edge) => edge.roleId)),
-      this.targetRows<PostRow>(POST_MODEL, POST_PROPERTIES, postEdges.map((edge) => edge.postId)),
-      commonStatusLabels(dictionaryPortOf(this.db)),
-      userSexLabels(dictionaryPortOf(this.db)),
-      this.areaRowsOf(rows),
+      this.targetRows<DeptRow>(DEPT_MODEL, DEPT_PROPERTIES, deptEdges.map((edge) => edge.deptId), session),
+      this.targetRows<RoleRow>(ROLE_MODEL, ROLE_PROPERTIES, roleEdges.map((edge) => edge.roleId), session),
+      this.targetRows<PostRow>(POST_MODEL, POST_PROPERTIES, postEdges.map((edge) => edge.postId), session),
+      commonStatusLabels(dictPort),
+      userSexLabels(dictPort),
+      this.areaRowsOf(rows, session),
     ])
     const deptsById = new Map(depts.map((row) => [String(row.id), row]))
     const rolesById = new Map(roles.map((row) => [String(row.id), row]))
@@ -842,12 +872,16 @@ export class UserReadService {
     modelName: string,
     properties: readonly string[],
     ids: readonly unknown[],
+    session?: OrmSession,
   ): Promise<readonly Row[]> {
     const values = [...new Set(ids.filter((id) => id !== null && id !== undefined).map(String))]
     if (values.length === 0) {
       return Promise.resolve([])
     }
-    return this.db.queries<Row>(modelName, properties).list({
+    const port = session === undefined
+      ? this.db.queries<Row>(modelName, properties)
+      : this.db.queriesIn<Row>(session, modelName, properties)
+    return port.list({
       filters: [{ kind: 'oneOf', property: 'id', value: values }],
     })
   }
@@ -871,6 +905,7 @@ export class UserReadService {
    */
   private async areaRowsOf(
     rows: readonly UserRow[],
+    session?: OrmSession,
   ): Promise<ReadonlyMap<string, UserAreaView>> {
     const ids = [...new Set(
       rows.map((row) => row.currentAreaId).filter((id) => id !== null && id !== undefined).map(String),
@@ -882,8 +917,11 @@ export class UserReadService {
     const connection = this.db.connection()
     const placeholder = (index: number): string =>
       connection.placeholder === 'numbered' ? `$${index}` : '?'
+    const query = session === undefined
+      ? <R extends object>(text: string, params?: readonly unknown[]) => connection.query<R>(text, params)
+      : <R extends object>(text: string, params?: readonly unknown[]) => session.query<R>(text, params)
     for (const id of ids) {
-      const area = await this.areaRowOf(connection, placeholder(1), id)
+      const area = await this.areaRowOf(query, placeholder(1), id)
       if (area !== null) {
         found.set(id, area)
       }
@@ -898,16 +936,16 @@ export class UserReadService {
    * `unknown` 收 `connection().query` 的返回形状（驱动之间略有差别），只取 `rows`。
    */
   private async areaRowOf(
-    connection: { query<R extends object>(text: string, params?: readonly unknown[]): Promise<{ rows: R[] }> },
+    query: <R extends object>(text: string, params?: readonly unknown[]) => Promise<{ rows: R[] }>,
     placeholder: string,
     id: string,
   ): Promise<UserAreaView | null> {
     const base = 'select id, name, type from system_area where id = ' + placeholder
     try {
-      const full = namedResultOf<{ id: unknown; name: unknown; type: unknown; create_time?: unknown; update_time?: unknown }>(await this.db.client().rawSql(
+      const full = await query<{ id: unknown; name: unknown; type: unknown; create_time?: unknown; update_time?: unknown }>(
         'select id, name, type, create_time, update_time from system_area where id = ' + placeholder,
         [id],
-      ))
+      )
       const [row] = full.rows
       if (row === undefined) {
         return null
@@ -921,10 +959,7 @@ export class UserReadService {
       }
     } catch {
       // 只有四列的库（sqlite 迁移基线 / 裁剪过的部署）：退回最小投影。
-      const small = namedResultOf<{ id: unknown; name: unknown; type: unknown }>(await this.db.client().rawSql(
-        base,
-        [id],
-      ))
+      const small = await query<{ id: unknown; name: unknown; type: unknown }>(base, [id])
       const [row] = small.rows
       if (row === undefined) {
         return null

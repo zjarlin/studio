@@ -1,5 +1,5 @@
 <template>
-          <div class="rule-grid rule-grid--2">
+          <div class="rule-grid rule-grid--2 grid gap-[16px] grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
             <el-form-item label="条件类型">
               <el-radio-group :model-value="condition.type" @update:model-value="handleTypeChange">
                 <el-radio-button v-for="option in whenTypeOptions" :key="option.value" :value="option.value"
@@ -7,7 +7,7 @@
                   {{ option.label }}
                 </el-radio-button>
               </el-radio-group>
-              <div v-if="!aggregateAvailable" class="rule-muted">当前根对象没有支持聚合的事实来源。</div>
+              <div v-if="!aggregateAvailable" class="rule-muted text-muted text-[12px] leading-[20px]">当前根对象没有支持聚合的事实来源。</div>
             </el-form-item>
             <el-form-item label="事实来源">
               <el-select v-model="condition.source" class="w-full" >
@@ -22,7 +22,7 @@
             </el-form-item>
           </div>
 
-          <div v-if="condition.type === 'AGGREGATE'" class="rule-grid rule-grid--2 mb-18px">
+          <div v-if="condition.type === 'AGGREGATE'" class="rule-grid rule-grid--2 mb-18px grid gap-[16px] grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
             <el-form-item label="时间窗口">
               <el-input v-model="condition.window!.duration" placeholder="ISO-8601，例如 PT2H">
                 <template #prepend>时长</template>
@@ -45,7 +45,7 @@
             </el-form-item>
           </div>
 
-          <div v-if="baselineEnabled" class="rule-grid rule-grid--3 mb-18px">
+          <div v-if="baselineEnabled" class="rule-grid rule-grid--3 mb-18px grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
             <el-form-item label="基线方式">
               <el-select v-model="condition.baseline!.kind" class="w-full">
                 <el-option label="环比上一周期" value="PREVIOUS_PERIOD" />
@@ -57,12 +57,12 @@
               <el-input v-model="condition.baseline!.offset" placeholder="ISO-8601，例如 P30D" />
             </el-form-item>
             <el-form-item v-else label="基线说明">
-              <div class="rule-muted">位移由引擎按基线方式推导，无需手工填写。</div>
+              <div class="rule-muted text-muted text-[12px] leading-[20px]">位移由引擎按基线方式推导，无需手工填写。</div>
             </el-form-item>
           </div>
 
           <RulePredicateEditor v-model="condition.predicate" :facts="availableFacts" />
-          <div v-if="targetFiltered" class="rule-muted">触发条件下拉仅显示所选产品/设备挂载的属性。</div>
+          <div v-if="targetFiltered" class="rule-muted text-muted text-[12px] leading-[20px]">触发条件下拉仅显示所选产品/设备挂载的属性。</div>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -132,4 +132,3 @@ const handleMetricChange = () => {
     : null
 }
 </script>
-<style scoped src="./rule-form.css"></style>

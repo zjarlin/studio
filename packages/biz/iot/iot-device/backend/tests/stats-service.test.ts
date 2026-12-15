@@ -9,7 +9,7 @@
  * 时钟由构造函数第二位固定：日、月边界与 `now` 的排他端都必须可复现，
  * 不能让用例在午夜或月初附近随机变红。
  */
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { Db } from '@zjarlin/tgm-ext/backend'
@@ -78,7 +78,7 @@ const SCHEMA: readonly string[] = [
 
 interface Fixture {
   readonly service: IotStatsService
-  readonly raw: initSqlJs.Database
+  readonly raw: MemoryDatabase
   readonly dispose: () => Promise<void>
 }
 
@@ -92,11 +92,13 @@ function sqliteTime(millis: number): string {
 
 /** 逐条执行：sql.js 的 `prepare()` 只跑多语句串的第一条。 */
 async function openDatabase(now = NOW): Promise<Fixture> {
-  const raw = createMemoryDatabase().native
+  // 交给驱动的是 better-sqlite3 的 `native` 句柄；种子写入走 MemoryDatabase
+  // 的 sql.js 形状 `run()`（`native` 本身是 better-sqlite3 Database，没有 `run`）。
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
-    options: { sqlJsDatabase: raw },
+    options: { sqlJsDatabase: raw.native },
   })
   const db = root.grmDb
   await db.ready()

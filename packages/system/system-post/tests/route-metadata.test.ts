@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
+import { routeSpecsOf } from '@zjarlin/platform-http/backend'
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import { POST_EXCEL_ROUTE_SPECS, PostController } from '../backend/index.ts'
 import { openPostSqlite, seedPostDatabase, type PostDatabase } from './support/database.ts'
@@ -53,7 +54,7 @@ function metaOf(route: LegacyRouteSpec): { readonly summary: string; readonly ta
 describe('/system/post 的文档元数据', () => {
   test('十七条端点逐条有 summary 与 tag，且分栏只有一个词', async () => {
     const root = await harness()
-    const routes = root.di.get(PostController).routeApp.routes
+    const routes = routeSpecsOf(root.di.get(PostController).routeApp)
     expect(routes).toHaveLength(17)
     for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['岗位'])
@@ -62,7 +63,7 @@ describe('/system/post 的文档元数据', () => {
 
   test('summary 是「动作 + 对象」，六个 SIMPLE_LIST 别名共用同一句', async () => {
     const root = await harness()
-    const routes = root.di.get(PostController).routeApp.routes
+    const routes = routeSpecsOf(root.di.get(PostController).routeApp)
     const summaryOf = (method: string, path: string): string =>
       metaOf(routes.find((route) => route.method === method && route.path === path)!).summary
 
@@ -87,7 +88,7 @@ describe('/system/post 的文档元数据', () => {
 
   test('Excel 三条的文档字段与 rawResponse / rawBody 共存（展开不是覆盖）', async () => {
     const root = await harness()
-    const routes = root.di.get(PostController).routeApp.routes
+    const routes = routeSpecsOf(root.di.get(PostController).routeApp)
     const exportRoute = routes.find((route) => route.path === '/system/post/export-excel')!
     const templateRoute = routes.find((route) => route.path === '/system/post/get-import-template')!
     const importRoute = routes.find((route) => route.path === '/system/post/import')!

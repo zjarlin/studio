@@ -13,49 +13,19 @@ withDefaults(defineProps<{ title?: string; message?: string; bodyStyle?: CSSProp
 </script>
 
 <template>
-  <ElCard class="page-content-wrap" shadow="never" :body-style="bodyStyle">
+  <ElCard class="page-content-wrap mb-[15px]" shadow="never" :body-style="bodyStyle">
     <template v-if="title || $slots.header" #header>
-      <div class="page-content-header">
-        <span v-if="title" class="page-content-title">{{ title }}</span>
+      <div class="page-content-header flex items-center">
+        <span v-if="title" class="page-content-title text-[16px] font-bold">{{ title }}</span>
         <ElTooltip v-if="message" effect="dark" placement="right">
           <template #content>
-            <div class="page-content-message">{{ message }}</div>
+            <div class="page-content-message max-w-[200px]">{{ message }}</div>
           </template>
-          <Icon :size="14" class="page-content-icon" icon="ep:question-filled" />
+          <Icon :size="14" class="page-content-icon ml-[5px]" icon="ep:question-filled" />
         </ElTooltip>
-        <div class="page-content-extra"><slot name="header" /></div>
+        <div class="page-content-extra flex grow pl-[20px]"><slot name="header" /></div>
       </div>
     </template>
     <slot />
   </ElCard>
 </template>
-
-<style scoped>
-.page-content-wrap {
-  margin-bottom: 15px;
-}
-
-.page-content-header {
-  display: flex;
-  align-items: center;
-}
-
-.page-content-title {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.page-content-icon {
-  margin-left: 5px;
-}
-
-.page-content-message {
-  max-width: 200px;
-}
-
-.page-content-extra {
-  display: flex;
-  flex-grow: 1;
-  padding-left: 20px;
-}
-</style>

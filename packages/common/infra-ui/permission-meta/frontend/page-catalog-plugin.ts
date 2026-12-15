@@ -141,6 +141,16 @@ for (const component of declared) {
           } else if (!['add', 'unlink', 'change'].includes(event)) {
             return
           } else if (file.endsWith('.vue')) {
+            // 显式 `pages.ts` 的 `import.meta.glob` 结果也会随页面文件增删而变。
+            // Vite 的 glob 插件通常能自己作废它，但包目录是后创建 / 被整体替换时，
+            // 那份结果可能还停在空对象上 —— 虚拟模块重建后仍然 import 到空表，
+            // 于是 `resource/index` 这类锚点会报「不在页面目录里」。这里把入口模块
+            // 一并作废，下一次请求就会重新扫描目录。
+            for (const pkg of packages) {
+              if (pkg.entry === undefined) continue
+              const entry = server.moduleGraph.getModuleById(pkg.entry)
+              if (entry) server.moduleGraph.invalidateModule(entry)
+            }
             const module = server.moduleGraph.getModuleById(resolvedId)
             if (module) {
               server.moduleGraph.invalidateModule(module)

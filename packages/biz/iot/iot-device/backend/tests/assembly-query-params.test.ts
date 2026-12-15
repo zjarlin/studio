@@ -6,6 +6,7 @@ import { AssemblyRoutes } from '../controller/assembly-controller.ts'
 import type { ComponentCatalogService } from '../service/component-catalog-service.ts'
 import type { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { ktorIntOrNull, ktorLongTextOrNull, ktorTextOrNull } from '../ktor-query.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * 查询参数的**绑定与校验顺序**。
@@ -114,10 +115,10 @@ async function errorOf(
 ): Promise<(Error & { kind?: string }) | null> {
   const url = `http://contract.test/iot/device${path}`
   try {
-    await harness.routes.deviceHttpPlugin.handle({
-      request: new Request(url, { method }),
+    await callRoute(harness.routes.deviceHttpPlugin, {
+      method,
       path: new URL(url).pathname,
-      query: new URL(url).searchParams,
+      query: new URL(url).searchParams.toString(),
       context,
     })
   } catch (error) {
@@ -182,7 +183,10 @@ describe('GET /assembly/history 的绑定顺序', () => {
     // `kind: 'validation'`（→ 400）。这里两类都判清。
     const bare = await errorOf('/assembly/history?id=1&from=2026-12-01')
     expect(bare?.kind).toBe('unknown')
-    expect(bare?.message).toBe('Instant.parse 失败')
+    expect((bare as { readonly status?: number }).status).toBe(500)
+    // 官方 `createRoutePlugin` 的 onError 不把未分类异常的原文出网；判据仍是
+    // 「Instant.parse 是 500 而不是 400」，不是内部文案透传。
+    expect(bare?.message).toBe('服务器内部错误')
     // 范围合法时，`limit=abc` 才是绑定错误；`limit=0` 是服务层范围错误。
     expect(await messageOf('/assembly/history?id=1&limit=abc&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z'))
       .toBe('请求参数 limit 格式错误')
@@ -196,18 +200,17 @@ describe('GET /assembly/statistics/buckets 的绑定顺序', () => {
     // 路由层若先绑 bucketMillis，会先报「请求参数 bucketMillis 格式错误」；
     // 这里用桩断言「没绑」：交给 service 的是 null。
     const { routes, telemetryCalls } = assemblyHarness()
-    const url = 'http://contract.test/iot/device/assembly/statistics/buckets?id=1&bucketMillis=abc'
-    await routes.deviceHttpPlugin.handle({
-      request: new Request(url),
-      path: new URL(url).pathname,
-      query: new URL(url).searchParams,
+    await callRoute(routes.deviceHttpPlugin, {
+      path: '/iot/device/assembly/statistics/buckets',
+      query: 'id=1&bucketMillis=abc',
       context,
     })
     expect(telemetryCalls[0]?.query).toMatchObject({ propertyId: null, bucketMillis: null })
     // 实测：`?from=bad&propertyId=a&propertyId=b` → 500（Instant.parse 在绑定之前求值）。
     const bare = await errorOf('/assembly/statistics/buckets?id=1&from=bad&propertyId=a&propertyId=b')
     expect(bare?.kind).toBe('unknown')
-    expect(bare?.message).toBe('Instant.parse 失败')
+    expect((bare as { readonly status?: number }).status).toBe(500)
+    expect(bare?.message).toBe('服务器内部错误')
     // 实测：`?propertyId=abc&bucketMillis=abc` → 参数格式错误（绑定在 service 调用时）。
     expect(await messageOf('/assembly/statistics/buckets?id=1&propertyId=abc&bucketMillis=abc'))
       .toBe('请求参数 bucketMillis 格式错误')
@@ -224,11 +227,9 @@ describe('GET /assembly/events 的游标绑定', () => {
 
   test('单值原样传给服务层（空串不是缺失）', async () => {
     const { routes, telemetryCalls } = assemblyHarness()
-    const url = 'http://contract.test/iot/device/assembly/events?id=1&after='
-    await routes.deviceHttpPlugin.handle({
-      request: new Request(url),
+    await callRoute(routes.deviceHttpPlugin, {
       path: '/iot/device/assembly/events',
-      query: new URL(url).searchParams,
+      query: 'id=1&after=',
       context,
     })
     expect(telemetryCalls[0]).toEqual({ method: 'events', query: { after: '' } })
@@ -239,11 +240,10 @@ describe('POST /assembly/read 的 component', () => {
   test('component 原样传入（不 trim），空白串与 ` core ` 都保留', async () => {
     for (const value of ['', ' core ', '\t']) {
       const { routes, telemetryCalls } = assemblyHarness()
-      const url = `http://contract.test/iot/device/assembly/read?id=1&component=${encodeURIComponent(value)}`
-      await routes.deviceHttpPlugin.handle({
-        request: new Request(url, { method: 'POST' }),
+      await callRoute(routes.deviceHttpPlugin, {
+        method: 'POST',
         path: '/iot/device/assembly/read',
-        query: new URL(url).searchParams,
+        query: `id=1&component=${encodeURIComponent(value)}`,
         context,
       })
       expect(telemetryCalls[0]).toEqual({ method: 'preview', query: { component: value } })

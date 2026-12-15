@@ -86,6 +86,10 @@ export interface PluginMarketManifest {
   readonly category?: PluginCategory;
   readonly publisher?: string;
   readonly version?: string;
+  /** 自动安装的插件 ID，不是 Cordis 服务名。 */
+  readonly requires?: readonly string[];
+  /** 仅声明互操作关系，不触发安装或阻止卸载。 */
+  readonly optional?: readonly string[];
   readonly icon?: string;
   readonly downloads?: string;
   readonly rating?: number;
@@ -265,7 +269,22 @@ export interface PluginRegistryEntry {
 }
 
 /** 市场可选的持久化端口；未绑定时市场退回进程内状态。 */
+export interface ExternalRelease {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  active: boolean;
+  installed: boolean;
+  frontend: boolean;
+  sha256?: string;
+  error?: string;
+}
+
 export abstract class PluginRegistryPort {
+  catalog?(): Promise<ExternalRelease[]>;
+  change?(id: string, action: 'install' | 'uninstall' | 'disable'): Promise<void>;
+  frontend?(id: string, sha256: string): Promise<Plugin>;
   abstract list(): Promise<readonly PluginRegistryEntry[]>;
   abstract apply(change: EntryChange): Promise<void>;
 }
@@ -317,3 +336,4 @@ export function pluginRuntimeStateLabel(state: PluginRuntimeState): string {
 }
 
 export { HOST_CORDIS_PLUGINS } from "./host-plugins.ts";
+export { compareStable, installationOrder } from './dependencies.ts';

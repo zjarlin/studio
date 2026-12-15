@@ -550,6 +550,18 @@ export const PAGE_WIDGETS_PLUGIN: CanvasPlugin = {
         ]),
         defineSymbol(PAGE_WIDGET_SYMBOLS.actionButton, ActionButton, [
             { key: 'text', label: '文本', kind: 'text', default: '按钮' },
+            {
+                key: 'buttonType', label: '按钮类型', kind: 'select', default: 'primary',
+                // 空串＝Element Plus 默认按钮；缺省（已存画面）由渲染层回落 primary。
+                options: [
+                    { label: '默认', value: '' },
+                    { label: '主要', value: 'primary' },
+                    { label: '成功', value: 'success' },
+                    { label: '警告', value: 'warning' },
+                    { label: '危险', value: 'danger' },
+                    { label: '信息', value: 'info' }
+                ]
+            },
             sourceProperty,
             { key: 'action', label: '动作', kind: 'text', default: '' },
             // 权限码：多个用逗号分隔，任一命中即可。判定在渲染层（宿主 `checkPermi`），

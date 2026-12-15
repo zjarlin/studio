@@ -24,7 +24,7 @@
  * 被测缺陷之一就是「sql.js 把 19 位雪花号舍成 double」，而 `bun:sqlite` 走的是
  * SQLite 的 64 位整数路径，那个事实根本不会发生。`sql.js` 是浏览器形态的真宿主。
  */
-import { createMemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
+import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { describe, expect, test } from 'bun:test'
 import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { grmModelOf } from '@zjarlin/entity-model/backend'
@@ -235,18 +235,20 @@ const SCHEMA: readonly string[] = [
 
 /** 一个打开的内存库 + 三个真服务。 */
 interface Fixture {
-  readonly raw: initSqlJs.Database
+  readonly raw: MemoryDatabase
   readonly db: Db
   readonly dispose: () => Promise<void>
 }
 
 async function openDatabase(): Promise<Fixture> {
-  const raw = createMemoryDatabase().native
+  // `MemoryDatabase` 同时提供 sql.js 形状的 `exec` / `run` 与 better-sqlite3 的
+  // `native`；驱动只接后者。种子与断言继续按 sql.js 形状写，不再直接碰 native。
+  const raw = createMemoryDatabase()
   const root = new Context()
   const fiber: Fiber = await root.plugin(Db, {
     driver: 'better-sqlite3',
     options: {
-      sqlJsDatabase: raw,
+      sqlJsDatabase: raw.native,
       naming: namingOverridesOfDescriptors(DESCRIPTORS),
     },
   })
@@ -294,6 +296,22 @@ function insert(fixture: Fixture, table: string, values: Readonly<Record<string,
     `INSERT INTO ${table}(${columns.join(',')}) VALUES (${placeholders})`,
     columns.map((column) => values[column] as never),
   )
+}
+
+/**
+ * `MemoryDatabase.exec()` 只收一条 SQL、不带参数；旧 sql.js 的 `exec(sql, params)`
+ * 这一层不在当前替身契约里。需要参数化读原文时直接走 `native.prepare()`，
+ * 仍按 sql.js 的 `[{columns,values}]` 形状返回，断言无需改写。
+ */
+function queryOf(
+  raw: MemoryDatabase,
+  text: string,
+  params: readonly unknown[] = [],
+): readonly { readonly columns: readonly string[]; readonly values: readonly unknown[][] }[] {
+  const statement = raw.native.prepare(text)
+  const columns = statement.columns().map((column) => column.name)
+  const values = statement.reader ? statement.raw().all(...params as never[]) as unknown[][] : []
+  return [{ columns, values }]
 }
 
 function edge(
@@ -667,7 +685,7 @@ describe('装配视图（真 sql.js）', () => {
       // 直接读原文：本条保存新建的属性与绑定节点都必须继承完整 19 位租户。
       // 修前它们会落成 `2080523674778288000`，随后按原租户查交互与绑定时整批消失。
       // 夹具里既有租户 7 的交互节点，所以按租户文本过滤，只取本次新建的这两行。
-      const nodes = raw.exec(
+      const nodes = queryOf(raw,
         `SELECT CAST(id AS TEXT) AS id, kind, CAST(tenant_id AS TEXT) AS tenant FROM iot_node
          WHERE kind IN ('PROPERTY','BINDING') AND CAST(tenant_id AS TEXT) = ?
          ORDER BY kind`,
@@ -817,7 +835,7 @@ describe('装配视图（真 sql.js）', () => {
       expect(saved.configuration.components[0]?.protocol?.properties).toEqual([])
       expect(saved.configuration.properties).toEqual([])
       // 落库原文也要是空数组：读侧归一化不能替写侧遮掩。
-      const row = raw.exec(
+      const row = queryOf(raw,
         'SELECT protocol_configuration FROM iot_component_instance WHERE id = ?',
         [COMPONENT],
       )
@@ -887,7 +905,7 @@ describe('装配视图（真 sql.js）', () => {
       })
       expect(saved.configuration.properties.map((point) => point.key)).toEqual(['level'])
       // 落库原文也必须是空数组：读侧归一化不能替写侧遮掩。
-      const row = raw.exec(
+      const row = queryOf(raw,
         'SELECT protocol_configuration FROM iot_assembly_state WHERE owner_id = ?',
         [OWNER],
       )
@@ -970,7 +988,7 @@ describe('组件不持有寄存器（真 sql.js）', () => {
       }, '7')
       expect(saved.protocol.properties).toEqual([])
 
-      const row = raw.exec('SELECT protocol_configuration FROM iot_component_catalog WHERE id = ?', [CATALOG])
+      const row = queryOf(raw, 'SELECT protocol_configuration FROM iot_component_catalog WHERE id = ?', [CATALOG])
       const stored = JSON.parse(String(row[0]?.values[0]?.[0] ?? 'null'))
       expect(stored.properties).toEqual([])
       // 「属性不在物模型中 / 请填写点位地址」这两条旧校验不能复活：

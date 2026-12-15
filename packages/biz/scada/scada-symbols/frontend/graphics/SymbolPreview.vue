@@ -38,7 +38,7 @@ const parts = computed(() => resolveSymbolParts(symbol.value, props.config).part
  *   拍到一个空壳；
  * - **带 `<script>` 的 HTML 图元**：快照把脚本清洗掉了，`<canvas>` 必然是空白。
  *
- * 这两类必须走实时 iframe，否则「组件库」看到的是一格空白 —— 而这一页存在的
+ * 这两类必须走实时 iframe，否则图元库看到的是一格空白 —— 而缩略图存在的
  * 全部意义就是「看一眼这个图元最小可用长什么样」。
  */
 const live = computed(() => isLiveVueSymbol(symbol.value) || hasHtmlScript(symbol.value))

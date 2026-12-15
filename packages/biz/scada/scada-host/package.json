@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "组态宿主端口：画布请求客户端与身份注入、工程资产取数与轮询、能力边界、发布页 API、词条包；只定契约不装界面",
+  "description": "组态宿主端口：平台请求客户端（EDEN_CLIENT）解析与身份注入、工程资产取数与轮询、能力边界、发布页 API、词条包；只定契约不装界面",
   "exports": {
     ".": "./frontend/api/http.ts",
     "./api": "./frontend/api/scadaApi.ts",
+    "./di": "./frontend/api/di.ts",
     "./i18n": "./frontend/i18n/messages.ts",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
     "./host": "./frontend/host/identity.ts",
@@ -29,9 +30,9 @@
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
-    "typescript": "6.0.3",
-    "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26",
-    "vue-router": "^5.6.1"
+    "typescript": "catalog:",
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer",
+    "vue-router": "catalog:peer"
   }
 }

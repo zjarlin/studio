@@ -14,8 +14,9 @@
  *   2. 覆盖还是追加；
  *   3. 撞键的实例是**沿用**（产品模板套出来的空壳）还是**重编号**（同组件键下取最小空闲
  *      序号，点位前缀跟着改）—— 判据见组件实例那一段；
- *   4. 沿用实例时，本设备那份物模型里没有的项跳过（组件发过新版本、设备还指着旧版本 id），
- *      连带引用它们的动作/事件一起跳过，避免保存期整体回滚。
+ *   4. 沿用实例时，若本设备与来源不是同一个组件定义，且本设备那份物模型里没有该项，就跳过
+ *      （组件发过新版本、设备还指着另一条旧版定义），连带引用它们的动作/事件一起跳过，避免
+ *      保存期整体回滚；同一个 `catalogId` 的升级由保存统一跟进，不做缺项过滤。
  *
  * 与 `applyProduct()` 的分工：那条是「产品模板 → 设备」，模板本来就没有现场点位，所以它
  * 把点位清空；这条是「设备 → 设备」，点位正是要带过来的东西，因此点位、动作、事件整份保留，
@@ -154,9 +155,11 @@ export function planAssemblyCopy(source, target, options = {}) {
    * 本设备**已有**实例各自暴露的能力标识（槽位 → 三段各自的标识）。
    *
    * 只用来过滤「本设备这一台用的物模型里没有这一项」的绑定。这是真会发生的：
-   * 组件是租户级共享的，后来发布过新版本，而老设备仍指向旧版本模型 id。把新版本的
-   * 属性硬挂到旧版本实例上，接入页按 affordance 渲染时那一行**根本不会出现**，
+   * 组件是租户级共享的，后来发布过新版本，而老设备仍指向另一条旧版组件定义。把新版本
+   * 的属性硬挂到旧版本实例上，接入页按 affordance 渲染时那一行**根本不会出现**，
    * 保存期却会以「属性不存在」失败 —— 两条路都以用户看不见的方式丢掉现场数据。
+   * 与来源同 `catalogId` 时例外：保存会把实例 MODEL 边回填到定义当前版本，此时按实例上
+   * 滞后的 `modelId` 过滤反而会丢掉本可落地的新增项（见 `missingAbility`）。
    *
    * **按段分开**是必须的：WoT 允许属性与动作同名（它们住在不同对象里），后端也按
    * `kind:key` 判冲突。合成一个并集会把「有同名属性、没有这个动作」误判成存在。
@@ -168,6 +171,12 @@ export function planAssemblyCopy(source, target, options = {}) {
   // 覆盖模式会把本设备的实例全清掉，于是「已有实例的物模型」不存在了 —— 此时不判。
   const preExistingSlots = new Set(
     (next.components ?? []).map((item) => `${item?.key}.${item?.instanceKey}`)
+  )
+  const targetComponentBySlot = new Map(
+    (next.components ?? []).map((item) => [`${item?.key}.${item?.instanceKey}`, item])
+  )
+  const sourceComponentByKey = new Map(
+    (from.components ?? []).map((item) => [String(item?.key ?? ''), item])
   )
   const knownSlots = Object.keys(instanceIdentifiers)
     .filter((slot) => preExistingSlots.has(slot))
@@ -183,6 +192,14 @@ export function planAssemblyCopy(source, target, options = {}) {
     for (const slot of knownSlots) {
       const prefix = `${slot}.`
       if (!text.startsWith(prefix)) continue
+      // 组件库保存时会把实例的 MODEL 边回填到定义当前指向的版本。两条定义是同一个
+      // catalogId 时，本设备保存后会与来源用同一份最新模型，按实例上可能滞后的
+      // `modelId` 读到的 affordance 过滤会白白丢掉新版本刚加的项。
+      const targetComponent = targetComponentBySlot.get(slot)
+      const sourceComponent = sourceComponentByKey.get(String(targetComponent?.key ?? ''))
+      const targetCatalogId = String(targetComponent?.catalogId ?? '')
+      const sourceCatalogId = String(sourceComponent?.catalogId ?? '')
+      if (targetCatalogId !== '' && targetCatalogId === sourceCatalogId) return false
       const identifiers = instanceIdentifiers[slot]?.[section]
       if (!Array.isArray(identifiers)) return false
       return !identifiers.includes(text.slice(prefix.length))

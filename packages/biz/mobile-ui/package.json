@@ -15,7 +15,7 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
-    "vant": "^4.10.2"
+    "vant": "catalog:"
   },
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
@@ -24,7 +24,7 @@
     "@zjarlin/scada-runtime": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/system-file-ui": "workspace:*",
-    "vue": "^3.5.0",
-    "vue-i18n": "^11.4.26"
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer"
   }
 }

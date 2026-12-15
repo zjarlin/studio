@@ -12,10 +12,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { IotStatsController } from '../controller/stats-controller.ts'
 import type { DashboardStats, StatsOverview, StatsTimePoint } from '../model/stats-model.ts'
 import type { IotStatsService } from '../service/stats-service.ts'
+import { callRoute } from './support/route-call.ts'
 
 const ROUTE_KEY = '/iot/stats'
 const TENANT = '2080523674778288001'
@@ -79,10 +80,9 @@ async function request(
   context: HttpContext = CONTEXT,
 ): Promise<unknown> {
   const url = `http://contract.test${ROUTE_KEY}${path}`
-  return await controller.routeApp.handle({
-    request: new Request(url),
-    path: `${ROUTE_KEY}${path.split('?')[0] ?? ''}`,
-    query: new URL(url).searchParams,
+  return await callRoute(controller.routeApp, {
+    path: url.slice('http://contract.test'.length).split('?')[0] ?? `${ROUTE_KEY}${path}`,
+    query: new URL(url).searchParams.toString(),
     context,
   })
 }
@@ -113,13 +113,13 @@ describe('IotStatsController 的路由表', () => {
       `GET ${ROUTE_KEY}/message-trend`,
       `GET ${ROUTE_KEY}/overview`,
     ])
-    expect(controller.routeApp.reserved ?? []).toEqual([])
+    expect((controller.routeApp as AnyElysia & { readonly reserved?: readonly unknown[] }).reserved ?? []).toEqual([])
     expect(controller.routeApp.routes.some((route) => route.path.includes('/iot/home'))).toBe(false)
   })
 
   test('四条都声明中文 summary 与固定的「物联网仪表盘」分栏', () => {
     const { controller } = harness()
-    const routes = byPath(controller.routeApp.routes)
+    const routes = byPath(routeSpecsOf(controller.routeApp))
     const expected = new Map([
       [`GET ${ROUTE_KEY}/dashboard`, '查询仪表盘统计'],
       [`GET ${ROUTE_KEY}/overview`, '查询统计总览'],

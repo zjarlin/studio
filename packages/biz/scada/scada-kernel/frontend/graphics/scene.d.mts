@@ -198,6 +198,12 @@ export interface DrawingScene {
      * 是图纸属性而不是一个铺满全屏的矩形：矩形会被选中/拖拽/删除并计入对象数。
      */
     background?: string
+    /**
+     * 底图（`data:image/...;base64,...`）。CAD 整图这类十万级实体的图纸不能逐个变成
+     * 可编辑对象（场景上限 500），按底图铺在画面最下层：不参与选择/拖拽/对象计数，
+     * 只负责显示；需要绑定的设备仍由用户在图元库里另行摆放。
+     */
+    backgroundImage?: string
     nodes: DrawingNode[]
     shapes?: DrawingShape[]
     connections: DrawingConnection[]
@@ -232,6 +238,10 @@ export class DrawingError extends Error {
 export function emptyScene(): DrawingScene
 /** 校验画面底色：undefined 表示跟随主题，其余必须是六位十六进制。 */
 export function sceneBackground(value: unknown): string | undefined
+/** 底图 data URL 的字符上限（16 MiB；画面资产另有 4 MiB 硬限）。 */
+export const MAX_BACKGROUND_IMAGE_CHARS: number
+/** 校验底图：只接受 data:image/{svg+xml|png|jpeg|webp};base64,…。 */
+export function sceneBackgroundImage(value: unknown): string | undefined
 /** 接口取值脚本长度上限，与 JVM 校验一致。 */
 export const API_SCRIPT_MAX: number
 export function validateApiBinding(value: unknown): DrawingApiBinding | undefined
@@ -276,7 +286,11 @@ export function exportSymbolSvg(
     state?: SymbolState,
     catalog?: SymbolDefinition[]
 ): string
-export function exportSceneSvg(scene: DrawingScene, catalog?: SymbolDefinition[]): string
+export function exportSceneSvg(
+    scene: DrawingScene,
+    catalog?: SymbolDefinition[],
+    options?: { local?: boolean }
+): string
 export function galleryScene(
     label: (code: string) => string,
     catalog?: SymbolDefinition[]

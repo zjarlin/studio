@@ -1377,9 +1377,13 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     ])
   })
 
-  test('`ordersOf` 的兜底是 `id DESC`（其余 17 个模型的 defaultOrders 为空）', async () => {
+  test('`ordersOf` 读契约 defaultOrders；空时才兜底 `id DESC`', async () => {
     expect(ordersOf(specOf(harness.catalog, 'iotProtocol'))).toEqual([{ property: 'id', direction: 'desc' }])
-    expect(ordersOf(specOf(harness.catalog, 'iotFaultAlarm'))).toEqual([{ property: 'id', direction: 'desc' }])
+    // `iotFaultAlarm` 是唯一带 `defaultOrders` 的模型：冻结快照（两份方言）与
+    // `backend-ts/tests/database/contract-snapshot-integrity.test.ts` 都钉住
+    // `alarmTime DESC`。写成 `id DESC` 会掩盖「契约排序没被读」这条缺陷。
+    expect(ordersOf(specOf(harness.catalog, 'iotFaultAlarm')))
+      .toEqual([{ property: 'alarmTime', direction: 'desc' }])
     // 兜底那一条也要在真库上成立：两条同 `uploadTime` 之外无排序的模型里，
     // 后插的 id 更大 ⇒ `id DESC` 先回它。
     const rows = await harness.read.listByCondition(specOf(harness.catalog, 'iotFaultAlarm'), {}, '2002')

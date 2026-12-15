@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type RouteSpec } from '@zjarlin/platform-http/backend'
 import { PluginRegistryController } from '../backend/controller/plugin-registry-controller.ts'
 import type { PluginRegistryService } from '../backend/service/plugin-registry-service.ts'
 
@@ -32,15 +32,24 @@ import type { PluginRegistryService } from '../backend/service/plugin-registry-s
  * `ReturnType<T>` 只接受函数类型，而 `routeApp` 是属性 —— 它会退化成 `any`，于是下面
  * 每个 `route` 参数都是隐式 `any`，`route.tags` / `route.rawBody` 写错字段名也照样绿。
  * `RouteSpec` 是这份形状的唯一真源，直接用它。
+ *
+ * 从 2026-12-07 起 `routeApp` 是 `createRoutePlugin()` 产出的 **Elysia 实例**，
+ * 不再是带 `routes: RouteSpec[]` 的 `HttpPlugin`：声明出来的 `detail` 落在
+ * `app.routes[i].hooks.detail`。直接读 `app.routes` 会拿到 Elysia 的原始路由对象，
+ * `summary` / `tags` 全是 `undefined`，看起来像「元数据没写」。
+ * `routeSpecsOf()` 是这层投影的唯一入口（宿主建插件时也用它）。
  */
 function routesOf(): readonly RouteSpec[] {
   const controller = new PluginRegistryController({} as unknown as PluginRegistryService)
-  return controller.routeApp.routes
+  return routeSpecsOf(controller.routeApp)
 }
 
 describe('/system/runtime-plugin 的文档元数据', () => {
-  test('四条端点，路径与方法逐条对齐', () => {
+  test('注册表与制品端点，路径与方法逐条对齐', () => {
     expect(routesOf().map((route) => `${route.method} ${route.path}`)).toEqual([
+      'GET /system/runtime-plugin/catalog',
+      'GET /system/runtime-plugin/frontend',
+      'POST /system/runtime-plugin/installation',
       'GET /system/runtime-plugin',
       'PUT /system/runtime-plugin',
       'DELETE /system/runtime-plugin',
@@ -73,7 +82,7 @@ describe('/system/runtime-plugin 的文档元数据', () => {
 
   test('两条删除的标题两两不同（查询串 vs 请求体）', () => {
     const routes = routesOf()
-    expect(new Set(routes.map((route) => route.summary)).size).toBe(4)
+    expect(new Set(routes.map((route) => route.summary)).size).toBe(7)
     const deleteRoute = routes.find((route) => route.method === 'DELETE')
     const removeRoute = routes.find((route) => route.method === 'POST')
     // 存在性必须先断言：`find` 落空时下一句会拿 `undefined` 与字符串比，

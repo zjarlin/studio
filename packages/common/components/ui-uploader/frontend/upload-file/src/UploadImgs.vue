@@ -36,7 +36,7 @@
         </div>
       </template>
     </el-upload>
-    <div class="el-upload__tip">
+    <div class="el-upload__tip leading-[15px] text-center">
       <slot name="tip"></slot>
     </div>
   </div>
@@ -299,9 +299,5 @@ const handleExceed = () => {
     }
   }
 
-  .el-upload__tip {
-    line-height: 15px;
-    text-align: center;
-  }
 }
 </style>

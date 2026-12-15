@@ -14,6 +14,8 @@
     "./detail-workspace-panel": "./frontend/components/high-level/detail-workspace-panel/DetailWorkspacePanel.vue",
     "./detail-workspace-panel/registry": "./frontend/components/high-level/detail-workspace-panel/registry.ts",
     "./detail-workspace-panel/registry.ts": "./frontend/components/high-level/detail-workspace-panel/registry.ts",
+    "./section-list": "./frontend/components/high-level/section-list/SectionList.vue",
+    "./split-pane": "./frontend/components/high-level/split-pane/SplitPane.vue",
     "./page-components": "./frontend/page-components.ts",
     "./high-level/*": "./frontend/components/high-level/*"
   },
@@ -25,7 +27,7 @@
     "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "^2.9.0",
-    "vue": "^3.5.0"
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
   }
 }

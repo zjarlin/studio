@@ -4,6 +4,9 @@
 图元库（全局 + 工程两级）、回收站与资产变更历史，以及「共享图库」这一张页面。
 编辑画布、运行画面、发布页都只是**消费**图元，图元的生产过程只在这里。
 
+图元工坊默认显示 2D，切到 3D 后按需加载[三维图元编辑器](../scada-3d/frontend/graphics/industrial-symbols/README.md)。
+两者共用全局图元的权限、标识、版本及回收站，但分开显示。三维 SFC 是声明式几何，不使用二维的 iframe 运行时。
+
 单独成包的理由是依赖方向与体积：编译图元要 `typescript`、`@babel/standalone`、`vue/compiler-sfc`、
 `monaco-editor` 与 `node:vm`，这些只对「写图元的人」有意义。把编辑器与画布绑在一起，
 运行态宿主（发布页、大屏、桌面端预览）就得替一个自己永远不打开的编辑器付打包代价；
@@ -31,9 +34,8 @@
 | `frontend/graphics/symbol-source-package/examples/` | 两份现成源码包样例（`home-overview` 首页、`profile` 个人中心），同时是编译器的回归夹具 |
 | `frontend/graphics/asset-history/` | 图元资产变更历史、引用查询与跳转（`AssetChanges.vue` / `AssetReferences.vue`） |
 | `frontend/graphics/symbol-editor/symbol-sfc-recipe.mjs` | 图元配方 → 最小可用 Vue SFC：把五种内部写法机械翻译成普通工程能直接 `import` 的源码包 |
-| `frontend/graphics/symbol-catalog/` | 「组件库」的数据层与页面：内置 + 租户图元的条目表、筛选、预览与源码导出（`use-symbol-catalog.ts` / `SymbolCatalog.vue`） |
 | `frontend/graphics/SymbolParts.vue` `SymbolPreview.vue` `HtmlSymbolStage.vue` | 图元预览三件套：部件渲染、缩略图、实时 iframe 舞台（有脚本 / Vue 图元走它，无脚本的纯排版才用 `sandbox=""`） |
-| `frontend/views/scada/symbols/index.vue` `frontend/views/scada/catalog/index.vue` | 「共享图库」与「组件库」两张页面 |
+| `frontend/views/scada/symbols/index.vue` | 「共享图库」页面（图元工坊入口） |
 
 ## 图元标识由名称派生（落库只读）
 
@@ -124,7 +126,9 @@
 | 页面 | 组件路径 | `v-meta` |
 | --- | --- | --- |
 | 共享图库 | `frontend/views/scada/symbols/index.vue`（`defineOptions({ name: 'ScadaGlobalSymbols' })`） | `parentName: '组态'`、`name: '共享图库'` |
-| 组件库 | `frontend/views/scada/catalog/index.vue`（`defineOptions({ name: 'ScadaSymbolCatalog' })`） | `parentName: '组态'`、`name: '组件库'` |
+
+> 2026-12-12：只读「组件库」页（`scada/catalog`）已退役。它与共享图库读同一份图元，
+> 最小可用 SFC 的导出仍在图元编辑弹窗的「导出源码」里，不再单独占一个页面。
 
 卡片交互：`SymbolLibraryCard.vue` 的 `page` 变体（工坊网格）整张卡片可点 ——
 点预览图、点名称、点分类副标题都等于「编辑」，打开的就是右下角「编辑」按钮打开的那个
@@ -140,9 +144,9 @@
 浏览器用例在 `ui/scripts/verify-workshop-symbols.mjs`（真实 `WorkshopPanel` + `WorkspaceExplorer`，
 8 条里含「关掉再点同一条」「换一条则对话框换成新图元」「清单重新加载期间点条目请求不丢」）。
 
-两张页面的分工：**共享图库**是图元工坊的入口（新建 / 导入 / 编辑 / 归档 / 回收站），
-**组件库**是同一份图元的只读说明书（选中一个就能复制走它的最小可用 SFC）。
-源码由同一个 `symbolRecipePackage` 生成，两个入口拿到的产物逐字相同。
+**共享图库**是图元工坊的唯一页面入口（新建 / 导入 / 编辑 / 归档 / 回收站）。
+需要拿走某个图元的最小可用 SFC 时，在编辑弹窗里点「导出源码」；
+源码由 `symbolRecipePackage` 生成，与库里的图元定义逐字对应。
 
 页面锚点除 `parentName` + `name` 外还写了 `permission: 'scada:symbol:access'`；
 `keepAlive: false` 是页面形状，写在同文件的 `defineOptions` 里（`v-meta` 只是兼容别名，门禁会报）。「组态」目录的 URL 取文件夹名（本页在 `frontend/views/scada/symbols/` 下 → 目录 `/scada`、页面 `/scada/symbols`），

@@ -53,6 +53,7 @@ import type { AssemblyContext } from '../shared/useAssembly.ts'
 import { nextInstanceKey } from './componentKeys.mjs'
 import {
     componentTitleOf,
+    migrationConnectionId,
     migrationModelPlan,
     migrationModelTitle,
     rekeyCoreBindings
@@ -133,6 +134,19 @@ async function convert() {
     converting.value = true
     error.value = ''
     try {
+        // ⓪ 先定新组件的现场连接：老数据可能只把连接写在点位/动作/事件上，
+        //    `configuration.connectionId` 仍为空。两个来源去重后只能有一个；
+        //    多于一个时必须在发布模型/组件之前停下，避免留下孤儿版本。
+        const coreBindings = [
+            ...value.properties.filter((point) => coreScope.value(point.key)),
+            ...value.actions.filter((action) => coreScope.value(action.key)),
+            ...value.events.filter((event) => coreScope.value(event.key))
+        ]
+        const connection = migrationConnectionId({ core: value.connectionId, bindings: coreBindings })
+        if (connection.conflict.length > 1) {
+            error.value = t('iotSetup.migrationConnectionConflict', { count: connection.conflict.length })
+            return
+        }
         // ① 模型：只有私有能力时发布一份新模型；只有本体模型时原样复用。
         //    两者并存时必须把私有能力并进同一份模型再发布 —— 组件的 `modelId`
         //    只能指向一条模型版本，若直接复用本体模型，私有能力会在第 ⑤ 步被清空。
@@ -168,9 +182,9 @@ async function convert() {
             prefix,
             protectedPrefixes
         )
-        if (value.connectionId) {
+        if (connection.id) {
             const target = value.components[value.components.length - 1]!
-            target.connectionId = value.connectionId
+            target.connectionId = connection.id
         }
         // ⑤ 清掉本体那三段：它们的定义已经由新组件持有，留着会被后端重复合并进并集。
         value.modelId = undefined

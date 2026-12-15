@@ -382,7 +382,7 @@ function assertRegistration(packageName: string, schema: EnvironmentKeysSchema):
 }
 
 /** 合并后的 schema（缓存到最后一次注册之后的注册表快照）。 */
-function mergedSchema(): z.ZodObject<z.ZodRawShape> {
+export function mergedSchema(): z.ZodObject<z.ZodRawShape> {
     if (SCHEMA_CACHE?.version === REGISTRY_VERSION) return SCHEMA_CACHE.schema
     const shape: Record<string, z.ZodType> = { ...HostEnvironmentSchema.shape }
     for (const registration of REGISTERED.values()) {
@@ -405,7 +405,7 @@ function fieldOf(key: string): z.ZodType | undefined {
  * 宿主自己的路径派生与功能包注册的派生在同一个表里；后者覆盖同名键时不可能发生
  * （派生键在 schema 里，重复键在注册期就被拒了）。重建只在注册表变化后发生。
  */
-function derivationTable(): ReadonlyMap<string, EnvironmentDerivation> {
+export function derivationTable(): ReadonlyMap<string, EnvironmentDerivation> {
     if (DERIVATION_CACHE?.version === REGISTRY_VERSION) return DERIVATION_CACHE.byKey
     const byKey = new Map<string, EnvironmentDerivation>(Object.entries(HOST_DERIVATIONS))
     for (const registration of REGISTERED.values()) {

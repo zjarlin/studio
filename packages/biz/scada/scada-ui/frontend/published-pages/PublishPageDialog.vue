@@ -2,7 +2,7 @@
 import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import { canvasIdentityRevision } from '@scada-host/host/identity.ts'
-import { pageHistory, publishPage, rollbackPage, type PageSummary } from '@scada-host/published-pages/api.ts'
+import { ScadaPublishedPageService, type PageSummary } from '@scada-host/published-pages/api.ts'
 import { checkPermi } from '@zjarlin/ui-ports/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CockpitSelectionPort } from '@zjarlin/large-screen-cockpit'
@@ -28,6 +28,7 @@ const props = defineProps<{
 const { t } = useI18n()
 // 菜单登记是工作台的小动作之一：端点与字段归 backend，页面只关心「是新建还是已存在」。
 const workshopService = useService(ScadaWorkshopService)
+const pages = useService(ScadaPublishedPageService)
 // 驾驶舱端口可能是选装能力（没装配置中心就没有偏好）：可选读取，按钮据此隐藏。
 // 「把这份画面设为首屏」是发布动作的一部分，但它改的是**当前用户**的偏好，
 // 所以不需要额外写权限 —— 与菜单登记（管理员动作）分成两个按钮。
@@ -83,7 +84,7 @@ async function inspect() {
     if (!validCode.value || busy.value) return
     const selected = code.value
     await perform(async (isCurrent) => {
-        const result = await pageHistory(selected)
+        const result = await pages.pageHistory(selected)
         if (!isCurrent() || selected !== code.value) return
         history.value = result
         checkedCode.value = selected
@@ -93,7 +94,7 @@ async function inspect() {
 async function publish() {
     if (props.disabled || !validCode.value || checkedCode.value !== code.value || busy.value) return
     await perform(async (isCurrent) => {
-        const result = await publishPage({
+        const result = await pages.publishPage({
             code: code.value,
             name: name.value,
             screenCode: props.screenCode,
@@ -109,7 +110,7 @@ async function rollback() {
     const selected = current.value
     if (!selected || !rollbackRevision.value || busy.value) return
     await perform(async (isCurrent) => {
-        const result = await rollbackPage(code.value, rollbackRevision.value, selected.revision)
+        const result = await pages.rollbackPage(code.value, rollbackRevision.value, selected.revision)
         if (!isCurrent()) return
         history.value = [result, ...history.value]
         rollbackRevision.value = ''
@@ -145,7 +146,8 @@ async function addMenu() {
 </script>
 
 <template>
-    <ElButton v-if="checkPermi(['scada:engineering:access'])" :disabled="disabled || !stateRevision" @click="open">
+    <ElButton v-if="checkPermi(['scada:engineering:access'])" size="small" :disabled="disabled || !stateRevision"
+        @click="open">
         {{ t('scada.pagePublish') }}
     </ElButton>
     <ElDialog v-model="visible" :title="t('scada.pagePublish')" width="560px" :close-on-click-modal="!busy"

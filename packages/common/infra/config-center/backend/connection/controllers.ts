@@ -10,6 +10,7 @@
  * 没绑时 Controller 交出 `routeApp: undefined`，`routeAppsOf` 跳过。
  */
 import { DatabaseConnectionController } from './database-connection-controller.ts'
+import { ConfigCatalogController } from '../infra-config/catalog-controller.ts'
 
 export { ConnectionSettingsService } from './connection-settings-service.ts'
 export { DATABASE_DEPLOYMENT, readOverride, type DatabaseDeployment } from './deployment.ts'
@@ -20,4 +21,4 @@ export { DATABASE_DEPLOYMENT, readOverride, type DatabaseDeployment } from './de
  * 注意「类在数组里」与「路由已挂上」是两件事：`routeApp` 由 `DATABASE_DEPLOYMENT`
  * 是否绑定决定，别用数组长度判断路由数量。
  */
-export const CONTROLLERS = [DatabaseConnectionController]
+export const CONTROLLERS = [DatabaseConnectionController, ConfigCatalogController]

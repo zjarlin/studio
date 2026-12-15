@@ -13,35 +13,41 @@
 
 > 三层分层口径（2026-11-19 起）：**检测规则**只判断异常并留痕，**通知策略**是收件人 / 渠道 /
 > 模板 / 重复间隔 / 静默 / 抑制的唯一事实来源，**自动化**负责受约束执行。
-> 告警配置页与规则里的「弹窗提醒 / 发送通知」是历史兼容入口，不再产生投递；
-> 收件人 / 渠道 / 模板请统一在通知策略配置。详见 `docs/iot-alert-notify-redesign-backlog.md`。
+> 规则编辑页的「执行动作」只提供两种内置选项、可同时勾选：**WebSocket 弹窗通知**
+> （`SHOW_POPUP`，命中时直接向本租户在线用户推弹窗，不写告警库）与**入告警库**
+> （`CREATE_ALARM`，写告警记录后交给通知策略按收件人 / 渠道派发）。
+> 两种动作的文案都支持 `${变量}` 模板，或切到 Monaco 里写 TypeScript 回调
+> （`params.messageMode = SCRIPT`）；脚本在规则进程内执行，失败回退模板。
+> 历史的「设备动作 / 发送通知」不在编辑器新增，存量规则原样保留、可删除。
+> 「创建工单」自 2026-12-12 起整体退役（待办工单页面 / Controller / Store 已删除）：
+> 动作类型仍留在目录里让存量已发布规则能编译，运行期只回执 `SKIPPED`。
 
 ## 页面
 
-六个页面锚点都带 `v-meta`，由后端菜单 `component`（`iot/alert/config/index` 这类路径）装载，
+页面锚点都带 `v-meta`，由后端菜单 `component`（`iot/alert/config/index` 这类路径）装载，
 宿主不写第二份路由表。
 
-| 页面 | 组件路径（相对包根） | 路径（不写 `path` 时按文件位置推导） | 路由记录名（`defineOptions({ name })` 推导） |
+| 页面 | 组件路径（相对包根） | 路径（`v-meta` 显式绝对 path） | 路由记录名（`defineOptions({ name })` 推导） |
 | --- | --- | --- | --- |
 | 告警配置（历史兼容） | `frontend/views/iot/alert/config/index.vue` | `/iot/alert/config` | `IotAlertConfig` |
 | 告警记录 | `frontend/views/iot/alert/record/index.vue` | `/iot/alert/record` | `IotAlertRecord` |
 | 告警接收人 | `frontend/views/iot/alert/recipient/index.vue` | `/iot/alert/recipient` | `IotAlertRecipient` |
 | 通知策略 | `frontend/views/iot/alert/notify-policy/index.vue` | `/iot/alert/notify-policy` | `NotifyPolicyPage` |
 | 通知组 | `frontend/views/iot/alert/notify-group/index.vue` | `/iot/alert/notify-group` | `NotifyGroupPage` |
-| 待办工单 | `frontend/views/iot/alert/work-order/index.vue` | `/iot/alert/work-order` | `IotWorkOrder` |
-| 规则引擎 | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
+| 场景联动（规则引擎） | `frontend/views/iot/rule/engine/index.vue` | `/iot/rule/engine` | `IoTGeneralRuleEngine` |
 
-四个步骤页（规则引擎 / 通知组 / 通知策略 / 告警记录）的模板根是
+四个步骤页（场景联动 / 通知组 / 通知策略 / 告警记录）的模板根是
 `<AlertWorkflow v-meta="…">`：流程壳只提供步骤条与上/下一步，页面身份（`parentName` / `name`）
 仍由各页自己的 `v-meta` 声明，宿主 router 不认识「告警中心」这条流程。步骤之间的真实 URL
 由流程壳按 `route.meta.pageComponent` 现查，菜单行缺失或被隐藏时该步自动消失（第 2、3 步标「可选」；
 当前页正好是隐藏步骤时只渲染页面内容，不显示步骤条）。
 
-六条 `v-meta` 的目录归属：告警配置 / 告警接收人写 `parentName: '告警管理'`，告警记录 /
-规则引擎写 `parentName: '物联网'`，通知组 / 通知策略是顶层菜单不写 `parentName`。
-旧名 `group` 也接受。没有 `parent` / `path` / `hidden` 这类页面字段（要覆盖就加在各自锚点上）。
-目录 URL 取这一组页面共用的文件夹名（`iot/` → `/iot`、`iot/alert/` → `/iot/alert`），
-页面段按文件位置推导；`component` 不带包名。
+六条 `v-meta` 的目录归属：告警配置 / 告警接收人写 `parentName: '告警管理'`（迁移已把它们
+置为不可见）；四个流程页写 `parentName: '告警中心'`。告警记录页额外用
+`parent: '/iot/alert-center'` 把目录 URL 钉成种子行 5028 的地址，采集器再按 URL 前缀 `/iot`
+把该目录挂到「物联网」下；其余三页只写 `parentName` 挂进同一目录。四个流程页各自写绝对
+`path`，侧栏层级由 `parentName` 决定、前端路由由 `path` 决定，两者互不拼接。
+旧名 `group` 也接受；`component` 不带包名。
 
 告警记录页的「轨迹」按钮打开详情弹窗，展示生命周期状态、状态转换事件
 （PENDING / FIRING / ACKNOWLEDGED / RECOVERING / RECOVERED）与投递回执
@@ -79,8 +85,9 @@ backend/rule-sql.ts                        规则域的方言适配（与告警�
 - 规则引擎页的明细（`RuleEngineForm` 取数/保存/校验/模拟、`RulePredicateEditor` 的嵌套
   AND/OR/NOT、集合聚合与周期对比的边界）见
   [engine/README.md](frontend/views/iot/rule/engine/README.md)。
-  `engine/rule-defaults.mjs` + `.d.mts` 是三个无副作用纯函数
-  （`defaultRule()` / `defaultAction(id)` / `defaultSimulationRange()`）。
+  `engine/rule-defaults.mjs` + `.d.mts` 是无副作用纯函数
+  （`defaultRule()` / `defaultAction(id, action?)` / `defaultParamsFor(action)` /
+  `defaultMessageScript()` / `defaultSimulationRange()`）。
 - 级别与渠道字典双方言同口径（`V20261119_130000__iot_alert_dictionary_alignment.sql`）：
   `iot_alert_level` = 1 提示 INFO / 3 警告 WARN / 5 错误 ERROR；
   `iot_alert_receive_type` = 1 短信 / 2 邮件 / 3 站内信 / 4 WebSocket 弹窗。
@@ -121,7 +128,6 @@ backend/rule-sql.ts                        规则域的方言适配（与告警�
 | `api/push-recipient.ts` | `/iot/push-recipient/{page,get,simple-list,create,update,delete,delete-list}` |
 | `api/notify-policy.ts` | `/iot/notify-policy/{list,save,delete,resolve,dispatch,retry,silences,silence}`（策略 CRUD、投递预览/重投、静默管理，手写 Controller） |
 | `api/notify-group.ts` | `/iot/notify-policy/group/{list,save,delete}` + `/iot/notify-policy/group/member/{list→members,save,delete}`（通知组与成员维护，手写 Controller） |
-| `api/work-order.ts` | `/iot/work-order/{page,get,claim,close}`（待办工单分页/详情/认领/关闭，手写 Controller） |
 | `api/rule-engine.ts` | `GET /iot/general-rule-engine/page`（告警配置关联规则选项） |
 | `api/scene-rule.ts` | `/iot/scene-rule/{page,get,simple-list,create,update,delete,delete-list}`（仅历史关联名称回显用 simple-list） |
 | `alarm/alarmSocket.mjs` | `GET {apiBase}/iot/alarm-ws?token=<accessToken>`（`ws:`/`wss:` 按页面协议切换） |

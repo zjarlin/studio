@@ -9,8 +9,13 @@
  * 也不必动真库，两份红的时候能立刻看出是哪一层。
  */
 import { describe, expect, test } from 'bun:test'
-import { isPlatformError } from '@zjarlin/platform-http/shared'
-import { NOT_HANDLED, type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { isPlatformError, platformError, type HttpContext } from '@zjarlin/platform-http/shared'
+import {
+  NOT_HANDLED,
+  ROUTE_CONTEXT,
+  routeSpecsOf,
+  type AnyElysia,
+} from '@zjarlin/platform-http/backend'
 import { filePreviewHttpPlugin } from '../backend/route.ts'
 import type { PreviewService } from '../backend/service/preview-service.ts'
 import type {
@@ -86,25 +91,74 @@ class RecordingService {
 }
 
 /** 服务契约是**结构**的：路由只调上面这几个方法，不需要构造真的 `PreviewService`。 */
-function app(service: RecordingService): HttpPlugin {
+function app(service: RecordingService): AnyElysia {
   return filePreviewHttpPlugin(service as unknown as PreviewService)
 }
 
-async function call(route: HttpPlugin, path: string, init: CallInit = {}): Promise<unknown> {
+/**
+ * 打一次真实 Elysia 路由。
+ *
+ * `createRoutePlugin` 返回的是官方实例，处理器从挂在 `Request` 上的
+ * {@link ROUTE_CONTEXT} 取身份；错误由插件自己的 `onError` 写成
+ * `{ message, msg, kind }` + 真实 HTTP 状态。这里只做传输适配：
+ * 原生 404（纯文本 `NOT_FOUND`）还原成 {@link NOT_HANDLED}，
+ * 4xx/5xx 还原成带 `kind` 的平台错误。
+ */
+async function call(route: AnyElysia, path: string, init: CallInit = {}): Promise<unknown> {
   const query = init.query ?? ''
   const request = new Request(`http://route.test${path}${query === '' ? '' : `?${query}`}`, {
     method: init.method ?? 'GET',
     ...(init.headers === undefined ? {} : { headers: init.headers }),
     ...(init.body === undefined ? {} : { body: init.body }),
   })
-  return route.handle({
-    request,
-    path,
-    query: new URLSearchParams(query),
-    // 缺省给登录主体：`defineHttpPlugin` 自动装上「非匿名路由需要主体」的切面。
-    // 需要匿名上下文的分支自己显式传 `context: {}`。
-    context: init.context ?? AUTHORIZED,
-  })
+  // 缺省给登录主体：`createRoutePlugin` 的非匿名路由由切面判「有没有主体」。
+  // 需要匿名上下文的分支自己显式传 `context: {}`。
+  ;(request as unknown as Record<symbol, unknown>)[ROUTE_CONTEXT] =
+    init.context ?? AUTHORIZED
+
+  const response = await route.handle(request)
+  const text = await response.text()
+  if (isRouteMiss(response, text)) return NOT_HANDLED
+  if (response.status >= 400) throw errorOf(response.status, text)
+  if (text.length === 0) return null
+  return JSON.parse(text) as unknown
+}
+
+/** Elysia 的路由未命中是纯文本 `NOT_FOUND`；JSON 404 是业务错误，不能吞。 */
+function isRouteMiss(response: Response, text: string): boolean {
+  if (response.status !== 404) return false
+  const contentType = response.headers.get('content-type') ?? ''
+  return !contentType.includes('json') && text.trim() === 'NOT_FOUND'
+}
+
+/** 把插件的错误信封还原成平台错误；缺 `kind` 时按状态码归类。 */
+function errorOf(status: number, text: string): Error {
+  let payload: unknown = text
+  try {
+    payload = JSON.parse(text) as unknown
+  } catch {
+    // 非 JSON 错误正文保留原串，下面按状态码归类。
+  }
+  const record = payload !== null && typeof payload === 'object' && !Array.isArray(payload)
+    ? payload as Record<string, unknown>
+    : undefined
+  const message = typeof record?.message === 'string'
+    ? record.message
+    : typeof record?.msg === 'string'
+      ? record.msg
+      : typeof payload === 'string' && payload.length > 0
+        ? payload
+        : `HTTP ${status}`
+  const kind = typeof record?.kind === 'string' ? record.kind : undefined
+  if (kind !== undefined) {
+    return Object.assign(new Error(message), { kind, status })
+  }
+  if (status === 400) return platformError('validation', message)
+  if (status === 401) return Object.assign(platformError('authentication', message), { status })
+  if (status === 403) return platformError('authorization', message)
+  if (status === 404) return platformError('notFound', message)
+  if (status === 409) return platformError('conflict', message)
+  return Object.assign(new Error(message), { kind: 'unknown', status })
 }
 
 async function failureOf(run: Promise<unknown>): Promise<{ kind: string; status: number; message: string }> {
@@ -115,7 +169,7 @@ async function failureOf(run: Promise<unknown>): Promise<{ kind: string; status:
 
 describe('端点表', () => {
   test('六条路由，路径与方法逐条对齐', () => {
-    const routes = app(new RecordingService()).routes.map((route) => `${route.method} ${route.path}`)
+    const routes = routeSpecsOf(app(new RecordingService())).map((route) => `${route.method} ${route.path}`)
     expect(routes).toEqual([
       'GET /file-preview/formats',
       'POST /file-preview/detect',

@@ -91,7 +91,7 @@ declare module 'vue-router' {
      * 读：`biz/scada/scada-runtime/frontend/published-pages/PublishedPage.vue`（发布页跨图纸导航）。
      */
     pageComponent?: string
-    /** 运行期资源编码；动态 Avue 页面由 `RuntimeData` 读取。 */
+    /** 运行期资源编码；动态 Avue 页面由 `RuntimeResourcePage`（`resource/index`）读取。 */
     runtimeResource?: string
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type RouteSpec } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type RouteSpec } from '@zjarlin/platform-http/backend'
 import {
   deptHttpPlugin,
   menuHttpPlugin,
@@ -34,8 +34,8 @@ import { UserController } from '../backend/controller/user-controller.ts'
  * 多一张看不懂的卡片。这与 `system-api` 的 `crudDetailOf` 把动作词表收成一份
  * 是同一件事的两面：**名字可以少写，但不该少出现**。
  *
- * 桩一律传 `{}`：`defineHttpPlugin` 只注册处理器、不在构造期调用任何服务方法，
- * 所以路由表能在没有数据库的地方读出（与 `platform-http` 的 `routesOf` 同一条判据）。
+ * 桩一律传 `{}`：`createRoutePlugin` 只注册处理器、不在构造期调用任何服务方法，
+ * 所以路由表能在没有数据库的地方读出（与 `platform-http` 的 `routeSpecsOf` 同一条判据）。
  */
 function metaOf(route: RouteSpec): { readonly summary: string; readonly tags: readonly string[] } {
   const summary = route.summary
@@ -52,7 +52,7 @@ function metaOf(route: RouteSpec): { readonly summary: string; readonly tags: re
 const stub = <T,>(): T => ({} as T)
 
 /**
- * 每个基址的端点条数。数字是**真数**（跑一次 `routeApp.routes.length` 得来，
+ * 每个基址的端点条数。数字是**真数**（跑一次 `routeSpecsOf(app).length` 得来，
  * 不是照抄注释）：`/system/dept` 18、`/system/role` 17、`/system/menu` 18、
  * `/system/user` 15（这个基址的 20 条里有 2 条偏好与 3 条个人资料住在别的包）。
  */
@@ -61,11 +61,12 @@ const MENU_ROUTES = 18
 describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据', () => {
   test('/system/dept 十八条逐条有 summary，分栏只有「部门」', () => {
     const app = deptHttpPlugin(stub<DeptReadService>(), stub<DeptTreeWriteService>())
-    expect(app.routes).toHaveLength(18)
-    for (const route of app.routes) {
+    const routes = routeSpecsOf(app)
+    expect(routes).toHaveLength(18)
+    for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['部门'])
     }
-    const byPath = new Map(app.routes.map((route) => [`${route.method} ${route.path}`, route]))
+    const byPath = new Map(routes.map((route) => [`${route.method} ${route.path}`, route]))
     expect(metaOf(byPath.get('GET /system/dept/tree')!).summary).toBe('查询部门树')
     expect(metaOf(byPath.get('GET /system/dept/breadcrumb')!).summary).toBe('查询部门面包屑')
     expect(metaOf(byPath.get('PUT /system/dept/move')!).summary).toBe('移动部门节点')
@@ -80,11 +81,12 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
 
   test('/system/role 十七条：七项 CRUD + 六个别名 + 一条 POST 条件查询 + 三条 Excel', () => {
     const app = roleHttpPlugin(stub<RoleReadService>(), stub<RoleWriteService>())
-    expect(app.routes).toHaveLength(17)
-    for (const route of app.routes) {
+    const routes = routeSpecsOf(app)
+    expect(routes).toHaveLength(17)
+    for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['角色'])
     }
-    const byPath = new Map(app.routes.map((route) => [`${route.method} ${route.path}`, route]))
+    const byPath = new Map(routes.map((route) => [`${route.method} ${route.path}`, route]))
     expect(metaOf(byPath.get('GET /system/role/export-excel')!).summary).toBe('导出角色 Excel')
     expect(metaOf(byPath.get('GET /system/role/get-import-template')!).summary).toBe('下载角色导入模板')
     expect(metaOf(byPath.get('POST /system/role/import')!).summary).toBe('导入角色')
@@ -97,11 +99,12 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
 
   test('/system/menu 十八条里两个 SIMPLE_LIST 别名与 /list 不是同一条卡片', () => {
     const app = menuHttpPlugin(stub<MenuReadService>(), stub<MenuCatalogApi>())
-    expect(app.routes).toHaveLength(MENU_ROUTES)
-    for (const route of app.routes) {
+    const routes = routeSpecsOf(app)
+    expect(routes).toHaveLength(MENU_ROUTES)
+    for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['菜单'])
     }
-    const byPath = new Map(app.routes.map((route) => [`${route.method} ${route.path}`, route]))
+    const byPath = new Map(routes.map((route) => [`${route.method} ${route.path}`, route]))
     // 两个别名共用一个说法（Kotlin 两处都是 `findSimpleList()`）。
     expect(metaOf(byPath.get('GET /system/menu/simple-list')!).summary).toBe('查询菜单列表')
     expect(metaOf(byPath.get('GET /system/menu/list-all-simple')!).summary).toBe('查询菜单列表')
@@ -118,13 +121,14 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
       stub<UserExcelService>(),
     )
     const app = controller.routeApp
+    const routes = routeSpecsOf(app)
     // 比角色少一条：用户**没有** `list` / `list-all` / `list-simple` 这三个别名
     // （见下面两条 `has` 断言），用户只有 `list-all-simple` 与 `simple-list`。
-    expect(app.routes).toHaveLength(15)
-    for (const route of app.routes) {
+    expect(routes).toHaveLength(15)
+    for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['用户'])
     }
-    const byPath = new Map(app.routes.map((route) => [`${route.method} ${route.path}`, route]))
+    const byPath = new Map(routes.map((route) => [`${route.method} ${route.path}`, route]))
     // `update-password` / `update-status` 不在 `CrudOperation` 的十二个动作里，
     // 它们各自在注册行上写 summary —— 但分栏仍是这一份（见上一条循环）。
     expect(metaOf(byPath.get('PUT /system/user/update-password')!).summary).toBe('重置用户密码')
@@ -136,19 +140,21 @@ describe('部门 / 角色 / 菜单 / 用户 / 授权 / 偏好的文档元数据'
 
   test('/system/permission 五条全是授权命令（CRUD 词表里没有「授权」）', () => {
     const app = permissionHttpPlugin(stub<PermissionService>())
-    expect(app.routes).toHaveLength(5)
-    for (const route of app.routes) {
+    const routes = routeSpecsOf(app)
+    expect(routes).toHaveLength(5)
+    for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['授权'])
     }
   })
 
   test('/system/user/preferences 两条归「设置中心」而不是「用户」', () => {
     const app = userPreferenceHttpPlugin(stub<UserPreferenceService>())
-    expect(app.routes).toHaveLength(2)
-    for (const route of app.routes) {
+    const routes = routeSpecsOf(app)
+    expect(routes).toHaveLength(2)
+    for (const route of routes) {
       expect(metaOf(route).tags).toEqual(['设置中心'])
     }
-    expect(app.routes.map((route) => metaOf(route).summary)).toEqual([
+    expect(routes.map((route) => metaOf(route).summary)).toEqual([
       '读取当前用户的偏好设置',
       '保存当前用户的偏好设置',
     ])

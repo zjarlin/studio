@@ -4,6 +4,8 @@ import { RuleEngineController } from '../backend/controller/rule-engine-controll
 import { principal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { RuleScheduler, RULE_SCHEDULER_LOCK_KEY } from '../backend/service/rule-scheduler.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
+import { fakeSqlClient } from './support/fake-db.ts'
+import { callRoute } from './support/route-call.ts'
 
 describe('触发模式门禁', () => {
   const service = new RuleEngineService(
@@ -41,9 +43,13 @@ describe('触发模式门禁', () => {
       triggerModes: ['EVENT'],
       testSamples: [],
     }
+    const execute = async () => ({ rows: [], rowCount: 0 })
+    const client = fakeSqlClient(execute, 'numbered')
     const db = {
       connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async () => ({ rows: [], rowCount: 0 }),
+      query: execute,
+      client: () => client,
+      transaction: async (work: (session: { sql: typeof client }) => Promise<unknown>) => await work({ sql: client }),
     }
     const eventService = new RuleEngineService(
       db as never,
@@ -122,12 +128,15 @@ describe('周期复判调度器', () => {
 
   test('activeVersions 只返回每条规则的当前发布版本', async () => {
     let sql = ''
+    const execute = async (text: string) => {
+      sql = text
+      return { rows: [], rowCount: 0 }
+    }
+    const client = fakeSqlClient(execute, 'numbered')
     const store = new RuleStore({
       connection: () => ({ dialect: 'postgres', placeholder: 'numbered' }),
-      query: async (text: string) => {
-        sql = text
-        return { rows: [], rowCount: 0 }
-      },
+      query: execute,
+      client: () => client,
     } as never)
     await store.activeVersions()
     expect(sql).toContain('d.published_version=v.version')
@@ -294,18 +303,11 @@ describe('规则控制器默认扫描上限', () => {
     const queryIndex = withoutPrefix.indexOf('?')
     const routePath = queryIndex === -1 ? withoutPrefix : withoutPrefix.slice(0, queryIndex)
     const search = queryIndex === -1 ? '' : withoutPrefix.slice(queryIndex)
-    const request = new Request(`http://contract.test${routePath}${search}`, body === undefined
-      ? { method: 'POST' }
-      : {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body,
-      })
-    await controller.routeApp.handle({
-      request,
-      path: routePath,
-      query: new URL(request.url).searchParams,
+    await callRoute(controller.routeApp, routePath, {
+      method: 'POST',
+      query: search.startsWith('?') ? search.slice(1) : undefined,
       context: context(),
+      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
     })
   }
 

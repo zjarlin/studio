@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { getGlobalSymbolChanges } from '@scada-host/api/scadaApi.ts'
+import { ScadaHostApiService } from '@scada-host/api/scadaApi.ts'
 import { useI18n } from '@scada-host/host/i18n.ts'
 import type { ScadaResource } from '@zjarlin/scada-evaluator/assets.mjs'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { ElCascader, ElMessage } from 'element-plus'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { useI18n as useLocalI18n } from 'vue-i18n'
+import { text3dMessages } from '@scada-3d/views/scada/text-to-3d/messages.ts'
+import type { EquipmentType } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
+import MonacoTemplateEditor from '../symbol-editor/MonacoTemplateEditor.vue'
 import AssetChanges from '../asset-history/AssetChanges.vue'
 import AssetReferences from '../asset-history/AssetReferences.vue'
 import SymbolDraftEditor from '../symbol-editor/SymbolDraftEditor.vue'
@@ -21,6 +26,8 @@ const props = defineProps<{
     categoryChoices: SymbolCategoryChoice[]
     disabled?: boolean
     saving?: boolean
+    industrial?: boolean
+    preset?: EquipmentType
 }>()
 const emit = defineEmits<{
     'update:modelValue': [value: boolean]
@@ -29,7 +36,12 @@ const emit = defineEmits<{
 }>()
 
 const editor = ref<InstanceType<typeof SymbolDraftEditor>>()
+const IndustrialSymbolForm = defineAsyncComponent(() => import('@scada-3d/graphics/industrial-symbols/IndustrialSymbolForm.vue'))
+const industrialForm = ref<InstanceType<typeof IndustrialSymbolForm>>()
+const industrialDefinition = computed(() => props.assets.find(asset => asset.id === props.form.id)?.content.industrialSymbol)
+const { t: local } = useLocalI18n({ useScope: 'local', messages: text3dMessages })
 const { t } = useI18n()
+const api = useService(ScadaHostApiService)
 const categoryPicker = { checkStrictly: true, checkOnClickLeaf: true }
 const categoryPath = computed(() => {
     const { category, equipmentType } = props.form
@@ -51,7 +63,7 @@ function selectCategory(value: unknown) {
 const changes = ref<InstanceType<typeof AssetChanges>>()
 // 引用与变更历史默认收起：编辑图元时先给几何空间，需要时再展开。
 const detail = ref<HTMLDetailsElement>()
-const title = computed(() => (props.form.id ? '编辑全局图元' : '新建全局图元'))
+const title = computed(() => props.industrial ? local(props.form.id ? 'editSymbol' : 'newSymbol') : (props.form.id ? '编辑全局图元' : '新建全局图元'))
 const existing = computed(() => Boolean(props.form.id))
 
 // 换一份图元（新建 / 另一张）时收起历史，避免先看到上一个图元的变更记录。
@@ -103,8 +115,8 @@ function setSize(key: 'width' | 'height', raw: string | number | Event) {
 /**
  * 导出最小可用 SFC。
  *
- * 与「组件库」页共用同一份 `symbolRecipePackage`：同一张图元在两个入口拿到的源码
- * 必须逐字相同，否则"看得懂的导出"就成了两套各说各话的实现。
+ * 与图元工坊共用同一份 `symbolRecipePackage`：预览、复制与保存走同一条翻译链，
+ * 否则"看得懂的导出"就成了两套各说各话的实现。
  *
  * 走当前编辑中的形状（`collect()`）而不是上次保存的版本，因为作者按下按钮时
  * 期待看到的是屏幕上这一份。解析失败（例如模板语法错）原样提示，不导出半成品。
@@ -142,7 +154,9 @@ function save() {
     if (props.disabled || props.saving) return
     let content: Record<string, unknown>
     try {
-        content = editor.value?.collect() ?? {}
+        const active = props.industrial ? industrialForm.value : editor.value
+        if (!active) { throw new Error(local('loadingPreview')) }
+        content = active.collect()
     } catch (cause) {
         // 各模式面板只把解析错误画在源码下方，保存时再补一条提示，避免「点了没反应」。
         ElMessage.error(cause instanceof Error ? cause.message : String(cause))
@@ -154,9 +168,11 @@ function save() {
 
 <template>
     <ElDialog :model-value="modelValue" :show-close="!saving" :close-on-press-escape="!saving" :title="title"
-        width="min(1180px, 96vw)" :close-on-click-modal="!saving" class="symbol-editor-dialog"
+        width="min(1180px, 96vw)" :close-on-click-modal="!saving" class="symbol-editor-dialog" :align-center="industrial"
+        :class="{ 'flex! flex-col max-h-[94dvh] [&>.el-dialog__body]:min-h-0 [&>.el-dialog__body]:overflow-y-auto': industrial }"
         @update:model-value="emit('update:modelValue', $event)">
-        <ElForm label-position="top" :disabled="disabled || saving" class="symbol-editor-dialog__meta">
+        <ElForm label-position="top" :disabled="disabled || saving" class="symbol-editor-dialog__meta grid gap-x-[12px] grid-cols-1"
+            :class="industrial ? 'md:grid-cols-2' : 'md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_96px_96px]'">
             <ElFormItem label="标识">
                 <!--
                   标识由「名称」派生（中文转拼音 + `custom_` 前缀），新建与编辑都不接受手输：
@@ -170,43 +186,49 @@ function save() {
             <ElFormItem label="名称">
                 <ElInput v-model="form.name" maxlength="80" />
             </ElFormItem>
-            <ElFormItem :label="t('scada.symbolCategory')">
+            <ElFormItem v-if="!industrial" :label="t('scada.symbolCategory')">
                 <ElCascader :model-value="categoryPath" :options="categoryChoices" :props="categoryPicker"
                     :placeholder="t('scada.symbolCategoryPlaceholder')" class="w-full"
                     @update:model-value="selectCategory" />
             </ElFormItem>
             <!-- 图元定义尺寸就是图元盒子与实时 iframe 的宽度：128×128 的图元放到 1440×900
            画面上必然留一大片边，铺满需要这个尺寸本身够大（16–1024）。 -->
-            <ElFormItem label="宽 (px)">
+            <ElFormItem v-if="!industrial" label="宽 (px)">
                 <ElInput type="number" :min="16" :max="1024" v-model="sizeText.width" aria-label="图元宽度"
                     @change="setSize('width', $event)" />
             </ElFormItem>
-            <ElFormItem label="高 (px)">
+            <ElFormItem v-if="!industrial" label="高 (px)">
                 <ElInput type="number" :min="16" :max="1024" v-model="sizeText.height" aria-label="图元高度"
                     @change="setSize('height', $event)" />
             </ElFormItem>
         </ElForm>
-        <p class="symbol-editor-dialog__size-hint">
+        <p v-if="!industrial" class="symbol-editor-dialog__size-hint">
             默认 128×128 是图标尺寸；要铺满 1440×900 画面，建议定义 1024×640（同 16:10），
             再在图元属性里点「铺满画布」。
         </p>
 
-        <SymbolDraftEditor v-if="draft" ref="editor" :draft="draft" :disabled="disabled || saving" />
+        <IndustrialSymbolForm v-if="industrial && modelValue" :key="`${form.id}:${form.revision}`" ref="industrialForm"
+            :initial="industrialDefinition" :preset="preset" :disabled="disabled || saving">
+            <template #default="{ source, update }">
+                <MonacoTemplateEditor :model-value="source" language="html" :height="302" :readonly="disabled || saving" @update:model-value="update" />
+            </template>
+        </IndustrialSymbolForm>
+        <SymbolDraftEditor v-else-if="!industrial && draft" ref="editor" :draft="draft" :disabled="disabled || saving" />
 
         <details v-if="existing" ref="detail" class="symbol-editor-dialog__detail">
             <summary>引用与变更历史</summary>
             <div class="symbol-editor-dialog__detail-body">
                 <AssetReferences :assets="assets" :asset-id="form.id" :disabled="true" />
-                <AssetChanges ref="changes" :asset-id="form.id" :load-changes="getGlobalSymbolChanges"
+                <AssetChanges ref="changes" :asset-id="form.id" :load-changes="(params) => api.getGlobalSymbolChanges(params)"
                     :current-revision="form.revision" :disabled="disabled || saving"
                     @restore="emit('restore', $event)" />
             </div>
         </details>
 
         <template #footer>
-            <ElButton :disabled="saving" @click="exportSource">导出源码</ElButton>
+            <ElButton v-if="!industrial" :disabled="saving" @click="exportSource">导出源码</ElButton>
             <ElButton :disabled="saving" @click="emit('update:modelValue', false)">取消</ElButton>
-            <ElButton type="primary" :loading="saving" @click="save">保存</ElButton>
+            <ElButton type="primary" :loading="saving" :disabled="disabled || (industrial && !industrialForm?.ready)" @click="save">{{ industrial ? local('publish') : '保存' }}</ElButton>
         </template>
     </ElDialog>
 
@@ -229,12 +251,6 @@ function save() {
 </template>
 
 <style scoped>
-.symbol-editor-dialog__meta {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) 96px 96px;
-    gap: 0 12px;
-}
-
 .symbol-editor-dialog__size-hint {
     margin: -6px 0 10px;
     color: var(--el-text-color-secondary);
@@ -272,11 +288,6 @@ function save() {
     margin-top: 8px;
 }
 
-@media (max-width: 720px) {
-    .symbol-editor-dialog__meta {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
 </style>
 
 <style scoped>

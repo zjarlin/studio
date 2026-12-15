@@ -33,6 +33,7 @@ const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 const BINDING_PATTERN = /^[A-Za-z][A-Za-z0-9_.:-]{0,127}$/
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 const EQUIPMENT_KEYS = ['id', 'type', 'label', 'tag', 'position', 'rotation', 'size', 'color', 'params', 'ports', 'binding']
+const PLACED_EQUIPMENT_KEYS = [...EQUIPMENT_KEYS, 'symbol']
 const PORT_KEYS = ['id', 'medium', 'direction', 'at', 'diameter']
 const PIPELINE_KEYS = ['id', 'medium', 'label', 'diameter', 'from', 'to', 'waypoints', 'rack']
 const ENDPOINT_KEYS = ['equipment', 'port']
@@ -210,8 +211,63 @@ function validatePort(port, mediumIds, equipmentId) {
   return { id: port.id, medium: port.medium, direction: port.direction, at: [...port.at], diameter: port.diameter }
 }
 
+function validateVisual(visual) {
+  requireValue(record(visual), 'equipment', 'symbol.visual')
+  if (visual.kind === 'preset') {
+    requireValue(sameKeys(visual, ['kind']), 'equipment', 'symbol.preset')
+    return { kind: visual.kind }
+  }
+  if (visual.kind === 'glb') {
+    requireValue(sameKeys(visual, ['kind', 'modelId']) && text(visual.modelId, 180) &&
+      /^glb\/[\w-]+\/[\w-]+\.glb$/.test(visual.modelId), 'equipment', 'symbol.modelId')
+    return { kind: visual.kind, modelId: visual.modelId }
+  }
+  requireValue(visual.kind === 'sfc' && sameKeys(visual, ['kind', 'size', 'running', 'shapes']) &&
+    vec(visual.size, 0.05, 200) && typeof visual.running === 'boolean' &&
+    Array.isArray(visual.shapes) && visual.shapes.length > 0 && visual.shapes.length <= 64, 'equipment', 'symbol.sfc')
+  const shapes = visual.shapes.map((shape, index) => {
+    const detail = `symbol.shapes[${index}]`
+    requireValue(record(shape) && sameKeys(shape, ['type', 'position', 'rotation', 'size', 'color', 'spin']) &&
+      ['Box', 'Sphere', 'Cylinder', 'Motor'].includes(shape.type), 'equipment', detail)
+    requireValue(vec(shape.position, -200, 200) && vec(shape.size, 0.001, 200) && vec(shape.rotation, -360, 360), 'equipment', detail)
+    requireValue(shape.color === 'color' || (typeof shape.color === 'string' && COLOR_PATTERN.test(shape.color)), 'equipment', `${detail}.color`)
+    requireValue(typeof shape.spin === 'boolean' && (!shape.spin || shape.type === 'Motor'), 'equipment', `${detail}.spin`)
+    return { type: shape.type, position: [...shape.position], rotation: [...shape.rotation], size: [...shape.size], color: shape.color, spin: shape.spin }
+  })
+  return { kind: visual.kind, size: [...visual.size], running: visual.running, shapes }
+}
+
+export function validateIndustrialSymbol(value) {
+  requireValue(record(value) && sameKeys(value, ['type', 'size', 'color', 'visual', 'source', 'ports']) &&
+    TYPE_SET.has(value.type) && vec(value.size, 0.05, 200) && typeof value.color === 'string' && COLOR_PATTERN.test(value.color), 'equipment', 'symbol')
+  const visual = validateVisual(value.visual)
+  const symbol = { type: value.type, size: [...value.size], color: value.color, visual }
+  if (visual.kind !== 'sfc') {
+    requireValue(value.source === undefined && value.ports === undefined, 'equipment', 'symbol.source')
+    return symbol
+  }
+  requireValue(typeof value.source === 'string' && value.source.trim() && value.source.length <= 32768 &&
+    visual.size.every((length, axis) => length === value.size[axis]), 'equipment', 'symbol.source')
+  requireValue(Array.isArray(value.ports) && value.ports.length <= MAX_PORTS_PER_EQUIPMENT, 'port', 'symbol')
+  const ids = new Set()
+  const ports = value.ports.map((port) => {
+    requireValue(record(port) && !ids.has(port.id) && !('medium' in port), 'port', 'symbol')
+    ids.add(port.id)
+    const { id, direction, at, diameter } = validatePort({ ...port, medium: 'default' }, new Set(['default']), 'symbol')
+    return { id, direction, at, diameter }
+  })
+  return { ...symbol, source: value.source, ports }
+}
+
+function validateSnapshot(value) {
+  requireValue(record(value) && sameKeys(value, ['code', 'revision', 'visual']) &&
+    text(value.code, 80) && /^custom_[A-Za-z0-9_-]+$/.test(value.code) &&
+    text(value.revision, 24) && /^\d+$/.test(value.revision), 'equipment', 'symbol.revision')
+  return { code: value.code, revision: value.revision, visual: validateVisual(value.visual) }
+}
+
 function validateEquipment(item, mediumIds, seen) {
-  requireValue(record(item) && sameKeys(item, EQUIPMENT_KEYS), 'equipment')
+  requireValue(record(item) && sameKeys(item, PLACED_EQUIPMENT_KEYS), 'equipment')
   const detail = String(item?.id ?? '')
   requireValue(typeof item.id === 'string' && ID_PATTERN.test(item.id) && !seen.has(item.id), 'equipment', detail)
   requireValue(TYPE_SET.has(item.type), 'equipment', `${detail}.type`)
@@ -251,7 +307,8 @@ function validateEquipment(item, mediumIds, seen) {
     color,
     params,
     ports,
-    binding: normalizedBinding
+    binding: normalizedBinding,
+    ...(item.symbol === undefined ? {} : { symbol: validateSnapshot(item.symbol) })
   }
 }
 

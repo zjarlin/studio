@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
+import { routeSpecsOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   TenantPackageReadService,
@@ -48,7 +48,7 @@ const WRITE = {
   async deleteList() { return true },
 }
 
-function tenant(): HttpPlugin<HttpContext> {
+function tenant(): AnyElysia {
   return tenantHttpPlugin(
     READ as unknown as TenantReadService,
     READ as unknown as TenantSiteService,
@@ -56,7 +56,7 @@ function tenant(): HttpPlugin<HttpContext> {
   )
 }
 
-function packages(): HttpPlugin<HttpContext> {
+function packages(): AnyElysia {
   return tenantPackageHttpPlugin(
     READ as unknown as TenantPackageReadService,
     WRITE as unknown as TenantPackageWriteService,
@@ -64,9 +64,10 @@ function packages(): HttpPlugin<HttpContext> {
 }
 
 /** 逐条断言「有中文标题 + 分栏恒为「租户」」；返回断言过的条数。 */
-function expectDocumented(app: HttpPlugin<HttpContext>, expected: number): void {
-  expect(app.routes).toHaveLength(expected)
-  for (const route of app.routes) {
+function expectDocumented(app: AnyElysia, expected: number): void {
+  const routes = routeSpecsOf(app)
+  expect(routes).toHaveLength(expected)
+  for (const route of routes) {
     const id = `${route.method} ${route.path}`
     expect(typeof route.summary).toBe('string')
     expect((route.summary ?? '').trim().length).toBeGreaterThan(0)
@@ -81,7 +82,7 @@ describe('/system/tenant 的接口文档元数据', () => {
   })
 
   test('六个别名与 page 共用同一句「查询租户列表」的措辞，不是六种叫法', () => {
-    const routes = tenant().routes
+    const routes = routeSpecsOf(tenant())
       .filter((route) => route.method === 'GET')
       .map((route) => `${route.path} -> ${route.summary}`)
 
@@ -94,7 +95,7 @@ describe('/system/tenant 的接口文档元数据', () => {
   })
 
   test('get-by-website 的匿名标注与文档字段在同一份 detail 里（丢掉它会变成 401）', () => {
-    const route = tenant().routes.find(
+    const route = routeSpecsOf(tenant()).find(
       (route) => route.method === 'GET' && route.path === '/system/tenant/get-by-website',
     )
     // 三个键一起断言：`anonymous` 是这条端点**唯一**的鉴权真相，
@@ -116,14 +117,14 @@ describe('/system/tenant-package 的接口文档元数据', () => {
   })
 
   test('标题里的对象是「租户套餐」而不是路径末段 tenant-package', () => {
-    const page = packages().routes.find(
+    const page = routeSpecsOf(packages()).find(
       (route) => route.method === 'GET' && route.path === '/system/tenant-package/page',
     )
     expect(page?.summary).toBe('分页查询租户套餐')
   })
 
   test('两条 routeKey 的标题不串味：租户的标题里不出现「套餐」', () => {
-    const summaries = tenant().routes.map((route) => route.summary ?? '')
+    const summaries = routeSpecsOf(tenant()).map((route) => route.summary ?? '')
 
     // 复制 `tenantHttpPlugin` 改成 `tenantPackageHttpPlugin` 时最容易忘的就是
     // 把 `TENANT_META` 换掉 —— 编译通过、功能正确，只有接口库里十六条标题

@@ -5,7 +5,7 @@
     页面只保留登记表达不了的两件事：导出，以及「详情」弹窗。
   -->
   <ContentWrap v-meta="{ parentName: '系统管理', name: '登录日志' }">
-    <MetaTable code="system_login_log" :column-patch="columnPatch">
+    <MetaTable code="system_login_log" metadata-editable :column-patch="columnPatch">
       <template #toolbar="{ rawSearch }">
         <el-button v-if="$hasPermi(['system:login-log:export'])" type="success" plain :loading="exportLoading"
           @click="handleExport(rawSearch)">

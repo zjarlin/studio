@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { isPlatformError, type HttpContext, type PlatformErrorKind } from '@zjarlin/platform-http-contract/shared'
 import { NOT_HANDLED } from '@zjarlin/system-api/shared'
-import { type HttpPlugin } from '@zjarlin/platform-http/backend'
 import { FaultAlarmController } from '../backend/controller/alarm-controller.ts'
 import type { AlarmReportService } from '../backend/service/alarm-report-service.ts'
+import { callRoute } from './support/route-call.ts'
 
 /**
  * `/iot/fault-alarm/report/**` 的 HTTP 入口契约。
@@ -80,7 +80,7 @@ function recording() {
 }
 
 async function call<C extends HttpContext>(
-  app: HttpPlugin<C>,
+  app: { handle(request: Request): Promise<Response> },
   path: string,
   init: {
     readonly method?: string
@@ -88,12 +88,9 @@ async function call<C extends HttpContext>(
     readonly query?: string
   } = {},
 ): Promise<unknown> {
-  const url = `http://route.test${path}${init.query === undefined ? '' : `?${init.query}`}`
-  const request = new Request(url, { method: init.method ?? 'GET' })
-  return app.handle({
-    request,
-    path,
-    query: new URL(url).searchParams,
+  return callRoute(app, path, {
+    method: init.method,
+    query: init.query,
     context: init.context ?? (AUTHORIZED as C),
   })
 }
@@ -185,7 +182,7 @@ describe('/iot/fault-alarm/report/records 的参数交接', () => {
         thrown = error
       }
       expect(isPlatformError(thrown)).toBe(false)
-      expect((thrown as Error | null)?.message).toBe('Instant.parse 失败')
+      expect((thrown as Error | null)?.message).toBe('服务器内部错误')
     }
   })
 
@@ -224,7 +221,7 @@ describe('/iot/fault-alarm/report/records 的参数交接', () => {
       } catch (error) {
         thrown = error
       }
-      expect((thrown as Error | null)?.message).toBe('Instant.parse 失败')
+      expect((thrown as Error | null)?.message).toBe('服务器内部错误')
     }
   })
 

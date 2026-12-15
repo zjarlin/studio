@@ -6,6 +6,27 @@ export interface Media { id: string; name: string; color: string }
 export interface Level { id: string; name: string; elevation: number }
 export interface Site { width: number; depth: number; grid: boolean }
 export interface Port { id: string; medium: string; direction: PortDirection; at: Vector; diameter: number }
+export interface IndustrialShape {
+  type: 'Box' | 'Sphere' | 'Cylinder' | 'Motor'
+  position: Vector
+  rotation: Vector
+  size: Vector
+  color: string
+  spin: boolean
+}
+export type IndustrialVisual =
+  | { kind: 'preset' }
+  | { kind: 'glb'; modelId: string }
+  | { kind: 'sfc'; shapes: IndustrialShape[]; size: Vector; running: boolean }
+export interface IndustrialSymbol {
+  type: EquipmentType
+  size: Vector
+  color: string
+  visual: IndustrialVisual
+  source?: string
+  ports?: Omit<Port, 'medium'>[]
+}
+export function validateIndustrialSymbol(value: unknown): IndustrialSymbol
 export interface EquipmentBinding { level?: string; running?: string; state?: string }
 export interface EquipmentParams {
   fill?: number
@@ -29,6 +50,7 @@ export interface Equipment {
   params: EquipmentParams
   ports: Port[]
   binding: EquipmentBinding
+  symbol?: { code: string; revision: string; visual: IndustrialVisual }
 }
 export interface Endpoint { equipment: string; port: string }
 export interface Pipeline {

@@ -1007,25 +1007,30 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
         let statementCount = 0
         const wrapped: OperationDb = {
           dialect: () => db.dialect(),
+          client: () => db.client(),
           query: (text: string, params?: readonly unknown[]) => db.query(text, params),
           transaction: async <T>(work: (session: OrmSession) => Promise<T>, driver?: string) =>
             await db.transaction(async (session) => {
+              // 生产代码经 `session.sql.rawSql()` 走执行通道；夹具必须把
+              // `sql.rawSql` 与 `query` 指向同一个拦截点，否则只包住 query 的
+              // 用例会在 `sql` 上抛错，而不是测到行锁。
+              const pausedQuery = async <R extends object = Record<string, unknown>>(
+                text: string,
+                params?: readonly unknown[],
+              ) => {
+                // 必须走真的 `session.sql.rawSql`：它负责把 `?` 编成 PG 的 `$n`。
+                // 直接调 `session.query` 会绕过这层转换，守卫 SQL 在 PG 上报语法错。
+                const result = await session.sql.rawSql(text, params) as R
+                statementCount += 1
+                if (statementCount === 1) {
+                  guardHeld()
+                  await release
+                }
+                return result
+              }
               const paused = {
-                async query<R extends object = Record<string, unknown>>(
-                  text: string,
-                  params?: readonly unknown[],
-                ) {
-                  const result = await session.query<R>(text, params)
-                  statementCount += 1
-                  if (statementCount === 1) {
-                    guardHeld()
-                    await release
-                  }
-                  return result
-                },
-                get sql(): never {
-                  throw new Error('本用例只透传 query()')
-                },
+                query: pausedQuery,
+                sql: { rawSql: pausedQuery },
               } as unknown as OrmSession
               return await work(paused)
             }, driver),
@@ -1094,25 +1099,30 @@ describe.skipIf(url === undefined)('运行时写侧（真 PostgreSQL）', () => 
         let statementCount = 0
         const wrapped: OperationDb = {
           dialect: () => db.dialect(),
+          client: () => db.client(),
           query: (text: string, params?: readonly unknown[]) => db.query(text, params),
           transaction: async <T>(work: (session: OrmSession) => Promise<T>, driver?: string) =>
             await db.transaction(async (session) => {
+              // 生产代码经 `session.sql.rawSql()` 走执行通道；夹具必须把
+              // `sql.rawSql` 与 `query` 指向同一个拦截点，否则只包住 query 的
+              // 用例会在 `sql` 上抛错，而不是测到行锁。
+              const pausedQuery = async <R extends object = Record<string, unknown>>(
+                text: string,
+                params?: readonly unknown[],
+              ) => {
+                // 必须走真的 `session.sql.rawSql`：它负责把 `?` 编成 PG 的 `$n`。
+                // 直接调 `session.query` 会绕过这层转换，守卫 SQL 在 PG 上报语法错。
+                const result = await session.sql.rawSql(text, params) as R
+                statementCount += 1
+                if (statementCount === 1) {
+                  guardHeld()
+                  await release
+                }
+                return result
+              }
               const paused = {
-                async query<R extends object = Record<string, unknown>>(
-                  text: string,
-                  params?: readonly unknown[],
-                ) {
-                  const result = await session.query<R>(text, params)
-                  statementCount += 1
-                  if (statementCount === 1) {
-                    guardHeld()
-                    await release
-                  }
-                  return result
-                },
-                get sql(): never {
-                  throw new Error('本用例只透传 query()')
-                },
+                query: pausedQuery,
+                sql: { rawSql: pausedQuery },
               } as unknown as OrmSession
               return await work(paused)
             }, driver),

@@ -1,5 +1,12 @@
 import { Single } from '@zjarlin/cordis-ext/backend'
 
+/** Hub 认得的实时帧形状（主题由 Hub 的 frame() 统一补齐）。 */
+export interface NotifySocketEvent {
+  readonly type: string
+  readonly payload: Readonly<Record<string, unknown>>
+  readonly tenantId?: string | null
+}
+
 /**
  * 通知投递的渠道端口：用可变 holder 解开「发送器早绑定」与「WS Hub 晚创建」的时序。
  *
@@ -13,12 +20,10 @@ import { Single } from '@zjarlin/cordis-ext/backend'
  * HostServer 建好 Hub 后 `setHub()` 回填。发送器只依赖这个结构化接口。
  * 端口 token 用 `Symbol.for` 全局注册，宿主与本包从同一处 import，天然一致。
  */
-/** 宿主只依赖 Hub 的「按用户定向推」这一个能力，不依赖它的帧协议细节。 */
+/** 宿主只依赖 Hub 的定向推 / 广播两个能力，不依赖它的帧协议细节。 */
 export interface NotifySocketTarget {
-  sendToUser(
-    userId: number,
-    event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
-  ): number
+  sendToUser(userId: number, event: NotifySocketEvent): number
+  broadcast(event: NotifySocketEvent): number
 }
 
 export const NOTIFY_SOCKET_PORT = Symbol.for('zjarlin.iot-alert.notify-socket-port')
@@ -32,11 +37,19 @@ export class NotifySocketPort {
   }
 
   /** 返回送达的连接数；0 = 用户不在线或 Hub 尚未就绪（调用方据此标 FAILED，不假 SENT）。 */
-  sendToUser(
-    userId: number,
-    event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
-  ): number {
+  sendToUser(userId: number, event: NotifySocketEvent): number {
     if (this.hub === null) return 0
     return this.hub.sendToUser(userId, event)
+  }
+
+  /**
+   * 规则动作的全局弹窗：推给当前租户下所有已订阅连接。
+   *
+   * 0 表示 Hub 尚未就绪或此刻没有在线订阅者；规则执行记录据此写 SKIPPED，
+   * 不伪造「已通知」。
+   */
+  broadcast(event: NotifySocketEvent): number {
+    if (this.hub === null) return 0
+    return this.hub.broadcast(event)
   }
 }

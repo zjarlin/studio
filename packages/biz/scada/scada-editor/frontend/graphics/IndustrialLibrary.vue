@@ -24,6 +24,8 @@ import { defaultSymbolLabel } from '@scada-kernel/graphics/symbol-label.mjs'
 import { categoryLabel as dictionaryCategoryLabel } from '@scada-kernel/graphics/symbol-taxonomy.mjs'
 import type { IndustrialScene } from '@scada-kernel/protocol/industrial-scene-dsl.mjs'
 import type { ScadaAction } from '@scada-kernel/types/scada.ts'
+import { ScadaHostApiService } from '@scada-host/api/scadaApi'
+import { DRAWING_ACTION_HOST } from '@scada-host/workspace/action-host.ts'
 import { findSymbol, validateSymbolDefinition, type SymbolDefinition } from '@zjarlin/canvas-kernel/catalog/catalog'
 import { CANVAS_EVENT_TYPES } from '@zjarlin/canvas-kernel/events/event-map'
 import { normalizeSymbolConfig } from '@zjarlin/canvas-kernel/plugin/config'
@@ -58,6 +60,7 @@ import {
 } from 'vue'
 import { ElButton, ElDialog } from 'element-plus'
 import { useI18n } from 'vue-i18n'
+import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import CanvasNavigation from './CanvasNavigation.vue'
 import DrawingCanvas from './DrawingCanvas.vue'
 import DrawingStatusBar from './DrawingStatusBar.vue'
@@ -118,10 +121,20 @@ const props = withDefaults(
         flows?: ScadaAssetChoice[]
         /** 脚本资产：运行脚本动作的下拉候选（当前租户的 SCRIPT）。 */
         scripts?: ScadaAssetChoice[]
-        /** 画面已保存的 3D 场景：打开 3D 预览时回填，避免每次重新生成。 */
+        /** 画面当前的 3D 场景：可能含尚未保存的修改。 */
         industrialScene?: IndustrialScene
+        /**
+         * 最近一次保存/回填的 3D 快照：用于区分「当前预览」与「已保存」。
+         * `null` 表示宿主明确知道当前画面还没有已保存的 3D；`undefined` 表示
+         * 宿主没有这条信息（独立图元工坊），此时沿用 `industrialScene`。
+         */
+        savedIndustrialScene?: IndustrialScene | null
         /** 画面已保存的「图元 → 设备族」覆盖项（只含与默认不同的项）。 */
         industrialMapping?: Record<string, string>
+        /** 组件图元的整层渲染偏好：`dom` 强制 DOM，`auto` 保留表单安全边界。 */
+        componentRenderer?: 'auto' | 'dom'
+        /** 画面视图：2D 画布或 3D 工艺场景。3D 时画布实例保留，但隐藏它的顶栏动作。 */
+        sceneView?: '2d' | '3d'
     }>(),
     {
         catalog: () => [],
@@ -137,9 +150,13 @@ const props = withDefaults(
         apiAssets: () => [],
         screens: () => [],
         flows: () => [],
-        scripts: () => []
+        scripts: () => [],
+        componentRenderer: 'auto',
+        sceneView: '2d'
     }
 )
+const drawingActionHost = useService(DRAWING_ACTION_HOST, { optional: true })
+const api = useService(ScadaHostApiService)
 const emit = defineEmits<{
     assets: [assets: ScadaResource[]]
     action: [actions: ScadaAction[]]
@@ -190,8 +207,51 @@ function symbolDefinition(asset: ScadaResource): SymbolDefinition {
     return symbol
 }
 function compositionSaved(assets: ScadaResource[]) {
-    savedSymbols.value = assets.filter(asset => asset.kind === 'SYMBOL').map(symbolDefinition)
+    savedSymbols.value = assets.filter(asset => asset.kind === 'SYMBOL' && asset.content.industrialSymbol === undefined).map(symbolDefinition)
     emit('assets', assets)
+}
+/**
+ * CAD 分步表单识别出的新图元：按 code 对比全局目录，只写缺失或内容变化的项。
+ *
+ * 内置图元（不带 `custom_` 前缀）不可写，这里直接跳过；写入后把整份图元清单
+ * 回填 `savedSymbols`，`applyDocument` 的 `validateScene` 才能立即认出新 code。
+ */
+async function saveCadSymbols(definitions: SymbolDefinition[]): Promise<SymbolDefinition[]> {
+    const writable = definitions.filter((definition) => definition.code.startsWith('custom_'))
+    if (!writable.length) return []
+    let assets = await api.getGlobalSymbols()
+    for (const definition of writable) {
+        const current = assets.find((asset) => asset.code === definition.code)
+        if (current?.content.industrialSymbol) { throw new Error(`3D: ${definition.code}`) }
+        const content = symbolContent(definition)
+        if (current && sameSymbolContent(current.content, content)) continue
+        assets = await api.saveGlobalSymbol({
+            ...(current ? { id: current.id } : {}),
+            expectedRevision: current?.revision ?? '0',
+            code: definition.code,
+            name: definition.name ?? definition.code,
+            kind: 'SYMBOL',
+            content
+        })
+    }
+    savedSymbols.value = assets.filter((asset) => asset.kind === 'SYMBOL' && asset.content.industrialSymbol === undefined).map(symbolDefinition)
+    emit('assets', assets)
+    return savedSymbols.value.filter((symbol) => writable.some((definition) => definition.code === symbol.code))
+}
+function symbolContent(definition: SymbolDefinition): Record<string, unknown> {
+    const content = { ...definition } as Record<string, unknown>
+    delete content.code
+    delete content.name
+    delete content.assetVersion
+    delete content.component
+    return content
+}
+function sameSymbolContent(left: Record<string, unknown>, right: Record<string, unknown>): boolean {
+    const keys = ['category', 'width', 'height', 'parts', 'ports', 'signals', 'equipmentType'] as const
+    return keys.every((key) => JSON.stringify(left[key]) === JSON.stringify(right[key]))
+}
+function recognizeCad(input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return api.agentStructuredOutput({ agentCode: 'cadRecognition', input })
 }
 const registryVersion = ref(0)
 const unsubscribe = subscribeRegistry(() => registryVersion.value++)
@@ -513,8 +573,11 @@ const paletteOpen = ref(true)
 // 运行态沿用 cover 会把竖版画面（如 1080×1920 驾驶舱）按长边放大后裁掉大半，
 // 屏幕上只剩标题条和第一行卡片 —— 「首页显示不全」的实际症状就是这样。
 // 运行态的画布是给别人看的业务画面，不能要求他去点「适应画布」才看得见底部。
+// 底图画面是「一张图纸」，不是自适应页面：编辑态也整页可见。沿用 cover 会按
+// 长边放大后从左上裁掉标题栏和半张图 —— 用户看到的是「导入后只有局部」，会以为
+// 又一次导入失败。普通页面继续 cover，舞台留白不浪费。
 const canvasFitMode = computed<'cover' | 'contain'>(() =>
-    props.managed && editing.value ? 'cover' : 'contain'
+    props.managed && editing.value && !displayScene.value.backgroundImage ? 'cover' : 'contain'
 )
 // 选择、删除与模式切换共同决定浮动表单生命周期，不占用画布网格列。
 const propertiesOpen = ref(false)
@@ -901,7 +964,7 @@ function applyCommands() {
 
 function keydown(event: KeyboardEvent) {
     const target = event.target as HTMLElement
-    if (!editing.value) {
+    if (!editing.value || props.sceneView === '3d') {
         return
     }
     // Esc 是全局取消：焦点停在工具条按钮上也要能结束连线，
@@ -968,10 +1031,14 @@ function openFile(event: Event) {
         </div>
         <div v-if="dataflow.error.value" class="drawing-error" role="alert">{{ te(dataflow.error.value) ?
             t(dataflow.error.value) : dataflow.error.value }}</div>
-        <CanvasAgentTools v-if="editing" :scene="scene" :catalog="catalog" :selected-id="selectedId"
-            :apply-document="applyDocument" :saved-scene="props.industrialScene"
-            :saved-mapping="props.industrialMapping" @scene="emit('industrial-scene', $event)"
-            @mapping="emit('industrial-mapping', $event)" />
+        <Teleport v-if="editing && sceneView === '2d'" :to="drawingActionHost ?? 'body'" :disabled="!drawingActionHost">
+            <CanvasAgentTools :scene="scene" :catalog="catalog" :selected-id="selectedId"
+                :apply-document="applyDocument"
+                :saved-scene="props.savedIndustrialScene === null ? undefined : (props.savedIndustrialScene ?? props.industrialScene)"
+                :saved-mapping="props.industrialMapping" :save-symbols="saveCadSymbols"
+                :recognize="recognizeCad" @scene="emit('industrial-scene', $event)"
+                @mapping="emit('industrial-mapping', $event)" />
+        </Teleport>
         <div class="drawing-workspace" :class="{
             'palette-collapsed': cadLayout && !paletteOpen,
             'cad-layout': cadLayout,
@@ -993,15 +1060,17 @@ function openFile(event: Event) {
                     :summary="collapsedSummary" @expand="paletteOpen = true" />
             </aside>
             <main class="drawing-main">
-                <div v-if="editing" class="composition-actions">
-                    <ElButton size="small" :disabled="!selectedId" @click="compositionDialog?.open(false)">
-                        {{ t('composition.selection') }}
-                    </ElButton>
-                    <ElButton size="small" :disabled="!scene.nodes.length && !scene.shapes?.length"
-                        @click="compositionDialog?.open(true)">
-                        {{ t('composition.all') }}
-                    </ElButton>
-                </div>
+                <Teleport v-if="editing && sceneView === '2d'" :to="drawingActionHost ?? 'body'" :disabled="!drawingActionHost">
+                    <div class="composition-actions">
+                        <ElButton size="small" :disabled="!selectedId" @click="compositionDialog?.open(false)">
+                            {{ t('composition.selection') }}
+                        </ElButton>
+                        <ElButton size="small" :disabled="!scene.nodes.length && !scene.shapes?.length"
+                            @click="compositionDialog?.open(true)">
+                            {{ t('composition.all') }}
+                        </ElButton>
+                    </div>
+                </Teleport>
                 <CompositionSaveDialog ref="compositionDialog" :scene="scene" :catalog="catalog"
                     :selected-id="selectedId" @saved="compositionSaved" />
                 <DrawingToolbar v-if="!managed || editing" :managed="Boolean(managed)" :editing="editing"
@@ -1026,9 +1095,10 @@ function openFile(event: Event) {
                     <DrawingCanvas ref="canvas" :scene="displayScene" :document-key="documentKey"
                         :selected-id="selectedId" :editing="editing" :label="t('title')" :catalog="catalog"
                         :highlight-node="highlightNode" :show-fill="!editing" :page-data="pageData"
-                        :form-values="formValues" :readings="readings" :fit-mode="canvasFitMode" @event="dispatchEvent"
+                        :form-values="formValues" :readings="readings" :fit-mode="canvasFitMode"
+                        :component-renderer="componentRenderer" @event="dispatchEvent"
                         @select="select" @open="openNode" @change="run" @request="emit('request', $event)" />
-                    <div v-if="!scene.nodes.length && !scene.shapes?.length" class="canvas-empty">
+                    <div v-if="!scene.nodes.length && !scene.shapes?.length && !scene.backgroundImage" class="canvas-empty">
                         {{ t('emptyHint') }}
                     </div>
                     <FloatingPropertyForm v-if="editing && dataConnectionsOpen" :title="t('dataConnections')"

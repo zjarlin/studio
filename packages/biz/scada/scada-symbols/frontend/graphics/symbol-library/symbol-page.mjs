@@ -67,7 +67,7 @@ export function filterSymbolItems(items, keyword) {
 /**
  * 小节 → 渲染顺序的条目表（分类顺序 → 设备族顺序 → 条目顺序）。
  *
- * 与 `SymbolLibraryList` 的 `v-for` 同一条路径：分类分了设备族就按设备族展开，
+ * 与 `SectionList` 的 `v-for` 同一条路径：分类分了设备族就按设备族展开，
  * 否则直接用分类自己的顺序。两边必须一致，否则「第 2 页」会显示第 1 页的卡片。
  */
 export function flattenSections(sections) {

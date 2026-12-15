@@ -4,12 +4,30 @@ import {
   assetQuery,
   compactQuery,
   missingRequestedView,
+  resolveSceneView,
   sameQuery
 } from '../frontend/workspace/query-sync.mjs'
 import { resolveTool } from '../frontend/workspace/tool-route.mjs'
 
 const drawing = { id: 'v_1', editor: 'drawing' }
 const dashboard = { id: 'd_1', editor: 'dashboard' }
+
+test('已有画面只打开有内容的一侧，旧 3D 链接不能把 2D 画面变成空白', () => {
+  for (const requested of ['2d', '3d', undefined, 'unknown', ['3d', '2d']]) {
+    assert.equal(resolveSceneView(requested, '2d'), '2d')
+    assert.equal(resolveSceneView(requested, 'empty'), '2d')
+    assert.equal(resolveSceneView(requested, '3d'), '3d')
+  }
+})
+
+test('混合画面和新画布尊重显式 3D 链接，缺省和非法参数回到 2D', () => {
+  for (const content of ['mixed', 'new']) {
+    assert.equal(resolveSceneView('3d', content), '3d')
+    for (const requested of [undefined, '2d', 'unknown', ['3d', '2d']]) {
+      assert.equal(resolveSceneView(requested, content), '2d')
+    }
+  }
+})
 
 test('画面只写 view，旧大屏资产不再生成编辑入口', () => {
   assert.deepEqual(assetQuery(drawing), { view: 'v_1' })

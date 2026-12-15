@@ -4,6 +4,7 @@
     "target": "ES2022",
     "module": "Preserve",
     "moduleResolution": "bundler",
+    "paths": { "@deepseek-ai/cordis/lib/types/context": ["../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"] },
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,

@@ -17,12 +17,13 @@ import {
 } from "@zjarlin/http/contract";
 import {
   CONFIG_CENTER_ENV_CATEGORY,
+  CONFIG_CENTER_PATH,
   ConfigCenterManagementService,
   type ConfigCenterEntry,
   type ConfigCenterEntryInput,
 } from "./index.ts";
 
-/** 管理页的 HTTP 实现：读 `/infra/config/page`，写 create / update / delete。 */
+/** 读脱敏后的配置目录，写入仍走系统参数的增删改。 */
 @Single(ConfigCenterManagementService)
 export class HttpConfigCenterManagementServiceImpl extends ConfigCenterManagementService {
   constructor(
@@ -32,15 +33,11 @@ export class HttpConfigCenterManagementServiceImpl extends ConfigCenterManagemen
   }
 
   async list(signal?: AbortSignal): Promise<readonly ConfigCenterEntry[]> {
-    const page = await this.request.get<{
-      list?: readonly Record<string, unknown>[];
-    }>({
-      url: "/infra/config/page",
+    return this.request.get<readonly ConfigCenterEntry[]>({
+      url: CONFIG_CENTER_PATH,
       mode: "api",
       ...(signal === undefined ? {} : { signal }),
-      params: { pageNo: 1, pageSize: -1, category: CONFIG_CENTER_ENV_CATEGORY },
     });
-    return (page.list ?? []).map(configEntryOf);
   }
 
   async save(
@@ -58,20 +55,15 @@ export class HttpConfigCenterManagementServiceImpl extends ConfigCenterManagemen
       value: input.value,
       deletable: input.deletable ?? true,
     };
-    const result =
-      input.id === undefined
-        ? await this.request.post<Record<string, unknown>>({
-            url: "/infra/config/create",
-            mode: "api",
-            ...(signal === undefined ? {} : { signal }),
-            data: body,
-          })
-        : await this.request.put<Record<string, unknown>>({
-            url: "/infra/config/update",
-            mode: "api",
-            ...(signal === undefined ? {} : { signal }),
-            data: body,
-          });
+    const options = { mode: "api" as const, ...(signal === undefined ? {} : { signal }), data: body };
+    if (input.id !== undefined) {
+      const count = await this.request.put<number>({ ...options, url: "/infra/config/update" });
+      if (!count) {
+        throw new Error("配置已不存在，请刷新后重试");
+      }
+      return configEntryOf(body);
+    }
+    const result = await this.request.post<Record<string, unknown>>({ ...options, url: "/infra/config/create" });
     return configEntryOf(result);
   }
 

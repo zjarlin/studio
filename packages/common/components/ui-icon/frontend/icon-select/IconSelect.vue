@@ -21,26 +21,14 @@ const { t } = useI18n()
     :clearable="clearable"
     :placeholder="t('pageHost.selectIcon')"
     filterable
-    class="page-icon-select"
+    class="page-icon-select w-full"
     @update:model-value="emit('update:modelValue', $event || '')"
   >
     <template #prefix>
       <Icon v-if="modelValue" :icon="modelValue" />
     </template>
     <ElOption v-for="icon in iconOptions" :key="icon" :value="icon" :label="icon">
-      <span class="page-icon-option"><Icon :icon="icon" /> {{ icon }}</span>
+      <span class="page-icon-option inline-flex items-center gap-[8px]"><Icon :icon="icon" /> {{ icon }}</span>
     </ElOption>
   </ElSelect>
 </template>
-
-<style scoped>
-.page-icon-select {
-  width: 100%;
-}
-
-.page-icon-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-</style>

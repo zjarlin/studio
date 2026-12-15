@@ -17,6 +17,6 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "vue": "^3.5.0"
+    "vue": "catalog:peer"
   }
 }
