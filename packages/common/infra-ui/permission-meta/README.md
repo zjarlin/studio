@@ -707,6 +707,57 @@ import MenuManagement from './MenuManagement.vue'
 代码提供身份、组件定位与初始默认值；界面保存的元数据优先，保存与默认值相同的字段也固定为人工覆盖。
 宿主按后端生效路径装配路由，不用组件路径回退。CLI 和前端生成器只输出依赖/模板锚点，不生成菜单 SQL 或复制页面。
 
+## 运行期插件（`.stdplug`）菜单声明
+
+二进制插件的页面在运行期由 `registerPage(ctx, { id, title, icon, menu, mount })` 注册，
+宿主构建时拿不到 `.vue` 源码，`v-meta` 扫描覆盖不到它们。插件在 `menu` 里声明层级与权限，
+宿主用 `collectPluginMenus()` / `mergePluginMenuCatalog()` 把它们翻译成与 `v-meta` 同形的
+`MenuDeclaration`，再并入 `MenuCatalog` 同步给后端 —— 菜单树、角色授权、`permission` 权限码
+都和源码页面走同一条路。
+
+```ts
+// 插件 frontend/plugin.ts
+registerPage(ctx, {
+  id: 'notice',
+  title: '公告管理',
+  icon: 'bell',
+  menu: {
+    parentName: '系统管理',          // 同名目录直接挂上去；数组表示多级目录
+    path: '/system/notice',          // 缺省为父目录路径 + id
+    order: 10,
+    hidden: false,
+    permission: 'system:notice:view',
+  },
+  actions: [
+    { id: 'add', name: '新增', permission: 'system:notice:add' },
+  ],
+  mount(target) { /* … */ },
+})
+```
+
+```ts
+// 宿主同步前把插件声明并入构建期目录
+import { mergePluginMenuCatalog } from '@zjarlin/permission-meta/plugin-menus'
+
+const catalog = mergePluginMenuCatalog(buildCatalog, runtimePlugins.map(plugin => ({
+  pluginId: plugin.id,
+  pages: plugin.pages,
+})))
+await sync({ catalog, sink })
+```
+
+- 页面 `metaId` 为 `${pluginId}:${pageId}`、`component` 为 `${pluginId}/${pageId}`；
+  目录 `metaId` 为 `directory:${fullPath}`，与 `v-meta` 推导出的目录相同，所以能挂到已有目录下。
+- 页面的 `actions` 生成 `type: 3` 按钮行，`metaId` 为 `${pluginId}:${pageId}#btn-${action.id}`（与 `v-meta` 按钮的 `#btn-` 约定一致）、
+  `parentMetaId` 指向页面；`permission` 原样落库，管理端按它给角色授权。
+- `parentName` 对应的目录不存在时，必须给页面写显式 `path`（如 `/system/notice`）让路径前缀可推导；
+  本模块不猜拼音。已有同名/同路径目录直接复用，同名不同路径或同路径不同名会报错。
+- 同 `metaId` 同内容的声明重复合并是幂等的；`metaId`、`component` 或路径冲突直接抛错，
+  不会静默覆盖。
+- 宿主还要把页面的 `mount` 用 `@zjarlin/layout` 的 `MountPage`（key = `${pluginId}/${pageId}`）
+  注册进 `Page` token，路由才能按菜单行的 `component` 找到运行期页面。插件 `menu` 的字段契约
+  在 `@zjarlin/plugin-sdk/frontend` 的 `PageMenu`，本模块的 `PluginPageMenu` 与之结构兼容。
+
 ## 扩展点：资源贡献者（Spring 风格生命周期）
 
 `pageCatalog()` 不再把「菜单」写死在采集器里。任何资源类型（动作、接口、字典……）实现
@@ -757,6 +808,8 @@ import { createCatalogSync } from '@zjarlin/permission-meta/sync'
 
 const sync = createCatalogSync({
   catalog,
+  // 运行期插件的菜单声明每次 run() 现取，和构建期 catalog 合并后再提交
+  runtimePlugins: () => installedPlugins.map(plugin => ({ pluginId: plugin.id, pages: plugin.pages })),
   sink: {
     save: (payload) => request.post({ url: '/system/menu/metadata/sync', data: payload }),
   },

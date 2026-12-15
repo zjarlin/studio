@@ -60,3 +60,17 @@ export interface AgentProviderSettingsCommand {
   readonly baseUrl: string
   readonly apiKey?: string
 }
+
+/** 页面级助手提示词（持久化在 `platform_agent_definition`，agentCode = `page:<pageKey>`）。 */
+export interface AgentPagePrompt {
+  readonly pageKey: string
+  readonly prompt: string
+  readonly modelCode: string
+}
+
+/** PUT /agent/page-prompt 的请求体。 */
+export interface AgentPagePromptCommand {
+  readonly pageKey: string
+  readonly prompt: string
+  readonly modelCode?: string
+}

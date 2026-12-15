@@ -111,6 +111,30 @@ test('catalogOf 只认工作区根的 package.json，且 catalog 与 catalogs.pe
   assert.equal(peer.vue, '^3.5.0')
 })
 
+test('catalogs 按组解析；引用不存在的组 → problem', () => {
+  const root = workspace({
+    root: {
+      catalogs: {
+        frontend: { vue: '3.5.12' },
+        backend: { zod: '4.6.7' },
+        peer: { vue: '^3.5.0' }
+      }
+    },
+    resolved: { vue: '3.5.12', zod: '4.6.7' },
+    manifests: {
+      'a/package.json': { name: 'a', dependencies: { vue: 'catalog:frontend', zod: 'catalog:backend' } },
+      'b/package.json': { name: 'b', peerDependencies: { vue: 'catalog:peer' } },
+      'c/package.json': { name: 'c', dependencies: { zod: 'catalog:missing' } }
+    }
+  })
+  const result = check(root)
+  assert.equal(result.problems.length, 1)
+  assert.match(result.problems[0], /catalogs\.missing/)
+  assert.equal(result.stats.refsByGroup.frontend, 1)
+  assert.equal(result.stats.refsByGroup.backend, 1)
+  assert.equal(result.stats.refsByGroup.peer, 1)
+})
+
 test('resolvedOf 跳过 workspace 链接，只收带版本的 ident', () => {
   const root = workspace({ resolved: { vue: '3.5.12' } })
   writeFileSync(
@@ -176,7 +200,7 @@ test('workspaces 排除的独立发布包按外部包处理：可进 catalog，�
   const result = check(root)
   assert.equal(result.stats.manifests, 3)
   assert.equal(result.problems.length, 0)
-  assert.equal(result.warnings.length, 2)
+  assert.equal(result.warnings.length, 1)
 
   const candidate = emit(root)
   assert.equal(candidate.catalog['@zjarlin/picker'], '0.2.0')
@@ -186,7 +210,7 @@ test('workspaces 排除的独立发布包按外部包处理：可进 catalog，�
   const plan = rewrite(root)
   assert.deepEqual(
     plan.changes.map((change) => `${change.manifest} ${change.field} ${change.name} -> ${change.to}`).sort(),
-    ['packages/a/package.json dependencies @zjarlin/picker -> catalog:', 'packages/b/package.json peerDependencies @zjarlin/picker -> catalog:peer']
+    ['packages/b/package.json peerDependencies @zjarlin/picker -> catalog:peer']
   )
   assert.equal(plan.changes.some((change) => change.manifest === 'packages/excluded/package.json'), false)
 })
@@ -286,7 +310,7 @@ test('emit：仓库内包**不**进 catalog（门禁只认字面量 workspace:*�
   })
   const { catalog } = emit(root)
   // 这一条看起来可以进（`workspace:*` 是个合法写法），但写进去就是死条目：
-  // boundaries.mjs 判字面量，子包引用它只有 `catalog:` 一种写法，而那种写法判红。
+  // boundaries.mjs 判字面量，子包引用它只有 `catalog:<组>` 一种写法，而那种写法判红。
   assert.equal(catalog['@zjarlin/http'], undefined)
 })
 
@@ -346,7 +370,7 @@ test('emit：范围写法不覆盖解析版本 → conflicts（`satisfies` 判�
 
 test('emit：只在 peerDependencies 出现的包不生成精确条目（否则是死条目）', () => {
   // 实测：`qs` 只被 `"qs": "catalog:peer"` 引用，`--emit` 曾经同时生成 `"qs": "6.14.1"`，
-  // 那条精确值永远没有人能写 `catalog:` 去引用它 —— `--check` 会把它报成 unused。
+  // 那条精确值永远没有人能写精确版本的 `catalog:<组>` 去引用它 —— `--check` 会把它报成 unused。
   const root = workspace({
     resolved: { qs: '6.14.1', vue: '3.5.12' },
     manifests: {
@@ -362,8 +386,8 @@ test('emit：只在 peerDependencies 出现的包不生成精确条目（否则�
   assert.equal(catalogs.peer.vue, '^3.5.0')
 })
 
-test('emit：迁移到 catalog: 之后再跑一次，结果不变（幂等）', () => {
-  // 这条是「迁移能不能收敛」的唯一判据：如果 `--emit` 把 `catalog:` 当成版本写法，
+test('emit：迁移到具名 catalogs 之后再跑一次，结果不变（幂等）', () => {
+  // 这条是「迁移能不能收敛」的唯一判据：如果 `--emit` 把 `catalog:<组>` 当成版本写法，
   // 第二次跑会把每个已迁移的包名都判成 conflict（副本里实测 52 个）。
   // 夹具照抄真实清单的形状：`dependencies` 写精确值、`peerDependencies` 写范围。
   const first = workspace({
@@ -378,14 +402,14 @@ test('emit：迁移到 catalog: 之后再跑一次，结果不变（幂等）', 
   assert.equal(before.catalogs.peer.vue, '^3.5.0')
   assert.equal(before.conflicts.length, 0)
 
-  // 把渲染结果写回根清单、把子包写法改写成 `catalog:` / `catalog:peer`，再跑一次。
+  // 把渲染结果写回根清单、把子包写法改写成 `catalog:frontend` / `catalog:peer`，再跑一次。
   writeFileSync(
     join(first, 'package.json'),
-    JSON.stringify({ name: 'fixture', catalog: before.catalog, catalogs: before.catalogs }, null, 2)
+    JSON.stringify({ name: 'fixture', catalogs: before.catalogs }, null, 2)
   )
   writeFileSync(
     join(first, 'packages/a/package.json'),
-    JSON.stringify({ name: 'a', dependencies: { vue: 'catalog:' }, peerDependencies: { vue: 'catalog:peer', 'element-plus': 'catalog:peer' } }, null, 2)
+    JSON.stringify({ name: 'a', dependencies: { vue: 'catalog:frontend' }, peerDependencies: { vue: 'catalog:peer', 'element-plus': 'catalog:peer' } }, null, 2)
   )
   writeFileSync(
     join(first, 'packages/b/package.json'),
@@ -396,14 +420,14 @@ test('emit：迁移到 catalog: 之后再跑一次，结果不变（幂等）', 
   assert.deepEqual(check(first).problems, [])
 })
 
-test('check 对 catalog 里没人用的条目给 unused，而不是静默留着', () => {
+test('check 对 catalogs 分组里没人用的条目给 unused，而不是静默留着', () => {
   const root = workspace({
-    root: { catalog: { vue: '3.5.12', ghost: '1.0.0' }, catalogs: { peer: { ghost2: '^1.0.0' } } },
+    root: { catalogs: { frontend: { vue: '3.5.12', ghost: '1.0.0' }, peer: { ghost2: '^1.0.0' } } },
     resolved: { vue: '3.5.12' },
-    manifests: { 'a/package.json': pkg({ vue: 'catalog:' }) }
+    manifests: { 'a/package.json': pkg({ vue: 'catalog:frontend' }) }
   })
   const { stats } = check(root)
-  assert.deepEqual(stats.unused, ['ghost'])
+  assert.deepEqual(stats.unused, ['frontend:ghost'])
   assert.deepEqual(stats.unusedPeer, ['ghost2'])
 })
 
@@ -442,11 +466,11 @@ test('rewrite：只改能确定等价的写法，仓库内包与 catalog 缺失�
   assert.deepEqual(check(root).problems, [])
 })
 
-test('rewrite：同一包名在不同字段有不同写法时不会串味', () => {
+test('rewrite：同一包名按字段写入不同具名目录，精确值不会串成 peer', () => {
   // 真实清单里 `vue` 就是这种形状：peer 是范围、dev 是精确值。整体字符串替换会让
   // 后者也变成 `catalog:peer`，装的时候报 `vue@catalog:peer is not in the catalog`。
   const root = workspace({
-    root: { catalog: { vue: '3.5.12' }, catalogs: { peer: { vue: '^3.5.0' } } },
+    root: { catalogs: { frontend: { vue: '3.5.12' }, peer: { vue: '^3.5.0' } } },
     resolved: { vue: '3.5.12' },
     manifests: {
       a: { name: 'a', devDependencies: { vue: '3.5.12' }, peerDependencies: { vue: '^3.5.0' } }
@@ -454,7 +478,7 @@ test('rewrite：同一包名在不同字段有不同写法时不会串味', () =
   })
   rewrite(root, { apply: true })
   const after = JSON.parse(readFileSync(join(root, 'packages/a/package.json'), 'utf8'))
-  assert.equal(after.devDependencies.vue, 'catalog:')
+  assert.equal(after.devDependencies.vue, 'catalog:frontend')
   assert.equal(after.peerDependencies.vue, 'catalog:peer')
 })
 

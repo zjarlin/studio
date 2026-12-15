@@ -1,11 +1,18 @@
 import { expect, test } from 'bun:test'
-import { defineManifest } from '@zjarlin/plugin-sdk'
-import { registerPage } from '@zjarlin/plugin-sdk/frontend'
-import { definePlugin, http } from '@zjarlin/plugin-sdk/backend'
+import { defineManifest, definePlugin as defineRootPlugin } from '@zjarlin/plugin-sdk'
+import { registerPage, registerPageAgent } from '@zjarlin/plugin-sdk/frontend'
+import { definePlugin, http, registerAgentTool } from '@zjarlin/plugin-sdk/backend'
 
 const valid = { schemaVersion: 1, hostApi: 1, id: 'std-plugin-example', name: 'Example', publisher: 'example', version: '1.0.0', entry: { backend: 'backend/index.mjs' } }
 const action = { code: 'alert-ack', name: '确认告警', requests: ['POST /iot/alerts/acknowledge'] }
 const scoped = { ...valid, scopedOperator: true, scopedActions: [action] }
+
+test('definePlugin 保持 Cordis 插件形状，不额外加约束', () => {
+  const fn = ctx => { void ctx }
+  const obj = { name: 'object-plugin', apply() {} }
+  expect(defineRootPlugin(fn)).toBe(fn)
+  expect(defineRootPlugin(obj)).toBe(obj)
+})
 
 test('清单不允许路径逃逸、自依赖或冒充内置插件', () => {
   expect(defineManifest(valid)).toBe(valid)
@@ -40,6 +47,45 @@ test('操作清单只接受有界的操作码、名称和精确写入请求', ()
     'POST /items/*', 'POST /items?id=1', 'POST /items/', 'PUT /items/../x', 'POST /items//x', longest + 'x']) {
     expect(() => validate({ requests: [request] })).toThrow()
   }
+})
+
+test('registerPage 原样透传菜单层级与权限声明', () => {
+  const page = {
+    id: 'notice',
+    title: '公告管理',
+    icon: 'bell',
+    menu: { parentName: ['系统管理', '消息中心'], path: '/system/message/notice', order: 5, hidden: true, permission: 'system:notice:view' },
+    actions: [{ id: 'add', name: '新增', permission: 'system:notice:add' }],
+    mount: () => {},
+  }
+  let registered
+  const ctx = { get: () => ({ register(key, item) { registered = item; return () => {} } }), effect: fn => fn() }
+  registerPage(ctx, page)
+  expect(registered).toBe(page)
+  expect(registered.menu).toBe(page.menu)
+  expect(registered.actions).toBe(page.actions)
+})
+
+test('registerPageAgent 注册页面助手能力并由效果释放', () => {
+  const active = new Set()
+  const dispose = []
+  const ctx = { get: () => ({ register(options) { active.add(options); return () => active.delete(options) } }), effect: fn => dispose.push(fn()) }
+  const options = { id: () => 'page', prompt: () => '页面提示词', getContext: () => ({}), tools: [] }
+  registerPageAgent(ctx, options)
+  expect([...active][0]).toBe(options)
+  dispose.forEach(fn => fn())
+  expect(active.size).toBe(0)
+})
+
+test('registerAgentTool 注册服务端领域工具并由效果释放', () => {
+  const active = new Set()
+  const cleanup = []
+  const ctx = { get: () => ({ register(tool) { active.add(tool); return () => active.delete(tool) } }), effect: fn => cleanup.push(fn()) }
+  const tool = { name: 'query_devices', description: '查询设备', parameters: { type: 'object' }, execute: () => [] }
+  registerAgentTool(ctx, tool)
+  expect([...active][0]).toBe(tool)
+  cleanup.forEach(fn => fn())
+  expect(active.size).toBe(0)
 })
 
 test('页面与 HTTP 处理器由插件生命周期释放', () => {

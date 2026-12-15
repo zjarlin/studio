@@ -11,6 +11,8 @@
     "./controllers": "./backend/controllers.ts",
     "./frontend/*": "./frontend/*",
     "./layout-plugin": "./frontend/layout/page-agent-contribution.ts",
+    "./backend/pi-agent": "./backend/service/pi-agent-runtime.ts",
+    "./backend/agent-tools": "./backend/service/agent-tool-registry-service.ts",
     "./shared": "./shared/index.ts"
   },
   "files": [
@@ -24,6 +26,7 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "catalog:backend",
     "@element-plus/icons-vue": "catalog:peer",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@zjarlin/config-center": "workspace:*",
@@ -50,6 +53,9 @@
       "optional": true
     },
     "@zjarlin/system-auth": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
       "optional": true
     }
   }

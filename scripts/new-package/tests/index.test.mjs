@@ -7,8 +7,8 @@
 //   1. 四类半边都渲染得出来，且没有占位符残留；
 //   2. 清单里的每一条依赖都能在渲染结果里找到对应的 `import`（「最小」= 不多写）；
 //   3. 渲染结果里每个裸包名 import 都在清单里声明过（「最小」= 不少写）；
-//   4. 内部包写 `workspace:*`、外部包写 `catalog:` —— 这是 `boundaries.mjs`
-//      的硬判据（写 `catalog:` 给 `@zjarlin/*` 会被判红，实测 78 条）。
+//   4. 内部包写 `workspace:*`、外部包写具名 `catalog:<组>` —— 这是 `boundaries.mjs`
+//      的硬判据（写 `catalog:<组>` 给 `@zjarlin/*` 会被判红）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -105,7 +105,7 @@ test('渲染结果里每个裸 import 都在清单里声明过（不少写）', 
   }
 })
 
-test('内包一律 workspace:*,外部包一律 catalog:', () => {
+test('内包一律 workspace:*,外部包一律具名 catalog:<组>', () => {
   for (const kind of KINDS) {
     const manifest = JSON.parse(render(kind)['package.json'])
     for (const field of ['dependencies', 'peerDependencies', 'devDependencies', 'optionalDependencies']) {
@@ -114,7 +114,8 @@ test('内包一律 workspace:*,外部包一律 catalog:', () => {
           // `boundaries.mjs` 只对 peer 断言这一条，但三条字段统一写法更不容易出错。
           assert.equal(spec, 'workspace:*', `${kind}.${field}["${name}"] 应为 workspace:*，实为 ${spec}`)
         } else {
-          assert.equal(spec, 'catalog:', `${kind}.${field}["${name}"] 应为 catalog:，实为 ${spec}`)
+          const expected = field === 'peerDependencies' ? 'catalog:peer' : name === 'vue' || name === 'element-plus' ? 'catalog:frontend' : 'catalog:tooling'
+          assert.equal(spec, expected, `${kind}.${field}["${name}"] 应为 ${expected}，实为 ${spec}`)
         }
       }
     }

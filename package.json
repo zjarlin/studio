@@ -121,6 +121,7 @@
       "vue-types": "7.1.0"
     },
     "backend": {
+      "@earendil-works/pi-coding-agent": "1.10.0",
       "@elysiajs/eden": "1.4.9",
       "@inversifyjs/binding-decorators": "3.0.2",
       "@ts-grm/core": "0.0.14",

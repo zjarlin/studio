@@ -34,7 +34,6 @@ const FRONTEND_NAMES = new Set([
   '@mlightcad/libredwg-web',
   '@purge-icons/generated',
   '@smallwei/avue',
-  '@vue/babel-plugin-jsx',
   '@vueuse/core',
   '@zjarlin/element-picker',
   '@zxcvbn-ts/core',
@@ -64,7 +63,6 @@ const BACKEND_NAMES = new Set([
   '@ts-grm/core',
   '@ts-grm/sql',
   'ajv',
-  'assert',
   'better-sqlite3',
   'elysia',
   'fflate',
@@ -83,6 +81,8 @@ const TOOLING_NAMES = new Set([
   '@types/node',
   '@types/pg',
   '@typescript/native',
+  '@vue/babel-plugin-jsx',
+  'assert',
   'jsdom',
   'typescript',
   'vite',
@@ -364,7 +364,7 @@ export function check(root) {
         const group = referenceGroup(spec)
         if (group !== null) {
           catalogUses += 1
-          const table = tableOf(member.manifest ?? manifest, group)
+          const table = tableOf(manifest, group)
           const label = referenceLabel(group)
           refsByGroup[group || 'catalog'] = (refsByGroup[group || 'catalog'] ?? 0) + 1
           used.add(`${group}\u0000${name}`)
@@ -385,7 +385,10 @@ export function check(root) {
           continue
         }
 
-        const choices = exactIndexes.get(name) ?? []
+        const choices = [...(exactIndexes.get(name) ?? [])]
+        if (field === 'peerDependencies' && Object.hasOwn(catalogs.peer ?? {}, name)) {
+          choices.push({ group: 'peer', value: catalogs.peer[name] })
+        }
         if (choices.length) {
           const actual = resolved.get(name)
           if (choices.some((choice) => choice.value === spec)) {
@@ -413,20 +416,22 @@ export function check(root) {
   }
 
   const unused = []
+  const unusedPeer = []
   const groupCounts = {}
   const legacyNames = Object.keys(manifest.catalog ?? {}).filter((name) => !used.has(`\u0000${name}`))
   unused.push(...legacyNames.map((name) => `catalog:${name}`))
   if (Object.keys(manifest.catalog ?? {}).length) {
     groupCounts.catalog = Object.keys(manifest.catalog).length
   }
-  const allTables = [['', manifest.catalog ?? {}], ...Object.entries(catalogs)]
-  for (const [group, table] of allTables) {
-    if (group === '') {
-      continue
-    }
+  for (const [group, table] of Object.entries(catalogs)) {
     groupCounts[group] = Object.keys(table).length
     for (const name of Object.keys(table)) {
-      if (!used.has(`${group}\u0000${name}`)) {
+      if (used.has(`${group}\u0000${name}`)) {
+        continue
+      }
+      if (group === 'peer') {
+        unusedPeer.push(name)
+      } else {
         unused.push(`${group}:${name}`)
       }
     }
@@ -441,7 +446,6 @@ export function check(root) {
     }))
     .sort((left, right) => right.count - left.count)
 
-  const unusedPeer = unused.filter((entry) => entry.startsWith('peer:')).map((entry) => entry.slice('peer:'.length))
   return {
     problems,
     warnings,
@@ -471,9 +475,6 @@ export function emit(root) {
     for (const name of Object.keys(table)) {
       existingGroups.set(name, group)
     }
-  }
-  for (const name of Object.keys(manifest.catalog ?? {})) {
-    existingGroups.set(name, '')
   }
   const members = workspaceMembersOf(root)
   const internal = new Set(members.map((member) => member.manifest.name).filter(Boolean))
@@ -568,9 +569,7 @@ export function emit(root) {
 
   const sortedCatalogGroups = [...tables.entries()].sort(([left], [right]) => groupOrder(left) - groupOrder(right) || left.localeCompare(right))
   const groupedCatalogs = Object.fromEntries(sortedCatalogGroups.map(([group, table]) => [group, Object.fromEntries(Object.entries(table).sort(([left], [right]) => left.localeCompare(right)))]))
-  if (Object.keys(peer).length) {
-    groupedCatalogs.peer = Object.fromEntries(Object.entries(peer).sort(([left], [right]) => left.localeCompare(right)))
-  }
+  groupedCatalogs.peer = Object.fromEntries(Object.entries(peer).sort(([left], [right]) => left.localeCompare(right)))
   // catalog 是给历史调用方与测试的扁平只读视图；CLI 输出和新根清单一律使用 catalogs。
   const catalog = Object.assign({}, ...Object.values(Object.fromEntries(sortedCatalogGroups)))
   return { catalog, catalogs: groupedCatalogs, conflicts }
@@ -648,7 +647,7 @@ function satisfies(version, spec) {
  * peerDependencies 优先使用 catalogs.peer；其它字段按值与精确目录严格匹配。
  */
 export function rewrite(root, { apply = false } = {}) {
-  const { manifest, catalogs, peer } = catalogOf(root)
+  const { manifest, peer } = catalogOf(root)
   const exactIndexes = exactIndexesOf(manifest)
   const members = workspaceMembersOf(root)
   const internal = new Set(members.map((member) => member.manifest.name).filter(Boolean))
@@ -668,9 +667,7 @@ export function rewrite(root, { apply = false } = {}) {
         const exactChoices = exactIndexes.get(name) ?? []
         let target = null
         if (field === 'peerDependencies' && Object.hasOwn(peer, name)) {
-          const peerValue = peer[name]
-          const actual = resolvedOf(root).get(name)
-          if (spec === peerValue || (actual !== undefined && satisfies(actual, spec) && satisfies(actual, peerValue))) {
+          if (spec === peer[name]) {
             target = 'catalog:peer'
           }
         }
@@ -678,8 +675,6 @@ export function rewrite(root, { apply = false } = {}) {
           const matching = exactChoices.find((choice) => choice.value === spec)
           if (matching) {
             target = referenceSpec(matching.group)
-          } else if (exactChoices.length === 1) {
-            target = referenceSpec(exactChoices[0].group)
           }
         }
         if (target === null) {

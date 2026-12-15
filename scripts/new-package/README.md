@@ -1,13 +1,13 @@
-# 新功能包脚手架与依赖 catalog（`new-package`）
+# 新功能包脚手架与依赖 catalogs（`new-package`）
 
 负责人：@owner-frontend。范围：新功能包的**目录骨架**与**依赖版本的单一真源**。
 
 回答两个问题：
 
 1. 「npm 有 `package.json` 模板吗，像 Gradle 复合构建 / Kotlin toolchain 那样？」——
-   有，但它不在 npm 里，而在 **bun workspaces 的 `catalog`**（版本真源）+ 本目录的模板（文件骨架）。
+   有，但它不在 npm 里，而在 **bun workspaces 的 `catalogs` 分组**（版本真源）+ 本目录的模板（文件骨架）。
 2. 「`vue`、`element-plus`、`@zjarlin/http` 这些每个模块都在用的东西，能不能只写一次？」——
-   能，写一次在根 `package.json` 的 `catalog` 里，子包写 `catalog:`。**但**「最小功能模板」
+   能，写一次在根 `package.json` 的 `catalogs.<组>` 里，子包写 `catalog:<组>`。**但**「最小功能模板」
    不能按「出现频率最高的几个」来定，只能按「模板文件真的 import 了什么」来定。
 
 ## 为什么没有「一份公共 package.json」
@@ -23,10 +23,10 @@
 | 不同 `name@spec` 组合 | 232 种 |
 | 不同版本写法（`spec` 去重） | 50 种（catalog 迁移后） |
 | `workspace:*` 声明 | 709 条 |
-| 同一包名有 ≥2 种写法的 | 28 个包名（迁移前）；`catalog:` 与 `catalog:peer` 归一后只剩 `@types/node` 1 个 |
+| 同一包名有 ≥2 种写法的 | 28 个包名（迁移前）；具名 `catalog:<组>` 与 `catalog:peer` 归一后只剩 `@types/node` 1 个 |
 | 全部清单的依赖交集 | **0** |
 | 半边形态 | `ui+backend` 20 / `ui` 45 / `backend` 24 / `shared` 12 |
-| 根 catalog | 54 条精确值 + 27 条 `catalogs.peer`（`@types/node` 1 个冲突未收） |
+| 根 catalogs | 57 条精确值（frontend 29 / backend 14 / runtime 1 / tooling 12 / sdk 1）+ 27 条 `catalogs.peer` |
 
 所以任何「从现有包抽一份公共清单」的做法都会立刻退化成空文件。模板只能是**新写的**，
 并且只包含模板自身要用的东西。
@@ -38,19 +38,21 @@
 | Gradle version catalog（`libs.versions.toml`） | 一个 TOML | `implementation(libs.vue)` | 能，`strictly` | 不适用（无 Gradle） |
 | Maven BOM / `dependencyManagement` | 一个 POM | 不写 `<version>` | 能 | 不适用 |
 | pnpm `catalog:`（`pnpm-workspace.yaml`） | 工作区 YAML | `"vue": "catalog:"` | 能 | 不适用（本仓只认 bun） |
-| **bun `catalog`（根 `package.json`）** | **根清单的两个字段** | `"vue": "catalog:"` | **能，但有坑（见下）** | **本仓采用** |
+| **bun `catalogs`（根 `package.json`）** | **根清单的具名分组** | `"vue": "catalog:frontend"` | **能，但有坑（见下）** | **本仓采用** |
 
-本仓采用最后一行那套写法，落到根 `package.json` 的两个字段：
+本仓采用最后一行那套写法，所有版本定义都收进根 `package.json` 的 `catalogs`：
 
 ```jsonc
 {
-  "catalog": { "vue": "3.5.12" },                    // 精确值，dependencies / devDependencies 用
-  "catalogs": { "peer": { "vue": "^3.5.0" } }        // 范围，peerDependencies 用 `catalog:peer`
+  "catalogs": {
+    "frontend": { "vue": "3.5.47" },                 // 精确值，dependencies / devDependencies 用
+    "peer": { "vue": "^3.5.0" }                      // 范围，peerDependencies 用 `catalog:peer`
+  }
 }
 ```
 
 这条路径上有个反直觉的收尾：**`catalogs.peer` 只放「在 `peerDependencies` 里真的出现过的范围」**。
-`catalog:` 需要一条精确值，`catalog:peer` 需要一条范围，两者缺一都会在安装期报
+`catalog:frontend` 等精确组需要一条精确值，`catalog:peer` 需要一条范围，两者缺一都会在安装期报
 `is not in the catalog`；反过来，早先生成的候选里混进了两条**永远引用不到**的条目 ——
 `zod` 只有 `dependencies` 写过 `^4.6.7`、`@types/pg` 只有 `devDependencies` 写过 `^8.16.0`，
 它们各自在 `catalogs.peer` 里留了一条没人用的范围（实测 `--check` 报 unused，
@@ -59,41 +61,41 @@
 ## 十一条实测行为（bun 1.4.5，逐条有命令/证据）
 
 这些不是读文档得到的，每一条都是踩过之后钉住的；`scripts/new-package/tests/catalog.test.mjs`
-把其中可离线复现的部分做成了 22 条用例（`tests/index.test.mjs` 另有 10 条守模板）。
+把其中可离线复现的部分做成了 23 条用例（`tests/index.test.mjs` 另有 10 条守模板）。
 
-1. **`catalog:` 三个字段都能用**（`dependencies` / `devDependencies` / `peerDependencies`），
-   具名目录写 `catalog:peer`。
-2. **catalog 只在工作区根的 `package.json` 生效**。子工作区自带 catalog 直接报
-   `error: vue@catalog: is not in the catalog`。所以 `workspaceRootOf()` 在碰到 `.git`
+1. **`catalog:<组>` 三个字段都能用**（`dependencies` / `devDependencies` / `peerDependencies`），
+   精确版本写 `catalog:frontend` / `catalog:backend` / `catalog:runtime` / `catalog:tooling` / `catalog:sdk`，兼容范围写 `catalog:peer`。
+2. **catalogs 只在工作区根的 `package.json` 生效**。子工作区自带目录直接报
+   `is not in the catalog`。所以 `workspaceRootOf()` 在碰到 `.git`
    **目录**时取最外层（宿主根；`studio/.git` 是 gitfile，不在那里停）；没有 `.git` 目录的
    临时副本取**最近**一层，避免被 `/` 或 `/tmp` 里遗留的 `package.json` + `bun.lock` 抢走。
-3. **catalog 里的范围会解析到最高版**。catalog 写 `^3.5.0`，锁里出现 `vue@3.5.46`
-   —— 钉版被悄悄放宽。所以 peer 的范围必须进具名目录 `catalogs.peer`。
-4. **`overrides` 优先于 catalog**（两者冲突时以 overrides 为准）。
-5. **`npm:` 别名必须原样进 catalog**。`"@typescript/native": "npm:typescript@7.0.2"` 写成
+3. **catalogs 里的范围会解析到最高版**。目录写 `^3.5.0`，锁里可能出现更新版本
+   —— 钉版被悄悄放宽。所以 peer 的范围必须进具名目录 `catalogs.peer`，精确版本放进用途分组。
+4. **`overrides` 优先于 catalogs**（两者冲突时以 overrides 为准）。
+5. **`npm:` 别名必须原样进 catalogs**。`"@typescript/native": "npm:typescript@7.0.2"` 写成
    `"7.0.2"` 会报 `No version matching "7.0.2" found`，并且 `.bin/tsc` 从 `node_modules`
    里消失（锁里 `packages` 段的 ident 是 `typescript@7.0.2`，与清单里的包名是两件事）。
 6. **`@zjarlin/*` 的 peer 必须写 `workspace:*` 字面量**。`studio/scripts/feature-package-check/boundaries.mjs:384`
-   硬断言 `version === 'workspace:*'`；写 `catalog:` 判红（副本里实测 78 条全红）。
-   → 模板的铁律：**内包 `workspace:*`，外部包 `catalog:`**。
+   硬断言 `version === 'workspace:*'`；写 `catalog:<组>` 判红。
+   → 模板的铁律：**内包 `workspace:*`，外部包 `catalog:<组>`**。
 7. **两份 program 都要有**：后端 `types: ["bun"]`；前端 `types: ["bun", "vite/client"]` 且
    `lib` 含 DOM（否则 `import.meta.glob` 报 TS2339）。`emitDecoratorMetadata` **故意不开**：
    Bun 按进程级 tsconfig 决定是否生成它，包级设置无效。
-8. **零破坏迁移已验证**：2026-12-13 在本工作树把 54 条精确值 + 27 条 peer 写进根清单，
+8. **零破坏迁移已验证**：历史迁移先使用单个 `catalog`；2026-12-15 再将它拆成具名 `catalogs`，保留 `peer` 范围目录并按 `frontend` / `backend` / `runtime` / `tooling` / `sdk` 分类。原默认目录中
    `--rewrite --apply` 改写 **440 行 / 97 份清单**；改写前备份 `bun.lock`，重新
    `bun install --lockfile-only` 后 `packages` 段逐字节相同（421605 B / 1357 条解析项），
    `bun install --frozen-lockfile` EXIT=0。更早的临时副本对照（283 行 / 78 份清单）
    结论同向。基线必须在**加 catalog 之前**取，而不是拿仓库里旧锁文件当基线。
 9. **`--emit` 必须幂等**：把候选写进根清单、把 97 份清单的 440 行改写成
-   `catalog:` / `catalog:peer` / `workspace:*` 之后再跑一次，输出必须逐字不变
-   （否则「迁移有没有收敛」就只能靠人眼看）。这一条最初不成立：`catalog:` 被当成
+   `catalog:<组>` / `workspace:*` 之后再跑一次，输出必须逐字不变
+   （否则「迁移有没有收敛」就只能靠人眼看）。这一条最初不成立：旧 `catalog:` 被当成
    「不覆盖任何版本的范围写法」，每个已迁移包名都变成 conflict（副本里 52 个）；
    补上解引用 + 「只按 peer 字段产 `catalogs.peer`」两条之后才稳定。
 10. **不能盲目统一的只剩 `@types/node`**（`ui` 的 22.20.7 与 `permission-meta` 的 24.19.4）。
    `--emit` 的判据是「**精确值必须等于锁解析版本**」，这类一律进 `conflicts` 等人工决定，
    不自动收进 catalog。`@types/bun` / `vite` / `vue` / `sql.js` 等早期分歧已收敛。
-11. **`workspaces` 的否定模式是契约**：`!studio/packages/common/infra-ui/element-picker`
-   是独立发布包。`workspaceMembersOf()` 按正/负模式算成员，把它当外部包（可写 `catalog:`），
+11. **`workspaces` 的否定模式是契约**：被排除的独立发布包不算本工作区成员。
+   `workspaceMembersOf()` 按正/负模式算成员，把它当外部包（可写 `catalog:<组>`），
    但**不扫描、不改写它的清单** —— 它的 peer 会原样进 npm 包，`catalog:peer` 会让消费者装不上。
 
 ## 「最小功能模板」的口径
@@ -161,15 +163,15 @@ typescript                39      89%   39   89%
 # 1) 看频率与写法分歧（只读，不装依赖）
 node studio/scripts/new-package/frequency.mjs
 
-# 2) 生成候选 catalog（不写盘）：stderr 是 conflicts，stdout 是可直接落盘的 JSON
-node studio/scripts/new-package/catalog.mjs --emit > /tmp/catalog.json
+# 2) 生成候选 catalogs（不写盘）：stderr 是 conflicts，stdout 是可直接落盘的 JSON
+node studio/scripts/new-package/catalog.mjs --emit > /tmp/catalogs.json
 
-# 3) 把清单字面量改写成 catalog: / catalog:peer（默认只打印计划）
+# 3) 把清单字面量改写成 catalog:<组>（默认只打印计划）
 node studio/scripts/new-package/catalog.mjs --rewrite
 node studio/scripts/new-package/catalog.mjs --rewrite --apply
 bun install --lockfile-only        # 之后 bun.lock 的 packages 段必须没变
 
-# 4) 迁移后核对清单与 catalog 是否还对得上
+# 4) 迁移后核对清单与 catalogs 是否还对得上
 node studio/scripts/new-package/catalog.mjs --check
 # 迁移完成后再跑 --emit，输出必须与根清单逐字相同（幂等，见上面第 9 条）
 
@@ -180,12 +182,12 @@ node studio/scripts/new-package/index.mjs --kind ui-backend --name @zjarlin/demo
 ```
 
 `index.mjs` 拒绝对已存在的文件写入（列出全部冲突、不写半个包），占位符渲染后有残留直接失败，
-并在工作区根缺 catalog 条目时提前报出来（否则那行报错出现在 `bun install` 时、离这里很远）。
+并在工作区根缺 catalogs 分组成员时提前报出来（否则那行报错出现在 `bun install` 时、离这里很远）。
 
 ## 验收命令
 
 ```bash
-# 脚手架与 catalog 的回归用例（32 条：10 条守模板、22 条守 catalog）；在 studio 根跑
+# 脚手架与 catalogs 的回归用例（33 条：10 条守模板、23 条守 catalogs）；在 studio 根跑
 bun run test:new-package
 
 # 端到端：在隔离副本里生成包 → 包内 typecheck / test → 两条门禁（别污染工作树）
@@ -202,11 +204,11 @@ node -e "const fs=require('fs');const grab=f=>{const t=fs.readFileSync(f,'utf8')
 ## 不做
 
 - 不自动写根 `package.json`：`--emit` 只打印候选，`--rewrite` 也只改**子包清单**的字面量
-  （默认 `--dry-run`，要加 `--apply` 才落盘）。catalog 本身要不要收某个包名、收成什么版本，
+  （默认 `--dry-run`，要加 `--apply` 才落盘）。catalogs 本身要不要收某个包名、收成什么版本，
   是人工比对锁文件后的决定；`--emit` 只收至少被 2 份清单声明的外部包，单次出现的依赖
   保留在子包字面量。
 - 不替人决定唯一的冲突包 `@types/node`（`22.20.7` vs `24.19.4`）；其余单份清单的独有依赖
-  按 `--emit` 规则不进 catalog。
+  按 `--emit` 规则不进 catalogs。
 - 不做 npm / pnpm 的等价物，也不生成 `package-lock.json`、`pnpm-workspace.yaml`。
 - 不产出构建物，不做发布；生成的包仍是不产物化的源码包（Vite 直吃源码）。
 - 不在模板里塞「因为大家都这么写」的依赖（例：`@zjarlin/ui-foundation` 49% 的 UI 半边在用，

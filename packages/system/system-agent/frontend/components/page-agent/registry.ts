@@ -19,6 +19,13 @@ export type { PageAgentOptions, PageAgentTool } from '@zjarlin/ui-ports/shared/p
  * 所以壳不该知道页面助手的存在 —— 页面助手由 system-agent 自己装进容器，
  * 壳只负责提供它注册顶栏图标的位置。
  */
+/** 暴露给插件 Cordis 服务的页面助手能力；接入 `std:page-agent` 时使用。 */
+export function createPageAgentService(registry: ReturnType<typeof createPageAgentRegistry>) {
+  return {
+    register: (options: PageAgentOptions) => registry.registry.register(options),
+  }
+}
+
 export function createPageAgentRegistry() {
   const revision = shallowRef(0)
   const registry = createRegistry(() => revision.value++)

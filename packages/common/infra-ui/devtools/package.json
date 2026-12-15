@@ -12,7 +12,8 @@
     "./DevToolsSection.vue": "./frontend/DevToolsSection.vue",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json",
-    "./visibility": "./frontend/visibility.ts"
+    "./visibility": "./frontend/visibility.ts",
+    "./cordis-plugin": "./frontend/plugin.ts"
   },
   "files": [
     "package.json",
@@ -22,9 +23,10 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
+    "@deepseek-ai/cordis": "catalog:peer",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/element-picker": "catalog:peer",
+    "@zjarlin/element-picker": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*"
   }
 }

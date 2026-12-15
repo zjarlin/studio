@@ -136,25 +136,26 @@ function main() {
     process.exit(1)
   }
 
-  // 模板的清单写的是 `catalog:`：根清单还没有 catalog 时，`bun install` 会报
-  // `error: <pkg>@catalog: is not in the catalog`，而那行报错出现在安装时、离这里很远。
-  // 所以生成的当下就报出来。只提醒、不失败 —— 目录可能是给另一个工作区准备的。
+  // 模板的清单写 `catalog:<组>`：根清单缺组或缺条目时，`bun install` 会报
+  // `is not in the catalog`，而错误发生在安装时、离生成点很远，所以这里提前提醒。
+  // 只提醒、不失败 —— 目录可能是给另一个工作区准备的。
   const root = workspaceRootOf(HERE)
   if (root !== null) {
-    const { catalog, peer } = catalogOf(root)
+    const { manifest: rootManifest } = catalogOf(root)
     const manifest = JSON.parse(files['package.json'])
-    const wanted = []
-    for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+    const missing = []
+    const fields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+    for (const field of fields) {
       for (const [name, spec] of Object.entries(manifest[field] ?? {})) {
-        if (spec === 'catalog:' && !Object.hasOwn(catalog, name)) wanted.push(name)
-        if (spec === 'catalog:peer' && !Object.hasOwn(peer, name)) wanted.push(name)
+        if (typeof spec !== 'string' || !spec.startsWith('catalog:')) continue
+        const group = spec.slice('catalog:'.length)
+        const table = group === '' ? rootManifest.catalog : rootManifest.catalogs?.[group]
+        if (!table || !Object.hasOwn(table, name)) missing.push(group ? `catalog:${group}/${name}` : name)
       }
     }
-    if (wanted.length) {
-      // 同一个包名可能在 devDependencies 与 peerDependencies 各出现一次（`vue`），去重后再数，
-      // 否则「缺 7 条」里实际只有 5 个不同的包名，照单去加的人会以为漏了两个。
-      const unique = [...new Set(wanted)]
-      console.error(`[new-package] 工作区根 ${root} 的 catalog 里缺 ${unique.length} 个包名：${unique.join(', ')}`)
+    if (missing.length) {
+      const unique = [...new Set(missing)]
+      console.error(`[new-package] 工作区根 ${root} 的 catalogs 里缺 ${unique.length} 项：${unique.join(', ')}`)
       console.error('  `bun install` 会报 `is not in the catalog`。先用 catalog.mjs --emit 核对并写进根清单。')
     }
   }

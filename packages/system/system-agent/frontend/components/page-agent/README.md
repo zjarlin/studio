@@ -38,6 +38,7 @@ DevTools；`header` 把入口排进宿主顶栏（管理后台壳里紧贴头像
 | ----------------------- | ---- | ------------------------------------------------------- |
 | `PageAgent`             | 组件 | 对话胶囊 + 面板本体（`frontend/PageAgent.vue`）              |
 | `providePageAgent()`    | 函数 | 无 Cordis 的夹具 / 探针用：在局部作用域覆盖注册表（正常宿主不需要调） |
+| `createPageAgentService(registry)` | 函数 | 非 Inversify 宿主把注册表接到 `std:page-agent` 服务：`ctx.provide('std:page-agent', createPageAgentService(providePageAgent()))` |
 | `usePageAgent(options)` | 函数 | 页面/画布组件 setup 里注册能力                          |
 | `PageAgentTool`         | 类型 | `{ name, description, parameters, execute }`            |
 | `PageAgentOptions`      | 类型 | `{ id, prompt, getContext, tools, enabled?, panelTarget? }` |
@@ -79,6 +80,7 @@ ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution
 | `title` / `placeholder` | 否   | 覆盖默认文案                                                                |
 | `context`               | 否   | 当前页面上下文，宿主明确筛选后传入                                          |
 | `prompt`                | 否   | 页面级默认提示词                                                            |
+| `agentCode`             | 否   | Pi 模式下复用的智能体定义 code（读取其模型与 instructions）                  |
 | `locale`                | 否   | `zh`（默认）/ `en`                                                          |
 | `placement`             | 否   | `bottom`（默认）/ `header`                                                  |
 | `icon`                  | 否   | 顶栏形态的图标组件，由宿主注入；不传回退 ✦ 字形（本包不带图标库依赖）       |
@@ -136,7 +138,7 @@ usePageAgent({
 `usePageAgent` 自动注册、KeepAlive 激活/停用与销毁退订；`options.id` 变化（`flush: 'sync'`）会重注册。
 注册使用真实栈，不允许 previous 快照回退。共享页面未安装 provider 时，`usePageAgent` 安全跳过注册。
 
-设置包含 base URL、API key、model、protocol 和页面额外 prompt。**面板打开/切页/切身份时设置区一律收起**，
+设置包含 base URL、API key、model、protocol（Responses / Chat Completions / `Pi Agent（底座）`）和页面额外 prompt。Pi 模式不需要浏览器填 Key/Base URL：打开面板时读取该页 `scopeKey` 的后台提示词，设置区可编辑并「保存页面提示词」（`/agent/page-prompt`）；模型可留空走 `agentCode` 定义。**面板打开/切页/切身份时设置区一律收起**，
 只留聊天输入框；改配置点标题栏「设置」。发送时缺字段只报缺的那几项（如「请先填写 模型」），
 错误行同时给出「去设置」按钮 —— 笼统列出全部字段会让「只差模型」的用户以为已经填全（实测报障）。
 
@@ -157,7 +159,7 @@ usePageAgent({
 - `scopeKey` 用页面路由，随页面变化；`identityKey` 包含当前用户和租户，**两者都不能包含 token**。
 - `identityKey` 不传时回退 `scopeKey`（单租户宿主够用）。
 - scopeKey 变化中止请求并清除会话及当前页面额外提示词；identityKey 变化额外清除配置、密钥和提示词。
-- 全部仅保存在组件内存；**不使用 localStorage/sessionStorage**。宿主必须在退出登录时卸载 layout 或改变 identityKey。
+- 密钥与聊天会话只保存在组件内存，**不使用 localStorage/sessionStorage**；页面提示词在 Pi 模式下按 `scopeKey` 持久化到后台（`/agent/page-prompt`）。宿主必须在退出登录时卸载 layout 或改变 identityKey。
 
 ## 协议、上限与面板约束
 

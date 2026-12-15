@@ -151,16 +151,16 @@ test('声明与锁里记的 spec 不一致、或不存在的 lock 都拒绝', ()
   }
 })
 
-test('catalog: / catalog:peer 按锁文件里的 catalog 解析，不把字面量当 semver 范围', () => {
-  const directory = fixtureRoot({ declared: 'catalog:' })
+test('具名 catalog:<组> 按锁文件里的 catalogs 分组解析，不把字面量当 semver 范围', () => {
+  const directory = fixtureRoot({ declared: 'catalog:frontend' })
   const peer = fixtureRoot({ declared: 'catalog:peer', version: '1.0.1' })
   try {
     const lock = readLock(directory)
-    lock.catalog = { example: '1.0.1' }
+    lock.catalogs = { frontend: { example: '1.0.1' } }
     writeLockObject(directory, lock)
     const locked = createLockedDependencyResolver(directory, { semver })('example', fixtureSource('example'))
     assert.equal(locked.version, '1.0.1')
-    assert.equal(locked.proofs[0].declared, 'catalog:')
+    assert.equal(locked.proofs[0].declared, 'catalog:frontend')
     assert.equal(locked.proofs[0].range, '1.0.1')
 
     const peerLock = readLock(peer)

@@ -10,6 +10,14 @@ SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`
 
 根入口提供 `definePlugin` 和 `defineManifest`，`/frontend` 提供页面与插槽贡献，`/backend` 提供数据库和受鉴权的 HTTP 注册。使用的服务必须列入插件的 `inject`。插件与宿主同进程运行，只允许可信发布者。
 
+后端领域工具通过 `std:agent-tools` 接入：插件声明 `inject: ['std:agent-tools']`，在 `apply` 里调用 `registerAgentTool(ctx, { name, description, parameters, execute(args, { userId, tenantId, roles }) })`；生命周期随 Cordis Fiber 回收。
+
+页面助手通过 `std:page-agent` 服务接入：插件声明 `inject: ['std:page-agent']`，在 `apply` 里调用 `registerPageAgent(ctx, { id, prompt, getContext, tools })`。`prompt` 是当前页面的提示词 getter，`tools` 是白名单（`name/description/parameters/execute`）；注册随 Cordis Fiber 回收。
+
+`definePlugin` 不另造插件模型：参数类型就是 Cordis 的 `Plugin`（函数、类或 `{ apply }` 对象均可），`apply(ctx)` 拿到的是 Cordis `Context`，`inject`、`ctx.effect`、`ctx.on`、`ctx.get` 等用法与宿主一致。`/frontend` 与 `/backend` 的声明通过 Cordis 模块扩展补齐宿主服务类型：`std:layout`、`std:page-agent`、`std:devtools`、`std:db`、`std:http`、`std:agent-tools`。
+
+`registerPage` / `registerSlot` 是 `ctx.effect(() => ctx.get('std:layout')!.register(...))` 的薄封装；需要更直接的控制时可直接使用 `std:layout` 服务，生命周期语义相同。`registerPage(ctx, page)` 的页面可带 `menu` 声明菜单层级与权限（`PageMenu`）：页面名称与图标仍取 `title` / `icon`，`menu.parentName` 是父级中文名（数组表示多级目录，与宿主已有目录同名时直接挂上去），`menu.parent` 是父级菜单路径，`menu.path` 缺省为父目录路径 + 页面 `id`，另有 `order` / `hidden` / `permission`。宿主把这份声明并入与 `v-meta` 同形的菜单目录，插件页面因此能和源码页面共用菜单树与角色授权；省略 `menu` 时仍是根级页面。页面的受控按钮 / 操作项写 `actions: [{ id, name, permission, order, hidden }]`：`id` 是页内稳定标识，`name` 给管理端展示，`permission` 是权限码（多个用换行分隔，与 `v-meta` 一致）；宿主把它们同步成页面的 `type: 3` 子行，角色授权即可按码勾选。省略 `actions` 时页面没有可分配权限的按钮。
+
 ```js
 import { definePlugin, http } from '@zjarlin/plugin-sdk/backend'
 export default definePlugin({

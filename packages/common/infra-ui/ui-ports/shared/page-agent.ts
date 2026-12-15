@@ -1,6 +1,7 @@
 import type { Token } from '@zjarlin/cordis-ext/resolver'
 import type { ComputedRef } from 'vue'
 
+/** 与 `@zjarlin/plugin-sdk/frontend` 的 `PageAgentTool` / `PageAgentOptions` 同形，二进制插件通过 `std:page-agent` 使用同一份契约。 */
 export interface PageAgentTool {
   name: string
   description: string

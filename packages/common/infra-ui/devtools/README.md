@@ -62,6 +62,12 @@ await installDevTools({
 <DevToolsSection v-if="devtoolsAllowed()" />
 ```
 
+不使用 compiletime/Inversify 装配的 Cordis 宿主（如标准插件宿主），可以在 `createApp()` 之前装载
+`@zjarlin/devtools/cordis-plugin` 的 `devToolsPlugin({ allowed })` 等价完成第 2 步；`allowed` 由宿主
+自己的配置/角色判定。Vite 的第 1 步与设置入口的第 3 步仍然需要宿主提供。装载成功后插件通过
+Cordis 服务 `std:devtools` 暴露 `{ open, close, installed, visible }`，插件页面可 `inject: ['std:devtools']`
+按需打开面板。
+
 宿主要按 `base` 部署时无需额外配置：
 
 - 构建期只把客户端拷到 `dist/devtools/`（Vite 的 `base` 只改 URL，不会在 dist 里再建一层目录）。

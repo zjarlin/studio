@@ -20,7 +20,7 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "echarts": "^6.1.0",
-    "vue": "^3.5.0"
+    "echarts": "catalog:peer",
+    "vue": "catalog:peer"
   }
 }

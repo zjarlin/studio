@@ -44,8 +44,8 @@ export function createLockedDependencyResolver(root, { semver }) {
   const catalog = lock.catalog ?? {}
   const catalogs = lock.catalogs ?? {}
   /**
-   * `catalog:` / `catalog:peer` 不是 semver 范围，而是根清单的**引用**。
-   * 解析器必须先从锁文件的 `catalog` / `catalogs.<组>` 取回真实范围，再交给 semver；
+   * `catalog:<组>` 不是 semver 范围，而是根清单的**引用**。
+   * 解析器必须先从锁文件的 `catalogs.<组>` 取回真实范围，再交给 semver（旧 `catalog` 仅兼容）；
    * 直接把字面量交给 `semver.validRange()` 会得到 null，症状是每个走 catalog 的依赖
    * 都被记成「未锁定」（2026-12 统一 catalog 后，`ui/vite.config.ts` 的 `vite` 就是这样）。
    */

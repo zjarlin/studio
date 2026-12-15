@@ -34,7 +34,7 @@
   "types": "./dist/index.d.ts",
   "peerDependencies": {
     "vite": ">=5",
-    "vue": "^3.5.0"
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "vite": {
@@ -45,8 +45,8 @@
     }
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
-    "typescript": "6.0.3"
+    "@types/node": "catalog:tooling",
+    "typescript": "catalog:tooling"
   },
   "exports": {
     ".": {

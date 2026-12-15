@@ -10,6 +10,8 @@ import { isPlatformError, platformError } from '@zjarlin/platform-http-contract/
 import type {
   AgentDefinitionCommand,
   AgentDefinitionSettings,
+  AgentPagePrompt,
+  AgentPagePromptCommand,
   AgentProviderModel,
   AgentProviderSettings,
   AgentProviderSettingsCommand,
@@ -94,6 +96,25 @@ export class AgentService {
     return viewOfDefinition(saved)
   }
 
+  /** GET /agent/page-prompt：页面级提示词；不存在时返回空提示词（前端可直接编辑）。 */
+  async pagePrompt(pageKey: string): Promise<AgentPagePrompt> {
+    const key = requirePageKey(pageKey)
+    const row = await this.store.pagePrompt(key)
+    return row === null ? { pageKey: key, prompt: '', modelCode: '' } : row
+  }
+
+  /** PUT /agent/page-prompt：保存页面级提示词；模型可留空沿用已有值。 */
+  async savePagePrompt(command: AgentPagePromptCommand, userId: number): Promise<AgentPagePrompt> {
+    const key = requirePageKey(command.pageKey)
+    const prompt = typeof command.prompt === 'string' ? command.prompt : ''
+    if (prompt.length > 32_000) throw platformError('validation', '页面提示词不能超过 32000 个字符')
+    const modelCode = typeof command.modelCode === 'string' ? command.modelCode.trim() : undefined
+    if (modelCode !== undefined && modelCode.length > MAX_MODEL_CODE_LENGTH) {
+      throw platformError('validation', `模型标识不能超过 ${MAX_MODEL_CODE_LENGTH} 个字符`)
+    }
+    return this.store.savePagePrompt(key, prompt, modelCode === '' ? undefined : modelCode, userId)
+  }
+
   /** POST /agent/structured-output：按定义调用上游并校验返回 JSON。 */
   async structuredOutput(request: AgentStructuredOutputRequest): Promise<Record<string, unknown>> {
     const agentCode = requireAgentCode(request.agentCode)
@@ -139,6 +160,13 @@ function viewOfDefinition(row: AgentDefinitionRow): AgentDefinitionSettings {
     instructions: row.instructions,
     structuredOutput: row.structuredOutput,
   }
+}
+
+function requirePageKey(value: string): string {
+  const normalized = value.trim()
+  if (normalized.length === 0) throw platformError('validation', '页面标识不能为空')
+  if (normalized.length > 120) throw platformError('validation', '页面标识不能超过 120 个字符')
+  return normalized
 }
 
 function requireAgentCode(value: string): string {

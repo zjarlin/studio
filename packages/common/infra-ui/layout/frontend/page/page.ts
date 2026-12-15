@@ -1,4 +1,4 @@
-import { defineAsyncComponent, type Component } from 'vue'
+import { defineAsyncComponent, defineComponent, h, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
 import { Contribution } from '@zjarlin/cordis-ext/frontend'
 
 export type PageKind = 'component' | 'metadata' | 'canvas'
@@ -87,6 +87,53 @@ export interface ComponentPageOptions {
   readonly component?: string
   readonly loader: ComponentLoader
   readonly meta?: PageMeta
+}
+
+export interface MountPageOptions {
+  readonly key: string
+  readonly component?: string
+  readonly meta?: PageMeta
+  /** 与插件 `registerPage` 的 mount 同形：拿到宿主容器，返回清理函数。 */
+  readonly mount: (target: HTMLElement) => void | (() => void)
+}
+
+/**
+ * 把 `mount(target)` 形式的页面（运行期二进制插件）适配为统一 Page。
+ *
+ * 插件页面没有宿主可扫描的 `.vue` 源文件，只提供一个挂载函数；这里负责创建容器、
+ * 挂载以及组件卸载时执行清理，路由、页签、选壳与权限仍走与组件页同一条路径。
+ */
+export class MountPage extends Page {
+  readonly kind = 'component' as const
+  readonly key: string
+  readonly meta: PageMeta
+  readonly routeComponent: Component
+
+  constructor(options: MountPageOptions) {
+    super()
+    this.key = options.key
+    this.meta = { component: options.component ?? options.key, ...options.meta }
+    const mount = options.mount
+    this.routeComponent = defineComponent({
+      name: `MountPage:${options.key}`,
+      setup() {
+        const host = ref<HTMLElement>()
+        let dispose: (() => void) | undefined
+        onMounted(() => {
+          if (host.value !== undefined) dispose = mount(host.value) ?? undefined
+        })
+        onBeforeUnmount(() => {
+          dispose?.()
+          dispose = undefined
+        })
+        return () => h('div', { ref: host, class: 'mount-page-host' })
+      }
+    })
+  }
+
+  resolve(): PageView {
+    return { kind: this.kind, component: this.routeComponent }
+  }
 }
 
 /** 把 `pages.ts` 的异步组件 loader 适配为统一 Page。 */

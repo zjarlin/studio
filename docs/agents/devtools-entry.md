@@ -9,3 +9,5 @@
 - 宿主必须同时满足三件事，缺一不可：`vue({ features: { prodDevtools: true } })`（否则产出的组件树是空的）、在 `createApp()` / `mount()` 之前 `installDevTools()`、`vueDevTools()` 把客户端拷进 `dist/devtools/`。
 - 入口必须做权限门控（默认仅 `super_admin`，演示模式放行），DevTools 能看到全部组件状态，不能对任意登录用户开放。
 - 静态资源路径 `/devtools/` 由网关直接服务，不得回落到 SPA 的 `index.html`；改动接入方式时同步 `packages/common/infra-ui/devtools/AGENTS.md` 与 CLI 模板。
+
+- 非 compiletime/Inversify 的 Cordis 宿主在 `createApp()` 前装载 `@zjarlin/devtools/cordis-plugin` 的 `devToolsPlugin({ allowed })`；Vite 配置仍需 `vue({ features: { prodDevtools: true } })` 与 `vueDevTools()`。安装成功后服务名为 `std:devtools`。

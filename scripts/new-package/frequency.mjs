@@ -92,8 +92,8 @@ export function survey(root = workspaceRootOf(HERE) ?? process.cwd()) {
   // 全仓交集：这是「为什么不能靠一份公共清单当模板」的直接证据。
   const intersection = [...packages.reduce((acc, pkg) => (acc === null ? new Set(pkg.declares.keys()) : new Set([...acc].filter((n) => pkg.declares.has(n)))), null) ?? []]
 
-  // 写法分歧：同一个包名在本仓有几种 `field:spec` 写法。`catalog:` 也是写法之一 ——
-  // 迁移到 catalog 之后这里的数字应当收敛成 1，这也是迁移验收的观测量。
+  // 写法分歧：同一个包名在本仓有几种 `field:spec` 写法。具名 `catalog:<组>` 是同一种
+  // 真源引用，不应因为分组不同就被算成版本分歧。
   const disputes = []
   for (const pkg of packages) {
     for (const [name, fields] of pkg.declares) {
@@ -103,10 +103,8 @@ export function survey(root = workspaceRootOf(HERE) ?? process.cwd()) {
           row = { name, specs: new Map(), manifests: new Set() }
           disputes.push(row)
         }
-        // `catalog:` / `catalog:peer` 是同一条「由根 catalog 决定」的写法，不该被算成
-        // 两种分歧；迁移完成后这里应当只剩真正的字面量版本分歧（当前是 `@types/node`）。
         const raw = pkg.manifest[field][name]
-        const spec = raw === 'catalog:' || raw === 'catalog:peer' ? 'catalog' : raw
+        const spec = typeof raw === 'string' && raw.startsWith('catalog:') ? 'catalog' : raw
         row.specs.set(spec, (row.specs.get(spec) ?? 0) + 1)
         row.manifests.add(pkg.file)
       }

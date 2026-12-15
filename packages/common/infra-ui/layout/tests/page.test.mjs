@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defineComponent } from 'vue'
-import { CanvasPage, ComponentPage, MetadataPage } from '../frontend/page/page.ts'
+import { CanvasPage, ComponentPage, MetadataPage, MountPage } from '../frontend/page/page.ts'
 
 const context = {
   params: { id: '7' },
@@ -54,4 +54,16 @@ test('画布页面与低代码页面使用同一个 PageView 形状', async () =
   assert.equal(view.kind, 'canvas')
   assert.equal(view.component, renderer)
   assert.deepEqual(view.props?.document, { nodes: [{ id: 'root' }] })
+})
+
+test('mount 页面（运行期二进制插件）适配为同一个组件页', () => {
+  const page = new MountPage({
+    key: 'std-plugin-example/dashboard',
+    mount: () => () => {}
+  })
+  assert.equal(page.kind, 'component')
+  assert.equal(page.meta.component, 'std-plugin-example/dashboard')
+  const view = page.resolve(context)
+  assert.equal(view.kind, 'component')
+  assert.equal(view.component, page.routeComponent)
 })

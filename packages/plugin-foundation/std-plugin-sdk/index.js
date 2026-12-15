@@ -1,7 +1,4 @@
 export function definePlugin(plugin) {
-  if (!plugin?.name || typeof plugin.apply !== 'function') {
-    throw new TypeError('插件必须声明 name 和 apply')
-  }
   return plugin
 }
 

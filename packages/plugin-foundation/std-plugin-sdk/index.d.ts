@@ -1,3 +1,9 @@
+import type { Context, Plugin } from '@deepseek-ai/cordis'
+export type { Context, Plugin } from '@deepseek-ai/cordis'
+
+/** 宿主与插件共用的 Cordis 上下文；SDK 不另造一套插件上下文。 */
+export type PluginContext = Context
+
 export interface Manifest {
   schemaVersion: 1
   hostApi: 1
@@ -12,15 +18,8 @@ export interface Manifest {
   scopedActions?: readonly { code: string; name: string; requests: readonly string[] }[]
   optional?: readonly string[]
 }
-export interface PluginContext {
-  effect(setup: () => () => void | Promise<void>): unknown
-  get<T>(name: string): T | undefined
-  provide<T>(name: string, value: T): unknown
-}
-export interface Plugin {
-  name: string
-  inject?: readonly string[]
-  apply(ctx: PluginContext): void | Promise<void>
-}
-export declare function defineManifest<T extends Manifest>(input: T): T
+
+/** 原样返回插件：插件形状与 `inject` / `apply` 语义完全遵循 Cordis。 */
 export declare function definePlugin<T extends Plugin>(plugin: T): T
+
+export declare function defineManifest<T extends Manifest>(input: T): T

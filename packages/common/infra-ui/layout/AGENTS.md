@@ -28,7 +28,7 @@
 
 ## 页面抽象
 
-`frontend/page/page.ts` 提供统一的 `Page` 抽象和三种适配：`ComponentPage`、`MetadataPage`、`CanvasPage`。
+`frontend/page/page.ts` 提供统一的 `Page` 抽象和四种适配：`ComponentPage`、`MountPage`、`MetadataPage`、`CanvasPage`。
 页面身份使用稳定的 `key`，页面来源不再由路由判断。`ComponentPage` 兼容页面包的 `pages.ts` loader；
 低代码元数据和画布文档分别交给自己的 renderer，最终都解析成同一个 `PageView`。
 

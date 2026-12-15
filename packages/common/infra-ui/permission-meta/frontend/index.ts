@@ -58,5 +58,15 @@ export type {
 // 资源目录扩展点：菜单只是内置消费者，其他资源通过 CatalogExtension 接入。
 export * from './catalog/index.ts'
 export { collectCatalogSnapshot, collectMenuCatalog } from './menu-catalog.ts'
+export {
+  collectPluginMenus,
+  mergePluginMenuCatalog,
+} from './plugin-menus.ts'
+export type {
+  PluginMenuOptions,
+  PluginMenuSource,
+  PluginPageContribution,
+  PluginPageMenu,
+} from './plugin-menus.ts'
 export { createCatalogSync } from './sync.ts'
 export type { CatalogSink, CatalogSync, CatalogSyncHooks, CatalogSyncOptions } from './sync.ts'

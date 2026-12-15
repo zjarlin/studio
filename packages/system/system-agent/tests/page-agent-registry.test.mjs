@@ -6,6 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { Context } from '@deepseek-ai/cordis'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,7 +15,7 @@ const pkgRoot = join(here, '..')
 const read = (rel) => readFileSync(join(pkgRoot, rel), 'utf8')
 
 const registry = await import('../frontend/components/page-agent/registry.ts')
-const { createPageAgentRegistry, PAGE_AGENT_REGISTRY, injectPageAgent } = registry
+const { createPageAgentRegistry, createPageAgentService, PAGE_AGENT_REGISTRY, injectPageAgent } = registry
 
 test('注册表 token 用 Symbol.for：同一包被两个 program 各加载一次也落到同一个键', () => {
   // 用 Symbol() 的话，宿主与预览各自加载一份模块会得到两个 token，
@@ -49,6 +50,48 @@ test('createPageAgentRegistry 每次产出独立实例，revision 随注册递�
   assert.equal(b.revision.value, 0, '另一个实例不受影响')
 })
 
+test('页面助手服务把注册表.register 暴露为 Cordis 服务 std:page-agent', () => {
+  const value = createPageAgentRegistry()
+  const service = createPageAgentService(value)
+  const off = service.register({ id: () => 'p', prompt: () => '提示', getContext: () => ({}), tools: [] })
+  assert.equal(value.registry.current().prompt(), '提示')
+  off()
+  assert.equal(value.registry.current(), undefined)
+})
+
+test('Cordis 跨插件提供 std:page-agent，页面注册随 Fiber 卸载回收', async () => {
+  const value = createPageAgentRegistry()
+  const service = createPageAgentService(value)
+  const root = new Context()
+  await root.plugin({
+    name: 'host-page-agent',
+    apply(ctx) { ctx.provide('std:page-agent', service) },
+  })
+  let toolPage
+  const pluginFiber = await root.plugin({
+    name: 'binary-plugin',
+    inject: ['std:page-agent'],
+    apply(ctx) {
+      ctx.effect(() => ctx.get('std:page-agent').register({
+        id: () => 'notice',
+        prompt: () => '公告管理提示词',
+        getContext: () => ({ page: 'notice' }),
+        tools: [{
+          name: 'read_notice', description: '读取公告',
+          parameters: { type: 'object', properties: {} },
+          execute: () => ({ ok: true }),
+        }],
+      }))
+      toolPage = ctx.get('std:page-agent')
+    },
+  })
+  assert.equal(toolPage, service)
+  assert.equal(value.registry.current().prompt(), '公告管理提示词')
+  await pluginFiber.dispose()
+  assert.equal(value.registry.current(), undefined, '插件卸载后注册的工具必须消失')
+  await root.fiber.dispose()
+})
+
 test('布局插件把注册表绑进容器、把顶栏入口贡献成 LayoutHeaderAgentContribution', () => {
   // 壳与包的契约只有这两条。读源码断言是有意的：真正跑起来要整棵 Vue + Vite 树，
   // 而这里要守的是「用的是哪个 token、走的是哪条注册方式」，源码就是唯一证据。
@@ -56,6 +99,7 @@ test('布局插件把注册表绑进容器、把顶栏入口贡献成 LayoutHead
 
   assert.match(src, /ctx\.di\.bindInstance\(\s*PAGE_AGENT_REGISTRY/, '注册表必须 bindInstance 进唯一容器')
   assert.match(src, /ctx\.di\.contribute\(\s*LayoutHeaderAgentContribution/, '顶栏入口必须走 contribute')
+  assert.match(src, /ctx\.provide\(\s*'std:page-agent'/, '页面助手必须通过 Cordis 服务暴露给插件')
   assert.doesNotMatch(src, /@Single\(/, '市场条目不能用 @Single：它不随 Fiber 回收，卸载后留死图标')
   assert.match(src, /inject\s*:\s*\[\s*'di'\s*\]/, '读 ctx.di 必须在静态 inject 里声明')
   assert.match(src, /extends LayoutHeaderAgentContribution/, '贡献必须是顶栏助手槽位的子类')

@@ -60,8 +60,14 @@ export class DevToolsCompiletimePlugin extends CompiletimePlugin {
 
   override async apply(root: Context): Promise<void> {
     // 权限未通过时连 chunk 都不下载：6.5 MB 客户端 + 约 50 KB 运行期依赖不进主包。
-    const { installDevTools } = await import("./runtime.ts");
-    await installDevTools({ editorLink: devtoolsEditorLink(root) });
+    const runtime = await import("./runtime.ts");
+    if (!(await runtime.installDevTools({ editorLink: devtoolsEditorLink(root) }))) return;
+    root.provide("std:devtools", {
+      open: () => runtime.openDevToolsPanel(),
+      close: () => runtime.closeDevToolsPanel(),
+      installed: () => runtime.isDevToolsInstalled(),
+      visible: () => runtime.isDevToolsBarVisible(),
+    });
   }
 }
 

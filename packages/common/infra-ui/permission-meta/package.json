@@ -62,6 +62,10 @@
     "./sync": {
       "types": "./dist/sync.d.ts",
       "import": "./dist/sync.js"
+    },
+    "./plugin-menus": {
+      "types": "./dist/plugin-menus.d.ts",
+      "import": "./dist/plugin-menus.js"
     }
   },
   "peerDependencies": {

@@ -6,10 +6,11 @@ JVM `/agent/*` 的兼容后端。它**没有页面** —— 模型配置页已�
 
 后端半边（`backend/controller/agent-controller.ts`）提供
 `GET/PUT /agent/settings`、`GET /agent/models`、`GET/PUT /agent/definitions/{agentCode}`、
-`POST /agent/structured-output`。它直接读写 JVM 迁移留下的
+`POST /agent/structured-output`，以及页面助手的 `POST /agent/pi/chat`（SSE）、
+`POST /agent/pi/tool-result` 与页面提示词 `GET/PUT /agent/page-prompt`。它直接读写 JVM 迁移留下的
 `platform_agent_provider_settings` / `platform_agent_definition`，凭据密文与 Kotlin
-`SecretTextCipher`（JWE PBES2-HS512+A256KW / A256GCM）互通；聊天流式仍走浏览器直连或
-宿主 `/ai/agent` 契约，不在本包代理。
+`SecretTextCipher`（JWE PBES2-HS512+A256KW / A256GCM）互通；`ai-agent-chat` 的聊天流式仍走浏览器直连或
+宿主 `/ai/agent` 契约，不在本包中转。
 
 | 出口 | 是什么 | 落位 |
 | --- | --- | --- |
@@ -42,9 +43,14 @@ JVM `/agent/*` 的兼容后端。它**没有页面** —— 模型配置页已�
 
 ```ts
 // frontend/layout/page-agent-contribution.ts（本包提供，宿主不用照抄）
-ctx.di.bindInstance(PAGE_AGENT_REGISTRY, createPageAgentRegistry())
+const registry = createPageAgentRegistry()
+ctx.di.bindInstance(PAGE_AGENT_REGISTRY, registry)
 ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution())
+ctx.provide('std:page-agent', createPageAgentService(registry))
 ```
+
+`std:page-agent` 是给二进制/跨进程插件的 Cordis 服务入口：插件 `inject: ['std:page-agent']` 后调用
+`registerPageAgent(ctx, { id, prompt, getContext, tools })`，注册的工具与页面提示词进入同一份注册表。
 
 注册表绑进**唯一容器**（不是壳组件的作用域），所以页面深处的 `usePageAgent` 也能注册工具；
 只装包不装插件时，`injectPageAgent()` 兜底返回空注册表 —— 面板退化成「能聊但没有页面工具」，不白屏。
@@ -102,3 +108,47 @@ node --test studio/packages/system/system-agent/tests/protocol.test.mjs \
 
 注意：`node --test` 对单文件的汇总行显示 `# tests 1`（整个文件算一个子测试）；直接 `node <file>` 才逐条列出
 （`page-agent-runtime` 是 17 条）。别把 `1` 当成「只剩一条测试」。
+
+## Pi Agent 运行期（垂直领域页面助手）
+
+这里的 Pi Agent 指开源项目 **Pi**（GitHub `earendil-works/pi`，npm `@earendil-works/pi-coding-agent`，MIT）。本包使用它的官方 TypeScript SDK（`createAgentSession` / `ModelRuntime` / `DefaultResourceLoader` / `SessionManager`），不自造一套 agent loop。
+
+本包的 `backend/service/pi-agent-runtime.ts` 提供 `PiAgentRuntime`（Cordis `@Single()`）：
+
+```ts
+const runtime = ctx.get(PiAgentRuntime)
+const session = await runtime.open({
+  agentCode: 'page:notice',
+  prompt: '你是公告管理页面助手。',
+  context: { page: 'notice' },
+  tools: [{
+    name: 'read_notice',
+    description: '读取当前公告',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    execute: () => ({ ok: true }),
+  }],
+})
+try {
+  const text = await session.prompt('查看今天的公告', { onText: chunk => process.stdout.write(chunk) })
+} finally {
+  await session.dispose()
+}
+```
+
+- `PiAgentRuntime.open()` 从 `platform_agent_provider_settings` 读取 Base URL / API Key，用 Pi 的
+  `ModelRuntime` 建立内存会话；模型可用 `model` 覆盖，缺省取 `agentCode` 定义的 `modelCode`。
+- 页面提示词、上下文与白名单工具由调用方传入。Pi 内置的 `read/bash/edit/write` **始终关闭**
+  （`noTools: 'builtin'`），Pi 只能调用显式声明的工具。
+- 依赖 `@earendil-works/pi-coding-agent` 是 optional peer；未安装时只在真正打开 Pi 会话时报明确错误。
+- 页面侧通过 `@zjarlin/plugin-sdk/frontend` 的 `std:page-agent` 服务注册能力：
+  `registerPageAgent(ctx, { id, prompt, getContext, tools })`；宿主把注册表与 `PiAgentRuntime` 接到一起。
+- 服务端领域工具走 `backend/service/agent-tool-registry-service.ts` 的 `AgentToolRegistry`（`@Single()`，
+  `static provide = 'std:agent-tools'`）：插件后端用 `registerAgentTool(ctx, tool)` 注册，工具在宿主后端执行并拿到当前主体
+  `{ userId, tenantId, roles }`；`PiAgentChatService` 会把它们与浏览器页面工具合并（服务端同名优先）交给 Pi。
+- 页面级提示词存 `platform_agent_definition`（`agent_code = page:<pageKey>`，不新增表/迁移）；
+  `PageAgent.vue` 在 Pi 模式下打开面板时读取当前页面的提示词，设置区可编辑并「保存页面提示词」，
+  发送时叠加在本次会话的页面提示词上。
+- `PageAgent.vue` 的协议选择里新增 `Pi Agent（底座）`：前端 POST `/agent/pi/chat`（SSE），
+  收到 `tool_call` 后在浏览器执行页面注册的白名单工具，再把结果 POST 到 `/agent/pi/tool-result`。
+  浏览器不接触模型密钥，提示词与上下文由当前页面提供，模型走底座 `platform_agent_*` 设置。
+  端点挂在 `@zjarlin/system-agent-ui/controllers` 的 `/agent` 路由下，需登录主体。

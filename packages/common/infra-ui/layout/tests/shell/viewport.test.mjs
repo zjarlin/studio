@@ -9,7 +9,7 @@
 //   3. 断点常量只有一处定义（布局包是转发，不再写第二份数字）。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +17,7 @@ import { MOBILE_MAX_WIDTH, MOBILE_QUERY } from '@zjarlin/ui-ports/shared/viewpor
 import { MOBILE_QUERY as LAYOUT_QUERY } from '../../frontend/shell/viewport.ts'
 
 const repoRoot = fileURLToPath(new URL('../../../../../../../', import.meta.url))
-const scanRoots = [join(repoRoot, 'studio/packages'), join(repoRoot, 'ui/src')]
+const scanRoots = [join(repoRoot, 'studio/packages'), join(repoRoot, 'ui/src')].filter(existsSync)
 
 /**
  * 递归列出 `.vue` / `.css`；跳过 node_modules / dist / 生成产物。

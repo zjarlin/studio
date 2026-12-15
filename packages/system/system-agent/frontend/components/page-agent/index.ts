@@ -16,5 +16,5 @@
  * `injectPageAgent()` 是包内部实现（`PageAgent.vue` 靠它拿注册表），**不从本入口导出**。
  */
 export { default as PageAgent } from './PageAgent.vue'
-export { providePageAgent, usePageAgent } from './registry.ts'
+export { createPageAgentService, providePageAgent, usePageAgent } from './registry.ts'
 export type { JSONSchema, PageAgentOptions, PageAgentTool } from './registry.ts'

@@ -175,8 +175,8 @@ export function hostRootFrom(startUrl) {
   const start = dirname(fileURLToPath(String(startUrl)))
   const chain = []
   for (let current = start; ; current = dirname(current)) {
-    chain.push(current)
     if (dirname(current) === current) break
+    chain.push(current)
   }
 
   // 第一遍：宿主根 —— `ui/` 与 `studio/` **真的长在这个目录里**。

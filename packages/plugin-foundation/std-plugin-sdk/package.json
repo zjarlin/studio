@@ -1,6 +1,6 @@
 {
   "name": "@zjarlin/plugin-sdk",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "type": "module",
   "description": "Std Studio plugin contracts and offline package tooling",
   "repository": {
@@ -44,5 +44,8 @@
   },
   "scripts": {
     "test": "bun test tests"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0"
   }
 }

@@ -33,7 +33,7 @@
 
 ## 真实依赖入口
 
-- 运行期：`@zjarlin/devtools/runtime`（`frontend/runtime.ts`）。
+- 运行期：`@zjarlin/devtools/runtime`（`frontend/runtime.ts`）；不使用 compiletime 装配的 Cordis 宿主用 `@zjarlin/devtools/cordis-plugin` 的 `devToolsPlugin()`（`frontend/plugin.ts`）。
 - 构建期：`@zjarlin/devtools/vite`（`frontend/vite.ts`，Node 侧，含 `node:fs`，**不要**从浏览器入口导入）。
 - UI：`@zjarlin/devtools/DevToolsSection.vue`。
 - 元素拾取：`@zjarlin/element-picker/browser`（运行期懒加载）与 `/vite`（编译期标记）。本包不复制拾取器实现。

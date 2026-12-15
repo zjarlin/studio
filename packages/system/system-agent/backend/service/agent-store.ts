@@ -26,6 +26,12 @@ export interface AgentProviderSettingsRow {
   readonly encryptedApiKey: string
 }
 
+export interface AgentPagePromptRow {
+  readonly pageKey: string
+  readonly prompt: string
+  readonly modelCode: string
+}
+
 export interface AgentDefinitionRow {
   readonly id: string
   readonly agentCode: string
@@ -94,6 +100,50 @@ export class AgentStore {
   /** 结构化输出只使用已启用定义；与 JVM `findEnabled` 一致。 */
   async enabledDefinition(agentCode: string): Promise<AgentDefinitionRow | null> {
     return this.findDefinition(this.db.query.bind(this.db), agentCode, true)
+  }
+
+  /** 页面级助手提示词：复用 `platform_agent_definition`，agentCode 固定为 `page:<pageKey>`。 */
+  async pagePrompt(pageKey: string): Promise<AgentPagePromptRow | null> {
+    const row = await this.findDefinition(this.db.query.bind(this.db), pagePromptCode(pageKey), false)
+    if (row === null) return null
+    return { pageKey, prompt: row.instructions, modelCode: row.modelCode }
+  }
+
+  /** 保存页面级提示词；不存在时创建定义行，其他字段保持可编辑默认值。 */
+  async savePagePrompt(
+    pageKey: string,
+    prompt: string,
+    modelCode: string | undefined,
+    userId: number,
+  ): Promise<AgentPagePromptRow> {
+    return this.db.transaction(async (session) => {
+      const code = pagePromptCode(pageKey)
+      const current = await this.findDefinition(session.query.bind(session), code, false)
+      if (current === null) {
+        const b = this.bindings()
+        await session.query(
+          `INSERT INTO platform_agent_definition(`
+          + `id, agent_code, name, model_code, instructions, tool_codes, structured_output, `
+          + `status, version, create_time, update_time, creator, updater`
+          + `) VALUES (${b.add(legacyIdGenerator.next())}, ${b.add(code)}, ${b.add(`页面助手 · ${pageKey}`)}, `
+          + `${b.add(modelCode ?? '')}, ${b.add(prompt)}, ${this.jsonParam(b.add('[]'))}, `
+          + `${this.jsonParam(b.add(JSON.stringify(PAGE_PROMPT_OUTPUT)))}, 1, 1, CURRENT_TIMESTAMP, `
+          + `CURRENT_TIMESTAMP, ${b.add(userId)}, ${b.add(userId)})`,
+          b.values,
+        )
+      } else {
+        const b = this.bindings()
+        await session.query(
+          `UPDATE platform_agent_definition SET instructions = ${b.add(prompt)}, `
+          + `model_code = ${b.add(modelCode ?? current.modelCode)}, update_time = CURRENT_TIMESTAMP, `
+          + `updater = ${b.add(userId)} WHERE ${this.idEquals('id', current.id, b)}`,
+          b.values,
+        )
+      }
+      const saved = await this.findDefinition(session.query.bind(session), code, false)
+      if (saved === null) throw new Error('保存页面提示词后没有读回行')
+      return { pageKey, prompt: saved.instructions, modelCode: saved.modelCode }
+    })
   }
 
   /** 更新定义；agentCode / name / 状态不动，只改可编辑的三列。 */
@@ -174,6 +224,17 @@ export class AgentStore {
   private jsonParam(placeholder: string): string {
     return this.db.connection().dialect === 'postgres' ? `${placeholder}::jsonb` : placeholder
   }
+}
+
+const PAGE_PROMPT_OUTPUT: AgentStructuredOutput = {
+  name: 'page_prompt',
+  description: null,
+  schema: {},
+  strict: false,
+}
+
+function pagePromptCode(pageKey: string): string {
+  return `page:${pageKey}`
 }
 
 function definitionOf(row: Row): AgentDefinitionRow {

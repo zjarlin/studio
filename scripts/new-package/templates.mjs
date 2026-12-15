@@ -3,7 +3,7 @@
 // 为什么要有模板而不是继续复制粘贴：本仓此刻有 101 份 `package.json`、1205 条依赖声明
 // （204 个包名 / 232 种 `name@spec` 写法 / 709 条 `workspace:*`）。迁移前同一件事
 // （「我要 vue」）有 `^3.5.0` / `3.5.12` / `3.5.44` 三种写法同时存在，谁对谁错只能靠
-// 比对锁文件；现在版本收进根 catalog，模板继续只写 `catalog:`。模板把「最小可用功能」
+// 比对锁文件；现在版本收进根 catalogs，模板按用途写 `catalog:<组>`。模板把「最小可用功能」
 // 定成一组**确定的**字段，新包不再做选择。
 //
 // 「最小」的口径：**模板渲染出来的文件真的 import 了什么**，而不是「本仓最常见的几个」。
@@ -391,7 +391,7 @@ function config({ flags, types, include, exclude }) {
 }
 
 /**
- * 包清单。字段顺序固定（diff 可读），`catalog:` 指向根 `package.json` 的 catalog ——
+ * 包清单。字段顺序固定（diff 可读），`catalog:<组>` 指向根 `package.json` 的 `catalogs.<组>` ——
  * 版本只有一处真源，改版本是改一行 catalog，不是搜 101 个清单。
  */
 function manifest(kind, { name, description, title }) {
@@ -423,10 +423,10 @@ function manifest(kind, { name, description, title }) {
           ? 'vue-tsc --noEmit -p tsconfig.json'
           : 'tsc --noEmit -p tsconfig.json'
   }
-  // 内包一律 `workspace:*`，外部包一律 `catalog:` —— 这两条**不是风格**：
+  // 内包一律 `workspace:*`，外部包一律 `catalog:<组>` —— 这两条**不是风格**：
   //   * `scripts/feature-package-check/boundaries.mjs` 对 `@zjarlin/*` 的 peer 断言
-  //     `version === 'workspace:*'`，写 `catalog:` 直接判红（副本里实测过：78 条）。
-  //   * 外部包的版本只有 catalog 一处真源；写死 `^3.5.0` 正是迁移前多个包名
+  //     `version === 'workspace:*'`，写 `catalog:<组>` 直接判红（副本里实测过：78 条）。
+  //   * 外部包的版本只有 catalogs 一处真源；写死 `^3.5.0` 正是迁移前多个包名
   //     出现多种写法的成因（`vue` 曾同时有 `^3.5.0` 与 `3.5.44`）。
   // 「最小」= 模板文件**真的 import 了**的那些，一条不多。判据不是「常见」，是本文件的
   // import 表：`tests/index.test.mjs` 有一条用例扫渲染结果的 `import … from '<裸包名>'`，
@@ -444,8 +444,8 @@ function manifest(kind, { name, description, title }) {
   const peerDependencies = {}
   if (isUI) {
     Object.assign(peerDependencies, {
-      vue: 'catalog:',
-      'element-plus': 'catalog:',
+      vue: 'catalog:peer',
+      'element-plus': 'catalog:peer',
       // `shared/api.ts` 的 HTTP 适配器要这两个：`@zjarlin/http` 给 `HOST_REQUEST_CLIENT`，
       // `@zjarlin/cordis-ext` 给 `@Single` / `@inject`。放在 peer 而不是 dependencies：
       // 它们是**宿主**的运行时单例（同一个 token 只能有一份绑定），包自己装会造出第二份。
@@ -455,11 +455,12 @@ function manifest(kind, { name, description, title }) {
     })
   }
   // devDependencies 里同时也放 `vue` / `element-plus`：peer 只声明「宿主提供」，
-  // 而包内 `vue-tsc` 要真的把 `vue` 解析出来才能检查 SFC。这两条由 catalog 保证与 peer 同版。
-  const devDependencies = { typescript: 'catalog:' }
-  if (isUI) Object.assign(devDependencies, { 'vue-tsc': 'catalog:', vue: 'catalog:', 'element-plus': 'catalog:' })
+  // 而包内 `vue-tsc` 要真的把 `vue` 解析出来才能检查 SFC。精确版本取 frontend 目录，
+  // 宿主兼容范围仍由 peer 目录表达。
+  const devDependencies = { typescript: 'catalog:tooling' }
+  if (isUI) Object.assign(devDependencies, { 'vue-tsc': 'catalog:tooling', vue: 'catalog:frontend', 'element-plus': 'catalog:frontend' })
   // `@types/bun` 给 `node:` 与 `Bun` 全局（`types: ["bun"]` 指的就是它）。
-  if (isBackend) Object.assign(devDependencies, { '@types/bun': 'catalog:' })
+  if (isBackend) Object.assign(devDependencies, { '@types/bun': 'catalog:tooling' })
 
   const json = {
     name,

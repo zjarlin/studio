@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 // （那是给宿主看的门面）。布局插件是同一个包内的兄弟模块，所以直接引 registry.ts —— 从 index.ts
 // 取会变成 [MISSING_EXPORT]，而 tsc 看不出来（rollup 的静态导出校验比 TS 严格）。
 import { PageAgent } from '../components/page-agent/index.ts'
-import { createPageAgentRegistry, PAGE_AGENT_REGISTRY } from '../components/page-agent/registry.ts'
+import { createPageAgentRegistry, createPageAgentService, PAGE_AGENT_REGISTRY } from '../components/page-agent/registry.ts'
 import { LayoutHeaderAgentContribution, type LayoutPlugin } from '@zjarlin/layout'
 
 /**
@@ -35,8 +35,12 @@ const plugin: LayoutPlugin = {
   apply(ctx: Context) {
     // 注册表是页面里 `usePageAgent` 读的那个 token：绑进唯一容器，深层的页面才能注册工具
     // （不再要求「祖先组件恰好是壳」）。`providePageAgent()` 仍保留给无 Cordis 的夹具/探针。
-    ctx.di.bindInstance(PAGE_AGENT_REGISTRY, createPageAgentRegistry())
+    const registry = createPageAgentRegistry()
+    ctx.di.bindInstance(PAGE_AGENT_REGISTRY, registry)
     ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution())
+    // 二进制/跨进程插件拿不到宿主容器里的 token，走 Cordis 服务名 `std:page-agent`
+    // 注册同一份能力；`ctx.provide` 随本插件 Fiber 回收。
+    ctx.provide('std:page-agent', createPageAgentService(registry))
   }
 }
 
