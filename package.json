@@ -80,6 +80,7 @@
     "@vue/babel-plugin-jsx": "3.0.0",
     "@vueuse/core": "15.1.0",
     "@zjarlin/element-picker": "0.2.0",
+    "@zjarlin/plugin-sdk": "0.1.5",
     "@zxcvbn-ts/core": "4.3.0",
     "ag-grid-community": "36.3.0",
     "ag-grid-vue3": "36.3.0",
