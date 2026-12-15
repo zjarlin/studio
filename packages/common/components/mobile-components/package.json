@@ -1,0 +1,14 @@
+{
+  "name": "@zjarlin/mobile-components",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./okm-nav-bar": "./okm-nav-bar/index.vue",
+    "./okm-nav-bar2": "./okm-nav-bar2/index.vue"
+  },
+  "peerDependencies": {
+    "vue": "catalog:peer",
+    "vant": "catalog:peer"
+  }
+}
