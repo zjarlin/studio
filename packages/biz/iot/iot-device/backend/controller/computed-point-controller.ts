@@ -15,7 +15,7 @@
  * `assemblyOwnerText()` 取出并交给业务的归属校验——它已经把「缺失/重复」判在前面，
  * 与装配工作台报同一句中文。
  */
-import { ApiController, defineRouteApp, receiveJsonBody, type AnyElysia, type RouteApp } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { businessError, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -41,11 +41,11 @@ const TEST_DETAIL: LegacyRouteDetail = { summary: '试算计算点位', tags: [C
 @Single(ApiController)
 export class ComputedPointController extends ApiController {
   readonly routeKey = ROUTE_KEY
-  readonly routeApp: RouteApp<HttpContext>
+  readonly routeApp: AnyElysia
 
   constructor(@inject(ComputedPointService) private readonly points: ComputedPointService) {
     super()
-    this.routeApp = defineRouteApp<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
       .get('/page', ({ request, context }) => {
         const query = new URL(request.url).searchParams
         return this.points.list(assemblyOwnerText(request), visitTenantIdOf(context), {

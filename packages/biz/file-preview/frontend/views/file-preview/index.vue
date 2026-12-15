@@ -33,7 +33,6 @@ import {
   PREVIEW_FORMATS,
   detectRenderer,
   formatTable,
-  type OpenedFile,
   type PreviewHistoryEntry,
   type Renderer,
 } from '@zjarlin/file-preview-ui/shared'
