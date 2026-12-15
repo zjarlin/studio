@@ -23,14 +23,14 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   },
   "dependencies": {
     "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/platform-wire": "workspace:*",
-    "elysia": "catalog:"
+    "elysia": "catalog:backend"
   },
   "peerDependencies": {
     "@zjarlin/aspectt": "workspace:*"

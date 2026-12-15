@@ -23,8 +23,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   },
   "dependencies": {
     "@zjarlin/json-kit": "workspace:*"

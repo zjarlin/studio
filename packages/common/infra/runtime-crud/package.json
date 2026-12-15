@@ -38,7 +38,7 @@
     "vue-i18n": "catalog:peer",
     "vue-router": "catalog:peer",
     "@zjarlin/ui-ports": "workspace:*",
-    "zod": "catalog:"
+    "zod": "catalog:backend"
   },
   "peerDependenciesMeta": {
     "@zjarlin/navigation": {

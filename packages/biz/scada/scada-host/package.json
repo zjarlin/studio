@@ -30,7 +30,7 @@
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/scada-evaluator": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
-    "typescript": "catalog:",
+    "typescript": "catalog:tooling",
     "vue": "catalog:peer",
     "vue-i18n": "catalog:peer",
     "vue-router": "catalog:peer"

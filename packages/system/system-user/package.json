@@ -103,10 +103,10 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:",
-    "pg": "catalog:",
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling",
+    "pg": "catalog:backend",
     "@zjarlin/entity-model": "workspace:*",
-    "@deepseek-ai/cordis": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime"
   }
 }

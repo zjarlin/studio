@@ -46,11 +46,11 @@
     "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@types/bun": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@types/bun": "catalog:tooling",
     "@zjarlin/entity-model": "workspace:*",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   },
   "peerDependenciesMeta": {
     "@zjarlin/ui-foundation": {

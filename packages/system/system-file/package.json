@@ -38,14 +38,14 @@
     "@zjarlin/platform-wire": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*",
-    "zod": "catalog:"
+    "zod": "catalog:backend"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@types/bun": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@types/bun": "catalog:tooling",
     "@zjarlin/entity-model": "workspace:*",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   },
   "peerDependencies": {
     "@zjarlin/grm-db-core": "workspace:*",

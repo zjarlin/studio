@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
@@ -33,11 +33,11 @@
     "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@types/bun": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@types/bun": "catalog:tooling",
     "@zjarlin/entity-model": "workspace:*",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   },
   "peerDependencies": {
     "@zjarlin/flyway-ts": "workspace:*",

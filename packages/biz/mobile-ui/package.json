@@ -15,7 +15,7 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
-    "vant": "catalog:"
+    "vant": "catalog:frontend"
   },
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",

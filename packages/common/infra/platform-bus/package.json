@@ -22,11 +22,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "zod": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "zod": "catalog:backend"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   }
 }

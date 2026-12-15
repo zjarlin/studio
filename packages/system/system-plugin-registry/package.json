@@ -25,8 +25,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "fflate": "catalog:",
-    "zod": "catalog:",
+    "fflate": "catalog:backend",
+    "zod": "catalog:backend",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
@@ -37,8 +37,8 @@
     "@zjarlin/plugin-market": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   }
 }

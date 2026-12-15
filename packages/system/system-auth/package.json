@@ -41,8 +41,8 @@
     "@zjarlin/system-api": "workspace:*",
     "@zjarlin/system-sms-ui": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",
-    "jose": "catalog:",
-    "zod": "catalog:"
+    "jose": "catalog:backend",
+    "zod": "catalog:backend"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "catalog:peer",
@@ -57,10 +57,10 @@
     "vue": "catalog:peer"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
+    "@types/bun": "catalog:tooling",
     "@zjarlin/entity-model": "workspace:*",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   },
   "scripts": {
     "test": "bun test tests",

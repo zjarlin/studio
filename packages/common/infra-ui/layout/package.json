@@ -24,7 +24,7 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*"
   },

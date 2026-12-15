@@ -26,8 +26,8 @@
     "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
+    "@types/bun": "catalog:tooling",
     "@zjarlin/entity-model": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:tooling"
   }
 }

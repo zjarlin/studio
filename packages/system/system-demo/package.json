@@ -42,6 +42,6 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime"
   }
 }

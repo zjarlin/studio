@@ -27,7 +27,7 @@
     "test": "bun test tests"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   }
 }

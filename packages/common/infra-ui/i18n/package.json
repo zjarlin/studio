@@ -31,7 +31,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
     "@zjarlin/cordis-ext": "workspace:*"
   },
   "peerDependencies": {
@@ -44,8 +44,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:",
-    "vue-i18n": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling",
+    "vue-i18n": "catalog:frontend"
   }
 }

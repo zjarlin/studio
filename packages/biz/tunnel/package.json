@@ -30,13 +30,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@elysiajs/eden": "catalog:",
+    "@elysiajs/eden": "catalog:backend",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/system-dbx-ui": "workspace:*",
-    "zod": "catalog:"
+    "zod": "catalog:backend"
   },
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
@@ -63,9 +63,9 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@types/bun": "catalog:",
-    "elysia": "catalog:",
-    "typescript": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@types/bun": "catalog:tooling",
+    "elysia": "catalog:backend",
+    "typescript": "catalog:tooling"
   }
 }

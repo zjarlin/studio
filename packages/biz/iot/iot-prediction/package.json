@@ -18,8 +18,8 @@
     "@zjarlin/system-api": "workspace:*"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   },
   "license": "Apache-2.0",
   "files": [

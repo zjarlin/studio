@@ -29,9 +29,9 @@
     "@zjarlin/scada-host": "workspace:*",
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/scada-resource": "workspace:*",
-    "three": "catalog:",
+    "three": "catalog:frontend",
     "vue": "catalog:peer",
     "vue-i18n": "catalog:peer",
-    "leafer-ui": "catalog:"
+    "leafer-ui": "catalog:frontend"
   }
 }

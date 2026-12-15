@@ -30,8 +30,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@ts-grm/core": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@ts-grm/core": "catalog:backend",
     "@zjarlin/date-kit": "workspace:*",
     "@zjarlin/entity-model": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
@@ -92,8 +92,8 @@
     }
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   }
 }

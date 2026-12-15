@@ -65,9 +65,9 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@types/bun": "catalog:",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@types/bun": "catalog:tooling",
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   }
 }

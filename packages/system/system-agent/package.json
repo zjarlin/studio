@@ -39,8 +39,8 @@
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "ajv": "catalog:",
-    "deep-chat": "catalog:",
+    "ajv": "catalog:backend",
+    "deep-chat": "catalog:frontend",
     "element-plus": "catalog:peer",
     "markdown-it": "catalog:peer",
     "vue": "catalog:peer"

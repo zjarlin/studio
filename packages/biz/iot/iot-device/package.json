@@ -39,9 +39,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   },
   "peerDependencies": {
     "@element-plus/icons-vue": "catalog:peer",
@@ -72,8 +72,8 @@
     "vue-router": "catalog:peer"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@ts-grm/core": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@ts-grm/core": "catalog:backend",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/device-client-ts": "workspace:*",
@@ -94,9 +94,9 @@
     "@zjarlin/system-contract-crud": "workspace:*",
     "@zjarlin/system-file-ui": "workspace:*",
     "@zjarlin/tree-kit": "workspace:*",
-    "ajv": "catalog:",
+    "ajv": "catalog:backend",
     "ajv-formats": "3.0.1",
-    "zod": "catalog:"
+    "zod": "catalog:backend"
   },
   "peerDependenciesMeta": {
     "@element-plus/icons-vue": {

@@ -36,7 +36,7 @@
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
-    "leafer-ui": "catalog:",
+    "leafer-ui": "catalog:frontend",
     "vue": "catalog:peer",
     "vue-i18n": "catalog:peer",
     "vue-router": "catalog:peer"

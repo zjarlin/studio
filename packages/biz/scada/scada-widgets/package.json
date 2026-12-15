@@ -28,7 +28,7 @@
     "@zjarlin/ui-ports": "workspace:*",
     "echarts": "catalog:peer",
     "element-plus": "catalog:peer",
-    "leafer-ui": "catalog:",
+    "leafer-ui": "catalog:frontend",
     "vue": "catalog:peer",
     "@zjarlin/cordis-ext": "workspace:*"
   }

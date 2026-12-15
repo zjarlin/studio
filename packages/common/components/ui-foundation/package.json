@@ -75,11 +75,11 @@
     }
   },
   "devDependencies": {
-    "dayjs": "catalog:",
-    "element-plus": "catalog:",
-    "typescript": "catalog:",
-    "vue": "catalog:",
-    "vue-types": "catalog:"
+    "dayjs": "catalog:frontend",
+    "element-plus": "catalog:frontend",
+    "typescript": "catalog:tooling",
+    "vue": "catalog:frontend",
+    "vue-types": "catalog:frontend"
   },
   "scripts": {
     "test": "node --test 'tests/**/*.test.mjs'",

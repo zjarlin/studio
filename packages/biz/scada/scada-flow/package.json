@@ -24,7 +24,7 @@
     "@zjarlin/scada-kernel": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "element-plus": "catalog:peer",
-    "leafer-ui": "catalog:",
+    "leafer-ui": "catalog:frontend",
     "vue": "catalog:peer"
   }
 }

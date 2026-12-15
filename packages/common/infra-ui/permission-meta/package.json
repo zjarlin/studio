@@ -78,12 +78,12 @@
     "demo:build": "bun run --cwd examples build"
   },
   "devDependencies": {
-    "@types/node": "catalog:",
-    "jsdom": "catalog:",
-    "typescript": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:",
-    "vue": "catalog:"
+    "@types/node": "catalog:tooling",
+    "jsdom": "catalog:tooling",
+    "typescript": "catalog:tooling",
+    "vite": "catalog:tooling",
+    "vitest": "catalog:tooling",
+    "vue": "catalog:frontend"
   },
   "typesVersions": {
     "*": {

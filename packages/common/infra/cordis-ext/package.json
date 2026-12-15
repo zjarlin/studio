@@ -33,14 +33,14 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
-    "@inversifyjs/binding-decorators": "catalog:",
-    "inversify": "catalog:",
-    "reflect-metadata": "catalog:"
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@inversifyjs/binding-decorators": "catalog:backend",
+    "inversify": "catalog:backend",
+    "reflect-metadata": "catalog:backend"
   },
   "devDependencies": {
-    "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
   },
   "peerDependencies": {
     "vue": "catalog:peer"

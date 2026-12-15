@@ -35,16 +35,16 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "better-sqlite3": "catalog:"
+    "better-sqlite3": "catalog:backend"
   },
   "peerDependencies": {
     "pg": "catalog:peer"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "catalog:",
-    "@types/bun": "catalog:",
-    "@types/pg": "catalog:",
-    "pg": "catalog:",
-    "typescript": "catalog:"
+    "@types/better-sqlite3": "catalog:tooling",
+    "@types/bun": "catalog:tooling",
+    "@types/pg": "catalog:tooling",
+    "pg": "catalog:backend",
+    "typescript": "catalog:tooling"
   }
 }

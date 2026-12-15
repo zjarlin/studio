@@ -48,11 +48,11 @@
     "!**/tsconfig.json"
   ],
   "dependencies": {
-    "@deepseek-ai/cordis": "catalog:",
+    "@deepseek-ai/cordis": "catalog:runtime",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/flyway-ts": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
-    "zod": "catalog:"
+    "zod": "catalog:backend"
   },
   "peerDependencies": {
     "@zjarlin/entity-model": "workspace:*",

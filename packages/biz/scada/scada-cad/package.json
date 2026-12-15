@@ -19,6 +19,6 @@
   "peerDependencies": {
     "@mlightcad/libredwg-web": "catalog:peer",
     "@zjarlin/scada-kernel": "workspace:*",
-    "dxf-parser": "catalog:"
+    "dxf-parser": "catalog:frontend"
   }
 }
