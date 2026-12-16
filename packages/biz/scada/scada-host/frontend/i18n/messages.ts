@@ -375,7 +375,7 @@ export const messages = {
     '当前工具有未保存的修改，请先保存画面或部署流程。继续操作将丢失未保存的修改。',
   'scada.continue': '继续',
   'scada.nameRequired': '请输入名称',
-  'scada.loadingWorkspace': '正在加载租户',
+  'scada.loadingWorkspace': '正在加载',
   'scada.ready': '已连接',
   'scada.noViews': '暂无画面',
   'scada.noViewsHint': '暂无画面，点击「新建画面」创建',
