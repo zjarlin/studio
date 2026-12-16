@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { defineManifest } from './index.js'
 import { createHash } from 'node:crypto'
+import { unlink } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 
 async function deploy() {
@@ -30,6 +31,7 @@ async function deploy() {
     headers.set('x-artifact-sha256', sha256)
     const receipt = await (await post('upload',bytes)).json()
     if (receipt.sha256 !== sha256 || receipt.id !== id || receipt.version !== version) throw Error('底座入库回执不匹配')
+    await unlink(`${id}-${version}.stdplug`)
     console.log(JSON.stringify({target:url.origin,id,version,sha256}))
   } finally {
     await post('logout','').catch(()=>{})

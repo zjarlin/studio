@@ -55,7 +55,7 @@ export default definePlugin({
 
 在仓库根目录执行 `bun make`，生成 `<id>-<version>.stdplug`，然后运行 `bun run deploy`。Bun 1.4.5 将 `bun deploy` 保留为内置命令。修改已发布内容必须同时递增 package.json 和 manifest.json 的版本；本地允许重新制作，底座拒绝同版本不同摘要。
 
-在不提交的 .env 配置 STD_STUDIO_URL 和 STD_STUDIO_PASSWORD，或用环境变量注入。推荐 HTTPS，HTTP 只用于可信内网。SDK 用管理员会话向目标底座上传已经制作的文件并核对回执，不直接连接现场数据库。首次入库后在市场点击安装；已安装版本自动升级。离线交付同一份文件，强依赖的包也要随附。
+在不提交的 .env 配置 STD_STUDIO_URL 和 STD_STUDIO_PASSWORD，或用环境变量注入。推荐 HTTPS，HTTP 只用于可信内网。SDK 用管理员会话向目标底座上传已经制作的文件并核对回执，回执确认入库后删除本地 `.stdplug`，失败时保留；不直接连接现场数据库。首次入库后在市场点击安装；已安装版本自动升级。离线交付同一份文件，强依赖的包也要随附。
 
 独立开发使用 STD_DEV_DATABASE_URL，支持 sqlite:.local/dev.sqlite（默认）或 postgresql://user:password@host:5432/dev。请使用隔离开发库。生产使用底座注入的 std:db，不读取开发库配置。私有 tgm-ext 运行包仅供开发宿主使用，不装入插件制品。
 
