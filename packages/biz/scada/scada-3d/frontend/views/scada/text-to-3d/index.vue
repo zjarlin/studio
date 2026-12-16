@@ -22,13 +22,9 @@ onMounted(async () => {
 <template>
   <section
     v-meta="{ parentName: '组态', name: '文字生成 3D' }"
-    class="text-to-3d-page"
+    class="text-to-3d-page flex flex-col gap-3"
   >
     <el-alert v-if="error" :title="error" type="error" />
     <IndustrialWorkbench :assets="assets" />
   </section>
 </template>
-
-<style scoped>
-.text-to-3d-page { display: flex; flex-direction: column; gap: 12px; }
-</style>

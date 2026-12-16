@@ -1,6 +1,6 @@
 <template>
-    <div v-if="config" class="events-panel">
-        <div class="heading"><strong>事件绑定</strong><el-select placeholder="添加模型事件" @change="addEvent"><el-option
+    <div v-if="config" class="events-panel grid gap-4 min-w-0">
+        <div class="heading flex items-center justify-between gap-3 flex-wrap"><strong>事件绑定</strong><el-select class="w-[330px] max-w-full" placeholder="添加模型事件" @change="addEvent"><el-option
                     v-for="e in availableEvents" :key="e.key" :value="e.key"
                     :label="`${e.title} (${e.key})`" /></el-select></div>
         <el-collapse>
@@ -20,9 +20,9 @@
                         <el-form-item label="事件源地址"><el-input v-model="event.subscription.address"
                                 placeholder="i=2253" /></el-form-item>
                         <el-form-item v-if="isOpcUaEvent(event)" label="事件类型">
-                            <div class="type-picker">
+                            <div class="type-picker flex w-full gap-2">
                                 <el-select v-model="event.subscription.eventTypes" multiple allow-create filterable
-                                    default-first-option placeholder="EventType NodeId，留空接收全部"><el-option
+                                    class="flex-1 min-w-0" default-first-option placeholder="EventType NodeId，留空接收全部"><el-option
                                         v-for="type in event.subscription.eventTypes ?? []" :key="type" :value="type"
                                         :label="type" /></el-select>
                                 <el-button :loading="browserLoading" @click="openTypeBrowser(event)">浏览</el-button>
@@ -52,12 +52,12 @@
             </el-collapse-item>
         </el-collapse>
         <el-dialog v-model="browserOpen" title="浏览 OPC UA 事件类型" width="520px">
-            <div v-if="browserLoading" class="browser-state">正在读取设备类型树…</div>
+            <div v-if="browserLoading" class="browser-state min-h-40 text-muted">正在读取设备类型树…</div>
             <el-alert v-else-if="browserError" type="error" :closable="false" :title="browserError" />
             <template v-else>
                 <el-alert v-if="browserTruncated" type="warning" :closable="false"
                     title="类型树达到浏览上限，列表可能不完整" />
-                <el-tree ref="browserTree" class="browser-tree" :data="browserTreeData" node-key="nodeId"
+                <el-tree ref="browserTree" class="browser-tree max-h-[420px] overflow-auto border border-solid border-line-lighter p-2" :data="browserTreeData" node-key="nodeId"
                     :props="{ label: 'displayName', children: 'children' }" show-checkbox check-strictly
                     default-expand-all />
             </template>
@@ -168,47 +168,3 @@ function setEventMode(event: EventBinding, mode: unknown) {
         mode === 'condition' ? { propertyKey: '', operator: 'EQUAL', value: true } : undefined
 }
 </script>
-<style scoped>
-.events-panel {
-    display: grid;
-    gap: 16px;
-    min-width: 0;
-}
-
-.type-picker {
-    display: flex;
-    width: 100%;
-    gap: 8px;
-}
-
-.type-picker .el-select {
-    flex: 1;
-    min-width: 0;
-}
-
-.browser-state {
-    min-height: 160px;
-    color: var(--el-text-color-secondary);
-}
-
-.browser-tree {
-    max-height: 420px;
-    overflow: auto;
-    border: 1px solid var(--el-border-color-lighter);
-    padding: 8px;
-}
-
-.heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.heading .el-select {
-    width: 330px;
-    max-width: 100%;
-}
-
-</style>
