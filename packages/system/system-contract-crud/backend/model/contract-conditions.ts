@@ -102,9 +102,9 @@ export function filtersOf(
   tenantId: string | null,
 ): readonly TableFilter[] {
   tenantId = canonicalTenantId(tenantId)
-  const simple: QueryFilterSpec[] = []
-  const directFilters: { field: QueryField; property: string }[] = []
-  const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
+  const simpleFilters: TableFilter[] = []
+  const directFilters: TableFilter[] = []
+  const rangeFilters: TableFilter[] = []
   const nestedFilters: TableFilter[] = []
   for (const field of spec.queryFields) {
     // 操作符白名单先于任何字段路径：嵌套 `device.*` 若声明了新操作符，也必须
@@ -118,45 +118,31 @@ export function filtersOf(
     const target = desiredPropertyOf(spec, field.propertyName)
     if (target === null) continue
     if (isDirectOperator(field.operator)) {
-      directFilters.push({ field, property: target })
+      // 值转换必须按契约声明序立即发生：两个非法参数同时在时，先报靠前的那个。
+      directFilters.push(...directFiltersOf(field, target, conditions))
       continue
     }
     if (field.operator === 'BETWEEN' || field.operator === 'TIME_RANGE') {
       const [start, end] = rangeValuesOf(field, conditions)
-      ranges.push({ field, start, end })
+      if (start !== null) rangeFilters.push({ kind: 'gte', property: target, value: start })
+      if (end !== null) rangeFilters.push({ kind: 'lte', property: target, value: end })
       continue
     }
     // 冻结 JVM 对关联编号按目标实体的 id 强转，错误文案也取该属性名。
     const property = spec.properties.find(item => item.name === target)
-    simple.push({
+    const specFilter: QueryFilterSpec = {
       parameter: field.parameterName,
       property: target,
       kind: kindOf(field),
       errorName: property?.referenceProperty && property.referenceTarget ? 'id' : target,
-    })
-  }
-  // 嵌套路径的条件**排在前面**：契约里 `device.*` 两条声明在最末，但 JVM 的
-  // `where(...)` 链是按「先简单后嵌套」拼的 —— 顺序不影响结果，只影响 SQL 可读性
-  // 与「同一份期望 SQL 能不能逐字对照」，所以照 JVM 那个次序。
-  //
-  // `like` 这一支要**换形状**（`contains` → `containsRaw`），理由见
-  // {@link unescapedLike}。
-  const filters: TableFilter[] = [
-    ...nestedFilters,
-    ...tableFiltersOf(parameterFilters(conditions, simple)).map(unescapedLike),
-  ]
-  for (const direct of directFilters) {
-    filters.push(...directFiltersOf(direct.field, direct.property, conditions))
-  }
-  for (const range of ranges) {
-    const property = desiredPropertyOf(spec, range.field.propertyName)
-    if (property === null) continue
-    for (const [value, kind] of [[range.start, 'gte'], [range.end, 'lte']] as const) {
-      if (value === null) continue
-      filters.push({ kind, property, value })
     }
+    // `like` 这一支要**换形状**（`contains` → `containsRaw`），理由见
+    // {@link unescapedLike}。
+    simpleFilters.push(...tableFiltersOf(parameterFilters(conditions, [specFilter])).map(unescapedLike))
   }
-  return filters
+  // 输出顺序与 JVM `where(...)` 链一致：嵌套、等值、独立判据、区间。
+  // 校验顺序不跟着输出顺序走 —— 上面循环里每个字段按声明序立即转换。
+  return [...nestedFilters, ...simpleFilters, ...directFilters, ...rangeFilters]
 }
 
 /**
