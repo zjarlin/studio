@@ -874,7 +874,7 @@ const stepItems = computed(() => [
     gap: 8px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767.9px) {
     .cad-wizard-row {
         grid-template-columns: 80px minmax(0, 1fr) 150px;
     }
