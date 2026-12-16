@@ -8,10 +8,15 @@
  * 生命周期由调用方管理：主进程的 `HostRuleSchedulerCompiletimePlugin`，以及独立采集
  * 进程的 `createRuleRuntime()`。这里只暴露 `start()` / `dispose()`，不自己读环境变量；
  * 跨进程互斥始终交给 `Db.tryLock`，同一条规则不会被两个进程同时执行。
+ *
+ * 同一把锁内还会扫描 ACTIVE 告警，按租户触发已到期的重复通知，避免规则复判与通知
+ * 重复提醒各自持锁、互相穿插。
  */
 import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
+import { AlarmRepository } from './alarm-repository.ts'
+import { NotificationDispatcher } from './notification-dispatcher.ts'
 import { RULE_SCAN_LIMIT, RuleEngineService } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
 
@@ -44,6 +49,8 @@ export class RuleScheduler {
     @inject(GRM_DB) private readonly db: Db,
     @inject(RuleStore) private readonly store: RuleStore,
     @inject(RuleEngineService) private readonly engine: RuleEngineService,
+    @inject(NotificationDispatcher) private readonly notifications?: NotificationDispatcher,
+    @inject(AlarmRepository) private readonly alarms?: AlarmRepository,
   ) {}
 
   start(
@@ -69,9 +76,21 @@ export class RuleScheduler {
       clearInterval(this.timer)
       this.timer = undefined
     }
-    this.onError = undefined
     const current = this.current
-    return current === undefined ? Promise.resolve() : current.then(() => undefined)
+    if (current === undefined) {
+      this.onError = undefined
+      return Promise.resolve()
+    }
+    // 当前 Promise 只表示在途轮次是否结束。无论该轮成功还是失败，清理都必须
+    // 继续；失败结果仍由直接调用 tick() 的 caller 或后台 onError 负责观察。
+    return current.then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      // 定时器已停止后，只让本轮收尾继续使用错误回调；本轮内的规则失败不应
+      // 因为 dispose 先到而被静默丢弃。
+      if (this.current === undefined) this.onError = undefined
+    })
   }
 
   /**
@@ -148,6 +167,26 @@ export class RuleScheduler {
             failed += 1
             this.onError?.(error, versionId)
           }
+        }
+      }
+      if (this.notifications !== undefined && this.alarms !== undefined) {
+        try {
+          const repeatTenants = await this.alarms.repeatTenants()
+          for (const tenantId of repeatTenants) {
+            try {
+              await this.notifications.dispatchDueRepeats(
+                tenantId,
+                100,
+                (error, eventId) => this.onError?.(error, `notification-repeat:${eventId}`),
+              )
+            } catch (error) {
+              // 单租户失败不能回滚已经完成的规则复判，但必须留下诊断，下一轮继续。
+              this.onError?.(error, 'notification-repeat')
+            }
+          }
+        } catch (error) {
+          // 关闭竞态时租户枚举可能撞到已释放连接；旁路任务失败不能覆盖本轮复判结论。
+          this.onError?.(error, 'notification-repeat')
         }
       }
       return { scanned, executed, failed }

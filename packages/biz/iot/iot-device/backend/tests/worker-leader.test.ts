@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
@@ -8,6 +8,8 @@ import { PLC_PROBE } from '@zjarlin/iot-driver-ui/backend'
 import '@zjarlin/system-file-ui/backend'
 import { OPERATION_EXECUTOR } from '../service/operation-execution-service.ts'
 import { DEVICE_PREVIEW } from '../service/telemetry-query-service.ts'
+import { CollectionWorker } from '../runtime/collection-worker.ts'
+import { PUSH_INGESTION_LOCK_KEY } from '../runtime/push-ingestion-runtime.ts'
 import { attachWorker, COLLECTION_LOCK_KEY, startWorker } from '../worker.ts'
 
 /**
@@ -80,6 +82,31 @@ CREATE TABLE iot_aggregate_latest (
   source_time TIMESTAMP,
   error TEXT
 );
+    CREATE TABLE iot_rule_telemetry_dispatch (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_node_id INTEGER NOT NULL,
+      device_id INTEGER,
+      tenant_id INTEGER,
+      identifiers TEXT NOT NULL,
+      samples TEXT,
+      at_millis INTEGER NOT NULL,
+      claim_token TEXT,
+      lease_until INTEGER,
+      dispatched_at INTEGER,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    );
+    CREATE TABLE iot_rule_telemetry_dispatch_consume (
+      dispatch_id INTEGER NOT NULL,
+      rule_version_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      device_node_id INTEGER,
+      state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+      claim_token TEXT,
+      lease_until INTEGER,
+      consumed_at INTEGER,
+      updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      PRIMARY KEY (dispatch_id, rule_version_id)
+    );
 CREATE TABLE iot_aggregate_telemetry (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sampled_at TIMESTAMP NOT NULL,
@@ -184,6 +211,37 @@ test('内嵌 worker 随容器子作用域启停：绑定试读和试连，卸载
     await root.fiber.dispose()
     await dispose()
   }
+})
+
+describe('startWorker 启动失败清理', () => {
+  test('推送接入选主失败时停止已启动采集并释放采集锁', async () => {
+    const opened = await openDb()
+    const failingPush = new Proxy(opened.db, {
+      get(target, property, receiver) {
+        if (property === 'tryLock') {
+          return async <T>(key: string, block: () => Promise<T>): Promise<T | null> => {
+            if (key === PUSH_INGESTION_LOCK_KEY) throw new Error('push lock failed')
+            return await target.tryLock(key, block)
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const dispose = spyOn(CollectionWorker.prototype, 'dispose')
+    try {
+      await expect(startWorker(failingPush, {
+        logger: QUIET,
+        retentionSweepIntervalMillis: null,
+      })).rejects.toThrow('push lock failed')
+      expect(dispose).toHaveBeenCalledTimes(1)
+      // catch 分支先停采集再关运行时，返回时采集锁必须已经释放。
+      expect(await opened.db.tryLock(COLLECTION_LOCK_KEY, async () => true)).toBe(true)
+    } finally {
+      dispose.mockRestore()
+      await opened.dispose()
+    }
+  })
 })
 
 describe('采集选主的接线（sql.js 同库两条连接 = 同进程两个实例）', () => {

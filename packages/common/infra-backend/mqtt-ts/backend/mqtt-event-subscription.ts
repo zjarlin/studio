@@ -14,7 +14,10 @@ import type {
   DeviceFrame,
   DeviceFrameSource,
 } from '@zjarlin/device-client-ts/shared'
-import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
+import {
+  DeviceEventConfigurationError,
+  type DeviceEventSubscriptionHandle,
+} from '@zjarlin/device-client-ts/shared/contract'
 import { mqttEventDataOf, mqttEventSelectionOf, retainedFrameOf } from '../shared/event-data.ts'
 import type { DeviceFrameStream } from '../shared/message-inbox.ts'
 
@@ -53,7 +56,15 @@ export async function subscribeMqttEvents(
   onEvent: (event: DeviceEvent) => void | Promise<void>,
   options: MqttEventSubscriptionOptions = {},
 ): Promise<DeviceEventSubscriptionHandle> {
-  const selection = mqttEventSelectionOf(subscription.address, subscription.fields)
+  if ((subscription.eventTypes?.length ?? 0) > 0) {
+    throw new DeviceEventConfigurationError('MQTT 事件订阅不支持事件类型筛选')
+  }
+  let selection: ReturnType<typeof mqttEventSelectionOf>
+  try {
+    selection = mqttEventSelectionOf(subscription.address, subscription.fields)
+  } catch (error) {
+    throw new DeviceEventConfigurationError(`MQTT 事件订阅配置无效：${errorMessage(error)}`, { cause: error })
+  }
   const onDiscard = options.onDiscard ?? subscription.onDiscard
   const controller = new AbortController()
   const external = options.signal

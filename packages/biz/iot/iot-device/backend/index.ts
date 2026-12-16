@@ -150,6 +150,8 @@ export { DEVICE_PREVIEW } from './service/telemetry-query-service.ts'
 export type { PropertyStatistics, BucketStatistics, DevicePreview } from './service/telemetry-query-service.ts'
 export { OperationExecutionService, OPERATION_EXECUTION_SERVICE, OPERATION_EXECUTOR } from './service/operation-execution-service.ts'
 export type { OperationKind, OperationDbConnection, OperationExecutor } from './service/operation-execution-service.ts'
+export { EventTypeBrowseService, EVENT_TYPE_BROWSER } from './service/event-type-browse-service.ts'
+export type { EventTypeBrowser } from './service/event-type-browse-service.ts'
 export { ThingDescriptionService } from './service/thing-description-service.ts'
 export {
   asOpcUaCertificateStore,

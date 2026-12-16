@@ -27,7 +27,10 @@ import { randomUUID } from 'node:crypto'
 import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
-import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
+import {
+  isDeviceEventConfigurationError,
+  type DeviceEventSubscriptionHandle,
+} from '@zjarlin/device-client-ts/shared/contract'
 import { readingToSample } from './sample-conversion.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { sampleOf } from './sample-conversion.ts'
@@ -53,6 +56,8 @@ export interface CollectionWorkerOptions {
    * 行为与实现计算点之前逐字一致。
    */
   readonly computed?: ComputedPointService | undefined
+  /** 可注入的等待实现，供运行时测试用可控时钟验证退避。 */
+  readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
 }
 
 interface RunningTask {
@@ -112,6 +117,14 @@ const EVENT_QUEUE_LIMIT = 1_000
 
 export class CollectionWorker {
   private readonly tasks = new Map<string, RunningTask>()
+  /**
+   * 已自行结束、等待下一次 tick 统一关闭连接的任务。
+   *
+   * 任务失败时 `.finally()` 会把自己从 `tasks` 删除；若同时直接关闭连接，可能
+   * 与 tick 正要为该设备启动的新任务竞争。先暂存到退休集合，由下一轮串行清理，
+   * 正常停机时 `dispose()` 也把它们纳入快照。
+   */
+  private readonly retired = new Set<RunningTask>()
   private ticking = false
   /** 停机状态收口失败只告警一次，避免每轮 tick 都刷同一条错误。 */
   private offlineReconcileFailed = false
@@ -147,6 +160,8 @@ export class CollectionWorker {
       }
       const active = await this.store.active()
       const wanted = new Map(active.map((item) => [item.nodeId, item.revision]))
+      const retired = [...this.retired]
+      for (const task of retired) this.retired.delete(task)
       const stopped: RunningTask[] = []
       for (const [nodeId, task] of [...this.tasks]) {
         if (wanted.get(nodeId) !== task.revision) {
@@ -156,7 +171,11 @@ export class CollectionWorker {
           stopped.push(task)
         }
       }
-      await this.closeUnused(stopped)
+      const closing = [...retired, ...stopped]
+      const failed = await this.closeUnused(closing)
+      for (const task of closing) {
+        if (connectionIdsOf(task.view).some((id) => failed.has(id))) this.retired.add(task)
+      }
       for (const item of active) {
         if (!this.tasks.has(item.nodeId)) this.start(item)
       }
@@ -167,11 +186,17 @@ export class CollectionWorker {
 
   /** 停止全部任务并关闭连接；worker 退出时调用。 */
   async dispose(): Promise<void> {
-    const tasks = [...this.tasks.values()]
+    // 自行结束的任务已经从活动表退休，但仍持有需要关闭的协议会话；停机快照
+    // 必须把两处合并，否则这些会话会活过整个 worker 生命周期。
+    const tasks = new Set([...this.tasks.values(), ...this.retired])
+    for (const task of tasks) this.retired.delete(task)
     for (const task of tasks) task.controller.abort()
-    await Promise.all(tasks.map((task) => task.done))
+    await Promise.all([...tasks].map((task) => task.done))
     this.tasks.clear()
-    await this.closeUnused(tasks)
+    const failed = await this.closeUnused([...tasks])
+    for (const task of tasks) {
+      if (connectionIdsOf(task.view).some((id) => failed.has(id))) this.retired.add(task)
+    }
   }
 
   /**
@@ -181,7 +206,7 @@ export class CollectionWorker {
    * 必须跳过，否则改版一台设备会把另一台设备的会话掐掉。关闭异常只记警告，
    * 不能让清理失败卡住 worker 主循环。
    */
-  private async closeUnused(stopped: readonly RunningTask[]): Promise<void> {
+  private async closeUnused(stopped: readonly RunningTask[]): Promise<ReadonlySet<string>> {
     const inUse = new Set<string>()
     for (const task of this.tasks.values()) {
       for (const id of connectionIdsOf(task.view)) inUse.add(id)
@@ -192,16 +217,24 @@ export class CollectionWorker {
         if (!inUse.has(id)) stale.add(id)
       }
     }
+    const failed = new Set<string>()
     await Promise.all(
       [...stale].map(async (id) => {
-        await this.devices.close(id).catch((error) => {
+        try {
+          await this.devices.close(id)
+        } catch (error) {
+          failed.add(id)
           console.warn(`[iot-worker] 关闭设备会话 ${id} 失败：${errorMessage(error)}`)
-        })
-        await this.plc.close(id).catch((error) => {
+        }
+        try {
+          await this.plc.close(id)
+        } catch (error) {
+          failed.add(id)
           console.warn(`[iot-worker] 关闭 PLC 会话 ${id} 失败：${errorMessage(error)}`)
-        })
+        }
       }),
     )
+    return failed
   }
 
   private start(active: ActiveAssembly): void {
@@ -215,7 +248,10 @@ export class CollectionWorker {
         // 先落盘压缩缓冲残留的尾部样本，再移除任务；任务被取消也要走这一步，
         // 否则设备离线前的最后一段历史跟着任务一起丢。
         await this.flushHistory(task)
-        if (this.tasks.get(active.nodeId)?.controller === controller) this.tasks.delete(active.nodeId)
+        if (this.tasks.get(active.nodeId)?.controller === controller) {
+          this.tasks.delete(active.nodeId)
+          this.retired.add(task)
+        }
       })
     this.tasks.set(active.nodeId, task)
   }
@@ -326,12 +362,12 @@ export class CollectionWorker {
   }
 
   /**
-   * 为每条事件建立任务：订阅型按「连接 + 事件源 + 字段」合并，条件型按周期读点位。
+   * 为每条事件建立任务：订阅型按「连接 + 事件源 + 字段 + 类型」合并，条件型按周期读点位。
    *
    * 同一台设备常把同一 OPC UA 事件源拆成多个语义事件（例如报警与维修通知）。
    * 每条绑定各建一个 EventNotifier 监控项时，协议层会向服务端申请多个发布队列，
    * 事件密集时先打满服务端默认队列，再让客户端内存增长。这里只合并身份完全相同的
-   * 声明，字段集合与顺序不同仍分别订阅，避免改变回调数据形状。
+   * 声明，字段集合、顺序或事件类型不同仍分别订阅，避免改变回调数据形状与筛选范围。
    */
   private eventTasks(
     view: AssemblyView,
@@ -390,10 +426,12 @@ export class CollectionWorker {
     let nextReadAt = Date.now()
 
     while (!signal.aborted) {
-      await delay(Math.max(0, nextReadAt - Date.now()), signal)
+      await this.wait(Math.max(0, nextReadAt - Date.now()), signal)
       if (signal.aborted) return
       try {
-        const read = await this.readPoints(connection, [point])
+        const pendingRead = this.readPoints(connection, [point])
+        const read = await waitOrAbort(pendingRead, signal)
+        if (read === undefined || signal.aborted) return
         const sample = read.samples[0]
         // 读取失败时 `readPoints()` 已经给出失败样本；不能先比较再检查错误，
         // 否则混入的旧值可能让边沿状态提前翻转，恢复后凭一次满足误触发。
@@ -457,11 +495,16 @@ export class CollectionWorker {
     }
   }
 
-  /** 条件读取失败后的退避，至少一个观察周期，最长一分钟。 */
+  /** 本采集器的可中断等待；默认走真实计时器，测试可以替换它。 */
+  private async wait(millis: number, signal: AbortSignal): Promise<void> {
+    await (this.options.delay ?? delay)(millis, signal)
+  }
+
+  /** 条件读取失败后的退避：指数部分最长一分钟，整体不小于一个观察周期。 */
   private conditionBackoff(intervalMillis: number, failures: number): number {
-    return Math.min(
-      MAX_BACKOFF_MS,
-      Math.max(Math.max(1, intervalMillis), 1_000 * (1 << Math.min(failures, 6))),
+    return Math.max(
+      Math.max(1, intervalMillis),
+      Math.min(MAX_BACKOFF_MS, 1_000 * (1 << Math.min(failures, 6))),
     )
   }
 
@@ -536,6 +579,7 @@ export class CollectionWorker {
         handle = await this.devices.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
+          ...(subscription.eventTypes === undefined ? {} : { eventTypes: subscription.eventTypes }),
           onDiscard: (reason) => {
             // 取消后的迟到诊断不再属于当前装配，也不再写日志。
             if (!live || signal.aborted || reportedDiscards.has(reason)) return
@@ -609,16 +653,21 @@ export class CollectionWorker {
           const outcome = await Promise.race([
             handle.closed.then(() => 'closed' as const),
             expiredSignal.then(() => 'expired' as const),
-            delay(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
+            this.wait(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
           ])
           if (outcome === 'closed' || outcome === 'expired') expired = true
           else if (!this.devices.isConnected(connection)) break
         }
       } catch (error) {
         if (signal.aborted) return
+        const permanent = isDeviceEventConfigurationError(error)
         console.warn(
-          `[iot-worker] 订阅事件 ${eventKeys} 失败（连接 ${connectionName}）：${errorMessage(error)}`,
+          `[iot-worker] 订阅事件 ${eventKeys} 失败（连接 ${connectionName}）：${errorMessage(error)}`
+          + (permanent ? '；这是永久配置错误，绑定已停止，等待装配改版' : ''),
         )
+        // NodeId 不存在、EventNotifier 不可读、过滤子句被拒等错误重试不会自愈。
+        // 停掉本组事件任务，保留同设备其它轮询与条件分支继续工作。
+        if (permanent) return
       } finally {
         // 先挡旧回调，再取消句柄；顺序反过来会留下一个「取消期间仍接收」的窗口。
         live = false
@@ -631,7 +680,7 @@ export class CollectionWorker {
       if (signal.aborted || stale) return
       failures = Math.min(failures + 1, 8)
       const backoff = Math.min(MAX_BACKOFF_MS, 1_000 * (1 << Math.min(failures, 6)))
-      await delay(backoff, signal)
+      await this.wait(backoff, signal)
     }
   }
 
@@ -727,7 +776,7 @@ export class CollectionWorker {
           )
           return true
         }
-        await delay(EVENT_WRITE_RETRY_MS * (2 ** (attempt - 1)), signal)
+        await this.wait(EVENT_WRITE_RETRY_MS * (2 ** (attempt - 1)), signal)
       }
     }
     return true
@@ -808,9 +857,11 @@ export class CollectionWorker {
     let failures = checkpoint?.failures ?? 0
 
     while (!signal.aborted) {
-      await delay(Math.max(0, nextPollAt - Date.now()), signal)
+      await this.wait(Math.max(0, nextPollAt - Date.now()), signal)
       if (signal.aborted) return
-      const read = await this.readPoints(connection, points)
+      const pendingRead = this.readPoints(connection, points)
+      const read = await waitOrAbort(pendingRead, signal)
+      if (read === undefined || signal.aborted) return
       const samples = read.samples
       const connectionError = read.connectionError
       const healthy = samples.filter((sample) => sample.quality === 'OK').length
@@ -852,7 +903,7 @@ export class CollectionWorker {
     let lastNotes = ''
     let lastNotesAt = 0
     while (!signal.aborted) {
-      await delay(hasDefinitions ? COMPUTED_INTERVAL_MS : COMPUTED_IDLE_INTERVAL_MS, signal)
+      await this.wait(hasDefinitions ? COMPUTED_INTERVAL_MS : COMPUTED_IDLE_INTERVAL_MS, signal)
       if (signal.aborted) return
       const now = Date.now()
       try {
@@ -886,14 +937,14 @@ export class CollectionWorker {
         if (failures === 1 || failures % 12 === 0) {
           console.warn(`[iot-worker] 设备 ${view.nodeId} 的计算点求值失败：${errorMessage(error)}`)
         }
-        await delay(Math.min(30_000, COMPUTED_INTERVAL_MS * failures), signal)
+        await this.wait(Math.min(30_000, COMPUTED_INTERVAL_MS * failures), signal)
       }
     }
   }
 }
 
 /**
- * 协议订阅的身份：连接、事件源地址与字段列表都相同才可共享一条监控。
+ * 协议订阅的身份：连接、事件源地址、字段列表与事件类型都相同才可共享一条监控。
  *
  * 字段顺序也参与身份：`DeviceEvent.data` 按声明顺序映射，交换字段会让下游按
  * 错误的键读值。不要在这里把字段并集塞给共享订阅；一个绑定只声明 `Message`、
@@ -909,6 +960,7 @@ function subscriptionIdentity(
     connection.id ?? connection.name,
     subscription.address,
     subscription.fields,
+    subscription.eventTypes ?? [],
   ])
 }
 

@@ -9,7 +9,7 @@ import { OpcUaCertificateController } from '../controller/opcua-certificate-cont
 import { DriverHostPortImpl } from '@zjarlin/iot-driver-ui/backend'
 
 /**
- * 本包 66 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
+ * 本包 70 条端点的**文档元数据**守卫（接口库的卡片标题 `summary` 与分栏 `tags`）。
  *
  * ## 这份用例守的不是业务语义
  *
@@ -26,7 +26,7 @@ import { DriverHostPortImpl } from '@zjarlin/iot-driver-ui/backend'
  * `hooks.detail` 读，`openapi.ts` 再投影成 operation 的两格。渲染那一层已有
  * `platform-http/tests/openapi.test.ts` 逐格钉住，`backend-ts` 的
  * `tests/contracts/api-docs.test.ts` 又从真宿主打一遍全量（>500 条）。
- * 这里证明的是「本包 66 条全都声明了，标题是人话、分栏只有三个中文栏目」。
+ * 这里证明的是「本包 70 条全都声明了，标题是人话、分栏只有三个中文栏目」。
  *
  * 三段合起来才闭环；这一段不需要起 sqlite 宿主，改一个词立刻能看到。
  *
@@ -53,7 +53,7 @@ interface Chain {
 function assembly(): AssemblyRoutes {
   return new AssemblyRoutes(
     null as never, null as never, null as never, null as never,
-    null as never, null as never, null as never, null as never,
+    null as never, null as never, null as never, null as never, null as never,
   )
 }
 
@@ -87,8 +87,8 @@ function summariesOf(app: AnyElysia): Map<string, string> {
   return new Map(routeSpecsOf(app).map((route) => [idOf(route), route.summary ?? '']))
 }
 
-describe('本包 68 条端点的文档元数据', () => {
-  test('七条链合计 68 条：装配 26 × 2、组件库 8、协议接入 7、证书 1', () => {
+describe('本包 70 条端点的文档元数据', () => {
+  test('七条链合计 70 条：装配 27 × 2、组件库 8、协议接入 7、证书 1', () => {
     /**
      * 协议接入从 10 条降到 4 条，随后随预览端点增至 6 条，再随只读配置校验增至 7 条：`/iot/{driver,thing}-binding` 的写侧三条
      * （`/create` / `/update` / `/delete`）**交给 `system-contract-crud`** 的
@@ -100,15 +100,15 @@ describe('本包 68 条端点的文档元数据', () => {
      */
     const counts = chains().map(({ key, app }) => ({ key, count: routeSpecsOf(app).length }))
     expect(counts).toEqual([
-      { key: '/iot/device', count: 26 },
-      { key: '/iot/product', count: 26 },
+      { key: '/iot/device', count: 27 },
+      { key: '/iot/product', count: 27 },
       { key: '/iot/component', count: 8 },
       { key: '/iot/driver-binding', count: 1 },
       { key: '/iot/thing-binding', count: 1 },
       { key: '/iot/ingestion', count: 5 },
       { key: '/iot/opcua/certificates', count: 1 },
     ])
-    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(68)
+    expect(counts.reduce((sum, item) => sum + item.count, 0)).toBe(70)
   })
 
   test('每条路由都有非空 summary，且不是路径 / operationId 风格', () => {
@@ -211,6 +211,7 @@ describe('本包 68 条端点的文档元数据', () => {
         [`GET /iot/${kind}/assembly/statistics/buckets`]: `查询${name}属性分桶统计`,
         [`GET /iot/${kind}/assembly/events`]: `查询${name}最新事件`,
         [`GET /iot/${kind}/assembly/operations`]: `查询${name}操作记录`,
+        [`GET /iot/${kind}/assembly/event-types`]: `浏览${name} OPC UA 事件类型`,
         [`GET /iot/${kind}/assembly/thing/events/:key`]: `订阅${name}事件流`,
       }
       for (const [route, summary] of Object.entries(expected)) {

@@ -6,6 +6,7 @@ import {
   PLATFORM_SUCCESS_CODE,
   TENANT_HEADER,
   VISIT_TENANT_HEADER,
+  canonicalTenantId,
   hasAnyGrant,
   isPlatformError,
   isSuccessCode,
@@ -86,6 +87,24 @@ describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
     // 这一条钉住语义，避免以后有人改成 `||` 或 `in` 判断把 0 也当缺省。
     expect(visitTenantIdOf({ principal, visitTenantId: null })).toBe("3")
     expect(visitTenantIdOf({ principal, visitTenantId: "0" })).toBe("0")
+  })
+
+  test("租户号统一成 bigint 规范文本，visitTenantIdOf 不再交出前导零", () => {
+    expect(canonicalTenantId("02002")).toBe("2002")
+    expect(canonicalTenantId("-0001")).toBe("-1")
+    expect(canonicalTenantId("000")).toBe("0")
+    expect(canonicalTenantId("9223372036854775807")).toBe("9223372036854775807")
+    expect(canonicalTenantId(" 2002 ")).toBe("2002")
+    expect(canonicalTenantId(2002)).toBe("2002")
+    expect(canonicalTenantId("")).toBeNull()
+    expect(canonicalTenantId(null)).toBeNull()
+    expect(canonicalTenantId(undefined)).toBeNull()
+    expect(() => canonicalTenantId("2x")).toThrow("租户编号必须是十进制整数")
+    expect(() => canonicalTenantId("9223372036854775808")).toThrow("租户编号超出 bigint 范围")
+    expect(() => canonicalTenantId(Number.MAX_SAFE_INTEGER + 1)).toThrow("必须以十进制字符串传入")
+
+    expect(visitTenantIdOf({ principal: { ...principal, tenantId: "02002" } })).toBe("2002")
+    expect(visitTenantIdOf({ visitTenantId: "0009" })).toBe("9")
   })
 
   test("userIdOf 未登录是 null", () => {

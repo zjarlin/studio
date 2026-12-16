@@ -1218,6 +1218,277 @@ describe('查询串 → 判据（filtersOf）', () => {
   })
 })
 
+describe('独立查询判据：比较、集合与文本前后缀', () => {
+  /** 只保留一条比较字段，避免真实契约当前的查询清单掩盖合成声明。 */
+  function queryFieldContract(
+    modelCode: string,
+    operator: string,
+    field: Omit<ContractCrudSpec['queryFields'][number], 'operator'>,
+  ): ContractCrudSpec {
+    const base = spec(modelCode)
+    return { ...base, queryFields: [{ ...field, operator }] }
+  }
+
+  test('严格比较用边界加 <>，闭区间只产出一条边界', () => {
+    const confidence = {
+      propertyName: 'confidence',
+      parameterName: 'confidence',
+      endParameterName: null,
+      type: 'number',
+      format: 'double',
+    }
+    expect(filtersOf(
+      queryFieldContract('powerFaultPrediction', 'GT', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'gte', property: 'confidence', value: 0.75 },
+      { kind: 'notEquals', property: 'confidence', value: 0.75 },
+    ])
+    expect(filtersOf(
+      queryFieldContract('powerFaultPrediction', 'GE', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'gte', property: 'confidence', value: 0.75 },
+    ])
+    expect(filtersOf(
+      queryFieldContract('powerFaultPrediction', 'LT', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'lte', property: 'confidence', value: 0.75 },
+      { kind: 'notEquals', property: 'confidence', value: 0.75 },
+    ])
+    expect(filtersOf(
+      queryFieldContract('powerFaultPrediction', 'LE', confidence),
+      conditionsOf(new URLSearchParams('confidence=0.75')),
+      null,
+    )).toEqual([
+      { kind: 'lte', property: 'confidence', value: 0.75 },
+    ])
+  })
+
+  test('int64 保留 19 位十进制字符串，重复键取第一个', () => {
+    const contract = queryFieldContract('iotAlertConfig', 'GT', {
+      propertyName: 'id',
+      parameterName: 'id',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(filtersOf(
+      contract,
+      conditionsOf(new URLSearchParams('id=9223372036854775805&id=0')),
+      null,
+    )).toEqual([
+      { kind: 'gte', property: 'id', value: '9223372036854775805' },
+      { kind: 'notEquals', property: 'id', value: '9223372036854775805' },
+    ])
+  })
+
+  test('int32 按 JVM Int 强转，空值不产条件，非法值点名参数', () => {
+    const contract = queryFieldContract('iotAlertConfig', 'GE', {
+      propertyName: 'status',
+      parameterName: 'status',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int32',
+    })
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('status=2')), null)).toEqual([
+      { kind: 'gte', property: 'status', value: 2 },
+    ])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('status=,,')), null)).toEqual([])
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('status=1.5')), null))
+      .toThrow('请求参数 status 格式错误')
+  })
+
+  test('非数值比较立即失败，不把字符串当数值下界', () => {
+    const contract = queryFieldContract('iotAlertConfig', 'GT', {
+      propertyName: 'name',
+      parameterName: 'name',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    })
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('name=A')), null))
+      .toThrow(
+        'system-contract-crud: queryFields 比较操作符 GT 只支持 int32 / int64 / number:double'
+        + '（字段 name，type=string，format=null）。',
+      )
+  })
+
+  test('NE 取首值并复用 EQ 的类型强转，产出 <>', () => {
+    const contract = queryFieldContract('iotAlertConfig', 'NE', {
+      propertyName: 'id',
+      parameterName: 'id',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(filtersOf(
+      contract,
+      conditionsOf(new URLSearchParams('id=9223372036854775805&id=0')),
+      null,
+    )).toEqual([
+      { kind: 'notEquals', property: 'id', value: '9223372036854775805' },
+    ])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('id=,,')), null)).toEqual([])
+    expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('id=abc')), null))
+      .toThrow('请求参数 id 格式错误')
+  })
+
+  test('IN 与 NOT_IN 按逗号切分并逐项强转，空集合不产条件', () => {
+    const ids = queryFieldContract('iotAlertConfig', 'IN', {
+      propertyName: 'id',
+      parameterName: 'id',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(filtersOf(
+      ids,
+      conditionsOf(new URLSearchParams('id=9223372036854775805,0&id=9223372036854775807')),
+      null,
+    )).toEqual([{
+      kind: 'oneOf',
+      property: 'id',
+      values: ['9223372036854775805', '0', '9223372036854775807'],
+    }])
+    expect(filtersOf(ids, conditionsOf(new URLSearchParams('id=,,')), null)).toEqual([])
+
+    const booleans = queryFieldContract('iotDeviceCommandLog', 'IN', {
+      propertyName: 'success',
+      parameterName: 'success',
+      endParameterName: null,
+      type: 'boolean',
+      format: null,
+    })
+    expect(filtersOf(booleans, conditionsOf(new URLSearchParams('success=true,false')), null))
+      .toEqual([{ kind: 'oneOf', property: 'success', values: [true, false] }])
+
+    const excluded = queryFieldContract('iotAlertConfig', 'NOT_IN', {
+      propertyName: 'id',
+      parameterName: 'id',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int64',
+    })
+    expect(filtersOf(
+      excluded,
+      conditionsOf(new URLSearchParams('id=9223372036854775805,0')),
+      null,
+    )).toEqual([
+      { kind: 'notEquals', property: 'id', value: '9223372036854775805' },
+      { kind: 'notEquals', property: 'id', value: '0' },
+    ])
+    expect(filtersOf(excluded, conditionsOf(new URLSearchParams('id=,,')), null)).toEqual([])
+  })
+
+  test('STARTS_WITH / ENDS_WITH 补单侧通配符，输入里的 % 保持通配语义', () => {
+    const name = {
+      propertyName: 'name',
+      parameterName: 'name',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    }
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'STARTS_WITH', name),
+      conditionsOf(new URLSearchParams('name=Pump')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'name', value: 'Pump%' }])
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'ENDS_WITH', name),
+      conditionsOf(new URLSearchParams('name=lic')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'name', value: '%lic' }])
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'STARTS_WITH', name),
+      conditionsOf(new URLSearchParams('name=%')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'name', value: '%%' }])
+    expect(filtersOf(
+      queryFieldContract('iotAlertConfig', 'ENDS_WITH', name),
+      conditionsOf(new URLSearchParams('name=,,')),
+      null,
+    )).toEqual([])
+
+    const integer = queryFieldContract('iotAlertConfig', 'STARTS_WITH', {
+      propertyName: 'status',
+      parameterName: 'status',
+      endParameterName: null,
+      type: 'integer',
+      format: 'int32',
+    })
+    expect(() => filtersOf(integer, conditionsOf(new URLSearchParams('status=1')), null))
+      .toThrow(
+        'system-contract-crud: queryFields 操作符 STARTS_WITH 只支持无 format 的 string'
+        + '（字段 status，type=integer，format=int32）。',
+      )
+  })
+
+  test('IS_NOT_NULL 只要求参数非空，用 cast 后 LIKE 百分号表达', () => {
+    const contract = queryFieldContract('iotFaultAlarm', 'IS_NOT_NULL', {
+      propertyName: 'alarmTime',
+      parameterName: 'alarmTime',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    })
+    expect(filtersOf(
+      contract,
+      conditionsOf(new URLSearchParams('alarmTime=ignored')),
+      null,
+    )).toEqual([{ kind: 'containsRaw', property: 'alarmTime', value: '%' }])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams('alarmTime=,,')), null))
+      .toEqual([])
+    expect(filtersOf(contract, conditionsOf(new URLSearchParams()), null)).toEqual([])
+  })
+
+  test('嵌套字段的集合与前后缀判据进入同一 related 子查询并保留可见性守卫', () => {
+    const nested = (operator: string) => queryFieldContract('iotFaultAlarm', operator, {
+      propertyName: 'device.name',
+      parameterName: 'deviceName',
+      endParameterName: null,
+      type: 'string',
+      format: null,
+    })
+    const conditionsOfRelation = (filters: ReturnType<typeof filtersOf>) => {
+      const related = filters[0]
+      if (related?.kind !== 'related') throw new Error('嵌套条件没有生成 related')
+      return related.relation.conditions
+    }
+
+    expect(conditionsOfRelation(filtersOf(
+      nested('STARTS_WITH'),
+      conditionsOf(new URLSearchParams('deviceName=Pump')),
+      '2002',
+    ))).toEqual([
+      { kind: 'containsRaw', property: 'name', value: 'Pump%' },
+      { kind: 'notEquals', property: 'deleted', value: 1 },
+      { kind: 'equals', property: 'tenantId', value: '2002' },
+    ])
+    expect(conditionsOfRelation(filtersOf(
+      nested('IN'),
+      conditionsOf(new URLSearchParams('deviceName=PumpA,PumpB')),
+      '2002',
+    ))).toEqual([
+      { kind: 'oneOf', property: 'name', values: ['PumpA', 'PumpB'] },
+      { kind: 'notEquals', property: 'deleted', value: 1 },
+      { kind: 'equals', property: 'tenantId', value: '2002' },
+    ])
+    expect(conditionsOfRelation(filtersOf(
+      nested('NOT_IN'),
+      conditionsOf(new URLSearchParams('deviceName=PumpA')),
+      null,
+    ))).toEqual([
+      { kind: 'notEquals', property: 'name', value: 'PumpA' },
+      { kind: 'notEquals', property: 'deleted', value: 1 },
+    ])
+  })
+})
+
 /**
  * 契约升级时，本包的投影必须**响亮失败**，而不是把新类型 / 新操作符
  * 静默当成 `text` 等值或按日期强转。这三条用契约对象的内存副本触发，
@@ -1235,10 +1506,10 @@ describe('契约投影的未知声明立即失败', () => {
 
   test('未知操作符不是静默等值', () => {
     const contract = withQueryFields('powerFaultPrediction', (fields) => fields.map((field) => (
-      field.parameterName === 'confidence' ? { ...field, operator: 'GT' } : field
+      field.parameterName === 'confidence' ? { ...field, operator: 'IS_NULL' } : field
     )))
     expect(() => filtersOf(contract, conditionsOf(new URLSearchParams('confidence=0.5')), null))
-      .toThrow('system-contract-crud: queryFields 操作符 "GT" 没有对应判据（字段 confidence）。')
+      .toThrow('system-contract-crud: queryFields 操作符 "IS_NULL" 没有对应判据（字段 confidence）。')
   })
 
   test('`number` 的非 double format 不是静默字符串等值', () => {

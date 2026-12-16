@@ -62,6 +62,7 @@
  */
 import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import {
   crudDetailOf,
@@ -240,15 +241,15 @@ export class AssetRoutes {
         .put('/update', ({ context, rawBody, request }) => {
           return this.write.updateProduct(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(PRODUCT_META, 'UPDATE') })
-        .delete('/delete', ({ request }) => {
-          return this.write.deleteProducts([identifierOf(request)])
+        .delete('/delete', ({ request, context }) => {
+          return this.write.deleteProducts(context, [identifierOf(request)])
         }, { detail: crudDetailOf(PRODUCT_META, 'DELETE') })
-        .delete('/delete-list', ({ request }) => {
+        .delete('/delete-list', ({ request, context }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`List<Long>` 的每个取值各转一个 Long，
           // 逗号不是分隔符），只有 `?ids=1&ids=2` 合法。前端的
           // `deleteXxxList()` 正是 `ids.join(',')` —— 补一层逗号切分就等于悄悄修掉
           // 一个前端 bug，而迁移的判据是「同一请求两端同结果」。
-          return this.write.deleteProducts(identifierListOf(request))
+          return this.write.deleteProducts(context, identifierListOf(request))
         }, { detail: crudDetailOf(PRODUCT_META, 'DELETE_LIST') })
         .get('/tree', ({ request, context }) => {
           return this.read.tree('product', treeQueryOf(request, visitTenantIdOf(context)))
@@ -256,11 +257,11 @@ export class AssetRoutes {
         .get('/graph', ({ request, context }) => {
           return this.read.graph('product', graphQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(PRODUCT_META, 'GRAPH') })
-        .put('/move', ({ rawBody, request }) => {
-          return this.write.moveProduct(moveInputOf(jsonOf(rawBody, request)))
+        .put('/move', ({ rawBody, request, context }) => {
+          return this.write.moveProduct(context, moveInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(PRODUCT_META, 'MOVE') })
-        .put('/change-parent', ({ rawBody, request }) => {
-          return this.write.changeParentProduct(parentInputOf(jsonOf(rawBody, request)))
+        .put('/change-parent', ({ rawBody, request, context }) => {
+          return this.write.changeParentProduct(context, parentInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(PRODUCT_META, 'CHANGE_PARENT') })
         // ③ Excel 三条：两条二进制响应、一条原始字节请求体。
         .get(
@@ -329,11 +330,11 @@ export class AssetRoutes {
         .put('/update', ({ context, rawBody, request }) => {
           return this.write.updateDevice(context, jsonOf(rawBody, request))
         }, { detail: crudDetailOf(DEVICE_META, 'UPDATE') })
-        .delete('/delete', ({ request }) => {
-          return this.write.deleteDevices([identifierOf(request)])
+        .delete('/delete', ({ request, context }) => {
+          return this.write.deleteDevices(context, [identifierOf(request)])
         }, { detail: crudDetailOf(DEVICE_META, 'DELETE') })
-        .delete('/delete-list', ({ request }) => {
-          return this.write.deleteDevices(identifierListOf(request))
+        .delete('/delete-list', ({ request, context }) => {
+          return this.write.deleteDevices(context, identifierListOf(request))
         }, { detail: crudDetailOf(DEVICE_META, 'DELETE_LIST') })
         // 两条只读字典端点（Kotlin `installIotDeviceCatalogOperations`）：
         // 都不读查询参数（实测 `?depth=abc` / `?limit=2` 都 200 且响应不变），
@@ -386,11 +387,11 @@ export class AssetRoutes {
         .get('/graph', ({ request, context }) => {
           return this.read.graph('device', graphQueryOf(request, visitTenantIdOf(context)))
         }, { detail: graphDetailOf(DEVICE_META, 'GRAPH') })
-        .put('/move', ({ rawBody, request }) => {
-          return this.write.moveDevice(moveInputOf(jsonOf(rawBody, request)))
+        .put('/move', ({ rawBody, request, context }) => {
+          return this.write.moveDevice(context, moveInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(DEVICE_META, 'MOVE') })
-        .put('/change-parent', ({ rawBody, request }) => {
-          return this.write.changeParentDevice(parentInputOf(jsonOf(rawBody, request)))
+        .put('/change-parent', ({ rawBody, request, context }) => {
+          return this.write.changeParentDevice(context, parentInputOf(jsonOf(rawBody, request)))
         }, { detail: graphDetailOf(DEVICE_META, 'CHANGE_PARENT') })
         .get(
           '/export-excel',
@@ -787,7 +788,7 @@ function treeQueryOf(request: Request, tenantId: string | null): GraphTreeQuery 
  * 三处各有自己的文案：缺字段是 `请求参数 <field> 不能为空`，`dropType` 非法是
  * `请求参数 dropType 格式错误`。**顺序有意义**：`{}` 在 JVM 上先报 `sourceId`。
  */
-function moveInputOf(body: Readonly<Record<string, unknown>>): TreeMoveInput {
+export function moveInputOf(body: Readonly<Record<string, unknown>>): TreeMoveInput {
   const sourceId = requiredText(body, 'sourceId')
   const targetId = requiredText(body, 'targetId')
   const dropType = dropTypeOf(body)
@@ -801,7 +802,7 @@ function moveInputOf(body: Readonly<Record<string, unknown>>): TreeMoveInput {
  * 注意 `parentId: ""` 是 **400**（`Long` 反序列化失败），不是「挂到根」——
  * 这两条在界面上都能发生（清空输入框 vs 点「设为根」），合并会让根级节点消失。
  */
-function parentInputOf(body: Readonly<Record<string, unknown>>): TreeParentInput {
+export function parentInputOf(body: Readonly<Record<string, unknown>>): TreeParentInput {
   const nodeId = requiredText(body, 'nodeId')
   const parentId = body.parentId
   return {
@@ -813,7 +814,10 @@ function parentInputOf(body: Readonly<Record<string, unknown>>): TreeParentInput
 function requiredText(body: Readonly<Record<string, unknown>>, field: string): string {
   const value = body[field]
   if (typeof value === 'string' && value.length > 0) return value
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    // 裸写 19 位主键时，旁表里还留着原文；`String(number)` 已经指向另一个值。
+    return exactIntegerTextAt(body, field) ?? String(value)
+  }
   throw platformError('validation', `请求参数 ${field} 不能为空`)
 }
 

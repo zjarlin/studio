@@ -148,9 +148,37 @@ export interface HttpContext {
   readonly accessToken?: string | null | undefined
 }
 
+const TENANT_INT64_MIN = -(1n << 63n)
+const TENANT_INT64_MAX = (1n << 63n) - 1n
+const TENANT_DECIMAL = /^-?\d+$/
+
+/**
+ * 把租户号归一成 `bigint` 的规范十进制文本。
+ *
+ * HTTP 头、JWT、数据库 `bigint` 和字符串比较此前各自保留原文：`02002` 与 `2002`
+ * 在 PostgreSQL 上是同一个租户，在 WebSocket 与关联守卫里却是两个。所有 HTTP
+ * 上下文入口走这一份，保证后续 `visitTenantIdOf()` 只交出规范文本。
+ */
+export function canonicalTenantId(value: string | number | null | undefined): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) {
+    throw platformError('validation', '租户编号超出安全整数范围，必须以十进制字符串传入')
+  }
+  const text = String(value).trim()
+  if (text === '') return null
+  if (!TENANT_DECIMAL.test(text)) {
+    throw platformError('validation', '租户编号必须是十进制整数')
+  }
+  const parsed = BigInt(text)
+  if (parsed < TENANT_INT64_MIN || parsed > TENANT_INT64_MAX) {
+    throw platformError('validation', '租户编号超出 bigint 范围')
+  }
+  return parsed.toString()
+}
+
 /** 取本次调用实际访问的租户；两者都没有时返回 `null`（而不是 `undefined`，便于 `=== null` 判断）。 */
 export function visitTenantIdOf(context: HttpContext): string | null {
-  return context.visitTenantId ?? context.principal?.tenantId ?? null
+  return canonicalTenantId(context.visitTenantId ?? context.principal?.tenantId ?? null)
 }
 
 /** 本次调用的用户 id；未登录得到 `null`。 */

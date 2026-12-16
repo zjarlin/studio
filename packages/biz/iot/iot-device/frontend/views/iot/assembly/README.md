@@ -100,6 +100,15 @@ AG Grid 33+ 的两个静默坑（2026-12 实测，升级 `ag-grid-community` 到
 
 「组件」页（`ComponentAssembly.vue`）是这台产品/设备的**能力来源**：组件库勾选 → 组件实例列表 → 存量能力迁移提示 → 有效物模型（`EffectiveModelPanel`，只读并集）。物模型的入口只剩组件库；存量装配仍带着的本体模型 / 本体协议 / 私有能力由 `LegacyCapabilitiesMigration` 给一条显式转换路径（`private_model` 列保留，不静默丢）。「成套清单 / 装配」只负责勾选组件与实例数量。「接入」页（`AssemblyAccess` + `useAccessInstances`）按实例承载现场连接与属性地址：左列是本体与组件实例导航，右侧是当前实例的连接卡与点位表，未绑定连接的实例只有一个「绑定已有连接」下拉；对不上任何实例的遗留点位由 `AccessOrphanPoints` 折叠收纳；动作页只负责服务调用；事件页只负责事件配置与触发。
 
+### OPC UA 事件类型浏览
+
+事件绑定里的“浏览”从设备 BaseEventType 子树读取 ObjectType，不再要求现场用别的
+客户端手工复制 NodeId。树最多返回 1000 个节点；达到上限时页面显示“列表可能不完整”。
+浏览器验收用真实 Chromium 打开事件面板，勾选 `AlarmType` / `MaintenanceType` 后确认
+写回 `subscription.eventTypes`，页面无 JavaScript 异常。
+
+![OPC UA 事件类型浏览](docs/event-type-browser.png)
+
 ## 为什么不是一工序一页签
 
 设备的每个子页签都必须对应用户脑子里的一件事，而不是实现里的一道工序。原先「连接」和「点位」分成两个页签，等于把「把这个实例接进来」拆成两半：点位每行都要落到某条连接，来回跳页签才能确认自己配的是同一台表。现在两者合成「接入」，用**实例**做分组轴：

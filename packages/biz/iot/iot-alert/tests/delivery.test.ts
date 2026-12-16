@@ -16,6 +16,7 @@ import { fakeSqlClient } from './support/fake-db.ts'
 
 /** 超过 JS 安全整数的租户号；经过 `Number()` 会丢掉末位。 */
 const LARGE_TENANT = '9223372036854775807'
+const LARGE_USER = '9223372036854775807'
 
 function memoryDb(): Database {
   const db = new Database(':memory:')
@@ -26,9 +27,20 @@ function memoryDb(): Database {
       state TEXT DEFAULT 'PENDING', attempts INTEGER DEFAULT 0,
       sent_at INTEGER, error TEXT, external_id TEXT, created_at INTEGER
     );
-    CREATE TABLE iot_fault_alarm (id INTEGER PRIMARY KEY, last_notified_at INTEGER);
+    CREATE TABLE iot_fault_alarm (
+      id INTEGER PRIMARY KEY, last_notified_at INTEGER, tenant_id INTEGER,
+      alarm_status TEXT DEFAULT 'ACTIVE', rule_code TEXT, device_id INTEGER,
+      alarm_level TEXT, alarm_content TEXT, metric_name TEXT, metric_value TEXT,
+      deleted INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE iot_device (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE iot_rule_definition (
+      id INTEGER PRIMARY KEY, rule_code TEXT, name TEXT, tenant_id INTEGER,
+      deleted INTEGER NOT NULL DEFAULT 0, update_time INTEGER
+    );
     INSERT INTO iot_fault_alarm (id) VALUES (1), (2);
-    CREATE TABLE system_notify_template (code TEXT, content TEXT);
+    CREATE TABLE system_notify_template (code TEXT, content TEXT, status INTEGER NOT NULL DEFAULT 1);
+    INSERT INTO system_notify_template(code, content, status) VALUES ('alarm_notify', '{{content}}', 1);
     CREATE TABLE system_user_message (
       id TEXT PRIMARY KEY, create_time INTEGER, update_time INTEGER, creator INTEGER,
       updater INTEGER, tenant_id INTEGER, user_id INTEGER, type TEXT, source_id INTEGER,
@@ -206,9 +218,378 @@ describe('S4 断线补发（outbox）', () => {
     expect(await outbox.replay('not-a-number', null)).toHaveLength(5)
     expect(await outbox.replay(null, null, 2)).toHaveLength(2)
   })
+
+  test('SQLite 补发跨一位数后按整数顺序推进，不把 10 排到 9 前面', async () => {
+    const db = outboxDb()
+    const outbox = outboxServices(db)
+    const insert = db.prepare(
+      'INSERT INTO iot_alarm_event_outbox(id, event_type, payload, created_at) VALUES (?, ?, ?, ?)',
+    )
+    for (let id = 8; id <= 13; id += 1) {
+      insert.run(id, 'iot.fault-alarm.created', JSON.stringify({ alarmId: `a${id}` }), id)
+    }
+
+    const all = await outbox.replay(null, null)
+    expect(all.map((item) => item.id)).toEqual(['8', '9', '10', '11', '12', '13'])
+    const afterNine = await outbox.replay('9', null)
+    expect(afterNine.map((item) => item.id)).toEqual(['10', '11', '12', '13'])
+  })
 })
 
 describe('S4 投递状态机', () => {
+  test('repeat candidates 从 ACTIVE 告警重建模板变量', async () => {
+    const db = memoryDb()
+    db.run("INSERT INTO iot_device(id, name) VALUES (77, '1号泵')")
+    db.run(
+      "INSERT INTO iot_rule_definition(id,rule_code,name,tenant_id,deleted,update_time) VALUES (9,'PUMP_HIGH','泵高温',2002,0,1)",
+    )
+    db.run(
+      `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status='ACTIVE',
+       rule_code='PUMP_HIGH', device_id=77, alarm_level='3', alarm_content='泵温度过高',
+       metric_name='temperature', metric_value='88.5' WHERE id=1`,
+    )
+    const { alarms } = services(db)
+
+    expect(await alarms.repeatTenants()).toEqual(['2002'])
+    expect(await alarms.repeatNotificationEvents('2002')).toEqual([{
+      eventId: '1',
+      tenantId: '2002',
+      level: 3,
+      labels: { ruleCode: 'PUMP_HIGH', deviceId: '77' },
+      variables: {
+        alarmContent: '泵温度过高',
+        deviceName: '1号泵',
+        ruleCode: 'PUMP_HIGH',
+        ruleName: '泵高温',
+        deviceId: '77',
+        metricName: 'temperature',
+        metricValue: '88.5',
+      },
+    }])
+    db.run(
+      `UPDATE iot_fault_alarm SET tenant_id=2002, last_notified_at=1000, alarm_status=NULL,
+       rule_code='PUMP_HIGH', device_id=77, alarm_level='3', alarm_content='泵温度过高'
+       WHERE id=2`,
+    )
+    expect((await alarms.repeatNotificationEvents('2002', 100, '1')).map((item) => item.eventId))
+      .toEqual(['2'])
+    db.run('DELETE FROM iot_fault_alarm WHERE id = 1')
+    // 迁移前未回填 alarm_status 的告警仍按 ACTIVE 参与重复提醒。
+    expect(await alarms.repeatTenants()).toEqual(['2002'])
+    expect((await alarms.repeatNotificationEvents('2002')).map((item) => item.eventId))
+      .toEqual(['2'])
+  })
+
+  test('dueForRepeat 只允许 ACTIVE 告警在间隔后重复提醒', async () => {
+    const db = memoryDb()
+    db.run('UPDATE iot_fault_alarm SET tenant_id = 2002, last_notified_at = 1000 WHERE id = 1')
+    const alarms = new AlarmRepository({
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: async (sql: string, params: unknown[]) => {
+        const rows = db.query(sql).all(...(params as never[])) as Record<string, unknown>[]
+        return { rows, rowCount: rows.length }
+      },
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    } as never)
+
+    expect(await alarms.dueForRepeat('missing', 60, '2002', 120_000)).toBe(true)
+    expect(await alarms.dueForRepeat('1', 60, '2002', 60_000)).toBe(false)
+    expect(await alarms.dueForRepeat('1', 60, '2002', 61_000)).toBe(true)
+
+    db.run("UPDATE iot_fault_alarm SET alarm_status = 'ACKNOWLEDGED' WHERE id = 1")
+    expect(await alarms.dueForRepeat('1', 60, '2002', 120_000)).toBe(false)
+  })
+
+  test('dispatch 在重复提醒间隔内跳过发送', async () => {
+    let inserted = 0
+    let sends = 0
+    const store = {
+      insertDelivery: async () => {
+        inserted += 1
+        return '1'
+      },
+    }
+    const sender = {
+      send: async () => {
+        sends += 1
+        return { ok: true, externalId: 'sent', error: null }
+      },
+    }
+    const alarms = {
+      dueForRepeat: async () => false,
+      markNotified: async () => true,
+    }
+    const resolver = {
+      resolve: async () => ({
+        plans: [{ ...plan(), repeatIntervalSeconds: 60 }],
+        suppressed: false,
+        reason: null,
+      }),
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatch({
+      eventId: 'evt-repeat-window',
+      tenantId: '2002',
+      level: 3,
+      labels: {},
+      variables: {},
+    })).toEqual({ planned: 1, sent: 0, failed: 0, suppressedReason: null })
+    expect(inserted).toBe(0)
+    expect(sends).toBe(0)
+  })
+
+  test('dispatchDueRepeats 只派发到期的重复计划', async () => {
+    const inserted: DeliveryPlan[] = []
+    const checkerCalls: Array<readonly [string, number]> = []
+    const store = {
+      insertDelivery: async (item: DeliveryPlan) => {
+        inserted.push(item)
+        return String(inserted.length)
+      },
+      markDeliverySent: async () => true,
+    }
+    const sender = {
+      send: async () => ({ ok: true, externalId: 'repeat-sent', error: null }),
+    }
+    const alarms = {
+      repeatNotificationEvents: async () => [{
+        eventId: '1',
+        tenantId: '2002',
+        level: 3,
+        labels: {},
+        variables: {},
+      }],
+      dueForRepeat: async (alarmId: string, interval: number) => {
+        checkerCalls.push([alarmId, interval] as const)
+        return interval === 60
+      },
+      markNotified: async () => true,
+    }
+    const resolver = {
+      resolve: async () => ({
+        plans: [
+          plan({ repeatIntervalSeconds: 30 }),
+          plan({ repeatIntervalSeconds: 60, channel: 1 }),
+          plan({ repeatIntervalSeconds: null }),
+        ],
+        suppressed: false,
+        reason: null,
+      }),
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatchDueRepeats('2002')).toEqual({
+      scanned: 1,
+      planned: 1,
+      sent: 1,
+      failed: 0,
+    })
+    expect(checkerCalls).toEqual([['1', 30], ['1', 60]])
+    expect(inserted.map((item) => item.repeatIntervalSeconds)).toEqual([60])
+  })
+
+  test('dispatchDueRepeats 单条候选失败不阻断后续告警', async () => {
+    const errors: Array<readonly [string, string]> = []
+    const inserted: DeliveryPlan[] = []
+    const store = {
+      insertDelivery: async (item: DeliveryPlan) => {
+        inserted.push(item)
+        return String(inserted.length)
+      },
+      markDeliverySent: async () => true,
+    }
+    const sender = {
+      send: async () => ({ ok: true, externalId: 'repeat-sent', error: null }),
+    }
+    const alarms = {
+      repeatNotificationEvents: async () => [
+        { eventId: 'bad', tenantId: '2002', level: 3, labels: {}, variables: {} },
+        { eventId: 'good', tenantId: '2002', level: 3, labels: {}, variables: {} },
+      ],
+      dueForRepeat: async () => true,
+      markNotified: async () => true,
+    }
+    const resolver = {
+      resolve: async (event: { readonly eventId: string }) => {
+        if (event.eventId === 'bad') throw new Error('解析失败')
+        return { plans: [plan({ repeatIntervalSeconds: 60 })], suppressed: false, reason: null }
+      },
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatchDueRepeats(
+      '2002',
+      100,
+      (error, eventId) => errors.push([eventId, error instanceof Error ? error.message : String(error)]),
+    )).toEqual({ scanned: 2, planned: 1, sent: 1, failed: 1 })
+    expect(errors).toEqual([['bad', '解析失败']])
+    expect(inserted).toHaveLength(1)
+  })
+
+  test('dispatchDueRepeats 用 keyset 游标跨轮遍历候选并回到起点', async () => {
+    const calls: Array<string | null> = []
+    let round = 0
+    const alarms = {
+      repeatNotificationEvents: async (_tenantId: string | null, _limit: number, after: string | null) => {
+        calls.push(after)
+        round += 1
+        if (round === 1) return [{ eventId: '1', tenantId: '2002', level: 3, labels: {}, variables: {} }]
+        if (round === 2) return [{ eventId: '2', tenantId: '2002', level: 3, labels: {}, variables: {} }]
+        return []
+      },
+      dueForRepeat: async () => false,
+      markNotified: async () => true,
+    }
+    const dispatcher = new NotificationDispatcher(
+      { resolve: async () => ({ plans: [], suppressed: false, reason: null }) } as never,
+      {} as never,
+      {} as never,
+      alarms as never,
+    )
+
+    expect((await dispatcher.dispatchDueRepeats('2002', 1)).scanned).toBe(1)
+    expect((await dispatcher.dispatchDueRepeats('2002', 1)).scanned).toBe(1)
+    expect((await dispatcher.dispatchDueRepeats('2002', 1)).scanned).toBe(0)
+    expect(calls).toEqual([null, '1', '2'])
+  })
+
+  test('重复提醒 keyset 游标保留 19 位告警编号精度', async () => {
+    const db = memoryDb()
+    db.run("INSERT INTO iot_device(id, name) VALUES (77, '1号泵')")
+    db.run(
+      `INSERT INTO iot_fault_alarm(
+         id, tenant_id, last_notified_at, alarm_status, rule_code, device_id,
+         alarm_level, alarm_content, deleted
+       ) VALUES (?, 2002, 1000, 'ACTIVE', 'PUMP_HIGH', 77, '3', '泵温度过高', 0)`,
+      ['9223372036854775807'],
+    )
+    const { alarms } = services(db)
+
+    expect((await alarms.repeatNotificationEvents(
+      '2002',
+      1,
+      '9223372036854775806',
+    )).map((event) => event.eventId)).toEqual(['9223372036854775807'])
+    expect(await alarms.repeatNotificationEvents('2002', 1, '9223372036854775807'))
+      .toEqual([])
+  })
+
+  test('markNotified 只回写精确租户的告警', async () => {
+    const db = memoryDb()
+    db.run('UPDATE iot_fault_alarm SET tenant_id = 2002 WHERE id = 1')
+    db.run('UPDATE iot_fault_alarm SET tenant_id = 2003 WHERE id = 2')
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      const result = db.prepare(sql).run(...(params as never[]))
+      return { rows: [], rowCount: result.changes }
+    }
+    const alarms = new AlarmRepository({
+      dialect: 'sqlite',
+      placeholder: 'positional',
+      query: execute,
+      client: () => fakeSqlClient(execute, 'positional'),
+      connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    } as never)
+
+    expect(await alarms.markNotified('1', '2003')).toBe(false)
+    let first = db.query('SELECT last_notified_at FROM iot_fault_alarm WHERE id = 1')
+      .get() as Record<string, unknown>
+    expect(first.last_notified_at).toBeNull()
+
+    expect(await alarms.markNotified('1', '2002')).toBe(true)
+    first = db.query('SELECT last_notified_at FROM iot_fault_alarm WHERE id = 1')
+      .get() as Record<string, unknown>
+    expect(first.last_notified_at).not.toBeNull()
+  })
+
+  test('回执主键无效时不发送消息', async () => {
+    let sends = 0
+    const store = {
+      insertDelivery: async () => '',
+    }
+    const sender = {
+      send: async () => {
+        sends += 1
+        return { ok: true, externalId: 'should-not-send', error: null }
+      },
+    }
+    const alarms = { markNotified: async () => undefined }
+    const resolver = {
+      resolve: async () => ({
+        plans: [plan()],
+        suppressed: false,
+        reason: null,
+      }),
+    }
+    const dispatcher = new NotificationDispatcher(
+      resolver as never,
+      store as never,
+      sender as never,
+      alarms as never,
+    )
+
+    expect(await dispatcher.dispatchPlans([plan()], null)).toEqual({
+      planned: 1,
+      sent: 0,
+      failed: 0,
+      suppressedReason: null,
+    })
+    expect(await dispatcher.dispatch({
+      eventId: 'evt-no-receipt',
+      tenantId: null,
+      level: 3,
+      labels: {},
+      variables: {},
+    })).toEqual({
+      planned: 1,
+      sent: 0,
+      failed: 0,
+      suppressedReason: null,
+    })
+    expect(sends).toBe(0)
+  })
+
+  test('回执写库按 JVM 截断收件人、正文与失败原因', async () => {
+    const db = memoryDb()
+    const { store } = services(db)
+    const id = await store.insertDelivery(plan({
+      recipient: 'r'.repeat(1001),
+      message: 'm'.repeat(2001),
+    }), null)
+
+    let row = db.query('SELECT recipient, message FROM iot_notify_delivery WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.recipient).toBe('r'.repeat(1000))
+    expect(row.message).toBe('m'.repeat(2000))
+
+    await store.markDeliveryFailed(id, 'e'.repeat(1001))
+    row = db.query('SELECT error FROM iot_notify_delivery WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.error).toBe('e'.repeat(1000))
+
+    const retryId = await store.insertDelivery(plan({ eventId: 'retry' }), null)
+    await store.markDeliveryRetrying(retryId, 'x'.repeat(1001))
+    row = db.query('SELECT error FROM iot_notify_delivery WHERE CAST(id AS TEXT) = ?')
+      .get(retryId) as Record<string, unknown>
+    expect(row.error).toBe('x'.repeat(1000))
+  })
+
   test('dispatch：WS 渠道成功 → SENT + external_id', async () => {
     const db = memoryDb()
     const { store, dispatcher } = services(db)
@@ -254,13 +635,55 @@ describe('S4 投递状态机', () => {
     await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
     const row = db.query('SELECT state FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('SENT')
-    const messages = db.query('SELECT id, user_id, type, content FROM system_user_message').all() as Record<string, unknown>[]
+    const messages = db.query('SELECT id, user_id, type, source_id, creator, updater, content FROM system_user_message')
+      .all() as Record<string, unknown>[]
     expect(messages).toHaveLength(1)
     // PG 的 id 是 bigint：`${Date.now()}-${random}` 会直接报 invalid input syntax。
     expect(String(messages[0]?.id)).toMatch(/^\d+$/)
     expect(messages[0]?.user_id).toBe(88)
     expect(messages[0]?.type).toBe('alarm_notify')
+    expect(String(messages[0]?.source_id)).toBe('1')
+    expect(messages[0]?.creator).toBeNull()
+    expect(messages[0]?.updater).toBeNull()
     expect(String(messages[0]?.content)).toContain('温度过高')
+  })
+
+  test('dispatch：站内信 19 位用户编号按十进制原文落库，不经过 Number', async () => {
+    const db = memoryDb()
+    const { dispatcher } = services(db)
+    const summary = await dispatcher.dispatchPlans([
+      plan({ channel: 3, recipient: LARGE_USER }),
+    ], '1')
+    expect(summary.sent).toBe(1)
+    const message = db.query('SELECT CAST(user_id AS TEXT) AS user_id FROM system_user_message')
+      .get() as Record<string, unknown>
+    expect(message.user_id).toBe(LARGE_USER)
+  })
+
+  test('dispatch：站内信外壳按 code 读取，JVM publisher 不再额外过滤 status', async () => {
+    const db = memoryDb()
+    db.run("DELETE FROM system_notify_template WHERE code = 'alarm_notify'")
+    db.run(
+      `INSERT INTO system_notify_template(code, content, status)
+       VALUES ('alarm_notify', '停用外壳{{content}}', 0)`,
+    )
+    const { dispatcher } = services(db)
+    await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
+    const message = db.query('SELECT content FROM system_user_message').get() as Record<string, unknown>
+    expect(message.content).toBe('停用外壳温度过高')
+  })
+
+  test('dispatch：alarm_notify 缺失时站内信明确失败，不回退伪造成功', async () => {
+    const db = memoryDb()
+    db.run("DELETE FROM system_notify_template WHERE code = 'alarm_notify'")
+    const { dispatcher } = services(db)
+    const summary = await dispatcher.dispatchPlans([plan({ channel: 3, recipient: '88' })], '1')
+    expect(summary.sent).toBe(0)
+    expect(summary.failed).toBe(1)
+    const row = db.query('SELECT state, error FROM iot_notify_delivery').get() as Record<string, unknown>
+    expect(row.state).toBe('FAILED')
+    expect(String(row.error)).toContain('消息模板不存在')
+    expect(db.query('SELECT COUNT(*) AS n FROM system_user_message').get()).toEqual({ n: 0 })
   })
 
   test('retry：回执租户原文直接传给发送器，19 位不经过 Number', async () => {
@@ -339,7 +762,8 @@ describe('S4 投递状态机', () => {
     db.run(`UPDATE iot_notify_delivery SET channel=99 WHERE CAST(id AS TEXT) = ?`, [id])
     await dispatcher.retryPending(null, 10)
     db.run(`UPDATE iot_notify_delivery SET channel=4 WHERE CAST(id AS TEXT) = ?`, [id])
-    await dispatcher.retryPending(null, 10)
+    const success = await dispatcher.retryPending(null, 10)
+    expect(success.retried).toBe(1)
     const row = db.query('SELECT state, sent_at FROM iot_notify_delivery').get() as Record<string, unknown>
     expect(row.state).toBe('SENT')
     expect(row.sent_at).not.toBeNull()
@@ -375,5 +799,19 @@ describe('S4 投递状态机', () => {
     expect(rows.find((row) => row.id === ownId)?.state).toBe('PENDING')
     expect(rows.find((row) => row.id === otherId)?.state).toBe('PENDING')
     expect(rows.find((row) => row.id === globalId)?.state).toBe('SENT')
+  })
+
+  test('pendingPlans：SQLite 跨一位数后仍按整数编号取待投递回执', async () => {
+    const db = memoryDb()
+    const { store } = services(db)
+    const insert = db.prepare(
+      `INSERT INTO iot_notify_delivery(
+         id, tenant_id, event_id, policy_id, channel, recipient, message, state, attempts, created_at
+       ) VALUES (?, NULL, ?, 1, 4, '1001', 'm', 'PENDING', 0, ?)`,
+    )
+    for (let id = 8; id <= 13; id += 1) insert.run(id, `event-${id}`, id)
+
+    const pending = await store.pendingPlans(null, 20)
+    expect(pending.map((item) => item.id)).toEqual(['8', '9', '10', '11', '12', '13'])
   })
 })

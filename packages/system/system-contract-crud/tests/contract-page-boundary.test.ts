@@ -15,7 +15,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { MIGRATION_BUNDLES } from '../../../../../backend-ts/generated/migrations.bundle.ts'
-import { conditionsOf } from '../backend/index.ts'
+import { conditionsOf, modelNameOf, type ContractCrudSpec } from '../backend/index.ts'
 import { harnessOf, specOf, type Harness } from './support/harness.ts'
 import { openContractPostgres, type ContractDatabase } from './support/postgres.ts'
 
@@ -65,7 +65,7 @@ async function insertDevice(values: Readonly<Record<string, unknown>>): Promise<
 }
 
 async function insertAlarm(id: string, deviceId: string | null): Promise<void> {
-  await database.db.inserts('ContractIotFaultAlarm').values({
+  await database.db.inserts(modelNameOf(alarmSpec())).values({
     id, createTime: T, deleted: 0, tenantId: String(TENANT),
     alarmContent: `c-${id.slice(-2)}`, deviceId,
   })
@@ -82,7 +82,7 @@ async function seed(): Promise<void> {
   // `BETWEEN` 用例的样本：三条时间各不相同。挂在**另一个租户**下，
   // 这样上面那组「本租户 12 行」的分页计数断言不受影响。
   for (const [index, alarmTime] of ['2021-06-01 00:00:00', '2022-06-01 00:00:00', '2023-06-01 00:00:00'].entries()) {
-    await database.db.inserts('ContractIotFaultAlarm').values({
+    await database.db.inserts(modelNameOf(alarmSpec())).values({
       id: `19300000000000000${String(index).padStart(2, '0')}`,
       createTime: T, deleted: 0, tenantId: BETWEEN_TENANT,
       alarmContent: `zonebtw-${alarmTime.slice(0, 4)}`, alarmTime,
@@ -267,6 +267,271 @@ describe('`BETWEEN` 的可用性：两端齐备才过滤', () => {
     await expect(harness.read.page(alarmSpec(), 1, -1,
       btwConditions('alarmTime=2021-06-01 00:00:00&alarmTimeEnd=zzz'), BETWEEN_TENANT))
       .rejects.toThrow('请求参数 alarmTime 格式错误')
+  })
+})
+
+describe('独立查询判据：比较、集合与文本前后缀', () => {
+  /** 临时换查询字段并在读取结束后恢复：描述符名绑定在原规格对象身份上。 */
+  async function pageWithComparison(
+    base: ContractCrudSpec,
+    operator: string,
+    propertyName: string,
+    type: string,
+    format: string | null,
+    conditions: ReturnType<typeof conditionsOf>,
+    tenantId: string,
+  ) {
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    mutable.queryFields = [{
+      propertyName,
+      parameterName: propertyName,
+      operator,
+      endParameterName: null,
+      type,
+      format,
+    }]
+    try {
+      return await harness.read.page(base, 1, -1, conditions, tenantId)
+    } finally {
+      mutable.queryFields = original
+    }
+  }
+
+  test('19 位整数的严格 / 闭区间比较都不经过 Number()', async () => {
+    const tenant = '4000'
+    const ids = ['9223372036854775805', '9223372036854775806', '9223372036854775807']
+    for (const [index, id] of ids.entries()) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: `comparison-${id.slice(-1)}`,
+        alarmTime: `2024-01-01 00:00:0${index}`,
+      })
+    }
+    const conditions = conditionsOf(new URLSearchParams(`id=${ids[0]}`))
+    const strict = await pageWithComparison(
+      alarmSpec(), 'GT', 'id', 'integer', 'int64', conditions, tenant,
+    )
+    const inclusive = await pageWithComparison(
+      alarmSpec(), 'GE', 'id', 'integer', 'int64', conditions, tenant,
+    )
+
+    expect(strict.total).toBe('2')
+    expect(inclusive.total).toBe('3')
+    expect(strict.list.map((row) => String(row.id))).toEqual([
+      '9223372036854775807',
+      '9223372036854775806',
+    ])
+    const upperConditions = conditionsOf(new URLSearchParams(`id=${ids[1]}`))
+    const strictUpper = await pageWithComparison(
+      alarmSpec(), 'LT', 'id', 'integer', 'int64', upperConditions, tenant,
+    )
+    const inclusiveUpper = await pageWithComparison(
+      alarmSpec(), 'LE', 'id', 'integer', 'int64', upperConditions, tenant,
+    )
+    expect(strictUpper.total).toBe('1')
+    expect(inclusiveUpper.total).toBe('2')
+    expect(strictUpper.list.map((row) => String(row.id))).toEqual(['9223372036854775805'])
+  })
+
+  test('number:double 的严格比较排除等值行，闭区间包含等值行', async () => {
+    const base = specOf(harness.catalog, 'powerFaultPrediction')
+    const tenant = '4200'
+    await database.db.inserts(modelNameOf(base)).values({
+      id: '1950000000000000001',
+      createTime: T,
+      deleted: 0,
+      tenantId: tenant,
+      predictionCode: 'comparison-double',
+      confidence: 0.75,
+      riskScore: 0.5,
+    })
+    const conditions = conditionsOf(new URLSearchParams('confidence=0.75'))
+    const strict = await pageWithComparison(
+      base, 'GT', 'confidence', 'number', 'double', conditions, tenant,
+    )
+    const inclusive = await pageWithComparison(
+      base, 'GE', 'confidence', 'number', 'double', conditions, tenant,
+    )
+    const strictLower = await pageWithComparison(
+      base, 'LT', 'confidence', 'number', 'double', conditions, tenant,
+    )
+    const inclusiveLower = await pageWithComparison(
+      base, 'LE', 'confidence', 'number', 'double', conditions, tenant,
+    )
+
+    expect(strict.total).toBe('0')
+    expect(inclusive.total).toBe('1')
+    expect(strictLower.total).toBe('0')
+    expect(inclusiveLower.total).toBe('1')
+    expect(inclusive.list[0]?.confidence).toBe(0.75)
+    expect(inclusiveLower.list[0]?.confidence).toBe(0.75)
+  })
+
+  test('NE 与 IN / NOT_IN 在 PostgreSQL 上按派生判据命中', async () => {
+    const tenant = '4001'
+    const firstId = '9223372036854775800'
+    const lastId = '9223372036854775802'
+    const ids = [firstId, '9223372036854775801', lastId]
+    for (const [index, id] of ids.entries()) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: `ne-in-${index}`,
+        alarmTime: `2024-01-01 00:00:0${index}`,
+      })
+    }
+    const base = alarmSpec()
+    const notEqual = await pageWithComparison(
+      base,
+      'NE',
+      'alarmContent',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('alarmContent=ne-in-0')),
+      tenant,
+    )
+    const included = await pageWithComparison(
+      base,
+      'IN',
+      'id',
+      'integer',
+      'int64',
+      conditionsOf(new URLSearchParams(`id=${firstId},${lastId}`)),
+      tenant,
+    )
+    const excluded = await pageWithComparison(
+      base,
+      'NOT_IN',
+      'id',
+      'integer',
+      'int64',
+      conditionsOf(new URLSearchParams(`id=${firstId},${lastId}`)),
+      tenant,
+    )
+
+    expect(notEqual.total).toBe('2')
+    expect(notEqual.list.map((row) => row.alarmContent)).toEqual(['ne-in-2', 'ne-in-1'])
+    expect(included.total).toBe('2')
+    expect(included.list.map((row) => String(row.id))).toEqual([lastId, firstId])
+    expect(excluded.total).toBe('1')
+    expect(excluded.list.map((row) => String(row.id))).toEqual(['9223372036854775801'])
+  })
+
+  test('STARTS_WITH / ENDS_WITH 在 PostgreSQL 上按前后缀命中', async () => {
+    const tenant = '4002'
+    const rows = [
+      { id: '9223372036854775790', content: 'prefix-start' },
+      { id: '9223372036854775791', content: 'prefix-end' },
+      { id: '9223372036854775792', content: 'other-end' },
+    ]
+    for (const [index, row] of rows.entries()) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id: row.id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: row.content,
+        alarmTime: `2024-01-01 00:00:0${index}`,
+      })
+    }
+    const base = alarmSpec()
+    const prefix = await pageWithComparison(
+      base,
+      'STARTS_WITH',
+      'alarmContent',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('alarmContent=prefix-')),
+      tenant,
+    )
+    const suffix = await pageWithComparison(
+      base,
+      'ENDS_WITH',
+      'alarmContent',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('alarmContent=-start')),
+      tenant,
+    )
+
+    expect(prefix.total).toBe('2')
+    expect(prefix.list.map((row) => row.alarmContent)).toEqual(['prefix-end', 'prefix-start'])
+    expect(suffix.total).toBe('1')
+    expect(suffix.list[0]?.alarmContent).toBe('prefix-start')
+  })
+
+  test('嵌套集合与前后缀在 PostgreSQL 上同时受关联可见性约束', async () => {
+    const base = alarmSpec()
+    const mutable = base as { queryFields: ContractCrudSpec['queryFields'] }
+    const original = mutable.queryFields
+    const read = async (operator: string, query: string) => {
+      mutable.queryFields = [{
+        propertyName: 'device.name',
+        parameterName: 'deviceName',
+        operator,
+        endParameterName: null,
+        type: 'string',
+        format: null,
+      }]
+      try {
+        return await harness.read.page(
+          base,
+          1,
+          -1,
+          conditionsOf(new URLSearchParams(query)),
+          TENANT,
+        )
+      } finally {
+        mutable.queryFields = original
+      }
+    }
+
+    expect((await read('STARTS_WITH', 'deviceName=Pump')).total).toBe('4')
+    expect((await read('ENDS_WITH', 'deviceName=mpA')).total).toBe('4')
+    expect((await read('IN', 'deviceName=PumpA,PumpDeleted')).total).toBe('4')
+    expect((await read('NOT_IN', 'deviceName=PumpA')).total).toBe('0')
+    expect((await read('NE', 'deviceName=PumpA')).total).toBe('0')
+  })
+
+  test('IS_NOT_NULL 在 PostgreSQL 上包含空串并排除 NULL', async () => {
+    const tenant = '4004'
+    const rows = [
+      { id: '9223372036854775660', ruleName: null },
+      { id: '9223372036854775661', ruleName: '' },
+      { id: '9223372036854775662', ruleName: 'configured' },
+    ]
+    for (const [index, row] of rows.entries()) {
+      await database.db.inserts(modelNameOf(alarmSpec())).values({
+        id: row.id,
+        createTime: T,
+        deleted: 0,
+        tenantId: tenant,
+        alarmContent: `not-null-${row.id.slice(-1)}`,
+        ruleName: row.ruleName,
+        alarmTime: `2024-01-01 00:00:0${index}`,
+      })
+    }
+    const page = await pageWithComparison(
+      alarmSpec(),
+      'IS_NOT_NULL',
+      'ruleName',
+      'string',
+      null,
+      conditionsOf(new URLSearchParams('ruleName=ignored')),
+      tenant,
+    )
+
+    expect(page.total).toBe('2')
+    expect(page.list.map((row) => String(row.id))).toEqual([
+      '9223372036854775662',
+      '9223372036854775661',
+    ])
   })
 })
 

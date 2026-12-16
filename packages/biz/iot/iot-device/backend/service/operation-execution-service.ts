@@ -11,6 +11,7 @@
 import { bindId } from '@zjarlin/entity-model/backend'
 import { inject, getServiceOptional, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, SqlDialect, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
+import { jsonTokenText } from '@zjarlin/json-kit/shared'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type {
   AssemblyOperationInput,
@@ -18,7 +19,7 @@ import type {
   OperationRecord,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
-import { parseJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
+import { parseJsonPreservingNumbers, stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import { instantText } from '../../shared/instant-text.ts'
 import { AssemblyViewService } from './assembly-view-service.ts'
 
@@ -80,9 +81,8 @@ export function executionBudgetOf(
 }
 
 /**
- * 本服务用到的连接面：`manager()`（读写 `iot_operation`）、`transaction()`（幂等领单
- * 与回写）、`dialect`（时间与 JSONB 参数的方言分支），外加 `query()` ——
- * `complete()` 要在事务外单独回读一行，走的是池上的参数化执行，不是 builder。
+ * 本服务用到的连接面：`transaction()`（装配守卫与幂等写入同一事务）、`dialect`
+ * （时间与 JSONB 参数的方言分支），外加 `query()`（等待期间在池上回读记录）。
  */
 export interface OperationDbConnection
   extends Pick<Db, 'dialect' | 'transaction' | 'query' | 'client'> {}
@@ -171,23 +171,57 @@ export class OperationExecutionService {
     if (!/^[\s\S]{1,128}$/.test(input.requestKey)) {
       throw platformError('validation', '操作请求标识不能为空且不能超过 128 字符')
     }
-    const claimed = await this.claim(view.nodeId, view.revision, operation, input)
-    if (!claimed.created) return claimed.record
-
-    if (!view.configuration.enabled || view.revision !== input.expectedRevision) {
-      return this.complete(claimed.id, 'REJECTED', '设备未启用或配置已修改')
-    }
     const known = operation === 'WRITE'
       ? view.configuration.properties.some((point) => point.key === input.key && Boolean(point.writeAddress))
       : view.configuration.actions.some((action) => action.key === input.key)
-    if (!known) {
-      return this.complete(claimed.id, 'REJECTED', operation === 'WRITE'
-        ? `属性 ${input.key} 不存在或不可写`
-        : `动作 ${input.key} 不存在`)
-    }
-    // 校验通过：保持 claim() 写入的 PENDING，留给 worker 领单下发。
-    // 幂等重放走 claim() 的短路分支，不会重复创建指令。
+    const targetRejection = known ? null : operation === 'WRITE'
+      ? `属性 ${input.key} 不存在或不可写`
+      : `动作 ${input.key} 不存在`
+    const claimed = await this.claim(view, operation, input, targetRejection)
     return claimed.record
+  }
+
+  /**
+   * Thing 单值的「以当前视图 revision 为乐观锁」入口。
+   *
+   * 控制器若先读一次视图拿 revision、服务里再读一次，两次读取之间改版会让
+   * 预算、目标校验与 expectedRevision 分属两代配置。这里只读一次，并由同一个
+   * 视图生成 expectedRevision。
+   */
+  async executeCurrentAndWait(
+    kind: 'device' | 'product',
+    id: string,
+    tenantId: string | null,
+    operation: OperationKind,
+    input: Omit<AssemblyOperationInput, 'expectedRevision'>,
+    timeoutMillis?: number,
+  ): Promise<OperationRecord> {
+    if (kind !== 'device') throw platformError('validation', '只有设备支持执行操作')
+    const view = await this.views.view(kind, id, tenantId)
+    return await this.executeAndWaitOnView(
+      view,
+      operation,
+      { ...input, expectedRevision: view.revision },
+      timeoutMillis,
+    )
+  }
+
+  /** 在同一个视图上完成校验与有界等待，避免预算和乐观锁跨版本。 */
+  private async executeAndWaitOnView(
+    view: AssemblyView,
+    operation: OperationKind,
+    input: AssemblyOperationInput,
+    timeoutMillis?: number,
+  ): Promise<OperationRecord> {
+    const budget = Math.max(0, timeoutMillis ?? executionBudgetOf(view, operation, input.key))
+    const deadline = Date.now() + budget
+    const record = await this.executeWithin(view, operation, input)
+    if (record.state !== 'PENDING' && record.state !== 'RUNNING') return record
+    // 同一进程跑 worker 时让它立即领这一条，避免干等一个 500ms 的轮询周期。
+    // 端口缺席、没有领到单或执行超过预算都退化为轮询；已经领到单后的执行异常
+    // 会由 `kickExecutor()` 带回，交给 `awaitTerminal()` 与记录状态一起判定。
+    const failure = await this.kickExecutor(record.id, view.nodeId, deadline)
+    return await this.awaitTerminal(record.id, deadline, failure, operation)
   }
 
   /**
@@ -209,15 +243,7 @@ export class OperationExecutionService {
     // HTTP 提前判成 409，否则调用方会以为失败并重试，造成重复下发。
     if (kind !== 'device') throw platformError('validation', '只有设备支持执行操作')
     const view = await this.views.view(kind, id, tenantId)
-    const budget = Math.max(0, timeoutMillis ?? executionBudgetOf(view, operation, input.key))
-    const deadline = Date.now() + budget
-    const record = await this.executeWithin(view, operation, input)
-    if (record.state !== 'PENDING' && record.state !== 'RUNNING') return record
-    // 同一进程跑 worker 时让它立即领这一条，避免干等一个 500ms 的轮询周期。
-    // 端口缺席、没有领到单或执行超过预算都退化为轮询；已经领到单后的执行异常
-    // 会由 `kickExecutor()` 带回，交给 `awaitTerminal()` 与记录状态一起判定。
-    const failure = await this.kickExecutor(record.id, view.nodeId, deadline)
-    return await this.awaitTerminal(record.id, deadline, failure, operation)
+    return await this.executeAndWaitOnView(view, operation, input, timeoutMillis)
   }
 
   /** 采集 worker 的立即执行端口；**调用期**解析，理由见 {@link OPERATION_EXECUTOR}。 */
@@ -326,13 +352,13 @@ export class OperationExecutionService {
 
   /** 历史复用 `TelemetryQueryService.operations()`；这里只负责写与回读一条记录。 */
   private async claim(
-    nodeId: string,
-    revision: string,
+    view: AssemblyView,
     kind: OperationKind,
     input: AssemblyOperationInput,
+    targetRejection: string | null,
   ): Promise<Claim> {
-    const node = bindId(nodeId) ?? nodeId
-    const inputJson = JSON.stringify(input)
+    const node = bindId(view.nodeId) ?? view.nodeId
+    const inputJson = stringifyJsonPreservingNumbers(input)
     const digestExpr = this.db.dialect() === 'sqlite' ? '?' : 'md5(?::jsonb::text)'
     // SQLite 没有 PG 的 jsonb 规范化；按 Kotlin canonicalRequestDigest 的键序做摘要。
     const digest = this.db.dialect() === 'sqlite'
@@ -340,20 +366,45 @@ export class OperationExecutionService {
       : inputJson
 
     return await this.db.transaction(async (session) => {
-      const tenantRow = namedResultOf<{ readonly tenant_id: unknown }>(await session.sql.rawSql(
-        this.sql('SELECT CAST(tenant_id AS TEXT) AS tenant_id FROM iot_node WHERE CAST(id AS TEXT) = ?'),
-        [node],
+      const stateRow = namedResultOf<{
+        readonly tenant_id: unknown
+        readonly revision: unknown
+        readonly enabled: unknown
+      }>(await session.sql.rawSql(
+        this.sql(`SELECT CAST(n.tenant_id AS TEXT) AS tenant_id, CAST(s.revision AS TEXT) AS revision, s.enabled `
+          + `FROM iot_assembly_state s JOIN iot_node n ON n.id = s.owner_id `
+          + `WHERE CAST(s.owner_id AS TEXT) = ? AND n.archived = ?`
+          + (this.db.dialect() === 'sqlite' ? '' : ' FOR UPDATE OF s, n')),
+        [node, this.db.dialect() === 'sqlite' ? 0 : false],
       ))
-      const tenant = tenantRow.rows[0]?.tenant_id ?? null
+      const current = stateRow.rows[0]
+      const tenant = current?.tenant_id ?? null
+      const currentRevision = text(current?.revision)
+      let rejection: string | null = null
+      if (current === undefined || !truthy(current.enabled) || currentRevision !== input.expectedRevision
+        || currentRevision !== view.revision) {
+        rejection = '设备未启用或配置已修改'
+      } else if (targetRejection !== null) {
+        rejection = targetRejection
+      }
       const jsonParam = new SqlDialect(() => this.db.dialect()).jsonParam('?')
+      const state = rejection === null ? 'PENDING' : 'REJECTED'
+      const result = rejection === null ? null : stringifyJsonPreservingNumbers(rejection)
+      const completedAtValue = rejection === null || this.db.dialect() !== 'sqlite'
+        ? null
+        : currentTimestampMillis()
+      const completedAtSql = rejection === null
+        ? 'null'
+        : this.db.dialect() === 'sqlite' ? '?' : 'now()'
       const inserted = namedResultOf(await session.sql.rawSql(
         this.sql(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,`
-        + `configuration_revision,kind,interaction_key,state,input) `
-        + `VALUES (?,?,?,${digestExpr},?,?,?,'PENDING',${jsonParam}) `
+        + `configuration_revision,kind,interaction_key,state,input,result,completed_at) `
+        + `VALUES (?,?,?,${digestExpr},?,?,?,?,${jsonParam},${jsonParam},${completedAtSql}) `
         + `ON CONFLICT(device_node_id,request_key) DO NOTHING`),
         [
           node, tenant, input.requestKey, digest,
-          revision, kind, input.key, inputJson,
+          currentRevision || view.revision, kind, input.key, state, inputJson, result,
+          ...(completedAtValue === null ? [] : [completedAtValue]),
         ],
       ))
       const rows = namedResultOf<Record<string, unknown>>(await session.sql.rawSql(
@@ -387,33 +438,6 @@ export class OperationExecutionService {
     return text
   }
 
-  private async complete(id: string, state: string, result: unknown): Promise<OperationRecord> {
-    const jsonParam = new SqlDialect(() => this.db.dialect()).jsonParam('?')
-    const completedAt = this.db.dialect() === 'sqlite' ? currentTimestampMillis() : 'now()'
-    await this.db.transaction(async (session) => {
-      // 允许 PENDING 与 RUNNING：`executeAndWait()` 在落 `REJECTED` 之前，
-      // worker 可能已经抢先把它领成 RUNNING（按 id 端口与其它实例都行）。
-      // 条件只写 PENDING 时那一句更新会静默落空，回读到的是设备正在执行的
-      // 旧状态，而调用方本应看到「校验失败」。与
-      // `RuntimeTelemetryStore.completeOperation()` 的两态条件保持一致。
-      namedResultOf(await session.sql.rawSql(
-        this.sql(`UPDATE iot_operation SET state = ?, result = ${jsonParam}, completed_at = ${completedAt} `
-        + `WHERE CAST(id AS TEXT) = ? AND state IN (?, ?)`),
-        [state, JSON.stringify(result), id, 'PENDING', 'RUNNING'],
-      ))
-    })
-    const rows = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
-      this.sql(`SELECT CAST(id AS TEXT) AS id, CAST(request_key AS TEXT) AS request_key, `
-      + `CAST(kind AS TEXT) AS kind, CAST(interaction_key AS TEXT) AS interaction_key, `
-      + `CAST(state AS TEXT) AS state, CAST(input AS TEXT) AS input, CAST(result AS TEXT) AS result, `
-      + `CAST(created_at AS TEXT) AS created_at, CAST(completed_at AS TEXT) AS completed_at `
-      + `FROM iot_operation WHERE CAST(id AS TEXT) = ?`),
-      [id],
-    ))
-    const row = rows.rows[0]
-    if (row === undefined) throw new Error('操作记录不存在')
-    return operationOf(row)
-  }
 }
 
 // -------------------------------------------------------------------- 工具
@@ -462,6 +486,9 @@ function currentTimestampMillis(): number {
 /** Kotlin `canonicalRequestDigest`：对象键排序、数字去尾零，消除 JSON 排版差异。 */
 function canonicalJson(json: string): string {
   const canonical = (node: unknown): string => {
+    if (typeof node === 'bigint') return node.toString()
+    const token = jsonTokenText(node)
+    if (token !== undefined) return token
     if (Array.isArray(node)) return `[${node.map(canonical).join(',')}]`
     if (node !== null && typeof node === 'object') {
       const entries = Object.entries(node as Record<string, unknown>)
@@ -471,7 +498,7 @@ function canonicalJson(json: string): string {
     if (typeof node === 'number') return String(node)
     return JSON.stringify(node) ?? 'null'
   }
-  return canonical(JSON.parse(json))
+  return canonical(parseJsonPreservingNumbers(json))
 }
 
 async function sha256Hex(value: string): Promise<string> {

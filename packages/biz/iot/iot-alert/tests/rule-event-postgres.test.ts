@@ -15,9 +15,11 @@ import { Db, type Db as DbConnection } from '@zjarlin/tgm-ext/backend'
 import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { AlarmEventOutbox } from '../backend/service/alarm-event-outbox.ts'
 import { RuleEngineService } from '../backend/service/rule-engine-service.ts'
+import { AlarmRepository } from '../backend/service/alarm-repository.ts'
 import { RuleEventDispatcher, type RuleObservedEvent } from '../backend/service/rule-event-dispatcher.ts'
 import { RuleRepository } from '../backend/service/rule-repository.ts'
 import { RuleStore } from '../backend/service/rule-store.ts'
+import { AlarmReportService } from '../backend/service/alarm-report-service.ts'
 import type { RuleDsl } from '../shared/index.ts'
 
 const baseUrl = process.env.TS_RULE_PG_URL
@@ -30,7 +32,7 @@ const SCHEMA = [
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, device_node_id BIGINT NOT NULL,
     tenant_id BIGINT, configuration_revision TEXT NOT NULL, interaction_key TEXT NOT NULL,
     source TEXT NOT NULL, source_time TIMESTAMPTZ, received_at TIMESTAMPTZ NOT NULL,
-    data JSONB
+    data JSONB, rule_dispatched_at TIMESTAMPTZ
   )`,
   `CREATE TABLE iot_rule_definition (
     id BIGINT PRIMARY KEY, rule_code TEXT NOT NULL, name TEXT NOT NULL, description TEXT,
@@ -81,7 +83,7 @@ const SCHEMA = [
   // 缺这两张表时整条执行以 `relation ... does not exist` 失败，用例看起来像派发问题。
   `CREATE TABLE iot_product (
     id BIGINT PRIMARY KEY, deleted INTEGER NOT NULL DEFAULT 0,
-    name TEXT, category_id BIGINT
+    name TEXT, product_key TEXT, category_id BIGINT
   )`,
   `CREATE TABLE iot_product_category (id BIGINT PRIMARY KEY, name TEXT)`,
   `CREATE TABLE iot_node (
@@ -118,7 +120,8 @@ const SCHEMA = [
     process_description TEXT, process_status TEXT, process_time TIMESTAMPTZ,
     recover_time TIMESTAMPTZ, remark TEXT, rule_code TEXT, rule_name TEXT,
     threshold_value TEXT, trigger_source TEXT, device_id BIGINT, processor_id BIGINT,
-    firing_since TIMESTAMPTZ, dedup_key TEXT, last_notified_at TIMESTAMPTZ
+    firing_since TIMESTAMPTZ, dedup_key TEXT, last_notified_at TIMESTAMPTZ,
+    ack_by BIGINT, ack_at TIMESTAMPTZ
   )`,
   `CREATE TABLE iot_alarm_lifecycle_event (
     id BIGSERIAL PRIMARY KEY, tenant_id BIGINT, alarm_id BIGINT, event_type TEXT,
@@ -139,6 +142,11 @@ const OTHER_NODE = '830000000000000002'
 const MODEL = '840000000000000001'
 const RULE = '850000000000000001'
 const VERSION = '860000000000000001'
+const PRODUCT_RULE = '850000000000000002'
+const PRODUCT_VERSION = '860000000000000002'
+const PRODUCT_NODE = '830000000000000003'
+const PRODUCT_ID = '890000000000000003'
+const PRODUCT_CATEGORY = '890000000000000004'
 
 const dsl: RuleDsl = {
   dslVersion: '1.0',
@@ -172,6 +180,7 @@ function withSchema(value: string, schema: string): string {
 interface Fixture {
   readonly db: DbConnection
   readonly dispatcher: RuleEventDispatcher
+  readonly engine: RuleEngineService
   readonly notifications: Array<Record<string, unknown>>
   dispose(): Promise<void>
 }
@@ -204,6 +213,7 @@ async function open(): Promise<Fixture> {
   const fixture: Fixture = {
     db,
     dispatcher,
+    engine,
     notifications,
     dispose: async () => { await fiber.dispose() },
   }
@@ -281,6 +291,114 @@ afterAll(async () => {
 const pg = url === undefined ? describe.skip : describe
 
 pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
+  test('告警 records 的 total 与 list 共用快照，不被 count 后的提交撕裂', async () => {
+    const f = await open()
+    const from = Date.parse('2026-12-11T00:00:00Z')
+    const to = Date.parse('2026-12-11T03:00:00Z')
+    const firstId = '900000000000000199'
+    const injectedId = '900000000000000200'
+    await f.db.query(
+      `INSERT INTO iot_fault_alarm(id,create_time,tenant_id,deleted,alarm_time,metric_code)
+       VALUES ($1,now(),$2,0,$3,'level')`,
+      [firstId, TENANT, new Date(from + 60_000).toISOString()],
+    )
+    let injected = false
+    const db = new Proxy(f.db, {
+      get(target, property, receiver) {
+        if (property === 'connection') {
+          return () => {
+            const connection = target.connection()
+            return {
+              ...connection,
+              transaction: async (fn: (session: never) => Promise<unknown>) => connection.transaction(async (session) => {
+                const wrapped = {
+                  ...session,
+                  query: async (sql: string, params?: readonly unknown[]) => {
+                    const result = await session.query(sql, params)
+                    if (!injected && /SELECT COUNT\(\*\) AS total FROM iot_fault_alarm/.test(sql)) {
+                      injected = true
+                      await target.query(
+                        `INSERT INTO iot_fault_alarm(id,create_time,tenant_id,deleted,alarm_time,metric_code)
+                         VALUES ($1,now(),$2,0,$3,'level')`,
+                        [injectedId, TENANT, new Date(from + 120_000).toISOString()],
+                      )
+                    }
+                    return result
+                  },
+                }
+                return fn(wrapped as never)
+              }),
+            }
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const service = new AlarmReportService(db as never, {} as never)
+    const page = await service.records({
+      fromMillis: from,
+      toMillis: to,
+      pageNo: 1,
+      pageSize: 10,
+      tenantId: TENANT,
+    })
+    expect(injected).toBe(true)
+    expect(page.total).toBe('1')
+    expect(page.list).toHaveLength(1)
+    expect(page.list.some((alarm) => alarm.id === injectedId)).toBe(false)
+  })
+
+  test('规则 page 的 total 与 list 共用快照，不被 count 后的提交撕裂', async () => {
+    const f = await open()
+    await seed(f)
+    const injectedId = '900000000000000099'
+    let injected = false
+    const db = new Proxy(f.db, {
+      get(target, property, receiver) {
+        if (property === 'connection') {
+          return () => {
+            const connection = target.connection()
+            return {
+              ...connection,
+              transaction: async (fn: (session: never) => Promise<unknown>) => connection.transaction(async (session) => {
+            const wrapped = {
+              ...session,
+              query: async (sql: string, params?: readonly unknown[]) => {
+                const result = await session.query(sql, params)
+                if (!injected && /SELECT COUNT\(\*\) AS n FROM iot_rule_definition/.test(sql)) {
+                  injected = true
+                  await target.query(
+                    `INSERT INTO iot_rule_definition(
+                       id, rule_code, name, status, draft_version, draft_dsl, tenant_id, deleted,
+                       create_time, update_time
+                     ) VALUES ($1,'snapshot_race','快照并发','DRAFT',1,'{}'::jsonb,$2,0,now(),now())`,
+                    [injectedId, TENANT],
+                  )
+                }
+                return result
+              },
+            }
+            return fn(wrapped as never)
+              }),
+            }
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    try {
+      const page = await new RuleRepository(db as never).page({ pageNo: 1, pageSize: 10, tenantId: TENANT })
+      expect(injected).toBe(true)
+      expect(page.total).toBe(1)
+      expect(page.list).toHaveLength(1)
+      expect(page.list.some((rule) => rule.id === injectedId)).toBe(false)
+    } finally {
+      await f.db.query('DELETE FROM iot_rule_definition WHERE id = $1::bigint', [injectedId])
+    }
+  })
+
   test('事件触发匹配规则，告警 / 执行记录 / outbox 均按租户落库', async () => {
     const f = await open()
     await seed(f)
@@ -362,6 +480,47 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     expect(String(count.rows[0]?.n)).toBe('1')
   })
 
+  test('撤回版本留下的过期 CLAIMED 会被清理，事件随后可收口', async () => {
+    const f = await open()
+    await seed(f)
+    const c = f.db.connection()
+    await c.query(
+      "UPDATE iot_rule_definition SET status='DISABLED', published_version=NULL WHERE id=$1",
+      [RULE],
+    )
+    const observed = await c.query<{ readonly id: string }>(
+      `INSERT INTO iot_observed_event(
+         device_node_id, tenant_id, configuration_revision, interaction_key,
+         source, source_time, received_at, data, rule_dispatched_at
+       ) VALUES ($1, $2, 'rev-1', 'stale-claim', 'opcua', NULL, now(), '{}'::jsonb, NULL)
+       RETURNING id::text AS id`,
+      [NODE, TENANT],
+    )
+    const eventId = observed.rows[0]?.id
+    if (eventId === undefined) throw new Error('事件夹具未返回编号')
+    await c.query(
+      `INSERT INTO iot_rule_event_consume(
+         observed_event_id, rule_version_id, tenant_id, device_node_id,
+         state, claim_token, lease_until, consumed_at, updated_at
+       ) VALUES ($1, $2, $3, $4, 'CLAIMED', 'stale-token', now() - interval '1 second', NULL, now())`,
+      [eventId, VERSION, TENANT, NODE],
+    )
+
+    const result = await f.dispatcher.dispatchObserved(event({ eventId }))
+    expect(result).toEqual({ scanned: 0, executed: 0, failed: 0 })
+
+    const ledger = await c.query<Record<string, unknown>>(
+      'SELECT COUNT(*) AS n FROM iot_rule_event_consume WHERE observed_event_id=$1::bigint',
+      [eventId],
+    )
+    expect(String(ledger.rows[0]?.n)).toBe('0')
+    const dispatched = await c.query<Record<string, unknown>>(
+      'SELECT rule_dispatched_at IS NOT NULL AS dispatched FROM iot_observed_event WHERE id=$1::bigint',
+      [eventId],
+    )
+    expect(dispatched.rows[0]?.dispatched).toBe(true)
+  })
+
   test('不同 eventId 并发触发同规则同设备，只落一条 ACTIVE', async () => {
     const f = await open()
     await seed(f)
@@ -394,6 +553,281 @@ pg('已提交事件 → 规则告警（真实 PostgreSQL）', () => {
     const outbox = await f.db.query<Record<string, unknown>>('SELECT COUNT(*) AS n FROM iot_alarm_event_outbox')
     expect(String(outbox.rows[0]?.n)).toBe('1')
   })
+
+  test('并发确认与恢复不会让 RECOVERED 回退，轨迹只含合法转换', async () => {
+    const f = await open()
+    const alarmId = '890000000000000001'
+    await f.db.connection().query(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_status, rule_code, device_id
+       ) VALUES ($1, now(), $2, 0, 'ACTIVE', 'event_alarm', $3)`,
+      [alarmId, TENANT, DEVICE],
+    )
+    const repository = new AlarmRepository(f.db)
+    const [ack, recover] = await Promise.all([
+      repository.acknowledge(alarmId, '1', TENANT),
+      repository.recover(alarmId, '1', TENANT),
+    ])
+    expect(recover).toBe(true)
+    const state = await f.db.query<Record<string, unknown>>(
+      'SELECT alarm_status FROM iot_fault_alarm WHERE id=$1::bigint',
+      [alarmId],
+    )
+    expect(state.rows[0]?.alarm_status).toBe('RECOVERED')
+    const events = await f.db.query<Record<string, unknown>>(
+      `SELECT from_state, to_state FROM iot_alarm_lifecycle_event
+       WHERE alarm_id=$1::bigint ORDER BY id`,
+      [alarmId],
+    )
+    expect(events.rows.every((event) => {
+      const transition = `${String(event.from_state)}->${String(event.to_state)}`
+      return transition === 'ACTIVE->ACKNOWLEDGED'
+        || transition === 'ACTIVE->RECOVERED'
+        || transition === 'ACKNOWLEDGED->RECOVERED'
+    })).toBe(true)
+    if (ack === false) expect(events.rows).toHaveLength(1)
+  })
+
+  test('重复提醒候选在 PostgreSQL 上保留 19 位 keyset 与规则名称', async () => {
+    const f = await open()
+    await seed(f)
+    await f.db.connection().query(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_status, alarm_content,
+         alarm_level, rule_code, rule_name, device_id, last_notified_at,
+         metric_name, metric_value
+       ) VALUES ($1, now(), $2, 0, 'ACTIVE', '泵温度过高', '3', 'event_alarm', '事件告警', $3, now(), 'temperature', '88.5')`,
+      ['9223372036854775807', TENANT, DEVICE],
+    )
+    await f.db.connection().query(
+      `INSERT INTO iot_fault_alarm(
+         id, create_time, tenant_id, deleted, alarm_status, alarm_content,
+         alarm_level, rule_code, rule_name, device_id, last_notified_at,
+         metric_name, metric_value
+       ) VALUES ($1, now(), $2, 0, NULL, '历史泵温度过高', '3', 'event_alarm', '事件告警', $3, now(), 'temperature', '89.5')`,
+      ['9223372036854775806', TENANT, DEVICE],
+    )
+    const repository = new AlarmRepository(f.db)
+    const events = await repository.repeatNotificationEvents(
+      TENANT,
+      2,
+      '9223372036854775805',
+    )
+    expect(events.map((event) => event.eventId)).toEqual([
+      '9223372036854775806',
+      '9223372036854775807',
+    ])
+    const active = events.find((event) => event.eventId === '9223372036854775807')!
+    const historical = events.find((event) => event.eventId === '9223372036854775806')!
+    expect(active.tenantId).toBe(TENANT)
+    expect(active.labels).toEqual({ ruleCode: 'event_alarm', deviceId: DEVICE })
+    expect(active.variables).toMatchObject({
+      alarmContent: '泵温度过高',
+      deviceName: '1号泵',
+      ruleCode: 'event_alarm',
+      ruleName: '事件告警',
+      deviceId: DEVICE,
+      metricName: 'temperature',
+      metricValue: '88.5',
+    })
+    expect(historical.variables).toMatchObject({
+      alarmContent: '历史泵温度过高',
+      ruleName: '事件告警',
+      metricValue: '89.5',
+    })
+  })
+
+  test('产品根对象在真实 PG 上分组创建 NULL 设备告警并可恢复', async () => {
+    const f = await open()
+    await seed(f)
+    const c = f.db.connection()
+    await c.query(
+      'INSERT INTO iot_product_category(id, name) VALUES ($1, $2)',
+      [PRODUCT_CATEGORY, '水泵'],
+    )
+    await c.query(
+      `INSERT INTO iot_product(id, name, product_key, category_id, deleted)
+       VALUES ($1, $2, $3, $4, 0)`,
+      [PRODUCT_ID, '立式离心泵', 'PRODUCT-PUMP', PRODUCT_CATEGORY],
+    )
+    await c.query(
+      `INSERT INTO iot_node(id, kind, source_type, source_id, tenant_id, archived, created_at)
+       VALUES ($1, 'PRODUCT', 'iot_product', $2, $3, false, now())`,
+      [PRODUCT_NODE, PRODUCT_ID, TENANT],
+    )
+    await c.query(
+      `INSERT INTO base_node_relation(
+         id, create_time, graph_version, from_node_id, to_node_id, relation, slot, sort
+       ) VALUES ($1, now(), 1, $2, $3, 'PRODUCT', '', 0)`,
+      ['870000000000000003', NODE, PRODUCT_NODE],
+    )
+
+    const productDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_event',
+      name: '产品聚合告警',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'product',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        having: { metric: 'MATCH_RATIO', operator: 'GE', value: 0.5 },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    await c.query(
+      `INSERT INTO iot_rule_definition(
+         id, rule_code, name, description, status, draft_version,
+         draft_dsl, validation, published_version, tenant_id, deleted, create_time, update_time
+       ) VALUES ($1, 'product_event', '产品聚合告警', NULL, 'PUBLISHED', 1, $2::jsonb, NULL, 1, $3, 0, now(), now())`,
+      [PRODUCT_RULE, JSON.stringify(productDsl), TENANT],
+    )
+    await c.query(
+      `INSERT INTO iot_rule_version(
+         id, rule_id, version, rule_code, name, dsl, compiled, published_at, tenant_id
+       ) VALUES ($1, $2, 1, 'product_event', '产品聚合告警', $3::jsonb, '{}'::jsonb, now(), $4)`,
+      [PRODUCT_VERSION, PRODUCT_RULE, JSON.stringify(productDsl), TENANT],
+    )
+
+    await c.query("UPDATE iot_device SET device_status='ONLINE' WHERE id=$1", [DEVICE])
+    const first = await f.engine.run({
+      versionId: PRODUCT_VERSION,
+      from: '',
+      to: '',
+      mode: 'MANUAL',
+      tenantId: TENANT,
+    })
+    expect(first.alarmsCreated).toBe(1)
+    const second = await f.engine.run({
+      versionId: PRODUCT_VERSION,
+      from: '',
+      to: '',
+      mode: 'MANUAL',
+      tenantId: TENANT,
+    })
+    expect(second.alarmsCreated).toBe(0)
+
+    const active = await c.query<Record<string, unknown>>(
+      `SELECT id::text AS id, device_id::text AS device_id, alarm_status
+       FROM iot_fault_alarm WHERE rule_code='product_event'`,
+    )
+    expect(active.rows).toHaveLength(1)
+    expect(active.rows[0]?.device_id).toBeNull()
+    expect(active.rows[0]?.alarm_status).toBe('ACTIVE')
+
+    await c.query("UPDATE iot_device SET device_status='OFFLINE' WHERE id=$1", [DEVICE])
+    const recovered = await f.engine.run({
+      versionId: PRODUCT_VERSION,
+      from: '',
+      to: '',
+      mode: 'MANUAL',
+      tenantId: TENANT,
+    })
+    expect(recovered.alarmsRecovered).toBe(1)
+    const finalState = await c.query<Record<string, unknown>>(
+      `SELECT alarm_status FROM iot_fault_alarm WHERE id=$1::bigint`,
+      [active.rows[0]?.id],
+    )
+    expect(finalState.rows[0]?.alarm_status).toBe('RECOVERED')
+  })
+
+  test('超过 100000 个产品成员在 PostgreSQL 上按页累计，不落入保护上限', async () => {
+    const f = await open()
+    const c = f.db.connection()
+    const memberCount = 100_005
+    const deviceBase = 820_100_000_000_000_000n
+    const nodeBase = 830_100_000_000_000_000n
+    const relationBase = 870_100_000_000_000_000n
+    const productId = '890000000000000101'
+    const productNode = '930000000000000101'
+    const ruleId = '850000000000000101'
+    const versionId = '860000000000000101'
+
+    await c.query(
+      `INSERT INTO iot_product(id, name, product_key, deleted)
+       VALUES ($1::bigint, '十万级产品', 'PRODUCT-100K', 0)`,
+      [productId],
+    )
+    await c.query(
+      `INSERT INTO iot_node(id, kind, source_type, source_id, tenant_id, archived, created_at)
+       VALUES ($1::bigint, 'PRODUCT', 'iot_product', $2::bigint, NULL, false, now())`,
+      [productNode, productId],
+    )
+    await c.query(
+      `INSERT INTO iot_device(
+         id, name, deleted, status, device_key, tenant_id, device_status, product_id
+       )
+       SELECT $1::bigint + g, '成员-' || g, 0, 1, 'DEV-' || g, NULL, 'ONLINE', $2::bigint
+       FROM generate_series(1, $3::integer) AS g`,
+      [deviceBase.toString(), productId, memberCount],
+    )
+    await c.query(
+      `INSERT INTO iot_node(id, kind, source_type, source_id, tenant_id, archived, created_at)
+       SELECT $1::bigint + g, 'DEVICE', 'iot_device', $2::bigint + g, NULL, false, now()
+       FROM generate_series(1, $3::integer) AS g`,
+      [nodeBase.toString(), deviceBase.toString(), memberCount],
+    )
+    await c.query(
+      `INSERT INTO base_node_relation(
+         id, create_time, graph_version, from_node_id, to_node_id, relation, slot, sort
+       )
+       SELECT $1::bigint + g, now(), 1, $2::bigint + g, $3::bigint, 'PRODUCT', '', 0
+       FROM generate_series(1, $4::integer) AS g`,
+      [relationBase.toString(), nodeBase.toString(), productNode, memberCount],
+    )
+
+    const productDsl: RuleDsl = {
+      dslVersion: '1.0',
+      ruleCode: 'product_pg_100k',
+      name: '十万级产品聚合',
+      scope: { rootFact: 'product' },
+      when: {
+        type: 'AGGREGATE',
+        source: 'product',
+        window: { type: 'TUMBLING', duration: 'PT5M' },
+        predicate: { type: 'CONDITION', left: 'device.status', operator: 'EQ', right: 'ONLINE' },
+        having: { metric: 'TOTAL_COUNT', operator: 'EQ', value: memberCount },
+      },
+      then: [{ id: 'alarm', action: 'CREATE_ALARM', params: {} }],
+      triggerModes: ['MANUAL'],
+      testSamples: [],
+    }
+    await c.query(
+      `INSERT INTO iot_rule_definition(
+         id, rule_code, name, description, status, draft_version,
+         draft_dsl, validation, published_version, tenant_id, deleted, create_time, update_time
+       ) VALUES ($1::bigint, 'product_pg_100k', '十万级产品聚合', NULL, 'PUBLISHED', 1,
+         $2::jsonb, NULL, 1, NULL, 0, now(), now())`,
+      [ruleId, JSON.stringify(productDsl)],
+    )
+    await c.query(
+      `INSERT INTO iot_rule_version(
+         id, rule_id, version, rule_code, name, dsl, compiled, published_at, tenant_id
+       ) VALUES ($1::bigint, $2::bigint, 1, 'product_pg_100k', '十万级产品聚合',
+         $3::jsonb, '{}'::jsonb, now(), NULL)`,
+      [versionId, ruleId, JSON.stringify(productDsl)],
+    )
+
+    const result = await f.engine.run({
+      versionId,
+      from: '',
+      to: '',
+      mode: 'MANUAL',
+      // 人工执行的小 limit 不能截断产品聚合分母；生产入口强制完整成员扫描。
+      limit: 50,
+    })
+    expect(result.alarmsCreated).toBe(1)
+    const execution = await c.query<{ readonly facts: Record<string, unknown> }>(
+      `SELECT facts FROM iot_rule_execution WHERE rule_version_id=$1::bigint`,
+      [versionId],
+    )
+    expect(execution.rows).toHaveLength(1)
+    expect(execution.rows[0]?.facts.totalCount).toBe(memberCount)
+    expect(execution.rows[0]?.facts.matchedCount).toBe(memberCount)
+  }, 60_000)
 
   test('事件节点或租户不匹配时不产生告警与执行记录', async () => {
     const f = await open()

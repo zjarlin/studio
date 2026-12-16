@@ -37,7 +37,14 @@ import { ruleSql, type RuleSql } from '../rule-sql.ts'
 import { loadRuleFactCatalog } from './rule-catalog-loader.ts'
 import { compilerCatalogView, factCatalogView, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
 import { RuleCompiler, type CompiledRule } from './rule-compiler.ts'
-import { evaluate, evaluateCondition, evaluateExpression, type EvaluationContext, type EvaluationItem } from './rule-evaluator.ts'
+import {
+  aggregateItemContribution,
+  evaluate,
+  evaluateCondition,
+  evaluateExpression,
+  type EvaluationContext,
+  type EvaluationItem,
+} from './rule-evaluator.ts'
 import { RuleRepository } from './rule-repository.ts'
 import { RuleStore } from './rule-store.ts'
 import { DefaultDeviceControlPort, type DeviceControlResult } from './device-control-port.ts'
@@ -58,12 +65,31 @@ export const RULE_SCAN_LIMIT = 10_000
 /** 模拟默认扫描 1,000 个对象（Kotlin `RuleSimulationInput.limit` 的缺省值）。 */
 const RULE_SIMULATION_LIMIT = 1_000
 
+/** 产品规则完整扫描的 keyset 页大小；只控制单次 SQL，不限制产品总成员数。 */
+const RULE_CONTEXT_PAGE_SIZE = 1_000
+/** 下游 IN 查询的分块大小；SQLite 与 PostgreSQL 都远低于各自参数上限。 */
+const RULE_QUERY_NODE_CHUNK = 1_000
+/** 非流式产品规则的内存保护；产品聚合已按页累计，不受此上限约束。 */
+const RULE_FULL_SCAN_MAX = 100_000
+
 type Row = Record<string, unknown>
 
-interface DeviceProduct {
-  readonly id: string
-  readonly name: string | null
-  readonly category: string | null
+interface TelemetryLoadState {
+  readonly telemetry: Map<string, Record<string, unknown>>
+  readonly windowSamples: Map<string, ObservationSample[]>
+  readonly baselineTelemetry: Map<string, ObservationSample[]>
+  estimatedTelemetryPoints: number
+  baselineTelemetryPoints: number
+}
+
+interface StreamedProductGroup {
+  readonly product: ProductRelation
+  readonly tenantId: string | null
+  totalCount: number
+  matchedCount: number
+  baselineItemCount: number
+  baselineTotalCount: number
+  baselineMatchedCount: number
 }
 
 export interface RunResult {
@@ -316,6 +342,9 @@ export class RuleEngineService {
       input.nodeIds,
       tenantId,
       input.facts,
+      // 产品规则的所有生产执行入口都必须覆盖完整成员集合；调用方的 limit
+      // 只约束模拟/诊断，不能让人工执行的 50 台上限截断产品聚合分母。
+      compiled.dsl.scope.rootFact === 'product',
     )
     const executions: RuleExecution[] = []
     let alarmsCreated = 0
@@ -433,17 +462,23 @@ export class RuleEngineService {
     context: EvaluationContext,
     reason: string,
   ): Promise<number> {
-    const deviceId = context.rootObjectId
-    if (!/^\d+$/.test(deviceId)) return 0
+    const scopeObjectId = context.rootObjectId
+    const deviceId = deviceIdOfRoot(scopeObjectId)
     const d = this.dialect
     const tenantId = version.tenantId ?? context.tenantId ?? null
     const b = d.bindings()
     // 告警归属必须与规则的有效租户完全一致：A 租户的同规则回落不能恢复
     // B 租户的活动告警，历史 NULL 行也不能被非空租户顺手认领。
+    // 产品根对象共用 NULL device_id，必须再用精确 scope dedup_key 区分产品 A/B。
+    // 绑定必须按 SQL 文本顺序落位；SQLite 的 `?` 不认按名参数。
+    const ruleCodeSlot = b.add(version.ruleCode)
+    const devicePredicate = deviceId === null
+      ? `device_id IS NULL AND dedup_key = ${b.add(scopeDedupKey(version.ruleCode, scopeObjectId, null))}`
+      : `device_id = ${b.add(deviceId)}`
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
         `SELECT ${d.idColumn('id', 'id')}, alarm_status FROM iot_fault_alarm `
-        + `WHERE rule_code = ${b.add(version.ruleCode)} AND device_id = ${b.add(deviceId)} `
+        + `WHERE rule_code = ${ruleCodeSlot} AND ${devicePredicate} `
         + `AND deleted = 0 AND ${d.exactTenantOf('iot_fault_alarm', tenantId, b)} `
         + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL)`,
       ),
@@ -663,10 +698,12 @@ export class RuleEngineService {
     result: { readonly facts: Readonly<Record<string, unknown>> },
     actionId: string,
   ): Promise<{ created: boolean; state: string; message?: string }> {
-    const deviceId = context.rootObjectId
-    if (!/^\d+$/.test(deviceId)) {
+    const scopeObjectId = context.rootObjectId
+    const deviceId = deviceIdOfRoot(scopeObjectId)
+    if (deviceId === null && !scopeObjectId.startsWith('product:')) {
       return { created: false, state: 'FAILED', message: '根对象不是有效设备编号，未创建告警' }
     }
+    const dedupKey = scopeDedupKey(version.ruleCode, scopeObjectId, deviceId)
     const d = this.dialect
     // 有效租户来自版本，其次设备；告警幂等判断只在本租户内成立，A 租户已有
     // 活动告警不能挡住 B 租户创建同规则同设备的告警。
@@ -691,6 +728,7 @@ export class RuleEngineService {
         alarmId,
         deviceId,
         ruleCode: version.ruleCode,
+        scopeObjectId,
         alarmLevel: level,
         alarmContent: message,
       },
@@ -703,16 +741,18 @@ export class RuleEngineService {
       // 只有 PostgreSQL 支持这句；SQLite 与将来可能新增的方言都不发 PG 专属 SQL。
       if (d.name === 'postgres') {
         const lb = d.bindings()
-        const lockKeySlot = lb.add(alarmLockKey(tenantId, version.ruleCode, deviceId))
+        const lockKeySlot = lb.add(alarmLockKey(tenantId, version.ruleCode, scopeObjectId))
         namedResultOf(await session.sql.rawSql(
           d.sql(`SELECT pg_advisory_xact_lock(hashtextextended(${lockKeySlot},0))`),
           lb.bindings,
         ))
       }
       const b = d.bindings()
-      // 参数必须按 SQL 出现顺序绑定：rule_code → device_id → 租户。
+      // 参数必须按 SQL 出现顺序绑定：rule_code → 设备/范围键 → 租户。
       const ruleCodeSlot = b.add(version.ruleCode)
-      const deviceIdSlot = b.add(deviceId)
+      const devicePredicate = deviceId === null
+        ? `device_id IS NULL AND dedup_key = ${b.add(dedupKey)}`
+        : `device_id = ${b.add(deviceId)}`
       const tenantSlot = d.exactTenantOf('iot_fault_alarm', tenantId, b)
       // 幂等只挡「仍处于活动态、且尚未处理」的告警。两条退出路径都要放行：
       // - `/iot/fault-alarm/process` 把 process_status 改成 PROCESSED；
@@ -722,7 +762,7 @@ export class RuleEngineService {
       const existing = namedResultOf<{ readonly n: unknown }>(await session.sql.rawSql(
         d.sql(
           `SELECT COUNT(*) AS n FROM iot_fault_alarm `
-          + `WHERE rule_code = ${ruleCodeSlot} AND device_id = ${deviceIdSlot} `
+          + `WHERE rule_code = ${ruleCodeSlot} AND ${devicePredicate} `
           + `AND deleted = 0 AND ${tenantSlot} `
           + `AND (alarm_status IN ('ACTIVE','ACKNOWLEDGED') OR alarm_status IS NULL) `
           + `AND (process_status IS NULL OR process_status <> 'PROCESSED')`,
@@ -746,7 +786,7 @@ export class RuleEngineService {
           + `${ib.add(version.ruleCode)},${ib.add(version.name)},`
           + `${ib.add(String(result.facts.expectedValue ?? ''))},'RULE_ENGINE',${ib.add(deviceId)},`
           + `${d.nowExpr()},`
-          + `${ib.add(JSON.stringify({ ruleCode: version.ruleCode, deviceId }))})`,
+          + `${ib.add(dedupKey)})`,
         ),
         ib.bindings,
       ))
@@ -772,7 +812,10 @@ export class RuleEngineService {
       eventId: alarmId,
       ...(tenantId === null ? {} : { tenantId }),
       level,
-      labels: { ruleCode: version.ruleCode, deviceId },
+      labels: {
+        ruleCode: version.ruleCode,
+        ...(deviceId === null ? {} : { deviceId }),
+      },
       variables: {
         alarmContent: message,
         deviceName: context.rootObjectName,
@@ -812,12 +855,15 @@ export class RuleEngineService {
     nodeIds: readonly string[] = [],
     tenantId: string | null = null,
     factOverride: Readonly<Record<string, unknown>> | undefined = undefined,
+    fullProductScanRequested = false,
   ): Promise<{ contexts: EvaluationContext[]; estimatedTelemetryPoints: number }> {
     const d = this.dialect
-    // 设备查询只能服务设备事实来源。目录允许 product 来源，但产品聚合的查询
-    // 尚未接入；若继续复用设备查询，页面会得到一份“看起来成功”的错误结论。
-    if (compiled.dsl.scope.rootFact !== 'device' || compiled.dsl.when.source !== 'device') {
-      throw new Error('当前运行时尚未接入该事实来源，不能使用设备查询代替')
+    const rootFact = compiled.dsl.scope.rootFact
+    const source = compiled.dsl.when.source
+    const deviceSource = rootFact === 'device' && source === 'device'
+    const productSource = rootFact === 'product' && source === 'product'
+    if (!deviceSource && !productSource) {
+      throw new Error(`当前运行时尚未接入事实来源 ${source}，不能使用设备查询代替`)
     }
     if (!Number.isInteger(limit) || limit < 1 || limit > 10_000) {
       throw new Error('模拟对象数必须在 1 到 10000 之间')
@@ -829,89 +875,61 @@ export class RuleEngineService {
     // `RuleQueryService.load()` 一样按 DSL 的 baseline 推导历史区间。
     const window = replayWindow(from, to)
     const baselineWindow = window === null ? null : baselineRangeOf(compiled, window)
-    const b = d.bindings()
-    // 参数必须按 SQL 出现顺序加入：JOIN(1) → 租户 → WHERE 作用对象 → LIMIT。
-    const sourceType = b.add('iot_device')
-    // 租户可见集挂 `iot_node`，与冻结 Kotlin `RuleQueryService.load()` 一致：
-    // `n.tenant_id IS NULL OR n.tenant_id = 当前租户`。`iot_device.tenant_id`
-    // 只用于读侧展示与告警回填，图节点才是归档与可见集的真源；按设备列过滤会
-    // 漏掉「节点已归属租户、设备行尚未补租户」的设备，也会把已归档节点跑进来。
-    const tenantPredicate = d.allowsNullTenantOf(tenantId, 'n', b)
+    const eventNodeSet = new Set(nodeIds.map((id) => String(id)))
     const selection = compiled.dsl.scope.targets
-    const deviceParams = (selection?.deviceIds ?? []).map((id) => b.add(id))
-    const productParams = (selection?.productIds ?? []).map((id) => b.add(id))
-    const scopeClauses: string[] = []
-    if (deviceParams.length > 0) {
-      scopeClauses.push(`${d.idColumn('n.id')} IN (${deviceParams.join(',')})`)
-    }
-    if (productParams.length > 0) {
-      // 产品节点通过设备节点上的 PRODUCT 边命中；EXISTS 避免一个设备多条边时重复行。
-      scopeClauses.push(
-        `EXISTS (SELECT 1 FROM base_node_relation pr `
-        + `WHERE pr.from_node_id = n.id AND pr.relation = 'PRODUCT' `
-        + `AND ${d.idColumn('pr.to_node_id')} IN (${productParams.join(',')}))`,
-      )
-    }
-    const scopePredicate = scopeClauses.length === 0 ? '' : ` AND (${scopeClauses.join(' OR ')})`
-    // EVENT 的节点过滤是「交集」，必须单独 AND：塞进上面的 scopeClauses 会被 OR 掉，
-    // 结果变成绕过作用对象选择，把别的设备也跑一遍。
-    const eventParams = nodeIds.map((id) => b.add(id))
-    const eventPredicate = eventParams.length === 0
-      ? ''
-      : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
-    const rowLimit = b.add(limit)
-    const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
-      `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
-      // 规则目录里的 `device.status` 是连接状态（ONLINE/OFFLINE/HEARTBEAT_LOST/
-      // DATA_ABNORMAL，空值/脏值归一为 UNKNOWN），对应 `iot_device.device_status`；
-      // `iot_device.status` 是启用状态整数，两者在设备页与 REST 都是独立列，不能拿后者冒充前者。
-      + `d.device_status AS status, `
-      + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
-      + `FROM iot_device d `
-      + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
-      + `WHERE d.deleted = 0 AND n.archived = FALSE AND ${tenantPredicate}${scopePredicate}${eventPredicate} `
-      + `ORDER BY d.id LIMIT ${rowLimit}`,
-      b.bindings,
-    ))
-    // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
-    // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
-    // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
-    const productsByNode = new Map<string, DeviceProduct>()
-    if (rows.length > 0) {
-      const pb = d.bindings()
-      const productNodes = rows.map((row) => pb.add(String(row.node_id ?? '')))
-      const products = namedResultOf<Row>(await this.db.client().rawSql(
-        `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, ${d.idColumn('p.id', 'product_id')}, p.name AS product_name, `
-        + `pc.name AS category_name FROM base_node_relation r `
-        + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
-        + `JOIN iot_product p ON p.id = pn.source_id `
-        + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
-        + `WHERE r.relation = 'PRODUCT' AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
-        pb.bindings,
-      ))
-      for (const row of products.rows) {
-        const nodeId = String(row.node_id ?? '')
-        if (nodeId === '') continue
-        productsByNode.set(nodeId, {
-          id: String(row.product_id),
-          name: nullableText(row.product_name),
-          category: nullableText(row.category_name),
-        })
+    /**
+     * 根设备查询。产品规则使用内部完整扫描上限时，把 10,000 当作“开始分页”的
+     * 信号，按 `d.id` keyset 读到真实末尾；其它调用仍按调用方 limit 截断。
+     *
+     * 使用 keyset 而不是 OFFSET：产品成员集合在分页期间增长时，OFFSET 会重复或
+     * 跳过设备；`d.id` 是稳定主键，且全程保持数据库十进制比较，不经过 Number。
+     */
+    const loadDeviceRowsPage = async (afterDeviceId: string | null, pageSize: number): Promise<Row[]> => {
+      const b = d.bindings()
+      // 参数必须按 SQL 出现顺序加入：JOIN → 租户 → 作用对象 → 事件 → keyset → LIMIT。
+      const sourceType = b.add('iot_device')
+      const tenantPredicate = d.allowsNullTenantOf(tenantId, 'n', b)
+      const deviceParams = (selection?.deviceIds ?? []).map((id) => b.add(id))
+      const productParams = (selection?.productIds ?? []).map((id) => b.add(id))
+      const scopeClauses: string[] = []
+      if (deviceParams.length > 0) {
+        scopeClauses.push(`${d.idColumn('n.id')} IN (${deviceParams.join(',')})`)
       }
+      if (productParams.length > 0) {
+        scopeClauses.push(
+          `EXISTS (SELECT 1 FROM base_node_relation pr `
+          + `WHERE pr.from_node_id = n.id AND pr.relation = 'PRODUCT' `
+          + `AND ${d.idColumn('pr.to_node_id')} IN (${productParams.join(',')}))`,
+        )
+      }
+      const scopePredicate = scopeClauses.length === 0 ? '' : ` AND (${scopeClauses.join(' OR ')})`
+      // EVENT 的节点过滤是交集；产品源必须仍按完整产品成员展开。
+      const eventParams = nodeIds.map((id) => b.add(id))
+      const eventPredicate = eventParams.length === 0
+        ? ''
+        : productSource
+          ? ` AND EXISTS (SELECT 1 FROM base_node_relation member_edge `
+            + `JOIN base_node_relation event_edge ON event_edge.to_node_id = member_edge.to_node_id `
+            + `WHERE member_edge.from_node_id = ${d.idColumn('n.id')} `
+            + `AND member_edge.relation = 'PRODUCT' AND event_edge.relation = 'PRODUCT' `
+            + `AND event_edge.from_node_id IN (${eventParams.join(',')}))`
+          : ` AND ${d.idColumn('n.id')} IN (${eventParams.join(',')})`
+      const cursorPredicate = afterDeviceId === null
+        ? ''
+        : ` AND ${d.idGreaterThan('d.id', afterDeviceId, b)}`
+      const rowLimit = b.add(pageSize)
+      return (namedResultOf<Row>(await this.db.client().rawSql(
+        `SELECT ${d.idColumn('d.id', 'device_id')}, d.name AS name, d.device_key AS device_key, `
+        + `d.device_status AS status, `
+        + `${d.idColumn('n.tenant_id', 'tenant_id')}, ${d.idColumn('n.id', 'node_id')} `
+        + `FROM iot_device d `
+        + `JOIN iot_node n ON n.source_type = ${sourceType} AND n.source_id = d.id `
+        + `WHERE d.deleted = 0 AND n.archived = FALSE AND ${tenantPredicate}${scopePredicate}${eventPredicate}${cursorPredicate} `
+        + `ORDER BY d.id LIMIT ${rowLimit}`,
+        b.bindings,
+      ))).rows
     }
-    // 遥测事实按设备图节点取观测值；事实码与 catalog 的物模型属性一致。
-    // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
-    const telemetry = new Map<string, Record<string, unknown>>()
-    let estimatedTelemetryPoints = 0
-    // 基线窗口单独一条历史查询；当前值模式没有初始区间，因此没有基线。
-    // 每台设备都得到一个 item（采样可能为空），与冻结 Kotlin `asEvaluationItem()`
-    // 始终包一层的行为一致：空采样让求值器走“基线窗口缺少数据”，而不是让
-    // `baselineItems` 为空列表被误读成“基线未配置”。
-    const baselineTelemetry = new Map<string, ObservationSample[]>()
-    // 聚合 item 的样本必须与基线一样按升序保留。当前窗口查询为了取“最后一条”
-    // 是倒序的，直接拿来当 samples 会让连续窗口判定按错锚点计算。
-    const windowSamples = new Map<string, ObservationSample[]>()
-    let baselineTelemetryPoints = 0
+    const fullProductScan = productSource && (fullProductScanRequested || limit === RULE_SCAN_LIMIT)
     // 历史查询的数据库侧上限，与冻结 Kotlin `loadTelemetry()` 同口径：
     // `estimatedTelemetryPoints.coerceAtLeast(1000)` 作为 SQL `LIMIT`。
     // 旧实现只按「总预算」约束内存，SQL 本身没有 LIMIT，一个月的窗口会把整段
@@ -924,117 +942,285 @@ export class RuleEngineService {
     // 截断位置与 Kotlin 不同：Kotlin 按升序 LIMIT 留窗口最早的 N 条，随后逐条
     // 覆盖，「最后值」实际停在第 N 条；这里沿用 DESC，留窗口末尾的 N 条，最后
     // 值仍是窗口结束时的真实观测。两者都按整批结果集截断而不是每台设备留 N 条，
-    // 设备数超过预算时靠后的设备仍拿不到采样，这条边界本轮没有改动。
+    // 设备数超过预算时靠后的设备仍拿不到采样。
     const telemetrySampleLimit = telemetryLimitOf(compiled)
-    if (rows.length > 0) {
-      const tb = d.bindings()
-      const scopeNodes = rows.map((row) => tb.add(String(row.node_id ?? '')))
-      const inScope = d.idColumn('l.device_node_id') + ` IN (${scopeNodes.join(',')})`
-      const observed = window === null
-        ? (namedResultOf<Row>(await this.db.client().rawSql(
-          `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
-          + `${d.jsonText('l.value')} AS value `
-          + `FROM iot_aggregate_latest l WHERE ${inScope}`,
-          tb.bindings,
-        ))).rows
-        // 同一 (节点, identifier) 在窗口内可能有多条；按时间倒序取第一条就是
-        // 「窗口结束时该点位的最后观测」，与 JVM `ORDER BY ... sampled_at, id`
-        // 逐条覆盖的结论一致，但不必把整个窗口搬进内存。
-        : (namedResultOf<Row>(await this.db.client().rawSql(
-          `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
-          + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
-          + `l.sampled_at AS sampled_at `
-          + `FROM iot_aggregate_telemetry l `
-          + `WHERE ${inScope} `
-          + `AND l.sampled_at >= ${tb.add(d.timeValue(window.startMillis))} `
-          + `AND l.sampled_at < ${tb.add(d.timeValue(window.endMillis))} `
-          + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC `
-          + `LIMIT ${telemetrySampleLimit}`,
-          tb.bindings,
-        ))).rows
-      // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
-      // 按点位去重后的数量；同一 identifier 在窗口内多条也要算进去。
-      // 当前值模式读的是 latest 快照，不是窗口采样，计数保持 0。
-      estimatedTelemetryPoints = window === null ? 0 : observed.length
-      for (const row of observed) {
-        const identifier = nullableText(row.identifier)
-        if (identifier === null || identifier === '') continue
-        const nodeId = String(row.node_id ?? '')
-        const entry = telemetry.get(nodeId) ?? {}
-        const value = parseJson(row.value)
-        // 只有历史窗口才有逐条采样；当前值模式的 latest 快照不是时间序列，
-        // 不能伪造一条“刚刚采样”的样本去满足 CONTINUOUS 窗口。
-        if (window !== null) {
-          const samples = windowSamples.get(nodeId) ?? []
-          samples.push({
-            sampledAt: new Date(timeMillisOf(row.sampled_at)).toISOString(),
-            quality: nullableText(row.quality),
-            value,
+    const eventFactsOf = (row: Row): Readonly<Record<string, unknown>> | undefined =>
+      factOverride === undefined
+        ? undefined
+        : eventNodeSet.size === 0 || eventNodeSet.has(String(row.node_id ?? ''))
+          ? factOverride
+          : undefined
+    const telemetryStateOf = (estimated = 0, baseline = 0): TelemetryLoadState => ({
+      telemetry: new Map(),
+      windowSamples: new Map(),
+      baselineTelemetry: new Map(),
+      estimatedTelemetryPoints: estimated,
+      baselineTelemetryPoints: baseline,
+    })
+    /** 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、`device.product.category`。 */
+    const productRelationsOf = async (scopeRows: readonly Row[]): Promise<Map<string, ProductRelation>> => {
+      const relations = new Map<string, ProductRelation>()
+      for (const nodeChunk of chunksOf(scopeRows, RULE_QUERY_NODE_CHUNK)) {
+        const pb = d.bindings()
+        const productNodes = nodeChunk.map((row) => pb.add(String(row.node_id ?? '')))
+        const products = namedResultOf<Row>(await this.db.client().rawSql(
+          `SELECT ${d.idColumn('r.from_node_id', 'node_id')}, `
+          + `${d.idColumn('pn.id', 'product_node_id')}, `
+          + `${d.idColumn('p.id', 'product_id')}, p.name AS product_name, `
+          + `p.product_key AS product_key, pc.name AS category_name `
+          + `FROM base_node_relation r `
+          + `JOIN iot_node pn ON pn.id = r.to_node_id AND pn.source_type = 'iot_product' `
+          + `JOIN iot_product p ON p.id = pn.source_id `
+          + `LEFT JOIN iot_product_category pc ON pc.id = p.category_id `
+          + `WHERE r.relation = 'PRODUCT' AND pn.archived = FALSE AND p.deleted = 0 `
+          + `AND ${d.idColumn('r.from_node_id')} IN (${productNodes.join(',')})`,
+          pb.bindings,
+        ))
+        for (const row of products.rows) {
+          const nodeId = String(row.node_id ?? '')
+          if (nodeId === '') continue
+          relations.set(nodeId, {
+            nodeId: String(row.product_node_id ?? ''),
+            id: nullableText(row.product_id),
+            name: nullableText(row.product_name),
+            key: nullableText(row.product_key),
+            category: nullableText(row.category_name),
           })
-          windowSamples.set(nodeId, samples)
         }
-        const code = `${TELEMETRY_CODE_PREFIX}${identifier}`
-        // 时间窗模式按倒序返回：同一 identifier 只保留首次出现的那条作为
-        // “窗口结束时的最后观测”；样本集合则保留全部行供连续窗口判定。
-        if (window !== null && Object.prototype.hasOwnProperty.call(entry, code)) continue
-        entry[code] = value
-        telemetry.set(nodeId, entry)
       }
-      // 连续窗口判定要求升序；SQL 为取最后值按倒序返回，这里统一翻回升序。
-      for (const [nodeId, samples] of windowSamples) {
-        windowSamples.set(nodeId, samples.sort((left, right) => Date.parse(left.sampledAt) - Date.parse(right.sampledAt)))
-      }
-      // 基线采样必须按升序返回：连续窗口判定以末条样本为锚点，倒序会让
-      // `first > start` 误判为不连续。该查询的 limit 取编译预算，与当前窗口一致。
-      if (baselineWindow !== null) {
-        const bb = d.bindings()
-        const baselineNodes = rows.map((row) => bb.add(String(row.node_id ?? '')))
-        const baselineRows = (namedResultOf<Row>(await this.db.client().rawSql(
-          `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
-          + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
-          + `l.sampled_at AS sampled_at `
-          + `FROM iot_aggregate_telemetry l `
-          + `WHERE ${d.idColumn('l.device_node_id')} IN (${baselineNodes.join(',')}) `
-          + `AND l.sampled_at >= ${bb.add(d.timeValue(baselineWindow.startMillis))} `
-          + `AND l.sampled_at < ${bb.add(d.timeValue(baselineWindow.endMillis))} `
-          + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC `
-          + `LIMIT ${telemetrySampleLimit}`,
-          bb.bindings,
-        ))).rows
-        baselineTelemetryPoints = baselineRows.length
-        for (const row of baselineRows) {
+      return relations
+    }
+    /** 按页装载遥测并归一成聚合 item 所需的事实与样本；跨页共享的只有查询预算。 */
+    const loadTelemetry = async (scopeRows: readonly Row[], target: TelemetryLoadState): Promise<void> => {
+      for (const nodeChunk of chunksOf(scopeRows, RULE_QUERY_NODE_CHUNK)) {
+        const tb = d.bindings()
+        const scopeNodes = nodeChunk.map((row) => tb.add(String(row.node_id ?? '')))
+        const inScope = d.idColumn('l.device_node_id') + ` IN (${scopeNodes.join(',')})`
+        const currentBudget = Math.max(0, telemetrySampleLimit - target.estimatedTelemetryPoints)
+        let observed: Row[]
+        if (window === null) {
+          observed = (namedResultOf<Row>(await this.db.client().rawSql(
+            `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
+            + `${d.jsonText('l.value')} AS value `
+            + `FROM iot_aggregate_latest l WHERE ${inScope}`,
+            tb.bindings,
+          ))).rows
+        } else if (currentBudget === 0) {
+          observed = []
+        } else {
+          // 同一 (节点, identifier) 在窗口内可能有多条；按时间倒序取第一条就是
+          // 「窗口结束时该点位的最后观测」，与 JVM `ORDER BY ... sampled_at, id`
+          // 逐条覆盖的结论一致，但不必把整个窗口搬进内存。
+          observed = (namedResultOf<Row>(await this.db.client().rawSql(
+            `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
+            + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
+            + `l.sampled_at AS sampled_at `
+            + `FROM iot_aggregate_telemetry l `
+            + `WHERE ${inScope} `
+            + `AND l.sampled_at >= ${tb.add(d.timeValue(window.startMillis))} `
+            + `AND l.sampled_at < ${tb.add(d.timeValue(window.endMillis))} `
+            + `ORDER BY l.device_node_id, l.sampled_at DESC, l.id DESC `
+            + `LIMIT ${currentBudget}`,
+            tb.bindings,
+          ))).rows
+        }
+        // 与 JVM `RuleEvaluationBatch` 同口径：统计实际读取的采样行数，而不是
+        // 按点位去重后的数量；同一 identifier 在窗口内多条也要算进去。
+        // 当前值模式读的是 latest 快照，不是窗口采样，计数保持 0。
+        if (window !== null) target.estimatedTelemetryPoints += observed.length
+        for (const row of observed) {
           const identifier = nullableText(row.identifier)
           if (identifier === null || identifier === '') continue
           const nodeId = String(row.node_id ?? '')
-          const sampledAt = timeMillisOf(row.sampled_at)
-          const entry = baselineTelemetry.get(nodeId) ?? []
-          entry.push({
-            sampledAt: new Date(sampledAt).toISOString(),
-            quality: nullableText(row.quality),
-            value: parseJson(row.value),
-          })
-          baselineTelemetry.set(nodeId, entry)
+          const entry = target.telemetry.get(nodeId) ?? {}
+          const value = parseJson(row.value)
+          // 只有历史窗口才有逐条采样；当前值模式的 latest 快照不是时间序列，
+          // 不能伪造一条“刚刚采样”的样本去满足 CONTINUOUS 窗口。
+          if (window !== null) {
+            const samples = target.windowSamples.get(nodeId) ?? []
+            samples.push({
+              sampledAt: new Date(timeMillisOf(row.sampled_at)).toISOString(),
+              quality: nullableText(row.quality),
+              value,
+            })
+            target.windowSamples.set(nodeId, samples)
+          }
+          const code = `${TELEMETRY_CODE_PREFIX}${identifier}`
+          // 时间窗模式按倒序返回：同一 identifier 只保留首次出现的那条作为
+          // “窗口结束时的最后观测”；样本集合则保留全部行供连续窗口判定。
+          if (window !== null && Object.prototype.hasOwnProperty.call(entry, code)) continue
+          entry[code] = value
+          target.telemetry.set(nodeId, entry)
+        }
+        // 连续窗口判定要求升序；SQL 为取最后值按倒序返回，这里统一翻回升序。
+        for (const [nodeId, samples] of target.windowSamples) {
+          target.windowSamples.set(
+            nodeId,
+            samples.sort((left, right) => Date.parse(left.sampledAt) - Date.parse(right.sampledAt)),
+          )
+        }
+        // 基线采样必须按升序返回：连续窗口判定以末条样本为锚点，倒序会让
+        // `first > start` 误判为不连续。该查询的 limit 取编译预算，与当前窗口一致。
+        const baselineBudget = Math.max(0, telemetrySampleLimit - target.baselineTelemetryPoints)
+        if (baselineWindow !== null && baselineBudget > 0) {
+          const bb = d.bindings()
+          const baselineNodes = nodeChunk.map((row) => bb.add(String(row.node_id ?? '')))
+          const baselineRows = (namedResultOf<Row>(await this.db.client().rawSql(
+            `SELECT ${d.idColumn('l.device_node_id', 'node_id')}, l.identifier AS identifier, `
+            + `${d.jsonText('l.value')} AS value, l.quality AS quality, `
+            + `l.sampled_at AS sampled_at `
+            + `FROM iot_aggregate_telemetry l `
+            + `WHERE ${d.idColumn('l.device_node_id')} IN (${baselineNodes.join(',')}) `
+            + `AND l.sampled_at >= ${bb.add(d.timeValue(baselineWindow.startMillis))} `
+            + `AND l.sampled_at < ${bb.add(d.timeValue(baselineWindow.endMillis))} `
+            + `ORDER BY l.device_node_id, l.sampled_at ASC, l.id ASC `
+            + `LIMIT ${baselineBudget}`,
+            bb.bindings,
+          ))).rows
+          target.baselineTelemetryPoints += baselineRows.length
+          for (const row of baselineRows) {
+            const identifier = nullableText(row.identifier)
+            if (identifier === null || identifier === '') continue
+            const nodeId = String(row.node_id ?? '')
+            const sampledAt = timeMillisOf(row.sampled_at)
+            const entry = target.baselineTelemetry.get(nodeId) ?? []
+            entry.push({
+              sampledAt: new Date(sampledAt).toISOString(),
+              quality: nullableText(row.quality),
+              value: parseJson(row.value),
+            })
+            target.baselineTelemetry.set(nodeId, entry)
+          }
         }
       }
     }
 
+    /**
+     * 产品聚合的流式路径：每页只保留当页设备、产品关系与遥测，立刻累计到产品计数。
+     *
+     * `MATCH_RATIO` 的分母、连续窗口过滤和基线计数都在这里按求值器同一判据累计。
+     * 最终上下文只携带 product facts 与计数，不再持有 100,000 个成员 item。
+     */
+    if (fullProductScan && compiled.dsl.when.type === 'AGGREGATE') {
+      const when = compiled.dsl.when
+      const groups = new Map<string, StreamedProductGroup>()
+      let afterDeviceId: string | null = null
+      let estimatedTelemetryPoints = 0
+      let baselineTelemetryPoints = 0
+      while (true) {
+        const page = await loadDeviceRowsPage(afterDeviceId, RULE_CONTEXT_PAGE_SIZE)
+        if (page.length === 0) break
+        const pageRelations = await productRelationsOf(page)
+        const pageTelemetry = telemetryStateOf(estimatedTelemetryPoints, baselineTelemetryPoints)
+        await loadTelemetry(page, pageTelemetry)
+        estimatedTelemetryPoints = pageTelemetry.estimatedTelemetryPoints
+        baselineTelemetryPoints = pageTelemetry.baselineTelemetryPoints
+        for (const row of page) {
+          const nodeId = String(row.node_id ?? '')
+          const item: EvaluationItem = {
+            id: String(row.device_id ?? ''),
+            name: String(row.name ?? ''),
+            facts: deviceFactsOf(row, pageRelations, pageTelemetry.telemetry, eventFactsOf(row)),
+            samples: pageTelemetry.windowSamples.get(nodeId) ?? [],
+          }
+          if (!scopeHolds(compiled, item.facts)) continue
+          const product = pageRelations.get(nodeId)
+          if (product === undefined || product.nodeId === '') continue
+          const group = groups.get(product.nodeId) ?? {
+            product,
+            tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
+            totalCount: 0,
+            matchedCount: 0,
+            baselineItemCount: 0,
+            baselineTotalCount: 0,
+            baselineMatchedCount: 0,
+          }
+          group.totalCount += 1
+          const current = aggregateItemContribution(when, item)
+          if (current.matched) group.matchedCount += 1
+          if (baselineWindow !== null) {
+            group.baselineItemCount += 1
+            const baseline: EvaluationItem = {
+              id: item.id,
+              name: item.name,
+              facts: baselineDeviceFactsOf(row, product),
+              samples: pageTelemetry.baselineTelemetry.get(nodeId) ?? [],
+            }
+            const base = aggregateItemContribution(when, baseline)
+            if (base.eligible) group.baselineTotalCount += 1
+            if (base.matched) group.baselineMatchedCount += 1
+          }
+          groups.set(product.nodeId, group)
+        }
+        const lastId = String(page[page.length - 1]?.device_id ?? '')
+        if (lastId === '' || lastId === afterDeviceId) throw new Error('产品规则分页游标未推进')
+        afterDeviceId = lastId
+        if (page.length < RULE_CONTEXT_PAGE_SIZE) break
+      }
+      return {
+        contexts: [...groups.values()].map((group) => ({
+          rootObjectId: `product:${group.product.id ?? group.product.nodeId}`,
+          rootObjectName: group.product.name ?? `产品 ${group.product.nodeId}`,
+          tenantId: group.tenantId,
+          facts: productScopeFactsOf(group.product, group.totalCount),
+          items: [],
+          baselineItems: [],
+          baselineAvailable: baselineWindow !== null,
+          aggregateSummary: {
+            totalCount: group.totalCount,
+            matchedCount: group.matchedCount,
+            baselineItemCount: group.baselineItemCount,
+            baselineTotalCount: group.baselineTotalCount,
+            baselineMatchedCount: group.baselineMatchedCount,
+          },
+        })),
+        estimatedTelemetryPoints: estimatedTelemetryPoints + baselineTelemetryPoints,
+      }
+    }
+
+    const rows: Row[] = []
+    if (fullProductScan) {
+      let afterDeviceId: string | null = null
+      while (true) {
+        const page = await loadDeviceRowsPage(afterDeviceId, RULE_CONTEXT_PAGE_SIZE)
+        if (page.length === 0) break
+        rows.push(...page)
+        if (rows.length > RULE_FULL_SCAN_MAX) {
+          throw new Error(`非聚合产品规则成员超过完整扫描保护上限 ${RULE_FULL_SCAN_MAX}，请缩小规则作用范围`)
+        }
+        const lastId = String(page[page.length - 1]?.device_id ?? '')
+        if (lastId === '' || lastId === afterDeviceId) throw new Error('产品规则分页游标未推进')
+        afterDeviceId = lastId
+        if (page.length < RULE_CONTEXT_PAGE_SIZE) break
+      }
+    } else {
+      rows.push(...await loadDeviceRowsPage(null, limit))
+    }
+    // 产品名称 / 分类是 Kotlin 目录声明的 `device.product.name`、
+    // `device.product.category`。没有 PRODUCT 边时两项都为 NULL，规则比较得到
+    // 未命中，而不是让字段整体缺失（缺字段与「值为空」在 DSL 里是两件事）。
+    const productRelations = await productRelationsOf(rows)
+    // 遥测事实按设备图节点取观测值；事实码与 catalog 的物模型属性一致。
+    // 时间窗模式与 current 模式各自一条 SQL，不在 JS 侧过滤整段历史。
+    const telemetryLoad = telemetryStateOf()
+    await loadTelemetry(rows, telemetryLoad)
+    const telemetry = telemetryLoad.telemetry
+    const windowSamples = telemetryLoad.windowSamples
+    const baselineTelemetry = telemetryLoad.baselineTelemetry
+    const estimatedTelemetryPoints = telemetryLoad.estimatedTelemetryPoints
+    const baselineTelemetryPoints = telemetryLoad.baselineTelemetryPoints
+
     // 聚合规则的来源是“本规则作用对象集合”，不是当前遍历到的这一台设备。
-    // `when.source` 在目录里只有 device 一项，产品选择在查询侧已展开成成员设备；
-    // 因此一次装载的 `rows` 就是聚合集合。`items` 用整批设备构造一次，供每个
-    // 根对象上下文共享：每台设备各自只装自己会让 MATCH_RATIO 退化成 0 或 1，
-    // 多设备比例永远无法表达。告警归属仍由每个上下文自己的 rootObjectId 决定，
-    // 与冻结 Kotlin 的 episode / 告警落点一致。
-    // 作用对象过滤（历史草稿里的 scope.filter / filterExpression）也是集合边界：
-    // 被过滤掉的设备不能因为“数据库里扫到了”就进入聚合。逐设备求值时这条谓词
-    // 由 evaluate() 对根 facts 执行，集合上下文没有逐设备入口，必须先过滤成员。
-    const aggregateRows = rows.filter((row) => scopeHolds(compiled, deviceFactsOf(row, productsByNode, telemetry)))
+    // 产品与设备选择都在查询侧展开成成员设备；items 用成员设备构造，才能让
+    // MATCH_RATIO 表达多设备比例。作用对象过滤也是集合边界：被 filter 排除的
+    // 设备不能进入聚合，必须先对成员 facts 求值。
+    const aggregateRows = rows.filter((row) =>
+      scopeHolds(compiled, deviceFactsOf(row, productRelations, telemetry, eventFactsOf(row))))
     const aggregateItems: EvaluationItem[] = aggregateRows.map((row) => ({
       id: String(row.device_id ?? ''),
       name: String(row.name ?? ''),
-      // 事件事实覆盖只属于本次触发的根对象。若把它扩进整批 items，一次事件
-      // 会把集合里其它设备也算成命中。条目用与根上下文相同的设备事实，但不带
-      // 一次性覆盖；根上下文自己的 facts 已包含覆盖。
-      facts: deviceFactsOf(row, productsByNode, telemetry),
+      // 事件事实只合并到真正触发本次 run 的成员设备，不能复制给同产品的其它成员。
+      facts: deviceFactsOf(row, productRelations, telemetry, eventFactsOf(row)),
       samples: windowSamples.get(String(row.node_id ?? '')) ?? [],
     }))
     // 基线 item 与 Kotlin 一样覆盖整批设备，每台即使没有采样也保留空 samples。
@@ -1043,19 +1229,64 @@ export class RuleEngineService {
       : aggregateRows.map((row) => baselineItemOf(
         row,
         baselineTelemetry.get(String(row.node_id ?? '')) ?? [],
-        productsByNode.get(String(row.node_id ?? '')),
+        productRelations.get(String(row.node_id ?? '')),
       ))
-    // 单事实条件按设备逐台判定；聚合规则的集合是整批作用对象，逐设备重复
-    // 求值会让同一个集合命中写出 N 条告警。这里把聚合收敛成一个集合级上下文：
-    // 根对象取首个成员（既是告警落点，也是模板里的对象名），items 仍是整批。
+    const aggregateItemByNode = new Map<string, EvaluationItem>()
+    const baselineItemByNode = new Map<string, EvaluationItem>()
+    aggregateRows.forEach((row, index) => {
+      const nodeId = String(row.node_id ?? '')
+      const item = aggregateItems[index]
+      if (item !== undefined) aggregateItemByNode.set(nodeId, item)
+      const baselineItem = baselineAggregateItems[index]
+      if (baselineItem !== undefined) baselineItemByNode.set(nodeId, baselineItem)
+    })
     if (compiled.dsl.when.type === 'AGGREGATE' && aggregateRows.length > 0) {
+      if (productSource) {
+        // 产品维度：每个 PRODUCT 边对应的产品一个上下文，item 是它的成员设备。
+        // 没有产品边的设备不进入产品集合，不能用“首个设备”冒充产品根对象。
+        const groups = new Map<string, { product: ProductRelation; rows: Row[] }>()
+        for (const row of aggregateRows) {
+          const product = productRelations.get(String(row.node_id ?? ''))
+          if (product === undefined || product.nodeId === '') continue
+          const group = groups.get(product.nodeId) ?? { product, rows: [] }
+          group.rows.push(row)
+          groups.set(product.nodeId, group)
+        }
+        return {
+          contexts: [...groups.values()].map(({ product, rows: members }) => {
+            const representative = members[0] as Row
+            return {
+              // 产品不是设备；前缀保证后续告警不会把产品节点编号写进 device_id。
+              rootObjectId: `product:${product.id ?? product.nodeId}`,
+              rootObjectName: product.name ?? `产品 ${product.nodeId}`,
+              tenantId: representative.tenant_id === null || representative.tenant_id === undefined
+                ? null
+                : String(representative.tenant_id),
+              facts: productScopeFactsOf(product, members.length),
+              items: members.flatMap((row) => {
+                const item = aggregateItemByNode.get(String(row.node_id ?? ''))
+                return item === undefined ? [] : [item]
+              }),
+              baselineItems: baselineWindow === null
+                ? []
+                : members.flatMap((row) => {
+                  const item = baselineItemByNode.get(String(row.node_id ?? ''))
+                  return item === undefined ? [] : [item]
+                }),
+              baselineAvailable: baselineWindow !== null,
+            }
+          }),
+          estimatedTelemetryPoints: estimatedTelemetryPoints + baselineTelemetryPoints,
+        }
+      }
+      // 设备维度聚合同样收敛成一个集合级上下文，避免逐设备重复写同类告警。
       const first = aggregateRows[0] as Row
       return {
         contexts: [{
           rootObjectId: String(first.device_id ?? ''),
           rootObjectName: String(first.name ?? ''),
           tenantId: first.tenant_id === null || first.tenant_id === undefined ? null : String(first.tenant_id),
-          facts: deviceFactsOf(first, productsByNode, telemetry, factOverride),
+          facts: deviceFactsOf(first, productRelations, telemetry, eventFactsOf(first)),
           items: aggregateItems,
           baselineItems: baselineAggregateItems,
           baselineAvailable: baselineWindow !== null,
@@ -1070,7 +1301,7 @@ export class RuleEngineService {
         // 告警归属同样取图节点租户：版本未带租户时，这正是设备实际可见的租户，
         // 不会因 `iot_device.tenant_id` 尚未回填而把告警落成全局行。
         tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : String(row.tenant_id),
-        facts: deviceFactsOf(row, productsByNode, telemetry, factOverride),
+        facts: deviceFactsOf(row, productRelations, telemetry, eventFactsOf(row)),
         items: aggregateItems,
         baselineItems: baselineAggregateItems,
         baselineAvailable: baselineWindow !== null,
@@ -1078,6 +1309,15 @@ export class RuleEngineService {
       estimatedTelemetryPoints: estimatedTelemetryPoints + baselineTelemetryPoints,
     }
   }
+}
+
+/** 稳定切块，避免一次查询绑定过多图节点参数。 */
+function chunksOf<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let offset = 0; offset < items.length; offset += size) {
+    chunks.push(items.slice(offset, offset + size))
+  }
+  return chunks
 }
 
 /**
@@ -1088,8 +1328,20 @@ export class RuleEngineService {
  * 互相等待。用 JSON 数组而不是分隔符拼接，规则编码里出现任意字符时也不会
  * 与相邻分量拼出另一组三元组的键。
  */
-function alarmLockKey(tenantId: string | null, ruleCode: string, deviceId: string): string {
-  return JSON.stringify(['iot.alarm', tenantId, ruleCode, deviceId])
+function alarmLockKey(tenantId: string | null, ruleCode: string, scopeObjectId: string): string {
+  return JSON.stringify(['iot.alarm', tenantId, ruleCode, scopeObjectId])
+}
+
+/** 设备根对象写十进制主键；产品根对象共享 NULL device_id，但保持独立范围键。 */
+function deviceIdOfRoot(rootObjectId: string): string | null {
+  return /^\d+$/.test(rootObjectId) ? rootObjectId : null
+}
+
+/** 活动告警的持久范围键。设备保持旧形状，产品用 scopeObjectId 区分同规则的不同产品。 */
+function scopeDedupKey(ruleCode: string, scopeObjectId: string, deviceId: string | null): string {
+  return JSON.stringify(deviceId === null
+    ? { ruleCode, scopeObjectId }
+    : { ruleCode, deviceId })
 }
 
 /**
@@ -1247,13 +1499,21 @@ function scopeHolds(compiled: CompiledRule, facts: Readonly<Record<string, unkno
  * 对聚合条目却不成立。`factOverride` 只合并到本次 run 的根上下文；基线 item 不带
  * 本次事件覆盖，避免把一次事件载荷复制成基线数据。
  */
+interface ProductRelation {
+  readonly nodeId: string
+  readonly id: string | null
+  readonly name: string | null
+  readonly key: string | null
+  readonly category: string | null
+}
+
 function deviceFactsOf(
   row: Row,
-  productsByNode: ReadonlyMap<string, DeviceProduct>,
+  productRelations: ReadonlyMap<string, ProductRelation>,
   telemetry: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
   factOverride?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
-  const product = productsByNode.get(String(row.node_id ?? ''))
+  const product = productRelations.get(String(row.node_id ?? ''))
   return {
     status: normalizeDeviceStatus(row.status),
     'device.status': normalizeDeviceStatus(row.status),
@@ -1262,8 +1522,22 @@ function deviceFactsOf(
     'device.productId': product?.id ?? '',
     'device.product.name': product?.name ?? null,
     'device.product.category': product?.category ?? null,
+    // 产品根对象的成员设备仍需暴露产品事实，单条件规则才能在成员上比较 product.*。
+    'product.name': product?.name ?? null,
+    'product.key': product?.key ?? null,
+    'product.category': product?.category ?? null,
     ...(telemetry.get(String(row.node_id ?? '')) ?? {}),
     ...(factOverride ?? {}),
+  }
+}
+
+function productScopeFactsOf(product: ProductRelation, memberCount: number): Record<string, unknown> {
+  return {
+    'product.name': product.name,
+    'product.key': product.key,
+    'product.category': product.category,
+    scopeTarget: product.name ?? `产品 ${product.nodeId}`,
+    memberCount,
   }
 }
 
@@ -1278,27 +1552,35 @@ function deviceFactsOf(
 function baselineItemOf(
   row: Row,
   samples: readonly ObservationSample[],
-  product: DeviceProduct | undefined,
+  product: ProductRelation | undefined,
 ): EvaluationItem {
   return {
     id: String(row.device_id ?? ''),
     name: String(row.name ?? ''),
     // 与当前上下文的设备事实同一份：Kotlin `asEvaluationItem()` 复用 `facts()`，
     // 基线 item 不是只带 id 的壳。产品关系也按同一 PRODUCT 边回填。
-    facts: {
-      status: normalizeDeviceStatus(row.status),
-      'device.status': normalizeDeviceStatus(row.status),
-      'device.code': String(row.device_key ?? row.name ?? ''),
-      'device.name': String(row.name ?? ''),
-      'device.productId': product?.id ?? '',
-      'device.product.name': product?.name ?? null,
-      'device.product.category': product?.category ?? null,
-    },
+    facts: baselineDeviceFactsOf(row, product),
     samples: samples.map((sample) => ({
       sampledAt: sample.sampledAt,
       quality: sample.quality,
       value: sample.value,
     })),
+  }
+}
+
+/** 基线事实不含本次事件覆盖，其余设备与产品字段与当前 item 同形。 */
+function baselineDeviceFactsOf(row: Row, product: ProductRelation | undefined): Record<string, unknown> {
+  return {
+    status: normalizeDeviceStatus(row.status),
+    'device.status': normalizeDeviceStatus(row.status),
+    'device.code': String(row.device_key ?? row.name ?? ''),
+    'device.name': String(row.name ?? ''),
+    'device.productId': product?.id ?? '',
+    'device.product.name': product?.name ?? null,
+    'device.product.category': product?.category ?? null,
+    'product.name': product?.name ?? null,
+    'product.key': product?.key ?? null,
+    'product.category': product?.category ?? null,
   }
 }
 

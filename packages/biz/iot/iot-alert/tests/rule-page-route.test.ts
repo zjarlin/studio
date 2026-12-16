@@ -48,7 +48,7 @@ async function call(
   path: string,
   query?: string,
 ): Promise<unknown> {
-  return callRoute(app, path, { query, context: AUTHORIZED })
+  return callRoute(app, path, { ...(query === undefined ? {} : { query }), context: AUTHORIZED })
 }
 
 async function expectValidation(pending: Promise<unknown>, message: string): Promise<void> {

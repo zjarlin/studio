@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
+import { rawJsonNumber } from '../../shared/json-token.ts'
 import { OperationExecutionService, type OperationDbConnection } from '../service/operation-execution-service.ts'
 
 const HIGH_TENANT_ID = '9007199254740993'
@@ -20,9 +21,9 @@ test('操作 claim 以文本保留高位 tenant_id', async () => {
     completed_at: null,
   }
   const rawRows = async (sql: string, params: readonly unknown[] = []) => {
-    if (sql.startsWith('SELECT CAST(tenant_id AS TEXT)')) {
-      const rows = [[HIGH_TENANT_ID]]
-      recordRawSqlMeta(rows, { rowCount: 1, columns: ['tenant_id'] })
+    if (sql.includes('FROM iot_assembly_state')) {
+      const rows = [[HIGH_TENANT_ID, '1', 1]]
+      recordRawSqlMeta(rows, { rowCount: 1, columns: ['tenant_id', 'revision', 'enabled'] })
       return rows
     }
     if (sql.startsWith('INSERT INTO iot_operation')) {
@@ -38,8 +39,11 @@ test('操作 claim 以文本保留高位 tenant_id', async () => {
   }
   const session = {
     query: async <T extends object>(sql: string, params: readonly unknown[] = []) => {
-      if (sql.startsWith('SELECT CAST(tenant_id AS TEXT)')) {
-        return { rows: [{ tenant_id: HIGH_TENANT_ID }] as T[], rowCount: 1 }
+      if (sql.includes('FROM iot_assembly_state')) {
+        return {
+          rows: [{ tenant_id: HIGH_TENANT_ID, revision: '1', enabled: 1 }] as T[],
+          rowCount: 1,
+        }
       }
       if (sql.startsWith('INSERT INTO iot_operation')) {
         inserted.push([...params])
@@ -71,9 +75,10 @@ test('操作 claim 以文本保留高位 tenant_id', async () => {
   await service.execute('device', '9007199254740995', '2002', 'WRITE', {
     expectedRevision: '1',
     key: 'temperature',
-    value: 1,
+    value: { nested: rawJsonNumber('9223372036854775807') },
     requestKey: 'precision-request',
   })
 
   expect(inserted[0]?.[1]).toBe(HIGH_TENANT_ID)
+  expect(String(inserted[0]?.[8])).toContain('"nested":9223372036854775807')
 })

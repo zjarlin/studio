@@ -51,11 +51,11 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, `
-        + `status, ${d.jsonText('match_conditions')} AS match_conditions, `
-        + `${d.jsonText('effective_window')} AS effective_window, `
-        + `repeat_interval_seconds, ${d.idColumn('escalation_policy_id', 'escalation_policy_id')} `
-        + `FROM iot_notify_policy WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('p.id', 'id')}, ${d.idColumn('p.tenant_id', 'tenant_id')}, p.name, p.description, `
+        + `p.status, ${d.jsonText('p.match_conditions')} AS match_conditions, `
+        + `${d.jsonText('p.effective_window')} AS effective_window, `
+        + `p.repeat_interval_seconds, ${d.idColumn('p.escalation_policy_id', 'escalation_policy_id')} `
+        + `FROM iot_notify_policy p WHERE ${d.visibleTenantOf('p.tenant_id', tenantId, b)} ORDER BY p.id`,
       ),
       b.bindings,
     ))
@@ -67,9 +67,9 @@ export class NotifyRepository {
       ? { rows: [] as Row[] }
       : namedResultOf<Row>(await this.db.client().rawSql(
         d.sql(
-          `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('policy_id', 'policy_id')}, level, channel, template_code `
-          + `FROM iot_notify_policy_channel WHERE policy_id IN (${cb.many(visibleIds)}) `
-          + `ORDER BY policy_id, level, id`,
+          `SELECT ${d.idColumn('c.id', 'id')}, ${d.idColumn('c.policy_id', 'policy_id')}, c.level, c.channel, c.template_code `
+          + `FROM iot_notify_policy_channel c WHERE c.policy_id IN (${cb.many(visibleIds)}) `
+          + `ORDER BY c.policy_id, c.level, c.channel`,
         ),
         cb.bindings,
       ))
@@ -230,8 +230,8 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, name, description, status `
-        + `FROM iot_notify_group WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('g.id', 'id')}, ${d.idColumn('g.tenant_id', 'tenant_id')}, g.name, g.description, g.status `
+        + `FROM iot_notify_group g WHERE ${d.visibleTenantOf('g.tenant_id', tenantId, b)} ORDER BY g.id`,
       ),
       b.bindings,
     ))
@@ -438,7 +438,7 @@ export class NotifyRepository {
       ),
       b.bindings,
     ))
-    return rows.map((row) => ({
+    const members: NotifyGroupMember[] = rows.map((row) => ({
       id: String(row.id),
       groupId: String(row.group_id),
       memberType: String(row.member_type) === 'ROLE' ? 'ROLE' : 'USER',
@@ -447,6 +447,16 @@ export class NotifyRepository {
       mobileOverride: nullableText(row.mobile_override),
       emailOverride: nullableText(row.email_override),
     }))
+    const byGroup = new Map<string, NotifyGroupMember[]>()
+    for (const member of members) {
+      const memberGroupId = String(member.groupId)
+      const group = byGroup.get(memberGroupId) ?? []
+      group.push(member)
+      byGroup.set(memberGroupId, group)
+    }
+    // JVM `groupIds.flatMap(::groupMembers)` 保留 matcher 数组顺序；SQL 的 IN 结果
+    // 只保证组内 id 顺序，必须在 JS 侧按原 groupIds 重组。
+    return groupIds.flatMap((groupId) => byGroup.get(String(groupId)) ?? [])
   }
 
   // ── 静默与抑制 ──────────────────────────────────────────────────────────
@@ -456,8 +466,10 @@ export class NotifyRepository {
     const b = d.bindings()
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(
       d.sql(
-        `SELECT ${d.idColumn('id', 'id')}, ${d.jsonText('matcher')} AS matcher, starts_at, ends_at, reason, status `
-        + `FROM iot_notify_silence WHERE ${d.visibleTenantOf('tenant_id', tenantId, b)} ORDER BY id`,
+        `SELECT ${d.idColumn('s.id', 'id')}, ${d.jsonText('s.matcher')} AS matcher, s.starts_at, s.ends_at, s.reason, s.status `
+        + `FROM iot_notify_silence s WHERE ${d.visibleTenantOf('s.tenant_id', tenantId, b)} `
+        // 冻结 JVM `listSilences()` 按 starts_at DESC；同时间再用 id DESC 保证跨页稳定。
+        + `ORDER BY s.starts_at DESC, s.id DESC`,
       ),
       b.bindings,
     ))
@@ -475,11 +487,13 @@ export class NotifyRepository {
   async createSilence(input: SilenceInput, tenantId: string | null): Promise<string> {
     const d = this.sql
     const b = d.bindings()
+    // 冻结 JVM 在仓储写库处执行 `reason.take(1000)`，不能只依赖 HTTP 控制器的裁剪。
+    const reason = input.reason.slice(0, 1000)
     const inserted = namedResultOf<{ readonly id: unknown }>(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_notify_silence(tenant_id,matcher,starts_at,ends_at,reason,status,created_at) `
         + `VALUES (${b.add(tenantId)},${d.jsonParam(b.add(stringifyJsonPreservingIntegers(input.matcher ?? {})))},`
-        + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(input.reason)},`
+        + `${b.add(input.startsAt)},${b.add(input.endsAt)},${b.add(reason)},`
         + `1,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
@@ -493,7 +507,7 @@ export class NotifyRepository {
     const matcher = b.add(stringifyJsonPreservingIntegers(input.matcher ?? {}))
     const startsAt = b.add(input.startsAt)
     const endsAt = b.add(input.endsAt)
-    const reason = b.add(input.reason)
+    const reason = b.add(input.reason.slice(0, 1000))
     const whereId = d.idEquals('id', id, b)
     // 冻结基线：只允许改 status=1 的静默；访问租户为空时只认租户为 NULL 的行，
     // 非空时要求 tenant_id 精确等于访问租户（全局静默不可由租户编辑）。
@@ -544,7 +558,7 @@ export class NotifyRepository {
   }
 
   /**
-   * 活动告警：抑制判定需要查同一 tenant 下未恢复的告警。
+   * 活动告警：抑制判定只认冻结 JVM 的 `alarm_status='ACTIVE'`。
    *
    * 冻结基线 `sourceActiveWithLabel()` 按 `device_id` / `rule_code` / `alarm_level`
    * 三列匹配；本仓这些告警没有独立的 device_id / rule_code 列，设备与规则身份写在
@@ -557,7 +571,7 @@ export class NotifyRepository {
     const sql = d.sql(
       `SELECT ${d.jsonText('dedup_key')} AS dedup_key, alarm_level, `
       + `${d.idColumn('device_id', 'device_id')}, rule_code FROM iot_fault_alarm `
-      + `WHERE alarm_status IN ('ACTIVE','ACKNOWLEDGED') AND deleted = 0 `
+      + `WHERE alarm_status = 'ACTIVE' AND deleted = 0 `
       + `AND ${d.exactTenantOf('tenant_id', tenantId, b)}`,
     )
     const { rows } = namedResultOf<Row>(await this.db.client().rawSql(sql, b.bindings))

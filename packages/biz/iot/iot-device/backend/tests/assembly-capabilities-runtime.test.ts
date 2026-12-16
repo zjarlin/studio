@@ -119,6 +119,7 @@ async function harness(): Promise<Harness> {
       connection: () => connection as DbConnection,
       client: () => ({ rawSql: rawSqlOf(database) }),
     } as never),
+    null as never,
   )
   return { routes, database }
 }

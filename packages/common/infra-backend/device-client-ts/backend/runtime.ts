@@ -12,13 +12,21 @@
  * 端点/安全策略的精确匹配属于协议语义（例如 OPC UA 不得因找不到端点就降级
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
  */
-import { supportsEvents, supportsFrames, supportsInvoke, supportsWriteAck } from '../shared/contract.ts'
+import {
+  supportsEventTypeBrowse,
+  supportsEvents,
+  supportsFrames,
+  supportsInvoke,
+  supportsWriteAck,
+} from '../shared/contract.ts'
 import type { DeviceEventSubscriptionHandle } from '../shared/contract.ts'
 import type {
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,
   DeviceEventSubscription,
+  DeviceEventTypeBrowseOptions,
+  DeviceEventTypeNode,
   DeviceFrame,
   DeviceFrameSubscription,
   DeviceInvocation,
@@ -56,6 +64,19 @@ function abortRequested(signal: AbortSignal | undefined): boolean {
 /** 并发改版/关闭时最多重试次数，防止极端竞态下死循环。 */
 const MAX_ENSURE_ATTEMPTS = 3
 
+/** 有限等待；超时只释放调用方，底层 Promise 仍继续完成后台清理。 */
+function waitAtMost<T>(pending: Promise<T>, millis: number): Promise<void> {
+  if (!Number.isFinite(millis) || millis <= 0) return Promise.resolve()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, millis)
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
+  })
+  return Promise.race([pending.then(() => undefined), timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
+}
+
 /** 事件订阅在「建链阶段就被取消」时的空句柄：没有留下监控项或消费者。 */
 function idleEventSubscription(): DeviceEventSubscriptionHandle {
   return {
@@ -81,7 +102,10 @@ export class DeviceClientRuntime {
   private readonly generations = new Map<string, number>()
 
   /** 必须显式注入具体协议客户端；通用包本身不依赖 MQTT / OPC UA。 */
-  constructor(clients: readonly DeviceClient[] = []) {
+  constructor(
+    clients: readonly DeviceClient[] = [],
+    private readonly cancelSettleTimeoutMs = DEFAULT_CLOSE_TIMEOUT_MS,
+  ) {
     for (const client of clients) {
       for (const id of client.driverIds) this.clients.set(id.toLowerCase(), client)
     }
@@ -100,6 +124,11 @@ export class DeviceClientRuntime {
    */
   supportsEvents(connection: DeviceConnectionLike): boolean {
     return this.clientOf(connection)?.supportsEvents === true
+  }
+
+  /** 该连接是否声明了事件类型浏览能力；同样不建链。 */
+  supportsEventTypeBrowse(connection: DeviceConnectionLike): boolean {
+    return this.clientOf(connection)?.supportsEventTypeBrowse === true
   }
 
   /** 某连接当前会话是否仍可用；没有会话或已断开时返回 false。 */
@@ -277,6 +306,26 @@ export class DeviceClientRuntime {
   }
 
   /**
+   * 浏览协议原生事件类型。只读操作，可与采集共用会话。
+   *
+   * 能力在 `ensure()` 之前判断，原因同事件订阅：不支持的协议不应因为一次
+   * 浏览请求而先建一条无用连接。
+   */
+  async browseEventTypes(
+    connection: DeviceConnectionLike,
+    options: DeviceEventTypeBrowseOptions = {},
+  ): Promise<DeviceEventTypeNode> {
+    if (!this.supportsEventTypeBrowse(connection)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持浏览事件类型`)
+    }
+    const session = await this.ensure(connection, [])
+    if (!supportsEventTypeBrowse(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持浏览事件类型`)
+    }
+    return await session.browseEventTypes(options)
+  }
+
+  /**
    * 让任意 promise 与取消信号竞速；取消时返回 `undefined`，否则返回原结果。
    *
    * 只负责「调用方等不等」，不会取消底层 promise。建订/建链的迟到清理由调用方
@@ -368,23 +417,50 @@ export class DeviceClientRuntime {
     // 建链完成后、消费启动前再次核对：`abort` 可能恰好发生在竞速落定与这里之间。
     if (abortRequested(signal)) return idleFrameSubscription()
     const controller = new AbortController()
-    const abort = (): void => controller.abort()
-    if (signal?.aborted === true) controller.abort()
+    // 外部 abort 必须在同一同步栈里先置停止位。只 abort controller 时，已经
+    // 落定但尚未恢复的 iterator.next() 仍可能抢先执行下一行，把取消后的一帧交给
+    // 调用方。cancel() 与外部信号最终走同一套清理。
+    let stopping = false
+    const abort = (): void => {
+      stopping = true
+      controller.abort()
+    }
+    if (signal?.aborted === true) abort()
     else signal?.addEventListener('abort', abort, { once: true })
     const iterator = session.frames(topics, controller.signal)[Symbol.asyncIterator]()
-    let stopping = false
+    let onAbort!: () => void
+    const cancelled = new Promise<{ readonly cancelled: true }>((resolve) => {
+      onAbort = (): void => resolve({ cancelled: true })
+      controller.signal.addEventListener('abort', onAbort, { once: true })
+    })
+    const nextFrame = async (): Promise<IteratorResult<DeviceFrame, void>> => {
+      const outcome = await Promise.race([
+        iterator.next().then((value) => ({ cancelled: false as const, value })),
+        cancelled,
+      ])
+      if (outcome.cancelled) return { done: true, value: undefined }
+      return outcome.value
+    }
     const pump = (async () => {
       try {
         while (!stopping) {
-          const next = await iterator.next()
+          const next = await nextFrame()
           if (next.done === true) return
+          // 取消与帧到达竞速：abort 胜出后，迟到的帧不能再交给调用方。
+          if (stopping) return
           // 单帧处理失败由调用方决定是否记录；这里不吞异常，异常会结束消费并交给
           // 调用方按退避重建。
           await onFrame(next.value)
         }
       } finally {
         stopping = true
-        await iterator.return?.(undefined).catch(() => undefined)
+        // 生成器的 return() 可能等它内部的建订回调；取消不能让这个等待无限延长。
+        // 超时后底层生成器仍会由协议清理收尾，这里只释放调用方。
+        await waitAtMost(
+          Promise.resolve(iterator.return?.(undefined)).then(() => undefined, () => undefined),
+          this.cancelSettleTimeoutMs,
+        )
+        controller.signal.removeEventListener('abort', onAbort)
         signal?.removeEventListener('abort', abort)
       }
     })()
@@ -396,7 +472,8 @@ export class DeviceClientRuntime {
       cancel: async () => {
         stopping = true
         controller.abort()
-        await closed
+        // 消费循环若仍在协议清理里，只释放调用方；迟到帧已由停止标记屏蔽。
+        await waitAtMost(closed, this.cancelSettleTimeoutMs)
       },
       closed,
     }
@@ -450,13 +527,18 @@ export class DeviceClientRuntime {
       console.warn('[device-client] 协议会话关闭超时，继续释放运行时')
     }, DEFAULT_CLOSE_TIMEOUT_MS)
     // 不要因为兜底计时器让进程多活一个超时窗口。
-    if (typeof timer === 'object' && timer !== null && 'unref' in timer) timer.unref()
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
     void closing.finally(() => clearTimeout(timer))
   }
 
   async dispose(): Promise<void> {
     const ids = new Set([...this.pending.keys(), ...this.managed.keys()])
-    await Promise.all([...ids].map((id) => this.close(id)))
+    // `close(id)` 会等在途建链的 finally；协议实现若忽略取消并永久挂起，
+    // `dispose()` 仍不能跟着挂住停机。超时只释放调用方，后台清理继续。
+    await waitAtMost(
+      Promise.all([...ids].map((id) => this.close(id))).then(() => undefined),
+      this.cancelSettleTimeoutMs,
+    )
   }
 
   private clientOf(connection: DeviceConnectionLike): DeviceClient | undefined {

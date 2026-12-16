@@ -22,6 +22,12 @@ export interface NodeValue {
   readonly array?: boolean
 }
 
+interface VariantLike {
+  readonly dataType?: unknown
+  readonly arrayType?: unknown
+  readonly value?: unknown
+}
+
 /** 读到的数据归一：数字、布尔、字符串原样；BigInt 转数字或字符串；结构化类型转描述串。 */
 export function neutralValue(input: unknown): unknown {
   if (input === null || input === undefined) return null
@@ -43,6 +49,53 @@ export function neutralValue(input: unknown): unknown {
     return String(input)
   }
   return String(input)
+}
+
+/**
+ * Variant 值归一，专门修正 node-opcua 对 64 位整数的线形态。
+ *
+ * `Int64` / `UInt64` 的标量在 node-opcua 里不是 `bigint`，而是 `[high, low]` 两个
+ * 32 位无符号数。不能直接把该数组交给 `neutralValue()`，否则事件字段会从整数变成
+ * 二元数组。这里按 `arrayType` 区分标量与真实数组，并统一输出十进制字符串。
+ */
+export function neutralVariantValue(input: unknown): unknown {
+  if (input === null || typeof input !== 'object') return neutralValue(input)
+  const variant = input as VariantLike
+  if (!('value' in variant)) return neutralValue(input)
+  // 测试桩与旧调用可能只包一层 `{ value }`；事件上下文已经确认它是 Variant。
+  if (typeof variant.dataType !== 'number') return neutralValue(variant.value)
+  if (variant.dataType !== DT.Int64 && variant.dataType !== DT.UInt64) {
+    return neutralValue(variant.value)
+  }
+  const unsigned = variant.dataType === DT.UInt64
+  const isArray = typeof variant.arrayType === 'number' && variant.arrayType !== 0
+  if (!isArray) return int64Text(variant.value, unsigned)
+  if (!Array.isArray(variant.value)) return neutralValue(variant.value)
+  return variant.value.map((item) => int64Text(item, unsigned))
+}
+
+/** node-opcua 的 `[high, low]` → 十进制文本；符号位只在 Int64 上解释。 */
+function int64Text(value: unknown, unsigned: boolean): unknown {
+  if (typeof value === 'bigint') return value.toString()
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) return value
+  if (!Array.isArray(value) || value.length !== 2) return neutralValue(value)
+  const [high, low] = value
+  if (
+    typeof high !== 'number'
+    || typeof low !== 'number'
+    || !Number.isInteger(high)
+    || !Number.isInteger(low)
+    || high < 0
+    || high > 0xffffffff
+    || low < 0
+    || low > 0xffffffff
+  ) {
+    return neutralValue(value)
+  }
+  const raw = (BigInt(high) << 32n) | BigInt(low)
+  if (unsigned || raw < (1n << 63n)) return raw.toString()
+  return (raw - (1n << 64n)).toString()
 }
 
 /** 写入前的整数范围校验；照 Kotlin `asNative` 的 BigDecimal.longValueExact 语义。 */

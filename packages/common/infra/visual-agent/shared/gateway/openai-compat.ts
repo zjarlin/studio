@@ -434,7 +434,8 @@ function actionsFromPayload(value: unknown): { actions: Action[]; thought?: stri
     if (typeof value.type === "string") rawActions = [value]
     else throw new Error("Desktop tool arguments must contain steps")
   }
-  const actions: Action[] = rawActions.filter(isRecord).map((action) => {
+  const actionItems = rawActions as readonly unknown[]
+  const actions: Action[] = actionItems.filter(isRecord).map((action) => {
     const type = stringValue(action.type) ?? stringValue(action.action)
     if (!type) throw new Error("Desktop action is missing type")
     return { ...action, type }
@@ -587,6 +588,7 @@ export class OpenAICompatGateway {
     let thought = ""
     let message = ""
     let parsedAny = false
+    const format = this.options.format
 
     const emitActions = async function* (payload: { actions: Action[]; thought?: string; message?: string }): AsyncGenerator<GatewayEvent> {
       const sliced = terminalSlice(payload.actions)
@@ -602,7 +604,7 @@ export class OpenAICompatGateway {
     const handleContent = async function* (part: string): AsyncGenerator<GatewayEvent> {
       if (stopped || !part) return
       contentParts.push(part)
-      if (this.options.format === "compact") {
+      if (format === "compact") {
         compactBuffer += part
         let newline = compactBuffer.indexOf("\n")
         while (newline >= 0 && !stopped) {
@@ -659,7 +661,7 @@ export class OpenAICompatGateway {
       if (parsed.usage) yield { type: "usage", usage: parsed.usage }
       if (parsed.content && !stopped) {
         for await (const output of handleContent(parsed.content)) yield output
-        if (this.options.format !== "compact" && !parsedAny && !stopped) {
+        if (format !== "compact" && !parsedAny && !stopped) {
           emittedText = true
           yield { type: "message", text: parsed.content, preview: contentParts.join("") }
         }

@@ -145,6 +145,11 @@ Draft 7 校验（`runtime/event-schema.ts`）。
 保留期清理**不选主**：每条语句独立、删的是已过期分区/行，重复执行只多一次空转
 （Kotlin 侧它也是独立 Starter，没有 `DatabaseLock`）。
 
+同一保留期也清理 `iot_observed_event`，但只删已经写入 `rule_dispatched_at` 的旧行；
+未派发事件留给规则补扫，不能因为“过期”先丢事实。事件删除后同步清理
+`iot_rule_event_consume` 账本，历史补偿只允许出现可回收的孤儿账本，不允许事件仍存在
+而账本先丢。
+
 可选环境变量（**不在**仓库根 `.env.production` 里重复声明：生产档只配数据库）：
 `IOT_WORKER_ENABLED`、`PLC_TIMEOUT_MS`、`WORKER_COLLECTION_TICK_MS`、`WORKER_OPERATION_BATCH`、
 `WORKER_OPERATION_POLL_MS`、`IOT_COLLECTION_RETRY_DELAY_MILLIS`。宿主统一把这些键转换成包内选项；省略的调节项使用采集组件的默认值。REST 宿主支持配置中心覆盖，独立入口读进程环境。

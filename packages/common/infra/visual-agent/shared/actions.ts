@@ -1,6 +1,6 @@
 /** 视觉代理动作的类型定义、校验和规范化。 */
 
-import type { ScreenSizeLike } from "./coordinates"
+import type { ScreenSize, ScreenSizeLike } from "./coordinates"
 
 export const ACTION_TYPES = [
   "open_app",
@@ -135,7 +135,8 @@ function screenDimensions(width?: number | ScreenSizeLike, height?: number): [nu
       if (width.length !== 2) throw new TypeError("screen size tuple must contain width and height")
       return [dimension(width[0], "screen width"), dimension(width[1], "screen height")]
     }
-    return [dimension(width.width, "screen width"), dimension(width.height, "screen height")]
+    const size = width as ScreenSize
+    return [dimension(size.width, "screen width"), dimension(size.height, "screen height")]
   }
   if (height === undefined) throw new TypeError("screen height is required")
   return [dimension(width, "screen width"), dimension(height, "screen height")]
@@ -148,7 +149,7 @@ export function modelScreenSize(
 ): [number, number] {
   const source = Array.isArray(imageSize)
     ? [dimension(imageSize[0], "image width"), dimension(imageSize[1], "image height")] as const
-    : [dimension(imageSize.width, "image width"), dimension(imageSize.height, "image height")] as const
+    : [dimension((imageSize as ScreenSize).width, "image width"), dimension((imageSize as ScreenSize).height, "image height")] as const
   const limit = coerceInt(maxWidth, "max width")
   if (limit > 0 && source[0] > limit) {
     const ratio = limit / source[0]

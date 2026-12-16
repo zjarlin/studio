@@ -20,6 +20,7 @@ import { DevicePreviewService } from './device-preview-service.ts'
 import { DEFAULT_LEADER_RETRY_MILLIS, LeaderLoop } from './leader.ts'
 import { OperationWorker } from './operation-worker.ts'
 import type { OperationExecutor } from '../service/operation-execution-service.ts'
+import type { EventTypeBrowser } from '../service/event-type-browse-service.ts'
 import { PlcRuntime } from './plc-runtime.ts'
 import { startPushIngestion } from './push-ingestion-runtime.ts'
 import { RuntimeTelemetryStore } from './telemetry-store.ts'
@@ -78,6 +79,12 @@ export interface WorkerHandle {
    */
   readonly operations: OperationExecutor
   /**
+   * 事件类型树浏览端口：只读，与采集会话共用连接。
+   *
+   * 待命实例也可用；浏览不向设备写数据，不参与选主。
+   */
+  readonly eventTypes: EventTypeBrowser
+  /**
    * 试连端口（`/iot/driver/test` 的落点）。
    *
    * 与 `preview` 同一形态、同一理由：`Plc4x` 实例起在 `PlcRuntime` 自己的
@@ -133,6 +140,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   let leader: LeaderLoop<number> | undefined
   let push: Awaited<ReturnType<typeof startPushIngestion>> | undefined
   let retention: ReturnType<typeof startRetention> | undefined
+  let collection: CollectionWorker | undefined
   let runtimeDriverTimer: ReturnType<typeof setInterval> | undefined
   let refreshingDrivers = false
   try {
@@ -148,7 +156,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     // 内嵌形态下 REST 用的 `ComputedPointService` 由容器给出，这里是独立进程形态，
     // 直接按同一个 `views` 现造一份——两个实例操作的是同一批行，语义一致。
     const computed = new ComputedPointService(views, new ComputedPointRepository(db))
-    const collection = new CollectionWorker(views, store, activePlc, activeDevices, {
+    const activeCollection = collection = new CollectionWorker(views, store, activePlc, activeDevices, {
       tickIntervalMs: options.collectionTickMs,
       computed,
     })
@@ -180,7 +188,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       run: async (interrupted, tenure) => {
         logger.info('IoT worker 已当选，开始采集', {
           database: db.dialect(),
-          collectionTickMs: collection.tickIntervalMs,
+          collectionTickMs: activeCollection.tickIntervalMs,
           operationPollMs: operations.pollIntervalMs,
           retryIntervalMillis,
           ...(interrupted > 0 ? { interrupted } : {}),
@@ -192,8 +200,8 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
         while (!tenure.stopped) {
           try {
             const now = Date.now()
-            if (now - lastCollection >= collection.tickIntervalMs) {
-              await collection.tick()
+            if (now - lastCollection >= activeCollection.tickIntervalMs) {
+              await activeCollection.tick()
               lastCollection = now
             }
             await operations.tick()
@@ -246,6 +254,10 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
         executePending: (id: string, deviceNodeId: string) =>
           activeLeader.leads ? operations.executePending(id, deviceNodeId) : Promise.resolve(false),
       },
+      eventTypes: {
+        browse: async (connection, browseOptions) =>
+          await activeDevices.browseEventTypes(connection, browseOptions),
+      },
       probe: (uri: string) => activePlc.probe(uri),
       dispose() {
         disposal ??= (async () => {
@@ -256,7 +268,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
           await activeLeader.stop()
           await push?.dispose()
           await retention?.dispose()
-          await collection.dispose()
+          await activeCollection.dispose()
           await activeDevices.dispose()
           await activePlc.dispose()
         })()
@@ -268,6 +280,9 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     // 否则抛错返回之后仍有一个循环在后台跑。
     if (runtimeDriverTimer !== undefined) clearInterval(runtimeDriverTimer)
     await leader?.stop()
+    // 选主已经启动后，采集任务可能先于后面的推送/首次结论失败而长跑。
+    // 先停采集再关底层会话，保证任务不再借已关闭的设备和 PLC 继续读写。
+    await collection?.dispose()
     await push?.dispose()
     await retention?.dispose()
     await devices?.dispose()

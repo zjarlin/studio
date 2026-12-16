@@ -55,12 +55,18 @@ function repositoryOf(db: Database): RuleRepository {
     }
     return { rows: stmt.all(...values) as Row[], rowCount: 0 }
   }
+  const client = fakeSqlClient(execute, 'positional')
   const grm = {
     dialect: 'sqlite',
     placeholder: 'positional',
-    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    connection: () => ({
+      dialect: 'sqlite' as const,
+      placeholder: 'positional' as const,
+      transaction: async (fn: (session: { query: typeof execute; sql: typeof client }) => Promise<unknown>) =>
+        await fn({ query: execute, sql: client }),
+    }),
     query: execute,
-    client: () => fakeSqlClient(execute, 'positional'),
+    client: () => client,
   }
   return new RuleRepository(grm as never)
 }
@@ -200,18 +206,24 @@ describe('规则列表的谓词与总数一致性', () => {
 describe('规则列表的 PostgreSQL 语句形状', () => {
   test('关键字谓词各用一个占位符，19 位租户原文与分页按出现顺序绑定', async () => {
     const seen: { sql: string; params: readonly unknown[] }[] = []
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      if (sql.startsWith('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')) {
+        return { rows: [] as Row[], rowCount: 0 }
+      }
+      seen.push({ sql, params })
+      return { rows: [] as Row[], rowCount: 0 }
+    }
     const grm = {
       dialect: 'postgres',
       placeholder: 'numbered',
-      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        seen.push({ sql, params })
-        return { rows: [] as Row[], rowCount: 0 }
-      },
-      client: () => fakeSqlClient(async (sql: string, params: readonly unknown[] = []) => {
-        seen.push({ sql, params })
-        return { rows: [] as Row[], rowCount: 0 }
-      }, 'numbered'),
+      connection: () => ({
+        dialect: 'postgres' as const,
+        placeholder: 'numbered' as const,
+        transaction: async (fn: (session: { query: typeof execute; sql: ReturnType<typeof fakeSqlClient> }) => Promise<unknown>) =>
+          await fn({ query: execute, sql: fakeSqlClient(execute, 'numbered') }),
+      }),
+      query: execute,
+      client: () => fakeSqlClient(execute, 'numbered'),
     }
     const repository = new RuleRepository(grm as never)
     await repository.page({

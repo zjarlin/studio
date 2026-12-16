@@ -5,7 +5,10 @@ import type {
   DeviceEvent,
   DeviceEventSubscription,
 } from '@zjarlin/device-client-ts/backend'
-import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
+import {
+  DeviceEventConfigurationError,
+  type DeviceEventSubscriptionHandle,
+} from '@zjarlin/device-client-ts/shared/contract'
 import type { AssemblyView, ConnectionConfiguration, EventBinding, ModelDocument, PropertyConfiguration } from '../../shared/assembly.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
@@ -135,6 +138,16 @@ function subscriptionEvent(key: string): EventBinding {
   }
 }
 
+function typedSubscriptionEvent(key: string, eventTypes: string[]): EventBinding {
+  return {
+    ...subscriptionEvent(key),
+    subscription: {
+      ...subscriptionEvent(key).subscription!,
+      eventTypes: [...eventTypes],
+    },
+  }
+}
+
 /** 一份只含单个事件 `data` schema 的本体模型文档。 */
 function modelDocument(key: string, data: unknown): ModelDocument {
   return {
@@ -166,6 +179,7 @@ interface Harness {
   readonly worker: CollectionWorker
   readonly storeCalls: StoredEvent[]
   readonly eventCalls: EventCall[]
+  readonly closeAttempts: string[]
 }
 
 function harness(options: {
@@ -206,9 +220,22 @@ function harness(options: {
   readonly isConnected?: () => boolean
   /** 轮询落库抛错；用于复现同一采集任务内其它分支未被取消的路径。 */
   readonly pollAppendError?: Error
-}): Harness & { readonly readCalls: { count: number } } {
+  /** 协议读取永不落定，用于验证停机不会被阻塞的 readMany 拖住。 */
+  readonly hangReads?: boolean
+  /** 前 N 次协议 close 抛错，验证退休任务的下一次 dispose 重试。 */
+  readonly closeFailures?: number
+  /** 接管 worker 的睡眠计时，用可控时钟验证退避；只等待而不真正阻塞。 */
+  readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
+  /** 记录协议会话关闭来源与连接编号，验证自行结束的任务没有泄漏连接。 */
+  readonly onClose?: (runtime: 'device' | 'plc', connectionId: string) => void
+  /** 建订阅时直接抛错；用于区分永久配置错误与瞬时重试。 */
+  readonly subscribeError?: Error
+}): Harness & { readonly readCalls: { count: number }; readonly subscribeAttempts: () => number } {
   const storeCalls: StoredEvent[] = []
   const eventCalls: EventCall[] = []
+  const closeAttempts: string[] = []
+  let closeFailuresRemaining = options.closeFailures ?? 0
+  let subscribeAttempts = 0
   const target = view(
     options.events,
     options.connections,
@@ -269,18 +296,29 @@ function harness(options: {
       return target
     },
   } as unknown as AssemblyViewService
-  const plc = { close: async () => undefined } as unknown as PlcRuntime
+  const closeAndMaybeFail = async (runtime: 'device' | 'plc', connectionId: string): Promise<void> => {
+    closeAttempts.push(`${runtime}:${connectionId}`)
+    options.onClose?.(runtime, connectionId)
+    if (closeFailuresRemaining > 0) {
+      closeFailuresRemaining -= 1
+      throw new Error(`${runtime} close failed`)
+    }
+  }
+  const plc = {
+    close: async (connectionId: string) => { await closeAndMaybeFail('plc', connectionId) },
+  } as unknown as PlcRuntime
   const devices = {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
     supportsEvents: () => options.supportsEvents ?? true,
     isConnected: () => options.isConnected?.() ?? true,
     readMany: async (_connection: ConnectionConfiguration, addresses: readonly string[]) => {
       readAttempt += 1
-      const reading = options.readings?.[Math.min(readAttempt - 1, (options.readings.length ?? 1) - 1)]
-      if (reading instanceof Error) throw reading
       // 轮询任务与条件任务共用读取接口；只统计条件任务的单点读取，
       // 否则测试检查点不会干扰断言，但 dispose 之后轮询永远不读会让计数失去意义。
       if (addresses.length === 1 && addresses[0] === 'ns=2;s=P') readCalls.count += 1
+      if (options.hangReads === true) return await new Promise<never>(() => undefined)
+      const reading = options.readings?.[Math.min(readAttempt - 1, (options.readings.length ?? 1) - 1)]
+      if (reading instanceof Error) throw reading
       return addresses.map(() => reading ?? { value: 1, rawValue: 1, quality: 'OK' })
     },
     subscribeEvents: async (
@@ -289,6 +327,8 @@ function harness(options: {
       listener: (event: DeviceEvent) => void | Promise<void>,
       signal?: AbortSignal,
     ): Promise<DeviceEventSubscriptionHandle> => {
+      subscribeAttempts += 1
+      if (options.subscribeError !== undefined) throw options.subscribeError
       let expire!: () => void
       const closed = new Promise<void>((resolve) => {
         expire = resolve
@@ -305,15 +345,16 @@ function harness(options: {
         closed,
       }
     },
-    close: async () => undefined,
+    close: async (connectionId: string) => { await closeAndMaybeFail('device', connectionId) },
   } as unknown as DeviceClientRuntime
   const worker = new CollectionWorker(views, store, plc, devices, {
     tickIntervalMs: 0,
     maxRetries: 1,
     ...(options.eventQueueLimit === undefined ? {} : { eventQueueLimit: options.eventQueueLimit }),
+    ...(options.delay === undefined ? {} : { delay: options.delay }),
   })
 
-  return { worker, storeCalls, eventCalls, readCalls }
+  return { worker, storeCalls, eventCalls, readCalls, closeAttempts, subscribeAttempts: () => subscribeAttempts }
 }
 
 async function waitFor(condition: () => boolean, message: string, timeoutMillis = 2_000): Promise<void> {
@@ -580,6 +621,26 @@ describe('CollectionWorker 事件订阅', () => {
     expect(eventCalls.map((call) => call.subscription.fields)).toEqual([
       ['Message', 'Time'],
       ['Message', 'Severity'],
+    ])
+    await worker.dispose()
+    expect(eventCalls.every((call) => call.cancelled === 1)).toBe(true)
+  })
+
+  test('事件类型参与订阅身份并原样交给协议层', async () => {
+    // 同一事件源、同一字段但类型不同，必须使用各自的 OfType 过滤。若只按地址与
+    // 字段合并，两条绑定都会收到全部类型，物模型 schema 之外的坏事件反而增加。
+    const { worker, eventCalls } = harness({
+      events: [
+        typedSubscriptionEvent('alarm', ['ns=2;s=Alarm']),
+        typedSubscriptionEvent('maintenance', ['ns=2;s=Maintenance']),
+        typedSubscriptionEvent('alarm-copy', ['ns=2;s=Alarm']),
+      ],
+    })
+    await worker.tick()
+    await waitFor(() => eventCalls.length === 2, '事件类型不同分别建订阅')
+    expect(eventCalls.map((call) => call.subscription.eventTypes)).toEqual([
+      ['ns=2;s=Alarm'],
+      ['ns=2;s=Maintenance'],
     ])
     await worker.dispose()
     expect(eventCalls.every((call) => call.cancelled === 1)).toBe(true)
@@ -895,6 +956,76 @@ describe('CollectionWorker 事件订阅', () => {
     }
   })
 
+  test('长观察周期失败后等待完整周期，不被一分钟退避上限截短', async () => {
+    const fiveMinutes = 5 * 60_000
+    const waits: number[] = []
+    const condition = conditionEvent('high-pressure', 20)
+    condition.intervalMillis = fiveMinutes
+    const { worker } = harness({
+      events: [condition],
+      connections: [{ ...CONNECTION, intervalMillis: fiveMinutes }],
+      checkpoint: futureCheckpoint(),
+      readings: [new Error('socket closed')],
+      delay: async (millis, signal) => {
+        waits.push(millis)
+        if (signal.aborted) throw new DOMException('已取消', 'AbortError')
+        await Bun.sleep(1)
+      },
+    })
+    const originalWarn = console.warn
+    console.warn = () => undefined
+    try {
+      await worker.tick()
+      await waitFor(() => waits.some((millis) => millis >= fiveMinutes), '条件读取失败并进入完整周期退避')
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
+  })
+
+  test('采集任务自行失败后 dispose 仍关闭设备与 PLC 会话', async () => {
+    const closed: string[] = []
+    const { worker } = harness({
+      events: [],
+      pollAppendError: new Error('数据库暂时不可用'),
+      onClose: (runtime, connectionId) => closed.push(`${runtime}:${connectionId}`),
+    })
+    try {
+      await worker.tick()
+      // 让落库异常走完 collect → finally → 退休集合的现实路径。
+      await Bun.sleep(50)
+      await worker.dispose()
+      expect(closed).toEqual(['device:c-opcua', 'plc:c-opcua'])
+    } finally {
+      await worker.dispose()
+    }
+  })
+
+  test('退休任务连接关闭瞬时失败后，下一次 dispose 继续重试', async () => {
+    const { worker, readCalls, closeAttempts } = harness({ events: [], closeFailures: 1 })
+    await worker.tick()
+    await waitFor(() => readCalls.count === 1, '轮询读取进入协议')
+
+    await worker.dispose()
+    expect(closeAttempts).toEqual(['device:c-opcua', 'plc:c-opcua'])
+    await worker.dispose()
+    expect(closeAttempts).toEqual([
+      'device:c-opcua', 'plc:c-opcua',
+      'device:c-opcua', 'plc:c-opcua',
+    ])
+  })
+
+  test('协议读取永不落定时 dispose 仍有界返回，迟到结果不再落库', async () => {
+    const { worker, readCalls } = harness({ events: [], hangReads: true })
+    await worker.tick()
+    await waitFor(() => readCalls.count === 1, '轮询读取进入协议')
+    const outcome = await Promise.race([
+      worker.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(outcome).toBe('done')
+  })
+
   test('原生订阅地址为空时跳过该绑定，不建订阅也不重试', async () => {
     // 历史数据可能存着空地址；协议层一定拒绝，worker 不能为此按指数退避无限重建。
     const empty = subscriptionEvent('alarm')
@@ -935,6 +1066,26 @@ describe('CollectionWorker 事件订阅', () => {
     await Bun.sleep(50)
     expect(eventCalls).toHaveLength(0)
     await worker.dispose()
+  })
+
+  test('永久配置错误只建订一次，停止该事件绑定并等待装配改版', async () => {
+    const { worker, subscribeAttempts } = harness({
+      events: [subscriptionEvent('alarm')],
+      subscribeError: new DeviceEventConfigurationError('OPC UA 事件源不存在'),
+    })
+    const originalWarn = console.warn
+    const logged: unknown[][] = []
+    console.warn = (...args: unknown[]) => { logged.push(args) }
+    try {
+      await worker.tick()
+      await Bun.sleep(120)
+      expect(subscribeAttempts()).toBe(1)
+      expect(logged.filter((args) => String(args[0]).includes('订阅事件 alarm 失败'))).toHaveLength(1)
+      expect(logged.some((args) => String(args[0]).includes('永久配置错误'))).toBe(true)
+    } finally {
+      console.warn = originalWarn
+      await worker.dispose()
+    }
   })
 
   test('落库返回 false（revision 守卫拒绝）后订阅自行结束', async () => {

@@ -39,7 +39,7 @@ beforeAll(async () => {
   const snapshot = await loadContractCrudCatalog(database.db)
   unbind = bindContractCatalog(snapshot)
   controller = new ContractFormController(
-    new ContractFormService(database.db, new ContractCatalogHolder()),
+    new ContractFormService(database.db, ContractCatalogHolder.fromCurrent()),
   )
 }, 300_000)
 

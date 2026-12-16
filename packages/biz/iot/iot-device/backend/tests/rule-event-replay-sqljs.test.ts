@@ -63,17 +63,56 @@ const SCHEMA = `CREATE TABLE iot_observed_event (
   rule_dispatched_at TIMESTAMP
 )`
 
+/**
+ * 事件收口查询还会检查同事件的未完成版本。这里建真实消费账本的最小子集，
+ * 不注册它的实体描述符：补扫只通过裸 SQL 的 NOT EXISTS 读它。
+ */
+const CONSUME_SCHEMA = `CREATE TABLE iot_rule_event_consume (
+  observed_event_id INTEGER NOT NULL,
+  rule_version_id INTEGER NOT NULL,
+  tenant_id INTEGER,
+  device_node_id INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+  claim_token TEXT,
+  lease_until INTEGER,
+  consumed_at INTEGER,
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+  PRIMARY KEY (observed_event_id, rule_version_id)
+)`
+
+/**
+ * 遥测补扫会在每轮查询待派发头。这里的断言只覆盖事件通道；空表让同一轮
+ * 的遥测通道没有待办，同时保留真实 SQL 形状，不能用“临时关掉补扫”绕过。
+ */
+const TELEMETRY_SCHEMA = `
+CREATE TABLE iot_rule_telemetry_dispatch (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_node_id INTEGER NOT NULL,
+  device_id INTEGER,
+  tenant_id INTEGER,
+  identifiers TEXT NOT NULL,
+  samples TEXT,
+  at_millis INTEGER NOT NULL,
+  claim_token TEXT,
+  lease_until INTEGER,
+  dispatched_at INTEGER,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+)`
+
 /** 记录补扫交给派发器的事件；不启动规则库。 */
 class RecordingDispatcher {
   readonly batches: RuleObservedEvent[][] = []
   readonly results: RuleEventDispatchResult[] = []
+  /** 固定替代每一次派发结果，用于验证持续失败的恢复路径。 */
+  resultOverride: RuleEventDispatchResult | null = null
   /** 为 true 时模拟派发器在返回前抛错，用于验证异常路径的重试起点。 */
   throwOnReplay = false
 
   async replayObserved(events: readonly RuleObservedEvent[]): Promise<RuleEventDispatchResult> {
     this.batches.push([...events])
     if (this.throwOnReplay) throw new Error('派发失败')
-    return this.results.shift() ?? { scanned: events.length, executed: events.length, failed: 0 }
+    return this.results.shift() ?? this.resultOverride
+      ?? { scanned: events.length, executed: events.length, failed: 0 }
   }
 }
 
@@ -95,6 +134,20 @@ async function openDatabase(): Promise<Fixture> {
   db.registerModels('iot-rule-event-replay-tests', models)
   await db.ready()
   await db.connection().query(SCHEMA)
+  await db.connection().query(CONSUME_SCHEMA)
+  await db.connection().query(TELEMETRY_SCHEMA)
+  await db.connection().query(`CREATE TABLE iot_rule_telemetry_dispatch_consume (
+    dispatch_id INTEGER NOT NULL,
+    rule_version_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    device_node_id INTEGER,
+    state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+    claim_token TEXT,
+    lease_until INTEGER,
+    consumed_at INTEGER,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    PRIMARY KEY (dispatch_id, rule_version_id)
+  )`)
   return {
     db,
     raw,
@@ -416,6 +469,44 @@ describe('已提交事件补扫（内存 SQLite）', () => {
       const second = await scanner.tick(options)
       expect(second).toEqual({ scanned: 2, executed: 1, failed: 1, replayed: 2 })
       expect(dispatcher.calls).toEqual(['101', '102', '101', '103'])
+    } finally {
+      await fixture.dispose()
+    }
+  })
+
+  test('持续失败的热重试缓存有界，淘汰后由真实未派发行重新发现', async () => {
+    const fixture = await openDatabase()
+    try {
+      for (const id of ['101', '102', '103', '104', '105', '106']) {
+        fixture.raw.run(
+          `INSERT INTO iot_observed_event(
+             id, device_node_id, tenant_id, configuration_revision,
+             interaction_key, source, source_channel, source_time, received_at, data, rule_dispatched_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          [id, '3001', null, '5', `always-fails-${id}`, 'opcua', null, null,
+            Date.now(), `{"id":${id}}`],
+        )
+      }
+      const dispatcher = new RecordingDispatcher()
+      dispatcher.resultOverride = { scanned: 1, executed: 0, failed: 1 }
+      const scanner = new RuleEventReplayScanner(fixture.db, dispatcher as never)
+      const options = { lookbackMillis: 60 * 60 * 1000, batchSize: 2, retryCacheSize: 2 }
+      const pendingIds = (scanner as unknown as { pendingEventIds: Set<string> }).pendingEventIds
+
+      // 首轮只发现 101、102；后续轮次依次读入其余两批，覆盖溢出和重新发现。
+      for (let index = 0; index < 4; index += 1) {
+        await scanner.tick(options)
+        expect(pendingIds.size).toBeLessThanOrEqual(2)
+      }
+
+      // 淘汰只释放内存，数据库中的六行必须保持可恢复状态。
+      const pending = fixture.raw.exec(
+        'SELECT COUNT(*) FROM iot_observed_event WHERE rule_dispatched_at IS NULL',
+      )
+      expect(pending[0]?.values[0]?.[0]).toBe(6)
+
+      const calls = dispatcher.batches.flat().map((event) => event.eventId)
+      expect(new Set(calls)).toEqual(new Set(['101', '102', '103', '104', '105', '106']))
     } finally {
       await fixture.dispose()
     }

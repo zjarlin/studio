@@ -76,14 +76,16 @@
  */
 
 import { platformError, userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
+import { rawJsonNumber, stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { inject, multiInject, Single } from '@zjarlin/cordis-ext/backend'
 import {
   descriptorOfModelNamed,
   placeholderOf,
   projectionOfDescriptor,
+  namedResultOf,
   type Db,
-  type OrmSession, namedResultOf } from '@zjarlin/tgm-ext/backend'
+  type OrmSession,
+} from '@zjarlin/tgm-ext/backend'
 import { GRM_DB } from '@zjarlin/tgm-ext/backend'
 import {
   currentTimestamp,
@@ -106,11 +108,12 @@ import type { ContractCrudSpec, ContractProperty } from '../model/contract-spec.
 import { ContractWriteRule } from '../model/contract-write-rule.ts'
 import type { ContractWritePhase, ContractWriteValues } from '../model/contract-write-rule.ts'
 import { ASSOCIATION_MODELS } from '../model/declaration.ts'
+import { canonicalTenantId } from '../model/tenant-id.ts'
 import { writeRowOf } from '../model/contract-rows.ts'
 import type { ContractCrudCatalog } from './contract-catalog.ts'
 import { ContractCatalogHolder } from '../contract-snapshot.ts'
 import { modelNameOf } from './contract-read.ts'
-import { writeDictTextOf } from './dictionary.ts'
+import { statusLabelsIn } from './dictionary.ts'
 
 /**
  * 写侧真正需要的 `Db` 表面。
@@ -162,6 +165,8 @@ const ALERT_CONFIG_EDGES: readonly {
   readonly mapping: string
   readonly owner: string
   readonly foreign: string
+  readonly targetModel: string
+  readonly targetLabel: string
 }[] = [
   {
     property: 'sceneRules',
@@ -169,6 +174,8 @@ const ALERT_CONFIG_EDGES: readonly {
     mapping: ASSOCIATION_MODELS.alertConfigSceneRule,
     owner: 'alertConfigId',
     foreign: 'sceneRuleId',
+    targetModel: ASSOCIATION_MODELS.iotSceneRule,
+    targetLabel: '场景规则',
   },
   {
     property: 'pushRecipients',
@@ -176,11 +183,27 @@ const ALERT_CONFIG_EDGES: readonly {
     mapping: ASSOCIATION_MODELS.alertConfigPushRecipient,
     owner: 'alertConfigId',
     foreign: 'pushRecipientId',
+    targetModel: ASSOCIATION_MODELS.iotPushRecipient,
+    targetLabel: '推送对象',
   },
 ]
 
 /** JVM 的跨租户拒绝文案，逐字。 */
 const CROSS_TENANT_MESSAGE = '您无权操作其他租户的数据'
+
+/**
+ * 请求体可以写 `processorId` 的模型。
+ *
+ * 读侧为了对齐 JVM，历史跨租户负责人仍会展开；写侧不能让当前租户新建或修改出
+ * 这种外键，否则随后同一条响应就会把别租户的用户资料带出来。
+ */
+const PROCESSOR_ID_WRITE_GUARDS: ReadonlySet<string> = new Set([
+  'iotFaultAlarm',
+  'powerFaultPrediction',
+])
+
+/** 关联负责人不存在或不可见时的 400 文案。 */
+const PROCESSOR_NOT_VISIBLE = '关联的负责人不存在或不可用'
 
 /**
  * 契约驱动的**写侧服务**。
@@ -196,10 +219,9 @@ export class ContractWriteService {
   /**
    * 生产构造点（容器）。
    *
-   * 两个依赖都从容器取：`GRM_DB` 是连接，`ContractCatalogHolder` 是**惰性**的
-   * 目录快照（它的 getter 才读模块级缓存，构造期读会固化成空 —— 见
-   * `contract-snapshot.ts` 的 `required()`）。所以在构造期**只能**把它存下来，
-   * 不能在这里 `snapshot.catalog`，否则装配期一口气 18 个基址全没了。
+   * 两个依赖都从容器取：`GRM_DB` 是连接，`ContractCatalogHolder` 是本容器的
+   * 目录快照。Holder 自己只在构造时注入一次固定值，读侧方法再按需取
+   * `holder.catalog`；写服务构造期不展开目录，避免把路由装配和业务读写绑在一起。
    */
   constructor(
     @inject(GRM_DB) private readonly db: ContractWriteDb,
@@ -295,17 +317,128 @@ export class ContractWriteService {
     }
   }
 
+  /**
+   * 响应草稿：契约校验与拦截器完成、写库之前的那一份 `values`。
+   *
+   * 写侧的三件事都只在这个纯函数里做：
+   *
+   * 1. **补默认值**（`deleted` / `status` / `builtin` / `required` / `sortNo` /
+   *    `publicAccess`）：`create` 与 `upsert` 的新建分支要让它们出现（库会填，
+   *    响应也得给）；已有行的 `upsert` 不给 —— 见文件头那张表。
+   * 2. **id 视图与它的属主对象**：两者都要出现，且值都是**裸 id 字符串**。
+   * 3. **`creator` / `creatorId`**：两者的值必须来自同一个草稿。
+   *
+   * 这个函数不读库、不写库，也不把 `_dictText` 放进来。调用方在写事务内、
+   * 提交前生成本草稿；字典标签仍在同一个写事务里单独预取，提交后只做纯拼接。
+   */
+  private responseDraftOf(
+    context: HttpContext,
+    spec: ContractCrudSpec,
+    values: Draft,
+    options: { readonly includeCreator: boolean; readonly includeColumnDefaults: boolean },
+    edges: ReadonlyMap<string, readonly string[]> = new Map(),
+  ): Draft {
+    const audit = auditOf(context)
+    const out: Draft = new Map<string, unknown>()
+    for (const [name, value] of values) {
+      out.set(name, value)
+    }
+    // 中间表边在提交草稿里没有自己的列，但 modifiedEntity 会把关联对象与 id 视图
+    // 都回显出来。两处引用同一份 edge 列表，避免响应说“空”而库里已有边。
+    for (const edge of ALERT_CONFIG_EDGES) {
+      const ids = edges.get(edge.idsProperty)
+      if (ids === undefined) continue
+      out.set(edge.property, [...ids])
+      out.set(edge.idsProperty, [...ids])
+    }
+    // 没提交、但有库默认值的列：新建行在响应里出现，值 = 库会填的那一个。
+    // 已有行 upsert 不能重放这些键，否则客户端会把旧默认值误认为本次提交值。
+    if (options.includeColumnDefaults) {
+      for (const [name, text] of spec.columnDefaults) {
+        if (out.has(name)) continue
+        const property = spec.properties.find((item) => item.name === name)
+        if (property === undefined) continue
+        const value = defaultValueOf(property, text)
+        if (value === undefined) continue
+        out.set(name, value)
+      }
+    }
+    if (audit !== null) {
+      out.set('updaterId', audit)
+    }
+    // `creator` / `creatorId` 是一对，值必须**同一个**：`upsert` 的已有行分支允许
+    // 提交平铺的 `creatorId`（见 {@link upsert}），那时响应是
+    // `"creator":"7","creatorId":"7"`（JVM 实测），而不是 `"creator":"7","creatorId":"1"`。
+    // 硬写成 `audit` 会让前端拿到的「谁创建的」与库里那一列不一致。
+    if (options.includeCreator) {
+      const creator = out.get('creator')
+      if (creator !== null && creator !== undefined) {
+        out.set('creatorId', creator)
+      } else if (audit !== null) {
+        out.set('creatorId', audit)
+      }
+    } else {
+      // `creator` 只在 `includeCreator` 为真时出现（`upsert` 新建分支不给）。
+      out.delete('creator')
+      out.delete('creatorId')
+    }
+    return out
+  }
+
+  /**
+   * 写事务里的响应依赖读取。
+   *
+   * 当前只有 `_dictText` 一项。读端口固定落在调用方的 `session` 上，因此依赖
+   * 失败、事务回滚和主行写入是同一个原子边界。没有字典属性时不发查询。
+   */
+  private async responseExtrasIn(
+    session: OrmSession,
+    spec: ContractCrudSpec,
+    draft: Draft,
+  ): Promise<Record<string, unknown>> {
+    const propertyNames = spec.properties
+      .map((property) => property.name)
+      .filter((name) => {
+        if (!spec.dictProperties.includes(name) || !draft.has(name)) return false
+        const value = draft.get(name)
+        return value !== null && value !== undefined
+      })
+    if (propertyNames.length === 0) return {}
+    const labels = await statusLabelsIn(this.db, session)
+    const extras: Record<string, unknown> = {}
+    for (const propertyName of propertyNames) {
+      const label = labels.get(String(draft.get(propertyName)))
+      if (label !== undefined) extras[`${propertyName}_dictText`] = label
+    }
+    return extras
+  }
+
+  /**
+   * 写事务提交后的纯序列化。
+   *
+   * `draft` 与 `extras` 都已生成完毕。这里故意不接收 `Db`，也不安排任何
+   * 可能失败的依赖读取：否则响应阶段失败会让客户端重试一个已经提交的写。
+   * 与 `Db` 无关的本地转换失败仍会原样抛出，本方法只收窄数据库依赖的失败窗口。
+   */
+  private serializedResponseOf(
+    spec: ContractCrudSpec,
+    draft: Draft,
+    extras: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return writeRowOf(spec, draft, extras)
+  }
+
   /** `POST <base>/create`：回 `modifiedEntity`。 */
   async create(
     context: HttpContext,
     spec: ContractCrudSpec,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const draft = await this.parse(spec, body, 'CREATE')
+    const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'CREATE'))
     this.requireBusinessRules(spec, draft)
     await this.validate(spec, 'CREATE', draft)
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     const now = currentTimestamp()
     const id = legacyBodyLong(body, 'id') ?? legacyIdGenerator.next()
 
@@ -334,13 +467,18 @@ export class ContractWriteService {
     // id / 时间戳 / auditor / 租户 / deleted —— 规则判「这一行**将要**长什么样」。
     await this.runBeforeWrite(spec, 'create', values)
 
-    await this.db.transaction(async (session) => {
-      await this.insertRowOn(session, spec, values, edges)
+    const result = await this.db.transaction(async (session) => {
+      await this.insertRowOn(session, spec, values, edges, tenantId)
+      await this.runAfterWrite(spec, 'create', values)
+      const responseDraft = this.responseDraftOf(context, spec, values, {
+        includeCreator: audit !== null,
+        includeColumnDefaults: true,
+      }, edges)
+      const extras = await this.responseExtrasIn(session, spec, responseDraft)
+      return { draft: responseDraft, extras }
     })
 
-    await this.runAfterWrite(spec, 'create', values)
-
-    return await this.responseOf(context, spec, values, { includeCreator: audit !== null })
+    return this.serializedResponseOf(spec, result.draft, result.extras)
   }
 
   /**
@@ -377,14 +515,14 @@ export class ContractWriteService {
   ): Promise<number> {
     if (rows.length === 0) return 0
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     // 时间戳**整批取一次**：`importRows` 里每一行建的是同一批 `createdEntity`，
     // 逐行 `currentTimestamp()` 会在跨秒时给出一批不同的 `create_time`。
     const now = currentTimestamp()
     return await this.db.transaction(async (session) => {
       let affected = 0
       for (const body of rows) {
-        const draft = await this.parse(spec, body, 'CREATE')
+        const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'CREATE'))
         this.requireBusinessRules(spec, draft)
         await this.validate(spec, 'CREATE', draft)
         const values: Draft = new Map<string, unknown>()
@@ -406,7 +544,7 @@ export class ContractWriteService {
         // 导入的每一行都走 create 分支（JVM 的 `importRows` 逐行调 `beforeCreate`，
         // 不是一次 `beforeUpsert`）—— 规则若只实现 `update` 语义，导入这条路会绕过它。
         await this.runBeforeWrite(spec, 'create', values)
-        await this.insertRowOn(session, spec, values, this.edgeValuesOf(spec, body))
+        await this.insertRowOn(session, spec, values, this.edgeValuesOf(spec, body), tenantId)
         // JVM 的 `importRows` 在同一事务内逐行调用 `afterCreate`。这里必须保持
         // 同样的事务边界，否则后置回调失败时，前面的行已经提交，调用方会看到
         // “请求失败但数据已落库”的半成功状态。
@@ -429,10 +567,12 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     values: Draft,
     edges: ReadonlyMap<string, readonly string[]>,
+    tenantId: string | null,
   ): Promise<void> {
+    await this.guardProcessorReference(session, spec, values, tenantId)
     const id = values.get('id')
     await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
-    await this.writeEdges(session, spec, String(id), edges)
+    await this.writeEdges(session, String(id), edges, tenantId)
   }
 
   /** `upsert` 新建分支的字段合并；与 `create` 共用拦截器口径，只是不写 `creator`。 */
@@ -529,11 +669,11 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     body: Readonly<Record<string, unknown>>,
   ): Promise<Record<string, unknown>> {
-    const draft = await this.parse(spec, body, 'CREATE')
+    const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'CREATE'))
     this.requireBusinessRules(spec, draft)
     await this.validate(spec, 'CREATE', draft)
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     const now = currentTimestamp()
     const submittedId = legacyBodyLong(body, 'id') ?? null
     const edges = this.edgeValuesOf(spec, body)
@@ -546,13 +686,20 @@ export class ContractWriteService {
       // `save(NON_IDEMPOTENT_UPSERT)` 之前只调一次 `beforeUpsert`，两条分支都经过它。
       await this.runBeforeWrite(spec, 'upsert', values)
       const record = this.insertRecordOf(spec, values)
-      await this.db.transaction(async (session) => {
+      const result = await this.db.transaction(async (session) => {
+        await this.guardProcessorReference(session, spec, values, tenantId)
         await this.db.insertsIn(session, modelNameOf(spec)).values(record)
-        await this.writeEdges(session, spec, id, edges)
+        await this.writeEdges(session, id, edges, tenantId)
+        await this.runAfterWrite(spec, 'upsert', values)
+        // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
+        const responseDraft = this.responseDraftOf(context, spec, values, {
+          includeCreator: false,
+          includeColumnDefaults: true,
+        }, edges)
+        const extras = await this.responseExtrasIn(session, spec, responseDraft)
+        return { draft: responseDraft, extras }
       })
-      await this.runAfterWrite(spec, 'upsert', values)
-      // `includeCreator = false`：`creator` / `creatorId` 两个键都不出现，库里是 NULL。
-      return await this.responseOf(context, spec, values, { includeCreator: false })
+      return this.serializedResponseOf(spec, result.draft, result.extras)
     }
 
     // “命中已有行”与“插入新行”的决定必须和写库、写边在同一个事务里完成：
@@ -566,12 +713,20 @@ export class ContractWriteService {
         // 仍在，INSERT 会撞主键并回滚 —— 与 JVM 的 500 同一结果。
         const values = this.newUpsertValuesOf(spec, draft, submittedId, audit, tenantId, now)
         await this.runBeforeWrite(spec, 'upsert', values)
+        await this.guardProcessorReference(session, spec, values, tenantId)
         await this.db.insertsIn(session, modelNameOf(spec)).values(this.insertRecordOf(spec, values))
-        await this.writeEdges(session, spec, submittedId, edges)
-        return { values, includeCreator: false }
+        await this.writeEdges(session, submittedId, edges, tenantId)
+        await this.runAfterWrite(spec, 'upsert', values)
+        const responseDraft = this.responseDraftOf(context, spec, values, {
+          includeCreator: false,
+          includeColumnDefaults: true,
+        }, edges)
+        const extras = await this.responseExtrasIn(session, spec, responseDraft)
+        return { values, draft: responseDraft, extras }
       }
 
       await this.guardTenant(spec, existing.tenantId, tenantId)
+      await this.guardProcessorReference(session, spec, draft, tenantId)
       const { update, values } = this.existingUpsertValuesOf(
         spec,
         draft,
@@ -581,24 +736,30 @@ export class ContractWriteService {
         tenantId,
         now,
       )
-      await this.runBeforeWrite(spec, 'upsert', values)
+      // beforeUpsert 看到的是「库内旧值 ∪ 本次补丁 ∪ 拦截器」的整行，而响应仍只
+      // 使用提交值与拦截器。否则省略 capabilityKey 的绑定 UPSERT 会让安全规则
+      // 把专有行误认成通用行，最终写出能力键与配置不匹配的数据。
+      const ruleValues = this.rulesOf(spec).length === 0
+        ? values
+        : await this.mergedRowOf(session, spec, existing.id, new Map(Object.entries(update)))
+      await this.runBeforeWrite(spec, 'upsert', ruleValues)
       if (Object.keys(update).length > 0) {
         await this.db
           .updatesIn(session, modelNameOf(spec))
           .where({ id: existing.id })
           .set(update)
       }
-      await this.writeEdges(session, spec, existing.id, edges)
-      return {
-        values,
+      await this.writeEdges(session, existing.id, edges, tenantId)
+      await this.runAfterWrite(spec, 'upsert', values)
+      const responseDraft = this.responseDraftOf(context, spec, values, {
         includeCreator: submittedCreator !== null && submittedCreator !== undefined,
-      }
+        includeColumnDefaults: false,
+      }, edges)
+      const extras = await this.responseExtrasIn(session, spec, responseDraft)
+      return { values, draft: responseDraft, extras }
     })
 
-    await this.runAfterWrite(spec, 'upsert', outcome.values)
-    return await this.responseOf(context, spec, outcome.values, {
-      includeCreator: outcome.includeCreator,
-    })
+    return this.serializedResponseOf(spec, outcome.draft, outcome.extras)
   }
 
   /**
@@ -617,23 +778,14 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     body: Readonly<Record<string, unknown>>,
   ): Promise<number> {
-    const draft = await this.parse(spec, body, 'UPDATE')
+    const draft = foldNonNullNulls(spec, await this.parse(spec, body, 'UPDATE'))
     // 业务规则在契约校验之前、且只看**提交值**：JVM 的 `prepareUpdate` 拿到的是一份
     // Jackson 反序列化出来的 Draft，没提交的属性处于 unloaded，`loaded()` 对它返回
     // null。`iotPushRecipient` 的「手机号与邮箱至少填写一项」因此对
     // `{"id":X,"name":"y"}` 也成立 —— 这一格和「库现值 ∪ 提交值」的方向相反，
     // 因为那会把未提交的旧联系方式算成已填写。
     this.requireBusinessRules(spec, draft)
-    // NOT NULL 列的显式 null 必须在必填校验**之前**折成「未提交」。
-    // Jimmer 把「非空属性给 null」折成未加载，`toValidationNode` 因此不出这个键；
-    // 而 UPDATE 阶段的必填判据是「键存在且值为 null」，键缺失即放行
-    // （见 `system-api/backend/lowcode-contract.ts` 的两段实测）。顺序写反的症状是
-    // `{"id":X,"name":null}` 从 200 变成 400，而写库那一侧本来就会跳过这一列。
-    const submitted: Draft = new Map<string, unknown>()
-    for (const [name, value] of draft) {
-      if (spec.nonNullableColumns.has(name) && value === null) continue
-      submitted.set(name, value)
-    }
+    const submitted = draft
     await this.validate(spec, 'UPDATE', submitted)
     const id = legacyBodyLong(body, 'id') ?? null
     if (id === null) {
@@ -642,7 +794,7 @@ export class ContractWriteService {
       throw new Error('更新时缺少主键，无法执行 UPDATE_ONLY')
     }
     const audit = auditOf(context)
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     const now = currentTimestamp()
     const patch: Draft = new Map<string, unknown>(submitted)
     // `deleted` 提交什么都不算：`withWriteContext` 恒覆盖成 0（实测 `2` → 库 0）。
@@ -671,6 +823,7 @@ export class ContractWriteService {
         return 0
       }
       await this.guardTenant(spec, current.tenantId, tenantId)
+      await this.guardProcessorReference(session, spec, patch, tenantId)
 
       // 业务规则要的是「这一行**将要**长什么样」：库里现值 ∪ 本次提交。
       // 只在真有规则时才多读一次整行 —— 没有规则的 16 个模型仍然是一条 UPDATE。
@@ -686,13 +839,13 @@ export class ContractWriteService {
           .updatesIn(session, modelNameOf(spec))
           .where({ id: current.id })
           .set(update)
-      const edgeAffected = await this.writeEdges(session, spec, current.id, edges)
+      const edgeAffected = await this.writeEdges(session, current.id, edges, tenantId)
+      if (merged !== undefined) {
+        await this.runAfterWrite(spec, 'update', merged)
+      }
       return mainAffected + edgeAffected
     })
 
-    if (merged !== undefined) {
-      await this.runAfterWrite(spec, 'update', merged)
-    }
     return affected
   }
 
@@ -768,7 +921,7 @@ export class ContractWriteService {
     spec: ContractCrudSpec,
     ids: readonly string[],
   ): Promise<boolean> {
-    const tenantId = visitTenantIdOf(context)
+    const tenantId = canonicalTenantId(visitTenantIdOf(context))
     let visible: readonly string[] = []
     await this.db.transaction(async (session) => {
       // 可见性过滤也要在锁内：事务外算出的 id 列表在 DELETE 之前可能已被另一个
@@ -781,14 +934,12 @@ export class ContractWriteService {
         await rule.beforeDelete?.(visible)
       }
       await this.applyDelete(session, spec, visible)
+      for (const rule of this.rulesOf(spec)) {
+        await rule.afterDelete?.(visible)
+      }
     })
     if (visible.length === 0) {
       return false
-    }
-    // `afterDelete` 放在提交之后：钩子语义是“已经删掉了”，在事务里抛错会让调用方
-    // 以为整批没删。与原来的位置一致，只是 `visible` 现在来自锁内复核。
-    for (const rule of this.rulesOf(spec)) {
-      await rule.afterDelete?.(visible)
     }
     return true
   }
@@ -1040,8 +1191,9 @@ export class ContractWriteService {
    * 事务内锁住一批目标行，再按当前快照过滤出真正要删的 id。
    *
    * SQL 的 `IN (…)` 用去重后的 id，过滤结果仍按**原始入参**展开：重复 id 在
-   * 语句里无意义，但规则钩子与 `visible` 收到的批次要和旧实现一样保留重复项与
-   * 顺序。`FOR UPDATE` 锁在 PostgreSQL 上让同批行的并发改租户、逻辑删除排队；
+   * 语句里无意义；`removeList` 会在进入这里之前先去重，规则钩子与 `visible`
+   * 收到的批次因此也只保留一份，顺序按首次出现的位置。`FOR UPDATE` 锁在
+   * PostgreSQL 上让同批行的并发改租户、逻辑删除排队；
    * SQLite 的写事务本身串行，不需要也不支持该子句。
    */
   private async lockedVisibleIdsOn(
@@ -1071,10 +1223,19 @@ export class ContractWriteService {
     properties: readonly string[],
     ids: readonly string[],
   ): { readonly sql: string; readonly params: readonly unknown[] } {
-    const descriptor = descriptorOfModelNamed(modelNameOf(spec))
+    return this.lockingSelectOfModel(modelNameOf(spec), properties, ids)
+  }
+
+  /** 按模型名拼同一条带锁查询，关联目标表也走这里。 */
+  private lockingSelectOfModel(
+    modelName: string,
+    properties: readonly string[],
+    ids: readonly string[],
+  ): { readonly sql: string; readonly params: readonly unknown[] } {
+    const descriptor = descriptorOfModelNamed(modelName)
     if (descriptor === undefined) {
       throw new Error(
-        `system-contract-crud: 模型 ${modelNameOf(spec)} 没有对应的描述符，无法在事务内加锁复核。`,
+        `system-contract-crud: 模型 ${modelName} 没有对应的描述符，无法在事务内加锁复核。`,
       )
     }
     const connection = this.db.connection()
@@ -1111,10 +1272,46 @@ export class ContractWriteService {
   }
 
   /**
+   * 告警 / 预测的负责人外键必须是当前访问租户可见的用户。
+   *
+   * 读侧 `systemUser` 刻意不按租户过滤，因为 JVM 会把历史告警跨租户负责人的
+   * 整份 DTO 展开出来；写侧若不拦，当前租户就能先写一个别租户用户 id，再从
+   * 同一条响应里读出对方的密码、手机号和邮箱。访问租户为空表示不按租户收窄，
+   * 保留全局管理语义；租户行与用户行都在同一事务内加锁复核。
+   */
+  private async guardProcessorReference(
+    session: OrmSession,
+    spec: ContractCrudSpec,
+    values: Draft,
+    tenantId: string | null,
+  ): Promise<void> {
+    if (!PROCESSOR_ID_WRITE_GUARDS.has(spec.modelCode)) return
+    const submitted = values.get('processorId')
+    if (submitted === null || submitted === undefined) return
+    if (tenantId === null) return
+    const statement = this.lockingSelectOfModel(
+      ASSOCIATION_MODELS.systemUser,
+      ['id', 'tenantId'],
+      [String(submitted)],
+    )
+    const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+    const rowTenant = result.rows[0]?.tenantId
+    if (
+      rowTenant !== null
+      && rowTenant !== undefined
+      && String(rowTenant) === String(tenantId)
+    ) {
+      return
+    }
+    throw platformError('validation', PROCESSOR_NOT_VISIBLE)
+  }
+
+  /**
    * 跨租户写守卫：目标行的租户 ≠ 本次访问租户 → 403。
    *
-   * 只在**两个值都有**时判：`tenantId === null`（未登录 / 没带 `visit-tenant-id`）
-   * 时 JVM 的租户条件整条不加，那一支照抄（不放行也不拒绝，条件不存在）。
+   * 访问租户为空时 JVM 的租户条件整条不加，保留该分支；访问租户非空时，
+   * `NULL` 租户行与其它租户行一样不可见。读侧只返回 `tenant_id = 当前租户`
+   * 的行，写侧若放行 NULL 会形成「看不见但能改删」的越权窗口。
    */
   private async guardTenant(
     spec: ContractCrudSpec,
@@ -1123,8 +1320,7 @@ export class ContractWriteService {
   ): Promise<void> {
     if (spec.tenantProperty === null) return
     if (tenantId === null) return
-    if (rowTenant === null) return
-    if (rowTenant === String(tenantId)) return
+    if (rowTenant !== null && rowTenant === String(tenantId)) return
     throw platformError('authorization', CROSS_TENANT_MESSAGE)
   }
 
@@ -1175,20 +1371,40 @@ export class ContractWriteService {
    */
   private async writeEdges(
     session: OrmSession,
-    spec: ContractCrudSpec,
     ownerId: string,
     edges: ReadonlyMap<string, readonly string[]>,
+    tenantId: string | null,
   ): Promise<number> {
     if (edges.size === 0) return 0
     let affected = 0
     for (const edge of ALERT_CONFIG_EDGES) {
       const wanted = edges.get(edge.idsProperty)
       if (wanted === undefined) continue
+      const target = new Set(wanted)
+      const distinct = [...target]
+      if (distinct.length > 0) {
+        // 目标行必须与主行在同一事务里复核并加锁：中间表没有外键，若只校验请求形状，
+        // 不存在、已删除或别的租户的目标会被静默写成孤儿边。
+        const statement = this.lockingSelectOfModel(
+          edge.targetModel,
+          ['id', 'tenantId', 'deleted'],
+          distinct,
+        )
+        const result = await session.query<Record<string, unknown>>(statement.sql, statement.params)
+        const visible = new Set(result.rows.filter((row) => {
+          if (String(row.deleted ?? '') === '1') return false
+          if (tenantId === null) return true
+          const rowTenant = row.tenantId
+          return rowTenant !== null && rowTenant !== undefined && String(rowTenant) === String(tenantId)
+        }).map((row) => String(row.id)))
+        if (distinct.some((id) => !visible.has(id))) {
+          throw platformError('validation', `关联的${edge.targetLabel}不存在或不可用`)
+        }
+      }
       const current = await this.db
         .selectsIn<Record<string, unknown>>(session, edge.mapping, [edge.foreign])
         .whereIn(edge.owner, [ownerId])
       const present = new Set(current.map((row) => String(row[edge.foreign])))
-      const target = new Set(wanted)
       const toInsert = [...target].filter((id) => !present.has(id))
       const toDelete = [...present].filter((id) => !target.has(id))
       if (toInsert.length > 0) {
@@ -1204,70 +1420,22 @@ export class ContractWriteService {
     }
     return affected
   }
+}
 
-  // ---------------------------------------------------------------------------------
-  // 响应
-  // ---------------------------------------------------------------------------------
-
-  /**
-   * 草稿 → `modifiedEntity`。
-   *
-   * 三件事只在这里做：
-   *
-   * 1. **补默认值**（`deleted` / `status` / `builtin` / `required` / `sortNo` /
-   *    `publicAccess`）：`create` 与 `upsert` 的新建分支要让它们出现（库会填，
-   *    响应也得给）；已有行的 `upsert` 不给 —— 见文件头那张表。
-   * 2. **id 视图与它的属主对象**：两者都要出现，且值都是**裸 id 字符串**。
-   * 3. **`_dictText`**：写侧查不到标签时**整键缺席**（与读侧给空串相反）。
-   */
-  private async responseOf(
-    context: HttpContext,
-    spec: ContractCrudSpec,
-    values: Draft,
-    options: { readonly includeCreator: boolean },
-  ): Promise<Record<string, unknown>> {
-    const audit = auditOf(context)
-    const out: Draft = new Map<string, unknown>()
-    for (const [name, value] of values) {
-      out.set(name, value)
-    }
-    // 没提交、但有库默认值的列：响应里出现，值 = 库会填的那一个。
-    for (const [name, text] of spec.columnDefaults) {
-      if (out.has(name)) continue
-      const property = spec.properties.find((item) => item.name === name)
-      if (property === undefined) continue
-      const value = defaultValueOf(property, text)
-      if (value === undefined) continue
-      out.set(name, value)
-    }
-    if (audit !== null) {
-      out.set('updaterId', audit)
-    }
-    // `creator` / `creatorId` 是一对，值必须**同一个**：`upsert` 的已有行分支允许
-    // 提交平铺的 `creatorId`（见 {@link upsert}），那时响应是
-    // `"creator":"7","creatorId":"7"`（JVM 实测），而不是 `"creator":"7","creatorId":"1"`。
-    // 硬写成 `audit` 会让前端拿到的「谁创建的」与库里那一列不一致。
-    if (options.includeCreator) {
-      const creator = out.get('creator')
-      if (creator !== null && creator !== undefined) {
-        out.set('creatorId', creator)
-      } else if (audit !== null) {
-        out.set('creatorId', audit)
-      }
-    } else {
-      // `creator` 只在 `includeCreator` 为真时出现（`upsert` 新建分支不给）。
-      out.delete('creator')
-      out.delete('creatorId')
-    }
-    const extras: Record<string, unknown> = {}
-    for (const property of spec.properties) {
-      if (!spec.dictProperties.includes(property.name)) continue
-      if (!out.has(property.name)) continue
-      const label = await writeDictTextOf(this.db, spec, property.name, out.get(property.name))
-      if (label !== undefined) extras[`${property.name}_dictText`] = label
-    }
-    return writeRowOf(spec, out, extras)
+/**
+ * 在业务规则与契约校验之前，把「NOT NULL 列 + 显式 null」折成未提交。
+ *
+ * JVM 的 Jimmer Draft 在进入 `CrudMutationSpi.prepare*()` 与契约校验器之前，
+ * 已经把非空属性的 null 视为未加载。create / upsert 的必填判据因此看到「键缺失」，
+ * 有默认值的列继续交给数据库默认值；可空列的真实 null 不受影响。
+ */
+function foldNonNullNulls(spec: ContractCrudSpec, values: Draft): Draft {
+  const folded = new Map<string, unknown>()
+  for (const [name, value] of values) {
+    if (value === null && spec.nonNullableColumns.has(name)) continue
+    folded.set(name, value)
   }
+  return folded
 }
 
 /**
@@ -1420,7 +1588,7 @@ function visibleIdsOfRows(
     if (spec.deletedProperty !== null && String(row[spec.deletedProperty] ?? '') === '1') continue
     if (spec.tenantProperty !== null && tenantId !== null) {
       const value = row[spec.tenantProperty]
-      if (value !== null && value !== undefined && String(value) !== String(tenantId)) continue
+      if (value === null || value === undefined || String(value) !== String(tenantId)) continue
     }
     visible.add(String(row.id))
   }
@@ -1477,8 +1645,10 @@ function arrayColumnOf(
   if (values === undefined || values === null) return null
   return JSON.stringify(values.map((value) => {
     if (value === null) return null
-    const parsed = Number(value)
-    return Number.isSafeInteger(parsed) ? parsed : value
+    // 所有 Long 元素都必须是 JSON number，包括 19 位整数。先把字符串放回数组
+    // 会让超出安全整数范围的值被 `JSON.stringify` 写成字符串，与 JVM 的
+    // `List<Long>` 元素类型分叉。
+    return rawJsonNumber(value) ?? Number(value)
   }))
 }
 
@@ -1489,7 +1659,9 @@ function objectColumnOf(
 ): unknown {
   const raw = body[property.name]
   if (raw === null) return null
-  if (typeof raw !== 'object') {
+  // `object` 属性只收 JSON 对象；数组必须走 `array` 分支，不能被 JS 的
+  // `typeof [] === 'object'` 混进来写成 jsonb 数组。
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
     throw platformError('validation', '请求体格式错误')
   }
   // **不能**用朴素 `JSON.stringify`：请求体是 `receiveCrudWriteBody` 用

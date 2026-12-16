@@ -9,6 +9,7 @@ import {
   type AssetBodyValues,
 } from '../service/asset-body-rules.ts'
 import { categoryIdsOf } from '../service/grm-asset-write.ts'
+import { moveInputOf, parentInputOf } from '../controller/asset-controller.ts'
 
 /**
  * 请求体里 19 位整数的主键/关联原文保真（产品与设备写侧）。
@@ -139,5 +140,28 @@ describe('jsonb 列（`config` / `displayConfig`）：内嵌的 19 位数字逐�
     const body = bodyOf('{"displayConfig":"{\\"twoDimensional\\":{\\"x\\":2},\\"big\\":2121000000000000009}"}')
     expect(read(DEVICE_FIELDS, body).values.displayConfig)
       .toBe('{"twoDimensional":{"x":2,"y":null,"height":null,"width":null},"threeDimensional":null,"big":2121000000000000009}')
+  })
+})
+
+describe('树移动主键：裸 19 位整数不经 number 舍入', () => {
+  test('move 的 sourceId / targetId 使用 JSON 原文', () => {
+    const input = moveInputOf(bodyOf(
+      '{"sourceId":8120000000000000701,"targetId":8120000000000000702,"dropType":"inner"}',
+    ))
+    expect(input).toEqual({
+      sourceId: '8120000000000000701',
+      targetId: '8120000000000000702',
+      dropType: 'inner',
+    })
+  })
+
+  test('change-parent 的 nodeId / parentId 使用 JSON 原文', () => {
+    const input = parentInputOf(bodyOf(
+      '{"nodeId":8120000000000000801,"parentId":8120000000000000802}',
+    ))
+    expect(input).toEqual({
+      nodeId: '8120000000000000801',
+      parentId: '8120000000000000802',
+    })
   })
 })

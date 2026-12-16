@@ -1,6 +1,6 @@
 import { namedResultOf } from '@zjarlin/tgm-ext/backend'
 /**
- * 聚合遥测与告警 outbox 的保留期清理，对应 Kotlin `AggregateRetentionService`
+ * 聚合遥测、告警 outbox 与已派发事件的保留期清理，对应 Kotlin `AggregateRetentionService`
  * 与把它挂到生命周期上的 `AggregateRetentionStarter`。
  *
  * ## 两种方言的差别不是「性能优化」，是「能不能做到」
@@ -95,7 +95,47 @@ export async function pruneAggregates(
     throw new Error(`保留天数须在 1 到 3650 之间：${retentionDays}`)
   }
   const cutoff = now - retentionDays * 24 * 60 * 60 * 1000
-  return db.dialect() === 'sqlite' ? await pruneSqlite(db, cutoff) : await prunePostgres(db, cutoff)
+  const dialect = db.dialect()
+  const aggregates = dialect === 'sqlite' ? await pruneSqlite(db, cutoff) : await prunePostgres(db, cutoff)
+  const cutoffParam = dialect === 'sqlite' ? cutoff : new Date(cutoff).toISOString()
+  const events = await pruneObservedEvents(db, cutoffParam)
+  return aggregates + events
+}
+
+/**
+ * 已派发事件按同一保留期分批删除。
+ *
+ * `rule_dispatched_at IS NULL` 的行不能删：补扫还没看到它们，删掉等于丢规则事件。
+ * 每批先删事件、再删 `iot_rule_event_consume` 账本。这个顺序在第二步失败时只会留下
+ * 可清理的孤儿账本；反过来先删账本再失败，会让仍存在的事件被重新执行。
+ */
+async function pruneObservedEvents(db: RetentionDb, cutoff: string | number): Promise<number> {
+  const removed = await deleteBatches(db, {
+    select: 'SELECT id FROM iot_observed_event '
+      + 'WHERE rule_dispatched_at IS NOT NULL AND received_at < ? ORDER BY id LIMIT 1000',
+    selectParams: [cutoff],
+    delete: 'DELETE FROM iot_observed_event WHERE id IN (:batch)',
+    params: [],
+    afterDelete: async (ids) => {
+      const placeholders = ids.map(() => '?').join(',')
+      await run(
+        db,
+        `DELETE FROM iot_rule_event_consume WHERE observed_event_id IN (${placeholders})`,
+        ids,
+      )
+    },
+  })
+  // 正常批次已同步删账本；这里兜住「事件已删、账本删除失败」后下一轮留下的孤儿。
+  await deleteBatches(db, {
+    select: 'SELECT c.observed_event_id FROM iot_rule_event_consume c '
+      + 'LEFT JOIN iot_observed_event e ON e.id = c.observed_event_id '
+      + "WHERE c.state = 'COMPLETED' AND c.consumed_at < ? AND e.id IS NULL "
+      + 'ORDER BY c.consumed_at LIMIT 1000',
+    selectParams: [cutoff],
+    delete: 'DELETE FROM iot_rule_event_consume WHERE observed_event_id IN (:batch)',
+    params: [],
+  })
+  return removed
 }
 
 /**
@@ -124,10 +164,10 @@ async function prunePostgres(db: RetentionDb, cutoff: number): Promise<number> {
     dropped += 1
   }
   const removed = await deleteBatches(db, {
-    // outbox 无分区，只按时间删。`ORDER BY id LIMIT 1000` 在这里只决定
-    // 「这一批删哪些」，不承诺全局有序。
-    select: `SELECT id FROM iot_alarm_event_outbox ORDER BY id LIMIT ${PRUNE_BATCH}`,
-    selectParams: [],
+    // outbox 无分区，只按时间删。截止条件必须同时出现在 SELECT 上：批次按 id
+    // 取前 1000 条，若这些尚未过期，DELETE 会删 0 行并让后面的过期行永远轮不到。
+    select: `SELECT id FROM iot_alarm_event_outbox WHERE created_at < ? ORDER BY id LIMIT ${PRUNE_BATCH}`,
+    selectParams: [cutoffIso],
     // `created_at < ?` 放在 `:batch` **之前**：绑定顺序是
     // 「先填位置参数、再展开 id 列表」。反过来写就是「用时间字符串去比 id」——
     // 两方言都不报错，只是删 0 行。
@@ -174,6 +214,8 @@ async function deleteBatches(
     readonly params: readonly unknown[]
     /** 绑定给 `select` 语句的参数；缺省与 `params` 相同。 */
     readonly selectParams?: readonly unknown[]
+    /** 删除成功后、下一批开始前执行；例如同步清理引用这批 id 的账本。 */
+    readonly afterDelete?: (ids: readonly unknown[]) => Promise<void>
   },
 ): Promise<number> {
   const selectParams = plan.selectParams ?? plan.params
@@ -184,6 +226,7 @@ async function deleteBatches(
     const ids = batch.rows.map((row) => Object.values(row)[0])
     const placeholders = ids.map(() => '?').join(',')
     const affected = await run(db, plan.delete.replace(':batch', placeholders), [...plan.params, ...ids])
+    if (affected.affected > 0 && plan.afterDelete !== undefined) await plan.afterDelete(ids)
     removed += affected.affected
     // 选到了行但一行也没删掉：再循环就是死循环（并发写入把行改成不匹配，
     // 或 `params` 与 `select` 的条件不一致）。停下并让调用方从计数上看出异常。
@@ -259,11 +302,11 @@ export function startRetention(db: RetentionDb, options: RetentionOptions = {}):
       try {
         const removed = await pruneAggregates(db, retentionDays, nowOf())
         runs += 1
-        log?.('info', '聚合遥测清理完成', { removed, retentionDays })
+        log?.('info', '运行期数据保留期清理完成', { removed, retentionDays })
       } catch (error) {
         // 与 Kotlin `Starter` 的分工一致：这里记一条，下一轮重试。
         // 不 `break`：权限问题修好之后循环应当自己恢复。
-        log?.('error', '聚合数据保留期清理失败', {
+        log?.('error', '运行期数据保留期清理失败', {
           error: error instanceof Error ? error.message : String(error),
         })
       }

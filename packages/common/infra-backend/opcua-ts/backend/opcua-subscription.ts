@@ -18,6 +18,9 @@ import {
   AttributeIds,
   ContentFilter,
   EventFilter,
+  makeContentFilter,
+  ofType,
+  or,
   QualifiedName,
   SimpleAttributeOperand,
   TimestampsToReturn,
@@ -35,13 +38,63 @@ import type {
   DeviceEventSubscription,
   DeviceReading,
 } from '@zjarlin/device-client-ts/shared'
+import { DeviceEventConfigurationError } from '@zjarlin/device-client-ts/shared/contract'
 import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
-import { neutralValue } from '../shared/node-values.ts'
+import { opcUaEventBrowsePath } from '../shared/event-fields.ts'
+import { neutralValue, neutralVariantValue } from '../shared/node-values.ts'
 
 const PUBLISHING_INTERVAL_MS = 250
 
 /** 事件字段缺省集，与 Kotlin `NodeSubscriptions.DEFAULT_EVENT_FIELDS` 对齐。 */
 const DEFAULT_EVENT_FIELDS = ['EventId', 'EventType', 'SourceName', 'Time', 'Message', 'Severity'] as const
+
+/** 服务端明确表示配置无效的 Good 以外状态；网络与容量错误不在此集合。 */
+const PERMANENT_EVENT_STATUS = new Set([
+  'BadNodeIdUnknown',
+  'BadNodeIdInvalid',
+  'BadNodeIdRejected',
+  'BadAttributeIdInvalid',
+  'BadNotReadable',
+  'BadNotWritable',
+  'BadBrowseNameInvalid',
+  'BadTypeDefinitionInvalid',
+  'BadFilterNotAllowed',
+  'BadEventFilterInvalid',
+  'BadFilterElementInvalid',
+  'BadFilterOperandInvalid',
+  'BadFilterOperatorInvalid',
+  'BadMonitoringModeInvalid',
+  'BadUserAccessDenied',
+  'BadSecurityModeInsufficient',
+  'BadSecurityPolicyRejected',
+  'BadCertificateInvalid',
+  'BadCertificateUntrusted',
+])
+
+/** 归一协议事件的字段列表；缺失沿用默认集，非字符串数组在发请求前明确拒绝。 */
+function eventFieldsOf(value: unknown): string[] {
+  if (value === undefined || value === null) return [...DEFAULT_EVENT_FIELDS]
+  if (!Array.isArray(value)) throw new Error('OPC UA 事件字段必须是字符串数组')
+  const fields = Array.from(value)
+  if (!fields.every((field) => typeof field === 'string')) {
+    throw new Error('OPC UA 事件字段必须是字符串数组')
+  }
+  return fields.length > 0 ? fields : [...DEFAULT_EVENT_FIELDS]
+}
+
+/** 事件类型 NodeId 列表；缺省表示不过滤，坏值在建 subscription 前拒绝。 */
+function eventTypesOf(value: unknown): string[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new Error('OPC UA 事件类型必须是字符串数组')
+  const types: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') throw new Error('OPC UA 事件类型必须是字符串数组')
+    const type = item.trim()
+    if (type === '') throw new Error('OPC UA 事件类型不能为空')
+    if (!types.includes(type)) types.push(type)
+  }
+  return types
+}
 
 function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
@@ -68,7 +121,11 @@ function isGood(status: { value: number } | undefined): boolean {
  */
 function eventFieldValue(input: unknown): unknown {
   if (input instanceof NodeId) return input.toString()
-  return neutralValue(input)
+  if (input !== null && typeof input === 'object' && 'value' in input) {
+    const value = (input as { readonly value?: unknown }).value
+    if (value instanceof NodeId) return value.toString()
+  }
+  return neutralVariantValue(input)
 }
 
 /**
@@ -81,20 +138,17 @@ function eventFieldValue(input: unknown): unknown {
  * `ConditionId` 沿用 node-opcua 的特殊语义（取条件实例的 NodeId），否则旧规则里
  * 常见的条件事件字段会从“可用”退化成“恒为 null”。
  */
-function eventFilterOf(fields: readonly string[]): EventFilter {
+function eventFilterOf(fields: readonly string[], eventTypes: readonly string[]): EventFilter {
   const selectClauses = fields.map((field) => {
-    if (field === 'ConditionId') {
+    // `Message/` 这类尾斜杠在 Kotlin 会多出一段空名称，服务端只回
+    // `BadBrowseNameInvalid`；保存期与建订前共用同一条分段判据。
+    const segments = opcUaEventBrowsePath(field)
+    if (segments === null) {
       return new SimpleAttributeOperand({
         typeDefinitionId: resolveNodeId('i=2782'),
         attributeId: AttributeIds.NodeId,
         browsePath: null,
       })
-    }
-    // `Message/` 这类尾斜杠在 Kotlin 会多出一段空名称，服务端只回
-    // `BadBrowseNameInvalid`；在本地拒绝能指出是哪一个字段，而不是等建项失败。
-    const segments = field.split('/')
-    if (segments.some((segment) => segment === '')) {
-      throw new Error(`OPC UA 事件字段不能包含空浏览路径段：${field}`)
     }
     return new SimpleAttributeOperand({
       typeDefinitionId: resolveNodeId('i=2041'),
@@ -102,13 +156,25 @@ function eventFilterOf(fields: readonly string[]): EventFilter {
       browsePath: segments.map((name) => new QualifiedName({ namespaceIndex: 0, name })),
     })
   })
-  return new EventFilter({ selectClauses, whereClause: new ContentFilter({ elements: [] }) })
+  return new EventFilter({ selectClauses, whereClause: eventTypeWhereClauseOf(eventTypes) })
+}
+
+/** 多个类型按 OR 组合；单个类型保留为标准 OfType 子句。 */
+function eventTypeWhereClauseOf(eventTypes: readonly string[]): ContentFilter {
+  if (eventTypes.length === 0) return new ContentFilter({ elements: [] })
+  const elements = eventTypes.map((type) => ofType(type))
+  return makeContentFilter(elements.reduce((left, right) => or(left, right)))
 }
 
 /** 建项结果必须为 Good；Bad 时 node-opcua 已发出 err 并移除监听器，不能报告成功。 */
 function assertMonitoredStatus(status: StatusCode | undefined, address: string, kind: string): void {
   if (status === undefined || status.isGood()) return
-  throw new Error(`OPC UA ${kind}监控项创建失败（${address}）：${status.toString()}`)
+  const message = `OPC UA ${kind}监控项创建失败（${address}）：${status.toString()}`
+  const name = (status as StatusCode & { readonly name?: unknown }).name
+  if (kind === '事件' && typeof name === 'string' && PERMANENT_EVENT_STATUS.has(name)) {
+    throw new DeviceEventConfigurationError(message)
+  }
+  throw new Error(message)
 }
 
 /**
@@ -118,17 +184,50 @@ function assertMonitoredStatus(status: StatusCode | undefined, address: string, 
  * 标记选择子句无法解析（典型是字段名拼错）。此时监控项照样建立、事件照样推送，
  * 只有坏字段恒为 null；不能把这种情况报告成订阅成功。
  */
-function assertEventFilterResult(filterResult: unknown, fields: readonly string[], address: string): void {
+function assertEventFilterResult(
+  filterResult: unknown,
+  fields: readonly string[],
+  eventTypes: readonly string[],
+  address: string,
+): void {
   if (filterResult === undefined || filterResult === null) return
   const selectClauseResults = (filterResult as { readonly selectClauseResults?: unknown }).selectClauseResults
-  if (!Array.isArray(selectClauseResults)) return
-  const failures = selectClauseResults.flatMap((status, index) => {
-    if (status === undefined || status === null || isGood(status as { value: number })) return []
-    return [`${fields[index] ?? `#${index}`}=${statusText(status as { toString(): string })}`]
-  })
-  if (failures.length > 0) {
-    throw new Error(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
+  if (Array.isArray(selectClauseResults)) {
+    const failures = selectClauseResults.flatMap((status, index) => {
+      if (status === undefined || status === null || isGood(status as { value: number })) return []
+      return [`${fields[index] ?? `#${index}`}=${statusText(status as { toString(): string })}`]
+    })
+    if (failures.length > 0) {
+      throw new DeviceEventConfigurationError(`OPC UA 事件字段解析失败（${address}）：${failures.join('，')}`)
+    }
   }
+  if (eventTypes.length === 0) return
+  const whereFailures = whereClauseFailures((filterResult as { readonly whereClauseResult?: unknown }).whereClauseResult)
+  if (whereFailures.length > 0) {
+    throw new DeviceEventConfigurationError(
+      `OPC UA 事件类型筛选被拒绝（${address}，${eventTypes.join('，')}）：${whereFailures.join('，')}`,
+    )
+  }
+}
+
+/** WhereClause 的元素码与操作数码都要看，类型 NodeId 未知可能只落在操作数码。 */
+function whereClauseFailures(value: unknown): string[] {
+  if (value === null || typeof value !== 'object') return []
+  const results = (value as { readonly elementResults?: unknown }).elementResults
+  if (!Array.isArray(results)) return []
+  return results.flatMap((element, index) => {
+    if (element === null || typeof element !== 'object') return []
+    const status = (element as { readonly statusCode?: unknown }).statusCode
+    if (status !== undefined && status !== null && !isGood(status as { value: number })) {
+      return [`#${index}=${statusText(status as { toString(): string })}`]
+    }
+    const operands = (element as { readonly operandStatusCodes?: unknown }).operandStatusCodes
+    if (!Array.isArray(operands)) return []
+    return operands.flatMap((operand, position) => {
+      if (operand === undefined || operand === null || isGood(operand as { value: number })) return []
+      return [`#${index}.${position}=${statusText(operand as { toString(): string })}`]
+    })
+  })
 }
 
 /** 把 node-opcua 的 DataValue 归一成平台 DeviceReading（与直读口径一致）。 */
@@ -273,18 +372,28 @@ export class OpcUaSubscriptionManager {
     onEvent: (event: DeviceEvent) => void | Promise<void>,
   ): Promise<DeviceEventSubscriptionHandle> {
     const address = subscription.address
-    if (address.trim() === '') throw new Error('OPC UA 事件订阅缺少事件源地址')
-    const fields = subscription.fields.length > 0 ? [...subscription.fields] : [...DEFAULT_EVENT_FIELDS]
-    const filter = eventFilterOf(fields)
+    if (address.trim() === '') throw new DeviceEventConfigurationError('OPC UA 事件订阅缺少事件源地址')
+    let fields: string[]
+    let eventTypes: string[]
+    let filter: EventFilter
+    let nodeId: NodeId
+    try {
+      fields = eventFieldsOf(subscription.fields)
+      eventTypes = eventTypesOf(subscription.eventTypes)
+      filter = eventFilterOf(fields, eventTypes)
+      nodeId = resolveNodeId(address)
+    } catch (error) {
+      throw new DeviceEventConfigurationError(`OPC UA 事件订阅配置无效：${errorMessage(error)}`, { cause: error })
+    }
     const sub = await this.ensureSubscription()
     const item = await sub.monitor(
-      { nodeId: resolveNodeId(address), attributeId: AttributeIds.EventNotifier },
+      { nodeId, attributeId: AttributeIds.EventNotifier },
       { samplingInterval: 0, filter, queueSize: 100, discardOldest: true },
       TimestampsToReturn.Neither,
     )
     try {
       assertMonitoredStatus(item.statusCode, address, '事件')
-      assertEventFilterResult(item.filterResult, fields, address)
+      assertEventFilterResult(item.filterResult, fields, eventTypes, address)
       if (!this.isOperational()) throw new Error('OPC UA 订阅已关闭')
     } catch (error) {
       await item.terminate().catch(() => undefined)
@@ -297,7 +406,7 @@ export class OpcUaSubscriptionManager {
       if (cancelled) return
       const data: Record<string, unknown> = {}
       fields.forEach((field, index) => {
-        data[field] = eventFieldValue(eventFields[index]?.value)
+        data[field] = eventFieldValue(eventFields[index])
       })
       const sourceTimeMillis = sourceTimeOf(fields, eventFields)
       // 事件回调可能是同步函数、async 函数，也可能直接抛错；EventEmitter 不会等待

@@ -27,6 +27,7 @@ import type {
 } from '../../shared/index.ts'
 import { emitAlarmEvent } from '../socket-event-bus.ts'
 import { alertSql, type AlertBindings, type AlertSql } from '../sql.ts'
+import type { NotifyEvent } from './notify-resolve-service.ts'
 
 type AlarmDbConnection = Pick<Db, 'connection' | 'query' | 'transaction' | 'client'>
 type Row = Record<string, unknown>
@@ -39,14 +40,21 @@ export class AlarmRepository {
     this.dialect = alertSql(db)
   }
 
-  async process(id: string, description: string, operatorId: string): Promise<boolean> {
+  async process(
+    id: string,
+    description: string,
+    operatorId: string,
+    tenantId: string | null,
+  ): Promise<boolean> {
     const d = this.dialect
     const changed = await this.db.connection().transaction(async (session) => {
       const b = d.bindings()
+      const where = d.idEquals('id', id, b)
+      const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
       const updated = namedResultOf(await session.sql.rawSql(
         `UPDATE iot_fault_alarm SET process_status='PROCESSED', process_description=${b.add(description)}, `
         + `process_time=${d.nowExpr()}, updater=${b.add(operatorId)}, `
-        + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', id, b)}`,
+        + `update_time=${d.nowExpr()} WHERE ${where} AND ${tenantGuard}`,
         b.bindings,
       ))
       if (updated.rowCount > 0) {
@@ -59,6 +67,7 @@ export class AlarmRepository {
       emitAlarmEvent({
         type: 'iot.fault-alarm.updated',
         payload: { alarmId: id, processStatus: 'PROCESSED', operatorId },
+        ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
       })
     }
     return changed
@@ -67,16 +76,118 @@ export class AlarmRepository {
   /**
    * 通知派发成功后回写告警的最后通知时间。
    * `eventId` 即告警 id（规则触发时传 `eventId: alarmId`）；非十进制 id 由
-   * `idEquals` 生成恒假谓词，不会误伤其它记录。
+   * `idEquals` 生成恒假谓词。回写还必须带精确租户：只凭调用方提交的 id 更新会让
+   * 一个租户改写另一个租户的告警通知时间。
    */
-  async markNotified(alarmId: string): Promise<boolean> {
+  async markNotified(alarmId: string, tenantId: string | null): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
+    const where = d.idEquals('id', alarmId, b)
+    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
     const result = namedResultOf(await this.db.client().rawSql(
-      d.sql(`UPDATE iot_fault_alarm SET last_notified_at=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`),
+      d.sql(`UPDATE iot_fault_alarm SET last_notified_at=${d.nowExpr()} WHERE ${where} AND ${tenantGuard}`),
       b.bindings,
     ))
     return result.rowCount > 0
+  }
+
+  /**
+   * 判断 ACTIVE 告警是否已到重复提醒时机。
+   *
+   * 与冻结 JVM `dueForRepeat()` 一致：只有仍在 ACTIVE、且上次通知为空或已超过
+   * repeatIntervalSeconds 时才允许再次派发。找不到告警时返回 true，让非告警事件
+   * 的手工派发保持原行为，不被重复提醒门槛误伤。
+   */
+  async dueForRepeat(
+    alarmId: string,
+    intervalSeconds: number,
+    tenantId: string | null,
+    nowMillis = Date.now(),
+  ): Promise<boolean> {
+    const d = this.dialect
+    const b = d.bindings()
+    const where = d.idEquals('id', alarmId, b)
+    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
+    const { rows } = await this.db.query<Row>(
+      d.sql(`SELECT alarm_status, last_notified_at FROM iot_fault_alarm WHERE ${where} AND ${tenantGuard} LIMIT 1`),
+      b.bindings,
+    )
+    const row = rows[0]
+    if (row === undefined) return true
+    if (String(row.alarm_status ?? 'ACTIVE') !== 'ACTIVE') return false
+    if (row.last_notified_at === null || row.last_notified_at === undefined) return true
+    const lastText = this.dialect.timeText(row.last_notified_at)
+    const lastMillis = lastText === null ? Number.NaN : Date.parse(lastText)
+    if (!Number.isFinite(lastMillis)) return true
+    return nowMillis - lastMillis >= Math.max(0, intervalSeconds) * 1000
+  }
+
+  /** 仍有 ACTIVE 且已经通知过的告警租户；重复提醒调度按这些租户逐批扫描。 */
+  async repeatTenants(): Promise<Array<string | null>> {
+    const d = this.dialect
+    const { rows } = await this.db.query<Row>(
+      `SELECT DISTINCT tenant_id FROM iot_fault_alarm `
+      + `WHERE (alarm_status='ACTIVE' OR alarm_status IS NULL) AND deleted=0 AND last_notified_at IS NOT NULL `
+      + `ORDER BY tenant_id`,
+    )
+    return rows.map((row) => row.tenant_id === null || row.tenant_id === undefined
+      ? null
+      : String(row.tenant_id))
+  }
+
+  /** 为某个租户构造重复提醒候选事件；是否真正到期仍由 Dispatcher 按策略判断。 */
+  async repeatNotificationEvents(
+    tenantId: string | null,
+    limit = 100,
+    afterAlarmId: string | null = null,
+  ): Promise<NotifyEvent[]> {
+    const d = this.dialect
+    const b = d.bindings()
+    const tenantGuard = d.exactTenantOf('a.tenant_id', tenantId, b)
+    const cursor = afterAlarmId !== null && /^\d+$/.test(afterAlarmId)
+      ? ` AND ${d.idGreaterThan('a.id', afterAlarmId, b)}`
+      : ''
+    const rowLimit = b.add(Math.min(Math.max(limit, 1), 1000))
+    const { rows } = await this.db.query<Row>(
+      `SELECT ${d.idColumn('a.id', 'alarm_id')}, ${d.idColumn('a.tenant_id', 'tenant_id')}, `
+      + `a.rule_code, ${d.idColumn('a.device_id', 'device_id')}, a.alarm_level, a.alarm_content, `
+      + `a.metric_name, a.metric_value, dev.name AS device_name, `
+      + `(SELECT r.name FROM iot_rule_definition r WHERE r.rule_code = a.rule_code `
+      + `AND r.deleted = 0 AND (r.tenant_id IS NULL OR r.tenant_id = a.tenant_id) `
+      + `ORDER BY r.update_time DESC, r.id DESC LIMIT 1) AS rule_name `
+      + `FROM iot_fault_alarm a LEFT JOIN iot_device dev ON dev.id = a.device_id `
+      + `WHERE (a.alarm_status='ACTIVE' OR a.alarm_status IS NULL) `
+      + `AND a.deleted=0 AND a.last_notified_at IS NOT NULL `
+      + `AND ${tenantGuard}${cursor} ORDER BY a.id LIMIT ${rowLimit}`,
+      b.bindings,
+    )
+    return rows.map((row) => {
+      const alarmId = String(row.alarm_id ?? '')
+      const eventTenantId = row.tenant_id === null || row.tenant_id === undefined
+        ? null
+        : String(row.tenant_id)
+      const ruleCode = nullableText(row.rule_code)
+      const ruleName = nullableText(row.rule_name)
+      const deviceId = nullableText(row.device_id)
+      const labels: Record<string, string> = {}
+      if (ruleCode !== null) labels.ruleCode = ruleCode
+      if (deviceId !== null) labels.deviceId = deviceId
+      return {
+        eventId: alarmId,
+        tenantId: eventTenantId,
+        level: notificationLevelOf(row.alarm_level),
+        labels,
+        variables: {
+          alarmContent: nullableText(row.alarm_content) ?? `告警事件：${alarmId}`,
+          deviceName: nullableText(row.device_name) ?? '',
+          ruleCode: ruleCode ?? '',
+          ruleName: ruleName ?? ruleCode ?? '',
+          deviceId: deviceId ?? '',
+          metricName: nullableText(row.metric_name) ?? '',
+          metricValue: nullableText(row.metric_value) ?? '',
+        },
+      }
+    })
   }
 
   /**
@@ -190,14 +301,19 @@ export class AlarmRepository {
       // 否则知道 id 的调用者仍能改别的租户的状态并写生命周期轨迹。
       const before = namedResultOf<Row>(await session.sql.rawSql(
         `SELECT alarm_status FROM iot_fault_alarm WHERE ${d.idEquals('id', alarmId, read)}`
-        + `${allowsNullTenantOf(tenantId, d, read)}`,
+        + `${allowsNullTenantOf(tenantId, d, read)}`
+        + `${d.isSqlite ? '' : ' FOR UPDATE'}`,
         read.bindings,
       ))
       const current = before.rows[0]
       if (current === undefined) return false
       // 旧告警 alarm_status 可能为 NULL，按 ACTIVE 看待，仍允许确认/恢复。
-      const fromState = nullableText(current.alarm_status) ?? 'ACTIVE'
-      if (fromState === state) return false
+      const storedState = nullableText(current.alarm_status)
+      const fromState = storedState ?? 'ACTIVE'
+      const allowed = fromState === 'ACTIVE'
+        ? state === 'ACKNOWLEDGED' || state === 'RECOVERED'
+        : fromState === 'ACKNOWLEDGED' && state === 'RECOVERED'
+      if (!allowed) return false
 
       const b = d.bindings()
       const extra = recover ? `, recover_time=${d.nowExpr()}` : ''
@@ -206,10 +322,16 @@ export class AlarmRepository {
       const ack = state === 'ACKNOWLEDGED'
         ? `, ack_by=${b.add(operatorId)}, ack_at=${d.nowExpr()}`
         : ''
+      // 绑定必须先按 SQL 文本顺序落位；SQLite 的 `?` 不认按名参数。
+      const idPredicate = d.idEquals('id', alarmId, b)
+      const tenantPredicate = allowsNullTenantOf(tenantId, d, b)
+      // 旧状态条件是对行锁之外的第二道保护；SQLite 没有 FOR UPDATE 时尤其重要。
+      const statePredicate = storedState === null
+        ? ' AND alarm_status IS NULL'
+        : ` AND alarm_status = ${b.add(storedState)}`
       const updated = namedResultOf(await session.sql.rawSql(
         `UPDATE iot_fault_alarm SET alarm_status=${stateSlot}${ack}${extra}, `
-        + `update_time=${d.nowExpr()} WHERE ${d.idEquals('id', alarmId, b)}`
-        + `${allowsNullTenantOf(tenantId, d, b)}`,
+        + `update_time=${d.nowExpr()} WHERE ${idPredicate}${tenantPredicate}${statePredicate}`,
         b.bindings,
       ))
       if (updated.rowCount > 0) {
@@ -221,6 +343,8 @@ export class AlarmRepository {
       emitAlarmEvent({
         type: state === 'RECOVERED' ? 'iot.fault-alarm.recovered' : 'iot.fault-alarm.updated',
         payload: { alarmId, alarmStatus: state, operatorId },
+        // 缺租户的帧会被 Hub 当成全局事件广播给所有租户；这里必须带上本次访问租户。
+        ...(tenantId === null ? {} : { tenantId: String(tenantId) }),
       })
     }
     return changed
@@ -268,4 +392,17 @@ function escapeLike(value: string): string {
 
 function nullableText(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value)
+}
+
+/** 历史级别文本归一到平台的 1 / 3 / 5；未知值按警告，避免整条重复提醒丢失。 */
+function notificationLevelOf(value: unknown): number {
+  const text = String(value ?? '').trim().toUpperCase()
+  if (/^\d+$/.test(text)) {
+    const level = Number(text)
+    if (level === 1 || level === 3 || level === 5) return level
+  }
+  if (text === 'INFO' || text === 'NORMAL') return 1
+  if (text === 'ERROR' || text === 'SERIOUS' || text === 'CRITICAL' || text === 'FATAL'
+    || text === 'HIHI' || text === 'LOLO') return 5
+  return 3
 }

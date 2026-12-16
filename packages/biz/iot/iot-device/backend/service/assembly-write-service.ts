@@ -33,6 +33,7 @@ import {
 } from '@zjarlin/tgm-ext/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
 import { assemblyOwnerAssetId } from '../assembly-id.ts'
+import { parseJsonPreservingNumbers, stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import type {
   AssemblyConfiguration,
   AssemblyView,
@@ -367,7 +368,21 @@ export class AssemblyWriteService {
           return target !== undefined && activeConnections.has(target)
             && typeof property.readAddress === 'string' && property.readAddress.trim().length > 0
         })
-        if (!hasReadablePoint) {
+        // 纯事件设备没有点位也应有采集任务：worker 会为原生订阅建立事件任务。
+        // 条件事件已经在 validateEnabledEventBindings() 里要求可读点位，因此这里
+        // 只把「已启用连接上的合法原生订阅」作为可读点位的替代。
+        const hasNativeEventSource = (input.events ?? []).some((event) => {
+          if (eventSubscriptionOf(event) === undefined) return false
+          const connectionIndex = input.connections.findIndex(
+            (connection) => connection.id === event.connectionId || connection.name === event.connectionId,
+          )
+          const connection = input.connections[connectionIndex]
+          if (connection === undefined || connection.enabled !== true) return false
+          const local = cleanId(connection.id) ?? `draft:connection:${connectionIndex}`
+          const target = connectionIds.get(local)
+          return target !== undefined && activeConnections.has(target)
+        })
+        if (!hasReadablePoint && !hasNativeEventSource) {
           throw businessError(400, '启用采集前请配置至少一个可读点位和启用的连接')
         }
       }
@@ -401,7 +416,7 @@ export class AssemblyWriteService {
 
       const protocolJson = input.protocol === undefined || input.protocol === null
         ? null
-        : JSON.stringify(input.protocol)
+        : stringifyJsonPreservingNumbers(input.protocol)
       const revision = nextRevision(currentRevision)
       // 三段都空 → 存 NULL（读侧恒出 `privateModel: null`）；否则按固定段序序列化，
       // 让「保存后立刻读回」与上一次提交逐字节相同（`useAssembly` 的脏标记靠这个）。
@@ -707,7 +722,7 @@ export class AssemblyWriteService {
         componentKey: String(value.key ?? ''),
         instanceKey: String(value.instanceKey ?? ''),
         title: String(value.title ?? ''),
-        protocolConfiguration: protocol === null ? null : JSON.stringify(protocol),
+        protocolConfiguration: protocol === null ? null : stringifyJsonPreservingNumbers(protocol),
         catalogId: catalogId === null || catalogId.startsWith('draft:') ? null : catalogId,
         archived: false,
       }
@@ -761,7 +776,10 @@ export class AssemblyWriteService {
       }
 
       const supplied = cleanId(value.id)
-      const existing = supplied !== null && !supplied.startsWith('draft:')
+      // 图节点主键是 bigint。只有十进制 id 才可能指向已有节点；前端新建连接使用
+      // `draft:<uuid>`，HTTP 调用方也可能给 `events` 这类本地标识。把本地标识送进
+      // PostgreSQL bigint 比较会直接 22P02，而正确语义是按新连接落库。
+      const existing = supplied !== null && /^\d+$/.test(supplied)
         ? await this.nodeOfKind(manager, supplied, 'CONNECTION', tenantId)
         : null
       const nodeId = existing ?? await this.createNode(manager, 'CONNECTION', owner, tenantId)
@@ -907,7 +925,7 @@ export class AssemblyWriteService {
         scale: item.scale,
         offsetValue: item.offset,
         quadratic: item.quadratic,
-        configuration: JSON.stringify(item.binding),
+        configuration: stringifyJsonPreservingNumbers(item.binding),
       })
       await this.singleLink(manager, bindingId, target, CONNECTION_EDGE)
       // 复用的 binding 还留着上一次的 INTERACTION 边；图边有唯一约束，先清再插。
@@ -1221,7 +1239,7 @@ function parseJson<T>(value: unknown): T | null {
   const text = value.trim()
   if (text.length === 0 || text === '{}' || text === 'null') return null
   try {
-    return JSON.parse(text) as T
+    return parseJsonPreservingNumbers(text) as T
   } catch {
     return null
   }

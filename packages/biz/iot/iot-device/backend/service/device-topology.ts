@@ -9,16 +9,14 @@
  *
  * ## 四条最容易写错、且都实测过的反直觉点
  *
- * 1. **新建节点不写 `tenant_id`**。Kotlin 的 `save(IotDevice { … }, INSERT_ONLY)` 里
- *    没有 `tenantId`，实体上那列可空且无默认值，于是落库是 `NULL`。后续同一请求
- *    的返回树按请求租户查，**看不到这个新节点** —— 响应因此常常是 `data: []` 或
- *    只含旧节点。写探针在克隆库逐列确认过（不是「可能如此」）。
+ * 1. **新建节点写访问租户**。Kotlin 基线把这一列落成 `NULL`，结果同一请求的返回树
+ *    看不见刚建的节点，同名节点也能重复创建。TS 写侧按访问租户归属，既让写后读
+ *    一致，也避免新节点成为后续无法编辑的孤儿。
  * 2. **新建节点→父级不校验层级**，只有 `deviceIds` 里列的 child 才逐个过
  *    `validateTopologyParent`。所以「把新 substation 挂到 switch 下」是 200。
- * 3. **同名检查受租户过滤**：第一次建的行 `tenant_id` 是 `NULL`，第二次同名查不到
- *    → 可重复创建。
- * 4. **`pid=0` 删该节点在该 `(rulePlanId, relation)` 下的全部入边**；
- *    `pid!=0` 只 upsert 新边、保留旧父边（网状拓扑，允许多父）。
+ * 3. **同名检查受租户过滤**：同一租户、同一规则方案下不允许重复节点。
+ * 4. **`pid=0` 删该节点在该 `(rulePlanId, relation)` 下、两端均属于当前租户且
+ *    可见的全部入边**；`pid!=0` 只 upsert 新边、保留旧父边（网状拓扑，允许多父）。
  *
  * ## bigint 的口径
  *
@@ -385,7 +383,7 @@ export class DeviceTopologyService {
         if (realParentId !== null) {
           for (const childId of childIds) {
             await this.validateTopologyParent(session, childId, realParentId, tenantId)
-            await this.upsertTopologyRelation(session, rulePlanId, realParentId, childId, relation)
+            await this.upsertTopologyRelation(session, rulePlanId, realParentId, childId, relation, tenantId)
           }
         }
         return this.buildTopologyTree(session, rulePlanId, relation, tenantId)
@@ -394,13 +392,15 @@ export class DeviceTopologyService {
       await this.validateTopologyNodeNameUnique(session, rulePlanId, name, null, tenantId)
       const nodeType = requirePowerTopologyNodeType(input.nodeType ?? null)
       const category = await this.findOptionalDeviceCategory(session, input.categoryId ?? null)
-      const newDeviceId = await this.createTopologyDevice(session, rulePlanId, nodeType, category, name, input.limitCurrent ?? null)
+      const newDeviceId = await this.createTopologyDevice(
+        session, rulePlanId, nodeType, category, name, input.limitCurrent ?? null, tenantId,
+      )
       if (realParentId !== null) {
-        await this.upsertTopologyRelation(session, rulePlanId, realParentId, newDeviceId, relation)
+        await this.upsertTopologyRelation(session, rulePlanId, realParentId, newDeviceId, relation, tenantId)
       }
       for (const childId of childIds) {
         await this.validateTopologyParent(session, childId, newDeviceId, tenantId)
-        await this.upsertTopologyRelation(session, rulePlanId, newDeviceId, childId, relation)
+        await this.upsertTopologyRelation(session, rulePlanId, newDeviceId, childId, relation, tenantId)
       }
       return this.buildTopologyTree(session, rulePlanId, relation, tenantId)
     })
@@ -436,9 +436,9 @@ export class DeviceTopologyService {
 
       await this.updateTopologyDevice(session, deviceId, nodeType, category, name, input.limitCurrent ?? null)
       if (realParentId === null) {
-        await this.deleteIncomingTopologyRelation(session, rulePlanId, deviceId, relation)
+        await this.deleteIncomingTopologyRelation(session, rulePlanId, deviceId, relation, tenantId)
       } else {
-        await this.upsertTopologyRelation(session, rulePlanId, realParentId, deviceId, relation)
+        await this.upsertTopologyRelation(session, rulePlanId, realParentId, deviceId, relation, tenantId)
       }
       return this.buildTopologyTree(session, rulePlanId, relation, tenantId)
     })
@@ -459,7 +459,7 @@ export class DeviceTopologyService {
       const relation = normalizeRelation(query.relation ?? null)
       const topologyDevice = await this.requireSupplyTopologyDevice(session, query.deviceId, tenantId)
       const rulePlanId = resolveTopologyNodeRulePlanId(query.rulePlanId ?? null, rowRulePlanIdOf(topologyDevice))
-      const topologyRelations = await this.queryTopologyRelations(session, rulePlanId, relation)
+      const topologyRelations = await this.queryTopologyRelations(session, rulePlanId, relation, tenantId)
       const relationIdsToDelete = resolveTopologyRelationIdsToDelete(
         topologyRelations,
         query.deviceId,
@@ -490,9 +490,13 @@ export class DeviceTopologyService {
       for (const leaf of FAST_LEAVES) {
         leafIds.push(await this.findOrCreateTopologyDevice(session, rulePlanId, leaf.code, leaf.name, tenantId))
       }
-      await this.upsertTopologyRelation(session, rulePlanId, rootId, branchId, DEFAULT_TOPOLOGY_RELATION)
+      await this.upsertTopologyRelation(
+        session, rulePlanId, rootId, branchId, DEFAULT_TOPOLOGY_RELATION, tenantId,
+      )
       for (const leafId of leafIds) {
-        await this.upsertTopologyRelation(session, rulePlanId, branchId, leafId, DEFAULT_TOPOLOGY_RELATION)
+        await this.upsertTopologyRelation(
+          session, rulePlanId, branchId, leafId, DEFAULT_TOPOLOGY_RELATION, tenantId,
+        )
       }
       return this.buildTopologyTree(session, rulePlanId, DEFAULT_TOPOLOGY_RELATION, tenantId)
     })
@@ -503,9 +507,9 @@ export class DeviceTopologyService {
   /**
    * 新建一个供电拓扑设备。
    *
-   * **只提交基线会提交的五列**（`rulePlanId` / `name` / `nodeType` /
-   * `topologyLimitCurrent` / 分类映射）。`tenant_id` 刻意留空 —— 这是第 1 条
-   * 反直觉行为的来源，写探针逐列确认过。`status` 是库上的 NOT NULL 列，写 1。
+   * 除拓扑字段与分类映射外，还显式写入请求的访问租户。`status` 是库上的
+   * NOT NULL 列，写 1。这样同一请求返回的树能看到新节点，后续编辑和删除也能
+   * 按租户命中。
    */
   private async createTopologyDevice(
     session: OrmSession,
@@ -514,6 +518,7 @@ export class DeviceTopologyService {
     category: CategoryRow | null,
     name: string,
     limitCurrent: number | null,
+    tenantId: string | null,
   ): Promise<string> {
     const id = legacyIdGenerator.next()
     const now = currentTimestamp()
@@ -526,6 +531,8 @@ export class DeviceTopologyService {
       rulePlanId,
       status: 1,
       deleted: 0,
+      // 拓扑节点与普通设备共用同一张表，必须显式写入访问租户（无租户上下文时为空）。
+      ...(tenantId === null ? {} : { tenantId }),
       ...(limitCurrent === null ? {} : { topologyLimitCurrent: limitCurrent }),
     })
     if (category !== null) {
@@ -574,7 +581,7 @@ export class DeviceTopologyService {
     })
     const first = existing[0]
     if (first !== undefined) return String(first.id)
-    return this.createTopologyDevice(session, rulePlanId, nodeType, null, name, null)
+    return this.createTopologyDevice(session, rulePlanId, nodeType, null, name, null, tenantId)
   }
 
   /**
@@ -589,7 +596,10 @@ export class DeviceTopologyService {
     parentDeviceId: string,
     deviceId: string,
     relation: string,
+    tenantId: string | null,
   ): Promise<void> {
+    // 建边原语自己再校验一次两端可见性，避免后续新增调用方绕过写路径的外层校验。
+    await this.validateTopologyDevices(session, [deviceId], parentDeviceId, tenantId)
     const exists = await this.db.queriesIn<RelationRow>(session, RELATION, ['id']).list({
       filters: [
         { kind: 'equals', property: 'graphId', value: rulePlanId },
@@ -614,21 +624,26 @@ export class DeviceTopologyService {
     })
   }
 
-  /** `pid = 0` 时删该节点在该 `(rulePlanId, relation)` 下的**全部入边**。 */
+  /** `pid = 0` 时删该节点在该 `(rulePlanId, relation)` 下、两端均可见的全部入边。 */
   private async deleteIncomingTopologyRelation(
     session: OrmSession,
     rulePlanId: string,
     deviceId: string,
     relation: string,
+    tenantId: string | null,
   ): Promise<void> {
-    await this.db.deletesIn(session, RELATION)
-      .where({ graphId: rulePlanId, toNodeId: deviceId, relation })
+    const relations = await this.queryTopologyRelations(session, rulePlanId, relation, tenantId)
+    const incomingIds = relations
+      .filter((item) => item.toNodeId === deviceId)
+      .map((item) => item.id)
+    await this.deleteTopologyRelations(session, incomingIds)
   }
 
   private async queryTopologyRelations(
     session: OrmSession,
     rulePlanId: string,
     relation: string,
+    tenantId: string | null,
   ): Promise<readonly TopologyTreeRelation[]> {
     const rows = await this.db.queriesIn<RelationRow>(session, RELATION, ['id', 'fromNodeId', 'toNodeId']).list({
       filters: [
@@ -637,7 +652,18 @@ export class DeviceTopologyService {
       ],
       orders: ID_ASC,
     })
-    return rows.map((row) => ({ id: String(row.id), fromNodeId: String(row.fromNodeId), toNodeId: String(row.toNodeId) }))
+    const nodeIds = distinctStrings(rows.flatMap((row) => [row.fromNodeId, row.toNodeId]))
+    if (nodeIds.length === 0) return []
+    const visible = await this.db.queriesIn<DeviceRow>(session, DEVICE, ['id']).list({
+      filters: [
+        { kind: 'oneOf', property: 'id', value: nodeIds },
+        ...deviceFilters(tenantId),
+      ],
+    })
+    const visibleIds = new Set(visible.map((row) => String(row.id)))
+    return rows
+      .filter((row) => visibleIds.has(String(row.fromNodeId)) && visibleIds.has(String(row.toNodeId)))
+      .map((row) => ({ id: String(row.id), fromNodeId: String(row.fromNodeId), toNodeId: String(row.toNodeId) }))
   }
 
   private async deleteTopologyRelations(session: OrmSession, ids: readonly string[]): Promise<void> {
@@ -729,9 +755,8 @@ export class DeviceTopologyService {
   /**
    * 同名检查：`rulePlanId + name`，**带租户**，排除自身。
    *
-   * 租户过滤是「第一次建的节点 `tenant_id=NULL`，第二次查不到」那条反直觉行为的
-   * 全部来源 —— 不要为了「合理」改成不带租户。返回的「分类」文案同样来自节点自身
-   * 类型（未知类型写 `未知分类`）。
+   * 新节点会写入访问租户，因此第二次提交同名节点能在同一请求租户内命中并报重名。
+   * 返回的「分类」文案同样来自节点自身类型（未知类型写 `未知分类`）。
    */
   private async validateTopologyNodeNameUnique(
     session: OrmSession,

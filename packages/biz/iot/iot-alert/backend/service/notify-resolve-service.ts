@@ -6,7 +6,7 @@
  *   → activeSilence → inhibited → groupIds → groupMembers → contacts → DeliveryPlan
  * - `matches(matchConditions, event)` 的键：`level` / `ruleCodes` / `match` / `startHour` / `endHour`
  * - `render(template, variables)`：`${...}`（渠道正文模板）与 `{{...}}`（站内信外壳模板）
- *   两套占位符都按同一份 variables 替换，未提供的 key 原样保留
+ *   两套占位符都按同一份 variables 替换，未提供的 key 明确失败
  * - `NotifyContactResolver.templateContent(code)`：按 `sms:` / `mail:` / `notify:` 前缀路由模板表
  *
  * 本批只做 resolve planning，写投递回执（`insertDelivery`）与真正发送属后置批次。
@@ -31,9 +31,9 @@ import type {
   NotifyPolicy,
   ResolveResult,
 } from '../../shared/index.ts'
-import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import { NotifyRepository } from './notify-repository.ts'
+import { templateRefOf } from './notify-template-ref.ts'
 
 type NotifyResolveDb = Pick<Db, 'connection' | 'query' | 'client'>
 
@@ -65,11 +65,12 @@ export class NotifyResolveService {
     // 先判策略会让「一条策略都没有」的租户跳过静默/抑制判定，返回
     // suppressed=false，与 JVM 的「静默中：<原因>」不一致。
     const silences = await this.store.listSilences(tenantId)
-    const now = Date.now()
+    // JVM 用事件自身的 occurredAt 判定静默，SQL 边界是 starts_at <= t AND ends_at > t。
+    const occurredAt = occurredAtMillis(event)
     const active = silences.find((silence) =>
       silence.status === 1
-      && Date.parse(silence.startsAt) <= now
-      && Date.parse(silence.endsAt) >= now
+      && Date.parse(silence.startsAt) <= occurredAt
+      && Date.parse(silence.endsAt) > occurredAt
       && this.matches(silence.matcher, event),
     )
     if (active !== undefined) {
@@ -103,6 +104,10 @@ export class NotifyResolveService {
         : policy.channels.filter((channel) => Number(channel.level) === 0)
       for (const channel of selected) {
         if (!NOTIFY_CHANNEL_VALUES.has(Number(channel.channel))) continue
+        // 冻结基线在单个渠道内对解析后的收件人执行 `distinct()`：同一用户经多个
+        // 通知组或角色展开时只投递一次。集合只放行当前渠道，不跨渠道吞掉合法的
+        // 短信 / 邮件 / 站内信 / WS 多通道组合。
+        const deliveredRecipients = new Set<string>()
         for (const member of members) {
           // ROLE 成员必须展开成具体用户：旧实现把角色 id 当 memberId 传给
           // resolveContact，于是 channel=1/2 去 `system_role` 查不存在的 mobile/email
@@ -116,6 +121,8 @@ export class NotifyResolveService {
           for (const target of targets) {
             const recipient = await this.resolveContact(target, channel.channel, tenantId)
             if (recipient === null || recipient === '') continue
+            if (deliveredRecipients.has(recipient)) continue
+            deliveredRecipients.add(recipient)
             const template = await this.templateContent(channel.templateCode, channel.channel)
             // 内置站内信外壳模板 alarm_notify 的正文是 {{content}}，只能由 sendInApp 最外层替换。
             // 若策略误把它选成正文模板，这里必须先把 {{content}} 解析成规则渲染出的告警正文，
@@ -139,7 +146,9 @@ export class NotifyResolveService {
             plans.push({
               eventId: event.eventId,
               policyId: policy.id === undefined ? '' : String(policy.id),
-              level: channel.level,
+              // DeliveryPlan 的 level 描述事件级别；默认档 channel.level=0 只参与
+              // 渠道选择，不能把真实告警级别改写成 0。
+              level: event.level,
               channel: channel.channel,
               recipient,
               message,
@@ -157,24 +166,31 @@ export class NotifyResolveService {
 
   /** JVM `NotifyPolicyService.matches` 的键口径。 */
   private matches(conditions: Record<string, unknown>, event: NotifyEvent): boolean {
-    const level = conditions.level
-    if (level !== undefined && level !== null) {
-      const accepted = Array.isArray(level) ? level : [level]
-      if (!accepted.some((value) => numericValue(value) === event.level)) return false
-    }
-    const ruleCodes = conditions.ruleCodes
-    if (ruleCodes !== undefined && ruleCodes !== null) {
-      const accepted = Array.isArray(ruleCodes) ? ruleCodes.map(textValue) : [textValue(ruleCodes)]
-      const code = event.labels?.ruleCode ?? event.variables?.ruleCode
-      if (code === undefined || !accepted.includes(textValue(code))) return false
-    }
-    const match = conditions.match
-    if (match !== undefined && match !== null && typeof match === 'object' && !Array.isArray(match)) {
-      for (const [key, expected] of Object.entries(match as Record<string, unknown>)) {
-        if (textValue(event.labels?.[key] ?? '') !== textValue(expected)) return false
+    const entries = Object.entries(conditions)
+    if (entries.length === 0) return true
+    return entries.every(([key, expected]) => {
+      if (key === 'groupIds') return true
+      if (key === 'level') {
+        // 冻结 JVM 写的是 `expected?.toString() == event.level.toString()`。`null`
+        // 或数组（例如 `[3]` / `[]`）都不会等于标量事件级别。
+        return expected !== null
+          && expected !== undefined
+          && kotlinStringOf(expected) === String(event.level)
       }
-    }
-    return true
+      if (key === 'ruleCodes') {
+        // 只有集合参与规则编码匹配；非集合视为未限定。空集合同样表示不限制规则。
+        if (!Array.isArray(expected)) return true
+        const codes = expected
+          .filter((value) => value !== null && value !== undefined)
+          .map((value) => String(value))
+        if (codes.length === 0) return true
+        return codes.includes(event.labels?.ruleCode ?? '')
+      }
+      // 其它键（包括名为 `match` 的键）按事件标签字面比较，不做嵌套展开。
+      const actual = event.labels?.[key] ?? null
+      const wanted = expected === null || expected === undefined ? null : kotlinStringOf(expected)
+      return actual === wanted
+    })
   }
 
   /**
@@ -186,13 +202,10 @@ export class NotifyResolveService {
    */
   private inEffectiveWindow(window: Record<string, unknown> | null | undefined, event: NotifyEvent): boolean {
     if (window === null || window === undefined) return true
-    const from = window.startHour === undefined || window.startHour === null
-      ? 0
-      : numericValue(window.startHour)
-    const to = window.endHour === undefined || window.endHour === null
-      ? 24
-      : numericValue(window.endHour)
-    if (!Number.isFinite(from) || !Number.isFinite(to)) return true
+    // JVM 对每个字段单独执行 `(value as? Number)?.toInt() ?: 默认值`。
+    // 非数字字符串只让该字段回退，不能让整个有效时段失效。
+    const from = integerValue(window.startHour) ?? 0
+    const to = integerValue(window.endHour) ?? 24
     if (from === 0 && to === 24) return true
     const hour = new Date(occurredAtMillis(event)).getUTCHours()
     return from <= to ? hour >= from && hour < to : hour >= from || hour < to
@@ -275,21 +288,21 @@ export class NotifyResolveService {
    *
    * 联系方式覆盖只对短信（1）/ 邮件（2）生效，且按渠道分列：短信取
    * `mobileOverride`，邮件取 `emailOverride`。站内信（3）/ WebSocket（4）不读
-   * 覆盖值，必须按 USER 成员的 `memberId` 直投：发送器用 `Number(plan.recipient)`
-   * 校验并定向，把邮箱或手机号传过去只会得到 NaN。ROLE 成员即使带了覆盖也没有
+   * 覆盖值，必须按 USER 成员的 `memberId` 直投：发送器按十进制字符串校验并定向，
+   * 把邮箱或手机号传过去只会被判成无效用户编号。ROLE 成员即使带了覆盖也没有
    * 确定的用户编号，这两种渠道跳过。
    */
   private async resolveContact(member: NotifyGroupMember, channel: number, tenantId: string | null): Promise<string | null> {
     const d = this.dialect
     const b = d.bindings()
-    const where = `${d.idEquals('id', String(member.memberId), b)} `
-      + `AND ${d.visibleTenantOf('tenant_id', tenantId, b)}`
+    const memberPredicate = d.idEquals('id', String(member.memberId), b)
     if (member.memberType === 'ROLE') {
       // `system_role` 没有 mobile/email 列；带覆盖值的 ROLE 到这里时只要
       // 校验角色归属，联系方式就是覆盖值本身。无覆盖值的 ROLE 在上游
       // 已展开成 USER，不会落到这一支。
       const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
-        `SELECT ${d.idColumn('id', 'id')} FROM system_role WHERE ${where} LIMIT 1`,
+        `SELECT ${d.idColumn('id', 'id')} FROM system_role WHERE ${memberPredicate} `
+          + `AND ${d.visibleTenantOf('tenant_id', tenantId, b)} LIMIT 1`,
         b.bindings,
       ))
       if (rows.length === 0) return null
@@ -297,17 +310,33 @@ export class NotifyResolveService {
     }
     // 站内信 / WebSocket（3 / 4）直投用户编号：`id` 在 SQLite 上是 64 位整数列，
     // 驱动按 double 读回会把 19 位雪花号截成 `…000`（实测
-    // `2080523674778288136` → `2080523674778288000`），发送器再用
-    // `Number(recipient)` 定向时投给不存在的 id。必须走方言的精确文本列。
+    // `2080523674778288136` → `2080523674778288000`），发送器再按数字定向时会投给
+    // 不存在的 id。必须走方言的精确文本列。
+    const override = this.overrideOf(member, channel)
     const column = channel === 1 ? 'mobile' : channel === 2 ? 'email' : d.idColumn('id')
     const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
-      `SELECT ${column} AS contact FROM system_users WHERE ${where} LIMIT 1`,
+      `SELECT ${column} AS contact, ${d.idColumn('tenant_id', 'tenant_id')} `
+        + `FROM system_users WHERE ${memberPredicate} LIMIT 1`,
       b.bindings,
     ))
-    if (rows.length === 0) return null
-    const override = this.overrideOf(member, channel)
+    const row = rows[0]
+    if (row === undefined) {
+      // 真正不存在的用户编号代表外部收件人；覆盖值由当前可见通知组持有，可直接投递。
+      // 站内信/WS 没有覆盖值时仍返回 null。
+      return override
+    }
+    const ownerTenant = row.tenant_id === null || row.tenant_id === undefined
+      ? null
+      : String(row.tenant_id)
+    const visible = tenantId === null
+      ? ownerTenant === null
+      : ownerTenant === null || ownerTenant === String(tenantId)
+    if (!visible) {
+      // user id 已属于另一个租户时仍拒绝，不能靠覆盖值把别租户真实用户变成收件人。
+      return null
+    }
     if (override !== null) return override
-    const value = rows[0]?.contact
+    const value = row.contact
     return value === null || value === undefined ? null : String(value)
   }
 
@@ -321,27 +350,13 @@ export class NotifyResolveService {
     // 即使被误选为正文模板，下面的 render 也会把 {{content}} 解析成 alarmContent。
     // channel 仍用于下面按前缀/渠道号选模板表，不参与兜底文案。
     const fallback = '${alarmContent}'
-    if (code === null || code === undefined || code === '') return fallback
+    // JVM 用 `isBlank()`：空串与仅含空白的编码都视为未配置模板。
+    if (code === null || code === undefined || code.trim() === '') return fallback
     const d = this.dialect
-    let table = 'system_notify_template'
-    let rawCode = code
-    if (code.startsWith('sms:') || code.startsWith('mail:') || code.startsWith('notify:')) {
-      const prefix = code.slice(0, code.indexOf(':'))
-      rawCode = code.slice(prefix.length + 1)
-      table = prefix === TEMPLATE_PREFIX[1] ? 'system_sms_template'
-        : prefix === TEMPLATE_PREFIX[2] ? 'system_mail_template'
-          : prefix === TEMPLATE_PREFIX[3] ? 'system_notify_template'
-            : 'system_notify_template'
-    } else if (channel === 1) {
-      table = 'system_sms_template'
-    } else if (channel === 2) {
-      // 无前缀的邮件编码此前会落进默认的 system_notify_template，导致策略选了
-      // 邮件模板却渲染出站内信正文（或取不到模板回退到兜底文案）。
-      table = 'system_mail_template'
-    }
+    const { table, rawCode } = templateRefOf(code, channel)
     const b = d.bindings()
     const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
-      `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} LIMIT 1`,
+      `SELECT content FROM ${table} WHERE code = ${b.add(rawCode)} AND status = 1 LIMIT 1`,
       b.bindings,
     ))
     return rows[0]?.content === null || rows[0]?.content === undefined ? fallback : String(rows[0].content)
@@ -356,19 +371,27 @@ export class NotifyResolveService {
  *
  * 单花括号这一支不能省：正文渲染只认前两种时，用户填了 `{deviceName}` 的值也替换不掉。
  * 顺序保证 `{{x}}` 先被第二支整段吃掉，不会被拆成两个 `{x}`。
- * 未提供的 key 原样保留，与 JVM `render` 的容错口径一致。
+ * 未提供的 key 与 JVM `render` 一样收集后明确失败，避免半成品通知继续投递。
  *
  * 权威写法：渠道模板正文用 `${alarmContent}` 引用规则消息模板的渲染结果；
  * `${deviceName}` / `${rootObjectName}` 等是兼容别名，只用于存量模板不静默失效。
  */
 export function render(template: string, variables: Readonly<Record<string, unknown>>): string {
-  return template.replace(/\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}|\{([A-Za-z0-9_.-]+)\}/g,
+  const missing = new Set<string>()
+  const rendered = template.replace(/\$\{([A-Za-z0-9_.-]+)\}|\{\{([A-Za-z0-9_.-]+)\}\}|\{([A-Za-z0-9_.-]+)\}/g,
     (whole: string, dollarKey: string | undefined, braceKey: string | undefined, singleKey: string | undefined) => {
       const key = dollarKey ?? braceKey ?? singleKey
       if (key === undefined) return whole
+      if (!Object.hasOwn(variables, key)) {
+        missing.add(key)
+        return whole
+      }
       const value = variables[key]
-      return value === undefined || value === null ? whole : variableText(variables, key)
+      return value === undefined || value === null ? '' : variableText(variables, key)
     })
+  if (missing.size > 0) throw new Error(`消息模板缺少变量：${[...missing].join(', ')}`)
+  // 冻结 JVM 在缺变量校验之后执行 `take(2000)`；JS 的 slice 同样按 UTF-16 单元截断。
+  return rendered.slice(0, 2000)
 }
 
 /**
@@ -464,7 +487,24 @@ function matchesActiveAlarm(
   if (textValue(columnValue) !== value) return false
   const expectedLevel = source.level
   if (expectedLevel === undefined || expectedLevel === null) return true
-  return numericValue(alarm.alarmLevel) === numericValue(expectedLevel)
+  if (alarm.alarmLevel === undefined || alarm.alarmLevel === null) return false
+  // 冻结 SQL 对 TEXT 列执行 `alarm_level=?`，不能把 "03" 与 3、"WARN" 与自身都折算成数字。
+  return textValue(alarm.alarmLevel) === textValue(expectedLevel)
+}
+
+/** Kotlin `Any.toString()` 的 JSON 值近似：数组 `[a, b]`，映射 `{k=v}`。 */
+function kotlinStringOf(value: unknown): string {
+  const token = jsonTokenText(value)
+  if (token !== undefined) return token
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => kotlinStringOf(item)).join(', ')}]`
+  }
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => `${key}=${kotlinStringOf(item)}`)
+      .join(', ')}}`
+  }
+  return String(value)
 }
 
 /** 保真数字标记 → 原文，其余值按 JS 字符串规则。 */
@@ -477,6 +517,16 @@ function textValue(value: unknown): string {
 function numericValue(value: unknown): number {
   const token = jsonTokenText(value)
   return token === undefined ? Number(value) : Number(token)
+}
+
+/** Kotlin `(value as? Number)?.toInt()`：只接受数字 token，小数向零截断。 */
+function integerValue(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : null
+  const token = jsonTokenText(value)
+  if (token === undefined) return null
+  const numeric = Number(token)
+  return Number.isFinite(numeric) ? Math.trunc(numeric) : null
 }
 
 function alarmLabelsOf(row: Record<string, unknown>): Record<string, string> {

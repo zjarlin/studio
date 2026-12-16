@@ -48,6 +48,12 @@
   空路径段在建 subscription 前明确拒绝。监控项用 `attributeId: AttributeIds.EventNotifier`，
   事件回调是 `on('changed', Variant[])`（**不是** `on('event')`），按字段名顺序
   `neutralValue` 映射成 Record。返回的取消函数 terminate 单个监控项，不影响 OBSERVE。
+- **事件类型筛选走标准 `OfType`**：`subscription.eventTypes` 是 EventType NodeId 列表，
+  多个类型用 `Or` 组合后由 `makeContentFilter()` 压平元素索引；空列表不加 WhereClause。
+  保存期拒绝非法 NodeId，建项后 `whereClauseResult` 的元素码与操作数码都必须为 Good。
+- **事件类型浏览是独立可选能力**：`OpcUaSession` 实现 `DeviceEventTypeSource`，从
+  BaseEventType 沿 `HasSubtype` 只展开 ObjectType；深度与节点数有上限，续读页合并，
+  `DeviceSession` 最小集不变。HTTP 侧经 worker 端口调用，不能在 HTTP 进程自建会话。
 - `createOpcUaDeviceClient()` 标 `supportsInvoke: true` 与 `supportsEvents: true`；
   OBSERVE 由 `subscribe(addresses)` 承担，没有独立的 `supportsObserve` 标志。
   descriptor 声明 READ/WRITE/INVOKE/OBSERVE/EVENTS。
@@ -61,7 +67,7 @@
 - **建项结果为 Bad 必须当失败**：`CreateMonitoredItems` 返回 Bad 时 node-opcua 已同步发出
   `err` 并移除监听器，事后挂 `changed` 只会得到「建订成功但永远收不到事件」。Value 与
   Event 两条路径都检查 `item.statusCode`，Bad 时 terminate 新项并抛错。
-- 事件订阅的自愈仍由 worker 的退避重连驱动（collection-worker 的 `pollEventBinding`）；
+- 事件订阅的自愈仍由 worker 的退避重连驱动（collection-worker 的 `pollEventSubscription`）；
   这里保证它能看到失效状态，不负责自行重连。
 
 ## 不能做的事

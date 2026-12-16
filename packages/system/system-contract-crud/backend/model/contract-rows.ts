@@ -199,6 +199,10 @@ export function writeKeyOrderOf(spec: ContractCrudSpec): readonly string[] {
   const tail = (property: ContractProperty): boolean =>
     isIdView(property) || isIdListProperty(spec, property)
   const scalars = spec.properties.filter((property) => !tail(property)).map((property) => property.name)
+  if (spec.modelCode === 'iotAlertConfig') {
+    const recipients = scalars.indexOf('pushRecipients')
+    if (recipients >= 0) scalars.splice(recipients, 0, 'sceneRules')
+  }
   const idViews = spec.properties.filter(tail).map((property) => property.name)
   return [...scalars, 'updaterId', 'creatorId', ...idViews]
 }

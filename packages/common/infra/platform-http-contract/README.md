@@ -8,7 +8,7 @@
 | 租户请求头名 | `TENANT_HEADER` / `VISIT_TENANT_HEADER` | 出站（`ui-kit` 的 axios 策略、`@zjarlin/http`）与入站（`system-auth`、宿主进程内传输）**必须**从同一符号取 |
 | 信封语义 | `PLATFORM_SUCCESS_CODE` / `isSuccessCode` / `PLATFORM_ERROR_STATUS` / `PLATFORM_ERROR_MESSAGES` | 前端判成功、后端抛语义错误 |
 | 语义错误 | `platformError` / `isPlatformError` / `PlatformErrorKind` / `PlatformErrorLike` | 服务层不 import 路由框架就能抛 400/401/403/404/409 |
-| 身份载体 | `LoginPrincipal` / `HttpContext` / `visitTenantIdOf` / `userIdOf` / `requirePrincipal` / `hasAnyGrant` / `principal` / `httpContext` / `ANONYMOUS_CONTEXT` | 服务层读租户与用户；测试造夹具 |
+| 身份载体 | `LoginPrincipal` / `HttpContext` / `canonicalTenantId` / `visitTenantIdOf` / `userIdOf` / `requirePrincipal` / `hasAnyGrant` / `principal` / `httpContext` / `ANONYMOUS_CONTEXT` | 服务层读租户与用户；租户号统一成 bigint 规范文本；测试造夹具 |
 | 原样返回标记 | `rawResponse` / `asRawResponse` / `rawRouteResponse` / `isRawRouteResponse` / `RAW_RESPONSE_MARK` / `RawResponsePayload` / `RawRouteResponse` | 路由处理器声明「别套信封」，适配器识别 |
 
 ## 为什么单独成包（2026-12-07 从 `platform-http` 拆出）

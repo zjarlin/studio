@@ -76,24 +76,30 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
   }
 
   private async sendInApp(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
-    const userId = Number(plan.recipient)
-    if (!Number.isSafeInteger(userId) || userId <= 0) {
-      return { ok: false, externalId: null, error: `站内信收件人不是有效用户编号：${plan.recipient}` }
+    const userId = decimalUserId(plan.recipient)
+    if (userId === null) {
+      return { ok: false, externalId: null, error: `站内信收件人不是有效用户编号：${plan.recipient.slice(0, 40)}` }
     }
     const d = this.dialect
     const b = d.bindings()
     // `system_user_message.id` 是 bigint：此前用 `${Date.now()}-${random}` 当主键，
     // PG 直接报 invalid input syntax for type bigint。统一走项目雪花号（十进制字符串）。
     const id = legacyIdGenerator.next()
-    const template = await this.templateContent(tenantId)
-    const content = template === null ? plan.message : renderNotifyTemplate(template, { content: plan.message })
+    // 冻结 `NotifyMessagePublisherImpl.publishInCurrentTransaction()` 以策略编号作
+    // sourceId，actorUserId 为空，因此 creator/updater 保持 NULL；收件用户只写 user_id。
+    const policyId = String(plan.policyId ?? '')
+    const sourceId = /^\d+$/.test(policyId) ? policyId : null
     try {
+      // 冻结 `NotifyMessagePublisherImpl` 在模板不存在时抛错，由发送器转成 FAILED；
+      // 交付迁移 `V20261119_190000__iot_alarm_notify_template` 保证内置外壳存在。
+      const template = await this.templateContent(tenantId)
+      const content = renderNotifyTemplate(template, { content: plan.message })
       namedResultOf(await this.db.client().rawSql(
         d.sql(
           `INSERT INTO system_user_message(id, create_time, update_time, creator, updater, `
           + `tenant_id, user_id, type, source_id, urgent_status, title, content, params, read_status, read_time) `
-          + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(userId)},${b.add(userId)},`
-          + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(null)},${b.add(null)},`
+          + `VALUES (${b.add(id)},${d.nowExpr()},${d.nowExpr()},${b.add(null)},${b.add(null)},`
+          + `${b.add(tenantId)},${b.add(userId)},'alarm_notify',${b.add(sourceId)},${b.add(null)},`
           // PG 上 content 是 VARCHAR(255)、params 是 JSONB：模板渲染出的告警正文会
           // 撑爆前者（22001），JS 字符串直接绑后者会报 42804。SQLite 侧两列是 TEXT，
           // 只需截断、不需要 cast。占位符由 b.add 生成，jsonParam 只追加 ::jsonb，
@@ -114,21 +120,25 @@ export class DefaultNotifyChannelSender implements NotifyChannelSender {
     }
   }
 
-  /** 优先取 `alarm_notify` 模板；缺模板或表不存在时回退 null（由调用方用消息正文）。 */
-  private async templateContent(tenantId: string | null): Promise<string | null> {
-    try {
-      const d = this.dialect
-      const b = d.bindings()
-      const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
-        `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} LIMIT 1`,
-        b.bindings,
-      ))
-      const content = rows[0]?.content
-      return content === null || content === undefined ? null : String(content)
-    } catch {
-      return null
-    }
+  /** 读取内置 `alarm_notify` 外壳；模板不存在时与 JVM publisher 一样明确失败。 */
+  private async templateContent(tenantId: string | null): Promise<string> {
+    const d = this.dialect
+    const b = d.bindings()
+    const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
+      `SELECT content FROM system_notify_template WHERE code = ${b.add('alarm_notify')} LIMIT 1`,
+      b.bindings,
+    ))
+    const content = rows[0]?.content
+    if (content === null || content === undefined) throw new Error('消息模板不存在')
+    return String(content)
   }
+}
+
+/** 用户编号按十进制原文校验，保留 bigint 精度；0 与负数不是有效收件人。 */
+export function decimalUserId(value: string): string | null {
+  if (!/^\d+$/.test(value)) return null
+  const normalized = value.replace(/^0+(?=\d)/, '')
+  return normalized === '0' ? null : normalized
 }
 
 /** 与 `MessageWriteService.renderNotifyTemplate` 同口径的三套占位符。 */

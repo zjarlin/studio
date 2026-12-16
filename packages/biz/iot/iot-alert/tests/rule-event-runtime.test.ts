@@ -107,7 +107,184 @@ const statusEvent: RuleStatusChangeEvent = {
   atMillis: 1,
 }
 
+interface GatedDispatcherProbe {
+  readonly dispatcher: RuleEventDispatchPort
+  readonly started: string[]
+  readonly peak: number
+  releaseOne(): void
+  releaseAllAndAuto(): void
+}
+
+/** 记录实际启动顺序与并发峰值；闸门打开前派发不会落定。 */
+function gatedDispatcher(): GatedDispatcherProbe {
+  const gates: Array<() => void> = []
+  const started: string[] = []
+  let active = 0
+  let peak = 0
+  let autoRelease = false
+
+  const enter = (id: string): Promise<{ scanned: number; executed: number; failed: number }> => {
+    started.push(id)
+    active += 1
+    peak = Math.max(peak, active)
+    if (autoRelease) {
+      active -= 1
+      return Promise.resolve({ scanned: 1, executed: 1, failed: 0 })
+    }
+    return new Promise((resolve) => {
+      gates.push(() => {
+        active -= 1
+        resolve({ scanned: 1, executed: 1, failed: 0 })
+      })
+    })
+  }
+
+  return {
+    dispatcher: {
+      dispatch: async (event) => await enter(`telemetry:${event.dispatchId ?? event.nodeId}`),
+      dispatchObserved: async (event) => await enter(`observed:${event.eventId}`),
+      dispatchStatus: async (event) => await enter(`status:${event.nodeId}:${event.atMillis}`),
+    },
+    started,
+    get peak() {
+      return peak
+    },
+    releaseOne(): void {
+      gates.shift()?.()
+    },
+    releaseAllAndAuto(): void {
+      autoRelease = true
+      while (gates.length > 0) gates.shift()?.()
+    },
+  }
+}
+
 describe('规则事件运行时', () => {
+  test('持久遥测按 FIFO 与并发上限执行，完成一个只补位一个', async () => {
+    const gate = gatedDispatcher()
+    const telemetry = bus<RuleTelemetryEvent>()
+    const observed = bus<RuleObservedEvent>()
+    const attachment = attachRuleEventRuntime({
+      dispatcher: gate.dispatcher,
+      subscribeTelemetry: telemetry.subscribe,
+      subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
+      maxConcurrentDispatches: 2,
+      maxQueuedDispatches: 1000,
+    })
+    try {
+      for (let index = 1; index <= 200; index += 1) {
+        telemetry.emit({ ...telemetryEvent, dispatchId: String(index) })
+      }
+      await Bun.sleep(0)
+      expect(gate.started).toEqual(['telemetry:1', 'telemetry:2'])
+      expect(gate.peak).toBe(2)
+
+      gate.releaseOne()
+      await Bun.sleep(0)
+      expect(gate.started).toEqual(['telemetry:1', 'telemetry:2', 'telemetry:3'])
+      expect(gate.peak).toBe(2)
+
+      gate.releaseAllAndAuto()
+      await attachment.drain()
+      expect(gate.started).toHaveLength(200)
+      expect(gate.started.at(-1)).toBe('telemetry:200')
+      expect(gate.peak).toBe(2)
+    } finally {
+      await attachment.drain()
+    }
+  })
+
+  test('原生事件也受同一套 FIFO 并发上限约束', async () => {
+    const gate = gatedDispatcher()
+    const telemetry = bus<RuleTelemetryEvent>()
+    const observed = bus<RuleObservedEvent>()
+    const attachment = attachRuleEventRuntime({
+      dispatcher: gate.dispatcher,
+      subscribeTelemetry: telemetry.subscribe,
+      subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
+      maxConcurrentDispatches: 3,
+      maxQueuedDispatches: 1000,
+    })
+    try {
+      for (let index = 1; index <= 200; index += 1) {
+        observed.emit({ ...observedEvent, eventId: String(index) })
+      }
+      await Bun.sleep(0)
+      expect(gate.started).toEqual(['observed:1', 'observed:2', 'observed:3'])
+
+      gate.releaseOne()
+      await Bun.sleep(0)
+      expect(gate.started).toEqual(['observed:1', 'observed:2', 'observed:3', 'observed:4'])
+      expect(gate.peak).toBe(3)
+
+      gate.releaseAllAndAuto()
+      await attachment.drain()
+      expect(gate.started).toHaveLength(200)
+      expect(gate.peak).toBe(3)
+    } finally {
+      await attachment.drain()
+    }
+  })
+
+  test('持久队列满时丢弃可重放事件，并在一分钟内只告警一次', async () => {
+    const gate = gatedDispatcher()
+    const warnings: string[] = []
+    const telemetry = bus<RuleTelemetryEvent>()
+    const observed = bus<RuleObservedEvent>()
+    const attachment = attachRuleEventRuntime({
+      dispatcher: gate.dispatcher,
+      subscribeTelemetry: telemetry.subscribe,
+      subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
+      logger: { warn: (message) => warnings.push(message) },
+      maxConcurrentDispatches: 1,
+      maxQueuedDispatches: 2,
+    })
+    try {
+      for (let index = 1; index <= 5; index += 1) {
+        telemetry.emit({ ...telemetryEvent, dispatchId: String(index) })
+      }
+      await Bun.sleep(0)
+      expect(gate.started).toEqual(['telemetry:1'])
+      expect(warnings).toEqual(['规则事件派发队列已满，已丢弃可重放的持久事件'])
+
+      gate.releaseAllAndAuto()
+      await attachment.drain()
+      expect(gate.started).toEqual(['telemetry:1', 'telemetry:2', 'telemetry:3'])
+    } finally {
+      await attachment.drain()
+    }
+  })
+
+  test('没有持久编号的事件在队列满时仍全部保留', async () => {
+    const gate = gatedDispatcher()
+    const telemetry = bus<RuleTelemetryEvent>()
+    const observed = bus<RuleObservedEvent>()
+    const attachment = attachRuleEventRuntime({
+      dispatcher: gate.dispatcher,
+      subscribeTelemetry: telemetry.subscribe,
+      subscribeObserved: observed.subscribe,
+      subscribeStatus: () => () => {},
+      maxConcurrentDispatches: 1,
+      maxQueuedDispatches: 1,
+    })
+    try {
+      for (let index = 1; index <= 20; index += 1) {
+        telemetry.emit({ ...telemetryEvent, identifiers: [`temperature-${String(index)}`] })
+      }
+      await Bun.sleep(0)
+      expect(gate.started).toHaveLength(1)
+
+      gate.releaseAllAndAuto()
+      await attachment.drain()
+      expect(gate.started).toHaveLength(20)
+    } finally {
+      await attachment.drain()
+    }
+  })
+
   test('三条总线分别进入对应的派发入口，19 位编号保持字符串', async () => {
     const state = probe()
     const { attachment, telemetry, observed, status } = attach(state)

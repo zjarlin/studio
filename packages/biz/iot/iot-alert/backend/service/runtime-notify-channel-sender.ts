@@ -21,15 +21,16 @@
 import { inject, Single, unmanaged, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import { legacyIdGenerator } from '@zjarlin/system-api/backend'
-import { TEMPLATE_PREFIX } from '../../shared/index.ts'
 import { alertSql, type AlertSql } from '../sql.ts'
 import type { DeliveryPlan } from './delivery-repository.ts'
 import {
+  decimalUserId,
   DefaultNotifyChannelSender,
   type NotifyChannelSender,
   type SendResult,
 } from './notify-channel-sender.ts'
 import { NOTIFY_SOCKET_PORT, type NotifySocketPort } from './notify-socket-port.ts'
+import { templateRefOf } from './notify-template-ref.ts'
 import { sendSmtpMail, type SmtpAccount } from './smtp-client.ts'
 import {
   sendSmsViaGateway,
@@ -44,12 +45,6 @@ const SEND_SUCCESS = 10
 const SEND_FAILURE = 20
 const ADMIN_USER_TYPE = 1
 const SMS_RECEIVE_STATUS_INIT = 0
-
-interface TemplateRef {
-  readonly prefix: string
-  readonly rawCode: string
-  readonly table: string
-}
 
 interface MailTemplateMeta {
   readonly id: string | null
@@ -100,32 +95,6 @@ function stringParamsOf(value: Readonly<Record<string, unknown>> | undefined): R
     params[key] = item === undefined || item === null ? '' : String(item)
   }
   return params
-}
-
-/** `templateCode` 带前缀时按前缀分表；无前缀时按渠道号补（与 resolve 的兜底同口径）。 */
-function templateRefOf(code: string | null, channel: number): TemplateRef {
-  if (code !== null && code !== '') {
-    const colon = code.indexOf(':')
-    if (colon > 0) {
-      const prefix = code.slice(0, colon)
-      if (prefix === TEMPLATE_PREFIX[1] || prefix === TEMPLATE_PREFIX[2] || prefix === TEMPLATE_PREFIX[3]) {
-        return {
-          prefix,
-          rawCode: code.slice(colon + 1),
-          table: prefix === TEMPLATE_PREFIX[1] ? 'system_sms_template'
-            : prefix === TEMPLATE_PREFIX[2] ? 'system_mail_template'
-              : 'system_notify_template',
-        }
-      }
-    }
-  }
-  const prefix = TEMPLATE_PREFIX[channel] ?? 'notify'
-  return {
-    prefix,
-    rawCode: code ?? '',
-    table: prefix === 'sms' ? 'system_sms_template'
-      : prefix === 'mail' ? 'system_mail_template' : 'system_notify_template',
-  }
 }
 
 /** 宿主只依赖此契约 token；类自身绑定仍保留给现有注入点。 */
@@ -234,10 +203,10 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   private async mailAccount(accountId: string | null): Promise<SmtpAccount | null> {
     const d = this.dialect
     const b = d.bindings()
-    const where = accountId !== null ? `WHERE ${d.idEquals('id', accountId, b)}` : ''
+    const where = accountId !== null ? `WHERE ${d.idEquals('m.id', accountId, b)}` : ''
     const row = await this.firstRow<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, mail, username, password, host, port, `
-      + `ssl_enable, starttls_enable FROM system_mail_account ${where} ORDER BY id LIMIT 1`,
+      `SELECT ${d.idColumn('m.id', 'id')}, m.mail, m.username, m.password, m.host, m.port, `
+      + `m.ssl_enable, m.starttls_enable FROM system_mail_account m ${where} ORDER BY m.id LIMIT 1`,
       b.bindings,
     )
     if (row === null) return null
@@ -264,10 +233,10 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   private async smsChannel(channelId: string | null): Promise<SmsChannelConfig | null> {
     const d = this.dialect
     const b = d.bindings()
-    const where = channelId !== null ? `WHERE ${d.idEquals('id', channelId, b)}` : ''
+    const where = channelId !== null ? `WHERE ${d.idEquals('c.id', channelId, b)}` : ''
     const row = await this.firstRow<Record<string, unknown>>(
-      `SELECT ${d.idColumn('id', 'id')}, code, signature, api_key, api_secret, callback_url `
-      + `FROM system_sms_channel ${where} ORDER BY id LIMIT 1`,
+      `SELECT ${d.idColumn('c.id', 'id')}, c.code, c.signature, c.api_key, c.api_secret, c.callback_url `
+      + `FROM system_sms_channel c ${where} ORDER BY c.id LIMIT 1`,
       b.bindings,
     )
     if (row === null) return null
@@ -384,9 +353,9 @@ export class RuntimeNotifyChannelSender implements NotifyChannelSender {
   }
 
   private sendWebSocket(plan: DeliveryPlan): SendResult {
-    const userId = Number(plan.recipient)
-    if (!Number.isSafeInteger(userId) || userId <= 0) {
-      return { ok: false, externalId: null, error: `WebSocket 收件人不是有效用户编号：${plan.recipient}` }
+    const userId = decimalUserId(plan.recipient)
+    if (userId === null) {
+      return { ok: false, externalId: null, error: `WebSocket 收件人不是有效用户编号：${plan.recipient.slice(0, 40)}` }
     }
     // 帧型沿用告警事件（前端 useAlarmSocket 按 topic 弹通知），只是由 Hub 按 userId 定向发。
     // `notifyDelivery` 让前端把这条与全局告警广播区分开：不推进重连游标、用模板

@@ -34,8 +34,18 @@ export interface RetrySummary {
   readonly abandoned: number
 }
 
+export interface RepeatDispatchSummary {
+  readonly scanned: number
+  readonly planned: number
+  readonly sent: number
+  readonly failed: number
+}
+
 @Single()
 export class NotificationDispatcher {
+  /** 每租户重复提醒候选的 keyset 游标，避免固定前 100 条导致后续告警饥饿。 */
+  private readonly repeatCursors = new Map<string, string>()
+
   constructor(
     @inject(NotifyResolveService) private readonly resolveService: NotifyResolveService,
     @inject(DeliveryRepository) private readonly store: DeliveryRepository,
@@ -51,13 +61,23 @@ export class NotificationDispatcher {
     }
     let sent = 0
     let failed = 0
-    const notified = new Set<string>()
+    const notified = new Map<string, string | null>()
     for (const plan of resolved.plans) {
+      if (plan.repeatIntervalSeconds !== null
+        && plan.repeatIntervalSeconds !== undefined
+        && !await this.alarms.dueForRepeat(
+          plan.eventId,
+          plan.repeatIntervalSeconds,
+          event.tenantId ?? null,
+        )) {
+        continue
+      }
       const id = await this.store.insertDelivery(plan, event.tenantId ?? null)
+      if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, event.tenantId ?? null)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
-        notified.add(plan.eventId)
+        notified.set(plan.eventId, event.tenantId ?? null)
         sent += 1
       } else {
         await this.store.markDeliveryFailed(id, result.error ?? '发送失败')
@@ -85,13 +105,14 @@ export class NotificationDispatcher {
   ): Promise<DispatchSummary> {
     let sent = 0
     let failed = 0
-    const notified = new Set<string>()
+    const notified = new Map<string, string | null>()
     for (const plan of plans) {
       const id = await this.store.insertDelivery(plan, tenantId)
+      if (!validDeliveryId(id)) continue
       const result = await this.safeSend(plan, tenantId)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
-        notified.add(plan.eventId)
+        notified.set(plan.eventId, tenantId)
         sent += 1
       } else {
         await this.store.markDeliveryFailed(id, result.error ?? '发送失败')
@@ -106,7 +127,7 @@ export class NotificationDispatcher {
     const pending = await this.store.pendingPlans(tenantId, limit)
     let retried = 0
     let abandoned = 0
-    const notified = new Set<string>()
+    const notified = new Map<string, string | null>()
     for (const { id, tenantId, plan, attempts } of pending) {
       if (attempts >= MAX_ATTEMPTS) {
         await this.store.markDeliveryFailed(id, `重试超过 ${MAX_ATTEMPTS} 次，已放弃`)
@@ -116,19 +137,73 @@ export class NotificationDispatcher {
       const result = await this.safeSend(plan, tenantId)
       if (result.ok) {
         await this.store.markDeliverySent(id, result.externalId ?? '')
-        notified.add(plan.eventId)
+        notified.set(plan.eventId, tenantId)
       } else {
         await this.store.markDeliveryRetrying(id, result.error ?? '重试发送失败')
-        retried += 1
       }
+      // 冻结 JVM `RetrySummary.retried` 统计所有未超过上限的尝试，不论成功失败；
+      // 成功只影响回执状态与告警 last_notified_at，不能从重试计数里消失。
+      retried += 1
     }
     await this.markNotified(notified)
     return { retried, abandoned }
   }
 
+  /**
+   * 扫描一个租户的 ACTIVE 告警，只发送策略明确配置了 repeatIntervalSeconds 且已到期的计划。
+   *
+   * 候选事件从告警行重建，用于通知模板的字段在创建时已落入告警表；没有重复间隔的策略
+   * 会在过滤阶段排除，避免周期任务把首次告警重新发送一遍。
+   */
+  async dispatchDueRepeats(
+    tenantId: string | null,
+    limit = 100,
+    onError?: (error: unknown, eventId: string) => void,
+  ): Promise<RepeatDispatchSummary> {
+    const cursorKey = tenantId ?? ''
+    const events = await this.alarms.repeatNotificationEvents(
+      tenantId,
+      limit,
+      this.repeatCursors.get(cursorKey) ?? null,
+    )
+    if (events.length === 0) this.repeatCursors.delete(cursorKey)
+    else this.repeatCursors.set(cursorKey, events[events.length - 1]!.eventId)
+    let planned = 0
+    let sent = 0
+    let failed = 0
+    for (const event of events) {
+      try {
+        const resolved = await this.resolveService.resolve(event)
+        if (resolved.suppressed) continue
+        const duePlans: DeliveryPlan[] = []
+        for (const plan of resolved.plans) {
+          if (plan.repeatIntervalSeconds === null || plan.repeatIntervalSeconds === undefined) continue
+          if (!await this.alarms.dueForRepeat(
+            event.eventId,
+            plan.repeatIntervalSeconds,
+            tenantId,
+          )) continue
+          duePlans.push(plan)
+        }
+        if (duePlans.length === 0) continue
+        const summary = await this.dispatchPlans(duePlans, tenantId)
+        planned += summary.planned
+        sent += summary.sent
+        failed += summary.failed
+      } catch (error) {
+        // 单条候选失败不能阻断同一租户后续 ACTIVE 告警的重复提醒。
+        failed += 1
+        onError?.(error, event.eventId)
+      }
+    }
+    return { scanned: events.length, planned, sent, failed }
+  }
+
   /** 派发成功后回写告警 `last_notified_at`，按 eventId 去重（同一告警多渠道只写一次）。 */
-  private async markNotified(eventIds: ReadonlySet<string>): Promise<void> {
-    for (const eventId of eventIds) await this.alarms.markNotified(eventId)
+  private async markNotified(eventTenants: ReadonlyMap<string, string | null>): Promise<void> {
+    for (const [eventId, tenantId] of eventTenants) {
+      await this.alarms.markNotified(eventId, tenantId)
+    }
   }
 
   private async safeSend(plan: DeliveryPlan, tenantId: string | null): Promise<SendResult> {
@@ -142,4 +217,9 @@ export class NotificationDispatcher {
       }
     }
   }
+}
+
+/** 回执必须先得到正十进制主键；没有主键时发送会绕过持久回执，和 JVM 一样跳过。 */
+function validDeliveryId(id: string): boolean {
+  return /^[1-9]\d*$/.test(id)
 }

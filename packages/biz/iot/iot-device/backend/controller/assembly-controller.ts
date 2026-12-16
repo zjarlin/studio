@@ -18,6 +18,7 @@
  * - `GET /iot/{kind}/assembly/effective-model` → `{ document }`（有效物模型）
  * - `GET /iot/device/assembly/description` → 原始 `application/td+json`（设备 TD）
  * - `GET /iot/{kind}/assembly/connections` → 租户级现场连接下拉清单
+ * - `GET /iot/{kind}/assembly/event-types` → OPC UA EventType 子树浏览
  * - `POST /iot/{kind}/assembly/read` → 按 component 选点的试读清单（无设备会话时回最近采样）
  * - `POST /iot/device/assembly/{write,invoke}` → 设备操作（幂等领单 + 操作记录）
  * - `GET /iot/{kind}/assembly/{latest,status,history,history-page,statistics,statistics/buckets,events,operations}` → 运行时数据
@@ -38,6 +39,7 @@ import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt, parseJsonWithNumberSources, type NumberSources } from '@zjarlin/json-kit/shared'
 import { EVENT_CONDITION_OPERATORS } from '../../shared/event-binding.ts'
+import { parseJsonPreservingNumbers, stringifyJsonPreservingNumbers } from '../../shared/json-fidelity.ts'
 import { rawJsonNumber } from '../../shared/json-token.ts'
 import type {
   ActionBinding,
@@ -77,6 +79,7 @@ import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { AssemblyWriteService } from '../service/assembly-write-service.ts'
 import { OperationExecutionService } from '../service/operation-execution-service.ts'
 import { ThingDescriptionService } from '../service/thing-description-service.ts'
+import { EventTypeBrowseService } from '../service/event-type-browse-service.ts'
 
 const DEVICE_ROUTE_KEY = '/iot/device'
 const PRODUCT_ROUTE_KEY = '/iot/product'
@@ -137,6 +140,7 @@ const ASSEMBLY_SUMMARIES = {
   REMOVE_MODEL: (name: string) => `删除${name}物模型`,
   CAPABILITIES: (name: string) => `查询${name}可用协议驱动`,
   CONNECTIONS: () => '查询现场连接清单',
+  EVENT_TYPES: (name: string) => `浏览${name} OPC UA 事件类型`,
   EFFECTIVE_MODEL: (name: string) => `查询${name}有效物模型`,
   DESCRIPTION: () => '导出设备 Thing Description 文档',
   READ_PROPERTY: (name: string) => `读取${name}单个属性值`,
@@ -198,6 +202,7 @@ export class AssemblyRoutes {
     @inject(OperationExecutionService) private readonly operations: OperationExecutionService,
     @inject(ThingDescriptionService) private readonly descriptions: ThingDescriptionService,
     @inject(DriverHostPort) private readonly driverHost: DriverHostPort,
+    @inject(EventTypeBrowseService) private readonly eventTypes: EventTypeBrowseService,
   ) {
     this.deviceHttpPlugin = this.define('device', DEVICE_ROUTE_KEY)
     this.productHttpPlugin = this.define('product', PRODUCT_ROUTE_KEY)
@@ -277,6 +282,24 @@ export class AssemblyRoutes {
       .get('/assembly/connections', ({ context }) => {
         return this.views.availableConnections(visitTenantIdOf(context))
       }, { detail: assemblyDetailOf(kind, 'CONNECTIONS') })
+      // 事件类型树来自协议地址空间，不在本地物模型里。浏览只读，复用采集会话。
+      .get('/assembly/event-types', ({ request, context }) => {
+        const params = searchParamsOf(request)
+        const rootAddress = ktorTextOrNull(params, 'rootAddress')
+        const maxDepth = ktorIntOrNull(params, 'maxDepth')
+        const maxNodes = ktorIntOrNull(params, 'maxNodes')
+        return this.eventTypes.browse(
+          kind,
+          assemblyOwnerText(request),
+          visitTenantIdOf(context),
+          ktorTextOrNull(params, 'connectionId') ?? '',
+          {
+            ...(rootAddress === null ? {} : { rootAddress }),
+            ...(maxDepth === null ? {} : { maxDepth }),
+            ...(maxNodes === null ? {} : { maxNodes }),
+          },
+        )
+      }, { detail: assemblyDetailOf(kind, 'EVENT_TYPES') })
       // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
       // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
       // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。
@@ -336,7 +359,7 @@ export class AssemblyRoutes {
         // Thing 单值写是同步语义：JVM 在同一请求事务里执行并 `complete`，
         // 调用方拿到的必须是终态。批量 `/assembly/write` 仍用 `execute()` 保持
         // 队列语义，只在这里等待 worker 下发完成。
-        const record = await this.operations.executeAndWait(
+        const record = await this.operations.executeCurrentAndWait(
           kind,
           owner,
           visitTenantIdOf(context),
@@ -344,8 +367,6 @@ export class AssemblyRoutes {
           {
             // Kotlin：`Idempotency-Key` 头缺省时现生成一个 UUID，**不**复用请求体里的值。
             requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
-            // Kotlin 用 `reader.get(owner).revision` 做乐观锁基准，而不是让客户端传。
-            expectedRevision: (await this.views.view(kind, owner, visitTenantIdOf(context))).revision,
             key,
             // Kotlin `call.receive<Any>()`：请求体整体就是这个属性的值 ——
             // 可以是 `42` / `"ON"` / `true` / `{"x":1}`，不限于对象。
@@ -369,14 +390,13 @@ export class AssemblyRoutes {
         const owner = assemblyOwnerText(request)
         // `call.receiveNullable<Any>()`：**允许空体**（无参动作），空体给 `null`。
         const value = receiveNullableJson(rawBody, request.headers.get('content-type'))
-        const record = await this.operations.executeAndWait(
+        const record = await this.operations.executeCurrentAndWait(
           kind,
           owner,
           visitTenantIdOf(context),
           'INVOKE',
           {
             requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
-            expectedRevision: (await this.views.view(kind, owner, visitTenantIdOf(context))).revision,
             key,
             value,
           },
@@ -680,7 +700,7 @@ export function eventStream(
           batch = await telemetry.events(kind, id, tenantId, cursor)
         } catch (error) {
           if (!finished) {
-            controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({
+            controller.enqueue(encoder.encode(`event: error\ndata: ${stringifyJsonPreservingNumbers({
               message: error instanceof Error ? error.message : String(error),
             })}\n\n`))
             finish()
@@ -701,7 +721,7 @@ export function eventStream(
           // 于是不匹配的事件被跳过但不会被重放。
           cursor = event.id
           if (event.key !== key) continue
-          payload += `id: ${event.id}\ndata: ${JSON.stringify(event.data)}\n\n`
+          payload += `id: ${event.id}\ndata: ${stringifyJsonPreservingNumbers(event.data)}\n\n`
         }
         if (payload.length > 0) controller.enqueue(encoder.encode(payload))
       }
@@ -749,16 +769,27 @@ export function actionOutputOf(result: unknown): unknown {
  * 而 `PUT /thing/properties/{key}` 的请求体**就是**那个属性的值本身。
  * Content-Type 判据与平台层保持一致（只认 `application/json`，忽略 `;charset=`）。
  */
-function receiveAnyJson(raw: string, contentType: string | null): unknown {
+export function receiveAnyJson(raw: string, contentType: string | null): unknown {
   const mediaType = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
   if (mediaType !== 'application/json' || raw.trim().length === 0) {
     throw platformError('validation', '请求体缺失、格式错误或 Content-Type 不受支持')
   }
   try {
-    return JSON.parse(raw)
+    return parseJsonPreservingNumbers(raw)
   } catch {
     throw platformError('validation', '请求体缺失、格式错误或 Content-Type 不受支持')
   }
+}
+
+/** 把请求体旁表里的越界整数原文重新挂到新的 JSON 值位。 */
+function preserveUnsafeInteger(
+  parent: Readonly<Record<string, unknown>>,
+  field: string,
+  value: unknown,
+): unknown {
+  if (typeof value !== 'number') return value
+  const exact = exactIntegerTextAt(parent, field)
+  return exact === undefined ? value : rawJsonNumber(exact) ?? value
 }
 
 /**
@@ -769,7 +800,7 @@ function receiveAnyJson(raw: string, contentType: string | null): unknown {
  * 走平台信封会被 `if (!body)` 之类的判断当成空响应。
  */
 export function jsonResponse(value: unknown): Response {
-  const text = JSON.stringify(value ?? null)
+  const text = stringifyJsonPreservingNumbers(value ?? null)
   const headers = new Headers({ 'content-type': 'application/json' })
   // `content-length` 必须由生产者写：适配器的 HEAD 分支会把正文换成 `null`，
   // 那之后运行时量不到长度、直接发 `0`（实测 `Bun.serve`）。修前
@@ -794,12 +825,12 @@ export function jsonResponse(value: unknown): Response {
  * 「空串不是参数错误」这条容易写成必填校验：修前这里拒 `""`，于是 JVM 上回
  * 200 + `state: REJECTED`（一条操作记录）的请求在 TS 上变成 400。
  */
-function operationInputOf(body: Readonly<Record<string, unknown>>): AssemblyOperationInput {
+export function operationInputOf(body: Readonly<Record<string, unknown>>): AssemblyOperationInput {
   return {
     requestKey: requiredBodyText(body, 'requestKey'),
     expectedRevision: requiredBodyText(body, 'expectedRevision'),
     key: requiredBodyText(body, 'key'),
-    value: body.value,
+    value: preserveUnsafeInteger(body, 'value', body.value),
   }
 }
 
@@ -855,7 +886,7 @@ function privateModelOf(body: Readonly<Record<string, unknown>>): string | null 
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     return Object.keys(value as Record<string, unknown>).length === 0
       ? null
-      : JSON.stringify(value)
+      : stringifyJsonPreservingNumbers(value)
   }
   return null
 }
@@ -904,7 +935,7 @@ export function connectionOf(raw: unknown, origin: OriginalSlots): ConnectionCon
  * `checkNotNullParameter`，但实测缺键是 200：有默认值时 Jackson 走的是另一个
  * 构造器，那条检查只证明「传进去的值不能是 null」。
  */
-function propertyOf(raw: unknown, origin: OriginalSlots): PropertyConfiguration {
+export function propertyOf(raw: unknown, origin: OriginalSlots): PropertyConfiguration {
   const value = bodyElement(raw)
   return {
     ...optionalTextField(value, 'id'),
@@ -1063,7 +1094,7 @@ function actionStepKindOf(step: Readonly<Record<string, unknown>>, origin: Origi
 }
 
 /** `ActionBinding`：只有 `key` 非空，其余全是默认值。 */
-function actionOf(raw: unknown, origin: OriginalSlots): ActionBinding {
+export function actionOf(raw: unknown, origin: OriginalSlots): ActionBinding {
   const value = bodyElement(raw)
   return {
     ...optionalTextField(value, 'connectionId'),
@@ -1078,7 +1109,7 @@ function actionOf(raw: unknown, origin: OriginalSlots): ActionBinding {
         ...optionalTextField(item, 'inputKey'),
         kind: actionStepKindOf(item, origin),
         // `value: Any?`（Kotlin 侧可空）：缺键与 `null` 都是 `null`，不做类型收窄。
-        value: item.value,
+        value: preserveUnsafeInteger(item, 'value', item.value),
         timeoutMillis: bodyInteger(item, 'timeoutMillis', 0),
         delayMillis: bodyInteger(item, 'delayMillis', 0),
       }
@@ -1105,6 +1136,9 @@ export function eventOf(raw: unknown, origin: OriginalSlots): EventBinding {
         subscription: {
           address: requiredBodyText(subscription, 'address'),
           fields: stringArrayOf(subscription, 'fields'),
+          ...(subscription.eventTypes === undefined || subscription.eventTypes === null
+            ? {}
+            : { eventTypes: stringArrayOf(subscription, 'eventTypes') }),
         },
       }),
     ...(condition === undefined ? {} : { condition }),
@@ -1168,14 +1202,11 @@ function conditionOf(raw: Readonly<Record<string, unknown>> | null, origin: Orig
   // 这里用 `JSON.rawJSON` 标记承载原文：它序列化时写出数字字面量（不是字符串），
   // 因而接口上的 `value: Any` 类型不变；读回 JSON 列时同一标记会被保真解析重建，
   // 运行期比较则由 `condition-events.ts` 的 `jsonTokenText()` 取出原文。
-  const exact = exactIntegerTextAt(raw, 'value')
-  if (exact !== undefined && typeof raw.value === 'number') {
-    const tagged = rawJsonNumber(exact)
-    // 目标运行时（Bun / Node）都有 `rawJSON`；缺少时保留原值，与修复前同行为，
-    // 不会把接口值悄悄换成字符串。
-    if (tagged !== null) return { propertyKey, operator, value: tagged }
+  return {
+    propertyKey,
+    operator,
+    value: preserveUnsafeInteger(raw, 'value', raw.value),
   }
-  return { propertyKey, operator, value: raw.value }
 }
 
 /** `List<String>`：缺键 → `[]`；元素按 `String` 收（数字/布尔转文本，容器 400）。 */
@@ -1188,7 +1219,9 @@ function optionalMapOf(
   body: Readonly<Record<string, unknown>>,
   field: string,
 ): Record<string, unknown> {
-  return { ...(optionalBodyObject(body, field) ?? {}) }
+  // 保留原对象身份：请求体解析把 19 位整数的原文记在父容器旁的 WeakMap 里，
+  // 浅拷贝会换掉父容器，随后落库就只剩被 number 舍入的值。
+  return (optionalBodyObject(body, field) ?? {}) as Record<string, unknown>
 }
 
 /** `Double?`：缺键与 `null` 都回 `null`；其余走 `bodyDouble` 的判据。 */

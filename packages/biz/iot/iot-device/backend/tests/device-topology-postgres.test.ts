@@ -189,19 +189,22 @@ describe.skipIf(url === undefined)('供电拓扑（真 PostgreSQL）', () => {
     expect(lowVoltage.children[0]!.categories.map((category) => category.id)).toEqual(['9101'])
   })
 
-  test('POST：新行 `tenant_id` 为 NULL，返回树看不到它（基线行为）', async () => {
+  test('POST：新行写入访问租户，同一请求的返回树能看到它', async () => {
     const fixture = await openDatabase()
     const response = await fixture.topology.saveTopologyNode(
       { rulePlanId: PLAN, name: 'PG 探针变电站', nodeType: 'substation', pid: '0' },
       TENANT,
     )
-    expect(response.map((node) => node.deviceId)).toEqual([SUBSTATION])
+    expect(response.map((node) => node.deviceId)).toContain(SUBSTATION)
+    expect(response).toHaveLength(2)
     const created = await fixture.db.connection().query(
       `SELECT id, tenant_id FROM iot_device WHERE name = 'PG 探针变电站'`,
     )
     expect(created.rows).toHaveLength(1)
     const row = created.rows[0] as Record<string, unknown>
-    expect(row.tenant_id).toBeNull()
+    // PG 的 BIGINT 由驱动读回十进制文本；比较前统一转文本，避免把 19 位租户号
+    // 交给 Number。新节点与请求共用租户，因此同一事务里的返回树按租户命中它。
+    expect(String(row.tenant_id)).toBe(TENANT)
     expect(String(row.id).startsWith('9')).toBe(true)
   })
 

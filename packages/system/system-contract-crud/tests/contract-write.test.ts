@@ -51,7 +51,7 @@ import {
   POSTGRES_CONNECTION,
   type ContractDatabase,
 } from './support/postgres.ts'
-import { adminContext, harnessOf, otherTenantContext, specOf, type Harness } from './support/harness.ts'
+import { ADMIN_TENANT_ID, adminContext, harnessOf, otherTenantContext, specOf, type Harness } from './support/harness.ts'
 
 /** JVM 快照里那一行的时间字面量（`createTime` 提交什么都不算，这里只为「提交了它」）。 */
 const T = '2026-01-02 03:04:05'
@@ -158,6 +158,57 @@ describe('create：响应是 modifiedEntity，六个字段由服务端决定', (
     // 后者是翻页顺序的前提。
     expect(String(generated.id)).toMatch(/^\d+$/)
     expect(Number(generated.id)).toBeGreaterThan(Number(withId.id) / 1e6)
+  }, 60_000)
+
+  test('`iotAlertConfig` 的 NOT NULL 显式 null 折成未提交，可空 null 照常写入', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      name: 'zznull-status-create',
+      level: 1,
+      receiveTypes: [1],
+      status: null,
+      description: null,
+    })
+    const createdId = String(created.id)
+    const createdStored = await storedRow(spec, createdId, ['status', 'description'])
+    expect(Number(createdStored?.status)).toBe(1)
+    expect(createdStored?.description).toBeNull()
+
+    expect(await harness.write.insertRows(adminContext(), spec, [{
+      name: 'zznull-status-import',
+      level: 1,
+      receiveTypes: [1],
+      status: null,
+      description: null,
+    }], false)).toBe(1)
+    const imported = await database.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', 'status', 'description'])
+      .where({ name: 'zznull-status-import' })
+    expect(imported).toHaveLength(1)
+    expect(Number(imported[0]?.status)).toBe(1)
+    expect(imported[0]?.description).toBeNull()
+  }, 60_000)
+
+  test('object 列拒绝数组，合法对象仍按 JSON 原文写入', async () => {
+    const spec = specOfCode('mailLog')
+    await expect(harness.write.create(adminContext(), spec, {
+      title: 'zzobj-array-create',
+      params: [],
+    })).rejects.toThrow('请求体格式错误')
+    const bad = await harness.read.listByCondition(spec, { title: 'zzobj-array-create' }, '2002')
+    expect(bad).toEqual([])
+
+    const created = await harness.write.create(adminContext(), spec, {
+      title: 'zzobj-valid',
+      params: { answer: 42 },
+    })
+    const id = String(created.id)
+    await expect(harness.write.update(adminContext(), spec, {
+      id,
+      params: [],
+    })).rejects.toThrow('请求体格式错误')
+    const stored = await storedRow(spec, id, ['params'])
+    expect(JSON.parse(String(stored?.params))).toEqual({ answer: 42 })
   }, 60_000)
 
   test('`iotProtocol` 的库默认值 `builtin` 出现在响应里（create 才有）', async () => {
@@ -377,6 +428,217 @@ describe('insertRows：afterWrite 失败时整批回滚', () => {
       const page = await read.page(spec, 1, -1, { alarmContent: [alarmContent] }, '2002')
       expect(page.list, `${alarmContent} 不应在事务回滚后残留`).toEqual([])
     }
+  }, 60_000)
+})
+
+/**
+ * 单条写与删除的后置钩子也必须与对应事务同生共死。
+ *
+ * 冻结版 Kotlin 的 `PersistentCrudOperations` 把这些钩子放在 `transaction { … }`
+ * 内。若提交后才执行，钩子抛错时调用方收到失败响应，但主行、关联边或逻辑删除
+ * 已经落库，重试便会制造重复数据或重复副作用。
+ */
+describe('单条写 / 删：后置钩子失败时回滚', () => {
+  class TransactionBoundaryRule extends ContractWriteRule {
+    readonly id = 'contract-write-test.transaction-boundary'
+    readonly models = ['iotFaultAlarm'] as const
+    failAfterWriteFor: string | null = null
+    failAfterDelete = false
+    beforeDeleteIds: string[] = []
+    afterDeleteIds: string[] = []
+
+    override async afterWrite(_phase: ContractWritePhase, values: ContractWriteValues): Promise<void> {
+      const content = String(values.get('alarmContent') ?? '')
+      if (content === this.failAfterWriteFor) {
+        throw new Error('afterWrite 单条失败')
+      }
+    }
+
+    override async beforeDelete(ids: readonly string[]): Promise<void> {
+      this.beforeDeleteIds = [...ids]
+    }
+
+    override async afterDelete(ids: readonly string[]): Promise<void> {
+      this.afterDeleteIds = [...ids]
+      if (this.failAfterDelete) {
+        throw new Error('afterDelete 失败')
+      }
+    }
+  }
+
+  function boundaryWrite(rule: TransactionBoundaryRule): ContractWriteService {
+    return ContractWriteService.of(database.db, harness.catalog, [rule])
+  }
+
+  test('`create` 的 afterWrite 抛错后主行不存在', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const rule = new TransactionBoundaryRule()
+    rule.failAfterWriteFor = 'zz-create-rollback'
+    const write = boundaryWrite(rule)
+
+    await expect(write.create(adminContext(), spec, { alarmContent: 'zz-create-rollback' }))
+      .rejects.toThrow('afterWrite 单条失败')
+    const page = await read.page(spec, 1, -1, { alarmContent: ['zz-create-rollback'] }, '2002')
+    expect(page.list).toEqual([])
+  }, 60_000)
+
+  test('`upsert` 新建分支的 afterWrite 抛错后主行不存在', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const rule = new TransactionBoundaryRule()
+    rule.failAfterWriteFor = 'zz-upsert-new-rollback'
+    const write = boundaryWrite(rule)
+
+    await expect(write.upsert(adminContext(), spec, { alarmContent: 'zz-upsert-new-rollback' }))
+      .rejects.toThrow('afterWrite 单条失败')
+    const page = await read.page(spec, 1, -1, { alarmContent: ['zz-upsert-new-rollback'] }, '2002')
+    expect(page.list).toEqual([])
+  }, 60_000)
+
+  test('`upsert` 已有行分支的 afterWrite 抛错后内容保持原值', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-upsert-old' })
+    const id = String(created.id)
+    const rule = new TransactionBoundaryRule()
+    rule.failAfterWriteFor = 'zz-upsert-existing-rollback'
+    const write = boundaryWrite(rule)
+
+    await expect(write.upsert(adminContext(), spec, {
+      id, alarmContent: 'zz-upsert-existing-rollback',
+    })).rejects.toThrow('afterWrite 单条失败')
+    const stored = await storedRow(spec, id, ['alarmContent'])
+    expect(stored?.alarmContent).toBe('zz-upsert-old')
+  }, 60_000)
+
+  test('`update` 的 afterWrite 抛错后内容保持原值', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-update-old' })
+    const id = String(created.id)
+    const rule = new TransactionBoundaryRule()
+    rule.failAfterWriteFor = 'zz-update-rollback'
+    const write = boundaryWrite(rule)
+
+    await expect(write.update(adminContext(), spec, {
+      id, alarmContent: 'zz-update-rollback',
+    })).rejects.toThrow('afterWrite 单条失败')
+    const stored = await storedRow(spec, id, ['alarmContent'])
+    expect(stored?.alarmContent).toBe('zz-update-old')
+  }, 60_000)
+
+  test('`delete` 的 afterDelete 抛错后逻辑删除回滚', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, { alarmContent: 'zz-delete-rollback' })
+    const id = String(created.id)
+    const rule = new TransactionBoundaryRule()
+    rule.failAfterDelete = true
+    const write = boundaryWrite(rule)
+
+    await expect(write.remove(adminContext(), spec, id)).rejects.toThrow('afterDelete 失败')
+    const stored = await storedRow(spec, id, ['deleted'])
+    expect(Number(stored?.deleted)).toBe(0)
+  }, 60_000)
+})
+
+// ============================================================ 响应依赖的事务边界
+
+/**
+ * 写侧响应里的 `_dictText` 必须先于 COMMIT 取好。
+ *
+ * `mailTemplate.status` 是当前唯一带写侧字典翻译的模型。这里在 `DictData`
+ * 查询上注入故障：三组用例都要求主表写入与字典读取同生共死。若字典查询退回
+ * 提交后的池上连接，调用方会同时收到“失败”和一行已经落库的数据。
+ */
+describe('响应字典读取失败时与写事务一起回滚', () => {
+  class DictDataOutageDb {
+    private armed = false
+
+    arm(): void { this.armed = true }
+    disarm(): void { this.armed = false }
+
+    wrap(db: Db): Db {
+      return new Proxy(db, {
+        get: (target, property) => {
+          if ((property === 'queries' || property === 'queriesIn') && this.armed) {
+            return (first: unknown, second: string | readonly string[], third?: readonly string[]) => {
+              const session = first as never
+              const modelName = property === 'queriesIn'
+                ? String(second)
+                : String(first)
+              const properties = (property === 'queriesIn' ? third : second as readonly string[]) ?? []
+              if (modelName === 'DictData') throw new Error('injected DictData outage')
+              return property === 'queriesIn'
+                ? target.queriesIn(session, modelName, properties)
+                : target.queries(modelName, properties)
+            }
+          }
+          const value = Reflect.get(target, property, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    }
+  }
+
+  const outage = new DictDataOutageDb()
+
+  function mailTemplateBody(code: string): Readonly<Record<string, unknown>> {
+    return { code, name: 'post-commit', nickname: 'post-commit', title: 'post-commit', content: 'body', status: 1 }
+  }
+
+  test('`create`：字典读取失败时主行不存在', async () => {
+    const spec = specOfCode('mailTemplate')
+    const write = ContractWriteService.of(outage.wrap(database.db), harness.catalog)
+    const id = '1830000999999999901'
+    outage.arm()
+    try {
+      await expect(write.create(adminContext(), spec, { id, ...mailTemplateBody('ZZCREATE-DICT-ROLLBACK') }))
+        .rejects.toThrow('injected DictData outage')
+    } finally {
+      outage.disarm()
+    }
+    expect(await storedRow(spec, id, ['code'])).toBeUndefined()
+  }, 60_000)
+
+  test('`upsert` 新建分支：字典读取失败时主行不存在', async () => {
+    const spec = specOfCode('mailTemplate')
+    const write = ContractWriteService.of(outage.wrap(database.db), harness.catalog)
+    let id: string | undefined
+    outage.arm()
+    try {
+      await expect((async () => {
+        const row = await write.upsert(adminContext(), spec, mailTemplateBody('ZZUPSERT-NEW-DICT-ROLLBACK'))
+        id = String(row.id)
+      })()).rejects.toThrow('injected DictData outage')
+    } finally {
+      outage.disarm()
+    }
+    const rows = await database.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id', 'code'])
+      .where({ code: 'ZZUPSERT-NEW-DICT-ROLLBACK' })
+    expect(rows).toEqual([])
+    expect(id).toBeUndefined()
+  }, 60_000)
+
+  test('`upsert` 已有行：字典读取失败时内容保持原值', async () => {
+    const spec = specOfCode('mailTemplate')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...mailTemplateBody('ZZUPSERT-EXISTING-OLD'), status: 0,
+    })
+    const id = String(created.id)
+    const write = ContractWriteService.of(outage.wrap(database.db), harness.catalog)
+
+    outage.arm()
+    try {
+      await expect(write.upsert(adminContext(), spec, {
+        id,
+        ...mailTemplateBody('ZZUPSERT-EXISTING-NEW'),
+        status: 1,
+      })).rejects.toThrow('injected DictData outage')
+    } finally {
+      outage.disarm()
+    }
+
+    const stored = await storedRow(spec, id, ['code', 'status'])
+    expect(stored?.code).toBe('ZZUPSERT-EXISTING-OLD')
+    expect(Number(stored?.status)).toBe(0)
   }, 60_000)
 })
 
@@ -680,6 +942,24 @@ describe('`alertConfig` 中间表边：diff 语义与受影响行数', () => {
   const SCENE_A = '9100000000000000001'
   const SCENE_B = '9100000000000000002'
   const RECIPIENT = '9100000000000000003'
+  const MISSING_SCENE = '9100000000000000004'
+
+  beforeAll(async () => {
+    await database.db.connection().query(
+      `INSERT INTO iot_scene_rule(
+         id, create_time, tenant_id, deleted, status, name, triggers, actions
+       ) VALUES
+         ($1, now(), $4, 0, 1, $2, '[]', '[]'),
+         ($3, now(), $4, 0, 1, $5, '[]', '[]')`,
+      [SCENE_A, `scene-${SCENE_A}`, SCENE_B, ADMIN_TENANT_ID, `scene-${SCENE_B}`],
+    )
+    await database.db.connection().query(
+      `INSERT INTO iot_push_recipient(
+         id, create_time, tenant_id, deleted, status, name, email, mobile
+       ) VALUES ($1, now(), $2, 0, 1, $3, $4, $5)`,
+      [RECIPIENT, ADMIN_TENANT_ID, `recipient-${RECIPIENT}`, 'recipient@example.test', RECIPIENT],
+    )
+  }, 60_000)
 
   /** 中间表里属于某个 config 的外键集合。 */
   async function edgeIdsOf(table: string, column: string, configId: string): Promise<string[]> {
@@ -689,6 +969,61 @@ describe('`alertConfig` 中间表边：diff 语义与受影响行数', () => {
     )
     return rows.rows.map((row) => String(row.id)).sort()
   }
+
+  test('目标不存在：真 PG 返回 400，主行与边都不落库', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const name = 'zzedge-missing-target'
+    await expect(harness.write.create(adminContext(), spec, {
+      ...REQUIRED,
+      name,
+      sceneRuleIds: [MISSING_SCENE],
+    })).rejects.toThrow('关联的场景规则不存在或不可用')
+
+    const rows = await database.db
+      .selects<Record<string, unknown>>(modelNameOf(spec), ['id'])
+      .where({ name })
+    expect(rows).toEqual([])
+  }, 60_000)
+
+  test('create 响应回显已提交的关联对象 id 与 id 视图，不用空数组误导客户端', async () => {
+    const spec = specOfCode('iotAlertConfig')
+    const created = await harness.write.create(adminContext(), spec, {
+      ...REQUIRED,
+      name: 'zzedge-response',
+      sceneRules: [{ id: SCENE_A }],
+      pushRecipients: [{ id: RECIPIENT }],
+    })
+    expect(created.sceneRules).toEqual([SCENE_A])
+    expect(created.sceneRuleIds).toEqual([SCENE_A])
+    expect(created.pushRecipients).toEqual([RECIPIENT])
+    expect(created.pushRecipientIds).toEqual([RECIPIENT])
+    // 写侧 `sceneRuleIds` 有真实 jsonb 列，仍按普通标量排序；读侧白名单的最终键序
+    // 不适用于 modifiedEntity。本用例只钉住两组引用与实际中间表边一致。
+    const id = String(created.id)
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_A])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+
+    const upsertNew = await harness.write.upsert(adminContext(), spec, {
+      ...REQUIRED,
+      name: 'zzedge-response-upsert-new',
+      sceneRules: [{ id: SCENE_B }],
+      pushRecipients: [{ id: RECIPIENT }],
+    })
+    expect(upsertNew.sceneRules).toEqual([SCENE_B])
+    expect(upsertNew.sceneRuleIds).toEqual([SCENE_B])
+    expect(upsertNew.pushRecipients).toEqual([RECIPIENT])
+    expect(upsertNew.pushRecipientIds).toEqual([RECIPIENT])
+
+    const upsertExisting = await harness.write.upsert(adminContext(), spec, {
+      ...REQUIRED,
+      id,
+      sceneRules: [{ id: SCENE_B }],
+    })
+    expect(upsertExisting.sceneRules).toEqual([SCENE_B])
+    expect(upsertExisting.sceneRuleIds).toEqual([SCENE_B])
+    expect(await edgeIdsOf('iot_alert_config_scene_rule', 'scene_rule_id', id)).toEqual([SCENE_B])
+    expect(await edgeIdsOf('iot_alert_config_push_recipient', 'push_recipient_id', id)).toEqual([RECIPIENT])
+  }, 60_000)
 
   test('同集合重放：受影响行数只算主行，边一条不增不减', async () => {
     const spec = specOfCode('iotAlertConfig')
@@ -773,6 +1108,85 @@ describe('跨租户写：统一 403（有意偏离 JVM 的参差行为）', () =
     // JVM 在 alertConfig / faultAlarm 这一族上是「200 + 把 tenant_id 改成访问租户」
     // —— 那是一条越权写。本包统一 403，于是这一列必须还是 2002。
     expect(String((await storedRow(spec, id, ['tenantId']))?.tenantId)).toBe('2002')
+  }, 60_000)
+
+  test('processorId 不能写入其他租户用户，且所有写入口都被拦住', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const ownProcessor = '9223372036854775806'
+    const foreignProcessor = '9223372036854775807'
+    const sql = database.db.connection()
+    for (const [id, tenantId, username] of [
+      [ownProcessor, '2002', 'zz-processor-own'],
+      [foreignProcessor, '3000', 'zz-processor-foreign'],
+    ] as const) {
+      await sql.query(
+        `INSERT INTO system_users(id, create_time, update_time, tenant_id, status, user_type, username, nickname)
+         VALUES ($1, now(), now(), $2, 0, 1, $3, $3)
+         ON CONFLICT (id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id`,
+        [id, tenantId, username],
+      )
+    }
+
+    const foreignMarkers = [
+      'zzprocessor-create-foreign',
+      'zzprocessor-upsert-foreign',
+      'zzprocessor-import-foreign',
+    ]
+    await expect(harness.write.create(adminContext(), spec, {
+      alarmContent: foreignMarkers[0], processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(harness.write.upsert(adminContext(), spec, {
+      alarmContent: foreignMarkers[1], processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(harness.write.insertRows(adminContext(), spec, [{
+      alarmContent: foreignMarkers[2], processorId: foreignProcessor,
+    }], false)).rejects.toThrow('关联的负责人不存在或不可用')
+    for (const marker of foreignMarkers) {
+      expect(await read.listByCondition(spec, { alarmContent: marker }, '2002')).toEqual([])
+    }
+
+    const created = await harness.write.create(adminContext(), spec, {
+      alarmContent: 'zzprocessor-own', processorId: ownProcessor,
+    })
+    const id = String(created.id)
+    expect(created.processorId).toBe(ownProcessor)
+
+    await expect(harness.write.update(adminContext(), spec, {
+      id, processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+    await expect(harness.write.upsert(adminContext(), spec, {
+      id, processorId: foreignProcessor,
+    })).rejects.toThrow('关联的负责人不存在或不可用')
+
+    const stored = await storedRow(spec, id, ['processorId'])
+    expect(String(stored?.processorId)).toBe(ownProcessor)
+  }, 60_000)
+
+  test('租户号前导零在读、写、关联路径上按同一 bigint 身份处理', async () => {
+    const spec = specOfCode('iotFaultAlarm')
+    const created = await harness.write.create(adminContext(), spec, {
+      alarmContent: 'zzleading-tenant',
+    })
+    const id = String(created.id)
+
+    expect(await read.findOne(spec, id, '02002')).toMatchObject({
+      id,
+      tenantId: '2002',
+      alarmContent: 'zzleading-tenant',
+    })
+    const page = await read.page(spec, 1, -1, {}, '02002')
+    expect(page.list.some((row) => String(row.id) === id)).toBe(true)
+    expect((await read.listByCondition(spec, { alarmContent: 'zzleading-tenant' }, '02002'))
+      .map((row) => row.id)).toEqual([id])
+
+    expect(await harness.write.update(adminContext('02002'), spec, {
+      id,
+      alarmContent: 'zzleading-updated',
+    })).toBe(1)
+    expect(await harness.write.upsert(adminContext('0002002'), spec, {
+      id,
+      alarmContent: 'zzleading-upserted',
+    })).toMatchObject({ alarmContent: 'zzleading-upserted', tenantId: '2002' })
   }, 60_000)
 
   test('`delete` 别人的行 → `false`（JVM 两侧一致：回 false，不动库）', async () => {
@@ -1038,6 +1452,41 @@ describe('绑定表的写侧：jsonb 配置列与 `capabilityKey` 缺席', () =>
     expect(JSON.parse(String(stored?.configuration)))
       .toEqual({ transport: 'TCP', endpoint: 'tcp://1.2.3.4:1' })
     expect(Number(stored?.status)).toBe(0)
+  }, 60_000)
+
+  test('已有行 UPSERT 的业务规则看到库内未提交列，响应仍只含本次补丁', async () => {
+    const spec = specOfCode('iotDriverBinding')
+    const created = await harness.write.create(adminContext(), spec, {
+      ownerNodeId: '9306',
+      status: 1,
+      capabilityKey: 'MODBUS_TCP',
+      capabilityVersion: '1.0.0',
+      configuration: { transport: 'TCP', endpoint: 'tcp://127.0.0.1:502' },
+    })
+    const id = String(created.id)
+    const seen: Array<{ readonly phase: string; readonly values: ContractWriteValues }> = []
+    class MergeProbeRule extends ContractWriteRule {
+      readonly id = 'contract-write-test.merge-probe'
+      readonly models = ['iotDriverBinding'] as const
+
+      override beforeWrite(phase: ContractWritePhase, values: ContractWriteValues): void {
+        seen.push({ phase, values })
+      }
+    }
+    const write = ContractWriteService.of(database.db, harness.catalog, [new MergeProbeRule()])
+    const response = await write.upsert(adminContext(), spec, {
+      id,
+      ownerNodeId: '9306',
+      configuration: { transport: 'MQTT' },
+    })
+
+    const upsertView = seen.find((item) => item.phase === 'upsert')?.values
+    expect(upsertView?.get('capabilityKey')).toBe('MODBUS_TCP')
+    expect(upsertView?.get('capabilityVersion')).toBe('1.0.0')
+    expect(upsertView?.get('status')).toBe(1)
+    expect(upsertView?.get('configuration')).toBeTruthy()
+    expect(response).not.toHaveProperty('capabilityKey')
+    expect(response).not.toHaveProperty('capabilityVersion')
   }, 60_000)
 
   test('两张表的 `deleted` / 幂等 / 已删行不可写与其余模型同一份实现', async () => {

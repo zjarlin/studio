@@ -28,6 +28,8 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "catalog:runtime",
+    "@zjarlin/json-kit": "workspace:*",
+    "@zjarlin/platform-logger": "workspace:*",
     "zod": "catalog:backend"
   },
   "devDependencies": {

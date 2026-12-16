@@ -7,6 +7,7 @@ import type { WorkerOptions } from '../../shared/worker-options.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
 import { asOpcUaCertificateStore, OpcUaCredentialService } from '../service/opcua-credential-service.ts'
 import { OPERATION_EXECUTOR } from '../service/operation-execution-service.ts'
+import { EVENT_TYPE_BROWSER } from '../service/event-type-browse-service.ts'
 import { DEVICE_PREVIEW } from '../service/telemetry-query-service.ts'
 import { DEFAULT_RETENTION_DAYS, DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS } from './retention.ts'
 import { startWorker } from './worker.ts'
@@ -22,6 +23,7 @@ export async function attachWorker(ctx: Context, options: WorkerOptions = {}): P
   ctx.effect(() => () => worker.dispose())
   ctx.di.bindInstance(DEVICE_PREVIEW, worker.preview)
   ctx.di.bindInstance(OPERATION_EXECUTOR, worker.operations)
+  ctx.di.bindInstance(EVENT_TYPE_BROWSER, worker.eventTypes)
   ctx.di.bindInstance(PLC_PROBE, { probe: worker.probe })
 
   const logger = options.logger ?? console

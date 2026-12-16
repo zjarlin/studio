@@ -244,7 +244,7 @@ async function runScenario(options: ScenarioOptions) {
     verifyAccess: async () => ({ principal: { userId: 7, tenantId: null } }),
   })
   const socket = new RecordingSocket()
-  hub.add(socket, null, 7)
+  hub.add(socket, null, '7')
   hub.handleMessage(socket, JSON.stringify({
     type: 'iot.fault-alarm.subscribe',
     content: JSON.stringify({ subscribed: true }),

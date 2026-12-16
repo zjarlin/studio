@@ -9,6 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { AlarmRepository } from '../backend/service/alarm-repository.ts'
 import { fakeSqlClient } from './support/fake-db.ts'
+import { subscribeAlarmEvents } from '../backend/socket-event-bus.ts'
 
 const ALARM_ID = '2122953578135658496'
 
@@ -247,7 +248,8 @@ describe('告警生命周期三态流转', () => {
     const update = calls.find((call) => call.sql.includes('UPDATE iot_fault_alarm'))!
     expect(update.sql).toContain('alarm_status=$1')
     expect(update.sql).toContain('recover_time=')
-    expect(update.params).toEqual(['RECOVERED', ALARM_ID])
+    expect(update.sql).toContain('AND alarm_status = $3')
+    expect(update.params).toEqual(['RECOVERED', ALARM_ID, 'ACTIVE'])
 
     const event = calls.find((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))!
     expect(event.sql).toContain('from_state')
@@ -261,10 +263,28 @@ describe('告警生命周期三态流转', () => {
     const update = calls.find((call) => call.sql.includes('UPDATE iot_fault_alarm'))!
     expect(update.sql).toContain('alarm_status=$1')
     expect(update.sql).toContain('ack_at=')
-    expect(update.params).toEqual(['ACKNOWLEDGED', '1001', ALARM_ID])
+    expect(update.sql).toContain('AND alarm_status = $4')
+    expect(update.params).toEqual(['ACKNOWLEDGED', '1001', ALARM_ID, 'ACTIVE'])
 
     const event = calls.find((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))!
     expect(event.params).toEqual([ALARM_ID, 'ACK', 'ACTIVE', 'ACKNOWLEDGED', '1001', null])
+  })
+
+  test('已恢复告警不能被确认回退为 ACKNOWLEDGED', async () => {
+    const { store, calls } = fakeLifecycleDb('RECOVERED')
+    expect(await store.acknowledge(ALARM_ID, '1001')).toBe(false)
+    expect(calls.some((call) => call.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
+    expect(calls.some((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))).toBe(false)
+  })
+
+  test('ACKNOWLEDGED 可以继续恢复到 RECOVERED，轨迹从真实旧态出发', async () => {
+    const { store, calls } = fakeLifecycleDb('ACKNOWLEDGED')
+    expect(await store.recover(ALARM_ID, '1001')).toBe(true)
+
+    const read = calls.find((call) => call.sql.includes('SELECT alarm_status'))!
+    expect(read.sql).toContain('FOR UPDATE')
+    const event = calls.find((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))!
+    expect(event.params).toEqual([ALARM_ID, 'MANUAL_RECOVER', 'ACKNOWLEDGED', 'RECOVERED', '1001', null])
   })
 
   test('已是 RECOVERED 时重复恢复不再产生事件', async () => {
@@ -272,6 +292,38 @@ describe('告警生命周期三态流转', () => {
     expect(await store.recover(ALARM_ID, '1001')).toBe(false)
     expect(calls.some((call) => call.sql.includes('UPDATE iot_fault_alarm'))).toBe(false)
     expect(calls.some((call) => call.sql.includes('INSERT INTO iot_alarm_lifecycle_event'))).toBe(false)
+  })
+
+  test('确认/恢复实时事件携带当前租户，不被 Hub 当成全局广播', async () => {
+    const events: Array<{ readonly tenantId?: string | null }> = []
+    const stop = subscribeAlarmEvents((event) => events.push(event))
+    try {
+      const acknowledged = fakeLifecycleDb('ACTIVE').store
+      expect(await acknowledged.acknowledge(ALARM_ID, '1001', '2002')).toBe(true)
+      expect(events.at(-1)?.tenantId).toBe('2002')
+
+      const recovered = fakeLifecycleDb('ACKNOWLEDGED').store
+      expect(await recovered.recover(ALARM_ID, '1001', '2003')).toBe(true)
+      expect(events.at(-1)?.tenantId).toBe('2003')
+    } finally {
+      stop()
+    }
+  })
+
+  test('旧 process 入口按精确租户更新并广播租户事件', async () => {
+    const { store, calls } = fakeLifecycleDb('ACTIVE')
+    const events: Array<{ readonly tenantId?: string | null }> = []
+    const stop = subscribeAlarmEvents((event) => events.push(event))
+    try {
+      expect(await store.process('1', '处理完成', '1001', '2002')).toBe(true)
+      const update = calls.find((call) => call.sql.includes('UPDATE iot_fault_alarm'))!
+      expect(update.sql).toContain('tenant_id')
+      // 绑定按 b.add() 登记顺序编号：WHERE 的 id/租户先于 SET 的描述/操作人。
+      expect(update.params).toEqual(['1', '2002', '处理完成', '1001'])
+      expect(events.at(-1)?.tenantId).toBe('2002')
+    } finally {
+      stop()
+    }
   })
 })
 

@@ -38,12 +38,15 @@ export class DeliveryRepository {
   async insertDelivery(plan: DeliveryPlan, tenantId: string | null): Promise<string> {
     const d = this.dialect
     const b = d.bindings()
+    // 冻结 JVM 在回执写库边界截断收件人与正文；后续重试只读回执，不会再经过解析器。
+    const recipient = plan.recipient.slice(0, 1000)
+    const message = plan.message.slice(0, 2000)
     const inserted = namedResultOf<{ readonly id: unknown }>(await this.db.client().rawSql(
       d.sql(
         `INSERT INTO iot_notify_delivery(tenant_id,event_id,policy_id,channel,recipient,message,`
         + `repeat_interval_seconds,state,attempts,created_at) `
         + `VALUES (${b.add(tenantId)},${b.add(plan.eventId)},${b.add(plan.policyId)},`
-        + `${b.add(plan.channel)},${b.add(plan.recipient)},${b.add(plan.message)},`
+        + `${b.add(plan.channel)},${b.add(recipient)},${b.add(message)},`
         + `${b.add(plan.repeatIntervalSeconds ?? null)},'PENDING',0,${d.nowExpr()}) RETURNING ${d.idColumn('id', 'id')}`,
       ),
       b.bindings,
@@ -68,7 +71,7 @@ export class DeliveryRepository {
   async markDeliveryFailed(id: string, error: string): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const errorSlot = b.add(error)
+    const errorSlot = b.add(error.slice(0, 1000))
     const where = d.idEquals('id', id, b)
     const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_notify_delivery SET state='FAILED', attempts=attempts+1, `
@@ -82,7 +85,7 @@ export class DeliveryRepository {
   async markDeliveryRetrying(id: string, error: string): Promise<boolean> {
     const d = this.dialect
     const b = d.bindings()
-    const errorSlot = b.add(error)
+    const errorSlot = b.add(error.slice(0, 1000))
     const where = d.idEquals('id', id, b)
     const result = namedResultOf(await this.db.client().rawSql(
       d.sql(`UPDATE iot_notify_delivery SET attempts=attempts+1, error=${errorSlot} `
@@ -98,12 +101,12 @@ export class DeliveryRepository {
     // 重试是写路径：空访问租户只处理 `tenant_id IS NULL` 的全局回执，
     // 非空租户只处理本租户回执。不能继续按 state 全表扫描，否则一个租户
     // 点一次「重试」会把别租户的待投递消息也发出去。
-    const tenantGuard = d.exactTenantOf('tenant_id', tenantId, b)
+    const tenantGuard = d.exactTenantOf('q.tenant_id', tenantId, b)
     const { rows } = namedResultOf<Record<string, unknown>>(await this.db.client().rawSql(
-      `SELECT ${d.idColumn('id', 'id')}, ${d.idColumn('tenant_id', 'tenant_id')}, event_id, policy_id, `
-      + `channel, recipient, message, repeat_interval_seconds, attempts `
-      + `FROM iot_notify_delivery WHERE state='PENDING' AND ${tenantGuard} `
-      + `ORDER BY id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
+      `SELECT ${d.idColumn('q.id', 'id')}, ${d.idColumn('q.tenant_id', 'tenant_id')}, q.event_id, q.policy_id, `
+      + `q.channel, q.recipient, q.message, q.repeat_interval_seconds, q.attempts `
+      + `FROM iot_notify_delivery q WHERE q.state='PENDING' AND ${tenantGuard} `
+      + `ORDER BY q.id LIMIT ${b.add(Math.min(Math.max(limit, 1), 1000))}`,
       b.bindings,
     ))
     return rows.map((row) => ({

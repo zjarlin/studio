@@ -487,12 +487,12 @@ function countingDb(source: Db, counter: { pages: number; selects: number }): Db
   return new Proxy(source, {
     get(target, property, receiver) {
       const value: unknown = Reflect.get(target, property, receiver)
-      if (property !== 'pages' && property !== 'selects') {
+      if (property !== 'pages' && property !== 'pagesIn' && property !== 'selects') {
         return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value
       }
       const method = value as (...args: unknown[]) => unknown
       return (...args: unknown[]): unknown => {
-        if (property === 'pages') counter.pages += 1
+        if (property === 'pages' || property === 'pagesIn') counter.pages += 1
         else counter.selects += 1
         return method.apply(target, args)
       }
@@ -568,6 +568,91 @@ describe('分页的四条分支（顺序即语义）', () => {
     expect(beyond.total).toBe('5')
     expect(beyond.list).toEqual([])
   })
+
+  test('真分页在同一事务会话内使用 pagesIn，而不是池上的分页端口', async () => {
+    const spec = specOf(harness.catalog, 'iotDeviceData')
+    let transactions = 0
+    let inSessionReads = 0
+    const db = new Proxy(database.db, {
+      get(target, property, receiver) {
+        if (property === 'pages') {
+          return () => { throw new Error('分页不得直接走池上的 pages()') }
+        }
+        if (property === 'pagesIn') {
+          return (...args: never[]) => {
+            inSessionReads += 1
+            return (target.pagesIn as (...values: never[]) => unknown)(...args)
+          }
+        }
+        if (property === 'transaction') {
+          return (fn: (session: never) => Promise<unknown>) => {
+            transactions += 1
+            return target.transaction((session) => fn(session as never))
+          }
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const read = ContractReadService.of(db as never)
+    const page = await read.page(spec, 1, 2, {}, '2002')
+    expect(page.total).toBe('5')
+    expect(page.list.map((row) => row.id)).toEqual([ID.deviceData2, ID.deviceData4])
+    expect(transactions).toBe(1)
+    expect(inSessionReads).toBe(1)
+  }, 60_000)
+
+  test('真 PostgreSQL 的 total 与 list 共享同一快照，不被 count 后的提交撕裂', async () => {
+    const spec = specOf(harness.catalog, 'iotDeviceData')
+    const model = modelNameOf(spec)
+    const concurrentId = '1810000000000000099'
+    let injected = false
+    // 在 count 返回、list 发出之间由另一条池连接插入并提交。默认 READ COMMITTED
+    // 下 list 会看见新行而 total 仍是旧值；分页事务应已提升到 REPEATABLE READ。
+    const db = new Proxy(database.db, {
+      get(target, property, receiver) {
+        if (property === 'transaction') {
+          return async (fn: (session: never) => Promise<unknown>) => target.transaction(async (session) => {
+            const wrappedSession = {
+              ...session,
+              sql: new Proxy(session.sql, {
+                get(sqlTarget, sqlProperty) {
+                  if (sqlProperty === 'rawSql') {
+                    return async (text: string, params: readonly unknown[] = []) => {
+                      const result = await sqlTarget.rawSql(text, params)
+                      if (!injected && /select cast\(count\(\*\) as text\) as "total"/.test(text)) {
+                        injected = true
+                        await target.inserts(model).values({
+                          id: concurrentId, createTime: T, updateTime: T, deviceId: ASSOC.device,
+                          attributeKey: 'snapshot-race', attributeValue: 'v', description: 'd',
+                          uploadTime: '2024-01-06 00:00:00',
+                        })
+                      }
+                      return result
+                    }
+                  }
+                  const value = Reflect.get(sqlTarget, sqlProperty, sqlTarget)
+                  return typeof value === 'function' ? value.bind(sqlTarget) : value
+                },
+              }),
+            }
+            return fn(wrappedSession as never)
+          })
+        }
+        const value = Reflect.get(target, property, receiver) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    try {
+      const page = await ContractReadService.of(db as never).page(spec, 1, 20, {}, '2002')
+      expect(injected).toBe(true)
+      expect(page.total).toBe('5')
+      expect(page.list).toHaveLength(5)
+      expect(page.list.some((row) => row.id === concurrentId)).toBe(false)
+    } finally {
+      await database.db.deletes(model).where({ id: concurrentId })
+    }
+  }, 60_000)
 
   test('pageSize 只要不是那三个「不限」值，再大也是真分页', async () => {
     const spec = specOf(harness.catalog, 'iotDeviceData')
@@ -1391,11 +1476,17 @@ describe('排序来源：simpleList 无 ORDER BY（除非手写覆盖），listB
     expect(ids).toEqual([...ids].sort((left, right) => (left < right ? 1 : left > right ? -1 : 0)))
   })
 
-  test('`modelNameOf` 的描述符口径是 `Contract` + className', async () => {
+  test('`modelNameOf` 返回本次目录加载绑定且稳定的描述符名', async () => {
     // 写侧的 `db.inserts()` / 读侧的 `db.pages()` 用的是同一个名字，两处口径
     // 分叉的症状是「这个模型读得到、写不进去」（或反过来）。
-    expect(modelNameOf(specOf(harness.catalog, 'iotProtocol'))).toBe('ContractIotProtocol')
-    expect(modelNameOf(specOf(harness.catalog, 'mailLog'))).toBe('ContractMailLog')
+    const protocol = specOf(harness.catalog, 'iotProtocol')
+    const mailLog = specOf(harness.catalog, 'mailLog')
+    expect(modelNameOf(protocol)).toBe(modelNameOf(protocol))
+    expect(modelNameOf(protocol).startsWith('ContractIotProtocol@')).toBe(true)
+    expect(modelNameOf(mailLog).startsWith('ContractMailLog@')).toBe(true)
+    expect(modelNameOf(protocol)).not.toBe(modelNameOf(mailLog))
+    expect(descriptorOfModelNamed(modelNameOf(protocol))?.tableName).toBe(protocol.table)
+    expect(descriptorOfModelNamed(modelNameOf(mailLog))?.tableName).toBe(mailLog.table)
   })
 })
 

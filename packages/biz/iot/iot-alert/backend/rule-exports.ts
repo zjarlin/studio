@@ -17,6 +17,8 @@ export {
   type RuleObservedEvent,
   type RuleStatusChangeEvent,
   type RuleEventDispatchResult,
+  type PendingRuleTelemetryDispatch,
+  TELEMETRY_DISPATCH_LEASE_MILLIS,
 } from './service/rule-event-dispatcher.ts'
 export {
   RuleEventReplayScanner,

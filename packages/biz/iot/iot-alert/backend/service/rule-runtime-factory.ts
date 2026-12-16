@@ -108,6 +108,7 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
   const notifications = createStandaloneNotificationDispatcher(db)
   const engine = new RuleEngineService(db, ruleRepository, ruleStore, outbox, notifications, new DefaultDeviceControlPort())
   const dispatcher = new RuleEventDispatcher(ruleStore, engine)
+  const repeatAlarms = new AlarmRepository(db)
   const attachment: RuleEventRuntimeAttachment = attachRuleEventRuntime({
     dispatcher,
     subscribeTelemetry: options.subscribeTelemetry,
@@ -119,6 +120,8 @@ export function createRuleRuntime(options: CreateRuleRuntimeOptions): RuleRuntim
     db as unknown as ConstructorParameters<typeof RuleScheduler>[0],
     ruleStore,
     engine,
+    notifications,
+    repeatAlarms,
   )
   const replay = new RuleEventReplayScanner(
     db as unknown as ConstructorParameters<typeof RuleEventReplayScanner>[0],

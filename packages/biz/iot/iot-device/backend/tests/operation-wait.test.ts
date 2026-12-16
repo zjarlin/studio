@@ -11,6 +11,7 @@
  * 所以这里断言的是「等到了什么」与「读了哪些地址」，而不是只看返回 200。
  */
 import { describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 import type { DeviceClient, DeviceConnectionLike, DeviceReading, DeviceSession } from '@zjarlin/device-client-ts/shared/contract'
@@ -26,11 +27,20 @@ import {
 import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { OperationWorker } from '../runtime/operation-worker.ts'
+import { equivalent } from '../runtime/operation-worker.ts'
 import { PlcRuntime } from '../runtime/plc-runtime.ts'
+import { rawJsonNumber } from '../../shared/json-token.ts'
 
 const DEVICE_ID = '2080523674778289001'
 const NODE_ID = '2080523674778289002'
 const OPERATION_ID = '2080523674778289003'
+
+test('WAIT 回执比较不会被保真数字标记的 null 原型击穿', () => {
+  const exact = rawJsonNumber('9007199254740993')
+  expect(equivalent(exact, 9007199254740993n)).toBe(true)
+  expect(equivalent(exact, '9007199254740993')).toBe(true)
+  expect(equivalent(exact, 9007199254740992n)).toBe(false)
+})
 
 /** 一条最小装配：两个可读点、一个可写点、一条 fake 连接。 */
 function viewOf(revision = '3'): AssemblyView {
@@ -195,15 +205,11 @@ function memoryOperations(
         }
       }
       if (sql.startsWith('UPDATE iot_operation SET state = ?, result =')) {
-        // 两条终态更新共用前缀：
-        // - `OperationExecutionService.complete()` 参数是 state、result、id、
-        //   两个状态（PENDING / RUNNING），id 在第 3 位；
-        // - `RuntimeTelemetryStore.completeOperation()` 在 SQLite 下多一个
-        //   completed_at 时间参数与末尾执行令牌，id 仍在第 4 位。
-        const storeTerminal = sql.includes('completed_at = ?')
-        const idIndex = storeTerminal ? 3 : 2
+        // SQLite 的 `RuntimeTelemetryStore.completeOperation()` 参数序是
+        // state、result、completed_at、id、RUNNING、执行令牌。
+        const idIndex = 3
         const row = rows.get(String(params[idIndex]))
-        if (storeTerminal && sql.includes('execution_token = ?') && row?.execution_token !== params[idIndex + 2]) {
+        if (row?.execution_token !== params[idIndex + 2]) {
           return { rows: [] as T[], rowCount: 0 }
         }
         if (row === undefined || (row.state !== 'RUNNING' && row.state !== 'PENDING')) {
@@ -227,10 +233,22 @@ function memoryOperations(
         row.execution_token = String(params[1])
         return { rows: [] as T[], rowCount: 1 }
       }
-      if (sql.includes('SELECT CAST(tenant_id AS TEXT)')) {
-        return { rows: [{ tenant_id: '7' }] as T[], rowCount: 1 }
+      if (sql.includes('FROM iot_assembly_state')) {
+        return {
+          rows: [{ tenant_id: '7', revision: '3', enabled: 1 }] as T[],
+          rowCount: 1,
+        }
       }
       if (sql.startsWith('INSERT INTO iot_operation')) {
+        const row = rows.get(OPERATION_ID)
+        if (created && row !== undefined) {
+          // SQLite 参数序：node、tenant、请求键、摘要、revision、kind、交互键、
+          // state、input、result、completed_at。把新插入的终态原样回读到替身行。
+          row.state = String(params[7])
+          row.input = params[8]
+          row.result = params[9] ?? null
+          row.completed_at = params[10] ?? null
+        }
         return { rows: [] as T[], rowCount: created ? 1 : 0 }
       }
       return { rows: [] as T[], rowCount: 0 }
@@ -268,6 +286,65 @@ function rawSqlOf(
     recordRawSqlMeta(rows, { rowCount: result.rowCount, columns })
     return rows
   }
+}
+
+
+/** 真 SQLite 上的指令表：验证执行服务写入的 SQL 与方言占位符确实可执行。 */
+function sqliteOperationDb(): { readonly db: OperationDbConnection; readonly raw: Database } {
+  const raw = new Database(':memory:')
+  raw.run('CREATE TABLE iot_node (id INTEGER PRIMARY KEY, source_id INTEGER, tenant_id INTEGER, archived INTEGER NOT NULL DEFAULT 0)')
+  raw.run(`CREATE TABLE iot_assembly_state (
+    owner_id INTEGER PRIMARY KEY,
+    revision TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1
+  )`)
+  raw.run(`CREATE TABLE iot_operation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_node_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    request_key TEXT NOT NULL,
+    request_digest TEXT NOT NULL,
+    configuration_revision TEXT,
+    kind TEXT NOT NULL,
+    interaction_key TEXT NOT NULL,
+    state TEXT NOT NULL,
+    input TEXT,
+    result TEXT,
+    execution_token TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP,
+    UNIQUE(device_node_id, request_key)
+  )`)
+  raw.run('INSERT INTO iot_node(id, source_id, tenant_id) VALUES (1, 11, 7)')
+  raw.run("INSERT INTO iot_assembly_state(owner_id, revision, enabled) VALUES (1, '3', 1)")
+  const query = async <T extends object>(sql: string, params: readonly unknown[] = []) => {
+    const statement = raw.query(sql)
+    if (/^\s*select/i.test(sql)) {
+      const rows = statement.all(...(params as never[])) as T[]
+      return { rows, rowCount: rows.length }
+    }
+    const result = statement.run(...(params as never[]))
+    return { rows: [] as T[], rowCount: result.changes }
+  }
+  const rawSql = rawSqlOf(query)
+  const session = { query, sql: { rawSql } }
+  const db = {
+    dialect: () => 'sqlite' as const,
+    query,
+    client: () => ({ rawSql }),
+    transaction: async <T>(work: (current: typeof session) => Promise<T>) => {
+      raw.run('BEGIN')
+      try {
+        const result = await work(session)
+        raw.run('COMMIT')
+        return result
+      } catch (error) {
+        raw.run('ROLLBACK')
+        throw error
+      }
+    },
+  }
+  return { db: db as unknown as OperationDbConnection, raw }
 }
 
 const devicePreviewResolver = (read: (points: readonly PropertyConfiguration[]) => void): (() => void) =>
@@ -497,6 +574,154 @@ describe('OperationExecutionService.executeAndWait', () => {
       }, 60)
     expect(record.state).toBe('REJECTED')
     expect(rows.get(OPERATION_ID)?.state).toBe('REJECTED')
+    // 拒绝状态在 INSERT 时就已落库；worker 的 PENDING 条件领不到它。
+    expect(await new RuntimeTelemetryStore(db).claimOperation(OPERATION_ID)).toBeNull()
+  })
+
+  test('真 SQLite：拒绝记录与 INSERT 同事务落成 REJECTED，队列里不出现 PENDING', async () => {
+    const { db, raw } = sqliteOperationDb()
+    const service = new OperationExecutionService(db as never, {
+      view: async () => ({
+        nodeId: '1',
+        revision: '3',
+        configuration: {
+          enabled: true,
+          connections: [],
+          properties: [{ key: 'other', writeAddress: 'holding:1' }],
+          actions: [],
+          events: [],
+        },
+      }),
+    } as never)
+
+    const record = await service.execute('device', DEVICE_ID, '7', 'WRITE', {
+      expectedRevision: '3',
+      key: 'missing',
+      value: 42,
+      requestKey: 'rejected-in-one-insert',
+    })
+
+    expect(record.state).toBe('REJECTED')
+    const row = raw.query('SELECT state, result, completed_at FROM iot_operation').get() as {
+      state: string
+      result: string
+      completed_at: number | null
+    }
+    expect(row.state).toBe('REJECTED')
+    expect(row.result).toBe('"属性 missing 不存在或不可写"')
+    expect(row.completed_at).not.toBeNull()
+    expect((raw.query("SELECT COUNT(*) AS n FROM iot_operation WHERE state = 'PENDING'").get() as { n: number }).n).toBe(0)
+  })
+
+  test('真 SQLite：合法指令仍以 PENDING 入队', async () => {
+    const { db, raw } = sqliteOperationDb()
+    const service = new OperationExecutionService(db as never, {
+      view: async () => ({
+        nodeId: '1',
+        revision: '3',
+        configuration: {
+          enabled: true,
+          connections: [],
+          properties: [{ key: 'level', writeAddress: 'holding:1' }],
+          actions: [],
+          events: [],
+        },
+      }),
+    } as never)
+
+    const record = await service.execute('device', DEVICE_ID, '7', 'WRITE', {
+      expectedRevision: '3',
+      key: 'level',
+      value: 42,
+      requestKey: 'pending-in-one-insert',
+    })
+
+    expect(record.state).toBe('PENDING')
+    const row = raw.query('SELECT state, result, completed_at FROM iot_operation').get() as {
+      state: string
+      result: string | null
+      completed_at: number | null
+    }
+    expect(row).toEqual({ state: 'PENDING', result: null, completed_at: null })
+  })
+
+  test('真 SQLite：视图 revision 已过期时在同一事务内直接拒绝，不产生 PENDING', async () => {
+    const { db, raw } = sqliteOperationDb()
+    raw.run("UPDATE iot_assembly_state SET revision = '4' WHERE owner_id = 1")
+    const service = new OperationExecutionService(db as never, {
+      view: async () => ({
+        nodeId: '1',
+        revision: '3',
+        configuration: {
+          enabled: true,
+          connections: [],
+          properties: [{ key: 'level', writeAddress: 'holding:1' }],
+          actions: [],
+          events: [],
+        },
+      }),
+    } as never)
+
+    const record = await service.execute('device', DEVICE_ID, '7', 'WRITE', {
+      expectedRevision: '3',
+      key: 'level',
+      value: 42,
+      requestKey: 'stale-view',
+    })
+
+    expect(record.state).toBe('REJECTED')
+    expect((raw.query("SELECT COUNT(*) AS n FROM iot_operation WHERE state = 'PENDING'").get() as { n: number }).n).toBe(0)
+  })
+
+  test('Thing 当前视图入口只读取一次装配，expectedRevision 与等待预算共用同一视图', async () => {
+    const { db } = sqliteOperationDb()
+    let reads = 0
+    const service = new OperationExecutionService(db as never, {
+      view: async () => {
+        reads += 1
+        return {
+          nodeId: '1',
+          revision: '3',
+          configuration: {
+            enabled: true,
+            connections: [],
+            properties: [{ key: 'level', writeAddress: 'holding:1' }],
+            actions: [],
+            events: [],
+          },
+        }
+      },
+    } as never)
+
+    const record = await service.executeCurrentAndWait('device', DEVICE_ID, '7', 'WRITE', {
+      requestKey: 'current-view',
+      key: 'level',
+      value: 42,
+    }, 0)
+
+    expect(reads).toBe(1)
+    expect(record.state).toBe('PENDING')
+  })
+
+  test('历史遗留 PENDING 遇到已停用装配时，worker 在协议写入前拒绝', async () => {
+    const { db, raw } = sqliteOperationDb()
+    raw.run('UPDATE iot_assembly_state SET enabled = 0 WHERE owner_id = 1')
+    raw.run(`INSERT INTO iot_operation(device_node_id,tenant_id,request_key,request_digest,configuration_revision,
+      kind,interaction_key,state,input) VALUES
+      (1,7,'disabled-pending','digest','3','WRITE','level','PENDING','{"key":"level","value":42}')`)
+    const client = new RecordingClient()
+    const worker = new OperationWorker(
+      { view: async () => ({ ...viewOf(), nodeId: '1', configuration: { ...viewOf().configuration, enabled: false } }) } as never,
+      new RuntimeTelemetryStore(db as OperationDb),
+      {} as PlcRuntime,
+      new DeviceClientRuntime([client]),
+    )
+
+    expect(await worker.tick()).toBe(1)
+    const row = raw.query('SELECT state, result FROM iot_operation').get() as { state: string; result: string }
+    expect(row.state).toBe('FAILED')
+    expect(row.result).toContain('设备未启用')
+    expect(client.sessions).toHaveLength(0)
   })
 })
 

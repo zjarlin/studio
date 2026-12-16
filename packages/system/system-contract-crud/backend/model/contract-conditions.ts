@@ -9,17 +9,28 @@
  * 请求在 18 个新模块上会给出与那 12 个模块不同的文案 —— 而前端按文案分支。
  *
  * 所以这一层只做**投影**：契约的 `queryFields` 项 → `QueryFilterSpec`，然后交给
- * `parameterFilters()`。四个操作符的落点：
+ * `parameterFilters()`。十四个操作符的落点：
  *
  * | 契约 `operator` | 判据 |
  * | --- | --- |
  * | `EQ` / `LIKE` | 等值 / 大小写不敏感包含（`parameterFilters` 的 `text` / `like`） |
- * | `BETWEEN` / `TIME_RANGE` | `gte` 下界、`lte` 上界；`BETWEEN` 要求两端齐备 |
+ * | `NE` | 不等值，产出 `notEquals` |
+ * | `GT` / `GE` | 数值下界；严格大于用 `gte` + `notEquals` 等价表达 |
+ * | `LT` / `LE` | 数值上界；严格小于用 `lte` + `notEquals` 等价表达 |
+ * | `IN` | 十进制切分后的集合命中，产出 `oneOf` |
+ * | `NOT_IN` | 集合外的值逐个产出 `notEquals`，以 AND 表达 `not in` |
+ * | `STARTS_WITH` / `ENDS_WITH` | 原文前后补一个 `%`，保留输入里的通配语义 |
+ * | `IS_NOT_NULL` | 非空列转文本后匹配 `%`；SQL NULL 保持 UNKNOWN，不命中 |
+ * | `BETWEEN` | 两端齐备才产出 `gte` 下界与 `lte` 上界，缺一端时整条跳过 |
+ * | `TIME_RANGE` | 最多两段，第一个可用值作 `gte`、第二个作 `lte` |
+ *
+ * `GT` / `GE` / `LT` / `LE` 目前只接受 `int32` / `int64` / `number:double`。JVM 的
+ * `convertComparable()` 会把值转成属性类型的 `Comparable`；非数值属性的词法
+ * 比较、布尔与枚举的大小比较没有契约证据，因此这里响亮失败，不猜语义。
  *
  * `BETWEEN` / `TIME_RANGE` 只允许 `format: 'date-time'`。契约里的数值与字符串
- * **不能**走区间：`param=1&paramEnd=2` 若被当成日期会抛出「参数格式错误」，
- * 而正确行为取决于 JVM 的 `GT` / `GE` 语义，本包尚未实现。因此这里让契约与
- * 投影声明的任何其它组合**立即失败**，不落成静默等值或静默不过滤。
+ * **不能**走区间：`param=1&paramEnd=2` 若被当成日期会抛出「参数格式错误」。
+ * 因此这里让契约与投影声明的任何其它组合**立即失败**，不落成静默等值或静默不过滤。
  *
  * 简单值一类的 `kind` 由 SQL 列类型与契约标量共同决定：无 format 字符串是
  * `text`，`LIKE` 是 `like`，`date-time` 是 `datetime`，`int32` / `int64` 是
@@ -34,6 +45,7 @@
 import type { TableFilter } from '@zjarlin/tgm-ext/backend'
 import {
   coerceDateTime,
+  convertToDouble,
   convertToInt32,
   convertToInt64,
   convertToStrictBoolean,
@@ -45,13 +57,17 @@ import {
 } from '@zjarlin/system-api/backend'
 import type { ContractCrudSpec, QueryField } from './contract-spec.ts'
 import { ASSOCIATION_MODELS, ASSOCIATION_SCOPE } from './declaration.ts'
+import { canonicalTenantId } from './tenant-id.ts'
 
 /** `page` / 六别名 / 导出共用的条件输入形状（`?k=v` 展开）。 */
 export type Conditions = Readonly<Record<string, readonly string[]>>
 
 /** `URLSearchParams` → {@link Conditions}。重复键保留（判据自己决定取哪个）。 */
 export function conditionsOf(query: URLSearchParams): Conditions {
-  const result: Record<string, string[]> = {}
+  // 参数名来自客户端；普通对象会让 `__proto__` / `constructor` / `toString`
+  // 命中原型链，随后在 `result[key].push(...)` 上产生 500。无原型字典只认自己
+  // 写入的键，不改变 `Conditions` 的读取形状与重复键顺序。
+  const result = Object.create(null) as Record<string, string[]>
   for (const [key, value] of query) {
     const list = result[key]
     if (list === undefined) result[key] = [value]
@@ -85,33 +101,60 @@ export function filtersOf(
   conditions: Conditions,
   tenantId: string | null,
 ): readonly TableFilter[] {
-  const filters: TableFilter[] = []
+  tenantId = canonicalTenantId(tenantId)
+  const simple: QueryFilterSpec[] = []
+  const directFilters: { field: QueryField; property: string }[] = []
+  const ranges: { field: QueryField; start: string | null; end: string | null }[] = []
+  const nestedFilters: TableFilter[] = []
   for (const field of spec.queryFields) {
     // 操作符白名单先于任何字段路径：嵌套 `device.*` 若声明了新操作符，也必须
     // 响亮失败，不能因为「它不是本表列」就静默跳过。
     assertOperatorSupported(field)
     if (field.propertyName.includes('.')) {
       const nested = nestedFilterOf(spec, field, conditions, tenantId)
-      if (nested !== undefined) filters.push(nested)
+      if (nested !== undefined) nestedFilters.push(nested)
       continue
     }
     const target = desiredPropertyOf(spec, field.propertyName)
     if (target === null) continue
+    if (isDirectOperator(field.operator)) {
+      directFilters.push({ field, property: target })
+      continue
+    }
     if (field.operator === 'BETWEEN' || field.operator === 'TIME_RANGE') {
       const [start, end] = rangeValuesOf(field, conditions)
-      if (start !== null) filters.push({ kind: 'gte', property: target, value: start })
-      if (end !== null) filters.push({ kind: 'lte', property: target, value: end })
+      ranges.push({ field, start, end })
       continue
     }
     // 冻结 JVM 对关联编号按目标实体的 id 强转，错误文案也取该属性名。
     const property = spec.properties.find(item => item.name === target)
-    const simple = parameterFilters(conditions, [{
+    simple.push({
       parameter: field.parameterName,
       property: target,
       kind: kindOf(field),
       errorName: property?.referenceProperty && property.referenceTarget ? 'id' : target,
-    }])
-    filters.push(...tableFiltersOf(simple).map(unescapedLike))
+    })
+  }
+  // 嵌套路径的条件**排在前面**：契约里 `device.*` 两条声明在最末，但 JVM 的
+  // `where(...)` 链是按「先简单后嵌套」拼的 —— 顺序不影响结果，只影响 SQL 可读性
+  // 与「同一份期望 SQL 能不能逐字对照」，所以照 JVM 那个次序。
+  //
+  // `like` 这一支要**换形状**（`contains` → `containsRaw`），理由见
+  // {@link unescapedLike}。
+  const filters: TableFilter[] = [
+    ...nestedFilters,
+    ...tableFiltersOf(parameterFilters(conditions, simple)).map(unescapedLike),
+  ]
+  for (const direct of directFilters) {
+    filters.push(...directFiltersOf(direct.field, direct.property, conditions))
+  }
+  for (const range of ranges) {
+    const property = desiredPropertyOf(spec, range.field.propertyName)
+    if (property === null) continue
+    for (const [value, kind] of [[range.start, 'gte'], [range.end, 'lte']] as const) {
+      if (value === null) continue
+      filters.push({ kind, property, value })
+    }
   }
   return filters
 }
@@ -143,6 +186,7 @@ export function scopeFiltersOf(
   spec: ContractCrudSpec,
   tenantId: string | null,
 ): readonly TableFilter[] {
+  tenantId = canonicalTenantId(tenantId)
   const filters: TableFilter[] = []
   // `deleted <> 1`（不是 `= 0`，也不是 `is null or <> 1`）：理由见
   // `tgm-ext` 的 `TableFilter` 注释与 `TABLE_SCOPE` 文件头。
@@ -220,6 +264,16 @@ function assertOperatorSupported(field: QueryField): void {
   switch (field.operator) {
     case 'EQ':
     case 'LIKE':
+    case 'GT':
+    case 'GE':
+    case 'LT':
+    case 'LE':
+    case 'NE':
+    case 'IN':
+    case 'NOT_IN':
+    case 'STARTS_WITH':
+    case 'ENDS_WITH':
+    case 'IS_NOT_NULL':
     case 'BETWEEN':
     case 'TIME_RANGE':
       return
@@ -229,6 +283,192 @@ function assertOperatorSupported(field: QueryField): void {
         + `（字段 ${field.parameterName}）。`,
       )
   }
+}
+
+/** 有独立判据、不经过 `parameterFilters()` 等值投影的操作符。 */
+function isDirectOperator(
+  operator: string,
+): operator is 'GT' | 'GE' | 'LT' | 'LE' | 'NE' | 'IN' | 'NOT_IN'
+  | 'STARTS_WITH' | 'ENDS_WITH' | 'IS_NOT_NULL' {
+  return isComparisonOperator(operator)
+    || operator === 'NE'
+    || operator === 'IN'
+    || operator === 'NOT_IN'
+    || operator === 'STARTS_WITH'
+    || operator === 'ENDS_WITH'
+    || operator === 'IS_NOT_NULL'
+}
+
+/** `NE` / `IN` 与四个比较操作符的统一出口。 */
+function directFiltersOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  if (isComparisonOperator(field.operator)) {
+    return comparisonFiltersOf(field, property, conditions)
+  }
+  if (field.operator === 'NE') {
+    return notEqualsFilterOf(field, property, conditions)
+  }
+  if (field.operator === 'IN') {
+    return membershipFilterOf(field, property, conditions)
+  }
+  if (field.operator === 'NOT_IN') {
+    return notMembershipFilterOf(field, property, conditions)
+  }
+  if (field.operator === 'IS_NOT_NULL') {
+    return notNullFilterOf(field, property, conditions)
+  }
+  return textAffixFilterOf(field, property, conditions)
+}
+
+/** `NE` 只取首个值，并用与 `EQ` 相同的类型强转后产出 `<>`。 */
+function notEqualsFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const raw = parameterValues(conditions, field.parameterName)[0]
+  if (raw === undefined) return []
+  return [{ kind: 'notEquals', property, value: scalarValueOf(field, raw) }]
+}
+
+/** `IN` 对逗号切分后的每个值做强转；空集合与 Kotlin 一样不产条件。 */
+function membershipFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const rawValues = parameterValues(conditions, field.parameterName)
+  if (rawValues.length === 0) return []
+  return [{
+    kind: 'oneOf',
+    property,
+    values: rawValues.map((raw) => scalarValueOf(field, raw)),
+  }]
+}
+
+/**
+ * `NOT_IN` 的每个值转成一条 `notEquals`，由渲染层以 AND 组合。
+ *
+ * 对标量列，`col <> a and col <> b` 与 `col not in (a, b)` 等价，且两种写法都
+ * 不会命中 `NULL`。空集合与 Kotlin 的 `takeIf(isNotEmpty)` 一样不产条件。
+ */
+function notMembershipFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const rawValues = parameterValues(conditions, field.parameterName)
+  return rawValues.map((raw): TableFilter => ({
+    kind: 'notEquals',
+    property,
+    value: scalarValueOf(field, raw),
+  }))
+}
+
+/**
+ * `STARTS_WITH` / `ENDS_WITH` → 已拼好的前后缀模式。
+ *
+ * Jimmer 的 `LikeMode.START` / `END` 只在缺 `%` 时补另一端，输入里的 `%` 仍是
+ * 通配符。这里统一多补一个 `%` 与上游可观测结果相同，`%%` 不会变成字面百分号。
+ */
+function textAffixFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  if (field.type !== 'string' || field.format !== null) {
+    throw new Error(
+      `system-contract-crud: queryFields 操作符 ${field.operator} 只支持无 format 的 string`
+      + `（字段 ${field.parameterName}，type=${field.type}，format=${field.format ?? 'null'}）。`,
+    )
+  }
+  const raw = parameterValues(conditions, field.parameterName)[0]
+  if (raw === undefined) return []
+  const value = field.operator === 'STARTS_WITH' ? `${raw}%` : `%${raw}`
+  return [{ kind: 'containsRaw', property, value }]
+}
+
+/**
+ * `IS_NOT_NULL` 只要求参数非空，参数实际值不参与判据。
+ *
+ * `containsRaw` 会把列转成文本后执行 `LIKE '%' escape '\'`：任何非 NULL 文本都
+ * 匹配，包括空串；SQL NULL 参与 LIKE 的结果是 UNKNOWN，不会命中。这个表达式在
+ * PostgreSQL 与 SQLite 上语义一致，因此不需要先扩展 `TableFilter`。
+ */
+function notNullFilterOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const present = parameterValues(conditions, field.parameterName).length > 0
+  return present ? [{ kind: 'containsRaw', property, value: '%' }] : []
+}
+
+/** 契约标量 → JVM `convertTo()` 的同口径值；只在 `NE` / `IN` / `NOT_IN` 中使用。 */
+function scalarValueOf(field: QueryField, raw: string): unknown {
+  switch (kindOf(field)) {
+    case 'text':
+      return raw
+    case 'int':
+      return convertToInt32(raw, field.parameterName)
+    case 'long':
+      return convertToInt64(raw, field.parameterName)
+    case 'boolean':
+      return convertToStrictBoolean(raw, field.parameterName)
+    case 'double':
+      return convertToDouble(raw, field.parameterName)
+    case 'datetime':
+      return coerceDateTime(raw) ?? invalidParameter(field.parameterName)
+    case 'like':
+    case 'localdate':
+      throw new Error(
+        `system-contract-crud: queryFields 操作符 ${field.operator} 不支持字段 `
+        + `${field.parameterName} 的 ${kindOf(field)} 判据。`,
+      )
+  }
+}
+
+/**
+ * `GT` / `GE` / `LT` / `LE` 的数值边界。
+ *
+ * 无模型的 `TableFilter` 只有 `gte` / `lte` 两种有序判据，没有独立的 `>`。
+ * `col < value` 同理用 `col <= value and col <> value`。四个判据在标量全序上
+ * 与独立比较符等价，且都不会命中 `NULL`。`int64` 始终保留十进制字符串，
+ * 不在构造判据时经过 `Number()`。
+ */
+function comparisonFiltersOf(
+  field: QueryField,
+  property: string,
+  conditions: Conditions,
+): readonly TableFilter[] {
+  const raw = parameterValues(conditions, field.parameterName)[0]
+  if (raw === undefined) return []
+  const value = comparableValueOf(field, raw)
+  const lowerSide = field.operator === 'GT' || field.operator === 'GE'
+  const bound: TableFilter = { kind: lowerSide ? 'gte' : 'lte', property, value }
+  if (field.operator === 'GE' || field.operator === 'LE') return [bound]
+  return [bound, { kind: 'notEquals', property, value }]
+}
+
+/** 四个数值比较操作符；其余操作符继续走等值、包含或区间分支。 */
+function isComparisonOperator(operator: string): operator is 'GT' | 'GE' | 'LT' | 'LE' {
+  return operator === 'GT' || operator === 'GE' || operator === 'LT' || operator === 'LE'
+}
+
+/** 契约字段 → JVM `convertComparable()` 已覆盖且本包有证据的数值类型。 */
+function comparableValueOf(field: QueryField, raw: string): number | string {
+  if (field.format === 'int32') return convertToInt32(raw, field.parameterName)
+  if (field.format === 'int64') return convertToInt64(raw, field.parameterName)
+  if (field.type === 'number' && field.format === 'double') {
+    return convertToDouble(raw, field.parameterName)
+  }
+  throw new Error(
+    `system-contract-crud: queryFields 比较操作符 ${field.operator} 只支持 int32 / int64 / number:double`
+    + `（字段 ${field.parameterName}，type=${field.type}，format=${field.format ?? 'null'}）。`,
+  )
 }
 
 /**
@@ -319,15 +559,6 @@ function nestedFilterOf(
    * 上逐字同源 —— 自己写一遍 `text()` 分支的话，两条通道的判据就会各走各的，
    * 而症状是「同一个参数名在两个端点上给出不同行数」，没有报错。
    */
-  const narrowed = parameterFilters(conditions, [{
-    parameter: field.parameterName,
-    property: relatedProperty,
-    kind: kindOf(field),
-    errorName: relatedProperty,
-  }])
-  if (narrowed.length === 0) return undefined
-  const raw = narrowed[0]
-  if (raw === undefined) return undefined
   /**
    * `LIKE` 这一支要换掉 `contains` 的形状。
    *
@@ -337,13 +568,19 @@ function nestedFilterOf(
    * （= 关联可见且 `name is not null` 的行数），`?deviceName=_ev` 回 8 行
    * （`_` 当单字符通配）。同一族的主表条件（`filtersOf` 的简单支）也走
    * `contains`，但那一支的错误已经存在且是**另一件事**（记在台账里）——
-   * 这里只把新写的嵌套这一支按实测口径做对，不顺手改主表那一支。
+   * 这里只把嵌套这一支按实测口径做对，不顺手改主表那一支。
    */
-  const condition: TableFilter | undefined = raw.kind === 'contains'
-    ? { kind: 'containsRaw', property: raw.property, value: `%${String(raw.value)}%` }
-    : tableFiltersOf([raw])[0]
-  if (condition === undefined) return undefined
-
+  const narrowed = isDirectOperator(field.operator)
+    ? directFiltersOf(field, relatedProperty, conditions)
+    : tableFiltersOf(parameterFilters(conditions, [{
+      parameter: field.parameterName,
+      property: relatedProperty,
+      kind: kindOf(field),
+      errorName: relatedProperty,
+    }])).map((filter) => filter.kind === 'contains'
+      ? { kind: 'containsRaw' as const, property: filter.property, value: `%${filter.value}%` }
+      : filter)
+  if (narrowed.length === 0) return undefined
   const scope = ASSOCIATION_SCOPE[relationModel]
   const scoped: TableFilter[] = []
   // 关联侧的可见性与读侧投影**同一份**口径（`ASSOCIATION_SCOPE`，逐表声明）。
@@ -357,7 +594,7 @@ function nestedFilterOf(
   return {
     kind: 'related',
     property: foreignKey,
-    relation: { model: relationModel, conditions: [condition, ...scoped], targetProperty: 'id' },
+    relation: { model: relationModel, conditions: [...narrowed, ...scoped], targetProperty: 'id' },
   }
 }
 

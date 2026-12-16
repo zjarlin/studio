@@ -4,7 +4,9 @@ import {
   hasJsonDirectives,
   isJsonObject,
   jsonTokenText,
+  parseJsonPreservingUnsafeIntegers,
   parseJsonText,
+  rawJsonNumber,
   stripJsonDirectives,
 } from "../shared/index.ts"
 
@@ -134,8 +136,8 @@ describe("stripJsonDirectives 保持身份", () => {
  */
 describe("jsonTokenText", () => {
   test("认出真实标记并给出原文", () => {
-    expect(jsonTokenText(JSON.rawJSON("9007199254740993"))).toBe("9007199254740993")
-    expect(jsonTokenText(JSON.rawJSON("-2121000000000000009"))).toBe("-2121000000000000009")
+    expect(jsonTokenText(rawJsonNumber("9007199254740993"))).toBe("9007199254740993")
+    expect(jsonTokenText(rawJsonNumber("-2121000000000000009"))).toBe("-2121000000000000009")
   })
 
   test("普通值、有原型对象与假 rawJSON 键都不认", () => {
@@ -145,5 +147,32 @@ describe("jsonTokenText", () => {
     expect(jsonTokenText(undefined)).toBeUndefined()
     expect(jsonTokenText(JSON.parse('{"rawJSON":"9"}'))).toBeUndefined()
     expect(jsonTokenText(Object.assign(Object.create(null), { rawJSON: 9 }))).toBeUndefined()
+  })
+})
+
+
+/**
+ * 不安全整数保真标记用于协议读数：解析结果必须仍能直接 JSON 序列化，
+ * 且不同原文在 `number` 会舍成同一个值时仍保持可区分。
+ */
+describe("unstable integer tokens", () => {
+  test("rawJsonNumber only accepts JSON number text and serializes as a number", () => {
+    const token = rawJsonNumber("9007199254740993")
+    expect(jsonTokenText(token)).toBe("9007199254740993")
+    expect(JSON.stringify({ value: token })).toBe('{"value":9007199254740993}')
+    expect(() => rawJsonNumber("not-a-number")).toThrow()
+  })
+
+  test("only integer tokens that cannot round-trip as number keep their source text", () => {
+    const parsed = parseJsonPreservingUnsafeIntegers(
+      '{"low":9007199254740991,"edge":9007199254740992,"high":9007199254740993,"fraction":20.0}',
+    ) as Record<string, unknown>
+    expect(parsed.low).toBe(9007199254740991)
+    expect(jsonTokenText(parsed.edge)).toBe("9007199254740992")
+    expect(jsonTokenText(parsed.high)).toBe("9007199254740993")
+    expect(parsed.fraction).toBe(20)
+    expect(JSON.stringify(parsed)).toBe(
+      '{"low":9007199254740991,"edge":9007199254740992,"high":9007199254740993,"fraction":20}',
+    )
   })
 })

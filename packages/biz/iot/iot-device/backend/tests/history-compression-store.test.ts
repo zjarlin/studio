@@ -2,9 +2,11 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { namedResultOf, recordRawSqlMeta, type OrmSession } from '@zjarlin/tgm-ext/backend'
 import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
-import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
-import { mqttEventDataOf, mqttEventSelectionOf } from '@zjarlin/mqtt-ts/shared'
+import { jsonTokenText, parseJsonPreservingIntegers, rawJsonNumber } from '@zjarlin/json-kit/shared'
+import { mqttEventDataOf, mqttEventSelectionOf, readingOf, type MessageFrame } from '@zjarlin/mqtt-ts/shared'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
+import { conditionMatches } from '../runtime/condition-events.ts'
+import { readingToSample } from '../runtime/sample-conversion.ts'
 import {
   clearObservedEventListeners,
   clearTelemetrySampleListeners,
@@ -69,6 +71,31 @@ function memoryDb(
     quality TEXT,
     source_time TIMESTAMP,
     error TEXT
+  )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_node_id INTEGER NOT NULL,
+    device_id INTEGER,
+    tenant_id INTEGER,
+    identifiers TEXT NOT NULL,
+    samples TEXT,
+    at_millis INTEGER NOT NULL,
+    claim_token TEXT,
+    lease_until INTEGER,
+    dispatched_at INTEGER,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+  )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch_consume (
+    dispatch_id INTEGER NOT NULL,
+    rule_version_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    device_node_id INTEGER,
+    state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+    claim_token TEXT,
+    lease_until INTEGER,
+    consumed_at INTEGER,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    PRIMARY KEY (dispatch_id, rule_version_id)
   )`)
   raw.run(`CREATE TABLE iot_connection_collection_state (
     device_node_id TEXT NOT NULL,
@@ -232,6 +259,93 @@ describe('RuntimeTelemetryStore 历史压缩', () => {
     expect(historyCount(raw, 'flow')).toBe(2)
   })
 
+  test('MQTT 19 位整数经读数、条件与落库仍是同一个精确值', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const payload = new TextEncoder().encode('{"counter":9007199254740993}')
+    const frame: MessageFrame = {
+      topic: 'plant/state',
+      payload,
+      receivedAt: Date.now(),
+      retained: false,
+    }
+    const address = { raw: 'plant/state#/counter', topic: 'plant/state', pointer: '/counter' }
+    const reading = readingOf(address, frame, 60_000)
+    const point = { id: 'p-counter', key: 'counter', connectionId: 'c1', scale: 2, offset: 1, quadratic: 0 }
+    const sample = readingToSample(point, reading)
+    const big = '9007199254740993'
+
+    expect(sample.quality).toBe('OK')
+    expect(jsonTokenText(sample.value)).toBe('18014398509481987')
+    expect(conditionMatches(
+      { propertyKey: 'counter', operator: 'EQUAL', value: rawJsonNumber(big) },
+      reading.value,
+    )).toBe(true)
+    expect(conditionMatches(
+      { propertyKey: 'counter', operator: 'NOT_EQUAL', value: rawJsonNumber(big) },
+      reading.value,
+    )).toBe(false)
+
+    const target = {
+      ...view(),
+      configuration: {
+        ...view().configuration,
+        properties: [{ ...point, historyPrecision: null }],
+      },
+    } as AssemblyView
+    expect(await store.append(target, 'c1', [sample], Date.now(), 0)).toBe(true)
+
+    const latest = raw.query('SELECT value, raw_value FROM iot_aggregate_latest').get() as {
+      value: string
+      raw_value: string
+    }
+    const history = raw.query('SELECT value, raw_value FROM iot_aggregate_telemetry').get() as {
+      value: string
+      raw_value: string
+    }
+    expect([latest.value, latest.raw_value]).toEqual(['18014398509481987', big])
+    expect([history.value, history.raw_value]).toEqual(['18014398509481987', big])
+    // 持久派发头是补扫的恢复源，样本快照也必须保留同一个数字原文；这里若是
+    // `JSON.stringify` 的直接结果，补扫恢复的事实已经是舍入后的另一个值。
+    const dispatch = raw.query('SELECT samples FROM iot_rule_telemetry_dispatch').get() as { samples: string }
+    expect(dispatch.samples).toContain('"value":18014398509481987')
+  })
+
+  test('PLC 的 bigint 采样写 history、latest 与派发头时不抛错，并按十进制字符串落库', async () => {
+    const { db, raw } = memoryDb()
+    const store = new RuntimeTelemetryStore(db)
+    const big = 9223372036854775807n
+    const target = {
+      ...view(),
+      configuration: {
+        ...view().configuration,
+        properties: [{ id: 'p1', key: 'counter' }],
+      },
+    } as AssemblyView
+    const sample: PropertySample = {
+      propertyId: 'p1',
+      key: 'counter',
+      value: big,
+      rawValue: big,
+      quality: 'OK',
+    }
+
+    expect(await store.append(target, 'c1', [sample], Date.now(), 0)).toBe(true)
+
+    const latest = raw.query('SELECT value, raw_value FROM iot_aggregate_latest').get() as {
+      value: string
+      raw_value: string
+    }
+    const history = raw.query('SELECT value, raw_value FROM iot_aggregate_telemetry').get() as {
+      value: string
+      raw_value: string
+    }
+    expect([latest.value, latest.raw_value]).toEqual(['"9223372036854775807"', '"9223372036854775807"'])
+    expect([history.value, history.raw_value]).toEqual(['"9223372036854775807"', '"9223372036854775807"'])
+    const dispatch = raw.query('SELECT samples FROM iot_rule_telemetry_dispatch').get() as { samples: string }
+    expect(dispatch.samples).toBe('[{"identifier":"counter","value":"9223372036854775807","quality":"OK","sourceTimeMillis":null,"error":null}]')
+  })
+
   test('latest 表按全部采样写，不跟着压缩', async () => {
     // 这条守的是「实时画面不能滞后」。压缩若误伤 latest，前端看到的实时值
     // 会「跳着变」，而服务端日志一片正常 —— 现场最容易被误判成设备的问题。
@@ -381,6 +495,33 @@ describe('运行时租户文本（19 位精度）', () => {
     expect(typeof claimed[0]?.tenantId).toBe('string')
   })
 
+  test('claimOperations() 的 input 保留嵌套 19 位数字原文', async () => {
+    const { db, raw } = memoryDb()
+    raw.run(`CREATE TABLE iot_operation (
+      id INTEGER PRIMARY KEY,
+      device_node_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      request_key TEXT NOT NULL,
+      configuration_revision TEXT,
+      kind TEXT NOT NULL,
+      interaction_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      input TEXT,
+      execution_token TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+    )`)
+    raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
+      kind, interaction_key, state, input) VALUES
+      (9, 1, 7, 'r-precision', '5', 'WRITE', 'flow', 'PENDING',
+       '{"key":"flow","value":{"nested":9223372036854775807}}')`)
+    const store = new RuntimeTelemetryStore(db)
+
+    const claimed = await store.claimOperations(10)
+    expect(claimed).toHaveLength(1)
+    const input = claimed[0]?.input as { readonly value?: { readonly nested?: unknown } } | undefined
+    expect(jsonTokenText(input?.value?.nested)).toBe('9223372036854775807')
+  })
+
   test('claimOperation(id) 只领目标行，第二次返回 null（同一指令不重复下发）', async () => {
     const { db, raw } = memoryDb()
     raw.run(`CREATE TABLE iot_operation (
@@ -466,6 +607,37 @@ describe('运行时租户文本（19 位精度）', () => {
     expect(JSON.parse(interrupted.result)).toMatchObject({ state: 'INTERRUPTED' })
   })
 
+  test('completeOperation() 的 bigint 结果按十进制字符串写入', async () => {
+    const { db, raw } = memoryDb()
+    raw.run(`CREATE TABLE iot_operation (
+      id INTEGER PRIMARY KEY,
+      device_node_id INTEGER NOT NULL,
+      tenant_id INTEGER,
+      request_key TEXT NOT NULL,
+      configuration_revision TEXT,
+      kind TEXT NOT NULL,
+      interaction_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      input TEXT,
+      result TEXT,
+      execution_token TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      completed_at TIMESTAMP
+    )`)
+    raw.run(`INSERT INTO iot_operation(id, device_node_id, tenant_id, request_key, configuration_revision,
+      kind, interaction_key, state, input) VALUES
+      (9, 1, 7, 'r-one', '5', 'INVOKE', 'read', 'PENDING', '{}')`)
+    const store = new RuntimeTelemetryStore(db)
+    const claimed = await store.claimOperation('9')
+    expect(claimed).not.toBeNull()
+    if (claimed === null) return
+
+    await store.completeOperation('9', 'SUCCEEDED', { outputs: [9223372036854775807n] }, claimed.executionToken)
+
+    const row = raw.query('SELECT result FROM iot_operation WHERE id = 9').get() as { result: string }
+    expect(row.result).toBe('{"outputs":["9223372036854775807"]}')
+  })
+
   test('收口不再产生可领取的 PENDING：第二次选主不会重放同一指令', async () => {
     const { db, raw } = memoryDb()
     raw.run(`CREATE TABLE iot_operation (
@@ -505,7 +677,7 @@ describe('遥测落库事件（EVENT 规则触发源）', () => {
   test('append 提交后发一批点位；revision 守卫失败不发', async () => {
     clearTelemetrySampleListeners()
     try {
-      const { db } = memoryDb()
+      const { db, raw } = memoryDb()
       const store = new RuntimeTelemetryStore(db)
       const events: TelemetrySampleEvent[] = []
       const unsubscribe = subscribeTelemetrySampleEvents((event) => events.push(event))
@@ -514,10 +686,12 @@ describe('遥测落库事件（EVENT 规则触发源）', () => {
         expect(events).toHaveLength(1)
         expect(events[0]).toMatchObject({ nodeId: '1', deviceId: '', identifiers: ['flow', 'level'] })
         expect(events[0]?.tenantId).toBe('7')
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch')).toBe(1)
 
-        // 视图改版：守卫返回 false，这一批没有落库，也不能触发规则。
+        // 视图改版：守卫返回 false，这一批没有落库，也不能触发规则或留下待办头。
         expect(await store.append(view('new-revision'), 'c1', samples(1, 1), Date.now(), 0)).toBe(false)
         expect(events).toHaveLength(1)
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch')).toBe(1)
       } finally {
         unsubscribe()
       }
@@ -542,17 +716,20 @@ describe('遥测落库事件（EVENT 规则触发源）', () => {
         expect(events).toHaveLength(1)
         expect(events[0]?.tenantId).toBe(tenant)
         expect(typeof events[0]?.tenantId).toBe('string')
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch')).toBe(1)
 
-        // 停用：守卫失败，这批采样没有落库，也不能触发规则。
+        // 停用：守卫失败，这批采样没有落库，也不能触发规则或留下待办头。
         raw.run('UPDATE iot_assembly_state SET enabled = 0 WHERE owner_id = 1')
         expect(await store.append(view(), 'c1', samples(1, 1), Date.now(), 0)).toBe(false)
         expect(events).toHaveLength(1)
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch')).toBe(1)
 
-        // 归档：同样不能发事件。
+        // 归档：同样不能发事件或写派发头。
         raw.run('UPDATE iot_assembly_state SET enabled = 1 WHERE owner_id = 1')
         raw.run('UPDATE iot_node SET archived = 1 WHERE id = 1')
         expect(await store.append(view(), 'c1', samples(2, 1), Date.now(), 0)).toBe(false)
         expect(events).toHaveLength(1)
+        expect(count(raw, 'SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch')).toBe(1)
       } finally {
         unsubscribe()
       }

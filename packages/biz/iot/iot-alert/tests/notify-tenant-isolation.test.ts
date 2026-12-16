@@ -500,14 +500,39 @@ describe('静默：可见性、更新与撤销', () => {
     const db = sqliteDb()
     const { repository } = services(db)
     const globalId = await repository.createSilence(window, null)
-    const tenantId = await repository.createSilence(window, '2003')
+    const tenantId = await repository.createSilence({
+      ...window,
+      startsAt: '2026-12-06T09:00:00+08:00',
+      endsAt: '2026-12-06T11:00:00+08:00',
+    }, '2003')
 
     expect((await repository.listSilences('2002')).map((row) => row.id)).toEqual([globalId])
-    expect((await repository.listSilences('2003')).map((row) => row.id)).toEqual([globalId, tenantId])
+    // starts_at DESC：本租户 09:00 窗口排在全局 08:00 窗口之前。
+    expect((await repository.listSilences('2003')).map((row) => row.id)).toEqual([tenantId, globalId])
     expect((await repository.listSilences(null)).map((row) => row.id)).toEqual([globalId])
     const row = db.query('SELECT tenant_id FROM iot_notify_silence WHERE id = ?')
       .get(Number(tenantId)) as { tenant_id: string | null }
     expect(row.tenant_id).toBe(2003)
+  })
+
+  test('静默原因在仓储写库边界截断到 1000 个 UTF-16 单元', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const id = await repository.createSilence({
+      ...window,
+      reason: 'r'.repeat(1001),
+    }, '2003')
+    let row = db.query('SELECT reason FROM iot_notify_silence WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.reason).toBe('r'.repeat(1000))
+
+    expect(await repository.updateSilence(id, {
+      ...window,
+      reason: 'u'.repeat(1001),
+    }, '2003')).toBe(true)
+    row = db.query('SELECT reason FROM iot_notify_silence WHERE CAST(id AS TEXT) = ?')
+      .get(id) as Record<string, unknown>
+    expect(row.reason).toBe('u'.repeat(1000))
   })
 
   test('更新静默：只能改本租户的启用行，全局行在租户下不可改', async () => {
@@ -820,11 +845,45 @@ describe('解析：全局与本租户策略同时参与，静默按租户抑制'
     })
     expect(result.plans).toEqual([])
   })
+
+  test('不存在的用户编号可作外部收件人，使用本租户成员覆盖值直接投递', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '外部联系人组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId,
+      memberType: 'USER',
+      memberId: '999999',
+      channel: 1,
+      mobileOverride: '13800009999',
+    }, '2003')
+    await repository.savePolicy({
+      name: '外部短信',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId] },
+      channels: [{ level: 3, channel: 1, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-external-contact',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans).toHaveLength(1)
+    expect(result.plans[0]?.recipient).toBe('13800009999')
+    expect(result.plans[0]?.channel).toBe(1)
+  })
 })
 
 describe('解析：冻结 JVM 语义', () => {
   /** 建一条能生成计划的最小策略：组 + 成员 + 指定级别的渠道。 */
-  async function seedPlan(db: Database, level: number): Promise<void> {
+  async function seedPlan(
+    db: Database,
+    level: number,
+    effectiveWindow?: Record<string, unknown>,
+  ): Promise<void> {
     const { repository } = services(db)
     const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
     await repository.saveMember({
@@ -838,6 +897,7 @@ describe('解析：冻结 JVM 语义', () => {
       name: '默认档策略',
       status: 1,
       matchConditions: { groupIds: [groupId] },
+      effectiveWindow,
       channels: [{ level, channel: 4, templateCode: null }],
     }, '2003')
   }
@@ -878,7 +938,8 @@ describe('解析：冻结 JVM 语义', () => {
     })
     expect(fallback.suppressed).toBe(false)
     expect(fallback.plans).toHaveLength(1)
-    expect(fallback.plans[0]?.level).toBe(0)
+    // 默认档只负责选择渠道；DeliveryPlan.level 仍是真实事件级别。
+    expect(fallback.plans[0]?.level).toBe(3)
 
     // 精确档存在时不能被默认档重复投递。
     const db2 = sqliteDb()
@@ -909,6 +970,146 @@ describe('解析：冻结 JVM 语义', () => {
       variables: {},
     })
     expect(exact.plans.map((plan) => plan.level)).toEqual([3])
+  })
+
+  test('空 ruleCodes 表示不限制规则，不会静默压掉整条通知策略', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const groupId = await repository.saveGroup({ name: '值班组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: 'ops@example.com',
+    }, '2003')
+    await repository.savePolicy({
+      name: '不限制规则',
+      status: 1,
+      matchConditions: { level: 3, groupIds: [groupId], ruleCodes: [] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-empty-rule-codes',
+      tenantId: '2003',
+      level: 3,
+      labels: { ruleCode: 'ANY_RULE' },
+      variables: {},
+    })
+    expect(result.plans).toHaveLength(1)
+    expect(result.plans[0]?.recipient).toBe('1001')
+  })
+
+  test('matchConditions 按冻结 JVM 的顶层字面键比较，不展开 match 对象或 level 数组', async () => {
+    async function resolveWith(
+      conditions: Record<string, unknown>,
+      labels: Record<string, string> = {},
+    ): Promise<number> {
+      const db = sqliteDb()
+      const { repository, resolver } = services(db)
+      const groupId = await repository.saveGroup({ name: '语义组', status: 1 }, '2003')
+      await repository.saveMember({
+        groupId,
+        memberType: 'USER',
+        memberId: '1001',
+        channel: 4,
+        mobileOverride: 'ops@example.com',
+      }, '2003')
+      await repository.savePolicy({
+        name: `语义-${JSON.stringify(conditions)}`,
+        status: 1,
+        matchConditions: { ...conditions, groupIds: [groupId] },
+        channels: [{ level: 3, channel: 4, templateCode: null }],
+      }, '2003')
+      return (await resolver.resolve({
+        eventId: 'evt-match-semantics',
+        tenantId: '2003',
+        level: 3,
+        labels,
+        variables: {},
+      })).plans.length
+    }
+
+    expect(await resolveWith({ level: 3 })).toBe(1)
+    expect(await resolveWith({ level: [3] })).toBe(0)
+    expect(await resolveWith({ ruleCodes: 'ANY_RULE' })).toBe(1)
+    expect(await resolveWith({ ruleCodes: ['OTHER_RULE'] }, { ruleCode: 'ANY_RULE' })).toBe(0)
+    expect(await resolveWith({ match: {} })).toBe(0)
+    expect(await resolveWith({ match: 'RUN' }, { match: 'RUN' })).toBe(1)
+  })
+
+  test('同一收件人经多个通知组展开时，同一渠道只投递一次', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const first = await repository.saveGroup({ name: '白班组', status: 1 }, '2003')
+    const second = await repository.saveGroup({ name: '夜班组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId: first,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: 'ops@example.com',
+    }, '2003')
+    await repository.saveMember({
+      groupId: second,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: 'ops@example.com',
+    }, '2003')
+    await repository.savePolicy({
+      name: '双组值班',
+      status: 1,
+      matchConditions: { groupIds: [first, second] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+
+    const result = await resolver.resolve({
+      eventId: 'evt-dedup-recipient',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans).toHaveLength(1)
+    expect(result.plans[0]?.recipient).toBe('1001')
+  })
+
+  test('多个通知组按策略 groupIds 声明顺序展开，不按组 id 重排', async () => {
+    const db = sqliteDb()
+    const { repository, resolver } = services(db)
+    const first = await repository.saveGroup({ name: '第一组', status: 1 }, '2003')
+    const second = await repository.saveGroup({ name: '第二组', status: 1 }, '2003')
+    await repository.saveMember({
+      groupId: first,
+      memberType: 'USER',
+      memberId: '1001',
+      channel: 4,
+      mobileOverride: null,
+    }, '2003')
+    await repository.saveMember({
+      groupId: second,
+      memberType: 'USER',
+      memberId: '3001',
+      channel: 4,
+      mobileOverride: null,
+    }, '2003')
+    await repository.savePolicy({
+      name: '组顺序',
+      status: 1,
+      // 数值上 second > first，但声明顺序必须原样保留。
+      matchConditions: { groupIds: [second, first] },
+      channels: [{ level: 3, channel: 4, templateCode: null }],
+    }, '2003')
+    const result = await resolver.resolve({
+      eventId: 'evt-group-order',
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+    })
+    expect(result.plans.map((plan) => plan.recipient)).toEqual(['3001', '1001'])
   })
 
   test('生效时段按事件发生时刻的 UTC 小时判定', async () => {
@@ -950,6 +1151,54 @@ describe('解析：冻结 JVM 语义', () => {
       occurredAt: '2026-12-07T10:00:00Z',
     })
     expect(inside.plans).toHaveLength(1)
+  })
+
+  test('生效时段逐字段回退非数字并按 JVM toInt 截断小数', async () => {
+    const cases = [
+      { window: { startHour: '8', endHour: 18 }, insideHour: 2, outsideHour: 20 },
+      { window: { startHour: 8, endHour: '18' }, insideHour: 20, outsideHour: 2 },
+      { window: { startHour: 8.9, endHour: 18.1 }, insideHour: 17, outsideHour: 18 },
+    ]
+    for (const item of cases) {
+      const db = sqliteDb()
+      await seedPlan(db, 3, item.window)
+      const { resolver } = services(db)
+      const resolveAt = async (hour: number) => await resolver.resolve({
+        eventId: `evt-window-${hour}`,
+        tenantId: '2003',
+        level: 3,
+        labels: {},
+        variables: {},
+        occurredAt: `2026-12-07T${String(hour).padStart(2, '0')}:00:00Z`,
+      })
+      expect((await resolveAt(item.outsideHour)).plans).toHaveLength(0)
+      expect((await resolveAt(item.insideHour)).plans).toHaveLength(1)
+    }
+  })
+
+  test('静默按事件发生时刻判定，结束时间为开区间', async () => {
+    const db = sqliteDb()
+    await seedPlan(db, 3)
+    const { repository, resolver } = services(db)
+    await repository.createSilence({
+      matcher: {},
+      startsAt: '2026-12-07T00:00:00Z',
+      endsAt: '2026-12-07T02:00:00Z',
+      reason: '固定窗口维护',
+    }, '2003')
+
+    const resolveAt = async (occurredAt: string) => await resolver.resolve({
+      eventId: `evt-silence-${occurredAt}`,
+      tenantId: '2003',
+      level: 3,
+      labels: {},
+      variables: {},
+      occurredAt,
+    })
+    expect((await resolveAt('2026-12-06T23:59:59Z')).suppressed).toBe(false)
+    expect((await resolveAt('2026-12-07T00:00:00Z')).suppressed).toBe(true)
+    expect((await resolveAt('2026-12-07T01:59:59Z')).suppressed).toBe(true)
+    expect((await resolveAt('2026-12-07T02:00:00Z')).suppressed).toBe(false)
   })
 
   test('抑制：target 命中本事件，source 需有 ACTIVE 告警且标签值相等', async () => {
@@ -1001,6 +1250,60 @@ describe('解析：冻结 JVM 语义', () => {
       tenantId: '2003',
       level: 3,
       labels: { ruleCode: 'AREA_VIBRATION', deviceId: '77' },
+      variables: {},
+    })
+    expect(result.suppressed).toBe(false)
+    expect(result.plans).toHaveLength(1)
+  })
+
+  test('抑制：来源级别按 TEXT 精确比较，不把 WARN 或前导零折算成数字', async () => {
+    const cases = [
+      { sourceLevel: 'WARN', alarmLevel: 'WARN', suppressed: true },
+      { sourceLevel: 3, alarmLevel: '03', suppressed: false },
+    ]
+    for (const item of cases) {
+      const db = sqliteDb()
+      await seedPlan(db, 3)
+      db.run(
+        `INSERT INTO iot_notify_inhibit(tenant_id,source_matcher,target_matcher,equal_labels,status,created_at)
+         VALUES (2003, ?, '{}', '["ruleCode"]', 1, 1)`,
+        [JSON.stringify({ level: item.sourceLevel })],
+      )
+      db.run(
+        `INSERT INTO iot_fault_alarm(tenant_id,rule_code,alarm_level,alarm_status,dedup_key)
+         VALUES (2003, 'PUMP_FAIL', ?, 'ACTIVE', '{}')`,
+        [item.alarmLevel],
+      )
+      const { resolver } = services(db)
+      const result = await resolver.resolve({
+        eventId: `evt-inhibit-level-${item.alarmLevel}`,
+        tenantId: '2003',
+        level: 3,
+        labels: { ruleCode: 'PUMP_FAIL' },
+        variables: {},
+      })
+      expect(result.suppressed).toBe(item.suppressed)
+    }
+  })
+
+  test('抑制：已确认但未恢复的告警不能作为 ACTIVE 来源', async () => {
+    const db = sqliteDb()
+    await seedPlan(db, 3)
+    const { resolver } = services(db)
+    db.run(
+      `INSERT INTO iot_notify_inhibit(tenant_id,source_matcher,target_matcher,equal_labels,status,created_at)
+       VALUES (2003, '{"level":3}', '{}', '["ruleCode"]', 1, 1)`,
+    )
+    db.run(
+      `INSERT INTO iot_fault_alarm(tenant_id,rule_code,alarm_level,alarm_status,dedup_key)
+       VALUES (2003, 'PUMP_FAIL', '3', 'ACKNOWLEDGED', '{}')`,
+    )
+
+    const result = await resolver.resolve({
+      eventId: 'evt-acknowledged-source',
+      tenantId: '2003',
+      level: 3,
+      labels: { ruleCode: 'PUMP_FAIL' },
       variables: {},
     })
     expect(result.suppressed).toBe(false)
@@ -1102,5 +1405,60 @@ describe('通知端点：事件归属只认访问租户', () => {
       thrown = error
     }
     expect((thrown as { status?: number }).status).toBe(401)
+  })
+})
+
+describe('通知列表跨十进制位数仍按整数规则排序', () => {
+  test('策略、渠道、通知组升序；免打扰按相同 starts_at 的 id 降序', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    const policy = db.prepare(
+      `INSERT INTO iot_notify_policy(id, tenant_id, name, status, match_conditions)
+       VALUES (?, NULL, ?, 1, '{}')`,
+    )
+    const channel = db.prepare(
+      `INSERT INTO iot_notify_policy_channel(id, tenant_id, policy_id, level, channel)
+       VALUES (?, NULL, 8, 1, 4)`,
+    )
+    const group = db.prepare(
+      `INSERT INTO iot_notify_group(id, tenant_id, name, status) VALUES (?, NULL, ?, 1)`,
+    )
+    const silence = db.prepare(
+      `INSERT INTO iot_notify_silence(id, tenant_id, matcher, starts_at, ends_at, reason, status)
+       VALUES (?, NULL, '{}', '2026-01-01 00:00:00', '2026-01-02 00:00:00', ?, 1)`,
+    )
+    for (let id = 8; id <= 13; id += 1) {
+      policy.run(id, `策略-${id}`)
+      channel.run(id)
+      group.run(id, `组-${id}`)
+      silence.run(id, `静默-${id}`)
+    }
+
+    const policies = await repository.listPolicies(null)
+    expect(policies.map((row) => row.id)).toEqual(['8', '9', '10', '11', '12', '13'])
+    expect(policies.find((row) => row.id === '8')?.channels.map((item) => item.id))
+      .toEqual(['8', '9', '10', '11', '12', '13'])
+    expect((await repository.listGroups(null)).map((row) => row.id))
+      .toEqual(['8', '9', '10', '11', '12', '13'])
+    expect((await repository.listSilences(null)).map((row) => row.id))
+      .toEqual(['13', '12', '11', '10', '9', '8'])
+  })
+
+  test('同级别策略渠道按 channel 升序，与 JVM policyChannels 一致', async () => {
+    const db = sqliteDb()
+    const { repository } = services(db)
+    db.run(
+      `INSERT INTO iot_notify_policy(id, tenant_id, name, status, match_conditions)
+       VALUES (50, NULL, '渠道顺序', 1, '{}')`,
+    )
+    db.run(
+      `INSERT INTO iot_notify_policy_channel(id, tenant_id, policy_id, level, channel)
+       VALUES (100, NULL, 50, 3, 4), (1, NULL, 50, 3, 1)`,
+    )
+
+    const channels = (await repository.listPolicies(null))
+      .find((policy) => policy.id === '50')?.channels
+    expect(channels?.map((item) => item.channel)).toEqual([1, 4])
+    expect(channels?.map((item) => item.id)).toEqual(['1', '100'])
   })
 })

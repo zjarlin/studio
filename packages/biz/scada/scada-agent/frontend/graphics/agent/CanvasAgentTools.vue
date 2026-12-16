@@ -337,7 +337,7 @@ usePageAgent({
                 const options: ConversionOptions = Object.keys(mergedMapping).length
                     ? {
                         ...explicit,
-                        symbolMapping: checkedMapping(mergedMapping)
+                        symbolMapping: checkedMapping(mergedMapping as Record<string, string>)
                     }
                     : explicit
                 const converted = drawingToIndustrial(props.scene, props.catalog, options)

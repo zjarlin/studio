@@ -55,11 +55,13 @@ function executorOf(db: Database) {
 function grmOf(db: Database) {
   const execute = executorOf(db)
   const client = fakeSqlClient(execute, 'positional')
+  const transaction = async (run: (session: { query: typeof execute; sql: typeof client }) => Promise<unknown>) =>
+    await run({ query: execute, sql: client })
   return {
-    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const, transaction }),
     query: execute,
     client: () => client,
-    transaction: async (run: (session: { sql: typeof client }) => Promise<unknown>) => await run({ sql: client }),
+    transaction,
   }
 }
 

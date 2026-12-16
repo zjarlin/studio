@@ -1,4 +1,6 @@
 import { Database } from 'bun:sqlite'
+import { EventEmitter } from 'node:events'
+import type { MqttClient } from 'mqtt'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrmSession } from '@zjarlin/tgm-ext/backend'
 import type { Db } from '@zjarlin/tgm-ext/backend'
@@ -6,6 +8,7 @@ import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { DeviceConnectionLike } from '@zjarlin/device-client-ts/backend'
 import type { DeviceFrame, DeviceFrameSubscription } from '@zjarlin/device-client-ts/shared'
+import { MqttSession } from '@zjarlin/mqtt-ts/backend'
 import {
   PUSH_INGESTION_LOCK_KEY,
   PushIngestionRuntime,
@@ -41,6 +44,8 @@ interface FrameRecord {
 class FakeDevices {
   readonly subscriptions: FrameRecord[] = []
   readonly closed: string[] = []
+  /** 前 N 次 close 抛错，用例据此验证连接清理的下一轮重试。 */
+  closeFailures = 0
   disposed = false
 
   async subscribeFrames(
@@ -66,10 +71,48 @@ class FakeDevices {
 
   async close(id: string): Promise<void> {
     this.closed.push(id)
+    if (this.closeFailures > 0) {
+      this.closeFailures -= 1
+      throw new Error('close failed')
+    }
   }
 
   async dispose(): Promise<void> {
     this.disposed = true
+  }
+}
+
+/** 建订立即成功、随后立刻以 failed 结束，模拟 SUBACK 后退回的断线风暴。 */
+class ImmediateFailureDevices extends FakeDevices {
+  override async subscribeFrames(
+    connection: DeviceConnectionLike,
+    topics: readonly string[],
+    onFrame: (frame: DeviceFrame) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<DeviceFrameSubscription> {
+    const record: FrameRecord = { connection, topics, onFrame, signal, cancelled: false }
+    this.subscriptions.push(record)
+    return {
+      cancel: async () => { record.cancelled = true },
+      closed: Promise.resolve({ failed: true as const, error: new Error('订阅后立即断开') }),
+    }
+  }
+}
+
+class HeldSubscribeClient extends EventEmitter {
+  connected = true
+  subscribeCalls = 0
+  subscribe(
+    _topics: readonly string[],
+    _options: unknown,
+    _callback: (error: Error | null, granted: Array<{ readonly qos: number }>) => void,
+  ): this {
+    this.subscribeCalls += 1
+    return this
+  }
+  end(_force: boolean, callback: () => void): void {
+    this.connected = false
+    callback()
   }
 }
 
@@ -104,6 +147,31 @@ function memoryDb(): { db: PushIngestionDb; raw: Database } {
     quality TEXT NOT NULL, error TEXT,
     received_at TIMESTAMP NOT NULL DEFAULT (unixepoch('subsec') * 1000),
     PRIMARY KEY (sampled_at, binding_id, identifier)
+  )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_node_id INTEGER NOT NULL,
+    device_id INTEGER,
+    tenant_id INTEGER,
+    identifiers TEXT NOT NULL,
+    samples TEXT,
+    at_millis INTEGER NOT NULL,
+    claim_token TEXT,
+    lease_until INTEGER,
+    dispatched_at INTEGER,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000)
+  )`)
+  raw.run(`CREATE TABLE iot_rule_telemetry_dispatch_consume (
+    dispatch_id INTEGER NOT NULL,
+    rule_version_id INTEGER NOT NULL,
+    tenant_id INTEGER,
+    device_node_id INTEGER,
+    state TEXT NOT NULL CHECK (state IN ('CLAIMED', 'COMPLETED')),
+    claim_token TEXT,
+    lease_until INTEGER,
+    consumed_at INTEGER,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+    PRIMARY KEY (dispatch_id, rule_version_id)
   )`)
   raw.run(`CREATE TABLE iot_telemetry_latest (
     binding_id INTEGER NOT NULL, tenant_id INTEGER, device_id INTEGER NOT NULL,
@@ -347,6 +415,15 @@ describe('PushIngestionRuntime', () => {
         subscribeTopics: ['devices/+/report'],
       }),
     ])
+    // 配置已提交、tick 尚未重建订阅：旧订阅的迟到帧必须被配置栅栏丢弃，
+    // 不能借用新配置解码后落库。
+    await devices.subscriptions[0]!.onFrame({
+      channel: 'devices/11/report',
+      payload: PAYLOAD,
+      attributes: {},
+    })
+    expect(raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get()).toEqual({ n: 0 })
+
     await runtime.tick()
     await waitUntil(() => devices.subscriptions.length === 2, '配置变化后的新订阅')
     expect(devices.subscriptions[0]?.cancelled).toBe(true)
@@ -370,6 +447,24 @@ describe('PushIngestionRuntime', () => {
     await runtime.tick()
     expect(devices.subscriptions[0]?.cancelled).toBe(true)
     expect(devices.closed).toContain('push:21')
+  })
+
+  test('旧连接关闭瞬时失败后保留记录，下一轮继续关闭', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const devices = new FakeDevices()
+    const runtime = runtimeOf(db, devices)
+    await runtime.tick()
+    await waitUntil(() => devices.subscriptions.length === 1, '第一条订阅')
+
+    raw.run('UPDATE iot_driver_binding SET deleted = 1 WHERE id = 21')
+    devices.closeFailures = 1
+    await runtime.tick()
+    expect(devices.closed).toEqual(['push:21'])
+    expect(devices.subscriptions[0]?.cancelled).toBe(true)
+
+    await runtime.tick()
+    expect(devices.closed).toEqual(['push:21', 'push:21'])
   })
 
   test('单帧解码/写库失败只记日志，订阅不被中断', async () => {
@@ -400,6 +495,36 @@ describe('PushIngestionRuntime', () => {
     // 后续正常帧仍能写入。
     await subscription.onFrame({ channel: 'devices/11/report', payload: PAYLOAD, attributes: {} })
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+  })
+
+  test('建订后立即断开会持续放大退避，不会每轮重置为第一次等待', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const devices = new ImmediateFailureDevices()
+    const failures: number[] = []
+    const runtime = new PushIngestionRuntime(db, {
+      devices: devices as unknown as DeviceClientRuntime,
+      backoffBaseMillis: 1,
+      logger: {
+        info: () => undefined,
+        warn: (message: string, details?: unknown) => {
+          if (message !== 'MQTT 接入订阅中断') return
+          const value = typeof details === 'object' && details !== null
+            ? (details as { readonly failures?: unknown }).failures
+            : undefined
+          if (typeof value === 'number') failures.push(value)
+        },
+        error: () => undefined,
+      },
+    })
+    runtimes.push(runtime)
+    try {
+      await runtime.tick()
+      await waitUntil(() => failures.length >= 4, '连续四次订阅失败')
+      expect(failures.slice(0, 4)).toEqual([1, 2, 3, 4])
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   test('临时写库失败按有限次数重试，成功后只留一条历史，latest 正常更新', async () => {
@@ -447,14 +572,24 @@ describe('PushIngestionRuntime', () => {
       attributes: { receivedAt: String(receivedAt) },
     })
 
+    // 回执丢失后调用方不能确认提交结果。实时总线只在拿到已提交派发头时发布，
+    // 这里应静默交给补扫；持久派发头已经落库，规则不会漏，但不能重复执行。
     unsubscribe()
     expect(faults.transactionAttempts()).toBe(3)
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({
-      nodeId: '51',
-      deviceId: '11',
-      identifiers: ['property-05'],
-    })
+    expect(events).toHaveLength(0)
+    const dispatch = raw.query(
+      'SELECT identifiers, samples, dispatched_at FROM iot_rule_telemetry_dispatch',
+    ).get() as { readonly identifiers?: string; readonly samples?: string; readonly dispatched_at?: unknown } | null
+    expect(dispatch).not.toBeNull()
+    expect(JSON.parse(String(dispatch?.identifiers))).toEqual(['property-05'])
+    expect(JSON.parse(String(dispatch?.samples))).toEqual([{
+      identifier: 'property-05',
+      value: 12.5,
+      quality: 'OK',
+      sourceTimeMillis: receivedAt,
+      error: null,
+    }])
+    expect(dispatch?.dispatched_at).toBeNull()
     const history = raw.query('SELECT sampled_at, value FROM iot_telemetry').all()
     expect(history).toEqual([{ sampled_at: receivedAt, value: '12.5' }])
     expect((raw.query("SELECT sampled_at, value FROM iot_telemetry_latest WHERE identifier = 'property-05'")
@@ -488,6 +623,9 @@ describe('PushIngestionRuntime', () => {
     expect(faults.transactionAttempts()).toBe(3)
     expect(events).toHaveLength(1)
     expect((raw.query('SELECT COUNT(*) AS n FROM iot_telemetry').get() as { n: number }).n).toBe(1)
+    // 第二次事务在 COMMIT 之前失败并回滚：派发头只能来自第一次成功提交，
+    // 不能把失败事务里的半成品样本留给补扫。
+    expect((raw.query('SELECT COUNT(*) AS n FROM iot_rule_telemetry_dispatch').get() as { n: number }).n).toBe(1)
   })
 
   test('校验错误是确定性失败，不重试且订阅仍处理后续帧', async () => {
@@ -717,6 +855,41 @@ describe('PushIngestionRuntime', () => {
     ])
     expect(disposed).toBe('done')
     release()
+  })
+
+  test('真实 MQTT 会话 SUBACK 永不回调时 dispose 有界返回', async () => {
+    const { db, raw } = memoryDb()
+    seed(raw)
+    const mqttClient = new HeldSubscribeClient()
+    const settings = {
+      broker: 'mqtt://127.0.0.1:1883',
+      protocolVersion: 4 as const,
+      qos: 1 as const,
+      maxAgeMillis: 10_000,
+      keepAliveSeconds: 10,
+      connectTimeoutMs: 1_000,
+      ackTimeoutMs: 5_000,
+      clientId: 'push-dispose-suback',
+    }
+    const session = new MqttSession(settings, () => {
+      queueMicrotask(() => mqttClient.emit('connect'))
+      return mqttClient as unknown as MqttClient
+    }, 20)
+    const devices = new DeviceClientRuntime([{
+      driverIds: ['mqtt'],
+      supportsFrames: true,
+      createSession: () => session,
+    }], 20)
+    const runtime = new PushIngestionRuntime(db, { devices })
+    runtimes.push(runtime)
+    await runtime.tick()
+    await waitUntil(() => mqttClient.subscribeCalls === 1, 'SUBSCRIBE 已发出')
+
+    const outcome = await Promise.race([
+      runtime.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(outcome).toBe('done')
   })
 
   test('锁键与旧 JVM 一致，dispose 释放设备运行时', async () => {

@@ -34,3 +34,15 @@ export interface CanvasFitOptions {
 
 export const CANVAS_FIT_MODES: CanvasFitMode[]
 export function fitCanvasView(options: CanvasFitOptions): CanvasViewport
+
+export interface CanvasFocusOptions {
+  viewportWidth: number
+  viewportHeight: number
+  bounds: { x: number; y: number; width: number; height: number }
+  /** 聚焦对象四周合计留白，默认 48。 */
+  gap?: number
+  /** 最大缩放倍数，默认 2。 */
+  maxScale?: number
+}
+
+export function focusCanvasView(options: CanvasFocusOptions): CanvasViewport

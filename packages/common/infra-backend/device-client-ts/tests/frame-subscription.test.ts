@@ -112,6 +112,44 @@ class FakeSession implements DeviceSession, DeviceFrameSource {
   }
 }
 
+/**
+ * 一帧已经准备好但尚未交回泵循环的帧源。
+ *
+ * 外部取消与帧落定同一轮微任务里发生时，取消方必须先让泵看到停止位，否则
+ * Promise.race 已选中的帧仍会被交付。
+ */
+class GatedSingleFrameSession extends FakeSession {
+  private releaseGate!: () => void
+  private readonly gate = new Promise<void>((resolve) => { this.releaseGate = resolve })
+  private enteredResolve!: () => void
+  readonly entered = new Promise<void>((resolve) => { this.enteredResolve = resolve })
+
+  release(): void {
+    this.releaseGate()
+  }
+
+  override frames(_topics: readonly string[], _signal?: AbortSignal): AsyncIterable<DeviceFrame> {
+    let handedOut = false
+    return {
+      [Symbol.asyncIterator]: () => ({
+        next: async (): Promise<IteratorResult<DeviceFrame, void>> => {
+          this.enteredResolve()
+          await this.gate
+          if (handedOut) {
+            await new Promise<void>(() => undefined)
+          }
+          handedOut = true
+          return {
+            done: false,
+            value: { channel: 'a/race', payload: new Uint8Array(), attributes: {} },
+          }
+        },
+        return: async (): Promise<IteratorResult<DeviceFrame, void>> => ({ done: true, value: undefined }),
+      }),
+    }
+  }
+}
+
 function client(session: FakeSession, supportsFrames = true): DeviceClient {
   return {
     driverIds: ['fake'],
@@ -170,6 +208,25 @@ describe('DeviceClientRuntime.subscribeFrames', () => {
     await runtime.dispose()
   })
 
+  test('帧已落定但尚未交付时外部取消，不再调用回调', async () => {
+    const session = new GatedSingleFrameSession()
+    const runtime = new DeviceClientRuntime([client(session)])
+    const controller = new AbortController()
+    const frames: string[] = []
+    const subscription = await runtime.subscribeFrames(
+      CONNECTION,
+      ['a/#'],
+      (frame) => { frames.push(frame.channel) },
+      controller.signal,
+    )
+    await session.entered
+    session.release()
+    controller.abort()
+    expect(await subscription.closed).toEqual({ failed: false })
+    expect(frames).toEqual([])
+    await runtime.dispose()
+  })
+
   test('外部 AbortSignal 取消等价于 cancel()', async () => {
     const session = new FakeSession()
     const runtime = new DeviceClientRuntime([client(session)])
@@ -181,12 +238,12 @@ describe('DeviceClientRuntime.subscribeFrames', () => {
   })
 })
 
-async function waitFor(predicate: () => boolean): Promise<void> {
+async function waitFor(predicate: () => boolean, message = '等待条件超时'): Promise<void> {
   for (let index = 0; index < 100; index += 1) {
     if (predicate()) return
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
-  throw new Error('等待条件超时')
+  throw new Error(message)
 }
 
 /**
@@ -221,6 +278,47 @@ function timeoutAfter(millis: number, message: string): Promise<never> {
     setTimeout(() => reject(new Error(message)), millis)
   })
 }
+
+describe('DeviceClientRuntime.subscribeFrames 建订阶段取消', () => {
+  test('帧源建订挂起时 cancel 有界返回，迟到帧不再交给回调', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const session = new GatedFramesSession(gate)
+    const runtime = new DeviceClientRuntime([client(session as unknown as FakeSession)], 20)
+    const frames: string[] = []
+    const subscription = await runtime.subscribeFrames(CONNECTION, ['a/#'], (frame) => {
+      frames.push(frame.channel)
+    })
+    await waitFor(() => session.entered, '帧源进入建订')
+
+    const startedAt = Date.now()
+    await subscription.cancel()
+    expect(Date.now() - startedAt).toBeLessThan(500)
+    release()
+    session.push('a/late')
+    await Bun.sleep(20)
+    expect(frames).toEqual([])
+    await runtime.dispose()
+  })
+})
+
+describe('DeviceClientRuntime 停机边界', () => {
+  test('协议会话关闭永不落定时 dispose 有界返回', async () => {
+    const session = new FakeSession()
+    const runtime = new DeviceClientRuntime([
+      client(session as unknown as FakeSession),
+    ], 20)
+    const subscribed = await runtime.subscribeFrames(CONNECTION, ['a/#'], () => undefined)
+    await subscribed.cancel()
+    ;(session as unknown as { close: () => Promise<void> }).close = () => new Promise(() => undefined)
+
+    const outcome = await Promise.race([
+      runtime.dispose().then(() => 'done' as const),
+      Bun.sleep(500).then(() => 'timeout' as const),
+    ])
+    expect(outcome).toBe('done')
+  })
+})
 
 describe('DeviceClientRuntime.subscribeFrames 建链阶段取消', () => {
   test('信号已经取消时直接返回，不建链也不启动帧消费', async () => {
@@ -301,10 +399,32 @@ describe('DeviceClientRuntime.subscribeFrames 建链阶段取消', () => {
     // 采集拿到的是仍然可用的会话：帧订阅取消没有把别人正在用的连接掐掉。
     expect(runtime.isConnected(CONNECTION)).toBe(true)
     expect(session.isConnected()).toBe(true)
-    expect(session).toBe(client.sessions[0])
+    expect(session).toBe(client.sessions[0]!)
     await runtime.dispose()
   })
 })
+
+/** 帧源建订闸门：`ready` 与首个 `next()` 都卡在 SUBACK 等价物上。 */
+class GatedFramesSession extends FakeSession {
+  entered = false
+
+  constructor(private readonly subscribeGate: Promise<void>) {
+    super()
+  }
+
+  override frames(
+    topics: readonly string[],
+    signal?: AbortSignal,
+  ): AsyncGenerator<DeviceFrame, void, unknown> {
+    const source = super.frames(topics, signal)
+    const gate = this.subscribeGate
+    this.entered = true
+    return (async function* () {
+      await gate
+      yield* source
+    })()
+  }
+}
 
 /** 可控制的建链闸门：与 `runtime.test.ts` 的 `Deferred` 同一用途。 */
 function deferred<T>(): { readonly promise: Promise<T>; resolve(value: T): void } {

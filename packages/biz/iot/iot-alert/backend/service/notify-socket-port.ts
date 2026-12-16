@@ -22,7 +22,7 @@ export interface NotifySocketEvent {
  */
 /** 宿主只依赖 Hub 的定向推 / 广播两个能力，不依赖它的帧协议细节。 */
 export interface NotifySocketTarget {
-  sendToUser(userId: number, event: NotifySocketEvent): number
+  sendToUser(userId: string, event: NotifySocketEvent): number
   broadcast(event: NotifySocketEvent): number
 }
 
@@ -37,7 +37,7 @@ export class NotifySocketPort {
   }
 
   /** 返回送达的连接数；0 = 用户不在线或 Hub 尚未就绪（调用方据此标 FAILED，不假 SENT）。 */
-  sendToUser(userId: number, event: NotifySocketEvent): number {
+  sendToUser(userId: string, event: NotifySocketEvent): number {
     if (this.hub === null) return 0
     return this.hub.sendToUser(userId, event)
   }

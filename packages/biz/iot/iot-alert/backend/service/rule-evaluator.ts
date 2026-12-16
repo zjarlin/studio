@@ -47,6 +47,34 @@ export interface EvaluationContext {
   readonly items: readonly EvaluationItem[]
   readonly baselineItems: readonly EvaluationItem[]
   readonly baselineAvailable: boolean
+  /**
+   * 流式聚合的预计算计数。
+   *
+   * 产品成员超过内存扫描规模时，采集侧逐页累计命中数与连续窗口过滤结果，
+   * 不再把全部 item 留在上下文里。存在该字段时 `items` / `baselineItems`
+   * 可以是空数组，聚合求值只读这里的计数。
+   */
+  readonly aggregateSummary?: AggregateEvaluationSummary
+}
+
+export interface AggregateEvaluationSummary {
+  /** 当前窗口全部 item 数，也是 MATCH_RATIO 的分母。 */
+  readonly totalCount: number
+  /** 通过谓词且满足连续窗口条件的 item 数。 */
+  readonly matchedCount: number
+  /** 基线 item 的原始数量，用来区分「未配置基线」与「基线样本全部不合格」。 */
+  readonly baselineItemCount: number
+  /** 基线中满足连续窗口条件的 item 数。 */
+  readonly baselineTotalCount: number
+  /** 基线中同时满足连续窗口与谓词的 item 数。 */
+  readonly baselineMatchedCount: number
+}
+
+export interface AggregateItemContribution {
+  /** 是否进入连续窗口证据集合；非连续规则恒为 true。 */
+  readonly eligible: boolean
+  /** 是否同时满足证据条件与聚合谓词。 */
+  readonly matched: boolean
 }
 
 export interface EvaluationResult {
@@ -91,6 +119,25 @@ export function evaluate(compiled: CompiledRule, context: EvaluationContext): Ev
     })
   }
   return evaluateAggregate(dsl.when, context)
+}
+
+/**
+ * 单个 item 对聚合分子的贡献；流式分页与内存求值共用这一份连续窗口判据。
+ *
+ * 连续窗口只影响分子，`totalCount` 仍由调用方按全部成员累计，保持既有
+ * MATCH_RATIO 的分母语义。
+ */
+export function aggregateItemContribution(
+  when: RuleWhenDsl,
+  item: EvaluationItem,
+): AggregateItemContribution {
+  const durationMs = parseDuration(when.window?.duration ?? 'PT0S')
+  const eligible = durationMs === 0 || when.window?.type !== 'CONTINUOUS'
+    || continuousEvidence(item.samples, durationMs)
+  return {
+    eligible,
+    matched: eligible && evaluateExpression(when.predicate, item.facts),
+  }
 }
 
 export function evaluateExpression(
@@ -155,18 +202,26 @@ export function evaluateCondition(
 }
 
 function evaluateAggregate(when: RuleWhenDsl, context: EvaluationContext): EvaluationResult {
-  if (context.items.length === 0) {
+  const summary = context.aggregateSummary
+  if ((summary?.totalCount ?? context.items.length) === 0) {
     return result(false, '聚合来源为空，不触发', context.facts)
   }
   const durationMs = parseDuration(when.window?.duration ?? 'PT0S')
-  const items = durationMs === 0 || when.window?.type !== 'CONTINUOUS'
-    ? context.items
-    : context.items.filter((item) => continuousEvidence(item.samples, durationMs))
   const having = when.having
   if (!present(having)) return result(false, '缺少聚合阈值', context.facts)
 
-  const matchedCount = items.filter((item) => evaluateExpression(when.predicate, item.facts)).length
-  const totalCount = context.items.length
+  let matchedCount: number
+  let totalCount: number
+  if (summary !== undefined) {
+    matchedCount = summary.matchedCount
+    totalCount = summary.totalCount
+  } else {
+    const eligibleItems = durationMs === 0 || when.window?.type !== 'CONTINUOUS'
+      ? context.items
+      : context.items.filter((item) => continuousEvidence(item.samples, durationMs))
+    matchedCount = eligibleItems.filter((item) => evaluateExpression(when.predicate, item.facts)).length
+    totalCount = context.items.length
+  }
   const ratio = totalCount === 0 ? 0 : matchedCount / totalCount
   let current = aggregateOf(having.metric, matchedCount, totalCount, ratio)
   const facts: Record<string, unknown> = {
@@ -178,7 +233,8 @@ function evaluateAggregate(when: RuleWhenDsl, context: EvaluationContext): Evalu
   }
   if (having.metric === 'DELTA_ABS' || having.metric === 'DELTA_RATIO') {
     const baselineKind = when.baseline?.kind ?? 'PREVIOUS_PERIOD'
-    if (!context.baselineAvailable || context.baselineItems.length === 0) {
+    const baselineItemCount = summary?.baselineItemCount ?? context.baselineItems.length
+    if (!context.baselineAvailable || baselineItemCount === 0) {
       // 冻结 Kotlin `baselineMissing()` 同样把基线种类与可用性写进 facts：
       // 执行记录与告警详情靠这两个字段区分“没配基线”和“基线窗口没数据”。
       facts.baselineAvailable = false
@@ -187,11 +243,18 @@ function evaluateAggregate(when: RuleWhenDsl, context: EvaluationContext): Evalu
     }
     // 基线条目也要过连续窗口判定。当前窗口只对 `items` 过滤、基线却按全部条目
     // 计数时，同一个 CONTINUOUS 规则会在两段数据上使用不同的证据口径。
-    const baselineItems = durationMs === 0 || when.window?.type !== 'CONTINUOUS'
-      ? context.baselineItems
-      : context.baselineItems.filter((item) => continuousEvidence(item.samples, durationMs))
-    const baselineCount = baselineItems.filter((item) => evaluateExpression(when.predicate, item.facts)).length
-    const baselineTotal = baselineItems.length
+    let baselineCount: number
+    let baselineTotal: number
+    if (summary !== undefined) {
+      baselineCount = summary.baselineMatchedCount
+      baselineTotal = summary.baselineTotalCount
+    } else {
+      const baselineItems = durationMs === 0 || when.window?.type !== 'CONTINUOUS'
+        ? context.baselineItems
+        : context.baselineItems.filter((item) => continuousEvidence(item.samples, durationMs))
+      baselineCount = baselineItems.filter((item) => evaluateExpression(when.predicate, item.facts)).length
+      baselineTotal = baselineItems.length
+    }
     const baselineRatio = baselineTotal === 0 ? 0 : baselineCount / baselineTotal
     // 差值指标比较的是命中比例，不是条目计数。基线为 0 只有变化率无法表达，
     // 绝对差值仍有意义（current - 0）；旧实现把两者一起拒绝会让

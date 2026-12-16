@@ -66,6 +66,10 @@ stringifyJsonPreservingIntegers(body) // '{"id":2080523674778288136}'
   它用 `JSON.rawJSON` 把原文写回数字字面量。运行期没有 `JSON.rawJSON` 时回退为朴素序列化。
 - 门的开关：`integerTextFidelityAvailable()` / `jsonSourceFidelityAvailable()` 只在测试与
   能力探测里用，业务代码不要靠它们分支。
+- **标量跨链路用标记，不走旁表**：`parseJsonPreservingUnsafeIntegers()` 只把无法安全往返
+  `number` 的整数 token 换成 `JSON.rawJSON`，`rawJsonNumber()` 供请求阈值等额外入口生成同类
+  标记，`jsonTokenText()` 取回原文。MQTT 点位值要经过工程换算与 `JSON.stringify()` 落库，
+  父容器会被替换，旁表无法安全跟随；协议读数因此使用标记。浮点与安全整数保持普通 `number`。
 
 HTTP 请求体层（`@zjarlin/platform-wire/backend`）继续从本包导入并转发同名导出；真正的实现只在本包。
 （2026-12-07 拆包后 `platform-http/shared` 只剩一个转发壳：身份与错误语义在 `platform-http-contract`，编解码在 `platform-wire`。）

@@ -32,10 +32,10 @@
  */
 import { businessError } from '@zjarlin/system-api/backend'
 import { allDrivers, builtinDriverDescriptors, connectionSupportsEvents } from '@zjarlin/iot-driver-ui/backend/catalog'
-import { parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
+import { mqttEventSelectionOf, parseBrokerSettings, parseTopicAddress } from '@zjarlin/mqtt-ts/shared'
 import { parseCommandAddress, parseIec104Connection, parseIoa } from '@zjarlin/iec104-ts/shared'
 import { parseNodeId } from '@zjarlin/opcua-ts/backend'
-import { parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
+import { opcUaEventBrowsePath, parseOpcUaConnection } from '@zjarlin/opcua-ts/shared'
 import { connectionOptionsOf, resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 import type { PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
@@ -46,6 +46,7 @@ import { pointToPlcTag } from '../runtime/address-converter.ts'
 import type {
   AssemblyConfiguration,
   ConnectionConfiguration,
+  EventBinding,
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
 import type { AssemblyPlan } from './assembly-plan.ts'
@@ -283,6 +284,20 @@ export function validateEventConnections(
   }
 }
 
+/** 类型筛选必须是合法字符串列表；具体协议能否使用由连接分支继续判断。 */
+function assertEventTypeSelection(event: EventBinding): void {
+  const subscription = event.subscription
+  if (subscription === null || typeof subscription !== 'object' || Array.isArray(subscription)) return
+  const eventTypes = (subscription as { readonly eventTypes?: unknown }).eventTypes
+  if (eventTypes === undefined || eventTypes === null) return
+  if (!Array.isArray(eventTypes) || !eventTypes.every((item) => typeof item === 'string')) {
+    throw businessError(400, `事件类型必须是字符串数组：${event.key}`)
+  }
+  if (eventTypes.some((item) => item.trim() === '')) {
+    throw businessError(400, `事件类型不能为空：${event.key}`)
+  }
+}
+
 /**
  * 启用装配的事件绑定形状检查。
  *
@@ -297,6 +312,7 @@ export function validateEnabledEventBindings(
   const connections = configuration.connections ?? []
   const properties = configuration.properties ?? []
   for (const event of configuration.events ?? []) {
+    assertEventTypeSelection(event)
     const subscription = eventSubscriptionOf(event)
     const condition = eventConditionOf(event)
     // 原生订阅与触发条件必须二选一，且可空字段写成 `null` / 数组时不能算被选中。
@@ -320,6 +336,30 @@ export function validateEnabledEventBindings(
       if (connection === undefined) throw businessError(400, '事件连接不存在')
       // 停用连接不会进入 worker 的连接表，订阅型事件只能在启用连接上成立。
       if (connection.enabled !== true) throw businessError(400, `事件连接未启用：${event.key}`)
+      const eventTypes = subscription.eventTypes ?? []
+      // MQTT 的主题与字段归一化同时发生在建订前；保存期复用同一份判据，
+      // 避免空字段、非法 JSON Pointer 或父子路径冲突保存成功、运行期才静默失败。
+      if (isMqttConnection(connection)) {
+        if (eventTypes.length > 0) {
+          throw businessError(400, `MQTT 事件订阅不支持事件类型筛选：${event.key}`)
+        }
+        try {
+          mqttEventSelectionOf(subscription.address, subscription.fields)
+        } catch (error) {
+          throw businessError(400, `MQTT 事件订阅不合法：${event.key}，${errorMessage(error)}`)
+        }
+      }
+      if (isOpcUaConnection(connection)) {
+        try {
+          // 事件源就是 EventNotifier 的 NodeId。与属性地址共用同一个纯解析器，
+          // 非法值必须在保存期拒绝，不能留给 worker 每轮退避重试。
+          parseNodeId(subscription.address)
+          for (const field of subscription.fields) opcUaEventBrowsePath(field)
+          for (const eventType of eventTypes) parseNodeId(eventType)
+        } catch (error) {
+          throw businessError(400, `OPC UA 事件订阅不合法：${event.key}，${errorMessage(error)}`)
+        }
+      }
       continue
     }
     if (condition === undefined) continue
@@ -348,6 +388,18 @@ export function validateEnabledEventBindings(
       throw businessError(400, `大小比较条件仅适用于有限数值：${event.key}`)
     }
   }
+}
+
+/** 与设备客户端分派同一口径：MQTT 连接以 driverId 为主，协议码作兼容。 */
+function isMqttConnection(connection: ConnectionConfiguration): boolean {
+  return String(connection.driverId ?? '').trim().toLowerCase() === 'mqtt'
+    || String(connection.protocolCode ?? '').trim().toLowerCase() === 'mqtt'
+}
+
+/** OPC UA 同样以 driverId 为主，协议码作为兼容入口。 */
+function isOpcUaConnection(connection: ConnectionConfiguration): boolean {
+  return String(connection.driverId ?? '').trim().toLowerCase() === 'opcua'
+    || String(connection.protocolCode ?? '').trim().toLowerCase() === 'opcua'
 }
 
 function validateMqtt(

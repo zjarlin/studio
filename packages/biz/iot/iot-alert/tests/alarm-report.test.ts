@@ -57,7 +57,12 @@ function serviceOf(db: Database, assets: readonly ScadaAssetView[] = []): AlarmR
     return { rows, rowCount: rows.length }
   }
   const grm = {
-    connection: () => ({ dialect: 'sqlite' as const, placeholder: 'positional' as const }),
+    connection: () => ({
+      dialect: 'sqlite' as const,
+      placeholder: 'positional' as const,
+      transaction: async (fn: (session: { query: typeof execute; sql: ReturnType<typeof fakeSqlClient> }) => Promise<unknown>) =>
+        await fn({ query: execute, sql: fakeSqlClient(execute, 'positional') }),
+    }),
     query: execute,
     client: () => fakeSqlClient(execute, 'positional'),
   }
@@ -355,16 +360,22 @@ describe('告警报表 PostgreSQL 时间投影', () => {
    */
   test('records 用 to_char 输出 UTC 微秒文本，排序仍按真实时间列', async () => {
     const statements: { sql: string; params: readonly unknown[] }[] = []
+    const execute = async (sql: string, params: readonly unknown[] = []) => {
+      if (sql.startsWith('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')) {
+        return { rows: [] as Record<string, unknown>[], rowCount: 0 }
+      }
+      statements.push({ sql, params })
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 }
+    }
     const grm = {
-      connection: () => ({ dialect: 'postgres' as const, placeholder: 'numbered' as const }),
-      query: async (sql: string, params: readonly unknown[] = []) => {
-        statements.push({ sql, params })
-        return { rows: [], rowCount: 0 }
-      },
-      client: () => fakeSqlClient(async (sql: string, params: readonly unknown[] = []) => {
-        statements.push({ sql, params })
-        return { rows: [], rowCount: 0 }
-      }, 'numbered'),
+      connection: () => ({
+        dialect: 'postgres' as const,
+        placeholder: 'numbered' as const,
+        transaction: async (fn: (session: { query: typeof execute; sql: ReturnType<typeof fakeSqlClient> }) => Promise<unknown>) =>
+          await fn({ query: execute, sql: fakeSqlClient(execute, 'numbered') }),
+      }),
+      query: execute,
+      client: () => fakeSqlClient(execute, 'numbered'),
     }
     const scada = { state: async (): Promise<ScadaAssetState> => ({ initialized: true, revision: '0', assets: [], layout: {} }) }
     const service = new AlarmReportService(grm as never, scada as never)

@@ -36,9 +36,8 @@ export const CONTRACT_FORM_ROUTE_KEY = '/system/contract'
 /**
  * 表单元数据投影。
  *
- * 目录在**服务的方法里**读，不在构造函数里读：`@Single` 的类是 eager 实例化的，
- * 而快照由宿主的编译期插件在更晚的阶段绑定 —— 构造期读会让整个
- * `getAll(ApiController)` 抛错，症状是整站 404。
+ * 目录在**服务的方法里**读，不在构造函数里读：本容器的目录 token 由宿主的
+ * 编译期插件绑定，Controller 构造不应把“目录是否已经可用”变成另一条隐式时序。
  */
 @Single(ApiController)
 export class ContractFormController extends ApiController {

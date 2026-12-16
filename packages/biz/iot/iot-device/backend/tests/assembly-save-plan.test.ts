@@ -485,6 +485,44 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
     })
   })
 
+
+  test('纯原生事件设备可以启用：无点位时仍保存事件订阅与类型筛选', async () => {
+    await withFixture(async (fixture) => {
+      const configuration = await roundTripConfiguration(fixture)
+      const saved = await saveRoundTrip(fixture, {
+        enabled: true,
+        productId: PRODUCT,
+        connections: [{
+          id: 'events',
+          name: '事件服务器',
+          driverId: 'opcua',
+          protocolCode: 'opcua',
+          connectionString: 'opc.tcp://127.0.0.1:4840',
+          timeoutMillis: 5000,
+          intervalMillis: 5000,
+          enabled: true,
+        }],
+        properties: [],
+        events: [{
+          ...configuration.events[0]!,
+          connectionId: 'events',
+          subscription: {
+            address: 'ns=2;s=Events',
+            fields: ['code'],
+            eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'],
+          },
+        }],
+      })
+      expect(saved.revision).toBe('4')
+      expect(saved.configuration.properties).toEqual([])
+      expect(saved.configuration.events[0]?.subscription).toEqual({
+        address: 'ns=2;s=Events',
+        fields: ['code'],
+        eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'],
+      })
+    })
+  })
+
   test('订阅与条件同时给 → 事务内编译失败，revision 不推进', async () => {
     await withFixture(async (fixture) => {
       const views = new AssemblyViewService(fixture.db)
@@ -1299,6 +1337,28 @@ describe('请求体默认值：逐条对齐 JVM 的合成默认构造器', () =>
     const events = body.events as readonly unknown[]
     expect(eventOf(events[0], origin).intervalMillis).toBe(99)
     expect(eventOf(events[1], origin).intervalMillis).toBe(86_400_001)
+  })
+
+  test('事件类型缺省不凭空出键，显式列表按请求形状保留', () => {
+    const { body, origin } = parse(JSON.stringify({
+      events: [
+        { key: 'legacy', subscription: { address: 'ns=2;s=Events' } },
+        {
+          key: 'typed',
+          subscription: {
+            address: 'ns=2;s=Events',
+            eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'],
+          },
+        },
+      ],
+    }))
+    const events = body.events as readonly unknown[]
+    expect(eventOf(events[0], origin).subscription).toEqual({ address: 'ns=2;s=Events', fields: [] })
+    expect(eventOf(events[1], origin).subscription).toEqual({
+      address: 'ns=2;s=Events',
+      fields: [],
+      eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'],
+    })
   })
 
   test('条件阈值是 19 位裸数字 → 保留原文，不退回舍入值', () => {

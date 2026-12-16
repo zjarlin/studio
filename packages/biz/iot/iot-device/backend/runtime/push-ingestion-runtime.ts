@@ -37,6 +37,8 @@ const MAX_FAILURES = 6
 const MAX_BACKOFF_MILLIS = 60_000
 /** 推送接入的连接超时固定 15 秒（旧 JVM 同值，不读绑定配置）。 */
 const CONNECTION_TIMEOUT_MILLIS = 15_000
+/** 推送任务停机等待：协议层已经各自有清理上限，这里再兜一层，防止迟到的实现永久挂住。 */
+const DISPOSE_SETTLE_MILLIS = 2_000
 /** 单帧写库默认最多尝试 3 次（首次 + 2 次重试），只覆盖可恢复的临时故障。 */
 const DEFAULT_FRAME_RETRY_ATTEMPTS = 3
 const DEFAULT_FRAME_RETRY_DELAY_MILLIS = 100
@@ -80,6 +82,8 @@ export interface PushIngestionRuntimeOptions {
   readonly frameRetryAttempts?: number | undefined
   /** 帧重试的线性退避基数，测试可注入 0 避免真实等待。 */
   readonly frameRetryDelayMillis?: number | undefined
+  /** 会话重建退避的 1 秒基准；测试可注入毫秒级值。 */
+  readonly backoffBaseMillis?: number | undefined
   readonly logger?: Pick<Console, 'info' | 'warn' | 'error'>
   /** 注入给测试替换的运行时；缺省用 `startWorker` 相同的 MQTT + OPC UA 客户端。 */
   readonly devices?: DeviceClientRuntime
@@ -221,7 +225,7 @@ export class PushIngestionRuntime {
   private async stopTask(id: string, task: RunningTask): Promise<void> {
     if (this.tasks.get(id) === task) this.tasks.delete(id)
     task.controller.abort()
-    await task.done
+    await waitAtMost(task.done, DISPOSE_SETTLE_MILLIS)
   }
 
   /**
@@ -249,8 +253,10 @@ export class PushIngestionRuntime {
     let failures = 0
     while (!signal.aborted) {
       let cancel: (() => Promise<void>) | undefined
+      let receivedFrame = false
       try {
         const subscription = await this.devices.subscribeFrames(connection, binding.topics, async (frame) => {
+          receivedFrame = true
           let payload: string
           try {
             // 非法 UTF-8 是坏报文，重试只会再次失败，因此放在持久化重试边界之外。
@@ -262,14 +268,17 @@ export class PushIngestionRuntime {
           await this.persistFrame(binding, frame, payload, receivedAtMillis(frame), signal)
         }, signal)
         cancel = subscription.cancel
-        failures = 0
         // 协议侧流结束（断线/会话关闭）或任务被取消时落定；前者需要重建会话，
         // 后者由 `signal.aborted` 直接退出。
         const outcome = await subscription.closed
         if (signal.aborted) return
         if (outcome.failed) {
+          // 只有连接实际交付过帧才算一次成功会话。SUBACK 后立即断开时保留失败
+          // 计数，连续故障才会按 2s、4s、8s… 增长，而不是永远重置到 2s。
+          if (receivedFrame) failures = 0
           throw outcome.error instanceof Error ? outcome.error : new Error(String(outcome.error))
         }
+        failures = 0
       } catch (error) {
         if (signal.aborted) return
         await this.devices.close(connectionId).catch(() => undefined)
@@ -283,7 +292,7 @@ export class PushIngestionRuntime {
         await cancel?.().catch(() => undefined)
       }
       if (signal.aborted) return
-      await sleep(backoffMillis(failures), signal)
+      await sleep(backoffMillis(failures, this.options.backoffBaseMillis ?? DEFAULT_RETRY_MILLIS), signal)
     }
   }
 
@@ -317,6 +326,7 @@ export class PushIngestionRuntime {
           // 只用帧级固定时刻作为解码缺省值；原始属性仍原样交给入站服务。
           { ...frame.attributes, receivedAt: String(receivedAtMillis) },
           receivedAtMillis,
+          binding.fingerprint,
         )
         return
       } catch (error) {
@@ -364,8 +374,14 @@ export class PushIngestionRuntime {
     const inUse = new Set([...this.tasks.values()].map((task) => task.connectionId))
     for (const id of [...this.knownConnections]) {
       if (inUse.has(id)) continue
+      try {
+        await this.devices.close(id)
+      } catch {
+        // 关闭瞬时失败时保留 knownConnections，下一轮 tick 继续尝试；先删记录
+        // 会让这条旧 broker 会话永远失去本地句柄。
+        continue
+      }
       this.knownConnections.delete(id)
-      await this.devices.close(id).catch(() => undefined)
     }
   }
 
@@ -381,10 +397,10 @@ export class PushIngestionRuntime {
  *
  * 目前 `DeviceClientRuntime.subscribeFrames()` 的取消函数是幂等的，重复调用安全。
  */
-function backoffMillis(failures: number): number {
-  // 与旧实现同式：1s << failures，封顶 60s；失败 0 次（正常结束）也至少等 1s。
+function backoffMillis(failures: number, baseMillis: number): number {
+  // 与旧实现同式：base << failures，封顶 60s；失败 0 次（正常结束）也至少等 base。
   const shift = Math.min(failures, 6)
-  return Math.min(MAX_BACKOFF_MILLIS, DEFAULT_RETRY_MILLIS * 2 ** shift)
+  return Math.min(MAX_BACKOFF_MILLIS, Math.max(0, Math.floor(baseMillis)) * 2 ** shift)
 }
 
 /**
@@ -536,4 +552,16 @@ async function runTenure(
     }
     await tenure.sleep(runtime.tickIntervalMs)
   }
+}
+
+/** 有界等待；超时只释放停机调用方，任务自身仍在后台收尾。 */
+async function waitAtMost(pending: Promise<unknown>, millis: number): Promise<void> {
+  if (!Number.isFinite(millis) || millis <= 0) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, millis)
+    if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
+  })
+  await Promise.race([pending.then(() => undefined, () => undefined), timeout])
+  if (timer !== undefined) clearTimeout(timer)
 }

@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { StatusCodes, type ClientSession } from 'node-opcua-client'
+import { FilterOperator, StatusCodes, type ClientSession } from 'node-opcua-client'
 import { NodeId, NodeIdType } from 'node-opcua-nodeid'
 import type { Variant } from 'node-opcua-variant'
+import {
+  DeviceEventConfigurationError,
+  isDeviceEventConfigurationError,
+} from '@zjarlin/device-client-ts/shared/contract'
 import { OpcUaSubscriptionManager } from '../backend/opcua-subscription.ts'
 
 /**
@@ -139,6 +143,16 @@ function variant(value: unknown): Variant {
   return { value } as Variant
 }
 
+function typedVariant(value: unknown, dataType: number, arrayType = 0): Variant {
+  return { value, dataType, arrayType } as Variant
+}
+
+function deferred(): { readonly promise: Promise<void>; resolve(): void } {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
 describe('OpcUaSubscriptionManager 事件订阅', () => {
   test('字段按 / 拆成浏览路径，ConditionId 取条件实例编号', async () => {
     const { manager: subscriptionManager, subscription } = manager()
@@ -173,6 +187,84 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
     ).rejects.toThrow('事件字段不能包含空浏览路径段：Message/')
     // 过滤器的错误必须在建 subscription / 建监控项之前抛出，不能留下一条空订阅。
     expect(subscription.items).toHaveLength(0)
+  })
+
+  test('多个事件类型生成 OfType OR 过滤子句，单个类型只生成一个 OfType', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const first = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: [], eventTypes: ['ns=0;i=2041', 'ns=2;s=Alarm'] },
+      () => undefined,
+    )
+    const filter = subscription.filters[0] as {
+      readonly whereClause: {
+        readonly elements: ReadonlyArray<{
+          readonly filterOperator: number
+          readonly filterOperands: ReadonlyArray<{
+            readonly value?: { readonly value?: { toString(): string } }
+            readonly index?: number
+          }>
+        }>
+      }
+    }
+    expect(filter.whereClause.elements.map((element) => element.filterOperator)).toEqual([
+      FilterOperator.Or,
+      FilterOperator.OfType,
+      FilterOperator.OfType,
+    ])
+    expect(filter.whereClause.elements.slice(1).map(
+      (element) => element.filterOperands[0]?.value?.value?.toString(),
+    )).toEqual(['ns=0;i=2041', 'ns=2;s=Alarm'])
+    expect(filter.whereClause.elements[0]?.filterOperands.map((operand) => operand.index)).toEqual([1, 2])
+    await first.cancel()
+
+    const one = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=OtherEvents', fields: [], eventTypes: ['ns=0;i=2041'] },
+      () => undefined,
+    )
+    const single = subscription.filters[1] as {
+      readonly whereClause: { readonly elements: ReadonlyArray<{ readonly filterOperator: number }> }
+    }
+    expect(single.whereClause.elements.map((element) => element.filterOperator))
+      .toEqual([FilterOperator.OfType])
+    await one.cancel()
+  })
+
+  test('事件类型不是字符串数组或含空值时在建 subscription 前拒绝', async () => {
+    for (const eventTypes of ['ns=0;i=2041', [1], ['']]) {
+      const { manager: subscriptionManager, subscription, created } = manager()
+      await expect(subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: [], eventTypes } as never,
+        () => undefined,
+      )).rejects.toThrow(/事件类型/)
+      expect(created()).toBe(0)
+      expect(subscription.items).toHaveLength(0)
+    }
+  })
+
+  test('字段缺省或 null 时使用默认事件字段集', async () => {
+    for (const fields of [undefined, null]) {
+      const { manager: subscriptionManager, subscription, created } = manager()
+      const handle = await subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields } as never,
+        () => undefined,
+      )
+      const filter = subscription.filters[0] as { readonly selectClauses: readonly unknown[] }
+      expect(created()).toBe(1)
+      expect(filter.selectClauses).toHaveLength(6)
+      await handle.cancel()
+    }
+  })
+
+  test('字段不是字符串数组时在建 subscription 前明确拒绝', async () => {
+    for (const fields of ['Message', [1], [null], {}]) {
+      const { manager: subscriptionManager, subscription, created } = manager()
+      await expect(subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields } as never,
+        () => undefined,
+      )).rejects.toThrow('OPC UA 事件字段必须是字符串数组')
+      expect(created()).toBe(0)
+      expect(subscription.items).toHaveLength(0)
+    }
   })
 
   test('按声明顺序映射字段，并把 Time=Date 归一为 sourceTimeMillis', async () => {
@@ -220,6 +312,33 @@ describe('OpcUaSubscriptionManager 事件订阅', () => {
         EventType: 'ns=0;i=9341',
         SourceNode: 'ns=3;s=PumpDevice',
         BranchId: 'ns=3;i=1234',
+      },
+    }])
+    await handle.cancel()
+  })
+
+  test('事件字段的标量 Int64 / UInt64 输出十进制文本，真实 64 位数组保持数组', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    const seen: unknown[] = []
+    const handle = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['SignedMin', 'UnsignedMax', 'SignedArray'] },
+      (event) => {
+        seen.push(event)
+      },
+    )
+
+    subscription.items[0]!.emit([
+      typedVariant([0x80000000, 0], 8),
+      typedVariant([0xffffffff, 0xffffffff], 9),
+      typedVariant([[0xffffffff, 0xffffffff], [0, 1]], 8, 1),
+    ])
+    await Bun.sleep(0)
+
+    expect(seen).toEqual([{
+      data: {
+        SignedMin: '-9223372036854775808',
+        UnsignedMax: '18446744073709551615',
+        SignedArray: ['-1', '1'],
       },
     }])
     await handle.cancel()
@@ -536,12 +655,14 @@ describe('OpcUaSubscriptionManager 远端健康', () => {
       whereClauseResult: { elementResults: [], elementDiagnosticInfos: [] },
     }
 
-    await expect(
-      subscriptionManager.subscribeEvents(
-        { address: 'ns=2;s=Events', fields: ['Message', 'Missing', 'Severity'] },
-        () => undefined,
-      ),
-    ).rejects.toThrow(/事件字段.*Missing.*BadNodeIdUnknown/)
+    const error = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: ['Message', 'Missing', 'Severity'] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(DeviceEventConfigurationError)
+    expect(isDeviceEventConfigurationError(error)).toBe(true)
+    expect(String((error as Error).message)).toMatch(/事件字段.*Missing.*BadNodeIdUnknown/)
 
     expect(subscription.items).toHaveLength(1)
     expect(subscription.items[0]?.terminateCalls).toBe(1)
@@ -568,16 +689,55 @@ describe('OpcUaSubscriptionManager 远端健康', () => {
     expect(subscription.items[0]?.terminateCalls).toBe(0)
   })
 
+  test('事件类型 WhereClause 元素或操作数为 Bad 时明确失败并终止监控项', async () => {
+    for (const whereClauseResult of [
+      { elementResults: [{ statusCode: StatusCodes.BadNodeIdUnknown, operandStatusCodes: [] }] },
+      { elementResults: [{ statusCode: StatusCodes.Good, operandStatusCodes: [StatusCodes.BadNodeIdUnknown] }] },
+    ]) {
+      const { manager: subscriptionManager, subscription } = manager()
+      subscription.nextFilterResult = {
+        selectClauseResults: [StatusCodes.Good],
+        selectClauseDiagnosticInfos: [],
+        whereClauseResult,
+      }
+
+      const error = await subscriptionManager.subscribeEvents(
+        { address: 'ns=2;s=Events', fields: ['Message'], eventTypes: ['ns=2;s=UnknownType'] },
+        () => undefined,
+      ).catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(DeviceEventConfigurationError)
+      expect(String((error as Error).message)).toMatch(/事件类型筛选被拒绝.*ns=2;s=UnknownType.*BadNodeIdUnknown/)
+      expect(subscription.items[0]?.terminateCalls).toBe(1)
+    }
+  })
+
   test('建项结果为 Bad 时明确失败，不缓存监控项，也不假装订阅成功', async () => {
     const { manager: subscriptionManager, subscription } = manager()
     subscription.nextStatusCode = StatusCodes.BadNodeIdUnknown
 
-    await expect(
-      subscriptionManager.subscribeEvents({ address: 'ns=2;s=Missing', fields: [] }, () => undefined),
-    ).rejects.toThrow(/监控项创建失败.*BadNodeIdUnknown/)
+    const error = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Missing', fields: [] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+    expect(isDeviceEventConfigurationError(error)).toBe(true)
+    expect(String((error as Error).message)).toMatch(/监控项创建失败.*BadNodeIdUnknown/)
 
     await expect(subscriptionManager.observe(['ns=2;s=Missing'])).rejects.toThrow(/监控项创建失败/)
     expect(subscriptionManager.observedAddresses()).toEqual([])
+  })
+
+  test('瞬时连接状态仍返回普通错误，由 worker 继续退避重试', async () => {
+    const { manager: subscriptionManager, subscription } = manager()
+    subscription.nextStatusCode = StatusCodes.BadTimeout
+    const error = await subscriptionManager.subscribeEvents(
+      { address: 'ns=2;s=Events', fields: [] },
+      () => undefined,
+    ).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(isDeviceEventConfigurationError(error)).toBe(false)
+    expect(String((error as Error).message)).toMatch(/BadTimeout/)
   })
 
   test('关闭发生在 monitor() 返回之前：新监控项被终止，订阅调用拒绝', async () => {

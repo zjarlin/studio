@@ -55,7 +55,7 @@ interface ActiveRun {
   readonly runKey: string
   readonly abort: AbortController
   readonly pending: Map<string, PendingCall>
-  session?: { prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void }): Promise<string>; dispose(): Promise<void> }
+  session?: { prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void }): Promise<string>; dispose(): Promise<void> } | undefined
   onToolCall?: (call: PiChatToolCall) => void
   disposed: boolean
 }

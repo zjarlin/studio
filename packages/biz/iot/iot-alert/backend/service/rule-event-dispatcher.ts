@@ -10,14 +10,17 @@
  * 都由宿主接线，互相不产生包依赖。
  */
 import { randomUUID } from 'node:crypto'
-import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
+import { inject, Single, type ServiceToken, unmanaged } from '@zjarlin/cordis-ext/backend'
 import type { RuleDsl } from '../../shared/index.ts'
 import { eventFactValues, TELEMETRY_CODE_PREFIX } from './rule-catalog.ts'
-import { RuleEngineService } from './rule-engine-service.ts'
+import { RuleEngineService, RULE_SCAN_LIMIT } from './rule-engine-service.ts'
 import { RuleStore } from './rule-store.ts'
 import { parseDecimal } from './rule-number.ts'
+import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 
 export interface RuleTelemetryEvent {
+  /** 持久派发头的十进制编号；实时总线与补扫必须携带同一个值。 */
+  readonly dispatchId?: string | undefined
   readonly nodeId: string
   readonly deviceId: string
   readonly tenantId: string | null
@@ -48,7 +51,7 @@ export interface RuleObservedEvent {
   readonly tenantId: string | null
   readonly key: string
   readonly source: string
-  /** 此次 MQTT 消息的实际主题。 */
+  /** MQTT 实际命中的主题；没有主题概念的协议与旧事件省略该键。 */
   readonly sourceChannel?: string
   readonly sourceTimeMillis: number | null
   readonly receivedAtMillis: number
@@ -115,6 +118,27 @@ const EVENT_CONSUME_LEASE_MILLIS = 10 * 60 * 1000
 export const RULE_EVENT_DISPATCHER_SERVICE: ServiceToken<RuleEventDispatcher> =
   Symbol.for('zjarlin.iot-alert.rule-event-dispatcher') as ServiceToken<RuleEventDispatcher>
 
+/** 遥测派发头租约；补扫读取与派发器 claim 必须使用同一默认量级。 */
+export const TELEMETRY_DISPATCH_LEASE_MILLIS = EVENT_CONSUME_LEASE_MILLIS
+
+/** 遥测派发头读取的一行；样本快照已按 JSON 原文保真解析。 */
+export interface PendingRuleTelemetryDispatch {
+  readonly dispatchId: string
+  readonly deviceNodeId: string
+  readonly deviceId: string
+  readonly tenantId: string | null
+  readonly identifiers: readonly string[]
+  readonly samples: readonly RuleTelemetrySampleValue[] | undefined
+  readonly atMillis: number
+}
+
+export interface RuleEventDispatcherOptions {
+  /** 规则版本租约；缺省 10 分钟。 */
+  readonly leaseMillis?: number
+  /** 续租周期；缺省为租约的三分之一。 */
+  readonly renewalIntervalMillis?: number
+}
+
 @Single(RULE_EVENT_DISPATCHER_SERVICE)
 export class RuleEventDispatcher {
   /**
@@ -140,21 +164,82 @@ export class RuleEventDispatcher {
   constructor(
     @inject(RuleStore) private readonly store: RuleStore,
     @inject(RuleEngineService) private readonly engine: RuleEngineService,
+    @unmanaged() private readonly leaseOptions: RuleEventDispatcherOptions = {},
   ) {}
 
   async dispatch(
     event: RuleTelemetryEvent,
     onError?: (error: unknown, versionId: string) => void,
   ): Promise<RuleEventDispatchResult> {
+    const dispatchId = event.dispatchId?.trim() ?? ''
+    const claimToken = dispatchId === '' ? '' : randomUUID()
+    if (dispatchId !== '') {
+      const claim = await this.store.claimTelemetryDispatch({
+        dispatchId,
+        claimToken,
+        leaseMillis: this.leaseMillis,
+      })
+      if (claim === 'completed') return { scanned: 0, executed: 0, failed: 0 }
+      if (claim === 'busy') {
+        return { scanned: 0, executed: 0, failed: 0, deferred: 1 }
+      }
+    }
+    try {
+      return await this.withLeaseRenewal(
+        dispatchId === '' ? undefined : async () => {
+          const renew = this.store.renewTelemetryDispatch
+          return typeof renew === 'function'
+            ? await renew.call(this.store, {
+              dispatchId,
+              claimToken,
+              leaseMillis: this.leaseMillis,
+            })
+            : true
+        },
+        async () => await this.dispatchTelemetry(event, dispatchId, claimToken, onError),
+      )
+    } catch (error) {
+      if (dispatchId !== '') {
+        try {
+          await this.store.releaseTelemetryDispatch({ dispatchId, claimToken })
+        } catch {
+          // 头租约到期后下一轮重新读取同一快照，不覆盖本次执行错误。
+        }
+      }
+      throw error
+    }
+  }
+
+  private async dispatchTelemetry(
+    event: RuleTelemetryEvent,
+    dispatchId: string,
+    dispatchClaimToken: string,
+    onError?: (error: unknown, versionId: string) => void,
+  ): Promise<RuleEventDispatchResult> {
     const changed = new Set(event.identifiers.map((id) => `${TELEMETRY_CODE_PREFIX}${id}`))
     if (event.nodeId === '' || changed.size === 0) {
+      // 已经拿到头租约的零命中批次也必须收口，否则同一批会白占租约十分钟。
+      if (dispatchId !== '') {
+        const completed = await this.store.completeTelemetryDispatch({
+          dispatchId,
+          claimToken: dispatchClaimToken,
+          expectedVersionIds: [],
+        })
+        if (!completed) throw new Error(`空遥测派发头未能收口：dispatch=${dispatchId}`)
+      }
       return { scanned: 0, executed: 0, failed: 0 }
     }
     const facts = telemetryFactsOf(event.samples)
-    const versions = await this.store.activeVersions(event.tenantId)
+    const snapshot = await this.activeTelemetrySnapshot(event.tenantId)
+    if (dispatchId !== '') {
+      // 头租约已经换成本次 token；上一轮遗留的过期 CLAIMED 可能是已撤回版本，
+      // 不交给当前快照重新评估就会永久阻止收口。当前相关版本随后重新 claim。
+      await this.store.resetPendingTelemetryVersions?.({ dispatchId, claimToken: dispatchClaimToken })
+    }
     let executed = 0
     let failed = 0
-    for (const version of versions) {
+    let deferred = 0
+    for (const version of snapshot.versions) {
       const dsl = version.dsl as RuleDsl | null
       if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('EVENT')) continue
       // 只跑引用了本批点位的规则；纯 device.status 规则没有遥测事件可触发。
@@ -167,24 +252,145 @@ export class RuleEventDispatcher {
         }
       }
       if (!relevant) continue
+      const versionToken = dispatchId === '' ? '' : randomUUID()
       try {
-        await this.engine.run({
-          versionId: String(version.id),
-          from: '',
-          to: '',
-          mode: 'EVENT',
-          nodeIds: [event.nodeId],
-          limit: 20,
-          ...(facts === undefined ? {} : { facts }),
-          tenantId: event.tenantId,
-        })
+        if (dispatchId !== '') {
+          const claim = await this.store.claimTelemetryVersion({
+            dispatchId,
+            ruleVersionId: String(version.id),
+            headClaimToken: dispatchClaimToken,
+            claimToken: versionToken,
+            leaseMillis: this.leaseMillis,
+            tenantId: event.tenantId,
+            deviceNodeId: event.nodeId,
+          })
+          if (claim === 'completed') continue
+          if (claim === 'busy') {
+            deferred += 1
+            continue
+          }
+        }
+        await this.withLeaseRenewal(
+          dispatchId === '' ? undefined : async () => {
+            const renew = this.store.renewTelemetryVersion
+            return typeof renew === 'function'
+              ? await renew.call(this.store, {
+                dispatchId,
+                ruleVersionId: String(version.id),
+                claimToken: versionToken,
+                leaseMillis: this.leaseMillis,
+              })
+              : true
+          },
+          async () => await this.engine.run({
+            versionId: String(version.id),
+            from: '',
+            to: '',
+            mode: 'EVENT',
+            nodeIds: [event.nodeId],
+            // 产品根对象会展开到完整成员集合，固定 20 台会截断聚合分母。
+            limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
+            ...(facts === undefined ? {} : { facts }),
+            tenantId: event.tenantId,
+          }),
+        )
+        if (dispatchId !== '') {
+          const marked = await this.store.completeTelemetryVersion({
+            dispatchId,
+            ruleVersionId: String(version.id),
+            claimToken: versionToken,
+          })
+          if (!marked) {
+            throw new Error(`遥测消费账本未能标记完成：dispatch=${dispatchId} version=${String(version.id)}`)
+          }
+        }
         executed += 1
       } catch (error) {
+        if (dispatchId !== '') {
+          try {
+            await this.store.releaseTelemetryVersion({
+              dispatchId,
+              ruleVersionId: String(version.id),
+              claimToken: versionToken,
+            })
+          } catch {
+            // 租约到期后由下一轮重试，不覆盖规则本身的错误。
+          }
+        }
         failed += 1
         onError?.(error, String(version.id))
       }
     }
-    return { scanned: versions.length, executed, failed }
+    if (dispatchId !== '' && failed === 0 && deferred === 0) {
+      // 只把本批实际相关版本作为完成条件。无关版本不应参与，否则补扫在版本
+      // 发布/撤回变化时会无谓地让同一批永久 pending；相关版本必须逐条存在且
+      // 为 COMPLETED，缺失行不能被当成已完成。
+      const relatedIds = snapshot.versions
+        .filter((version) => {
+          const dsl = version.dsl as RuleDsl | null
+          if (!Array.isArray(dsl?.triggerModes) || !dsl.triggerModes.includes('EVENT')) return false
+          const fields = referencedFields(dsl)
+          for (const code of changed) if (fields.has(code)) return true
+          return false
+        })
+        .map((version) => String(version.id))
+      const completed = await this.store.completeTelemetryDispatch({
+        dispatchId,
+        claimToken: dispatchClaimToken,
+        expectedVersionIds: relatedIds,
+      })
+      if (!completed) {
+        throw new Error(`遥测派发头未能收口：dispatch=${dispatchId}`)
+      }
+    } else if (dispatchId !== '') {
+      await this.store.releaseTelemetryDispatch({ dispatchId, claimToken: dispatchClaimToken })
+    }
+    return {
+      scanned: snapshot.versions.length,
+      executed,
+      failed,
+      ...(deferred > 0 ? { deferred } : {}),
+    }
+  }
+
+  /**
+   * 把持久派发头恢复成一条遥测事件。
+   *
+   * 读取使用普通 `JSON.parse` 后再交给保真归一，因为快照里的 19 位整数已按
+   * 数字字面量保存；必须用 `parseJsonPreservingNumbers()` 让后续事实生成拿到
+   * 原文。缺字段的旧行不伪造空批次，直接跳过。
+   */
+  static eventOfPending(row: Record<string, unknown>): PendingRuleTelemetryDispatch | null {
+    const dispatchId = textOf(row.id)
+    if (!/^\d+$/.test(dispatchId)) return null
+    const identifiers = jsonArrayOf(row.identifiers)
+      .map((item) => textOf(item).trim())
+      .filter((item) => item !== '')
+    if (identifiers.length === 0) return null
+    const samples = jsonArrayOf(row.samples)
+    const normalizedSamples: RuleTelemetrySampleValue[] = []
+    for (const item of samples) {
+      if (item === null || typeof item !== 'object') continue
+      const sample = item as Record<string, unknown>
+      const identifier = textOf(sample.identifier)
+      if (identifier === '') continue
+      normalizedSamples.push({
+        identifier,
+        value: sample.value ?? null,
+        quality: textOf(sample.quality) || 'OK',
+        sourceTimeMillis: numberOrNull(sample.sourceTimeMillis),
+        error: sample.error === null || sample.error === undefined ? null : textOf(sample.error),
+      })
+    }
+    return {
+      dispatchId,
+      deviceNodeId: textOf(row.device_node_id),
+      deviceId: textOf(row.device_id),
+      tenantId: row.tenant_id === null || row.tenant_id === undefined ? null : textOf(row.tenant_id),
+      identifiers,
+      samples: normalizedSamples.length === 0 ? undefined : normalizedSamples,
+      atMillis: numberOrNull(row.at_millis) ?? 0,
+    }
   }
 
   /**
@@ -238,13 +444,7 @@ export class RuleEventDispatcher {
     event: RuleObservedEvent,
     onError?: (error: unknown, versionId: string) => void,
   ): Promise<RuleEventDispatchResult> {
-    const result = await this.evaluateObserved(event, onError)
-    const id = event.eventId.trim()
-    if (event.nodeId !== '' && event.key.trim() !== '' && /^\d+$/.test(id)
-      && result.failed === 0 && (result.deferred ?? 0) === 0) {
-      await this.store.markObservedEventDispatched(id)
-    }
-    return result
+    return await this.evaluateObserved(event, onError)
   }
 
   private async evaluateObserved(
@@ -269,9 +469,19 @@ export class RuleEventDispatcher {
     // 即使这里没有记录，下一层 claim 仍会用数据库账本挡住跨实例重复。
     const completed = this.completedObserved.get(eventId) ?? new Set<string>()
     const dispatch = this.dispatchObservedOnce(event, completed, eventId, onError)
-      .then((outcome) => {
+      .then(async (outcome) => {
         this.completedObserved.set(eventId, outcome.completed)
         this.trimObservedCache()
+        // 实时总线与补扫共用事件级完成状态。标记的含义是“已按当前规则集合完成
+        // 一轮评估”，不是“至少触发了一条规则”：零命中事件也必须在无失败、无延后
+        // 时落完成标记，否则 `rule_dispatched_at` 会永久为空并持续占用补扫池。
+        // 标记失败原样上抛，让调用方记录诊断并在下一轮补扫中恢复。
+        if (
+          outcome.result.failed === 0
+          && (outcome.result.deferred ?? 0) === 0
+        ) {
+          await this.store.markObservedEventDispatched(eventId)
+        }
         return outcome.result
       })
       .finally(() => {
@@ -339,6 +549,21 @@ export class RuleEventDispatcher {
     const completed = new Set(completedInput)
     const facts = eventFactValues(event.key, event.data, event.sourceChannel)
     const versions = await this.store.activeVersions(event.tenantId)
+    const ledgerEventId = eventId !== null && /^\d+$/.test(eventId) ? eventId : null
+    if (ledgerEventId !== null) {
+      // 撤回版本留下的过期 CLAIMED 不会再被 claim，若不清理会永久阻止事件收口。
+      // 生产 store 提供该方法；只实现旧接口的测试桩/组合保持兼容。
+      const store = this.store as RuleStore & {
+        clearExpiredInactiveEventVersions?: (input: {
+          observedEventId: string
+          activeVersionIds: readonly string[]
+        }) => Promise<number>
+      }
+      await store.clearExpiredInactiveEventVersions?.({
+        observedEventId: ledgerEventId,
+        activeVersionIds: versions.map((version) => String(version.id)),
+      })
+    }
     let executed = 0
     let failed = 0
     let deferred = 0
@@ -352,14 +577,13 @@ export class RuleEventDispatcher {
       if (!Object.keys(facts).some((code) => fields.has(code))) continue
       // 空编号或非十进制编号不记账：前者没有稳定键，后者会绑坏 BIGINT 查询。
       // 这时保持原有的单进程派发行为，不能因为账本不可用把整条事件丢掉。
-      const ledgerEventId = eventId !== null && /^\d+$/.test(eventId) ? eventId : null
       const claimToken = ledgerEventId === null ? null : randomUUID()
       if (ledgerEventId !== null) {
         const claim = await this.store.claimEventVersion({
           observedEventId: ledgerEventId,
           ruleVersionId: versionId,
           claimToken: claimToken!,
-          leaseMillis: EVENT_CONSUME_LEASE_MILLIS,
+          leaseMillis: this.leaseMillis,
           tenantId: event.tenantId,
           deviceNodeId: event.nodeId,
         })
@@ -373,16 +597,30 @@ export class RuleEventDispatcher {
         }
       }
       try {
-        await this.engine.run({
-          versionId,
-          from: '',
-          to: '',
-          mode: 'EVENT',
-          nodeIds: [event.nodeId],
-          limit: 20,
-          facts,
-          tenantId: event.tenantId,
-        })
+        await this.withLeaseRenewal(
+          ledgerEventId === null ? undefined : async () => {
+            const renew = this.store.renewEventVersion
+            return typeof renew === 'function'
+              ? await renew.call(this.store, {
+                observedEventId: ledgerEventId,
+                ruleVersionId: versionId,
+                claimToken: claimToken!,
+                leaseMillis: this.leaseMillis,
+              })
+              : true
+          },
+          async () => await this.engine.run({
+            versionId,
+            from: '',
+            to: '',
+            mode: 'EVENT',
+            nodeIds: [event.nodeId],
+            // 产品根对象会展开到完整成员集合，固定 20 台会截断 MATCH_RATIO 的分母。
+            limit: dsl.scope?.rootFact === 'product' ? RULE_SCAN_LIMIT : 20,
+            facts,
+            tenantId: event.tenantId,
+          }),
+        )
         if (ledgerEventId !== null) {
           const marked = await this.store.completeEventVersion({
             observedEventId: ledgerEventId,
@@ -418,6 +656,76 @@ export class RuleEventDispatcher {
     }
   }
 
+  private get leaseMillis(): number {
+    const value = this.leaseOptions.leaseMillis ?? EVENT_CONSUME_LEASE_MILLIS
+    if (!Number.isFinite(value) || value <= 0) throw new Error('规则执行租约参数不合法')
+    return Math.ceil(value)
+  }
+
+  private get renewalIntervalMillis(): number {
+    const value = this.leaseOptions.renewalIntervalMillis ?? Math.floor(this.leaseMillis / 3)
+    if (!Number.isFinite(value) || value <= 0) throw new Error('规则续租周期参数不合法')
+    return Math.max(1, Math.ceil(value))
+  }
+
+  /**
+   * 执行期间周期性续租；租约丢失后仍等当前执行自然结束，但不允许提交完成。
+   *
+   * 规则执行无法强制打断已发生的数据库与通知副作用，因此这里只能保证：执行正常返回后
+   * 若续租失败，版本账本保持未完成，当前批次返回失败，不会把已失去租约的结果谎报成功。
+   */
+  private async withLeaseRenewal<T>(
+    renew: (() => Promise<boolean>) | undefined,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    if (renew === undefined) return await work()
+    let lost = false
+    let pending: Promise<void> = Promise.resolve()
+    const tick = (): void => {
+      pending = pending.then(async () => {
+        if (lost) return
+        try {
+          if (!await renew()) lost = true
+        } catch {
+          lost = true
+        }
+      })
+    }
+    const timer = setInterval(tick, this.renewalIntervalMillis)
+    try {
+      const result = await work()
+      await pending
+      if (lost) throw new Error('规则执行租约已丢失')
+      return result
+    } finally {
+      clearInterval(timer)
+      await pending
+    }
+  }
+
+  /**
+   * 读取当前发布版本快照。
+   *
+   * 生产存储提供 `activeVersionSnapshot()`；保留对只有 `activeVersions()` 的测试桩
+   * 与旧组合的兼容，同时让两条路径使用同一份排序后的编号集合。
+   */
+  private async activeTelemetrySnapshot(tenantId: string | null): Promise<{
+    readonly versions: readonly Awaited<ReturnType<RuleStore['activeVersions']>>[number][]
+    readonly ids: readonly string[]
+  }> {
+    const store = this.store as RuleStore & {
+      activeVersionSnapshot?: (tenantId: string | null) => Promise<{
+        readonly versions: readonly Awaited<ReturnType<RuleStore['activeVersions']>>[number][]
+        readonly ids: readonly string[]
+      }>
+    }
+    if (typeof store.activeVersionSnapshot === 'function') {
+      return await store.activeVersionSnapshot(tenantId)
+    }
+    const versions = await this.store.activeVersions(tenantId)
+    return { versions, ids: versions.map((version) => String(version.id)).sort() }
+  }
+
   /** 只淘汰已完成集合；淘汰后同一事件可再次完整执行。 */
   private trimObservedCache(): void {
     while (this.completedObserved.size > OBSERVED_DISPATCH_CACHE_LIMIT) {
@@ -426,6 +734,30 @@ export class RuleEventDispatcher {
       this.completedObserved.delete(oldest.value)
     }
   }
+}
+
+/** 数据库投影列 → 文本；不把 19 位编号交给 Number。 */
+function textOf(value: unknown): string {
+  return value === null || value === undefined ? '' : String(value)
+}
+
+/** 派发头里的 JSON 数组：PG `jsonb` 可能已是对象，SQLite/TEXT 是字符串。 */
+function jsonArrayOf(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  if (typeof value !== 'string' || value.trim() === '') return []
+  try {
+    const parsed = parseJsonPreservingNumbers(value)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value !== 'string') return null
+  const millis = Number(value)
+  return Number.isSafeInteger(millis) ? millis : null
 }
 
 /** 收集条件里实际引用的事实码，含条件组子级、右值字段与 scope 过滤。 */

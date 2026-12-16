@@ -12,6 +12,7 @@
  */
 import { Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { ALARM_TOPIC } from '../socket-protocol.ts'
+import { canonicalTenantId } from '@zjarlin/platform-http-contract/shared'
 
 /** JWT 校验端口：由宿主把 system-auth 的 verifyAccess 绑进来。 */
 export interface AlarmTokenVerifier {
@@ -43,7 +44,7 @@ type Socket = AlarmSocketConnection
 interface Connection {
   readonly tenantId: string | null
   /** 登录用户编号：通知策略的 WebSocket 渠道按收件人定向推送时要按它筛选。 */
-  readonly userId: number | null
+  readonly userId: string | null
   subscribed: boolean
 }
 
@@ -72,7 +73,7 @@ export class AlarmSocketHub {
   constructor(private readonly verifier: AlarmTokenVerifier) {}
 
   /** upgrade 阶段校验 token；失败返回 false，宿主据此拒绝握手。 */
-  async authenticate(token: string | null): Promise<{ tenantId: string | null; userId: number | null } | null> {
+  async authenticate(token: string | null): Promise<{ tenantId: string | null; userId: string | null } | null> {
     if (token === null || token === '') return null
     try {
       const claims = await this.verifier.verifyAccess(token)
@@ -87,7 +88,7 @@ export class AlarmSocketHub {
     }
   }
 
-  add(socket: Socket, tenantId: string | null, userId: number | null = null): void {
+  add(socket: Socket, tenantId: string | null, userId: string | null = null): void {
     const subscribed = this.pendingSubscriptions.get(socket) === true
     this.pendingSubscriptions.delete(socket)
     this.connections.set(socket, {
@@ -174,7 +175,7 @@ export class AlarmSocketHub {
    * 该用户当前不在线（调用方据此把回执标成 FAILED，而不是假 SENT）。
    */
   sendToUser(
-    userId: number,
+    userId: string,
     event: { readonly type: string; readonly payload: Readonly<Record<string, unknown>> },
   ): number {
     const frame = this.frame(event)
@@ -198,14 +199,20 @@ export class AlarmSocketHub {
 }
 
 function normalizeTenant(value: unknown): string | null {
-  if (value === null || value === undefined || value === '') return null
-  return String(value)
+  if (value === null || value === undefined) return null
+  try {
+    return canonicalTenantId(String(value))
+  } catch {
+    // 鉴权层已把坏令牌收敛为 null；广播载荷里的坏租户也按无租户处理，不能让一条
+    // 脏事件打断同批其它实时帧。
+    return null
+  }
 }
 
-function normalizeUserId(value: unknown): number | null {
+function normalizeUserId(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
-  const userId = Number(value)
-  return Number.isFinite(userId) ? userId : null
+  const userId = String(value)
+  return /^[1-9]\d*$/.test(userId) ? userId : null
 }
 
 
