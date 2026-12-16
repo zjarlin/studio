@@ -1101,7 +1101,7 @@ export function userPreferenceHttpPlugin(preferences: UserPreferenceService): An
     app
       .get('/get', ({ context, query }) =>
         preferences.load(context, normalizeApplication(queryText(query, 'application'))),
-      { detail: { summary: '读取偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } })
+      { detail: { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } })
       .put('/update', ({ context, rawBody }) => {
         // 两条都标了 `anonymous: true`，`createRoutePlugin` 不会织鉴权切面；
         // 匿名请求由 `UserPreferenceService` 落到共享默认用户 `'0'`。
@@ -1111,7 +1111,7 @@ export function userPreferenceHttpPlugin(preferences: UserPreferenceService): An
           preferenceTextField(body, 'application', '应用标识'),
           preferenceObjectField(body, 'value', '设置'),
         )
-      }, { detail: { summary: '保存偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } }))
+      }, { detail: { summary: '保存当前用户的偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } }))
 }
 
 /** `/system/user/preferences`，与 Kotlin `UserPreferenceController` 的 `routeKey` 一致。 */
