@@ -168,9 +168,9 @@ export function classifyAction(action: ActionLike, context: SafetyContext = {}):
   const matches = matchedCategories(text)
   const catastrophic = BLOCK_PATTERNS.some(([pattern]) => pattern.test(asText(action.text)))
     || rmCommands(asText(action.text)).some(({ recursive, operands }) => recursive && operands.some((item) => item === "/" || item === "/*"))
-  const categories = catastrophic
+  const categories: SafetyCategory[] = catastrophic
     ? ["catastrophic", ...matches.categories]
-    : matches.categories
+    : [...matches.categories]
   return {
     category: categories[0] ?? "benign",
     categories,

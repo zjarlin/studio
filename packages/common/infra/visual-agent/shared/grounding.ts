@@ -172,6 +172,14 @@ function candidateLabel(candidate: GroundingCandidate): string {
   return String(candidate.label ?? candidate.name ?? candidate.text ?? "")
 }
 
+type GroundingRect = { left: number; top: number; right: number; bottom: number }
+
+function isGroundingRect(value: unknown): value is GroundingRect {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const rect = value as Record<string, unknown>
+  return [rect.left, rect.top, rect.right, rect.bottom].every((item) => typeof item === "number" && Number.isFinite(item))
+}
+
 function candidatePoint(candidate: GroundingCandidate): GroundingPoint | null {
   if (candidate.center && candidate.center.length >= 2) {
     const [x, y] = candidate.center
@@ -184,11 +192,9 @@ function candidatePoint(candidate: GroundingCandidate): GroundingPoint | null {
       return [(left + right) / 2, (top + bottom) / 2]
     }
   }
-  if (geometry && !Array.isArray(geometry)) {
+  if (isGroundingRect(geometry)) {
     const { left, top, right, bottom } = geometry
-    if ([left, top, right, bottom].every(Number.isFinite)) {
-      return [(left + right) / 2, (top + bottom) / 2]
-    }
+    return [(left + right) / 2, (top + bottom) / 2]
   }
   if (Number.isFinite(candidate.x) && Number.isFinite(candidate.y)) return [candidate.x!, candidate.y!]
   return null
@@ -337,9 +343,11 @@ export class GroundingService {
       const candidate = findExactGroundingCandidate(target, request.candidates, {
         allowDisabled: this.allowDisabled,
       })
-      const point = candidate ? candidatePoint(candidate) : null
-      if (point) {
-        return { status: "grounded", point, candidate, source: "local", confidence: 1 }
+      if (candidate) {
+        const point = candidatePoint(candidate)
+        if (point) {
+          return { status: "grounded", point, candidate, source: "local", confidence: 1 }
+        }
       }
     }
 

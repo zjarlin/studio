@@ -55,7 +55,7 @@ export const TYPE_ALIASES: Readonly<Record<string, ActionType>> = {
   idle: "noop",
 }
 
-export class ActionError extends ValueError {
+export class ActionError extends Error {
   constructor(message: string) {
     super(message)
     this.name = "ActionError"
