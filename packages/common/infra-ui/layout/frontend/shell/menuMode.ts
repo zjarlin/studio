@@ -28,6 +28,9 @@ const pathHit = (candidate: string, path: string): boolean =>
     (path.startsWith(candidate) &&
       (candidate.endsWith('/') || path.charAt(candidate.length) === '/')))
 
+const containsPath = (item: NavigationItem, path: string): boolean =>
+  item.id === path || (item.children?.some((child) => containsPath(child, path)) ?? false)
+
 /** 一级菜单里命中当前路径的那一支；多个命中取最长（`/iot/device` 优先于 `/iot`）。 */
 export const activeRootOf = (
   roots: readonly NavigationItem[],
@@ -35,7 +38,8 @@ export const activeRootOf = (
 ): NavigationItem | undefined => {
   let hit: NavigationItem | undefined
   for (const item of roots) {
-    if (!pathHit(item.id, activePath)) continue
+    // 目录 ID 可以只是宿主生成的内部键；先看子项里有没有真实落点，再退回路径前缀匹配。
+    if (!containsPath(item, activePath) && !pathHit(item.id, activePath)) continue
     if (!hit || item.id.length > hit.id.length) hit = item
   }
   return hit

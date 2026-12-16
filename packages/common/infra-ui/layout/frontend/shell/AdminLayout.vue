@@ -12,6 +12,7 @@ import { t } from '@zjarlin/i18n/messages'
 import { getSessionState, getVisitTenantId } from '@zjarlin/ui-ports/host/auth'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Logo from './Logo.vue'
 import TagsView from './TagsView.vue'
 // 壳的四块结构各自一个文件：侧栏（ShellSidebar / ShellColumnsSidebar）/ 顶栏（ShellHeader）/
 // 页脚（ShellFooter）只负责渲染，状态收在本文件与 useShellLayout。
@@ -20,6 +21,7 @@ import ShellFooter from './ShellFooter.vue'
 import ShellHeader from './ShellHeader.vue'
 import ShellSidebar from './ShellSidebar.vue'
 import { delegateContextMenu } from './contextMenu.ts'
+import { iconFor } from './menuIcons.ts'
 import { menuModeForViewport } from './menuMode.ts'
 import {
   LayoutHeaderContribution,
@@ -154,6 +156,23 @@ const cacheablePage = computed(() => {
   )
 })
 
+const tagsLabels = computed(() => ({
+  navigation: t('app.tabs'),
+  scrollLeft: t('tabs.scrollLeft'),
+  scrollRight: t('tabs.scrollRight'),
+  refresh: t('tabs.refresh'),
+  actions: t('tabs.actions'),
+  closeTab: t('app.closeTab'),
+  commands: {
+    refresh: t('tabs.refresh'),
+    closeCurrent: t('tabs.closeCurrent'),
+    closeOther: t('tabs.closeOther'),
+    closeLeft: t('tabs.closeLeft'),
+    closeRight: t('tabs.closeRight'),
+    closeAll: t('tabs.closeAll')
+  }
+}))
+
 const settingsTab = ref('appearance')
 function openSettings(tab = 'appearance') {
   settingsTab.value = tab
@@ -186,25 +205,42 @@ bindScopedService(OPEN_SETTINGS, openSettings)
       :active-path="route.path"
       :collapsed="collapsed"
       :inert="isMobile && !mobileMenuOpen"
+      :show-logo="settings.showLogo"
+      :unique-opened="settings.uniqueOpened"
+      :navigation-label="t('app.navigation')"
+      :menu-roots-label="t('app.menuRoots')"
+      :icon-for="iconFor"
       :can-drag="menuSort.canDrag"
       :can-drop="menuSort.canDrop"
       @select="(id: string) => router.push(id)"
       @move="menuSort.move"
       @contextmenu="openContextMenu"
       @expand="settings.collapsed = false"
-    />
+    >
+      <template #brand="{ collapsed: brandCollapsed }">
+        <Logo :collapsed="brandCollapsed" />
+      </template>
+    </ShellColumnsSidebar>
     <ShellSidebar
       v-else-if="menuMode === 'side'"
       :items="menuItems"
       :active-path="route.path"
       :collapsed="collapsed"
       :inert="isMobile && !mobileMenuOpen"
+      :show-logo="settings.showLogo"
+      :unique-opened="settings.uniqueOpened"
+      :navigation-label="t('app.navigation')"
+      :icon-for="iconFor"
       :can-drag="menuSort.canDrag"
       :can-drop="menuSort.canDrop"
       @select="(id: string) => router.push(id)"
       @move="menuSort.move"
       @contextmenu="openContextMenu"
-    />
+    >
+      <template #brand="{ collapsed: brandCollapsed }">
+        <Logo :collapsed="brandCollapsed" />
+      </template>
+    </ShellSidebar>
 
     <div class="app-main">
       <ShellHeader
@@ -232,6 +268,8 @@ bindScopedService(OPEN_SETTINGS, openSettings)
         :pinned-key="tabKeyOf(homePage?.path)"
         :show-icons="settings.showTagsIcon"
         :active-key="tabKeyOf(route.path)"
+        :icon-for="iconFor"
+        :labels="tagsLabels"
         @close="closeTab"
         @action="handleTabAction"
       />

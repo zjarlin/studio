@@ -7,13 +7,21 @@
   "exports": {
     ".": "./frontend/index.ts",
     "./HomeEntry.vue": "./frontend/shell/HomeEntry.vue",
+    "./ShellSidebar.vue": "./frontend/shell/ShellSidebar.vue",
+    "./ShellColumnsSidebar.vue": "./frontend/shell/ShellColumnsSidebar.vue",
+    "./ShellHeaderBar.vue": "./frontend/shell/ShellHeaderBar.vue",
     "./shell": "./frontend/shell/useAppShell.ts",
     "./menu-mode": "./frontend/shell/menuMode.ts",
     "./viewport": "./frontend/shell/viewport.ts",
     "./SettingsDrawer.vue": "./frontend/shell/SettingsDrawer.vue",
     "./shared": "./shared/index.ts",
     "./di": "./di.ts",
-    "./styles/shell.css": "./frontend/styles/shell.css"
+    "./styles/shell.css": "./frontend/styles/shell.css",
+    "./TagsView.vue": "./frontend/shell/TagsView.vue",
+    "./use-page-tabs": "./frontend/shell/usePageTabs.ts",
+    "./styles/components.css": "./frontend/styles/components.css",
+    "./LayoutSettingsFields.vue": "./frontend/shell/LayoutSettingsFields.vue",
+    "./page-tabs": "./frontend/shell/pageTabs.mjs"
   },
   "files": [
     "package.json",

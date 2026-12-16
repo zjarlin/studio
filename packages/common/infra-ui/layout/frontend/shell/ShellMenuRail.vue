@@ -1,7 +1,6 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
 import type { NavigationItem } from '@zjarlin/navigation/menu'
-import { t } from '@zjarlin/i18n/messages'
-import { iconFor } from './menuIcons.ts'
 
 /**
  * 双栏侧栏的左栏：一级菜单。
@@ -17,6 +16,8 @@ defineProps<{
   /** 当前高亮的一级项：命中路由的那一支，或用户刚点开的那一支。 */
   activeId: string
   label: string
+  /** 图标由宿主注入，公共布局不绑定具体图标库。 */
+  iconFor: (name?: string) => Component | undefined
 }>()
 
 const emit = defineEmits<{
@@ -26,7 +27,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <nav class="app-menu-rail" :aria-label="label || t('app.navigation')">
+  <nav class="app-menu-rail" :aria-label="label">
     <button
       v-for="item in items"
       :key="item.id"

@@ -206,6 +206,38 @@ usePageAgent({
 
 Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput.styles` 和 `messageStyles` 引用宿主 Element Plus 主题变量。库用 `h` 创建 deep-chat，不要求宿主配 `isCustomElement` 编译规则。
 
+## 语音输入
+
+面板内置一枚独立的语音输入按钮（与 Deep Chat 自带输入框并排，位于面板底部工具条），
+**不启用** deep-chat 内置的 `speechToText`（它会接管输入框并另发请求）。识别层是浏览器原生
+Web Speech API 的薄封装（`SpeechRecognition` / `webkitSpeechRecognition`），见内部模块 `voice.ts`：
+
+- `voice.ts` 只做「浏览器能力检测 + 识别会话状态机 + 文本聚合」，**不从 `index.ts` 公共门面导出**，
+  宿主不要直接 import；面板是唯一调用方。
+- 状态机：`idle | listening | stopping | error | unsupported`。`start()` 配置 `lang`（由 `locale` 映射
+  `zh-CN` / `en-US`）、`continuous` 与 `interimResults`；识别中的 interim 与 final 按 `resultIndex` 聚合，
+  中文不加分隔符、英文补空格；`stop()` 先在 `stopping` 等 `onend` 再交 `onFinish`（只触发一次），
+  `abort()` 静默回 `idle` 并清空文本。
+- **环境前提**：语音识别需要安全上下文（HTTPS 或 `localhost`）和麦克风权限。浏览器不支持
+  `SpeechRecognition` 时按钮禁用并给出「当前浏览器不支持语音输入」提示；权限被拒、无语音、麦克风不可用、
+  网络错误分别映射为可读错误行。
+- **复用现有提交流程**：识别完成后调用 deep-chat 的 `submitUserMessage({ text })`，与手动输入走同一条
+  发送/协议/工具续轮路径，不另开请求通道。
+- **生命周期**：`scopeKey` / `revision` / `generation` / `voiceSubmitVersion` 共同守卫；换页、身份/目标切换、
+  取消、清空、面板卸载时停止识别并丢弃迟到结果，不会把上一页的语音发到新页面。识别内容与中间结果
+  **不持久化**，不写入任何存储。
+- 约束：`Chat` 渲染函数里仍不得读取任何新增语音状态（延续第 4 条硬约束），语音 UI 放在 `Chat` 之外。
+
+语音测试入口：
+
+```sh
+node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs
+```
+
+共 16 条（2026-12-16 本地实测全绿）：locale 映射、能力检测优先级、`start()` 配置、
+interim/final 聚合与中英文拼接、`stop()` 状态流转与 `onFinish` 去重、错误映射、`aborted` 静默回退、
+不支持环境、异常保护，以及 `abort()`/`reset()` 丢弃迟到事件（session 隔离）。
+
 ## 与宿主的关系 / 边界
 
 | 归本包                                  | 归宿主                                                   |
@@ -226,10 +258,12 @@ Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse`
 node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs
 ```
 
-测试入口 `tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿），覆盖栈式注销不复活、
+测试入口 `tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿）与
+`tests/page-agent-voice.test.mjs`（2026-12-16 本地实测 16 条全绿，见「语音输入」）：
+前者覆盖栈式注销不复活、
 网关前缀与凭据拒绝、两协议工具往返、
 迟到响应不执行工具、取消后不再产生副作用、未知工具报模型可见错误、截断/超大流不执行工具、
-轮次与体积上限。不伪造通过结果。
+轮次与体积上限；后者覆盖语音状态机、文本聚合与生命周期隔离。不伪造通过结果。
 
 另需宿主类型检查、构建及真实浏览器验证（`ui/scripts/verify-web.mjs` 已含胶囊展开、
 两协议问答、工具效果、取消、切页/KeepAlive 和用户租户隔离），不能用纯协议测试替代。

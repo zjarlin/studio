@@ -14,6 +14,8 @@ import {
 import { injectPageAgent, type ChatSignals } from './registry'
 import { runAgent } from './runtime.mjs'
 import { loadPagePrompt, newRunId, runPiAgent, savePagePrompt } from './pi-transport.mjs'
+import { createVoiceController, isSpeechInputSupported } from './voice'
+import type { VoiceErrorCode, VoiceState } from './voice'
 import { appConfig } from '@zjarlin/config-center/host'
 import { getAccessToken, getTenantId, getVisitTenantId } from '@zjarlin/system-auth/port'
 import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
@@ -74,7 +76,19 @@ const words = {
     loading: '加载对话组件…',
     retry: '重试',
     clear: '清空会话',
-    running: '请求正在进行'
+    running: '请求正在进行',
+    voice: '语音输入',
+    stopVoice: '停止语音',
+    listening: '正在听…',
+    stopping: '正在停止…',
+    recognizing: '识别中：',
+    voiceUnsupported: '当前浏览器不支持语音输入',
+    voiceDenied: '麦克风权限被拒绝',
+    voiceNoSpeech: '未识别到语音',
+    voiceAudioCapture: '无法访问麦克风',
+    voiceNetwork: '语音识别网络错误',
+    voiceUnknown: '语音识别失败',
+    voiceUnavailable: '聊天输入框尚未就绪，请稍后重试'
   },
   en: {
     agent: 'Page assistant',
@@ -100,7 +114,19 @@ const words = {
     loading: 'Loading chat…',
     retry: 'Retry',
     clear: 'Clear conversation',
-    running: 'Request already running'
+    running: 'Request already running',
+    voice: 'Voice input',
+    stopVoice: 'Stop voice',
+    listening: 'Listening…',
+    stopping: 'Stopping…',
+    recognizing: 'Recognizing: ',
+    voiceUnsupported: 'Voice input is not supported in this browser',
+    voiceDenied: 'Microphone permission denied',
+    voiceNoSpeech: 'No speech detected',
+    voiceAudioCapture: 'Microphone unavailable',
+    voiceNetwork: 'Speech recognition network error',
+    voiceUnknown: 'Speech recognition failed',
+    voiceUnavailable: 'Chat input is not ready yet'
   }
 }
 const t = computed(() => (props.locale.startsWith('en') ? words.en : words.zh))
@@ -145,11 +171,14 @@ function showPanel() {
   void nextTick(() => panelTarget.value?.scrollIntoView?.({ block: 'nearest' }))
 }
 onMounted(() => {
+  voiceSupported.value = isSpeechInputSupported()
   if (props.placement === 'header') {
     openPanel.value = showPanel
   }
 })
 onBeforeUnmount(() => {
+  cancel()
+  resetVoice()
   if (openPanel.value === showPanel) {
     openPanel.value = undefined
   }
@@ -183,13 +212,122 @@ const config = reactive({
 })
 let controller: AbortController | undefined
 let history: { role: string; content: string }[] = []
+const chatRef = ref<{ $el?: HTMLElement } | null>(null)
+const voiceState = ref<VoiceState>('idle')
+const voiceFinal = ref('')
+const voiceInterim = ref('')
+const voiceError = ref('')
+const voiceSupported = ref(false)
+let voiceSubmitVersion = 0
+const voice = createVoiceController({
+  onChange: (snapshot) => {
+    voiceState.value = snapshot.state
+    voiceFinal.value = snapshot.finalText
+    voiceInterim.value = snapshot.interimText
+  },
+  onError: (code) => {
+    voiceError.value = voiceErrorText(code)
+  },
+  onFinish: (text) => {
+    void submitVoice(text)
+  }
+})
+function voiceErrorText(code: VoiceErrorCode): string {
+  switch (code) {
+    case 'unsupported':
+      return t.value.voiceUnsupported
+    case 'not-allowed':
+      return t.value.voiceDenied
+    case 'no-speech':
+      return t.value.voiceNoSpeech
+    case 'audio-capture':
+      return t.value.voiceAudioCapture
+    case 'network':
+      return t.value.voiceNetwork
+    case 'aborted':
+      return ''
+    default:
+      return t.value.voiceUnknown
+  }
+}
+function resetVoice() {
+  voiceSubmitVersion++
+  voice.reset()
+  voiceState.value = 'idle'
+  voiceFinal.value = ''
+  voiceInterim.value = ''
+  voiceError.value = ''
+}
+async function submitVoice(text: string) {
+  const value = text.trim()
+  if (!value || busy.value) return
+  const scope = props.scopeKey
+  const version = revision.value
+  const epoch = generation.value
+  const token = ++voiceSubmitVersion
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await nextTick()
+    if (
+      scope !== props.scopeKey ||
+      version !== revision.value ||
+      epoch !== generation.value ||
+      token !== voiceSubmitVersion
+    ) {
+      return
+    }
+    const el = chatRef.value?.$el
+    if (el && typeof (el as { submitUserMessage?: unknown }).submitUserMessage === 'function') {
+      if (busy.value) return
+      voiceFinal.value = ''
+      voiceInterim.value = ''
+      voiceError.value = ''
+      ;(el as HTMLElement & { submitUserMessage: (content: { text: string }) => void }).submitUserMessage({
+        text: value
+      })
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  if (
+    scope === props.scopeKey &&
+    version === revision.value &&
+    epoch === generation.value &&
+    token === voiceSubmitVersion
+  ) {
+    voiceError.value = t.value.voiceUnavailable
+  }
+}
+function toggleVoice() {
+  voiceError.value = ''
+  if (voiceState.value === 'listening') {
+    voice.stop()
+    return
+  }
+  if (voiceState.value === 'stopping') return
+  voiceFinal.value = ''
+  voiceInterim.value = ''
+  voice.start(props.locale)
+}
+const voicePreview = computed(() => {
+  const interim = voiceInterim.value.trim()
+  if (interim) return `${t.value.recognizing}${interim}`
+  return voiceFinal.value.trim()
+})
+const voiceButtonLabel = computed(() =>
+  voiceState.value === 'listening' ? t.value.stopVoice : t.value.voice
+)
+const voiceButtonTitle = computed(() =>
+  voiceSupported.value ? voiceButtonLabel.value : t.value.voiceUnsupported
+)
 function cancel() {
+  voiceSubmitVersion++
   controller?.abort()
   controller = undefined
   busy.value = false
 }
 function clear() {
   cancel()
+  resetVoice()
   history = []
   generation.value++
   error.value = ''
@@ -277,7 +415,6 @@ watch(revision, clear, { flush: 'sync' })
 watch(() => [config.baseUrl, config.apiKey, config.model, config.protocol], clear, {
   flush: 'sync'
 })
-onBeforeUnmount(cancel)
 async function loadChat() {
   try {
     await import('deep-chat')
@@ -289,7 +426,10 @@ async function loadChat() {
 }
 watch(open, (value) => {
   if (value && !loaded.value) void loadChat()
-  if (!value) cancel()
+  if (!value) {
+    cancel()
+    resetVoice()
+  }
 })
 // deep-chat 在还没有任何文本时就收到 error，会在自己的 finaliseStreamedMessage() 里抛
 // `No valid stream events were sent.`（shadow root 里没有可定稿的流式气泡）：异常从
@@ -538,7 +678,29 @@ const Chat = defineComponent({
           {{ t.retry }}
         </button>
       </p>
-      <Chat v-if="loaded" :key="generation" />
+      <div v-if="loaded" class="page-agent-voice">
+        <button
+          type="button"
+          class="page-agent-voice-button"
+          :class="{ 'is-listening': voiceState === 'listening' }"
+          :aria-pressed="voiceState === 'listening'"
+          :disabled="!voiceSupported || busy || voiceState === 'stopping'"
+          :title="voiceButtonTitle"
+          @click="toggleVoice"
+        >
+          {{ voiceButtonLabel }}
+        </button>
+        <span v-if="voiceState === 'listening'" class="page-agent-voice-status">
+          {{ t.listening }}
+        </span>
+        <span v-else-if="voiceState === 'stopping'" class="page-agent-voice-status">
+          {{ t.stopping }}
+        </span>
+        <span v-if="voicePreview" class="page-agent-voice-preview">{{ voicePreview }}</span>
+        <span v-if="!voiceSupported" class="page-agent-voice-status">{{ t.voiceUnsupported }}</span>
+      </div>
+      <p v-if="voiceError" role="alert" class="page-agent-voice-error">{{ voiceError }}</p>
+      <Chat v-if="loaded" :key="generation" ref="chatRef" />
       <p v-else role="status">{{ t.loading }}</p>
       <button v-if="busy" type="button" class="page-agent-cancel" @click="cancel">
         {{ t.cancel }}
@@ -820,6 +982,41 @@ p {
 }
 .page-agent-cancel {
   margin: 8px 12px;
+}
+.page-agent-voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 0;
+}
+.page-agent-voice-button {
+  white-space: nowrap;
+}
+.page-agent-voice-button.is-listening {
+  border-color: var(--el-color-primary, #3b82f6);
+  color: var(--el-color-primary, #3b82f6);
+}
+.page-agent-voice-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.page-agent-voice-status {
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #667085);
+}
+.page-agent-voice-preview {
+  flex: 1 1 100%;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--el-text-color-regular, #4b5563);
+  overflow-wrap: anywhere;
+}
+.page-agent-voice-error {
+  padding: 4px 12px 8px;
+  color: var(--el-color-danger, #c53030);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 420px) {
   .page-agent-settings {

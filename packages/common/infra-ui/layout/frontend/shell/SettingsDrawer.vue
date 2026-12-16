@@ -7,8 +7,8 @@ import { t } from '@zjarlin/i18n/messages'
 import Tooltip from '@zjarlin/ui-overlay/tooltip'
 import { computed, ref, watch } from 'vue'
 import { SettingsTabContribution } from './extensions.ts'
+import LayoutSettingsFields from './LayoutSettingsFields.vue'
 import LogoPicker from './LogoPicker.vue'
-import { MENU_MODES } from './menuMode.ts'
 
 const props = withDefaults(
     defineProps<{ initialSection?: string; loginPage?: boolean }>(),
@@ -51,6 +51,22 @@ const colors = ['#409eff', '#3b82f6', '#6366f1', '#8b5cf6', '#14b8a6', '#f59e0b'
 const updateThemeColor = (color: string | null) => {
     settings.themeColor = color || appConfig.themeColor
 }
+
+const layoutLabels = computed(() => ({
+    section: t('settings.layout'),
+    menuMode: t('settings.menuModeLabel'),
+    menuModes: {
+        side: t('settings.menuMode.side'),
+        columns: t('settings.menuMode.columns'),
+        top: t('settings.menuMode.top')
+    },
+    showLogo: t('settings.showLogo'),
+    showBreadcrumb: t('settings.showBreadcrumb'),
+    showTagsIcon: t('settings.showTagsIcon'),
+    uniqueOpened: t('settings.uniqueOpened'),
+    collapsed: t('settings.collapsed'),
+    showTagsView: t('settings.tagsView')
+}))
 </script>
 
 <template>
@@ -81,35 +97,20 @@ const updateThemeColor = (color: string | null) => {
                             <ElSwitch v-model="settings.dark" :aria-label="t('settings.dark')" />
                         </div>
                         <ElDivider />
-                        <h3>{{ t('settings.layout') }}</h3>
-                        <ElFormItem>
-                            <template #label>
+                        <LayoutSettingsFields
+                            v-model:menu-mode="settings.menuMode"
+                            v-model:show-logo="settings.showLogo"
+                            v-model:show-breadcrumb="settings.showBreadcrumb"
+                            v-model:show-tags-icon="settings.showTagsIcon"
+                            v-model:unique-opened="settings.uniqueOpened"
+                            v-model:collapsed="settings.collapsed"
+                            v-model:show-tags-view="settings.showTagsView"
+                            :labels="layoutLabels"
+                        >
+                            <template #menu-mode-label>
                                 <Tooltip :title="t('settings.menuModeLabel')" :message="t('settings.menuModeHint')" />
                             </template>
-                            <ElRadioGroup v-model="settings.menuMode" class="settings-menu-mode"
-                                :aria-label="t('settings.menuModeLabel')">
-                                <ElRadioButton v-for="mode in MENU_MODES" :key="mode" :value="mode">
-                                    {{ t(`settings.menuMode.${mode}`) }}
-                                </ElRadioButton>
-                            </ElRadioGroup>
-                        </ElFormItem>
-                        <div v-for="entry in [
-                            'showLogo',
-                            'showBreadcrumb',
-                            'showTagsIcon',
-                            'uniqueOpened'
-                        ] as const" :key="entry" class="settings-row">
-                            <span>{{ t(`settings.${entry}`) }}</span>
-                            <ElSwitch v-model="settings[entry]" :aria-label="t(`settings.${entry}`)" />
-                        </div>
-                        <div class="settings-row">
-                            <span>{{ t('settings.collapsed') }}</span>
-                            <ElSwitch v-model="settings.collapsed" :aria-label="t('settings.collapsed')" />
-                        </div>
-                        <div class="settings-row">
-                            <span>{{ t('settings.tagsView') }}</span>
-                            <ElSwitch v-model="settings.showTagsView" :aria-label="t('settings.tagsView')" />
-                        </div>
+                        </LayoutSettingsFields>
                         <div class="settings-row">
                             <span>{{ t('settings.footer') }}</span>
                             <ElSwitch v-model="settings.showFooter" :aria-label="t('settings.footer')" />

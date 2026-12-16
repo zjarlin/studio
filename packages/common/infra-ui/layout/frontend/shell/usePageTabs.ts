@@ -24,6 +24,8 @@ interface HomePage {
 }
 
 interface UsePageTabsOptions {
+  /** 可选的标签页持久化键；提供后按会话恢复与保存。 */
+  storageKey?: string
   route: RouteLocationNormalizedLoaded
   router: Router
   /** 首页页签来源（路由装配给出的首页描述）。 */
@@ -45,6 +47,31 @@ export function usePageTabs(options: UsePageTabsOptions) {
   // 页签「刷新」不改页签内容，只换缓存 key，让 KeepAlive 重建当前页面。
   const refreshVersion = ref(0)
   const tabs = ref<PageTab[]>([])
+  if (options.storageKey && typeof sessionStorage !== 'undefined') {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(options.storageKey) || '[]')
+      if (Array.isArray(saved)) {
+        tabs.value = saved.filter(
+          (tab) =>
+            typeof tab?.path === 'string' &&
+            tab.path.startsWith('/') &&
+            tab.key === router.resolve(tab.path).path
+        )
+      }
+    } catch (error) {
+      console.warn('页签恢复失败', error)
+    }
+  }
+  watch(tabs, (value) => {
+    if (!options.storageKey || typeof sessionStorage === 'undefined') {
+      return
+    }
+    try {
+      sessionStorage.setItem(options.storageKey, JSON.stringify(value))
+    } catch (error) {
+      console.warn('页签保存失败', error)
+    }
+  })
 
   watch(
     home,
@@ -62,10 +89,15 @@ export function usePageTabs(options: UsePageTabsOptions) {
   // 装配完成后 path/fullPath 没变、只有 name 与 meta 变了 —— 只盯 fullPath 会让
   // 「刷新后页签消失，再点一下才出现」。
   watch(
-    [() => route.fullPath, () => route.name],
+    [() => route.fullPath, () => route.name, pageTitle],
     () => {
       options.onRouteChange?.()
-      if (!route.name || route.name === 'not-found' || (route.meta.hidden && !route.meta.showTab)) {
+      if (
+        !pageTitle() ||
+        !route.name ||
+        route.name === 'not-found' ||
+        (route.meta.hidden && !route.meta.showTab)
+      ) {
         return
       }
       tabs.value = upsertTab(tabs.value, {

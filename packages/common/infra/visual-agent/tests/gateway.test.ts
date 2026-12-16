@@ -61,8 +61,8 @@ describe("SSE", () => {
 
   test("flushes an event without a final newline", () => {
     const parser = new SseParser()
-    parser.feed("data: one\n\n data: ignored\n")
-    expect(parser.finish()).toEqual(["one"])
+    expect(parser.feed("data: one\n\ndata: two")).toEqual(["one"])
+    expect(parser.finish()).toEqual(["two"])
   })
 })
 
@@ -73,8 +73,16 @@ describe("streaming gateway", () => {
     const fetcher: typeof fetch = async (_url, init) => {
       receivedSignal = init.signal as AbortSignal
       return response(sse(
-        { choices: [{ delta: { tool_calls: [{ index: 0, id: "call-1", function: { name: "desktop", arguments: '{"steps":[{"type":"click","x":10,' } } }] } }] },
-        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"y":20},{"type":"done","text":"Saved"}]}' } }] }],
+        { choices: [{ delta: { tool_calls: [{
+          index: 0,
+          id: "call-1",
+          type: "function",
+          function: { name: "desktop", arguments: '{"steps":[{"type":"click","x":10,' },
+        }] } }] },
+        { choices: [{ delta: { tool_calls: [{
+          index: 0,
+          function: { arguments: '"y":20},{"type":"done","text":"Saved"}]}' },
+        }] } }] },
       ))
     }
     const gateway = new OpenAICompatGateway({ baseUrl: "https://example.test/v1", model: "v", fetch: fetcher })

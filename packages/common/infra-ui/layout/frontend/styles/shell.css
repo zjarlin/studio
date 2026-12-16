@@ -1,3 +1,5 @@
+@import './components.css';
+
 /* 应用壳：侧栏、顶栏、页签条、内容区、页脚、壳级浮层。
   这些类名由 AdminLayout / ShellSidebar / ShellHeader / ShellFooter / TagsView
   / UserMenu / SettingsDrawer 产出，业务页面不得复用（页面骨架见 page.css）。
@@ -402,6 +404,9 @@
 }
 
 .app-header-menu .navigation-menu {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: 100%;
 }
 

@@ -1,26 +1,32 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
 import { NavigationMenu, type NavigationItem, type NavigationMove } from '@zjarlin/navigation/menu'
-import { settings } from '@zjarlin/config-center/host'
-import { t } from '@zjarlin/i18n/messages'
-import Logo from './Logo.vue'
-import { iconFor } from './menuIcons.ts'
 
 /**
- * 侧栏：Logo + 导航树。
+ * 单列侧栏：品牌槽 + 导航树。
  *
- * 只负责「怎么画」，不持有导航数据 —— 菜单树来自 `useMenuNavigation`，
- * 右键管理与拖动排序都由宿主经 AdminLayout 注入。
- * 因为保存（调接口 + 重取导航）属于壳的装配层，不属于渲染层。
+ * 只负责「怎么画」，不持有导航数据，也不读取宿主设置。品牌与图标都由调用方通过插槽或
+ * 纯函数注入，所以主应用和独立宿主可以使用同一份菜单结构，不再各维护一套侧栏组件。
  */
-defineProps<{
+const props = withDefaults(defineProps<{
   items: NavigationItem[]
   activePath: string
   collapsed: boolean
   /** 移动端抽屉关闭时侧栏对辅助技术不可见（:inert），避免 Tab 走进不可见菜单。 */
-  inert: boolean
-  canDrag: (item: NavigationItem) => boolean
-  canDrop: (move: NavigationMove) => boolean
-}>()
+  inert?: boolean
+  showLogo?: boolean
+  uniqueOpened?: boolean
+  navigationLabel: string
+  iconFor: (name?: string) => Component | undefined
+  canDrag?: (item: NavigationItem) => boolean
+  canDrop?: (move: NavigationMove) => boolean
+}>(), {
+  inert: false,
+  showLogo: true,
+  uniqueOpened: true,
+  canDrag: () => false,
+  canDrop: () => false
+})
 
 const emit = defineEmits<{
   select: [id: string]
@@ -30,23 +36,23 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <aside class="app-sidebar" :inert="inert">
-    <Logo v-if="settings.showLogo" :collapsed="collapsed" />
-    <nav :aria-label="t('app.navigation')" class="app-navigation">
+  <aside class="app-sidebar" :class="{ 'is-collapsed': props.collapsed }" :inert="props.inert">
+    <slot v-if="props.showLogo" name="brand" :collapsed="props.collapsed" />
+    <nav :aria-label="props.navigationLabel" class="app-navigation">
       <NavigationMenu
-        :items="items"
-        :active-id="activePath"
-        :collapsed="collapsed"
-        :unique-opened="settings.uniqueOpened"
-        :can-drag="canDrag"
-        :can-drop="canDrop"
+        :items="props.items"
+        :active-id="props.activePath"
+        :collapsed="props.collapsed"
+        :unique-opened="props.uniqueOpened"
+        :can-drag="props.canDrag"
+        :can-drop="props.canDrop"
         @move="(move: NavigationMove) => emit('move', move)"
         @select="(id: string) => emit('select', id)"
         @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"
       >
         <template #icon="{ item }">
           <ElIcon :size="16">
-            <component :is="iconFor(item.icon)" />
+            <component :is="props.iconFor(item.icon)" />
           </ElIcon>
         </template>
       </NavigationMenu>

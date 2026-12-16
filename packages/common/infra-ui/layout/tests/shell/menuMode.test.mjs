@@ -28,6 +28,14 @@ test('一级命中按路径段比较，不让前缀相同的兄弟菜单误命�
   assert.equal(activeRootOf(roots, '/elsewhere'), undefined)
 })
 
+test('目录 ID 不必等于路由，子项命中也能定位一级目录', () => {
+  const roots = [
+    root('dir:/系统管理', [root('dir:/消息中心', [leaf('/system/notices')])]),
+    leaf('/account')
+  ]
+  assert.equal(activeRootOf(roots, '/system/notices')?.id, 'dir:/系统管理')
+})
+
 test('多个一级项都能命中时取最长的一支', () => {
   const roots = [leaf('/system'), leaf('/system/menu')]
   assert.equal(activeRootOf(roots, '/system/menu')?.id, '/system/menu')

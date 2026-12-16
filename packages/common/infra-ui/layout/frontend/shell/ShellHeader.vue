@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Expand, Fold, FullScreen, Setting } from '@element-plus/icons-vue'
-import { NavigationMenu, type NavigationItem } from '@zjarlin/navigation/menu'
+import { FullScreen, Setting } from '@element-plus/icons-vue'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
 import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/messages'
 import { homePage } from '@zjarlin/navigation/router'
 // 顶栏业务组件由布局扩展注册表提供；共享壳只负责按顺序渲染。
 import Logo from './Logo.vue'
+import ShellHeaderBar from './ShellHeaderBar.vue'
 import UserMenu from './UserMenu.vue'
 import { iconFor } from './menuIcons.ts'
 import type { MenuMode } from './menuMode.ts'
@@ -81,38 +82,29 @@ const home = computed(() => ({
 </script>
 
 <template>
-  <header class="app-tool-header" :class="{ 'app-tool-header--menu': isTopMenu }">
-    <div class="header-navigation">
-      <template v-if="isTopMenu">
-        <Logo v-if="settings.showLogo" class="app-header-logo" :collapsed="false" />
-        <nav class="app-header-menu" :aria-label="t('app.navigation')">
-          <NavigationMenu mode="horizontal" tone="header" :items="menuItems" :active-id="routePath"
-            @select="(id: string) => emit('select', id)"
-            @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)">
-            <template #icon="{ item }">
-              <ElIcon :size="16">
-                <component :is="iconFor(item.icon)" />
-              </ElIcon>
-            </template>
-          </NavigationMenu>
-        </nav>
-      </template>
-      <button v-else class="icon-button" :aria-label="t('app.menu')" @click="emit('toggleMenu')">
-        <ElIcon>
-          <Expand v-if="collapsed" />
-          <Fold v-else />
-        </ElIcon>
-      </button>
-      <ElBreadcrumb v-if="showBreadcrumb && !isTopMenu" separator="/" class="app-breadcrumb">
-        <ElBreadcrumbItem :to="{ path: home.path }">
-          <ElIcon class="breadcrumb-icon">
-            <component :is="iconFor(home.icon)" />
-          </ElIcon>{{ home.title }}
-        </ElBreadcrumbItem>
-        <ElBreadcrumbItem v-if="routePath !== home.path">{{ pageTitle }}</ElBreadcrumbItem>
-      </ElBreadcrumb>
-    </div>
-    <div class="header-actions">
+  <ShellHeaderBar
+    class="app-tool-header"
+    :class="{ 'app-tool-header--menu': isTopMenu }"
+    :menu-items="props.menuItems"
+    :menu-mode="props.menuMode"
+    :collapsed="props.collapsed"
+    :is-mobile="props.isMobile"
+    :show-breadcrumb="props.showBreadcrumb"
+    :show-logo="settings.showLogo"
+    :home="home"
+    :route-path="props.routePath"
+    :page-title="props.pageTitle"
+    :navigation-label="t('app.navigation')"
+    :toggle-label="t('app.menu')"
+    :icon-for="iconFor"
+    @toggle-menu="emit('toggleMenu')"
+    @select="(id: string) => emit('select', id)"
+    @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"
+  >
+    <template #brand="{ collapsed }">
+      <Logo class="app-header-logo" :collapsed="collapsed" />
+    </template>
+    <template #actions>
       <component
         v-for="contribution in headerContributions"
         :is="contribution.component"
@@ -149,6 +141,6 @@ const home = computed(() => ({
         :context="{ path: routePath }"
       />
       <UserMenu />
-    </div>
-  </header>
+    </template>
+  </ShellHeaderBar>
 </template>

@@ -581,6 +581,7 @@ export class OpenAICompatGateway {
     const jsonStream = new JsonObjectStream()
     let compactBuffer = ""
     let stopped = false
+    let streamEnded = false
     let emittedText = false
     let terminal: Action | undefined
     let thought = ""
@@ -679,32 +680,35 @@ export class OpenAICompatGateway {
       if (response.body) {
         const reader = response.body.getReader()
         try {
-          while (!stopped) {
+          while (!stopped && !streamEnded) {
             const item = await reader.read()
             if (item.done) break
             for (const payload of parser.feed(item.value)) {
-              if (payload === "[DONE]") { stopped = true; break }
+              if (payload === "[DONE]") { streamEnded = true; break }
               if (!payload) continue
               let event: unknown
               try { event = JSON.parse(payload) } catch { continue }
               for await (const output of handleEvent(event, true)) yield output
+              if (stopped) break
             }
           }
-          if (!stopped) {
+          if (!stopped && !streamEnded) {
             for (const payload of parser.finish()) {
-              if (payload === "[DONE]") { stopped = true; break }
+              if (payload === "[DONE]") { streamEnded = true; break }
               if (!payload) continue
               let event: unknown
               try { event = JSON.parse(payload) } catch { continue }
               for await (const output of handleEvent(event, true)) yield output
+              if (stopped) break
             }
           }
         } finally {
           reader.releaseLock()
         }
       } else {
-        for (const payload of parser.feed(await response.text())) {
-          if (payload === "[DONE]") break
+        const payloads = parser.feed(await response.text())
+        for (const payload of payloads) {
+          if (payload === "[DONE]") { streamEnded = true; break }
           let event: unknown
           try { event = JSON.parse(payload) } catch { continue }
           for await (const output of handleEvent(event, true)) yield output
@@ -760,7 +764,9 @@ export class OpenAICompatGateway {
 
     if (this.options.stateful !== false) {
       this.history.push(...(input.history ?? []).filter((item) => !this.history.includes(item)))
-      this.history.push(frameMessage(input.task, frame))
+      // With latestFrame the current screenshot is re-attached on every turn,
+      // so persisting old frames would only waste tokens and mislead the model.
+      this.history.push(this.options.latestFrame ? { role: "user", content: input.task } : frameMessage(input.task, frame))
       appendAssistantState(this.history, fullContent, [...toolCalls.values()], terminal ? [terminal] : [])
     }
   }

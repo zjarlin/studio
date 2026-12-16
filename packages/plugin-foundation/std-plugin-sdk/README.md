@@ -18,6 +18,9 @@ SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`
 
 `registerPage` / `registerSlot` 是 `ctx.effect(() => ctx.get('std:layout')!.register(...))` 的薄封装；需要更直接的控制时可直接使用 `std:layout` 服务，生命周期语义相同。`registerPage(ctx, page)` 的页面可带 `menu` 声明菜单层级与权限（`PageMenu`）：页面名称与图标仍取 `title` / `icon`，`menu.parentName` 是父级中文名（数组表示多级目录，与宿主已有目录同名时直接挂上去），`menu.parent` 是父级菜单路径，`menu.path` 缺省为父目录路径 + 页面 `id`，另有 `order` / `hidden` / `permission`。宿主把这份声明并入与 `v-meta` 同形的菜单目录，插件页面因此能和源码页面共用菜单树与角色授权；省略 `menu` 时仍是根级页面。页面的受控按钮 / 操作项写 `actions: [{ id, name, permission, order, hidden }]`：`id` 是页内稳定标识，`name` 给管理端展示，`permission` 是权限码（多个用换行分隔，与 `v-meta` 一致）；宿主把它们同步成页面的 `type: 3` 子行，角色授权即可按码勾选。省略 `actions` 时页面没有可分配权限的按钮。
 
+
+前端插件共用宿主的同一个文档，不通过 SDK 读取宿主设置对象。宿主负责把外观配置投影到 `document.documentElement`：明暗二选一写入 `html.dark` 或 `html.light`，颜色读取宿主公开的 CSS 变量。插件不得再维护一套开关或把“没有 `dark`”解释成深色；需要跟随画布重绘的 JavaScript 应监听 `html` 的 class 变化。这样主题切换没有第二份状态，Element Plus 与插件中的 teleported 弹层也使用同一套令牌。
+
 ```js
 import { definePlugin, http } from '@zjarlin/plugin-sdk/backend'
 export default definePlugin({
