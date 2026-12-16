@@ -100,20 +100,21 @@ export function useSidebarMenuAdmin(options: SidebarMenuAdminOptions = {}) {
     }
 
     /** 右键命中：`item.data` 由宿主导航树塞入菜单身份，静态路由没有身份就不弹。 */
-    const open = (item: NavigationItem, event: MouseEvent) => {
+    const open = (item: NavigationItem, event: MouseEvent): boolean => {
         const source = item.data as SidebarMenuRef | undefined
         // 运行期资源没有菜单编号，它的身份是 `runtimeResource`；两者都没有就是静态路由。
-        if (!source || (!source.menuId && !source.runtimeResource)) return
+        if (!source || (!source.menuId && !source.runtimeResource)) return false
         // 先落身份再算命令：`items` 是按「这条节点能做什么」算的，
         // 权限不足时它是空数组，右键就不会弹一个空菜单。
         target.value = { ...source, label: item.label }
         if (items.value.length === 0) {
             target.value = undefined
-            return
+            return false
         }
         x.value = event.clientX
         y.value = event.clientY
         visible.value = true
+        return true
     }
 
     const handleSelect = (key: string) => {

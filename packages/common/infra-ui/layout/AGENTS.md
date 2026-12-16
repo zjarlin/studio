@@ -21,7 +21,7 @@
 - **`?mode=run` 优先于 `meta.layout`。** 运行态呈现（画面 / 大屏投屏）与设备无关，必须在
   `shellOf` 里判成 `fullscreen`；布局包只认 `query.mode === 'run'` 这个参数名，不 import
   `scada-ui`（契约本体在那里，反向引用会成环）。
-- **菜单项只算一次。** `useAppShell` 算好 `MENU_ITEMS`（`ComputedRef<NavigationItem[]>`）再注入；`AdminLayout` 与移动端任何导航条都读它。禁止在别处再遍历一次导航树 —— 那会多出一个「哪份数据说了算」的问题。显隐唯一判据是后端行的 `visible`（源码 `hidden`），没有 `mobileHidden` 这类字段，也没有按屏宽过滤菜单的写法；守卫是 `feature-package-check` 第十四条。
+- **菜单项只算一次。** `useAppShell` 算好 `MENU_ITEMS`（`ComputedRef<NavigationItem[]>`）再注入；`AdminLayout` 与移动端任何导航条都读它。无认证底座可以预先绑定一份 `MENU_ITEMS`，`useAppShell` 在未登录/无认证时保留它，登录后改用会话菜单。禁止在别处再遍历一次导航树 —— 那会多出一个「哪份数据说了算」的问题。显隐唯一判据是后端行的 `visible`（源码 `hidden`），没有 `mobileHidden` 这类字段，也没有按屏宽过滤菜单的写法；守卫是 `feature-package-check` 第十四条。
 - **菜单形态是壳的形态，不是第二份菜单。** 桌面三选一（`settings.menuMode`：`side` / `columns` / `top`，实现在 `menuMode.ts` + `ShellSidebar` / `ShellColumnsSidebar` / `ShellHeader` 顶部菜单分支），窄屏一律 `side` 抽屉（`menuModeForViewport`）。新增形态时：切分逻辑写成纯函数并放 `tests/shell/`，不要在三个组件里各写一遍「哪一支是当前项」；默认值必须是 `side`，保证升级前后视觉不变。
 - 侧栏菜单右键管理在本包**只有扩展点抽象类**（`extensions.ts` 的 `SidebarMenuAdminContribution` / `SidebarMenuSortContribution` 与 `SidebarMenuSort`）。通用弹层在 `@ui-kit/components/context-menu`，菜单域状态机与装配件在 `@zjarlin/system-user-ui`；本包不 import 系统包，也不复制其中任何一层。
 - 主题样式仍由 `@ui-kit/styles/theme.css` 提供，本包只产出布局结构与行为。
@@ -67,7 +67,7 @@
 
 ## 生命周期
 
-宿主先初始化配置中心，再发现各功能包的 Cordis 服务和布局扩展。登录后由 `useAppShell`（宿主根组件调用）装配授权路由并算出 `shellOf`；宿主 `ui/src/App.vue` 按它选 `AdminLayout` / `MobileLayout` / 不挂壳，公开页也是「不挂壳」这一个分支。会话变更销毁旧壳与监听器，后台与业务页互跳不重复装配导航。
+宿主先初始化配置中心，再发现各功能包的 Cordis 服务和布局扩展。`useAppShell`（宿主根组件调用）装配导航并算出 `shellOf`；宿主 `ui/src/App.vue` 按它选 `AdminLayout` / `MobileLayout` / 不挂壳。公开页显式 `layout` 优先于登录态；没有认证端口的底座默认挂后台壳，有认证时公开页/未登录瞬间才默认无壳，受保护页未登录仍先无壳。会话变更销毁旧壳与监听器，后台与业务页互跳不重复装配导航。
 
 布局贡献是容器里的多绑定：`ctx.di.contribute(Token, value)` 把绑定挂在**调用方** Fiber 上，
 卸载即摘除；`useAll(Token)` 读全部实现（已按 `Contribution.order` 升序、引用稳定）。

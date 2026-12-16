@@ -67,7 +67,8 @@ const selectRoot = (item: NavigationItem) => {
     <Logo v-if="settings.showLogo" :collapsed="collapsed" />
     <div class="app-sidebar-columns">
       <ShellMenuRail :items="items" :active-id="activeRoot?.id ?? ''" :label="t('app.menuRoots')"
-        @select="selectRoot" />
+        @select="selectRoot"
+        @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)" />
       <nav v-if="!collapsed" :aria-label="t('app.navigation')" class="app-submenu-column">
         <p v-if="activeRoot" class="app-submenu-title">{{ activeRoot.label }}</p>
         <NavigationMenu :items="columnItems" :active-id="activePath" :unique-opened="settings.uniqueOpened"

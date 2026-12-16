@@ -20,8 +20,21 @@ export interface CanvasEventPayload {
 }
 
 /** 画布底座对上层公开的接口（`fit` / `zoom` / 对象表 / 事件派发）。 */
+export interface CanvasFocusBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface CanvasFocusOptions {
+  gap?: number
+  maxScale?: number
+}
+
 export interface CanvasSurfaceHandle {
   fit(): void
+  focus(bounds: CanvasFocusBounds, options?: CanvasFocusOptions): void
   zoom(factor: number): void
   point(clientX: number, clientY: number): { x: number; y: number }
   world(): Group | undefined

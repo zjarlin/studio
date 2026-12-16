@@ -173,7 +173,19 @@ defineOptions({ name: 'FieldTask', layout: 'mobile' })
 `feature-package-check` 第九条会报错 —— 别让兼容别名变成事实源。
 
 两条路的优先级：`route.meta.layout`（旧写法 `mobileScreen === true`）优先，其次看页面组件的
-`layout` 选项（只有手写路由的裸组件读得到），都没有就是 `AdminLayout`。移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+`layout` 选项（只有手写路由的裸组件读得到），都没有就是 `AdminLayout`。公开页的显式形状
+优先于登录态：明确写 `layout: 'admin'`，未登录也保留顶栏、侧栏与设置入口；受保护页在未登录
+瞬间仍先无壳，等宿主守卫跳登录，不提前闪出一副可操作的导航。
+移动壳不挂管理侧栏、页签、设置或租户切换器，不默认加标题或返回按钮。布局选择不改变当前 URL；可分享的业务状态仍由页面从 `params/query/hash` 读取。
+
+### 无认证底座
+
+`ui-ports` 在宿主没装 `system-auth` 时会给出恒为 `false` 的 `hasSession()`；那是
+「没有认证能力」，不是「必须去登录」。`shellSelection.ts` 用 `isHostAuthConfigured()` 区分
+两者：无认证底座的路由（包括可停留的入口门）默认挂 `AdminLayout`，宿主可绑定静态
+`MENU_ITEMS`，设置中心仍从顶栏打开；有认证的入口门仍先无壳，等 `HomeEntry` 跳首页，避免闪壳。
+有认证端口的宿主才把未登录与公开页默认判成 `fullscreen`。公开页也可以在路由
+`meta.layout` 中显式声明 `admin`，把带壳意图写清楚，而不用伪造一个已登录会话。
 
 ### 三件不同的事，别混着理解
 
@@ -386,14 +398,14 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 
 ## 侧栏右键菜单管理
 
-侧栏能力通过 `SidebarMenuAdminContribution` 与 `SidebarMenuSortContribution` 两个 token 注册。`system-user` 通过 `./layout-plugin` 自动注册右键管理层（`SidebarMenuAdminLayer`，接视图管理同一张 `MenuForm`）和排序工厂；`AdminLayout` 不 import 系统页面，没有插件时导航保持只读。导航树到菜单项的映射（含 `data.menuId/menuType/menuParentId` 透传）仍在 `menuItems.ts`。
+侧栏能力通过 `SidebarMenuAdminContribution` 与 `SidebarMenuSortContribution` 两个 token 注册。`system-user` 通过 `./layout-plugin` 自动注册右键管理层（`SidebarMenuAdminLayer`，接视图管理同一张 `MenuForm`）和排序工厂；`AdminLayout` 不 import 系统页面，没有插件时导航保持只读。单列侧栏、双栏左栏与顶栏菜单都把命中节点交给同一个管理层；扩展返回 `true`（确实有权且有命令可弹）时才阻止浏览器原生菜单，静态节点/只读底座继续显示原生菜单。导航树到菜单项的映射（含 `data.menuId/menuType/menuParentId` 透传）仍在 `menuItems.ts`。
 
 本包只定义两个扩展点的**抽象类**（`SidebarMenuAdminContribution` / `SidebarMenuSortContribution`，连同
 `SidebarMenuSort` 形状都在 `extensions.ts`），不承载实现 —— 抽象类而不是 `interface`，因为 `interface`
 编译后被擦除，没法当 `contribute()` / `getAll()` 的查询键：
 
 - 定位、关闭与命令回传这类与业务无关的弹层在 `@ui-kit/components/context-menu`；
-- 「哪条菜单、能不能改、点的是哪个命令」在 `@zjarlin/system-user-ui` 的 `frontend/components/sidebar-menu-host/`（目录名带 `host`：它是接宿主的装配件，不是另一份弹层实现）；
+- 「哪条菜单、能不能改、点的是哪个命令」在 `@zjarlin/system-user-ui` 的 `frontend/components/sidebar-menu-admin-layer/`（目录名带 `host`：它是接宿主的装配件，不是另一份弹层实现）；
 - 表单与刷新数据通道在系统页面包，本包不 import 它们。
 
 这样 `layout` 既不需要知道菜单语义，也不会因为系统包而挡住「不装系统包也能用导航」这件事。

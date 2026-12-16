@@ -29,6 +29,14 @@ const props = withDefaults(
     prompt?: string
     /** Pi 通道使用的智能体定义 code；提供时后端可用其模型与 instructions。 */
     agentCode?: string
+    /** 宿主 API 前缀；省略时沿用配置中心的 apiBase。 */
+    apiBase?: string
+    /** 请求页内助手端点时附加的头；提供后完全不读取宿主认证端口。 */
+    requestHeaders?: () => Record<string, string>
+    /** 首次进入页面或身份变化后的默认协议。 */
+    defaultProtocol?: 'responses' | 'pi'
+    /** 后端已有默认模型时允许留空模型；页面仍可显式覆盖。 */
+    modelOptional?: boolean
     locale?: string
     /**
      * `bottom`：页面底部居中悬浮胶囊（默认，组态/画布类全屏页面用）。
@@ -41,7 +49,7 @@ const props = withDefaults(
      */
     icon?: Component
   }>(),
-  { prompt: '', locale: 'zh', placement: 'bottom' }
+  { prompt: '', locale: 'zh', placement: 'bottom', defaultProtocol: 'responses', modelOptional: false }
 )
 const words = {
   zh: {
@@ -101,7 +109,7 @@ const t = computed(() => (props.locale.startsWith('en') ? words.en : words.zh))
 function missingConfig(): string[] {
   const model = !config.model.trim() && t.value.model
   if (config.protocol === 'pi') {
-    return props.agentCode ? [] : [model].filter((value): value is string => Boolean(value))
+    return props.agentCode || props.modelOptional ? [] : [model].filter((value): value is string => Boolean(value))
   }
   return [
     !config.baseUrl.trim() && t.value.base,
@@ -109,7 +117,13 @@ function missingConfig(): string[] {
     model
   ].filter((value): value is string => Boolean(value))
 }
+function apiBase(): string {
+  return props.apiBase ?? appConfig.apiBase ?? ''
+}
 function hostHeaders(): Record<string, string> {
+  if (props.requestHeaders) {
+    return { ...props.requestHeaders() }
+  }
   const headers: Record<string, string> = {}
   const token = getAccessToken()
   if (token) headers.Authorization = `Bearer ${token}`
@@ -165,7 +179,7 @@ const config = reactive({
   baseUrl: '',
   apiKey: '',
   model: '',
-  protocol: 'responses'
+  protocol: props.defaultProtocol
 })
 let controller: AbortController | undefined
 let history: { role: string; content: string }[] = []
@@ -182,6 +196,13 @@ function clear() {
   settingsSuggested.value = false
   started.value = false
 }
+watch(
+  () => props.defaultProtocol,
+  (protocol) => {
+    config.protocol = protocol
+  },
+  { flush: 'sync' }
+)
 watch(
   () => props.scopeKey,
   () => {
@@ -205,7 +226,7 @@ async function loadPrompt() {
   promptLoading.value = true
   try {
     const saved = await loadPagePrompt({
-      apiBase: appConfig.apiBase ?? '',
+      apiBase: apiBase(),
       pageKey: scope,
       headers: hostHeaders()
     })
@@ -223,7 +244,7 @@ async function savePrompt() {
   promptSaved.value = false
   try {
     const saved = await savePagePrompt({
-      apiBase: appConfig.apiBase ?? '',
+      apiBase: apiBase(),
       pageKey: props.scopeKey,
       prompt: customPrompt.value,
       modelCode: config.model.trim(),
@@ -243,7 +264,7 @@ watch(
       baseUrl: '',
       apiKey: '',
       model: '',
-      protocol: 'responses'
+      protocol: props.defaultProtocol
     })
     customPrompt.value = ''
     // 身份变化只清凭据，不替用户把设置区掀开：错误行会给出「设置」按钮，
@@ -326,7 +347,7 @@ async function submit(
   try {
     const result = config.protocol === 'pi'
       ? await runPiAgent({
-          apiBase: appConfig.apiBase ?? '',
+          apiBase: apiBase(),
           runId: newRunId(),
           pageKey: scope,
           ...(config.model.trim() ? { model: config.model.trim() } : {}),

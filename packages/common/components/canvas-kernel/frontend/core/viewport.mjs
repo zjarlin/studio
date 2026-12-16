@@ -70,3 +70,36 @@ export function fitCanvasView(options) {
     scale
   }
 }
+
+/**
+ * 把世界坐标里的一个矩形聚焦到视口中央，供「聚焦选中对象」使用。
+ *
+ * 返回值与 fitCanvasView 同形，直接写回 zoomLayer。选中框很小时最多放大到 maxScale
+ * （默认 2 倍），避免一颗 16px 图元占满整屏；尺寸超出可用视口时仍保留最小缩放，
+ * 不把用户锁进无法继续缩小的状态。gap 是四周合计留白。
+ */
+export function focusCanvasView(options) {
+  const viewportWidth = Number(options?.viewportWidth)
+  const viewportHeight = Number(options?.viewportHeight)
+  const bounds = options?.bounds
+  const x = Number(bounds?.x)
+  const y = Number(bounds?.y)
+  const width = Number(bounds?.width)
+  const height = Number(bounds?.height)
+  if (!(viewportWidth > 0) || !(viewportHeight > 0) || !Number.isFinite(x) || !Number.isFinite(y) || !(width > 0) || !(height > 0)) {
+    return { x: 0, y: 0, scale: 1 }
+  }
+  const gap = Number.isFinite(Number(options?.gap)) ? Math.max(0, Number(options.gap)) : 48
+  const requestedMax = Number(options?.maxScale)
+  const maxScale = Number.isFinite(requestedMax)
+    ? Math.min(CANVAS_ZOOM_MAX, Math.max(CANVAS_ZOOM_MIN, requestedMax))
+    : 2
+  const availableWidth = Math.max(1, viewportWidth - gap)
+  const availableHeight = Math.max(1, viewportHeight - gap)
+  const scale = clampCanvasZoom(Math.min(maxScale, availableWidth / width, availableHeight / height))
+  return {
+    x: (viewportWidth - width * scale) / 2 - x * scale,
+    y: (viewportHeight - height * scale) / 2 - y * scale,
+    scale
+  }
+}

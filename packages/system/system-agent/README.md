@@ -152,3 +152,10 @@ try {
   收到 `tool_call` 后在浏览器执行页面注册的白名单工具，再把结果 POST 到 `/agent/pi/tool-result`。
   浏览器不接触模型密钥，提示词与上下文由当前页面提供，模型走底座 `platform_agent_*` 设置。
   端点挂在 `@zjarlin/system-agent-ui/controllers` 的 `/agent` 路由下，需登录主体。
+
+不依赖 Inversify 和 Studio 表的 Cordis 宿主可直接用 `./backend/pi-agent-core`：它导出
+`PiAgentChatEngine`、`parsePiChatRequest`、`piChatSseResponse`、`createPiAgentSession`、`loadPiAgentSdk`
+与 `AgentToolStore`。宿主只需提供实现 `PiChatRuntime.open()` 的模型来源和按主体读写页面提示词的存储；
+`PiAgentChatEngine` 的页面提示词回调会收到当前 `tenantId` / `userId` / `roles`，因此多租户宿主不需要复制会话协议。
+前端同一套 `PageAgent` 可用 `apiBase`、`requestHeaders`、`defaultProtocol="pi"` 接自定义宿主；模型由宿主后端
+统一兜底时设置 `modelOptional`。

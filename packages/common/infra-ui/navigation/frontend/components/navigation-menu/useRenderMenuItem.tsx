@@ -1,9 +1,12 @@
 import { ElMenuItem, ElSubMenu } from 'element-plus'
 import type { VNodeChild } from 'vue'
+import { offerContextMenu } from './context-menu.ts'
 import type { NavigationItem } from './types'
 
 // 图标由宿主插槽提供，公共菜单不绑定图标库、路由或国际化实例。
 // 右键同样只把命中的节点交还宿主，菜单项内容（重命名、移动、新建）由宿主决定。
+// `preventDefault` 由真正接住这次右键的消费方调用：底座没有菜单管理扩展时，
+// 吞掉浏览器原生菜单只会让人以为按钮坏了。
 export function useRenderMenuItem(
   renderIcon: (item: NavigationItem) => VNodeChild,
   onContextMenu?: (item: NavigationItem, event: MouseEvent) => void,
@@ -16,12 +19,8 @@ export function useRenderMenuItem(
   const contextHandler = (item: NavigationItem) =>
     onContextMenu
       ? {
-          onContextmenu: (event: MouseEvent) => {
-            // 子项右键不应同时触发所属目录；由命中节点自行上报。
-            event.preventDefault()
-            event.stopPropagation()
-            onContextMenu(item, event)
-          }
+          onContextmenu: (event: MouseEvent) =>
+            offerContextMenu(event, () => onContextMenu(item, event))
         }
       : undefined
 

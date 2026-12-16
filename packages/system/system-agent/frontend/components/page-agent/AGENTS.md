@@ -10,7 +10,7 @@
 
 真实公共入口 `index.ts`：`PageAgent`、`providePageAgent()`、`usePageAgent(options)`、`PageAgentTool`、`PageAgentOptions`、`JSONSchema`。最小示例与配置参见 README。源码依赖 Vue 3 与 Deep Chat 2.5.1；不安装第二套 Vue。
 
-**注册表走容器，不走「祖先 provider」**：`PAGE_AGENT_REGISTRY`（`Symbol.for('zjarlin.page-agent.registry')`）由 `./layout-plugin` 的 `ctx.di.bindInstance` 绑进唯一容器，`usePageAgent` / `injectPageAgent` 用可选取法读。所以页面深处的 `usePageAgent` 也能注册工具，不再要求祖先恰好是壳组件。`providePageAgent()` 保留给无 Cordis 的夹具与探针（作用域覆盖同一 token），**不要**把它再写回宿主 layout —— 那会造出第二个注册表，顶层页面注册的工具在面板里看不见。`injectPageAgent()` 做兜底：容器里没有时返回空注册表，面板退化成「能聊但没有页面工具」，绝不抛错白屏。
+**注册表走容器，不走「祖先 provider」**：`PAGE_AGENT_REGISTRY`（`Symbol.for('zjarlin.page-agent.registry')`）由 `./layout-plugin` 的 `ctx.di.bindInstance` 绑进唯一容器，`usePageAgent` / `injectPageAgent` 用可选取法读。所以页面深处的 `usePageAgent` 也能注册工具，不再要求祖先恰好是壳组件。`providePageAgent(existing)` 可把 Cordis 服务已经创建的同一个注册表绑进 Vue 作用域；无 Cordis 的夹具可无参调用自建。**不要**在宿主里无参另建再与 `std:page-agent` 分离 —— 两个注册表会让顶层页面注册的工具在面板里看不见。`injectPageAgent()` 做兜底：容器里没有时返回空注册表，面板退化成「能聊但没有页面工具」，绝不抛错白屏。
 
 props 为 scopeKey、identityKey?、pageTitle、title?、placeholder?、context?、prompt?、locale?（zh/en）、placement?（`bottom` 默认 / `header` 内联进宿主顶栏，须排在头像左侧；无论哪种落位，面板都从视口底部居中呼出）、icon?（顶栏形态的图标组件，由使用方注入，本组件不引图标库；不传回退 ✦）。`placement="header"` 是纯图标按钮：宽度取 `tokens.css` 的 `--top-icon-button-width`（与 `.icon-button` 同源），与壳里主题/全屏/设置同尺寸，文字只进 aria-label 与 title，顶栏不出现可见文案。identityKey 必须随用户、租户变化；scopeKey 随页面变化（identityKey 不传时回退 scopeKey）；context 不可带认证凭据。配置/密钥/消息禁止持久化。库使用 h 创建 deep-chat，不要求宿主 isCustomElement 编译规则。
 

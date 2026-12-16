@@ -81,6 +81,10 @@ ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution
 | `context`               | 否   | 当前页面上下文，宿主明确筛选后传入                                          |
 | `prompt`                | 否   | 页面级默认提示词                                                            |
 | `agentCode`             | 否   | Pi 模式下复用的智能体定义 code（读取其模型与 instructions）                  |
+| `apiBase`               | 否   | 宿主 API 前缀；省略时读配置中心的 `apiBase`                                  |
+| `requestHeaders`        | 否   | 返回附加请求头的函数；提供后不再读取平台认证端口，Cookie 宿主可返回空对象   |
+| `defaultProtocol`       | 否   | `responses`（默认）或 `pi`；身份变化时恢复此值                              |
+| `modelOptional`         | 否   | Pi 模式后端已有默认模型时允许页面模型留空                                   |
 | `locale`                | 否   | `zh`（默认）/ `en`                                                          |
 | `placement`             | 否   | `bottom`（默认）/ `header`                                                  |
 | `icon`                  | 否   | 顶栏形态的图标组件，由宿主注入；不传回退 ✦ 字形（本包不带图标库依赖）       |

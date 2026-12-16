@@ -20,7 +20,7 @@ import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../even
 import { canvasPalette, detectCanvasTheme } from '../theme/canvas-theme.mjs'
 import type { CanvasEventPayload, CanvasSurfaceHandle } from './types.ts'
 import { useCanvasViewport, type CanvasViewportLayer } from './useCanvasViewport.ts'
-import { fitCanvasView } from './viewport.mjs'
+import { fitCanvasView, focusCanvasView } from './viewport.mjs'
 
 // 通用 Leafer 画布底座：只负责 App / world / editor / 缩放 / 坐标 / 生命周期 / ResizeObserver。
 // 它不认识图元、连线、量程等任何业务概念；上层通过 render 回调把自己的元素画进 world，
@@ -188,6 +188,20 @@ function fit() {
     applyFit('contain')
 }
 
+/** 把世界坐标里的矩形聚焦到视口中央；业务层只提供几何，不重复算缩放/平移。 */
+function focus(bounds: { x: number; y: number; width: number; height: number }, options?: { gap?: number; maxScale?: number }) {
+    if (!app?.tree || !surface.value || !surface.value.clientWidth) return
+    const view = focusCanvasView({
+        viewportWidth: surface.value.clientWidth,
+        viewportHeight: surface.value.clientHeight,
+        bounds,
+        gap: options?.gap,
+        maxScale: options?.maxScale
+    })
+    app.tree.zoomLayer.set({ scaleX: view.scale, scaleY: view.scale, x: view.x, y: view.y })
+    emitViewport()
+}
+
 /** 挂载与容器尺寸变化时的自动适配；不由用户按钮触发。 */
 function autoFit() {
     applyFit(props.fitMode)
@@ -309,6 +323,7 @@ onBeforeUnmount(() => {
 
 const handle = {
     fit,
+    focus,
     zoom,
     point,
     world: worldGroup,

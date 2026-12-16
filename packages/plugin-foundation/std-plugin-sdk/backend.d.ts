@@ -21,7 +21,7 @@ export interface HttpService {
 
 /** 服务端领域工具的执行上下文（当前请求的登录主体）。 */
 export interface AgentToolContext {
-  userId: number
+  userId: number | string
   tenantId: string | null
   roles: readonly string[]
   /** 当前 Pi 会话的工具调用信号；取消会话时应停止副作用。 */

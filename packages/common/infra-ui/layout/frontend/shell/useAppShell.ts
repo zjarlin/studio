@@ -1,9 +1,15 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { bindScopedService } from '@zjarlin/cordis-ext/frontend/vue'
-import { hasSession, sessionRevision } from '@zjarlin/ui-ports/host/auth'
+import { bindScopedService, useService } from '@zjarlin/cordis-ext/frontend/vue'
+import { hasSession, isHostAuthConfigured, sessionRevision } from '@zjarlin/ui-ports/host/auth'
 import { MENU_ITEMS } from './extensions.ts'
 import { toMenuItems } from './menuItems.ts'
+import {
+    selectMenuItems,
+    selectShell,
+    type ResolvedShell,
+    type ShellComponentOption
+} from './shellSelection.ts'
 import { useLayoutSession } from './useShellLayout.ts'
 
 /**
@@ -26,35 +32,17 @@ import { useLayoutSession } from './useShellLayout.ts'
  * 以前登录页把设备写进地址（`/m/login`），于是同一台手机打开桌面链接就落错一屏；
  * 现在地址只表达「这一页是谁」，不表达「你在什么设备上」。
  */
-export type AppShell = 'admin' | 'mobile' | 'fullscreen'
+export type AppShell = ResolvedShell
 
 /**
- * 宿主根组件需要的那一份状态：已登录会话 + 这一页用哪个壳。
+ * 宿主根组件需要的那一份状态：导航、设置入口与这一页用哪个壳。
  *
- * ## 为什么选壳在这里，而不在某个 `<XxxLayout>` 组件里
+ * 选壳是应用级判断，但**不等于登录判断**：没有认证端口的底座默认可以带后台壳，
+ * 有认证的宿主才把公开页 / 未登录瞬间解释成不挂壳。具体规则只有一份，住在
+ * `shellSelection.ts`，这里只负责把路由与会话端口接进去。
  *
- * 选壳是**应用级**判断：它要同时看路由（`meta`）与会话（没登录就没有壳），
- * 而「壳的三种形态」彼此平级、互不嵌套。以前它住在 `SessionLayout.vue` 里 ——
- * 那个组件既是「会话装配」又是「壳的分派器」，名字和职责都不准确，还让
- * 「装配占位页不挂后台」这条规则藏在一个布局组件内部。
- *
- * 现在宿主 `ui/src/App.vue` 直接写三个分支；本函数只负责算 `shellOf`
- * 和**两个壳都要读的**那棵树。
- *
- * ## 选壳的优先级
- *
- * 0. `mode=run`（运行态呈现）—— 见下；
- * 1. `route.meta.layout` —— 页面自己的 `defineOptions({ layout })`（正式写法），
- *    或 `v-meta={ layout }`（兼容写法）；两者都由构建期采集器归一到同一个值，
- *    再经 `planMenuRoutes()` 写进路由 `meta`；
- * 2. `route.meta.mobileScreen` —— `layout: 'mobile'` 的旧写法，等价；
- * 3. 页面组件的 `layout` 选项 —— **手写路由**（不进菜单的独立页面与测试）没有构建期声明，
- *    只能直接读组件。
- *
- * 菜单页的第 3 条永远读不到：`ComponentPage` 把组件包进了 `defineAsyncComponent`，
- * 包装器上没有 `layout`。所以菜单页的权威只有第 1 条 —— 它来自 `defineOptions`。
- *
- * 已确认的路由记录含解析后的页面组件，不为读取布局选项二次调用懒加载器。
+ * 页面形状仍由 `defineOptions({ layout })` 或 `route.meta.layout` 决定；视口只决定
+ * 后台壳在窄屏上如何折叠，不改变页面形状。
  */
 /**
  * 运行态呈现的判据：`?mode=run`。
@@ -63,21 +51,29 @@ export type AppShell = 'admin' | 'mobile' | 'fullscreen'
  * 但壳在布局包，不能反过来 import 业务包 —— 布局只认这一个参数名。
  * 重复一个字符串常量比造一条 `layout ← 业务包` 的上行边便宜得多。
  */
-const runtimePresentation = (query: Record<string, unknown> | undefined): boolean =>
-    query?.mode === 'run'
-
-/** 三选一的壳名判定；`route.meta` 是 `unknown` 索引，组件选项也可能是任意值。 */
-const isShell = (value: unknown): value is AppShell =>
-    value === 'admin' || value === 'mobile' || value === 'fullscreen'
-
 export function useAppShell() {
     const route = useRoute()
     const session = useLayoutSession()
 
-    // 菜单项只算一次，两个壳都读这一份：后台侧栏把它交给 ShellSidebar，
-    // 移动壳的导航条（若注册）读的也是它。移动端因此没有「自己的遍历」，
-    // 也就不可能出现「PC 显示了、手机上却不显示」的第二套显隐规则。
-    bindScopedService(MENU_ITEMS, computed(() => toMenuItems(session.navigation?.value ?? [])))
+    // 无认证底座可以由宿主直接绑定一份静态 MENU_ITEMS。先夹住祖先容器里的值，再把
+    // 会话菜单叠上去：有认证且已登录时以会话菜单为准，没有认证时保留宿主那份静态树。
+    // 这既让最小底座不登录也能显示顶栏、侧栏与菜单，又不会让已登录应用读到两套数据。
+    const hostMenuItems = useService(MENU_ITEMS, { optional: true })
+    const authConfigured = isHostAuthConfigured()
+    const sessionMenuItems = computed(() => toMenuItems(session.navigation?.value ?? []))
+    bindScopedService(
+        MENU_ITEMS,
+        computed(() => {
+            // hasSession 是函数端口，sessionRevision 才是 Vue 可订阅的会话变化信号。
+            void sessionRevision.value
+            return selectMenuItems({
+                hostItems: hostMenuItems?.value,
+                sessionItems: sessionMenuItems.value,
+                authConfigured,
+                sessionActive: hasSession()
+            })
+        })
+    )
 
     // 会话变了就重新装配一次。
     //
@@ -97,30 +93,17 @@ export function useAppShell() {
     })
 
     const shellOf = computed<AppShell>(() => {
-        // 公开页（登录）与「还没有会话」的瞬间不挂壳：没有侧栏，也不会触发装配。
-        if (route.meta.public === true || !hasSession()) return 'fullscreen'
-        // 运行态呈现（`mode=run`，组态画面 / 大屏投屏）：不挂壳，整页独占视口。
-        //
-        // 它表达的是「这一份画面正在被播放」，不是「你在什么设备上」—— 同一条链接在
-        // 手机上和大屏上打开都是无壳。没有这一条时，大屏只能在工作台里跑，
-        // 侧栏、顶栏、页签会一直占着画面四周（`useProjectWorkspace` 的 README 早就写着
-        // 「进入后隐藏应用外壳」，但外壳的选择只在本函数里，它改不到）。
-        if (runtimePresentation(route.query)) return 'fullscreen'
-        // 装配占位页（`/`）与兜底页不挂后台：骨架屏带着侧栏闪一下、404 套着侧栏，
-        // 都会让人以为「页面出来了」。
-        if (!route.matched.length || route.name === 'not-found' || route.name === 'app-entry') {
-            return 'fullscreen'
-        }
-        const declared = route.meta.layout
-        if (isShell(declared)) return declared
-        if (route.meta.mobileScreen === true) return 'mobile'
-        // 最后一条只服务手写路由：菜单页的组件是 `defineAsyncComponent` 包装器，
-        // 页面自己的 `layout` 在被包起来的那一层，这里读不到（会恒为 undefined）。
-        const page = route.matched.at(-1)?.components?.default as
-            | { layout?: unknown; type?: { layout?: unknown } }
-            | undefined
-        const option = page?.layout ?? page?.type?.layout
-        return isShell(option) ? option : 'admin'
+        // 会话不是「壳有没有」的唯一法官：没有认证端口默认带壳；有认证时，受保护页未登录
+        // 先保持全屏，公开页可用显式 layout 选择带壳，其余仍按默认后台处理。sessionRevision
+        // 让登录/退出立即重算；组件选项只服务手写路由，菜单页的形状在 route.meta.layout。
+        void sessionRevision.value
+        const page = route.matched.at(-1)?.components?.default as ShellComponentOption | undefined
+        return selectShell({
+            route,
+            component: page,
+            authConfigured,
+            sessionActive: hasSession()
+        })
     })
 
     return { route, session, shellOf }

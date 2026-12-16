@@ -11,12 +11,12 @@ contributeHostRoutes(
     path: '/login',
     name: 'login',
     component: () => import('./LoginRoute.vue'),
-    meta: { public: true, hidden: true, titleKey: 'account.login' }
+    meta: { public: true, hidden: true, titleKey: 'account.login', layout: 'fullscreen' }
   },
   {
     path: '/m/login',
     name: 'mobile-login',
     redirect: (to) => ({ path: '/login', query: to.query }),
-    meta: { public: true, hidden: true, titleKey: 'account.login' }
+    meta: { public: true, hidden: true, titleKey: 'account.login', layout: 'fullscreen' }
   }
 )

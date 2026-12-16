@@ -86,12 +86,18 @@ export class PiAgentChatEngine {
   private readonly runs = new Map<string, ActiveRun>()
   private readonly runtime: PiChatRuntime
   private readonly serverTools: () => readonly AgentTool[]
-  private readonly pagePrompt: (pageKey: string) => Promise<{ prompt: string; modelCode: string } | null>
+  private readonly pagePrompt: (
+    pageKey: string,
+    context: Omit<AgentToolContext, 'signal'>,
+  ) => Promise<{ prompt: string; modelCode: string } | null>
 
   constructor(
     runtime: PiChatRuntime,
     serverTools: () => readonly AgentTool[] = () => [],
-    pagePrompt: (pageKey: string) => Promise<{ prompt: string; modelCode: string } | null> = async () => null,
+    pagePrompt: (
+      pageKey: string,
+      context: Omit<AgentToolContext, 'signal'>,
+    ) => Promise<{ prompt: string; modelCode: string } | null> = async () => null,
   ) {
     this.runtime = runtime
     this.serverTools = serverTools
@@ -143,7 +149,7 @@ export class PiAgentChatEngine {
         }))
       const tools = [...serverTools, ...browserTools]
       // 页面没有随请求带提示词/模型时，回退到后台保存的页面提示词（同一 pageKey）。
-      const saved = await this.pagePrompt(request.pageKey).catch(() => null)
+      const saved = await this.pagePrompt(request.pageKey, toolContext).catch(() => null)
       const prompt = request.prompt?.trim() || saved?.prompt || undefined
       const model = request.model?.trim() || saved?.modelCode || undefined
       const session = await this.runtime.open({

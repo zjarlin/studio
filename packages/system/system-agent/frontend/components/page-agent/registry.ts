@@ -20,11 +20,14 @@ export type { PageAgentOptions, PageAgentTool } from '@zjarlin/ui-ports/shared/p
  * 壳只负责提供它注册顶栏图标的位置。
  */
 /** 暴露给插件 Cordis 服务的页面助手能力；接入 `std:page-agent` 时使用。 */
-export function createPageAgentService(registry: ReturnType<typeof createPageAgentRegistry>) {
+export function createPageAgentService(registry: ReturnType<typeof createPageAgentRegistry> = createPageAgentRegistry()) {
   return {
     register: (options: PageAgentOptions) => registry.registry.register(options),
+    // Cordis 宿主已经持有服务实例时，Vue 侧必须绑定同一个注册表，不能另建一份。
+    registry,
   }
 }
+export type PageAgentService = ReturnType<typeof createPageAgentService>
 
 export function createPageAgentRegistry() {
   const revision = shallowRef(0)
@@ -59,8 +62,8 @@ export interface ChatSignals {
   stopClicked: { listener: () => void }
 }
 
-export function providePageAgent() {
-  const value = createPageAgentRegistry()
+export function providePageAgent(existing?: ReturnType<typeof createPageAgentRegistry>) {
+  const value = existing ?? createPageAgentRegistry()
   bindScopedService(key, value)
   return value
 }

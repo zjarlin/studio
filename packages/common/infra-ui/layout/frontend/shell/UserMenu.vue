@@ -4,10 +4,17 @@ import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
 import { getAccountState, logout } from '@zjarlin/ui-ports/host/account'
+import { hasSession, isHostAuthConfigured, sessionRevision } from '@zjarlin/ui-ports/host/auth'
 import { t } from '@zjarlin/i18n/messages'
 
 const router = useRouter()
 const busy = ref(false)
+// 无认证底座不装用户菜单；公开带壳页在登录前也不该出现一个点不动、还会弹退出确认的假账号。
+// sessionRevision 让同一壳在下一次登录 / 退出时立即重新判断。
+const authenticated = computed(() => {
+    void sessionRevision.value
+    return isHostAuthConfigured() && hasSession()
+})
 const displayName = computed(
     () =>
         getAccountState().profile?.nickname || getAccountState().profile?.username || t('account.personalCenter')
@@ -39,7 +46,7 @@ const handleCommand = async (command: string) => {
 </script>
 
 <template>
-    <ElDropdown trigger="click" @command="handleCommand">
+    <ElDropdown v-if="authenticated" trigger="click" @command="handleCommand">
         <button class="header-user" :disabled="busy" :aria-label="t('account.userMenu')">
             <ElAvatar :size="26" :src="getAccountState().profile?.avatar || undefined" :icon="UserFilled" />
             <span class="header-user-name">{{ displayName }}</span>

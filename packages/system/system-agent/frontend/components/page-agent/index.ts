@@ -17,4 +17,5 @@
  */
 export { default as PageAgent } from './PageAgent.vue'
 export { createPageAgentService, providePageAgent, usePageAgent } from './registry.ts'
+export type { PageAgentService } from './registry.ts'
 export type { JSONSchema, PageAgentOptions, PageAgentTool } from './registry.ts'

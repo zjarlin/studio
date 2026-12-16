@@ -13,7 +13,8 @@
     "./layout-plugin": "./frontend/layout/page-agent-contribution.ts",
     "./backend/pi-agent": "./backend/service/pi-agent-runtime.ts",
     "./backend/agent-tools": "./backend/service/agent-tool-registry-service.ts",
-    "./shared": "./shared/index.ts"
+    "./shared": "./shared/index.ts",
+    "./backend/pi-agent-core": "./backend/service/pi-agent-core.ts"
   },
   "files": [
     "package.json",

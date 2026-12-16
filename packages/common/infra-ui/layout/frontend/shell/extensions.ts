@@ -113,7 +113,8 @@ export abstract class SidebarMenuSortContribution extends Contribution {
 
 /** 侧栏菜单管理组件的公开句柄：宿主右键菜单调它打开「编辑这条菜单」。 */
 export interface SidebarMenuAdminHandle {
-  open: (item: NavigationItem, event: MouseEvent) => void
+  /** 真正打开菜单时返回 true；无身份 / 无权限时返回 false，让浏览器原生菜单继续出现。 */
+  open: (item: NavigationItem, event: MouseEvent) => boolean
 }
 
 export interface SidebarMenuSort {

@@ -19,6 +19,7 @@ import ShellColumnsSidebar from './ShellColumnsSidebar.vue'
 import ShellFooter from './ShellFooter.vue'
 import ShellHeader from './ShellHeader.vue'
 import ShellSidebar from './ShellSidebar.vue'
+import { delegateContextMenu } from './contextMenu.ts'
 import { menuModeForViewport } from './menuMode.ts'
 import {
   LayoutHeaderContribution,
@@ -62,8 +63,10 @@ watch(
   { immediate: true }
 )
 const sidebarMenuAdminRef = ref<SidebarMenuAdminHandle>()
-const openContextMenu = (item: NavigationItem, event: MouseEvent) =>
-  sidebarMenuAdminRef.value?.open(item, event)
+const openContextMenu = (item: NavigationItem, event: MouseEvent) => {
+  // 公共菜单不再无条件阻止默认行为；只有管理扩展确实弹出了菜单才接管右键。
+  delegateContextMenu(event, () => sidebarMenuAdminRef.value?.open(item, event))
+}
 
 // 页面助手的注册表由 `system-agent` 的布局插件装进容器（`./layout-plugin`），
 // 壳不 import 它：这里只把「谁来占顶栏助手槽」交给容器里的贡献点。

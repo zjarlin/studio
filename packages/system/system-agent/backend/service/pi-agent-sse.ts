@@ -6,7 +6,7 @@ import type { PiChatRequest, PiChatSink } from './pi-agent-chat-engine.ts'
 import type { AgentToolContext } from './agent-tool-registry.ts'
 
 export interface PiChatStarter {
-  start(key: string, request: PiChatRequest, sink: PiChatSink, signal?: AbortSignal, toolContext?: AgentToolContext): Promise<void>
+  start(key: string, request: PiChatRequest, sink: PiChatSink, signal?: AbortSignal, toolContext?: Omit<AgentToolContext, 'signal'>): Promise<void>
   cancel(key: string, runId: string): void
 }
 
@@ -15,7 +15,7 @@ export function piChatSseResponse(
   key: string,
   request: PiChatRequest,
   signal: AbortSignal,
-  toolContext?: AgentToolContext,
+  toolContext?: Omit<AgentToolContext, 'signal'>,
 ): Response {
   const encoder = new TextEncoder()
   let closed = false

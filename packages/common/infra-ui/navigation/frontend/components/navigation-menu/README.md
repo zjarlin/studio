@@ -40,8 +40,9 @@
 
 图标走 `icon` 插槽。每个节点还会透传一个 `data` 字段：组件不读取、不解释它，只在
 `select` / `contextmenu` 时原样带回，宿主可放路由外的身份（例如菜单编号）。右键时组件
-`preventDefault` 并 `emit('contextmenu', item, event)`，具体菜单项由宿主决定；没有监听者时
-浏览器默认菜单照旧。样式沿用 `--left-menu-*`、`--top-tool-height` 令牌，缺失时回落到
+只阻止冒泡并 `emit('contextmenu', item, event)`，不预先取消浏览器行为；真正提供菜单的
+消费方调用 `event.preventDefault()`，没有监听者、没有命令或没有权限时原生菜单照旧可用。
+样式沿用 `--left-menu-*`、`--top-tool-height` 令牌，缺失时回落到
 Element Plus 主题；不需要宿主 Sass 变量或原子 CSS 插件。
 
 `MenuSearch` 每个布局只挂一个，同时提供常驻按钮与 `Ctrl/Cmd+K` 快捷键。弹窗支持输入过滤、

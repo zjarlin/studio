@@ -24,9 +24,9 @@
    `LayoutHeaderAgentContribution`，由本包 `./layout-plugin` 贡献实现。壳 import 本包，
    或者本包搬回 `common`，二者都会把 `common → system` 的反向依赖重新引回来。
 3. **不许把注册表退回「祖先 provider」。** `PAGE_AGENT_REGISTRY` 由布局插件 `ctx.di.bindInstance`
-   绑进唯一容器，页面深处的 `usePageAgent` 才能注册工具。宿主 layout 里再调 `providePageAgent()`
-   会造出第二个注册表：顶层页面注册的工具在面板里看不见，且两种写法都不报错 —— 只表现为「工具不见了」。
-   `providePageAgent()` 只给无 Cordis 的夹具/探针用。
+   绑进唯一容器，页面深处的 `usePageAgent` 才能注册工具。Cordis 宿主可以把 `std:page-agent`
+   的同一个注册表传给 `providePageAgent(existing)` 绑定到 Vue 作用域；无参另建一份会与
+   `std:page-agent` 分离，顶层页面注册的工具在面板里看不见且两种写法都不报错。
 
 ## 真实入口与依赖
 

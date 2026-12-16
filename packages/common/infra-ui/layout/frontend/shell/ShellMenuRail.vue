@@ -19,7 +19,10 @@ defineProps<{
   label: string
 }>()
 
-const emit = defineEmits<{ select: [item: NavigationItem] }>()
+const emit = defineEmits<{
+  select: [item: NavigationItem]
+  contextmenu: [item: NavigationItem, event: MouseEvent]
+}>()
 </script>
 
 <template>
@@ -33,6 +36,7 @@ const emit = defineEmits<{ select: [item: NavigationItem] }>()
       :aria-current="item.id === activeId ? 'page' : undefined"
       :title="item.label"
       @click="emit('select', item)"
+      @contextmenu="(event: MouseEvent) => emit('contextmenu', item, event)"
     >
       <ElIcon :size="18">
         <component :is="iconFor(item.icon)" />

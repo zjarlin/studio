@@ -6,7 +6,7 @@
  * 返回的 disposer 随插件 Fiber 卸载回收。
  */
 export interface AgentToolContext {
-  readonly userId: number
+  readonly userId: number | string
   readonly tenantId: string | null
   readonly roles: readonly string[]
   /** 当前 Pi 会话的工具调用信号；取消会话时应停止副作用。 */

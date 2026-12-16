@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fitCanvasView } from '../frontend/core/viewport.mjs'
+import { fitCanvasView, focusCanvasView } from '../frontend/core/viewport.mjs'
 
 const page = { contentWidth: 1440, contentHeight: 900 }
 
@@ -58,4 +58,46 @@ test('未知模式回落 contain，非法尺寸返回单位视图', () => {
     y: 0,
     scale: 1
   })
+})
+
+test('聚焦对象把矩形居中，小对象最高只放大两倍', () => {
+    const view = focusCanvasView({
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        bounds: { x: 100, y: 50, width: 160, height: 80 }
+    })
+    assert.equal(view.scale, 2)
+    assert.equal(view.x, 240)
+    assert.equal(view.y, 220)
+    assert.equal(100 * view.scale + view.x + 160 * view.scale / 2, 1200 / 2)
+    assert.equal(50 * view.scale + view.y + 80 * view.scale / 2, 800 / 2)
+})
+
+test('聚焦大对象按可用视口缩放，并允许调用方提高最大倍率', () => {
+    const large = focusCanvasView({
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        bounds: { x: 1000, y: -200, width: 1000, height: 500 }
+    })
+    assert.equal(large.scale, 1152 / 1000)
+    const closer = focusCanvasView({
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        gap: 0,
+        maxScale: 4,
+        bounds: { x: 10, y: 20, width: 40, height: 20 }
+    })
+    assert.equal(closer.scale, 4)
+    assert.equal(10 * closer.scale + closer.x + 40 * closer.scale / 2, 600)
+})
+
+test('聚焦的非法视口或矩形退回单位视图', () => {
+    assert.deepEqual(
+        focusCanvasView({ viewportWidth: 0, viewportHeight: 800, bounds: { x: 0, y: 0, width: 10, height: 10 } }),
+        { x: 0, y: 0, scale: 1 }
+    )
+    assert.deepEqual(
+        focusCanvasView({ viewportWidth: 1200, viewportHeight: 800, bounds: { x: 0, y: 0, width: 0, height: 10 } }),
+        { x: 0, y: 0, scale: 1 }
+    )
 })
