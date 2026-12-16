@@ -8,6 +8,8 @@
     ".": "./frontend/index.ts",
     "./HomeEntry.vue": "./frontend/shell/HomeEntry.vue",
     "./shell": "./frontend/shell/useAppShell.ts",
+    "./menu-mode": "./frontend/shell/menuMode.ts",
+    "./viewport": "./frontend/shell/viewport.ts",
     "./SettingsDrawer.vue": "./frontend/shell/SettingsDrawer.vue",
     "./shared": "./shared/index.ts",
     "./di": "./di.ts",
