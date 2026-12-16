@@ -22,14 +22,22 @@
 }
 /* 分类下拉与搜索框是 Element Plus 控件（el-select / el-input）：这里只给尺寸与位置，
  * 背景、边框、高度、内边距一律交给组件库 —— 写死这些值会盖掉 `.el-input__wrapper`
- * 的皮肤，深色主题下就退化成原生输入框的样子。 */
+ * 的皮肤，深色主题下就退化成原生输入框的样子。
+ * 两控件上下堆叠，两行 40px + 行距 4px，与右侧两行图元卡片逐行对齐，省出横向空间。 */
+.symbol-filters {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-rows: 40px 40px;
+  row-gap: 4px;
+  align-items: center;
+  width: clamp(132px, 12vw, 168px);
+  padding-bottom: 2px;
+}
 .symbol-toolbar .symbol-category,
 .symbol-toolbar .symbol-search {
   flex: 0 0 auto;
-  width: 132px;
-}
-.symbol-toolbar .symbol-search {
-  width: clamp(96px, 12vw, 168px);
+  width: 100%;
+  min-width: 0;
 }
 /* 图元条：**折行**而不是单行横滚。
  *

@@ -1062,9 +1062,6 @@ function openFile(event: Event) {
             <main class="drawing-main">
                 <Teleport v-if="editing && sceneView === '2d'" :to="drawingActionHost ?? 'body'" :disabled="!drawingActionHost">
                     <div class="composition-actions">
-                        <ElButton size="small" :disabled="!selectedId" @click="compositionDialog?.open(false)">
-                            {{ t('composition.selection') }}
-                        </ElButton>
                         <ElButton size="small" :disabled="!scene.nodes.length && !scene.shapes?.length"
                             @click="compositionDialog?.open(true)">
                             {{ t('composition.all') }}

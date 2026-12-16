@@ -1,8 +1,7 @@
 export const compositionMessages = {
   'zh-CN': {
     title: '保存为复合图元',
-    selection: '保存所选对象',
-    all: '保存整个画面',
+    all: '将画面保存为图元',
     code: '标识（保存后不可修改）',
     codeHint: '填写名称后自动转拼音生成（custom_ 前缀），保存后不可修改',
     name: '名称',
@@ -35,8 +34,7 @@ export const compositionMessages = {
   },
   en: {
     title: 'Save as composition',
-    selection: 'Save selected objects',
-    all: 'Save entire drawing',
+    all: 'Save drawing as symbol',
     code: 'Code (read-only after save)',
     codeHint: 'Generated from the name as pinyin with a custom_ prefix; not editable after save',
     name: 'Name',

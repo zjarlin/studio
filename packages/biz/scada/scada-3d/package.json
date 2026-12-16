@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "组态文字生成三维：工业场景 DSL 编译、three.js 视口与工作台，外加「文字生成 3D」页面；三维呈现的唯一实现",
+  "description": "组态三维场景：工业场景 DSL 编译、three.js 视口与工艺 3D 工作台，支持画面内嵌；三维呈现的唯一实现",
   "exports": {
     ".": "./frontend/views/scada/text-to-3d/index.vue",
     "./pages": "./pages.ts",

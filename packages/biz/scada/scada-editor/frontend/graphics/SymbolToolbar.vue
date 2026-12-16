@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { graphicsMessages } from './messages'
 
-// 横向图元工具条：分类下拉 + 搜索 + 一行可滚动的图元卡片。
+// 横向图元工具条：分类下拉与搜索上下堆叠，右侧是两行折行的图元卡片。
 // 与竖向树共用同一份目录/筛选结果，只是换了一种排布，不复制分类逻辑。
 const props = defineProps<{
     groups: PaletteGroup[]
@@ -58,13 +58,15 @@ const entries = computed<PaletteEntry[]>(() =>
         <span class="symbol-toolbar-title">{{ t('systemLibrary') }}</span>
         <!-- 分类下拉与搜索框都是 Element Plus：图元条与属性面板同处一个工作台，
              两套控件外观并存会让人以为一半没接线（深色下原生 select 还会掉出白底弹层）。 -->
-        <ElSelect class="symbol-category" size="small" :model-value="activeCategory || ALL_CATEGORIES"
-            :aria-label="t('paletteCountsHint')" popper-class="scada-select-popper" @change="selectCategory">
-            <ElOption :value="ALL_CATEGORIES" :label="`${t('all')} (${total})`" />
-            <ElOption v-for="name in options" :key="name" :value="name" :label="name" />
-        </ElSelect>
-        <ElInput class="symbol-search" size="small" :model-value="filter" clearable :placeholder="t('search')"
-            :aria-label="t('search')" @update:model-value="emit('update:filter', $event)" />
+        <div class="symbol-filters">
+            <ElSelect class="symbol-category" size="small" :model-value="activeCategory || ALL_CATEGORIES"
+                :aria-label="t('paletteCountsHint')" popper-class="scada-select-popper" @change="selectCategory">
+                <ElOption :value="ALL_CATEGORIES" :label="`${t('all')} (${total})`" />
+                <ElOption v-for="name in options" :key="name" :value="name" :label="name" />
+            </ElSelect>
+            <ElInput class="symbol-search" size="small" :model-value="filter" clearable :placeholder="t('search')"
+                :aria-label="t('search')" @update:model-value="emit('update:filter', $event)" />
+        </div>
         <div class="symbol-strip" role="group" :aria-label="t('library')">
             <ElButton v-for="item in entries" :key="item.code" class="symbol-card" size="small" :draggable="editing"
                 :disabled="!editing" :data-symbol="item.code" :title="item.label"

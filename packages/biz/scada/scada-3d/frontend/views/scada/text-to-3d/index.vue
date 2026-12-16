@@ -4,11 +4,9 @@ import { ScadaHostApiService } from '@scada-host/api/scadaApi.ts'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import type { WorkshopAsset } from '../../../graphics/industrial-symbols/catalog'
 import IndustrialWorkbench from './industrial/IndustrialWorkbench.vue'
-import Text3dWorkbench from './Text3dWorkbench.vue'
 
 defineOptions({ name: 'ScadaTextTo3dIndex' })
-// 默认进入工艺 3D；基础几何保留为兼容入口，已有 v1 草稿与 GLB 仍可读写。
-const mode = ref<'industrial' | 'primitive'>('industrial')
+// 页面只保留工艺 3D 工作台；旧 v1 基础几何协议仅作底层历史兼容。
 const api = useService(ScadaHostApiService)
 const assets = shallowRef<WorkshopAsset[]>([])
 const error = ref('')
@@ -26,17 +24,11 @@ onMounted(async () => {
     v-meta="{ parentName: '组态', name: '文字生成 3D' }"
     class="text-to-3d-page"
   >
-    <el-radio-group v-model="mode" size="small" class="mode-switch" aria-label="文字生成 3D 模式">
-      <el-radio-button value="industrial">工艺 3D</el-radio-button>
-      <el-radio-button value="primitive">基础几何</el-radio-button>
-    </el-radio-group>
-    <el-alert v-if="error && mode === 'industrial'" :title="error" type="error" />
-    <IndustrialWorkbench v-if="mode === 'industrial'" :assets="assets" />
-    <Text3dWorkbench v-else />
+    <el-alert v-if="error" :title="error" type="error" />
+    <IndustrialWorkbench :assets="assets" />
   </section>
 </template>
 
 <style scoped>
 .text-to-3d-page { display: flex; flex-direction: column; gap: 12px; }
-.mode-switch { align-self: flex-start; }
 </style>

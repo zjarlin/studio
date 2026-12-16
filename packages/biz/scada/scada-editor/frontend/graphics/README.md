@@ -221,7 +221,7 @@ bun run build:official
 `IndustrialLibrary` 在传入 `initialCategory` 时进入页面设计器模式，合入 micro-admin 的画布体验但复用同一套画布与图元协议：
 
 - 外壳只保留工作台顶栏，工具切换与标题行不再挤占画布；
-- 图元库是工作区第一行的横向工具条（分类下拉 + 搜索 + **两行折行**的图元卡片，超过两行纵向滚动），画布独占其下整宽；图元条可收成一行摘要。这里曾经是单行横滚：`页面` 分类有 10 个控件，最后两个恰好是「查询分页表格」`page-crud-layout` 与「左树右表」`page-split-layout`，1600 视口下落在 x=1501 / x=1605 被推出右边界，而滚动条只有 4px 高 —— 于是「高阶布局图元根本不在调色板里」成了必然误判。折行上限 86px（两行 40px 卡片 + 间距），不挤占画布高度（实测画布 y/h 不变）；`ui/scripts/verify-composed-pages.mjs` 逐卡片量矩形守这条，不看滚动条。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
+- 图元库是工作区第一行的横向工具条（左侧分类下拉与搜索**上下堆叠**、与右侧**两行折行**的图元卡片逐行对齐，超过两行纵向滚动），画布独占其下整宽；图元条可收成一行摘要。这里曾经是单行横滚：`页面` 分类有 10 个控件，最后两个恰好是「查询分页表格」`page-crud-layout` 与「左树右表」`page-split-layout`，1600 视口下落在 x=1501 / x=1605 被推出右边界，而滚动条只有 4px 高 —— 于是「高阶布局图元根本不在调色板里」成了必然误判。折行上限 86px（两行 40px 卡片 + 间距），不挤占画布高度（实测画布 y/h 不变）；`ui/scripts/verify-composed-pages.mjs` 逐卡片量矩形守这条，不看滚动条。属性以画布内非模态浮动表单呈现，未选中时隐藏；关闭后再次单击同一对象可重开。图元条、折叠轨道、画布缩放、工具条、状态栏与运行态读数分别由 `SymbolToolbar.vue`、`PanelRail.vue`、`CanvasNavigation.vue`、`DrawingToolbar.vue`、`DrawingStatusBar.vue`、`RuntimeReadings.vue` 承担，`IndustrialLibrary.vue` 只保留工作区编排与属性表单；
 - 设计态单击图元打开浮动表单，顶部「可组合属性 / 颜色 / 动画 / 元素属性 / 空间位置」始终可操作；图元的状态（idle/running/alarm/offline）是「换哪一档强调色」，落在**颜色**页首行，与工具条共用 `StateSwatches.vue`（色值取 `symbolPalette(state, theme)`，切主题同步变化），不再出现在「元素属性」里；同页的「启用覆盖颜色」开启后会顶掉状态色（`decoration.color` 覆盖 `accent`），运行态则由点位读数改写 `state`；`CanvasSurface` 支持 Ctrl/⌘ + 滚轮按指针锚点缩放、Alt + 左键或中键拖拽平移，浏览器监听与清理集中在 `useCanvasViewport.ts`；
 - 缩放计算在 `canvas-kernel/frontend/core/viewport.mjs`，纯函数由 `viewport.test.mjs` 覆盖；不引入第二套画布或第二份图纸数据。
 
@@ -306,4 +306,4 @@ registerSymbolComponents({ 'process-value-display': ProcessValueDisplay })
 ## 页面对话、CAD 与 3D
 
 编辑态挂载 [CanvasAgentTools](agent/README.md)，提供 DXF 导入、预览确认与撤销、工业 3D 转换及来源归档。底部对话使用公共 PageAgent；文生 3D 复用现有工业 DSL 和预览器。
-宿主 provide `DRAWING_ACTION_HOST` 时，CAD 导入、转 3D 与「保存所选对象 / 保存整个画面」Teleport 到工作台顶栏，不再各占画布上方一行；没有该槽（独立挂载、页面设计器探针）时留在原位。
+宿主 provide `DRAWING_ACTION_HOST` 时，CAD 导入、转 3D 与「将画面保存为图元」Teleport 到工作台顶栏，不再各占画布上方一行；没有该槽（独立挂载、页面设计器探针）时留在原位。

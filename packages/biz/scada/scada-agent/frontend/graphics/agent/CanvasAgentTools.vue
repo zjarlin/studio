@@ -328,7 +328,19 @@ usePageAgent({
             parameters: CONVERSION_OPTIONS_SCHEMA,
             execute: (args, signal) => {
                 guard(signal)
-                const converted = drawingToIndustrial(props.scene, props.catalog, args as ConversionOptions)
+                const explicit = (args ?? {}) as ConversionOptions
+                const explicitMapping = explicit.symbolMapping ?? {}
+                const mergedMapping = {
+                    ...mapping.value,
+                    ...explicitMapping
+                }
+                const options: ConversionOptions = Object.keys(mergedMapping).length
+                    ? {
+                        ...explicit,
+                        symbolMapping: checkedMapping(mergedMapping)
+                    }
+                    : explicit
+                const converted = drawingToIndustrial(props.scene, props.catalog, options)
                 begin()
                 model.value = converted.document
                 proposal.value = undefined

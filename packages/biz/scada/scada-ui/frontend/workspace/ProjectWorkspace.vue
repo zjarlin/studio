@@ -6,7 +6,6 @@ import {
     FullScreen,
     Grid,
     Link,
-    Loading,
     Monitor,
     MoreFilled,
     Refresh,
@@ -202,6 +201,13 @@ const {
     props.initialWorkshopTab,
     async () => (await drawingRef.value?.save()) ?? false
 )
+
+// 加载态直接用 Element Plus 的 v-loading；错误优先，运行态尚未连上也算加载中。
+const workspaceError = computed(() => Boolean(desktopState.error || operationError.value))
+const workspaceLoading = computed(
+    () => !workspaceError.value && (busy.value || (!desktopState.connected && mode.value === 'run'))
+)
+const workspaceLoadingText = computed(() => t(busy.value ? 'scada.loadingWorkspace' : 'scada.connecting'))
 
 /** 分栏里选中的图元/接口标识；右侧工坊据此高亮同一条，两边不会各指一个。 */
 const explorerAsset = ref('')
@@ -642,8 +648,10 @@ async function importBundle(event: Event) {
                 <ElAlert v-if="unavailableViewId && !runPresentation && (tool === 'drawing' || tool === 'views')"
                     class="view-fallback-hint shrink-0 [margin:6px_10px]" type="warning" :closable="true" show-icon
                     :title="t('scada.viewFallback')" @close="dismissUnavailableView" />
-                <div class="editor-content relative flex flex-1 min-h-0 overflow-auto [.project-workspace--runtime_&]:overflow-hidden" :aria-busy="busy">
-                    <div v-if="desktopState.error || operationError" class="workspace-state flex flex-1 flex-col items-center justify-center gap-[12px] min-w-0 p-[24px]" role="alert">
+                <div v-loading="workspaceLoading" :element-loading-text="workspaceLoadingText"
+                    class="editor-content relative flex flex-1 min-h-0 overflow-auto [.project-workspace--runtime_&]:overflow-hidden"
+                    :aria-busy="workspaceLoading">
+                    <div v-if="workspaceError" class="workspace-state flex flex-1 flex-col items-center justify-center gap-[12px] min-w-0 p-[24px]" role="alert">
                         <ElIcon class="state-icon error-icon text-[28px] text-danger">
                             <WarningFilled />
                         </ElIcon>
@@ -652,13 +660,7 @@ async function importBundle(event: Event) {
                             t('scada.retry')
                         }}</ElButton>
                     </div>
-                    <div v-else-if="busy || (!desktopState.connected && mode === 'run')" class="workspace-state flex flex-1 flex-col items-center justify-center gap-[12px] min-w-0 p-[24px]"
-                        role="status">
-                        <ElIcon class="state-icon is-loading text-[28px] text-muted">
-                            <Loading />
-                        </ElIcon>
-                        <p class="max-w-[560px] m-0 text-[13px] text-center [overflow-wrap:anywhere]">{{ t(busy ? 'scada.loadingWorkspace' : 'scada.connecting') }}</p>
-                    </div>
+                    <div v-else-if="workspaceLoading" class="flex-1" role="status" :aria-label="workspaceLoadingText" />
                     <div v-else-if="!desktopState.connected && mode === 'edit'" class="workspace-connection-hint absolute top-[6px] right-[10px] z-[4] flex items-center gap-[6px] px-[10px] py-[3px] border border-[var(--el-color-warning-light-5)] rounded-[12px] bg-[var(--el-color-warning-light-9)] text-[var(--el-color-warning-dark-2)] text-[12px]"
                         role="status">
                         <ElIcon>

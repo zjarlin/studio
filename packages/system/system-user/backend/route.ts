@@ -1089,25 +1089,29 @@ function menuListQueryOf(query: URLSearchParams): { name: string | null } {
  * 形状校验留给 Service 与这里的两条文案，因为它们是**业务**文案
  * （`应用标识不能为空` / `设置必须是 JSON 对象`），不是协议层的
  * `JSON 格式非法` / `请求必须是 JSON 对象`。
+ *
+ * ## 匿名访问
+ *
+ * 两条端点都标了 `anonymous: true`：未登录用户没有个人身份，但读写的是
+ * 服务端共享的默认用户（`user_id = '0'`）偏好，所以不登录也能拉到同一份默认值、
+ * 保存后所有未登录端都看到。登录用户仍按自身 `userId` 隔离。
  */
 export function userPreferenceHttpPlugin(preferences: UserPreferenceService): AnyElysia {
   return createRoutePlugin<HttpContext>(PREFERENCE_ROUTE_KEY, (app) =>
     app
       .get('/get', ({ context, query }) =>
         preferences.load(context, normalizeApplication(queryText(query, 'application'))),
-      { detail: { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag] } })
+      { detail: { summary: '读取偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } })
       .put('/update', ({ context, rawBody }) => {
-        // 这里**不再**手写鉴权：`createRoutePlugin` 给每条非匿名路由织了鉴权切面
-        // （`platform-http` 的 `route-auth.ts`），它在进处理器之前就抛 ——
-        // 所以「鉴权先于读请求体」从「记得写的顺序」变成了结构性事实，
-        // 匿名打这条（哪怕体是坏的）得到的是一句 401，探不出「这条端点读请求体」。
+        // 两条都标了 `anonymous: true`，`createRoutePlugin` 不会织鉴权切面；
+        // 匿名请求由 `UserPreferenceService` 落到共享默认用户 `'0'`。
         const body = receiveObjectBody(rawBody)
         return preferences.save(
           context,
           preferenceTextField(body, 'application', '应用标识'),
           preferenceObjectField(body, 'value', '设置'),
         )
-      }, { detail: { summary: '保存当前用户的偏好设置', tags: [PREFERENCE_META.tag] } }))
+      }, { detail: { summary: '保存偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } }))
 }
 
 /** `/system/user/preferences`，与 Kotlin `UserPreferenceController` 的 `routeKey` 一致。 */

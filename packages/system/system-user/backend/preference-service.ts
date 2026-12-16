@@ -1,4 +1,4 @@
-import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
+import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { inject, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { bindId } from '@zjarlin/entity-model/backend'
@@ -6,6 +6,16 @@ import { nowUtcText } from '@zjarlin/date-kit/shared'
 
 // 设置里可以带 1 MB 的 logo 或背景图，base64 后膨胀到约 4 MB；再留出 JSON 字段开销。
 const MAX_VALUE_BYTES = 4 * 1024 * 1024
+
+/**
+ * 匿名（未登录）用户共用的默认用户编号。
+ *
+ * 未登录时没有令牌可辨认个人，但「默认用户大家都是一样的」要求网络上的匿名访问
+ * 共享同一份服务端偏好：任意电脑、任意浏览器都读到同一份默认值，改一处大家跟着变。
+ * 用数值字符串 `'0'` 而不是空串，是为了和真实用户编号（从 1 起）区分，并且
+ * PG `BIGINT` / SQLite `INTEGER` 两边都是合法值。
+ */
+const ANONYMOUS_USER_ID = '0'
 
 /**
  * `system_user_preference` 的模型名（`tgm-ext` 的 `modelNamed()` 口径，不是表名）。
@@ -33,11 +43,15 @@ interface PreferenceKey {
 export type UserPreferenceDbConnection = Pick<Db, 'selects' | 'upserts'>
 
 /**
- * 登录用户偏好的领域服务。
+ * 用户偏好的领域服务。
  *
  * 这里只处理「按 userId + application 读写一份 JSON 对象」；请求路径、信封、
  * 参数解析都在宿主 HTTP 适配层。业务插件通过 `ctx.system.preferences` 使用它，
  * 不直接依赖 `system_user_preference` 表，也不接受客户端传入 userId。
+ *
+ * 未登录（`context.principal` 为空）落到匿名共享用户 `'0'`；登录用户按自身
+ * `userId` 隔离。存在主体但 `userId` 为空/空白属于身份异常，直接抛鉴权错误，
+ * **绝不**回落到共享键，否则异常身份会读写到所有匿名用户的默认设置。
  *
  * ## 为什么读写都走按描述符的端口
  *
@@ -70,7 +84,7 @@ export class UserPreferenceService {
     /** 读取偏好；没有记录时返回 null，由前端回落到本地缓存与默认值。 */
     async load(context: HttpContext, application: string): Promise<Record<string, unknown> | null> {
         const key: PreferenceKey = {
-            userId: bindId(requirePrincipal(context).userId) ?? '',
+            userId: userIdOf(context),
             application: normalizeApplication(application),
         }
         // 两张等值条件（复合主键全给）：`selects().where()` 生成
@@ -94,7 +108,7 @@ export class UserPreferenceService {
         application: string,
         value: Record<string, unknown>,
     ): Promise<boolean> {
-        const userId = bindId(requirePrincipal(context).userId) ?? ''
+        const userId = userIdOf(context)
         const normalizedApplication = normalizeApplication(application)
         const serialized = JSON.stringify(value)
         if (Buffer.byteLength(serialized, 'utf8') > MAX_VALUE_BYTES) {
@@ -126,6 +140,19 @@ export function normalizeApplication(application: string): string {
         throw platformError('validation', '应用标识不能为空')
     }
     return value
+}
+
+/** 解析调用方的主体为偏好行的 `user_id`：匿名共享 `'0'`，登录用户按 userId 隔离。 */
+function userIdOf(context: HttpContext): string {
+    const principal = context.principal
+    if (principal === undefined || principal === null) {
+        return ANONYMOUS_USER_ID
+    }
+    const userId = bindId(principal.userId)?.trim() ?? ''
+    if (userId.length === 0) {
+        throw platformError('authentication', '当前登录身份缺少用户编号')
+    }
+    return userId
 }
 
 /** 只接受 JSON 对象；数组、标量与损坏的历史值都视为没有偏好。 */

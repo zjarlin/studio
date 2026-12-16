@@ -359,7 +359,8 @@ export const SystemUserPost = defineEntity("SystemUserPost", "system_user_post",
 })
 
 /**
- * `system_user_preference` —— 登录用户按应用保存的设置中心偏好。
+ * `system_user_preference` —— 按应用保存的设置中心偏好：登录用户按 `user_id` 隔离，
+ * 未登录（匿名）访问共享 `user_id = 0` 的默认用户偏好。
  *
  * 复合主键 `(user_id, application)`，**没有 `id`、没有审计列**：这张表由
  * `V20261121_100000__system_user_preference.sql` 独立创建，只带 `update_time`。

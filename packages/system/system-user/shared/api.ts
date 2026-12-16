@@ -34,14 +34,13 @@ export class UserPreferences implements SettingsPersistencePort {
     }
 
     async load(application: string): Promise<Record<string, unknown> | null> {
-        if (this.cacheKey() === 'anonymous') return null
         return this.request.get<Record<string, unknown> | null>({
             url: '/system/user/preferences/get', params: { application }
         })
     }
 
     async save(value: Record<string, unknown>, identity: string, application: string): Promise<void> {
-        if (identity === 'anonymous' || identity !== this.cacheKey()) return
+        if (identity !== this.cacheKey()) return
         await this.request.put({
             url: '/system/user/preferences/update',
             data: { application, value }

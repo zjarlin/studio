@@ -132,10 +132,11 @@ disposeIndustrialScene(root)                    // 释放几何与材质
 `waypoints` 非空时按给定折点走线，不再自动插入管廊。管径取 `diameter`，颜色取介质颜色。
 支托只生成在离地水平段中部，不进入池体内部。
 
-## 与 Text3D 页面
+## 与工艺 3D 工作台
 
-页面默认模式是工艺 3D，生成请求的 Schema 为 `INDUSTRIAL_SCENE_SCHEMA`，几何由 `buildIndustrialScene` 构建。
-v1 扁平 primitive 协议（`box/tank/pump/pipe`）作为**基础几何**模式保留，服务已有草稿与导出兼容，不能删除。
+当前工作台只提供工艺 3D，生成请求的 Schema 为 `INDUSTRIAL_SCENE_SCHEMA`，几何由 `buildIndustrialScene` 构建。
+v1 扁平 primitive 协议（`box/tank/pump/pipe`）与 `Text3dWorkbench.vue` 作为历史兼容底层保留，服务已有草稿、JSON 与 GLB 兼容；
+当前 UI 已无「基础几何」切换入口，不能删除。
 
 校验默认要求至少一台设备；编辑草稿（新建、读取本地草稿、编译）传 `allowEmpty: true`，
 因此空场景可以保存和渲染，而模型输出与 CLI 不会用空场景覆盖工作。
@@ -154,23 +155,25 @@ cd ui && CHROMIUM_PATH=/nix/store/…/bin/chromium bun run test:industrial-autho
 
 ## 页面接入
 
-`views/scada/text-to-3d/index.vue` 提供两个模式：
+`views/scada/text-to-3d/index.vue` 当前只提供工艺 3D：
 
-- **工艺 3D**（默认）：`IndustrialWorkbench.vue` + `IndustrialViewport.vue`，使用 `scadaText3dIndustrial` 智能体，
+- **工艺 3D**：`IndustrialWorkbench.vue` + `IndustrialViewport.vue`，使用 `scadaText3dIndustrial` 智能体，
   生成请求携带 `{request, currentScene}`，响应经 `validateIndustrialScene` 校验后整体替换场景；
   左侧「3D 图元」用 `authoring.mjs` 从零放置设备，视口提供移动/旋转手柄和端口连线。
-- **基础几何**：保留原有 `Text3dWorkbench.vue`，继续服务已有 v1 草稿、JSON 与 GLB 兼容。
+- **历史 v1 兼容**：`Text3dWorkbench.vue` 仍保留在底层，继续服务已有 v1 草稿、JSON 与 GLB 兼容；
+  当前 UI 不再暴露切换入口。
 
 画面工作台复用同一个 `IndustrialWorkbench`，以 `embedded` + `modelValue` 受控挂载：
-不显示生成/示例/下载区域，也不读写独立页的本地草稿；用户每次提交，场景以纯 JSON 快照
+不显示生成/示例/下载区域，也不读写工作台本地草稿；用户每次提交，场景以纯 JSON 快照
 回写 `ProjectDrawing` 的 `industrialScene`，再由同一个「保存」与 2D 图纸一起提交。
 2D 编辑器在 3D 视图下保持挂载，切回时不丢未保存节点。
 
-`generation.ts` 统一封装两个 Agent 的传输，只切换 `agentCode` 与校验函数；
+`generation.ts` 仍统一封装两套 Agent 的传输，只切换 `agentCode` 与校验函数；
+当前工作台使用 `scadaText3dIndustrial`，`scadaText3d` 仅作历史 v1 兼容。
 `binding` 只作为标识写入设备 `userData`，不读取实时数据。
 
 手工搭建的落位、默认端口、复制与连线规则在 `authoring.mjs`，单测为
-`tests/authoring.test.mjs`；独立页浏览器验收为 `ui/scripts/verify-industrial-authoring.mjs`，
+`tests/authoring.test.mjs`；工作台示例页浏览器验收为 `ui/scripts/verify-industrial-authoring.mjs`，
 画面内 2D/3D 切换为 `ui/scripts/verify-canvas-scene-view.mjs`。
 
 ## 可视化验收
@@ -179,8 +182,8 @@ cd ui && CHROMIUM_PATH=/nix/store/…/bin/chromium bun run test:industrial-autho
 
 `ui/scripts/fixtures/cad-3d.dxf` 是合成图纸，识别出 P0101 离心泵、V0101 储罐和一条管线。
 [场景 JSON](docs/cad-scene.industrial.json) 取自画面保存请求，尺寸为示意值。宿主开发服务下打开
-`/scripts/industrial-authoring/index.html?scene=cad` 可直接操作这份示例；不带参数进入独立页。
-示例页只在内存中编辑，不读取或覆盖独立页草稿。
+`/scripts/industrial-authoring/index.html?scene=cad` 可直接操作这份示例；不带参数进入工作台示例页。
+示例页只在内存中编辑，不读取或覆盖历史 v1 草稿。
 
 - 图元库用当前 Three.js 渲染器一次生成 12 张缩略图，复用同一张图集。每台设备的材质独立，选择不会让同色设备一起高亮。
 - 适应视图根据厂区、设备、管线及标签的投影边界取景，选中设备的标签优先。标签和网格可单独隐藏，不进入 GLB。
