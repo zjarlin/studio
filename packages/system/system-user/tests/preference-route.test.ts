@@ -11,10 +11,11 @@ import { callRoute } from './support/route-call.ts'
  * `LegacyRouteModule`；搬进本包的 `route.ts`（`defineHttpPlugin` → `new Elysia()`）
  * 之后，**协议行为必须逐字不变**。这里守三件最容易在搬家时走样的事：
  *
- * 1. 鉴权先于请求体解析（无主体 + 坏 JSON 必须是 401，不是 400）；
+ * 1. 两条端点都标了 `anonymous: true`：未登录者也能读写（共享 `user_id = '0'`
+ *    的默认偏好），所以匿名上下文不会被路由鉴权切面挡掉；
  * 2. `get` 的 `application` 走**查询参数**，`save` 的两个字段走**请求体**；
  * 3. 请求体判据是 `receiveObjectBody`（`request.json()` 那一套）：
- *    空体报 `JSON 格式非法`，字面量 `null` / 非对象报 `请求必须是 JSON 对象`。
+ *    空体 / 非对象报 `请求必须是 JSON 对象`，损坏的 JSON 报 `JSON 格式非法`。
  *
  * 落库行为由宿主的 `tests/contracts/preferences.test.ts` 用真 sql.js 证明；
  * 这一份只测协议，所以 Service 是记录实现。
@@ -84,12 +85,14 @@ describe('偏好路由', () => {
         path: '/system/user/preferences/get',
         summary: '读取当前用户的偏好设置',
         tags: ['设置中心'],
+        anonymous: true,
       },
       {
         method: 'PUT',
         path: '/system/user/preferences/update',
         summary: '保存当前用户的偏好设置',
         tags: ['设置中心'],
+        anonymous: true,
       },
     ])
   })
@@ -104,21 +107,48 @@ describe('偏好路由', () => {
   })
 
   /**
-   * 鉴权在**适配器**里做（`HttpPluginRequest.context` 的注释说明了为什么不放进 Elysia：
-   * `beforeHandle` 排在请求体解析之后）。所以这里模拟的是「适配器已经拒绝」——
-   * 用匿名上下文直调处理器，得到的是 `requirePrincipal` 的 401，
-   * 而不是把空体的 `JSON 格式非法` 先报出去。
-   *
-   * 这条顺序不是风格问题：反过来的话，未登录者能用错误文案的差异探出
-   * 「这个端点读不读请求体」，也就探出了它的存在与形状。
+   * 未登录用户没有个人身份，但「默认用户大家都是一样的」：两条端点因此标成
+   * 匿名可访问，请求直接进 `UserPreferenceService`，由它落到共享的 `user_id = '0'`。
    */
-  test('匿名上下文先 401，不会先报请求体错误', async () => {
+  test('匿名上下文也能读写偏好（落到共享默认用户）', async () => {
     const { stub, calls } = service()
-    const error = await rejectionOf(call(userPreferenceHttpPlugin(stub), '/system/user/preferences/update', {
+    const app = userPreferenceHttpPlugin(stub)
+
+    expect(await call(app, '/system/user/preferences/get', {
+      query: 'application=catalog-app-admin',
+      context: ANONYMOUS,
+    })).toBeNull()
+    expect(calls.load).toHaveLength(1)
+    expect(calls.load[0]?.[0]).toBe(ANONYMOUS)
+    expect(calls.load[0]?.[1]).toBe('catalog-app-admin')
+
+    const value = { themeColor: '#123456' }
+    expect(await call(app, '/system/user/preferences/update', {
       method: 'PUT',
       context: ANONYMOUS,
-    }))
-    expect(error.kind).toBe('authentication')
+      raw: JSON.stringify({ application: 'catalog-app-admin', value }),
+    })).toBe(true)
+    expect(calls.save).toHaveLength(1)
+    expect(calls.save[0]?.[0]).toBe(ANONYMOUS)
+    expect(calls.save[0]?.[1]).toBe('catalog-app-admin')
+    expect(calls.save[0]?.[2]).toEqual(value)
+  })
+
+  test('匿名上下文的坏请求体仍按协议判据拒绝，不触达服务', async () => {
+    const { stub, calls } = service()
+    const app = userPreferenceHttpPlugin(stub)
+    for (const [raw, message] of [
+      [undefined, '请求必须是 JSON 对象'],
+      ['null', '请求必须是 JSON 对象'],
+      ['{"application":', 'JSON 格式非法'],
+    ] as const) {
+      const error = await rejectionOf(call(app, '/system/user/preferences/update', {
+        method: 'PUT',
+        context: ANONYMOUS,
+        raw,
+      }))
+      expect({ raw, message: error.message }).toEqual({ raw, message })
+    }
     expect(calls.save).toEqual([])
   })
 
