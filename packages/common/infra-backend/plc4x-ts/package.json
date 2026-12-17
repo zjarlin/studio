@@ -1,7 +1,6 @@
 {
   "name": "@zjarlin/plc4x-ts",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "统一的 PLC 抽象：连接、点表、结构化地址、质量与时间戳。协议实现与业务解耦；只有 shared + backend 两半，没有前端半边。",
   "license": "Apache-2.0",
@@ -34,9 +33,7 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:tooling",
+    "@zjarlin/iot-driver-ui": "workspace:*",
     "typescript": "catalog:tooling"
-  },
-  "peerDependencies": {
-    "@zjarlin/iot-driver-ui": "workspace:*"
   }
 }
