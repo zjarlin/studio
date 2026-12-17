@@ -420,3 +420,8 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 `CustomConfig<T>` 注册；两者分离，页签只负责 UI，配置只负责默认值、归一化和用户偏好持久化。
 在插件的 `apply(ctx)` 中调用 `ctx.di.contribute(SettingsTabContribution, contribution)`，卸载插件时页签自动回收；
 `SettingsDrawer.vue` 用 `useAll(SettingsTabContribution)` 读，只对 `public` / `visible` 做过滤，不排序（已排好）。
+
+
+## 双栏侧栏形态
+
+双栏侧栏的左栏是根级导轨：标签竖排，图标按位置轮换色相；右列仍渲染当前一级的子菜单。
