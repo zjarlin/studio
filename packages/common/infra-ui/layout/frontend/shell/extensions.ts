@@ -14,15 +14,12 @@
  * `page-runtime.ts` 走的是 `ctx.di.getAll(Page)` —— 同一个容器两套读写方式，
  * 装卸语义还得各自维护。现在只有容器一张表，装卸由 Fiber 负责。
  *
- * 槽位之间**不共享 token**：`MOBILE_HEADER` / `NAV` / `FOOTER` 形状相同，但语义是三个
- * 独立的扩展点，共用一个 token 会让「这个导航条」和「那个底栏」互相串。
  */
 import type { Plugin } from '@deepseek-ai/cordis'
 import { Contribution } from '@zjarlin/cordis-ext/frontend'
 import { HeaderContribution } from '@zjarlin/ui-ports/host/header'
 import type { NavigationItem, NavigationMove } from '@zjarlin/navigation/menu'
 import type { Component } from 'vue'
-import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
 export { MENU_ITEMS, OPEN_SETTINGS } from '../../shared/index.ts'
 
@@ -66,28 +63,6 @@ export abstract class LayoutHeaderAgentContribution extends Contribution {
   /** 顶栏形态的图标组件，由实现方注入（本包不依赖任何图标库）。 */
   abstract readonly icon: Component
 }
-
-/**
- * 移动业务壳的扩展点基类（顶栏 / 导航区 / 底栏）。
- *
- * 三个子类各自是一个 token，而不是一个 token + 字段区分：注册时的类型就决定了
- * 它落在哪个区域，不存在「注册到导航区却渲染在底栏」的错位。
- */
-export abstract class MobileLayoutContribution extends HeaderContribution {
-  readonly visible?: (route: RouteLocationNormalizedLoaded) => boolean
-}
-
-/**
- * 移动壳的导航区（可选）。默认空着 —— 现场页多数只有一个任务；要挂导航条就在这里注册。
- *
- * 注册的组件若需要菜单数据，`useService(MENU_ITEMS, { optional: true })`（后台侧栏读的同一份），
- * 所以显隐只有一个判据：后端行的 `visible`（源码 `v-meta.hidden`）。移动端想少一个入口，
- * 是「不注册这个导航条」或「注册时不渲染那个条目」，而不是给菜单行加一个只有一端认识的
- * 字段 —— 那会让同一行在两端有两种含义。
- */
-export abstract class MobileHeaderContribution extends MobileLayoutContribution {}
-export abstract class MobileNavContribution extends MobileLayoutContribution {}
-export abstract class MobileFooterContribution extends MobileLayoutContribution {}
 
 declare module 'vue' {
   interface ComponentCustomOptions {

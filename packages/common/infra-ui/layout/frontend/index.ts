@@ -40,10 +40,6 @@ export {
   LayoutHeaderAgentContribution,
   LayoutHeaderContribution,
   LayoutOverlayContribution,
-  MobileLayoutContribution,
-  MobileHeaderContribution,
-  MobileNavContribution,
-  MobileFooterContribution,
   SettingsTabContribution,
   SidebarMenuAdminContribution,
   SidebarMenuSortContribution

@@ -54,6 +54,7 @@ test('registerPage 原样透传菜单层级与权限声明', () => {
     id: 'notice',
     title: '公告管理',
     icon: 'bell',
+    layout: 'mobile',
     menu: { parentName: ['系统管理', '消息中心'], path: '/system/message/notice', order: 5, hidden: true, permission: 'system:notice:view' },
     actions: [{ id: 'add', name: '新增', permission: 'system:notice:add' }],
     mount: () => {},
@@ -64,6 +65,7 @@ test('registerPage 原样透传菜单层级与权限声明', () => {
   expect(registered).toBe(page)
   expect(registered.menu).toBe(page.menu)
   expect(registered.actions).toBe(page.actions)
+  expect(registered.layout).toBe('mobile')
 })
 
 test('registerPageAgent 注册页面助手能力并由效果释放', () => {

@@ -362,7 +362,6 @@ Cordis 业务插件使用同一条直接依赖边界：功能包导出 `./cordis
 | `path` | string | 页面 / 目录 | 逃生口：自己的绝对 URL。不写 = 目录取文件夹名、页面取文件位置（推荐，也是唯一需要写的两个字段之外的选项） |
 | `layout` ⚙️ | `'admin'` \| `'mobile'` \| `'fullscreen'` | 页面 | 这一页渲染在哪个壳里。缺省 `admin`（后台外框）；`mobile` = 移动业务壳（现场页）；`fullscreen` = 不挂任何壳（大屏驾驶舱）。**正式位置是 `defineOptions({ layout })`**，见「页面形状」 |
 | `mobileScreen` ⚙️ | boolean | 页面 | `layout: 'mobile'` 的旧写法，等价；新页面写 `layout` |
-| `mobileFooter` ⚙️ | boolean | 页面 | 移动页是否显示底栏（默认 Tabbar 或注册型底栏）。只对 `layout: 'mobile'` 的页面有意义；未声明或 `false` 都隐藏。**正式位置是 `defineOptions({ mobileFooter })`** |
 | `hidden` | boolean | 页面 / 目录 | `true` = 不进侧栏菜单（路由仍然挂载、仍可授权）。**这是进不进侧栏的唯一开关** |
 | `permission` | string | 全部 | 进入该节点的权限码；按钮还可用 `v-if="$hasPermi([...])"` / `<Auth permi>` 提供 |
 | `keepAlive` ⚙️ | boolean | 页面 | `false` = 不参与 KeepAlive 缓存。**正式位置是 `defineOptions({ keepAlive })`**；与另外三个形状字段不同，这一项**同时也落库**（`system_menu.keep_alive`，后台「系统管理 → 菜单」的「缓存状态」）。两边取向是 `false` 优先：后台能加「不缓存」，但推不翻源码声明的 `false` |
@@ -385,7 +384,7 @@ Cordis 业务插件使用同一条直接依赖边界：功能包导出 `./cordis
 
 ```vue
 <script setup lang="ts">
-defineOptions({ name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAlive: false })
+defineOptions({ name: 'MobileHome', layout: 'mobile', keepAlive: false })
 </script>
 
 <template>
@@ -394,7 +393,7 @@ defineOptions({ name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAl
 </template>
 ```
 
-`keepAlive` 是这一组里唯一的例外：其他三个（`layout` / `mobileScreen` / `mobileFooter`）纯由源码决定，
+`keepAlive` 是这一组里唯一的例外：其他两个（`layout` / `mobileScreen`）纯由源码决定，
 落库只会多一份可能不一致的副本；而「这页要不要缓存」是运行期代价（内存、轮询、画布句柄、草稿存活），
 管理员需要按现场的机器情况单独调。所以它两边都有来源：源码是**首扫默认值**（落库那一列），
 后台「缓存状态」可以在库上改。
@@ -421,7 +420,7 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 所以拼错的键（`mobilScreen`）会在合并前被拦住，而不是安静地「没生效」。
 
 同一条还会读表上的 `componentOwned` 标记：带这个标记的字段（`layout` / `mobileScreen` /
-`mobileFooter` / `keepAlive`）一旦出现在页面锚点里就报错，文案指路 `defineOptions({ … })`。
+`keepAlive`）一旦出现在页面锚点里就报错，文案指路 `defineOptions({ … })`。
 这是有意为之的「硬切断」——采集期为了不打断存量页面仍然读 `v-meta`，如果门禁也放行，
 那句「兼容」就会变成永久事实源，`defineOptions` 里那份永远不会有人写。
 
@@ -430,9 +429,9 @@ registerMetaField('scene', { type: 'string', summary: '现场作业的场景编�
 这一页外面套什么，写在**同文件的 `defineOptions`** 里（`v-meta` 里写仍兼容，但门禁会报）：
 
 ```vue
-<!-- 现场作业页（手机竖屏）：整页渲染在 MobileLayout 里，顶栏与底部操作区由插槽插件提供 -->
+<!-- 现场作业页：整页渲染在 MobileLayout 里，移动 UI 由页面自行组合 -->
 <script setup lang="ts">
-defineOptions({ layout: 'mobile', mobileFooter: true })
+defineOptions({ layout: 'mobile' })
 </script>
 <template>
   <FieldTask v-meta="{ parentName: '现场作业', name: '现场任务' }" />
@@ -452,7 +451,7 @@ defineOptions({ layout: 'fullscreen' })
 | 值 | 外面套什么 | 用于 |
 | --- | --- | --- |
 | `admin`（缺省） | 后台外框：侧栏 + 顶栏 + 页签 | 绝大多数菜单页 |
-| `mobile` | 移动业务壳 `MobileLayout`：正文 + 可选顶栏 / 导航区 / 底栏 | 现场作业页 |
+| `mobile` | 移动业务壳 `MobileLayout`：只渲染默认插槽 | 现场作业页 |
 | `fullscreen` | **什么都不套**，整页自己占满视口 | 大屏驾驶舱、投屏看板 |
 
 三个轴是**正交**的，不要混着理解：
@@ -467,9 +466,8 @@ defineOptions({ layout: 'fullscreen' })
 
 注意 `layout` **不是**「菜单显隐」。它只决定这一页用哪个壳，不影响菜单树：
 菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
-移动壳默认不挂菜单，需要导航条时读 `MENU_ITEMS`（与后台侧栏同一份），所以不存在
-「PC 显示、手机隐藏」的第二套开关。详见 `@zjarlin/layout` 的 README「移动端没有第二套菜单」。
-移动页底栏默认关闭。需要显示默认 Tabbar 或注册型底栏时，在同一页面锚点声明 `mobileFooter: true`；未声明与 `false` 都隐藏，只影响该页。
+`MobileLayout` 不提供导航、顶栏、底栏、Tabbar 或路由视图，移动页面在默认插槽中自行组合这些 UI。
+菜单显隐仍只有一个判据：`hidden`（落库 `visible`），不按设备或布局过滤。
 
 `mobileScreen: true` 是 `layout: 'mobile'` 的**旧写法**，采集时归一到 `layout`，两者等价。
 新页面一律写 `layout`。
@@ -478,9 +476,9 @@ defineOptions({ layout: 'fullscreen' })
 
 | 段 | 位置 | 做什么 |
 | --- | --- | --- |
-| 声明 | 页面 `.vue` 的 `defineOptions`（`v-meta` 为兼容别名） | 采集进 `MenuDeclaration.layout` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
-| 路由 | 宿主的 `describePage()` → `@zjarlin/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` / `meta.mobileFooter` |
-| 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳；`mobileFooter` 只由 `MobileLayout` 读 |
+| 声明 | 页面 `.vue` 的 `defineOptions`（`v-meta` 为兼容别名） | 采集进 `MenuDeclaration.layout`（构建产物 `virtual:page-catalog`） |
+| 路由 | 宿主的 `describePage()` → `@zjarlin/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` |
+| 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳 |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、
 排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。
@@ -697,7 +695,7 @@ import MenuManagement from './MenuManagement.vue'
 - **URL 由文件位置决定**：页面段取自己的文件/文件夹（`Inspection/line/index.vue` → `/inspection/line`），
   目录段取这一组页面共用的文件夹（`Inspection/` → `/inspection`）。所以页面只用写 `name` + `parentName`。
 - `hidden` / `permission` 写在**这一页自己的 `v-meta`** 里；
-  页面形状（`layout` / `mobileFooter` / `keepAlive`）写在**同文件的 `defineOptions`** 里。
+  页面形状（`layout` / `keepAlive`）写在**同文件的 `defineOptions`** 里。
   `path` / `parent` 是逃生口（历史地址、文件夹表达不出想要的 URL 时）才写。字段清单见前面的「字段注册表」。
 - `v-meta:id` 只在**后端已存了这条行**、需要钉住时保留；新页面不用写。
 

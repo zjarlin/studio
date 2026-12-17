@@ -6,6 +6,7 @@ export type Entry = {
   id: string
   title: string
   icon?: string
+  layout?: 'admin' | 'mobile' | 'fullscreen'
   slot?: string
   menu?: PageMenu
   actions?: readonly PageAction[]

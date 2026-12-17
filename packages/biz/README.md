@@ -46,7 +46,7 @@
 后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，
 不会改任何一个既存 URL。门禁 `node studio/scripts/feature-package-check/cli.mjs` 会拦住
 「拆了一半」的中间态（包清单契约、依赖声明、跨切片直连、悬空引用、宿主菜单可达、页面锚点与目录登记，
-以及把 `layout` / `mobileFooter` / `keepAlive` 这类**页面形状字段**写回 `v-meta` 而不是 `defineOptions`），
+以及把 `layout` / `keepAlive` 这类**页面形状字段**写回 `v-meta` 而不是 `defineOptions`），
 第十条再管组态能力包的包级边界（清单契约、跨包相对路径、深层 `src`、包级成环、模板/样式引用可解析），
 第十一条管宿主验收脚本：会在裸 `node` 下加载 studio 源码（闭包里命中 `@canvas-kernel/*` / `@scada-*` 别名）的
 script 必须带 `--import ./scripts/scada/register-dependencies.mjs`，否则 CI 一进 studio 模块就
@@ -155,7 +155,7 @@ defineOptions({ name: 'WaterPlantIndex' })
 | `parentName` | 父目录**中文名**，不能含 `/`；只写它就会自动建虚拟目录 |
 | `parent` | 逃生口，正常不用写。目录 URL 取页面所在的**文件夹名**（`mobile/` → `/mobile`）；只有想保住历史地址或跨文件夹时才写 |
 | `path` / `hidden` / `button` / `permission` | 页面在菜单树里的位置与身份，写在这一页的锚点上。~~`alwaysShow`~~ 已删除（`system_menu.always_show`，迁移 `20261217.100000`：无读侧消费者的死字段） |
-| `layout`（旧名 `mobileScreen`）/ `mobileFooter` / `keepAlive` | **页面形状**：写在同一文件的 `defineOptions({ … })` 里，**不要写进 `v-meta`**（采集期为兼容存量仍读，但 `feature-package-check` 第九条会报错）。`layout: 'mobile'` = 渲染在移动业务壳（现场页），不挂后台侧栏与页签；**它只选壳，不管菜单显隐** —— 菜单显隐任何一端都只认 `hidden` |
+| `layout`（旧名 `mobileScreen`）/ `keepAlive` | **页面形状**：写在同一文件的 `defineOptions({ … })` 里，**不要写进 `v-meta`**（采集期为兼容存量仍读，但 `feature-package-check` 第九条会报错）。`layout: 'mobile'` = 渲染在移动业务壳（现场页），不挂后台侧栏与页签；**它只选壳，不管菜单显隐** —— 菜单显隐任何一端都只认 `hidden` |
 | `componentName` | **不用写**：路由记录名取同文件 `defineOptions({ name })`（宿主据此注册具名路由），读不到静态字符串时按组件路径推导。写进 `v-meta` 会告警，且与 `defineOptions` 不一致时构建失败 |
 | `component` | **不要写**，由文件位置推导（页面目录 `frontend/views/` 之后去扩展名），必须落在该包的 `frontend/views/` 内（写了 `pages.ts` 时必须被它的 glob 命中） |
 | `icon` / `order` | **不要写**，以后端菜单配置为准（管理员界面的图标选择器与侧栏拖拽排序）；写了会告警，值只作为首次采集的默认值 |
@@ -360,7 +360,7 @@ Error: 页面路径重复：「告警详情」与「记录详情」都指向 /io
 ```bash
 # 仓库根
 node studio/scripts/feature-package-check/cli.mjs     # 九条：包清单/半成品/依赖/平行目录/跨切片/悬空引用/宿主菜单可达/依赖可解析/页面锚点与目录登记
-#   （末一条同时拦「页面形状字段写在 v-meta 里」：layout / mobileScreen / mobileFooter / keepAlive 必须进 defineOptions）
+#   （末一条同时拦「页面形状字段写在 v-meta 里」：layout / mobileScreen / keepAlive 必须进 defineOptions）
 bash studio/scripts/verify-submodule-pin.sh
 
 # 菜单采集（不需要构建，确认新页面进了 catalog）
