@@ -21,7 +21,7 @@ type SessionLike = {
 /**
  * 把壳自己的 `std:auth` 会话接到共享 UI 包消费的 `host:auth` / `host:account` 端口上。
  *
- * 共享 `@zjarlin/layout` 里的 `UserMenu` 只认这两个端口：
+ * 底座顶栏的 `UserMenu` 只认这两个端口：
  * - 未登录（壳的匿名超管）时展示默认头像，点它去 /login；
  * - 已登录时下拉提供「个人中心」与「退出系统」。
  *

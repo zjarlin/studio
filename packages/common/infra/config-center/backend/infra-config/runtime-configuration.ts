@@ -1,5 +1,6 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB } from '@zjarlin/tgm-ext/backend'
+import { LRUCache } from 'lru-cache'
 import type { ConfigCenterDb } from './service.ts'
 
 /**
@@ -14,6 +15,7 @@ const CONFIG_MODEL = 'SystemConfig'
 
 /** UI 运行期配置在 `infra_config.category` 里的取值。 */
 const UI_CATEGORY = 'ui'
+const CONFIG_CACHE_TTL_MS = 5_000
 
 /**
  * 读回的行形状：键名**就是模型属性名**。
@@ -47,9 +49,18 @@ interface RuntimeConfigurationRow {
  */
 @Single()
 export class RuntimeConfigurationService {
+  private readonly cache = new LRUCache<string, Readonly<Record<string, unknown>>>({
+    max: 1,
+    ttl: CONFIG_CACHE_TTL_MS,
+  })
+
   constructor(@inject(GRM_DB) private readonly db: ConfigCenterDb) {}
 
   async read(): Promise<Readonly<Record<string, unknown>>> {
+    const cached = this.cache.get(UI_CATEGORY)
+    if (cached !== undefined) {
+      return cached
+    }
     const rows: readonly RuntimeConfigurationRow[] = await this.db
       .queries<RuntimeConfigurationRow>(CONFIG_MODEL, ['key', 'value'])
       .list({
@@ -61,11 +72,13 @@ export class RuntimeConfigurationService {
         orders: [{ property: 'id', direction: 'asc' }],
       })
 
-    return Object.fromEntries(
+    const configuration = Object.freeze(Object.fromEntries(
       rows
         .filter((row) => row.key.trim().length > 0)
         .map((row) => [row.key, decodeRuntimeConfigurationValue(row.value)]),
-    )
+    ))
+    this.cache.set(UI_CATEGORY, configuration)
+    return configuration
   }
 }
 

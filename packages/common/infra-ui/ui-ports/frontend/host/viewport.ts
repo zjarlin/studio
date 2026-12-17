@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { onBeforeUnmount, ref, type Ref } from 'vue'
 import { onResolverChange, getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_VIEWPORT, MOBILE_QUERY, type HostViewportPort } from '../../shared/viewport.ts'
 
@@ -30,7 +30,7 @@ export interface ViewportMobile {
  *
  * | 消费方 | 谁回收 |
  * | --- | --- |
- * | `@zjarlin/layout` 的 `useIsMobile()`（壳、登录页、入口门） | `onBeforeUnmount` |
+ * | 本文件的 `useIsMobile()`（壳、登录页、入口门） | `onBeforeUnmount` |
  * | `HOST_VIEWPORT` 的绑定插件（`./viewport-plugin.ts`） | Cordis Fiber 的 `effect` |
  * | 独立预览 / 截图夹具（自己 `bindInstance`） | 进程结束 |
  *
@@ -53,6 +53,13 @@ export function createViewportMobile(): ViewportMobile {
     mobile,
     dispose: () => query?.removeEventListener('change', update)
   }
+}
+
+/** 当前视口是否窄屏（`<= MOBILE_QUERY`），随组件生命周期回收监听器。 */
+export function useIsMobile(): Ref<boolean> {
+  const { mobile, dispose } = createViewportMobile()
+  onBeforeUnmount(dispose)
+  return mobile
 }
 
 /**

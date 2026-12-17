@@ -69,7 +69,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <nav ref="nav" class="icon-rail" :class="{ 'is-disabled': disabled }" :aria-label="label">
+  <nav ref="nav" class="icon-rail" :class="{ 'is-disabled': disabled, 'is-icon-only': !showLabel }" :aria-label="label">
     <button
       v-for="(item, index) in entries"
       :key="item.id"
@@ -77,7 +77,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
       class="icon-rail__entry"
       :class="{ 'is-active': isActive(item) }"
       :aria-current="isActive(item) ? 'page' : undefined"
-      :aria-label="showLabel ? undefined : item.label"
+      :aria-label="item.label"
       :title="item.label"
       :disabled="item.disabled || disabled"
       :tabindex="tabindex(item, index)"
@@ -85,10 +85,12 @@ function onKeydown(event: KeyboardEvent, index: number) {
       @click="select(item, index)"
       @keydown="onKeydown($event, index)"
     >
+      <span v-if="showLabel" class="icon-rail__label" :data-label="item.label">
+        <span class="icon-rail__label-text">{{ item.label }}</span>
+      </span>
       <span class="icon-rail__icon">
         <slot name="icon" :item="item" :active="isActive(item)">{{ item.label.slice(0, 1) }}</slot>
       </span>
-      <span v-if="showLabel" class="icon-rail__label">{{ item.label }}</span>
     </button>
   </nav>
 </template>
@@ -98,10 +100,11 @@ function onKeydown(event: KeyboardEvent, index: number) {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 2px;
+  --icon-rail-label-size: 11px;
+  gap: 1px;
   flex: 0 0 auto;
-  width: var(--icon-rail-width, 68px);
-  padding: 6px;
+  width: var(--icon-rail-width, 20px);
+  padding: 2px;
   overflow-y: auto;
   border-right: 1px solid var(--el-border-color-lighter);
   background: var(--el-fill-color-light);
@@ -110,10 +113,11 @@ function onKeydown(event: KeyboardEvent, index: number) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 2px;
+  min-width: 0;
+  gap: 1px;
+  padding: 3px 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 5px;
   background: transparent;
   color: var(--el-text-color-regular);
   font: inherit;
@@ -140,6 +144,19 @@ function onKeydown(event: KeyboardEvent, index: number) {
   height: 22px;
   align-items: center;
   justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.icon-rail:not(.is-icon-only) .icon-rail__icon {
+  width: var(--icon-rail-label-size);
+  height: var(--icon-rail-label-size);
+  font-size: var(--icon-rail-label-size);
+}
+
+.icon-rail.is-icon-only {
+  width: var(--icon-rail-width, 34px);
+  padding: 4px;
 }
 .icon-rail__entry:nth-child(5n + 1) .icon-rail__icon {
   color: #2563eb;
@@ -162,13 +179,30 @@ function onKeydown(event: KeyboardEvent, index: number) {
 }
 
 .icon-rail__label {
-  /* 工作台根级导轨沿用后台双栏左栏的形态：文字竖排、按字直立。 */
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  max-height: 100%;
-  overflow: hidden;
-  letter-spacing: 1px;
-  font-size: 11px;
+  /* 隐藏的竖排副本只负责撑出旋转后的高度，避免 transform 不参与布局造成重叠。 */
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  width: 1em;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--icon-rail-label-size);
   line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.icon-rail__label::before {
+  content: attr(data-label);
+  visibility: hidden;
+  writing-mode: vertical-rl;
+}
+
+.icon-rail__label-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  transform-origin: center;
 }
 </style>

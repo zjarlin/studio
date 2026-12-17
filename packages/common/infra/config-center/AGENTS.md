@@ -25,7 +25,7 @@
 判据是「浏览器发出任何请求之前是否必须已知，或者是否决定产物结构」。
 新增字段时先问这句；答「否」就必须走后端，否则等于把运营改动变回发版改动。
 
-## 管理页与数据库连接页都归本包，页签接入归 `@zjarlin/layout`
+## 管理页与数据库连接页都归本包，页签契约归 `@zjarlin/layout`
 
 设置中心的两个实例级页签正文都在本包：
 
@@ -37,15 +37,11 @@
   HTTP 实现 `HttpDatabaseConnectionServiceImpl` 在 `shared/database-connection/api.ts`；
   `exports['./ConnectionSettings.vue']` 只给页签的异步 import 用。
 
-**页签注册不在这里，也不在任何一个能力包**：token `SettingsTabContribution` 与消费方
-`SettingsDrawer.vue` 都在 `@zjarlin/layout`，而 layout 依赖本包读 `appConfig` / `settings`。
-按「token、实现、消费方同包」的判据，注册动作归 `layout` 的 `SettingsTabsCompiletimePlugin`
-（`frontend/shell/settings-tabs.ts`），两个页签绑在同一个插件里注册 —— 历史上真实发生过
-「只留一个页签，另一个页面从此没有入口」。后续加页签时先看正文该归哪个能力包，再把
-`defineAsyncComponent` 的入口加到那个插件里。
+**页签接入不在这里**：贡献 token `SettingsTabContribution` 只留在 `@zjarlin/layout` 契约包；
+运行底座 `std-studio` 的设置抽屉管理自己的页签，旧宿主由各自的设置抽屉消费该 token。
+后续加页签时先看正文该归哪个能力包，再在对应壳/抽屉里挂 `defineAsyncComponent` 入口。
 
-**不要**在本包 import `@zjarlin/layout`：layout 已经依赖 config-center（设置抽屉读
-`appConfig` / `settings`），反向引用会成包级环，两个包都不能独立安装。
+**不要**在本包 import `@zjarlin/layout`：反向引用会让契约包与配置中心形成包级环。
 
 ## 分组是键名前缀，不是 `category`
 

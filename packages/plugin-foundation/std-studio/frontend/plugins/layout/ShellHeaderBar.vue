@@ -3,12 +3,7 @@ import { computed, type Component } from 'vue'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { NavigationMenu, type NavigationItem } from '@zjarlin/navigation/menu'
 import type { MenuMode } from './menuMode.ts'
-
-interface HeaderHome {
-  path: string
-  title: string
-  icon?: string
-}
+import type { HeaderHome } from './types.ts'
 
 /**
  * 顶栏骨架：菜单形态、折叠按钮、面包屑和右侧动作槽。

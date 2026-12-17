@@ -9,7 +9,7 @@ import LoginPresentation from './LoginPresentation.vue'
 // 展示层（布局/品牌/背景/欢迎区）归本包，真实账号表单与验证码交互归 `@zjarlin/login-ui` 与 `@zjarlin/system-auth`。
 const settingsVisible = ref(false)
 const settingsOpened = ref(false)
-const loadSettingsDrawer = () => import('@zjarlin/layout/SettingsDrawer.vue')
+const loadSettingsDrawer = () => import('./settings-drawer/SettingsDrawer.vue')
 const SettingsDrawer = defineAsyncComponent(loadSettingsDrawer)
 
 function warmSettingsDrawer() {

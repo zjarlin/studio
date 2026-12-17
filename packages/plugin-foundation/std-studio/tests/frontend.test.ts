@@ -5,7 +5,7 @@ import { buildShellMenu, flattenShellMenu, shellMenuPages, shellNavigationItems 
 import { normalizeSettings, type Settings } from '../frontend/plugins/settings/model'
 import { applyTheme } from '../frontend/plugins/settings/brand'
 import { canUseDevTools } from '../frontend/devtools-access'
-import { applyTabCommand, closeTab, upsertTab } from '@zjarlin/layout/page-tabs'
+import { applyTabCommand, closeTab, upsertTab } from '../frontend/plugins/layout/pageTabs.mjs'
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_PERMISSION } from '@zjarlin/ui-ports/shared/permission'
 import { ref } from 'vue'
@@ -89,10 +89,10 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
 test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问路径', () => {
   const registry = createRegistry()
   registry.register('page', {
-    id: '',
+    id: 'market',
     title: '插件市场',
     icon: 'market',
-    menu: { hidden: true },
+    menu: { path: '/market', hidden: true },
     mount() {},
   })
   registry.register('slot', {
@@ -104,7 +104,7 @@ test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问�
   })
   expect(buildShellMenu(Array.from(registry.pages.values()))).toEqual([])
   expect(shellMenuPages(Array.from(registry.pages.values()))).toEqual([])
-  expect(resolvePagePath(registry.pages.get('')!)).toBe('/')
+  expect(resolvePagePath(registry.pages.get('market')!)).toBe('/market')
   expect(registry.slots.has('header:marketplace')).toBe(true)
 })
 

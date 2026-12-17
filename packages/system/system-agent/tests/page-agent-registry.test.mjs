@@ -5,7 +5,7 @@
 // **顶层页面注册的工具在面板里看不见**，而类型检查、构建、门禁全绿 —— 所以这里钉住形状。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -122,16 +122,12 @@ test('包不再依赖已退役的 @zjarlin/page-agent', () => {
   }
 })
 
-test('壳不反向依赖本包：common 里不许出现 system-agent 的 import', () => {
-  // 这是「为什么要有 LayoutHeaderAgentContribution」的全部理由。
-  // 只看 import / from，不看注释：壳里可以（也应该）用注释说明「这个槽由 system-agent 填」。
-  const shellHeader = read('../../common/infra-ui/layout/frontend/shell/ShellHeader.vue')
-  const imports = [...shellHeader.matchAll(/(?:^|\n)\s*import[\s\S]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1])
-  const offenders = imports.filter((spec) => /system-agent|(^|\/)page-agent|ChatDotRound/.test(spec))
-  assert.deepEqual(offenders, [], '壳 import 了 AI 能力：common → system 反向依赖又回来了')
-  assert.ok(
-    imports.some((spec) => spec.includes('element-plus/icons-vue')),
-    '壳仍然引图标库（它自己的主题/全屏/设置要用），只是不该为助手引 ChatDotRound'
+test('布局契约包不反向依赖本包：壳实现已收口到 std-studio 底座', () => {
+  // 布局包只保留扩展点 token；管理壳实现在 std-studio 底座，允许直接消费平台 AI 组件。
+  assert.equal(
+    existsSync(join(pkgRoot, '../../common/infra-ui/layout/frontend/shell/ShellHeader.vue')),
+    false,
+    '壳实现不该再留一份在 common/infra-ui/layout'
   )
   const layoutPkg = JSON.parse(read('../../common/infra-ui/layout/package.json'))
   const peers = { ...layoutPkg.dependencies, ...layoutPkg.peerDependencies }

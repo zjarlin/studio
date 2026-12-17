@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const source = (relative) =>
@@ -23,17 +23,17 @@ test('市场 ./di 在 installBuiltIns 前登记入口插件', () => {
   assert.ok(installAt > registerAt, '入口插件必须在 installBuiltIns 之前登记')
 })
 
-test('布局包不再承接插件市场入口，顶栏消费中性 HeaderContribution', () => {
-  const layoutDi = readFileSync(
-    new URL('../../layout/frontend/di.ts', import.meta.url),
-    'utf8'
-  )
-  assert.doesNotMatch(layoutDi, /PluginMarketHeaderCompiletimePlugin/)
-  assert.doesNotMatch(layoutDi, /PluginMarketLauncher/)
-  const adminLayout = readFileSync(
-    new URL('../../layout/frontend/shell/AdminLayout.vue', import.meta.url),
-    'utf8'
-  )
-  assert.match(adminLayout, /HeaderContribution/)
-  assert.match(adminLayout, /@zjarlin\/ui-ports\/host/)
+test('布局契约包不再承接壳实现，插件市场入口由 std-studio 底座消费', () => {
+  const layoutRoot = new URL('../../layout/', import.meta.url)
+  assert.equal(existsSync(new URL('frontend/di.ts', layoutRoot)), false)
+  assert.equal(existsSync(new URL('frontend/shell/ShellHeader.vue', layoutRoot)), false)
+
+  const stdPlugins = new URL('../../../../plugin-foundation/std-studio/frontend/plugins/', import.meta.url)
+  const shellHeader = readFileSync(new URL('layout/ShellHeader.vue', stdPlugins), 'utf8')
+  assert.match(shellHeader, /Contribution/)
+  assert.match(shellHeader, /slot === 'header'/)
+
+  const marketplace = readFileSync(new URL('marketplace/index.ts', stdPlugins), 'utf8')
+  assert.match(marketplace, /slot:\s*'header'/)
+  assert.match(marketplace, /MarketLauncher/)
 })

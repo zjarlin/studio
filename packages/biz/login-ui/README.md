@@ -22,6 +22,8 @@
 
 插件在 `apply(ctx)` 里通过 `ctx.di.contribute(SettingsTabContribution, tab)` 贡献公开页签（`public: true`），自己组合编辑器与预览。设置抽屉用 `useAll(SettingsTabContribution)` 读同一张表，不依赖登录包；插件卸载后页签随之移除。
 
+本包的登录页设置抽屉在 `frontend/settings-drawer/`，只是登录页的局部展示入口；管理后台的壳与顶栏设置抽屉归运行底座 `std-studio`（`packages/plugin-foundation/std-studio/frontend/plugins/layout/` 与 `plugins/settings/`），不再在 `@zjarlin/layout` 维护第二份壳。
+
 独立使用（`app.use(LoginSettings)`、只挂一个 `.vue` 的 Preview.js 预览）时没有宿主装配，端口会退回「返回键名」。要看到中文，消费方在挂载前自己把词条交出去：
 
 ```ts

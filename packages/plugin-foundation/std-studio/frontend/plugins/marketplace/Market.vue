@@ -253,7 +253,7 @@ async function upload() {
             class="border-0 bg-transparent p-0 text-blue-500"
             @click="change('q', id); focused = ''"
           >{{ items.find((row) => row.id === id)?.name || id }}</button>
-          <RouterLink v-else :to="{ path: '/', query: { q: id } }" class="text-blue-500" @click="focused = ''">{{
+          <RouterLink v-else :to="{ path: '/market', query: { q: id } }" class="text-blue-500" @click="focused = ''">{{
             items.find((row) => row.id === id)?.name || id
           }}</RouterLink>
         </div>

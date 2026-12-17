@@ -23,35 +23,35 @@ declare module 'vue-router' {
     /**
      * 不进页签栏。**侧栏菜单不看这个字段** —— 侧栏由菜单记录（`MenuRecord.visible`）算出来，
      * 这里只管页签。配 `showTab: true` 可让 hidden 页面仍然开页签。
-     * 读：`@zjarlin/layout` 的 `usePageTabs` 里 `route.meta.hidden && !route.meta.showTab` 守卫。
+     * 读：`std-studio` 布局插件的 `usePageTabs` 里 `route.meta.hidden && !route.meta.showTab` 守卫。
      */
     hidden?: boolean
     /**
      * 侧栏/页签标题的 **i18n 键**（不是文案本身，例如 `'account.login'`）。
-     * 读：`@zjarlin/layout` 的 `useLayoutSession`、`usePageTabs`、
+     * 读：`std-studio` 布局插件的 `usePageTabs`、
      * `ui/src/host/routing/index.ts` 的 `homePage`。
      */
     titleKey?: string
     /**
      * 页签图标名（Iconify 名；缺省时 `usePageTabs` 回落成 `'page'`）。
-     * 读：`@zjarlin/layout` 的 `usePageTabs`、`ui/src/host/routing/index.ts` 的 `homePage`。
+     * 读：`std-studio` 布局插件的 `usePageTabs`、`ui/src/host/routing/index.ts` 的 `homePage`。
      */
     icon?: string
     /**
      * 页面被标了 `hidden` 时，仍允许出现在页签栏（与 `hidden` 成对使用）。
-     * 读：`@zjarlin/layout` 的 `usePageTabs` 里 `route.meta.hidden && !route.meta.showTab` 守卫。
+     * 读：`std-studio` 布局插件的 `usePageTabs` 里 `route.meta.hidden && !route.meta.showTab` 守卫。
      */
     showTab?: boolean
     /**
      * 参与 KeepAlive 缓存身份的 query 键（典型场景：详情页 `['id']`）。
      * 页面侧等价写法：`defineOptions({ cacheQueryKeys: ['id'] })`。
-     * 读：`@zjarlin/layout` 页面页签实现里的 `cacheQueryKeysOf(route.meta, component)`。
+     * 读：`std-studio` 页面页签实现里的 `cacheQueryKeysOf(route.meta, component)`。
      */
     cacheQuery?: string[]
     /**
      * 菜单 `keepAlive === false` 的落点（来源是页面的 `defineOptions({ keepAlive: false })`）。
      *
-     * **布局不读这个字段**：`@zjarlin/layout` 的 `AdminLayout` 走 `isCacheablePage()`，两条判据
+     * **布局不读这个字段**：`std-studio` 的 `AdminLayout` 走 `isCacheablePage()`，两条判据
      * 各自服务一类页面 —— 菜单装配算出的 `getNoCachePaths()` 集合（菜单页，值是后台「缓存状态」
      * 那一列）与组件 meta 的 `keepAlive`（不进菜单的独立页面），合成规则是「任一为 false 即不缓存」。
      * 这里只是把菜单字段原样带到路由对象上，改它不会关缓存。

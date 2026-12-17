@@ -692,7 +692,7 @@ test('菜单显隐：干净仓库不报，侧栏抽屉按屏宽收起不算违�
   menuScopeFile(root, 'catalog.mjs',
     'export const isMenuVisible = (row) => ![false, 0, \'false\', \'0\'].includes(row?.visible)\n')
   // 「窄屏收起侧栏」是壳的外观，不是菜单显隐；只看同一行里既有 isMobile 又有 filter 的组合。
-  write(root, 'studio/packages/common/infra-ui/layout/frontend/shell/AdminLayout.vue',
+  write(root, 'studio/packages/plugin-foundation/std-studio/frontend/plugins/layout/AdminLayout.vue',
     '<script setup>\nconst collapsed = computed(() => settings.collapsed && !isMobile.value)\n</script>\n')
   assert.deepEqual(checkSingleMenuVisibility(root).problems, [])
 })

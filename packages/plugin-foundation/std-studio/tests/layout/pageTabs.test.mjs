@@ -9,7 +9,7 @@ import {
   tabKeyOf,
   upsertTab,
   withPinnedHome
-} from '../../frontend/shell/pageTabs.mjs'
+} from '../../frontend/plugins/layout/pageTabs.mjs'
 
 const tab = (key, path = key, title = key) => ({ key, path, title, icon: 'page' })
 

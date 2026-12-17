@@ -8,8 +8,8 @@ import type { NavigationItem } from '@zjarlin/navigation/menu'
  * 只负责「怎么画 + 点了哪一个」，不决定点完发生什么 —— 叶级项跳转、目录项只切右列，
  * 这条策略在 `ShellColumnsSidebar` 里（它同时要维护右列该显示谁）。
  *
- * 左栏不是第二个菜单数据源：`items` 仍是 `MENU_ITEMS` 里那棵树的根节点，
- * 显隐早在装配导航时按后端 `visible` 过滤完了。
+ * 左栏不是第二个菜单数据源：`items` 仍是 `std:layout` 页面树装配出的根节点，
+ * 显隐早在 `menu.ts` 装配导航时按 `menu.hidden` 过滤完了。
  */
 defineProps<{
   items: NavigationItem[]

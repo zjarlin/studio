@@ -70,6 +70,17 @@ describe('RuntimeConfigurationService', () => {
     expect(await service.read()).toEqual({ title: 'second' })
   })
 
+  test('配置读取命中 TTL 缓存，重复读取不再查询数据库', async () => {
+    const calls: QueryCall[] = []
+    const service = new RuntimeConfigurationService(centerWith([
+      { key: 'title', value: '水处理' },
+    ], calls))
+
+    expect(await service.read()).toEqual({ title: '水处理' })
+    expect(await service.read()).toEqual({ title: '水处理' })
+    expect(calls).toHaveLength(1)
+  })
+
   test('查询失败原样上抛，不回落成空对象', async () => {
     const db: ConfigCenterDb = {
       queries: (() => ({ list: async () => { throw new Error('no such table') } })) as unknown as ConfigCenterDb['queries'],

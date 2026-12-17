@@ -87,7 +87,8 @@ const sourcePaths = [
   'studio/packages/common/infra/cordis-ext/backend/resolver.ts',
   'studio/packages/common/infra/cordis-ext/backend/tokens.ts',
   ...['tokens', 'base', 'element', 'page'].map((name) => `studio/packages/common/infra-ui/ui-theme/styles/${name}.css`),
-  'studio/packages/common/infra-ui/layout/frontend/styles/shell.css'
+  'studio/packages/plugin-foundation/std-studio/frontend/plugins/layout/styles/components.css',
+  'studio/packages/plugin-foundation/std-studio/frontend/shell.css'
 ]
 const permissionPolicy = 'studio/packages/system/system-permission/shared/index.ts'
 const permissionRules = 'studio/packages/common/components/ui-foundation/frontend/value/permission.ts'

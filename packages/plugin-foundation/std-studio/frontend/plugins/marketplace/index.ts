@@ -73,10 +73,10 @@ export default {
         return
       }
       onCleanup(registry.register('page', {
-        id: '',
+        id: 'market',
         title: '插件市场',
         icon: 'market',
-        menu: { hidden: true },
+        menu: { path: '/market', hidden: true },
         component: Market,
       }))
       onCleanup(registry.register('slot', {

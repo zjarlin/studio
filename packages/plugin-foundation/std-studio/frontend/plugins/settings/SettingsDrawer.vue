@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, ref } from 'vue'
 import { Setting } from '@element-plus/icons-vue'
-import LayoutSettingsFields from '@zjarlin/layout/LayoutSettingsFields.vue'
+import LayoutSettingsFields from '../layout/LayoutSettingsFields.vue'
 import { contextKey, service } from '../../kernel/registry'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
 import type { Settings } from './model'
@@ -86,7 +86,7 @@ const reset = () => {
     <template v-if="devtools">
       <DevToolsSection :installed="devtools.installed()" />
     </template>
-    <p class="settings-hint">修改会自动保存到当前浏览器。</p>
+    <p class="settings-hint">修改会自动保存到服务器，并在同一登录身份的其他浏览器中同步。</p>
     <template #footer>
       <ElButton @click="reset">恢复默认</ElButton>
       <ElButton type="primary" @click="open = false">完成</ElButton>

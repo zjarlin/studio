@@ -43,6 +43,8 @@ test('only plugin endpoints allow additional methods, all writes require a match
   }
   expect(pluginMethodStatus('PUT','/api/agent/page-prompt',origin,origin)).toBeUndefined()
   expect(pluginMethodStatus('PATCH','/api/agent/page-prompt',origin,origin)).toBe(405)
+  expect(pluginMethodStatus('PUT','/api/settings',origin,origin)).toBeUndefined()
+  expect(pluginMethodStatus('PATCH','/api/settings',origin,origin)).toBe(405)
   for (const method of ['POST','PUT','PATCH','DELETE']) {
     expect(pluginMethodStatus(method,'/api/plugins/demo',null,origin)).toBe(403)
     expect(pluginMethodStatus(method,'/api/plugins/demo','https://other.example',origin)).toBe(403)

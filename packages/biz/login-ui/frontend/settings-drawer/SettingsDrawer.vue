@@ -6,7 +6,7 @@ import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
 import { t } from '@zjarlin/i18n/messages'
 import Tooltip from '@zjarlin/ui-overlay/tooltip'
 import { computed, ref, watch } from 'vue'
-import { SettingsTabContribution } from './extensions.ts'
+import { SettingsTabContribution } from '@zjarlin/layout'
 import LayoutSettingsFields from './LayoutSettingsFields.vue'
 import LogoPicker from './LogoPicker.vue'
 

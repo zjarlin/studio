@@ -46,6 +46,7 @@ export {
 export {
   createViewportMobile,
   mobile,
+  useIsMobile,
   type HostViewportPort,
   type ViewportMobile
 } from './viewport'

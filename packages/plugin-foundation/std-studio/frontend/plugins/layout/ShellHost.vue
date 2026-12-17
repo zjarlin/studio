@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { MobileLayout } from '@zjarlin/layout'
+import MobileLayout from './MobileLayout.vue'
 import AdminLayout from './AdminLayout.vue'
 
 const route = useRoute()
+const fullscreen = computed(() => route.meta.layout === 'fullscreen' || route.query.mode === 'run')
 </script>
 
 <template>
-  <MobileLayout v-if="route.meta.layout === 'mobile'">
+  <RouterView v-if="fullscreen" />
+  <MobileLayout v-else-if="route.meta.layout === 'mobile'">
     <RouterView />
   </MobileLayout>
   <AdminLayout v-else />

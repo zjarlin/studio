@@ -1,18 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
 import { getAccountState, logout } from '@zjarlin/ui-ports/host/account'
 import { hasSession, isHostAuthConfigured, sessionRevision } from '@zjarlin/ui-ports/host/auth'
 import { t } from '@zjarlin/i18n/messages'
-
-type UserMenuExtraCommand = {
-    command: string
-    label: string
-    icon?: Component
-    divided?: boolean
-}
+import type { UserMenuExtraCommand } from './types.ts'
 
 const props = withDefaults(
     defineProps<{
@@ -36,7 +30,7 @@ const authConfigured = computed(() => {
 })
 const authenticated = computed(() => authConfigured.value && hasSession())
 const goLogin = () => {
-    // 最小宿主没有装登录插件时不把人送去不存在的地址（与 HomeEntry 的判断一致）。
+    // 最小宿主没有装登录插件时不把人送去不存在的地址。
     if (!router.hasRoute('login')) return
     const redirect = route.path === '/login' ? undefined : route.fullPath
     void router.push(redirect ? { path: '/login', query: { redirect } } : { path: '/login' })

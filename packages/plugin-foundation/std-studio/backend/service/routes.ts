@@ -21,7 +21,8 @@ export function pluginMethodStatus(method: string, path: string, origin: string 
     if (!['POST','PUT','PATCH','DELETE'].includes(method)) return 405
   } else if (method !== 'POST' && !(path === '/api/accounts' && method === 'PATCH')
     && !(path === '/api/agent/page-prompt' && method === 'PUT')
-    && !(path === '/api/agent/pi-config' && method === 'PUT')) return 405
+    && !(path === '/api/agent/pi-config' && method === 'PUT')
+    && !(path === '/api/settings' && method === 'PUT')) return 405
   if (origin !== expected) return 403
 }
 

@@ -20,7 +20,7 @@
 1. **不许合并两套协议实现。** `page-agent/runtime.mjs` 与 `ai-agent-chat/{protocol,responses}.mjs`
    是两份独立的 OpenAI 协议实现，各自的坑都写在各自 README 里（页面的六条布局/流约束、面板的帧协议）。
    合并是**行为改动**，要单独提案、单独验收；不要在做别的事时「顺手统一」。
-2. **不许搬回 `common`。** 壳（`common` 的 `@zjarlin/layout`）只声明顶栏槽位抽象类
+2. **不许搬回 `common`。** 布局契约（`common` 的 `@zjarlin/layout`）只声明顶栏槽位抽象类，壳实现归 `std-studio` 底座
    `LayoutHeaderAgentContribution`，由本包 `./layout-plugin` 贡献实现。壳 import 本包，
    或者本包搬回 `common`，二者都会把 `common → system` 的反向依赖重新引回来。
 3. **不许把注册表退回「祖先 provider」。** `PAGE_AGENT_REGISTRY` 由布局插件 `ctx.di.bindInstance`
