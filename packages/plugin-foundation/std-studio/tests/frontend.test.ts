@@ -89,10 +89,10 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
 test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问路径', () => {
   const registry = createRegistry()
   registry.register('page', {
-    id: '',
+    id: 'market',
     title: '插件市场',
     icon: 'market',
-    menu: { hidden: true },
+    menu: { path: '/market', hidden: true },
     mount() {},
   })
   registry.register('slot', {
@@ -104,7 +104,7 @@ test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问�
   })
   expect(buildShellMenu(Array.from(registry.pages.values()))).toEqual([])
   expect(shellMenuPages(Array.from(registry.pages.values()))).toEqual([])
-  expect(resolvePagePath(registry.pages.get('')!)).toBe('/')
+  expect(resolvePagePath(registry.pages.get('market')!)).toBe('/market')
   expect(registry.slots.has('header:marketplace')).toBe(true)
 })
 
