@@ -12,6 +12,7 @@ import {
 } from '@zjarlin/system-agent-ui/backend/pi-agent-core'
 import { AgentController } from '../backend/agent/controller.ts'
 import { PagePromptStore } from '../backend/agent/page-prompts.ts'
+import { PiConfigStore } from '../backend/agent/pi-config.ts'
 
 class FakeRuntime implements PiChatRuntime {
   opened: Parameters<PiChatRuntime['open']>[0] | undefined
@@ -38,6 +39,8 @@ async function fixture() {
   const db: HostDatabase = await openDatabase(`sqlite:${path.join(dir, 'studio.sqlite')}`, runtime)
   const prompts = new PagePromptStore(db)
   await prompts.init()
+  const piConfig = new PiConfigStore(db)
+  await piConfig.init()
   const tools = new AgentToolStore()
   tools.register({
     name: 'tenant_name',
@@ -55,7 +58,7 @@ async function fixture() {
     db,
     prompts,
     pi,
-    controller: new AgentController(prompts, engine),
+    controller: new AgentController(prompts, piConfig, engine),
     close: async () => {
       await db.close()
       rmSync(dir, { recursive: true, force: true })

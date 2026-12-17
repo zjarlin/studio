@@ -42,7 +42,7 @@ SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，
 
 本地构建镜像时，在 `std-studio` 目录把 Studio 的 workspace 包作为命名上下文传入：`docker build --build-context studio-packages=../.. -t std-studio:local .`。镜像不再依赖发布到 npm 的插件 SDK 包。
 
-每次 main 提交经 GitHub Actions 单测和无网络启动验证后发布 Linux amd64 镜像。Compose 部署目录下放 `docker-compose.yml`、权限 0600 的 `.env`，建立 `data/`（归 UID 1000）。在 `.env` 设置 `STUDIO_IMAGE=ghcr.io/<owner>/std-studio:<完整提交 SHA>`。使用有包读取权限的账户登录 GHCR 后执行 `docker compose pull`、`docker compose up -d --wait`。离线部署可从同一次工作流取得 `std-studio-linux-amd64`，解压后执行 `docker load -i std-studio.tar.gz` 和 `docker compose up -d --pull never --wait`。备份使用 SQLite 在线备份或停机后备份整个 data 目录。
+每次 MR 和 main 提交若涉及 `packages/**`、根依赖或 CI 配置，根目录 `.gitlab-ci.yml` 会执行类型检查、单测、生产构建和无网络启动验证；CI 产物为 `std-studio/dist`，不发布镜像。Compose 部署目录下放 `docker-compose.yml`、权限 0600 的 `.env`，建立 `data/`（归 UID 1000）。在 `.env` 设置 `STUDIO_IMAGE=std-studio:<标签>`，由部署机按当前提交构建镜像后执行 `docker compose up -d --wait`。升级前使用 SQLite 在线备份或停机后备份整个 data 目录。
 
 配置 BIND_IP、PORT、ADMIN_PASSWORD（至少 8 字符），STD_DATABASE_URL 选择 sqlite:data/studio.sqlite（默认）或 postgresql://user:password@host:5432/database。切换连接不会跨库搬运数据。原 SQLite 首次启动在事务中校验并转换 Base64 归档，升级前备份并预留临时空间；回退旧镜像须同时还原旧库。只读容器须允许写入 /tmp。SAFE_MODE=1 禁止执行、安装和上传，允许卸载。
 

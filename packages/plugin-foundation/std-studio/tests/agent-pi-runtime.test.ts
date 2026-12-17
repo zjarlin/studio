@@ -30,12 +30,13 @@ test('壳通过真实 Pi SDK 调用 OpenAI 兼容上游，并把页面提示词�
     },
   })
   try {
-    const runtime = new ShellPiRuntime({
+    const runtime = new ShellPiRuntime(async tenant => tenant === 'tenant-a' ? {
       baseUrl: `http://127.0.0.1:${upstream.port}`,
       apiKey: 'test-key',
       model: 'host-default-model',
-    })
+    } : undefined)
     const session = await runtime.open({
+      tenant: 'tenant-a',
       prompt: '只回答当前页面的问题',
       context: { pageKey: '/devices', route: '/devices' },
     })
@@ -61,12 +62,17 @@ test('壳通过真实 Pi SDK 调用 OpenAI 兼容上游，并把页面提示词�
 })
 
 
-test('缺少部署配置或模型时在打开 Pi 会话前直接说明原因', async () => {
-  await expect(new ShellPiRuntime({}).open({ prompt: '' })).rejects.toThrow('STD_PI_BASE_URL')
-  await expect(new ShellPiRuntime({ baseUrl: 'http://127.0.0.1:1', apiKey: 'key' }).open({ prompt: '' }))
-    .rejects.toThrow('STD_PI_MODEL')
-  await expect(new ShellPiRuntime({ baseUrl: 'http://127.0.0.1:1', apiKey: 'key', model: 'm' }).open({
-    agentCode: 'page:demo',
-    prompt: '',
+test('缺少租户配置或模型时在打开 Pi 会话前直接说明原因', async () => {
+  const noConfig = new ShellPiRuntime(async () => undefined)
+  await expect(noConfig.open({ tenant: 'tenant-a', prompt: '' }))
+    .rejects.toThrow('页面助手未启用')
+  const noModel = new ShellPiRuntime(async () => ({ baseUrl: 'http://127.0.0.1:1', apiKey: 'key' }))
+  await expect(noModel.open({ tenant: 'tenant-a', prompt: '' }))
+    .rejects.toThrow('页面助手缺少模型')
+  const configured = new ShellPiRuntime(async () => ({
+    baseUrl: 'http://127.0.0.1:1', apiKey: 'key', model: 'm',
+  }))
+  await expect(configured.open({
+    tenant: 'tenant-a', agentCode: 'page:demo', prompt: '',
   })).rejects.toThrow('未配置智能体定义')
 })
