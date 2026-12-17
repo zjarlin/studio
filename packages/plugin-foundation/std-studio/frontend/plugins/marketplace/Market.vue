@@ -2,24 +2,36 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Refresh, Upload, Search, Grid, List, Lock, Delete, CircleCheck } from '@element-plus/icons-vue'
+import { Refresh, Upload, Search, Grid, List, Connection, Lock, Delete, CircleCheck } from '@element-plus/icons-vue'
 import type { Item } from '../../kernel/loader'
 import { service } from '../../kernel/registry'
 import type { MarketService } from './index'
 import { iconFor } from '../layout/menuIcons'
+import MarketGraph from './MarketGraph.vue'
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 const { data, busy, refresh, loader } = service<MarketService>('std:market')
 const route = useRoute()
 const router = useRouter()
+const localTerm = ref('')
+const localStatus = ref('all')
+const localView = ref<'grid' | 'list' | 'graph'>('grid')
+const errors = loader.errors
 const items = computed(() => data.value?.plugins || [])
-const term = computed(() => String(route.query.q || '').slice(0, 120))
-const list = computed(() => route.query.view === 'list')
+const term = computed(() => props.embedded ? localTerm.value : String(route.query.q || '').slice(0, 120))
+const filterKey = computed(() => props.embedded ? localStatus.value : String(route.query.status || 'all'))
+const viewMode = computed<'grid' | 'list' | 'graph'>(() => {
+  const raw = props.embedded ? localView.value : String(route.query.view || '')
+  return raw === 'list' ? 'list' : raw === 'graph' ? 'graph' : 'grid'
+})
+const list = computed(() => viewMode.value === 'list')
+const graph = computed(() => viewMode.value === 'graph')
 const filters = [
   { key: 'all', title: '全部插件', match: () => true },
   { key: 'installed', title: '已安装', match: (p: Item) => p.installed },
   { key: 'available', title: '未安装', match: (p: Item) => !p.installed },
   { key: 'disabled', title: '已停用', match: (p: Item) => p.installed && !p.enabled },
 ]
-const filter = computed(() => filters.find((f) => f.key === route.query.status) || filters[0])
+const filter = computed(() => filters.find((f) => f.key === filterKey.value) || filters[0])
 const matches = computed(() => {
   const tokens = term.value.toLowerCase().trim().split(/\s+/)
   return items.value.filter((p) =>
@@ -55,7 +67,14 @@ const status = (item: Item) =>
           : '未安装'
 let editing = false
 function change(key: string, value: string) {
-  const query = { ...route.query, [key]: value || undefined }
+  const next = String(value ?? '')
+  if (props.embedded) {
+    if (key === 'q') localTerm.value = next.slice(0, 120)
+    else if (key === 'status') localStatus.value = next || 'all'
+    else if (key === 'view') localView.value = next === 'list' ? 'list' : next === 'graph' ? 'graph' : 'grid'
+    return
+  }
+  const query = { ...route.query, [key]: next || undefined }
   const replace = key === 'q' && editing
   editing = key === 'q'
   void router[replace ? 'replace' : 'push']({ query })
@@ -98,8 +117,9 @@ async function upload() {
 }
 </script>
 <template>
+  <div class="market-panel" :class="{ embedded: props.embedded }">
   <div class="flex items-center flex-wrap gap-3 mb-4">
-    <h1 class="m-0 text-xl">插件市场</h1>
+    <h1 v-if="!props.embedded" class="m-0 text-xl">插件市场</h1>
     <small v-if="data" class="flex items-center gap-1 text-[var(--el-text-color-secondary)]">
       <ElIcon color="var(--el-color-success)"><CircleCheck /></ElIcon>
       {{
@@ -150,7 +170,7 @@ async function upload() {
         :icon="Grid"
         aria-label="网格视图"
         title="网格视图"
-        :type="!list ? 'primary' : ''"
+        :type="!list && !graph ? 'primary' : ''"
         @click="change('view', '')"
       />
       <ElButton
@@ -161,11 +181,28 @@ async function upload() {
         :type="list ? 'primary' : ''"
         @click="change('view', 'list')"
       />
+      <ElButton
+        id="graph"
+        :icon="Connection"
+        aria-label="知识图谱"
+        title="知识图谱"
+        :type="graph ? 'primary' : ''"
+        @click="change('view', 'graph')"
+      />
     </ElButtonGroup>
   </div>
   <ElSkeleton v-if="!data" animated />
   <ElEmpty v-else-if="!results.length" :description="term ? '没有匹配的插件' : '暂无插件'" />
-  <div id="rows" :class="{ list }">
+  <MarketGraph
+    v-else-if="graph"
+    :items="results"
+    :all-items="items"
+    :busy="busy"
+    :safe="data?.safe ?? false"
+    :errors="errors"
+    @action="action"
+  />
+  <div v-else id="rows" :class="{ list }">
     <article v-for="item in results" :key="item.id" class="plugin">
       <ElIcon :data-icon="item.icon" class="badge"><component :is="iconFor(item.icon || 'page')" /></ElIcon>
       <div class="title flex items-center flex-wrap gap-2">
@@ -210,11 +247,18 @@ async function upload() {
       <section v-for="group in groups" :key="group.title">
         <h4>{{ group.title }}</h4>
         <div v-for="id in group.ids" :key="id" class="mb-2">
-          <RouterLink :to="{ path: '/', query: { q: id } }" class="text-blue-500" @click="focused = ''">{{
+          <button
+            v-if="props.embedded"
+            type="button"
+            class="border-0 bg-transparent p-0 text-blue-500"
+            @click="change('q', id); focused = ''"
+          >{{ items.find((row) => row.id === id)?.name || id }}</button>
+          <RouterLink v-else :to="{ path: '/', query: { q: id } }" class="text-blue-500" @click="focused = ''">{{
             items.find((row) => row.id === id)?.name || id
           }}</RouterLink>
         </div>
       </section>
     </template>
   </ElDialog>
+  </div>
 </template>

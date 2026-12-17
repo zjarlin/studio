@@ -5,6 +5,7 @@ import type { Registry } from '../../kernel/registry'
 import { createLoader, listing, type Listing } from '../../kernel/loader'
 import type { Session } from '../auth'
 import Market from './Market.vue'
+import MarketLauncher from './MarketLauncher.vue'
 
 function createMarket(ctx: Context) {
   const session: Session = ctx.get('std:auth')
@@ -68,9 +69,23 @@ export default {
     const session: Session = ctx.get('std:auth')
     const registry: Registry = ctx.get('std:layout')
     ctx.effect(() => watch(session.isAdmin, (admin, _, onCleanup) => {
-      if (admin) {
-        onCleanup(registry.register('page', { id: '', title: '插件市场', icon: 'market', component: Market }))
+      if (!admin) {
+        return
       }
+      onCleanup(registry.register('page', {
+        id: '',
+        title: '插件市场',
+        icon: 'market',
+        menu: { hidden: true },
+        component: Market,
+      }))
+      onCleanup(registry.register('slot', {
+        slot: 'header',
+        id: 'marketplace',
+        title: '插件市场',
+        icon: 'market',
+        component: MarketLauncher,
+      }))
     }, { immediate: true }))
   },
 }

@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createRegistry, contribute, resolvePagePath } from '../frontend/kernel/registry'
-import { buildShellMenu, flattenShellMenu, shellNavigationItems } from '../frontend/plugins/layout/menu'
+import { buildShellMenu, flattenShellMenu, shellMenuPages, shellNavigationItems } from '../frontend/plugins/layout/menu'
 import { normalizeSettings, type Settings } from '../frontend/plugins/settings/model'
 import { applyTheme } from '../frontend/plugins/settings/brand'
 import { canUseDevTools } from '../frontend/devtools-access'
@@ -78,6 +78,28 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
     label: '公告管理',
   })
   expect(() => registry.register('page', { id: 'duplicate', title: '冲突', menu: { path: '/system/notices' }, mount() {} })).toThrow('菜单路径冲突')
+})
+
+test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问路径', () => {
+  const registry = createRegistry()
+  registry.register('page', {
+    id: '',
+    title: '插件市场',
+    icon: 'market',
+    menu: { hidden: true },
+    mount() {},
+  })
+  registry.register('slot', {
+    slot: 'header',
+    id: 'marketplace',
+    title: '插件市场',
+    icon: 'market',
+    mount() {},
+  })
+  expect(buildShellMenu(Array.from(registry.pages.values()))).toEqual([])
+  expect(shellMenuPages(Array.from(registry.pages.values()))).toEqual([])
+  expect(resolvePagePath(registry.pages.get('')!)).toBe('/')
+  expect(registry.slots.has('header:marketplace')).toBe(true)
 })
 
 test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
