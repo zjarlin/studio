@@ -7,6 +7,7 @@
 | 路径 | 职责 |
 |---|---|
 | [`std-plugin-sdk/`](std-plugin-sdk/) | `@zjarlin/plugin-sdk` 源码，提供插件清单、前后端运行契约、打包与部署命令 |
+| [`std-studio/`](std-studio/) | 插件宿主（壳）：前后端入口、Cordis 布局/认证/市场/设置插件与 `.stdplug` 加载器 |
 
 ## 边界
 

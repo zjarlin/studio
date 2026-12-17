@@ -1,0 +1,220 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
+import { Refresh, Upload, Search, Grid, List, Lock, Delete, CircleCheck } from '@element-plus/icons-vue'
+import type { Item } from '../../kernel/loader'
+import { service } from '../../kernel/registry'
+import type { MarketService } from './index'
+import { iconFor } from '../layout/menuIcons'
+const { data, busy, refresh, loader } = service<MarketService>('std:market')
+const route = useRoute()
+const router = useRouter()
+const items = computed(() => data.value?.plugins || [])
+const term = computed(() => String(route.query.q || '').slice(0, 120))
+const list = computed(() => route.query.view === 'list')
+const filters = [
+  { key: 'all', title: '全部插件', match: () => true },
+  { key: 'installed', title: '已安装', match: (p: Item) => p.installed },
+  { key: 'available', title: '未安装', match: (p: Item) => !p.installed },
+  { key: 'disabled', title: '已停用', match: (p: Item) => p.installed && !p.enabled },
+]
+const filter = computed(() => filters.find((f) => f.key === route.query.status) || filters[0])
+const matches = computed(() => {
+  const tokens = term.value.toLowerCase().trim().split(/\s+/)
+  return items.value.filter((p) =>
+    tokens.every((t) => `${p.name} ${p.id} ${p.description}`.toLowerCase().includes(t)),
+  )
+})
+const results = computed(() => matches.value.filter(filter.value.match))
+const file = ref<HTMLInputElement>()
+const focused = ref('')
+const detail = computed(() => items.value.find((p) => p.id === focused.value))
+const dependents = (item: Item) => items.value.filter((p) => p.enabled && p.requires.includes(item.id))
+const groups = computed(() => {
+  const item = detail.value
+  if (!item) {
+    return []
+  }
+  return [
+    { title: '正在使用此插件', ids: dependents(item).map((user) => user.id) },
+    { title: '必需依赖', ids: item.requires },
+    { title: '可选依赖', ids: item.optional },
+  ].filter((g) => g.ids.length)
+})
+const errorOf = (item: Item) => loader.errors.value.get(item.id) || item.error
+const status = (item: Item) =>
+  errorOf(item)
+    ? '异常'
+    : item.active
+      ? '运行中'
+      : item.enabled
+        ? '待激活'
+        : item.installed
+          ? '已停用'
+          : '未安装'
+let editing = false
+function change(key: string, value: string) {
+  const query = { ...route.query, [key]: value || undefined }
+  const replace = key === 'q' && editing
+  editing = key === 'q'
+  void router[replace ? 'replace' : 'push']({ query })
+}
+async function confirm(text: string, title: string) {
+  return ElMessageBox.confirm(text, title, {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning',
+  }).then(
+    () => true,
+    () => false,
+  )
+}
+async function action(item: Item, op: string) {
+  if (op !== 'install' && dependents(item).length) {
+    focused.value = item.id
+    return
+  }
+  if (op === 'disable' && !(await confirm(`确认停用「${item.name}」？`, '停用插件'))) {
+    return
+  }
+  if (
+    op === 'uninstall' &&
+    !(await confirm(`确认卸载「${item.name}」？本地制品和业务数据将保留。`, '卸载插件'))
+  ) {
+    return
+  }
+  await refresh(`market/${item.id}/${op}`)
+}
+async function upload() {
+  const archive = file.value?.files?.[0]
+  if (!archive || !file.value) {
+    return
+  }
+  file.value.value = ''
+  if (await confirm(`仅限可信插件。上传 ${archive.name} 并更新已安装版本？`, '上传制品')) {
+    await refresh('upload', archive)
+  }
+}
+</script>
+<template>
+  <div class="flex items-center flex-wrap gap-3 mb-4">
+    <h1 class="m-0 text-xl">插件市场</h1>
+    <small v-if="data" class="flex items-center gap-1 text-[var(--el-text-color-secondary)]">
+      <ElIcon color="var(--el-color-success)"><CircleCheck /></ElIcon>
+      {{
+        data.safe
+          ? '安全模式'
+          : data.checkedAt
+            ? '上次同步 ' + new Date(data.checkedAt).toLocaleTimeString('zh-CN')
+            : data.online
+              ? '正在同步'
+              : '本地市场'
+      }}
+    </small>
+    <div class="ml-auto flex">
+      <ElButton :icon="Refresh" :disabled="busy || data?.safe" @click="refresh('check')"
+        >检查更新</ElButton
+      >
+      <ElButton type="primary" :icon="Upload" :disabled="busy || data?.safe" @click="file?.click()"
+        >上传制品</ElButton
+      >
+      <input ref="file" hidden type="file" accept=".stdplug" @change="upload" />
+    </div>
+  </div>
+  <ElAlert v-if="data?.error" :title="data.error" type="warning" :closable="false" />
+  <div class="market-bar flex items-center flex-wrap gap-3 mb-4">
+    <ElTabs
+      :model-value="filter.key"
+      @tab-change="(key: string | number) => change('status', key === 'all' ? '' : String(key))"
+    >
+      <ElTabPane v-for="opt in filters" :key="opt.key" :name="opt.key">
+        <template #label
+          >{{ opt.title }} <span class="count">{{ matches.filter(opt.match).length }}</span></template
+        >
+      </ElTabPane>
+    </ElTabs>
+    <ElInput
+      id="search"
+      :model-value="term"
+      maxlength="120"
+      placeholder="搜索插件名称、标识或描述"
+      clearable
+      :prefix-icon="Search"
+      @update:model-value="change('q', $event)"
+      @blur="editing = false"
+    />
+    <ElButtonGroup>
+      <ElButton
+        id="grid"
+        :icon="Grid"
+        aria-label="网格视图"
+        title="网格视图"
+        :type="!list ? 'primary' : ''"
+        @click="change('view', '')"
+      />
+      <ElButton
+        id="list"
+        :icon="List"
+        aria-label="列表视图"
+        title="列表视图"
+        :type="list ? 'primary' : ''"
+        @click="change('view', 'list')"
+      />
+    </ElButtonGroup>
+  </div>
+  <ElSkeleton v-if="!data" animated />
+  <ElEmpty v-else-if="!results.length" :description="term ? '没有匹配的插件' : '暂无插件'" />
+  <div id="rows" :class="{ list }">
+    <article v-for="item in results" :key="item.id" class="plugin">
+      <ElIcon :data-icon="item.icon" class="badge"><component :is="iconFor(item.icon || 'page')" /></ElIcon>
+      <div class="title flex items-center flex-wrap gap-2">
+        <button class="font-bold text-base hover:text-blue-500" @click="focused = item.id">
+          {{ item.name }}
+        </button>
+        <ElTag size="small" type="info" effect="light" disable-transitions>v{{ item.version }}</ElTag>
+      </div>
+      <p :class="{ problem: errorOf(item) }">{{ errorOf(item) || item.description || item.id }}</p>
+      <span class="state" :class="{ running: item.active, problem: errorOf(item) }">{{ status(item) }}</span>
+      <div class="controls flex items-center">
+        <ElButton
+          size="small"
+          :type="item.enabled ? '' : 'primary'"
+          :icon="item.enabled && dependents(item).length ? Lock : undefined"
+          :disabled="busy || (data?.safe && !item.enabled)"
+          @click="action(item, item.enabled ? 'disable' : 'install')"
+          >{{ item.enabled ? '停用' : item.installed ? '启用' : '安装' }}</ElButton
+        >
+        <ElButton
+          v-if="item.installed"
+          link
+          :icon="Delete"
+          :title="'卸载' + item.name"
+          :aria-label="'卸载' + item.name"
+          :disabled="busy"
+          @click="action(item, 'uninstall')"
+        />
+      </div>
+    </article>
+  </div>
+  <ElDialog :model-value="!!detail" width="min(480px,92vw)" :title="detail?.name" @close="focused = ''">
+    <template v-if="detail">
+      <span>{{ detail.id }} · v{{ detail.version }}</span>
+      <p>{{ detail.description }}</p>
+      <ElAlert
+        v-if="dependents(detail).length"
+        type="warning"
+        :closable="false"
+        title="如需停用或卸载，请先停用以下依赖方。"
+      />
+      <section v-for="group in groups" :key="group.title">
+        <h4>{{ group.title }}</h4>
+        <div v-for="id in group.ids" :key="id" class="mb-2">
+          <RouterLink :to="{ path: '/', query: { q: id } }" class="text-blue-500" @click="focused = ''">{{
+            items.find((row) => row.id === id)?.name || id
+          }}</RouterLink>
+        </div>
+      </section>
+    </template>
+  </ElDialog>
+</template>

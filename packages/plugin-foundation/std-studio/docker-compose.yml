@@ -1,0 +1,22 @@
+name: std-studio
+services:
+  std-studio:
+    image: ${STUDIO_IMAGE:?}
+    container_name: std-studio
+    user: '1000:1000'
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ['/tmp:size=128m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file: .env
+    environment:
+      STD_ANONYMOUS_TENANT: ${STD_ANONYMOUS_TENANT:-default}
+    ports: ['${BIND_IP:?}:${PORT:?}:3000']
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ['CMD','bun','-e',"if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)"]
+      interval: 20s
+      timeout: 5s
+      start_period: 5s

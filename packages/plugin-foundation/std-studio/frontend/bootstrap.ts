@@ -1,0 +1,29 @@
+import type { Context } from '@deepseek-ai/cordis'
+import { createApp } from 'vue'
+import ElementPlus from 'element-plus'
+import zhCN from 'element-plus/es/locale/lang/zh-cn'
+import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import 'virtual:uno.css'
+import '@zjarlin/layout/styles/components.css'
+import './shell.css'
+import App from './App.vue'
+import { contextKey } from './kernel/registry'
+import auth from './plugins/auth'
+import router from './plugins/router'
+import layout from './plugins/layout'
+import pageAgent from './plugins/page-agent'
+import settings from './plugins/settings'
+import theme from './plugins/theme'
+import marketplace from './plugins/marketplace'
+
+/** Vue 与业务插件延迟到 DevTools 钩子安装后再求值。 */
+export async function mountStudio(root: Context): Promise<void> {
+  for (const plugin of [auth, router, layout, pageAgent, settings, theme, marketplace]) {
+    await root.plugin(plugin)
+  }
+  const navigation = root.get('std:router')
+  const app = createApp(App).provide(contextKey, root).use(navigation).use(ElementPlus, { locale: zhCN })
+  await navigation.isReady()
+  app.mount('#app')
+}

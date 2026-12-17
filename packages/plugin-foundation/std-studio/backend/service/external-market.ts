@@ -1,0 +1,298 @@
+import type { Context } from '@deepseek-ai/cordis'
+import { createPluginEntry, type PluginEntry } from '../entry/index.ts'
+import { compareStable, installationOrder } from '../dependencies.ts'
+import { type Artifact, type Release } from '../model/artifact.ts'
+import type { ArtifactRepository } from './artifact-repository.ts'
+import type { PluginRoutes } from './routes.ts'
+
+export class ExternalMarket {
+  private readonly local = new Map<string, Release>()
+  private readonly selected = new Map<string, Artifact>()
+  private readonly active = new Map<string, PluginEntry | null>()
+  private readonly disabled = new Set<string>()
+  private readonly errors = new Map<string, string>()
+  private tail = Promise.resolve()
+  private closed = false
+  private checkedAt: string | undefined
+
+  constructor(private readonly root: Context, private readonly db: ArtifactRepository,
+    private readonly safe = false, private readonly routes?:PluginRoutes) {}
+
+  private enqueue(task: () => Promise<void>) {
+    const result = this.tail.then(async () => {
+      if (!this.closed) {
+        await task()
+      }
+    })
+    this.tail = result.catch(error => console.error('外部插件任务失败', error))
+    return result
+  }
+
+  async start() {
+    await this.db.initialize()
+    for (const row of await this.db.list()) {
+      try {
+        const artifact = await this.db.read(row.id, row.version, row.sha256)
+        if (!artifact) {
+          throw new Error('本地制品缺失')
+        }
+        this.selected.set(row.id, artifact)
+        if (!row.enabled) {
+          this.disabled.add(row.id)
+        }
+      } catch (error) {
+        this.errors.set(row.id, String(error))
+      }
+    }
+    // 先按生效指针恢复，不能让曾经启动失败的上传包阻断冷启动。
+    for (const id of this.selected.keys()) {
+      if (!this.safe && !this.disabled.has(id)) {
+        await this.attempt(id)
+      }
+    }
+    for (const row of await this.db.uploads()) {
+      this.remember(row)
+    }
+    if (this.safe) return
+    for (const [id, release] of this.local) {
+      const current = this.selected.get(id)
+      if (current && compareStable(release.version, current.manifest.version) > 0) {
+        await this.attempt(id)
+      }
+    }
+  }
+
+  async stop() {
+    this.closed = true
+    await this.tail
+    for (const entry of [...this.active.values()].reverse()) {
+      await entry?.dispose()
+    }
+    this.active.clear()
+  }
+
+  private remember(row: Release) {
+    const old = this.local.get(row.id)
+    if (!old || compareStable(row.version, old.version) > 0) {
+      this.local.set(row.id, row)
+    }
+  }
+
+  async upload(bytes: Buffer) {
+    let receipt: Pick<Release,'id'|'version'|'sha256'> | undefined
+    await this.enqueue(async () => {
+      if (this.safe) throw new Error('安全模式禁止上传')
+      const release = await this.db.upload(bytes)
+      const {id,version,sha256} = release
+      this.remember(release)
+      for (const key of new Set([id,...this.errors.keys()])) {
+        if (this.selected.has(key)) await this.attempt(key)
+      }
+      if (this.errors.has(id)) throw Error('已入库，激活失败：'+this.errors.get(id))
+      receipt = {id,version,sha256}
+    })
+    return receipt
+  }
+
+  check() {
+    return this.enqueue(async () => {
+      if (this.safe) return
+      for (const row of await this.db.uploads()) this.remember(row)
+      for (const id of this.selected.keys()) await this.attempt(id)
+      this.checkedAt = new Date().toISOString()
+    })
+  }
+
+  status() {
+    return { checkedAt: this.checkedAt, safe: this.safe, online: false }
+  }
+
+  private async attempt(id: string) {
+    try {
+      await this.install(id, !this.disabled.has(id))
+    } catch (error) {
+      this.errors.set(id, String(error))
+      console.error(`插件 ${id} 恢复或更新失败`, error)
+    }
+  }
+
+  change(id: string, action: 'install' | 'disable' | 'uninstall') {
+    return this.enqueue(async () => {
+      if (action === 'install') {
+        if (this.safe) {
+          throw new Error('安全模式禁止安装')
+        }
+        await this.install(id, true)
+        return
+      }
+      const current = this.selected.get(id)
+      if (!current) {
+        throw new Error(`插件未安装：${id}`)
+      }
+      for (const [key, item] of this.selected) {
+        if (!this.disabled.has(key) && item.manifest.requires.includes(id)) {
+          throw new Error(`请先停用依赖方：${key}`)
+        }
+      }
+      if (action === 'disable') {
+        await this.db.select(current, false)
+        this.disabled.add(id)
+      } else {
+        await this.db.remove(id)
+        this.selected.delete(id)
+        this.disabled.delete(id)
+      }
+      await this.active.get(id)?.dispose()
+      this.active.delete(id)
+      this.errors.delete(id)
+    })
+  }
+
+  private async candidate(id: string) {
+    const current = this.selected.get(id)
+    const target = this.local.get(id)
+    if (current && target && current.sha256 === target.sha256 && current.manifest.version !== target.version) {
+      throw new Error(`索引版本与制品摘要不匹配：${id}`)
+    }
+    if (current && (!target || compareStable(current.manifest.version, target.version) > 0 || current.sha256 === target.sha256)) {
+      return current
+    }
+    if (!target) {
+      throw new Error(`找不到插件正式版：${id}`)
+    }
+    const saved = await this.db.read(id, target.version, target.sha256)
+    if (saved) {
+      return saved
+    }
+    throw new Error(`本地制品缺失：${id}`)
+  }
+
+  private async install(id: string, enabled: boolean) {
+    const plan = new Map<string, Artifact>()
+    const needed = new Set([id])
+    for (const key of needed) {
+      if (key !== id && this.disabled.has(key)) {
+        throw new Error(`依赖已停用：${key}`)
+      }
+      const candidate = await this.candidate(key)
+      plan.set(key, candidate)
+      if (enabled) {
+        candidate.manifest.requires.forEach(dep => needed.add(dep))
+      }
+    }
+    if (!enabled) {
+      const candidate = plan.get(id)!
+      if (candidate !== this.selected.get(id)) {
+        await this.db.select(candidate, false)
+        this.selected.set(id, candidate)
+      }
+      this.errors.delete(id)
+      return
+    }
+    const manifests = new Map([...plan].map(([key, item]) => [key, item.manifest]))
+    for (const key of installationOrder(id, manifests)) {
+      await this.activate(plan.get(key)!)
+      this.errors.delete(key)
+    }
+  }
+
+  private async mount(artifact: Artifact) {
+    const { id, entry } = artifact.manifest
+    if (!entry.backend) {
+      return null
+    }
+    const source = Buffer.from(artifact.files[entry.backend]!).toString('base64')
+    const routes = this.routes
+    const runtime = createPluginEntry(this.root, {
+      id,
+      // 子插件沿用本制品的 HTTP 身份，不能从路径前缀推断归属。
+      scope: routes && artifact.manifest.scopedOperator ? ctx => {
+        const scoped = ctx.isolate('std:http')
+        scoped.provide('std:http', {register:(path:string,handler:Parameters<PluginRoutes['register']>[1]) =>
+          routes.register(path,handler,id,artifact.manifest.scopedActions)})
+        return scoped
+      } : undefined,
+      load: async () => (await import(`data:text/javascript;base64,${source}`)).default,
+    })
+    if (await runtime.whenReady() !== 'active') {
+      const reason = runtime.error ?? new Error(`插件未激活：${id}`)
+      await runtime.dispose()
+      throw reason
+    }
+    return runtime
+  }
+
+  private async activate(candidate: Artifact) {
+    const { id } = candidate.manifest
+    const old = this.selected.get(id)
+    const running = this.active.has(id)
+    if (old === candidate && running && (this.active.get(id)?.phase ?? 'active') === 'active') {
+      return
+    }
+    await this.active.get(id)?.dispose()
+    this.active.delete(id)
+    let next: PluginEntry | null = null
+    try {
+      next = await this.mount(candidate)
+      if (old !== candidate || this.disabled.has(id)) {
+        await this.db.select(candidate, true)
+      }
+      this.active.set(id, next)
+      this.selected.set(id, candidate)
+      this.disabled.delete(id)
+    } catch (error) {
+      await next?.dispose()
+      if (running && old) {
+        this.active.set(id, await this.mount(old))
+      }
+      throw error
+    }
+  }
+
+  operatorTargets() {
+    return [...this.active.keys()].flatMap(id => {
+      const manifest = this.selected.get(id)?.manifest
+      if (!manifest?.scopedOperator || !manifest.entry.backend) { return [] }
+      const actions = manifest.scopedActions ?? []
+      return [{id,name:actions.length ? `${manifest.name} · 全部操作` : manifest.name},
+        ...actions.map(action=>({id:`${id}:${action.code}`,name:`${manifest.name} · ${action.name}`}))]
+    })
+  }
+
+  list(admin: boolean) {
+    const ids = admin ? new Set([...this.local.keys(), ...this.selected.keys()]) : this.active.keys()
+    return [...ids].map(id => {
+      const current = this.selected.get(id)
+      const local = this.local.get(id)
+      const info = current?.manifest ?? local!
+      return { id, name: info.name ?? id, description: info.description ?? '', version: info.version,
+        icon: typeof info.icon === 'string' ? info.icon : undefined, requires: info.requires ?? [], optional: info.optional ?? [],
+        enabled: !!current && !this.disabled.has(id),
+        installed: !!current, active: this.active.has(id), sha256: current?.sha256,
+        frontend: !!current?.manifest.entry.frontend, error: admin ? this.errors.get(id) : undefined }
+    })
+  }
+
+  private frontendArtifact(id: string, digest: string) {
+    const item = this.selected.get(id)
+    const path = item?.manifest.entry.frontend
+    if (!item || !path || !this.active.has(id) || item.sha256 !== digest) {
+      throw new Error('插件前端版本未激活')
+    }
+    return {item,path}
+  }
+
+  frontend(id: string, digest: string) {
+    const {item,path} = this.frontendArtifact(id,digest)
+    return Buffer.from(item.files[path]!).toString()
+  }
+
+  asset(id: string, digest: string, name: string) {
+    const {item} = this.frontendArtifact(id,digest)
+    const bytes = item.files[`assets/${name}`]
+    if (!bytes || !/^[\w-]{1,128}\.(svg|glb|png|webp|jpg|woff2|wasm|js|css)$/.test(name)) {
+      throw new Error('无效的插件资源')
+    }
+    return Uint8Array.from(bytes)
+  }
+}

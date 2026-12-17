@@ -1,0 +1,152 @@
+import { test, expect } from 'bun:test'
+import { Context } from '@deepseek-ai/cordis'
+import { createRegistry, contribute, resolvePagePath } from '../frontend/kernel/registry'
+import { buildShellMenu, flattenShellMenu, shellNavigationItems } from '../frontend/plugins/layout/menu'
+import { normalizeSettings, type Settings } from '../frontend/plugins/settings/model'
+import { applyTheme } from '../frontend/plugins/settings/brand'
+import { canUseDevTools } from '../frontend/devtools-access'
+import { applyTabCommand, closeTab, upsertTab } from '@zjarlin/layout/page-tabs'
+
+test('同一路径只保留最后落点，批量关闭保留首页', () => {
+  const tabs = [
+    { key: '/', path: '/' },
+    { key: '/demo', path: '/demo' },
+  ]
+  const updated = upsertTab(tabs, { key: '/demo', path: '/demo?q=abc' })
+  expect(updated).toHaveLength(2)
+  expect(updated[1].path).toBe('/demo?q=abc')
+  expect(closeTab(updated, '/demo').next).toEqual(tabs[0])
+  expect(applyTabCommand(updated, 'closeAll', '/demo', '/')).toEqual([tabs[0]])
+})
+
+test('布局就绪后才注册页面与工具，卸载自动回收', async () => {
+  const root = new Context()
+  const registry = createRegistry()
+  const consumer = root.plugin({
+    name: 'consumer',
+    inject: ['std:layout'],
+    apply(ctx) {
+      const page = { id: 'demo', title: 'Demo', mount() {} }
+      contribute(ctx, page)
+      contribute(ctx, { ...page, slot: 'header' })
+    },
+  })
+  await consumer
+  expect(consumer.state).toBe(0)
+  expect(registry.pages.size).toBe(0)
+  const provider = root.plugin({
+    name: 'layout',
+    apply(ctx) {
+      ctx.provide('std:layout', registry)
+    },
+  })
+  await provider
+  await Bun.sleep(0)
+  expect(consumer.state).toBe(2)
+  expect(registry.slots.size).toBe(1)
+  expect(registry.pages.has('demo')).toBe(true)
+  await consumer.dispose()
+  expect(registry.pages.size + registry.slots.size).toBe(0)
+  await provider.dispose()
+})
+
+
+test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导航', () => {
+  const registry = createRegistry()
+  registry.register('page', {
+    id: 'notice',
+    title: '公告管理',
+    menu: { parentName: ['系统管理', '消息中心'], parent: '/system', path: '/system/notices', order: 20, permission: 'system:notice:view' },
+    actions: [{ id: 'publish', name: '发布', permission: 'system:notice:publish' }],
+    mount() {},
+  })
+  registry.register('page', { id: 'account', title: '账号管理', menu: { parentName: '系统管理', order: 10 }, mount() {} })
+  registry.register('page', { id: 'hidden', title: '详情', menu: { path: '/system/notices/detail', hidden: true }, mount() {} })
+  expect(resolvePagePath(registry.pages.get('notice')!)).toBe('/system/notices')
+  expect(resolvePagePath(registry.pages.get('account')!)).toBe('/account')
+  expect(registry.pages.get('notice')?.actions?.[0]?.permission).toBe('system:notice:publish')
+  const menu = buildShellMenu(Array.from(registry.pages.values()))
+  expect(menu[0]?.title).toBe('系统管理')
+  expect(menu[0]?.children?.[0]?.title).toBe('账号管理')
+  expect(flattenShellMenu(menu).map((item) => item.path)).toEqual(['/account', '/system/notices'])
+  const items = shellNavigationItems(menu)
+  expect(items[0]).toMatchObject({ id: 'dir:/系统管理', label: '系统管理' })
+  expect(items[0]?.children?.map((item) => item.id)).toEqual(['/account', 'dir:/系统管理/消息中心'])
+  expect(items[0]?.children?.[0]).toMatchObject({ label: '账号管理' })
+  expect(items[0]?.children?.[1]?.children?.[0]).toMatchObject({
+    id: '/system/notices',
+    label: '公告管理',
+  })
+  expect(() => registry.register('page', { id: 'duplicate', title: '冲突', menu: { path: '/system/notices' }, mount() {} })).toThrow('菜单路径冲突')
+})
+
+test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
+  const fallback: Settings = {
+    dark: false,
+    showTagsView: true,
+    showTagsIcon: true,
+    showLogo: true,
+    showBreadcrumb: true,
+    uniqueOpened: true,
+    menuMode: 'top',
+    collapsed: false,
+    compact: false,
+    title: 'Std Studio',
+    logo: '',
+    themeColor: '#2876ef',
+  }
+  const migrated = normalizeSettings(
+    { showTabs: false, showIcons: false, showBrand: false, menuMode: 'invalid' },
+    fallback,
+  )
+  expect(migrated).toMatchObject({
+    showTagsView: false,
+    showTagsIcon: false,
+    showLogo: false,
+    menuMode: 'top',
+  })
+  const current = normalizeSettings(
+    { showTabs: true, showTagsView: false, showIcons: true, showTagsIcon: false },
+    fallback,
+  )
+  expect(current).toMatchObject({ showTagsView: false, showTagsIcon: false })
+  expect(normalizeSettings({ menuMode: 'columns' }, fallback).menuMode).toBe('columns')
+})
+
+test('主题投影始终显式写入 light 或 dark，供插件与画布共享识别', () => {
+  const classes = new Set<string>()
+  const properties = new Map<string, string>()
+  const root = {
+    classList: {
+      toggle(name: string, force: boolean) {
+        if (force) classes.add(name)
+        else classes.delete(name)
+      },
+    },
+    style: {
+      colorScheme: '',
+      setProperty(name: string, value: string) {
+        properties.set(name, value)
+      },
+    },
+  } as unknown as HTMLElement
+
+  applyTheme(root, { dark: false, themeColor: '#2876ef', logo: '' })
+  expect([...classes].sort()).toEqual(['light'])
+  expect(properties.get('--el-color-primary')).toBe('#2876ef')
+
+  applyTheme(root, { dark: true, themeColor: '#2876ef', logo: '' })
+  expect([...classes].sort()).toEqual(['dark'])
+
+  applyTheme(root, { dark: false, themeColor: 'invalid', logo: '' })
+  expect(classes.has('light')).toBe(true)
+  expect(properties.get('--el-color-primary')).toBe('#2876ef')
+})
+
+test('DevTools 只放行管理员与匿名超管', () => {
+  expect(canUseDevTools({ role: 'admin' })).toBe(true)
+  expect(canUseDevTools({ role: 'admin', anonymous: true })).toBe(true)
+  expect(canUseDevTools({ role: 'operator', anonymous: false })).toBe(false)
+  expect(canUseDevTools({ role: 'viewer', anonymous: false })).toBe(false)
+  expect(canUseDevTools(null)).toBe(false)
+})

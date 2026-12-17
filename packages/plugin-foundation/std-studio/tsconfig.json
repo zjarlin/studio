@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "target": "ES2022",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": [
+      "vite/client",
+      "bun"
+    ],
+    "paths": {
+      "@zjarlin/element-picker/browser": [
+        "../std-aio/studio/packages/common/infra-ui/element-picker/frontend/browser.ts"
+      ],
+      "@zjarlin/element-picker/location": [
+        "../std-aio/studio/packages/common/infra-ui/element-picker/frontend/location.ts"
+      ],
+      "@zjarlin/element-picker/editor-bridge": [
+        "../std-aio/studio/packages/common/infra-ui/element-picker/frontend/editor-bridge.ts"
+      ],
+      "@zjarlin/element-picker/vite": [
+        "../std-aio/studio/packages/common/infra-ui/element-picker/frontend/vite.ts"
+      ]
+    },
+    "jsx": "preserve",
+    "jsxImportSource": "vue"
+  },
+  "include": [
+    "frontend/**/*",
+    "backend/**/*",
+    "scripts/legacy/*.ts",
+    "vite.config.ts",
+    "vite.vue-runtime.config.ts"
+  ]
+}

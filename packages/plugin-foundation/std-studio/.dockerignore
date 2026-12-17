@@ -1,0 +1,8 @@
+*
+!package.json
+!bun.lock
+!backend/
+!frontend/
+!shared/
+!vite.config.ts
+!vite.vue-runtime.config.ts
