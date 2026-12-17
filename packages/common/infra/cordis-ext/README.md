@@ -108,8 +108,8 @@ root.di.contribute(HeaderAction, new TenantSwitchAction())
 | --- | --- | --- |
 | 顶栏租户切换器 | `system-tenant/frontend/layout-plugin.ts`（市场条目） | `system-tenant/tenant-selector` / 100 |
 | 顶栏插件市场入口 | `plugin-market/frontend/header-entry.ts` 的入口插件（中性槽位 `@zjarlin/ui-ports/host` 的 `HeaderContribution`） | `plugin-market/header-entry` / 120 |
-| 顶栏主题切换 | `layout/frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` | `layout/theme-toggle` / 130 |
-| 设置页签 | `layout/frontend/shell/settings-tabs.ts`（配置中心 / 数据库连接）、`login-ui/frontend/cordis-plugin.ts` … | 各自包名 |
+| 顶栏主题切换 | `std-studio` 底座的 `frontend/plugins/theme`（旧宿主的布局实现已收口） | `std:header:theme` |
+| 设置页签 | 运行底座 `std-studio` 的设置插件；旧宿主由 `login-ui` 等贡献 `SettingsTabContribution` | 各自包名 |
 
 **`Contribution` 子类**用形态一登记的，本仓目前只有后端 —— `@Single(EntityContribution)`
 （`entity-model/backend/entities-contribution.ts`、`iot-device`、`iot-assembly`、

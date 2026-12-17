@@ -4,7 +4,7 @@ import type { Component } from 'vue'
 /**
  * 顶栏右上角图标贡献点（中性宿主端口）。
  *
- * 壳（`@zjarlin/layout`）与可独立装卸的功能包（例如插件市场）不能互相 import：
+ * 壳（如 std-studio 底座的 `ShellHeader`）与可独立装卸的功能包（例如插件市场）不能互相 import：
  * 前者需要消费右上角入口，后者需要向底座贡献图标。把 token 放在最底层的
  * `@zjarlin/ui-ports`，两侧只依赖同一个抽象类 token，既不产生包级环，也不需要
  * 「谁认识谁」的反向依赖。

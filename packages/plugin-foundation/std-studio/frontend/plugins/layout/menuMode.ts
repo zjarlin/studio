@@ -1,15 +1,14 @@
 import type { NavigationItem } from '@zjarlin/navigation/menu'
-import type { ShellMenuMode } from '@zjarlin/config-center/shared'
 
 /**
  * 桌面壳的菜单形态与「双栏 / 顶部」两种形态要用的树切分。
  *
  * 这里只有纯函数：哪个一级菜单是当前项、双栏右列该显示谁、顶栏是否要把一级项
- * 拍平成可点的入口。**显隐不在这里判断** —— 显隐的唯一判据是后端行的 `visible`
- * （源码 `v-meta.hidden`），进来之前已经由 `useMenuNavigation` 过滤完了。
+ * 拍平成可点的入口。**显隐不在这里判断** —— 显隐的唯一判据是页面的 `menu.hidden`，
+ * 进来之前已经由 `menu.ts` 的 `buildShellMenu` / `shellNavigationItems` 过滤完了。
  */
 
-export type MenuMode = ShellMenuMode
+export type MenuMode = 'side' | 'columns' | 'top'
 
 export const MENU_MODES: readonly MenuMode[] = ['side', 'columns', 'top']
 
@@ -20,7 +19,7 @@ export const menuModeForViewport = (mode: MenuMode, isMobile: boolean): MenuMode
 /**
  * 路径命中：按段比较，`/iot` 命中 `/iot/device`，但 `/iot-x` 不算 `/iot` 的子项。
  *
- * 菜单 id 就是路由路径（`menuItems.ts` 的约定），所以这里只按路径语义比。
+ * 菜单 id 就是路由路径（`menu.ts` 的约定），所以这里只按路径语义比。
  */
 const pathHit = (candidate: string, path: string): boolean =>
   Boolean(candidate) &&

@@ -1,9 +1,9 @@
 import type { MenuRecord } from './catalog.mjs'
 
 /**
- * 页面渲染形态，与 `@zjarlin/layout` 的 `PageKind` 同义。
+ * 页面渲染形态，与运行底座布局的页面类型同义。
  *
- * 这里**不 import** `@zjarlin/layout`：ui-kit 是 layout 的下层（layout 的壳读
+ * 这里**不 import** 布局实现：navigation 是壳的下层（壳读
  * `@zjarlin/navigation`），反向 import 会立刻成环。三值联合在本文件写死一份，
  * 宿主接线处由 TypeScript 结构比对兜住 —— `PageKind` 改了这里会编译失败。
  */
@@ -15,7 +15,7 @@ export interface MenuRouteDeclaration {
   mobileScreen?: boolean
 }
 
-/** 运行期页面形状：`kind` 与 `@zjarlin/layout` 的 `PageKind` 同义。 */
+/** 运行期页面形状：`kind` 与运行底座布局的页面类型同义。 */
 export interface MenuRoutePage {
   kind: MenuRouteMode
   mobileScreen?: boolean

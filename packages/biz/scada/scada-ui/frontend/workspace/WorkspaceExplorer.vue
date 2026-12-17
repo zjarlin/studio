@@ -751,14 +751,14 @@ function rowBindings(node: FinderNode) {
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    height: 28px;
-    margin: 6px 6px 0;
+    height: 22px;
+    margin: 2px 2px 0;
     padding: 0;
     border: 0;
-    border-radius: 8px;
+    border-radius: 5px;
     background: transparent;
     color: var(--el-text-color-secondary);
-    font-size: 15px;
+    font-size: 13px;
     cursor: pointer;
 }
 

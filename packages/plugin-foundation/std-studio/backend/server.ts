@@ -17,6 +17,7 @@ import { PagePromptStore } from './agent/page-prompts.ts'
 import { PiConfigStore } from './agent/pi-config.ts'
 import { ShellPiRuntime } from './agent/pi-runtime.ts'
 import { AgentToolStore, PiAgentChatEngine } from '@zjarlin/system-agent-ui/backend/pi-agent-core'
+import { UserSettingsStore } from './service/user-settings.ts'
 
 const env = z.object({
   ADMIN_PASSWORD: z.preprocess(value => value === '' ? undefined : value, z.string().min(8).optional()),
@@ -41,6 +42,8 @@ const piChat = new PiAgentChatEngine(
   (pageKey, context) => pagePrompts.get(context.tenantId ?? '', pageKey),
 )
 const agentController = new AgentController(pagePrompts, piConfig, piChat)
+const userSettings = new UserSettingsStore(db)
+await userSettings.init()
 await root.plugin({ name: 'agent-tools', apply(ctx) {
   ctx.provide('std:agent-tools', agentTools)
 } })
@@ -189,6 +192,19 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     }
     async function dispatch() {
     if (req.method === 'GET' && path === '/api/session') return json(sessionPayload(principal,base.tenant,!session))
+    if (path === '/api/settings') {
+      if (req.method === 'GET') {
+        return json(await userSettings.load(principal.tenant,principal.user))
+      }
+      if (req.method === 'PUT') {
+        let value: unknown
+        try { value = await req.json() } catch { return json('请求必须是 JSON',400) }
+        try { await userSettings.save(principal.tenant,principal.user,value) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+        return json(true)
+      }
+      return json('方法不支持',405)
+    }
     if (path.startsWith('/api/agent/')) {
       const response = await agentController.handle(req,path,{...principal,anonymous:!session})
       if (response) return response

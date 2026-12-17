@@ -2,7 +2,7 @@
 
 侧栏展开时，有菜单编辑权限的用户可直接拖动菜单到同级条目的上半区或下半区；
 蓝色插入线表示落点。将首页拖到首条菜单上方即可置顶，松手保存到后端，刷新后保持顺序。
-实现复用 `NavigationMenu`，排序能力由 `system-user` 的布局插件注册到 `@zjarlin/layout` 扩展点；没有该插件时导航保持只读。
+实现复用 `NavigationMenu`，排序能力由 `system-user` 的布局插件注册到 `@zjarlin/layout` 扩展契约；没有该插件时导航保持只读。
 浏览器验收 `bun run test:menu-admin:browser` 覆盖真实拖放、刷新持久化、无效放置和保存失败。
 
 业务入口来自依赖包 `/pages` 与页面 `v-meta:id` 锚点。后端生效菜单决定名称、图标、路径、层级、显隐及缓存；菜单行到路由的规则在 `menu-routes.mjs`，宿主只做「规格 → `RouteRecordRaw`」的适配，不从组件文件名猜路径。
@@ -28,7 +28,7 @@
 `{ path, name, pageComponent, mode, meta }` 规格而不是 `RouteRecordRaw` —— 因此能在
 `node --test` 里直接断言（`tests/menu-routes.test.mjs`）。
 
-放进本目录而不是 `@zjarlin/layout` 的理由是依赖方向：`layout` 依赖 `@ui-kit/*`，规则回头
+放进本目录而不是壳里的理由是依赖方向：壳读导航与 UI 包，导航规则不能反向依赖壳
 import `layout` 会成环；而它唯一的漂移判据 `menuComponentWarning()` 就在隔壁 `catalog.mjs`，
 拆开就会变成「同一件事两处口径」。
 
@@ -86,7 +86,7 @@ vue-router 里是一次「覆盖 `pendingLocation` 再判 duplicated」的空导
 - 三层分工：通用弹层（定位 / 关闭 / 命令键回传，不认识菜单）在
   `@ui-kit/components/context-menu`；菜单权限、命令键与身份回读在
   `@zjarlin/system-user-ui` 的 `frontend/components/sidebar-menu-host/`；表单装配与排序工厂同在该目录。
-  `@zjarlin/layout` 只保留两个扩展点接口；
+  `@zjarlin/layout` 只保留扩展点契约，壳实现归 `std-studio` 底座；
 - `SidebarMenuRef` 的字段定义只有一份：本目录 `catalog.d.mts` 的 `MenuNodeData`，
   业务侧的 `SidebarMenuRef` 是它的别名（换成两个同名接口时，字段各改一半会在运行期对不上）；
 - `catalog.mjs` 的 `menuData(row)` 给每个导航节点带上 `data.menuId/menuType/menuParentId`，

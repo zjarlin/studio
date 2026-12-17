@@ -19,7 +19,7 @@
     "test:plugin-sdk": "bun test packages/plugin-foundation/std-plugin-sdk/tests",
     "test:config-center": "node --test 'packages/common/infra/config-center/tests/**/*.test.mjs' && bun test packages/common/infra/config-center/tests/*.test.ts",
     "test:login-ui": "node --test 'packages/biz/login-ui/tests/**/*.test.mjs'",
-    "test:layout": "node --test 'packages/common/infra-ui/layout/tests/**/*.test.mjs'",
+    "test:layout": "node --test 'packages/plugin-foundation/std-studio/tests/layout/**/*.test.mjs'",
     "test:plugin-market": "bun run --cwd packages/common/infra-ui/plugin-market test",
     "test:openapi-workbench": "bun run --cwd packages/common/infra-backend/openapi-workbench test",
     "typecheck": "bun run --cwd packages/common/infra-backend/openapi-workbench typecheck && bun run --cwd packages/common/infra-ui/permission-meta typecheck",

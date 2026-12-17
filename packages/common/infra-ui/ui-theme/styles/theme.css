@@ -6,8 +6,7 @@
   1. tokens   设计令牌（颜色/尺寸）
   2. base     元素级重置与焦点环
   3. element  Element Plus 组件级变量覆盖
-  4. shell    应用壳布局
-  5. page     页面骨架公共类
+  4. page     页面骨架公共类
 
   为什么组件库的样式也在这里，而不是让宿主自己 import：宿主只该记一句「引主题」，
   忘了引 Element Plus 的样式不会报错，只会让整站控件裸奔（这一条以前就写在宿主
@@ -21,5 +20,4 @@
 @import './tokens.css';
 @import './base.css';
 @import './element.css';
-@import '@zjarlin/layout/styles/shell.css';
 @import './page.css';

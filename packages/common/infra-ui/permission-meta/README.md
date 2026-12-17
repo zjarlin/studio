@@ -399,7 +399,7 @@ defineOptions({ name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAl
 管理员需要按现场的机器情况单独调。所以它两边都有来源：源码是**首扫默认值**（落库那一列），
 后台「缓存状态」可以在库上改。
 
-判定规则是 **`false` 优先**，不是「后台覆盖源码」：`@zjarlin/layout` 的 `isCacheablePage()`
+判定规则是 **`false` 优先**，不是「后台覆盖源码」：`std-studio` 页面页签实现里的 `isCacheablePage()`
 拿组件 meta 与菜单装配算出的 `getNoCachePaths()` 取「任一为 false 即不缓存」。理由是代价不对称 ——
 漏缓存只是重新取一次数，错缓存会留下一个一直在跑的实例。所以后台能把「缓存」改成「不缓存」，
 但推不翻源码声明的 `keepAlive: false`（要放开得先改源码）。
@@ -468,7 +468,7 @@ defineOptions({ layout: 'fullscreen' })
 注意 `layout` **不是**「菜单显隐」。它只决定这一页用哪个壳，不影响菜单树：
 菜单显隐在任何一端都只有一个判据 —— `hidden`（落库 `visible`）。
 移动壳默认不挂菜单，需要导航条时读 `MENU_ITEMS`（与后台侧栏同一份），所以不存在
-「PC 显示、手机隐藏」的第二套开关。详见 `@zjarlin/layout` 的 README「移动端没有第二套菜单」。
+「PC 显示、手机隐藏」的第二套开关。菜单显隐在运行底座 `std-studio` 里同样只有 `menu.hidden` 一个判据。
 移动页底栏默认关闭。需要显示默认 Tabbar 或注册型底栏时，在同一页面锚点声明 `mobileFooter: true`；未声明与 `false` 都隐藏，只影响该页。
 
 `mobileScreen: true` 是 `layout: 'mobile'` 的**旧写法**，采集时归一到 `layout`，两者等价。
@@ -480,12 +480,12 @@ defineOptions({ layout: 'fullscreen' })
 | --- | --- | --- |
 | 声明 | 页面 `.vue` 的 `defineOptions`（`v-meta` 为兼容别名） | 采集进 `MenuDeclaration.layout` / `mobileFooter`（构建产物 `virtual:page-catalog`） |
 | 路由 | 宿主的 `describePage()` → `@zjarlin/navigation/menu-routes` 的 `planMenuRoutes` | 从构建产物读（**不是**从数据库行），写进路由规格的 `meta.layout` / `meta.mobileFooter` |
-| 选壳 | 宿主 `ui/src/App.vue` 的 `shellOf`（`@zjarlin/layout/shell` 的 `useAppShell`） | `meta.layout` 决定挂 `AdminLayout` / `MobileLayout` / 不挂壳；`mobileFooter` 只由 `MobileLayout` 读 |
+| 选壳 | 运行底座 `std-studio` 的 `frontend/plugins/layout/AdminLayout.vue`（旧宿主为 `ui/src/App.vue`） | `meta.layout` 决定挂后台壳 / 移动壳 / 不挂壳；`mobileFooter` 只由移动壳读 |
 
 为什么不落数据库：它描述「这一页长什么样」，不是「菜单怎么显示」。管理员可以改标题、图标、
 排序，但不该能改一页用哪个壳 —— 那会让同一份源码在两边渲染成两个东西。
 `defineOptions({ layout })` 是菜单页的**唯一**声明方式（采集后写进 `route.meta`）；不进菜单的独立页面
-（手写路由）则直接由运行期从组件选项读 —— 两条路径读的是同一个键，见 `useAppShell` 的选壳优先级。
+（手写路由）则直接由运行期从组件选项读 —— 两条路径读的是同一个键，见运行底座布局的选壳优先级。
 
 ### 目录 URL：取文件夹名
 
@@ -754,8 +754,7 @@ await sync({ catalog, sink })
   本模块不猜拼音。已有同名/同路径目录直接复用，同名不同路径或同路径不同名会报错。
 - 同 `metaId` 同内容的声明重复合并是幂等的；`metaId`、`component` 或路径冲突直接抛错，
   不会静默覆盖。
-- 宿主还要把页面的 `mount` 用 `@zjarlin/layout` 的 `MountPage`（key = `${pluginId}/${pageId}`）
-  注册进 `Page` token，路由才能按菜单行的 `component` 找到运行期页面。插件 `menu` 的字段契约
+- 运行底座 `std-studio` 把页面的 `mount` / `component` 注册进 `std:layout`，路由按 `id` 生成路径后渲染运行期页面。插件 `menu` 的字段契约
   在 `@zjarlin/plugin-sdk/frontend` 的 `PageMenu`，本模块的 `PluginPageMenu` 与之结构兼容。
 
 ## 扩展点：资源贡献者（Spring 风格生命周期）

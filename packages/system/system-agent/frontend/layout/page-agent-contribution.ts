@@ -11,7 +11,7 @@ import { LayoutHeaderAgentContribution, type LayoutPlugin } from '@zjarlin/layou
  * 页面助手的顶栏贡献：**一个图标按钮 + 一份注册表**，都由本包负责。
  *
  * 分工是刻意的：
- * - **壳**（`@zjarlin/layout`，属于 `common`）只知道「顶栏有一个助手槽」，不 import 本包；
+ * - **布局契约**（`@zjarlin/layout`，属于 `common`）只声明「顶栏有一个助手槽」，不 import 本包；
  * - **本包**（`system-agent`，属于 `system`）决定用什么组件、哪个图标、注册表怎么建。
  *
  * 这就是 `common` 不反向依赖 `system` 的落点：把「AI 能力」从壳里拿出去，壳只留槽位。

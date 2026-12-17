@@ -52,6 +52,7 @@
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/flyway-ts": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
+    "lru-cache": "11.6.0",
     "zod": "catalog:backend"
   },
   "peerDependencies": {

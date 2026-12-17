@@ -38,7 +38,7 @@ JVM `/agent/*` 的兼容后端。它**没有页面** —— 模型配置页已�
 它是平台内置的 AI 能力，认识「模型/服务商/写操作」这些平台概念，不是与领域无关的技术件。
 
 此前 `page-agent` 住在 `common`，唯一理由是躲开 `common → system` 的反向依赖。搬到 `system` 后这份别扭消失：
-管理后台壳（`common` 的 `@zjarlin/layout`）只声明一个顶栏槽位抽象类 `LayoutHeaderAgentContribution`，
+布局扩展契约（`common` 的 `@zjarlin/layout`）只声明一个顶栏槽位抽象类 `LayoutHeaderAgentContribution`，
 本包的 `./layout-plugin` 往里 `contribute()` 组件与图标 —— **壳不认识本包**，卸载本包只少一个图标。
 
 ```ts
@@ -94,7 +94,7 @@ usePageAgent({ id: () => entityId.value, prompt: () => '…', getContext: () => 
 ## 依赖
 
 `vue@^3.5`、`element-plus@^2.9`、`@element-plus/icons-vue@^2.3.1`（顶栏图标）、`deep-chat@2.5.1`（页面助手面板）、
-`@microsoft/fetch-event-source@^2.0.1`（SSE）、`markdown-it@^14.1`（助手消息渲染）、`@zjarlin/layout`（顶栏槽位抽象类）、
+`@microsoft/fetch-event-source@^2.0.1`（SSE）、`markdown-it@^14.1`（助手消息渲染）、`@zjarlin/layout`（顶栏槽位契约，壳实现归 `std-studio` 底座）、
 `@zjarlin/cordis-ext`、`@zjarlin/ui-kit`。两个组件的传输层互不依赖：`page-agent` 不需要 `@zjarlin/http`，
 `ai-agent-chat` 直连模式也不需要，后台模式才要宿主注入。
 

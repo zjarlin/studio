@@ -3,67 +3,27 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "可复用的管理后台布局：侧栏、顶栏、页签、设置抽屉与页面缓存",
+  "description": "布局扩展契约（壳实现已合入 std-studio 底座）",
   "exports": {
     ".": "./frontend/index.ts",
-    "./HomeEntry.vue": "./frontend/shell/HomeEntry.vue",
-    "./ShellSidebar.vue": "./frontend/shell/ShellSidebar.vue",
-    "./ShellColumnsSidebar.vue": "./frontend/shell/ShellColumnsSidebar.vue",
-    "./ShellHeaderBar.vue": "./frontend/shell/ShellHeaderBar.vue",
-    "./UserMenu.vue": "./frontend/shell/UserMenu.vue",
-    "./shell": "./frontend/shell/useAppShell.ts",
-    "./menu-mode": "./frontend/shell/menuMode.ts",
-    "./viewport": "./frontend/shell/viewport.ts",
-    "./SettingsDrawer.vue": "./frontend/shell/SettingsDrawer.vue",
     "./shared": "./shared/index.ts",
-    "./di": "./di.ts",
-    "./styles/shell.css": "./frontend/styles/shell.css",
-    "./TagsView.vue": "./frontend/shell/TagsView.vue",
-    "./use-page-tabs": "./frontend/shell/usePageTabs.ts",
-    "./styles/components.css": "./frontend/styles/components.css",
-    "./LayoutSettingsFields.vue": "./frontend/shell/LayoutSettingsFields.vue",
-    "./page-tabs": "./frontend/shell/pageTabs.mjs"
+    "./package.json": "./package.json"
   },
   "files": [
     "package.json",
     "AGENTS.md",
     "README.md",
     "frontend",
-    "di.ts",
-    "shared",
-    "!tests",
-    "!**/tsconfig.json"
+    "shared"
   ],
   "dependencies": {
     "@deepseek-ai/cordis": "catalog:runtime",
-    "@zjarlin/cordis-ext": "workspace:*",
-    "@zjarlin/tree-kit": "workspace:*"
+    "@zjarlin/cordis-ext": "workspace:*"
   },
   "peerDependencies": {
-    "@element-plus/icons-vue": "catalog:peer",
-    "@zjarlin/config-center": "workspace:*",
-    "@zjarlin/devtools": "workspace:*",
-    "@zjarlin/http": "workspace:*",
-    "@zjarlin/i18n": "workspace:*",
     "@zjarlin/navigation": "workspace:*",
-    "@zjarlin/platform-logger": "workspace:*",
-    "@zjarlin/plugin-market": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/ui-icon": "workspace:*",
-    "@zjarlin/ui-kit": "workspace:*",
-    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "catalog:peer",
-    "vant": "catalog:peer",
     "vue": "catalog:peer",
     "vue-router": "catalog:peer"
-  },
-  "peerDependenciesMeta": {
-    "@zjarlin/i18n": {
-      "optional": true
-    },
-    "@zjarlin/ui-foundation": {
-      "optional": true
-    }
   }
 }

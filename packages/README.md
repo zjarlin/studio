@@ -21,7 +21,7 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | 包 | 目录 | 用途 | 关键入口 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/ui-kit` | `common/ui-kit` | 基础 UI 组件与主题、少量宿主端口（消息/权限/缓存/视口/图标）；纯函数与类型在 `@zjarlin/ui-foundation`，请求在 `@zjarlin/http`，账号在 `@zjarlin/system-auth`，导航在 `@zjarlin/navigation` | `./components/*`、`./host`、`./shared/*`、`./styles/theme.css` | ✅ | — |
-| `@zjarlin/layout` | `common/infra-ui/layout` | 管理后台布局、壳装配与导航编排：侧栏、顶栏、页签、设置抽屉、首页装配态与页面缓存 | `.`、`./shell`、`./shared`、`./di` | ✅ | — |
+| `@zjarlin/layout` | `common/infra-ui/layout` | 布局扩展契约（token）；壳实现已合入 `std-studio` 底座 `frontend/plugins/layout/` | `.`、`./shared` | — | — |
 | `@zjarlin/navigation` | `common/infra-ui/navigation` | 菜单目录、访问态、路由规格、菜单事件、宿主路由端口与路由兜底页 | `.`、`./access`、`./catalog.mjs`、`./menu-routes.mjs`、`./router`、`./RouteFallback.vue` | ✅ | — |
 | `@zjarlin/finder` | `common/finder` | Finder 式分栏浏览：按选中路径渲染多栏、键盘漫游与选中事件；只认 `id`/`label`/`children` | `.`（`Finder`、`FinderNode`）、`./frontend/columns.mjs` | ✅ | — |
 | `@zjarlin/icon-rail` | `common/icon-rail` | 竖向图标导轨（根级切换）：一列等宽按钮只有一项选中，图标走插槽 | `.`（`IconRail`、`IconRailEntry`） | ✅ | — |

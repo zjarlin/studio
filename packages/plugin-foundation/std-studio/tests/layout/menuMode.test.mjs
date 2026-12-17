@@ -6,7 +6,7 @@ import {
   isLeafMenu,
   menuModeForViewport,
   MENU_MODES
-} from '../../frontend/shell/menuMode.ts'
+} from '../../frontend/plugins/layout/menuMode.ts'
 
 const leaf = (id) => ({ id, label: id })
 const root = (id, children) => ({ id, label: id, children })

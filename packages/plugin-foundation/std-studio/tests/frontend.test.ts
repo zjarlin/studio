@@ -5,7 +5,7 @@ import { buildShellMenu, flattenShellMenu, shellMenuPages, shellNavigationItems 
 import { normalizeSettings, type Settings } from '../frontend/plugins/settings/model'
 import { applyTheme } from '../frontend/plugins/settings/brand'
 import { canUseDevTools } from '../frontend/devtools-access'
-import { applyTabCommand, closeTab, upsertTab } from '@zjarlin/layout/page-tabs'
+import { applyTabCommand, closeTab, upsertTab } from '../frontend/plugins/layout/pageTabs.mjs'
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_PERMISSION } from '@zjarlin/ui-ports/shared/permission'
 import { ref } from 'vue'

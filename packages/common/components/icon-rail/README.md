@@ -2,7 +2,7 @@
 
 > 依赖入口与维护约束见 [AGENTS.md](./AGENTS.md)；本文件只讲使用。
 
-竖向图标栏：一列等宽按钮，只有一个处于选中态；文字竖排、图标按条目轮换色相。
+竖向图标栏：一列等宽按钮，只有一个处于选中态；文字整体逆时针旋转 90°、图标位于文字下方并按条目轮换色相。
 用于「根级切换」——分栏浏览的第一栏、设置面板的一级分区。
 
 组件不读图标库、不认业务字段：图标走 `#icon` 插槽，`data` 原样带回，选中态由宿主给 `activeId`。
@@ -34,7 +34,7 @@ const active = ref('symbols')
 | `items`     | `IconRailEntry[]` | `[]`    | 条目（`id` / `label` / `disabled?` / `data?`） |
 | `activeId`  | `string`          | `''`    | 当前选中 id                                    |
 | `label`     | `string`          | `''`    | 整栏可访问名称                                 |
-| `showLabel` | `boolean`         | `true`  | 是否在图标下显示文字；关掉只剩图标 + `title`   |
+| `showLabel` | `boolean`         | `true`  | 是否显示旋转文字；关掉只剩图标 + `title`       |
 | `disabled`  | `boolean`         | `false` | 整栏只读                                       |
 
 | 事件     | 参数            |
@@ -45,8 +45,8 @@ const active = ref('symbols')
 | ------ | ------------------------------------ |
 | `icon` | `{ item, active }`，缺省显示名称首字 |
 
-`↑ ↓ / Home / End` 在条目间移动焦点（跳过禁用项），窄宽度用 `--icon-rail-width` 覆盖（默认 68px）；
-标签默认竖排，图标按 5 个语义色相轮换。
+`↑ ↓ / Home / End` 在条目间移动焦点（跳过禁用项），窄宽度用 `--icon-rail-width` 覆盖（带文字默认 20px，仅图标默认 34px）；
+标签整体逆时针旋转 90°，图标紧贴文字下方且宽度与文字行高一致，按 5 个语义色相轮换。
 
 ## 形态
 

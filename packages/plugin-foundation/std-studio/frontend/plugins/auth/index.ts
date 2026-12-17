@@ -18,7 +18,7 @@ function createSession() {
   const isAdmin = computed(() => principal.value?.role === 'admin')
   const tabsKey = computed(() => `studio.tabs:${JSON.stringify([principal.value?.tenant, principal.value?.user])}`)
   async function request(path: string, body?: BodyInit, method: 'POST' | 'PATCH' | 'PUT' = 'POST') {
-    const headers = ['login','accounts','plugin-roles','department-memberships','agent/pi-config'].includes(path) ? { 'Content-Type': 'application/json' } : undefined
+    const headers = ['login','accounts','plugin-roles','department-memberships','agent/pi-config','settings'].includes(path) ? { 'Content-Type': 'application/json' } : undefined
     const response = await fetch(`/api/${path}`, body === undefined ? {} : { method, body, headers })
     if (response.status === 401) {
       if (path === 'session' && (!principal.value || principal.value.anonymous === true)) {

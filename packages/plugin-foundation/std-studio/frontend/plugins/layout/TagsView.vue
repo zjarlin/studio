@@ -2,17 +2,7 @@
 import type { Component } from 'vue'
 import { nextTick, ref, watch } from 'vue'
 import { ArrowDown, ArrowLeft, ArrowRight, Close, RefreshRight } from '@element-plus/icons-vue'
-
-interface TagsViewLabels {
-  /** 整条页签导航的无障碍名称。 */
-  navigation: string
-  scrollLeft: string
-  scrollRight: string
-  refresh: string
-  actions: string
-  closeTab: string
-  commands: Record<string, string>
-}
+import type { TagsViewLabels } from './types.ts'
 
 /**
  * 多页签条：负责页签滚动、激活态、关闭和批量命令。

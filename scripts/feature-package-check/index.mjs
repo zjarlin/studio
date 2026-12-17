@@ -1057,7 +1057,7 @@ const TREE_KIT_SCOPE = [
   // `ui-kit/frontend/hooks` 已删除：`useForm` 归表单域（`components/form/src/useForm.ts`），
   // `useCache` 归存储端口（`host/storage-cache.ts`）。目录按后缀分组正是要消除的形态，
   // 所以这里不再登记它 —— 若它重新出现，扫描会因为在 scope 里缺失而看得出来。
-  'packages/common/infra-ui/layout/frontend',
+  'packages/plugin-foundation/std-studio/frontend/plugins/layout',
   'packages/system/system-user/backend',
   'packages/system/system-user/frontend',
   'packages/system/system-area/backend',
@@ -1111,7 +1111,7 @@ const MENU_EXCLUSIVE_HIDING_FIELDS = [
 /** 菜单语义的落点：菜单行契约、导航计算、菜单项映射。只查这几处。 */
 const MENU_SEMANTIC_FILES = [
   'packages/common/ui-kit/frontend/features/navigation',
-  'packages/common/infra-ui/layout/frontend/shell/menuItems.ts',
+  'packages/plugin-foundation/std-studio/frontend/plugins/layout/menu.ts',
   'packages/common/infra-ui/permission-meta/frontend/catalog'
 ]
 

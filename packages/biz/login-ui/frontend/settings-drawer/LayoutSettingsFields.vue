@@ -1,19 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { MENU_MODES, type MenuMode } from './menuMode.ts'
-
-interface LayoutSettingsLabels {
-  section: string
-  menuMode: string
-  menuModes: Record<MenuMode, string>
-  showLogo: string
-  showBreadcrumb: string
-  showTagsIcon: string
-  uniqueOpened: string
-  collapsed: string
-  showTagsView: string
-  compact?: string
-}
+import { MENU_MODES, type MenuMode } from './menuMode'
+import type { LayoutSettingsLabels } from './types'
 
 /**
  * 布局设置控件：菜单形态、导航显隐和页签行为。

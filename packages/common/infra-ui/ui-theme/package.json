@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "通用 UI 设计令牌、Element Plus 变量覆盖与页面样式；shell.css 由 @zjarlin/layout 提供并在聚合入口按顺序引入。",
+  "description": "通用 UI 设计令牌、Element Plus 变量覆盖与页面样式；应用壳样式归 std-studio 底座",
   "exports": {
     "./package.json": "./package.json",
     "./theme.css": "./styles/theme.css",
@@ -12,9 +12,12 @@
     "./element.css": "./styles/element.css",
     "./page.css": "./styles/page.css"
   },
-  "files": ["package.json", "README.md", "styles"],
+  "files": [
+    "package.json",
+    "README.md",
+    "styles"
+  ],
   "peerDependencies": {
-    "@zjarlin/layout": "workspace:*",
     "element-plus": "catalog:peer"
   }
 }

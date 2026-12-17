@@ -15,10 +15,9 @@
 HTTP 实现 `HttpDatabaseConnectionServiceImpl` 在 `shared/database-connection-api.ts`；后端半边
 （覆盖文件、部署事实、三条端点）在 `backend/connection/`。
 
-页签接入不在本包：token 与消费方（`SettingsDrawer.vue`）都在 `@zjarlin/layout`，
-所以注册动作由 layout 的 `SettingsTabsCompiletimePlugin` 完成
-（`frontend/shell/settings-tabs.ts`，异步 import 上面两个 `.vue` 入口）。
-本包不反向依赖 `@zjarlin/layout` —— layout 已经依赖本包，反向引用会成包级环。
+页签接入不在本包：token 在 `@zjarlin/layout` 契约包，消费方由运行底座 `std-studio`
+或登录页自己的设置抽屉提供；壳实现已不在 `@zjarlin/layout`。
+本包不反向依赖 `@zjarlin/layout`，避免形成包级环。
 
 分组是**展示层**，不落库：`infra_config.category` 固定是 `env`，它是后端 `listEnv()`
 的筛选条件，改成「数据库」「认证」会让这些行不再被运行期配置读取。页面按键名前缀

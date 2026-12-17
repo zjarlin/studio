@@ -1,4 +1,4 @@
-import { MENU_MODES, type MenuMode } from '@zjarlin/layout/menu-mode'
+import { MENU_MODES, type MenuMode } from '../layout/menuMode'
 import { DEFAULT_LOGO, DEFAULT_THEME_COLOR, DEFAULT_TITLE } from './brand'
 
 export interface Settings {
@@ -28,7 +28,7 @@ const menuMode = (value: unknown, fallback: MenuMode): MenuMode =>
     : fallback
 
 export const defaultSettings = (): Settings => ({
-  dark: localStorage.getItem('studio.theme') === 'dark',
+  dark: false,
   showTagsView: true,
   showTagsIcon: true,
   showLogo: true,

@@ -18,7 +18,7 @@
 | [`@zjarlin/ui-map-picker`](../components/ui-map-picker/README.md) | 高德地图选点 |
 | [`@zjarlin/ui-compose`](../components/ui-compose/README.md) | 权限门、内容外壳、卡片矩阵、详情面板注册表与全局组件安装 |
 | [`@zjarlin/navigation`](../infra-ui/navigation/README.md) | 导航领域模型、路由规格与菜单展示控件 |
-| [`@zjarlin/layout`](../infra-ui/layout/README.md) | 管理后台外壳、页签、移动布局与壳样式 |
+| [`@zjarlin/layout`](../infra-ui/layout/README.md) | 布局扩展契约（token）；壳实现已合入 std-studio 底座 |
 
 ## 入口
 

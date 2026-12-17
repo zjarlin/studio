@@ -5,7 +5,7 @@
 // `localhost:5173` 会先落到桌面版登录，用户得自己改地址；反过来桌面打开别人转发的
 // `/m/login` 又是一屏单列纵排。现在两条地址都落在这里，选哪一套看断点：
 //
-// - 窄屏（`< md`，即 `<= 767.9px`，与 `styles/shell.css` 同一判据，来自 `@zjarlin/layout` 的
+// - 窄屏（`< md`，即 `<= 767.9px`，与布局壳的 `shell.css` 同一判据，来自
 //   `MOBILE_QUERY`）→ `MobileLoginPage`（单列纵排，品牌区 + 圆角表单卡片）；
 // - 其余 → `LoginPage`（双栏欢迎区）。
 //
@@ -14,7 +14,7 @@
 //
 // 切换断点时组件会重建，正在输入的账号密码随之清空 —— 桌面调试时拖窗口跨断点才会遇到，
 // 且登录表单本来就不该把凭据留在内存里跨形态传递。
-import { useIsMobile } from '@zjarlin/layout'
+import { useIsMobile } from '@zjarlin/ui-ports/host'
 import LoginPage from './LoginPage.vue'
 import MobileLoginPage from './mobile/MobileLoginPage.vue'
 

@@ -32,19 +32,21 @@
   ],
   "peerDependencies": {
     "@element-plus/icons-vue": "catalog:peer",
+    "@zjarlin/captcha": "workspace:*",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/devtools": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/layout": "workspace:*",
+    "@zjarlin/navigation": "workspace:*",
+    "@zjarlin/platform-logger": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
-    "vue": "catalog:peer",
-    "@zjarlin/captcha": "workspace:*",
-    "@zjarlin/system-auth": "workspace:*",
-    "@zjarlin/navigation": "workspace:*",
-    "@zjarlin/platform-logger": "workspace:*"
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/cordis-ext": {

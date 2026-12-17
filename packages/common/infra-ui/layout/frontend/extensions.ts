@@ -9,10 +9,9 @@
  * | 注册 | `@Single(Token)`（模块求值期）或 `ctx.di.contribute(Token, value)`（插件 Fiber 内） |
  * | 消费 | `useAll(Token)`（`@zjarlin/cordis-ext/frontend/vue`），已按 `order` 升序 |
  *
- * 这条约束的理由是「一张表」：以前这里有个 `LayoutRegistry` 自建
- * `Map<slot, items>`，`add()` / `getAll()` / `subscribe()` 各写一遍，而同一个包的
- * `page-runtime.ts` 走的是 `ctx.di.getAll(Page)` —— 同一个容器两套读写方式，
- * 装卸语义还得各自维护。现在只有容器一张表，装卸由 Fiber 负责。
+ * 这条约束的理由是「一张表」：以前壳里自建过 `Map<slot, items>`，而页面缓存又走
+ * 另一套容器读取 —— 同一个容器两套读写方式，装卸语义还得各自维护。现在契约包只有
+ * 容器这一张表，壳与页面实现由 `std-studio` 底座各自托管。
  *
  * 槽位之间**不共享 token**：`MOBILE_HEADER` / `NAV` / `FOOTER` 形状相同，但语义是三个
  * 独立的扩展点，共用一个 token 会让「这个导航条」和「那个底栏」互相串。

@@ -18,7 +18,7 @@
 - 租户套餐表单额外依赖 `@zjarlin/system-user-ui/shared` 的 `MenuService`（`getSimpleMenusList()` 拉菜单树）
   与 `@zjarlin/tree-kit/shared`（把菜单树转成 `el-tree` 可用的节点结构）。
 - 另有 [TenantSelect.vue](frontend/components/TenantSelect.vue)（顶栏全局租户切换），通过
-  [layout-plugin.ts](frontend/layout-plugin.ts) 自动注册到 `@zjarlin/layout` 顶栏扩展点；宿主不再手工 import 或传参。
+  [layout-plugin.ts](frontend/layout-plugin.ts) 自动注册到 `@zjarlin/layout` 顶栏扩展契约（壳实现归 `std-studio` 底座）；宿主不再手工 import 或传参。
   `frontend/components/messages.ts` 是它的中文词条。
 
 ## 接口

@@ -54,9 +54,9 @@ Element Plus 主题；不需要宿主 Sass 变量或原子 CSS 插件。
 窄屏（`max-width: 767.9px`，与移动壳同一断点）用 CSS 隐藏按钮但保留弹窗与快捷键监听；根节点
 保持单元素，宿主透传的 `class` 才落得上。
 
-后端仓库里的挂载点是**布局包** `@zjarlin/layout` 的 `LayoutHeaderContribution`（`id:
-layout/menu-search`，`order: 90`，见 `packages/common/infra-ui/layout/frontend/shell/
-MenuSearchHeader.vue`），不是业务页面 —— 换一个宿主也不用手抄一遍挂载代码。
+运行底座 `std-studio` 在 `frontend/plugins/layout/ShellHeader.vue` 内直接挂页面搜索；
+旧宿主若使用这里的 `MenuSearch`，由宿主自己的布局插件通过 `HeaderContribution`
+注册入口。`@zjarlin/layout` 只保留扩展点契约，不再承载壳组件。
 
 回归命令（都在消费仓库根 / `ui` 下执行，`test:navigation` / `typecheck:navigation` /
 `test:navigation:browser` 这三个脚本名**并不存在**）：
