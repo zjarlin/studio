@@ -28,7 +28,7 @@ export interface MetaFieldSpec {
    * 属于**组件选项**：正式位置是同文件的 `defineOptions({ … })`，`v-meta` 里只是兼容别名。
    *
    * 判据是「这个字段描述组件本身长什么样，而不是它在菜单树里的位置」：
-   * `layout` / `mobileFooter` / `keepAlive` 都是这种 —— 任何拿到组件的代码都能直接读，
+   * `layout` / `mobileScreen` / `keepAlive` 都是这种 —— 任何拿到组件的代码都能直接读，
    * 不必先跑一遍菜单采集。写在 `v-meta` 里仍然收（存量页面不打断），但会告警。
    */
   componentOwned?: boolean
@@ -94,14 +94,6 @@ export const BUILTIN_META_FIELDS: Readonly<Record<string, MetaFieldSpec>> = {
     scope: ['page'],
     componentOwned: true,
   },
-  mobileFooter: {
-    type: 'boolean',
-    summary:
-      'true = 显示移动业务壳底栏；未声明或 false = 隐藏。正式位置是同文件 defineOptions({ mobileFooter })',
-    scope: ['page'],
-    componentOwned: true,
-  },
-
   // ---- 后端菜单配置 ----
   icon: { type: 'string', summary: '菜单图标；以后端菜单配置为准，v-meta 只作首扫默认值', backendOwned: true },
   order: { type: 'number', summary: '排序；以后端菜单配置为准，v-meta 只作首扫默认值', backendOwned: true },

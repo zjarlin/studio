@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { Router } from 'vue-router'
 export { definePlugin } from './index.js'
 
 /**
@@ -42,6 +43,8 @@ export interface Contribution {
   id: string
   title: string
   icon?: string
+  /** 页面使用的宿主壳；缺省为后台壳。 */
+  layout?: 'admin' | 'mobile' | 'fullscreen'
   /** 菜单层级、路径、显隐与权限码；省略 = 根级、无权限码。 */
   menu?: PageMenu
   /** 页面按钮与权限声明；管理端据此给角色分配按钮权限。 */
@@ -275,6 +278,7 @@ export interface LowCodeService {
 declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'std:layout': LayoutService
+    'std:router': Router
     'std:page-agent': PageAgentService
     'std:devtools': DevToolsService
     'std:auth': AuthService

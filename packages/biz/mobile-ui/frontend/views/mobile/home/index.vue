@@ -24,7 +24,7 @@ import OkmNavBar2 from '@zjarlin/components/mobile-components/okm-nav-bar2/index
 
 // 页面形状（挂哪个壳、要不要底栏、会不会被缓存）是组件自己的事：
 // 写在 defineOptions 里，任何拿到组件的代码都读得到；`v-meta` 只留菜单树上的身份与位置。
-defineOptions({ name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAlive: false })
+defineOptions({ name: 'MobileHome', layout: 'mobile', keepAlive: false })
 </script>
 
 <style scoped>

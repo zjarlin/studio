@@ -5,7 +5,7 @@
     目录是 `/infra`。同目录页面都在 `infra/` 里，文件夹名就是答案：拆包 / 缺包 / 改中文名都不会换 URL，
     system_menu 的旧目录行与目录授权因此不会失效。
     本页在菜单树里的字段（path / hidden / permission 等）加在下面这个 v-meta 里；
-    「这页长什么样、会不会被缓存」（layout / mobileFooter / keepAlive）属于组件选项，
+    「这页长什么样、会不会被缓存」（layout / keepAlive）属于组件选项，
     写在 defineOptions 里 —— v-meta 只是兼容别名，门禁会报。
   -->
     <ContentWrap v-meta="{ parentName: '基础设施', name: '文件管理' }">

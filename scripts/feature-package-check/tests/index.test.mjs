@@ -464,16 +464,16 @@ test('组件选项字段（mobileScreen）写在页面锚点：报错并指路 d
   assert.match(problems[0], /defineOptions/)
 })
 
-test('组件选项字段（layout / mobileFooter / keepAlive）写在页面锚点：逐个报出', () => {
+test('组件选项字段（layout / mobileScreen / keepAlive）写在页面锚点：逐个报出', () => {
   const root = fixture()
   anchorPackage(root, 'shape', '@zjarlin/shape', [
     ['shape/a/index.vue', "parentName: '示例', name: '甲', layout: 'mobile'"],
-    ['shape/b/index.vue', "parentName: '示例', name: '乙', mobileFooter: true"],
+    ['shape/b/index.vue', "parentName: '示例', name: '乙', mobileScreen: true"],
     ['shape/c/index.vue', "parentName: '示例', name: '丙', keepAlive: false"]
   ])
   const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 3)
-  for (const field of ['layout', 'mobileFooter', 'keepAlive']) {
+  for (const field of ['layout', 'mobileScreen', 'keepAlive']) {
     assert.ok(problems.some((p) => p.includes(`组件选项字段 \`${field}\``)), `缺少 ${field} 的报错`)
   }
 })
@@ -483,7 +483,7 @@ test('组件选项字段写进 defineOptions：页面锚点干净，不报', () 
   anchorPackage(root, 'shape', '@zjarlin/shape', [
     [
       'shape/a/index.vue',
-      "<script setup>\ndefineOptions({ layout: 'mobile', mobileFooter: true, keepAlive: false })\n</script>\n" +
+      "<script setup>\ndefineOptions({ layout: 'mobile', keepAlive: false })\n</script>\n" +
         "<template><div v-meta=\"{ parentName: '示例', name: '甲' }\" /></template>"
     ]
   ])
@@ -522,7 +522,7 @@ test('字段说明里出现成对花括号（文档示例）不会把字段体�
   // 症状是「后一个字段的标记读到前一个字段上」—— 表现为门禁随机漏报或误报。
   const root = fixture()
   anchorPackage(root, 'demo', '@zjarlin/demo', [
-    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', mobileFooter: true"]
+    ['demo/screen/index.vue', "parentName: '示例', name: '示例屏幕', layout: 'mobile'"]
   ])
   const registry = REGISTRY_SOURCE.replace(
     '  // ---- 后端菜单配置 ----',
@@ -531,7 +531,7 @@ test('字段说明里出现成对花括号（文档示例）不会把字段体�
   write(root, 'studio/packages/common/infra-ui/permission-meta/frontend/catalog/meta-fields.ts', registry)
   const { problems } = checkPageAnchorSettings(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /组件选项字段 `mobileFooter`/)
+  assert.match(problems[0], /组件选项字段 `layout`/)
 })
 
 test('页面锚点把字段值当键写：单独指路「是不是漏了引号」', () => {

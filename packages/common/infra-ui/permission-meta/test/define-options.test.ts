@@ -1,5 +1,5 @@
 // @vitest-environment node
-// `defineOptions` 的静态读取：它是页面形状（选壳 / 底栏 / 缓存）的正式来源，
+// `defineOptions` 的静态读取：它是页面形状（选壳 / 缓存）的正式来源，
 // 读错一次就是「页面挂在错的壳里」或「缓存开关静默失效」，所以逐条钉住。
 import { describe, expect, it, vi } from 'vitest'
 import { readDefineOptions } from '../frontend/catalog/define-options.ts'
@@ -8,17 +8,17 @@ import { BUILTIN_META_FIELDS } from '../frontend/catalog/meta-fields.ts'
 const sfc = (script: string) => `<script setup lang="ts">\n${script}\n</script>\n<template><div /></template>`
 
 describe('defineOptions：只读页面形状相关的键', () => {
-  it('读出 name / layout / mobileFooter / keepAlive', () => {
+  it('读出 name / layout / keepAlive', () => {
     expect(
       readDefineOptions(
-        sfc("defineOptions({ name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAlive: false })"),
+        sfc("defineOptions({ name: 'MobileHome', layout: 'mobile', keepAlive: false })"),
       ),
-    ).toEqual({ name: 'MobileHome', layout: 'mobile', mobileFooter: 'true', keepAlive: 'false' })
+    ).toEqual({ name: 'MobileHome', layout: 'mobile', keepAlive: 'false' })
   })
 
   it('不认识的键（inheritAttrs / props / emits）不进结果', () => {
     expect(
-      readDefineOptions(sfc("defineOptions({ name: 'X', inheritAttrs: false, props: ['a'], layout: 'admin' })")),
+      readDefineOptions(sfc("defineOptions({ name: 'X', inheritAttrs: false, props: ['a'], layout: 'admin', mobileFooter: true })")),
     ).toEqual({ name: 'X', layout: 'admin' })
   })
 
@@ -26,9 +26,8 @@ describe('defineOptions：只读页面形状相关的键', () => {
     const source = sfc(`defineOptions({
   name: 'MobileMe',
   layout: 'mobile',
-  mobileFooter: true,
 })`)
-    expect(readDefineOptions(source)).toEqual({ name: 'MobileMe', layout: 'mobile', mobileFooter: 'true' })
+    expect(readDefineOptions(source)).toEqual({ name: 'MobileMe', layout: 'mobile' })
   })
 
   it('嵌套对象不会把字段截断：先按括号配对再切键', () => {
@@ -59,7 +58,7 @@ describe('要读哪些键：由注册表的 componentOwned 标记决定，不是
     const owned = Object.entries(BUILTIN_META_FIELDS)
       .filter(([, spec]) => spec.componentOwned === true)
       .map(([name]) => name)
-    expect(owned.sort()).toEqual(['keepAlive', 'layout', 'mobileFooter', 'mobileScreen'])
+    expect(owned.sort()).toEqual(['keepAlive', 'layout', 'mobileScreen'])
   })
 
   it('扩展注册的 componentOwned 字段也能从 defineOptions 读到', async () => {

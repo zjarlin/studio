@@ -1,7 +1,7 @@
 // 页面组件的**运行期开关**读在 `defineOptions` 里，与组件名同一个对象。
 //
 // 为什么这些字段属于组件而不是 `v-meta`：
-// `layout` / `mobileFooter` / `keepAlive` 描述的是「这个组件渲染成什么样、会不会被缓存」，
+// `layout` / `mobileScreen` / `keepAlive` 描述的是「这个组件渲染成什么样、会不会被缓存」，
 // 是组件自己的形状；`v-meta` 描述的是「它在菜单树里的位置与身份」（父级、URL、权限、显隐）。
 // 前者写进组件选项后，任何拿到组件的代码（`<component :is>`、单测、Storybook、
 // 路由守卫）都能直接读到，不需要先跑一遍菜单采集；后者只有采集器需要。
@@ -37,8 +37,6 @@ export interface DefineOptionValues {
   layout?: string
   /** `layout: 'mobile'` 的旧写法。 */
   mobileScreen?: string
-  /** 移动壳底栏开关。 */
-  mobileFooter?: string
   /** `false` = 不参与 KeepAlive 缓存。 */
   keepAlive?: string
   /** 扩展注册的 `componentOwned` 字段。 */

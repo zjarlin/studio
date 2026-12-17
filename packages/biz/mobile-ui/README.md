@@ -14,4 +14,4 @@
 
 三个页面都放在 `frontend/views/mobile/` 下，所以 URL **由文件夹位置决定**：目录 `/mobile`、页面 `/mobile/{home,edit,me}`。实际路由由宿主页面目录 + 授权菜单装配，不在宿主手写路由表；改目录 URL 是运行期菜单配置的事（源码里不写 `path` / `parent`）。
 
-三页的**页面形状**都写在各自文件的 `defineOptions` 里（`layout: 'mobile'`，`home` 与 `me` 另有 `mobileFooter: true`），`v-meta` 只留两项：`name` + `parentName`（URL 从文件位置来，不需要 `path` / `parent`）。移动页底栏默认关闭，只有声明 `mobileFooter: true` 的页面才渲染默认 Tabbar，两项入口按路由名 `MobileHome` / `MyPageMobile` 现取地址。`frontend/mobile/MyPage.vue` 仍是无接口、无交互的静态展示稿。
+三页的**页面形状**都写在各自文件的 `defineOptions` 里（`layout: 'mobile'`），`v-meta` 只留两项：`name` + `parentName`（URL 从文件位置来，不需要 `path` / `parent`）。移动页面 UI 由页面组件自行组合；宿主 `MobileLayout` 只提供默认插槽。`frontend/mobile/MyPage.vue` 仍是无接口、无交互的静态展示稿。

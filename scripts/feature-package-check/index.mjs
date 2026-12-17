@@ -29,7 +29,7 @@
 //   9. 页面锚点字段可解释（`checkPageAnchorSettings`）：`v-meta` 里的每个键都必须是
 //      `permission-meta` 的 `meta-fields.ts` 注册过的字段——拼错的键（`mobilScreen`）在采集器里
 //      会被原样透传、然后静默不生效，只有构建期的这一条能拦住它。注册表里标了 `componentOwned`
-//      的字段（`layout` / `mobileScreen` / `mobileFooter` / `keepAlive`）描述的是组件自己的形状，
+//      的字段（`layout` / `mobileScreen` / `keepAlive`）描述的是组件自己的形状，
 //      不许再写进页面锚点：它们的正式位置是同文件的 `defineOptions({ … })`。采集期为了兼容存量
 //      仍然读 `v-meta`，所以不带门禁的话这句「兼容」就是永久事实源，`defineOptions` 里那份永远
 //      没人写。
@@ -700,7 +700,7 @@ function builtinMetaFields(appRoot) {
 /**
  * 属于**组件选项**的字段：正式位置是同文件的 `defineOptions({ … })`。
  *
- * `layout` / `mobileScreen` / `mobileFooter` / `keepAlive` 描述的是组件长什么样、会不会被缓存，
+ * `layout` / `mobileScreen` / `keepAlive` 描述的是组件长什么样、会不会被缓存，
  * 拿不到组件对象的采集器也知道；写在 `v-meta` 里是历史兼容写法，采集期仍收，但必须在 CI 里
  * 报出来 —— 否则这条「兼容」会变成永久事实源，`defineOptions` 里那份永远不会有人写。
  */
