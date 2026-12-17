@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
-import { createRegistry, contribute, resolvePagePath } from '../frontend/kernel/registry'
+import { createRegistry, contribute, findPageByPath, resolvePagePath } from '../frontend/kernel/registry'
 import { buildShellMenu, flattenShellMenu, shellMenuPages, shellNavigationItems } from '../frontend/plugins/layout/menu'
 import { normalizeSettings, type Settings } from '../frontend/plugins/settings/model'
 import { applyTheme } from '../frontend/plugins/settings/brand'
@@ -8,7 +8,7 @@ import { canUseDevTools } from '../frontend/devtools-access'
 import { applyTabCommand, closeTab, upsertTab } from '../frontend/plugins/layout/pageTabs.mjs'
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_PERMISSION } from '@zjarlin/ui-ports/shared/permission'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { installHostPorts } from '../frontend/plugins/auth/host-ports'
 
 test('同一路径只保留最后落点，批量关闭保留首页', () => {
@@ -84,6 +84,22 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
     label: '公告管理',
   })
   expect(() => registry.register('page', { id: 'duplicate', title: '冲突', menu: { path: '/system/notices' }, mount() {} })).toThrow('菜单路径冲突')
+})
+
+test('刷新时插件页面稍后注册仍能解析移动端布局', () => {
+  const registry = createRegistry()
+  const routePath = ref('/iot-mobile/mobile')
+  const page = computed(() => findPageByPath(registry.pages, routePath.value))
+
+  expect(page.value).toBeUndefined()
+  registry.register('page', {
+    id: 'iot-mobile-mobile',
+    title: '移动端内容',
+    layout: 'mobile',
+    menu: { path: routePath.value, hidden: true },
+    mount() {},
+  })
+  expect(page.value?.layout).toBe('mobile')
 })
 
 test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问路径', () => {

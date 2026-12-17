@@ -24,6 +24,10 @@ export function resolvePagePath(entry: Pick<Entry, 'id' | 'menu'>): string {
   return normalizeRoutePath(parent ? joinRoutePath(parent, entry.id) : `/${entry.id}`)
 }
 
+export function findPageByPath(pages: ReadonlyMap<string, Entry>, path: string): Entry | undefined {
+  return Array.from(pages.values()).find((entry) => resolvePagePath(entry) === path)
+}
+
 function joinRoutePath(parent: string | undefined, child: string): string {
   if (child.startsWith('/') || !parent) return child
   return `${parent.replace(/\/+$/, '')}/${child}`
