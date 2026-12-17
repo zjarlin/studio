@@ -1,5 +1,6 @@
 <template>
     <div class="mobile-layout">
+        <div class="test-box">test</div>
         <slot />
     </div>
 </template>
@@ -10,6 +11,9 @@
     height: 100dvh;
     padding: 0 16px;
     box-sizing: border-box;
+}
+.test-box {
+    background-color: #f00;
 }
 
 .mobile-layout :deep(#page) {
