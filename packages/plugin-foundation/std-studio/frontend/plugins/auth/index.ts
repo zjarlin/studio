@@ -2,6 +2,7 @@ import { computed, shallowRef } from 'vue'
 import { z } from 'zod'
 import type { Context } from '@deepseek-ai/cordis'
 import Login from './Login.vue'
+import { installHostPorts } from './host-ports'
 
 const identity = z.object({
   user: z.string(),
@@ -61,5 +62,6 @@ export default {
     const session = createSession()
     session.principal.value = identity.optional().parse(await session.request('session'))
     ctx.provide('std:auth', session)
+    ctx.effect(() => installHostPorts(session))
   },
 }

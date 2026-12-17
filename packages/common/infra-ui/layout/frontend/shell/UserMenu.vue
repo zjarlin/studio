@@ -1,11 +1,29 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
 import { getAccountState, logout } from '@zjarlin/ui-ports/host/account'
 import { hasSession, isHostAuthConfigured, sessionRevision } from '@zjarlin/ui-ports/host/auth'
 import { t } from '@zjarlin/i18n/messages'
+
+type UserMenuExtraCommand = {
+    command: string
+    label: string
+    icon?: Component
+    divided?: boolean
+}
+
+const props = withDefaults(
+    defineProps<{
+        /** 下拉菜单顶部展示的身份文本（例如「账号 / 租户」）；不传则不显示。 */
+        accountLabel?: string
+        /** 宿主追加的下拉命令（账号管理、访问租户等），选中后经 extra-command 事件交还宿主。 */
+        extraCommands?: readonly UserMenuExtraCommand[]
+    }>(),
+    { extraCommands: () => [] }
+)
+const emit = defineEmits<{ extraCommand: [command: string] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +48,10 @@ const displayName = computed(
 const handleCommand = async (command: string) => {
     if (command === 'profile') {
         await router.push('/user/profile')
+        return
+    }
+    if (command !== 'logout') {
+        emit('extraCommand', command)
         return
     }
     if (busy.value) return
@@ -64,9 +86,19 @@ const handleCommand = async (command: string) => {
         </button>
         <template #dropdown>
             <ElDropdownMenu>
+                <ElDropdownItem v-if="props.accountLabel" disabled>
+                    <span class="max-w-56 break-all">{{ props.accountLabel }}</span>
+                </ElDropdownItem>
                 <ElDropdownItem command="profile" :icon="User">{{
                     t('account.personalCenter')
                     }}</ElDropdownItem>
+                <ElDropdownItem
+                    v-for="item in props.extraCommands"
+                    :key="item.command"
+                    :command="item.command"
+                    :icon="item.icon"
+                    :divided="item.divided"
+                >{{ item.label }}</ElDropdownItem>
                 <ElDropdownItem command="logout" :icon="SwitchButton" divided :disabled="busy">{{
                     t('account.logout')
                     }}</ElDropdownItem>

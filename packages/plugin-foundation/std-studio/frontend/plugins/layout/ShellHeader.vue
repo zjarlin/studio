@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, FullScreen, User, UserFilled, ArrowDown, SwitchButton, OfficeBuilding, ChatDotRound } from '@element-plus/icons-vue'
+import { Search, FullScreen, User, OfficeBuilding, ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { service, type Registry } from '../../kernel/registry'
 import type { Session } from '../auth'
@@ -9,6 +9,7 @@ import type { Settings } from '../settings'
 import type { NavigationItem } from '@zjarlin/navigation/menu'
 import type { MenuMode } from '@zjarlin/layout/menu-mode'
 import ShellHeaderBar from '@zjarlin/layout/ShellHeaderBar.vue'
+import UserMenu from '@zjarlin/layout/UserMenu.vue'
 import Contribution from './Contribution.vue'
 import ShellBrand from './ShellBrand.vue'
 import { flattenShellMenu, type ShellMenuItem } from './menu'
@@ -26,12 +27,10 @@ const emit = defineEmits<{ toggleMenu: [] }>()
 const route = useRoute()
 const router = useRouter()
 const { slots } = service<Registry>('std:layout')
-const { logout, principal, isAdmin, switchTenant, request } = service<Session>('std:auth')
+const { principal, isAdmin, switchTenant, request } = service<Session>('std:auth')
 const settings = service<Settings>('std:settings')
 const Accounts = defineAsyncComponent(() => import('../auth/Accounts.vue'))
-const Login = defineAsyncComponent(() => import('../auth/Login.vue'))
 const managing = ref(false)
-const loginDialog = ref(false)
 const switching = ref(false)
 const tenants = ref<{id:string;name:string}[]>([])
 const target = ref('')
@@ -48,10 +47,26 @@ async function applySwitch() {
   catch (error) { ElMessage.error(String(error)) }
   finally { pending.value = false }
 }
-const anonymous = computed(() => principal.value?.anonymous === true)
-const account = computed(() => anonymous.value
-  ? `免登录 · ${principal.value?.tenant ?? 'default'}`
-  : `${principal.value?.user} / ${principal.value?.tenant}`)
+const account = computed(() => {
+  const current = principal.value
+  if (!current) return ''
+  return current.anonymous === true
+    ? `免登录 · ${current.tenant ?? 'default'}`
+    : `${current.user} / ${current.tenant}`
+})
+const extraCommands = computed(() => isAdmin.value
+  ? [
+      { command: 'accounts', label: '账号管理', icon: User },
+      { command: 'tenants', label: '访问租户', icon: OfficeBuilding },
+    ]
+  : [])
+function handleExtraCommand(command: string) {
+  if (command === 'accounts') {
+    managing.value = true
+  } else if (command === 'tenants') {
+    void openSwitch()
+  }
+}
 const headerContributions = computed(() =>
   Array.from(slots.values()).filter((item) => item.slot === 'header'),
 )
@@ -139,34 +154,14 @@ async function toggleFullscreen() {
       >
         <ElIcon><FullScreen /></ElIcon>
       </button>
-      <ElDropdown v-if="!anonymous" trigger="click">
-        <button class="account flex items-center gap-2" :aria-label="account" :title="account">
-          <ElAvatar :size="30" :icon="UserFilled" />
-          <span class="hidden md:inline max-w-44 truncate">{{ account }}</span>
-          <ElIcon class="hidden md:inline"><ArrowDown /></ElIcon>
-        </button>
-        <template #dropdown>
-          <ElDropdownMenu>
-            <ElDropdownItem disabled><span class="max-w-56 break-all">{{ account }}</span></ElDropdownItem>
-            <ElDropdownItem v-if="isAdmin" :icon="User" @click="managing = true">账号管理</ElDropdownItem>
-            <ElDropdownItem v-if="isAdmin" :icon="OfficeBuilding" @click="openSwitch">访问租户</ElDropdownItem>
-            <ElDropdownItem id="logout" :icon="SwitchButton" @click="logout">退出登录</ElDropdownItem>
-          </ElDropdownMenu>
-        </template>
-      </ElDropdown>
-      <template v-else>
-        <span class="account flex items-center gap-2">
-          <ElAvatar :size="30" :icon="UserFilled" />
-          <span class="hidden md:inline max-w-44 truncate">{{ account }}</span>
-        </span>
-        <ElButton size="small" type="primary" :icon="User" @click="loginDialog = true">登录</ElButton>
-      </template>
+      <UserMenu
+        :account-label="account"
+        :extra-commands="extraCommands"
+        @extra-command="handleExtraCommand"
+      />
     </template>
   </ShellHeaderBar>
   <Accounts v-if="isAdmin && managing" @closed="managing = false" />
-  <ElDialog v-model="loginDialog" title="登录" width="min(420px,92vw)" destroy-on-close>
-    <Login embedded />
-  </ElDialog>
   <ElDialog v-model="switching" title="访问租户" width="min(420px,92vw)">
     <ElForm label-position="top">
       <ElFormItem label="租户">

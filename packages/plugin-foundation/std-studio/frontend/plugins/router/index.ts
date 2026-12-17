@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import type { Context } from '@deepseek-ai/cordis'
 import PageHost from '../layout/PageHost.vue'
+import Login from '../auth/Login.vue'
 
 export default {
   name: 'router',
@@ -22,6 +23,7 @@ export default {
       createRouter({
         history: historyAdapter,
         routes: [
+          { path: '/login', name: 'login', component: Login, meta: { public: true } },
           { path: '/:id?', name: 'page', component: PageHost },
           { path: '/:pathMatch(.*)*', name: 'not-found', component: PageHost },
         ],

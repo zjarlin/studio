@@ -11,12 +11,15 @@
         "@vue/devtools-core": "8.2.1",
         "@vue/devtools-kit": "8.2.1",
         "@vue/devtools-shared": "8.2.1",
+        "@zjarlin/cordis-ext": "workspace:*",
         "@zjarlin/devtools": "workspace:*",
         "@zjarlin/element-picker": "workspace:*",
+        "@zjarlin/i18n": "workspace:*",
         "@zjarlin/layout": "workspace:*",
         "@zjarlin/navigation": "workspace:*",
         "@zjarlin/plugin-sdk": "workspace:*",
         "@zjarlin/system-agent-ui": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
         "deep-chat": "2.5.1",
         "fflate": "0.8.3",
         "vue": "3.5.47",
@@ -24,7 +27,7 @@
       },
       "devDependencies": {
         "@element-plus/icons-vue": "2.3.2",
-        "@types/bun": "1.3.10",
+        "@types/bun": "catalog:tooling",
         "@vitejs/plugin-vue": "6.1.1",
         "@vitejs/plugin-vue-jsx": "^5.1.7",
         "element-plus": "2.14.9",
@@ -36,7 +39,7 @@
         "vue-tsc": "3.4.0",
       },
     },
-    "../std-aio/studio/packages/biz/file-preview": {
+    "../../biz/file-preview": {
       "name": "@zjarlin/file-preview-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -65,7 +68,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/biz/iot/iot-alert": {
+    "../../biz/iot/iot-alert": {
       "name": "@zjarlin/iot-alert-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -112,7 +115,7 @@
         "@zjarlin/system-sms-ui",
       ],
     },
-    "../std-aio/studio/packages/biz/iot/iot-data": {
+    "../../biz/iot/iot-data": {
       "name": "@zjarlin/iot-data-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -129,7 +132,7 @@
         "vue-router",
       ],
     },
-    "../std-aio/studio/packages/biz/iot/iot-device": {
+    "../../biz/iot/iot-device": {
       "name": "@zjarlin/iot-device-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -210,7 +213,7 @@
         "vue-router",
       ],
     },
-    "../std-aio/studio/packages/biz/iot/iot-driver": {
+    "../../biz/iot/iot-driver": {
       "name": "@zjarlin/iot-driver-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -243,7 +246,7 @@
         "vue-router": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/iot/iot-prediction": {
+    "../../biz/iot/iot-prediction": {
       "name": "@zjarlin/iot-prediction-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -256,7 +259,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/biz/login-ui": {
+    "../../biz/login-ui": {
       "name": "@zjarlin/login-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -281,7 +284,7 @@
         "@zjarlin/ui-foundation",
       ],
     },
-    "../std-aio/studio/packages/biz/memory": {
+    "../../biz/memory": {
       "name": "@zjarlin/memory-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -313,7 +316,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/biz/mobile-ui": {
+    "../../biz/mobile-ui": {
       "name": "@zjarlin/mobile-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -330,7 +333,7 @@
         "vue-i18n": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-3d": {
+    "../../biz/scada/scada-3d": {
       "name": "@zjarlin/scada-3d",
       "version": "0.1.0",
       "peerDependencies": {
@@ -347,7 +350,7 @@
         "vue-i18n": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-agent": {
+    "../../biz/scada/scada-agent": {
       "name": "@zjarlin/scada-agent",
       "version": "0.1.0",
       "peerDependencies": {
@@ -362,7 +365,7 @@
         "vue-i18n": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-asset": {
+    "../../biz/scada/scada-asset": {
       "name": "@zjarlin/scada-asset",
       "version": "0.1.0",
       "dependencies": {
@@ -383,7 +386,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-cad": {
+    "../../biz/scada/scada-cad": {
       "name": "@zjarlin/scada-cad",
       "version": "0.1.0",
       "peerDependencies": {
@@ -392,7 +395,7 @@
         "dxf-parser": "catalog:frontend",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-editor": {
+    "../../biz/scada/scada-editor": {
       "name": "@zjarlin/scada-editor",
       "version": "0.1.0",
       "peerDependencies": {
@@ -422,11 +425,11 @@
         "@zjarlin/system-auth",
       ],
     },
-    "../std-aio/studio/packages/biz/scada/scada-evaluator": {
+    "../../biz/scada/scada-evaluator": {
       "name": "@zjarlin/scada-evaluator",
       "version": "0.1.0",
     },
-    "../std-aio/studio/packages/biz/scada/scada-fbd": {
+    "../../biz/scada/scada-fbd": {
       "name": "@zjarlin/scada-fbd",
       "version": "0.1.0",
       "peerDependencies": {
@@ -439,7 +442,7 @@
         "vue-i18n": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-flow": {
+    "../../biz/scada/scada-flow": {
       "name": "@zjarlin/scada-flow",
       "version": "0.1.0",
       "peerDependencies": {
@@ -451,7 +454,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-host": {
+    "../../biz/scada/scada-host": {
       "name": "@zjarlin/scada-host",
       "version": "0.1.0",
       "peerDependencies": {
@@ -469,7 +472,7 @@
         "vue-router": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-kernel": {
+    "../../biz/scada/scada-kernel": {
       "name": "@zjarlin/scada-kernel",
       "version": "0.1.0",
       "peerDependencies": {
@@ -477,11 +480,11 @@
         "@zjarlin/scada-evaluator": "workspace:*",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-resource": {
+    "../../biz/scada/scada-resource": {
       "name": "@zjarlin/scada-resource",
       "version": "0.1.0",
     },
-    "../std-aio/studio/packages/biz/scada/scada-runtime": {
+    "../../biz/scada/scada-runtime": {
       "name": "@zjarlin/scada-runtime",
       "version": "0.1.0",
       "peerDependencies": {
@@ -512,7 +515,7 @@
         "@zjarlin/navigation",
       ],
     },
-    "../std-aio/studio/packages/biz/scada/scada-symbols": {
+    "../../biz/scada/scada-symbols": {
       "name": "@zjarlin/scada-symbols",
       "version": "0.1.0",
       "peerDependencies": {
@@ -542,7 +545,7 @@
         "vue-router": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-ui": {
+    "../../biz/scada/scada-ui": {
       "name": "@zjarlin/scada-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -573,7 +576,7 @@
         "vue-router": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/scada/scada-widgets": {
+    "../../biz/scada/scada-widgets": {
       "name": "@zjarlin/scada-widgets",
       "version": "0.1.0",
       "peerDependencies": {
@@ -590,7 +593,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/biz/tunnel": {
+    "../../biz/tunnel": {
       "name": "@zjarlin/tunnel-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -625,11 +628,11 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/common/components/canvas-kernel": {
+    "../../common/components/canvas-kernel": {
       "name": "@zjarlin/canvas-kernel",
       "version": "0.1.0",
     },
-    "../std-aio/studio/packages/common/components/finder": {
+    "../../common/components/finder": {
       "name": "@zjarlin/finder",
       "version": "0.1.0",
       "peerDependencies": {
@@ -638,14 +641,14 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/icon-rail": {
+    "../../common/components/icon-rail": {
       "name": "@zjarlin/icon-rail",
       "version": "0.1.0",
       "peerDependencies": {
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/large-screen-cockpit": {
+    "../../common/components/large-screen-cockpit": {
       "name": "@zjarlin/large-screen-cockpit",
       "version": "0.1.0",
       "peerDependencies": {
@@ -658,7 +661,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/mobile-components": {
+    "../../common/components/mobile-components": {
       "name": "@zjarlin/mobile-components",
       "version": "0.1.0",
       "peerDependencies": {
@@ -666,7 +669,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/okm-echarts": {
+    "../../common/components/okm-echarts": {
       "name": "@zjarlin/okm-echarts",
       "version": "0.1.0",
       "peerDependencies": {
@@ -674,7 +677,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/online-openapi": {
+    "../../common/components/online-openapi": {
       "name": "@zjarlin/online-openapi-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -685,7 +688,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/ui-compose": {
+    "../../common/components/ui-compose": {
       "name": "@zjarlin/ui-compose",
       "version": "0.1.0",
       "peerDependencies": {
@@ -698,7 +701,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/ui-editor": {
+    "../../common/components/ui-editor": {
       "name": "@zjarlin/ui-editor",
       "version": "0.1.0",
       "peerDependencies": {
@@ -713,7 +716,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/ui-foundation": {
+    "../../common/components/ui-foundation": {
       "name": "@zjarlin/ui-foundation",
       "version": "0.1.0",
       "dependencies": {
@@ -742,7 +745,7 @@
         "vue-types",
       ],
     },
-    "../std-aio/studio/packages/common/components/ui-icon": {
+    "../../common/components/ui-icon": {
       "name": "@zjarlin/ui-icon",
       "version": "0.1.0",
       "peerDependencies": {
@@ -755,7 +758,7 @@
         "@zjarlin/i18n",
       ],
     },
-    "../std-aio/studio/packages/common/components/ui-map-picker": {
+    "../../common/components/ui-map-picker": {
       "name": "@zjarlin/ui-map-picker",
       "version": "0.1.0",
       "peerDependencies": {
@@ -764,7 +767,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/ui-overlay": {
+    "../../common/components/ui-overlay": {
       "name": "@zjarlin/ui-overlay",
       "version": "0.1.0",
       "peerDependencies": {
@@ -775,7 +778,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/components/ui-uploader": {
+    "../../common/components/ui-uploader": {
       "name": "@zjarlin/ui-uploader",
       "version": "0.1.0",
       "peerDependencies": {
@@ -794,7 +797,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/device-client-ts": {
+    "../../common/infra-backend/device-client-ts": {
       "name": "@zjarlin/device-client-ts",
       "version": "0.1.0",
       "devDependencies": {
@@ -802,7 +805,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/entity-model": {
+    "../../common/infra-backend/entity-model": {
       "name": "@zjarlin/entity-model",
       "version": "0.1.0",
       "dependencies": {
@@ -815,7 +818,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/flyway-ts": {
+    "../../common/infra-backend/flyway-ts": {
       "name": "@zjarlin/flyway-ts",
       "version": "0.1.0",
       "dependencies": {
@@ -832,14 +835,14 @@
         "pg": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/grm-db-core": {
+    "../../common/infra-backend/grm-db-core": {
       "name": "@zjarlin/grm-db-core",
       "version": "0.1.0",
       "devDependencies": {
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/iec104-ts": {
+    "../../common/infra-backend/iec104-ts": {
       "name": "@zjarlin/iec104-ts",
       "version": "0.1.0",
       "dependencies": {
@@ -850,7 +853,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/mqtt-ts": {
+    "../../common/infra-backend/mqtt-ts": {
       "name": "@zjarlin/mqtt-ts",
       "version": "0.1.0",
       "dependencies": {
@@ -863,7 +866,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/online-coding": {
+    "../../common/infra-backend/online-coding": {
       "name": "@zjarlin/online-coding",
       "version": "0.1.0",
       "devDependencies": {
@@ -871,7 +874,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/opcua-ts": {
+    "../../common/infra-backend/opcua-ts": {
       "name": "@zjarlin/opcua-ts",
       "version": "0.1.0",
       "dependencies": {
@@ -887,7 +890,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/openapi-workbench": {
+    "../../common/infra-backend/openapi-workbench": {
       "name": "@zjarlin/openapi-workbench",
       "version": "0.1.0",
       "devDependencies": {
@@ -896,11 +899,13 @@
         "vitest": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/plc4x-ts": {
+    "../../common/infra-backend/plc4x-ts": {
       "name": "@zjarlin/plc4x-ts",
       "version": "0.1.0",
       "dependencies": {
         "@deepseek-ai/cordis": "catalog:runtime",
+        "@zjarlin/json-kit": "workspace:*",
+        "@zjarlin/platform-logger": "workspace:*",
         "zod": "catalog:backend",
       },
       "devDependencies": {
@@ -911,7 +916,7 @@
         "@zjarlin/iot-driver-ui": "workspace:*",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/tgm-ext": {
+    "../../common/infra-backend/tgm-ext": {
       "name": "@zjarlin/tgm-ext",
       "version": "0.1.0",
       "dependencies": {
@@ -931,7 +936,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra-backend/ts-grm-migrate": {
+    "../../common/infra-backend/ts-grm-migrate": {
       "name": "@zjarlin/ts-grm-migrate",
       "version": "0.1.0",
       "dependencies": {
@@ -952,7 +957,7 @@
         "pg",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/devtools": {
+    "../../common/infra-ui/devtools": {
       "name": "@zjarlin/devtools",
       "version": "0.1.0",
       "peerDependencies": {
@@ -963,7 +968,7 @@
         "@zjarlin/ui-ports": "workspace:*",
       },
     },
-    "../std-aio/studio/packages/common/infra-ui/element-picker": {
+    "../../common/infra-ui/element-picker": {
       "name": "@zjarlin/element-picker",
       "version": "0.2.0",
       "devDependencies": {
@@ -979,7 +984,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/http": {
+    "../../common/infra-ui/http": {
       "name": "@zjarlin/http",
       "version": "0.1.0",
       "dependencies": {
@@ -998,7 +1003,7 @@
         "@zjarlin/json-kit",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/i18n": {
+    "../../common/infra-ui/i18n": {
       "name": "@zjarlin/i18n",
       "version": "0.1.0",
       "dependencies": {
@@ -1018,7 +1023,7 @@
         "@zjarlin/config-center",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/layout": {
+    "../../common/infra-ui/layout": {
       "name": "@zjarlin/layout",
       "version": "0.1.0",
       "dependencies": {
@@ -1050,7 +1055,7 @@
         "@zjarlin/ui-foundation",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/navigation": {
+    "../../common/infra-ui/navigation": {
       "name": "@zjarlin/navigation",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1070,7 +1075,7 @@
         "@zjarlin/ui-kit",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/permission-meta": {
+    "../../common/infra-ui/permission-meta": {
       "name": "@zjarlin/permission-meta",
       "version": "0.1.0",
       "devDependencies": {
@@ -1086,7 +1091,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra-ui/plugin-market": {
+    "../../common/infra-ui/plugin-market": {
       "name": "@zjarlin/plugin-market",
       "version": "0.1.0",
       "dependencies": {
@@ -1108,14 +1113,14 @@
         "@zjarlin/navigation",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/startup-skeleton": {
+    "../../common/infra-ui/startup-skeleton": {
       "name": "@zjarlin/startup-skeleton",
       "version": "0.1.0",
       "peerDependencies": {
         "vite": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra-ui/ui-data-view": {
+    "../../common/infra-ui/ui-data-view": {
       "name": "@zjarlin/ui-data-view",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1131,7 +1136,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra-ui/ui-form-kit": {
+    "../../common/infra-ui/ui-form-kit": {
       "name": "@zjarlin/ui-form-kit",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1151,7 +1156,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra-ui/ui-ports": {
+    "../../common/infra-ui/ui-ports": {
       "name": "@zjarlin/ui-ports",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1170,7 +1175,7 @@
         "@zjarlin/ui-foundation",
       ],
     },
-    "../std-aio/studio/packages/common/infra-ui/ui-theme": {
+    "../../common/infra-ui/ui-theme": {
       "name": "@zjarlin/ui-theme",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1178,7 +1183,7 @@
         "element-plus": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra/aspectt": {
+    "../../common/infra/aspectt": {
       "name": "@zjarlin/aspectt",
       "version": "0.1.2",
       "devDependencies": {
@@ -1186,7 +1191,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/captcha": {
+    "../../common/infra/captcha": {
       "name": "@zjarlin/captcha",
       "version": "0.1.0",
       "dependencies": {
@@ -1203,7 +1208,7 @@
         "@zjarlin/http",
       ],
     },
-    "../std-aio/studio/packages/common/infra/config-center": {
+    "../../common/infra/config-center": {
       "name": "@zjarlin/config-center",
       "version": "0.1.0",
       "dependencies": {
@@ -1227,7 +1232,7 @@
         "element-plus",
       ],
     },
-    "../std-aio/studio/packages/common/infra/cordis-ext": {
+    "../../common/infra/cordis-ext": {
       "name": "@zjarlin/cordis-ext",
       "version": "0.1.0",
       "dependencies": {
@@ -1244,14 +1249,14 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/common/infra/date-kit": {
+    "../../common/infra/date-kit": {
       "name": "@zjarlin/date-kit",
       "version": "0.1.0",
       "devDependencies": {
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/json-kit": {
+    "../../common/infra/json-kit": {
       "name": "@zjarlin/json-kit",
       "version": "0.1.0",
       "devDependencies": {
@@ -1259,7 +1264,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/platform-bus": {
+    "../../common/infra/platform-bus": {
       "name": "@zjarlin/platform-bus",
       "version": "0.1.0",
       "dependencies": {
@@ -1271,7 +1276,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/platform-http": {
+    "../../common/infra/platform-http": {
       "name": "@zjarlin/platform-http",
       "version": "0.1.0",
       "dependencies": {
@@ -1288,7 +1293,7 @@
         "@zjarlin/aspectt": "workspace:*",
       },
     },
-    "../std-aio/studio/packages/common/infra/platform-http-contract": {
+    "../../common/infra/platform-http-contract": {
       "name": "@zjarlin/platform-http-contract",
       "version": "0.1.0",
       "devDependencies": {
@@ -1296,14 +1301,14 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/platform-logger": {
+    "../../common/infra/platform-logger": {
       "name": "@zjarlin/platform-logger",
       "version": "0.1.0",
       "devDependencies": {
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/platform-wire": {
+    "../../common/infra/platform-wire": {
       "name": "@zjarlin/platform-wire",
       "version": "0.1.0",
       "dependencies": {
@@ -1314,7 +1319,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/plugin-loader": {
+    "../../common/infra/plugin-loader": {
       "name": "@zjarlin/plugin-loader",
       "version": "0.1.0",
       "dependencies": {
@@ -1325,7 +1330,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/runtime-crud": {
+    "../../common/infra/runtime-crud": {
       "name": "@zjarlin/runtime-crud-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1348,21 +1353,21 @@
         "@zjarlin/navigation",
       ],
     },
-    "../std-aio/studio/packages/common/infra/scalar-kit": {
+    "../../common/infra/scalar-kit": {
       "name": "@zjarlin/scalar-kit",
       "version": "0.1.0",
       "devDependencies": {
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/infra/tree-kit": {
+    "../../common/infra/tree-kit": {
       "name": "@zjarlin/tree-kit",
       "version": "0.1.0",
       "devDependencies": {
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/common/ui-kit": {
+    "../../common/ui-kit": {
       "name": "@zjarlin/ui-kit",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1385,21 +1390,7 @@
         "@zjarlin/permission-meta",
       ],
     },
-    "../std-aio/studio/packages/plugin-foundation/std-plugin-sdk": {
-      "name": "@zjarlin/plugin-sdk",
-      "version": "0.1.6",
-      "bin": {
-        "std-plugin-pack": "pack.js",
-        "std-plugin-deploy": "deploy.js",
-      },
-      "dependencies": {
-        "fflate": "0.8.3",
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
-    "../std-aio/studio/packages/system/system-agent": {
+    "../../system/system-agent": {
       "name": "@zjarlin/system-agent-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1424,6 +1415,7 @@
         "element-plus": "catalog:peer",
         "markdown-it": "catalog:peer",
         "vue": "catalog:peer",
+        "zod": "catalog:backend",
       },
       "optionalPeers": [
         "@earendil-works/pi-coding-agent",
@@ -1431,7 +1423,7 @@
         "@zjarlin/ui-foundation",
       ],
     },
-    "../std-aio/studio/packages/system/system-api": {
+    "../../system/system-api": {
       "name": "@zjarlin/system-api",
       "version": "0.1.0",
       "dependencies": {
@@ -1450,7 +1442,7 @@
         "@zjarlin/json-kit": "workspace:*",
       },
     },
-    "../std-aio/studio/packages/system/system-area": {
+    "../../system/system-area": {
       "name": "@zjarlin/system-area-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1483,7 +1475,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-auth": {
+    "../../system/system-auth": {
       "name": "@zjarlin/system-auth",
       "version": "0.1.0",
       "dependencies": {
@@ -1530,7 +1522,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-contract-crud": {
+    "../../system/system-contract-crud": {
       "name": "@zjarlin/system-contract-crud",
       "version": "0.1.0",
       "dependencies": {
@@ -1557,7 +1549,7 @@
         "@zjarlin/json-kit": "workspace:*",
       },
     },
-    "../std-aio/studio/packages/system/system-dbx": {
+    "../../system/system-dbx": {
       "name": "@zjarlin/system-dbx-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1592,7 +1584,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-demo": {
+    "../../system/system-demo": {
       "name": "@zjarlin/system-demo",
       "version": "0.1.0",
       "devDependencies": {
@@ -1611,7 +1603,7 @@
         "@zjarlin/navigation",
       ],
     },
-    "../std-aio/studio/packages/system/system-dict": {
+    "../../system/system-dict": {
       "name": "@zjarlin/system-dict-ui",
       "version": "0.1.0",
       "devDependencies": {
@@ -1637,7 +1629,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-file": {
+    "../../system/system-file": {
       "name": "@zjarlin/system-file-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1670,7 +1662,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/system/system-foundation": {
+    "../../system/system-foundation": {
       "name": "@zjarlin/system-foundation-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1690,7 +1682,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/system/system-llm": {
+    "../../system/system-llm": {
       "name": "@zjarlin/system-llm-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -1707,7 +1699,7 @@
         "@zjarlin/ui-foundation",
       ],
     },
-    "../std-aio/studio/packages/system/system-logger": {
+    "../../system/system-logger": {
       "name": "@zjarlin/system-logger-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1742,7 +1734,7 @@
         "@zjarlin/ui-foundation",
       ],
     },
-    "../std-aio/studio/packages/system/system-mail": {
+    "../../system/system-mail": {
       "name": "@zjarlin/system-mail-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1757,7 +1749,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/system/system-message": {
+    "../../system/system-message": {
       "name": "@zjarlin/system-message-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1797,7 +1789,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-permission": {
+    "../../system/system-permission": {
       "name": "@zjarlin/system-permission",
       "version": "0.1.0",
       "dependencies": {
@@ -1814,7 +1806,7 @@
         "vue": "catalog:peer",
       },
     },
-    "../std-aio/studio/packages/system/system-plugin-registry": {
+    "../../system/system-plugin-registry": {
       "name": "@zjarlin/system-plugin-registry",
       "version": "0.1.0",
       "dependencies": {
@@ -1835,7 +1827,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/system/system-post": {
+    "../../system/system-post": {
       "name": "@zjarlin/system-post-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1871,7 +1863,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-runtime-crud": {
+    "../../system/system-runtime-crud": {
       "name": "@zjarlin/system-runtime-crud",
       "version": "0.1.0",
       "dependencies": {
@@ -1892,7 +1884,7 @@
         "typescript": "catalog:tooling",
       },
     },
-    "../std-aio/studio/packages/system/system-sms": {
+    "../../system/system-sms": {
       "name": "@zjarlin/system-sms-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1930,7 +1922,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-tenant": {
+    "../../system/system-tenant": {
       "name": "@zjarlin/system-tenant-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -1979,7 +1971,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-user": {
+    "../../system/system-user": {
       "name": "@zjarlin/system-user-ui",
       "version": "0.1.0",
       "dependencies": {
@@ -2039,7 +2031,7 @@
         "vue",
       ],
     },
-    "../std-aio/studio/packages/system/system-user-profile": {
+    "../../system/system-user-profile": {
       "name": "@zjarlin/system-user-profile-ui",
       "version": "0.1.0",
       "peerDependencies": {
@@ -2056,6 +2048,20 @@
         "@zjarlin/system-auth",
         "@zjarlin/ui-foundation",
       ],
+    },
+    "../std-plugin-sdk": {
+      "name": "@zjarlin/plugin-sdk",
+      "version": "0.1.6",
+      "bin": {
+        "std-plugin-pack": "pack.js",
+        "std-plugin-deploy": "deploy.js",
+      },
+      "dependencies": {
+        "fflate": "0.8.3",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "^4.1.0",
+      },
     },
   },
   "catalogs": {
@@ -2666,7 +2672,7 @@
 
     "@types/better-sqlite3": ["@types/better-sqlite3@7.6.13", "https://registry.npmmirror.com/@types/better-sqlite3/-/better-sqlite3-7.6.13.tgz", { "dependencies": { "@types/node": "*" } }, "sha512-NMv9ASNARoKksWtsq/SHakpYAYnhBrQgGD8zkLYk/jaK8jUGn08CfEdTRgYhMypUQAfzSP8W6gNLe0q19/t4VA=="],
 
-    "@types/bun": ["@types/bun@1.3.10", "https://registry.npmmirror.com/@types/bun/-/bun-1.3.10.tgz", { "dependencies": { "bun-types": "1.3.10" } }, "sha512-0+rlrUrOrTSskibryHbvQkDOWRJwJZqZlxrUs1u4oOoTln8+WIXBPmAuCF35SWB2z4Zl3E84Nl/D0P7803nigQ=="],
+    "@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
     "@types/chai": ["@types/chai@5.2.3", "https://registry.npmmirror.com/@types/chai/-/chai-5.2.3.tgz", { "dependencies": { "@types/deep-eql": "*", "assertion-error": "^2.0.1" } }, "sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA=="],
 
@@ -2842,211 +2848,211 @@
 
     "@wangeditor/video-module": ["@wangeditor/video-module@1.1.4", "https://registry.npmmirror.com/@wangeditor/video-module/-/video-module-1.1.4.tgz", { "peerDependencies": { "@uppy/core": "^2.1.4", "@uppy/xhr-upload": "^2.0.7", "@wangeditor/core": "1.x", "dom7": "^3.0.0", "nanoid": "^3.2.0", "slate": "^0.72.0", "snabbdom": "^3.1.0" } }, "sha512-ZdodDPqKQrgx3IwWu4ZiQmXI8EXZ3hm2/fM6E3t5dB8tCaIGWQZhmqd6P5knfkRAd3z2+YRSRbxOGfoRSp/rLg=="],
 
-    "@zjarlin/aspectt": ["@zjarlin/aspectt@workspace:../std-aio/studio/packages/common/infra/aspectt"],
+    "@zjarlin/aspectt": ["@zjarlin/aspectt@workspace:../../common/infra/aspectt"],
 
-    "@zjarlin/canvas-kernel": ["@zjarlin/canvas-kernel@workspace:../std-aio/studio/packages/common/components/canvas-kernel"],
+    "@zjarlin/canvas-kernel": ["@zjarlin/canvas-kernel@workspace:../../common/components/canvas-kernel"],
 
-    "@zjarlin/captcha": ["@zjarlin/captcha@workspace:../std-aio/studio/packages/common/infra/captcha"],
+    "@zjarlin/captcha": ["@zjarlin/captcha@workspace:../../common/infra/captcha"],
 
-    "@zjarlin/config-center": ["@zjarlin/config-center@workspace:../std-aio/studio/packages/common/infra/config-center"],
+    "@zjarlin/config-center": ["@zjarlin/config-center@workspace:../../common/infra/config-center"],
 
-    "@zjarlin/cordis-ext": ["@zjarlin/cordis-ext@workspace:../std-aio/studio/packages/common/infra/cordis-ext"],
+    "@zjarlin/cordis-ext": ["@zjarlin/cordis-ext@workspace:../../common/infra/cordis-ext"],
 
-    "@zjarlin/date-kit": ["@zjarlin/date-kit@workspace:../std-aio/studio/packages/common/infra/date-kit"],
+    "@zjarlin/date-kit": ["@zjarlin/date-kit@workspace:../../common/infra/date-kit"],
 
-    "@zjarlin/device-client-ts": ["@zjarlin/device-client-ts@workspace:../std-aio/studio/packages/common/infra-backend/device-client-ts"],
+    "@zjarlin/device-client-ts": ["@zjarlin/device-client-ts@workspace:../../common/infra-backend/device-client-ts"],
 
-    "@zjarlin/devtools": ["@zjarlin/devtools@workspace:../std-aio/studio/packages/common/infra-ui/devtools"],
+    "@zjarlin/devtools": ["@zjarlin/devtools@workspace:../../common/infra-ui/devtools"],
 
-    "@zjarlin/element-picker": ["@zjarlin/element-picker@workspace:../std-aio/studio/packages/common/infra-ui/element-picker"],
+    "@zjarlin/element-picker": ["@zjarlin/element-picker@workspace:../../common/infra-ui/element-picker"],
 
-    "@zjarlin/entity-model": ["@zjarlin/entity-model@workspace:../std-aio/studio/packages/common/infra-backend/entity-model"],
+    "@zjarlin/entity-model": ["@zjarlin/entity-model@workspace:../../common/infra-backend/entity-model"],
 
-    "@zjarlin/file-preview-ui": ["@zjarlin/file-preview-ui@workspace:../std-aio/studio/packages/biz/file-preview"],
+    "@zjarlin/file-preview-ui": ["@zjarlin/file-preview-ui@workspace:../../biz/file-preview"],
 
-    "@zjarlin/finder": ["@zjarlin/finder@workspace:../std-aio/studio/packages/common/components/finder"],
+    "@zjarlin/finder": ["@zjarlin/finder@workspace:../../common/components/finder"],
 
-    "@zjarlin/flyway-ts": ["@zjarlin/flyway-ts@workspace:../std-aio/studio/packages/common/infra-backend/flyway-ts"],
+    "@zjarlin/flyway-ts": ["@zjarlin/flyway-ts@workspace:../../common/infra-backend/flyway-ts"],
 
-    "@zjarlin/grm-db-core": ["@zjarlin/grm-db-core@workspace:../std-aio/studio/packages/common/infra-backend/grm-db-core"],
+    "@zjarlin/grm-db-core": ["@zjarlin/grm-db-core@workspace:../../common/infra-backend/grm-db-core"],
 
-    "@zjarlin/http": ["@zjarlin/http@workspace:../std-aio/studio/packages/common/infra-ui/http"],
+    "@zjarlin/http": ["@zjarlin/http@workspace:../../common/infra-ui/http"],
 
-    "@zjarlin/i18n": ["@zjarlin/i18n@workspace:../std-aio/studio/packages/common/infra-ui/i18n"],
+    "@zjarlin/i18n": ["@zjarlin/i18n@workspace:../../common/infra-ui/i18n"],
 
-    "@zjarlin/icon-rail": ["@zjarlin/icon-rail@workspace:../std-aio/studio/packages/common/components/icon-rail"],
+    "@zjarlin/icon-rail": ["@zjarlin/icon-rail@workspace:../../common/components/icon-rail"],
 
-    "@zjarlin/iec104-ts": ["@zjarlin/iec104-ts@workspace:../std-aio/studio/packages/common/infra-backend/iec104-ts"],
+    "@zjarlin/iec104-ts": ["@zjarlin/iec104-ts@workspace:../../common/infra-backend/iec104-ts"],
 
-    "@zjarlin/iot-alert-ui": ["@zjarlin/iot-alert-ui@workspace:../std-aio/studio/packages/biz/iot/iot-alert"],
+    "@zjarlin/iot-alert-ui": ["@zjarlin/iot-alert-ui@workspace:../../biz/iot/iot-alert"],
 
-    "@zjarlin/iot-data-ui": ["@zjarlin/iot-data-ui@workspace:../std-aio/studio/packages/biz/iot/iot-data"],
+    "@zjarlin/iot-data-ui": ["@zjarlin/iot-data-ui@workspace:../../biz/iot/iot-data"],
 
-    "@zjarlin/iot-device-ui": ["@zjarlin/iot-device-ui@workspace:../std-aio/studio/packages/biz/iot/iot-device"],
+    "@zjarlin/iot-device-ui": ["@zjarlin/iot-device-ui@workspace:../../biz/iot/iot-device"],
 
-    "@zjarlin/iot-driver-ui": ["@zjarlin/iot-driver-ui@workspace:../std-aio/studio/packages/biz/iot/iot-driver"],
+    "@zjarlin/iot-driver-ui": ["@zjarlin/iot-driver-ui@workspace:../../biz/iot/iot-driver"],
 
-    "@zjarlin/iot-prediction-ui": ["@zjarlin/iot-prediction-ui@workspace:../std-aio/studio/packages/biz/iot/iot-prediction"],
+    "@zjarlin/iot-prediction-ui": ["@zjarlin/iot-prediction-ui@workspace:../../biz/iot/iot-prediction"],
 
-    "@zjarlin/json-kit": ["@zjarlin/json-kit@workspace:../std-aio/studio/packages/common/infra/json-kit"],
+    "@zjarlin/json-kit": ["@zjarlin/json-kit@workspace:../../common/infra/json-kit"],
 
-    "@zjarlin/large-screen-cockpit": ["@zjarlin/large-screen-cockpit@workspace:../std-aio/studio/packages/common/components/large-screen-cockpit"],
+    "@zjarlin/large-screen-cockpit": ["@zjarlin/large-screen-cockpit@workspace:../../common/components/large-screen-cockpit"],
 
-    "@zjarlin/layout": ["@zjarlin/layout@workspace:../std-aio/studio/packages/common/infra-ui/layout"],
+    "@zjarlin/layout": ["@zjarlin/layout@workspace:../../common/infra-ui/layout"],
 
-    "@zjarlin/login-ui": ["@zjarlin/login-ui@workspace:../std-aio/studio/packages/biz/login-ui"],
+    "@zjarlin/login-ui": ["@zjarlin/login-ui@workspace:../../biz/login-ui"],
 
-    "@zjarlin/memory-ui": ["@zjarlin/memory-ui@workspace:../std-aio/studio/packages/biz/memory"],
+    "@zjarlin/memory-ui": ["@zjarlin/memory-ui@workspace:../../biz/memory"],
 
-    "@zjarlin/mobile-components": ["@zjarlin/mobile-components@workspace:../std-aio/studio/packages/common/components/mobile-components"],
+    "@zjarlin/mobile-components": ["@zjarlin/mobile-components@workspace:../../common/components/mobile-components"],
 
-    "@zjarlin/mobile-ui": ["@zjarlin/mobile-ui@workspace:../std-aio/studio/packages/biz/mobile-ui"],
+    "@zjarlin/mobile-ui": ["@zjarlin/mobile-ui@workspace:../../biz/mobile-ui"],
 
-    "@zjarlin/mqtt-ts": ["@zjarlin/mqtt-ts@workspace:../std-aio/studio/packages/common/infra-backend/mqtt-ts"],
+    "@zjarlin/mqtt-ts": ["@zjarlin/mqtt-ts@workspace:../../common/infra-backend/mqtt-ts"],
 
-    "@zjarlin/navigation": ["@zjarlin/navigation@workspace:../std-aio/studio/packages/common/infra-ui/navigation"],
+    "@zjarlin/navigation": ["@zjarlin/navigation@workspace:../../common/infra-ui/navigation"],
 
-    "@zjarlin/okm-echarts": ["@zjarlin/okm-echarts@workspace:../std-aio/studio/packages/common/components/okm-echarts"],
+    "@zjarlin/okm-echarts": ["@zjarlin/okm-echarts@workspace:../../common/components/okm-echarts"],
 
-    "@zjarlin/online-coding": ["@zjarlin/online-coding@workspace:../std-aio/studio/packages/common/infra-backend/online-coding"],
+    "@zjarlin/online-coding": ["@zjarlin/online-coding@workspace:../../common/infra-backend/online-coding"],
 
-    "@zjarlin/online-openapi-ui": ["@zjarlin/online-openapi-ui@workspace:../std-aio/studio/packages/common/components/online-openapi"],
+    "@zjarlin/online-openapi-ui": ["@zjarlin/online-openapi-ui@workspace:../../common/components/online-openapi"],
 
-    "@zjarlin/opcua-ts": ["@zjarlin/opcua-ts@workspace:../std-aio/studio/packages/common/infra-backend/opcua-ts"],
+    "@zjarlin/opcua-ts": ["@zjarlin/opcua-ts@workspace:../../common/infra-backend/opcua-ts"],
 
-    "@zjarlin/openapi-workbench": ["@zjarlin/openapi-workbench@workspace:../std-aio/studio/packages/common/infra-backend/openapi-workbench"],
+    "@zjarlin/openapi-workbench": ["@zjarlin/openapi-workbench@workspace:../../common/infra-backend/openapi-workbench"],
 
-    "@zjarlin/permission-meta": ["@zjarlin/permission-meta@workspace:../std-aio/studio/packages/common/infra-ui/permission-meta"],
+    "@zjarlin/permission-meta": ["@zjarlin/permission-meta@workspace:../../common/infra-ui/permission-meta"],
 
-    "@zjarlin/platform-bus": ["@zjarlin/platform-bus@workspace:../std-aio/studio/packages/common/infra/platform-bus"],
+    "@zjarlin/platform-bus": ["@zjarlin/platform-bus@workspace:../../common/infra/platform-bus"],
 
-    "@zjarlin/platform-http": ["@zjarlin/platform-http@workspace:../std-aio/studio/packages/common/infra/platform-http"],
+    "@zjarlin/platform-http": ["@zjarlin/platform-http@workspace:../../common/infra/platform-http"],
 
-    "@zjarlin/platform-http-contract": ["@zjarlin/platform-http-contract@workspace:../std-aio/studio/packages/common/infra/platform-http-contract"],
+    "@zjarlin/platform-http-contract": ["@zjarlin/platform-http-contract@workspace:../../common/infra/platform-http-contract"],
 
-    "@zjarlin/platform-logger": ["@zjarlin/platform-logger@workspace:../std-aio/studio/packages/common/infra/platform-logger"],
+    "@zjarlin/platform-logger": ["@zjarlin/platform-logger@workspace:../../common/infra/platform-logger"],
 
-    "@zjarlin/platform-wire": ["@zjarlin/platform-wire@workspace:../std-aio/studio/packages/common/infra/platform-wire"],
+    "@zjarlin/platform-wire": ["@zjarlin/platform-wire@workspace:../../common/infra/platform-wire"],
 
-    "@zjarlin/plc4x-ts": ["@zjarlin/plc4x-ts@workspace:../std-aio/studio/packages/common/infra-backend/plc4x-ts"],
+    "@zjarlin/plc4x-ts": ["@zjarlin/plc4x-ts@workspace:../../common/infra-backend/plc4x-ts"],
 
-    "@zjarlin/plugin-loader": ["@zjarlin/plugin-loader@workspace:../std-aio/studio/packages/common/infra/plugin-loader"],
+    "@zjarlin/plugin-loader": ["@zjarlin/plugin-loader@workspace:../../common/infra/plugin-loader"],
 
-    "@zjarlin/plugin-market": ["@zjarlin/plugin-market@workspace:../std-aio/studio/packages/common/infra-ui/plugin-market"],
+    "@zjarlin/plugin-market": ["@zjarlin/plugin-market@workspace:../../common/infra-ui/plugin-market"],
 
-    "@zjarlin/plugin-sdk": ["@zjarlin/plugin-sdk@workspace:../std-aio/studio/packages/plugin-foundation/std-plugin-sdk"],
+    "@zjarlin/plugin-sdk": ["@zjarlin/plugin-sdk@workspace:../std-plugin-sdk"],
 
-    "@zjarlin/runtime-crud-ui": ["@zjarlin/runtime-crud-ui@workspace:../std-aio/studio/packages/common/infra/runtime-crud"],
+    "@zjarlin/runtime-crud-ui": ["@zjarlin/runtime-crud-ui@workspace:../../common/infra/runtime-crud"],
 
-    "@zjarlin/scada-3d": ["@zjarlin/scada-3d@workspace:../std-aio/studio/packages/biz/scada/scada-3d"],
+    "@zjarlin/scada-3d": ["@zjarlin/scada-3d@workspace:../../biz/scada/scada-3d"],
 
-    "@zjarlin/scada-agent": ["@zjarlin/scada-agent@workspace:../std-aio/studio/packages/biz/scada/scada-agent"],
+    "@zjarlin/scada-agent": ["@zjarlin/scada-agent@workspace:../../biz/scada/scada-agent"],
 
-    "@zjarlin/scada-asset": ["@zjarlin/scada-asset@workspace:../std-aio/studio/packages/biz/scada/scada-asset"],
+    "@zjarlin/scada-asset": ["@zjarlin/scada-asset@workspace:../../biz/scada/scada-asset"],
 
-    "@zjarlin/scada-cad": ["@zjarlin/scada-cad@workspace:../std-aio/studio/packages/biz/scada/scada-cad"],
+    "@zjarlin/scada-cad": ["@zjarlin/scada-cad@workspace:../../biz/scada/scada-cad"],
 
-    "@zjarlin/scada-editor": ["@zjarlin/scada-editor@workspace:../std-aio/studio/packages/biz/scada/scada-editor"],
+    "@zjarlin/scada-editor": ["@zjarlin/scada-editor@workspace:../../biz/scada/scada-editor"],
 
-    "@zjarlin/scada-evaluator": ["@zjarlin/scada-evaluator@workspace:../std-aio/studio/packages/biz/scada/scada-evaluator"],
+    "@zjarlin/scada-evaluator": ["@zjarlin/scada-evaluator@workspace:../../biz/scada/scada-evaluator"],
 
-    "@zjarlin/scada-fbd": ["@zjarlin/scada-fbd@workspace:../std-aio/studio/packages/biz/scada/scada-fbd"],
+    "@zjarlin/scada-fbd": ["@zjarlin/scada-fbd@workspace:../../biz/scada/scada-fbd"],
 
-    "@zjarlin/scada-flow": ["@zjarlin/scada-flow@workspace:../std-aio/studio/packages/biz/scada/scada-flow"],
+    "@zjarlin/scada-flow": ["@zjarlin/scada-flow@workspace:../../biz/scada/scada-flow"],
 
-    "@zjarlin/scada-host": ["@zjarlin/scada-host@workspace:../std-aio/studio/packages/biz/scada/scada-host"],
+    "@zjarlin/scada-host": ["@zjarlin/scada-host@workspace:../../biz/scada/scada-host"],
 
-    "@zjarlin/scada-kernel": ["@zjarlin/scada-kernel@workspace:../std-aio/studio/packages/biz/scada/scada-kernel"],
+    "@zjarlin/scada-kernel": ["@zjarlin/scada-kernel@workspace:../../biz/scada/scada-kernel"],
 
-    "@zjarlin/scada-resource": ["@zjarlin/scada-resource@workspace:../std-aio/studio/packages/biz/scada/scada-resource"],
+    "@zjarlin/scada-resource": ["@zjarlin/scada-resource@workspace:../../biz/scada/scada-resource"],
 
-    "@zjarlin/scada-runtime": ["@zjarlin/scada-runtime@workspace:../std-aio/studio/packages/biz/scada/scada-runtime"],
+    "@zjarlin/scada-runtime": ["@zjarlin/scada-runtime@workspace:../../biz/scada/scada-runtime"],
 
-    "@zjarlin/scada-symbols": ["@zjarlin/scada-symbols@workspace:../std-aio/studio/packages/biz/scada/scada-symbols"],
+    "@zjarlin/scada-symbols": ["@zjarlin/scada-symbols@workspace:../../biz/scada/scada-symbols"],
 
-    "@zjarlin/scada-ui": ["@zjarlin/scada-ui@workspace:../std-aio/studio/packages/biz/scada/scada-ui"],
+    "@zjarlin/scada-ui": ["@zjarlin/scada-ui@workspace:../../biz/scada/scada-ui"],
 
-    "@zjarlin/scada-widgets": ["@zjarlin/scada-widgets@workspace:../std-aio/studio/packages/biz/scada/scada-widgets"],
+    "@zjarlin/scada-widgets": ["@zjarlin/scada-widgets@workspace:../../biz/scada/scada-widgets"],
 
-    "@zjarlin/scalar-kit": ["@zjarlin/scalar-kit@workspace:../std-aio/studio/packages/common/infra/scalar-kit"],
+    "@zjarlin/scalar-kit": ["@zjarlin/scalar-kit@workspace:../../common/infra/scalar-kit"],
 
-    "@zjarlin/startup-skeleton": ["@zjarlin/startup-skeleton@workspace:../std-aio/studio/packages/common/infra-ui/startup-skeleton"],
+    "@zjarlin/startup-skeleton": ["@zjarlin/startup-skeleton@workspace:../../common/infra-ui/startup-skeleton"],
 
-    "@zjarlin/system-agent-ui": ["@zjarlin/system-agent-ui@workspace:../std-aio/studio/packages/system/system-agent"],
+    "@zjarlin/system-agent-ui": ["@zjarlin/system-agent-ui@workspace:../../system/system-agent"],
 
-    "@zjarlin/system-api": ["@zjarlin/system-api@workspace:../std-aio/studio/packages/system/system-api"],
+    "@zjarlin/system-api": ["@zjarlin/system-api@workspace:../../system/system-api"],
 
-    "@zjarlin/system-area-ui": ["@zjarlin/system-area-ui@workspace:../std-aio/studio/packages/system/system-area"],
+    "@zjarlin/system-area-ui": ["@zjarlin/system-area-ui@workspace:../../system/system-area"],
 
-    "@zjarlin/system-auth": ["@zjarlin/system-auth@workspace:../std-aio/studio/packages/system/system-auth"],
+    "@zjarlin/system-auth": ["@zjarlin/system-auth@workspace:../../system/system-auth"],
 
-    "@zjarlin/system-contract-crud": ["@zjarlin/system-contract-crud@workspace:../std-aio/studio/packages/system/system-contract-crud"],
+    "@zjarlin/system-contract-crud": ["@zjarlin/system-contract-crud@workspace:../../system/system-contract-crud"],
 
-    "@zjarlin/system-dbx-ui": ["@zjarlin/system-dbx-ui@workspace:../std-aio/studio/packages/system/system-dbx"],
+    "@zjarlin/system-dbx-ui": ["@zjarlin/system-dbx-ui@workspace:../../system/system-dbx"],
 
-    "@zjarlin/system-demo": ["@zjarlin/system-demo@workspace:../std-aio/studio/packages/system/system-demo"],
+    "@zjarlin/system-demo": ["@zjarlin/system-demo@workspace:../../system/system-demo"],
 
-    "@zjarlin/system-dict-ui": ["@zjarlin/system-dict-ui@workspace:../std-aio/studio/packages/system/system-dict"],
+    "@zjarlin/system-dict-ui": ["@zjarlin/system-dict-ui@workspace:../../system/system-dict"],
 
-    "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:../std-aio/studio/packages/system/system-file"],
+    "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:../../system/system-file"],
 
-    "@zjarlin/system-foundation-ui": ["@zjarlin/system-foundation-ui@workspace:../std-aio/studio/packages/system/system-foundation"],
+    "@zjarlin/system-foundation-ui": ["@zjarlin/system-foundation-ui@workspace:../../system/system-foundation"],
 
-    "@zjarlin/system-llm-ui": ["@zjarlin/system-llm-ui@workspace:../std-aio/studio/packages/system/system-llm"],
+    "@zjarlin/system-llm-ui": ["@zjarlin/system-llm-ui@workspace:../../system/system-llm"],
 
-    "@zjarlin/system-logger-ui": ["@zjarlin/system-logger-ui@workspace:../std-aio/studio/packages/system/system-logger"],
+    "@zjarlin/system-logger-ui": ["@zjarlin/system-logger-ui@workspace:../../system/system-logger"],
 
-    "@zjarlin/system-mail-ui": ["@zjarlin/system-mail-ui@workspace:../std-aio/studio/packages/system/system-mail"],
+    "@zjarlin/system-mail-ui": ["@zjarlin/system-mail-ui@workspace:../../system/system-mail"],
 
-    "@zjarlin/system-message-ui": ["@zjarlin/system-message-ui@workspace:../std-aio/studio/packages/system/system-message"],
+    "@zjarlin/system-message-ui": ["@zjarlin/system-message-ui@workspace:../../system/system-message"],
 
-    "@zjarlin/system-permission": ["@zjarlin/system-permission@workspace:../std-aio/studio/packages/system/system-permission"],
+    "@zjarlin/system-permission": ["@zjarlin/system-permission@workspace:../../system/system-permission"],
 
-    "@zjarlin/system-plugin-registry": ["@zjarlin/system-plugin-registry@workspace:../std-aio/studio/packages/system/system-plugin-registry"],
+    "@zjarlin/system-plugin-registry": ["@zjarlin/system-plugin-registry@workspace:../../system/system-plugin-registry"],
 
-    "@zjarlin/system-post-ui": ["@zjarlin/system-post-ui@workspace:../std-aio/studio/packages/system/system-post"],
+    "@zjarlin/system-post-ui": ["@zjarlin/system-post-ui@workspace:../../system/system-post"],
 
-    "@zjarlin/system-runtime-crud": ["@zjarlin/system-runtime-crud@workspace:../std-aio/studio/packages/system/system-runtime-crud"],
+    "@zjarlin/system-runtime-crud": ["@zjarlin/system-runtime-crud@workspace:../../system/system-runtime-crud"],
 
-    "@zjarlin/system-sms-ui": ["@zjarlin/system-sms-ui@workspace:../std-aio/studio/packages/system/system-sms"],
+    "@zjarlin/system-sms-ui": ["@zjarlin/system-sms-ui@workspace:../../system/system-sms"],
 
-    "@zjarlin/system-tenant-ui": ["@zjarlin/system-tenant-ui@workspace:../std-aio/studio/packages/system/system-tenant"],
+    "@zjarlin/system-tenant-ui": ["@zjarlin/system-tenant-ui@workspace:../../system/system-tenant"],
 
-    "@zjarlin/system-user-profile-ui": ["@zjarlin/system-user-profile-ui@workspace:../std-aio/studio/packages/system/system-user-profile"],
+    "@zjarlin/system-user-profile-ui": ["@zjarlin/system-user-profile-ui@workspace:../../system/system-user-profile"],
 
-    "@zjarlin/system-user-ui": ["@zjarlin/system-user-ui@workspace:../std-aio/studio/packages/system/system-user"],
+    "@zjarlin/system-user-ui": ["@zjarlin/system-user-ui@workspace:../../system/system-user"],
 
-    "@zjarlin/tgm-ext": ["@zjarlin/tgm-ext@workspace:../std-aio/studio/packages/common/infra-backend/tgm-ext"],
+    "@zjarlin/tgm-ext": ["@zjarlin/tgm-ext@workspace:../../common/infra-backend/tgm-ext"],
 
-    "@zjarlin/tree-kit": ["@zjarlin/tree-kit@workspace:../std-aio/studio/packages/common/infra/tree-kit"],
+    "@zjarlin/tree-kit": ["@zjarlin/tree-kit@workspace:../../common/infra/tree-kit"],
 
-    "@zjarlin/ts-grm-migrate": ["@zjarlin/ts-grm-migrate@workspace:../std-aio/studio/packages/common/infra-backend/ts-grm-migrate"],
+    "@zjarlin/ts-grm-migrate": ["@zjarlin/ts-grm-migrate@workspace:../../common/infra-backend/ts-grm-migrate"],
 
-    "@zjarlin/tunnel-ui": ["@zjarlin/tunnel-ui@workspace:../std-aio/studio/packages/biz/tunnel"],
+    "@zjarlin/tunnel-ui": ["@zjarlin/tunnel-ui@workspace:../../biz/tunnel"],
 
-    "@zjarlin/ui-compose": ["@zjarlin/ui-compose@workspace:../std-aio/studio/packages/common/components/ui-compose"],
+    "@zjarlin/ui-compose": ["@zjarlin/ui-compose@workspace:../../common/components/ui-compose"],
 
-    "@zjarlin/ui-data-view": ["@zjarlin/ui-data-view@workspace:../std-aio/studio/packages/common/infra-ui/ui-data-view"],
+    "@zjarlin/ui-data-view": ["@zjarlin/ui-data-view@workspace:../../common/infra-ui/ui-data-view"],
 
-    "@zjarlin/ui-editor": ["@zjarlin/ui-editor@workspace:../std-aio/studio/packages/common/components/ui-editor"],
+    "@zjarlin/ui-editor": ["@zjarlin/ui-editor@workspace:../../common/components/ui-editor"],
 
-    "@zjarlin/ui-form-kit": ["@zjarlin/ui-form-kit@workspace:../std-aio/studio/packages/common/infra-ui/ui-form-kit"],
+    "@zjarlin/ui-form-kit": ["@zjarlin/ui-form-kit@workspace:../../common/infra-ui/ui-form-kit"],
 
-    "@zjarlin/ui-foundation": ["@zjarlin/ui-foundation@workspace:../std-aio/studio/packages/common/components/ui-foundation"],
+    "@zjarlin/ui-foundation": ["@zjarlin/ui-foundation@workspace:../../common/components/ui-foundation"],
 
-    "@zjarlin/ui-icon": ["@zjarlin/ui-icon@workspace:../std-aio/studio/packages/common/components/ui-icon"],
+    "@zjarlin/ui-icon": ["@zjarlin/ui-icon@workspace:../../common/components/ui-icon"],
 
-    "@zjarlin/ui-kit": ["@zjarlin/ui-kit@workspace:../std-aio/studio/packages/common/ui-kit"],
+    "@zjarlin/ui-kit": ["@zjarlin/ui-kit@workspace:../../common/ui-kit"],
 
-    "@zjarlin/ui-map-picker": ["@zjarlin/ui-map-picker@workspace:../std-aio/studio/packages/common/components/ui-map-picker"],
+    "@zjarlin/ui-map-picker": ["@zjarlin/ui-map-picker@workspace:../../common/components/ui-map-picker"],
 
-    "@zjarlin/ui-overlay": ["@zjarlin/ui-overlay@workspace:../std-aio/studio/packages/common/components/ui-overlay"],
+    "@zjarlin/ui-overlay": ["@zjarlin/ui-overlay@workspace:../../common/components/ui-overlay"],
 
-    "@zjarlin/ui-ports": ["@zjarlin/ui-ports@workspace:../std-aio/studio/packages/common/infra-ui/ui-ports"],
+    "@zjarlin/ui-ports": ["@zjarlin/ui-ports@workspace:../../common/infra-ui/ui-ports"],
 
-    "@zjarlin/ui-theme": ["@zjarlin/ui-theme@workspace:../std-aio/studio/packages/common/infra-ui/ui-theme"],
+    "@zjarlin/ui-theme": ["@zjarlin/ui-theme@workspace:../../common/infra-ui/ui-theme"],
 
-    "@zjarlin/ui-uploader": ["@zjarlin/ui-uploader@workspace:../std-aio/studio/packages/common/components/ui-uploader"],
+    "@zjarlin/ui-uploader": ["@zjarlin/ui-uploader@workspace:../../common/components/ui-uploader"],
 
     "@zxcvbn-ts/core": ["@zxcvbn-ts/core@4.3.0", "https://registry.npmmirror.com/@zxcvbn-ts/core/-/core-4.3.0.tgz", { "dependencies": { "fastest-levenshtein": "1.0.16" } }, "sha512-Y5Nes+T9TweCdA/X1zji6KZiepThNP52kNXAo9omdyI5fltlDqIBgFeIwEepehzVUiGdYvL+YsbCYyyS3yn2nw=="],
 
@@ -3132,7 +3138,7 @@
 
     "buffer-from": ["buffer-from@1.1.2", "https://registry.npmmirror.com/buffer-from/-/buffer-from-1.1.2.tgz", {}, "sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ=="],
 
-    "bun-types": ["bun-types@1.3.10", "https://registry.npmmirror.com/bun-types/-/bun-types-1.3.10.tgz", { "dependencies": { "@types/node": "*" } }, "sha512-tcpfCCl6XWo6nCVnpcVrxQ+9AYN1iqMIzgrSKYMB/fjLtV2eyAVEg7AxQJuCq/26R6HpKWykQXuSOq/21RYcbg=="],
+    "bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "bundle-name": ["bundle-name@4.1.1", "https://registry.npmmirror.com/bundle-name/-/bundle-name-4.1.1.tgz", { "dependencies": { "run-applescript": "^7.0.0" } }, "sha512-DdH81/zPLVS11EUgWq3tEu/xn+EzljlMYooDNdzWEnFha3R3NBMpMV1UqYIpjYHV/SgpFKMIX1Oh7o06SjM/oA=="],
 
@@ -4308,92 +4314,6 @@
 
     "@vue/language-core/muggle-string": ["muggle-string@0.4.1", "https://registry.npmmirror.com/muggle-string/-/muggle-string-0.4.1.tgz", {}, "sha512-VNTrAak/KhO2i8dqqnqnAHOa3cYBwXEZe9h+D5h/1ZqFSTEFHdM65lR7RoIqq3tBBYavsOXV84NoHXZ0AkPyqQ=="],
 
-    "@zjarlin/aspectt/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/cordis-ext/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/device-client-ts/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/entity-model/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/file-preview-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/flyway-ts/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/i18n/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/iec104-ts/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/iot-alert-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/iot-device-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/iot-prediction-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/json-kit/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/memory-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/mqtt-ts/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/online-coding/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/opcua-ts/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/platform-bus/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/platform-http/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/platform-http-contract/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/platform-wire/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/plc4x-ts/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/plugin-loader/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/scada-asset/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-api/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-area-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-auth/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-contract-crud/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-dbx-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-dict-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-file-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-foundation-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-logger-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-mail-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-message-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-plugin-registry/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-post-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-runtime-crud/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-sms-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-tenant-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/system-user-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/tgm-ext/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/ts-grm-migrate/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
-    "@zjarlin/tunnel-ui/@types/bun": ["@types/bun@1.4.5", "https://registry.npmmirror.com/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
-
     "asn1js/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "ast-kit/@babel/parser": ["@babel/parser@7.29.19", "https://registry.npmmirror.com/@babel/parser/-/parser-7.29.19.tgz", { "dependencies": { "@babel/types": "^7.29.18" }, "bin": { "parser": "bin/babel-parser.js" } }, "sha512-zLFoY8ICIT25yZLAN+y6TwE6B2tCqS0N68EKlsIIaF+7l2uYt10aytozcrz8rd3NIyYSJmDPw1cGmsHj0ePprg=="],
@@ -4405,6 +4325,8 @@
     "broker-factory/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
+
+    "bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "chalk-template/chalk": ["chalk@4.1.2", "https://registry.npmmirror.com/chalk/-/chalk-4.1.2.tgz", { "dependencies": { "ansi-styles": "^4.1.0", "supports-color": "^7.1.0" } }, "sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA=="],
 
@@ -4600,97 +4522,9 @@
 
     "@vue/compiler-sfc/@babel/parser/@babel/types": ["@babel/types@7.29.18", "https://registry.npmmirror.com/@babel/types/-/types-7.29.18.tgz", { "dependencies": { "@babel/helper-string-parser": "^7.29.17", "@babel/helper-validator-identifier": "^7.29.17" } }, "sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg=="],
 
-    "@zjarlin/aspectt/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/cordis-ext/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/device-client-ts/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/entity-model/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/file-preview-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/flyway-ts/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/i18n/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/iec104-ts/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/iot-alert-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/iot-device-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/iot-prediction-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/json-kit/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/memory-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/mqtt-ts/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/online-coding/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/opcua-ts/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/platform-bus/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/platform-http-contract/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/platform-http/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/platform-wire/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/plc4x-ts/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/plugin-loader/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/scada-asset/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-api/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-area-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-auth/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-contract-crud/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-dbx-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-dict-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-file-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-foundation-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-logger-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-mail-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-message-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-plugin-registry/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-post-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-runtime-crud/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-sms-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-tenant-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/system-user-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/tgm-ext/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/ts-grm-migrate/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
-    "@zjarlin/tunnel-ui/@types/bun/bun-types": ["bun-types@1.4.5", "https://registry.npmmirror.com/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
-
     "ast-kit/@babel/parser/@babel/types": ["@babel/types@7.29.18", "https://registry.npmmirror.com/@babel/types/-/types-7.29.18.tgz", { "dependencies": { "@babel/helper-string-parser": "^7.29.17", "@babel/helper-validator-identifier": "^7.29.17" } }, "sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg=="],
 
     "ast-walker-scope/ast-kit/estree-walker": ["estree-walker@3.0.3", "https://registry.npmmirror.com/estree-walker/-/estree-walker-3.0.3.tgz", { "dependencies": { "@types/estree": "^1.0.0" } }, "sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g=="],
-
-    "bun-types/@types/node/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "element-plus/@vueuse/core/@types/web-bluetooth": ["@types/web-bluetooth@0.0.21", "https://registry.npmmirror.com/@types/web-bluetooth/-/web-bluetooth-0.0.21.tgz", {}, "sha512-oIQLCGWtcFZy2JW77j9k8nHzAOpqMHLQejDA48XXMWH6tjCQHz5RCFz1bzsmROyL6PUm+LLnUiI4BCn221inxA=="],
 
@@ -4777,178 +4611,6 @@
     "@vue/compiler-sfc/@babel/parser/@babel/types/@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.17", "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.29.17.tgz", {}, "sha512-iY5lvqFhfgMXp4o4zWads4NvQZXizBxzCoADPOgFMcMwk1XefAdBJbc9i1y94aflY57lokjOjRTa3AOOW9R7BQ=="],
 
     "@vue/compiler-sfc/@babel/parser/@babel/types/@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@7.29.17", "https://registry.npmmirror.com/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.17.tgz", {}, "sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q=="],
-
-    "@zjarlin/aspectt/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/aspectt/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/cordis-ext/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/cordis-ext/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/device-client-ts/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/device-client-ts/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/entity-model/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/entity-model/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/file-preview-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/file-preview-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/flyway-ts/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/flyway-ts/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/i18n/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/i18n/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/iec104-ts/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/iec104-ts/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/iot-alert-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/iot-alert-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/iot-device-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/iot-device-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/iot-prediction-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/iot-prediction-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/json-kit/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/json-kit/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/memory-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/memory-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/mqtt-ts/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/mqtt-ts/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/online-coding/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/online-coding/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/opcua-ts/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/opcua-ts/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/platform-bus/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/platform-bus/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/platform-http-contract/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/platform-http-contract/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/platform-http/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/platform-http/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/platform-wire/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/platform-wire/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/plc4x-ts/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/plc4x-ts/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/plugin-loader/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/plugin-loader/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/scada-asset/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/scada-asset/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-api/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-api/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-area-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-area-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-auth/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-auth/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-contract-crud/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-contract-crud/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-dbx-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-dbx-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-dict-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-dict-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-file-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-file-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-foundation-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-foundation-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-logger-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-logger-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-mail-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-mail-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-message-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-message-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-plugin-registry/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-plugin-registry/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-post-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-post-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-runtime-crud/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-runtime-crud/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-sms-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-sms-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-tenant-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-tenant-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/system-user-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/system-user-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/tgm-ext/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/tgm-ext/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/ts-grm-migrate/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/ts-grm-migrate/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
-
-    "@zjarlin/tunnel-ui/@types/bun/bun-types/@types/node": ["@types/node@26.6.12", "https://registry.npmmirror.com/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
-
-    "@zjarlin/tunnel-ui/@types/bun/bun-types/undici-types": ["undici-types@8.9.0", "https://registry.npmmirror.com/undici-types/-/undici-types-8.9.0.tgz", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "ast-kit/@babel/parser/@babel/types/@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.17", "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.29.17.tgz", {}, "sha512-iY5lvqFhfgMXp4o4zWads4NvQZXizBxzCoADPOgFMcMwk1XefAdBJbc9i1y94aflY57lokjOjRTa3AOOW9R7BQ=="],
 

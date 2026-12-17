@@ -10,6 +10,7 @@
     "./ShellSidebar.vue": "./frontend/shell/ShellSidebar.vue",
     "./ShellColumnsSidebar.vue": "./frontend/shell/ShellColumnsSidebar.vue",
     "./ShellHeaderBar.vue": "./frontend/shell/ShellHeaderBar.vue",
+    "./UserMenu.vue": "./frontend/shell/UserMenu.vue",
     "./shell": "./frontend/shell/useAppShell.ts",
     "./menu-mode": "./frontend/shell/menuMode.ts",
     "./viewport": "./frontend/shell/viewport.ts",

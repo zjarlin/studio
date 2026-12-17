@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
+import { useRoute } from 'vue-router'
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue'
 import { service } from '../../kernel/registry'
 import type { Session } from './index'
@@ -8,6 +9,7 @@ import { appTitle } from '../settings/brand'
 import AppMark from '../../AppMark.vue'
 const props = defineProps<{ embedded?: boolean }>()
 const auth = service<Session>('std:auth')
+const route = useRoute()
 const settings = service<Settings>('std:settings')
 const title = computed(() => appTitle(settings))
 watchEffect(() => {
@@ -33,6 +35,12 @@ async function submit() {
   try {
     await auth.login(user.value.trim(), tenant.value.trim(), password.value)
     // 生产 DevTools 钩子只能在 Vue 首次求值前安装；管理员登录后整页重载一次。
+    const raw = route.query.redirect
+    const redirect = Array.isArray(raw) ? raw[0] : raw
+    const target = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\\\u0000-\u0020]/.test(redirect) ? redirect : '/'
+    const url = new URL(location.href)
+    url.hash = `#${target}`
+    if (url.href !== location.href) location.replace(url.href)
     location.reload()
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
